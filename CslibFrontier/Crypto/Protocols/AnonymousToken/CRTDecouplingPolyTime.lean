@@ -82,11 +82,15 @@ width `ivLen n` and `q.label` to width `lam n` via `BitString.listRow`, padding 
 
 ## Implementation notes
 
-* Lazy `H5` simulation (`lazyH5HandlerWord`) normalizes in-range queries with
-  `canonicalizeWordH5Query` and stores answers in `WordH5Cache`, maintaining `CanonicalH5Entry`
-  width/range invariants so `repH5Cache` commutes with `Cslib.memoize` lookup (`lookup_repH5Cache`,
-  `lazyH5HandlerWord_step_sim`) and links to eager `H5` query logging via
-  `RandomOracle.eager_log_any_eq_memoize_any`.
+* Both `badH5HidingReductionWord` and `badH5BindingReductionWord` directly wrap the typed
+  `CRTDecoupling` reductions and certify uniform strict PPT via law equivalence against lazy
+  word-level realizations. Lazy `H5` simulation (`lazyH5HandlerWord` for hiding and
+  `lazyH5LogHandlerWord` for order-preserving binding-log extraction) normalizes in-range queries
+  with `canonicalizeWordH5Query` and stores answers in `WordH5Cache`, maintaining
+  `CanonicalH5Entry` width/range invariants so `repH5Cache` / `repH5Log` commute with
+  `Cslib.memoize` lookup (`lookup_repH5Cache`, `lazyH5HandlerWord_step_sim`,
+  `lazyH5LogHandlerWord_step_sim`) and link to eager `H5` query logging via
+  `RandomOracle.eager_log_any_eq_memoize_any` and `RandomOracle.eager_log_eq_memoize_log`.
 * Target-slot sampling uses `ProbComp.sampleDyadicIndex` padded to `dyadicSize (setup.qTok n)`
   with inactive padding slots outputting `false`; `mul_uniform_eq_padded_ite` scales the typed
   `Fin (qTok n)` experiments to the dyadic word experiments.
@@ -940,95 +944,14 @@ private theorem eval_lazyH5_run_eq (prog : FunctionOracleComp Unit Bool) :
       ProbOracleComp.runWith
         (Cslib.memoize fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2))
         (liftWordH5 ivLen nMult lam nMask prog) [] := by
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-  have hrhs : ProbOracleComp.runWith
-      (Cslib.memoize fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2))
-      (liftWordH5 ivLen nMult lam nMask prog) [] =
-      ProbOracleComp.runWith (fun req s => ProbOracleComp.runWith
-        (Cslib.memoize fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2))
-        (liftWordH5Step ivLen nMult lam nMask req) s) prog [] := by
-    simp only [liftWordH5, ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret]
-    congr 2
-    funext op
-    rcases op with k | req
-    · simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin, interp_norm]
-    · rfl
-  rw [hrhs]
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, liftWordH5,
+    ProbOracleComp.runWith_interpret_sumHandler]
   exact ProbOracleComp.runWith_map_state_of_invariant
     (fun req s => ProbComp.eval (lazyH5HandlerWord ivLen nMult lam nMask req s)) _
     (repH5Cache ivLen nMult lam nMask) (CanonicalH5Cache ivLen nMult lam nMask)
     (fun _ _ hs _ _ hm => canonicalH5Cache_step hs hm)
     (fun req s hs => lazyH5HandlerWord_step_sim req s hs)
     prog [] (fun _ h => by simp at h)
-
-private def trackLog {Q V α : Type}
-    (prog : ProbOracleComp (fun _ : Q => V) α) : ProbOracleComp (fun _ : Q => V) (List Q) :=
-  Prod.snd <$> (OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (fun q log => (·, q :: log) <$> ProbOracleComp.query q))
-    prog).run []
-
-private theorem interpret_trackLog_eager {Q V α : Type}
-    (table : Q → V) (prog : ProbOracleComp (fun _ : Q => V) α) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (table q)))
-        (trackLog prog) =
-      (ProbOracleComp.runWith (fun q log => PMF.pure (table q, q :: log)) prog []).map
-        Prod.snd := by
-  rw [← OracleComp.evalWith_eq_interpret, ← ProbOracleComp.runWith_map_fst_of_reply
-    (fun q (u : Unit) => (PMF.pure (table q)).map (·, u)) (fun q => PMF.pure (table q))
-    (fun _ _ => by simp) (trackLog prog) (),
-    trackLog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret, PMF.map_comp,
-    PMF.map_comp]
-  have hsim := congrArg (PMF.map fun x : α × List Q × Unit => x.2.1) <|
-    ProbOracleComp.runWith_map_state (fun q log => PMF.pure (table q, q :: log))
-      (fun q (st : List Q × Unit) => (ProbOracleComp.runWith
-        (fun q' (u : Unit) => (PMF.pure (table q')).map (·, u))
-        ((fun v => (v, q :: st.1)) <$> ProbOracleComp.query q) st.2).map
-        fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-      (fun log => (log, ()))
-      (fun q log => by simp [ProbOracleComp.runWith_query]) prog []
-  simpa only [PMF.map_comp, Function.comp_def, StateT.run, Prod.map] using hsim.symm
-
-private theorem runWith_memoize_trackLog {Q V α : Type} [BEq Q]
-    (dist : Q → PMF V) (prog : ProbOracleComp (fun _ : Q => V) α) :
-    (ProbOracleComp.runWith (Cslib.memoize dist) (trackLog prog) []).map Prod.fst =
-      (ProbOracleComp.runWith
-        (fun q (st : List (Q × V) × List Q) =>
-          (Cslib.memoize dist q st.1).map fun (v, c') => (v, (c', q :: st.2)))
-        prog ([], [])).map fun res => res.2.2 := by
-  rw [trackLog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret, PMF.map_comp,
-    PMF.map_comp]
-  have hsim := congrArg (PMF.map fun x : α × List Q × List (Q × V) => x.2.1) <|
-    ProbOracleComp.runWith_map_state
-      (fun q (st : List (Q × V) × List Q) =>
-        (Cslib.memoize dist q st.1).map fun (v, c') => (v, (c', q :: st.2)))
-      (fun q (st : List Q × List (Q × V)) => (ProbOracleComp.runWith (Cslib.memoize dist)
-        ((fun v => (v, q :: st.1)) <$> ProbOracleComp.query q) st.2).map
-        fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-      (fun st => (st.2, st.1))
-      (fun q ⟨c, log⟩ => by
-        simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-          Function.comp_def, Prod.map, id_eq])
-      prog ([], [])
-  simpa only [PMF.map_comp, Function.comp_def, StateT.run, Prod.map] using hsim.symm
-
-private theorem eager_log_eq_memoize_log {Q V α : Type}
-    [Fintype Q] [DecidableEq Q] [Fintype V] [Nonempty V]
-    (prog : ProbOracleComp (fun _ : Q => V) α) :
-    (PMF.uniformOfFintype (Q → V)).bind (fun table =>
-        (ProbOracleComp.runWith (fun q log => PMF.pure (table q, q :: log)) prog []).map
-          Prod.snd) =
-      (ProbOracleComp.runWith
-        (fun q (st : List (Q × V) × List Q) =>
-          (Cslib.memoize (fun _ => PMF.uniformOfFintype V) q st.1).map fun (v, c') =>
-            (v, (c', q :: st.2)))
-        prog ([], [])).map fun res => res.2.2 := by
-  have heq := RandomOracle.interpret_prob_eq_memoize
-    (fun _ : Q => PMF.uniformOfFintype V) (trackLog prog)
-  rw [PMF.pi_uniformOfFintype, PMF.monad_bind_eq_bind] at heq
-  simpa only [interpret_trackLog_eager _ prog, runWith_memoize_trackLog _ prog] using heq
 
 private abbrev CanonicalH5Query (ivLen nMult lam : ℕ) (q : WordH5Query) : Prop :=
   q.iv.length = ivLen ∧ q.gate < nMult ∧ q.label.length = lam
@@ -1118,26 +1041,8 @@ private theorem eval_lazyH5Log_run_eq (prog : FunctionOracleComp Unit Bool) :
           (Cslib.memoize (fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2)) q s.1).map
             fun (v, c') => (v, (c', q :: s.2)))
         (liftWordH5 ivLen nMult lam nMask prog) ([], []) := by
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-  have hrhs : ProbOracleComp.runWith
-      (fun q (s : List (H5Query (BitString ivLen) nMult lam × (Fin nMask → ZMod 2)) ×
-          List (H5Query (BitString ivLen) nMult lam)) =>
-        (Cslib.memoize (fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2)) q s.1).map
-          fun (v, c') => (v, (c', q :: s.2)))
-      (liftWordH5 ivLen nMult lam nMask prog) ([], []) =
-      ProbOracleComp.runWith (fun req s => ProbOracleComp.runWith
-        (fun q (s' : List (H5Query (BitString ivLen) nMult lam × (Fin nMask → ZMod 2)) ×
-            List (H5Query (BitString ivLen) nMult lam)) =>
-          (Cslib.memoize (fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2)) q s'.1).map
-            fun (v, c') => (v, (c', q :: s'.2)))
-        (liftWordH5Step ivLen nMult lam nMask req) s) prog ([], []) := by
-    simp only [liftWordH5, ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret]
-    congr 2
-    funext op
-    rcases op with k | req
-    · simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin, interp_norm]
-    · rfl
-  rw [hrhs]
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, liftWordH5,
+    ProbOracleComp.runWith_interpret_sumHandler]
   exact ProbOracleComp.runWith_map_state_of_invariant
     (fun req s => ProbComp.eval (lazyH5LogHandlerWord ivLen nMult lam nMask req s)) _
     (fun s => (repH5Cache ivLen nMult lam nMask s.1, repH5Log ivLen nMult lam s.2))
@@ -1148,35 +1053,6 @@ private theorem eval_lazyH5Log_run_eq (prog : FunctionOracleComp Unit Bool) :
     prog ([], []) ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
 
 end CacheSimulation
-
-private theorem any_badH5WordPred_eq_rep (setup : WordG85Setup) (n : ℕ) (ck : List Bool)
-    (jStar : Fin (setup.qTok n)) {ivStar dStar : List Bool}
-    (hiv : ivStar.length = setup.ivLen n) (cStar : List Bool) (cache : WordH5Cache)
-    (hinv : CanonicalH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n)
-      cache) :
-    (cache.any fun e => badH5WordPred setup n ck jStar.val ivStar dStar
-        (setup.msgs n ck jStar.val) cStar e.1) =
-      ((repH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n) cache).any
-        fun e => decide (e.1.iv = BitString.ofList (setup.ivLen n) ivStar) &&
-          decide (setup.Com.eval n ck (encCommitMsg (setup.msgs n ck jStar.val))
-            (zmodToBits (e.1.label +
-              bitsToZMod (setup.lam n) (setup.baseLabel n ck jStar.val e.1.gate.val) +
-              bitsToZMod (setup.lam n) dStar)) = cStar)) := by
-  induction cache with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨q, ans⟩
-    have hhd := hinv (q, ans) List.mem_cons_self
-    have hivEq : decide (q.iv = ivStar) =
-        decide (BitString.ofList (setup.ivLen n) q.iv =
-          BitString.ofList (setup.ivLen n) ivStar) := by
-      rw [decide_eq_decide]
-      exact ⟨fun h => h ▸ rfl, fun h => by
-        have := congrArg List.ofFn h
-        rwa [BitString.ofFn_ofList hhd.iv_length, BitString.ofFn_ofList hiv] at this⟩
-    have htl := ih fun e he => hinv e (List.mem_cons_of_mem _ he)
-    simp only [repH5Cache, hhd.gate_lt, ↓reduceDIte, List.any_cons, htl]
-    simp only [badH5WordPred, zmodToBits_add3, hivEq]
 
 private def badH5TypedOpen (setup : WordG85Setup) (n : ℕ) (ck : List Bool)
     (jStar : Fin (setup.qTok n)) (dStar : Fin (setup.lam n) → ZMod 2)
@@ -1191,6 +1067,47 @@ private def badH5TypedPred (setup : WordG85Setup) (n : ℕ) (ck : List Bool)
   decide (q.iv = ivStar) &&
     decide (setup.Com.eval n ck (encCommitMsg (setup.msgs n ck jStar.val))
       (badH5TypedOpen setup n ck jStar dStar q) = cStar)
+
+private theorem badH5WordPred_eq_typed (setup : WordG85Setup) (n : ℕ) (ck : List Bool)
+    (jStar : Fin (setup.qTok n)) {ivStar : List Bool} (hiv : ivStar.length = setup.ivLen n)
+    (dStar : Fin (setup.lam n) → ZMod 2) (cStar : List Bool) {q : WordH5Query}
+    (hq : CanonicalH5Query (setup.ivLen n) (setup.nMult n) (setup.lam n) q) :
+    badH5WordPred setup n ck jStar.val ivStar (zmodToBits dStar)
+      (setup.msgs n ck jStar.val) cStar q =
+      badH5TypedPred setup n ck jStar (BitString.ofList (setup.ivLen n) ivStar) dStar cStar
+        ⟨BitString.ofList (setup.ivLen n) q.iv, ⟨q.gate, hq.2.1⟩,
+          bitsToZMod (setup.lam n) q.label⟩ := by
+  have hivEq : decide (q.iv = ivStar) =
+      decide (BitString.ofList (setup.ivLen n) q.iv =
+        BitString.ofList (setup.ivLen n) ivStar) := by
+    rw [decide_eq_decide]
+    exact ⟨fun h => h ▸ rfl, fun h => by
+      have := congrArg List.ofFn h
+      rwa [BitString.ofFn_ofList hq.1, BitString.ofFn_ofList hiv] at this⟩
+  simp only [badH5TypedPred, badH5TypedOpen, badH5WordPred, hivEq, ← zmodToBits_add3,
+    bitsToZMod_zmodToBits]
+  rfl
+
+private theorem any_badH5WordPred_eq_rep (setup : WordG85Setup) (n : ℕ) (ck : List Bool)
+    (jStar : Fin (setup.qTok n)) {ivStar : List Bool} (hiv : ivStar.length = setup.ivLen n)
+    (dStar : Fin (setup.lam n) → ZMod 2) (cStar : List Bool) (cache : WordH5Cache)
+    (hinv : CanonicalH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n)
+      cache) :
+    (cache.any fun e => badH5WordPred setup n ck jStar.val ivStar (zmodToBits dStar)
+        (setup.msgs n ck jStar.val) cStar e.1) =
+      ((repH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n) cache).any
+        fun e => badH5TypedPred setup n ck jStar
+          (BitString.ofList (setup.ivLen n) ivStar) dStar cStar e.1) := by
+  induction cache with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨q, ans⟩
+    have hhd := hinv (q, ans) List.mem_cons_self
+    have hq : CanonicalH5Query (setup.ivLen n) (setup.nMult n) (setup.lam n) q :=
+      ⟨hhd.iv_length, hhd.gate_lt, hhd.label_length⟩
+    simp only [repH5Cache, hhd.gate_lt, ↓reduceDIte, List.any_cons,
+      badH5WordPred_eq_typed setup n ck jStar hiv dStar cStar hq,
+      ih fun e he => hinv e (List.mem_cons_of_mem _ he)]
 
 private theorem find_badH5WordPred_eq_rep (setup : WordG85Setup) (n : ℕ) (ck : List Bool)
     (jStar : Fin (setup.qTok n)) {ivStar : List Bool} (hiv : ivStar.length = setup.ivLen n)
@@ -1207,27 +1124,12 @@ private theorem find_badH5WordPred_eq_rep (setup : WordG85Setup) (n : ℕ) (ck :
   | nil => rfl
   | cons q tl ih =>
     have hhd := hinv q List.mem_cons_self
-    have hivEq : decide (q.iv = ivStar) =
-        decide (BitString.ofList (setup.ivLen n) q.iv =
-          BitString.ofList (setup.ivLen n) ivStar) := by
-      rw [decide_eq_decide]
-      exact ⟨fun h => h ▸ rfl, fun h => by
-        have := congrArg List.ofFn h
-        rwa [BitString.ofFn_ofList hhd.1, BitString.ofFn_ofList hiv] at this⟩
-    have htl := ih fun q' hq' => hinv q' (List.mem_cons_of_mem _ hq')
-    let qRep : H5Query (BitString (setup.ivLen n)) (setup.nMult n) (setup.lam n) :=
-      ⟨BitString.ofList (setup.ivLen n) q.iv, ⟨q.gate, hhd.2.1⟩, bitsToZMod (setup.lam n) q.label⟩
-    have hpred : badH5WordPred setup n ck jStar.val ivStar (zmodToBits dStar)
-        (setup.msgs n ck jStar.val) cStar q =
-        badH5TypedPred setup n ck jStar (BitString.ofList (setup.ivLen n) ivStar) dStar cStar
-          qRep := by
-      simp only [badH5TypedPred, badH5TypedOpen, badH5WordPred, qRep, hivEq, ← zmodToBits_add3,
-        bitsToZMod_zmodToBits]
-      rfl
-    rw [repH5Log, dite_eq_left hhd.2.1, List.find?_cons, List.find?_cons, hpred]
+    rw [repH5Log, dite_eq_left hhd.2.1, List.find?_cons, List.find?_cons,
+      badH5WordPred_eq_typed setup n ck jStar hiv dStar cStar hhd]
     cases badH5TypedPred setup n ck jStar (BitString.ofList (setup.ivLen n) ivStar) dStar cStar
-        qRep
-    · exact htl
+        ⟨BitString.ofList (setup.ivLen n) q.iv, ⟨q.gate, hhd.2.1⟩,
+          bitsToZMod (setup.lam n) q.label⟩
+    · exact ih fun q' hq' => hinv q' (List.mem_cons_of_mem _ hq')
     · simp only [Option.map_some, badH5TypedOpen, ← zmodToBits_add3, bitsToZMod_zmodToBits]
 
 private theorem eval_lazyH5_any_eq_eager_log (setup : WordG85Setup) (adv : WordCRTAdversary)
@@ -1265,8 +1167,8 @@ private theorem eval_lazyH5_any_eq_eager_log (setup : WordG85Setup) (adv : WordC
     (CanonicalH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n))
     (fun _ _ hs _ _ hm => canonicalH5Cache_step hs hm) _ []
     (fun _ h => by simp at h) res.1 res.2 hres
-  simpa only [Function.comp_def, bitsToZMod_zmodToBits] using
-    any_badH5WordPred_eq_rep setup n ck jStar hiv (dStar := zmodToBits dStar) cStar res.2 hinv
+  refine (any_badH5WordPred_eq_rep setup n ck jStar hiv dStar cStar res.2 hinv).trans ?_
+  congr 1
 
 private theorem eval_lazyH5Log_find_eq_eager_log (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) (ck : List Bool) (jStar : Fin (setup.qTok n)) {ivStar : List Bool}
@@ -1291,30 +1193,25 @@ private theorem eval_lazyH5Log_find_eq_eager_log (setup : WordG85Setup) (adv : W
                 (badH5TypedPred setup n ck jStar (BitString.ofList (setup.ivLen n) ivStar)
                   dStar cStar)).map
                 (badH5TypedOpen setup n ck jStar dStar) := by
+  have hlog := congrArg (PMF.map fun qs =>
+      (qs.find?
+        (badH5TypedPred setup n ck jStar (BitString.ofList (setup.ivLen n) ivStar) dStar cStar)).map
+        (badH5TypedOpen setup n ck jStar dStar))
+    (RandomOracle.eager_log_eq_memoize_log (adv.toTyped (setup.ivLen n) (setup.nMult n)
+      (setup.lam n) (setup.nMask n) (setup.qTok n) n ck tok))
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hlog
   dsimp only [runLazyH5LogWord]
-  let extract : List (H5Query (BitString (setup.ivLen n)) (setup.nMult n) (setup.lam n)) →
-      Option (List Bool) := fun qs =>
-    (qs.find?
-      (badH5TypedPred setup n ck jStar (BitString.ofList (setup.ivLen n) ivStar) dStar cStar)).map
-      (badH5TypedOpen setup n ck jStar dStar)
-  have hlog := congrArg (PMF.map extract)
-    (eager_log_eq_memoize_log (adv.toTyped (setup.ivLen n) (setup.nMult n) (setup.lam n)
-      (setup.nMask n) (setup.qTok n) n ck tok))
-  simp only [PMF.map_bind, PMF.map_comp] at hlog
-  change _ = (PMF.uniformOfFintype (H5Query (BitString (setup.ivLen n)) (setup.nMult n)
-    (setup.lam n) → Fin (setup.nMask n) → ZMod 2)).bind fun h5 =>
-    (ProbOracleComp.runWith (fun q log => PMF.pure (h5 q, q :: log)) _ []).map (extract ∘ Prod.snd)
   rw [hlog]
   change _ = (ProbOracleComp.runWith _ (liftWordH5 _ _ _ _ _) ([], [])).map _
   rw [← eval_lazyH5Log_run_eq, PMF.map_comp]
   refine Probability.PMF.map_congr_on_support _ _ _ fun res hres => ?_
   rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hres
-  have hinv := ProbOracleComp.runWith_invariant _
-    (fun s => CanonicalH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n) s.1 ∧
-      ∀ q ∈ s.2, CanonicalH5Query (setup.ivLen n) (setup.nMult n) (setup.lam n) q)
-    (fun _ _ hs _ _ hm => canonicalH5LogState_step hs hm) _ ([], [])
-    ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩ res.1 res.2 hres
-  exact find_badH5WordPred_eq_rep setup n ck jStar hiv dStar cStar res.2.2 hinv.2
+  exact find_badH5WordPred_eq_rep setup n ck jStar hiv dStar cStar res.2.2
+    (ProbOracleComp.runWith_invariant _
+      (fun s => CanonicalH5Cache (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n) s.1 ∧
+        ∀ q ∈ s.2, CanonicalH5Query (setup.ivLen n) (setup.nMult n) (setup.lam n) q)
+      (fun _ _ hs _ _ hm => canonicalH5LogState_step hs hm) _ ([], [])
+      ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩ res.1 res.2 hres).2
 
 private theorem eval_sample_d (k width : ℕ) :
     ProbComp.eval ((List.range k).mapM fun _ => BitString.sampleList width) =
@@ -1468,37 +1365,16 @@ private theorem eval_runBadH5WordWithChallenge_any_eq (setup : WordG85Setup)
   simpa only [runBadH5WordWithChallenge, runBadH5WordWithRunner, pmf_norm, PMF.map_comp,
     Function.comp_def] using h
 
-private theorem bind_sampleDyadicIndex_eq_bind_uniform {α : Type} (m : ℕ) [NeZero m]
-    (f : Fin m → PMF α) (fallback : PMF α) :
-    (ProbComp.eval (ProbComp.sampleDyadicIndex m)).bind
-        (fun j => if h : j < m then f ⟨j, h⟩ else fallback) =
-      (ProbComp.eval (ProbComp.sampleDyadicIndex m)).bind
-        (fun j => if j < m then (PMF.uniformOfFintype (Fin m)).bind f else fallback) := by
-  simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-  ext x
-  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype,
-    ← Finset.mul_sum]
-  congr 1
-  simp only [apply_dite (fun (μ : PMF α) => μ x), apply_ite (fun (μ : PMF α) => μ x),
-    PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype, ← Finset.mul_sum]
-  have h1 := sum_fin_dyadic_split (lt_dyadicSize m).le (fun i : Fin m => f i x) (fallback x)
-  have h2 := sum_fin_dyadic_split (lt_dyadicSize m).le
-    (fun _ : Fin m => (m : ℝ≥0∞)⁻¹ * ∑ i : Fin m, f i x) (fallback x)
-  rw [h1]
-  refine Eq.trans ?_ (by simpa only [dite_eq_ite] using h2.symm)
-  congr 1
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-    ENNReal.mul_inv_cancel (by exact_mod_cast NeZero.ne m) (ENNReal.natCast_ne_top m), one_mul]
-
 private theorem eval_badH5HidingReductionWordImpl_choose_eq (setup : WordG85Setup)
     (adv : WordCRTAdversary) (n : ℕ) (keyWord : List Bool) :
     ProbComp.eval ((badH5HidingReductionWordImpl setup adv).choose n keyWord) =
       ProbComp.eval ((badH5HidingReductionWord setup adv).choose n keyWord) := by
   dsimp only [badH5HidingReductionWordImpl, badH5HidingReductionWord]
   simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, badH5HidingReduction_choose,
-    WordG85Setup.toTyped, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+    WordG85Setup.toTyped, ProbComp.eval_uniform, ProbComp.eval_pure,
+    ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def, pmf_norm]
   let ck := ((Decoder.pair Decoder.unary Decoder.bits).decode keyWord).2
-  have h := bind_sampleDyadicIndex_eq_bind_uniform (setup.qTok n)
+  have h := uniformOfFintype_bind_dite_eq_bind_uniform (lt_dyadicSize (setup.qTok n)).le
     (fun jStar : Fin (setup.qTok n) =>
       PMF.pure (Encryption.ChoiceOut.mk
         ⟨encCommitMsg (setup.msgs n ck jStar.val),
@@ -1617,14 +1493,15 @@ private theorem eval_badH5BindingReductionWordImpl_eq (setup : WordG85Setup)
       ProbComp.eval (badH5BindingReductionWord setup adv n keyWord) := by
   dsimp only [badH5BindingReductionWordImpl, badH5BindingReductionWord]
   set ck := ((Decoder.pair Decoder.unary Decoder.bits).decode keyWord).2
-  simp only [ProbComp.eval_bind, apply_ite ProbComp.eval]
-  have h := bind_sampleDyadicIndex_eq_bind_uniform (setup.qTok n)
+  simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_sampleDyadicIndex,
+    PMF.bind_map, Function.comp_def]
+  have h := uniformOfFintype_bind_dite_eq_bind_uniform (lt_dyadicSize (setup.qTok n)).le
     (fun jStar : Fin (setup.qTok n) =>
       ProbComp.eval (badH5BindingSlotWord setup adv n ck jStar.val))
     (PMF.pure ([], ([], []), ([], [])))
   refine Eq.trans (by simpa only [dite_eq_ite, ProbComp.eval_pure] using h) ?_
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ => ?_
-  by_cases hlt : j < setup.qTok n
+  by_cases hlt : j.val < setup.qTok n
   · simp only [hlt, ↓reduceIte, badH5BindingReduction, ProbComp.eval_bind, ProbComp.eval_uniform,
       PMF.bind_bind]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun jStar _ => ?_
@@ -1821,9 +1698,11 @@ theorem eval_word_binding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdvers
         decide_eq_decide.mpr (not_congr encCommitMsg.injective.eq_iff)
       simp only [CommitmentScheme.isBindingCollision, Commitment.Scheme.isBindingCollision, hne]
     · simp [hlt, CommitmentScheme.isBindingCollision, PMF.bind_const]
-  rw [hEq, ← bind_sampleDyadicIndex_eq_bind_uniform (setup.qTok n)
-    (fun i : Fin (setup.qTok n) => badH5HideSlotGame setup adv n true i.val) (PMF.pure false)]
-  simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def, dite_eq_ite]
+  rw [hEq, ProbComp.eval_sampleDyadicIndex, PMF.bind_map]
+  simpa only [Function.comp_def, dite_eq_ite] using
+    (uniformOfFintype_bind_dite_eq_bind_uniform (lt_dyadicSize (setup.qTok n)).le
+      (fun i : Fin (setup.qTok n) => badH5HideSlotGame setup adv n true i.val)
+      (PMF.pure false)).symm
 
 /-- Exact dyadic-scaled binding success-probability equality between
 `CRTDecoupling.badH5BindingReduction` and `badH5BindingReductionWord` at security parameter `n`. -/

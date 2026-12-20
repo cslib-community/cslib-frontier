@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftUOVBridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime.Core
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Conservation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -368,20 +369,16 @@ private theorem runWith_romDraftBridgeAdversaryWordImpl_eq {PolicyState : Type}
       ProbOracleComp.runWith oracle
         (romDraftBridgeAdversaryWord sigBound digestBound com verifyQuery verifyCheck policy
           bound A n keys) s := by
-  dsimp only [romDraftBridgeAdversaryWordImpl, romDraftBridgeAdversaryWord, romDraftBridgeAdversary]
-  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_sample]
+  simp only [romDraftBridgeAdversaryWordImpl, romDraftBridgeAdversaryWord, romDraftBridgeAdversary,
+    ProbOracleComp.runWith_simulate, runWith_norm]
   refine PMF.bind_congr_on_support _ _ _ fun pst₀ _ => ?_
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_simulate]
   refine congrArg (PMF.bind · _) (congrArg (PMF.map _)
     (congrArg (fun f => ProbOracleComp.runWith f _ _) ?_))
   funext ⟨op, word⟩ ⟨ist, ext⟩
   cases op
   · simp only [romDraftBridgeHandlerWord, Bool.false_eq_true, ↓reduceIte,
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, romDraftStep, StateT.run]
-    cases hq : draftQueryDecoder.decode word with
+    cases draftQueryDecoder.decode word with
     | agreeIssue ctx hint =>
       simp only [draftReply, runWith_norm, pmf_norm, PMF.map_bind]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨amt?, pst'⟩ _ => ?_
@@ -394,38 +391,32 @@ private theorem runWith_romDraftBridgeAdversaryWordImpl_eq {PolicyState : Type}
         obtain ⟨agreed, -, -, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
         simp only [certifyWordQuery, Conservation.Request.signedMessage, commitDraftIssue,
           runWith_norm, pmf_norm, PMF.map_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, ext'⟩ _ => ?_
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, _⟩ _ => ?_
         cases hdec : (Decoder.option Decoder.bits).decode
           (List.take (1 + sigBound n (Conservation.wordTag ireq.commitment 0).length) raw) <;>
           simp [hdec, encDraftReplyFor, Prod.map]
     | spend sreq =>
       dsimp only [draftReply, romDraftSpendBranchWord]
-      split_ifs with hpre
-      · simp only [wordDraftVerifyScheme, Credit.target, OracleComp.interpret_bind,
-          OracleComp.interpret_query, OracleComp.interpret_pure, runWith_norm, pmf_norm,
-          PMF.map_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨y, ext₁⟩ _ => ?_
-        split_ifs
-        · simp only [runWith_norm, pmf_norm, PMF.map_bind]
-          refine PMF.bind_congr_on_support _ _ _ fun ⟨refund?, pst'⟩ _ => ?_
-          cases refund? with
-          | none => simp [acceptedSpendRefund, encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
-          | some refund =>
-            dsimp only [acceptedSpendRefund]
-            split_ifs with href
-            · simp only [certifyWordQuery, Conservation.Request.signedMessage,
-                DraftSpendRequest.toSpendRequest, commitDraftSpend,
-                runWith_norm, pmf_norm, PMF.map_bind]
-              refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, ext₂⟩ _ => ?_
-              cases hdec : (Decoder.option Decoder.bits).decode
-                (List.take (1 + sigBound n
-                  (Conservation.wordTag sreq.changeCommitment refund).length) raw) <;>
-                simp [hdec, encDraftReplyFor, Prod.map]
-            · simp [encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
-        · simp [encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
-      · simp [encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
-  · dsimp only [StateT.run, romDraftBridgeHandlerWord, romDraftStep]
-    simp only [↓reduceIte, runWith_norm, pmf_norm]
+      split_ifs <;> try solve | simp [encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
+      simp only [wordDraftVerifyScheme, Credit.target, OracleComp.interpret_bind,
+        OracleComp.interpret_query, OracleComp.interpret_pure, runWith_norm, pmf_norm]
+      refine PMF.bind_congr_on_support _ _ _ fun ⟨y, ext₁⟩ _ => ?_
+      split_ifs <;> try solve | simp [encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
+      simp only [runWith_norm, pmf_norm, PMF.map_bind]
+      refine PMF.bind_congr_on_support _ _ _ fun ⟨refund?, pst'⟩ _ => ?_
+      cases refund? with
+      | none => simp [acceptedSpendRefund, encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
+      | some refund =>
+        dsimp only [acceptedSpendRefund]
+        split_ifs <;> try solve | simp [encDraftReplyFor, Prod.map, runWith_norm, pmf_norm]
+        simp only [certifyWordQuery, Conservation.Request.signedMessage,
+          DraftSpendRequest.toSpendRequest, commitDraftSpend, runWith_norm, pmf_norm, PMF.map_bind]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, _⟩ _ => ?_
+        cases hdec : (Decoder.option Decoder.bits).decode (List.take (1 + sigBound n
+          (Conservation.wordTag sreq.changeCommitment refund).length) raw) <;>
+          simp [hdec, encDraftReplyFor, Prod.map]
+  · simp only [StateT.run, romDraftBridgeHandlerWord, romDraftStep, ↓reduceIte,
+      runWith_norm, pmf_norm]
 
 /-- `romDraftBridgeAdversaryWord` is uniform strict oracle PPT whenever `sigBound`, `digestBound`,
 `com`, `verifyQuery`, `verifyCheck`, `policy`, `bound`, and `A` are efficient. -/
@@ -452,90 +443,63 @@ theorem isOraclePPT_romDraftBridgeAdversaryWord {PolicyState : Type}
     IsOraclePPT encBits
       (romDraftBridgeAdversaryWord sigBound digestBound com verifyQuery verifyCheck policy
         bound A) := by
-  have himpl : IsOraclePPT encBits
-      (romDraftBridgeAdversaryWordImpl sigBound digestBound com verifyQuery verifyCheck policy
-        bound A) := by
-    unfold romDraftBridgeAdversaryWordImpl
-    refine isOraclePPT_draftBridge_of_step (encOp := encBool) hpolicy hA
-      (romDraftBridgeHandlerWord sigBound digestBound com verifyQuery verifyCheck policy bound)
-      ?_ ?_
-    · have _ := isOraclePPTOn_romDraftBridgeHandlerWord (encP := encP) hsigBound hdigestBound hcom
-        hvq hvc hpolicy hbound
-      realize_ppt
-    · intro C hkeysBound hdecBound n keys pst₀ k req st hk hreqLen ⟨hpstLen, hpendMem⟩ res hres
-      let B := C.consts
-      have hkeep : B.inv encP ((n, keys), pst₀) (k + 1) st ∧
-          (encIssuerState encP st).length ≤
-            (encIssuerState encP st).length + B.maxOut encP ((n, keys), pst₀) :=
-        ⟨⟨(hpstLen.trans (Nat.add_le_add_left (Nat.le_add_right _ _) _)).trans_eq
-            (congrArg ((encP pst₀).length + ·) (Nat.add_one_mul k _).symm), hpendMem⟩,
-          Nat.le_add_right _ _⟩
-      cases hOp : req.1
-      · obtain ⟨hckLen, hqdec⟩ := bridge_keys_query_bounds (encP := encP) B hkeysBound hdecBound
-          n keys pst₀ req.2 hreqLen
-        cases hq : draftQueryDecoder.decode req.2 <;>
-          simp only [hq, encDraftQuery, draftQueryEquiv, Function.Embedding.trans_apply,
-            Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl, encSum_inr,
-            List.length_cons] at hqdec
-        case agreeIssue ctx hint =>
-          simp only [romDraftBridgeHandlerWord, hOp, Bool.false_eq_true, ↓reduceIte, hq] at hres
-          exact bridge_agreeIssue_support C hpolicy n keys pst₀ k hk st hpstLen hpendMem hckLen
-            hqdec hres
-        case issue ireq =>
-          simp only [romDraftBridgeHandlerWord, hOp, Bool.false_eq_true, ↓reduceIte, hq] at hres
-          exact bridge_issueBranch_support false B n keys pst₀ k st hpendMem hkeep hqdec bound hres
-        case spend sreq =>
-          simp only [romDraftBridgeHandlerWord, hOp, Bool.false_eq_true, ↓reduceIte, hq,
-            romDraftSpendBranchWord] at hres
-          split_ifs at hres with hpre
-          · supp_cases hres [OracleComp.support] with ⟨yWord, -, hres⟩
-            rcases hres with ⟨_, polRes, hpolS, hres⟩ | ⟨_, rfl⟩
-            · have hpol := (ProbOracleComp.support_sample _).subset hpolS
-              obtain ⟨hgrow, hout, hkeep'⟩ := bridge_policyStep B C.hpgBound n keys pst₀ k hk st
-                hpstLen hpendMem hckLen encRefundArgs _ polRes
-                (by enc_len [encDraftSpendRequest_apply] at hqdec ⊢)
-                (hpolicy.chooseRefund_state_le _ _ _ _ _ _ _ polRes hpol)
-                (C.hrefundLen _ _ _ _ _ _ _ polRes hpol)
-              rcases polRes with ⟨_ | refund, pst'⟩
-              · supp_cases hres [OracleComp.support]
-                exact hkeep'
-              · exact bridge_spendSomeStep false B n keys pst₀ k st sreq refund pst' hqdec bound
-                  hres hgrow hout hkeep'
-            · exact hkeep
-          · supp_cases hres [OracleComp.support]
-            exact hkeep
-      · simp only [romDraftBridgeHandlerWord, hOp, ↓reduceIte] at hres
-        supp_cases hres [OracleComp.support]
-        exact hkeep
-  exact himpl.congr fun n keys _ oracle s =>
-    runWith_romDraftBridgeAdversaryWordImpl_eq sigBound digestBound com verifyQuery verifyCheck
-      policy bound A n keys oracle s
+  refine (isOraclePPT_draftBridge_of_step (encOp := encBool) hpolicy hA
+    (romDraftBridgeHandlerWord sigBound digestBound com verifyQuery verifyCheck policy bound)
+    ?_ ?_).congr fun n keys _ oracle s =>
+      runWith_romDraftBridgeAdversaryWordImpl_eq sigBound digestBound com verifyQuery verifyCheck
+        policy bound A n keys oracle s
+  · have _ := isOraclePPTOn_romDraftBridgeHandlerWord (encP := encP) hsigBound hdigestBound hcom
+      hvq hvc hpolicy hbound
+    realize_ppt
+  · intro C hkeysBound hdecBound n keys pst₀ k req st hk hreqLen ⟨hpstLen, hpendMem⟩ res hres
+    let B := C.consts
+    have hkeep : B.inv encP ((n, keys), pst₀) (k + 1) st ∧
+        (encIssuerState encP st).length ≤
+          (encIssuerState encP st).length + B.maxOut encP ((n, keys), pst₀) :=
+      ⟨⟨(hpstLen.trans (Nat.add_le_add_left (Nat.le_add_right _ _) _)).trans_eq
+          (congrArg ((encP pst₀).length + ·) (Nat.add_one_mul k _).symm), hpendMem⟩,
+        Nat.le_add_right _ _⟩
+    cases hOp : req.1
+    · obtain ⟨hckLen, hqdec⟩ := bridge_keys_query_bounds (encP := encP) B hkeysBound hdecBound
+        n keys pst₀ req.2 hreqLen
+      cases hq : draftQueryDecoder.decode req.2 <;>
+        simp only [hq, encDraftQuery, draftQueryEquiv, Function.Embedding.trans_apply,
+          Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl, encSum_inr,
+          List.length_cons] at hqdec <;>
+        simp only [romDraftBridgeHandlerWord, hOp, Bool.false_eq_true, ↓reduceIte, hq] at hres
+      case agreeIssue ctx hint =>
+        exact bridge_agreeIssue_support C hpolicy n keys pst₀ k hk st hpstLen hpendMem hckLen
+          hqdec hres
+      case issue ireq =>
+        exact bridge_issueBranch_support false B n keys pst₀ k st hpendMem hkeep hqdec bound hres
+      case spend sreq =>
+        dsimp only [romDraftSpendBranchWord] at hres
+        split_ifs at hres with hpre
+        · supp_cases hres [OracleComp.support] with ⟨yWord, -, hres⟩
+          rcases hres with ⟨_, polRes, hpolS, hres⟩ | ⟨_, rfl⟩
+          · have hpol := (ProbOracleComp.support_sample _).subset hpolS
+            obtain ⟨hgrow, hout, hkeep'⟩ := bridge_policyStep B C.hpgBound n keys pst₀ k hk st
+              hpstLen hpendMem hckLen encRefundArgs _ polRes
+              (by enc_len [encDraftSpendRequest_apply] at hqdec ⊢)
+              (hpolicy.chooseRefund_state_le _ _ _ _ _ _ _ polRes hpol)
+              (C.hrefundLen _ _ _ _ _ _ _ polRes hpol)
+            rcases polRes with ⟨_ | refund, pst'⟩
+            · supp_cases hres [OracleComp.support]
+              exact hkeep'
+            · exact bridge_spendSomeStep false B n keys pst₀ k st sreq refund pst' hqdec bound
+                hres hgrow hout hkeep'
+          · exact hkeep
+        · supp_cases hres [OracleComp.support]
+          exact hkeep
+    · simp only [romDraftBridgeHandlerWord, hOp, ↓reduceIte] at hres
+      supp_cases hres [OracleComp.support]
+      exact hkeep
 
 end PPTProof
 
 /-! ### Exact PMF law equalities and asymptotic classical-ROM draft-issuer conservation -/
 
 section LawEqualities
-
-private theorem map_decode_take_encSilentOption_eq {sigBound : ℕ} {α : Type}
-    {μ : PMF (Option (List Bool) × α)}
-    (hbound : ∀ sig a, (some sig, a) ∈ μ.support → sig.length ≤ sigBound) :
-    μ.map (fun (sig?, a) =>
-        ((Decoder.option Decoder.bits).decode
-          (List.take (1 + sigBound) (encSilentOption encBits sig?)), a)) = μ := by
-  conv_rhs => rw [← PMF.map_id μ]
-  refine PMF.map_congr_on_support μ _ _ fun ⟨sig?, a⟩ hmem => ?_
-  cases sig? with
-  | none =>
-    dsimp only [id_eq]
-    rw [encSilentOption_none, List.take_nil, ← encSilentOption_none,
-      (Decoder.option Decoder.bits).decode_enc]
-  | some sig =>
-    dsimp only [id_eq]
-    have hlen := hbound sig a hmem
-    rw [encSilentOption_some, Nat.add_comm 1, List.take_succ_cons,
-      List.take_of_length_le (by simpa [encBits_apply] using hlen), ← encSilentOption_some,
-      (Decoder.option Decoder.bits).decode_enc]
 
 private theorem runWith_romExtracted_wordInl {SK Digest : Type}
     [Fintype Digest] [Nonempty Digest]
@@ -558,20 +522,23 @@ private theorem runWith_romExtracted_wordInl {SK Digest : Type}
               (encSilentOption encBits sig?)), s')) =
       UOV.HashAndSign.romExtractedIssuerHandler (com n ck)
         (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag) keys (.inl creq) s := by
-  refine map_decode_take_encSilentOption_eq fun sig a hmem => ?_
+  refine (PMF.map_congr_on_support _ _ id fun ⟨sig?, a⟩ hmem => ?_).trans (PMF.map_id _)
+  dsimp only [id_eq]
+  rw [Nat.add_comm 1, take_encSilentOption_of_le encBits fun sig h => ?_,
+    (Decoder.option Decoder.bits).decode_enc]
+  subst h
   rcases s with ⟨cache, accepted⟩
   cases creq with
   | issue ir =>
     simp only [UOV.HashAndSign.romExtractedIssuerHandler, UOV.HashAndSign.pairROMScheme,
-      Conservation.Request.signedMessage] at hmem ⊢
+      Conservation.Request.signedMessage, encBits_apply] at hmem ⊢
     split_ifs at hmem
-    · supp_cases hmem with ⟨coins, hcoins, ⟨sig', cache'⟩, hsig, hEq⟩
-      rcases hEq with ⟨⟨rfl⟩, rfl⟩
+    · supp_cases hmem with ⟨coins, hcoins, ⟨sig', cache'⟩, hsig, ⟨⟨rfl⟩, rfl⟩⟩
       exact hsigLen _ coins hcoins cache sig' cache' hsig
     · simp at hmem
   | spend sr =>
     simp only [UOV.HashAndSign.romExtractedIssuerHandler, UOV.HashAndSign.pairROMScheme,
-      Conservation.Request.signedMessage] at hmem ⊢
+      Conservation.Request.signedMessage, encBits_apply] at hmem ⊢
     split_ifs at hmem
     · supp_cases hmem with ⟨⟨ok, cache₁⟩, -, hmem⟩
       cases ok
@@ -623,100 +590,68 @@ theorem eval_romDraftBridgeAdversaryWord_eq {SK Digest PolicyState : Type}
     WordROMDraftExtractedAdversary.toTyped, romDraftBridgeAdversaryWord, romDraftBridgeAdversary,
     wordPairDecoder.decode_enc, PMF.map_bind, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_sample]
-  simp only [PMF.map_bind, pmf_norm]
+  simp only [ProbOracleComp.runWith_simulate, runWith_norm, PMF.map_bind, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun pst₀ _ => ?_
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
-  refine congrArg (PMF.map _) (congrArg (PMF.bind · _) (congrArg (PMF.map _)
-    (congrArg (fun f => ProbOracleComp.runWith f _ _) ?_)))
-  let wordO := fun q : Bool × List Bool => ProbOracleComp.runWith
-    (UOV.HashAndSign.romExtractedIssuerHandler (com n ck)
-      (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag) keys)
-    (if q.1 = true then ⇑digestEncoding <$> ProbOracleComp.query (Sum.inr q.2)
-    else ⇑(encSilentOption encBits) <$>
-      ProbOracleComp.query (Sum.inl (Conservation.wordRequestDecoder.decode q.2)))
-  have hInl (creq : DraftWordReq) (s : List (List Bool × Digest) × List DraftWordReq) :
-      ProbOracleComp.runWith wordO
-        ((Decoder.option Decoder.bits).decode <$>
-          (List.take (1 + sigBound n
-            (Conservation.wordTag (creq.signedMessage Prod.mk).1
-              (creq.signedMessage Prod.mk).2).length) <$>
-            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
-              (false, Conservation.encWordRequest creq))) s =
+  refine congrArg (PMF.map _) (congrArg (fun f => ProbOracleComp.runWith f _ _) ?_)
+  have hInl (creq : DraftWordReq) (ext : List (List Bool × Digest) × List DraftWordReq) :
+      ProbOracleComp.runWith
+          (fun q => ProbOracleComp.runWith
+            (UOV.HashAndSign.romExtractedIssuerHandler (com n ck)
+              (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag) keys)
+            (if q.1 = true then ⇑digestEncoding <$> ProbOracleComp.query (Sum.inr q.2)
+            else ⇑(encSilentOption encBits) <$>
+              ProbOracleComp.query (Sum.inl (Conservation.wordRequestDecoder.decode q.2))))
+          ((Decoder.option Decoder.bits).decode <$>
+            (List.take (1 + sigBound n (Conservation.wordTag
+              (creq.signedMessage Prod.mk).1 (creq.signedMessage Prod.mk).2).length) <$>
+              ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
+                (false, Conservation.encWordRequest creq))) ext =
         UOV.HashAndSign.romExtractedIssuerHandler (com n ck)
-          (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag) keys (.inl creq) s := by
-    simp only [wordO, runWith_norm, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.map_comp,
+          (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag) keys (.inl creq) ext := by
+    simp only [runWith_norm, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.map_comp,
       Function.comp_def, Prod.map, id_eq]
     rw [Conservation.wordRequestDecoder.decode_enc]
     exact runWith_romExtracted_wordInl scheme com sigBound n ck keys
-      (hsigLen keys.1 keys.2 hkeys) creq s
-  have hInr (qWord : List Bool) (s : List (List Bool × Digest) × List DraftWordReq) :
-      ProbOracleComp.runWith wordO
-        (List.take (digestBound n) <$>
-          ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, qWord)) s =
-        (UOV.HashAndSign.romExtractedIssuerHandler (com n ck)
-          (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag) keys (.inr qWord) s).map
-          (fun (d, s') => (digestEncoding d, s')) := by
-    simp only [wordO, runWith_norm, ↓reduceIte, pmf_norm, PMF.map_comp, Function.comp_def, Prod.map,
-      id_eq]
-    refine PMF.map_congr_on_support _ _ _ fun ⟨d, s'⟩ _ => ?_
-    simp [List.take_of_length_le (hdigestLen d)]
+      (hsigLen keys.1 keys.2 hkeys) creq ext
   funext ⟨op, word⟩ ⟨ist, ext⟩
   cases op
   · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, romDraftStep, StateT.run]
     cases draftQueryDecoder.decode word with
-    | agreeIssue ctx hint =>
-      simp only [draftReply, runWith_norm, pmf_norm]
+    | agreeIssue ctx hint => simp only [draftReply, runWith_norm, pmf_norm]
     | issue ireq =>
       refine congrArg (PMF.map _) (congrArg (PMF.map _) ?_)
       dsimp only [draftReply]
       cases acceptDraftIssue (com n ck) (bound n) ireq ist with
       | none => simp only [runWith_norm, pmf_norm]
       | some creq =>
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-        rw [hInl creq ext]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨sig?, ext'⟩ _ => ?_
-        cases sig? <;> simp only [runWith_norm, pmf_norm]
+        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_query, ProbOracleComp.runWith_query, hInl]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨sig?, _⟩ _ => ?_
+        cases sig? <;> simp only [ProbOracleComp.runWith_pure]
     | spend sreq =>
       refine congrArg (PMF.map _) (congrArg (PMF.map _) ?_)
       dsimp only [draftReply]
       split_ifs
-      · let m₁ := Conservation.wordTag
-          (com n ck sreq.nullifier sreq.ctx sreq.oldCredit sreq.oldOpening) sreq.oldRefund
-        have hpairVer :
-            (UOV.HashAndSign.pairROMScheme scheme Conservation.wordTag).verify keys.1
-                (Credit.target (com n ck) Prod.mk
-                  ⟨sreq.nullifier, sreq.ctx, sreq.oldCredit, sreq.oldRefund⟩
-                  sreq.oldOpening) sreq.signature = (do
-              let d ← OracleComp.query (verifyQuery n keys.1 m₁ sreq.signature)
-              pure (verifyCheck n keys.1 m₁ sreq.signature (digestEncoding d))) := by
-          simpa only [UOV.HashAndSign.pairROMScheme, Credit.target] using
-            hverify keys.1 m₁ sreq.signature
-        rw [hpairVer]
-        simp only [wordDraftVerifyScheme, Credit.target, OracleComp.interpret_bind,
-          OracleComp.interpret_query, OracleComp.interpret_pure, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-        rw [hInr _ ext, PMF.bind_map]
+      · simp only [wordDraftVerifyScheme, UOV.HashAndSign.pairROMScheme, Credit.target, hverify,
+          OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
+          runWith_norm, ↓reduceIte, pmf_norm, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨d, ext₁⟩ _ => ?_
+        rw [List.take_of_length_le (hdigestLen d)]
         split_ifs
         · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
           refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨refund?, pst'⟩, ext₂⟩ _ => ?_
           cases acceptedSpendRefund (bound n) refund? with
           | none => simp only [runWith_norm, pmf_norm]
           | some refund =>
-            simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-            rw [hInl _ ext₂]
-            refine PMF.bind_congr_on_support _ _ _ fun ⟨sig?, ext₃⟩ _ => ?_
-            cases sig? <;> simp only [runWith_norm, pmf_norm]
+            simp only [UOV.HashAndSign.pairROMScheme, hverify] at hInl
+            rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
+              ProbOracleComp.runWith_query, ProbOracleComp.runWith_query, hInl]
+            refine PMF.bind_congr_on_support _ _ _ fun ⟨sig?, _⟩ _ => ?_
+            cases sig? <;> simp only [ProbOracleComp.runWith_pure]
         · simp only [runWith_norm, pmf_norm]
       · simp only [runWith_norm, pmf_norm]
-  · simp only [↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, romDraftStep,
-      StateT.run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, pmf_norm, PMF.map_comp,
+  · simp only [↓reduceIte, romDraftStep, StateT.run, runWith_norm, pmf_norm, PMF.map_comp,
       Function.comp_def, Prod.map, id_eq]
     refine PMF.map_congr_on_support _ _ _ fun ⟨d, ext'⟩ _ => ?_
     simp only [List.take_of_length_le (hdigestLen d)]

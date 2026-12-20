@@ -451,85 +451,48 @@ private theorem runWith_wordVqToForgerImpl_eq (admit : ℕ → List Bool → Boo
         (wordVqToForgerImpl admit replyBound width Qv passAux adversary n aux) state =
       ProbOracleComp.runWith oracle
         (wordVqToForger admit replyBound width Qv passAux adversary n aux) state := by
-  let truncOracle : List Bool → StateT State PMF (List Bool) := fun msg s =>
-    (oracle ((), msg) s).map (Prod.map (List.take (replyBound n msg.length)) id)
-  let typedStep : Bool × List Bool →
-      StateT
-        (ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)) ×
-          State)
-        PMF (List Bool) :=
-    fun req st =>
-      ProbOracleComp.runWith
-        (fun q s =>
-          (ProbOracleComp.runWith truncOracle
-            ((vqToForgerHandler (fun _ m => admit n m) q).run s.1) s.2).map
-            fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-        (if req.1 then
-          (fun ok : Bool => [ok]) <$>
-            ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-              (Sum.inr (undelimit req.2, dropDelimited req.2))
-        else
-          ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2))
-        st
-  have hstep : ∀ (req : Bool × List Bool)
-      (st : ProbOracleComp.PlantedOracleState (List Bool × List Bool)
-          (List (List Bool × List Bool)) × State),
-      (typedStep req st).map
-          (fun ⟨a, b, c⟩ => (a, ⟨b.planted, b.oracleState.reverse⟩, c)) =
-        (ProbOracleComp.runWith oracle
-          ((wordVqToForgerHandler admit n (replyBound n) req).run
-            ⟨st.1.planted, st.1.oracleState.reverse⟩)
-          st.2).map fun ⟨⟨a, b⟩, c⟩ => (a, b, c) := by
-    rintro ⟨b, raw⟩ ⟨st, s⟩
-    have hdef : (default : List Bool) = [] := rfl
-    have hdefPair : (default : List Bool × List Bool) = ([], []) := rfl
-    dsimp only [typedStep, wordVqToForgerHandler, vqToForgerHandler, StateT.run]
-    cases hcap : st.planted.hasCaptured
-    · cases b
-      · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query]
-        by_cases hadm : admit n raw = true
-        · simp [hadm, truncOracle, runWith_norm, pmf_norm, Function.comp_def]
-        · simp [hadm, hdef, runWith_norm, pmf_norm]
-      · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query]
-        cases st.planted.rem == 0
-        · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
-            Prod.map, id_eq, List.contains_eq_mem, List.mem_reverse, hdefPair]
-          exact congrArg PMF.pure
-            (Prod.ext (congrArg (fun ok => [ok]) (decide_eq_decide.mpr Iff.rfl)) rfl)
-        · simp
-    · cases b <;> simp [hcap, hdef, runWith_norm, pmf_norm]
   dsimp only [wordVqToForgerImpl, wordVqToForger, vqToForgerOn]
-  rw [ProbOracleComp.runWith_simulate]
-  have htrunc :
-      (fun msg s => ProbOracleComp.runWith oracle
-        (List.take (replyBound n msg.length) <$> ProbOracleComp.query ((), msg)) s) =
-        truncOracle := by
-    funext msg s
-    simp [truncOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rw [htrunc, ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
+  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_sample_bind,
+    ProbOracleComp.runWith_sample_bind]
   refine PMF.bind_congr_on_support _ _ _ fun j _ => ?_
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind]
-  have hsim := ProbOracleComp.runWith_run_interpret_map
-    (inner := wordVqToForgerHandler admit n (replyBound n))
-    (oOuter := oracle)
-    (oSimple := typedStep)
-    (rep₂ := fun st :
-        ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)) ×
-          State =>
-      ⟨st.1.planted, st.1.oracleState.reverse⟩)
-    (repE := Prod.snd)
-    hstep (adversary n (if passAux then aux else []))
-    (ProbOracleComp.PlantedOracleState.init j default [], state)
-  simp only [ProbOracleComp.PlantedOracleState.init, ProbOracleComp.PlantedState.init,
-    show (default : List Bool × List Bool) = ([], []) from rfl, List.reverse_nil] at hsim ⊢
-  rw [hsim, ProbOracleComp.runWith_run_interpret]
-  dsimp only [VqForger.toTyped]
-  rw [ProbOracleComp.runWith_interpret_sumHandler, PMF.bind_map, PMF.bind_map]
-  change (ProbOracleComp.runWith typedStep _ _).bind _ =
-    (ProbOracleComp.runWith typedStep _ _).bind _
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟩, st, s'⟩ _ => ?_
-  simp only [Function.comp_def, ProbOracleComp.runWith_pure]
+  conv_rhs =>
+    rw [ProbOracleComp.runWith_run_interpret]
+    dsimp only [VqForger.toTyped]
+    rw [ProbOracleComp.runWith_interpret_sumHandler]
+  simp only [ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def]
+  conv_rhs =>
+    rw [show (fun x : Unit × (ProbOracleComp.PlantedOracleState (List Bool × List Bool)
+          (List (List Bool × List Bool)) × State) => PMF.pure (x.2.1.planted.candidate, x.2.2)) =
+        (fun y : (Unit × ProbOracleComp.PlantedOracleState (List Bool × List Bool)
+          (List (List Bool × List Bool))) × State => PMF.pure (y.1.2.planted.candidate, y.2)) ∘
+        (fun x => ((x.1, ⟨x.2.1.planted, x.2.1.oracleState.reverse⟩), x.2.2)) from rfl,
+      ← PMF.bind_map]
+  refine congrArg (PMF.bind · _) ?_
+  refine ProbOracleComp.runWith_run_interpret_map
+    (rep₂ := fun st : ProbOracleComp.PlantedOracleState (List Bool × List Bool)
+        (List (List Bool × List Bool)) × State =>
+      ProbOracleComp.PlantedOracleState.mk st.1.planted st.1.oracleState.reverse)
+    (repE := Prod.snd) (hstep := ?_)
+    (prog := adversary n (if passAux then aux else []))
+    (s₁ := (ProbOracleComp.PlantedOracleState.init j default [], state))
+  rintro ⟨b, raw⟩ ⟨st, s⟩
+  dsimp only [wordVqToForgerHandler, vqToForgerHandler, StateT.run]
+  cases hcap : st.planted.hasCaptured
+  · cases b
+    · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query]
+      by_cases hadm : admit n raw = true
+      · simp [hadm, runWith_norm, pmf_norm, Function.comp_def]
+      · simp [hadm, show (default : List Bool) = [] from rfl, runWith_norm, pmf_norm]
+    · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query]
+      cases st.planted.rem == 0
+      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
+          Prod.map, id_eq, List.contains_eq_mem, List.mem_reverse,
+          show (default : List Bool × List Bool) = ([], []) from rfl]
+        convert rfl
+      · simp
+  · cases b <;> simp [hcap, show (default : List Bool) = [] from rfl, runWith_norm, pmf_norm]
 
 private theorem isOraclePPTOn_wordVqToForgerHandler
     {admit : ℕ → List Bool → Bool}

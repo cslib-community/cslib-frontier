@@ -23,8 +23,8 @@ Certifies the uniform strict-PPT commitment-tail `G`-collision extractors
 ## Main results
 
 * `Cslib.Crypto.AnonymousToken.ACTMQ.gCollisionReductionWord` and
-  `isPPTOn_gCollisionReductionWord`: extracts the opening pair `(w.first.opening, w.second.opening)`
-  from `bindingReductionWord`.
+  `isPPTOn_gCollisionReductionWord`: directly wraps `ACTMQ.gCollisionReduction` on `targetScheme`
+  and certifies uniform strict PPT via `eval_gCollisionReductionWordImpl_eq`.
 * `Cslib.Crypto.AnonymousToken.ACTMQ.eval_gCollisionReductionWord_eq` and
   `eval_gCollisionExperiment_gCollisionReductionWord_eq`: exact `PMF` law equalities against
   `ACTMQ.gCollisionReduction` on `targetScheme S encT n`.
