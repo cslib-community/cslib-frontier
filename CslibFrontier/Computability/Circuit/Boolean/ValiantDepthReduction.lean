@@ -21,7 +21,6 @@ import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Valiant's (1977) Boolean Circuit Depth Reduction and Linear-Size Log-Depth `B₂` Transfer
@@ -102,27 +101,9 @@ private noncomputable def restrictedClause (S : Finset (Fin n)) (a : S → Bool)
     AltFormula n 1 :=
   S.attach.toList.map fun i => (i.val, !a i)
 
-private theorem length_restrictedClause (S : Finset (Fin n)) (a : S → Bool) :
-    (restrictedClause S a).length = S.card := by
-  simp [restrictedClause]
-
-private theorem size_restrictedClause (S : Finset (Fin n)) (a : S → Bool) :
-    AltFormula.size (restrictedClause S a) = 1 := by
-  simp [restrictedClause, AltFormula.size]
-
-private theorem eval_restrictedClause (S : Finset (Fin n)) (a : S → Bool) (x : BitString n) :
-    AltFormula.eval .or (restrictedClause S a) x = true ↔ ∃ i : S, x i.val ≠ a i := by
-  simp only [restrictedClause, AltFormula.eval, List.any_map, List.any_eq_true, Finset.mem_toList,
-    Finset.mem_attach, true_and, Function.comp_apply, Literal.eval, beq_iff_eq, Bool.eq_not_iff,
-    ne_eq]
-
 /-- Extend a partial assignment `a : S → Bool` by `false` outside `S`. -/
 private def extendOn (S : Finset (Fin n)) (a : S → Bool) : BitString n :=
   fun i => if hi : i ∈ S then a ⟨i, hi⟩ else false
-
-private theorem extendOn_mem (S : Finset (Fin n)) (a : S → Bool) (i : S) :
-    extendOn S a i.val = a i := by
-  simp [extendOn, i.property]
 
 /-- `K`-CNF over the coordinates in `S` computing a Boolean function `h` that depends only on `S`.
 It emits one clause of width `#S` for each falsifying assignment on `S`. -/
@@ -134,59 +115,23 @@ private noncomputable def restrictedCNF (S : Finset (Fin n)) (h : BitString n �
 private theorem length_mem_restrictedCNF (S : Finset (Fin n)) (h : BitString n → Bool)
     {c : AltFormula n 1} (hc : c ∈ restrictedCNF S h) : c.length = S.card := by
   obtain ⟨a, -, rfl⟩ := List.mem_map.mp hc
-  exact length_restrictedClause S a
-
-private theorem length_restrictedCNF_le (S : Finset (Fin n)) (h : BitString n → Bool) :
-    (restrictedCNF S h).length ≤ 2 ^ S.card := by
-  rw [restrictedCNF, List.length_map]
-  have h1 := List.length_filter_le (fun a : S → Bool => decide (h (extendOn S a) = false))
-    (Finset.univ : Finset (S → Bool)).toList
-  have h2 : (Finset.univ : Finset (S → Bool)).toList.length = 2 ^ S.card := by
-    simp [Finset.length_toList]
-  exact h1.trans_eq h2
-
-private theorem sum_size_restrictedCNF (S : Finset (Fin n)) (h : BitString n → Bool) :
-    ((restrictedCNF S h).map AltFormula.size).sum = (restrictedCNF S h).length := by
-  rw [restrictedCNF, List.map_map]
-  have hconst : ∀ a ∈ ((Finset.univ : Finset (S → Bool)).toList.filter fun a =>
-      decide (h (extendOn S a) = false)),
-      (AltFormula.size ∘ restrictedClause S) a = 1 := fun a _ => size_restrictedClause S a
-  rw [List.map_congr_left hconst, List.map_const', List.sum_replicate, smul_eq_mul, mul_one,
-    List.length_map]
+  simp [restrictedClause]
 
 private theorem eval_restrictedCNF (S : Finset (Fin n)) (h : BitString n → Bool)
     (hdep : ∀ x x' : BitString n, (∀ i ∈ S, x i = x' i) → h x = h x') (x : BitString n) :
     AltFormula.eval .and (restrictedCNF S h) x = h x := by
-  rw [Bool.eq_iff_iff, restrictedCNF, AltFormula.eval, List.all_map, List.all_eq_true]
-  simp only [List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq,
-    Function.comp_apply, eval_restrictedClause]
-  have hagree : h x = h (extendOn S fun i : S => x i.val) :=
-    hdep x _ fun i hi => (extendOn_mem S (fun j : S => x j.val) ⟨i, hi⟩).symm
-  constructor
-  · intro hall
-    cases hx : h x with
-    | true => rfl
-    | false =>
-      rw [hagree] at hx
-      obtain ⟨i, hi⟩ := hall (fun j : S => x j.val) hx
-      exact absurd rfl hi
-  · intro hx a ha
-    by_contra hnot
-    push Not at hnot
-    have heq : h x = h (extendOn S a) :=
-      hdep x _ fun i hi => (hnot ⟨i, hi⟩).trans (extendOn_mem S a ⟨i, hi⟩).symm
-    rw [hx, ha] at heq
-    cases heq
-
-private theorem eval_and_append (F G : AltFormula n 2) (x : BitString n) :
-    AltFormula.eval .and (F ++ G) x = (AltFormula.eval .and F x && AltFormula.eval .and G x) :=
-  List.all_append
-
-private theorem eval_and_flatMap {α : Type*} (l : List α) (f : α → AltFormula n 2)
-    (x : BitString n) :
-    AltFormula.eval (d := 2) .and (l.flatMap f) x =
-      l.all fun a => AltFormula.eval .and (f a) x :=
-  List.all_flatMap
+  rw [Bool.eq_iff_iff]
+  simp only [restrictedCNF, restrictedClause, AltFormula.eval, List.all_map, List.all_eq_true,
+    List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq,
+    Function.comp_apply, List.any_map, List.any_eq_true, Finset.mem_attach, Literal.eval,
+    beq_iff_eq, Bool.eq_not_iff, ne_eq]
+  refine ⟨fun hall => by_contra fun hx => ?_, fun hx a ha => by_contra fun hnot => ?_⟩
+  · obtain ⟨i, hi⟩ := hall (fun j => x j.val)
+      ((hdep _ x fun i hi => by simp [extendOn, hi]).trans (Bool.eq_false_iff.mpr hx))
+    exact hi rfl
+  · have heq := hdep x (extendOn S a) fun i hi => by
+      simpa [extendOn, hi] using not_ne_iff.mp (not_exists.mp hnot ⟨i, hi⟩)
+    simp_all
 
 end RestrictedCNF
 
@@ -208,60 +153,43 @@ private def residualDep (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n
 termination_by w.rank
 decreasing_by exact p.rank_lt_of_lines_eq j rfl a
 
-private theorem residualDep_of_mem (p : Program σ n g) (T : Finset (Wire n g)) {w : Wire n g}
-    (hw : w ∈ T) : residualDep p T w = ∅ := by
-  unfold residualDep
-  exact ite_eq_left hw
-
-private theorem residualDep_of_notMem_input (p : Program σ n g) (T : Finset (Wire n g))
-    {i : Fin n} (hw : Wire.input i ∉ T) : residualDep p T (.input i) = {i} := by
-  unfold residualDep
-  exact ite_eq_right hw
-
-private theorem residualDep_of_notMem_gate (p : Program σ n g) (T : Finset (Wire n g))
-    {j : Fin g} (hw : Wire.gate j ∉ T) :
-    residualDep p T (.gate j) =
-      Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a) := by
-  conv_lhs => unfold residualDep
-  exact ite_eq_right hw
-
 /-- Cone of input coordinates influencing `gateCheck p I T y · w`. -/
 private def gateCheckDep (p : Program σ n g) (T : Finset (Wire n g)) :
     Wire n g → Finset (Fin n)
   | .input i => {i}
   | .gate j => Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a)
 
+private theorem residualDep_eq_ite (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n g) :
+    residualDep p T w = if w ∈ T then ∅ else gateCheckDep p T w := by
+  rw [residualDep.eq_def]
+  cases w <;> rfl
+
 private theorem residualEval_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : Wire n g → U) (x x' : Fin n → U) (w : Wire n g)
-    (h : ∀ i ∈ residualDep p T w, x i = x' i) :
-    p.residualEval I T y x w = p.residualEval I T y x' w := by
+    (h : ∀ i ∈ gateCheckDep p T w, x i = x' i) :
+    p.residualEval I T y x w = p.residualEval I T y x' w ∧
+    p.gateCheck I T y x w = p.gateCheck I T y x' w := by
   refine p.wire_induction (P := fun u =>
-      (∀ i ∈ residualDep p T u, x i = x' i) →
-        p.residualEval I T y x u = p.residualEval I T y x' u)
+      (∀ i ∈ gateCheckDep p T u, x i = x' i) →
+        p.residualEval I T y x u = p.residualEval I T y x' u ∧
+        p.gateCheck I T y x u = p.gateCheck I T y x' u)
     (fun i hi => ?_) (fun j ih hj => ?_) w h
-  · by_cases hm : Wire.input i ∈ T
+  · have hxi : x i = x' i := hi i (Finset.mem_singleton_self i)
+    refine ⟨?_, hxi⟩
+    by_cases hm : Wire.input i ∈ T
     · rw [p.residualEval_of_mem _ _ _ _ hm, p.residualEval_of_mem _ _ _ _ hm]
-    · rw [p.residualEval_of_notMem_input _ _ _ _ hm, p.residualEval_of_notMem_input _ _ _ _ hm]
-      apply hi i
-      rw [residualDep_of_notMem_input _ _ hm]
-      exact Finset.mem_singleton_self i
-  · by_cases hm : Wire.gate j ∈ T
+    · rw [p.residualEval_of_notMem_input _ _ _ _ hm, p.residualEval_of_notMem_input _ _ _ _ hm, hxi]
+  · have hgc : p.gateCheck I T y x (.gate j) = p.gateCheck I T y x' (.gate j) :=
+      congrArg (I (p.lines j).op) (funext fun a => by
+        by_cases hm : (p.lines j).wires a ∈ T
+        · rw [p.residualEval_of_mem _ _ _ _ hm, p.residualEval_of_mem _ _ _ _ hm]
+        · exact (ih a fun i hi => hj i (Finset.mem_biUnion.mpr
+            ⟨a, Finset.mem_univ a, by rwa [residualDep_eq_ite, ite_eq_right hm]⟩)).1)
+    refine ⟨?_, hgc⟩
+    by_cases hm : Wire.gate j ∈ T
     · rw [p.residualEval_of_mem _ _ _ _ hm, p.residualEval_of_mem _ _ _ _ hm]
     · rw [p.residualEval_of_notMem_gate _ _ _ _ hm, p.residualEval_of_notMem_gate _ _ _ _ hm]
-      refine congrArg (I (p.lines j).op) (funext fun a => ih a fun i hi => hj i ?_)
-      rw [residualDep_of_notMem_gate _ _ hm]
-      exact Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hi⟩
-
-private theorem gateCheck_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : Wire n g → U) (x x' : Fin n → U) (w : Wire n g)
-    (h : ∀ i ∈ gateCheckDep p T w, x i = x' i) :
-    p.gateCheck I T y x w = p.gateCheck I T y x' w := by
-  cases w with
-  | input i => exact h i (Finset.mem_singleton_self i)
-  | gate j =>
-    refine congrArg (I (p.lines j).op) (funext fun a =>
-      residualEval_congr_on_dep p I T y x x' _ fun i hi =>
-        h i (Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hi⟩))
+      exact hgc
 
 /-- Active edge set of `C`: all edges `(line.wires a, .gate j)` entering gates of depth at most
 `C.depth`. Restricting to active gates avoids dead high-depth gates while containing every wire
@@ -271,109 +199,56 @@ private def activeEdges (C : Circuit σ n 1) : Finset (Wire n C.size × Wire n C
     Finset.univ.image fun a : Fin (σ.Arity (C.program.lines j).op) =>
       ((C.program.lines j).wires a, Wire.gate j)
 
+private theorem mem_activeEdges {C : Circuit σ n 1} {e : Wire n C.size × Wire n C.size} :
+    e ∈ activeEdges C ↔ ∃ j : Fin C.size, C.program.depths j ≤ C.depth ∧
+      ∃ a : Fin (σ.Arity (C.program.lines j).op),
+        ((C.program.lines j).wires a, Wire.gate j) = e := by
+  simp [activeEdges]
+
 private theorem card_activeEdges_le (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2) (C : Circuit σ n 1) :
     (activeEdges C).card ≤ 2 * C.size := by
-  calc (activeEdges C).card
-      ≤ ∑ j ∈ Finset.univ.filter (fun j : Fin C.size => C.program.depths j ≤ C.depth),
-          (Finset.univ.image fun a : Fin (σ.Arity (C.program.lines j).op) =>
-            ((C.program.lines j).wires a, Wire.gate j)).card := Finset.card_biUnion_le
-    _ ≤ ∑ _j ∈ Finset.univ.filter (fun j : Fin C.size => C.program.depths j ≤ C.depth), 2 := by
-        refine Finset.sum_le_sum fun j _ => ?_
-        have har : σ.Arity (C.program.lines j).op ≤ 2 := hσ (C.program.lines j).op
-        exact Finset.card_image_le.trans (by simpa only [Finset.card_univ, Fintype.card_fin] using
-          har)
-    _ ≤ ∑ _ : Fin C.size, 2 := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-    _ = 2 * C.size := by simp [mul_comm]
+  refine Finset.card_biUnion_le.trans ?_
+  refine (Finset.sum_le_sum fun j _ => Finset.card_image_le.trans (by simpa using hσ _)).trans ?_
+  simpa [mul_comm] using Nat.mul_le_mul_right 2
+    (Finset.card_le_univ (Finset.univ.filter fun j : Fin C.size => C.program.depths j ≤ C.depth))
 
 private theorem isGrading_activeEdges (C : Circuit σ n 1) {k : ℕ} (hk : C.depth < 2 ^ k) :
     IsGrading (activeEdges C) (2 ^ k)
       (fun w => if C.program.wireDepths w ≤ C.depth then C.program.wireDepths w else 0) := by
   refine ⟨fun w => ?_, fun e he => ?_⟩
   · dsimp only
-    split_ifs with h
-    · exact lt_of_le_of_lt h hk
-    · exact Nat.pow_pos (by decide)
-  · simp only [activeEdges, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_image] at he
-    obtain ⟨j, hj, a, rfl⟩ := he
-    have hlt : C.program.wireDepths ((C.program.lines j).wires a) < C.program.depths j :=
-      C.program.wireDepths_lines_lt j a
-    have hu : C.program.wireDepths ((C.program.lines j).wires a) ≤ C.depth :=
-      (Nat.le_of_lt hlt).trans hj
-    simp only [Program.wireDepths_gateWire, hu, hj, ↓reduceIte]
+    split_ifs <;> omega
+  · obtain ⟨j, hj, a, rfl⟩ := mem_activeEdges.mp he
+    have hlt := C.program.wireDepths_lines_lt j a
+    simp only [Program.wireDepths_gateWire, (Nat.le_of_lt hlt).trans hj, hj, ↓reduceIte]
     exact hlt
 
 private theorem card_dep_le_two_pow_grading (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)
     (C : Circuit σ n 1) {F : Finset (Wire n C.size × Wire n C.size)} {D : ℕ}
     {g' : Wire n C.size → ℕ} (hg' : IsGrading (activeEdges C \ F) D g') :
     ∀ w : Wire n C.size, C.program.wireDepths w ≤ C.depth →
-      (residualDep C.program (F.image Prod.fst) w).card ≤ 2 ^ g' w ∧
-      (gateCheckDep C.program (F.image Prod.fst) w).card ≤ 2 ^ g' w := by
-  intro w
+      (gateCheckDep C.program (F.image Prod.fst) w).card ≤ 2 ^ g' w := fun w => by
   refine C.program.wire_induction
     (P := fun u => C.program.wireDepths u ≤ C.depth →
-      (residualDep C.program (F.image Prod.fst) u).card ≤ 2 ^ g' u ∧
       (gateCheckDep C.program (F.image Prod.fst) u).card ≤ 2 ^ g' u)
-    (fun i _ => ?_) (fun j ih hj => ?_) w
-  · have hpos : 1 ≤ 2 ^ g' (.input i) := Nat.one_le_pow _ _ (by decide)
-    refine ⟨?_, by simpa [gateCheckDep] using hpos⟩
-    by_cases hm : Wire.input i ∈ F.image Prod.fst
-    · rw [residualDep_of_mem _ _ hm]
-      simp
-    · rw [residualDep_of_notMem_input _ _ hm]
-      simpa using hpos
-  · have hj' : C.program.depths j ≤ C.depth := hj
-    have hchild_lt : ∀ a : Fin (σ.Arity (C.program.lines j).op),
-        (C.program.lines j).wires a ∉ F.image Prod.fst →
-        g' ((C.program.lines j).wires a) < g' (.gate j) := by
-      intro a hmem
-      have hedge : ((C.program.lines j).wires a, Wire.gate j) ∈ activeEdges C := by
-        simp only [activeEdges, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ,
-          true_and, Finset.mem_image]
-        exact ⟨j, hj', a, rfl⟩
-      exact hg'.2 _
-        (Finset.mem_sdiff.mpr ⟨hedge, fun hF => hmem (Finset.mem_image.mpr ⟨_, hF, rfl⟩)⟩)
-    have hchild : (Finset.univ.biUnion fun a : Fin (σ.Arity (C.program.lines j).op) =>
-        residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card ≤
+    (fun i _ => by simpa [gateCheckDep] using Nat.one_le_pow (g' (.input i)) 2 (by decide))
+    (fun j ih hj => ?_) w
+  have hper (a : Fin (σ.Arity (C.program.lines j).op)) :
+      2 * (residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card ≤
         2 ^ g' (.gate j) := by
-      by_cases hg0 : g' (.gate j) = 0
-      · have hempty : ∀ a,
-            residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a) = ∅ :=
-          fun a => by
-            by_cases hmem : (C.program.lines j).wires a ∈ F.image Prod.fst
-            · exact residualDep_of_mem _ _ hmem
-            · have := hchild_lt a hmem
-              omega
-        have hzero : (Finset.univ.biUnion fun a : Fin (σ.Arity (C.program.lines j).op) =>
-            residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)) = ∅ := by
-          ext v
-          simp [hempty]
-        rw [hzero]
-        simp
-      · have hper : ∀ a : Fin (σ.Arity (C.program.lines j).op),
-            (residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card ≤
-              2 ^ (g' (.gate j) - 1) := fun a => by
-          by_cases hmem : (C.program.lines j).wires a ∈ F.image Prod.fst
-          · rw [residualDep_of_mem _ _ hmem]
-            simp
-          · have hlt := hchild_lt a hmem
-            have hwa := (Nat.le_of_lt (C.program.wireDepths_lines_lt j a)).trans hj'
-            exact (ih a hwa).1.trans (Nat.pow_le_pow_right (by decide) (by omega))
-        calc (Finset.univ.biUnion fun a : Fin (σ.Arity (C.program.lines j).op) =>
-                residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card
-            ≤ ∑ a, (residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card :=
-              Finset.card_biUnion_le
-          _ ≤ ∑ _ : Fin (σ.Arity (C.program.lines j).op), 2 ^ (g' (.gate j) - 1) :=
-              Finset.sum_le_sum fun a _ => hper a
-          _ = σ.Arity (C.program.lines j).op * 2 ^ (g' (.gate j) - 1) := by simp
-          _ ≤ 2 * 2 ^ (g' (.gate j) - 1) := Nat.mul_le_mul_right _ (hσ _)
-          _ = 2 ^ g' (.gate j) := by rw [← pow_succ', Nat.sub_add_cancel (Nat.pos_of_ne_zero hg0)]
-    refine ⟨?_, hchild⟩
-    by_cases hm : Wire.gate j ∈ F.image Prod.fst
-    · rw [residualDep_of_mem _ _ hm]
-      simp
-    · rw [residualDep_of_notMem_gate _ _ hm]
-      exact hchild
+    rw [residualDep_eq_ite]
+    split_ifs with hmem
+    · simp
+    · have hlt := hg'.2 _ (Finset.mem_sdiff.mpr
+        ⟨mem_activeEdges.mpr ⟨j, hj, a, rfl⟩, fun hF => hmem (Finset.mem_image.mpr ⟨_, hF, rfl⟩)⟩)
+      exact (Nat.mul_le_mul_left 2
+        (ih a ((Nat.le_of_lt (C.program.wireDepths_lines_lt j a)).trans hj))).trans
+        ((pow_succ' 2 _).symm.le.trans (Nat.pow_le_pow_right (by decide) hlt))
+  have h2 : 2 * (gateCheckDep C.program (F.image Prod.fst) (.gate j)).card ≤ 2 * 2 ^ g' (.gate j) :=
+    (Nat.mul_le_mul_left 2 Finset.card_biUnion_le).trans <|
+      (Finset.mul_sum _ _ _).trans_le <|
+        (Finset.sum_le_sum fun a _ => hper a).trans (by simpa using hσ (C.program.lines j).op)
+  omega
 
 private theorem exists_cutWires_of_fanIn_le_two (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)
     (C : Circuit σ n 1) {k r : ℕ} (hk : C.depth < 2 ^ k) (hr : r ≤ k) (hk_pos : 0 < k) :
@@ -381,148 +256,86 @@ private theorem exists_cutWires_of_fanIn_le_two (hσ : ∀ op : σ.Op, σ.Arity 
       T.card ≤ (2 * r * C.size) / k ∧
       (∀ t ∈ T, C.program.wireDepths t ≤ C.depth) ∧
       ∀ w : Wire n C.size, C.program.wireDepths w ≤ C.depth →
-        (residualDep C.program T w).card ≤ 2 ^ (2 ^ (k - r) - 1) ∧
         (gateCheckDep C.program T w).card ≤ 2 ^ (2 ^ (k - r) - 1) := by
-  obtain ⟨F_cut, hF_sub, hF_card, g', hg'⟩ :=
-    (isGrading_activeEdges C hk).exists_sdiff hr
-  let T : Finset (Wire n C.size) := F_cut.image Prod.fst
-  refine ⟨T, ?_, ?_, ?_⟩
+  obtain ⟨F_cut, hF_sub, hF_card, g', hg'⟩ := (isGrading_activeEdges C hk).exists_sdiff hr
+  refine ⟨F_cut.image Prod.fst, ?_, fun t ht => ?_, fun w hw => ?_⟩
   · rw [Nat.le_div_iff_mul_le hk_pos]
-    calc T.card * k = k * T.card := mul_comm _ _
-      _ ≤ k * F_cut.card := Nat.mul_le_mul_left k Finset.card_image_le
-      _ ≤ r * (activeEdges C).card := hF_card
-      _ ≤ r * (2 * C.size) := Nat.mul_le_mul_left r (card_activeEdges_le hσ C)
-      _ = 2 * r * C.size := by ring
-  · intro t ht
-    obtain ⟨e, heF, het⟩ := Finset.mem_image.mp ht
-    have heE : e ∈ activeEdges C := hF_sub heF
-    simp only [activeEdges, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_image] at heE
-    obtain ⟨j, hj, a, rfl⟩ := heE
-    dsimp only at het
-    rw [← het]
+    have := Finset.card_image_le (f := Prod.fst) (s := F_cut)
+    have := card_activeEdges_le hσ C
+    nlinarith
+  · obtain ⟨e, heF, rfl⟩ := Finset.mem_image.mp ht
+    obtain ⟨j, hj, a, rfl⟩ := mem_activeEdges.mp (hF_sub heF)
     exact (Nat.le_of_lt (C.program.wireDepths_lines_lt j a)).trans hj
-  · intro w hw
-    have hlt : g' w < 2 ^ (k - r) := hg'.1 w
-    have hpow : 2 ^ g' w ≤ 2 ^ (2 ^ (k - r) - 1) := Nat.pow_le_pow_right (by decide) (by omega)
-    obtain ⟨h1, h2⟩ := card_dep_le_two_pow_grading hσ C hg' w hw
-    exact ⟨h1.trans hpow, h2.trans hpow⟩
-
-private theorem trace_eq_true_iff_exists_cutAssign (p : Program σ n g) (I : Interpretation σ Bool)
-    (T : Finset (Wire n g)) (x : BitString n) (w : Wire n g) :
-    p.trace I x w = true ↔
-      ∃ y : T → Bool,
-        p.residualEval I T (fun u => if h : u ∈ T then y ⟨u, h⟩ else false) x w = true ∧
-        ∀ t : T, p.gateCheck I T (fun u => if h : u ∈ T then y ⟨u, h⟩ else false) x t.val =
-          y t := by
-  rw [p.trace_eq_iff_exists_cutAssign I T x w true]
-  refine ⟨fun ⟨y, hw, hcons⟩ => ?_, fun ⟨y, hw, hcons⟩ =>
-    ⟨fun u => if h : u ∈ T then y ⟨u, h⟩ else false, hw,
-      fun t ht => by simpa [ht] using hcons ⟨t, ht⟩⟩⟩
-  have hy : ∀ u ∈ T, (if h : u ∈ T then y u else false) = y u := fun u hu => by simp [hu]
-  exact ⟨fun t => y t.val, (p.residualEval_congr I T hy x w).trans hw,
-    fun t => (p.gateCheck_congr I T hy x t.val).trans (hcons t.val t.property)⟩
+  · exact (card_dep_le_two_pow_grading hσ C hg' w hw).trans
+      (Nat.pow_le_pow_right (by decide) (Nat.le_sub_one_of_lt (hg'.1 w)))
 
 private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
     (C : Circuit σ n 1) (T : Finset (Wire n C.size)) {K : ℕ}
-    (hout : (residualDep C.program T (C.outputs 0)).card ≤ K)
+    (hout : (gateCheckDep C.program T (C.outputs 0)).card ≤ K)
     (hT : ∀ t : T, (gateCheckDep C.program T t.val).card ≤ K) :
     ∃ F : AltFormula n 3,
       F.BottomWidthAtMost K ∧
       AltFormula.size F ≤ 1 + 2 ^ T.card * (1 + (T.card + 1) * 2 ^ K) ∧
       (∀ x : BitString n, AltFormula.eval .or F x = C.eval I x 0) := by
   let ext (y : T → Bool) : Wire n C.size → Bool := fun u => if h : u ∈ T then y ⟨u, h⟩ else false
-  let branch (y : T → Bool) : AltFormula n 2 :=
-    restrictedCNF (residualDep C.program T (C.outputs 0))
-      (fun x => C.program.residualEval I T (ext y) x (C.outputs 0)) ++
-    T.attach.toList.flatMap fun t =>
-      restrictedCNF (gateCheckDep C.program T t.val)
-        (fun x => C.program.gateCheck I T (ext y) x t.val == y t)
-  let F : AltFormula n 3 := (Finset.univ : Finset (T → Bool)).toList.map branch
-  refine ⟨F, ?_, ?_, ?_⟩
-  · -- Bottom width bound
-    intro andBranch hand orClause hor
+  let specs (y : T → Bool) : List (Finset (Fin n) × (BitString n → Bool)) :=
+    (gateCheckDep C.program T (C.outputs 0),
+      fun x => C.program.residualEval I T (ext y) x (C.outputs 0)) ::
+    T.attach.toList.map fun t =>
+      (gateCheckDep C.program T t.val, fun x => C.program.gateCheck I T (ext y) x t.val == y t)
+  let branch y : AltFormula n 2 := ((specs y).map fun p => restrictedCNF p.1 p.2).flatten
+  have hcard (y : T → Bool) : ∀ p ∈ specs y, p.1.card ≤ K := by
+    simpa [specs, hout] using fun a ha => hT ⟨a, ha⟩
+  refine ⟨(Finset.univ : Finset (T → Bool)).toList.map branch, ?_, ?_, ?_⟩
+  · intro andBranch hand orClause hor
     obtain ⟨y, -, rfl⟩ := List.mem_map.mp hand
-    rw [List.mem_append] at hor
-    rcases hor with hor | hor
-    · rw [length_mem_restrictedCNF _ _ hor]
-      exact hout
-    · rw [List.mem_flatMap] at hor
-      obtain ⟨t, -, hor'⟩ := hor
-      rw [length_mem_restrictedCNF _ _ hor']
-      exact hT t
-  · -- Size bound
-    have hbranch_size (y : T → Bool) :
-        AltFormula.size (branch y) ≤ 1 + (T.card + 1) * 2 ^ K := by
-      have hflat : ∀ (l : List T),
-          ((l.flatMap fun t =>
-            restrictedCNF (gateCheckDep C.program T t.val)
-              (fun x => C.program.gateCheck I T (ext y) x t.val == y t)).map AltFormula.size).sum ≤
-          l.length * 2 ^ K := by
-        intro l
-        induction l with
-        | nil => simp
-        | cons t ts ih =>
-          rw [List.flatMap_cons, List.map_append, List.sum_append, sum_size_restrictedCNF,
-            List.length_cons, Nat.add_mul, one_mul]
-          have htl : (restrictedCNF (gateCheckDep C.program T t.val)
-              (fun x => C.program.gateCheck I T (ext y) x t.val == y t)).length ≤ 2 ^ K :=
-            (length_restrictedCNF_le _ _).trans (Nat.pow_le_pow_right (by decide) (hT t))
-          omega
-      have hout_len : (restrictedCNF (residualDep C.program T (C.outputs 0))
-          (fun x => C.program.residualEval I T (ext y) x (C.outputs 0))).length ≤ 2 ^ K :=
-        (length_restrictedCNF_le _ _).trans (Nat.pow_le_pow_right (by decide) hout)
-      have hTlen : T.attach.toList.length = T.card := by simp
-      have hfl := hflat T.attach.toList
-      rw [hTlen] at hfl
-      change 1 + ((branch y).map AltFormula.size).sum ≤ _
-      rw [show branch y = _ from rfl, List.map_append, List.sum_append, sum_size_restrictedCNF]
-      calc 1 + ((restrictedCNF _ _).length + _)
-          ≤ 1 + (2 ^ K + T.card * 2 ^ K) := Nat.add_le_add_left (Nat.add_le_add hout_len hfl) 1
-        _ = 1 + (T.card + 1) * 2 ^ K := by ring
-    have hcard_fn : (Finset.univ : Finset (T → Bool)).toList.length = 2 ^ T.card := by
-      simp [Finset.length_toList]
-    change 1 + (F.map AltFormula.size).sum ≤ _
-    rw [show F = (Finset.univ : Finset (T → Bool)).toList.map branch from rfl, List.map_map]
-    have hsum : ((Finset.univ : Finset (T → Bool)).toList.map
-        (AltFormula.size ∘ branch)).sum ≤
-        (Finset.univ : Finset (T → Bool)).toList.length * (1 + (T.card + 1) * 2 ^ K) :=
-      Cslib.Tactic.CircuitBound.sum_map_le_length_mul fun y _ => hbranch_size y
-    rw [hcard_fn] at hsum
-    exact Nat.add_le_add_left hsum 1
-  · -- Evaluation equivalence
-    intro x
+    obtain ⟨cnf, hcnf, hor'⟩ := List.mem_flatten.mp hor
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hcnf
+    exact (length_mem_restrictedCNF _ _ hor').le.trans (hcard y p hp)
+  · change 1 + (((Finset.univ : Finset (T → Bool)).toList.map branch).map AltFormula.size).sum ≤ _
+    rw [List.map_map]
+    refine Nat.add_le_add_left
+      ((Cslib.Tactic.CircuitBound.sum_map_le_length_mul (B := 1 + (T.card + 1) * 2 ^ K)
+        fun y _ => ?_).trans_eq (by simp)) 1
+    change 1 + (((specs y).map fun p => restrictedCNF p.1 p.2).flatten.map AltFormula.size).sum ≤ _
+    rw [List.map_flatten, List.sum_flatten, List.map_map, List.map_map]
+    refine Nat.add_le_add_left
+      ((Cslib.Tactic.CircuitBound.sum_map_le_length_mul (l := specs y)
+        (f := fun p => ((restrictedCNF p.1 p.2).map AltFormula.size).sum) (B := 2 ^ K)
+        fun p hp => (by
+          simpa [restrictedCNF, AltFormula.size, List.map_map, Function.comp_def, List.map_const',
+            Finset.length_toList] using
+            List.length_filter_le (fun a : p.1 → Bool => decide (p.2 (extendOn p.1 a) = false))
+              Finset.univ.toList :
+              ((restrictedCNF p.1 p.2).map AltFormula.size).sum ≤ 2 ^ p.1.card).trans
+          (Nat.pow_le_pow_right (by decide) (hcard y p hp))).trans_eq (by simp [specs, add_comm])) 1
+  · intro x
     rw [Bool.eq_iff_iff]
-    change AltFormula.eval .or F x = true ↔ C.program.trace I x (C.outputs 0) = true
-    rw [trace_eq_true_iff_exists_cutAssign C.program I T x (C.outputs 0)]
-    simp only [F, AltFormula.eval, List.any_map, List.any_eq_true, Finset.mem_toList,
-      Finset.mem_univ, true_and, Function.comp_apply]
-    refine exists_congr fun y => ?_
-    change AltFormula.eval .and (branch y) x = true ↔ _
-    rw [show branch y = _ from rfl, eval_and_append, Bool.and_eq_true, eval_and_flatMap,
-      List.all_eq_true]
-    have hout_ev : AltFormula.eval .and
-        (restrictedCNF (residualDep C.program T (C.outputs 0))
-          (fun z => C.program.residualEval I T (ext y) z (C.outputs 0))) x =
-        C.program.residualEval I T (ext y) x (C.outputs 0) :=
-      eval_restrictedCNF _ _ (fun z z' hz => residualEval_congr_on_dep _ _ _ _ z z' _ hz) x
-    have ht_ev (t : T) : AltFormula.eval .and
-        (restrictedCNF (gateCheckDep C.program T t.val)
-          (fun z => C.program.gateCheck I T (ext y) z t.val == y t)) x =
-        (C.program.gateCheck I T (ext y) x t.val == y t) :=
-      eval_restrictedCNF _ _ (fun z z' hz => by
-        rw [gateCheck_congr_on_dep _ _ _ _ z z' _ hz]) x
-    rw [hout_ev]
-    constructor
-    · rintro ⟨h1, h2⟩
-      refine ⟨h1, fun t => ?_⟩
-      have ht := h2 t (Finset.mem_toList.mpr (Finset.mem_attach T t))
-      rw [ht_ev t, beq_iff_eq] at ht
-      exact ht
-    · rintro ⟨h1, h2⟩
-      refine ⟨h1, fun t _ => ?_⟩
-      rw [ht_ev t, beq_iff_eq]
-      exact h2 t
+    change (((Finset.univ : Finset (T → Bool)).toList.map branch).any fun b =>
+      AltFormula.eval .and b x) = true ↔ C.program.trace I x (C.outputs 0) = true
+    rw [C.program.trace_eq_iff_exists_cutAssign I T x (C.outputs 0) true, List.any_map,
+      List.any_eq_true]
+    have hev (y : T → Bool) : AltFormula.eval .and (branch y) x = true ↔
+        (C.program.residualEval I T (ext y) x (C.outputs 0) = true ∧
+         ∀ t : T, C.program.gateCheck I T (ext y) x t.val = y t) := by
+      change (((specs y).map fun p => restrictedCNF p.1 p.2).flatten.all fun c =>
+        AltFormula.eval .or c x) = true ↔ _
+      rw [List.all_flatten]
+      change (((specs y).map fun p => restrictedCNF p.1 p.2).all fun cnf =>
+        AltFormula.eval .and cnf x) = true ↔ _
+      simp only [specs, List.map_cons, List.all_cons, Bool.and_eq_true, List.map_map,
+        List.all_map, List.all_eq_true, Finset.mem_toList, Finset.mem_attach, forall_const,
+        Function.comp_apply]
+      refine and_congr ?_ (forall_congr' fun t => ?_)
+      · rw [eval_restrictedCNF _ _ fun _ _ hz => (residualEval_congr_on_dep _ _ _ _ _ _ _ hz).1]
+      · rw [eval_restrictedCNF _ _ fun _ _ hz =>
+            congrArg (· == y t) (residualEval_congr_on_dep _ _ _ _ _ _ _ hz).2, beq_iff_eq]
+    simp only [Finset.mem_toList, Finset.mem_univ, true_and, Function.comp_apply, hev]
+    refine ⟨fun ⟨y, hw, hcons⟩ => ⟨ext y, hw, fun t ht => by simpa [ext, ht] using hcons ⟨t, ht⟩⟩,
+      fun ⟨y, hw, hcons⟩ => ⟨fun t => y t.val, ?_⟩⟩
+    have hye : ∀ u ∈ T, ext (fun t => y t.val) u = y u := fun u hu => by simp [ext, hu]
+    exact ⟨(C.program.residualEval_congr I T hye x _).trans hw,
+      fun t => (C.program.gateCheck_congr I T hye x t.val).trans (hcons t.val t.property)⟩
 
 /-- **Valiant (1977) finite circuit-to-depth-3 reduction** over any fan-in-`≤ 2` Boolean signature
 `σ` (covering both `fullSignature 2 Bool` = `B₂` and `Boolean.signature` = De Morgan)
@@ -541,8 +354,8 @@ theorem exists_depthThree_valiant_of_fanIn_le_two
       (∀ x : BitString n, AltFormula.eval .or F x = C.eval I x 0) := by
   obtain ⟨T, hB, hT_active', hK_active⟩ := exists_cutWires_of_fanIn_le_two hσ C hk hr hk_pos
   obtain ⟨F, hFw, hFsz, hFev⟩ := exists_depthThree_of_cutWires (I := I) C T
-    (hK_active (C.outputs 0) (C.outputDepths_le_depth 0)).1
-    (fun t => (hK_active t.val (hT_active' t.val t.property)).2)
+    (hK_active (C.outputs 0) (C.outputDepths_le_depth 0))
+    fun t => hK_active t.val (hT_active' t.val t.property)
   exact ⟨T.card, F, hB, hFw, hFsz, hFev⟩
 
 end ConcreteReduction
@@ -550,31 +363,16 @@ end ConcreteReduction
 /-! ### Section 3: Asymptotic `O(n)`-size `O(log n)`-depth reduction and `B₂` transfer -/
 
 private theorem le_two_pow_of_mul_log_le {n m q : ℕ} (hq : 4 ≤ q) (hm : max 5 (3 * q) ≤ m)
-    (hlog : q * m ≤ Nat.log 2 n) (hlt : Nat.log 2 n < q * (m + 1)) :
+    (hn_pos : 1 ≤ n) (hlog : q * m ≤ Nat.log 2 n) (hlt : Nat.log 2 n < q * (m + 1)) :
     (2 ^ m + 2) * (Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1) ≤ n := by
-  have hm5 : 5 ≤ m := (le_max_left 5 (3 * q)).trans hm
-  have hm3q : 3 * q ≤ m := (le_max_right 5 (3 * q)).trans hm
-  have hn_pos : 1 ≤ n := by
-    have : 2 ^ (q * m) ≤ n := by
-      have hn0 : n ≠ 0 := by
-        intro h0
-        subst h0
-        simp at hlog
-        omega
-      exact (Nat.pow_le_pow_right (by decide) hlog).trans (Nat.pow_log_le_self 2 hn0)
-    exact (Nat.one_le_pow _ _ (by decide)).trans this
-  have hlog2 : Nat.log 2 (n + 2) ≤ Nat.log 2 n + 2 := by
-    have : n + 2 ≤ 4 * n := by omega
-    nat_log
-  have hL2_le : Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1 ≤ 3 * q * m := by
-    have h1 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (n + 2) + 2 :=
-      Nat.log_le_self 2 _
-    have h2 : Nat.log 2 (n + 2) + 2 + 1 ≤ q * (m + 1) + 4 := by omega
-    have h3 : q * (m + 1) + 4 ≤ 3 * q * m := by nlinarith
-    omega
-  have h3qm : 3 * q * m ≤ 2 ^ m :=
-    (Nat.mul_le_mul_right m hm3q).trans (sq m ▸ Nat.sq_le_two_pow (by omega))
-  have hL : Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1 ≤ 2 ^ m := hL2_le.trans h3qm
+  have : n + 2 ≤ 4 * n := by omega
+  have : Nat.log 2 (n + 2) ≤ Nat.log 2 n + 2 := by nat_log
+  have hL2 : Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1 ≤ 3 * q * m := by
+    have := Nat.log_le_self 2 (Nat.log 2 (n + 2) + 2)
+    nlinarith [le_max_left 5 (3 * q), le_max_right 5 (3 * q)]
+  have hL : Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1 ≤ 2 ^ m :=
+    hL2.trans ((Nat.mul_le_mul_right m ((le_max_right 5 _).trans hm)).trans
+      (sq m ▸ Nat.sq_le_two_pow (by omega)))
   have : 4 * m ≤ q * m := Nat.mul_le_mul_right m hq
   nat_log
 
@@ -605,47 +403,38 @@ private theorem valiant_linear_log_kw_bounds {c_d' q r n : ℕ} {ε : ℝ}
   have hlog_n1 : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 := by nat_log
   have hlog_ge2 : 2 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn4
   have h2k_le : 2 ^ k ≤ 6 * c_d' * Nat.log 2 n := by
-    have h2 : 2 ^ k ≤ 2 * (D + 1) := by nat_log
-    have h3 : D + 1 ≤ 3 * c_d' * Nat.log 2 n := by
-      have hmul := Nat.mul_le_mul_left c_d'
-        (by omega : Nat.log 2 (n + 1) + 1 ≤ 2 * Nat.log 2 n)
-      have hc : 1 ≤ c_d' * Nat.log 2 n := Nat.mul_pos hc_d (by omega)
-      dsimp only [D]
-      linarith
-    linarith
+    have : 2 ^ k ≤ 2 * (D + 1) := by nat_log
+    have : c_d' * (Nat.log 2 (n + 1) + 1) ≤ c_d' * (2 * Nat.log 2 n) :=
+      Nat.mul_le_mul_left c_d' (by omega)
+    dsimp only [D] at *
+    nlinarith
   have hkr_le_m : 2 ^ (k - r) ≤ m := by
-    rw [Nat.le_div_iff_mul_le (by omega : 0 < q)]
+    rw [Nat.le_div_iff_mul_le (by omega)]
     refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < 6 * c_d')
-    calc (6 * c_d') * (2 ^ (k - r) * q) = (6 * c_d' * q) * 2 ^ (k - r) := by ring
-      _ ≤ 2 ^ r * 2 ^ (k - r) := Nat.mul_le_mul_right _ hr_pow
-      _ = 2 ^ k := by rw [← pow_add, Nat.add_sub_cancel' hr_le_k]
-      _ ≤ 6 * c_d' * Nat.log 2 n := h2k_le
+    have hpow : 2 ^ r * 2 ^ (k - r) = 2 ^ k := by rw [← pow_add, Nat.add_sub_cancel' hr_le_k]
+    have hmul := Nat.mul_le_mul_right (2 ^ (k - r)) hr_pow
+    linarith
   have hKw_le_2m : K_w ≤ 2 ^ m :=
     Nat.pow_le_pow_right (by decide) ((Nat.sub_le _ 1).trans hkr_le_m)
   refine ⟨hr_le_k, ?_, ?_, ?_⟩
-  · have hKw_pow : K_w ^ q ≤ n := by
-      have : m * q ≤ Nat.log 2 n := Nat.div_mul_le_self _ _
-      exact (by nat_log : K_w ^ q ≤ 2 ^ Nat.log 2 n).trans (Nat.pow_log_le_self 2 (by omega))
-    refine Nat.le_floor ?_
-    have hpow := Real.rpow_le_rpow (by positivity) (by exact_mod_cast hKw_pow : (K_w : ℝ) ^ q ≤ n)
-      (by positivity : (0 : ℝ) ≤ (q : ℝ)⁻¹)
+  · have : m * q ≤ Nat.log 2 n := Nat.div_mul_le_self _ _
+    have hKw_pow : K_w ^ q ≤ n :=
+      (by nat_log : K_w ^ q ≤ 2 ^ Nat.log 2 n).trans (Nat.pow_log_le_self 2 (by omega))
+    have hpow := Real.rpow_le_rpow (by positivity)
+      (by exact_mod_cast hKw_pow : (K_w : ℝ) ^ q ≤ n) (by positivity : (0 : ℝ) ≤ (q : ℝ)⁻¹)
     rw [Real.pow_rpow_inv_natCast (Nat.cast_nonneg K_w) (by omega : q ≠ 0)] at hpow
-    exact hpow.trans
-      (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n)) hq_inv)
-  · have h1 : Nat.log 2 (n + 2) ≤ Nat.log 2 (n + 1) + 1 := by nat_log
-    have h2 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (D + 1) + 1 := by
-      have : Nat.log 2 (n + 2) + 2 ≤ 2 * (D + 1) := by omega
-      nat_log
+    exact Nat.le_floor (hpow.trans
+      (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n)) hq_inv))
+  · have : Nat.log 2 (n + 2) ≤ Nat.log 2 (n + 1) + 1 := by nat_log
+    have : Nat.log 2 (n + 2) + 2 ≤ 2 * (D + 1) := by omega
+    have : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (D + 1) + 1 := by nat_log
     omega
   · have hm_ge : max 5 (3 * q) ≤ m :=
-      (Nat.le_div_iff_mul_le (by omega : 0 < q)).mpr (by simpa [mul_comm] using hlog_qm)
-    have hq_mul_lt : Nat.log 2 n < q * (m + 1) := by
-      have hdiv := Nat.div_add_mod (Nat.log 2 n) q
-      have hmod := Nat.mod_lt (Nat.log 2 n) (by omega : 0 < q)
-      dsimp only [m]
-      linarith
+      (Nat.le_div_iff_mul_le (by omega)).mpr (by simpa [mul_comm] using hlog_qm)
+    have hq_mul_lt : Nat.log 2 n < q * (m + 1) :=
+      mul_comm (m + 1) q ▸ (Nat.div_lt_iff_lt_mul (by omega)).mp (Nat.lt_succ_self m)
     exact (Nat.mul_le_mul_right L2 (Nat.add_le_add_right hKw_le_2m 2)).trans
-      (le_two_pow_of_mul_log_le hq4 hm_ge
+      (le_two_pow_of_mul_log_le hq4 hm_ge (by omega)
         (by simpa [mul_comm] using Nat.div_mul_le_self (Nat.log 2 n) q) hq_mul_lt)
 
 /-- **Valiant (1977) asymptotic depth reduction for `O(n)`-size, `O(log n)`-depth circuits:**
@@ -667,47 +456,39 @@ theorem valiant_depth_reduction_linear_log
         AltFormula.size F ≤ 2 ^ (K * n / (Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1)) ∧
         (∀ x : BitString n, AltFormula.eval .or F x = L.slice n x) := by
   let c_d' : ℕ := max 1 c_d
-  have hc_d : 1 ≤ c_d' := le_max_left 1 c_d
   let q : ℕ := max 4 ⌈(1 : ℝ) / ε⌉₊
   have hq4 : 4 ≤ q := le_max_left 4 _
-  have hq_inv : ((q : ℝ)⁻¹) ≤ ε := by
-    have hq_ge : (1 : ℝ) / ε ≤ (q : ℝ) :=
-      (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 4 ⌈(1 : ℝ) / ε⌉₊)
-    rw [one_div] at hq_ge
-    exact (inv_le_comm₀ (by positivity : (0 : ℝ) < (q : ℝ)) hε).mpr hq_ge
+  have hq_inv : ((q : ℝ)⁻¹) ≤ ε :=
+    (inv_le_comm₀ (by positivity : (0 : ℝ) < (q : ℝ)) hε).mpr
+      (one_div ε ▸ (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 4 ⌈(1 : ℝ) / ε⌉₊))
   let r : ℕ := Nat.clog 2 (6 * c_d' * q) + 1
-  have hr_pow : 6 * c_d' * q ≤ 2 ^ r := by nat_log
   refine ⟨16 * r * c_s + 2,
     Filter.eventually_atTop.mpr ⟨max (2 ^ (q * max 5 (3 * q))) (2 ^ (2 ^ r)), fun n hn => ?_⟩⟩
   have hn_qm : 2 ^ (q * max 5 (3 * q)) ≤ n := (le_max_left _ _).trans hn
   have hn4 : 4 ≤ n := (by decide : 4 ≤ 2 ^ 20).trans
     ((Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul hq4 (le_max_left 5 _))).trans hn_qm)
-  obtain ⟨hr_le_k, hKw_width, hL2_le_2k, hKw2_mul⟩ :=
-    valiant_linear_log_kw_bounds hc_d hq4 hq_inv hr_pow hn_qm ((le_max_right _ _).trans hn)
-  obtain ⟨C, hcomp, hsz, hdep₀⟩ := hC n
   let D : ℕ := c_d' * (Nat.log 2 (n + 1) + 1)
   let k : ℕ := Nat.log 2 (D + 1) + 1
+  let K_w : ℕ := 2 ^ (2 ^ (k - r) - 1)
+  let L2 : ℕ := Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1
+  obtain ⟨hr_le_k, hKw_width, hL2_le_2k, hKw2_mul⟩ :
+      r ≤ k ∧ K_w ≤ ⌊(n : ℝ) ^ ε⌋₊ ∧ L2 ≤ 2 * k ∧ (K_w + 2) * L2 ≤ n :=
+    valiant_linear_log_kw_bounds (le_max_left 1 c_d) hq4 hq_inv (by nat_log) hn_qm
+      ((le_max_right _ _).trans hn)
+  obtain ⟨C, hcomp, hsz, hdep₀⟩ := hC n
   have hk_gt : C.depth < 2 ^ k := lt_of_le_of_lt
     (hdep₀.trans (Nat.mul_le_mul_right _ (le_max_right 1 c_d)))
     ((Nat.lt_succ_self D).trans (Nat.lt_pow_succ_log_self one_lt_two (D + 1)))
   obtain ⟨B, F, hB_le, hF_w, hF_sz, hF_ev⟩ :=
     exists_depthThree_valiant_of_fanIn_le_two (I := I) hσ C hk_gt hr_le_k (Nat.succ_pos _)
-  let K_w : ℕ := 2 ^ (2 ^ (k - r) - 1)
-  let L2 : ℕ := Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1
   have hB_mul : B * L2 ≤ 8 * r * c_s * n := by
     have hBk : B * k ≤ 2 * r * C.size := (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mp hB_le
-    calc B * L2 ≤ B * (2 * k) := Nat.mul_le_mul_left B hL2_le_2k
-      _ = 2 * (B * k) := by ring
-      _ ≤ 2 * (2 * r * (c_s * (n + 1))) :=
-          Nat.mul_le_mul_left 2 (hBk.trans (Nat.mul_le_mul_left _ hsz))
-      _ ≤ 2 * (2 * r * (c_s * (2 * n))) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega)))
-      _ = 8 * r * c_s * n := by ring
+    have hrC : 2 * r * C.size ≤ 2 * r * (2 * c_s * n) := Nat.mul_le_mul_left _ (by nlinarith)
+    have hBL2 : B * L2 ≤ B * (2 * k) := Nat.mul_le_mul_left B hL2_le_2k
+    linarith
   have hexp_le : 2 * B + K_w + 2 ≤ (16 * r * c_s + 2) * n / L2 := by
-    rw [Nat.le_div_iff_mul_le (Nat.succ_pos _)]
-    calc (2 * B + K_w + 2) * L2 = 2 * (B * L2) + (K_w + 2) * L2 := by ring
-      _ ≤ 2 * (8 * r * c_s * n) + n := Nat.add_le_add (Nat.mul_le_mul_left 2 hB_mul) hKw2_mul
-      _ ≤ (16 * r * c_s + 2) * n := by linarith
+    rw [Nat.le_div_iff_mul_le (by omega : 0 < L2)]
+    linarith
   refine ⟨F, fun a ha c hc => (hF_w a ha c hc).trans hKw_width,
     (hF_sz.trans (valiant_size_pow_bound B K_w)).trans (Nat.pow_le_pow_right (by decide) hexp_le),
     fun x => (hF_ev x).trans (congrFun (hcomp x) 0)⟩
@@ -729,10 +510,8 @@ theorem not_linear_size_log_depth_of_depthThree_lb
       C.size ≤ c_s * (n + 1) ∧ C.depth ≤ c_d * (Nat.log 2 (n + 1) + 1) := by
   rintro ⟨c_s, c_d, hC⟩
   obtain ⟨K, hEv⟩ := valiant_depth_reduction_linear_log hσ L hC hε
-  obtain ⟨n, hEx, hAll⟩ := ((hlb K).and_eventually hEv).exists
-  obtain ⟨F, hFw, hFsz, hFev⟩ := hAll
-  have hlt := hEx F hFw hFev
-  omega
+  obtain ⟨n, hEx, F, hFw, hFsz, hFev⟩ := ((hlb K).and_eventually hEv).exists
+  exact absurd (hEx F hFw hFev) (not_lt.mpr hFsz)
 
 /-- **Linear-size log-depth `B₂` lower-bound transfer criterion (Valiant's program):** if for some
 `ε > 0` and every constant `K`, infinitely many slices `L.slice n` cannot be computed by any

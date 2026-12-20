@@ -110,13 +110,8 @@ private theorem isBicliqueCover_rowStars [Fintype U] (A : Matrix U V Bool) :
     IsBicliqueCover A
       (fun i : Fin (Fintype.card U) => {(Fintype.equivFin U).symm i})
       (fun i : Fin (Fintype.card U) => {v : V | A ((Fintype.equivFin U).symm i) v = true}) where
-  monochromatic i u v hu hv := by
-    rw [Set.mem_singleton_iff.mp hu]
-    exact hv
-  covers u v huv := by
-    refine ⟨Fintype.equivFin U u, ?_, ?_⟩
-    · simp only [Set.mem_singleton_iff, Equiv.symm_apply_apply]
-    · simpa only [Set.mem_ofPred_eq, Equiv.symm_apply_apply] using huv
+  monochromatic _ _ _ hu hv := hu ▸ hv
+  covers u _ huv := ⟨Fintype.equivFin U u, by simp, by simpa using huv⟩
 
 private theorem exists_isBicliqueCover [Finite U] (A : Matrix U V Bool) :
     ∃ k : ℕ, ∃ (X : Fin k → Set U) (Y : Fin k → Set V), IsBicliqueCover A X Y := by
@@ -128,18 +123,6 @@ admitting a monochromatic biclique cover of `A` by `k` rectangles [Jukna2012]. -
 noncomputable def bicliqueCoverNumber [Finite U] (A : Matrix U V Bool) : ℕ :=
   open scoped Classical in
   Nat.find (exists_isBicliqueCover A)
-
-private theorem isBicliqueCover_colStars [Fintype V] (A : Matrix U V Bool) :
-    IsBicliqueCover A
-      (fun j : Fin (Fintype.card V) => {u : U | A u ((Fintype.equivFin V).symm j) = true})
-      (fun j : Fin (Fintype.card V) => {(Fintype.equivFin V).symm j}) where
-  monochromatic j u v hu hv := by
-    rw [Set.mem_singleton_iff.mp hv]
-    exact hu
-  covers u v huv := by
-    refine ⟨Fintype.equivFin V v, ?_, ?_⟩
-    · simpa only [Set.mem_ofPred_eq, Equiv.symm_apply_apply] using huv
-    · simp only [Set.mem_singleton_iff, Equiv.symm_apply_apply]
 
 /-- Any monochromatic biclique cover of `A` of size `k` bounds `bicliqueCoverNumber A ≤ k`. -/
 theorem bicliqueCoverNumber_le_of_isBicliqueCover [Finite U]
@@ -160,7 +143,22 @@ row or column stars. -/
 theorem bicliqueCoverNumber_le_min_card [Fintype U] [Fintype V] (A : Matrix U V Bool) :
     bicliqueCoverNumber A ≤ min (Fintype.card U) (Fintype.card V) :=
   le_min (bicliqueCoverNumber_le_of_isBicliqueCover (isBicliqueCover_rowStars A))
-    (bicliqueCoverNumber_le_of_isBicliqueCover (isBicliqueCover_colStars A))
+    (bicliqueCoverNumber_le_of_isBicliqueCover
+      (X := fun j => {u | A u ((Fintype.equivFin V).symm j) = true})
+      (Y := fun j => {(Fintype.equivFin V).symm j})
+      ⟨fun _ _ _ hu hv => hv ▸ hu,
+        fun _ v huv => ⟨Fintype.equivFin V v, by simpa using huv, by simp⟩⟩)
+
+private lemma le_or_le_of_allTrue {s t : ℕ} {A : Matrix U V Bool}
+    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
+      ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true))
+    {X : Finset U} {Y : Finset V} (hrect : ∀ u ∈ X, ∀ v ∈ Y, A u v = true) :
+    #X ≤ s ∨ #Y ≤ t := by
+  by_contra h
+  push Not at h
+  obtain ⟨I, hIX, hIs⟩ := exists_subset_card_eq h.1
+  obtain ⟨J, hJY, hJt⟩ := exists_subset_card_eq h.2
+  exact hfree I J hIs hJt fun u hu v hv => hrect u (hIX hu) v (hJY hv)
 
 /-- Core Zarankiewicz bound on a single monochromatic rectangle `X ×ˢ Y` in a `K_{s+1,t+1}`-free
 Boolean matrix `A`. -/
@@ -174,113 +172,35 @@ theorem card_mul_le_max_deg_of_allTrue [Fintype U] [Fintype V]
   · simp
   rcases Y.eq_empty_or_nonempty with rfl | ⟨v₀, hv₀⟩
   · simp
-  by_cases hXs : #X < s + 1
-  · -- Small left side (`#X ≤ s`): bound `#Y` by the row weight of `u₀`.
-    have hXle : #X ≤ s := Nat.le_of_lt_succ hXs
-    have hYsub : Y ⊆ univ.filter fun v : V => A u₀ v = true :=
-      fun v hv => mem_filter.mpr ⟨mem_univ v, hrect u₀ hu₀ v hv⟩
-    have hYle : #Y ≤ maxRowWeight A :=
-      (card_le_card hYsub).trans
-        (le_sup (f := fun u : U => #(univ.filter fun v : V => A u v = true)) (mem_univ u₀))
-    exact (Nat.mul_le_mul hXle hYle).trans (le_max_left _ _)
-  · -- Large left side (`s + 1 ≤ #X`): `K_{s+1,t+1}`-freeness forces `#Y ≤ t`; bound `#X` by `v₀`.
-    have hYt : #Y < t + 1 := by
-      by_contra hYge
-      obtain ⟨I, hIX, hIs⟩ := exists_subset_card_eq (Nat.not_lt.mp hXs)
-      obtain ⟨J, hJY, hJt⟩ := exists_subset_card_eq (Nat.not_lt.mp hYge)
-      exact hfree I J hIs hJt fun u hu v hv => hrect u (hIX hu) v (hJY hv)
-    have hYle : #Y ≤ t := Nat.le_of_lt_succ hYt
-    have hXsub : X ⊆ univ.filter fun u : U => A u v₀ = true :=
-      fun u hu => mem_filter.mpr ⟨mem_univ u, hrect u hu v₀ hv₀⟩
-    have hXle : #X ≤ maxColWeight A :=
-      (card_le_card hXsub).trans
-        (le_sup (f := fun v : V => #(univ.filter fun u : U => A u v = true)) (mem_univ v₀))
-    calc #X * #Y ≤ maxColWeight A * t := Nat.mul_le_mul hXle hYle
-      _ = t * maxColWeight A := mul_comm _ _
-      _ ≤ max (s * maxRowWeight A) (t * maxColWeight A) := le_max_right _ _
+  rcases le_or_le_of_allTrue hfree hrect with hX | hY
+  · exact (Nat.mul_le_mul hX
+      ((card_le_card fun v hv => mem_filter.mpr ⟨mem_univ v, hrect u₀ hu₀ v hv⟩).trans
+        (le_sup (f := fun u => #(univ.filter fun v => A u v = true)) (mem_univ u₀)))).trans
+      (le_max_left _ _)
+  · exact (mul_comm t _ ▸ Nat.mul_le_mul
+      ((card_le_card fun u hu => mem_filter.mpr ⟨mem_univ u, hrect u hu v₀ hv₀⟩).trans
+        (le_sup (f := fun v => #(univ.filter fun u => A u v = true)) (mem_univ v₀))) hY).trans
+      (le_max_right _ _)
 
 private lemma card_biUnion_filter_card_le {W : Type*} [DecidableEq W] {d : ℕ}
     (part : (Fin d → Bool) → Finset W) (r : ℕ) :
     #((univ.filter fun a : Fin d → Bool => #(part a) ≤ r).biUnion part) ≤ 2 ^ d * r := by
-  calc #((univ.filter fun a : Fin d → Bool => #(part a) ≤ r).biUnion part)
-      ≤ ∑ a ∈ univ.filter (fun a : Fin d → Bool => #(part a) ≤ r), #(part a) := card_biUnion_le
-    _ ≤ ∑ _a ∈ univ.filter (fun a : Fin d → Bool => #(part a) ≤ r), r :=
-        sum_le_sum fun a ha => (mem_filter.mp ha).2
-    _ = #(univ.filter fun a : Fin d → Bool => #(part a) ≤ r) * r := by
-        rw [sum_const, smul_eq_mul]
-    _ ≤ Fintype.card (Fin d → Bool) * r := Nat.mul_le_mul_right r (card_le_univ _)
-    _ = 2 ^ d * r := by simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+  refine card_biUnion_le.trans ((sum_le_sum fun a ha => (mem_filter.mp ha).2).trans ?_)
+  simpa [sum_const] using
+    Nat.mul_le_mul_right r (card_le_univ (univ.filter fun a : Fin d → Bool => #(part a) ≤ r))
 
 /-- Number of coordinatewise-disjoint pairs of `d`-bit Boolean vectors equals `3 ^ d`. -/
 private lemma card_disjointBoolFunPairs (d : ℕ) :
     #(univ.filter fun p : (Fin d → Bool) × (Fin d → Bool) =>
       ∀ i : Fin d, ¬ (p.1 i = true ∧ p.2 i = true)) = 3 ^ d := by
-  have hcard3 : Fintype.card (Fin d → Fin 3) = 3 ^ d := by
-    simp only [Fintype.card_fun, Fintype.card_fin]
-  rw [← hcard3, ← card_univ]
-  refine card_bij
-    (fun p _ i => if p.1 i then (0 : Fin 3) else if p.2 i then 1 else 2)
-    (fun _ _ => mem_univ _)
-    (fun p₁ hp₁ p₂ hp₂ heq => by
-      have hd₁ := (mem_filter.mp hp₁).2
-      have hd₂ := (mem_filter.mp hp₂).2
-      have hpair : ∀ i : Fin d, p₁.1 i = p₂.1 i ∧ p₁.2 i = p₂.2 i := fun i => by
-        have hi : (if p₁.1 i then (0 : Fin 3) else if p₁.2 i then 1 else 2) =
-            (if p₂.1 i then 0 else if p₂.2 i then 1 else 2) := congrFun heq i
-        have h1 := hd₁ i
-        have h2 := hd₂ i
-        cases ha1 : p₁.1 i <;> cases hb1 : p₁.2 i <;>
-          cases ha2 : p₂.1 i <;> cases hb2 : p₂.2 i
-        all_goals simp only [ha1, hb1, ha2, hb2, and_self, not_true_eq_false] at h1 h2 hi
-        all_goals first | contradiction | exact ⟨rfl, rfl⟩
-      exact Prod.ext (funext fun i => (hpair i).1) (funext fun i => (hpair i).2))
-    (fun f _ => by
-      refine ⟨(fun i => decide (f i = 0), fun i => decide (f i = 1)), ?_, ?_⟩
-      · refine mem_filter.mpr ⟨mem_univ _, fun i ⟨h0, h1⟩ => ?_⟩
-        rw [decide_eq_true_eq] at h0 h1
-        rw [h0] at h1
-        exact absurd h1 (by decide)
-      · ext i
-        have hi : (f i).val = 0 ∨ (f i).val = 1 ∨ (f i).val = 2 := by omega
-        rcases hi with h | h | h
-        · have hf : f i = 0 := Fin.ext h
-          simp [hf]
-        · have hf : f i = 1 := Fin.ext h
-          simp [hf]
-        · have hf : f i = 2 := Fin.ext h
-          simp [hf])
-
-/-- Pad a `k`-rectangle biclique cover (`k ≤ d`) of `H.map (!·)` into `d` disjointness constraints
-characterizing `H u v = true`. -/
-private theorem exists_cobiclique_constraints_of_le [Finite U]
-    (H : Matrix U V Bool) {d : ℕ} (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d) :
-    ∃ (X : Fin d → Set U) (Y : Fin d → Set V),
-      ∀ u v, H u v = true ↔ ∀ i : Fin d, ¬ (u ∈ X i ∧ v ∈ Y i) := by
-  obtain ⟨X₀, Y₀, hcov₀⟩ := exists_isBicliqueCover_bicliqueCoverNumber (H.map (!·))
-  let k := bicliqueCoverNumber (H.map (!·))
-  refine ⟨fun i => if h : i.val < k then X₀ ⟨i.val, h⟩ else ∅,
-    fun i => if h : i.val < k then Y₀ ⟨i.val, h⟩ else ∅, fun u v => ?_⟩
-  constructor
-  · rintro hH i ⟨hu, hv⟩
-    by_cases hi : i.val < k
-    · simp only [hi, ↓reduceDIte] at hu hv
-      have hc := hcov₀.monochromatic ⟨i.val, hi⟩ u v hu hv
-      simp only [Matrix.map_apply, hH, Bool.not_true, Bool.false_eq_true] at hc
-    · simp only [hi, ↓reduceDIte, Set.mem_empty_iff_false] at hu
-  · intro hno
-    cases hH : H u v with
-    | true => rfl
-    | false =>
-      have hc : (H.map (!·)) u v = true := by simp [hH]
-      obtain ⟨i₀, hu₀, hv₀⟩ := hcov₀.covers u v hc
-      have hi₀d : i₀.val < d := i₀.isLt.trans_le hbc
-      refine False.elim (hno ⟨i₀.val, hi₀d⟩ ⟨?_, ?_⟩)
-      · dsimp only
-        rw [dite_eq_left i₀.isLt]
-        exact hu₀
-      · dsimp only
-        rw [dite_eq_left i₀.isLt]
-        exact hv₀
+  let e : {p : (Fin d → Bool) × (Fin d → Bool) // ∀ i, ¬ (p.1 i = true ∧ p.2 i = true)} ≃
+      (Fin d → {q : Bool × Bool // ¬ (q.1 = true ∧ q.2 = true)}) :=
+    { toFun := fun ⟨p, hp⟩ i => ⟨(p.1 i, p.2 i), hp i⟩
+      invFun := fun f => ⟨(fun i => (f i).val.1, fun i => (f i).val.2), fun i => (f i).property⟩
+      left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
+      right_inv := fun _ => rfl }
+  rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_fun, Fintype.card_fin,
+    show Fintype.card {q : Bool × Bool // ¬ (q.1 = true ∧ q.2 = true)} = 3 by decide]
 
 /-- Boolean-atom signatures from a co-biclique cover of `H ≤ A`: every `true` entry of `H` maps to
 a coordinatewise-disjoint pair of `d`-bit vectors, and every disjoint pair yields an all-`true`
@@ -294,16 +214,20 @@ private theorem exists_cobiclique_atom_signatures [Finite U]
       (∀ a b : Fin d → Bool, (∀ i : Fin d, ¬ (a i = true ∧ b i = true)) →
         ∀ u v, atomU u = a → atomV v = b → A u v = true) := by
   classical
-  obtain ⟨X, Y, hH_iff⟩ := exists_cobiclique_constraints_of_le H hbc
-  refine ⟨fun u i => decide (u ∈ X i), fun v i => decide (v ∈ Y i), ?_, ?_⟩
+  obtain ⟨X₀, Y₀, hcov₀⟩ := exists_isBicliqueCover_bicliqueCoverNumber (H.map (!·))
+  let k := bicliqueCoverNumber (H.map (!·))
+  refine ⟨fun u i => if h : i.val < k then decide (u ∈ X₀ ⟨i.val, h⟩) else false,
+    fun v i => if h : i.val < k then decide (v ∈ Y₀ ⟨i.val, h⟩) else false, ?_, ?_⟩
   · intro u v hH i ⟨ha, hb⟩
-    exact (hH_iff u v).mp hH i ⟨of_decide_eq_true ha, of_decide_eq_true hb⟩
-  · intro a b hdisj u v hau hbv
-    refine hHA u v ((hH_iff u v).mpr fun i ⟨hux, hvy⟩ => hdisj i ⟨?_, ?_⟩)
-    · rw [← hau]
-      exact decide_eq_true hux
-    · rw [← hbv]
-      exact decide_eq_true hvy
+    dsimp only at ha hb
+    split_ifs at ha hb with hi
+    simpa [hH] using
+      hcov₀.monochromatic ⟨i.val, hi⟩ u v (of_decide_eq_true ha) (of_decide_eq_true hb)
+  · rintro a b hdisj u v rfl rfl
+    refine hHA u v (by_contra fun hH => ?_)
+    obtain ⟨i₀, hu₀, hv₀⟩ := hcov₀.covers u v (by simp [Bool.eq_false_iff.mpr hH])
+    exact hdisj ⟨i₀.val, i₀.isLt.trans_le hbc⟩
+      ⟨by simp [k, i₀.isLt, hu₀], by simp [k, i₀.isLt, hv₀]⟩
 
 /-- Degree-aware `3 ^ d` co-biclique atom-partition bound for `K_{s+1,t+1}`-free matrices
 [PudlakRodlSavicky1988], [Jukna2012]. -/
@@ -317,28 +241,21 @@ theorem boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree
       3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) := by
   classical
   obtain ⟨atomU, atomV, hdisj_of_H, hA_of_disj⟩ := exists_cobiclique_atom_signatures A H hHA hbc
-  let partU : (Fin d → Bool) → Finset U := fun a => univ.filter fun u => atomU u = a
-  let partV : (Fin d → Bool) → Finset V := fun b => univ.filter fun v => atomV v = b
-  let validPairs : Finset ((Fin d → Bool) × (Fin d → Bool)) :=
-    univ.filter fun p => ∀ i : Fin d, ¬ (p.1 i = true ∧ p.2 i = true)
+  let partU a := univ.filter fun u => atomU u = a
+  let partV b := univ.filter fun v => atomV v = b
+  let validPairs := univ.filter fun p : (Fin d → Bool) × (Fin d → Bool) =>
+    ∀ i : Fin d, ¬ (p.1 i = true ∧ p.2 i = true)
   have hcover : (univ.filter fun p : U × V => H p.1 p.2 = true) ⊆
-      validPairs.biUnion fun p => partU p.1 ×ˢ partV p.2 := by
-    rintro ⟨u, v⟩ hp
-    refine mem_biUnion.mpr
-      ⟨(atomU u, atomV v), mem_filter.mpr ⟨mem_univ _, hdisj_of_H u v (mem_filter.mp hp).2⟩, ?_⟩
-    exact mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ u, rfl⟩, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩
-  calc boolMatrixWeight H
-      ≤ #(validPairs.biUnion fun p => partU p.1 ×ˢ partV p.2) := card_le_card hcover
-    _ ≤ ∑ p ∈ validPairs, #(partU p.1 ×ˢ partV p.2) := card_biUnion_le
-    _ = ∑ p ∈ validPairs, #(partU p.1) * #(partV p.2) :=
-        sum_congr rfl fun _ _ => card_product _ _
-    _ ≤ ∑ _p ∈ validPairs, max (s * maxRowWeight A) (t * maxColWeight A) :=
-        sum_le_sum fun p hp =>
-          card_mul_le_max_deg_of_allTrue A hfree (partU p.1) (partV p.2)
-            fun u hu v hv => hA_of_disj p.1 p.2 (mem_filter.mp hp).2 u v
-              (mem_filter.mp hu).2 (mem_filter.mp hv).2
-    _ = 3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) := by
-        rw [sum_const, card_disjointBoolFunPairs d, smul_eq_mul]
+      validPairs.biUnion fun p => partU p.1 ×ˢ partV p.2 := fun ⟨u, v⟩ hp =>
+    mem_biUnion.mpr ⟨(atomU u, atomV v),
+      mem_filter.mpr ⟨mem_univ _, hdisj_of_H u v (mem_filter.mp hp).2⟩,
+      mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ u, rfl⟩, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩⟩
+  refine (card_le_card hcover).trans (card_biUnion_le.trans ?_)
+  refine (sum_le_sum fun p hp => ?_).trans
+    (by rw [sum_const, card_disjointBoolFunPairs, smul_eq_mul])
+  rw [card_product]
+  exact card_mul_le_max_deg_of_allTrue A hfree (partU p.1) (partV p.2) fun u hu v hv =>
+    hA_of_disj p.1 p.2 (mem_filter.mp hp).2 u v (mem_filter.mp hu).2 (mem_filter.mp hv).2
 
 /-- Global-cardinality `2 ^ d` co-biclique atom-partition bound for `K_{s+1,t+1}`-free matrices
 [PudlakRodlSavicky1988], [Jukna2012]. -/
@@ -352,38 +269,25 @@ theorem boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
       2 ^ d * (s * Fintype.card V + t * Fintype.card U) := by
   classical
   obtain ⟨atomU, atomV, hdisj_of_H, hA_of_disj⟩ := exists_cobiclique_atom_signatures A H hHA hbc
-  let partU : (Fin d → Bool) → Finset U := fun a => univ.filter fun u => atomU u = a
-  let partV : (Fin d → Bool) → Finset V := fun b => univ.filter fun v => atomV v = b
-  let smallU : Finset U :=
-    (univ.filter fun a : Fin d → Bool => #(partU a) ≤ s).biUnion partU
-  let smallV : Finset V :=
-    (univ.filter fun b : Fin d → Bool => #(partV b) ≤ t).biUnion partV
+  let partU a := univ.filter fun u => atomU u = a
+  let partV b := univ.filter fun v => atomV v = b
+  let smallU := (univ.filter fun a => #(partU a) ≤ s).biUnion partU
+  let smallV := (univ.filter fun b => #(partV b) ≤ t).biUnion partV
   have hcover : (univ.filter fun p : U × V => H p.1 p.2 = true) ⊆
       (smallU ×ˢ univ) ∪ (univ ×ˢ smallV) := by
     rintro ⟨u, v⟩ hp
-    have hdisj := hdisj_of_H u v (mem_filter.mp hp).2
-    by_cases hUs : #(partU (atomU u)) < s + 1
-    · refine mem_union_left _ (mem_product.mpr ⟨mem_biUnion.mpr ⟨atomU u,
-        mem_filter.mpr ⟨mem_univ _, Nat.le_of_lt_succ hUs⟩,
-        mem_filter.mpr ⟨mem_univ u, rfl⟩⟩, mem_univ v⟩)
-    · have hVt : #(partV (atomV v)) < t + 1 := by
-        by_contra hVge
-        obtain ⟨I, hIU, hIs⟩ := exists_subset_card_eq (Nat.not_lt.mp hUs)
-        obtain ⟨J, hJV, hJt⟩ := exists_subset_card_eq (Nat.not_lt.mp hVge)
-        exact hfree I J hIs hJt fun u' hu' v' hv' =>
-          hA_of_disj _ _ hdisj u' v' (mem_filter.mp (hIU hu')).2 (mem_filter.mp (hJV hv')).2
-      exact mem_union_right _ (mem_product.mpr ⟨mem_univ u, mem_biUnion.mpr ⟨atomV v,
-        mem_filter.mpr ⟨mem_univ _, Nat.le_of_lt_succ hVt⟩,
-        mem_filter.mpr ⟨mem_univ v, rfl⟩⟩⟩)
-  calc boolMatrixWeight H
-      ≤ #((smallU ×ˢ (univ : Finset V)) ∪ ((univ : Finset U) ×ˢ smallV)) := card_le_card hcover
-    _ ≤ #(smallU ×ˢ (univ : Finset V)) + #((univ : Finset U) ×ˢ smallV) := card_union_le _ _
-    _ = #smallU * Fintype.card V + Fintype.card U * #smallV := by
-        rw [card_product, card_product, card_univ, card_univ]
-    _ ≤ (2 ^ d * s) * Fintype.card V + Fintype.card U * (2 ^ d * t) :=
-        Nat.add_le_add (Nat.mul_le_mul_right _ (card_biUnion_filter_card_le partU s))
-          (Nat.mul_le_mul_left _ (card_biUnion_filter_card_le partV t))
-    _ = 2 ^ d * (s * Fintype.card V + t * Fintype.card U) := by ring
+    rcases le_or_le_of_allTrue hfree (X := partU (atomU u)) (Y := partV (atomV v))
+        (fun u' hu' v' hv' => hA_of_disj _ _ (hdisj_of_H u v (mem_filter.mp hp).2) u' v'
+          (mem_filter.mp hu').2 (mem_filter.mp hv').2) with hU | hV
+    · exact mem_union_left _
+        (mem_product.mpr ⟨mem_biUnion.mpr ⟨atomU u, by simp [hU], by simp [partU]⟩, mem_univ v⟩)
+    · exact mem_union_right _
+        (mem_product.mpr ⟨mem_univ u, mem_biUnion.mpr ⟨atomV v, by simp [hV], by simp [partV]⟩⟩)
+  have hle : boolMatrixWeight H ≤ #smallU * Fintype.card V + Fintype.card U * #smallV := by
+    simpa [boolMatrixWeight, card_product] using (card_le_card hcover).trans (card_union_le _ _)
+  exact (hle.trans (Nat.add_le_add
+    (Nat.mul_le_mul_right _ (card_biUnion_filter_card_le partU s))
+    (Nat.mul_le_mul_left _ (card_biUnion_filter_card_le partV t)))).trans_eq (by ring)
 
 end BicliqueCovers
 
@@ -413,22 +317,8 @@ private theorem exists_isBipartiteStarCover [Finite U] (A : Matrix U V Bool) :
   let _ := Fintype.ofFinite U
   let terms : List (List (CoBicliqueClause U V)) :=
     (univ : Finset U).toList.map fun u => [⟨{u}, ∅⟩, ⟨∅, {v | A u v = true}⟩]
-  refine ⟨(terms.map fun t => 1 + t.length).sum, terms, fun u v => ?_, le_rfl⟩
-  simp only [terms, List.mem_map, Finset.mem_toList, mem_univ, true_and]
-  constructor
-  · intro huv
-    refine ⟨[⟨{u}, ∅⟩, ⟨∅, {v' | A u v' = true}⟩], ⟨u, rfl⟩, fun c hc => ?_⟩
-    rcases List.mem_cons.mp hc with rfl | hc'
-    · exact Or.inl (Set.mem_singleton u)
-    · rcases List.mem_cons.mp hc' with rfl | hc''
-      · exact Or.inr huv
-      · nomatch hc''
-  · rintro ⟨_, ⟨u', rfl⟩, hall⟩
-    have h1 := hall ⟨{u'}, ∅⟩ (List.mem_cons_self ..)
-    have h2 := hall ⟨∅, {v' | A u' v' = true}⟩ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-    simp only [Set.mem_singleton_iff, Set.mem_empty_iff_false, or_false, false_or,
-      Set.mem_ofPred_eq] at h1 h2
-    rwa [h1]
+  refine ⟨_, terms, fun u v => ?_, le_rfl⟩
+  simp [terms]
 
 /-- Pure bipartite two-level co-biclique / star cover cost `sc₂(A)` on a row-finite Boolean matrix
 `A` [PudlakRodlSavicky1988], [Jukna2006]: minimum of `∑_{t ∈ terms} (1 + t.length)` over all
@@ -500,12 +390,7 @@ private noncomputable def starEncodeTerms {N : ℕ}
 private theorem length_starEncodeTerms {N : ℕ}
     (terms : List (List (CoBicliqueClause (Fin N) (Fin N)))) :
     (starEncodeTerms terms).length = (terms.map fun t => 1 + t.length).sum := by
-  induction terms with
-  | nil => rfl
-  | cons t ts ih =>
-    simp only [starEncodeTerms, List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢
-    simp only [List.length_map, List.map_cons, List.sum_cons] at ih ⊢
-    omega
+  simp [starEncodeTerms, List.length_flatMap, Nat.add_comm]
 
 open scoped Classical in
 private theorem foldl_starDecode_clauseList {N : ℕ} (u v : Fin N) (acc : Bool)
@@ -513,13 +398,10 @@ private theorem foldl_starDecode_clauseList {N : ℕ} (u v : Fin N) (acc : Bool)
     (t.map starEncodeClause).foldl (starDecodeStep u v) ⟨acc, true, cur⟩ =
       ⟨acc, true, cur && decide (∀ c ∈ t, u ∈ c.rowSet ∨ v ∈ c.colSet)⟩ := by
   induction t generalizing cur with
-  | nil =>
-    simp [List.map_nil]
+  | nil => simp
   | cons c cs ih =>
     simp only [List.map_cons, List.foldl_cons, starDecodeStep, starEncodeClause,
-      Bool.false_eq_true, ↓reduceIte]
-    rw [ih]
-    congr 1
+      Bool.false_eq_true, ↓reduceIte, ih, StarDecodeState.mk.injEq, true_and]
     rw [Bool.eq_iff_iff]
     simp only [Bool.and_eq_true, decide_eq_true_eq, mem_filter, mem_univ, true_and,
       List.mem_cons, forall_eq_or_imp]
@@ -530,19 +412,19 @@ private theorem eval_foldl_starEncodeTerms_iff {N : ℕ} (u v : Fin N)
     (terms : List (List (CoBicliqueClause (Fin N) (Fin N)))) :
     ((starEncodeTerms terms).foldl (starDecodeStep u v) ⟨false, false, false⟩).accept = true ↔
       ∃ t ∈ terms, ∀ c ∈ t, u ∈ c.rowSet ∨ v ∈ c.colSet := by
-  suffices hgen : ∀ (st : StarDecodeState),
+  suffices ∀ st : StarDecodeState,
       ((starEncodeTerms terms).foldl (starDecodeStep u v) st).accept = true ↔
         (st.accept = true ∨ ∃ t ∈ terms, ∀ c ∈ t, u ∈ c.rowSet ∨ v ∈ c.colSet) by
-    simpa [StarDecodeState.accept] using hgen ⟨false, false, false⟩
+    simpa [StarDecodeState.accept] using this ⟨false, false, false⟩
   induction terms with
-  | nil =>
-    intro st
-    simp [starEncodeTerms]
+  | nil => exact fun st => by simp [starEncodeTerms]
   | cons t ts ih =>
     intro st
-    simp only [starEncodeTerms, List.flatMap_cons, List.foldl_append, List.foldl_cons] at ih ⊢
-    have hstep0 : starDecodeStep u v st ⟨∅, ∅, true⟩ = ⟨st.accept, true, true⟩ := rfl
-    rw [hstep0, foldl_starDecode_clauseList, ih]
+    rw [show starEncodeTerms (t :: ts) =
+          (⟨∅, ∅, true⟩ :: t.map starEncodeClause) ++ starEncodeTerms ts
+        from rfl, List.foldl_append, List.foldl_cons,
+      show starDecodeStep u v st ⟨∅, ∅, true⟩ = ⟨st.accept, true, true⟩ from rfl,
+      foldl_starDecode_clauseList, ih]
     simp only [StarDecodeState.accept, Bool.true_and, Bool.or_eq_true, decide_eq_true_eq,
       List.mem_cons, exists_eq_or_imp]
     tauto
@@ -551,14 +433,10 @@ private theorem foldl_starDecode_replicate_noop {N : ℕ} (u v : Fin N) (k : ℕ
     (st : StarDecodeState) :
     (List.replicate k (⟨univ, univ, false⟩ : StarCodeEntry N)).foldl (starDecodeStep u v) st =
       st := by
-  induction k generalizing st with
+  cases st
+  induction k with
   | zero => rfl
-  | succ k ih =>
-    rw [List.replicate_succ, List.foldl_cons]
-    have hstep : starDecodeStep u v st ⟨univ, univ, false⟩ = st := by
-      cases st
-      simp [starDecodeStep]
-    rw [hstep, ih]
+  | succ k ih => simpa [List.replicate_succ, starDecodeStep] using ih
 
 end StarCoverCounting
 
@@ -569,51 +447,29 @@ theorem two_pow_sq_le_of_forall_bipartiteStarCoverCost_le {N C : ℕ}
     (hC : ∀ A : Matrix (Fin N) (Fin N) Bool, bipartiteStarCoverCost A ≤ C) :
     2 ^ (N * N) ≤ 2 ^ ((2 * N + 1) * C) := by
   classical
-  -- Every matrix of star-cover cost `≤ C` is decoded from a length-`C` `StarCodeEntry N` vector.
   let _ : Fintype (StarCodeEntry N) := Fintype.ofEquiv _ (starCodeEntryEquiv N).symm
-  let Code := Fin C → StarCodeEntry N
-  let decode : Code → Matrix (Fin N) (Fin N) Bool := fun code =>
+  let decode : (Fin C → StarCodeEntry N) → Matrix (Fin N) (Fin N) Bool := fun code =>
     Matrix.of fun u v =>
       ((List.ofFn code).foldl (starDecodeStep u v) ⟨false, false, false⟩).accept
-  have hsurj : Function.Surjective decode := by
-    intro A
+  have hsurj : Function.Surjective decode := fun A => by
     obtain ⟨terms, hcov, hlen⟩ := exists_isBipartiteStarCover_bipartiteStarCoverCost A
-    let raw := starEncodeTerms terms
-    have hleC : raw.length ≤ C := by
-      dsimp only [raw]
-      rw [length_starEncodeTerms]
-      exact hlen.trans (hC A)
-    let padded : Code := fun i =>
-      if h : i.val < raw.length then raw[i.val] else ⟨univ, univ, false⟩
-    refine ⟨padded, ?_⟩
-    ext u v
-    have hlist : List.ofFn padded =
-        raw ++ List.replicate (C - raw.length) ⟨univ, univ, false⟩ := by
-      apply List.ext_getElem
-      · simp only [List.length_ofFn, List.length_append, List.length_replicate]
-        omega
-      · intro i hi1 hi2
-        rw [List.getElem_ofFn]
-        by_cases hi : i < raw.length
-        · simp only [padded, hi, ↓reduceDIte, List.getElem_append_left hi]
-        · have hge : raw.length ≤ i := Nat.not_lt.mp hi
-          simp only [padded, hi, ↓reduceDIte, List.getElem_append_right hge,
-            List.getElem_replicate]
+    let l := starEncodeTerms terms ++
+      List.replicate (C - (starEncodeTerms terms).length) ⟨univ, univ, false⟩
+    have hl : l.length = C := by
+      simpa [l, length_starEncodeTerms] using Nat.add_sub_of_le (hlen.trans (hC A))
+    refine ⟨fun i => l[i.val]'(by omega), Matrix.ext fun u v => ?_⟩
+    have hlist : List.ofFn (fun i : Fin C => l[i.val]'(by omega)) = l :=
+      List.ext_getElem (by simp [hl]) fun _ _ _ => List.getElem_ofFn _
     rw [Bool.eq_iff_iff]
-    simp only [decode, Matrix.of_apply, hlist, List.foldl_append,
-      foldl_starDecode_replicate_noop, raw]
+    simp only [decode, Matrix.of_apply, hlist, l, List.foldl_append,
+      foldl_starDecode_replicate_noop]
     exact (eval_foldl_starEncodeTerms_iff u v terms).trans (hcov u v).symm
-  have hcard_le := Fintype.card_le_of_surjective decode hsurj
   have hcard_entry : Fintype.card (StarCodeEntry N) = 2 ^ (2 * N + 1) := by
     rw [Fintype.card_congr (starCodeEntryEquiv N)]
-    simp only [Fintype.card_prod, Fintype.card_finset, Fintype.card_fin, Fintype.card_bool]
-    rw [← mul_assoc, ← pow_add, ← pow_succ, two_mul]
-  have hcard_code : Fintype.card Code = 2 ^ ((2 * N + 1) * C) := by
-    simp only [Code, Fintype.card_fun, Fintype.card_fin, hcard_entry, ← pow_mul]
-  have hcard_mat : Fintype.card (Matrix (Fin N) (Fin N) Bool) = 2 ^ (N * N) := by
-    change Fintype.card (Fin N → Fin N → Bool) = 2 ^ (N * N)
-    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, ← pow_mul]
-  rwa [hcard_code, hcard_mat] at hcard_le
+    simp [← pow_add, ← pow_succ, two_mul, add_assoc]
+  have hle := Fintype.card_le_of_surjective decode hsurj
+  change Fintype.card (Fin N → Fin N → Bool) ≤ _ at hle
+  simpa [hcard_entry, ← pow_mul] using hle
 
 end StarCovers
 
@@ -636,38 +492,22 @@ private theorem exists_projRep_card_left (K : Type*) [DivisionRing K]
       (R : V → Submodule K (Fin (Fintype.card U) → K)),
       IsBipartiteProjRep K A (Fintype.card U) L R := by
   classical
-  let e : U ≃ Fin (Fintype.card U) := Fintype.equivFin U
-  let L : U → Submodule K (Fin (Fintype.card U) → K) :=
-    fun u => Submodule.span K {Pi.single (e u) (1 : K)}
-  let R : V → Submodule K (Fin (Fintype.card U) → K) :=
-    fun v =>
-      { carrier := {w | ∀ u : U, A u v = false → w (e u) = 0}
-        add_mem' := fun ha hb u hu => by simp [ha u hu, hb u hu]
-        zero_mem' := fun _ _ => rfl
-        smul_mem' := fun c _ hx u hu => by simp [hx u hu] }
-  refine ⟨L, R, fun u v => ?_⟩
-  constructor
-  · intro huv hbot
-    let x : Fin (Fintype.card U) → K := Pi.single (e u) (1 : K)
-    have hxL : x ∈ L u := Submodule.subset_span (Set.mem_singleton x)
-    have hxR : x ∈ R v := fun u' hu' => by
-      have hne : e u' ≠ e u := fun h => by
-        rw [e.injective h, huv] at hu'
-        cases hu'
-      simp only [x, Pi.single_eq_of_ne hne]
-    have hx0 : x = 0 := (Submodule.mem_bot K).mp (hbot ▸ ⟨hxL, hxR⟩)
-    have h10 : (1 : K) = 0 := by simpa [x] using congrFun hx0 (e u)
-    exact one_ne_zero h10
-  · intro hne
-    obtain ⟨z, hz, hzne⟩ := (Submodule.ne_bot_iff _).mp hne
-    obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hz.1
-    cases huv : A u v with
-    | true => rfl
-    | false =>
-      have hc0 : c = 0 := by
-        have hz0 : (c • Pi.single (e u) (1 : K)) (e u) = 0 := hz.2 u huv
-        simpa using hz0
-      exact False.elim (hzne (by simp [hc0]))
+  let e := Fintype.equivFin U
+  refine ⟨fun u => Submodule.span K {Pi.single (e u) (1 : K)},
+    fun v => { carrier := {w | ∀ u, A u v = false → w (e u) = 0}
+               add_mem' := fun ha hb u hu => by simp [ha u hu, hb u hu]
+               zero_mem' := fun _ _ => rfl
+               smul_mem' := fun _ _ hx u hu => by simp [hx u hu] },
+    fun u v => ⟨fun huv hbot => ?_, fun hne => ?_⟩⟩
+  · let x : Fin (Fintype.card U) → K := Pi.single (e u) (1 : K)
+    have hmem : x ∈ (⊥ : Submodule K (Fin (Fintype.card U) → K)) := hbot ▸
+      ⟨Submodule.subset_span rfl, fun u' hu' =>
+        Pi.single_eq_of_ne (fun h => by simp [e.injective h, huv] at hu') _⟩
+    simpa [x] using congrFun ((Submodule.mem_bot K).mp hmem) (e u)
+  · obtain ⟨z, ⟨hzL, hzR⟩, hzne⟩ := (Submodule.ne_bot_iff _).mp hne
+    obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hzL
+    by_contra hfalse
+    exact hzne (by simp [show c = 0 by simpa using hzR u (Bool.eq_false_iff.mpr hfalse)])
 
 private theorem exists_isBipartiteProjRep (K : Type*) [DivisionRing K]
     [Finite U] (A : Matrix U V Bool) :
@@ -684,15 +524,6 @@ noncomputable def bipartiteProjDim (K : Type*) [DivisionRing K]
     [Finite U] (A : Matrix U V Bool) : ℕ :=
   open scoped Classical in
   Nat.find (exists_isBipartiteProjRep K A)
-
-private theorem exists_projRep_card_right (K : Type*) [DivisionRing K]
-    [Fintype V] (A : Matrix U V Bool) :
-    ∃ (L : U → Submodule K (Fin (Fintype.card V) → K))
-      (R : V → Submodule K (Fin (Fintype.card V) → K)),
-      IsBipartiteProjRep K A (Fintype.card V) L R := by
-  obtain ⟨R', L', hrep⟩ := exists_projRep_card_left K A.transpose
-  refine ⟨L', R', fun u v => ?_⟩
-  rw [← Matrix.transpose_apply A v u, hrep v u, inf_comm]
 
 /-- Any subspace-intersection representation of `A` in `K ^ d` bounds `bipartiteProjDim K A ≤ d`. -/
 theorem bipartiteProjDim_le_of_isBipartiteProjRep {K : Type*} [DivisionRing K]
@@ -717,32 +548,26 @@ theorem bipartiteProjDim_le_min_card (K : Type*) [DivisionRing K]
     [Fintype U] [Fintype V] (A : Matrix U V Bool) :
     bipartiteProjDim K A ≤ min (Fintype.card U) (Fintype.card V) := by
   obtain ⟨L₁, R₁, h₁⟩ := exists_projRep_card_left K A
-  obtain ⟨L₂, R₂, h₂⟩ := exists_projRep_card_right K A
+  obtain ⟨R₂, L₂, h₂⟩ := exists_projRep_card_left K A.transpose
   exact le_min (bipartiteProjDim_le_of_isBipartiteProjRep h₁)
-    (bipartiteProjDim_le_of_isBipartiteProjRep h₂)
+    (bipartiteProjDim_le_of_isBipartiteProjRep (L := L₂) (R := R₂) fun u v => by
+      rw [← Matrix.transpose_apply A v u, h₂ v u, inf_comm])
 
 /-- Every subspace of `K ^ D` over a division ring `K` is spanned by a `D`-tuple of vectors. -/
 private theorem exists_span_range_eq (K : Type*) [DivisionRing K] {D : ℕ}
     (S : Submodule K (Fin D → K)) :
     ∃ b : Fin D → Fin D → K, S = Submodule.span K (Set.range b) := by
-  set r := Module.finrank K S
-  have hr : r ≤ D := (Submodule.finrank_le S).trans_eq (Module.finrank_fin_fun K)
+  have hr : Module.finrank K S ≤ D := (Submodule.finrank_le S).trans_eq (Module.finrank_fin_fun K)
   let B := Module.finBasis K S
-  let b : Fin D → Fin D → K := fun i =>
-    if h : i.val < r then (B ⟨i.val, h⟩).val else 0
-  refine ⟨b, le_antisymm ?_ ?_⟩
-  · intro x hx
-    have hrepr := B.sum_repr ⟨x, hx⟩
-    have hxval : x = ∑ j : Fin r, B.repr ⟨x, hx⟩ j • (B j).val := by
-      simpa only [Submodule.coe_sum, SetLike.val_smul] using (congrArg Subtype.val hrepr).symm
-    rw [hxval]
-    refine Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ ?_
-    have hjb : (B j).val = b ⟨j.val, j.isLt.trans_le hr⟩ := by simp [b, j.isLt]
-    rw [hjb]
-    exact Submodule.subset_span ⟨⟨j.val, j.isLt.trans_le hr⟩, rfl⟩
-  · rw [Submodule.span_le]
-    rintro _ ⟨i, rfl⟩
-    dsimp only [b]
+  refine ⟨fun i => if h : i.val < Module.finrank K S then (B ⟨i.val, h⟩).val else 0,
+    le_antisymm ?_ (Submodule.span_le.mpr ?_)⟩
+  · have hS : Submodule.span K (Set.range (S.subtype ∘ B)) = S := by
+      rw [Set.range_comp, ← Submodule.map_span, B.span_eq, Submodule.map_top,
+        Submodule.range_subtype]
+    exact hS.ge.trans (Submodule.span_mono fun _ ⟨j, hj⟩ =>
+      ⟨⟨j.val, j.isLt.trans_le hr⟩, by simpa [j.isLt] using hj⟩)
+  · rintro _ ⟨i, rfl⟩
+    dsimp only
     split_ifs with h
     · exact (B ⟨i.val, h⟩).property
     · exact S.zero_mem
@@ -757,28 +582,14 @@ private theorem exists_isBipartiteProjRep_of_le (K : Type*) [DivisionRing K]
       IsBipartiteProjRep K A D L R := by
   let ι : (Fin d → K) →ₗ[K] (Fin D → K) :=
     { toFun := fun w i => if h : i.val < d then w ⟨i.val, h⟩ else 0
-      map_add' := fun x y => by
-        ext i
-        by_cases h : i.val < d <;> simp [h]
-      map_smul' := fun c x => by
-        ext i
-        by_cases h : i.val < d <;> simp [h] }
-  have hι_inj : Function.Injective ι := by
-    intro x y hxy
-    ext j
-    simpa only [ι, LinearMap.coe_mk, AddHom.coe_mk, j.isLt, ↓reduceDIte] using
-      congrFun hxy ⟨j.val, j.isLt.trans_le hdD⟩
+      map_add' := fun _ _ => funext fun i => by by_cases h : i.val < d <;> simp [h]
+      map_smul' := fun _ _ => funext fun i => by by_cases h : i.val < d <;> simp [h] }
+  have hι : Function.Injective ι := fun x y hxy => funext fun j => by
+    simpa [ι, j.isLt] using congrFun hxy ⟨j.val, j.isLt.trans_le hdD⟩
   refine ⟨fun u => (L₀ u).map ι, fun v => (R₀ v).map ι, fun u v => ?_⟩
-  rw [hrep₀ u v, ← Submodule.map_inf ι hι_inj]
-  constructor
-  · intro hne hbot
-    obtain ⟨z, hz, hzne⟩ := (Submodule.ne_bot_iff _).mp hne
-    have hmem : ι z ∈ (⊥ : Submodule K (Fin D → K)) := hbot ▸ Submodule.mem_map_of_mem hz
-    have hz0 : z = 0 := hι_inj (((Submodule.mem_bot _).mp hmem).trans (map_zero ι).symm)
-    exact hzne hz0
-  · intro hmap_ne h0
-    rw [h0, Submodule.map_bot] at hmap_ne
-    exact hmap_ne rfl
+  simp only [hrep₀ u v, ← Submodule.map_inf ι hι, ne_eq, Submodule.eq_bot_iff,
+    Submodule.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
+    map_eq_zero_iff ι hι]
 
 /-- General counting inequality for `bipartiteProjDim` over `ZMod 2` [PudlakRodl1992]: if every
 `N × N` Boolean matrix has `bipartiteProjDim (ZMod 2) A ≤ D`, then
@@ -789,31 +600,22 @@ theorem two_pow_sq_le_of_forall_bipartiteProjDim_zmodTwo_le {N D : ℕ}
   classical
   let Gen := (Fin N → Fin D → Fin D → ZMod 2) × (Fin N → Fin D → Fin D → ZMod 2)
   let decode : Gen → Matrix (Fin N) (Fin N) Bool := fun g =>
-    Matrix.of fun u v =>
-      decide (Submodule.span (ZMod 2) (Set.range (g.1 u)) ⊓
-              Submodule.span (ZMod 2) (Set.range (g.2 v)) ≠ ⊥)
-  have hsurj : Function.Surjective decode := by
-    intro A
+    Matrix.of fun u v => decide (Submodule.span (ZMod 2) (Set.range (g.1 u)) ⊓
+      Submodule.span (ZMod 2) (Set.range (g.2 v)) ≠ ⊥)
+  have hsurj : Function.Surjective decode := fun A => by
     obtain ⟨L₀, R₀, hrep₀⟩ := exists_isBipartiteProjRep_bipartiteProjDim (ZMod 2) A
     obtain ⟨L, R, hrep⟩ := exists_isBipartiteProjRep_of_le (ZMod 2) (hD A) hrep₀
     choose bL hbL using fun u => exists_span_range_eq (ZMod 2) (L u)
     choose bR hbR using fun v => exists_span_range_eq (ZMod 2) (R v)
-    refine ⟨(bL, bR), ?_⟩
-    ext u v
-    rw [Bool.eq_iff_iff]
-    simp only [decode, Matrix.of_apply, ← hbL u, ← hbR v, decide_eq_true_eq]
-    exact (hrep u v).symm
-  have hcard_le := Fintype.card_le_of_surjective decode hsurj
-  have hz2 : Fintype.card (ZMod 2) = 2 := ZMod.card 2
-  have hcard_gen : Fintype.card Gen = 2 ^ (2 * N * (D * D)) := by
-    simp only [Gen, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, hz2]
-    rw [← pow_mul, ← pow_mul, ← pow_add]
-    congr 1
-    ring
-  have hcard_mat : Fintype.card (Matrix (Fin N) (Fin N) Bool) = 2 ^ (N * N) := by
-    change Fintype.card (Fin N → Fin N → Bool) = 2 ^ (N * N)
-    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, ← pow_mul]
-  rwa [hcard_gen, hcard_mat] at hcard_le
+    exact ⟨(bL, bR), Matrix.ext fun u v => by
+      rw [Bool.eq_iff_iff]
+      simp only [decode, Matrix.of_apply, ← hbL u, ← hbR v, decide_eq_true_eq]
+      exact (hrep u v).symm⟩
+  have hle := Fintype.card_le_of_surjective decode hsurj
+  change Fintype.card (Fin N → Fin N → Bool) ≤ _ at hle
+  simp only [Gen, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    ZMod.card, ← pow_mul, ← pow_add] at hle
+  exact hle.trans_eq (congrArg (2 ^ ·) (by ring))
 
 end ProjectiveDim
 
@@ -845,9 +647,7 @@ theorem bipartiteFamily_congr
     (hv : ∀ j : Fin m, v' (Fin.cast hm.symm j) = v j) :
     G m' u' v' = G m u v := by
   subst hm
-  congr 1
-  · exact funext hu
-  · exact funext hv
+  exact congrArg₂ (G _) (funext hu) (funext hv)
 
 /-- On even input lengths `2 * m`, the slice of `languageOfBipartiteFamily G` recovers `G m` via
 `Fin.append u v`. -/
@@ -856,15 +656,9 @@ theorem slice_two_mul_languageOfBipartiteFamily
     (languageOfBipartiteFamily G).slice (2 * m)
       (fun k => (Fin.append u v) (Fin.cast (Nat.two_mul m) k)) = G m u v := by
   rw [languageOfBipartiteFamily, Language.slice_ofSlices]
-  have hdiv : (2 * m) / 2 = m := by omega
-  refine bipartiteFamily_congr G hdiv (fun i => ?_) (fun j => ?_)
-  · have hidx : Fin.cast (Nat.two_mul m)
-        ⟨(Fin.cast hdiv.symm i).val, by omega⟩ = Fin.castAdd m i :=
-      Fin.ext rfl
-    simpa only [hidx] using Fin.append_left u v i
-  · have hidx : Fin.cast (Nat.two_mul m)
-        ⟨(2 * m) / 2 + (Fin.cast hdiv.symm j).val, by omega⟩ = Fin.natAdd m j := by
-      fin_index
-    simpa only [hidx] using Fin.append_right u v j
+  exact bipartiteFamily_congr G (by omega) (fun i => Fin.append_left u v i) fun j => by
+    simpa only [show Fin.cast (Nat.two_mul m)
+        ⟨(2 * m) / 2 + (Fin.cast (by omega : (2 * m) / 2 = m).symm j).val, by omega⟩ =
+        Fin.natAdd m j by fin_index] using Fin.append_right u v j
 
 end Cslib.Circuits.Boolean
