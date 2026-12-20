@@ -390,10 +390,25 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     repo = repo.resolve()
     manual = (manual or repo / "manual").resolve()
     errors: list[str] = []
+
+    def is_rejected_sources_symlink(path: Path) -> bool:
+        rel = path.relative_to(manual).as_posix()
+        if rel != "sources.md" and not rel.startswith("sources/"):
+            return False
+        if path.is_symlink():
+            return True
+        cur = path.parent
+        while cur != manual and within(cur, manual):
+            if cur.is_symlink():
+                return True
+            cur = cur.parent
+        return False
+
     edges = {p: set() for p in sorted(manual.rglob("*.md"))
-             if not EXCLUDED.intersection(p.relative_to(manual).parts)}
+             if not EXCLUDED.intersection(p.relative_to(manual).parts)
+             and not is_rejected_sources_symlink(p)}
     heading_ids = cache(lambda path: anchors(path.read_text()))
-    link_count = 0
+    encountered = exempt = missing = missing_exempt = 0
     allowed_stale: set[tuple[str, int]] = set()
     sources: dict[Path, dict[str, list[tuple[int, int]]]] = {}
     unnamed: set[tuple[Path, str]] = set()
@@ -402,41 +417,67 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     def is_frozen(path: Path) -> bool:
         return within(path, manual) and frozen(path.relative_to(manual).as_posix())
 
+    def is_sources_doc(path: Path) -> bool:
+        return within(path, manual) and sources_format.is_manual_sources_rel(
+            path.relative_to(manual).as_posix()
+        )
+
+    _, src_discover_errors = sources_format.discover_sources_files(
+        root=repo, manual_dir=manual
+    )
+    errors.extend(src_discover_errors)
+    seen_source_anchors: dict[str, str] = {}
+
     for doc in edges:
         doc_frozen = is_frozen(doc)
+        doc_rel = doc.relative_to(manual).as_posix()
+        doc_text = doc.read_text()
         try:
-            for key, value in check_markup(doc.read_text()).items():
+            for key, value in check_markup(doc_text).items():
                 visual_counts[key] += value
         except ValueError as error:
-            errors.append(f'{doc.relative_to(manual)}: {error}')
-        errors.extend(f"{doc.relative_to(manual)}: Line {number}: {LIST_AFTER_PARAGRAPH}"
-                      for number in lists_after_paragraphs(doc.read_text()))
-        if doc == manual / "sources.md":
-            errors.extend(f"sources.md: Line {number}: {SOURCES_LINE_FORMAT}"
-                          for number in sources_format.unformatted(doc.read_text()))
-        urls, undefined = links(doc.read_text())
-        errors.extend(f"{doc.relative_to(manual)}: undefined reference [{key}]" for key in undefined)
-        for number, label, url in labelled_links(doc.read_text()):
+            errors.append(f'{doc_rel}: {error}')
+        errors.extend(f"{doc_rel}: Line {number}: {LIST_AFTER_PARAGRAPH}"
+                      for number in lists_after_paragraphs(doc_text))
+        if is_sources_doc(doc):
+            errors.extend(f"{doc_rel}: Line {number}: {SOURCES_LINE_FORMAT}"
+                          for number in sources_format.unformatted(doc_text))
+            for anchor in re.findall(r'^<a id="([a-z0-9-]+)"></a>\s*$', doc_text, re.M):
+                prev_doc = seen_source_anchors.get(anchor)
+                if prev_doc is not None and prev_doc != doc_rel:
+                    errors.append(
+                        f"{doc_rel}: duplicate source anchor `{anchor}` (already in {prev_doc})"
+                    )
+                else:
+                    seen_source_anchors[anchor] = doc_rel
+            if doc != manual / "sources.md" and (manual / "sources.md") in edges:
+                edges[manual / "sources.md"].add(doc)
+        urls, undefined = links(doc_text)
+        errors.extend(f"{doc_rel}: undefined reference [{key}]" for key in undefined)
+        for number, label, url in labelled_links(doc_text):
             parsed = urlsplit(html.unescape(url))
             locator = CITATION_LOCATOR.search(label)
             if parsed.scheme or parsed.netloc or not parsed.fragment or not locator:
                 continue
             target = (doc.parent / unquote(parsed.path)).resolve() if parsed.path else doc
-            if target == manual / "sources.md":
+            if is_sources_doc(target):
                 errors.append(f"{doc.relative_to(manual)}: Line {number}: {LABEL_LOCATOR}: "
                               f"[{label}] (`{locator[0]}`)")
         for url in urls:
             parsed = urlsplit(html.unescape(url))
             if parsed.scheme or parsed.netloc:
                 continue
-            link_count += 1
+            encountered += 1
             target = (doc.parent / unquote(parsed.path)).resolve() if parsed.path else doc
             if not within(target, repo):
                 errors.append(f"{doc.relative_to(manual)}: local link escapes repository: {url}")
                 continue
             # Only another frozen page is a target that a frozen page can rely on.
             unchecked = doc_frozen and not is_frozen(target)
+            exempt += unchecked
             if not target.exists():
+                missing += 1
+                missing_exempt += unchecked
                 if not unchecked:
                     errors.append(f"{doc.relative_to(manual)}: missing local link: {url}")
                 continue
@@ -485,7 +526,8 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     # Manuals without the builder (test fixtures) skip the chapter-list check; the builder's
     # check also requires AGENT_OPERATORS.md, which is reported above when absent.
     book_checked = ((manual / "data/build_manual.py").is_file()
-                    and manual / "AGENT_OPERATORS.md" in edges)
+                    and manual / "AGENT_OPERATORS.md" in edges
+                    and not src_discover_errors)
     if book_checked:
         errors.extend(book_input_errors(repo, manual))
     pending, reachable = [start], set()
@@ -559,7 +601,9 @@ def check(repo: Path, manual: Path | None = None) -> dict:
         errors.append("No contextual Lean excerpts registered")
     return {"status": "fail" if errors else "pass", "manual_documents": len(edges),
             "frozen_documents": sum(map(is_frozen, edges)),
-            "local_links_checked": link_count, "excerpts_checked": len(excerpt_results),
+            "local_links_encountered": encountered, "local_links_checked": encountered - exempt,
+            "local_links_exempt": exempt, "local_links_missing": missing,
+            "local_links_missing_exempt": missing_exempt, "excerpts_checked": len(excerpt_results),
             "book_inputs_checked": book_checked, **visual_counts,
             "allowed_stale_source_anchors": sorted(f"{path}#L{line}" for path, line in allowed_stale),
             "unused_stale_source_anchor_entries": sorted(

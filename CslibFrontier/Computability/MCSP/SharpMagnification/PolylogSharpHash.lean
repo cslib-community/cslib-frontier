@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification
+public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkHash
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogPerm
@@ -26,7 +27,8 @@ A step after CLY22 (not that theorem). The detector uses polynomial Feistel perm
 and limited-independence coordinate samples. Composing with an expander walk gives a
 nonuniform hash at each sufficiently large input length. The seed has at most
 `4 ⌊log₂ n⌋^7` bits and the collision factor is strictly below one.
-The explicit, asymptotic construction remains open (#14011).
+The uniform explicit binary-seeded hash construction is in `AsymptoticHash.lean`, and the
+asymptotic magnification endpoints are in `AsymptoticMagnification.lean`.
 
 ## Main results
 
@@ -51,7 +53,7 @@ open Cslib.Crypto.LubyRackoff
 section KWiseSampler
 
 /-- Sample `b` coordinates in `Fin n` using a degree-`< k` polynomial hash over `ZMod q`. -/
-private def kwiseSampleCoord {n b q k : ℕ} (hn : 0 < n) [Fact q.Prime] (key : Fin k → ZMod q)
+@[expose] def kwiseSampleCoord {n b q k : ℕ} (hn : 0 < n) [Fact q.Prime] (key : Fin k → ZMod q)
     (j : Fin b) : Fin n :=
   ⟨(polynomialHash key (j.val : ZMod q)).val % n, Nat.mod_lt _ hn⟩
 
@@ -64,7 +66,7 @@ private theorem cast_injective {b q : ℕ} (hbq : b ≤ q) :
 /-- **Randomness-efficient coordinate sampling:** using a `2 * m_ind`-wise independent polynomial
 over `ZMod q` (`b ≤ q`, `n ≤ q ≤ 2 * n`), `b` sampled coordinates miss a weight-`r` string
 (`12 * m_ind * n ≤ b * r`) with probability at most `2 * (1 / 2) ^ m_ind`. -/
-private theorem kwiseSample_miss_prob_le {n b q m_ind r : ℕ} (hn : 0 < n)
+theorem kwiseSample_miss_prob_le {n b q m_ind r : ℕ} (hn : 0 < n)
     [Fact q.Prime] (hbq : b ≤ q) (hnq : n ≤ q) (hq2n : q ≤ 2 * n) {z : BitString n}
     (hr : r ≤ weight z) (hbr : 12 * m_ind * n ≤ b * r) :
     ((Finset.univ.filter fun key : Fin (2 * m_ind) → ZMod q =>
@@ -96,11 +98,11 @@ end KWiseSampler
 
 section ModeratePolylogHash
 
-/-- A step after CLY22 (not that theorem). The explicit construction is open (#14011).
-Combining a high-girth 1-detector with iterated 3-round Luby–Rackoff permutations over
-`ZMod p × ZMod p` (`n ≤ p ^ 2`) and `k`-wise independent coordinate sampling over `ZMod q` gives
-an unconditional `B₂` almost-universal hash of size `2 * n` and `p ^ (9 * r * t) * q ^ (2 * m_ind)`
-seeds. -/
+/-- Fixed-length nonuniform step after CLY22 (see `AsymptoticHash.lean` for the explicit
+polynomial-time binary-seeded family). Combining a high-girth 1-detector with iterated 3-round
+Luby–Rackoff permutations over `ZMod p × ZMod p` (`n ≤ p ^ 2`) and `k`-wise independent coordinate
+sampling over `ZMod q` gives an unconditional `B₂` almost-universal hash of size `2 * n` and
+`p ^ (9 * r * t) * q ^ (2 * m_ind)` seeds. -/
 private theorem exists_polylogModerateHashB2 {n m b d g r t m_ind p q : ℕ}
     (hn : 1 ≤ n) (ht : 1 ≤ t) (hg : 3 ≤ g)
     [Fact p.Prime] [Fact q.Prime] (hnp2 : n ≤ p ^ 2) (hbq : b ≤ q) (hnq : n ≤ q)
@@ -315,9 +317,10 @@ private theorem polylog_error {n p : ℕ} (hn : 2 ^ 128 ≤ n)
   have ht4 := expanderWalk_error_le ℓ
   linarith [Real.exp_pos (-(ℓ : ℝ) / 20480)]
 
-/-- A step after CLY22 (not that theorem). At each fixed length we obtain a hash with
-polylogarithmic seed length and collision factor below one. Explicit uniform evaluation
-and the asymptotic endpoints remain open (#14011). -/
+/-- Fixed-length nonuniform step after CLY22: at each fixed length we obtain a hash with
+polylogarithmic seed length and collision factor below one. See `AsymptoticHash.lean` for the
+uniform explicit binary-seeded family and `AsymptoticMagnification.lean` for the asymptotic
+magnification endpoints. -/
 theorem exists_polylogSharpHashB2_logSq {n : ℕ} (hn : 32768 ≤ Nat.log 2 n) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L

@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import Mathlib.Data.BitVec
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
 import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -20,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -584,28 +583,18 @@ private theorem advantage_ideal_xaesKdfToBlockCipher_le {q : ℕ}
         have := congrArg (· ^^^ dbl L) h0
         simpa [BitVec.xor_assoc] using this)
       simp [Function.update_of_ne hu, Function.update_of_ne hne]
-  have hclose := RandomOracle.closeTo_runWith_answer_of_hit_le
-    (fun _ : BitVec 128 => PMF.uniformOfFintype (BitVec 128))
-    (PMF.uniformOfFintype (BitVec 128))
-    (fun L => Function.update (fun _ => none) (dbl L) (some L))
-    (fun _ => none) (fun L => {dbl L}) ((2 ^ 128 : ℝ≥0∞)⁻¹)
-    (fun L _ u hu => Function.update_of_ne hu _ _)
-    (fun u => by
-      have hset : {L : BitVec 128 | u ∈ ({dbl L} : Set (BitVec 128))} = {undbl u} := by
-        ext L
-        simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
-        exact ⟨fun h => by rw [h, undbl_dbl], fun h => by rw [h, dbl_undbl]⟩
-      rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, card_bitVec_eq]
-      simp only [Nat.cast_pow, Nat.cast_ofNat]
-      exact le_rfl)
-    (staticKdfProg A) (isQueryBounded_staticKdfProg hQ)
-  rw [← hlazy, eval_staticKdfProg_ideal] at hclose
-  have hcoe := Game.closeTo_iff_coe_advantage_le.mp hclose
-  rw [← ENNReal.coe_le_coe]
-  refine hcoe.trans_eq ?_
-  rw [ENNReal.coe_div (by positivity), ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_ofNat,
-    ENNReal.coe_pow, ENNReal.coe_ofNat, div_eq_mul_inv]
-  simp
+  rw [← Game.closeTo_iff_advantage_le, hlazy, ← eval_staticKdfProg_ideal]
+  have hhit : ∀ u, (PMF.uniformOfFintype (BitVec 128)).toOuterMeasure
+      {L | u ∈ ({dbl L} : Set (BitVec 128))} ≤ (2 ^ 128 : ℝ≥0∞)⁻¹ := fun u => by
+    have hset : {L : BitVec 128 | u ∈ ({dbl L} : Set (BitVec 128))} = {undbl u} := by
+      ext L
+      simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
+      exact ⟨fun h => by rw [h, undbl_dbl], fun h => by rw [h, dbl_undbl]⟩
+    rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, card_bitVec_eq]
+    simp only [Nat.cast_pow, Nat.cast_ofNat]
+    exact le_rfl
+  ro_reprogram (fun L => {dbl L}) using
+    [fun L _ u hu => Function.update_of_ne hu _ _, hhit, isQueryBounded_staticKdfProg hQ]
 
 /-- **Concrete PRP-to-PRF security reduction for `xaesSubkey`** ([C2SPXAES256GCM]): for any
 block cipher `E : BitVec 256 → Equiv.Perm (BitVec 128)` and any `q`-query PRF adversary `A`, the
@@ -1021,68 +1010,6 @@ private theorem computableInPolyTime_splitNonce :
   unfold splitNonce
   realize_ppt
 
-private theorem simulate_stateless_functionOracle {Q₁ Q₂ Q₃ R₁ : Type}
-    {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (c : OracleCodec Unit Q₁ fun _ => R₁)
-    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
-    (h : Q₁ → ProbOracleComp spec₂ R₁) (req : Unit × List Bool) :
-    ProbOracleComp.simulate sim (c.functionOracle (m := ProbOracleComp spec₂) h req) =
-      c.functionOracle (m := ProbOracleComp spec₃) (fun q => ProbOracleComp.simulate sim (h q))
-        req := by
-  unfold OracleCodec.functionOracle
-  cases c.decodeQuery req with
-  | none => rfl
-  | some q => exact ProbOracleComp.simulate_map sim (c.encodeReply q) (h q)
-
-private theorem isOraclePPTOn_stateless_wordAdapter {Q₁ R₁ Q₂ R₂ Caller α : Type}
-    {encCaller : Caller ↪ List Bool}
-    {encQ₁ : Q₁ ↪ List Bool} {encR₁ : R₁ ↪ List Bool}
-    {encQ₂ : Q₂ ↪ List Bool} {encR₂ : R₂ ↪ List Bool}
-    (pcIn : PolyCodec Q₁ R₁ encQ₁ encR₁)
-    (pcOut : PolyCodec Q₂ R₂ encQ₂ encR₂)
-    {outEnc : α ↪ List Bool} {AWord : FunctionOracleComp Unit α}
-    (hA : IsOraclePPTOn encUnit outEnc fun _ => AWord)
-    {typed : Caller → Q₁ → ProbOracleComp (fun _ : Q₂ => R₂) R₁}
-    (htyped : IsOraclePPTOn (encProd encCaller encQ₁) encR₁ fun p =>
-      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 p.2)) :
-    IsOraclePPTOn encCaller outEnc fun a =>
-      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
-        (ProbOracleComp.simulate (typed a) (pcIn.codec.adapt AWord)) := by
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
-      fun pair => pcIn.codec.functionOracle (m := FunctionOracleComp Unit)
-        (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed pair.1 q))
-        pair.2 := by
-    have hDec : ComputableInPolyTime
-        (fun p : Caller × (Unit × List Bool) => pcIn.codec.decodeQuery p.2)
-        (encStatelessHandlerCall encCaller (encFinEnum Unit)) (encSilentOption encQ₁) :=
-      pcIn.hDecodeQuery.comp (ComputableInPolyTime.snd _ _)
-    have hNone : IsOraclePPTOn (Operation := Unit)
-        (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits fun _ => pure [] := by
-      realize_ppt
-    have hSome : IsOraclePPTOn (encProd (encStatelessHandlerCall encCaller (encFinEnum Unit)) encQ₁)
-        encBits fun r =>
-        pcIn.codec.encodeReply r.2 <$>
-          pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed r.1.1 r.2) := by
-      have hPre := htyped.preprocess
-        (input := encProd (encStatelessHandlerCall encCaller (encFinEnum Unit)) encQ₁)
-        (prepare := fun r : (Caller × (Unit × List Bool)) × Q₁ => (r.1.1, r.2))
-        (by realize_ppt)
-      have hEnc := pcIn.hEncodeReply
-      exact hPre.map_with (by realize_ppt)
-    refine (IsOraclePPTOn.optionElim hDec
-      (onSome := fun p q => pcIn.codec.encodeReply q <$>
-        pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 q))
-      hNone hSome).of_eq fun ⟨a, req⟩ => ?_
-    unfold OracleCodec.functionOracle
-    cases pcIn.codec.decodeQuery req <;> rfl
-  refine (hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-    (handler := fun a req => pcIn.codec.functionOracle (m := FunctionOracleComp Unit)
-      (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed a q)) req)
-    (.const ()) hHandler).congr fun a _ _ _ => ?_
-  refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
-  simp only [OracleCodec.toWord, OracleCodec.adapt, ProbOracleComp.simulate_simulate,
-    simulate_stateless_functionOracle, ProbOracleComp.simulate_query]
-
 /-- **Fixed-parameter strict oracle-PPT certificate for `xaesKdfToBlockCipher`**: translating
 `xaesKdfToBlockCipher` to word queries via `PolyCodec` on `encBitVec` preserves `IsOraclePPTOn`. -/
 theorem isOraclePPTOn_xaesKdfToBlockCipher
@@ -1123,7 +1050,7 @@ theorem isOraclePPTOn_xaesKdfToBlockCipher
       h2).of_eq fun ⟨K1, n₁⟩ => ?_
     simp only [step, OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_pure,
       map_eq_bind_pure_comp, Function.comp_def]
-  have hSim := isOraclePPTOn_stateless_wordAdapter pcIn pcOut hA hStep
+  have hSim := isOraclePPTOn_toWord_simulate_adapt pcIn pcOut hA (.const ()) hStep
   refine (hInit.bind hSim).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
   simp only [xaesKdfToBlockCipher, step, OracleCodec.toWord_bind, OracleCodec.toWord_query,
@@ -1159,7 +1086,7 @@ theorem isOraclePPTOn_splitNonceCPAAdversary {M D C : Type}
       (prepare := fun p : Unit × (MessagePair M × D × BitVec 192) =>
         (p.2.1, p.2.2.1, splitNonce p.2.2.2))
       (by realize_ppt)).of_eq fun ⟨_, _, _, _⟩ => by simp only [OracleCodec.toWord_query]
-  exact isOraclePPTOn_stateless_wordAdapter pcIn pcOut hA
+  exact isOraclePPTOn_toWord_simulate_adapt pcIn pcOut hA (.const ())
     (typed := fun (_ : Unit) (pair, d, n) =>
       ProbOracleComp.query
         (spec := fun _ : MessagePair M × D × (BitVec 96 × BitVec 96) => Option C)
@@ -1200,7 +1127,7 @@ theorem isOraclePPTOn_splitNonceIntCtxtAdversary {M D C : Type}
       (prepare := fun p : Unit × NonceCipher.EncQuery M D (BitVec 192) =>
         ⟨p.2.msg, p.2.ad, splitNonce p.2.nonce⟩)
       (by realize_ppt)).of_eq fun _ => by simp only [OracleCodec.toWord_query]
-  have hSim := isOraclePPTOn_stateless_wordAdapter pcIn pcOut hA
+  have hSim := isOraclePPTOn_toWord_simulate_adapt pcIn pcOut hA (.const ())
     (typed := fun (_ : Unit) (q : NonceCipher.EncQuery M D (BitVec 192)) =>
       ProbOracleComp.query
         (spec := fun _ : NonceCipher.EncQuery M D (BitVec 96 × BitVec 96) => Option C)

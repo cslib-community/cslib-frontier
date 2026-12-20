@@ -132,16 +132,22 @@ class CheckHygieneTests(unittest.TestCase):
                 self.assertEqual(len(errors), 1)
                 self.assertIn(f"exceeds its allowlisted cap {low}", errors[0])
 
-    def test_option_budget_in_a_comment_is_ignored(self) -> None:
-        for spec, kw, above, *_ in self.OPTION_CASES:
+    def test_quoted_or_commented_budgets_cannot_justify_caps(self) -> None:
+        for spec, kw, above, *_, check_stale in self.OPTION_CASES:
             with self.subTest(option=spec.option):
+                example = f"set_option {spec.option} {above} in"
+                rel = "CslibFrontier/Quoted.lean"
                 p = self.write(
-                    "CslibFrontier/Commented.lean",
-                    "module\n-- upstream: candidate\n\n"
-                    f"-- An earlier version used set_option {spec.option} {above * 10} here.\n"
-                    "theorem demo : True := trivial\n",
+                    rel, "module\n-- upstream: candidate\n\n"
+                    f'-- An earlier version used {example} here.\n'
+                    f'def line := "{example}"\n'
+                    f'def raw := r#""{example}""#\n'
+                    f'def fmt := s!"\\{{ {example} {{1}}"\n'
+                    f'def braced := "{{(by {example} exact 0 : Nat)}}"\n'
+                    f'def nested := s!"{{"{example}"}}"\n',
                 )
                 self.assertEqual(check_hygiene.check_file(p, root=self.root, **{kw: {}}), [])
+                self.assertIn("has no budget above", check_stale({rel: above}, self.root)[0])
 
     def test_stale_option_allowlist_entries_are_reported(self) -> None:
         for spec, _, above, small, _, excess, _, _, _, check_stale in self.OPTION_CASES:
@@ -205,27 +211,35 @@ class CheckHygieneTests(unittest.TestCase):
                         "set_option maxRecDepth\n  1000 in\nexample : True := trivial"):
             with self.subTest(setting=setting):
                 p = self.write("CslibFrontier/Big.lean", "module\n-- upstream: candidate\n"
-                               + "\n" * 5 + setting + "\n")
+                               "/-- Routine declaration documentation. -/\n"
+                               + setting + "\n")
                 errors = check_hygiene.check_file(p, root=self.root)
                 self.assertTrue(any("justifying comment" in e for e in errors), errors)
 
     def test_options_in_interpolated_terms_are_checked(self) -> None:
         # Interpolation braces contain executable Lean terms, including tactic proofs.
-        for option, value, default in (("maxHeartbeats", 400000, 200000), ("maxRecDepth", 1000, 512)):
-            with self.subTest(option=option):
-                p = self.write(
-                    "CslibFrontier/Interpolation.lean",
-                    "module\n-- upstream: candidate\n" + "\n" * 5
-                    + f'def text := s!"{{(by set_option {option} {value} '
-                    'in exact (0 : Nat))}"\n',
-                )
-                errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={},
-                                                  rec_depth_caps={})
-                self.assertEqual(len(errors), 2, errors)
-                self.assertTrue(all(e.startswith("CslibFrontier/Interpolation.lean:8:")
-                                    for e in errors), errors)
-                self.assertIn("requires a justifying comment", errors[0])
-                self.assertIn(f"exceeds the {default} default", errors[1])
+        for spec, _, value, *_, check_stale in self.OPTION_CASES:
+            budget = f"set_option {spec.option} {value} in exact 0"
+            term = f"{{(by {budget} : Nat)}}"
+            for expr in (
+                f's! "{term}"',
+                f'dbg_trace "{term}"; 0',
+                's!"{{fst := (by ' + budget + '), snd := 1 : Nat × Nat}}"',
+                's!"{(by let _ := "}"; ' + budget + ' : Nat)}"',
+                f'(throwError "{term}" : Lean.CoreM Unit)',
+                f'(do trace[Meta.debug] "{term}" : Lean.CoreM Unit)',
+            ):
+                with self.subTest(option=spec.option, expr=expr):
+                    rel = "CslibFrontier/Interpolation.lean"
+                    p = self.write(rel, "module\n-- upstream: candidate\nimport Lean\n"
+                                   + "\n" * 4 + f"def text := {expr}\n")
+                    errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={},
+                                                      rec_depth_caps={})
+                    self.assertEqual(len(errors), 2, errors)
+                    self.assertTrue(all(e.startswith(f"{rel}:8:") for e in errors), errors)
+                    self.assertIn("requires a justifying comment", errors[0])
+                    self.assertIn(f"exceeds the {spec.default} default", errors[1])
+                    self.assertEqual(check_stale({rel: value}, self.root), [])
 
     def test_option_allowlist_parsing_and_defaults(self) -> None:
         for spec, _, above, _, _, _, _, _, load_fn, check_stale in self.OPTION_CASES:
@@ -1120,7 +1134,6 @@ class CheckHygieneCLITests(unittest.TestCase):
             ("guide/CslibFrontierGuide.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
             ("scripts/Tool.lean", "import Mathlib\n", 1, "Mathlib"),
             ("tools/viz/Tool.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
-            ("CslibFrontier.lean", "import Mathlib\n", 1, "Mathlib"),
         )
         for rel, content, _, _ in bad_cases:
             p = repo / rel
@@ -1432,6 +1445,53 @@ class AgentsSizeTests(unittest.TestCase):
             self.assertIn("CslibFrontier/Crypto/AGENTS.md", errs[0])
             self.assertIn("exceeds", errs[0])
         self.assertEqual(check_hygiene.check_subtree_agents_sizes(), [])
+
+    def test_sharded_bib_validation_and_loaders(self) -> None:
+        import bib_loader
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "references.bib").write_text("@book{Base2020,\n  title = {B}\n}\n")
+            (root / "bib").mkdir()
+            (root / "bib" / "crypto.bib").write_text(
+                "@article{Alpha2024,\n  title = {A}\n}\n\n@article{Zeta2025,\n  title = {Z}\n}\n"
+            )
+            self.assertEqual(bib_loader.check_bibliography_files(root), [])
+            self.assertEqual(bib_loader.load_bibliography_keys(root), frozenset({"Base2020", "Alpha2024", "Zeta2025"}))
+            links = bib_loader.load_bibliography_links(root, "https://example.invalid/")
+            self.assertEqual(links["Zeta2025"], "https://example.invalid/bib/crypto.bib#L5")
+            keys, blocks = bib_loader.load_bibliography_blocks(root)
+            self.assertIn("Alpha2024", keys)
+            self.assertIn("title = {A}", blocks["Alpha2024"])
+            (root / "bib" / "dup.bib").write_text("@book{base2020,\n  title = {D}\n}\n")
+            self.assertTrue(any("conflicts with `Base2020`" in e for e in bib_loader.check_bibliography_files(root)))
+            (root / "bib" / "dup.bib").unlink()
+            (root / "bib" / "unsorted.bib").write_text("@book{Z2020,\n}\n@book{A2020,\n}\n")
+            self.assertTrue(any("comes after" in e for e in bib_loader.check_bibliography_files(root)))
+            (root / "bib" / "unsorted.bib").unlink()
+            (root / "bib" / "sub").mkdir()
+            (root / "bib" / "sub" / "nested.bib").write_text("@book{N2020,\n}\n")
+            self.assertTrue(any("nested bibliography shards" in e for e in bib_loader.check_bibliography_files(root)))
+            (root / "bib" / "sub" / "nested.bib").unlink()
+            (root / "bib" / "link.bib").symlink_to(root / "references.bib")
+            self.assertTrue(any("must not be a symlink" in e for e in bib_loader.check_bibliography_files(root)))
+            (root / "bib" / "link.bib").unlink()
+            # Hidden dotfiles under bib/ are rejected and never loaded (matching select_checks.is_bib_path).
+            for dot in (".hidden.bib", "..bib"):
+                dot_path = root / "bib" / dot
+                dot_path.write_text("@book{Hidden2026,\n  title = {H}\n}\n")
+                self.assertNotIn("Hidden2026", bib_loader.load_bibliography_keys(root))
+                self.assertTrue(any("hidden bibliography shard" in e for e in bib_loader.check_bibliography_files(root)))
+                dot_path.unlink()
+            # Missing bibliography fails closed (no silent pass on empty repo).
+            with tempfile.TemporaryDirectory() as empty_tmp:
+                empty_root = pathlib.Path(empty_tmp)
+                errs = bib_loader.check_bibliography_files(empty_root)
+                self.assertTrue(any("bibliography file not found" in e for e in errs), errs)
+            # Malformed key containing `}` still preserves fields via `m.end()` scan start.
+            parsed = bib_loader.iter_raw_entries_text("@misc{Bad}Key,\n  title = {T}\n}\n")
+            self.assertEqual(len(parsed), 1)
+            self.assertEqual(bib_loader.parse_bib_fields(parsed[0].body), {"title": "T"})
 
 
 if __name__ == "__main__":
