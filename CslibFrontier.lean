@@ -6833,6 +6833,7 @@ public import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
+public import CslibFrontier.Algorithms.WordRAM.CanonicalForm
 public import CslibFrontier.Computability.LogSpaceDerandomization.SamplerPrefix
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
