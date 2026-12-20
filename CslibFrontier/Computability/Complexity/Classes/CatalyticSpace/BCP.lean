@@ -1593,7 +1593,12 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §1.3 & §3.1, Theorem 6):
 for all `s, c : ℕ → ℕ` with `log n ≤ s(n) ≤ c(n)` (with `c(n) ≤ 2 ^ s(n)` supplied by `CPrSPACE`
 and no space-constructibility assumption on `s` or `c`),
-`CPrSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`. -/
+`CPrSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`.
+
+Under `CPrSPACE`'s tie rule (`CPrL.lean`), yes instances have acceptance probability `p > 1/2`
+and no instances have `p ≤ 1/2` (ties reject); this makes Lean's admitted class `CPrSPACE` at
+least as large—and the implication into `CSPACE(O(s^2), O(c))` at least as strong—as KMPS's
+strict `> 1/2` correctness threshold on both sides. -/
 theorem CPrSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
     (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     {A : Set α} (hA : A ∈ CPrSPACE enc s c) :
