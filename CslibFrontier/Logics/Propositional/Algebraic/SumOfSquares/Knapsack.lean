@@ -1073,6 +1073,13 @@ private theorem refutableInDegree_subsetSumPoly_one_sub [Fintype ι] [LinearOrde
   rw [← Psatz.refutableInDegree_empty_iff, hset] at h ⊢
   exact Psatz.refutableInDegree_subsetSumPoly_one_sub (I := ∅) (fun _ hf => False.elim hf) h
 
+private lemma C_inv_neg_mul_C {a : F} (ha : a ≠ 0) :
+    (C (-a)⁻¹ : MvPolynomial ι F) * C a = -1 := by
+  rw [← map_mul, show (-a)⁻¹ * a = -1 by
+    have h1 : (-a)⁻¹ * (-a) = 1 := inv_mul_cancel₀ (neg_ne_zero.mpr ha)
+    linear_combination -h1]
+  simp
+
 /-- **Degree-`2` refutation for `r < 0`** ([Grigoriev, p. 5][Grigoriev2001Knapsack]):
 `(-r)⁻¹ * ((r - ∑ Xᵢ) - ∑ (Xᵢ² - Xᵢ) + ∑ Xᵢ²) = -1`. -/
 theorem refutableInDegree_two_subsetSumPoly_one_of_lt_zero [Fintype ι]
@@ -1094,13 +1101,9 @@ theorem refutableInDegree_two_subsetSumPoly_one_of_lt_zero [Fintype ι]
         (Psatz.nonneg_mul_sq_mem_cone hc (Nat.mul_le_mul_left 2 (totalDegree_X (R := F) i).le)))
   have hid : C c * subsetSumPoly (fun _ : ι => (1 : F)) r +
       ∑ i : ι, (C (-c) * boolAxiom i + C c * (X i : MvPolynomial ι F) ^ 2) = -1 := by
-    have hcr : C c * C r = (-1 : MvPolynomial ι F) := by
-      rw [← map_mul, show c * r = -1 by
-        have h1 : (-r)⁻¹ * (-r) = 1 := inv_mul_cancel₀ (neg_ne_zero.2 hr.ne)
-        dsimp only [c]; linear_combination -h1, map_neg, map_one]
     simp only [subsetSumPoly, boolAxiom, map_one, one_mul, map_neg, neg_mul, mul_sub,
       Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_neg_distrib, Finset.sum_sub_distrib]
-    linear_combination hcr
+    linear_combination C_inv_neg_mul_C (ι := ι) hr.ne
   rwa [hid] at hmem
 
 /-- **Degree-`2` refutation for `n < r`** ([Grigoriev, p. 5][Grigoriev2001Knapsack]), obtained from
@@ -1259,13 +1262,6 @@ private lemma descPochhammer_eval_neg_of_lt_succ [LinearOrder F] [IsStrictOrdere
   rw [show j + 2 = (j + 1) + 1 by rfl, descPochhammer_succ_eval]
   exact mul_neg_of_pos_of_neg (descPochhammer_pos (by push_cast; linarith))
     (by push_cast; linarith)
-
-private lemma C_inv_neg_mul_C {a : F} (ha : a ≠ 0) :
-    (C (-a)⁻¹ : MvPolynomial ι F) * C a = -1 := by
-  rw [← map_mul, show (-a)⁻¹ * a = -1 by
-    have h1 : (-a)⁻¹ * (-a) = 1 := inv_mul_cancel₀ (neg_ne_zero.mpr ha)
-    linear_combination -h1]
-  simp
 
 /-- Normalized falling-factorial refutation identity shared between equations-only `SOS` (`p = 2`,
 [Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4][LeePrakashDeWolfYuen2016]) and

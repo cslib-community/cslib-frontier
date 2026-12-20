@@ -61,6 +61,8 @@ Positivstellensatz cone (`Psatz.cone`).
 ## Main definitions
 
 * `Cslib.Logic.PL.SOS.Psatz.Summand`: a summand `c · s ^ 2 · ∏_{f ∈ S} f`.
+* `Cslib.Logic.PL.SOS.Psatz.eqIdeal`: additive subgroup of degree-`≤ d` equation-ideal
+  combinations from `E`.
 * `Cslib.Logic.PL.SOS.Psatz.Refutation`: Positivstellensatz refutations of degree at most `d`.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInDegree`: a refutation of degree at most `d` exists.
 * `Cslib.Logic.PL.SOS.Psatz.cone`: the degree-`≤ d` Positivstellensatz cone.
@@ -210,18 +212,20 @@ theorem eqIdeal_mono {E E' : Set (MvPolynomial V R)} {d d' : ℕ} (hE : E ⊆ E'
     eqIdeal E d ≤ eqIdeal E' d' :=
   AddSubgroup.closure_mono fun _ ⟨g, hg, h, hdeg, hp⟩ => ⟨g, hE hg, h, hdeg.trans hd, hp⟩
 
-/-- Structural induction principle for `eqIdeal E d`: a predicate closed under `0`, `+`, and
-negation that holds on every degree-`≤ d` multiple `h * g` (`g ∈ E`) holds on all of
-`eqIdeal E d`. -/
+/-- Structural induction principle for `eqIdeal E d`: a predicate closed under `0` and `+` that
+holds on every degree-`≤ d` multiple `h * g` (`g ∈ E`) holds on all of `eqIdeal E d`. -/
 theorem eqIdeal_induction {E : Set (MvPolynomial V R)} {d : ℕ} {P : MvPolynomial V R → Prop}
-    (h0 : P 0) (hadd : ∀ {p q}, P p → P q → P (p + q)) (hneg : ∀ {p}, P p → P (-p))
+    (h0 : P 0) (hadd : ∀ {p q}, P p → P q → P (p + q))
     (hmul : ∀ {h g}, g ∈ E → (h * g).totalDegree ≤ d → P (h * g))
     {p : MvPolynomial V R} (hp : p ∈ eqIdeal E d) : P p := by
+  suffices P p ∧ P (-p) from this.1
   induction hp using AddSubgroup.closure_induction with
-  | mem _ h => rcases h with ⟨g, hg, h', hdeg, rfl⟩; exact hmul hg hdeg
-  | zero => exact h0
-  | add _ _ _ _ ih₁ ih₂ => exact hadd ih₁ ih₂
-  | neg _ _ ih => exact hneg ih
+  | mem _ h =>
+    rcases h with ⟨g, hg, h', hdeg, rfl⟩
+    exact ⟨hmul hg hdeg, neg_mul h' g ▸ hmul hg (by rw [neg_mul, totalDegree_neg]; exact hdeg)⟩
+  | zero => exact ⟨h0, by rw [neg_zero]; exact h0⟩
+  | add _ _ _ _ ih₁ ih₂ => exact ⟨hadd ih₁.1 ih₂.1, by rw [neg_add]; exact hadd ih₁.2 ih₂.2⟩
+  | neg _ _ ih => exact ⟨ih.2, by rw [neg_neg]; exact ih.1⟩
 
 /-- Multiplying a degree-`≤ d₀` equation-ideal combination by `a` raises the degree bound by at
 most `a.totalDegree`. -/
@@ -230,7 +234,6 @@ theorem mul_mem_eqIdeal {E : Set (MvPolynomial V R)} {d₀ : ℕ} (a : MvPolynom
     a * p ∈ eqIdeal E (a.totalDegree + d₀) :=
   eqIdeal_induction (P := fun q => a * q ∈ eqIdeal E (a.totalDegree + d₀))
     (by rw [mul_zero]; exact zero_mem _) (fun h1 h2 => by rw [mul_add]; exact add_mem h1 h2)
-    (fun h => by rw [mul_neg]; exact neg_mem h)
     (fun {h' g} hg hdeg => by
       rw [← mul_assoc]
       exact mul_mem_eqIdeal_of_mem hg <| by
@@ -383,14 +386,17 @@ theorem mul_mem_cone_of_mem_E {h g : MvPolynomial σ R} (hg : g ∈ E)
     (hdeg : (h * g).totalDegree ≤ d) : h * g ∈ cone I E d :=
   ⟨[(h, g)], [], by simp, by simpa using hg, by simpa using hdeg, by simp, by simp, by simp⟩
 
-/-- Structural induction principle for `cone I E d`: a predicate closed under `0` and `+` that
-holds on every valid equation term `h * g` and every valid summand `t.toPoly` holds on all of
+/-- Structural induction principle for `cone I E d`: a predicate closed under `+` that holds on
+every valid equation term `h * g` and every valid summand `t.toPoly` holds on all of
 `cone I E d`. -/
 theorem cone_induction {P : MvPolynomial σ R → Prop}
-    (h0 : P 0) (hadd : ∀ {p q}, P p → P q → P (p + q))
+    (hadd : ∀ {p q}, P p → P q → P (p + q))
     (heq : ∀ {h g}, g ∈ E → (h * g).totalDegree ≤ d → P (h * g))
     (hsummand : ∀ t : Summand σ R, ↑t.factors ⊆ I → 0 ≤ t.weight → t.degree ≤ d → P t.toPoly)
     {p : MvPolynomial σ R} (hp : p ∈ cone I E d) : P p := by
+  have h0 : P 0 := by
+    simpa [Summand.toPoly_def] using
+      hsummand ⟨∅, 0, 0⟩ (by simp) le_rfl (by simp [Summand.degree_def])
   obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
   have hsum : ∀ L : List (MvPolynomial σ R), (∀ x ∈ L, P x) → P L.sum := fun L hL => by
     induction L with
@@ -401,14 +407,8 @@ theorem cone_induction {P : MvPolynomial σ R → Prop}
     (hsum _ (List.forall_mem_map.2 fun t ht => hsummand t (hsF t ht) (hsW t ht) (hsD t ht)))
 
 /-- Every degree-`≤ d` equation-ideal combination lies in `SOS.Psatz.cone I E d`. -/
-theorem eqIdeal_le_cone {V R : Type*} [CommRing R] [LinearOrder R] {I E : Set (MvPolynomial V R)}
-    {d : ℕ} {p : MvPolynomial V R} (hp : p ∈ eqIdeal E d) : p ∈ cone I E d :=
-  (eqIdeal_induction (P := fun q => q ∈ cone I E d ∧ -q ∈ cone I E d)
-    ⟨zero_mem_cone, by simpa using zero_mem_cone⟩
-    (fun h1 h2 => ⟨add_mem_cone h1.1 h2.1, by rw [neg_add]; exact add_mem_cone h1.2 h2.2⟩)
-    (fun h => ⟨h.2, by simpa using h.1⟩)
-    (fun hg hdeg => ⟨mul_mem_cone_of_mem_E hg hdeg, by
-      rw [← neg_mul]; exact mul_mem_cone_of_mem_E hg (by simpa [neg_mul] using hdeg)⟩) hp).1
+theorem eqIdeal_le_cone {p : MvPolynomial σ R} (hp : p ∈ eqIdeal E d) : p ∈ cone I E d :=
+  eqIdeal_induction zero_mem_cone add_mem_cone (fun hg hdeg => mul_mem_cone_of_mem_E hg hdeg) hp
 
 private theorem mul_left_mem_cone {d₀ d₁ : ℕ} {a p : MvPolynomial σ R}
     (ha : a.totalDegree ≤ d₁)
@@ -416,7 +416,7 @@ private theorem mul_left_mem_cone {d₀ d₁ : ℕ} {a p : MvPolynomial σ R}
       a * t.toPoly ∈ cone I E (d₁ + d₀))
     (hp : p ∈ cone I E d₀) : a * p ∈ cone I E (d₁ + d₀) := by
   refine cone_induction (P := fun q => a * q ∈ cone I E (d₁ + d₀))
-    (by simpa using zero_mem_cone) (fun h1 h2 => by rw [mul_add]; exact add_mem_cone h1 h2)
+    (fun h1 h2 => by rw [mul_add]; exact add_mem_cone h1 h2)
     (fun {h g} hg hdeg => ?_) hsummand hp
   rw [← mul_assoc]
   exact mul_mem_cone_of_mem_E hg <| by
@@ -436,7 +436,7 @@ theorem smul_mem_cone [IsOrderedRing R] {c : R} (hc : 0 ≤ c) {p : MvPolynomial
 /-- `cone` is monotone in `I`, `E`, and `d`. -/
 theorem cone_mono {I I' E E' : Set (MvPolynomial σ R)} {d d' : ℕ}
     (hI : I ⊆ I') (hE : E ⊆ E') (hd : d ≤ d') : cone I E d ⊆ cone I' E' d' :=
-  fun _ => cone_induction zero_mem_cone add_mem_cone
+  fun _ => cone_induction add_mem_cone
     (fun hg hdeg => mul_mem_cone_of_mem_E (hE hg) (hdeg.trans hd))
     (fun _ hf hw hdeg => summand_toPoly_mem_cone (hf.trans hI) hw (hdeg.trans hd))
 
@@ -458,8 +458,8 @@ theorem C_nonneg_mem_cone {c : R} (hc : 0 ≤ c) : C c ∈ cone I E d := by
   simpa using nonneg_mul_sq_mem_cone (I := I) (E := E) (d := d) (s := 1) hc (by simp)
 
 /-- Raising the upper constant `M ≤ M'` preserves `C M - p ∈ cone I E d`. -/
-theorem C_sub_mem_cone_of_le [IsOrderedRing R] {M M' : R} {p : MvPolynomial σ R} (hMM' : M ≤ M')
-    (h : C M - p ∈ cone I E d) : C M' - p ∈ cone I E d := by
+theorem C_sub_mem_cone_of_le [IsOrderedAddMonoid R] {M M' : R} {p : MvPolynomial σ R}
+    (hMM' : M ≤ M') (h : C M - p ∈ cone I E d) : C M' - p ∈ cone I E d := by
   rw [show C M' - p = C (M' - M) + (C M - p) by rw [map_sub]; ring]
   exact add_mem_cone (C_nonneg_mem_cone (sub_nonneg.2 hMM')) h
 
@@ -517,7 +517,7 @@ theorem mul_mem_cone_of_mem_I {d₀ : ℕ} {f p : MvPolynomial σ R}
 /-- Every polynomial in `cone I E d` has total degree at most `d`. -/
 theorem totalDegree_le_of_mem_cone {p : MvPolynomial σ R} (hp : p ∈ cone I E d) :
     p.totalDegree ≤ d :=
-  cone_induction (P := fun q => q.totalDegree ≤ d) (by simp)
+  cone_induction (P := fun q => q.totalDegree ≤ d)
     (fun h1 h2 => (totalDegree_add _ _).trans (max_le h1 h2))
     (fun _ hdeg => hdeg) (fun t _ _ hdeg => t.totalDegree_toPoly_le.trans hdeg) hp
 
@@ -531,7 +531,7 @@ theorem map_mem_cone {τ : Type*} (φ : MvPolynomial σ R →ₐ[R] MvPolynomial
     {p : MvPolynomial σ R} (hp : p ∈ cone I E d) : φ p ∈ cone I' E' d := by
   classical
   refine cone_induction (P := fun q => φ q ∈ cone I' E' d)
-    (by simpa using zero_mem_cone) (fun h1 h2 => by rw [map_add]; exact add_mem_cone h1 h2)
+    (fun h1 h2 => by rw [map_add]; exact add_mem_cone h1 h2)
     hE (fun t hf hw htd => ?_) hp
   rw [Summand.toPoly_def, map_mul, map_mul, map_pow, map_prod, ← algebraMap_eq, AlgHom.commutes,
     algebraMap_eq]
@@ -569,7 +569,7 @@ private theorem summand_mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {t₁ :
 theorem mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {p q : MvPolynomial σ R}
     (hp : p ∈ cone I E d₁) (hq : q ∈ cone I E d₂) : p * q ∈ cone I E (d₁ + d₂) := by
   refine cone_induction (P := fun r => r * q ∈ cone I E (d₁ + d₂))
-    (by simpa using zero_mem_cone) (fun h1 h2 => by rw [add_mul]; exact add_mem_cone h1 h2)
+    (fun h1 h2 => by rw [add_mul]; exact add_mem_cone h1 h2)
     (fun {h g} hg hdeg => ?_) (fun t hf hw hd => summand_mul_mem_cone hf hw hd hq) hp
   rw [mul_right_comm]
   exact mul_mem_cone_of_mem_E hg <| by
@@ -719,13 +719,12 @@ theorem map_eq_zero_of_mem_eqIdeal (P : PseudoExpectation I E d) {p : MvPolynomi
     (hp : p ∈ eqIdeal E d) : P.toLinearMap p = 0 :=
   eqIdeal_induction (P := fun q => P.toLinearMap q = 0) (map_zero _)
     (fun h1 h2 => by rw [map_add, h1, h2, add_zero])
-    (fun h => by rw [map_neg, h, neg_zero])
     (fun hg hdeg => P.map_mul_eq_zero _ hg _ hdeg) hp
 
 /-- Every degree-`d` pseudo-expectation is nonnegative on `cone I E d`. -/
 theorem nonneg_of_mem_cone [IsOrderedRing R] (P : PseudoExpectation I E d)
     {p : MvPolynomial σ R} (hp : p ∈ cone I E d) : 0 ≤ P.toLinearMap p :=
-  cone_induction (P := fun q => 0 ≤ P.toLinearMap q) (by simp)
+  cone_induction (P := fun q => 0 ≤ P.toLinearMap q)
     (fun h1 h2 => by rw [map_add]; exact add_nonneg h1 h2)
     (fun hg hdeg => by rw [P.map_mul_eq_zero _ hg _ hdeg])
     (fun t hf hw hd => by
@@ -859,7 +858,7 @@ theorem one_sub_X_mem_boxIneqs {V R : Type*} [CommRing R] (v : V) :
 
 /-- A polynomial with a nonzero linear coefficient `p.coeff (Finsupp.single v 1) ≠ 0` has total
 degree at least `1`. -/
-theorem one_le_totalDegree_of_coeff_single_ne_zero {V R : Type*} [CommRing R]
+theorem one_le_totalDegree_of_coeff_single_ne_zero {V R : Type*} [CommSemiring R]
     {p : MvPolynomial V R} {v : V} (h : p.coeff (Finsupp.single v 1) ≠ 0) :
     1 ≤ p.totalDegree := by
   simpa using MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.2 h)

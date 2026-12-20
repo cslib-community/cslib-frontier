@@ -587,7 +587,7 @@ private theorem mem_cone_sup_of_even_factors {I E : Set (MvPolynomial σ ℝ)} {
     exact Submodule.mem_sup_right
       ((mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp))
   · refine cone_induction (P := (· ∈ eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2))))
-      (Submodule.zero_mem _) (Submodule.add_mem _)
+      (Submodule.add_mem _)
       (fun {h g} hg hgd => Submodule.mem_sup_left (Submodule.subset_span ⟨g, hg, h, hgd, rfl⟩))
       (fun t hf _ htd => Submodule.mem_sup_right ((mem_restrictTotalDegree σ _ _).2 ?_)) hp
     have hsum_even : Even (∑ f ∈ t.factors, f.totalDegree) :=

@@ -27,8 +27,7 @@ size–degree tradeoff (`SumOfSquares.SizeDegree`):
 
 * **Restricted box and Boolean constraints:** `boxIneqsOn` and `boolAxiomsOn` (complementing
   `SOS.Psatz.boxIneqs` and `SOS.Psatz.booleanAxioms`), with variable-support bounds via
-  `MvPolynomial.vars`, together with bounded-degree equation-ideal derivations `eqIdeal E d`
-  embedding into `SOS.Psatz.cone I E d` (`eqIdeal_le_cone`).
+  `MvPolynomial.vars`.
 * **Single-variable Boolean restriction:** `restrictPoly v b` substituting `0` or `1` for `X v`,
   built over `Foundations.Data.MvPolynomial.SubstituteOne`, with degree bounds, variable-support
   contraction (`vars_restrictPoly_subset`), and affine restriction identities
@@ -47,8 +46,6 @@ size–degree tradeoff (`SumOfSquares.SizeDegree`):
 
 * `Cslib.Logic.PL.SOS.Psatz.boxIneqsOn`, `Cslib.Logic.PL.SOS.Psatz.boolAxiomsOn`: restricted box
   and Boolean constraint sets on an active variable set `S`.
-* `Cslib.Logic.PL.SOS.Psatz.eqIdeal`: additive subgroup of degree-`≤ d` equation-ideal
-  combinations from `E`.
 * `Cslib.Logic.PL.SOS.Psatz.restrictPoly`: single-variable Boolean restriction homomorphism.
 * `Cslib.Logic.PL.SOS.Psatz.mlMonom`, `Cslib.Logic.PL.SOS.Psatz.mlPoly`: squarefree monomial core
   and multilinear normal form modulo `X v ^ 2 - X v`.
@@ -57,8 +54,6 @@ size–degree tradeoff (`SumOfSquares.SizeDegree`):
 
 ## Main results
 
-* `Cslib.Logic.PL.SOS.Psatz.eqIdeal_le_cone`: bounded-degree equation-ideal combinations lie in
-  `SOS.Psatz.cone`.
 * `Cslib.Logic.PL.SOS.Psatz.sub_mlPoly_mem_eqIdeal`,
   `Cslib.Logic.PL.SOS.Psatz.mem_eqIdeal_of_mlPoly_eq_zero`: bounded-degree reduction to `mlPoly`
   modulo active Boolean axioms.
@@ -81,7 +76,7 @@ open Finset MvPolynomial
 
 namespace SOS.Psatz
 
-/-! ### 1. Boolean box inequalities, active-variable support, and bounded-degree equation ideal -/
+/-! ### 1. Boolean box inequalities and active-variable support -/
 
 section BoxAndSupport
 

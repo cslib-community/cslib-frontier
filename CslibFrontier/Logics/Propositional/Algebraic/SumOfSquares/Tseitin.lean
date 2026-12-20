@@ -327,7 +327,6 @@ private theorem prod_mul_sub_C_mul_prod_mem_eqIdeal {G : Set (MvPolynomial E R)}
   induction S using Finset.induction_on with
   | empty => simp [zero_mem]
   | insert x t hx ih =>
-    have hfx := hf x (mem_insert_self x t)
     have hgx := hg x (mem_insert_self x t)
     have hft : ∀ i ∈ t, (f i).totalDegree ≤ 1 := fun i hi => hf i (mem_insert_of_mem hi)
     have hgt : ∀ i ∈ t, (g i).totalDegree ≤ 1 := fun i hi => hg i (mem_insert_of_mem hi)
@@ -761,7 +760,6 @@ theorem minBalancedCut_le_of_tseitinFormula
     cone_induction
       (P := fun p => C ((2 : R) ^ (2 * K * d)) * scaleSubst d p ∈
         cone (∅ : Set (MvPolynomial E R)) {g | g ∈ F} (2 * K * d))
-      (by simp [zero_mem_cone])
       (fun hp hq => by rw [map_add, mul_add]; exact add_mem_cone hp hq)
       (fun hg hdg => scaleSubst_eqTerm_mem_cone hX hK hg hdg)
       (fun t hf hw hdt => scaleSubst_summand_mem_cone hK hineq_prop t hf hw hdt)

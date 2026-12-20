@@ -414,14 +414,6 @@ private theorem refutableInDegree_of_neg_one_mem_eqIdeal {σ R : Type*} [CommRin
       (fun ⟨lx, hxm, hxd, hxs⟩ ⟨ly, hym, hyd, hys⟩ =>
         ⟨lx ++ ly, fun t ht => (List.mem_append.1 ht).elim (hxm t) (hym t),
           fun t ht => (List.mem_append.1 ht).elim (hxd t) (hyd t), by simp [hxs, hys]⟩)
-      (fun ⟨lx, hxm, hxd, hxs⟩ =>
-        ⟨lx.map fun t => (-t.1, t.2),
-          List.forall_mem_map.2 fun t ht => hxm t ht,
-          List.forall_mem_map.2 fun t ht => by simpa [neg_mul] using hxd t ht, by
-            rw [← hxs]; clear hxm hxd hxs
-            induction lx with
-            | nil => simp
-            | cons a l ih => simp only [List.map_cons, List.sum_cons, neg_mul, neg_add, ih]⟩)
       (fun {q g} hg hdeg => ⟨[(q, g)], by simp [hg], by simp [hdeg], by simp⟩) hp
   obtain ⟨eqs, hm, hd, hs⟩ := hex (-1) h
   exact RefutableInDegree.of_list eqs [] hm hd (by simp) (by simp) (by simp) (by simpa using hs)
