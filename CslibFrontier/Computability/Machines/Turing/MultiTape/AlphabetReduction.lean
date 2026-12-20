@@ -61,7 +61,7 @@ state the same reduction, over `{0, 1, □, ▷}` within `4 ⌈log |Γ|⌉ T`.
 
 ## References
 
-* [K. R. Reischuk, *Komplexitätstheorie, Band I: Grundlagen*][Reischuk1999]
+* [K. R. Reischuk, *Komplexitätstheorie (Band I: Grundlagen)*][Reischuk1999]
 * [A. Z. Salamon, M. Wehar, *Multitape Alphabet Reduction*, Archive of Formal
   Proofs][SalamonWehar2026]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, web draft
