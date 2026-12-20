@@ -423,26 +423,12 @@ private theorem eval_runWith_romTargetForger_toTyped {SK Digest OuterState : Typ
         dsimp only [StateT.run]
         split_ifs
         · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_interpret,
-            OracleComp.runWith_eq_run_interpret]
-          have hveq :
-              (OracleComp.interpret
-                (m := StateT OuterState PMF)
-                (fun x => ProbOracleComp.runWith outer
-                  (ProbOracleComp.query
-                    (spec := ROMSignature.ForgerSpec (List Bool × ℕ) (List Bool) (List Bool) Digest)
-                    (.inr x)))
-                (scheme.verify pk
-                  (AnonymousToken.Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening)
-                  sr.signature)).run st =
-              OracleComp.runWith (fun x => outer (.inr x))
-                (scheme.verify pk
-                  (AnonymousToken.Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening)
-                  sr.signature) st := by
-            rw [OracleComp.runWith_eq_run_interpret]
-            congr 2
-            funext x st'
-            exact ProbOracleComp.runWith_query outer (.inr x) st'
-          rw [hveq]
+            show (fun x => ProbOracleComp.runWith outer
+              (ProbOracleComp.query
+                (spec := ROMSignature.ForgerSpec (List Bool × ℕ) (List Bool) (List Bool) Digest)
+                (.inr x))) =
+              (fun x => outer (.inr x)) from funext fun x => funext fun s =>
+                ProbOracleComp.runWith_query outer (.inr x) s]
           simp only [pmf_norm]
           refine congrArg (PMF.bind _) (funext fun ⟨ok, s₁⟩ => ?_)
           cases ok <;>

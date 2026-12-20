@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -801,8 +802,7 @@ private theorem isPPT_bindingReductionWordOf {Cache : Type}
       (g := fun x : (ℕ × List Bool) × (List Bool × (Cache × List WordConservationRequest)) =>
         (x.1, x.2.2.2)) ?_
     fun_prop
-  · rw [hred]
-    simp only [runA, handler, ProbOracleComp.runState, ProbComp.eval_bind, ProbComp.eval_map,
+  · simp only [hred, runA, handler, ProbOracleComp.runState, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, PMF.map_bind]
     rfl
 
@@ -1437,6 +1437,175 @@ theorem encBitString_decodeSaltedSig_fst (sLen : ℕ) (sig : List Bool) :
   rw [decodeSaltedSig_eq_parse]
   simpa only [encBitString_apply] using BitString.ofFn_ofList (parseSaltedSigWord_length sLen sig)
 
+/-- Lazy memoized inversion oracle for a typed `TrapdoorPreimageSystem` on `BitString tLen`. -/
+noncomputable def detOuterInv {tLen : ℕ} {Preimage : Type}
+    (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString tLen) Preimage)
+    (sk : List Bool) :
+    BitString tLen → StateT (List (BitString tLen × Option Preimage)) PMF (Option Preimage) :=
+  fun y invCache =>
+    match invCache.lookup y with
+    | some x => PMF.pure (x, invCache)
+    | none => (ProbComp.eval (sysT.invert sk y)).map fun x => (x, (y, x) :: invCache)
+
+/-- Relate `lazyInvertWord` to `detOuterInv sysT` along a preimage encoding map `mapPre`
+preserving a cache-value invariant `PreInv`. -/
+theorem lazyInvertWord_map_detOuterInv {Preimage : Type}
+    (sys : WordTrapdoorPreimageSystem) (n : ℕ)
+    (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString (sys.targetLen n)) Preimage)
+    (mapPre : Option (List Bool) → Option Preimage) (PreInv : Option (List Bool) → Prop)
+    (sk : List Bool)
+    (hInvert : ∀ y : BitString (sys.targetLen n),
+      ProbComp.eval (sysT.invert sk y) =
+        (ProbComp.eval (sys.invert n sk (encBitString (sys.targetLen n) y))).map mapPre)
+    (hPreSup : ∀ (y : BitString (sys.targetLen n)) (xOpt : Option (List Bool)),
+      xOpt ∈ (ProbComp.eval (sys.invert n sk (encBitString (sys.targetLen n) y))).support →
+        PreInv xOpt)
+    (invCache : List (List Bool × Option (List Bool)))
+    (hInv : ∀ e ∈ invCache, e.1.length = sys.targetLen n ∧ PreInv e.2)
+    {yWord : List Bool} (hyLen : yWord.length = sys.targetLen n) :
+    ((ProbComp.eval (lazyInvertWord sys n sk yWord invCache)).map fun p =>
+        (mapPre p.1, p.2.map fun q => (BitString.ofList (sys.targetLen n) q.1, mapPre q.2))) =
+      detOuterInv sysT sk (BitString.ofList (sys.targetLen n) yWord)
+        (invCache.map fun q => (BitString.ofList (sys.targetLen n) q.1, mapPre q.2)) ∧
+    ∀ xOpt inv',
+      (xOpt, inv') ∈ (ProbComp.eval (lazyInvertWord sys n sk yWord invCache)).support →
+      PreInv xOpt ∧ ∀ e ∈ inv', e.1.length = sys.targetLen n ∧ PreInv e.2 := by
+  let tLen := sys.targetLen n
+  dsimp only [lazyInvertWord, memoize, detOuterInv]
+  rw [lookup_map_bitStringCache tLen mapPre invCache hyLen fun e he => (hInv e he).1]
+  cases hlu : invCache.lookup yWord with
+  | some xOpt =>
+    simp only [Option.map_some, pmf_norm]
+    refine ⟨trivial, fun xOpt' inv' hmem => ?_⟩
+    supp_cases hmem with ⟨rfl, rfl⟩
+    exact ⟨(hInv (yWord, xOpt') (List.mem_of_lookup_eq_some hlu)).2, hInv⟩
+  | none =>
+    simp only [Option.map_none, pmf_norm]
+    have henc : encBitString tLen (BitString.ofList tLen yWord) = yWord := by
+      rw [encBitString_apply, BitString.ofFn_ofList hyLen]
+    have hInvEq := hInvert (BitString.ofList tLen yWord)
+    rw [henc] at hInvEq
+    rw [hInvEq, PMF.map_comp, ← PMF.bind_pure_comp]
+    refine ⟨rfl, fun xOpt' inv' hmem => ?_⟩
+    supp_cases hmem with ⟨xOpt, hx, rfl, rfl⟩
+    have hxP : PreInv xOpt' := hPreSup (BitString.ofList tLen yWord) xOpt' (by rwa [henc])
+    refine ⟨hxP, fun e he => ?_⟩
+    rcases List.mem_cons.mp he with rfl | heTl
+    · exact ⟨hyLen, hxP⟩
+    · exact hInv e heTl
+
+private theorem eval_detCommitmentBindingReduction_eq_detOuterInv {tLen : ℕ} {Preimage : Type}
+    (com : List Bool → List Bool → ℕ → List Bool → List Bool)
+    (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString tLen) Preimage)
+    (A : ROMExtractedAdversary (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+      (Option Preimage) (List Bool × ℕ) (BitString tLen)) :
+    ProbComp.eval (detCommitmentBindingReduction com sysT A ()) =
+      (ProbComp.eval sysT.keyGen).bind fun ⟨pk, sk⟩ =>
+        (ProbOracleComp.runWith (detOuterInv sysT sk)
+          (detBindingProg com sysT pk A) []).bind fun a =>
+          PMF.pure (romFindBindingCollision com a.1) := by
+  simp only [detCommitmentBindingReduction, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
+  rw [ProbOracleComp.eval_runState]
+  refine congr (congrArg PMF.bind (congr (congr (congrArg ProbOracleComp.runWith ?_) rfl) rfl)) rfl
+  funext y c
+  cases hlu : c.lookup y <;> simp only [detOuterInv, hlu, pmf_norm, ← PMF.bind_pure_comp]
+
+/-- Parametric handler-to-typed bisimulation equating the word-level stateful
+`detBindingHandlerWord` run with `HashAndSign.detCommitmentBindingReduction` at any compatible
+typed `TrapdoorPreimageSystem`. -/
+theorem eval_detCommitmentBindingReduction_eq_handler {Preimage : Type}
+    (sys : WordTrapdoorPreimageSystem)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (A : WordROMExtractedAdversary) (n : ℕ) (ck : List Bool)
+    (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString (sys.targetLen n)) Preimage)
+    (hkeyGen : sysT.keyGen = sys.keyGen n)
+    (mapPre : Option (List Bool) → Option Preimage)
+    (unmapPre : Option Preimage → Option (List Bool))
+    (QPred : Bool × List Bool → Prop) (PreInv : Option (List Bool) → Prop)
+    (hQ : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      (A n (AnonymousToken.encWordPair (pk, ck))).QueriesSatisfy QPred)
+    (hCheck : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      ∀ (sr : WordSpendReq) (w y : List Bool),
+        Conservation.wordRequestDecoder.decode w = .spend sr → QPred (false, w) →
+        y.length = sys.targetLen n →
+        sys.wordCheck n pk y (decodePreimageWord sr.signature) =
+          sysT.check pk (BitString.ofList (sys.targetLen n) y)
+            (mapPre (decodePreimageWord sr.signature)))
+    (hInvert : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      ∀ y : BitString (sys.targetLen n),
+        ProbComp.eval (sysT.invert sk y) =
+          (ProbComp.eval (sys.invert n sk (encBitString (sys.targetLen n) y))).map mapPre)
+    (hPreSup : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      ∀ (y : BitString (sys.targetLen n)) (xOpt : Option (List Bool)),
+        xOpt ∈ (ProbComp.eval (sys.invert n sk (encBitString (sys.targetLen n) y))).support →
+          PreInv xOpt)
+    (hRound : ∀ xOpt, PreInv xOpt → unmapPre (mapPre xOpt) = xOpt) :
+    ProbComp.eval (do
+        let keys ← sys.keyGen n
+        let (_, _, accepted) ←
+          (A n (AnonymousToken.encWordPair (keys.1, ck))).runState
+            (detBindingHandlerWord sys com ((n, ck), keys)) (([], []), [])
+        return romFindBindingCollision (com n ck) accepted) =
+      ProbComp.eval (detCommitmentBindingReduction (com n ck) sysT
+        (wordAdversaryToTyped (sys.targetLen n) parseWordTag?
+          (fun xOpt => encSilentOption encBits (unmapPre xOpt))
+          (fun sigWord => mapPre (decodePreimageWord sigWord)) A n ck) ()) := by
+  let tLen := sys.targetLen n
+  let repInv := List.map fun p : List Bool × Option (List Bool) =>
+    (BitString.ofList tLen p.1, mapPre p.2)
+  rw [eval_detCommitmentBindingReduction_eq_detOuterInv, hkeyGen]
+  simp only [pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+  simp only [detBindingProg, detBindingHandlerWord, runWith_norm, pmf_norm]
+  let midStep q (st : (_ × _) × _) := PMF.map (fun p => (p.1.1, p.1.2, p.2))
+    (ProbOracleComp.runWith (detOuterInv sysT sk)
+      ((detBindingProgHandler (com n ck) sysT pk q).run st.1) st.2)
+  refine bindingReductionWord_bisim (rhsOuter := midStep) (getAcc₂ := fun s => s.1.2)
+    wordTagEmbed parseWordTag?_iff_wordTagEmbed (fun c => repInv c.2)
+    (fun good acc e => ((good, acc), e)) rfl
+    (fun c => WordRoCacheInv tLen c.1 ∧ ∀ e ∈ c.2, e.1.length = tLen ∧ PreInv e.2)
+    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ h => h.1)
+    (fun _ _ hc hro => ⟨hro, hc.2⟩) (hQ pk sk hkeys) rfl
+    ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+    (fun sr => Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening) (sysT.check pk)
+    (fun good acc' inv req =>
+      (ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen)
+          (req.signedMessage Prod.mk) good)).bind fun yg =>
+        (detOuterInv sysT sk yg.1 inv).map fun xi =>
+          (some xi.1, ((yg.2, acc' ++ [mapWordRequestSig (fun sigWord =>
+            mapPre (decodePreimageWord sigWord)) req]), xi.2)))
+    (fun _ _ _ _ => by simp only [midStep, detBindingProgHandler, StateT.run, runWith_norm,
+      pmf_norm, ← PMF.bind_pure_comp])
+    (fun _ _ _ _ => by
+      dsimp only [midStep, detBindingProgHandler, StateT.run]
+      split_ifs <;> simp [runWith_norm, pmf_norm, mapWordRequestSig,
+        Conservation.Request.signedMessage, ← PMF.bind_pure_comp, tLen])
+    (fun _ _ _ _ => by
+      dsimp only [midStep, detBindingProgHandler, StateT.run, mapWordRequestSig]
+      split_ifs
+      · simp only [runWith_norm, pmf_norm]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => ?_
+        split_ifs <;> simp [runWith_norm, pmf_norm, Conservation.Request.signedMessage,
+          ← PMF.bind_pure_comp, tLen]
+      · simp [runWith_norm, pmf_norm])
+    (fun sr => by simp only [detVerifyQuery, Credit.target]; grind) (hCheck pk sk hkeys)
+    (fun ⟨ro0, inv0⟩ acc0 req ⟨hro0, hinv0⟩ => by
+      have hStepOf {yW : List Bool} (hyLen : yW.length = tLen) := lazyInvertWord_map_detOuterInv
+        sys n sysT mapPre PreInv sk (hInvert pk sk hkeys) (hPreSup pk sk hkeys) inv0 hinv0 hyLen
+      refine ⟨?_, fun _ _ hs' => by
+        supp_cases hs' [detBindingSignWord] with ⟨⟨yW, ro'⟩, hroS, ⟨xOpt, inv'⟩, hinvS, _, rfl⟩
+        rcases lookupOrSampleWord_support_eq hro0 hroS with ⟨hyW, hroInv'⟩
+        exact ⟨hroInv', ((hStepOf hyW).2 xOpt inv' hinvS).2⟩⟩
+      simp only [detBindingSignWord, pmf_norm]
+      refine bind_lookupOrSampleWord_congr_of_parse wordTagEmbed parseWordTag?_iff_wordTagEmbed
+        (parseWordTag?_wordTag _ _) hro0 fun yW ro' _ hyLen _ hbad => ?_
+      rw [← (hStepOf hyLen).1, PMF.map_comp, ← PMF.bind_pure_comp]
+      refine PMF.bind_congr_on_support _ _ _ fun ⟨xOpt, inv'⟩ hinvS => ?_
+      simp only [Function.comp_def, Option.map_some, hRound xOpt ((hStepOf hyLen).2 _ _ hinvS).1,
+        filterBadWordCache, hbad, filterGoodWordCache, repInv, tLen, List.map_append,
+        List.map_cons, List.map_nil])
+
 /-- Exact `PMF` correspondence between `detCommitmentBindingReductionWord` (wrapping
 `HashAndSign.detCommitmentBindingReduction`) and its word-level stateful `detBindingHandlerWord`
 realization. -/
@@ -1450,115 +1619,117 @@ theorem eval_detCommitmentBindingReductionWord_eq_handler
         let (_, _, accepted) ←
           (A n (AnonymousToken.encWordPair (keys.1, ck))).runState
             (detBindingHandlerWord sys com ((n, ck), keys)) (([], []), [])
-        return romFindBindingCollision (com n ck) accepted) := by
+        return romFindBindingCollision (com n ck) accepted) :=
+  (eval_detCommitmentBindingReduction_eq_handler sys com A n ck (sys.toTyped n) rfl id id
+    (fun _ => True) (fun _ => True)
+    (fun _ _ _ => ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
+    (fun pk _ _ _ _ y _ _ hy => by
+      rw [sys.toTyped_check_eq, encBitString_apply, BitString.ofFn_ofList hy]
+      rfl)
+    (fun _ _ _ _ => by simp only [WordTrapdoorPreimageSystem.toTyped, PMF.map_id])
+    (fun _ _ _ _ _ _ => trivial) (fun _ _ => rfl)).symm
+
+/-- Parametric handler-to-typed bisimulation equating the word-level stateful
+`saltedBindingHandlerWord` run with `HashAndSign.saltedCommitmentBindingReduction` at any compatible
+typed `TrapdoorPreimageSystem`. -/
+theorem eval_saltedCommitmentBindingReduction_eq_handler {Preimage : Type}
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (A : WordROMExtractedAdversary) (n : ℕ) (ck : List Bool)
+    (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString (sys.targetLen n)) Preimage)
+    (hkeyGen : sysT.keyGen = sys.keyGen n)
+    (mapPre : Option (List Bool) → Option Preimage)
+    (unmapPre : Option Preimage → Option (List Bool))
+    (QPred : Bool × List Bool → Prop)
+    (hQ : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      (A n (AnonymousToken.encWordPair (pk, ck))).QueriesSatisfy QPred)
+    (hCheck : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      ∀ (sr : WordSpendReq) (w y : List Bool),
+        Conservation.wordRequestDecoder.decode w = .spend sr → QPred (false, w) →
+        y.length = sys.targetLen n →
+        sys.wordCheck n pk y (parseSaltedSigWord (saltLen n) sr.signature).2 =
+          sysT.check pk (BitString.ofList (sys.targetLen n) y)
+            (mapPre (decodeSaltedSig (saltLen n) sr.signature).2))
+    (hInvert : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      ∀ y : BitString (sys.targetLen n),
+        ProbComp.eval (sysT.invert sk y) =
+          (ProbComp.eval (sys.invert n sk (encBitString (sys.targetLen n) y))).map mapPre)
+    (hRoundSup : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
+      ∀ (y : BitString (sys.targetLen n)) (xOpt : Option (List Bool)),
+        xOpt ∈ (ProbComp.eval (sys.invert n sk (encBitString (sys.targetLen n) y))).support →
+          unmapPre (mapPre xOpt) = xOpt) :
+    ProbComp.eval (do
+        let keys ← sys.keyGen n
+        let (_, _, accepted) ←
+          (A n (AnonymousToken.encWordPair (keys.1, ck))).runState
+            (saltedBindingHandlerWord sys saltLen com ((n, ck), keys)) ([], [])
+        return romFindBindingCollision (com n ck) accepted) =
+      ProbComp.eval (saltedCommitmentBindingReduction (Salt := BitString (saltLen n)) (com n ck)
+        sysT
+        (wordAdversaryToTyped (sys.targetLen n) (parseSaltedTagQuery? (saltLen n))
+          (fun sx => encProd encBits (encSilentOption encBits)
+            (encBitString (saltLen n) sx.1, unmapPre sx.2))
+          (fun sigWord =>
+            let d := decodeSaltedSig (saltLen n) sigWord
+            (d.1, mapPre d.2)) A n ck) ()) := by
   let tLen := sys.targetLen n
-  let detOuterInvWord (sk : List Bool) :
-      BitString tLen →
-        StateT (List (BitString tLen × Option (List Bool))) PMF (Option (List Bool)) :=
-    fun y invCache =>
-      match invCache.lookup y with
-      | some x => PMF.pure (x, invCache)
-      | none =>
-        (ProbComp.eval ((sys.toTyped n).invert sk y)).map fun x => (x, (y, x) :: invCache)
-  let repInv : List (List Bool × Option (List Bool)) →
-      List (BitString tLen × Option (List Bool)) :=
-    List.map fun p => (BitString.ofList tLen p.1, p.2)
-  symm
-  dsimp only [detCommitmentBindingReductionWord, detCommitmentBindingReduction]
-  simp only [pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
-  dsimp only
-  rw [ProbOracleComp.eval_runState]
-  trans ((ProbOracleComp.runWith (detOuterInvWord sk)
-      (detBindingProg (com n ck) (sys.toTyped n) pk (detWordAdversary sys A n ck)) []).bind
-    fun a => PMF.pure (romFindBindingCollision (com n ck) a.1))
-  swap
-  · refine congr (congrArg PMF.bind ?_) rfl
-    refine congr (congr (congrArg ProbOracleComp.runWith ?_) rfl) rfl
-    funext y invCache
-    cases hlu : invCache.lookup y <;>
-      simp only [detOuterInvWord, hlu, pmf_norm, ← PMF.bind_pure_comp]
-  dsimp only [detBindingProg, detWordAdversary, detBindingHandlerWord]
-  simp only [runWith_norm, pmf_norm]
-  let midStep q (st : (_ × _) × _) :=
-    PMF.map (fun p => (p.1.1, p.1.2, p.2))
-      (ProbOracleComp.runWith (detOuterInvWord sk)
-        ((detBindingProgHandler (com n ck) (sys.toTyped n) pk q).run st.1) st.2)
-  refine bindingReductionWord_bisim (rhsOuter := midStep) (getAcc₂ := fun s => s.1.2)
-    (QPred := fun _ => True) wordTagEmbed parseWordTag?_iff_wordTagEmbed (fun c => repInv c.2)
-    (fun good acc e => ((good, acc), e)) rfl
-    (fun c => WordRoCacheInv tLen c.1 ∧ ∀ e ∈ c.2, e.1.length = tLen)
-    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ h => h.1)
-    (fun _ _ hc hro => ⟨hro, hc.2⟩)
-    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _) rfl
-    ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
-    (fun sr => Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening)
-    (fun y sig => (sys.toTyped n).check pk y sig)
-    (fun good acc' inv req =>
-      (ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen)
-          (req.signedMessage Prod.mk) good)).bind fun yg =>
-        (detOuterInvWord sk yg.1 inv).map fun xi =>
-          (some xi.1, ((yg.2, acc' ++ [mapWordRequestSig decodePreimageWord req]), xi.2)))
-    (fun mr good acc' inv => by
-      simp only [midStep, detBindingProgHandler, StateT.run, runWith_norm, pmf_norm,
-        ← PMF.bind_pure_comp])
-    (fun ir good acc' inv => by
-      dsimp only [midStep, detBindingProgHandler, StateT.run]
-      split_ifs <;> simp [runWith_norm, pmf_norm, mapWordRequestSig,
-        Conservation.Request.signedMessage, ← PMF.bind_pure_comp, tLen])
-    (fun sr good acc' inv => by
-      dsimp only [midStep, detBindingProgHandler, StateT.run, mapWordRequestSig]
+  let sLen := saltLen n
+  simp only [saltedCommitmentBindingReduction, hkeyGen, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+  simp only [ProbOracleComp.eval_runState, saltedBindingHandlerWord]
+  refine bindingReductionWord_bisim (getAcc₂ := Prod.snd) (saltedWordTagEmbed sLen)
+    (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen) (fun _ => ())
+    (fun good acc _ => (good, acc)) rfl (WordRoCacheInv tLen) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ => rfl) (fun _ h => h) (fun _ _ _ h => h) (hQ pk sk hkeys) rfl
+    (fun _ h => by cases h)
+    (fun sr => (AnonymousToken.Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening,
+      (decodeSaltedSig sLen sr.signature).1))
+    (fun y sig => sysT.check pk y sig.2)
+    (fun good acc' _ req =>
+      (Probability.PMF.uniformOfFintype (BitString sLen)).bind fun s =>
+        (ProbComp.eval (lookupOrSampleTarget (req.signedMessage Prod.mk, s) good)).bind fun yg =>
+          (ProbComp.eval (sysT.invert sk yg.1)).map fun xOpt =>
+            (some (s, xOpt), (yg.2, acc' ++ [mapWordRequestSig (fun sigWord =>
+              let d := decodeSaltedSig sLen sigWord
+              (d.1, mapPre d.2)) req])))
+    (fun _ _ _ _ => by simp only [saltedBindingHandler, pmf_norm, ← PMF.bind_pure_comp])
+    (fun _ _ _ _ => by
+      dsimp only [saltedBindingHandler]
+      split_ifs <;>
+        simp [pmf_norm, ProbComp.eval_uniform, mapWordRequestSig,
+          Conservation.Request.signedMessage, ← PMF.bind_pure_comp, sLen])
+    (fun _ _ _ _ => by
+      dsimp only [saltedBindingHandler, mapWordRequestSig]
       split_ifs
-      · simp only [runWith_norm, pmf_norm]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨y₁, good₁⟩ _ => ?_
-        split_ifs <;> simp [runWith_norm, pmf_norm, Conservation.Request.signedMessage,
-          ← PMF.bind_pure_comp, tLen]
-      · simp [runWith_norm, pmf_norm])
-    (fun sr => by simp only [detVerifyQuery, Credit.target]; grind)
-    (fun sr _ y _ _ hy => by
-      rw [detVerifyCheck, sys.toTyped_check_eq, encBitString_apply, BitString.ofFn_ofList hy])
-    (fun ⟨ro0, inv0⟩ acc0 req ⟨hro0, hinv0⟩ => by
-      have hInvStep : ∀ {yWord : List Bool}, yWord.length = tLen →
-          ((ProbComp.eval (lazyInvertWord sys n sk yWord inv0)).map fun p =>
-              (p.1, repInv p.2)) =
-            detOuterInvWord sk (BitString.ofList tLen yWord) (repInv inv0) ∧
-          ∀ xOpt inv',
-            (xOpt, inv') ∈ (ProbComp.eval (lazyInvertWord sys n sk yWord inv0)).support →
-            ∀ e ∈ inv', e.1.length = tLen := by
-        intro yWord hyLen
-        dsimp only [lazyInvertWord, memoize, detOuterInvWord, repInv]
-        have hluEq := lookup_map_bitStringCache tLen id inv0 hyLen hinv0
-        simp only [id_eq, Option.map_id] at hluEq
-        rw [hluEq]
-        cases hlu : inv0.lookup yWord with
-        | some xOpt =>
-          simp only [pmf_norm]
-          refine ⟨trivial, fun xOpt' inv' hmem => ?_⟩
-          supp_cases hmem with ⟨rfl, rfl⟩
-          exact hinv0
-        | none =>
-          have henc : encBitString (sys.targetLen n) (BitString.ofList tLen yWord) = yWord := by
-            rw [encBitString_apply, BitString.ofFn_ofList hyLen]
-          simp only [WordTrapdoorPreimageSystem.toTyped, henc, pmf_norm, ← PMF.bind_pure_comp]
-          refine ⟨rfl, fun xOpt' inv' hmem => ?_⟩
-          supp_cases hmem with ⟨xOpt, _, rfl, rfl⟩
-          intro e he
-          rcases List.mem_cons.mp he with rfl | heTl
-          · exact hyLen
-          · exact hinv0 e heTl
+      · simp only [pmf_norm]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => ?_
+        split_ifs <;> simp [pmf_norm, ProbComp.eval_uniform, Conservation.Request.signedMessage,
+          ← PMF.bind_pure_comp, sLen]
+      · simp [pmf_norm])
+    (fun sr => by
+      dsimp only [saltedVerifyQuery, Credit.target]
+      rw [← encBitString_decodeSaltedSig_fst sLen sr.signature,
+        parseSaltedTagQuery?_wordTag_encBitString])
+    (fun sr w y hdec hq hy => hCheck pk sk hkeys sr w y hdec hq hy)
+    (fun ro0 acc0 req hro0 => by
       refine ⟨?_, fun _ _ hs' => by
-        supp_cases hs' [detBindingSignWord] with
-          ⟨⟨yW, ro'⟩, hroSupp, ⟨xOpt, inv'⟩, hinvSupp, _, rfl⟩
-        rcases lookupOrSampleWord_support_eq hro0 hroSupp with ⟨hyW, hroInv'⟩
-        exact ⟨hroInv', (hInvStep hyW).2 xOpt inv' hinvSupp⟩⟩
-      simp only [detBindingSignWord, pmf_norm]
-      refine bind_lookupOrSampleWord_congr_of_parse wordTagEmbed parseWordTag?_iff_wordTagEmbed
-        (parseWordTag?_wordTag _ _) hro0 fun yW ro' _ hyLen _ hbad => ?_
-      rw [← (hInvStep hyLen).1, PMF.map_comp, ← PMF.bind_pure_comp]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨xOpt, inv'⟩ _ => ?_
-      dsimp only [tLen] at hbad ⊢
-      simp only [Function.comp_def, Option.map_some, filterBadWordCache, hbad, filterGoodWordCache,
-        repInv, tLen, List.map_append, List.map_cons, List.map_nil])
+        supp_cases hs' [saltedBindingSignWord] with ⟨r, _, ⟨y, ro'⟩, hy, xOpt, _, _, rfl⟩
+        exact (lookupOrSampleWord_support_eq hro0 hy).2⟩
+      simp only [saltedBindingSignWord, pmf_norm, BitString.eval_sampleList, BitString.uniformList]
+      refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
+      refine bind_lookupOrSampleWord_congr_of_parse (saltedWordTagEmbed sLen)
+        (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen)
+        (parseSaltedTagQuery?_wordTag_encBitString sLen
+          (req.signedMessage Prod.mk).1 (req.signedMessage Prod.mk).2 s)
+        hro0 fun y ro' _ hyLen _ hbad => ?_
+      have hyEq : encBitString (sys.targetLen n) (BitString.ofList tLen y) = y := by
+        simpa only [encBitString_apply] using BitString.ofFn_ofList hyLen
+      simp only [hInvert pk sk hkeys (BitString.ofList tLen y), pmf_norm, hyEq,
+        ← PMF.bind_pure_comp]
+      refine PMF.bind_congr_on_support _ _ _ fun xOpt hxOpt => ?_
+      have hR := hRoundSup pk sk hkeys (BitString.ofList tLen y) xOpt (by rwa [hyEq])
+      simp only [id_eq, Option.map_some, encBitString_apply, hR, filterBadWordCache, hbad,
+        filterGoodWordCache, sLen, tLen, List.map_append, List.map_cons, List.map_nil])
 
 /-- Exact `PMF` correspondence between `saltedCommitmentBindingReductionWord` (wrapping
 `HashAndSign.saltedCommitmentBindingReduction`) and its word-level stateful
@@ -1573,69 +1744,15 @@ theorem eval_saltedCommitmentBindingReductionWord_eq_handler
         let (_, _, accepted) ←
           (A n (AnonymousToken.encWordPair (keys.1, ck))).runState
             (saltedBindingHandlerWord sys saltLen com ((n, ck), keys)) ([], [])
-        return romFindBindingCollision (com n ck) accepted) := by
-  let tLen := sys.targetLen n
-  let sLen := saltLen n
-  symm
-  dsimp only [saltedCommitmentBindingReductionWord, saltedCommitmentBindingReduction]
-  simp only [pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
-  dsimp only
-  rw [ProbOracleComp.eval_runState]
-  dsimp only [saltedWordAdversary, saltedBindingHandlerWord]
-  refine bindingReductionWord_bisim (getAcc₂ := Prod.snd) (QPred := fun _ => True)
-    (saltedWordTagEmbed sLen) (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen) (fun _ => ())
-    (fun good acc _ => (good, acc)) rfl (WordRoCacheInv tLen) (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun _ _ _ => rfl) (fun _ h => h) (fun _ _ _ h => h)
-    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _) rfl
-    (fun _ h => by cases h)
-    (fun sr => (AnonymousToken.Credit.target (com n ck) Prod.mk sr.inputNote sr.oldOpening,
-      (decodeSaltedSig sLen sr.signature).1))
-    (fun y sig => (sys.toTyped n).check pk y sig.2)
-    (fun good acc' _ req =>
-      (Probability.PMF.uniformOfFintype (BitString sLen)).bind fun s =>
-        (ProbComp.eval (lookupOrSampleTarget (req.signedMessage Prod.mk, s) good)).bind fun yg =>
-          (ProbComp.eval ((sys.toTyped n).invert sk yg.1)).map fun xOpt =>
-            (some (s, xOpt), (yg.2, acc' ++ [mapWordRequestSig (decodeSaltedSig sLen) req])))
-    (fun mr good acc' _ => by
-      simp only [saltedBindingHandler, pmf_norm, ← PMF.bind_pure_comp])
-    (fun ir good acc' _ => by
-      dsimp only [saltedBindingHandler]
-      split_ifs <;> simp [pmf_norm, ProbComp.eval_uniform, mapWordRequestSig,
-        Conservation.Request.signedMessage, ← PMF.bind_pure_comp, sLen])
-    (fun sr good acc' _ => by
-      dsimp only [saltedBindingHandler, mapWordRequestSig]
-      split_ifs
-      · simp only [pmf_norm]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨y₁, good₁⟩ _ => ?_
-        split_ifs <;> simp [pmf_norm, ProbComp.eval_uniform, Conservation.Request.signedMessage,
-          ← PMF.bind_pure_comp, sLen]
-      · simp [pmf_norm])
-    (fun sr => by
-      dsimp only [saltedVerifyQuery, Credit.target]
-      rw [← encBitString_decodeSaltedSig_fst sLen sr.signature,
-        parseSaltedTagQuery?_wordTag_encBitString])
-    (fun sr _ y _ _ hy => by
-      rw [saltedVerifyCheck, sys.toTyped_check_eq, encBitString_apply, BitString.ofFn_ofList hy]
+        return romFindBindingCollision (com n ck) accepted) :=
+  (eval_saltedCommitmentBindingReduction_eq_handler sys saltLen com A n ck (sys.toTyped n) rfl id
+    id (fun _ => True)
+    (fun _ _ _ => ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
+    (fun pk _ _ _ _ y _ _ hy => by
+      rw [sys.toTyped_check_eq, encBitString_apply, BitString.ofFn_ofList hy]
       rfl)
-    (fun ro0 acc0 req hro0 => by
-      refine ⟨?_, fun _ _ hs' => by
-        supp_cases hs' [saltedBindingSignWord] with ⟨r, _, ⟨y, ro'⟩, hy, xOpt, _, _, rfl⟩
-        exact (lookupOrSampleWord_support_eq hro0 hy).2⟩
-      simp only [saltedBindingSignWord, pmf_norm, BitString.eval_sampleList, BitString.uniformList]
-      refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
-      refine bind_lookupOrSampleWord_congr_of_parse (saltedWordTagEmbed sLen)
-        (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen)
-        (parseSaltedTagQuery?_wordTag_encBitString sLen
-          (req.signedMessage Prod.mk).1 (req.signedMessage Prod.mk).2 s)
-        hro0 fun y ro' _ hyLen _ hbad => ?_
-      have hyEq : encBitString (sys.targetLen n) (BitString.ofList tLen y) = y := by
-        simpa only [encBitString_apply] using BitString.ofFn_ofList hyLen
-      simp only [WordTrapdoorPreimageSystem.toTyped, pmf_norm, hyEq, ← PMF.bind_pure_comp]
-      refine PMF.bind_congr_on_support _ _ _ fun xOpt _ => ?_
-      dsimp only [id_eq, sLen, tLen] at hbad ⊢
-      simp only [Option.map_some, encBitString_apply, filterBadWordCache, hbad,
-        filterGoodWordCache, List.map_append, List.map_cons, List.map_nil])
+    (fun _ _ _ _ => by simp only [WordTrapdoorPreimageSystem.toTyped, PMF.map_id])
+    (fun _ _ _ _ _ _ => rfl)).symm
 
 /-- Uniform strict PPT certificate for `detCommitmentBindingReductionWord`. -/
 @[program_certificate]

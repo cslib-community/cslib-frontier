@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.DetPrograms
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -41,7 +40,8 @@ attribute [local fun_prop] computableInPolyTime_wordCheck_comp
 
 /-! ### Section 2A: Salted ROM EUF-CMA word reductions and certificates -/
 
-/-- Replay output plus `(cache, signed)` state returned by `saltedPSDistinguisherWord`. -/
+/-- Replay output plus `(cache, signed)` state returned by the internal realizing handler for
+`saltedPSDistinguisherWord`. -/
 abbrev SaltedPSReplayOut :=
   (List Bool × List Bool) × (List (List Bool × List Bool) × List (List Bool))
 
@@ -58,44 +58,47 @@ abbrev SaltedPSReplayOut.cache (r : SaltedPSReplayOut) :
 /-- Signed message list recorded by `SaltedPSReplayOut`. -/
 abbrev SaltedPSReplayOut.signed (r : SaltedPSReplayOut) : List (List Bool) := r.2.2
 
-/-- Stateful bad-query simulator translating raw word-level salted `ForgerSpec` queries to typed
-salted `ForgerSpec` queries over unbounded word preimages `List Bool` while locally sampling
-malformed random-oracle queries. -/
-@[expose] noncomputable def wordSaltedBadHandler (sys : WordTrapdoorPreimageSystem)
-    (saltLen : ℕ → ℕ) (n : ℕ) :
-    (q : Bool × List Bool) →
+/-- Stateful bad-query simulator translating word-level salted `ForgerSpec` queries to typed
+salted `ForgerSpec` queries over preimage type `Preimage` (encoded into word preimages via
+`encodePreimage`) while locally sampling malformed random-oracle queries. -/
+@[expose] noncomputable def saltedBadHandler {Preimage : Type}
+    (encodePreimage : Option Preimage → Option (List Bool))
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) :
+    (q : List Bool ⊕ List Bool) →
       StateT (List (List Bool × BitString (sys.targetLen n)))
         (ProbOracleComp
           (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-            (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n))))
-        (List Bool)
-  | (false, m), badCache => do
+            (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n))))
+        (ROMSignature.ForgerSpec (List Bool) (List Bool) (List Bool)
+          (BitString (sys.targetLen n)) q)
+  | Sum.inl m, badCache => do
     let rx ← ProbOracleComp.query
       (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-        (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)))
+        (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)))
       (Sum.inl m)
-    pure (encProd encBits (encSilentOption encBits) (encBitString (saltLen n) rx.1, rx.2), badCache)
-  | (true, w), badCache =>
+    pure (encProd encBits (encSilentOption encBits)
+      (encBitString (saltLen n) rx.1, encodePreimage rx.2), badCache)
+  | Sum.inr w, badCache =>
     match parseSaltedQuery? (saltLen n) w with
     | some mr => do
       let y ← ProbOracleComp.query
         (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-          (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)))
+          (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)))
         (Sum.inr mr)
-      pure (encBitString (sys.targetLen n) y, badCache)
+      pure (y, badCache)
     | none =>
       match badCache.lookup w with
-      | some y => pure (encBitString (sys.targetLen n) y, badCache)
+      | some y => pure (y, badCache)
       | none => do
         let y ← ProbOracleComp.sample
           (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-            (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)))
+            (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)))
           (ProbComp.uniform (BitString (sys.targetLen n)))
-        pure (encBitString (sys.targetLen n) y, (w, y) :: badCache)
+        pure (y, (w, y) :: badCache)
 
 /-- Typed salted `ForgerSpec` replay of a saved-coin word forger `machine` over unbounded word
 preimages `List Bool`, routing well-formed hash queries externally and simulating malformed hash
-queries locally via `wordSaltedBadHandler`. -/
+queries locally via `saltedBadHandler id`. -/
 @[expose] noncomputable def wordSaltedTypedReplayForger (sys : WordTrapdoorPreimageSystem)
     (saltLen : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) (n : ℕ) :
@@ -105,102 +108,85 @@ queries locally via `wordSaltedBadHandler`. -/
       (List Bool × (BitString (saltLen n) × Option (List Bool))) :=
   fun pk => do
     let coins ← ProbOracleComp.sample (BitString.sampleList (savedCoinBudget c d keyC keyD n))
-    let ((msg, sig), _) ← (OracleComp.interpret (wordSaltedBadHandler sys saltLen n)
+    let res ← (OracleComp.interpret (saltedBadHandler id sys saltLen n)
       (ROMSignature.savedWordReplay machine
-        (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
+        (ROMSignature.wordQuery (encBitString (sys.targetLen n)))
         c d keyC keyD (n, pk, coins))).run []
-    return (msg, decodeSaltedSig (saltLen n) sig)
+    return ((fun (msg, sig) => (msg, decodeSaltedSig (saltLen n) sig)) res.1)
 
-/-- Reassociate `ProbOracleComp.runWith` across a stateful adapter `adapt` followed by a pure output
-map `f`. -/
-theorem runWith_run_interpret_post_map
-    {Q₁ Q₂ State B α β : Type} {S₁ : Q₁ → Type} {S₂ : Q₂ → Type}
-    (mid : (q : Q₂) → StateT State PMF (S₂ q))
-    (adapt : (q : Q₁) → StateT B (ProbOracleComp S₂) (S₁ q))
-    (prog : OracleComp S₁ α) (f : α → β) (s0 : State) (b0 : B) :
-    ProbOracleComp.runWith mid
-        ((OracleComp.interpret adapt prog).run b0 >>= fun res => pure (f res.1)) s0 =
-      (OracleComp.runWith
-        (fun q st => (ProbOracleComp.runWith mid ((adapt q).run st.2) st.1).map
-          fun ((a, b), c) => (a, c, b))
-        prog (s0, b0)).map fun (res, st, _) => (f res, st) := by
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_eq_run_interpret,
-    OracleComp.run_interpret_run_interpret]
-  have hswap := OracleComp.run_interpret_map_state
-    (fun q (st : B × State) =>
-      (ProbOracleComp.runWith mid ((adapt q).run st.1) st.2).map fun ((a, b), c) => (a, b, c))
-    (fun q (st : State × B) =>
-      (ProbOracleComp.runWith mid ((adapt q).run st.2) st.1).map fun ((a, b), c) => (a, c, b))
-    Prod.swap (fun q ⟨b, st⟩ => by simp [Prod.swap, PMF.map_comp, Function.comp_def]) prog (b0, s0)
-  dsimp only [Prod.swap] at hswap
-  simp only [← ProbOracleComp.runWith_eq_run_interpret, PMF.monad_map_eq_map,
-    ProbOracleComp.runWith_pure, OracleComp.runWith_eq_run_interpret]
-  rw [← hswap, PMF.bind_map, PMF.map_comp, ← PMF.bind_pure_comp]
-  rfl
-
-/-- Raw word request `req` routed through `wordSaltedBadHandler` into a typed salted oracle
-`mid`. -/
-noncomputable def wordSaltedAdaptStep (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ)
-    {State : Type}
+/-- Raw word request `req` routed through `saltedBadHandler encodePreimage` into a typed salted
+oracle `mid`. -/
+@[expose] noncomputable def saltedAdaptStep {Preimage : Type}
+    (encodePreimage : Option Preimage → Option (List Bool))
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) {State : Type}
     (mid : (q : List Bool ⊕ (List Bool × BitString (saltLen n))) → StateT State PMF
       (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-        (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)) q))
+        (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)) q))
     (req : Bool × List Bool) :
     StateT (State × List (List Bool × BitString (sys.targetLen n))) PMF (List Bool) :=
   fun st =>
-    (ProbOracleComp.runWith mid ((wordSaltedBadHandler sys saltLen n req).run st.2) st.1).map
-      fun ((a, b), c) => (a, c, b)
+    (ProbOracleComp.runWith mid
+      ((OracleComp.interpret (saltedBadHandler encodePreimage sys saltLen n)
+        (ROMSignature.wordQuery (encBitString (sys.targetLen n)) req.1 req.2)).run st.2)
+      st.1).map fun ((a, b), c) => (a, c, b)
 
-/-- Reduction of `wordSaltedAdaptStep` on a signing query `(false, m)`. -/
-theorem wordSaltedAdaptStep_false (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ)
-    {State : Type}
+/-- Reduction of `saltedAdaptStep` on a signing query `(false, m)`. -/
+theorem saltedAdaptStep_false {Preimage : Type}
+    (encodePreimage : Option Preimage → Option (List Bool))
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) {State : Type}
     (mid : (q : List Bool ⊕ (List Bool × BitString (saltLen n))) → StateT State PMF
       (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-        (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)) q))
+        (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)) q))
     (m : List Bool) (st : State) (badCache : List (List Bool × BitString (sys.targetLen n))) :
-    wordSaltedAdaptStep sys saltLen n mid (false, m) (st, badCache) =
+    saltedAdaptStep encodePreimage sys saltLen n mid (false, m) (st, badCache) =
       (mid (.inl m) st).map fun (rx, st') =>
-        (encProd encBits (encSilentOption encBits) (encBitString (saltLen n) rx.1, rx.2),
-          (st', badCache)) := by
-  dsimp only [wordSaltedAdaptStep, wordSaltedBadHandler, StateT.run]
-  simp only [runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
+        (encProd encBits (encSilentOption encBits)
+          (encBitString (saltLen n) rx.1, encodePreimage rx.2), (st', badCache)) := by
+  dsimp only [saltedAdaptStep, ROMSignature.wordQuery, StateT.run]
+  simp only [interp_norm, saltedBadHandler, runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
 
-/-- Reduction of `wordSaltedAdaptStep` on a well-formed salted hash query `(true, w)`. -/
-theorem wordSaltedAdaptStep_true_some (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ)
-    {State : Type}
+/-- Reduction of `saltedAdaptStep` on a well-formed salted hash query `(true, w)`. -/
+theorem saltedAdaptStep_true_some {Preimage : Type}
+    (encodePreimage : Option Preimage → Option (List Bool))
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) {State : Type}
     (mid : (q : List Bool ⊕ (List Bool × BitString (saltLen n))) → StateT State PMF
       (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-        (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)) q))
+        (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)) q))
     {w : List Bool} {mr : List Bool × BitString (saltLen n)}
     (hq : parseSaltedQuery? (saltLen n) w = some mr)
     (st : State) (badCache : List (List Bool × BitString (sys.targetLen n))) :
-    wordSaltedAdaptStep sys saltLen n mid (true, w) (st, badCache) =
+    saltedAdaptStep encodePreimage sys saltLen n mid (true, w) (st, badCache) =
       (mid (.inr mr) st).map fun (y, st') =>
         (encBitString (sys.targetLen n) y, (st', badCache)) := by
-  dsimp only [wordSaltedAdaptStep, wordSaltedBadHandler, StateT.run]
-  simp only [hq, runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
+  dsimp only [saltedAdaptStep, ROMSignature.wordQuery]
+  simp only [interp_norm]
+  dsimp only [StateT.run]
+  simp only [saltedBadHandler, hq, runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
 
-/-- Reduction of `wordSaltedAdaptStep` on a malformed salted hash query `(true, w)`. -/
-theorem wordSaltedAdaptStep_true_none (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ)
-    {State : Type}
+/-- Reduction of `saltedAdaptStep` on a malformed salted hash query `(true, w)`. -/
+theorem saltedAdaptStep_true_none {Preimage : Type}
+    (encodePreimage : Option Preimage → Option (List Bool))
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) {State : Type}
     (mid : (q : List Bool ⊕ (List Bool × BitString (saltLen n))) → StateT State PMF
       (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-        (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)) q))
+        (BitString (saltLen n) × Option Preimage) (BitString (sys.targetLen n)) q))
     {w : List Bool} (hq : parseSaltedQuery? (saltLen n) w = none)
     (st : State) (badCache : List (List Bool × BitString (sys.targetLen n))) :
-    wordSaltedAdaptStep sys saltLen n mid (true, w) (st, badCache) =
+    saltedAdaptStep encodePreimage sys saltLen n mid (true, w) (st, badCache) =
       match badCache.lookup w with
       | some y => PMF.pure (encBitString (sys.targetLen n) y, (st, badCache))
       | none => (PMF.uniformOfFintype (BitString (sys.targetLen n))).map fun y =>
           (encBitString (sys.targetLen n) y, (st, (w, y) :: badCache)) := by
-  dsimp only [wordSaltedAdaptStep, wordSaltedBadHandler, StateT.run]
-  simp only [hq]
+  dsimp only [saltedAdaptStep, ROMSignature.wordQuery]
+  simp only [interp_norm]
+  dsimp only [StateT.run]
+  simp only [saltedBadHandler, hq]
   cases badCache.lookup w with
   | some y => simp [runWith_norm, pmf_norm]
   | none => simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform, ← PMF.bind_pure_comp]
 
 /-- Running `wordSaltedTypedReplayForger` against a typed salted stateful oracle `mid` peels the
-saved-coin tape and runs the raw-call word replay against `wordSaltedAdaptStep`. -/
+saved-coin tape and runs the raw-call word replay against `saltedAdaptStep id`. -/
 theorem runWith_wordSaltedTypedReplayForger (sys : WordTrapdoorPreimageSystem)
     (saltLen : ℕ → ℕ) (keyC keyD c d k : ℕ) (Control : Type)
     (machine : Turing.MultiTapePTM k Bool Control Bool) (n : ℕ) (pk : List Bool)
@@ -212,7 +198,7 @@ theorem runWith_wordSaltedTypedReplayForger (sys : WordTrapdoorPreimageSystem)
     ProbOracleComp.runWith mid
       (wordSaltedTypedReplayForger sys saltLen keyC keyD c d k Control machine n pk) s =
       (ProbComp.eval (BitString.sampleList (savedCoinBudget c d keyC keyD n))).bind fun coins =>
-        (OracleComp.runWith (wordSaltedAdaptStep sys saltLen n mid)
+        (OracleComp.runWith (saltedAdaptStep id sys saltLen n mid)
           (ROMSignature.savedWordReplay machine
             (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
             c d keyC keyD (n, pk, coins)) (s, [])).map
@@ -220,12 +206,11 @@ theorem runWith_wordSaltedTypedReplayForger (sys : WordTrapdoorPreimageSystem)
   dsimp only [wordSaltedTypedReplayForger]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun coins => ?_)
-  dsimp only [wordSaltedAdaptStep, Function.comp_def]
-  exact runWith_run_interpret_post_map mid (wordSaltedBadHandler sys saltLen n)
-    (ROMSignature.savedWordReplay machine
-      (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
-      c d keyC keyD (n, pk, coins))
-    (fun res => (res.1, decodeSaltedSig (saltLen n) res.2)) s []
+  rw [Function.comp_apply,
+    ROMSignature.savedWordReplay_eq_interpret (query := ROMSignature.wordQuery _),
+    OracleComp.interpret_interpret]
+  exact ProbOracleComp.runWith_run_interpret_post_map mid _ _
+    (fun ((msg, sig) : List Bool × List Bool) => (msg, decodeSaltedSig (saltLen n) sig)) s []
 
 /-- Partition a word-keyed RO cache into well-formed `(m, r)` entries and malformed entries,
 mapping each stored value by `g`. -/
@@ -304,30 +289,80 @@ private def SaltedBitCacheLenInv (tLen : ℕ) (cacheW : List (List Bool × List 
 private theorem lookup_splitSaltedBitCache_good (sLen tLen : ℕ)
     (cW : List (List Bool × List Bool)) (hlen : SaltedBitCacheLenInv tLen cW)
     (m : List Bool) (r : BitString sLen) :
-    ((splitSaltedCacheWith sLen (BitString.ofList tLen) cW).1.lookup (m, r)).map
-        (encBitString tLen) =
-      cW.lookup (encProd encBits encBits (m, encBitString sLen r)) := by
+    cW.lookup (encProd encBits encBits (m, encBitString sLen r)) =
+      ((splitSaltedCacheWith sLen (BitString.ofList tLen) cW).1.lookup (m, r)).map
+        (encBitString tLen) := by
   rw [lookup_splitSaltedCacheWith_good]
-  exact map_encBitString_ofList_lookup hlen
+  exact (map_encBitString_ofList_lookup hlen).symm
 
 private theorem lookup_splitSaltedBitCache_of_parse (sLen tLen : ℕ)
     (cW : List (List Bool × List Bool)) (hlen : SaltedBitCacheLenInv tLen cW)
     {w : List Bool} {mr : List Bool × BitString sLen}
     (hq : parseSaltedQuery? sLen w = some mr) :
-    ((splitSaltedCacheWith sLen (BitString.ofList tLen) cW).1.lookup mr).map
-        (encBitString tLen) =
-      cW.lookup w := by
+    cW.lookup w =
+      ((splitSaltedCacheWith sLen (BitString.ofList tLen) cW).1.lookup mr).map
+        (encBitString tLen) := by
   rw [(parseSaltedQuery?_eq_some_iff sLen w mr.1 mr.2).mp hq]
   exact lookup_splitSaltedBitCache_good sLen tLen cW hlen mr.1 mr.2
 
 private theorem lookup_splitSaltedBitCache_bad (sLen tLen : ℕ)
     (cW : List (List Bool × List Bool)) (hlen : SaltedBitCacheLenInv tLen cW)
     {w : List Bool} (hw : parseSaltedQuery? sLen w = none) :
-    ((splitSaltedCacheWith sLen (BitString.ofList tLen) cW).2.lookup w).map
-        (encBitString tLen) =
-      cW.lookup w := by
+    cW.lookup w =
+      ((splitSaltedCacheWith sLen (BitString.ofList tLen) cW).2.lookup w).map
+        (encBitString tLen) := by
   rw [lookup_splitSaltedCacheWith_bad _ _ _ hw]
-  exact map_encBitString_ofList_lookup hlen
+  exact (map_encBitString_ofList_lookup hlen).symm
+
+private theorem saltedLookupOrSample_step_eq {tLen : ℕ} {S T : Type}
+    {cW : List (List Bool × List Bool)} {w : List Bool}
+    {typedOpt : Option (BitString tLen)}
+    (hlu : cW.lookup w = typedOpt.map (encBitString tLen))
+    (stW : S) (stMissW : List Bool → S) (rep : S → T)
+    (stMissT : BitString tLen → T)
+    (hmiss : ∀ y : BitString tLen, rep (stMissW (encBitString tLen y)) = stMissT y) :
+    (if (cW.lookup w).isSome then PMF.pure ((cW.lookup w).getD [], stW)
+     else (ProbComp.eval (BitString.sampleList tLen)).bind fun yBits =>
+       PMF.pure (yBits, stMissW yBits)).map (fun x => (x.1, rep x.2)) =
+      match (generalizing := false) typedOpt with
+      | some y => PMF.pure (encBitString tLen y, rep stW)
+      | none => (PMF.uniformOfFintype (BitString tLen)).map fun y =>
+          (encBitString tLen y, stMissT y) := by
+  rw [hlu]
+  cases typedOpt with
+  | some y =>
+    simp only [Option.map_some, Option.isSome_some, ↓reduceIte, Option.getD_some, PMF.pure_map]
+  | none =>
+    simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList, BitString.uniformList, ← PMF.bind_pure_comp]
+    refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
+    simp only [← encBitString_apply, hmiss]
+
+private theorem saltedBadQuery_step_eq (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ)
+    (n : ℕ) {S State : Type}
+    (mid : (q : List Bool ⊕ (List Bool × BitString (saltLen n))) → StateT State PMF
+      (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
+        (BitString (saltLen n) × Option (List Bool)) (BitString (sys.targetLen n)) q))
+    (cW : List (List Bool × List Bool)) (mkSt : List (List Bool × List Bool) → S)
+    (hlen : SaltedBitCacheLenInv (sys.targetLen n) cW)
+    {w : List Bool} (hq : parseSaltedQuery? (saltLen n) w = none)
+    (rep : S → State × List (List Bool × BitString (sys.targetLen n)))
+    (hrep_cons : ∀ y : BitString (sys.targetLen n),
+      rep (mkSt ((w, encBitString (sys.targetLen n) y) :: cW)) =
+        ((rep (mkSt cW)).1, (w, y) :: (rep (mkSt cW)).2))
+    (hrep_bad : (rep (mkSt cW)).2 =
+      (splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cW).2) :
+    (if (cW.lookup w).isSome then PMF.pure ((cW.lookup w).getD [], mkSt cW)
+     else (ProbComp.eval (BitString.sampleList (sys.targetLen n))).bind fun yBits =>
+       PMF.pure (yBits, mkSt ((w, yBits) :: cW))).map (fun x => (x.1, rep x.2)) =
+      saltedAdaptStep id sys saltLen n mid (true, w) (rep (mkSt cW)) := by
+  have hlu : cW.lookup w = ((rep (mkSt cW)).2.lookup w).map (encBitString (sys.targetLen n)) := by
+    rw [hrep_bad]
+    exact lookup_splitSaltedBitCache_bad (saltLen n) (sys.targetLen n) cW hlen hq
+  rw [saltedAdaptStep_true_none id sys saltLen n mid hq]
+  have h := saltedLookupOrSample_step_eq hlu (mkSt cW) (fun yBits => mkSt ((w, yBits) :: cW)) rep
+    (fun y => ((rep (mkSt cW)).1, (w, y) :: (rep (mkSt cW)).2)) hrep_cons
+  cases hopt : (rep (mkSt cW)).2.lookup w <;> simpa only [hopt] using h
 
 /-- State handler for the word-level salted `PS` distinguisher `saltedPSDistinguisherWord`. -/
 @[expose] noncomputable def wordSaltedPSHandler (targetLen saltLen psBound : ℕ → ℕ)
@@ -541,11 +576,11 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       exact List.forall_mem_cons.mpr ⟨BitString.length_listRow _ _ _, hinv⟩
   have hstep : ∀ q st, SaltedBitCacheLenInv (sys.targetLen n) st.1.1 →
       (stepL q st).map (fun (a, st') => (a, repPS st')) =
-        wordSaltedAdaptStep sys saltLen n midR q (repPS st) := by
+        saltedAdaptStep id sys saltLen n midR q (repPS st) := by
     rintro ⟨b, w⟩ ⟨⟨cacheW, signedW⟩, ext⟩ hinv
     cases b with
     | false =>
-      rw [wordSaltedAdaptStep_false]
+      rw [saltedAdaptStep_false]
       dsimp only [stepL, wordSaltedPSHandler, midR, saltedPSHandler, psOracle, StateT.run]
       simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, ProbComp.eval_uniform,
         BitString.eval_sampleList, BitString.uniformList]
@@ -556,45 +591,41 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
         splitSaltedCacheWith_cons_some _ _ (parseSaltedQuery?_encProd (saltLen n) w r)]
       simp only [encBitString_apply, BitString.listRow_zero, BitString.ofList_ofFn]
     | true =>
-      dsimp only [repPS]
-      set sp := splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cacheW
       cases hq : parseSaltedQuery? (saltLen n) w with
       | some mr =>
-        have hlu := lookup_splitSaltedBitCache_of_parse (saltLen n) (sys.targetLen n) cacheW hinv hq
-        rw [wordSaltedAdaptStep_true_some sys saltLen n midR hq]
-        cases hlook : sp.1.lookup mr with
-        | some y =>
-          have hlookW : cacheW.lookup w = some (encBitString (sys.targetLen n) y) := by
-            rw [← hlu, hlook, Option.map_some]
-          simp [stepL, wordSaltedPSHandler, midR, saltedPSHandler, StateT.run, hbeqP, hlook,
-            hlookW, sp, runWith_norm, pmf_norm]
-        | none =>
-          have hlookW : cacheW.lookup w = none := by rw [← hlu, hlook, Option.map_none]
-          dsimp only [stepL, wordSaltedPSHandler, midR, saltedPSHandler, StateT.run]
-          simp only [↓reduceIte, hlookW, hbeqP, hlook, Option.isSome_none, Bool.false_eq_true,
-            runWith_norm, pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
-            BitString.uniformList]
-          refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-          simp only [sp, splitSaltedCacheWith_cons_some _ _ hq, BitString.ofList_ofFn,
-            encBitString_apply]
+        rw [saltedAdaptStep_true_some id sys saltLen n midR hq]
+        dsimp only [stepL, wordSaltedPSHandler, midR, saltedPSHandler, StateT.run, repPS]
+        simp only [↓reduceIte, hbeqP]
+        rw [apply_ite (fun (m : FunctionOracleComp Unit (List Bool ×
+            (List (List Bool × List Bool) × List (List Bool)))) =>
+          (ProbOracleComp.runWith oracle m ext).map fun p => (p.1.1, p.1.2, p.2))]
+        simp only [runWith_norm, pmf_norm]
+        have h := saltedLookupOrSample_step_eq
+          (lookup_splitSaltedBitCache_of_parse (saltLen n) (sys.targetLen n) cacheW hinv hq)
+          ((cacheW, signedW), ext) (fun yBits => (((w, yBits) :: cacheW, signedW), ext)) repPS
+          (fun y => ((((mr, y) :: (splitSaltedCacheWith (saltLen n)
+            (BitString.ofList (sys.targetLen n)) cacheW).1, signedW), ext),
+            (splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cacheW).2))
+          (fun y => by simp only [repPS, splitSaltedCacheWith_cons_some _ _ hq, encBitString_apply,
+            BitString.ofList_ofFn])
+        cases hopt : (splitSaltedCacheWith (saltLen n)
+            (BitString.ofList (sys.targetLen n)) cacheW).1.lookup mr with
+        | some y => simpa only [hopt, repPS, runWith_norm, pmf_norm] using h
+        | none => simpa only [hopt, runWith_norm, pmf_norm, ProbComp.eval_uniform,
+            ← PMF.bind_pure_comp] using h
       | none =>
-        have hlu := lookup_splitSaltedBitCache_bad (saltLen n) (sys.targetLen n) cacheW hinv hq
-        rw [wordSaltedAdaptStep_true_none sys saltLen n midR hq]
-        cases hlook : sp.2.lookup w with
-        | some y =>
-          have hlookW : cacheW.lookup w = some (encBitString (sys.targetLen n) y) := by
-            rw [← hlu, hlook, Option.map_some]
-          simp [stepL, wordSaltedPSHandler, hlookW, sp, runWith_norm, pmf_norm]
-        | none =>
-          have hlookW : cacheW.lookup w = none := by rw [← hlu, hlook, Option.map_none]
-          dsimp only [stepL, wordSaltedPSHandler]
-          simp only [↓reduceIte, hlookW, Option.isSome_none, Bool.false_eq_true, runWith_norm,
-            pmf_norm, BitString.eval_sampleList, BitString.uniformList]
-          refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-          simp only [sp, splitSaltedCacheWith_cons_none _ _ hq, BitString.ofList_ofFn,
-            encBitString_apply, Function.comp_def]
+        dsimp only [stepL, wordSaltedPSHandler]
+        simp only [↓reduceIte]
+        rw [apply_ite (fun (m : FunctionOracleComp Unit (List Bool ×
+            (List (List Bool × List Bool) × List (List Bool)))) =>
+          (ProbOracleComp.runWith oracle m ext).map fun p => (p.1.1, p.1.2, p.2))]
+        simp only [runWith_norm, pmf_norm]
+        exact saltedBadQuery_step_eq sys saltLen n midR cacheW (fun c => ((c, signedW), ext))
+          hinv hq repPS
+          (fun y => by simp only [repPS, splitSaltedCacheWith_cons_none _ _ hq, encBitString_apply,
+            BitString.ofList_ofFn]) rfl
   have hrun := OracleComp.run_interpret_map_state_of_invariant stepL
-    (wordSaltedAdaptStep sys saltLen n midR) repPS
+    (saltedAdaptStep id sys saltLen n midR) repPS
     (fun st => SaltedBitCacheLenInv (sys.targetLen n) st.1.1) hinvL hstep
     (ROMSignature.savedWordReplay machine
       (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
@@ -602,7 +633,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have hrep0 : repPS (([], []), s) = ((([], []), s), []) := rfl
   simp only [← OracleComp.runWith_eq_run_interpret, hrep0] at hrun
   change (OracleComp.runWith stepL _ (([], []), s)).bind _ =
-    (OracleComp.runWith (wordSaltedAdaptStep sys saltLen n midR) _ ((([], []), s), [])).bind _
+    (OracleComp.runWith (saltedAdaptStep id sys saltLen n midR) _ ((([], []), s), [])).bind _
   rw [← hrun, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, ⟨cacheW, signedW⟩, ext⟩ hsup => ?_
   have hinv' := OracleComp.run_interpret_invariant stepL
@@ -617,23 +648,17 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   rw [hr_enc] at hlu
   dsimp only [Function.comp_def, repPS, SaltedPSReplayOut.msg, SaltedPSReplayOut.sig,
     SaltedPSReplayOut.cache, SaltedPSReplayOut.signed]
-  cases hlook :
-      (splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cacheW).1.lookup
-        (res.1, (decodeSaltedSig (saltLen n) res.2).1) with
+  simp only [hbeqP, hbeqMem]
+  rw [hlu]
+  cases (splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cacheW).1.lookup
+      (res.1, (decodeSaltedSig (saltLen n) res.2).1) with
   | some y =>
-    have hlookW : cacheW.lookup (encProd encBits encBits
-        (res.1, (parseSaltedSigWord (saltLen n) res.2).1)) =
-        some (encBitString (sys.targetLen n) y) := by rw [← hlu, hlook, Option.map_some]
-    simp only [hbeqP, hbeqMem, hlook, hlookW]
-    simp only [Option.isSome_some, Option.getD_some, ↓reduceIte, runWith_norm, pmf_norm,
-      sys.toTyped_check_eq, decodeSaltedSig]
+    simp only [Option.map_some, Option.isSome_some, ↓reduceIte, Option.getD_some,
+      runWith_norm, pmf_norm, sys.toTyped_check_eq, decodeSaltedSig]
   | none =>
-    have hlookW : cacheW.lookup (encProd encBits encBits
-        (res.1, (parseSaltedSigWord (saltLen n) res.2).1)) = none := by
-      rw [← hlu, hlook, Option.map_none]
-    simp only [hbeqP, hbeqMem, hlook, hlookW]
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
-      ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList]
+    simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+      runWith_norm, pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
+      BitString.uniformList]
     refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
     simp only [sys.toTyped_check_eq, decodeSaltedSig, encBitString_apply]
 
@@ -743,11 +768,11 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
         exact hinv
   have hstep : ∀ q st, SaltedBitCacheLenInv (sys.targetLen n) st.1 →
       (stepL q st).map (fun (a, st') => (a, repInv st')) =
-        wordSaltedAdaptStep sys saltLen n midR q (repInv st) := by
+        saltedAdaptStep id sys saltLen n midR q (repInv st) := by
     rintro ⟨b, w⟩ ⟨cacheW, hCount⟩ hinv
     cases b with
     | false =>
-      rw [wordSaltedAdaptStep_false]
+      rw [saltedAdaptStep_false]
       dsimp only [stepL, wordSaltedInvHandler, midR, saltedInvHandler]
       simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm, ← hsmp, ProbComp.eval_uniform,
         BitString.eval_sampleList, BitString.uniformList]
@@ -756,57 +781,51 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
       dsimp only [repInv]
       rw [← encBitString_apply,
         splitSaltedCacheWith_cons_some _ _ (parseSaltedQuery?_encProd (saltLen n) w r)]
-      simp only [encBitString_apply, BitString.ofList_ofFn]
+      simp only [encBitString_apply, BitString.ofList_ofFn, id_eq]
     | true =>
-      dsimp only [repInv]
-      set sp := splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cacheW
       cases hq : parseSaltedQuery? (saltLen n) w with
       | some mr =>
-        have hlu := lookup_splitSaltedBitCache_of_parse (saltLen n) (sys.targetLen n) cacheW hinv hq
-        rw [wordSaltedAdaptStep_true_some sys saltLen n midR hq]
-        cases hlook : sp.1.lookup mr with
-        | some y =>
-          have hlookW : cacheW.lookup w = some (encBitString (sys.targetLen n) y) := by
-            rw [← hlu, hlook, Option.map_some]
-          simp [stepL, wordSaltedInvHandler, midR, saltedInvHandler, hbeqP, hlook, hlookW, sp]
-        | none =>
-          have hlookW : cacheW.lookup w = none := by rw [← hlu, hlook, Option.map_none]
-          have hv : isValidSaltedQuery (saltLen n) w = true := by grind
-          dsimp only [stepL, midR, wordSaltedInvHandler, saltedInvHandler]
-          rw [hyStarBits]
-          simp only [↓reduceIte, hlookW, hbeqP, hlook, hv, Option.isSome_none, Bool.false_eq_true]
-          by_cases hj : hCount = jStar.val
-          · simp [hj, sp, splitSaltedCacheWith_cons_some _ _ hq, encBitString_apply, pmf_norm]
-          · simp only [hj, ↓reduceIte, pmf_norm, ProbComp.eval_uniform,
-              BitString.eval_sampleList, BitString.uniformList]
-            refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-            simp only [sp, splitSaltedCacheWith_cons_some _ _ hq, encBitString_apply,
-              BitString.ofList_ofFn]
+        have hv : isValidSaltedQuery (saltLen n) w = true := by grind
+        rw [saltedAdaptStep_true_some id sys saltLen n midR hq]
+        dsimp only [stepL, wordSaltedInvHandler, midR, saltedInvHandler, repInv]
+        simp only [↓reduceIte, hv, hbeqP]
+        by_cases hj : hCount = jStar.val
+        · rw [lookup_splitSaltedBitCache_of_parse (saltLen n) (sys.targetLen n) cacheW hinv hq]
+          cases (splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n))
+              cacheW).1.lookup mr with
+          | some y => simp only [Option.map_some, Option.isSome_some, ↓reduceIte, Option.getD_some,
+              pmf_norm]
+          | none =>
+            rw [hyStarBits]
+            simp [hj, splitSaltedCacheWith_cons_some _ _ hq, encBitString_apply, pmf_norm]
+        · simp only [hj, ↓reduceIte, apply_ite ProbComp.eval, pmf_norm]
+          have h := saltedLookupOrSample_step_eq
+            (lookup_splitSaltedBitCache_of_parse (saltLen n) (sys.targetLen n) cacheW hinv hq)
+            (cacheW, hCount) (fun yBits => ((w, yBits) :: cacheW, hCount + 1)) repInv
+            (fun y => (((mr, y) :: (splitSaltedCacheWith (saltLen n)
+              (BitString.ofList (sys.targetLen n)) cacheW).1, hCount + 1),
+              (splitSaltedCacheWith (saltLen n) (BitString.ofList (sys.targetLen n)) cacheW).2))
+            (fun y => by simp only [repInv, splitSaltedCacheWith_cons_some _ _ hq,
+              encBitString_apply, BitString.ofList_ofFn])
+          cases hopt : (splitSaltedCacheWith (saltLen n)
+              (BitString.ofList (sys.targetLen n)) cacheW).1.lookup mr with
+          | some y => simpa only [hopt, repInv, pmf_norm] using h
+          | none => simpa only [hopt, pmf_norm, ProbComp.eval_uniform, ← PMF.bind_pure_comp] using h
       | none =>
-        have hlu := lookup_splitSaltedBitCache_bad (saltLen n) (sys.targetLen n) cacheW hinv hq
-        rw [wordSaltedAdaptStep_true_none sys saltLen n midR hq]
-        cases hlook : sp.2.lookup w with
-        | some y =>
-          have hlookW : cacheW.lookup w = some (encBitString (sys.targetLen n) y) := by
-            rw [← hlu, hlook, Option.map_some]
-          simp [stepL, wordSaltedInvHandler, hlookW, sp]
-        | none =>
-          have hlookW : cacheW.lookup w = none := by rw [← hlu, hlook, Option.map_none]
-          have hv : isValidSaltedQuery (saltLen n) w = false := by grind
-          dsimp only [stepL, wordSaltedInvHandler]
-          simp only [↓reduceIte, hlookW, hv, Option.isSome_none, Bool.false_eq_true, pmf_norm,
-            BitString.eval_sampleList, BitString.uniformList]
-          refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-          simp only [sp, splitSaltedCacheWith_cons_none _ _ hq, encBitString_apply,
-            BitString.ofList_ofFn, Function.comp_def]
+        have hv : isValidSaltedQuery (saltLen n) w = false := by grind
+        dsimp only [stepL, wordSaltedInvHandler]
+        simp only [↓reduceIte, hv, Bool.false_eq_true, apply_ite ProbComp.eval, pmf_norm]
+        exact saltedBadQuery_step_eq sys saltLen n midR cacheW (fun c => (c, hCount)) hinv hq
+          repInv
+          (fun y => by simp only [repInv, splitSaltedCacheWith_cons_none _ _ hq, encBitString_apply,
+            BitString.ofList_ofFn]) rfl
   have hrun := OracleComp.run_interpret_map_state_of_invariant stepL
-    (wordSaltedAdaptStep sys saltLen n midR) repInv
+    (saltedAdaptStep id sys saltLen n midR) repInv
     (fun st => SaltedBitCacheLenInv (sys.targetLen n) st.1) hinvL hstep
     (ROMSignature.savedWordReplay machine
       (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
       c d keyC keyD (n, pk, coins)) ([], 0) (by simp [SaltedBitCacheLenInv])
-  simp only [← OracleComp.runWith_eq_run_interpret, repInv, splitSaltedCacheWith, filterGoodCache,
-    filterBadCache, List.filterMap_nil] at hrun
+  simp only [← OracleComp.runWith_eq_run_interpret, repInv, splitSaltedCacheWith_nil] at hrun
   change (OracleComp.runWith stepL _ ([], 0)).bind _ = _
   rw [← hrun, PMF.bind_map]
   rfl
