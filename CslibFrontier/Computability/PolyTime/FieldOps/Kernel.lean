@@ -609,15 +609,6 @@ theorem toField_getD_kernelVecAtWord [DecidableEq α] [DecidableEq F]
   rw [List.getD_eq_getElem _ _ hc]
   simpa [List.getElem?_map, List.getElem?_eq_getElem hc, List.getElem?_ofFn, c.isLt] using hget
 
-private theorem kernelVecAt_reindex [DecidableEq F] {r₁ r₂ n : ℕ}
-    (hr : r₁ = r₂) (A₁ : Matrix (Fin r₁) (Fin n) F) (A₂ : Matrix (Fin r₂) (Fin n) F)
-    (hA : ∀ i : Fin r₁, ∀ j, A₁ i j = A₂ (i.cast hr) j) (j : Fin n) :
-    LinearAlgebra.kernelVecAt A₁ j = LinearAlgebra.kernelVecAt A₂ j := by
-  subst hr
-  congr 1
-  ext i k
-  exact hA i k
-
 /-- Exact entrywise agreement of `ops.vecMulSolveWord cols rows b` (mapped via `toField`) with
 `Cslib.LinearAlgebra.vecMulSolve` on the decoded matrix and target vector. -/
 theorem map_toField_vecMulSolveWord [DecidableEq α] [DecidableEq F]
@@ -656,10 +647,10 @@ theorem map_toField_vecMulSolveWord [DecidableEq α] [DecidableEq F]
           0 ⟨k + 1, Nat.succ_lt_succ hk'⟩ =
         LinearAlgebra.kernelVecAt (LinearAlgebra.vecMulSolveMatrix M bF) 0
           (Fin.succ ⟨k, hk'⟩) :=
-    congrFun (kernelVecAt_reindex haug_len
+    LinearAlgebra.kernelVecAt_reindex haug_len rfl
       (Matrix.of fun (l : Fin augCols.length) (c : Fin (rows.length + 1)) =>
         toField (augCols[l].getD c.val ops.zero))
-      (LinearAlgebra.vecMulSolveMatrix M bF) haug_eq 0) ⟨k + 1, Nat.succ_lt_succ hk'⟩
+      (LinearAlgebra.vecMulSolveMatrix M bF) 0 0 rfl haug_eq ⟨k + 1, Nat.succ_lt_succ hk'⟩
   dsimp only [vecMulSolveWord] at hk ⊢
   rw [List.getElem_map, List.getElem_map, List.getElem_range, h.toRing_sub, h.toRing_zero,
     zero_sub, List.getD_eq_getElem _ _ hsol_len, Option.some.inj hsol, hmat, List.getElem_ofFn]
@@ -832,9 +823,10 @@ attribute [local fun_prop] kernelBasisWord_pt
 theorem kernelVec [DecidableEq α] (h : IsPolyTime ops encπ encα) {s : γ → π} {cols : γ → ℕ}
     {rows : γ → List (List α)} (hs : ComputableInPolyTime s encIn encπ)
     (hcols : ComputableInPolyTime cols encIn encUnary)
-    (hrows : ComputableInPolyTime rows encIn (encList (encList encα))) :
+    (hrows : ComputableInPolyTime rows encIn (encWordMatrix encα)) :
     ComputableInPolyTime (fun x => (ops (s x)).kernelVec (cols x) (rows x))
       encIn (encList encα) := by
+  dsimp only [encWordMatrix] at hrows
   have hbasis := kernelBasisWord_pt h hs hcols hrows
   unfold FieldOps.kernelVec
   exact optionElimWithInput (findWithInput (range.comp hbasis.length_list')

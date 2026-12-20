@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.PrefixSums
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.FieldOps.Kernel
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -85,12 +86,13 @@ zeroing non-member rows to length `w.tailDim + 1`. -/
 
 /-- Word-level recombination algorithm (`MonotoneSpanProgram.recombination`, step toward `Lin` in
 [BonehShoup2023], Theorem 22.14(a), p. 981): computes a list of party recombination vectors over
-`ops` solving `w ᵥ* stack = e₁`. -/
+`ops`, solving `w ᵥ* stack = e₁` when `coal` is authorized (and returning zero vectors
+otherwise). -/
 @[expose] def recombinationWord [DecidableEq α] (ops : FieldOps α) (w : WordMSP α)
     (coal : List ℕ) : List (List α) :=
   let target := ops.one :: List.replicate w.tailDim ops.zero
   let sol := ops.vecMulSolveWord (w.tailDim + 1) (w.stackWord ops coal) target
-  Cslib.List.splitByLengths sol (w.partyRows.map List.length)
+  (w.partyRows.map List.length).splitLengths sol
 
 /-- Word-level kernel vector extraction (`MonotoneSpanProgram.nullVector`) with first entry `1`
 when `coal` is unauthorized and `0` when authorized. -/
@@ -126,8 +128,6 @@ structure RepresentsMSP {α : Type} {F : Type*} (ops : FieldOps α) (toField : �
   tailDim_eq : w.tailDim = P.tailDim
   /-- Every party matrix has `P.rowDim p` rows. -/
   rowDim_eq : ∀ p : Fin N, (w.partyRows.getD p.val []).length = P.rowDim p
-  /-- Every row in every party matrix has `w.tailDim + 1` columns. -/
-  row_length : ∀ mat ∈ w.partyRows, ∀ row ∈ mat, row.length = w.tailDim + 1
   /-- Decoded entries match `P.matrix p r c`. -/
   entry_eq : ∀ (p : Fin N) (r : Fin (P.rowDim p)) (c : Fin (P.tailDim + 1)),
     toField (((w.partyRows.getD p.val []).getD r.val []).getD c.val ops.zero) = P.matrix p r c
@@ -162,7 +162,7 @@ private theorem stackWord_spec {α : Type} {F : Type*} [Field F] {N : ℕ}
       exact hblocks_row ⟨i, by simpa [hblocks_len] using hi⟩
   refine ⟨hlen, fun i r c => ?_⟩
   obtain ⟨hlt₁, hlt₂, heq⟩ :=
-    Cslib.List.getElem_flatten_of_finSigmaFinEquiv blocks hblocks_len hblocks_row ⟨i, r⟩
+    Cslib.ForMathlib.List.getElem_flatten_of_finSigmaFinEquiv blocks hblocks_len hblocks_row ⟨i, r⟩
   change toField ((blocks.flatten.getD (finSigmaFinEquiv ⟨i, r⟩ : ℕ) []).getD c.val ops.zero) = _
   rw [List.getD_eq_getElem _ [] hlt₁, heq, ← List.getD_eq_getElem _ [] hlt₂, P.stack_apply]
   have hi : i.val < w.partyRows.length := hw.partyRows_length.symm ▸ i.isLt
@@ -199,25 +199,6 @@ private theorem stackWord_matrix_entry {α : Type} {F : Type*} [Field F]
   simp only [Fin.val_cast] at hstk'
   rw [hstk', hi]
 
-private theorem vecMulSolve_reindex {F : Type*} [Field F] [DecidableEq F] {r₁ r₂ n₁ n₂ : ℕ}
-    (hr : r₁ = r₂) (hn : n₁ = n₂) (M₁ : Matrix (Fin r₁) (Fin n₁) F)
-    (M₂ : Matrix (Fin r₂) (Fin n₂) F) (b₁ : Fin n₁ → F) (b₂ : Fin n₂ → F)
-    (hM : ∀ (i : Fin r₁) (c : Fin n₁), M₁ i c = M₂ (i.cast hr) (c.cast hn))
-    (hb : ∀ c : Fin n₁, b₁ c = b₂ (c.cast hn)) (k : Fin r₁) :
-    LinearAlgebra.vecMulSolve M₁ b₁ k = LinearAlgebra.vecMulSolve M₂ b₂ (k.cast hr) := by
-  subst hr hn
-  rw [show M₁ = M₂ from funext fun i => funext (hM i), show b₁ = b₂ from funext hb]
-  rfl
-
-private theorem kernelVecAt_reindex_cols {F : Type*} [Field F] [DecidableEq F] {r₁ r₂ n₁ n₂ : ℕ}
-    (hr : r₁ = r₂) (hn : n₁ = n₂) (A₁ : Matrix (Fin r₁) (Fin n₁) F)
-    (A₂ : Matrix (Fin r₂) (Fin n₂) F) (j₁ : Fin n₁) (j₂ : Fin n₂) (hj : j₁.cast hn = j₂)
-    (hA : ∀ (i : Fin r₁) (c : Fin n₁), A₁ i c = A₂ (i.cast hr) (c.cast hn)) (c : Fin n₁) :
-    LinearAlgebra.kernelVecAt A₁ j₁ c = LinearAlgebra.kernelVecAt A₂ j₂ (c.cast hn) := by
-  subst hr hn hj
-  rw [show A₁ = A₂ from funext fun i => funext (hA i)]
-  rfl
-
 /-- **Correctness of word-level `recombinationWord`** (step toward `Lin` in [BonehShoup2023],
 Theorem 22.14(a)): over any lawful `ops`, `w.recombinationWord ops coal` represents
 `P.recombination s` entrywise. -/
@@ -241,7 +222,8 @@ theorem toField_recombinationWord {α : Type} {F : Type*} [Field F] [DecidableEq
     have hrow := hw.rowDim_eq ⟨i, hi'⟩
     rw [List.getD_eq_getElem _ _ (hw.partyRows_length.symm ▸ hi')] at hrow
     simp [hrow]
-  obtain ⟨hlen, hchunk⟩ := Cslib.List.splitByLengths_spec sol P.rowDim hsol_len.symm.le ops.zero
+  obtain ⟨hlen, hchunk⟩ := Cslib.ForMathlib.List.splitLengths_spec sol P.rowDim hsol_len.symm.le
+    ops.zero
   dsimp only [recombinationWord]
   rw [hlens]
   refine ⟨hlen, fun p => ⟨(hchunk p).1, fun r => ?_⟩⟩
@@ -251,8 +233,8 @@ theorem toField_recombinationWord {α : Type} {F : Type*} [Field F] [DecidableEq
     ⟨(finSigmaFinEquiv ⟨p, r⟩ : ℕ), hstk.1.symm ▸ (finSigmaFinEquiv ⟨p, r⟩).isLt⟩
   rw [List.getD_eq_getElem _ _ hidx_lt] at hsol_get
   rw [hsol_get]
-  refine vecMulSolve_reindex hstk.1 (congrArg (· + 1) hw.tailDim_eq) _ (P.stack s) _ P.target
-    (stackWord_matrix_entry h.toRing_zero hw coal s hcoal) (fun c => ?_) _
+  refine LinearAlgebra.vecMulSolve_reindex hstk.1 (congrArg (· + 1) hw.tailDim_eq) _ (P.stack s) _
+    P.target (stackWord_matrix_entry h.toRing_zero hw coal s hcoal) (fun c => ?_) _
   refine Fin.cases (by simp [target, MonotoneSpanProgram.target, h.toRing_one])
     (fun c' => by simp [target, MonotoneSpanProgram.target, Fin.succ_ne_zero, h.toRing_zero]) c
 
@@ -272,7 +254,7 @@ theorem toField_nullVectorWord {α : Type} {F : Type*} [Field F] [DecidableEq α
   have hget := h.toField_getD_kernelVecAtWord (w.tailDim + 1) stk 0 ⟨c.val, hcol.symm ▸ c.isLt⟩
   change toField ((w.nullVectorWord ops coal).getD c.val ops.zero) = _ at hget
   rw [hget]
-  exact kernelVecAt_reindex_cols hstk.1 hcol _ (P.stack s) 0 0 rfl
+  exact LinearAlgebra.kernelVecAt_reindex hstk.1 hcol _ (P.stack s) 0 0 rfl
     (stackWord_matrix_entry h.toRing_zero hw coal s hcoal) ⟨c.val, hcol.symm ▸ c.isLt⟩
 
 private theorem normalFormWord_row_getD {α : Type} {F : Type*} [DecidableEq α]
@@ -311,22 +293,13 @@ theorem representsMSP_normalFormWord {α : Type} {F : Type*} [Field F]
         rw [List.getD_eq_getElem _ _ hp] at hrow
         simp [normalFormWord, hp, hrow, MonotoneSpanProgram.normalForm,
           MonotoneSpanProgram.mulRight]
-      row_length := fun mat hmat row hrow => by
-        rcases List.mem_map.1 hmat with ⟨mat₀, _, rfl⟩
-        rcases List.mem_map.1 hrow with ⟨row₀, _, rfl⟩
-        simp [normalFormWord]
       entry_eq := fun p r c => ?_ }
   change Fin (P.rowDim p) at r
   change Fin (P.tailDim + 1) at c
-  have hp : p.val < w.partyRows.length := hw.partyRows_length.symm ▸ p.isLt
-  have hr : r.val < (w.partyRows.getD p.val []).length := (hw.rowDim_eq p).symm ▸ r.isLt
-  have hrow_len : ((w.partyRows.getD p.val []).getD r.val []).length = P.tailDim + 1 :=
-    hw.tailDim_eq ▸ hw.row_length _ (List.getD_eq_getElem _ _ hp ▸ List.getElem_mem hp) _
-      (List.getD_eq_getElem _ _ hr ▸ List.getElem_mem hr)
   rw [normalFormWord_row_getD hw coal p r]
   refine Fin.cases ?_ (fun c' => ?_) c
   · simp only [Fin.val_zero, List.getD_cons_zero]
-    rw [h.toRingLawful.toRing_dot (cols := P.tailDim + 1) _ _ (hrow_len ▸ min_le_left _ _)]
+    rw [h.toRingLawful.toRing_dot (cols := P.tailDim + 1) _ _ (hvlen ▸ min_le_right _ _)]
     have hmul :
         (fun c : Fin (P.tailDim + 1) =>
             toField (((w.partyRows.getD p.val []).getD r.val []).getD c.val ops.zero)) ⬝ᵥ
@@ -356,7 +329,8 @@ theorem allLt_normalFormWord {q : ℕ} (hq : 0 < q) (w : WordMSP ℕ) (coal : Li
 theorem mem_lt_recombinationWord {q : ℕ} (hq : 0 < q) (w : WordMSP ℕ) (coal : List ℕ)
     {row : List ℕ} (hrow : row ∈ w.recombinationWord (FieldOps.zmodBinOps q) coal)
     {x : ℕ} (hx : x ∈ row) : x < q := by
-  dsimp only [recombinationWord, Cslib.List.splitByLengths] at hrow
+  dsimp only [recombinationWord] at hrow
+  rw [Cslib.ForMathlib.List.splitLengths_eq_zip_partialSums_dropLast] at hrow
   rcases List.mem_map.1 hrow with ⟨p, _, rfl⟩
   exact FieldOps.mem_vecMulSolveWord_closed (FieldOps.zmodBinOps q) (P := fun v => v < q)
     (fun a b => FieldOps.zmodBinOps_sub_lt hq a b) _ _ _
@@ -411,7 +385,7 @@ theorem computableInPolyTime_recombinationWord {π α γ : Type} {ops : π → F
       ((ops (s x)).one :: List.replicate (w x).tailDim (ops (s x)).zero))
       encIn (encList encα) :=
     h.vecMulSolveWord hs (by realize_ppt) hstack_pt (by realize_ppt)
-  unfold recombinationWord Cslib.List.splitByLengths
+  unfold recombinationWord
   realize_ppt
 
 /-- Uniform binary polynomial-time certificate for `WordMSP.recombinationWord`
