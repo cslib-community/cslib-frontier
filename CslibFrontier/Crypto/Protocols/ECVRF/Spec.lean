@@ -123,12 +123,12 @@ theorem extSub_represents {E₁ E₂ : ExtPoint} {P Q : Ed25519Point}
 @[expose] def domainSepBack : Byte := 0x00
 
 /-- Convert a natural number to its low byte (`n % 256`). -/
-private def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
+@[expose] def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
 
 /-- Try-And-Increment loop returning the cofactor-cleared affine point `8 • P`.
 Note: stops on the first decodable curve point `P` without looping past `8 • P = 0` (the
 small-order identity check of RFC 9381 Section 5.4.1.1). -/
-private def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
+@[expose] def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
@@ -138,7 +138,7 @@ private def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → O
     | none => encodeToCurveTAIPointLoop pk alpha fuel (ctr + 1)
 
 /-- Try-And-Increment loop returning the canonical 32-byte encoding of `8 • P` via `extMul8`. -/
-private def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
+@[expose] def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
@@ -150,13 +150,13 @@ private def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the affine
 cofactor-cleared point `H = [8] • P ∈ ed25519Subgroup`. Note: stops on the first decodable point
 `P` without skipping small-order points where `8 • P = 0`. -/
-def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
+@[expose] def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
   encodeToCurveTAIPointLoop pk alpha 256 0
 
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the canonical
 32-byte encoding of `H = [8] • P`. Note: stops on the first decodable point `P` without skipping
 small-order points where `8 • P = 0`. -/
-def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
+@[expose] def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
   encodeToCurveTAILoop pk alpha 256 0
 
 private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
