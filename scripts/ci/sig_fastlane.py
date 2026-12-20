@@ -35,8 +35,12 @@ this orchestrator:
      in `.olean`/`.olean.server`/`.olean.private` (covering `simpExtension`, `grindExt`,
      `instanceExtension`, `defeqAttr`, `symmExt`, `reflExt`, `extExtension`, `congrExtension`,
      uniform-export `SimpleScopedEnvExtension`s, fixed-size summary `PersistentEnvExtension`s, and
-     unknown/custom extensions), and pre-existing `privateThmSignatures` preservation even in
-     extension-free modules (closing direct `_private.<Mod>.0.<thm>` signature lookups while
+     unknown/custom extensions), exact resolved docstring invariance (`Lean.findDocString?` over
+     `docStringExt`, `versoDocStringExt`, `builtinDocStringExt`, and transitive `inheritDocStringExt`
+     chains) for all public/non-private declarations plus pre-existing private declarations
+     (blocking `add_decl_doc` shadowing and `@[inherit_doc]` docstring deletions while permitting
+     newly added documented private helpers), and pre-existing `privateThmSignatures` preservation
+     even in extension-free modules (closing direct `_private.<Mod>.0.<thm>` signature lookups while
      flagging `has_private_changes=true` whenever any new private/nested `let rec` theorem is
      added; metaprograms that directly inspect raw private proof terms or exact total private
      declaration counts in extension-free modules remain outside PR fast-lane scope and are still
@@ -175,7 +179,7 @@ def verify_exported_artifacts(
     before_payload: Any,
 ) -> str | None:
     """Verify post-build exported `.olean`, `.ir`, and `.ir.sig` are bit-for-bit identical."""
-    if not isinstance(before_payload, dict) or before_payload.get("schema") != 4:
+    if not isinstance(before_payload, dict) or before_payload.get("schema") != 5:
         return "invalid or unsupported pre-build artifact digest schema"
     before_mods = before_payload.get("modules")
     if not isinstance(before_mods, dict):
@@ -221,6 +225,8 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
         "referencedThmTypes",
         "privateThmSignatures",
         "privateThmFull",
+        "publicDocStrings",
+        "privateDocStrings",
         "nonMetaPrivateExts",
         "dispatchingExts",
     ):
@@ -240,7 +246,14 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
         "nonMetaPrivateExts": rec["nonMetaPrivateExts"],
         "dispatchingExts": rec["dispatchingExts"],
     }
-    for map_key in ("nonThmConstants", "referencedThmTypes", "privateThmSignatures", "privateThmFull"):
+    for map_key in (
+        "nonThmConstants",
+        "referencedThmTypes",
+        "privateThmSignatures",
+        "privateThmFull",
+        "publicDocStrings",
+        "privateDocStrings",
+    ):
         raw_map = rec[map_key]
         if not isinstance(raw_map, dict):
             return None
@@ -253,18 +266,15 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
     return hashed
 
 
-def snapshot_private_surface_with_lean(
+def _run_snapshot_private_batch(
     root: Path,
+    audit_tool: Path,
     modules: Sequence[str],
     *,
     lib_dir: Path,
     no_lake: bool = False,
-) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """Run `FastlaneAudit.lean snapshot-private` and return hashed classic-client surface records."""
-    audit_tool = _resolve_script(root, "scripts/FastlaneAudit.lean")
-    if not audit_tool.is_file():
-        return {}, f"missing Lean private-surface auditor at {audit_tool}"
-
+) -> tuple[dict[str, dict[str, Any]], str | None, bool]:
+    """Run one `FastlaneAudit.lean snapshot-private` subprocess; returns `(result, err, name_clash)`."""
     cmd = _lean_run_cmd(
         root,
         audit_tool,
@@ -280,32 +290,69 @@ def snapshot_private_surface_with_lean(
             text=True,
         )
     except OSError as exc:
-        return {}, f"FastlaneAudit snapshot-private invocation failed: {exc}"
+        return {}, f"FastlaneAudit snapshot-private invocation failed: {exc}", False
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [f"exit {proc.returncode}"]
-        return {}, f"FastlaneAudit snapshot-private failed: {tail[0]}"
+        err_text = (proc.stderr or proc.stdout).strip()
+        tail = err_text.splitlines()[-1:] or [f"exit {proc.returncode}"]
+        return {}, f"FastlaneAudit snapshot-private failed: {tail[0]}", (
+            "environment already contains" in err_text
+        )
     lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
     if not lines:
-        return {}, "FastlaneAudit snapshot-private produced no output"
+        return {}, "FastlaneAudit snapshot-private produced no output", False
     try:
         payload = json.loads(lines[-1])
     except ValueError as exc:
-        return {}, f"FastlaneAudit snapshot-private returned invalid JSON: {exc}"
+        return {}, f"FastlaneAudit snapshot-private returned invalid JSON: {exc}", False
     if not isinstance(payload, dict) or not isinstance(payload.get("ok"), bool):
-        return {}, "FastlaneAudit snapshot-private returned malformed payload"
+        return {}, "FastlaneAudit snapshot-private returned malformed payload", False
     if not payload["ok"]:
-        return {}, str(payload.get("reason") or "snapshot-private failed")
+        return {}, str(payload.get("reason") or "snapshot-private failed"), False
     raw_mods = payload.get("modules")
     if not isinstance(raw_mods, dict) or set(raw_mods.keys()) != set(modules):
-        return {}, "snapshot-private module set mismatch"
+        return {}, "snapshot-private module set mismatch", False
 
     result: dict[str, dict[str, Any]] = {}
     for mod in modules:
         rec = _hash_private_surface_record(raw_mods.get(mod))
         if rec is None:
-            return {}, f"malformed snapshot-private record for {mod}"
+            return {}, f"malformed snapshot-private record for {mod}", False
         result[mod] = rec
-    return result, None
+    return result, None, False
+
+
+def snapshot_private_surface_with_lean(
+    root: Path,
+    modules: Sequence[str],
+    *,
+    lib_dir: Path,
+    no_lake: bool = False,
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Run `FastlaneAudit.lean snapshot-private` and return hashed classic-client surface records.
+
+    Tries one combined `importModules` call first (reusing shared transitive imports); if two
+    independent modules declare colliding names (`environment already contains`), falls back cleanly
+    to per-module subprocesses.
+    """
+    audit_tool = _resolve_script(root, "scripts/FastlaneAudit.lean")
+    if not audit_tool.is_file():
+        return {}, f"missing Lean private-surface auditor at {audit_tool}"
+
+    result, err, name_clash = _run_snapshot_private_batch(
+        root, audit_tool, modules, lib_dir=lib_dir, no_lake=no_lake
+    )
+    if err is None or not name_clash or len(modules) <= 1:
+        return result, err
+
+    combined: dict[str, dict[str, Any]] = {}
+    for mod in modules:
+        one_res, one_err, _ = _run_snapshot_private_batch(
+            root, audit_tool, [mod], lib_dir=lib_dir, no_lake=no_lake
+        )
+        if one_err is not None:
+            return {}, one_err
+        combined.update(one_res)
+    return combined, None
 
 
 def compare_private_surfaces(
@@ -356,6 +403,20 @@ def compare_private_surfaces(
                 return (
                     f"private theorem changed in module with dispatching EnvExtension(s) "
                     f"({sample}) for {mod}"
+                ), False
+        if prev.get("publicDocStrings") != curr.get("publicDocStrings"):
+            return (
+                f"resolved docstring on public/non-private declaration changed for {mod}"
+            ), False
+        prev_priv_docs = prev.get("privateDocStrings")
+        curr_priv_docs = curr.get("privateDocStrings")
+        if not isinstance(prev_priv_docs, dict) or not isinstance(curr_priv_docs, dict):
+            return f"malformed privateDocStrings map for {mod}", False
+        for name, prev_doc_hash in prev_priv_docs.items():
+            if curr_priv_docs.get(name) != prev_doc_hash:
+                return (
+                    f"resolved docstring on pre-existing private declaration changed or removed "
+                    f"({name}) for {mod}"
                 ), False
         prev_priv_sigs = prev.get("privateThmSignatures")
         curr_priv_sigs = curr.get("privateThmSignatures")
@@ -762,8 +823,10 @@ def render_attestation_markdown(
         "exported `.olean`/`.ir`/`.ir.sig`, `.olean.private` classic-client surface invariance "
         "(all non-`thm` constants, transitively referenced theorem types, non-metadata private "
         "`EnvExtension`s, full `privateThmFull` freeze whenever any extension outside the closed "
-        "non-dispatching allowlist is present, and pre-existing `privateThmSignatures` preservation "
-        "in extension-free modules via `scripts/FastlaneAudit.lean snapshot-private`; metaprograms "
+        "non-dispatching allowlist is present, resolved docstring invariance across all "
+        "public/non-private and pre-existing private declarations, and pre-existing "
+        "`privateThmSignatures` preservation in extension-free modules via "
+        "`scripts/FastlaneAudit.lean snapshot-private`; metaprograms "
         "inspecting raw private proof terms or exact private-declaration counts remain covered by "
         "`merge_group`), `scripts/check_sig_unchanged.py --strict-axioms` plus exact axiom-set "
         "equality, and `scripts/FastlaneAudit.lean audit-axioms` across all `fullData.constants`.",
@@ -877,7 +940,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         artifacts_out.parent.mkdir(parents=True, exist_ok=True)
         artifacts_out.write_text(
             json.dumps(
-                {"schema": 4, "modules": base_artifacts, "private_surface": before_private},
+                {"schema": 5, "modules": base_artifacts, "private_surface": before_private},
                 indent=2,
                 sort_keys=True,
             ) + "\n",

@@ -118,6 +118,8 @@ def _sample_private_surface_raw(
     ref_thm_sig: str = "thm([0:],p(n,d,c(Nat),True))",
     priv_thm_sigs: dict[str, str] | None = None,
     priv_thm_full: dict[str, str] | None = None,
+    pub_docs: dict[str, str] | None = None,
+    priv_docs: dict[str, str] | None = None,
     non_meta_exts: dict[str, int] | None = None,
     dispatching_exts: list[str] | None = None,
 ) -> dict:
@@ -138,6 +140,14 @@ def _sample_private_surface_raw(
         "referencedThmTypes": {"_private.CslibFrontier.Demo.A.0.pick": ref_thm_sig},
         "privateThmSignatures": sigs,
         "privateThmFull": fulls,
+        "publicDocStrings": (
+            dict(pub_docs) if pub_docs is not None else {"Cslib.Demo.IsGood": "plain:is good"}
+        ),
+        "privateDocStrings": (
+            dict(priv_docs)
+            if priv_docs is not None
+            else {"_private.CslibFrontier.Demo.A.0.pick": "none"}
+        ),
         "nonMetaPrivateExts": (
             dict(non_meta_exts)
             if non_meta_exts is not None
@@ -272,7 +282,7 @@ class PurePythonFastLaneTests(unittest.TestCase):
             _write_fake_split_artifacts(lib, mod)
             recs, err = sf.snapshot_base_artifacts(lib, [mod])
             self.assertIsNone(err)
-            payload = {"schema": 4, "modules": recs}
+            payload = {"schema": 5, "modules": recs}
             (lib / "CslibFrontier/Demo/A.olean.private").write_bytes(b"different-private-proof")
             self.assertIsNone(sf.verify_exported_artifacts(lib, [mod], payload))
 
@@ -361,6 +371,25 @@ class PurePythonFastLaneTests(unittest.TestCase):
         self.assertIsNotNone(mismatch)
         self.assertIn("pre-existing private theorem signature changed or removed", mismatch)
 
+        # Public or pre-existing private docstring deletion/mutation -> rejected!
+        bad_pub_doc = {
+            mod: sf._hash_private_surface_record(_sample_private_surface_raw(
+                pub_docs={"Cslib.Demo.IsGood": "none"}
+            ))
+        }
+        mismatch, _ = sf.compare_private_surfaces([mod], base_priv, bad_pub_doc)
+        self.assertIsNotNone(mismatch)
+        self.assertIn("resolved docstring on public/non-private declaration changed", mismatch)
+
+        bad_priv_doc = {
+            mod: sf._hash_private_surface_record(_sample_private_surface_raw(
+                priv_docs={"_private.CslibFrontier.Demo.A.0.pick": "plain:mutated"}
+            ))
+        }
+        mismatch, _ = sf.compare_private_surfaces([mod], base_priv, bad_priv_doc)
+        self.assertIsNotNone(mismatch)
+        self.assertIn("resolved docstring on pre-existing private declaration changed", mismatch)
+
     def test_prepare_fails_closed_exit_0_on_dirty_tree_or_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -418,7 +447,7 @@ class PurePythonFastLaneTests(unittest.TestCase):
             )
             art = snap.with_suffix(".artifacts.json")
             art.write_text(
-                json.dumps({"schema": 4, "modules": recs, "private_surface": before_priv}),
+                json.dumps({"schema": 5, "modules": recs, "private_surface": before_priv}),
                 encoding="utf-8",
             )
             mods_file = root / "mods.txt"
@@ -1309,6 +1338,121 @@ class RealLeanFastLaneTests(unittest.TestCase):
                 else:
                     self.assertTrue(before_priv[mod]["dispatchingExts"], f"{mod} missing dispatchingExts!")
                     self.assertIn("dispatching EnvExtension", mismatch)
+
+    def test_docstring_add_decl_doc_and_inherit_doc_exploits_all_rejected(self):
+        """Regression test for all 4 rev-delta-19183-r7 docstring exploits plus documented-helper positive control."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            self._setup_lake_repo(repo)
+            (repo / "CslibFrontier/Demo").mkdir(parents=True)
+
+            bases = {
+                "Doc1AddDeclDoc": (
+                    "module\n"
+                    "namespace Outer\n"
+                    "public theorem helper : True := trivial\n"
+                    "namespace Inner\n"
+                    "/-- real outer doc -/\n"
+                    "add_decl_doc helper\n"
+                    "end Inner\n"
+                    "end Outer\n"
+                ),
+                "Doc2VersoAddDeclDoc": (
+                    "module\n"
+                    "set_option doc.verso true\n"
+                    "namespace Outer\n"
+                    "public theorem helper : True := trivial\n"
+                    "namespace Inner\n"
+                    "/-- real verso outer doc -/\n"
+                    "add_decl_doc helper\n"
+                    "end Inner\n"
+                    "end Outer\n"
+                ),
+                "Doc3InheritPriv": (
+                    "module\n"
+                    "/-- real priv doc -/\n"
+                    "private theorem p : True := trivial\n"
+                    "@[inherit_doc p]\n"
+                    "public theorem q : True := trivial\n"
+                ),
+                "Doc4InheritWhere": (
+                    "module\n"
+                    "public theorem foo : True := aux\n"
+                    "where\n"
+                    "  /-- real where doc -/\n"
+                    "  aux : True := trivial\n"
+                    "@[inherit_doc foo.aux]\n"
+                    "public theorem q : True := trivial\n"
+                ),
+            }
+            for name, src in bases.items():
+                (repo / f"CslibFrontier/Demo/{name}.lean").write_text(src, encoding="utf-8")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "base docstring exploit cases")
+            base_sha = _git(repo, "rev-parse", "HEAD")
+
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+
+            # Positive control: adding a brand-new documented `private theorem fresh_helper` that
+            # does NOT shadow `add_decl_doc` certifies cleanly end-to-end (`prepare` -> `build` -> `certify`).
+            (repo / "CslibFrontier/Demo/Doc1AddDeclDoc.lean").write_text(
+                bases["Doc1AddDeclDoc"]
+                + "/-- fresh helper doc -/\nprivate theorem fresh_helper : True := trivial\n",
+                encoding="utf-8",
+            )
+            _git(repo, "commit", "-am", "add non-shadowing documented private helper")
+            pos_snap = repo / "docpos.json"
+            pos_mods = repo / "docpos.mods"
+            pos_prep = repo / "docpos.prep"
+            pos_cert = repo / "docpos.cert"
+            self.assertEqual(sf.main([
+                "prepare", "--root", str(repo), "--base", base_sha,
+                "--snapshot-out", str(pos_snap), "--modules-file", str(pos_mods),
+                "--github-output", str(pos_prep),
+            ]), 0)
+            self.assertIn("eligible=true", pos_prep.read_text())
+            self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(pos_mods)]), 0)
+            self.assertEqual(sf.main([
+                "certify", "--root", str(repo), "--before-snapshot", str(pos_snap),
+                "--modules-file", str(pos_mods), "--github-output", str(pos_cert),
+            ]), 0)
+            self.assertIn("certified=true", pos_cert.read_text())
+
+            # Restore base build and verify all 4 docstring exploits fail closed end-to-end.
+            _git(repo, "reset", "--hard", base_sha)
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            lib_dir = repo / ".lake/build/lib/lean"
+            all_mods = [f"CslibFrontier.Demo.{n}" for n in bases]
+            before_priv, err = sf.snapshot_private_surface_with_lean(repo, all_mods, lib_dir=lib_dir)
+            self.assertIsNone(err)
+
+            mutations = {
+                "Doc1AddDeclDoc": bases["Doc1AddDeclDoc"].replace(
+                    "namespace Inner\n",
+                    "namespace Inner\nprivate theorem helper : True := trivial\n",
+                ),
+                "Doc2VersoAddDeclDoc": bases["Doc2VersoAddDeclDoc"].replace(
+                    "namespace Inner\n",
+                    "namespace Inner\nprivate theorem helper : True := trivial\n",
+                ),
+                "Doc3InheritPriv": bases["Doc3InheritPriv"].replace(
+                    "/-- real priv doc -/\n", "",
+                ),
+                "Doc4InheritWhere": bases["Doc4InheritWhere"].replace(
+                    "  /-- real where doc -/\n", "",
+                ),
+            }
+            for name, src in mutations.items():
+                (repo / f"CslibFrontier/Demo/{name}.lean").write_text(src, encoding="utf-8")
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            after_priv, err2 = sf.snapshot_private_surface_with_lean(repo, all_mods, lib_dir=lib_dir)
+            self.assertIsNone(err2)
+
+            for name in bases:
+                mod = f"CslibFrontier.Demo.{name}"
+                mismatch, _ = sf.compare_private_surfaces([mod], {mod: before_priv[mod]}, {mod: after_priv[mod]})
+                self.assertIsNotNone(mismatch, f"docstring exploit {mod} bypassed R8 lock!")
+                self.assertIn("resolved docstring", mismatch)
 
 
 class WorkflowWiringTests(unittest.TestCase):

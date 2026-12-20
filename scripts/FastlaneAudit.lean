@@ -766,12 +766,23 @@ private def collectNonThmUsedConsts : ConstantInfo → Array Name
     v.rules.foldl (fun acc r => acc ++ r.rhs.getUsedConstants) v.type.getUsedConstants
   | .thmInfo _ => #[]
 
-private def snapshotOnePrivate (mod : String) (expData srvData privData : ModuleData) :
-    Except String Json := do
+private def resolveDocTag (env : Environment) (n : Name) : IO String := do
+  match (← Lean.findDocString? env n) with
+  | none => return "none"
+  | some s =>
+    let isVerso :=
+      (Lean.versoDocStringExt.find? env n (level := .private)).isSome ||
+      (Lean.versoDocStringExt.find? env n (level := .server)).isSome
+    return (if isVerso then "verso:" else "plain:") ++ s
+
+private def snapshotOnePrivate (mod : String) (modName : Name) (env : Environment)
+    (expData srvData privData : ModuleData) : IO (Except String Json) := do
   unless privData.isModule do
-    return ← .error s!"{mod}: .olean.private is not a module build"
+    return .error s!"{mod}: .olean.private is not a module build"
   unless privData.constNames.size == privData.constants.size do
-    return ← .error s!"{mod}: malformed .olean.private constant table"
+    return .error s!"{mod}: malformed .olean.private constant table"
+  let some modIdx := env.getModuleIdx? modName
+    | return .error s!"{mod}: module missing from imported Environment"
 
   let mut thmMap : Std.HashMap Name TheoremVal := {}
   let mut nonThmPairs : Array (String × String) := #[]
@@ -845,20 +856,55 @@ private def snapshotOnePrivate (mod : String) (expData srvData privData : Module
       ("importAll", Lean.toJson imp.importAll)]
   let extraConsts := (privData.extraConstNames.map (·.toString)).qsort (· < ·)
 
-  return Json.mkObj [
+  -- Snapshot resolved docstrings (`Lean.findDocString?`, covering `docStringExt`,
+  -- `versoDocStringExt`, `builtinDocStringExt`, and transitive `inheritDocStringExt` chains)
+  -- across every declared constant of this module plus every declaration targeted by
+  -- `add_decl_doc` (plain or Verso) in this module's `.olean.private` / `.olean.server` entries.
+  let mut pubDocNames : NameHashSet := {}
+  let mut privDocNames : NameHashSet := {}
+  for c in privData.constants do
+    if isPrivateName c.name then
+      privDocNames := privDocNames.insert c.name
+    else
+      pubDocNames := pubDocNames.insert c.name
+  for (n, _) in Lean.docStringExt.getModuleEntries env modIdx .private do
+    if isPrivateName n then privDocNames := privDocNames.insert n
+    else pubDocNames := pubDocNames.insert n
+  for (n, _) in Lean.docStringExt.getModuleEntries env modIdx .server do
+    if isPrivateName n then privDocNames := privDocNames.insert n
+    else pubDocNames := pubDocNames.insert n
+  for (n, _) in Lean.versoDocStringExt.getModuleEntries env modIdx .private do
+    if isPrivateName n then privDocNames := privDocNames.insert n
+    else pubDocNames := pubDocNames.insert n
+  for (n, _) in Lean.versoDocStringExt.getModuleEntries env modIdx .server do
+    if isPrivateName n then privDocNames := privDocNames.insert n
+    else pubDocNames := pubDocNames.insert n
+
+  let mut pubDocPairs : Array (String × String) := #[]
+  for n in pubDocNames.toArray.qsort Name.lt do
+    pubDocPairs := pubDocPairs.push (n.toString, ← resolveDocTag env n)
+  let mut privDocPairs : Array (String × String) := #[]
+  for n in privDocNames.toArray.qsort Name.lt do
+    privDocPairs := privDocPairs.push (n.toString, ← resolveDocTag env n)
+
+  return .ok <| Json.mkObj [
     ("imports", Json.arr impJson),
     ("extraConstNames", Lean.toJson extraConsts),
     ("nonThmConstants", Json.mkObj (nonThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("referencedThmTypes", Json.mkObj (refThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("privateThmSignatures", Json.mkObj (privThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("privateThmFull", Json.mkObj (privThmFullPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("publicDocStrings", Json.mkObj (pubDocPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("privateDocStrings", Json.mkObj (privDocPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("nonMetaPrivateExts", Json.mkObj (extPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("dispatchingExts", Lean.toJson dispatchingExts)]
 
-private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UInt32 := do
+private unsafe def runSnapshotPrivate (libDirs excludeDirs : Array System.FilePath) : IO UInt32 := do
+  configureSearchPath libDirs excludeDirs
+  enableInitializersExecution
   let libDir : System.FilePath := libDirs[0]?.getD ".lake/build/lib/lean"
   let stdin ← IO.getStdin
-  let mut mods : Array (String × List String) := #[]
+  let mut mods : Array (String × List String × Name) := #[]
   let mut seen : Std.HashSet String := {}
   repeat
     let line ← stdin.getLine
@@ -867,7 +913,7 @@ private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UIn
     if mod.isEmpty || seen.contains mod then continue
     let segs ← validateModuleSegments mod
     seen := seen.insert mod
-    mods := mods.push (mod, segs)
+    mods := mods.push (mod, segs, mod.toName)
   mods := mods.qsort fun a b => a.1 < b.1
   if mods.isEmpty then
     IO.println <| Json.compress <| Json.mkObj [
@@ -876,9 +922,7 @@ private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UIn
       ("modules", Json.mkObj [])]
     return 0
 
-  let mut regs : Array CompactedRegion := #[]
-  let mut modObjs : List (String × Json) := []
-  for (mod, segs) in mods do
+  for (mod, segs, _) in mods do
     let olean := moduleOleanPath libDir segs
     let server : System.FilePath := s!"{olean}.server"
     let priv : System.FilePath := s!"{olean}.private"
@@ -888,12 +932,22 @@ private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UIn
         ("reason", Lean.toJson s!"missing split .olean/.olean.server/.olean.private for {mod}"),
         ("modules", Json.mkObj [])]
       return 0
+
+  let imports := mods.map fun (_, _, nm) => ({ module := nm, importAll := true } : Lean.Import)
+  let env ← Lean.importModules imports {} (trustLevel := 1024) (loadExts := true)
+
+  let mut regs : Array CompactedRegion := #[]
+  let mut modObjs : List (String × Json) := []
+  for (mod, segs, modName) in mods do
+    let olean := moduleOleanPath libDir segs
+    let server : System.FilePath := s!"{olean}.server"
+    let priv : System.FilePath := s!"{olean}.private"
     let parts ← readModuleDataParts #[olean, server, priv]
     for (_, r) in parts do
       regs := regs.push r
     match parts.toList with
     | [(expData, _), (srvData, _), (privData, _)] =>
-      match snapshotOnePrivate mod expData srvData privData with
+      match (← snapshotOnePrivate mod modName env expData srvData privData) with
       | .ok j => modObjs := modObjs ++ [(mod, j)]
       | .error e =>
         IO.println <| Json.compress <| Json.mkObj [
@@ -1071,7 +1125,7 @@ private unsafe def runAuditAxioms (libDirs excludeDirs : Array System.FilePath) 
 private inductive Command
   | auditSource (libDirs excludeDirs : Array System.FilePath) (specPath : System.FilePath)
   | checkImportAll (specPath : System.FilePath)
-  | snapshotPrivate (libDirs : Array System.FilePath)
+  | snapshotPrivate (libDirs excludeDirs : Array System.FilePath)
   | auditAxioms (libDirs excludeDirs : Array System.FilePath)
 
 private def parseFlags :
@@ -1100,11 +1154,11 @@ private def parseArgs : List String → Except String Command
     else
       .ok (.checkImportAll pos[0]!)
   | "snapshot-private" :: rest => do
-    let (libs, _, pos) ← parseFlags rest #[] #[] #[]
+    let (libs, exs, pos) ← parseFlags rest #[] #[] #[]
     if !pos.isEmpty then
       .error "snapshot-private takes no positional arguments"
     else
-      .ok (.snapshotPrivate libs)
+      .ok (.snapshotPrivate libs exs)
   | "audit-axioms" :: rest => do
     let (libs, exs, pos) ← parseFlags rest #[] #[] #[]
     if !pos.isEmpty then
@@ -1122,8 +1176,8 @@ unsafe def main (args : List String) : IO UInt32 :=
     CslibFrontierScripts.FastlaneAudit.runAuditSource libs exs specPath
   | .ok (.checkImportAll specPath) =>
     CslibFrontierScripts.FastlaneAudit.runCheckImportAll specPath
-  | .ok (.snapshotPrivate libs) =>
-    CslibFrontierScripts.FastlaneAudit.runSnapshotPrivate libs
+  | .ok (.snapshotPrivate libs exs) =>
+    CslibFrontierScripts.FastlaneAudit.runSnapshotPrivate libs exs
   | .ok (.auditAxioms libs exs) =>
     CslibFrontierScripts.FastlaneAudit.runAuditAxioms libs exs
   | .error msg => do
