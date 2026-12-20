@@ -115,25 +115,20 @@ theorem galoisConnection_contexts_strings (L : Language α) :
     GaloisConnection (OrderDual.toDual ∘ contexts L) (strings L ∘ OrderDual.ofDual) :=
   fun _ _ => subset_contexts_iff
 
-/-- The **Sestier closure** `φ(X) = s(L, c(L, X))` as a closure operator on sets of strings. -/
-@[expose] def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
+/-- The **Sestier closure** `φ(X) = s(L, c(L, X))` as a closure operator on sets of strings. Its
+extensivity and monotonicity are the generic `ClosureOperator.le_closure` and
+`ClosureOperator.monotone`. -/
+def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
   (galoisConnection_contexts_strings L).closureOperator
 
 /-- Unfolding the Sestier closure: `φ(X) = s(L, c(L, X))`. -/
 theorem sestierClosure_apply (X : Set (List α)) :
-    sestierClosure L X = strings L (contexts L X) := rfl
+    sestierClosure L X = strings L (contexts L X) := by
+  rfl
 
 theorem mem_sestierClosure_iff {X : Set (List α)} {y : List α} :
     y ∈ sestierClosure L X ↔ contexts L X ⊆ contexts L {y} := by
   simp [sestierClosure_apply, mem_strings, Set.subset_def, mem_contexts]
-
-/-- Extensivity of the Sestier closure. -/
-theorem subset_sestierClosure (X : Set (List α)) : X ⊆ sestierClosure L X :=
-  (sestierClosure L).le_closure X
-
-/-- Monotonicity of the Sestier closure. -/
-theorem sestierClosure_mono : Monotone (sestierClosure L) :=
-  (sestierClosure L).monotone
 
 /-- Idempotence of the Sestier closure: `φ(φ(X)) = φ(X)`. -/
 theorem sestierClosure_idem (X : Set (List α)) :
@@ -157,18 +152,18 @@ theorem isClosed_sestierClosure_iff {X : Set (List α)} :
 /-- Dobrushin's domination: `x` dominates `y` in `L` if every context accepting `x` in `L` also
 accepts `y` in `L`. -/
 @[expose] def Dominates (L : Language α) (x y : List α) : Prop :=
-  ∀ u v : List α, u ++ x ++ v ∈ L → u ++ y ++ v ∈ L
+  ∀ c : WordContext α, c.adjoin x ∈ L → c.adjoin y ∈ L
 
 theorem dominates_iff_contexts_subset {x y : List α} :
     Dominates L x y ↔ contexts L {x} ⊆ contexts L {y} := by
   simp only [Set.subset_def, mem_contexts, Set.mem_singleton_iff, forall_eq]
-  exact ⟨fun h ⟨u, v⟩ => h u v, fun h u v => h ⟨u, v⟩⟩
+  rfl
 
-theorem Dominates.refl (x : List α) : Dominates L x x := fun _ _ h => h
+theorem Dominates.refl (x : List α) : Dominates L x x := fun _ h => h
 
 theorem Dominates.trans {x y z : List α} (hxy : Dominates L x y) (hyz : Dominates L y z) :
     Dominates L x z :=
-  fun u v h => hyz u v (hxy u v h)
+  fun c h => hyz c (hxy c h)
 
 /-- Marcus's grammatical category `G(X)`: `X` together with all strings dominated by some string
 of `X`. -/
@@ -197,7 +192,7 @@ theorem kunzeCategory_eq_sestierClosure (X : Set (List α)) :
   simp only [kunzeCategory, Set.mem_union, Set.mem_sUnion, Set.mem_ofPred_eq]
   constructor
   · rintro (hy | ⟨Y, hY, hy⟩)
-    · exact subset_sestierClosure X hy
+    · exact (sestierClosure L).le_closure X hy
     · exact strings_anti L hY (subset_strings_contexts Y hy)
   · exact fun hy => Or.inr ⟨{y}, mem_sestierClosure_iff.mp hy, rfl⟩
 
@@ -285,15 +280,17 @@ theorem exists_grammaticalCategory_not_closed :
     rw [grammaticalCategory_eq]
     rintro y ⟨x, hx, hxy⟩
     rcases hx with rfl | rfl
-    · have h₁ := hxy [] ['p'] (by simp [mem_exampleLanguage_iff])
-      obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa using h₁)
-      simp only [List.nil_append, ↓Char.isValue, List.cons_append, mem_exampleLanguage_iff,
-        List.cons.injEq, and_true, Char.reduceEq, and_false, or_self, or_false] at h₁
+    · have h₁ := hxy ⟨[], ['p']⟩ (by simp [WordContext.adjoin, mem_exampleLanguage_iff])
+      obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa [WordContext.adjoin] using h₁)
+      simp only [WordContext.adjoin, List.nil_append, ↓Char.isValue, List.cons_append,
+        mem_exampleLanguage_iff, List.cons.injEq, and_true, Char.reduceEq, and_false, or_self,
+        or_false] at h₁
       simp [h₁]
-    · have h₁ := hxy [] ['r'] (by simp [mem_exampleLanguage_iff])
-      obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa using h₁)
-      simp only [List.nil_append, ↓Char.isValue, List.cons_append, mem_exampleLanguage_iff,
-        List.cons.injEq, Char.reduceEq, and_true, and_false, or_false, false_or] at h₁
+    · have h₁ := hxy ⟨[], ['r']⟩ (by simp [WordContext.adjoin, mem_exampleLanguage_iff])
+      obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa [WordContext.adjoin] using h₁)
+      simp only [WordContext.adjoin, List.nil_append, ↓Char.isValue, List.cons_append,
+        mem_exampleLanguage_iff, List.cons.injEq, Char.reduceEq, and_true, and_false, or_false,
+        false_or] at h₁
       simp [h₁]
   · intro h
     have hz : ['z'] ∈ sestierClosure exampleLanguage {['a'], ['b']} := by

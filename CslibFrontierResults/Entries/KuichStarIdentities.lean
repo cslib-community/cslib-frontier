@@ -14,12 +14,12 @@ import CslibFrontier.Computability.Automata.Weighted.StarIdentities
 -/
 
 register_result "omega-continuous-semiring-quasi-inverse-expansions" where
-  title := "In ω-continuous semirings, a⁺ = aa* = a*a, a* = 1 + a⁺, and \
-    a* = ∑_{j ≤ n} aʲ + aⁿ⁺¹a*"
+  title := "Quasi-inverse expansions, ω-continuous case: in ω-continuous semirings, \
+    a⁺ = aa* = a*a, a* = 1 + a⁺, and a* = ∑_{j ≤ n} aʲ + aⁿ⁺¹a*"
   topic := "automata theory"
   sources := [
     { paper := Kuich1997,
-      theorem := "Theorem 2.2",
+      theorem := "Theorem 2.2, ω-continuous case (the theorem is stated for complete semirings)",
       locator := "Section 2, p. 612" }
   ]
   theorems := [
@@ -30,9 +30,12 @@ register_result "omega-continuous-semiring-quasi-inverse-expansions" where
     Cslib.Automata.Weighted.scalarStar_eq_sum_add_mul_pow
   ]
   review := .recorded
-  scope := "Stated for the repository's OmegaContinuousSemiring, with a* = ∑ aʲ (scalarStar) \
-    and a⁺ = ∑_{j ≥ 1} aʲ (scalarPlus) as countable sums ωSum. The Handbook states the theorem \
-    for complete semirings, a more general setting that is not formalized."
+  scope := "Only the ω-continuous specialization of Theorem 2.2. Stated for the repository's \
+    OmegaContinuousSemiring, with a* = ∑ aʲ (scalarStar) and a⁺ = ∑_{j ≥ 1} aʲ (scalarPlus) as \
+    countable sums ωSum, i.e. suprema of finite partial sums. Kuich states Theorem 2.2 for every \
+    complete semiring with its given infinite sums, which need not be such suprema: in his \
+    Example 2.2(ii) (p. 613) the star of 1/2 is ∞, while the supremum of its partial sums is 2. \
+    The complete-semiring statement is not formalized and remains open."
 
 register_result "omega-continuous-semiring-star-identities" where
   title := "Star identities in ω-continuous semirings: (ab)*a = a(ba)*, (a + b)* = a*(ba*)* = \
