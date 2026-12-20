@@ -7,20 +7,25 @@
 When a `main`-targeting pull request with an exact base build handoff modifies only existing
 `CslibFrontier/**/*.lean` files and restricts every source edit to proof bodies (or attribute-free
 `private theorem`/`private lemma` helpers) without touching declarations, binder names, imports,
-attributes, or syntax/macros, this orchestrator:
+attributes, syntax/macros, or modules imported via `import all`, this orchestrator:
 
-1. `prepare`: verifies file-level and syntactic eligibility (closing every unchecked surface
-   documented in `scripts/check_sig_unchanged.py`), verifies base `.olean` presence, and captures
-   the pre-build kernel signature snapshot (`sig-before.json`) before `lake build` overwrites
-   changed outputs. Always fails closed to `eligible=false` (exit 0) on any disqualification.
+1. `prepare`: verifies file-level eligibility, rejects any changed module targeted by `import all`
+   anywhere in `CslibFrontier/`, `CslibFrontierResults/`, or `CslibFrontierTests/`, runs the
+   fail-closed syntactic gate (auditing both base and head blocks and closing every unchecked
+   surface documented in `scripts/check_sig_unchanged.py`), verifies base `.olean` presence, and
+   captures the pre-build kernel signature snapshot (`sig-before.json`) before `lake build`
+   overwrites changed outputs. Always fails closed to `eligible=false` (exit 0) on any
+   disqualification or operational/parse error.
 2. `build`: compiles only the changed library modules with `--wfail --iofail` plus the lightweight
    CI helper executables present in `lakefile.toml` and `@mathlib/lint-style`, avoiding redundant
    recompilation of unchanged downstream clients.
-3. `certify`: runs `scripts/check_sig_unchanged.py --strict-axioms --json` against the pre-build
-   snapshot and rebuilt `.olean`s. When certified, sets `certified=true` and writes a
-   machine-verified Signature-Lock Attestation into `lean-advisory-notices.md` and
-   `$GITHUB_STEP_SUMMARY`. On any mismatch or error, fails closed to `certified=false` (exit 0)
-   so CI automatically runs the normal full `lake build` step immediately afterward.
+3. `certify`: captures the post-build snapshot once via `scripts/check_sig_unchanged.py`, verifies
+   `compare_snapshots(..., strict_axioms=True)` AND exact axiom-set equality (`before.axioms ==
+   after.axioms`, protecting exact `#guard_msgs in #print axioms` tests against axiom shrinking as
+   well as expansion). When certified, sets `certified=true` and writes a machine-verified
+   Signature-Lock Attestation into `lean-advisory-notices.md` and `$GITHUB_STEP_SUMMARY`. On any
+   mismatch or error, fails closed to `certified=false` (exit 0) so CI automatically runs the
+   normal full `lake build` step immediately afterward.
 4. `lint`: runs `batteries/runLinter --no-build` directly over the certified changed modules via
    `scripts/quick_check.py`'s memory-bounded runner.
 
@@ -38,6 +43,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from typing import Sequence
 
@@ -51,28 +57,50 @@ import lean_source  # noqa: E402
 import quick_check  # noqa: E402
 
 MAX_FASTLANE_MODULES = 64
-HELPER_EXES = ("mk_all", "checkInitImports", "frontier_lint", "check_axioms")
+HELPER_EXES = ("mk_all", "checkInitImports", "frontier_lint")
 HELPER_MATHLIB_TARGET = "@mathlib/lint-style"
+IMPORT_ALL_SCAN_DIRS = ("CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
+IMPORT_ALL_SCAN_FILES = ("CslibFrontier.lean", "CslibFrontierResults.lean", "CslibFrontierTests.lean")
 
 _THEOREM_LEAD_RE = re.compile(
     r"^(?P<mods>(?:(?:public|private|protected|noncomputable|nonrec)\s+)*)"
-    r"(?P<kw>theorem|lemma)\s+(?P<name>[^\s:(\[{⟨]+)"
+    r"(?P<kw>theorem|lemma)\s+(?P<name>[^\s:(\[{⟨⦃]+)"
 )
+_CODEC_ALTS = "|".join(re.escape(k) for k in sorted(lean_source.CODEC_COMMANDS))
 _FORBIDDEN_BODY_RE = re.compile(
-    r"@\[|(?<![A-Za-z0-9_'!?.])(?:"
-    r"sorry|admit|native_decide|attribute|set_option|implemented_by|extern|"
-    r"axiom|macro|macro_rules|syntax|elab|elab_rules|notation|infix|infixl|infixr|"
-    r"prefix|postfix|declare_syntax_cat|register_simp_attr|register_grind_attr|"
-    r"def|abbrev|structure|class|inductive|instance|opaque|initialize|"
-    r"import|export|namespace|section|end|variable|universe|mutual|local|scoped"
-    r")(?![A-Za-z0-9_'!?])"
+    r"@\[|#[A-Za-z_]|(?:^|\n)[ \t]*#(?!\[)|(?<![A-Za-z0-9_'!?.])(?:"
+    r"sorry|admit|sorryAx|native_decide|ofReduceBool|trustCompiler|"
+    r"attribute|set_option|implemented_by|extern|"
+    r"axiom|constant|macro|macro_rules|syntax|elab|elab_rules|notation|notation3|"
+    r"infix|infixl|infixr|prefix|postfix|declare_syntax_cat|"
+    r"register_simp_attr|register_grind_attr|grind_pattern|"
+    r"add_aesop_rules|declare_aesop_rule_sets|simps_projections|initialize_simps_projections|"
+    r"register_option|builtin_initialize|initialize|"
+    r"def|abbrev|irreducible_def|structure|class|inductive|coinductive|instance|opaque|"
+    r"theorem|lemma|example|where|deriving|alias|add_decl_doc|"
+    r"import|export|namespace|section|end|variable|universe|mutual|local|scoped|"
+    r"open|include|omit|seal|unseal|run_cmd|run_meta|meta|"
+    + _CODEC_ALTS
+    + r")(?![A-Za-z0-9_'!?])"
+)
+_EXTRA_INDENTED_CMD_RE = re.compile(
+    r"^(?:grind_pattern|add_aesop_rules|declare_aesop_rule_sets|coinductive|register_option|"
+    r"simps_projections|initialize_simps_projections|where|run_meta|meta|notation3|"
+    r"register_simp_attr|register_grind_attr|import|local|scoped)\b"
 )
 _MOD_WORD_RE = re.compile(r"\b(public|private|protected|noncomputable|nonrec)\b")
+_IMPORT_ALL_BYTE_PREFILTER_RE = re.compile(
+    rb"\bimport\b[^\n]*\ball\b|\bimport[ \t]*(?:/-|\r?\n)"
+)
+_IMPORT_ALL_CODE_RE = re.compile(
+    r"(?:^|\n)[ \t]*(?:(?:public|meta)[ \t]+)*import\s+all\s+([^\s]+)"
+)
+_HEADER_UNSAFE_WORDS = ("let", "let_fun", "letI", "have", "haveI", "fun")
 
 
 @dataclass(frozen=True)
 class CommandBlock:
-    """One column-0 top-level Lean command block (with masked `code` and `syntax`)."""
+    """One top-level Lean command block (with masked `code` and `syntax`)."""
 
     start_line: int
     end_line: int
@@ -84,12 +112,23 @@ class CommandBlock:
     name: str = ""
     header_code: str = ""
     body_syntax: str = ""
-    header_syntax: str = ""
+    header_rest_syntax: str = ""
 
 
 def _normalize_code(text: str) -> str:
     """Drop empty lines and trailing whitespace on comment-masked Lean code."""
     return "\n".join(ln.rstrip() for ln in text.splitlines() if ln.strip())
+
+
+def _is_word_at(text: str, pos: int, word: str) -> bool:
+    end = pos + len(word)
+    if not text.startswith(word, pos):
+        return False
+    if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] in "_.'"):
+        return False
+    if end < len(text) and (text[end].isalnum() or text[end] in "_.'"):
+        return False
+    return True
 
 
 def _consume_leading_attrs(text: str) -> tuple[int, bool]:
@@ -156,7 +195,7 @@ def _looks_like_eq_arm(syntax: str, pipe_pos: int) -> bool:
         return False
     if syntax.startswith("||", pipe_pos) or syntax.startswith("|>", pipe_pos):
         return False
-    paren = brack = brace = angle = 0
+    paren = brack = brace = angle = sbrace = 0
     k = pipe_pos + 1
     while k < n:
         ch = syntax[k]
@@ -176,7 +215,11 @@ def _looks_like_eq_arm(syntax: str, pipe_pos: int) -> bool:
             angle += 1
         elif ch == "⟩":
             angle = max(0, angle - 1)
-        elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
+        elif ch == "⦃":
+            sbrace += 1
+        elif ch == "⦄":
+            sbrace = max(0, sbrace - 1)
+        elif paren == 0 and brack == 0 and brace == 0 and angle == 0 and sbrace == 0:
             if syntax.startswith("=>", k):
                 return True
             if syntax.startswith(":=", k):
@@ -188,7 +231,7 @@ def _looks_like_eq_arm(syntax: str, pipe_pos: int) -> bool:
 def _find_theorem_body_split(syntax: str, search_from: int) -> int:
     """Find offset of top-level `:=` or first equation-compiler `|` arm in masked `syntax`."""
     n = len(syntax)
-    paren = brack = brace = angle = 0
+    paren = brack = brace = angle = sbrace = 0
     saw_top_match = False
     i = search_from
     while i < n:
@@ -196,34 +239,44 @@ def _find_theorem_body_split(syntax: str, search_from: int) -> int:
         if ch == "(":
             paren += 1
         elif ch == ")":
-            paren = max(0, paren - 1)
+            if paren == 0:
+                return -1
+            paren -= 1
         elif ch == "[":
             brack += 1
         elif ch == "]":
-            brack = max(0, brack - 1)
+            if brack == 0:
+                return -1
+            brack -= 1
         elif ch == "{":
             brace += 1
         elif ch == "}":
-            brace = max(0, brace - 1)
+            if brace == 0:
+                return -1
+            brace -= 1
         elif ch == "⟨":
             angle += 1
         elif ch == "⟩":
-            angle = max(0, angle - 1)
-        elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
-            if (
-                syntax.startswith("let", i)
-                and (i == 0 or not (syntax[i - 1].isalnum() or syntax[i - 1] in "_.'"))
-                and (i + 3 >= n or not (syntax[i + 3].isalnum() or syntax[i + 3] in "_.'"))
-            ):
-                # Top-level `let ... := ...` inside a theorem type complicates `:=` splitting; fail closed.
+            if angle == 0:
                 return -1
-            if (
-                syntax.startswith("match", i)
-                and (i == 0 or not (syntax[i - 1].isalnum() or syntax[i - 1] in "_.'"))
-                and (i + 5 >= n or not (syntax[i + 5].isalnum() or syntax[i + 5] in "_.'"))
-            ):
+            angle -= 1
+        elif ch == "⦃":
+            sbrace += 1
+        elif ch == "⦄":
+            if sbrace == 0:
+                return -1
+            sbrace -= 1
+        elif paren == 0 and brack == 0 and brace == 0 and angle == 0 and sbrace == 0:
+            if ch == "λ" and (i == 0 or not (syntax[i - 1].isalnum() or syntax[i - 1] in "_.'")):
+                # Top-level lambda pattern match inside a theorem type complicates splitting.
+                return -1
+            for kw in _HEADER_UNSAFE_WORDS:
+                if _is_word_at(syntax, i, kw):
+                    # Top-level `let`/`have`/`fun` inside a theorem type can contain `:=` or `| =>`.
+                    return -1
+            if _is_word_at(syntax, i, "match"):
                 saw_top_match = True
-            if syntax.startswith(":=", i) and (i == 0 or syntax[i - 1] in " \t\r\n)]}⟩"):
+            if syntax.startswith(":=", i) and (i == 0 or syntax[i - 1] in " \t\r\n)]}⟩⦄"):
                 return i
             if ch == "\n" and not saw_top_match:
                 p = i + 1
@@ -245,7 +298,8 @@ def _classify_block(start_line: int, end_line: int, code: str, syntax: str) -> C
         return CommandBlock(start_line, end_line, code, syntax, "other")
     mods = set(_MOD_WORD_RE.findall(m.group("mods")))
     name = m.group("name")
-    split_pos = _find_theorem_body_split(syntax, offset + m.end())
+    header_rest_start = offset + m.end()
+    split_pos = _find_theorem_body_split(syntax, header_rest_start)
     if split_pos < 0:
         return CommandBlock(start_line, end_line, code, syntax, "other", name=name)
     return CommandBlock(
@@ -259,13 +313,17 @@ def _classify_block(start_line: int, end_line: int, code: str, syntax: str) -> C
         name=name,
         header_code=_normalize_code(code[:split_pos]),
         body_syntax=syntax[split_pos:],
-        header_syntax=syntax[:split_pos],
+        header_rest_syntax=syntax[header_rest_start:split_pos],
     )
 
 
-def split_top_level_commands(text: str) -> list[CommandBlock]:
-    """Partition Lean source into non-empty column-0 command blocks using `lean_source.masks`."""
-    code, syntax = lean_source.masks(text)
+def split_top_level_commands(
+    text: str,
+    *,
+    masked: tuple[str, str] | None = None,
+) -> list[CommandBlock]:
+    """Partition Lean source into non-empty top-level blocks using `lean_source.masks`."""
+    code, syntax = lean_source.masks(text) if masked is None else masked
     code_lines = code.splitlines()
     syntax_lines = syntax.splitlines()
     n = len(syntax_lines)
@@ -302,6 +360,14 @@ def split_top_level_commands(text: str) -> list[CommandBlock]:
         i += 1
 
     blocks: list[CommandBlock] = []
+    # Never silently drop indented preamble lines before the first column-0 command.
+    first_start = starts[0] if starts else n
+    if first_start > 0:
+        pre_code = "\n".join(code_lines[:first_start])
+        if pre_code.strip():
+            pre_syntax = "\n".join(syntax_lines[:first_start])
+            blocks.append(CommandBlock(1, first_start, pre_code, pre_syntax, "other"))
+
     for idx, st in enumerate(starts):
         end = starts[idx + 1] if idx + 1 < len(starts) else n
         b_code = "\n".join(code_lines[st:end])
@@ -316,50 +382,74 @@ def _is_removable_private_helper(block: CommandBlock) -> bool:
     return block.kind == "theorem" and block.is_private and not block.has_attr
 
 
-def _check_safe_theorem_body(block: CommandBlock, rel_path: str) -> str | None:
-    """Verify a modified/added theorem proof body introduces no forbidden commands or axioms."""
+def _find_indented_command(text: str) -> str | None:
+    """Return the first line in `text` whose stripped prefix starts a Lean top-level command."""
+    for raw_ln in text.splitlines():
+        stripped = raw_ln.lstrip(" \t")
+        if not stripped:
+            continue
+        if stripped.startswith("#") and not stripped.startswith("#["):
+            return stripped.split(None, 1)[0]
+        if lean_source.COMMAND.match(stripped) or _EXTRA_INDENTED_CMD_RE.match(stripped):
+            return stripped.split(None, 1)[0]
+    return None
+
+
+def _check_safe_theorem_body(
+    block: CommandBlock,
+    rel_path: str,
+    *,
+    role: str = "head",
+) -> str | None:
+    """Verify a theorem proof body (base or head) contains no forbidden commands or axioms."""
     bad = _FORBIDDEN_BODY_RE.search(block.body_syntax)
     if bad:
         return (
-            f"{rel_path}:{block.start_line}: forbidden token {bad.group(0)!r} in "
+            f"{rel_path}:{block.start_line} ({role}): forbidden token {bad.group(0)!r} in "
+            f"theorem/lemma {block.name!r} proof body"
+        )
+    cmd_tok = _find_indented_command(block.body_syntax)
+    if cmd_tok:
+        return (
+            f"{rel_path}:{block.start_line} ({role}): top-level command {cmd_tok!r} inside "
             f"theorem/lemma {block.name!r} proof body"
         )
     if block.is_private:
-        bad_hdr = _FORBIDDEN_BODY_RE.search(block.header_syntax)
-        # Allow `private` / `theorem` / `lemma` in header, forbid everything in _FORBIDDEN_BODY_RE
-        # (`private` is not in _FORBIDDEN_BODY_RE).
+        bad_hdr = _FORBIDDEN_BODY_RE.search(block.header_rest_syntax)
         if bad_hdr:
             return (
-                f"{rel_path}:{block.start_line}: forbidden token {bad_hdr.group(0)!r} in "
+                f"{rel_path}:{block.start_line} ({role}): forbidden token {bad_hdr.group(0)!r} in "
+                f"private theorem/lemma {block.name!r} header"
+            )
+        hdr_cmd = _find_indented_command(block.header_rest_syntax)
+        if hdr_cmd:
+            return (
+                f"{rel_path}:{block.start_line} ({role}): top-level command {hdr_cmd!r} inside "
                 f"private theorem/lemma {block.name!r} header"
             )
     return None
 
 
-def audit_lean_source_change(
+def audit_lean_source_change_details(
     before_text: str,
     after_text: str,
     rel_path: str = "<source>",
-) -> tuple[bool, str]:
+) -> tuple[bool, str, bool]:
     """Fail-closed syntactic gate closing all `UNCHECKED_SURFACES` of `check_sig_unchanged.py`.
 
-    Returns `(True, "ok")` iff every masked-code change between `before_text` and `after_text`
-    is confined to:
-      1. Pure comments / docstrings / whitespace,
-      2. Proof bodies of existing `theorem`/`lemma` declarations whose full headers (attributes,
-         modifiers, name, universe parameters, binder display names, binder kinds, and types)
-         remain character-for-character identical, or
-      3. Added/removed/edited attribute-free `private theorem`/`private lemma` helpers,
-    with zero forbidden tokens (`sorry`, `admit`, `native_decide`, `@[`, `attribute`, `def`,
-    `instance`, `set_option`, `import`, `notation`, `macro`, etc.) inside changed proof bodies.
+    Returns `(ok, detail, has_added_or_modified_private_helpers)`.
     """
-    before_code, _ = lean_source.masks(before_text)
-    after_code, _ = lean_source.masks(after_text)
-    if _normalize_code(before_code) == _normalize_code(after_code):
-        return True, "comments/whitespace only"
+    try:
+        before_masked = lean_source.masks(before_text)
+        after_masked = lean_source.masks(after_text)
+    except ValueError as exc:
+        return False, f"{rel_path}: Lean comment/string scan failed ({exc})", False
 
-    before_blocks = split_top_level_commands(before_text)
-    after_blocks = split_top_level_commands(after_text)
+    if _normalize_code(before_masked[0]) == _normalize_code(after_masked[0]):
+        return True, "comments/whitespace only", False
+
+    before_blocks = split_top_level_commands(before_text, masked=before_masked)
+    after_blocks = split_top_level_commands(after_text, masked=after_masked)
 
     # Separate anchor blocks (everything except attribute-free `private theorem`/`lemma` helpers).
     # All anchor blocks must align 1-to-1 in exact order so namespace/section/variable/open scoping
@@ -371,7 +461,7 @@ def audit_lean_source_change(
         return False, (
             f"{rel_path}: top-level non-private command count changed "
             f"({len(before_anchors)} -> {len(after_anchors)})"
-        )
+        ), False
 
     for (_, bb), (_, ab) in zip(before_anchors, after_anchors):
         if _normalize_code(bb.code) == _normalize_code(ab.code):
@@ -380,28 +470,101 @@ def audit_lean_source_change(
             return False, (
                 f"{rel_path}:{ab.start_line}: non-theorem top-level command modified "
                 f"(base line {bb.start_line}, head line {ab.start_line})"
-            )
+            ), False
         if bb.header_code != ab.header_code:
             return False, (
                 f"{rel_path}:{ab.start_line}: theorem/lemma header or attribute changed "
                 f"({bb.name!r} vs {ab.name!r})"
-            )
-        err = _check_safe_theorem_body(ab, rel_path)
+            ), False
+        # Audit BOTH base (`bb`) and head (`ab`) so deleting an indented top-level command
+        # (`attribute`, `grind_pattern`, `run_cmd`, etc.) from `before` cannot slip through.
+        err = _check_safe_theorem_body(bb, rel_path, role="base")
         if err:
-            return False, err
+            return False, err, False
+        err = _check_safe_theorem_body(ab, rel_path, role="head")
+        if err:
+            return False, err, False
 
-    # Audit every added or modified attribute-free `private theorem`/`lemma` helper in `after`.
-    before_priv_codes = {_normalize_code(b.code) for b in before_blocks if _is_removable_private_helper(b)}
-    for ab in after_blocks:
-        if not _is_removable_private_helper(ab):
+    before_priv = [b for b in before_blocks if _is_removable_private_helper(b)]
+    after_priv = [b for b in after_blocks if _is_removable_private_helper(b)]
+    before_priv_codes = {_normalize_code(b.code) for b in before_priv}
+    after_priv_codes = {_normalize_code(b.code) for b in after_priv}
+
+    # Audit every deleted or modified private helper in `before`.
+    for bb in before_priv:
+        if _normalize_code(bb.code) in after_priv_codes:
             continue
+        err = _check_safe_theorem_body(bb, rel_path, role="base")
+        if err:
+            return False, err, False
+
+    # Audit every added or modified private helper in `after`.
+    has_private_add_or_mod = False
+    for ab in after_priv:
         if _normalize_code(ab.code) in before_priv_codes:
             continue
-        err = _check_safe_theorem_body(ab, rel_path)
+        has_private_add_or_mod = True
+        err = _check_safe_theorem_body(ab, rel_path, role="head")
         if err:
-            return False, err
+            return False, err, False
 
-    return True, "proof-only refactor"
+    return True, "proof-only refactor", has_private_add_or_mod
+
+
+def audit_lean_source_change(
+    before_text: str,
+    after_text: str,
+    rel_path: str = "<source>",
+) -> tuple[bool, str]:
+    """Fail-closed syntactic gate returning `(ok, detail)`."""
+    ok, detail, _ = audit_lean_source_change_details(before_text, after_text, rel_path)
+    return ok, detail
+
+
+def find_import_all_clients(root: Path, modules: Sequence[str]) -> tuple[list[tuple[str, str]], str | None]:
+    """Scan repo Lean sources for `import all <mod>` targeting any module in `modules`.
+
+    Returns `(hits, error)` where `hits` is a sorted list of `(rel_path, target_module)` pairs and
+    `error` is non-None on any I/O or comment-masking failure (fail closed).
+    """
+    target_set = set(modules)
+    if not target_set:
+        return [], None
+
+    candidate_paths: list[Path] = []
+    for rel_file in IMPORT_ALL_SCAN_FILES:
+        p = root / rel_file
+        if p.is_file():
+            candidate_paths.append(p)
+    for rel_dir in IMPORT_ALL_SCAN_DIRS:
+        d = root / rel_dir
+        if not d.is_dir():
+            continue
+        try:
+            candidate_paths.extend(sorted(d.rglob("*.lean")))
+        except OSError as exc:
+            return [], f"failed to scan {rel_dir}/ for 'import all' clients: {exc}"
+
+    hits: list[tuple[str, str]] = []
+    for p in candidate_paths:
+        rel = p.relative_to(root).as_posix()
+        try:
+            raw = p.read_bytes()
+        except OSError as exc:
+            return [], f"cannot read {rel} while checking 'import all' clients: {exc}"
+        if not _IMPORT_ALL_BYTE_PREFILTER_RE.search(raw):
+            continue
+        text = raw.decode("utf-8", errors="replace")
+        try:
+            code, _ = lean_source.masks(text)
+        except ValueError as exc:
+            return [], f"cannot mask {rel} while checking 'import all' clients: {exc}"
+        for m in _IMPORT_ALL_CODE_RE.finditer(code):
+            imported = m.group(1).replace("«", "").replace("»", "")
+            if imported in target_set:
+                hits.append((rel, imported))
+    hits.sort()
+    return hits, None
 
 
 def _git_output(root: Path, *args: str) -> bytes:
@@ -510,6 +673,18 @@ def helper_build_targets(root: Path) -> list[str]:
     return targets
 
 
+def _find_axiom_set_changes(before: csu.Snapshot, after: csu.Snapshot) -> list[str]:
+    """Return human-readable diffs for any shared public decl whose axiom set expanded or shrank."""
+    before_ax = {(d.module, d.name): d.axioms for d in before.declarations}
+    after_ax = {(d.module, d.name): d.axioms for d in after.declarations}
+    diffs: list[str] = []
+    for key in sorted(before_ax.keys() & after_ax.keys()):
+        if before_ax[key] != after_ax[key]:
+            mod, name = key
+            diffs.append(f"{mod}.{name}: {list(before_ax[key])} -> {list(after_ax[key])}")
+    return diffs
+
+
 def render_attestation_markdown(report: dict, modules: Sequence[str]) -> str:
     """Render a concise machine-verified Signature-Lock Attestation for reviewers."""
     counts = report.get("counts") or {}
@@ -520,18 +695,20 @@ def render_attestation_markdown(report: dict, modules: Sequence[str]) -> str:
         "",
         f"**Status:** **CERTIFIED** (`0` public signature, exposed body, export alias, "
         f"module-attribute, or axiom deltas across **{len(modules)}** module(s), "
-        f"**{unchanged_count}/{decl_count}** unchanged public declaration(s); `--strict-axioms`).",
+        f"**{unchanged_count}/{decl_count}** unchanged public declaration(s); exact axiom match).",
         "",
-        "- **Syntactic pre-build gate:** verified modified-only `CslibFrontier/**/*.lean` diff "
-        "confined to existing `theorem`/`lemma` proof bodies (exact header/attribute/binder "
-        "preservation) and attribute-free `private theorem`/`private lemma` helpers with zero "
-        "import/syntax/def/attribute/axiom/sorry changes.",
-        "- **Kernel post-build gate:** `scripts/check_sig_unchanged.py --strict-axioms` certified "
-        "bit-identical canonical kernel types, exposed body hashes, visibility/reducibility/"
-        "instance/structure metadata, exports, and transitive standard axioms.",
-        "- **CI scope:** PR build skipped redundant downstream client recompilation and "
-        "whole-library duplicate-definition scanning; `merge_group` still runs the full "
-        "`lake build --wfail --iofail --fail-fast` validation before landing.",
+        "- **Syntactic & `import all` pre-build gate:** verified modified-only "
+        "`CslibFrontier/**/*.lean` diff with zero `import all` importers, confined to existing "
+        "`theorem`/`lemma` proof bodies (exact header/attribute/binder preservation) and "
+        "attribute-free `private theorem`/`private lemma` helpers with zero "
+        "import/syntax/def/attribute/grind_pattern/run_cmd/axiom/sorry changes in base or head.",
+        "- **Kernel post-build gate:** `scripts/check_sig_unchanged.py` certified bit-identical "
+        "canonical kernel types, exposed body hashes, visibility/reducibility/instance/structure "
+        "metadata, exports, and exact transitive standard axiom sets (no expansion or reduction).",
+        "- **CI scope:** PR build skipped redundant downstream client recompilation (and runs "
+        "`parallel_defs.py --theorems` whenever private helpers were added/modified); "
+        "`merge_group` still runs the full `lake build --wfail --iofail --fail-fast` validation "
+        "before landing.",
         "",
         "Certified modules:",
     ]
@@ -549,7 +726,10 @@ def cmd_prepare(args: argparse.Namespace) -> int:
 
     def _reject(reason: str) -> int:
         print(f"SigSnapshot fast-lane skipped (full build will run): {reason}", flush=True)
-        _write_github_output(args.github_output, {"eligible": "false", "reason": reason})
+        _write_github_output(
+            args.github_output,
+            {"eligible": "false", "has_private_changes": "false", "reason": reason},
+        )
         return 0
 
     rel_paths, modules, reason = discover_eligible_files(
@@ -558,15 +738,33 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if reason is not None:
         return _reject(reason)
 
+    # Check for any `import all` client before certifying a partial build.
+    import_all_hits, scan_err = find_import_all_clients(root, modules)
+    if scan_err is not None:
+        return _reject(scan_err)
+    if import_all_hits:
+        sample = ", ".join(f"{src} -> {mod}" for src, mod in import_all_hits[:3])
+        return _reject(
+            f"changed module(s) imported via 'import all' ({len(import_all_hits)} edge(s): {sample})"
+        )
+
+    any_private_add_or_mod = False
     for rel in rel_paths:
         try:
-            before_text = _git_output(root, "show", f"{args.base}:{rel}").decode("utf-8", errors="replace")
-            after_text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            before_bytes = _git_output(root, "show", f"{args.base}:{rel}")
+            head_bytes = _git_output(root, "show", f"HEAD:{rel}")
+            work_bytes = (root / rel).read_bytes()
         except (OSError, subprocess.CalledProcessError) as exc:
             return _reject(f"cannot read base/head source for {rel}: {exc}")
-        ok, detail = audit_lean_source_change(before_text, after_text, rel)
+        if work_bytes != head_bytes:
+            return _reject(f"uncommitted working-tree edits in {rel} diverge from HEAD")
+        before_text = before_bytes.decode("utf-8", errors="replace")
+        after_text = head_bytes.decode("utf-8", errors="replace")
+        ok, detail, has_priv = audit_lean_source_change_details(before_text, after_text, rel)
         if not ok:
             return _reject(detail)
+        if has_priv:
+            any_private_add_or_mod = True
 
     missing_err = _base_oleans_present(lib_dir, modules)
     if missing_err is not None:
@@ -582,20 +780,30 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     ]
     if args.no_lake:
         snap_cmd.append("--no-lake")
-    proc = subprocess.run(snap_cmd, cwd=root, capture_output=True, text=True)
+    try:
+        proc = subprocess.run(snap_cmd, cwd=root, capture_output=True, text=True)
+    except OSError as exc:
+        return _reject(f"base SigSnapshot invocation failed: {exc}")
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [f"exit {proc.returncode}"]
         return _reject(f"base SigSnapshot capture failed: {err[0]}")
 
-    args.modules_file.parent.mkdir(parents=True, exist_ok=True)
-    args.modules_file.write_text("\n".join(modules) + "\n", encoding="utf-8")
+    try:
+        args.modules_file.parent.mkdir(parents=True, exist_ok=True)
+        args.modules_file.write_text("\n".join(modules) + "\n", encoding="utf-8")
+    except OSError as exc:
+        return _reject(f"cannot write modules file {args.modules_file}: {exc}")
     print(
         f"SigSnapshot fast-lane eligible: {len(modules)} module(s) snapshotted to {args.snapshot_out}",
         flush=True,
     )
     _write_github_output(
         args.github_output,
-        {"eligible": "true", "module_count": str(len(modules))},
+        {
+            "eligible": "true",
+            "module_count": str(len(modules)),
+            "has_private_changes": "true" if any_private_add_or_mod else "false",
+        },
     )
     return 0
 
@@ -636,62 +844,77 @@ def cmd_certify(args: argparse.Namespace) -> int:
     if not modules or not args.before_snapshot.is_file():
         return _fallback("missing modules list or pre-build snapshot")
 
-    cert_cmd = [
-        sys.executable, "-B", str(root / "scripts/check_sig_unchanged.py"),
-        "--root", str(root),
-        "--before-snapshot", str(args.before_snapshot),
-        "--after-lib-dir", str(lib_dir),
-        "--no-build-check",
-        "--strict-axioms",
-        "--json",
-        "--modules", *modules,
-    ]
-    if args.no_lake:
-        cert_cmd.append("--no-lake")
-    proc = subprocess.run(cert_cmd, cwd=root, capture_output=True, text=True)
-    if proc.returncode != 0:
-        detail = ""
+    try:
+        before_snap = csu.load_snapshot_file(args.before_snapshot)
+    except (OSError, csu.CertifierError, ValueError) as exc:
+        return _fallback(f"cannot load pre-build snapshot: {exc}")
+
+    with tempfile.TemporaryDirectory(prefix="sig-fastlane-after-") as tmpdir:
+        after_snap_path = Path(tmpdir) / "sig-after.json"
+        snap_cmd = [
+            sys.executable, "-B", str(root / "scripts/check_sig_unchanged.py"),
+            "--root", str(root),
+            "--snapshot-out", str(after_snap_path),
+            "--lib-dir", str(lib_dir),
+            "--no-build-check",
+            "--modules", *modules,
+        ]
+        if args.no_lake:
+            snap_cmd.append("--no-lake")
         try:
-            payload = json.loads(proc.stdout)
-            if isinstance(payload, dict):
-                if payload.get("failures"):
-                    detail = "; ".join(str(x) for x in payload["failures"][:3])
-                elif isinstance(payload.get("counts"), dict):
-                    nonzero = [
-                        f"{k}={v}"
-                        for k, v in payload["counts"].items()
-                        if k not in ("before", "after", "unchanged", "added_allowed",
-                                     "added_exports_allowed", "added_module_attrs_allowed")
-                        and isinstance(v, int) and v > 0
-                    ]
-                    if nonzero:
-                        detail = ", ".join(nonzero)
-        except json.JSONDecodeError:
-            pass
-        if not detail:
+            proc = subprocess.run(snap_cmd, cwd=root, capture_output=True, text=True)
+        except OSError as exc:
+            return _fallback(f"post-build SigSnapshot invocation failed: {exc}")
+        if proc.returncode != 0:
             tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [f"exit {proc.returncode}"]
-            detail = tail[0]
+            return _fallback(f"post-build SigSnapshot capture failed: {tail[0]}")
+        try:
+            after_snap = csu.load_snapshot_file(after_snap_path)
+            report = csu.compare_snapshots(
+                before_snap,
+                after_snap,
+                strict_axioms=True,
+                build_check="skipped (--no-build-check)",
+            )
+        except (OSError, csu.CertifierError, ValueError) as exc:
+            return _fallback(f"SigSnapshot comparison failed: {exc}")
+
+    report_dict = report.to_dict()
+    if not report.certified:
+        counts = report_dict.get("counts") or {}
+        nonzero = [
+            f"{k}={v}"
+            for k, v in counts.items()
+            if k not in ("before", "after", "unchanged", "added_allowed",
+                         "added_exports_allowed", "added_module_attrs_allowed")
+            and isinstance(v, int) and v > 0
+        ]
+        detail = ", ".join(nonzero) if nonzero else "public surface changed"
         return _fallback(f"SigSnapshot did not certify unchanged public surface: {detail}")
 
-    try:
-        report = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        return _fallback(f"malformed JSON from check_sig_unchanged: {exc}")
-    if not isinstance(report, dict) or report.get("certified") is not True:
-        return _fallback("check_sig_unchanged JSON did not report certified=true")
+    # Exact axiom-set check: reject axiom reduction too so exact `#guard_msgs in #print axioms`
+    # tests in `CslibFrontierTests/` are never bypassed on PR CI and surprised in `merge_group`.
+    axiom_diffs = _find_axiom_set_changes(before_snap, after_snap)
+    if axiom_diffs:
+        return _fallback(
+            f"exact axiom set changed ({len(axiom_diffs)} decl(s): {'; '.join(axiom_diffs[:3])})"
+        )
 
-    attestation = render_attestation_markdown(report, modules)
-    if args.summary_file is not None:
-        args.summary_file.parent.mkdir(parents=True, exist_ok=True)
-        with args.summary_file.open("a", encoding="utf-8") as fh:
-            fh.write(attestation + "\n")
-    step_summary = args.step_summary
-    if step_summary is None and os.environ.get("GITHUB_STEP_SUMMARY"):
-        step_summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
-    if step_summary is not None:
-        step_summary.parent.mkdir(parents=True, exist_ok=True)
-        with step_summary.open("a", encoding="utf-8") as fh:
-            fh.write(attestation + "\n")
+    attestation = render_attestation_markdown(report_dict, modules)
+    try:
+        if args.summary_file is not None:
+            args.summary_file.parent.mkdir(parents=True, exist_ok=True)
+            with args.summary_file.open("a", encoding="utf-8") as fh:
+                fh.write(attestation + "\n")
+        step_summary = args.step_summary
+        if step_summary is None and os.environ.get("GITHUB_STEP_SUMMARY"):
+            step_summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+        if step_summary is not None:
+            step_summary.parent.mkdir(parents=True, exist_ok=True)
+            with step_summary.open("a", encoding="utf-8") as fh:
+                fh.write(attestation + "\n")
+    except OSError as exc:
+        return _fallback(f"cannot write attestation summary: {exc}")
 
     print(attestation, flush=True)
     _write_github_output(args.github_output, {"certified": "true"})
