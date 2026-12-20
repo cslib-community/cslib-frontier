@@ -68,10 +68,12 @@
   }
 
   if (H.quality_proof_lines != null) {
-    const saved = H.quality_refactor_saved;
+    const campSaved = H.quality_campaign_saved;
+    const refSaved = H.quality_refactor_saved;
     const sub = `<b>${Number(H.quality_grind_pct || 0).toFixed(1)}%</b> grind · ` +
       `<b>${int(H.quality_monoliths_1500 || 0)}</b> ≥1.5K` +
-      (saved != null ? ` · <b>−${human(saved)}</b> #18835` : "");
+      (campSaved != null ? ` · <b>${signed(-campSaved, human)}</b> #18835` : "") +
+      (refSaved != null ? ` · <b>${signed(-refSaved, human)}</b> refactors` : "");
     tile("Quality observatory", null,
       `proof lines (median ${H.quality_proof_median ?? 0}, p95 ${H.quality_proof_p95 ?? 0}) · 6 health metrics`,
       human, H.quality_proof_lines, 0, 0, sub, "quality.html");

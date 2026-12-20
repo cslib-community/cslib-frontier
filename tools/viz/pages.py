@@ -216,9 +216,10 @@ _BODIES["quality"] = ("Quality", "Continuous 6-metric Quality Observatory for cs
 <p class="sub">Six continuous repository health metrics computed directly from <code>main</code>:
 <code>scripts/proof_lengths.py</code> proof-body totals and quantiles,
 <a href="https://github.com/cslib-community/cslib-frontier/issues/18835" target="_blank" rel="noopener">#18835</a>
-refactor compression progress since <code>913c03fc6f</code>, comment-masked <code>grind</code>
-adoption and tactic-smell density, dependency topology and hub reach, monoliths (≥1,500L / ≥2,000L),
-and allowlists &amp; <code>scripts/</code> footprint.</p>
+campaign progress (plus repository-wide refactor context) since <code>913c03fc6f</code>,
+comment/string-masked <code>grind</code> adoption and tactic-smell density, dependency topology
+and hub reach (excluding <code>CslibFrontier.Init</code>), monoliths (≥1,500L / &gt;2,000L), and
+allowlists &amp; <code>scripts/</code> footprint.</p>
 <div class="tiles" id="qual-tiles"></div>
 <h2 id="qual-campaign">#18835 Proof-compression progress</h2>
 <p class="sub">First-parent refactor savings replayed with <code>scripts/proof_lengths.py</code>
@@ -356,7 +357,8 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     headline["quality_proof_p95"] = q_ph["p95"]
     headline["quality_grind_pct"] = q_id["grind_file_pct"]
     headline["quality_monoliths_1500"] = q_mo["ge_1500_count"]
-    headline["quality_monoliths_2000"] = q_mo["ge_2000_count"]
+    headline["quality_monoliths_gt2000"] = q_mo["gt_2000_count"]
+    headline["quality_campaign_saved"] = q_camp["campaign_tagged_saved"] if q_camp["available"] else None
     headline["quality_refactor_saved"] = q_camp["refactor_net_saved"] if q_camp["available"] else None
     payloads = {
         "index": {

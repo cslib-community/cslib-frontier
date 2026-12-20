@@ -11,18 +11,23 @@ with zero hand-maintained counters:
    p95/max proof length, `> 60` / `> 100` / `> 200`-line counts, per-area breakdown, and longest
    proofs.
 2. `#18835` proof-compression progress (reproducing `#18835`'s `frontier-ledger.py` methodology
-   from first-parent history since baseline `913c03fc6f`): cumulative net proof-body lines removed
-   by refactor commits, `#18835`/`#18890`-tagged subset, milestone checkpoints (`50,000` /
-   `355,397` / `710,793`), cumulative daily curve, and top proof-saving PRs.
+   from first-parent history since baseline `913c03fc6f`): separates `#18835`/`#18890`-linked
+   campaign savings (credited toward the `50,000` / `355,397` / `710,793` milestones) from
+   repository-wide `refactor…` commits shown as context, using committer timestamps (`%ct`) and
+   `--diff-merges=first-parent`.
 3. Proof idiom & automation density (comment/string-masked via `scripts/lean_source.py`): `grind`
-   file adoption %, `scoped grind` / `grind_pattern` counts, and `erw` / `unfold` / `by_cases`
-   counts and density per 10K code lines.
-4. Dependency topology & hub health: `≤ 1`-importer leaf ratio, `0`-importer count, fan-in
+   file adoption %, non-attribute `grind` tactic calls, `@[...]` `grind` attributes, `scoped grind`
+   / `grind_pattern` counts, and `erw` / `unfold` / `by_cases` counts and density per 10K code
+   lines.
+4. Dependency topology & hub health (excluding `CslibFrontier.Init` from both nodes and edges,
+   reusing `tools/viz/history.reach`): `≤ 1`-importer leaf ratio, `0`-importer count, fan-in
    quantiles, and top direct-importer / transitive-rebuild-reach hubs.
-5. Monolith inventory: `≥ 1,500`-line and `≥ 2,000`-line module counts, area breakdown, and full
-   sortable table of `≥ 1,500`-line modules.
+5. Monolith inventory: `≥ 1,500`-line warning band and `> 2,000`-line over-cap module counts
+   (matching `scripts/check_hygiene.py --max-lines 2000`), area breakdown, and full sortable table
+   of `≥ 1,500`-line modules.
 6. Allowlist, baseline-debt & `scripts/` footprint: live counts of `scripts/*_allowlist.txt`,
-   `scripts/*_baseline.json` (with exact `gap` counts), and `scripts/` / `tools/` file footprint.
+   per-schema finding/gap counts of `scripts/*_baseline.json` (distinguishing reviewed/allowed
+   entries from actual gaps), and `scripts/` / `tools/` file footprint.
 
 Run standalone for a read-only snapshot against any revision:
   python3 tools/viz/quality.py [--ref origin/main] [--json out.json] [--summary]
@@ -42,6 +47,7 @@ import re
 import statistics
 import subprocess
 import sys
+import threading
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
@@ -51,25 +57,14 @@ for _p in (str(HERE), str(SCRIPTS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import history as h  # noqa: E402
 import lean_source  # noqa: E402
 import proof_lengths  # noqa: E402
 
-AREAS = (
-    "Computability",
-    "Foundations",
-    "Algorithms",
-    "Crypto",
-    "Logics",
-    "DataStructure",
-    "Probability",
-    "GameTheory",
-    "MachineLearning",
-    "Languages",
-    "Tactic",
-    "Privacy",
-)
+AREAS = tuple(h.AREAS)
 AREA_SET = frozenset(AREAS)
-OTHER_AREA = "Other"
+OTHER_AREA = h.OTHER
+INIT_MODULE = "CslibFrontier.Init"
 
 CAMPAIGN_BASELINE = "913c03fc6f"
 CAMPAIGN_BASELINE_PROOF_LINES = 3_553_964
@@ -127,6 +122,35 @@ def _module_of_path(rel_path: str) -> str:
     return rel_path.replace("/", ".")
 
 
+def _strip_attr_brackets(masked: str) -> tuple[str, list[str]]:
+    """Split `@[...]` attribute spans from comment/string-masked Lean syntax."""
+    if "@[" not in masked:
+        return masked, []
+    out: list[str] = []
+    attrs: list[str] = []
+    i = 0
+    n = len(masked)
+    while i < n:
+        pos = masked.find("@[", i)
+        if pos == -1:
+            out.append(masked[i:])
+            break
+        out.append(masked[i:pos])
+        j = pos + 2
+        depth = 1
+        while j < n and depth > 0:
+            ch = masked[j]
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+            j += 1
+        attrs.append(masked[pos:j])
+        out.append(" ")
+        i = j
+    return "".join(out), attrs
+
+
 def _percentile(sorted_vals: list[int], q: float) -> float:
     """Nearest-rank-interpolated percentile on a non-empty sorted list."""
     if not sorted_vals:
@@ -151,18 +175,20 @@ def _round2(v: float) -> float:
 
 
 def scan_lean_source(rel_path: str, text: str) -> dict[str, Any]:
-    """Extract proof lengths, line/code counts, imports, and comment-masked idiom metrics."""
+    """Extract proof lengths, line/code counts, imports, and comment/string-masked idiom metrics."""
     lines = len(text.splitlines())
-    syntax, masked = lean_source.masks(text)
-    code = sum(1 for ln in syntax.splitlines() if ln.strip())
+    no_comments, masked = lean_source.masks(text)
+    code = sum(1 for ln in no_comments.splitlines() if ln.strip())
 
     imports = sorted({
         m.group(1)
         for m in _IMPORT_RE.finditer(masked)
-        if m.group(1) != "CslibFrontier.Init"
+        if m.group(1) != INIT_MODULE
     })
 
-    grind_calls = len(_GRIND_WORD_RE.findall(masked))
+    non_attr_masked, attr_spans = _strip_attr_brackets(masked)
+    grind_calls = len(_GRIND_WORD_RE.findall(non_attr_masked))
+    grind_attrs = sum(len(_GRIND_WORD_RE.findall(span)) for span in attr_spans)
     scoped_grind = len(_SCOPED_GRIND_RE.findall(masked))
     grind_patterns = len(_GRIND_PATTERN_RE.findall(masked))
     erw = len(_ERW_RE.findall(masked))
@@ -202,9 +228,10 @@ def scan_lean_source(rel_path: str, text: str) -> dict[str, Any]:
         "over_100_lines": over_100_lines,
         "long_rows": long_rows,
         "grind_calls": grind_calls,
+        "grind_attrs": grind_attrs,
         "scoped_grind": scoped_grind,
         "grind_patterns": grind_patterns,
-        "uses_grind": (grind_calls + scoped_grind + grind_patterns) > 0,
+        "uses_grind": (grind_calls + grind_attrs + grind_patterns) > 0,
         "erw": erw,
         "unfold": unfold,
         "by_cases": by_cases,
@@ -246,7 +273,6 @@ def _read_blobs_batch(repo: Path, shas: list[str]) -> dict[str, bytes]:
     unique = sorted(set(shas))
     payload = ("\n".join(unique) + "\n").encode("ascii")
     out: dict[str, bytes] = {}
-    import threading
 
     with subprocess.Popen(
         ["git", "-C", str(repo), "cat-file", "--batch"],
@@ -338,60 +364,22 @@ def _read_single_text(repo: Path, ref: str | None, rel_path: str) -> str | None:
 
 
 def compute_topology(file_records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute direct fan-in, leaf ratio, and transitive rebuild reach across library modules."""
-    mod_by_name = {r["module"]: r for r in file_records}
+    """Compute direct fan-in, leaf ratio, and transitive rebuild reach (excluding `Init`)."""
+    # Exclude `CslibFrontier.Init` from both nodes and edges so it is never counted as a leaf.
+    mod_by_name = {r["module"]: r for r in file_records if r["module"] != INIT_MODULE}
     all_mods = sorted(mod_by_name)
-    idx = {m: i for i, m in enumerate(all_mods)}
     n = len(all_mods)
 
-    direct_importers: dict[str, list[str]] = {m: [] for m in all_mods}
-    for m, rec in mod_by_name.items():
-        for imp in rec["imports"]:
-            if imp in mod_by_name and imp != m:
-                direct_importers[imp].append(m)
+    graph: dict[str, set[str]] = {}
+    direct_importers: dict[str, int] = {m: 0 for m in all_mods}
+    for m in all_mods:
+        deps = {imp for imp in mod_by_name[m]["imports"] if imp in mod_by_name and imp != m}
+        graph[m] = deps
+        for dep in deps:
+            direct_importers[dep] += 1
 
-    # Transitive reverse reach via bitset propagation on topological/iterative pass.
-    # For each module u, bitset[u] has bit v set iff v transitively imports u (excluding u).
-    rev_adj = [[idx[v] for v in direct_importers[m]] for m in all_mods]
-    in_deg = [0] * n
-    for u in range(n):
-        for v in rev_adj[u]:
-            in_deg[v] += 1
-
-    # Reverse Kahn order: leaves (no importers) first so children are ready before parents.
-    out_deg = [len(rev_adj[u]) for u in range(n)]
-    fwd_adj: list[list[int]] = [[] for _ in range(n)]
-    for u in range(n):
-        for v in rev_adj[u]:
-            fwd_adj[v].append(u)
-
-    queue = [u for u in range(n) if out_deg[u] == 0]
-    order: list[int] = []
-    head = 0
-    while head < len(queue):
-        v = queue[head]
-        head += 1
-        order.append(v)
-        for u in fwd_adj[v]:
-            out_deg[u] -= 1
-            if out_deg[u] == 0:
-                queue.append(u)
-
-    # Fallback if a cycle ever occurred in synthetic data: append remaining nodes.
-    if len(order) < n:
-        seen = set(order)
-        order.extend(u for u in range(n) if u not in seen)
-
-    reach_bits = [0] * n
-    for u in order:
-        mask = 0
-        for v in rev_adj[u]:
-            mask |= (1 << v) | reach_bits[v]
-        reach_bits[u] = mask
-
-    fan_in_by_mod = {m: len(direct_importers[m]) for m in all_mods}
-    reach_by_mod = {all_mods[u]: reach_bits[u].bit_count() for u in range(n)}
-    fan_ins = sorted(fan_in_by_mod.values())
+    reach_by_mod = h.reach(graph) if n else {}
+    fan_ins = sorted(direct_importers.values())
 
     zero_count = sum(1 for c in fan_ins if c == 0)
     leaf_count = sum(1 for c in fan_ins if c <= 1)
@@ -400,7 +388,7 @@ def compute_topology(file_records: list[dict[str, Any]]) -> dict[str, Any]:
     top_hubs = []
     ranked = sorted(
         all_mods,
-        key=lambda m: (-reach_by_mod[m], -fan_in_by_mod[m], m),
+        key=lambda m: (-reach_by_mod[m], -direct_importers[m], m),
     )
     for m in ranked[:25]:
         rec = mod_by_name[m]
@@ -408,7 +396,7 @@ def compute_topology(file_records: list[dict[str, Any]]) -> dict[str, Any]:
             "module": m,
             "path": rec["path"],
             "area": rec["area"],
-            "fan_in": fan_in_by_mod[m],
+            "fan_in": direct_importers[m],
             "reach": reach_by_mod[m],
             "reach_pct": _round1(100.0 * reach_by_mod[m] / denom),
             "lines": rec["lines"],
@@ -417,6 +405,7 @@ def compute_topology(file_records: list[dict[str, Any]]) -> dict[str, Any]:
 
     return {
         "total_modules": n,
+        "excluded_init": any(r["module"] == INIT_MODULE for r in file_records),
         "zero_importer_count": zero_count,
         "zero_importer_pct": _round1(100.0 * zero_count / denom),
         "leaf_count": leaf_count,
@@ -425,9 +414,19 @@ def compute_topology(file_records: list[dict[str, Any]]) -> dict[str, Any]:
         "p95_fan_in": _percentile(fan_ins, 0.95),
         "max_fan_in": fan_ins[-1] if fan_ins else 0,
         "top_hubs": top_hubs,
-        "_fan_in_by_mod": fan_in_by_mod,
+        "_fan_in_by_mod": direct_importers,
         "_reach_by_mod": reach_by_mod,
     }
+
+
+def _cumulative_series(by_date_delta: dict[str, int]) -> dict[str, list]:
+    dates = sorted(by_date_delta)
+    cum = 0
+    vals: list[int] = []
+    for d in dates:
+        cum += by_date_delta[d]
+        vals.append(cum)
+    return {"dates": dates, "cumulative_saved": vals}
 
 
 def compute_campaign_18835(
@@ -438,7 +437,7 @@ def compute_campaign_18835(
     baseline_proof_lines: int = CAMPAIGN_BASELINE_PROOF_LINES,
     max_workers: int = 1,
 ) -> dict[str, Any]:
-    """Replay `#18835` refactor proof-line savings on first-parent history since `baseline_sha`."""
+    """Replay `#18835` linked campaign & repo-wide refactor savings since `baseline_sha`."""
     unavailable = {
         "available": False,
         "baseline_sha": baseline_sha,
@@ -452,7 +451,9 @@ def compute_campaign_18835(
         "campaign_tagged_saved": 0,
         "checkpoints": list(CAMPAIGN_CHECKPOINTS),
         "series": {"dates": [], "cumulative_saved": []},
+        "campaign_series": {"dates": [], "cumulative_saved": []},
         "top_saves": [],
+        "campaign_saves": [],
     }
     if ref is None or not _has_git_ref(repo, ref) or not _has_git_ref(repo, baseline_sha):
         return unavailable
@@ -465,16 +466,17 @@ def compute_campaign_18835(
     if anc.returncode != 0:
         return unavailable
 
-    # Single batched first-parent log with raw blob pairs for `CslibFrontier/`.
+    # Single batched first-parent log with merge diffs and committer timestamps (`%ct`).
     raw = _git_output(
         repo,
         "log",
         "--first-parent",
+        "--diff-merges=first-parent",
         "--reverse",
         "--raw",
         "--no-renames",
         "--abbrev=40",
-        "--format=__COMMIT__\t%H\t%at\t%s\t%b__END_HDR__",
+        "--format=__COMMIT__\t%H\t%ct\t%s\t%b__END_HDR__",
         f"{baseline_sha}..{ref}",
         "--",
         "CslibFrontier/",
@@ -482,7 +484,6 @@ def compute_campaign_18835(
 
     total_commits = 0
     selected_commits: list[dict[str, Any]] = []
-    cur: dict[str, Any] | None = None
 
     blocks = raw.split("__COMMIT__\t")
     for block in blocks[1:]:
@@ -530,7 +531,6 @@ def compute_campaign_18835(
         out["total_commits_since_baseline"] = total_commits
         return out
 
-    # Collect every unique non-null blob SHA with a representative path for scanning.
     blob_path: dict[str, str] = {}
     for c in selected_commits:
         for path, old_sha, new_sha in c["changes"]:
@@ -557,8 +557,10 @@ def compute_campaign_18835(
         for sha, n_lines in _scan_proof_lines_batch(scan_items):
             blob_proof_lines[sha] = n_lines
 
-    rows: list[dict[str, Any]] = []
-    by_date_delta: dict[str, int] = defaultdict(int)
+    refactor_rows: list[dict[str, Any]] = []
+    campaign_rows: list[dict[str, Any]] = []
+    refactor_by_date: dict[str, int] = defaultdict(int)
+    campaign_by_date: dict[str, int] = defaultdict(int)
     refactor_commits = 0
     refactor_net_saved = 0
     tagged_commits = 0
@@ -576,14 +578,7 @@ def compute_campaign_18835(
             if new_sha != _NULL_SHA
         )
         saved = before - after
-        if c["is_refactor"]:
-            refactor_commits += 1
-            refactor_net_saved += saved
-            by_date_delta[c["date"]] += saved
-        if c["is_tagged"]:
-            tagged_commits += 1
-            tagged_saved += saved
-        rows.append({
+        row = {
             "sha": c["sha"][:10],
             "pr": c["pr"],
             "date": c["date"],
@@ -592,17 +587,24 @@ def compute_campaign_18835(
             "after": after,
             "saved": saved,
             "tagged": c["is_tagged"],
-        })
-
-    dates = sorted(by_date_delta)
-    cum = 0
-    cum_series: list[int] = []
-    for d in dates:
-        cum += by_date_delta[d]
-        cum_series.append(cum)
+        }
+        if c["is_refactor"]:
+            refactor_commits += 1
+            refactor_net_saved += saved
+            refactor_by_date[c["date"]] += saved
+            refactor_rows.append(row)
+        if c["is_tagged"]:
+            tagged_commits += 1
+            tagged_saved += saved
+            campaign_by_date[c["date"]] += saved
+            campaign_rows.append(row)
 
     top_saves = sorted(
-        [r for r in rows if r["saved"] > 0],
+        [r for r in refactor_rows if r["saved"] > 0],
+        key=lambda r: (-r["saved"], r["date"], r["sha"]),
+    )[:25]
+    campaign_saves = sorted(
+        campaign_rows,
         key=lambda r: (-r["saved"], r["date"], r["sha"]),
     )[:25]
 
@@ -618,18 +620,40 @@ def compute_campaign_18835(
         "campaign_tagged_commits": tagged_commits,
         "campaign_tagged_saved": tagged_saved,
         "checkpoints": list(CAMPAIGN_CHECKPOINTS),
-        "series": {"dates": dates, "cumulative_saved": cum_series},
+        "series": _cumulative_series(refactor_by_date),
+        "campaign_series": _cumulative_series(campaign_by_date),
         "top_saves": top_saves,
+        "campaign_saves": campaign_saves,
     }
 
 
 def _count_baseline_json(key: str, raw: str) -> dict[str, Any]:
+    """Count per-schema entries/findings and actual gaps for each `scripts/*_baseline.json`."""
     data = json.loads(raw)
-    if key == "hardness_assumptions" and isinstance(data, dict):
+    if not isinstance(data, dict):
+        if isinstance(data, list):
+            return {"entries": len(data), "gaps": len(data), "detail": {}}
+        return {"entries": 0, "gaps": 0, "detail": {}}
+
+    if key in ("dead_code", "projection_chains"):
+        # Schema: `{path: [finding, ...]}`.
+        total = sum(len(v) if isinstance(v, list) else 1 for v in data.values())
+        return {"entries": total, "gaps": total, "detail": {"files": len(data)}}
+    if key == "encoding_readability":
+        # Schema: `{path: {term: decl_count}}`.
+        total = sum(len(v) if isinstance(v, dict) else 1 for v in data.values())
+        return {"entries": total, "gaps": total, "detail": {"files": len(data)}}
+    if key == "tidy_surface":
+        # Schema: `{path: decl_count}`.
+        total = sum(int(v) if isinstance(v, int) else 1 for v in data.values())
+        return {"entries": total, "gaps": total, "detail": {"files": len(data)}}
+    if key == "hardness_assumptions":
+        # Schema: `{docstrings: [...], locators: [...], headlines: [...]}`.
         sub = {k: len(v) for k, v in data.items() if isinstance(v, (list, dict))}
         total = sum(sub.values())
         return {"entries": total, "gaps": total, "detail": sub}
-    if key == "reduction_witnesses" and isinstance(data, dict):
+    if key == "reduction_witnesses":
+        # Schema: `{decl: {"kind": "gap" | "via_certified_program" | "exempt", ...}}`.
         kinds = Counter(
             v.get("kind", "unknown") if isinstance(v, dict) else "unknown"
             for v in data.values()
@@ -639,11 +663,25 @@ def _count_baseline_json(key: str, raw: str) -> dict[str, Any]:
             "gaps": int(kinds.get("gap", 0)),
             "detail": dict(sorted(kinds.items())),
         }
-    if isinstance(data, dict):
-        return {"entries": len(data), "gaps": len(data), "detail": {}}
-    if isinstance(data, list):
-        return {"entries": len(data), "gaps": len(data), "detail": {}}
-    return {"entries": 0, "gaps": 0, "detail": {}}
+    if key == "security_premises":
+        # Schema: `{decl: {"module": ..., "premises": [...], "why": ...}}`.
+        # Entries document reviewed allowed premises (rules (a)/(c)/conditional helpers) as well as
+        # any #5293 misformalization gaps (`scripts/check_security_premises.py`).
+        gaps = 0
+        for v in data.values():
+            if not isinstance(v, dict):
+                gaps += 1
+                continue
+            why = str(v.get("why", "")).strip()
+            if not why or "#5293" in why:
+                gaps += 1
+        reviewed = len(data) - gaps
+        return {
+            "entries": len(data),
+            "gaps": gaps,
+            "detail": {"reviewed": reviewed, "gaps": gaps},
+        }
+    return {"entries": len(data), "gaps": len(data), "detail": {}}
 
 
 def compute_allowlists_and_tooling(repo: Path, ref: str | None) -> dict[str, Any]:
@@ -820,6 +858,7 @@ def build_quality_observatory(
     denom_10k = max(total_code / 10_000.0, 1e-9)
     grind_files = sum(1 for r in records if r["uses_grind"])
     grind_calls = sum(r["grind_calls"] for r in records)
+    grind_attrs = sum(r["grind_attrs"] for r in records)
     scoped_grind = sum(r["scoped_grind"] for r in records)
     grind_patterns = sum(r["grind_patterns"] for r in records)
     erw_total = sum(r["erw"] for r in records)
@@ -852,6 +891,7 @@ def build_quality_observatory(
         "grind_files": grind_files,
         "grind_file_pct": _round1(100.0 * grind_files / denom_mods),
         "grind_calls": grind_calls,
+        "grind_attrs": grind_attrs,
         "scoped_grind_tags": scoped_grind,
         "grind_patterns": grind_patterns,
         "erw": erw_total,
@@ -865,12 +905,12 @@ def build_quality_observatory(
         "top_smell_modules": top_smells,
     }
 
-    # 4. Dependency topology & hub health
+    # 4. Dependency topology & hub health (excluding CslibFrontier.Init)
     topo = compute_topology(records)
     fan_in_by_mod = topo.pop("_fan_in_by_mod")
     reach_by_mod = topo.pop("_reach_by_mod")
 
-    # 5. Monolith inventory (>= 1,500L and >= 2,000L raw lines)
+    # 5. Monolith inventory (>= 1,500L warning band; > 2,000L over check_hygiene cap)
     file_line_counts = sorted(r["lines"] for r in records)
     mono_rows = sorted(
         [
@@ -895,14 +935,14 @@ def build_quality_observatory(
         key=lambda x: (-x["lines"], x["path"]),
     )
     ge_1500 = len(mono_rows)
-    ge_2000 = sum(1 for r in mono_rows if r["lines"] >= MONOLITH_CAP)
+    gt_2000 = sum(1 for r in mono_rows if r["lines"] > MONOLITH_CAP)
     monoliths = {
         "warn_threshold": MONOLITH_WARN,
         "cap_threshold": MONOLITH_CAP,
         "ge_1500_count": ge_1500,
-        "ge_2000_count": ge_2000,
+        "gt_2000_count": gt_2000,
         "ge_1500_pct": _round2(100.0 * ge_1500 / denom_mods),
-        "ge_2000_pct": _round2(100.0 * ge_2000 / denom_mods),
+        "gt_2000_pct": _round2(100.0 * gt_2000 / denom_mods),
         "median_lines": _percentile(file_line_counts, 0.50),
         "p95_lines": _percentile(file_line_counts, 0.95),
         "max_lines": file_line_counts[-1] if file_line_counts else 0,
@@ -934,9 +974,11 @@ def build_quality_observatory(
         a_unfold = sum(r["unfold"] for r in arecs)
         a_byc = sum(r["by_cases"] for r in arecs)
         a_smells = a_erw + a_unfold + a_byc
-        a_leaf = sum(1 for r in arecs if fan_in_by_mod.get(r["module"], 0) <= 1)
+        topo_arecs = [r for r in arecs if r["module"] != INIT_MODULE]
+        a_leaf = sum(1 for r in topo_arecs if fan_in_by_mod.get(r["module"], 0) <= 1)
+        a_leaf_pct = _round1(100.0 * a_leaf / len(topo_arecs)) if topo_arecs else 0.0
         a_1500 = sum(1 for r in arecs if r["lines"] >= MONOLITH_WARN)
-        a_2000 = sum(1 for r in arecs if r["lines"] >= MONOLITH_CAP)
+        a_gt2000 = sum(1 for r in arecs if r["lines"] > MONOLITH_CAP)
         areas_table.append({
             "area": area,
             "modules": a_mods,
@@ -953,9 +995,9 @@ def build_quality_observatory(
             "unfold": a_unfold,
             "by_cases": a_byc,
             "smell_per_10k": _round2(a_smells / max(a_code / 10_000.0, 1e-9)) if a_code else 0.0,
-            "leaf_pct": _round1(100.0 * a_leaf / max(a_mods, 1)),
+            "leaf_pct": a_leaf_pct,
             "ge_1500": a_1500,
-            "ge_2000": a_2000,
+            "gt_2000": a_gt2000,
         })
 
     return {
@@ -993,25 +1035,31 @@ def format_summary(q: dict[str, Any]) -> str:
     ]
     if c["available"]:
         lines.append(
-            f"  2. #18835 compression (since {c['baseline_sha']}): {c['refactor_net_saved']:,} net proof lines "
-            f"saved across {c['refactor_commits']:,} refactor commits "
-            f"(repo net delta: {c['repo_net_delta']:+,})"
+            f"  2. #18835 compression (since {c['baseline_sha']}): {c['campaign_tagged_saved']:,} net proof lines "
+            f"across {c['campaign_tagged_commits']:,} linked commits "
+            f"(repo-wide refactors: {c['refactor_net_saved']:,} across {c['refactor_commits']:,}; "
+            f"total delta: {c['repo_net_delta']:+,})"
         )
     else:
-        lines.append(f"  2. #18835 compression: baseline {c['baseline_sha']} not in history")
+        lines.append(
+            f"  2. #18835 compression: baseline {c['baseline_sha']} not in history "
+            f"(total delta vs baseline: {c['repo_net_delta']:+,})"
+        )
     al_parts = ", ".join(f"{a['key']}={a['entries']}" for a in at["allowlists"])
     lines.extend([
         f"  3. Idioms & automation: grind in {id_['grind_files']:,}/{q['totals']['modules']:,} modules "
-        f"({id_['grind_file_pct']}%, {id_['scoped_grind_tags']:,} scoped grind, {id_['grind_patterns']:,} grind_pattern); "
+        f"({id_['grind_file_pct']}%, {id_['grind_calls']:,} tactic calls, {id_['scoped_grind_tags']:,} scoped grind, "
+        f"{id_['grind_patterns']:,} grind_pattern); "
         f"erw={id_['erw']:,}, unfold={id_['unfold']:,}, by_cases={id_['by_cases']:,} "
         f"({id_['smell_per_10k_code']}/10K code)",
-        f"  4. Topology: {top['leaf_count']:,}/{top['total_modules']:,} ≤1-importer leaves "
+        f"  4. Topology (excl. Init): {top['leaf_count']:,}/{top['total_modules']:,} ≤1-importer leaves "
         f"({top['leaf_pct']}%), {top['zero_importer_count']:,} zero-importer ({top['zero_importer_pct']}%), "
         f"max direct fan-in {top['max_fan_in']:,}",
-        f"  5. Monoliths: {mo['ge_1500_count']:,} ≥1,500L · {mo['ge_2000_count']:,} ≥2,000L "
+        f"  5. Monoliths: {mo['ge_1500_count']:,} ≥1,500L · {mo['gt_2000_count']:,} >2,000L "
         f"(max {mo['max_lines']:,}L, p95 {mo['p95_lines']}L)",
         f"  6. Allowlists & tooling: {at['allowlist_total']:,} allowlist entries ({al_parts}), "
-        f"{at['baseline_gaps_total']:,} baseline gaps across {len(at['baselines'])} JSON baselines, "
+        f"{at['baseline_gaps_total']:,} baseline gaps ({at['baseline_entries_total']:,} tracked entries) "
+        f"across {len(at['baselines'])} JSON baselines, "
         f"{at['scripts']['total_files']:,} scripts/ files ({at['scripts']['python_files']:,} .py, "
         f"{at['scripts']['total_lines']:,} lines)",
     ])
