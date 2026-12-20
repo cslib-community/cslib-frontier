@@ -192,12 +192,8 @@ theorem acceptProb_le_one (μ : PMF Pre) (acc : Pre → Bool) : acceptProb μ ac
 
 /-- An event with a supported witness has strictly positive acceptance probability. -/
 theorem acceptProb_pos_of_exists (μ : PMF Pre) (acc : Pre → Bool)
-    (h : ∃ s ∈ {s : Pre | acc s = true}, s ∈ μ.support) : 0 < acceptProb μ acc := by
-  obtain ⟨s, hs, hsupp⟩ := h
-  have hne : μ.toOuterMeasure {s : Pre | acc s = true} ≠ 0 := by
-    rw [Ne, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]
-    exact ⟨s, hsupp, hs⟩
-  exact ENNReal.toReal_pos hne (PMF.toOuterMeasure_ne_top μ _)
+    (h : ∃ s ∈ {s : Pre | acc s = true}, s ∈ μ.support) : 0 < acceptProb μ acc :=
+  (PMF.toOuterMeasure_toReal_pos_iff μ _).mpr h
 
 /-- Statistical closeness bounds the difference in acceptance probabilities. -/
 theorem abs_acceptProb_sub_le_of_closeTo {μ ν : PMF Pre} {acc : Pre → Bool} {ε : ℝ≥0}
@@ -509,12 +505,7 @@ theorem keyConditioned_expect_le {PK : Type*} [Fintype PK] (keyDist idealKey : P
         |(∑ pk : PK, (keyDist pk).toReal * score pk) -
           (∑ pk : PK, (idealKey pk).toReal * score pk)| := by
   classical
-  have ⟨pk₀, hpk₀G, hpk₀S⟩ := hgood
-  have hpos : 0 < Pr[keyDist, Good] :=
-    ENNReal.toReal_pos
-      ((PMF.toOuterMeasure_apply_eq_zero_iff ..).not.mpr
-        (Set.not_disjoint_iff.mpr ⟨pk₀, hpk₀S, hpk₀G⟩))
-      (PMF.toOuterMeasure_ne_top keyDist Good)
+  have hpos : 0 < Pr[keyDist, Good] := (PMF.toOuterMeasure_toReal_pos_iff keyDist Good).mpr hgood
   have hcond :
       Pr[keyDist, Good] * (∑ pk : PK, ((keyDist.filter Good hgood) pk).toReal * score pk) ≤
         ∑ pk : PK, (keyDist pk).toReal * score pk := by

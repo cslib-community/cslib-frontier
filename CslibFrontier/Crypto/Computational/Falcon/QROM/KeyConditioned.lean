@@ -287,12 +287,8 @@ theorem falcon_qrom_keyConditioned_unconditional_le
   intro simGame
   set F := keyGenPK.filter Good hgood
   set U := PMF.uniformOfFintype (Polynomial P)
-  have ⟨pk₀, hpk₀G, hpk₀S⟩ := hgood
   have hp_pos : 0 < Pr[keyGenPK, Good] :=
-    ENNReal.toReal_pos
-      ((PMF.toOuterMeasure_apply_eq_zero_iff ..).not.mpr
-        (Set.not_disjoint_iff.mpr ⟨pk₀, hpk₀S, hpk₀G⟩))
-      (Cslib.Probability.PMF.toOuterMeasure_ne_top keyGenPK Good)
+    (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff keyGenPK Good).mpr hgood
   have havg :
       Pr[F.bind fun h => mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
             (fun _ c s₂ => verify P h c s₂)] ≤
