@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
+public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Complexity.AcceptCount
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Separation
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
@@ -19,23 +21,17 @@ import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.AffineBound
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Space
@@ -76,12 +72,13 @@ rules out non-uniform advice hidden in witness or coin lengths. Setting
 * `Cslib.Complexity.MATIME_mono_of_le_mul_add`, `Cslib.Complexity.MATIME_mono_of_eventually_le`,
   `Cslib.Complexity.MATIME_two_pow_subset_MAEXP`: affine/eventual monotonicity and `2 ^ poly(n)`
   inclusion into `MAEXP`.
-* `Cslib.Complexity.DTIME_subset_MATIME`, `Cslib.Complexity.NTIME_subset_MATIME`,
-  `Cslib.Complexity.EXP_subset_MAEXP`, `Cslib.Complexity.NEXP_subset_MAEXP`,
+* `Cslib.Complexity.NTIME_subset_MATIME`, `Cslib.Complexity.DTIME_subset_MATIME`,
+  `Cslib.Complexity.NEXP_subset_MAEXP`, `Cslib.Complexity.EXP_subset_MAEXP`,
   `Cslib.Complexity.PSPACE_subset_MAEXP`, `Cslib.Complexity.MA_subset_MAEXP`,
-  `Cslib.Complexity.MAEXP_subset_EXPSPACE`: baseline inclusions.
-* `Cslib.Complexity.MA_ssubset_MAEXP`, `Cslib.Complexity.MAEXP_not_subset_MA`:
-  unconditional strict separation `MA ⊊ MAEXP` on bit strings.
+  `Cslib.Complexity.MATIME_subset_DSPACE`, `Cslib.Complexity.MAEXP_subset_EXPSPACE`:
+  baseline inclusions.
+* `Cslib.Complexity.MA_ssubset_MAEXP`: unconditional strict separation `MA ⊊ MAEXP` on bit
+  strings.
 * `Cslib.Complexity.ArthurMerlin.mem_MAEXP_of_expPadWord_mem_MA`,
   `Cslib.Complexity.padLangWith_mem_PSPACE`,
   `Cslib.Complexity.EXPSPACE_subset_MAEXP_of_PSPACE_subset_MA`: exponential padding lifting
@@ -194,42 +191,57 @@ theorem MATIME_two_pow_subset_MAEXP {h : ℕ → ℕ} (hh : PolynomiallyBounded 
   mem_MAEXP_iff.mpr ⟨k, MATIME_mono_of_eventually_le
     (hk.mono fun _ hn => Nat.pow_le_pow_right two_pos hn) hA⟩
 
-/-! ### Basic inclusions: `DTIME`, `EXP`, `PSPACE`, and `MA` inside `MAEXP` -/
+/-! ### Basic inclusions: `NTIME`, `DTIME`, `NEXP`, `EXP`, `PSPACE`, and `MA` inside `MAEXP` -/
 
-/-- `DTIME enc t ⊆ MATIME enc (fun n => t n + n)` via a verifier ignoring witness/coin blocks. -/
+/-- **`NTIME enc t ⊆ MATIME enc t`**: a nondeterministic verifier is a Merlin–Arthur verifier that
+ignores Arthur's random coins. -/
+theorem NTIME_subset_MATIME {t : ℕ → ℕ} : NTIME enc t ⊆ MATIME enc t := by
+  intro A hA
+  obtain ⟨V, c, hV, hmem⟩ := exists_verifier_of_mem_NTIME hA
+  have hproj :=
+    (ComputableInDegree.fst enc (encProd encBits encBits)).inO_one.prod
+      ((ComputableInDegree.fst encBits encBits).inO_one.comp
+        (ComputableInDegree.snd enc (encProd encBits encBits)).inO_one)
+  refine mem_MATIME_of_time_le (c := c) (K := 6) (hV.comp hproj) ?_ ?_
+  · intro a L _ u v _ _
+    dsimp only [Function.comp_apply]
+    enc_len [encMATriple]
+  · intro a L hL
+    refine ⟨fun ha => ?_, fun ha y => ?_⟩
+    · obtain ⟨w, hw, hVw⟩ := (hmem a L hL).mp ha
+      refine ⟨Cslib.BitString.ofList L w, ?_⟩
+      have hfilt : (univ.filter fun _ : Fin L → Bool =>
+          V (a, List.ofFn (Cslib.BitString.ofList L w)) = true) = univ :=
+        filter_true_of_mem fun _ _ => by rw [Cslib.BitString.ofFn_ofList hw]; exact hVw
+      dsimp only [Function.comp_apply]
+      rw [hfilt, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      omega
+    · have hVy : V (a, List.ofFn y) = false := by
+        rw [Bool.eq_false_iff]
+        intro htrue
+        exact ha ((hmem a L hL).mpr ⟨List.ofFn y, List.length_ofFn, htrue⟩)
+      have hfilt : (univ.filter fun _ : Fin L → Bool =>
+          V (a, List.ofFn y) = false) = univ :=
+        filter_true_of_mem fun _ _ => hVy
+      dsimp only [Function.comp_apply]
+      rw [hfilt, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      omega
+
+/-- `DTIME enc t ⊆ MATIME enc (fun n => t n + n)` via `DTIME ⊆ NTIME ⊆ MATIME`. -/
 theorem DTIME_subset_MATIME {t : ℕ → ℕ} :
-    DTIME enc t ⊆ MATIME enc (fun n => t n + n) := by
-  rintro A ⟨c₁, c₂, k, State, hfin, tm, htm⟩
-  have hf : ComputableInOWithOutput (indicator A) enc encBool
-      (fun a => c₁ * t (enc a).length + c₂) (fun a => c₁ * t (enc a).length + c₂ + 1) :=
-    ComputableInOWithOutput.of_bounds ⟨k, State, hfin, tm, htm⟩ 1 (fun _ => by omega)
-      (fun _ => by omega)
-      fun a => by rw [encBool_apply, List.length_singleton]; omega
-  refine mem_MATIME_of_time_le (c := 1) (K := c₁ + c₂ + 2)
-    (hf.comp (ComputableInDegree.fst enc (encProd encBits encBits)).inO_one) ?_ ?_
-  · intro a L hL u v hu hv
-    dsimp only
-    simp only [encMATriple, length_encProd, encBits_apply, hu, hv]
-    have hc1 := Nat.mul_le_mul_left c₁ (show t (enc a).length ≤
-      2 * (enc a).length + 1 + (2 * L + 1 + L) by omega)
-    have hc2 : c₂ ≤ c₂ * (2 * (enc a).length + 1 + (2 * L + 1 + L)) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-    rw [Nat.add_mul, Nat.add_mul]
-    omega
-  · intro a L _
-    exact ⟨fun ha => ⟨fun _ => false, by simp [indicator, ha]⟩, fun ha _ => by simp [indicator, ha]⟩
+    DTIME enc t ⊆ MATIME enc (fun n => t n + n) :=
+  (DTIME_subset_NTIME.trans NTIME_subset_MATIME).trans
+    (MATIME_mono_of_le_mul_add (C := 1) fun n => by omega)
+
+/-- **`NEXP ⊆ MAEXP`**: Merlin sends the nondeterministic certificate and Arthur ignores his
+random coins. -/
+theorem NEXP_subset_MAEXP : NEXP enc ⊆ MAEXP enc := fun _ hA =>
+  let ⟨k, hk⟩ := mem_NEXP_iff.mp hA
+  mem_MAEXP_iff.mpr ⟨k, NTIME_subset_MATIME hk⟩
 
 /-- **`EXP ⊆ MAEXP`.** -/
-theorem EXP_subset_MAEXP : EXP enc ⊆ MAEXP enc := fun _ hA => by
-  obtain ⟨k, hk⟩ := mem_EXP_iff.mp hA
-  refine MATIME_two_pow_subset_MAEXP (h := fun n => n ^ k + n + 1) (by fun_prop)
-    (MATIME_mono_of_eventually_le ?_ (DTIME_subset_MATIME hk))
-  refine Eventually.of_forall fun n => ?_
-  have h1 : 2 ^ n ^ k ≤ 2 ^ (n ^ k + n) := Nat.pow_le_pow_right two_pos (by omega)
-  have h2 : n ≤ 2 ^ (n ^ k + n) :=
-    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (by omega))
-  rw [pow_succ']
-  omega
+theorem EXP_subset_MAEXP : EXP enc ⊆ MAEXP enc :=
+  EXP_subset_NEXP.trans NEXP_subset_MAEXP
 
 /-- **`PSPACE ⊆ MAEXP`.** -/
 theorem PSPACE_subset_MAEXP : PSPACE enc ⊆ MAEXP enc :=
@@ -605,316 +617,137 @@ theorem EXPSPACE_subset_MAEXP_of_PSPACE_subset_MA
   let ⟨_, hk⟩ := mem_EXPSPACE_iff.mp hA
   ArthurMerlin.mem_MAEXP_of_expPadWord_mem_MA (h (padLang_mem_PSPACE hk))
 
-/-! ### `NEXP ⊆ MAEXP ⊆ EXPSPACE` and `MA ⊊ MAEXP` -/
+/-! ### `MATIME(t) ⊆ DSPACE(t)`, `MAEXP ⊆ EXPSPACE`, and `MA ⊊ MAEXP` -/
 
-/-- **`NTIME enc t ⊆ MATIME enc t`**: a nondeterministic verifier is a Merlin–Arthur verifier that
-ignores Arthur's random coins. -/
-theorem NTIME_subset_MATIME {t : ℕ → ℕ} : NTIME enc t ⊆ MATIME enc t := by
-  intro A hA
-  obtain ⟨V, c, hV, hmem⟩ := exists_verifier_of_mem_NTIME hA
-  have hproj :=
-    (ComputableInDegree.fst enc (encProd encBits encBits)).inO_one.prod
-      ((ComputableInDegree.fst encBits encBits).inO_one.comp
-        (ComputableInDegree.snd enc (encProd encBits encBits)).inO_one)
-  refine mem_MATIME_of_time_le (c := c) (K := 6) (hV.comp hproj) ?_ ?_
-  · intro a L _ u v _ _
-    dsimp only [Function.comp_apply]
-    enc_len [encMATriple]
-  · intro a L hL
-    refine ⟨fun ha => ?_, fun ha y => ?_⟩
-    · obtain ⟨w, hw, hVw⟩ := (hmem a L hL).mp ha
-      refine ⟨Cslib.BitString.ofList L w, ?_⟩
-      have hfilt : (univ.filter fun _ : Fin L → Bool =>
-          V (a, List.ofFn (Cslib.BitString.ofList L w)) = true) = univ :=
-        filter_true_of_mem fun _ _ => by rw [Cslib.BitString.ofFn_ofList hw]; exact hVw
-      dsimp only [Function.comp_apply]
-      rw [hfilt, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      omega
-    · have hVy : V (a, List.ofFn y) = false := by
-        rw [Bool.eq_false_iff]
-        intro htrue
-        exact ha ((hmem a L hL).mpr ⟨List.ofFn y, List.length_ofFn, htrue⟩)
-      have hfilt : (univ.filter fun _ : Fin L → Bool =>
-          V (a, List.ofFn y) = false) = univ :=
-        filter_true_of_mem fun _ _ => hVy
-      dsimp only [Function.comp_apply]
-      rw [hfilt, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      omega
-
-/-- **`NEXP ⊆ MAEXP`**: Merlin sends the nondeterministic certificate and Arthur ignores his
-random coins. -/
-theorem NEXP_subset_MAEXP : NEXP enc ⊆ MAEXP enc := fun _ hA =>
-  let ⟨k, hk⟩ := mem_NEXP_iff.mp hA
-  mem_MAEXP_iff.mpr ⟨k, NTIME_subset_MATIME hk⟩
-
-/-- Low `L` binary digits of `z`, padded with trailing `false` bits to exact length `L`. -/
-private def padBits (L z : ℕ) : List Bool :=
-  (z.bits ++ List.replicate L false).take L
-
-private theorem length_padBits (L z : ℕ) : (padBits L z).length = L := by
-  simp only [padBits, List.length_take, List.length_append, List.length_replicate]
-  omega
-
-private theorem lsbValue_padBits {L z : ℕ} (hz : z < 2 ^ L) :
-    Cslib.BitString.lsbValue (padBits L z) = z := by
-  have hlen : z.bits.length ≤ L := by
-    rw [Nat.size_eq_bits_len]
-    exact Nat.size_le.mpr hz
-  have htake : padBits L z = z.bits ++ List.replicate (L - z.bits.length) false := by
-    rw [padBits, List.take_append, List.take_of_length_le hlen, List.take_replicate,
-      Nat.min_eq_left (Nat.sub_le L _)]
-  rw [htake, Cslib.BitString.lsbValue_append, Cslib.BitString.lsbValue_bits,
-    Cslib.BitString.lsbValue_replicate_false, mul_zero, add_zero]
-
-private theorem padBits_lsbValue {L : ℕ} (y : Fin L → Bool) :
-    padBits L (Cslib.BitString.lsbValue (List.ofFn y)) = List.ofFn y := by
-  have hlt : Cslib.BitString.lsbValue (List.ofFn y) < 2 ^ L := by
-    simpa only [List.length_ofFn] using Cslib.BitString.lsbValue_lt (List.ofFn y)
-  exact Cslib.BitString.lsbValue_injective
-    ((length_padBits L _).trans List.length_ofFn.symm) (lsbValue_padBits hlt)
-
-private theorem countP_range_eq_card_filter (m : ℕ) (p : ℕ → Bool) :
-    (List.range m).countP p = ((Finset.range m).filter fun i => p i = true).card := by
-  induction m with
-  | zero => simp only [List.range_zero, List.countP_nil, Finset.range_zero, Finset.filter_empty,
-      Finset.card_empty]
-  | succ m ih =>
-    rw [List.range_succ, List.countP_append, List.countP_singleton, Finset.range_add_one,
-      Finset.filter_insert, ih]
-    cases hp : p m
-    · simp only [Bool.false_eq_true, ↓reduceIte, add_zero]
-    · simp only [↓reduceIte]
-      rw [Finset.card_insert_of_notMem (by
-        simp only [Finset.mem_filter, Finset.mem_range, lt_self_iff_false, false_and,
-          not_false_eq_true])]
-
-private theorem countP_range_padBits (L : ℕ) (P : List Bool → Bool) :
-    (List.range (2 ^ L)).countP (fun z => P (padBits L z)) =
-      (univ.filter fun r : Fin L → Bool => P (List.ofFn r) = true).card := by
-  rw [countP_range_eq_card_filter]
-  refine Finset.card_bij (fun i _ => Cslib.BitString.ofList L (padBits L i)) ?_ ?_ ?_
-  · intro i hi
-    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_univ, true_and] at hi ⊢
-    rw [Cslib.BitString.ofFn_ofList (length_padBits L i)]
-    exact hi.2
-  · intro i hi j hj hij
-    simp only [Finset.mem_filter, Finset.mem_range] at hi hj
-    have hEq := congrArg List.ofFn hij
-    rw [Cslib.BitString.ofFn_ofList (length_padBits L i),
-      Cslib.BitString.ofFn_ofList (length_padBits L j)] at hEq
-    rw [← lsbValue_padBits hi.1, ← lsbValue_padBits hj.1, hEq]
-  · intro r hr
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr
-    refine ⟨Cslib.BitString.lsbValue (List.ofFn r), ?_, ?_⟩
-    · simp only [Finset.mem_filter, Finset.mem_range]
-      refine ⟨by simpa only [List.length_ofFn] using Cslib.BitString.lsbValue_lt (List.ofFn r), ?_⟩
-      rwa [padBits_lsbValue r]
-    · rw [padBits_lsbValue r, Cslib.BitString.ofList_ofFn]
-
-private theorem any_range_padBits (L : ℕ) (P : List Bool → Bool) :
-    (List.range (2 ^ L)).any (fun z => P (padBits L z)) = true ↔
-      ∃ y : Fin L → Bool, P (List.ofFn y) = true := by
-  simp only [List.any_eq_true, List.mem_range]
-  constructor
-  · rintro ⟨z, _, hz⟩
-    refine ⟨Cslib.BitString.ofList L (padBits L z), ?_⟩
-    rwa [Cslib.BitString.ofFn_ofList (length_padBits L z)]
-  · rintro ⟨y, hy⟩
-    refine ⟨Cslib.BitString.lsbValue (List.ofFn y),
-      by simpa only [List.length_ofFn] using Cslib.BitString.lsbValue_lt (List.ofFn y), ?_⟩
-    rwa [padBits_lsbValue y]
-
-/-- **`MAEXP ⊆ EXPSPACE`**: enumerating Merlin's exponential witness and counting accepting random
-coins of Arthur in place via `ComputableInSpaceWithOutput.majorityWith` and `.anyWith` decides
-every language in `MAEXP` in deterministic exponential space. -/
-theorem MAEXP_subset_EXPSPACE : MAEXP enc ⊆ EXPSPACE enc := by
-  intro A hA
-  obtain ⟨k, V, c, hV, hMA⟩ := mem_MAEXP_iff.mp hA
-  let L : α → ℕ := fun a => (c + 1) * 2 ^ ((enc a).length ^ k + (enc a).length) + c
-  have hL_ge (a : α) : c * 2 ^ (enc a).length ^ k + c ≤ L a := by
-    have hpow : 2 ^ (enc a).length ^ k ≤ 2 ^ ((enc a).length ^ k + (enc a).length) :=
-      Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
-    have hmul : c * 2 ^ (enc a).length ^ k ≤ (c + 1) * 2 ^ ((enc a).length ^ k + (enc a).length) :=
-      Nat.mul_le_mul (Nat.le_succ c) hpow
-    dsimp only [L]
-    omega
+/-- **`MATIME(t) ⊆ DSPACE(t)`** for space-constructible `t` with `n ≤ t n`: enumerating Merlin's
+witness and counting Arthur's accepting coins in place via
+`ComputableInSpaceWithOutput.majorityWith` and `.anyWith` decides every language in `MATIME enc t`
+within deterministic space `O(t n)`. -/
+theorem MATIME_subset_DSPACE {t : ℕ → ℕ} (ht : SpaceConstructible t) (hn : ∀ n, n ≤ t n) :
+    MATIME enc t ⊆ DSPACE enc t := by
+  rintro A ⟨V, c, hV, hMA⟩
+  let L (a : α) : ℕ := (c + 1) * t (enc a).length + c
+  have hL_ge (a : α) : c * t (enc a).length + c ≤ L a := by dsimp only [L]; nlinarith
   have hlen_le_L (a : α) : (enc a).length ≤ L a := by
-    have h1 : (enc a).length ≤ 2 ^ (enc a).length := Nat.lt_two_pow_self.le
-    have h2 : 2 ^ (enc a).length ≤ 2 ^ ((enc a).length ^ k + (enc a).length) :=
-      Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _)
-    have h3 : 2 ^ ((enc a).length ^ k + (enc a).length) ≤
-        (c + 1) * 2 ^ ((enc a).length ^ k + (enc a).length) :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos c)
-    dsimp only [L]
-    omega
+    have := hn (enc a).length; dsimp only [L]; nlinarith
   have hlog_le_L (a : α) : Nat.log2 (enc a).length ≤ L a :=
     (Nat.log2_le_self _).trans (hlen_le_L a)
-  have hexp_le_L (a : α) : (enc a).length ^ k + (enc a).length ≤ L a := by
-    have h1 : (enc a).length ^ k + (enc a).length ≤ 2 ^ ((enc a).length ^ k + (enc a).length) :=
-      Nat.lt_two_pow_self.le
-    have h2 : 2 ^ ((enc a).length ^ k + (enc a).length) ≤
-        (c + 1) * 2 ^ ((enc a).length ^ k + (enc a).length) :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos c)
-    dsimp only [L]
-    omega
-  have hlen_nat : ComputableInSpaceWithOutput (fun a : α => (enc a).length) enc encNat L :=
-    ((ComputableInSpaceWithOutput.of_inO ComputableInOWithOutput.lengthNat).of_encIn_eq enc
-      fun a => (encBits_apply (enc a)).symm).mono_le fun a => by
-        simpa only [encBits_apply] using hlen_le_L a
-  have hexp_nat : ComputableInSpaceWithOutput (fun a : α => (enc a).length ^ k + (enc a).length)
-      enc encNat L := by
-    have _ := hlen_nat
-    space
-  have htwo_exp : ComputableInSpaceWithOutput
-      (fun a : α => 2 ^ ((enc a).length ^ k + (enc a).length)) enc encNat L :=
-    ComputableInSpaceWithOutput.budget_twoPow hexp_nat (.of_le hexp_le_L)
-  have hL_nat : ComputableInSpaceWithOutput L enc encNat L := by
-    have _ := htwo_exp
-    space [L]
-  have hL_unary : ComputableInSpaceWithOutput L enc encUnary L :=
-    ComputableInSpaceWithOutput.budget_comp
-      (ComputableInSpaceWithOutput.of_inO ComputableInOWithOutput.natToUnary) hL_nat (.refl L)
+  have ht_sp : ComputableInSpaceWithOutput (fun a : α => t (enc a).length) enc encNat L :=
+    let ⟨_, hO⟩ := ht.computableInO
+    ((ComputableInSpaceWithOutput.of_inO hO).of_encIn_eq enc fun _ => rfl).mono_le fun a => by
+      dsimp only [L]; nlinarith
+  have hL_nat : ComputableInSpaceWithOutput L enc encNat L := by space [L]
   have hm_outer : ComputableInSpaceWithOutput (fun a : α => 2 ^ L a) enc encNat L :=
     ComputableInSpaceWithOutput.budget_twoPow hL_nat (.refl L)
-  have hm_inner : ComputableInSpaceWithOutput (fun p : ℕ × α => 2 ^ L p.2) (encProd encNat enc)
-      encNat fun p => (encNat p.1).length + L p.2 :=
-    hm_outer.comp_logSpace_context (ComputableInLogSpace.snd encNat enc)
-      (.of_le fun _ => Nat.le_add_left _ _) hlog_le_L
-  let S_pair (p : ℕ × α) : ℕ := 2 * (encNat p.1).length + L p.2 + 2
-  let B_ctx (q : ℕ × (ℕ × α)) : ℕ := (encNat q.1).length + ((encNat q.2.1).length + L q.2.2)
-  have hlog_pair (p : ℕ × α) : Nat.log2 (encProd encNat enc p).length ≤ S_pair p :=
-    (log2_length_encProd_le encNat enc p).trans
-      (by have := hlog_le_L p.2; dsimp only [S_pair]; omega)
-  have hS_pair_le : (fun q : ℕ × (ℕ × α) => (encNat q.1).length + S_pair q.2) ≼ B_ctx :=
-    .of_le_linear 2 2 fun q => by dsimp only [S_pair, B_ctx]; omega
-  have hL_ctx : ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => L q.2.2)
-      (encProd encNat (encProd encNat enc)) encUnary B_ctx :=
-    (hL_unary.comp_logSpace_context (S := S_pair)
-      ((ComputableInLogSpace.snd encNat enc).comp'
-        (ComputableInLogSpace.snd encNat (encProd encNat enc)))
-      (.of_le fun q => by dsimp only [S_pair]; omega) hlog_pair).weaken hS_pair_le
-  have ha_ctx : ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => q.2.2)
-      (encProd encNat (encProd encNat enc)) enc B_ctx :=
-    ((ComputableInSpaceWithOutput.budget_id (enc := enc) (.refl _)).comp_logSpace_context
-      (S := S_pair)
-      ((ComputableInLogSpace.snd encNat enc).comp'
-        (ComputableInLogSpace.snd encNat (encProd encNat enc)))
-      (.of_le fun q => by have := hlen_le_L q.2.2; dsimp only [S_pair]; omega)
-      hlog_pair).weaken hS_pair_le
-  have hy_ctx : ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => q.2.1)
-      (encProd encNat (encProd encNat enc)) encNat B_ctx :=
-    ((ComputableInSpaceWithOutput.budget_id (enc := encNat) (.refl _)).comp_logSpace_context
-      (S := S_pair)
-      ((ComputableInLogSpace.fst encNat enc).comp'
-        (ComputableInLogSpace.snd encNat (encProd encNat enc)))
-      (.of_le fun q => by dsimp only [S_pair]; omega) hlog_pair).weaken hS_pair_le
-  have hr_ctx : ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => q.1)
-      (encProd encNat (encProd encNat enc)) encNat B_ctx :=
-    ((ComputableInLogSpace.fst encNat (encProd encNat enc)).inSpace_context
-      (.of_le fun _ => Nat.le_add_right _ _)).weaken (.of_le_linear 2 2 fun q => by
-        have h := hlog_pair q.2
-        dsimp only [S_pair, B_ctx] at h ⊢
-        omega)
-  have hpad_ctx {z : ℕ × (ℕ × α) → ℕ}
-      (hz : ComputableInSpaceWithOutput z (encProd encNat (encProd encNat enc)) encNat B_ctx) :
-      ComputableInSpaceWithOutput (fun q => padBits (L q.2.2) (z q))
-        (encProd encNat (encProd encNat enc)) encBits B_ctx := by
-    have hbits : ComputableInSpaceWithOutput (fun q => (z q).bits)
-        (encProd encNat (encProd encNat enc)) encBits B_ctx :=
-      hz.of_enc_eq fun _ => rfl
-    have hrep : ComputableInSpaceWithOutput (fun q => List.replicate (L q.2.2) false)
-        (encProd encNat (encProd encNat enc)) encBits B_ctx :=
-      ComputableInSpaceWithOutput.budget_bitsReplicate false hL_ctx
-    have happ := ComputableInSpaceWithOutput.budget_bitsAppend hbits hrep
-    exact ComputableInSpaceWithOutput.budget_comp_linear
-      (ComputableInSpaceWithOutput.of_inO ComputableInDegree.bitsTake.inO_one)
-      (ComputableInSpaceWithOutput.budget_prod happ hL_ctx)
-  have hp_inner : ComputableInSpaceWithOutput
-      (fun q : ℕ × (ℕ × α) => V (q.2.2, (padBits (L q.2.2) q.2.1, padBits (L q.2.2) q.1)))
-      (encProd encNat (encProd encNat enc)) encBool B_ctx :=
-    ComputableInSpaceWithOutput.budget_comp_linear (ComputableInSpaceWithOutput.of_inO hV)
-      (ComputableInSpaceWithOutput.budget_prod ha_ctx
-        (ComputableInSpaceWithOutput.budget_prod (hpad_ctx hy_ctx) (hpad_ctx hr_ctx)))
-  have hp_outer : ComputableInSpaceWithOutput
-      (fun p : ℕ × α => decide (2 ^ L p.2 < 2 * (List.range (2 ^ L p.2)).countP
-        fun r => V (p.2, (padBits (L p.2) p.1, padBits (L p.2) r))))
-      (encProd encNat enc) encBool fun p => (encNat p.1).length + L p.2 :=
+  let B₁ (p : ℕ × α) : ℕ := (encNat p.1).length + L p.2
+  let B₂ (q : ℕ × (ℕ × α)) : ℕ := (encNat q.1).length + B₁ q.2
+  have hctx₁ : ComputableInSpaceWithOutput.CoversContext encNat enc B₁ :=
+    .of_le fun p => Nat.add_le_add_left (hlog_le_L p.2) _
+  have hctx₂ : ComputableInSpaceWithOutput.CoversContext encNat (encProd encNat enc) B₂ :=
+    .of_le_linear 2 2 fun q => by
+      have := log2_length_encProd_le encNat enc q.2
+      have := hlog_le_L q.2.2
+      dsimp only [B₂, B₁]; omega
+  have hm_inner := ComputableInSpaceWithOutput.budget_ofInput hm_outer hctx₁
+    (.of_le fun _ => Nat.le_add_left _ _)
+  have hr_ctx := ComputableInSpaceWithOutput.budget_registers hctx₂
+  have hy_ctx := ComputableInSpaceWithOutput.budget_ofInput
+    (ComputableInSpaceWithOutput.budget_registers hctx₁) hctx₂
+    (.of_le fun _ => Nat.le_add_left _ _)
+  have hL_ctx := ComputableInSpaceWithOutput.budget_ofInput
+    (ComputableInSpaceWithOutput.budget_ofInput hL_nat hctx₁ (.of_le fun _ => Nat.le_add_left _ _))
+    hctx₂ (.of_le fun _ => Nat.le_add_left _ _)
+  have ha_ctx := ComputableInSpaceWithOutput.budget_ofInput
+    (ComputableInSpaceWithOutput.budget_ofInput
+      (ComputableInSpaceWithOutput.budget_id (enc := enc) (.of_le hlen_le_L))
+      hctx₁ (.of_le fun _ => Nat.le_add_left _ _))
+    hctx₂ (.of_le fun _ => Nat.le_add_left _ _)
+  have hlow {z : ℕ × (ℕ × α) → ℕ}
+      (hz : ComputableInSpaceWithOutput z (encProd encNat (encProd encNat enc)) encNat B₂) :
+      ComputableInSpaceWithOutput (fun q => Cslib.BitString.lowBits (L q.2.2) (z q))
+        (encProd encNat (encProd encNat enc)) encBits B₂ :=
+    ComputableInSpaceWithOutput.budget_comp_linear ComputableInSpaceWithOutput.listToBits
+      (ComputableInSpaceWithOutput.budget_lowBits hL_ctx hz
+        (.of_le fun _ => by dsimp only [B₂, B₁]; omega))
+  have hp_inner := ComputableInSpaceWithOutput.budget_comp_linear
+    (ComputableInSpaceWithOutput.of_inO hV)
+    (ComputableInSpaceWithOutput.budget_prod ha_ctx
+      (ComputableInSpaceWithOutput.budget_prod (hlow hy_ctx) (hlow hr_ctx)))
+  have hp_outer : ComputableInSpaceWithOutput _ (encProd encNat enc) encBool B₁ :=
     (hm_inner.majorityWith hp_inner).weaken (.of_le_linear 3 2 fun p => by
-      have h := hlog_pair p
-      dsimp only [S_pair] at h
-      omega)
+      have := log2_length_encProd_le encNat enc p; have := hlog_le_L p.2; dsimp only [B₁]; omega)
   have hf := hm_outer.anyWith hp_outer
   have hdec : A = {a | (List.range (2 ^ L a)).any (fun y =>
       decide (2 ^ L a < 2 * (List.range (2 ^ L a)).countP
-        fun r => V (a, (padBits (L a) y, padBits (L a) r)))) = true} := by
+        fun r => V (a, (Cslib.BitString.lowBits (L a) y,
+          Cslib.BitString.lowBits (L a) r)))) = true} := by
     ext a
-    simp only [Set.mem_ofPred_eq]
-    rw [any_range_padBits (L a) (fun u =>
-      decide (2 ^ L a < 2 * (List.range (2 ^ L a)).countP
-        fun r => V (a, (u, padBits (L a) r))))]
-    have hcount (y : Fin (L a) → Bool) :
-        (List.range (2 ^ L a)).countP (fun r => V (a, (List.ofFn y, padBits (L a) r))) =
-          (univ.filter fun r : Fin (L a) → Bool =>
-            V (a, (List.ofFn y, List.ofFn r)) = true).card :=
-      countP_range_padBits (L a) fun v => V (a, (List.ofFn y, v))
-    simp only [decide_eq_true_eq, hcount]
+    have hcount (u : List Bool) :
+        (List.range (2 ^ L a)).countP (fun r => V (a, (u, Cslib.BitString.lowBits (L a) r))) =
+          (univ.filter fun r : Fin (L a) → Bool => V (a, (u, List.ofFn r)) = true).card := by
+      rw [List.countP_range_eq_card_filter]
+      exact Finset.card_equiv (Cslib.BitString.equivFin (L a)).symm fun j => by
+        simp only [mem_filter, mem_univ, true_and, Cslib.BitString.lowBits_eq_ofFn_equivFin_symm]
+    simp only [Set.mem_ofPred_eq, List.any_eq_true, List.mem_range, decide_eq_true_eq, hcount]
     constructor
     · intro ha
       obtain ⟨y, hy⟩ := (hMA a (L a) (hL_ge a)).1 ha
+      refine ⟨Cslib.BitString.lsbValue (List.ofFn y),
+        by simpa only [List.length_ofFn] using Cslib.BitString.lsbValue_lt (List.ofFn y), ?_⟩
+      rw [show Cslib.BitString.lowBits (L a) (Cslib.BitString.lsbValue (List.ofFn y)) =
+        List.ofFn y by simpa only [List.length_ofFn] using
+          Cslib.BitString.lowBits_lsbValue (List.ofFn y)]
       have hpos : 0 < 2 ^ L a := Nat.two_pow_pos _
-      exact ⟨y, by omega⟩
-    · rintro ⟨y, hy⟩
+      omega
+    · rintro ⟨y, hy_lt, hy⟩
       by_contra ha
-      have hrej := (hMA a (L a) (hL_ge a)).2 ha y
-      have hpart : (univ.filter fun r : Fin (L a) → Bool =>
-          V (a, (List.ofFn y, List.ofFn r)) = true).card +
-          (univ.filter fun r : Fin (L a) → Bool =>
-          V (a, (List.ofFn y, List.ofFn r)) = false).card = 2 ^ L a := by
-        have hdisj : Disjoint
-            (univ.filter fun r : Fin (L a) → Bool => V (a, (List.ofFn y, List.ofFn r)) = true)
-            (univ.filter fun r : Fin (L a) → Bool =>
-              V (a, (List.ofFn y, List.ofFn r)) = false) := by
-          rw [Finset.disjoint_filter]
-          intro _ _ h1 h2
-          rw [h1] at h2
-          exact Bool.noConfusion h2
-        have hunion :
-            (univ.filter fun r : Fin (L a) → Bool => V (a, (List.ofFn y, List.ofFn r)) = true) ∪
-            (univ.filter fun r : Fin (L a) → Bool => V (a, (List.ofFn y, List.ofFn r)) = false) =
-            univ := by
-          ext r
-          simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-          cases V (a, (List.ofFn y, List.ofFn r)) <;> simp only [or_true, true_or]
-        rw [← Finset.card_union_of_disjoint hdisj, hunion, card_univ, Fintype.card_fun,
-          Fintype.card_bool, Fintype.card_fin]
+      set w : Fin (L a) → Bool := (Cslib.BitString.equivFin (L a)).symm ⟨y, hy_lt⟩
+      rw [show Cslib.BitString.lowBits (L a) y = List.ofFn w from
+        Cslib.BitString.lowBits_eq_ofFn_equivFin_symm (L a) ⟨y, hy_lt⟩] at hy
+      have hrej := (hMA a (L a) (hL_ge a)).2 ha w
+      have hpart := acceptCount_add_card_filter_eq_false
+        (V := fun p : α × List Bool => V (p.1, (List.ofFn w, p.2))) (a := a) (n := L a)
+      dsimp only [acceptCount] at hpart
       omega
   rw [hdec]
-  refine DSPACE_two_pow_subset_EXPSPACE (h := fun n => n ^ k + n) (by fun_prop)
-    (DSPACE_mono_of_le_mul_add (C := 2 * (c + 1) + 2 * c) (fun n => by
-      have h1 : 1 ≤ 2 ^ (n ^ k + n) := Nat.one_le_two_pow
-      nlinarith)
-      (setOf_mem_DSPACE_of_computableInSpace hf
-        (s := fun n => 2 * ((c + 1) * 2 ^ (n ^ k + n) + c)) fun a => by
-          have := hlog_le_L a
-          dsimp only [L] at this ⊢
-          omega))
+  exact DSPACE_mono_of_le_mul_add (C := 2 * (c + 1) + 2 * c) (fun n => by nlinarith)
+    (setOf_mem_DSPACE_of_computableInSpace hf (s := fun n => 2 * ((c + 1) * t n + c)) fun a => by
+      have := hlog_le_L a; dsimp only [L] at this ⊢; omega)
 
-/-- **`MAEXP ⊄ MA`**: exponential Merlin–Arthur is not contained in polynomial Merlin–Arthur on
-bit strings. If `MAEXP ⊆ MA`, then `PSPACE ⊆ MAEXP ⊆ MA`, so exponential padding
-(`Cslib.Complexity.EXPSPACE_subset_MAEXP_of_PSPACE_subset_MA`) yields
-`EXPSPACE ⊆ MAEXP ⊆ MA ⊆ Σ₂ᵖ ⊆ PSPACE`, contradicting `Cslib.Complexity.PSPACE_ssubset_EXPSPACE`
-[BuhrmanFortnowThierauf1998]. -/
-theorem MAEXP_not_subset_MA : ¬ (MAEXP encBits ⊆ MA encBits) := by
-  intro hsub
-  have hMA_PSPACE : MA encBits ⊆ PSPACE encBits :=
-    MA_subset_SigmaP_two.trans (SigmaP_subset_PSPACE 2)
-  have hPSPACE_MA : PSPACE encBits ⊆ MA encBits := PSPACE_subset_MAEXP.trans hsub
-  exact PSPACE_ssubset_EXPSPACE.2
-    ((EXPSPACE_subset_MAEXP_of_PSPACE_subset_MA hPSPACE_MA).trans (hsub.trans hMA_PSPACE))
+/-- **`MAEXP ⊆ EXPSPACE`**: exponential Merlin–Arthur time is contained in deterministic
+exponential space, by `Cslib.Complexity.MATIME_subset_DSPACE`. -/
+theorem MAEXP_subset_EXPSPACE : MAEXP enc ⊆ EXPSPACE enc := by
+  intro A hA
+  obtain ⟨k, hk⟩ := mem_MAEXP_iff.mp hA
+  let s (n : ℕ) : ℕ := 2 ^ (n ^ k + n)
+  have hsc : SpaceConstructible s := by
+    have hlen : ComputableInSpaceWithOutput (fun x : List Bool => x.length)
+        encBits encNat fun x => s x.length :=
+      (ComputableInSpaceWithOutput.of_inO ComputableInOWithOutput.lengthNat).mono_le fun x =>
+        Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _))
+    have hexp : ComputableInSpaceWithOutput (fun x : List Bool => x.length ^ k + x.length)
+        encBits encNat fun x => s x.length := by space
+    obtain ⟨T, hO⟩ := (ComputableInSpaceWithOutput.budget_twoPow hexp
+      (.of_le fun x => Nat.lt_two_pow_self.le)).exists_inO
+    exact SpaceConstructible.of_computableInO (s := s) 1 hO fun x => by dsimp only [s]; omega
+  exact DSPACE_two_pow_subset_EXPSPACE (h := fun n => n ^ k + n) (by fun_prop)
+    (MATIME_subset_DSPACE hsc (fun n => Nat.lt_two_pow_self.le.trans
+      (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _)))
+      (MATIME_mono_of_le_mul_add (t₂ := s) (C := 1) (fun n =>
+        (Nat.pow_le_pow_right two_pos (Nat.le_add_right (n ^ k) n)).trans
+          (by dsimp only [s]; omega)) hk))
 
 /-- **`MA ⊊ MAEXP`**: polynomial Merlin–Arthur is strictly contained in exponential Merlin–Arthur
-on bit strings [BuhrmanFortnowThierauf1998]. -/
+on bit strings. If `MAEXP ⊆ MA`, then `PSPACE ⊆ MAEXP ⊆ MA`, so the exponential padding lemma
+(`Cslib.Complexity.EXPSPACE_subset_MAEXP_of_PSPACE_subset_MA`) [BuhrmanFortnowThierauf1998] gives
+`EXPSPACE ⊆ MAEXP ⊆ MA ⊆ Σ₂ᵖ ⊆ PSPACE`, contradicting `Cslib.Complexity.PSPACE_ssubset_EXPSPACE`. -/
 theorem MA_ssubset_MAEXP : MA encBits ⊂ MAEXP encBits :=
-  MA_subset_MAEXP.ssubset_of_ne fun h => MAEXP_not_subset_MA h.symm.subset
+  MA_subset_MAEXP.ssubset_of_ne fun h => by
+    have hsub : MAEXP encBits ⊆ MA encBits := h.symm.subset
+    have hMA_PSPACE : MA encBits ⊆ PSPACE encBits :=
+      MA_subset_SigmaP_two.trans (SigmaP_subset_PSPACE 2)
+    exact PSPACE_ssubset_EXPSPACE.2
+      ((EXPSPACE_subset_MAEXP_of_PSPACE_subset_MA (PSPACE_subset_MAEXP.trans hsub)).trans
+        (hsub.trans hMA_PSPACE))
 
 end Cslib.Complexity

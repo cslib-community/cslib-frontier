@@ -42,8 +42,6 @@ every logarithmic-space, polynomial-time auxiliary pushdown automaton (`Cslib.Co
 * `Cslib.Circuits.Boolean.LogCFL_subset_LUniformNC_two`: **`LogCFL ⊆ L`-uniform `NC²`**
   [Ruzzo1980], [Venkateswaran1991].
 * `Cslib.Circuits.Boolean.LogCFL_subset_P_inter_PolyL`: **`LogCFL ⊆ P ∩ PolyL`**.
-* `Cslib.Complexity.LogCFL_subset_P`, `Cslib.Complexity.LogCFL_subset_PolyL`:
-  **`LogCFL ⊆ P`** and **`LogCFL ⊆ PolyL`**.
 * `Cslib.Circuits.Boolean.LogCFL_ssubset_PolyL`: **`LogCFL ⊊ PolyL`**.
 * `Cslib.Circuits.Boolean.LogCFL_ssubset_DSPACE_id`: **`LogCFL ⊊ DSPACE(n)`**.
 * `Cslib.Circuits.Boolean.LogCFL_ssubset_PSPACE`: **`LogCFL ⊊ PSPACE`**.
@@ -538,21 +536,3 @@ theorem LogCFL_ssubset_PSPACE : LogCFL encBits ⊂ PSPACE encBits :=
 end MainTheorems
 
 end Cslib.Circuits.Boolean
-
-namespace Cslib.Complexity
-
-open _root_.Turing.MultiTapeTM
-
-/-- **`LogCFL ⊆ P`** ([Sudborough][Sudborough1978], [Ruzzo][Ruzzo1980],
-[Venkateswaran][Venkateswaran1991]): projection of
-`Cslib.Circuits.Boolean.LogCFL_subset_P_inter_PolyL` onto deterministic polynomial time. -/
-theorem LogCFL_subset_P : LogCFL encBits ⊆ P encBits :=
-  Cslib.Circuits.Boolean.LogCFL_subset_P_inter_PolyL.trans Set.inter_subset_left
-
-/-- **`LogCFL ⊆ PolyL`** ([Sudborough][Sudborough1978], [Ruzzo][Ruzzo1980],
-[Venkateswaran][Venkateswaran1991]): projection of
-`Cslib.Circuits.Boolean.LogCFL_subset_P_inter_PolyL` onto deterministic polylogarithmic space. -/
-theorem LogCFL_subset_PolyL : LogCFL encBits ⊆ PolyL encBits :=
-  Cslib.Circuits.Boolean.LogCFL_subset_P_inter_PolyL.trans Set.inter_subset_right
-
-end Cslib.Complexity

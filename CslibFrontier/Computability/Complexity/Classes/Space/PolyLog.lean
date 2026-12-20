@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
+public import CslibFrontier.Computability.Complexity.Classes.NQuasiP
 public import CslibFrontier.Computability.Complexity.Classes.QuasiP
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
@@ -39,6 +41,7 @@ bound `c * Nat.log2 n ^ k + c` is eventually dominated by `n + 1`.
   inclusions of `DSPACE (log₂ n ^ k)` and `L` into `PolyL`.
 * `Cslib.Complexity.PolyL_subset_DSPACE_id`, `Cslib.Complexity.PolyL_subset_PSPACE`:
   `PolyL ⊆ DSPACE (n) ⊆ PSPACE`.
+* `Cslib.Complexity.DSPACE_id_subset_E`: linear space is contained in `E`.
 * `Cslib.Complexity.PolyL_subset_QP`, `Cslib.Complexity.PolyL_subset_NQuasiP`,
   `Cslib.Complexity.PolyL_subset_E`: `PolyL ⊆ QP ⊆ NQuasiP` and `PolyL ⊆ E`.
 * `Cslib.Complexity.PolyL_ssubset_DSPACE_id`, `Cslib.Complexity.PolyL_ssubset_PSPACE`:
@@ -165,16 +168,27 @@ quasi-polynomial time via `PolyL ⊆ QP ⊆ NQuasiP`. -/
 theorem PolyL_subset_NQuasiP : PolyL enc ⊆ NQuasiP enc :=
   PolyL_subset_QP.trans QP_subset_NQuasiP
 
-/-- **`PolyL ⊆ E`**: deterministic polylogarithmic space is contained in deterministic linear
-exponential time `E`, via `PolyL ⊆ QP ⊆ DTIME (2 ^ n) ⊆ E`. -/
-theorem PolyL_subset_E : PolyL enc ⊆ E enc := by
+/-- **`DSPACE (n) ⊆ E`**: linear space is contained in deterministic linear exponential time by
+configuration counting (`Cslib.Complexity.exists_mem_DTIME_of_mem_DSPACE`) [AroraBarak09]. -/
+theorem DSPACE_id_subset_E : DSPACE enc id ⊆ E enc := by
   intro A hA
-  obtain ⟨d, hd⟩ := mem_QP_iff.mp (PolyL_subset_QP hA)
-  refine mem_E_iff.mpr ⟨1, DTIME_mono_of_eventually_le ?_ hd⟩
-  filter_upwards [(Nat.tendsto_log_atTop one_lt_two).eventually
-      (Nat.eventually_mul_add_one_pow_le_pow 1 d one_lt_two),
-    eventually_ge_atTop 1] with n hn h1
-  rw [one_mul] at hn ⊢
-  exact Nat.pow_le_pow_right two_pos (hn.trans (Nat.pow_log_le_self 2 (by omega)))
+  obtain ⟨c, hc⟩ := exists_mem_DTIME_of_mem_DSPACE hA
+  refine mem_E_iff.mpr ⟨c + 2, DTIME_mono_of_eventually_le ?_ hc⟩
+  filter_upwards [eventually_ge_atTop 2] with n hn
+  have h1 : n + 2 ≤ 2 ^ (2 * n) := by
+    have hlt : n < 2 ^ n := Nat.lt_two_pow_self
+    have h2 : 2 ≤ 2 ^ n := by
+      calc 2 = 2 ^ 1 := rfl
+        _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos (by omega)
+    rw [two_mul, pow_add]
+    nlinarith
+  calc (n + 2) * 2 ^ (c * n)
+      ≤ 2 ^ (2 * n) * 2 ^ (c * n) := Nat.mul_le_mul_right _ h1
+    _ = 2 ^ ((c + 2) * n) := by rw [← pow_add]; congr 1; ring
+
+/-- **`PolyL ⊆ E`**: deterministic polylogarithmic space is contained in deterministic linear
+exponential time `E`, via `PolyL ⊆ DSPACE (n) ⊆ E`. -/
+theorem PolyL_subset_E : PolyL enc ⊆ E enc :=
+  PolyL_subset_DSPACE_id.trans DSPACE_id_subset_E
 
 end Cslib.Complexity

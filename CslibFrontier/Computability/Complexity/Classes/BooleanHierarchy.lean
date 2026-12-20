@@ -29,7 +29,7 @@ NP and level two is DP. This is the difference-hierarchy presentation of the Boo
 
 ## Main results
 
-* `BH_one`, `BH_two`, `DP_eq_BH_two`, `coBH_one`, `coBH_two`: the first two levels of `BH` and
+* `BH_one`, `BH_two`, `coBH_one`, `coBH_two`: the first two levels of `BH` and
   `coBH` are `NP`/`DP` and `coNP`/`coDP`.
 * `DP_subset_BooleanHierarchy`, `coNP_subset_BooleanHierarchy`: `DP ⊆ BooleanHierarchy` and
   `coNP ⊆ BooleanHierarchy`.
@@ -239,10 +239,6 @@ theorem BH_two : BH enc 2 = DP enc := by
   ext A
   change (∃ B ∈ NP enc, ∃ D ∈ differenceHierarchy (NP enc) 1, A = B \ D) ↔ _
   rw [differenceHierarchy_one, mem_DP_iff_diff]
-
-/-- `DP` coincides with the second level `BH enc 2` of the Boolean hierarchy
-[Cai et al.][CaiEtAl1988]. -/
-theorem DP_eq_BH_two : DP enc = BH enc 2 := BH_two.symm
 
 /-- **`DP ⊆ BooleanHierarchy`**: `DP` is the second level of the Boolean hierarchy
 [Cai et al.][CaiEtAl1988]. -/
