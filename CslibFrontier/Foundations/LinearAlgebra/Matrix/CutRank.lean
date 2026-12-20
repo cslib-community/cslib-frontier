@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import Mathlib.Data.Set.Card
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.SumRing
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Symmetric
 
 /-!
 # Block ranks and cut ranks
@@ -94,6 +92,17 @@ theorem span_range_row_submatrix_eq_map (S : Set m) {T T' : Set n} (h : T' ⊆ T
   rw [Submodule.map_span, ← range_comp]
   rfl
 
+/-- The row space of a block over a union of row sets is the supremum of the two row spaces. -/
+theorem span_range_row_submatrix_union_left (S₁ S₂ : Set m) (T : Set n) :
+    span K (range (M.submatrix ((↑) : ↥(S₁ ∪ S₂) → m) ((↑) : T → n)).row) =
+      span K (range (M.submatrix ((↑) : S₁ → m) ((↑) : T → n)).row) ⊔
+        span K (range (M.submatrix ((↑) : S₂ → m) ((↑) : T → n)).row) := by
+  rw [← span_union]
+  exact congrArg (span K) <| Set.ext fun _ =>
+    ⟨fun ⟨⟨i, h⟩, e⟩ => h.imp (⟨⟨i, ·⟩, e⟩) (⟨⟨i, ·⟩, e⟩),
+     fun h => h.elim (fun ⟨i, e⟩ => ⟨⟨i, .inl i.property⟩, e⟩)
+       (fun ⟨i, e⟩ => ⟨⟨i, .inr i.property⟩, e⟩)⟩
+
 /-- Deleting columns does not increase the rank of a block. -/
 theorem blockRank_mono_right [Finite n] (S : Set m) {T T' : Set n} (h : T' ⊆ T) :
     M.blockRank S T' ≤ M.blockRank S T := by
@@ -118,11 +127,8 @@ theorem blockRank_le_ncard [Finite m] (S : Set m) (T : Set n) : M.blockRank S T 
 
 private theorem blockRank_union_left_le [Finite n] (S₁ S₂ : Set m) (T : Set n) :
     M.blockRank (S₁ ∪ S₂) T ≤ M.blockRank S₁ T + M.blockRank S₂ T := by
-  refine (Submodule.finrank_mono (span_le.mpr ?_)).trans
-    (Submodule.finrank_add_le_finrank_add_finrank _ _)
-  rintro _ ⟨⟨i, hi⟩, rfl⟩
-  exact hi.elim (fun h => mem_sup_left (subset_span ⟨⟨i, h⟩, rfl⟩))
-    fun h => mem_sup_right (subset_span ⟨⟨i, h⟩, rfl⟩)
+  rw [blockRank, blockRank, blockRank, M.span_range_row_submatrix_union_left S₁ S₂ T]
+  exact Submodule.finrank_add_le_finrank_add_finrank _ _
 
 /-- Deleting the rows outside `S'` lowers the rank of a block by at most their number. -/
 theorem blockRank_le_add_ncard_sdiff [Finite m] [Finite n] {S S' : Set m} (T : Set n) :

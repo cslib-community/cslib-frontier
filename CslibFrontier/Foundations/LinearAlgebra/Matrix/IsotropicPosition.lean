@@ -13,14 +13,10 @@ public import Mathlib.Order.Filter.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.LinearAlgebra.Matrix.Nondegenerate
-import Mathlib.LinearAlgebra.Matrix.Polynomial
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Separation.Basic
 
 /-!
 # Approximate isotropic position

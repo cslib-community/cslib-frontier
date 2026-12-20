@@ -11,10 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Analysis.RCLike.Basic
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.Order.Star.Rat
 import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.LinearAlgebra.Matrix.PosDef
 
 /-!
 # Rigidity of Hadamard and Sylvester–Hadamard matrices

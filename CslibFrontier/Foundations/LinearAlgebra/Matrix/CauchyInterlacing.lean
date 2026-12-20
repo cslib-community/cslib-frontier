@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.Matrix.Spectrum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 import Mathlib.Tactic.Linarith
 
 /-!

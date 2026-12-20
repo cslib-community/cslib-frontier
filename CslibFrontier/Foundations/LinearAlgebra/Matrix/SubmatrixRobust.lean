@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Finsupp.LinearCombination
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
 
 /-!
 # Submatrix-robust matrices

@@ -17,10 +17,6 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Rat.BigOperators
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -176,13 +172,18 @@ private theorem kkt_stationarity_on_simplex {V : Type*} [Fintype V]
     · rw [le_antisymm (hle hi) (hle hj)]
   simp only [dotProduct, hterm, ← Finset.sum_mul, hx1, one_mul]
 
-private theorem exists_nat_dotProduct_lt_zero_of_isSymm_fin {V : Type*} [Fintype V]
-    {B : ℕ} {M : Matrix V V ℤ} (hSymm : M.IsSymm) (hB : ∀ i j, |M i j| ≤ (B : ℤ))
+/-- If a symmetric integer matrix `M` has a nonnegative real vector with negative quadratic form,
+then it has a nonnegative integer vector `p` with `p ⬝ᵥ M *ᵥ p < 0` and entries bounded by
+`Nat.factorial (Fintype.card V) * (Fintype.card V * (max B 1) ^ 2 + 1) ^ Fintype.card V`, where
+`B` bounds `|M i j|`. (The KKT + `Matrix.exists_int_nonneg_mulVec_eq` proof and this explicit
+bound are this library's formulation, not verified against [MurtyKabadi1987].) -/
+theorem exists_nat_dotProduct_lt_zero_of_isSymm {V : Type*} [Fintype V] {B : ℕ} {M : Matrix V V ℤ}
+    (hSymm : M.IsSymm) (hB : ∀ i j, |M i j| ≤ (B : ℤ))
     (hnc : ¬ (M.map (Int.cast : ℤ → ℝ)).IsCopositive) :
     ∃ p : V → ℕ,
-      (∀ i, p i ≤
+      (∀ v, p v ≤
           Nat.factorial (Fintype.card V) * (Fintype.card V * (max B 1) ^ 2 + 1) ^ Fintype.card V) ∧
-        (fun i => (p i : ℤ)) ⬝ᵥ (M *ᵥ fun i => (p i : ℤ)) < 0 := by
+        (fun v => (p v : ℤ)) ⬝ᵥ (M *ᵥ fun v => (p v : ℤ)) < 0 := by
   classical
   obtain ⟨y₀, hy₀_neg⟩ :=
     (exists_nonneg_dotProduct_lt_zero_iff_stdSimplex (M.map (Int.cast : ℤ → ℝ))).1 (by
@@ -237,21 +238,6 @@ private theorem exists_nat_dotProduct_lt_zero_of_isSymm_fin {V : Type*} [Fintype
         pS ⬝ᵥ (M.submatrix Subtype.val Subtype.val *ᵥ pS) by
       simp only [dotProduct, mulVec, hsum, submatrix_apply, mul_comm (M _ _)], hAp]
     simpa [dotProduct, ← Finset.sum_mul] using mul_neg_of_pos_of_neg hpos (neg_lt_zero.2 hd_pos)
-
-/-- If a symmetric integer matrix `M` has a nonnegative real vector with negative quadratic form,
-then it has a nonnegative integer vector `p` with `p ⬝ᵥ M *ᵥ p < 0` and entries bounded by
-`Nat.factorial (Fintype.card V) * (Fintype.card V * (max B 1) ^ 2 + 1) ^ Fintype.card V`, where
-`B` bounds `|M i j|`. (The KKT + `Matrix.exists_int_nonneg_mulVec_eq` proof and this explicit
-bound are this library's formulation, not verified against [MurtyKabadi1987].) -/
-theorem exists_nat_dotProduct_lt_zero_of_isSymm {V : Type*} [Fintype V] {B : ℕ} {M : Matrix V V ℤ}
-    (hSymm : M.IsSymm) (hB : ∀ i j, |M i j| ≤ (B : ℤ))
-    (hnc : ¬ (M.map (Int.cast : ℤ → ℝ)).IsCopositive) :
-    ∃ p : V → ℕ,
-      (∀ v, p v ≤
-          Nat.factorial (Fintype.card V) * (Fintype.card V * (max B 1) ^ 2 + 1) ^ Fintype.card V) ∧
-        (fun v => (p v : ℤ)) ⬝ᵥ (M *ᵥ fun v => (p v : ℤ)) < 0 := by
-  classical
-  exact exists_nat_dotProduct_lt_zero_of_isSymm_fin hSymm hB hnc
 
 /-- For a symmetric integer matrix, copositivity over `ℝ` coincides with nonnegativity on all
 nonnegative integer vectors. -/

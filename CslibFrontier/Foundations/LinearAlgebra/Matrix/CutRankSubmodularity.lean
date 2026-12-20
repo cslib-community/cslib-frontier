@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Cut-Rank Submodularity, Ground-Set Caps, and Bipartite Matroid Connectivity
@@ -90,14 +89,6 @@ private theorem blockRowSpan_mono_left (M : Matrix m n K) {A B : Set m} (T : Set
     (h : A ⊆ B) : blockRowSpan M A T ≤ blockRowSpan M B T :=
   span_mono fun _ ⟨i, hi⟩ => ⟨⟨i, h i.property⟩, hi⟩
 
-private theorem blockRowSpan_union_left (M : Matrix m n K) (S₁ S₂ : Set m) (T : Set n) :
-    blockRowSpan M (S₁ ∪ S₂) T = blockRowSpan M S₁ T ⊔ blockRowSpan M S₂ T := by
-  rw [blockRowSpan, ← span_union]
-  exact congrArg (span K) <| Set.ext fun _ =>
-    ⟨fun ⟨⟨i, h⟩, e⟩ => h.imp (⟨⟨i, ·⟩, e⟩) (⟨⟨i, ·⟩, e⟩),
-     fun h => h.elim (fun ⟨i, e⟩ => ⟨⟨i, .inl i.property⟩, e⟩)
-       (fun ⟨i, e⟩ => ⟨⟨i, .inr i.property⟩, e⟩)⟩
-
 private theorem blockRank_add_finrank_blockColKer [Finite n] (M : Matrix m n K)
     (S : Set m) {T' T : Set n} (h : T' ⊆ T) :
     M.blockRank S T' + finrank K (blockColKer M S h) = M.blockRank S T := by
@@ -132,7 +123,7 @@ theorem blockRank_union_inter_add_inter_union_le [Finite n] (M : Matrix m n K)
   have h1 := blockRank_add_finrank_blockColKer M S₁ (inter_subset_left : T₁ ∩ T₂ ⊆ T₁)
   have h2 := blockRank_add_finrank_blockColKer M S₂ (inter_subset_right : T₁ ∩ T₂ ⊆ T₂)
   have h0 := blockRank_add_finrank_blockColKer M (S₁ ∩ S₂) hI0
-  have hgr := blockRowSpan_union_left M S₁ S₂ (T₁ ∩ T₂) ▸
+  have hgr := M.span_range_row_submatrix_union_left S₁ S₂ (T₁ ∩ T₂) ▸
     Submodule.finrank_sup_add_finrank_inf_eq
       (blockRowSpan M S₁ (T₁ ∩ T₂)) (blockRowSpan M S₂ (T₁ ∩ T₂))
   have hle := Submodule.finrank_mono <| le_inf
@@ -265,7 +256,8 @@ theorem cutRank_fromBlocks_zero [Finite m] [Finite n] (B : Matrix m n K) (C : Ma
     (Set.disjoint_left.mpr fun _ ⟨_, _, h1⟩ ⟨_, _, h2⟩ => by cases h1.trans h2.symm) h0₁ h0₂
   have hsup :=
     Submodule.finrank_add_le_finrank_add_finrank (blockRowSpan M S₁ Aᶜ) (blockRowSpan M S₂ Aᶜ)
-  rwa [← blockRowSpan_union_left, ← hA, ← blockRank, ← blockRank, ← blockRank, hB, hC] at hsup
+  rwa [← M.span_range_row_submatrix_union_left, ← hA, ← blockRank, ← blockRank, ← blockRank,
+    hB, hC] at hsup
 
 /-- Column-space rank of a subset `S` of columns of `H : Matrix m n K`. -/
 noncomputable def colRank (H : Matrix m n K) (S : Set n) : ℕ :=
