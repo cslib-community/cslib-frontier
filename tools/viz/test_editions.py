@@ -237,6 +237,17 @@ class EditionsHelperTests(unittest.TestCase):
                 '/-- Multi-line docstring with an English "wrapped\n'
                 'quotation" ending on the closing line before -/\n'
                 "theorem quote_doc_theorem (n : Nat) : n = n := rfl\n"
+                "\n"
+                "/-- Single-line or-pattern equation-compiler arms. -/\n"
+                "def or_pat_def : Nat → Nat\n"
+                "  | 0 | 1 | 2 => 0\n"
+                "  | k + 1 => k\n"
+                "\n"
+                "/-- Multi-line or-pattern equation-compiler arms. -/\n"
+                "def multiline_or_pat_def : Nat → Nat\n"
+                "  | 0 | 1\n"
+                "  | 2 | 3 => 0\n"
+                "  | k + 1 => k\n"
                 "end Cslib.Graph\n",
                 encoding="utf-8",
             )
@@ -253,6 +264,8 @@ class EditionsHelperTests(unittest.TestCase):
                 (mod, "Cslib.Graph.abs_eq_arm_bound"),
                 (mod, "Cslib.Graph.abs_spaced_eq_arm"),
                 (mod, "Cslib.Graph.quote_doc_theorem"),
+                (mod, "Cslib.Graph.or_pat_def"),
+                (mod, "Cslib.Graph.multiline_or_pat_def"),
             ]
             sigs = editions.extract_decl_sigs(
                 repo, lib, pairs, max_sig_chars=300, include_doc=True,
@@ -307,6 +320,17 @@ class EditionsHelperTests(unittest.TestCase):
             line, sig, _ = sigs[f"{mod}:Cslib.Graph.abs_spaced_eq_arm"]
             self.assertIn("| n | ≤ n", sig)
             self.assertNotIn("| 0 =>", sig)
+
+            # Single-line and multi-line Lean 4 or-pattern arms must stop cleanly before the arms.
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.or_pat_def"]
+            self.assertEqual(sig, "def or_pat_def : Nat → Nat")
+            self.assertNotIn("=>", sig)
+            self.assertNotIn("| 0", sig)
+
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.multiline_or_pat_def"]
+            self.assertEqual(sig, "def multiline_or_pat_def : Nat → Nat")
+            self.assertNotIn("=>", sig)
+            self.assertNotIn("| 2", sig)
 
             # Simulate `api-docs.db` pointing at a `/-- ... -/` line whose closing line has an
             # odd number of `"` prose quotation marks before `-/`.
@@ -370,6 +394,36 @@ class EditionsHelperTests(unittest.TestCase):
                 "Cslib.Crypto.GenericGroup.babyStepGiantStep_sqrt",
                 "babyStepGiantStep_sqrt",
                 ("/--",),
+            ),
+            (
+                "CslibFrontier/Computability/Languages/StarHeight.lean",
+                "RegularExpression.starHeight",
+                "def starHeight : RegularExpression α → ℕ",
+                ("| .zero", "=>"),
+            ),
+            (
+                "CslibFrontier/Computability/Circuit/Boolean/Formula/PatersonZwick/Potential.lean",
+                "Cslib.Circuits.Boolean.PatersonZwick.tw_pos_of_two_le_leafCount",
+                "1 ≤ tw F",
+                ("| .var", "=>", "simp"),
+            ),
+            (
+                "CslibFrontier/Crypto/Protocols/CompositeSig/Spec.lean",
+                "Cslib.Crypto.CompositeSig.Algorithm.mldsaLevel",
+                "def mldsaLevel : Algorithm → MLDSA.FIPS204.Level",
+                ("| .mlDSA44", "=>"),
+            ),
+            (
+                "CslibFrontier/Computability/Distributed/Raft/Defs.lean",
+                "Cslib.Distributed.Raft.RaftAction.target?",
+                "def RaftAction.target?",
+                ("| .startElection", "=>"),
+            ),
+            (
+                "CslibFrontier/Algorithms/Lean/Query/Select/SecondMin/Tournament.lean",
+                "Cslib.Query.findSecondMin",
+                "def findSecondMin : List α → FreeM (LEQuery α) (Option α)",
+                ("| []", "=>"),
             ),
         ]
         present = [t for t in targets if (REPO_ROOT / t[0]).is_file()]

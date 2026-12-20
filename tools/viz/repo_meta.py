@@ -1411,8 +1411,16 @@ def _advance_to_decl_line(lines: list[str], start_idx: int) -> int:
     return start_idx
 
 
+_NON_PAT_TWO = (":=", "->", "<-", "<=", ">=", "!=", "==", "&&", "||", "|>")
+_NON_PAT_ONE = frozenset("=<>≤≥≠↔→←∧∨∈∉⊆⊂∀∃")
+
+
 def _looks_like_eq_arm(chunk: str, pipe_pos: int) -> bool:
-    """True when `|` at `pipe_pos` opens a top-level equation-compiler arm `| pat => rhs`."""
+    """True when `|` at `pipe_pos` opens a top-level equation-compiler arm `| pat => rhs`.
+
+    Accepts single-line (`| .zero | .epsilon => 0`) and multi-line (`| .a | .b\\n  | .c => ...`)
+    or-pattern arms while rejecting continuation expressions like `|x| ≤ 1` or spaced `| x | ≤ 1`.
+    """
     n = len(chunk)
     if pipe_pos >= n or chunk[pipe_pos] != "|":
         return False
@@ -1474,12 +1482,21 @@ def _looks_like_eq_arm(chunk: str, pipe_pos: int) -> bool:
         elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
             if chunk.startswith("=>", k):
                 return True
-            if chunk.startswith(":=", k):
+            # Relations, arrows, and boolean/definition operators cannot occur at depth 0
+            # inside a Lean 4 equation-compiler pattern before `=>`.
+            if chunk[k:k + 2] in _NON_PAT_TWO or ch in _NON_PAT_ONE:
                 return False
-            # Another top-level `|` before `=>` means this was an expression like `| x | ...`
-            # or a previous clause before the real arm, not an equation-compiler arm.
-            if ch == "|" and not chunk.startswith("||", k) and not chunk.startswith("|>", k):
-                return False
+            if ch == "|":
+                # In an or-pattern `| pat1 | pat2 =>`, each subsequent `|` is followed by
+                # whitespace and another pattern on the same line, whereas a closing bar in
+                # `| x |` is flush with a following token or sits at EOL.
+                if k + 1 >= n or chunk[k + 1] not in " \t":
+                    return False
+                q = k + 1
+                while q < n and chunk[q] in " \t":
+                    q += 1
+                if q >= n or chunk[q] in "\r\n":
+                    return False
             if ch == "\n" and k + 1 < n and chunk[k + 1] not in (" ", "\t", "\r", "\n"):
                 if _SIG_NEXT_DECL_RE.match(chunk, k + 1):
                     return False
