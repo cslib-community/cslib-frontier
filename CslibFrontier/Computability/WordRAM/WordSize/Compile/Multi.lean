@@ -216,24 +216,9 @@ private theorem copyToScratch_rel_spec {r d base S w₁ w₂ L off : ℕ}
     (h : off + d ≤ 7 * d + 14) {src : Data r} {x : Data (multiRegs r d)}
     (hrel : MultiRel r d base S w₁ w₂ src x) (i : Fin r) :
     ∃ y, CopyScratchPost (base := base) (S := S) (w₁ := w₁) (w₂ := w₂) (L := L) h src x i y :=
-  let ⟨y, hy, hr, hm, hmap, hfr⟩ := copyToScratch_rel_exec (L := L) h hrel i
+  let ⟨y, hy, hr, hrest⟩ := copyToScratch_rel_exec (L := L) h hrel i
+  let ⟨hm, hmap, hfr⟩ := hrest
   ⟨y, hy, hr, hm, hmap, hfr⟩
-
-private structure CondMultiPost {r d base S w₁ w₂ L : ℕ} (cond : Cond r)
-    (src : Data r) (x y : Data (multiRegs r d)) : Prop where
-  exec : ExecBounded w₂ L (compileCondMulti r d cond) x y (6 * d + 5)
-  rel : MultiRel r d base S w₁ w₂ src y
-  mem : y.mem = x.mem
-  one_eq : y.regs (multiOneReg r d) = 1
-  flag_le : y.regs (multiCondReg r d) ≤ 1
-  flag_iff : y.regs (multiCondReg r d) = 1 ↔ cond.Holds src
-
-private theorem compileCondMulti_spec {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 ≤ w₂)
-    (cond : Cond r) {src : Data r} {x : Data (multiRegs r d)}
-    (hrel : MultiRel r d base S w₁ w₂ src x) :
-    ∃ y, CondMultiPost (base := base) (S := S) (w₁ := w₁) (w₂ := w₂) (L := L) cond src x y :=
-  let ⟨y, hy, hr, hm, h1, hle, hiff⟩ := compileCondMulti_execBounded (L := L) hw₂ cond hrel
-  ⟨y, hy, hr, hm, h1, hle, hiff⟩
 
 private theorem compileShiftMulti_execBounded {r d base S w₁ w₂ L : ℕ}
     (hw₂ : 2 ≤ w₂) (hcap : w₁ ≤ d * (w₂ / 2)) (isLeft : Bool) (dst i j : Fin r)
@@ -569,12 +554,8 @@ theorem compileOpMulti_execBounded {isExact : Bool} {C r base S w₁ w₂ maxBit
       (tgt.comap (scratchEmbed r d (d + 5) (by omega)))
     obtain ⟨y, hy, hry, hym⟩ := finishScratchLimbs_exec (L := L) (by omega : d + 5 ≤ _) (by omega)
       (loadConstCode_isRegOnlyCode d v) dst hrel hv hz hzb hzval hzm
-    simp only [maxConstBits] at hbits
-    exact ⟨y, hy.mono (by
-        have := Nat.mul_le_mul_left (4 * d + 1) hbits
-        dsimp only [d]
-        wram_omega),
-      hry, fun addr _ => congrFun hym addr⟩
+    have := Nat.mul_le_mul_left (4 * (3 * C) + 1) (by simpa only [maxConstBits] using hbits)
+    exact ⟨y, hy.mono (by wram_omega [d]), hry, fun addr _ => congrFun hym addr⟩
   | copy dst s =>
     cases he
     obtain ⟨u, hpu⟩ := copyToScratch_rel_spec (L := L) (by omega : 4 + d ≤ _) hrel s
@@ -598,20 +579,15 @@ theorem compileOpMulti_execBounded {isExact : Bool} {C r base S w₁ w₂ maxBit
         (splitWordCode_isRegOnlyCode d) dst hru hv hz hzb
         (by simpa [splitWordOut, registers, scratchEmbed, u, multiScratch, hmod_w] using hzval)
         hrestS.1
-      exact ⟨y, (h₁.seq hy).mono (by
-        dsimp only [d]
-        wram_omega), hry, fun addr _ => congrFun hym addr⟩
+      exact ⟨y, (h₁.seq hy).mono (by wram_omega), hry, fun addr _ => congrFun hym addr⟩
     | bin f =>
-      have hstep : divModSteps d d + 19 * d + 29 ≤ multiStepFactor C maxBits := by
-        dsimp only [d]
-        wram_omega
-      let a0 := args (0 : Fin 2)
-      let a1 := args (1 : Fin 2)
       first
-      | exact (compileBinMulti_execBounded (L := L) hw₂ hcap false f dst a0 a1 hrel hv_int hv).imp
-          fun _ ⟨hy, hr, hm⟩ => ⟨hy.mono hstep, hr, fun addr _ => congrFun hm addr⟩
-      | exact (compileBinMulti_execBounded (L := L) hw₂ hcap true f dst a0 a1 hrel hv_int hv).imp
-          fun _ ⟨hy, hr, hm⟩ => ⟨hy.mono hstep, hr, fun addr _ => congrFun hm addr⟩
+      | exact (compileBinMulti_execBounded (L := L) hw₂ hcap false f dst (args (0 : Fin 2))
+          (args (1 : Fin 2)) hrel hv_int hv).imp fun _ ⟨hy, hr, hm⟩ =>
+          ⟨hy.mono (by wram_omega [d]), hr, fun addr _ => congrFun hm addr⟩
+      | exact (compileBinMulti_execBounded (L := L) hw₂ hcap true f dst (args (0 : Fin 2))
+          (args (1 : Fin 2)) hrel hv_int hv).imp fun _ ⟨hy, hr, hm⟩ =>
+          ⟨hy.mono (by wram_omega [d]), hr, fun addr _ => congrFun hm addr⟩
   | load dst a =>
     cases he
     obtain ⟨u, hpu⟩ := setupAddrMulti_exec hw₂ hfit a hrel hb
@@ -650,9 +626,8 @@ theorem compileOpMulti_execBounded {isExact : Bool} {C r base S w₁ w₂ maxBit
     have hfr := multiRel_frame_ge hpv.rel (y := ⟨(z.extend (scratchEmbed r d _ hm) v).regs, v.mem⟩)
       ⟨(h₂.bounded hpv.rel.tgt_bounded).1, hpv.rel.tgt_bounded.2⟩ (fun _ _ => by grind) rfl
     exact ⟨_, (hpu.exec.seq (hpv.exec.seq h₂)).mono (by wram_omega),
-      { hfr with
-        tgt_bounded := h₂.bounded hpv.rel.tgt_bounded
-        packed := hwm ▸ hrel.packed.write (by omega) hb (hrel.src_regs_lt s) },
+      { hfr with tgt_bounded := h₂.bounded hpv.rel.tgt_bounded
+                 packed := hwm ▸ hrel.packed.write (by omega) hb (hrel.src_regs_lt s) },
       fun addr ha => hwm ▸ writeWord_outside (by omega) tgt.mem hb (src.regs s) (.inl ha)⟩
 
 /-- Compile a structured program onto the multi-limb layout (`3 * C` digits per source register)
@@ -762,10 +737,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         ExecBoundedExact w₂ L (mkLoop isUntil (.eq (multiCondReg r d) (multiOneReg r d))
           (.seq (cc body) (compileCondMulti r d t))) tgt y m ∧
         MultiRel r d base S w₁ w₂ src' y ∧ ∀ addr < base, y.mem addr = tgt.mem addr) := by
-  let K := multiStepFactor C maxBits
-  let L := base + packedWords S w₁ w₂
-  let d := 3 * C
-  let cc := compileCodeMultiWithRand isExact C compileRand
+  intro K L d cc
   let flag : Cond (multiRegs r d) := .eq (multiCondReg r d) (multiOneReg r d)
   let loopOf isU t body := mkLoop isU flag (.seq (cc body) (compileCondMulti r d t))
   let postOf (b : Data r) (tgt y : Data (multiRegs r d)) : Prop :=
@@ -787,12 +759,13 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         loopSpec isU' t' body' a b steps) := by
     refine ⟨fun tgt hr => ?_, fun isU' t' body' heq => by
       cases isU <;> cases isU' <;> cases heq <;> exact hinner⟩
-    obtain ⟨u, hpu⟩ := compileCondMulti_spec (L := L) hw1 t hr
-    obtain ⟨y, m, hm, he, hpost⟩ := hinner u hpu.rel hpu.one_eq hpu.flag_iff
+    obtain ⟨u, hu, hru, hrest⟩ := compileCondMulti_execBounded (L := L) hw1 t hr
+    obtain ⟨hmu, h1, _, hiff⟩ := hrest
+    obtain ⟨y, m, hm, he, hpost⟩ := hinner u hru h1 hiff
     have hcode : cc (mkLoop isU t body) = .seq (compileCondMulti r d t) (loopOf isU t body) := by
       cases isU <;> rfl
-    exact ⟨y, hcode ▸ (hpu.exec.seq ⟨m, le_rfl, he⟩).mono (by omega), hpost.1,
-      fun addr ha => (hpost.2 addr ha).trans (congrFun hpu.mem addr)⟩
+    exact ⟨y, hcode ▸ (hu.seq ⟨m, le_rfl, he⟩).mono (by omega), hpost.1,
+      fun addr ha => (hpost.2 addr ha).trans (congrFun hmu addr)⟩
   have hiter isU t body {a b z : Data r} {n₀ m₀ : ℕ}
       (ihb : ∀ tgt, MultiRel r d base S w₁ w₂ a tgt →
         ∃ u, ExecBounded w₂ L (cc body) tgt u (K * n₀) ∧ postOf b tgt u)
@@ -804,20 +777,20 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         ExecBoundedExact w₂ L (loopOf isU t body) tgt y (s₁ + s₂ + 2)) :=
     hwrap isU t body (steps := n₀ + m₀ + 2) fun tgt hr h1 hiff => by
       obtain ⟨u, ⟨s₀, hs₀, he₀⟩, hru, hmu⟩ := ihb tgt hr
-      obtain ⟨v, hpv⟩ := compileCondMulti_spec (L := L) hw1 t hru
-      obtain ⟨s₁, hs₁, he₁⟩ := hpv.exec
-      obtain ⟨y, s₂, hs₂, he₂, hpost⟩ := ihl v hpv.rel hpv.one_eq hpv.flag_iff
+      obtain ⟨v, ⟨s₁, hs₁, he₁⟩, hrv, hrest⟩ := compileCondMulti_execBounded (L := L) hw1 t hru
+      obtain ⟨hmv, h1v, _, hiffv⟩ := hrest
+      obtain ⟨y, s₂, hs₂, he₂, hpost⟩ := ihl v hrv h1v hiffv
       exact ⟨y, s₀ + s₁ + s₂ + 2, by
           dsimp only [K, d] at *
           linarith,
         hstep h1 hiff (he₀.seq he₁) he₂, hpost.1,
-        fun addr ha => (hpost.2 addr ha).trans (hpv.mem ▸ hmu addr ha)⟩
+        fun addr ha => (hpost.2 addr ha).trans (hmv ▸ hmu addr ha)⟩
   induction h with
   | skip =>
     exact ⟨fun tgt hr => ⟨tgt, ExecBoundedExact.skip.within, hr, fun _ _ => rfl⟩,
       fun b _ _ h => by cases b <;> cases h⟩
   | op hb ho =>
-    exact ⟨fun tgt hr => by simpa [Nat.mul_one] using
+    exact ⟨fun tgt hr => by simpa [Nat.mul_one, K, L, d, cc] using
       compileOpMulti_execBounded hw₂ hC hfit hbits hr hb ho,
       fun b _ _ h => by cases b <;> cases h⟩
   | seq _ _ ih₁ ih₂ =>
@@ -829,18 +802,19 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
   | branch_pos ht _ ih | branch_neg ht _ ih =>
     simp only [maxConstBits, Nat.max_le] at hbits
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
-    obtain ⟨u, hpu⟩ := compileCondMulti_spec (L := L) hw1 _ hr
+    obtain ⟨u, hu, hru, hrest⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
+    obtain ⟨hmu, h1, _, hiff⟩ := hrest
     have hbr_le {n₀ s} (hs1 : 1 ≤ s) (hs2 : s ≤ 2) : (6 * d + 5) + (K * n₀ + s) ≤ K * (n₀ + s) := by
       dsimp only [K, d] at hKc ⊢
       nlinarith
     first
-      | obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.1).1 u hpu.rel
-        exact ⟨y, (hpu.exec.seq (.branch_pos (by simp [hpu.one_eq, hpu.flag_iff.mpr ht]) hy)).mono
-          (hbr_le le_rfl (by omega)), hry, fun a ha => (hmy a ha).trans (congrFun hpu.mem a)⟩
-      | obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.2).1 u hpu.rel
-        exact ⟨y, (hpu.exec.seq (.branch_neg
-          (by simp [hpu.one_eq, mt hpu.flag_iff.mp ht]) hy)).mono (hbr_le (by omega) le_rfl),
-          hry, fun a ha => (hmy a ha).trans (congrFun hpu.mem a)⟩
+      | obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.1).1 u hru
+        exact ⟨y, (hu.seq (.branch_pos (by simp [Cond.Holds, d, h1, hiff.mpr ht]) hy)).mono
+          (hbr_le le_rfl (by omega)), hry, fun a ha => (hmy a ha).trans (congrFun hmu a)⟩
+      | obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.2).1 u hru
+        exact ⟨y, (hu.seq (.branch_neg
+          (by simp [Cond.Holds, d, h1, mt hiff.mp ht]) hy)).mono (hbr_le (by omega) le_rfl),
+          hry, fun a ha => (hmy a ha).trans (congrFun hmu a)⟩
   | @loop_exit t body a ht =>
     exact hwrap false t body fun tgt hr h1 hiff =>
       ⟨tgt, 2, by omega, .loop_exit (by simp [flag, h1, mt hiff.mp ht]), hr, fun _ _ => rfl⟩

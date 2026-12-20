@@ -213,17 +213,6 @@ theorem packAllRegsCode_isRegOnlyCode (r d : ℕ) : IsRegOnlyCode (packAllRegsCo
         isRegOnlyCode_rename _ _ (copyBank_isRegOnlyCode _ _ _)⟩
   exact go r le_rfl
 
-private structure PackPrefixPost (r d base w₁ w₂ : ℕ) (src : Data r)
-    (x : Data (multiRegs r d + r)) (k : ℕ) (y : Data (multiRegs r d + r)) : Prop where
-  bdd : y.Bounded w₂
-  mem : y.mem = x.mem
-  base_eq : y.regs (Fin.castAdd r (multiBaseReg r d)) = base
-  width_eq : y.regs (Fin.castAdd r (multiWidthReg r d)) = w₁
-  lanes : ∀ j : Fin r, y.regs (Fin.natAdd (multiRegs r d) j) = src.regs j
-  limbs : ∀ j : Fin r, j.val < k →
-    Bounded (radix w₂) (y.comap (Fin.castAdd r)) (multiLimbList r d j) ∧
-    value (radix w₂) (y.comap (Fin.castAdd r)) (multiLimbList r d j) = src.regs j
-
 /-- When `2 ≤ w₂` and `w₁ ≤ C * w₂`, `packAllRegsCode r (3 * C)` writes a valid `MultiRel` view
 along `Fin.castAdd r` from a `SingleRel` view along `bidirSingleMap r C` in
 `r * (3 * (3 * C) + 8)` instructions without touching memory. -/
@@ -237,16 +226,22 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
   have hcap2 := two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)
   have go (k : ℕ) (hk : k ≤ r) :
       ∃ y, ExecWithin w₂ (packPrefixRegs r d k hk) x y (k * (3 * d + 8)) ∧
-        PackPrefixPost r d base w₁ w₂ src x k y := by
+        (y.Bounded w₂ ∧ y.mem = x.mem) ∧
+        (y.regs (Fin.castAdd r (multiBaseReg r d)) = base ∧
+          y.regs (Fin.castAdd r (multiWidthReg r d)) = w₁) ∧
+        ((∀ j : Fin r, y.regs (Fin.natAdd (multiRegs r d) j) = src.regs j) ∧
+          ∀ j : Fin r, j.val < k →
+            Bounded (radix w₂) (y.comap (Fin.castAdd r)) (multiLimbList r d j) ∧
+            value (radix w₂) (y.comap (Fin.castAdd r)) (multiLimbList r d j) = src.regs j) := by
     induction k with
     | zero =>
-      exact ⟨x, (Cslib.Program.ExecWithin.skip (T := 0)).mono (by omega),
-        ⟨hxb, rfl, by simpa [bidirSingleMap, singleBaseReg] using hrel.base_eq,
-          by simpa [bidirSingleMap, singleWidthReg] using hrel.width_eq,
-          fun j => by simpa [bidirSingleMap, singleReg, j.isLt] using hrel.reg_eq j,
+      exact ⟨x, (Cslib.Program.ExecWithin.skip (T := 0)).mono (by omega), ⟨hxb, rfl⟩,
+        ⟨by simpa [bidirSingleMap, singleBaseReg] using hrel.base_eq,
+          by simpa [bidirSingleMap, singleWidthReg] using hrel.width_eq⟩,
+        ⟨fun j => by simpa [bidirSingleMap, singleReg, j.isLt] using hrel.reg_eq j,
           fun _ hj => by omega⟩⟩
     | succ k ih =>
-      obtain ⟨u, hu, hpu⟩ := ih (by omega)
+      obtain ⟨u, hu, hbm, hbw, hll⟩ := ih (by omega)
       let i : Fin r := ⟨k, hk⟩
       let u₁ := u.set (Fin.castAdd r (multiScratch r d ⟨4, by grind⟩)) (src.regs i)
       let hmS : d + 5 ≤ 7 * d + 14 := by omega
@@ -256,14 +251,14 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
       obtain ⟨z, hz, hzb, hzval, hrestS⟩ := splitWordCode_exec hw₂ d (u₁.comap fS)
         (by
           have : (u₁.comap fS).regs (splitWordIn d) = src.regs i := by grind
-          exact this ▸ hpu.lanes i ▸ hpu.bdd.1 (Fin.natAdd _ i))
+          exact this ▸ hll.1 i ▸ hbm.1.1 (Fin.natAdd _ i))
       let u₂ := z.extend fS u₁
       obtain ⟨v, hv, hvm, hvout, hvfr⟩ := copyBank_exec (scratchSlice r d 5 d (by omega))
         (multiLimb r d i) (multiScratch r d ⟨0, by grind⟩) (multiLimb_injective r d i)
         (fun _ _ _ => by grind) w₂ (u₂.comap (Fin.castAdd r))
       let y := v.extend (Fin.castAdd r) u₂
       have hall : ExecWithin w₂ (packPrefixRegs r d (k + 1) hk) x y ((k + 1) * (3 * d + 8)) :=
-        (hu.seq ((copyEqW (hpu.lanes i)).seq ((hz.rename hfS).seq
+        (hu.seq ((copyEqW (hll.1 i)).seq ((hz.rename hfS).seq
           (hv.rename (Fin.castAdd_injective _ _))))).mono (by
             rw [Nat.add_mul, Nat.one_mul]
             omega)
@@ -277,10 +272,10 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
           simp only [splitWordOut, multiLimbList, registers, List.getElem_map, List.getElem_ofFn,
             Data.comap_regs]
           grind [hvout ⟨m, hm⟩]
-      refine ⟨y, hall, ⟨hall.bounded hxb, hvm.trans (hrestS.1.trans hpu.mem),
-        (hpres _ (by simp) fun _ _ => by grind).trans hpu.base_eq,
-        (hpres _ (by simp) fun _ _ => by grind).trans hpu.width_eq,
-        fun j => by grind [hpu.lanes j], fun j hj => ?_⟩⟩
+      refine ⟨y, hall, ⟨hall.bounded hxb, hvm.trans (hrestS.1.trans hbm.2)⟩,
+        ⟨(hpres _ (by simp) fun _ _ => by grind).trans hbw.1,
+          (hpres _ (by simp) fun _ _ => by grind).trans hbw.2⟩,
+        ⟨fun j => by grind [hll.1 j], fun j hj => ?_⟩⟩
       by_cases hji : j = i
       · subst hji
         have hin_i : (u₁.comap fS).regs (splitWordIn d) = src.regs i := by grind
@@ -292,12 +287,12 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
           obtain ⟨l, rfl⟩ := List.mem_ofFn.mp ha
           exact hpres _ (Nat.lt_trans (multiLimb_lt r d j l) (by omega))
             (fun m => multiLimb_ne_of_ne r d (Ne.symm hji) m l)
-        obtain ⟨hbj, hvj⟩ := hpu.limbs j (by grind)
+        obtain ⟨hbj, hvj⟩ := hll.2 j (by grind)
         exact ⟨fun a ha => hjeq a ha ▸ hbj a ha, (value_congr hjeq).trans hvj⟩
-  obtain ⟨y, hy, hpy⟩ := go r le_rfl
-  exact ⟨y, hy, hpy.bdd, hpy.mem, ⟨⟨fun k => hpy.bdd.1 _, hpy.bdd.2⟩, hrel.src_regs_lt,
-    hpy.base_eq, hpy.width_eq, fun i => (hpy.limbs i i.isLt).1, fun i => (hpy.limbs i i.isLt).2,
-    hpy.mem ▸ hrel.packed⟩⟩
+  obtain ⟨y, hy, hbm, hbw, hll⟩ := go r le_rfl
+  exact ⟨y, hy, hbm.1, hbm.2, ⟨⟨fun k => hbm.1.1 _, hbm.1.2⟩, hrel.src_regs_lt,
+    hbw.1, hbw.2, fun i => (hll.2 i i.isLt).1, fun i => (hll.2 i i.isLt).2,
+    hbm.2 ▸ hrel.packed⟩⟩
 
 /-- Runtime-dispatched bidirectional compiler accepting caller-supplied `Code.rand` handlers for
 the growing (`randSingle`) and shrinking (`randMulti`) branches. -/

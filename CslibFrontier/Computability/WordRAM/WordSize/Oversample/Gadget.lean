@@ -417,47 +417,33 @@ theorem oversampleCheckCode_isRegOnly (d a : ℕ) :
     ⟨isRegOnly_copyCode _ _, isRegOnly_copyCode _ _,
       isRegOnlyCode_rename _ _ (ltCode_isRegOnlyCode _), trivial⟩⟩
 
-private structure RadixPredPost (d a w₂ : ℕ) (x y : Data (oversampleRegs d a)) : Prop where
-  exec : ExecWithin w₂ (radixPredSetup d a) x y 8
-  radixPred : y.regs (osRadixPred d a) = radix w₂ - 1
-  zero_eq : y.regs (osZero d a) = 0
-  done_eq : y.regs (oversampleDone d a) = 0
-  mem : y.mem = x.mem
-  frame : ∀ i : Fin (oversampleRegs d a), osWorkSize d a + 3 ≤ i.val → y.regs i = x.regs i
-
 private theorem radixPredSetup_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (oversampleRegs d a)) :
-    ∃ y, RadixPredPost d a w₂ x y := by
+    ∃ y, ExecWithin w₂ (radixPredSetup d a) x y 8 ∧
+      (y.regs (osRadixPred d a) = radix w₂ - 1 ∧ y.regs (osZero d a) = 0 ∧
+        y.regs (oversampleDone d a) = 0) ∧
+      y.mem = x.mem ∧
+      ∀ i : Fin (oversampleRegs d a), osWorkSize d a + 3 ≤ i.val → y.regs i = x.regs i := by
   have hW : 4 ≤ osWorkSize d a := by grind
-  obtain ⟨u, hu, hub, huc, hrest⟩ :=
-    radixSetupCode_exec (r := 0) hw₂ (x.comap (workEmbed d a 4 hW))
-  obtain ⟨h1, hm1, hreg1, hfr1⟩ := exec_work_sub hW hu
+  obtain ⟨u, hu, hub, huc, hr⟩ := radixSetupCode_exec (r := 0) hw₂ (x.comap (workEmbed d a 4 hW))
+  obtain ⟨h1, hm, hreg1, hfr⟩ := exec_work_sub hW hu
   have h1ex : ∃ y, ExecWithin w₂ ((radixSetupCode (r := 0)).rename (workEmbed d a 4 hW)) x y 5 ∧
       y = u.extend (workEmbed d a 4 hW) x := ⟨_, h1, rfl⟩
-  refine let ⟨y, hy, hp⟩ := WP.exists_execWithin (P := fun y =>
-      y.regs (osRadixPred d a) = radix w₂ - 1 ∧ y.regs (osZero d a) = 0 ∧
-      y.regs (oversampleDone d a) = 0 ∧ y.mem = x.mem ∧
-      ∀ i : Fin (oversampleRegs d a), osWorkSize d a + 3 ≤ i.val → y.regs i = x.regs i) ?_
-    let ⟨h1', h2', h3', h4', h5'⟩ := hp
-    ⟨y, hy, h1', h2', h3', h4', h5'⟩
+  refine WP.exists_execWithin ?_
   dsimp only [radixPredSetup]
   wram_call h1ex with _ rfl
-  wram_exec [hreg1, hub, huc, (radix_fits hw₂).of_le (Nat.sub_le _ _),
-    Nat.le_of_lt (one_lt_radix hw₂)]
-  exact ⟨by grind, by grind, by grind, hm1.trans hrest.1, fun i hi => by grind [hfr1 i (by omega)]⟩
-
-private structure ComputeModPrepPost (d a w₂ : ℕ) (x u : Data (oversampleRegs d a)) : Prop where
-  exec : ExecWithin w₂ (computeModPrepCode d a) x u (2 * d + 2)
-  bddL : Bounded (radix w₂) (u.comap (addEmb d a)) (binFlagLeft (d + 1))
-  bddR : Bounded (radix w₂) (u.comap (addEmb d a)) (binFlagRight (d + 1))
-  valL : value (radix w₂) (u.comap (addEmb d a)) (binFlagLeft (d + 1)) =
-    value (radix w₂) x (oversampleIn d a)
-  valR : value (radix w₂) (u.comap (addEmb d a)) (binFlagRight (d + 1)) = 1
-  mem : u.mem = x.mem
-  frame : ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → u.regs i = x.regs i
+  wram_exec [hreg1, hub, huc, (radix_fits hw₂).of_le (Nat.sub_le _ _), (one_lt_radix hw₂).le]
+  exact ⟨⟨by grind, by grind, by grind⟩, hm.trans hr.1, fun i hi => by grind [hfr i (by omega)]⟩
 
 private theorem computeMod_prepare {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (oversampleRegs d a))
     (hin : Bounded (radix w₂) x (oversampleIn d a)) :
-    ∃ u, ComputeModPrepPost d a w₂ x u := by
+    ∃ u, ExecWithin w₂ (computeModPrepCode d a) x u (2 * d + 2) ∧
+      (Bounded (radix w₂) (u.comap (addEmb d a)) (binFlagLeft (d + 1)) ∧
+        Bounded (radix w₂) (u.comap (addEmb d a)) (binFlagRight (d + 1))) ∧
+      (value (radix w₂) (u.comap (addEmb d a)) (binFlagLeft (d + 1)) =
+          value (radix w₂) x (oversampleIn d a) ∧
+        value (radix w₂) (u.comap (addEmb d a)) (binFlagRight (d + 1)) = 1) ∧
+      (u.mem = x.mem ∧
+        ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → u.regs i = x.regs i) := by
   let e := addEmb d a
   have hβ : 2 ≤ radix w₂ := one_lt_radix hw₂
   obtain ⟨u1, hp1⟩ := exec_copyPad_to_work (w₂ := w₂) (add_fits_work d a)
@@ -491,32 +477,26 @@ private theorem computeMod_prepare {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : Da
   have hrtail : ∀ i ∈ (binFlagRight (d + 1)).drop 1, (u3.comap e).regs i = 0 := fun i hi =>
     hu3z (e i) (List.map_drop ▸ List.mem_map_of_mem hi)
   refine ⟨u3, (hp1.exec.seq ((ExecWithin.const (fits_one (by omega))).seq hu3)).mono
-      (by
-        simp [binFlagRight, Multiword.Schoolbook.registers]
-        omega),
-    bounded_of_map_eq hlm hp1.bdd, fun i hi => by
-      rcases List.mem_cons.mp (hspr ▸ hi) with rfl | h <;> grind,
-    (value_of_map_eq hlm).trans hp1.val,
-    by rw [← hspr, value_cons, hr0, value_eq_zero_of_forall hrtail, mul_zero, add_zero],
-    hm3.trans hp1.mem, fun i hi => by
+      (by grind [Multiword.Schoolbook.registers]),
+    ⟨bounded_of_map_eq hlm hp1.bdd, fun i hi => by
+      rcases List.mem_cons.mp (hspr ▸ hi) with rfl | h <;> grind⟩,
+    ⟨(value_of_map_eq hlm).trans hp1.val,
+      by rw [← hspr, value_cons, hr0, value_eq_zero_of_forall hrtail, mul_zero, add_zero]⟩,
+    ⟨hm3.trans hp1.mem, fun i hi => by
       have := add_fits_work d a
-      grind [hu3f i (hndrop (Or.inr hi)), hp1.frame i (Or.inr (by omega))]⟩
-
-private structure ComputeModPost (d a w₂ : ℕ) (x y : Data (oversampleRegs d a)) : Prop where
-  exec : ExecWithin w₂ (computeModCode d a) x y (7 * d + 14)
-  bdd : Bounded (radix w₂) y (osMod d a)
-  val : value (radix w₂) y (osMod d a) = value (radix w₂) x (oversampleIn d a) + 1
-  mem : y.mem = x.mem
-  frame : ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → i ∉ osMod d a →
-    y.regs i = x.regs i
+      grind [hu3f i (hndrop (Or.inr hi)), hp1.frame i (Or.inr (by omega))]⟩⟩
 
 private theorem computeModCode_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (oversampleRegs d a))
     (hin : Bounded (radix w₂) x (oversampleIn d a)) :
-    ∃ y, ComputeModPost d a w₂ x y := by
+    ∃ y, ExecWithin w₂ (computeModCode d a) x y (7 * d + 14) ∧
+      Bounded (radix w₂) y (osMod d a) ∧
+      value (radix w₂) y (osMod d a) = value (radix w₂) x (oversampleIn d a) + 1 ∧
+      (y.mem = x.mem ∧ ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → i ∉ osMod d a →
+        y.regs i = x.regs i) := by
   let e := addEmb d a
   have hβ : 2 ≤ radix w₂ := one_lt_radix hw₂
-  obtain ⟨u3, hp3⟩ := computeMod_prepare hw₂ x hin
-  obtain ⟨z, hz, hzb, hrestA⟩ := addCode_exec hw₂ (d + 1) (u3.comap e) hp3.bddL hp3.bddR
+  obtain ⟨u3, hu3, hbdd3, hval3, hmf3⟩ := computeMod_prepare hw₂ x hin
+  obtain ⟨z, hz, hzb, hrestA⟩ := addCode_exec hw₂ (d + 1) (u3.comap e) hbdd3.1 hbdd3.2
   obtain ⟨_, hzeq, hzmem, _⟩ := hrestA
   obtain ⟨hu4, hm4, hu4in, hu4out⟩ := exec_work_sub (add_fits_work d a) hz
   obtain ⟨y, hy, hym, hmy, hyf⟩ := exec_copy_from_work (w₂ := w₂) (add_fits_work d a)
@@ -524,65 +504,53 @@ private theorem computeModCode_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (x : D
     (by simp [Multiword.Schoolbook.registers]) (z.extend e u3)
   have hmap_o : (osMod d a).map y.regs = (binFlagOut (d + 1)).map z.regs :=
     hym.trans (by simp [e, hu4in])
-  have hcarry0 : z.regs (binFlagBit (d + 1)) = 0 := by
-    rw [hp3.valL, hp3.valR] at hzeq
-    exact eq_zero_of_add_mul_lt (by
-      rw [hzeq, pow_succ]
-      have := Nat.mul_le_mul_left (radix w₂ ^ d) hβ
-      have := value_oversampleIn_lt hin
-      omega)
-  rw [hp3.valL, hp3.valR, hcarry0, zero_mul, add_zero] at hzeq
-  exact ⟨y, (hp3.exec.seq (hu4.seq hy)).mono (by omega), bounded_of_map_eq hmap_o hzb,
-    (value_of_map_eq hmap_o).trans hzeq, hmy.trans (hm4.trans (hzmem.trans hp3.mem)),
-    fun i hi hnot => (hyf i (by grind [mem_regSlice_iff])).trans
-      ((hu4out i hi).trans (hp3.frame i hi))⟩
-
-private structure DivModDvdPost (d a w₂ topBit : ℕ) (x u₁ : Data (oversampleRegs d a)) : Prop where
-  exec : ExecWithin w₂ (if topBit = 1 then
-      .seq (clearCode (((divModDividend (oversampleDigits d a + 1) (d + 1)).map (dmEmb d a)).take
-        (oversampleDigits d a)))
-        (.op (.const (dmEmb d a ⟨4 + oversampleDigits d a, by grind⟩) 1))
-      else copyPadCode (osDraw d a)
-        ((divModDividend (oversampleDigits d a + 1) (d + 1)).map (dmEmb d a)))
-    x u₁ (oversampleDigits d a + 1)
-  bdd : Bounded (radix w₂) (u₁.comap (dmEmb d a))
-    (divModDividend (oversampleDigits d a + 1) (d + 1))
-  val : value (radix w₂) (u₁.comap (dmEmb d a))
-      (divModDividend (oversampleDigits d a + 1) (d + 1)) =
-    (if topBit = 1 then radix w₂ ^ oversampleDigits d a else value (radix w₂) x (osDraw d a))
-  mem : u₁.mem = x.mem
-  frame : ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → u₁.regs i = x.regs i
-
-private structure DivModPrepPost (d a w₂ topBit : ℕ) (x u : Data (oversampleRegs d a)) : Prop where
-  exec : ExecWithin w₂ (runDivModPrepCode d a topBit) x u (oversampleDigits d a + d + 2)
-  bddDvd : Bounded (radix w₂) (u.comap (dmEmb d a))
-    (divModDividend (oversampleDigits d a + 1) (d + 1))
-  bddDiv : Bounded (radix w₂) (u.comap (dmEmb d a))
-    (divModDivisor (oversampleDigits d a + 1) (d + 1))
-  valDvd : value (radix w₂) (u.comap (dmEmb d a))
-      (divModDividend (oversampleDigits d a + 1) (d + 1)) =
-    (if topBit = 1 then radix w₂ ^ oversampleDigits d a else value (radix w₂) x (osDraw d a))
-  valDiv : value (radix w₂) (u.comap (dmEmb d a))
-      (divModDivisor (oversampleDigits d a + 1) (d + 1)) =
-    value (radix w₂) x (osMod d a)
-  mem : u.mem = x.mem
-  frame : ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → u.regs i = x.regs i
+  rw [hval3.1, hval3.2] at hzeq
+  have hcarry0 : z.regs (binFlagBit (d + 1)) = 0 := eq_zero_of_add_mul_lt (by
+    rw [hzeq, pow_succ]
+    have := Nat.mul_le_mul_left (radix w₂ ^ d) hβ
+    have := value_oversampleIn_lt hin
+    omega)
+  rw [hcarry0, zero_mul, add_zero] at hzeq
+  exact ⟨y, (hu3.seq (hu4.seq hy)).mono (by omega), bounded_of_map_eq hmap_o hzb,
+    (value_of_map_eq hmap_o).trans hzeq,
+    ⟨hmy.trans (hm4.trans (hzmem.trans hmf3.1)),
+      fun i hi hnot => (hyf i (by grind [mem_regSlice_iff])).trans
+        ((hu4out i hi).trans (hmf3.2 i hi))⟩⟩
 
 private theorem runDivMod_prepare {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (topBit : ℕ) (htb : topBit ≤ 1)
     (x : Data (oversampleRegs d a)) (hmod : Bounded (radix w₂) x (osMod d a))
     (hsrc : topBit = 0 → Bounded (radix w₂) x (osDraw d a)) :
-    ∃ u, DivModPrepPost d a w₂ topBit x u := by
+    ∃ u, ExecWithin w₂ (runDivModPrepCode d a topBit) x u (oversampleDigits d a + d + 2) ∧
+      (Bounded (radix w₂) (u.comap (dmEmb d a))
+          (divModDividend (oversampleDigits d a + 1) (d + 1)) ∧
+        Bounded (radix w₂) (u.comap (dmEmb d a))
+          (divModDivisor (oversampleDigits d a + 1) (d + 1))) ∧
+      (value (radix w₂) (u.comap (dmEmb d a))
+          (divModDividend (oversampleDigits d a + 1) (d + 1)) =
+        (if topBit = 1 then radix w₂ ^ oversampleDigits d a else value (radix w₂) x (osDraw d a)) ∧
+        value (radix w₂) (u.comap (dmEmb d a))
+          (divModDivisor (oversampleDigits d a + 1) (d + 1)) = value (radix w₂) x (osMod d a)) ∧
+      (u.mem = x.mem ∧
+        ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → u.regs i = x.regs i) := by
   set K := oversampleDigits d a
   let e := dmEmb d a
   let dvdWs := divModDividend (K + 1) (d + 1)
   let pTop := e ⟨4 + K, by grind⟩
   have hβ : 2 ≤ radix w₂ := one_lt_radix hw₂
-  obtain ⟨u1, hp1⟩ : ∃ u1, DivModDvdPost d a w₂ topBit x u1 := by
+  obtain ⟨u1, hu1, hb1, hv1, hmf1⟩ :
+      ∃ u1, ExecWithin w₂ (if topBit = 1 then
+            .seq (clearCode ((dvdWs.map e).take K)) (.op (.const pTop 1))
+          else copyPadCode (osDraw d a) (dvdWs.map e)) x u1 (K + 1) ∧
+        Bounded (radix w₂) (u1.comap e) dvdWs ∧
+        value (radix w₂) (u1.comap e) dvdWs =
+          (if topBit = 1 then radix w₂ ^ K else value (radix w₂) x (osDraw d a)) ∧
+        (u1.mem = x.mem ∧
+          ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val → u1.regs i = x.regs i) := by
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp htb with rfl | rfl
     · obtain ⟨u1, hp⟩ := exec_copyPad_to_work (w₂ := w₂) (hm := le_rfl)
         (s := 0) (l := K + 1) (by omega) (osDraw d a) rfl (by omega) (Nat.le_succ K) x (hsrc rfl)
-      exact ⟨u1, by simpa using hp.exec, hp.bdd, by simpa using hp.val, hp.mem,
-        fun i hi => hp.frame i (Or.inr (by grind))⟩
+      exact ⟨u1, by simpa using hp.exec, hp.bdd, by simpa using hp.val,
+        ⟨hp.mem, fun i hi => hp.frame i (Or.inr (by grind))⟩⟩
     · obtain ⟨u0, hu0, hz, hm0, hf0⟩ := exec_clearCode (w := w₂) ((dvdWs.map e).take K) x
       have hlen : dvdWs.length = K + 1 := by simp [dvdWs, Multiword.Schoolbook.registers]
       have hsp : dvdWs.take K ++ [dvdWs[K]'(by omega)] = dvdWs := by
@@ -598,35 +566,28 @@ private theorem runDivMod_prepare {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (topBit 
         rw [List.getElem_take] at hmem ⊢
         grind [hz _ hmem]
       have htop : (u0.set pTop 1).regs (e (dvdWs[K]'(by omega))) = 1 := by
-        have heq : e (dvdWs[K]'(by omega)) = pTop :=
-          Fin.ext (by simp only [dvdWs, Multiword.Schoolbook.registers, List.getElem_ofFn, pTop, e])
-        grind
+        grind [Multiword.Schoolbook.registers]
       refine ⟨u0.set pTop 1,
         by simpa using (hu0.seq (ExecWithin.const (fits_one (by omega)))).mono (by simp [hlen, K]),
         fun i hi => by
-          have hi' : i ∈ dvdWs := hi
-          rw [← hsp] at hi'
-          rcases List.mem_append.mp hi' with h | h
-          · rw [Data.comap_regs, hlo i h]
-            omega
-          · rw [List.mem_singleton.mp h, Data.comap_regs, htop]
-            omega,
+          rcases List.mem_append.mp (hsp.symm ▸ hi) with h | h
+          · exact lt_of_eq_of_lt (hlo i h) (by omega)
+          · exact lt_of_eq_of_lt (List.mem_singleton.mp h ▸ htop) (by omega),
         by
-          simp only [↓reduceIte]
-          rw [value_pad_snoc (k := K) hlen, Data.comap_regs, htop, mul_one,
-            value_eq_zero_of_forall hlo, zero_add],
-        hm0, fun i hi => by
-          grind [hf0 i fun hm => not_mem_workMap le_rfl _ hi (List.mem_of_mem_take hm)]⟩
+          simpa [Data.comap_regs, htop, value_eq_zero_of_forall (x := (u0.set pTop 1).comap e) hlo]
+            using value_pad_snoc (β := radix w₂) (x := (u0.set pTop 1).comap e) (k := K) hlen,
+        ⟨hm0, fun i hi => by
+          grind [hf0 i fun hm => not_mem_workMap le_rfl _ hi (List.mem_of_mem_take hm)]⟩⟩
   obtain ⟨u3, hu3, hdvs, hm3, hf3⟩ := exec_copy_to_work (w₂ := w₂) (hm := le_rfl)
     (s := K + 1) (l := d + 1) (by omega) (osMod d a) rfl (by omega) rfl u1
   have hdm : dvdWs.map (u3.comap e).regs = dvdWs.map (u1.comap e).regs :=
     List.map_congr_left fun i hi => hf3 (e i) (Or.inl (by
       grind [Multiword.Schoolbook.registers_bounds hi]))
   have hvm : (divModDivisor (K + 1) (d + 1)).map (u3.comap e).regs = (osMod d a).map x.regs :=
-    hdvs.trans (map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ _ => hp1.frame i (by omega))
-  exact ⟨u3, (hp1.exec.seq hu3).mono (by omega), bounded_of_map_eq hdm hp1.bdd,
-    bounded_of_map_eq hvm hmod, (value_of_map_eq hdm).trans hp1.val, value_of_map_eq hvm,
-    hm3.trans hp1.mem, fun i hi => (hf3 i (Or.inr (by grind))).trans (hp1.frame i hi)⟩
+    hdvs.trans (map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ _ => hmf1.2 i (by omega))
+  exact ⟨u3, (hu1.seq hu3).mono (by omega), ⟨bounded_of_map_eq hdm hb1, bounded_of_map_eq hvm hmod⟩,
+    ⟨(value_of_map_eq hdm).trans hv1, value_of_map_eq hvm⟩,
+    ⟨hm3.trans hmf1.1, fun i hi => (hf3 i (Or.inr (by grind))).trans (hmf1.2 i hi)⟩⟩
 
 private structure DivModWorkPost (d a w₂ topBit : ℕ) (x y : Data (oversampleRegs d a)) : Prop where
   exec : ExecWithin w₂ (runDivModCode d a topBit) x y
@@ -649,20 +610,20 @@ private theorem runDivModCode_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂) (topBit
     ∃ y, DivModWorkPost d a w₂ topBit x y := by
   set K := oversampleDigits d a
   let e := dmEmb d a
-  obtain ⟨u3, hp3⟩ := runDivMod_prepare hw₂ topBit htb x hmod hsrc
+  obtain ⟨u3, hu3, hbdd3, hval3, hmf3⟩ := runDivMod_prepare hw₂ topBit htb x hmod hsrc
   obtain ⟨z, hz, hzq, hzr, hrestD⟩ := divModCode_exec hw₂ (K + 1) (d + 1) (u3.comap e)
-    hp3.bddDvd hp3.bddDiv (hp3.valDiv ▸ hmpos)
+    hbdd3.1 hbdd3.2 (hval3.2 ▸ hmpos)
   obtain ⟨hzvq, hzvr, hzmem, _⟩ := hrestD
   obtain ⟨hy, hmy, hyin, hyout⟩ := exec_work_sub le_rfl hz
   have hmq : ((divModQuot (K + 1) (d + 1)).map e).map (z.extend e u3).regs =
       (divModQuot (K + 1) (d + 1)).map z.regs := by simp [e, hyin]
   have hmr : ((divModRem (K + 1) (d + 1)).map e).map (z.extend e u3).regs =
       (divModRem (K + 1) (d + 1)).map z.regs := by simp [e, hyin]
-  exact ⟨z.extend e u3, (hp3.exec.seq hy).mono (by grind),
+  exact ⟨z.extend e u3, (hu3.seq hy).mono (by grind),
     bounded_of_map_eq hmq hzq, bounded_of_map_eq hmr hzr,
-    (value_of_map_eq hmq).trans (by rw [hzvq, hp3.valDvd, hp3.valDiv]),
-    (value_of_map_eq hmr).trans (by rw [hzvr, hp3.valDvd, hp3.valDiv]),
-    hmy.trans (hzmem.trans hp3.mem), fun i hi => (hyout i hi).trans (hp3.frame i hi)⟩
+    (value_of_map_eq hmq).trans (by rw [hzvq, hval3.1, hval3.2]),
+    (value_of_map_eq hmr).trans (by rw [hzvr, hval3.1, hval3.2]),
+    hmy.trans (hzmem.trans hmf3.1), fun i hi => (hyout i hi).trans (hmf3.2 i hi)⟩
 
 /-- Deterministic specification of `oversampleSetupCode`. -/
 theorem oversampleSetupCode_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
@@ -672,14 +633,14 @@ theorem oversampleSetupCode_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       y.regs (oversampleDone d a) = 0 := by
   let K := oversampleDigits d a
   set b := value (radix w₂) x (oversampleIn d a)
-  obtain ⟨u1, hp1⟩ := radixPredSetup_exec hw₂ x
+  obtain ⟨u1, hu1, hregs1, hm1, hf1⟩ := radixPredSetup_exec hw₂ x
+  obtain ⟨hrp1, hz1, hd1⟩ := hregs1
   have hmap1 : (oversampleIn d a).map u1.regs = (oversampleIn d a).map x.regs :=
-    oversampleIn_eq d a ▸ map_regs_bounds (fun _ h => regSlice_bounds h) fun i hlo _ =>
-      hp1.frame i hlo
-  obtain ⟨u2, hp2⟩ := computeModCode_exec hw₂ u1 (bounded_of_map_eq hmap1 hin)
+    oversampleIn_eq d a ▸ map_regs_bounds (fun _ h => regSlice_bounds h) fun i hlo _ => hf1 i hlo
+  obtain ⟨u2, hu2, hmodb2, hmodv2, hmf2⟩ := computeModCode_exec hw₂ u1 (bounded_of_map_eq hmap1 hin)
   have hmodv : value (radix w₂) u2 (osMod d a) = b + 1 := by
-    simpa [value_of_map_eq hmap1] using hp2.val
-  obtain ⟨u3, hp3⟩ := runDivModCode_exec hw₂ 1 le_rfl u2 hp2.bdd (hmodv ▸ Nat.succ_pos b) (by simp)
+    simpa [value_of_map_eq hmap1] using hmodv2
+  obtain ⟨u3, hp3⟩ := runDivModCode_exec hw₂ 1 le_rfl u2 hmodb2 (hmodv ▸ Nat.succ_pos b) (by simp)
   have hqv : value (radix w₂) u3 ((divModQuot (K + 1) (d + 1)).map (dmEmb d a)) =
       radix w₂ ^ K / (b + 1) := by simpa only [↓reduceIte, hmodv] using hp3.valQ
   obtain ⟨y, hy, hym, hmy, hfy⟩ := exec_copy_from_work (w₂ := w₂) le_rfl
@@ -690,33 +651,30 @@ theorem oversampleSetupCode_exec {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     (hfy i (Or.inl hhi)).trans (hp3.frame i hlo)
   have hpres1 (i : Fin (oversampleRegs d a)) (hlo : osWorkSize d a ≤ i.val)
       (hhi : i.val < osWorkSize d a + 3 + d) : y.regs i = u1.regs i :=
-    (hpres i hlo (by omega)).trans (hp2.frame i hlo fun hm => by grind [regSlice_bounds hm])
+    (hpres i hlo (by omega)).trans (hmf2.2 i hlo fun hm => by grind [regSlice_bounds hm])
   have hmap_in : (oversampleIn d a).map y.regs = (oversampleIn d a).map x.regs :=
     (oversampleIn_eq d a ▸ map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ hhi =>
       hpres1 i (by omega) hhi).trans hmap1
   have hmap_mod : (osMod d a).map y.regs = (osMod d a).map u2.regs :=
     map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ _ => hpres i (by omega) (by omega)
-  exact ⟨y, (hp1.exec.seq (hp2.exec.seq (hp3.exec.seq hy))).mono (by grind),
-    ⟨hmy.trans (hp3.mem.trans (hp2.mem.trans hp1.mem)),
-      (hpres1 _ (by grind) (by grind)).trans hp1.radixPred,
-      (hpres1 _ (by grind) (by grind)).trans hp1.zero_eq,
+  exact ⟨y, (hu1.seq (hu2.seq (hp3.exec.seq hy))).mono (by grind),
+    ⟨hmy.trans (hp3.mem.trans (hmf2.1.trans hm1)),
+      (hpres1 _ (by grind) (by grind)).trans hrp1,
+      (hpres1 _ (by grind) (by grind)).trans hz1,
       bounded_of_map_eq hmap_in hin, value_of_map_eq hmap_in,
-      bounded_of_map_eq hmap_mod hp2.bdd, (value_of_map_eq hmap_mod).trans hmodv,
+      bounded_of_map_eq hmap_mod hmodb2, (value_of_map_eq hmap_mod).trans hmodv,
       bounded_of_map_eq hym hp3.bddQ, (value_of_map_eq hym).trans hqv⟩,
-    (hpres1 _ (by grind) (by grind)).trans hp1.done_eq⟩
-
-private structure CompareQuotPost (d a w₂ : ℕ) (x y : Data (oversampleRegs d a)) : Prop where
-  exec : ExecWithin w₂ (compareQuotCode d a) x y (6 * oversampleDigits d a + 8)
-  done_le : y.regs (oversampleDone d a) ≤ 1
-  done_iff : y.regs (oversampleDone d a) = 1 ↔
-    value (radix w₂) x (osQuot d a) < value (radix w₂) x (osQMax d a)
-  mem : y.mem = x.mem
-  frame : ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val →
-    i ≠ oversampleDone d a → y.regs i = x.regs i
+    (hpres1 _ (by grind) (by grind)).trans hd1⟩
 
 private theorem compareQuotCode_exec {d a w₂ : ℕ} (x : Data (oversampleRegs d a))
     (hq : Bounded (radix w₂) x (osQuot d a)) (hqm : Bounded (radix w₂) x (osQMax d a)) :
-    ∃ y, CompareQuotPost d a w₂ x y := by
+    ∃ y, ExecWithin w₂ (compareQuotCode d a) x y (6 * oversampleDigits d a + 8) ∧
+      (y.regs (oversampleDone d a) ≤ 1 ∧
+        (y.regs (oversampleDone d a) = 1 ↔
+          value (radix w₂) x (osQuot d a) < value (radix w₂) x (osQMax d a))) ∧
+      y.mem = x.mem ∧
+      ∀ i : Fin (oversampleRegs d a), osWorkSize d a ≤ i.val →
+        i ≠ oversampleDone d a → y.regs i = x.regs i := by
   set K := oversampleDigits d a
   let el := ltEmb d a
   have hltW := lt_fits_work d a
@@ -736,7 +694,7 @@ private theorem compareQuotCode_exec {d a w₂ : ℕ} (x : Data (oversampleRegs 
   have hu4 := hu3in (cmpOut (K + 1)) ▸ ExecWithin.copy (B := .exact) (w := w₂)
     (d := oversampleDone d a) (s := el (cmpOut (K + 1))) (x := z.extend el u2)
   exact ⟨_, (hu1.seq (hu2.seq (hu3.seq hu4))).mono (by omega),
-    by simpa using hzle, by simpa [value_of_map_eq hl2, value_of_map_eq hr2] using hziff,
+    ⟨by simpa using hzle, by simpa [value_of_map_eq hl2, value_of_map_eq hr2] using hziff⟩,
     hmem3.trans (hrestL.1.trans (hmem2.trans hmem1)), fun i hi hne =>
       (Function.update_of_ne hne _ _).trans ((hu3out i hi).trans
         ((hf2 i (Or.inr (by omega))).trans (hf1 i (Or.inr (by omega)))))⟩
@@ -777,12 +735,12 @@ theorem oversampleCheckCode_exec {d a w₂ b : ℕ} {baseMem : ℕ → ℕ} (hw�
     (hf3 i (Or.inl hhi)).trans ((hf2 i (Or.inl (by omega))).trans (hp1.frame i hlo))
   have hqm3 : (osQMax d a).map u3.regs = (osQMax d a).map x.regs :=
     map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ _ => hpre3 i (by omega) (by grind)
-  obtain ⟨y, hpy⟩ := compareQuotCode_exec u3
+  obtain ⟨y, hy, hdone, hmy, hfy⟩ := compareQuotCode_exec u3
     (bounded_of_map_eq hq3 hp1.bddQ) (bounded_of_map_eq hqm3 hinv.qMax_bounded)
   have hout_map : (oversampleOut d a).map y.regs =
       (((divModRem (K + 1) (d + 1)).take d).map e).map u1.regs :=
     (oversampleOut_eq d a ▸ map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ _ =>
-      (hpy.frame i (by omega) (by grind)).trans (hf3 i (Or.inr (by grind)))).trans hm2
+      (hfy i (by omega) (by grind)).trans (hf3 i (Or.inr (by grind)))).trans hm2
   have hsp := value_pad_snoc (β := radix w₂) (x := u1) (ds := (divModRem (K + 1) (d + 1)).map e)
     (k := d) (by simp [divModRem, Multiword.Schoolbook.registers])
   have hrem_top : u1.regs (((divModRem (K + 1) (d + 1)).map e)[d]'(by
@@ -791,14 +749,14 @@ theorem oversampleCheckCode_exec {d a w₂ b : ℕ} {baseMem : ℕ → ℕ} (hw�
       rw [mul_comm, ← hsp, hrv]
       exact (Nat.mod_lt _ (Nat.succ_pos b)).trans_le (Nat.succ_le_of_lt hb))
   rw [hrem_top, mul_zero, add_zero, ← List.map_take] at hsp
-  exact ⟨y, (hp1.exec.seq (hu2.seq (hu3.seq hpy.exec))).mono (by grind),
-    oversampleInv_of_eq hinv (hpy.mem.trans (hmem3.trans (hmem2.trans hp1.mem)))
-      (fun i h1 h2 hne => (hpy.frame i h1 hne).trans (hpre3 i h1 (by omega))),
+  exact ⟨y, (hp1.exec.seq (hu2.seq (hu3.seq hy))).mono (by grind),
+    oversampleInv_of_eq hinv (hmy.trans (hmem3.trans (hmem2.trans hp1.mem)))
+      (fun i h1 h2 hne => (hfy i h1 hne).trans (hpre3 i h1 (by omega))),
     map_regs_bounds (fun _ h => regSlice_bounds h) fun i _ _ =>
-      (hpy.frame i (by omega) (by grind)).trans (hpre3 i (by omega) (by grind)),
+      (hfy i (by omega) (by grind)).trans (hpre3 i (by omega) (by grind)),
     bounded_of_map_eq hout_map fun i hi => hp1.bddR i (List.mem_of_mem_take (List.map_take ▸ hi)),
-    (value_of_map_eq hout_map).trans (hsp.symm.trans hrv), hpy.done_le, by
-      simpa only [value_of_map_eq hq3, value_of_map_eq hqm3, hqv, hinv.qMax_val] using hpy.done_iff⟩
+    (value_of_map_eq hout_map).trans (hsp.symm.trans hrv), hdone.1, by
+      simpa only [value_of_map_eq hq3, value_of_map_eq hqm3, hqv, hinv.qMax_val] using hdone.2⟩
 
 
 end Cslib.WordRAM.WordSize

@@ -59,22 +59,6 @@ private theorem decodeMulti_tail {d : ℕ} {tailMem : ℕ → ℕ} (u : Data (mu
     (decodeMultiData r d base S w₁ w₂ tailMem u).mem k = tailMem k := by
   simp [decodeMultiData, Nat.not_lt.mpr hk]
 
-private structure CondMultiRes (r D base S w₁ w₂ : ℕ) (cond : Cond r) (x : Data r)
-    (u y : Data (multiRegs r D)) : Prop where
-  exec : ExecBounded w₂ (base + packedWords S w₁ w₂) (compileCondMulti r D cond) u y (6 * D + 5)
-  rel : MultiRel r D base S w₁ w₂ x y
-  mem : y.mem = u.mem
-  synced : MultiLoopSynced r D cond x y
-
-private theorem compileCondMulti_res (hw₂ : 2 ≤ w₂) (cond : Cond r) {x : Data r}
-    {u : Data (multiRegs r (3 * oversampleCap C a))}
-    (hr : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ x u) :
-    ∃ y, CondMultiRes r (3 * oversampleCap C a) base S w₁ w₂ cond x u y := by
-  obtain ⟨y, hy, hry, hrest⟩ :=
-    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
-  obtain ⟨hmy, hone, _, hcond⟩ := hrest
-  exact ⟨y, hy, hry, hmy, hone, hcond⟩
-
 private theorem multiDist_branch (hw₂ : 2 ≤ w₂) (takePos : Bool) (cond : Cond r)
     (pos neg : Code (wordBasis isExact) r) {tailMem : ℕ → ℕ} {x : Data r} {μb : PMF (Data r)}
     {Tb : ℝ≥0∞} (hc : if takePos then cond.Holds x else ¬cond.Holds x)
@@ -94,8 +78,10 @@ private theorem multiDist_branch (hw₂ : 2 ≤ w₂) (takePos : Bool) (cond : C
   set F := randMultiStepFactor C a maxBits
   set sC := 6 * D + 5
   have hFcond : sC + 2 ≤ F := randMultiStepFactor_ge_cond C a maxBits
-  obtain ⟨yc, hrc⟩ := compileCondMulti_res hw₂ cond hr
-  obtain ⟨μ, hμ, hsup, hmap⟩ := ih yc hrc.rel
+  obtain ⟨yc, hyc, hryc, hrestC⟩ :=
+    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
+  obtain ⟨hmyc, hone, _, hcond⟩ := hrestC
+  obtain ⟨μ, hμ, hsup, hmap⟩ := ih yc hryc
   let step : ℕ := if takePos then 1 else 2
   have hbr : ExecCodeDistBounded w₂ (base + packedWords S w₁ w₂)
       (.branch (.eq (multiCondReg r D) (multiOneReg r D))
@@ -106,17 +92,17 @@ private theorem multiDist_branch (hw₂ : 2 ≤ w₂) (takePos : Bool) (cond : C
     | true =>
       simp only [↓reduceIte, step, Nat.cast_one] at hc hμ ⊢
       exact ExecCodeDistBounded.branch_pos (cond := .eq (multiCondReg r D) (multiOneReg r D))
-        (by simp only [Cond.Holds, D, hrc.synced.1, hrc.synced.2.mpr hc]) hμ
+        (by simp only [Cond.Holds, D, hone, hcond.mpr hc]) hμ
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, step, Nat.cast_ofNat] at hc hμ ⊢
       exact ExecCodeDistBounded.branch_neg (cond := .eq (multiCondReg r D) (multiOneReg r D))
         (by
-          simp only [Cond.Holds, D, hrc.synced.1]
-          exact mt hrc.synced.2.mp hc) hμ
+          simp only [Cond.Holds, D, hone]
+          exact mt hcond.mp hc) hμ
   refine ⟨μ, ?_, fun z hz => ⟨(hsup z hz).1,
-      fun j hj => (hsup z hz).2 j hj |>.trans (congrFun hrc.mem j)⟩, hmap⟩
+      fun j hj => (hsup z hz).2 j hj |>.trans (congrFun hmyc j)⟩, hmap⟩
   rw [compileCodeMultiWithRand_branch]
-  refine ((ExecCodeDistBounded.of_execBounded hrc.exec).seq_pure hbr).mono ?_
+  refine ((ExecCodeDistBounded.of_execBounded hyc).seq_pure hbr).mono ?_
   have hsle : (sC : ℝ≥0∞) + step ≤ (F : ℝ≥0∞) * step := by
     have : 1 ≤ step ∧ step ≤ 2 := by cases takePos <;> decide
     exact_mod_cast (show sC + step ≤ F * step by nlinarith)
@@ -145,17 +131,19 @@ private theorem multiDist_loopWrap (hw₂ : 2 ≤ w₂) (isU : Bool) (cond : Con
           ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀ - (6 * D + 5 : ℕ))) := by
   let D := 3 * oversampleCap C a
   refine ⟨fun tgt hr => ?_, fun u _ _ heq => by cases isU <;> cases u <;> cases heq <;> exact hin⟩
-  obtain ⟨yc, hrc⟩ := compileCondMulti_res hw₂ cond hr
-  obtain ⟨μ, hμ, hsup, hmap⟩ := hin yc hrc.rel hrc.synced
+  obtain ⟨yc, hyc, hryc, hrestC⟩ :=
+    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
+  obtain ⟨hmyc, hone, _, hcond⟩ := hrestC
+  obtain ⟨μ, hμ, hsup, hmap⟩ := hin yc hryc ⟨hone, hcond⟩
   have hcode : compileCodeMultiWithRand isExact (oversampleCap C a) (multiRandCode C a)
       (if isU then .loopUntil cond body else .loop cond body) =
       .seq (compileCondMulti r D cond) (multiLoopCode C a isU cond body) := by
     cases isU <;> simp [compileCodeMultiWithRand_loop, compileCodeMultiWithRand_loopUntil,
       multiLoopCode, D]
   rw [hcode]
-  exact ⟨μ, ((ExecCodeDistBounded.of_execBounded hrc.exec).seq_pure hμ).mono
+  exact ⟨μ, ((ExecCodeDistBounded.of_execBounded hyc).seq_pure hμ).mono
       (le_of_eq (add_tsub_cancel_of_le hge)),
-    fun z hz => ⟨(hsup z hz).1, fun j hj => (hsup z hz).2 j hj |>.trans (congrFun hrc.mem j)⟩, hmap⟩
+    fun z hz => ⟨(hsup z hz).1, fun j hj => (hsup z hz).2 j hj |>.trans (congrFun hmyc j)⟩, hmap⟩
 
 private theorem multiDist_bodyCond (hw₂ : 2 ≤ w₂) (cond : Cond r)
     {tailMem : ℕ → ℕ} {body : Code (wordBasis isExact) r} {μ₁ : PMF (Data r)} {T₁ : ℝ≥0∞}
@@ -176,26 +164,33 @@ private theorem multiDist_bodyCond (hw₂ : 2 ≤ w₂) (cond : Cond r)
   obtain ⟨μb, hμb, hsb, hmb⟩ := hsim
   let stepC (u : Data (multiRegs r D)) : Data (multiRegs r D) :=
     if hr : MultiRel r D base S w₁ w₂ (dec u) u then
-      (compileCondMulti_res hw₂ cond hr).choose
+      (compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr).choose
     else u
   have hsc_sp {u} (hu : u ∈ μb.support) :
-      CondMultiRes r D base S w₁ w₂ cond (dec u) u (stepC u) := by
-    have heq : stepC u = (compileCondMulti_res hw₂ cond (hsb u hu).1).choose :=
-      dite_eq_left (hsb u hu).1
-    exact heq.symm ▸ (compileCondMulti_res hw₂ cond (hsb u hu).1).choose_spec
+      ExecBounded w₂ (base + packedWords S w₁ w₂) (compileCondMulti r D cond) u (stepC u)
+          (6 * D + 5) ∧
+        MultiRel r D base S w₁ w₂ (dec u) (stepC u) ∧ (stepC u).mem = u.mem ∧
+        MultiLoopSynced r D cond (dec u) (stepC u) := by
+    have hsp := (compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond
+      (hsb u hu).1).choose_spec
+    have heq : stepC u = (compileCondMulti_execBounded (L := base + packedWords S w₁ w₂)
+        (by omega) cond (hsb u hu).1).choose := dite_eq_left (hsb u hu).1
+    obtain ⟨hy, hry, hrestC⟩ := heq.symm ▸ hsp
+    obtain ⟨hmy, hone, _, hcond⟩ := hrestC
+    exact ⟨hy, hry, hmy, hone, hcond⟩
   refine ⟨μb.map stepC, hμb.seq_const (μ₂ := fun u => PMF.pure (stepC u))
       (T₂ := fun _ => (6 * D + 5 : ℕ))
-      (fun u hu => ExecCodeDistBounded.of_execBounded (hsc_sp hu).exec) (fun _ _ => le_rfl),
+      (fun u hu => ExecCodeDistBounded.of_execBounded (hsc_sp hu).1) (fun _ _ => le_rfl),
     fun u hu => ?_, ?_⟩
   · supp_cases hu with ⟨v, hv, rfl⟩
-    have hrc := hsc_sp hv
+    obtain ⟨_, hry, hmy, hsy⟩ := hsc_sp hv
     have hdeq : decodeMultiData r D base S w₁ w₂ tailMem (stepC v) = dec v :=
-      decodeMulti_eq hrc.rel (decodeMulti_tail v)
-    exact ⟨⟨hdeq.symm ▸ hrc.rel, fun j hj => (congrFun hrc.mem j).trans ((hsb v hv).2 j hj)⟩,
-      hdeq.symm ▸ hrc.synced⟩
+      decodeMulti_eq hry (decodeMulti_tail v)
+    exact ⟨⟨hdeq.symm ▸ hry, fun j hj => (congrFun hmy j).trans ((hsb v hv).2 j hj)⟩,
+      hdeq.symm ▸ hsy⟩
   · rw [PMF.map_comp, ← hmb]
     exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun u hu =>
-      decodeMulti_eq (hsc_sp hu).rel (decodeMulti_tail u)
+      decodeMulti_eq (hsc_sp hu).2.1 (decodeMulti_tail u)
 
 private theorem multiDist_loopIter (hw₂ : 2 ≤ w₂) (isU : Bool) (cond : Cond r)
     (body : Code (wordBasis isExact) r) {tailMem : ℕ → ℕ} {x : Data r}

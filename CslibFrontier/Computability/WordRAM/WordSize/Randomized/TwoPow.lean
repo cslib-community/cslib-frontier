@@ -33,33 +33,15 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
 open scoped ENNReal
 
-private structure MultiTraceRel (r d base S w₁ w₂ F K slack : ℕ) (tailMem baseMem : ℕ → ℕ)
-    (m₀ : ProbComp (Data r × ℕ)) (z' : Data (multiRegs r d) × ℕ) (q' : ℕ)
-    (z : Data r × ℕ) (q : ℕ) : Prop where
-  trace : HasTrace m₀ z q
-  rel : MultiRel r d base S w₁ w₂ z.1 z'.1
-  tail : ∀ j, S ≤ j → z.1.mem j = tailMem j
-  mem_below : ∀ j < base, z'.1.mem j = baseMem j
-  steps : z'.2 + slack ≤ F * z.2
-  queries : q' ≤ K * q
-
 private structure MultiTwoPowPost (r d base S w₁ w₂ F K slack : ℕ) (tailMem baseMem : ℕ → ℕ)
     (m₀ : ProbComp (Data r × ℕ)) (m' : ProbComp (Data (multiRegs r d) × ℕ)) : Prop where
   trace : ∀ z' q', HasTrace m' z' q' →
-    ∃ z q, MultiTraceRel r d base S w₁ w₂ F K slack tailMem baseMem m₀ z' q' z q
+    ∃ z q, HasTrace m₀ z q ∧
+      (MultiRel r d base S w₁ w₂ z.1 z'.1 ∧ (∀ j, S ≤ j → z.1.mem j = tailMem j) ∧
+        ∀ j < base, z'.1.mem j = baseMem j) ∧
+      (z'.2 + slack ≤ F * z.2 ∧ q' ≤ K * q)
   dist : (Prod.fst <$> m').eval.map (decodeMultiData r d base S w₁ w₂ tailMem) =
     (Prod.fst <$> m₀).eval
-
-private structure BodyCondWit (r D base S w₁ w₂ F K : ℕ) (cond : Cond r) (tailMem baseMem : ℕ → ℕ)
-    (m₁ : ProbComp (Data r × ℕ)) (u : Data (multiRegs r D) × ℕ) (qu : ℕ)
-    (z₁ : Data r × ℕ) (q₁ : ℕ) : Prop where
-  trace : HasTrace m₁ z₁ q₁
-  rel : MultiRel r D base S w₁ w₂ z₁.1 u.1
-  synced : MultiLoopSynced r D cond z₁.1 u.1
-  tail : ∀ j, S ≤ j → z₁.1.mem j = tailMem j
-  mem_below : ∀ j < base, u.1.mem j = baseMem j
-  steps : u.2 ≤ F * z₁.2 + (6 * D + 5)
-  queries : qu ≤ K * q₁
 
 private structure BindPairRel {α : Type} (m₁ : ProbComp (α × ℕ)) (m₂ : α → ProbComp (α × ℕ))
     (extra : ℕ) (z' : α × ℕ) (q' : ℕ) (z₁ z₂ : α × ℕ) (q₁ q₂ : ℕ) : Prop where
@@ -108,11 +90,11 @@ private theorem multi_two_pow_prepend_cond {r d base S w₁ w₂ L F K : ℕ} {t
     exact hm'
   refine ⟨_, hseq, fun z' q' htr => ?_, ?_⟩
   · obtain ⟨z₀', h2, rfl⟩ := hasTrace_pure_seq_mp htr
-    obtain ⟨z, q, hw⟩ := hp.trace z₀' q' h2
-    have _ := hpos z hw.trace.mem_support
-    have := hw.steps
-    exact ⟨z, q, ⟨hw.trace, hw.rel, hw.tail,
-      fun j hj => (hw.mem_below j hj).trans (congrFun hmyc j), by omega, hw.queries⟩⟩
+    obtain ⟨z, q, hzt, hrelz, hbd⟩ := hp.trace z₀' q' h2
+    obtain ⟨hzr, hztail, hzm⟩ := hrelz
+    have _ := hpos z hzt.mem_support
+    exact ⟨z, q, hzt, ⟨hzr, hztail, fun j hj => (hzm j hj).trans (congrFun hmyc j)⟩,
+      ⟨by grind [hbd.1], hbd.2⟩⟩
   · simpa [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind] using hp.dist
 
 private theorem multiTwoPow_branch {isExact : Bool} {C a r base S w₁ w₂ maxBits : ℕ}
@@ -169,15 +151,16 @@ private theorem multiTwoPow_branch {isExact : Bool} {C a r base S w₁ w₂ maxB
       PMF.pure_bind, Function.comp_def] using hp.dist⟩
   obtain ⟨_, h2, rfl⟩ := hasTrace_pure_seq_mp htr
   obtain ⟨w', htw', rfl⟩ := hasTrace_map_iff.mp h2
-  obtain ⟨z, q, hw⟩ := hp.trace w' _ htw'
+  obtain ⟨z, q, hzt, hrelz, hbd⟩ := hp.trace w' _ htw'
+  obtain ⟨hzr, hztail, hzm⟩ := hrelz
   have hs : 1 ≤ step ∧ step ≤ 2 := by cases takePos <;> decide
-  exact ⟨(z.1, z.2 + step), q, ⟨hasTrace_map_iff.mpr ⟨z, hw.trace, rfl⟩,
-    hw.rel, hw.tail, fun j hj => (hw.mem_below j hj).trans (congrFun hmyc j),
-    by
-      have hs' := hw.steps
-      dsimp only [D] at hFcond
-      nlinarith,
-    hw.queries⟩⟩
+  exact ⟨(z.1, z.2 + step), q, hasTrace_map_iff.mpr ⟨z, hzt, rfl⟩,
+    ⟨hzr, hztail, fun j hj => (hzm j hj).trans (congrFun hmyc j)⟩,
+    ⟨by
+        have hs' := hbd.1
+        dsimp only [D] at hFcond
+        nlinarith,
+      hbd.2⟩⟩
 
 private theorem multiTwoPow_loopExit {isExact : Bool} {C a r base S w₁ w₂ maxBits : ℕ}
     (isU : Bool) (cond : Cond r) (body : Code (wordBasis isExact) r) {tailMem : ℕ → ℕ} {x : Data r}
@@ -195,9 +178,9 @@ private theorem multiTwoPow_loopExit {isExact : Bool} {C a r base S w₁ w₂ ma
   obtain ⟨hone, hcond⟩ := hsy
   refine ⟨pure (tgt, if isU then 1 else 2), ?_, fun _ _ htr => by
       cases htr
-      exact ⟨(x, if isU then 1 else 2), 0, ⟨.pure _, hrel, htail, fun _ _ => rfl,
-        by cases isU <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> nlinarith [hFcond],
-        by omega⟩⟩,
+      exact ⟨(x, if isU then 1 else 2), 0, .pure _, ⟨hrel, htail, fun _ _ => rfl⟩,
+        ⟨by cases isU <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> nlinarith [hFcond],
+          by omega⟩⟩,
     by simp [decodeMulti_eq hrel htail]⟩
   cases isU
   · exact ExecRandBounded.loop_exit (fun he => mt hcond.mp hc (he.trans hone))
@@ -216,7 +199,10 @@ private theorem multiTwoPow_bodyCond {isExact : Bool} {C a r base S w₁ w₂ F 
         (.seq (compileCodeMultiWithRand isExact (oversampleCap C a) (multiRandCode C a) body)
           (compileCondMulti r D cond)) tgt mbc ∧
       (∀ u qu, HasTrace mbc u qu →
-        ∃ z₁ q₁, BodyCondWit r D base S w₁ w₂ F K cond tailMem tgt.mem m₁ u qu z₁ q₁) ∧
+        ∃ z₁ q₁, HasTrace m₁ z₁ q₁ ∧
+          (MultiRel r D base S w₁ w₂ z₁.1 u.1 ∧ MultiLoopSynced r D cond z₁.1 u.1 ∧
+            (∀ j, S ≤ j → z₁.1.mem j = tailMem j) ∧ ∀ j < base, u.1.mem j = tgt.mem j) ∧
+          (u.2 ≤ F * z₁.2 + (6 * D + 5) ∧ qu ≤ K * q₁)) ∧
       (Prod.fst <$> mbc).eval.map (decodeMultiData r D base S w₁ w₂ tailMem) =
         (Prod.fst <$> m₁).eval := by
   let D := 3 * oversampleCap C a
@@ -230,38 +216,41 @@ private theorem multiTwoPow_bodyCond {isExact : Bool} {C a r base S w₁ w₂ F 
       MultiRel r D base S w₁ w₂ s y ∧ y.mem = u.mem ∧ MultiLoopSynced r D cond s y)
     (fun z u hzu => (decodeMulti_eq hzu.2 (tailOf z hzu.1)).symm)
     (fun z u hzu =>
-      let ⟨y, ⟨t, ht, hex⟩, hry, hym, hone, _, hcd⟩ :=
-        compileCondMulti_execBounded (L := L) (by omega) cond hzu.2
+      let ⟨y, hy, hry, hrest⟩ := compileCondMulti_execBounded (L := L) (by omega) cond hzu.2
+      let ⟨t, ht, hex⟩ := hy
+      let ⟨hym, hone, _, hcd⟩ := hrest
       ⟨pure (y, t), y, t, rfl, ⟨ht, hex⟩, hry, hym, hone, hcd⟩)
     (fun u => pure (u, 0))
   refine ⟨mb' >>= fun z₁ => addC z₁.1 >>= fun z₂ => pure (z₂.1, z₁.2 + z₂.2),
     ExecRandBounded.seq hmb' (m₂ := addC) fun u hu => by
       obtain ⟨qb, hqb⟩ := exists_hasTrace_of_mem_support hu
-      obtain ⟨z, _, hw⟩ := hpb.trace u qb hqb
-      obtain ⟨_, _, hp, hce, -⟩ := haddC z u.1 ⟨hw.trace.mem_support, hw.rel⟩
+      obtain ⟨z, _, hzt, hrelz, -⟩ := hpb.trace u qb hqb
+      obtain ⟨_, _, hp, hce, -⟩ := haddC z u.1 ⟨hzt.mem_support, hrelz.1⟩
       rw [hp]
       exact ExecRandBounded.of_execBoundedExact hce.2,
     fun u qu htu => by
       obtain ⟨z₁, _, q₁, _, hbp⟩ := hasTrace_bind_pair_mp (extra := 0) htu
-      obtain ⟨z, q, hw⟩ := hpb.trace z₁ q₁ hbp.h₁
-      obtain ⟨y, t, hpe, hce, hrestC⟩ := haddC z z₁.1 ⟨hw.trace.mem_support, hw.rel⟩
+      obtain ⟨z, q, hzt, hrelz, hbd⟩ := hpb.trace z₁ q₁ hbp.h₁
+      obtain ⟨hzr, hztail, hzm⟩ := hrelz
+      obtain ⟨y, t, hpe, hce, hrestC⟩ := haddC z z₁.1 ⟨hzt.mem_support, hzr⟩
       obtain ⟨hry, hym, hsy⟩ := hrestC
       have huc : HasTrace (pure (y, t)) _ _ := hpe ▸ hbp.h₂
       cases huc
       rw [hbp.hz, hbp.hq]
-      exact ⟨z, q, ⟨hw.trace, hry, hsy, hw.tail,
-        fun j hj => (congrFun hym j).trans (hw.mem_below j hj),
-        by grind [hw.steps, hce.1], by grind [hw.queries]⟩⟩, ?_⟩
+      exact ⟨z, q, hzt, ⟨hry, hsy, hztail,
+        fun j hj => (congrFun hym j).trans (hzm j hj)⟩,
+        ⟨by grind [hbd.1, hce.1], by grind [hbd.2]⟩⟩, ?_⟩
   rw [← hpb.dist]
   simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind, PMF.map]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ub hub => ?_
   obtain ⟨qb, hqb⟩ := exists_hasTrace_of_mem_support (ProbComp.support_eval _ ▸ hub)
-  obtain ⟨z, _, hw⟩ := hpb.trace ub qb hqb
-  obtain ⟨y, t, hpe, _, hrestC⟩ := haddC z ub.1 ⟨hw.trace.mem_support, hw.rel⟩
+  obtain ⟨z, _, hzt, hrelz, -⟩ := hpb.trace ub qb hqb
+  obtain ⟨hzr, hztail, -⟩ := hrelz
+  obtain ⟨y, t, hpe, _, hrestC⟩ := haddC z ub.1 ⟨hzt.mem_support, hzr⟩
   simp only [hpe, ProbComp.eval_pure, PMF.pure_bind, Function.comp_apply]
   exact congrArg PMF.pure
-    ((decodeMulti_eq hrestC.1 hw.tail).trans (decodeMulti_eq hw.rel hw.tail).symm)
+    ((decodeMulti_eq hrestC.1 hztail).trans (decodeMulti_eq hzr hztail).symm)
 
 private theorem multiTwoPow_loopIter {isExact : Bool} {C a r base S w₁ w₂ maxBits : ℕ}
     (hw₂ : 2 ≤ w₂) (isU : Bool) (cond : Cond r) (body : Code (wordBasis isExact) r)
@@ -311,8 +300,9 @@ private theorem multiTwoPow_loopIter {isExact : Bool} {C a r base S w₁ w₂ ma
   have hcont : ∀ u ∈ mbc.support,
       ExecRandBounded w₂ L (multiLoopCode C a isU cond body) u.1 (pick u.1) := fun u hu => by
     obtain ⟨qu, hqu⟩ := exists_hasTrace_of_mem_support hu
-    obtain ⟨_, _, hw⟩ := hstep_sup u qu hqu
-    exact (hpk u.1 hw.trace.mem_support hw.rel hw.synced).1
+    obtain ⟨_, _, hzt, hrel, -⟩ := hstep_sup u qu hqu
+    obtain ⟨hzr, hsy', -, -⟩ := hrel
+    exact (hpk u.1 hzt.mem_support hzr hsy').1
   refine ⟨mbc >>= fun z₁ => pick z₁.1 >>= fun z₂ => pure (z₂.1, z₁.2 + z₂.2 + 2), by
       cases isU with
       | false =>
@@ -325,27 +315,29 @@ private theorem multiTwoPow_loopIter {isExact : Bool} {C a r base S w₁ w₂ ma
           (by simp [Cond.Holds, hsy.1, mt hsy.2.mp hc]) hmbc hcont,
     fun z' q' htr => ?_, ?_⟩
   · obtain ⟨u₁, u₂, q₁, q₂, hbp⟩ := hasTrace_bind_pair_mp htr
-    obtain ⟨z₁, r₁, hw₁⟩ := hstep_sup u₁ q₁ hbp.h₁
-    obtain ⟨z₂, r₂, hw₂⟩ := (hpk u₁.1 hw₁.trace.mem_support hw₁.rel hw₁.synced).2.trace u₂ q₂ hbp.h₂
+    obtain ⟨z₁, r₁, hzt₁, hrel₁, hbd₁⟩ := hstep_sup u₁ q₁ hbp.h₁
+    obtain ⟨hzr₁, hsy₁, -, hmb₁⟩ := hrel₁
+    obtain ⟨z₂, r₂, hzt₂, hrel₂, hbd₂⟩ := (hpk u₁.1 hzt₁.mem_support hzr₁ hsy₁).2.trace u₂ q₂ hbp.h₂
+    obtain ⟨hzr₂, htail₂, hmb₂⟩ := hrel₂
     rw [hbp.hz, hbp.hq]
-    exact ⟨(z₂.1, z₁.2 + z₂.2 + 2), r₁ + r₂, ⟨hasTrace_bind_iff.mpr
-      ⟨z₁, r₁, r₂, hw₁.trace, hasTrace_bind_iff.mpr ⟨z₂, r₂, 0, hw₂.trace,
-        .pure _, rfl⟩, rfl⟩,
-      hw₂.rel, hw₂.tail, fun j hj => (hw₂.mem_below j hj).trans (hw₁.mem_below j hj),
-      by
-        have h1s := hw₁.steps
-        have h2s := hw₂.steps
-        dsimp only [D] at hFcond h2s ⊢
-        nlinarith,
-      by nlinarith [hw₁.queries, hw₂.queries]⟩⟩
+    exact ⟨(z₂.1, z₁.2 + z₂.2 + 2), r₁ + r₂, hasTrace_bind_iff.mpr
+      ⟨z₁, r₁, r₂, hzt₁, hasTrace_bind_iff.mpr ⟨z₂, r₂, 0, hzt₂, .pure _, rfl⟩, rfl⟩,
+      ⟨hzr₂, htail₂, fun j hj => (hmb₂ j hj).trans (hmb₁ j hj)⟩,
+      ⟨by
+          have h1s := hbd₁.1
+          have h2s := hbd₂.1
+          dsimp only [D] at hFcond h2s ⊢
+          nlinarith,
+        by nlinarith [hbd₁.2, hbd₂.2]⟩⟩
   · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
       PMF.pure_map]
     rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun u => (Prod.fst <$> m₂ (dec u.1)).eval)
       fun u hu => by
         obtain ⟨qu, hqu⟩ := exists_hasTrace_of_mem_support (ProbComp.support_eval _ ▸ hu)
-        obtain ⟨z₁, _, hw⟩ := hstep_sup u qu hqu
-        have h := (hpk u.1 hw.trace.mem_support hw.rel hw.synced).2.dist
-        rw [show z₁.1 = dec u.1 from (decodeMulti_eq hw.rel hw.tail).symm] at h
+        obtain ⟨z₁, _, hzt, hrel, -⟩ := hstep_sup u qu hqu
+        obtain ⟨hzr, hsy', htail', -⟩ := hrel
+        have h := (hpk u.1 hzt.mem_support hzr hsy').2.dist
+        rw [show z₁.1 = dec u.1 from (decodeMulti_eq hzr htail').symm] at h
         simpa only [ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
           dec, D] using h]
     simpa [ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
@@ -386,21 +378,21 @@ private theorem multiTwoPow_seq {isExact : Bool} {C a r base S w₁ w₂ F K : �
     (Rel := fun s u => MultiRel r D base S w₁ w₂ s u ∧ (∀ j, S ≤ j → s.mem j = tailMem j) ∧
       ∀ j < base, u.mem j = tgt.mem j) (dec := dec) (fun _ _ hr => decodeMulti_eq hr.1 hr.2.1)
     (fun z' q' htr =>
-      let ⟨z, q, hw⟩ := hp₁.trace z' q' htr
-      ⟨z, q, hw.trace, ⟨hw.rel, hw.tail, hw.mem_below⟩, by simpa only [Nat.add_zero] using hw.steps,
-        hw.queries⟩)
+      let ⟨z, q, hzt, hrelz, hbd⟩ := hp₁.trace z' q' htr
+      ⟨z, q, hzt, hrelz, by simpa only [Nat.add_zero] using hbd.1, hbd.2⟩)
     hp₁.dist (fun u ⟨z₁, hz₁, hru⟩ => (hpick z₁ u ⟨hz₁, hru.1⟩).1)
     (fun u z₁ hz₁ hru z' q' htr =>
-      let ⟨z, q, hw⟩ := (hpick z₁ u ⟨hz₁, hru.1⟩).2.trace z' q' htr
-      ⟨z, q, hw.trace, ⟨hw.rel, hw.tail, fun j hj => (hw.mem_below j hj).trans (hru.2.2 j hj)⟩,
-        by simpa only [Nat.add_zero] using hw.steps, hw.queries⟩)
+      let ⟨z, q, hzt, hrelz, hbd⟩ := (hpick z₁ u ⟨hz₁, hru.1⟩).2.trace z' q' htr
+      let ⟨hzr, hztail, hzm⟩ := hrelz
+      ⟨z, q, hzt, ⟨hzr, hztail, fun j hj => (hzm j hj).trans (hru.2.2 j hj)⟩,
+        by simpa only [Nat.add_zero] using hbd.1, hbd.2⟩)
     (fun u z₁ hz₁ hru => (hpick z₁ u ⟨hz₁, hru.1⟩).2.dist) (by omega)
   exact ⟨_, by
       rw [compileCodeMultiWithRand_seq]
       exact ExecRandBounded.seq hm₁' hc₂,
     fun z' q' htr =>
-      let ⟨z, q, h1, h2, h3, h4⟩ := hts z' q' htr
-      ⟨z, q, ⟨by simpa using h1, h2.1, h2.2.1, h2.2.2, by simpa using h3, h4⟩⟩,
+      let ⟨z, q, h1, h2, hbd⟩ := hts z' q' htr
+      ⟨z, q, by simpa using h1, h2, ⟨by simpa using hbd.1, hbd.2⟩⟩,
     by simpa using hds⟩
 
 private theorem multiTwoPow_rand {isExact : Bool} {C a r base S w₁ w₂ maxBits : ℕ}
@@ -428,9 +420,9 @@ private theorem multiTwoPow_rand {isExact : Bool} {C a r base S w₁ w₂ maxBit
   refine ⟨m', by simpa only [compileCodeMultiWithRand_rand] using hm', fun z' q' htr => ?_, ?_⟩
   · obtain ⟨hst, hmm, k, hrelk⟩ := hsup' z' htr.mem_support
     exact ⟨(x.set d k.val, 1), 1,
-      ⟨hasTrace_bind_iff.mpr ⟨k, 1, 0, .step k (.pure k), .pure _, rfl⟩,
-        hrelk, htail, fun j _ => congrFun hmm j, by omega,
-        (isQueryBounded_iff_hasTrace.mp hqm' z' q' htr).trans (by omega)⟩⟩
+      hasTrace_bind_iff.mpr ⟨k, 1, 0, .step k (.pure k), .pure _, rfl⟩,
+      ⟨hrelk, htail, fun j _ => congrFun hmm j⟩,
+      ⟨by omega, (isQueryBounded_iff_hasTrace.mp hqm' z' q' htr).trans (by omega)⟩⟩
   · rw [Cslib.Probability.PMF.map_congr_on_support _ _ (decodeMultiData r D base S w₁ w₂ x.mem)
       fun u hu => by
         supp_cases hu with ⟨z', hz', rfl⟩
@@ -488,7 +480,7 @@ private theorem multi_execRandBounded_two_pow_core {isExact : Bool}
       by simpa only [compileCodeMultiWithRand_skip] using ExecRandBounded.skip,
       fun _ _ htr => by
         cases htr
-        exact ⟨(x, 0), 0, ⟨.pure _, hrel, htail, fun _ _ => rfl, by omega, by omega⟩⟩,
+        exact ⟨(x, 0), 0, .pure _, ⟨hrel, htail, fun _ _ => rfl⟩, ⟨by omega, by omega⟩⟩,
       by simp [decodeMulti_eq hrel htail]⟩, fun u _ _ hc => by cases u <;> cases hc⟩
   | @op o x y hb ho =>
     refine ⟨fun tgt hrel => ?_, fun u _ _ hc => by cases u <;> cases hc⟩
@@ -499,7 +491,7 @@ private theorem multi_execRandBounded_two_pow_core {isExact : Bool}
     exact ⟨pure (yt, ny), by simpa only [compileCodeMultiWithRand_op] using
       ExecRandBounded.of_execBoundedExact hey, fun _ _ htr => by
         cases htr
-        exact ⟨(y, 1), 0, ⟨.pure _, hry, hst, hmy, by nlinarith, by omega⟩⟩,
+        exact ⟨(y, 1), 0, .pure _, ⟨hry, hst, hmy⟩, ⟨by nlinarith, by omega⟩⟩,
       by simp [D, cap, decodeMulti_eq hry hst]⟩
   | @rand d s x _ =>
     exact ⟨fun tgt hrel => multiTwoPow_rand hw₂ hC d s htail hrel hpow,
@@ -616,15 +608,16 @@ theorem compileCodeRand_execRandBounded_two_pow {isExact : Bool} {C a r base S w
     · obtain ⟨_, hm1, rfl⟩ := hasTrace_pure_seq_mp htr
       obtain ⟨_, hm2, rfl⟩ := hasTrace_map_iff.mp hm1
       obtain ⟨z₀', hz₀', rfl⟩ := hasTrace_map_iff.mp hm2
-      obtain ⟨z, q, hw⟩ := hpm.trace z₀' _ hz₀'
-      simpa using hw.queries.trans
-        (Nat.mul_le_mul_left _ (isQueryBounded_iff_hasTrace.mp hR z q hw.trace))
+      obtain ⟨z, q, hzt, -, hbd⟩ := hpm.trace z₀' _ hz₀'
+      simpa using hbd.2.trans
+        (Nat.mul_le_mul_left _ (isQueryBounded_iff_hasTrace.mp hR z q hzt))
     · supp_cases hz' with ⟨_, ⟨_, ⟨z₀', hz₀', rfl⟩, rfl⟩, rfl⟩
       obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz₀'
-      obtain ⟨z, _, hw⟩ := hpm.trace z₀' q' hq'
-      have hmul := le_trans hw.steps (Nat.mul_le_mul_left _ (hT z hw.trace.mem_support))
-      exact ⟨by grind, Data.Bounded.extend hinj hw.rel.tgt_bounded ht₁b, hw.mem_below,
-        (Data.comap_extend hinj ..).symm ▸ (decodeMulti_eq hw.rel hw.tail).symm ▸ hw.rel⟩
+      obtain ⟨z, _, hzt, hrelz, hbd⟩ := hpm.trace z₀' q' hq'
+      obtain ⟨hzr, hztail, hzm⟩ := hrelz
+      have hmul := le_trans hbd.1 (Nat.mul_le_mul_left _ (hT z hzt.mem_support))
+      exact ⟨by grind, Data.Bounded.extend hinj hzr.tgt_bounded ht₁b, hzm,
+        (Data.comap_extend hinj ..).symm ▸ (decodeMulti_eq hzr hztail).symm ▸ hzr⟩
     · rw [← hpm.dist]
       simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
         PMF.bind_map, PMF.pure_bind, PMF.pure_map, PMF.map_comp, Function.comp_def]

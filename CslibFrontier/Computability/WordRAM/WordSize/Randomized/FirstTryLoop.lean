@@ -193,21 +193,6 @@ abbrev multiLoopFirstTry {isExact : Bool} (C a r base S w₁ w₂ maxBits n : �
     (MultiLoopSynced r (3 * oversampleCap C a) cond x₀) (6 * (3 * oversampleCap C a) + 5)
     (multiLoopCode C a isU cond body) x₀ m
 
-private structure CondMultiFT (r D base S w₁ w₂ : ℕ) (cond : Cond r) (x : Data r)
-    (u y : Data (multiRegs r D)) : Prop where
-  exec : ExecBounded w₂ (base + packedWords S w₁ w₂) (compileCondMulti r D cond) u y (6 * D + 5)
-  rel : MultiRel r D base S w₁ w₂ x y
-  mem : y.mem = u.mem
-  synced : MultiLoopSynced r D cond x y
-
-private theorem compileCondMulti_ft {r D base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (cond : Cond r)
-    {x : Data r} {u : Data (multiRegs r D)} (hr : MultiRel r D base S w₁ w₂ x u) :
-    ∃ y, CondMultiFT r D base S w₁ w₂ cond x u y := by
-  obtain ⟨y, hy, hry, hrest⟩ :=
-    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
-  obtain ⟨hmy, hone, _, hcond⟩ := hrest
-  exact ⟨y, hy, hry, hmy, hone, hcond⟩
-
 /-- Prepend initial condition evaluation to a first-try loop bound. -/
 theorem multiFirstTry_loopPre {isExact : Bool} {C a r base S w₁ w₂ maxBits n : ℕ}
     {f : Fin (multiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
@@ -223,7 +208,9 @@ theorem multiFirstTry_loopPre {isExact : Bool} {C a r base S w₁ w₂ maxBits n
   let F := randMultiFirstTryFactor C a maxBits
   let sC := 6 * D + 5
   have hFs : sC + 2 ≤ F := randMultiFirstTryFactor_ge_cond C a maxBits
-  obtain ⟨yc, hrc⟩ := compileCondMulti_ft hw₂ cond hr
+  obtain ⟨yc, hyc, hryc, hrestC⟩ :=
+    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
+  obtain ⟨hmyc, hone, _, hcond⟩ := hrestC
   have hc_eq : compileCodeMultiWithRand isExact cap (multiRandCode C a)
       (if isU then .loopUntil cond body else .loop cond body) =
       (compileCondMulti r D cond).seq (multiLoopCode C a isU cond body) := by
@@ -240,11 +227,12 @@ theorem multiFirstTry_loopPre {isExact : Bool} {C a r base S w₁ w₂ maxBits n
     have := Nat.le_mul_of_pos_right F (hmin z₀ hz₀)
     dsimp only [F, sC, D, cap] at *
     omega
-  have hc1 := execWithin_rename_evalRand_le hf hrc.exec.toExecWithin rfl hp'.append_left hE
+  have hc1 := execWithin_rename_evalRand_le hf hyc.toExecWithin rfl hp'.append_left hE
     (t_rem := t_tot - sC)
   have hi := hin (yc.extend f x) (pc + (compileCondMulti r D cond).size) (t_tot - sC)
-    (Data.Bounded.extend hf hrc.rel.tgt_bounded hxb)
-    ((Data.comap_extend hf ..).symm ▸ hrc.rel) ((Data.comap_extend hf ..).symm ▸ hrc.synced) hp2
+    (Data.Bounded.extend hf hryc.tgt_bounded hxb)
+    ((Data.comap_extend hf ..).symm ▸ hryc)
+    ((Data.comap_extend hf ..).symm ▸ (⟨hone, hcond⟩ : MultiLoopSynced r D cond x₀ yc)) hp2
     fun z hz => by
       have := ht z hz
       dsimp only [F, sC, D, cap] at *
@@ -256,7 +244,7 @@ theorem multiFirstTry_loopPre {isExact : Bool} {C a r base S w₁ w₂ maxBits n
     exact Nat.add_assoc pc _ _
   refine (Cslib.Probability.PMF.tsum_mul_mono_support m.eval fun z hz =>
     le_iInf₂ fun u ⟨hub, hur, hum⟩ => iInf₂_le_of_le u
-      ⟨hub, hur, fun j hj => (hum j hj).trans (congrFun hrc.mem j)⟩ (by
+      ⟨hub, hur, fun j hj => (hum j hj).trans (congrFun hmyc j)⟩ (by
         have := ht z (ProbComp.support_eval m ▸ hz)
         have := Nat.mul_le_mul_left F (hmin z (ProbComp.support_eval m ▸ hz))
         rw [hsz]
@@ -399,16 +387,19 @@ private theorem multiFirstTry_loopIter_step {isExact : Bool} {C a r base S w₁ 
   rw [Program.Code.length_assemble, Program.Code.size_map] at hp_c
   have hFs : sC + 2 ≤ F := randMultiFirstTryFactor_ge_cond C a maxBits
   refine multiFirstTry_lift_step fun u ⟨hub, hur, hum⟩ => ?_
-  obtain ⟨yc, hrc⟩ := compileCondMulti_ft hw₂ cond hur
+  obtain ⟨yc, hyc, hryc, hrestC⟩ :=
+    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hur
+  obtain ⟨hmyc, hone, _, hcond⟩ := hrestC
   have h2' := htail (yc.extend f u) pc (t_tot - 1 - F * z₁.2 - sC - 1)
-    (Data.Bounded.extend hf hrc.rel.tgt_bounded hub)
-    ((Data.comap_extend hf ..).symm ▸ hrc.rel) ((Data.comap_extend hf ..).symm ▸ hrc.synced) hp
+    (Data.Bounded.extend hf hryc.tgt_bounded hub)
+    ((Data.comap_extend hf ..).symm ▸ hryc)
+    ((Data.comap_extend hf ..).symm ▸ (⟨hone, hcond⟩ : MultiLoopSynced r D cond z₁.1 yc)) hp
     fun z₂ hz₂ => by
       have := hmem z₂ hz₂
       dsimp only [F, sC, D, cap] at *
       omega
   have hbk := evalRand_of_step (t := t_tot - 1 - F * z₁.2 - sC - 1) (hiter.back (yc.extend f u))
-  have hcc := execWithin_rename_evalRand_le hf hrc.exec.toExecWithin rfl hp_c hE
+  have hcc := execWithin_rename_evalRand_le hf hyc.toExecWithin rfl hp_c hE
     (t_rem := t_tot - 1 - F * z₁.2 - sC - 1 + 1)
   rw [show hiter.start + ((Code.seq (compileCodeMultiWithRand isExact cap
       (multiRandCode C a) body) (compileCondMulti r D cond)).rename f).size =
@@ -416,7 +407,7 @@ private theorem multiFirstTry_loopIter_step {isExact : Bool} {C a r base S w₁ 
         (compileCondMulti r D cond).size by
     rw [Code.size_rename]
     exact (Nat.add_assoc ..).symm] at hbk
-  refine ⟨(yc.extend f u).mem, _, _, fun j hj => (congrFun hrc.mem j).trans (hum j hj),
+  refine ⟨(yc.extend f u).mem, _, _, fun j hj => (congrFun hmyc j).trans (hum j hj),
     fun z₂ hz₂ _ => evalRand_toOuterMeasure_mono w₂ p _ hE (by
       have := hmem z₂ hz₂
       have hmul : F * (z₁.2 + z₂.2 + 2) = F * z₁.2 + F * z₂.2 + F * 2 := by ring
@@ -605,7 +596,9 @@ theorem multiFirstTry_branch {isExact : Bool} {C a r base S w₁ w₂ maxBits n 
   let F := randMultiFirstTryFactor C a maxBits
   let step := if takePos then 1 else 2
   let sC := 6 * D + 5
-  obtain ⟨yc, hrc⟩ := compileCondMulti_ft hw₂ cond hr
+  obtain ⟨yc, hyc, hryc, hrestC⟩ :=
+    compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
+  obtain ⟨hmyc, hone, _, hcond⟩ := hrestC
   let x₁ := yc.extend f x
   let cPos := compileCodeMultiWithRand isExact cap (multiRandCode C a) pos
   let cNeg := compileCodeMultiWithRand isExact cap (multiRandCode C a) neg
@@ -613,7 +606,7 @@ theorem multiFirstTry_branch {isExact : Bool} {C a r base S w₁ w₂ maxBits n 
   have hp' : p.Contains pc ((Code.seq cond' (Code.rename f (.branch (.eq (multiCondReg r D)
       (multiOneReg r D)) cPos cNeg))).assemble pc) := by rwa [compileCodeMultiWithRand_branch] at hp
   have hpbr := contains_seq_right hp'
-  have hc1 := execWithin_rename_evalRand_le hf hrc.exec.toExecWithin rfl hp'.append_left hE
+  have hc1 := execWithin_rename_evalRand_le hf hyc.toExecWithin rfl hp'.append_left hE
     (t_rem := t_tot - sC)
   have ht_z (z : Data r × ℕ) (hz : z ∈ mb.support) : F * z.2 + F * step ≤ t_tot := by
     have h1 : F * (z.2 + step) ≤ t_tot :=
@@ -622,14 +615,14 @@ theorem multiFirstTry_branch {isExact : Bool} {C a r base S w₁ w₂ maxBits n 
   obtain ⟨z₀, hz₀⟩ := ProbComp.support_nonempty mb
   obtain ⟨pc_b, hpb, hbr_le, hend_le⟩ :=
     multiFirstTry_branch_step (w₂ := w₂) (x := x)
-      hf hE takePos cond pos neg hc hrc.synced.1 hrc.synced.2 hpbr ht_z
+      hf hE takePos cond pos neg hc hone hcond hpbr ht_z
   have hsf : sC + 2 ≤ F := randMultiFirstTryFactor_ge_cond C a maxBits
   have hst1 : F ≤ F * step := Nat.le_mul_of_pos_right F (by cases takePos <;> decide)
   have hbr_eq : (if takePos then cPos else cNeg) =
       compileCodeMultiWithRand isExact cap (multiRandCode C a) (if takePos then pos else neg) := by
     cases takePos <;> rfl
-  have hib := ih x₁ pc_b (t_tot - sC - 1) (Data.Bounded.extend hf hrc.rel.tgt_bounded hxb)
-    ((Data.comap_extend hf ..).symm ▸ hrc.rel) trivial (hbr_eq ▸ hpb) fun z hz => by
+  have hib := ih x₁ pc_b (t_tot - sC - 1) (Data.Bounded.extend hf hryc.tgt_bounded hxb)
+    ((Data.comap_extend hf ..).symm ▸ hryc) trivial (hbr_eq ▸ hpb) fun z hz => by
       have := ht_z z hz
       dsimp only [F, sC, D, cap] at *
       omega
@@ -637,7 +630,7 @@ theorem multiFirstTry_branch {isExact : Bool} {C a r base S w₁ w₂ maxBits n 
     OracleComp.expectedCost_map]
   refine (Cslib.Probability.PMF.tsum_mul_mono_support mb.eval fun z hz =>
     le_iInf₂ fun u ⟨hub, hur, hum⟩ => iInf₂_le_of_le u
-      ⟨hub, hur, fun j hj => (hum j hj).trans (congrFun hrc.mem j)⟩
+      ⟨hub, hur, fun j hj => (hum j hj).trans (congrFun hmyc j)⟩
       (hbr_eq ▸ hend_le z (ProbComp.support_eval mb ▸ hz) u)).trans
     (hib.trans (add_le_add (hbr_le.trans (by
       rw [Code.size_rename]

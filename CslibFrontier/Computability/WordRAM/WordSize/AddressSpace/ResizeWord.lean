@@ -83,92 +83,76 @@ def shrinkWordCode (t : ι) (hs : (σ t).canShrink = true) : AddressSpace.Code �
   resizeCode t (AddressSpaceMode.canWrite_of_canShrink hs) .sub 11 6
     (shrinkCode t hs 11 4 2)
 
-private structure LiftEndPost [DecidableEq ι] (w₂ : ℕ) (t : ι) (ht : (σ t).canWrite = true)
-    (c : WordRAM.Code .exact 10) (T : ℕ) (x : AddressSpace.Data ι 12) (z : WordRAM.Data 10)
-    (y : AddressSpace.Data ι 12) : Prop where
-  exec : CodeExecPeak w₂ (liftEnd t ht c) x
-    (fun u peak => u = y ∧ ∀ p, peak p = (x.addressSpaces p).frontier) T
-  bdd : y.Bounded w₂
-  at_t : y.addressSpaces t = ⟨w₂, (x.addressSpaces t).frontier, z.mem⟩
-  other : ∀ t', t' ≠ t → y.addressSpaces t' = x.addressSpaces t'
-  embed_regs : ∀ i : Fin 10, y.regs (embed12 i) = z.regs i
-  hi_regs : ∀ i : Fin 12, 10 ≤ i.val → y.regs i = x.regs i
-
 private theorem liftEnd_exec [DecidableEq ι] {c : WordRAM.Code .exact 10} {w₂ L T : ℕ}
     {t : ι} (ht : (σ t).canWrite = true) {x : AddressSpace.Data ι 12} {z : WordRAM.Data 10}
     (hx : x.Bounded w₂) (hwt : (x.addressSpaces t).width = w₂)
     (hL : L ≤ (x.addressSpaces t).frontier)
     (hz : ExecBounded w₂ L c ((x.toWordRAMData t).comap embed12) z T) :
     let zd := z.extend embed12 (x.toWordRAMData t)
-    LiftEndPost w₂ t ht c T x z (x.embedWordRAM t zd) := by
+    let y := x.embedWordRAM t zd
+    CodeExecPeak w₂ (liftEnd t ht c) x
+        (fun u peak => u = y ∧ ∀ p, peak p = (x.addressSpaces p).frontier) T ∧
+      (y.Bounded w₂ ∧ y.addressSpaces t = ⟨w₂, (x.addressSpaces t).frontier, z.mem⟩ ∧
+        ∀ t', t' ≠ t → y.addressSpaces t' = x.addressSpaces t') ∧
+      ((∀ i : Fin 10, y.regs (embed12 i) = z.regs i) ∧
+        ∀ i : Fin 12, 10 ≤ i.val → y.regs i = x.regs i) := by
   have hrun := CodeExecPeak.of_execBounded ht (fun _ => hwt.symm.le) hL (fun _ => hx.1)
     (fun a _ => hwt ▸ (hx.2 t).mem_fits a) (hz.rename embed12_inj)
   obtain ⟨_, _, ⟨rfl, _⟩, hyb⟩ := (hrun.post_bounded hx).exists_post
-  exact ⟨hrun, hyb, by simp [hwt],
-    fun t' hne => AddressSpace.Data.embedWordRAM_addressSpaces_ne hne x _,
-    fun i => embed12_inj.extend_apply z.regs x.regs i,
-    fun i hi => Function.extend_apply' z.regs x.regs i fun ⟨_, hj⟩ => by grind⟩
-
-private structure LiftPackedEndPost [DecidableEq ι] (base N w₁ w₂ : ℕ) (t : ι)
-    (ht : (σ t).canWrite = true) (x y : AddressSpace.Data ι 12) : Prop where
-  exec : CodeExecPeak w₂ (liftEnd t ht packedEndCode) x
-    (fun u peak => u = y ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 18
-  bdd : y.Bounded w₂
-  as_eq : y.addressSpaces = x.addressSpaces
-  r0 : y.regs 0 = base
-  r9 : y.regs 9 = w₁
-  r10 : y.regs 10 = x.regs 10
-  r11 : y.regs 11 = x.regs 11
-  r3 : y.regs 3 = base + (N * w₁) / w₂
-  r5 : y.regs 5 = (N * w₁) % w₂
-  r6 : y.regs 6 = base + packedWords N w₁ w₂
+  exact ⟨hrun, ⟨hyb, by simp [hwt],
+      fun t' hne => AddressSpace.Data.embedWordRAM_addressSpaces_ne hne x _⟩,
+    ⟨fun i => embed12_inj.extend_apply z.regs x.regs i,
+      fun i hi => Function.extend_apply' z.regs x.regs i fun ⟨_, hj⟩ => by grind⟩⟩
 
 private theorem liftPackedEnd_exec [DecidableEq ι] {base N w₁ w₂ : ℕ} {t : ι}
     (ht : (σ t).canWrite = true) {x : AddressSpace.Data ι 12} (hw₂ : 0 < w₂) (hx : x.Bounded w₂)
     (hwt : (x.addressSpaces t).width = w₂) (hr0 : x.regs 0 = base) (hr1 : x.regs 1 = N)
     (hr9 : x.regs 9 = w₁) (hfit : Fits w₂ (base + packedWords N w₁ w₂)) :
-    ∃ y : AddressSpace.Data ι 12, LiftPackedEndPost base N w₁ w₂ t ht x y := by
+    ∃ y : AddressSpace.Data ι 12,
+      CodeExecPeak w₂ (liftEnd t ht packedEndCode) x
+        (fun u peak => u = y ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 18 ∧
+      (y.Bounded w₂ ∧ y.addressSpaces = x.addressSpaces) ∧
+      (y.regs 0 = base ∧ y.regs 9 = w₁ ∧ y.regs 10 = x.regs 10 ∧ y.regs 11 = x.regs 11) ∧
+      (y.regs 3 = base + (N * w₁) / w₂ ∧ y.regs 5 = (N * w₁) % w₂ ∧
+        y.regs 6 = base + packedWords N w₁ w₂) := by
   obtain ⟨z, hz, hzm, hz0, hrest⟩ := packedEndCode_execBounded (L := 0)
     (x := (x.toWordRAMData t).comap embed12) hw₂ ((hx.toWordRAMData hwt.le).comap _)
     hr0 hr1 hr9 hfit
   obtain ⟨_, hz9, hz3, hz5, hz6⟩ := hrest
-  have hle := liftEnd_exec ht hx hwt (Nat.zero_le _) hz
+  obtain ⟨hrun, hst, hrg⟩ := liftEnd_exec ht hx hwt (Nat.zero_le _) hz
+  obtain ⟨hyb, hat, hoth⟩ := hst
   have has : (x.embedWordRAM t (z.extend embed12 (x.toWordRAMData t))).addressSpaces =
       x.addressSpaces := funext fun p => by
     rcases eq_or_ne p t with rfl | hne
-    · rw [hle.at_t, hzm, ← hwt]
+    · rw [hat, hzm, ← hwt]
       rfl
-    · exact hle.other p hne
-  exact ⟨_, hle.exec, hle.bdd, has, (hle.embed_regs 0).trans hz0, (hle.embed_regs 9).trans hz9,
-    hle.hi_regs 10 (by decide), hle.hi_regs 11 (by decide), (hle.embed_regs 3).trans hz3,
-    (hle.embed_regs 5).trans hz5, (hle.embed_regs 6).trans hz6⟩
-
-private structure LiftMaskTailPost [DecidableEq ι] (base N w₁ w₂ : ℕ) (t : ι)
-    (ht : (σ t).canWrite = true) (x y : AddressSpace.Data ι 12) : Prop where
-  exec : CodeExecPeak w₂ (liftEnd t ht maskTailCode) x
-    (fun u peak => u = y ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 9
-  bdd : y.Bounded w₂
-  at_t : y.addressSpaces t =
-    ⟨w₂, base + packedWords N w₁ w₂, clearTailMem base N w₁ w₂ (x.addressSpaces t).mem⟩
-  other : ∀ t', t' ≠ t → y.addressSpaces t' = x.addressSpaces t'
-  r0 : y.regs 0 = x.regs 0
-  r9 : y.regs 9 = x.regs 9
-  r10 : y.regs 10 = x.regs 10
+    · exact hoth p hne
+  exact ⟨_, hrun, ⟨hyb, has⟩,
+    ⟨(hrg.1 0).trans hz0, (hrg.1 9).trans hz9, hrg.2 10 (by decide), hrg.2 11 (by decide)⟩,
+    ⟨(hrg.1 3).trans hz3, (hrg.1 5).trans hz5, (hrg.1 6).trans hz6⟩⟩
 
 private theorem liftMaskTail_exec [DecidableEq ι] {base N w₁ w₂ : ℕ} {t : ι}
     (ht : (σ t).canWrite = true) {x : AddressSpace.Data ι 12} (hw₂ : 0 < w₂) (hx : x.Bounded w₂)
     (hwt : (x.addressSpaces t).width = w₂)
     (hfr : (x.addressSpaces t).frontier = base + packedWords N w₁ w₂)
     (hr3 : x.regs 3 = base + (N * w₁) / w₂) (hr5 : x.regs 5 = (N * w₁) % w₂) :
-    ∃ y : AddressSpace.Data ι 12, LiftMaskTailPost base N w₁ w₂ t ht x y := by
+    ∃ y : AddressSpace.Data ι 12,
+      CodeExecPeak w₂ (liftEnd t ht maskTailCode) x
+        (fun u peak => u = y ∧ ∀ p, peak p = (x.addressSpaces p).frontier) 9 ∧
+      (y.Bounded w₂ ∧
+        y.addressSpaces t =
+          ⟨w₂, base + packedWords N w₁ w₂, clearTailMem base N w₁ w₂ (x.addressSpaces t).mem⟩ ∧
+        ∀ t', t' ≠ t → y.addressSpaces t' = x.addressSpaces t') ∧
+      (y.regs 0 = x.regs 0 ∧ y.regs 9 = x.regs 9 ∧ y.regs 10 = x.regs 10) := by
   obtain ⟨z, hz, hzm, hz0, hz9⟩ := maskTailCode_execBounded
     (x := (x.toWordRAMData t).comap embed12) hw₂ ((hx.toWordRAMData hwt.le).comap _) hr3 hr5
-  have hle := liftEnd_exec ht hx hwt hfr.symm.le hz
-  exact ⟨_, hle.exec, hle.bdd, by
-      rw [hle.at_t, hfr, hzm]
-      rfl,
-    hle.other, (hle.embed_regs 0).trans hz0, (hle.embed_regs 9).trans hz9,
-    hle.hi_regs 10 (by decide)⟩
+  obtain ⟨hrun, hst, hrg⟩ := liftEnd_exec ht hx hwt hfr.symm.le hz
+  obtain ⟨hyb, hat, hoth⟩ := hst
+  exact ⟨_, hrun, ⟨hyb, by
+        rw [hat, hfr, hzm]
+        rfl,
+      hoth⟩,
+    ⟨(hrg.1 0).trans hz0, (hrg.1 9).trans hz9, hrg.2 10 (by decide)⟩⟩
 
 private structure ResizeMidPost [DecidableEq ι] (t : ι) (base n₀ n₁ w₁ w₂ : ℕ)
     (P : AddressSpace.Data ι 12 → (ι → ℕ) → Prop) (x₈ : AddressSpace.Data ι 12)
@@ -209,30 +193,34 @@ private theorem resizeCode_exec [DecidableEq ι] {t : ι} {ht : (σ t).canWrite 
   have h1 : Fits w₂ 1 := Nat.one_lt_two_pow hw₂.ne'
   have hfitF : Fits w₂ (x.addressSpaces t).frontier := hfr ▸ hfit0
   let x₄ := (x.set 11 (x.addressSpaces t).frontier).set 4 1
-  obtain ⟨x₆, hp6⟩ := liftPackedEnd_exec ht (x := x₄.set 1 n₁) hw₂
+  obtain ⟨x₆, hx6, hst6, hrg6, hcur6⟩ := liftPackedEnd_exec ht (x := x₄.set 1 n₁) hw₂
     (((hx.set hfitF).set h1).set hfitn₁) hwt
     (by simp [x₄, AddressSpace.Data.set, hr0]) (by simp [AddressSpace.Data.set])
     (by simp [x₄, AddressSpace.Data.set, hr9]) hfit1
-  have hm := hmid (x₆.set 11 delta) (hp6.bdd.set hfitd) hp6.as_eq
-    (by simp [AddressSpace.Data.set, hp6.r0]) (by simp [AddressSpace.Data.set, hp6.r3])
-    (by simp [AddressSpace.Data.set, hp6.r5]) (by simp [AddressSpace.Data.set, hp6.r9])
-    (by simp [x₄, AddressSpace.Data.set, hp6.r10, hr10]) (by simp [AddressSpace.Data.set])
+  obtain ⟨h60, h69, h610, h611⟩ := hrg6
+  obtain ⟨h63, h65, h66⟩ := hcur6
+  have hm := hmid (x₆.set 11 delta) (hst6.1.set hfitd) hst6.2
+    (by simp [AddressSpace.Data.set, h60]) (by simp [AddressSpace.Data.set, h63])
+    (by simp [AddressSpace.Data.set, h65]) (by simp [AddressSpace.Data.set, h69])
+    (by simp [x₄, AddressSpace.Data.set, h610, hr10]) (by simp [AddressSpace.Data.set])
   have htail : CodeExecPeak w₂ (.seq mid (liftEnd t ht maskTailCode)) (x₆.set 11 delta) P
       (Tmid + 9) :=
     hm.frontier_le.seq fun x₈ pk₁ ⟨hmp, hle8⟩ => by
-      obtain ⟨y, hmt⟩ := liftMaskTail_exec ht hw₂ hmp.bdd hmp.wt hmp.fr hmp.r3 hmp.r5
-      refine hmt.exec.mono (fun _ pk₂ ⟨hu, hpk₂⟩ => ?_) le_rfl
+      obtain ⟨y, hy, hst, hrg⟩ := liftMaskTail_exec ht hw₂ hmp.bdd hmp.wt hmp.fr hmp.r3 hmp.r5
+      obtain ⟨hyb, hyt, hyo⟩ := hst
+      obtain ⟨hy0, hy9, hy10⟩ := hrg
+      refine hy.mono (fun _ pk₂ ⟨hu, hpk₂⟩ => ?_) le_rfl
       rw [show (fun p => max (pk₁ p) (pk₂ p)) = pk₁ from
         funext fun p => Nat.max_eq_left ((hpk₂ p).le.trans (hle8 p))]
-      exact hu ▸ hmp.cont y hmt.bdd hmt.at_t hmt.other (hmt.r0.trans hmp.r0)
-        (hmt.r9.trans hmp.r9) (hmt.r10.trans hmp.r10)
+      exact hu ▸ hmp.cont y hyb hyt hyo (hy0.trans hmp.r0)
+        (hy9.trans hmp.r9) (hy10.trans hmp.r10)
   exact (CodeExecPeak.seq_eq_same (CodeExecPeak.addressSpaceLen hfitF) (fun _ => le_rfl) <|
     CodeExecPeak.seq_eq_same (CodeExecPeak.const h1) (fun _ => le_rfl) <|
     CodeExecPeak.seq_eq_same (CodeExecPeak.exactBin (by simpa [x₄, AddressSpace.Data.set, hr10]
       using hstep) hfitn₁) (fun _ => le_rfl) <|
-    CodeExecPeak.seq_eq_same hp6.exec (fun p => by rw [hp6.as_eq]) <|
-    CodeExecPeak.seq_eq_same (CodeExecPeak.exactBin (hdiff x₆.regs hp6.r6
-      (by simpa [x₄, AddressSpace.Data.set, hfr] using hp6.r11)) hfitd) (fun _ => le_rfl)
+    CodeExecPeak.seq_eq_same hx6 (fun p => by rw [hst6.2]) <|
+    CodeExecPeak.seq_eq_same (CodeExecPeak.exactBin (hdiff x₆.regs h66
+      (by simpa [x₄, AddressSpace.Data.set, hfr] using h611)) hfitd) (fun _ => le_rfl)
       htail).mono_bound (by omega)
 
 /-- `growWordCode t hg` advances port `t`'s frontier from `base + packedWords S w₁ w₂` to

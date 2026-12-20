@@ -683,15 +683,6 @@ private theorem minRem_execBounded {d rem w₂ L : ℕ} {x : Data (14 + d)}
   · exact ⟨rfl, by wram_simp [Nat.min_eq_right hc.le], fun g hg => by wram_simp⟩
   · exact ⟨rfl, by wram_simp [Nat.min_eq_left (Nat.le_of_not_lt hc)], fun g hg => by wram_simp⟩
 
-private structure AdvanceCursorPost (d base w₂ pos rem : ℕ) (x y : Data (14 + d)) : Prop where
-  mem : y.mem = x.mem
-  r11 : y.regs (hreg d 11) = rem - min rem (w₂ / 2)
-  cur : 0 < rem - min rem (w₂ / 2) →
-    y.regs (hreg d 3) = base + (pos + min rem (w₂ / 2)) / w₂ ∧
-    y.regs (hreg d 5) = (pos + min rem (w₂ / 2)) % w₂
-  frame : ∀ g : Fin (14 + d), g ≠ hreg d 3 → g ≠ hreg d 4 → g ≠ hreg d 5 → g ≠ hreg d 11 →
-    y.regs g = x.regs g
-
 private theorem advanceCursor_execBounded {d base S w₁ w₂ pos rem : ℕ} {x : Data (14 + d)}
     (hw₂ : 2 ≤ w₂) (hrem_fit : Fits w₂ rem) (hend : pos + rem ≤ S * w₁)
     (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
@@ -699,7 +690,12 @@ private theorem advanceCursor_execBounded {d base S w₁ w₂ pos rem : ℕ} {x 
     (hr9 : x.regs (hreg d 9) = min rem (w₂ / 2)) (hr11 : x.regs (hreg d 11) = rem)
     (hr13 : x.regs (hreg d 13) = w₂) :
     ∃ y : Data (14 + d), ExecBounded w₂ (base + packedWords S w₁ w₂) (advanceCursorCode d) x y 9 ∧
-      AdvanceCursorPost d base w₂ pos rem x y := by
+      (y.mem = x.mem ∧ y.regs (hreg d 11) = rem - min rem (w₂ / 2)) ∧
+      (0 < rem - min rem (w₂ / 2) →
+        y.regs (hreg d 3) = base + (pos + min rem (w₂ / 2)) / w₂ ∧
+        y.regs (hreg d 5) = (pos + min rem (w₂ / 2)) % w₂) ∧
+      ∀ g : Fin (14 + d), g ≠ hreg d 3 → g ≠ hreg d 4 → g ≠ hreg d 5 → g ≠ hreg d 11 →
+        y.regs g = x.regs g := by
   set chunk := min rem (w₂ / 2)
   have hwpos : 0 < w₂ := by omega
   have h1f : Fits w₂ 1 := Nat.one_lt_two_pow (by omega)
@@ -716,14 +712,15 @@ private theorem advanceCursor_execBounded {d base S w₁ w₂ pos rem : ℕ} {x 
     have hlt := bit_div_lt_packedWords hwpos (show (pos / w₂ + 1) * w₂ < S * w₁ by stride_omega)
     rw [Nat.mul_div_cancel _ hwpos] at hlt
     fits
-  · exact ⟨rfl, rfl, fun _ => by wram_simp [hr3, show (pos + chunk) / w₂ = pos / w₂ by stride_omega,
-      show (pos + chunk) % w₂ = pos % w₂ + chunk by stride_omega, chunk],
+  · exact ⟨⟨rfl, rfl⟩, fun _ => by
+      wram_simp [hr3, show (pos + chunk) / w₂ = pos / w₂ by stride_omega,
+        show (pos + chunk) % w₂ = pos % w₂ + chunk by stride_omega, chunk],
       fun g h3 h4 h5 h11 => by wram_simp⟩
-  · exact ⟨rfl, rfl, fun _ => by wram_simp [hr3,
+  · exact ⟨⟨rfl, rfl⟩, fun _ => by wram_simp [hr3,
       show (pos + chunk) / w₂ = pos / w₂ + 1 by stride_omega,
       show (pos + chunk) % w₂ = pos % w₂ + chunk - w₂ by stride_omega, chunk, Nat.add_assoc],
       fun g h3 h4 h5 h11 => by wram_simp⟩
-  · exact ⟨rfl, rfl, fun _ => by omega, fun g h3 h4 h5 h11 => by wram_simp⟩
+  · exact ⟨⟨rfl, rfl⟩, fun _ => by omega, fun g h3 h4 h5 h11 => by wram_simp⟩
 
 private structure LimbInv (d base w₁ w₂ pos rem : ℕ) (x : Data (14 + d)) : Prop where
   bdd : x.Bounded w₂
@@ -818,7 +815,7 @@ private theorem limbStep_execBounded {d base S w₁ w₂ pos rem Tmid : ℕ}
     obtain ⟨x₃', hm2, h3'm, h3'_9, h3'f⟩ := minRem_execBounded (L := base + packedWords S w₁ w₂)
       hi₃.r11 hi₃.r12
     obtain ⟨h33, h35⟩ := hi₃.cur hrem
-    obtain ⟨x₄, hadv, h4p⟩ := advanceCursor_execBounded (x := x₃') hw₂
+    obtain ⟨x₄, hadv, h4m11, h4cur, h4f⟩ := advanceCursor_execBounded (x := x₃') hw₂
       (hi.r11 ▸ hi.bdd.1 _) hend hfit (by grind) (by grind) h3'_9 (by grind [hi₃.r11])
       (by grind [hi₃.r13])
     have hst : ExecBounded w₂ (base + packedWords S w₁ w₂) (limbStepCode d zeroC mid) x x₄
@@ -826,21 +823,10 @@ private theorem limbStep_execBounded {d base S w₁ w₂ pos rem Tmid : ℕ}
       (hstep0.seq (ExecBounded.branch_neg
         (by simp [Cond.Holds, hi.r11, Nat.ne_of_gt hrem])
         (hm1.seq (hmd.seq (hm2.seq hadv))))).mono (by omega)
-    exact ⟨x₄, hst, ⟨hst.bounded hi.bdd, by grind [hi₃.r0, h4p.frame],
-      by grind [hi₃.r10, h4p.frame], h4p.r11, by grind [hi₃.r12, h4p.frame],
-      by grind [hi₃.r13, h4p.frame], h4p.cur⟩,
-      by grind [h4p.frame], hq x₄ (h4p.mem.trans h3'm) (by grind [h4p.frame])⟩
-
-private structure ReadLimbsPost (d base w₁ w₂ pos rem : ℕ) (regs : List (Fin (14 + d)))
-    (x y : Data (14 + d)) : Prop where
-  mem : y.mem = x.mem
-  r0 : y.regs (hreg d 0) = base
-  r1 : y.regs (hreg d 1) = x.regs (hreg d 1)
-  r10 : y.regs (hreg d 10) = w₁
-  bdd : Bounded (radix w₂) y regs
-  testBit : ∀ j, (value (radix w₂) y regs).testBit j =
-    (decide (j < rem) && readBit base w₂ x.mem (pos + j))
-  frame : ∀ g : Fin (14 + d), 14 ≤ g.val → g ∉ regs → y.regs g = x.regs g
+    exact ⟨x₄, hst, ⟨hst.bounded hi.bdd, by grind [hi₃.r0],
+      by grind [hi₃.r10], h4m11.2, by grind [hi₃.r12],
+      by grind [hi₃.r13], h4cur⟩,
+      by grind, hq x₄ (h4m11.1.trans h3'm) (by grind)⟩
 
 private theorem readLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (Fin (14 + d)))
     (hw₂ : 2 ≤ w₂) (hdisj : ∀ g ∈ regs, 14 ≤ g.val) (hnodup : regs.Nodup)
@@ -849,14 +835,18 @@ private theorem readLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (F
     ∃ y : Data (14 + d),
       ExecBounded w₂ (base + packedWords S w₁ w₂) (seqLimbs (readLimbStep d) regs) x y
         (51 * regs.length) ∧
-      ReadLimbsPost d base w₁ w₂ pos rem regs x y := by
+      (y.mem = x.mem ∧ y.regs (hreg d 0) = base ∧ y.regs (hreg d 1) = x.regs (hreg d 1) ∧
+        y.regs (hreg d 10) = w₁) ∧
+      (Bounded (radix w₂) y regs ∧
+        ∀ j, (value (radix w₂) y regs).testBit j =
+          (decide (j < rem) && readBit base w₂ x.mem (pos + j))) ∧
+      ∀ g : Fin (14 + d), 14 ≤ g.val → g ∉ regs → y.regs g = x.regs g := by
   have hwpos : 0 < w₂ := by omega
   induction regs generalizing pos rem x with
   | nil =>
     have hrz : rem = 0 := by simpa using hcap
-    exact ⟨x, ExecBoundedExact.skip.within,
-      ⟨rfl, hi.r0, rfl, hi.r10, fun _ h => by simp at h,
-        fun _ => by simp [value, hrz], fun _ _ _ => rfl⟩⟩
+    exact ⟨x, ExecBoundedExact.skip.within, ⟨rfl, hi.r0, rfl, hi.r10⟩,
+      ⟨fun _ h => by simp at h, fun _ => by simp [value, hrz]⟩, fun _ _ _ => rfl⟩
   | cons reg gs ih =>
     simp only [List.nodup_cons, List.mem_cons, forall_eq_or_imp] at hnodup hdisj
     set chunk := min rem (w₂ / 2)
@@ -882,37 +872,25 @@ private theorem readLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (F
             (by grind : x₄.regs reg = z.regs 2).trans (by rw [hpz.r2, Data.comap_mem, h1m]),
             by grind⟩⟩
     obtain ⟨h4m, h4r, h4hi⟩ := h4q
-    obtain ⟨y, hy, hyp⟩ := ih hdisj.2 hnodup.2
+    obtain ⟨y, hy, hyr, hyb, hyf⟩ := ih hdisj.2 hnodup.2
       (by grind [List.length_cons, Nat.add_one_mul]) (by omega) hi4
-    have hyr := (hyp.frame reg hdisj.1 hnodup.1).trans h4r
+    obtain ⟨hym, hy0, hy1, hy10⟩ := hyr
+    have hyr := (hyf reg hdisj.1 hnodup.1).trans h4r
     have hreg_lt : y.regs reg < 2 ^ (w₂ / 2) :=
       hyr ▸ (BitPackedArray.readBitSlice_lt _ _ _ _ _ _).trans_le
         (Nat.pow_le_pow_right two_pos (Nat.min_le_right _ _))
     refine ⟨y, (hst.seq hy).mono (by grind [List.length_cons]),
-      ⟨hyp.mem.trans h4m, hyp.r0, hyp.r1.trans h41, hyp.r10,
-        fun g hg => (List.mem_cons.mp hg).elim (· ▸ hreg_lt) (hyp.bdd g), fun j => ?_,
-        fun g hg hn => (hyp.frame g hg (List.not_mem_of_not_mem_cons hn)).trans
-          (h4hi g hg (List.ne_of_not_mem_cons hn))⟩⟩
+      ⟨hym.trans h4m, hy0, hy1.trans h41, hy10⟩,
+      ⟨fun g hg => (List.mem_cons.mp hg).elim (· ▸ hreg_lt) (hyb.1 g), fun j => ?_⟩,
+      fun g hg hn => (hyf g hg (List.not_mem_of_not_mem_cons hn)).trans
+        (h4hi g hg (List.ne_of_not_mem_cons hn))⟩
     rw [Multiword.value_cons, radix, Nat.add_comm, Nat.testBit_two_pow_mul_add _ hreg_lt,
-      ← radix, hyp.testBit, h4m, hyr, testBit_readBitSlice_eq hwpos (by omega)]
+      ← radix, hyb.2, h4m, hyr, testBit_readBitSlice_eq hwpos (by omega)]
     split_ifs with hj
     · simp [show (j < chunk ↔ j < rem) by omega]
     · by_cases hjr : j < rem <;>
         simp [hjr, show j - w₂ / 2 < rem - min rem (w₂ / 2) ↔ j < rem by omega,
           show j < rem → pos + min rem (w₂ / 2) + (j - w₂ / 2) = pos + j by omega]
-
-private structure WriteLimbsPost (d base S w₁ w₂ pos rem : ℕ) (regs : List (Fin (14 + d)))
-    (x y : Data (14 + d)) : Prop where
-  mem_out : ∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → y.mem a = x.mem a
-  readBit : ∀ bit, readBit base w₂ y.mem bit =
-    if pos ≤ bit ∧ bit < pos + rem then
-      (value (radix w₂) x regs).testBit (bit - pos)
-    else
-      readBit base w₂ x.mem bit
-  r0 : y.regs (hreg d 0) = base
-  r1 : y.regs (hreg d 1) = x.regs (hreg d 1)
-  r10 : y.regs (hreg d 10) = w₁
-  hi_eq : ∀ g : Fin (14 + d), 14 ≤ g.val → y.regs g = x.regs g
 
 private theorem writeLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (Fin (14 + d)))
     (hw₂ : 2 ≤ w₂) (hdisj : ∀ g ∈ regs, 14 ≤ g.val)
@@ -922,14 +900,20 @@ private theorem writeLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (
     ∃ y : Data (14 + d),
       ExecBounded w₂ (base + packedWords S w₁ w₂) (seqLimbs (writeLimbStep d) regs) x y
         (61 * regs.length) ∧
-      WriteLimbsPost d base S w₁ w₂ pos rem regs x y := by
+      ((∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → y.mem a = x.mem a) ∧
+        ∀ bit, readBit base w₂ y.mem bit =
+          if pos ≤ bit ∧ bit < pos + rem then (value (radix w₂) x regs).testBit (bit - pos)
+          else readBit base w₂ x.mem bit) ∧
+      (y.regs (hreg d 0) = base ∧ y.regs (hreg d 1) = x.regs (hreg d 1) ∧
+        y.regs (hreg d 10) = w₁) ∧
+      ∀ g : Fin (14 + d), 14 ≤ g.val → y.regs g = x.regs g := by
   have hwpos : 0 < w₂ := by omega
   induction regs generalizing pos rem x with
   | nil =>
     have hrz : rem = 0 := by simpa using hcap
     exact ⟨x, ExecBoundedExact.skip.within,
-      ⟨fun _ _ => rfl, fun _ => by rw [hrz, Nat.add_zero, ite_eq_right (by omega)], hi.r0, rfl,
-        hi.r10, fun _ _ => rfl⟩⟩
+      ⟨fun _ _ => rfl, fun _ => by rw [hrz, Nat.add_zero, ite_eq_right (by omega)]⟩,
+      ⟨hi.r0, rfl, hi.r10⟩, fun _ _ => rfl⟩
   | cons reg gs ih =>
     simp only [List.mem_cons, forall_eq_or_imp] at hdisj
     have hreg_lt : x.regs reg < 2 ^ (w₂ / 2) := hbd reg (by simp)
@@ -958,8 +942,9 @@ private theorem writeLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (
           by grind [hpz.r1], fun x₄ h4m h4f =>
           ⟨by rw [h4m, Data.extend_mem, hpz.mem, Data.comap_mem, Data.set_mem, h1m], by grind⟩⟩
     obtain ⟨h4m, h4hi⟩ := h4q
-    obtain ⟨y, hy, hyp⟩ := ih hdisj.2 (by grind [List.length_cons, Nat.add_one_mul]) (by omega) hi4
-      fun g hg => h4hi g (hdisj.2 g hg) ▸ hbd g (by simp [hg])
+    obtain ⟨y, hy, hym, hyr, hyhi⟩ := ih hdisj.2 (by grind [List.length_cons, Nat.add_one_mul])
+      (by omega) hi4 fun g hg => h4hi g (hdisj.2 g hg) ▸ hbd g (by simp [hg])
+    obtain ⟨hy0, hy1, hy10⟩ := hyr
     have h4out : ∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → x₄.mem a = x.mem a := by
       rintro a (ha | ha)
       · have := Nat.le_add_right base (pos / w₂)
@@ -967,9 +952,9 @@ private theorem writeLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (
       · obtain ⟨_, _, hex⟩ := hst
         exact hex.mem_eq_of_ge ha
     refine ⟨y, (hst.seq hy).mono (by grind [List.length_cons]),
-      ⟨fun a ha => (hyp.mem_out a ha).trans (h4out a ha), fun bit => ?_, hyp.r0, hyp.r1.trans h41,
-        hyp.r10, fun g hg => (hyp.hi_eq g hg).trans (h4hi g hg)⟩⟩
-    rw [hyp.readBit, h4m, Multiword.value_congr fun g hg => h4hi g (hdisj.2 g hg),
+      ⟨fun a ha => (hym.1 a ha).trans (h4out a ha), fun bit => ?_⟩,
+      ⟨hy0, hy1.trans h41, hy10⟩, fun g hg => (hyhi g hg).trans (h4hi g hg)⟩
+    rw [hym.2, h4m, Multiword.value_congr fun g hg => h4hi g (hdisj.2 g hg),
       readBit_writeBitSlice (Nat.mod_lt pos hwpos) (by omega),
       Nat.div_add_mod', Multiword.value_cons, radix,
       Nat.add_comm (x.regs reg), Nat.testBit_two_pow_mul_add _ hreg_lt]
@@ -990,11 +975,12 @@ theorem readWordLimbsCode_execBounded {d base S w₁ w₂ idx : ℕ} {x : Data (
       Bounded (radix w₂) y (limbRegs d) ∧
       value (radix w₂) y (limbRegs d) = readWord base w₁ w₂ x.mem idx := by
   obtain ⟨x₁, hs, hp1⟩ := limbsSetup_execBounded hw₂ hidx hfit hx hr0 hr1 hr10
-  obtain ⟨y, hy, hyp⟩ := readLimbs_execBounded (limbRegs d) hw₂
+  obtain ⟨y, hy, hyr, hyb, -⟩ := readLimbs_execBounded (limbRegs d) hw₂
     (by grind) (limbRegs_nodup d) hfit (by simpa [limbRegs] using hcap) (by stride_omega) hp1.inv
-  exact ⟨y, (hs.seq hy).mono (by grind), hyp.mem.trans hp1.mem, hyp.r0, hyp.r1.trans hp1.r1,
-    hyp.r10, hyp.bdd, Nat.eq_of_testBit_eq fun j =>
-      (hyp.testBit j).trans (hp1.mem ▸ (testBit_readWord base w₁ w₂ x.mem idx j).symm)⟩
+  obtain ⟨hym, hy0, hy1, hy10⟩ := hyr
+  exact ⟨y, (hs.seq hy).mono (by grind), hym.trans hp1.mem, hy0, hy1.trans hp1.r1,
+    hy10, hyb.1, Nat.eq_of_testBit_eq fun j =>
+      (hyb.2 j).trans (hp1.mem ▸ (testBit_readWord base w₁ w₂ x.mem idx j).symm)⟩
 
 /-- `writeWordLimbsCode d` executes in at most `61 * d + 18` instructions under the tight frontier
 `base + packedWords S w₁ w₂`, writing `writeWord base w₁ w₂ x.mem idx (value (radix w₂) x
@@ -1013,16 +999,17 @@ theorem writeWordLimbsCode_execBounded {d base S w₁ w₂ idx : ℕ} {x : Data 
       ∀ i : Fin d, y.regs (Fin.natAdd 14 i) = x.regs (Fin.natAdd 14 i) := by
   have hwpos : 0 < w₂ := by omega
   obtain ⟨x₁, hs, hp1⟩ := limbsSetup_execBounded hw₂ hidx hfit hx hr0 hr1 hr10
-  obtain ⟨y, hy, hyp⟩ := writeLimbs_execBounded (limbRegs d) hw₂
+  obtain ⟨y, hy, hym, hyr, hyhi⟩ := writeLimbs_execBounded (limbRegs d) hw₂
     (by grind) hfit (by simpa [limbRegs] using hcap) (by stride_omega) hp1.inv
     fun g hg => hp1.hi_eq g (by grind) ▸ hbd g hg
+  obtain ⟨hy0, hy1, hy10⟩ := hyr
   have hval : value (radix w₂) x₁ (limbRegs d) = value (radix w₂) x (limbRegs d) :=
     Multiword.value_congr fun g hg => hp1.hi_eq g (by grind)
   have hrun : ExecBounded w₂ (base + packedWords S w₁ w₂) (writeWordLimbsCode d) x y
       (61 * d + 18) := (hs.seq hy).mono (by grind)
   have hybdd := hrun.bounded hx
-  refine ⟨y, hrun, funext fun a => ?_, hyp.r0, hyp.r1.trans hp1.r1, hyp.r10,
-    fun i => (hyp.hi_eq _ (by simp)).trans (hp1.hi_eq _ (by simp))⟩
+  refine ⟨y, hrun, funext fun a => ?_, hy0, hy1.trans hp1.r1, hy10,
+    fun i => (hyhi _ (by simp)).trans (hp1.hi_eq _ (by simp))⟩
   by_cases ha : base ≤ a ∧ a < base + packedWords S w₁ w₂
   · refine Nat.eq_of_testBit_eq fun b => ?_
     by_cases hb : b < w₂
@@ -1030,11 +1017,11 @@ theorem writeWordLimbsCode_execBounded {d base S w₁ w₂ idx : ℕ} {x : Data 
       have hr (m : ℕ → ℕ) : readBit base w₂ m bit = (m a).testBit b := by
         rw [readBit_eq_testBit hwpos, show bit / w₂ = a - base by stride_omega,
           show bit % w₂ = b by stride_omega, Nat.add_sub_cancel' ha.1]
-      rw [← hr y.mem, ← hr _, hyp.readBit, hp1.mem, hval, readBit_writeWord hwpos, Nat.add_one_mul]
+      rw [← hr y.mem, ← hr _, hym.2, hp1.mem, hval, readBit_writeWord hwpos, Nat.add_one_mul]
     · have hpow : 2 ^ w₂ ≤ 2 ^ b := Nat.pow_le_pow_right two_pos (Nat.not_lt.mp hb)
       rw [Nat.testBit_eq_false_of_lt ((hybdd.2 a).trans_le hpow),
         Nat.testBit_eq_false_of_lt ((writeWord_lt_two_pow hwpos idx _ (hx.2 a)).trans_le hpow)]
-  · rw [hyp.mem_out a (by omega), hp1.mem, writeWord_outside hwpos x.mem hidx _ (by omega)]
+  · rw [hym.1 a (by omega), hp1.mem, writeWord_outside hwpos x.mem hidx _ (by omega)]
 
 /-! ## Section 4: Packed-end address and tail-masking helpers (`Code .exact 10`) -/
 

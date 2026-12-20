@@ -551,12 +551,7 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
       (ExecBoundedExact.runsBounded hepi hex₃)
   have hsh : step w₂ cp ⟨haltPc + (flatHaltEpilogue r d).size, yFin⟩ =
       .halt (min (sFin.data.regs out) (2 ^ w₂ - 1)) := by simp only [step, hhg, hpe.out_eq]
-  exact ⟨⟨_, yFin⟩, m₀ + (m₁ + (1 + m₃)),
-    by
-      have := hp₀.le
-      rw [Nat.mul_succ]
-      dsimp only [K, d] at this ⊢
-      wram_omega,
+  exact ⟨⟨_, yFin⟩, m₀ + (m₁ + (1 + m₃)), by wram_omega [hp₀.le, Nat.mul_add_one K steps],
     hrun, hsh, ⟨_, _, hrun, hsh, rfl⟩,
     hpe.bdd, hpe.val, fun a ha => (congrFun (hpe.mem.trans hm₁m) a).trans (hp₀.mem_below a ha)⟩
 
