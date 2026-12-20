@@ -31,22 +31,10 @@ namespace Cslib.Probability.PMF
 @[expose] noncomputable def indepCoupling {β γ : Type*} (P : PMF β) (Q : PMF γ) : PMF (β × γ) :=
   P.bind fun a => Q.map (a, ·)
 
-/-- First marginal of the independent product coupling `P ⊗ Q`. -/
-@[simp, scoped grind =]
-theorem indepCoupling_map_fst {β γ : Type*} (P : PMF β) (Q : PMF γ) :
-    (indepCoupling P Q).map Prod.fst = P :=
-  map_fst_bind_pair P fun _ => Q
-
-/-- Second marginal of the independent product coupling `P ⊗ Q`. -/
-@[simp, scoped grind =]
-theorem indepCoupling_map_snd {β γ : Type*} (P : PMF β) (Q : PMF γ) :
-    (indepCoupling P Q).map Prod.snd = Q :=
-  map_snd_bind_pair_const P Q
-
 /-- The independent product `indepCoupling P Q` is an exact coupling of `P` and `Q`. -/
 theorem isCoupling_indepCoupling {β γ : Type*} (P : PMF β) (Q : PMF γ) :
-    IsCoupling (indepCoupling P Q) P Q := by
-  grind [IsCoupling]
+    IsCoupling (indepCoupling P Q) P Q :=
+  ⟨map_fst_bind_pair P fun _ => Q, map_snd_bind_pair_const P Q⟩
 
 /-- The diagonal distribution couples any discrete law `P` with itself. -/
 theorem IsCoupling.refl {β : Type*} (P : PMF β) :

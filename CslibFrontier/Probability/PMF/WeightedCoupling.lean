@@ -93,13 +93,12 @@ open scoped Classical in
 
 open scoped Classical in
 /-- Weighted support sum under a point mass evaluates `w a` when `Q a` holds and `0` otherwise. -/
-@[simp, scoped grind =]
+@[simp]
 theorem weightedSupportSum_pure {α : Type*} (a : α) (Q : α → Prop) (w : α → ℝ≥0∞) :
     weightedSupportSum (_root_.PMF.pure a) Q w = if Q a then w a else 0 :=
   tsum_pure_mul a (fun x => if Q x then w x else 0)
 
 /-- Weighted support sum with the trivial predicate is the full weighted sum `∑' a, p a * w a`. -/
-@[simp, scoped grind =]
 theorem weightedSupportSum_univ_eq {α : Type*} (p : _root_.PMF α) (w : α → ℝ≥0∞) :
     weightedSupportSum p (fun _ => True) w = ∑' a : α, p a * w a := by
   simp [weightedSupportSum]
@@ -114,7 +113,6 @@ theorem weightedSupportSum_mono {α : Type*} {p : _root_.PMF α} {Q₁ Q₂ : α
   exact tsum_mul_mono_support p fun a ha => by split_ifs <;> grind [zero_le]
 
 /-- Push a `weightedSupportSum` back along `PMF.map f`. -/
-@[simp, scoped grind =]
 theorem weightedSupportSum_map {α β : Type*} (p : _root_.PMF α) (f : α → β)
     (Q : β → Prop) (w : β → ℝ≥0∞) :
     weightedSupportSum (p.map f) Q w =

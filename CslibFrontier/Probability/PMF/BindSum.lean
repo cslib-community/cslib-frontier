@@ -28,7 +28,6 @@ combinations of alternative continuations, together with a double-`Fin` uniform 
   finite sum of indicator point masses.
 * `Cslib.Probability.PMF.bind_pure_le_double_fin_guard_add`: combined guessing-plus-collision
   union bound over a distribution `dist`.
-* `Cslib.Probability.PMF.pure_apply_true_le_iff`: Boolean point-mass bound reduction.
 * `Cslib.Probability.PMF.pure_bool_le`: monotonicity of `PMF.pure` between Booleans `a` and `b`.
 * `Cslib.Probability.PMF.pure_le_pure_add_sum_decide`: pointwise `PMF.pure` union bound splitting a
   Boolean win into a collision Boolean or a finite family of decidable leaf events.
@@ -41,8 +40,7 @@ namespace Cslib.Probability.PMF
 open scoped ENNReal
 
 /-- A Boolean point mass at `true` is bounded by `x` iff `b = true` implies `1 ≤ x`. -/
-@[scoped grind =]
-theorem pure_apply_true_le_iff (b : Bool) (x : ℝ≥0∞) :
+private theorem pure_apply_true_le_iff (b : Bool) (x : ℝ≥0∞) :
     (PMF.pure b) true ≤ x ↔ (b = true → 1 ≤ x) := by
   cases b <;> simp [PMF.pure_apply]
 
@@ -125,8 +123,8 @@ theorem bind_pure_le_double_fin_guard_add {α : Type*} {k m : ℕ}
 /-- Monotonicity of `PMF.pure` between Booleans: `a = true → b = true` implies
 `PMF.pure a true ≤ PMF.pure b true`. -/
 theorem pure_bool_le {a b : Bool} (h : a = true → b = true) :
-    (PMF.pure a) true ≤ (PMF.pure b) true := by
-  grind [PMF.pure_apply_self]
+    (PMF.pure a) true ≤ (PMF.pure b) true :=
+  (pure_apply_true_le_iff _ _).mpr fun ha => by simp only [h ha, PMF.pure_apply_self, le_rfl]
 
 /-- Pointwise `PMF.pure` union bound: if `win = true` implies `col = true` or `hit u₀` for some
 `u₀ : ι`, then `PMF.pure win true ≤ PMF.pure col true + ∑ u, PMF.pure (decide (hit u)) true`. -/
