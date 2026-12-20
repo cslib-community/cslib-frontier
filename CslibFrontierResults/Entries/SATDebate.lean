@@ -87,7 +87,8 @@ register_result "sat-debate-clone" where
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring account, not a human review: \
     Claude Code (Claude Opus 5.5), session a016cafe-a483-4940-900a-0810da44ea42, 2026-12-19, \
-    recorded as a comment on the pull request that adds this entry, \
+    recorded on #19121 \
+    (https://github.com/cslib-community/cslib-frontier/pull/19121#issuecomment-7881009367), \
     at commit fdc6dec437, against HeckettCostaWaldchen2026 at commit \
     deed6e6fce011d3c988b1259a7799b975d1b631d (SHA-256 \
     a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8): Sections 1-2 (pp. 1-7), \
