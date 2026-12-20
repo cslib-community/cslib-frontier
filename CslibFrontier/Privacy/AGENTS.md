@@ -18,9 +18,9 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/
 - **One privacy predicate, explicit adjacency:** State mechanisms over `D → PMF R` (or Mathlib
   `Measure` for continuous densities like `Laplace` / `Gaussian`) with an explicit adjacency
   relation `Adj` (`HammingAdjacent` or `HistogramAdjacent`). Never redefine local DP predicates.
-- **Explicit nonnegativity budgets:** Require $\varepsilon \ge 0$ and $\delta \ge 0$ (or bundle
-  with `DifferentiallyPrivateWithValidBudget`) so composition and conversion lemmas are never
-  vacuous on negative budgets.
+- **Explicit valid-budget side-conditions:** State `0 ≤ ε` (`ε : ℝ`) and `δ < 1` (`δ : ℝ≥0∞` is
+  already nonnegative by type), or bundle both via `DifferentiallyPrivateWithValidBudget`
+  (`epsilon_nonneg`, `delta_lt_one`), to exclude the vacuous `δ ≥ 1` failure-probability regime.
 - **Reuse `Probability/` divergences & tails:** Build Rényi, hockey-stick, and accuracy proofs on
   `CslibFrontier/Probability/` (`HockeyStick`, `Renyi`, `FDivergence`, `PMF`) rather than proving
   one-off `tsum`/`lintegral` lemmas inside `Privacy/`.
@@ -30,8 +30,8 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/
 ## Golden-Path Exemplars
 
 - **Compact mechanism + accuracy proofs:**
-  [ExponentialMechanism.lean](DifferentialPrivacy/ExponentialMechanism.lean) (195 lines: mechanism,
-  pure DP, utility) and [Composition.lean](DifferentialPrivacy/Composition.lean) (166 lines:
-  product and adaptive composition).
-- **Clean divergence bridge:** [Renyi.lean](DifferentialPrivacy/Renyi.lean) (240 lines: Rényi DP
-  closure, composition, and conversion to $(\varepsilon, \delta)$-DP).
+  [ExponentialMechanism.lean](DifferentialPrivacy/ExponentialMechanism.lean) (mechanism, pure DP,
+  and utility) and [Composition.lean](DifferentialPrivacy/Composition.lean) (product and adaptive
+  composition).
+- **Clean divergence bridge:** [Renyi.lean](DifferentialPrivacy/Renyi.lean) (Rényi DP closure,
+  composition, and conversion to $(\varepsilon, \delta)$-DP).

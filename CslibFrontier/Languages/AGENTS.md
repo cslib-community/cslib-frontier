@@ -16,8 +16,8 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste
 
 ## Layering, Hubs & Automation
 
-- **High-fan-in probabilistic hubs:** `Probabilistic/Norm.lean` (440+ direct importers),
-  `Probabilistic/Oracle/Norm.lean` (210+), `Probabilistic/Oracle/InterpNorm.lean` (160+),
+- **High-fan-in probabilistic hubs:** `Probabilistic/Norm.lean`,
+  `Probabilistic/Oracle/Norm.lean`, `Probabilistic/Oracle/InterpNorm.lean`,
   `Probabilistic/Oracle/Simulation.lean`, and `Probabilistic/Oracle/QueryCount/Combinators.lean`
   sit underneath `Crypto/` and `Computability/Probabilistic/` (check live fan-out with
   [check_hub_impact.py](../../scripts/check_hub_impact.py)). Keep core monad lemmas minimal and
@@ -37,4 +37,4 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste
 - **Concise semantic bridges:** [SQL/JoinSize.lean](SQL/JoinSize.lean) (bridges three-valued SQL
   equijoin row counts directly to `Cslib.Streaming.joinSize`) and
   [LambdaCalculus/PureTypeSystem/Confluence.lean](LambdaCalculus/PureTypeSystem/Confluence.lean)
-  (184-line Takahasi-style parallel reduction confluence).
+  (concise Takahashi-style parallel reduction confluence).

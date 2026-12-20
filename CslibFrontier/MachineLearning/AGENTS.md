@@ -34,5 +34,5 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/
   [OnlineLearning/Bandits/Basic.lean](OnlineLearning/Bandits/Basic.lean) and
   [OnlineLearning/Bandits/Oblivious.lean](OnlineLearning/Bandits/Oblivious.lean).
 - **Compact headline assembly over reusable lemmas:**
-  [PACLearning/FundamentalTheorem.lean](PACLearning/FundamentalTheorem.lean) (136 lines assembling
-  the equivalence `tfae_hasFiniteVCDim` from focused upper/lower-bound leaves).
+  [PACLearning/FundamentalTheorem.lean](PACLearning/FundamentalTheorem.lean) (assembles the
+  equivalence `tfae_hasFiniteVCDim` from focused upper- and lower-bound leaves).

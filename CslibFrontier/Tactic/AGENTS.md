@@ -1,23 +1,23 @@
 # Tactic & Proof Automation Guide (`CslibFrontier/Tactic/`)
 
 Supplement to [AGENTS.md](../../AGENTS.md), [policy/build-and-files.md](../../policy/build-and-files.md),
-and [manual/canonical-spines.md](../../manual/canonical-spines.md#registered-simp-scoped-grind-and-automation-attributes).
+and [canonical-spines.md](../../manual/canonical-spines.md#registered-simp-scoped-grind-and-automation-attributes).
 
 ## Canonical Automation Surface
 
 | Category | Modules | Tactics / Attributes |
 |---|---|---|
-| Complexity certificates | [PolyTime.lean](PolyTime.lean), [LogSpace.lean](LogSpace.lean), [Space.lean](Space.lean), [PPT.lean](PPT.lean), [RealizePPT.lean](RealizePPT.lean), [RealizeOraclePPT.lean](RealizeOraclePPT.lean) | `polytime`, `logspace`, `ppt`, `realize_ppt`, `@[program_certificate]`; Aesop rule sets `PolyTime`, `LogSpace`, `PPT`, `OraclePPT` |
+| Complexity certificates | [PolyTime.lean](PolyTime.lean), [LogSpace.lean](LogSpace.lean), [Space.lean](Space.lean), [PPT.lean](PPT.lean), [RealizePPT.lean](RealizePPT.lean), [RealizeOraclePPT.lean](RealizeOraclePPT.lean) | `polytime`, `logspace`, `space`/`space_discharge`, `ppt`, `realize_ppt`, `realize_oracle_ppt`/`@[oracle_ppt]`, `@[program_certificate]`; Aesop rule sets `PolyTime`, `LogSpace`, `PPT`, `OraclePPT` |
 | Word-RAM & memory | [Realize.lean](Realize.lean), [WramOmega.lean](WramOmega.lean), [Fits.lean](Fits.lean), [StrideOmega.lean](StrideOmega.lean), [UpdateSimp.lean](UpdateSimp.lean), [ValidProg.lean](ValidProg.lean) | `realize`, `wram_omega`, `fits`, `stride_omega`, `update_simp`, `valid_prog` (`@[wram_arith]`, `@[valid_prog]`) |
-| Probabilistic & crypto | [PMFSwap.lean](PMFSwap.lean), [SuppCases.lean](SuppCases.lean), [UniformRelabel.lean](UniformRelabel.lean), [GameHop.lean](GameHop.lean), [Negligible.lean](Negligible.lean), [PRHL.lean](PRHL.lean) | `pmf_swap`, `supp_cases` (`supp_norm`), `uniform_relabel`, `game_hop`, `negligible` |
-| Circuits, logic & arithmetic | [CircuitBound.lean](CircuitBound.lean), [FirstOrder.lean](FirstOrder.lean), [FOOperator.lean](FOOperator.lean), [LinarithCast.lean](LinarithCast.lean), [EncLen.lean](EncLen.lean), [SumRing.lean](SumRing.lean), [FinIndex.lean](FinIndex.lean), [ENNRealToReal.lean](ENNRealToReal.lean), [FinsetCard.lean](FinsetCard.lean) | `circuit_bound` (`circuit_simps`, `@[circuit_bound]`), `fo_simp`/`fo_qf`/`fo_reduction` (`fo_realize`, `FirstOrder`), `linarith_cast`, `enc_len`, `sum_ring`, `fin_index` (`fin_index_simps`), `ennreal_to_real` (`ennreal_toReal`) |
+| Probabilistic & crypto | [PMFSwap.lean](PMFSwap.lean), [SuppCases.lean](SuppCases.lean), [UniformRelabel.lean](UniformRelabel.lean), [GameHop.lean](GameHop.lean), [Negligible.lean](Negligible.lean), [PRHL.lean](PRHL.lean) | `pmf_swap`, `supp_cases` (`supp_norm`), `relabel_uniform`/`drop_uniform`, `game_trans`/`peel_binds`, `negligible`, `rhl_pure`/`rhl_bind`/`rhl_rnd`/`rhl_cond` |
+| Circuits, logic & arithmetic | [CircuitBound.lean](CircuitBound.lean), [FirstOrder.lean](FirstOrder.lean), [FOOperator.lean](FOOperator.lean), [LinarithCast.lean](LinarithCast.lean), [EncLen.lean](EncLen.lean), [SumRing.lean](SumRing.lean), [FinIndex.lean](FinIndex.lean), [ENNRealToReal.lean](ENNRealToReal.lean), [FinsetCard.lean](FinsetCard.lean) | `circuit_bound` (`circuit_simps`, `@[circuit_bound]`), `fo_simp`/`fo_qf`/`fo_reduction` (`fo_realize`, `FirstOrder`), `fo_definable`/`fo_wf` (`FODefinable`), `cast_linarith`/`cast_nlinarith`, `enc_len`, `sum_ring`, `fin_index` (`fin_index_simps`), `ennreal_to_real` (`ennreal_toReal`), `finset_card` |
 
 ## Strict Rules for Adding or Changing Tactics
 
-- **Highest fan-in in the repository:** `LinarithCast.lean` (1,050+ direct importers),
-  `PolyTime.lean` (1,030+), `RealizePPT.lean` (1,010+), `EncLen.lean` (890+), `SuppCases.lean`
-  (780+), `SumRing.lean` (600+), and `PMFSwap.lean` (460+) trigger massive rebuild cones if edited
-  (check with [check_hub_impact.py](../../scripts/check_hub_impact.py)).
+- **Highest fan-in in the repository:** `LinarithCast.lean`, `PolyTime.lean`, `RealizePPT.lean`,
+  `EncLen.lean`, `SuppCases.lean`, `SumRing.lean`, and `PMFSwap.lean` sit underneath large rebuild
+  cones across the library (check live fan-out with
+  [check_hub_impact.py](../../scripts/check_hub_impact.py)).
 - **Separate `Init.lean` attribute registration from heavy imports:** Follow the
   `Tactic/<Name>/Init.lean` + `Tactic/<Name>.lean` split so leaf modules can tag lemmas with
   `@[circuit_bound]`, `@[program_certificate]`, or `register_simp_attr` without pulling in full

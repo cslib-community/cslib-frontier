@@ -24,7 +24,7 @@ shared across `CslibFrontier/`; Mathlib-candidate declarations live under
 - **High-fan-in hubs:** `Data/List/Lookup.lean`, `Data/Finset/Expect.lean`,
   `Data/BitString/{Basic,Binary,List}.lean`, `Data/List/{Counting,Blocks}.lean`,
   `Data/Nat/PolynomialBound/{Exponential,Closure}.lean`, and
-  `Analysis/SpecialFunctions/ExpBounds.lean` carry 100–350+ direct importers (check with
+  `Analysis/SpecialFunctions/ExpBounds.lean` carry large rebuild cones (check live fan-out with
   [check_hub_impact.py](../../scripts/check_hub_impact.py)). Put new lemmas in topic leaves and
   keep `public import`s minimal.
 - **Reuse Mathlib & `Cslib` first:** Prefer `Finset.prod_sub`, `MvPolynomial`, and existing
