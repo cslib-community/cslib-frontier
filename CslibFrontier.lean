@@ -7564,6 +7564,7 @@ public import CslibFrontier.Foundations.Quantum.SymplecticCliffordNormalForm
 public import CslibFrontier.Computability.Communication.HiddenMatching.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData2
 public import CslibFrontier.Foundations.BooleanAnalysis.BucketWeight
+public import CslibFrontier.Computability.Languages.Code.DependenceTransitive
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondSignal
 public import CslibFrontier.Computability.Machines.Turing.TM2.WindowSpace
 public import CslibFrontier.DataStructure.StateTransition.Impl
