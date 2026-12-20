@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Components
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 

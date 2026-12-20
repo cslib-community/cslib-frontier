@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CheckGens
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
-import Mathlib.Algebra.BigOperators.Group.Multiset.Basic
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!

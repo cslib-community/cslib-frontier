@@ -14,13 +14,9 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Chernoff
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Karp–Luby–Madras estimator for #DNF

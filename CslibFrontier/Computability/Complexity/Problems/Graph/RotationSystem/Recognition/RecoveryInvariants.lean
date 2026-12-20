@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Size
 
 /-!
 # Finite invariants of candidate recovery
@@ -157,10 +154,6 @@ theorem recoverWord_enumerates {I : FixedRotationInput} {v : ℕ} {word : List �
     (by change darts.length ≤ word.length; omega)
   exact ⟨hn, fun d => hperm.mem_iff⟩
 
-private theorem encNat_length_le_of_lt {d m : ℕ} (h : d < m) : (encNat d).length ≤ m := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-  exact (Nat.size_le_self _).trans h.le
-
 /-- Explicit polynomial storage for a recovered binary dart word, including its list framing. -/
 theorem length_enc_recoverWord {I : FixedRotationInput} {v : ℕ} {word : List ℕ}
     (h : recoverWord I v = some word) :
@@ -168,7 +161,7 @@ theorem length_enc_recoverWord {I : FixedRotationInput} {v : ℕ} {word : List �
   obtain ⟨_, hm, hl⟩ := recoverWord_invariant h
   have hw := hl.trans (length_fiber_le I.graph v)
   have hb : ∀ d ∈ word, (encNat d).length ≤ 2 * I.graph.edges.length :=
-    fun d hd => encNat_length_le_of_lt (mem_fiber.mp (hm d hd)).1
+    fun d hd => (length_encNat_le_self _).trans (mem_fiber.mp (hm d hd)).1.le
   exact (length_encList_le encNat word hb).trans (by nlinarith)
 
 /-- A raw block step grows storage by at most one bounded dart. Failure discards the block.
@@ -184,7 +177,7 @@ theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (L
     | some result =>
       rcases advance_some hs with ⟨_, rfl⟩ | ⟨d, hd, _, rfl⟩
       · omega
-      · have hb := encNat_length_le_of_lt (mem_fiber.mp (mem_remaining.mp hd).1).1
+      · have hb := (length_encNat_le_self _).trans (mem_fiber.mp (mem_remaining.mp hd).1).1.le
         enc_len [encList_append]
 
 /-- Prescribing an order keeps the original graph unchanged. -/
@@ -374,7 +367,7 @@ theorem length_enc_recover_le {I : FixedRotationInput} {c : RotationCertificate}
     (encRotationCertificate c).length ≤
         2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) := by
   have hb := length_encList_le encNat c.successor
-    (fun d hd => encNat_length_le_of_lt (mem_recover_successor_lt h hd))
+    (fun d hd => (length_encNat_le_self _).trans (mem_recover_successor_lt h hd).le)
   rw [length_recover_successor h] at hb
   exact hb.trans (by nlinarith)
 

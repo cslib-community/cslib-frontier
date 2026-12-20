@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Legality
-public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Incidence
+import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Incidence
 
 /-!
 # Compiling selector networks to AND/OR graphs

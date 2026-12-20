@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCompile
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
-public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths.Occupancy
-public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence.Compact
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Range

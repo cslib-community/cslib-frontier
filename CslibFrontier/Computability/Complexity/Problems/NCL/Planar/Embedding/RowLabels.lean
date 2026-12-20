@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.CrossingRows
 public import Mathlib.Data.Nat.Dist
-import Mathlib.Logic.Function.Basic
 import Mathlib.Tactic.FinCases
 
 /-!

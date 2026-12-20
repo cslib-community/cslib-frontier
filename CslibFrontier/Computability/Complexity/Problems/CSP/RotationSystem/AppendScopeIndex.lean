@@ -7,9 +7,9 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
+import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 
 /-!
 # Literal edge positions of appended-scope occurrences

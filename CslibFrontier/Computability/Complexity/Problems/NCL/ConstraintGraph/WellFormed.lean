@@ -12,7 +12,6 @@ public import Mathlib.Data.Multiset.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Sum
-import Mathlib.Algebra.Order.Group.Multiset
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
