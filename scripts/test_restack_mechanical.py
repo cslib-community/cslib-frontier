@@ -34,18 +34,19 @@ GIT_ENV = {
 LAKEFILE = 'name = "fixture"\n\n[[lean_lib]]\nname = "CslibFrontier"\n'
 PREAMBLE = "module  -- shake: keep-all --deprecated_module: ignore\n\n"
 ATTRIBUTES = ("CslibFrontier.lean merge=leanagg\nreferences.bib merge=bibkeys\n"
+              "bib/*.bib merge=bibkeys\n"
               "manual/sources.md merge=sourcesmd\n"
               "manual/programs-crypto-and-probability/assumptions.md merge=assumptionsmd\n"
               "scripts/reduction_witnesses_baseline.json merge=witnessesjson\n")
 LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\n"
 # What the run uses from the fixture's `main`: the check, the resolvers and the modules that they
 # import.
-SCRIPTS = ("check_restack.py", "restack_mechanical.py", "merge_driver.py",
+SCRIPTS = ("check_restack.py", "restack_mechanical.py", "merge_driver.py", "github_actions.py",
            "assumptions_format.py", "reduction_witnesses_format.py",
            "resolve_bib_conflict.py", "resolve_aggregate_conflict.py", "aggregate_order.py",
            "resolve_sources_conflict.py", "sources_format.py",
            "resolve_assumptions_conflict.py", "resolve_witnesses_conflict.py",
-           "check_hygiene.py", "proof_lengths.py", "upstream.py",
+           "check_hygiene.py", "bib_loader.py", "proof_lengths.py", "lean_source.py", "upstream.py",
            "ci/select_checks.py", "ci/select_guide.py")
 # `manual/sources.md` before its conversion to one sentence per line.
 SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one. Alpha two. Alpha three.\n'
@@ -263,6 +264,16 @@ class RestackMechanicalTests(unittest.TestCase):
         new = self.assert_restacked(approved, code, out)
         self.assertIn("in: references.bib", out)
         self.assertEqual(self.git("show", f"{new}:references.bib") + "\n",
+                         bib(entry("a"), entry("b"), entry("bb"), entry("c"), entry("e")))
+
+    def test_sharded_bib_conflict_is_merged_by_key(self) -> None:
+        self.on_main({"bib/crypto.bib": bib(entry("a"), entry("c"), entry("e"))})
+        approved = self.feature({"bib/crypto.bib": bib(entry("a"), entry("b"), entry("c"), entry("e"))})
+        self.on_main({"bib/crypto.bib": bib(entry("a"), entry("bb"), entry("c"), entry("e"))})
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertIn("in: bib/crypto.bib", out)
+        self.assertEqual(self.git("show", f"{new}:bib/crypto.bib") + "\n",
                          bib(entry("a"), entry("b"), entry("bb"), entry("c"), entry("e")))
 
     def test_sources_conflict_with_the_conversion_is_merged_by_sentence(self) -> None:

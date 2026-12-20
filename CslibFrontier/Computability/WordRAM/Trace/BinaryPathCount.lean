@@ -35,8 +35,12 @@ reach a terminal observation is the law's mass there times `2 ^ n`.
 
 ## Main results
 
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.isQueryBounded`: a computation at depth `n`
+  makes at most `n` requests on every path.
 * `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.eval_mul_eq_count`: at depth `n`, the mass
   of a value times `2 ^ n` is the number of branches ending at it.
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.sum_map_interpret_eq_sum`: when every value
+  has mass `2⁻ⁿ`, a weight summed over the branches is its sum over all values.
 * `Cslib.WordRAM.ExecRand.atDepth_rand_one`, `Cslib.WordRAM.ExecRandWithin.atDepth_zero`,
   `Cslib.WordRAM.ExecRandWithin.atDepth_seq`, `Cslib.WordRAM.ExecRandWithin.atDepth_rename`:
   the depth of structured code.
@@ -90,6 +94,14 @@ theorem bindMap {α β γ : Type} {n m : ℕ} {p : ProbComp α} {k : α → Prob
   refine h.bind fun a ha => ?_
   simpa only [← bind_pure_comp, Function.comp_apply] using (hk a ha).map (f a)
 
+/-- A computation at depth `n` makes at most `n` fair binary requests on every path. -/
+theorem isQueryBounded {α : Type} {n : ℕ} {p : ProbComp α} (h : AtDepth n p) :
+    p.IsQueryBounded n := by
+  induction h with
+  | pure a => exact .pure a 0
+  | @bit n next _ ih =>
+    simpa only [Nat.add_comm] using (ProbComp.isQueryBounded_unifFin 1).bind ih
+
 /-- On a fixed-depth binary computation, terminal mass times the full binary box size
 is the integer count of matching completed occurrences. -/
 theorem eval_mul_eq_count {α : Type} [DecidableEq α] {n : ℕ} {p : ProbComp α}
@@ -110,6 +122,23 @@ theorem eval_mul_eq_count {α : Type} [DecidableEq α] {n : ℕ} {p : ProbComp �
     calc
       _ = (2⁻¹ * 2) * (((next 0).eval a + (next 1).eval a) * 2 ^ n) := by ac_rfl
       _ = _ := by rw [e, one_mul, add_mul]
+
+/-- If every value has mass `2⁻ⁿ` under a depth-`n` computation, the binary interpreter lists
+each value once. So any weight summed over the listed results is the weight summed over all
+values. -/
+theorem sum_map_interpret_eq_sum {α : Type} {M : Type*} [Fintype α] [AddCommMonoid M]
+    {n : ℕ} {p : ProbComp α} (h : AtDepth n p) (hp : ∀ a, p.eval a = (2 ^ n)⁻¹)
+    (weight : α → M) :
+    ((OracleComp.interpret (spec := unifSpec) answers p).map weight).sum = ∑ a, weight a := by
+  classical
+  have hcount (a : α) : (OracleComp.interpret (spec := unifSpec) answers p).count a = 1 := by
+    have e := h.eval_mul_eq_count a
+    rw [hp a, ENNReal.inv_mul_cancel (by simp) (by simp)] at e
+    exact_mod_cast e.symm
+  have huniv : (OracleComp.interpret (spec := unifSpec) answers p).toFinset = Finset.univ :=
+    Finset.eq_univ_of_forall fun a =>
+      List.mem_toFinset.mpr (List.count_pos_iff.mp (by simp [hcount]))
+  simp [Finset.sum_list_map_count, huniv, hcount]
 
 end AtDepth
 

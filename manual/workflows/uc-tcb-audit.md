@@ -33,7 +33,11 @@ shared across both layers:
 - **Computational word-port strict-PPT layer** (`Computational.EmulatesOn`, `Computational.Witness`):
   quantifies over uniform strict-PPT adversaries (`Adversary.IsPPT`), environments
   (`Environment.IsPPT`), and auxiliary-input samplers (enforced by `Computational.Close`), subject
-  to explicit endpoint `Profile` predicates.
+  to explicit endpoint `Profile` predicates. For unrestricted profiles, start with
+  [`Computational.Realizes`](../../CslibFrontier/Crypto/Protocols/UC/Realization.lean).
+  Its `honest` field certifies the protocol's efficiency. Its `simulate` field shows which
+  inputs the simulator may depend on. The theorem `Realizes.iff_emulatesOn` relates these
+  fields to `Protocol.IsPPT` and `EmulatesOn` with `Profile.all` on both sides.
 
 Neither layer is proved equivalent to Canetti's ITM UC model ([Canetti][canetti20], Definition 9),
 and no implication in either direction is claimed. Formal assumption records for UC predicates live
@@ -100,7 +104,10 @@ items:
    `deliver`, `release`, `arm`, `abort`) absent from push-model diagrams. Check a companion
    honest-run completeness theorem (e.g., `eval_exec_sigmaZKHonestEnv`,
    `eval_exec_pvwOT_honest_complete`, `eval_exec_pvwOT_honest_complete_ideal`), which rules out a never-delivering or always-aborting
-   protocol.
+   protocol. The [typed method examples](../../CslibFrontierTests/Crypto/UCFunctionalityMethods.lean)
+   show how to read the party and scheduling rules for commitment, OT and coin tossing.
+   For each example, a Lean proof identifies the entire functionality with its library definition.
+   In particular, compare what the scheduler can learn before delivery in OT and coin tossing.
 5. **Check setup locality and composition premises.** Confirm whether hybrids are local and
    simulator-programmable (`fcrs`, `fro`, `froDyadic`, `fcom`, `fauth`, `fauthDuplex`, `fke`, `fot`,
    `fsig`) or shared without interposition (`GlobalSetup`). For `Computational.oneChild_of_emulates`,

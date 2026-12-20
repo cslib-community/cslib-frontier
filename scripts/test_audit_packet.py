@@ -199,7 +199,9 @@ register_result "widget-security" where
   ]
   theorems := [Cslib.Crypto.widget_secure]
   corollaries := [Cslib.Crypto.widget_client_cor]
-  scope := "Uniform adversaries on WidgetInput. Outside-fleet source check: https://example.invalid/pr/7#pullrequestreview-9."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent checked Alice2026 at https://example.invalid/pr/7#pullrequestreview-9."
+  scope := "Uniform adversaries on WidgetInput."
 
 register_result "widget-original-note" where
   title := "Positive parameter witness for WidgetHard"
@@ -303,6 +305,24 @@ register_result "widget-original-note" where
         self.assertIn("## 5. Verification Checklist", md)
         self.assertIn("Six-point mathematical check", md)
         self.assertIn("0/1 human-reviewed", md)
+
+    def test_corollary_does_not_seed_an_unresolved_primary(self):
+        entries, mode = ap.load_registry_entries(self.root, prefer_source=True)
+        entry = next(e for e in entries if e["id"] == "widget-security")
+        entry["theorems"] = ["Missing"]
+        entry["corollaries"].append("MissingCor")
+        entry["corollary_modules"] = {"MissingCor": "CslibFrontier.Crypto.Client"}
+        pkt = ap.build_packet(entry, ap.AssuranceContext(self.root), {}, registry_mode=mode)
+
+        self.assertEqual(pkt["opened_definitions"], [])
+        self.assertEqual(pkt["meaning_hash"]["tracked_dep_count"], 0)
+        self.assertEqual(pkt["theorems"][0]["signature"],
+                         "-- (declaration `Missing` not resolved by source scanner; pass --compiled)")
+        resolved, missing = pkt["corollaries"]
+        self.assertEqual(resolved["conclusion"], "Cslib.Crypto.WidgetHard 1")
+        self.assertNotIn("declared_as", resolved)
+        self.assertEqual(missing["file"], "CslibFrontier/Crypto/Client.lean")
+        self.assertEqual(missing["signature"], "-- (corollary `MissingCor` not resolved by source scanner)")
 
     def test_module_lookup_original_packet_and_priority_queue(self):
         # Module lookup works with relative path or dotted module name.
@@ -2155,6 +2175,25 @@ register_result "uses-one" where
             self.assertIsNone(chosen_err)
             self.assertEqual(chosen_src, "registry_blame")
             self.assertEqual(chosen_sha, c_skew)
+
+    def test_parse_bibtex_loads_sharded_bib_files_with_comments(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cslib-bib-shard-") as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@misc{Main2025,\n  title = {Main},\n  year = {2025}\n}\n% trailing comment\n",
+                encoding="utf-8",
+            )
+            (root / "bib").mkdir()
+            (root / "bib/extra.bib").write_text(
+                "@article{Shard2026,\n  author = {Ada},\n  title = {Sharded},\n  year = {2026}\n}\n",
+                encoding="utf-8",
+            )
+            entries = ap.parse_bibtex(root)
+            self.assertEqual(entries["Main2025"].source_file, "references.bib")
+            self.assertEqual(entries["Main2025"].end_line, 4)
+            self.assertNotIn("trailing comment", entries["Main2025"].raw)
+            self.assertEqual(entries["Shard2026"].source_file, "bib/extra.bib")
+            self.assertEqual(entries["Shard2026"].fields["title"], "Sharded")
 
 
 if __name__ == "__main__":

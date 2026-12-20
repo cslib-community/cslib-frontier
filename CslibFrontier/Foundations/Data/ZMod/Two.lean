@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.ZMod.Basic
-import Mathlib.Tactic.FinCases
+public import Mathlib.Data.ZMod.Defs
 
 /-!
 # Case analysis for `ZMod 2`
@@ -24,10 +23,10 @@ public section
 namespace ZMod
 
 /-- Every element of `ZMod 2` equals `0` or `1`. -/
-theorem eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
-  fin_cases a
-  · exact Or.inl rfl
-  · exact Or.inr rfl
+theorem eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 :=
+  match a with
+  | ⟨0, _⟩ => Or.inl rfl
+  | ⟨1, _⟩ => Or.inr rfl
 
 /-- Any nonzero element of `ZMod 2` equals `1`. -/
 theorem eq_one_of_ne_zero {a : ZMod 2} (h : a ≠ 0) : a = 1 :=

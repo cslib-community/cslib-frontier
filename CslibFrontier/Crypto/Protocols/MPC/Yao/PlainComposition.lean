@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Security
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Yao's protocol over an oblivious-transfer subprotocol: concrete composition bounds
@@ -90,6 +91,9 @@ The locators for [LindellPinkas2009] are those recorded in
 * `Cslib.Crypto.Protocols.MPC.Yao.semiHonestAdvantage_protocol_evaluator_eq`: against a corrupted
   evaluator of `Yao.protocol`, the advantage at a fixed instance is the `prv.sim` advantage of
   `Yao.evaluatorDistinguisherToPrvSim`.
+* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_evaluatorDistinguisherToPrvSim`: uniform strict-PPT
+  certificate for `Yao.evaluatorDistinguisherToPrvSim` on polynomial-time parameter, input, and
+  state families with a PPT environment.
 * `Cslib.Crypto.Protocols.MPC.Yao.eval_idealJoint_evaluatorSim_bind_eq_prvSimExperiment`,
   `Cslib.Crypto.Protocols.MPC.Yao.realJoint_protocol_evaluator_bind_eq_prvSimExperiment`: the two
   equalities of games behind it for `Yao.protocol`: the ideal and the real execution followed by
@@ -201,18 +205,57 @@ private noncomputable def fixedEvaluatorEnv (c : Params G) (x : (i : Fin 2) → 
   guess _ d _ r :=
     if h : d = c then D (h ▸ r) else pure false
 
-private theorem eval_prvSimExperiment_evaluatorToPrvSim_eq (n : ℕ) (Φ : SideInfo Fn Λ)
-    (S : ℕ → PrvSimulator Λ) (samp : ℕ → ProbComp (Params G))
-    (Z : Environment (family G) {1}) (b : Bool) :
-    ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) b) =
-      (ProbComp.eval (samp n)).bind fun c =>
-        (ProbComp.eval (Z.choose n c)).bind fun ch =>
-          ProbComp.eval (prvSimExperiment G Φ n (S n)
-            (evaluatorDistinguisherToPrvSim c ch.inputs (Z.guess n c ch.state)) b) := by
-  simp only [prvSimExperiment, evaluatorToPrvSim, evaluatorDistinguisherToPrvSim,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun ch => ?_))
-  simp only [BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
+/-- **Uniform strict-PPT certificate for `evaluatorDistinguisherToPrvSim`**: for any
+polynomial-time parameter schedule `c`, polynomial-time input family `x`, polynomial-time
+environment state `st`, and PPT environment `Z` for `Yao.encoding G encFn`, the fixed-instance
+`prv.sim` reduction `fun n => evaluatorDistinguisherToPrvSim (c n) (x n) (Z.guess n (c n) (st n))`
+is uniform strict PPT whenever `G` reads input lengths (`hinLen`) and evaluates `ev` (`hev`) in
+polynomial time. -/
+theorem isPPT_evaluatorDistinguisherToPrvSim {encFn : Fn ↪ List Bool}
+    {c : ℕ → Params G} {x : (n : ℕ) → (i : Fin 2) → Input (c n) i} {st : ℕ → List Bool}
+    {Z : Environment (family G) {1}}
+    (hinLen : Turing.MultiTapeTM.ComputableInPolyTime G.inLen encFn Turing.MultiTapeTM.encUnary)
+    (hev : Turing.MultiTapeTM.ComputableInPolyTime (fun (f, x) => G.ev f x)
+      (Turing.MultiTapeTM.encProd encFn Turing.MultiTapeTM.encBits) Turing.MultiTapeTM.encBits)
+    (hc : Turing.MultiTapeTM.ComputableInPolyTime c Turing.MultiTapeTM.encUnary (encParams encFn))
+    (hx₀ : Turing.MultiTapeTM.ComputableInPolyTime (fun n => List.ofFn (x n 0))
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+    (hx₁ : Turing.MultiTapeTM.ComputableInPolyTime (fun n => List.ofFn (x n 1))
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+    (hst : Turing.MultiTapeTM.ComputableInPolyTime st
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+    (hZ : Z.IsPPT (encoding G encFn)) :
+    TwoStage.IsPPT Turing.MultiTapeTM.encUnit (encQuery Fn encFn)
+      (Turing.MultiTapeTM.encSilentOption encPrvView) Turing.MultiTapeTM.encBool
+      Turing.MultiTapeTM.encUnit
+      (fun n => evaluatorDistinguisherToPrvSim (c n) (x n) (Z.guess n (c n) (st n))) := by
+  have hfn : Turing.MultiTapeTM.ComputableInPolyTime (fun n => (c n).fn)
+      Turing.MultiTapeTM.encUnary encFn := encParams_fn_polyTime hc
+  have hcirc : Turing.MultiTapeTM.ComputableInPolyTime (fun n => circuitInput (x n))
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits := by
+    change Turing.MultiTapeTM.ComputableInPolyTime (fun n => List.ofFn (x n 0) ++ List.ofFn (x n 1))
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits
+    polytime
+  have _ := encQuery_mk_polyTime Fn encFn hfn hcirc
+  have _ := encReductionState_mk_polyTime (G := G) encFn hc hst hx₁ (by polytime :
+    Turing.MultiTapeTM.ComputableInPolyTime (fun n => G.ev (c n).fn (circuitInput (x n)))
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+  refine ⟨by realize_ppt [evaluatorDistinguisherToPrvSim], ?_⟩
+  have hguess := (isPPT_evaluatorToPrvSim hinLen hev hc.isPPTOn hZ).guess
+  have hprep : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun p : ℕ × Unit × Option PrvView =>
+        (p.1, (⟨c p.1, st p.1, List.ofFn (x p.1 1), G.ev (c p.1).fn (circuitInput (x p.1))⟩ :
+          ReductionState G), p.2.2))
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnit
+          (Turing.MultiTapeTM.encSilentOption encPrvView)))
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        (Turing.MultiTapeTM.encProd (encReductionState (G := G) encFn)
+          (Turing.MultiTapeTM.encSilentOption encPrvView))) := by
+    polytime
+  refine (hguess.preprocess hprep).congr fun ⟨n, _, V⟩ => ?_
+  simp only [evaluatorToPrvSim, evaluatorDistinguisherToPrvSim,
+    BitString.ofList_ofFn (n := (c n).evaluatorLen) (x n 1)]
 
 private theorem eval_prvSimExperiment_evaluatorDistinguisherToPrvSim (n : ℕ) (c : Params G)
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) (x : (i : Fin 2) → Input c i)
@@ -221,8 +264,9 @@ private theorem eval_prvSimExperiment_evaluatorDistinguisherToPrvSim (n : ℕ) (
     ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) b) =
       ProbComp.eval (prvSimExperiment G Φ n (S n)
         (evaluatorToPrvSim (fun _ => pure c) (fixedEvaluatorEnv c x D) n) b) := by
-  rw [eval_prvSimExperiment_evaluatorToPrvSim_eq]
-  simp only [fixedEvaluatorEnv, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_bind]
+  simp only [prvSimExperiment, evaluatorToPrvSim, evaluatorDistinguisherToPrvSim, fixedEvaluatorEnv,
+    ↓reduceDIte, BitString.ofList_ofFn (n := c.evaluatorLen) (x 1), ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.pure_bind]
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted evaluator, not the cited result
 (#6045): original bookkeeping at a fixed instance, stated as an equality of games.
@@ -283,10 +327,11 @@ theorem semiHonestAdvantage_protocol_evaluator_eq (hproj : G.encode = projective
       ((i : Fin 2) → List Bool) → ProbComp Bool) :
     semiHonestAdvantage (protocol G n c) (batchOTWorld c.evaluatorLen (List Bool))
         (functionality G c) {1} (evaluatorSim G Φ S n c) x D =
-      prvSimAdvantage G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) := by
+      Experiment.advantage
+        (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) false)
+        (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) true) := by
   rw [semiHonestAdvantage, eval_idealJoint_evaluatorSim_bind_eq_prvSimExperiment n c Φ S x D,
     realJoint_protocol_evaluator_bind_eq_prvSimExperiment hproj hcorrect hn c Φ S x D]
-  rfl
 
 /-- **The reduction to simulation privacy with a sampled first stage**, for a corrupted evaluator
 of `Yao.protocol G n c`: the `prv.sim` adversary that first runs the program `e` itself, to sample
@@ -670,8 +715,11 @@ theorem semiHonestAdvantage_composedProtocol_evaluator_le_transfer
         ProbComp Bool) :
     (semiHonestAdvantage (composedProtocol G n c OT) W₂ (functionality G c) {1}
         (composeSim (protocol G n c) (evaluatorSim G Φ S n c) S₂) x D : ℝ≥0∞) ≤
-      prvSimAdvantage G Φ n (S n) (evaluatorDistinguisherToPrvSim c x
-          (composeDistinguisher (protocol G n c) S₂ {1} x D)) +
+      Experiment.advantage
+          (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x
+            (composeDistinguisher (protocol G n c) S₂ {1} x D)) false)
+          (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x
+            (composeDistinguisher (protocol G n c) S₂ {1} x D)) true) +
         ∑' r, ProbComp.eval (OracleComp.pi (protocol G n c).sampleCoins) r *
           (semiHonestAdvantage OT W₂ (batchOTFunctionality c.evaluatorLen (List Bool))
             (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})

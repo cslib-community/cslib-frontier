@@ -397,7 +397,11 @@
         links.push(`<a href="${esc(b.url)}" target="_blank" rel="noopener">Paper ↗</a>`);
       }
       if (bibKey) links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
-      if (b.line && meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib", b.line))}">bib#L${int(b.line)}</a>`);
+      if (b.line && meta.repoUrl) {
+        const bibFile = b.file || "references.bib";
+        const bibLabel = bibFile === "references.bib" ? `bib#L${int(b.line)}` : `${bibFile}#L${int(b.line)}`;
+        links.push(`<a href="${esc(V.source(bibFile, b.line))}">${esc(bibLabel)}</a>`);
+      }
     } else if (bibKey) {
       links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
       if (meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib"))}">references.bib</a>`);
@@ -428,6 +432,9 @@
       return `<span class="tbadge ${cls}" data-tip="${esc(`${a.full} (${a.status}${warn})\n${a.source || ""}`)}">⚿ ${esc(a.name)} <span class="muted">(${esc(tag)})</span></span>`;
     }).join("");
     html += `<div class="trust-row">${kernelBadge(r.kernel)}${modelBadge(r.model)}${reviewBadge(r.review)}${assBadges}</div>`;
+    if (r.locators_verified === false) {
+      html += '<p class="small">At least one cited theorem or source location is unverified.</p>';
+    }
     if (r.review_note) {
       html += `<p class="small muted" style="margin:2px 0 8px">Review note: ${esc(r.review_note)}</p>`;
     }
@@ -629,6 +636,22 @@
       }
     }
   }
+
+  window.__csfCiteContext = () => {
+    if (state.sel == null || !R[state.sel]) return null;
+    const r = R[state.sel];
+    const src = r.module
+      ? V.source(V.modPath(r.module) + ".lean")
+      : (r.registry_file ? V.source(r.registry_file, r.registry_line || undefined) : "");
+    return {
+      label: "This formalization",
+      title: r.title,
+      keySuffix: r.id || r.title,
+      hash: "r=" + encodeURIComponent(r.id),
+      sourceUrl: src && /^https?:\/\//i.test(src) ? src : "",
+      disclaimer: "Cites the Lean formalization in cslib-frontier (see Cited sources below for primary papers).",
+    };
+  };
 
   applyHash(true);
   window.addEventListener("hashchange", () => applyHash(false));

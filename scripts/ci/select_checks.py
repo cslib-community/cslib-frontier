@@ -13,12 +13,17 @@ import subprocess
 
 _WEB_ONLY_PATHS = frozenset({
     "docbuild/404.html",
+    "docbuild/api-content.js",
     "scripts/check_docs.py",
     "scripts/test_check_docs.py",
+    "scripts/site_pages.py",
+    "scripts/site_search.py",
     "scripts/site_shell.py",
+    "scripts/site_workflows.py",
     "scripts/test_site_shell.py",
     "scripts/check_site_browser.py",
     "scripts/test_check_site_browser.py",
+    "scripts/test_packed_api_browser.py",
 })
 _WEB_TOOL_PATH_RE = re.compile(
     r"tools/(?:class_inclusions|maps|playground|stats|viz)"
@@ -35,6 +40,16 @@ _SUBTREE_AGENTS_RE = re.compile(r"CslibFrontier/(?:[A-Za-z_][A-Za-z0-9_]*/)+AGEN
 def is_subtree_agents_md(path: str) -> bool:
     """Whether `path` is a subtree `CslibFrontier/<Area>/.../AGENTS.md` guide."""
     return _SUBTREE_AGENTS_RE.fullmatch(path) is not None
+
+
+def is_bib_path(path: str) -> bool:
+    """Whether `path` is `references.bib` or a flat `bib/<name>.bib` shard."""
+    if path == "references.bib":
+        return True
+    if not (path.startswith("bib/") and path.endswith(".bib")):
+        return False
+    name = path[4:]
+    return "/" not in name and name not in {".bib", "..bib"} and not name.startswith(".")
 
 
 def prose_path(path: str) -> bool:
@@ -79,15 +94,10 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
         return True, True, True
     lean_unaffected = all(prose_path(path) or web_only_path(path) for path in paths)
     origin_unaffected = all(
-        prose_path(path) or web_only_path(path) or path == "references.bib"
-        or LEAN_SOURCE.fullmatch(path)
+        prose_path(path) or web_only_path(path) or is_bib_path(path)
+        or manual_markdown_path(path) or LEAN_SOURCE.fullmatch(path)
         for path in paths)
-    tooling_unaffected = all(
-        prose_path(path) or web_only_path(path) or path == "references.bib"
-        or manual_markdown_path(path)
-        or (path != "CslibFrontierResults/Registry.lean"
-            and LEAN_SOURCE.fullmatch(path) is not None)
-        for path in paths)
+    tooling_unaffected = origin_unaffected and "CslibFrontierResults/Registry.lean" not in paths
     return (event != "pull_request" or not lean_unaffected,
             not origin_unaffected,
             not tooling_unaffected)

@@ -12,8 +12,23 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 /-!
 # Plain polynomial-time closure and deciders
 
-Decidability can be stated using any Boolean decider. Captured projections and conditionals
-compose the direct plain providers, retaining their encodings and independent resource bounds.
+Decidability in time and space (`Turing.MultiTapeTM.DecidableInTimeAndSpace`) can be stated using
+any Boolean decider rather than the canonical `indicator` function. This module characterizes
+decidability via Boolean deciders, registers captured pair projections (`fst'`, `snd'`) with
+`fun_prop`, and provides captured projection-with-conversion, conditional branching and
+raw-encoding readout rules for `Turing.MultiTapeTM.ComputableInPolyTime`.
+
+## Main results
+
+* `Turing.MultiTapeTM.indicator_eq_iff`, `Turing.MultiTapeTM.decidableInTimeAndSpace_iff`:
+  characterization of set indicators and time/space decidability via Boolean deciders.
+* `Turing.MultiTapeTM.ComputableInPolyTime.fstWithEncoding`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.sndWithEncoding`: pair projections composed with an
+  encoding conversion.
+* `Turing.MultiTapeTM.ComputableInPolyTime.ite'`: polynomial-time conditional branching over any
+  Boolean encoding.
+* `Turing.MultiTapeTM.ComputableInPolyTime.encoding_comp`: reading the encoded bitstring of a
+  polynomial-time computed value under `encBits`.
 -/
 
 public section
@@ -54,8 +69,6 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
-universe u
-
 variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool}
 
@@ -65,7 +78,7 @@ attribute [fun_prop] fst' snd'
 /-- Project a first component and convert its encoding. Certifying the pair-valued function first
 determines the source encoding before automation searches for the conversion certificate. -/
 @[fun_prop]
-theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem fstWithEncoding {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : α ↪ List Bool} {f : γ → α × β}
     (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encA output) :
@@ -75,7 +88,7 @@ theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β �
 /-- Project a second component and convert its encoding. The pair certificate fixes the source
 encoding; the conversion certificate supplies the efficient change of representation. -/
 @[fun_prop]
-theorem sndWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem sndWithEncoding {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : β ↪ List Bool} {f : γ → α × β}
     (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encB output) :

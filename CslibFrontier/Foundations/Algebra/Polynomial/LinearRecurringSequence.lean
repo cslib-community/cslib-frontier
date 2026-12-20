@@ -15,13 +15,13 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.FieldTheory.Finite.PolynomialExponent
 import Mathlib.Algebra.Module.Torsion.Basic
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Polynomial.Module.AEval
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Periodic
-import Mathlib.Dynamics.PeriodicPts.Lemmas
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.RingTheory.Coprime.Lemmas
@@ -79,6 +79,13 @@ Hankel matrix of the sequence instead. Finite prefixes are in
 * `Cslib.LinearRecurringSeq.minpoly`: its monic generator, the minimal polynomial.
 * `Cslib.LinearRecurringSeq.linearComplexity`: the degree of the minimal polynomial.
 * `Cslib.LinearRecurringSeq.hankel`: the `d × d` Hankel matrix `(u (j + k))` of a sequence.
+* `Cslib.LinearRecurringSeq.polyOrder`: the order of a polynomial (the multiplicative order of `X`
+  modulo its `X`-free part, after
+  [Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]).
+* `Cslib.LinearRecurringSeq.leastPeriod`: the least period of ultimate periodicity of a sequence
+  (`0` when not ultimately periodic).
+* `Cslib.LinearRecurringSeq.preperiod`: the preperiod of ultimate periodicity of a sequence in `ℕ∞`
+  (`⊤` when not ultimately periodic).
 
 ## Main results
 
@@ -115,25 +122,35 @@ Hankel matrix of the sequence instead. Finite prefixes are in
   `LinearRecurrence.IsSolution.aeval_shift`, `LinearRecurrence.charPoly_coeff`: a linear function
   `aeval shift p u` of the state of an LFSR solves the same recurrence, so the previous result
   applies to it; the last tap is the constant term of the characteristic polynomial, up to sign.
-* `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
-  a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
-  `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
-  is invertible, after [Lidl and Niederreiter, Theorem 8.51][LidlNiederreiter1997].
+* `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`,
+  `Cslib.LinearRecurringSeq.det_hankel_eq_zero`: a monic annihilating polynomial `m` of degree `d`
+  is the minimal polynomial exactly when the `d × d` Hankel matrix has a left inverse; the Hankel
+  matrix of size `r` has nonzero determinant at `r = L` (after
+  [Lidl and Niederreiter, Theorem 8.51, pp. 422–423][LidlNiederreiter1997]) and zero determinant
+  for every `r > L` (the forward direction of
+  [Lidl and Niederreiter, Theorem 8.75, pp. 438–439][LidlNiederreiter1997]).
 * `Cslib.LinearRecurringSeq.periodic_iff_aeval_shift`,
   `Cslib.LinearRecurringSeq.minpoly_ne_zero_of_periodic`: a sequence is `N`-periodic exactly when
   `X ^ N - 1` annihilates it, so a periodic sequence has a nonzero minimal polynomial.
-* `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf`,
-  `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`: the least period of pure periodicity is
-  the order of the minimal polynomial, the purely periodic case of
-  [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997] (the ultimately periodic statement is
-  open in #12246); over a finite field it is positive exactly when the minimal polynomial has
+* `Cslib.LinearRecurringSeq.leastPeriod_eq_polyOrder`,
+  `Cslib.LinearRecurringSeq.preperiod_eq_trailingDegree_of_leastPeriod_pos`,
+  `Cslib.LinearRecurringSeq.leastPeriod_pos_iff_minpoly_ne_zero`,
+  `Cslib.LinearRecurringSeq.preperiod_eq_trailingDegree`: the ultimate least period of a sequence is
+  the order of its minimal polynomial, after
+  [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997]; its preperiod (in `ℕ∞`) equals the
+  trailing degree of its minimal polynomial whenever it is ultimately periodic (and unconditionally
+  over a finite field, where ultimate periodicity is equivalent to a nonzero minimal polynomial).
+* `Cslib.LinearRecurringSeq.leastPeriod_add_of_isCoprime`,
+  `Cslib.LinearRecurringSeq.leastPeriod_sum_of_pairwise_isCoprime`: for pairwise coprime minimal
+  polynomials, the ultimate least period of a sum is the lcm of the summands' ultimate least
+  periods, after [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997].
+* `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_leastPeriod`,
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf`,
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`,
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`,
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime`: purely periodic
+  corollaries derived from the ultimate-periodicity theorems when the minimal polynomials have
   nonzero constant term.
-* `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`,
-  `Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime`: for pairwise coprime
-  minimal polynomials the least period of pure periodicity of the sum is the lcm of the least
-  periods, the purely periodic case of
-  [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997] (open for ultimate periods in
-  #12246).
 * `Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_periodic`: on an `N`-periodic sequence, a
   polynomial that annihilates the first `N` windows annihilates the sequence.
 
@@ -227,6 +244,11 @@ theorem minpoly_dvd_iff {u : ℕ → K} {p : K[X]} : minpoly u ∣ p ↔ aeval s
 theorem aeval_minpoly (u : ℕ → K) : aeval shift (minpoly u) u = 0 :=
   minpoly_dvd_iff.1 dvd_rfl
 
+/-- Applying `aeval shift (minpoly u)` after any polynomial in `shift` annihilates `u`. -/
+private theorem aeval_minpoly_aeval_shift (u : ℕ → K) (p : K[X]) :
+    aeval shift (minpoly u) (aeval shift p u) = 0 := by
+  rw [← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp, aeval_minpoly, map_zero]
+
 /-- A nonzero minimal polynomial is monic. -/
 theorem monic_minpoly {u : ℕ → K} (h : minpoly u ≠ 0) : (minpoly u).Monic :=
   monic_mul_leadingCoeff_inv (mul_ne_zero_iff.1 h).1
@@ -300,9 +322,8 @@ theorem minpoly_add_dvd {u v : ℕ → K} {p : K[X]} (hu : minpoly u ∣ p) (hv 
 private theorem aeval_minpoly_add_mul_minpoly (u v : ℕ → K) :
     aeval shift (minpoly (u + v) * minpoly v) u = 0 := by
   obtain ⟨w, rfl⟩ : ∃ w, u = w - v := ⟨u + v, (add_sub_cancel_right u v).symm⟩
-  rw [sub_add_cancel, map_sub, mul_comm, map_mul, mul_apply_eq_comp, mul_apply_eq_comp,
-    aeval_minpoly w, map_zero, zero_sub, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul,
-    mul_apply_eq_comp, aeval_minpoly, map_zero, neg_zero]
+  rw [sub_add_cancel, map_sub, mul_comm, map_mul, mul_apply_eq_comp, aeval_minpoly w, map_zero,
+    zero_sub, mul_apply_eq_comp, aeval_minpoly_aeval_shift, neg_zero]
 
 /-- **Linear complexity is subadditive** for sequences with nonzero minimal polynomials. The
 hypotheses keep out the junk value `0` of a sequence with no nonzero annihilating polynomial,
@@ -340,16 +361,16 @@ polynomial is `0`, `IsCoprime` forces the other to be a unit (hence degree `0`) 
 has minimal polynomial `0`, giving `0 = 0 + 0`. -/
 theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
     linearComplexity (u + v) = linearComplexity u + linearComplexity v := by
-  by_cases hu : minpoly u = 0
-  · have hvu : IsUnit (minpoly v) := isCoprime_zero_left.1 (hu ▸ h)
-    have hsum : minpoly (u + v) = 0 := by rw [minpoly_add_of_isCoprime h, hu, zero_mul]
-    simp only [linearComplexity, hu, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit hvu,
+  have hzero {a b : ℕ → K} (hab : IsCoprime (minpoly a) (minpoly b)) (ha : minpoly a = 0) :
+      linearComplexity (a + b) = linearComplexity a + linearComplexity b := by
+    have hbu : IsUnit (minpoly b) := isCoprime_zero_left.1 (ha ▸ hab)
+    have hsum : minpoly (a + b) = 0 := by rw [minpoly_add_of_isCoprime hab, ha, zero_mul]
+    simp only [linearComplexity, ha, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit hbu,
       add_zero]
+  by_cases hu : minpoly u = 0
+  · exact hzero h hu
   · by_cases hv : minpoly v = 0
-    · have huu : IsUnit (minpoly u) := isCoprime_zero_right.1 (hv ▸ h)
-      have hsum : minpoly (u + v) = 0 := by rw [minpoly_add_of_isCoprime h, hv, mul_zero]
-      simp only [linearComplexity, hv, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit huu,
-        zero_add]
+    · simpa only [add_comm] using hzero h.symm hv
     · rw [linearComplexity, minpoly_add_of_isCoprime h, natDegree_mul hu hv]
       rfl
 
@@ -372,6 +393,16 @@ theorem minpoly_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
         h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
     rw [Finset.sum_insert hi, Finset.prod_insert hi, minpoly_add_of_isCoprime hc, ih]
 
+/-- Helper for finite-sum coprime induction: `minpoly (u i)` is coprime to `minpoly (∑ j ∈ s, u j)`.
+-/
+private theorem isCoprime_minpoly_sum_of_pairwise {ι : Type*} [DecidableEq ι] {s : Finset ι}
+    {u : ι → ℕ → K} {i : ι} (hi : i ∉ s)
+    (h : ((insert i s : Finset ι) : Set ι).Pairwise
+      fun a b => IsCoprime (minpoly (u a)) (minpoly (u b))) :
+    IsCoprime (minpoly (u i)) (minpoly (∑ j ∈ s, u j)) := by
+  rw [minpoly_sum_of_pairwise_isCoprime s u (h.mono (by simp))]
+  exact IsCoprime.prod_right fun j hj => h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
+
 /-- **The linear complexity of a finite sum** of sequences with pairwise coprime minimal
 polynomials is the sum of theirs. Whenever some summand has minimal polynomial `0`, pairwise
 coprimality forces every other summand's minimal polynomial to be a unit of degree `0` and the
@@ -381,23 +412,13 @@ theorem linearComplexity_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
     linearComplexity (∑ i ∈ s, u i) = ∑ i ∈ s, linearComplexity (u i) := by
   classical
-  by_cases h0 : ∀ i ∈ s, minpoly (u i) ≠ 0
-  · rw [linearComplexity, minpoly_sum_of_pairwise_isCoprime s u h, natDegree_prod _ _ h0]
-    rfl
-  · push Not at h0
-    obtain ⟨i₀, hi₀, hi₀_zero⟩ := h0
-    have hsum : minpoly (∑ i ∈ s, u i) = 0 := by
-      rw [minpoly_sum_of_pairwise_isCoprime s u h]
-      exact Finset.prod_eq_zero hi₀ hi₀_zero
-    have hterm : ∀ i ∈ s, linearComplexity (u i) = 0 := fun i hi => by
-      by_cases heq : i = i₀
-      · subst heq
-        simp [linearComplexity, hi₀_zero]
-      · have hunit : IsUnit (minpoly (u i)) :=
-          isCoprime_zero_left.1 (hi₀_zero ▸ h hi₀ hi (Ne.symm heq))
-        simp [linearComplexity, natDegree_eq_zero_of_isUnit hunit]
-    rw [linearComplexity, hsum, natDegree_zero]
-    exact (Finset.sum_eq_zero hterm).symm
+  induction s using Finset.induction_on with
+  | empty => rw [Finset.sum_empty, Finset.sum_empty, linearComplexity, minpoly_eq_one_iff.2 rfl,
+      natDegree_one]
+  | insert i s hi ih =>
+    rw [Finset.sum_insert hi, Finset.sum_insert hi,
+      linearComplexity_add_of_isCoprime (isCoprime_minpoly_sum_of_pairwise hi h),
+      ih (h.mono (by simp))]
 
 /-- **A sum of shift-register sequences with pairwise distinct irreducible characteristic
 polynomials and nonzero states has their product as minimal polynomial.** Both hypotheses
@@ -470,9 +491,8 @@ theorem eq_zero_of_monic {w : ℕ → K} {m : K[X]} (hm : m.Monic) (hmw : aeval 
 /-- The product of the minimal polynomials of `u` and `v` annihilates `u - v`. -/
 private theorem aeval_minpoly_mul_minpoly_sub (u v : ℕ → K) :
     aeval shift (minpoly u * minpoly v) (u - v) = 0 := by
-  rw [map_sub, map_mul, mul_apply_eq_comp, mul_apply_eq_comp, aeval_minpoly v, map_zero,
-    sub_zero, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
-    aeval_minpoly, map_zero]
+  rw [map_sub, map_mul, mul_apply_eq_comp, mul_apply_eq_comp, aeval_minpoly v, map_zero, sub_zero,
+    aeval_minpoly_aeval_shift]
 
 /-- **Two sequences with nonzero minimal polynomials that agree on their first
 `linearComplexity u + linearComplexity v` terms are equal**: the product of the minimal
@@ -501,9 +521,8 @@ theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : m
 /-- The minimal polynomial of `aeval shift p u` divides that of `u`: polynomials in the shift
 commute, so whatever annihilates `u` annihilates `aeval shift p u`. -/
 theorem minpoly_aeval_shift_dvd (u : ℕ → K) (p : K[X]) :
-    minpoly (aeval shift p u) ∣ minpoly u := by
-  rw [minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
-    aeval_minpoly, map_zero]
+    minpoly (aeval shift p u) ∣ minpoly u :=
+  minpoly_dvd_iff.2 (aeval_minpoly_aeval_shift u p)
 
 /-- The minimal polynomial of a shifted sequence `n ↦ u (n + m)` divides that of `u`. -/
 theorem minpoly_shift_dvd (u : ℕ → K) (m : ℕ) : minpoly (fun n => u (n + m)) ∣ minpoly u := by
@@ -655,14 +674,29 @@ theorem det_hankel_ne_zero {u : ℕ → K} (h : minpoly u ≠ 0) :
   have hq0 : q ≠ 0 := fun h0 => hc0 (by rw [← hcq, h0]; rfl)
   have hqd : q.natDegree < d :=
     (natDegree_lt_iff_degree_lt hq0).2 (mem_degreeLT.1 ((degreeLTEquiv K d).symm c).property)
-  have hw : aeval shift q u = 0 := by
-    refine eq_zero_of_monic (monic_minpoly h) ?_ fun j hj => ?_
-    · rw [← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp, aeval_minpoly,
-        map_zero]
-    · have := congrFun (hankel_mulVec_coeff u hqd) ⟨j, hj⟩
+  have hw : aeval shift q u = 0 :=
+    eq_zero_of_monic (monic_minpoly h) (aeval_minpoly_aeval_shift u q) fun j hj => by
+      have := congrFun (hankel_mulVec_coeff u hqd) ⟨j, hj⟩
       rw [hcq, hc] at this
       exact this.symm
   exact hq0 (eq_zero_of_dvd_of_natDegree_lt (minpoly_dvd_iff.2 hw) hqd)
+
+/-- **Hankel matrices larger than the linear complexity are singular**, the forward direction of
+[Lidl and Niederreiter, Theorem 8.75, pp. 438–439][LidlNiederreiter1997], pairing with
+`Cslib.LinearRecurringSeq.det_hankel_ne_zero` at `r = L` (after
+[Theorem 8.51, pp. 422–423][LidlNiederreiter1997]). The coefficients of `minpoly u` form a
+nonzero vector in the right kernel of `hankel u r`. The hypothesis `minpoly u ≠ 0` is essential: a
+sequence with no nonzero annihilating polynomial has junk value `linearComplexity u = 0 < 1`, yet
+`(hankel u 1).det = u 0` can be nonzero. -/
+theorem det_hankel_eq_zero {u : ℕ → K} (h : minpoly u ≠ 0) {r : ℕ}
+    (hr : linearComplexity u < r) : (hankel u r).det = 0 := by
+  refine Matrix.exists_mulVec_eq_zero_iff.1 ⟨fun k : Fin r => (minpoly u).coeff k, ?_, ?_⟩
+  · intro hc
+    have hlead : (minpoly u).coeff (minpoly u).natDegree = 0 := congrFun hc ⟨linearComplexity u, hr⟩
+    rw [← leadingCoeff, (monic_minpoly h).leadingCoeff] at hlead
+    exact one_ne_zero hlead
+  · rw [hankel_mulVec_coeff u hr, aeval_minpoly]
+    rfl
 
 /-- **The Hankel certificate is complete**: a monic `m` is the minimal polynomial exactly when it
 annihilates the sequence and the Hankel matrix of its degree has a left inverse. -/
@@ -700,74 +734,373 @@ theorem minpoly_ne_zero_of_periodic {u : ℕ → K} {N : ℕ} (hN : 0 < N)
     (hu : Function.Periodic u N) : minpoly u ≠ 0 :=
   minpoly_ne_zero (X_pow_sub_C_ne_zero hN 1) (periodic_iff_aeval_shift.1 hu)
 
-/-- **The least period of pure periodicity of a sequence is the order of its minimal
-polynomial**: for purely periodic sequences over a finite field this is
-[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997], which also covers the least
-period of ultimately periodic sequences; that general statement is open (#12246). The order here
-is that of the root `X` in `K[X] / (minpoly u)`, the least `e > 0` with `minpoly u ∣ X ^ e - 1`
-[Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]; that definition agrees with
-`orderOf (AdjoinRoot.root f)` when `f (0) ≠ 0` (for `f = X ^ h * g` with `g (0) ≠ 0` it takes the
-order of `g` instead). The period is that of pure periodicity, `u (n + e) = u n` for all `n`, and
-both sides are `0` when there is none, for example when `X` divides the minimal polynomial. -/
+/-! ### Polynomial order and ultimate periodicity -/
+
+/-- Factoring out the maximal power of `X` from a polynomial `f`. -/
+private theorem X_pow_natTrailingDegree_mul_divByMonic (f : K[X]) :
+    X ^ f.natTrailingDegree * (f /ₘ X ^ f.natTrailingDegree) = f := by
+  have hdvd : X ^ f.natTrailingDegree ∣ f :=
+    X_pow_dvd_iff.2 fun _ hd => coeff_eq_zero_of_lt_natTrailingDegree hd
+  have hmod : f %ₘ X ^ f.natTrailingDegree = 0 :=
+    (modByMonic_eq_zero_iff_dvd (monic_X_pow _)).2 hdvd
+  simpa [hmod] using modByMonic_add_div f (X ^ f.natTrailingDegree)
+
+/-- The constant term of `f /ₘ X ^ f.natTrailingDegree` is the trailing coefficient of `f`. -/
+private theorem coeff_zero_divByMonic_X_pow_natTrailingDegree (f : K[X]) :
+    (f /ₘ X ^ f.natTrailingDegree).coeff 0 = f.trailingCoeff := by
+  have h := coeff_X_pow_mul (f /ₘ X ^ f.natTrailingDegree) f.natTrailingDegree 0
+  rw [X_pow_natTrailingDegree_mul_divByMonic, zero_add] at h
+  exact h.symm
+
+/-- **The order of a polynomial** `f : K[X]`, after
+[Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]: factoring out the maximal
+power of `X` as `f = X ^ f.natTrailingDegree * g` (so `g.coeff 0 ≠ 0` when `f ≠ 0`, and `g = 0`
+when `f = 0`), this is `orderOf (AdjoinRoot.root g)`, the least `e > 0` with `g ∣ X ^ e - 1`, or
+`0` when no such `e` exists. When `f.coeff 0 ≠ 0`, it equals `orderOf (AdjoinRoot.root f)`
+(`Cslib.LinearRecurringSeq.polyOrder_eq_orderOf`). -/
+@[expose] noncomputable def polyOrder (f : K[X]) : ℕ :=
+  orderOf (AdjoinRoot.root (f /ₘ X ^ f.natTrailingDegree))
+
+/-- `polyOrder f` divides `e` exactly when `f` divides `X ^ k * (X ^ e - 1)` for some `k`. -/
+theorem polyOrder_dvd_iff {f : K[X]} {e : ℕ} :
+    polyOrder f ∣ e ↔ ∃ k : ℕ, f ∣ X ^ k * (X ^ e - 1) := by
+  set h := f.natTrailingDegree
+  set g := f /ₘ X ^ h
+  have hfg : X ^ h * g = f := X_pow_natTrailingDegree_mul_divByMonic f
+  rw [polyOrder, ← dvd_X_pow_sub_one_iff_orderOf_root_dvd]
+  constructor
+  · intro hg
+    exact ⟨h, hfg ▸ mul_dvd_mul_left (X ^ h) hg⟩
+  · rintro ⟨k, hk⟩
+    by_cases hf : f = 0
+    · rw [hf, zero_dvd_iff, mul_eq_zero] at hk
+      rw [show f /ₘ X ^ f.natTrailingDegree = 0 by simp [hf], zero_dvd_iff]
+      exact hk.resolve_left (pow_ne_zero k X_ne_zero)
+    · have hg0 : g.coeff 0 ≠ 0 := by
+        rw [coeff_zero_divByMonic_X_pow_natTrailingDegree]
+        exact trailingCoeff_ne_zero.2 hf
+      have hcop : IsCoprime g (X ^ k) :=
+        ((irreducible_X.coprime_iff_not_dvd.2 fun hX => hg0 (X_dvd_iff.1 hX)).pow_left).symm
+      exact hcop.dvd_of_dvd_mul_left ((hfg ▸ dvd_mul_left g (X ^ h)).trans hk)
+
+/-- For a polynomial with nonzero constant term, `polyOrder f` is `orderOf (AdjoinRoot.root f)`. -/
+theorem polyOrder_eq_orderOf {f : K[X]} (hf : f.coeff 0 ≠ 0) :
+    polyOrder f = orderOf (AdjoinRoot.root f) := by
+  rw [polyOrder, natTrailingDegree_eq_zero.2 (Or.inr hf), pow_zero, divByMonic_one]
+
+/-- Multiplying by a power of `X` does not change `polyOrder`. -/
+theorem polyOrder_X_pow_mul (k : ℕ) (f : K[X]) : polyOrder (X ^ k * f) = polyOrder f := by
+  have hiff (e : ℕ) : polyOrder (X ^ k * f) ∣ e ↔ polyOrder f ∣ e := by
+    rw [polyOrder_dvd_iff, polyOrder_dvd_iff]
+    refine ⟨fun ⟨m, hm⟩ => ⟨m, (dvd_mul_left f (X ^ k)).trans hm⟩, fun ⟨m, hm⟩ => ⟨k + m, ?_⟩⟩
+    rw [pow_add, mul_assoc]
+    exact mul_dvd_mul_left (X ^ k) hm
+  exact Nat.dvd_antisymm ((hiff _).2 dvd_rfl) ((hiff _).1 dvd_rfl)
+
+/-- **The order of a product of coprime polynomials is the lcm of their orders**, after
+[Lidl and Niederreiter, Theorem 3.9, p. 86][LidlNiederreiter1997]. -/
+theorem polyOrder_mul_of_isCoprime {f g : K[X]} (h : IsCoprime f g) :
+    polyOrder (f * g) = (polyOrder f).lcm (polyOrder g) := by
+  have hiff (e : ℕ) : polyOrder (f * g) ∣ e ↔ (polyOrder f).lcm (polyOrder g) ∣ e := by
+    rw [Nat.lcm_dvd_iff, polyOrder_dvd_iff, polyOrder_dvd_iff, polyOrder_dvd_iff]
+    refine ⟨fun ⟨k, hk⟩ => ⟨⟨k, (dvd_mul_right f g).trans hk⟩, ⟨k, (dvd_mul_left g f).trans hk⟩⟩,
+      fun ⟨⟨k₁, h₁⟩, ⟨k₂, h₂⟩⟩ => ⟨max k₁ k₂, h.mul_dvd ?_ ?_⟩⟩
+    · exact h₁.trans (mul_dvd_mul_right (pow_dvd_pow X (le_max_left k₁ k₂)) _)
+    · exact h₂.trans (mul_dvd_mul_right (pow_dvd_pow X (le_max_right k₁ k₂)) _)
+  exact Nat.dvd_antisymm ((hiff _).2 dvd_rfl) ((hiff _).1 dvd_rfl)
+
+/-- **The least period of ultimate periodicity** of a sequence `u : ℕ → α`: the smallest positive
+`r` for which there exists `n₀` with `u (n + r) = u n` for all `n ≥ n₀`, or `0` when `u` is not
+ultimately periodic [Lidl and Niederreiter, Definition 8.3, p. 398][LidlNiederreiter1997]. Because
+every valid period is positive, `0` uniquely indicates that `u` is not ultimately periodic,
+matching `Function.minimalPeriod` and `orderOf`. -/
+noncomputable def leastPeriod {α : Type*} (u : ℕ → α) : ℕ :=
+  sInf {r : ℕ | 0 < r ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀, u (n + r) = u n}
+
+/-- **The preperiod** of a sequence `u : ℕ → α`: the least `n₀ : ℕ` (in `ℕ∞`) from which `u` is
+periodic with some positive period, or `⊤` when `u` is not ultimately periodic
+([Lidl and Niederreiter, Ch. 8, §1, p. 398, following Lemma 8.6][LidlNiederreiter1997]). Returning
+`ℕ∞` keeps non-ultimately-periodic sequences (`⊤`) distinct from purely periodic sequences (`0`). -/
+noncomputable def preperiod {α : Type*} (u : ℕ → α) : ℕ∞ :=
+  ⨅ (n₀ : ℕ) (_ : ∃ r > 0, ∀ n ≥ n₀, u (n + r) = u n), (n₀ : ℕ∞)
+
+/-- Iterating an eventual period `r` from preperiod `n₀`. -/
+private theorem eq_of_eventually_periodic_mul {α : Type*} {u : ℕ → α} {n₀ r : ℕ}
+    (h : ∀ n ≥ n₀, u (n + r) = u n) (k : ℕ) {n : ℕ} (hn : n ≥ n₀) :
+    u (n + r * k) = u n := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Nat.mul_succ, ← Nat.add_assoc, h (n + r * k) (by omega), ih]
+
+/-- **Every ultimate period is a multiple of the least period**, after
+[Lidl and Niederreiter, Lemma 8.4, p. 398][LidlNiederreiter1997]: `leastPeriod u ∣ r` holds
+exactly when `u` is eventually `r`-periodic, for every `r : ℕ` (including `r = 0` and
+non-ultimately-periodic sequences, where `leastPeriod u = 0`). -/
+theorem leastPeriod_dvd_iff {α : Type*} {u : ℕ → α} {r : ℕ} :
+    leastPeriod u ∣ r ↔ ∃ n₀ : ℕ, ∀ n ≥ n₀, u (n + r) = u n := by
+  set S : Set ℕ := {p : ℕ | 0 < p ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀, u (n + p) = u n}
+  by_cases hS : S.Nonempty
+  · obtain ⟨hp_pos, N₀, hN₀⟩ := Nat.sInf_mem hS
+    set p := leastPeriod u
+    constructor
+    · rintro ⟨k, rfl⟩
+      exact ⟨N₀, fun n hn => eq_of_eventually_periodic_mul hN₀ k hn⟩
+    · rintro ⟨n₀, hn₀⟩
+      by_contra hndvd
+      have hmod_pos : 0 < r % p := Nat.pos_of_ne_zero (mt Nat.dvd_of_mod_eq_zero hndvd)
+      have hmod_mem : r % p ∈ S := by
+        refine ⟨hmod_pos, max N₀ n₀, fun n hn => ?_⟩
+        have h1 : u (n + r % p + p * (r / p)) = u (n + r % p) :=
+          eq_of_eventually_periodic_mul hN₀ (r / p) (by omega)
+        rw [Nat.add_assoc, Nat.add_comm (r % p), Nat.div_add_mod, hn₀ n (by omega)] at h1
+        exact h1.symm
+      exact (Nat.sInf_le hmod_mem).not_gt (Nat.mod_lt r hp_pos)
+  · have hzero : leastPeriod u = 0 := by
+      change sInf S = 0
+      rw [Set.not_nonempty_iff_eq_empty.1 hS, Nat.sInf_empty]
+    rw [hzero, zero_dvd_iff]
+    constructor
+    · rintro rfl
+      exact ⟨0, fun _ _ => rfl⟩
+    · rintro ⟨n₀, hn₀⟩
+      by_contra hr0
+      exact hS ⟨r, Nat.pos_of_ne_zero hr0, n₀, hn₀⟩
+
+/-- A sequence has positive `leastPeriod` exactly when it is ultimately periodic. -/
+theorem leastPeriod_pos_iff {α : Type*} {u : ℕ → α} :
+    0 < leastPeriod u ↔ ∃ r > 0, ∃ n₀ : ℕ, ∀ n ≥ n₀, u (n + r) = u n := by
+  constructor
+  · intro h
+    exact ⟨leastPeriod u, h, leastPeriod_dvd_iff.1 dvd_rfl⟩
+  · rintro ⟨r, hr, hn₀⟩
+    exact Nat.pos_of_dvd_of_pos (leastPeriod_dvd_iff.2 hn₀) hr
+
+/-- Shifting a sequence does not change its ultimate least period. -/
+theorem leastPeriod_shift {α : Type*} (u : ℕ → α) (k : ℕ) :
+    leastPeriod (fun n => u (n + k)) = leastPeriod u := by
+  have hiff (r : ℕ) : leastPeriod (fun n => u (n + k)) ∣ r ↔ leastPeriod u ∣ r := by
+    rw [leastPeriod_dvd_iff, leastPeriod_dvd_iff]
+    constructor
+    · rintro ⟨n₀, hn₀⟩
+      refine ⟨n₀ + k, fun n hn => ?_⟩
+      have h := hn₀ (n - k) (by omega)
+      rwa [show n - k + r + k = n + r by omega, show n - k + k = n by omega] at h
+    · rintro ⟨n₀, hn₀⟩
+      exact ⟨n₀, fun n hn => by rw [Nat.add_right_comm n r k]; exact hn₀ (n + k) (by omega)⟩
+  exact Nat.dvd_antisymm ((hiff _).2 dvd_rfl) ((hiff _).1 dvd_rfl)
+
+/-- `preperiod u ≤ m` exactly when `u` is periodic with some positive period from index `m` on. -/
+theorem preperiod_le_iff {α : Type*} {u : ℕ → α} {m : ℕ} :
+    preperiod u ≤ m ↔ ∃ r > 0, ∀ n ≥ m, u (n + r) = u n := by
+  refine ⟨fun hm => ?_, fun h => iInf₂_le m h⟩
+  by_contra h
+  have hge : ((m + 1 : ℕ) : ℕ∞) ≤ preperiod u := le_iInf₂ fun n₀ ⟨r, hr, hper⟩ =>
+    Nat.cast_le.2 <| Nat.succ_le_of_lt <| lt_of_not_ge fun hle =>
+      h ⟨r, hr, fun n hn => hper n (hle.trans hn)⟩
+  exact absurd (Nat.cast_le.1 (hge.trans hm)) (Nat.not_succ_le_self m)
+
+/-- A sequence has preperiod `0` exactly when it is purely periodic. -/
+theorem preperiod_eq_zero_iff {α : Type*} {u : ℕ → α} :
+    preperiod u = 0 ↔ ∃ r > 0, Function.Periodic u r := by
+  rw [← nonpos_iff_eq_zero, ← Nat.cast_zero, preperiod_le_iff]
+  simp [Function.Periodic]
+
+/-- From any index `m` at or past the preperiod, `u` repeats with period `leastPeriod u`. -/
+theorem periodic_of_preperiod_le {α : Type*} {u : ℕ → α} {m : ℕ} (hm : preperiod u ≤ m) :
+    ∀ n ≥ m, u (n + leastPeriod u) = u n := by
+  obtain ⟨r, hr, hper⟩ := preperiod_le_iff.1 hm
+  obtain ⟨n₀, hn₀⟩ := leastPeriod_dvd_iff.1 (dvd_refl (leastPeriod u))
+  intro n hn
+  have h1 := eq_of_eventually_periodic_mul hper n₀ hn
+  have h2 := eq_of_eventually_periodic_mul hper n₀ (by omega : n + leastPeriod u ≥ m)
+  rw [← h1, ← h2, Nat.add_right_comm n (leastPeriod u)]
+  exact hn₀ (n + r * n₀) (by nlinarith)
+
+/-- Annihilation by `X ^ n₀ * (X ^ r - 1)` is `r`-periodicity from index `n₀` on. -/
+private theorem aeval_shift_X_pow_mul_sub_one_iff {u : ℕ → K} {n₀ r : ℕ} :
+    aeval shift (X ^ n₀ * (X ^ r - 1) : K[X]) u = 0 ↔ ∀ n ≥ n₀, u (n + r) = u n := by
+  rw [mul_comm, map_mul, mul_apply_eq_comp, map_pow, aeval_X, ← periodic_iff_aeval_shift]
+  constructor
+  · intro h n hn
+    have h' := h (n - n₀)
+    simp only [shift_pow_apply] at h'
+    rwa [show n - n₀ + r + n₀ = n + r by omega, show n - n₀ + n₀ = n by omega] at h'
+  · intro h n
+    simp only [shift_pow_apply, Nat.add_right_comm n r n₀]
+    exact h (n + n₀) (Nat.le_add_left n₀ n)
+
+/-- **The ultimate least period of a sequence is the order of its minimal polynomial**, after
+[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997]. Over any field `K` and for
+every sequence `u : ℕ → K` (purely periodic, preperiodic, or not ultimately periodic),
+`leastPeriod u` equals `polyOrder (minpoly u)`, the order of the `X`-free factor of `minpoly u`
+(both are `0` when `u` is not ultimately periodic). -/
+theorem leastPeriod_eq_polyOrder (u : ℕ → K) :
+    leastPeriod u = polyOrder (minpoly u) := by
+  have hiff (e : ℕ) : leastPeriod u ∣ e ↔ polyOrder (minpoly u) ∣ e := by
+    rw [leastPeriod_dvd_iff, polyOrder_dvd_iff]
+    exact exists_congr fun k => by rw [minpoly_dvd_iff, aeval_shift_X_pow_mul_sub_one_iff]
+  exact Nat.dvd_antisymm ((hiff _).2 dvd_rfl) ((hiff _).1 dvd_rfl)
+
+private theorem X_not_dvd_X_pow_sub_one {r : ℕ} (hr : 0 < r) : ¬ (X : K[X]) ∣ X ^ r - 1 :=
+  fun hX => by simpa [coeff_X_pow, hr.ne] using X_dvd_iff.1 hX
+
+/-- **The preperiod of an ultimately periodic sequence is the trailing degree of its minimal
+polynomial**, i.e., the multiplicity of `X` in `minpoly u`. Over an infinite field the hypothesis
+`0 < leastPeriod u` is needed: `u n = 2 ^ n` over `ℚ` has `minpoly u = X - 2` (trailing degree `0`)
+but `preperiod u = ⊤`. Over a finite field it holds unconditionally
+(`Cslib.LinearRecurringSeq.preperiod_eq_trailingDegree`). -/
+theorem preperiod_eq_trailingDegree_of_leastPeriod_pos {u : ℕ → K} (h : 0 < leastPeriod u) :
+    preperiod u = (minpoly u).trailingDegree := by
+  obtain ⟨n₀, hn₀⟩ := leastPeriod_dvd_iff.1 (dvd_refl (leastPeriod u))
+  have hmin : minpoly u ≠ 0 :=
+    minpoly_ne_zero (mul_ne_zero (pow_ne_zero n₀ X_ne_zero) (X_pow_sub_C_ne_zero h 1))
+      (aeval_shift_X_pow_mul_sub_one_iff.2 hn₀)
+  have hle (m : ℕ) : preperiod u ≤ m ↔ (minpoly u).natTrailingDegree ≤ m := by
+    rw [preperiod_le_iff]
+    constructor
+    · rintro ⟨r, hr, hper⟩
+      have hdvd : (X ^ (minpoly u).natTrailingDegree : K[X]) ∣ X ^ m * (X ^ r - 1) :=
+        (X_pow_dvd_iff.2 fun _ hd => coeff_eq_zero_of_lt_natTrailingDegree hd).trans
+          (minpoly_dvd_iff.2 (aeval_shift_X_pow_mul_sub_one_iff.2 hper))
+      have hcop : IsCoprime (X ^ (minpoly u).natTrailingDegree : K[X]) (X ^ r - 1) :=
+        (irreducible_X.coprime_iff_not_dvd.2 (X_not_dvd_X_pow_sub_one hr)).pow_left
+      have hXpow := natDegree_le_of_dvd (hcop.dvd_of_dvd_mul_right hdvd) (pow_ne_zero m X_ne_zero)
+      simpa only [natDegree_X_pow] using hXpow
+    · intro hm
+      refine ⟨leastPeriod u, h, aeval_shift_X_pow_mul_sub_one_iff.1 (minpoly_dvd_iff.1 ?_)⟩
+      have hg : minpoly u /ₘ X ^ (minpoly u).natTrailingDegree ∣ X ^ leastPeriod u - 1 := by
+        rw [dvd_X_pow_sub_one_iff_orderOf_root_dvd, leastPeriod_eq_polyOrder, polyOrder]
+      rw [← X_pow_natTrailingDegree_mul_divByMonic (minpoly u)]
+      exact mul_dvd_mul (pow_dvd_pow X hm) hg
+  rw [trailingDegree_eq_natTrailingDegree hmin]
+  refine le_antisymm ((hle _).2 le_rfl) ?_
+  cases hpre : preperiod u with
+  | top => exact le_top
+  | coe m => exact Nat.cast_le.2 ((hle m).1 (hpre ▸ le_rfl))
+
+/-- **Over a finite field, a sequence is ultimately periodic exactly when its minimal polynomial
+is nonzero.** -/
+theorem leastPeriod_pos_iff_minpoly_ne_zero [Finite K] {u : ℕ → K} :
+    0 < leastPeriod u ↔ minpoly u ≠ 0 := by
+  constructor
+  · intro h
+    obtain ⟨n₀, hn₀⟩ := leastPeriod_dvd_iff.1 (dvd_refl (leastPeriod u))
+    exact minpoly_ne_zero (mul_ne_zero (pow_ne_zero n₀ X_ne_zero) (X_pow_sub_C_ne_zero h 1))
+      (aeval_shift_X_pow_mul_sub_one_iff.2 hn₀)
+  · intro h
+    rw [leastPeriod_eq_polyOrder, polyOrder]
+    apply orderOf_root_pos_iff.mpr
+    apply IsCoprime.symm
+    rw [irreducible_X.coprime_iff_not_dvd, X_dvd_iff,
+      coeff_zero_divByMonic_X_pow_natTrailingDegree]
+    exact trailingCoeff_ne_zero.2 h
+
+/-- **Over a finite field, the preperiod of any sequence equals the trailing degree of its minimal
+polynomial** (with both sides equal to `⊤` when `minpoly u = 0`). -/
+theorem preperiod_eq_trailingDegree [Finite K] (u : ℕ → K) :
+    preperiod u = (minpoly u).trailingDegree := by
+  by_cases h : minpoly u = 0
+  · rw [h, trailingDegree_zero]
+    simp only [preperiod, iInf_eq_top]
+    intro n₀ ⟨r, hr, hper⟩
+    exact absurd (leastPeriod_pos_iff_minpoly_ne_zero.1
+      (leastPeriod_pos_iff.2 ⟨r, hr, n₀, hper⟩)) (not_not.2 h)
+  · exact preperiod_eq_trailingDegree_of_leastPeriod_pos
+      (leastPeriod_pos_iff_minpoly_ne_zero.2 h)
+
+/-- **The ultimate least period of a sum of sequences with coprime minimal polynomials is the least
+common multiple of their ultimate least periods**, the two-summand case of
+[Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997]. Holds over any field `K` and
+for preperiodic as well as purely periodic summands; `leastPeriod_sum_of_pairwise_isCoprime` states
+the finite-sum form. -/
+theorem leastPeriod_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
+    leastPeriod (u + v) = (leastPeriod u).lcm (leastPeriod v) := by
+  rw [leastPeriod_eq_polyOrder, leastPeriod_eq_polyOrder, leastPeriod_eq_polyOrder,
+    minpoly_add_of_isCoprime h, polyOrder_mul_of_isCoprime h]
+
+/-- **The ultimate least period of a finite sum of sequences with pairwise coprime minimal
+polynomials is the least common multiple of their ultimate least periods**, after
+[Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997]. Holds over any field `K` and
+for arbitrary finite sums of preperiodic or purely periodic sequences (with `0` when some summand
+is not ultimately periodic). -/
+theorem leastPeriod_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι) (u : ι → ℕ → K)
+    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
+    leastPeriod (∑ i ∈ s, u i) = s.lcm fun i => leastPeriod (u i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    rw [Finset.sum_empty, Finset.lcm_empty]
+    exact Nat.dvd_one.1 (leastPeriod_dvd_iff.2 ⟨0, fun _ _ => rfl⟩)
+  | insert i s hi ih =>
+    rw [Finset.sum_insert hi, Finset.lcm_insert,
+      leastPeriod_add_of_isCoprime (isCoprime_minpoly_sum_of_pairwise hi h),
+      ih (h.mono (by simp))]
+    rfl
+
+/-! ### Purely periodic corollaries -/
+
+/-- When `(minpoly u).coeff 0 = 0`, `u` has no positive pure period. -/
+private theorem minimalPeriod_shift_eq_zero_of_coeff_zero {u : ℕ → K}
+    (h0 : (minpoly u).coeff 0 = 0) : Function.minimalPeriod shift u = 0 := by
+  by_contra hne
+  exact X_not_dvd_X_pow_sub_one (Nat.pos_of_ne_zero hne) <| (X_dvd_iff.2 h0).trans <|
+    minpoly_dvd_X_pow_sub_one (isPeriodicPt_shift_iff.1 (Function.isPeriodicPt_minimalPeriod _ u))
+
+/-- **Purely periodic corollary of `Cslib.LinearRecurringSeq.leastPeriod_eq_polyOrder`**: the least
+period of pure periodicity of `u` equals `orderOf (AdjoinRoot.root (minpoly u))` (both sides are
+`0` whenever `X ∣ minpoly u`). For the general ultimately periodic statement of
+[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997], use
+`Cslib.LinearRecurringSeq.leastPeriod_eq_polyOrder`. -/
 theorem minimalPeriod_shift_eq_orderOf (u : ℕ → K) :
     Function.minimalPeriod shift u = orderOf (AdjoinRoot.root (minpoly u)) := by
-  refine Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => ?_
-  rw [isPeriodicPt_mul_iff_pow_eq_one, isPeriodicPt_shift_iff, periodic_iff_aeval_shift,
-    ← minpoly_dvd_iff, AdjoinRoot.root, ← map_pow, ← map_one (AdjoinRoot.mk (minpoly u)),
-    AdjoinRoot.mk_eq_mk]
+  refine Nat.dvd_right_iff_eq.mp fun n => ?_
+  rw [← Function.isPeriodicPt_iff_minimalPeriod_dvd, isPeriodicPt_shift_iff,
+    periodic_iff_aeval_shift, ← minpoly_dvd_iff, dvd_X_pow_sub_one_iff_orderOf_root_dvd]
 
-/-- **Over a finite field, a sequence is periodic exactly when its minimal polynomial has nonzero
-constant term.** The minimal polynomial is then nonzero, since `(0 : K[X]).coeff 0 = 0`. -/
+/-- **When the minimal polynomial has nonzero constant term, pure and ultimate least periods
+coincide.** Without the constant-term hypothesis this fails: over `𝔽₂` the impulse `1, 0, 0, …`
+has `minpoly = X`, pure period `0`, and ultimate `leastPeriod = 1`. -/
+theorem minimalPeriod_shift_eq_leastPeriod {u : ℕ → K} (h0 : (minpoly u).coeff 0 ≠ 0) :
+    Function.minimalPeriod shift u = leastPeriod u := by
+  rw [minimalPeriod_shift_eq_orderOf, leastPeriod_eq_polyOrder, polyOrder_eq_orderOf h0]
+
+/-- **Over a finite field, a sequence is purely periodic exactly when its minimal polynomial has
+nonzero constant term.** The minimal polynomial is then nonzero, since `(0 : K[X]).coeff 0 = 0`. -/
 theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
     0 < Function.minimalPeriod shift u ↔ (minpoly u).coeff 0 ≠ 0 := by
-  constructor
-  · intro h h0
-    have hu := isPeriodicPt_shift_iff.1 (Function.isPeriodicPt_minimalPeriod shift u)
-    have := (X_dvd_iff.2 h0).trans (minpoly_dvd_X_pow_sub_one hu)
-    rw [X_dvd_iff] at this
-    simp [coeff_X_pow, h.ne] at this
-  · intro h0
-    have h : minpoly u ≠ 0 := fun hz => h0 (by rw [hz, coeff_zero])
-    set f := minpoly u
-    have : Module.Finite K (AdjoinRoot f) := (monic_minpoly h).finite_adjoinRoot
-    have : Finite (AdjoinRoot f) := Module.finite_of_finite K
-    obtain ⟨a, b, hab⟩ : IsCoprime X f :=
-      (irreducible_X.coprime_iff_not_dvd).2 fun hX => h0 (X_dvd_iff.1 hX)
-    have hunit : IsUnit (AdjoinRoot.root f) := by
-      have e := congrArg (AdjoinRoot.mk f) hab
-      rw [map_add, map_mul, map_mul, AdjoinRoot.mk_self, mul_zero, add_zero, map_one,
-        AdjoinRoot.mk_X] at e
-      exact .of_mul_eq_one_right _ e
-    rw [minimalPeriod_shift_eq_orderOf, ← hunit.unit_spec, orderOf_units]
-    exact (isOfFinOrder_of_finite _).orderOf_pos
+  rw [minimalPeriod_shift_eq_orderOf, orderOf_root_pos_iff, isCoprime_comm,
+    irreducible_X.coprime_iff_not_dvd, X_dvd_iff]
 
-/-- **The least period of pure periodicity of a sum of sequences with coprime minimal polynomials
-is the least common multiple of their least periods**: for purely periodic summands this is the
-two-summand case of [Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997], which also
-covers ultimately periodic sequences; that general statement is open (#12246). The sum is
-`N`-periodic exactly when both summands are, since its minimal polynomial is the product of
-theirs. This theorem has two summands;
-`Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime` has any finite number
-with pairwise coprime minimal polynomials, as in the source. The period here is `0` when a summand
-is not purely periodic (for example when `X` divides its minimal polynomial). -/
+/-- **Purely periodic corollary of `Cslib.LinearRecurringSeq.leastPeriod_add_of_isCoprime`**: for
+coprime minimal polynomials, the least period of pure periodicity of `u + v` is the lcm of theirs
+(`0` when either summand is not purely periodic). For the general ultimately periodic statement of
+[Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997], use
+`Cslib.LinearRecurringSeq.leastPeriod_add_of_isCoprime`. -/
 theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
     (h : IsCoprime (minpoly u) (minpoly v)) :
     Function.minimalPeriod shift (u + v) =
       (Function.minimalPeriod shift u).lcm (Function.minimalPeriod shift v) := by
-  rw [← Function.minimalPeriod_prodMap shift shift (u, v)]
-  refine Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => ?_
-  rw [Function.isPeriodicPt_prodMap, isPeriodicPt_shift_iff, isPeriodicPt_shift_iff,
-    isPeriodicPt_shift_iff, periodic_iff_aeval_shift, periodic_iff_aeval_shift,
-    periodic_iff_aeval_shift, ← minpoly_dvd_iff, ← minpoly_dvd_iff, ← minpoly_dvd_iff,
-    minpoly_add_of_isCoprime h]
-  exact ⟨fun hd => ⟨(dvd_mul_right _ _).trans hd, (dvd_mul_left _ _).trans hd⟩,
-    fun ⟨hu, hv⟩ => h.mul_dvd hu hv⟩
+  by_cases hu : (minpoly u).coeff 0 = 0
+  · rw [minimalPeriod_shift_eq_zero_of_coeff_zero
+      (by rw [minpoly_add_of_isCoprime h, mul_coeff_zero, hu, zero_mul]),
+      minimalPeriod_shift_eq_zero_of_coeff_zero hu, Nat.lcm_zero_left]
+  · by_cases hv : (minpoly v).coeff 0 = 0
+    · rw [minimalPeriod_shift_eq_zero_of_coeff_zero
+        (by rw [minpoly_add_of_isCoprime h, mul_coeff_zero, hv, mul_zero]),
+        minimalPeriod_shift_eq_zero_of_coeff_zero hv, Nat.lcm_zero_right]
+    · rw [minimalPeriod_shift_eq_leastPeriod (by
+          rw [minpoly_add_of_isCoprime h, mul_coeff_zero]
+          exact mul_ne_zero hu hv),
+        minimalPeriod_shift_eq_leastPeriod hu, minimalPeriod_shift_eq_leastPeriod hv,
+        leastPeriod_add_of_isCoprime h]
 
-/-- **The least period of pure periodicity of a finite sum of sequences with pairwise coprime
-minimal polynomials is the least common multiple of their least periods**: for purely periodic
-summands this is [Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997] (open for
-ultimately periodic sequences in #12246), with the period of pure periodicity as in
-`Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`. -/
+/-- **Purely periodic corollary of
+`Cslib.LinearRecurringSeq.leastPeriod_sum_of_pairwise_isCoprime`**: for pairwise coprime minimal
+polynomials, the least period of pure periodicity of a finite sum is the lcm of theirs (`0` when
+any summand is not purely periodic). For the general ultimately periodic statement of
+[Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997], use
+`Cslib.LinearRecurringSeq.leastPeriod_sum_of_pairwise_isCoprime`. -/
 theorem minimalPeriod_shift_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (u : ι → ℕ → K)
     (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
@@ -776,14 +1109,11 @@ theorem minimalPeriod_shift_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset �
   classical
   induction s using Finset.induction_on with
   | empty =>
-    rw [Finset.sum_empty, Finset.lcm_empty, Function.minimalPeriod_eq_one_iff_isFixedPt]
-    exact map_zero shift
+    rw [Finset.sum_empty, Finset.lcm_empty]
+    exact Function.minimalPeriod_eq_one_iff_isFixedPt.2 rfl
   | insert i s hi ih =>
-    have hc : IsCoprime (minpoly (u i)) (minpoly (∑ j ∈ s, u j)) := by
-      rw [minpoly_sum_of_pairwise_isCoprime s u (h.mono (by simp))]
-      exact IsCoprime.prod_right fun j hj =>
-        h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
-    rw [Finset.sum_insert hi, Finset.lcm_insert, minimalPeriod_shift_add_of_isCoprime hc,
+    rw [Finset.sum_insert hi, Finset.lcm_insert,
+      minimalPeriod_shift_add_of_isCoprime (isCoprime_minpoly_sum_of_pairwise hi h),
       ih (h.mono (by simp))]
     rfl
 
