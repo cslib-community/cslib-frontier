@@ -5,7 +5,7 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private preparation for milestone 3, not yet proposed)
+-- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.CNF.Parity
@@ -18,16 +18,31 @@ For a bipartite graph `G` between constraints `κ` and variables `V`, the *odd b
 `oddNeighbors G C` of a set `C` of constraints is the set of variables with an odd number of edges
 into `C`. A *consistent swap* on a set `W` of variables (after [HeckettCostaWaldchen2026,
 Section 4.1]) is an assignment `f`, read on `W`, whose parity vanishes on the odd boundary of every
-set of at most `r` constraints lying inside `W`.
+set of at most `r` constraints whose odd boundary lies inside `W`.
 
 If every set of more than `r` and at most `2 r` constraints has an odd boundary of at least `L`
 variables, then every consistent swap on fewer than `L` variables extends to any further variable
 (after [HeckettCostaWaldchen2026, Section 3.5 and Lemma 1]; `ConsistentSwap.exists_extend`). So the
 consistent swaps on at most `L` variables form a Duplicator strategy with `L` pebbles for the
-homogeneous parity formula of `G` (`consistentSwapStrategy`): this packaging is ours.
+homogeneous parity formula of `G` (`consistentSwapStrategy`). This packaging is ours.
+
+## Main definitions
+
+* `oddNeighbors` gives the odd boundary used in `ConsistentSwap`.
+* `parityCNF` encodes the parity constraints with a common right-hand side.
+
+## Main results
+
+* `ConsistentSwap.exists_extend` extends a consistent swap by one variable.
+* `consistentSwap_singleton` covers both choices on a single variable.
+* `exists_prefixSwap` chooses swaps coherently along prefixes.
+
+## References
+
+* [HeckettCostaWaldchen2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GameTheory.Debate.SAT
 
@@ -37,7 +52,7 @@ variable {κ V : Type*} [Fintype V] (G : κ → V → Prop) [∀ c v, Decidable 
 
 /-- The odd boundary of a set `C` of constraints: the variables with an odd number of edges into
 `C`. -/
-def oddNeighbors (C : Finset κ) : Finset V :=
+@[expose] def oddNeighbors (C : Finset κ) : Finset V :=
   {v | parityOn C (fun c => decide (G c v)) = true}
 
 variable {G}
@@ -67,13 +82,13 @@ variable (G)
 
 /-- `f`, read on `W`, is a consistent swap: its parity vanishes on the odd boundary of every set of
 at most `r` constraints whose odd boundary lies inside `W`. -/
-def ConsistentSwap (r : ℕ) (f : V → Bool) (W : Finset V) : Prop :=
+@[expose] def ConsistentSwap (r : ℕ) (f : V → Bool) (W : Finset V) : Prop :=
   ∀ C : Finset κ, #C ≤ r → oddNeighbors G C ⊆ W → parityOn (oddNeighbors G C) f = false
 
 /-- The parity formula of `G` with right-hand side `b`: for each constraint, the clauses saying that
 the parity of its variables is `b`. With `b = true` it is the formula of
 [HeckettCostaWaldchen2026, Section 3.1]; with `b = false`, its homogeneous version. -/
-noncomputable def parityCNF [Fintype κ] [DecidableEq V] (b : Bool) : CNF V :=
+@[expose] noncomputable def parityCNF [Fintype κ] [DecidableEq V] (b : Bool) : CNF V :=
   (univ : Finset κ).toList.flatMap fun c => CNF.parityOnEq ({v | G c v} : Finset V) b
 
 variable {G}
@@ -137,6 +152,7 @@ theorem ConsistentSwap.exists_extend {r L : ℕ}
 formula of `G`, when `1 ≤ r` and every set of more than `r` and at most `2 r` constraints has an
 odd boundary of at least `L` variables. After [HeckettCostaWaldchen2026, Section 3.5 and
 Lemma 1]. The packaging as an Atserias-Dalmau strategy is ours. -/
+@[expose]
 noncomputable def consistentSwapStrategy [Fintype κ] [DecidableEq V] (r L : ℕ) (hr : 1 ≤ r)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C)) :
     CNF.DuplicatorStrategy (parityCNF G false) L where
@@ -162,6 +178,16 @@ noncomputable def consistentSwapStrategy [Fintype κ] [DecidableEq V] (r L : ℕ
     rw [oddNeighbors_singleton, parityOn_congr fun i hi => (hB i hi).2] at hpar
     exact hA hpar
 
+/-- Both choices on a single variable are consistent if no set of at most `r` constraints
+has exactly one odd neighbor [HeckettCostaWaldchen2026, Section 4.1, Lemma 1]. -/
+theorem consistentSwap_singleton {r : ℕ}
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1) (σ : V → Bool) (i : V) :
+    ConsistentSwap G r σ {i} := by
+  intro C hC hsub
+  rcases subset_singleton_iff.1 hsub with h | h
+  · rw [h]; exact parityOn_empty _
+  · exact absurd (by rw [h]; rfl) (h1 C hC)
+
 /-- The position that swaps one variable `i` belongs to the strategy, when no set of at most `r`
 constraints has an odd boundary of exactly one variable and `1 ≤ L`. This is the requirement
 `ψ((i)) = (1)` of [HeckettCostaWaldchen2026, Section 3.5]. -/
@@ -169,10 +195,7 @@ theorem consistentSwapStrategy_mem_single [Fintype κ] [DecidableEq V] {r L : �
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
     (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1) (hL : 1 ≤ L) (i : V) :
     (consistentSwapStrategy r L hr h2).Mem (fun _ => true) {i} := by
-  refine ⟨by simpa using hL, fun C hC hsub => ?_⟩
-  rcases subset_singleton_iff.1 hsub with h | h
-  · rw [h]; exact parityOn_empty _
-  · exact absurd (by rw [h]; rfl) (h1 C hC)
+  exact ⟨by simpa using hL, consistentSwap_singleton h1 _ i⟩
 
 section PrefixSwap
 

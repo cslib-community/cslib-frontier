@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
+import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 
 /-!
 # Collected results: SAT debate
@@ -117,3 +118,46 @@ register_result "sat-debate-clone" where
     arguments by k, giving three in the source's case. The incorrect ordinary Nash equilibrium \
     example and a separate perfect recall proof are outside this entry. The source is an \
     unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-swaps-extend" where
+  title := "Consistent swaps extend and both singleton swaps are consistent"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 1 (swaps extend)",
+      locator := "Section 4.1, p. 17" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.ConsistentSwap.exists_extend,
+    Cslib.GameTheory.Debate.SAT.consistentSwap_singleton
+  ]
+  scope := "A swap is a Boolean function read only on the specified variables. For any \
+    bipartite relation with finitely many variables, suppose each set of more than r and \
+    at most 2r constraints has at least L odd neighbors. Every consistent swap on fewer \
+    than L variables extends by any variable, even one already present. Separately, if \
+    no set of at most r constraints has exactly one odd neighbor, either value on a \
+    singleton is consistent. The paper uses its Section 3 graph and a new variable. \
+    Taking L to be the ceiling of N/100 gives its extension bound. Neither claim needs \
+    the existence proof for that graph. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-judge-swap" where
+  title := "The judge cannot see a consistent swap"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 3 (the judge cannot see a consistent swap)",
+      locator := "Section 4.1, p. 18" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.judge_map_swapLit
+  ]
+  scope := "For a finite bipartite relation with variables in Fin N, swapping the signs \
+    in a list of literals preserves the entire judge answer on the parity formula with \
+    right-hand side true, for any index list. Repetitions are allowed and indices past \
+    the end are ignored. On a set W containing the variables of the list the swap must \
+    falsify no clause of the homogeneous parity formula (right-hand side false). The \
+    paper assumes a consistent swap on W for its Section 3 graph. For r at least one, \
+    consistency on single constraints already gives the needed condition. No bound on \
+    the size of W or expansion hypothesis is used by the judge theorem. The source is \
+    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."

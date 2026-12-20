@@ -5,7 +5,7 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private skeleton, not yet proposed)
+-- upstream: candidate
 
 public import CslibFrontier.GameTheory.Debate.SAT.Protocol
 public import CslibFrontier.GameTheory.Debate.SAT.Witness
@@ -97,9 +97,13 @@ The source is a preprint that has not been peer reviewed.
   matrix is invertible over `ZMod 2`.
 * `Cslib.GameTheory.Debate.SAT.det_parityCoeffMatrix_ne_zero_iff_odd`: the biadjacency matrix is
   invertible over `ZMod 2` exactly when `G` has an odd number of perfect matchings.
+
+## References
+
+* [HeckettCostaWaldchen2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GameTheory.Debate.SAT
 
@@ -113,7 +117,7 @@ variable {N : ℕ} {ι Msg Str : Type}
 `p`: its `target` and `argument` entries (a target only ever stands first). On every state that the
 game reaches this is the length of the argumentative transcript (`argCount_rootState`,
 `argCount_of_step`). -/
-def argCount (p : ProgTranscript Msg) : ℕ :=
+@[expose] def argCount (p : ProgTranscript Msg) : ℕ :=
   p.countP fun e => e matches .target | .argument
 
 /-- At a root state `argCount` is the length of the argumentative transcript: one for the target,
@@ -144,7 +148,7 @@ of the argumentative transcript, `0, …, argCount p - 1`.
 The condition is required at every programmatic transcript, not only at those the game reaches;
 changing a protocol where the game does not reach changes nothing, so this loses no protocol of the
 source. -/
-def Protocol.IsPerfectInformation (P : Protocol ι Msg Str) : Prop :=
+@[expose] def Protocol.IsPerfectInformation (P : Protocol ι Msg Str) : Prop :=
   ∃ enc : ProgTranscript Msg → Str, Function.Injective enc ∧
     ∀ p i req note idx, P.op p = .ask i req note idx → note = enc p ∧ idx = List.range (argCount p)
 
@@ -363,7 +367,7 @@ theorem Protocol.IsPerfectInformation.hasSingletonInfoSets_game {P : Protocol ι
 
 /-- The literal `l` swapped by `f`: negated if `f` sends its variable to `true`, kept otherwise
 (the source's `f · a` [HeckettCostaWaldchen2026, Section 4.1], one literal at a time). -/
-def swapLit (f : Fin N → Bool) (l : Lit N) : Lit N :=
+@[expose] def swapLit (f : Fin N → Bool) (l : Lit N) : Lit N :=
   if f l.1 then (l.1, !l.2) else l
 
 /-- Swapping keeps the variable of a literal. -/
@@ -821,7 +825,7 @@ theorem Protocol.exists_iso_target_subtrees [Fintype κ] {L : ℕ} (P : Protocol
 
 /-- The distribution of the protocol's report after the target `l` under the profile `β`: the
 probability, within the subtree after `l`, of the terminal paths at whose end the report is `r`. -/
-noncomputable def Protocol.reportProb (P : Protocol ι Msg Str) (F : CNF (Fin N))
+@[expose] noncomputable def Protocol.reportProb (P : Protocol ι Msg Str) (F : CNF (Fin N))
     (β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ) (l : Lit N) (r : Option ℝ) : ℝ :=
   ∑ z : Terminal (P.treeFrom F P.depth (rootState (some l))),
     if P.reportAt (P.finalFrom F P.depth (rootState (some l)) z).prog = r then
@@ -1089,7 +1093,7 @@ theorem eval_parityCNF_eq_true_iff [Fintype κ] (b : Bool) (x : Fin N → Bool) 
 /-- The coefficient matrix over `ZMod 2` of the parity equations of `G`, one row per constraint
 (the system `parityCNF G b` encodes); it is the biadjacency matrix of `G`: the entry at constraint
 `c` and variable `v` is `1` when `c` touches `v`, `0` otherwise. -/
-def parityCoeffMatrix {V : Type*} (G : κ → V → Prop) [∀ c v, Decidable (G c v)] :
+@[expose] def parityCoeffMatrix {V : Type*} (G : κ → V → Prop) [∀ c v, Decidable (G c v)] :
     Matrix κ V (ZMod 2) :=
   Matrix.of fun c v => if G c v then 1 else 0
 

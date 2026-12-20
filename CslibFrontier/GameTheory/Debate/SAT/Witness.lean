@@ -5,7 +5,7 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private preparation for milestone 3, not yet proposed)
+-- upstream: candidate
 
 public import CslibFrontier.GameTheory.Debate.SAT.Swap
 import Mathlib.Data.Fintype.Powerset
@@ -19,16 +19,30 @@ an odd boundary of at least four variables, and the all-true assignment is the o
 parity system (`witness8_allTrue`, `witness8_unique`). So the hypotheses of
 [HeckettCostaWaldchen2026, Section 3.6] hold with `r = 1` and the bound `L = 4`, and the consistent
 swaps form a Duplicator strategy with four pebbles.
+
+## Main definitions
+
+* `witness8` is the relation of the graph.
+* `witness8Strategy` is the strategy for its homogeneous parity formula.
+
+## Main results
+
+* `witness8_h1` and `witness8_h2` verify the two odd boundary conditions.
+* `witness8_unique` and `witness8_allTrue` identify the unique solution.
+
+## References
+
+* [HeckettCostaWaldchen2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GameTheory.Debate.SAT
 
 open Finset Cslib.Logic.PL
 
 /-- The eight-variable circulant graph: constraint `c` touches `c - 1`, `c` and `c + 2`. -/
-def witness8 (c v : Fin 8) : Prop := v = c - 1 ∨ v = c ∨ v = c + 2
+@[expose] def witness8 (c v : Fin 8) : Prop := v = c - 1 ∨ v = c ∨ v = c + 2
 
 instance (c v : Fin 8) : Decidable (witness8 c v) := by unfold witness8; infer_instance
 
