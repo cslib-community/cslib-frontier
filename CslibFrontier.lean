@@ -12161,7 +12161,6 @@ public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Body
 public import CslibFrontier.Crypto.Computational.FROST.Scheme
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 public import CslibFrontier.Computability.Communication.FoolingSet
-public import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic.Monoids
 public import CslibFrontier.Algorithms.WordRAM.Hungarian
@@ -13334,7 +13333,6 @@ public import CslibFrontier.DataStructure.SplayTree.BSTModel
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 public import CslibFrontier.Crypto.Protocols.HashSig.XMSS.Security
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.MMWU
 public import CslibFrontier.Crypto.Protocols.SpartanSumcheck
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.BoruvkaSelect
 public import CslibFrontier.Probability.Guessing.UniformList
