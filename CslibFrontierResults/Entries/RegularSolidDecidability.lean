@@ -25,7 +25,12 @@ register_result "regular-solid-comma-free-decidability" where
     Cslib.Language.isOverlapFree_accepts_iff,
     Cslib.Language.isCommaFree_accepts_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19466 at commit \
+    f11cb2c16d against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 550–557, 575–576 and 592; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19466#pullrequestreview-6431110778; \
+    agent review, not human review."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the computable instances \
     Cslib.Language.instDecidableIsOverlapFreeAccepts, instDecidableIsSolidAccepts and \
