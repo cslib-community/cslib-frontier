@@ -9,6 +9,7 @@ module
 -- `Borell.lean`)
 
 public import CslibFrontier.Foundations.Probability.Gaussian.Quadrant
+import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 
 /-!
@@ -154,11 +155,6 @@ theorem correlatedGaussianPi_map_comp_symm (ρ : ℝ) (e : ι ≃ κ) :
 
 /-! ### Integrals over split coordinates -/
 
-private theorem integral_mem_Icc {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    [IsProbabilityMeasure μ] {h : α → ℝ} (h01 : ∀ x, h x ∈ Icc 0 1) : ∫ x, h x ∂μ ∈ Icc 0 1 :=
-  ⟨integral_nonneg fun x => (h01 x).1, (integral_mono_of_nonneg (ae_of_all _ fun x => (h01 x).1)
-    (integrable_const 1) (ae_of_all _ fun x => (h01 x).2)).trans_eq (by simp)⟩
-
 private theorem integrable_of_mem_Icc {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [IsFiniteMeasure μ] {h : α → ℝ} (hh : Measurable h) (h01 : ∀ x, h x ∈ Icc 0 1) :
     Integrable h μ :=
@@ -283,8 +279,8 @@ theorem TwoFunctionBorellInequality.sum {ρ : ℝ} (hρ : |ρ| ≤ 1)
       fun _ => hΛ01 _ _)
     (ae_of_all _ fun p => hκ (fun v => f (Sum.elim p.1 v)) (fun v => g (Sum.elim p.2 v))
       (by fun_prop) (by fun_prop) (fun _ => hf01 _) fun _ => hg01 _)).trans
-    (hι F G hF hG (fun _ => integral_mem_Icc fun _ => hf01 _)
-      fun _ => integral_mem_Icc fun _ => hg01 _)
+    (hι F G hF hG (fun _ => Cslib.ForMathlib.MeasureTheory.integral_mem_Icc _ fun _ => hf01 _)
+      fun _ => Cslib.ForMathlib.MeasureTheory.integral_mem_Icc _ fun _ => hg01 _)
 
 /-- **Tensorization** [O'Donnell, Exercise 11.27][ODonnell2014]: the Two-Function Borell
 inequality on the line (`Fin 1`) gives it in every finite dimension. -/
@@ -507,8 +503,10 @@ independent and `Λ_0(α, β) = αβ`. -/
 theorem twoFunctionBorellInequality_zero (ι : Type*) [Fintype ι] :
     TwoFunctionBorellInequality 0 ι := by
   intro f g hf hg hf01 hg01
-  have hEf := integral_mem_Icc (μ := Measure.pi fun _ : ι => gaussianReal 0 1) hf01
-  have hEg := integral_mem_Icc (μ := Measure.pi fun _ : ι => gaussianReal 0 1) hg01
+  have hEf := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
+    (Measure.pi fun _ : ι => gaussianReal 0 1) hf01
+  have hEg := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
+    (Measure.pi fun _ : ι => gaussianReal 0 1) hg01
   rw [show correlatedGaussianPi ι 0 = (Measure.pi fun _ : ι => gaussianReal 0 1).prod
       (Measure.pi fun _ : ι => gaussianReal 0 1) by simp [correlatedGaussianPi_eq_map],
     gaussianQuadrant_zero hEf.1 hEf.2 hEg.1 hEg.2, ← integral_prod_mul]
@@ -523,8 +521,10 @@ theorem twoFunctionBorellInequality_zero (ι : Type*) [Fintype ι] :
 theorem twoFunctionBorellInequality_one (ι : Type*) [Fintype ι] :
     TwoFunctionBorellInequality 1 ι := by
   intro f g hf hg hf01 hg01
-  have hEf := integral_mem_Icc (μ := Measure.pi fun _ : ι => gaussianReal 0 1) hf01
-  have hEg := integral_mem_Icc (μ := Measure.pi fun _ : ι => gaussianReal 0 1) hg01
+  have hEf := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
+    (Measure.pi fun _ : ι => gaussianReal 0 1) hf01
+  have hEg := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
+    (Measure.pi fun _ : ι => gaussianReal 0 1) hg01
   have hmin : Integrable (fun z => min (f z) (g z)) (Measure.pi fun _ : ι => gaussianReal 0 1) :=
     integrable_of_mem_Icc (by fun_prop) fun z =>
       ⟨le_min (hf01 z).1 (hg01 z).1, (min_le_left _ _).trans (hf01 z).2⟩
