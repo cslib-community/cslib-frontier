@@ -95,8 +95,7 @@ indexed by `(n, aux.length)`. -/
   ComputesInTimeOn (encProd encUnary encBits) output
     (fun input => t input.1 input.2.length) (fun input => program input.1 input.2)
 
-/-- Fixed control-state overhead added by buffered sequential composition
-(`Turing.MultiTapePTM.comp`). -/
+/-- Fixed control-state overhead added by buffered machine composition (`MultiTapePTM.comp`). -/
 noncomputable def ControlTime.compOverheadStates : ℕ :=
   Nat.card MarkWorkState + Nat.card RewindWorkState
 

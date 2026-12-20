@@ -25,8 +25,6 @@ cardinalities, and halting step schedules (`#5285`).
 * `Cslib.Probability.ControlTime.stepEnvelope`, `Cslib.Probability.ControlTime.gluePoly`,
   `Cslib.Probability.ControlTime.seqTime`: monotone envelopes, polynomial glue bounds, and
   sequential step composition.
-* `Cslib.Probability.ControlTime.compOverheadStates`: fixed constant state overhead added by
-  buffered sequential composition (`Turing.MultiTapePTM.comp`).
 * `Cslib.Probability.ControlTime.WithinGlobalControlProfile`,
   `Cslib.Probability.ControlTime.WithinControlProfile`,
   `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: global resource bounds, their
@@ -144,7 +142,7 @@ theorem le_stepEnvelope (T : ℕ → ℕ) {k m : ℕ} (h : k ≤ m) : T k ≤ st
 theorem stepEnvelope_mono (T : ℕ → ℕ) : Monotone (stepEnvelope T) := fun _ _ h =>
   Finset.sup_mono (Finset.range_mono (Nat.succ_le_succ h))
 
-/-- Pointwise and length-cap monotonicity of `stepEnvelope`. -/
+/-- Upper bound on `stepEnvelope T m` from a uniform bound `t` on all `k ≤ m`. -/
 theorem stepEnvelope_le {T : ℕ → ℕ} {m t : ℕ} (h : ∀ k ≤ m, T k ≤ t) : stepEnvelope T m ≤ t :=
   Finset.sup_le fun k hk => h k (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))
 

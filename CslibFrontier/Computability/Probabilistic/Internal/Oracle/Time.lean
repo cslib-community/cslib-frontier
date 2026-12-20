@@ -124,7 +124,8 @@ variable {Operation α β γ : Type} [DecidableEq Operation]
 theorem finite_operations (h : ComputesOracleInTimeOn input output t program) :
     Finite Operation := h.1
 
-/-- Enlarging a parameterized step schedule preserves halting oracle realization unconditionally. -/
+/-- Enlarging the step schedule preserves halting oracle realization unconditionally, without
+requiring the larger schedule to be computable. -/
 theorem mono (h : ComputesOracleInTimeOn input output t₁ program) (hle : ∀ a, t₁ a ≤ t₂ a) :
     ComputesOracleInTimeOn input output t₂ program := by
   obtain ⟨hops, k, Control, hfinite, machine, hmachine⟩ := h
@@ -134,8 +135,7 @@ theorem mono (h : ComputesOracleInTimeOn input output t₁ program) (hle : ∀ a
     hhalt).symm, fun final hfinal => hhalt final ?_⟩
   rwa [run_interpret_runOracleConfigFrom_eq_of_halted machine oracle _ (hle a) s hhalt] at hfinal
 
-/-- Equality of the complete joint output/state semantics preserves parameterized halting
-realization. -/
+/-- Equality of the complete joint output/state semantics preserves halting oracle realization. -/
 theorem congr (h : ComputesOracleInTimeOn input output t program)
     (heq : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (program a) s =
@@ -146,7 +146,7 @@ theorem congr (h : ComputesOracleInTimeOn input output t program)
   obtain ⟨hlaw, hhalt⟩ := hmachine a State oracle s
   exact ⟨by simpa only [ProbOracleComp.runWith_map, heq] using hlaw, hhalt⟩
 
-/-- Every supported encoded output on `(n, aux)` has length at most `t n aux.length`. -/
+/-- Every supported encoded output has length at most `t a`, regardless of oracle reply lengths. -/
 theorem length_le (h : ComputesOracleInTimeOn input output t program) (a : α)
     {State : Type} (oracle : Operation × List Bool → StateT State PMF (List Bool))
     (s s' : State) {result : γ}
@@ -181,7 +181,7 @@ theorem query_bounds (h : ComputesOracleInTimeOn input output t program) (a : α
       ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun _ oracle _ _ _ _ hmem =>
         hsize.forall_mem_transcript oracle (htr oracle hmem)⟩
 
-/-- Every execution path of `program n aux` makes at most `t n aux.length` external queries. -/
+/-- Every execution path of `program a` makes at most `t a` external queries. -/
 theorem isQueryBounded (h : ComputesOracleInTimeOn input output t program) (a : α) :
     (program a).IsQueryBounded (t a) :=
   (h.query_bounds a).1
@@ -596,8 +596,8 @@ private theorem oComp_computesOracleInTimeOn [Finite Operation]
   exact ⟨(oComp_eval_output m₁ m₂ oracle a s hlaw₁ (fun b s₁ => hm₂ b State oracle s₁)
     (fun s₁ b => ht₂ a State oracle s s₁ b) (hchannels a State oracle s)).trans hrun.symm, hhalt⟩
 
-/-- Closed private sampling followed by an oracle continuation preserves the continuation's query
-budget bound `q₂' a`. -/
+/-- Sequence a closed halting probabilistic computation `ProbOracleComp.sample (first a)` before
+any halting oracle continuation `second`, in `2 * t₁ a + t₂' a + 4` steps. -/
 theorem bind_sample_left {first : α → ProbComp β} {second : β → FunctionOracleComp Operation γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesInTimeOn input middle t₁ first)
@@ -617,8 +617,8 @@ theorem bind_sample_left {first : α → ProbComp β} {second : β → FunctionO
       rw [ofClosed_support_channels_eq m₁ oracle (t₁ a) (input a) s hcfg₀]
       rfl)
 
-/-- An oracle computation followed by closed private postprocessing preserves the oracle
-computation's query budget `q₁ a`. -/
+/-- Sequence a halting oracle computation `first a` before a closed halting continuation
+`ProbOracleComp.sample (second b)`, in `2 * t₁ a + t₂' a + 4` steps. -/
 theorem bind_sample_right {first : α → FunctionOracleComp Operation β} {second : β → ProbComp γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesOracleInTimeOn input middle t₁ first)
@@ -861,7 +861,7 @@ variable {Operation α β γ : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
   {t t₁ t₂ q q₁ q₂ : α → ℕ} {program program' : α → FunctionOracleComp Operation γ}
 
-/-- Enlarging a parameterized step schedule preserves halting oracle realization unconditionally. -/
+/-- Monotonicity in both the step schedule and the query budget. -/
 theorem mono (h : ComputesOracleInTimeAndQueriesOn input output t₁ q₁ program)
     (ht : ∀ a, t₁ a ≤ t₂ a) (hq : ∀ a, q₁ a ≤ q₂ a) :
     ComputesOracleInTimeAndQueriesOn input output t₂ q₂ program :=
