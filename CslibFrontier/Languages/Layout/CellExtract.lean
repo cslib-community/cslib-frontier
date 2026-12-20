@@ -354,15 +354,15 @@ private def join (a b : Nat) : Bool :=
 
 /-- The inverter: pin `0` is `A`, pin `1` is `Y`, and `Y = ¬A`. -/
 private def lib : List LibCell :=
-  [⟨[0x49, 0x4E, 0x56], [[(Gds.layerKey 1 0, ⟨0, 0, 2, 2⟩)], [(Gds.layerKey 1 0, ⟨8, 0, 10, 2⟩)]],
+  [⟨[0x49, 0x4E, 0x56], [[⟨Gds.layerKey 1 0, ⟨0, 0, 2, 2⟩⟩], [⟨Gds.layerKey 1 0, ⟨8, 0, 10, 2⟩⟩]],
     .comb (.not (.var 0)) [0] 1⟩]
 
-private def m1 (x0 y0 x1 y1 : Int) : LayerRect := (Gds.layerKey 1 0, ⟨x0, y0, x1, y1⟩)
+private def m1 (x0 y0 x1 y1 : Int) : LayerRect := ⟨Gds.layerKey 1 0, ⟨x0, y0, x1, y1⟩⟩
 
 /-- The extractor's certificate: nets `0` (input), `1` (between the inverters), `2` (output). -/
 private def cert : Extraction where
   labels := [(m1 (-10) 0 0 2, 0), (m1 10 0 30 2, 1), (m1 40 0 50 2, 2),
-    ((Gds.layerKey 2 0, ⟨46, 0, 48, 2⟩), 2), ((Gds.layerKey 3 0, ⟨46, 0, 48, 10⟩), 2),
+    (⟨Gds.layerKey 2 0, ⟨46, 0, 48, 2⟩⟩, 2), (⟨Gds.layerKey 3 0, ⟨46, 0, 48, 10⟩⟩, 2),
     (m1 0 0 2 2, 0), (m1 8 0 10 2, 1), (m1 30 0 32 2, 1), (m1 38 0 40 2, 2)]
   pinNets := [[0, 1], [1, 2]]
   inputs := [0]
