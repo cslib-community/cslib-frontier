@@ -204,21 +204,6 @@ private lemma length_encUGState_visit_le (L : ℕ) (labels : List (Fin L)) (S : 
   · exact (Nat.add_le_add_right (length_encUGState_push_le L S e.src _) _).trans (by omega)
   · omega
 
-/-- Input to one `scan` adjacency fold: the graph, propagation state, and popped vertex. -/
-private structure UGScanIn (L : ℕ) where
-  graph : Graph (Fin L → Fin L)
-  state : State (Fin L)
-  vertex : ℕ
-
-noncomputable section
-
-private enc_structure encUGScanIn (L : ℕ) : UGScanIn L where
-  graph : (encUGGraph L),
-  state : (encUGState L),
-  vertex : encUnary
-
-end
-
 @[local fun_prop]
 private theorem poly_scan (L : ℕ) :
     ComputableInPolyTime
@@ -294,21 +279,6 @@ private lemma length_encUGState_settle_le (L : ℕ) [NeZero L] (labels : List (F
   have htab := (length_encUGTable_le_mul L (settle labels S).table).trans (by rw [settle_length])
   have hcand := candBound_spec L (settle labels S).cand
   enc_len [length_encUGState_eq, settle, encUGVerts] at htab hcand ⊢
-
-/-- Input to one `step` edge update: the graph, propagation state, and edge. -/
-private structure UGStepIn (L : ℕ) where
-  graph : Graph (Fin L → Fin L)
-  state : State (Fin L)
-  edge : Edge (Fin L → Fin L)
-
-noncomputable section
-
-private enc_structure encUGStepIn (L : ℕ) : UGStepIn L where
-  graph : (encUGGraph L),
-  state : (encUGState L),
-  edge : (encUGEdge L)
-
-end
 
 private theorem poly_step (L : ℕ) [NeZero L] :
     ComputableInPolyTime

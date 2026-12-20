@@ -277,11 +277,6 @@ private theorem filterMap_emitClause_eq {q : ℕ} (T : Tables β γ q) (leftPivo
   · simp [emitClause, hdeg]
   · exact List.filterMap_eq_map_iff_forall_eq_some.2 fun g₁ _ => by simp [emitClause, hdeg]
 
-private theorem sum_map_eq_univ_sum {α : Type*} [Fintype α] {l : List α}
-    (hnd : l.Nodup) (hmem : ∀ x, x ∈ l) (F : α → ℕ) :
-    (l.map F).sum = ∑ x : α, F x :=
-  hnd.sum_map_eq_sum_of_mem_iff fun x => ⟨fun _ => Finset.mem_univ x, fun _ => hmem x⟩
-
 private theorem length_scaleClauses_add_drops [Nonempty β] {q : ℕ} {T : Tables β γ q}
     (hT : T.Valid) (leftPivot : β) (d : Edge (β → γ)) (a : ℕ) :
     (scaleClauses T leftPivot d a).length + scaleDropOne q d a + scaleDropZero q d a =
@@ -290,8 +285,10 @@ private theorem length_scaleClauses_add_drops [Nonempty β] {q : ℕ} {T : Table
   have hne01 : (0 : β → Bool) ≠ fun _ => true := fun h => by
     simpa using congrFun h (Classical.arbitrary β)
   simp only [scaleClauses, scaleDropOne, scaleDropZero, List.length_flatMap,
-    sum_map_eq_univ_sum hT.rightQueries_nodup hT.mem_rightQueries,
-    sum_map_eq_univ_sum hT.noiseDigits_nodup hT.mem_noiseDigits,
+    hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_rightQueries x) (mem_univ x),
+    hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_noiseDigits x) (mem_univ x),
     filterMap_emitClause_eq, Finset.sum_mul, ← sum_add_distrib]
   calc _ = ∑ _f : γ → Bool, ∑ _r : β → Fin q, Fintype.card (β → Bool) :=
         sum_congr rfl fun f _ => sum_congr rfl fun r _ => by split_ifs <;> simp_all [hne01.symm]
@@ -337,8 +334,12 @@ private theorem countSat_scaleClauses_add_dropOne_le {q : ℕ} {T : Tables β γ
     (scaleClauses T leftPivot d a).countP (Clause.eval σ) + scaleDropOne q d a ≤
       scaleAllSat q d a (decodeRight T σ d.dst) (decodeLeft T leftPivot σ d.src) := by
   simp only [scaleClauses, scaleDropOne, scaleAllSat, List.countP_flatMap, Function.comp_def,
-    sum_mul, sum_map_eq_univ_sum hT.rightQueries_nodup hT.mem_rightQueries,
-    sum_map_eq_univ_sum hT.noiseDigits_nodup hT.mem_noiseDigits, ← sum_add_distrib]
+    sum_mul,
+    hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_rightQueries x) (mem_univ x),
+    hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_noiseDigits x) (mem_univ x),
+    ← sum_add_distrib]
   refine sum_le_sum fun f _ => sum_le_sum fun r _ => ?_
   rw [filterMap_emitClause_eq]
   by_cases h1 : satMask d.constraint f (maskOfDigit a r) = (fun _ => true)
@@ -352,7 +353,8 @@ private theorem countSat_scaleClauses_add_dropOne_le {q : ℕ} {T : Tables β γ
     · simp [h0, (h0 ▸ h1 : (0 : β → Bool) ≠ fun _ => true)]
     · simp only [h0, h1, or_self, ↓reduceIte, zero_mul, add_zero,
         ← List.sum_map_eq_countP (fun _ _ => rfl), List.map_map,
-        sum_map_eq_univ_sum hT.leftQueries_nodup hT.mem_leftQueries,
+        hT.leftQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+          iff_of_true (hT.mem_leftQueries x) (mem_univ x),
         Function.comp_apply, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
         eval_foldLit T.pivot (fun f' => rightVar d.dst (T.rightIdx f')),
         eval_foldLit leftPivot (fun g' => leftVar d.src (T.leftIdx g')),

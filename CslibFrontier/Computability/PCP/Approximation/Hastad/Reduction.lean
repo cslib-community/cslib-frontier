@@ -131,12 +131,6 @@ private theorem bernoulliWeight_inv_le {β : Type} [Fintype β] {m : ℕ} (hm : 
     (fun _ _ => by split_ifs <;> linarith [show (0 : ℝ) ≤ 1 / m by positivity])
     fun _ _ => by split_ifs <;> linarith).trans_eq (by simp)
 
-/-- Summing a function over a duplicate-free complete list equals the `Fintype` sum. -/
-private theorem sum_map_eq_univ_sum {α : Type*} [Fintype α] {l : List α}
-    (hnd : l.Nodup) (hmem : ∀ x, x ∈ l) (F : α → ℕ) :
-    (l.map F).sum = ∑ x : α, F x :=
-  hnd.sum_map_eq_sum_of_mem_iff fun x => ⟨fun _ => Finset.mem_univ x, fun _ => hmem x⟩
-
 /-- Total number of unfiltered `(f, r, g)` triples per edge. -/
 private def triplesPerEdge (β γ : Type) [Fintype β] [DecidableEq β]
     [Fintype γ] [DecidableEq γ] (m : ℕ) : ℕ :=
@@ -184,9 +178,12 @@ private theorem length_edgeEquations_add_dropped {m : ℕ} {T : Tables β γ m} 
           Fintype.card (β → Bool) := by
     simp only [edgeEquations, List.length_flatMap, List.length_map,
       hT.leftQueries_nodup.length_eq_card_of_forall_mem hT.mem_leftQueries,
-      sum_map_eq_univ_sum hT.rightQueries_nodup hT.mem_rightQueries]
+      hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+        iff_of_true (hT.mem_rightQueries x) (mem_univ x)]
     refine sum_congr rfl fun f _ => ?_
-    simp only [List.sum_map_filter, sum_map_eq_univ_sum hT.noiseDigits_nodup hT.mem_noiseDigits,
+    simp only [List.sum_map_filter,
+      hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+        iff_of_true (hT.mem_noiseDigits x) (mem_univ x),
       sum_mul, decide_eq_true_eq, ite_mul, one_mul, zero_mul]
   rw [hlen, edgeDropped, ← sum_add_distrib]
   simp only [← Nat.add_mul, ← sum_add_distrib,
@@ -233,15 +230,19 @@ private theorem countSat_edgeEquations_bounds {m : ℕ} {T : Tables β γ m} (hT
         if f ∘ d.constraint ≠ noiseMask r then ∑ g' : β → Bool, if P f r g' then 1 else 0
         else 0 := by
     simp only [edgeEquations, List.countP_flatMap, Function.comp_def,
-      sum_map_eq_univ_sum hT.rightQueries_nodup hT.mem_rightQueries]
+      hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+        iff_of_true (hT.mem_rightQueries x) (mem_univ x)]
     refine sum_congr rfl fun f _ => ?_
-    simp only [List.sum_map_filter, sum_map_eq_univ_sum hT.noiseDigits_nodup hT.mem_noiseDigits,
+    simp only [List.sum_map_filter,
+      hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+        iff_of_true (hT.mem_noiseDigits x) (mem_univ x),
       decide_eq_true_eq]
     refine sum_congr rfl fun r _ => ?_
     split_ifs
     · simp only [← List.sum_map_eq_countP (fun _ _ => rfl), List.map_map,
-        sum_map_eq_univ_sum hT.leftQueries_nodup hT.mem_leftQueries, Function.comp_apply,
-        eval_emitted_eq, decide_eq_true_eq, P]
+        hT.leftQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+          iff_of_true (hT.mem_leftQueries x) (mem_univ x),
+        Function.comp_apply, eval_emitted_eq, decide_eq_true_eq, P]
     · rfl
   rw [hcount, edgeAllSat, edgeDropped]
   refine ⟨sum_le_sum fun f _ => sum_le_sum fun r _ => by split_ifs <;> simp [P], ?_⟩
