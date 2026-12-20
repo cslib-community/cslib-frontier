@@ -20,8 +20,6 @@ import CslibFrontier.Foundations.Probability.CoordinateExpectation
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # `ℓ_p`-Influence Obstructions (`p < 1`) on Low-Degree Bounded Functions

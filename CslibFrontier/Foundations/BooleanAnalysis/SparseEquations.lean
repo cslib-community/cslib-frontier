@@ -13,12 +13,8 @@ public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 public import Mathlib.Algebra.Ring.Int.Parity
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.ModEq
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Ring
 
 /-!

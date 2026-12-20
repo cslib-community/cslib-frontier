@@ -18,10 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Group.Tannery
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.Real.Pi.Wallis
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Nat.Choose.Cast
-import Mathlib.Topology.Order.MonotoneConvergence
 
 /-!
 # The limits of the spectrum and the noise stability of majority

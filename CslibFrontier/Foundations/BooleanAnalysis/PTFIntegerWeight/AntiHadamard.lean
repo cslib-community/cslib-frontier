@@ -11,10 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Matrix.Block
-import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

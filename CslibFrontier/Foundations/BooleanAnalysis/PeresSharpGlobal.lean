@@ -16,20 +16,13 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArcsinSeries
 import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
-import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
-import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.NoiseSensitivityInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Unate
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

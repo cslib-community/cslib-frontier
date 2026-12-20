@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

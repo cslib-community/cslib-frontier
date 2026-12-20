@@ -18,12 +18,8 @@ import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Error function and 1D Berry–Esseen for finite Rademacher sums

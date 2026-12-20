@@ -22,9 +22,7 @@ import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Tactic.ComputeDegree
+import Mathlib.Tactic.ComputeDegree -- shake: keep
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

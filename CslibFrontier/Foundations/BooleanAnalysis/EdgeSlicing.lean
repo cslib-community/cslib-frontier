@@ -14,12 +14,8 @@ public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
 import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
-import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.GeomSum
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
