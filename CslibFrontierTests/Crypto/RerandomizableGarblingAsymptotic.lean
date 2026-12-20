@@ -382,6 +382,32 @@ theorem xorToyFamily_explainRerandSecure :
     (fun _ _ p q L _ _ _ => (xorWords_assoc L p q).symm)
     xorToyFamily_rerandPrivacy
 
+-- Direct PPT certificates on finite `toFinite` slices for all three explainability reductions.
+example {σ : Type} {encσ : σ ↪ List Bool}
+    {D₁ : ℕ → TwoStage Unit (Query Bool) (Option WordExplainGbView) Bool σ}
+    {D₂ : ℕ → TwoStage Unit (Query Bool) (Option WordExplainRerandView) Bool σ}
+    (hD₁ : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordExplainGbView)
+      encBool encσ D₁)
+    (hD₂ : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordExplainRerandView)
+      encBool encσ D₂) :
+    IsPPTOn (xorToyFamily.encFiniteRerandView encBool encσ) encBool
+        (fun ⟨k, f, st, v⟩ => (xorToyFamily.toFinite k f).explainGbReduction ()
+          (fun view => (D₁ k).guess st (some (xorToyFamily.toWordExplainGbView view))) v) ∧
+      IsPPTOn (xorToyFamily.encFiniteRerandView encBool encσ) encBool
+        (fun ⟨k, f, st, v⟩ => (xorToyFamily.toFinite k f).explainRerandReductionLeft
+          (xorToyFamily.toFiniteInvertible xorToyInvertible k f) ()
+          (fun view => (D₂ k).guess st (some (xorToyFamily.toWordExplainRerandView view))) v) ∧
+      IsPPTOn (xorToyFamily.encFiniteRerandView encBool encσ) encBool
+        (fun ⟨k, f, st, v⟩ => (xorToyFamily.toFinite k f).explainRerandReductionRight ()
+          (fun view => (D₂ k).guess st (some (xorToyFamily.toWordExplainRerandView view))) v) :=
+  ⟨xorToyFamily.isPPTOn_explainGbReduction xorToyFamily_isEfficient hD₁,
+    xorToyFamily.isPPTOn_explainRerandReductionLeft xorToyRC xorToyInvertible
+      xorToyFamily_isEfficient
+      (xorWords_poly.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
+        |>.prod ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))
+        |>.comp (ComputableInPolyTime.snd _ _)) hD₂,
+    xorToyFamily.isPPTOn_explainRerandReductionRight xorToyFamily_isEfficient hD₂⟩
+
 /-! ### External-module projection witnesses for `toFiniteRC` and `toFiniteInvertible` -/
 
 example {Fn : Type} (W : WordRerandomizableGarbling Fn) (rc : W.RandomnessComposition)

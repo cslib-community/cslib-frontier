@@ -180,4 +180,47 @@ theorem uniformList_map_labelOfWord_prod {α β : Type*} [Fintype α] [Fintype �
   rw [h, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2)]
   exact Probability.PMF.uniformOfFintype_map_equiv E
 
+/-- Reading a label back from its own word recovers the label. -/
+theorem labelOfWord_labelBits {k : ℕ} (r : BitString (k + 1) × Bool) :
+    labelOfWord k (labelBits r) = r := by
+  apply ((labelCodec k).encodeReply 0).injective
+  exact labelBits_labelOfWord (length_labelBits r)
+
+/-- Truncating a word to `k + 2` bits does not change the label read from it. -/
+theorem labelOfWord_take (k : ℕ) (w : List Bool) :
+    labelOfWord k (w.take (k + 2)) = labelOfWord k w := by
+  apply ((labelCodec k).encodeReply 0).injective
+  change labelBits _ = labelBits _
+  rw [labelBits_labelOfWord_eq_take, labelBits_labelOfWord_eq_take,
+    List.take_append, List.take_append, List.take_take, min_self, List.length_take]
+  congr 2
+  omega
+
+/-- Adapting a word oracle program that simulates typed queries via `codec.encodeQuery ∘ embed` and
+reply decoder `dec` recovers simulation along `embed` whenever `dec` inverts `codec.encodeReply`. -/
+theorem adapt_simulate_embed {Op Query Q R α : Type}
+    (codec : OracleCodec Op Query (fun _ => R)) (embed : Q → Query)
+    (dec : List Bool → R) (hdec : ∀ q r, dec (codec.encodeReply (embed q) r) = r)
+    (prog : ProbOracleComp (fun _ : Q => R) α) :
+    codec.adapt (ProbOracleComp.simulate
+        (fun q => dec <$> ProbOracleComp.query (codec.encodeQuery (embed q))) prog) =
+      ProbOracleComp.simulate (fun q => ProbOracleComp.query (embed q)) prog := by
+  rw [OracleCodec.adapt, ProbOracleComp.simulate_simulate]
+  congr 1
+  funext q
+  rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+    codec.functionOracle_encodeQuery, ← LawfulFunctor.comp_map]
+  have hid : dec ∘ codec.encodeReply (embed q) = id := funext (hdec q)
+  rw [hid, id_map]
+
+/-- Adapting a word oracle program that simulates typed queries through `codec.encodeQuery` and
+inverts `codec.encodeReply` with `dec` recovers the typed program unchanged. -/
+theorem adapt_simulate_id {Op Query R α : Type}
+    (codec : OracleCodec Op Query (fun _ => R))
+    (dec : List Bool → R) (hdec : ∀ q r, dec (codec.encodeReply q r) = r)
+    (prog : ProbOracleComp (fun _ : Query => R) α) :
+    codec.adapt (ProbOracleComp.simulate
+        (fun q => dec <$> ProbOracleComp.query (codec.encodeQuery q)) prog) = prog :=
+  (adapt_simulate_embed codec id dec hdec prog).trans (ProbOracleComp.simulate_query_self prog)
+
 end Cslib.Crypto.Garbling

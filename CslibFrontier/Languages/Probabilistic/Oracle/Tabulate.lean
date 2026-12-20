@@ -48,7 +48,7 @@ variable {P Query R : Type} [DecidableEq P] [Zero R]
 
 /-- Query the oracle at `q p` for each `p` in `ps`, in order, and return the table `p ↦ answer`,
 which is `0` off the list. -/
-def tabulate (q : P → Query) : List P → ProbOracleComp (fun _ : Query => R) (P → R)
+@[expose] def tabulate (q : P → Query) : List P → ProbOracleComp (fun _ : Query => R) (P → R)
   | [] => pure 0
   | p :: ps => do
     let a ← query (q p)

@@ -64,7 +64,12 @@ the real and ideal experiments is expressed directly via `Game.Indistinguishable
 * `Cslib.Crypto.Garbling.WordRerandomizableGarbling.isPPT_explainGbReductionWord`,
   `Cslib.Crypto.Garbling.WordRerandomizableGarbling.isPPT_explainRerandReductionLeftWord`,
   `Cslib.Crypto.Garbling.WordRerandomizableGarbling.isPPT_explainRerandReductionRightWord`:
-  uniform strict-PPT certificates for all three reductions.
+  uniform strict-PPT certificates for all three word reductions.
+* `Cslib.Crypto.Garbling.WordRerandomizableGarbling.isPPTOn_explainGbReduction`,
+  `Cslib.Crypto.Garbling.WordRerandomizableGarbling.isPPTOn_explainRerandReductionLeft`,
+  `Cslib.Crypto.Garbling.WordRerandomizableGarbling.isPPTOn_explainRerandReductionRight`:
+  uniform strict-PPT certificates for the three finite `RerandomizableGarbling` explainability
+  reductions on `W.toFinite` slices.
 * `Cslib.Crypto.Garbling.WordRerandomizableGarbling.eval_rerandWordExperiment_*`:
   distributional bridges equating the word experiments on the certified word reductions to the
   finite reductions of `CslibFrontier.Crypto.Primitives.Garbling.Rerandomizable` at
@@ -252,6 +257,12 @@ variable {Fn σ : Type} (W : WordRerandomizableGarbling Fn)
 /-- Encoding of `(k, a, b) : ℕ × List Bool × List Bool` with unary security parameter `k`. -/
 abbrev encParamBitsPair : (ℕ × List Bool × List Bool) ↪ List Bool :=
   encProd encUnary (encProd encBits encBits)
+
+/-- Encoding of `(k, f, a, b) : ℕ × Fn × List Bool × List Bool` with unary security parameter
+`k`. -/
+abbrev encParamFnBitsPair (encFn : Fn ↪ List Bool) :
+    (ℕ × Fn × List Bool × List Bool) ↪ List Bool :=
+  encProd encUnary (encProd encFn (encProd encBits encBits))
 
 /-- Uniform polynomial-time efficiency of all word-level algorithms of `W`. -/
 structure IsEfficient (encFn : Fn ↪ List Bool) : Prop where
@@ -859,7 +870,7 @@ theorem isPPT_explainRerandReductionLeftWord
     (heff : W.IsEfficient encFn)
     (hunexplain : ComputableInPolyTime
       (fun p : ℕ × Fn × List Bool × List Bool => unexplainGb p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encFn (encProd encBits encBits))) encBits)
+      (encParamFnBitsPair encFn) encBits)
     (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordExplainRerandView)
       encBool encσ D) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordRerandView)
@@ -1072,6 +1083,116 @@ theorem eval_rerandWordExperiment_explainGbReductionWord
         else ProbComp.eval ((D k).guess p.2 none) :=
   W.eval_rerandWordExperiment_of_onSome k (D k) b _ _ fun _ _ _ => rfl
 
+private theorem eval_explainRerandReductionLeft_eq (rc : W.RandomnessComposition)
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn) (x : List Bool) (st : σ)
+    (D : ℕ → TwoStage Unit (Query Fn) (Option WordExplainRerandView) Bool σ)
+    (v : (W.toFinite k f).RerandView) :
+    ProbComp.eval ((W.explainRerandReductionLeftWord hinv.unexplainGb D k).guess
+        ⟨st, ⟨f, x⟩⟩ (some (W.toWordRerandView v))) =
+      ProbComp.eval ((W.toFinite k f).explainRerandReductionLeft
+        (W.toFiniteInvertible hinv k f) () (fun view =>
+          (D k).guess st (some (W.toWordExplainRerandView view))) v) := by
+  dsimp only [explainRerandReductionLeftWord, RerandomizableGarbling.explainRerandReductionLeft,
+    toWordRerandView, toWordExplainRerandView, toFinite, toFiniteInvertible, Option.elim]
+  simp only [pmf_norm, BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
+  refine congrArg _ (funext fun s => ?_)
+  rw [BitString.ofFn_ofList (hinv.unexplainGb_length k f (List.ofFn v.coins)
+    (List.ofFn s) List.length_ofFn List.length_ofFn)]
+
+private theorem eval_explainRerandReductionRight_eq (k : ℕ) (f : Fn) (x : List Bool) (st : σ)
+    (D : ℕ → TwoStage Unit (Query Fn) (Option WordExplainRerandView) Bool σ)
+    (v : (W.toFinite k f).RerandView) :
+    ProbComp.eval ((W.explainRerandReductionRightWord D k).guess
+        ⟨st, ⟨f, x⟩⟩ (some (W.toWordRerandView v))) =
+      ProbComp.eval ((W.toFinite k f).explainRerandReductionRight () (fun view =>
+        (D k).guess st (some (W.toWordExplainRerandView view))) v) := by
+  dsimp only [explainRerandReductionRightWord, RerandomizableGarbling.explainRerandReductionRight,
+    toWordRerandView, toWordExplainRerandView, toFinite, Option.elim]
+  simp only [pmf_norm, BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
+
+private theorem toWordRerandView_injective {k : ℕ} {f : Fn} :
+    Function.Injective (W.toWordRerandView (k := k) (f := f)) := by
+  rintro ⟨c₁, g₁, i₁⟩ ⟨c₂, g₂, i₂⟩ h
+  simp only [toWordRerandView, WordRerandView.mk.injEq] at h
+  obtain ⟨hc, hg, hi⟩ := h
+  have hc' : c₁ = c₂ := List.ofFn_injective hc
+  have hg' : g₁ = g₂ := Subtype.ext hg
+  have hi' : i₁ = i₂ := funext fun j => Subtype.ext (congrFun (List.ofFn_injective hi) j)
+  subst hc' hg' hi'
+  rfl
+
+/-- Encoding of a finite rerandomization-privacy slice input `(k, f, st)` paired with a typed
+`(W.toFinite k f).RerandView`, matching the stage-2 input encoding of the word reductions. -/
+def encFiniteRerandView (encFn : Fn ↪ List Bool) (encσ : σ ↪ List Bool) :
+    (Σ (k : ℕ) (f : Fn), σ × (W.toFinite k f).RerandView) ↪ List Bool :=
+  ⟨fun ⟨k, f, st, v⟩ =>
+      encProd encUnary
+        (encProd (encRerandReductionState Fn σ encFn encσ) (encSilentOption encWordRerandView))
+        (k, ⟨st, ⟨f, []⟩⟩, some (W.toWordRerandView v)), by
+    rintro ⟨k₁, f₁, st₁, v₁⟩ ⟨k₂, f₂, st₂, v₂⟩ h
+    have h' := (encProd _ _).injective h
+    simp only [Prod.mk.injEq, RerandReductionState.mk.injEq, Query.mk.injEq, Option.some.injEq]
+      at h'
+    rcases h' with ⟨rfl, ⟨rfl, rfl, _⟩, hv⟩
+    have hv' := W.toWordRerandView_injective hv
+    subst hv'
+    rfl⟩
+
+/-- **PPT certificate for `RerandomizableGarbling.explainGbReduction` on finite slices.** When `W`
+is efficient and `D` is uniform strict two-stage PPT, the single-instance reduction
+`(W.toFinite k f).explainGbReduction` is uniform strict PPT on valid finite slice views. -/
+theorem isPPTOn_explainGbReduction {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
+    {D : ℕ → TwoStage Unit (Query Fn) (Option WordExplainGbView) Bool σ}
+    (heff : W.IsEfficient encFn)
+    (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordExplainGbView)
+      encBool encσ D) :
+    IsPPTOn (W.encFiniteRerandView encFn encσ) encBool
+      (fun ⟨k, f, st, v⟩ => (W.toFinite k f).explainGbReduction ()
+        (fun view => (D k).guess st (some (W.toWordExplainGbView view))) v) :=
+  (W.isPPT_explainGbReductionWord heff hD).guess.congr_enc
+    (fun ⟨k, f, st, v⟩ => (k, ⟨st, ⟨f, []⟩⟩, some (W.toWordRerandView v)))
+    (fun _ => rfl) (fun _ => rfl)
+
+/-- **PPT certificate for `RerandomizableGarbling.explainRerandReductionLeft` on finite slices.**
+When `W` is efficient, `hinv.unexplainGb` is polynomial-time computable, and `D` is uniform strict
+two-stage PPT, `(W.toFinite k f).explainRerandReductionLeft` is uniform strict PPT on valid finite
+slice views. -/
+theorem isPPTOn_explainRerandReductionLeft {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
+    (rc : W.RandomnessComposition) (hinv : W.WordInvertible rc)
+    {D : ℕ → TwoStage Unit (Query Fn) (Option WordExplainRerandView) Bool σ}
+    (heff : W.IsEfficient encFn)
+    (hunexplain : ComputableInPolyTime
+      (fun ⟨k, f, r₁, r₂⟩ => hinv.unexplainGb k f r₁ r₂)
+      (encParamFnBitsPair encFn) encBits)
+    (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordExplainRerandView)
+      encBool encσ D) :
+    IsPPTOn (W.encFiniteRerandView encFn encσ) encBool
+      (fun ⟨k, f, st, v⟩ => (W.toFinite k f).explainRerandReductionLeft
+        (W.toFiniteInvertible hinv k f) ()
+        (fun view => (D k).guess st (some (W.toWordExplainRerandView view))) v) :=
+  (W.isPPT_explainRerandReductionLeftWord heff hunexplain hD).guess.congr_enc
+    (fun ⟨k, f, st, v⟩ => (k, ⟨st, ⟨f, []⟩⟩, some (W.toWordRerandView v)))
+    (fun _ => rfl)
+    (fun ⟨k, f, st, v⟩ => congrArg (PMF.map encBool)
+      (W.eval_explainRerandReductionLeft_eq rc hinv k f [] st D v).symm)
+
+/-- **PPT certificate for `RerandomizableGarbling.explainRerandReductionRight` on finite slices.**
+When `W` is efficient and `D` is uniform strict two-stage PPT,
+`(W.toFinite k f).explainRerandReductionRight` is uniform strict PPT on valid finite slice views. -/
+theorem isPPTOn_explainRerandReductionRight {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
+    {D : ℕ → TwoStage Unit (Query Fn) (Option WordExplainRerandView) Bool σ}
+    (heff : W.IsEfficient encFn)
+    (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordExplainRerandView)
+      encBool encσ D) :
+    IsPPTOn (W.encFiniteRerandView encFn encσ) encBool
+      (fun ⟨k, f, st, v⟩ => (W.toFinite k f).explainRerandReductionRight ()
+        (fun view => (D k).guess st (some (W.toWordExplainRerandView view))) v) :=
+  (W.isPPT_explainRerandReductionRightWord heff hD).guess.congr_enc
+    (fun ⟨k, f, st, v⟩ => (k, ⟨st, ⟨f, []⟩⟩, some (W.toWordRerandView v)))
+    (fun _ => rfl)
+    (fun ⟨k, f, st, v⟩ => congrArg (PMF.map encBool)
+      (W.eval_explainRerandReductionRight_eq k f [] st D v).symm)
+
 /-- Equality bridging `explainRerandReductionLeftWord` to
 `RerandomizableGarbling.explainRerandReductionLeft` across both the real (`b = true`) and ideal
 (`b = false`) rerandomization-privacy experiments. -/
@@ -1094,14 +1215,9 @@ theorem eval_rerandWordExperiment_explainRerandReductionLeftWord
               ((W.toFinite k p.1.fn).explainRerandReductionLeft
                 (W.toFiniteInvertible hinv k p.1.fn) () fun view =>
                 (D k).guess p.2 (some (W.toWordExplainRerandView view))))
-        else ProbComp.eval ((D k).guess p.2 none) := by
-  refine W.eval_rerandWordExperiment_of_onSome k (D k) b _ _ fun p _ v => ?_
-  dsimp only [RerandomizableGarbling.explainRerandReductionLeft, toWordRerandView,
-    toWordExplainRerandView, toFinite, toFiniteInvertible]
-  simp only [pmf_norm, BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
-  refine congrArg _ (funext fun s => ?_)
-  rw [BitString.ofFn_ofList (hinv.unexplainGb_length k p.1.fn (List.ofFn v.coins)
-    (List.ofFn s) List.length_ofFn List.length_ofFn)]
+        else ProbComp.eval ((D k).guess p.2 none) :=
+  W.eval_rerandWordExperiment_of_onSome k (D k) b _ _ fun p _ v =>
+    W.eval_explainRerandReductionLeft_eq rc hinv k p.1.fn p.1.input p.2 D v
 
 /-- Equality bridging `explainRerandReductionRightWord` to
 `RerandomizableGarbling.explainRerandReductionRight` across both the real (`b = true`) and ideal
@@ -1121,11 +1237,9 @@ theorem eval_rerandWordExperiment_explainRerandReductionRightWord
               (BitString.ofList (W.inLen p.1.fn) p.1.input)
               ((W.toFinite k p.1.fn).explainRerandReductionRight () fun view =>
                 (D k).guess p.2 (some (W.toWordExplainRerandView view))))
-        else ProbComp.eval ((D k).guess p.2 none) := by
-  refine W.eval_rerandWordExperiment_of_onSome k (D k) b _ _ fun p _ v => ?_
-  dsimp only [RerandomizableGarbling.explainRerandReductionRight, toWordRerandView,
-    toWordExplainRerandView, toFinite]
-  simp only [pmf_norm, BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
+        else ProbComp.eval ((D k).guess p.2 none) :=
+  W.eval_rerandWordExperiment_of_onSome k (D k) b _ _ fun p _ v =>
+    W.eval_explainRerandReductionRight_eq k p.1.fn p.1.input p.2 D v
 
 /-! ### Asymptotic explainability security from rerandomization privacy -/
 
@@ -1247,7 +1361,7 @@ theorem explainRerandSecure_of_rerandPrivacy
     (heff : W.IsEfficient encFn)
     (hunexplain : ComputableInPolyTime
       (fun p : ℕ × Fn × List Bool × List Bool => hinv.unexplainGb p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encFn (encProd encBits encBits))) encBits)
+      (encParamFnBitsPair encFn) encBits)
     (hcomp : ∀ k f p q L, W.ValidPerm k f p → W.ValidPerm k f q → W.ValidLabel k f L →
       W.act k (W.comp k p q) L = W.act k q (W.act k p L))
     (hRerand : ∀ {σ : Type} (encσ : σ ↪ List Bool),

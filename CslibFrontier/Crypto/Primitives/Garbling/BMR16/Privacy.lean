@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -247,12 +248,9 @@ private noncomputable def bmrReduceLoop (hash : List Bool → List Bool → List
   let outVals := ctx.challenge.circuit.outputs.map fun r => st.vals.getD r 0
   return ⟨st.tablesRev.reverse, inputLabels, decodeWord ctx.ms ctx.ks outSorts outLabels outVals⟩
 
-/-- Uniform strict oracle-PPT word-level mixed-modulus CCR reduction built from a two-stage BMR16
-privacy adversary `B`: draws `(ch, state)` from `(B k).choose ()`; if `admissibleBMR k (ms k) ch`
-holds, samples active input labels with `sampleInputLabels`, walks the circuit gate-by-gate making
-projection-gate queries through `encWordCCRQuery`, and returns `(B k).guess state (some V)`;
-otherwise returns `(B k).guess state none`. -/
-noncomputable def bmr16Reduction (ms ks : ℕ → List ℕ)
+/-- Word-level implementation of `bmr16Reduction` using `bmrReduceLoop`, used to transfer the
+uniform strict oracle-PPT certificate via `IsOraclePPT.congr`. -/
+private noncomputable def bmr16ReductionWord (ms ks : ℕ → List ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}
     (B : ℕ → BMRAdversary σ) : OracleDistinguisher := fun k _ => do
   let (ch, state) ← ProbOracleComp.sample ((B k).choose ())
@@ -260,6 +258,34 @@ noncomputable def bmr16Reduction (ms ks : ℕ → List ℕ)
     let A ← ProbOracleComp.sample (sampleInputLabels k (ms k) (ks k) ch.circuit.inputSorts)
     let V ← bmrReduceLoop hash ⟨k, ms k, ks k, ch⟩ A
     ProbOracleComp.sample ((B k).guess state (some V))
+  else
+    ProbOracleComp.sample ((B k).guess state none)
+
+/-- Decode a truncated raw oracle word reply into a typed BMR16 label for `q.2.target`. -/
+private def decodeReplyWord (k : ℕ) (ms ks : List ℕ)
+    (q : BitString k × CCRInput (sortMod ms) (sortKeyLen ks)) (raw : List Bool) :
+    Label (sortMod ms) (sortKeyLen ks) q.2.target :=
+  let mⱼ := sortModAt ms q.2.target.val
+  let lenⱼ := sortKeyLenAt ks q.2.target.val
+  wordToLabel ms ks q.2.target
+    (Decoder.unary.list.decode (raw.take ((lenⱼ + 1) * (2 * mⱼ + 1))))
+
+/-- Uniform strict oracle-PPT word-level mixed-modulus CCR reduction built from a two-stage BMR16
+privacy adversary `B`: draws `(ch, state)` from `(B k).choose ()`; if `admissibleBMR k (ms k) ch`
+holds, runs typed `BMR16.reduction` (with `sampleTypedInputLabels`) against the word oracle via
+`codec`, passing `viewToWord` to `B.guess`; otherwise returns `(B k).guess state none`. -/
+noncomputable def bmr16Reduction (ms ks : ℕ → List ℕ)
+    (hash : List Bool → List Bool → List Bool) {σ : Type}
+    (B : ℕ → BMRAdversary σ) : OracleDistinguisher := fun k _ => do
+  let (ch, state) ← ProbOracleComp.sample ((B k).choose ())
+  if hadm : admissibleBMR k (ms k) ch = true then
+    let T := toTypedChallenge k (ms k) ch hadm
+    ProbOracleComp.simulate
+      (fun q => decodeReplyWord k (ms k) (ks k) q <$>
+        ProbOracleComp.query ((codec k (ms k) (ks k)).encodeQuery q))
+      (BMR16.reduction (hashAt hash k (ms k) (ks k)) (tweakAt k) T.circuit T.input
+        (fun V => (B k).guess state (some (viewToWord (ms k) (ks k) V)))
+        (sampleTypedInputLabels k (ms k) (ks k) T.inSorts))
   else
     ProbOracleComp.sample ((B k).guess state none)
 
@@ -534,8 +560,7 @@ private theorem bmrReduceLoop_isOraclePPT {hash : List Bool → List Bool → Li
                 fun _ hw => (List.mem_map.mp hw).elim fun _ ⟨_, h'⟩ =>
                   h' ▸ hnormLe (isNormWord_subModVec (sortModAt_pos _ _) _ _ _)) (htM t)
 
-/-- `bmr16Reduction` is uniform strict oracle PPT whenever `ms`, `ks`, `hash`, and `B` are PPT. -/
-theorem isOraclePPT_bmr16Reduction {ms ks : ℕ → List ℕ}
+private theorem isOraclePPT_bmr16ReductionWord {ms ks : ℕ → List ℕ}
     {hash : List Bool → List Bool → List Bool} {σ : Type} {encσ : σ ↪ List Bool}
     (hms : ComputableInPolyTime ms encUnary (encList encUnary))
     (hks : ComputableInPolyTime ks encUnary (encList encUnary))
@@ -543,7 +568,7 @@ theorem isOraclePPT_bmr16Reduction {ms ks : ℕ → List ℕ}
       (encProd encBits encBits) encBits)
     {B : ℕ → BMRAdversary σ}
     (hB : TwoStage.IsPPT encUnit encBMRChallenge (encSilentOption encBMRView) encBool encσ B) :
-    IsOraclePPT encBool (bmr16Reduction ms ks hash B) := by
+    IsOraclePPT encBool (bmr16ReductionWord ms ks hash B) := by
   have _ := hB.choose
   have _ := hB.guess
   have _ := bmrReduceLoop_isOraclePPT hhash
@@ -552,208 +577,42 @@ theorem isOraclePPT_bmr16Reduction {ms ks : ℕ → List ℕ}
       (fun p => sampleInputLabels p.1.1 (ms p.1.1) (ks p.1.1) p.2.1.circuit.inputSorts) :=
     isPPTOn_sampleInputLabels (by realize_ppt) (hms.comp (by realize_ppt))
       (hks.comp (by realize_ppt)) (by realize_ppt)
-  realize_ppt [bmr16Reduction]
+  realize_ppt [bmr16ReductionWord]
 
-/-! ### Legality of the `codec`-adapted reduction -/
+/-! ### Codec round-trip and legality of the `codec`-adapted reduction -/
 
-private theorem mem_filterMap_getRight_projRowStep (hash : List Bool → List Bool → List Bool)
-    (k : ℕ) (ms ks : List ℕ) (ctx : ProjRowCtx) (hk : ctx.secParam = k) (hms : ctx.ms = ms)
-    (hks : ctx.ks = ks) (st : ProjRowState) (hx : st.x < sortModAt ms ctx.srcSort)
-    {reqs : List (ℕ ⊕ (BitString k × CCRInput (sortMod ms) (sortKeyLen ks)))}
-    {st' : ProjRowState}
-    (h : IsRun ((codec k ms ks).adapt (projRowStep hash ctx st)) reqs st') :
-    st'.x = st.x + 1 ∧
-      ∀ q ∈ reqs.filterMap Sum.getRight?,
-        q.1 = tweakAt k ctx.gateIdx ∧ q.2.a ≠ 0 ∧
-          q.2.source.val = ctx.srcSort ∧ q.2.target.val = ctx.tgtSort ∧
-          q.2.b.val = (ctx.projTable.getD ((q.2.a.val + ctx.val % sortModAt ms ctx.srcSort) %
-              sortModAt ms ctx.srcSort) 0 % sortModAt ms ctx.tgtSort +
-            (sortModAt ms ctx.tgtSort - ctx.projTable.getD (ctx.val % sortModAt ms ctx.srcSort) 0 %
-              sortModAt ms ctx.tgtSort)) % sortModAt ms ctx.tgtSort := by
-  subst hk hms hks
-  dsimp only [projRowStep] at h
-  split_ifs at h with hxv
-  · rw [OracleCodec.adapt_pure] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨rfl, fun _ hq => by simp at hq⟩
-  · simp only [OracleCodec.adapt_bind, OracleCodec.adapt_query, OracleCodec.adapt_pure,
-      map_eq_bind_pure_comp, Function.comp_def] at h
-    obtain ⟨r₁, raw, r₂, hqRun, hp₁, rfl⟩ := h.bind
-    obtain ⟨rfl, rfl⟩ := hp₁
-    obtain ⟨r₃, raw', r₄, hqRun', hp₂, rfl⟩ := hqRun.bind
-    obtain ⟨rfl, rfl⟩ := hp₂
-    refine ⟨rfl, fun q hq => ?_⟩
-    simp only [List.append_nil] at hq
-    unfold OracleCodec.functionOracle at hqRun'
-    cases hdec : (codec ctx.secParam ctx.ms ctx.ks).decodeQuery _ with
-    | none =>
-        rw [hdec] at hqRun'
-        obtain ⟨rfl, -⟩ := hqRun'
-        simp at hq
-    | some q₀ =>
-        rw [hdec] at hqRun'
-        obtain ⟨_, rest, rfl, ⟨rfl, -⟩⟩ := hqRun'
-        simp only [List.filterMap_cons, Sum.getRight?_inr, List.filterMap_nil, List.mem_singleton]
-          at hq
-        subst hq
-        have hEq := ((codec ctx.secParam ctx.ms ctx.ks).decodeQuery_eq_some_iff _ q).mp hdec
-        simp only [codec_encodeQuery, Prod.mk.injEq, true_and] at hEq
-        have hw := encWordCCRQuery.injective hEq
-        have ht : q.1 = tweakAt ctx.secParam ctx.gateIdx := by
-          have := congrArg WordCCRQuery.tweak hw
-          dsimp only [encodeCCRQueryWord] at this
-          rw [← BitString.ofList_ofFn q.1, this]
-          rfl
-        have hsrc : q.2.source.val = ctx.srcSort := congrArg WordCCRQuery.source hw
-        have htgt : q.2.target.val = ctx.tgtSort := congrArg WordCCRQuery.target hw
-        have ha : q.2.a.val =
-            (st.x + (sortModAt ctx.ms ctx.srcSort - ctx.val % sortModAt ctx.ms ctx.srcSort)) %
-              sortModAt ctx.ms ctx.srcSort := congrArg WordCCRQuery.a hw
-        have hb : q.2.b.val =
-            (ctx.projTable.getD st.x 0 % sortModAt ctx.ms ctx.tgtSort +
-              (sortModAt ctx.ms ctx.tgtSort -
-                ctx.projTable.getD (ctx.val % sortModAt ctx.ms ctx.srcSort) 0 %
-                  sortModAt ctx.ms ctx.tgtSort)) % sortModAt ctx.ms ctx.tgtSort :=
-          congrArg WordCCRQuery.b hw
-        have hm := sortModAt_pos ctx.ms ctx.srcSort
-        have hv : ctx.val % sortModAt ctx.ms ctx.srcSort < sortModAt ctx.ms ctx.srcSort :=
-          Nat.mod_lt _ hm
-        have hxRec : (q.2.a.val + ctx.val % sortModAt ctx.ms ctx.srcSort) %
-            sortModAt ctx.ms ctx.srcSort = st.x := by
-          rw [ha, Nat.mod_add_mod,
-            show st.x + (sortModAt ctx.ms ctx.srcSort - ctx.val % sortModAt ctx.ms ctx.srcSort) +
-              ctx.val % sortModAt ctx.ms ctx.srcSort = st.x + sortModAt ctx.ms ctx.srcSort by omega,
-            Nat.add_mod_right, Nat.mod_eq_of_lt hx]
-        have haNe : q.2.a ≠ 0 := fun h0 => hxv (by
-          rw [h0, ZMod.val_zero, zero_add, Nat.mod_eq_of_lt hv] at hxRec
-          exact hxRec.symm)
-        exact ⟨ht, haNe, hsrc, htgt, by rw [hxRec, hb]⟩
+private theorem decodeReplyWord_encodeReply (k : ℕ) (ms ks : List ℕ)
+    (q : BitString k × CCRInput (sortMod ms) (sortKeyLen ks))
+    (L : Label (sortMod ms) (sortKeyLen ks) q.2.target) :
+    decodeReplyWord k ms ks q ((codec k ms ks).encodeReply q L) = L := by
+  have htake : List.take ((sortKeyLenAt ks q.2.target.val + 1) *
+        (2 * sortModAt ms q.2.target.val + 1))
+      (encList encUnary (labelToWord ms ks L)) = encList encUnary (labelToWord ms ks L) :=
+    List.take_of_length_le (encList_unary_le_of_isNormWord
+      ⟨length_labelToWord ms ks L, fun _ hy => mem_labelToWord_lt ms ks L hy⟩)
+  dsimp only [decodeReplyWord]
+  rw [codec_encodeReply, htake, Decoder.decode_enc]
+  exact labelToWord_injective ms ks q.2.target
+    (labelToWord_wordToLabel ms ks q.2.target (length_labelToWord ms ks L)
+      fun _ hy => mem_labelToWord_lt ms ks L hy)
 
-private theorem mem_filterMap_getRight_projRowLoop (hash : List Bool → List Bool → List Bool)
-    (k : ℕ) (ms ks : List ℕ) (ctx : ProjRowCtx) (hk : ctx.secParam = k) (hms : ctx.ms = ms)
-    (hks : ctx.ks = ks) {reqs : List (ℕ ⊕ (BitString k × CCRInput (sortMod ms) (sortKeyLen ks)))}
-    {rows : List (List ℕ)}
-    (h : IsRun ((codec k ms ks).adapt (projRowLoop hash ctx)) reqs rows) :
-    (∀ q ∈ reqs.filterMap Sum.getRight?, q.1 = tweakAt k ctx.gateIdx ∧ q.2.a ≠ 0) ∧
-      ∀ q ∈ reqs.filterMap Sum.getRight?, ∀ q' ∈ reqs.filterMap Sum.getRight?,
-        ccrKey q = ccrKey q' → q = q' := by
-  have hiter : ∀ (n : ℕ) (hn : n ≤ sortModAt ms ctx.srcSort) (st : ProjRowState)
-      (hst : st.x + n ≤ sortModAt ms ctx.srcSort)
-      {r : List (ℕ ⊕ (BitString k × CCRInput (sortMod ms) (sortKeyLen ks)))} {st' : ProjRowState},
-      IsRun ((codec k ms ks).adapt (OracleComp.iterate n (projRowStep hash ctx) st)) r st' →
-      ∀ q ∈ r.filterMap Sum.getRight?,
-        q.1 = tweakAt k ctx.gateIdx ∧ q.2.a ≠ 0 ∧
-          q.2.source.val = ctx.srcSort ∧ q.2.target.val = ctx.tgtSort ∧
-          q.2.b.val = (ctx.projTable.getD ((q.2.a.val + ctx.val % sortModAt ms ctx.srcSort) %
-              sortModAt ms ctx.srcSort) 0 % sortModAt ms ctx.tgtSort +
-            (sortModAt ms ctx.tgtSort - ctx.projTable.getD (ctx.val % sortModAt ms ctx.srcSort) 0 %
-              sortModAt ms ctx.tgtSort)) % sortModAt ms ctx.tgtSort := by
-    intro n
-    induction n with
-    | zero =>
-        intro _ st _ r st' hr q hq
-        simp only [OracleComp.iterate_zero, OracleCodec.adapt_pure] at hr
-        obtain ⟨rfl, -⟩ := hr; simp at hq
-    | succ n ih =>
-        intro hn st hst r st' hr q hq
-        rw [OracleComp.iterate_succ_bind, OracleCodec.adapt_bind] at hr
-        obtain ⟨r₁, st₁, r₂, h₁, h₂, rfl⟩ := hr.bind
-        obtain ⟨hx₁, hq₁⟩ := mem_filterMap_getRight_projRowStep hash k ms ks ctx hk hms hks st
-          (by omega) h₁
-        simp only [List.filterMap_append, List.mem_append] at hq
-        exact hq.elim (hq₁ q) (ih (by omega) st₁ (by omega) h₂ q)
-  simp only [projRowLoop, OracleCodec.adapt_bind, OracleCodec.adapt_pure] at h
-  obtain ⟨st', hrun⟩ := isRun_bind_pure h
-  have hall := hiter (sortModAt ctx.ms ctx.srcSort) (by rw [hms]) ⟨0, []⟩ (by simp [hms]) hrun
-  refine ⟨fun q hq => ⟨(hall q hq).1, (hall q hq).2.1⟩, fun q hq q' hq' hkey => ?_⟩
-  have h1 := hall q hq
-  have h2 := hall q' hq'
-  rcases q with ⟨t, ⟨i, j, L, a, b⟩⟩
-  rcases q' with ⟨t', ⟨i', j', L', a', b'⟩⟩
-  dsimp only [ccrKey] at hkey
-  obtain ⟨rfl, hsig⟩ := Prod.mk.inj hkey
-  obtain ⟨rfl, hLa⟩ := Sigma.mk.inj hsig
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_heq hLa)
-  have hj : j = j' := Fin.ext (h1.2.2.2.1.trans h2.2.2.2.1.symm)
-  subst hj
-  have hb : b = b' := ZMod.val_injective _ (h1.2.2.2.2.trans h2.2.2.2.2.symm)
-  subst hb
-  rfl
-
-private theorem isLegal_bmrReduceGateStep_iter (hash : List Bool → List Bool → List Bool)
-    (k : ℕ) (ms ks : List ℕ) (ctx : BMRReduceCtx) (hk : ctx.secParam = k) (hms : ctx.ms = ms)
-    (hks : ctx.ks = ks) :
-    ∀ (n : ℕ) (st : BMRReduceState), st.gateIdx + n ≤ 2 ^ k →
-      ∀ {reqs : List (ℕ ⊕ (BitString k × CCRInput (sortMod ms) (sortKeyLen ks)))}
-        {st' : BMRReduceState},
-      IsRun ((codec k ms ks).adapt (OracleComp.iterate n (bmrReduceGateStep hash ctx) st))
-        reqs st' →
-      (∀ q ∈ reqs.filterMap Sum.getRight?,
-        q.2.a ≠ 0 ∧ ∃ m, st.gateIdx ≤ m ∧ m < st.gateIdx + n ∧ q.1 = tweakAt k m) ∧
-      ∀ q ∈ reqs.filterMap Sum.getRight?, ∀ q' ∈ reqs.filterMap Sum.getRight?,
-        ccrKey q = ccrKey q' → q = q' := by
-  intro n
-  induction n with
-  | zero =>
-      intro st _ reqs st' hr
-      simp only [OracleComp.iterate_zero, OracleCodec.adapt_pure] at hr
-      obtain ⟨rfl, -⟩ := hr; exact ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
-  | succ n ih =>
-      intro st hbound reqs st' hr
-      rw [OracleComp.iterate_succ_bind, OracleCodec.adapt_bind] at hr
-      obtain ⟨r₁, st₁, r₂, h₁, h₂, rfl⟩ := hr.bind
-      cases hrem : st.remGates with
-      | nil =>
-          simp only [bmrReduceGateStep, hrem, List.isEmpty_nil, ↓reduceIte,
-            OracleCodec.adapt_pure] at h₁
-          obtain ⟨rfl, hst⟩ := h₁; cases hst
-          obtain ⟨hA, hB⟩ := ih st (by omega) h₂
-          refine ⟨fun q hq => ?_, hB⟩
-          obtain ⟨ha, m, hm1, hm2, ht⟩ := hA q hq
-          exact ⟨ha, m, hm1, by omega, ht⟩
-      | cons g gs =>
-          have hPure {st₁ : BMRReduceState} (hgi : st₁.gateIdx = st.gateIdx + 1)
-              (h₂' : IsRun ((codec k ms ks).adapt
-                (OracleComp.iterate n (bmrReduceGateStep hash ctx) st₁)) r₂ st') :
-              (∀ q ∈ ([] ++ r₂).filterMap Sum.getRight?,
-                q.2.a ≠ 0 ∧ ∃ m, st.gateIdx ≤ m ∧ m < st.gateIdx + (n + 1) ∧ q.1 = tweakAt k m) ∧
-              ∀ q ∈ ([] ++ r₂).filterMap Sum.getRight?, ∀ q' ∈ ([] ++ r₂).filterMap Sum.getRight?,
-                ccrKey q = ccrKey q' → q = q' := by
-            obtain ⟨hA, hB⟩ := ih st₁ (by omega) h₂'
-            refine ⟨fun q hq => ?_, hB⟩
-            obtain ⟨ha, m, hm1, hm2, ht⟩ := hA q hq
-            exact ⟨ha, m, by omega, by omega, ht⟩
-          simp only [bmrReduceGateStep, hrem, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-            List.headD_cons, List.tail_cons] at h₁
-          split_ifs at h₁
-          · rw [OracleCodec.adapt_pure] at h₁; obtain ⟨rfl, rfl⟩ := h₁; exact hPure rfl h₂
-          · rw [OracleCodec.adapt_pure] at h₁; obtain ⟨rfl, rfl⟩ := h₁; exact hPure rfl h₂
-          · simp only [OracleCodec.adapt_bind, OracleCodec.adapt_pure] at h₁
-            obtain ⟨r₁', rows, r₁'', hrows, ⟨rfl, rfl⟩, rfl⟩ := h₁.bind
-            simp only [List.append_nil]
-            obtain ⟨hP1, hP2⟩ := mem_filterMap_getRight_projRowLoop hash k ms ks _ hk hms hks hrows
-            obtain ⟨hA, hB⟩ := ih _ (by dsimp only; omega) h₂
-            dsimp only at hA
-            have hsep (q) (hq : q ∈ r₁'.filterMap Sum.getRight?)
-                (q') (hq' : q' ∈ r₂.filterMap Sum.getRight?) (heq : q.1 = q'.1) : False := by
-              obtain ⟨-, m, hm1, hm2, ht2⟩ := hA q' hq'
-              have hEq := injOn_tweakAt k (2 ^ k) le_rfl (by simp only [Set.mem_Iio]; omega)
-                (by simp only [Set.mem_Iio]; omega) ((hP1 q hq).1.symm.trans (heq.trans ht2))
-              dsimp only at hEq
-              omega
-            refine ⟨fun q hq => ?_, fun q hq q' hq' hkey => ?_⟩
-            · simp only [List.filterMap_append, List.mem_append] at hq
-              rcases hq with hq | hq
-              · exact ⟨(hP1 q hq).2, st.gateIdx, le_rfl, by omega, (hP1 q hq).1⟩
-              · obtain ⟨ha, m, hm1, hm2, ht⟩ := hA q hq
-                exact ⟨ha, m, by omega, by omega, ht⟩
-            · simp only [List.filterMap_append, List.mem_append] at hq hq'
-              have htEq : q.1 = q'.1 := (Prod.mk.inj hkey).1
-              rcases hq with hq | hq <;> rcases hq' with hq' | hq'
-              · exact hP2 q hq q' hq' hkey
-              · exact False.elim (hsep q hq q' hq' htEq)
-              · exact False.elim (hsep q' hq' q hq htEq.symm)
-              · exact hB q hq q' hq' hkey
+private theorem adapt_simulate_bmr {α : Type} (k : ℕ) (ms ks : List ℕ)
+    (prog : ProbOracleComp (ccrSpec (BitString k) (sortMod ms) (sortKeyLen ks)) α) :
+    (codec k ms ks).adapt (ProbOracleComp.simulate
+        (fun q => decodeReplyWord k ms ks q <$>
+          ProbOracleComp.query ((codec k ms ks).encodeQuery q))
+        prog) = prog := by
+  rw [OracleCodec.adapt, ProbOracleComp.simulate_simulate]
+  have h : (fun q => ProbOracleComp.simulate ((codec k ms ks).functionOracle ProbOracleComp.query)
+      (decodeReplyWord k ms ks q <$> ProbOracleComp.query ((codec k ms ks).encodeQuery q))) =
+      ProbOracleComp.query := by
+    funext q
+    rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+      (codec k ms ks).functionOracle_encodeQuery, ← LawfulFunctor.comp_map]
+    have hid : decodeReplyWord k ms ks q ∘ (codec k ms ks).encodeReply q = id :=
+      funext fun L => decodeReplyWord_encodeReply k ms ks q L
+    rw [hid, id_map]
+  rw [h, ProbOracleComp.simulate_query_self]
 
 /-- The `codec`-adapted `bmr16Reduction` is legal on every execution path. -/
 theorem isLegal_bmr16Reduction (ms ks : ℕ → List ℕ)
@@ -766,132 +625,173 @@ theorem isLegal_bmr16Reduction (ms ks : ℕ → List ℕ)
   rw [List.filterMap_append, filterMap_getRight_of_isRun_sample _ h₁, List.nil_append]
   dsimp only at h₂
   split_ifs at h₂ with hadm
-  · have hlt : ch.circuit.gates.length < 2 ^ k := by
-      simp only [admissibleBMR, admissibleCircuit, Bool.and_eq_true, decide_eq_true_eq] at hadm
-      exact hadm.1.1.2
-    simp only [OracleCodec.adapt_bind, OracleCodec.adapt_sample] at h₂
-    obtain ⟨rA, A, r₃, hA, h₃, rfl⟩ := h₂.bind
-    obtain ⟨rL, V, rG, hL, hG, rfl⟩ := h₃.bind
-    rw [List.filterMap_append, List.filterMap_append, filterMap_getRight_of_isRun_sample _ hA,
-      filterMap_getRight_of_isRun_sample _ hG, List.nil_append, List.append_nil]
-    simp only [bmrReduceLoop, OracleCodec.adapt_bind, OracleCodec.adapt_pure] at hL
-    obtain ⟨st', hiter⟩ := isRun_bind_pure hL
-    obtain ⟨h1, h2⟩ := isLegal_bmrReduceGateStep_iter hash k (ms k) (ks k) ⟨k, ms k, ks k, ch⟩
-      rfl rfl rfl ch.circuit.gates.length _ (by simp; omega) hiter
-    exact ⟨fun q hq => (h1 q hq).1, h2⟩
+  · rw [adapt_simulate_bmr] at h₂
+    exact BMR16.reduction_isLegal _ _ _ _ _
+      (injOn_tweakAt_toTypedChallenge k (ms k) ch hadm) _ r₂ b h₂
   · rw [OracleCodec.adapt_sample] at h₂
     rw [filterMap_getRight_of_isRun_sample _ h₂]
     exact ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
 
-/-! ### Exact `PMF` law equality with `BMR16.reduction` for every deterministic oracle -/
+/-! ### Stateful correspondence and `IsOraclePPT` transfer -/
 
-private theorem addModVec_labelToWord_zero (ms ks : List ℕ) {j : Fin ms.length}
-    (L : Label (sortMod ms) (sortKeyLen ks) j) :
-    addModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
-      (labelToWord ms ks L) (zeroModVec (sortKeyLenAt ks j.val)) = labelToWord ms ks L := by
-  rw [← labelToWord_zero ms ks j, ← labelToWord_add, add_zero]
+private theorem addModVec_zeroModVec_eq_labelToWord (ms ks : List ℕ) (j : Fin ms.length)
+    (w : List ℕ) :
+    addModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val) w
+        (zeroModVec (sortKeyLenAt ks j.val)) =
+      labelToWord ms ks (wordToLabel ms ks j w) := by
+  refine List.ext_getElem (by simp [addModVec]) fun r hr1 _ => ?_
+  have hr : r < sortKeyLenAt ks j.val + 1 := by simpa [addModVec] using hr1
+  have hz : (zeroModVec (sortKeyLenAt ks j.val)).getD r 0 = 0 := by
+    simp [zeroModVec, List.getD_eq_getElem?_getD, hr]
+  simp only [addModVec, List.getElem_map, List.getElem_range, hz, Nat.add_zero]
+  by_cases hlt : r < sortKeyLenAt ks j.val
+  · simp [labelToWord, wordToLabel, List.getElem_append_left, hlt, ZMod.val_natCast]
+  · have heq : r = sortKeyLenAt ks j.val := by omega
+    subst heq
+    simp [labelToWord, wordToLabel, List.getElem_append_right, ZMod.val_natCast]
 
-private theorem eval_run_projRowLoop (hash : List Bool → List Bool → List Bool)
-    (k : ℕ) (ms ks : List ℕ)
-    (O : (q : BitString k × CCRInput (sortMod ms) (sortKeyLen ks)) →
-      Label (sortMod ms) (sortKeyLen ks) q.2.target)
+private theorem runWith_projRowLoop {State β : Type} (hash : List Bool → List Bool → List Bool)
+    (k : ℕ) (ms ks : List ℕ) (oracle : Unit × List Bool → StateT State PMF (List Bool))
     (gateIdx : ℕ) {i j : Fin ms.length} (W : Label (sortMod ms) (sortKeyLen ks) i)
-    (v : ZMod (sortMod ms i)) (projTable : List ℕ) :
+    (v : ZMod (sortMod ms i)) (projTable : List ℕ) (s : State)
+    (cont : List (List ℕ) × State → PMF β)
+    (cont' : (ZMod (sortMod ms i) → Label (sortMod ms) (sortKeyLen ks) j) × State → PMF β)
+    (hcont : ∀ u s', cont (List.ofFn (fun x : Fin (sortModAt ms i.val) =>
+        labelToWord ms ks (u (x.val : ZMod (sortMod ms i)))), s') = cont' (u, s')) :
     let φ : Projection (sortMod ms) i j := fun x => (projTable.getD x.val 0 : ZMod (sortMod ms j))
-    ProbComp.eval (((codec k ms ks).adapt
+    (ProbOracleComp.runWith oracle
         (projRowLoop hash ⟨k, ms, ks, gateIdx, i.val, j.val, labelToWord ms ks W, v.val,
-          projTable⟩)).run (fun q => pure (O q))) =
-      PMF.pure (List.ofFn fun x : Fin (sortModAt ms i.val) =>
-        labelToWord ms ks (rowsWith O (hashAt hash k ms ks) (tweakAt k gateIdx) W v φ
-          (x.val : ZMod (sortMod ms i)))) := by
+          projTable⟩) s).bind cont =
+      (ProbOracleComp.runWith
+        (fun q s' => (oracle ((codec k ms ks).encodeQuery q) s').map fun p =>
+          (decodeReplyWord k ms ks q p.1, p.2))
+        (queryRows (hashAt hash k ms ks) (tweakAt k gateIdx) W v φ
+          ((List.range (sortModAt ms i.val)).map Nat.cast)) s).bind cont' := by
   intro φ
-  let f (x : ℕ) : List ℕ :=
-    labelToWord ms ks (rowsWith O (hashAt hash k ms ks) (tweakAt k gateIdx) W v φ
-      (x : ZMod (sortMod ms i)))
-  have hstep (x : ℕ) (hx : x < sortModAt ms i.val) (acc : List (List ℕ)) :
-      ProbComp.eval (((codec k ms ks).adapt
+  have hiter : ∀ (n start : ℕ) (acc : List (List ℕ)) (s0 : State)
+      (k1 : ProjRowState × State → PMF β)
+      (k2 : (ZMod (sortMod ms i) → Label (sortMod ms) (sortKeyLen ks) j) × State → PMF β),
+      start + n ≤ sortModAt ms i.val →
+      (∀ (rowsRev : List (List ℕ)) (u : ZMod (sortMod ms i) → Label (sortMod ms) (sortKeyLen ks) j)
+          (s' : State),
+        rowsRev.reverse = acc.reverse ++ List.ofFn (fun r : Fin n =>
+          labelToWord ms ks (u ((start + r.val : ℕ) : ZMod (sortMod ms i)))) →
+        k1 (⟨start + n, rowsRev⟩, s') = k2 (u, s')) →
+      (ProbOracleComp.runWith oracle (OracleComp.iterate n
           (projRowStep hash ⟨k, ms, ks, gateIdx, i.val, j.val, labelToWord ms ks W, v.val,
-            projTable⟩ ⟨x, acc⟩)).run (fun q => pure (O q))) =
-        PMF.pure ⟨x + 1, f x :: acc⟩ := by
-    have hxCast : ((x : ZMod (sortMod ms i)) = v) ↔ x = v.val :=
-      ⟨fun h => by rw [← h, ZMod.val_natCast_of_lt hx], fun h => h ▸ ZMod.natCast_zmod_val v⟩
-    dsimp only [projRowStep]
-    rw [Nat.mod_eq_of_lt v.val_lt]
-    split_ifs with hxv
-    · simp only [OracleCodec.adapt_pure, ProbOracleComp.run_pure, ProbComp.eval_pure,
-        f, rowsWith, ite_eq_left (hxCast.mpr hxv), labelToWord_hashAt, ofFn_tweakAt]
-    · let q : BitString k × CCRInput (sortMod ms) (sortKeyLen ks) :=
-        (tweakAt k gateIdx,
-          { source := i, target := j, label := W,
-            a := (x : ZMod (sortMod ms i)) - v, b := φ (x : ZMod (sortMod ms i)) - φ v })
-      have haVal : q.2.a.val = (x + (sortModAt ms i.val - v.val)) % sortModAt ms i.val := by
-        have hcast : (((x + (sortModAt ms i.val - v.val)) % sortModAt ms i.val : ℕ) :
-            ZMod (sortMod ms i)) = (x : ZMod (sortMod ms i)) - v := by
-          rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub v.val_lt.le, ZMod.natCast_self,
-            zero_sub, ZMod.natCast_zmod_val, sub_eq_add_neg]
-        change ((x : ZMod (sortMod ms i)) - v).val = _
-        rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms i.val))]
-      have hbVal : q.2.b.val =
-          (projTable.getD x 0 % sortModAt ms j.val +
-            (sortModAt ms j.val - projTable.getD v.val 0 % sortModAt ms j.val)) %
-              sortModAt ms j.val := by
-        have hcast : (((projTable.getD x 0 % sortModAt ms j.val +
-            (sortModAt ms j.val - projTable.getD v.val 0 % sortModAt ms j.val)) %
-              sortModAt ms j.val : ℕ) : ZMod (sortMod ms j)) =
-            φ (x : ZMod (sortMod ms i)) - φ v := by
-          simp only [φ, ZMod.val_natCast_of_lt hx, ZMod.natCast_mod, Nat.cast_add,
-            ZMod.natCast_sub_mod_eq_neg, sub_eq_add_neg]
-        change (φ (x : ZMod (sortMod ms i)) - φ v).val = _
-        rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms j.val))]
-      have hqWord : ((), encWordCCRQuery
-          ⟨BitString.lowBits k gateIdx, i.val, j.val, labelToWord ms ks W,
-            (x + (sortModAt ms i.val - v.val)) % sortModAt ms i.val,
-            (projTable.getD x 0 % sortModAt ms j.val +
-              (sortModAt ms j.val - projTable.getD v.val 0 % sortModAt ms j.val)) %
-                sortModAt ms j.val⟩) = (codec k ms ks).encodeQuery q := by
-        simp only [codec_encodeQuery, encodeCCRQueryWord, ofFn_tweakAt, haVal, hbVal, q]
-      have htake : List.take ((sortKeyLenAt ks j.val + 1) * (2 * sortModAt ms j.val + 1))
-          (encList encUnary (labelToWord ms ks (O q))) =
-          encList encUnary (labelToWord ms ks (O q)) :=
-        List.take_of_length_le (encList_unary_le_of_isNormWord
-          ⟨length_labelToWord ms ks (O q), fun _ hy => mem_labelToWord_lt ms ks (O q) hy⟩)
-      rw [OracleCodec.run_adapt]
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
-        ProbOracleComp.run_pure, hqWord, OracleCodec.functionOracle_encodeQuery, codec_encodeReply,
-        map_pure, pure_bind, htake, Decoder.decode_enc, addModVec_labelToWord_zero,
-        ProbComp.eval_pure, f, rowsWith, ite_eq_right (mt hxCast.mp hxv), q]
-  have hiter : ∀ (n start : ℕ) (acc : List (List ℕ)), start + n ≤ sortModAt ms i.val →
-      ProbComp.eval (((codec k ms ks).adapt (OracleComp.iterate n
-          (projRowStep hash ⟨k, ms, ks, gateIdx, i.val, j.val, labelToWord ms ks W, v.val,
-            projTable⟩) ⟨start, acc⟩)).run (fun q => pure (O q))) =
-        PMF.pure ⟨start + n, ((List.range n).map fun r => f (start + r)).reverse ++ acc⟩ := by
+            projTable⟩) ⟨start, acc⟩) s0).bind k1 =
+        (ProbOracleComp.runWith
+          (fun q s' => (oracle ((codec k ms ks).encodeQuery q) s').map fun p =>
+            (decodeReplyWord k ms ks q p.1, p.2))
+          (queryRows (hashAt hash k ms ks) (tweakAt k gateIdx) W v φ
+            ((List.range n).map fun r => ((start + r : ℕ) : ZMod (sortMod ms i)))) s0).bind k2 := by
     intro n
     induction n with
     | zero =>
-        intro start acc _
-        simp [OracleComp.iterate_zero, OracleCodec.adapt_pure, ProbOracleComp.run_pure,
-          ProbComp.eval_pure]
+      intro start acc s0 k1 k2 _ hk
+      simp only [OracleComp.iterate_zero, List.range_zero, List.map_nil, queryRows,
+        ProbOracleComp.runWith_pure, PMF.pure_bind]
+      exact hk acc 0 s0 (by simp)
     | succ n ih =>
-        intro start acc hn
-        rw [OracleComp.iterate_succ_bind, OracleCodec.adapt_bind, ProbOracleComp.run_bind,
-          ProbComp.eval_bind, hstep start (by omega) acc, PMF.pure_bind,
-          ih (start + 1) (f start :: acc) (by omega)]
-        refine congrArg PMF.pure ?_
-        have h1 : start + 1 + n = start + (n + 1) := by omega
-        have h2 : ((List.range n).map fun r => f (start + 1 + r)).reverse ++ f start :: acc =
-            ((List.range (n + 1)).map fun r => f (start + r)).reverse ++ acc := by
-          rw [List.range_succ_eq_map, List.map_cons, List.reverse_cons, List.append_assoc,
-            List.singleton_append, List.map_map]
-          simp only [Nat.add_zero]
-          congr 2
-          exact List.map_congr_left fun r _ => congrArg f (by omega)
-        rw [h1, h2]
-  simp only [projRowLoop, OracleCodec.adapt_bind, OracleCodec.adapt_pure, ProbOracleComp.run_bind,
-    ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [hiter (sortModAt ms i.val) 0 [] (by omega), PMF.pure_bind]
-  refine congrArg PMF.pure ?_
-  rw [List.append_nil, List.reverse_reverse]
-  exact List.ext_getElem (by simp) fun idx hi _ => by simp [f]
+      intro start acc s0 k1 k2 hn hk
+      have hxs : ((List.range (n + 1)).map fun r => ((start + r : ℕ) : ZMod (sortMod ms i))) =
+          ((start : ℕ) : ZMod (sortMod ms i)) ::
+            ((List.range n).map fun r => ((start + 1 + r : ℕ) : ZMod (sortMod ms i))) := by
+        rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+        refine congrArg₂ List.cons (by simp) (List.map_congr_left fun r _ => ?_)
+        simp only [Function.comp_apply]
+        congr 1; omega
+      have hstart_lt : start < sortModAt ms i.val := by omega
+      have hxCast : ((start : ZMod (sortMod ms i)) = v) ↔ start = v.val :=
+        ⟨fun h => by rw [← h, ZMod.val_natCast_of_lt hstart_lt],
+          fun h => h ▸ ZMod.natCast_zmod_val v⟩
+      have hstepCont (a : Label (sortMod ms) (sortKeyLen ks) j) (s1 : State) :
+          (ProbOracleComp.runWith oracle (OracleComp.iterate n
+              (projRowStep hash ⟨k, ms, ks, gateIdx, i.val, j.val, labelToWord ms ks W, v.val,
+                projTable⟩) ⟨start + 1, labelToWord ms ks a :: acc⟩) s1).bind k1 =
+            (ProbOracleComp.runWith
+              (fun q s' => (oracle ((codec k ms ks).encodeQuery q) s').map fun p =>
+                (decodeReplyWord k ms ks q p.1, p.2))
+              (queryRows (hashAt hash k ms ks) (tweakAt k gateIdx) W v φ
+                ((List.range n).map fun r => ((start + 1 + r : ℕ) : ZMod (sortMod ms i)))) s1).bind
+              (fun p => k2 (Function.update p.1 ((start : ℕ) : ZMod (sortMod ms i)) a, p.2)) := by
+        refine ih (start + 1) (labelToWord ms ks a :: acc) s1 k1 _ (by omega)
+          fun rowsRev u s' hrev => ?_
+        have hlen : start + 1 + n = start + (n + 1) := by omega
+        rw [hlen]
+        refine hk rowsRev (Function.update u ((start : ℕ) : ZMod (sortMod ms i)) a) s' ?_
+        rw [hrev, List.reverse_cons, List.append_assoc, List.singleton_append]
+        congr 1
+        refine List.ext_getElem (by simp) fun r hr _ => ?_
+        cases r with
+        | zero => simp [Function.update]
+        | succ r =>
+          have hr' : r < n := by simpa using hr
+          have hsr_lt : start + (r + 1) < sortMod ms i := by change _ < sortModAt ms i.val; omega
+          have hne : ((start + (r + 1) : ℕ) : ZMod (sortMod ms i)) ≠
+              ((start : ℕ) : ZMod (sortMod ms i)) := fun heq => by
+            have h1 := congrArg ZMod.val heq
+            rw [ZMod.val_natCast_of_lt hsr_lt, ZMod.val_natCast_of_lt hstart_lt] at h1
+            omega
+          simp only [List.getElem_cons_succ, List.getElem_ofFn, Function.update_of_ne hne]
+          congr 3; omega
+      rw [OracleComp.iterate_succ_bind, ProbOracleComp.runWith_bind, PMF.bind_bind, hxs, queryRows]
+      dsimp only [projRowStep]
+      rw [Nat.mod_eq_of_lt v.val_lt]
+      by_cases hxv : start = v.val
+      · rw [ite_eq_left hxv, ite_eq_left (hxCast.mpr hxv)]
+        simp only [ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind, PMF.pure_bind,
+          PMF.bind_bind]
+        rw [← ofFn_tweakAt k gateIdx, ← labelToWord_hashAt hash k ms ks (tweakAt k gateIdx) i W j]
+        exact hstepCont (hashAt hash k ms ks (tweakAt k gateIdx) i W j) s0
+      · have hne : ((start : ZMod (sortMod ms i)) ≠ v) := mt hxCast.mp hxv
+        let q : BitString k × CCRInput (sortMod ms) (sortKeyLen ks) :=
+          (tweakAt k gateIdx,
+            { source := i, target := j, label := W,
+              a := (start : ZMod (sortMod ms i)) - v, b := φ (start : ZMod (sortMod ms i)) - φ v })
+        have haVal : q.2.a.val =
+            (start + (sortModAt ms i.val - v.val)) % sortModAt ms i.val := by
+          have hcast : (((start + (sortModAt ms i.val - v.val)) % sortModAt ms i.val : ℕ) :
+              ZMod (sortMod ms i)) = (start : ZMod (sortMod ms i)) - v := by
+            rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub v.val_lt.le, ZMod.natCast_self,
+              zero_sub, ZMod.natCast_zmod_val, sub_eq_add_neg]
+          change ((start : ZMod (sortMod ms i)) - v).val = _
+          rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms i.val))]
+        have hbVal : q.2.b.val =
+            (projTable.getD start 0 % sortModAt ms j.val +
+              (sortModAt ms j.val - projTable.getD v.val 0 % sortModAt ms j.val)) %
+                sortModAt ms j.val := by
+          have hcast : (((projTable.getD start 0 % sortModAt ms j.val +
+              (sortModAt ms j.val - projTable.getD v.val 0 % sortModAt ms j.val)) %
+                sortModAt ms j.val : ℕ) : ZMod (sortMod ms j)) =
+              φ (start : ZMod (sortMod ms i)) - φ v := by
+            simp only [φ, ZMod.val_natCast_of_lt hstart_lt, ZMod.natCast_mod, Nat.cast_add,
+              ZMod.natCast_sub_mod_eq_neg, sub_eq_add_neg]
+          change (φ (start : ZMod (sortMod ms i)) - φ v).val = _
+          rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms j.val))]
+        have hqWord : ((), encWordCCRQuery
+            ⟨BitString.lowBits k gateIdx, i.val, j.val, labelToWord ms ks W,
+              (start + (sortModAt ms i.val - v.val)) % sortModAt ms i.val,
+              (projTable.getD start 0 % sortModAt ms j.val +
+                (sortModAt ms j.val - projTable.getD v.val 0 % sortModAt ms j.val)) %
+                  sortModAt ms j.val⟩) = (codec k ms ks).encodeQuery q := by
+          simp only [codec_encodeQuery, encodeCCRQueryWord, ofFn_tweakAt, haVal, hbVal, q]
+        rw [ite_eq_right hxv, ite_eq_right hne]
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+          ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, hqWord, pmf_norm]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, s1⟩ _ => ?_
+        simp only [Prod.map_apply, id_eq, addModVec_zeroModVec_eq_labelToWord]
+        exact hstepCont (decodeReplyWord k ms ks q raw) s1
+  simp only [projRowLoop, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.bind_bind,
+    PMF.pure_bind]
+  have hxs0 : ((List.range (sortModAt ms i.val)).map (Nat.cast : ℕ → ZMod (sortMod ms i))) =
+      ((List.range (sortModAt ms i.val)).map fun r => ((0 + r : ℕ) : ZMod (sortMod ms i))) := by
+    simp
+  rw [hxs0]
+  exact hiter (sortModAt ms i.val) 0 [] s _ _ (by omega) fun rowsRev u s' hrev => by
+    simp only [List.reverse_nil, List.nil_append, Nat.zero_add] at hrev
+    rw [hrev]
+    exact hcont u s'
 
 private theorem finishProjGate_eq (ms ks : List ℕ) {i j : Fin ms.length}
     (u : ZMod (sortMod ms i) → Label (sortMod ms) (sortKeyLen ks) j)
@@ -933,128 +833,194 @@ private theorem finishProjGate_eq (ms ks : List ℕ) {i j : Fin ms.length}
   simp only [projTableToWord, List.getElem_map, List.getElem_range, hrlt, ↓reduceDIte, hidx, hget,
     ← labelToWord_sub, G, reduceRows]
 
-private theorem eval_run_bmrReduceGateStep_buildGates (hash : List Bool → List Bool → List Bool)
-    (k : ℕ) (ms ks : List ℕ)
-    (O : (q : BitString k × CCRInput (sortMod ms) (sortKeyLen ks)) →
-      Label (sortMod ms) (sortKeyLen ks) q.2.target)
-    (ch : BMRChallenge) :
+private theorem runWith_bmrReduceGateStep_buildGates {State : Type}
+    (hash : List Bool → List Bool → List Bool) (k : ℕ) (ms ks : List ℕ)
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (ch : BMRChallenge) :
     ∀ (gs : List WordBMRGate) (gateIdx : ℕ) (Γ : List (Fin ms.length)) (outs : List ℕ)
       (hadm : (gs.foldl (admissibleGateStep ms) (true, sortsOf Γ)).1 = true)
       (houts : outs.all (fun r =>
         decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf Γ)).2.length)) = true)
       (A : Env (Label (sortMod ms) (sortKeyLen ks)) Γ)
-      (V : Env (Residue (sortMod ms)) Γ) (tablesRev : List (List (List ℕ))),
-      let built := buildGates ms gs Γ outs hadm houts
-      let R := reduceWith O (hashAt hash k ms ks) (tweakAt k) gateIdx built.2 A V
-      ∃ stF : BMRReduceState,
-        ProbComp.eval (((codec k ms ks).adapt
-            (OracleComp.iterate gs.length (bmrReduceGateStep hash ⟨k, ms, ks, ch⟩)
-              ⟨gateIdx, gs, sortsOf Γ, envResiduesToWord ms V, envLabelsToWord ms ks A,
-                tablesRev⟩)).run (fun q => pure (O q))) =
-          PMF.pure stF ∧
-        stF.tablesRev.reverse = tablesRev.reverse ++ tablesToWord ms ks built.2 R.1 ∧
-        (outs.map fun r => stF.sorts.getD r 0) = sortsOf built.1 ∧
-        (outs.map fun r => stF.labels.getD r []) = envLabelsToWord ms ks R.2 ∧
-        (outs.map fun r => stF.vals.getD r 0) = envResiduesToWord ms (built.2.eval V) := by
+      (V : Env (Residue (sortMod ms)) Γ) (tablesRev : List (List (List ℕ))) (s : State),
+      (ProbOracleComp.runWith oracle
+          (OracleComp.iterate gs.length (bmrReduceGateStep hash ⟨k, ms, ks, ch⟩)
+            ⟨gateIdx, gs, sortsOf Γ, envResiduesToWord ms V, envLabelsToWord ms ks A,
+              tablesRev⟩) s).map
+        (fun p => (p.1.tablesRev.reverse, outs.map (p.1.sorts.getD · 0),
+          outs.map (p.1.labels.getD · []), outs.map (p.1.vals.getD · 0), p.2)) =
+        (ProbOracleComp.runWith
+          (fun q s' => (oracle ((codec k ms ks).encodeQuery q) s').map fun p =>
+            (decodeReplyWord k ms ks q p.1, p.2))
+          (reduceM (hashAt hash k ms ks) (tweakAt k) gateIdx
+            (buildGates ms gs Γ outs hadm houts).2 A V) s).map
+        (fun p =>
+          (tablesRev.reverse ++ tablesToWord ms ks (buildGates ms gs Γ outs hadm houts).2 p.1.1,
+           sortsOf (buildGates ms gs Γ outs hadm houts).1,
+           envLabelsToWord ms ks p.1.2,
+           envResiduesToWord ms ((buildGates ms gs Γ outs hadm houts).2.eval V), p.2)) := by
   intro gs
   induction gs with
   | nil =>
-      intro gateIdx Γ outs _ _ A V tablesRev
-      exact ⟨⟨gateIdx, [], sortsOf Γ, envResiduesToWord ms V, envLabelsToWord ms ks A, tablesRev⟩,
-        by simp [OracleComp.iterate_zero, OracleCodec.adapt_pure, ProbOracleComp.run_pure,
-          ProbComp.eval_pure],
-        by simp [buildGates, tablesToWord],
-        (sortsOf_buildOuts Γ outs _).symm,
-        (envLabelsToWord_gather_buildOuts ms ks A outs _).symm,
-        (envResiduesToWord_gather_buildOuts ms V outs _).symm⟩
+    intro gateIdx Γ outs _ _ A V tablesRev s
+    simp only [List.length_nil, OracleComp.iterate_zero, buildGates, reduceM,
+      ProbOracleComp.runWith_pure, PMF.pure_map, tablesToWord, List.append_nil,
+      MixedModulusCircuit.eval, sortsOf_buildOuts, envLabelsToWord_gather_buildOuts,
+      envResiduesToWord_gather_buildOuts]
   | cons g gs ih =>
-      intro gateIdx Γ outs hadm houts A V tablesRev
-      have hg := admissibleGate_of_foldl_cons ms Γ g gs hadm
-      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleCodec.adapt_bind,
-        ProbOracleComp.run_bind, ProbComp.eval_bind]
-      dsimp only
-      rw [buildGates]
-      by_cases h0 : g.kind = 0
-      · have hgi := admissibleGate_add_parts ms Γ g hg h0
-        rw [dite_eq_left h0]
-        let i : Fin ms.length := ⟨g.targetSort, hgi.1⟩
+    intro gateIdx Γ outs hadm houts A V tablesRev s
+    have hg := admissibleGate_of_foldl_cons ms Γ g gs hadm
+    rw [List.length_cons, OracleComp.iterate_succ_bind, ProbOracleComp.runWith_bind, PMF.map_bind]
+    dsimp only [buildGates]
+    by_cases h0 : g.kind = 0
+    · have hgi := admissibleGate_add_parts ms Γ g hg h0
+      rw [dite_eq_left h0]
+      let i : Fin ms.length := ⟨g.targetSort, hgi.1⟩
+      have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (i :: Γ) := by
+        simp [stepGateSorts, gateOutSort, h0, sortsOf, i]
+      have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
+          ((buildAddArgs Γ i g.args hgi.2).map V.get).sum.val := by
+        simp only [evalGateVal, h0, ↓reduceIte]
+        exact (sum_map_buildAddArgs_vals ms V i g.args hgi.2).symm
+      have hlbl : sumModVec (sortModAt ms g.targetSort) (sortKeyLenAt ks g.targetSort)
+          (g.args.map fun r => (envLabelsToWord ms ks A).getD r []) =
+          labelToWord ms ks ((buildAddArgs Γ i g.args hgi.2).map A.get).sum := by
+        rw [labelToWord_sum, map_labelToWord_buildAddArgs]
+      simp only [bmrReduceGateStep, List.isEmpty_cons, Bool.false_eq_true, List.headD_cons,
+        List.tail_cons, h0, ↓reduceIte, ProbOracleComp.runWith_pure, hstepSorts, hval, hlbl,
+        PMF.pure_bind, reduceM, tablesToWord, MixedModulusCircuit.eval]
+      exact ih (gateIdx + 1) (i :: Γ) outs _ _
+        (Env.cons ((buildAddArgs Γ i g.args hgi.2).map A.get).sum A)
+        (Env.cons ((buildAddArgs Γ i g.args hgi.2).map V.get).sum V) tablesRev s
+    · rw [dite_eq_right h0]
+      by_cases h1 : g.kind = 1
+      · obtain ⟨harg, hcoeff⟩ := admissibleGate_mul_parts ms Γ g hg h1
+        rw [dite_eq_left h1]
+        let i : Fin ms.length := Γ[g.arg]
         have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (i :: Γ) := by
-          simp [stepGateSorts, gateOutSort, h0, sortsOf, i]
+          simp only [stepGateSorts, gateOutSort, h1, ↓reduceIte, sortsOf_getD Γ g.arg harg]; rfl
         have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
-            ((buildAddArgs Γ i g.args hgi.2).map V.get).sum.val := by
-          simp only [evalGateVal, h0, ↓reduceIte]
-          exact (sum_map_buildAddArgs_vals ms V i g.args hgi.2).symm
-        have hlbl : sumModVec (sortModAt ms g.targetSort) (sortKeyLenAt ks g.targetSort)
-            (g.args.map fun r => (envLabelsToWord ms ks A).getD r []) =
-            labelToWord ms ks ((buildAddArgs Γ i g.args hgi.2).map A.get).sum := by
-          rw [labelToWord_sum, map_labelToWord_buildAddArgs]
+            ((g.coeff : ZMod (sortMod ms i)) * V.get (refOfNat Γ g.arg harg)).val := by
+          simp only [evalGateVal, h1, one_ne_zero, ↓reduceIte, sortsOf_getD Γ g.arg harg,
+            getD_envResiduesToWord ms V g.arg harg, ← ZMod.val_natCast, Nat.cast_mul,
+            ZMod.natCast_zmod_val, i]
+        have hlbl : smulModVec (sortModAt ms i.val) (sortKeyLenAt ks i.val) g.coeff
+            ((envLabelsToWord ms ks A).getD g.arg []) =
+            labelToWord ms ks ((g.coeff : ZMod (sortMod ms i)) •
+              A.get (refOfNat Γ g.arg harg)) := by
+          rw [getD_envLabelsToWord ms ks A g.arg harg, labelToWord_smul,
+            ZMod.val_natCast_of_lt (hcoeff harg)]
+        dsimp only [i] at hval hlbl
         simp only [bmrReduceGateStep, List.isEmpty_cons, Bool.false_eq_true, List.headD_cons,
-          List.tail_cons, h0, ↓reduceIte, OracleCodec.adapt_pure, ProbOracleComp.run_pure,
-          ProbComp.eval_pure, hstepSorts, hval, hlbl, PMF.pure_bind]
+          List.tail_cons, h1, one_ne_zero, ↓reduceIte, ProbOracleComp.runWith_pure, hstepSorts,
+          sortsOf_getD Γ g.arg harg, hval, hlbl, PMF.pure_bind, reduceM, tablesToWord,
+          MixedModulusCircuit.eval]
         exact ih (gateIdx + 1) (i :: Γ) outs _ _
-          (Env.cons ((buildAddArgs Γ i g.args hgi.2).map A.get).sum A)
-          (Env.cons ((buildAddArgs Γ i g.args hgi.2).map V.get).sum V) tablesRev
-      · rw [dite_eq_right h0]
-        by_cases h1 : g.kind = 1
-        · obtain ⟨harg, hcoeff⟩ := admissibleGate_mul_parts ms Γ g hg h1
-          rw [dite_eq_left h1]
-          let i : Fin ms.length := Γ[g.arg]
-          have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (i :: Γ) := by
-            simp only [stepGateSorts, gateOutSort, h1, ↓reduceIte, sortsOf_getD Γ g.arg harg]; rfl
-          have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
-              ((g.coeff : ZMod (sortMod ms i)) * V.get (refOfNat Γ g.arg harg)).val := by
-            simp only [evalGateVal, h1, one_ne_zero, ↓reduceIte, sortsOf_getD Γ g.arg harg,
-              getD_envResiduesToWord ms V g.arg harg, ← ZMod.val_natCast, Nat.cast_mul,
-              ZMod.natCast_zmod_val, i]
-          have hlbl : smulModVec (sortModAt ms i.val) (sortKeyLenAt ks i.val) g.coeff
-              ((envLabelsToWord ms ks A).getD g.arg []) =
-              labelToWord ms ks ((g.coeff : ZMod (sortMod ms i)) •
-                A.get (refOfNat Γ g.arg harg)) := by
-            rw [getD_envLabelsToWord ms ks A g.arg harg, labelToWord_smul,
-              ZMod.val_natCast_of_lt (hcoeff harg)]
-          dsimp only [i] at hval hlbl
-          simp only [bmrReduceGateStep, List.isEmpty_cons, Bool.false_eq_true, List.headD_cons,
-            List.tail_cons, h1, one_ne_zero, ↓reduceIte, OracleCodec.adapt_pure,
-            ProbOracleComp.run_pure, ProbComp.eval_pure, hstepSorts, sortsOf_getD Γ g.arg harg,
-            hval, hlbl, PMF.pure_bind]
-          exact ih (gateIdx + 1) (i :: Γ) outs _ _
-            (Env.cons ((g.coeff : ZMod (sortMod ms i)) • A.get (refOfNat Γ g.arg harg)) A)
-            (Env.cons ((g.coeff : ZMod (sortMod ms i)) * V.get (refOfNat Γ g.arg harg)) V) tablesRev
-        · have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
-          rw [dite_eq_right h1]
-          let i : Fin ms.length := Γ[g.arg]'(h2.2.1)
-          let j : Fin ms.length := ⟨g.targetSort, h2.2.2⟩
-          let φ : Projection (sortMod ms) i j :=
-            fun x => (g.projTable.getD x.val 0 : ZMod (sortMod ms j))
-          have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (j :: Γ) := by
-            simp [stepGateSorts, gateOutSort, h1, sortsOf, j]
-          have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
-              (φ (V.get (refOfNat Γ g.arg h2.2.1))).val := by
-            simp only [evalGateVal, h0, h1, ↓reduceIte, getD_envResiduesToWord ms V g.arg h2.2.1, φ]
-            rw [ZMod.val_natCast]
-          let G := reduceRows (rowsWith O (hashAt hash k ms ks) (tweakAt k gateIdx)
-            (A.get (refOfNat Γ g.arg h2.2.1)) (V.get (refOfNat Γ g.arg h2.2.1)) φ)
-            ((A.get (refOfNat Γ g.arg h2.2.1)).2 - V.get (refOfNat Γ g.arg h2.2.1))
-          have hloop := eval_run_projRowLoop hash k ms ks O gateIdx (j := j)
-            (A.get (refOfNat Γ g.arg h2.2.1)) (V.get (refOfNat Γ g.arg h2.2.1)) g.projTable
-          have hfin := finishProjGate_eq ms ks
-            (rowsWith O (hashAt hash k ms ks) (tweakAt k gateIdx)
-              (A.get (refOfNat Γ g.arg h2.2.1)) (V.get (refOfNat Γ g.arg h2.2.1)) φ)
-            (A.get (refOfNat Γ g.arg h2.2.1)) (V.get (refOfNat Γ g.arg h2.2.1))
-          dsimp only [j] at hloop hfin
-          simp only [bmrReduceGateStep, List.isEmpty_cons, Bool.false_eq_true, List.headD_cons,
-            List.tail_cons, h0, h1, ↓reduceIte, OracleCodec.adapt_bind, OracleCodec.adapt_pure,
-            ProbOracleComp.run_bind, ProbOracleComp.run_pure, ProbComp.eval_bind,
-            ProbComp.eval_pure, sortsOf_getD Γ g.arg h2.2.1,
-            getD_envLabelsToWord ms ks A g.arg h2.2.1, getD_envResiduesToWord ms V g.arg h2.2.1]
-          rw [hloop, PMF.pure_bind, hfin, hstepSorts, hval, PMF.pure_bind]
-          obtain ⟨stF, hrunF, htblF, hsoF, hlbF, hvaF⟩ := ih (gateIdx + 1) (j :: Γ) outs _ _
-            (Env.cons G.2 A) (Env.cons (φ (V.get (refOfNat Γ g.arg h2.2.1))) V)
-            (projTableToWord ms ks G.1 :: tablesRev)
-          refine ⟨stF, hrunF, ?_, hsoF, hlbF, hvaF⟩
-          simp only [htblF, List.reverse_cons, List.append_assoc, List.singleton_append,
-            reduceWith, tablesToWord]
-          rfl
+          (Env.cons ((g.coeff : ZMod (sortMod ms i)) • A.get (refOfNat Γ g.arg harg)) A)
+          (Env.cons ((g.coeff : ZMod (sortMod ms i)) * V.get (refOfNat Γ g.arg harg)) V) tablesRev s
+      · have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
+        rw [dite_eq_right h1]
+        let i : Fin ms.length := Γ[g.arg]'(h2.2.1)
+        let j : Fin ms.length := ⟨g.targetSort, h2.2.2⟩
+        let φ : Projection (sortMod ms) i j :=
+          fun x => (g.projTable.getD x.val 0 : ZMod (sortMod ms j))
+        have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (j :: Γ) := by
+          simp [stepGateSorts, gateOutSort, h1, sortsOf, j]
+        have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
+            (φ (V.get (refOfNat Γ g.arg h2.2.1))).val := by
+          simp only [evalGateVal, h0, h1, ↓reduceIte, getD_envResiduesToWord ms V g.arg h2.2.1, φ]
+          rw [ZMod.val_natCast]
+        simp only [bmrReduceGateStep, List.isEmpty_cons, Bool.false_eq_true, List.headD_cons,
+          List.tail_cons, h0, h1, ↓reduceIte, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
+          sortsOf_getD Γ g.arg h2.2.1, getD_envLabelsToWord ms ks A g.arg h2.2.1,
+          getD_envResiduesToWord ms V g.arg h2.2.1, reduceM]
+        refine runWith_projRowLoop hash k ms ks oracle gateIdx (i := i) (j := j)
+          (A.get (refOfNat Γ g.arg h2.2.1)) (V.get (refOfNat Γ g.arg h2.2.1)) g.projTable s _ _
+          fun u s1 => ?_
+        have hfin := finishProjGate_eq ms ks u (A.get (refOfNat Γ g.arg h2.2.1))
+          (V.get (refOfNat Γ g.arg h2.2.1))
+        dsimp only [j] at hfin ⊢
+        rw [hfin, hstepSorts, hval]
+        let G := reduceRows u ((A.get (refOfNat Γ g.arg h2.2.1)).2 -
+          V.get (refOfNat Γ g.arg h2.2.1))
+        have hadm' : (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).1 = true := by
+          simpa only [List.foldl_cons, admissibleGateStep, hg, hstepSorts, Bool.true_and,
+            ↓reduceIte] using hadm
+        have houts' : outs.all (fun r =>
+            decide (r < (gs.foldl (admissibleGateStep ms)
+              (true, sortsOf (j :: Γ))).2.length)) = true := by
+          simpa only [List.foldl_cons, admissibleGateStep, hg, hstepSorts, Bool.true_and,
+            ↓reduceIte] using houts
+        refine (ih (gateIdx + 1) (j :: Γ) outs hadm' houts'
+          (Env.cons G.2 A) (Env.cons (φ (V.get (refOfNat Γ g.arg h2.2.1))) V)
+          (projTableToWord ms ks G.1 :: tablesRev) s1).trans ?_
+        rw [PMF.map]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨N, s'⟩ _ => ?_
+        simp only [Function.comp_def, PMF.pure_map, tablesToWord, MixedModulusCircuit.eval,
+          List.reverse_cons, List.append_assoc, List.singleton_append]
+        rfl
+
+private theorem runWith_bmr16ReductionWord_eq (ms ks : ℕ → List ℕ)
+    (hash : List Bool → List Bool → List Bool) {σ State : Type}
+    (B : ℕ → BMRAdversary σ) (k : ℕ) (aux : List Bool)
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State) :
+    ProbOracleComp.runWith oracle (bmr16ReductionWord ms ks hash B k aux) s =
+      ProbOracleComp.runWith oracle (bmr16Reduction ms ks hash B k aux) s := by
+  simp only [bmr16ReductionWord, bmr16Reduction, ProbOracleComp.runWith_sample_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨ch, state⟩ _ => ?_
+  by_cases hadm : admissibleBMR k (ms k) ch = true
+  · simp only [hadm, ↓reduceIte, ↓reduceDIte, ProbOracleComp.runWith_simulate, BMR16.reduction,
+      ProbOracleComp.runWith_sample_bind]
+    let T := toTypedChallenge k (ms k) ch hadm
+    have hΓ : ch.circuit.inputSorts = sortsOf T.inSorts :=
+      (sortsOf_toTypedChallenge_inSorts k (ms k) ch hadm).symm
+    have hin : ch.input = envResiduesToWord (ms k) T.input :=
+      (envResiduesToWord_toTypedChallenge_input k (ms k) ch hadm).symm
+    rw [hΓ, ← eval_map_envLabelsToWord_sampleTypedInputLabels k (ms k) (ks k) T.inSorts,
+      PMF.bind_map]
+    refine PMF.bind_congr_on_support _ _ _ fun A _ => ?_
+    have hdec : (fun q => ProbOracleComp.runWith oracle
+        (decodeReplyWord k (ms k) (ks k) q <$>
+          ProbOracleComp.query ((codec k (ms k) (ks k)).encodeQuery q))) =
+        fun q s' => (oracle ((codec k (ms k) (ks k)).encodeQuery q) s').map fun p =>
+          (decodeReplyWord k (ms k) (ks k) q p.1, p.2) := by
+      funext q s'
+      rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+      rfl
+    obtain ⟨hadmG, houtsG⟩ := admissibleGates_of_admissibleBMR k (ms k) ch hadm
+    simp only [Function.comp_def, bmrReduceLoop, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.bind_bind, PMF.pure_bind,
+      hdec, hΓ, hin]
+    let post : List (List (List ℕ)) × List ℕ × List (List ℕ) × List ℕ × State →
+        PMF (Bool × State) :=
+      fun q => (ProbComp.eval ((B k).guess state (some ⟨q.1, envLabelsToWord (ms k) (ks k) A,
+        decodeWord (ms k) (ks k) q.2.1 q.2.2.1 q.2.2.2.1⟩))).map (fun b => (b, q.2.2.2.2))
+    change (ProbOracleComp.runWith oracle
+        (OracleComp.iterate ch.circuit.gates.length (bmrReduceGateStep hash ⟨k, ms k, ks k, ch⟩)
+          ⟨0, ch.circuit.gates, sortsOf T.inSorts, envResiduesToWord (ms k) T.input,
+            envLabelsToWord (ms k) (ks k) A, []⟩) s).bind
+        (post ∘ fun p => (p.1.tablesRev.reverse, ch.circuit.outputs.map (p.1.sorts.getD · 0),
+          ch.circuit.outputs.map (p.1.labels.getD · []),
+          ch.circuit.outputs.map (p.1.vals.getD · 0), p.2)) = _
+    rw [← PMF.bind_map, runWith_bmrReduceGateStep_buildGates hash k (ms k) (ks k) oracle ch
+      ch.circuit.gates 0 T.inSorts ch.circuit.outputs hadmG houtsG A T.input [] s, PMF.bind_map]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨N, s'⟩ _ => ?_
+    dsimp only [Function.comp_def, post, T, toTypedChallenge]
+    simp only [List.reverse_nil, List.nil_append, viewToWord, decodeWord_eq_envResiduesToWord]
+  · simp [hadm]
+
+/-- `bmr16Reduction` is uniform strict oracle PPT whenever `ms`, `ks`, `hash`, and `B` are PPT. -/
+theorem isOraclePPT_bmr16Reduction {ms ks : ℕ → List ℕ}
+    {hash : List Bool → List Bool → List Bool} {σ : Type} {encσ : σ ↪ List Bool}
+    (hms : ComputableInPolyTime ms encUnary (encList encUnary))
+    (hks : ComputableInPolyTime ks encUnary (encList encUnary))
+    (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
+      (encProd encBits encBits) encBits)
+    {B : ℕ → BMRAdversary σ}
+    (hB : TwoStage.IsPPT encUnit encBMRChallenge (encSilentOption encBMRView) encBool encσ B) :
+    IsOraclePPT encBool (bmr16Reduction ms ks hash B) :=
+  (isOraclePPT_bmr16ReductionWord hms hks hhash hB).congr fun k aux _ oracle s =>
+    runWith_bmr16ReductionWord_eq ms ks hash B k aux oracle s
 
 /-- Exact `PMF` law equality linking the `codec`-adapted `bmr16Reduction` to `BMR16.reduction`
 (with `sampleTypedInputLabels`) for every deterministic CCR oracle `O`, covering both
@@ -1077,49 +1043,11 @@ theorem eval_run_bmr16Reduction (ms ks : ℕ → List ℕ)
           (B k).guess state none) := by
   simp only [bmr16Reduction, OracleCodec.adapt_bind, OracleCodec.adapt_sample,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨ch, state⟩ _ => ?_
-  by_cases hadm : admissibleBMR k (ms k) ch = true
-  · simp only [hadm, ↓reduceIte, ↓reduceDIte, OracleCodec.adapt_bind, OracleCodec.adapt_sample,
-      ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, BMR16.reduction]
-    let T := toTypedChallenge k (ms k) ch hadm
-    have hΓ : ch.circuit.inputSorts = sortsOf T.inSorts :=
-      (sortsOf_toTypedChallenge_inSorts k (ms k) ch hadm).symm
-    have hin : ch.input = envResiduesToWord (ms k) T.input :=
-      (envResiduesToWord_toTypedChallenge_input k (ms k) ch hadm).symm
-    rw [hΓ, ← eval_map_envLabelsToWord_sampleTypedInputLabels k (ms k) (ks k) T.inSorts,
-      PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun A _ => ?_
-    dsimp only [Function.comp_def, bmrReduceLoop]
-    simp only [OracleCodec.adapt_bind, OracleCodec.adapt_pure, ProbOracleComp.run_bind,
-      ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-    obtain ⟨hadmG, houtsG⟩ := admissibleGates_of_admissibleBMR k (ms k) ch hadm
-    rw [hΓ, hin]
-    obtain ⟨stF, hrunF, htblF, hsoF, hlbF, hvaF⟩ := eval_run_bmrReduceGateStep_buildGates hash k
-      (ms k) (ks k) O ch ch.circuit.gates 0 T.inSorts ch.circuit.outputs hadmG houtsG A T.input []
-    rw [hrunF, PMF.pure_bind, PMF.pure_bind]
-    have hred : ProbComp.eval ((reduceM (hashAt hash k (ms k) (ks k)) (tweakAt k) 0 T.circuit A
-        T.input).run fun q => pure (O q)) =
-        PMF.pure (reduceWith O (hashAt hash k (ms k) (ks k)) (tweakAt k) 0
-          T.circuit A T.input) := by
-      rw [← ProbComp.eval_pure]
-      exact congrArg ProbComp.eval
-        (BMR16.interpret_reduceM O (hashAt hash k (ms k) (ks k)) (tweakAt k) 0
-          T.circuit A T.input)
-    rw [hred, PMF.pure_bind]
-    simp only [List.reverse_nil, List.nil_append] at htblF
-    have hV : (⟨stF.tablesRev.reverse, envLabelsToWord (ms k) (ks k) A,
-        decodeWord (ms k) (ks k) (ch.circuit.outputs.map fun r => stF.sorts.getD r 0)
-          (ch.circuit.outputs.map fun r => stF.labels.getD r [])
-          (ch.circuit.outputs.map fun r => stF.vals.getD r 0)⟩ : BMRView) =
-        viewToWord (ms k) (ks k)
-          ⟨(reduceWith O (hashAt hash k (ms k) (ks k)) (tweakAt k) 0 T.circuit A T.input).1, A,
-            BMR16.decode (T.circuit.eval T.input)
-              (reduceWith O (hashAt hash k (ms k) (ks k)) (tweakAt k) 0
-                T.circuit A T.input).2⟩ := by
-      dsimp only [T, toTypedChallenge] at htblF hsoF hlbF hvaF ⊢
-      simp only [viewToWord, htblF, hsoF, hlbF, hvaF, decodeWord_eq_envResiduesToWord]
-    rw [hV]
-  · simp [hadm]
+  refine congrArg _ (funext fun ⟨ch, state⟩ => ?_)
+  dsimp only
+  split_ifs with hadm
+  · rw [adapt_simulate_bmr]
+  · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 
 /-! ### Asymptotic BMR16 simulation-based privacy from `MixedModulusCCR` -/
 
