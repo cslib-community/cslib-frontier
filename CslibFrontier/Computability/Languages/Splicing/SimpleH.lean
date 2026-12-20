@@ -663,7 +663,9 @@ theorem not_isSimpleH_mul_witness {a b : α} (hab : a ≠ b) :
       markerRule_applies_iff.mpr ⟨[a], [c, a], [a, c], [a], rfl, rfl, rfl⟩⟩
 
 /-- **`SH` is not closed under intersection with regular sets** (Theorem 4.1
-[HeadPaunPixton1997]): `a*` is in `SH`, but `a* ∩ {w | |w| ≥ 2}` is not. -/
+[HeadPaunPixton1997]): `a*` is in `SH`, but `a* ∩ {w | |w| ≥ 2}` is not. The source observes
+that `V*` is in `SH` for every alphabet `V`; the length filter is this formalization's concrete
+regular language, not one named in the source. -/
 theorem not_isSimpleH_inter_witness (a : α) :
     IsSimpleH (unaryStar a) ∧ _root_.Language.IsRegular {w : List α | 2 ≤ w.length} ∧
       ¬ IsSimpleH (unaryStar a ⊓ ({w | 2 ≤ w.length} : _root_.Language α)) := by

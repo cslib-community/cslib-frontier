@@ -52,11 +52,13 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     a*; the Handbook identifies a* and a⁺), the witness of Corollary 4.1 ({aⁿ | n ≥ 2} is \
     not in SH but is σ*({a³}) for the radius-one rule a#a$a#a), and Lemma 4.4 for w⁺ (w \
     nonempty: w⁺ ∈ SH iff some letter occurs exactly once in w). The Handbook states 4.4 for \
-    w* up to ε, and its proof uses the axiom set {w₂}, which does not work. We use {ww}. The \
+    w* up to ε; its proof uses the axiom set {w²} = {ww} (p. 327), as here. The \
     family H(FIN, 1) itself is not defined, so the Corollary is given through its two halves. \
     For the anti-AFL Theorem 4.1, formalizes the Handbook's witnesses for Kleene + ({aabb} vs \
     (aabb)⁺), union and concatenation (a⁺b, b⁺a ∈ SH; their union and product are not), and \
-    intersection with the regular language {w | |w| ≥ 2}, and \
+    intersection with a regular language (a* ∈ SH, but a* ∩ {w | |w| ≥ 2} is not; the \
+    length filter is this formalization's instance of the source's remark that V* is in SH \
+    for every alphabet V, the source names no explicit filter), and \
     morphisms (a⁺b ∪ c⁺d ∈ SH maps to a⁺b ∪ b⁺a), and inverse morphisms ({a} ∈ SH; erasing \
     all other letters, its inverse image is the set of words with exactly one a, which is not \
     in SH; the Handbook writes b⁺ab⁺ for this set, but over {a, b} it is b*ab*)."
