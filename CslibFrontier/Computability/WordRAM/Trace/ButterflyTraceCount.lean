@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
-import CslibFrontier.Computability.WordRAM.Trace.ButterflyMemory
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyMemory
 
 /-!
 # Native binary paths counted through physical memory replay
@@ -24,7 +24,6 @@ assignments, this is the native binary execution sum.
 ## Main definitions
 
 * `pathWeight`: the network contraction times the terminal weight of a generated path.
-* `ordinary`: an ordinary RAM program as a trace program that issues no commands.
 * `accepts`: the indicator of halting with output one.
 
 ## Main results
@@ -60,7 +59,7 @@ private theorem contraction_reservedRows (R : Type*) [CommSemiring R] (hh : 0 < 
 
 /-- A locally generated history receives its terminal weight multiplied by its
 physical butterfly contraction. Failed register checks have zero weight. -/
-noncomputable def pathWeight {R : Type*} [CommSemiring R] (h low w t : ℕ)
+@[expose] noncomputable def pathWeight {R : Type*} [CommSemiring R] (h low w t : ℕ)
     (p : List (Instruction B r)) (s : Registers r) (m : ℕ → ℕ) (f : JobPath r → R)
     (xs : Fin t → Slot w) : R :=
   (generate w p t xs (.next s)).elim 0 fun z =>
@@ -93,9 +92,6 @@ theorem sum_native {R : Type*} [CommSemiring R] (hh : 0 < h) (w t : ℕ)
   simp_rw [pathWeight_eq hh w t p s m f _ ht hb]
   exact sum_verifyJobs w p t s m hb f
 
-/-- Embedding of ordinary RAM instructions into the trace model with a command channel. -/
-@[expose] def ordinary (p : Program B r) : List (Instruction B r) := p.map Instruction.native
-
 /-- A terminal output of one accepts. Timeouts, faults, and all other outputs reject. -/
 @[expose] def accepts (z : JobPath r) : ℕ :=
   match z.result with
@@ -106,10 +102,10 @@ theorem sum_native {R : Type*} [CommSemiring R] (hh : 0 < h) (w t : ℕ)
 one exactly when native replay along it accepts, and zero otherwise. -/
 theorem ordinary_path (hh : 0 < h) (w t : ℕ) (p : Program B r) (x : Data r)
     (xs : Fin t → Slot w) (ht : t ≤ 2 ^ (h + low)) (hx : x.Bounded w) :
-    pathWeight h low w t (ordinary p) ⟨0, x.regs⟩ x.mem accepts xs =
+    pathWeight h low w t (p.map .native) ⟨0, x.regs⟩ x.mem accepts xs =
       (replay w p t xs (.running ⟨0, x⟩)).elim 0 (fun c => c.accepts.toNat) := by
-  rw [pathWeight_eq hh w t (ordinary p) ⟨0, x.regs⟩ x.mem accepts xs ht hx,
-    ordinary, verifyJobs_map_native w p t xs ⟨0, x.regs⟩ x.mem hx]
+  rw [pathWeight_eq hh w t (p.map .native) ⟨0, x.regs⟩ x.mem accepts xs ht hx,
+    verifyJobs_map_native w p t xs ⟨0, x.regs⟩ x.mem hx]
   change ((replay w p t xs (.running ⟨0, x⟩)).map _).elim 0 accepts = _
   cases replay w p t xs (.running ⟨0, x⟩) with
   | none => rfl
