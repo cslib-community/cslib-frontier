@@ -162,11 +162,11 @@ theorem card_children_le {k h : ℕ} {φ : CNF (Fin n)} {σ : Fin n → Bool} {x
   obtain ⟨l, hl, hls⟩ := (Clause.eval_eq_true_iff σ _).mp ((CNF.eval_eq_true_iff σ φ).mp hσ _ hmem)
   have hlp : l.1 ∈ p := by_contra fun hlp => Bool.false_ne_true <| hflip.symm.trans <|
     (Clause.eval_eq_true_iff _ _).mpr ⟨l, hl, by rwa [flipOn_apply_of_notMem (by simpa using hlp)]⟩
-  have := (card_le_card (s := children C p) (t := (PPZ.vars (C p)).erase l.1) fun _ hy =>
-    by grind [mem_children]).trans_eq
-      (card_erase_of_mem (s := PPZ.vars (C p)) (List.mem_toFinset.mpr (List.mem_map_of_mem hl)))
-  have := (PPZ.card_vars_le (C p)).trans (hlen _ hmem)
-  omega
+  calc (children C p).card ≤ ((PPZ.vars (C p)).erase l.1).card := card_le_card fun y hy =>
+        mem_erase.mpr ⟨fun e => notMem_of_mem_children hy (e ▸ hlp), (mem_children.mp hy).1⟩
+    _ = (PPZ.vars (C p)).card - 1 :=
+        card_erase_of_mem (List.mem_toFinset.mpr (List.mem_map_of_mem hl))
+    _ ≤ k - 1 := Nat.sub_le_sub_right ((PPZ.card_vars_le _).trans (hlen _ hmem)) 1
 
 /-! ### Paths and cuts -/
 

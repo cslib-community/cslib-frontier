@@ -303,17 +303,18 @@ theorem prefixSet_swap {π₀ : Equiv.Perm (Fin n)} {i : ℕ} (hi : i < n) {y : 
 
 /-- A run only assigns the variables it has processed. -/
 theorem eq_none_of_mem_support_runWith {O : (Fin n → Option Bool) → Fin n → Option Bool}
-    {π : Equiv.Perm (Fin n)} : ∀ {i : ℕ} {τ : Fin n → Option Bool},
-    τ ∈ (runWith O π i).support → ∀ {y : Fin n}, y ∉ prefixSet π i → τ y = none
-  | 0, _, hτ, _, _ => by simp_all [runWith_zero]
-  | i + 1, _, hτ, y, hy => by
+    {π : Equiv.Perm (Fin n)} {i : ℕ} {τ : Fin n → Option Bool} (hτ : τ ∈ (runWith O π i).support)
+    {y : Fin n} (hy : y ∉ prefixSet π i) : τ y = none := by
+  induction i generalizing τ with
+  | zero => simp_all [runWith_zero]
+  | succ i ih =>
     have hy' : y ∉ prefixSet π i := by grind [mem_prefixSet]
     by_cases h : i < n
     · simp only [runWith_succ O π h, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hτ
       obtain ⟨τ', hτ', b, -, rfl⟩ := hτ
       exact (Function.update_of_ne (fun e => hy (by simp [e, mem_prefixSet])) _ _).trans
-        (eq_none_of_mem_support_runWith hτ' hy')
-    · exact eq_none_of_mem_support_runWith (runWith_succ_of_le O π (not_lt.mp h) ▸ hτ) hy'
+        (ih hτ' hy')
+    · exact ih (runWith_succ_of_le O π (not_lt.mp h) ▸ hτ) hy'
 
 /-- A run of PPZ only assigns the variables it has processed. -/
 theorem eq_none_of_mem_support_run {φ : CNF (Fin n)} {π : Equiv.Perm (Fin n)} {i : ℕ}
