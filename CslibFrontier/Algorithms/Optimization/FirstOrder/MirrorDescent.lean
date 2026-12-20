@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 public import CslibFrontier.MachineLearning.OnlineLearning.EntropicFTRL
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Tactic.FieldSimp
@@ -28,8 +30,9 @@ Bregman divergence and online mirror descent machinery in
 [NemirovskiYudin1983] and [BeckTeboulle2003] as background literature context rather than claiming
 edition-verified theorem or constant matching:
 
-* **Ergodic iterate averaging (`avgIterate`, `weightedAvgIterate`)**: uniform and step-weighted
-  convex combinations of iterates, with feasibility preservation (`avgIterate_mem`,
+* **Ergodic iterate averaging (`Blackwell.vecAvg`, `weightedAvgIterate`)**: uniform running
+  averages (reusing `Cslib.MachineLearning.OnlineLearning.Blackwell.vecAvg`) and step-weighted
+  convex combinations of iterates, with feasibility preservation (`vecAvg_mem`,
   `weightedAvgIterate_mem`) and deterministic Jensen inequalities directly from the first-order
   subgradient inequality (`sub_le_avg_of_forall_add_inner_le`,
   `sub_le_weightedAvg_of_forall_add_inner_le`).
@@ -52,9 +55,9 @@ edition-verified theorem or constant matching:
 
 ## Main definitions
 
-* `Cslib.Algorithms.Optimization.FirstOrder.avgIterate`,
-  `Cslib.Algorithms.Optimization.FirstOrder.weightedAvgIterate`: uniform and step-weighted
-  ergodic averages of iterate sequences.
+* `Cslib.Algorithms.Optimization.FirstOrder.weightedAvgIterate`: step-weighted ergodic average of
+  an iterate sequence (uniform averages reuse
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.vecAvg`).
 * `Cslib.Algorithms.Optimization.FirstOrder.euclidSimplex`,
   `Cslib.Algorithms.Optimization.FirstOrder.euclidNegEntropy`,
   `Cslib.Algorithms.Optimization.FirstOrder.gradEuclidNegEntropy`,
@@ -65,7 +68,7 @@ edition-verified theorem or constant matching:
 
 ## Main results
 
-* `Cslib.Algorithms.Optimization.FirstOrder.avgIterate_mem`,
+* `Cslib.Algorithms.Optimization.FirstOrder.vecAvg_mem`,
   `Cslib.Algorithms.Optimization.FirstOrder.weightedAvgIterate_mem`,
   `Cslib.Algorithms.Optimization.FirstOrder.sub_le_avg_of_forall_add_inner_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.sub_le_weightedAvg_of_forall_add_inner_le`:
@@ -97,6 +100,7 @@ public section
 
 open Finset Real Set
 open scoped RealInnerProductSpace
+open Cslib.MachineLearning.OnlineLearning.Blackwell (vecAvg)
 open Cslib.MachineLearning.OnlineLearning.OCO
 open Cslib.Probability.PMF
 
@@ -108,39 +112,25 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-! ### Ergodic iterate averaging and deterministic Jensen bounds -/
 
-/-- Uniform ergodic average `(1 / T) • ∑ t < T, x t` of the first `T` iterates. -/
-@[expose] noncomputable def avgIterate (x : ℕ → E) (T : ℕ) : E :=
-  ((T : ℝ)⁻¹) • ∑ t ∈ range T, x t
-
 /-- Step-weighted ergodic average `(∑ t < T, w t)⁻¹ • ∑ t < T, w t • x t` of the first `T`
 iterates. -/
 @[expose] noncomputable def weightedAvgIterate (w : ℕ → ℝ) (x : ℕ → E) (T : ℕ) : E :=
   (∑ t ∈ range T, w t)⁻¹ • ∑ t ∈ range T, w t • x t
-
-/-- Base case `avgIterate x 0 = 0`. -/
-@[simp, scoped grind =]
-theorem avgIterate_zero (x : ℕ → E) : avgIterate x 0 = 0 := by
-  simp [avgIterate]
-
-/-- Single-iterate average `avgIterate x 1 = x 0`. -/
-@[simp, scoped grind =]
-theorem avgIterate_one (x : ℕ → E) : avgIterate x 1 = x 0 := by
-  simp [avgIterate]
 
 /-- Base case `weightedAvgIterate w x 0 = 0`. -/
 @[simp, scoped grind =]
 theorem weightedAvgIterate_zero (w : ℕ → ℝ) (x : ℕ → E) : weightedAvgIterate w x 0 = 0 := by
   simp [weightedAvgIterate]
 
-/-- The uniform average of iterates in a convex set `K` stays in `K` for `0 < T`. -/
-theorem avgIterate_mem {K : Set E} (hK : Convex ℝ K) {x : ℕ → E} {T : ℕ} (hT : 0 < T)
-    (hx : ∀ t < T, x t ∈ K) : avgIterate x T ∈ K := by
+/-- The uniform average `vecAvg x T` of iterates in a convex set `K` stays in `K` for `0 < T`. -/
+theorem vecAvg_mem {K : Set E} (hK : Convex ℝ K) {x : ℕ → E} {T : ℕ} (hT : 0 < T)
+    (hx : ∀ t < T, x t ∈ K) : vecAvg x T ∈ K := by
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
   have hsum1 : ∑ _t ∈ range T, (T : ℝ)⁻¹ = 1 := by
     rw [sum_const, card_range, nsmul_eq_mul, mul_inv_cancel₀ hTr.ne']
   have hmem := hK.sum_mem (t := range T) (w := fun _ => (T : ℝ)⁻¹) (z := x)
     (fun _ _ => by positivity) hsum1 (fun t ht => hx t (mem_range.mp ht))
-  simpa only [avgIterate, smul_sum] using hmem
+  simpa only [vecAvg, smul_sum] using hmem
 
 /-- The step-weighted average of iterates in a convex set `K` stays in `K` when weights are
 nonnegative with positive sum. -/
@@ -155,40 +145,40 @@ theorem weightedAvgIterate_mem {K : Set E} (hK : Convex ℝ K) {w : ℕ → ℝ}
     (fun t ht => hx t (mem_range.mp ht))
   simpa only [weightedAvgIterate, smul_sum, smul_smul] using hmem
 
-/-- Convex Jensen upper bound for `avgIterate`: if `g` is convex on `K`, `x t ∈ K` for `t < T`,
-and `0 < T`, then `g (avgIterate x T) ≤ (∑ t < T, g (x t)) / T`. -/
-theorem convexOn_avgIterate_le_avg {K : Set E} {g : E → ℝ} (hg : ConvexOn ℝ K g)
+/-- Convex Jensen upper bound for `vecAvg`: if `g` is convex on `K`, `x t ∈ K` for `t < T`,
+and `0 < T`, then `g (vecAvg x T) ≤ (∑ t < T, g (x t)) / T`. -/
+theorem convexOn_vecAvg_le_avg {K : Set E} {g : E → ℝ} (hg : ConvexOn ℝ K g)
     {x : ℕ → E} {T : ℕ} (hT : 0 < T) (hx : ∀ t < T, x t ∈ K) :
-    g (avgIterate x T) ≤ (∑ t ∈ range T, g (x t)) / (T : ℝ) := by
+    g (vecAvg x T) ≤ (∑ t ∈ range T, g (x t)) / (T : ℝ) := by
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
   have hsum1 : ∑ _t ∈ range T, (T : ℝ)⁻¹ = 1 := by
     rw [sum_const, card_range, nsmul_eq_mul, mul_inv_cancel₀ hTr.ne']
   have hj := hg.map_sum_le (t := range T) (w := fun _ => (T : ℝ)⁻¹) (p := x)
     (fun _ _ => by positivity) hsum1 (fun t ht => hx t (mem_range.mp ht))
-  have hlhs : ∑ t ∈ range T, (T : ℝ)⁻¹ • x t = avgIterate x T := by
-    rw [← smul_sum, avgIterate]
+  have hlhs : ∑ t ∈ range T, (T : ℝ)⁻¹ • x t = vecAvg x T := by
+    rw [← smul_sum, vecAvg]
   have hrhs : ∑ t ∈ range T, (T : ℝ)⁻¹ • g (x t) = (∑ t ∈ range T, g (x t)) / (T : ℝ) := by
     simp only [smul_eq_mul]
     rw [← mul_sum, inv_mul_eq_div]
   rwa [hlhs, hrhs] at hj
 
-/-- Concave Jensen lower bound for `avgIterate`: if `g` is concave on `K`, `x t ∈ K` for `t < T`,
-and `0 < T`, then `(∑ t < T, g (x t)) / T ≤ g (avgIterate x T)`. -/
-theorem avg_le_concaveOn_avgIterate {K : Set E} {g : E → ℝ} (hg : ConcaveOn ℝ K g)
+/-- Concave Jensen lower bound for `vecAvg`: if `g` is concave on `K`, `x t ∈ K` for `t < T`,
+and `0 < T`, then `(∑ t < T, g (x t)) / T ≤ g (vecAvg x T)`. -/
+theorem avg_le_concaveOn_vecAvg {K : Set E} {g : E → ℝ} (hg : ConcaveOn ℝ K g)
     {x : ℕ → E} {T : ℕ} (hT : 0 < T) (hx : ∀ t < T, x t ∈ K) :
-    (∑ t ∈ range T, g (x t)) / (T : ℝ) ≤ g (avgIterate x T) := by
-  have hneg := convexOn_avgIterate_le_avg hg.neg hT hx
+    (∑ t ∈ range T, g (x t)) / (T : ℝ) ≤ g (vecAvg x T) := by
+  have hneg := convexOn_vecAvg_le_avg hg.neg hT hx
   simp only [Pi.neg_apply, sum_neg_distrib, neg_div] at hneg
   linarith
 
-/-- Deterministic Jensen inequality for `avgIterate` under the first-order subgradient inequality:
-`f (avgIterate x T) - f u ≤ (1 / T) * ∑ t < T, (f (x t) - f u)`. -/
+/-- Deterministic Jensen inequality for `vecAvg` under the first-order subgradient inequality:
+`f (vecAvg x T) - f u ≤ (1 / T) * ∑ t < T, (f (x t) - f u)`. -/
 theorem sub_le_avg_of_forall_add_inner_le {K : Set E} (hK : Convex ℝ K) {f : E → ℝ} {grad : E → E}
     (hsub : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
     {x : ℕ → E} {T : ℕ} (hT : 0 < T) (hx : ∀ t < T, x t ∈ K) (u : E) :
-    f (avgIterate x T) - f u ≤ (∑ t ∈ range T, (f (x t) - f u)) / (T : ℝ) := by
+    f (vecAvg x T) - f u ≤ (∑ t ∈ range T, (f (x t) - f u)) / (T : ℝ) := by
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have hj := convexOn_avgIterate_le_avg (convexOn_of_forall_add_inner_le hK hsub) hT hx
+  have hj := convexOn_vecAvg_le_avg (convexOn_of_forall_add_inner_le hK hsub) hT hx
   rw [sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, sub_div,
     mul_div_cancel_left₀ _ hTr.ne']
   exact sub_le_sub_right hj (f u)
@@ -225,12 +215,30 @@ theorem sub_le_weightedAvg_of_forall_add_inner_le {K : Set E} (hK : Convex ℝ K
 
 /-! ### Offline Mirror Descent `O(1 / √T)` convergence (reusing `OnlineMirrorDescent`) -/
 
+/-- When `bregmanDiv ψ gradψ u x ≤ 0` under `μ`-strong convexity (`0 < μ`) and dual pairing,
+`primal (x - u) = 0` and hence `f x - f u ≤ 0`. -/
+private theorem sub_nonpos_of_bregmanDiv_nonpos {K : Set E} {ψ : E → ℝ} {gradψ : E → E}
+    {primal dual : E → ℝ} {μ : ℝ} (hμ : 0 < μ)
+    (hpair : ∀ a b : E, ⟪a, b⟫ ≤ dual a * primal b)
+    (hsc : ∀ a ∈ K, ∀ b ∈ K, μ / 2 * (primal (b - a)) ^ 2 ≤ bregmanDiv ψ gradψ a b)
+    {f : E → ℝ} {grad : E → E}
+    (hsub : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
+    {x u : E} (hx : x ∈ K) (hu : u ∈ K) (hB : bregmanDiv ψ gradψ u x ≤ 0) :
+    f x - f u ≤ 0 := by
+  have hsq : (primal (x - u)) ^ 2 ≤ 0 := by nlinarith [hsc u hu x hx]
+  have hp0 : primal (x - u) = 0 := sq_eq_zero_iff.mp (le_antisymm hsq (sq_nonneg _))
+  have hconv := hsub x hx u hu
+  rw [← neg_sub x u, inner_neg_right] at hconv
+  have hle := hpair (grad x) (x - u)
+  rw [hp0, mul_zero] at hle
+  linarith
+
 /-- **Offline Mirror Descent convergence with constant step size `η > 0`**: derived directly from
 `omd_regret_le_const` and ergodic averaging,
-`f (avgIterate x T) - f u ≤ B / (η * T) + η * G ^ 2 / (2 * μ)`. -/
+`f (vecAvg x T) - f u ≤ B / (η * T) + η * G ^ 2 / (2 * μ)`. -/
 theorem mirrorDescent_avg_sub_le_const {K : Set E} (hK : Convex ℝ K)
     {ψ : E → ℝ} {gradψ : E → E} {primal dual : E → ℝ} {μ η B G : ℝ}
-    (hμ : 0 < μ) (hη : 0 < η) (hG : 0 ≤ G)
+    (hμ : 0 < μ) (hη : 0 < η)
     (hpair : ∀ a b : E, ⟪a, b⟫ ≤ dual a * primal b)
     (hsc : ∀ a ∈ K, ∀ b ∈ K, μ / 2 * (primal (b - a)) ^ 2 ≤ bregmanDiv ψ gradψ a b)
     (f : E → ℝ) (grad : E → E) (x : ℕ → E) {T : ℕ} (hT : 0 < T) (hx0 : x 0 ∈ K)
@@ -239,7 +247,8 @@ theorem mirrorDescent_avg_sub_le_const {K : Set E} (hK : Convex ℝ K)
     (hdual_nn : ∀ t < T, 0 ≤ dual (grad (x t)))
     (hgrad : ∀ t < T, dual (grad (x t)) ≤ G)
     {u : E} (hu : u ∈ K) (hB : bregmanDiv ψ gradψ u (x 0) ≤ B) :
-    f (avgIterate x T) - f u ≤ B / (η * (T : ℝ)) + η * G ^ 2 / (2 * μ) := by
+    f (vecAvg x T) - f u ≤ B / (η * (T : ℝ)) + η * G ^ 2 / (2 * μ) := by
+  have hG : 0 ≤ G := (hdual_nn 0 hT).trans (hgrad 0 hT)
   have hx_mem : ∀ t < T, x t ∈ K := fun t ht =>
     match t with
     | 0 => hx0
@@ -251,22 +260,13 @@ theorem mirrorDescent_avg_sub_le_const {K : Set E} (hK : Convex ℝ K)
   refine hj.trans ((div_le_div_of_nonneg_right hreg hTr.le).trans_eq ?_)
   field_simp
 
-private theorem sqrt_mul_div_div_eq {a t μ : ℝ} (ha : 0 ≤ a) (ht : 0 < t) (hμ : 0 < μ) :
-    Real.sqrt (a * t / μ) / t = Real.sqrt (a / (μ * t)) := by
-  calc Real.sqrt (a * t / μ) / t
-      = Real.sqrt (a * t / μ) / Real.sqrt (t ^ 2) := by rw [Real.sqrt_sq ht.le]
-    _ = Real.sqrt ((a * t / μ) / t ^ 2) := (Real.sqrt_div (by positivity) _).symm
-    _ = Real.sqrt (a / (μ * t)) := by
-        congr 1
-        field_simp
-
 /-- **Offline Mirror Descent `O(1 / √T)` convergence with horizon-tuned step size**: with
 `η = √(2 * μ * B) / (G * √T)`,
-`f (avgIterate x T) - f u ≤ G * √(2 * B / (μ * T))`.
-Derived directly from `omd_regret_le_tuned`. -/
+`f (vecAvg x T) - f u ≤ G * √(2 * B / (μ * T))`.
+Derived directly from `omd_regret_le_tuned` (handling `B = 0` via `omd_step_le`). -/
 theorem mirrorDescent_avg_sub_le_tuned {K : Set E} (hK : Convex ℝ K)
     {ψ : E → ℝ} {gradψ : E → E} {primal dual : E → ℝ} {μ B G : ℝ}
-    (hμ : 0 < μ) (hB_pos : 0 < B) (hG : 0 < G)
+    (hμ : 0 < μ) (hG : 0 < G)
     (hpair : ∀ a b : E, ⟪a, b⟫ ≤ dual a * primal b)
     (hsc : ∀ a ∈ K, ∀ b ∈ K, μ / 2 * (primal (b - a)) ^ 2 ≤ bregmanDiv ψ gradψ a b)
     (f : E → ℝ) (grad : E → E) (x : ℕ → E) {T : ℕ} (hT : 0 < T) (hx0 : x 0 ∈ K)
@@ -277,25 +277,43 @@ theorem mirrorDescent_avg_sub_le_tuned {K : Set E} (hK : Convex ℝ K)
     (hdual_nn : ∀ t < T, 0 ≤ dual (grad (x t)))
     (hgrad : ∀ t < T, dual (grad (x t)) ≤ G)
     {u : E} (hu : u ∈ K) (hB : bregmanDiv ψ gradψ u (x 0) ≤ B) :
-    f (avgIterate x T) - f u ≤ G * Real.sqrt (2 * B / (μ * (T : ℝ))) := by
+    f (vecAvg x T) - f u ≤ G * Real.sqrt (2 * B / (μ * (T : ℝ))) := by
   have hx_mem : ∀ t < T, x t ∈ K := fun t ht =>
     match t with
     | 0 => hx0
     | s + 1 => (hstep s (by omega)).1
   have hj := sub_le_avg_of_forall_add_inner_le hK hsub hT hx_mem u
-  have hreg := omd_regret_le_tuned hμ hB_pos hG hpair hsc (fun _ => f) (fun _ => grad) x T hT hx0
-    hstep (fun _ _ => hsub) hdual_nn hgrad hu hB
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  refine hj.trans ((div_le_div_of_nonneg_right hreg hTr.le).trans_eq ?_)
-  rw [mul_div_assoc, sqrt_mul_div_div_eq (by positivity) hTr hμ]
+  have hB_nn : 0 ≤ B :=
+    (by positivity : 0 ≤ μ / 2 * (primal (x 0 - u)) ^ 2).trans ((hsc u hu (x 0) hx0).trans hB)
+  rcases hB_nn.eq_or_lt with rfl | hB_pos
+  · have hBt : ∀ t < T, bregmanDiv ψ gradψ u (x t) ≤ 0 := by
+      intro t ht
+      induction t with
+      | zero => exact hB
+      | succ s ih =>
+        have hst := hstep s (by omega)
+        simp only [mul_zero, Real.sqrt_zero, zero_div] at hst
+        have hle := omd_step_le hμ le_rfl hpair hsc (hx_mem s (by omega)) hu hst
+        simp only [zero_mul, zero_pow two_ne_zero, zero_div, add_zero] at hle
+        linarith [ih (by omega)]
+    have hsum : ∑ t ∈ range T, (f (x t) - f u) ≤ 0 := sum_nonpos fun t ht =>
+      sub_nonpos_of_bregmanDiv_nonpos hμ hpair hsc hsub
+        (hx_mem t (mem_range.mp ht)) hu (hBt t (mem_range.mp ht))
+    exact hj.trans ((div_nonpos_of_nonpos_of_nonneg hsum hTr.le).trans_eq (by simp))
+  · have hreg := omd_regret_le_tuned hμ hB_pos hG hpair hsc (fun _ => f) (fun _ => grad) x T hT hx0
+      hstep (fun _ _ => hsub) hdual_nn hgrad hu hB
+    refine hj.trans ((div_le_div_of_nonneg_right hreg hTr.le).trans_eq ?_)
+    rw [mul_div_assoc, show 2 * B * (T : ℝ) / μ = (T : ℝ) * (2 * B / μ) by ring,
+      Real.sqrt_mul_div_self hTr, div_div]
 
 /-- **Anytime (horizon-independent) offline Mirror Descent `O(1 / √T)` convergence**:
 with step sizes `η t = √(μ * D) / (G * √(t + 1))` and Bregman divergence bound `D`,
-`f (avgIterate x T) - f u ≤ 2 * G * √(D / (μ * T))`.
+`f (vecAvg x T) - f u ≤ 2 * G * √(D / (μ * T))`.
 Derived directly from `omd_regret_le_sqrt`. -/
 theorem mirrorDescent_avg_sub_le_anytime {K : Set E} (hK : Convex ℝ K)
     {ψ : E → ℝ} {gradψ : E → E} {primal dual : E → ℝ} {μ D G : ℝ}
-    (hμ : 0 < μ) (hD_pos : 0 < D) (hG : 0 < G)
+    (hμ : 0 < μ) (hG : 0 < G)
     (hpair : ∀ a b : E, ⟪a, b⟫ ≤ dual a * primal b)
     (hsc : ∀ a ∈ K, ∀ b ∈ K, μ / 2 * (primal (b - a)) ^ 2 ≤ bregmanDiv ψ gradψ a b)
     (f : E → ℝ) (grad : E → E) (x : ℕ → E) {T : ℕ} (hT : 0 < T) (hx0 : x 0 ∈ K)
@@ -306,17 +324,26 @@ theorem mirrorDescent_avg_sub_le_anytime {K : Set E} (hK : Convex ℝ K)
     (hdual_nn : ∀ t < T, 0 ≤ dual (grad (x t)))
     (hgrad : ∀ t < T, dual (grad (x t)) ≤ G)
     {u : E} (hu : u ∈ K) (hD : ∀ t < T, bregmanDiv ψ gradψ u (x t) ≤ D) :
-    f (avgIterate x T) - f u ≤ 2 * G * Real.sqrt (D / (μ * (T : ℝ))) := by
+    f (vecAvg x T) - f u ≤ 2 * G * Real.sqrt (D / (μ * (T : ℝ))) := by
   have hx_mem : ∀ t < T, x t ∈ K := fun t ht =>
     match t with
     | 0 => hx0
     | s + 1 => (hstep s (by omega)).1
   have hj := sub_le_avg_of_forall_add_inner_le hK hsub hT hx_mem u
-  have hreg := omd_regret_le_sqrt hμ hD_pos hG hpair hsc (fun _ => f) (fun _ => grad) x T hx0
-    hstep (fun _ _ => hsub) hdual_nn hgrad hu hD
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  refine hj.trans ((div_le_div_of_nonneg_right hreg hTr.le).trans_eq ?_)
-  rw [mul_div_assoc, sqrt_mul_div_div_eq hD_pos.le hTr hμ]
+  have hD_nn : 0 ≤ D :=
+    (by positivity : 0 ≤ μ / 2 * (primal (x 0 - u)) ^ 2).trans
+      ((hsc u hu (x 0) hx0).trans (hD 0 hT))
+  rcases hD_nn.eq_or_lt with rfl | hD_pos
+  · have hsum : ∑ t ∈ range T, (f (x t) - f u) ≤ 0 := sum_nonpos fun t ht =>
+      sub_nonpos_of_bregmanDiv_nonpos hμ hpair hsc hsub
+        (hx_mem t (mem_range.mp ht)) hu (hD t (mem_range.mp ht))
+    exact hj.trans ((div_nonpos_of_nonpos_of_nonneg hsum hTr.le).trans_eq (by simp))
+  · have hreg := omd_regret_le_sqrt hμ hD_pos hG hpair hsc (fun _ => f) (fun _ => grad) x T hx0
+      hstep (fun _ _ => hsub) hdual_nn hgrad hu hD
+    refine hj.trans ((div_le_div_of_nonneg_right hreg hTr.le).trans_eq ?_)
+    rw [mul_div_assoc, show D * (T : ℝ) / μ = (T : ℝ) * (D / μ) by ring,
+      Real.sqrt_mul_div_self hTr, div_div]
 
 /-- **Step-weighted offline Mirror Descent bound for arbitrary positive step sizes**: requires only
 an initial Bregman divergence bound `bregmanDiv ψ gradψ u (x 0) ≤ B` (no diameter bound on `K`),
@@ -368,7 +395,7 @@ theorem mirrorDescent_weightedAvg_sub_le {K : Set E} (hK : Convex ℝ K)
 average, some iterate `t < T` attains `f (x t) - f u ≤ G * √(2 * B / (μ * T))`. -/
 theorem exists_mirrorDescent_sub_le_tuned {K : Set E}
     {ψ : E → ℝ} {gradψ : E → E} {primal dual : E → ℝ} {μ B G : ℝ}
-    (hμ : 0 < μ) (hB_pos : 0 < B) (hG : 0 < G)
+    (hμ : 0 < μ) (hG : 0 < G)
     (hpair : ∀ a b : E, ⟪a, b⟫ ≤ dual a * primal b)
     (hsc : ∀ a ∈ K, ∀ b ∈ K, μ / 2 * (primal (b - a)) ^ 2 ≤ bregmanDiv ψ gradψ a b)
     (f : E → ℝ) (grad : E → E) (x : ℕ → E) {T : ℕ} (hT : 0 < T) (hx0 : x 0 ∈ K)
@@ -380,21 +407,26 @@ theorem exists_mirrorDescent_sub_le_tuned {K : Set E}
     (hgrad : ∀ t < T, dual (grad (x t)) ≤ G)
     {u : E} (hu : u ∈ K) (hB : bregmanDiv ψ gradψ u (x 0) ≤ B) :
     ∃ t < T, f (x t) - f u ≤ G * Real.sqrt (2 * B / (μ * (T : ℝ))) := by
-  have hne : (range T).Nonempty := nonempty_range_iff.mpr hT.ne'
-  obtain ⟨t, ht_mem, ht_min⟩ := exists_min_image (range T) (fun s => f (x s) - f u) hne
-  refine ⟨t, mem_range.mp ht_mem, ?_⟩
-  have hreg := omd_regret_le_tuned hμ hB_pos hG hpair hsc (fun _ => f) (fun _ => grad) x T hT hx0
-    hstep (fun _ _ => hsub) hdual_nn hgrad hu hB
-  have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have hlow : (T : ℝ) * (f (x t) - f u) ≤ ∑ s ∈ range T, (f (x s) - f u) := by
-    calc (T : ℝ) * (f (x t) - f u) = ∑ _s ∈ range T, (f (x t) - f u) := by
-          rw [sum_const, card_range, nsmul_eq_mul]
-      _ ≤ ∑ s ∈ range T, (f (x s) - f u) := sum_le_sum fun s hs => ht_min s hs
-  have hdiv : f (x t) - f u ≤ G * Real.sqrt (2 * B * (T : ℝ) / μ) / (T : ℝ) := by
-    rw [le_div_iff₀ hTr, mul_comm]
-    exact hlow.trans hreg
-  refine hdiv.trans_eq ?_
-  rw [mul_div_assoc, sqrt_mul_div_div_eq (by positivity) hTr hμ]
+  have hB_nn : 0 ≤ B :=
+    (by positivity : 0 ≤ μ / 2 * (primal (x 0 - u)) ^ 2).trans ((hsc u hu (x 0) hx0).trans hB)
+  rcases hB_nn.eq_or_lt with rfl | hB_pos
+  · exact ⟨0, hT, (sub_nonpos_of_bregmanDiv_nonpos hμ hpair hsc hsub hx0 hu hB).trans_eq (by simp)⟩
+  · have hne : (range T).Nonempty := nonempty_range_iff.mpr hT.ne'
+    obtain ⟨t, ht_mem, ht_min⟩ := exists_min_image (range T) (fun s => f (x s) - f u) hne
+    refine ⟨t, mem_range.mp ht_mem, ?_⟩
+    have hreg := omd_regret_le_tuned hμ hB_pos hG hpair hsc (fun _ => f) (fun _ => grad) x T hT hx0
+      hstep (fun _ _ => hsub) hdual_nn hgrad hu hB
+    have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
+    have hlow : (T : ℝ) * (f (x t) - f u) ≤ ∑ s ∈ range T, (f (x s) - f u) := by
+      calc (T : ℝ) * (f (x t) - f u) = ∑ _s ∈ range T, (f (x t) - f u) := by
+            rw [sum_const, card_range, nsmul_eq_mul]
+        _ ≤ ∑ s ∈ range T, (f (x s) - f u) := sum_le_sum fun s hs => ht_min s hs
+    have hdiv : f (x t) - f u ≤ G * Real.sqrt (2 * B * (T : ℝ) / μ) / (T : ℝ) := by
+      rw [le_div_iff₀ hTr, mul_comm]
+      exact hlow.trans hreg
+    refine hdiv.trans_eq ?_
+    rw [mul_div_assoc, show 2 * B * (T : ℝ) / μ = (T : ℝ) * (2 * B / μ) by ring,
+      Real.sqrt_mul_div_self hTr, div_div]
 
 end General
 
@@ -499,12 +531,21 @@ theorem uniformEuclidSimplex_mem_pos [Nonempty ι] :
   refine ⟨fun _ => inv_pos.mpr hcard, ?_⟩
   simp only [uniformEuclidSimplex, sum_const, card_univ, nsmul_eq_mul, mul_inv_cancel₀ hcard.ne']
 
+/-- Any point in `euclidSimplex ι` witnesses `Nonempty ι` (since its coordinates sum to `1`). -/
+private theorem nonempty_of_mem_euclidSimplex {p : EuclideanSpace ℝ ι}
+    (hp : p ∈ euclidSimplex ι) : Nonempty ι := by
+  by_contra h
+  have : IsEmpty ι := not_nonempty_iff.mp h
+  have hsum := hp.2
+  simp at hsum
+
 /-- The KL divergence from any `u ∈ euclidSimplex ι` to `uniformEuclidSimplex ι` is at most
 `log (Fintype.card ι)`. -/
-theorem bregmanDiv_euclidNegEntropy_uniform_le [Nonempty ι] {u : EuclideanSpace ℝ ι}
+theorem bregmanDiv_euclidNegEntropy_uniform_le {u : EuclideanSpace ℝ ι}
     (hu : u ∈ euclidSimplex ι) :
     bregmanDiv euclidNegEntropy gradEuclidNegEntropy u (uniformEuclidSimplex ι) ≤
       Real.log (Fintype.card ι) := by
+  have : Nonempty ι := nonempty_of_mem_euclidSimplex hu
   have hcard : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   rw [bregmanDiv_euclidNegEntropy_eq_kl hu uniformEuclidSimplex_mem_pos]
   have hterm : ∀ i : ι,
@@ -532,9 +573,10 @@ theorem bregmanDiv_euclidNegEntropy_uniform_le [Nonempty ι] {u : EuclideanSpace
     (x i * Real.exp (-(η * g i))) / ∑ j, x j * Real.exp (-(η * g j))
 
 /-- An `entropicMDStep` from a strictly positive simplex point stays in `posEuclidSimplex ι`. -/
-theorem entropicMDStep_mem_pos [Nonempty ι] (η : ℝ) (g : EuclideanSpace ℝ ι)
+theorem entropicMDStep_mem_pos (η : ℝ) (g : EuclideanSpace ℝ ι)
     {x : EuclideanSpace ℝ ι} (hx : x ∈ posEuclidSimplex ι) :
     entropicMDStep η g x ∈ posEuclidSimplex ι := by
+  have : Nonempty ι := nonempty_of_mem_euclidSimplex ⟨fun i => (hx.1 i).le, hx.2⟩
   have hZ : 0 < ∑ j : ι, x j * Real.exp (-(η * g j)) :=
     sum_pos (fun j _ => mul_pos (hx.1 j) (Real.exp_pos _)) univ_nonempty
   refine ⟨fun i => div_pos (mul_pos (hx.1 i) (Real.exp_pos _)) hZ, ?_⟩
@@ -544,9 +586,10 @@ theorem entropicMDStep_mem_pos [Nonempty ι] (η : ℝ) (g : EuclideanSpace ℝ 
 /-- **Exact `IsOMDStep` characterization of exponentiated gradient**: `entropicMDStep η g x`
 satisfies `IsOMDStep (euclidSimplex ι) gradEuclidNegEntropy η g x (entropicMDStep η g x)` for
 every `x ∈ posEuclidSimplex ι`. -/
-theorem isOMDStep_entropicMDStep [Nonempty ι] (η : ℝ) (g : EuclideanSpace ℝ ι)
+theorem isOMDStep_entropicMDStep (η : ℝ) (g : EuclideanSpace ℝ ι)
     {x : EuclideanSpace ℝ ι} (hx : x ∈ posEuclidSimplex ι) :
     IsOMDStep (euclidSimplex ι) gradEuclidNegEntropy η g x (entropicMDStep η g x) := by
+  have : Nonempty ι := nonempty_of_mem_euclidSimplex ⟨fun i => (hx.1 i).le, hx.2⟩
   have hx' := entropicMDStep_mem_pos η g hx
   refine ⟨⟨fun i => (hx'.1 i).le, hx'.2⟩, fun u hu => ?_⟩
   set Z := ∑ j : ι, x j * Real.exp (-(η * g j))
@@ -593,9 +636,9 @@ theorem entropicMDIterate_mem_pos [Nonempty ι] (grad : EuclideanSpace ℝ ι �
   | succ m ih => exact entropicMDStep_mem_pos η _ ih
 
 /-- Single-step Bregman progress bound for `entropicMDStep` on `euclidSimplex ι`:
-under `ℓ∞`-bounded subgradient `∀ i, |g i| ≤ G` and `0 < η`,
+under `ℓ∞`-bounded subgradient `∀ i, |g i| ≤ G` and `0 ≤ η`,
 `η * (f x - f u) ≤ B_ψ(u, x) - B_ψ(u, entropicMDStep η g x) + η ^ 2 * G ^ 2 / 2`. -/
-theorem entropicMDStep_sub_le [Nonempty ι] {η G : ℝ} (hη : 0 < η)
+theorem entropicMDStep_sub_le {η G : ℝ} (hη : 0 ≤ η)
     {f : EuclideanSpace ℝ ι → ℝ} {x u g : EuclideanSpace ℝ ι}
     (hx : x ∈ posEuclidSimplex ι) (hu : u ∈ euclidSimplex ι)
     (hconv : f x + ⟪g, u - x⟫ ≤ f u) (hgrad : ∀ i, |g i| ≤ G) :
@@ -603,6 +646,7 @@ theorem entropicMDStep_sub_le [Nonempty ι] {η G : ℝ} (hη : 0 < η)
       bregmanDiv euclidNegEntropy gradEuclidNegEntropy u x -
         bregmanDiv euclidNegEntropy gradEuclidNegEntropy u (entropicMDStep η g x) +
         η ^ 2 * G ^ 2 / 2 := by
+  have : Nonempty ι := nonempty_of_mem_euclidSimplex hu
   let primal : EuclideanSpace ℝ ι → ℝ := fun v => ∑ i, |v i|
   let dual : EuclideanSpace ℝ ι → ℝ := fun a => univ.sup' univ_nonempty (fun i => |a i|)
   have hpair : ⟪g, x - entropicMDStep η g x⟫ ≤ dual g * primal (x - entropicMDStep η g x) := by
@@ -619,14 +663,14 @@ theorem entropicMDStep_sub_le [Nonempty ι] {η G : ℝ} (hη : 0 < η)
     (gradψ := gradEuclidNegEntropy) (primal := primal) (dual := fun _ => η * dual g) hu
     (by
       rw [real_inner_smul_left, mul_assoc]
-      exact mul_le_mul_of_nonneg_left hpair hη.le)
+      exact mul_le_mul_of_nonneg_left hpair hη)
     (by
       have hp := bregmanDiv_euclidNegEntropy_ge_half_l1_sq ⟨fun i => (hx'.1 i).le, hx'.2⟩ hx
       simpa only [primal, PiLp.sub_apply] using hp)
     (isOMDStep_entropicMDStep η g hx)
   rw [real_inner_smul_left] at hstep
   rw [← neg_sub x u, inner_neg_right] at hconv
-  have h1 : η * (f x - f u) ≤ η * ⟪g, x - u⟫ := mul_le_mul_of_nonneg_left (by linarith) hη.le
+  have h1 : η * (f x - f u) ≤ η * ⟪g, x - u⟫ := mul_le_mul_of_nonneg_left (by linarith) hη
   have hdual_le : dual g ≤ G := sup'_le univ_nonempty _ fun i _ => hgrad i
   have hdual_nn : 0 ≤ dual g :=
     (abs_nonneg _).trans (le_sup' (fun j => |g j|) (mem_univ (Classical.arbitrary ι)))
@@ -637,14 +681,15 @@ theorem entropicMDStep_sub_le [Nonempty ι] {η G : ℝ} (hη : 0 < η)
 
 /-- Constant-step offline **Entropic Mirror Descent** convergence on `euclidSimplex ι`:
 for any `η > 0` and `T > 0`,
-`f (avgIterate (entropicMDIterate grad η) T) - f u ≤ log (card ι) / (η * T) + η * G ^ 2 / 2`. -/
-theorem entropicMirrorDescent_avg_sub_le_const [Nonempty ι] {η G : ℝ} (hη : 0 < η)
+`f (vecAvg (entropicMDIterate grad η) T) - f u ≤ log (card ι) / (η * T) + η * G ^ 2 / 2`. -/
+theorem entropicMirrorDescent_avg_sub_le_const {η G : ℝ} (hη : 0 < η)
     (f : EuclideanSpace ℝ ι → ℝ) (grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι)
     (hsub : ∀ a ∈ euclidSimplex ι, ∀ b ∈ euclidSimplex ι, f a + ⟪grad a, b - a⟫ ≤ f b)
     (hgrad : ∀ x ∈ euclidSimplex ι, ∀ i, |grad x i| ≤ G)
     {u : EuclideanSpace ℝ ι} (hu : u ∈ euclidSimplex ι) {T : ℕ} (hT : 0 < T) :
-    f (avgIterate (entropicMDIterate grad η) T) - f u ≤
+    f (vecAvg (entropicMDIterate grad η) T) - f u ≤
       Real.log (Fintype.card ι) / (η * (T : ℝ)) + η * G ^ 2 / 2 := by
+  have : Nonempty ι := nonempty_of_mem_euclidSimplex hu
   have hpos_x : ∀ t, entropicMDIterate grad η t ∈ posEuclidSimplex ι :=
     entropicMDIterate_mem_pos grad η
   have hmem_x : ∀ t, entropicMDIterate grad η t ∈ euclidSimplex ι := fun t =>
@@ -652,7 +697,7 @@ theorem entropicMirrorDescent_avg_sub_le_const [Nonempty ι] {η G : ℝ} (hη :
   have hj := sub_le_avg_of_forall_add_inner_le convex_euclidSimplex hsub hT
     (fun t _ => hmem_x t) u
   have hsum := sum_le_sum (s := range T) fun t _ =>
-    entropicMDStep_sub_le hη (hpos_x t) hu (hsub _ (hmem_x t) u hu) (hgrad _ (hmem_x t))
+    entropicMDStep_sub_le hη.le (hpos_x t) hu (hsub _ (hmem_x t) u hu) (hgrad _ (hmem_x t))
   simp_rw [← entropicMDIterate_succ] at hsum
   rw [← mul_sum, sum_add_distrib,
     sum_range_sub' (fun t => bregmanDiv euclidNegEntropy gradEuclidNegEntropy u
@@ -675,20 +720,35 @@ theorem entropicMirrorDescent_avg_sub_le_const [Nonempty ι] {η G : ℝ} (hη :
   exact hj.trans havg
 
 /-- **Entropic Mirror Descent `O(G √(2 log n / T))` convergence on the probability simplex**:
-for `2 ≤ Fintype.card ι`, convex `f` on `euclidSimplex ι` with `ℓ∞`-bounded subgradients
+for convex `f` on `euclidSimplex ι` with `ℓ∞`-bounded subgradients
 `∀ x ∈ euclidSimplex ι, ∀ i, |grad x i| ≤ G` (`0 < G`), and tuned step size
 `η = √(2 * log (card ι)) / (G * √T)`, the ergodic average over `T > 0` steps satisfies
-`f (avgIterate (entropicMDIterate grad η) T) - f u ≤ G * √(2 * log (card ι) / T)`. -/
-theorem entropicMirrorDescent_avg_sub_le_tuned [Nonempty ι]
-    (hcard : 2 ≤ Fintype.card ι) {G : ℝ} (hG : 0 < G)
+`f (vecAvg (entropicMDIterate grad η) T) - f u ≤ G * √(2 * log (card ι) / T)`. -/
+theorem entropicMirrorDescent_avg_sub_le_tuned
+    {G : ℝ} (hG : 0 < G)
     (f : EuclideanSpace ℝ ι → ℝ) (grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι)
     (hsub : ∀ a ∈ euclidSimplex ι, ∀ b ∈ euclidSimplex ι, f a + ⟪grad a, b - a⟫ ≤ f b)
     (hgrad : ∀ x ∈ euclidSimplex ι, ∀ i, |grad x i| ≤ G)
     {u : EuclideanSpace ℝ ι} (hu : u ∈ euclidSimplex ι) {T : ℕ} (hT : 0 < T) :
     let η := Real.sqrt (2 * Real.log (Fintype.card ι)) / (G * Real.sqrt (T : ℝ))
-    f (avgIterate (entropicMDIterate grad η) T) - f u ≤
+    f (vecAvg (entropicMDIterate grad η) T) - f u ≤
       G * Real.sqrt (2 * Real.log (Fintype.card ι) / (T : ℝ)) := by
   intro η
+  have : Nonempty ι := nonempty_of_mem_euclidSimplex hu
+  rcases Nat.eq_or_lt_of_le (Fintype.card_pos (α := ι)) with h1 | hcard
+  · have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp h1.symm.le
+    have hmem : vecAvg (entropicMDIterate grad η) T ∈ euclidSimplex ι :=
+      vecAvg_mem convex_euclidSimplex hT fun t _ =>
+        ⟨fun i => ((entropicMDIterate_mem_pos grad η t).1 i).le,
+          (entropicMDIterate_mem_pos grad η t).2⟩
+    have heq : vecAvg (entropicMDIterate grad η) T = u := by
+      ext i
+      have h1' : ∑ j : ι, (vecAvg (entropicMDIterate grad η) T) j =
+          (vecAvg (entropicMDIterate grad η) T) i := Fintype.sum_subsingleton _ i
+      have h2' : ∑ j : ι, u j = u i := Fintype.sum_subsingleton _ i
+      linarith [hmem.2, hu.2]
+    rw [heq, sub_self, ← h1]
+    simp
   have hlog_pos : 0 < Real.log (Fintype.card ι) := Real.log_pos (by exact_mod_cast hcard)
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
   have hη_pos : 0 < η := by positivity

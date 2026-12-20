@@ -41,7 +41,7 @@ error `ε`) using a width-bounded oracle that solves a single weighted aggregati
   oracle answer `x t ∈ P` satisfies the asymmetric width bound `a i (x t) ∈ [-ℓ, ρ]`
   (`0 < ℓ ≤ ρ`) and aggregated feasibility against the MWU distribution with `η = ε / (4 * ℓ)`
   (`0 < ε ≤ 2 * ℓ`), after `T ≥ 8 * ρ * ℓ * log m / ε ^ 2` rounds (`T > 0`), the uniform average
-  `avgIterate x T ∈ P` satisfies `∀ i, -ε ≤ a i x̄`.
+  `vecAvg x T ∈ P` satisfies `∀ i, -ε ≤ a i x̄`.
 * **Fractional Covering LP (`pst_covering_lp`) and Fractional Packing LP (`pst_packing_lp`)**:
   for `0 < b i`, nonnegative constraints `c i` with width `c i (x t) ≤ ρ * b i` (`1 ≤ ρ`), and
   `0 < ε ≤ 1`:
@@ -93,6 +93,7 @@ rather than an edition-verified transcription of specific paper statements):
 public section
 
 open Finset Real Set
+open Cslib.MachineLearning.OnlineLearning.Blackwell (vecAvg)
 open Cslib.MachineLearning.OnlineLearning.Experts
 
 namespace Cslib.Algorithms.Optimization.FirstOrder
@@ -115,7 +116,7 @@ theorem pst_infeasible_of_dual_certificate {P : Set E} {a : ι → E → ℝ} {p
 /-- If every round `t < T` satisfies the unscaled aggregated oracle inequality
 `0 ≤ ∑ j, prob (mwFactor η) (fun s k => g s k / ρ) t j * g t j` with `0 < ρ`, then the total
 expected MWU loss over `T` rounds is nonnegative. -/
-theorem pst_mwu_sum_nonneg {g : ℕ → ι → ℝ} {ρ η : ℝ} {T : ℕ} (hρ : 0 < ρ)
+private theorem pst_mwu_sum_nonneg {g : ℕ → ι → ℝ} {ρ η : ℝ} {T : ℕ} (hρ : 0 < ρ)
     (horacle : ∀ t < T, 0 ≤ ∑ j, prob (mwFactor η) (fun s k => g s k / ρ) t j * g t j) :
     0 ≤ ∑ t ∈ range T, ∑ j, prob (mwFactor η) (fun s k => g s k / ρ) t j * (g t j / ρ) := by
   refine sum_nonneg fun t ht => ?_
@@ -158,7 +159,7 @@ for a convex set `P`, concave constraints `a : ι → E → ℝ`, asymmetric wid
 `8 * ρ * ℓ * log (card ι) ≤ ε ^ 2 * T`:
 if every oracle answer `x t ∈ P` (`t < T`) satisfies width `a i (x t) ∈ [-ℓ, ρ]` and aggregated
 feasibility against the MWU distribution with learning rate `η = ε / (4 * ℓ)` and rescaled loss
-`a j (x s) / ρ`, then `avgIterate x T ∈ P` and `∀ i, -ε ≤ a i (avgIterate x T)`. -/
+`a j (x s) / ρ`, then `vecAvg x T ∈ P` and `∀ i, -ε ≤ a i (vecAvg x T)`. -/
 theorem pst_feasibility_asymmetric {P : Set E} {a : ι → E → ℝ} {x : ℕ → E}
     {ℓ ρ ε : ℝ} {T : ℕ}
     (hP : Convex ℝ P) (ha : ∀ i, ConcaveOn ℝ P (a i))
@@ -168,10 +169,10 @@ theorem pst_feasibility_asymmetric {P : Set E} {a : ι → E → ℝ} {x : ℕ �
     (hwidth : ∀ t < T, ∀ i, a i (x t) ∈ Icc (-ℓ) ρ)
     (horacle : ∀ t < T,
       0 ≤ ∑ j, prob (mwFactor (ε / (4 * ℓ))) (fun s k => a k (x s) / ρ) t j * a j (x t)) :
-    avgIterate x T ∈ P ∧ ∀ i, -ε ≤ a i (avgIterate x T) := by
+    vecAvg x T ∈ P ∧ ∀ i, -ε ≤ a i (vecAvg x T) := by
   have hρ : 0 < ρ := hℓ.trans_le hℓρ
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT0
-  refine ⟨avgIterate_mem hP hT0 hx, fun i => ?_⟩
+  refine ⟨vecAvg_mem hP hT0 hx, fun i => ?_⟩
   set η := ε / (4 * ℓ)
   set loss : ℕ → ι → ℝ := fun s k => a k (x s) / ρ
   have hη_pos : 0 < η := div_pos hε (by positivity)
@@ -212,9 +213,9 @@ theorem pst_feasibility_asymmetric {P : Set E} {a : ι → E → ℝ} {x : ℕ �
     dsimp only [η]
     field_simp
     ring
-  have hj := mul_le_mul_of_nonneg_left (avg_le_concaveOn_avgIterate (ha i) hT0 hx)
+  have hj := mul_le_mul_of_nonneg_left (avg_le_concaveOn_vecAvg (ha i) hT0 hx)
     (by linarith : 0 ≤ 1 + η)
-  rcases le_total 0 (a i (avgIterate x T)) with hge | hlt
+  rcases le_total 0 (a i (vecAvg x T)) with hge | hlt
   · linarith
   · nlinarith
 
@@ -229,7 +230,7 @@ theorem pst_feasibility_symmetric {P : Set E} {a : ι → E → ℝ} {x : ℕ �
     (hwidth : ∀ t < T, ∀ i, |a i (x t)| ≤ ρ)
     (horacle : ∀ t < T,
       0 ≤ ∑ j, prob (mwFactor (ε / (4 * ρ))) (fun s k => a k (x s) / ρ) t j * a j (x t)) :
-    avgIterate x T ∈ P ∧ ∀ i, -ε ≤ a i (avgIterate x T) :=
+    vecAvg x T ∈ P ∧ ∀ i, -ε ≤ a i (vecAvg x T) :=
   pst_feasibility_asymmetric hP ha hρ le_rfl hε hε' hT0 (by linarith [sq ρ]) hx
     (fun t ht i => abs_le.mp (hwidth t ht i)) horacle
 
@@ -241,7 +242,7 @@ width `c i (x t) ≤ ρ * b i` (`1 ≤ ρ`), accuracy `0 < ε ≤ 1`, and horizo
 `8 * ρ * log m ≤ ε ^ 2 * T` (**linear in `ρ`**):
 if each oracle point `x t ∈ P` satisfies the aggregated covering inequality
 `∑ j, p t j ≤ ∑ j, p t j * (c j (x t) / b j)` under the MWU distribution `p t` with `η = ε / 4`,
-then `avgIterate x T ∈ P` and `∀ i, (1 - ε) * b i ≤ c i (avgIterate x T)`. -/
+then `vecAvg x T ∈ P` and `∀ i, (1 - ε) * b i ≤ c i (vecAvg x T)`. -/
 theorem pst_covering_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x : ℕ → E}
     {ρ ε : ℝ} {T : ℕ}
     (hP : Convex ℝ P) (hc : ∀ i, ConcaveOn ℝ P (c i)) (hb : ∀ i, 0 < b i)
@@ -253,7 +254,7 @@ theorem pst_covering_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x :
     (horacle : ∀ t < T,
       0 ≤ ∑ j, prob (mwFactor (ε / 4)) (fun s k => (c k (x s) / b k - 1) / ρ) t j *
         (c j (x t) / b j - 1)) :
-    avgIterate x T ∈ P ∧ ∀ i, (1 - ε) * b i ≤ c i (avgIterate x T) := by
+    vecAvg x T ∈ P ∧ ∀ i, (1 - ε) * b i ≤ c i (vecAvg x T) := by
   let a : ι → E → ℝ := fun i z => c i z / b i - 1
   have ha : ∀ i, ConcaveOn ℝ P (a i) := fun i => by
     refine ⟨hP, fun u hu v hv α β hα hβ hαβ => ?_⟩
@@ -276,7 +277,7 @@ theorem pst_covering_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x :
   refine ⟨hbase.1, fun i => ?_⟩
   have hi := hbase.2 i
   dsimp only [a] at hi
-  have h1 : 1 - ε ≤ c i (avgIterate x T) / b i := by linarith
+  have h1 : 1 - ε ≤ c i (vecAvg x T) / b i := by linarith
   exact (le_div_iff₀ (hb i)).mp h1
 
 /-- **Plotkin–Shmoys–Tardos Fractional Packing LP Feasibility**:
@@ -285,7 +286,7 @@ for convex `P`, `m = card ι` convex nonnegative packing constraints `c i` with 
 `16 * ρ * log m ≤ ε ^ 2 * T` (**linear in `ρ`**):
 if each oracle point `x t ∈ P` satisfies the aggregated packing inequality
 `∑ j, p t j * (c j (x t) / b j) ≤ ∑ j, p t j` under the MWU distribution `p t` with `η = ε / 4`,
-then `avgIterate x T ∈ P` and `∀ i, c i (avgIterate x T) ≤ (1 + ε) * b i`. -/
+then `vecAvg x T ∈ P` and `∀ i, c i (vecAvg x T) ≤ (1 + ε) * b i`. -/
 theorem pst_packing_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x : ℕ → E}
     {ρ ε : ℝ} {T : ℕ}
     (hP : Convex ℝ P) (hc : ∀ i, ConvexOn ℝ P (c i)) (hb : ∀ i, 0 < b i)
@@ -297,10 +298,10 @@ theorem pst_packing_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x : 
     (horacle : ∀ t < T,
       0 ≤ ∑ j, prob (mwFactor (ε / 4)) (fun s k => (1 - c k (x s) / b k) / ρ) t j *
         (1 - c j (x t) / b j)) :
-    avgIterate x T ∈ P ∧ ∀ i, c i (avgIterate x T) ≤ (1 + ε) * b i := by
+    vecAvg x T ∈ P ∧ ∀ i, c i (vecAvg x T) ≤ (1 + ε) * b i := by
   have hρpos : 0 < ρ := zero_lt_one.trans_le hρ
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT0
-  refine ⟨avgIterate_mem hP hT0 hx, fun i => ?_⟩
+  refine ⟨vecAvg_mem hP hT0 hx, fun i => ?_⟩
   set η := ε / 4
   set loss : ℕ → ι → ℝ := fun s k => (1 - c k (x s) / b k) / ρ
   have hη_pos : 0 < η := by positivity
@@ -347,8 +348,8 @@ theorem pst_packing_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x : 
   have h1m : 0 < 1 - η := by
     dsimp only [η]
     linarith
-  have hj_div : c i (avgIterate x T) / b i ≤ (∑ t ∈ range T, c i (x t)) / (T : ℝ) / b i :=
-    div_le_div_of_nonneg_right (convexOn_avgIterate_le_avg (hc i) hT0 hx) (hb i).le
+  have hj_div : c i (vecAvg x T) / b i ≤ (∑ t ∈ range T, c i (x t)) / (T : ℝ) / b i :=
+    div_le_div_of_nonneg_right (convexOn_vecAvg_le_avg (hc i) hT0 hx) (hb i).le
   have h2 := mul_le_mul_of_nonneg_left hj_div h1m.le
   have h3 : 1 + η + ε / 4 ≤ (1 - η) * (1 + ε) := by
     dsimp only [η]
@@ -393,9 +394,9 @@ theorem pstAdaptiveLoss_apply (a : ι → E → ℝ) (ρ η : ℝ) (oracle : (ι
 
 /-- At every round `t`, the adaptive MWU weights form a valid probability distribution on `ι` and
 every multiplicative update factor is strictly positive, provided the oracle respects the upper
-width bound `a i x ≤ ρ` (`0 < ρ`, `0 < η ≤ 1 / 2`). -/
+width bound `a i x ≤ ρ` (`0 < ρ`, `0 ≤ η ≤ 1 / 2`). -/
 theorem pstAdaptiveProb_spec [Nonempty ι] {a : ι → E → ℝ} {ρ η : ℝ}
-    (hρ : 0 < ρ) (hη_pos : 0 < η) (hη_le : η ≤ 1 / 2)
+    (hρ : 0 < ρ) (hη_nn : 0 ≤ η) (hη_le : η ≤ 1 / 2)
     (oracle : (ι → ℝ) → Option E)
     (hupper : ∀ p x, (∀ i, 0 ≤ p i) → ∑ i, p i = 1 → oracle p = some x → ∀ i, a i x ≤ ρ)
     (t : ℕ) :
@@ -431,23 +432,23 @@ infeasible rounds. -/
 
 /-- Adaptive Plotkin–Shmoys–Tardos driver over `T` rounds: if any round `t < T` sees
 `oracle (p t) = none`, returns `infeasible (p t)`; otherwise returns
-`approxFeasible (avgIterate x T)`. -/
+`approxFeasible (vecAvg x T)`. -/
 @[expose] noncomputable def pstAdaptiveRun (a : ι → E → ℝ) (ρ η : ℝ)
     (oracle : (ι → ℝ) → Option E) (T : ℕ) : PSTOutcome E ι :=
   open Classical in
   if h : ∃ t < T, oracle (pstAdaptiveProb a ρ η oracle t) = none then
     PSTOutcome.infeasible (pstAdaptiveProb a ρ η oracle h.choose)
   else
-    PSTOutcome.approxFeasible (avgIterate (pstAdaptiveIterates a ρ η oracle) T)
+    PSTOutcome.approxFeasible (vecAvg (pstAdaptiveIterates a ρ η oracle) T)
 
 /-- **End-to-end Plotkin–Shmoys–Tardos adaptive dichotomy**:
-for `2 ≤ card ι`, convex `P`, concave constraints `a`, width `0 < ℓ ≤ ρ`, accuracy `0 < ε ≤ 2 * ℓ`,
+for `2 ≤ card ι`, concave constraints `a` on `P`, width `0 < ℓ ≤ ρ`, accuracy `0 < ε ≤ 2 * ℓ`,
 and a sound width-bounded oracle `oracle`:
 running `pstAdaptiveRun` for `T = ⌈8 * ρ * ℓ * log (card ι) / ε ^ 2⌉₊` rounds returns either
 - `infeasible p` with `∀ i, 0 ≤ p i`, `∑ i, p i = 1`, and `¬ ∃ x ∈ P, ∀ i, 0 ≤ a i x`, or
 - `approxFeasible x̄` with `x̄ ∈ P` and `∀ i, -ε ≤ a i x̄`. -/
-theorem pstAdaptiveRun_spec [Nonempty ι] {P : Set E} {a : ι → E → ℝ} {ℓ ρ ε : ℝ}
-    (hm : 2 ≤ Fintype.card ι) (hP : Convex ℝ P) (ha : ∀ i, ConcaveOn ℝ P (a i))
+theorem pstAdaptiveRun_spec {P : Set E} {a : ι → E → ℝ} {ℓ ρ ε : ℝ}
+    (hm : 2 ≤ Fintype.card ι) (ha : ∀ i, ConcaveOn ℝ P (a i))
     (hℓ : 0 < ℓ) (hℓρ : ℓ ≤ ρ) (hε : 0 < ε) (hε' : ε ≤ 2 * ℓ)
     (oracle : (ι → ℝ) → Option E)
     (hsome : ∀ p x, (∀ i, 0 ≤ p i) → ∑ i, p i = 1 → oracle p = some x →
@@ -460,6 +461,8 @@ theorem pstAdaptiveRun_spec [Nonempty ι] {P : Set E} {a : ι → E → ℝ} {�
     | PSTOutcome.infeasible p => (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1 ∧ ¬ ∃ x ∈ P, ∀ i, 0 ≤ a i x := by
   classical
   intro T
+  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
+  have hP : Convex ℝ P := (ha (Classical.arbitrary ι)).1
   have hρ : 0 < ρ := hℓ.trans_le hℓρ
   have hlog : 0 < log (Fintype.card ι) := log_pos (by exact_mod_cast hm)
   have hT0 : 0 < T := Nat.ceil_pos.mpr (by positivity)
@@ -470,7 +473,7 @@ theorem pstAdaptiveRun_spec [Nonempty ι] {P : Set E} {a : ι → E → ℝ} {�
   set η := ε / (4 * ℓ)
   have hη_pos : 0 < η := div_pos hε (by positivity)
   have hη_le : η ≤ 1 / 2 := (div_le_div_iff₀ (by positivity) zero_lt_two).mpr (by linarith)
-  have hinv := pstAdaptiveProb_spec (a := a) hρ hη_pos hη_le oracle
+  have hinv := pstAdaptiveProb_spec (a := a) hρ hη_pos.le hη_le oracle
     (fun p x hp1 hp2 hopt i => ((hsome p x hp1 hp2 hopt).2.1 i).2)
   dsimp only [pstAdaptiveRun]
   split_ifs with hex

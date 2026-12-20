@@ -56,6 +56,7 @@ namespace CslibFrontierTests.Algorithms.Optimization.FirstOrder
 open Set
 open scoped RealInnerProductSpace
 open Cslib.Algorithms.Optimization.FirstOrder
+open Cslib.MachineLearning.OnlineLearning.Blackwell (vecAvg)
 
 /-! ### 1D calculus bridges: global `x ↦ x ^ 2` and bounded-domain `x ↦ x ^ 3 / 6` -/
 
@@ -362,12 +363,8 @@ example (T : ℕ) (hT : 2 ≤ T) :
   have hconv := fw_convergence_le_of_isLSmoothOn hK zero_le_one fwObj_smooth hD fwObj_convex
     (x₀ := 2) (u := 1) ⟨by norm_num, le_rfl⟩ ⟨zero_le_one, by norm_num⟩
     (fun k => fwLMO_exact _) (by omega : 0 < T)
-  have hgap := exists_fwDualityGap_le hK (by norm_num) hC fwObj_convex
-    (x₀ := 2) (u := 1) ⟨by norm_num, le_rfl⟩ ⟨zero_le_one, by norm_num⟩
-    (fun x _ => by
-      dsimp only [fwObj]
-      nlinarith [sq_nonneg (x - 1)])
-    (fun k => fwLMO_exact _) hT
+  have hgap := exists_fwDualityGap_le hK hC fwObj_convex
+    (x₀ := 2) ⟨by norm_num, le_rfl⟩ (fun k => fwLMO_exact _) hT
   refine ⟨?_, ?_, ?_, ?_⟩
   · have h1 : fwObj 1 = 0 := by norm_num [fwObj]
     rw [h1, sub_zero] at hconv
@@ -422,7 +419,7 @@ verifies `mirrorDescent_avg_sub_le_tuned`, `mirrorDescent_weightedAvg_sub_le`, a
 `exists_mirrorDescent_sub_le_tuned` with exact rate `1 / √T`. -/
 example (T : ℕ) (hT : 0 < T) :
     let η := Real.sqrt (2 * 1 * (1 / 2 : ℝ)) / (1 * Real.sqrt (T : ℝ))
-    avgIterate (mdEuclidIter η) T ≤ Real.sqrt (1 / (T : ℝ)) ∧
+    vecAvg (mdEuclidIter η) T ≤ Real.sqrt (1 / (T : ℝ)) ∧
       weightedAvgIterate (fun _ => η) (mdEuclidIter η) T ≤
         (1 / 2 + (T : ℝ) * (η ^ 2 / 2)) / ((T : ℝ) * η) ∧
       (∃ t < T, mdEuclidIter η t ≤ Real.sqrt (1 / (T : ℝ))) := by
@@ -447,14 +444,14 @@ example (T : ℕ) (hT : 0 < T) :
   have hη_pos : 0 < η := by
     dsimp only [η]
     positivity
-  have havg := mirrorDescent_avg_sub_le_tuned (convex_Icc 0 1) zero_lt_one (by norm_num) zero_lt_one
+  have havg := mirrorDescent_avg_sub_le_tuned (convex_Icc 0 1) zero_lt_one zero_lt_one
     hpair hsc id (fun _ => (1 : ℝ)) (mdEuclidIter η) hT ⟨zero_le_one, le_rfl⟩
     (fun _ _ => isOMDStep_proj01) hsub (fun _ _ => norm_nonneg _)
     (fun _ _ => by simp) ⟨le_rfl, zero_le_one⟩ hB
   have hwt := mirrorDescent_weightedAvg_sub_le (convex_Icc 0 1) zero_lt_one hpair hsc
     id (fun _ => (1 : ℝ)) (fun _ => η) (mdEuclidIter η) hT (fun _ _ => hη_pos)
     ⟨zero_le_one, le_rfl⟩ (fun _ _ => isOMDStep_proj01) hsub ⟨le_rfl, zero_le_one⟩ hB
-  have hbest := exists_mirrorDescent_sub_le_tuned zero_lt_one (by norm_num) zero_lt_one
+  have hbest := exists_mirrorDescent_sub_le_tuned zero_lt_one zero_lt_one
     hpair hsc id (fun _ => (1 : ℝ)) (mdEuclidIter η) hT ⟨zero_le_one, le_rfl⟩
     (fun _ _ => isOMDStep_proj01) hsub (fun _ _ => norm_nonneg _)
     (fun _ _ => by simp) ⟨le_rfl, zero_le_one⟩ hB
@@ -484,7 +481,7 @@ convexity (`1 / 2 ≤ log 2`), OMD step optimality, `O(3 √(2 log 2 / T))` conv
 negative simplex-membership witness. -/
 example (T : ℕ) (hT : 0 < T) :
     let η := Real.sqrt (2 * Real.log (Fintype.card (Fin 2))) / (3 * Real.sqrt (T : ℝ))
-    linSimplexObj (avgIterate (entropicMDIterate linSimplexGrad η) T) - 1 ≤
+    linSimplexObj (vecAvg (entropicMDIterate linSimplexGrad η) T) - 1 ≤
         3 * Real.sqrt (2 * Real.log 2 / (T : ℝ)) ∧
       Cslib.MachineLearning.OnlineLearning.OCO.bregmanDiv euclidNegEntropy gradEuclidNegEntropy
           simplexE0 (uniformEuclidSimplex (Fin 2)) = Real.log 2 ∧
@@ -501,7 +498,7 @@ example (T : ℕ) (hT : 0 < T) :
   have hgrad : ∀ x ∈ euclidSimplex (Fin 2), ∀ i : Fin 2, |linSimplexGrad x i| ≤ 3 := by
     intro _ _ i
     fin_cases i <;> simp [linSimplexGrad]
-  have hent := entropicMirrorDescent_avg_sub_le_tuned (ι := Fin 2) le_rfl
+  have hent := entropicMirrorDescent_avg_sub_le_tuned (ι := Fin 2)
     (by norm_num : (0 : ℝ) < 3) linSimplexObj linSimplexGrad hsub hgrad simplexE0_mem hT
   have hkl : Cslib.MachineLearning.OnlineLearning.OCO.bregmanDiv euclidNegEntropy
       gradEuclidNegEntropy simplexE0 (uniformEuclidSimplex (Fin 2)) = Real.log 2 := by
@@ -574,7 +571,7 @@ example {ε : ℝ} (hε : 0 < ε) (hε' : ε ≤ 2) :
     | PSTOutcome.infeasible _ => False := by
   intro T
   have hspec := pstAdaptiveRun_spec (P := Icc (0 : ℝ) 1) (a := pstFeasA) (ℓ := 1) (ρ := 1) (ε := ε)
-    (hm := le_rfl) (convex_Icc 0 1) concaveOn_pstFeasA zero_lt_one le_rfl hε (by linarith)
+    (hm := le_rfl) concaveOn_pstFeasA zero_lt_one le_rfl hε (by linarith)
     pstVertexOracle
     (fun p x _ _ hopt => by
       dsimp only [pstVertexOracle] at hopt
@@ -617,7 +614,7 @@ example :
         (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1 ∧ ¬ ∃ x ∈ Icc (0 : ℝ) 1, ∀ i, 0 ≤ pstInfeasA i x := by
   intro T
   have hspec := pstAdaptiveRun_spec (P := Icc (0 : ℝ) 1) (a := pstInfeasA) (ℓ := 1) (ρ := 1)
-    (ε := 1 / 5) (hm := le_rfl) (convex_Icc 0 1) concaveOn_pstInfeasA zero_lt_one le_rfl
+    (ε := 1 / 5) (hm := le_rfl) concaveOn_pstInfeasA zero_lt_one le_rfl
     (by norm_num) (by norm_num) pstInfeasOracle
     (fun p x _ _ hopt => by
       dsimp only [pstInfeasOracle] at hopt
@@ -670,10 +667,10 @@ example {ε : ℝ} {T : ℕ} (hε : 0 < ε) (hε' : ε ≤ 1) (hT0 : 0 < T)
     (hTcov : 8 * 2 * Real.log (Fintype.card (Fin 2)) ≤ ε ^ 2 * (T : ℝ))
     (hTpack : 16 * 2 * Real.log (Fintype.card (Fin 2)) ≤ ε ^ 2 * (T : ℝ)) :
     let xCov : ℕ → ℝ := fun _ => 1 / 2
-    (avgIterate xCov T ∈ Icc (0 : ℝ) 1 ∧
-        ∀ i : Fin 2, (1 - ε) * 1 ≤ pstCoverC i (avgIterate xCov T)) ∧
-      (avgIterate xCov T ∈ Icc (0 : ℝ) 1 ∧
-        ∀ i : Fin 2, pstCoverC i (avgIterate xCov T) ≤ (1 + ε) * 1) := by
+    (vecAvg xCov T ∈ Icc (0 : ℝ) 1 ∧
+        ∀ i : Fin 2, (1 - ε) * 1 ≤ pstCoverC i (vecAvg xCov T)) ∧
+      (vecAvg xCov T ∈ Icc (0 : ℝ) 1 ∧
+        ∀ i : Fin 2, pstCoverC i (vecAvg xCov T) ≤ (1 + ε) * 1) := by
   intro xCov
   have hconc : ∀ i : Fin 2, ConcaveOn ℝ (Icc (0 : ℝ) 1) (pstCoverC i) := fun i =>
     ⟨convex_Icc 0 1, fun u _ v _ α β _ _ hαβ => by
@@ -718,5 +715,53 @@ example {ε : ℝ} {T : ℕ} (hε : 0 < ε) (hε' : ε ≤ 1) (hT0 : 0 < T)
       simp only [pstCoverC, xCov]
       norm_num)
   exact ⟨hcov, hpack⟩
+
+/-- Boundary checks for weakened hypotheses: `m = 0` in `sum_Ico_fwHarmonicStep_mul_gap_le`
+(without `hC0`, `u`, or `hmin`), `B = 0` in `mirrorDescent_avg_sub_le_tuned`, and the singleton
+simplex `Fin 1` in `entropicMirrorDescent_avg_sub_le_tuned`. -/
+example (T : ℕ) (hT : 0 < T) :
+    (∑ k ∈ Finset.Ico 0 (2 * 0),
+        fwHarmonicStep k *
+          fwDualityGap fwGrad (fwIterate fwLMO fwHarmonicStep 2 k)
+            (fwLMO (fwIterate fwLMO fwHarmonicStep 2 k)) ≤
+        4 * (1 * 2 ^ 2) / ((0 : ℕ) + 2)) ∧
+      (vecAvg (mdEuclidIter (Real.sqrt (2 * 1 * 0) / (1 * Real.sqrt (T : ℝ)))) T - 1 ≤
+        1 * Real.sqrt (2 * 0 / (1 * (T : ℝ)))) ∧
+      (let η := Real.sqrt (2 * Real.log (Fintype.card (Fin 1))) / (1 * Real.sqrt (T : ℝ))
+       (vecAvg (entropicMDIterate (fun _ : EuclideanSpace ℝ (Fin 1) => WithLp.toLp 2 ![1]) η) T) 0 -
+         (WithLp.toLp 2 ![1] : EuclideanSpace ℝ (Fin 1)) 0 ≤
+         1 * Real.sqrt (2 * Real.log (Fintype.card (Fin 1)) / (T : ℝ))) := by
+  have hK : Convex ℝ (Icc (0 : ℝ) 2) := convex_Icc 0 2
+  have hD : ∀ x ∈ Icc (0 : ℝ) 2, ∀ y ∈ Icc (0 : ℝ) 2, ‖x - y‖ ≤ 2 := fun x hx y hy => by
+    rw [Real.norm_eq_abs, abs_le]
+    constructor <;> linarith [hx.1, hx.2, hy.1, hy.2]
+  have hC : HasCurvatureBound (Icc (0 : ℝ) 2) fwObj fwGrad (1 * 2 ^ 2) :=
+    hasCurvatureBound_of_isLSmoothOn_diam hK zero_le_one fwObj_smooth hD
+  refine ⟨sum_Ico_fwHarmonicStep_mul_gap_le hK hC fwObj_convex ⟨by norm_num, le_rfl⟩
+      (fun k => fwLMO_exact _) 0, ?_, ?_⟩
+  · exact mirrorDescent_avg_sub_le_tuned (convex_Icc 0 1) zero_lt_one zero_lt_one
+      (fun a b : ℝ => real_inner_le_norm a b)
+      (fun a _ b _ => by
+        rw [Cslib.MachineLearning.OnlineLearning.OCO.bregmanDiv_sq_norm_half, norm_sub_rev a b]
+        exact le_of_eq (by ring))
+      id (fun _ => (1 : ℝ)) (mdEuclidIter _) hT ⟨zero_le_one, le_rfl⟩
+      (fun _ _ => isOMDStep_proj01)
+      (fun a _ b _ => by
+        simp only [id, RCLike.inner_apply, conj_trivial]
+        linarith)
+      (fun _ _ => norm_nonneg _) (fun _ _ => by simp) ⟨zero_le_one, le_rfl⟩
+      (by
+        rw [Cslib.MachineLearning.OnlineLearning.OCO.bregmanDiv_sq_norm_half]
+        simp [mdEuclidIter])
+  · exact entropicMirrorDescent_avg_sub_le_tuned (ι := Fin 1) zero_lt_one
+      (fun p => p 0) (fun _ => WithLp.toLp 2 ![1])
+      (fun a _ b _ => by
+        rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct, Fin.sum_univ_one]
+        simp only [PiLp.sub_apply, Matrix.cons_val_zero]
+        linarith)
+      (fun _ _ i => by
+        fin_cases i
+        simp)
+      ⟨fun i => by fin_cases i; simp, by simp⟩ hT
 
 end CslibFrontierTests.Algorithms.Optimization.FirstOrder
