@@ -568,6 +568,30 @@ theorem PseudorandomGenerator.nextBitUnpredictableRandomIndex
   negligible using fun n => guessingAdvantage_nextBitPredictionGame_le generator length predictor
     (lt_of_le_of_lt (Nat.zero_le n) (hG.stretch n))
 
+private theorem isPPTTest_nextBitPredictor {length : ℕ → ℕ}
+    {test : ∀ n, PRG.Adversary (BitString (length n))}
+    (hl : ComputableInPolyTime length encUnary encUnary)
+    (ht : IsPPTBitStringTest test) :
+    IsPPTTest fun n prefixBits =>
+      if h : prefixBits.length < length n then
+        PRG.nextBitPredictor (test n) ⟨prefixBits.length, h⟩
+          (BitString.ofList prefixBits.length prefixBits)
+      else PMF.uniformOfFintype Bool := by
+  rcases ht with ⟨adversary, ha, heval⟩
+  refine ⟨wordNextBitPredictor length adversary, isPPT_wordNextBitPredictor hl ha,
+    fun n prefixBits => ?_⟩
+  by_cases h : prefixBits.length < length n
+  · simp only [h, ↓reduceDIte]
+    have hof : List.ofFn (BitString.ofList prefixBits.length prefixBits) = prefixBits :=
+      BitString.ofFn_ofList rfl
+    conv_lhs => rw [← hof]
+    rw [eval_wordNextBitPredictor_ofFn adversary ⟨prefixBits.length, h⟩
+      (BitString.ofList prefixBits.length prefixBits)]
+    have htest : (fun bits : BitString (length n) =>
+        ProbComp.eval (adversary n (List.ofFn bits))) = test n := funext (heval n)
+    rw [htest]
+  · simp [h, eval_wordNextBitPredictor]
+
 /-- A deterministic polynomial-time generator with positive fixed output length (`0 < length n`)
 that is random-index next-bit unpredictable produces outputs computationally indistinguishable from
 uniform words.
@@ -587,7 +611,20 @@ theorem computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
       (fun n => BitString.uniformList (length n)) := by
   intro adversary ha
   have hl := PRG.polyTime_length hg hlen
-  have _ := hunpred _ (isPPT_wordNextBitPredictor hl ha)
+  obtain ⟨pred, hpred, hpredEq⟩ := isPPTTest_nextBitPredictor hl
+    (test := fun n bits => ProbComp.eval (adversary n (List.ofFn bits)))
+    ⟨adversary, ha, fun _ _ => rfl⟩
+  have hpredWord : IsPPT encBool (wordNextBitPredictor length adversary) :=
+    hpred.congr fun n prefixBits => by
+      rw [hpredEq]
+      by_cases h : prefixBits.length < length n
+      · simp only [h, ↓reduceDIte]
+        have hof : List.ofFn (BitString.ofList prefixBits.length prefixBits) = prefixBits :=
+          BitString.ofFn_ofList rfl
+        conv_rhs => rw [← hof]
+        exact (eval_wordNextBitPredictor_ofFn adversary ⟨prefixBits.length, h⟩ _).symm
+      · simp [h, eval_wordNextBitPredictor]
+  have _ := hunpred _ hpredWord
   negligible using fun n => by
     have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
     simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hLne).mp
