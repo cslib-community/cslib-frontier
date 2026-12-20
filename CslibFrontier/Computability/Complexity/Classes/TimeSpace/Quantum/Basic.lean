@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.ChannelCode
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Basic
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
-import Mathlib.Tactic.NormNum
 
 /-!
 # Random-access quantum and unbounded-error probabilistic time–space (`BQTISP_RAM`, `PrTISP_RAM`)
@@ -195,44 +194,9 @@ private def toChannelOpCode : ChannelOp → ChannelOpCode
 
 private theorem wellFormed_toChannelOpCode {q : ℕ} {op : ChannelOp} (hwf : op.WellFormed q) :
     op.toChannelOpCode.WellFormed q := by
-  cases op with
-  | hadamard t =>
-    simp only [toChannelOpCode, ChannelOpCode.WellFormed, PhaseGateCode.WellFormed,
-      GateCode.WellFormed]
-    exact ⟨hwf, trivial⟩
-  | not t =>
-    simp only [toChannelOpCode, ChannelOpCode.WellFormed, PhaseGateCode.WellFormed,
-      GateCode.WellFormed, List.length_nil, Nat.zero_le, List.nodup_cons, List.not_mem_nil,
-      not_false_eq_true, List.nodup_nil, and_self, List.mem_singleton, forall_eq, true_and]
-    exact hwf
-  | cnot c t =>
-    obtain ⟨hc, ht, hne⟩ := hwf
-    simp only [toChannelOpCode, ChannelOpCode.WellFormed, PhaseGateCode.WellFormed,
-      GateCode.WellFormed, List.length_singleton, Nat.one_le_ofNat, List.nodup_cons,
-      List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil, not_false_eq_true, and_true,
-      forall_eq_or_imp, forall_eq, true_and]
-    exact ⟨hne.symm, ht, hc⟩
-  | toffoli c₁ c₂ t =>
-    obtain ⟨hc1, hc2, ht, h12, h1t, h2t⟩ := hwf
-    simp only [toChannelOpCode, ChannelOpCode.WellFormed, PhaseGateCode.WellFormed,
-      GateCode.WellFormed, List.length_cons, List.length_nil, le_refl, List.nodup_cons,
-      List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil, not_false_eq_true,
-      and_true, forall_eq_or_imp, forall_eq, true_and]
-    exact ⟨⟨⟨h1t.symm, h2t.symm⟩, h12⟩, ht, hc1, hc2⟩
-  | measure t => exact hwf
-  | reset t => exact hwf
-  | condNot c t =>
-    obtain ⟨hc, ht, hne⟩ := hwf
-    simp only [toChannelOpCode, ChannelOpCode.WellFormed, PhaseGateCode.WellFormed,
-      GateCode.WellFormed, PhaseGateCode.qubits, GateCode.qubits, List.length_nil, Nat.zero_le,
-      List.nodup_cons, List.mem_singleton, List.not_mem_nil, not_false_eq_true, List.nodup_nil,
-      and_self, forall_eq, true_and]
-    exact ⟨hc, ht, hne⟩
-  | condHadamard c t =>
-    obtain ⟨hc, ht, hne⟩ := hwf
-    simp only [toChannelOpCode, ChannelOpCode.WellFormed, PhaseGateCode.WellFormed,
-      GateCode.WellFormed, PhaseGateCode.qubits, GateCode.qubits, List.mem_singleton]
-    exact ⟨hc, ⟨ht, trivial⟩, hne⟩
+  cases op <;> simp_all [WellFormed, toChannelOpCode, ChannelOpCode.WellFormed,
+    PhaseGateCode.WellFormed, GateCode.WellFormed, PhaseGateCode.qubits, GateCode.qubits] <;>
+    omega
 
 private theorem applyDM_eq_channelOpCode (q : ℕ) (op : ChannelOp)
     (ρ : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
@@ -241,98 +205,71 @@ private theorem applyDM_eq_channelOpCode (q : ℕ) (op : ChannelOp)
 
 private theorem runDM_eq_channelOpCode (q : ℕ) (ops : List ChannelOp)
     (ρ : Matrix (Fin q → Bool) (Fin q → Bool) ℂ) :
-    runDM q ops ρ = ChannelOpCode.runDM q (ops.map toChannelOpCode) ρ := by
-  induction ops generalizing ρ with
-  | nil => rfl
-  | cons op ops ih =>
-    rw [runDM_cons, List.map_cons, ChannelOpCode.runDM_cons, applyDM_eq_channelOpCode, ih]
-
-private theorem evalDM_eq_channelOpCode (q : ℕ) (ops : List ChannelOp) :
-    evalDM q ops = ChannelOpCode.evalDM q (ops.map toChannelOpCode) :=
-  runDM_eq_channelOpCode q ops _
+    runDM q ops ρ = ChannelOpCode.runDM q (ops.map toChannelOpCode) ρ :=
+  match ops with
+  | [] => rfl
+  | op :: ops => by
+    rw [runDM_cons, List.map_cons, ChannelOpCode.runDM_cons, applyDM_eq_channelOpCode,
+      runDM_eq_channelOpCode]
 
 private theorem acceptProb_eq_channelOpCode (q : ℕ) (ops : List ChannelOp) :
     acceptProb q ops = ChannelOpCode.acceptProb q (ops.map toChannelOpCode) := by
-  simp only [acceptProb, RealChannelStep.acceptProb, RealChannelStep.onesProb,
-    ChannelOpCode.acceptProb, ChannelOpCode.onesProb]
-  rw [← evalDM, evalDM_eq_channelOpCode]
+  unfold acceptProb RealChannelStep.acceptProb RealChannelStep.onesProb ChannelOpCode.acceptProb
+    ChannelOpCode.onesProb ChannelOpCode.evalDM ChannelOpCode.evalDMOn RealChannelStep.evalDM
+  rw [← runDM, runDM_eq_channelOpCode]
 
 /-- Every well-formed `ChannelOp` is CPTP and preserves density matrices. -/
 theorem isDensityMatrix_applyDM {q : ℕ} {op : ChannelOp} (hwf : op.WellFormed q)
     {ρ : Matrix (Fin q → Bool) (Fin q → Bool) ℂ} (hρ : IsDensityMatrix ρ) :
-    IsDensityMatrix (op.applyDM q ρ) := by
-  rw [applyDM_eq_channelOpCode]
-  exact ChannelOpCode.isDensityMatrix_applyDM (wellFormed_toChannelOpCode hwf) hρ
+    IsDensityMatrix (op.applyDM q ρ) :=
+  applyDM_eq_channelOpCode q op ρ ▸
+    ChannelOpCode.isDensityMatrix_applyDM (wellFormed_toChannelOpCode hwf) hρ
 
 /-- Running any well-formed list of `ChannelOp`s preserves `IsDensityMatrix`. -/
 theorem isDensityMatrix_runDM {q : ℕ} {ops : List ChannelOp}
     (hwf : ∀ op ∈ ops, op.WellFormed q)
     {ρ : Matrix (Fin q → Bool) (Fin q → Bool) ℂ} (hρ : IsDensityMatrix ρ) :
-    IsDensityMatrix (runDM q ops ρ) := by
-  rw [runDM_eq_channelOpCode]
-  refine ChannelOpCode.isDensityMatrix_runDM (fun c hc => ?_) hρ
-  obtain ⟨op, hop, rfl⟩ := List.mem_map.mp hc
-  exact wellFormed_toChannelOpCode (hwf op hop)
+    IsDensityMatrix (runDM q ops ρ) :=
+  runDM_eq_channelOpCode q ops ρ ▸ ChannelOpCode.isDensityMatrix_runDM
+    (List.forall_mem_map.mpr fun _ h => wellFormed_toChannelOpCode (hwf _ h)) hρ
 
 /-- The final density matrix of a well-formed channel circuit is valid. -/
 theorem isDensityMatrix_evalDM {q : ℕ} {ops : List ChannelOp}
     (hwf : ∀ op ∈ ops, op.WellFormed q) :
-    IsDensityMatrix (evalDM q ops) := by
-  rw [evalDM_eq_channelOpCode]
-  refine ChannelOpCode.isDensityMatrix_evalDM fun c hc => ?_
-  obtain ⟨op, hop, rfl⟩ := List.mem_map.mp hc
-  exact wellFormed_toChannelOpCode (hwf op hop)
+    IsDensityMatrix (evalDM q ops) :=
+  isDensityMatrix_runDM hwf (isDensityMatrix_pureState (norm_ket _))
 
 /-- Acceptance probability of a well-formed channel circuit is nonnegative. -/
 theorem acceptProb_nonneg {q : ℕ} {ops : List ChannelOp} (hwf : ∀ op ∈ ops, op.WellFormed q) :
-    0 ≤ acceptProb q ops := by
-  rw [acceptProb_eq_channelOpCode]
-  refine ChannelOpCode.onesProb_nonneg (fun c hc => ?_) [0]
-  obtain ⟨op, hop, rfl⟩ := List.mem_map.mp hc
-  exact wellFormed_toChannelOpCode (hwf op hop)
+    0 ≤ acceptProb q ops :=
+  acceptProb_eq_channelOpCode q ops ▸ ChannelOpCode.onesProb_nonneg
+    (List.forall_mem_map.mpr fun _ h => wellFormed_toChannelOpCode (hwf _ h)) [0]
 
 /-- Acceptance probability of a well-formed channel circuit is at most `1`. -/
 theorem acceptProb_le_one {q : ℕ} {ops : List ChannelOp} (hwf : ∀ op ∈ ops, op.WellFormed q) :
-    acceptProb q ops ≤ 1 := by
-  rw [acceptProb_eq_channelOpCode]
-  refine ChannelOpCode.onesProb_le_one (fun c hc => ?_) [0]
-  obtain ⟨op, hop, rfl⟩ := List.mem_map.mp hc
-  exact wellFormed_toChannelOpCode (hwf op hop)
+    acceptProb q ops ≤ 1 :=
+  acceptProb_eq_channelOpCode q ops ▸ ChannelOpCode.onesProb_le_one
+    (List.forall_mem_map.mpr fun _ h => wellFormed_toChannelOpCode (hwf _ h)) [0]
 
 /-- Empty channel circuit on `1` qubit accepts with probability `0`. -/
 theorem acceptProb_one_nil : acceptProb 1 [] = 0 := by
   simp only [acceptProb, RealChannelStep.acceptProb, RealChannelStep.onesProb,
     RealChannelStep.evalDM, List.map_nil, RealChannelStep.runDM_nil, onesAt, Complex.re_sum]
   refine Finset.sum_eq_zero fun y hy => ?_
-  have hy0 : y 0 = true := by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_singleton,
-      forall_eq] at hy
-    exact hy.2
-  have hne : y ≠ inputState 1 [] := by
-    intro heq
-    have := congrFun heq 0
-    simp [inputState, hy0] at this
+  have hne : y ≠ inputState 1 [] := fun h => by simp [inputState, congrFun h 0] at hy
   simp [pureState_apply, ket_apply, hne]
 
 /-- Single `not 0` channel on `1` qubit accepts with probability `1`. -/
 theorem acceptProb_one_not : acceptProb 1 [.not 0] = 1 := by
-  rw [acceptProb_eq_channelOpCode]
-  have h := ChannelOpCode.acceptProb_map_unitary 1 [⟨false, ⟨false, 0, []⟩⟩]
-  have h0 : PhaseGateCode.acceptProb 1 [⟨false, ⟨false, 0, []⟩⟩] [] =
-      Cslib.Quantum.acceptProb 1 [⟨false, 0, []⟩] [] :=
-    PhaseGateCode.acceptProb_ofCodes 1 [⟨false, 0, []⟩] []
-  have hnil : Cslib.Quantum.acceptProb 1 [] [] = 0 := by
-    have h' := ChannelOpCode.acceptProb_map_unitary 1 []
-    have h0' : PhaseGateCode.acceptProb 1 [] [] = Cslib.Quantum.acceptProb 1 [] [] :=
-      PhaseGateCode.acceptProb_ofCodes 1 [] []
-    have hch : ChannelOpCode.acceptProb 1 ([] : List ChannelOpCode) = 0 := by
-      simpa [acceptProb_eq_channelOpCode] using acceptProb_one_nil
-    rw [List.map_nil] at h'
-    rw [hch, h0'] at h'
-    exact h'.symm
   have h1 : Cslib.Quantum.acceptProb 1 [⟨false, 0, []⟩] [] = 1 := by
-    simpa [hnil] using Cslib.Quantum.acceptProb_append_not (m := 1) (by omega) [] []
-  simpa only [List.map_cons, List.map_nil, toChannelOpCode, h0, h1] using h
+    have h0 := (ChannelOpCode.acceptProb_map_unitary 1 []).trans
+      (PhaseGateCode.acceptProb_ofCodes 1 [] [])
+    have h0' : ChannelOpCode.acceptProb 1 [] = 0 :=
+      acceptProb_eq_channelOpCode 1 [] ▸ acceptProb_one_nil
+    simpa [← h0, h0'] using Cslib.Quantum.acceptProb_append_not (m := 1) (by omega) [] []
+  simpa [acceptProb_eq_channelOpCode, toChannelOpCode, h1] using
+    (ChannelOpCode.acceptProb_map_unitary 1 [⟨false, ⟨false, 0, []⟩⟩]).trans
+      (PhaseGateCode.acceptProb_ofCodes 1 [⟨false, 0, []⟩] [])
 
 end ChannelOp
 
@@ -362,36 +299,28 @@ namespace RandRunsInWriteSet
 /-- Monotonicity of `RandRunsInWriteSet` in the write set `W`. -/
 theorem mono {w T : ℕ} {p : Program B r} {W W' : Finset ℕ} {cfg : RandCfg r}
     (hW : W ⊆ W') (h : RandRunsInWriteSet w p W T cfg) :
-    RandRunsInWriteSet w p W' T cfg := by
-  induction T generalizing cfg with
-  | zero => trivial
-  | succ T ih =>
-    refine ⟨?_, fun cfg' hmem => ih (h.2 cfg' hmem)⟩
-    cases cfg with
-    | running s => exact h.1.trans hW
-    | halted _ _ | faulted => trivial
+    RandRunsInWriteSet w p W' T cfg :=
+  match T, cfg, h with
+  | 0, _, _ => trivial
+  | _ + 1, .running _, ⟨hw, hnext⟩ => ⟨hw.trans hW, fun _ hm => mono hW (hnext _ hm)⟩
+  | _ + 1, .halted _ _, ⟨_, hnext⟩ | _ + 1, .faulted, ⟨_, hnext⟩ =>
+    ⟨trivial, fun _ hm => mono hW (hnext _ hm)⟩
 
 /-- A halted configuration writes no further memory cells at any horizon. -/
 theorem halted (w T : ℕ) (p : Program B r) (W : Finset ℕ) (v : ℕ) (d : Data r) :
-    RandRunsInWriteSet w p W T (.halted v d) := by
-  induction T with
-  | zero => trivial
-  | succ T ih =>
-    refine ⟨trivial, fun cfg' hmem => ?_⟩
-    rw [stepRand_halted] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
-    exact ih
+    RandRunsInWriteSet w p W T (.halted v d) :=
+  match T with
+  | 0 => trivial
+  | T + 1 => ⟨trivial, fun _ h =>
+      OracleComp.eq_of_mem_supportWith_pure (stepRand_halted v d ▸ h) ▸ halted w T p W v d⟩
 
 /-- A faulted configuration writes no further memory cells at any horizon. -/
 theorem faulted (w T : ℕ) (p : Program B r) (W : Finset ℕ) :
-    RandRunsInWriteSet w p W T .faulted := by
-  induction T with
-  | zero => trivial
-  | succ T ih =>
-    refine ⟨trivial, fun cfg' hmem => ?_⟩
-    rw [stepRand_faulted] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
-    exact ih
+    RandRunsInWriteSet w p W T .faulted :=
+  match T with
+  | 0 => trivial
+  | T + 1 => ⟨trivial, fun _ h =>
+      OracleComp.eq_of_mem_supportWith_pure (stepRand_faulted ▸ h) ▸ faulted w T p W⟩
 
 /-- Additive composition of write-set-bounded randomized runs. -/
 theorem add {w T₁ T₂ : ℕ} {p : Program B r} {W : Finset ℕ} {cfg : RandCfg r}
@@ -399,24 +328,20 @@ theorem add {w T₁ T₂ : ℕ} {p : Program B r} {W : Finset ℕ} {cfg : RandCf
     (h₂ : ∀ cfg' ∈ (runRand w p T₁ cfg).support, RandRunsInWriteSet w p W T₂ cfg') :
     RandRunsInWriteSet w p W (T₁ + T₂) cfg := by
   induction T₁ generalizing cfg with
-  | zero =>
-    rw [Nat.zero_add]
-    exact h₂ cfg (by rw [runRand_zero]; rfl)
+  | zero => simpa [runRand_zero] using h₂ cfg
   | succ T₁ ih =>
     rw [Nat.succ_add]
     refine ⟨h₁.1, fun cfg' hmem => ih (h₁.2 cfg' hmem) fun cfg'' hmem'' => h₂ cfg'' ?_⟩
-    rw [runRand_succ]
-    exact OracleComp.mem_supportWith_bind_iff.mpr ⟨cfg', hmem, hmem''⟩
+    simpa [runRand_succ, OracleComp.mem_supportWith_bind_iff] using ⟨cfg', hmem, hmem''⟩
 
 /-- Increasing the horizon preserves `RandRunsInWriteSet` once every path has halted within `T`. -/
 theorem of_randHaltsWithin {w T T' : ℕ} {p : Program B r} {W : Finset ℕ} {s : State r}
     (hW : RandRunsInWriteSet w p W T (.running s)) (hhalt : RandHaltsWithin w p s T)
     (hT : T ≤ T') :
     RandRunsInWriteSet w p W T' (.running s) := by
-  obtain ⟨k, rfl⟩ : ∃ k, T' = T + k := ⟨T' - T, by omega⟩
-  refine hW.add fun cfg' hmem => ?_
-  obtain ⟨v, d, rfl⟩ := hhalt cfg' hmem
-  exact halted w k p W v d
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hT
+  exact hW.add fun cfg' hmem => match hhalt cfg' hmem with
+    | ⟨v, d, h⟩ => h ▸ halted w k p W v d
 
 end RandRunsInWriteSet
 
@@ -451,33 +376,24 @@ theorem randAcceptProb_of_runs_halt {w m T : ℕ} {p : Program B r} {input : Lis
 /-- A deterministic write-bounded run satisfies `RandRunsInWriteSet` on the same horizon. -/
 theorem RunsInWriteSet.randRunsInWriteSet {w m : ℕ} {p : Program B r} {W : Finset ℕ}
     {s t : State r} (h : RunsInWriteSet w p W s t m) :
-    RandRunsInWriteSet w p W m (.running s) := by
-  induction h with
-  | refl => trivial
-  | @tail u t n hru _ hw ih =>
-    refine ih.add fun cfg' hmem => ?_
-    rw [runRand_eq_pure_running_of_runs hru.runs] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
-    exact ⟨hw, fun _ _ => trivial⟩
+    RandRunsInWriteSet w p W m (.running s) :=
+  match h with
+  | .refl _ => trivial
+  | .tail hru _ hw => hru.randRunsInWriteSet.add fun _ hmem =>
+      OracleComp.eq_of_mem_supportWith_pure
+        (runRand_eq_pure_running_of_runs hru.runs ▸ hmem) ▸ ⟨hw, fun _ _ => trivial⟩
 
 /-- A deterministic write-bounded run followed by a halting step satisfies `RandRunsInWriteSet`
 for the full `m + 1`-step execution. -/
 theorem RunsInWriteSet.randRunsInWriteSet_of_halt {w m : ℕ} {p : Program B r} {W : Finset ℕ}
     {s t : State r} {v : ℕ} (h : RunsInWriteSet w p W s t m) (hhalt : step w p t = .halt v) :
     RandRunsInWriteSet w p W (m + 1) (.running s) := by
-  refine h.randRunsInWriteSet.add fun cfg' hmem => ?_
-  rw [runRand_eq_pure_running_of_runs h.runs] at hmem
-  cases OracleComp.eq_of_mem_supportWith_pure hmem
-  refine ⟨?_, fun _ _ => trivial⟩
-  unfold step at hhalt
-  cases hp : p[t.pc]? with
-  | none => simp [hp] at hhalt
-  | some ins =>
-    rw [hp] at hhalt
-    cases ins with
-    | halt _ => simp [probes, hp, Probe.writes]
-    | op o => cases ho : o.eval w t.data <;> simp [ho] at hhalt
-    | _ => simp at hhalt
+  refine h.randRunsInWriteSet.add fun _ hmem =>
+    OracleComp.eq_of_mem_supportWith_pure
+      (runRand_eq_pure_running_of_runs h.runs ▸ hmem) ▸ ⟨?_, fun _ _ => trivial⟩
+  simp only [step] at hhalt
+  split at hhalt <;>
+    first | contradiction | (split at hhalt <;> contradiction) | simp [probes, *, Probe.writes]
 
 /-- Lift a deterministic write-bounded halting run (`RunsInWriteSet`) to randomized execution
 (`runRand`): every supported path halts within `m + 1` steps, stays inside `W` over any horizon
@@ -489,28 +405,14 @@ theorem RunsInWriteSet.toRand_of_halt {w m T : ℕ} {p : Program B r} {W : Finse
     RandHaltsWithin w p (.init input) (m + 1) ∧
     RandRunsInWriteSet w p W T (.running (.init input)) ∧
     ((1 / 2 : ℝ) < randAcceptProb w p T input ↔ v = 1) := by
-  have hrh : RandHaltsWithin w p (.init input) (m + 1) := by
-    intro cfg hmem
-    rw [runRand_eq_pure_halted_of_runs_halt hrun.runs hhalt le_rfl] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
-    exact ⟨v, t.data, rfl⟩
+  have hrh : RandHaltsWithin w p (.init input) (m + 1) := fun _ hmem =>
+    ⟨v, t.data, OracleComp.eq_of_mem_supportWith_pure
+      (runRand_eq_pure_halted_of_runs_halt hrun.runs hhalt le_rfl ▸ hmem)⟩
   refine ⟨hrh, (hrun.randRunsInWriteSet_of_halt hhalt).of_randHaltsWithin hrh hT, ?_⟩
   rw [randAcceptProb, evalRand, runRand_eq_pure_halted_of_runs_halt hrun.runs hhalt hT,
     ProbComp.eval_pure, PMF.pure_map]
-  by_cases hv1 : v = 1
-  · subst hv1
-    simp only [RandCfg.isAccept, PMF.pure_apply_self, ENNReal.toReal_one, iff_true]
-    norm_num
-  · have hacc : RandCfg.isAccept (.halted v t.data) = false := by
-      cases v with
-      | zero => rfl
-      | succ n =>
-        cases n with
-        | zero => exact absurd rfl hv1
-        | succ _ => rfl
-    simp only [hacc, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, hv1,
-      iff_false]
-    norm_num
+  rcases v with _ | _ | _ <;> simp [RandCfg.isAccept]
+  linarith
 
 end Cslib.WordRAM
 
@@ -619,42 +521,34 @@ classical write footprint `W`, emitting channel sequence `ops`, and halting afte
 qubits. -/
 theorem QuantumRunsInSpace.wellFormed {w q n : ℕ} {p : QuantumProgram B r} {W : Finset ℕ}
     {s t : State r} {ops : List ChannelOp} (h : QuantumRunsInSpace w q p W s t ops n) :
-    ∀ op ∈ ops, op.WellFormed q := by
-  induction h with
-  | refl => intro _ hmem; cases hmem
-  | tail _ hstep ih =>
-    intro op hmem
-    rcases List.mem_append.mp hmem with h1 | h2
-    · exact ih op h1
-    · cases hstep with
-      | op _ _ _ | jump _ | branch _ => cases h2
-      | qop _ hwf =>
-        simp only [Option.toList_some, List.mem_singleton] at h2
-        exact h2 ▸ hwf
+    ∀ op ∈ ops, op.WellFormed q :=
+  match h with
+  | .refl _ => by simp
+  | .tail hr hs => fun op hm =>
+      (List.mem_append.mp hm).elim (hr.wellFormed op) (by cases hs <;> simp_all)
 
 /-- Every channel operation emitted along a `QuantumExecInSpace` execution is well formed on `q`
 qubits. -/
 theorem QuantumExecInSpace.wellFormed {w q n : ℕ} {p : QuantumProgram B r} {W : Finset ℕ}
     {s : State r} {ops : List ChannelOp} (h : QuantumExecInSpace w q p W s ops n) :
     ∀ op ∈ ops, op.WellFormed q :=
-  let ⟨_, _, hr, _, _⟩ := h
-  hr.wellFormed
+  h.choose_spec.choose_spec.1.wellFormed
 
 /-- Word-boundedness is preserved by every continuing step of a quantum word RAM. -/
 theorem QuantumStep.bounded {w q : ℕ} {p : QuantumProgram B r} {W : Finset ℕ}
     {s t : State r} {opt : Option ChannelOp} (h : QuantumStep w q p W s t opt)
-    (hs : s.data.Bounded w) : t.data.Bounded w := by
-  cases h with
-  | op _ ho _ => exact hs.op ho
-  | jump _ | branch _ | qop _ _ => exact hs
+    (hs : s.data.Bounded w) : t.data.Bounded w :=
+  match h with
+  | .op _ ho _ => hs.op ho
+  | .jump _ | .branch _ | .qop _ _ => hs
 
 /-- Word-boundedness is preserved throughout `QuantumRunsInSpace`. -/
 theorem QuantumRunsInSpace.bounded {w q n : ℕ} {p : QuantumProgram B r} {W : Finset ℕ}
     {s t : State r} {ops : List ChannelOp} (h : QuantumRunsInSpace w q p W s t ops n)
-    (hs : s.data.Bounded w) : t.data.Bounded w := by
-  induction h with
-  | refl => exact hs
-  | tail _ hstep ih => exact hstep.bounded ih
+    (hs : s.data.Bounded w) : t.data.Bounded w :=
+  match h with
+  | .refl _ => hs
+  | .tail hr hs' => hs'.bounded (hr.bounded hs)
 
 end Cslib.Quantum
 
@@ -728,13 +622,6 @@ at every word size `w ≥ logWidth k n`. -/
 
 /-! ### Monotonicity and basic inclusions -/
 
-private theorem affine_bound_step {c C x y : ℕ} (h : x ≤ C * y + C) :
-    c * x + c ≤ (c * C + c) * y + (c * C + c) := by
-  calc c * x + c ≤ c * (C * y + C) + c := Nat.add_le_add_right (Nat.mul_le_mul_left c h) c
-    _ ≤ (c * C + c) * y + (c * C + c) := by
-      rw [mul_add, add_mul, ← mul_assoc]
-      omega
-
 /-- `PrTISP_RAM` is monotone in both time and space up to affine scaling. -/
 theorem PrTISP_RAM_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : ℕ}
     (ht : ∀ n, t₁ n ≤ C * t₂ n + C) (hs : ∀ n, s₁ n ≤ C * s₂ n + C) :
@@ -742,17 +629,16 @@ theorem PrTISP_RAM_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : �
   rintro A ⟨c, k, hk, r, p, hp, hadm⟩
   refine ⟨c * C + c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
   obtain ⟨W, hhalt, hW, hcard, hiff⟩ := hp a w hw hfit
-  have htle : c * t₁ (enc a).length + c ≤ (c * C + c) * t₂ (enc a).length + (c * C + c) :=
-    affine_bound_step (ht _)
+  have htle : c * t₁ (enc a).length + c ≤ (c * C + c) * t₂ (enc a).length + (c * C + c) := by
+    nlinarith [ht (enc a).length]
   refine ⟨W, hhalt.mono htle, hW.of_randHaltsWithin hhalt htle,
-    hcard.trans (affine_bound_step (hs _)), ?_⟩
+    by nlinarith [hs (enc a).length], ?_⟩
   rwa [randAcceptProb_eq_of_randHaltsWithin hhalt htle]
 
 /-- `PrTISP_RAM` is monotone in `t` and `s`. -/
 theorem PrTISP_RAM_mono {t₁ t₂ s₁ s₂ : ℕ → ℕ} (ht : ∀ n, t₁ n ≤ t₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
     PrTISP_RAM B enc t₁ s₁ ⊆ PrTISP_RAM B enc t₂ s₂ :=
-  PrTISP_RAM_mono_of_le_mul_add (C := 1) (fun n => by have := ht n; omega)
-    (fun n => by have := hs n; omega)
+  PrTISP_RAM_mono_of_le_mul_add (C := 1) (fun n => by linarith [ht n]) (fun n => by linarith [hs n])
 
 /-- `BQTISP_RAM` is monotone in both time and space up to affine scaling. -/
 theorem BQTISP_RAM_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : ℕ}
@@ -761,14 +647,13 @@ theorem BQTISP_RAM_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : �
   rintro A ⟨c, k, hk, r, p, hp, hadm⟩
   refine ⟨c * C + c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
   obtain ⟨q, n, W, ops, hq, hex, hn, hcard, hyes, hno⟩ := hp a w hw hfit
-  exact ⟨q, n, W, ops, hq, hex, hn.trans (affine_bound_step (ht _)),
-    hcard.trans (affine_bound_step (hs _)), hyes, hno⟩
+  exact ⟨q, n, W, ops, hq, hex, by nlinarith [ht (enc a).length],
+    by nlinarith [hs (enc a).length], hyes, hno⟩
 
 /-- `BQTISP_RAM` is monotone in `t` and `s`. -/
 theorem BQTISP_RAM_mono {t₁ t₂ s₁ s₂ : ℕ → ℕ} (ht : ∀ n, t₁ n ≤ t₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
     BQTISP_RAM B enc t₁ s₁ ⊆ BQTISP_RAM B enc t₂ s₂ :=
-  BQTISP_RAM_mono_of_le_mul_add (C := 1) (fun n => by have := ht n; omega)
-    (fun n => by have := hs n; omega)
+  BQTISP_RAM_mono_of_le_mul_add (C := 1) (fun n => by linarith [ht n]) (fun n => by linarith [hs n])
 
 /-- **Canonical deterministic random-access time–space (`RAMTISP`) embeds into `PrTISP_RAM`** with
 identical bounds: every deterministic halting run lifts unconditionally to `runRand` with acceptance
@@ -827,21 +712,13 @@ private theorem eval_liftOpQ {w : ℕ} {o : Op B r} {x y : Data r} {extra : ℕ}
   | const d v =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
     simp [liftOpQ, Op.eval, Data.put_of_fits hv, Data.set, liftDataQ]
-  | copy d s =>
-    cases h
-    simp [liftOpQ, Op.eval, Data.set, liftDataQ]
   | alu f d args =>
     obtain ⟨v, hv, hfit, rfl⟩ := Op.eval_alu_eq_some.mp h
-    refine Op.eval_alu_eq_some.mpr ⟨v, ?_, hfit, ?_⟩
-    · convert hv using 1
-      congr 1; funext k; simp [liftDataQ]
-    · simp [Data.set, liftDataQ]
-  | load d a =>
+    exact Op.eval_alu_eq_some.mpr
+      ⟨v, by simpa [liftDataQ, Function.comp_def] using hv, hfit, by simp [Data.set, liftDataQ]⟩
+  | _ =>
     cases h
-    simp [liftOpQ, Op.eval, Data.set, liftDataQ]
-  | store a s =>
-    cases h
-    simp [liftOpQ, Op.eval, Data.write, liftDataQ]
+    simp [liftOpQ, Op.eval, Data.set, Data.write, liftDataQ]
 
 private theorem probes_liftOpQ (o : Op B r) (x : Data r) (extra : ℕ) :
     Probe.writes ((liftOpQ o).probes (liftDataQ x extra)) = Probe.writes (o.probes x) := by
@@ -853,39 +730,20 @@ private theorem holds_liftCondQ {c : Cond r} {x : Data r} {extra : ℕ} :
 
 private theorem compileDetToQuantum_getElem?_lt (p : Program B r) {pc : ℕ} (hpc : pc < p.length) :
     (compileDetToQuantum p)[pc]? = (p[pc]?).map (detToQInstr p.length) := by
-  unfold compileDetToQuantum
-  rw [List.getElem?_append_left (by simp [hpc]), List.getElem?_map]
-
-private theorem flatMap_detHaltGadget_getElem? (B : Basis) (base : ℕ) :
-    ∀ (L : List (Fin r)) (idx : ℕ) (i : Fin r) (off : ℕ),
-      L[idx]? = some i → off < 4 →
-      (L.flatMap (detHaltGadget (B := B) base))[4 * idx + off]? =
-        (detHaltGadget (B := B) base i)[off]?
-  | [], _, _, _, h, _ => by simp at h
-  | a :: rest, 0, i, off, h, hoff => by
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-    subst h
-    rw [List.flatMap_cons, Nat.mul_zero, Nat.zero_add,
-      List.getElem?_append_left (by simp [detHaltGadget, hoff])]
-  | a :: rest, idx + 1, i, off, h, hoff => by
-    simp only [List.getElem?_cons_succ] at h
-    rw [List.flatMap_cons, List.getElem?_append_right (by simp [detHaltGadget]; omega)]
-    have hsub : 4 * (idx + 1) + off - (detHaltGadget (B := B) base a).length = 4 * idx + off := by
-      simp [detHaltGadget]; omega
-    rw [hsub]
-    exact flatMap_detHaltGadget_getElem? B base rest idx i off h hoff
+  rw [compileDetToQuantum, List.getElem?_append_left (by simp [hpc]), List.getElem?_map]
 
 private theorem compileDetToQuantum_gadget (p : Program B r) (i : Fin r) {off : ℕ}
     (hoff : off < 4) :
     (compileDetToQuantum p)[p.length + 4 * i.val + off]? = (detHaltGadget p.length i)[off]? := by
-  unfold compileDetToQuantum
-  rw [List.getElem?_append_right (by simp; omega)]
-  have hsub : p.length + 4 * i.val + off - (p.map (detToQInstr p.length)).length =
-      4 * i.val + off := by
-    simp; omega
-  rw [hsub]
-  exact flatMap_detHaltGadget_getElem? B p.length (List.finRange r) i.val i off
-    (by simp [i.isLt]) hoff
+  have hsplit : List.finRange r =
+      (List.finRange r).take i.val ++ i :: (List.finRange r).drop (i.val + 1) := by
+    simpa [List.drop_eq_getElem_cons (by simp : i.val < (List.finRange r).length)] using
+      (List.take_append_drop i.val (List.finRange r)).symm
+  rw [compileDetToQuantum, List.getElem?_append_right (by simp; omega), List.length_map,
+    Nat.add_assoc, Nat.add_sub_cancel_left, hsplit, List.flatMap_append, List.flatMap_cons,
+    List.getElem?_append_right (by simp [List.length_flatMap, detHaltGadget]; omega),
+    show 4 * i.val + off - _ = off by simp [List.length_flatMap, detHaltGadget]; omega,
+    List.getElem?_append_left (by simp [detHaltGadget, hoff])]
 
 private theorem detRuns_to_quantumRuns {w m : ℕ} {p : Program B r} {W : Finset ℕ}
     {s t : State r} {extra : ℕ} (hrun : RunsInWriteSet w p W s t m) :
@@ -894,39 +752,18 @@ private theorem detRuns_to_quantumRuns {w m : ℕ} {p : Program B r} {W : Finset
   induction hrun with
   | refl => exact .refl _
   | @tail u v k _ hstep hW0 ih =>
-    have hqstep : QuantumStep w 1 (compileDetToQuantum p) W (liftStateQ u extra)
-        (liftStateQ v extra) none := by
-      unfold Next step at hstep
-      cases hp : p[u.pc]? with
-      | none => simp [hp] at hstep
-      | some ins =>
-        have hpc_lt : u.pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
-        have hcomp := compileDetToQuantum_getElem?_lt p hpc_lt
-        rw [hp] at hstep hcomp
-        cases ins with
-        | op o =>
-          cases ho : o.eval w u.data with
-          | none => simp [ho] at hstep
-          | some d =>
-            simp only [ho, Outcome.next.injEq] at hstep
-            subst hstep
-            have hw' : Probe.writes (o.probes u.data) ⊆ W := by
-              simpa [probes, hp] using hW0
-            exact QuantumStep.op (by simpa [liftStateQ, detToQInstr] using hcomp)
-              (eval_liftOpQ ho) (by dsimp only [liftStateQ]; rw [probes_liftOpQ]; exact hw')
-        | jump target =>
-          simp only [Outcome.next.injEq] at hstep
-          subst hstep
-          exact QuantumStep.jump (by simpa [liftStateQ, detToQInstr] using hcomp)
-        | branch c target =>
-          simp only [Outcome.next.injEq] at hstep
-          subst hstep
-          have hbr := QuantumStep.branch (w := w) (q := 1) (W := W)
-            (s := liftStateQ u extra) (c := liftCondQ c) (target := target)
-            (by simpa [liftStateQ, detToQInstr] using hcomp)
-          simpa only [liftStateQ, holds_liftCondQ] using hbr
-        | halt _ | rand _ _ => simp at hstep
-    simpa using QuantumRunsInSpace.tail ih hqstep
+    suffices QuantumStep w 1 (compileDetToQuantum p) W (liftStateQ u extra)
+        (liftStateQ v extra) none by
+      simpa using QuantumRunsInSpace.tail ih this
+    unfold Next step at hstep
+    split at hstep <;> try cases hstep
+    all_goals have hq := compileDetToQuantum_getElem?_lt p (List.getElem?_eq_some_iff.mp ‹_›).1
+    all_goals rw [‹p[u.pc]? = some _›] at hq
+    · split at hstep <;> cases hstep
+      exact .op hq (eval_liftOpQ ‹_›) (by simpa [liftStateQ, probes_liftOpQ, probes, *] using hW0)
+    · exact .jump hq
+    · simpa only [liftStateQ, holds_liftCondQ] using
+        QuantumStep.branch (w := w) (q := 1) (W := W) (s := liftStateQ u extra) hq
 
 /-- **Canonical deterministic random-access time–space (`RAMTISP`) embeds into `BQTISP_RAM`**: any
 deterministic word-RAM decider compiles to a `1`-qubit quantum word-RAM program accepting with
@@ -937,80 +774,46 @@ theorem RAMTISP_subset_BQTISP_RAM {t s : ℕ → ℕ} :
   refine ⟨c + 5, k, hk, r + 1, compileDetToQuantum p, fun a w hw hfit => ?_, hadm⟩
   obtain ⟨v, n, W, ⟨t_end, m, hrun, hhalt, rfl⟩, hn, hcard, hv, hiff⟩ := hp a w hw hfit
   have hinit_eq : liftStateQ (State.init ((enc a).map Bool.toNat) : State r) 0 =
-      State.init ((enc a).map Bool.toNat) := by
-    ext j
-    · rfl
-    · exact Fin.lastCases (by simp [liftStateQ, liftDataQ, State.init, Data.init])
-        (fun _ => by simp [liftStateQ, liftDataQ, State.init, Data.init]) j
-    · rfl
-  have hqrun : QuantumRunsInSpace w 1 (compileDetToQuantum p) W
-      (.init ((enc a).map Bool.toNat)) (liftStateQ t_end 0) [] m :=
-    hinit_eq ▸ detRuns_to_quantumRuns hrun
-  unfold step at hhalt
-  cases hpc : p[t_end.pc]? with
-  | none => simp [hpc] at hhalt
-  | some ins =>
-    rw [hpc] at hhalt
-    cases ins with
-    | halt i =>
-      simp only [Outcome.halt.injEq] at hhalt
-      subst hhalt
-      let base := p.length + 4 * i.val
-      have hjmp_at : (compileDetToQuantum p)[t_end.pc]? = some (.jump base) := by
-        rw [compileDetToQuantum_getElem?_lt p (List.getElem?_eq_some_iff.mp hpc).1, hpc]
-        rfl
-      have hg0 : (compileDetToQuantum p)[base]? = some (.op (.const (Fin.last r) 0)) := by
-        simpa [detHaltGadget] using compileDetToQuantum_gadget p i (off := 0) (by omega)
-      have hg1 : (compileDetToQuantum p)[base + 1]? =
-          some (.branch (.eq i.castSucc (Fin.last r)) (base + 3)) :=
-        compileDetToQuantum_gadget p i (off := 1) (by omega)
-      have hg2 : (compileDetToQuantum p)[base + 2]? = some (.qop (.not (Fin.last r))) :=
-        compileDetToQuantum_gadget p i (off := 2) (by omega)
-      have hg3 : (compileDetToQuantum p)[base + 3]? = some .halt :=
-        compileDetToQuantum_gadget p i (off := 3) (by omega)
-      let d₂ : Data (r + 1) := (liftDataQ t_end.data 0).set (Fin.last r) 0
-      have hr₁ := QuantumRunsInSpace.tail hqrun (QuantumStep.jump hjmp_at)
-      have hr₂ := QuantumRunsInSpace.tail hr₁ (QuantumStep.op (d' := d₂) hg0
-        (by simp [Op.eval, Data.put_of_fits (fits_zero w), d₂, liftStateQ])
+      State.init ((enc a).map Bool.toNat) :=
+    State.ext rfl (Data.ext (funext <| Fin.lastCases
+      (by simp [liftStateQ, liftDataQ, State.init, Data.init])
+      fun _ => by simp [liftStateQ, liftDataQ, State.init, Data.init]) rfl)
+  obtain ⟨i, hpc, rfl⟩ : ∃ i, p[t_end.pc]? = some (.halt i) ∧ t_end.data.regs i = v := by
+    simp only [step] at hhalt
+    split at hhalt <;>
+      first | exact ⟨_, ‹_›, Outcome.halt.inj hhalt⟩ | (try split at hhalt) <;> cases hhalt
+  let base := p.length + 4 * i.val
+  let d₂ : Data (r + 1) := liftDataQ t_end.data 0
+  have hg (off : ℕ) (hoff : off < 4) := compileDetToQuantum_gadget p i hoff
+  have hr₂ : QuantumRunsInSpace w 1 (compileDetToQuantum p) W
+      (.init ((enc a).map Bool.toNat)) ⟨base + 1, d₂⟩ [] (m + 2) :=
+    ((hinit_eq ▸ detRuns_to_quantumRuns hrun).tail (.jump (by
+        simpa [liftStateQ, hpc, detToQInstr] using
+          compileDetToQuantum_getElem?_lt p (List.getElem?_eq_some_iff.mp hpc).1))).tail
+      (.op (by simpa [detHaltGadget] using hg 0 (by omega))
+        (by simp [Op.eval, Data.put_of_fits (fits_zero w), Data.set, d₂, liftStateQ, liftDataQ])
         (by simp [Op.probes, Probe.writes]))
-      have hi_reg : d₂.regs i.castSucc = t_end.data.regs i := by
-        simp [d₂, Data.set, liftDataQ]
-      have hzero_reg : d₂.regs (Fin.last r) = 0 := by simp [d₂, Data.set]
-      dsimp only at hn hcard ⊢
-      have htime_bound : ∀ j ≤ 5, m + j ≤ (c + 5) * t (enc a).length + (c + 5) := fun j hj => by
-        have := Nat.mul_le_mul_right (t (enc a).length) (show c ≤ c + 5 by omega)
-        omega
-      have hspace_bound : W.card + 1 ≤ (c + 5) * s (enc a).length + (c + 5) := by
-        have := Nat.mul_le_mul_right (s (enc a).length) (show c ≤ c + 5 by omega)
-        omega
-      have hbr := QuantumStep.branch (w := w) (q := 1) (W := W) (s := ⟨base + 1, d₂⟩)
-        (c := .eq i.castSucc (Fin.last r)) (target := base + 3) hg1
-      by_cases hv0 : t_end.data.regs i = 0
-      · simp only [Cond.Holds, hi_reg, hzero_reg, hv0, ↓reduceIte] at hbr
-        refine ⟨1, m + 4, W, [], Nat.one_pos,
-          ⟨⟨base + 3, d₂⟩, m + 3, QuantumRunsInSpace.tail hr₂ hbr, hg3, rfl⟩,
-          htime_bound 4 (by omega), hspace_bound,
-          fun ha => absurd (hiff.mpr ha) (by omega),
-          fun _ => by rw [ChannelOp.acceptProb_one_nil]; norm_num⟩
-      · have hv1 : t_end.data.regs i = 1 := by omega
-        simp only [Cond.Holds, hi_reg, hzero_reg, hv1, one_ne_zero, ↓reduceIte] at hbr
-        have hr₃ : QuantumRunsInSpace w 1 (compileDetToQuantum p) W
-            (.init ((enc a).map Bool.toNat)) ⟨base + 2, d₂⟩ [] (m + 3) :=
-          QuantumRunsInSpace.tail hr₂ (by simpa [Nat.add_assoc] using hbr)
-        have hres : (QuantumRegOp.not (Fin.last r)).resolve d₂ = .not 0 := by
-          simp [QuantumRegOp.resolve, hzero_reg]
-        have hqop : QuantumStep w 1 (compileDetToQuantum p) W ⟨base + 2, d₂⟩
-            ⟨base + 3, d₂⟩ (some (.not 0)) := by
-          have h := QuantumStep.qop (w := w) (q := 1) (W := W) (s := ⟨base + 2, d₂⟩)
-            hg2 (by rw [hres]; exact Nat.one_pos)
-          simpa [hres, Nat.add_assoc] using h
-        refine ⟨1, m + 5, W, [.not 0], Nat.one_pos,
-          ⟨⟨base + 3, d₂⟩, m + 4, by simpa using QuantumRunsInSpace.tail hr₃ hqop, hg3, rfl⟩,
-          htime_bound 5 le_rfl, hspace_bound,
-          fun _ => by rw [ChannelOp.acceptProb_one_not]; norm_num,
-          fun ha => absurd (hiff.mp hv1) ha⟩
-    | op o => cases ho : o.eval w t_end.data <;> simp [ho] at hhalt
-    | _ => simp at hhalt
+  have hbr := QuantumStep.branch (w := w) (q := 1) (W := W) (s := ⟨base + 1, d₂⟩)
+    (c := .eq i.castSucc (Fin.last r)) (target := base + 3) (hg 1 (by omega))
+  have hi_reg : d₂.regs i.castSucc = t_end.data.regs i := by simp [d₂, liftDataQ]
+  have hz_reg : d₂.regs (Fin.last r) = 0 := by simp [d₂, liftDataQ]
+  dsimp only at hn hcard ⊢
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hv with hv0 | hv1
+  · simp only [Cond.Holds, hi_reg, hz_reg, hv0, ↓reduceIte] at hbr
+    exact ⟨1, m + 4, W, [], Nat.one_pos,
+      ⟨⟨base + 3, d₂⟩, m + 3, hr₂.tail hbr, hg 3 (by omega), rfl⟩,
+      by nlinarith, by nlinarith, fun ha => absurd (hiff.mpr ha) (by omega),
+      fun _ => by simp [ChannelOp.acceptProb_one_nil]⟩
+  · simp only [Cond.Holds, hi_reg, hz_reg, hv1, one_ne_zero, ↓reduceIte] at hbr
+    exact ⟨1, m + 5, W, [.not 0], Nat.one_pos,
+      ⟨⟨base + 3, d₂⟩, m + 4,
+        (hr₂.tail (opt := none) (by simpa [Nat.add_assoc] using hbr)).tail (by
+          simpa [QuantumRegOp.resolve, hz_reg, Nat.add_assoc] using
+            QuantumStep.qop (w := w) (q := 1) (W := W) (s := ⟨base + 2, d₂⟩) (hg 2 (by omega))
+              (by simp [QuantumRegOp.resolve, hz_reg, ChannelOp.WellFormed])),
+        hg 3 (by omega), rfl⟩,
+      by nlinarith, by nlinarith, fun _ => by simp [ChannelOp.acceptProb_one_not]; linarith,
+      fun ha => absurd (hiff.mp hv1) ha⟩
 
 end DetToQuantum
 

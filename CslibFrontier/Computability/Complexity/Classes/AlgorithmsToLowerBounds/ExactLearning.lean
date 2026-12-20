@@ -240,76 +240,46 @@ private def partialDecoderBoolPair :
 
 /-- Strict polynomial-time validator and decoder for `n`-input 1-output De Morgan circuits:
 returns `some H.code` iff `w = encCircuit 1 ⟨n, H⟩` for some `H : Circuit signature n 1`. -/
-private def decodeValidBoolCircuit (n : ℕ) (w : List Bool) :
+private noncomputable def decodeValidBoolCircuit (n : ℕ) (w : List Bool) :
     Option (List (Boolean.Op × List ℕ) × List ℕ) :=
   (partialDecoderBoolPair.decode w).elim none fun q =>
-    if decide (q.1 = n) && codeCheck signature q.1 q.2.1 &&
-        decide (q.2.2.length = 1) && q.2.2.all (· < q.1 + q.2.1.length) then
+    if decide (q.1 = n) && (Circuit.ofCode (σ := signature) q.1 1 q.2).isSome then
       some q.2
     else none
 
 private theorem decodeValidBoolCircuit_encCircuit {n : ℕ} (H : Circuit signature n 1) :
     decodeValidBoolCircuit n (encCircuit 1 ⟨n, H⟩) = some H.code := by
-  unfold decodeValidBoolCircuit
-  rw [encCircuit_apply, partialDecoderBoolPair.decode_enc]
-  have hcc : codeCheck signature n H.code.1 = true :=
-    codeCheck_eq_true_iff.mpr H.isCodeFrom_code
-  have hlen : H.code.2.length = 1 := by simp [Circuit.code]
-  have hall : H.code.2.all (· < n + H.code.1.length) = true := by
-    rw [List.all_eq_true]
-    intro o ho
-    simp only [Circuit.code, List.mem_ofFn] at ho
-    obtain ⟨j, rfl⟩ := ho
-    rw [Circuit.length_code_fst, decide_eq_true_eq]
-    exact (H.outputs j).toNat_lt
-  simp only [Option.elim_some, decide_true, hcc, hlen, hall, Bool.and_self, ↓reduceIte]
+  rw [decodeValidBoolCircuit, encCircuit_apply, partialDecoderBoolPair.decode_enc]
+  simp [Circuit.ofCode_code]
 
 private theorem exists_circuit_of_decodeValidBoolCircuit_eq_some {n : ℕ} {w : List Bool}
     {code : List (Boolean.Op × List ℕ) × List ℕ}
     (h : decodeValidBoolCircuit n w = some code) :
     ∃ H : Circuit signature n 1, w = encCircuit 1 ⟨n, H⟩ ∧ H.code = code := by
   unfold decodeValidBoolCircuit at h
-  cases hdec : partialDecoderBoolPair.decode w with
-  | none => simp only [hdec, Option.elim_none, reduceCtorEq] at h
-  | some p =>
-    rcases p with ⟨m, gates, outs⟩
-    simp only [hdec, Option.elim_some] at h
-    split_ifs at h with hcond
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      obtain ⟨⟨⟨rfl, hcc⟩, hlen⟩, hall⟩ := hcond
-      obtain rfl : (gates, outs) = code := Option.some.inj h
-      have hw : w = encProd encUnary Boolean.encCode (m, (gates, outs)) :=
-        ((partialDecoderBoolPair.decode_eq_some_iff w (m, (gates, outs))).mp hdec).symm
-      have hsome : (Circuit.ofCode (σ := signature) m 1 (gates, outs)).isSome := by
-        refine Circuit.isSome_ofCode_iff.mpr ⟨codeCheck_eq_true_iff.mp hcc, hlen, ?_⟩
-        intro o ho
-        exact decide_eq_true_iff.mp ((List.all_eq_true.mp hall) o ho)
-      refine ⟨(Circuit.ofCode (σ := signature) m 1 (gates, outs)).get hsome, ?_, ?_⟩
-      · rw [encCircuit_apply, Circuit.code_of_ofCode_eq_some (Option.some_get hsome).symm]
-        exact hw
-      · exact Circuit.code_of_ofCode_eq_some (Option.some_get hsome).symm
+  cases hdec : partialDecoderBoolPair.decode w <;>
+    simp only [hdec, Option.elim_none, Option.elim_some, reduceCtorEq, Bool.and_eq_true,
+      decide_eq_true_eq] at h
+  split_ifs at h with hcond
+  obtain ⟨rfl, hsome⟩ := hcond
+  obtain rfl := Option.some.inj h
+  have hcode := Circuit.code_of_ofCode_eq_some (Option.some_get hsome).symm
+  exact ⟨_, by rw [encCircuit_apply, hcode,
+    ((partialDecoderBoolPair.decode_eq_some_iff _ _).mp hdec).symm], hcode⟩
 
-private theorem decodeValidBoolCircuit_eq_none_of_not_enc {n : ℕ} {w : List Bool}
-    (h : ∀ H : Circuit signature n 1, w ≠ encCircuit 1 ⟨n, H⟩) :
-    decodeValidBoolCircuit n w = none := by
-  cases hdec : decodeValidBoolCircuit n w with
-  | none => rfl
-  | some code =>
-    obtain ⟨H, hw, -⟩ := exists_circuit_of_decodeValidBoolCircuit_eq_some hdec
-    exact absurd hw (h H)
-
-private theorem computableInPolyTime_decodeValidBoolCircuit :
-    ComputableInPolyTime (fun p : ℕ × List Bool => decodeValidBoolCircuit p.1 p.2)
-      (encProd encUnary encBits) (encOption Boolean.encCode) := by
-  let eP := encProd encUnary Boolean.encCode
-  have harity : ComputableInPolyTime signature.Arity Boolean.encOp encNat := .of_finite _
-  have hcc : ComputableInPolyTime
-      (fun u : (ℕ × List Bool) × (ℕ × (List (Boolean.Op × List ℕ) × List ℕ)) =>
-        codeCheck signature u.2.1 u.2.2.1)
-      (encProd (encProd encUnary encBits) eP) encBool :=
-    Circuits.computableInPolyTime_codeCheck harity (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime partialDecoderBoolPair.decode encBits (encOption eP) :=
-    partialDecoderBoolPair.computable
+private theorem computableInPolyTime_decodeValidBoolCircuit {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {w : γ → List Bool}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun a => decodeValidBoolCircuit (n a) (w a))
+      encIn (encOption Boolean.encCode) := by
+  have _ := Circuits.computableInPolyTime_isSome_ofCode (eOp := Boolean.encOp)
+    (ComputableInPolyTime.of_finite signature.Arity)
+    (n := fun u : γ × (ℕ × (List (Boolean.Op × List ℕ) × List ℕ)) => u.2.1)
+    (m := fun _ => 1) (code := fun u => u.2.2)
+    (encIn := encProd encIn (encProd encUnary Boolean.encCode))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := partialDecoderBoolPair.computable
   realize_ppt [decodeValidBoolCircuit]
 
 end BoolCircuitDecoder
@@ -335,59 +305,29 @@ private def findFresh (n : ℕ) (M : List (List Bool × Bool)) : List Bool :=
 private theorem length_findFresh (n : ℕ) (M : List (List Bool × Bool)) :
     (findFresh n M).length = n := by
   unfold findFresh
-  split
-  · exact BitString.length_lowBits n _
-  · exact List.length_replicate
+  split <;> simp [BitString.length_lowBits]
 
 private theorem findFresh_not_mem {n : ℕ} {M : List (List Bool × Bool)} (hM : M.length < 2 ^ n) :
     ∀ p ∈ M, p.1 ≠ findFresh n M := by
-  have hex : ∃ i ∈ List.range (M.length + 1),
-      (!M.any fun p => decide (p.1 = BitString.lowBits n i)) = true := by
-    by_contra hall
-    push Not at hall
-    have hsub : (Finset.range (M.length + 1)).image (BitString.lowBits n) ⊆
-        (M.map Prod.fst).toFinset := by
-      intro w hw
-      rw [Finset.mem_image] at hw
-      obtain ⟨i, hi, rfl⟩ := hw
-      have hi' : i ∈ List.range (M.length + 1) := List.mem_range.mpr (Finset.mem_range.mp hi)
-      have hne : (!M.any fun p => decide (p.1 = BitString.lowBits n i)) = false :=
-        Bool.eq_false_iff.mpr (hall i hi')
-      simp only [Bool.not_eq_false', List.any_eq_true, decide_eq_true_eq] at hne
-      obtain ⟨p, hp, hpeq⟩ := hne
-      exact List.mem_toFinset.mpr (List.mem_map.mpr ⟨p, hp, hpeq⟩)
-    have hinj : Set.InjOn (BitString.lowBits n) (Finset.range (M.length + 1) : Set ℕ) := by
-      intro a ha b hb hab
-      have ha' : a < 2 ^ n := lt_of_lt_of_le (Finset.mem_range.mp ha) hM
-      have hb' : b < 2 ^ n := lt_of_lt_of_le (Finset.mem_range.mp hb) hM
-      exact BitString.lowBits_injective_of_lt ha' hb' hab
-    have hcard := Finset.card_le_card hsub
-    rw [Finset.card_image_of_injOn hinj, Finset.card_range] at hcard
-    have hle : (M.map Prod.fst).toFinset.card ≤ M.length :=
-      (List.toFinset_card_le _).trans (by simp)
-    omega
   unfold findFresh
-  cases hfind : (List.range (M.length + 1)).find?
-      (fun i => !M.any fun p => decide (p.1 = BitString.lowBits n i)) with
-  | none =>
-    obtain ⟨i, hi, htrue⟩ := hex
-    exact absurd ((List.find?_eq_none.mp hfind) i hi) (by simp [htrue])
-  | some i =>
-    have htrue := List.find?_some hfind
-    simp only [Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq] at htrue
-    intro p hp
-    exact htrue p hp
-
-private theorem key_len_append_singleton {M : List (List Bool × Bool)} {z : List Bool} {b : Bool}
-    {n : ℕ} (hM : ∀ p ∈ M, p.1.length = n) (hz : z.length = n) :
-    ∀ p ∈ M ++ [(z, b)], p.1.length = n := by
-  intro p hp
-  rcases List.mem_append.mp hp with hp | hp
-  · exact hM p hp
-  · exact (List.mem_singleton.mp hp) ▸ hz
+  split
+  · rename_i i hfind
+    simpa only [Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq] using List.find?_some hfind
+  · rename_i hfind
+    exfalso
+    have hsub : (Finset.range (M.length + 1)).image (BitString.lowBits n) ⊆
+        (M.map Prod.fst).toFinset := fun w hw => by
+      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hw
+      simpa [List.mem_toFinset, List.mem_map] using
+        Bool.eq_false_iff.mpr (List.find?_eq_none.mp hfind i (by simpa using hi))
+    have hcard := (Finset.card_le_card hsub).trans (List.toFinset_card_le _)
+    rw [Finset.card_image_of_injOn fun a ha b hb => BitString.lowBits_injective_of_lt
+        (lt_of_lt_of_le (Finset.mem_range.mp ha) hM) (lt_of_lt_of_le (Finset.mem_range.mp hb) hM),
+      Finset.card_range, List.length_map] at hcard
+    omega
 
 /-- Branch dispatch for one step of the adversarial `(MQ, EQ)` simulator given `pendingQuery`. -/
-private def advStepBranch {k : ℕ} {State : Type}
+private noncomputable def advStepBranch {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State ExactQueryOp)
     (pq : Option (ExactQueryOp × State)) (n : ℕ)
     (st : FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool)) :
@@ -414,14 +354,14 @@ private def advStepBranch {k : ℕ} {State : Type}
         (st.1.receive .eq next (true :: z), st.2 ++ [(z, !evalCodeBit code z)])
 
 /-- One step of the adversarial `(MQ, EQ)` simulator on `(cfg, M)`. -/
-private def advStep {k : ℕ} {State : Type}
+private noncomputable def advStep {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State ExactQueryOp) (n : ℕ)
     (st : FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool)) :
     FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool) :=
   advStepBranch machine (machine.pendingQuery st.1) n st
 
 /-- Final commitment defeating the learner's output hypothesis if it still agrees with `M`. -/
-private def advFinalize (n : ℕ) (out : List Bool) (M : List (List Bool × Bool)) :
+private noncomputable def advFinalize (n : ℕ) (out : List Bool) (M : List (List Bool × Bool)) :
     List (List Bool × Bool) :=
   match decodeValidBoolCircuit n out with
   | none => M
@@ -440,23 +380,6 @@ private structure AdvSpaceInv {k : ℕ} {State : Type} (n steps : ℕ)
   len_le : st.2.length ≤ steps
   key_len : ∀ p ∈ st.2, p.1.length = n
 
-private theorem nodup_append_fresh {M : List (List Bool × Bool)} {z : List Bool} {b : Bool}
-    (hnd : (M.map Prod.fst).Nodup) (hfresh : ∀ p ∈ M, p.1 ≠ z) :
-    ((M ++ [(z, b)]).map Prod.fst).Nodup := by
-  rw [List.map_append, List.map_singleton, List.nodup_append]
-  refine ⟨hnd, List.nodup_singleton _, fun a ha b hb heq => ?_⟩
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp ha
-  exact hfresh p hp (heq.trans (List.mem_singleton.mp hb))
-
-private theorem advStep_noop_inv {k : ℕ} {State : Type} {n steps : ℕ}
-    {st : FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool)}
-    {cfg' : FiniteConfig k Bool State ExactQueryOp}
-    (h : AdvSpaceInv n steps st) (hcfg' : FiniteConfig.SpaceBound n (steps + 1) (n + 1) cfg') :
-    AdvSpaceInv n (steps + 1) (cfg', st.2) ∧
-      (∃ extra, st.2 = st.2 ++ extra) ∧
-      (steps < 2 ^ n → (st.2.map Prod.fst).Nodup → (st.2.map Prod.fst).Nodup) :=
-  ⟨⟨hcfg', Nat.le_succ_of_le h.len_le, h.key_len⟩, ⟨[], by simp⟩, fun _ hnd => hnd⟩
-
 private theorem advStep_space_step {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State ExactQueryOp) {n steps : ℕ}
     {st : FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool)}
@@ -465,96 +388,71 @@ private theorem advStep_space_step {k : ℕ} {State : Type}
       (∃ extra, (advStep machine n st).2 = st.2 ++ extra) ∧
       (steps < 2 ^ n → (st.2.map Prod.fst).Nodup →
         ((advStep machine n st).2.map Prod.fst).Nodup) := by
-  have hlen_le := h.len_le
-  unfold advStep advStepBranch
-  cases hpq : machine.pendingQuery st.1 with
-  | none =>
-    refine advStep_noop_inv h ?_
+  let G (res : FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool)) : Prop :=
+    AdvSpaceInv n (steps + 1) res ∧ (∃ extra, res.2 = st.2 ++ extra) ∧
+      (steps < 2 ^ n → (st.2.map Prod.fst).Nodup → (res.2.map Prod.fst).Nodup)
+  have hnoop {cfg'} (hc : FiniteConfig.SpaceBound n (steps + 1) (n + 1) cfg') : G (cfg', st.2) :=
+    ⟨⟨hc, Nat.le_succ_of_le h.len_le, h.key_len⟩, ⟨[], by simp⟩, fun _ hnd => hnd⟩
+  have hpush {cfg' z b} (hc : FiniteConfig.SpaceBound n (steps + 1) (n + 1) cfg')
+      (hz : z.length = n) (hfr : steps < 2 ^ n → ∀ p ∈ st.2, p.1 ≠ z) :
+      G (cfg', st.2 ++ [(z, b)]) :=
+    ⟨⟨hc, by simp [h.len_le], fun p hp => by grind [h.key_len]⟩, ⟨[(z, b)], rfl⟩,
+      fun hb hnd => by
+        simp only [List.map_append, List.map_singleton, List.nodup_append, List.nodup_singleton,
+          List.mem_map, List.mem_singleton]
+        grind [hfr hb]⟩
+  rcases hpq : machine.pendingQuery st.1 with _ | ⟨_ | _, next⟩ <;>
+    simp only [advStep, advStepBranch, hpq]
+  · refine hnoop ?_
     unfold MultiTapePTM.localStep
     unfold MultiTapePTM.pendingQuery at hpq
-    cases hs : st.1.tapes.state with
-    | none => exact h.space.mono le_rfl (Nat.le_succ _) le_rfl
-    | some ctrl =>
-      simp only [hs, Option.map_some] at hpq ⊢
-      cases htr : machine.tr ctrl st.1.tapes.inputSymbol st.1.tapes.workTapeSymbols
-          st.1.answerSymbols false with
-      | step action sym move => exact h.space.step action sym move
-      | query op next => simp [htr] at hpq
-  | some q =>
-    rcases q with ⟨op, next⟩
-    cases op with
-    | mq =>
+    cases hs : st.1.tapes.state <;> try exact h.space.mono le_rfl (Nat.le_succ _) le_rfl
+    simp only [hs, Option.map_some] at hpq ⊢
+    cases htr : machine.tr _ st.1.tapes.inputSymbol st.1.tapes.workTapeSymbols
+        st.1.answerSymbols false <;> [exact h.space.step _ _ _; simp [htr] at hpq]
+  · split_ifs with hlen <;> try exact hnoop (h.space.receive .mq next [false] (by simp))
+    cases hl : st.2.lookup (st.1.channels .mq).1 with
+    | some b => exact hnoop (h.space.receive .mq next [b] (by simp))
+    | none =>
+      exact hpush (h.space.receive .mq next [false] (by simp)) hlen
+        fun _ p hp => (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hl p hp)).symm
+  · cases decodeValidBoolCircuit n (st.1.channels .eq).1 with
+    | none => exact hnoop (h.space.receive .eq next [false] (by simp))
+    | some code =>
       dsimp only
-      split_ifs with hlen
-      · cases hl : st.2.lookup (st.1.channels .mq).1 with
-        | some b => exact advStep_noop_inv h (h.space.receive .mq next [b] (by simp))
-        | none =>
-          refine ⟨⟨h.space.receive .mq next [false] (by simp), by simp; omega,
-            key_len_append_singleton h.key_len hlen⟩, ⟨[((st.1.channels .mq).1, false)], rfl⟩,
-            fun _ hnd => nodup_append_fresh hnd fun p hp => ?_⟩
-          exact (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hl p hp)).symm
-      · exact advStep_noop_inv h (h.space.receive .mq next [false] (by simp))
-    | eq =>
-      dsimp only
-      cases decodeValidBoolCircuit n (st.1.channels .eq).1 with
-      | none => exact advStep_noop_inv h (h.space.receive .eq next [false] (by simp))
-      | some code =>
-        dsimp only
-        cases hfind : st.2.find? (fun p => evalCodeBit code p.1 != p.2) with
-        | some p =>
-          exact advStep_noop_inv h (h.space.receive .eq next (true :: p.1)
-            (by simp [h.key_len p (List.mem_of_find?_eq_some hfind)]))
-        | none =>
-          exact ⟨⟨h.space.receive .eq next (true :: findFresh n st.2)
-            (by simp [length_findFresh]), by simp; omega,
-            key_len_append_singleton h.key_len (length_findFresh n st.2)⟩,
-            ⟨[(findFresh n st.2, !evalCodeBit code (findFresh n st.2))], rfl⟩,
-            fun hbound hnd =>
-              nodup_append_fresh hnd (findFresh_not_mem (lt_of_le_of_lt hlen_le hbound))⟩
+      cases hfind : st.2.find? (fun p => evalCodeBit code p.1 != p.2) with
+      | some p =>
+        exact hnoop (h.space.receive .eq next (true :: p.1)
+          (by simp [h.key_len p (List.mem_of_find?_eq_some hfind)]))
+      | none =>
+        exact hpush (h.space.receive .eq next (true :: findFresh n st.2)
+          (by simp [length_findFresh])) (length_findFresh n st.2)
+          fun hb => findFresh_not_mem (lt_of_le_of_lt h.len_le hb)
 
 private theorem advStep_space_iterate {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State ExactQueryOp) (n i : ℕ) :
-    AdvSpaceInv n i
-      ((advStep machine n)^[i] (FiniteConfig.init machine.initial (encUnary n), [])) := by
+    AdvSpaceInv n i ((advStep machine n)^[i] (FiniteConfig.init machine.initial (encUnary n), [])) ∧
+      (i ≤ 2 ^ n → (((advStep machine n)^[i]
+        (FiniteConfig.init machine.initial (encUnary n), [])).2.map Prod.fst).Nodup) ∧
+      ∀ j ≤ i, ∃ extra,
+        ((advStep machine n)^[i] (FiniteConfig.init machine.initial (encUnary n), [])).2 =
+          ((advStep machine n)^[j] (FiniteConfig.init machine.initial (encUnary n), [])).2 ++
+            extra := by
   induction i with
   | zero =>
-    refine ⟨?_, by simp, by simp⟩
-    change FiniteConfig.SpaceBound n 0 (n + 1) (FiniteConfig.init machine.initial (encUnary n))
-    simpa only [encUnary_apply, List.length_replicate] using
-      FiniteConfig.spaceBound_init machine.initial (encUnary n) (n + 1)
+    exact ⟨⟨by simpa [encUnary_apply] using
+      FiniteConfig.spaceBound_init machine.initial (encUnary n) (n + 1), by simp, by simp⟩,
+      fun _ => by simp, fun j hj => ⟨[], by simp [Nat.le_zero.mp hj]⟩⟩
   | succ i ih =>
-    rw [Function.iterate_succ_apply']
-    exact (advStep_space_step machine ih).1
-
-private theorem advStep_nodup_iterate {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State ExactQueryOp) {n i : ℕ} (hi : i ≤ 2 ^ n) :
-    (((advStep machine n)^[i]
-      (FiniteConfig.init machine.initial (encUnary n), [])).2.map Prod.fst).Nodup := by
-  induction i with
-  | zero => simp
-  | succ i ih =>
-    rw [Function.iterate_succ_apply']
-    exact (advStep_space_step machine (advStep_space_iterate machine n i)).2.2
-      (Nat.lt_of_succ_le hi) (ih (Nat.le_of_succ_le hi))
-
-private theorem advStep_table_prefix {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State ExactQueryOp) (n T : ℕ) :
-    ∀ i ≤ T, ∃ extra,
-      ((advStep machine n)^[T] (FiniteConfig.init machine.initial (encUnary n), [])).2 =
-        ((advStep machine n)^[i] (FiniteConfig.init machine.initial (encUnary n), [])).2 ++
-          extra := by
-  intro i hi
-  induction T with
-  | zero =>
-    obtain rfl : i = 0 := Nat.le_zero.mp hi
-    exact ⟨[], by simp⟩
-  | succ T ih =>
-    rcases Nat.eq_or_lt_of_le hi with rfl | hlt
+    have hstep := advStep_space_step machine ih.1
+    refine ⟨by simpa only [Function.iterate_succ_apply'] using hstep.1, fun hi => by
+      simpa only [Function.iterate_succ_apply'] using
+        hstep.2.2 (Nat.lt_of_succ_le hi) (ih.2.1 (Nat.le_of_succ_le hi)), fun j hj => ?_⟩
+    rcases hj.eq_or_lt with rfl | hlt
     · exact ⟨[], by simp⟩
-    · obtain ⟨e₁, he₁⟩ := ih (Nat.le_of_lt_succ hlt)
-      obtain ⟨e₂, he₂⟩ := (advStep_space_step machine (advStep_space_iterate machine n T)).2.1
-      rw [Function.iterate_succ_apply', he₂, he₁, List.append_assoc]
-      exact ⟨e₁ ++ e₂, rfl⟩
+    · obtain ⟨e₁, he₁⟩ := ih.2.2 j (Nat.le_of_lt_succ hlt)
+      obtain ⟨e₂, he₂⟩ := hstep.2.1
+      exact ⟨e₁ ++ e₂, by rw [Function.iterate_succ_apply', he₂, he₁, List.append_assoc]⟩
 
 private theorem advFinalize_spec {n : ℕ} {out : List Bool} {M : List (List Bool × Bool)}
     (hM : M.length < 2 ^ n) (hkey : ∀ p ∈ M, p.1.length = n) (hnodup : (M.map Prod.fst).Nodup) :
@@ -565,42 +463,31 @@ private theorem advFinalize_spec {n : ℕ} {out : List Bool} {M : List (List Boo
       ∃ z : BitString n,
         H.eval interpretation z 0 ≠
           ((advFinalize n out M).lookup (List.ofFn z)).getD false := by
-  unfold advFinalize
   cases hdec : decodeValidBoolCircuit n out with
   | none =>
-    dsimp only
-    refine ⟨⟨[], by simp⟩, hkey, hnodup, fun H hout => ?_⟩
-    rw [hout, decodeValidBoolCircuit_encCircuit] at hdec
-    cases hdec
+    simp only [advFinalize, hdec]
+    exact ⟨⟨[], by simp⟩, hkey, hnodup, fun H hout => by
+      simp [hout, decodeValidBoolCircuit_encCircuit] at hdec⟩
   | some code =>
-    dsimp only
+    simp only [advFinalize, hdec]
+    have hcode (H : Circuit signature n 1) (hout : out = encCircuit 1 ⟨n, H⟩) : H.code = code :=
+      Option.some.inj (by simpa [hout, decodeValidBoolCircuit_encCircuit] using hdec)
     cases hfind : M.find? (fun p => evalCodeBit code p.1 != p.2) with
     | some p =>
-      dsimp only
-      have hpmem : p ∈ M := List.mem_of_find?_eq_some hfind
-      have hnetrue := List.find?_some hfind
-      have hne : evalCodeBit code p.1 ≠ p.2 := bne_iff_ne.mp hnetrue
-      refine ⟨⟨[], by simp⟩, hkey, hnodup, fun H hout => ?_⟩
-      rw [hout, decodeValidBoolCircuit_encCircuit] at hdec
-      obtain rfl : H.code = code := Option.some.inj hdec
-      refine ⟨BitString.ofList n p.1, ?_⟩
-      rw [BitString.ofFn_ofList (hkey p hpmem), (List.lookup_eq_some_iff_mem hnodup).mpr hpmem,
-        Option.getD_some, ← evalCodeBit_circuit, BitString.ofFn_ofList (hkey p hpmem)]
-      exact hne
+      have hp := List.mem_of_find?_eq_some hfind
+      have hne := List.find?_some hfind
+      exact ⟨⟨[], by simp⟩, hkey, hnodup, fun H hout => ⟨BitString.ofList n p.1, by
+        simpa [← hcode H hout, BitString.ofFn_ofList (hkey p hp),
+          (List.lookup_eq_some_iff_mem hnodup).mpr hp, ← evalCodeBit_circuit] using
+          bne_iff_ne.mp hne⟩⟩
     | none =>
-      dsimp only
       have hfresh := findFresh_not_mem hM
-      refine ⟨⟨[(findFresh n M, !evalCodeBit code (findFresh n M))], rfl⟩,
-        key_len_append_singleton hkey (length_findFresh n M),
-        nodup_append_fresh hnodup hfresh, fun H hout => ?_⟩
-      rw [hout, decodeValidBoolCircuit_encCircuit] at hdec
-      obtain rfl : H.code = code := Option.some.inj hdec
-      refine ⟨BitString.ofList n (findFresh n M), ?_⟩
-      rw [BitString.ofFn_ofList (length_findFresh n M), List.lookup_append,
-        List.lookup_eq_none_of_forall_ne hfresh, Option.none_or,
-        List.lookup_cons_self, Option.getD_some, ← evalCodeBit_circuit,
-        BitString.ofFn_ofList (length_findFresh n M)]
-      cases evalCodeBit H.code (findFresh n M) <;> decide
+      exact ⟨⟨[_], rfl⟩, fun p hp => by grind [length_findFresh],
+        by simp only [List.map_append, List.map_singleton, List.nodup_append, List.nodup_singleton,
+             List.mem_map, List.mem_singleton]; grind,
+        fun H hout => ⟨BitString.ofList n (findFresh n M), by
+          simp [← hcode H hout, BitString.ofFn_ofList (length_findFresh n M), List.lookup_append,
+            List.lookup_eq_none_of_forall_ne hfresh, ← evalCodeBit_circuit]⟩⟩
 
 /-- Stateless oracle derived from the completed adversarial table `M_done`, agreeing step-for-step
 with the online adversarial simulation. -/
@@ -627,34 +514,28 @@ private theorem validExactOracle_statelessAdvOracle {n : ℕ} {M_done : List (Li
   have hmem_eval (H : Circuit signature n 1) {p : List Bool × Bool} (hp : p ∈ M_done) :
       H.eval interpretation (BitString.ofList n p.1) 0 = evalCodeBit H.code p.1 ∧
         (M_done.lookup (List.ofFn (BitString.ofList n p.1))).getD false = p.2 := by
-    rw [BitString.ofFn_ofList (hkey p hp), (List.lookup_eq_some_iff_mem hnodup).mpr hp,
-      Option.getD_some, ← evalCodeBit_circuit, BitString.ofFn_ofList (hkey p hp)]
-    exact ⟨rfl, rfl⟩
+    simp [BitString.ofFn_ofList (hkey p hp), (List.lookup_eq_some_iff_mem hnodup).mpr hp,
+      ← evalCodeBit_circuit]
   refine ⟨fun q => by simp only [statelessAdvOracle]; split_ifs with hq <;>
-      [rw [BitString.ofFn_ofList hq]; rfl], fun H hH => ?_, fun H hH => ?_,
-    fun w hw => by simp only [statelessAdvOracle, decodeValidBoolCircuit_eq_none_of_not_enc hw]⟩
+      simp [BitString.ofFn_ofList, *], fun H hH => ?_, fun H hH => ?_, fun w hw => ?_⟩
   · have hnone : M_done.find? (fun p => evalCodeBit H.code p.1 != p.2) = none :=
-      List.find?_eq_none.mpr fun p hp => by
-        obtain ⟨h1, h2⟩ := hmem_eval H hp
-        simp [← h1, ← h2, hH (BitString.ofList n p.1)]
-    have hnoex : ¬∃ z : BitString n,
-        evalCodeBit H.code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false :=
-      fun ⟨z, hz⟩ => hz ((evalCodeBit_circuit H z).trans (hH z))
-    simp [statelessAdvOracle, decodeValidBoolCircuit_encCircuit, hnone, hnoex]
+      List.find?_eq_none.mpr fun p hp => by simp [← (hmem_eval H hp).1, ← (hmem_eval H hp).2, hH]
+    simp [statelessAdvOracle, decodeValidBoolCircuit_encCircuit, hnone, evalCodeBit_circuit, hH]
   · simp only [statelessAdvOracle, decodeValidBoolCircuit_encCircuit]
     cases hf : M_done.find? (fun p => evalCodeBit H.code p.1 != p.2) with
     | some p =>
       have hp := List.mem_of_find?_eq_some hf
       have hne := List.find?_some hf
-      obtain ⟨h1, h2⟩ := hmem_eval H hp
       exact ⟨BitString.ofList n p.1, by rw [BitString.ofFn_ofList (hkey p hp)], by
-        rw [h1, h2]; exact bne_iff_ne.mp hne⟩
+        simpa [hmem_eval H hp] using bne_iff_ne.mp hne⟩
     | none =>
       have hex : ∃ z : BitString n,
-          evalCodeBit H.code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false :=
-        let ⟨x, hx⟩ := hH; ⟨x, by rwa [evalCodeBit_circuit]⟩
-      simp only [hex, ↓reduceDIte]
-      exact ⟨hex.choose, rfl, by simpa only [evalCodeBit_circuit] using hex.choose_spec⟩
+          evalCodeBit H.code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false := by
+        simpa [evalCodeBit_circuit] using hH
+      exact ⟨hex.choose, by simp [hex], by simpa [evalCodeBit_circuit] using hex.choose_spec⟩
+  · simp only [statelessAdvOracle]
+    cases hdec : decodeValidBoolCircuit n w <;> try rfl
+    exact absurd (exists_circuit_of_decodeValidBoolCircuit_eq_some hdec).choose_spec.1 (hw _)
 
 /-- One-step agreement between `advStep` and `machine.answerStep (statelessAdvOracle n M_done)`
 whenever `(advStep machine n st).2` is a prefix of `M_done`. -/
@@ -666,64 +547,19 @@ private theorem advStep_fst_eq_answerStep_of_prefix {k : ℕ} {State : Type}
     (advStep machine n st).1 = machine.answerStep (statelessAdvOracle n M_done) st.1 := by
   unfold advStep advStepBranch MultiTapePTM.pendingQuery MultiTapePTM.localStep at hpref ⊢
   unfold MultiTapePTM.answerStep
-  cases hst : st.1.tapes.state with
-  | none => rfl
-  | some ctrl =>
-    simp only [Option.map_some] at hpref ⊢
-    cases htr : machine.tr ctrl st.1.tapes.inputSymbol st.1.tapes.workTapeSymbols
-        st.1.answerSymbols false with
-    | step action sym move => rfl
-    | query op next =>
-      cases op with
-      | mq =>
-        simp only [statelessAdvOracle]
-        split_ifs with hq
-        · cases hl : st.2.lookup (st.1.channels .mq).1 with
-          | some b =>
-            simp only [Option.map_some, hst, htr, hq, ↓reduceIte, hl] at hpref
-            rw [hpref, List.lookup_append, hl, Option.some_or, Option.getD_some]
-          | none =>
-            simp only [Option.map_some, hst, htr, hq, ↓reduceIte, hl] at hpref
-            rw [hpref, List.lookup_append, List.lookup_append, hl, Option.none_or,
-              List.lookup_cons_self, Option.some_or, Option.getD_some]
-        · rfl
-      | eq =>
-        simp only [statelessAdvOracle]
-        cases hdec : decodeValidBoolCircuit n (st.1.channels .eq).1 with
-        | none => rfl
-        | some code =>
-          cases hf : st.2.find? (fun p => evalCodeBit code p.1 != p.2) with
-          | some p =>
-            simp only [Option.map_some, hst, htr, hdec, hf] at hpref
-            simp only [hpref, List.find?_append, hf, Option.some_or]
-          | none =>
-            simp only [Option.map_some, hst, htr, hdec, hf] at hpref
-            simp [hpref, List.append_assoc, List.find?_append, hf]
-
-/-- Every step of `advStep` produces the exact same machine configuration as `machine.answerStep`
-against the stateless oracle `statelessAdvOracle n M_done`. -/
-private theorem advStep_iterate_fst_eq_answerStep {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State ExactQueryOp) {n T : ℕ} (hT : T + 1 ≤ 2 ^ n) :
-    let finalSt := (advStep machine n)^[T] (FiniteConfig.init machine.initial (encUnary n), [])
-    let M_done := advFinalize n finalSt.1.tapes.output finalSt.2
-    ∀ i ≤ T,
-      ((advStep machine n)^[i] (FiniteConfig.init machine.initial (encUnary n), [])).1 =
-        (machine.answerStep (statelessAdvOracle n M_done))^[i]
-          (FiniteConfig.init machine.initial (encUnary n)) := by
-  intro finalSt M_done i hi
-  have hinvT := advStep_space_iterate machine n T
-  obtain ⟨⟨efin, hefin⟩, -, -, -⟩ :=
-    advFinalize_spec (out := finalSt.1.tapes.output)
-      (lt_of_le_of_lt hinvT.len_le (by omega)) hinvT.key_len
-      (advStep_nodup_iterate machine (by omega))
-  induction i with
-  | zero => rfl
-  | succ i ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ← ih (Nat.le_of_succ_le hi)]
-    obtain ⟨esuff, hesuff⟩ := advStep_table_prefix machine n T (i + 1) hi
-    exact advStep_fst_eq_answerStep_of_prefix machine (suffix := esuff ++ efin) <| by
-      change advFinalize n finalSt.1.tapes.output finalSt.2 = _
-      rw [hefin, hesuff, List.append_assoc, Function.iterate_succ_apply']
+  cases hst : st.1.tapes.state <;> try rfl
+  simp only [hst, Option.map_some] at hpref ⊢
+  cases htr : machine.tr _ _ _ _ false <;> try rfl
+  rename_i op next
+  simp only [htr, statelessAdvOracle] at hpref ⊢
+  cases op <;> dsimp only at hpref ⊢
+  · split_ifs at hpref ⊢ <;> try rfl
+    cases hl : st.2.lookup (st.1.channels .mq).1 <;>
+      simp only [hl] at hpref <;> simp [hpref, List.lookup_append, hl]
+  · cases hdec : decodeValidBoolCircuit n (st.1.channels .eq).1 <;> try rfl
+    rename_i code
+    cases hf : st.2.find? (fun p => evalCodeBit code p.1 != p.2) <;>
+      simp only [hdec, hf] at hpref <;> simp [hpref, List.append_assoc, List.find?_append, hf]
 
 /-! ### Polynomial-time padded adversarial evaluator -/
 
@@ -731,26 +567,27 @@ section AdvPolyTime
 
 open ComputableInPolyTime
 
-private theorem computableInPolyTime_findFresh :
-    ComputableInPolyTime (fun p : ℕ × List (List Bool × Bool) => findFresh p.1 p.2)
-      (encProd encUnary (encList (encProd encBits encBool))) encBits := by
+attribute [local fun_prop] computableInPolyTime_decodeValidBoolCircuit
+
+@[local fun_prop]
+private theorem computableInPolyTime_findFresh {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {M : γ → List (List Bool × Bool)}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hM : ComputableInPolyTime M encIn (encList (encProd encBits encBool))) :
+    ComputableInPolyTime (fun a => findFresh (n a) (M a)) encIn encBits := by
   have _ : ComputableInPolyTime (fun p : ℕ × ℕ => BitString.lowBits p.1 p.2)
       (encProd encUnary encUnary) encBits :=
     ComputableInPolyTime.bitsLow (fst encUnary encUnary)
       (unary_to_binary.comp (snd encUnary encUnary))
   realize_ppt [findFresh]
 
-private theorem computableInPolyTime_evalCodeBit :
-    ComputableInPolyTime
-      (fun p : (List (Boolean.Op × List ℕ) × List ℕ) × List Bool => evalCodeBit p.1 p.2)
-      (encProd Boolean.encCode encBits) encBool := by
-  have hgates : ComputableInPolyTime
-      (fun p : (List (Boolean.Op × List ℕ) × List ℕ) × List Bool => p.1.1)
-      (encProd Boolean.encCode encBits) (encList Boolean.encGate) := by realize_ppt
-  have hout : ComputableInPolyTime
-      (fun p : (List (Boolean.Op × List ℕ) × List ℕ) × List Bool => p.1.2.getD 0 0)
-      (encProd Boolean.encCode encBits) encNat := by realize_ppt
-  exact Boolean.computableInPolyTime_evalOutput (snd Boolean.encCode encBits) hgates hout
+@[local fun_prop]
+private theorem computableInPolyTime_evalCodeBit {γ : Type} {encIn : γ ↪ List Bool}
+    {code : γ → List (Boolean.Op × List ℕ) × List ℕ} {z : γ → List Bool}
+    (hc : ComputableInPolyTime code encIn Boolean.encCode)
+    (hz : ComputableInPolyTime z encIn encBits) :
+    ComputableInPolyTime (fun a => evalCodeBit (code a) (z a)) encIn encBool :=
+  Boolean.computableInPolyTime_evalOutput hz (by realize_ppt) (by realize_ppt)
 
 private theorem computableInPolyTime_advStep {k : ℕ} {State : Type} [Finite State]
     (machine : MultiTapePTM k Bool State ExactQueryOp) :
@@ -759,37 +596,34 @@ private theorem computableInPolyTime_advStep {k : ℕ} {State : Type} [Finite St
         advStep machine u.1 u.2)
       (encProd encUnary (encProd encFiniteConfig (encList (encProd encBits encBool))))
       (encProd encFiniteConfig (encList (encProd encBits encBool))) := by
-  have _ := computableInPolyTime_decodeValidBoolCircuit
-  have _ := computableInPolyTime_evalCodeBit
-  have _ := computableInPolyTime_findFresh
   have _ := machine.localStep_pt
   have _ := machine.pendingQuery_pt
   refine finite_cases
     (tag := fun u : ℕ × (FiniteConfig k Bool State ExactQueryOp × List (List Bool × Bool)) =>
       machine.pendingQuery u.2.1)
-    (branch := fun pq u => advStepBranch machine pq u.1 u.2) (by realize_ppt) ?_
-  rintro (_ | ⟨op, next⟩)
-  · realize_ppt [advStepBranch]
-  · have _ := finiteConfig_receive (k := k) (State := State) (Oracle := ExactQueryOp)
-      (fst encFiniteConfig encBits) (snd encFiniteConfig encBits) op next
-    have _ : ComputableInPolyTime (fun b : Bool => ([b] : List Bool)) encBool encBits :=
-      (ComputableInPolyTime.id' (encIn := encBool)).of_enc_eq fun _ => rfl
-    cases op <;> realize_ppt [advStepBranch]
+    (branch := fun pq u => advStepBranch machine pq u.1 u.2) (by realize_ppt) fun
+    | none => by realize_ppt [advStepBranch]
+    | some (op, next) => by
+      have _ := finiteConfig_receive (k := k) (State := State) (Oracle := ExactQueryOp)
+        (fst encFiniteConfig encBits) (snd encFiniteConfig encBits) op next
+      have _ : ComputableInPolyTime (fun b : Bool => ([b] : List Bool)) encBool encBits :=
+        (ComputableInPolyTime.id' (encIn := encBool)).of_enc_eq fun _ => rfl
+      cases op <;> realize_ppt [advStepBranch]
 
-private theorem computableInPolyTime_advFinalize :
-    ComputableInPolyTime
-      (fun u : (ℕ × List Bool) × List (List Bool × Bool) => advFinalize u.1.1 u.1.2 u.2)
-      (encProd (encProd encUnary encBits) (encList (encProd encBits encBool)))
-      (encList (encProd encBits encBool)) := by
-  have _ := computableInPolyTime_decodeValidBoolCircuit
-  have _ := computableInPolyTime_evalCodeBit
-  have _ := computableInPolyTime_findFresh
+@[local fun_prop]
+private theorem computableInPolyTime_advFinalize {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {out : γ → List Bool} {M : γ → List (List Bool × Bool)}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hout : ComputableInPolyTime out encIn encBits)
+    (hM : ComputableInPolyTime M encIn (encList (encProd encBits encBool))) :
+    ComputableInPolyTime (fun a => advFinalize (n a) (out a) (M a))
+      encIn (encList (encProd encBits encBool)) := by
   realize_ppt [advFinalize]
 
 /-- Padded diagonal evaluator: on `(x, T)`, runs the adversarial simulator for `T` steps at length
 `n = x.length`, finalizes against the output hypothesis, and returns `M_done.lookup x`. -/
-private def advEval {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State ExactQueryOp)
-    (p : List Bool × ℕ) : Bool :=
+private noncomputable def advEval {k : ℕ} {State : Type}
+    (machine : MultiTapePTM k Bool State ExactQueryOp) (p : List Bool × ℕ) : Bool :=
   let n := p.1.length
   let finalSt := (advStep machine n)^[p.2] (FiniteConfig.init machine.initial (encUnary n), [])
   let M_done := advFinalize n finalSt.1.tapes.output finalSt.2
@@ -808,28 +642,23 @@ private theorem computableInPolyTime_advEval {k : ℕ} {State : Type} [Finite St
     (finiteConfig_init
       ((bitsReplicate true).comp (length_bits.comp (fst encBits encUnary))) machine.initial).prod
       (const [])
-  have hB : PolyBounded (fun p : List Bool × ℕ => (encProd encBits encUnary p).length)
-      (fun p : List Bool × ℕ =>
-        (2 * cf + 6) * ((encProd encBits encUnary p).length + 2) ^ 2) :=
-    PolyBounded.of_polynomiallyBounded_comp
-      (p := fun n => (2 * cf + 6) * (n + 2) ^ 2) (by fun_prop) PolyBounded.self
-  have hiter := iterateWith (par := fun p : List Bool × ℕ => p.1.length)
+  have _ := iterateWith (par := fun p : List Bool × ℕ => p.1.length)
     (count := fun p : List Bool × ℕ => p.2) (by realize_ppt) (by realize_ppt) hinit
-    (computableInPolyTime_advStep machine) hB fun p i hi => by
-    have hinv := advStep_space_iterate machine p.1.length i
+    (computableInPolyTime_advStep machine)
+    (PolyBounded.of_polynomiallyBounded_comp
+      (p := fun n => (2 * cf + 6) * (n + 2) ^ 2) (by fun_prop) PolyBounded.self) fun p i hi => by
+    have hinv := (advStep_space_iterate machine p.1.length i).1
     set L := (encProd encBits encUnary p).length
     have hn_le : p.1.length ≤ L := by enc_len [L]
     have hi_le : i ≤ L := hi.trans (by enc_len [L])
     have hcfg_le := (hcf _ _ _ _ hinv.space).trans (Nat.mul_le_mul_left cf (by omega :
       p.1.length + i + (p.1.length + 1) + 1 ≤ 3 * L + 2))
     have hM_le := ((length_encList_le (encProd encBits encBool) _ (b := 2 * p.1.length + 2)
-      fun q hq => by have := hinv.key_len q hq; enc_len).trans
+      fun q hq => by enc_len [hinv.key_len q hq]).trans
       (Nat.mul_le_mul_right _ hinv.len_le)).trans
       (Nat.mul_le_mul hi_le (by omega : 2 * (2 * p.1.length + 2) + 1 ≤ 4 * L + 5))
-    change (encProd encFiniteConfig (encList (encProd encBits encBool)) _).length ≤ _
     rw [length_encProd]
     nlinarith
-  have _ := computableInPolyTime_advFinalize
   realize_ppt [advEval]
 
 end AdvPolyTime
@@ -858,51 +687,50 @@ theorem exists_mem_DTIME_poly_ae_notMem_of_exactLearnable
   obtain ⟨Tadv, Sadv, hTadv, -, hadvO⟩ :=
     (computableInPolyTime_advEval machine).exists_computableInO
   obtain ⟨c₁, d₁, hc₁⟩ := hTadv.exists_le
-  have hcomp := hadvO.comp
-    ((ComputableInOWithOutput.of_eq (f := fun x : List Bool => x) (encMid := encBits) fun _ =>
-      rfl).prod
-      hT_comp)
-  refine ⟨max d₁ 1, L, DTIME_mono_of_le_mul_add (C := c₁ * 2 ^ d₁ + 3)
+  let A := c₁ * 2 ^ d₁
+  refine ⟨max d₁ 1, L, DTIME_mono_of_le_mul_add (C := A + 3)
     (fun _ => Nat.le_add_right _ _) (setOf_mem_DTIME_of_computableInO
-      (t := fun n => (c₁ * 2 ^ d₁ + 3) * (tT n + (n + T n + 1) ^ max d₁ 1)) hcomp fun x => ?_), ?_⟩
-  · have hlen : (encProd encBits encUnary (x, T x.length)).length + 1 ≤
-        2 * (x.length + T x.length + 1) := by enc_len
-    have hpow1 : ((encProd encBits encUnary (x, T x.length)).length + 1) ^ d₁ ≤
-        2 ^ d₁ * (x.length + T x.length + 1) ^ max d₁ 1 :=
-      ((Nat.pow_le_pow_left hlen d₁).trans_eq (Nat.mul_pow ..)).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)))
+      (t := fun n => (A + 3) * (tT n + (n + T n + 1) ^ max d₁ 1))
+      (hadvO.comp ((ComputableInOWithOutput.of_eq (f := fun x : List Bool => x)
+        (encMid := encBits) fun _ => rfl).prod hT_comp)) fun x => ?_), ?_⟩
+  · have hTadv_le : Tadv (x, T x.length) ≤ A * (x.length + T x.length + 1) ^ max d₁ 1 :=
+      ((hc₁ _).trans (Nat.mul_le_mul_left c₁ <|
+        ((Nat.pow_le_pow_left (by enc_len : _ ≤ 2 * (x.length + T x.length + 1)) d₁).trans_eq
+          (Nat.mul_pow ..)).trans
+          (Nat.mul_le_mul_left _
+            (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _))))).trans_eq
+        (Nat.mul_assoc c₁ _ _).symm
     have hlin : x.length ≤ (x.length + T x.length + 1) ^ max d₁ 1 :=
-      (by omega : x.length ≤ x.length + T x.length + 1).trans
-        (Nat.le_self_pow (by omega) _)
-    have hTadv_le := ((hc₁ (x, T x.length)).trans (Nat.mul_le_mul_left c₁ hpow1)).trans_eq
-      (Nat.mul_assoc c₁ _ _).symm
+      (by omega : x.length ≤ _).trans (Nat.le_self_pow (by omega) _)
     dsimp only [Function.comp_apply, encBits_apply]
-    have hmul : (c₁ * 2 ^ d₁ + 3) * (tT x.length + (x.length + T x.length + 1) ^ max d₁ 1) =
-        (c₁ * 2 ^ d₁) * tT x.length + 3 * tT x.length +
-          c₁ * 2 ^ d₁ * (x.length + T x.length + 1) ^ max d₁ 1 +
-          3 * (x.length + T x.length + 1) ^ max d₁ 1 := by ring
-    omega
+    nlinarith
   · filter_upwards [hmachine, hT_lt] with n hlearn_n hTn hmem
-    set finalSt := (advStep machine n)^[T n] (FiniteConfig.init machine.initial (encUnary n), [])
+    let init : FiniteConfig k Bool State ExactQueryOp :=
+      FiniteConfig.init machine.initial (encUnary n)
+    set finalSt := (advStep machine n)^[T n] (init, [])
     set M_done := advFinalize n finalSt.1.tapes.output finalSt.2
-    have hinvT := advStep_space_iterate machine n (T n)
-    obtain ⟨-, hkey_done, hnodup_done, hdefeat⟩ :=
-      advFinalize_spec (out := finalSt.1.tapes.output)
-        (lt_of_le_of_lt hinvT.len_le (by omega)) hinvT.key_len
-        (advStep_nodup_iterate machine (by omega))
+    obtain ⟨hinvT, hnodupT, hprefT⟩ := advStep_space_iterate machine n (T n)
+    obtain ⟨⟨efin, hefin⟩, hkey_done, hnodup_done, hdefeat⟩ := advFinalize_spec
+      (out := finalSt.1.tapes.output)
+      (lt_of_le_of_lt hinvT.len_le (by omega)) hinvT.key_len (hnodupT (by omega))
     have hslice_eq : L.slice n = fun x : BitString n => (M_done.lookup (List.ofFn x)).getD false :=
-      funext fun x => by
-        rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
+      funext fun x => Bool.eq_iff_iff.mpr <| Language.slice_eq_true_iff.trans <| by
         change advEval machine (List.ofFn x, T (List.ofFn x).length) = true ↔ _
-        simp only [advEval, List.length_ofFn, finalSt, M_done]
+        simp only [advEval, List.length_ofFn, init, finalSt, M_done]
     obtain ⟨H, hout, hcomp⟩ := hlearn_n (L.slice n) hmem (statelessAdvOracle n M_done)
       (hslice_eq ▸ validExactOracle_statelessAdvOracle hkey_done hnodup_done)
-    rw [machine.interpret_run_pure_false,
-      ← advStep_iterate_fst_eq_answerStep machine hTn (T n) le_rfl] at hout
+    have hsim : ∀ i ≤ T n, ((advStep machine n)^[i] (init, [])).1 =
+        (machine.answerStep (statelessAdvOracle n M_done))^[i] init := fun i hi => by
+      induction i with
+      | zero => rfl
+      | succ i ih =>
+        obtain ⟨esuff, hesuff⟩ := hprefT (i + 1) hi
+        rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ← ih (Nat.le_of_succ_le hi)]
+        exact advStep_fst_eq_answerStep_of_prefix machine (suffix := esuff ++ efin) <| by
+          rw [show M_done = _ from hefin, hesuff, List.append_assoc, Function.iterate_succ_apply']
+    rw [machine.interpret_run_pure_false, ← hsim (T n) le_rfl] at hout
     obtain ⟨z, hz⟩ := hdefeat H hout
-    have heq := Circuit.computes_single_iff.mp hcomp z
-    rw [hslice_eq] at heq
-    exact hz heq
+    exact hz ((Circuit.computes_single_iff.mp hcomp z).trans (congrFun hslice_eq z))
 
 /-- Polynomial-time deterministic `MQ + EQ` exact learning yields an almost-everywhere lower bound
 in `P` (corollary of `exists_mem_DTIME_poly_ae_notMem_of_exactLearnable`). -/
@@ -916,22 +744,18 @@ theorem exists_mem_P_ae_notMem_of_exactLearnable_poly
   obtain ⟨tT, sT, htT, hsT, hTO⟩ := hT.exists_computableInO
   obtain ⟨cT, dT, hcT⟩ := htT.exists_le
   obtain ⟨cS, dS, hcS⟩ := hsT.exists_le
-  have hT_pb : PolynomiallyBounded (fun n => T n + 1) := by
+  have hT_pb : PolynomiallyBounded T := by
     obtain ⟨cL, dL, hcL⟩ := hT.polyBounded_length.exists_le
-    refine (polynomiallyBounded_iff_le.mpr ⟨cL + 1, dL, fun n => ?_⟩)
-    have := hcL (List.replicate n false)
-    simp only [encUnary_apply, encBits_apply, List.length_replicate] at this
-    have : 1 ≤ (n + 1) ^ dL := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    nlinarith
-  have hT_lt : ∀ᶠ n : ℕ in atTop, T n + 1 ≤ 2 ^ n :=
-    hT_pb.eventually_lt_two_pow.mono fun _ h => h.le
+    exact polynomiallyBounded_iff_le.mpr ⟨cL, dL, fun n => by
+      simpa [encUnary_apply, encBits_apply] using hcL (List.replicate n false)⟩
   obtain ⟨D, L, hL_dtime, hL_hard⟩ := exists_mem_DTIME_poly_ae_notMem_of_exactLearnable
     (tT := fun n => cT * (n + 1) ^ dT) (sT := fun n => cS * (n + 1) ^ dS)
-    (hTO.mono_le (fun x => hcT x) (fun x => hcS x)) hT_lt hlearn
-  have hbound_pb : PolynomiallyBounded fun n => cT * (n + 1) ^ dT + (n + T n + 1) ^ D := by
-    have hT_pb' : PolynomiallyBounded T := hT_pb.mono_of_le fun n => Nat.le_succ (T n)
+    (hTO.mono_le hcT hcS)
+    ((by fun_prop : PolynomiallyBounded (fun n => T n + 1)).eventually_lt_two_pow.mono
+      fun _ h => h.le)
+    hlearn
+  obtain ⟨kP, hkP⟩ : PolynomiallyBounded fun n => cT * (n + 1) ^ dT + (n + T n + 1) ^ D := by
     fun_prop
-  obtain ⟨kP, hkP⟩ := hbound_pb
   exact ⟨L, mem_P_iff_exists_mem_DTIME.mpr ⟨kP, DTIME_mono_of_eventually_le hkP hL_dtime⟩, hL_hard⟩
 
 /-- Subexponential deterministic `MQ + EQ` exact learning (`2 ^ Nat.nthRoot r n`, `r ≥ 2`) yields
@@ -944,61 +768,41 @@ theorem exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable
       (L : Set (List Bool)) ∈ DTIME encBits (fun n => 2 ^ Nat.nthRoot (r - 1) n) ∧
       (L : Set (List Bool)) ∈ E encBits ∧
       ∀ᶠ n : ℕ in atTop, L.slice n ∉ C_slice n := by
-  have hν_pt : ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r x.length)
-      encBits encUnary :=
-    (ComputableInPolyTime.unary_nthRoot r).comp ComputableInPolyTime.length_bits
-  obtain ⟨Tν, Sν, hTν, hSν, hνO⟩ := hν_pt.exists_computableInO
+  obtain ⟨Tν, Sν, hTν, hSν, hνO⟩ :=
+    ((ComputableInPolyTime.unary_nthRoot r).comp
+      ComputableInPolyTime.length_bits).exists_computableInO
   obtain ⟨cν, dν, hcν⟩ := hTν.exists_le
   obtain ⟨cS, dS, hcS⟩ := hSν.exists_le
-  let tT : ℕ → ℕ :=
-    fun n => cν * (n + 1) ^ dν + (Nat.nthRoot r n + 1) * 2 ^ Nat.nthRoot r n
-  let sT : ℕ → ℕ := fun n => cS * (n + 1) ^ dS + 2 ^ Nat.nthRoot r n
-  have hT_comp :
-    ComputableInOWithOutput (fun x : List Bool => 2 ^ Nat.nthRoot r x.length) encBits encUnary
-      (fun x => tT x.length) (fun x => sT x.length) :=
-    (ComputableInOWithOutput.unary_two_pow.comp hνO).mono_le
-      (fun x => Nat.add_le_add_right (hcν x) _) (fun x => Nat.add_le_add_right (hcS x) _)
   have hroot_le (k : ℕ) (hk : k ≠ 0) (n : ℕ) : Nat.nthRoot k n ≤ n :=
     (Nat.le_self_pow hk _).trans (Nat.pow_nthRoot_le_iff.mpr (Or.inl hk))
   have hT_lt : ∀ᶠ n : ℕ in atTop, 2 ^ Nat.nthRoot r n + 1 ≤ 2 ^ n :=
     (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le Nat.one_pos (by omega : 1 < r) 2 0 1).mono
       fun n hn => by
-        have h1 : 1 ≤ 2 ^ Nat.nthRoot r n := Nat.one_le_two_pow
-        have hroot1 : 2 ^ Nat.nthRoot 1 n ≤ 2 ^ n :=
-          Nat.pow_le_pow_right two_pos (hroot_le 1 one_ne_zero n)
-        simp only [pow_zero, mul_one, one_mul] at hn
-        omega
-  obtain ⟨D, L, hL_raw, hL_hard⟩ :=
-    exists_mem_DTIME_poly_ae_notMem_of_exactLearnable (tT := tT) (sT := sT) hT_comp hT_lt hlearn
+        have := Nat.one_le_two_pow (n := Nat.nthRoot r n)
+        have := Nat.pow_le_pow_right two_pos (hroot_le 1 one_ne_zero n)
+        simp only [pow_zero, mul_one, one_mul] at hn; omega
+  obtain ⟨D, L, hL_raw, hL_hard⟩ := exists_mem_DTIME_poly_ae_notMem_of_exactLearnable
+    (tT := fun n => cν * (n + 1) ^ dν + (Nat.nthRoot r n + 1) * 2 ^ Nat.nthRoot r n)
+    (sT := fun n => cS * (n + 1) ^ dS + 2 ^ Nat.nthRoot r n)
+    ((ComputableInOWithOutput.unary_two_pow.comp hνO).mono_le
+      (fun x => Nat.add_le_add_right (hcν x) _) (fun x => Nat.add_le_add_right (hcS x) _))
+    hT_lt hlearn
   have hL_dtime : (L : Set (List Bool)) ∈ DTIME encBits (fun n => 2 ^ Nat.nthRoot (r - 1) n) := by
     refine DTIME_mono_of_eventually_le ?_ hL_raw
-    filter_upwards [
-      Nat.eventually_mul_pow_mul_two_pow_nthRoot_le (by omega : 0 < r - 1) (by omega : r - 1 < r)
-        (3 * cν) dν 0,
-      Nat.eventually_mul_pow_mul_two_pow_nthRoot_le (by omega : 0 < r - 1) (by omega : r - 1 < r)
-        3 1 1,
-      Nat.eventually_mul_pow_mul_two_pow_nthRoot_le (by omega : 0 < r - 1) (by omega : r - 1 < r)
-        (3 * 2 ^ D) D D] with n h1 h2 h3
+    have hev c d k := Nat.eventually_mul_pow_mul_two_pow_nthRoot_le
+      (by omega : 0 < r - 1) (by omega : r - 1 < r) c d k
+    filter_upwards [hev (3 * cν) dν 0, hev 3 1 1, hev (3 * 2 ^ D) D D] with n h1 h2 h3
     have hpow : (n + 2 ^ Nat.nthRoot r n + 1) ^ D ≤
-        2 ^ D * (n + 1) ^ D * 2 ^ (D * Nat.nthRoot r n) := by
-      have hbase : n + 2 ^ Nat.nthRoot r n + 1 ≤ 2 * (n + 1) * 2 ^ Nat.nthRoot r n := by
-        have : 1 ≤ 2 ^ Nat.nthRoot r n := Nat.one_le_two_pow; nlinarith
-      exact (Nat.pow_le_pow_left hbase D).trans_eq
+        2 ^ D * (n + 1) ^ D * 2 ^ (D * Nat.nthRoot r n) :=
+      (Nat.pow_le_pow_left
+        (by nlinarith [Nat.one_le_two_pow (n := Nat.nthRoot r n)] :
+          n + 2 ^ Nat.nthRoot r n + 1 ≤ 2 * (n + 1) * 2 ^ Nat.nthRoot r n) D).trans_eq
         (by rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, mul_comm _ D])
-    have h2' : 3 * ((Nat.nthRoot r n + 1) * 2 ^ Nat.nthRoot r n) ≤ 2 ^ Nat.nthRoot (r - 1) n :=
-      (Nat.mul_le_mul_left 3 (Nat.mul_le_mul_right _
-        (Nat.add_le_add_right (hroot_le r (by omega) n) 1))).trans
-        (by simpa only [pow_one, one_mul, mul_assoc] using h2)
-    have h1' : 3 * (cν * (n + 1) ^ dν) ≤ 2 ^ Nat.nthRoot (r - 1) n := by
-      simpa only [zero_mul, pow_zero, mul_one, mul_assoc] using h1
-    have h3' : 3 * (n + 2 ^ Nat.nthRoot r n + 1) ^ D ≤ 2 ^ Nat.nthRoot (r - 1) n :=
-      (Nat.mul_le_mul_left 3 hpow).trans (by simpa only [mul_assoc] using h3)
-    dsimp only [tT]
-    omega
-  have hL_E : (L : Set (List Bool)) ∈ E encBits :=
-    mem_E_iff.mpr ⟨1, DTIME_mono (fun n => by
-      rw [one_mul]
-      exact Nat.pow_le_pow_right two_pos (hroot_le (r - 1) (by omega) n)) hL_dtime⟩
-  exact ⟨L, hL_dtime, hL_E, hL_hard⟩
+    have h2' := Nat.mul_le_mul_right (2 ^ Nat.nthRoot r n)
+      (Nat.add_le_add_right (hroot_le r (by omega) n) 1)
+    simp only [zero_mul, pow_zero, pow_one, one_mul, mul_one] at h1 h2
+    nlinarith
+  exact ⟨L, hL_dtime, mem_E_iff.mpr ⟨1, DTIME_mono (fun n => by
+    simpa using Nat.pow_le_pow_right two_pos (hroot_le (r - 1) (by omega) n)) hL_dtime⟩, hL_hard⟩
 
 end Cslib.Complexity
