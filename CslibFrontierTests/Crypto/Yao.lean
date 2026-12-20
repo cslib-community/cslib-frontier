@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger, Mayank Rathee
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
-import CslibFrontier.Crypto.Protocols.MPC.Yao
 import CslibFrontier.Crypto.Protocols.MPC.Yao.BatchOTComposition.Evaluator
 import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
