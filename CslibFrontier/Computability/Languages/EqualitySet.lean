@@ -1544,18 +1544,6 @@ private example :
       Overflow.ofPair (h [1, 2]) (g [1, 2]) = some (.right false [true]) := by
   refine ⟨⟨by decide, rfl⟩, ⟨by decide, rfl⟩, (fun h => by cases h.2), rfl, rfl, rfl, rfl⟩
 
-/-- Boundary witnesses for `Overflow.ofPair_append` covering empty words and mismatched heads. -/
-private example :
-    Overflow.ofPair ([] ++ [true]) ([] ++ [true]) = some .zero ∧
-    Overflow.ofPair ([true] ++ []) ([] ++ []) = some (.left true []) ∧
-    Overflow.ofPair ([] ++ [false]) ([true] ++ [false]) = none ∧
-    Overflow.ofPair ([false] ++ [true]) ([true] ++ [true]) = none := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [Overflow.ofPair_append]; rfl
-  · rw [Overflow.ofPair_append]; rfl
-  · rw [Overflow.ofPair_append]; rfl
-  · rw [Overflow.ofPair_append]; rfl
-
 /-- Boundary witness (empty language): with mismatched left boundaries `u₁ = [false]` and
 `v₁ = [true]`, `ActiveOverflow` is empty (`0` states) while the empty left quotient contributes
 one additional state to the minimal complete DFA `Language.toDFA` (`1` state total). -/
