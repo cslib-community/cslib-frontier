@@ -38,8 +38,11 @@ connects).
 
 ## Main definitions
 
-* `Cslib.Layout.Rect`, `Cslib.Layout.Rect.touches`, `Cslib.Layout.Rect.joins`: closed
-  axis-aligned rectangles, any contact, and contact along a positive length.
+* `Cslib.Layout.Rect`, `Cslib.Layout.Rect.Mem`, `Cslib.Layout.Rect.touches`,
+  `Cslib.Layout.Rect.joins`: closed axis-aligned rectangles, their points, any contact, and
+  contact along a positive length.
+* `Cslib.Layout.LayerRect`, `Cslib.Layout.LayerRect.contact`, `Cslib.Layout.LayerRect.link`:
+  rectangles on layers and the two contact relations for a layer stack.
 * `Cslib.Layout.NoShort`, `Cslib.Layout.connCheck`: the two checks.
 * `Cslib.Layout.Linked`: contact between two labelled shapes of a list.
 
@@ -47,8 +50,11 @@ connects).
 
 * `Cslib.Layout.label_eq_iff_connected`, `Cslib.Layout.label_eq_iff_touchConnected`: under
   both checks, equal labels mean connected by links, and by touches.
-* `Cslib.Layout.noShort_of_sweep`: the no-short check by a sweep over shapes sorted by their
-  left edge (each shape is compared only with the shapes starting before its right edge).
+* `Cslib.Layout.Rect.touches_iff`, `Cslib.Layout.Rect.joins_iff`: rectangles touch when they
+  share a point, and join when they share two different points.
+* `Cslib.Layout.noShort_of_sweep`: soundness of the no-short check by a sweep over shapes
+  sorted by their left edge (each shape is compared only with the shapes starting before its
+  right edge).
 -/
 
 @[expose] public section
@@ -185,36 +191,82 @@ structure Rect where
   y1 : Int
   deriving DecidableEq, Repr
 
-/-- Two closed rectangles touch or overlap (a shared edge or corner counts). -/
-def Rect.touches (r s : Rect) : Bool :=
-  decide (r.x0 ≤ s.x1 ∧ s.x0 ≤ r.x1 ∧ r.y0 ≤ s.y1 ∧ s.y0 ≤ r.y1)
+/-- The point `p` lies in the closed rectangle `r` (no point lies in an inverted rectangle,
+one with `x1 < x0` or `y1 < y0`). -/
+def Rect.Mem (r : Rect) (p : Int × Int) : Prop :=
+  r.x0 ≤ p.1 ∧ p.1 ≤ r.x1 ∧ r.y0 ≤ p.2 ∧ p.2 ≤ r.y1
 
+/-- Two closed rectangles touch or overlap: they share a point (a shared edge or corner counts;
+see `Cslib.Layout.Rect.touches_iff`). Each interval `[x0, x1]`, `[y0, y1]` must be non-empty and
+meet the other's, so an inverted rectangle touches nothing. -/
+def Rect.touches (r s : Rect) : Bool :=
+  decide ((r.x0 ≤ r.x1 ∧ s.x0 ≤ s.x1 ∧ r.x0 ≤ s.x1 ∧ s.x0 ≤ r.x1) ∧
+    (r.y0 ≤ r.y1 ∧ s.y0 ≤ s.y1 ∧ r.y0 ≤ s.y1 ∧ s.y0 ≤ r.y1))
+
+/-- Rectangles touch exactly when they share a point. -/
+theorem Rect.touches_iff {r s : Rect} : r.touches s = true ↔ ∃ p, r.Mem p ∧ s.Mem p := by
+  simp only [Rect.touches, Rect.Mem, decide_eq_true_eq]
+  constructor
+  · intro h
+    refine ⟨(max r.x0 s.x0, max r.y0 s.y0), ?_⟩
+    simp only [Int.max_def]
+    split_ifs <;> omega
+  · rintro ⟨p, h⟩
+    omega
+
+/-- Touching is symmetric. -/
 theorem Rect.touches_comm (r s : Rect) : r.touches s = s.touches r := by
   simp only [Rect.touches]
-  exact decide_eq_decide.mpr ⟨fun ⟨a, b, c, d⟩ => ⟨b, a, d, c⟩, fun ⟨a, b, c, d⟩ => ⟨b, a, d, c⟩⟩
+  exact decide_eq_decide.mpr (by omega)
 
-/-- Two closed rectangles meet along a positive length: they touch, and their projections on
-one axis overlap in an interval of positive length (so a shared corner alone does not count). -/
+/-- Two closed rectangles meet along a positive length: they share two different points (their
+intersection, a rectangle, then has positive length along one axis, so a shared corner alone
+does not count; see `Cslib.Layout.Rect.joins_iff`). -/
 def Rect.joins (r s : Rect) : Bool :=
-  r.touches s && decide (r.x0 < s.x1 ∧ s.x0 < r.x1 ∨ r.y0 < s.y1 ∧ s.y0 < r.y1)
+  r.touches s && decide (max r.x0 s.x0 < min r.x1 s.x1 ∨ max r.y0 s.y0 < min r.y1 s.y1)
 
+/-- Rectangles join exactly when they share two different points. -/
+theorem Rect.joins_iff {r s : Rect} :
+    r.joins s = true ↔ ∃ p q, r.Mem p ∧ s.Mem p ∧ r.Mem q ∧ s.Mem q ∧ p ≠ q := by
+  simp only [Rect.joins, Rect.touches, Rect.Mem, Bool.and_eq_true, decide_eq_true_eq,
+    lt_min_iff, max_lt_iff]
+  constructor
+  · rintro ⟨h, hx | hy⟩
+    · refine ⟨(max r.x0 s.x0, max r.y0 s.y0), (min r.x1 s.x1, max r.y0 s.y0), ?_⟩
+      simp only [Int.max_def, Int.min_def, ne_eq, Prod.mk.injEq]
+      split_ifs <;> omega
+    · refine ⟨(max r.x0 s.x0, max r.y0 s.y0), (max r.x0 s.x0, min r.y1 s.y1), ?_⟩
+      simp only [Int.max_def, Int.min_def, ne_eq, Prod.mk.injEq]
+      split_ifs <;> omega
+  · rintro ⟨⟨a, b⟩, ⟨c, d⟩, h1, h2, h3, h4, hne⟩
+    simp only [ne_eq, Prod.mk.injEq] at hne
+    simp only at h1 h2 h3 h4
+    omega
+
+/-- A join is a touch. -/
 theorem Rect.touches_of_joins {r s : Rect} (h : r.joins s = true) : r.touches s = true := by
   simp only [Rect.joins, Bool.and_eq_true] at h
   exact h.1
 
 /-- A rectangle on a layer (the layer is a number, as in GDSII). -/
-abbrev LayerRect := Nat × Rect
+structure LayerRect where
+  /-- The layer. -/
+  layer : Nat
+  /-- The rectangle. -/
+  box : Rect
+  deriving DecidableEq, Repr
 
 /-- Contact between rectangles on layers: they touch and the layer stack `join` joins their
 layers. -/
 def LayerRect.contact (join : Nat → Nat → Bool) (a b : LayerRect) : Bool :=
-  join a.1 b.1 && a.2.touches b.2
+  join a.layer b.layer && a.box.touches b.box
 
 /-- Conducting contact between rectangles on layers: they join along a positive length and the
 layer stack `join` joins their layers. -/
 def LayerRect.link (join : Nat → Nat → Bool) (a b : LayerRect) : Bool :=
-  join a.1 b.1 && a.2.joins b.2
+  join a.layer b.layer && a.box.joins b.box
 
+/-- A conducting contact is a contact. -/
 theorem LayerRect.contact_of_link {join : Nat → Nat → Bool} {a b : LayerRect}
     (h : LayerRect.link join a b = true) : LayerRect.contact join a b = true := by
   simp only [LayerRect.link, LayerRect.contact, Bool.and_eq_true] at h ⊢
@@ -276,8 +328,8 @@ private theorem sweepOne_spec {p : α × Nat}
           · exact h2.symm
       · exact sweepOne_spec hcontact rest hsort.2 h3 r hr
 
-/-- **The sweep decides no-short** for contacts between touching rectangles, on a list sorted
-by left edge. -/
+/-- **The sweep is sound for no-short**: on a list sorted by left edge, if the sweep accepts, no
+two shapes in contact carry different labels (contacts being between touching rectangles). -/
 theorem noShort_of_sweep
     (hcontact : ∀ a b, adj a b = true → (box a).touches (box b) = true) :
     ∀ {ls : List (α × Nat)}, ls.Pairwise (fun a b => (box a.1).x0 ≤ (box b.1).x0) →
@@ -305,25 +357,37 @@ private def join (a b : Nat) : Bool := a == b || (a == 2 && b != 2) || (b == 2 &
 /-- Net `0`: a wire on layer 1, a via, a wire on layer 3. Net `1`: a wire on layer 1 that
 crosses under the layer-3 wire without a via. Sorted by left edge. -/
 private def toy : List (LayerRect × Nat) :=
-  [((1, ⟨0, 0, 10, 2⟩), 0), ((1, ⟨5, 4, 20, 6⟩), 1), ((2, ⟨8, 0, 10, 2⟩), 0),
-    ((3, ⟨8, 0, 10, 30⟩), 0)]
+  [(⟨1, ⟨0, 0, 10, 2⟩⟩, 0), (⟨1, ⟨5, 4, 20, 6⟩⟩, 1), (⟨2, ⟨8, 0, 10, 2⟩⟩, 0),
+    (⟨3, ⟨8, 0, 10, 30⟩⟩, 0)]
 
 private example : NoShort (LayerRect.contact join) toy ∧
     connCheck (LayerRect.link join) [] toy = true := by decide +kernel
 
-private example : toy.Pairwise (fun a b => a.1.2.x0 ≤ b.1.2.x0) ∧
-    sweep (LayerRect.contact join) (·.2) toy = true := by decide +kernel
+private example : toy.Pairwise (fun a b => a.1.box.x0 ≤ b.1.box.x0) ∧
+    sweep (LayerRect.contact join) (·.box) toy = true := by decide +kernel
 
 /-- Relabelling the layer-1 wire of net `1` as net `0` breaks `connCheck`: it is not
 connected to the rest of net `0`. -/
 private example : connCheck (LayerRect.link join) []
-    (toy.set 1 ((1, ⟨5, 4, 20, 6⟩), 0)) = false := by decide +kernel
+    (toy.set 1 (⟨1, ⟨5, 4, 20, 6⟩⟩, 0)) = false := by decide +kernel
 
 /-- Two wires that share only a corner: with one label they are not connected (`connCheck`
 fails), and with two labels they are a possible short (`NoShort` fails). -/
 private example :
-    connCheck (LayerRect.link join) [] [((1, ⟨0, 0, 2, 2⟩), 0), ((1, ⟨2, 2, 4, 4⟩), 0)] = false ∧
-    ¬ NoShort (LayerRect.contact join) [((1, ⟨0, 0, 2, 2⟩), 0), ((1, ⟨2, 2, 4, 4⟩), 1)] := by
+    connCheck (LayerRect.link join) [] [(⟨1, ⟨0, 0, 2, 2⟩⟩, 0), (⟨1, ⟨2, 2, 4, 4⟩⟩, 0)] = false ∧
+    ¬ NoShort (LayerRect.contact join) [(⟨1, ⟨0, 0, 2, 2⟩⟩, 0), (⟨1, ⟨2, 2, 4, 4⟩⟩, 1)] := by
+  decide +kernel
+
+/-- Boundary cases: an inverted rectangle touches nothing, not even a rectangle around it; two
+crossing segments, and a point on an edge, touch but do not join; two squares sharing an edge
+join. -/
+private example :
+    (Rect.touches ⟨5, 5, 1, 1⟩ ⟨0, 0, 10, 10⟩ = false) ∧
+      (Rect.touches ⟨1, 0, 1, 2⟩ ⟨0, 1, 2, 1⟩ = true ∧
+        Rect.joins ⟨1, 0, 1, 2⟩ ⟨0, 1, 2, 1⟩ = false) ∧
+      (Rect.touches ⟨1, 0, 1, 0⟩ ⟨0, 0, 2, 2⟩ = true ∧
+        Rect.joins ⟨1, 0, 1, 0⟩ ⟨0, 0, 2, 2⟩ = false) ∧
+      Rect.joins ⟨0, 0, 2, 2⟩ ⟨2, 0, 4, 2⟩ = true := by
   decide +kernel
 
 end Cslib.Layout

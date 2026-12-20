@@ -142,9 +142,6 @@ def shiftPt (d p : Int × Int) : Int × Int := (p.1 + d.1, p.2 + d.2)
 
 namespace Rect
 
-/-- The point `p` lies in the closed rectangle `r`. -/
-def Mem (r : Rect) (p : Int × Int) : Prop := r.x0 ≤ p.1 ∧ p.1 ≤ r.x1 ∧ r.y0 ≤ p.2 ∧ p.2 ≤ r.y1
-
 /-- A rectangle turned a quarter turn counterclockwise about the origin. -/
 def rot90 (r : Rect) : Rect := ⟨-r.y1, r.x0, -r.y0, r.x1⟩
 
@@ -180,7 +177,7 @@ def point (t : Trans) (p : Int × Int) : Int × Int :=
 def rect (t : Trans) (r : Rect) : Rect := (d4 Rect.rot90 Rect.flip t.mirror t.rot r).shift t.off
 
 /-- The image of a shape on a layer: the layer is kept. -/
-def shape (t : Trans) (s : LayerRect) : LayerRect := (s.1, t.rect s.2)
+def shape (t : Trans) (s : LayerRect) : LayerRect := ⟨s.layer, t.rect s.box⟩
 
 /-- `o.comp i` first applies `i`, then `o`. -/
 def comp (o i : Trans) : Trans where
@@ -505,7 +502,7 @@ def finishElem (e : ElemFields) : Except String (List LayerRect × List Ref) :=
     match e.layer, e.datatype, e.xy with
     | some l, some d, some ps =>
       match rectOfPolygon ps with
-      | some r => .ok ([(layerKey l d, r)], [])
+      | some r => .ok ([⟨layerKey l d, r⟩], [])
       | none => .error "BOUNDARY: not an axis-parallel rectangle"
     | _, _, _ => .error "BOUNDARY: missing LAYER, DATATYPE or XY"
   | 0x09 =>
@@ -523,7 +520,7 @@ def finishElem (e : ElemFields) : Except String (List LayerRect × List Ref) :=
       | some (e0, e1) =>
         if e0 < 0 ∨ e1 < 0 then .error "PATH: negative extension" else
         match pathRects h e0 e1 true ps with
-        | some rs => .ok (rs.map (layerKey l d, ·), [])
+        | some rs => .ok (rs.map (⟨layerKey l d, ·⟩), [])
         | none => .error "PATH: segments must be axis-parallel, non-empty and not turn back"
     | _, _, _, _ => .error "PATH: missing LAYER, DATATYPE, XY or WIDTH"
   | 0x0A =>
@@ -781,13 +778,13 @@ theorem denote_of_flatten {cells : List Cell} {top : List UInt8} {shapes : List 
 /-- A small library: a structure `A` with one rectangle, and a structure `T` with a mirrored,
 quarter-turned reference to `A` and a two-segment path. -/
 private def exCells : List Cell :=
-  [⟨[0x41], [(layerKey 1 0, ⟨0, 0, 4, 2⟩)], []⟩,
+  [⟨[0x41], [⟨layerKey 1 0, ⟨0, 0, 4, 2⟩⟩], []⟩,
     ⟨[0x54], [], [⟨[0x41], ⟨true, 1, (10, 0)⟩⟩]⟩]
 
 /-- Mirroring `[0, 4] × [0, 2]` gives `[0, 4] × [-2, 0]`; a quarter turn gives `[0, 2] × [0, 4]`;
 the offset gives `[10, 12] × [0, 4]`. -/
 private example :
-    (flatten exCells [0x54]).toOption = some [(layerKey 1 0, ⟨10, 0, 12, 4⟩)] := by
+    (flatten exCells [0x54]).toOption = some [⟨layerKey 1 0, ⟨10, 0, 12, 4⟩⟩] := by
   decide +kernel
 
 /-- A reference to a structure defined later (or to itself) is rejected. -/
@@ -837,8 +834,8 @@ private def exBytes : List UInt8 :=
 private example :
     ((read exBytes).bind fun rs => (decode rs).toOption.bind fun l =>
         (flatten l.cells [0x54]).toOption) =
-      some [(layerKey 1 0, ⟨-1, 9, 1, 21⟩), (layerKey 1 0, ⟨-2, 0, 0, 4⟩),
-        (layerKey 1 0, ⟨8, 0, 10, 4⟩)] := by
+      some [⟨layerKey 1 0, ⟨-1, 9, 1, 21⟩⟩, ⟨layerKey 1 0, ⟨-2, 0, 0, 4⟩⟩,
+        ⟨layerKey 1 0, ⟨8, 0, 10, 4⟩⟩] := by
   decide +kernel
 
 end Gds
