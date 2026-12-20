@@ -61,6 +61,16 @@ theorem seed_budget {c : ℕ} (hc : 1 ≤ c) {r : ℝ}
     pow_mul, pow_mul, pow_mul]
   norm_num
 
+/-- The long histories together use at most one quarter of the squared private fraction. -/
+theorem triple_long_budget {c : ℕ} (hc : 1 ≤ c) {r : ℝ}
+    (hr : r ≤ (33 / 16 : ℝ) ^ (336 * c) * 32 ^ c) :
+    4 * r * ((2 : ℝ) ^ (336 * c))⁻¹ ^ (8 / 7 : ℝ) ≤
+      ((127 / 128 : ℝ) ^ (336 * c) * (1 / 128 : ℝ) ^ c) ^ 2 := by
+  refine long_history_budget (k := 384) hc hr (by norm_num) (by norm_num) (by norm_num) ?_
+  rw [show (336 : ℕ) = 21 * 16 by decide, show (384 : ℕ) = 24 * 16 by decide,
+    pow_mul, pow_mul, pow_mul]
+  norm_num
+
 private theorem test_count_le {c j m : ℕ} (hj : j ≤ 384 * c) (hm : m ≤ 4 ^ j) :
     (m : ℝ) ≤ 2 ^ (768 * c) := by
   have h : (m : ℝ) ≤ 4 ^ (384 * c) := by
@@ -138,27 +148,5 @@ theorem selector_budget {c d j m n w : ℕ} {A : ℝ} (hc : 1 ≤ c)
       ← pow_add, ← pow_add, ← pow_add, Nat.mul_right_comm 7000 c, Nat.add_mul]
     exact pow_lt_pow_right₀ (by norm_num) (by omega)
   exact_mod_cast h
-
-/-- The contribution of the small influences uses at most the squared private fraction. -/
-theorem promise_seed_budget {c m : ℕ} (hc : 1 ≤ c) (hm : m ≤ 4 ^ (384 * c)) :
-    4 * (2 : ℝ) ^ (3000 * c) * (m : ℝ) * 16 *
-        (((2 : ℝ) ^ (7000 * c))⁻¹ ^ 3) ^ (1 / 3 : ℝ) ≤
-      ((31 / 32 : ℝ) ^ (384 * c) * (1 / 32 : ℝ) ^ c) ^ 2 := by
-  simpa only [Nat.cast_ofNat] using influence_budget (n := 3) (A := 16)
-    (t := 31 / 32) (u := 1 / 32) hc le_rfl hm (by decide) (by norm_num) (by norm_num)
-    (by norm_num)
-
-/-- The product reveal error fits within the product of the two fourth powers. -/
-theorem promise_hit_budget {c : ℕ} (hc : 1 ≤ c) :
-    (2 : ℝ) ^ 256 * (((31 / 32 : ℝ) ^ (384 * c) * (1 / 32 : ℝ) ^ c) ^ 2 /
-        (2 : ℝ) ^ (3000 * c)) ≤
-      ((31 / 32 : ℝ) ^ (384 * c) * (1 / 32 : ℝ) ^ c) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4 := by
-  exact reveal_budget hc le_rfl (by norm_num) (by norm_num)
-
-/-- A selector among `4 * d + 1` choices costs at most `22000 * c` bits. -/
-theorem promise_list_budget {c d m : ℕ} (hc : 1 ≤ c) (hm : m ≤ 4 ^ (384 * c))
-    (hd : (d : ℝ) * (((2 : ℝ) ^ (7000 * c))⁻¹) ^ 3 ≤ 4 * (m : ℝ)) :
-    Nat.clog 2 (d * 4 + 1) ≤ 22000 * c := by
-  exact selector_budget hc le_rfl hm hd (by norm_num) le_rfl
 
 end Cslib.Communication.Lifting

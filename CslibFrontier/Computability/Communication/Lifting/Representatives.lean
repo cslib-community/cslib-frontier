@@ -7,7 +7,12 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.PairAverage
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Computability.Communication.Lifting.PairAverage
 import CslibFrontier.Computability.Communication.Lifting.SeedList
 import CslibFrontier.Foundations.Data.Finset.Expect
 

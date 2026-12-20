@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.LevelCount
-public import Mathlib.Data.Matrix.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 
 /-!
 # Tensor powers of level witnesses
@@ -18,38 +18,14 @@ identities, we prove that a monomial missing `a` coordinates has support only on
 of weights summing to `2 * K + a` in the tensor bases. The full monomial gives the identity on
 the weight-`K` subspace and zero elsewhere. The proof works over any commutative semiring.
 
-The product here allows an arbitrary finite coordinate set and an arbitrary common
-basis index, in contrast to the numbered indices used by the equality gadget.
+The tensor products use the library's `Tensor.piKronecker`.
 -/
 
 public section
 
 namespace Cslib.Communication.Lifting
 
-open Finset
-
-section Tensor
-
-/-- Tensor product of matrices with a common row and column index type. -/
-def tensorMatrix {ι V F : Type*} [Fintype ι] [CommSemiring F] (A : ι → Matrix V V F) :
-    Matrix (ι → V) (ι → V) F :=
-  Matrix.of fun x y => ∏ i, A i (x i) (y i)
-
-/-- Multiplication of tensor products reduces to multiplication in each coordinate. -/
-theorem tensorMatrix_mul {ι V F : Type*} [Fintype ι] [DecidableEq ι] [Fintype V]
-    [CommSemiring F] (A B : ι → Matrix V V F) :
-    tensorMatrix A * tensorMatrix B = tensorMatrix (fun i => A i * B i) := by
-  ext x y
-  simp only [Matrix.mul_apply, tensorMatrix, Matrix.of_apply, ← prod_mul_distrib]
-  exact (Fintype.prod_sum (fun i j => A i (x i) j * B i j (y i))).symm
-
-/-- A tensor product of identity matrices acts as the identity on tuples. -/
-theorem tensorMatrix_one (ι V F : Type*) [Fintype ι] [DecidableEq V] [CommSemiring F] :
-    tensorMatrix (fun _ : ι => (1 : Matrix V V F)) = 1 := by
-  ext x y
-  simp only [tensorMatrix, Matrix.of_apply, Matrix.one_apply, Fintype.prod_boole, funext_iff]
-
-end Tensor
+open Finset Cslib.Tensor
 
 variable {H K : ℕ} {F V : Type*} [CommSemiring F]
 
@@ -61,7 +37,7 @@ private def slices (ι : Type*) [Fintype ι] [DecidableEq ι] (K : ℕ) :
 def witness (ι : Type*) [Fintype ι] [DecidableEq ι]
     (W : ℕ → Matrix V V F) (K : ℕ) :
     Matrix (ι → V) (ι → V) F :=
-  ∑ j ∈ slices ι K, tensorMatrix fun i => W (j i).val
+  ∑ j ∈ slices ι K, piKronecker fun i => W (j i).val
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
     {G : V → V → Bool} {W : ℕ → Matrix V V F}
@@ -74,17 +50,17 @@ private def factor (G : V → V → Bool)
 variable [Fintype V]
 
 private theorem witness_apply (K : ℕ) (S : Finset ι) (x y : ι → V) :
-    (tensorMatrix (fun _ : ι => L) *
+    (piKronecker (fun _ : ι => L) *
       (Matrix.of fun a b : ι → V =>
         witness ι W K a b * ∏ i ∈ S, (if G (a i) (b i) then (1 : F) else 0)) *
-      tensorMatrix (fun _ : ι => R)) x y =
+      piKronecker (fun _ : ι => R)) x y =
     ∑ j ∈ slices ι K, ∏ i, (L * factor G W S i (j i).val * R) (x i) (y i) := by
   have hm :
       (Matrix.of fun a b : ι → V =>
         witness ι W K a b * ∏ i ∈ S, (if G (a i) (b i) then (1 : F) else 0)) =
-      ∑ j ∈ slices ι K, tensorMatrix fun i => factor G W S i (j i).val := by
+      ∑ j ∈ slices ι K, piKronecker fun i => factor G W S i (j i).val := by
     ext a b
-    simp only [Matrix.of_apply, witness, Matrix.sum_apply, tensorMatrix, sum_mul]
+    simp only [Matrix.of_apply, witness, Matrix.sum_apply, piKronecker_apply, sum_mul]
     refine sum_congr rfl fun j _ => ?_
     rw [← prod_ite_mem_eq S, ← prod_mul_distrib]
     refine prod_congr rfl fun i _ => ?_
@@ -93,7 +69,7 @@ private theorem witness_apply (K : ℕ) (S : Finset ι) (x y : ι → V) :
     · simp [factor, hi]
   rw [hm, Matrix.mul_sum, Matrix.sum_mul, Matrix.sum_apply]
   refine sum_congr rfl fun j _ => ?_
-  rw [tensorMatrix_mul, tensorMatrix_mul]
+  rw [piKronecker_mul, piKronecker_mul]
   rfl
 
 variable [DecidableEq V] (level : V → ℕ)
@@ -104,10 +80,10 @@ theorem witness_full (hK : K < H)
       (L * (Matrix.of fun s t => if G s t then W j s t else 0) * R) a b =
         if a = b ∧ level a = j then 1 else 0)
     (x y : ι → V) :
-    (tensorMatrix (fun _ : ι => L) *
+    (piKronecker (fun _ : ι => L) *
       (Matrix.of fun a b : ι → V =>
         witness ι W K a b * ∏ i, (if G (a i) (b i) then (1 : F) else 0)) *
-      tensorMatrix (fun _ : ι => R)) x y =
+      piKronecker (fun _ : ι => R)) x y =
         if x = y ∧ wt level x = K then 1 else 0 := by
   rw [witness_apply]
   have hs (j : ι → Fin (K + 1)) :
@@ -139,10 +115,10 @@ theorem witness_zero (hK : K < H)
       level a + level b ≠ 2 * j + 1 → (L * W j * R) a b = 0)
     (S : Finset ι) (x y : ι → V)
     (h : wt level x + wt level y ≠ 2 * K + (Fintype.card ι - S.card)) :
-    (tensorMatrix (fun _ : ι => L) *
+    (piKronecker (fun _ : ι => L) *
       (Matrix.of fun a b : ι → V =>
         witness ι W K a b * ∏ i ∈ S, (if G (a i) (b i) then (1 : F) else 0)) *
-      tensorMatrix (fun _ : ι => R)) x y = 0 := by
+      piKronecker (fun _ : ι => R)) x y = 0 := by
   rw [witness_apply]
   refine sum_eq_zero fun j hj => ?_
   by_contra hn

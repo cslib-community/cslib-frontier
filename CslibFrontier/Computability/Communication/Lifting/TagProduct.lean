@@ -46,7 +46,7 @@ omit [Fintype ι] in
 private theorem avgAt_range {α : Type} [Fintype α] [Nonempty α] {f : (ι → α) → ℝ}
     (hf : ∀ x, f x ∈ Set.Icc 0 1) (i : ι) (x : ι → α) :
     avgAt f i x ∈ Set.Icc 0 1 :=
-  expect_mem_Icc fun _ => hf _
+  ForMathlib.Fintype.expect_mem_Icc fun _ => hf _
 
 private theorem avgAt_mean {α : Type} [Fintype α] [Nonempty α] (f : (ι → α) → ℝ)
     (i : ι) : (𝔼 x, avgAt f i x) = 𝔼 x, f x := Fintype.expect_expect_update f i
@@ -116,7 +116,7 @@ private theorem step_avg (f : (ι → Reveal) → ℝ) (g : (ι → Probe) → �
           (2 : ℝ) ^ 256 * (𝔼 r, (f (Function.update u i r) - avgAt f i u) ^ 4)) := by
       refine expect_le_expect fun u _ => expect_le_expect fun b _ => ?_
       exact tag_step (fun r => f (Function.update u i r))
-        (fun v => g (Function.update (joint u b) i v)) (fun _ => hf _) (fun _ => hg _)
+        (fun v => g (Function.update (joint u b) i v)) (fun _ => (hf _).1) (fun _ => hg _)
     _ = _ := by
       simp only [expect_add_distrib, Fintype.expect_const (ι := ι → Bool)]
       refine congrArg₂ (· + ·) (joint_resample (fun u v => f u ^ 4 * g v ^ 4) i) ?_

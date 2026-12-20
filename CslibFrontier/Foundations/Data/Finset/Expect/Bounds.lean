@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Interval.Set.Defs
@@ -22,9 +23,9 @@ For nonnegative summands each value is bounded in terms of the average.
 
 public section
 
-namespace Cslib
+namespace Cslib.ForMathlib.Fintype
 
-open Finset
+open _root_.Finset
 open scoped BigOperators
 
 variable {α : Type*} [Fintype α]
@@ -40,4 +41,14 @@ theorem le_card_mul_expect (f : α → ℝ) (hf : ∀ i, 0 ≤ f i) (i : α) :
   rw [Fintype.card_mul_expect]
   exact single_le_sum (fun j _ => hf j) (mem_univ _)
 
-end Cslib
+/-- Fourth-moment bounds control the mixed second moment by Cauchy–Schwarz. -/
+theorem expect_sq_mul_sq_le (f g : α → ℝ) {a b : ℝ}
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hf : (𝔼 x, f x ^ 4) ≤ a ^ 2)
+    (hg : (𝔼 x, g x ^ 4) ≤ b ^ 2) : (𝔼 x, f x ^ 2 * g x ^ 2) ≤ a * b := by
+  refine (Real.expect_mul_le_sqrt_mul_sqrt univ (fun x => f x ^ 2)
+    (fun x => g x ^ 2)).trans ?_
+  simp only [← pow_mul, show 2 * 2 = 4 by rfl]
+  exact mul_le_mul (Real.sqrt_le_iff.mpr ⟨ha, hf⟩) (Real.sqrt_le_iff.mpr ⟨hb, hg⟩)
+    (Real.sqrt_nonneg _) ha
+
+end Cslib.ForMathlib.Fintype

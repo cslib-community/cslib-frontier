@@ -37,13 +37,15 @@ open Cslib.Pebbling
 /-- Three copies of a letter are enough to specify a rule. The constant absorbs the
 upper bound on the number of vertices and all exit bits. -/
 theorem generationInputSize_ptcSinkDAG_le {k a : ℕ} (hk : 8 ≤ k)
-    (A : Type) [Fintype A] [Nonempty A] (ha : Fintype.card A ^ 3 * 488 ≤ 2 ^ a) :
+    (A : Type) [Fintype A] (ha : Fintype.card A ^ 3 * 488 ≤ 2 ^ a) :
     generationInputSize (ptcSinkDAG k) A ≤ 2 ^ a * k * 2 ^ k := by
   have h := generationInputSize_le (ptcSinkDAG k) A (ncard_pred_ptcSinkDAG_le_two k)
   rw [Fintype.card_fin] at h
   have hA : Fintype.card A ≤ Fintype.card A ^ 3 := by
+    by_cases h₀ : Fintype.card A = 0
+    · simp [h₀]
     simpa only [pow_one] using Nat.pow_le_pow_right (n := Fintype.card A)
-      Fintype.card_pos (by decide : 1 ≤ 3)
+      (Nat.pos_of_ne_zero h₀) (by decide : 1 ≤ 3)
   calc
     _ ≤ (ptcSize k + 1) * Fintype.card A ^ 3 := by
       rw [Nat.succ_mul]

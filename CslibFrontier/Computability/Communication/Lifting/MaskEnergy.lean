@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.Positivity
@@ -39,10 +39,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 @[expose] noncomputable def partialCoeff (f : (ι × Fin 4 → Bool) → ℝ) (i : ι)
     (S : Finset (Fin 4)) (x : ι × Fin 4 → Bool) : ℝ :=
   𝔼 t, f (putBlock i t x) * chi ℝ S t
-
-/-- Fourier energy with a factor of `(99/100)^2` for each frequency bit. -/
-@[expose] noncomputable def maskEnergy (f : (ι × Fin 4 → Bool) → ℝ) : ℝ :=
-  ∑ S : Finset (ι × Fin 4), ((99 / 100 : ℝ) ^ 2) ^ S.card * fourierCoeff f S ^ 2
 
 /-- Resampling one four-bit block preserves the uniform distribution. -/
 private theorem expect_putBlock (f : (ι × Fin 4 → Bool) → ℝ) (i : ι) :
@@ -123,10 +119,10 @@ private theorem pair_unique (i : ι) {S S' : Finset (Fin 4)} {T T' : Finset (ι 
 
 /-- Expanding along block `i` and charging its degree once preserves the energy bound. -/
 theorem sum_partialCoeff_le (f : (ι × Fin 4 → Bool) → ℝ) (i : ι) :
-    (∑ S : Finset (Fin 4), ((99 / 100 : ℝ) ^ 2) ^ S.card * maskEnergy (partialCoeff f i S)) ≤
-      maskEnergy f := by
-  unfold maskEnergy
-  simp only [mul_sum]
+    (∑ S : Finset (Fin 4), ((99 / 100 : ℝ) ^ 2) ^ S.card *
+      noiseStability ((99 / 100 : ℝ) ^ 2) (partialCoeff f i S)) ≤
+      noiseStability ((99 / 100 : ℝ) ^ 2) f := by
+  simp only [noiseStability_eq_sum, mul_sum]
   rw [← sum_product']
   rw [← sum_filter_of_ne (p := fun p => p.2 ⊆ outside i) ?_]
   · refine sum_le_sum_of_injOn (fun p => p.1.map (blockPos i) ∪ p.2) ?_ (subset_univ _) ?_

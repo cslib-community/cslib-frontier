@@ -88,6 +88,10 @@ private theorem realizes_step {ε : ℝ} (hε : 0 ≤ ε) (hε' : 0 ≤ 1 - ε)
   · rw [← hd, pow_add, ← Nat.mul_assoc]
     exact hV.trans (Nat.mul_le_mul_right _ hw)
 
+private theorem card_union_four_le {α : Type*} [DecidableEq α] (A B C D : Finset α) :
+    (A ∪ B ∪ (C ∪ D)).card ≤ A.card + B.card + (C.card + D.card) :=
+  (card_union_le _ _).trans (Nat.add_le_add (card_union_le _ _) (card_union_le _ _))
+
 -- Each split has two retry branches and two branches consuming a comparison.
 -- Thus R^j B₀^c bounds the exception count when 2 B₀ + 2 ≤ R B₀.
 private theorem exception_count {R B₀ : ℝ} (hR : 0 < R) (hB₀ : 1 ≤ B₀)
@@ -97,9 +101,7 @@ private theorem exception_count {R B₀ : ℝ} (hR : 0 < R) (hB₀ : 1 ≤ B₀)
     (hc : (C.card : ℝ) ≤ R ^ j * B₀ ^ c)
     (hd : (D.card : ℝ) ≤ R ^ j * B₀ ^ c) :
     ((A ∪ B ∪ (C ∪ D)).card : ℝ) ≤ R ^ (j + 1) * B₀ ^ (c + 1) := by
-  have h := (card_union_le (A ∪ B) (C ∪ D)).trans
-    (Nat.add_le_add (card_union_le A B) (card_union_le C D))
-  refine (Nat.cast_le.mpr h).trans ?_
+  refine (Nat.cast_le.mpr (card_union_four_le A B C D)).trans ?_
   rw [Nat.cast_add, Nat.cast_add, Nat.cast_add, pow_succ, pow_succ _ c]
   rw [pow_succ] at ha hb
   have hpos : 0 ≤ R ^ j * B₀ ^ c := by positivity
@@ -196,11 +198,10 @@ theorem exists_split_of_bounds {ε R B₀ : ℝ} (hε : 0 ≤ ε) (hε₁ : ε �
       RealProtocol.rec (motive := fun _ => Nonempty Z) (fun z => ⟨z⟩) (fun _ _ _ _ ih _ => ih) p
     refine ⟨{U}, ∅, .output z, ?_, by simp, by simp, by simp, ?_⟩
     · simpa using (one_le_pow₀ (n := c) hB₀)
-    · intro S hs y
-      have hbad := hs U (mem_singleton_self _)
-      rw [pow_zero, one_mul] at hbad
-      exact False.elim (hbad.not_ge (mul_le_of_le_one_left (Nat.cast_nonneg _)
-        (pow_le_one₀ hε hε₁)))
+    · intro S hs _
+      refine ((hs U (mem_singleton_self _)).not_ge ?_).elim
+      simpa only [pow_zero, one_mul] using
+        (mul_le_of_le_one_left (Nat.cast_nonneg (S ∩ U).card) (pow_le_one₀ hε hε₁))
   | succ j ih =>
     cases p with
     | output z =>
@@ -223,10 +224,10 @@ theorem exists_split_of_bounds {ε R B₀ : ℝ} (hε : 0 ≤ ε) (hε₁ : ε �
         rw [pow_succ'] at hU
         obtain ⟨A, B, hab, hsum, ha, hb, hord⟩ :=
           ForMathlib.Finset.exists_ordered_halves U (dvd_trans (dvd_mul_right _ _) hU) a
-        have hdA : 2 ^ j ∣ A.card :=
-          Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 2) (ha.symm ▸ hU)
-        have hdB : 2 ^ j ∣ B.card :=
-          Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 2) (hb.symm ▸ hU)
+        have hd {T : Finset X} (ht : 2 * T.card = U.card) : 2 ^ j ∣ T.card :=
+          Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 2) (ht.symm ▸ hU)
+        have hdA := hd ha
+        have hdB := hd hb
         obtain ⟨L₀, H₀, r₀, hl₀, hl₀', hh₀, hr₀, hr₀'⟩ := ih _ hc A hdA
         obtain ⟨L₁, H₁, r₁, hl₁, hl₁', hh₁, hr₁, hr₁'⟩ := ih _ hc B hdB
         obtain ⟨M₀, G₀, q₀, hm₀, hm₀', hg₀, hq₀, hq₀'⟩ := ih p₀ (c := c) (by omega) A hdA
@@ -240,10 +241,8 @@ theorem exists_split_of_bounds {ε R B₀ : ℝ} (hε : 0 ≤ ε) (hε₁ : ε �
           simp only [mem_union] at hT
           rcases hT with (h | h) | (h | h) <;>
             first | rw [hl₀' T h, ha] | rw [hl₁' T h, hb] | rw [hm₀' T h, ha] | rw [hm₁' T h, hb]
-        · have hc' := (card_union_le (H₀ ∪ H₁) (G₀ ∪ G₁)).trans
-            (Nat.add_le_add (card_union_le H₀ H₁) (card_union_le G₀ G₁))
-          rw [pow_succ]
-          omega
+        · rw [pow_succ]
+          exact (card_union_four_le _ _ _ _).trans (by omega)
         · simp only [splitProtocol, Protocol.depth_alice, Protocol.depth_bob, Protocol.depth_comap]
           omega
 

@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Depth
-public import CslibFrontier.Computability.Circuit.Monotone.Generation
 public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
-public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
-public import CslibFrontier.Computability.Pebbling.Reversible
 public import CslibFrontier.Init
+public import Mathlib.Basic.Real.Basic
+public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
+import CslibFrontier.Computability.Circuit.Monotone.Generation
+import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
+import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Computability.Circuit.Monotone.GenerationLowerBound
 import CslibFrontier.Computability.Circuit.Monotone.GenerationPadding
 import CslibFrontier.Computability.Circuit.Monotone.GenerationSpan
@@ -44,7 +46,7 @@ open Cslib.Communication.Lifting Cslib.Pebbling Finset
 
 /-- Even after padding, a lower bound on reversible space yields a lower bound on the
 number of input leaves used by a monotone real formula. -/
-theorem le_clog_leafSize_of_realFormula_generationFn_wiring {V : Type} [Fintype V]
+private theorem le_clog_leafSize_of_realFormula_generationFn_wiring {V : Type} [Fintype V]
     [DecidableEq V] {G : Digraph V} {t : V} {d n : ℕ} {σ : Signature} {I : Interpretation σ ℝ}
     (hwf : WellFounded G.Adj) (hne : ¬ ReversiblePebblable G (d - 1) t)
     (incl : Fin (generationInputSize G IndexAddress) ↪ Fin n)

@@ -7,10 +7,12 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.Balanced16
 public import CslibFrontier.Computability.Communication.Lifting.Multilinear
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Defs
+public import CslibFrontier.Computability.Communication.Lifting.BalancedTable
+public import CslibFrontier.Computability.Communication.RealProtocol
+import CslibFrontier.Computability.Communication.Lifting.Balanced16
 import CslibFrontier.Computability.Communication.Lifting.DegreeDuality
 import CslibFrontier.Computability.Communication.Lifting.ProtocolRank
 import CslibFrontier.Computability.Communication.Lifting.RankGap

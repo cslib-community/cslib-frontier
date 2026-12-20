@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.PromiseRestriction
-public import CslibFrontier.Computability.Communication.Lifting.Representatives
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.Lifting.Representatives
 import CslibFrontier.Computability.Communication.Lifting.PromiseBudget
 import CslibFrontier.Computability.Communication.Lifting.PromiseSeeds
 import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -117,17 +118,22 @@ theorem exists_promise_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 384 * c)
       F T a x ∈ Set.Icc 0 1 := copyFraction_mem _ _
   have hm : Fintype.card (I × Fin 4 → Bool) < 2 ^ (I.card * 4 + 1) := by
     simpa using Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self (I.card * 4))
-  obtain ⟨s, w, hseed⟩ := exists_promise_seeds L H (fun T a => 𝔼 x, F T a x)
-    (fun T i a => tagInf (F T a) i) (extendBits I) (by positivity) hξ (by positivity)
-    (seed_budget hc hl) (promise_seed_budget hc hH)
-    (fun T _ a => expect_mem_Icc (hF T a))
+  obtain ⟨s, w, hseed⟩ := exists_promise_seeds L H
+    (fun T a => 𝔼 x, F T a x)
+    (fun T i a => tagInf (F T a) i) (extendBits I) (u := (31 / 32 : ℝ) ^ j * (1 / 32 : ℝ) ^ c)
+    (K := (2 : ℝ) ^ (3000 * c)) (by positivity) hξ (by positivity)
+    (seed_budget hc hl) (by
+      simpa only [Nat.cast_ofNat] using influence_budget (n := 3) (A := 16)
+        (t := 31 / 32) (u := 1 / 32) hc le_rfl hH (by decide)
+        (by norm_num) (by norm_num) (by norm_num))
+    (fun T _ a => ForMathlib.Fintype.expect_mem_Icc (hF T a))
     (fun T hT => (expect_interleave I (copyFraction T)).trans_le
       (expect_copyFraction T (hL T hT)).le)
     (fun T _ i a =>
       ⟨blockInf_nonneg RowBit.coord hθ.1 _ _, blockInf_le_one RowBit.coord hθ _ (hF T a) i⟩) hreg
     (fun T _ a =>
-      sum_blockInf_le RowBit.coord hθ (by norm_num) (by norm_num) _ (hF T a)) hm
-  refine ⟨I, s, w, promise_list_budget hc hH hI, fun b => ?_⟩
+      sum_blockInf_le RowBit.coord hθ (by norm_num) _ (hF T a)) hm
+  refine ⟨I, s, w, selector_budget hc le_rfl hH hI (by norm_num) le_rfl, fun b => ?_⟩
   obtain ⟨k, hlong, hstop⟩ := hseed b
   let v (p : (ι × Fin 4) × Bool) := w k p ^^ extendBits I b p.1
   let S := candidates I (s k) v j
@@ -137,11 +143,14 @@ theorem exists_promise_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 384 * c)
       ← sample_density]
     exact hlong T hT
   · let f (x : RowBit ι → Bool) := 𝔼 z, copyFraction T (sample I (s k) v z x)
-    refine ⟨f, fun x => expect_mem_Icc fun z => copyFraction_mem _ _, ?_,
+    refine ⟨f, fun x => ForMathlib.Fintype.expect_mem_Icc fun z => copyFraction_mem _ _, ?_,
       sample_support I (s k) (w k) b T⟩
     refine blockInf_hit_budget RowBit.coord hθ.1
-      (fun z x => copyFraction T (sample I (s k) v z x)) (by positivity)
-      (hstop T hT) ?_ (promise_hit_budget hc)
+      (fun z x => copyFraction T (sample I (s k) v z x))
+      (u := (31 / 32 : ℝ) ^ j * (1 / 32 : ℝ) ^ c) (by positivity)
+      (hstop T hT) ?_
+      (reveal_budget (j := 384 * c) (t := 31 / 32) (u := 1 / 32) hc le_rfl
+        (by norm_num) (by norm_num))
     rw [sample_density]
     exact (le_div_iff₀ (by positivity : 0 < (S.card : ℝ))).mpr hd
 

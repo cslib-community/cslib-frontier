@@ -91,7 +91,8 @@ theorem mask_hit (f : (ι × Fin 4 → Bool) → ℝ) (g : (ι → Probe) → �
       let (side, d, bit) := y i
       maskRead (side, d) (fun j => x (i, j)) = bit := by
   obtain ⟨u, b, w, hx, hb⟩ := exists_reveal_hit Prod.fst ((99 / 100 : ℝ) ^ 2) maskFill f g hf hg
-    (expect_maskMean f) (expect_maskMean_update f) maskMean_fourth h
+    (expect_maskMean f) (expect_maskMean_update f)
+    (fun F => by simpa only [maskMean, noiseStability_eq_sum] using maskMean_fourth F) h
   refine ⟨maskFill u w, fun i => (b i, u i (b i)), hx, hb, ?_⟩
   exact fun i => maskRead_maskRow (u i) (w i) (b i)
 

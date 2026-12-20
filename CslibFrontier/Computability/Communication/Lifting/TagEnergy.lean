@@ -101,6 +101,15 @@ theorem blockInf_le_one (hθ : θ ∈ Set.Icc 0 1) (f : (α → Bool) → ℝ)
   · exact mul_le_of_le_one_left (sq_nonneg _) (pow_le_one₀ hθ.1 hθ.2)
   · exact sq_nonneg _
 
+private theorem one_le_of_discount (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
+    (h : C * θ ≤ C - 1) : 1 ≤ C := by
+  have hC : 0 ≤ C := by
+    by_contra! hneg
+    have hnonpos := mul_nonpos_of_nonpos_of_nonneg hneg.le (sub_nonneg.mpr hθ.2)
+    rw [mul_sub, mul_one] at hnonpos
+    linarith
+  linarith [mul_nonneg hC hθ.1]
+
 private theorem degree_discount_le (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
     (hC : 1 ≤ C) (hCθ : C * θ ≤ C - 1) (n : ℕ) : (n : ℝ) * θ ^ n ≤ C := by
   induction n with
@@ -113,8 +122,9 @@ private theorem degree_discount_le (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
 
 /-- Summing over the blocks costs only a constant, independently of the row length. -/
 theorem sum_blockInf_le [Fintype ι] (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
-    (hC : 1 ≤ C) (hCθ : C * θ ≤ C - 1) (f : (α → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) :
+    (hCθ : C * θ ≤ C - 1) (f : (α → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) :
     (∑ i, blockInf π θ f i) ≤ C := by
+  have hC := one_le_of_discount hθ hCθ
   calc
     (∑ i, blockInf π θ f i) ≤ C * ∑ S, fourierCoeff f S ^ 2 := by
       simp only [blockInf, sum_filter]
@@ -210,13 +220,14 @@ private theorem blockEnergy_gain (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
 blocks uniformly, every remaining block has expected smoothed influence at most `ξ`
 on each member of the family. -/
 theorem exists_small_blockInf {T : Type*} [Finite ι] (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
-    (hC : 1 ≤ C) (hCθ : C * θ ≤ C - 1) (F : Finset T)
+    (hCθ : C * θ ≤ C - 1) (F : Finset T)
     (test : T → (α → Bool) → ℝ)
-    (hf : ∀ f ∈ F, ∀ x, test f x ∈ Set.Icc 0 1) {ξ : ℝ} (hξ : 0 < ξ) :
+    (hf : ∀ f ∈ F, ∀ x, test f x ∈ Set.Icc 0 1) {ξ : ℝ} (hξ : 0 ≤ ξ) :
     ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ C * (F.card : ℝ) ∧
       ∀ f ∈ F, ∀ i,
         (𝔼 a : α → Bool,
           blockInf π θ (fun x => test f (fun p => if π p ∈ I then a p else x p)) i) ≤ ξ := by
+  have hC := one_le_of_discount hθ hCθ
   let := Fintype.ofFinite ι
   let E (I : Finset ι) := ∑ f ∈ F, blockEnergy π θ (test f) I
   obtain ⟨I, _, hmax⟩ := exists_max_image univ
@@ -241,14 +252,14 @@ theorem exists_small_blockInf {T : Type*} [Finite ι] (hθ : θ ∈ Set.Icc 0 1)
         by_cases hp : π p = i
         · simp [hp, hi]
         · simp [h p hp]
-      exact expect_le univ_nonempty fun a _ => (hz a).le.trans hξ.le
+      exact expect_le univ_nonempty fun a _ => (hz a).le.trans hξ
     -- Revealing another block must have total energy gain at most its penalty.
     have h := hmax (insert i I) (mem_univ _)
     rw [card_insert_of_notMem hi, Nat.cast_add, Nat.cast_one] at h
     have hgain : (C - 1) * (E (insert i I) - E I) ≤ ξ := by
       rcases le_total (E (insert i I)) (E I) with he | he
       · exact (mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr hC)
-          (sub_nonpos.mpr he)).trans hξ.le
+          (sub_nonpos.mpr he)).trans hξ
       · linarith
     have hbound : (𝔼 a, blockInf π θ (fun x => f ((freeBits π I).piecewise x a)) i) ≤ ξ := by
       refine le_trans ?_ hgain

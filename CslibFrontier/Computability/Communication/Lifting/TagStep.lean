@@ -125,7 +125,7 @@ private theorem probe_large {f : Reveal → ℝ} {g : Probe → ℝ}
     (hf : ∀ u, |f u - a| ≤ a / 2 ^ 32)
     {v : Probe} (hv : b / 256 < |g v - b|) :
     a ^ 4 * b ^ 4 ≤ 𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g (i, u i) ^ 4 := by
-  have h := le_card_mul_expect (fun t => (g t - b) ^ 2) (fun _ => sq_nonneg _) v
+  have h := ForMathlib.Fintype.le_card_mul_expect (fun t => (g t - b) ^ 2) (fun _ => sq_nonneg _) v
   have he := Fintype.expect_sub_expect_sq g
   rw [hgb] at he
   rw [he, show Fintype.card Probe = 16 by decide, Nat.cast_ofNat] at h
@@ -157,13 +157,13 @@ private theorem probe_large {f : Reveal → ℝ} {g : Probe → ℝ}
 /-- One step of the one-sided hitting estimate. A shared random tag gives a
 fourth-moment lower bound with a loss only on the side seeing both tags. -/
 theorem tag_step (f : Reveal → ℝ) (g : Probe → ℝ)
-    (hf : ∀ u, f u ∈ Set.Icc 0 1) (hg : ∀ v, g v ∈ Set.Icc 0 1) :
+    (hf : ∀ u, 0 ≤ f u) (hg : ∀ v, g v ∈ Set.Icc 0 1) :
     (𝔼 u, f u) ^ 4 * (𝔼 v, g v) ^ 4 ≤
       (𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g (i, u i) ^ 4) +
         (2 : ℝ) ^ 256 * (𝔼 u, (f u - 𝔼 w, f w) ^ 4) := by
   let a := 𝔼 u, f u
   let b := 𝔼 v, g v
-  have ha : 0 ≤ a := expect_nonneg fun u _ => (hf u).1
+  have ha : 0 ≤ a := expect_nonneg fun u _ => hf u
   have hb : 0 ≤ b := expect_nonneg fun v _ => (hg v).1
   by_cases h : ∀ u, |f u - a| ≤ a / 2 ^ 32
   · apply le_add_of_le_of_nonneg _
@@ -178,7 +178,8 @@ theorem tag_step (f : Reveal → ℝ) (g : Probe → ℝ)
     apply le_add_of_nonneg_of_le
       (expect_nonneg fun _ _ => expect_nonneg fun _ _ => by positivity)
     have h₁ : b ≤ 1 := expect_le univ_nonempty fun v _ => (hg v).2
-    have h₂ := le_card_mul_expect (fun t => (f t - a) ^ 4) (fun _ => by positivity) u
+    have h₂ := ForMathlib.Fintype.le_card_mul_expect
+      (fun t => (f t - a) ^ 4) (fun _ => by positivity) u
     rw [show Fintype.card Reveal = 64 by decide, Nat.cast_ofNat] at h₂
     have h₃ := pow_le_pow_left₀ (by positivity : 0 ≤ a / 2 ^ 32) hu.le 4
     rw [Even.pow_abs (show Even 4 from ⟨2, rfl⟩)] at h₃

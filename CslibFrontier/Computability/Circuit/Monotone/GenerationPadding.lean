@@ -7,9 +7,10 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Monotone.Generation
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
+public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
+import CslibFrontier.Computability.Circuit.Monotone.Generation
 import CslibFrontier.Computability.Circuit.Monotone.GenerationLowerBound
 
 /-!

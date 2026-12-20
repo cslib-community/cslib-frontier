@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Communication.Lifting.SpacedRealDegree
 import CslibFrontier.Computability.Communication.Lifting.SubcubeSimulation
 import CslibFrontier.Computability.Communication.Lifting.RealDegree
 import CslibFrontier.Computability.Communication.RealProtocol
+import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
 # Real-to-bit simulation for lifted clause search
@@ -41,20 +42,17 @@ variable {V : Type*}
 
 /-- Once a falsifying assignment is given, all others agree with it on the variables
 of the clause, and every assignment that agrees there also falsifies the clause. -/
-theorem Clause.eval_eq_false_iff_agree [DecidableEq V]
+private theorem Clause.eval_eq_false_iff_agree [DecidableEq V]
     {c : Clause V} {z z' : V → Bool} (h : c.eval z = false) :
     c.eval z' = false ↔ ∀ j ∈ (c.map Prod.fst).toFinset, z' j = z j := by
-  rw [← Bool.not_eq_true, Clause.eval_eq_true_iff] at h ⊢
   constructor
   · intro h' j hj
     obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hj)
-    have hne : z l.1 ≠ l.2 := fun he => h ⟨l, hl, he⟩
-    have hne' : z' l.1 ≠ l.2 := fun he => h' ⟨l, hl, he⟩
-    revert hne hne'
-    cases z l.1 <;> cases z' l.1 <;> cases l.2 <;> decide
-  · rintro hagree ⟨l, hl, he⟩
-    have heq := hagree l.1 (List.mem_toFinset.mpr (List.mem_map.mpr ⟨l, hl, rfl⟩))
-    exact h ⟨l, hl, heq.symm.trans he⟩
+    exact ((Clause.eval_eq_false_iff z' c).mp h' l hl).trans
+      (((Clause.eval_eq_false_iff z c).mp h l hl).symm)
+  · intro hagree
+    exact (Clause.eval_congr fun l hl =>
+      hagree l.1 (List.mem_toFinset.mpr (List.mem_map.mpr ⟨l, hl, rfl⟩))).trans h
 
 /-- A real protocol for search with eight-bit addresses yields a bit protocol for
 four-bit addresses with constant overhead independent of the CNF. -/

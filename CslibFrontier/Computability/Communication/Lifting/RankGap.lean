@@ -111,15 +111,15 @@ private theorem gap_of_tree [Fintype Z] [DecidableEq Z] {I X Y : Type*}
       (∀ i, (N i).rank ≤ r) ∧ ∀ l : ℕ, M.rank ≤ l * r → 2 ^ a ≤ 2 * (p + 1) * l := by
   obtain ⟨x, y, L, R, W, L', R', hL, hR, hd, hu⟩ := tree
   let G := fun s t => g (x s) (y t)
-  let U := tensorMatrix (fun _ : ι => L)
-  let V := tensorMatrix (fun _ : ι => R)
+  let U := Cslib.Tensor.piKronecker (fun _ : ι => L)
+  let V := Cslib.Tensor.piKronecker (fun _ : ι => R)
   let M := lifted (ι := ι) G W k
   let tail := univ.filter fun z : ι → Z => k + b * a ≤ wt level z
   have hr (f : Finset ι → F) : (U * M f * V).rank = (M f).rank := by
-    have hU : tensorMatrix (fun _ : ι => L') * U = 1 := by
-      simp only [U, tensorMatrix_mul, hL, tensorMatrix_one]
-    have hV : V * tensorMatrix (fun _ : ι => R') = 1 := by
-      simp only [V, tensorMatrix_mul, hR, tensorMatrix_one]
+    have hU : Cslib.Tensor.piKronecker (fun _ : ι => L') * U = 1 := by
+      simp only [U, Cslib.Tensor.piKronecker_mul, hL, Cslib.Tensor.piKronecker_one]
+    have hV : V * Cslib.Tensor.piKronecker (fun _ : ι => R') = 1 := by
+      simp only [V, Cslib.Tensor.piKronecker_mul, hR, Cslib.Tensor.piKronecker_one]
     rw [Matrix.rank_mul_eq_left_of_isUnit_det V _ (Matrix.isUnit_det_of_right_inverse hV),
       Matrix.rank_mul_eq_right_of_isUnit_det U _ (Matrix.isUnit_det_of_left_inverse hU)]
   refine ⟨ι → Z, inferInstance, fun a j => x (a j), fun b j => y (b j),

@@ -106,13 +106,17 @@ theorem card_le_generationInputSize : Fintype.card V ≤ generationInputSize G A
       sum_le_sum fun _ _ => Nat.mul_pos (Nat.pow_pos hA) hA
     _ ≤ _ := Nat.le_add_right _ _
 
+omit [Nonempty A] in
 theorem generationInputSize_le (hd : ∀ v, {u | G.Adj u v}.ncard ≤ 2) :
     generationInputSize G A ≤ Fintype.card V * Fintype.card A ^ 3 + Fintype.card A := by
   unfold generationInputSize
   refine Nat.add_le_add_right ?_ _
   calc
     _ ≤ ∑ _v : V, Fintype.card A ^ 2 * Fintype.card A :=
-      sum_le_sum fun v _ => Nat.mul_le_mul_right _ (Nat.pow_le_pow_right Fintype.card_pos (hd v))
+      sum_le_sum fun v _ => by
+        by_cases h : Fintype.card A = 0
+        · simp [h]
+        exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (Nat.pos_of_ne_zero h) (hd v))
     _ = _ := by rw [sum_const, card_univ, smul_eq_mul, ← pow_succ]
 
 end Layout

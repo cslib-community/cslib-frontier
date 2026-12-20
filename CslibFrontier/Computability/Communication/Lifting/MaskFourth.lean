@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.MaskEnergy
 public import CslibFrontier.Computability.Communication.Lifting.MaskLocal
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 
@@ -38,9 +39,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 @[expose] noncomputable def maskMean (f : (ι × Fin 4 → Bool) → ℝ) (u : ι → Reveal) : ℝ :=
   𝔼 w, f (maskFill u w)
 
-private theorem energy_nonneg (f : (ι × Fin 4 → Bool) → ℝ) : 0 ≤ maskEnergy f :=
-  sum_nonneg fun _ _ => by positivity
-
 private theorem fourth_sum {α β : Type*} [Fintype α] [Fintype β]
     (w t : α → ℝ) (F : α → β → ℝ) (hw : ∀ i, 0 ≤ w i) (ht : ∀ i, 0 ≤ t i)
     (h : ∀ i, (𝔼 u, F i u ^ 4) ≤ t i ^ 2) :
@@ -48,12 +46,7 @@ private theorem fourth_sum {α β : Type*} [Fintype α] [Fintype β]
   simp only [sq, sum_mul]
   simp only [mul_sum, expect_sum_comm]
   refine sum_le_sum fun i _ => sum_le_sum fun j _ => ?_
-  have hpair : (𝔼 u, F i u ^ 2 * F j u ^ 2) ≤ t i * t j := by
-    refine (Real.expect_mul_le_sqrt_mul_sqrt univ (fun u => F i u ^ 2)
-      (fun u => F j u ^ 2)).trans ?_
-    simp only [← pow_mul, show 2 * 2 = 4 by rfl]
-    exact mul_le_mul (Real.sqrt_le_iff.mpr ⟨ht i, h i⟩) (Real.sqrt_le_iff.mpr ⟨ht j, h j⟩)
-      (Real.sqrt_nonneg _) (ht i)
+  have hpair := ForMathlib.Fintype.expect_sq_mul_sq_le (F i) (F j) (ht i) (ht j) (h i) (h j)
   simp only [sq] at hpair
   simp only [mul_mul_mul_comm (w i) _ (w j), ← mul_expect]
   exact mul_le_mul_of_nonneg_left hpair (mul_nonneg (hw i) (hw j))
@@ -92,16 +85,14 @@ private theorem coeff_support {f : (ι × Fin 4 → Bool) → ℝ} {i : ι} {J :
 
 private theorem maskMean_fourth_aux (J : Finset ι) (f : (ι × Fin 4 → Bool) → ℝ)
     (hf : ∀ x y, (∀ p : ι × Fin 4, p.1 ∈ J → x p = y p) → f x = f y) :
-    (𝔼 u, maskMean f u ^ 4) ≤ maskEnergy f ^ 2 := by
+    (𝔼 u, maskMean f u ^ 4) ≤ noiseStability ((99 / 100 : ℝ) ^ 2) f ^ 2 := by
   induction J using Finset.induction_on generalizing f with
   | empty =>
     let x : ι × Fin 4 → Bool := fun _ => false
     have hconst (y) : f y = f x := hf _ _ (by simp)
-    have h : f x ^ 2 ≤ maskEnergy f := by
-      unfold maskEnergy
-      refine le_trans ?_ (single_le_sum (fun _ _ => by positivity) (mem_univ ∅))
-      simp only [card_empty, pow_zero, one_mul, fourierCoeff_empty, hconst,
-        Fintype.expect_const, le_refl]
+    have h : f x ^ 2 ≤ noiseStability ((99 / 100 : ℝ) ^ 2) f := by
+      simpa only [hconst, Fintype.expect_const] using
+        sq_expect_le_noiseStability (sq_nonneg (99 / 100 : ℝ)) f
     simpa only [maskMean, hconst, Fintype.expect_const, ← pow_mul] using
       pow_le_pow_left₀ (sq_nonneg _) h 2
   | @insert i J _ ih =>
@@ -115,16 +106,17 @@ private theorem maskMean_fourth_aux (J : Finset ι) (f : (ι × Fin 4 → Bool) 
         refine expect_le_expect fun u _ => ?_
         simpa only [maskMean_update, sliceMean_coeff, w] using
           mask_local (sliceMean f i u)
-      _ ≤ (∑ S, w S * maskEnergy (partialCoeff f i S)) ^ 2 :=
+      _ ≤ (∑ S, w S * noiseStability ((99 / 100 : ℝ) ^ 2) (partialCoeff f i S)) ^ 2 :=
         fourth_sum w _ (fun S => maskMean (partialCoeff f i S)) hw
-          (fun _ => energy_nonneg _) fun S => ih _ (coeff_support hf S)
-      _ ≤ _ := pow_le_pow_left₀ (sum_nonneg fun S _ => mul_nonneg (hw S) (energy_nonneg _))
+          (fun _ => noiseStability_nonneg (sq_nonneg _) _) fun S => ih _ (coeff_support hf S)
+      _ ≤ _ := pow_le_pow_left₀
+        (sum_nonneg fun S _ => mul_nonneg (hw S) (noiseStability_nonneg (sq_nonneg _) _))
         (sum_partialCoeff_le f i) _
 
 /-- The fourth moment of the masked conditional mean is controlled by the square
 of the Fourier energy, with a strict geometric discount independent of dimension. -/
 theorem maskMean_fourth (f : (ι × Fin 4 → Bool) → ℝ) :
-    (𝔼 u, maskMean f u ^ 4) ≤ maskEnergy f ^ 2 :=
+    (𝔼 u, maskMean f u ^ 4) ≤ noiseStability ((99 / 100 : ℝ) ^ 2) f ^ 2 :=
   maskMean_fourth_aux univ f fun _ _ h => congrArg f (funext fun p => h p (mem_univ _))
 
 end Cslib.Communication.Lifting

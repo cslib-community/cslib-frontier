@@ -64,7 +64,7 @@ theorem exists_interleave {T : Type*} (H : Finset T)
     ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ 4 * (H.card : ℝ) ∧
       ∀ t ∈ H, ∀ i, (𝔼 a, tagInf (fun x => f t (interleave I a x)) i) ≤ ξ := by
   obtain ⟨I, hI, hinf⟩ := exists_small_blockInf RowBit.coord (θ := 3 / 4) (C := 4)
-    (by norm_num [Set.mem_Icc]) (by norm_num) (by norm_num) H f hf hξ
+    (by norm_num [Set.mem_Icc]) (by norm_num) H f hf hξ.le
   refine ⟨I, hI, fun t ht i => le_trans ?_ (hinf t ht i)⟩
   exact le_of_eq (Fintype.expect_equiv (groupedRow ι) _ _ fun _ => rfl)
 

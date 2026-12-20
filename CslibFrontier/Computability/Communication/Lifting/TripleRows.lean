@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.TagEnergy
-public import CslibFrontier.Computability.Communication.Lifting.Representatives
 public import Mathlib.Data.Fin.SuccPred
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.Lifting.Representatives
 import CslibFrontier.Computability.Communication.Lifting.PromiseSeeds
-import CslibFrontier.Computability.Communication.Lifting.TripleBudget
+import CslibFrontier.Computability.Communication.Lifting.PromiseBudget
 import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -114,24 +115,29 @@ theorem exists_triple_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 336 * c)
     positivity
   have hθ : (99 / 100 : ℝ) ^ 2 ∈ Set.Icc 0 1 := by norm_num [Set.mem_Icc]
   obtain ⟨I, hI, hreg⟩ := exists_small_blockInf Prod.fst hθ (C := 64)
-    (by norm_num) (by norm_num) H copyFraction (fun T _ => copyFraction_mem T) hξ
+    (by norm_num) H copyFraction (fun T _ => copyFraction_mem T) hξ.le
   let F (T : TripleRows ι j) (a x : ι × Fin 4 → Bool) := copyFraction T (combine I a x)
   have hF (T : TripleRows ι j) (a x : ι × Fin 4 → Bool) :
       F T a x ∈ Set.Icc 0 1 := copyFraction_mem _ _
   have hm : Fintype.card (I × Fin 3 → Bool) < 2 ^ (I.card * 3 + 1) := by
     simpa using Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self (I.card * 3))
-  obtain ⟨s, w, hseed⟩ := exists_triple_seeds L H (fun T a => 𝔼 x, F T a x)
+  obtain ⟨s, w, hseed⟩ := exists_triple_seeds L H
+    (fun T a => 𝔼 x, F T a x)
     (fun T i a => blockInf Prod.fst ((99 / 100 : ℝ) ^ 2) (F T a) i)
-    (tripleMask I) (by positivity) hξ (by positivity)
-    (triple_long_budget hc hl) (triple_seed_budget hc hH)
-    (fun T _ a => expect_mem_Icc (hF T a))
+    (tripleMask I) (u := (127 / 128 : ℝ) ^ j * (1 / 128 : ℝ) ^ c)
+    (K := (2 : ℝ) ^ (3000 * c)) (by positivity) hξ (by positivity)
+    (triple_long_budget hc hl) (by
+      simpa only [Nat.cast_ofNat] using influence_budget (n := 7) (A := 4096)
+        (t := 127 / 128) (u := 1 / 128) hc (by omega) hH (by decide)
+        le_rfl (by norm_num) (by norm_num))
+    (fun T _ a => ForMathlib.Fintype.expect_mem_Icc (hF T a))
     (fun T hT => (expect_combine I (copyFraction T)).trans_le
       (expect_copyFraction T (hL T hT)).le)
     (fun T _ i a =>
       ⟨blockInf_nonneg _ hθ.1 _ _, blockInf_le_one _ hθ _ (hF T a) i⟩) hreg
     (fun T _ a =>
-      sum_blockInf_le _ hθ (by norm_num) (by norm_num) _ (hF T a)) hm
-  refine ⟨I, s, w, triple_list_budget hc hH hI, fun b => ?_⟩
+      sum_blockInf_le _ hθ (by norm_num) _ (hF T a)) hm
+  refine ⟨I, s, w, selector_budget hc (by omega) hH hI le_rfl (by decide), fun b => ?_⟩
   obtain ⟨k, hlong, hstop⟩ := hseed b
   let v (p : ι × Fin 4) := w k p ^^ tripleMask I b (s k) p
   let S := fixedRows (pinnedTriple I (s k)) v j
@@ -141,11 +147,14 @@ theorem exists_triple_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 336 * c)
       ← sampleTriple_density]
     exact hlong T hT
   · let f (x : ι × Fin 4 → Bool) := 𝔼 z, copyFraction T (sampleTriple I (s k) v z x)
-    refine ⟨f, fun x => expect_mem_Icc fun z => copyFraction_mem _ _, ?_,
+    refine ⟨f, fun x => ForMathlib.Fintype.expect_mem_Icc fun z => copyFraction_mem _ _, ?_,
       sampleTriple_support I (s k) (w k) b T⟩
     refine blockInf_hit_budget Prod.fst hθ.1
-      (fun z x => copyFraction T (sampleTriple I (s k) v z x)) (by positivity)
-      (hstop T hT) ?_ (triple_hit_budget hc)
+      (fun z x => copyFraction T (sampleTriple I (s k) v z x))
+      (u := (127 / 128 : ℝ) ^ j * (1 / 128 : ℝ) ^ c) (by positivity)
+      (hstop T hT) ?_
+      (reveal_budget (j := 336 * c) (t := 127 / 128) (u := 1 / 128) hc (by omega)
+        (by norm_num) (by norm_num))
     rw [sampleTriple_density]
     exact (le_div_iff₀ (by positivity : 0 < (S.card : ℝ))).mpr hd
 
