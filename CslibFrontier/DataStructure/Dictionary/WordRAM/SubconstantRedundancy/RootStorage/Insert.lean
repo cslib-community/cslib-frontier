@@ -101,14 +101,6 @@ word_enc_structure encRootInsertArgs : RootInsertArgs where
 
 instance : WordEncoding RootInsertArgs := ⟨4, encRootInsertArgs⟩
 
-private theorem with_real {α : Type} {w c : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    {S : Set ℕ} {Q : α → Memory.State → Prop} (h : Memory.FramedTriple w s p c S Q) :
-    Memory.FramedTriple w s p c S fun r t =>
-      r = (Memory.spec 0).clientResult s p ∧ t = (Memory.spec 0).clientState s p ∧ Q r t :=
-  Memory.framedTriple_iff.mpr <|
-    let ⟨hv, hc, hm, hq⟩ := Memory.framedTriple_iff.mp h
-    ⟨hv, hc, hm, clientResult_width w p s, clientState_width w p s, hq⟩
-
 /-! ## Section 2: Amortized Level-1 Insertion (`rootInsertGenProg`) -/
 
 /-- Parameter-free (`¬ReadsWidth`) level-1 root forest insertion program: lazily compacts root
@@ -247,7 +239,9 @@ private theorem rootInsert_s2_facts {U V n R p_min q_min p_max q_max w totalBits
       rootPoolPot (rootPoolEnv fe) (rootCountsOf fe s.mem) s.mem ∧
     PoolPushBackPre w (rootPoolEnv fe, (a.rootIdx, (count, a.val))) s2 := by
   intro count m1 s2
-  obtain ⟨hkey2, hquot2, hdisj2, hkq2_oth⟩ := writeRootKeyQuot_congr hv1 hu hc_lt hk hq_bits
+  obtain ⟨hkey2, hquot2, hdisj2, hkq2_oth⟩ :=
+    writeRootKeyQuot_congr hv1.w_eq (hv1.w_eq ▸ Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv1.w_ge)
+      hu hc_lt hk hq_bits
   have hcnt1 := rootCompact_counts_eq hcore hcore1 hmap1
   obtain ⟨hcnt2_1, hhdr2, hsl2, hpool2, hpot2⟩ := rootKeyQuot_frame (V := V) hv.w_eq hdisj2
   have hpool2' := hpool2 _ _ (hcnt1 ▸ hcore1.pool)
@@ -320,7 +314,8 @@ private theorem rootInsertPrep_framedTriple {U V n R p_min q_min p_max q_max w t
   intro count counts' vals'
   rcases hv.w_eq with rfl
   dsimp only [rootInsertPrepProg]
-  refine (((with_real (rootCompactIfFull_framedTriple hv hwf hcore hu)).mono le_rfl
+  refine (((framedTriple_with_realization (rootCompactIfFull_framedTriple hv hwf hcore hu)).mono
+    le_rfl
     fun insCnt1 s1 ⟨hr1, hs1, hwf1, hfr1, hins1_eq, hins1_lt, hc1_bd, hcore1, hrc1_u,
       hins1_oth, hmap1, hkq1, hpot1, hdis1⟩ => ?_).bind_same
     (c₂ := 2 + (4 + (4 + (46 * fe.slabSize + 46 + 0))))).mono (by omega) fun _ _ h => h
@@ -698,7 +693,8 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
     exact hcap_pool
   dsimp only [prog]
   rw [rootInsertGenProg_eq_prep_suffix]
-  refine (((with_real (rootInsertPrep_framedTriple (a := ⟨u₁.val, k.val, qv.1.val, qv.2.val⟩)
+  refine (((framedTriple_with_realization
+    (rootInsertPrep_framedTriple (a := ⟨u₁.val, k.val, qv.1.val, qv.2.val⟩)
     hv hwf hcore hu hk hq_bits (qv.2.isLt.trans_eq (canonicalSchedule_valBound h)) hc_lt
     hpool_le)).mono le_rfl fun ⟨insCnt1, cnt⟩ s3 ⟨hp_r, hp_s, hcnt, hwf3, hfr3, hins1_lt, hc_prep,
       hcnt3, hins3_u, hins3_oth, hkey3_u, hquot3_u, hkq3_oth, hpool3, hsl3_oth, hbi_hal, hns_cap,

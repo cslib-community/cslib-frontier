@@ -284,29 +284,32 @@ theorem rootKeyQuotSlot_bounds {w totalBits V u₁ idx : ℕ} {fe : RootForestEn
 /-- Writing key `k` then quotient `q` at slot `(u₁, idx)` sets `(readRootKey, readRootQuot)` at
 `(u₁, idx)`, preserves all other `(u, i)` slots, and frames reads outside
 `[rootKeyArrOff fe, rootPoolOff fe)`. -/
-theorem writeRootKeyQuot_congr {w totalBits V u₁ idx k q : ℕ} {fe : RootForestEnv}
-    {s1 : Memory.State} (hv : RootForestEnvValid w totalBits V fe s1)
+theorem writeRootKeyQuot_congr {w u₁ idx k q : ℕ} {fe : RootForestEnv} {mem : ℕ → ℕ}
+    (hew : w = fe.w) (hw : 0 < fe.w)
     (hu : u₁ < fe.numRoots) (hidx : idx < fe.tableCap1)
     (hk_lt : k < 2 ^ fe.fpBits) (hq_lt : q < 2 ^ fe.quot1Bits) :
-    let m1 := writeBitsAt fe.streamBase (rootKeySlotOff fe u₁ idx) fe.fpBits w s1.mem k
+    let m1 := writeBitsAt fe.streamBase (rootKeySlotOff fe u₁ idx) fe.fpBits w mem k
     let m2 := writeBitsAt fe.streamBase (rootQuotSlotOff fe u₁ idx) fe.quot1Bits w m1 q
     readRootKey fe m2 u₁ idx = k ∧ readRootQuot fe m2 u₁ idx = q ∧
     (∀ off width, (off + width ≤ rootKeyArrOff fe ∨ rootPoolOff fe ≤ off) →
-      readBitsAt fe.streamBase off width w m2 = readBitsAt fe.streamBase off width w s1.mem) ∧
+      readBitsAt fe.streamBase off width w m2 = readBitsAt fe.streamBase off width w mem) ∧
     (∀ u < fe.numRoots, ∀ i < fe.tableCap1, (u ≠ u₁ ∨ i ≠ idx) →
-      readRootKey fe m2 u i = readRootKey fe s1.mem u i ∧
-      readRootQuot fe m2 u i = readRootQuot fe s1.mem u i) := by
+      readRootKey fe m2 u i = readRootKey fe mem u i ∧
+      readRootQuot fe m2 u i = readRootQuot fe mem u i) := by
   intro m1 m2
-  obtain ⟨⟨hk, _⟩, ⟨hq, _⟩, _, _⟩ := rootKeyQuotSlot_bounds hv hu hidx
-  have hw := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge
-  rcases hv.w_eq with rfl
+  subst hew
+  let slotLe := fun {b s u i} (hu' : u < fe.numRoots) (hi' : i < fe.tableCap1) =>
+    Nat.add_assoc b _ _ ▸ Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := s)
+      ((Nat.add_lt_add_left hi' _).trans_le (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu'))) b
+  have hk : rootKeySlotOff fe u₁ idx + fe.fpBits ≤ rootQuotArrOff fe := slotLe hu hidx
+  have hq : rootQuotSlotOff fe u₁ idx + fe.quot1Bits ≤ rootPoolOff fe := slotLe hu hidx
   let wd := fun {a b c d} hd m v => readBitsAt_writeBitsAt_of_disjoint
     (base := fe.streamBase) (bitPos := a) (k := b) (bitPos' := c) (k' := d) hw hd m v
   let l := Nat.le_add_right
   refine ⟨(wd (Or.inr (hk.trans (l _ _))) m1 q).trans (readBitsAt_writeBitsAt_self _ _ _ _ _ hk_lt),
     readBitsAt_writeBitsAt_self _ _ _ _ _ hq_lt,
     fun _ _ hd => (wd (hd.symm.imp hq.trans (·.trans ((l _ _).trans (l _ _)))) m1 q).trans
-      (wd (hd.symm.imp ((hk.trans (l _ _)).trans ·) (·.trans (l _ _))) s1.mem k),
+      (wd (hd.symm.imp ((hk.trans (l _ _)).trans ·) (·.trans (l _ _))) mem k),
     fun u hu' i hi hne => ?_⟩
   have hne' : u₁ * fe.tableCap1 + idx ≠ u * fe.tableCap1 + i := by
     rcases lt_trichotomy u u₁ with hlt | rfl | hgt
@@ -320,9 +323,8 @@ theorem writeRootKeyQuot_congr {w totalBits V u₁ idx k q : ℕ} {fe : RootFore
       Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := s) h) b)
     (fun h => Nat.add_assoc b _ _ ▸
       Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := s) h) b)
-  exact ⟨(wd (Or.inr ((rootKeyQuotSlot_bounds hv hu' hi).1.1.trans (l _ _))) m1 q).trans
-      (wd ds s1.mem k),
-    (wd ds m1 q).trans (wd (Or.inl (hk.trans (l _ _))) s1.mem k)⟩
+  exact ⟨(wd (Or.inr ((slotLe hu' hi).trans (l _ _))) m1 q).trans (wd ds mem k),
+    (wd ds m1 q).trans (wd (Or.inl (hk.trans (l _ _))) mem k)⟩
 
 /-- Write header field `hidx` (`count` at `2 * u₁`, `insCount` at `2 * u₁ + 1`) inside `fe`. -/
 def writeRootHdrGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog Unit

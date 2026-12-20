@@ -320,7 +320,8 @@ private theorem writeRootKeyQuot_framedTriple {w totalBits V u₁ idx k q : ℕ}
   refine (writeBitsAtGenProg_framedTriple rfl hv.quot1Bits_le (Nat.lt_of_le_of_lt
     (Nat.le_add_right _ _) hq_lt) hwf1 hv.frontier_le).mono le_rfl fun _ t ht2 => ?_
   subst ht2
-  have c := writeRootKeyQuot_congr hv hu hidx hk hq
+  have c := writeRootKeyQuot_congr (mem := s.mem) rfl
+    (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge) hu hidx hk hq
   exact ⟨hwf1.writeBitsAt hv.quot1Bits_le q, rfl, c.1, c.2.1, c.2.2.2, c.2.2.1⟩
 
 private def swapMidPoolGenProg : RootForestEnv × (ℕ × ℕ × ℕ) → Memory.Prog ℕ
@@ -514,8 +515,11 @@ private theorem realizes_rootDeleteSwapMidGen :
     rw [clientState_readRootKeyQuotGenProg, clientResult_readRootKeyQuotGenProg,
       clientState_writeRootKeyQuotGenProg, clientState_mkRootSliceEnvGenProg,
       clientResult_mkRootSliceEnvGenProg, hkq1.1, hkq1.2]
+    let m1 := ((Memory.spec 0).clientState s
+      (swapMidPoolGenProg (d.1, (d.2.1, d.2.2.1, d.2.2.2.2)))).mem
     have hsl2 := (rootKeyQuot_frame (V := V) rfl
-      (writeRootKeyQuot_congr hv1 hu (hi.trans hlast) hkL hqL).2.2.1).2.2.1 _ hu
+      (writeRootKeyQuot_congr (mem := m1) rfl (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv1.w_ge)
+        hu (hi.trans hlast) hkL hqL).2.2.1).2.2.1 _ hu
     refine ⟨t, d.1.nSlice, mapFn, ?_,
       validRootSlice_toBTreeSliceRep _ hfe hins_le ((hsl2.trans (hP.2.2.1 _ hu)) ▸ hv_sl),
       hkL, (hi.trans hlast).trans ((Nat.lt_succ_self _).trans hv.tableCap1_add_one_lt_pow)⟩
