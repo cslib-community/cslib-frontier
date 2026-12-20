@@ -27,7 +27,15 @@ register_result "solid-codes-comma-free" where
     Cslib.Language.IsCommaFree.isInfixFree,
     Cslib.Language.IsCommaFree.isPrimitive
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks by jk17415-source at commit 89713d25e9 \
+    (locator and statements; asked to generalize the strictness witness) and by \
+    co18960-comma-source at commit e469fde3ed (generalized witness and scope) against \
+    JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 522, 554–555 and \
+    592; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/17415#issuecomment-7861100969, \
+    https://github.com/cslib-community/cslib-frontier/pull/17415#issuecomment-7879220370; agent \
+    review, not human review."
   scope := "IsCommaFree K means [] ∉ K and no u₁ u₂ with u₁, u₂ ∈ K equals w₁ v w₂ with v ∈ K \
     and w₁, w₂ nonempty, which is the chapter's intercode of index 1 (§6, p. 554). Every solid \
     code (Cslib.Language.IsSolid) is comma-free. Over any letter type α and any two distinct \
