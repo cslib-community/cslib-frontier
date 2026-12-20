@@ -22,11 +22,9 @@ determining the subset `S : Finset ι` takes exactly `n = Fintype.card ι` queri
 * **Sufficiency** (`BitString.linearIdTree`, `BitString.eval_linearIdTree_parityOn`): querying the
   `n` standard basis vectors `e_i` recovers every membership bit `i ∈ S` in `n` non-adaptive
   queries.
-* **Necessity** (`BitString.not_exists_queryTree_identifies_parityOn`): any adaptive deterministic
-  query tree making `q` Boolean queries has at most `2 ^ q` distinct leaves, so when `q < n` it
-  cannot distinguish all `2 ^ n` linear functions.
-* **Exact threshold** (`BitString.exists_queryTree_identifies_parityOn_iff`): a `q`-query tree
-  identifying every linear function exists if and only if `Fintype.card ι ≤ q`.
+* **Exact threshold and necessity** (`BitString.exists_queryTree_identifies_parityOn_iff`): any
+  adaptive deterministic query tree making `q` Boolean queries has at most `2 ^ q` distinct leaves,
+  so a `q`-query tree identifying every linear function exists if and only if `Fintype.card ι ≤ q`.
 
 ## Main definitions
 
@@ -36,10 +34,8 @@ determining the subset `S : Finset ι` takes exactly `n = Fintype.card ι` queri
 ## Main results
 
 * `Cslib.BitString.eval_linearIdTree_parityOn`: `linearIdTree` recovers `S` from `parityOn S`.
-* `Cslib.BitString.not_exists_queryTree_identifies_parityOn`: fewer than `n` queries cannot
-  identify all linear functions.
 * `Cslib.BitString.exists_queryTree_identifies_parityOn_iff`: `n` queries are necessary and
-  sufficient.
+  sufficient to identify all linear functions.
 
 ## References
 

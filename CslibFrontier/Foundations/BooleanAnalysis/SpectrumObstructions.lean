@@ -38,10 +38,9 @@ Several foundational facts on the Fourier spectrum of Boolean functions from
   Exercise 1.7): for a uniformly random Boolean function on `n` bits, every Fourier coefficient
   `f̂(S)` has mean `0` and variance `2⁻ⁿ`.
 * **Sparsity obstruction for 2 and 3 coefficients**
-  (`BitString.four_le_card_fourierSupport_signVal`,
-  `BitString.card_fourierSupport_signVal_ne_two_and_three`, Exercise 1.21): a `±1`-valued Boolean
-  function with at least two nonzero Fourier coefficients has at least four, so no Boolean function
-  has exactly `2` or `3` nonzero Fourier coefficients.
+  (`BitString.four_le_card_fourierSupport_signVal`, Exercise 1.21): a `±1`-valued Boolean function
+  with at least two nonzero Fourier coefficients has at least four, so no Boolean function has
+  exactly `2` or `3` nonzero Fourier coefficients.
 * **Degree-2 Boolean functions** (`BitString.exists_card_le_four_dependsOn_of_mem_lowDegree_two`,
   `BitString.exists_levelWeight_two_signVal_eq_one_four_relevant`, Exercise 1.19(c)): every
   Boolean function with `W^{≤2}[f] = 1` (equivalently `deg(f) ≤ 2`) depends on at most `4`
@@ -59,9 +58,8 @@ Several foundational facts on the Fourier spectrum of Boolean functions from
   `Cslib.BitString.expect_fourierCoeff_signVal_sq`,
   `Cslib.BitString.variance_fourierCoeff_signVal`: mean `0` and variance `2⁻ⁿ` for random Boolean
   functions.
-* `Cslib.BitString.four_le_card_fourierSupport_signVal`,
-  `Cslib.BitString.card_fourierSupport_signVal_ne_two_and_three`: no Boolean function has `2` or
-  `3` nonzero Fourier coefficients.
+* `Cslib.BitString.four_le_card_fourierSupport_signVal`: any `±1` Boolean function with at least
+  two nonzero Fourier coefficients has at least four (ruling out support sizes `2` and `3`).
 * `Cslib.BitString.exists_card_le_four_dependsOn_of_mem_lowDegree_two`,
   `Cslib.BitString.exists_levelWeight_two_signVal_eq_one_four_relevant`: sharp `4`-coordinate
   characterization for degree-`2` Boolean functions.
