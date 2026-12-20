@@ -35,7 +35,7 @@ register_result "shuffle-codes-of-index-n-properness" where
     p. 553; scan SHA-256 10c9ada5…a83bab, PDF pp. 571–572). Independent statement-to-source \
     check pending."
   scope := "Uses the shuffle-code classes of the entry `shuffle-codes-of-index-n` \
-    (`IsAntichain` for `IShuffle`, `OShuffle`, `PShuffle`, `SShuffle`). For every `n ≥ 1` and \
+    (`IsAntichain` for `IShuffle`, `OShuffle`, `PShuffle`, `SShuffle`). For `n ≥ 1` and \
     over the alphabet `Bool` (`false` = 0, `true` = 1), proves the six separations stated on \
     p. 552: `{(0ᵏ1ᵏ)ⁿ0ᵏ | k ≥ 1}` is in `iₙ ∩ oₙ` but in neither `pₙ₊₁` nor `sₙ₊₁`; \
     `{(0ᵏ1ᵏ)ⁿ | k ≥ 1}` is in `pₙ ∩ sₙ` but in neither `iₙ` nor `oₙ`; `{(01)ⁿ0, 1ⁿ}` is in \
@@ -43,4 +43,6 @@ register_result "shuffle-codes-of-index-n-properness" where
     not `sₙ`; and `{1ⁿ, (10)ⁿ}` is in `sₙ` but not `pₙ`. With the inclusions of \
     `shuffle-codes-of-index-n`, these witness that every line of Fig. 6.1 is a proper \
     inclusion; the class-level strictness statements themselves are not restated. The source \
-    writes `k ∈ ℕ` with `ℕ` the positive integers (p. 516); the Lean sets take `0 < k`."
+    writes `k ∈ ℕ` with `ℕ` the positive integers (p. 516); the Lean sets take `0 < k`. The \
+    first and third separations are stated for every `n`, including `n = 0` (an extension, as \
+    in `shuffle-codes-of-index-n`); the other four need `0 < n`."

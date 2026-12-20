@@ -7,7 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.Code.ShuffleCodeFiniteness
+public import CslibFrontier.Computability.Languages.Code.ShuffleCodes
+import CslibFrontier.Computability.Languages.Code.ShuffleCodeFiniteness
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Properness of the inclusions among shuffle codes of index `n`
@@ -17,7 +19,9 @@ state that all inclusions of Fig. 6.1 between the classes of `iₙ`-, `oₙ`-, `
 are proper, and give separating languages over `{0, 1}`. The inclusions themselves are in
 `CslibFrontier.Computability.Languages.Code.ShuffleCodes`; this file proves that the source's
 languages separate the classes. Words are lists of `Bool`, with `false` for `0` and `true`
-for `1`, and `n ≥ 1` as in the source.
+for `1`. The source takes `n ≥ 1`. The separations for `{(0ᵏ1ᵏ)ⁿ0ᵏ | k ≥ 1}` and
+`{(01)ⁿ0, 1ⁿ}` also hold at `n = 0`, so those two statements have no hypothesis on `n`; the
+other four assume `0 < n`, without which they fail.
 
 ## Main results
 
@@ -166,16 +170,6 @@ private theorem changes_flatten_add_one_le :
     simp only [flatten_cons, map_cons, sum_cons] at *
     omega
 
-private theorem sum_map_le_mul {β : Type*} {f : β → ℕ} {c : ℕ} :
-    ∀ {xs : List β}, (∀ x ∈ xs, f x ≤ c) → (xs.map f).sum ≤ c * xs.length
-  | [], _ => by simp
-  | x :: xs, h => by
-    have := h x (by simp)
-    have := sum_map_le_mul (xs := xs) fun y hy => h y (by simp [hy])
-    simp only [map_cons, sum_cons, length_cons]
-    rw [Nat.mul_succ]
-    omega
-
 private theorem le_changes_blocks {k m : ℕ} (hk : 0 < k) : m ≤ changes (blocks k (m + 1)) := by
   refine Finset.le_card_of_inj_on_range (fun i => i * k + (k - 1)) (fun i hi => ?_)
     (fun i _ j _ hij => Nat.eq_of_mul_eq_mul_right hk (by omega))
@@ -302,11 +296,11 @@ private theorem not_iShuffle_blocks_odd {n k k' : ℕ} (hk : 0 < k) (hk' : 0 < k
     simp [h, blocks] at this
     omega
   have h1 := changes_flatten_add_one_le hne'
-  have h2 := sum_map_le_mul (f := (changes · + 1)) (c := 2) fun x hx => by
+  have h2 := List.sum_map_le_length_mul (R := ℕ) (f := (changes · + 1)) (c := 2) fun x hx => by
     have := hpc x hx; omega
   have h3 := le_changes_blocks (m := 2 * ps.length) hk
   rw [hu] at h3
-  simp only [length_map] at h2
+  simp only [Nat.cast_id, length_map] at h2
   omega
 
 private theorem not_oShuffle_blocks_odd {n k k' : ℕ} (hk : 0 < k) (hk' : 0 < k')
@@ -334,7 +328,8 @@ private theorem not_oShuffle_blocks_odd {n k k' : ℕ} (hk : 0 < k) (hk' : 0 < k
     have := changes_le_one hk hk' hne hiu hiv
     omega
   have h1 := changes_flatten_add_one_le (xs := u₀ :: (ps'.map Prod.snd ++ [p.2])) (by simp)
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   have h3 := le_changes_blocks (m := 2 * (ps' ++ [p]).length) hk
   rw [hu] at h3
   simp only [map_append, map_cons, map_nil, flatten_cons, flatten_append, flatten_nil,
@@ -361,7 +356,8 @@ private theorem not_pShuffle_blocks_even {n k k' : ℕ} (hn : 0 < n) (hk : 0 < k
     have := changes_le_one hk hk' hne hiu hiv
     omega
   have h1 := changes_flatten_add_one_le (xs := p.1 :: ps'.map Prod.fst) (by simp)
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   have h3 := le_changes_blocks (m := 2 * ps'.length + 1) hk
   rw [show 2 * ps'.length + 1 + 1 = 2 * (p :: ps').length by simp; omega, hu] at h3
   simp only [map_cons, flatten_cons, sum_cons, h0, length_map] at h1 h2 h3
@@ -389,7 +385,8 @@ private theorem not_sShuffle_blocks_even {n k k' : ℕ} (hn : 0 < n) (hk : 0 < k
     have := changes_le_one hk hk' hne hiu hiv
     omega
   have h1 := changes_flatten_add_one_le (xs := ps'.map Prod.snd ++ [p.2]) (by simp)
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   have h3 := le_changes_blocks (m := 2 * ps'.length + 1) hk
   rw [show 2 * ps'.length + 1 + 1 = 2 * (ps' ++ [p]).length by simp; omega, hu] at h3
   simp only [map_append, map_cons, map_nil, flatten_append, flatten_cons, flatten_nil,
@@ -456,7 +453,8 @@ private theorem not_oShuffle_replicate_true {n : ℕ} :
     · rw [hv]
       exact (infix_weave hq).2.trans (by simpa [weave_append] using (prefix_append _ _).isInfix)
   have h1 := congrArg length hu
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   simp only [length_replicate, length_append, length_singleton, length_flatten, map_append,
     map_cons, map_nil, sum_append, sum_cons, sum_nil, hp, length_nil, length_map] at h1 h2
   omega
@@ -469,7 +467,8 @@ private theorem not_iShuffle_replicate_false {n : ℕ} :
     exact length_le_one (hu ▸ infix_of_mem_flatten hx)
       (hv ▸ (infix_weave hq).1.trans (suffix_append _ _).isInfix)
   have h1 := congrArg length hu
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   simp only [length_replicate, length_flatten, length_map] at h1 h2
   omega
 
@@ -491,7 +490,8 @@ private theorem not_pShuffle_replicate_true {n : ℕ} (hn : 0 < n) :
       exact (infix_weave hq).1.trans
         (by simpa [append_assoc] using (suffix_append (p.1 ++ p.2) _).isInfix)
   have h1 := congrArg length hu
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   simp only [length_replicate, length_cons, length_flatten, map_cons, sum_cons, h0,
     length_nil, length_map] at h1 h2
   omega
@@ -516,7 +516,8 @@ private theorem not_sShuffle_replicate_true {n : ℕ} (hn : 0 < n) :
       rw [hv]
       exact (infix_weave hq).2.trans (by simpa [weave_append] using (prefix_append _ _).isInfix)
   have h1 := congrArg length hu
-  have h2 := sum_map_le_mul hpc
+  have h2 := List.sum_map_le_length_mul (R := ℕ) hpc
+  rw [Nat.cast_id] at h2
   simp only [length_replicate, length_append, length_singleton, length_flatten, map_append,
     map_cons, map_nil, sum_append, sum_cons, sum_nil, hp, length_nil, length_map] at h1 h2
   omega
@@ -574,15 +575,14 @@ private theorem blocks_ne {k k' m : ℕ} (hm : 0 < m) (h : k ≠ k') : blocks k 
 
 /-- **[JurgensenKonstantinidis1997, §6, p. 552]** The language `{(0ᵏ1ᵏ)ⁿ0ᵏ | k ≥ 1}` is an
 `iₙ`-code and an `oₙ`-code, but neither a `pₙ₊₁`-code nor an `sₙ₊₁`-code. -/
-theorem isAntichain_iShuffle_oShuffle_not_pShuffle_sShuffle_succ {n : ℕ} (hn : 0 < n) :
+theorem isAntichain_iShuffle_oShuffle_not_pShuffle_sShuffle_succ {n : ℕ} :
     let L : Set (List Bool) := {w | ∃ k, 0 < k ∧
       w = (replicate n (replicate k false ++ replicate k true)).flatten ++ replicate k false}
     IsAntichain (IShuffle n) L ∧ IsAntichain (OShuffle n) L ∧
       ¬ IsAntichain (PShuffle (n + 1)) L ∧ ¬ IsAntichain (SShuffle (n + 1)) L := by
   intro L
   have hL : L = {w | ∃ k, 0 < k ∧ w = blocks k (2 * n + 1)} := by simp only [L, blocks_odd]
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-  have h12 := blocks_ne (m := 2 * (m + 1) + 1) (by omega) (by decide : 1 ≠ 2)
+  have h12 := blocks_ne (m := 2 * n + 1) (by omega) (by decide : 1 ≠ 2)
   rw [hL]
   refine ⟨?_, ?_, fun h => h ⟨1, one_pos, rfl⟩ ⟨2, two_pos, rfl⟩ h12 ?_,
     fun h => h ⟨1, one_pos, rfl⟩ ⟨2, two_pos, rfl⟩ h12 ?_⟩
@@ -590,8 +590,11 @@ theorem isAntichain_iShuffle_oShuffle_not_pShuffle_sShuffle_succ {n : ℕ} (hn :
     exact not_iShuffle_blocks_odd hk hk' fun h => huv (h ▸ rfl)
   · rintro _ ⟨k, hk, rfl⟩ _ ⟨k', hk', rfl⟩ huv
     exact not_oShuffle_blocks_odd hk hk' fun h => huv (h ▸ rfl)
+  all_goals rcases n with _ | m
+  · exact ⟨[([false], [false])], rfl, by decide, by decide⟩
   · rw [← blocks_odd, ← blocks_odd]
     exact (pShuffle_sShuffle_odd m).1
+  · exact ⟨[([false], [false])], rfl, by decide, by decide⟩
   · rw [← blocks_odd, ← blocks_odd]
     exact (pShuffle_sShuffle_odd m).2
 
@@ -625,7 +628,7 @@ private theorem blocks_one_odd (n : ℕ) :
 
 /-- **[JurgensenKonstantinidis1997, §6, p. 552]** The language `{(01)ⁿ0, 1ⁿ}` is an `oₙ`-code
 but not an `iₙ`-code. -/
-theorem isAntichain_oShuffle_not_iShuffle {n : ℕ} (hn : 0 < n) :
+theorem isAntichain_oShuffle_not_iShuffle {n : ℕ} :
     let L : Set (List Bool) := {(replicate n [false, true]).flatten ++ [false], replicate n true}
     IsAntichain (OShuffle n) L ∧ ¬ IsAntichain (IShuffle n) L := by
   intro L
