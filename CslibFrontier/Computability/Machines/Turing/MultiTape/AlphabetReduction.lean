@@ -22,14 +22,14 @@ per step, where `w = ⌈log₂ |Γ|⌉` is the width of a binary block code for 
 `ι⁻¹` of each output symbol of the original machine in the image of `ι`.
 
 This is the *Alphabet-Reduktion* of [Reischuk, Theorem 1.4.10][Reischuk1999], with an explicit
-constant: every language accepted by a `k`-tape deterministic machine in time `T` and space `S`
-is accepted by a `k`-tape machine in time `O(T)` and space `O(S)` whose storage uses a
-two-element alphabet. **Deviations.** The theorem is stated for functions with binary input and
-output encodings, which include languages. The time bound is the explicit `3 ⌈log₂ |Γ|⌉ T`. The
-space bound is derived from the time bound, `k (3 ⌈log₂ |Γ|⌉ T + 1)`, rather than from the
-space `S` of the original machine. The work tapes of this library always have a blank besides
-their symbols, so the simulator's work alphabet is `{□, 0, 1}`, where Reischuk's two-element
-alphabet includes the blank.
+constant. In translation, Reischuk states that every language in `DTimeSpace_k(T, S)` can be
+accepted by an `O(T)`-time-bounded and `O(S)`-space-bounded `k`-tape DTM that uses only a
+two-element alphabet, such as `{β, 1}`, in its storage, where his proof calls `β` the blank
+symbol. Here a function with binary input and output encodings, computed within time `T` by a
+machine with `k` work tapes over `Γ`, is computed by a machine with `k` work tapes over `Bool`
+within time `3 ⌈log₂ |Γ|⌉ T` and space `k (3 ⌈log₂ |Γ|⌉ T + 1)`. The space bound is derived from
+the time bound. As everywhere in this library, the work tapes have a blank besides their
+symbols, so their alphabet is `{□, 0, 1}`, one symbol more than Reischuk's.
 
 The block code, which maps the blank to an all-blank block, is that of the Isabelle/HOL entry
 [Multitape Alphabet Reduction][SalamonWehar2026]. That entry also covers nondeterministic
