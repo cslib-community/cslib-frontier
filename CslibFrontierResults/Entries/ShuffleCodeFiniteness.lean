@@ -23,16 +23,16 @@ register_result "finite-shuffle-codes-of-index-n" where
       locator := "Section 6, pp. 553–554" }
   ]
   theorems := [
-    Cslib.Language.isHypercode_iff_forall_isShuffleFree_iShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isContextFree
+    Cslib.Language.isHypercode_iff_forall_isAntichain_iShuffle,
+    Cslib.Language.finite_of_isAntichain_pShuffle_of_isRegular,
+    Cslib.Language.finite_of_isAntichain_sShuffle_of_isRegular,
+    Cslib.Language.finite_of_isAntichain_iShuffle_of_isRegular,
+    Cslib.Language.finite_of_isAntichain_oShuffle_of_isRegular,
+    Cslib.Language.finite_of_isAntichain_oShuffle_two_of_isContextFree,
+    Cslib.Language.finite_of_isAntichain_pShuffle_of_isContextFree,
+    Cslib.Language.finite_of_isAntichain_sShuffle_of_isContextFree,
+    Cslib.Language.finite_of_isAntichain_iShuffle_of_isContextFree,
+    Cslib.Language.finite_of_isAntichain_oShuffle_of_isContextFree
   ]
   corollaries := [
     Cslib.Language.sublist_iff_exists_iShuffle
@@ -46,9 +46,11 @@ register_result "finite-shuffle-codes-of-index-n" where
     statements moved unchanged from #17422 at the checker's request, which carries this source \
     evidence over to them, \
     https://github.com/cslib-community/cslib-frontier/pull/17422#issuecomment-7879025306. \
-    Agent review, not human review."
+    Since then, at reviewer request, the class predicate `IsShuffleFree R L` was replaced by \
+    the equivalent Mathlib `IsAntichain R L` and the theorems renamed accordingly; hypotheses \
+    and conclusions are otherwise unchanged. Agent review, not human review."
   scope := "Uses the shuffle-code classes of the entry `shuffle-codes-of-index-n` \
-    (`IsShuffleFree` with `IShuffle`, `OShuffle`, `PShuffle`, `SShuffle`), which do not exclude \
+    (`IsAntichain` for `IShuffle`, `OShuffle`, `PShuffle`, `SShuffle`), which do not exclude \
     the empty word. Proves that shuffle codes of index `n ≥ 2` (`n ≥ 1` for `oₙ`) are outfix \
     codes, hence Theorem 6.2(b) over finite alphabets via Theorem 6.2(a), with regularity \
     expressed by finite-state DFA acceptance; that context-free `o₂`-codes are finite \
@@ -61,4 +63,4 @@ register_result "finite-shuffle-codes-of-index-n" where
     where it is necessary. Extensions: the source assumes an alphabet with more than one letter \
     (p. 522) and indices starting at `1` (p. 516); the Lean statements admit empty and unary \
     alphabets and index `0`. Index `0` is harmless for the hypercode characterization: freeness \
-    at index `1` implies freeness at index `0` (`IsShuffleFree.iShuffle_of_succ`)."
+    at index `1` implies freeness at index `0` (`isAntichain_iShuffle_of_succ`)."

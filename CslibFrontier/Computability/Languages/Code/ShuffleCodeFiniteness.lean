@@ -26,20 +26,20 @@ and that the hypercodes are the languages that are `iₙ`-codes for every `n` (d
 
 ## Main results
 
-* `Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isRegular`,
-  `Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isRegular`,
-  `Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isRegular`,
-  `Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isRegular`: over a finite alphabet, every
+* `Cslib.Language.finite_of_isAntichain_pShuffle_of_isRegular`,
+  `Cslib.Language.finite_of_isAntichain_sShuffle_of_isRegular`,
+  `Cslib.Language.finite_of_isAntichain_iShuffle_of_isRegular`,
+  `Cslib.Language.finite_of_isAntichain_oShuffle_of_isRegular`: over a finite alphabet, every
   regular shuffle code of index `n ≥ 2` (`n ≥ 1` for `oₙ`) is finite (Theorem 6.2(b)).
-* `Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree`,
-  `Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree`,
-  `Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree`,
-  `Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isContextFree`,
-  `Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isContextFree`: every context-free
+* `Cslib.Language.finite_of_isAntichain_oShuffle_two_of_isContextFree`,
+  `Cslib.Language.finite_of_isAntichain_pShuffle_of_isContextFree`,
+  `Cslib.Language.finite_of_isAntichain_sShuffle_of_isContextFree`,
+  `Cslib.Language.finite_of_isAntichain_iShuffle_of_isContextFree`,
+  `Cslib.Language.finite_of_isAntichain_oShuffle_of_isContextFree`: every context-free
   `o₂`-code, and every context-free shuffle code of index `n ≥ 3` (`n ≥ 2` for `oₙ`), is finite
   (Theorem 6.2(c), (d)). Unlike the regular case, no finiteness assumption on the alphabet is
   needed: a context-free grammar uses only finitely many terminals.
-* `Cslib.Language.isHypercode_iff_forall_isShuffleFree_iShuffle`: hypercodes are exactly the
+* `Cslib.Language.isHypercode_iff_forall_isAntichain_iShuffle`: hypercodes are exactly the
   languages that are `iₙ`-codes for every `n`, i.e., `D_h = ⋃ₙ D_{iₙ}` (definition `(C_h)`).
 
 ## References
@@ -62,31 +62,31 @@ variable [Finite α] {L : _root_.Language α} {n : ℕ}
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(b)]** A regular `pₙ`-code with `n ≥ 2` over a
 finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_pShuffle_of_isRegular (hn : 2 ≤ n)
-    (h : IsShuffleFree (PShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
+theorem finite_of_isAntichain_pShuffle_of_isRegular (hn : 2 ≤ n)
+    (h : IsAntichain (PShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
-  (h.isOutfixFree_of_pShuffle hn).finite_of_isRegular hL
+  (isOutfixFree_of_isAntichain_pShuffle hn h).finite_of_isRegular hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(b)]** A regular `sₙ`-code with `n ≥ 2` over a
 finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_sShuffle_of_isRegular (hn : 2 ≤ n)
-    (h : IsShuffleFree (SShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
+theorem finite_of_isAntichain_sShuffle_of_isRegular (hn : 2 ≤ n)
+    (h : IsAntichain (SShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
-  (h.isOutfixFree_of_sShuffle hn).finite_of_isRegular hL
+  (isOutfixFree_of_isAntichain_sShuffle hn h).finite_of_isRegular hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(b)]** A regular `iₙ`-code with `n ≥ 2` over a
 finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_iShuffle_of_isRegular (hn : 2 ≤ n)
-    (h : IsShuffleFree (IShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
+theorem finite_of_isAntichain_iShuffle_of_isRegular (hn : 2 ≤ n)
+    (h : IsAntichain (IShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
-  (h.isOutfixFree_of_iShuffle hn).finite_of_isRegular hL
+  (isOutfixFree_of_isAntichain_iShuffle hn h).finite_of_isRegular hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(a), (b)]** A regular `oₙ`-code with `n ≥ 1` over
 a finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_oShuffle_of_isRegular (hn : 1 ≤ n)
-    (h : IsShuffleFree (OShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
+theorem finite_of_isAntichain_oShuffle_of_isRegular (hn : 1 ≤ n)
+    (h : IsAntichain (OShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
-  (h.isOutfixFree_of_oShuffle hn).finite_of_isRegular hL
+  (isOutfixFree_of_isAntichain_oShuffle hn h).finite_of_isRegular hL
 
 end Regular
 
@@ -99,8 +99,8 @@ variable {L : _root_.Language α} {n : ℕ}
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(c)]** A context-free `o₂`-code is finite: pumping
 a long word `u v x y z` down to `u x z` is an `o₂`-insertion. The source assumes a finite
 alphabet; this is not needed, since a context-free grammar uses only finitely many terminals. -/
-theorem IsShuffleFree.finite_of_oShuffle_two_of_isContextFree
-    (h : IsShuffleFree (OShuffle 2) (L : Set (List α))) (hL : L.IsContextFree) :
+theorem finite_of_isAntichain_oShuffle_two_of_isContextFree
+    (h : IsAntichain (OShuffle 2) (L : Set (List α))) (hL : L.IsContextFree) :
     (L : Set (List α)).Finite := by
   obtain ⟨S, hS⟩ : ∃ S : Finset α, ∀ w ∈ L, ∀ a ∈ w, a ∈ S := by
     obtain ⟨g, rfl⟩ := hL
@@ -112,38 +112,41 @@ theorem IsShuffleFree.finite_of_oShuffle_two_of_isContextFree
   obtain ⟨u, v, x, y, z, rfl, -, hvy, hk⟩ := hp _ hw (by simpa using hlen)
   have h0 := hk 0
   simp only [List.replicate_zero, List.flatten_nil, List.append_nil] at h0
-  have heq := h _ h0 _ hw ⟨u, [(v, x), (y, z)], rfl, by simp, by simp⟩
+  have heq := h.eq h0 hw ⟨u, [(v, x), (y, z)], rfl, by simp, by simp⟩
   have := congrArg List.length heq
   simp only [List.length_append] at this
   exact hvy (List.length_eq_zero_iff.mp (by simp only [List.length_append]; omega))
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(d)]** A context-free `pₙ`-code with `n ≥ 3`
 is finite (over any alphabet). -/
-theorem IsShuffleFree.finite_of_pShuffle_of_isContextFree (hn : 3 ≤ n)
-    (h : IsShuffleFree (PShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
+theorem finite_of_isAntichain_pShuffle_of_isContextFree (hn : 3 ≤ n)
+    (h : IsAntichain (PShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
     (L : Set (List α)).Finite :=
-  (h.oShuffle_two_of_pShuffle hn).finite_of_oShuffle_two_of_isContextFree hL
+  finite_of_isAntichain_oShuffle_two_of_isContextFree
+    (isAntichain_oShuffle_two_of_pShuffle hn h) hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(d)]** A context-free `sₙ`-code with `n ≥ 3`
 is finite (over any alphabet). -/
-theorem IsShuffleFree.finite_of_sShuffle_of_isContextFree (hn : 3 ≤ n)
-    (h : IsShuffleFree (SShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
+theorem finite_of_isAntichain_sShuffle_of_isContextFree (hn : 3 ≤ n)
+    (h : IsAntichain (SShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
     (L : Set (List α)).Finite :=
-  (h.oShuffle_two_of_sShuffle hn).finite_of_oShuffle_two_of_isContextFree hL
+  finite_of_isAntichain_oShuffle_two_of_isContextFree
+    (isAntichain_oShuffle_two_of_sShuffle hn h) hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(d)]** A context-free `iₙ`-code with `n ≥ 3`
 is finite (over any alphabet). -/
-theorem IsShuffleFree.finite_of_iShuffle_of_isContextFree (hn : 3 ≤ n)
-    (h : IsShuffleFree (IShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
+theorem finite_of_isAntichain_iShuffle_of_isContextFree (hn : 3 ≤ n)
+    (h : IsAntichain (IShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
     (L : Set (List α)).Finite :=
-  (h.oShuffle_two_of_iShuffle hn).finite_of_oShuffle_two_of_isContextFree hL
+  finite_of_isAntichain_oShuffle_two_of_isContextFree
+    (isAntichain_oShuffle_two_of_iShuffle hn h) hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(c), (d)]** A context-free `oₙ`-code with
 `n ≥ 2` is finite (over any alphabet). -/
-theorem IsShuffleFree.finite_of_oShuffle_of_isContextFree (hn : 2 ≤ n)
-    (h : IsShuffleFree (OShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
+theorem finite_of_isAntichain_oShuffle_of_isContextFree (hn : 2 ≤ n)
+    (h : IsAntichain (OShuffle n) (L : Set (List α))) (hL : L.IsContextFree) :
     (L : Set (List α)).Finite :=
-  (h.of_le fun _ _ huv => huv.mono hn).finite_of_oShuffle_two_of_isContextFree hL
+  finite_of_isAntichain_oShuffle_two_of_isContextFree (h.mono fun _ _ huv => huv.mono hn) hL
 
 end ContextFree
 
@@ -173,12 +176,12 @@ theorem sublist_iff_exists_iShuffle {u v : List α} : u.Sublist v ↔ ∃ n, ISh
 
 /-- **[JurgensenKonstantinidis1997, §6, `(C_h)`]** Hypercodes are exactly the languages that are
 `iₙ`-codes for every `n`. -/
-theorem isHypercode_iff_forall_isShuffleFree_iShuffle {L : Set (List α)} :
-    IsHypercode L ↔ ∀ n, IsShuffleFree (IShuffle n) L := by
+theorem isHypercode_iff_forall_isAntichain_iShuffle {L : Set (List α)} :
+    IsHypercode L ↔ ∀ n, IsAntichain (IShuffle n) L := by
   constructor
-  · exact fun h n u hu v hv huv => h u hu v hv huv.sublist
+  · exact fun h n u hu v hv hne huv => hne (h u hu v hv huv.sublist)
   · intro h u hu v hv huv
     obtain ⟨n, hn⟩ := exists_iShuffle_of_sublist huv
-    exact h n u hu v hv hn
+    exact (h n).eq hu hv hn
 
 end Cslib.Language
