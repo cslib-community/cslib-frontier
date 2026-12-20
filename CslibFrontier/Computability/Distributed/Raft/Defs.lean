@@ -8,35 +8,48 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Distributed.Paxos.Quorums
 public import Cslib.Foundations.Semantics.LTS.Basic
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Computability.Distributed.Paxos.Quorums
 
 /-!
 # Ongaro–Ousterhout Raft Operational State Machine
 
-Ghost-free operational state machine, Figure-2 RPC guards, and `Cslib.LTS` semantics for the Raft
-consensus algorithm ([OngaroOusterhout2014], Figure 2, §§5.2–5.4.2).
+Ghost-free operational state machine, RPC guards, and `Cslib.LTS` semantics for the Raft consensus
+algorithm ([OngaroOusterhout2014], Figure 2, §§5.2–5.4.2; locators not verified against primary
+text).
 
 Strict-majority quorum intersection is reused directly from
 `CslibFrontier.Computability.Distributed.Paxos.Quorums` (`Paxos.majorityQuorums`) with no
 duplicate quorum-system definitions.
 
 **Model scope and conventions:** Logs are 1-indexed via `logEntry?` (`0` is the empty-prefix
-sentinel with `logTerm = 0`, matching Figure 2). Server states contain only the operational
-fields of Figure 2 (zero ghost history). Asynchronous network delivery permits arbitrary
-reordering, duplicate delivery, packet loss (`.drop`), and stuttering (`.stutter`); node
-crashes/partitions are represented by unscheduled servers or dropped packets rather than
-persistent-disk recovery or dynamic membership changes (§6) / log compaction (§7). The commit
+sentinel with `logTerm = 0`). Server states contain only the operational fields of Raft (zero
+ghost history) for a fixed finite server set `[Fintype P]`. Asynchronous network delivery permits
+arbitrary reordering, duplicate delivery, packet loss (`.drop`), and stuttering (`.stutter`).
+Two deliberate modeling conventions relative to the paper text are noted explicitly:
+1. `.startElection p` is enabled in every `ServerRole`, including `.leader`. This strictly widens
+   the set of reachable executions (modeling a leader timing out or stepping back into a fresh
+   election without modeling volatile-memory crash-recovery restarts), so it strengthens all safety
+   invariants; the explicit finite reachability and Figure-8 counterexample witnesses document their
+   uses of `.startElection`.
+2. `RaftMsg.appendEntriesReply` carries an explicit `matchIdx` field (`prevLogIndex +
+   entries.length`), representing the standard asynchronous reply-matching convention in place of
+   blocking RPC request/reply correlation.
+
+Dynamic cluster membership changes (§6, locator not verified), log compaction/snapshots (§7,
+locator not verified), and volatile-memory crash-recovery restarts are out of scope. The commit
 advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm : Bool` so that
-`requireCurrentTerm = true` gives exact Figure-2 Raft (`raftLts`) while
-`requireCurrentTerm = false` gives the paired Figure-8 buggy variant in
-`CslibFrontier.Computability.Distributed.Raft.Figure8Counterexample`.
+`requireCurrentTerm = true` gives Raft (`CanAdvanceCommit` / `raftLts`) while
+`requireCurrentTerm = false` gives the paired unsafe variant omitting the current-term commit guard
+in `CslibFrontier.Computability.Distributed.Raft.Figure8Counterexample`.
 
 ## Main definitions
 
 * `Cslib.Distributed.Raft.LogEntry`, `Cslib.Distributed.Raft.ServerRole`,
-  `Cslib.Distributed.Raft.ServerState`, `Cslib.Distributed.Raft.RaftMsg`: Raft Figure-2 entries,
-  roles, local server states, and RPC packets.
+  `Cslib.Distributed.Raft.ServerState`, `Cslib.Distributed.Raft.RaftMsg`: Raft log entries, roles,
+  local server states, and RPC packets.
 * `Cslib.Distributed.Raft.logEntry?`, `Cslib.Distributed.Raft.logTerm`,
   `Cslib.Distributed.Raft.lastLogIndex`, `Cslib.Distributed.Raft.lastLogTerm`,
   `Cslib.Distributed.Raft.LogUpToDate`, `Cslib.Distributed.Raft.LogMatchAt`,
@@ -45,10 +58,11 @@ advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm
   1-based log accessors, election up-to-dateness, prefix matching, conflict-resolving log merge,
   and the current-term majority commit guard.
 * `Cslib.Distributed.Raft.RaftState`, `Cslib.Distributed.Raft.raftInitState`,
-  `Cslib.Distributed.Raft.RaftAction`, `Cslib.Distributed.Raft.raftEnabledCore`,
-  `Cslib.Distributed.Raft.raftStepCore`, `Cslib.Distributed.Raft.raftStep`,
-  `Cslib.Distributed.Raft.raftLts`, `Cslib.Distributed.Raft.RaftReachable`,
-  `Cslib.Distributed.Raft.raftTraceMsgs`: operational Raft LTS and reachability.
+  `Cslib.Distributed.Raft.RaftAction`, `Cslib.Distributed.Raft.RaftAction.target?`,
+  `Cslib.Distributed.Raft.raftEnabledCore`, `Cslib.Distributed.Raft.raftStepCore`,
+  `Cslib.Distributed.Raft.raftStep`, `Cslib.Distributed.Raft.raftLts`,
+  `Cslib.Distributed.Raft.RaftReachable`, `Cslib.Distributed.Raft.raftTraceMsgs`: operational Raft
+  LTS and reachability.
 * `Cslib.Distributed.Raft.CommittedAt`, `Cslib.Distributed.Raft.AppliedAt`: current-term majority
   commitment (including committed prefixes) and local server commit/application at `commitIndex`.
 
@@ -56,8 +70,8 @@ advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm
 
 * `Cslib.Distributed.Raft.majority_inter_nonempty`: strict-majority intersection from
   `Paxos.majorityQuorums`.
-* `Cslib.Distributed.Raft.raftReachable_initState`, `Cslib.Distributed.Raft.RaftReachable.trans`:
-  reflexivity and transitivity of Raft reachability.
+* `Cslib.Distributed.Raft.raftStepCore_servers_ne`: server-state locality for non-target actions.
+* `Cslib.Distributed.Raft.RaftReachable.trans`: transitivity of Raft reachability.
 
 ## References
 
@@ -228,14 +242,6 @@ theorem logEntry?_succ {V : Type*} (log : List (LogEntry V)) (i : ℕ) :
 theorem logEntry?_nil {V : Type*} (i : ℕ) : logEntry? ([] : List (LogEntry V)) i = none := by
   cases i <;> rfl
 
-/-- Out-of-bounds 1-based index lookup returns `none`. -/
-@[scoped grind =]
-theorem logEntry?_eq_none_of_gt {V : Type*} {log : List (LogEntry V)} {i : ℕ}
-    (h : log.length < i) : logEntry? log i = none := by
-  cases i with
-  | zero => rfl
-  | succ k => exact List.getElem?_eq_none (by omega)
-
 /-- Any `some` result from `logEntry?` occurs at a positive index. -/
 @[scoped grind →]
 theorem logEntry?_some_pos {V : Type*} {log : List (LogEntry V)} {i : ℕ} {e : LogEntry V}
@@ -292,19 +298,17 @@ theorem logEntry?_append_singleton_last {V : Type*} (l : List (LogEntry V)) (e :
     List.getElem?_cons_zero]
 
 /-- Two logs agree on `take n` iff their 1-based entries match for all `i ≤ n`. -/
-theorem take_eq_iff_logEntry? {V : Type*} {l₁ l₂ : List (LogEntry V)} {n : ℕ}
-    (h₁ : n ≤ l₁.length) (h₂ : n ≤ l₂.length) :
+theorem take_eq_iff_logEntry? {V : Type*} {l₁ l₂ : List (LogEntry V)} {n : ℕ} :
     l₁.take n = l₂.take n ↔ ∀ i, i ≤ n → logEntry? l₁ i = logEntry? l₂ i := by
   constructor
   · intro htake i hi
     rw [← logEntry?_take_of_le hi, htake, logEntry?_take_of_le hi]
   · intro hall
-    refine List.ext_getElem (by simp [h₁, h₂]) fun k hk₁ hk₂ => ?_
-    have hk : k < n := by simp [h₁] at hk₁; omega
-    have heq := hall (k + 1) (by omega)
-    simp only [logEntry?_succ, List.getElem?_eq_getElem (by omega : k < l₁.length),
-      List.getElem?_eq_getElem (by omega : k < l₂.length), Option.some.injEq] at heq
-    simpa [List.getElem_take] using heq
+    refine List.ext_getElem? fun k => ?_
+    simp only [List.getElem?_take]
+    split_ifs with hk
+    · exact hall (k + 1) (by omega)
+    · rfl
 
 /-- Sentinel index `0` has term `0`. -/
 @[simp, scoped grind =]
@@ -321,12 +325,6 @@ theorem logTerm_eq_of_logEntry?_some {V : Type*} {log : List (LogEntry V)} {i : 
     {e : LogEntry V} (h : logEntry? log i = some e) : logTerm log i = e.term := by
   simp [logTerm, h]
 
-/-- Out-of-bounds index has `logTerm = 0`. -/
-@[scoped grind =]
-theorem logTerm_eq_zero_of_gt {V : Type*} {log : List (LogEntry V)} {i : ℕ}
-    (h : log.length < i) : logTerm log i = 0 := by
-  simp [logTerm, logEntry?_eq_none_of_gt h]
-
 /-- Taking a prefix of length `n ≥ i` preserves `logTerm` at `i`. -/
 @[scoped grind =]
 theorem logTerm_take_of_le {V : Type*} {log : List (LogEntry V)} {n i : ℕ} (hi : i ≤ n) :
@@ -339,65 +337,45 @@ theorem logTerm_append_left {V : Type*} {l₁ l₂ : List (LogEntry V)} {i : ℕ
     (hi : i ≤ l₁.length) : logTerm (l₁ ++ l₂) i = logTerm l₁ i := by
   simp [logTerm, logEntry?_append_left hi]
 
-/-- `lastLogIndex` equals `log.length`. -/
-@[scoped grind =]
-theorem lastLogIndex_eq_length {V : Type*} (log : List (LogEntry V)) :
-    lastLogIndex log = log.length := rfl
-
 /-- `lastLogIndex` of the empty log is `0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lastLogIndex_nil {V : Type*} : lastLogIndex ([] : List (LogEntry V)) = 0 := rfl
 
 /-- `lastLogIndex` increases by `1` on appending a single entry. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lastLogIndex_append_singleton {V : Type*} (log : List (LogEntry V)) (e : LogEntry V) :
     lastLogIndex (log ++ [e]) = log.length + 1 := by
   simp [lastLogIndex]
 
-/-- `lastLogTerm` equals `logTerm log log.length`. -/
-@[scoped grind =]
-theorem lastLogTerm_eq_logTerm {V : Type*} (log : List (LogEntry V)) :
-    lastLogTerm log = logTerm log log.length := rfl
-
 /-- `lastLogTerm` of the empty log is `0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lastLogTerm_nil {V : Type*} : lastLogTerm ([] : List (LogEntry V)) = 0 := rfl
 
 /-- `lastLogTerm` after appending a single entry equals that entry's term. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lastLogTerm_append_singleton {V : Type*} (log : List (LogEntry V)) (e : LogEntry V) :
     lastLogTerm (log ++ [e]) = e.term := by
   simp [lastLogTerm, logTerm]
 
 /-- Every log is at least as up-to-date as itself. -/
-@[simp, scoped grind .]
+@[simp]
 theorem LogUpToDate.refl (t i : ℕ) : LogUpToDate t i t i :=
   Or.inr ⟨rfl, le_refl i⟩
 
-/-- `LogUpToDate` is transitive. -/
-theorem LogUpToDate.trans {t₁ i₁ t₂ i₂ t₃ i₃ : ℕ}
-    (h₁₂ : LogUpToDate t₁ i₁ t₂ i₂) (h₂₃ : LogUpToDate t₂ i₂ t₃ i₃) :
-    LogUpToDate t₁ i₁ t₃ i₃ := by
-  rcases h₁₂ with h₁ | ⟨rfl, h₁⟩ <;> rcases h₂₃ with h₂ | ⟨rfl, h₂⟩
-  · exact Or.inl (lt_trans h₂ h₁)
-  · exact Or.inl h₁
-  · exact Or.inl h₂
-  · exact Or.inr ⟨rfl, le_trans h₂ h₁⟩
-
 /-- Matching at sentinel index `0` holds iff `prevLogTerm = 0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem logMatchAt_zero {V : Type*} (log : List (LogEntry V)) (prevLogTerm : ℕ) :
     LogMatchAt log 0 prevLogTerm ↔ prevLogTerm = 0 := by
   simp [LogMatchAt, eq_comm]
 
 /-- Merging an empty incoming suffix preserves the existing suffix unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mergeSuffix_nil_right {V : Type*} (existing : List (LogEntry V)) :
     mergeSuffix existing [] = existing := by
   cases existing <;> rfl
 
 /-- Merging into an empty existing suffix yields the incoming suffix. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mergeSuffix_nil_left {V : Type*} (incoming : List (LogEntry V)) :
     mergeSuffix [] incoming = incoming := by
   cases incoming <;> rfl
@@ -413,27 +391,27 @@ theorem le_length_mergeSuffix_right {V : Type*} (existing incoming : List (LogEn
     | cons n ns =>
       dsimp only [mergeSuffix]
       split_ifs
-      · simp only [List.length_cons]; exact Nat.succ_le_succ (ih ns)
+      · simp only [List.length_cons]
+        exact Nat.succ_le_succ (ih ns)
       · exact le_refl _
 
 scoped grind_pattern le_length_mergeSuffix_right => (mergeSuffix existing incoming).length
 
 /-- Merging empty entries into `log` leaves `log` unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mergeLog_nil {V : Type*} (log : List (LogEntry V)) (prevLogIndex : ℕ) :
     mergeLog log prevLogIndex [] = log := by
   simp [mergeLog]
 
-/-- After `mergeLog`, the log length is at least `prevLogIndex + entries.length`. -/
-theorem le_length_mergeLog {V : Type*} {log entries : List (LogEntry V)} {prevLogIndex : ℕ}
-    (hprev : prevLogIndex ≤ log.length) :
-    prevLogIndex + entries.length ≤ (mergeLog log prevLogIndex entries).length := by
-  have h1 : (log.take prevLogIndex).length = prevLogIndex := by simp [hprev]
-  have h2 := le_length_mergeSuffix_right (log.drop prevLogIndex) entries
+/-- After `mergeLog`, the log length is at least `prevIdx + entries.length`. -/
+theorem le_length_mergeLog {V : Type*} {log entries : List (LogEntry V)} {prevIdx : ℕ}
+    (hprev : prevIdx ≤ log.length) :
+    prevIdx + entries.length ≤ (mergeLog log prevIdx entries).length := by
+  have h1 : (log.take prevIdx).length = prevIdx := by simp [hprev]
   simp only [mergeLog, List.length_append, h1]
-  omega
+  grind
 
-scoped grind_pattern le_length_mergeLog => (mergeLog log prevLogIndex entries).length
+scoped grind_pattern le_length_mergeLog => (mergeLog log prevIdx entries).length
 
 /-! ### Quorum intersection (reusing `Paxos.majorityQuorums`) -/
 
@@ -603,8 +581,10 @@ inductive RaftAction (P V : Type*) where
           if q = follower then max 1 (st.nextIndex follower - 1) else st.nextIndex q }
   else st
 
-/-- Parameterized enabling predicate for Raft transitions (`requireCurrentTerm = true` is exact
-Figure-2 Raft; `false` omits the current-term commit guard as in Figure 8). -/
+/-- Parameterized enabling predicate for Raft transitions (`requireCurrentTerm = true` enforces
+`CanAdvanceCommit`; `false` omits the current-term commit guard as in the Figure-8 counterexample).
+Note that `.startElection p` is enabled in all roles, including `.leader`, widening the reachable
+state space and strengthening all safety invariants. -/
 @[expose] def raftEnabledCore {P V : Type*} [Fintype P]
     (requireCurrentTerm : Bool) (s : RaftState P V) (act : RaftAction P V) : Prop :=
   match act with
@@ -622,7 +602,10 @@ Figure-2 Raft; `false` omits the current-term commit guard as in Figure 8). -/
       RaftMsg.appendEntries term leader prevIdx prevTerm entries leaderCommit ∈ s.msgs
   | .recvAppendEntriesReply p term follower success matchIdx =>
     RaftMsg.appendEntriesReply term follower p success matchIdx ∈ s.msgs
-  | .advanceCommitIndex p k => CanAdvanceCommitCore requireCurrentTerm (s.servers p) k
+  | .advanceCommitIndex p k =>
+    match requireCurrentTerm with
+    | true => CanAdvanceCommit (s.servers p) k
+    | false => CanAdvanceCommitCore false (s.servers p) k
   | .drop m => m ∈ s.msgs
   | .stutter => True
 
@@ -637,7 +620,10 @@ instance instDecidableRaftEnabledCore {P V : Type*} [Fintype P] [DecidableEq P] 
   | .sendAppendEntries _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | .recvAppendEntries _ _ _ _ _ _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | .recvAppendEntriesReply _ _ _ _ _ => inferInstanceAs (Decidable (_ ∈ _))
-  | .advanceCommitIndex p k => instDecidableCanAdvanceCommitCore req (s.servers p) k
+  | .advanceCommitIndex p k =>
+    match req with
+    | true => instDecidableCanAdvanceCommit (s.servers p) k
+    | false => instDecidableCanAdvanceCommitCore false (s.servers p) k
   | .drop _ => inferInstanceAs (Decidable (_ ∈ _))
   | .stutter => inferInstanceAs (Decidable True)
 
@@ -692,6 +678,28 @@ instance instDecidableRaftEnabled {P V : Type*} [Fintype P] [DecidableEq P] [Dec
     if dropErases then { s with msgs := s.msgs.erase m } else s
   | .stutter => s
 
+/-- Server whose local `ServerState` may be updated by `act`, or `none` if `act` leaves all
+server states unchanged. -/
+@[expose] def RaftAction.target? {P V : Type*} : RaftAction P V → Option P
+  | .startElection p | .recvRequestVote p _ _ _ _ | .recvRequestVoteReply p _ _ _
+  | .becomeLeader p | .clientRequest p _ | .recvAppendEntries p _ _ _ _ _ _
+  | .recvAppendEntriesReply p _ _ _ _ | .advanceCommitIndex p _ => some p
+  | .sendAppendEntries _ _ | .drop _ | .stutter => none
+
+/-- Any transition whose `target?` is not `some q` leaves server `q`'s local state unchanged. -/
+theorem raftStepCore_servers_ne {P V : Type*} [DecidableEq P] [DecidableEq V]
+    (dropErases : Bool) (s : RaftState P V) (act : RaftAction P V) {q : P}
+    (hq : act.target? ≠ some q) :
+    (raftStepCore dropErases s act).servers q = s.servers q := by
+  cases act with
+  | sendAppendEntries _ _ | stutter => rfl
+  | drop _ =>
+    dsimp only [raftStepCore]
+    split_ifs <;> rfl
+  | _ =>
+    simp only [RaftAction.target?, ne_eq, Option.some.injEq] at hq
+    simp [raftStepCore, Ne.symm hq]
+
 /-- State transition function of the asynchronous Raft protocol. -/
 @[expose] def raftStep {P V : Type*} [DecidableEq P] [DecidableEq V]
     (s : RaftState P V) (act : RaftAction P V) : RaftState P V :=
@@ -711,11 +719,6 @@ instance instDeterministicRaftLts {P V : Type*} [Fintype P] [DecidableEq P] [Dec
     (s : RaftState P V) : Prop :=
   raftLts.CanReach raftInitState s
 
-/-- The initial Raft configuration is reachable. -/
-theorem raftReachable_initState {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] :
-    RaftReachable (raftInitState (P := P) (V := V)) :=
-  LTS.CanReach.refl raftLts raftInitState
-
 /-- Transitivity of Raft reachability along multi-step executions. -/
 theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {s s' : RaftState P V} (hs : RaftReachable s) (hreach : raftLts.CanReach s s') :
@@ -734,7 +737,7 @@ theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
 `msgs` and state `s` when some leader `L` of term `t` in `s` holds an entry at index `k ≥ i` of
 term `t` replicated across a strict majority of servers in term `t`, and `L`'s log has `e` at
 index `i` (covering both direct current-term majority replication `k = i` and indirect prefix
-commitment `i < k`; [OngaroOusterhout2014] §§5.3, 5.4.2). -/
+commitment `i < k`; [OngaroOusterhout2014] §§5.3, 5.4.2, locator not verified). -/
 @[expose] def CommittedAt {P V : Type*} [Fintype P]
     (msgs : Finset (RaftMsg P V)) (s : RaftState P V) (t i : ℕ) (e : LogEntry V) : Prop :=
   ∃ L : P, (s.servers L).role = .leader ∧ (s.servers L).currentTerm = t ∧

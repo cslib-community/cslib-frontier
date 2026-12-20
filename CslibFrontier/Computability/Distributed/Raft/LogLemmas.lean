@@ -118,12 +118,15 @@ private lemma take_add_eq_append_drop_take {V : Type*} (L : List (LogEntry V)) (
 theorem mergeLog_preserves_common_prefix {V : Type*}
     {log L entries : List (LogEntry V)} {prevIdx i : ℕ}
     (hprev : prevIdx ≤ log.length)
-    (hlen : prevIdx + entries.length ≤ L.length)
     (hent : entries = (L.drop prevIdx).take entries.length)
     (hi_log : i ≤ log.length)
     (hpref : log.take i = L.take i) :
     i ≤ (mergeLog log prevIdx entries).length ∧
       (mergeLog log prevIdx entries).take i = log.take i := by
+  have hi_L : i ≤ L.length := by
+    have := congrArg List.length hpref
+    simp only [List.length_take, Nat.min_eq_left hi_log] at this
+    omega
   by_cases hip : i ≤ prevIdx
   · have hlen_take : (log.take prevIdx).length = prevIdx := by simp [hprev]
     refine ⟨by simp [mergeLog, hlen_take]; omega, ?_⟩
@@ -177,18 +180,15 @@ theorem GoodLog.logMatching {V : Type*} {ll : ℕ → Option (List (LogEntry V))
 /-- Taking any prefix preserves `GoodLog`. -/
 theorem GoodLog.take {V : Type*} {ll : ℕ → Option (List (LogEntry V))}
     {l : List (LogEntry V)} (hg : GoodLog ll l) (n : ℕ) : GoodLog ll (l.take n) where
-  pos i e h := by
-    have hle : i ≤ n := by have := logEntry?_some_le h; simp at this; omega
-    exact hg.pos i e (by rwa [logEntry?_take_of_le hle] at h)
+  pos i e h := hg.pos i e (by grind)
   mono i j hi hij hj := by
     have hjn : j ≤ n := by simp at hj; omega
     have hjl : j ≤ l.length := by simp at hj; omega
-    rw [logTerm_take_of_le (le_trans hij hjn), logTerm_take_of_le hjn]
-    exact hg.mono i j hi hij hjl
+    have := hg.mono i j hi hij hjl
+    grind
   term_prefix i e h := by
-    have hle : i ≤ n := by have := logEntry?_some_le h; simp at this; omega
-    rw [logEntry?_take_of_le hle] at h
-    obtain ⟨L, hL, hiL, htake⟩ := hg.term_prefix i e h
+    have hle : i ≤ n := by grind
+    obtain ⟨L, hL, hiL, htake⟩ := hg.term_prefix i e (by grind)
     exact ⟨L, hL, hiL, by rw [List.take_take, Nat.min_eq_left hle, htake]⟩
 
 /-- Extending leader logs on the right preserves `GoodLog`. -/
@@ -224,7 +224,7 @@ theorem GoodLog.mergeLog_dichotomy {V : Type*} {ll : ℕ → Option (List (LogEn
       obtain ⟨e₂, he₂⟩ := logEntry?_isSome_of_bounds (by omega) (by omega : k + 1 ≤ L.length)
       have ht : e₁.term = e₂.term := by
         have := hmatch.2
-        rwa [logTerm_eq_of_logEntry?_some he₁, logTerm_eq_of_logEntry?_some he₂] at this
+        grind
       exact hg_log.logMatching hg_L he₁ he₂ ht
   have hpt : ∀ r (h₁ : r < (log.drop prevIdx).length) (h₂ : r < entries.length),
       (log.drop prevIdx)[r].term = entries[r].term → (log.drop prevIdx)[r] = entries[r] := by
@@ -240,9 +240,8 @@ theorem GoodLog.mergeLog_dichotomy {V : Type*} {ll : ℕ → Option (List (LogEn
         exact (List.getElem_of_eq hent h₂).trans this
       simp [hre, List.getElem?_eq_getElem hL_idx]
     have htk := hg_log.logMatching hg_L he₁ he₂ ht
-    have := (take_eq_iff_logEntry? (by omega) (by omega)).mp htk (prevIdx + r + 1) (le_refl _)
-    rw [he₁, he₂] at this
-    exact Option.some.inj this
+    have := take_eq_iff_logEntry?.mp htk (prevIdx + r + 1) (le_refl _)
+    grind
   obtain ⟨hdisj, htake⟩ := mergeSuffix_dichotomy (log.drop prevIdx) entries hpt
   have hlen_take : (log.take prevIdx).length = prevIdx := by simp [hmatch.1]
   have hcomb : log.take prevIdx ++ entries = L.take (prevIdx + entries.length) := by
@@ -268,42 +267,31 @@ theorem goodLog_append_singleton {V : Type*} {ll : ℕ → Option (List (LogEntr
       ∀ i e, logEntry? (L ++ [⟨t, cmd⟩]) i = some e → e.term ≤ t := by
   have hterm : ∀ i e, logEntry? (L ++ [⟨t, cmd⟩]) i = some e → e.term ≤ t := by
     intro i e he
-    have hli := logEntry?_some_le he
-    simp only [List.length_append, List.length_singleton] at hli
+    have hli : i ≤ L.length + 1 := by grind
     rcases lt_or_eq_of_le hli with hlt | rfl
-    · rw [logEntry?_append_left (by omega)] at he
-      exact hle i e he
-    · rw [logEntry?_append_singleton_last] at he
-      cases he
-      exact le_refl _
+    · exact hle i e (by grind)
+    · grind
   refine ⟨⟨fun i e he => ?_, fun i j hi hij hj => ?_, fun i e he => ?_⟩, hterm⟩
-  · have hli := logEntry?_some_le he
-    simp only [List.length_append, List.length_singleton] at hli
+  · have hli : i ≤ L.length + 1 := by grind
     rcases lt_or_eq_of_le hli with hlt | rfl
-    · rw [logEntry?_append_left (by omega)] at he
-      exact hg.pos i e he
-    · rw [logEntry?_append_singleton_last] at he
-      cases he
-      exact ht_pos
+    · exact hg.pos i e (by grind)
+    · grind
   · simp only [List.length_append, List.length_singleton] at hj
     rcases lt_or_eq_of_le hj with hlt | rfl
-    · rw [logTerm_append_left (by omega), logTerm_append_left (by omega)]
-      exact hg.mono i j hi hij (by omega)
-    · rw [logTerm_eq_of_logEntry?_some (logEntry?_append_singleton_last L _)]
-      rcases lt_or_eq_of_le hij with hilt | rfl
-      · rw [logTerm_append_left (by omega)]
-        obtain ⟨e, he⟩ := logEntry?_isSome_of_bounds hi (by omega : i ≤ L.length)
-        rw [logTerm_eq_of_logEntry?_some he]
-        exact hle i e he
-      · rw [logTerm_eq_of_logEntry?_some (logEntry?_append_singleton_last L _)]
-  · have hli := logEntry?_some_le he
-    simp only [List.length_append, List.length_singleton] at hli
+    · have := hg.mono i j hi hij (by omega)
+      grind
+    · rcases lt_or_eq_of_le hij with hilt | rfl
+      · obtain ⟨e, he⟩ := logEntry?_isSome_of_bounds hi (by omega : i ≤ L.length)
+        have := hle i e he
+        have := logEntry?_append_singleton_last L ⟨t, cmd⟩
+        grind
+      · exact le_refl _
+  · have hli : i ≤ L.length + 1 := by grind
     rcases lt_or_eq_of_le hli with hlt | rfl
-    · rw [logEntry?_append_left (by omega)] at he
-      obtain ⟨L₁, hL₁, hiL, htk⟩ := hg.term_prefix i e he
+    · obtain ⟨L₁, hL₁, hiL, htk⟩ := hg.term_prefix i e (by grind)
       exact ⟨L₁, hL₁, hiL, by rw [List.take_append_of_le_length (by omega), htk]⟩
-    · rw [logEntry?_append_singleton_last] at he
-      cases he
+    · have : e = ⟨t, cmd⟩ := by grind
+      subst this
       exact ⟨L ++ [⟨t, cmd⟩], hLL, by simp, rfl⟩
 
 end Cslib.Distributed.Raft

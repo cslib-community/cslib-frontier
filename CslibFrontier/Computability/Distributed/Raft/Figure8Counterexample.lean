@@ -12,10 +12,18 @@ public import CslibFrontier.Computability.Distributed.Raft.Defs
 /-!
 # Raft Figure-8 Counterexample (Omitting the Current-Term Commit Rule)
 
-Faithfully reproduces the counterexample of [OngaroOusterhout2014] §5.4.2, Figure 8 (a)→(b)→(c)→(d)
-on `Fin 5` servers (`0..4` corresponding to `S1..S5`), demonstrating why Raft's Figure-2
-current-term commit guard (`logTerm st.log k = st.currentTerm`) is **necessary** for both Leader
-Completeness and State Machine Safety.
+Reproduces the counterexample of [OngaroOusterhout2014] (§5.4.2, Figure 8 (a)→(b)→(c)→(d);
+locators not verified) on `Fin 5` servers (`0..4` corresponding to `S1..S5`) within the
+fixed-cluster, non-recovery Raft model, demonstrating that Raft's current-term commit guard
+(`logTerm st.log k = st.currentTerm`) is **necessary** for both Leader Completeness and State
+Machine Safety.
+
+**Model convention note:** As documented in `CslibFrontier.Computability.Distributed.Raft.Defs`,
+`.startElection p` is enabled in every `ServerRole`, including `.leader`. The explicit witness
+below fires `.startElection 0` while server `0` (`S1`) holds role `.leader` (at the start of
+phases (a) and (c)) and `.startElection 4` while server `4` (`S5`) holds role `.leader` (at the
+start of phase (d)), modeling a leader stepping into a fresh election term without volatile-memory
+crash-recovery restarts.
 
 ## Main definitions
 
@@ -27,10 +35,11 @@ Completeness and State Machine Safety.
 ## Main results
 
 * `Cslib.Distributed.Raft.exists_raft_figure8_safety_violation`: explicit reachable execution on
-  `Fin 5` servers reproducing Figure 8 (a)→(b)→(c)→(d) in `RaftNoCurrentTermCommit`, where:
+  `Fin 5` servers reproducing Figure 8 (a)→(b)→(c)→(d) (locator not verified) in
+  `RaftNoCurrentTermCommit`, where:
   1. `S1` (`0`) replicates a term-2 entry `⟨2, 20⟩` at index `2` to a majority `{S1, S2, S3}` in
      term `4` and commits it under the buggy rule (`AppliedAt s₁ 0 2 ⟨2, 20⟩`), while the exact
-     Figure-2 guard rejects that commit (`¬ raftEnabled sPre (.advanceCommitIndex 0 2)`);
+     guard rejects that commit (`¬ raftEnabled sPre (.advanceCommitIndex 0 2)`);
   2. `S5` (`4`), holding term-3 entry `⟨3, 30⟩` at index `2`, wins election in term `5` from
      majority `{S2, S3, S5}`, overwrites `⟨2, 20⟩` on `S2` and `S3`, and commits `⟨3, 30⟩` at
      index `2` (`AppliedAt s₂ 4 2 ⟨3, 30⟩`), violating both Leader Completeness and State Machine
@@ -52,7 +61,8 @@ open Cslib
 /-! ### Buggy Raft LTS omitting the current-term commit check -/
 
 /-- Buggy Raft transition system identical to `raftLts` except that `advanceCommitIndex` omits
-the Figure-2 / §5.4.2 current-term check (`requireCurrentTerm = false`). -/
+the current-term check (`requireCurrentTerm = false`; [OngaroOusterhout2014], Figure 2 / §5.4.2,
+locator not verified). -/
 @[expose] def RaftNoCurrentTermCommit {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] :
     LTS (RaftState P V) (RaftAction P V) where
   Tr s act s' := raftEnabledCore false s act ∧ s' = raftStep s act
@@ -314,12 +324,14 @@ private lemma fig8_valid_preC : validBuggyTrace fig8StateB fig8PhaseCActions = t
 private lemma fig8_valid_D1 : validBuggyTrace fig8StateCVal fig8PhaseD1Actions = true := by decide
 private lemma fig8_valid_D2 : validBuggyTrace fig8StateD1 fig8PhaseD2Actions = true := by decide
 
-/-- **Figure-8 Counterexample** ([OngaroOusterhout2014], §5.4.2, Figure 8): omitting the
-current-term commit check (`RaftNoCurrentTermCommit`) admits a reachable execution on `Fin 5`
-servers (`raftInitState ⟶* sPre ⟶ s₁ ⟶* s₂`) in which:
+/-- **Figure-8 Counterexample** ([OngaroOusterhout2014], §5.4.2, Figure 8, locator not verified):
+in the fixed-cluster, non-recovery model, omitting the current-term commit check
+(`RaftNoCurrentTermCommit`) admits a reachable execution on `Fin 5` servers
+(`raftInitState ⟶* sPre ⟶ s₁ ⟶* s₂`, using `.startElection` on `.leader` to model leader
+re-election without volatile crash-recovery) in which:
 * at `sPre`, `S1` (`0`) leads in term `4` and has replicated term-2 entry `⟨2, 20⟩` at index `2`
   to majority `{S1, S2, S3}`, so `RaftNoCurrentTermCommit` permits `.advanceCommitIndex 0 2`
-  (`sPre ⟶ s₁`, giving `AppliedAt s₁ 0 2 ⟨2, 20⟩`), whereas exact Figure-2 Raft rejects that
+  (`sPre ⟶ s₁`, giving `AppliedAt s₁ 0 2 ⟨2, 20⟩`), whereas exact `raftLts` rejects that
   transition (`¬ raftEnabled sPre (.advanceCommitIndex 0 2)`);
 * subsequently, `S5` (`4`), holding term-3 entry `⟨3, 30⟩` at index `2`, wins election in term `5`
   from `{S2, S3, S5}`, overwrites `⟨2, 20⟩` on `S2` and `S3`, and commits `⟨3, 30⟩` at index `2`
