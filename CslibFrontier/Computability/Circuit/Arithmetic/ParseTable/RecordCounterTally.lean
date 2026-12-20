@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
 public import CslibFrontier.Computability.WordRAM.RecordTally
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorExponentCheck
 
 /-!
 # Counting parse-table parameters in a dense counter bank
@@ -27,7 +26,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
-open Cslib.WordRAM Cslib.Circuits.Frontier.SixPartyLayout
+open Cslib.WordRAM
 
 variable {m s n : ℕ}
 
@@ -45,15 +44,14 @@ theorem packed_histogram_exec {w : ℕ} (xs : List (Param m s n)) (src base : �
   let index := counterIndex m s n
   have hlen : Fits w xs.length :=
     hfit.of_le ((Nat.le_add_left ..).trans (hsep.trans (Nat.le_add_right ..)))
-  obtain ⟨y, run, counts, outside⟩ := NativeClaim.add_numbered_exec src base (index ∘ xs.get)
+  obtain ⟨y, run, counts, outside⟩ := RecordTally.add_numbered_exec src base (index ∘ xs.get)
     mem hsep hfit (fun i => hin i i.isLt) (fun i => by
       rw [hzero _ ((index ∘ xs.get) i).isLt, Nat.zero_add]
-      exact hlen.of_le (exponent_le ..))
+      exact hlen.of_le ((List.count_le_length ..).trans_eq List.length_ofFn))
   refine ⟨y, run, fun a => ?_, outside⟩
-  rw [counts, hzero _ (index a).isLt, Nat.zero_add,
-    NativeClaim.exponent_numbered index index.injective, Multiset.toFinsupp_apply,
-    Multiset.coe_count]
-  simpa only [List.ofFn_get, exponent] using (List.count_ofFn xs.get a).symm
+  rw [counts, hzero _ (index a).isLt, Nat.zero_add, Multiset.toFinsupp_apply, Multiset.coe_count]
+  simp only [List.count_ofFn, Function.comp_apply, index, (counterIndex m s n).injective.eq_iff]
+  simpa only [List.ofFn_get] using (List.count_ofFn xs.get a).symm
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
