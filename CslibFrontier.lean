@@ -14127,6 +14127,7 @@ public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concre
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.BorderConstantDepth
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import CslibFrontier.Crypto.Protocols.Hash.Blake3Encoding
+public import CslibFrontier.Foundations.Combinatorics.Words.Power
 public import CslibFrontier.DataStructure.SplayTree.Deque.DateColumns
 public import CslibFrontier.Crypto.Computational.DictionarySearch.Concrete
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimVar
