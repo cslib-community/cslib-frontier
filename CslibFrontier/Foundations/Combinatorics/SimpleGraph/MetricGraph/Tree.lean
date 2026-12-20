@@ -55,6 +55,7 @@ and branches at any base point `p` partition `{ q | q ≠ p }`.
 public section
 
 open scoped unitInterval
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (eq_vertex_or_edgePoint_of_dist_vertex_lt)
 
 namespace SimpleGraph
 
@@ -745,12 +746,10 @@ theorem eq_of_mem_interval_dist_eq [Finite V] (hT : W.graph.IsTree) {x y z₁ z�
 /-- Geodesics between two points in a tree metric graph are unique on `[0, dist x y]`. -/
 theorem IsGeodesic.eq_on [Finite V] (hT : W.graph.IsTree) {x y : MetricGraph W}
     {γ₁ γ₂ : ℝ → MetricGraph W} (h₁ : IsGeodesic x y γ₁) (h₂ : IsGeodesic x y γ₂)
-    {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t := by
-  refine eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht) ?_
-  calc Dist.dist x (γ₁ t) = Dist.dist (γ₁ 0) (γ₁ t) := by rw [h₁.map_zero]
-    _ = |0 - t| := h₁.dist_eq ⟨le_rfl, _root_.dist_nonneg⟩ ht
-    _ = Dist.dist (γ₂ 0) (γ₂ t) := (h₂.dist_eq ⟨le_rfl, _root_.dist_nonneg⟩ ht).symm
-    _ = Dist.dist x (γ₂ t) := by rw [h₂.map_zero]
+    {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t :=
+  eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht)
+    ((Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h₁ ht).trans
+      (Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h₂ ht).symm)
 
 theorem interval_dist_eq_abs [Finite V] (hT : W.graph.IsTree) {x y z₁ z₂ : MetricGraph W}
     (hz₁ : z₁ ∈ interval x y) (hz₂ : z₂ ∈ interval x y) :
@@ -833,7 +832,7 @@ private lemma exists_edge_dart_of_ne {a b : MetricGraph W} (hab : a ≠ b) :
 
 /-- Every point at distance `r` strictly less than all edge weights from `vertex v` lies on
 a dart starting at `v` at parameter `r / W.weight d.edge`. -/
-theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : ℝ}
+private theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : ℝ}
     (hpos : 0 < r) (hr : Dist.dist (vertex v : MetricGraph W) p = r)
     (hmin : ∀ d : W.graph.Dart, r < W.weight d.edge) :
     ∃ (d : W.graph.Dart) (t : unitInterval),
