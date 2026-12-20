@@ -75,8 +75,11 @@ HYGIENE_LEAN_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
 _PR_CHATTER_CLEAN_RE = re.compile(r"\b0\s+`-- upstream: candidate`\s+module docstring hit")
 _PROOF_LENGTHS_CLEAN_RE = re.compile(r"\b0\s+added or lengthened proofs over \d+ lines\b")
 _PARALLEL_DEFS_CLEAN_RE = re.compile(
-    r"\bNo\s+(?:candidate parallel definitions|duplicate[- ]statement|matching)\b",
-    re.I,
+    r"(?:"
+    r"No candidate parallel definitions among the \d+ examined declarations\."
+    r"|No theorem among the \d+ examined has the statement of another library or dependency theorem\."
+    r"|(?:Parallel-definition|Duplicate-statement) notice: no `CslibFrontier/` (?:definitions|theorems) added or modified\."
+    r")"
 )
 _PARALLEL_DEFS_SKIP_RE = re.compile(r"\bnotice skipped:", re.I)
 
@@ -142,19 +145,17 @@ def _is_pr_chatter_clean(output: str) -> bool:
 def _is_proof_lengths_clean(output: str) -> bool:
     if not output.strip():
         return True
-    lower = output.lower()
-    return (
-        bool(_PROOF_LENGTHS_CLEAN_RE.search(output))
-        and "semicolon-packing" not in lower
-        and "unnamed" not in lower
-        and "::notice" not in output
-    )
+    if "::notice" in output or not _PROOF_LENGTHS_CLEAN_RE.search(output):
+        return False
+    headings = [line.strip() for line in output.splitlines() if line.lstrip().startswith("### ")]
+    return all(h == "### Long-proof notice (advisory)" for h in headings)
 
 
 def _is_parallel_defs_clean(output: str) -> bool:
     if not output.strip():
         return True
-    if _PARALLEL_DEFS_SKIP_RE.search(output) or "::notice" in output:
+    lower = output.lower()
+    if _PARALLEL_DEFS_SKIP_RE.search(output) or "incomplete comparison" in lower or "::notice" in output:
         return False
     return bool(_PARALLEL_DEFS_CLEAN_RE.search(output))
 
@@ -258,7 +259,7 @@ def scan_forbidden_axioms(root: Path, rels: list[str]) -> list[str]:
         if not path.is_file():
             continue
         raw = path.read_text(encoding="utf-8")
-        syntax, _ = masks(raw)
+        _, syntax = masks(raw, interpolate=True)
         if "sorry" in syntax or "native_decide" in syntax:
             for match in FORBIDDEN_TOKEN_RE.finditer(syntax):
                 line_no = syntax.count("\n", 0, match.start()) + 1
@@ -314,6 +315,10 @@ def _run_cmd(cmd: list[str], *, cwd: Path, timeout_s: int) -> tuple[int, str, st
         return proc.returncode, stdout, stderr
     except subprocess.TimeoutExpired:
         _terminate_process_tree(proc)
+        if proc.stdout is not None:
+            proc.stdout.close()
+        if proc.stderr is not None:
+            proc.stderr.close()
         return 124, "", f"timed out after {timeout_s}s: {' '.join(cmd)}"
 
 

@@ -192,17 +192,29 @@ class EndToEndStubRepoTests(unittest.TestCase):
         bad_lib = self.root / "CslibFrontier" / "Bad.lean"
         bad_lib.parent.mkdir(parents=True, exist_ok=True)
         bad_lib.write_text(
-            "module\n/-- sorry in comment is fine -/\n"
-            "axiom bogus : False\n"
-            "opaque hidden : Nat := 0\n"
-            "theorem t : True := by sorry\n",
+            'module\n/-- sorry in comment is fine -/\n'
+            'def okMsg : String := "growth proof contains sorry"\n'
+            'axiom bogus : False\n'
+            'opaque hidden : Nat := 0\n'
+            'def interpBad : String := s!"{sorry}"\n'
+            'theorem t : True := by sorry\n',
             encoding="utf-8",
         )
         rc, out, _ = self._run_cli("--only", "axioms")
         self.assertEqual(rc, 1)
         self.assertIn("forbidden custom `axiom`", out)
         self.assertIn("forbidden `opaque`", out)
-        self.assertIn("forbidden `sorry`", out)
+        self.assertIn("Bad.lean:6: forbidden `sorry`", out)
+        self.assertIn("Bad.lean:7: forbidden `sorry`", out)
+        self.assertNotIn("Bad.lean:3:", out)
+
+        # String literals mentioning `sorry` must not trigger false positives.
+        bad_lib.write_text(
+            'module\ndef okMsg : String := "growth proof contains sorry"\n',
+            encoding="utf-8",
+        )
+        rc_str, out_str, err_str = self._run_cli("--only", "axioms")
+        self.assertEqual(rc_str, 0, out_str + err_str)
 
         # In CslibFrontierTests/, `opaque` is allowed while `sorry` is still blocked.
         bad_lib.unlink()
@@ -245,6 +257,47 @@ class EndToEndStubRepoTests(unittest.TestCase):
         self.assertEqual(rc_pd, 1)
         self.assertIn("WARN", out_pd)
         self.assertIn("stale outputs", out_pd)
+
+        # Clean real parallel_defs.py banners (theorems + non-library) pass under --strict,
+        # while Incomplete comparison warns.
+        self.assertTrue(
+            cslib_check._is_parallel_defs_clean(
+                "### Duplicate-statement notice (advisory)\n\n"
+                "No theorem among the 5 examined has the statement of another library or dependency theorem.\n"
+            )
+        )
+        self.assertTrue(
+            cslib_check._is_parallel_defs_clean(
+                "### Parallel-definition notice (advisory)\n\n"
+                "Parallel-definition notice: no `CslibFrontier/` definitions added or modified.\n"
+            )
+        )
+        self.assertTrue(
+            cslib_check._is_parallel_defs_clean(
+                "### Duplicate-statement notice (advisory)\n\n"
+                "Duplicate-statement notice: no `CslibFrontier/` theorems added or modified.\n"
+            )
+        )
+        self.assertFalse(
+            cslib_check._is_parallel_defs_clean(
+                "### Parallel-definition notice (advisory)\n\n"
+                "No candidate parallel definitions among the 3 examined declarations.\n\n"
+                "**Incomplete comparison:** 2 library module(s) have no build outputs.\n"
+            )
+        )
+        # Extra proof_lengths.py advisory headings warn even with 0 long proofs.
+        self.assertFalse(
+            cslib_check._is_proof_lengths_clean(
+                "### Long-proof notice (advisory)\n\n0 added or lengthened proofs over 60 lines.\n\n"
+                "### Single-use private proof-split notice (advisory)\n\n1 hit\n"
+            )
+        )
+        self.assertFalse(
+            cslib_check._is_proof_lengths_clean(
+                "### Long-proof notice (advisory)\n\n0 added or lengthened proofs over 60 lines.\n\n"
+                "### Per-file proof-body summary (advisory)\n\n| File | Delta |\n"
+            )
+        )
 
     def test_preflight_surfaces_details_and_honors_forwarded_flags_on_clean_tree(self) -> None:
         _write_stub(
