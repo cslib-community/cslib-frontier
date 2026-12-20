@@ -19,7 +19,6 @@ import Mathlib.Data.Finset.Basic
 import Mathlib.Data.Finset.Filter
 import Mathlib.Data.List.Basic
 import Mathlib.Data.List.Infix
-import Mathlib.Data.List.Range
 
 /-!
 # The Fibonacci Sturmian Word and Exact `n + 1` Factor Complexity

@@ -21,7 +21,6 @@ public import Mathlib.Order.Fin.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
 import Mathlib.Data.Finset.Basic
 import Mathlib.Data.Fintype.Basic

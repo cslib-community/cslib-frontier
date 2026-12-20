@@ -12,19 +12,7 @@ public import Mathlib.Data.Set.Card
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Matrix.Mul
-import Mathlib.Data.Rat.Defs
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Basic
-import Mathlib.LinearAlgebra.FiniteDimensional.Defs
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Basic
 public import CslibFrontier.Init
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

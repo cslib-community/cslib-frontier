@@ -13,11 +13,8 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Card
 
 /-!
 # Multigraph edge-deletion components, cycle-space rank, and bridge cuts

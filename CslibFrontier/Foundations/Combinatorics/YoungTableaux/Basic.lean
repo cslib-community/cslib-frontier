@@ -27,7 +27,6 @@ import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.MvPolynomial.Coeff
 import Mathlib.Data.Finset.Filter
-import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Range
 import Mathlib.Data.Fintype.BigOperators
 

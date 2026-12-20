@@ -12,11 +12,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -91,9 +86,28 @@ theorem card_powersetCard_filter_subset {α : Type*} [DecidableEq α] {F τ : Fi
     rw [card_union_of_disjoint hdisj, hρ.2, Nat.add_sub_cancel' hτm]
 
 /-- Binomial identity `C(d, m) * C(m, r) = C(d, r) * C(d - r, m - r)` in `ℝ`. -/
-theorem choose_mul_choose_real {d m r : ℕ} (hrm : r ≤ m) (_hmd : m ≤ d) :
+theorem choose_mul_choose_real {d m r : ℕ} (hrm : r ≤ m) (hmd : m ≤ d) :
     (d.choose m : ℝ) * (m.choose r : ℝ) = (d.choose r : ℝ) * ((d - r).choose (m - r) : ℝ) := by
-  exact_mod_cast Nat.choose_mul (n := d) hrm
+  have h1 := Nat.choose_mul_factorial_mul_factorial hmd
+  have h2 := Nat.choose_mul_factorial_mul_factorial hrm
+  have h3 := Nat.choose_mul_factorial_mul_factorial (hrm.trans hmd)
+  have h4 := Nat.choose_mul_factorial_mul_factorial (Nat.sub_le_sub_right hmd r)
+  rw [Nat.sub_sub_sub_cancel_right hrm] at h4
+  have hf : 0 < r.factorial * (m - r).factorial * (d - m).factorial :=
+    Nat.mul_pos (Nat.mul_pos (Nat.factorial_pos _) (Nat.factorial_pos _)) (Nat.factorial_pos _)
+  have h : d.choose m * m.choose r = d.choose r * (d - r).choose (m - r) :=
+    Nat.eq_of_mul_eq_mul_right hf <| by
+      calc d.choose m * m.choose r * (r.factorial * (m - r).factorial * (d - m).factorial)
+          = d.choose m * (m.choose r * r.factorial * (m - r).factorial) * (d - m).factorial := by
+            ring
+        _ = d.factorial := by rw [h2, h1]
+        _ = d.choose r * r.factorial * (d - r).factorial := h3.symm
+        _ = d.choose r * r.factorial *
+            ((d - r).choose (m - r) * (m - r).factorial * (d - m).factorial) := by rw [h4]
+        _ = d.choose r * (d - r).choose (m - r) *
+            (r.factorial * (m - r).factorial * (d - m).factorial) := by
+            ring
+  exact_mod_cast h
 
 /-- Split binomial identity `C(d, r) * C(d - r, t) = C(d, r + t) * C(r + t, t)` in `ℝ`. -/
 theorem choose_split_real {d r t : ℕ} (hrt : r + t ≤ d) :

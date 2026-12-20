@@ -15,13 +15,8 @@ public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Analysis.Complex.Basic
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Multiset.Fintype
-import Mathlib.Tactic.ComputeDegree
+import Mathlib.Tactic.ComputeDegree -- shake: keep
 import Mathlib.Topology.Algebra.Polynomial
 
 /-!

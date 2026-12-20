@@ -13,9 +13,8 @@ public import Mathlib.Data.List.Infix
 public import Mathlib.Data.Set.Finite.Basic
 
 import Mathlib.Data.Finset.Order
-import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.BigOperators -- shake: keep
 import Mathlib.Data.Set.Finite.List
-import Mathlib.Logic.Relation
 import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
 
 /-!
