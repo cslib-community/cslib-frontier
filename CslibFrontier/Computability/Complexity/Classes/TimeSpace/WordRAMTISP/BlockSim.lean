@@ -495,10 +495,6 @@ and `gatherByKey`. -/
 
 section DeciderCorrectness
 
-private theorem ite_false_eq_true (P : Prop) [Decidable P] (t : Bool) :
-    ((if P then t else false) = true) ↔ P ∧ t = true := by
-  by_cases h : P <;> simp [h]
-
 private theorem gatherByKey_writes_eq {β : Type} {w : ℕ} (d : β) (f : RAMWriteEntry → β)
     {ds qs : List RAMWriteEntry}
     (hds_sort : RAMSparseSnapshot.writesStrictlySorted ds = true)
@@ -590,7 +586,7 @@ theorem ramBlockStaticGuard_iff {r : ℕ} {A_pow B_pow K_w : ℕ} (q : RAMBlockQ
     change prefilterFrames q.w N (encList encNat (List.ofFn regs)) = true ↔ _
     rw [prefilterFrames_encNat_iff hlen]
     simp [List.mem_ofFn]
-  simp only [ite_false_eq_true, Bool.and_eq_true, decide_eq_true_eq, Nat.size_le,
+  simp only [Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq, Nat.size_le,
     prefilterFrames_encNat_iff hlen_pref, hregs_iff _ hlen_sregs, hregs_iff _ hlen_eregs,
     prefilterFrames_encList_iff encRAMWriteEntry _ hlen_swr,
     prefilterFrames_encList_iff encRAMWriteEntry _ hlen_ewr, checkWritesWF_iff]
@@ -697,7 +693,7 @@ theorem ramBlockDecider_iff {r : ℕ} (p : Program .additive r) (A_pow B_pow K_w
     (q : RAMBlockQuery r) :
     ramBlockDecider p A_pow B_pow K_w q = true ↔ q ∈ RAMBlockLang p A_pow B_pow K_w := by
   unfold ramBlockDecider RAMBlockLang
-  simp only [Set.mem_ofPred_eq, ite_false_eq_true, ramBlockStaticGuard_iff]
+  simp only [Set.mem_ofPred_eq, Bool.ite_false_right_eq_true, ramBlockStaticGuard_iff]
   refine and_congr_right fun hok => ?_
   have hinv₀ := ramBlockInitState_inv q hok.inputTotalLen_fits hok.inputPrefix_len_le
     hok.inputPrefix_fits hok.start_wf hok.end_wf hok.addrSet_subset
@@ -707,7 +703,8 @@ theorem ramBlockDecider_iff {r : ℕ} (p : Program .additive r) (A_pow B_pow K_w
     exact ⟨fun heq => heq ▸ .refl _, fun hr => Runs.det (.refl _) hr.runs⟩
   | succ m =>
     have hne : (m + 1 == 0) = false := beq_eq_false_iff_ne.2 (Nat.succ_ne_zero m)
-    simp only [hne, Bool.false_eq_true, ↓reduceIte, ite_false_eq_true, decide_eq_true_eq]
+    simp only [hne, Bool.false_eq_true, ↓reduceIte, Bool.ite_false_right_eq_true,
+      decide_eq_true_eq]
     constructor
     · rintro ⟨_, hfin⟩
       simp only [Bool.and_eq_true] at hfin

@@ -72,13 +72,11 @@ private abbrev TMPoly {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) 
 private def decodeRAMWriteEntry (u : List Bool) : RAMWriteEntry :=
   ⟨ofBits (undelimit u), ofBits (dropDelimited u)⟩
 
-private theorem ofBits_bits (n : ℕ) : ofBits n.bits = n := Nat.foldr_bit_bits n
-
 private theorem decodeRAMWriteEntry_enc (e : RAMWriteEntry) :
     decodeRAMWriteEntry (encRAMWriteEntry e) = e := by
   rcases e with ⟨a, v⟩
   simp [decodeRAMWriteEntry, encRAMWriteEntry_apply, encRAMWriteEntryFields, encProd_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, ofBits_bits]
+    undelimit_delimit_append, dropDelimited_delimit_append, ofBits, Nat.foldr_bit_bits]
 
 private theorem length_encRAMWriteEntry_decode_le (u : List Bool) :
     (encRAMWriteEntry (decodeRAMWriteEntry u)).length ≤ 3 * u.length + 1 := by
@@ -160,8 +158,8 @@ theorem decodeFlatSparseSnap_enc {maxPC r w : ℕ} (s : FlatSparseSnap)
     rw [hrlen] at hle
     omega
   have hregs_dec : (frames (encList encNat s.regs)).map ofBits = s.regs := by
-    simp only [frames_encList, List.map_map, Function.comp_def, encNat_apply, ofBits_bits,
-      List.map_id']
+    simp only [frames_encList, List.map_map, Function.comp_def, encNat_apply, ofBits,
+      Nat.foldr_bit_bits, List.map_id']
   have hws_dec :
       (frames (encList encRAMWriteEntry s.writes)).map decodeRAMWriteEntry = s.writes := by
     simp only [frames_encList, List.map_map, Function.comp_def, decodeRAMWriteEntry_enc,
@@ -182,8 +180,9 @@ theorem decodeFlatSparseSnap_enc {maxPC r w : ℕ} (s : FlatSparseSnap)
   dsimp only
   rw [henc, undelimit_delimit_append, dropDelimited_delimit_append, undelimit_delimit_append,
     dropDelimited_delimit_append, ← henc]
-  simp only [decide_eq_true hregs_len, Bool.and_self, ↓reduceIte, encNat_apply, ofBits_bits,
-    hregs_dec, hws_dec, decide_eq_true hpc, decide_eq_true hrlen, hall_fit, hpf, hwf_b]
+  simp only [decide_eq_true hregs_len, Bool.and_self, ↓reduceIte, encNat_apply, ofBits,
+    Nat.foldr_bit_bits, hregs_dec, hws_dec, decide_eq_true hpc, decide_eq_true hrlen, hall_fit, hpf,
+    hwf_b]
   simp [hpc_len]
 
 /-! ### 2. Input structure and quasilinear complexity of `decodeFlatSparseSnap` -/

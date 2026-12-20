@@ -148,13 +148,6 @@ theorem CPUState.initCPU_wordsLt {r w pcBound : ℕ} :
 theorem WriteInfo.none_wordsLt (w : ℕ) : WriteInfo.none.WordsLt w :=
   ⟨Nat.two_pow_pos w, Nat.two_pow_pos w⟩
 
-private lemma length_encList_nat_le {l : List ℕ} {B : ℕ} (h : ∀ a ∈ l, (encNat a).length ≤ B) :
-    (encList encNat l).length ≤ l.length * (2 * B + 1) := by
-  rw [length_encList]
-  have hmap : (l.map fun a => 2 * (encNat a).length + 1).sum ≤ (l.map fun _ => 2 * B + 1).sum :=
-    List.sum_le_sum fun a ha => Nat.add_le_add_right (Nat.mul_le_mul_left 2 (h a ha)) 1
-  simpa [List.map_const', List.sum_replicate] using hmap
-
 /-- Length bound on `encTMCPU s` under `WordsLt w pcBound` and `s.regs.length ≤ r`. -/
 theorem length_encTMCPU_le {r w pcBound : ℕ} {s : TMCPU} (hw : s.WordsLt w pcBound)
     (hlen : s.regs.length ≤ r) :
@@ -168,8 +161,8 @@ theorem length_encTMCPU_le {r w pcBound : ℕ} {s : TMCPU} (hw : s.WordsLt w pcB
     · simp only [hh, ↓reduceIte] at h1
       exact (length_encNat_le_of_lt_two_pow h1).trans (by omega)
   have hregs : (encList encNat s.regs).length ≤ r * (2 * w + 1) :=
-    (length_encList_nat_le fun a ha => length_encNat_le_of_lt_two_pow (hw.2 a ha)).trans
-      (Nat.mul_le_mul_right _ hlen)
+    (Turing.MultiTapeTM.length_encList_le encNat s.regs fun a ha =>
+      length_encNat_le_of_lt_two_pow (hw.2 a ha)).trans (Nat.mul_le_mul_right _ hlen)
   have hlen_b : ∀ b : Bool, (encBool b).length = 1 := fun _ => rfl
   simp only [encTMCPU_apply, encTMCPUFields, length_encProd, hlen_b]
   nlinarith
@@ -506,7 +499,7 @@ private lemma readArgs_length_le {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B
       (2 * B.Arity f + 1) * ((encList encNat regs).length + 1) := by
   have hle : (encList encNat (readArgs f args regs)).length ≤
       (readArgs f args regs).length * (2 * (encList encNat regs).length + 1) := by
-    refine length_encList_nat_le fun a ha => ?_
+    refine Turing.MultiTapeTM.length_encList_le encNat _ fun a ha => ?_
     obtain ⟨k, _, rfl⟩ := List.mem_map.mp ha
     rw [List.getD_eq_getElem?_getD]
     cases hg : regs[(args k).val]? with
