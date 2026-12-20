@@ -16,7 +16,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Sl
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.LocState
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Per-Bucket Overmars Shadow B+-Tree Rebuild (`overmarsStepGenProg`)
