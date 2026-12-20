@@ -21,7 +21,11 @@ import Mathlib.Tactic.Ring
 Formalizes the random linear combination reduction `Π_RLC` and base-`b` decomposition reduction
 `Π_DEC` as formalization steps toward Nguyen & Setty (CRYPTO 2026), *Neo and SuperNeo:
 Post-Quantum Folding with Pay-per-Bit Costs over Small Fields* ([NguyenSetty2026], IACR ePrint
-2026/242, Sections 7.4–7.5 and Appendices B.3–B.4).
+2026/242, Sections 7.4–7.5 and Appendices B.3–B.4). Throughout this file, Section 7's general
+`η`-th cyclotomic ring `R_B = B[X]/(Φ(X))` and four-field tower `F ⊆ L = F_{q^τ} ⊆ A` are
+specialized to the negacyclic ring `Φ(X) = X^d + 1` (`Negacyclic (ZMod q) d`, matching Section 8.1
+rather than the trinomial cyclotomic rings of Sections 8.2–8.3) and `τ = 1` (`L = F = ZMod q`,
+`A = K`).
 
 ## Scope
 

@@ -22,7 +22,10 @@ import Mathlib.Tactic.Ring
 Formalizes the CCS-to-evaluation-claim sumcheck interactive reduction `Π_CCS` as a formalization
 step toward Nguyen & Setty (CRYPTO 2026), *Neo and SuperNeo: Post-Quantum Folding with Pay-per-Bit
 Costs over Small Fields* ([NguyenSetty2026], IACR ePrint 2026/242, Section 7.3 and Appendix B.2,
-pp. 30–31, 42–48).
+pp. 30–31, 42–48). Throughout this file, Section 7's general `η`-th cyclotomic ring
+`R_B = B[X]/(Φ(X))` and four-field tower `F ⊆ L = F_{q^τ} ⊆ A` are specialized to the negacyclic
+ring `Φ(X) = X^d + 1` (`Negacyclic (ZMod q) d`, matching Section 8.1 rather than the trinomial
+cyclotomic rings of Sections 8.2–8.3) and `τ = 1` (`L = F = ZMod q`, `A = K`).
 
 ## Scope
 
@@ -45,9 +48,10 @@ pp. 30–31, 42–48).
    proves witness-independent round-by-round soundness (`piCCSVerifier_rbrSound`,
    `piCCSVerifier_sound`), Appendix B.2 Eq. (14) agreeing-witness bound (`piCCS_agree_succ_le`),
    and the explicit-extractor finite-retry strong-reduction bound (`piCCS_strongExtract_bound`)
-   with explicit extractor `piCCSExtractor`, explicit `(N + 1)`-query uniqueness adversary
-   `piCCSRetryAdv` (`piCCSRetryAdv_queryBounded`), commitment projection `piRLCCommProj`, and
-   exact error `piCCSError + 1 / N + Pr[piCCSRetryAdv breaks uniqueness]`.
+   with explicit extractor `piCCSExtractor`, commitment projection `piRLCCommProj`, and explicit
+   `(N + 1)`-query uniqueness adversary `piCCSRetryAdv` (`piCCSRetryAdv_queryBounded`), obtained as
+   a finite-`N` truncation of Appendix B.2's unbounded-until-success EPT loop `S_uniq` (pp. 46–48)
+   with exact error `piCCSError + 1 / N + Pr[piCCSRetryAdv breaks uniqueness]`.
 
 ## References
 
@@ -1528,8 +1532,8 @@ slices any accepted relaxed `CE(B', L)` output witness from `Ostr` via `piCCSExt
     | _ => none
 
 open Classical in
-/-- Explicit `(N + 1)`-query finite-retry uniqueness adversary for `Π_CCS` ([NguyenSetty2026],
-Appendix B.2, pp. 46–48). -/
+/-- Explicit `(N + 1)`-query finite-`N` truncation of the unbounded-until-success EPT uniqueness
+adversary `S_uniq` for `Π_CCS` ([NguyenSetty2026], Appendix B.2, pp. 46–48). -/
 @[expose] noncomputable def piCCSRetryAdv {In : Type} {q s nR_in nR_wit d t K_inst k_inst B' : ℕ}
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
@@ -1556,10 +1560,12 @@ theorem piCCSRetryAdv_queryBounded {In : Type} {q s nR_in nR_wit d t K_inst k_in
   retryUniquenessTree_queryBounded N _ _
 
 /-- **Explicit-extractor finite-retry strong-reduction bound for `Π_CCS`** (step toward
-[NguyenSetty2026], Section 7.3 & Appendix B.2 Lemma 7, pp. 31, 45–48): for any witness-completing
-oracle `Ostr` matching `piCCSStageRun`'s instance marginal and any retry budget `N ≥ 1`,
-`piCCSExtractor` extracts valid `CCS(b, L)^K × CE(b, L)^k` witnesses up to
-`piCCSError + 1 / N + Pr[piCCSRetryAdv N breaks uniqueness]`. -/
+[NguyenSetty2026], Section 7.3 & Appendix B.2 Lemma 7, pp. 31, 45–48, using the finite-`N`
+truncation `retryUniquenessTree N` of Appendix B.2's unbounded-until-success EPT loop `S_uniq`):
+for any witness-completing oracle `Ostr` matching `piCCSStageRun`'s instance marginal and any retry
+budget `N ≥ 1`, `piCCSExtractor` extracts valid `CCS(b, L)^K × CE(b, L)^k` witnesses up to
+`piCCSError + 1 / N + Pr[piCCSRetryAdv N breaks uniqueness]`, where the `+ 1 / N` tail comes from
+truncating `S_uniq` to `N` retries. -/
 theorem piCCS_strongExtract_bound {In St₂ : Type} {q s nR_in nR_wit d t K_inst k_inst B' : ℕ}
     [Fact (Nat.Prime q)] {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]

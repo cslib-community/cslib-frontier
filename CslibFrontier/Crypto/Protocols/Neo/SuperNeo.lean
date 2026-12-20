@@ -20,38 +20,47 @@ import Mathlib.Tactic.Ring
 Formalizes the composed SuperNeo interactive reduction `Π_SuperNeo = Π_DEC ∘ Π_RLC ∘ Π_CCS` as
 formalization steps toward Nguyen & Setty (CRYPTO 2026), *Neo and SuperNeo: Post-Quantum Folding
 with Pay-per-Bit Costs over Small Fields* ([NguyenSetty2026], IACR ePrint 2026/242, Sections 2.2,
-7.2, and 8), together with canonical `Cslib.Crypto.Protocols.ZK.FoldingScheme` instantiations for
-both SuperNeo evaluation folding and Neo SIMD folding and constant-norm `N`-step accumulator
-folding.
+2.4, 7.2–7.5, and 8), together with canonical `Cslib.Crypto.Protocols.ZK.FoldingScheme`
+instantiations for both unconstrained-norm SuperNeo evaluation folding and base-field Neo SIMD
+folding and constant-norm `N`-step accumulator folding. Throughout this file, Section 7's general
+`η`-th cyclotomic ring `R_B = B[X]/(Φ(X))` and four-field tower `F ⊆ L = F_{q^τ} ⊆ A` are
+specialized to the negacyclic ring `Φ(X) = X^d + 1` (`Negacyclic (ZMod q) d`, matching Section 8.1
+rather than the trinomial cyclotomic rings of Sections 8.2–8.3) and `τ = 1` (`L = F = ZMod q`,
+`A = K`).
 
 ## Scope
 
-1. **Composed SuperNeo interactive reduction & explicit-extractor bounds (steps toward Section 7.2
-   Lemma 1 & Theorem 3, pp. 16, 29–30)**:
+1. **Composed SuperNeo interactive reduction & explicit-extractor bounds (steps toward Section 2.4
+   Lemma 1 & Theorem 3, p. 17; global reduction parameters Section 7.2 Definition 22, p. 29)**:
    - `superNeoInteractiveReduction` composes `piCCSReduction`, `piRLCReduction`, and
      `piDECReduction` directly on `Cslib.Interactive.Reduction` and proves perfect completeness
      (`superNeoInteractiveReduction_complete`, `0` error, for every `1 ≤ b`).
-   - `piRLC_comp_piCCS_extract_bound` (step toward Lemma 1) composes `piCCS_strongExtract_bound`,
-     `piRLC_extract_bound`, and `piRLC_uniqueness_le_collisionFinder` via
-     `strong_weak_composition_fin`, yielding an explicit extractor `piRLCCompPiCCSExtractor` and an
-     explicit `(N + 1)`-query Module-SIS collision finder `piRLCCompPiCCSCollisionFinder` (using
-     computable `piRLCCollisionVec`, no `Classical.choose`, and no vacuous unbounded-adversary
-     hypothesis) at norm `4 * T * (2 * B - 1) ≤ 8 * T * B`.
-   - `superNeo_verifier_extract_bound` (step toward Theorem 3) bridges an arbitrary interactive
-     prover `P` directly against `superNeoInteractiveReduction.verifier.execute` (the exact same
-     verifier proved complete by `superNeoInteractiveReduction_complete`), yielding an explicit
-     extractor `superNeoExtractor` and explicit `(N + 1)`-query collision finder
-     `superNeoCollisionFinder` with error
-     `piCCSError + (K + k) / |C_set| + 1 / N + Pr[superNeoCollisionFinder outputs ModuleSIS sol]`.
+   - `piRLC_comp_piCCS_extract_bound` (step toward Section 2.4 Lemma 1, p. 17) composes
+     `piCCS_strongExtract_bound`, `piRLC_extract_bound`, and `piRLC_uniqueness_le_collisionFinder`
+     via `strong_weak_composition_fin`, yielding an explicit extractor `piRLCCompPiCCSExtractor`
+     and an explicit `(N + 1)`-query Module-SIS collision finder `piRLCCompPiCCSCollisionFinder`
+     (using computable `piRLCCollisionVec`, no `Classical.choose`, and no vacuous
+     unbounded-adversary hypothesis) at norm `4 * T * (2 * B - 1) ≤ 8 * T * B`.
+   - `superNeo_verifier_extract_bound` (step toward Section 2.4 Theorem 3, p. 17) bridges an
+     arbitrary interactive prover `P` directly against
+     `superNeoInteractiveReduction.verifier.execute` (the exact same verifier proved complete by
+     `superNeoInteractiveReduction_complete`), yielding an explicit extractor `superNeoExtractor`
+     and explicit `(N + 1)`-query collision finder `superNeoCollisionFinder` with error
+     `piCCSError + (K + k) / |C_set| + 1 / N + Pr[superNeoCollisionFinder outputs ModuleSIS sol]`,
+     where the `+ 1 / N` tail comes from the finite-`N` truncation (`retryUniquenessTree N`) of
+     Appendix B.2's unbounded-until-success EPT loop `S_uniq` (pp. 46–48).
      Note that `piRLCWitExtractor` uses noncomputable `PMF.filter` via `coordWiseExtractor`;
      upgrading to an expected-PPT extractor against `Cslib.Crypto.ModuleSIS` and registering cited
      results remain open on `#18398`.
 2. **Canonical `Cslib.Crypto.Protocols.ZK.FoldingScheme` instantiations**:
    - `superNeoEvalFoldingScheme`: two-to-one public-coin RLC folding over `StrongSamplingSet`
-     challenges for `CERel S (q / 2 + 1) L`, proving unconditional `FoldingComplete`,
+     challenges for `CERel S (q / 2 + 1) L` (using the trivial unconstrained norm bound `q / 2 + 1`
+     rather than norm-bounded folding), proving unconditional `FoldingComplete`,
      `FoldingKSpecialSoundness 2`, and `FoldingSoundness (1 / |C_set|)` in `ℝ≥0`.
-   - `neoSIMDFoldingScheme`: two-to-one Neo SIMD folding over `Negacyclic (ZMod q) d` (Section 2.2,
-     bridging `neoEmbed` via `neoEmbed_evalMLE_coeff`), proving unconditional `FoldingComplete`,
+   - `neoSIMDFoldingScheme`: two-to-one Neo SIMD folding over `Negacyclic (ZMod q) d` specialized
+     to base-field evaluation points `r : Fin s → ZMod q` without a norm bound (whereas Section 2.2,
+     p. 14 evaluates over extension-field points `r ∈ K^{log m}` with small witness norm; bridging
+     `neoEmbed` via `neoEmbed_evalMLE_coeff`), proving unconditional `FoldingComplete`,
      `FoldingKSpecialSoundness 2`, and `FoldingSoundness (1 / |C_set|)` in `ℝ≥0`.
 3. **Constant-norm `N`-step SuperNeo accumulator folding**:
    - `SuperNeoAccum`, `SuperNeoAccumStep`, `superNeoAccumStep`, `superNeoAccumFold`,
@@ -74,7 +83,8 @@ folding.
 ## References
 
 * [W. Nguyen and S. Setty, *Neo and SuperNeo: Post-Quantum Folding with Pay-per-Bit Costs over
-  Small Fields*][NguyenSetty2026], IACR ePrint 2026/242 (CRYPTO 2026), Sections 2.2, 7.2–7.5, 8.
+  Small Fields*][NguyenSetty2026], IACR ePrint 2026/242 (CRYPTO 2026), Sections 2.2, 2.4, 7.2–7.5,
+  and 8.
 -/
 
 public section
@@ -90,15 +100,17 @@ open scoped BigOperators ENNReal NNReal _root_.Matrix
 section SuperNeoComposition
 
 /-- Protocol specification of the full composed SuperNeo reduction `Π_SuperNeo = Π_DEC ∘ Π_RLC ∘
-Π_CCS` ([NguyenSetty2026], Section 7.2, p. 29). -/
+Π_CCS` ([NguyenSetty2026], Section 2.4, p. 17; global reduction parameters in Section 7.2
+Definition 22, p. 29). -/
 abbrev superNeoSpec (q : ℕ) (C K : Type) [CommRing K] (s d t K_inst k_inst k_dec : ℕ)
     (C_set : Finset (Negacyclic (ZMod q) d)) : Spec :=
   piCCSSpec K s d t K_inst k_inst ++
     (piRLCSpec q d C_set (K_inst + k_inst) ++ piDECSpec C K d t k_dec)
 
 /-- **Full SuperNeo interactive reduction `Π_SuperNeo = Π_DEC ∘ Π_RLC ∘ Π_CCS`**
-([NguyenSetty2026], Section 7.2, p. 29) on `Cslib.Interactive.Reduction`, reducing
-`CCS(b, L)^K × CE(b, L)^k` to `CE(b, L)^{k_dec}`. -/
+([NguyenSetty2026], Section 2.4, p. 17; global reduction parameters in Section 7.2 Definition 22,
+p. 29) on `Cslib.Interactive.Reduction`, reducing `CCS(b, L)^K × CE(b, L)^k` to `CE(b, L)^{k_dec}`
+(specialized to `Φ(X) = X^d + 1` and `τ = 1`). -/
 @[expose] noncomputable def superNeoInteractiveReduction
     {q s nR_in nR_wit d t K_inst k_inst k_dec : ℕ}
     {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
@@ -117,10 +129,11 @@ abbrev superNeoSpec (q : ℕ) (C K : Type) [CommRing K] (s d t K_inst k_inst k_d
         (ℓ := K_inst + k_inst) C_set).append
       (piDECReduction (K := K) (k_dec := k_dec) S b L))
 
-/-- **Perfect completeness of `Π_SuperNeo`** (step toward [NguyenSetty2026], Section 7.2 Theorem 3,
-p. 29): for any modulus `q`, finite field `K`, base `b ≥ 1`, `d > 0`, and `StrongSamplingSet q d
-C_set T` satisfying `(K + k) * T * (b - 1) < b ^ k_dec`, `superNeoInteractiveReduction` is
-perfectly complete (`0` error) from `CCS(b, L)^K × CE(b, L)^k` to `CE(b, L)^{k_dec}`. -/
+/-- **Perfect completeness of `Π_SuperNeo`** (step toward [NguyenSetty2026], Section 2.4 Theorem 3,
+p. 17; global parameters Section 7.2 Definition 22, p. 29): for any modulus `q`, finite field `K`,
+base `b ≥ 1`, `d > 0`, and `StrongSamplingSet q d C_set T` satisfying
+`(K + k) * T * (b - 1) < b ^ k_dec`, `superNeoInteractiveReduction` is perfectly complete (`0`
+error) from `CCS(b, L)^K × CE(b, L)^k` to `CE(b, L)^{k_dec}`. -/
 theorem superNeoInteractiveReduction_complete
     {q s nR_in nR_wit d t K_inst k_inst k_dec T b : ℕ}
     {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
@@ -180,9 +193,10 @@ theorem superNeoInteractiveReduction_complete
     (piCCSRetryAdv (B' := q / 2 + 1) S b (ajtaiCommitLin A) u N)
 
 /-- **Explicit-extractor and collision-finder bound for `Π_RLC ∘ Π_CCS`** (step toward
-[NguyenSetty2026], Section 7.2 Lemma 1, pp. 16, 29): composes `piCCS_strongExtract_bound`,
+[NguyenSetty2026], Section 2.4 Lemma 1, p. 17): composes `piCCS_strongExtract_bound`,
 `piRLC_extract_bound`, and `piRLC_uniqueness_le_collisionFinder` via `strong_weak_composition_fin`
-for any fixed matrix `A` and finite retry budget `N ≥ 1`. -/
+for any fixed matrix `A` and finite retry budget `N ≥ 1` (with `+ 1 / N` tail from the finite-`N`
+truncation of Appendix B.2's unbounded EPT uniqueness loop). -/
 theorem piRLC_comp_piCCS_extract_bound
     {In St₂ : Type} {q s κ nR_in nR_wit d t K_inst k_inst T B : ℕ} [Fact (Nat.Prime q)]
     {K : Type} [Field K] [Fintype K] [DecidableEq K] [Algebra (ZMod q) K]
@@ -416,7 +430,7 @@ private noncomputable def superNeoSplitE3
     | some st₃ => piDECStageExtractor (nR_wit := nR_wit) b u₃ (superNeoPiDECEval st₃)
 
 /-- **Explicit witness extractor for `superNeoInteractiveReduction.verifier`** given any interactive
-prover `P` on `superNeoSpec` ([NguyenSetty2026], Section 7.2, p. 29). -/
+prover `P` on `superNeoSpec` (step toward [NguyenSetty2026], Section 2.4 Theorem 3, p. 17). -/
 @[expose] noncomputable def superNeoExtractor
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec T : ℕ}
     {K : Type} [Field K] [Fintype K] [DecidableEq K] [Algebra (ZMod q) K]
@@ -516,11 +530,12 @@ private theorem superNeoVerifier_execute_prob_eq_seqRun
     by_cases hacc : piDECAccepts (q := q) (d := d) b u₃ msg <;> simp [u₃, hacc]
 
 /-- **End-to-end explicit-extractor and collision-finder bound for `superNeoInteractiveReduction`**
-(step toward [NguyenSetty2026], Section 7.2 Theorem 3, pp. 16, 29): for any interactive prover `P`
+(step toward [NguyenSetty2026], Section 2.4 Theorem 3, p. 17): for any interactive prover `P`
 interacting directly with `superNeoInteractiveReduction.verifier`, any fixed Ajtai matrix `A`, any
 `b ≥ 1`, and any finite retry budget `N ≥ 1`, the probability that the verifier outputs valid
 `CE(b, L)^{k_dec}` instances is bounded by the extraction probability of `superNeoExtractor` plus
-`piCCSError + (K + k) / |C_set| + 1 / N` plus the probability that the `(N + 1)`-query
+`piCCSError + (K + k) / |C_set| + 1 / N` (where `+ 1 / N` comes from truncating Appendix B.2's
+unbounded EPT loop to `N` retries) plus the probability that the `(N + 1)`-query
 `superNeoCollisionFinder` outputs a `ModuleSIS.IsSolution` at norm `4 * T * (2 * b ^ k_dec - 1)`. -/
 theorem superNeo_verifier_extract_bound
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec T b : ℕ} [Fact (Nat.Prime q)]
@@ -601,7 +616,8 @@ abbrev CEInstanceAt (q : ℕ) (C K : Type*) [CommRing K] (s nR_in d t : ℕ) (r 
 
 /-- **SuperNeo two-to-one evaluation folding scheme** on canonical
 `Cslib.Crypto.Protocols.ZK.FoldingScheme`: folds two `CEInstanceAt`s sharing point `r` with
-public-coin challenge `c ∈ C_set` into `u₁ + c • u₂` over `CERel S (q / 2 + 1) L`. -/
+public-coin challenge `c ∈ C_set` into `u₁ + c • u₂` over `CERel S (q / 2 + 1) L` (using the
+unconstrained norm bound `q / 2 + 1`, weaker than norm-bounded folding). -/
 @[expose] def superNeoEvalFoldingScheme {q s nR_in nR_wit d t : ℕ} {C K : Type} [AddCommGroup C]
     [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
@@ -784,7 +800,8 @@ theorem superNeoEvalFoldingScheme_soundness {q s nR_in nR_wit d t T : ℕ} [NeZe
   simpa [Fintype.card_coe] using hs
 
 /-- Neo SIMD linear evaluation map `w ↦ ∑_x eq(r, x) · (M_x · w)` over `Negacyclic (ZMod q) d`
-([NguyenSetty2026], Section 2.2, p. 14). -/
+specialized to base-field evaluation points `r : Fin s → ZMod q` (whereas [NguyenSetty2026],
+Section 2.2, p. 14 evaluates over extension-field points `r ∈ K^{log m}` into `R_K`). -/
 @[expose] def neoSIMDEval {q s n d : ℕ} (M : (Fin s → Bool) → Fin n → ZMod q) (r : Fin s → ZMod q)
     (w : Fin n → Negacyclic (ZMod q) d) : Negacyclic (ZMod q) d :=
   ∑ x : Fin s → Bool,
@@ -811,16 +828,16 @@ theorem neoSIMDEval_smul {q s n d : ℕ} (M : (Fin s → Bool) → Fin n → ZMo
   refine Finset.sum_congr rfl fun x _ => ?_
   refine Finset.sum_congr rfl fun j _ => by ring
 
-/-- Committed Neo SIMD evaluation instance at point `r : Fin s → ZMod q` ([NguyenSetty2026],
-Section 2.2, p. 14). -/
+/-- Committed Neo SIMD evaluation instance at base-field point `r : Fin s → ZMod q` without a norm
+bound (specialized from [NguyenSetty2026], Section 2.2, p. 14). -/
 @[ext] structure NeoSIMDInstance (q d t : ℕ) (C : Type*) where
   /-- Ring-module commitment `L(w)`. -/
   comm : C
   /-- Claimed matrix-vector multilinear evaluations over `Negacyclic (ZMod q) d`. -/
   eval : Fin t → Negacyclic (ZMod q) d
 
-/-- Neo SIMD committed evaluation relation: `u.comm = L w` and
-`u.eval j = neoSIMDEval (M j) r w`. -/
+/-- Neo SIMD committed evaluation relation (specialized to base-field `r : Fin s → ZMod q` with no
+witness norm bound): `u.comm = L w` and `u.eval j = neoSIMDEval (M j) r w`. -/
 @[expose] def NeoSIMDRel {q s n d t : ℕ} {C : Type*} [AddCommGroup C]
     [Module (Negacyclic (ZMod q) d) C]
     (M : Fin t → (Fin s → Bool) → Fin n → ZMod q) (r : Fin s → ZMod q)
@@ -843,8 +860,9 @@ theorem neoSIMDRel_neoEmbed {q s n d t : ℕ} {C : Type*} [AddCommGroup C]
         MvPolynomial.eval r (multilinearExtension (ccsMatVec (M j) (zs ℓ))) :=
   ⟨⟨rfl, fun _ => rfl⟩, fun j ℓ => neoEmbed_evalMLE_coeff (M j) zs r ℓ⟩
 
-/-- **Neo SIMD two-to-one folding scheme** on canonical `Cslib.Crypto.Protocols.ZK.FoldingScheme`
-([NguyenSetty2026], Section 2.2, p. 14). -/
+/-- **Neo SIMD two-to-one folding scheme** on canonical `Cslib.Crypto.Protocols.ZK.FoldingScheme`,
+specialized from [NguyenSetty2026], Section 2.2 (p. 14) to base-field evaluation points
+`r : Fin s → ZMod q` over `Negacyclic (ZMod q) d` with no witness norm bound. -/
 @[expose] def neoSIMDFoldingScheme {q s n d t : ℕ} {C : Type} [AddCommGroup C]
     [Module (Negacyclic (ZMod q) d) C]
     (M : Fin t → (Fin s → Bool) → Fin n → ZMod q) (r : Fin s → ZMod q)

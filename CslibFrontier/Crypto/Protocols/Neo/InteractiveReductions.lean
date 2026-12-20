@@ -27,7 +27,7 @@ coordinate-wise extractor used as building blocks toward Nguyen & Setty (CRYPTO 
 ## Scope
 
 1. **Finite-query oracle trees and explicit-extractor composition (steps toward Section 4 Lemma 4,
-   Section 6 Definitions 16–18 & Theorem 12, and Appendices B.1–B.2, pp. 21, 27–28, 40–48)**:
+   Section 6 Definitions 16–18 & Theorem 12, and Appendices B.1–B.2, pp. 22, 27–28, 40–48)**:
    models adaptive randomized oracle adversaries via finite `OracleTree`s with explicit query
    bounds (`OracleTree.QueryBounded`) and exact `PMF` history/certificate semantics
    (`OracleTree.evalHist`, `OracleTree.evalCert`). All extraction bounds are stated directly on
@@ -35,10 +35,11 @@ coordinate-wise extractor used as building blocks toward Nguyen & Setty (CRYPTO 
    plain soundness) and **explicit** finite retry budgets `N ≥ 1` (`retryUniquenessTree N`,
    certified `QueryBounded (N + 1)` via `retryUniquenessTree_queryBounded`). Proves sequential
    composition (`extract_seq_comp`), explicit-extractor strong–weak composition
-   (`strong_weak_composition_fin`), and the Appendix B.2 finite-retry uniqueness reduction
-   (`retryUniqueness_bound_fin`) with additive `1 / N` tail.
+   (`strong_weak_composition_fin`), and a finite-`N` truncation (`retryUniqueness_bound_fin`, with
+   additive `1 / N` tail) of Appendix B.2's unbounded-until-success EPT uniqueness loop
+   (`S_uniq`, pp. 46–48).
 2. **Special sets `SS(C, ℓ)` and Coordinate-Wise Extraction (step toward Section 4 Definition 12
-   and Theorem 7, pp. 21–22)**:
+   and Theorem 7, p. 22)**:
    defines coordinate-differing challenge tuples (`DiffersAt`, `IsSpecialSet`), constructs the
    idealized conditional coordinate-wise extractor `coordWiseExtractor` via `PMF.filter` and
    `Cslib.Probability.PMF.piFin` over any finite nonempty challenge set `C`, and proves
@@ -269,7 +270,7 @@ theorem validProb_seqRun_le_extractOracle {In U₂ St₂ U₃ W₂ W₃ : Type*}
           congrArg (inDist x * ·) (by rw [PMF.toOuterMeasure_map_apply]; rfl)
 
 /-- **Sequential composition of explicit-extractor bounds** (step toward [NguyenSetty2026],
-Section 4 Lemma 4, p. 21): composing an explicit stage-2 extractor `E₂` (error `ε₂`) with an
+Section 4 Lemma 4, p. 22): composing an explicit stage-2 extractor `E₂` (error `ε₂`) with an
 explicit stage-1 extractor `E₁` (error `ε₁`) yields `validProb ≤ extractProb E₁ + (ε₁ + ε₂)`. -/
 theorem extract_seq_comp {In U₂ St₂ U₃ W₁ W₂ W₃ : Type*} (inDist : PMF In)
     (rel₁ : In → W₁ → Prop) (rel₂ : In → U₂ → W₂ → Prop) (rel₃ : In → U₃ → W₃ → Prop)
@@ -341,9 +342,10 @@ private theorem retryStep_queryBounded {α : Type*} (P : α → Bool) :
     · exact .pure _
     · exact retryStep_queryBounded P (idx + 1) n
 
-/-- Finite-retry uniqueness adversary `S_uniq^{(N)}` ([NguyenSetty2026], Appendix B.2, p. 46):
-draws `a₁ ← O` (index `0`); if `E a₁` holds, retries `O` up to `N` times until `P a₂` holds and
-selects the call-index pair `(0, k)`. -/
+/-- Finite-`N` truncation of the unbounded-until-success EPT uniqueness adversary `S_uniq` from
+[NguyenSetty2026], Appendix B.2 (pp. 46–48): draws `a₁ ← O` (index `0`); if `E a₁` holds, retries
+`O` up to `N` times (rather than unboundedly until success) until `P a₂` holds and selects the
+call-index pair `(0, k)`. -/
 def retryUniquenessTree {α : Type*} (N : ℕ) (P E : α → Bool) :
     OracleTree α (Option (ℕ × ℕ)) :=
   .query fun a₁ => if E a₁ then retryStep P 1 N else .pure none
@@ -524,11 +526,14 @@ private theorem retryUniqueness_pointwise {U W : Type*} (O : PMF (Option U × Op
   nlinarith [mul_neg_geom_sum (1 - p) N, mul_le_mul_of_nonneg_right ha_le_p hg0,
     pow_nonneg (show 0 ≤ 1 - p by linarith) N, ENNReal.toReal_nonneg (a := ε_test)]
 
-/-- **Appendix B.2 Finite-Retry Uniqueness Bound** ([NguyenSetty2026], Appendix B.2, pp. 46–48):
+/-- **Finite-retry uniqueness bound** (finite-`N` truncation of [NguyenSetty2026], Appendix B.2,
+pp. 46–48, where the paper's unbounded-until-success EPT loop `S_uniq` incurs zero truncation tail):
 for any oracle `O : In → PMF (Option U × Option W)` and any finite retry cap `N ≥ 1`, if every
 erroneous execution `a₁` (`Err x a₁ = true`, with `Err ⊆ Succ` and `a₁.2.isSome`) has pairwise
 agreement probability `≤ ε_test`, then `Pr[Err] ≤ ε_test + 1 / N + Pr[retryUniquenessTree N breaks
-uniqueness]`, where `retryUniquenessTree N` makes at most `N + 1` queries. -/
+uniqueness]`, where `retryUniquenessTree N` makes at most `N + 1` queries and the additive `1 / N`
+tail is introduced by the finite-`N` cutoff (`1 / poly(λ)` rather than `negl(λ)` for polynomial
+`N`). -/
 theorem retryUniqueness_bound_fin {In U W : Type*} (inDist : PMF In)
     (O : In → PMF (Option U × Option W))
     (Succ Err : In → (Option U × Option W) → Bool)
