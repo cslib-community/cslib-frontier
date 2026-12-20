@@ -18,7 +18,7 @@ register_result "odonnell-standard-fourier-expansions" where
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 1.1(a), (b), (d)–(f), (h)–(n), (p)",
-      locator := "arXiv:2105.10386v1, §1.7, printed pp. 33–35" }
+      locator := "arXiv:2105.10386v1, §1.7, printed pp. 33–34" }
   ]
   theorems := [
     Cslib.BitString.fourierCoeff_signVal_decide_forall,
@@ -43,13 +43,15 @@ register_result "odonnell-standard-fourier-expansions" where
     Cslib.BitString.abs_fourierCoeff_signVal_completeQuadratic_odd
   ]
   scope := "Covers all remaining subparts of Exercise 1.1 alongside the existing point indicator \
-    (c, Fourier.lean), inner product mod 2 (g, InnerProduct.lean), and odd majority (o, \
-    MajorityFourier.lean): general n-bit AND/OR (and threshold n n / threshold n 1 specializing \
-    to min₂, min₃, max₃), point and edge densities, coordinatewise product densities \
-    2^|ι| * meanWeight μ with mean ρ, Equ_n (whose Fin 3 instance is mod₃) and NAE_n, concrete \
-    3-/4-/6-bit functions Sel, OXR, Sort₄, and Kushilevitz's hemi-icosahedron HI (including \
-    well-definedness mod 3), and the complete quadratic function CQ_n (bent for even n = 2m, \
-    half-support 2^(-m) for odd n = 2m + 1)."
+    (c, Fourier.lean), point-density formula fourierCoeff_density_pure (d, Density.lean, \
+    odonnell-point-density-fourier), inner product mod 2 (g, InnerProduct.lean), and odd majority \
+    (o, MajorityFourier.lean): general n-bit AND/OR (and threshold n n / threshold n 1 \
+    specializing to min₂, min₃, max₃), the Foundations subset-density counterpart \
+    fourierCoeff_uniformDensity_singleton for (d) and edge densities for (e), coordinatewise \
+    product densities 2^|ι| * meanWeight μ with mean ρ, Equ_n (whose Fin 3 instance is mod₃) and \
+    NAE_n, concrete 3-/4-/6-bit functions Sel, OXR, Sort₄, and Kushilevitz's hemi-icosahedron HI \
+    (including well-definedness mod 3), and the complete quadratic function CQ_n (bent for even \
+    n = 2m, half-support 2^(-m) for odd n = 2m + 1)."
 
 register_result "odonnell-standard-fourier-degrees" where
   title := "Exact real Fourier degree classification of Exercise 1.1 functions"

@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
-public import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
+public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Basic.Complex.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
+import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
+import CslibFrontier.Foundations.Data.Finset.OffDiag
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
@@ -83,7 +86,8 @@ Fourier degree classification of [O'Donnell, Exercise 1.10(c)][ODonnell2014]:
 * `Cslib.BitString.equ_fin3_eq_mod3`, `Cslib.BitString.fourierCoeff_bitVal_equ`,
   `Cslib.BitString.fourierCoeff_bitVal_nae`, `Cslib.BitString.totalDegree_bitVal_equ`,
   `Cslib.BitString.totalDegree_bitVal_nae`
-* `Cslib.BitString.card_pairs_true_eq`, `Cslib.BitString.fourierCoeff_signVal_completeQuadratic`,
+* `Cslib.BitString.completeQuadratic_eq_decide_odd_card_pairs`,
+  `Cslib.BitString.fourierCoeff_signVal_completeQuadratic`,
   `Cslib.BitString.abs_fourierCoeff_signVal_completeQuadratic_even`,
   `Cslib.BitString.fourierCoeff_signVal_completeQuadratic_odd_eq_zero`,
   `Cslib.BitString.abs_fourierCoeff_signVal_completeQuadratic_odd`,
@@ -129,6 +133,12 @@ private theorem totalDegree_eq_of_fourierCoeff {ι : Type*} [Fintype ι] [Decida
   rcases hge with rfl | ⟨S, hS, hne⟩
   · exact Nat.zero_le _
   · exact hS ▸ card_le_totalDegree_of_fourierCoeff_ne_zero hne
+
+private theorem totalDegree_eq_card_of_fourierCoeff_univ_ne_zero {ι : Type*} [Fintype ι]
+    [DecidableEq ι] {g : (ι → Bool) → ℝ} (h : fourierCoeff g univ ≠ 0) :
+    totalDegree g = Fintype.card ι :=
+  totalDegree_eq_of_fourierCoeff g (Fintype.card ι)
+    (fun S hS => absurd (card_le_univ S) (not_le_of_gt hS)) (Or.inr ⟨univ, card_univ, h⟩)
 
 /-! ### General `n`-bit AND / OR (Exercise 1.1(a), (b)) -/
 
@@ -200,34 +210,27 @@ theorem fourierCoeff_signVal_threshold_one_right (n : ℕ) (S : Finset (Fin n)) 
 theorem totalDegree_signVal_decide_forall :
     totalDegree (fun x : ι → Bool => signVal (decide (∀ i, x i = true))) = Fintype.card ι := by
   classical
-  refine totalDegree_eq_of_fourierCoeff _ (Fintype.card ι)
-    (fun S hS => absurd (card_le_univ S) (not_le_of_gt hS)) ?_
-  by_cases h0 : Fintype.card ι = 0
-  · exact Or.inl h0
-  · refine Or.inr ⟨univ, card_univ, ?_⟩
-    have hne : (univ : Finset ι) ≠ ∅ := by
-      rw [ne_empty_iff_nonempty, ← card_pos, card_univ]
-      omega
-    rw [fourierCoeff_signVal_decide_forall]
-    simp only [hne, ↓reduceIte, zero_sub]
-    have h2 : (2 : ℝ) ^ Fintype.card ι ≠ 0 := by positivity
-    simp [h2]
+  refine totalDegree_eq_card_of_fourierCoeff_univ_ne_zero ?_
+  rw [fourierCoeff_signVal_decide_forall]
+  by_cases h0 : (univ : Finset ι) = ∅
+  · have hc : Fintype.card ι = 0 := by rw [← card_univ, h0, card_empty]
+    simp [h0, hc]
+    norm_num
+  · have h2 : (2 : ℝ) ^ Fintype.card ι ≠ 0 := by positivity
+    simp [h0, h2]
 
 /-- `n`-ary logical OR (`min_n`) has full Fourier degree `|ι|`
 [O'Donnell, Exercise 1.10(c)][ODonnell2014]. -/
 theorem totalDegree_signVal_decide_exists :
     totalDegree (fun x : ι → Bool => signVal (decide (∃ i, x i = true))) = Fintype.card ι := by
   classical
-  refine totalDegree_eq_of_fourierCoeff _ (Fintype.card ι)
-    (fun S hS => absurd (card_le_univ S) (not_le_of_gt hS)) ?_
-  by_cases h0 : Fintype.card ι = 0
-  · exact Or.inl h0
-  · refine Or.inr ⟨univ, card_univ, ?_⟩
-    have hne : (univ : Finset ι) ≠ ∅ := by
-      rw [ne_empty_iff_nonempty, ← card_pos, card_univ]
-      omega
-    rw [fourierCoeff_signVal_decide_exists]
-    simp only [hne, ↓reduceIte, sub_zero]
+  refine totalDegree_eq_card_of_fourierCoeff_univ_ne_zero ?_
+  rw [fourierCoeff_signVal_decide_exists]
+  by_cases h0 : (univ : Finset ι) = ∅
+  · have hc : Fintype.card ι = 0 := by rw [← card_univ, h0, card_empty]
+    simp [h0, hc]
+    norm_num
+  · simp only [h0, ↓reduceIte, sub_zero]
     positivity
 
 end AllAny
@@ -263,21 +266,12 @@ theorem fourierCoeff_uniformDensity_edge (a : ι → Bool) (i : ι) (S : Finset 
         ring
       · simp [hxa, hxb]
   have hchib : chi ℝ S b = (if i ∈ S then (-1 : ℝ) else 1) * chi ℝ S a := by
-    simp only [chi_eq_prod_signVal]
     by_cases hi : i ∈ S
-    · simp only [hi, ↓reduceIte]
-      rw [← mul_prod_erase _ _ hi, ← mul_prod_erase _ _ hi]
-      have hprod : ∏ j ∈ S.erase i, signVal (b j) = ∏ j ∈ S.erase i, signVal (a j) :=
-        prod_congr rfl fun j hj => by simp [b, (mem_erase.mp hj).1]
-      have hbi : signVal (b i) = -signVal (a i) := by
-        simp only [b, Function.update_self]
-        cases a i <;> simp [signVal]
-      rw [hprod, hbi]
-      ring
-    · simp only [hi, ↓reduceIte, one_mul]
-      exact prod_congr rfl fun j hj => by
-        have hji : j ≠ i := fun h => hi (h ▸ hj)
-        simp [b, hji]
+    · have ha : chi ℝ S a = (-1 : ℝ) ^ (a i).toNat * chi ℝ (S.erase i) a := by
+        simpa [Function.update_eq_self] using chi_update_of_mem (R := ℝ) hi a (a i)
+      simp only [hi, ↓reduceIte, b, chi_update_of_mem hi, ha]
+      cases a i <;> simp
+    · simp [hi, b, chi_update_of_notMem hi]
   have hpow : (2 : ℝ) ^ Fintype.card ι ≠ 0 := by positivity
   rw [hfun, fourierCoeff_const_mul, fourierCoeff_add, fourierCoeff_ite_eq, fourierCoeff_ite_eq,
     hchib]
@@ -569,84 +563,34 @@ theorem completeQuadratic_apply (n : ℕ) (x : BitString n) :
       decide (Odd (#{i : Fin n | x i = true} * (#{i : Fin n | x i = true} - 1) / 2)) := by
   rfl
 
-/-- `#{i | x i = true} * (#{i | x i = true} - 1) / 2` counts ordered pairs `i < j` with
-`x i = true ∧ x j = true`. -/
-theorem card_pairs_true_eq (n : ℕ) (x : BitString n) :
-    #{p : Fin n × Fin n | p.1 < p.2 ∧ x p.1 = true ∧ x p.2 = true} =
-      #{i : Fin n | x i = true} * (#{i : Fin n | x i = true} - 1) / 2 := by
+/-- `completeQuadratic n x` equals the parity of ordered pairs `i < j` with
+`x i = true ∧ x j = true` [O'Donnell, Exercise 1.1(p)][ODonnell2014]. -/
+theorem completeQuadratic_eq_decide_odd_card_pairs (n : ℕ) (x : BitString n) :
+    completeQuadratic n x =
+      decide (Odd #{p : Fin n × Fin n | p.1 < p.2 ∧ x p.1 = true ∧ x p.2 = true}) := by
   set A := univ.filter fun i : Fin n => x i = true
-  have h1 : #{p : Fin n × Fin n | p.1 < p.2 ∧ x p.1 = true ∧ x p.2 = true} =
-      #(A.offDiag.filter fun p => p.1 < p.2) := by
+  have hcard : #{p : Fin n × Fin n | p.1 < p.2 ∧ x p.1 = true ∧ x p.2 = true} = (#A).choose 2 := by
+    rw [← Finset.card_offDiag_filter_lt A id (Set.injOn_id _)]
     congr 1
     ext ⟨i, j⟩
-    simp only [mem_filter, mem_univ, true_and, mem_offDiag, A]
+    simp only [mem_filter, mem_univ, true_and, mem_offDiag, id_eq, A]
     exact ⟨fun ⟨hlt, hi, hj⟩ => ⟨⟨hi, hj, hlt.ne⟩, hlt⟩, fun ⟨⟨hi, hj, _⟩, hlt⟩ => ⟨hlt, hi, hj⟩⟩
-  have h2 : 2 * #(A.offDiag.filter fun p => p.1 < p.2) = #A.offDiag := by
-    have hdisj : Disjoint (A.offDiag.filter fun p => p.1 < p.2)
-        (A.offDiag.filter fun p => p.2 < p.1) := by
-      rw [disjoint_left]
-      intro p hp1 hp2
-      exact lt_asymm (mem_filter.mp hp1).2 (mem_filter.mp hp2).2
-    have hunion : (A.offDiag.filter fun p => p.1 < p.2) ∪
-        (A.offDiag.filter fun p => p.2 < p.1) = A.offDiag := by
-      ext ⟨i, j⟩
-      simp only [mem_union, mem_filter, mem_offDiag]
-      constructor
-      · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
-      · intro ⟨hi, hj, hne⟩
-        rcases lt_or_gt_of_ne hne with h | h
-        · exact Or.inl ⟨⟨hi, hj, hne⟩, h⟩
-        · exact Or.inr ⟨⟨hi, hj, hne⟩, h⟩
-    have hswap : #(A.offDiag.filter fun p => p.2 < p.1) =
-        #(A.offDiag.filter fun p => p.1 < p.2) := by
-      refine card_bij (fun p _ => p.swap) ?_ ?_ ?_
-      · intro ⟨i, j⟩ h
-        simp only [mem_filter, mem_offDiag, Prod.swap_prod_mk] at h ⊢
-        exact ⟨⟨h.1.2.1, h.1.1, h.1.2.2.symm⟩, h.2⟩
-      · intro p₁ _ p₂ _ h
-        exact Prod.swap_inj.mp h
-      · intro ⟨i, j⟩ h
-        refine ⟨(j, i), ?_, rfl⟩
-        simp only [mem_filter, mem_offDiag] at h ⊢
-        exact ⟨⟨h.1.2.1, h.1.1, h.1.2.2.symm⟩, h.2⟩
-    have hcard := card_union_of_disjoint hdisj
-    rw [hunion, hswap] at hcard
-    omega
-  rw [← h1] at h2
-  rw [Finset.offDiag_card] at h2
-  have hsq : #A * #A - #A = #A * (#A - 1) := by
-    rw [Nat.mul_sub_left_distrib, mul_one]
-  omega
+  rw [completeQuadratic_apply, hcard, Nat.choose_two_right]
 
 private theorem odd_choose2_iff (k : ℕ) : Odd (k * (k - 1) / 2) ↔ k % 4 = 2 ∨ k % 4 = 3 := by
-  rw [Nat.odd_iff]
-  rcases k with _ | k
-  · simp
-  · set q := (k + 1) / 4
-    set r := (k + 1) % 4
-    have hqr : k + 1 = 4 * q + r := (Nat.div_add_mod (k + 1) 4).symm
-    have hrlt : r < 4 := Nat.mod_lt (k + 1) (by omega)
-    interval_cases r
-    · have hk : k + 1 = 4 * q := by omega
-      have hmul : (4 * q) * (4 * q - 1) = 2 * (2 * (q * (4 * q - 1))) := by ring
-      rw [hk, hmul, Nat.mul_div_cancel_left _ (by omega)]
-      omega
-    · have hk : k + 1 = 4 * q + 1 := by omega
-      have hmul : (4 * q + 1) * (4 * q) = 2 * (2 * ((4 * q + 1) * q)) := by ring
-      rw [hk, Nat.add_sub_cancel, hmul, Nat.mul_div_cancel_left _ (by omega)]
-      omega
-    · have hk : k + 1 = 4 * q + 2 := by omega
-      have hsub : 4 * q + 2 - 1 = 4 * q + 1 := by omega
-      have hmul : (4 * q + 2) * (4 * q + 1) = 2 * ((2 * q + 1) * (4 * q + 1)) := by ring
-      rw [hk, hsub, hmul, Nat.mul_div_cancel_left _ (by omega)]
-      have : (2 * q + 1) * (4 * q + 1) = 2 * (4 * q * q + 3 * q) + 1 := by ring
-      omega
-    · have hk : k + 1 = 4 * q + 3 := by omega
-      have hsub : 4 * q + 3 - 1 = 4 * q + 2 := by omega
-      have hmul : (4 * q + 3) * (4 * q + 2) = 2 * ((4 * q + 3) * (2 * q + 1)) := by ring
-      rw [hk, hsub, hmul, Nat.mul_div_cancel_left _ (by omega)]
-      have : (4 * q + 3) * (2 * q + 1) = 2 * (4 * q * q + 5 * q + 1) + 1 := by ring
-      omega
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    by_cases hk : k < 4
+    · interval_cases k <;> decide
+    · obtain ⟨m, rfl⟩ : ∃ m, k = m + 4 := ⟨k - 4, by omega⟩
+      have hmul : (m + 4) * (m + 4 - 1) = m * (m - 1) + 2 * (2 * (2 * m + 3)) := by
+        rcases m with _ | m
+        · rfl
+        · change (m + 5) * (m + 4) = (m + 1) * m + 2 * (2 * (2 * (m + 1) + 3))
+          ring
+      rw [hmul, Nat.add_mul_div_left _ _ (by norm_num), Nat.odd_add,
+        iff_true_intro (even_two_mul _), iff_true, Nat.add_mod_right]
+      exact ih m (by omega)
 
 private theorem signVal_completeQuadratic_eq_re (n : ℕ) (x : BitString n) :
     signVal (completeQuadratic n x) =
@@ -663,21 +607,10 @@ private theorem signVal_completeQuadratic_eq_re (n : ℕ) (x : BitString n) :
         apply Complex.ext <;> norm_num
     simp_rw [hterm]
     rw [prod_ite, prod_const, prod_const_one, mul_one]
-  rw [hprod, completeQuadratic_apply]
-  have hre (k : ℕ) : ((1 - Complex.I) * Complex.I ^ k).re =
-      if Odd (k * (k - 1) / 2) then -1 else 1 := by
-    have hI4 : (Complex.I : ℂ) ^ 4 = 1 := by
-      rw [show (4 : ℕ) = 2 * 2 by rfl, pow_mul, Complex.I_sq]
-      norm_num
-    have hpow : (Complex.I : ℂ) ^ k = Complex.I ^ (k % 4) := by
-      conv_lhs => rw [← Nat.div_add_mod k 4, pow_add, pow_mul, hI4, one_pow, one_mul]
-    simp only [hpow, odd_choose2_iff]
-    have hlt := Nat.mod_lt k (by omega : 0 < 4)
-    interval_cases (k % 4) <;> simp [pow_succ]
-  rw [hre w]
-  by_cases h : Odd (w * (w - 1) / 2)
-  · simp [w, h, signVal]
-  · simp [w, h, signVal]
+  rw [hprod, completeQuadratic_apply, Complex.I_pow_eq_pow_mod]
+  simp only [odd_choose2_iff]
+  have hlt := Nat.mod_lt w (by omega : 0 < 4)
+  interval_cases (w % 4) <;> simp [signVal, pow_succ]
 
 /-- **Exact Fourier coefficients of `CQ_n`** [O'Donnell, Exercise 1.1(p)][ODonnell2014]:
 `CQ_n^(S) = Re((1 - i) (1 + i)^{n - |S|} (1 - i)^{|S|}) / 2^n`. -/
@@ -732,12 +665,7 @@ private theorem complex_one_sub_I_sq : (1 - Complex.I) ^ 2 = -2 * Complex.I := b
 
 private theorem re_one_sub_I_mul_I_pow_sq (r : ℕ) :
     (((1 - Complex.I) * Complex.I ^ r).re) ^ 2 = 1 := by
-  have hI4 : (Complex.I : ℂ) ^ 4 = 1 := by
-    rw [show (4 : ℕ) = 2 * 2 by rfl, pow_mul, Complex.I_sq]
-    norm_num
-  have hpow : (Complex.I : ℂ) ^ r = Complex.I ^ (r % 4) := by
-    conv_lhs => rw [← Nat.div_add_mod r 4, pow_add, pow_mul, hI4, one_pow, one_mul]
-  rw [hpow]
+  rw [Complex.I_pow_eq_pow_mod]
   have hlt := Nat.mod_lt r (by omega : 0 < 4)
   interval_cases (r % 4) <;> simp [pow_succ]
 
