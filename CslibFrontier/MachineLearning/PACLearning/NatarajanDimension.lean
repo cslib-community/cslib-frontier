@@ -10,7 +10,6 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.Set.Card
-import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.SumRing

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.PackedNegations
 public import CslibFrontier.Computability.Circuit.Clique
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Ring
 
 /-!

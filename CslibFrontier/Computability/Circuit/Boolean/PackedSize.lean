@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.PackedNegations
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Filter.AtTopBot.Defs
-import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!

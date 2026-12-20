@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Tactic.Ring
 
 /-!
