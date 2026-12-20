@@ -347,7 +347,8 @@ private theorem getD_decodeAdviceList_subcubeAdviceCode {L r K m k : ℕ} (hL : 
     (hm : m ≤ 2 ^ L) (hk : k ≤ K) (ρ : List (Option Bool)) (hρ : ρ.length = m) (seed : List Bool) :
     let lay := sampledLayer (embedFin hL hm) (dyadicSelBin hL) polynomialHash
       (seedToCoeffs hL r seed)
-    let fw (t : ℕ) : ℕ := #{i ∈ lay t | PartialAssignment.ofList (m := m) ρ i = some true}
+    let fw (t : ℕ) : ℕ :=
+      #{i ∈ lay t | PartialAssignment.ofOptionList (m := m) ρ i = some true}
     (decodeAdviceList m (subcubeAdviceCode L r K (fieldTable L) ρ seed)).getD k 0 =
       if k < K then (fw k : ℤ) - 2 * (fw (k + 1) : ℤ) else (fw K : ℤ) := by
   subst hρ
@@ -399,16 +400,17 @@ the fraction of seeds on which some coordinate `s ≤ m` of `listApproxPolyFor` 
 `(K + 1) · r · (r² max(|free ρ|, 1) / (w/3)²)^r`. -/
 theorem dens_listApproxPolyFor_ne_le {L r K m : ℕ} (hL : L ≠ 0) (hKL : K ≤ L) (hr : 1 ≤ r)
     (hm : m ≤ 2 ^ L) (ρ : List (Option Bool)) (hρ : ρ.length = m) (x : BitString m)
-    (hx : (PartialAssignment.ofList (m := m) ρ).Agrees x) (w : ℕ) (hw : 0 < w)
-    (hμ : (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
+    (hx : (PartialAssignment.ofOptionList (m := m) ρ).Agrees x) (w : ℕ) (hw : 0 < w)
+    (hμ : (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
     (((allMasks (2 * r * L)).countP fun seed =>
         decide (∃ s ≤ m, (layerPolyCoord (listApproxPolyFor L r K m w seed
           (subcubeAdviceCode L r K (fieldTable L) ρ seed)) s).eval x ≠
             decide (weight x = s))) : ℝ) / (2 ^ (2 * r * L) : ℝ) ≤
-      (K + 1) * (r * (r ^ 2 * max (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) 1 /
+      (K + 1) * (r * (r ^ 2 *
+        max (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) 1 /
         ((w : ℝ) / 3) ^ 2) ^ r) := by
   classical
-  set ρP := PartialAssignment.ofList (m := m) ρ
+  set ρP := PartialAssignment.ofOptionList (m := m) ρ
   set H := (polynomialHash : (Fin (2 * r) → BinaryField L) → BinaryField L → BinaryField L)
   set ι := embedFin hL hm
   set sel := dyadicSelBin hL
