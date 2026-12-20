@@ -210,30 +210,47 @@ theorem volumeExponent_eq_sSup_negPowerIntegral {K : E → ℝ} {w : E} {r : ℝ
     rintro _ ⟨s, ⟨hs, h⟩, rfl⟩
     exact le_volumeExponent_of_negPowerIntegral_ne_top hK hs h
 
-/-- The local form: `K ^ (-s)` is integrable near `w` for some `s > a`. -/
-theorem lt_learningCoeff_iff_negPowerIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
-    {K : E → ℝ} (hK : AEMeasurable K) {w : E} {a : ℝ} :
+/-- Measurability on a single neighborhood suffices. -/
+theorem lt_learningCoeff_iff_negPowerIntegral_of_local [IsLocallyFiniteMeasure (volume : Measure E)]
+    {K : E → ℝ} {w : E} {δ : ℝ} (hδ : 0 < δ)
+    (hK : AEMeasurable K (volume.restrict (Metric.ball w δ))) {a : ℝ} :
     (a : EReal) < learningCoeff K w ↔
       ∃ s : ℝ, a < s ∧ ∃ r : ℝ, 0 < r ∧ negPowerIntegral K w r s ≠ ⊤ := by
-  obtain ⟨δ, hδ, hfin⟩ := (volume.finiteAt_nhds w).exists_mem_basis Metric.nhds_basis_ball
+  obtain ⟨ρ, hρ, hfin⟩ := (volume.finiteAt_nhds w).exists_mem_basis Metric.nhds_basis_ball
+  have hm {u : ℝ} (hu : u ≤ δ) : AEMeasurable K (volume.restrict (Metric.ball w u)) :=
+    hK.mono_measure (Measure.restrict_mono (Metric.ball_subset_ball hu) le_rfl)
   constructor
   · intro h
     rw [← not_le, learningCoeff_le_iff] at h
     push Not at h
     obtain ⟨r, hr, hlt⟩ := h
-    have hf := (measure_mono (Metric.ball_subset_ball (min_le_right r δ) (x := w))).trans_lt hfin
-    have hlt' := hlt.trans_le (volumeExponent_anti K w (min_le_left r δ))
-    rw [volumeExponent_eq_sSup_negPowerIntegral hK.restrict hf.ne] at hlt'
+    let t := min (min r ρ) δ
+    have ht : 0 < t := lt_min (lt_min hr hρ) hδ
+    have htr : t ≤ r := (min_le_left _ δ).trans (min_le_left _ _)
+    have htρ : t ≤ ρ := (min_le_left _ δ).trans (min_le_right _ _)
+    have hf := (measure_mono (Metric.ball_subset_ball htρ (x := w))).trans_lt hfin
+    have hlt' := hlt.trans_le (volumeExponent_anti K w htr)
+    rw [volumeExponent_eq_sSup_negPowerIntegral (hm (min_le_right _ _)) hf.ne] at hlt'
     obtain ⟨_, ⟨s, ⟨_, hs⟩, rfl⟩, has⟩ := lt_sSup_iff.1 hlt'
-    exact ⟨s, EReal.coe_lt_coe_iff.1 has, min r δ, lt_min hr hδ, hs⟩
+    exact ⟨s, EReal.coe_lt_coe_iff.1 has, t, ht, hs⟩
   · rintro ⟨s, has, r, hr, hs⟩
     rcases le_total 0 s with h | h
-    · exact (EReal.coe_lt_coe_iff.2 has).trans_le
-        ((le_volumeExponent_of_negPowerIntegral_ne_top hK.restrict h hs).trans
-          (volumeExponent_le_learningCoeff K w hr))
+    · have hf : negPowerIntegral K w (min r δ) s ≠ ⊤ :=
+        ne_top_of_le_ne_top hs (lintegral_mono_set (Metric.ball_subset_ball (min_le_left r δ)))
+      exact (EReal.coe_lt_coe_iff.2 has).trans_le
+        ((le_volumeExponent_of_negPowerIntegral_ne_top (hm (min_le_right _ _)) h hf).trans
+          (volumeExponent_le_learningCoeff K w (lt_min hr hδ)))
     · refine (EReal.coe_lt_coe_iff.2 (has.trans_le h)).trans_le
-        (le_trans ?_ (volumeExponent_le_learningCoeff K w hδ))
-      apply le_volumeExponent_of_negPowerIntegral_ne_top hK.restrict le_rfl
-      simpa [negPowerIntegral_eq] using hfin.ne
+        (le_trans ?_ (volumeExponent_le_learningCoeff K w (lt_min hρ hδ)))
+      apply le_volumeExponent_of_negPowerIntegral_ne_top (hm (min_le_right _ _)) le_rfl
+      have hf := (measure_mono (Metric.ball_subset_ball (min_le_left ρ δ) (x := w))).trans_lt hfin
+      simpa [negPowerIntegral_eq] using hf.ne
+
+/-- The local form: `K ^ (-s)` is integrable near `w` for some `s > a`. -/
+theorem lt_learningCoeff_iff_negPowerIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
+    {K : E → ℝ} (hK : AEMeasurable K) {w : E} {a : ℝ} :
+    (a : EReal) < learningCoeff K w ↔
+      ∃ s : ℝ, a < s ∧ ∃ r : ℝ, 0 < r ∧ negPowerIntegral K w r s ≠ ⊤ :=
+  lt_learningCoeff_iff_negPowerIntegral_of_local zero_lt_one hK.restrict
 
 end Cslib.MachineLearning

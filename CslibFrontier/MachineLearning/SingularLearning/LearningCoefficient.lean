@@ -120,7 +120,7 @@ private theorem sublevelVolume_mono_of_subset {K K' : E → ℝ} {w w' : E} {r r
   measure_mono h
 
 /-- For `0 < ε < 1`, the ratio `log v / log ε` exceeds `a` exactly when `v < ε ^ a`. -/
-private theorem lt_log_div_log_iff {v : ℝ≥0∞} {ε a : ℝ} (h0 : 0 < ε) (h1 : ε < 1) :
+theorem lt_log_div_log_iff {v : ℝ≥0∞} {ε a : ℝ} (h0 : 0 < ε) (h1 : ε < 1) :
     (a : EReal) < v.log / (Real.log ε : EReal) ↔ v < ENNReal.ofReal (ε ^ a) := by
   have hlog : Real.log ε < 0 := Real.log_neg h0 h1
   have hlog' : (Real.log ε : EReal) < 0 := by exact_mod_cast hlog
