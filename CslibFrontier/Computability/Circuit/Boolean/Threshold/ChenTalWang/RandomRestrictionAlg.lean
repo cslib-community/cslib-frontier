@@ -66,7 +66,7 @@ these are internal pipeline helpers, not standalone registered cited endpoints:
 * `Cslib.Circuits.Boolean.ChenTalWang.thrSharpSAT_eq_thrCount`,
   `.computableInO_thrSharpSAT_box`
 * `Cslib.Circuits.Boolean.ChenTalWang.exists_good_kSubset_totalNonForced_le`
-* `Cslib.Circuits.Boolean.ChenTalWang.agrees_ofList_classifyColumn`,
+* `Cslib.Circuits.Boolean.ChenTalWang.agrees_ofOptionList_classifyColumn`,
   `.countP_badColumns_le`, `.computableInO_classifyAllColumns_box`
 
 ## References
@@ -1419,17 +1419,17 @@ theorem length_classifyAllColumns (n : ℕ) (I : List ℕ) (gs : List IntLTFCode
   simp [classifyAllColumns, length_allMasks]
 
 /-- Every completion `y` on live coordinates `I` produces a bottom-gate evaluation vector agreeing
-with `PartialAssignment.ofList (classifyColumn n I gs z)`. -/
-theorem agrees_ofList_classifyColumn {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
+with `PartialAssignment.ofOptionList (classifyColumn n I gs z)`. -/
+theorem agrees_ofOptionList_classifyColumn {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
     (hlt : ∀ i ∈ I, i < n) (gs : List IntLTFCode) (z : List Bool) (y : Fin I.length → Bool) :
     let m := (compIndices n I).length
     let zFn : Fin m → Bool := fun b => z.getD b.val false
-    (PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z)).Agrees
+    (PartialAssignment.ofOptionList (m := gs.length) (classifyColumn n I gs z)).Agrees
       (fun j : Fin gs.length => evalIntLTFCode n gs[j.val] (mergeAssign n I hnd hlt y zFn)) := by
   intro m zFn j b hjb
-  have hget : PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z) j =
+  have hget : PartialAssignment.ofOptionList (m := gs.length) (classifyColumn n I gs z) j =
       classifyGate n I gs[j.val] z := by
-    simp [PartialAssignment.ofList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
+    simp [PartialAssignment.ofOptionList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
   rw [hget] at hjb
   dsimp only [classifyGate] at hjb
   rw [evalIntLTFCodeBits_eq_of_length_le (weights_length_minLTFOnComp n I gs[j.val]).le,
@@ -1442,9 +1442,9 @@ theorem agrees_ofList_classifyColumn {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
     push Not at hnot
     exact Bool.eq_false_iff.mpr (hnot y)
 
-private theorem card_free_ofList_classifyColumn {n : ℕ} {I : List ℕ}
+private theorem card_free_ofOptionList_classifyColumn {n : ℕ} {I : List ℕ}
     (gs : List IntLTFCode) (z : List Bool) :
-    #(PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z)).free =
+    #(PartialAssignment.ofOptionList (m := gs.length) (classifyColumn n I gs z)).free =
       gs.countP fun L =>
         evalIntLTFCode (compIndices n I).length (maxLTFOnComp n I L)
           (fun b => z.getD b.val false) &&
@@ -1453,9 +1453,9 @@ private theorem card_free_ofList_classifyColumn {n : ℕ} {I : List ℕ}
   conv_rhs => rw [← List.ofFn_getElem (xs := gs), List.countP_ofFn]
   rw [PartialAssignment.free, Finset.card_filter, Finset.card_filter]
   refine Finset.sum_congr rfl fun j _ => ?_
-  have hget : PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z) j =
+  have hget : PartialAssignment.ofOptionList (m := gs.length) (classifyColumn n I gs z) j =
       classifyGate n I gs[j.val] z := by
-    simp [PartialAssignment.ofList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
+    simp [PartialAssignment.ofOptionList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
   rw [hget]
   simp only [classifyGate,
     evalIntLTFCodeBits_eq_of_length_le (weights_length_minLTFOnComp n I gs[j.val]).le,
@@ -1468,19 +1468,20 @@ private theorem card_free_ofList_classifyColumn {n : ℕ} {I : List ℕ}
 private theorem sum_card_free_classifyAllColumns_eq {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
     (hlt : ∀ i ∈ I, i < n) (gs : List IntLTFCode) :
     ((classifyAllColumns n I gs).map fun ρ =>
-        #(PartialAssignment.ofList (m := gs.length) ρ).free).sum =
+        #(PartialAssignment.ofOptionList (m := gs.length) ρ).free).sum =
       totalNonForcedCount n I gs := by
   have hm : n - I.length = (compIndices n I).length := (length_compIndices hnd hlt).1.symm
   rw [classifyAllColumns, List.map_map, hm,
     show ((allMasks (compIndices n I).length).map
-        ((fun ρ => #(PartialAssignment.ofList (m := gs.length) ρ).free) ∘ classifyColumn n I gs)) =
+        ((fun ρ => #(PartialAssignment.ofOptionList (m := gs.length) ρ).free) ∘
+          classifyColumn n I gs)) =
       (allMasks (compIndices n I).length).map fun z =>
         gs.countP fun L =>
           evalIntLTFCode (compIndices n I).length (maxLTFOnComp n I L)
             (fun b => z.getD b.val false) &&
           !evalIntLTFCode (compIndices n I).length (minLTFOnComp n I L)
             (fun b => z.getD b.val false) by
-      exact List.map_congr_left fun z _ => card_free_ofList_classifyColumn gs z]
+      exact List.map_congr_left fun z _ => card_free_ofOptionList_classifyColumn gs z]
   have hswap (zs : List (List Bool)) (ls : List IntLTFCode) (p : List Bool → IntLTFCode → Bool) :
       (zs.map fun z => ls.countP (p z)).sum = (ls.map fun L => zs.countP fun z => p z L).sum := by
     induction ls with
@@ -1517,7 +1518,7 @@ private theorem sum_card_free_classifyAllColumns_eq {n : ℕ} {I : List ℕ} (hn
 theorem countP_badColumns_le {n : ℕ} {I : List ℕ} (hnd : I.Nodup) (hlt : ∀ i ∈ I, i < n)
     (gs : List IntLTFCode) (T : ℕ) :
     ((classifyAllColumns n I gs).countP fun ρ =>
-        decide (T < #(PartialAssignment.ofList (m := gs.length) ρ).free)) * (T + 1) ≤
+        decide (T < #(PartialAssignment.ofOptionList (m := gs.length) ρ).free)) * (T + 1) ≤
       totalNonForcedCount n I gs := by
   rw [← sum_card_free_classifyAllColumns_eq hnd hlt gs]
   have hmarkov : ∀ (l : List (List (Option Bool))) (f : List (Option Bool) → ℕ),

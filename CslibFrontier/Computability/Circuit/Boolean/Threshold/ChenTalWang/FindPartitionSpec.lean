@@ -963,11 +963,12 @@ with strictly more than `T` free bottom gates times `(T + 1)` is at most
 theorem countP_badColumns_findGoodPartition_le {n k : ℕ} (hn : 0 < n) (hk : k ≤ n)
     (gs : List IntLTFCode) (T : ℕ) :
     (((classifyAllColumns n (findGoodPartition n k gs) gs).countP fun ρ =>
-        decide (T < #(PartialAssignment.ofList (m := gs.length) ρ).free)) : ℝ) * ((T + 1 : ℕ) : ℝ) ≤
+        decide (T < #(PartialAssignment.ofOptionList (m := gs.length) ρ).free)) : ℝ) *
+        ((T + 1 : ℕ) : ℝ) ≤
       (2 : ℝ) ^ (n - k) * (gs.length : ℝ) * (4 * ((k : ℝ) / (n : ℝ)) * Real.sqrt n) := by
   obtain ⟨_, hnd, hlt⟩ := sublistsOfLen_range_props (findGoodPartition_mem_sublistsOfLen hk gs)
   have hmk : (((classifyAllColumns n (findGoodPartition n k gs) gs).countP fun ρ =>
-      decide (T < #(PartialAssignment.ofList (m := gs.length) ρ).free)) : ℝ) *
+      decide (T < #(PartialAssignment.ofOptionList (m := gs.length) ρ).free)) : ℝ) *
       ((T + 1 : ℕ) : ℝ) ≤
       (totalNonForcedCount n (findGoodPartition n k gs) gs : ℝ) := by
     exact_mod_cast countP_badColumns_le hnd hlt gs T
