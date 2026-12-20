@@ -28,9 +28,13 @@ extends the arity agreements `Dag.GateOutputArities`: every code in a `Dag` numb
 below its input and gate count, and so does every member of a family node.
 
 At a composition `comp n d c`, a wire `w` of the earlier part `c` reaches an output only through
-outputs of `c` that carry `w`. `Dag.outPreimagesDesc` lists those outputs by descent. It answers
-`none` when `w` is a constant of a substitution node, since such a gate may be shared by many
-outputs. Families of codes supply the members that can read an input wire through
+outputs of `c` that carry `w`. With `D.ChildrenEarlier`, `D.WiresBounded`, a valid cache and
+`AG = D.allGates`, every successful `Dag.outPreimagesDesc` answer for node `i` is exact when
+`i < fuel`. A shared constant of a substitution can give `none`. With less fuel the search
+can also return an incomplete list inside `some` because a balanced node filters out failed
+forward lookups.
+
+Families of codes supply the members that can read an input wire through
 `DagCodeFamilyPrev`. `Dag.outSupportDesc` returns an interval that contains every output carrying
 `w`, without that restriction.
 
@@ -49,7 +53,8 @@ outputs. Families of codes supply the members that can read an input wire throug
 * `Dag.WiresBounded.balanced_pos`: the operator arity and member bounds at a nonempty balanced
   node.
 * `Dag.outSupportDesc_spec`: every output carrying the wire lies in the interval.
-* `Dag.outPreimagesDesc_spec`: an answer `some os` lists exactly the outputs carrying the wire.
+* `Dag.outPreimagesDesc_spec`: under the validity and fuel conditions above, `some os` lists
+  exactly the outputs carrying the wire.
 -/
 
 @[expose] public section
@@ -402,9 +407,10 @@ end Support
 
 variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] [DagCodeFamilyPrev F]
 
-/-- Exact list of outputs `o < (D.code i).2.length` carrying wire `w`, or `none` if `w` hits a
-shared constant gate of a `.subst` node or runs out of fuel.
-Uses `AG` (`D.allGates`) to skip `comp` nodes whose later child outputs only gates. -/
+/-- Search node `i` for outputs carrying `w`. For `D.ChildrenEarlier`, `D.WiresBounded`,
+`K.Valid D`, `AG = D.allGates` and `i < fuel`, a result `some os` lists exactly those outputs.
+The search can return `none` at a shared substitution constant. Insufficient fuel can give
+`none` or an incomplete `some os` because balanced nodes discard failed forward lookups. -/
 def outPreimagesDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool) :
     ℕ → ℕ → ℕ → Option (List ℕ)
   | 0, _, _ => none
@@ -496,8 +502,8 @@ private example :
 
 variable {D : Dag WireExpr SubstExpr F} {K : DagCache}
 
-/-- Soundness of `Dag.outPreimagesDesc`: whenever it returns `some os`, `os` contains precisely
-the output indices of node `i` carrying wire `w`. -/
+/-- Under the stated DAG and cache invariants, if `i < fuel` and the search with `D.allGates`
+returns `some os`, then `os` contains precisely the output indices of node `i` carrying `w`. -/
 theorem outPreimagesDesc_spec (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D) :
     ∀ fuel i, i < fuel → ∀ w os,
       D.outPreimagesDesc K D.allGates fuel i w = some os →
