@@ -136,16 +136,6 @@ theorem sum_depolWeight {lam : ℝ} : ∑ e : PauliError, depolWeight lam e = 1 
 
 /-! ### Section 2: Indexed disjoint-wire tensor products and Pauli noise layers -/
 
-private theorem prod_ite_eq {ι α R : Type*} [Fintype ι] [CommMonoidWithZero R]
-    [DecidableEq (ι → α)] [DecidableEq α] (f g : ι → α) (h : ι → R) :
-    (∏ i : ι, if f i = g i then h i else 0) = if f = g then ∏ i : ι, h i else 0 := by
-  by_cases hfg : f = g
-  · subst hfg
-    simp
-  · rw [ite_eq_right hfg]
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp hfg
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)
-
 /-- Sequential composition of two indexed circuits on the same pairwise disjoint embeddings
 merges wire-by-wire. -/
 private theorem Circuit.matrix_flatMap_mapWires_append {α : Type*} {m N : ℕ}
@@ -193,8 +183,7 @@ theorem pauliLayer_matrix_apply {n : ℕ} (p : Fin n → PauliError) (y x : Fin 
         ∏ q : Fin n, (if (p q).z && x q then (-1 : ℂ) else 1)
       else 0 := by
   rw [pauliLayer_matrix_eq_singleLayer, singleLayer_apply]
-  simp only [pauliErrorGate_apply]
-  exact prod_ite_eq y (fun q => x q ^^ (p q).x) _
+  simp only [pauliErrorGate_apply, Fintype.prod_ite_zero, ← funext_iff]
 
 private theorem pauliLayer_id_matrix {n : ℕ} :
     Circuit.matrix (pauliLayer (fun _ : Fin n => ⟨false, false⟩)) = 1 := by
@@ -285,10 +274,8 @@ theorem noisyMeasureProb_zero {n : ℕ} (L : List (List (PlacedGate n))) (ψ : Q
     noisyMeasureProb L ψ 0 S = measureProb (Circuit.eval L.flatten ψ) S := by
   have hprob (E : FaultTrajectory L.length n) :
       faultTrajectoryProb 0 E = if E = (fun _ _ => ⟨false, false⟩) then 1 else 0 := by
-    simp only [faultTrajectoryProb, depolWeight, sub_zero, zero_div]
-    simp_rw [prod_ite_eq _ (fun _ : Fin n => (⟨false, false⟩ : PauliError))]
-    simp only [Finset.prod_const_one,
-      prod_ite_eq _ (fun _ : Fin (L.length + 2) => fun _ : Fin n => (⟨false, false⟩ : PauliError))]
+    simp only [faultTrajectoryProb, depolWeight, sub_zero, zero_div,
+      Fintype.prod_ite_zero, Finset.prod_const_one, ← funext_iff]
   simp only [noisyMeasureProb, hprob, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
     Finset.mem_univ, ↓reduceIte, noisyEval, Circuit.eval, noisyCircuit_matrix_id]
 
@@ -792,7 +779,8 @@ private theorem sum_faultTrajectoryProb_pairCoordFaulty_eq {D M : ℕ} (lam : �
         rw [Fin.prod_univ_add, ← Finset.prod_mul_distrib]
         rfl).trans Finset.prod_comm
     rw [hprob]
-    exact (prod_ite_eq (pairCoordFaulty E) f _).symm
+    simp only [Fintype.prod_ite_zero, ← funext_iff]
+    rfl
 
 /-- **Exact i.i.d. Bernoulli pushforward of per-pair fault indicators**: for any depth `D`, pair
 count `M`, depolarizing rate `lam`, and decidable predicate `P` on `Fin M → Bool`, the total

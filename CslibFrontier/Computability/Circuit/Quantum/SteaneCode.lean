@@ -105,10 +105,6 @@ private def steaneSplitEquiv (k : ℕ) :
     BitString (7 ^ (k + 1)) ≃ (Fin 7 → BitString (7 ^ k)) :=
   (Equiv.arrowCongr (finCongr (pow_succ' 7 k)) (Equiv.refl Bool)).trans BitString.blocksEquiv
 
-private theorem ite_sign_eq_signVal (b : Bool) :
-    (if b then (-1 : ℂ) else 1) = (BitString.signVal b : ℂ) := by
-  cases b <;> simp
-
 private theorem ite_sum_mod_two_eq_parityOn {n : ℕ} (f : Fin n → Bool) :
     (if (∑ j : Fin n, if f j then (1 : ℕ) else 0) % 2 = 1 then (-1 : ℂ) else 1) =
       if Cslib.parityOn Finset.univ f then (-1 : ℂ) else 1 :=
@@ -116,7 +112,9 @@ private theorem ite_sum_mod_two_eq_parityOn {n : ℕ} (f : Fin n → Bool) :
 
 private theorem prod_sign_eq_parityOn {ι : Type*} (s : Finset ι) (f : ι → Bool) :
     (∏ i ∈ s, if f i then (-1 : ℂ) else 1) = if Cslib.parityOn s f then (-1 : ℂ) else 1 := by
-  simp only [ite_sign_eq_signVal, ← Complex.ofReal_prod, ← BitString.signVal_parityOn]
+  have hsign (b : Bool) : (if b then (-1 : ℂ) else 1) = (BitString.signVal b : ℂ) := by
+    cases b <;> simp
+  simp only [hsign, ← Complex.ofReal_prod, ← BitString.signVal_parityOn]
 
 private theorem pow_seven_odd_pos (k : ℕ) : 7 ^ k % 2 = 1 ∧ 1 ≤ 7 ^ k :=
   ⟨Nat.odd_iff.mp (Odd.pow (by decide)), Nat.one_le_pow k 7 (by decide)⟩
@@ -247,7 +245,9 @@ theorem hamming7_hadamard_sum (b : Bool) (v : BitString 7) :
       simp only [hamming7Word, s, sp, ← Bool.add_eq_xor, ← Bool.mul_eq_and]
       ring
     rw [ite_sum_mod_two_eq_parityOn, hdot, Fin.prod_univ_three]
-    simp only [ite_sign_eq_signVal, BitString.signVal_xor, Complex.ofReal_mul, mul_assoc]
+    have hsign (b : Bool) : (if b then (-1 : ℂ) else 1) = (BitString.signVal b : ℂ) := by
+      cases b <;> simp
+    simp only [hsign, BitString.signVal_xor, Complex.ofReal_mul, mul_assoc]
   simp_rw [hterm]
   rw [← Finset.mul_sum, ← Fintype.prod_sum (fun i x => if x && s i then (-1 : ℂ) else 1)]
   simp only [mem_hamming7Code_syndrome_iff, Fintype.sum_bool, Fin.prod_univ_three]

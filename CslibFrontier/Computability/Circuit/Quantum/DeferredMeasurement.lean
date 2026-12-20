@@ -582,14 +582,6 @@ private theorem conjCircuit_cnot_apply {n a c : ℕ} (ha : a < n) (hc : c < n) (
   change conjCircuit n ([⟨false, a, [c]⟩].map (fun g => ⟨false, g⟩)) σ u₁ u₂ = _
   rw [conjCircuit_classical_apply hcl, hunrun, hunrun]
 
-private theorem projBitMat_conj_apply {w t : ℕ} (ht : t < w) (b : Bool)
-    (M : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) (x₁ x₂ : Fin w → Bool) :
-    (projBitMat w t b * M * (projBitMat w t b)ᴴ) x₁ x₂ =
-      if x₁ ⟨t, ht⟩ = b ∧ x₂ ⟨t, ht⟩ = b then M x₁ x₂ else 0 := by
-  rw [projBitMat_conjTranspose]
-  simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
-  cases x₁ ⟨t, ht⟩ <;> cases x₂ ⟨t, ht⟩ <;> cases b <;> simp
-
 /-! ### Local unitaries on system wires or ancilla wires -/
 
 private theorem phaseMat_sysUnitary_combine {w m : ℕ} {g : PhaseGateCode} (hg : g.WellFormed w)
@@ -724,7 +716,8 @@ private theorem measure_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : 
         simp [Function.update_of_ne hia, Function.update_of_ne hne, combine, hiw]
   ext x₁ x₂
   simp only [traceAnc, conjCircuit_cnot_apply (by omega : a < w + m) (by omega : t < w + m)
-    (by omega : a ≠ t), hupd, ChannelOpCode.applyDM, Matrix.add_apply, projBitMat_conj_apply ht]
+    (by omega : a ≠ t), hupd, ChannelOpCode.applyDM, Matrix.add_apply, projBitMat_conjTranspose]
+  simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
   by_cases hbit : x₁ ⟨t, ht⟩ = x₂ ⟨t, ht⟩
   · rw [← hbit]
     let f : (Fin m → Bool) → (Fin m → Bool) :=
@@ -735,7 +728,7 @@ private theorem measure_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : 
         ∑ anc, σ (combine x₁ anc) (combine x₂ anc) :=
       Fintype.sum_equiv (hf_inv.toPerm f) _ _ fun _ => rfl
     rw [hbij]
-    cases x₁ ⟨t, ht⟩ <;> simp
+    cases x₁ ⟨t, ht⟩ <;> simp [traceAnc]
   · have hzero : ∑ anc : Fin m → Bool,
         σ (combine x₁ (Function.update anc k (anc k ^^ x₁ ⟨t, ht⟩)))
           (combine x₂ (Function.update anc k (anc k ^^ x₂ ⟨t, ht⟩))) = 0 := by
@@ -798,16 +791,18 @@ private theorem reset_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : a 
     simp only [Matrix.mul_apply, flipBitMat, ht, ↓reduceDIte, of_apply,
       mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     simp only [hflip_iff, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte, M, projBitMat_conj_apply ht true, Function.update_self]
+      ↓reduceIte, M, projBitMat_conjTranspose]
+    simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte, Function.update_self]
     cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp
   change (∑ anc : Fin m → Bool,
       conjCircuit (w + m) ((GateCode.swapWireCodes a t).map (fun g => ⟨false, g⟩)) σ
         (combine x₁ anc) (combine x₂ anc)) = _
   simp only [conjCircuit_classical_apply hcl, hunrun, ChannelOpCode.applyDM, Matrix.add_apply,
-    projBitMat_conj_apply ht false, hK1]
+    projBitMat_conjTranspose, hK1]
+  simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
   by_cases h12 : x₁ ⟨t, ht⟩ = false ∧ x₂ ⟨t, ht⟩ = false
   · rcases h12 with ⟨h1, h2⟩
-    simp only [h1, h2, and_self, ↓reduceIte, traceAnc]
+    simp only [h1, h2, ↓reduceIte, one_mul, mul_one, traceAnc]
     have hzero_true (y₁ y₂ : Fin w → Bool) :
         ∑ anc ∈ Finset.univ.filter (fun anc : Fin m → Bool => anc k = false),
           σ (combine y₁ anc) (combine y₂ anc) =
@@ -837,7 +832,10 @@ private theorem reset_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : a 
           rw [Function.update_idem, Function.update_eq_self_iff.mpr
             (Finset.mem_filter.mp hanc).2.symm])
         (fun anc hanc => by rw [show anc k = true by simpa using (Finset.mem_filter.mp hanc).2])
-  · rw [ite_eq_right h12, ite_eq_right h12, add_zero]
+  · rw [ite_eq_right h12, add_zero]
+    rw [show (if x₁ ⟨t, ht⟩ = false then (1 : ℂ) else 0) * traceAnc w m σ x₁ x₂ *
+        (if x₂ ⟨t, ht⟩ = false then 1 else 0) = 0 by
+      cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp_all]
     refine Finset.sum_eq_zero fun anc _ => hσ _ _ ⟨⟨a, by omega⟩, le_refl a, ?_⟩
     rw [combine_ge _ _ hwa (by omega : a < w + m), combine_ge _ _ hwa (by omega : a < w + m)]
     simp only [k, Function.update_self]
@@ -1067,7 +1065,9 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
         by_cases h : anc ⟨a - w, by omega⟩ = x₁ ⟨c, hc⟩
         · exact Or.inr (h.symm ▸ hneq)
         · exact Or.inl h), mul_zero, zero_mul]
-    rw [hL, hcond_eq, projBitMat_conj_apply hc false, projBitMat_conj_apply hc true]
+    rw [hL, hcond_eq]
+    simp only [projBitMat_conjTranspose]
+    simp only [projBitMat, diagonal_mul, mul_diagonal, hc, ↓reduceDIte]
     cases hx1 : x₁ ⟨c, hc⟩ <;> cases hx2 : x₂ ⟨c, hc⟩ <;> simp_all
   · have hsame : x₁ ⟨c, hc⟩ = x₂ ⟨c, hc⟩ := not_ne_iff.mp hneq
     have hL (b : Bool) (hx1 : x₁ ⟨c, hc⟩ = b) (hx2 : x₂ ⟨c, hc⟩ = b) :
@@ -1085,8 +1085,9 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
       have hx2 : x₂ ⟨c, hc⟩ = false := hsame.symm.trans hx1
       rw [hL false hx1 hx2, ite_eq_right Bool.false_ne_true, traceAnc_conj_ancUnitary hg'_anc,
         htr1, hcond_eq]
-      simp only [ChannelOpCode.applyDM, Matrix.add_apply, projBitMat_conj_apply hc, hx1, hx2,
-        Bool.false_eq_true, and_self, ↓reduceIte, add_zero]
+      simp only [ChannelOpCode.applyDM, Matrix.add_apply, projBitMat_conjTranspose]
+      simp only [projBitMat, diagonal_mul, mul_diagonal, hc, ↓reduceDIte, hx1, hx2,
+        Bool.false_eq_true, ↓reduceIte, one_mul, mul_one, zero_mul, add_zero]
     | true =>
       have hx2 : x₂ ⟨c, hc⟩ = true := hsame.symm.trans hx1
       rw [hL true hx1 hx2, ite_eq_left rfl, traceAnc_conj_sysUnitary hg, htr1, hcond_eq]
@@ -1100,9 +1101,10 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
         simp only [Matrix.mul_assoc]
         rw [← Matrix.mul_assoc (phaseMat w [g]), ← hc', Matrix.mul_assoc,
           ← conjTranspose_mul, ← hc', conjTranspose_mul]
-      simp only [ChannelOpCode.applyDM, Matrix.mul_add, Matrix.add_mul, hcomm,
-        Matrix.add_apply, projBitMat_conj_apply hc, hx1, hx2, Bool.true_eq_false,
-        and_self, ↓reduceIte, zero_add]
+      simp only [ChannelOpCode.applyDM, Matrix.mul_add, Matrix.add_mul, hcomm, Matrix.add_apply]
+      simp only [projBitMat_conjTranspose]
+      simp only [projBitMat, diagonal_mul, mul_diagonal, hc, ↓reduceDIte, hx1, hx2,
+        Bool.true_eq_false, ↓reduceIte, one_mul, mul_one, zero_mul, zero_add]
 
 private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hg : g.WellFormed w) (hnot : c ∉ g.qubits)

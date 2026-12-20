@@ -137,8 +137,6 @@ end PauliRow
 It equals `false` iff `p` and `q` commute, and `true` iff they anticommute. -/
 @[expose] def sympInner (p q : PauliRow n) : Bool := p.x ⬝ᵥ q.z + p.z ⬝ᵥ q.x
 
-@[local simp] private theorem bool_zero_eq_false : (0 : Bool) = false := rfl
-@[local simp] private theorem bool_one_eq_true : (1 : Bool) = true := rfl
 @[local simp] private theorem bool_sum_false {ι : Type*} (s : Finset ι) :
     (∑ _ ∈ s, false) = false := Finset.sum_const_zero
 @[local simp] private theorem bool_add_false (b : Bool) : b + false = b := add_zero b
@@ -151,7 +149,7 @@ private theorem sum_mul_decide (v : Fin n → Bool) (a : Fin n) :
     (∑ j : Fin n, v j * decide (j = a)) = v a := by
   rw [Finset.sum_eq_single a]
   · simp
-  · exact fun b _ hba => by simp [hba]
+  · exact fun b _ hba => by simp [hba, Bool.zero_eq_false]
   · exact fun ha => absurd (Finset.mem_univ a) ha
 
 @[simp] theorem sympInner_self (p : PauliRow n) : sympInner p p = false := by
@@ -161,7 +159,7 @@ theorem sympInner_comm (p q : PauliRow n) : sympInner p q = sympInner q p := by
   simp only [sympInner, dotProduct_comm p.x q.z, dotProduct_comm p.z q.x, add_comm]
 
 @[simp] theorem sympInner_id_left (p : PauliRow n) : sympInner PauliRow.id p = false := by
-  simp [sympInner]
+  simp [sympInner, Bool.zero_eq_false]
 
 @[simp] theorem sympInner_id_right (p : PauliRow n) : sympInner p PauliRow.id = false := by
   rw [sympInner_comm, sympInner_id_left]
@@ -267,16 +265,18 @@ private theorem phaseG_false_right (x z : Bool) : phaseG x z false false = 0 := 
 
 theorem rowsum_id_left (p : PauliRow n) : rowsum PauliRow.id p = p := by
   ext j <;> cases hr : p.r <;>
-    simp [rowsum_r, rowsumPhase, phaseG_false_left, hr, show (0 : ZMod 4) ≠ 2 by decide]
+    simp [rowsum_r, rowsumPhase, Bool.zero_eq_false, phaseG_false_left, hr,
+      show (0 : ZMod 4) ≠ 2 by decide]
 
 theorem rowsum_id_right (p : PauliRow n) : rowsum p PauliRow.id = p := by
   ext j <;> cases hr : p.r <;>
-    simp [rowsum_r, rowsumPhase, phaseG_false_right, hr, show (0 : ZMod 4) ≠ 2 by decide]
+    simp [rowsum_r, rowsumPhase, Bool.zero_eq_false, phaseG_false_right, hr,
+      show (0 : ZMod 4) ≠ 2 by decide]
 
 theorem rowsum_self (p : PauliRow n) : rowsum p p = PauliRow.id := by
   ext j <;> cases hr : p.r <;>
-    simp [rowsum_r, rowsumPhase, phaseG_self, hr, show (0 : ZMod 4) ≠ 2 by decide,
-      show (2 + 2 : ZMod 4) ≠ 2 by decide]
+    simp [rowsum_r, rowsumPhase, Bool.zero_eq_false, phaseG_self, hr,
+      show (0 : ZMod 4) ≠ 2 by decide, show (2 + 2 : ZMod 4) ≠ 2 by decide]
 
 theorem rowsum_comm_of_commute {p q : PauliRow n} (h : sympInner p q = false) :
     rowsum p q = rowsum q p := by
@@ -378,13 +378,13 @@ structure IsValid (T : Tableau n) : Prop where
   destab_stab : ∀ i j, sympInner (T.destab i) (T.stab j) = decide (i = j)
 
 theorem init_isValid (n : ℕ) : (Tableau.init n).IsValid where
-  destab_comm i j := by simp [init]
-  stab_comm i j := by simp [init]
+  destab_comm i j := by simp [init, Bool.zero_eq_false]
+  stab_comm i j := by simp [init, Bool.zero_eq_false]
   destab_stab i j := by simp [init, eq_comm]
 
 theorem initBasis_isValid (x : Fin n → Bool) : (Tableau.initBasis x).IsValid where
-  destab_comm i j := by simp [initBasis]
-  stab_comm i j := by simp [initBasis]
+  destab_comm i j := by simp [initBasis, Bool.zero_eq_false]
+  stab_comm i j := by simp [initBasis, Bool.zero_eq_false]
   destab_stab i j := by simp [initBasis, eq_comm]
 
 /-- The `2n × 2n` binary symplectic check matrix of a tableau `T`, with destabilizers in the
@@ -407,7 +407,7 @@ private theorem sympForm_mul_sympForm (n : ℕ) : sympForm n * sympForm n = 1 :=
   ext r c
   cases r <;> cases c <;>
     simp [sympForm, Matrix.of_apply, Matrix.mul_apply, Fintype.sum_sum_type, sum_mul_decide,
-      Matrix.one_apply]
+      Matrix.one_apply, Bool.zero_eq_false, Bool.one_eq_true]
 
 private def rowAt (T : Tableau n) : Fin n ⊕ Fin n → PauliRow n
   | Sum.inl i => T.destab i
@@ -419,7 +419,7 @@ private theorem toSympMatrix_mul_sympForm (T : Tableau n) (r c : Fin n ⊕ Fin n
       | Sum.inl k => (rowAt T r).z k
       | Sum.inr k => (rowAt T r).x k := by
   cases r <;> cases c <;>
-    simp [Matrix.mul_apply, Fintype.sum_sum_type, sum_mul_decide, rowAt]
+    simp [Matrix.mul_apply, Fintype.sum_sum_type, sum_mul_decide, rowAt, Bool.zero_eq_false]
 
 private theorem toSympMatrix_mul_sympForm_mul_transpose (T : Tableau n)
     (r₁ r₂ : Fin n ⊕ Fin n) :
@@ -473,8 +473,8 @@ theorem IsValid.eq_zero_of_sympInner_all_false {T : Tableau n} (hT : T.IsValid)
     rw [Matrix.mulVec, dotProduct, Fintype.sum_sum_type]
     simp_rw [toSympMatrix_mul_sympForm]
     cases r with
-    | inl i => simpa [sympInner, dotProduct, rowAt, w, add_comm] using hd i
-    | inr i => simpa [sympInner, dotProduct, rowAt, w, add_comm] using hs i
+    | inl i => simpa [sympInner, dotProduct, rowAt, w, add_comm, Bool.zero_eq_false] using hd i
+    | inr i => simpa [sympInner, dotProduct, rowAt, w, add_comm, Bool.zero_eq_false] using hs i
   have hinv : (T.toSympMatrixᵀ * sympForm n) * (T.toSympMatrix * sympForm n) = 1 := by
     rw [← Matrix.mul_assoc, hT.sympMatrix_transpose_mul, sympForm_mul_sympForm]
   have hw : w = 0 := by
