@@ -860,7 +860,33 @@ class PrReceiptTests(unittest.TestCase):
                 "(strict, ignore-exposed, 2 module(s), 14 decl(s) unchanged)",
             ),
             "sig_zero_modules": VALID_RECEIPT.replace("2 module(s)", "0 module(s)"),
+            "sig_zero_then_one_module": VALID_RECEIPT.replace(
+                "2 module(s), 14 decl(s) unchanged", "0 module(s), see 1 module"
+            ),
+            "sig_unanchored_strict": VALID_RECEIPT.replace(
+                "(strict, 2 module(s), 14 decl(s) unchanged)",
+                "(custom, 2 module(s), (strict))",
+            ),
+            "sig_underscore_allow_added": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s), allow_added"
+            ),
+            "sig_underscore_ignore_exposed": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s), ignore_exposed"
+            ),
+            "sig_underscore_no_build_check": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s), no_build_check"
+            ),
+            "sig_added_count": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s) unchanged, 2 added"
+            ),
             "sig_strict_spoof": VALID_RECEIPT.replace("(strict,", "(strict-axioms,"),
+            "dup_head_token": VALID_RECEIPT.replace(
+                "head=0123456789ab", "head=0123456789ab head=0123456789ab-dirty"
+            ),
+            "dup_sig_key": VALID_RECEIPT.replace(
+                "- sig_unchanged: PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "- sig_unchanged: FAIL (1 modified) | sig_unchanged: PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+            ),
             "axioms_fail": VALID_RECEIPT.replace(
                 "axioms: PASS (source scan 2 Lean file(s), TimeM)",
                 "axioms: FAIL (1 forbidden construct)",
@@ -891,11 +917,12 @@ class PrReceiptTests(unittest.TestCase):
             self.assertIn("cslib-check receipt:", md, label)
             self.assertIn("Invalid `cslib-check receipt:`", notice, label)
 
-        # Head SHA mismatch is rejected.
-        rep_stale = cqp.check_body(VALID_RECEIPT, expected_head="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-        self.assertFalse(rep_stale.pr_receipt)
-        self.assertTrue(rep_stale.has_findings)
-        self.assertTrue(any("does not match" in e for e in rep_stale.receipt_errors))
+        # Head SHA mismatch, whitespace, and short expected_head are rejected.
+        for bad_exp in ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "   ", "0"):
+            rep_stale = cqp.check_body(VALID_RECEIPT, expected_head=bad_exp)
+            self.assertFalse(rep_stale.pr_receipt, bad_exp)
+            self.assertTrue(rep_stale.has_findings, bad_exp)
+            self.assertTrue(rep_stale.receipt_errors, bad_exp)
 
         # Fenced receipt is stripped and treated as missing block.
         fenced = f"```text\n{VALID_RECEIPT}\n```\n"
@@ -903,12 +930,50 @@ class PrReceiptTests(unittest.TestCase):
         self.assertTrue(rep_fenced.missing_block)
         self.assertFalse(rep_fenced.pr_receipt)
 
-        # Unfilled template + invalid receipt surfaces receipt_errors clearly.
+        # Unfilled template + invalid receipt surfaces both placeholder Q1-Q5 and receipt_errors.
         template = (REPO / ".github/pull_request_template.md").read_text(encoding="utf-8")
         dirty = VALID_RECEIPT.replace("head=0123456789ab", "head=0123456789ab-dirty")
         rep_mix = cqp.check_body(template + "\n" + dirty)
+        self.assertFalse(rep_mix.missing_block)
         self.assertTrue(rep_mix.has_findings)
         self.assertTrue(any("dirty" in e for e in rep_mix.receipt_errors))
+        md_mix = cqp.format_markdown(rep_mix)
+        notice_mix = cqp.format_notice_line(rep_mix)
+        self.assertIn("Empty or placeholder items", md_mix)
+        self.assertIn("dirty", md_mix)
+        self.assertNotIn("no `Quality pass:` (Q1–Q5) block found", notice_mix)
+        self.assertIn("empty/placeholder Q1", notice_mix)
+        self.assertIn("accompanying `cslib-check receipt:` invalid", notice_mix)
+
+        # Partial Quality pass (missing Q5) + informational receipt preserves Q5 finding cleanly.
+        partial_qp = (
+            "Quality pass:\n"
+            "- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q4: checked — 20 lines.\n\n"
+            + VALID_RECEIPT.replace(
+                "PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "not-run (pass --sig-before-lib-dir)",
+            )
+        )
+        rep_part = cqp.check_body(partial_qp)
+        self.assertFalse(rep_part.missing_block)
+        self.assertEqual(rep_part.missing_items, ("Q5",))
+        self.assertIn("Missing items: `Q5`", cqp.format_markdown(rep_part))
+        self.assertIn("missing Q5", cqp.format_notice_line(rep_part))
+        self.assertNotIn("no `Quality pass:` (Q1–Q5) block found", cqp.format_notice_line(rep_part))
+
+        # Non-template Quality pass + informational receipt remains non-blocking format_advisory.
+        non_tpl_with_info = (
+            "Quality pass: Q1–Q5 checked manually.\n\n"
+            + VALID_RECEIPT.replace(
+                "PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "not-run (pass --sig-before-lib-dir)",
+            )
+        )
+        rep_adv = cqp.check_body(non_tpl_with_info)
+        self.assertTrue(rep_adv.format_advisory)
+        self.assertFalse(rep_adv.has_findings)
+        self.assertFalse(rep_adv.missing_block)
 
     def test_cli_event_and_pr_verify_receipt_head_sha(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -604,7 +604,8 @@ class EndToEndStubRepoTests(unittest.TestCase):
                 "    fh.write(json.dumps(sys.argv[1:]) + '\\n')\n"
                 "target = pathlib.Path('CslibFrontier/FixMe.lean')\n"
                 "target.write_text('module\\ntheorem t : True := trivial\\n', encoding='utf-8')\n"
-                "print(json.dumps({'files_scanned': 1, 'fixed_count': 1, 'remaining_count': 0, 'findings': []}))\n"
+                "print(json.dumps({'files_scanned': ['CslibFrontier/FixMe.lean'], 'fixed_count': 1, "
+                "'remaining_count': 0, 'findings': []}))\n"
             ),
         )
         rc_fix, out_fix, err_fix = self._run_cli("--fix", "--only", "axioms", "--json")
@@ -613,6 +614,7 @@ class EndToEndStubRepoTests(unittest.TestCase):
         self.assertTrue(data_fix["passed"])
         self.assertEqual(data_fix["checks"][0]["name"], "fix")
         self.assertEqual(data_fix["checks"][0]["status"], "PASS")
+        self.assertIn("across 1 file(s)", data_fix["checks"][0]["summary"])
         self.assertEqual(data_fix["checks"][1]["name"], "axioms")
         self.assertEqual(data_fix["checks"][1]["status"], "PASS")
         coach_calls = [
@@ -625,23 +627,58 @@ class EndToEndStubRepoTests(unittest.TestCase):
         self.assertIn("--root", coach_calls[0])
         self.assertIn("--json", coach_calls[0])
 
-        # Remaining manual items from pr_coach exit 1 -> WARN (exit 0 lax, exit 1 --strict).
+        # Remaining manual items using exact #19072 schema (`files_scanned: list[str]`, `path`).
         _write_stub(
             self.root / "scripts" / "pr_coach.py",
             (
                 "import json, sys\n"
-                "print(json.dumps({'files_scanned': 1, 'fixed_count': 0, 'remaining_count': 1, "
-                "'findings': [{'rule': 'long-proof', 'file': 'CslibFrontier/FixMe.lean', "
-                "'line': 2, 'fixed': False, 'message': 'proof exceeds 60 lines'}]}))\n"
+                "print(json.dumps({'files_scanned': ['CslibFrontier/FixMe.lean'], 'fixed_count': 0, "
+                "'remaining_count': 1, 'findings': [{'rule': 'long-proof', 'severity': 'warning', "
+                "'path': 'CslibFrontier/FixMe.lean', 'line': 2, 'fixed': False, "
+                "'message': 'proof exceeds 60 lines'}]}))\n"
                 "sys.exit(1)\n"
             ),
         )
         rc_warn, out_warn, _ = self._run_cli("--fix", "--only", "hygiene")
         self.assertEqual(rc_warn, 0)
         self.assertIn("WARN", out_warn)
-        self.assertIn("1 manual item(s) remaining", out_warn)
+        self.assertIn("1 manual item(s) remaining across 1 file(s)", out_warn)
+        self.assertIn("CslibFrontier/FixMe.lean:2", out_warn)
         rc_strict, _, _ = self._run_cli("--fix", "--only", "hygiene", "--strict")
         self.assertEqual(rc_strict, 1)
+
+    def test_preflight_reconciles_receipt_head_sha_and_errors(self) -> None:
+        _git(self.root, "checkout", "-b", "refactor/body-receipt")
+        lean_file = self.root / "CslibFrontier" / "BodyCheck.lean"
+        lean_file.parent.mkdir(parents=True, exist_ok=True)
+        lean_file.write_text("module\ntheorem b : True := trivial\n", encoding="utf-8")
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-m", "body check")
+        head_sha = _git(self.root, "rev-parse", "HEAD")
+
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            body_file = Path(ext_tmp) / "pr_body.md"
+            stale_receipt = (
+                "cslib-check receipt: head=deadbeef1234 base=fedcba987654 changed=1\n"
+                "- sig_unchanged: PASS (strict, 1 module(s), 2 decl(s) unchanged) | "
+                "axioms: PASS (source scan 1 Lean file(s), TimeM)\n"
+                "- proof_lengths: PASS (20 -> 10 (-10L), 0 >60L) | "
+                "lint: PASS (hygiene, changed-files, encoding, ratchets)\n"
+            )
+            body_file.write_text(stale_receipt, encoding="utf-8")
+
+            # Even though stub pr_preflight.py returns PASS, cslib_check catches stale head SHA.
+            rc_stale, out_stale, _ = self._run_cli("--only", "preflight", "--body-file", str(body_file))
+            self.assertEqual(rc_stale, 1, out_stale)
+            self.assertIn("does not match current PR head", out_stale)
+
+            # Matching head SHA passes cleanly.
+            body_file.write_text(
+                stale_receipt.replace("head=deadbeef1234", f"head={head_sha[:12]}"),
+                encoding="utf-8",
+            )
+            rc_ok, out_ok, err_ok = self._run_cli("--only", "preflight", "--body-file", str(body_file))
+            self.assertEqual(rc_ok, 0, out_ok + err_ok)
 
 
 if __name__ == "__main__":

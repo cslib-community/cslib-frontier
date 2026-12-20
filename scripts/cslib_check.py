@@ -63,6 +63,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+import check_quality_pass as cqp  # noqa: E402
 from check_hygiene import (  # noqa: E402
     CUSTOM_AXIOM_RE,
     FORBIDDEN_TOKEN_RE,
@@ -419,6 +420,61 @@ def _py(root: Path, script_name: str, *args: str) -> list[str]:
     return [sys.executable, "-B", str(root / "scripts" / script_name), *args]
 
 
+def _safe_int(val: Any, default: int = 0) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _reconcile_preflight_receipt(
+    subchecks: list[dict[str, Any]],
+    *,
+    root: Path,
+    body_file: str | None,
+    all_changed: list[str],
+) -> None:
+    """Verify `cslib-check receipt:` `head=` and surface `receipt_errors` for `--body-file`."""
+    if body_file is None or not any(cqp.is_library_path(p) for p in all_changed):
+        return
+    try:
+        body_text = Path(body_file).resolve().read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    head_proc = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 and head_proc.stdout.strip() else None
+    rep = cqp.check_body(body_text, expected_head=head_sha)
+    if not rep.pr_receipt and not rep.receipt_errors:
+        return
+    qp_entry: dict[str, Any] | None = next(
+        (c for c in subchecks if isinstance(c, dict) and c.get("name") == "quality-pass"),
+        None,
+    )
+    if qp_entry is None:
+        qp_entry = {"name": "quality-pass", "status": "PASS", "summary": "", "details": []}
+        subchecks.append(qp_entry)
+    if rep.pr_receipt:
+        qp_entry["status"] = "PASS"
+        qp_entry["summary"] = "valid strict `cslib-check receipt:` accepted"
+        return
+    existing_details = list(qp_entry.get("details") or ())
+    for err in rep.receipt_errors:
+        note = f"cslib-check receipt: {err}"
+        if note not in existing_details:
+            existing_details.append(note)
+    qp_entry["status"] = "FAIL"
+    qp_entry["summary"] = "invalid `cslib-check receipt:`"
+    qp_entry["details"] = existing_details
+
+
 def _run_preflight(
     args: argparse.Namespace,
     *,
@@ -495,7 +551,12 @@ def _run_preflight(
             output=_format_output(out, err),
         )
 
-    subchecks: list[dict[str, Any]] = payload.get("checks", [])
+    subchecks: list[dict[str, Any]] = [
+        dict(c) for c in (payload.get("checks") or ()) if isinstance(c, dict)
+    ]
+    _reconcile_preflight_receipt(
+        subchecks, root=root, body_file=args.body_file, all_changed=all_changed
+    )
     fails = [c for c in subchecks if c.get("status") == "FAIL"]
     warns = [c for c in subchecks if c.get("status") == "WARN"]
     passes = [c for c in subchecks if c.get("status") == "PASS"]
@@ -596,14 +657,19 @@ def _run_fix(root: Path, *, base: str, timeout_s: int) -> CheckResult:
         except json.JSONDecodeError:
             payload = None
         if isinstance(payload, dict):
-            fixed = int(payload.get("fixed_count", 0) or 0)
-            remaining = int(payload.get("remaining_count", 0) or 0)
-            scanned = int(payload.get("files_scanned", 0) or 0)
+            fixed = _safe_int(payload.get("fixed_count"), 0)
+            remaining = _safe_int(payload.get("remaining_count"), 0)
+            raw_scanned = payload.get("files_scanned")
+            scanned = (
+                len(raw_scanned)
+                if isinstance(raw_scanned, list)
+                else _safe_int(raw_scanned, 0)
+            )
             detail_lines: list[str] = []
             for finding in payload.get("findings") or ():
                 if not isinstance(finding, dict) or finding.get("fixed"):
                     continue
-                loc = finding.get("file") or "<repo>"
+                loc = finding.get("path") or finding.get("file") or "<repo>"
                 line_no = finding.get("line")
                 if line_no:
                     loc = f"{loc}:{line_no}"
@@ -725,8 +791,8 @@ def _run_sig_unchanged(args: argparse.Namespace, *, root: Path) -> CheckResult:
     modules = payload.get("modules")
     mod_count = len(modules) if isinstance(modules, list) else 0
     counts = payload.get("counts") if isinstance(payload.get("counts"), dict) else {}
-    unchanged = int(counts.get("unchanged", 0) or 0)
-    added_allowed = int(counts.get("added_allowed", 0) or 0)
+    unchanged = _safe_int(counts.get("unchanged"), 0)
+    added_allowed = _safe_int(counts.get("added_allowed"), 0)
 
     if certified and rc == 0:
         extra = f", {added_allowed} added" if added_allowed else ""
@@ -740,9 +806,9 @@ def _run_sig_unchanged(args: argparse.Namespace, *, root: Path) -> CheckResult:
         )
 
     issues = [
-        f"{int(counts.get(k, 0) or 0)} {k}"
+        f"{_safe_int(counts.get(k), 0)} {k}"
         for k in _SIG_ISSUE_COUNT_KEYS
-        if int(counts.get(k, 0) or 0) > 0
+        if _safe_int(counts.get(k), 0) > 0
     ]
     detail = ", ".join(issues) if issues else f"not certified (exit {rc})"
     return CheckResult(
@@ -893,26 +959,25 @@ def _git_receipt_refs(root: Path, base: str) -> tuple[str, str, bool]:
         raise CheckError(f"git rev-parse HEAD failed: {head.stderr.strip()}")
     head_sha = head.stdout.strip()[:12]
 
-    mb = subprocess.run(
-        ["git", "merge-base", base, "HEAD"],
+    rev = subprocess.run(
+        ["git", "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"],
         cwd=root,
         capture_output=True,
         text=True,
         check=False,
     )
-    if mb.returncode == 0 and mb.stdout.strip():
-        base_sha = mb.stdout.strip()[:12]
-    else:
-        rev = subprocess.run(
-            ["git", "rev-parse", "--verify", f"{base}^{{commit}}"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if rev.returncode != 0 or not rev.stdout.strip():
-            raise CheckError(f"git rev-parse {base!r} failed: {rev.stderr.strip()}")
-        base_sha = rev.stdout.strip()[:12]
+    if rev.returncode != 0 or not rev.stdout.strip():
+        raise CheckError(f"git rev-parse {base!r} failed: {rev.stderr.strip()}")
+    base_commit = rev.stdout.strip()
+
+    mb = subprocess.run(
+        ["git", "merge-base", base_commit, "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    base_sha = (mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base_commit)[:12]
 
     status = subprocess.run(
         ["git", "status", "--porcelain"],

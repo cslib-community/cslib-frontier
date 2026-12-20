@@ -121,9 +121,19 @@ _RECEIPT_KV_RE = re.compile(
     re.I,
 )
 _RECEIPT_STATUS_RE = re.compile(r"^(?P<status>PASS|WARN|FAIL|SKIP|not-run)\b(?P<tail>.*)$", re.I)
-_STRICT_SIG_RE = re.compile(r"\(\s*strict(?:\s*,|\s*\))", re.I)
-_DISALLOWED_SIG_TOKENS = ("allow-added", "ignore-exposed", "no-build-check", "not-run")
-_POSITIVE_MODULES_RE = re.compile(r"\b[1-9]\d*\s+module(?:\(s\)|s)?\b", re.I)
+_STRICT_SIG_RE = re.compile(r"^\(\s*strict\s*,\s*[1-9]\d*\s+module(?:\(s\)|s)?\b", re.I)
+_ZERO_MODULES_RE = re.compile(r"\b0\s+module(?:\(s\)|s)?\b", re.I)
+_ADDED_COUNT_RE = re.compile(r"\b\d+\s+added\b", re.I)
+_DISALLOWED_SIG_TOKENS = (
+    "allow-added",
+    "allow_added",
+    "ignore-exposed",
+    "ignore_exposed",
+    "no-build-check",
+    "no_build_check",
+    "not-run",
+    "not_run",
+)
 
 
 @dataclass(frozen=True)
@@ -476,36 +486,39 @@ def _parse_pr_receipt(
         return False, False, ()
 
     errors: list[str] = []
-    head_m = _RECEIPT_HEAD_FIELD_RE.search(last_rest)
-    base_m = _RECEIPT_BASE_FIELD_RE.search(last_rest)
-    changed_m = _RECEIPT_CHANGED_FIELD_RE.search(last_rest)
+    head_matches = _RECEIPT_HEAD_FIELD_RE.findall(last_rest)
+    base_matches = _RECEIPT_BASE_FIELD_RE.findall(last_rest)
+    changed_matches = _RECEIPT_CHANGED_FIELD_RE.findall(last_rest)
 
-    if head_m is None:
-        errors.append("receipt header missing `head=<sha>`")
+    if len(head_matches) != 1:
+        errors.append("receipt header must contain exactly one `head=<sha>`")
     else:
-        head_val = head_m.group("val").strip("`*_,;")
+        head_val = head_matches[0].strip("`*_,;")
         if head_val.lower().endswith("-dirty"):
             errors.append(f"receipt `head={head_val}` was generated from a dirty working tree")
         elif not _HEX_SHA_RE.fullmatch(head_val):
             errors.append(f"receipt `head={head_val}` is not a valid commit SHA")
-        elif expected_head:
+        elif expected_head is not None:
             exp = expected_head.strip().lower()
             got = head_val.lower()
-            if not (exp.startswith(got) or got.startswith(exp)):
+            if not _HEX_SHA_RE.fullmatch(exp):
+                errors.append(f"expected PR head `{expected_head}` is not a valid commit SHA")
+            elif not (exp.startswith(got) or got.startswith(exp)):
                 errors.append(
-                    f"receipt `head={head_val}` does not match current PR head `{expected_head[:12]}`"
+                    f"receipt `head={head_val}` does not match current PR head `{exp[:12]}`"
                 )
 
-    if base_m is None or not _HEX_SHA_RE.fullmatch(base_m.group("val").strip("`*_,;")):
-        errors.append("receipt header missing valid `base=<sha>`")
-    if changed_m is None:
-        errors.append("receipt header missing numeric `changed=<N>`")
+    if len(base_matches) != 1 or not _HEX_SHA_RE.fullmatch(base_matches[0].strip("`*_,;")):
+        errors.append("receipt header must contain exactly one valid `base=<sha>`")
+    if len(changed_matches) != 1:
+        errors.append("receipt header must contain exactly one numeric `changed=<N>`")
     else:
-        changed_val = changed_m.group("val").strip("`*_,;")
+        changed_val = changed_matches[0].strip("`*_,;")
         if not changed_val.isdigit() or int(changed_val) < 1:
             errors.append("receipt header `changed=<N>` must be a positive integer")
 
     fields: dict[str, str] = {}
+    duplicate_keys: set[str] = set()
     saw_item = False
     for idx in range(last_idx + 1, len(lines)):
         line = lines[idx]
@@ -526,7 +539,14 @@ def _parse_pr_receipt(
                 continue
             kv = _RECEIPT_KV_RE.match(seg)
             if kv is not None:
-                fields[kv.group("key").lower()] = kv.group("val").strip()
+                k = kv.group("key").lower()
+                if k in fields:
+                    duplicate_keys.add(k)
+                else:
+                    fields[k] = kv.group("val").strip()
+
+    for dup_key in sorted(duplicate_keys):
+        errors.append(f"receipt contains duplicate `{dup_key}` field")
 
     for key in RECEIPT_KEYS:
         val = fields.get(key)
@@ -550,15 +570,14 @@ def _parse_pr_receipt(
             if status != "PASS":
                 errors.append(f"receipt `sig_unchanged` must be `PASS` (got `{status}`)")
             elif (
-                not _STRICT_SIG_RE.search(tail)
+                not _STRICT_SIG_RE.match(tail)
+                or _ZERO_MODULES_RE.search(tail)
+                or _ADDED_COUNT_RE.search(tail)
                 or any(tok in lower_tail for tok in _DISALLOWED_SIG_TOKENS)
             ):
                 errors.append(
-                    "receipt `sig_unchanged` must certify strict mode (`PASS (strict, ...)`)"
-                )
-            elif not _POSITIVE_MODULES_RE.search(tail):
-                errors.append(
-                    "receipt `sig_unchanged` must certify at least 1 modified library module"
+                    "receipt `sig_unchanged` must certify strict mode on >=1 module "
+                    "(`PASS (strict, N module(s), ...)`)"
                 )
         elif key == "proof_lengths":
             if status not in ("PASS", "WARN"):
@@ -596,12 +615,13 @@ def check_body(body: str, *, expected_head: str | None = None) -> Report:
     )
 
     if last_hdr is None:
+        if receipt_valid:
+            return Report(False, False, (), (), (), pr_receipt=True)
+        if _has_other_layout(cleaned):
+            return Report(False, True, (), (), ())
         if receipt_found:
-            if receipt_valid:
-                return Report(False, False, (), (), (), pr_receipt=True)
             return Report(True, False, ITEMS, (), (), pr_receipt=False, receipt_errors=receipt_errors)
-        return (Report(False, True, (), (), ()) if _has_other_layout(cleaned)
-                else Report(True, False, ITEMS, (), ()))
+        return Report(True, False, ITEMS, (), ())
     raw, other = _extract_items(lines, body_start)
     if not raw and other:
         if receipt_valid:
@@ -637,21 +657,21 @@ def format_markdown(report: Report) -> str:
     """Render an advisory Markdown summary for a non-clean `Report`."""
     tags = "`, `".join(STATUS_TAGS)
     lines = [f"### {TITLE} (advisory)", ""]
-    if report.receipt_errors:
-        lines.append(
-            "Found a `cslib-check receipt:` block, but it does not qualify as a strict "
-            "signature-preserving refactor receipt (and no complete `Quality pass:` block was "
-            "found):"
-        )
-        for err in report.receipt_errors:
-            lines.append(f"- {err}.")
-        lines.append(
-            "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
-            "<base_lib>` on a clean commit, or fill out `Quality pass:` (`Q1`–`Q5`)."
-        )
-    elif report.missing_block:
-        lines.append("No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
-                     "for this post-`#10911` library PR.")
+    if report.missing_block:
+        if report.receipt_errors:
+            lines.append(
+                "Found a `cslib-check receipt:` block, but it does not qualify as a strict "
+                "signature-preserving refactor receipt (and no `Quality pass:` block was found):"
+            )
+            for err in report.receipt_errors:
+                lines.append(f"- {err}.")
+            lines.append(
+                "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
+                "<base_lib>` on a clean commit, or fill out `Quality pass:` (`Q1`–`Q5`)."
+            )
+        else:
+            lines.append("No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
+                         "for this post-`#10911` library PR.")
     elif report.format_advisory:
         lines += [
             "Format advisory: this PR description mentions `Quality pass` / `Q1`–`Q5` in a layout "
@@ -672,6 +692,18 @@ def format_markdown(report: Report) -> str:
             joined = ", ".join(f"`{t}`" for t in report.missing_status_items)
             lines.append(f"- Template status tag (`{tags}`) not found at the start of: {joined} "
                          "(gentle reminder per `.github/pull_request_template.md`).")
+        if report.receipt_errors:
+            lines.append("")
+            lines.append(
+                "An accompanying `cslib-check receipt:` block was also found, but it does not "
+                "qualify as a strict signature-preserving refactor receipt:"
+            )
+            for err in report.receipt_errors:
+                lines.append(f"- {err}.")
+            lines.append(
+                "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
+                "<base_lib>` on a clean commit, or complete `Quality pass:` (`Q1`–`Q5`)."
+            )
     lines += [
         "", "The repository's author-review requirement (`policy/review.md`, `#review-cycle`) "
         "still applies to every accepted format (reviewers judge non-template layouts directly). "
@@ -686,13 +718,14 @@ def format_markdown(report: Report) -> str:
 
 def format_notice_line(report: Report) -> str:
     """Format a single-line GitHub Actions `::notice` message."""
-    if report.receipt_errors:
-        detail = (
-            "Invalid `cslib-check receipt:` (" + "; ".join(report.receipt_errors)
-            + ") and no `Quality pass:` (Q1–Q5) block found"
-        )
-    elif report.missing_block:
-        detail = "No `Quality pass:` (Q1–Q5) block found in PR description"
+    if report.missing_block:
+        if report.receipt_errors:
+            detail = (
+                "Invalid `cslib-check receipt:` (" + "; ".join(report.receipt_errors)
+                + ") and no `Quality pass:` (Q1–Q5) block found"
+            )
+        else:
+            detail = "No `Quality pass:` (Q1–Q5) block found in PR description"
     elif report.format_advisory:
         detail = ("Non-template `Quality pass` layout detected (item checks skipped; "
                   "use standalone `Quality pass:` with `- Q1`..`- Q5` list lines)")
@@ -702,6 +735,12 @@ def format_notice_line(report: Report) -> str:
             ("empty/placeholder", report.placeholder_items),
             ("no leading template status tag on", report.missing_status_items),
         ) if xs]
+        if report.receipt_errors:
+            parts.append(
+                "accompanying `cslib-check receipt:` invalid ("
+                + "; ".join(report.receipt_errors)
+                + ")"
+            )
         detail = "; ".join(parts)
     return (f"{detail}. Advisory only (author-review requirement in policy/review.md applies to "
             "every accepted format; the description snapshot can miss a complete, current "
