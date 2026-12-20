@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Languages.Code.BifixMaximal
 public import CslibFrontier.Computability.Languages.Code.NCodes
 public import CslibFrontier.Computability.Languages.Code.PSCodes
-import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 
 /-!
 # Maximal `n`-ps-codes
@@ -22,8 +21,10 @@ several facts about maximal `n`-ps-codes, citing [49] for the proofs. This file 
 * (e) A maximal prefix code that is also a maximal suffix code is a maximal `3`-ps-code. A new
   nonempty word `w` is prefix-comparable with some `u ∈ L` and suffix-comparable with some
   `v ∈ L`, so `{u, v, w}` is neither prefix-free nor suffix-free.
-* (a) A left dense prefix code is a maximal `3`-ps-code iff it is a maximal prefix code (and
-  dually). The proof is the one for (e): left density supplies the word `v`.
+* (a) A left dense language is a maximal `3`-ps-code iff it is a maximal prefix code (and
+  dually). The source states this for prefix codes; here prefix-freeness is derived, since a left
+  dense `3`-ps-code is prefix-free. The proof is the one for (e): left density supplies the word
+  `v`.
 * (b) A maximal prefix code that is suffix-free is a maximal suffix code iff it is a maximal
   `3`-ps-code (and dually). One direction is (e), the other is Lemma 10.1.
 * (d) No `2`-ps-code is a maximal `2`-code. If some power `aᵉ` of a letter `a` lies in `L`, the
@@ -46,14 +47,17 @@ that is not dense (checked below). Finiteness of the alphabet is never used.
 
 * `Cslib.Language.IsMaximalNPSCode`: an `n`-ps-code without `[]` that admits no strict
   `n`-ps-code superset of nonempty words.
-* `Cslib.Language.IsMaximalNCode`: an `n`-code that admits no strict `n`-code superset of
-  nonempty words.
+* `Cslib.Language.IsMaximalNCode`: an `n`-code without `[]` that admits no strict `n`-code
+  superset of nonempty words.
 * `Cslib.Language.IsDenseLanguage`, `Cslib.Language.IsLeftDenseLanguage`,
   `Cslib.Language.IsRightDenseLanguage`: every word is a factor (suffix, prefix) of a word of the
   language.
 
 ## Main results
 
+* `Cslib.Language.IsLeftDenseLanguage.isPrefixFree`,
+  `Cslib.Language.IsRightDenseLanguage.isSuffixFree`: a left (right) dense `3`-ps-code is
+  prefix-free (suffix-free).
 * `Cslib.Language.IsLeftDenseLanguage.isMaximalNPSCode_three_iff`,
   `Cslib.Language.IsRightDenseLanguage.isMaximalNPSCode_three_iff`: Theorem 10.3(a).
 * `Cslib.Language.IsMaximalPrefixCode.isMaximalSuffixCode_iff_isMaximalNPSCode_three`,
@@ -82,10 +86,10 @@ added while keeping it an `n`-ps-code [JurgensenKonstantinidis1997, §10, p. 582
 @[expose] def IsMaximalNPSCode (n : ℕ) (L : Set (List α)) : Prop :=
   IsNPSCode n L ∧ [] ∉ L ∧ ∀ w ∉ L, w ≠ [] → ¬IsNPSCode n (insert w L)
 
-/-- An `n`-code `L` is *maximal* if no nonempty word outside `L` can be added while keeping it an
-`n`-code [JurgensenKonstantinidis1997, §10, p. 582]. -/
+/-- An `n`-code `L` (not containing `[]`) is *maximal* if no nonempty word outside `L` can be
+added while keeping it an `n`-code [JurgensenKonstantinidis1997, §10, p. 582]. -/
 @[expose] def IsMaximalNCode (n : ℕ) (L : Set (List α)) : Prop :=
-  IsNCode n L ∧ ∀ w ∉ L, w ≠ [] → ¬IsNCode n (insert w L)
+  IsNCode n L ∧ [] ∉ L ∧ ∀ w ∉ L, w ≠ [] → ¬IsNCode n (insert w L)
 
 /-- A language is *dense* if every word is a factor of one of its words
 [JurgensenKonstantinidis1997, §10, p. 582]. -/
@@ -136,6 +140,34 @@ private theorem isMaximalNPSCode_three_of_forall (hL : IsNPSCode 3 L) (h0 : [] �
     · exact hvw (hsf v (by simp) w (by simp) h')
     · exact hvw (hsf w (by simp) v (by simp) h').symm
 
+/-- A left dense `3`-ps-code is prefix-free: if `x ++ a :: t ∈ L` for some `x ∈ L`, then left
+density gives a word of `L` with suffix `a :: x`, and these three words violate `IsNPSCode 3`. -/
+theorem IsLeftDenseLanguage.isPrefixFree (hd : IsLeftDenseLanguage L) (h : IsNPSCode 3 L) :
+    IsPrefixFree L := by
+  classical
+  rintro x hx _ hy ⟨_ | ⟨a, t⟩, rfl⟩
+  · simp
+  obtain ⟨w, hw, hxw⟩ := hd (a :: x)
+  have hne : x ≠ w := fun e => by simpa [e] using hxw.length_le
+  rcases h {x, x ++ a :: t, w} (by simp [Set.insert_subset_iff, hx, hy, hw])
+    Finset.card_le_three with hpf | hsf
+  · exact hpf x (by simp) _ (by simp) (List.prefix_append _ _)
+  · exact absurd (hsf x (by simp) w (by simp) ((List.suffix_cons a x).trans hxw)) hne
+
+/-- A right dense `3`-ps-code is suffix-free: if `a :: t ++ x ∈ L` for some `x ∈ L`, then right
+density gives a word of `L` with prefix `x ++ [a]`, and these three words violate `IsNPSCode 3`. -/
+theorem IsRightDenseLanguage.isSuffixFree (hd : IsRightDenseLanguage L) (h : IsNPSCode 3 L) :
+    IsSuffixFree L := by
+  classical
+  rintro x hx _ hy ⟨_ | ⟨a, t⟩, rfl⟩
+  · simp
+  obtain ⟨w, hw, hxw⟩ := hd (x ++ [a])
+  have hne : x ≠ w := fun e => by simpa [e] using hxw.length_le
+  rcases h {x, a :: t ++ x, w} (by simpa [Set.insert_subset_iff, hx, hw] using hy)
+    Finset.card_le_three with hpf | hsf
+  · exact absurd (hpf x (by simp) w (by simp) ((List.prefix_append x [a]).trans hxw)) hne
+  · exact hsf x (by simp) _ (by simp) (List.suffix_append (a :: t) x)
+
 /-- **[JurgensenKonstantinidis1997, Lemma 10.1]** A prefix-free maximal `n`-ps-code is a maximal
 prefix code. -/
 theorem IsMaximalNPSCode.isMaximalPrefixCode (h : IsMaximalNPSCode n L) (hp : IsPrefixFree L) :
@@ -156,23 +188,25 @@ theorem IsMaximalPrefixCode.isMaximalNPSCode_three (hp : IsMaximalPrefixCode L)
     (fun w hw hw0 => exists_comparable_of_not_insert hp.1 (hp.2.2 w hw hw0))
     (fun w hw hw0 => exists_comparable_of_not_insert hs.1 (hs.2.2 w hw hw0))
 
-/-- **[JurgensenKonstantinidis1997, Theorem 10.3(a)]** A left dense prefix code is a maximal
-`3`-ps-code iff it is a maximal prefix code. -/
-theorem IsLeftDenseLanguage.isMaximalNPSCode_three_iff (hd : IsLeftDenseLanguage L)
-    (hp : IsPrefixFree L) : IsMaximalNPSCode 3 L ↔ IsMaximalPrefixCode L :=
-  ⟨fun h => h.isMaximalPrefixCode hp, fun h => isMaximalNPSCode_three_of_forall
-    (isNPSCode_of_isPrefixFree hp) h.2.1
-    (fun w hw hw0 => exists_comparable_of_not_insert hp (h.2.2 w hw hw0))
+/-- **[JurgensenKonstantinidis1997, Theorem 10.3(a)]** A left dense language is a maximal
+`3`-ps-code iff it is a maximal prefix code. The source states this for prefix codes; both sides
+imply prefix-freeness (`IsLeftDenseLanguage.isPrefixFree`). -/
+theorem IsLeftDenseLanguage.isMaximalNPSCode_three_iff (hd : IsLeftDenseLanguage L) :
+    IsMaximalNPSCode 3 L ↔ IsMaximalPrefixCode L :=
+  ⟨fun h => h.isMaximalPrefixCode (hd.isPrefixFree h.1), fun h => isMaximalNPSCode_three_of_forall
+    (isNPSCode_of_isPrefixFree h.1) h.2.1
+    (fun w hw hw0 => exists_comparable_of_not_insert h.1 (h.2.2 w hw hw0))
     (fun w _ _ => (hd w).imp fun _ hv => ⟨hv.1, Or.inr hv.2⟩)⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 10.3(a)]** A right dense suffix code is a maximal
-`3`-ps-code iff it is a maximal suffix code. -/
-theorem IsRightDenseLanguage.isMaximalNPSCode_three_iff (hd : IsRightDenseLanguage L)
-    (hs : IsSuffixFree L) : IsMaximalNPSCode 3 L ↔ IsMaximalSuffixCode L :=
-  ⟨fun h => h.isMaximalSuffixCode hs, fun h => isMaximalNPSCode_three_of_forall
-    (isNPSCode_of_isSuffixFree hs) h.2.1
+/-- **[JurgensenKonstantinidis1997, Theorem 10.3(a)]** A right dense language is a maximal
+`3`-ps-code iff it is a maximal suffix code. The source states this for suffix codes; both sides
+imply suffix-freeness (`IsRightDenseLanguage.isSuffixFree`). -/
+theorem IsRightDenseLanguage.isMaximalNPSCode_three_iff (hd : IsRightDenseLanguage L) :
+    IsMaximalNPSCode 3 L ↔ IsMaximalSuffixCode L :=
+  ⟨fun h => h.isMaximalSuffixCode (hd.isSuffixFree h.1), fun h => isMaximalNPSCode_three_of_forall
+    (isNPSCode_of_isSuffixFree h.1) h.2.1
     (fun w _ _ => (hd w).imp fun _ hu => ⟨hu.1, Or.inr hu.2⟩)
-    (fun w hw hw0 => exists_comparable_of_not_insert hs (h.2.2 w hw hw0))⟩
+    (fun w hw hw0 => exists_comparable_of_not_insert h.1 (h.2.2 w hw hw0))⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 10.3(b)]** A suffix code that is a maximal prefix
 code is a maximal suffix code iff it is a maximal `3`-ps-code. -/
@@ -193,8 +227,7 @@ letters, no `2`-ps-code is a maximal `2`-code. -/
 theorem IsNPSCode.not_isMaximalNCode_two [Nontrivial α] (h : IsNPSCode 2 L) :
     ¬IsMaximalNCode 2 L := by
   classical
-  rintro ⟨h2, hmax⟩
-  obtain ⟨h0, hcomm⟩ := isNCode_two_iff.mp h2
+  rintro ⟨h2, h0, hmax⟩
   obtain ⟨a, b, hab⟩ := exists_pair_ne α
   obtain ⟨w, hwp, hpow⟩ : ∃ w, IsPrimitive w ∧ ∀ i, wordPow w (i + 1) ∉ L := by
     by_cases hA : ∃ e, wordPow [a] e ∈ L
@@ -219,25 +252,23 @@ theorem IsNPSCode.not_isMaximalNCode_two [Nontrivial α] (h : IsNPSCode 2 L) :
       exact ⟨[a], isPrimitive_of_count_eq_one (a := a) (by simp), fun i => hA _⟩
   have hwL : w ∉ L := by simpa [wordPow_one] using hpow 0
   have hw0 : w ≠ [] := List.ne_nil_of_length_pos hwp.1
-  have hcw : ∀ u ∈ L, w ++ u ≠ u ++ w := by
-    intro u hu hwu
-    obtain ⟨t, m, k, hw', hu'⟩ := (append_eq_append_comm_iff_exists_common_root w u).mp hwu
-    have hm := (isPrimitive_iff_forall_wordPow.mp hwp).2 t m hw'.symm
-    subst hm
-    rw [show (List.replicate 1 t).flatten = t by simp] at hw'
-    subst hw'
-    rcases k with _ | k
-    · exact h0 (by simpa [hu'] using hu)
-    · rw [hu'] at hu
-      exact hpow k hu
-  refine hmax w hwL hw0 (isNCode_two_iff.mpr ⟨?_, ?_⟩)
+  refine hmax w hwL hw0 (isNCode_two_iff_primitive.mpr ⟨?_, fun p hp m k hm hk => ?_⟩)
   · rintro (h' | h')
     exacts [hw0 h'.symm, h0 h']
-  · rintro x (rfl | hx) y (rfl | hy) hxy
-    · exact absurd rfl hxy
-    · exact hcw y hy
-    · exact fun e => hcw x hx e.symm
-    · exact hcomm x hx y hy hxy
+  -- A power of a primitive word `p` equals the primitive word `w` only as `p ^ 1` with `p = w`.
+  have key : ∀ j, wordPow p j ∈ insert w L → wordPow p j ∈ L ∨ (j = 1 ∧ p = w) := by
+    rintro j (hj | hj)
+    · obtain rfl := (isPrimitive_iff_forall_wordPow.mp hwp).2 p j hj
+      exact Or.inr ⟨rfl, by simpa [wordPow_one] using hj⟩
+    · exact Or.inl hj
+  have hnot : p = w → ∀ j, wordPow p j ∉ L := by
+    rintro rfl (_ | j) hj
+    exacts [h0 hj, hpow j hj]
+  rcases key m hm with hm | ⟨rfl, hpw⟩ <;> rcases key k hk with hk | ⟨rfl, hpw'⟩
+  · exact (isNCode_two_iff_primitive.mp h2).2 p hp m k hm hk
+  · exact absurd hm (hnot hpw' m)
+  · exact absurd hk (hnot hpw k)
+  · rfl
 
 /-- **[JurgensenKonstantinidis1997, Theorem 10.3(d)]** Over an alphabet with two distinct
 letters, every maximal `2`-ps-code is dense. -/
@@ -262,7 +293,7 @@ theorem IsMaximalNPSCode.isDenseLanguage [Nontrivial α] (h : IsMaximalNPSCode 2
 private example : IsNPSCode 2 ({[()]} : Set (List Unit)) ∧
     IsMaximalNCode 2 ({[()]} : Set (List Unit)) := by
   refine ⟨isNPSCode_of_isPrefixFree fun x hx y hy _ => hx.trans hy.symm,
-    isNCode_two_iff.mpr ⟨by simp, fun u hu v hv huv => absurd (hu.trans hv.symm) huv⟩,
+    isNCode_two_iff.mpr ⟨by simp, fun u hu v hv huv => absurd (hu.trans hv.symm) huv⟩, by simp,
     fun w hw hw0 h => ?_⟩
   exact (isNCode_two_iff.mp h).2 w (by simp) [()] (by simp) hw
     (List.ext_getElem (by simp) fun _ _ _ => rfl)
