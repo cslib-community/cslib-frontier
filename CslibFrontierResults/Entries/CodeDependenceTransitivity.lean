@@ -37,7 +37,12 @@ register_result "code-dependence-transitivity" where
     Cslib.Language.not_isTransitiveDependence_notCode,
     Cslib.Language.isOverlapFree_and_not_isUniquelyDecodable_example
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19461 at commit \
+    0997b62d0b against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 546–548 and 555; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19461#pullrequestreview-6430869729; \
+    agent review, not human review."
   scope := "Dependence systems D on an arbitrary type S with span depSpan D (Definitions 6.1 \
     and 6.3). Lemma 6.1(c), algebraicity: the closure operator spanClosure D of the closure \
     system of closed sets (Mathlib's ClosureOperator.ofCompletePred) sends each element of \
