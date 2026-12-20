@@ -65,7 +65,12 @@ register_result "maximal-s-infix-left-semaphore" where
   corollaries := [
     Cslib.Language.IsSInfix.isSuffixFree
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19463 at commit \
+    f63c0aeb63 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 525, 554, 556–557 and 583–584; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19463#pullrequestreview-6431099627; \
+    agent review, not human review."
   scope := "IsMaximalSInfix K means K is s-infix, [] ∉ K, and adding any nonempty word outside \
     K breaks the s-infix property; maximal suffix codes are the repository's \
     IsMaximalSuffixCode. Every nonempty left semaphore code is a maximal suffix code (h); over a \

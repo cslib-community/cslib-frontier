@@ -34,7 +34,12 @@ register_result "maximal-infix-uniform-codes" where
     Cslib.Language.IsMaximalUniformCode.isMaximalSuffixCode,
     Cslib.Language.IsMaximalUniformCode.isMaximalCode
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19463 at commit \
+    f63c0aeb63 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 525, 554, 556–557 and 583–584; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19463#pullrequestreview-6431099627; \
+    agent review, not human review."
   scope := "IsUniformCode L means all words of L have one common length n ≥ 1 (the source's \
     K ⊆ Xⁿ, p. 554), and IsMaximalUniformCode L means no nonempty word can be added keeping \
     this; isMaximalUniformCode_iff shows these are exactly the languages Xⁿ with n ≥ 1. Proves \
