@@ -521,8 +521,7 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
       omega
     have hp_spec : gp.p.Prime ∧ rwPrimeBound (2 ^ gp.e) gp.m < gp.p := by
       dsimp only [gp, rwNextGridParams]
-      obtain ⟨hp, hBp, -⟩ := rwBertrandPrime_spec _
-      exact ⟨hp, hBp⟩
+      exact ⟨(rwBertrandPrime_spec _).1, (rwBertrandPrime_spec _).2.1⟩
     have hw_le_9e : gp.w ≤ 9 * gp.e := by
       have he12 : 12 ≤ gp.e := by omega
       dsimp only [gp, rwNextGridParams] at hm_le_h he12 ⊢
@@ -1002,28 +1001,6 @@ theorem rwBaseGridParamsCap_eq {n₀ N₀ : ℕ} (hN : 2 * N₀ = 2 ^ n₀) :
     ring
   rw [hh]
 
-/-- Framed unary input encoding for one capped Ren–Williams tower step `(prev, (nNext, NNext))`:
-`prev` via `encRWGridParams`, then `nNext` and `NNext` in unary (first two components framed). -/
-abbrev encRWNextGridInput : RWGridParams × ℕ × ℕ ↪ List Bool :=
-  encProd encRWGridParams (encProd encUnary encUnary)
-
-/-- Input record `(prev, nNext, NNext)` for one capped Ren–Williams tower parameter step. -/
-private structure RWNextStepIn where
-  /-- Grid parameters from the previous tower level. -/
-  prev : RWGridParams
-  /-- Target input length `n_{r+1}`. -/
-  nNext : ℕ
-  /-- Target half-table size `N_{r+1}`. -/
-  NNext : ℕ
-
-private enc_structure encRWNextStepIn : RWNextStepIn where
-  prev : encRWGridParams, nNext : encUnary, NNext : encUnary
-
--- Encoded words unchanged relative to `encProd encRWGridParams (encProd encUnary encUnary)`.
-private example (q : RWNextStepIn) :
-    encRWNextStepIn q = encProd encRWGridParams (encProd encUnary encUnary)
-      (q.prev, (q.nNext, q.NNext)) := rfl
-
 private theorem rwPrimeBound_pt {α : Type} {enc : α ↪ List Bool} {h m : α → ℕ}
     (hh : ComputableInPolyTime h enc encUnary) (hm : ComputableInPolyTime m enc encUnary) :
     ComputableInPolyTime (fun x => rwPrimeBound (h x) (m x)) enc encUnary := by
@@ -1042,20 +1019,10 @@ theorem computableInPolyTime_rwBaseGridParamsCap :
       (encProd encUnary encUnary) encRWGridParams := by
   polytime [rwBaseGridParamsCap]
 
-private theorem rwNextGridParamsCap_step_pt :
-    ComputableInPolyTime (fun q : RWNextStepIn => rwNextGridParamsCap q.prev q.nNext q.NNext)
-      encRWNextStepIn encRWGridParams := by
-  polytime [rwNextGridParamsCap, rwNextPCap, rwNextHCap, rwNextM, rwNextE, rwNextQStep]
-
 theorem computableInPolyTime_rwNextGridParamsCap :
     ComputableInPolyTime
-      (fun (⟨prev, nNext, NNext⟩ : RWGridParams × ℕ × ℕ) =>
-        rwNextGridParamsCap prev nNext NNext)
-      encRWNextGridInput encRWGridParams :=
-  ComputableInPolyTime.comp'
-    (f := fun q : RWNextStepIn => rwNextGridParamsCap q.prev q.nNext q.NNext)
-    (g := fun (⟨prev, nNext, NNext⟩ : RWGridParams × ℕ × ℕ) =>
-      RWNextStepIn.mk prev nNext NNext)
-    rwNextGridParamsCap_step_pt encRWNextStepIn_mk_deg.computableInPolyTime
+      (fun q : RWGridParams × (ℕ × ℕ) => rwNextGridParamsCap q.1 q.2.1 q.2.2)
+      (encProd encRWGridParams (encProd encUnary encUnary)) encRWGridParams := by
+  polytime [rwNextGridParamsCap, rwNextPCap, rwNextHCap, rwNextM, rwNextE, rwNextQStep]
 
 end Cslib.Complexity.RenWilliams
