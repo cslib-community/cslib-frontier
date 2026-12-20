@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 András Z. Salamon. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: András Z. Salamon, Michael Wehar
+Authors: András Z. Salamon
 -/
 
 module
