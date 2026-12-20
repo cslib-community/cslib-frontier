@@ -25,7 +25,6 @@ import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

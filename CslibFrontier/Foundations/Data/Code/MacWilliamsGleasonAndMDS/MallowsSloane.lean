@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.SelfD
 import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.Gleason
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Field.Rat
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Order.Ring.Basic
@@ -24,7 +23,6 @@ import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Rat.Cast.Order

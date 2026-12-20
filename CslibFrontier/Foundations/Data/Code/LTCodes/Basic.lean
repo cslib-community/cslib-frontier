@@ -15,7 +15,6 @@ public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

@@ -15,8 +15,6 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Data.Code.Johnson
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.ENat.Basic
-import Mathlib.Data.Set.Card
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith

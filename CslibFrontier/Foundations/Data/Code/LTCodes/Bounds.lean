@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.Code.LTCodes.Basic
 
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
