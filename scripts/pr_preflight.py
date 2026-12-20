@@ -71,6 +71,7 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -90,7 +91,15 @@ import check_pr_names as cpn  # noqa: E402
 import check_quality_pass as cqp  # noqa: E402
 import check_timem as ct  # noqa: E402
 import full_check as fc  # noqa: E402
-from lean_source import command_starts, comment_spans, masks  # noqa: E402
+from lean_source import (  # noqa: E402
+    NAME as LEAN_NAME_RE,
+    PREFIX_CMD as LEAN_PREFIX_CMD_RE,
+    command_starts,
+    comment_spans,
+    find_top_level_in,
+    masks,
+    split_scope_name,
+)
 import proof_lengths as pl  # noqa: E402
 import queue_depends as qd  # noqa: E402
 
@@ -290,23 +299,22 @@ _META_DIR_PREFIXES = ("scripts/", "tools/", "policy/", ".agents/")
 _DECL_MODIFIER_RE = re.compile(
     r"^(public|private|protected|noncomputable|partial|unsafe|nonrec|scoped|local|meta)\b"
 )
-_DECL_HEAD_RE = re.compile(
-    r"^(theorem|lemma|def|abbrev|structure|inductive|class)\s+([A-Za-z_][A-Za-z0-9_.'!?]*)"
+_DECL_KW_RE = re.compile(
+    r"^(theorem|lemma|def|abbrev|structure|inductive|class)\s+"
 )
-_SCOPE_NS_RE = re.compile(r"^namespace\s+([A-Za-z_][A-Za-z0-9_.'!?]*)")
-_SCOPE_SEC_RE = re.compile(
-    r"^(?:@\[[^\]]*\]\s*)*(?:(public|noncomputable)\s+)*section(?:\s+([A-Za-z_][A-Za-z0-9_.'!?]*))?\b"
-)
-_SCOPE_END_RE = re.compile(r"^end(?:\s+([A-Za-z_][A-Za-z0-9_.'!?]*))?\b")
+_SCOPE_KW_RE = re.compile(r"^(namespace|section|mutual|end)(?:\s+|$)")
+_STANDALONE_ATTR_RE = re.compile(r"^(?:(local|scoped)\s+)?attribute\s*\[")
 _SCOPED_GRIND_PATTERN_RE = re.compile(r"^scoped\s+grind_pattern\b")
-_DEF_BY_RE = re.compile(r"^\s*by(?:\s|$)")
-_MAIN_RESULTS_HEADING_RE = re.compile(r"(?mi)^#{1,3}\s+Main\s+results\b")
-_MAIN_DEFS_HEADING_RE = re.compile(r"(?mi)^#{1,3}\s+Main\s+definitions\b")
-_GRIND_CALL_RE = re.compile(r"(?<![A-Za-z0-9_'.])grind(?![A-Za-z0-9_'])")
+_DEF_BY_RE = re.compile(r"^\s*by(?:\s|;|$)")
+_MAIN_RESULTS_HEADING_RE = re.compile(
+    r"(?mi)^#{1,3}\s+Main\s+(?:results|definitions\s+and\s+results)\b"
+)
+_MAIN_DEFS_HEADING_RE = re.compile(
+    r"(?mi)^#{1,3}\s+Main\s+(?:definitions|results\s+and\s+definitions)\b"
+)
+_GRIND_CALL_RE = re.compile(r"(?<![A-Za-z0-9_'.])grind(?![A-Za-z0-9_'.])")
 _DEFINES_TACTIC_WORD_RE = re.compile(r"\b(?:syntax|macro|elab|elab_rules|simproc|dsimproc)\b")
-_MD_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-_MD_CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)*?\1")
-_MD_INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^)\n]+)\)")
+_MD_FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 
 
 class PreflightError(Exception):
@@ -1354,10 +1362,14 @@ def check_conflict_and_forbidden_markers(root: Path, snap: DiffSnapshot) -> Chec
             ):
                 findings.append(f"{rel}:{lineno}: leftover merge conflict marker")
 
-        # Comment/string-masked forbidden Lean constructs in added lines, reusing `check_hygiene`.
+        # Comment/string-masked forbidden Lean constructs in added lines, reusing `check_hygiene`
+        # and `check_timem` in a single `masks(text)` pass.
         is_lib_lean = rel.startswith("CslibFrontier/") and rel.endswith(".lean")
         is_test_lean = rel.startswith("CslibFrontierTests/") and rel.endswith(".lean")
-        if (is_lib_lean or is_test_lean) and line_set:
+        is_timem_lean = rel.endswith(".lean") and any(
+            rel == f"{r}.lean" or rel.startswith(f"{r}/") for r in ct.SOURCE_ROOTS
+        )
+        if (is_lib_lean or is_test_lean or is_timem_lean) and line_set:
             try:
                 _, syntax = masks(text)
             except ValueError as exc:
@@ -1366,39 +1378,32 @@ def check_conflict_and_forbidden_markers(root: Path, snap: DiffSnapshot) -> Chec
                 )
                 continue
 
-            if "sorry" in syntax or "native_decide" in syntax:
-                for m in ch.FORBIDDEN_TOKEN_RE.finditer(syntax):
+            if is_lib_lean or is_test_lean:
+                if "sorry" in syntax or "native_decide" in syntax:
+                    for m in ch.FORBIDDEN_TOKEN_RE.finditer(syntax):
+                        lineno = syntax.count("\n", 0, m.start()) + 1
+                        if lineno in line_set:
+                            findings.append(f"{rel}:{lineno}: forbidden `{m.group(1)}`")
+
+                if "axiom" in syntax:
+                    for m in ch.CUSTOM_AXIOM_RE.finditer(syntax):
+                        start_line, end_line = _match_nonws_line_range(syntax, m.start(), m.end())
+                        if any(ln in line_set for ln in range(start_line, end_line + 1)):
+                            findings.append(
+                                f"{rel}:{end_line}: forbidden custom `axiom` declaration"
+                            )
+
+                if is_lib_lean and "opaque" in syntax:
+                    for m in ch.OPAQUE_DECL.finditer(syntax):
+                        start_line, end_line = _match_nonws_line_range(syntax, m.start(), m.end())
+                        if any(ln in line_set for ln in range(start_line, end_line + 1)):
+                            findings.append(
+                                f"{rel}:{end_line}: forbidden `opaque` declaration in `CslibFrontier/`"
+                            )
+
+            if is_timem_lean and any(tok in syntax for tok in ct.CANDIDATES):
+                for m in ct.USE.finditer(syntax):
                     lineno = syntax.count("\n", 0, m.start()) + 1
-                    if lineno in line_set:
-                        findings.append(f"{rel}:{lineno}: forbidden `{m.group(1)}`")
-
-            if "axiom" in syntax:
-                for m in ch.CUSTOM_AXIOM_RE.finditer(syntax):
-                    start_line, end_line = _match_nonws_line_range(syntax, m.start(), m.end())
-                    if any(ln in line_set for ln in range(start_line, end_line + 1)):
-                        findings.append(
-                            f"{rel}:{end_line}: forbidden custom `axiom` declaration"
-                        )
-
-            if is_lib_lean and "opaque" in syntax:
-                for m in ch.OPAQUE_DECL.finditer(syntax):
-                    start_line, end_line = _match_nonws_line_range(syntax, m.start(), m.end())
-                    if any(ln in line_set for ln in range(start_line, end_line + 1)):
-                        findings.append(
-                            f"{rel}:{end_line}: forbidden `opaque` declaration in `CslibFrontier/`"
-                        )
-
-        is_timem_lean = rel.endswith(".lean") and any(
-            rel == f"{r}.lean" or rel.startswith(f"{r}/") for r in ct.SOURCE_ROOTS
-        )
-        if is_timem_lean and line_set and any(tok in text for tok in ct.CANDIDATES):
-            try:
-                _, tm_syntax = masks(text)
-            except ValueError:
-                tm_syntax = ""
-            if tm_syntax:
-                for m in ct.USE.finditer(tm_syntax):
-                    lineno = tm_syntax.count("\n", 0, m.start()) + 1
                     if lineno in line_set:
                         findings.append(
                             f"{rel}:{lineno}: forbidden TimeM token `{m.group(0)}` "
@@ -1436,6 +1441,14 @@ class _ParsedLeanDecl:
     def_by_line: int | None
 
 
+@dataclass(frozen=True)
+class _LeanScope:
+    label: str
+    is_ns: bool
+    is_public: bool
+    is_meta: bool
+
+
 def _read_base_text(root: Path, snap: DiffSnapshot, rel: str) -> str | None:
     proc = _git(root, "show", f"{snap.merge_base}:{rel}")
     if proc.returncode != 0:
@@ -1443,8 +1456,9 @@ def _read_base_text(root: Path, snap: DiffSnapshot, rel: str) -> str | None:
     return proc.stdout.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _split_top_level_commas(text: str) -> list[str]:
-    parts: list[str] = []
+def _split_top_level_commas_with_offsets(text: str) -> list[tuple[int, str]]:
+    """Split `text` on depth-0 commas, returning `(start_offset, item_text)` pairs."""
+    parts: list[tuple[int, str]] = []
     depth = 0
     start = 0
     for idx, ch_c in enumerate(text):
@@ -1453,20 +1467,55 @@ def _split_top_level_commas(text: str) -> list[str]:
         elif ch_c in ")]}":
             depth = max(0, depth - 1)
         elif ch_c == "," and depth == 0:
-            parts.append(text[start:idx].strip())
+            seg = text[start:idx]
+            lead = len(seg) - len(seg.lstrip())
+            item = seg.strip()
+            if item:
+                parts.append((start + lead, item))
             start = idx + 1
-    tail = text[start:].strip()
+    seg = text[start:]
+    lead = len(seg) - len(seg.lstrip())
+    tail = seg.strip()
     if tail:
-        parts.append(tail)
+        parts.append((start + lead, tail))
     return parts
+
+
+def _parse_attr_items(
+    inner: str, inner_start_line: int, *, default_scope: str = ""
+) -> tuple[set[str], dict[str, int]]:
+    """Parse normalized automation attributes (`simp`, `scoped simp`, `grind`, `scoped grind`,
+    `fun_prop`, `scoped fun_prop`) and their exact per-item 1-based line numbers."""
+    attrs: set[str] = set()
+    attr_lines: dict[str, int] = {}
+    for rel_off, raw_item in _split_top_level_commas_with_offsets(inner):
+        item = " ".join(raw_item.split())
+        if not item:
+            continue
+        item_line = inner_start_line + inner.count("\n", 0, rel_off)
+        scope = default_scope
+        if item.startswith("local "):
+            continue
+        if item.startswith("scoped "):
+            scope = "scoped "
+            item = item[len("scoped ") :].strip()
+        if item.startswith(("+", "-")):
+            continue
+        head_tok = re.match(r"^([A-Za-z_][A-Za-z0-9_']*)", item)
+        if not head_tok:
+            continue
+        word = head_tok.group(1)
+        if word in ("simp", "grind", "fun_prop"):
+            key = f"{scope}{word}"
+            attrs.add(key)
+            attr_lines.setdefault(key, item_line)
+    return attrs, attr_lines
 
 
 def _consume_attr_blocks(
     cmd: str, pos: int, base_line: int
 ) -> tuple[int, set[str], dict[str, int]]:
-    """Parse leading `@[...]` blocks in masked command text, returning normalized automation
-    attributes (`simp`, `scoped simp`, `grind`, `scoped grind`, `fun_prop`) and their 1-based
-    line numbers."""
+    """Parse leading `@[...]` blocks in masked command text, recording per-item line numbers."""
     attrs: set[str] = set()
     attr_lines: dict[str, int] = {}
     n = len(cmd)
@@ -1475,7 +1524,6 @@ def _consume_attr_blocks(
             pos += 1
         if not cmd.startswith("@[", pos):
             break
-        block_line = base_line + cmd.count("\n", 0, pos)
         depth = 0
         j = pos + 1
         while j < n:
@@ -1485,33 +1533,11 @@ def _consume_attr_blocks(
                 depth -= 1
                 if depth == 0:
                     inner = cmd[pos + 2 : j]
-                    for raw_item in _split_top_level_commas(inner):
-                        item = " ".join(raw_item.split())
-                        if not item:
-                            continue
-                        scope = ""
-                        if item.startswith("local "):
-                            continue
-                        if item.startswith("scoped "):
-                            scope = "scoped "
-                            item = item[len("scoped ") :].strip()
-                        if item.startswith(("+", "-")):
-                            continue
-                        head_tok = re.match(r"^([A-Za-z_][A-Za-z0-9_']*)", item)
-                        if not head_tok:
-                            continue
-                        word = head_tok.group(1)
-                        if word == "simp":
-                            key = f"{scope}simp"
-                            attrs.add(key)
-                            attr_lines.setdefault(key, block_line)
-                        elif word == "grind":
-                            key = f"{scope}grind"
-                            attrs.add(key)
-                            attr_lines.setdefault(key, block_line)
-                        elif word == "fun_prop":
-                            attrs.add("fun_prop")
-                            attr_lines.setdefault("fun_prop", block_line)
+                    inner_line = base_line + cmd.count("\n", 0, pos + 2)
+                    b_attrs, b_lines = _parse_attr_items(inner, inner_line)
+                    attrs.update(b_attrs)
+                    for k, ln in b_lines.items():
+                        attr_lines.setdefault(k, ln)
                     pos = j + 1
                     break
             j += 1
@@ -1521,14 +1547,27 @@ def _consume_attr_blocks(
 
 
 def _strip_attr_brackets(syntax: str) -> str:
-    """Replace `@[...]` attribute blocks with spaces/newlines so `grind` scans ignore tags."""
+    """Replace `@[...]` and standalone `attribute [...]` blocks with spaces/newlines so `grind`
+    tactic scans ignore attribute tags."""
     out: list[str] = []
     i = 0
     n = len(syntax)
     while i < n:
+        bracket_start = -1
         if syntax.startswith("@[", i):
+            bracket_start = i + 1
+        elif syntax.startswith("attribute", i) and (
+            i == 0 or not (syntax[i - 1].isalnum() or syntax[i - 1] in "_'")
+        ):
+            k = i + len("attribute")
+            if k < n and not (syntax[k].isalnum() or syntax[k] in "_'"):
+                while k < n and syntax[k].isspace():
+                    k += 1
+                if k < n and syntax[k] == "[":
+                    bracket_start = k
+        if bracket_start >= 0:
             depth = 0
-            j = i + 1
+            j = bracket_start
             while j < n:
                 if syntax[j] == "[":
                     depth += 1
@@ -1547,16 +1586,45 @@ def _strip_attr_brackets(syntax: str) -> str:
     return "".join(out)
 
 
-def _scan_lean_decls(text: str) -> tuple[list[_ParsedLeanDecl], list[int], str]:
-    """Scan masked Lean text for top-level declarations, visibility, public automation attributes,
-    tactic-mode `def ... := by`, and `scoped grind_pattern` lines."""
-    _, syntax = masks(text)
+def _qualify_lean_name(ns_prefix: str, name: str) -> str:
+    """Resolve `name` against `ns_prefix`, honoring `_root_.` (matching `check_root_namespaces`)."""
+    if name.startswith("_root_."):
+        return name.removeprefix("_root_.")
+    return f"{ns_prefix}.{name}" if ns_prefix else name
+
+
+def _strip_multiline_in_prefixes(stripped: str, cmd_line: int) -> tuple[str, int]:
+    """Strip chained single- or multi-line `open`/`set_option`/`attribute`/`variable ... in`
+    command prefixes, returning `(remainder, adjusted_start_line)`."""
+    while LEAN_PREFIX_CMD_RE.match(stripped):
+        span = find_top_level_in(stripped)
+        if span is None:
+            break
+        after = stripped[span[1] :]
+        lead = len(after) - len(after.lstrip())
+        cmd_line += stripped.count("\n", 0, span[1]) + after.count("\n", 0, lead)
+        stripped = after[lead:]
+    return stripped, cmd_line
+
+
+def _scan_lean_decls(
+    text: str,
+) -> tuple[list[_ParsedLeanDecl], list[tuple[int, str]], list[tuple[int, str]], str, str]:
+    """Scan masked Lean text once for top-level declarations, visibility, public automation
+    attributes (including standalone `attribute [...]` commands), tactic-mode `def ... := by`,
+    and `scoped grind_pattern` commands.
+
+    Returns `(decls, grind_patterns, standalone_scoped_grinds, code, syntax)`.
+    """
+    code, syntax = masks(text)
     starts = command_starts(syntax)
     is_module = bool(re.match(r"^\s*module\b", syntax, re.M))
-    # Scope frames: (kind: "ns" | "sec", name: str | None, is_public_section: bool)
-    scopes: list[tuple[str, str | None, bool]] = []
+    scopes: list[_LeanScope] = [_LeanScope("", False, not is_module, False)]
     decls: list[_ParsedLeanDecl] = []
-    grind_pattern_lines: list[int] = []
+    grind_patterns: list[tuple[int, str]] = []
+    standalone_scoped_grinds: list[tuple[int, str]] = []
+    # Standalone `attribute [...] name1 name2` assignments keyed by `(ns_prefix, target_name)`.
+    standalone_attrs: list[tuple[str, str, set[str], dict[str, int]]] = []
 
     for idx, pos in enumerate(starts):
         end_pos = starts[idx + 1] if idx + 1 < len(starts) else len(syntax)
@@ -1566,33 +1634,51 @@ def _scan_lean_decls(text: str) -> tuple[list[_ParsedLeanDecl], list[int], str]:
         if not stripped:
             continue
         cmd_line = syntax.count("\n", 0, pos + lead_ws) + 1
+        stripped, cmd_line = _strip_multiline_in_prefixes(stripped, cmd_line)
+        if not stripped:
+            continue
 
         if _SCOPED_GRIND_PATTERN_RE.match(stripped):
-            grind_pattern_lines.append(cmd_line)
+            norm_gp = " ".join(stripped.split())
+            grind_patterns.append((cmd_line, norm_gp))
             continue
 
-        m_ns = _SCOPE_NS_RE.match(stripped)
-        if m_ns:
-            scopes.append(("ns", m_ns.group(1), False))
-            continue
-
-        m_sec = _SCOPE_SEC_RE.match(stripped)
-        if m_sec:
-            is_pub_sec = bool(re.search(r"\bpublic\b", stripped[: m_sec.end()]))
-            scopes.append(("sec", m_sec.group(2), is_pub_sec))
-            continue
-
-        m_end = _SCOPE_END_RE.match(stripped)
-        if m_end:
-            end_name = m_end.group(1)
-            if end_name is None:
-                if scopes:
-                    scopes.pop()
-            else:
-                for k in range(len(scopes) - 1, -1, -1):
-                    if scopes[k][1] == end_name:
-                        del scopes[k:]
-                        break
+        # Standalone `attribute [...] target1 target2` (not `attribute [...] ... in ...`, already
+        # stripped above).
+        m_sa = _STANDALONE_ATTR_RE.match(stripped)
+        if m_sa:
+            cmd_scope = m_sa.group(1) or ""
+            if cmd_scope != "local":
+                default_scope = "scoped " if cmd_scope == "scoped" else ""
+                b_open = stripped.find("[", m_sa.start())
+                depth = 0
+                j = b_open
+                while j < len(stripped):
+                    if stripped[j] == "[":
+                        depth += 1
+                    elif stripped[j] == "]":
+                        depth -= 1
+                        if depth == 0:
+                            inner = stripped[b_open + 1 : j]
+                            inner_line = cmd_line + stripped.count("\n", 0, b_open + 1)
+                            s_attrs, s_lines = _parse_attr_items(
+                                inner, inner_line, default_scope=default_scope
+                            )
+                            if s_attrs:
+                                targets = [
+                                    nm.group(0)
+                                    for nm in LEAN_NAME_RE.finditer(stripped[j + 1 :])
+                                ]
+                                ns_prefix = ".".join(s.label for s in scopes if s.is_ns)
+                                for tgt in targets:
+                                    standalone_attrs.append((ns_prefix, tgt, s_attrs, s_lines))
+                                if "scoped grind" in s_attrs:
+                                    sg_ln = s_lines.get("scoped grind", inner_line)
+                                    standalone_scoped_grinds.append(
+                                        (sg_ln, " ".join(stripped.split()))
+                                    )
+                            break
+                    j += 1
             continue
 
         cur, attrs, attr_lines = _consume_attr_blocks(stripped, 0, cmd_line)
@@ -1608,30 +1694,73 @@ def _scan_lean_decls(text: str) -> tuple[list[_ParsedLeanDecl], list[int], str]:
 
         while cur < len(stripped) and stripped[cur].isspace():
             cur += 1
-        mh = _DECL_HEAD_RE.match(stripped[cur:])
-        if not mh:
+        tail = stripped[cur:]
+
+        m_sc = _SCOPE_KW_RE.match(tail)
+        if m_sc:
+            kw = m_sc.group(1)
+            arg = tail[m_sc.end() :].lstrip()
+            m_lbl = LEAN_NAME_RE.match(arg) if arg else None
+            label = m_lbl.group(0) if m_lbl else ""
+            outer = scopes[-1]
+            pub = False if "private" in modifiers else (outer.is_public or "public" in modifiers)
+            is_meta = outer.is_meta or ("meta" in modifiers)
+            if kw == "namespace" and label:
+                for part in split_scope_name(label):
+                    scopes.append(_LeanScope(part, True, pub, is_meta))
+            elif kw == "section":
+                parts = split_scope_name(label) if label else [""]
+                for part in parts:
+                    scopes.append(_LeanScope(part, False, pub, is_meta))
+            elif kw == "mutual":
+                scopes.append(_LeanScope("", False, pub, is_meta))
+            elif kw == "end":
+                if not label:
+                    if len(scopes) > 1:
+                        scopes.pop()
+                else:
+                    parts = split_scope_name(label)
+                    count = len(parts)
+                    if (
+                        count
+                        and len(scopes) - 1 >= count
+                        and [s.label for s in scopes[-count:]] == parts
+                    ):
+                        del scopes[-count:]
+                    elif len(scopes) > 1:
+                        scopes.pop()
             continue
 
-        kind = mh.group(1)
-        short_name = mh.group(2)
+        mkw = _DECL_KW_RE.match(tail)
+        if not mkw:
+            continue
+        kind = mkw.group(1)
+        after_kw = tail[mkw.end() :]
+        m_name = LEAN_NAME_RE.match(after_kw)
+        if not m_name:
+            continue
+        short_name = m_name.group(0)
+        if short_name in ("_", "where"):
+            continue
+
         decl_line = cmd_line + stripped.count("\n", 0, cur)
-        in_public_section = any(frame[2] for frame in scopes)
+        outer = scopes[-1]
         is_private = ("private" in modifiers) or (
-            is_module and "public" not in modifiers and not in_public_section
+            not outer.is_public and "public" not in modifiers
         )
-        ns_parts = [frame[1] for frame in scopes if frame[0] == "ns" and frame[1]]
-        qname = ".".join((*ns_parts, short_name)) if ns_parts else short_name
+        in_meta = outer.is_meta or ("meta" in modifiers)
+        ns_prefix = ".".join(s.label for s in scopes if s.is_ns)
+        qname = _qualify_lean_name(ns_prefix, short_name)
 
         def_by_line: int | None = None
-        if kind == "def" and "meta" not in modifiers:
+        if kind == "def" and not in_meta:
             try:
-                sig_start, sig_end = pl.signature_end(stripped[cur:])
+                sig_start, sig_end = pl.signature_end(tail)
             except ValueError:
                 sig_start = sig_end = -1
-            if sig_end > sig_start and stripped[cur + sig_start : cur + sig_end] == ":=":
-                after_assign = stripped[cur + sig_end :]
-                m_by = _DEF_BY_RE.match(after_assign)
-                if m_by:
+            if sig_end > sig_start and tail[sig_start:sig_end] == ":=":
+                after_assign = tail[sig_end:]
+                if _DEF_BY_RE.match(after_assign):
                     by_offset = cur + sig_end + after_assign.find("by")
                     def_by_line = cmd_line + stripped.count("\n", 0, by_offset)
 
@@ -1648,23 +1777,73 @@ def _scan_lean_decls(text: str) -> tuple[list[_ParsedLeanDecl], list[int], str]:
             )
         )
 
-    return decls, grind_pattern_lines, syntax
+    # Merge standalone `attribute [...] target` directives onto matching declarations.
+    if standalone_attrs and decls:
+        by_qname: dict[str, list[int]] = defaultdict(list)
+        by_short: dict[str, list[int]] = defaultdict(list)
+        for i_d, d in enumerate(decls):
+            by_qname[d.qname].append(i_d)
+            by_short[d.short_name].append(i_d)
+        extra_attrs: dict[int, set[str]] = defaultdict(set)
+        extra_lines: dict[int, dict[str, int]] = defaultdict(dict)
+        for ns_prefix, tgt, s_attrs, s_lines in standalone_attrs:
+            cand_q = _qualify_lean_name(ns_prefix, tgt)
+            indices = by_qname.get(cand_q) or by_qname.get(tgt) or by_short.get(tgt) or []
+            for i_d in indices:
+                extra_attrs[i_d].update(s_attrs)
+                for k, ln in s_lines.items():
+                    extra_lines[i_d].setdefault(k, ln)
+        if extra_attrs:
+            merged: list[_ParsedLeanDecl] = []
+            for i_d, d in enumerate(decls):
+                if i_d in extra_attrs:
+                    merged_lines = dict(d.attr_lines)
+                    for k, ln in extra_lines[i_d].items():
+                        merged_lines.setdefault(k, ln)
+                    merged.append(
+                        _ParsedLeanDecl(
+                            qname=d.qname,
+                            short_name=d.short_name,
+                            kind=d.kind,
+                            line=d.line,
+                            is_private=d.is_private,
+                            attrs=d.attrs | extra_attrs[i_d],
+                            attr_lines=merged_lines,
+                            def_by_line=d.def_by_line,
+                        )
+                    )
+                else:
+                    merged.append(d)
+            decls = merged
+
+    return decls, grind_patterns, standalone_scoped_grinds, code, syntax
 
 
-def _extract_module_docstrings(text: str) -> list[str]:
+def _extract_module_docstrings(text: str, code: str | None = None) -> list[str]:
     docs: list[str] = []
-    for start, end in comment_spans(text):
+    for start, end in comment_spans(text, code):
         if text[start : start + 3] == "/-!":
             docs.append(text[start:end])
     return docs
 
 
 def _has_import_all_reason(raw_lines: list[str], lineno: int, mod_doc_blob: str) -> bool:
+    """Check inline comment, leading comment above a contiguous `import all` block (matching
+    `FrontierLint.lean:hasImportAllReason`), or module docstring mention."""
     idx = lineno - 1
     if 0 <= idx < len(raw_lines) and "--" in raw_lines[idx]:
         return True
-    if idx > 0 and raw_lines[idx - 1].lstrip().startswith("--"):
-        return True
+    k = idx - 1
+    while k >= 0:
+        s = raw_lines[k].strip()
+        if not s:
+            break
+        if s.startswith("--"):
+            return True
+        if re.match(r"^(?:public\s+|private\s+)?(?:meta\s+)?import\s+all\b", s):
+            k -= 1
+            continue
+        break
     return "import all" in mod_doc_blob
 
 
@@ -1674,6 +1853,8 @@ def _attr_preserved(base_attr: str, cur_attrs: frozenset[str]) -> bool:
     if base_attr == "scoped simp" and "simp" in cur_attrs:
         return True
     if base_attr == "scoped grind" and "grind" in cur_attrs:
+        return True
+    if base_attr == "scoped fun_prop" and "fun_prop" in cur_attrs:
         return True
     return False
 
@@ -1721,12 +1902,30 @@ def check_lean_surface_hygiene(root: Path, snap: DiffSnapshot) -> CheckResult:
         raw_lines = text.splitlines()
         line_set = added_lines.get(rel, set())
         try:
-            cur_decls, cur_gp_lines, cur_syntax = _scan_lean_decls(text)
-            cur_mod_docs = _extract_module_docstrings(text)
+            cur_decls, cur_gps, cur_sa_grinds, cur_code, cur_syntax = _scan_lean_decls(text)
+            cur_mod_docs = _extract_module_docstrings(text, cur_code)
         except ValueError:
             continue
         syntax_cache[rel] = cur_syntax
         mod_doc_blob = "\n".join(cur_mod_docs)
+
+        # Load base declarations once for modified files (used by both diff-tag and regression checks).
+        base_by_name: dict[str, list[_ParsedLeanDecl]] = defaultdict(list)
+        base_gp_norms: set[str] = set()
+        base_sa_grind_norms: set[str] = set()
+        base_mod_docs: list[str] = []
+        if rel in modified_set:
+            base_text = _read_base_text(root, snap, rel)
+            if base_text is not None:
+                try:
+                    base_decls, base_gps, base_sa_grinds, base_code, _ = _scan_lean_decls(base_text)
+                    base_mod_docs = _extract_module_docstrings(base_text, base_code)
+                except ValueError:
+                    base_decls, base_gps, base_sa_grinds = [], [], []
+                for bd in base_decls:
+                    base_by_name[bd.qname].append(bd)
+                base_gp_norms = {norm for _, norm in base_gps}
+                base_sa_grind_norms = {norm for _, norm in base_sa_grinds}
 
         # (a) Pure proof-tactic `public import`s & undocumented `import all` on added lines.
         if line_set:
@@ -1776,7 +1975,7 @@ def check_lean_surface_hygiene(root: Path, snap: DiffSnapshot) -> CheckResult:
                         "justification comment; prefer a public lemma or `@[expose]`"
                     )
 
-        # (b) Tactic-mode `def ... := by` & newly added `scoped grind` / `grind_pattern` tags.
+        # (b) Tactic-mode `def ... := by` & genuinely newly added `scoped grind` / `grind_pattern`.
         for d in cur_decls:
             if d.def_by_line is not None and (d.line in line_set or d.def_by_line in line_set):
                 findings.append(
@@ -1786,80 +1985,82 @@ def check_lean_surface_hygiene(root: Path, snap: DiffSnapshot) -> CheckResult:
             if "scoped grind" in d.attrs:
                 tag_ln = d.attr_lines.get("scoped grind", d.line)
                 if tag_ln in line_set or d.line in line_set:
-                    added_scoped_grind_sites.append(f"{rel}:{tag_ln} (`{d.short_name}`)")
-        for gp_ln in cur_gp_lines:
-            if gp_ln in line_set:
+                    # Skip pre-existing declarations that already carried `scoped grind` / `grind`.
+                    b_matches = base_by_name.get(d.qname) or []
+                    already_had = any(
+                        "scoped grind" in bd.attrs or "grind" in bd.attrs for bd in b_matches
+                    )
+                    if not already_had:
+                        added_scoped_grind_sites.append(f"{rel}:{tag_ln} (`{d.short_name}`)")
+        for gp_ln, gp_norm in cur_gps:
+            if gp_ln in line_set and gp_norm not in base_gp_norms:
                 added_scoped_grind_sites.append(f"{rel}:{gp_ln} (`scoped grind_pattern`)")
+        for sa_ln, sa_norm in cur_sa_grinds:
+            if sa_ln in line_set and sa_norm not in base_sa_grind_norms:
+                site = f"{rel}:{sa_ln} (`attribute [scoped grind]`)"
+                if not any(s.startswith(f"{rel}:{sa_ln} ") for s in added_scoped_grind_sites):
+                    added_scoped_grind_sites.append(site)
 
         # (c) Modified files: dropped public attributes, public->private downgrades, stripped docs.
-        if rel in modified_set:
-            base_text = _read_base_text(root, snap, rel)
-            if base_text is not None:
-                try:
-                    base_decls, _, _ = _scan_lean_decls(base_text)
-                    base_mod_docs = _extract_module_docstrings(base_text)
-                except ValueError:
-                    base_decls = []
-                    base_mod_docs = []
+        if rel in modified_set and (base_by_name or base_mod_docs):
+            cur_by_name: dict[str, list[_ParsedLeanDecl]] = defaultdict(list)
+            for cd in cur_decls:
+                cur_by_name[cd.qname].append(cd)
 
-                base_by_name: dict[str, list[_ParsedLeanDecl]] = defaultdict(list)
-                for bd in base_decls:
-                    base_by_name[bd.qname].append(bd)
-                cur_by_name: dict[str, list[_ParsedLeanDecl]] = defaultdict(list)
-                for cd in cur_decls:
-                    cur_by_name[cd.qname].append(cd)
-
-                for qname, b_list in sorted(base_by_name.items()):
-                    c_list = cur_by_name.get(qname)
-                    if len(b_list) != 1 or not c_list or len(c_list) != 1:
-                        continue
-                    bd, cd = b_list[0], c_list[0]
-                    if bd.is_private:
-                        continue
-                    if cd.is_private:
+            for qname, b_list in sorted(base_by_name.items()):
+                c_list = cur_by_name.get(qname)
+                if len(b_list) != 1 or not c_list or len(c_list) != 1:
+                    continue
+                bd, cd = b_list[0], c_list[0]
+                if bd.is_private:
+                    continue
+                if cd.is_private:
+                    findings.append(
+                        f"[visibility-downgrade] {rel}:{cd.line}: pre-existing public "
+                        f"`{qname}` narrowed to `private`"
+                    )
+                elif bd.attrs:
+                    dropped = sorted(a for a in bd.attrs if not _attr_preserved(a, cd.attrs))
+                    if dropped:
+                        tags = ", ".join(f"`@[{a}]`" for a in dropped)
                         findings.append(
-                            f"[visibility-downgrade] {rel}:{cd.line}: pre-existing public "
-                            f"`{qname}` narrowed to `private`"
+                            f"[dropped-attr] {rel}:{cd.line}: pre-existing public "
+                            f"`{qname}` dropped attribute(s): {tags}"
                         )
-                    elif bd.attrs:
-                        dropped = sorted(a for a in bd.attrs if not _attr_preserved(a, cd.attrs))
-                        if dropped:
-                            tags = ", ".join(f"`@[{a}]`" for a in dropped)
-                            findings.append(
-                                f"[dropped-attr] {rel}:{cd.line}: pre-existing public "
-                                f"`{qname}` dropped attribute(s): {tags}"
-                            )
 
-                if "deprecated_module" not in cur_syntax and base_mod_docs:
-                    if not cur_mod_docs:
+            if "deprecated_module" not in cur_syntax and base_mod_docs:
+                if not cur_mod_docs:
+                    findings.append(
+                        f"[stripped-moddoc] {rel}: module docstring `/-! ... -/` was removed"
+                    )
+                else:
+                    base_doc_blob = "\n".join(base_mod_docs)
+                    has_pub_thm = any(
+                        not d.is_private and d.kind in ("theorem", "lemma") for d in cur_decls
+                    )
+                    has_pub_def = any(
+                        not d.is_private
+                        and d.kind in ("def", "abbrev", "structure", "inductive", "class")
+                        for d in cur_decls
+                    )
+                    if (
+                        has_pub_thm
+                        and _MAIN_RESULTS_HEADING_RE.search(base_doc_blob)
+                        and not _MAIN_RESULTS_HEADING_RE.search(mod_doc_blob)
+                    ):
                         findings.append(
-                            f"[stripped-moddoc] {rel}: module docstring `/-! ... -/` was removed"
+                            f"[stripped-moddoc] {rel}: `## Main results` section dropped "
+                            "from module docstring"
                         )
-                    else:
-                        base_doc_blob = "\n".join(base_mod_docs)
-                        has_thm = any(d.kind in ("theorem", "lemma") for d in cur_decls)
-                        has_def = any(
-                            d.kind in ("def", "abbrev", "structure", "inductive", "class")
-                            for d in cur_decls
+                    if (
+                        has_pub_def
+                        and _MAIN_DEFS_HEADING_RE.search(base_doc_blob)
+                        and not _MAIN_DEFS_HEADING_RE.search(mod_doc_blob)
+                    ):
+                        findings.append(
+                            f"[stripped-moddoc] {rel}: `## Main definitions` section dropped "
+                            "from module docstring"
                         )
-                        if (
-                            has_thm
-                            and _MAIN_RESULTS_HEADING_RE.search(base_doc_blob)
-                            and not _MAIN_RESULTS_HEADING_RE.search(mod_doc_blob)
-                        ):
-                            findings.append(
-                                f"[stripped-moddoc] {rel}: `## Main results` section dropped "
-                                "from module docstring"
-                            )
-                        if (
-                            has_def
-                            and _MAIN_DEFS_HEADING_RE.search(base_doc_blob)
-                            and not _MAIN_DEFS_HEADING_RE.search(mod_doc_blob)
-                        ):
-                            findings.append(
-                                f"[stripped-moddoc] {rel}: `## Main definitions` section dropped "
-                                "from module docstring"
-                            )
 
     # (d) Unexercised newly added `scoped grind` / `grind_pattern` tags with 0 `grind` callers.
     if added_scoped_grind_sites:
@@ -2010,7 +2211,8 @@ def check_meta_dir_guard(root: Path, snap: DiffSnapshot) -> CheckResult:
             details=(
                 f"Net-positive diff (+{net} lines) under `#13224` meta-directories "
                 "(`scripts/`, `tools/`, `policy/`, `AGENTS.md`, `.agents/`): do not enqueue "
-                "without explicit human maintainer authorization (`policy/workflow.md`).",
+                "without explicit human maintainer authorization unless covered by the "
+                "necessary-fix exception (`policy/workflow.md`).",
                 "Touched meta-dir files: " + ", ".join(breakdown),
             ),
         )
@@ -2023,6 +2225,23 @@ def check_meta_dir_guard(root: Path, snap: DiffSnapshot) -> CheckResult:
             "#13224 meta-dir file(s) (net-zero/net-negative)"
         ),
     )
+
+
+def _normalize_md_link_path(md_rel: str, target: str) -> str | None:
+    """Lexically resolve `target` relative to `md_rel` without touching the filesystem.
+
+    Returns a clean repo-relative POSIX path (`""` for repo root), or `None` if it escapes root.
+    """
+    if target.startswith("/"):
+        norm = posixpath.normpath(target.lstrip("/"))
+    else:
+        parent = posixpath.dirname(md_rel)
+        norm = posixpath.normpath(posixpath.join(parent, target) if parent else target)
+    if norm == ".":
+        return ""
+    if norm == ".." or norm.startswith("../"):
+        return None
+    return norm
 
 
 def _target_exists_in_snapshot(
@@ -2046,7 +2265,9 @@ def _target_exists_in_snapshot(
 
 
 def check_markdown_local_links(root: Path, snap: DiffSnapshot) -> CheckResult:
-    """Verify relative local file links on added lines of changed non-`manual/` Markdown files."""
+    """Verify relative local file links on added lines of changed non-`manual/` Markdown files,
+    reusing `check_hygiene.DOC_INLINE_RE` for CommonMark escapes, math spans, code spans, and
+    optional quoted titles, plus lexical path normalization isolated from working-tree symlinks."""
     t0 = time.monotonic()
     md_files = [
         p
@@ -2072,7 +2293,6 @@ def check_markdown_local_links(root: Path, snap: DiffSnapshot) -> CheckResult:
                 pass
 
     broken: list[str] = []
-    root_resolved = root.resolve()
     for rel in md_files:
         text = _read_snapshot_text(root, snap, rel)
         if text is None:
@@ -2083,43 +2303,38 @@ def check_markdown_local_links(root: Path, snap: DiffSnapshot) -> CheckResult:
         fence_char: str | None = None
         fence_len = 0
         for lineno, raw_line in enumerate(text.splitlines(), 1):
-            fm = _MD_FENCE_RE.match(raw_line)
             if fence_char is not None:
-                if fm and fm.group(1)[0] == fence_char and len(fm.group(1)) >= fence_len:
+                # CommonMark closing fence: only optional trailing spaces/tabs after fence chars.
+                if re.match(
+                    rf"^[ \t]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", raw_line
+                ):
                     fence_char = None
                 continue
+            fm = _MD_FENCE_OPEN_RE.match(raw_line)
             if fm:
                 fence_char = fm.group(1)[0]
                 fence_len = len(fm.group(1))
                 continue
             if lineno not in line_set:
                 continue
-            no_code = _MD_CODE_SPAN_RE.sub("", raw_line)
-            for lm in _MD_INLINE_LINK_RE.finditer(no_code):
-                raw_target = lm.group(1).strip()
+            for lm in ch.DOC_INLINE_RE.finditer(raw_line):
+                if not lm.group("link"):
+                    continue
+                raw_target = (lm.group("angle_target") or lm.group("target") or "").strip()
                 if not raw_target or raw_target.startswith(
-                    ("#", "http://", "https://", "mailto:", "ftp://", "<", "{")
+                    ("#", "http://", "https://", "mailto:", "ftp://", "{")
                 ):
                     continue
-                target = raw_target.split(None, 1)[0]
-                target = target.split("#", 1)[0].split("?", 1)[0]
+                target = raw_target.split("#", 1)[0].split("?", 1)[0]
                 target = unquote(target).strip()
                 if not target or any(ch_c in target for ch_c in ("{", "}", "*")):
                     continue
-                if target.startswith("/"):
-                    rel_path = target.lstrip("/")
-                else:
-                    try:
-                        joined = (root_resolved / Path(rel).parent / target).resolve()
-                        if not joined.is_relative_to(root_resolved):
-                            broken.append(
-                                f"{rel}:{lineno}: relative link escapes repo root (`{raw_target}`)"
-                            )
-                            continue
-                        rel_path = joined.relative_to(root_resolved).as_posix()
-                    except OSError:
-                        broken.append(f"{rel}:{lineno}: invalid relative link (`{raw_target}`)")
-                        continue
+                rel_path = _normalize_md_link_path(rel, target)
+                if rel_path is None:
+                    broken.append(
+                        f"{rel}:{lineno}: relative link escapes repo root (`{raw_target}`)"
+                    )
+                    continue
                 if not _target_exists_in_snapshot(root, snap, rel_path):
                     broken.append(f"{rel}:{lineno}: broken local link `{raw_target}`")
 

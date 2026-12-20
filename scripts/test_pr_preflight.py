@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -1594,6 +1595,206 @@ class LeanSurfaceMetaAndLinkTests(TempRepoTestCase):
         rc_ok, payload_ok = self._run_cli("--strict")
         self.assertEqual(rc_ok, 0, json.dumps(payload_ok, indent=2))
         self.assertEqual(self._check_map(payload_ok)["markdown-local-links"]["status"], "PASS")
+
+    def test_markdown_links_commonmark_math_fences_and_head_symlink_isolation(self) -> None:
+        self._write("policy/review.md", "# Review\n")
+        self._commit("doc: base policy")
+        self._git("checkout", "-b", "doc/commonmark-edges")
+        self._write(
+            "results/libkin-like.md",
+            "# Notes\n\n"
+            "Normal form [trcl φ](min, max) for posTrCl.\n"
+            "Math span $[a,b](missing.md)$ and escaped \\[label\\](missing.md).\n"
+            "Valid with title: [Review](policy/review.md \"Title\") and "
+            "[Relative](../policy/review.md).\n\n"
+            "```md\n"
+            "```not-a-closing-fence\n"
+            "[still-inside-fence](missing/still-fenced.md)\n"
+            "```\n",
+        )
+        self._commit("doc: commonmark cases")
+        # Note: `policy/review.md` relative to `results/libkin-like.md` does NOT exist
+        # (`../policy/review.md` does); verify exact broken link detection without false hits on
+        # math, escaped brackets, or premature fences!
+        rc_one, payload_one = self._run_cli()
+        self.assertEqual(rc_one, 1)
+        details = self._check_map(payload_one)["markdown-local-links"]["details"]
+        self.assertEqual(len(details), 1, details)
+        self.assertIn("policy/review.md", details[0])
+
+        # Replace with valid ../policy/review.md and verify PASS in both working-tree and --head
+        # mode even when a working-tree symlink exists outside the commit!
+        self._write(
+            "results/libkin-like.md",
+            "# Notes\n\n"
+            "Normal form [trcl φ](min, max) for posTrCl.\n"
+            "Math span $[a,b](missing.md)$ and escaped \\[label\\](missing.md).\n"
+            "Valid with title: [Review](../policy/review.md \"Title\").\n\n"
+            "```md\n"
+            "```not-a-closing-fence\n"
+            "[still-inside-fence](missing/still-fenced.md)\n"
+            "```\n",
+        )
+        self._commit("doc: fix relative path")
+        rc_wt, p_wt = self._run_cli("--strict")
+        self.assertEqual(rc_wt, 0, json.dumps(p_wt, indent=2))
+
+        # Add a symlink in the working tree that is NOT committed; --head must ignore it.
+        self._write("results/symlink-case.md", "See [link](sym/review.md).\n")
+        self._commit("doc: link through uncommitted symlink")
+        (self.repo / "results" / "sym").symlink_to(self.repo / "policy")
+        rc_head, p_head = self._run_cli("--head", "HEAD")
+        self.assertEqual(rc_head, 1)
+        self.assertEqual(self._check_map(p_head)["markdown-local-links"]["status"], "FAIL")
+
+    def test_lean_scope_unicode_in_prefix_standalone_attrs_and_preexisting_grind(self) -> None:
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n"
+            "/-!\n# Edge\n\n## Main definitions\n- `f`\n\n## Main results\n- `isPacking_yao₁`\n-/\n"
+            "public section\n"
+            "namespace Cslib.ωLanguage\n"
+            "mutual\n"
+            "  def ping (n : Nat) : Nat := n\n"
+            "  def pong (n : Nat) : Nat := n\n"
+            "end\n"
+            "meta section\n"
+            "def metaHelper (n : Nat) : Nat := by; exact n\n"
+            "end\n"
+            "open Nat in\n"
+            "@[simp, scoped grind =] theorem isPacking_yao₁.{u} (α : Type u) : True := trivial\n"
+            "@[scoped fun_prop] theorem fp_keep : True := trivial\n"
+            "@[simp] theorem moved_to_attr : True := trivial\n"
+            "theorem _root_.Cslib.RootOk : True := trivial\n"
+            "end ωLanguage\n"
+            "end\n",
+        )
+        self._commit("feat: base edge cases")
+
+        self._git("checkout", "-b", "refactor/edge-cases")
+        # 1. Edit binder name on pre-existing `@[scoped grind =]` (must NOT warn unexercised!),
+        #    move `@[simp]` to standalone `attribute [simp]` (must NOT warn dropped-attr!),
+        #    keep `mutual` + `meta section` + `def ... := by;` inside `meta section` (must NOT warn!),
+        #    combine headings into `## Main definitions and results` (must NOT warn!),
+        #    stack 2 `import all` lines under a shared comment (must NOT warn!),
+        #    add `set_option grind.warning false` (must NOT count as grind caller if we add a new tag).
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n"
+            "-- Shared reason for both internal bridges\n"
+            "import all CslibFrontier.Foundations.InternalA\n"
+            "import all CslibFrontier.Foundations.InternalB\n"
+            "/-!\n# Edge\n\n## Main definitions and results\n- `f`\n- `isPacking_yao₁`\n-/\n"
+            "public section\n"
+            "namespace Cslib.ωLanguage\n"
+            "mutual\n"
+            "  def ping (n : Nat) : Nat := n\n"
+            "  def pong (n : Nat) : Nat := n\n"
+            "end\n"
+            "meta section\n"
+            "def metaHelper (n : Nat) : Nat := by; exact n\n"
+            "def metaNew (n : Nat) : Nat := by; exact n\n"
+            "end\n"
+            "open Nat in\n"
+            "@[simp, scoped grind =] theorem isPacking_yao₁.{u} (β : Type u) : True := trivial\n"
+            "@[fun_prop] theorem fp_keep : True := trivial\n"
+            "theorem moved_to_attr : True := trivial\n"
+            "attribute [simp] moved_to_attr\n"
+            "theorem _root_.Cslib.RootOk : True := trivial\n"
+            "end ωLanguage\n"
+            "end\n",
+        )
+        self._commit("refactor: preserve surface across edge cases")
+        ok_body = self._write(
+            "../edge_body.md",
+            "Refactors `CslibFrontier/Foundations/EdgeCases.lean` (`isPacking_yao₁`, `fp_keep`).\n\n"
+            + VALID_QPASS,
+        )
+        rc_clean, p_clean = self._run_cli("--body-file", str(ok_body), "--strict")
+        self.assertEqual(rc_clean, 0, json.dumps(p_clean, indent=2))
+        self.assertEqual(self._check_map(p_clean)["lean-surface-hygiene"]["status"], "PASS")
+
+        # 2. Downgrading `@[fun_prop]` -> `@[scoped fun_prop]` IS flagged, and `set_option
+        #    grind.warning false` + `attribute [scoped grind =]` do NOT count as a `grind` caller.
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n"
+            "set_option grind.warning false\n"
+            "/-!\n# Edge\n\n## Main definitions and results\n- `f`\n-/\n"
+            "public section\n"
+            "namespace Cslib.ωLanguage\n"
+            "@[simp,\n  scoped grind =] theorem isPacking_yao₁.{u} (β : Type u) : True := trivial\n"
+            "@[scoped fun_prop] theorem fp_keep : True := trivial\n"
+            "theorem moved_to_attr : True := trivial\n"
+            "attribute [simp] moved_to_attr\n"
+            "theorem brand_new : True := trivial\n"
+            "attribute [scoped grind =] brand_new\n"
+            "theorem _root_.Cslib.RootOk : True := trivial\n"
+            "end ωLanguage\n"
+            "end\n",
+        )
+        self._commit("refactor: test downgrade and non-caller grind")
+        # Compare against the previous commit (where `fp_keep` had `@[fun_prop]`).
+        rc_down, p_down = self._run_cli("--base", "HEAD~1", "--head", "HEAD")
+        self.assertEqual(rc_down, 0)
+        chk_down = self._check_map(p_down)["lean-surface-hygiene"]
+        self.assertEqual(chk_down["status"], "WARN")
+        joined_down = "\n".join(chk_down["details"])
+        self.assertIn("[dropped-attr]", joined_down)
+        self.assertIn("fp_keep", joined_down)
+        self.assertIn("[unexercised-grind]", joined_down)
+        self.assertNotIn("isPacking_yao₁", joined_down)
+
+        # 3. Private-only remaining file omitting `## Main results` must NOT warn `[stripped-moddoc]`.
+        self._write(
+            "CslibFrontier/Foundations/EdgeCases.lean",
+            "module\n/-!\n# Private helper module\n-/\n"
+            "private theorem internal_only : True := trivial\n",
+        )
+        self._commit("refactor: move all public decls out")
+        rc_priv, p_priv = self._run_cli("--base", "HEAD~1", "--head", "HEAD")
+        self.assertEqual(rc_priv, 0)
+        joined_priv = "\n".join(self._check_map(p_priv)["lean-surface-hygiene"]["details"])
+        self.assertNotIn("[stripped-moddoc]", joined_priv)
+
+    def test_pure_tactic_tables_match_frontier_lint_lean(self) -> None:
+        fl_path = ROOT / "scripts" / "FrontierLint.lean"
+        text = fl_path.read_text(encoding="utf-8")
+
+        m_mathlib = re.search(
+            r"def mathlibPureTactics\s*:\s*List Name\s*:=\s*\[(.*?)\]\.map", text, re.S
+        )
+        self.assertIsNotNone(m_mathlib)
+        fl_mathlib = {
+            f"Mathlib.Tactic.{tok}" for tok in re.findall(r'"([^"]+)"', m_mathlib.group(1))
+        }
+        self.assertEqual(pf.MATHLIB_PURE_TACTICS, fl_mathlib)
+
+        m_cslib = re.search(
+            r"def cslibPureTactics\s*:\s*List Name\s*:=\s*\(\[(.*?)\]\.map[^\[]*\[(.*?)\]",
+            text,
+            re.S,
+        )
+        self.assertIsNotNone(m_cslib)
+        fl_cslib = {
+            f"CslibFrontier.Tactic.{tok}"
+            for tok in re.findall(r'"([^"]+)"', m_cslib.group(1))
+        } | set(re.findall(r"`(CslibFrontier\.Tactic\.[A-Za-z0-9_.]+)", m_cslib.group(2)))
+        self.assertEqual(pf.CSLIB_PURE_TACTICS, fl_cslib)
+
+        m_comp = re.search(
+            r"def cslibTacticInitCompanion\s*:\s*List \(Name × String\)\s*:=\s*\[(.*?)\]",
+            text,
+            re.S,
+        )
+        self.assertIsNotNone(m_comp)
+        fl_comp = dict(
+            re.findall(
+                r"\(`(CslibFrontier\.Tactic\.[A-Za-z0-9_.]+),\s*\"([^\"]+)\"\)",
+                m_comp.group(1),
+            )
+        )
+        self.assertEqual(pf.CSLIB_TACTIC_INIT_COMPANION, fl_comp)
 
 
 if __name__ == "__main__":
