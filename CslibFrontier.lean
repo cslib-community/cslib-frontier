@@ -11194,6 +11194,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
+public import CslibFrontier.Computability.Languages.ContextualGrammar.SestierClosure
 public import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Repair
 public import CslibFrontier.Computability.Kolmogorov.AverageCase
@@ -16296,6 +16297,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoon
 public import CslibFrontier.Foundations.Data.Nat.ChooseLog
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormulaEquiv.Gadgets
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Numbering
+public import CslibFrontier.Computability.Automata.Weighted.StarIdentities
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Specialization

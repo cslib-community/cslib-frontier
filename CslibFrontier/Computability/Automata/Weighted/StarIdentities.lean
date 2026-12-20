@@ -1,0 +1,151 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Automata.Weighted.OmegaContinuous
+
+/-!
+# Star identities in ω-continuous semirings
+
+For the star `a* = ∑ aʲ` of an ω-continuous semiring (`scalarStar`): the quasi-inverse `a⁺`
+and the expansions of [Kuich, Theorem 2.2][Kuich1997] (`scalarPlus_eq_mul_scalarStar`,
+`scalarStar_eq_one_add_scalarPlus`, `scalarStar_eq_sum_add_pow_mul`), and the computation
+rules of [Kuich, Theorem 2.4][Kuich1997]:
+
+* (i) `as + b ≤ s` implies `a*b ≤ s`, and `sa + b ≤ s` implies `ba* ≤ s`
+  (`scalarStar_mul_le_of_mul_add_le`, `mul_scalarStar_le_of_add_mul_le`);
+* (ii) `(ab)*a = a(ba)*` (`scalarStar_mul_mul`);
+* (iii) `(a + b)* = a*(ba*)* = (a*b)*a*` (`scalarStar_add`, `scalarStar_add'`);
+* (iv) `(a + b)* = (a + ba*b)*(1 + ba*)` (`scalarStar_add_eq_mul`).
+
+Items (iii) and (iv) are derived from (i) and (ii), as in the Handbook; for (iv) we use the
+identity `c* = (cc)*(1 + c)` instead of splitting the sum into even and odd powers.
+-/
+
+public section
+
+namespace Cslib.Automata.Weighted
+
+variable {F : Type*} [OmegaContinuousSemiring F]
+
+/-! ### Theorem 2.2 -/
+
+/-- The quasi-inverse `a⁺ = ∑_{j ≥ 1} aʲ`. -/
+@[expose] noncomputable def scalarPlus (a : F) : F := ωSum fun n => a ^ (n + 1)
+
+/-- **Theorem 2.2 (i)** [Kuich1997]: `a⁺ = aa*`. -/
+theorem scalarPlus_eq_mul_scalarStar (a : F) : scalarPlus a = a * scalarStar a := by
+  rw [scalarPlus, scalarStar_eq_ωSum, mul_ωSum]
+  exact congrArg ωSum (funext fun n => pow_succ' a n)
+
+/-- **Theorem 2.2 (i)** [Kuich1997]: `a⁺ = a*a`. -/
+theorem scalarPlus_eq_scalarStar_mul (a : F) : scalarPlus a = scalarStar a * a := by
+  rw [scalarPlus, scalarStar_eq_ωSum, ωSum_mul]
+  exact congrArg ωSum (funext fun n => pow_succ a n)
+
+/-- **Theorem 2.2 (ii)** [Kuich1997]: `a* = 1 + a⁺`. -/
+theorem scalarStar_eq_one_add_scalarPlus (a : F) : scalarStar a = 1 + scalarPlus a := by
+  rw [scalarPlus_eq_mul_scalarStar, one_add_mul_scalarStar]
+
+/-- **Theorem 2.2 (iii)** [Kuich1997]: `a* = ∑_{0 ≤ j ≤ n} aʲ + aⁿ⁺¹a*`. -/
+theorem scalarStar_eq_sum_add_pow_mul (a : F) (n : ℕ) :
+    scalarStar a = ∑ j ∈ Finset.range (n + 1), a ^ j + a ^ (n + 1) * scalarStar a := by
+  induction n with
+  | zero => rw [Finset.sum_range_one, pow_zero, zero_add, pow_one, one_add_mul_scalarStar]
+  | succ n ih =>
+    conv_lhs => rw [ih]
+    conv_lhs => rw [← one_add_mul_scalarStar a]
+    rw [mul_add, mul_one, Finset.sum_range_succ (n := n + 1), add_assoc, ← _root_.mul_assoc,
+      ← pow_succ]
+
+/-- **Theorem 2.2 (iii)** [Kuich1997]: `a* = ∑_{0 ≤ j ≤ n} aʲ + a*aⁿ⁺¹`. -/
+theorem scalarStar_eq_sum_add_mul_pow (a : F) (n : ℕ) :
+    scalarStar a = ∑ j ∈ Finset.range (n + 1), a ^ j + scalarStar a * a ^ (n + 1) := by
+  induction n with
+  | zero => rw [Finset.sum_range_one, pow_zero, zero_add, pow_one, one_add_scalarStar_mul]
+  | succ n ih =>
+    conv_lhs => rw [ih]
+    conv_lhs => rw [← one_add_scalarStar_mul a]
+    rw [add_mul, one_mul, Finset.sum_range_succ (n := n + 1), add_assoc, _root_.mul_assoc,
+      ← pow_succ']
+
+/-! ### Theorem 2.4 -/
+
+private theorem pow_mul_mul_eq (a b : F) (n : ℕ) : (a * b) ^ n * a = a * (b * a) ^ n := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [pow_succ', _root_.mul_assoc, ih, pow_succ']
+    simp only [_root_.mul_assoc]
+
+/-- **Theorem 2.4 (ii)** [Kuich1997]: `(ab)*a = a(ba)*`. -/
+theorem scalarStar_mul_mul (a b : F) : scalarStar (a * b) * a = a * scalarStar (b * a) := by
+  rw [scalarStar_eq_ωSum, scalarStar_eq_ωSum, ωSum_mul, mul_ωSum]
+  exact congrArg ωSum (funext fun n => pow_mul_mul_eq a b n)
+
+/-- **Theorem 2.4 (iii)** [Kuich1997]: `(a + b)* = a*(ba*)*`. -/
+theorem scalarStar_add (a b : F) :
+    scalarStar (a + b) = scalarStar a * scalarStar (b * scalarStar a) := by
+  apply le_antisymm
+  · obtain ⟨T, hT⟩ : ∃ T, T = scalarStar (b * scalarStar a) := ⟨_, rfl⟩
+    rw [← hT]
+    have e1 : scalarStar a * T = T + a * (scalarStar a * T) := by
+      conv_lhs => rw [← one_add_mul_scalarStar a]
+      rw [add_mul, one_mul, _root_.mul_assoc]
+    have e2 := (one_add_mul_scalarStar (b * scalarStar a)).symm
+    rw [← hT, _root_.mul_assoc] at e2
+    have h : (a + b) * (scalarStar a * T) + 1 ≤ scalarStar a * T := by
+      refine le_of_eq ?_
+      calc (a + b) * (scalarStar a * T) + 1
+          = a * (scalarStar a * T) + (1 + b * (scalarStar a * T)) := by
+            rw [add_mul, add_assoc, add_comm (b * _) 1]
+        _ = scalarStar a * T := by rw [← e2]; exact (e1.trans (add_comm _ _)).symm
+    simpa only [mul_one] using scalarStar_mul_le_of_mul_add_le h
+  · have h1 : a * scalarStar (a + b) + (b * scalarStar (a + b) + 1) ≤ scalarStar (a + b) := by
+      refine le_of_eq ?_
+      rw [← add_assoc, ← add_mul, add_comm, one_add_mul_scalarStar]
+    have h2 : (scalarStar a * b) * scalarStar (a + b) + scalarStar a ≤ scalarStar (a + b) := by
+      have := scalarStar_mul_le_of_mul_add_le h1
+      rwa [mul_add, mul_one, ← _root_.mul_assoc] at this
+    rw [← scalarStar_mul_mul]
+    exact scalarStar_mul_le_of_mul_add_le h2
+
+/-- **Theorem 2.4 (iii)** [Kuich1997]: `(a + b)* = (a*b)*a*`. -/
+theorem scalarStar_add' (a b : F) :
+    scalarStar (a + b) = scalarStar (scalarStar a * b) * scalarStar a := by
+  rw [scalarStar_add, scalarStar_mul_mul]
+
+/-- `c* = (cc)*(1 + c)`: the star splits into even and odd powers. -/
+theorem scalarStar_eq_scalarStar_mul_self_mul (c : F) :
+    scalarStar c = scalarStar (c * c) * (1 + c) := by
+  apply le_antisymm
+  · have h : c * (scalarStar (c * c) * (1 + c)) + 1 ≤ scalarStar (c * c) * (1 + c) := by
+      refine le_of_eq ?_
+      have hc : c * scalarStar (c * c) = scalarStar (c * c) * c := (scalarStar_mul_mul c c).symm
+      rw [← _root_.mul_assoc, hc, mul_add, mul_one, add_assoc, _root_.mul_assoc,
+        add_comm (scalarStar (c * c) * (c * c)) 1, one_add_scalarStar_mul, mul_add, mul_one,
+        add_comm]
+    simpa only [mul_one] using scalarStar_mul_le_of_mul_add_le h
+  · have h : c * c * scalarStar c + (1 + c) ≤ scalarStar c := by
+      refine le_of_eq ?_
+      have e : scalarStar c = 1 + c * (1 + c * scalarStar c) := by
+        rw [one_add_mul_scalarStar, one_add_mul_scalarStar]
+      conv_rhs => rw [e]
+      rw [mul_add, mul_one, ← _root_.mul_assoc]
+      abel
+    exact scalarStar_mul_le_of_mul_add_le h
+
+/-- **Theorem 2.4 (iv)** [Kuich1997]: `(a + b)* = (a + ba*b)*(1 + ba*)`. -/
+theorem scalarStar_add_eq_mul (a b : F) :
+    scalarStar (a + b) =
+      scalarStar (a + b * scalarStar a * b) * (1 + b * scalarStar a) := by
+  rw [scalarStar_add' a b, scalarStar_add' a (b * scalarStar a * b),
+    scalarStar_eq_scalarStar_mul_self_mul (scalarStar a * b)]
+  simp only [_root_.mul_assoc, mul_add, add_mul, mul_one]
+
+end Cslib.Automata.Weighted
