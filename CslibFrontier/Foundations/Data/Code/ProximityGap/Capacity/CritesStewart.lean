@@ -244,16 +244,6 @@ private theorem isCorrelatedAgreeLe_mono {C : Set (ι → F)} {u₀ u₁ : ι �
     IsCorrelatedAgreeLe C u₀ u₁ b₂ :=
   fun T v₀ v₁ hv₀ hv₁ hT => (h T v₀ v₁ hv₀ hv₁ hT).trans hle
 
-omit [Field F] in
-/-- Agreement on a coordinate subset `S` bounds Hamming distance by `|ι| - |S|`. -/
-private theorem hammingDist_le_of_agree_on [Fintype ι] [DecidableEq F]
-    {u v : ι → F} {S : Finset ι} (hS : ∀ i ∈ S, u i = v i) :
-    hammingDist u v ≤ Fintype.card ι - S.card := by
-  have htot := card_filter_eq_add_hammingDist u v
-  have hle := Finset.card_le_card (s := S) (t := univ.filter fun i => u i = v i)
-    fun i hi => mem_filter.2 ⟨mem_univ _, hS i hi⟩
-  omega
-
 /-- Whenever correlated agreement of `(u₀, u₁)` with `C` is strictly below `|ι| - e`, the MCA
 bad-combining set coincides with `lineBadSet`. -/
 theorem mcaBadSet_eq_lineBadSet_of_corrAgreeLe [Fintype F] [Fintype ι] [DecidableEq F]
@@ -920,9 +910,9 @@ theorem critesStewart_errorProbOne_affineLine [DecidableEq F] {p a r : ℕ} [Fac
     obtain ⟨g, hg_deg, hagree⟩ :=
       frobPower_norm_fiber_poly_agree (F := F) (p := p) (a := a) (r := r) c z
     refine mem_lineBadSet.2 ⟨fun x => g.eval x, eval_mem_reedSolomon id hg_deg, ?_⟩
-    exact (hcard ▸ hammingDist_le_of_agree_on
-      (S := univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c)
-      (u := fun x => u₀ x + z * u₁ x) (v := fun x => g.eval x)
+    exact (hcard ▸ Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn
+      (s := univ.filter fun x : F => (x ^ r + z) ^ (q + 1) = c)
+      (x := fun x => u₀ x + z * u₁ x) (y := fun x => g.eval x)
       fun x hx => hagree x (mem_filter.1 hx).2).trans (Nat.sub_le_sub_left hfib _)
   have hq3' : 3 ≤ q := hq3
   have hcard' : Fintype.card F = q ^ 2 := hcard
@@ -1009,7 +999,8 @@ theorem critesStewart_mca_strictly_stronger_than_ca [DecidableEq F] {p a : ℕ} 
     simpa only [u₀', u₁', hxNotW, ↓reduceIte, frobPowerBase_apply, frobPowerDir_apply, one_mul]
       using hagree (y - z) (by simpa [pow_one, sub_add_cancel] using (mem_filter.1 hyW).2)
   refine mem_mcaBadSet.2 ⟨fun x => g.eval x, eval_mem_reedSolomon id hg_deg,
-    (hcard ▸ hammingDist_le_of_agree_on hS_agree).trans (Nat.sub_le_sub_left hS_ge _), ?_⟩
+    (hcard ▸ Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn hS_agree).trans
+      (Nat.sub_le_sub_left hS_ge _), ?_⟩
   rintro ⟨v₀, hv₀, v₁, hv₁, hagr⟩
   have hle2 := frobPower_isCorrelatedAgreeLe (r := 1) hcard le_rfl S v₀ v₁ hv₀ hv₁ fun x hx => by
     simpa [u₀', u₁', (mem_sdiff.1 hx).2, frobPowerBase_apply, frobPowerDir_apply] using

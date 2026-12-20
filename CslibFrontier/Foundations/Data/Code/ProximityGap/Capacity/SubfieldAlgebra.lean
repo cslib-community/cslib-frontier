@@ -97,28 +97,6 @@ noncomputable def phiMap {Fq FQ : Type*} [Field Fq] [Field FQ] [Algebra Fq FQ] {
       ω ^ (j.val + 1)) /
     (∑ j : Fin d, algebraMap Fq FQ (n j) * ω ^ j.val)
 
-/-- Helper: a linear map is surjective whenever every dual functional vanishing on its range is
-zero. -/
-private theorem surjective_of_dual_eq_zero {K U W : Type*} [Field K]
-    [AddCommGroup U] [Module K U] [AddCommGroup W] [Module K W]
-    (f : U →ₗ[K] W) (h : ∀ φ : Module.Dual K W, (∀ u, φ (f u) = 0) → φ = 0) :
-    Function.Surjective f := by
-  rw [← LinearMap.range_eq_top]
-  by_contra hne
-  obtain ⟨φ, hφne, hφ⟩ :=
-    Submodule.exists_dual_map_eq_bot_of_lt_top (lt_top_iff_ne_top.2 hne) inferInstance
-  exact hφne <| h φ fun u =>
-    (Submodule.mem_bot K).1 <| hφ ▸ Submodule.mem_map.2 ⟨f u, ⟨u, rfl⟩, rfl⟩
-
-/-- Helper: rank-nullity kernel dimension for a surjective linear map. -/
-private theorem finrank_ker_of_surjective {K U W : Type*} [Field K]
-    [AddCommGroup U] [Module K U] [AddCommGroup W] [Module K W]
-    [FiniteDimensional K U] {f : U →ₗ[K] W} (hf : Function.Surjective f) :
-    finrank K (LinearMap.ker f) = finrank K U - finrank K W := by
-  have hrn := LinearMap.finrank_range_add_finrank_ker f
-  rw [LinearMap.range_eq_top.2 hf, finrank_top] at hrn
-  omega
-
 /-- Helper: a `p`-linearized polynomial `∑ t : Fin s, C (b t) * X ^ (p ^ t)` vanishing on at least
 `p ^ s` distinct points is identically zero. -/
 private theorem pLinearized_coeff_eq_zero_of_card_roots {p s : ℕ} [Fact p.Prime]
@@ -545,8 +523,12 @@ theorem exists_moore_linear_comb {K : Type*} [Field K] [CharP K p] [Algebra (ZMo
   have heq : Submodule.span K (Set.range v) = LinearMap.ker φ :=
     Submodule.eq_of_le_of_finrank_eq
       (Submodule.span_le.2 fun _ ⟨i, hi⟩ => hi ▸ by simpa [φ] using hroot i)
-      (by rw [finrank_span_eq_card hv_li, Fintype.card_fin, finrank_ker_of_surjective hsurj,
-        Module.finrank_fin_fun, Module.finrank_self]; omega)
+      (by
+        have hrn := LinearMap.finrank_range_add_finrank_ker φ
+        rw [LinearMap.range_eq_top.2 hsurj, finrank_top, Module.finrank_fin_fun,
+          Module.finrank_self] at hrn
+        rw [finrank_span_eq_card hv_li, Fintype.card_fin]
+        omega)
   obtain ⟨lam, hlam⟩ := (Submodule.mem_span_range_iff_exists_fun K).1
     (heq ▸ LinearMap.mem_ker.2 (by simpa [φ] using hγ))
   exact ⟨lam, fun r => by
@@ -699,14 +681,15 @@ private theorem phiMap_bad_y_card_le [Fintype Fq] [Fintype FQ] {d : ℕ} (hd : 2
   classical
   intro ℓ
   let ψ : FQ →ₗ[Fq] Fq × Fq := ℓ.prod (ℓ.comp (LinearMap.mulLeft Fq (ω ^ d)))
-  have hsurj : Function.Surjective ψ := surjective_of_dual_eq_zero ψ fun φ hφ => by
+  have hsurj : Function.Surjective ψ :=
+    LinearMap.dualMap_injective_iff.1 <| (injective_iff_map_eq_zero _).2 fun φ hφ => by
     have hφ_eq (p : Fq × Fq) : φ p = p.1 * φ (1, 0) + p.2 * φ (0, 1) := by
       conv_lhs => rw [show p = p.1 • (1, 0) + p.2 • (0, 1) by ext <;> simp]
       simp only [map_add, map_smul, smul_eq_mul]
     let ξ : FQ := algebraMap Fq FQ (φ (1, 0)) + algebraMap Fq FQ (φ (0, 1)) * ω ^ d
     have hξ0 : ξ = 0 := by
       by_contra hξ
-      have h0 := hφ (ξ⁻¹ * b ⟨d - 1, by omega⟩)
+      have h0 : φ (ψ (ξ⁻¹ * b ⟨d - 1, by omega⟩)) = 0 := LinearMap.congr_fun hφ _
       have hmul : ξ * (ξ⁻¹ * b ⟨d - 1, by omega⟩) =
           φ (1, 0) • (ξ⁻¹ * b ⟨d - 1, by omega⟩) +
             φ (0, 1) • (ω ^ d * (ξ⁻¹ * b ⟨d - 1, by omega⟩)) := by
@@ -735,9 +718,11 @@ private theorem phiMap_bad_y_card_le [Fintype Fq] [Fintype FQ] {d : ℕ} (hd : 2
       rw [map_sub, hy₀, sub_eq_zero]
       exact Prod.ext (mem_filter.1 hy).2.1 (mem_filter.1 hy).2.2⟩)
     sub_left_injective.injOn).trans_eq ?_
+  have hrn := LinearMap.finrank_range_add_finrank_ker ψ
+  rw [LinearMap.range_eq_top.2 hsurj, finrank_top, Module.finrank_eq_card_basis b,
+    Fintype.card_fin, Module.finrank_prod, Module.finrank_self] at hrn
   rw [← Fintype.card_subtype, Module.card_eq_pow_finrank (K := Fq),
-    finrank_ker_of_surjective hsurj, Module.finrank_eq_card_basis b, Fintype.card_fin,
-    Module.finrank_prod, Module.finrank_self]
+    show finrank Fq (LinearMap.ker ψ) = d - 2 by omega]
 
 /-- Helper: fibers of `phiMap ω` when `ω ^ d ∉ range (algebraMap Fq FQ)`. -/
 private theorem card_image_phiMap_ge_of_not_mem_range [Fintype Fq] [DecidableEq FQ] {d : ℕ}
@@ -848,7 +833,8 @@ private theorem trace_tuple_surjective [CharP Fq p] [Algebra (ZMod p) Fq]
     Function.Surjective (fun (x : Fq) (i : Fin s) => trZ (c i * x)) := by
   let τ : Fq →ₗ[ZMod p] (Fin s → ZMod p) :=
     LinearMap.pi fun i => trZ.comp (LinearMap.mulLeft (ZMod p) (c i))
-  refine surjective_of_dual_eq_zero τ fun φ hφ => ?_
+  refine LinearMap.dualMap_injective_iff (f := τ).1 <|
+    (injective_iff_map_eq_zero _).2 fun φ hφ => ?_
   let eB : Fin s → (Fin s → ZMod p) := fun i j => if i = j then 1 else 0
   let α : Fin s → ZMod p := fun i => φ (eB i)
   have hlin0 : ∑ i : Fin s, α i • c i = 0 := by
@@ -861,7 +847,8 @@ private theorem trace_tuple_surjective [CharP Fq p] [Algebra (ZMod p) Fq]
         simp only [map_sum, map_smul, smul_eq_mul, smul_mul_assoc, α, τ, LinearMap.pi_apply,
           LinearMap.comp_apply, LinearMap.mulLeft_apply]
         exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-      rw [Finset.sum_mul, map_sum, ← hφx, hφ x₀]
+      rw [Finset.sum_mul, map_sum, ← hφx]
+      exact LinearMap.congr_fun hφ x₀
     have h0 := htrZ ((∑ i, α i • c i) * x₀)
     rw [h2, map_zero] at h0
     simp only [x₀, ← mul_assoc, mul_inv_cancel₀ hne0, one_mul] at h0
@@ -896,9 +883,11 @@ theorem trace_surj_zmod_tuple [CharP Fq p] [Algebra (ZMod p) Fq]
       simp only [LinearMap.mem_ker, funext_iff, Pi.zero_apply, τ, LinearMap.pi_apply,
         LinearMap.comp_apply, LinearMap.mulLeft_apply, Tr]
       exact forall_congr' fun i => by rw [← htrZ (c i * x), map_eq_zero_iff _ (RingHom.injective _)]
+  have hrn := LinearMap.finrank_range_add_finrank_ker τ
+  rw [LinearMap.range_eq_top.2 (trace_tuple_surjective hcardq hm1 trZ htrZ c hc), finrank_top,
+    finrank_zmod_of_card_pow hcardq, Module.finrank_fin_fun] at hrn
   rw [hcard_eq, Nat.card_eq_fintype_card, Module.card_eq_pow_finrank (K := ZMod p), ZMod.card,
-    finrank_ker_of_surjective (trace_tuple_surjective hcardq hm1 trZ htrZ c hc),
-    finrank_zmod_of_card_pow hcardq, Module.finrank_fin_fun]
+    show finrank (ZMod p) (LinearMap.ker τ) = m - s by omega]
 
 end TraceKernel
 

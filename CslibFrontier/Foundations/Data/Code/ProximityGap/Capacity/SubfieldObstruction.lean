@@ -134,21 +134,6 @@ private theorem coord_eval_hasseDeriv_proj {Fq FQ : Type*} [Field Fq] [Field FQ]
     ← map_pow, ← map_natCast (algebraMap Fq FQ), ← map_mul]
   rw [mul_comm (f.coeff e), ← Algebra.smul_def, map_smul, smul_eq_mul, mul_comm]
 
-/-- Helper: agreement on a subset `S` bounds Hamming distance by `|ι| - |S|`. -/
-private theorem hammingDist_le_sub_of_eqOn {ι α : Type*} [Fintype ι] [DecidableEq α]
-    {u v : ι → α} {S : Finset ι} (h : ∀ x ∈ S, u x = v x) :
-    hammingDist u v ≤ Fintype.card ι - S.card := by
-  have htot := card_filter_eq_add_hammingDist u v
-  have hle : S.card ≤ #{x : ι | u x = v x} :=
-    Finset.card_le_card fun x hx => mem_filter.2 ⟨mem_univ _, h x hx⟩
-  omega
-
-/-- Helper: iterated Frobenius `x ↦ x ^ (p ^ k)` is injective in characteristic `p`. -/
-private theorem pow_prime_pow_injective {p : ℕ} [Fact p.Prime] {F : Type*} [Field F] [CharP F p]
-    (k : ℕ) : Function.Injective (fun x : F => x ^ (p ^ k)) :=
-  fun x y h => sub_eq_zero.1 <| eq_zero_of_pow_eq_zero (n := p ^ k) <| by
-    rw [sub_pow_prime_pow k, show x ^ p ^ k = y ^ p ^ k from h, sub_self]
-
 /-- Helper: `pSubspacePoly S` vanishes at every `x ∈ S`. -/
 private theorem pSubspacePoly_eval_eq_zero {F : Type*} [Field F] {S : Finset F} {x : F}
     (hx : x ∈ S) : (pSubspacePoly S).eval x = 0 := by
@@ -344,9 +329,9 @@ private theorem subfieldRS_subspace_witness [Fintype Fq] [DecidableEq FQ] [CharP
     (subfieldRS_gamma_orth hd ω a ha0 hden)
   let c : Fin d → Fq := fun i => (w i) ^ (p ^ (d + 1))
   have hc_li : LinearIndependent (ZMod p) c := Fintype.linearIndependent_iff.2 fun g hg =>
-    (Fintype.linearIndependent_iff.1 hw_li) g <| pow_prime_pow_injective (p := p) (d + 1) <| by
-      simpa only [c, sum_pow_char_pow, zmod_smul_eq, mul_pow, zmod_cast_pow_prime_pow,
-        zero_pow (pow_ne_zero _ (Fact.out : p.Prime).ne_zero)] using hg
+    (Fintype.linearIndependent_iff.1 hw_li) g <| iterateFrobenius_inj Fq p (d + 1) <| by
+      simpa only [c, iterateFrobenius_def, sum_pow_char_pow, zmod_smul_eq, mul_pow,
+        zmod_cast_pow_prime_pow, zero_pow (pow_ne_zero _ (Fact.out : p.Prime).ne_zero)] using hg
   have hcpow (i : Fin d) (r : Fin (d + 1)) :
       (c i) ^ (p ^ (m - 1 - r.val)) = (w i) ^ (p ^ (d - r.val)) := by
     rw [← pow_mul, ← pow_add, show d + 1 + (m - 1 - r.val) = m + (d - r.val) by omega,
@@ -355,8 +340,8 @@ private theorem subfieldRS_subspace_witness [Fintype Fq] [DecidableEq FQ] [CharP
     ∑ e ∈ Finset.range (m - d - 1), C (algebraMap Fq FQ ((c i) ^ (p ^ e))) * X ^ (p ^ e)
   refine ⟨fun x => vpoly.eval (algebraMap Fq FQ x),
     eval_mem_reedSolomon _ (subfieldRS_vpoly_degree_lt (p := p) (m := m) (d := d) lam c), ?_⟩
-  refine (hammingDist_le_sub_of_eqOn
-    (S := univ.filter fun x : Fq => ∀ i : Fin d, ∑ e ∈ Finset.range m, (c i * x) ^ (p ^ e) = 0)
+  refine (Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn
+    (s := univ.filter fun x : Fq => ∀ i : Fin d, ∑ e ∈ Finset.range m, (c i * x) ^ (p ^ e) = 0)
     fun x hx => subfieldRS_agree_on_trace_ker hmd ω zW γ lam c (fun _ => rfl)
       (fun r => by rw [hlam r]; exact Finset.sum_congr rfl fun i _ => by rw [hcpow i r, map_pow])
       (mem_filter.1 hx).2).trans_eq ?_
@@ -698,8 +683,8 @@ private theorem baseFieldRS_psi_fiber_le {p m : ℕ} [Fact p.Prime] {Fq : Type*}
   refine (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero
     hP_ne hinj.injOn fun c hc => ?_).trans hP_deg.le
   have hpow : (c : Fq) ^ (p - 1) = (c₀ : Fq) ^ (p - 1) :=
-    pow_prime_pow_injective (p := p) (m - 2) <| inv_injective <| by
-      simpa only [hψ_eq] using (mem_filter.1 hc).2
+    iterateFrobenius_inj Fq p (m - 2) <| inv_injective <| by
+      simpa only [iterateFrobenius_def, hψ_eq] using (mem_filter.1 hc).2
   simp [Polynomial.eval_sub, mul_pow, inv_pow, hpow]
 
 /-- Helper: each unit `c : Fqˣ` yields a close codeword for `u₀ + ψ c * u₁`. -/
@@ -720,8 +705,8 @@ private theorem baseFieldRS_witness_close {p m : ℕ} [Fact p.Prime] {Fq : Type*
     (Polynomial.degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.2 <| Nat.lt_succ_of_le <|
       Nat.pow_le_pow_right (by omega) (by have := mem_range.1 he; omega))
   refine ⟨fun x => vpoly.eval x, eval_mem_reedSolomon (id : Fq → Fq) hvdeg, ?_⟩
-  refine (hammingDist_le_sub_of_eqOn
-    (S := univ.filter fun x : Fq => ∑ e ∈ Finset.range m, ((c : Fq) * x) ^ (p ^ e) = 0)
+  refine (Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn
+    (s := univ.filter fun x : Fq => ∑ e ∈ Finset.range m, ((c : Fq) * x) ^ (p ^ e) = 0)
     fun x hx => ?_).trans_eq ?_
   · have h0 : ∑ e ∈ Finset.range m, (c : Fq) ^ (p ^ e) * x ^ (p ^ e) = 0 := by
       simpa [mul_pow] using (mem_filter.1 hx).2
@@ -883,7 +868,7 @@ theorem reedSolomon_superpolynomial_listSize_explosion {p m : ℕ} [Fact p.Prime
       rw [Polynomial.degree_map_eq_of_injective (algebraMap Fq K).injective]
       exact subspace_residual_degree_lt (by omega) W (Wfin W) (fun _ => by simp [Wfin])
         (mem_filter.1 hW).2), ?_⟩
-    refine (hammingDist_le_sub_of_eqOn (S := Wfin W) fun x hx => by
+    refine (Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn (s := Wfin W) fun x hx => by
       simp [wordW, u, α, Polynomial.eval_map, Polynomial.eval₂_at_apply,
         pSubspacePoly_eval_eq_zero hx]).trans_eq ?_
     rw [hcardq, ← Fintype.card_subtype, Module.card_eq_pow_finrank (K := ZMod p), ZMod.card,
@@ -1003,9 +988,10 @@ private theorem smallChar_mult_hammingDist_le {p a k' d : ℕ} [Fact p.Prime]
     · simp [hj0, Polynomial.eval_comp]
     · rw [hasseDeriv_comp_X_pow_char_pow (p := p) a f (by omega) j.isLt, Polynomial.eval_zero]
   choose yOf hyOf using fun x : D => (mem_image.1 x.property).imp fun _ h => h.2
-  have hy_inj : Function.Injective fun x : D => (yOf x) ^ s :=
-    (pow_prime_pow_injective (p := p) a).comp fun x₁ x₂ h =>
-      Subtype.ext ((hyOf x₁).symm.trans ((congrArg (algebraMap Fq FQ) h).trans (hyOf x₂)))
+  have hy_inj : Function.Injective fun x : D => (yOf x) ^ s := fun x₁ x₂ h =>
+    Subtype.ext <| (hyOf x₁).symm.trans <|
+      (congrArg (algebraMap Fq FQ) <|
+        iterateFrobenius_inj Fq p a (by simpa only [iterateFrobenius_def] using h)).trans (hyOf x₂)
   refine (Finset.card_le_card_of_injOn (fun x : D => (yOf x) ^ s)
     (t := univ.filter fun y : Fq =>
       (u₀p + C z * u₁p).eval (algebraMap Fq FQ y) ≠ f.eval (algebraMap Fq FQ y))

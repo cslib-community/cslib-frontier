@@ -22,7 +22,6 @@ import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.Content
-import Mathlib.Tactic.Linarith
 
 /-!
 # Proximity gaps for Reed–Solomon codes in the unique-decoding regime
@@ -118,15 +117,6 @@ private lemma card_filter_eval_ne_zero_ge {R : Type*} [CommRing R] [IsDomain R]
   rw [card_univ] at h2
   exact Nat.sub_le_of_le_add
     ((h2.symm.trans_le (Nat.add_le_add_right h1 _)).trans_eq (add_comm _ _))
-
-omit [Field F] in
-private lemma hammingDist_le_of_eq_on [Fintype ι] [DecidableEq F] {e : ℕ} {D' : Finset ι}
-    {u v : ι → F} (hD' : Fintype.card ι - e ≤ D'.card) (hagree : ∀ i ∈ D', u i = v i) :
-    hammingDist u v ≤ e := by
-  have := card_le_card (s := D') (t := Finset.univ.filter fun i => u i = v i)
-    fun i hi => mem_filter.2 ⟨mem_univ i, hagree i hi⟩
-  have := card_filter_eq_add_hammingDist u v
-  omega
 
 private noncomputable def curveCoordPoly [DecidableEq F] {d : ℕ} (u : Fin (d + 1) → (ι → F))
     (i : ι) : F[X] :=
@@ -621,9 +611,9 @@ theorem hammingDist_curve_le_of_eq_on {e d : ℕ} {D' : Finset ι}
     (hagree : ∀ i ∈ D', ∀ j, u j i = v j i) (z : F) :
     hammingDist (∑ j : Fin (d + 1), z ^ (j : ℕ) • u j)
       (∑ j : Fin (d + 1), z ^ (j : ℕ) • v j) ≤ e :=
-  hammingDist_le_of_eq_on hD' fun i hi => by
+  (Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn (s := D') fun i hi => by
     simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-    exact Finset.sum_congr rfl fun j _ => by rw [hagree i hi j]
+    exact Finset.sum_congr rfl fun j _ => by rw [hagree i hi j]).trans (by omega)
 
 /-- If two words `u₀, u₁` agree with `v₀, v₁` on a shared subset `D'` of size at least `|ι| - e`,
 then `u₀ + z • u₁` is within Hamming distance `e` of `v₀ + z • v₁` for every scalar `z : F`. -/
@@ -631,7 +621,8 @@ theorem hammingDist_add_smul_le_of_eq_on {e : ℕ} {D' : Finset ι}
     {u₀ u₁ v₀ v₁ : ι → F} (hD' : Fintype.card ι - e ≤ D'.card)
     (hagree : ∀ i ∈ D', u₀ i = v₀ i ∧ u₁ i = v₁ i) (z : F) :
     hammingDist (u₀ + z • u₁) (v₀ + z • v₁) ≤ e :=
-  hammingDist_le_of_eq_on hD' fun i hi => by simp [(hagree i hi).1, (hagree i hi).2]
+  (Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn (s := D') fun i hi => by
+    simp [(hagree i hi).1, (hagree i hi).2]).trans (by omega)
 
 /-- **Correlated agreement on parameterized curves in the unique-decoding regime**
 ([BenSassonCarmonIshaiKoppartySaraf2020, Theorem 6.1]).
@@ -809,8 +800,10 @@ theorem exists_uniqueMaximal_correlatedAgreement_of_exists
   refine ⟨D', hD'_card, v, hvRS, fun i hi => (mem_filter.1 hi).2, fun D'' w hD'' hwRS hag'' => ?_⟩
   have hw_eq : w = v := funext fun j =>
     eq_of_hammingDist_le_reedSolomon hα he (hwRS j) (hvRS j)
-      (hammingDist_le_of_eq_on hD'' fun i hi => hag'' i hi j)
-      (hammingDist_le_of_eq_on hD₀ fun i hi => hagree₀ i hi j)
+      ((Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn (s := D'') fun i hi =>
+        hag'' i hi j).trans (by omega))
+      ((Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn (s := D₀) fun i hi =>
+        hagree₀ i hi j).trans (by omega))
   exact ⟨fun i hi => mem_filter.2 ⟨mem_univ i, fun j => hw_eq ▸ hag'' i hi j⟩, hw_eq⟩
 
 /-- **Unique maximal correlated agreement on parameterized curves in the unique-decoding regime**

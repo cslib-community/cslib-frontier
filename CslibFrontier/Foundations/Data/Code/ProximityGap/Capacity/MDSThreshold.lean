@@ -139,10 +139,8 @@ private theorem hammingDist_le_sub_iff_exists_restrictMap_eq [DecidableEq F] {a 
     exact ⟨S, mem_powersetCard.2 ⟨subset_univ _, hScard⟩,
       funext fun i => (mem_filter.1 (hSsub i.property)).2⟩
   · rintro ⟨S, hSa, hSv⟩
-    have hle : S.card ≤ #{i : ι | w i = v i} :=
-      Finset.card_le_card fun i hi => mem_filter.2 ⟨mem_univ _, congrFun hSv ⟨i, hi⟩⟩
-    rw [(mem_powersetCard.1 hSa).2] at hle
-    omega
+    exact (mem_powersetCard.1 hSa).2 ▸
+      Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn fun i hi => congrFun hSv ⟨i, hi⟩
 
 /-- Any `k`-dimensional linear code of minimum Hamming weight at least `n - k + 1` is MDS. -/
 theorem isMDSCode_of_minDist [DecidableEq F] {C : Submodule F (ι → F)} {k : ℕ}
@@ -152,9 +150,9 @@ theorem isMDSCode_of_minDist [DecidableEq F] {C : Submodule F (ι → F)} {k : �
   classical
   refine ⟨hk, hdim, fun S hS c₁ c₂ heq => ?_⟩
   by_contra hne
-  have hle : S.card ≤ #{i : ι | (c₁.val - c₂.val) i = (0 : ι → F) i} :=
-    Finset.card_le_card fun i hi => mem_filter.2 ⟨mem_univ _, sub_eq_zero.2 (congrFun heq ⟨i, hi⟩)⟩
-  have htot := card_filter_eq_add_hammingDist (c₁.val - c₂.val) (0 : ι → F)
+  have hle := Cslib.ForMathlib.hammingDist_le_card_sub_of_eqOn
+    (s := S) (x := c₁.val - c₂.val) (y := 0)
+    fun i hi => sub_eq_zero.2 (congrFun heq ⟨i, hi⟩)
   have hd :=
     hdist _ (C.sub_mem c₁.property c₂.property) (sub_ne_zero.2 fun h => hne (Subtype.ext h))
   omega

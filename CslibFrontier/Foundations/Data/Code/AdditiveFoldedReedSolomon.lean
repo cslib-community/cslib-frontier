@@ -143,16 +143,6 @@ private theorem blockDist_add_card_eq {ι α : Type*} [Fintype ι] [DecidableEq 
   simpa only [blockDist, ne_eq, Decidable.not_not, card_univ] using
     Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset ι)) (p := fun i => x i ≠ y i)
 
-private theorem eq_zero_of_degree_lt_zero {F : Type*} [Field F] {p : F[X]}
-    (h : p.degree < ((0 : ℕ) : WithBot ℕ)) : p = 0 :=
-  by_contra fun hne => Nat.not_lt_zero _ ((Polynomial.natDegree_lt_iff_degree_lt hne).mpr h)
-
-private theorem eq_zero_of_degree_lt_card_eval {F : Type*} [Field F] {p : F[X]} {S : Finset F}
-    {N : ℕ} (hp : p.degree < (N : WithBot ℕ)) (hN : N ≤ #S) (hS : ∀ x ∈ S, p.eval x = 0) :
-    p = 0 :=
-  by_contra fun hne => hne <| Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' p S hS
-    (((Polynomial.natDegree_lt_iff_degree_lt hne).mpr hp).trans_le hN)
-
 /-! ### 2. Additive Coset-Folded Reed–Solomon Codes and Subspace-Pinning List Decoding -/
 
 /-- Linear evaluation map encoding `p ∈ degreeLT F k` on arithmetic windows `α i + j · β`. -/
@@ -175,14 +165,13 @@ private theorem additiveFoldedRSEval_injective {F ι : Type*} [Field F] [Fintype
     {α : ι → F} {β : F} {m k : ℕ} (hkn : k ≤ Fintype.card ι * m)
     (hwin : Function.Injective fun p : ι × Fin m => α p.1 + (p.2.val : F) * β) :
     Function.Injective (additiveFoldedRSEval α β m k) := by
-  classical
   rw [injective_iff_map_eq_zero]
-  refine fun p hp0 => Subtype.ext <|
-    eq_zero_of_degree_lt_card_eval (Polynomial.mem_degreeLT.mp p.property)
-      (S := (Finset.univ : Finset (ι × Fin m)).image fun q => α q.1 + (q.2.val : F) * β)
-      (by simpa [Finset.card_image_of_injective _ hwin] using hkn) fun x hx => ?_
-  obtain ⟨q, -, rfl⟩ := Finset.mem_image.mp hx
-  simpa using congrFun (congrFun hp0 q.1) q.2
+  refine fun p hp0 => Subtype.ext <| by_contra fun hp => hp <|
+    Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero p.val hwin
+      (fun q => congrFun (congrFun hp0 q.1) q.2)
+      (((Polynomial.natDegree_lt_iff_degree_lt hp).mpr
+        (Polynomial.mem_degreeLT.mp p.property)).trans_le
+        (by simpa [Fintype.card_prod, Fintype.card_fin] using hkn))
 
 private theorem finrank_degreeLT {F : Type*} [Field F] (k : ℕ) :
     Module.finrank F (Polynomial.degreeLT F k) = k := by
@@ -220,8 +209,10 @@ theorem le_blockDist_of_mem_additiveFoldedRS {F ι : Type*} [Field F] [Decidable
     rw [Finset.card_image_of_injective _ hwin, card_product, card_univ, Fintype.card_fin]
   have hZm_le : #Z * m ≤ k - 1 := by
     by_contra hgt
-    refine hp_ne (eq_zero_of_degree_lt_card_eval (Polynomial.mem_degreeLT.mp (p₁ - p₂).property)
-      (S := S) (by omega) fun x hx => ?_)
+    refine hp_ne <| Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' (p₁ - p₂).val S
+      (fun x hx => ?_)
+      (((Polynomial.natDegree_lt_iff_degree_lt hp_ne).mpr
+        (Polynomial.mem_degreeLT.mp (p₁ - p₂).property)).trans_le (by omega))
     obtain ⟨⟨i, j⟩, hij, rfl⟩ := Finset.mem_image.mp hx
     have heq := congrFun (mem_filter.mp (mem_product.mp hij).1).2 j
     simpa [sub_eq_zero] using heq
@@ -354,9 +345,10 @@ private theorem AdditiveLinearInterpolant.degree_shift_lt {F ι : Type*} [Field 
     (A₀ + ∑ j : Fin s, A j * p.comp (X + C ((j.val : F) * β))).degree <
       ((D + k - 1 : ℕ) : WithBot ℕ) := by
   rcases Nat.eq_zero_or_pos D with rfl | hD
-  · simpa [fun j => eq_zero_of_degree_lt_zero (hQ.degree_A_lt j)] using hQ.degree_A₀_lt
+  · simpa [fun j => Polynomial.degree_eq_bot.mp (Nat.WithBot.lt_zero_iff.mp (hQ.degree_A_lt j))]
+      using hQ.degree_A₀_lt
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simpa [eq_zero_of_degree_lt_zero hp] using hQ.degree_A₀_lt
+  · simpa [Polynomial.degree_eq_bot.mp (Nat.WithBot.lt_zero_iff.mp hp)] using hQ.degree_A₀_lt
   have _ := hQ.degree_A₀_lt
   have _ := hQ.degree_A_lt
   nat_degree
@@ -385,16 +377,18 @@ theorem AdditiveLinearInterpolant.shift_eq_zero {F ι : Type*} [Field F] [Fintyp
     rw [Finset.card_image_of_injective _ hemb_inj, card_product, card_univ, Fintype.card_fin,
       mul_comm]
     exact ht.trans (Nat.mul_le_mul_left _ hagree)
-  have hR0 : R = 0 := eq_zero_of_degree_lt_card_eval (hQ.degree_shift_lt hp) hScard fun x hx => by
-    obtain ⟨⟨i, r⟩, hir, rfl⟩ := Finset.mem_image.mp hx
-    have hi_agree := (mem_filter.mp (mem_product.mp hir).1).2
-    have hr : r.val + s ≤ m := by omega
-    simp only [R, emb, Polynomial.eval_add, Polynomial.eval_finsetSum, Polynomial.eval_mul,
-      Polynomial.eval_comp, Polynomial.eval_X, Polynomial.eval_C]
-    convert hQ.eval_subwindow_eq_zero i r.val hr using 3 with j
-    rw [show α i + (r.val : F) * β + (j.val : F) * β =
-        α i + ((⟨r.val + j.val, Nat.lt_of_lt_of_le (Nat.add_lt_add_left j.isLt r.val) hr⟩ :
-          Fin m).val : F) * β by simp only [Nat.cast_add, add_mul, add_assoc], hi_agree]
+  have hR0 : R = 0 := by_contra fun hRne => hRne <|
+    Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' R _ (fun x hx => by
+      obtain ⟨⟨i, r⟩, hir, rfl⟩ := Finset.mem_image.mp hx
+      have hi_agree := (mem_filter.mp (mem_product.mp hir).1).2
+      have hr : r.val + s ≤ m := by omega
+      simp only [R, emb, Polynomial.eval_add, Polynomial.eval_finsetSum, Polynomial.eval_mul,
+        Polynomial.eval_comp, Polynomial.eval_X, Polynomial.eval_C]
+      convert hQ.eval_subwindow_eq_zero i r.val hr using 3 with j
+      rw [show α i + (r.val : F) * β + (j.val : F) * β =
+          α i + ((⟨r.val + j.val, Nat.lt_of_lt_of_le (Nat.add_lt_add_left j.isLt r.val) hr⟩ :
+            Fin m).val : F) * β by simp only [Nat.cast_add, add_mul, add_assoc], hi_agree])
+      (((Polynomial.natDegree_lt_iff_degree_lt hRne).mpr (hQ.degree_shift_lt hp)).trans_le hScard)
   refine ⟨hR0, hQ.not_all_zero.elim (fun hA₀ => by_contra fun hall => ?_) id⟩
   push Not at hall
   exact hA₀ (by simpa [R, hall] using hR0)
@@ -507,15 +501,16 @@ private theorem card_topWeight_diagZeros_le {F : Type*} [Field F] {s k : ℕ}
     have _ (u : ℕ) (hu : u ∈ S_top) : (Polynomial.binomPoly F u).natDegree ≤ u₀ :=
       (Polynomial.natDegree_binomPoly_le F u).trans (Finset.le_max' S_top u hu)
     nat_degree [Q_diag]
+  have hQ_ne : Q_diag ≠ 0 := fun h0 => hQ_coeff (by simp [h0])
   by_contra hgt
-  have hQ0 : Q_diag = 0 := eq_zero_of_degree_lt_card_eval hQ_deg
-    (S := ({d : Fin k | ∑ u ∈ S_top, (B u).leadingCoeff * ((d.val.choose u : ℕ) : F) = 0} :
+  refine hQ_ne <| Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' Q_diag
+    (({d : Fin k | ∑ u ∈ S_top, (B u).leadingCoeff * ((d.val.choose u : ℕ) : F) = 0} :
       Finset (Fin k)).image fun d : Fin k => (d.val : F))
-    ((Finset.card_image_of_injective _ (natCast_injective_fin hchar)).symm ▸ (by omega))
-    fun x hx => by
+    (fun x hx => by
       obtain ⟨d, hd, rfl⟩ := Finset.mem_image.mp hx
-      rw [hQ_eval, (mem_filter.mp hd).2]
-  exact hQ_coeff (by simp [hQ0])
+      rw [hQ_eval, (mem_filter.mp hd).2])
+    (((Polynomial.natDegree_lt_iff_degree_lt hQ_ne).mpr hQ_deg).trans_le
+      ((Finset.card_image_of_injective _ (natCast_injective_fin hchar)).symm ▸ (by omega)))
 
 private theorem coeff_mul_hasseDeriv_term_eq_zero {F : Type*} [Field F] {B p : F[X]}
     {u a b : ℕ} (h : B.natDegree < a ∨ p.natDegree < b + u) :
@@ -843,7 +838,7 @@ private theorem fwdDiff_iter_degree_lt {F : Type*} [Field F] (β : F) {f : F[X]}
       cases hka : k - a with
       | zero =>
           rw [hka] at ih
-          simp [eq_zero_of_degree_lt_zero ih, fwdDiff]
+          simp [Polynomial.degree_eq_bot.mp (Nat.WithBot.lt_zero_iff.mp ih), fwdDiff]
       | succ n =>
           rw [hka] at ih
           simpa [show k - (a + 1) = n by omega] using fwdDiff_degree_lt β ih
@@ -935,7 +930,8 @@ theorem diffWronskian_natDegree_le {F : Type*} [Field F] (β : F) {d k : ℕ}
       rw [Fin.sum_univ_eq_sum_range (fun i => i), Finset.sum_range_id]
     omega
   · have hrow0 : ∀ b : Fin d, D ⟨k, by omega⟩ b = 0 := fun b =>
-      eq_zero_of_degree_lt_zero (by simpa [D] using fwdDiff_iter_degree_lt β (hg b) k)
+      Polynomial.degree_eq_bot.mp <| Nat.WithBot.lt_zero_iff.mp <| by
+        simpa [D] using fwdDiff_iter_degree_lt β (hg b) k
     rw [Matrix.det_eq_zero_of_row_eq_zero ⟨k, by omega⟩ hrow0]
     simp
 
