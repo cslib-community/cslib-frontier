@@ -571,7 +571,6 @@ theorem noiseStability_signVal_majority_le {ρ : ℝ} (h₀ : 0 ≤ ρ) (h₁ : 
   set t : ℝ := 1 - ρ ^ 2 with ht
   have hρ : |ρ| < 1 := (abs_of_nonneg h₀).symm ▸ h₁
   have htpos : 0 < t := by nlinarith
-  have hpi := pi_pos
   have hder : HasSum (fun j : ℕ => (2 * j + 1) * (ρ ^ (2 * j + 1) * L j))
       (2 / π * ρ / √t) := by
     convert (hasSum_centralBinom_div_four_pow_mul_pow_two_mul hρ).mul_left (2 / π * ρ) using 1

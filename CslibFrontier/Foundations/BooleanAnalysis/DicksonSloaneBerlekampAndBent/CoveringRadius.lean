@@ -468,11 +468,13 @@ theorem rm1CoveringRadius_five : rm1CoveringRadius 5 = 12 := by
       simp [Δ, CharTwo.add_self_eq_zero, zmod2Sign_zero, Fintype.card_pi]
     have hrest : ∑ _u ∈ univ.erase (0 : Fin 5 → ZMod 2), (16 : ℤ) ≤ ∑ u ∈ univ.erase 0, Δ u ^ 2 :=
       Finset.sum_le_sum fun u hu => hΔ_ge16 u (Finset.mem_erase.mp hu).1
-    simp only [Finset.sum_const, Finset.card_erase_of_mem (mem_univ _), card_univ,
-      Fintype.card_fun, Fintype.card_fin, ZMod.card, nsmul_eq_mul] at hrest
-    norm_num at hrest
+    have hcard : ∑ _u ∈ univ.erase (0 : Fin 5 → ZMod 2), (16 : ℤ) = 496 := by
+      simp [Finset.sum_const, Finset.card_erase_of_mem (mem_univ _), card_univ,
+        Fintype.card_fin, ZMod.card]
+    rw [hcard] at hrest
     have htits := titsworth_fourth_moment f
     change (∑ α : Fin 5 → ZMod 2, boolWalshSum f α ^ 4) = (2 : ℤ) ^ 5 * ∑ u, Δ u ^ 2 at htits
+    rw [← Finset.add_sum_erase univ (fun u => Δ u ^ 2) (mem_univ (0 : Fin 5 → ZMod 2))] at htits
     linarith only [hsum4, htits, hΔ0, hrest]
 
 /-- **Exact odd covering radii for `n = 1, 3, 5` (including Berlekamp–Welch 1972 at `n = 5`).** -/
