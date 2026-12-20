@@ -75,6 +75,11 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
   `Cslib.Crypto.AnonymousToken.WordOneMoreAdversary`,
   `Cslib.Crypto.AnonymousToken.reduceRedemptionsWord`: word-level adversary types and uniform
   word realization of `RandomTarget.reduceRedemptions`.
+* `Cslib.Crypto.AnonymousToken.WordTargetsSlice`,
+  `Cslib.Crypto.AnonymousToken.encWordTargetsSlice`,
+  `Cslib.Crypto.AnonymousToken.PreimageClaimSlice`,
+  `Cslib.Crypto.AnonymousToken.encPreimageClaimSlice`: sliced input and typed claim-list types and
+  framing encodings for the direct `IsOraclePPTOn` certificate `isOraclePPTOn_reduceRedemptions`.
 * `Cslib.Crypto.AnonymousToken.extractedRedemptionWordGame`,
   `Cslib.Crypto.AnonymousToken.oneMoreWordGame`,
   `Cslib.Crypto.AnonymousToken.WordOneMoreUnforgeable`: word-level extracted redemption and

@@ -35,7 +35,9 @@ imports:
   `wordOneMoreUnforgeable_one_slot` (`N n = 1 < budget n + 1`), and conditional polynomial-`N`
   (`N n = n + 2`) applicability instantiations of
   `negligible_extractedRedemptionWordGame_of_wordOneMoreUnforgeable` and
-  `succWithin_extractedRedemptionWordGame_withinQueries`.
+  `succWithin_extractedRedemptionWordGame_withinQueries`;
+* direct zero-hypothesis `IsOraclePPTOn` instantiation of `isOraclePPTOn_reduceRedemptions` on the
+  polynomial challenge family `N n = n + 2`, `budget n = n + 1`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

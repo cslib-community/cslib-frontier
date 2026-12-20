@@ -32,12 +32,15 @@ asymptotic malicious-issuer unlinkability theorems (`unlinkabilityWordGame_advan
   pre-challenge (`isChal = false`) and challenge (`isChal = true`) loops of `SimLoops`, stopping
   at commitment slot `a.cutoff` and returning a `WordPauseResult`. They reuse `SimLoopWithin`,
   `exists_simLoopSpendBounds`, and `length_encCommitMsg_zero_le` to bound each pause-result branch.
-- **Dyadic slot padding:** Both the typed hiding experiment over
-  `Fin (2 + preRounds n + challengeSpends n)` and the word hiding game over
-  `Fin (dyadicSize (2 + preRounds n + challengeSpends n))` factor as uniform mixtures over
-  `hidingSlotGame` (`eval_typedHidingExperiment_eq_uniform_slotGame`,
-  `eval_wordHidingGame_eq_uniform_slotGame`), allowing `mul_uniform_eq_padded_ite` to equate their
-  scaled advantages directly.
+- **Dyadic slot padding:** `unlinkHidingReductionWord` wraps `unlinkHidingReduction` directly in
+  both stages, sampling a padded slot via `ProbComp.sampleDyadicIndex` (uniform over
+  `Fin (dyadicSize (2 + preRounds n + challengeSpends n))`) and returning a dummy `.done false`
+  state outside `2 + preRounds n + challengeSpends n`. `eval_wordHidingGame_eq_padded` rewrites the
+  word hiding game directly as a padded uniform mixture of the typed hiding experiment and
+  `PMF.pure false`, allowing `mul_uniform_eq_padded_ite` to equate the scaled advantages in
+  `advantage_hidingGame_unlinkHidingReductionWord_eq`; `isPPT_unlinkHidingReductionWord` certifies
+  PPT against the word-level `runPauseWord`/`resumeAfterComWord` realization via
+  `bind_sampleDyadicIndex_eq_bind_uniform` and `resumeAfterCom_cutoff_min_eq`.
 - **Asymptotic composition:** `unlinkabilityWordGame_advantage_le` transfers the finite advantage
   bound from `Unlinkability.unlinkabilityExperiment_advantage_le` via
   `eval_multiProofZKWordGame_eq` and `advantage_hidingGame_unlinkHidingReductionWord_eq`, and
