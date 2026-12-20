@@ -89,8 +89,8 @@ over every field of characteristic zero (`Matrix.two_pow_le_four_mul_rigidity_sy
 * `Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow`: Midrijānis's bound
   `2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t)` for `t < k` over any field
   with `(2 : K) ≠ 0` ([Lokam2009], §2.2, Theorem 2.11; [Midrijanis2005], Theorem 1).
-* `Matrix.two_mul_two_pow_le_nine_mul_rigidity_sylvesterHadamard`: arbitrary target ranks
-  up to half the order over fields of characteristic other than two.
+* `Cslib.ForMathlib.Matrix.two_mul_two_pow_le_nine_mul_rigidity_sylvesterHadamard`:
+  arbitrary target ranks up to half the order over fields of characteristic other than two.
 * `Matrix.two_pow_le_four_mul_rigidity_sylvesterHadamard`:
   `2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r` for `1 ≤ r` and `2 * r ≤ 2 ^ k` over
   any field of characteristic zero.
@@ -402,6 +402,24 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Fiel
   rw [pow_succ 2 t, mul_two, Nat.add_sub_cancel]
   exact le_of_eq (by ring)
 
+/-- **Rigidity lower bound for Sylvester–Hadamard matrices in characteristic zero**
+([Lokam2009], §2.2, Theorem 2.11 and §3.2.1, Theorem 3.8; [deWolf2006], §3, Theorem 2). Over any
+field `K` of characteristic zero (such as `ℚ`, `ℝ`, or `ℂ`), for every `1 ≤ r` with
+`2 * r ≤ 2 ^ k`, `2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r`. -/
+theorem two_pow_le_four_mul_rigidity_sylvesterHadamard (K : Type*) [Field K] [CharZero K]
+    {k r : ℕ} (hr0 : 1 ≤ r) (hr : 2 * r ≤ 2 ^ k) :
+    2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r := by
+  let _ : StarRing K := starRingOfComm
+  let _ : TrivialStar K := ⟨fun _ => rfl⟩
+  simpa [← pow_mul, mul_comm k 2] using
+    (isHadamard_sylvesterHadamard K k).card_sq_le_four_mul_rigidity_of_trivialStar hr0 (by simpa)
+
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
 /-- **Sylvester–Hadamard rigidity for arbitrary positive target ranks up to half the order**.
 Over any field of characteristic other than two, a rank-`r` approximation must change at
 least `2 * (2 ^ k) ^ 2 / (9 * r)` entries. This variant of the tiling proof of
@@ -426,16 +444,4 @@ theorem two_mul_two_pow_le_nine_mul_rigidity_sylvesterHadamard {K : Type*} [Fiel
   apply Nat.le_sub_of_add_le
   nlinarith only [hi, lo.le]
 
-/-- **Rigidity lower bound for Sylvester–Hadamard matrices in characteristic zero**
-([Lokam2009], §2.2, Theorem 2.11 and §3.2.1, Theorem 3.8; [deWolf2006], §3, Theorem 2). Over any
-field `K` of characteristic zero (such as `ℚ`, `ℝ`, or `ℂ`), for every `1 ≤ r` with
-`2 * r ≤ 2 ^ k`, `2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r`. -/
-theorem two_pow_le_four_mul_rigidity_sylvesterHadamard (K : Type*) [Field K] [CharZero K]
-    {k r : ℕ} (hr0 : 1 ≤ r) (hr : 2 * r ≤ 2 ^ k) :
-    2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r := by
-  let _ : StarRing K := starRingOfComm
-  let _ : TrivialStar K := ⟨fun _ => rfl⟩
-  simpa [← pow_mul, mul_comm k 2] using
-    (isHadamard_sylvesterHadamard K k).card_sq_le_four_mul_rigidity_of_trivialStar hr0 (by simpa)
-
-end Matrix
+end Cslib.ForMathlib.Matrix
