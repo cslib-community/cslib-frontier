@@ -352,13 +352,23 @@ theorem isUniquelyDecodable_singleton_unit_and_setOf_forall_wordPow_notMem_eq_em
   rw [hlen, wordPow_singleton] at hrep
   exact hpow 1 (by rw [← hrep, wordPow_one]; exact Set.mem_singleton _)
 
-/-- If `uv = tᵏ` with `uv ≠ vu` and `u`, `v`, `tʳ` lie in `K` (`k, r ≠ 0`), then `K` is not a
-`3`-code: `(uv)ʳ = (tʳ)ᵏ` gives two factorizations over `{u, v, tʳ}`. -/
-theorem not_isNCode_three_of_append_eq_wordPow {u v t : List α} {k r : ℕ} (hk : k ≠ 0)
-    (hr : r ≠ 0) (hcomm : u ++ v ≠ v ++ u) (htk : u ++ v = wordPow t k) (hpK : u ∈ K)
-    (hqK : v ∈ K) (hrK : wordPow t r ∈ K) : ¬ IsNCode 3 K := by
+/-- If `uv = tᵏ` with `u ≠ v` and `u`, `v`, `tʳ` lie in `K`, then `K` is not a `3`-code. If
+`uv = vu`, then `K` is not even a `2`-code (`isNCode_two_iff`); otherwise `k, r ≠ 0` and
+`(uv)ʳ = (tʳ)ᵏ` gives two factorizations over `{u, v, tʳ}`. -/
+theorem not_isNCode_three_of_append_eq_wordPow {u v t : List α} {k r : ℕ} (huv : u ≠ v)
+    (htk : u ++ v = wordPow t k) (hpK : u ∈ K) (hqK : v ∈ K) (hrK : wordPow t r ∈ K) :
+    ¬ IsNCode 3 K := by
   intro h
   classical
+  by_cases hcomm : u ++ v = v ++ u
+  · exact (isNCode_two_iff.mp (h.of_le (by omega))).2 u hpK v hqK huv hcomm
+  have hk : k ≠ 0 := by
+    rintro rfl
+    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp htk
+    exact huv rfl
+  have hr : r ≠ 0 := by
+    rintro rfl
+    exact isNCode_one_iff.mp (h.of_le (by omega)) hrK
   obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr
   obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
   have hF := h {u, v, wordPow t (r + 1)}
@@ -444,7 +454,8 @@ theorem IsNCode.infinite_setOf_forall_wordPow_notMem (h : IsNCode n K) (hn : 3 �
       Nat.mul_zero] at h4
     omega
   obtain ⟨r, hr, hrK⟩ := hpow t ht htN
-  exact not_isNCode_three_of_append_eq_wordPow hk hr hcomm htk hpK hqK hrK (h.of_le hn)
+  exact not_isNCode_three_of_append_eq_wordPow (fun he => hcomm (by rw [he])) htk hpK hqK hrK
+    (h.of_le hn)
 
 end Primitive
 
