@@ -4,22 +4,27 @@
 # Authors: Samuel Schlesinger
 """Unified fast local check entrypoint for cslib-frontier.
 
-Orchestrates existing canonical repository check scripts in parallel without
-reimplementing their logic:
+Orchestrates existing canonical repository check scripts without reimplementing
+their logic. Pure source-only checks run concurrently; compiled Lake/artifact
+checks (`--with-lean` or explicit compiled `--only`) run sequentially so Lake
+processes never race on `.lake/build`.
 
   hygiene       Source hygiene, simp discipline, metadata, and 2000-line cap
                 (`scripts/check_hygiene.py`)
-  axioms        Zero-bypass source check and TimeM ban (`scripts/check_hygiene.py`,
-                `scripts/check_timem.py`; adds `CslibFrontierTests.Axioms` with `--with-lean`)
-  docstrings    Doc pins, docstring PR-chatter, and Operator's Manual link checks
-                (`scripts/check_docs.py`, `scripts/check_operator_manual.py`)
+  axioms        Forbidden `sorry`/`axiom`/`native_decide`/`opaque` scan and TimeM
+                ban (`scripts/check_timem.py`; adds `CslibFrontierTests.Axioms`
+                build with `--with-lean`)
+  docstrings    Doc pins, bibliography cross-index, advisory docstring PR-chatter,
+                and Operator's Manual links (`check_docs.py`, `check_bib_sources.py`,
+                `check_operator_manual.py`)
   changed-files Changed-file lints (`scripts/check_changed_files.py`)
   encoding      Encoding readability ratchet (`scripts/check_encoding_readability.py`)
   ratchets      Root namespace, Foundations layering, hardness-assumption locator,
-                reduction-witness gap, and proof-length checks
-  preflight     PR preflight checks (`scripts/pr_preflight.py`, delegating directly)
+                reduction-witness gap, and advisory proof-length checks
+  preflight     Branch, title/body, Quality pass, scope, and identity preflight
+                (delegating directly to `scripts/pr_preflight.py --skip-repo-checks`)
   frontier-lint Compiled dead-code and projection-chain lints (`--with-lean`)
-  parallel-defs Compiled parallel-definition and duplicate-theorem scans (`--with-lean`)
+  parallel-defs Compiled advisory parallel-def and duplicate-theorem scans (`--with-lean`)
   mk-all        Import aggregate verification (`lake exe mk_all --check`, `--with-lean`)
 
 Usage:
@@ -28,7 +33,7 @@ Usage:
       [--title "..."] [--body-file FILE]
 
 Exit codes:
-  0  All selected checks passed (or skipped cleanly)
+  0  All selected checks passed (or skipped cleanly, and no WARN under `--strict`)
   1  One or more checks failed (or warned under `--strict`)
   2  Invalid CLI usage or operational error
 """
@@ -36,20 +41,44 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 import json
+import os
 from pathlib import Path
+import re
+import signal
 import subprocess
 import sys
 import time
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from check_hygiene import (  # noqa: E402
+    CUSTOM_AXIOM_RE,
+    FORBIDDEN_TOKEN_RE,
+    OPAQUE_DECL,
+)
+from lean_source import masks  # noqa: E402
+
 SCHEMA_VERSION = 1
 DEFAULT_TIMEOUT_S = 180
 DEFAULT_JOBS = 4
 HYGIENE_LEAN_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
+
+# Canonical clean-output detectors for advisory scripts that always exit 0.
+_PR_CHATTER_CLEAN_RE = re.compile(r"\b0\s+`-- upstream: candidate`\s+module docstring hit")
+_PROOF_LENGTHS_CLEAN_RE = re.compile(r"\b0\s+added or lengthened proofs over \d+ lines\b")
+_PARALLEL_DEFS_CLEAN_RE = re.compile(
+    r"\bNo\s+(?:candidate parallel definitions|duplicate[- ]statement|matching)\b",
+    re.I,
+)
+_PARALLEL_DEFS_SKIP_RE = re.compile(r"\bnotice skipped:", re.I)
 
 
 @dataclass(frozen=True)
@@ -61,17 +90,33 @@ class CheckSpec:
 
 CHECK_SPECS: tuple[CheckSpec, ...] = (
     CheckSpec("hygiene", "Source hygiene, simp discipline, metadata, and new-file line cap"),
-    CheckSpec("axioms", "Forbidden axiom/sorry/opaque/TimeM checks (+ Axioms build with --with-lean)"),
-    CheckSpec("docstrings", "Documentation pins, docstring PR-chatter, and manual/policy links"),
+    CheckSpec("axioms", "Forbidden sorry/axiom/native_decide/opaque & TimeM checks (+ Axioms build with --with-lean)"),
+    CheckSpec("docstrings", "Doc pins, bibliography index, advisory PR-chatter, and manual/policy links"),
     CheckSpec("changed-files", "Changed test headers, restatement tests, and @[expose] checks"),
     CheckSpec("encoding", "Encoding readability ratchet on changed modules"),
-    CheckSpec("ratchets", "Root-namespace, Foundations-layering, locator/gap ratchets, proof lengths"),
+    CheckSpec("ratchets", "Root-namespace, Foundations-layering, locator/gap ratchets, advisory proof lengths"),
     CheckSpec("preflight", "Branch, title/body, Quality pass, scope, and identity preflight"),
     CheckSpec("frontier-lint", "Compiled dead-code and projection-chain lints", requires_lean=True),
-    CheckSpec("parallel-defs", "Compiled parallel-definition and duplicate-theorem scans", requires_lean=True),
+    CheckSpec("parallel-defs", "Compiled advisory parallel-def and duplicate-theorem scans", requires_lean=True),
     CheckSpec("mk-all", "Verify CslibFrontier.lean import aggregate via lake exe mk_all", requires_lean=True),
 )
 SPEC_BY_NAME: dict[str, CheckSpec] = {spec.name: spec for spec in CHECK_SPECS}
+
+# Deterministic sequential order for checks that invoke Lake or inspect `.lake` outputs.
+_LEAN_EXEC_ORDER: tuple[str, ...] = (
+    "mk-all",
+    "axioms",
+    "changed-files",
+    "frontier-lint",
+    "parallel-defs",
+)
+
+
+@dataclass(frozen=True)
+class CommandStep:
+    cmd: list[str]
+    advisory_clean: Callable[[str], bool] | None = None
+    advisory_label: str = ""
 
 
 @dataclass
@@ -86,6 +131,39 @@ class CheckResult:
 
 class CheckError(RuntimeError):
     """Operational or usage error."""
+
+
+def _is_pr_chatter_clean(output: str) -> bool:
+    if not output.strip():
+        return True
+    return bool(_PR_CHATTER_CLEAN_RE.search(output)) and "::notice" not in output
+
+
+def _is_proof_lengths_clean(output: str) -> bool:
+    if not output.strip():
+        return True
+    lower = output.lower()
+    return (
+        bool(_PROOF_LENGTHS_CLEAN_RE.search(output))
+        and "semicolon-packing" not in lower
+        and "unnamed" not in lower
+        and "::notice" not in output
+    )
+
+
+def _is_parallel_defs_clean(output: str) -> bool:
+    if not output.strip():
+        return True
+    if _PARALLEL_DEFS_SKIP_RE.search(output) or "::notice" in output:
+        return False
+    return bool(_PARALLEL_DEFS_CLEAN_RE.search(output))
+
+
+def _uses_lake_outputs(spec: CheckSpec, *, with_lean: bool) -> bool:
+    """Whether executing `spec` invokes Lake or reads compiled `.lake` outputs."""
+    if spec.requires_lean:
+        return True
+    return with_lean and spec.name in {"axioms", "changed-files"}
 
 
 def _parse_name_list(values: list[str] | None) -> list[str]:
@@ -160,21 +238,83 @@ def collect_changed_files(root: Path, base: str) -> tuple[list[str], list[str]]:
     return all_changed, hygiene_lean
 
 
+def _all_hygiene_lean_files(root: Path) -> list[str]:
+    rels: list[str] = []
+    for prefix in HYGIENE_LEAN_ROOTS:
+        base_dir = root / prefix.rstrip("/")
+        if not base_dir.is_dir():
+            continue
+        for path in sorted(base_dir.rglob("*.lean")):
+            if path.is_file() and not path.is_symlink():
+                rels.append(path.relative_to(root).as_posix())
+    return rels
+
+
+def scan_forbidden_axioms(root: Path, rels: list[str]) -> list[str]:
+    """Scan `rels` strictly for `sorry`, `native_decide`, custom `axiom`, and library `opaque`."""
+    errors: list[str] = []
+    for rel in rels:
+        path = root / rel
+        if not path.is_file():
+            continue
+        raw = path.read_text(encoding="utf-8")
+        syntax, _ = masks(raw)
+        if "sorry" in syntax or "native_decide" in syntax:
+            for match in FORBIDDEN_TOKEN_RE.finditer(syntax):
+                line_no = syntax.count("\n", 0, match.start()) + 1
+                errors.append(f"{rel}:{line_no}: forbidden `{match.group(1)}`")
+        if "axiom" in syntax:
+            for match in CUSTOM_AXIOM_RE.finditer(syntax):
+                line_no = syntax.count("\n", 0, match.start()) + 1
+                errors.append(f"{rel}:{line_no}: forbidden custom `axiom` declaration")
+        if rel.startswith("CslibFrontier/") and "opaque" in syntax:
+            for match in OPAQUE_DECL.finditer(syntax):
+                line_no = syntax.count("\n", 0, match.end()) + 1
+                errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
+    return errors
+
+
+def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
+    if os.name == "posix":
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        try:
+            proc.wait(timeout=3)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    else:
+        proc.kill()
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def _run_cmd(cmd: list[str], *, cwd: Path, timeout_s: int) -> tuple[int, str, str]:
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             cmd,
             cwd=cwd,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout_s,
-            check=False,
+            start_new_session=(os.name == "posix"),
         )
-        return proc.returncode, proc.stdout, proc.stderr
-    except subprocess.TimeoutExpired:
-        return 124, "", f"timed out after {timeout_s}s: {' '.join(cmd)}"
     except FileNotFoundError as exc:
         return 127, "", f"command not found: {exc}"
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_s)
+        return proc.returncode, stdout, stderr
+    except subprocess.TimeoutExpired:
+        _terminate_process_tree(proc)
+        return 124, "", f"timed out after {timeout_s}s: {' '.join(cmd)}"
 
 
 def _format_output(stdout: str, stderr: str) -> str:
@@ -184,35 +324,53 @@ def _format_output(stdout: str, stderr: str) -> str:
 
 def _run_sequence(
     name: str,
-    commands: list[list[str]],
+    steps: list[CommandStep],
     *,
     root: Path,
     timeout_s: int,
     ok_summary: str,
 ) -> CheckResult:
     t0 = time.monotonic()
+    executed: list[list[str]] = []
     outputs: list[str] = []
-    for cmd in commands:
-        rc, out, err = _run_cmd(cmd, cwd=root, timeout_s=timeout_s)
+    warn_labels: list[str] = []
+    for step in steps:
+        executed.append(step.cmd)
+        rc, out, err = _run_cmd(step.cmd, cwd=root, timeout_s=timeout_s)
         combined = _format_output(out, err)
         if combined:
             outputs.append(combined)
         if rc != 0:
-            label = Path(cmd[2]).name if len(cmd) > 2 and cmd[0] == sys.executable else cmd[0]
+            label = (
+                Path(step.cmd[2]).name
+                if len(step.cmd) > 2 and step.cmd[0] == sys.executable
+                else step.cmd[0]
+            )
             return CheckResult(
                 name=name,
                 status="FAIL",
                 duration_s=time.monotonic() - t0,
                 summary=f"{label} exited {rc}",
-                commands=commands,
+                commands=executed,
                 output="\n".join(outputs),
             )
+        if step.advisory_clean is not None and not step.advisory_clean(combined):
+            warn_labels.append(step.advisory_label or Path(step.cmd[2]).name)
+    if warn_labels:
+        return CheckResult(
+            name=name,
+            status="WARN",
+            duration_s=time.monotonic() - t0,
+            summary=f"advisory findings/skips in {', '.join(warn_labels)}",
+            commands=executed,
+            output="\n".join(outputs),
+        )
     return CheckResult(
         name=name,
         status="PASS",
         duration_s=time.monotonic() - t0,
         summary=ok_summary,
-        commands=commands,
+        commands=executed,
         output="\n".join(outputs),
     )
 
@@ -226,7 +384,6 @@ def _run_preflight(
     *,
     root: Path,
     all_changed: list[str],
-    standalone: bool,
 ) -> CheckResult:
     t0 = time.monotonic()
     explicit_request = bool(
@@ -234,6 +391,10 @@ def _run_preflight(
         or args.title is not None
         or args.body_file is not None
         or args.require_clean
+        or args.require_noreply
+        or args.strict_scope
+        or args.stack_depth is not None
+        or args.max_stack_depth is not None
     )
     if not all_changed and not explicit_request:
         return CheckResult(
@@ -244,11 +405,16 @@ def _run_preflight(
             commands=[],
         )
 
-    cmd = _py(root, "pr_preflight.py", "--root", str(root), "--base", args.base, "--json")
-    if standalone and args.with_lean:
-        cmd.append("--with-lean")
-    else:
-        cmd.append("--skip-repo-checks")
+    cmd = _py(
+        root,
+        "pr_preflight.py",
+        "--root",
+        str(root),
+        "--base",
+        args.base,
+        "--skip-repo-checks",
+        "--json",
+    )
     if args.title is not None:
         cmd.extend(["--title", args.title])
     if args.body_file is not None:
@@ -293,10 +459,11 @@ def _run_preflight(
     fails = [c for c in subchecks if c.get("status") == "FAIL"]
     warns = [c for c in subchecks if c.get("status") == "WARN"]
     passes = [c for c in subchecks if c.get("status") == "PASS"]
-    detail_lines = [
-        f"[{c.get('status')}] {c.get('name')}: {c.get('summary', '')}"
-        for c in (*fails, *warns)
-    ]
+    detail_lines: list[str] = []
+    for item in (*fails, *warns):
+        detail_lines.append(f"[{item.get('status')}] {item.get('name')}: {item.get('summary', '')}")
+        for line in item.get("details") or ():
+            detail_lines.append(f"  - {line}")
     if fails or (rc != 0 and not warns):
         names = ", ".join(c.get("name", "?") for c in fails) or f"exit {rc}"
         return CheckResult(
@@ -326,6 +493,37 @@ def _run_preflight(
     )
 
 
+def _run_axioms(
+    args: argparse.Namespace,
+    *,
+    root: Path,
+    hygiene_lean: list[str],
+) -> CheckResult:
+    t0 = time.monotonic()
+    targets = _all_hygiene_lean_files(root) if args.all else hygiene_lean
+    bypass_errors = scan_forbidden_axioms(root, targets)
+    if bypass_errors:
+        return CheckResult(
+            name="axioms",
+            status="FAIL",
+            duration_s=time.monotonic() - t0,
+            summary=f"{len(bypass_errors)} forbidden construct(s) found in Lean sources",
+            commands=[],
+            output="\n".join(bypass_errors),
+        )
+
+    steps = [CommandStep(_py(root, "check_timem.py", "--report"))]
+    if args.with_lean:
+        steps.append(CommandStep(["lake", "build", "--wfail", "--iofail", "CslibFrontierTests.Axioms"]))
+        summary = f"source bypass scan ({len(targets)} file(s)), TimeM ban, and Axioms build passed"
+    else:
+        scope = f"{len(targets)} Lean file(s)" if targets else "no Lean files changed"
+        summary = f"source bypass scan ({scope}) and TimeM ban passed; pass --with-lean for Axioms build"
+    res = _run_sequence("axioms", steps, root=root, timeout_s=args.timeout, ok_summary=summary)
+    res.duration_s = time.monotonic() - t0
+    return res
+
+
 def execute_check(
     spec: CheckSpec,
     args: argparse.Namespace,
@@ -333,94 +531,110 @@ def execute_check(
     root: Path,
     all_changed: list[str],
     hygiene_lean: list[str],
-    standalone: bool,
 ) -> CheckResult:
     """Execute one named check."""
     base = args.base
     name = spec.name
     if name == "hygiene":
         if args.all:
-            cmds = [
-                _py(root, "check_hygiene.py", "--check-simp"),
-                _py(root, "check_hygiene.py", "--added-only", "--base", base, "--max-lines", "2000", "--lines-only"),
+            steps = [
+                CommandStep(_py(root, "check_hygiene.py", "--check-simp")),
+                CommandStep(
+                    _py(root, "check_hygiene.py", "--added-only", "--base", base, "--max-lines", "2000", "--lines-only")
+                ),
             ]
             summary = "whole-repo hygiene and 2000-line cap passed"
         else:
-            hygiene_cmd = _py(root, "check_hygiene.py", "--check-simp", "--check-metadata", *hygiene_lean)
-            cmds = [
-                hygiene_cmd,
-                _py(root, "check_hygiene.py", "--added-only", "--base", base, "--max-lines", "2000", "--lines-only"),
+            steps = [
+                CommandStep(_py(root, "check_hygiene.py", "--check-simp", "--check-metadata", *hygiene_lean)),
+                CommandStep(
+                    _py(root, "check_hygiene.py", "--added-only", "--base", base, "--max-lines", "2000", "--lines-only")
+                ),
             ]
             scope = f"{len(hygiene_lean)} changed Lean file(s) + metadata" if hygiene_lean else "metadata + added-file cap"
             summary = f"hygiene passed ({scope})"
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary=summary)
+        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary=summary)
 
     if name == "axioms":
-        cmds: list[list[str]] = [_py(root, "check_timem.py", "--report")]
-        if hygiene_lean:
-            cmds.append(_py(root, "check_hygiene.py", "--no-check-simp", *hygiene_lean))
-        if args.with_lean:
-            cmds.append(["lake", "build", "--wfail", "--iofail", "CslibFrontierTests.Axioms"])
-            summary = "TimeM ban, source bypass scan, and Axioms build passed"
-        else:
-            scope = f"TimeM ban + {len(hygiene_lean)} Lean file(s)" if hygiene_lean else "TimeM ban passed (no Lean files changed)"
-            summary = f"{scope}; pass --with-lean for kernel Axioms audit"
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary=summary)
+        return _run_axioms(args, root=root, hygiene_lean=hygiene_lean)
 
     if name == "docstrings":
-        cmds = [
-            _py(root, "check_docs.py", "--config-only"),
-            _py(root, "check_docs.py", "--pr-chatter", "--base", base),
-            _py(root, "check_operator_manual.py"),
+        steps = [
+            CommandStep(_py(root, "check_docs.py", "--config-only")),
+            CommandStep(_py(root, "check_bib_sources.py", "--check")),
+            CommandStep(
+                _py(root, "check_docs.py", "--pr-chatter", "--base", base),
+                advisory_clean=_is_pr_chatter_clean,
+                advisory_label="pr-chatter",
+            ),
+            CommandStep(_py(root, "check_operator_manual.py")),
         ]
         return _run_sequence(
-            name, cmds, root=root, timeout_s=args.timeout,
-            ok_summary="doc pins, PR-chatter scan, and manual/policy links passed",
+            name,
+            steps,
+            root=root,
+            timeout_s=args.timeout,
+            ok_summary="doc pins, bibliography index, PR-chatter scan, and manual/policy links passed",
         )
 
     if name == "changed-files":
         cf_args = ["--base", base] if args.with_lean else ["--base", base, "--source-only"]
-        cmds = [_py(root, "check_changed_files.py", *cf_args)]
+        steps = [CommandStep(_py(root, "check_changed_files.py", *cf_args))]
         mode = "full" if args.with_lean else "source-only"
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary=f"changed-files ({mode}) passed")
+        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary=f"changed-files ({mode}) passed")
 
     if name == "encoding":
-        cmds = [_py(root, "check_encoding_readability.py", "--base", base)]
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="encoding readability ratchet passed")
+        steps = [CommandStep(_py(root, "check_encoding_readability.py", "--base", base))]
+        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary="encoding readability ratchet passed")
 
     if name == "ratchets":
-        cmds = [
-            _py(root, "check_root_namespaces.py", "--base", base),
-            _py(root, "check_foundations_layering.py", "--base", base),
-            _py(root, "check_hardness_assumptions.py", "--check-locator-ratchet", "--base", base),
-            _py(root, "check_reduction_witnesses.py", "--check-gap-ratchet", "--base", base),
-            _py(root, "proof_lengths.py", "--base", base),
+        steps = [
+            CommandStep(_py(root, "check_root_namespaces.py", "--base", base)),
+            CommandStep(_py(root, "check_foundations_layering.py", "--base", base)),
+            CommandStep(_py(root, "check_hardness_assumptions.py", "--check-locator-ratchet", "--base", base)),
+            CommandStep(_py(root, "check_reduction_witnesses.py", "--check-gap-ratchet", "--base", base)),
+            CommandStep(
+                _py(root, "proof_lengths.py", "--base", base),
+                advisory_clean=_is_proof_lengths_clean,
+                advisory_label="proof-lengths",
+            ),
         ]
         return _run_sequence(
-            name, cmds, root=root, timeout_s=args.timeout,
+            name,
+            steps,
+            root=root,
+            timeout_s=args.timeout,
             ok_summary="namespace, layering, locator, witness, and proof-length checks passed",
         )
 
     if name == "preflight":
-        return _run_preflight(args, root=root, all_changed=all_changed, standalone=standalone)
+        return _run_preflight(args, root=root, all_changed=all_changed)
 
     if name == "frontier-lint":
-        cmds = [
-            _py(root, "frontier_lint.py", "dead-code", "--base", base),
-            _py(root, "frontier_lint.py", "projections", "--base", base),
+        steps = [
+            CommandStep(_py(root, "frontier_lint.py", "dead-code", "--base", base)),
+            CommandStep(_py(root, "frontier_lint.py", "projections", "--base", base)),
         ]
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="dead-code and projection lints passed")
+        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary="dead-code and projection lints passed")
 
     if name == "parallel-defs":
-        cmds = [
-            _py(root, "parallel_defs.py", "--base", base),
-            _py(root, "parallel_defs.py", "--theorems", "--base", base),
+        steps = [
+            CommandStep(
+                _py(root, "parallel_defs.py", "--base", base),
+                advisory_clean=_is_parallel_defs_clean,
+                advisory_label="parallel-defs",
+            ),
+            CommandStep(
+                _py(root, "parallel_defs.py", "--theorems", "--base", base),
+                advisory_clean=_is_parallel_defs_clean,
+                advisory_label="duplicate-theorems",
+            ),
         ]
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="parallel-defs and duplicate-theorem scans passed")
+        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary="parallel-defs and duplicate-theorem scans passed")
 
     if name == "mk-all":
-        cmds = [["lake", "exe", "mk_all", "--check"]]
-        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="CslibFrontier.lean aggregate matches")
+        steps = [CommandStep(["lake", "exe", "mk_all", "--check"])]
+        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary="CslibFrontier.lean aggregate matches")
 
     raise CheckError(f"unhandled check: {name}")
 
@@ -470,10 +684,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--only", action="append", help="comma-separated check name(s) to run")
     parser.add_argument("--skip", action="append", help="comma-separated check name(s) to skip")
     parser.add_argument("--list", action="store_true", help="list available checks and exit")
-    parser.add_argument("--all", action="store_true", help="run whole-repo hygiene instead of changed-file hygiene")
-    parser.add_argument("--with-lean", action="store_true", help="include compiled Lean checks (frontier-lint, parallel-defs, mk-all, Axioms build)")
+    parser.add_argument("--all", action="store_true", help="run whole-repo hygiene and axiom scans instead of changed-file scope")
+    parser.add_argument("--with-lean", action="store_true", help="include compiled Lean checks (run sequentially to avoid .lake races)")
     parser.add_argument("--strict", action="store_true", help="treat WARN results as failures (forwarded to pr_preflight)")
-    parser.add_argument("-j", "--jobs", type=int, default=DEFAULT_JOBS, help=f"parallel check workers (default: {DEFAULT_JOBS})")
+    parser.add_argument("-j", "--jobs", type=int, default=DEFAULT_JOBS, help=f"parallel workers for source-only checks (default: {DEFAULT_JOBS})")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_S, help=f"per-command timeout in seconds (default: {DEFAULT_TIMEOUT_S})")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON output")
     parser.add_argument("-v", "--verbose", action="store_true", help="print output for passing checks too")
@@ -521,24 +735,39 @@ def main(argv: list[str] | None = None) -> int:
         print("cslib_check: error: no checks selected", file=sys.stderr)
         return 2
 
-    standalone_preflight = len(selected) == 1 and selected[0].name == "preflight"
+    source_specs = [s for s in selected if not _uses_lake_outputs(s, with_lean=args.with_lean)]
+    lean_specs = [s for s in selected if _uses_lake_outputs(s, with_lean=args.with_lean)]
+    lean_rank = {name: i for i, name in enumerate(_LEAN_EXEC_ORDER)}
+    lean_specs.sort(key=lambda s: lean_rank.get(s.name, len(_LEAN_EXEC_ORDER)))
+
     results_by_name: dict[str, CheckResult] = {}
-    with ThreadPoolExecutor(max_workers=min(args.jobs, len(selected))) as pool:
-        future_map = {
-            pool.submit(
-                execute_check,
-                spec,
-                args,
-                root=root,
-                all_changed=all_changed,
-                hygiene_lean=hygiene_lean,
-                standalone=standalone_preflight,
-            ): spec.name
-            for spec in selected
-        }
-        for future in as_completed(future_map):
-            res = future.result()
-            results_by_name[res.name] = res
+    if source_specs:
+        with ThreadPoolExecutor(max_workers=min(args.jobs, len(source_specs))) as pool:
+            future_map = {
+                pool.submit(
+                    execute_check,
+                    spec,
+                    args,
+                    root=root,
+                    all_changed=all_changed,
+                    hygiene_lean=hygiene_lean,
+                ): spec.name
+                for spec in source_specs
+            }
+            for future in as_completed(future_map):
+                res = future.result()
+                results_by_name[res.name] = res
+
+    # Compiled/Lake checks always run sequentially to avoid concurrent `.lake/build` races.
+    for spec in lean_specs:
+        res = execute_check(
+            spec,
+            args,
+            root=root,
+            all_changed=all_changed,
+            hygiene_lean=hygiene_lean,
+        )
+        results_by_name[res.name] = res
 
     ordered = [results_by_name[spec.name] for spec in selected]
     elapsed = time.monotonic() - t0

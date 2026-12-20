@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -13,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -82,7 +83,6 @@ class EndToEndStubRepoTests(unittest.TestCase):
         _git(self.root, "config", "user.name", "Test User")
         _git(self.root, "config", "user.email", "test@users.noreply.github.com")
 
-        # Install minimal stub scripts recording their argv into a JSON log.
         self.log_dir = self.root / ".stub_logs"
         self.log_dir.mkdir()
         stub_common = (
@@ -94,7 +94,7 @@ class EndToEndStubRepoTests(unittest.TestCase):
         for name in (
             "check_hygiene.py",
             "check_timem.py",
-            "check_docs.py",
+            "check_bib_sources.py",
             "check_operator_manual.py",
             "check_changed_files.py",
             "check_encoding_readability.py",
@@ -102,21 +102,36 @@ class EndToEndStubRepoTests(unittest.TestCase):
             "check_foundations_layering.py",
             "check_hardness_assumptions.py",
             "check_reduction_witnesses.py",
-            "proof_lengths.py",
             "frontier_lint.py",
-            "parallel_defs.py",
         ):
             _write_stub(self.root / "scripts" / name, stub_common + "print('ok')\n")
 
-        preflight_stub = stub_common + (
-            "payload = {\n"
-            "    'checks': [\n"
-            "        {'name': 'branch-sanity', 'status': 'PASS', 'summary': 'ok'},\n"
-            "    ]\n"
-            "}\n"
-            "print(json.dumps(payload))\n"
+        _write_stub(
+            self.root / "scripts" / "check_docs.py",
+            stub_common
+            + (
+                "if '--pr-chatter' in sys.argv:\n"
+                "    print('0 `-- upstream: candidate` module docstring hit(s)')\n"
+                "else:\n"
+                "    print('Documentation configuration is consistent.')\n"
+            ),
         )
-        _write_stub(self.root / "scripts" / "pr_preflight.py", preflight_stub)
+        _write_stub(
+            self.root / "scripts" / "proof_lengths.py",
+            stub_common + "print('0 added or lengthened proofs over 60 lines.')\n",
+        )
+        _write_stub(
+            self.root / "scripts" / "parallel_defs.py",
+            stub_common + "print('No candidate parallel definitions among the 0 examined declarations.')\n",
+        )
+        _write_stub(
+            self.root / "scripts" / "pr_preflight.py",
+            stub_common
+            + (
+                "payload = {'checks': [{'name': 'branch-sanity', 'status': 'PASS', 'summary': 'ok'}]}\n"
+                "print(json.dumps(payload))\n"
+            ),
+        )
 
         (self.root / "README.md").write_text("hello\n", encoding="utf-8")
         _git(self.root, "add", ".")
@@ -146,17 +161,15 @@ class EndToEndStubRepoTests(unittest.TestCase):
         self.assertEqual(data["changed_count"], 0)
         by_name = {c["name"]: c for c in data["checks"]}
         self.assertEqual(by_name["preflight"]["status"], "SKIP")
-        self.assertEqual(by_name["hygiene"]["status"], "PASS")
-        self.assertEqual(by_name["axioms"]["status"], "PASS")
-        self.assertEqual(by_name["docstrings"]["status"], "PASS")
-        self.assertEqual(by_name["changed-files"]["status"], "PASS")
-        self.assertEqual(by_name["encoding"]["status"], "PASS")
-        self.assertEqual(by_name["ratchets"]["status"], "PASS")
+        for key in ("hygiene", "axioms", "docstrings", "changed-files", "encoding", "ratchets"):
+            self.assertEqual(by_name[key]["status"], "PASS")
+        # check_bib_sources is run as part of docstrings
+        self.assertTrue((self.log_dir / "check_bib_sources.jsonl").is_file())
 
-    def test_changed_lean_file_is_forwarded_to_hygiene_and_axioms(self) -> None:
+    def test_changed_lean_file_forwards_to_hygiene_and_scans_axioms_cleanly(self) -> None:
         lean_file = self.root / "CslibFrontier" / "Demo.lean"
         lean_file.parent.mkdir(parents=True, exist_ok=True)
-        lean_file.write_text("module\n", encoding="utf-8")
+        lean_file.write_text("module\ntheorem demo : True := trivial\n", encoding="utf-8")
 
         rc, out, err = self._run_cli("--json", "--title", "feat(Demo): add demo")
         self.assertEqual(rc, 0, err)
@@ -168,74 +181,90 @@ class EndToEndStubRepoTests(unittest.TestCase):
             json.loads(line)
             for line in (self.log_dir / "check_hygiene.jsonl").read_text().splitlines()
         ]
+        # Hygiene receives the changed Lean file; axioms uses in-process bypass scan (not check_hygiene).
         self.assertTrue(
             any("--check-simp" in c and "CslibFrontier/Demo.lean" in c for c in hygiene_calls),
             hygiene_calls,
         )
-        self.assertTrue(
-            any("--no-check-simp" in c and "CslibFrontier/Demo.lean" in c for c in hygiene_calls),
-            hygiene_calls,
+        self.assertFalse(any("--no-check-simp" in c for c in hygiene_calls), hygiene_calls)
+
+    def test_axioms_detects_sorry_axiom_and_library_opaque_only(self) -> None:
+        bad_lib = self.root / "CslibFrontier" / "Bad.lean"
+        bad_lib.parent.mkdir(parents=True, exist_ok=True)
+        bad_lib.write_text(
+            "module\n/-- sorry in comment is fine -/\n"
+            "axiom bogus : False\n"
+            "opaque hidden : Nat := 0\n"
+            "theorem t : True := by sorry\n",
+            encoding="utf-8",
         )
-        self.assertTrue(
-            any("--added-only" in c and "--max-lines" in c for c in hygiene_calls),
-            hygiene_calls,
-        )
+        rc, out, _ = self._run_cli("--only", "axioms")
+        self.assertEqual(rc, 1)
+        self.assertIn("forbidden custom `axiom`", out)
+        self.assertIn("forbidden `opaque`", out)
+        self.assertIn("forbidden `sorry`", out)
 
-        pf_calls = [
-            json.loads(line)
-            for line in (self.log_dir / "pr_preflight.jsonl").read_text().splitlines()
-        ]
-        self.assertEqual(len(pf_calls), 1)
-        self.assertIn("--skip-repo-checks", pf_calls[0])
-        self.assertIn("--title", pf_calls[0])
-        self.assertIn("feat(Demo): add demo", pf_calls[0])
+        # In CslibFrontierTests/, `opaque` is allowed while `sorry` is still blocked.
+        bad_lib.unlink()
+        ok_test = self.root / "CslibFrontierTests" / "OpaqueOk.lean"
+        ok_test.parent.mkdir(parents=True, exist_ok=True)
+        ok_test.write_text("module\nopaque stuck : Nat\n", encoding="utf-8")
+        rc2, out2, err2 = self._run_cli("--only", "axioms")
+        self.assertEqual(rc2, 0, out2 + err2)
 
-    def test_all_flag_runs_whole_repo_hygiene(self) -> None:
-        rc, out, err = self._run_cli("--only", "hygiene", "--all", "--json")
-        self.assertEqual(rc, 0, err)
-        hygiene_calls = [
-            json.loads(line)
-            for line in (self.log_dir / "check_hygiene.jsonl").read_text().splitlines()
-        ]
-        self.assertIn(["--check-simp"], hygiene_calls)
+    def test_axioms_all_flag_scans_committed_files(self) -> None:
+        bad = self.root / "CslibFrontier" / "CommittedBad.lean"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text("module\ntheorem bad : False := by sorry\n", encoding="utf-8")
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-m", "commit bad file")
+        # Default (changed-only against HEAD=main) sees no diff; --all catches it.
+        rc_all, out_all, _ = self._run_cli("--only", "axioms", "--all")
+        self.assertEqual(rc_all, 1)
+        self.assertIn("CommittedBad.lean:2: forbidden `sorry`", out_all)
 
-    def test_failing_subcheck_propagates_exit_one(self) -> None:
+    def test_advisory_exit_zero_findings_escalate_to_warn_and_fail_under_strict(self) -> None:
         _write_stub(
-            self.root / "scripts" / "check_encoding_readability.py",
-            "import sys\nprint('encoding violation', file=sys.stderr)\nsys.exit(1)\n",
+            self.root / "scripts" / "proof_lengths.py",
+            "print('1 added or lengthened proofs over 60 lines.\\n- `Foo.bar` (120 lines)')\n",
         )
-        rc, out, err = self._run_cli("--only", "encoding")
-        self.assertEqual(rc, 1, err)
-        self.assertIn("FAIL", out)
-        self.assertIn("encoding violation", out)
-        self.assertIn("Overall: FAIL", out)
+        rc_lax, out_lax, _ = self._run_cli("--only", "ratchets")
+        self.assertEqual(rc_lax, 0)
+        self.assertIn("WARN", out_lax)
+        self.assertIn("Foo.bar", out_lax)
 
-    def test_preflight_warn_respects_strict_flag(self) -> None:
+        rc_strict, out_strict, _ = self._run_cli("--only", "ratchets", "--strict")
+        self.assertEqual(rc_strict, 1)
+        self.assertIn("Overall: FAIL", out_strict)
+
+        _write_stub(
+            self.root / "scripts" / "parallel_defs.py",
+            "print('### Parallel-definition notice (advisory)\\n\\nParallel-definition notice skipped: stale outputs.')\n",
+        )
+        rc_pd, out_pd, _ = self._run_cli("--only", "parallel-defs", "--strict")
+        self.assertEqual(rc_pd, 1)
+        self.assertIn("WARN", out_pd)
+        self.assertIn("stale outputs", out_pd)
+
+    def test_preflight_surfaces_details_and_honors_forwarded_flags_on_clean_tree(self) -> None:
         _write_stub(
             self.root / "scripts" / "pr_preflight.py",
             (
                 "import json, sys\n"
-                "strict = '--strict' in sys.argv\n"
-                "payload = {'checks': [{'name': 'branch-sanity', 'status': 'WARN', 'summary': 'dirty tree'}]}\n"
+                "payload = {'checks': [{'name': 'scope-coherence', 'status': 'FAIL', "
+                "'summary': 'stack depth 4 exceeds max 3', "
+                "'details': ['Declared stack depth 4 > 3 (policy/review.md#stacked-chains).']}]}\n"
                 "print(json.dumps(payload))\n"
-                "sys.exit(1 if strict else 0)\n"
+                "sys.exit(1)\n"
             ),
         )
-        (self.root / "README.md").write_text("changed\n", encoding="utf-8")
+        # Clean tree + --stack-depth 4 must NOT skip preflight.
+        rc, out, _ = self._run_cli("--stack-depth", "4")
+        self.assertEqual(rc, 1)
+        self.assertIn("scope-coherence", out)
+        self.assertIn("Declared stack depth 4 > 3", out)
 
-        rc_lax, out_lax, _ = self._run_cli("--only", "preflight", "--json")
-        self.assertEqual(rc_lax, 0)
-        d_lax = json.loads(out_lax)
-        self.assertTrue(d_lax["passed"])
-        self.assertEqual(d_lax["checks"][0]["status"], "WARN")
-
-        rc_strict, out_strict, _ = self._run_cli("--only", "preflight", "--strict", "--json")
-        self.assertEqual(rc_strict, 1)
-        d_strict = json.loads(out_strict)
-        self.assertFalse(d_strict["passed"])
-        self.assertEqual(d_strict["checks"][0]["status"], "WARN")
-
-    def test_standalone_preflight_with_lean_omits_skip_repo_checks(self) -> None:
+    def test_preflight_always_uses_skip_repo_checks_consistently(self) -> None:
         (self.root / "README.md").write_text("changed\n", encoding="utf-8")
         rc, _, err = self._run_cli("--only", "preflight", "--with-lean", "--json")
         self.assertEqual(rc, 0, err)
@@ -244,8 +273,45 @@ class EndToEndStubRepoTests(unittest.TestCase):
             for line in (self.log_dir / "pr_preflight.jsonl").read_text().splitlines()
         ]
         self.assertEqual(len(pf_calls), 1)
-        self.assertIn("--with-lean", pf_calls[0])
-        self.assertNotIn("--skip-repo-checks", pf_calls[0])
+        self.assertIn("--skip-repo-checks", pf_calls[0])
+        self.assertNotIn("--with-lean", pf_calls[0])
+
+    def test_with_lean_runs_lake_checks_sequentially_in_order(self) -> None:
+        seen_order: list[str] = []
+        active = 0
+        max_concurrent = 0
+
+        def fake_execute(spec, args, *, root, all_changed, hygiene_lean):
+            nonlocal active, max_concurrent
+            if cslib_check._uses_lake_outputs(spec, with_lean=args.with_lean):
+                active += 1
+                max_concurrent = max(max_concurrent, active)
+                seen_order.append(spec.name)
+                active -= 1
+            return cslib_check.CheckResult(
+                name=spec.name, status="PASS", duration_s=0.0, summary="ok", commands=[]
+            )
+
+        with mock.patch.object(cslib_check, "execute_check", side_effect=fake_execute):
+            rc, out, err = self._run_cli("--with-lean", "--json")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(max_concurrent, 1)
+        self.assertEqual(
+            seen_order,
+            ["mk-all", "axioms", "changed-files", "frontier-lint", "parallel-defs"],
+        )
+        data = json.loads(out)
+        self.assertTrue(data["passed"])
+
+    def test_short_circuit_records_only_executed_commands(self) -> None:
+        _write_stub(
+            self.root / "scripts" / "check_docs.py",
+            "import sys\nprint('config broken', file=sys.stderr)\nsys.exit(1)\n",
+        )
+        rc, out, _ = self._run_cli("--only", "docstrings", "--json")
+        self.assertEqual(rc, 1)
+        data = json.loads(out)
+        self.assertEqual(len(data["checks"][0]["commands"]), 1)
 
     def test_invalid_base_or_unknown_check_exits_two(self) -> None:
         rc_bad_check, _, err1 = self._run_cli("--only", "nope")
