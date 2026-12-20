@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.Arith
 public import Mathlib.Algebra.Polynomial.FieldDivision
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
