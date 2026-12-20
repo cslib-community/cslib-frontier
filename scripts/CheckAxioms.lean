@@ -6,7 +6,6 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (whole-library axiom audit executable)
 import Lean
-import Lean.Util.CollectAxioms
 
 /-!
 # Whole-library axiom audit (`check_axioms`)
@@ -21,6 +20,10 @@ Because `CslibFrontier` is built from a Lake `.submodules` glob (`roots = []`,
 `Lean.forEachModuleInDir` (matching `Lake.Glob.submodules` and `scripts/ExportResults.lean`) in
 deterministic sorted order and loads their compiled `.olean` outputs directly.
 
+Traversal walks `kenv.find?` directly across all 8 `ConstantInfo` cases with `env.setExporting
+false` and a single shared `verifiedClean : NameHashSet` memoizing every closed clean subgraph,
+visiting each constant in the environment at most once (`O(V + E)` time without `loadExts`).
+
 The audit trusts compiled Lean artifacts; it is not an independent kernel checker. Allowing
 `Classical.choice` does not establish computability. Examples and commands that leave no stored
 declaration are outside its scope, as are the test modules themselves.
@@ -30,7 +33,7 @@ namespace CslibFrontierScripts.CheckAxioms
 
 open Lean
 
-/-- Worklist and visited set for a single private-declaration reachability search. -/
+/-- Worklist and visited set for a single declaration's transitive axiom reachability search. -/
 private structure ReachState where
   queue : Array Name
   inQueue : NameHashSet
@@ -51,56 +54,41 @@ private structure ReachState where
     st := pushConst verifiedClean c st
   return st
 
-/-- Check that every axiom transitively reachable from `root` belongs to `allowed`.
+/-- Check that every axiom transitively reachable from `root` in `kenv` belongs to `allowed`.
 
-Exported declarations have precomputed axiom sets in `Lean.exportedAxiomsExt`, queried by
-`Lean.collectAxioms`. Private declarations are absent from that extension, so calling
-`collectAxioms` on each one in isolation repeatedly walks shared private helper subgraphs from
-scratch. Walking private declarations directly in `kenv` (matching all 8 `ConstantInfo` cases of
-`Lean.CollectAxioms.collect`), delegating non-private boundary constants to `collectAxioms`, and
-memoizing every closed clean subgraph in `verifiedClean` visits each private declaration once. -/
+Walks both public and private declarations directly in `kenv` (matching all 8 `ConstantInfo`
+cases of `Lean.CollectAxioms.collect`) and memoizes every closed clean subgraph in `verifiedClean`,
+so every constant in the imported environment is visited at most once (`O(V + E)` total). -/
 private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& List Name)
-    (verifiedClean : NameHashSet) (root : Name) : CoreM (NameHashSet × Array Name) := do
+    (verifiedClean : NameHashSet) (root : Name) : NameHashSet × Array Name := Id.run do
   if verifiedClean.contains root then
     return (verifiedClean, #[])
-  if !isPrivateName root then
-    let axioms ← collectAxioms root
-    let disallowed := axioms.filter fun ax => !allowed.contains ax
-    if disallowed.isEmpty then
-      return (verifiedClean.insert root, #[])
-    else
-      return (verifiedClean, disallowed)
   let mut st : ReachState := { queue := #[root], inQueue := ({} : NameHashSet).insert root }
   let mut disallowed : NameSet := {}
   let mut idx : Nat := 0
   while h : idx < st.queue.size do
     let c := st.queue[idx]
     idx := idx + 1
-    if !isPrivateName c then
-      for ax in ← collectAxioms c do
-        if !allowed.contains ax then
-          disallowed := disallowed.insert ax
-    else
-      match kenv.find? c with
-      | some (.axiomInfo v) =>
-        if !allowed.contains c then
-          disallowed := disallowed.insert c
-        st := pushExpr verifiedClean v.type st
-      | some (.defnInfo v) =>
-        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
-      | some (.thmInfo v) =>
-        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
-      | some (.opaqueInfo v) =>
-        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
-      | some (.quotInfo _) => pure ()
-      | some (.ctorInfo v) =>
-        st := pushExpr verifiedClean v.type st
-      | some (.recInfo v) =>
-        st := pushExpr verifiedClean v.type st
-      | some (.inductInfo v) =>
-        st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
-          (pushExpr verifiedClean v.type st)
-      | none => pure ()
+    match kenv.find? c with
+    | some (.axiomInfo v) =>
+      if !allowed.contains c then
+        disallowed := disallowed.insert c
+      st := pushExpr verifiedClean v.type st
+    | some (.defnInfo v) =>
+      st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
+    | some (.thmInfo v) =>
+      st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
+    | some (.opaqueInfo v) =>
+      st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
+    | some (.quotInfo _) => pure ()
+    | some (.ctorInfo v) =>
+      st := pushExpr verifiedClean v.type st
+    | some (.recInfo v) =>
+      st := pushExpr verifiedClean v.type st
+    | some (.inductInfo v) =>
+      st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
+        (pushExpr verifiedClean v.type st)
+    | none => pure ()
   if disallowed.isEmpty then
     let mut verifiedClean := verifiedClean
     for u in st.queue do
@@ -134,38 +122,34 @@ private def auditEnvironment (env : Environment) (rootName : Name) : IO UInt32 :
   let env := env.setExporting false
   let kenv := env.toKernelEnv
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
-  let ctx : Core.Context := { fileName := "<check_axioms>", fileMap := default }
-  let (code, _) ← (do
-    let mut moduleCount := 0
-    let mut declarationCount := 0
-    let mut verifiedClean : NameHashSet := {}
-    let mut failures : Array String := #[]
-    for (moduleName, data) in env.header.moduleNames.zip env.header.moduleData do
-      if rootName.isPrefixOf moduleName then
-        moduleCount := moduleCount + 1
-        unless data.constNames.size == data.constants.size do
-          failures := failures.push s!"axiom audit: malformed declaration table for {moduleName}"
+  let mut moduleCount := 0
+  let mut declarationCount := 0
+  let mut verifiedClean : NameHashSet := {}
+  let mut failures : Array String := #[]
+  for (moduleName, data) in env.header.moduleNames.zip env.header.moduleData do
+    if rootName.isPrefixOf moduleName then
+      moduleCount := moduleCount + 1
+      unless data.constNames.size == data.constants.size do
+        failures := failures.push s!"axiom audit: malformed declaration table for {moduleName}"
+        continue
+      for name in data.constNames do
+        declarationCount := declarationCount + 1
+        unless (kenv.find? name).isSome do
+          failures := failures.push s!"axiom audit: declaration {name} from {moduleName} is unavailable"
           continue
-        for name in data.constNames do
-          declarationCount := declarationCount + 1
-          unless (env.find? name).isSome do
-            failures := failures.push s!"axiom audit: declaration {name} from {moduleName} is unavailable"
-            continue
-          let (clean', disallowed) ← checkDeclarationAxioms kenv allowed verifiedClean name
-          verifiedClean := clean'
-          unless disallowed.isEmpty do
-            failures := failures.push s!"axiom audit: {name} from {moduleName} depends on {disallowed}"
-    if moduleCount == 0 || declarationCount == 0 then
-      IO.eprintln s!"error: axiom audit: no {rootName} declarations found"
-      return (1 : UInt32)
-    if !failures.isEmpty then
-      for msg in failures do
-        IO.eprintln s!"error: {msg}"
-      return (1 : UInt32)
-    IO.println s!"Axiom audit passed: {declarationCount} declarations across {moduleCount} {rootName} modules."
-    return (0 : UInt32)
-  : CoreM UInt32).toIO ctx { env }
-  return code
+        let (clean', disallowed) := checkDeclarationAxioms kenv allowed verifiedClean name
+        verifiedClean := clean'
+        unless disallowed.isEmpty do
+          failures := failures.push s!"axiom audit: {name} from {moduleName} depends on {disallowed}"
+  if moduleCount == 0 || declarationCount == 0 then
+    IO.eprintln s!"error: axiom audit: no {rootName} declarations found"
+    return 1
+  if !failures.isEmpty then
+    for msg in failures do
+      IO.eprintln s!"error: {msg}"
+    return 1
+  IO.println s!"Axiom audit passed: {declarationCount} declarations across {moduleCount} {rootName} modules."
+  return 0
 
 end CslibFrontierScripts.CheckAxioms
 
