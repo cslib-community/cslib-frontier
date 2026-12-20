@@ -15,8 +15,6 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Tactic.Positivity
 
 /-!

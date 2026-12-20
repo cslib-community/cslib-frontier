@@ -15,11 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Quotient.Basic
-import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.Tactic.Ring
 
 /-!

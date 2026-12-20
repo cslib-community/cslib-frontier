@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.HammingBound
-import Mathlib.Data.Finset.SymmDiff
 
 /-!
 # Shortened binary Hamming codes and distance-3 cube partitions

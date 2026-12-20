@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # Linear codes, rate, puncturing, shortening, and parity extension

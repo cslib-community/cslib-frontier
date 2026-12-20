@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Code.ListDecoding
 import CslibFrontier.Foundations.Combinatorics.SetFamily.PairwiseIntersection
 import CslibFrontier.Foundations.Data.Code.Plotkin
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.Order.Chebyshev
 
 /-!
 # The Johnson bound

@@ -446,18 +446,17 @@ theorem bch_key_equation_unique_up_to_unit [DecidableEq F] {n : ℕ}
     lam.coeff 0 ≠ 0 ∧
       lam = Polynomial.C (lam.coeff 0) * bchErrorLocator loc e ∧
       omg = Polynomial.C (lam.coeff 0) * bchErrorEvaluator loc b e := by
-  have _ := hlam_ne
   set Λ := bchErrorLocator loc e
   set Ω := bchErrorEvaluator loc b e
   have hcross := bch_key_eq_cross_and_dvd loc hloc_ne hloc_inj b t hc he hlam_deg homg_deg hkey
   obtain ⟨u, hu⟩ :=
     associated_of_dvd_dvd hcross.locator_dvd (hcop.dvd_of_dvd_mul_right ⟨Ω, hcross.cross_mul_eq⟩)
-  obtain ⟨c₀, hc₀, hcu⟩ := Polynomial.isUnit_iff.mp u.isUnit
+  obtain ⟨c₀, -, hcu⟩ := Polynomial.isUnit_iff.mp u.isUnit
   have hlam : lam = Polynomial.C c₀ * Λ := by
     rw [← hu, ← hcu, mul_comm]
   have hc₀_eq : lam.coeff 0 = c₀ := by simp [hlam, Λ, hcross.locator_coeff_zero]
   rw [hc₀_eq]
-  refine ⟨hc₀.ne_zero, hlam, mul_left_cancel₀ hcross.locator_ne_zero ?_⟩
+  refine ⟨fun h => hlam_ne (by simp [hlam, h]), hlam, mul_left_cancel₀ hcross.locator_ne_zero ?_⟩
   linear_combination hcross.cross_mul_eq + Ω * hlam
 
 /-! ### Sugiyama truncated extended Euclidean key-equation solver -/

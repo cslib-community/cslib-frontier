@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.NormNum

@@ -17,9 +17,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Polynomial.OfFn
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.RingTheory.Localization.FractionRing
 
 /-!
 # Proximity gaps for Reed–Solomon codes in the unique-decoding regime
