@@ -25,16 +25,20 @@ Pure-kernel (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`, de
 inequality on `"abc"`, and the three RFC 9106 Section 5 Argon2d/i/id vectors. This suite has zero
 overlap with those checks and covers:
 
-1. **Official published RFC 7693 / BLAKE2 KATs** (all independently cross-checked byte-for-byte
-   against Python `hashlib.blake2b` and an independent pure-Python RFC 7693 reference):
-   - Full 64-byte empty `BLAKE2b-512("")`, empty `BLAKE2b-256("")`, 1-byte `BLAKE2b-8("")`, and
-     variable-length unkeyed digests `BLAKE2b-256("abc")`, `BLAKE2b-384("abc")`, and
-     `BLAKE2b-128("abc")` ([SaarinenAumasson2015], Sections 2.1–3.3).
-   - Keyed BLAKE2b MAC vectors (`key ≠ []`) using the official 64-byte sequential KAT key
-     `0x00..0x3f` on `""` and `"abc"` for both `BLAKE2b-512` and `BLAKE2b-256`, plus a 16-byte
-     short key `0x00..0x0f` verifying key-block zero-padding alongside parameter-block `kk`
-     length binding (`key16` vs. `key16 ++ [0x00]`).
-2. **Spec-derived multi-block boundary vectors** (cross-checked against `hashlib.blake2b`):
+1. **Official `BLAKE2/testvectors/blake2b-kat.txt` KATs and reference-computed RFC 7693 vectors**
+   (all independently cross-checked byte-for-byte against Python `hashlib.blake2b` and an
+   independent pure-Python RFC 7693 reference; RFC 7693 itself publishes only Appendix A's
+   `BLAKE2b-512("abc")`, already covered in `CslibFrontierTests.Crypto.Argon2`):
+   - Official `blake2b-kat.txt` 64-byte digests: unkeyed `BLAKE2b-512("")`, keyed
+     `BLAKE2b-512(key64, "")`, unkeyed `BLAKE2b-512(0x00..0x7f)` (128 B) and
+     `BLAKE2b-512(0x00..0x80)` (129 B), and keyed `BLAKE2b-512(key64, 0x00..0x7f)`.
+   - Reference-computed (`hashlib.blake2b`) variable-length unkeyed digests (`BLAKE2b-256("")`,
+     1-byte `BLAKE2b-8("")`, `BLAKE2b-256/384/128("abc")`) and keyed MAC vectors (`key64` on
+     `"abc"` for `BLAKE2b-512`/`256`, `key64` on `""` for `BLAKE2b-256`, plus short 16-byte key
+     `0x00..0x0f` verifying key-block zero-padding alongside parameter-block `kk` length binding
+     `key16` vs. `key16 ++ [0x00]`; [SaarinenAumasson2015], Sections 2.1–3.3).
+2. **Multi-block boundary vectors** (combining `blake2b-kat.txt` `BLAKE2b-512` 128/129 B entries
+   with reference-computed `hashlib.blake2b` `BLAKE2b-256` and 256 B vectors):
    - Exact `128`-byte single-block (`0x00..0x7f`), `129`-byte two-block transition (`0x00..0x80`),
      and `256`-byte full two-block (`0x00..0xff`) inputs for both `BLAKE2b-512` and `BLAKE2b-256`,
      plus keyed `128`-byte input (`key64`), exercising `blake2bProcessBlocks` across single-block
@@ -75,7 +79,7 @@ private def key16 : List Byte := seqBytes 16
 
 private def key16FlipBit0 : List Byte := 0x01 :: (seqBytes 16).tail
 
-/-! ### 1. Official RFC 7693 / BLAKE2 KATs: empty and variable digest lengths -/
+/-! ### 1. Unkeyed BLAKE2b vectors: `blake2b-kat.txt` empty and variable digest lengths -/
 
 private def expectedBlake2b512Empty : List Byte := [
   0x78, 0x6A, 0x02, 0xF7, 0x42, 0x01, 0x59, 0x03,
@@ -116,10 +120,10 @@ private def expectedBlake2b128Abc : List Byte := [
   0x21, 0x09, 0xC9, 0x02, 0x75, 0x28, 0x78, 0x16
 ]
 
-/-- Official RFC 7693 / BLAKE2 KATs for unkeyed empty inputs (`BLAKE2b-512`, `BLAKE2b-256`, and
-the minimum 1-byte `BLAKE2b-8` digest length) and variable-length digests of `"abc"` (`BLAKE2b-256`,
-`BLAKE2b-384`, and `BLAKE2b-128`), complementing `BLAKE2b-512("abc")` in
-`CslibFrontierTests.Crypto.Argon2`. -/
+/-- Unkeyed BLAKE2b vectors covering the official `blake2b-kat.txt` empty `BLAKE2b-512("")` digest
+and reference-computed (`hashlib.blake2b`) variable-length digests (`BLAKE2b-256("")`, minimum
+1-byte `BLAKE2b-8("")`, and `BLAKE2b-256/384/128("abc")`), complementing RFC 7693 Appendix A's
+`BLAKE2b-512("abc")` in `CslibFrontierTests.Crypto.Argon2`. -/
 theorem rfc7693_unkeyed_empty_and_varlen :
     blake2b 64 [] [] = expectedBlake2b512Empty ∧
     blake2b 32 [] [] = expectedBlake2b256Empty ∧
@@ -130,7 +134,7 @@ theorem rfc7693_unkeyed_empty_and_varlen :
     blake2b 32 [] abcFlipBit0 ≠ expectedBlake2b256Abc := by
   decide +kernel
 
-/-! ### 2. Official BLAKE2 KATs: keyed BLAKE2b MAC mode (`key ≠ []`) -/
+/-! ### 2. Keyed BLAKE2b MAC vectors (`key ≠ []`) -/
 
 private def expectedBlake2b512Key64Empty : List Byte := [
   0x10, 0xEB, 0xB6, 0x77, 0x00, 0xB1, 0x86, 0x8E,
@@ -186,9 +190,10 @@ private def expectedBlake2b256Key16Abc : List Byte := [
   0xA6, 0x02, 0x5F, 0x5C, 0x98, 0x48, 0xBB, 0x20
 ]
 
-/-- Official BLAKE2 keyed-MAC KATs with the 64-byte sequential key `0x00..0x3f` on `""` and
-`"abc"` for both `BLAKE2b-512` and `BLAKE2b-256`, exercising both keyed branches of
-`blake2bFinalState`. -/
+/-- Keyed BLAKE2b MAC vectors with the 64-byte sequential key `0x00..0x3f`: the official
+`blake2b-kat.txt` `BLAKE2b-512(key64, "")` entry plus reference-computed (`hashlib.blake2b`)
+`BLAKE2b-512(key64, "abc")` and `BLAKE2b-256(key64, "" / "abc")` vectors, exercising both keyed
+branches of `blake2bFinalState`. -/
 theorem rfc7693_keyed_64byte_mac_kats :
     blake2b 64 key64 [] = expectedBlake2b512Key64Empty ∧
     blake2b 64 key64 abc = expectedBlake2b512Key64Abc ∧
