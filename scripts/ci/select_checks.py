@@ -175,12 +175,27 @@ def is_bib_path(path: str) -> bool:
     return "/" not in name and name not in {".bib", "..bib"} and not name.startswith(".")
 
 
+# Root metadata/legal files validated by `source-checks` (never `lean-checks`), kept
+# separate from `prose_path` so local `quick_check.py` still routes `CITATION.cff` through
+# `check_docs.py --config-only`.
+_ROOT_METADATA_PROSE_PATHS = frozenset({
+    "CITATION.cff",
+    "NOTICE",
+    "LICENSE",
+    "CLAUDE.md",
+})
+
+
 def prose_path(path: str) -> bool:
-    """Markdown and root metadata maintained as prose, outside compiled registries and Guide."""
-    return (path in {"AGENTS.md", "CLAUDE.md", "README.md", "CONTRIBUTING.md", "ROADMAP.md",
-                     "CITATION.cff", "NOTICE", "LICENSE"}
+    """Markdown maintained as prose, outside the compiled registries and Guide."""
+    return (path in {"AGENTS.md", "README.md", "CONTRIBUTING.md", "ROADMAP.md"}
             or re.fullmatch(r"(policy|roadmap|results)/[^/]+\.md", path) is not None
             or is_subtree_agents_md(path))
+
+
+def root_metadata_prose_path(path: str) -> bool:
+    """Root metadata/legal files validated by `source-checks` without requiring `lean-checks`."""
+    return path in _ROOT_METADATA_PROSE_PATHS
 
 
 def manual_markdown_path(path: str) -> bool:
@@ -229,12 +244,13 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     if not paths or event not in {"pull_request", "merge_group"}:
         return True, True, True
     lean_unaffected = all(
-        prose_path(path) or manual_prose_path(path) or web_only_path(path)
-        or source_only_script_path(path)
+        prose_path(path) or root_metadata_prose_path(path) or manual_prose_path(path)
+        or web_only_path(path) or source_only_script_path(path)
         for path in paths)
     origin_unaffected = all(
-        prose_path(path) or web_only_path(path) or source_only_script_path(path)
-        or is_bib_path(path) or manual_markdown_path(path) or LEAN_SOURCE.fullmatch(path)
+        prose_path(path) or root_metadata_prose_path(path) or web_only_path(path)
+        or source_only_script_path(path) or is_bib_path(path)
+        or manual_markdown_path(path) or LEAN_SOURCE.fullmatch(path)
         for path in paths)
     tooling_unaffected = origin_unaffected and "CslibFrontierResults/Registry.lean" not in paths
     return (event != "pull_request" or not lean_unaffected,

@@ -98,29 +98,47 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(select_checks.classify("push", [rel]), (True, True, True))
 
         wf = (repo / ".github/workflows/lean_action_ci.yml").read_text(encoding="utf-8")
-        jobs = re.split(r"(?m)^  ([a-z0-9_-]+):\s*$", wf)
+        jobs_match = re.search(r"(?m)^jobs:\s*$", wf)
+        self.assertIsNotNone(jobs_match, "expected `jobs:` section in lean_action_ci.yml")
+        jobs_section = wf[jobs_match.end():]
+        jobs = re.split(r"(?m)^  ([a-z0-9_-]+):\s*$", jobs_section)
         job_map = {jobs[i]: jobs[i + 1] for i in range(1, len(jobs), 2)}
 
-        def extract_yaml_scripts(yaml_text: str) -> set[str]:
-            found: set[str] = set()
-            for line in yaml_text.splitlines():
+        sh_scripts = {
+            f"scripts/{p.relative_to(scripts_dir).as_posix()}"
+            for p in scripts_dir.rglob("*.sh")
+        }
+        basename_to_paths: dict[str, set[str]] = {}
+        for p in py_scripts:
+            basename_to_paths.setdefault(Path(p).name, set()).add(p)
+
+        def extract_script_refs(text: str, *, allow_basenames: bool = False) -> tuple[set[str], set[str]]:
+            py_found: set[str] = set()
+            sh_found: set[str] = set()
+            for line in text.splitlines():
                 if line.lstrip().startswith("#"):
                     continue
-                for m in re.finditer(r"scripts/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py", line):
+                for m in re.finditer(r"scripts/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.py", line):
                     if m.group(0) in py_scripts:
-                        found.add(m.group(0))
+                        py_found.add(m.group(0))
+                for m in re.finditer(r"scripts/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.sh", line):
+                    if m.group(0) in sh_scripts:
+                        sh_found.add(m.group(0))
                 for m in re.finditer(r"\bscripts\.([A-Za-z0-9_.]+)", line):
                     parts = m.group(1).split(".")
                     for k in range(len(parts), 0, -1):
                         cand = "scripts/" + "/".join(parts[:k]) + ".py"
                         if cand in py_scripts:
-                            found.add(cand)
+                            py_found.add(cand)
                             break
                 for m in re.finditer(r"\b(test_[A-Za-z0-9_]+)\b", line):
                     cand = f"scripts/{m.group(1)}.py"
                     if cand in py_scripts:
-                        found.add(cand)
-            return found
+                        py_found.add(cand)
+                if allow_basenames:
+                    for m in re.finditer(r"([A-Za-z0-9_]+\.py)\b", line):
+                        py_found.update(basename_to_paths.get(m.group(1), ()))
+            return py_found, sh_found
 
         rpb_tree = ast.parse((repo / "scripts/ci/run_post_build.py").read_text(encoding="utf-8"))
         rpb_scripts = {
@@ -131,50 +149,112 @@ class SelectionTests(unittest.TestCase):
             and node.value in py_scripts
         }
 
-        mod_to_path: dict[str, str] = {}
-        for p in py_scripts:
+        mod_to_paths: dict[str, set[str]] = {}
+        for p in sorted(py_scripts):
             rel_mod = p[len("scripts/"):-3]
-            mod_to_path[rel_mod.replace("/", ".")] = p
-            mod_to_path["scripts." + rel_mod.replace("/", ".")] = p
+            dotted = rel_mod.replace("/", ".")
+            keys = {dotted, f"scripts.{dotted}"}
             if "/" not in rel_mod:
-                mod_to_path[rel_mod] = p
+                keys.add(rel_mod)
             elif rel_mod.startswith("cache/"):
-                mod_to_path[rel_mod[len("cache/"):]] = p
+                keys.add(rel_mod[len("cache/"):])
             elif rel_mod.startswith("ci/"):
-                mod_to_path[rel_mod[len("ci/"):]] = p
+                keys.add(rel_mod[len("ci/"):])
+            for key in keys:
+                mod_to_paths.setdefault(key, set()).add(p)
 
-        seeds = (
-            extract_yaml_scripts(job_map["lean-checks"])
-            | extract_yaml_scripts(job_map["cache-origin-checks"])
-            | rpb_scripts
+        monitored_jobs = (
+            "select-checks",
+            "cold-cache-gate",
+            "lean-checks",
+            "cache-origin-checks",
+            "prune-lake-caches",
+            "publish-gcs-cache",
+            "publish-bump-cache",
+            "publish-mit-cache",
         )
+        seeds: set[str] = set(rpb_scripts)
+        sh_queue: set[str] = set()
+        for jname in monitored_jobs:
+            if jname in job_map:
+                jpy, jsh = extract_script_refs(job_map[jname])
+                seeds.update(jpy)
+                sh_queue.update(jsh)
+
+        # Follow shell wrappers executed by monitored jobs (e.g. `scripts/cache/get-missing.sh`).
+        sh_seen: set[str] = set()
+        sh_stack = sorted(sh_queue)
+        while sh_stack:
+            sh_rel = sh_stack.pop()
+            if sh_rel in sh_seen:
+                continue
+            sh_seen.add(sh_rel)
+            sh_text = (repo / sh_rel).read_text(encoding="utf-8")
+            spy, ssh = extract_script_refs(sh_text, allow_basenames=True)
+            seeds.update(spy)
+            for nxt in ssh:
+                if nxt not in sh_seen:
+                    sh_stack.append(nxt)
+
         seen = set(seeds)
-        stack = list(seeds)
+        stack = sorted(seeds)
         while stack:
             cur = stack.pop()
+            cur_pkg = Path(cur).with_suffix("").parts[:-1]  # e.g. ('scripts', 'ci')
             tree = ast.parse((repo / cur).read_text(encoding="utf-8"))
             imports: set[str] = set()
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         imports.add(alias.name)
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    imports.add(node.module)
-                    for alias in node.names:
-                        imports.add(f"{node.module}.{alias.name}")
+                elif isinstance(node, ast.ImportFrom):
+                    if node.level > 0:
+                        # Resolve relative import against `cur`'s package.
+                        up = node.level - 1
+                        base_parts = cur_pkg[:len(cur_pkg) - up] if up < len(cur_pkg) else ()
+                        prefix = ".".join(base_parts)
+                        if node.module:
+                            full_mod = f"{prefix}.{node.module}" if prefix else node.module
+                            imports.add(full_mod)
+                            for alias in node.names:
+                                imports.add(f"{full_mod}.{alias.name}")
+                        else:
+                            for alias in node.names:
+                                imports.add(f"{prefix}.{alias.name}" if prefix else alias.name)
+                    elif node.module:
+                        imports.add(node.module)
+                        for alias in node.names:
+                            imports.add(f"{node.module}.{alias.name}")
                 elif (cur != "scripts/ci/select_checks.py"
                       and isinstance(node, ast.Constant)
-                      and isinstance(node.value, str)
-                      and node.value in py_scripts
-                      and node.value not in seen):
-                    seen.add(node.value)
-                    stack.append(node.value)
+                      and isinstance(node.value, str)):
+                    val = node.value
+                    cands: set[str] = set()
+                    if val in py_scripts:
+                        cands.add(val)
+                    elif val.endswith(".py") and "/" not in val and val in basename_to_paths:
+                        cands.update(basename_to_paths[val])
+                    elif val in mod_to_paths and cur.startswith("scripts/test_"):
+                        cands.update(mod_to_paths[val])
+                    for target in cands:
+                        if target not in seen:
+                            seen.add(target)
+                            stack.append(target)
             for imp in imports:
                 for key in (imp, imp.rsplit(".", 1)[0]):
-                    target = mod_to_path.get(key)
-                    if target and target not in seen:
-                        seen.add(target)
-                        stack.append(target)
+                    for target in mod_to_paths.get(key, ()):
+                        if target not in seen:
+                            seen.add(target)
+                            stack.append(target)
+
+        # Sanity-check that dynamic importlib / shell-wrapped / cold-cache scripts are tracked.
+        for must_track in (
+            "scripts/diff_test_sat.py",
+            "scripts/diff_test_sql.py",
+            "scripts/ci/cold_cache_gate.py",
+            "scripts/cache/restore.py",
+        ):
+            self.assertIn(must_track, seen, f"closure missed required script {must_track}")
 
         overlap = sorted(allowlisted & seen)
         self.assertEqual(
