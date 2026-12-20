@@ -89,7 +89,7 @@ inductive State (k w : ℕ) (Γ Q : Type*) where
 variable {k w : ℕ} {Γ Q : Type*}
 
 /-- The states, as a sum of products. -/
-def State.toSum : State k w Γ Q →
+private def State.toSum : State k w Γ Q →
     (Q × Fin w × (Fin k → Fin w → Option Bool)) ⊕
       (Q × Fin w × (Fin k → Option (Option Γ)) × (Fin k → SignType)) ⊕
         (Q × Fin (w + 1) × (Fin k → SignType))
@@ -97,7 +97,7 @@ def State.toSum : State k w Γ Q →
   | .write q j wr d => .inr (.inl (q, j, wr, d))
   | .move q c d => .inr (.inr (q, c, d))
 
-lemma State.toSum_injective : Function.Injective (State.toSum : State k w Γ Q → _) := by
+private lemma State.toSum_injective : Function.Injective (State.toSum : State k w Γ Q → _) := by
   rintro (_ | _ | _) (_ | _ | _) h <;> simp_all [State.toSum]
 
 instance [Finite Γ] [Finite Q] : Finite (State k w Γ Q) :=

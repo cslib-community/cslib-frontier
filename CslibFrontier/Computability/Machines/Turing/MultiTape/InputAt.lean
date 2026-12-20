@@ -27,6 +27,7 @@ exactly at `0` and beyond `x.length`. A bounded input head moves between the two
 * `Turing.inputAt_zero`, `Turing.inputAt_succ`: the lookup at the left end cell and at a data cell.
 * `Turing.inputAt_eq_none_iff`, `Turing.inputAt_eq_some_iff`: when the lookup is blank, and which
   symbols it reads.
+* `Turing.inputAt_map`, `Turing.Cfg.inputSymbol_map`: reading a mapped input maps the symbol read.
 * `Turing.val_moveInputPos_eq_moveInputPosNat`: the natural-number movement agrees with
   the bounded movement.
 * `Turing.MultiTapeTM.val_moveInputPos_neg`, `Turing.MultiTapeTM.val_moveInputPos_pos`: a move
@@ -84,6 +85,19 @@ theorem inputAt_eq_some_iff {s : Symbol} (j : ℕ) :
   cases j with
   | zero => simp
   | succ q => simp
+
+/-- Reading a mapped input maps the symbol read. -/
+theorem inputAt_map {Symbol' : Type*} (f : Symbol → Symbol') (j : ℕ) :
+    inputAt (x.map f) j = (inputAt x j).map f := by
+  cases j <;> simp
+
+variable {x} in
+/-- Configurations on an input and on its image under `f`, with their input heads at the same
+position, read corresponding symbols. -/
+theorem Cfg.inputSymbol_map {k' : ℕ} {Symbol' State' : Type*} (f : Symbol → Symbol')
+    {c : Cfg k Symbol State x} {c' : Cfg k' Symbol' State' (x.map f)}
+    (h : c'.inputPos.val = c.inputPos.val) : c'.inputSymbol = c.inputSymbol.map f := by
+  rw [Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt, h, inputAt_map]
 
 /-- The input head position after a move `d` from position `j`, on an input of length `n`: the
 head is clamped to `0, …, n + 1`. This is `Turing.moveInputPos` on positions as natural numbers. -/

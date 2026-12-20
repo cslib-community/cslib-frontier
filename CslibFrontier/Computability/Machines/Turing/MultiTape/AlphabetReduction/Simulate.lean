@@ -7,6 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.AlphabetReduction.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -48,13 +50,21 @@ def BlockRel (b : BlockCode Γ w) (T : ℤ → Option Bool) (G : ℤ → Option 
   ∀ (p : ℤ) (r : Fin w), T (w * p + r) = b.enc (G p) r
 
 /-- The tape `T` with the cells from `m` on of the block starting at `base` rewritten by the write
-instruction `wr`. -/
+instruction `wr`: the interval `[base + m, base + w)` is replaced (`CopyBlock.writeBlock`). -/
 private def blockTape (b : BlockCode Γ w) (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ))
     (m : ℕ) : ℤ → Option Bool :=
   match wr with
   | none => T
-  | some a => fun z =>
-    if h : base + m ≤ z ∧ (z - base).toNat < w then b.enc a ⟨(z - base).toNat, h.2⟩ else T z
+  | some a => CopyBlock.writeBlock T (base + m)
+    (fun d => if h : (d + m).toNat < w then b.enc a ⟨(d + m).toNat, h⟩ else none) (w - m)
+
+/-- The cells of `blockTape`, by their offset in the block. -/
+private lemma blockTape_some (b : BlockCode Γ w) (T : ℤ → Option Bool) (base : ℤ) (a : Option Γ)
+    (m : ℕ) : blockTape b T base (some a) m = fun z =>
+      if h : base + m ≤ z ∧ (z - base).toNat < w then b.enc a ⟨(z - base).toNat, h.2⟩ else T z := by
+  funext z
+  simp only [blockTape, CopyBlock.writeBlock]
+  split_ifs <;> first | rfl | (exfalso; omega) | (congr 3; ring)
 
 /-- How far a head of `tm` moving by `d` has moved after `c` steps of the move phase. -/
 private def disp (w c : ℕ) : SignType → ℤ
@@ -85,17 +95,6 @@ lemma represents_init : Represents b ι (tm.initCfg (x.map ι)) ((tm.alphabetRed
     workTapes := fun i p r => by simp [MultiTapeNTM.initCfg, b.enc_none]
     workTapePos := fun i => by simp [MultiTapeNTM.initCfg]
     output := rfl }
-
-omit [NeZero w] in
-/-- The input symbols of configurations with the same input head position. -/
-private lemma inputSymbol_eq_map {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x}
-    (h : (c'.inputPos : ℕ) = c.inputPos) : c.inputSymbol = c'.inputSymbol.map ι := by
-  unfold Cfg.inputSymbol
-  by_cases h₀ : (c'.inputPos : ℕ) = 0
-  · simp [Fin.ext_iff, h₀, ← h]
-  by_cases h₁ : (c'.inputPos : ℕ) = x.length + 1
-  · simp [Fin.ext_iff, h₁, ← h]
-  · simp [Fin.ext_iff, h₀, h₁, ← h]
 
 /-- A step of the simulator from a running configuration. -/
 private lemma step_eq (c' : Cfg k Bool (State k w Γ Q) x) {s : State k w Γ Q}
@@ -156,7 +155,7 @@ private lemma blockTape_width (T : ℤ → Option Bool) (base : ℤ) (wr : Optio
   | none => rfl
   | some a =>
     funext z
-    simp only [blockTape]
+    simp only [blockTape_some]
     split_ifs with h
     · omega
     · rfl
@@ -184,7 +183,7 @@ private lemma applyWrite_writeCell (T : ℤ → Option Bool) (base : ℤ) (wr : 
   | none => rfl
   | some a =>
     funext z
-    simp only [applyWrite, writeCell, Option.map_some, blockTape]
+    simp only [applyWrite, writeCell, Option.map_some, blockTape_some]
     by_cases hz : z = base + m
     · subst hz
       simp only [Function.update_self]
@@ -331,7 +330,7 @@ private lemma step_decide {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k 
       simpa [Function.update_of_ne hr, hlt, Cfg.workTapeSymbols] using hblock
   have hact :
       tm.tr q (c'.inputSymbol.map ι) (fun i => b.dec (b.enc (c.workTapeSymbols i))) = a := by
-    simp only [BlockCode.dec_enc, ha, inputSymbol_eq_map hR.inputPos]
+    simp only [BlockCode.dec_enc, ha, Cfg.inputSymbol_map ι hR.inputPos.symm]
   rw [step_eq _ rfl]
   have hlast : ¬(n + 1 < w) := by omega
   simp only [transition, hlast, ↓reduceDIte, readCfg_inputSymbol]
@@ -391,7 +390,7 @@ private lemma blockRel_blockTape {T : ℤ → Option Bool} {G : ℤ → Option �
   cases wr with
   | none => exact h p' r
   | some a =>
-    simp only [blockTape, applyWrite]
+    simp only [blockTape_some, applyWrite]
     have hr : (r : ℤ) < w := by exact_mod_cast r.isLt
     split_ifs with hc
     · have hz0 : 0 ≤ w * p' + r - w * p := by linarith [hc.1]
@@ -424,13 +423,6 @@ private lemma disp_bounds {c : ℕ} (hc : c ≤ w + 1) (s : SignType) :
   have := NeZero.pos w
   cases s <;> simp only [disp] <;> omega
 
-omit [NeZero w] in
-private lemma filterMap_toList (ι : Bool ↪ Γ) (o : Option Γ) :
-    o.toList.filterMap (Function.partialInv ι) = (o.bind (Function.partialInv ι)).toList := by
-  cases o with
-  | none => rfl
-  | some a => cases h : Function.partialInv ι a <;> simp [h]
-
 /-- **One round.** From a configuration representing a running configuration `c` of `tm`, the
 simulator reaches in `3 * w` steps a configuration representing the next configuration of `tm`,
 or halts with the corresponding output when `tm` halts. -/
@@ -445,7 +437,7 @@ theorem round {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x} {
     step_of_state hq, ← ha]
   have hout : c'.output ++ (a.output.bind (Function.partialInv ι)).toList =
       (a.apply c).output.filterMap (Function.partialInv ι) := by
-    simp [hR.output, List.filterMap_append, filterMap_toList]
+    simp [hR.output, List.filterMap_eq_flatMap_toList, Option.toList_bind, Function.comp_def]
   cases hs : a.state with
   | none =>
     right
@@ -458,12 +450,9 @@ theorem round {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x} {
     rw [runFrom_add, runFrom_afterDecision, ← moveCfg_zero, runFrom_add,
       runFrom_moveCfg _ _ _ _ _ _ w (by omega), runFrom_one, step_moveCfg_last]
     refine ⟨by simp [postCfg, hs], ?_, fun i => ?_, fun i => ?_, by simpa [postCfg] using hout⟩
-    · have h₁ := val_moveInputPos_eq c'.inputPos a.inputTape
-      have h₂ := val_moveInputPos_eq c.inputPos a.inputTape
-      simp only [List.length_map] at h₂
-      simp only [postCfg, Action.apply_inputPos]
-      have := hR.inputPos
-      omega
+    · simp only [postCfg, Action.apply_inputPos]
+      rw [val_moveInputPos_eq_moveInputPosNat, val_moveInputPos_eq_moveInputPosNat, hR.inputPos]
+      simp
     · simp only [postCfg]
       rw [apply_workTapes, hR.workTapePos i]
       exact blockRel_blockTape (hR.workTapes i) _ _

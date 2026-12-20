@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.AlphabetReduction.Simulate
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 
@@ -74,34 +75,98 @@ namespace Turing
 
 namespace BlockCode
 
-variable {Γ : Type*} [Fintype Γ]
+variable {Γ : Type*} {w : ℕ}
 
-/-- A binary block code of width `w` for an alphabet of at most `2 ^ w` symbols: each symbol is a
-block of `w` bits, and the blank is `w` blanks. -/
-noncomputable def binary (w : ℕ) [NeZero w] (h : Fintype.card Γ ≤ 2 ^ w) : BlockCode Γ w :=
-  let e : Γ ↪ (Fin w → Bool) := Classical.choice (Function.Embedding.nonempty_of_card_le
-    (by rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]; exact h))
-  { enc := fun a => match a with
-      | none => fun _ => none
-      | some a => fun j => some (e a j)
-    enc_none := rfl
+/-- A block code is *two-valued* if its blocks use only the blank and `true`: no cell of a block
+is `false`. -/
+def TwoValued (b : BlockCode Γ w) : Prop :=
+  ∀ a j, b.enc a j ≠ some false
+
+variable [Fintype Γ]
+
+/-- The block code of [Reischuk, proof of Theorem 1.4.10][Reischuk1999]: each cell of `Γ`, the
+blank included, is a string of `w` bits, the blank cell being `w` zeros, and the bit `0` is
+written as the blank. It needs `|Γ| + 1 ≤ 2 ^ w`. -/
+noncomputable def blankZero (w : ℕ) (h : Fintype.card Γ + 1 ≤ 2 ^ w) : BlockCode Γ w :=
+  let e₀ : Option Γ ↪ (Fin w → Bool) := Classical.choice (Function.Embedding.nonempty_of_card_le
+    (by rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Fintype.card_option]; exact h))
+  let e : Option Γ ↪ (Fin w → Bool) :=
+    e₀.trans (Equiv.swap (e₀ none) fun _ => false).toEmbedding
+  { enc := fun a j => if e a j then some true else none
+    enc_none := by
+      funext j
+      simp [e]
     injective := by
-      rintro (_ | a) (_ | a') h
-      · rfl
-      · exact absurd (congrFun h 0) (by simp)
-      · exact absurd (congrFun h 0) (by simp)
-      · congr
-        refine e.injective (funext fun j => ?_)
-        simpa using congrFun h j }
+      intro a a' h
+      refine e.injective (funext fun j => ?_)
+      have := congrFun h j
+      by_cases h₁ : e a j <;> by_cases h₂ : e a' j <;> simp_all }
+
+lemma blankZero_twoValued (w : ℕ) (h : Fintype.card Γ + 1 ≤ 2 ^ w) :
+    (blankZero (Γ := Γ) w h).TwoValued := by
+  intro a j
+  simp only [blankZero]
+  split_ifs <;> simp
 
 end BlockCode
 
 namespace MultiTapeTM
 
+/-- A symbol that no action of `tm` writes never appears on a work tape of a run from the initial
+configuration. -/
+lemma workTapes_runFrom_initCfg_ne {k : ℕ} {Symbol State : Type*}
+    {tm : MultiTapeTM k Symbol State} {σ : Symbol}
+    (hw : ∀ q a r i, ((tm.tr q a r).workTapes i).1 ≠ some (some σ)) (input : List Symbol)
+    (t : ℕ) (i : Fin k) (z : ℤ) : (tm.runFrom (tm.initCfg input) t).workTapes i z ≠ some σ := by
+  induction t generalizing z with
+  | zero => simp [runFrom, Cfg.init]
+  | succ t ih =>
+    rw [runFrom_succ]
+    cases hs : (tm.runFrom (tm.initCfg input) t).state with
+    | none => rw [step_of_halt hs]; exact ih z
+    | some q =>
+      rw [step_workTapes_of_state hs]
+      split
+      · exact ih z
+      · rename_i s hsw
+        by_cases hz : z = (tm.runFrom (tm.initCfg input) t).workTapePos i
+        · subst hz
+          rw [Function.update_self]
+          rintro rfl
+          exact hw _ _ _ i hsw
+        · rw [Function.update_of_ne hz]
+          exact ih z
+
 open AlphabetReduction
 
 variable {k w : ℕ} [NeZero w] {Γ Q : Type*} {tm : MultiTapeTM k Γ Q} {ι : Bool ↪ Γ}
   {b : BlockCode Γ w} {x : List Bool}
+
+/-- With a two-valued block code, the simulator writes no `false`. -/
+lemma alphabetReduce_tr_ne (hb : b.TwoValued) (q : State k w Γ Q) (inp : Option Bool)
+    (work : Fin k → Option Bool) (i : Fin k) :
+    (((tm.alphabetReduce ι b).tr q inp work).workTapes i).1 ≠ some (some false) := by
+  have hc : ∀ wr j, writeCell b wr j ≠ some (some false) := by
+    rintro (_ | a) j
+    · simp [writeCell]
+    · simpa [writeCell] using hb a j
+  rw [alphabetReduce, tr_ofTr]
+  cases q with
+  | read q j buf =>
+    simp only [transition]
+    split
+    · simp
+    · exact hc _ _
+  | write q j wr d => exact hc _ _
+  | move q c d => simp [transition]
+
+/-- **Two-valued storage.** With a two-valued block code, the work tapes of the simulator hold
+only the blank and `true`. -/
+theorem alphabetReduce_workTapes_ne (hb : b.TwoValued) (x : List Bool) (t : ℕ) (i : Fin k)
+    (z : ℤ) :
+    ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) t).workTapes i z ≠
+      some false :=
+  workTapes_runFrom_initCfg_ne (alphabetReduce_tr_ne hb) x t i z
 
 /-- **Alphabet reduction, runs.** If `tm` has halted after `t` steps on `x.map ι`, the simulator
 has halted after `3 * w * t` steps on `x`, with the output of `tm` mapped back by `ι`. -/
@@ -126,14 +191,10 @@ and space `(2 * w + 1) * s`. -/
 theorem ComputesInTimeAndSpace.alphabetReduce {y : List Bool} {t s : ℕ}
     (h : tm.ComputesInTimeAndSpace (x.map ι) (y.map ι) t s) :
     (tm.alphabetReduce ι b).ComputesInTimeAndSpace x y (3 * w * t) ((2 * w + 1) * s) := by
-  obtain ⟨⟨u, hu, hout⟩, htime, hspace⟩ := h
-  have hhalt := runsInTime_iff_halted.mp htime
-  have hrun : tm.runFrom (tm.initCfg (x.map ι)) t = tm.runFrom (tm.initCfg (x.map ι)) u := by
-    rcases le_total t u with htu | hut
-    · exact (runFrom_eq_of_halt tm _ htu hhalt).symm
-    · exact runFrom_eq_of_halt tm _ hut hu
+  obtain ⟨hhalt, hout⟩ := ComputesInTimeAndSpace.runFrom_of_le h le_rfl
   obtain ⟨hhalt', hout'⟩ := alphabetReduce_runFrom (b := b) hhalt
-  rw [hrun, hout, filterMap_partialInv_map] at hout'
+  rw [hout, filterMap_partialInv_map] at hout'
+  have hspace := h.2.2
   refine computesInTimeAndSpace_iff_exists_runPath.mpr
     ⟨(MultiTapeNTM.ComputationPath.ofDeterministic _ x (3 * w * t)).toRunPath, rfl, hhalt',
       hout', le_rfl, ?_⟩
@@ -166,16 +227,18 @@ theorem exists_computesFunInTimeAndSpace_of_finite_alphabet {α β : Type*} {f :
     (h : ∀ a, tm.ComputesInTimeAndSpace ((encIn a).map ι) ((encOut (f a)).map ι) (t a) (s a)) :
     ∃ (State : Type) (_ : Finite State) (tm' : MultiTapeTM k Bool State),
       tm'.ComputesFunInTimeAndSpace encIn encOut f
-        (fun a => 3 * Nat.clog 2 (Fintype.card Γ) * t a)
-        fun a => (2 * Nat.clog 2 (Fintype.card Γ) + 1) * s a := by
-  have hpos : 0 < Nat.clog 2 (Fintype.card Γ) := by
+        (fun a => 3 * Nat.clog 2 (Fintype.card Γ + 1) * t a)
+        (fun a => (2 * Nat.clog 2 (Fintype.card Γ + 1) + 1) * s a) ∧
+      ∀ x t' i z, (tm'.runFrom (tm'.initCfg x) t').workTapes i z ≠ some false := by
+  have hpos : 0 < Nat.clog 2 (Fintype.card Γ + 1) := by
     refine Nat.clog_pos one_lt_two ?_
     have := Fintype.card_le_of_embedding ι
     simp only [Fintype.card_bool] at this
     omega
-  have : NeZero (Nat.clog 2 (Fintype.card Γ)) := ⟨hpos.ne'⟩
-  exact ⟨_, inferInstance, tm.alphabetReduce ι (BlockCode.binary _ (Nat.le_pow_clog one_lt_two _)),
-    fun a => (h a).alphabetReduce⟩
+  have : NeZero (Nat.clog 2 (Fintype.card Γ + 1)) := ⟨hpos.ne'⟩
+  have hb := BlockCode.blankZero_twoValued (Γ := Γ) _ (Nat.le_pow_clog one_lt_two _)
+  exact ⟨_, inferInstance, tm.alphabetReduce ι (BlockCode.blankZero _ _),
+    fun a => (h a).alphabetReduce, alphabetReduce_workTapes_ne hb⟩
 
 /-- **Alphabet reduction**, as computability: the machine of
 `Turing.MultiTapeTM.exists_computesFunInTimeAndSpace_of_finite_alphabet`, without its number of
@@ -184,9 +247,9 @@ theorem ComputableInTimeAndSpace.of_finite_alphabet {α β : Type*} {f : α → 
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {Γ Q : Type} [Fintype Γ] [Finite Q]
     (ι : Bool ↪ Γ) (tm : MultiTapeTM k Γ Q) {t s : α → ℕ}
     (h : ∀ a, tm.ComputesInTimeAndSpace ((encIn a).map ι) ((encOut (f a)).map ι) (t a) (s a)) :
-    ComputableInTimeAndSpace f encIn encOut (fun a => 3 * Nat.clog 2 (Fintype.card Γ) * t a)
-      fun a => (2 * Nat.clog 2 (Fintype.card Γ) + 1) * s a :=
-  let ⟨State, hState, tm', h'⟩ := exists_computesFunInTimeAndSpace_of_finite_alphabet ι tm h
+    ComputableInTimeAndSpace f encIn encOut (fun a => 3 * Nat.clog 2 (Fintype.card Γ + 1) * t a)
+      fun a => (2 * Nat.clog 2 (Fintype.card Γ + 1) + 1) * s a :=
+  let ⟨State, hState, tm', h', _⟩ := exists_computesFunInTimeAndSpace_of_finite_alphabet ι tm h
   ⟨k, State, hState, tm', h'⟩
 
 end MultiTapeTM
