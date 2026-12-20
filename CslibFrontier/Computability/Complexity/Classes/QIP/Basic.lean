@@ -303,17 +303,9 @@ theorem trace_mul_pureState_ket_kronecker {α β : Type*} [Fintype α] [Fintype 
     (M * (pureState (ket a₀) ⊗ₖ σ)).trace =
       (M.submatrix (Prod.mk a₀) (Prod.mk a₀) * σ).trace := by
   simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Fintype.sum_prod_type,
-    kroneckerMap_apply, pureState_apply, ket_apply, Matrix.submatrix_apply]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  rw [Finset.sum_eq_single a₀]
-  · simp only [↓reduceIte, star_one]
-    rw [Finset.sum_eq_single a₀]
-    · simp
-    · intro x _ hx; simp [hx]
-    · intro h; exact absurd (Finset.mem_univ a₀) h
-  · intro x _ hx; simp [hx]
-  · intro h; exact absurd (Finset.mem_univ a₀) h
+    kroneckerMap_apply, pureState_apply, ket_apply, Matrix.submatrix_apply,
+    mul_ite, mul_zero, ite_mul, zero_mul, one_mul, star_ite, star_one, star_zero,
+    Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 end LinearAlgebraHelpers
 

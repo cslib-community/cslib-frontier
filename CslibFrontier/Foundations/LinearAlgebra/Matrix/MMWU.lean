@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GoldenThompson
-public import Mathlib.Analysis.Matrix.PosDef
+public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.Matrix.Order
+public import Mathlib.Analysis.Normed.Algebra.MatrixExponential
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.GoldenThompson
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -70,39 +69,9 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- Scalar exponential bound `exp u ≤ 1 + u + u ^ 2` for all `u ≤ 1`. -/
 private theorem real_exp_le_one_add_add_sq {u : ℝ} (hu : u ≤ 1) :
     Real.exp u ≤ 1 + u + u ^ 2 := by
-  let g : ℝ → ℝ := fun x => (1 + x + x ^ 2) * Real.exp (-x)
-  have hg_deriv (x : ℝ) : HasDerivAt g (x * (1 - x) * Real.exp (-x)) x := by
-    have hpoly : HasDerivAt (fun t : ℝ => 1 + t + t ^ 2) (1 + 2 * x) x := by
-      have h1 : HasDerivAt (fun t : ℝ => 1 + t) 1 x :=
-        ((hasDerivAt_id x).const_add 1).congr_deriv (by ring)
-      have h2 : HasDerivAt (fun t : ℝ => t ^ 2) (2 * x) x :=
-        (hasDerivAt_pow 2 x).congr_deriv (by simp)
-      exact h1.fun_add h2
-    have hexp : HasDerivAt (fun t : ℝ => Real.exp (-t)) (-Real.exp (-x)) x :=
-      ((hasDerivAt_id x).neg.exp).congr_deriv (by simp)
-    exact (hpoly.fun_mul hexp).congr_deriv (by ring)
-  have hg_diff : Differentiable ℝ g := fun x => (hg_deriv x).differentiableAt
-  have hge_one : 1 ≤ g u := by
-    have hg0 : g 0 = 1 := by simp [g]
-    rcases le_total u 0 with hu0 | hu0
-    · have hanti : AntitoneOn g (Set.Iic 0) := by
-        refine antitoneOn_of_deriv_nonpos (convex_Iic 0) hg_diff.continuous.continuousOn
-          hg_diff.differentiableOn fun x hx => ?_
-        have hx0 : x ≤ 0 := (interior_subset hx : x ∈ Set.Iic 0)
-        rw [(hg_deriv x).deriv]
-        exact mul_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonpos_of_nonneg hx0 (by linarith))
-          (Real.exp_nonneg _)
-      exact hg0 ▸ hanti hu0 (Set.mem_Iic.mpr le_rfl) hu0
-    · have hmono : MonotoneOn g (Set.Icc 0 1) := by
-        refine monotoneOn_of_deriv_nonneg (convex_Icc 0 1) hg_diff.continuous.continuousOn
-          hg_diff.differentiableOn fun x hx => ?_
-        have hx01 : x ∈ Set.Icc (0 : ℝ) 1 := interior_subset hx
-        rw [(hg_deriv x).deriv]
-        exact mul_nonneg (mul_nonneg hx01.1 (sub_nonneg.mpr hx01.2)) (Real.exp_nonneg _)
-      exact hg0 ▸ hmono ⟨le_rfl, zero_le_one⟩ ⟨hu0, hu⟩ hu0
-  have hmul := mul_le_mul_of_nonneg_right hge_one (Real.exp_pos u).le
-  simpa only [g, one_mul, mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero,
-    mul_one] using hmul
+  by_cases hu1 : -1 ≤ u
+  · linarith [(abs_le.mp (Real.abs_exp_sub_one_sub_id_le (abs_le.mpr ⟨hu1, hu⟩))).2]
+  · exact (Real.exp_le_one_iff.mpr (by linarith)).trans (by nlinarith)
 
 /-- For Hermitian `M` and `0 ≤ r`, `‖M‖ ≤ r` in the `L2Operator` norm holds iff
 `-(r • 1) ≤ M ∧ M ≤ r • 1` in the Loewner order. -/
@@ -113,8 +82,7 @@ theorem l2_opNorm_le_iff_loewner {M : Matrix ι ι ℂ} (hM : M.IsHermitian) {r 
         -(r • (1 : Matrix ι ι ℂ)) ≤ M ∧ M ≤ r • (1 : Matrix ι ι ℂ) := by
     rw [← neg_smul, hM.smul_one_le_iff_le_eigenvalues, hM.le_smul_one_iff_eigenvalues_le,
       ← forall_and]
-    refine forall_congr' fun i => ?_
-    rw [abs_le]
+    exact forall_congr' fun i => abs_le
   rw [← heig_iff]
   refine ⟨fun h i =>
       (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hM i).trans h,
@@ -140,76 +108,55 @@ private theorem abs_re_trace_mul_le_of_l2_opNorm_le {W M : Matrix ι ι ℂ}
 
 private theorem abs_re_trace_le_card_mul_l2_opNorm (A : Matrix ι ι ℂ) :
     |A.trace.re| ≤ (Fintype.card ι : ℝ) * ‖A‖ := by
-  have hentry (i : ι) : |(A i i).re| ≤ ‖A‖ := by
-    let e : EuclideanSpace ℂ ι := WithLp.toLp 2 (Pi.single i (1 : ℂ))
-    have he_sq : ‖e‖ ^ 2 = 1 := by
-      rw [EuclideanSpace.norm_sq_eq]
-      rw [Finset.sum_eq_single i]
-      · simp [e]
-      · intro j _ hj; simp [e, hj]
-      · intro hi; exact absurd (Finset.mem_univ i) hi
-    have he_norm : ‖e‖ = 1 :=
-      (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp (he_sq.trans (one_pow 2).symm)
-    have hmul : (WithLp.toLp 2 (A *ᵥ e.ofLp)).ofLp i = A i i := by
-      simp only [Matrix.mulVec, dotProduct, e]
-      rw [Finset.sum_eq_single i]
-      · simp
-      · intro j _ hj; simp [hj]
-      · intro hi; exact absurd (Finset.mem_univ i) hi
-    have h1 : |(A i i).re| ≤ ‖A i i‖ := Complex.abs_re_le_norm (A i i)
-    have h2 : ‖A i i‖ ≤ ‖WithLp.toLp 2 (A *ᵥ e.ofLp)‖ := by
-      rw [← hmul]
-      exact PiLp.norm_apply_le _ i
-    have h3 : ‖WithLp.toLp 2 (A *ᵥ e.ofLp)‖ ≤ ‖A‖ := by
-      simpa only [he_norm, mul_one] using Matrix.l2_opNorm_mulVec A e
-    exact h1.trans (h2.trans h3)
   calc |A.trace.re|
       = |∑ i : ι, (A i i).re| := by rw [Matrix.trace, Complex.re_sum]; rfl
     _ ≤ ∑ i : ι, |(A i i).re| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _i : ι, ‖A‖ := Finset.sum_le_sum fun i _ => hentry i
+    _ ≤ ∑ i : ι, ‖A i i‖ := Finset.sum_le_sum fun i _ => Complex.abs_re_le_norm _
+    _ ≤ ∑ _i : ι, ‖A‖ := Finset.sum_le_sum fun i _ => Matrix.norm_apply_le_l2_opNorm A i i
     _ = (Fintype.card ι : ℝ) * ‖A‖ := by simp
 
 private theorem hermitian_exp_loewner_lower {H : Matrix ι ι ℂ} (hH : H.IsHermitian)
-    {r : ℝ} (_hr : 0 ≤ r) (hHr : ‖H‖ ≤ r) :
+    {r : ℝ} (hHr : ‖H‖ ≤ r) :
     Real.exp (-r) • (1 : Matrix ι ι ℂ) ≤ NormedSpace.exp H := by
-  have heig : ∀ i : ι, Real.exp (-r) ≤ hH.posSemidef_exp.isHermitian.eigenvalues i := by
-    have hcfc : NormedSpace.exp H = cfc Real.exp H :=
-      (CFC.real_exp_eq_normedSpace_exp hH.isSelfAdjoint).symm
-    have hle : Real.exp (-r) • (1 : Matrix ι ι ℂ) ≤ cfc Real.exp H := by
-      have haff : Real.exp (-r) • (1 : Matrix ι ι ℂ) = cfc (fun _ : ℝ => Real.exp (-r)) H := by
-        simpa using (hH.cfc_affine (Real.exp (-r)) 0).symm
-      rw [haff]
-      refine hH.cfc_le_cfc_iff.mpr fun i => Real.exp_le_exp.mpr ?_
-      exact (abs_le.mp
-        ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH i).trans hHr)).1
-    rw [← hcfc] at hle
-    exact hH.posSemidef_exp.isHermitian.smul_one_le_iff_le_eigenvalues.mp hle
-  exact hH.posSemidef_exp.isHermitian.smul_one_le_iff_le_eigenvalues.mpr heig
+  rw [← CFC.real_exp_eq_normedSpace_exp hH.isSelfAdjoint]
+  have haff : Real.exp (-r) • (1 : Matrix ι ι ℂ) = cfc (fun _ : ℝ => Real.exp (-r)) H := by
+    simpa using (hH.cfc_affine (Real.exp (-r)) 0).symm
+  rw [haff, hH.cfc_le_cfc_iff]
+  intro i
+  exact Real.exp_le_exp.mpr
+    (abs_le.mp ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH i).trans hHr)).1
 
-/-- Spectral positivity transfer: if `H` is Hermitian with `‖H‖ ≤ r` (`0 ≤ r`), and `W'` is
-Hermitian within operator-norm error `‖W' - exp H‖ ≤ η < exp (-r)`, then `W'` is positive
-definite. -/
+private theorem loewner_sub_of_l2_opNorm_sub_le {W W' : Matrix ι ι ℂ}
+    (hW : W.IsHermitian) (hW' : W'.IsHermitian) {c η : ℝ}
+    (hW_lo : c • (1 : Matrix ι ι ℂ) ≤ W) (herr : ‖W' - W‖ ≤ η) :
+    (c - η) • (1 : Matrix ι ι ℂ) ≤ W' := by
+  have hdiff_lo :=
+    (l2_opNorm_le_iff_loewner (hW'.sub hW) ((norm_nonneg _).trans herr)).mp herr |>.1
+  rw [Matrix.le_iff] at hdiff_lo hW_lo ⊢
+  rw [show W' - (c - η) • (1 : Matrix ι ι ℂ) =
+      (W - c • (1 : Matrix ι ι ℂ)) + ((W' - W) - -(η • (1 : Matrix ι ι ℂ))) by
+    rw [sub_smul, sub_neg_eq_add]
+    abel]
+  exact hW_lo.add hdiff_lo
+
+omit [DecidableEq ι] in
+private theorem re_trace_pos_of_posDef [Nonempty ι] {W : Matrix ι ι ℂ} (hW : W.PosDef) :
+    0 < W.trace.re := by
+  classical
+  have hcfc := hW.isHermitian.re_trace_cfc id
+  rw [cfc_id ℝ W hW.isHermitian.isSelfAdjoint, RCLike.re_to_complex] at hcfc
+  exact hcfc ▸ Finset.sum_pos (fun i _ => hW.eigenvalues_pos i) Finset.univ_nonempty
+
+/-- Spectral positivity transfer: if `H` is Hermitian with `‖H‖ ≤ r`, and `W'` is Hermitian
+within operator-norm error `‖W' - exp H‖ ≤ η < exp (-r)`, then `W'` is positive definite. -/
 theorem posDef_of_l2_opNorm_sub_exp_lt {H W' : Matrix ι ι ℂ} (hH : H.IsHermitian)
-    (hW' : W'.IsHermitian) {r η : ℝ} (hr : 0 ≤ r) (hHr : ‖H‖ ≤ r)
+    (hW' : W'.IsHermitian) {r η : ℝ} (hHr : ‖H‖ ≤ r)
     (hη_lt : η < Real.exp (-r)) (happrox : ‖W' - NormedSpace.exp H‖ ≤ η) :
     W'.PosDef := by
-  have hη0 : 0 ≤ η := (norm_nonneg _).trans happrox
-  have hdiff_lo := (l2_opNorm_le_iff_loewner (hW'.sub hH.posSemidef_exp.isHermitian) hη0).mp
-    happrox |>.1
-  have hW_lo := hermitian_exp_loewner_lower hH hr hHr
-  have hpos_gap : 0 < Real.exp (-r) - η := sub_pos.mpr hη_lt
-  have hW'_lo : (Real.exp (-r) - η) • (1 : Matrix ι ι ℂ) ≤ W' := by
-    rw [Matrix.le_iff] at hdiff_lo hW_lo ⊢
-    have heq : W' - (Real.exp (-r) - η) • (1 : Matrix ι ι ℂ) =
-        (NormedSpace.exp H - Real.exp (-r) • (1 : Matrix ι ι ℂ)) +
-          ((W' - NormedSpace.exp H) - -(η • (1 : Matrix ι ι ℂ))) := by
-      rw [sub_smul, sub_neg_eq_add]
-      abel
-    rw [heq]
-    exact hW_lo.add hdiff_lo
-  have heig : ∀ i : ι, 0 < hW'.eigenvalues i := fun i =>
-    hpos_gap.trans_le (hW'.smul_one_le_iff_le_eigenvalues.mp hW'_lo i)
-  exact hW'.posDef_iff_eigenvalues_pos.mpr heig
+  have hW'_lo := loewner_sub_of_l2_opNorm_sub_le hH.posSemidef_exp.isHermitian hW'
+    (hermitian_exp_loewner_lower hH hHr) happrox
+  exact hW'.posDef_iff_eigenvalues_pos.mpr fun i =>
+    (sub_pos.mpr hη_lt).trans_le (hW'.smul_one_le_iff_le_eigenvalues.mp hW'_lo i)
 
 end Helpers
 
@@ -229,36 +176,24 @@ theorem isHermitian_traceNormalize {W : Matrix ι ι ℂ} (hW : W.IsHermitian) :
   simp only [traceNormalize, IsHermitian, conjTranspose_smul, Complex.star_def, map_inv₀,
     Complex.conj_ofReal, hW.eq]
 
-/-- `traceNormalize` preserves positive semidefiniteness for positive definite matrices. -/
-theorem posSemidef_traceNormalize {W : Matrix ι ι ℂ} (hW : W.PosDef) :
+/-- `traceNormalize` preserves positive semidefiniteness for positive semidefinite matrices. -/
+theorem posSemidef_traceNormalize {W : Matrix ι ι ℂ} (hW : W.PosSemidef) :
     (traceNormalize W).PosSemidef := by
-  have hre_nn : 0 ≤ (W.trace.re)⁻¹ :=
-    inv_nonneg.mpr (Complex.nonneg_iff.mp hW.posSemidef.trace_nonneg).1
+  have hre_nn : 0 ≤ (W.trace.re)⁻¹ := inv_nonneg.mpr (Complex.nonneg_iff.mp hW.trace_nonneg).1
   have heq : traceNormalize W = (W.trace.re)⁻¹ • W := by
     ext i j
     simp only [traceNormalize, Matrix.smul_apply, Complex.real_smul, Complex.ofReal_inv,
       smul_eq_mul]
   rw [heq]
-  exact hW.posSemidef.smul hre_nn
+  exact hW.smul hre_nn
 
 /-- `traceNormalize W` has trace `1` whenever `W` is positive definite on a nonempty register. -/
 theorem trace_traceNormalize [Nonempty ι] {W : Matrix ι ι ℂ} (hW : W.PosDef) :
     (traceNormalize W).trace = 1 := by
   classical
-  have htr_pos : 0 < W.trace.re := by
-    have hcfc := hW.isHermitian.re_trace_cfc id
-    rw [cfc_id ℝ W hW.isHermitian.isSelfAdjoint, RCLike.re_to_complex] at hcfc
-    rw [hcfc]
-    exact Finset.sum_pos (fun i _ => hW.eigenvalues_pos i) Finset.univ_nonempty
-  have hof : ((W.trace.re : ℝ) : ℂ) = W.trace := by
-    have hstar : star W.trace = W.trace := by
-      rw [← Matrix.trace_conjTranspose, hW.isHermitian.eq]
-    have him : -W.trace.im = W.trace.im := by
-      simpa [Complex.star_def] using congrArg Complex.im hstar
-    exact Complex.ext rfl (by simp only [Complex.ofReal_im]; linarith)
   rw [traceNormalize, Matrix.trace_smul, smul_eq_mul]
-  nth_rw 2 [← hof]
-  exact inv_mul_cancel₀ (Complex.ofReal_ne_zero.mpr htr_pos.ne')
+  nth_rw 2 [← hW.isHermitian.ofReal_re_trace]
+  exact inv_mul_cancel₀ (Complex.ofReal_ne_zero.mpr (re_trace_pos_of_posDef hW).ne')
 
 end TraceNormalize
 
@@ -290,10 +225,8 @@ theorem l2_opNorm_mmwuLogPotential_le {ε : ℝ} (hε : 0 ≤ ε)
     ‖mmwuLogPotential ε M t‖ ≤ ε * t := by
   unfold mmwuLogPotential
   calc ‖ε • ∑ s ∈ Finset.range t, M s‖
-      = |ε| * ‖∑ s ∈ Finset.range t, M s‖ := by rw [norm_smul, Real.norm_eq_abs]
-    _ = ε * ‖∑ s ∈ Finset.range t, M s‖ := by rw [abs_of_nonneg hε]
-    _ ≤ ε * ∑ s ∈ Finset.range t, ‖M s‖ :=
-        mul_le_mul_of_nonneg_left (norm_sum_le _ _) hε
+      = ε * ‖∑ s ∈ Finset.range t, M s‖ := by rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hε]
+    _ ≤ ε * ∑ s ∈ Finset.range t, ‖M s‖ := mul_le_mul_of_nonneg_left (norm_sum_le _ _) hε
     _ ≤ ε * ∑ _s ∈ Finset.range t, (1 : ℝ) :=
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s hs => hM s (Finset.mem_range.mp hs)) hε
     _ = ε * t := by simp
@@ -301,22 +234,16 @@ theorem l2_opNorm_mmwuLogPotential_le {ε : ℝ} (hε : 0 ≤ ε)
 private theorem exp_smul_le_one_add_sq_add_smul {M : Matrix ι ι ℂ} (hM : M.IsHermitian)
     {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hMn : ‖M‖ ≤ 1) :
     NormedSpace.exp (ε • M) ≤ (1 + ε ^ 2) • (1 : Matrix ι ι ℂ) + ε • M := by
-  have hcfc_exp : NormedSpace.exp (ε • M) = cfc (fun x : ℝ => Real.exp (ε * x)) M := by
-    rw [← CFC.real_exp_eq_normedSpace_exp (hM.smul (IsSelfAdjoint.all ε)).isSelfAdjoint,
-      ← cfc_comp_const_mul (p := IsSelfAdjoint) ε Real.exp M Real.continuous_exp.continuousOn hM]
-  have hcfc_rhs : (1 + ε ^ 2) • (1 : Matrix ι ι ℂ) + ε • M =
-      cfc (fun x : ℝ => (1 + ε ^ 2) + ε * x) M :=
-    (hM.cfc_affine (1 + ε ^ 2) ε).symm
-  rw [hcfc_exp, hcfc_rhs, hM.cfc_le_cfc_iff]
+  rw [← CFC.real_exp_eq_normedSpace_exp (hM.smul (IsSelfAdjoint.all ε)).isSelfAdjoint,
+    ← cfc_comp_const_mul (p := IsSelfAdjoint) ε Real.exp M Real.continuous_exp.continuousOn hM,
+    ← hM.cfc_affine (1 + ε ^ 2) ε, hM.cfc_le_cfc_iff]
   intro i
   have habs : |hM.eigenvalues i| ≤ 1 :=
     (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hM i).trans hMn
   have hxlo : -1 ≤ hM.eigenvalues i := (abs_le.mp habs).1
   have hxhi : hM.eigenvalues i ≤ 1 := (abs_le.mp habs).2
-  have hu : ε * hM.eigenvalues i ≤ 1 :=
-    (mul_le_of_le_one_right hε0 hxhi).trans hε1
   have hsq : hM.eigenvalues i ^ 2 ≤ 1 := by nlinarith
-  have hexp := real_exp_le_one_add_add_sq hu
+  have hexp := real_exp_le_one_add_add_sq ((mul_le_of_le_one_right hε0 hxhi).trans hε1)
   nlinarith [sq_nonneg ε]
 
 private theorem trace_exp_mmwuLogPotential_le [Nonempty ι] {M : ℕ → Matrix ι ι ℂ} {ε : ℝ}
@@ -343,18 +270,12 @@ private theorem trace_exp_mmwuLogPotential_le [Nonempty ι] {M : ℕ → Matrix 
         exact Matrix.trace_exp_add_le_trace_exp_mul_exp hHt_herm hεMt_herm
       let Wt := NormedSpace.exp (mmwuLogPotential ε M t)
       have hWt_psd : Wt.PosSemidef := hHt_herm.posSemidef_exp
-      have hWt_pd : Wt.PosDef := hWt_psd.posDef_iff_isUnit.mpr (Matrix.isUnit_exp _)
-      have hWt_pos : 0 < Wt.trace.re := by
-        have hcfc := hWt_pd.isHermitian.re_trace_cfc id
-        rw [cfc_id ℝ Wt hWt_pd.isHermitian.isSelfAdjoint, RCLike.re_to_complex] at hcfc
-        rw [hcfc]
-        exact Finset.sum_pos (fun i _ => hWt_pd.eigenvalues_pos i) Finset.univ_nonempty
-      have hlo :=
-        exp_smul_le_one_add_sq_add_smul (hM_herm t (Nat.lt_succ_self t)) hε0.le hε1
-          (hM_norm t (Nat.lt_succ_self t))
+      have hWt_pos : 0 < Wt.trace.re :=
+        re_trace_pos_of_posDef (hWt_psd.posDef_iff_isUnit.mpr (Matrix.isUnit_exp _))
       have hdiff_nn : 0 ≤ (Wt * (((1 + ε ^ 2) • (1 : Matrix ι ι ℂ) + ε • M t) -
           NormedSpace.exp (ε • M t))).trace.re :=
-        hWt_psd.re_trace_mul_nonneg (Matrix.le_iff.mp hlo)
+        hWt_psd.re_trace_mul_nonneg (Matrix.le_iff.mp (exp_smul_le_one_add_sq_add_smul
+          (hM_herm t (Nat.lt_succ_self t)) hε0.le hε1 (hM_norm t (Nat.lt_succ_self t))))
       rw [Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at hdiff_nn
       have hmul_rhs :
           (Wt * ((1 + ε ^ 2) • (1 : Matrix ι ι ℂ) + ε • M t)).trace.re =
@@ -367,8 +288,8 @@ private theorem trace_exp_mmwuLogPotential_le [Nonempty ι] {M : ℕ → Matrix 
           Wt.trace.re * Real.exp (ε ^ 2 + ε * (traceNormalize Wt * M t).trace.re) := by
         have h1 := hgt.trans (sub_nonneg.mp hdiff_nn)
         rw [hmul_rhs] at h1
-        exact h1.trans (mul_le_mul_of_nonneg_left (by
-          linarith [Real.add_one_le_exp (ε ^ 2 + ε * (traceNormalize Wt * M t).trace.re)])
+        exact h1.trans (mul_le_mul_of_nonneg_left
+          (by linarith [Real.add_one_le_exp (ε ^ 2 + ε * (traceNormalize Wt * M t).trace.re)])
           hWt_pos.le)
       have hih := trace_exp_mmwuLogPotential_le hε0 hε1 t
         (fun s hs => hM_herm s (Nat.lt_succ_of_lt hs))
@@ -391,7 +312,7 @@ private theorem trace_exp_mmwuLogPotential_le [Nonempty ι] {M : ℕ → Matrix 
 `‖M t‖ ≤ 1`, any step size `ε ∈ (0, 1]`, and any density matrix `u` (`u.PosSemidef`, `u.trace = 1`),
 `Re Tr(u * ∑ t < T, M t) ≤ ∑ t < T, Re Tr(ρ_t * M t) + log |ι| / ε + ε * T`, where
 `ρ_t = traceNormalize (exp (mmwuLogPotential ε M t))`. -/
-theorem mmwu_regret_le [Nonempty ι] {M : ℕ → Matrix ι ι ℂ} {ε : ℝ} {T : ℕ}
+theorem mmwu_regret_le {M : ℕ → Matrix ι ι ℂ} {ε : ℝ} {T : ℕ}
     (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (hM_herm : ∀ t < T, (M t).IsHermitian) (hM_norm : ∀ t < T, ‖M t‖ ≤ 1)
     {u : Matrix ι ι ℂ} (hu_psd : u.PosSemidef) (hu_tr : u.trace = 1) :
@@ -399,15 +320,19 @@ theorem mmwu_regret_le [Nonempty ι] {M : ℕ → Matrix ι ι ℂ} {ε : ℝ} {
       (∑ t ∈ Finset.range T,
         (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) +
         Real.log (Fintype.card ι) / ε + ε * T := by
+  have hne : Nonempty ι := by
+    by_contra h
+    rw [not_nonempty_iff] at h
+    simp [Matrix.trace] at hu_tr
   let S : Matrix ι ι ℂ := ∑ t ∈ Finset.range T, M t
   have hS_herm : S.IsHermitian := by
     rw [IsHermitian, conjTranspose_sum]
     exact Finset.sum_congr rfl fun t ht => (hM_herm t (Finset.mem_range.mp ht)).eq
   obtain ⟨i₀, _, hi₀⟩ :=
     Finset.exists_max_image Finset.univ hS_herm.eigenvalues Finset.univ_nonempty
-  have hS_le : S ≤ (hS_herm.eigenvalues i₀) • (1 : Matrix ι ι ℂ) :=
-    hS_herm.le_smul_one_iff_eigenvalues_le.mpr fun i => hi₀ i (Finset.mem_univ i)
   have hu_le : (u * S).trace.re ≤ hS_herm.eigenvalues i₀ := by
+    have hS_le : S ≤ (hS_herm.eigenvalues i₀) • (1 : Matrix ι ι ℂ) :=
+      hS_herm.le_smul_one_iff_eigenvalues_le.mpr fun i => hi₀ i (Finset.mem_univ i)
     have hnn : 0 ≤ (u * ((hS_herm.eigenvalues i₀) • (1 : Matrix ι ι ℂ) - S)).trace.re :=
       hu_psd.re_trace_mul_nonneg (Matrix.le_iff.mp hS_le)
     simp only [Matrix.mul_sub, Matrix.mul_smul, Matrix.trace_sub, Matrix.trace_smul,
@@ -421,116 +346,92 @@ theorem mmwu_regret_le [Nonempty ι] {M : ℕ → Matrix ι ι ℂ} {ε : ℝ} {
         hS_herm]
   have htr_lo : Real.exp (ε * (u * S).trace.re) ≤
       (NormedSpace.exp (mmwuLogPotential ε M T)).trace.re := by
-    have hsum : (NormedSpace.exp (mmwuLogPotential ε M T)).trace.re =
-        ∑ i : ι, Real.exp (ε * hS_herm.eigenvalues i) := by
-      have hre := hS_herm.re_trace_cfc (fun x : ℝ => Real.exp (ε * x))
-      rw [← hcfc, RCLike.re_to_complex] at hre
-      exact hre
-    rw [hsum]
-    have h1 : Real.exp (ε * (u * S).trace.re) ≤ Real.exp (ε * hS_herm.eigenvalues i₀) :=
-      Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hu_le hε0.le)
-    exact h1.trans (Finset.single_le_sum (f := fun i => Real.exp (ε * hS_herm.eigenvalues i))
-      (fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ i₀))
+    have hre := hS_herm.re_trace_cfc (fun x : ℝ => Real.exp (ε * x))
+    rw [← hcfc, RCLike.re_to_complex] at hre
+    rw [hre]
+    exact (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hu_le hε0.le)).trans
+      (Finset.single_le_sum (f := fun i => Real.exp (ε * hS_herm.eigenvalues i))
+        (fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ i₀))
   have htr_hi := trace_exp_mmwuLogPotential_le hε0 hε1 T hM_herm hM_norm
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  have hcomb : Real.exp (ε * (u * S).trace.re) ≤
-      Real.exp (Real.log (Fintype.card ι) + ε ^ 2 * T +
-        ε * ∑ t ∈ Finset.range T,
-          (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) := by
-    refine htr_lo.trans (htr_hi.trans_eq ?_)
+  have hlin : ε * (u * S).trace.re ≤ Real.log (Fintype.card ι) + ε ^ 2 * T +
+      ε * ∑ t ∈ Finset.range T,
+        (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re := by
+    refine Real.exp_le_exp.mp (htr_lo.trans (htr_hi.trans_eq ?_))
     conv_lhs => rw [← Real.exp_log hcard_pos]
     rw [← Real.exp_add]
     congr 1
     ring
-  have hlin := Real.exp_le_exp.mp hcomb
-  calc (u * S).trace.re
-      = (ε * (u * S).trace.re) * ε⁻¹ := by field_simp [hε0.ne']
-    _ ≤ (Real.log (Fintype.card ι) + ε ^ 2 * T +
-          ε * ∑ t ∈ Finset.range T,
-            (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) *
-          ε⁻¹ := mul_le_mul_of_nonneg_right hlin (inv_nonneg.mpr hε0.le)
-    _ = (∑ t ∈ Finset.range T,
-          (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) +
-          Real.log (Fintype.card ι) / ε + ε * T := by
-        field_simp [hε0.ne']
-        ring
+  have hdiv := mul_le_mul_of_nonneg_right hlin (inv_nonneg.mpr hε0.le)
+  have h1 : (ε * (u * S).trace.re) * ε⁻¹ = (u * S).trace.re := by field_simp [hε0.ne']
+  have h2 : (Real.log (Fintype.card ι) + ε ^ 2 * T +
+        ε * ∑ t ∈ Finset.range T,
+          (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) * ε⁻¹ =
+      (∑ t ∈ Finset.range T,
+        (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) +
+        Real.log (Fintype.card ι) / ε + ε * T := by
+    field_simp [hε0.ne']
+    ring
+  linarith
 
 private theorem abs_re_trace_traceNormalize_sub_le [Nonempty ι]
     {W W' A : Matrix ι ι ℂ} (hW : W.PosDef) (hW' : W'.IsHermitian)
     (hA_herm : A.IsHermitian) (hAn : ‖A‖ ≤ 1)
-    {c η : ℝ} (hc_pos : 0 < c) (hW_lo : c • (1 : Matrix ι ι ℂ) ≤ W)
-    (hη0 : 0 ≤ η) (hη_lt : η < c) (herr : ‖W' - W‖ ≤ η) :
+    {c η : ℝ} (hW_lo : c • (1 : Matrix ι ι ℂ) ≤ W)
+    (hη_lt : η < c) (herr : ‖W' - W‖ ≤ η) :
     |(traceNormalize W' * A).trace.re - (traceNormalize W * A).trace.re| ≤
       2 * η / (c - η) := by
   let Δ := W' - W
-  have hΔ_eq : W' = W + Δ := (add_sub_cancel W W').symm
-  have hW'_lo : (c - η) • (1 : Matrix ι ι ℂ) ≤ W' := by
-    have hdiff_lo := (l2_opNorm_le_iff_loewner (hW'.sub hW.isHermitian) hη0).mp herr |>.1
-    rw [Matrix.le_iff] at hdiff_lo hW_lo ⊢
-    rw [show W' - (c - η) • (1 : Matrix ι ι ℂ) =
-        (W - c • (1 : Matrix ι ι ℂ)) + (Δ - -(η • (1 : Matrix ι ι ℂ))) by
-      rw [sub_smul, sub_neg_eq_add]
-      dsimp only [Δ]
-      abel]
-    exact hW_lo.add hdiff_lo
-  have htr_ge (X : Matrix ι ι ℂ) (k : ℝ) (hk : k • (1 : Matrix ι ι ℂ) ≤ X) :
-      (Fintype.card ι : ℝ) * k ≤ X.trace.re := by
-    have hnn := (Complex.nonneg_iff.mp (Matrix.le_iff.mp hk).trace_nonneg).1
+  have hW'_tr_lo : (Fintype.card ι : ℝ) * (c - η) ≤ W'.trace.re := by
+    have hnn := (Complex.nonneg_iff.mp (Matrix.le_iff.mp
+      (loewner_sub_of_l2_opNorm_sub_le hW.isHermitian hW' hW_lo herr)).trace_nonneg).1
     simp only [Matrix.trace_sub, Matrix.trace_smul, Matrix.trace_one, Complex.real_smul,
       Complex.sub_re, Complex.re_ofReal_mul, Complex.natCast_re] at hnn
     linarith
-  have hW_tr_lo := htr_ge W c hW_lo
-  have hW'_tr_lo := htr_ge W' (c - η) hW'_lo
-  have hW_pos : 0 < W.trace.re :=
-    lt_of_lt_of_le (mul_pos (Nat.cast_pos.mpr Fintype.card_pos) hc_pos) hW_tr_lo
+  have hW_pos : 0 < W.trace.re := re_trace_pos_of_posDef hW
   have hW'_pos : 0 < W'.trace.re :=
     lt_of_lt_of_le (mul_pos (Nat.cast_pos.mpr Fintype.card_pos) (sub_pos.mpr hη_lt)) hW'_tr_lo
   have hΔ_tr : |Δ.trace.re| ≤ (Fintype.card ι : ℝ) * η :=
     (abs_re_trace_le_card_mul_l2_opNorm Δ).trans
       (mul_le_mul_of_nonneg_left herr (Nat.cast_nonneg _))
   have hΔA_tr : |(Δ * A).trace.re| ≤ (Fintype.card ι : ℝ) * η :=
-    (abs_re_trace_le_card_mul_l2_opNorm (Δ * A)).trans
-      (mul_le_mul_of_nonneg_left ((norm_mul_le _ _).trans (by nlinarith [norm_nonneg Δ]))
-        (Nat.cast_nonneg _))
+    (abs_re_trace_le_card_mul_l2_opNorm _).trans (mul_le_mul_of_nonneg_left
+      ((norm_mul_le _ _).trans (by nlinarith [norm_nonneg Δ])) (Nat.cast_nonneg _))
   have hWA_tr : |(W * A).trace.re| ≤ W.trace.re := by
     simpa only [one_mul] using
       abs_re_trace_mul_le_of_l2_opNorm_le hW.posSemidef hA_herm zero_le_one hAn
+  have h1 : W'.trace.re = W.trace.re + Δ.trace.re := by
+    rw [← add_sub_cancel W W', Matrix.trace_add, Complex.add_re]
   have hdiff_eq : (traceNormalize W' * A).trace.re - (traceNormalize W * A).trace.re =
       ((Δ * A).trace.re * W.trace.re - (W * A).trace.re * Δ.trace.re) /
         (W'.trace.re * W.trace.re) := by
-    have h1 : W'.trace.re = W.trace.re + Δ.trace.re := by
-      rw [hΔ_eq, Matrix.trace_add, Complex.add_re]
     have h2 : (W' * A).trace.re = (W * A).trace.re + (Δ * A).trace.re := by
-      rw [hΔ_eq, Matrix.add_mul, Matrix.trace_add, Complex.add_re]
+      rw [← add_sub_cancel W W', Matrix.add_mul, Matrix.trace_add, Complex.add_re]
     simp only [traceNormalize, Matrix.smul_mul, Matrix.trace_smul, ← Complex.ofReal_inv,
-      smul_eq_mul, Complex.re_ofReal_mul]
-    rw [h1, h2]
-    field_simp [show W.trace.re + Δ.trace.re ≠ 0 from h1 ▸ hW'_pos.ne', hW_pos.ne']
+      smul_eq_mul, Complex.re_ofReal_mul, h1, h2]
+    field_simp [h1 ▸ hW'_pos.ne', hW_pos.ne']
     ring
   rw [hdiff_eq, abs_div, abs_of_pos (mul_pos hW'_pos hW_pos)]
-  have hnum : |(Δ * A).trace.re * W.trace.re - (W * A).trace.re * Δ.trace.re| ≤
-      2 * ((Fintype.card ι : ℝ) * η) * W.trace.re := by
-    have h1 : |(Δ * A).trace.re * W.trace.re| ≤ ((Fintype.card ι : ℝ) * η) * W.trace.re := by
-      rw [abs_mul, abs_of_pos hW_pos]
-      exact mul_le_mul_of_nonneg_right hΔA_tr hW_pos.le
-    have h2 : |(W * A).trace.re * Δ.trace.re| ≤ W.trace.re * ((Fintype.card ι : ℝ) * η) := by
-      rw [abs_mul]
-      exact mul_le_mul hWA_tr hΔ_tr (abs_nonneg _) hW_pos.le
-    linarith [abs_sub ((Δ * A).trace.re * W.trace.re) ((W * A).trace.re * Δ.trace.re)]
-  refine (div_le_div₀ (by positivity) hnum
+  refine (div_le_div₀ (c := 2 * ((Fintype.card ι : ℝ) * η) * W.trace.re)
+    (by nlinarith [hΔ_tr, abs_nonneg Δ.trace.re, hW_pos]) ?_
     (mul_pos (mul_pos (Nat.cast_pos.mpr Fintype.card_pos) (sub_pos.mpr hη_lt)) hW_pos)
-    (mul_le_mul_of_nonneg_right hW'_tr_lo hW_pos.le)).trans_eq ?_
-  field_simp [(Nat.cast_pos.mpr Fintype.card_pos).ne', hW_pos.ne']
+    (mul_le_mul_of_nonneg_right hW'_tr_lo hW_pos.le)).trans_eq
+    (by field_simp [(Nat.cast_pos.mpr Fintype.card_pos).ne', hW_pos.ne'])
+  have h1 := mul_le_mul_of_nonneg_right hΔA_tr hW_pos.le
+  have h2 := mul_le_mul hWA_tr hΔ_tr (abs_nonneg _) hW_pos.le
+  have hsub := abs_sub ((Δ * A).trace.re * W.trace.re) ((W * A).trace.re * Δ.trace.re)
+  simp only [abs_mul, abs_of_pos hW_pos] at hsub
+  linarith
 
 /-- **Controlled-precision MMWU regret bound**: if each approximate weight matrix `W' t` is
 Hermitian and approximates `exp (mmwuLogPotential ε M t)` within operator norm
-`η ≤ (δ / 3) * Real.exp (-(ε * T))` (`δ ∈ [0, 1]`), then every `W' t` is positive definite and the
+`η ≤ (δ / 3) * Real.exp (-(ε * T))` (`δ ≤ 1`), then every `W' t` is positive definite and the
 normalized states `traceNormalize (W' t)` satisfy the MMWU regret inequality up to additional linear
 drift `δ * T`. -/
-theorem mmwu_perturbed_regret_le [Nonempty ι] {M W' : ℕ → Matrix ι ι ℂ} {ε η δ : ℝ} {T : ℕ}
-    (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
+theorem mmwu_perturbed_regret_le {M W' : ℕ → Matrix ι ι ℂ} {ε η δ : ℝ} {T : ℕ}
+    (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hδ1 : δ ≤ 1)
     (hM_herm : ∀ t < T, (M t).IsHermitian) (hM_norm : ∀ t < T, ‖M t‖ ≤ 1)
-    (hW'_herm : ∀ t < T, (W' t).IsHermitian) (hη0 : 0 ≤ η)
+    (hW'_herm : ∀ t < T, (W' t).IsHermitian)
     (hη : η ≤ (δ / 3) * Real.exp (-(ε * T)))
     (happrox : ∀ t < T, ‖W' t - NormedSpace.exp (mmwuLogPotential ε M t)‖ ≤ η)
     {u : Matrix ι ι ℂ} (hu_psd : u.PosSemidef) (hu_tr : u.trace = 1) :
@@ -538,46 +439,36 @@ theorem mmwu_perturbed_regret_le [Nonempty ι] {M W' : ℕ → Matrix ι ι ℂ}
       (u * ∑ t ∈ Finset.range T, M t).trace.re ≤
         (∑ t ∈ Finset.range T, (traceNormalize (W' t) * M t).trace.re) +
           Real.log (Fintype.card ι) / ε + (ε + δ) * T := by
-  have hexp_pos : 0 < Real.exp (-(ε * T)) := Real.exp_pos _
-  have hη_lt : η < Real.exp (-(ε * T)) := by
-    have : δ / 3 ≤ 1 / 3 := by linarith
-    nlinarith
-  have hratio : 2 * η / (Real.exp (-(ε * T)) - η) ≤ δ := by
-    rw [div_le_iff₀ (sub_pos.mpr hη_lt)]
-    nlinarith
+  have hne : Nonempty ι := not_isEmpty_iff.mp fun _ => by simp [Matrix.trace] at hu_tr
+  rcases Nat.eq_zero_or_pos T with rfl | _
+  · exact ⟨fun _ h => absurd h (Nat.not_lt_zero _), by
+      simpa using div_nonneg
+        (Real.log_nonneg (by exact_mod_cast Nat.succ_le_of_lt Fintype.card_pos)) hε0.le⟩
+  have hη_lt : η < Real.exp (-(ε * T)) := by nlinarith [Real.exp_pos (-(ε * T))]
   have hstep (t : ℕ) (ht : t < T) :
       (W' t).PosDef ∧
-        |(traceNormalize (W' t) * M t).trace.re -
-          (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re| ≤ δ := by
-    let H := mmwuLogPotential ε M t
-    have hH_herm : H.IsHermitian :=
-      isHermitian_mmwuLogPotential ε fun s hs => hM_herm s (hs.trans ht)
-    have hH_norm : ‖H‖ ≤ ε * T :=
+        (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re -
+          (traceNormalize (W' t) * M t).trace.re ≤ δ := by
+    have hH_herm := isHermitian_mmwuLogPotential ε fun s hs => hM_herm s (hs.trans ht)
+    have hH_norm : ‖mmwuLogPotential ε M t‖ ≤ ε * T :=
       (l2_opNorm_mmwuLogPotential_le hε0.le fun s hs => hM_norm s (hs.trans ht)).trans
         (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr ht.le) hε0.le)
-    have hW_pd : (NormedSpace.exp H).PosDef :=
-      hH_herm.posSemidef_exp.posDef_iff_isUnit.mpr (Matrix.isUnit_exp _)
-    have hW_lo := hermitian_exp_loewner_lower hH_herm (by positivity) hH_norm
-    refine ⟨posDef_of_l2_opNorm_sub_exp_lt hH_herm (hW'_herm t ht) (by positivity) hH_norm
-        hη_lt (happrox t ht), ?_⟩
-    exact (abs_re_trace_traceNormalize_sub_le hW_pd (hW'_herm t ht) (hM_herm t ht)
-      (hM_norm t ht) hexp_pos hW_lo hη0 hη_lt (happrox t ht)).trans hratio
-  refine ⟨fun t ht => (hstep t ht).1, ?_⟩
-  have hreg := mmwu_regret_le hε0 hε1 hM_herm hM_norm hu_psd hu_tr
-  have hsum_diff :
-      (∑ t ∈ Finset.range T,
-        (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) -
-        ∑ t ∈ Finset.range T, (traceNormalize (W' t) * M t).trace.re ≤ δ * T := by
+    refine ⟨posDef_of_l2_opNorm_sub_exp_lt hH_herm (hW'_herm t ht) hH_norm hη_lt (happrox t ht),
+      (le_abs_self _).trans ?_⟩
+    rw [abs_sub_comm]
+    exact (abs_re_trace_traceNormalize_sub_le
+      (hH_herm.posSemidef_exp.posDef_iff_isUnit.mpr (Matrix.isUnit_exp _))
+      (hW'_herm t ht) (hM_herm t ht) (hM_norm t ht)
+      (hermitian_exp_loewner_lower hH_herm hH_norm) hη_lt (happrox t ht)).trans
+      ((div_le_iff₀ (sub_pos.mpr hη_lt)).mpr (by nlinarith [(norm_nonneg _).trans (happrox t ht)]))
+  have hsum_diff : (∑ t ∈ Finset.range T,
+      (traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re) -
+      ∑ t ∈ Finset.range T, (traceNormalize (W' t) * M t).trace.re ≤ δ * T := by
     rw [← Finset.sum_sub_distrib]
-    calc ∑ t ∈ Finset.range T,
-          ((traceNormalize (NormedSpace.exp (mmwuLogPotential ε M t)) * M t).trace.re -
-            (traceNormalize (W' t) * M t).trace.re)
-        ≤ ∑ _t ∈ Finset.range T, δ := Finset.sum_le_sum fun t ht => by
-          have h := (hstep t (Finset.mem_range.mp ht)).2
-          rw [abs_sub_comm] at h
-          exact (le_abs_self _).trans h
-      _ = δ * T := by simp [mul_comm]
-  linarith
+    exact (Finset.sum_le_sum fun t ht => (hstep t (Finset.mem_range.mp ht)).2).trans_eq
+      (by simp [mul_comm])
+  refine ⟨fun t ht => (hstep t ht).1, ?_⟩
+  linarith [mmwu_regret_le hε0 hε1 hM_herm hM_norm hu_psd hu_tr]
 
 end Regret
 
