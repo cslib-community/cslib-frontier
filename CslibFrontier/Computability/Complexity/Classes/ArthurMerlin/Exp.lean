@@ -675,7 +675,10 @@ theorem MATIME_subset_DSPACE {t : ℕ → ℕ} (ht : SpaceConstructible t) (hn :
       (ComputableInSpaceWithOutput.budget_prod (hlow hy_ctx) (hlow hr_ctx)))
   have hp_outer : ComputableInSpaceWithOutput _ (encProd encNat enc) encBool B₁ :=
     (hm_inner.majorityWith hp_inner).weaken (.of_le_linear 3 2 fun p => by
-      have := log2_length_encProd_le encNat enc p; have := hlog_le_L p.2; dsimp only [B₁]; omega)
+      have := log2_length_encProd_le encNat enc p
+      have := hlog_le_L p.2
+      dsimp only [B₁]
+      omega)
   have hf := hm_outer.anyWith hp_outer
   have hdec : A = {a | (List.range (2 ^ L a)).any (fun y =>
       decide (2 ^ L a < 2 * (List.range (2 ^ L a)).countP

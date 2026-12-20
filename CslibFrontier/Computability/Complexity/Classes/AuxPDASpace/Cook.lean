@@ -47,8 +47,8 @@ from `AuxPDASpace.UpperBound` yields all three equalities of Cook's theorem.
 * `Cslib.Complexity.AuxPDASpace_log_eq_P`: **`AuxPDASpace(log₂ n) = P`** [Cook1971].
 * `Cslib.Complexity.DetAuxPDASpace_log_eq_AuxPDASpace_log`:
   **`DetAuxPDASpace(log₂ n) = AuxPDASpace(log₂ n)`** [Cook1971].
-* `Cslib.Complexity.LogCFL_subset_P`: **`LogCFL ⊆ P`** over any injective binary encoding
-  [Cook1971].
+* `Cslib.Complexity.LogCFL_subset_P`: **`LogCFL ⊆ P`** over any injective binary encoding, as a
+  corollary of Cook's theorem (`AuxPDASpace(log₂ n) = P`) [Cook1971].
 
 ## Implementation notes
 
@@ -1033,9 +1033,9 @@ theorem DetAuxPDASpace_log_eq_AuxPDASpace_log :
     DetAuxPDASpace enc Nat.log2 = AuxPDASpace enc Nat.log2 :=
   DetAuxPDASpace_log_eq_P.trans AuxPDASpace_log_eq_P.symm
 
-/-- **`LogCFL ⊆ P`** [Cook1971]: every language decided by a logarithmic-space, polynomial-time
-auxiliary pushdown automaton lies in deterministic polynomial time, over any injective binary
-encoding. -/
+/-- **`LogCFL ⊆ P`**, as a corollary of Cook's theorem (`AuxPDASpace(log₂ n) = P`) [Cook1971]:
+every language decided by a logarithmic-space, polynomial-time auxiliary pushdown automaton lies in
+deterministic polynomial time, over any injective binary encoding. -/
 theorem LogCFL_subset_P : LogCFL enc ⊆ P enc :=
   LogCFL_subset_AuxPDASpace_log.trans AuxPDASpace_log_eq_P.subset
 

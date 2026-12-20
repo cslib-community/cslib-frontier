@@ -31,6 +31,8 @@ most `2 ^ O((log |x|) ^ k)` and which runs in time `2 ^ O((log |x|) ^ k)` on wit
 right length. Its language is in `NQuasiP`
 (`Cslib.Complexity.EasyWitness.QuasiPolyVerifier.language_mem_NQuasiP`). This is the
 quasi-polynomial analogue of `Cslib.Complexity.EasyWitness.NEVerifier` [MurrayWilliams2018].
+We also record the canonical inclusion `NQuasiP ⊆ NE` for arbitrary encodings and the strict
+separations `NP ⊊ NQuasiP ⊊ NE` on bit strings [AroraBarak09], [Zak1983].
 
 ## Main definitions
 
@@ -46,16 +48,17 @@ quasi-polynomial analogue of `Cslib.Complexity.EasyWitness.NEVerifier` [MurrayWi
   `Cslib.Complexity.EasyWitness.mem_NQuasiP_of_polyTime_mul`: a polynomial-time check of witnesses
   of a polynomial-time computable, quasi-polynomially bounded length defines a language in
   `NQuasiP`.
-* `Cslib.Complexity.NQuasiP_subset_NE`, `Cslib.Complexity.NQuasiP_ssubset_NE`: `NQuasiP ⊆ NE` and
-  `NQuasiP ⊊ NE` on bit strings.
-* `Cslib.Complexity.exists_degree_preimage_append_mem_NTIME`: degree-uniform fixed-prefix pullback
-  of an `NP` language into polynomial `NTIME`.
-* `Cslib.Complexity.NP_ssubset_NQuasiP`: `NP ⊊ NQuasiP` on bit strings.
+* `Cslib.Complexity.NQuasiP_subset_NE`: `NQuasiP enc ⊆ NE enc` for every injective binary
+  encoding.
+* `Cslib.Complexity.NQuasiP_ssubset_NE`, `Cslib.Complexity.NP_ssubset_NQuasiP`: strict
+  separations `NP ⊊ NQuasiP ⊊ NE` on bit strings.
 
 ## References
 
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 * [C. D. Murray, R. R. Williams, *Circuit lower bounds for nondeterministic quasi-polytime: an
   easy witness lemma for NP and NQP*][MurrayWilliams2018]
+* [S. Žák, *A Turing machine time hierarchy*][Zak1983]
 -/
 
 open Turing Turing.MultiTapeTM
@@ -235,81 +238,48 @@ theorem NQuasiP_ssubset_NE : NQuasiP encBits ⊂ NE encBits :=
     obtain ⟨H, hH_NE, hH_not⟩ := exists_mem_NE_notMem_NTIME_two_pow 1
     exact hH_not (NQuasiP_subset_NTIME_two_pow (h.symm.subset hH_NE))
 
-/-- **Degree-uniform fixed-prefix pullback of `NP` into polynomial `NTIME`**: for any `U ∈ NP`, a
+/-- Degree-uniform fixed-prefix pullback of `NP` into polynomial `NTIME`: for any `U ∈ NP`, a
 single exponent `E` depending only on `U` puts `(pre ++ ·) ⁻¹' U` into `NTIME ((n + 1) ^ E)` for
 every fixed prefix `pre : List Bool`. -/
-theorem exists_degree_preimage_append_mem_NTIME {U : Set (List Bool)} (hU : U ∈ NP encBits) :
+private theorem exists_degree_preimage_append_mem_NTIME {U : Set (List Bool)}
+    (hU : U ∈ NP encBits) :
     ∃ E : ℕ, ∀ pre : List Bool,
       (fun x : List Bool => pre ++ x) ⁻¹' U ∈ NTIME encBits fun n => (n + 1) ^ E := by
   obtain ⟨p, V, hV, hVer⟩ := mem_NP.mp hU
   obtain ⟨dV, _, hV_deg⟩ := hV.exists_degree
-  obtain ⟨Cp, dp, hCp⟩ :=
-    (PolyBounded.of_polynomiallyBounded id (PolynomiallyBounded.polynomial_eval p)).exists_le
   obtain ⟨dP, _, hP_deg⟩ := (ComputableInPolyTime.unary_eval p).exists_degree
-  refine ⟨dP + (dV + 2) * (dp + 1) + 2, fun pre => ?_⟩
-  let E : ℕ := dP + (dV + 2) * (dp + 1) + 2
-  have hadd : ComputableInOWithOutput (fun x : List Bool => pre.length + x.length)
-      encBits encUnary (fun x => x.length + x.length) (fun x => x.length + x.length) :=
-    (ComputableInOWithOutput.bitsLengthUnary'
-      (ComputableInOWithOutput.bitsAppend'
-        (ComputableInOWithOutput.const (encIn := encBits) (encMid := encBits) pre)
-        (ComputableInOWithOutput.of_eq (f := fun x : List Bool => x) fun _ => rfl))).of_enc_eq
-      fun x => congrArg encUnary List.length_append.symm
-  have hmap :=
-    (ComputableInOWithOutput.bitsAppend'
-      (ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBits) pre)
-      (ComputableInOWithOutput.fst encBits encBits)).prod
-      (ComputableInOWithOutput.snd encBits encBits)
-  have hset : (fun x : List Bool => pre ++ x) ⁻¹' U =
-      {x | ∃ w : List Bool, w.length = p.eval (pre.length + x.length) ∧
-        V (pre ++ x, w) = true} := by
-    ext x
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hVer (pre ++ x), encBits_apply,
-      List.length_append]
-  let K₁ := (pre.length + 1) ^ dP
-  let K₂ := Cp * (pre.length + 1) ^ dp
-  let K₃ := 2 * pre.length + K₂ + 4
-  rw [hset]
-  refine setOf_exists_mem_NTIME (hP_deg.inO.comp hadd) (hV_deg.inO.comp hmap)
-    (C := 12 + K₁ + 4 * K₂ + K₃ ^ dV) fun x w hw => ?_
+  obtain ⟨Cp, dp, hCp⟩ := (PolyBounded.of_polynomiallyBounded id (.polynomial_eval p)).exists_le
+  set E := dP + (dV + 2) * (dp + 1) + 2 with hE
+  refine ⟨E, fun pre => ?_⟩
+  set K := (pre.length + 1) ^ dP + Cp * (pre.length + 1) ^ dp + 2 * pre.length + 4 with hK
+  convert setOf_exists_mem_NTIME
+    (hP_deg.inO.comp (.bitsLengthUnary' (.bitsAppend' (.const pre) (.of_eq fun _ => rfl))))
+    (hV_deg.inO.comp ((ComputableInOWithOutput.bitsAppend' (.const pre) (.fst ..)).prod (.snd ..)))
+    (C := 12 + 5 * K + (2 * K) ^ dV) (fun x w hw => ?_) using 1
+  · exact Set.ext fun x => hVer (pre ++ x)
   set n := x.length with hn
   set P := (n + 1) ^ (dp + 1)
   set M := (n + 1) ^ E with hM
-  have h1P : 1 ≤ P := Nat.one_le_pow _ _ (Nat.succ_pos n)
-  have hnP : n + 1 ≤ P := Nat.le_self_pow (Nat.succ_ne_zero dp) _
-  have h1M : 1 ≤ M := Nat.one_le_pow _ _ (Nat.succ_pos n)
-  have hpowE (a : ℕ) (ha : a ≤ E) : (n + 1) ^ a ≤ M :=
-    Nat.pow_le_pow_right (Nat.succ_pos n) ha
-  have hnM : n + 1 ≤ M := Nat.le_self_pow (by dsimp only [E]; omega) _
-  have hpre_n : pre.length + n + 1 ≤ (pre.length + 1) * (n + 1) := by nlinarith
-  have hℓ_bd : (pre.length + n + 1) ^ dP ≤ K₁ * M :=
-    (Nat.pow_le_pow_left hpre_n dP).trans <| (mul_pow ..).le.trans <|
-      Nat.mul_le_mul_left _ (hpowE dP (by dsimp only [E]; omega))
-  have hw_P : w.length ≤ K₂ * P := by
-    rw [hw]
-    calc p.eval (pre.length + n) ≤ Cp * (pre.length + n + 1) ^ dp := hCp _
-      _ ≤ Cp * ((pre.length + 1) * (n + 1)) ^ dp :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hpre_n dp)
-      _ = K₂ * (n + 1) ^ dp := by rw [mul_pow, mul_assoc]
-      _ ≤ K₂ * P := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_succ dp))
-  have hw_M : w.length ≤ K₂ * M :=
-    hw_P.trans (Nat.mul_le_mul_left _ (hpowE (dp + 1) (by dsimp only [E]; nlinarith)))
-  have hpair_pre : (encProd encBits encBits (pre ++ x, w)).length + 1 ≤ K₃ * P := by
-    have hpreP : pre.length ≤ pre.length * P := Nat.le_mul_of_pos_right _ h1P
-    have hsum : (encProd encBits encBits (pre ++ x, w)).length + 1 ≤
-        2 * (pre.length * P) + 2 * P + K₂ * P + 2 * P := by enc_len [List.length_append]
-    exact hsum.trans_eq (by dsimp only [K₃]; ring)
-  have hVdV : ((encProd encBits encBits (pre ++ x, w)).length + 1) ^ dV ≤ K₃ ^ dV * M :=
-    (Nat.pow_le_pow_left hpair_pre dV).trans <| by
-      rw [mul_pow, ← pow_mul]
-      exact Nat.mul_le_mul_left _ (hpowE _ (by dsimp only [E]; nlinarith))
-  have hsum : (12 + K₁ + 4 * K₂ + K₃ ^ dV) * M = 12 * M + K₁ * M + 4 * (K₂ * M) + K₃ ^ dV * M :=
-    by ring
-  dsimp only [Function.comp_apply, encBits_apply]
-  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply, ← hn]
-    at hVdV ⊢
-  rw [hsum]
-  clear_value n M
+  have hpow {a b} (h : a ≤ b) : (n + 1) ^ a ≤ (n + 1) ^ b := Nat.pow_le_pow_right (Nat.succ_pos n) h
+  have hpow_pre (d) : ((pre ++ x).length + 1) ^ d ≤ (pre.length + 1) ^ d * (n + 1) ^ d :=
+    (Nat.pow_le_pow_left (by nlinarith [@List.length_append _ pre x]) d).trans_eq (mul_pow ..)
+  have hℓ_bd : ((pre ++ x).length + 1) ^ dP ≤ K * M :=
+    (hpow_pre dP).trans (Nat.mul_le_mul (by omega) (hpow (by omega)))
+  have hw_P : w.length ≤ K * P :=
+    ((hw.trans_le ((hCp _).trans (Nat.mul_le_mul_left _ (hpow_pre dp)))).trans_eq
+      (mul_assoc ..).symm).trans (Nat.mul_le_mul (by omega) (hpow (Nat.le_succ dp)))
+  have hpreP : 2 * pre.length + 2 * n + 2 ≤ K * P := by
+    nlinarith [show 2 * pre.length + 2 ≤ K by omega,
+      show n + 1 ≤ P from Nat.le_self_pow (Nat.succ_ne_zero dp) _]
+  have hpair : (encProd encBits encBits (pre ++ x, w)).length + 1 ≤ 2 * (K * P) := by
+    enc_len [List.length_append]
+  have hVdV : ((encProd encBits encBits (pre ++ x, w)).length + 1) ^ dV ≤ (2 * K) ^ dV * M :=
+    (Nat.pow_le_pow_left (hpair.trans_eq (mul_assoc ..).symm) dV).trans <| (mul_pow ..).le.trans <|
+      Nat.mul_le_mul_left _ ((pow_mul ..).symm.le.trans (hpow (by nlinarith)))
+  have hwM : w.length ≤ K * M := hw_P.trans (Nat.mul_le_mul_left _ (hpow (by nlinarith)))
+  have hnM : n + 1 ≤ M := Nat.le_self_pow (by omega) _
+  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply, ← hn, ← hM,
+    Nat.add_mul, Nat.mul_assoc] at hVdV ⊢
   omega
 
 private abbrev encQPUniv : (Desc × ℕ) × List Bool ↪ List Bool :=
@@ -330,96 +300,62 @@ private def qpUniv : Set (List Bool) :=
 
 /-- **`NP ⊊ NQuasiP`**: nondeterministic polynomial time is strictly contained in
 nondeterministic quasi-polynomial time on bit strings. If `NQuasiP ⊆ NP`, then a universal
-quasi-polynomial language in `NQuasiP` has a single polynomial-time verifier of fixed degree `E`
-(`Cslib.Complexity.exists_degree_preimage_append_mem_NTIME`), pulling `lazyDiagonal E` down into
-`NTIME ((n + 1) ^ E)` and contradicting `Cslib.Complexity.lazyDiagonal_notMem_NTIME`. -/
+quasi-polynomial language in `NQuasiP` has a single polynomial-time verifier of fixed degree `E`,
+pulling `lazyDiagonal E` down into `NTIME ((n + 1) ^ E)` and contradicting
+`Cslib.Complexity.lazyDiagonal_notMem_NTIME`. -/
 theorem NP_ssubset_NQuasiP : NP encBits ⊂ NQuasiP encBits := by
   refine NP_subset_NQuasiP.ssubset_of_ne fun h => ?_
   have hqp : qpUniv ∈ NQuasiP encBits := by
-    have _ : ComputableInPolyTime qpUnivDecoder.decode encBits encQPUniv :=
-      qpUnivDecoder.computableInPolyTime
-    have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary := by
-      polytime
-    have hsz (f : List Bool → ℕ) (hf : ComputableInPolyTime f encBits encUnary) :
-        ComputableInPolyTime (fun z : List Bool => Nat.size (min (f z) z.length))
-          encBits encUnary :=
-      ComputableInPolyTime.binary_size.comp <| ComputableInPolyTime.unary_to_binary.comp <|
-        ComputableInPolyTime.unary_min.comp (hf.prod hlen)
-    have hexp : ComputableInPolyTime qpUnivExp encBits encUnary := by
-      have _ := hsz (fun z => (qpUnivDecoder.decode z).1.2) (by polytime)
-      have _ := hsz (fun z => (qpUnivDecoder.decode z).2.length) (by polytime)
-      unfold qpUnivExp
-      polytime
-    have hg : ComputableInPolyTime qpUnivInstance encBits encNEXPBoundedAcceptanceInstance :=
+    have _ := qpUnivDecoder.computableInPolyTime
+    have hsz {f : List Bool → ℕ} (hf : ComputableInPolyTime f encBits encUnary) :
+        ComputableInPolyTime (fun z => Nat.size (min (f z) z.length)) encBits encUnary :=
+      .comp .binary_size (.comp .unary_to_binary (.comp .unary_min (hf.prod (by polytime))))
+    have _ := hsz (f := fun z => (qpUnivDecoder.decode z).1.2) (by polytime)
+    have _ := hsz (f := fun z => (qpUnivDecoder.decode z).2.length) (by polytime)
+    have _ : ComputableInPolyTime qpUnivInstance encBits encNEXPBoundedAcceptanceInstance :=
       encNEXPBoundedAcceptanceInstance_mk_polyTime (by polytime) (by polytime)
-        (ComputableInPolyTime.binary_two_pow.comp hexp)
-    have hℓ : ComputableInPolyTime (fun z => 2 * (qpUnivInstance z).steps + 1) encBits encNat := by
-      have := encNEXPBoundedAcceptanceInstance_steps_polyTime hg
-      fun_prop
-    have hV : ComputableInPolyTime
-        (fun q : List Bool × List Bool => NEXPBoundedAcceptance.verifier (qpUnivInstance q.1, q.2))
-        (encProd encBits encBits) encBool :=
-      NEXPBoundedAcceptance.computableInPolyTime_verifier.comp
-        ((hg.comp (.fst _ _)).prod (.snd _ _))
-    rw [show qpUniv = {z | ∃ w, w.length = 2 * (qpUnivInstance z).steps + 1 ∧
-        NEXPBoundedAcceptance.verifier (qpUnivInstance z, w) = true} from
-      Set.ext fun z => NEXPBoundedAcceptance.mem_iff_exists_verifier (qpUnivInstance z)]
-    refine EasyWitness.mem_NQuasiP_of_polyTime_mul hℓ hV (C₀ := 6) (B := 3) fun z => ?_
+        (.comp .binary_two_pow (by polytime [qpUnivExp]))
+    convert EasyWitness.mem_NQuasiP_of_polyTime_mul
+      (witnessLen := fun z => 2 * (qpUnivInstance z).steps + 1)
+      (verify := fun q => NEXPBoundedAcceptance.verifier (qpUnivInstance q.1, q.2))
+      (by fun_prop) (NEXPBoundedAcceptance.computableInPolyTime_verifier.comp (by polytime))
+      (C₀ := 6) (B := 3) (fun z => ?_) using 1
+    · exact Set.ext fun z => NEXPBoundedAcceptance.mem_iff_exists_verifier _
     set L := Nat.log 2 z.length + 1
-    have hlt : z.length < 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two z.length
-    have hA := Nat.size_le.mpr ((Nat.min_le_right (qpUnivDecoder.decode z).1.2 _).trans_lt hlt)
-    have hB := Nat.size_le.mpr ((Nat.min_le_right (qpUnivDecoder.decode z).2.length _).trans_lt hlt)
+    have hszL (a : ℕ) : Nat.size (min a z.length) ≤ L :=
+      Nat.size_le.mpr ((Nat.min_le_right a _).trans_lt (Nat.lt_pow_succ_log_self one_lt_two _))
     have hexp_le : qpUnivExp z ≤ L ^ 3 + 1 := by
-      have h1 : qpUnivExp z ≤ L + L ^ 2 := Nat.add_le_add hA (Nat.pow_le_pow_left hB 2)
-      rcases Nat.eq_or_lt_of_le (show 1 ≤ L from Nat.succ_pos _) with hL1 | hL2
-      · rw [← hL1] at h1 ⊢; omega
-      · have : 2 * L ^ 2 ≤ L ^ 3 :=
-          (Nat.mul_le_mul_right (L ^ 2) (show 2 ≤ L by omega)).trans_eq (pow_succ' L 2).symm
-        have : L ≤ L ^ 2 := Nat.le_self_pow two_ne_zero L
-        omega
-    have hsteps : (qpUnivInstance z).steps ≤ 2 * 2 ^ L ^ 3 :=
-      (Nat.pow_le_pow_right two_pos hexp_le).trans_eq (by rw [pow_succ'])
-    have h1p : 1 ≤ 2 ^ L ^ 3 := Nat.one_le_two_pow
-    omega
+      have : qpUnivExp z ≤ L + L ^ 2 := Nat.add_le_add (hszL _) (Nat.pow_le_pow_left (hszL _) 2)
+      rcases (show 1 ≤ L from Nat.succ_pos _).eq_or_lt with hL | hL <;> nlinarith
+    linarith [show (qpUnivInstance z).steps ≤ 2 * 2 ^ L ^ 3 from
+      (Nat.pow_le_pow_right two_pos hexp_le).trans_eq (pow_succ' 2 _),
+      Nat.one_le_two_pow (n := L ^ 3)]
   obtain ⟨E, hE⟩ := exists_degree_preimage_append_mem_NTIME (h.symm.subset hqp)
   obtain ⟨m, C, hm⟩ := NEXPBoundedAcceptance.exists_desc_of_mem_NTIME (lazyDiagonal_mem_NTIME E)
   let D : ℕ := 6 * E + 14
-  obtain ⟨K, hKsz⟩ : ∃ K : ℕ, C + 1 + (D + 2) ^ 2 ≤ Nat.size K :=
-    ⟨2 ^ (C + 1 + (D + 2) ^ 2), Nat.le_of_lt (Nat.lt_size.mpr le_rfl)⟩
+  let K : ℕ := 2 ^ (C + 1 + (D + 1) ^ 2)
+  have hKsz : C + 1 + (D + 1) ^ 2 ≤ Nat.size K := Nat.le_of_lt (Nat.lt_size.mpr le_rfl)
   let pre : List Bool := encQPUniv ((m, K), [])
-  have heq : lazyDiagonal E = (fun x : List Bool => pre ++ x) ⁻¹' qpUniv := by
-    ext x
-    have hpre : pre ++ x = encQPUniv ((m, K), x) := by
-      simp only [pre, encQPUniv, encProd_apply, encBits_apply, List.append_nil]
-    have hK_le : K ≤ (encQPUniv ((m, K), x)).length := by enc_len [encQPUniv]
-    have hx_le : x.length ≤ (encQPUniv ((m, K), x)).length := by enc_len [encQPUniv]
-    rw [Set.mem_preimage, hpre, qpUniv, Set.mem_preimage, qpUnivInstance, qpUnivExp,
-      qpUnivDecoder.decode_enc, Nat.min_eq_left hK_le, Nat.min_eq_left hx_le]
-    refine hm x _ ?_
-    set s := Nat.size x.length
-    have h2C : 2 * C ≤ 2 ^ (C + 1) := by
-      have := Nat.lt_two_pow_self (n := C); rw [pow_succ']; omega
-    have hsum : (x.length + 1) ^ D + x.length + 1 ≤ 2 * (x.length + 1) ^ (D + 1) := by
-      have h1 : (x.length + 1) ^ D ≤ (x.length + 1) ^ (D + 1) :=
-        Nat.pow_le_pow_right (by omega) (Nat.le_succ D)
-      have h2 : x.length + 1 ≤ (x.length + 1) ^ (D + 1) :=
-        Nat.le_self_pow (Nat.succ_ne_zero D) (x.length + 1)
-      omega
-    have hamgm : (D + 1) * s ≤ (D + 2) ^ 2 + s ^ 2 := by
-      rcases le_total (D + 2) s with hle | hle
-      · exact ((Nat.mul_le_mul_right s (by omega)).trans (Nat.mul_le_mul_right s hle)).trans
-          (by rw [sq s]; exact Nat.le_add_left _ _)
-      · exact ((Nat.mul_le_mul_right s (by omega)).trans (Nat.mul_le_mul_left (D + 2) hle)).trans
-          (by rw [sq (D + 2)]; exact Nat.le_add_right _ _)
-    calc C * ((x.length + 1) ^ D + x.length + 1)
-        ≤ 2 * C * (x.length + 1) ^ (D + 1) :=
-          (Nat.mul_le_mul_left C hsum).trans_eq (by rw [← Nat.mul_assoc, Nat.mul_comm C 2])
-      _ ≤ 2 ^ (C + 1) * (2 ^ s) ^ (D + 1) :=
-        Nat.mul_le_mul h2C (Nat.pow_le_pow_left (Nat.lt_size_self x.length) (D + 1))
-      _ = 2 ^ (C + 1 + (D + 1) * s) := by rw [← pow_mul, ← pow_add, mul_comm s (D + 1)]
-      _ ≤ 2 ^ (Nat.size K + s ^ 2) := Nat.pow_le_pow_right two_pos <|
-        ((Nat.add_le_add_left hamgm _).trans_eq (Nat.add_assoc ..).symm).trans
-          (Nat.add_le_add_right hKsz _)
-  exact lazyDiagonal_notMem_NTIME E (heq ▸ hE pre)
+  refine lazyDiagonal_notMem_NTIME E ((?_ : lazyDiagonal E = _) ▸ hE pre)
+  ext x
+  have hpre : pre ++ x = encQPUniv ((m, K), x) := by
+    simp only [pre, encQPUniv, encProd_apply, encBits_apply, List.append_nil]
+  have hK_le : K ≤ (encQPUniv ((m, K), x)).length := by enc_len [encQPUniv]
+  have hx_le : x.length ≤ (encQPUniv ((m, K), x)).length := by enc_len [encQPUniv]
+  rw [Set.mem_preimage, hpre, qpUniv, Set.mem_preimage, qpUnivInstance, qpUnivExp,
+    qpUnivDecoder.decode_enc, Nat.min_eq_left hK_le, Nat.min_eq_left hx_le]
+  refine hm x _ ?_
+  set s := Nat.size x.length
+  calc C * ((x.length + 1) ^ D + x.length + 1)
+      ≤ 2 * C * (x.length + 1) ^ (D + 1) := by
+        have := Nat.pow_le_pow_right (show 0 < x.length + 1 by omega) (show D ≤ D + 1 by omega)
+        have := Nat.le_self_pow (show D + 1 ≠ 0 by omega) (x.length + 1)
+        nlinarith
+    _ ≤ 2 ^ (C + 1) * (2 ^ s) ^ (D + 1) := Nat.mul_le_mul
+        ((Nat.mul_le_mul_left 2 Nat.lt_two_pow_self.le).trans_eq (pow_succ' 2 C).symm)
+        (Nat.pow_le_pow_left (Nat.lt_size_self x.length) (D + 1))
+    _ = 2 ^ (C + 1 + (D + 1) * s) := by rw [← pow_mul, ← pow_add, mul_comm s (D + 1)]
+    _ ≤ 2 ^ (Nat.size K + s ^ 2) := Nat.pow_le_pow_right two_pos
+        (by rcases le_total (D + 1) s with hle | hle <;> nlinarith)
 
 end Cslib.Complexity

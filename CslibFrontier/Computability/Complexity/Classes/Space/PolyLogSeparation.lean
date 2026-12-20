@@ -80,7 +80,6 @@ space (`Cslib.Complexity.PolyL`) and `L`-uniform `NC` (`Cslib.Circuits.Boolean.L
 * `Cslib.Complexity.NL_ssubset_PolyL`: `NL ⊂ PolyL`.
 * `Cslib.Complexity.BPL_ssubset_PolyL`: `BPL ⊂ PolyL` via Nisan's theorem and the space hierarchy
   theorem.
-* `Cslib.Complexity.PolyL_ssubset_E`: `PolyL ⊂ E` via `PolyL ⊂ DSPACE (n) ⊆ E`.
 * `Cslib.Complexity.compl_mem_PolyL`: `PolyL` is closed under complement.
 * `Cslib.Complexity.LogSpaceReducible.mem_DSPACE_log2_pow`,
   `Cslib.Complexity.LogSpaceReducible.mem_PolyL`: logspace reduction closure of `DSPACE(log^k n)`
@@ -1831,7 +1830,7 @@ theorem P_eq_LUniformNCAll_iff_circuitValueBits_mem :
     Set.Subset.antisymm (P_subset_LUniformNCAll_iff_circuitValueBits_mem.mpr h)
       LogspaceUniformNCAll_subset_P⟩
 
-/-! ### Additional separations around `PolyL`: `BPL ⊂ PolyL` and `PolyL ⊂ E` -/
+/-! ### Additional separation around `PolyL`: `BPL ⊂ PolyL` -/
 
 /-- **Strict inclusion `BPL ⊂ PolyL`** from Nisan's theorem (`BPL ⊆ DSPACE(log₂² n)`) and the
 space hierarchy theorem (`DSPACE(log₂² n) ⊂ DSPACE(log₂³ n) ⊆ PolyL`) [Nisan1992],
@@ -1840,10 +1839,5 @@ theorem BPL_ssubset_PolyL : BPL encBits ⊂ PolyL encBits :=
   Set.ssubset_of_subset_of_ssubset BPL_subset_DSPACE_log2_sq <|
     Set.ssubset_of_ssubset_of_subset (DSPACE_log2_pow_ssubset_DSPACE_log2_pow_succ 1)
       (DSPACE_log2_pow_subset_PolyL 3)
-
-/-- **Strict inclusion `PolyL ⊂ E`** from `PolyL ⊂ DSPACE(n)` and `DSPACE(n) ⊆ E`
-[Arora and Barak][AroraBarak09]. -/
-theorem PolyL_ssubset_E : PolyL encBits ⊂ E encBits :=
-  PolyL_ssubset_DSPACE_id.trans_subset DSPACE_id_subset_E
 
 end Cslib.Complexity
