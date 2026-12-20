@@ -10,36 +10,53 @@ module
 public import CslibFrontier.Crypto.Computational.KZG.Scheme
 public import CslibFrontier.Crypto.Protocols.Plookup.AGM
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Non-Interactive Plookup over KZG: Proof Format, Verifier, and ROM Completeness
 
-Defines the public Fiat–Shamir query and proof encodings (`PlookupFSQuery`, `PlookupFSProof`),
-inverse-DFT table interpolation (`plookupTableCoeffsWord`), word-level and oracle-level
-verifiers (`plookupFSVerifyWord`, `plookupFSVerify`), and honest non-interactive prover
-(`plookupFSHonestProve`), proving zero-error completeness outside grand-product poles and ROM
-completeness error at most `(2 * d + 3) / q`.
+Original formalization (Part 1 of the word-level / bit-string Fiat–Shamir compilation step toward
+`#13158` Item 3) defining the public Fiat–Shamir query and proof encodings (`PlookupFSQuery`,
+`PlookupFSProof`), word-level and oracle-level verifiers (`plookupFSVerifyWord`, `plookupFSVerify`),
+and honest non-interactive provers (`plookupFSHonestProveOfMerged`, `plookupFSHonestProveWithRO`),
+proving zero-error completeness outside grand-product poles and ROM completeness error at most
+`(2 * d + 3) / q`.
+
+## Scope
+
+Key model boundaries of this module:
+
+* **Relation to `CslibFrontier.Crypto.Protocols.Plookup.FiatShamir`**: `Plookup.FiatShamir` treats
+  the algebraic / known-polynomial `Q`-query lazy-ROM model over group elements and `DegBoundPoly`;
+  this module and `Plookup.FiatShamir.PolyBounds` stage the bit-string word-level proof format,
+  verifier, completeness, and polynomial-slicing lemmas for the computational PPT AGM-to-`QSDHHard`
+  Fiat–Shamir reduction under `#13158` (with table interpolation reused from
+  `Plookup.AGM.plookupTableInterpCoeffs`).
+* **Abstract public-input bytes**: `pubBytes : List Bool` is kept abstract here; downstream
+  soundness modules instantiate it with an injective encoding of the full public input (including
+  SRS and table).
+* **Word verifier vs. decoded-opening predicate**: `plookupFSVerifyWord` runs
+  `P.kzgVerifySingleWord` on raw bit strings without checking group-encoding membership, so
+  `plookupFSVerifyWord_of_plookupFSVerify` establishes only the forward implication; soundness
+  reductions use `plookupFSVerify` / `IsValidEncodedPlookupOpenings`.
+* **No primary-source locator claims**: `[GabizonWilliamson2020]` and `[FiatShamir1986]` are
+  background references motivating an original formalization under `#13158`; no primary-source
+  section/page locators or `register_result` entry are claimed.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Plookup.PlookupFSQuery`: domain-separated Fiat–Shamir oracle queries.
 * `Cslib.Crypto.Protocols.Plookup.PlookupFSProof`: public non-interactive Plookup proof words.
 * `Cslib.Crypto.Protocols.Plookup.plookupFSChallengeQueries`: canonical four challenge keys.
-* `Cslib.Crypto.Protocols.Plookup.plookupTableCoeffsWord`: DFT subgroup table interpolant words.
 * `Cslib.Crypto.Protocols.Plookup.plookupOpeningsToWords`: pack evaluations and openings.
 * `Cslib.Crypto.Protocols.Plookup.plookupFSVerifyWord`, `plookupFSVerify`: non-interactive check.
-* `Cslib.Crypto.Protocols.Plookup.plookupFSHonestProveOfMerged`, `plookupFSHonestProve`,
+* `Cslib.Crypto.Protocols.Plookup.plookupFSHonestProveOfMerged`,
   `plookupFSHonestProveWithRO`: honest Fiat–Shamir provers in the ROM.
 * `Cslib.Crypto.Protocols.Plookup.plookupFSCompleteGame`: lazy-ROM completeness game.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Plookup.ofNatCoeffList_plookupTableCoeffsWord`: DFT correctness.
-* `Cslib.Crypto.Protocols.Plookup.computableInPolyTime_plookupTableCoeffsWord`: poly-time DFT.
 * `Cslib.Crypto.Protocols.Plookup.plookupFSVerifyWord_of_plookupFSVerify`: word-verifier bridge.
 * `Cslib.Crypto.Protocols.Plookup.plookupFS_complete_of_nonPole`: zero-error deterministic
   completeness outside grand-product poles.
@@ -47,6 +64,9 @@ completeness error at most `(2 * d + 3) / q`.
   `≤ (2 * d + 3) / q`.
 
 ## References
+
+Background references motivating Fiat–Shamir KZG-Plookup (primary-source text was not inspected for
+theorem or section locators; this formalization is original):
 
 * [A. Gabizon and Z. J. Williamson, *plookup: A simplified polynomial protocol for lookup
   tables*][GabizonWilliamson2020], IACR ePrint 2020/315.
@@ -56,9 +76,9 @@ completeness error at most `(2 * d + 3) / q`.
 
 namespace Cslib.Crypto.Protocols.Plookup
 
-open Polynomial Probability RandomOracle Turing.MultiTapeTM
+open Probability RandomOracle Turing.MultiTapeTM
 open Cslib.Crypto Protocols.KZG
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal
 
 /-- Domain-separated Fiat–Shamir random-oracle queries for non-interactive Plookup over KZG.
 Each query hashes only the encoded public input and prover commitment words, never AGM
@@ -129,221 +149,6 @@ enc_structure encPlookupFSProof : PlookupFSProof where
    .zeta pubBytes prf.commF prf.commH₁ prf.commH₂ prf.commZ prf.commQ)
 
 end ProofsAndQueries
-
-section TableDFT
-
-private theorem natCast_add_two_ne_zero {q d : ℕ} [Fact (Nat.Prime q)] {ω : ZMod q}
-    (hω : IsPrimitiveRoot ω (d + 2)) : ((d + 2 : ℕ) : ZMod q) ≠ 0 := by
-  have hω0 : ω ≠ 0 := hω.ne_zero (by omega)
-  let u : (ZMod q)ˣ := Units.mk0 ω hω0
-  have hpowu : ∀ k, u ^ k = 1 ↔ ω ^ k = 1 := fun k => by
-    simp [Units.ext_iff, u]
-  have hu : orderOf u = d + 2 := by
-    rw [orderOf_eq_iff (by omega)]
-    exact ⟨(hpowu (d + 2)).mpr hω.pow_eq_one, fun m hm0 hm h =>
-      hω.pow_ne_one_of_pos_of_lt hm.ne' hm0 ((hpowu m).mp h)⟩
-  have hdvd : d + 2 ∣ q - 1 := by
-    have hcard : Fintype.card (ZMod q)ˣ = q - 1 := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_prime (Fact.out : Nat.Prime q)]
-    rw [← hu, ← hcard]
-    exact orderOf_dvd_card
-  have hle : d + 2 ≤ q - 1 := Nat.le_of_dvd (Nat.sub_pos_of_lt (Fact.out : Nat.Prime q).one_lt) hdvd
-  intro h0
-  have hqle : q ≤ d + 2 := Nat.le_of_dvd (by omega) ((ZMod.natCast_eq_zero_iff (d + 2) q).mp h0)
-  omega
-
-/-- Inverse-DFT coefficient list (length `d + 2`) of the Lagrange interpolant of `table` over
-the multiplicative subgroup generated by primitive `(d + 2)`-th root of unity `ω` modulo `q`. -/
-def plookupTableCoeffsWord (q d ω : ℕ) (table : List ℕ) : List ℕ :=
-  let n := d + 2
-  let invN := PrimeOrderGroupFamily.invModNat q n
-  (List.range n).map fun j =>
-    let expStep := if j = 0 then 0 else n - j
-    let ωInvJ := powMod q ω expStep
-    (invN * PrimeOrderGroupFamily.dotProductNat q table
-      (PrimeOrderGroupFamily.powVecWord q n ωInvJ)) % q
-
-theorem plookupTableCoeffsWord_length (q d ω : ℕ) (table : List ℕ) :
-    (plookupTableCoeffsWord q d ω table).length = d + 2 := by
-  simp [plookupTableCoeffsWord]
-
-private theorem eval_ofNatCoeffList (q : ℕ) (coeffs : List ℕ) (x : ZMod q) :
-    (ofNatCoeffList q coeffs).eval x =
-      ∑ j ∈ Finset.range coeffs.length, (coeffs.getD j 0 : ZMod q) * x ^ j := by
-  induction coeffs generalizing x with
-  | nil => simp [ofNatCoeffList]
-  | cons c cs ih =>
-    simp only [ofNatCoeffList, List.map_cons, ofCoeffList_cons, eval_add, eval_C, eval_mul, eval_X]
-    rw [show (ofCoeffList (cs.map (Nat.cast : ℕ → ZMod q))).eval x =
-        (ofNatCoeffList q cs).eval x from rfl, ih, List.length_cons,
-      Finset.sum_range_succ', Finset.mul_sum]
-    simp [pow_succ', mul_assoc, mul_comm, add_comm]
-
-private theorem geom_sum_root_eq_zero {F : Type*} [Field F] {r : F} {n : ℕ}
-    (hr : r ^ n = 1) (hne : r ≠ 1) : ∑ j ∈ Finset.range n, r ^ j = 0 := by
-  have hmul : (∑ j ∈ Finset.range n, r ^ j) * (r - 1) = r ^ n - 1 := geom_sum_mul r n
-  rw [hr, sub_self] at hmul
-  exact (mul_eq_zero.mp hmul).resolve_right (sub_ne_zero.mpr hne)
-
-private theorem dotProductNat_powVecWord_cast {q n a : ℕ} [Fact (Nat.Prime q)] {t : Fin n → ZMod q}
-    {table : List ℕ} (hlen : table.length = n)
-    (ht : ∀ k : Fin n, (table.getD k.val 0 : ZMod q) = t k) :
-    (PrimeOrderGroupFamily.dotProductNat q table (PrimeOrderGroupFamily.powVecWord q n a) :
-        ZMod q) = ∑ k : Fin n, t k * (a : ZMod q) ^ k.val := by
-  have : NeZero q := ⟨(Fact.out : Nat.Prime q).ne_zero⟩
-  rw [PrimeOrderGroupFamily.dotProductNat_cast, PrimeOrderGroupFamily.powVecWord_ofFn]
-  have htab : table = List.ofFn fun k : Fin n => table.getD k.val 0 :=
-    List.ext_getElem (by simp [hlen]) fun i hi _ => by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-  have hzip : ((List.ofFn fun k : Fin n => table.getD k.val 0).zip
-      (List.ofFn fun i : Fin n => ((a : ZMod q) ^ (i : ℕ)).val)) =
-      List.ofFn fun k : Fin n => (table.getD k.val 0, ((a : ZMod q) ^ (k : ℕ)).val) :=
-    List.ext_getElem (by simp) fun i hi _ => by simp
-  conv_lhs => rw [htab]
-  rw [hzip, List.map_ofFn, List.sum_ofFn]
-  exact Finset.sum_congr rfl fun k _ => by
-    rw [← ht k]
-    simp
-
-private theorem pow_dft_swap {F : Type*} [CommMonoid F] {ω : F} {n : ℕ} (hω : ω ^ n = 1)
-    {j k m : ℕ} (hj : j < n) (hk : k < n) :
-    (ω ^ (n - j)) ^ k * (ω ^ m) ^ j = (ω ^ m * ω ^ (n - k)) ^ j := by
-  rw [mul_pow, mul_comm ((ω ^ m) ^ j), ← pow_mul, ← pow_mul, ← pow_mul]
-  congr 1
-  have hsub : (n - j) * k + n * j = (n - k) * j + n * k := by
-    zify [hj.le, hk.le]
-    ring
-  calc ω ^ ((n - j) * k)
-      = ω ^ ((n - j) * k + n * j) := by simp [pow_add, pow_mul, hω]
-    _ = ω ^ ((n - k) * j + n * k) := by rw [hsub]
-    _ = ω ^ ((n - k) * j) := by simp [pow_add, pow_mul, hω]
-
-private theorem eval_plookupTableCoeffsWord_root {q d ω : ℕ} [Fact (Nat.Prime q)]
-    {t : Fin (d + 2) → ZMod q} {table : List ℕ} (hlen : table.length = d + 2)
-    (hω : IsPrimitiveRoot (ω : ZMod q) (d + 2))
-    (ht : ∀ k : Fin (d + 2), (table.getD k.val 0 : ZMod q) = t k) (m : Fin (d + 2)) :
-    (ofNatCoeffList q (plookupTableCoeffsWord q d ω table)).eval ((ω : ZMod q) ^ m.val) = t m := by
-  have hq0 : q ≠ 0 := (Fact.out : Nat.Prime q).ne_zero
-  have hn0 : ((d + 2 : ℕ) : ZMod q) ≠ 0 := natCast_add_two_ne_zero hω
-  have hinv := PrimeOrderGroupFamily.invModNat_cast hn0
-  have hterm : ∀ j ∈ Finset.range (d + 2),
-      ((plookupTableCoeffsWord q d ω table).getD j 0 : ZMod q) * ((ω : ZMod q) ^ m.val) ^ j =
-        ((d + 2 : ℕ) : ZMod q)⁻¹ * ((∑ k : Fin (d + 2), t k *
-          ((ω : ZMod q) ^ (d + 2 - j)) ^ k.val) * ((ω : ZMod q) ^ m.val) ^ j) := by
-    intro j hj
-    have hj' : j < d + 2 := Finset.mem_range.mp hj
-    rw [List.getD_eq_getElem?_getD, plookupTableCoeffsWord]
-    simp only [List.getElem?_map, List.getElem?_range hj', Option.map_some, Option.getD_some,
-      ZMod.natCast_mod, Nat.cast_mul, hinv, dotProductNat_powVecWord_cast hlen ht,
-      powMod_of_ne_zero hq0, Nat.cast_pow]
-    by_cases hj0 : j = 0
-    · subst hj0
-      simp [hω.pow_eq_one]
-    · simp [hj0]
-      ring
-  rw [eval_ofNatCoeffList, plookupTableCoeffsWord_length, Finset.sum_congr rfl hterm,
-    ← Finset.mul_sum]
-  simp_rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  have hinner (k : Fin (d + 2)) : (∑ j ∈ Finset.range (d + 2),
-      t k * ((ω : ZMod q) ^ (d + 2 - j)) ^ k.val * ((ω : ZMod q) ^ m.val) ^ j) =
-      t k * ∑ j ∈ Finset.range (d + 2),
-        ((ω : ZMod q) ^ m.val * (ω : ZMod q) ^ (d + 2 - k.val)) ^ j := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun j hj => by
-      rw [mul_assoc, pow_dft_swap hω.pow_eq_one (Finset.mem_range.mp hj) k.isLt]
-  simp_rw [hinner]
-  rw [Finset.sum_eq_single m (fun k _ hk => ?_) (fun hm => absurd (Finset.mem_univ m) hm)]
-  · have h1 : (ω : ZMod q) ^ m.val * (ω : ZMod q) ^ (d + 2 - m.val) = 1 := by
-      rw [← pow_add, Nat.add_sub_of_le m.isLt.le, hω.pow_eq_one]
-    simp only [h1, one_pow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-    rw [mul_comm (t m), ← mul_assoc, inv_mul_cancel₀ hn0, one_mul]
-  · have hrn : ((ω : ZMod q) ^ m.val * (ω : ZMod q) ^ (d + 2 - k.val)) ^ (d + 2) = 1 := by
-      rw [mul_pow, ← pow_mul, mul_comm m.val, pow_mul, hω.pow_eq_one, one_pow, one_mul,
-        ← pow_mul, mul_comm (d + 2 - k.val), pow_mul, hω.pow_eq_one, one_pow]
-    have hne : (ω : ZMod q) ^ m.val * (ω : ZMod q) ^ (d + 2 - k.val) ≠ 1 := fun h1 => hk <| by
-      have hk0 := congrArg (· * (ω : ZMod q) ^ k.val) h1
-      have hpowK : (ω : ZMod q) ^ (d + 2 - k.val) * (ω : ZMod q) ^ k.val = 1 := by
-        rw [← pow_add, Nat.sub_add_cancel k.isLt.le, hω.pow_eq_one]
-      rw [one_mul, mul_assoc, hpowK, mul_one] at hk0
-      exact Fin.ext (hω.pow_inj k.isLt m.isLt hk0.symm)
-    rw [geom_sum_root_eq_zero hrn hne, mul_zero]
-
-/-- Exact polynomial identity linking `plookupTableCoeffsWord` to `plookupInterp`. -/
-theorem ofNatCoeffList_plookupTableCoeffsWord {q d ω : ℕ} [Fact (Nat.Prime q)]
-    {t : Fin (d + 2) → ZMod q} {table : List ℕ} (hlen : table.length = d + 2)
-    (hω : IsPrimitiveRoot (ω : ZMod q) (d + 2))
-    (ht : ∀ k : Fin (d + 2), (table.getD k.val 0 : ZMod q) = t k) :
-    ofNatCoeffList q (plookupTableCoeffsWord q d ω table) = plookupInterp d (ω : ZMod q) t := by
-  classical
-  let p := ofNatCoeffList q (plookupTableCoeffsWord q d ω table)
-  let qPoly := plookupInterp d (ω : ZMod q) t
-  have hdegSub : (p - qPoly).natDegree ≤ d + 1 := (natDegree_sub_le p qPoly).trans
-    (max_le ((natDegree_ofCoeffList_le _).trans (by simp [plookupTableCoeffsWord_length]))
-      (natDegree_plookupInterp_le t))
-  by_contra hne
-  have hroots : ∀ m : Fin (d + 2), (ω : ZMod q) ^ m.val ∈ (p - qPoly).roots := fun m =>
-    (mem_roots (sub_ne_zero.mpr hne)).mpr (by
-      simp [eval_plookupTableCoeffsWord_root hlen hω ht m, eval_plookupInterp hω t m])
-  have hinj : Function.Injective (fun m : Fin (d + 2) => (ω : ZMod q) ^ m.val) :=
-    fun a b hab => Fin.ext (hω.pow_inj a.isLt b.isLt hab)
-  have hle : d + 2 ≤ (p - qPoly).roots.toFinset.card := by
-    rw [← Finset.card_fin (d + 2), ← Finset.card_image_of_injective Finset.univ hinj]
-    exact Finset.card_le_card (Finset.image_subset_iff.mpr fun m _ =>
-      Multiset.mem_toFinset.mpr (hroots m))
-  have hcard : d + 2 ≤ (p - qPoly).roots.card := hle.trans (Multiset.toFinset_card_le _)
-  have hdeg := Polynomial.card_roots' (p - qPoly)
-  omega
-
-/-- `plookupTableCoeffsWord` is uniformly computable in polynomial time over a pairing group
-family when `d` is encoded in unary. -/
-@[fun_prop]
-theorem computableInPolyTime_plookupTableCoeffsWord (P : PairingGroupFamily)
-    {α : Type} {enc : α ↪ List Bool}
-    {desc : α → P.G₀.Desc} {d : α → ℕ} {ω : α → ℕ} {table : α → List ℕ}
-    (hdesc : ComputableInPolyTime desc enc P.G₀.encDesc)
-    (hd : ComputableInPolyTime d enc encUnary)
-    (hω : ComputableInPolyTime ω enc encNat)
-    (htab : ComputableInPolyTime table enc (encList encNat)) :
-    ComputableInPolyTime
-      (fun a => plookupTableCoeffsWord (P.G₀.order (desc a)) (d a) (ω a) (table a))
-      enc (encList encNat) := by
-  let S := P.G₀.Desc × ℕ × ℕ × List ℕ
-  let encS := encProd P.G₀.encDesc (encProd encUnary (encProd encNat (encList encNat)))
-  let encX := encProd encS encNat
-  have hpar : ComputableInPolyTime (fun a => (desc a, d a, ω a, table a)) enc encS :=
-    hdesc.prod (hd.prod (hω.prod htab))
-  have hdescX : ComputableInPolyTime (fun ((d0, _), _) => d0) encX P.G₀.encDesc := by
-    realize_ppt
-  have hqX := P.G₀.computableInPolyTime_order.comp hdescX
-  have hnX : ComputableInPolyTime (fun ((_, d1, _, _), _) => d1 + 2) encX encUnary := by
-    realize_ppt
-  have hinvN := P.G₀.computableInPolyTime_invModNat hdescX
-    (by realize_ppt : ComputableInPolyTime (fun ((_, d1, _, _), _) => d1 + 2) encX encNat)
-  have hωX : ComputableInPolyTime (fun ((_, _, ω0, _), _) => ω0) encX encNat := by realize_ppt
-  have hexpX : ComputableInPolyTime
-      (fun ((_, d1, _, _), j) => if j = 0 then 0 else d1 + 2 - j) encX encNat := by
-    realize_ppt
-  have hωInvJ := computableInPolyTime_powMod hqX hωX hexpX
-  have hpowVec := PrimeOrderGroupFamily.computableInPolyTime_powVecWord hqX hnX hωInvJ
-  have htabX : ComputableInPolyTime (fun ((_, _, _, tab0), _) => tab0) encX (encList encNat) := by
-    realize_ppt
-  have hdot := P.G₀.computableInPolyTime_dotProductNat hdescX htabX hpowVec
-  have hstep : ComputableInPolyTime
-      (fun ((d0, d1, ω0, tab0), j) =>
-        let q := P.G₀.order d0
-        let n := d1 + 2
-        let ωInvJ := powMod q ω0 (if j = 0 then 0 else n - j)
-        (PrimeOrderGroupFamily.invModNat q n *
-          PrimeOrderGroupFamily.dotProductNat q tab0
-            (PrimeOrderGroupFamily.powVecWord q n ωInvJ)) % q) encX encNat :=
-    ComputableInPolyTime.binary_mod.comp
-      ((ComputableInPolyTime.binary_mul.comp (hinvN.prod hdot)).prod hqX)
-  exact (ComputableInPolyTime.mapWith hstep hpar
-    (ComputableInPolyTime.range_binary.comp (by realize_ppt :
-      ComputableInPolyTime (fun a => d a + 2) enc encUnary))).of_enc_eq fun _ => rfl
-
-end TableDFT
 
 section VerifierAndCompleteness
 
@@ -533,76 +338,6 @@ merged sorted lookup vector `s` matching `(f, t)`. -/
   let opens := plookupKZGOpen srs ωZ ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly
   ⟨commF, commH₁, commH₂, commZ, commQ, plookupOpeningsToWords P desc evals opens⟩
 
-/-- Canonical honest non-interactive prover picking a valid merged vector via
-`exists_plookup_polyIdentity_of_subset` when `∀ i, f i ∈ Set.range t`. -/
-@[expose] noncomputable def plookupFSHonestProve (P : PairingGroupFamily)
-    {desc : P.G₀.Desc} {tSrs : ℕ} (srs : KZGSRS P desc tSrs) (d ω : ℕ)
-    (f : Fin (d + 1) → ZMod (P.G₀.order desc))
-    (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (hf : ∀ i : Fin (d + 1), f i ∈ Set.range t) (pubBytes : List Bool)
-    (ro : PlookupFSQuery → ZMod (P.G₀.order desc)) : PlookupFSProof :=
-  let s := Classical.choose (exists_plookup_polyIdentity_of_subset hf)
-  plookupFSHonestProveOfMerged P srs d ω f t s pubBytes ro
-
-private theorem plookupKZGVerify_honest_of_nonPole {P : PairingGroupFamily} {desc : P.G₀.Desc}
-    {tSrs : ℕ} (τ : ZMod (P.G₀.order desc)) {d ω : ℕ}
-    (hω : IsPrimitiveRoot (ω : ZMod (P.G₀.order desc)) (d + 2)) (htSrs : 2 * d + 2 ≤ tSrs)
-    {f : Fin (d + 1) → ZMod (P.G₀.order desc)}
-    {t : Fin (d + 2) → ZMod (P.G₀.order desc)}
-    {s : Fin ((d + 1) + d + 2) → ZMod (P.G₀.order desc)}
-    (hs : plookupLHS f t = plookupRHS s) (β γ v ζ : ZMod (P.G₀.order desc))
-    (hden : ∀ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) β γ k ≠ 0) :
-    let q := P.G₀.order desc
-    let srs := KZGSRS.setup P desc tSrs τ
-    let ωZ : ZMod q := ω
-    let fPoly := plookupInterp d ωZ (Fin.snoc f 0)
-    let tPoly := plookupInterp d ωZ t
-    let h₁Poly := plookupInterp d ωZ (plookupSplitH₁ s)
-    let h₂Poly := plookupInterp d ωZ (plookupSplitH₂ s)
-    let zPoly := plookupInterp d ωZ (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ)
-    let qPoly := plookupQuotPoly d ωZ β γ v fPoly tPoly h₁Poly h₂Poly zPoly
-    plookupKZGVerify srs d ωZ β γ v ζ
-        (plookupKZGCommit srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
-        (plookupKZGEvals ωZ ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
-        (plookupKZGOpen srs ωZ ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly) = true := by
-  have : Fact (Nat.Prime (P.G₀.order desc)) := ⟨P.G₀.prime_order desc⟩
-  let q := P.G₀.order desc
-  let ωZ : ZMod q := ω
-  let fPoly := plookupInterp d ωZ (Fin.snoc f 0)
-  let tPoly := plookupInterp d ωZ t
-  let h₁Poly := plookupInterp d ωZ (plookupSplitH₁ s)
-  let h₂Poly := plookupInterp d ωZ (plookupSplitH₂ s)
-  let zPoly := plookupInterp d ωZ (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ)
-  refine plookupKZG_complete_of_subgroupCheck (P := P) (desc := desc) (tSrs := tSrs) τ d ωZ β γ v ζ
-    ((natDegree_plookupInterp_le _).trans (by omega))
-    ((natDegree_plookupInterp_le _).trans (by omega))
-    ((natDegree_plookupInterp_le _).trans (by omega))
-    ((natDegree_plookupInterp_le _).trans (by omega))
-    ((natDegree_plookupInterp_le _).trans (by omega))
-    ((natDegree_plookupQuotPoly_le β γ v
-      (natDegree_plookupInterp_le _) (natDegree_plookupInterp_le _)
-      (natDegree_plookupInterp_le _) (natDegree_plookupInterp_le _)
-      (natDegree_plookupInterp_le _)).trans htSrs)
-    ?_
-  have hevalEq : plookupEvalLHS f t β γ = plookupEvalRHS s β γ := by
-    rw [← eval₂_plookupLHS, ← eval₂_plookupRHS, hs]
-  refine (plookupSubgroupCheck_iff hω).mpr ⟨?_, ?_, ?_, ?_⟩
-  · simpa [ωZ, zPoly] using (eval_plookupInterp hω _ 0).trans (plookupGrandProd_zero f t _ _ β γ)
-  · intro k
-    simp only [eval_plookupInterp hω, Fin.snoc_castSucc]
-    have hstep := plookupGrandProd_step f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ hden k
-    unfold plookupDen at hstep
-    linear_combination hstep
-  · have h12 : plookupSplitH₁ s (Fin.last (d + 1)) = plookupSplitH₂ s 0 :=
-      congrArg s (by
-        ext
-        simp)
-    simpa [ωZ, h₁Poly, h₂Poly, h12] using
-      (eval_plookupInterp hω (plookupSplitH₁ s) (Fin.last (d + 1))).trans
-        (eval_plookupInterp hω (plookupSplitH₂ s) 0).symm
-  · have hlast := plookupGrandProd_last f t s β γ hevalEq hden
-    simpa [ωZ, zPoly] using (eval_plookupInterp hω _ (Fin.last (d + 1))).trans hlast
-
 /-- **Exact zero-error Fiat–Shamir completeness outside grand-product poles**: for every oracle
 function `ro` whose round-1 challenges `(β, γ)` satisfy `plookupDen ... β γ k ≠ 0` at every step,
 `plookupFSVerify` (and `plookupFSVerifyWord`) accepts the honest proof identically with zero
@@ -648,7 +383,8 @@ theorem plookupFS_complete_of_nonPole {P : PairingGroupFamily} {desc : P.G₀.De
   let v := ro (.v pubBytes commF commH₁ commH₂ commZ)
   let qPoly := plookupQuotPoly d ωZ β γ v fPoly tPoly h₁Poly h₂Poly zPoly
   let ζ := ro (.zeta pubBytes commF commH₁ commH₂ commZ (P.G₀.encode desc (kzgCommit srs qPoly)))
-  have hvs := plookupKZGVerify_honest_of_nonPole (P := P) τ hω htSrs hs β γ v ζ hden
+  have hvs := plookupKZG_complete_of_polyIdentity (P := P) (desc := desc) (tSrs := tSrs)
+    τ hω htSrs hs β γ v ζ hden
   simp only [plookupKZGVerify, Bool.and_eq_true, decide_eq_true_eq] at hvs
   rcases hvs with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩
   have hfs : plookupFSVerify P (tSrs := tSrs) τ d ω t pubBytes
@@ -878,42 +614,32 @@ theorem plookupFS_complete_rom {P : PairingGroupFamily} {desc : P.G₀.Desc} {tS
     Classical.choose_spec (exists_plookup_polyIdentity_of_subset hf)
   rw [plookupFSCompleteGame_eq]
   let u := PMF.uniformOfFintype (ZMod q)
+  let bad : ZMod q × ZMod q → Prop :=
+    fun p => ∃ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) p.1 p.2 k = 0
   have hsum_le :
       (u.bind fun β => u.bind fun γ =>
         plookupFSCompleteStep P (tSrs := tSrs) τ d ω f t s pubBytes β γ).toOuterMeasure {false} ≤
         ∑' p : ZMod q × ZMod q, (PMF.uniformOfFintype (ZMod q × ZMod q)) p *
-          (if ∃ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) p.1 p.2 k = 0
-           then (1 : ℝ≥0∞) else 0) := by
+          (if bad p then (1 : ℝ≥0∞) else 0) := by
     rw [PMF.toOuterMeasure_bind_apply]
-    simp_rw [PMF.toOuterMeasure_bind_apply]
-    rw [tsum_fintype, tsum_fintype, Fintype.sum_prod_type]
+    simp_rw [PMF.toOuterMeasure_bind_apply, tsum_fintype]
+    rw [Fintype.sum_prod_type]
     refine Finset.sum_le_sum fun β _ => ?_
-    rw [tsum_fintype]
-    calc (u β : ℝ≥0∞) * ∑ γ : ZMod q,
-            u γ * (plookupFSCompleteStep P (tSrs := tSrs) τ d ω f t s pubBytes β γ).toOuterMeasure
-              {false}
-        ≤ (u β : ℝ≥0∞) * ∑ γ : ZMod q, u γ *
-            (if ∃ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) β γ k = 0
-             then (1 : ℝ≥0∞) else 0) := by
-          gcongr with γ
-          exact plookupFSCompleteStep_pair_le (P := P) (tSrs := tSrs) τ hω htSrs hs pubBytes β γ
-      _ = ∑ γ : ZMod q, (u β * u γ) *
-            (if ∃ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) β γ k = 0
-             then (1 : ℝ≥0∞) else 0) := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun γ _ => ?_
-          ring
-      _ = _ := by
-          refine Finset.sum_congr rfl fun γ _ => ?_
-          simp only [u, PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul]
-          rw [ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr (by simpa [ZMod.card] using hne.ne)))
-            (Or.inl (ENNReal.natCast_ne_top _))]
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun γ _ => ?_
+    have hstep :=
+      plookupFSCompleteStep_pair_le (P := P) (tSrs := tSrs) τ hω htSrs hs pubBytes β γ
+    have hmul : u β * u γ = (PMF.uniformOfFintype (ZMod q × ZMod q)) (β, γ) := by
+      simp only [u, PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul]
+      exact (ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr (by simpa [ZMod.card] using hne.ne)))
+        (Or.inl (ENNReal.natCast_ne_top _))).symm
+    rw [← mul_assoc, hmul]
+    gcongr
   refine hsum_le.trans ((le_of_eq ?_).trans
     (toOuterMeasure_plookupDen_bad_le (plookupSplitH₁ s) (plookupSplitH₂ s)))
   rw [PMF.toOuterMeasure_apply]
   refine tsum_congr fun p => ?_
-  by_cases hp : ∃ k : Fin (d + 1),
-      plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) p.1 p.2 k = 0 <;> simp [hp, q]
+  by_cases hp : bad p <;> simp [hp, bad, q]
 
 end VerifierAndCompleteness
 

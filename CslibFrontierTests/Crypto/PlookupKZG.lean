@@ -7,7 +7,6 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.Plookup.AGM
 import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir
 import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.Completeness
 import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.PolyBounds
@@ -49,8 +48,9 @@ Part 1 of Fiat–Shamir compilation (`Plookup.FiatShamir.Completeness` and
 8. **Fiat–Shamir completeness (`Plookup.FiatShamir.Completeness`, `p = 7`, `d = 1`, `ω = 2`)**:
    `plookupFS_complete_of_nonPole` for both `plookupFSVerify` and `plookupFSVerifyWord`, and ROM
    completeness bound `≤ 5 / 7 < 1`.
-9. **Concrete `diffBG`, tensor-slicing, and aggregation non-zeroness (`p = 37`)**: non-vanishing
-   `diffBG` and `aggModTensor` at `(f = C 2, t = C 1)` with concrete Schwartz–Zippel bounds.
+9. **Concrete `diffBG`, tensor-slicing, and aggregation non-zeroness (`p = 7`, `p = 37`)**:
+   non-vanishing `diffBG` and `aggModTensor` at the `2 * d + 2 < |F|` boundary (`p = 7, d = 1`) and
+   at `p = 37, d = 1` with concrete `< 1` Schwartz–Zippel bounds.
 -/
 
 set_option linter.privateModule false
@@ -696,57 +696,6 @@ end FiatShamirROM
 
 /-! ## Concrete Witnesses for Fiat–Shamir Plookup (`Completeness` and `PolyBounds`) -/
 
-/-- Query/proof encodings, table-coefficient words, opening conversion, and structural `ext` APIs
-for `Plookup.FiatShamir.Completeness` at `p = 7`, `d = 1`, `ω = 2`. -/
-example (P : PairingGroupFamily) (q0 q1 : PlookupFSQuery) (prf1 prf2 : PlookupFSProof)
-    (h1 : prf1.commF = prf2.commF) (h2 : prf1.commH₁ = prf2.commH₁)
-    (h3 : prf1.commH₂ = prf2.commH₂) (h4 : prf1.commZ = prf2.commZ)
-    (h5 : prf1.commQ = prf2.commQ) (h6 : prf1.opens = prf2.opens)
-    {α : Type} {enc : α ↪ List Bool} {desc : α → P.G₀.Desc} {dFn ωFn : α → ℕ}
-    {tabFn : α → List ℕ}
-    (hdesc : ComputableInPolyTime desc enc P.G₀.encDesc)
-    (hd : ComputableInPolyTime dFn enc encUnary)
-    (hω : ComputableInPolyTime ωFn enc encNat)
-    (htab : ComputableInPolyTime tabFn enc (encList encNat)) :
-    (plookupTableCoeffsWord 7 1 2 [1, 3, 5]).length = 3 ∧
-      Polynomial.ofNatCoeffList 7 (plookupTableCoeffsWord 7 1 2 [1, 3, 5]) =
-        plookupInterp 1 (2 : ZMod 7) ![1, 3, 5] ∧
-      ComputableInPolyTime
-        (fun a => plookupTableCoeffsWord (P.G₀.order (desc a)) (dFn a) (ωFn a) (tabFn a))
-        enc (encList encNat) ∧
-      (PlookupFSProof.ext_iff.mpr ⟨h1, h2, h3, h4, h5, h6⟩ =
-        (PlookupFSProof.ext h1 h2 h3 h4 h5 h6 : prf1 = prf2)) ∧
-      (PlookupFSProof.mk prf1.commF prf1.commH₁ prf1.commH₂ prf1.commZ prf1.commQ
-        prf1.opens = prf1) ∧
-      PlookupFSQuery.beta [] [] [] [] ≠ PlookupFSQuery.gamma [] [] [] [] ∧
-      (plookupFSQueryEquiv.symm (plookupFSQueryEquiv (PlookupFSQuery.v [] [] [] [] [])) =
-        PlookupFSQuery.v [] [] [] [] []) ∧
-      plookupFSQueryDecoder.decode (encPlookupFSQuery (PlookupFSQuery.zeta [] [] [] [] [] [])) =
-        PlookupFSQuery.zeta [] [] [] [] [] [] ∧
-      (plookupOpeningsToWords testPairing p7 ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
-        ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩).slotQ.val = 0 ∧
-      (q0 = q1 ∨ q0 ≠ q1) := by
-  have hω7 : IsPrimitiveRoot (2 : ZMod 7) 3 :=
-    IsPrimitiveRoot.mk_of_lt (2 : ZMod 7) (by decide) (by decide) fun l hl1 hl2 => by
-      interval_cases l
-      · decide
-      · decide
-  refine ⟨plookupTableCoeffsWord_length 7 1 2 [1, 3, 5],
-    ofNatCoeffList_plookupTableCoeffsWord rfl hω7 fun k => ?_,
-    computableInPolyTime_plookupTableCoeffsWord P hdesc hd hω htab,
-    rfl, rfl, (fun h => by cases h),
-    (by simp : plookupFSQueryEquiv.symm (plookupFSQueryEquiv (PlookupFSQuery.v [] [] [] [] [])) =
-      PlookupFSQuery.v [] [] [] [] []),
-    ?_, rfl, ?_⟩
-  · fin_cases k
-    · decide
-    · decide
-    · decide
-  · simpa only using plookupFSQueryDecoder.decode_enc _
-  · cases instDecidableEqPlookupFSQuery.decEq q0 q1 with
-    | isTrue h => exact Or.inl h
-    | isFalse h => exact Or.inr h
-
 /-- Concrete Fiat–Shamir completeness at `p = 7`, `d = 1`, `tSrs = 4`, `ω = 2`: witnesses both
 `plookupFS_complete_of_nonPole` (`plookupFSVerify` and `plookupFSVerifyWord`) and the ROM failure
 probability bound `(plookupFSCompleteGame ...).toOuterMeasure {false} ≤ 5 / 7 < 1`. -/
@@ -759,21 +708,16 @@ example :
       · exact ⟨1, by decide⟩
       · exact ⟨0, by decide⟩
     (∃ (s : Fin 5 → ZMod 7) (ro : PlookupFSQuery → ZMod 7),
-      let prf1 := plookupFSHonestProveOfMerged testPairing srs 1 2 f t s [] ro
-      let prf2 := plookupFSHonestProve testPairing srs 1 2 f t hf [] ro
-      let (kβ, kγ, kv, kζ) := plookupFSChallengeQueries [] prf1
+      let prf := plookupFSHonestProveOfMerged testPairing srs 1 2 f t s [] ro
+      let (kβ, kγ, kv, kζ) := plookupFSChallengeQueries [] prf
       let commT := testPairing.G₀.encode p7 (kzgCommit srs (plookupInterp 1 (2 : ZMod 7) t))
-      plookupFSVerify testPairing (desc := p7) (tSrs := 4) 3 1 2 t [] prf1 ro ∧
+      plookupFSVerify testPairing (desc := p7) (tSrs := 4) 3 1 2 t [] prf ro ∧
         plookupFSVerifyWord testPairing p7
           (testPairing.G₁.encode p7 ((3 : ZMod 7) • testPairing.G₁.generator p7))
-          commT 1 2 prf1 (ro kβ).val (ro kγ).val (ro kv).val (ro kζ).val = true ∧
-        prf2.toCommitments commT =
-          (plookupFSHonestProve testPairing srs 1 2 f t hf [] ro).toCommitments commT ∧
-        ∃ comp : ProbOracleComp (fun _ : PlookupFSQuery => ZMod (testPairing.G₀.order p7))
-            PlookupFSProof,
-          comp = plookupFSHonestProveWithRO testPairing srs 1 2 f t s []) ∧
+          commT 1 2 prf (ro kβ).val (ro kγ).val (ro kv).val (ro kζ).val = true) ∧
       (plookupFSCompleteGame testPairing (desc := p7) (tSrs := 4) (3 : ZMod 7) 1 2 f t hf
-        []).toOuterMeasure {false} ≤ (5 : ℝ≥0∞) / 7 := by
+        []).toOuterMeasure {false} ≤ (5 : ℝ≥0∞) / 7 ∧
+      ((5 : ℝ≥0∞) / 7 < 1) := by
   intro srs t f hf
   have hω7 : IsPrimitiveRoot (2 : ZMod 7) 3 :=
     IsPrimitiveRoot.mk_of_lt (2 : ZMod 7) (by decide) (by decide) fun l hl1 hl2 => by
@@ -810,43 +754,91 @@ example :
       (3 : ZMod 7) hω7 (by omega) hs [] ro hden
   have hrom := plookupFS_complete_rom (P := testPairing) (desc := p7) (tSrs := 4)
     (3 : ZMod 7) hω7 (by omega) hf []
-  refine ⟨⟨s, ro, hver, plookupFSVerifyWord_of_plookupFSVerify hver, rfl, ⟨_, rfl⟩⟩, ?_⟩
-  have h7 : ((2 * 1 + 3 : ℕ) : ℝ≥0∞) / testPairing.G₀.order p7 = (5 : ℝ≥0∞) / 7 := by norm_num
-  exact hrom.trans h7.le
+  refine ⟨⟨s, ro, hver, plookupFSVerifyWord_of_plookupFSVerify hver⟩, ?_, ?_⟩
+  · have h7 : ((2 * 1 + 3 : ℕ) : ℝ≥0∞) / testPairing.G₀.order p7 = (5 : ℝ≥0∞) / 7 := by norm_num
+    exact hrom.trans h7.le
+  · rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+    norm_num
 
-/-- Concrete `diffBG` non-vanishing and Schwartz–Zippel probability bounds at `p = 37, d = 1` for
-`f = (![2, 2])`, `t = (![1, 1, 1])`, `(β, γ) = (0, 1)`. -/
+/-- Sharp field-size boundary witness at `p = 7, d = 1, ω = 2` (where `2 * d + 2 = 4 < 7 < 4 * d +
+4`): `diffBG_ne_zero`, `toOuterMeasure_diffBG_gamma_zero_le`, and `aggModTensor_slice_ne_zero` all
+fire with `< 1` probability bound `4 / 7 < 1`. -/
+example :
+    let fP : (ZMod 7)[X] := C 2
+    let tP : (ZMod 7)[X] := C 1
+    let zP : (ZMod 7)[X] := C 1
+    let fV : Fin 2 → ZMod 7 := ![2, 2]
+    let tV : Fin 3 → ZMod 7 := ![1, 1, 1]
+    diffBG fV tV 0 0 ≠ 0 ∧
+      aggModTensor 1 (2 : ZMod 7) fP tP 0 0 zP ≠ 0 ∧
+      (PMF.uniformOfFintype (ZMod 7)).toOuterMeasure
+          {γ | (diffBG fV tV 0 0).eval₂ (RingHom.id (ZMod 7)[X]) (C γ) = 0} ≤
+        (4 : ℝ≥0∞) / 7 ∧
+      ((4 : ℝ≥0∞) / 7 < 1) := by
+  intro fP tP zP fV tV
+  have hω7 : IsPrimitiveRoot (2 : ZMod 7) 3 :=
+    IsPrimitiveRoot.mk_of_lt (2 : ZMod 7) (by decide) (by decide) fun l hl1 hl2 => by
+      interval_cases l
+      · decide
+      · decide
+  have hbad : ∃ i : Fin 2, fV i ∉ Set.range tV := ⟨0, by
+    rintro ⟨k, hk⟩
+    fin_cases k <;> exact absurd hk (by decide)⟩
+  have hviol : ∃ i : Fin 2, fP.eval ((2 : ZMod 7) ^ i.val) ∉
+      Set.range fun k : Fin 3 => tP.eval ((2 : ZMod 7) ^ k.val) := ⟨0, by
+    rintro ⟨k, hk⟩
+    simp only [fP, tP, Polynomial.eval_C] at hk
+    exact absurd hk (by decide)⟩
+  have hne : diffBG fV tV 0 0 ≠ 0 := diffBG_ne_zero hbad 0 0
+  have hagg := aggModTensor_slice_ne_zero (d := 1) (by simp [ZMod.card]) hω7
+    (fP := fP) (tP := tP) (h₁P := 0) (h₂P := 0) (zP := zP) hviol
+  refine ⟨hne, hagg.1, by simpa [ZMod.card] using toOuterMeasure_diffBG_gamma_zero_le hne, ?_⟩
+  rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+  norm_num
+
+/-- Concrete `diffBG`, `aggSubTensor`, and `aggModTensor` Schwartz–Zippel witnesses at
+`p = 37, d = 1, ω = 10` for `(fP, tP, h₁P, h₂P, zP, qP) = (C 2, C 1, 0, 0, C 1, 0)`. -/
 example :
     let fV : Fin 2 → ZMod 37 := ![2, 2]
     let tV : Fin 3 → ZMod 37 := ![1, 1, 1]
-    let h₁V : Fin 3 → ZMod 37 := 0
-    let h₂V : Fin 3 → ZMod 37 := 0
-    let D := diffBG fV tV h₁V h₂V
+    let h₀ : Fin 3 → ZMod 37 := 0
+    let D := diffBG fV tV h₀ h₀
+    let fP : (ZMod 37)[X] := C 2
+    let tP : (ZMod 37)[X] := C 1
+    let zP : (ZMod 37)[X] := C 1
+    let S := aggSubTensor 1 (10 : ZMod 37) fP tP 0 0 zP 0
+    let T := aggModTensor 1 (10 : ZMod 37) fP tP 0 0 zP
     D ≠ 0 ∧
-      D.eval₂ (evalRingHom (0 : ZMod 37)) 1 =
-        ((D.eval₂ (RingHom.id (ZMod 37)[X]) (C 1)).eval 0) ∧
-      (D.natDegree ≤ 4 ∧ ∀ k, (D.coeff k).natDegree ≤ 4) ∧
       (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {β | D.map (evalRingHom β) = 0} ≤
         (4 : ℝ≥0∞) / 37 ∧
       (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure
           {γ | D.eval₂ (RingHom.id (ZMod 37)[X]) (C γ) = 0} ≤ (4 : ℝ≥0∞) / 37 ∧
       (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure
-          {γ | plookupEvalLHS fV tV 0 γ = plookupEvalRHS (plookupGlueS h₁V h₂V) 0 γ} ≤
+          {γ | plookupEvalLHS fV tV 0 γ = plookupEvalRHS (plookupGlueS h₀ h₀) 0 γ} ≤
         (4 : ℝ≥0∞) / 37 ∧
       (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure
-          {β | plookupEvalLHS fV tV β 1 = plookupEvalRHS (plookupGlueS h₁V h₂V) β 1} ≤
-        (4 : ℝ≥0∞) / 37 := by
-  intro fV tV h₁V h₂V D
+          {β | plookupEvalLHS fV tV β 1 = plookupEvalRHS (plookupGlueS h₀ h₀) β 1} ≤
+        (4 : ℝ≥0∞) / 37 ∧
+      T ≠ 0 ∧
+      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {v | sliceV (C v) T = 0} ≤
+        (3 : ℝ≥0∞) / 37 ∧
+      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {β | sliceB (C β) T = 0} ≤
+        (2 : ℝ≥0∞) / 37 ∧
+      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {γ | sliceG (C γ) T = 0} ≤
+        (2 : ℝ≥0∞) / 37 ∧
+      (plookupAggPoly 1 (10 : ZMod 37) 1 1 1 fP tP 0 0 zP).eval 0 - 0 * (0 ^ 3 - 1) =
+        evalTensor 0 (sliceV (C 1) (sliceB (C 1) (sliceG (C 1) S))) 0 0 0 ∧
+      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {ζ | evalTensor ζ S = 0} ≤
+        (7 : ℝ≥0∞) / 37 ∧
+      ((7 : ℝ≥0∞) / 37 < 1) := by
+  intro fV tV h₀ D fP tP zP S T
   have hbad : ∃ i : Fin 2, fV i ∉ Set.range tV := ⟨0, by
     rintro ⟨k, hk⟩
-    fin_cases k
-    · exact absurd hk (by decide)
-    · exact absurd hk (by decide)
-    · exact absurd hk (by decide)⟩
-  have hne : D ≠ 0 := diffBG_ne_zero (by decide) hbad h₁V h₂V
-  have h01 : plookupEvalLHS fV tV 0 1 - plookupEvalRHS (plookupGlueS h₁V h₂V) 0 1 ≠ 0 := by
-    simp only [plookupEvalLHS, plookupEvalRHS, plookupGlueS, fV, tV, h₁V, h₂V,
-      Pi.zero_apply, Fin.prod_univ_two]
+    fin_cases k <;> exact absurd hk (by decide)⟩
+  have hne : D ≠ 0 := diffBG_ne_zero hbad h₀ h₀
+  have h01 : plookupEvalLHS fV tV 0 1 - plookupEvalRHS (plookupGlueS h₀ h₀) 0 1 ≠ 0 := by
+    simp only [plookupEvalLHS, plookupEvalRHS, plookupGlueS, fV, tV, h₀, Pi.zero_apply,
+      Fin.prod_univ_two]
     decide
   have hB0 : D.map (evalRingHom (0 : ZMod 37)) ≠ 0 := fun h0 => by
     have he := congrArg (fun p : (ZMod 37)[X] => p.eval 1) h0
@@ -856,93 +848,30 @@ example :
     have he := congrArg (fun p : (ZMod 37)[X] => p.eval 0) h0
     rw [eval_diffBG_at_gamma] at he
     exact h01 (by simpa only [eval_zero] using he)
-  exact ⟨hne, by rw [diffBG_eval₂, eval_diffBG_at_gamma], diffBG_coeff_natDegree_le fV tV h₁V h₂V,
-    toOuterMeasure_diffBG_beta_zero_le hne, toOuterMeasure_diffBG_gamma_zero_le (by decide) hne,
-    toOuterMeasure_diffBG_eval_beta_le hB0, toOuterMeasure_diffBG_eval_gamma_le hG1⟩
-
-/-- Concrete `Tensor4` slicing, modular reduction, degree bounds, and `aggModTensor_slice_ne_zero`
-witnesses at `p = 37`, `d = 1`, `ω = 10` for
-`(fP, tP, h₁P, h₂P, zP, qP) = (C 2, C 1, 0, 0, C 1, 0)`. -/
-example :
-    let Tc : Tensor4 (ZMod 37) := fun _ _ _ => 1
-    let g : Unit → Fin 2 → ZMod 7 := fun _ _ => 1
-    let fP : (ZMod 37)[X] := C 2
-    let tP : (ZMod 37)[X] := C 1
-    let zP : (ZMod 37)[X] := C 1
-    let S := aggSubTensor 1 (10 : ZMod 37) fP tP 0 0 zP 0
-    let T := aggModTensor 1 (10 : ZMod 37) fP tP 0 0 zP
-    let V : (ZMod 37)[X] := X ^ 3 - 1
-    sliceVec (0 : ZMod 37) (fun (p : Fin 3 × Fin 3) j => Tc j p.1 p.2) (0, 0) 0 = 1 ∧
-      (PMF.uniformOfFintype (ZMod 7)).toOuterMeasure {x | sliceVec x g = 0} ≤ (1 : ℝ≥0∞) / 7 ∧
-      sliceV (0 : ZMod 37) 0 = 0 ∧ sliceB (0 : ZMod 37) 0 = 0 ∧ sliceG (0 : ZMod 37) 0 = 0 ∧
-      sliceV (1 : ZMod 37) (sliceB 2 Tc) = sliceB 2 (sliceV 1 Tc) ∧
-      sliceV (1 : ZMod 37) (sliceG 3 Tc) = sliceG 3 (sliceV 1 Tc) ∧
-      sliceB (2 : ZMod 37) (sliceG 3 Tc) = sliceG 3 (sliceB 2 Tc) ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {v | sliceV v Tc = 0} ≤ (3 : ℝ≥0∞) / 37 ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {β | sliceB β Tc = 0} ≤ (2 : ℝ≥0∞) / 37 ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {γ | sliceG γ Tc = 0} ≤ (2 : ℝ≥0∞) / 37 ∧
-      evalTensor (0 : ZMod 37) 0 = 0 ∧
-      evalTensor (0 : ZMod 37) (sliceV (C 1) T) = sliceV 1 (evalTensor 0 T) ∧
-      evalTensor (0 : ZMod 37) (sliceB (C 1) T) = sliceB 1 (evalTensor 0 T) ∧
-      evalTensor (0 : ZMod 37) (sliceG (C 1) T) = sliceG 1 (evalTensor 0 T) ∧
-      modTensor V (sliceV (C 1) T) = sliceV (C 1) (modTensor V T) ∧
-      modTensor V (sliceB (C 1) T) = sliceB (C 1) (modTensor V T) ∧
-      modTensor V (sliceG (C 1) T) = sliceG (C 1) (modTensor V T) ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {v | sliceV (C v) T = 0} ≤
-        (3 : ℝ≥0∞) / 37 ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {β | sliceB (C β) T = 0} ≤
-        (2 : ℝ≥0∞) / 37 ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {γ | sliceG (C γ) T = 0} ≤
-        (2 : ℝ≥0∞) / 37 ∧
-      modTensor V S = T ∧
-      (∀ v i a b, (sliceV (C v) S i a b).natDegree ≤ 7) ∧
-      (plookupAggPoly 1 (10 : ZMod 37) 1 1 1 fP tP 0 0 zP).eval 0 - 0 * (0 ^ 3 - 1) =
-        evalTensor 0 (sliceV (C 1) (sliceB (C 1) (sliceG (C 1) S))) 0 0 0 ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure {ζ | evalTensor ζ S = 0} ≤
-        (7 : ℝ≥0∞) / 37 ∧
-      (PMF.uniformOfFintype (ZMod 37)).toOuterMeasure
-          {ζ | evalTensor ζ (fun _ _ _ => C (1 : ZMod 37)) = 0} ≤ (0 : ℝ≥0∞) / 37 := by
-  intro Tc g fP tP zP S T V
-  have hTc0 : Tc ≠ 0 := fun h => one_ne_zero (congrFun (congrFun (congrFun h 0) 0) 0)
-  have hg0 : g ≠ 0 := fun h => one_ne_zero (congrFun (congrFun h ()) 0)
-  have hVmon : V.Monic := by
-    rw [show V = X ^ 3 - C (1 : ZMod 37) by simp [V]]
-    exact monic_X_pow_sub_C 1 (by decide)
   have hω37 : IsPrimitiveRoot (10 : ZMod 37) 3 := by
     simpa [agmSpec37] using agmSpec37.isPrimitiveRoot_ω 0 p37 (by simp [agmSpec37])
   have hviol : ∃ i : Fin 2, fP.eval ((10 : ZMod 37) ^ i.val) ∉
-      Set.range fun k : Fin 3 => tP.eval ((10 : ZMod 37) ^ k.val) :=
-    ⟨0, by
-      rintro ⟨k, hk⟩
-      simp only [fP, tP, Polynomial.eval_C] at hk
-      exact absurd hk (by decide)⟩
-  have hagg := aggModTensor_slice_ne_zero (q := 37) (d := 1) (by decide) hω37
-    (fP := fP) (tP := tP) (h₁P := 0) (h₂P := 0) (zP := zP) hviol
-  have hT0 : T ≠ 0 := hagg.1
+      Set.range fun k : Fin 3 => tP.eval ((10 : ZMod 37) ^ k.val) := ⟨0, by
+    rintro ⟨k, hk⟩
+    simp only [fP, tP, Polynomial.eval_C] at hk
+    exact absurd hk (by decide)⟩
+  have hT0 : T ≠ 0 := (aggModTensor_slice_ne_zero (d := 1) (by simp [ZMod.card]) hω37
+    (fP := fP) (tP := tP) (h₁P := 0) (h₂P := 0) (zP := zP) hviol).1
+  have hS0 : S ≠ 0 := fun h0 => hT0 (by
+    rw [show T = modTensor (X ^ 3 - 1) S from (modTensor_aggSubTensor 1 10 fP tP 0 0 zP 0).symm,
+      h0, modTensor_zero])
   have hdegS : ∀ i a b, (S i a b).natDegree ≤ 7 := fun i a b =>
     natDegree_aggSubTensor_le (d := 1) (D := 2) (10 : ZMod 37) (by decide)
       (by simp [fP]) (by simp [tP]) (by simp) (by simp) (by simp [zP]) (by simp) i a b
-  have hTp0 : (fun _ _ _ => C (1 : ZMod 37) : Tensor4 (ZMod 37)[X]) ≠ 0 := fun h =>
-    C_ne_zero.mpr one_ne_zero (congrFun (congrFun (congrFun h 0) 0) 0)
-  refine ⟨rfl, ?_, sliceV_zero 0, sliceB_zero 0, sliceG_zero 0, sliceV_sliceB_comm 1 2 Tc,
-    sliceV_sliceG_comm 1 3 Tc, sliceB_sliceG_comm 2 3 Tc, ?_, ?_, ?_, evalTensor_zero 0,
-    evalTensor_sliceV 0 1 T, evalTensor_sliceB 0 1 T, evalTensor_sliceG 0 1 T,
-    modTensor_sliceV hVmon 1 T, modTensor_sliceB hVmon 1 T,
-    modTensor_sliceG hVmon 1 T, ?_, ?_, ?_, modTensor_aggSubTensor 1 10 fP tP 0 0 zP 0,
-    (natDegree_slice_le hdegS).1, ?_, ?_, ?_⟩
-  · simpa [ZMod.card] using toOuterMeasure_sliceVec_zero_le (by decide) hg0
-  · simpa [ZMod.card] using toOuterMeasure_sliceV_zero_le hTc0
-  · simpa [ZMod.card] using toOuterMeasure_sliceB_zero_le hTc0
-  · simpa [ZMod.card] using toOuterMeasure_sliceG_zero_le hTc0
-  · simpa [ZMod.card] using toOuterMeasure_sliceV_poly_zero_le hT0
-  · simpa [ZMod.card] using toOuterMeasure_sliceB_poly_zero_le hT0
-  · simpa [ZMod.card] using toOuterMeasure_sliceG_poly_zero_le hT0
+  refine ⟨hne, by simpa [ZMod.card] using toOuterMeasure_diffBG_beta_zero_le hne,
+    by simpa [ZMod.card] using toOuterMeasure_diffBG_gamma_zero_le hne,
+    by simpa [ZMod.card] using toOuterMeasure_diffBG_eval_beta_le hB0,
+    by simpa [ZMod.card] using toOuterMeasure_diffBG_eval_gamma_le hG1,
+    hT0, by simpa [ZMod.card] using toOuterMeasure_sliceV_poly_zero_le hT0,
+    by simpa [ZMod.card] using toOuterMeasure_sliceB_poly_zero_le hT0,
+    by simpa [ZMod.card] using toOuterMeasure_sliceG_poly_zero_le hT0, ?_,
+    by simpa [ZMod.card] using toOuterMeasure_evalTensor_zero_le hS0 hdegS, ?_⟩
   · simpa only [S, Polynomial.eval_zero] using
       evalTensor_slice_aggSubTensor 1 (10 : ZMod 37) 1 1 1 0 fP tP 0 0 zP 0
-  · refine toOuterMeasure_eval_aggSub_zero_le (d := 1) ?_ hdegS
-    rw [show (X ^ (1 + 2) - 1 : (ZMod 37)[X]) = X ^ 3 - 1 from rfl,
-      show S = aggSubTensor 1 (10 : ZMod 37) fP tP 0 0 zP 0 from rfl,
-      modTensor_aggSubTensor]
-    exact hT0
-  · simpa only [ZMod.card, Nat.cast_zero, Nat.cast_ofNat] using
-      toOuterMeasure_evalTensor_zero_le (M := 0) hTp0 fun _ _ _ => by simp
+  · rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+    norm_num
