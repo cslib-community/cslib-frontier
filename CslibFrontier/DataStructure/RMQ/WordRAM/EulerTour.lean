@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Linear-Time Word-RAM Euler Tour on CSR Rooted Trees
@@ -212,7 +211,7 @@ private structure EulerDFSInv {n : ℕ} (T : RootedTree n) (offBase childBase et
   hstk_wf : ∀ j (hj : j < stk.length),
     EulerFrameWF T etBase (stk.length - 1 - j) (stk[j]'hj) z.mem
   hstk_link : ∀ j (hj : j + 1 < stk.length),
-    EulerFrameLink T (stk[j]'(by omega)) (stk[j + 1]'hj)
+    EulerFrameLink T (stk[j]'(by rmq_nat)) (stk[j + 1]'hj)
   htour_eq : T.eulerTour.take (z.regs w1) ++
       T.eulerRem (stk.map fun f => (f.1, (T.children f.1).drop f.2)) = T.eulerTour
   htour_mem : ∀ i (hi : i < z.regs w1),
@@ -237,11 +236,11 @@ private theorem eulerTour_next_step {n : ℕ} (T : RootedTree n) {t : ℕ} {x : 
       T.eulerTour.take (t + 1) = T.eulerTour.take t ++ [x] := by
   have htake_len : (T.eulerTour.take t).length = t := by
     rw [List.length_take, T.length_eulerTour]
-    omega
+    exact Nat.min_eq_left ht_le
   have ht_lt : t < 2 * n - 1 := by
     have hlen := congrArg List.length heq
     rw [List.length_append, htake_len, List.length_cons, T.length_eulerTour] at hlen
-    omega
+    rmq_nat
   have htour_t : T.eulerTour[t]'(T.length_eulerTour.symm ▸ ht_lt) = x := by
     have h1 := congrArg (fun l => l[t]?) heq
     rw [List.getElem?_append_right (by rw [htake_len]), htake_len, Nat.sub_self,
@@ -263,7 +262,7 @@ private theorem eulerDFS_tour_mem_step {n etBase t : ℕ} (T : RootedTree n) {x 
     (hprev_v : ∀ i < t, m' (etBase + 2 * n + i) = m (etBase + 2 * n + i))
     (hprev_d : ∀ i < t, m' (etBase + 4 * n - 1 + i) = m (etBase + 4 * n - 1 + i)) :
     ∀ i (hi : i < t + 1),
-      m' (etBase + 2 * n + i) = (T.eulerTour[i]'(T.length_eulerTour.symm ▸ by omega)).val ∧
+      m' (etBase + 2 * n + i) = (T.eulerTour[i]'(T.length_eulerTour.symm ▸ by rmq_nat)).val ∧
       m' (etBase + 4 * n - 1 + i) = T.eulerDepth i := by
   intro i hi
   by_cases hit : i = t
@@ -272,13 +271,13 @@ private theorem eulerDFS_tour_mem_step {n etBase t : ℕ} (T : RootedTree n) {x 
     unfold RootedTree.eulerDepth
     rw [List.getElem?_eq_getElem (T.length_eulerTour.symm ▸ ht_lt), htour_t]
     exact ht_d
-  · have hilt : i < t := by omega
+  · have hilt : i < t := by rmq_nat
     exact ⟨(hprev_v i hilt).trans (hold i hilt).1, (hprev_d i hilt).trans (hold i hilt).2⟩
 
 /-- Every deeper frame on a linked DFS stack is a descendant of every shallower frame. -/
 private theorem eulerDFS_isAncestor_of_link {n : ℕ} (T : RootedTree n) {stk : List (Fin n × ℕ)}
     (hstk_link : ∀ j (hj : j + 1 < stk.length),
-      EulerFrameLink T (stk[j]'(by omega)) (stk[j + 1]'hj)) :
+      EulerFrameLink T (stk[j]'(by rmq_nat)) (stk[j + 1]'hj)) :
     ∀ {a b : ℕ} (ha : a < stk.length) (hb : b < stk.length), a ≤ b →
       T.IsAncestor (stk[b]'hb).1 (stk[a]'ha).1 := by
   suffices ∀ d {a b : ℕ} (ha : a < stk.length) (hb : b < stk.length), b - a ≤ d → a ≤ b →
@@ -288,29 +287,29 @@ private theorem eulerDFS_isAncestor_of_link {n : ℕ} (T : RootedTree n) {stk : 
   induction d with
   | zero =>
     intro a b ha hb hdiff hab
-    have hba : b = a := by omega
+    have hba : b = a := by rmq_nat
     subst hba
     exact T.isAncestor_refl _
   | succ d ih =>
     intro a b ha hb hdiff hab
     rcases eq_or_lt_of_le hab with rfl | hlt
     · exact T.isAncestor_refl _
-    · have hb1 : b - 1 < stk.length := by omega
-      have hlink := hstk_link (b - 1) (by omega)
+    · have hb1 : b - 1 < stk.length := by rmq_nat
+      have hlink := hstk_link (b - 1) (by rmq_nat)
       have hpar := hlink.parent_eq
-      have hbeq : b - 1 + 1 = b := by omega
+      have hbeq : b - 1 + 1 = b := by rmq_nat
       simp only [hbeq] at hpar
       exact T.isAncestor_trans
         ((T.isAncestor_iff_eq_or_parent _ _).mpr
           (Or.inr ⟨hlink.ne_root, hpar ▸ T.isAncestor_refl _⟩))
-        (ih ha hb1 (by omega) (by omega))
+        (ih ha hb1 (by rmq_nat) (by rmq_nat))
 
 /-- Shared unvisited-frame disjointness lemma: on a linked DFS stack, any unvisited child `c'` of
 `stk[k + 1]` is disjoint from every descendant `v` of `stk[a]` (`a ≤ k`). -/
 private theorem eulerDFS_not_isAncestor_of_unvis_frame {n : ℕ} (T : RootedTree n)
     {stk : List (Fin n × ℕ)}
     (hstk_link : ∀ j (hj : j + 1 < stk.length),
-      EulerFrameLink T (stk[j]'(by omega)) (stk[j + 1]'hj))
+      EulerFrameLink T (stk[j]'(by rmq_nat)) (stk[j + 1]'hj))
     {a k : ℕ} (ha : a < stk.length) (hk : k + 1 < stk.length) (hak : a ≤ k)
     {c' v : Fin n} (hc' : c' ∈ (T.children (stk[k + 1]'hk).1).drop (stk[k + 1]'hk).2)
     (hv : T.IsAncestor (stk[a]'ha).1 v) :
@@ -318,9 +317,9 @@ private theorem eulerDFS_not_isAncestor_of_unvis_frame {n : ℕ} (T : RootedTree
   have hlink := hstk_link k hk
   have hnod := T.children_nodup (stk[k + 1]'hk).1
   rw [← List.take_append_drop (stk[k + 1]'hk).2 (T.children _), List.nodup_append] at hnod
-  have hne : c' ≠ (stk[k]'(by omega)).1 := fun he =>
+  have hne : c' ≠ (stk[k]'(by rmq_nat)).1 := fun he =>
     hnod.2.2 _ hlink.mem_take _ (he ▸ hc') rfl
-  have hanc_k := T.isAncestor_trans (eulerDFS_isAncestor_of_link T hstk_link ha (by omega) hak) hv
+  have hanc_k := T.isAncestor_trans (eulerDFS_isAncestor_of_link T hstk_link ha (by rmq_nat) hak) hv
   exact fun hanc => T.disjoint_descendants_of_ne_children (List.mem_of_mem_drop hc')
     (List.mem_of_mem_take hlink.mem_take) hne hanc hanc_k
 
@@ -358,21 +357,25 @@ private theorem eulerTourDescendCode_exec {w offBase childBase etBase n sp t edg
       EulerDescendMem etBase n sp t edgeVal cVal offCVal z1.mem z'.mem := by
   have h1 : Function.update z1.mem (etBase + n + (sp - 1)) (edgeVal + 1)
       (childBase + edgeVal) = cVal := by
-    rw [Function.update_of_ne (by omega), hmem_ch]
+    rw [Function.update_of_ne (by rmq_nat), hmem_ch]
   have h2 : Function.update (Function.update z1.mem (etBase + n + (sp - 1)) (edgeVal + 1))
       (etBase + sp) cVal (offBase + cVal) = offCVal := by
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), hmem_offc]
-  wram_exec * [eulerTourDescendCode, hr.h1, hr.hoff, hr.hch, hr.hsn, hr.hse, hr.htb, hr.hdb,
-    hr.hfb, hw0, hw1, hw2, hw5, hw6, h1, h2]
+    rw [Function.update_of_ne (by rmq_nat), Function.update_of_ne (by rmq_nat), hmem_offc]
+  wram_exec * (disch := rmq_disch) [eulerTourDescendCode, hr.h1, hr.hoff, hr.hch, hr.hsn, hr.hse,
+    hr.htb, hr.hdb, hr.hfb, hw0, hw1, hw2, hw5, hw6, h1, h2]
   refine ⟨fun r hr18 => by
       simp (discharger := decide) only [Data.write_regs, regs_set_of_lt18 hr18],
-    by wram_simp, by wram_simp, by
+    by wram_simp, by wram_simp,
+    by
       wram_simp
-      omega,
-    ⟨by update_simp, by update_simp, by update_simp, by update_simp, by
-        update_simp
-        omega,
-      by update_simp, fun a h1 h2 h3 h4 h5 h6 => by update_simp⟩⟩
+      rmq_nat,
+    ⟨by wram_simp (disch := rmq_disch), by wram_simp (disch := rmq_disch),
+      by wram_simp (disch := rmq_disch), by wram_simp (disch := rmq_disch),
+      by
+        wram_simp (disch := rmq_disch)
+        rmq_nat,
+      by wram_simp (disch := rmq_disch),
+      fun a h1 h2 h3 h4 h5 h6 => by wram_simp (disch := rmq_disch) [h1, h2, h3, h4, h5, h6]⟩⟩
 
 /-- Pure invariant preservation lemma for `hunvis` across one DFS descend step. -/
 private theorem eulerDFS_hunvis_descend {n : ℕ} (T : RootedTree n)
@@ -380,7 +383,7 @@ private theorem eulerDFS_hunvis_descend {n : ℕ} (T : RootedTree n)
     (hidx_lt : idx < (T.children u).length) (ht_lt : t < 2 * n - 1)
     (htour_t : T.eulerTour[t]'(T.length_eulerTour.symm ▸ ht_lt) = (T.children u)[idx]'hidx_lt)
     (hstk_link : ∀ j (hj : j + 1 < ((u, idx) :: rest).length),
-      EulerFrameLink T (((u, idx) :: rest)[j]'(by omega)) (((u, idx) :: rest)[j + 1]'hj))
+      EulerFrameLink T (((u, idx) :: rest)[j]'(by rmq_nat)) (((u, idx) :: rest)[j + 1]'hj))
     (hunvis : ∀ j (hj : j < ((u, idx) :: rest).length),
       ∀ c ∈ (T.children (((u, idx) :: rest)[j]'hj).1).drop (((u, idx) :: rest)[j]'hj).2,
       ∀ i (hi : i < t),
@@ -389,7 +392,7 @@ private theorem eulerDFS_hunvis_descend {n : ℕ} (T : RootedTree n)
       ∀ c' ∈ (T.children ((((T.children u)[idx]'hidx_lt, 0) :: (u, idx + 1) :: rest)[j]'hj).1).drop
           ((((T.children u)[idx]'hidx_lt, 0) :: (u, idx + 1) :: rest)[j]'hj).2,
       ∀ i (hi : i < t + 1),
-        ¬T.IsAncestor c' (T.eulerTour[i]'(T.length_eulerTour.symm ▸ by omega)) := by
+        ¬T.IsAncestor c' (T.eulerTour[i]'(T.length_eulerTour.symm ▸ by rmq_nat)) := by
   set stk : List (Fin n × ℕ) := (u, idx) :: rest
   set c := (T.children u)[idx]'hidx_lt
   set stk' : List (Fin n × ℕ) := (c, 0) :: (u, idx + 1) :: rest
@@ -405,7 +408,7 @@ private theorem eulerDFS_hunvis_descend {n : ℕ} (T : RootedTree n)
       have hdc' := T.depth_of_mem_children hc'
       intro hanc
       have := hanc.depth_le
-      omega
+      rmq_nat
     · simp only [stk', List.getElem_cons_succ, List.getElem_cons_zero] at hc'
       have hnod_drop : (c :: (T.children u).drop (idx + 1)).Nodup := by
         rw [← hdrop_eq]
@@ -415,11 +418,11 @@ private theorem eulerDFS_hunvis_descend {n : ℕ} (T : RootedTree n)
         hne_cc' hanc (T.isAncestor_refl c)
     · have hj_old : j + 1 < stk.length := by
         simp only [stk', stk, List.length_cons] at hj ⊢
-        omega
-      exact eulerDFS_not_isAncestor_of_unvis_frame T hstk_link (a := 0) (k := j) (by simp)
+        rmq_nat
+      exact eulerDFS_not_isAncestor_of_unvis_frame T hstk_link (a := 0) (k := j) (by simp [stk])
         hj_old (Nat.zero_le _) (by simpa [stk', stk] using hc')
         (T.isAncestor_of_mem_children hc_mem)
-  · have hilt : i < t := by omega
+  · have hilt : i < t := by rmq_nat
     rcases j with _ | _ | j
     · simp only [stk', List.getElem_cons_zero, List.drop_zero] at hc'
       exact fun hanc => hunvis 0 (by simp [stk]) c (by
@@ -432,7 +435,7 @@ private theorem eulerDFS_hunvis_descend {n : ℕ} (T : RootedTree n)
         exact List.mem_cons_of_mem c hc') i hilt
     · have hj_old : j + 1 < stk.length := by
         simp only [stk', stk, List.length_cons] at hj ⊢
-        omega
+        rmq_nat
       exact hunvis (j + 1) hj_old c' (by simpa [stk', stk] using hc') i hilt
 
 private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
@@ -468,9 +471,7 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
   have hc_mem : c ∈ T.children u := List.getElem_mem hidx_lt
   obtain ⟨hc_ne, hc_par⟩ := (T.mem_children_iff u c).mp hc_mem
   have hdc : T.depth c = sp := by
-    have := T.depth_of_mem_children hc_mem
-    have : T.depth u = sp - 1 := htop_wf.depth_eq
-    omega
+    rw [T.depth_of_mem_children hc_mem, htop_wf.depth_eq, Nat.sub_add_cancel hsp_pos]
   have hsp_lt_n : sp < n := hdc ▸ T.depth_lt c
   have hdrop_eq := List.drop_eq_getElem_cons hidx_lt
   have hrem_push : T.eulerRem (stk.map fun f => (f.1, (T.children f.1).drop f.2)) =
@@ -487,14 +488,14 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
   have he_lt : T.childOffset u.val + idx < n - 1 := T.length_flatChildren ▸ hflat_e.1
   obtain ⟨z', hexec, hregs', hw0', hw1', hw2', hm⟩ := eulerTourDescendCode_exec
     hn hoff_disj hch_disj hfit hsp_pos hsp_lt_n ht_lt he_lt c.isLt
-    (hinv.hregs.of_eq_lt15 fun r hr => hregs_lt r (by omega)) hw0 hw1 hw2 hw5 hw6
-    (hmem_eq.symm ▸ (hinv.hframe _ (by omega)).trans ((hch_mem _ he_lt).trans
+    (hinv.hregs.of_eq_lt15 fun r hr => hregs_lt r (by rmq_nat)) hw0 hw1 hw2 hw5 hw6
+    (hmem_eq.symm ▸ (hinv.hframe _ (by rmq_nat)).trans ((hch_mem _ he_lt).trans
       (congrArg Fin.val hflat_e.2)))
-    (hmem_eq.symm ▸ (hinv.hframe _ (by omega)).trans (hoff_mem c.val (le_of_lt c.isLt)))
+    (hmem_eq.symm ▸ (hinv.hframe _ (by rmq_nat)).trans (hoff_mem c.val (le_of_lt c.isLt)))
   rw [hmem_eq] at hm
   have hr_eq : ∀ r : Fin 28, r.val < 18 → z'.regs r = z.regs r := fun r hr =>
     (hregs' r hr).trans (hregs_lt r hr)
-  refine ⟨z', hexec, ⟨hinv.hregs.of_eq_lt15 fun r hr => hr_eq r (by omega), hw0',
+  refine ⟨z', hexec, ⟨hinv.hregs.of_eq_lt15 fun r hr => hr_eq r (by rmq_nat), hw0',
       hw1'.symm ▸ Nat.succ_pos t, hw1'.symm ▸ ht_lt,
       fun _ => ⟨by simpa [stk', hw2'] using hdc.symm, by simpa [stk', sp, stk] using hw2'⟩,
       fun j hj => by
@@ -502,18 +503,19 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
         · simpa [stk', sp, stk] using EulerFrameWF.mk (T := T) (etBase := etBase) (d := sp)
             (f := (c, 0)) (mem := z'.mem) (Nat.zero_le _) hdc hm.node_new
             (by simpa using hm.edge_new)
-        · simpa [stk', sp, stk, show sp + 1 - 1 - 1 = sp - 1 by omega] using
+        · simpa [stk', sp, stk, show sp + 1 - 1 - 1 = sp - 1 by rmq_nat] using
             EulerFrameWF.mk (T := T) (etBase := etBase) (d := sp - 1) (f := (u, idx + 1))
               (mem := z'.mem) hidx_lt htop_wf.depth_eq
-              ((hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans
-                htop_wf.node_mem) (by simpa [Nat.add_assoc] using hm.edge_prev)
+              ((hm.other _ (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+                (by rmq_nat)).trans htop_wf.node_mem) (by simpa [Nat.add_assoc] using hm.edge_prev)
         · have hj_old : j + 1 < sp := Nat.lt_of_succ_lt_succ hj
           simpa [stk', stk, show stk'.length - 1 - (j + 2) = stk.length - 1 - (j + 1) by
-              simp only [stk', stk, List.length_cons]
-              omega] using
+            simp only [stk', stk, List.length_cons, Nat.succ_sub_succ, Nat.sub_zero]] using
             (hinv.hstk_wf (j + 1) hj_old).of_mem_eq
-              (hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
-              (hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)),
+              (hm.other _ (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+                (by rmq_nat))
+              (hm.other _ (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+                (by rmq_nat)),
       fun j hj => by
         rcases j with _ | j
         · refine ⟨?_, hc_par, hc_ne⟩
@@ -527,8 +529,10 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
         exact hinv.htour_eq,
       fun i hi => eulerDFS_tour_mem_step T ht_lt htour_t hinv.htour_mem hm.tour_new
         (hm.depth_new.trans hdc.symm)
-        (fun _ _ => hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
-        (fun _ _ => hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
+        (fun _ _ => hm.other _ (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+          (by rmq_nat))
+        (fun _ _ => hm.other _ (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+          (by rmq_nat))
         i (hw1' ▸ hi),
       fun v hv => by
         rcases List.mem_append.mp (htake_succ ▸ (hw1' ▸ hv)) with hv_old | hv_c
@@ -536,9 +540,10 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
             subst he
             obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hv_old
             rw [List.length_take] at hi
-            exact hnot_c i (by omega) (by simpa [List.getElem_take] using hget)
-          exact (hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega)
-            (fun h => hne_vc (Fin.ext (by omega)))).trans (hinv.hfirst_mem v hv_old)
+            exact hnot_c i (lt_of_lt_of_le hi (Nat.min_le_left _ _))
+              (by simpa [List.getElem_take] using hget)
+          exact (hm.other _ (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+            (fun h => hne_vc (Fin.ext (Nat.add_left_cancel h)))).trans (hinv.hfirst_mem v hv_old)
         · exact (List.mem_singleton.mp hv_c).symm ▸ hm.first_new.trans
             ((List.findIdx_eq (T.length_eulerTour.symm ▸ ht_lt)).mpr
               ⟨by simp [htour_t], fun i hi => by simp [hnot_c i hi]⟩).symm,
@@ -550,11 +555,11 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
         · rcases List.mem_cons.mp hf1 with rfl | hf2
           · exact Or.inl (hinv.hstk_seen (u, idx) (by simp [stk]))
           · exact Or.inl (hinv.hstk_seen f (by simp [stk, hf2]))),
-      fun a ha => (hm.other a (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega)).trans (hinv.hframe a ha)⟩,
+      fun a ha => (hm.other a (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat) (by rmq_nat)
+        (by rmq_nat)).trans (hinv.hframe a ha)⟩,
     fun r _ hr18 => hr_eq r hr18, by
-      simpa [hw0', hw1', hsp_eq, show sp + 1 ≠ 0 by omega, show sp ≠ 0 by omega, t] using
-        show 2 * n - 1 - (t + 1) < 2 * n - 1 - t by omega⟩
+      simpa [hw0', hw1', hsp_eq, show sp + 1 ≠ 0 by rmq_nat, show sp ≠ 0 by rmq_nat, t] using
+        (by rmq_nat : 2 * n - 1 - (t + 1) < 2 * n - 1 - t)⟩
 
 private theorem eulerTourAscendCode_spec {w n offBase childBase etBase : ℕ}
     (T : RootedTree n) (hn : 1 ≤ n) (hfit : Fits w (etBase + 7 * n)) {m0 : ℕ → ℕ}
@@ -572,24 +577,23 @@ private theorem eulerTourAscendCode_spec {w n offBase childBase etBase : ℕ}
         (2 * n - 1 - z.regs w1) + (if z.regs w0 = 0 then 0 else 1) := by
   set t := z.regs w1
   have hsp_le_n : ((u, idx) :: rest).length ≤ n := by
-    have := T.depth_lt u
     have hdu : T.depth u = ((u, idx) :: rest).length - 1 := (hinv.hstk_wf 0 (by simp)).depth_eq
-    omega
+    rmq_nat [T.depth_lt u]
   have hdrop_nil : (T.children u).drop idx = [] := by rw [hidx_eq, List.drop_length]
   have hr1 : EulerDFSRegs n offBase childBase etBase z1.regs :=
-    hinv.hregs.of_eq_lt15 fun r hr => hregs_lt r (by omega)
+    hinv.hregs.of_eq_lt15 fun r hr => hregs_lt r (by rmq_nat)
   cases rest with
   | nil =>
     have hsp1 : z.regs w0 = 1 := hinv.hsp
-    wram_exec * [eulerTourAscendCode, hr1.h0, hw2, show z1.regs w3 = 0 by simpa using hw3]
+    wram_exec * (disch := rmq_disch) [eulerTourAscendCode, hr1.h0, hw2,
+      show z1.regs w3 = 0 by simpa using hw3]
     have hw1' : ((z1.set w0 0).set w2 ([(u, idx)].length - 1)).regs w1 = z.regs w1 := by
       wram_simp [hw1, t]
     refine ⟨⟨hr1.of_eq_lt15 fun r hr => by
-          simp (discharger := decide) only [regs_set_of_lt18 (by omega : r.val < 18)],
+          simp (discharger := decide) only [regs_set_of_lt18 (by rmq_nat : r.val < 18)],
         by wram_simp [List.length_nil], hw1'.symm ▸ hinv.ht_pos, hw1'.symm ▸ hinv.ht_le,
         fun hne => absurd rfl hne, fun _ hj => by simp at hj, fun _ hj => by simp at hj,
-        by
-          rw [hw1']
+        hw1'.symm ▸ by
           simpa [RootedTree.eulerRem, hdrop_nil, T.eulerRem_done] using hinv.htour_eq,
         fun i hi => hmem_eq.symm ▸ hinv.htour_mem i (hw1' ▸ hi),
         fun v hv => hmem_eq.symm ▸ hinv.hfirst_mem v (hw1' ▸ hv),
@@ -611,36 +615,37 @@ private theorem eulerTourAscendCode_spec {w n offBase childBase etBase : ℕ}
       by simpa only [List.map_cons, hdrop_nil] using T.eulerRem_pop u p ((T.children p).drop pidx) _
     obtain ⟨ht_lt, htour_t, htake_succ⟩ :=
       eulerTour_next_step T hinv.ht_le (hrem_pop ▸ hinv.htour_eq)
-    wram_exec * [eulerTourAscendCode, hr1.h0, hr1.h1, hr1.hsn, hr1.htb, hr1.hdb, hw1,
-      show z1.regs w2 = sp - 1 from hw2, show z1.regs w3 = sp - 1 from hw3,
-      show 0 < sp - 1 by omega, hmem_p]
+    wram_exec * (disch := rmq_disch) [eulerTourAscendCode, hr1.h0, hr1.h1, hr1.hsn, hr1.htb,
+      hr1.hdb, hw1, show z1.regs w2 = sp - 1 from hw2, show z1.regs w3 = sp - 1 from hw3,
+      show 0 < sp - 1 by rmq_nat, hmem_p]
     have hm_ne : ∀ a, a ≠ etBase + 2 * n + t → a ≠ etBase + 4 * n - 1 + t →
         Function.update (Function.update z1.mem (etBase + 2 * n + t) p.val)
           (etBase + 4 * n - 1 + t) (sp - 1 - 1) a = z.mem a := fun a ha1 ha2 =>
       (Function.update_of_ne ha2 _ _).trans ((Function.update_of_ne ha1 _ _).trans (hmem_eq ▸ rfl))
     refine ⟨⟨hr1.of_eq_lt15 fun r hr => by
           simp (discharger := decide) only [Data.write_regs,
-            regs_set_of_lt18 (by omega : r.val < 18)],
+            regs_set_of_lt18 (by rmq_nat : r.val < 18)],
         by wram_simp [show sp - 1 = ((p, pidx) :: rest').length from rfl], by wram_simp,
         by simpa using ht_lt,
         fun _ => ⟨by wram_simp [List.head_cons, hdp],
           by wram_simp [show sp - 1 - 1 = ((p, pidx) :: rest').length - 1 from rfl]⟩,
         fun j hj => by
           rw [show ((p, pidx) :: rest').length - 1 - j = sp - 1 - (j + 1) by
-            simp only [sp, List.length_cons]
-            omega]
+            simp only [sp, List.length_cons, Nat.succ_sub_succ, Nat.sub_zero]]
           exact (hinv.hstk_wf (j + 1) (Nat.succ_lt_succ hj)).of_mem_eq
-            (hm_ne _ (by omega) (by omega)) (hm_ne _ (by omega) (by omega)),
+            (hm_ne _ (by rmq_nat) (by rmq_nat)) (hm_ne _ (by rmq_nat) (by rmq_nat)),
         fun j hj => hinv.hstk_link (j + 1) (Nat.succ_lt_succ hj),
         by
           wram_simp
           rw [htake_succ, List.append_assoc, List.singleton_append, ← hrem_pop]
           exact hinv.htour_eq,
-        fun i hi => eulerDFS_tour_mem_step T ht_lt htour_t hinv.htour_mem (by update_simp)
+        fun i hi => eulerDFS_tour_mem_step T ht_lt htour_t hinv.htour_mem
+          (by rw [Function.update_of_ne (by rmq_nat), Function.update_self])
           (by rw [Function.update_self, hdp])
-          (fun _ _ => hm_ne _ (by omega) (by omega)) (fun _ _ => hm_ne _ (by omega) (by omega))
+          (fun _ _ => hm_ne _ (by rmq_nat) (by rmq_nat))
+          (fun _ _ => hm_ne _ (by rmq_nat) (by rmq_nat))
           i (by simpa using hi),
-        fun v hv => (hm_ne _ (by omega) (by omega)).trans (hinv.hfirst_mem v
+        fun v hv => (hm_ne _ (by rmq_nat) (by rmq_nat)).trans (hinv.hfirst_mem v
           ((List.mem_append.mp (htake_succ ▸ (by simpa using hv))).elim id
             fun h => List.mem_singleton.mp h ▸ hinv.hstk_seen (p, pidx) (by simp))),
         fun j hj c' hc' i hi => by
@@ -652,23 +657,23 @@ private theorem eulerTourAscendCode_spec {w n offBase childBase etBase : ℕ}
             | zero =>
               have hdc' : T.depth c' = T.depth p + 1 :=
                 T.depth_of_mem_children (List.mem_of_mem_drop (by simpa using hc'))
-              exact fun hanc => Nat.not_lt.mpr hanc.depth_le (by omega)
+              exact fun hanc => Nat.not_lt.mpr hanc.depth_le (by rmq_nat)
             | succ j =>
               exact eulerDFS_not_isAncestor_of_unvis_frame T hinv.hstk_link (a := 1) (k := j + 1)
-                (by simp) (Nat.succ_lt_succ hj) (by omega) hc' (T.isAncestor_refl p)
-          · exact hinv.hunvis (j + 1) (Nat.succ_lt_succ hj) c' hc' i (by omega),
+                (by simp) (Nat.succ_lt_succ hj) (by rmq_nat) hc' (T.isAncestor_refl p)
+          · exact hinv.hunvis (j + 1) (Nat.succ_lt_succ hj) c' hc' i (by rmq_nat),
         fun f hf => by
           wram_simp
           exact htake_succ.symm ▸ List.mem_append_left _
             (hinv.hstk_seen f (List.mem_cons_of_mem _ hf)),
-        fun a ha => (hm_ne a (by omega) (by omega)).trans (hinv.hframe a ha)⟩,
+        fun a ha => (hm_ne a (by rmq_nat) (by rmq_nat)).trans (hinv.hframe a ha)⟩,
       fun r _ hr18 => (by
           simp (discharger := decide) only [Data.write_regs, regs_set_of_lt18 hr18] : _ = _).trans
         (hregs_lt r hr18),
       by
         have ht_lt' : t < 2 * n - 1 := ht_lt
-        wram_simp [hsp_eq, show sp ≠ 0 by omega, show sp - 1 ≠ 0 by omega]
-        omega⟩
+        wram_simp [hsp_eq, show sp ≠ 0 by rmq_nat, show sp - 1 ≠ 0 by rmq_nat]
+        rmq_nat⟩
 
 private theorem eulerTourStepCode_spec {w n offBase childBase etBase : ℕ}
     (T : RootedTree n) (hn : 1 ≤ n)
@@ -686,9 +691,8 @@ private theorem eulerTourStepCode_spec {w n offBase childBase etBase : ℕ}
         (2 * n - 1 - z.regs w1) + (if z.regs w0 = 0 then 0 else 1) := by
   rcases hstk : stk with _ | ⟨⟨u, idx⟩, rest⟩
   · have hsp := hinv.hsp
-    rw [hstk] at hsp
-    simp at hsp
-    omega
+    rw [hstk, List.length_nil] at hsp
+    exact absurd hpos (by rmq_nat)
   subst hstk
   set sp := ((u, idx) :: rest).length
   have hsp_eq : z.regs w0 = sp := hinv.hsp
@@ -699,13 +703,13 @@ private theorem eulerTourStepCode_spec {w n offBase childBase etBase : ℕ}
   have hsp_le_n : sp ≤ n := by
     have := T.depth_lt u
     have : T.depth u = sp - 1 := htop_wf.depth_eq
-    omega
+    rmq_nat
   have hmem_sn' : z.mem (etBase + (sp - 1)) = u.val := htop_wf.node_mem
   have hmem_se' : z.mem (etBase + n + (sp - 1)) = T.childOffset u.val + idx := htop_wf.edge_mem
   have hcurD_sp : z.regs w2 = sp - 1 := (hinv.hcurD (List.cons_ne_nil _ _)).2
   have hoff_u1 : z.mem (offBase + u.val + 1) = T.childOffset u.val + (T.children u).length := by
-    rw [Nat.add_assoc offBase u.val 1, hinv.hframe _ (by omega),
-      hoff_mem (u.val + 1) (by omega), T.childOffset_succ u.isLt]
+    rw [Nat.add_assoc offBase u.val 1, hinv.hframe _ (by rmq_nat),
+      hoff_mem (u.val + 1) (by rmq_nat), T.childOffset_succ u.isLt]
   refine (fun h : WP w eulerTourStepCode z fun z' T_s =>
       T_s ≤ 30 ∧ ∃ stk', EulerDFSInv T offBase childBase etBase m0 stk' z' ∧
         (∀ r : Fin 28, 15 ≤ r.val → r.val < 18 → z'.regs r = z.regs r) ∧
@@ -713,20 +717,20 @@ private theorem eulerTourStepCode_spec {w n offBase childBase etBase : ℕ}
           (2 * n - 1 - z.regs w1) + (if z.regs w0 = 0 then 0 else 1) =>
     let ⟨z', _, he, ht, stk', hi, hfr, hd⟩ := h
     ⟨z', stk', he.mono ht, hi, hfr, hd⟩) ?_
-  wram_exec * [eulerTourStepCode, hinv.hregs.h1, hinv.hregs.hoff, hinv.hregs.hsn, hinv.hregs.hse,
-    hsp_eq, hmem_sn', hmem_se', hoff_u1]
+  wram_exec * (disch := rmq_disch) [eulerTourStepCode, hinv.hregs.h1, hinv.hregs.hoff,
+    hinv.hregs.hsn, hinv.hregs.hse, hsp_eq, hmem_sn', hmem_se', hoff_u1]
   · refine WP.of_spec (eulerTourDescendCode_spec T hn hoff_disj hch_disj hfit hoff_mem hch_mem
-      hinv (by omega) rfl
+      hinv (by rmq_nat) rfl
       (fun r hr18 => by simp (discharger := decide) only [regs_set_of_lt18 hr18])
       (by wram_simp [hsp_eq, sp]) (by wram_simp) (by wram_simp [hcurD_sp, sp])
       (by wram_simp [sp]) (by wram_simp)) ?_
     rintro z' ⟨hi, hfr, hd⟩
-    exact ⟨by omega, _, hi, hfr, hd⟩
-  · refine WP.of_spec (eulerTourAscendCode_spec T hn hfit hinv (by omega) rfl
+    exact ⟨by rmq_nat, _, hi, hfr, hd⟩
+  · refine WP.of_spec (eulerTourAscendCode_spec T hn hfit hinv (by rmq_nat) rfl
       (fun r hr18 => by simp (discharger := decide) only [regs_set_of_lt18 hr18])
       (by wram_simp) (by wram_simp [hcurD_sp, sp]) (by wram_simp [sp])) ?_
     rintro z' ⟨hi, hfr, hd⟩
-    exact ⟨by omega, _, hi, hfr, hd⟩
+    exact ⟨by rmq_nat, _, hi, hfr, hd⟩
 
 /-! ### Top-Level Euler Tour Theorem -/
 
@@ -761,7 +765,8 @@ theorem eulerTourCode_spec {w n offBase childBase etBase : ℕ}
     rw [← T.eulerRem_init]
     rfl
   have hrt_0 := T.eulerTour_getElem_zero
-  wram_exec * [eulerTourCode, h0, h1, h2, hn_reg, hw0, hw1, hw2, hw3, hmem_offr]
+  wram_exec * (disch := rmq_disch) [eulerTourCode, h0, h1, h2, hn_reg, hw0, hw1, hw2, hw3,
+    hmem_offr]
   let I (z : Data 28) : Prop :=
     (∃ stk, EulerDFSInv T offBase childBase etBase x.mem stk z) ∧
     ∀ r : Fin 28, 15 ≤ r.val → r.val < 18 → z.regs r = x.regs r
@@ -778,17 +783,17 @@ theorem eulerTourCode_spec {w n offBase childBase etBase : ℕ}
         by wram_simp [hn_reg], by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
         by
           wram_simp
-          omega,
+          rmq_nat,
         by
           wram_simp
-          omega,
+          rmq_nat,
         by
           wram_simp
-          omega⟩,
+          rmq_nat⟩,
         by wram_simp [List.length_singleton], by wram_simp,
         by
           wram_simp
-          omega,
+          rmq_nat,
         fun _ => ⟨by wram_simp [List.head_cons, T.depth_root],
           by wram_simp [List.length_singleton]⟩,
         fun j hj => by
@@ -796,7 +801,8 @@ theorem eulerTourCode_spec {w n offBase childBase etBase : ℕ}
           | succ _ => simp at hj
           | zero =>
             simp only [List.length_singleton, List.getElem_cons_zero, Nat.sub_self]
-            exact ⟨Nat.zero_le _, T.depth_root, by update_simp, by update_simp⟩,
+            exact ⟨Nat.zero_le _, T.depth_root, by wram_simp (disch := rmq_disch),
+              by wram_simp (disch := rmq_disch)⟩,
         fun _ hj => by simp at hj,
         by
           wram_simp
@@ -805,15 +811,15 @@ theorem eulerTourCode_spec {w n offBase childBase etBase : ℕ}
         fun i hi => by
           wram_simp at hi
           obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
-          refine ⟨by update_simp using hrt_0.symm ▸ rfl, ?_⟩
-          update_simp
+          refine ⟨by wram_simp (disch := rmq_disch) [hrt_0], ?_⟩
+          wram_simp (disch := rmq_disch)
           rw [RootedTree.eulerDepth,
-            List.getElem?_eq_getElem (T.length_eulerTour.symm ▸ by omega), hrt_0]
+            List.getElem?_eq_getElem (T.length_eulerTour.symm ▸ by rmq_nat), hrt_0]
           exact T.depth_root.symm,
         fun v hv => by
           wram_simp at hv
           obtain rfl : v = T.root := List.mem_singleton.mp (htk1 ▸ hv)
-          update_simp using T.firstOcc_root.symm,
+          wram_simp (disch := rmq_disch) [T.firstOcc_root],
         fun j hj c hc i hi => by
           cases j with
           | succ _ => simp at hj
@@ -823,31 +829,30 @@ theorem eulerTourCode_spec {w n offBase childBase etBase : ℕ}
             simp only [List.getElem_cons_zero, List.drop_zero] at hc
             have hdc := T.depth_of_mem_children hc
             rw [hrt_0]
-            exact fun hanc => Nat.not_lt.mpr hanc.depth_le (by omega),
+            exact fun hanc => Nat.not_lt.mpr hanc.depth_le (by rmq_nat),
         fun f hf => by
           rw [List.mem_singleton.mp hf]
           wram_simp [htk1, List.mem_singleton],
-        fun a ha => by update_simp⟩⟩,
+        fun a ha => by wram_simp (disch := rmq_disch)⟩⟩,
       fun r hr15 hr18 => by
         simp (discharger := decide) only [Data.write_regs, regs_set_of_lt18 hr18,
           regs_set_of_ge15 hr15]⟩
   · rintro y ⟨⟨⟨stk, hinv⟩, hfr⟩, hstop⟩
     have hw0_zero : y.regs w0 = 0 := by
       simp only [Cond.holds_lt, hinv.hregs.h0, not_lt] at hstop
-      omega
+      rmq_nat
     have hstk_nil : stk = [] := List.eq_nil_of_length_eq_zero (by rw [← hinv.hsp, hw0_zero])
     have htake_full : T.eulerTour.take (y.regs w1) = T.eulerTour := by
       simpa [hstk_nil, RootedTree.eulerRem] using hinv.htour_eq
     have hw1_full : y.regs w1 = 2 * n - 1 := by
       have hlen := congrArg List.length htake_full
-      rw [List.length_take, T.length_eulerTour] at hlen
-      have := hinv.ht_le
-      omega
+      rw [List.length_take, T.length_eulerTour, Nat.min_eq_left hinv.ht_le] at hlen
+      exact hlen
     refine ⟨?_, hinv.hregs.h0, hinv.hregs.h1, hinv.hregs.h2, hinv.hregs.hn, hinv.hregs.hm,
-      hinv.hregs.htb, hinv.hregs.hfb, hfr, fun i hi => hinv.htour_mem i (by omega),
+      hinv.hregs.htb, hinv.hregs.hfb, hfr, fun i hi => hinv.htour_mem i (by rmq_nat),
       fun v => hinv.hfirst_mem v (htake_full.symm ▸ T.mem_eulerTour v), hinv.hframe⟩
     dsimp only [meas]
     wram_simp
-    omega
+    rmq_nat
 
 end Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
