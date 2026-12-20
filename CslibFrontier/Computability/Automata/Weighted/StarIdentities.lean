@@ -30,8 +30,9 @@ supremum of its partial sums is `2`. The results here are only the ω-continuous
 of Theorem 2.2; the complete-semiring statement is not formalized and remains open. Theorem 2.4
 is stated by Kuich for ω-continuous semirings, which is the setting here.
 
-Items (iii) and (iv) are derived from (i) and (ii), as in the Handbook; for (iv) we use the
-identity `c* = (cc)*(1 + c)` instead of splitting the sum into even and odd powers.
+Item (iii) is the empty-word coefficient of the series identity `Series.fullStar_add`. Item (iv)
+is derived from (i)–(iii) as in the Handbook, using the identity `c* = (cc)*(1 + c)` instead of
+splitting the sum into even and odd powers.
 -/
 
 public section
@@ -92,31 +93,15 @@ theorem scalarStar_eq_sum_add_mul_pow (a : F) (n : ℕ) :
 
 /-! ### Theorem 2.4 (iii) and (iv) -/
 
-/-- **Theorem 2.4 (iii)** [Kuich1997]: `(a + b)* = a*(ba*)*`. -/
+/-- **Theorem 2.4 (iii)** [Kuich1997]: `(a + b)* = a*(ba*)*`. This is the empty-word coefficient
+of the series identity `Series.fullStar_add` for the constant series `a` and `b`. -/
 theorem scalarStar_add (a b : F) :
     scalarStar (a + b) = scalarStar a * scalarStar (b * scalarStar a) := by
-  apply le_antisymm
-  · set T := scalarStar (b * scalarStar a) with hT
-    have e1 : scalarStar a * T = T + a * (scalarStar a * T) := by
-      conv_lhs => rw [← one_add_mul_scalarStar a]
-      rw [add_mul, one_mul, _root_.mul_assoc]
-    have e2 := (one_add_mul_scalarStar (b * scalarStar a)).symm
-    rw [← hT, _root_.mul_assoc] at e2
-    have h : (a + b) * (scalarStar a * T) + 1 ≤ scalarStar a * T := by
-      refine le_of_eq ?_
-      calc (a + b) * (scalarStar a * T) + 1
-          = a * (scalarStar a * T) + (1 + b * (scalarStar a * T)) := by
-            rw [add_mul, add_assoc, add_comm (b * _) 1]
-        _ = scalarStar a * T := by rw [← e2]; exact (e1.trans (add_comm _ _)).symm
-    simpa only [mul_one] using scalarStar_mul_le_of_mul_add_le h
-  · have h1 : a * scalarStar (a + b) + (b * scalarStar (a + b) + 1) ≤ scalarStar (a + b) := by
-      refine le_of_eq ?_
-      rw [← add_assoc, ← add_mul, add_comm, one_add_mul_scalarStar]
-    have h2 : (scalarStar a * b) * scalarStar (a + b) + scalarStar a ≤ scalarStar (a + b) := by
-      have := scalarStar_mul_le_of_mul_add_le h1
-      rwa [mul_add, mul_one, ← _root_.mul_assoc] at this
-    rw [← scalarStar_mul_mul]
-    exact scalarStar_mul_le_of_mul_add_le h2
+  have hmul (f g : Series F Empty) : Series.mul f g [] = f [] * g [] := by
+    simp [Series.mul]
+  have h := congrFun (Series.fullStar_add (Ω := Empty) (fun _ => a) (fun _ => b)) []
+  rwa [Series.fullStar_nil, hmul, Series.fullStar_nil, Series.fullStar_nil, hmul,
+    Series.fullStar_nil] at h
 
 /-- **Theorem 2.4 (iii)** [Kuich1997]: `(a + b)* = (a*b)*a*`. -/
 theorem scalarStar_add' (a b : F) :

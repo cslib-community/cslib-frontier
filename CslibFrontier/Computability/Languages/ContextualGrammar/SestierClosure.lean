@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Computability.Language
-public import Mathlib.Order.Closure
+public import Mathlib.Order.Concept
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
 
@@ -35,8 +35,10 @@ We also formalize the linguistic categories that Marcus compares with the Sestie
 
 ## Main definitions
 
-* `Cslib.Language.contexts`, `Cslib.Language.strings`: the two halves of the Galois connection.
-* `Cslib.Language.sestierClosure`: the Sestier closure as a Mathlib `ClosureOperator`.
+* `Cslib.Language.contexts`, `Cslib.Language.strings`: the two halves of the Galois connection,
+  Mathlib's `upperPolar` and `lowerPolar` for the relation "`c` accepts `x` in `L`".
+* `Cslib.Language.sestierClosure`: the Sestier closure, Mathlib's `extentClosure` for the same
+  relation.
 * `Cslib.Language.Dominates`, `Cslib.Language.grammaticalCategory`,
   `Cslib.Language.kunzeCategory`, `Cslib.Language.distributionalClass`.
 
@@ -68,13 +70,15 @@ namespace Cslib.Language
 
 variable {α : Type*}
 
-/-- The contexts accepting in `L` every string of `X` (Sestier's operator `c(L, X)`). -/
-@[expose] def contexts (L : Language α) (X : Set (List α)) : Set (WordContext α) :=
-  {c | ∀ x ∈ X, c.adjoin x ∈ L}
+/-- The contexts accepting in `L` every string of `X` (Sestier's operator `c(L, X)`): the upper
+polar of `X` for the relation "`c` accepts `x` in `L`". -/
+abbrev contexts (L : Language α) : Set (List α) → Set (WordContext α) :=
+  upperPolar fun x c => c.adjoin x ∈ L
 
-/-- The strings accepted in `L` by every context of `Y` (Sestier's operator `s(L, Y)`). -/
-@[expose] def strings (L : Language α) (Y : Set (WordContext α)) : Set (List α) :=
-  {x | ∀ c ∈ Y, c.adjoin x ∈ L}
+/-- The strings accepted in `L` by every context of `Y` (Sestier's operator `s(L, Y)`): the lower
+polar of `Y` for the relation "`c` accepts `x` in `L`". -/
+abbrev strings (L : Language α) : Set (WordContext α) → Set (List α) :=
+  lowerPolar fun x c => c.adjoin x ∈ L
 
 variable {L : Language α}
 
@@ -88,38 +92,18 @@ theorem mem_contexts {X : Set (List α)} {c : WordContext α} :
 theorem mem_strings {Y : Set (WordContext α)} {x : List α} :
     x ∈ strings L Y ↔ ∀ c ∈ Y, c.adjoin x ∈ L := Iff.rfl
 
-/-- The defining adjunction: `Y ⊆ c(X)` iff `X ⊆ s(Y)`. -/
-theorem subset_contexts_iff {X : Set (List α)} {Y : Set (WordContext α)} :
-    Y ⊆ contexts L X ↔ X ⊆ strings L Y :=
-  ⟨fun h _ hx _ hc => h hc _ hx, fun h _ hc _ hx => h hx _ hc⟩
-
-/-- `contexts L` is antitone. -/
-theorem contexts_anti (L : Language α) : Antitone (contexts L) :=
-  fun _ _ hXY _ hc x hx => hc x (hXY hx)
-
-/-- `strings L` is antitone. -/
-theorem strings_anti (L : Language α) : Antitone (strings L) :=
-  fun _ _ hXY _ hx c hc => hx c (hXY hc)
-
-/-- Every string of `X` is accepted by all contexts accepting `X`: `X ⊆ s(c(X))`. -/
-theorem subset_strings_contexts (X : Set (List α)) : X ⊆ strings L (contexts L X) :=
-  subset_contexts_iff.mp le_rfl
-
-/-- Every context of `Y` accepts all strings accepted by `Y`: `Y ⊆ c(s(Y))`. -/
-theorem subset_contexts_strings (Y : Set (WordContext α)) : Y ⊆ contexts L (strings L Y) :=
-  subset_contexts_iff.mpr le_rfl
-
 /-- **Galois connection between strings and contexts** [Marcus1997, p. 218]: the antitone maps
-`contexts L` and `strings L` form a Galois connection, written with `OrderDual` on contexts. -/
+`contexts L` and `strings L` form a Galois connection, written with `OrderDual` on contexts. This
+is Mathlib's `gc_upperPolar_lowerPolar` for the acceptance relation. -/
 theorem galoisConnection_contexts_strings (L : Language α) :
     GaloisConnection (OrderDual.toDual ∘ contexts L) (strings L ∘ OrderDual.ofDual) :=
-  fun _ _ => subset_contexts_iff
+  gc_upperPolar_lowerPolar _
 
-/-- The **Sestier closure** `φ(X) = s(L, c(L, X))` as a closure operator on sets of strings. Its
-extensivity and monotonicity are the generic `ClosureOperator.le_closure` and
-`ClosureOperator.monotone`. -/
+/-- The **Sestier closure** `φ(X) = s(L, c(L, X))` as a closure operator on sets of strings: the
+`extentClosure` of the acceptance relation. Its extensivity and monotonicity are the generic
+`ClosureOperator.le_closure` and `ClosureOperator.monotone`. -/
 def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
-  (galoisConnection_contexts_strings L).closureOperator
+  extentClosure fun x (c : WordContext α) => c.adjoin x ∈ L
 
 /-- Unfolding the Sestier closure: `φ(X) = s(L, c(L, X))`. -/
 theorem sestierClosure_apply (X : Set (List α)) :
@@ -128,7 +112,7 @@ theorem sestierClosure_apply (X : Set (List α)) :
 
 theorem mem_sestierClosure_iff {X : Set (List α)} {y : List α} :
     y ∈ sestierClosure L X ↔ contexts L X ⊆ contexts L {y} := by
-  simp [sestierClosure_apply, mem_strings, Set.subset_def, mem_contexts]
+  simp [sestierClosure_apply, Set.subset_def]
 
 /-- Idempotence of the Sestier closure: `φ(φ(X)) = φ(X)`. -/
 theorem sestierClosure_idem (X : Set (List α)) :
@@ -138,7 +122,7 @@ theorem sestierClosure_idem (X : Set (List α)) :
 /-- A closed set has the same accepting contexts as its generators: `c(φ(X)) = c(X)`. -/
 theorem contexts_sestierClosure (X : Set (List α)) :
     contexts L (sestierClosure L X) = contexts L X :=
-  (galoisConnection_contexts_strings L).l_u_l_eq_l X
+  upperPolar_lowerPolar_upperPolar _ X
 
 /-- `X` is a Sestier closure of some set iff it is closed (`φ(X) = X`) [Marcus1997, p. 222]. -/
 theorem isClosed_sestierClosure_iff {X : Set (List α)} :
@@ -193,7 +177,7 @@ theorem kunzeCategory_eq_sestierClosure (X : Set (List α)) :
   constructor
   · rintro (hy | ⟨Y, hY, hy⟩)
     · exact (sestierClosure L).le_closure X hy
-    · exact strings_anti L hY (subset_strings_contexts Y hy)
+    · exact lowerPolar_anti _ hY (subset_lowerPolar_upperPolar _ Y hy)
   · exact fun hy => Or.inr ⟨{y}, mem_sestierClosure_iff.mp hy, rfl⟩
 
 /-- **The grammatical category is contained in the Kunze category** [Marcus1997, p. 221]:
@@ -203,7 +187,7 @@ theorem grammaticalCategory_subset_sestierClosure (X : Set (List α)) :
   rw [grammaticalCategory_eq]
   rintro y ⟨x, hx, hxy⟩
   refine mem_sestierClosure_iff.mpr ?_
-  exact (contexts_anti L (Set.singleton_subset_iff.mpr hx)).trans
+  exact (upperPolar_anti _ (Set.singleton_subset_iff.mpr hx)).trans
     (dominates_iff_contexts_subset.mp hxy)
 
 theorem subset_grammaticalCategory (X : Set (List α)) : X ⊆ grammaticalCategory L X :=
@@ -246,7 +230,7 @@ theorem grammaticalCategory_distributionalClass (x : List α) :
   refine subset_trans (fun c hc => ?_) (mem_sestierClosure_iff.mp hy)
   intro z hz
   have hzc : c ∈ contexts L {z} := by rw [hz]; exact hc
-  exact hzc z rfl
+  exact hzc rfl
 
 /-! ### A grammatical category that is not closed -/
 
@@ -296,8 +280,8 @@ theorem exists_grammaticalCategory_not_closed :
     have hz : ['z'] ∈ sestierClosure exampleLanguage {['a'], ['b']} := by
       rw [mem_sestierClosure_iff]
       rintro ⟨u, v⟩ hc z rfl
-      have ha := hc ['a'] (by simp)
-      have hb := hc ['b'] (by simp)
+      have ha := hc (a := ['a']) (by simp)
+      have hb := hc (a := ['b']) (by simp)
       simp only [WordContext.adjoin] at ha hb ⊢
       rcases u with _ | ⟨d, _ | ⟨d', u⟩⟩
       · simp only [mem_exampleLanguage_iff, List.nil_append, List.cons_append, List.cons.injEq,

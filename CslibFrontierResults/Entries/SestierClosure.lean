@@ -29,18 +29,17 @@ register_result "string-context-galois-connection-sestier-closure" where
     Cslib.Language.isClosed_sestierClosure_iff
   ]
   corollaries := [
-    Cslib.Language.subset_contexts_iff,
-    Cslib.Language.contexts_anti,
-    Cslib.Language.strings_anti,
     Cslib.Language.contexts_sestierClosure
   ]
   review := .recorded
   scope := "For a fixed language L, contexts L X is the set of contexts (u, v) accepting all \
-    strings of X, and strings L Y is the set of strings accepted by all contexts of Y. Proves \
-    that both maps are antitone and form a Galois connection (stated through OrderDual on \
-    contexts), and packages s ∘ c as a Mathlib ClosureOperator. It is extensive and monotone \
-    (the generic ClosureOperator.le_closure and ClosureOperator.monotone) and idempotent, and X \
-    is the Sestier closure of some set iff φ(X) = X. Marcus's extra requirement γ(∅) = ∅ from \
+    strings of X, and strings L Y is the set of strings accepted by all contexts of Y; these \
+    are Mathlib's upperPolar and lowerPolar for the relation 'c accepts x in L'. Proves that \
+    they form a Galois connection (stated through OrderDual on contexts; antitonicity is \
+    Mathlib's upperPolar_anti and lowerPolar_anti), and takes the Sestier closure s ∘ c to be \
+    Mathlib's extentClosure, a ClosureOperator. It is extensive and monotone (the generic \
+    ClosureOperator.le_closure and ClosureOperator.monotone) and idempotent, and X is the \
+    Sestier closure of some set iff φ(X) = X. Marcus's extra requirement γ(∅) = ∅ from \
     Ward's definition is not claimed; it fails in general."
 
 register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
