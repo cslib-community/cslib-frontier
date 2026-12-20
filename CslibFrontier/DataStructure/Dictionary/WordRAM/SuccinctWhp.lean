@@ -175,10 +175,10 @@ noncomputable def resTagReg : Fin rWhp := sReg 25
 /-- Output `Option ℕ` value-payload register `26`. -/
 noncomputable def resValReg : Fin rWhp := sReg 26
 
-/-- Unified `initSetup` code across both `< whpThreshold c` (`noopSetup zeroReg`, since zeroed
+/-- Unified `initSetup` code across both `< whpThreshold c` (`.op (.const zeroReg 0)`, since zeroed
 memory already represents `emptySmallState`) and `≥ whpThreshold c` (`initLargeCode`). -/
 noncomputable def initSetupCode (c U V w n_max : ℕ) : Code .exact rWhp :=
-  if n_max < whpThreshold c then noopSetup zeroReg else initLargeCode c U V w n_max
+  if n_max < whpThreshold c then .op (.const zeroReg 0) else initLargeCode c U V w n_max
 
 /-- Complete per-operation Word-RAM body: loads the 100 static `WhpParams` words into `whpParamReg`
 and executes the compiled `stepCode` (`whpStepPureGenProg`). -/
@@ -220,7 +220,7 @@ theorem not_readsWidth_subroutineCode (c U V w n_max : ℕ) :
     ¬(subroutineCode c U V w n_max).code.ReadsWidth := by
   have hinit : ¬(initSetupCode c U V w n_max).ReadsWidth := by
     by_cases h : n_max < whpThreshold c
-    · simp [initSetupCode, noopSetup, h, Code.ReadsWidth, Op.ReadsWidth]
+    · simp [initSetupCode, h, Code.ReadsWidth, Op.ReadsWidth]
     · simp only [initSetupCode, h, ↓reduceIte]
       exact not_readsWidth_initLargeCode c U V w n_max
   have hop : ¬(opCode c U V w n_max).ReadsWidth := not_readsWidth_opCodeBody c U V w n_max

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Program
 import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM `StateTransitionImpl` and `DynamicCertificate` for Count-Min sketches
@@ -56,8 +55,6 @@ namespace Cslib.DataStructure.CountMin.WordRAM
 
 open Cslib.WordRAM
 
-attribute [local wram_arith] sketchSpace seedAddr counterAddr
-
 private theorem fits_of_lt_two_pow_w0 {w₀ w x : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     (hx : x < 2 ^ w₀) : Fits w x := by
   change x < 2 ^ w
@@ -88,10 +85,9 @@ private theorem impl_span_exec {w base d w₀ M : ℕ} [NeZero d]
       x₁.regs subroutineCode.baseReg = base ∧
       x₁.regs subroutineCode.frontierReg = base + sketchSpace d M ∧
       ∀ j : Fin 3, x₁.regs (subroutineCode.initParams j) = (![d, w₀, M] : Fin 3 → ℕ) j := by
-  obtain ⟨x₁, he, hmem, hb, hfr₁, -, -, -⟩ :=
+  obtain ⟨x₁, he, hmem, hb, hfr₁, hk, hv, ha⟩ :=
     allocSpanCode_exec (NeZero.pos d) hfit hfr (hpar 0) (hpar 1) (hpar 2)
-  exact Cslib.DataStructure.WordRAM.span_exec_of_preserves (Q := fun _ => True) hpar
-    ⟨x₁, he.within, hmem, hb, hfr₁, trivial⟩
+  exact ⟨x₁, he.within, hmem, hb, hfr₁, fun j => by fin_cases j <;> assumption⟩
 
 private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀) {x₁ : Data rCM}
     (hbdd₁ : x₁.Bounded w) (hb₁ : x₁.regs subroutineCode.baseReg = base)
@@ -104,16 +100,14 @@ private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀) {x₁ 
       0 ≤ 0 ∧ Modifies (Block.mk base (sketchSpace d M)).footprint x₁.mem y.mem := by
   obtain ⟨y, he, hybdd, hb, hfr, -, -, -, hd_m, hw0_m, hM_m, hrest, hmod⟩ :=
     initSetupCode_exec hbdd₁ hb₁ hfr₁ (hpar₁ 0) (hpar₁ 1) (hpar₁ 2)
-  refine ⟨y, he.within, hfr,
-    ⟨hybdd, hb, hd_m, hw0_m, hM_m,
-      fun r =>
-        (hrest _ (by wram_omega)).trans (hzero _ (seedAddr_mem_footprint r.isLt)),
-      fun r j => by
-        rw [hrest _ (by wram_omega),
-          hzero _ (counterAddr_mem_footprint r.isLt j.isLt)]
-        simp [SketchState.empty, CountMin.run, CountMin.get_zero],
-      by simp [SketchState.empty, fits_zero]⟩,
-    le_rfl, hmod⟩
+  refine ⟨y, he.within, hfr, ?_, le_rfl, hmod⟩
+  refine ⟨hybdd, hb, hd_m, hw0_m, hM_m, fun r => ?_, fun r j => ?_,
+    by simp [SketchState.empty, fits_zero]⟩
+  · rw [hrest _ (by unfold seedAddr; omega), hzero _ (seedAddr_mem_footprint r.isLt)]
+    rfl
+  · rw [hrest _ (by unfold counterAddr; omega),
+      hzero _ (counterAddr_mem_footprint r.isLt j.isLt)]
+    simp [SketchState.empty, CountMin.run, CountMin.get_zero]
 
 /-- Certified `WordRAM.StateTransitionImpl` over `Basis.exact` realizing `spec w d w₀ M hM` in
 `sketchSpace d M = 3 + d * (1 + 2 ^ M)` words with `O(d)` worst-case instructions per operation. -/

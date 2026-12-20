@@ -12,7 +12,7 @@ import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# Shared Word-RAM `SubroutineCode` Allocator, Increment, and Setup Helpers
+# Shared Word-RAM `SubroutineCode` Allocator and Increment Helpers
 
 This module factors out the exact-basis `SubroutineCode` plumbing repeated across Word-RAM data
 structures built on `Cslib.WordRAM.SubroutineCode` and
@@ -24,10 +24,7 @@ structures built on `Cslib.WordRAM.SubroutineCode` and
 * **Bump-pointer allocation (`allocSpanBump`, `allocSpanConst`):** standard 2-instruction
   register-length (`base ← frontier; frontier ← frontier + len`) and 3-instruction constant-length
   (`base ← frontier; tmp ← #space; frontier ← frontier + tmp`) exact-basis span allocators,
-  together with `execWithin_allocSpanBump`, `execWithin_allocSpanConst`, and the generic
-  `span_exec_of_preserves` lifter for custom span-computing code.
-* **Zeroed-memory no-op setup (`noopSetup`, `execWithin_noopSetup`):** 1-instruction `zero ← #0`
-  initializer for data structures whose zero-filled block already represents the empty state.
+  together with `execWithin_allocSpanBump` and `execWithin_allocSpanConst`.
 * **Block-footprint membership (`mem_block_footprint_add`):** direct offset-in-block membership
   for `(Block.mk base len).footprint`.
 
@@ -35,17 +32,14 @@ structures built on `Cslib.WordRAM.SubroutineCode` and
 
 * `Cslib.DataStructure.WordRAM.allocSpanBump`: 2-instruction register-length bump allocator.
 * `Cslib.DataStructure.WordRAM.allocSpanConst`: 3-instruction constant-length bump allocator.
-* `Cslib.DataStructure.WordRAM.noopSetup`: 1-instruction zeroed-memory no-op setup.
 
 ## Main results
 
 * `Cslib.DataStructure.WordRAM.incCurAdd_eval`: exact-basis cursor-increment evaluation rule for
   `SubroutineBase.incCur_eval`.
 * `Cslib.DataStructure.WordRAM.execWithin_allocSpanBump`,
-  `Cslib.DataStructure.WordRAM.execWithin_allocSpanConst`,
-  `Cslib.DataStructure.WordRAM.span_exec_of_preserves`: execution and `initParams`-framing rules
-  for `SubroutineBase.span_exec`.
-* `Cslib.DataStructure.WordRAM.execWithin_noopSetup`: 1-instruction execution rule for `noopSetup`.
+  `Cslib.DataStructure.WordRAM.execWithin_allocSpanConst`: execution and `initParams`-framing
+  rules for `SubroutineBase.span_exec`.
 * `Cslib.DataStructure.WordRAM.mem_block_footprint_add`: offset membership in `Block.footprint`.
 -/
 
@@ -144,32 +138,6 @@ theorem execWithin_allocSpanConst {r k w base space : ℕ}
     by update_simp [x₁, x₀, Data.set_regs], by update_simp [Data.set_regs], fun j => ?_⟩
   obtain ⟨hbj, hfj, htj⟩ := hpar j
   update_simp [x₁, x₀, Data.set_regs] using hpar_eq j
-
-/-- Lift a custom `allocSpan` execution whose code preserves every `initParams` register into
-the `SubroutineBase.span_exec` postcondition (dropping any extra trailing postcondition `Q`). -/
-theorem span_exec_of_preserves {B : Basis} {r k w base space T : ℕ}
-    {allocSpan : Code B r} {baseReg frontierReg : Fin r}
-    {initParams : Fin k → Fin r} {params : Fin k → ℕ} {Q : Data r → Prop}
-    {x : Data r} (hpar : ∀ j, x.regs (initParams j) = params j)
-    (hex : ∃ x₁, ExecWithin w allocSpan x x₁ T ∧ x₁.mem = x.mem ∧
-      x₁.regs baseReg = base ∧ x₁.regs frontierReg = base + space ∧ Q x₁)
-    (hpres : ∀ j, allocSpan.Preserves (initParams j) := by decide) :
-    ∃ x₁, ExecWithin w allocSpan x x₁ T ∧ x₁.mem = x.mem ∧
-      x₁.regs baseReg = base ∧ x₁.regs frontierReg = base + space ∧
-      ∀ j, x₁.regs (initParams j) = params j := by
-  obtain ⟨x₁, he, hmem, hb, hfr, -⟩ := hex
-  exact ⟨x₁, he, hmem, hb, hfr, fun j => (he.regs_eq (hpres j)).trans (hpar j)⟩
-
-/-- One-instruction exact-basis no-op setup `zeroReg ← #0` for subroutines whose zeroed block
-already represents the initial state. -/
-def noopSetup {r : ℕ} (zeroReg : Fin r) : Code .exact r :=
-  .op (.const zeroReg 0)
-
-/-- Exact 1-instruction execution of `noopSetup`, producing `x.set zeroReg 0` without mutating
-memory. -/
-theorem execWithin_noopSetup {r w : ℕ} {zeroReg : Fin r} {x : Data r} :
-    ExecWithin w (noopSetup zeroReg) x (x.set zeroReg 0) 1 :=
-  (Exec.op (by simp only [Op.eval, Data.put_of_fits (fits_zero w)])).within
 
 /-- Every offset `off < len` lies in `(Block.mk base len).footprint`. -/
 theorem mem_block_footprint_add {base len off : ℕ} (hoff : off < len) :

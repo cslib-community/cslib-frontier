@@ -665,8 +665,8 @@ state-only potential `pot : UnionFind.State n → ℕ` and abstract step inequal
     (incCur_eval := fun h1 hfit_c => by
       exact Cslib.DataStructure.WordRAM.incCurAdd_eval h1 hfit_c)
     (span_exec := fun _ hfr hpar => by
-      exact Cslib.DataStructure.WordRAM.span_exec_of_preserves hpar
-        (allocSpanCode_exec hfit hfr (hpar 0)))
+      obtain ⟨x₁, he, hmem, hb, hfr₁, hn₁⟩ := allocSpanCode_exec hfit hfr (hpar 0)
+      exact ⟨x₁, he, hmem, hb, hfr₁, fun j => Fin.eq_zero j ▸ hn₁⟩)
     (setup_exec := fun {x₁} hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
       obtain ⟨y, he, hfr_y, hrep_y, hm_y, hmod_y⟩ :=
         initSetupCode_exec hfit hbdd₁ hb₁ hfr₁ (hpar₁ 0) hzero

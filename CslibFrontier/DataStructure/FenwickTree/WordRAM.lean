@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.FenwickTree.Basic
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.SubroutineHelpers
 public import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.CountingLoop -- shake: keep
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
@@ -507,8 +506,8 @@ def allocSpanCode : Code .exact 12 :=
   Cslib.DataStructure.WordRAM.allocSpanBump rBase rFrontier rLen
 
 /-- Trivial post-zeroed scalar setup. -/
-def initSetupCode : Code .exact 12 :=
-  Cslib.DataStructure.WordRAM.noopSetup rZero
+def initSetupCode : Code .exact 12 := ram_exact[
+  rZero ← #0 ]
 
 /-- Relocatable `SubroutineCode` over `Basis.exact` for Fenwick-tree dynamic prefix sums. -/
 def subroutineCode : SubroutineCode .exact 12 1 where
@@ -624,7 +623,8 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
           htree_eq ▸ valid_add hr.valid_tree pos δ⟩,
         hy_mod, hy_fr, ht⟩
     · have hcond_pos : ¬ (Cond.lt rPos rLen).Holds x₀ := by
-        simp +decide [Cond.Holds, x₀, hpos_reg, hr.size_eq]; omega
+        simp +decide [Cond.Holds, x₀, hpos_reg, hr.size_eq]
+        omega
       let y := x₀.set rIdx 0
       have helse : ExecWithin w (ram_exact[rIdx ← #0] : Code .exact 12) x₀ y 1 := by
         ram_exact_eval [y]
@@ -702,7 +702,7 @@ private theorem impl_setup_exec {w b n : ℕ} {x₁ : Data 12} (hbdd₁ : x₁.B
       y.regs subroutineCode.frontierReg = b + n ∧
       Rep b n w (List.replicate n 0) y ∧
       0 ≤ 0 ∧ Modifies (Block.mk b n).footprint x₁.mem y.mem := by
-  refine ⟨x₁.set rZero 0, Cslib.DataStructure.WordRAM.execWithin_noopSetup,
+  refine ⟨x₁.set rZero 0, ExecWithin.const (fits_zero w),
     by simpa +decide [subroutineCode] using hfr₁,
     ⟨hbdd₁.set (fits_zero w), by simpa +decide [subroutineCode] using hb₁,
       by simpa +decide [subroutineCode] using hpar₁ 0,
