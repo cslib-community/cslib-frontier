@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Distributed.ABD.Impossibility
 public import CslibFrontier.Computability.Distributed.ABD.Protocol
-public import CslibFrontier.Computability.Distributed.AsyncByzantine.Bracha.Correctness
-public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong
-import Mathlib.Data.Fin.VecNotation
+public import CslibFrontier.Computability.Distributed.AsyncByzantine.Bracha.Protocol
+public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Model
+import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Invariants
 
 /-!
 # Hypothesis-Tightness Counterexamples: Bracha, ABD, and Dolev–Strong
@@ -92,10 +91,9 @@ private lemma brachaNoReadyInv_start :
   have hst : ∀ p : Fin 3, ((Bracha3.start ({2} : Finset (Fin 3)) (some true)).proc p).state =
       brachaInit (Fin 3) Bool := fun p => by
     simp only [Protocol.start, Protocol.initState, Bracha3, brachaProtocol, ite_self]
-  refine ⟨fun e he => ⟨?_, fun v hv => ?_⟩, fun p =>
-    ⟨by rw [hst p]; rfl, by rw [hst p]; rfl, fun _ => by rw [hst p]; rfl, rfl⟩⟩
-  · have h := Bracha3.start_msgs_src_notMem ({2} : Finset (Fin 3)) (some true) he
-    simpa only [Finset.mem_singleton] using h
+  refine ⟨fun e he => ⟨?_, fun v hv => ?_⟩, fun p => ?_⟩
+  · simpa only [Finset.mem_singleton] using
+      Bracha3.start_msgs_src_notMem ({2} : Finset (Fin 3)) (some true) he
   · dsimp only [Protocol.start] at he
     obtain ⟨p, -, hp⟩ := Multiset.mem_bind.mp he
     split_ifs at hp with hpF
@@ -105,6 +103,8 @@ private lemma brachaNoReadyInv_start :
       · obtain ⟨_, hbody⟩ := mem_map_tagSender_broadcastAll.mp hp
         cases hbody.symm.trans hv
       · simp only [Multiset.map_zero, Multiset.notMem_zero] at hp
+  · rw [hst p]
+    exact ⟨rfl, rfl, fun _ => rfl, rfl⟩
 
 private lemma brachaNoReadyInv_honest_step
     {s s' : State (Fin 3) (BrachaState (Fin 3) Bool) (BrachaMsg Bool) Bool}
@@ -119,26 +119,22 @@ private lemma brachaNoReadyInv_honest_step
     have hdest_ne : e.dest ≠ 2 := by simpa only [Finset.mem_singleton] using hdest
     obtain ⟨hsrc_ne, hnot_ready⟩ := hinv.1 e hmem
     obtain ⟨hecho2, hsr, hrf, hout⟩ := hinv.2 e.dest
-    have hstep :
-        (brachaStep (0 : Fin 3) 1 (s.proc e.dest).state e.src e.body).nextState.echoFrom 2 = none ∧
-        (brachaStep (0 : Fin 3) 1 (s.proc e.dest).state e.src e.body).nextState.sentReady = none ∧
-        (∀ q, (brachaStep (0 : Fin 3) 1 (s.proc e.dest).state e.src e.body).nextState.readyFrom q =
-          none) ∧
-        (brachaStep (0 : Fin 3) 1 (s.proc e.dest).state e.src e.body).delivered = none ∧
-        ∀ qm ∈ (brachaStep (0 : Fin 3) 1 (s.proc e.dest).state e.src e.body).outgoing,
-          ∀ v, qm.2 ≠ .ready v := by
+    set res := brachaStep (0 : Fin 3) 1 (s.proc e.dest).state e.src e.body
+    have hstep : res.nextState.echoFrom 2 = none ∧ res.nextState.sentReady = none ∧
+        (∀ q, res.nextState.readyFrom q = none) ∧ res.delivered = none ∧
+        ∀ qm ∈ res.outgoing, ∀ v, qm.2 ≠ .ready v := by
       cases hbody : e.body with
       | ready v => exact False.elim (hnot_ready v hbody)
       | initial v =>
-        dsimp only [brachaStep]
+        simp only [res, hbody, brachaStep]
         split_ifs
-        · refine ⟨hecho2, hsr, hrf, rfl, fun qm hqm w => ?_⟩
+        · refine ⟨hecho2, hsr, hrf, rfl, fun qm hqm w h => ?_⟩
           dsimp only at hqm
           obtain ⟨_, _, rfl⟩ := Multiset.mem_map.mp hqm
-          intro h; cases h
+          cases h
         · exact ⟨hecho2, hsr, hrf, rfl, fun _ hqm => False.elim (Multiset.notMem_zero _ hqm)⟩
       | echo v =>
-        dsimp only [brachaStep]
+        simp only [res, hbody, brachaStep]
         split_ifs with h1 h2
         · exfalso
           let st' : BrachaState (Fin 3) Bool :=
@@ -150,15 +146,13 @@ private lemma brachaNoReadyInv_honest_step
             refine Finset.mem_erase.mpr ⟨fun hj2 => ?_, Finset.mem_univ j⟩
             rw [hj2, Function.update_of_ne hsrc_ne.symm, hecho2] at hj
             cases hj
-          have hcard : (echoSenders st' v).card ≤ (Finset.univ.erase (2 : Fin 3)).card :=
-            Finset.card_le_card hsub
+          have hcard := (Finset.card_le_card hsub).trans_eq (by decide :
+            (Finset.univ.erase (2 : Fin 3)).card = 2)
           have hthr : echoThreshold (Fintype.card (Fin 3)) 1 = 3 := by decide
-          have herase : (Finset.univ.erase (2 : Fin 3)).card = 2 := by decide
           have h2' : echoThreshold (Fintype.card (Fin 3)) 1 ≤ (echoSenders st' v).card := h2.1
           omega
-        · refine ⟨?_, hsr, hrf, rfl, fun _ hqm => False.elim (Multiset.notMem_zero _ hqm)⟩
-          dsimp only
-          rw [Function.update_of_ne hsrc_ne.symm, hecho2]
+        · exact ⟨by simp only [Function.update_of_ne hsrc_ne.symm, hecho2], hsr, hrf, rfl,
+            fun _ hqm => False.elim (Multiset.notMem_zero _ hqm)⟩
         · exact ⟨hecho2, hsr, hrf, rfl, fun _ hqm => False.elim (Multiset.notMem_zero _ hqm)⟩
     obtain ⟨hstep_e2, hstep_sr, hstep_rf, hstep_del, hstep_out⟩ := hstep
     refine ⟨fun m hm => ?_, fun p => ?_⟩
@@ -201,80 +195,81 @@ theorem bracha_validity_drop_quorum_bound :
   obtain ⟨k, hk⟩ := hsol.validity {2} (by decide) (by decide) true ss xs hadm 0 (by decide)
   exact hno k hk
 
-private lemma bracha4_step_byz {F : Finset (Fin 4)} {input : Option Bool}
-    {s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool}
-    (hr : Bracha4.Reachable F input s) {src dest : Fin 4} (hsrc : src ∈ F) (hdest : dest ∉ F)
-    (body : BrachaMsg Bool) :
-    Bracha4.Reachable F input (Bracha4.recvByz src dest body s) :=
-  hr.trans ⟨[.byzRecv src dest body], LTS.MTr.single _ ⟨hsrc, hdest, rfl⟩⟩
-
-private lemma bracha4_step_deliver {F : Finset (Fin 4)} {input : Option Bool}
-    {s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool}
-    (hr : Bracha4.Reachable F input s) {e : Envelope (Fin 4) (BrachaMsg Bool)}
-    (hmem : e ∈ s.msgs) (hdest : e.dest ∉ F) :
-    Bracha4.Reachable F input (Bracha4.recvHonest e s) :=
-  hr.trans ⟨[.deliver e], LTS.MTr.single _ ⟨hmem, hdest, rfl⟩⟩
-
-private lemma bracha4_proc_ext {a b : ProcState (BrachaState (Fin 4) Bool) Bool}
-    (h1 : a.state.sentEcho = b.state.sentEcho)
-    (h2 : ∀ i, a.state.echoFrom i = b.state.echoFrom i)
-    (h3 : a.state.sentReady = b.state.sentReady)
-    (h4 : ∀ i, a.state.readyFrom i = b.state.readyFrom i)
-    (h5 : a.out = b.out) : a = b := by
-  cases a with | mk sa oa =>
-  cases b with | mk sb ob =>
-  cases sa; cases sb
-  congr 1
-  · congr 1
-    · exact funext h2
-    · exact funext h4
-
 private lemma bracha4_proc_start (F : Finset (Fin 4)) (p : Fin 4) :
     (Bracha4.start F none).proc p = ⟨brachaInit (Fin 4) Bool, none⟩ := by
   simp only [Protocol.start, Protocol.initState, Bracha4, brachaProtocol, ite_self]
 
-private lemma bracha4_proc_recvByz_self
+/-- Three-step Byzantine `ready` amplification on `Bracha4`: two distinct faulty senders
+`f₁, f₂ ∈ F` sending `.ready v` to an untouched honest `dest ∉ F` trigger ready amplification,
+and delivering `dest`'s self-`ready` causes `dest` to decide `v` without changing any other
+process's local state. -/
+private lemma bracha4_drive_decide {F : Finset (Fin 4)}
     {s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool}
-    {src dest : Fin 4} {body : BrachaMsg Bool}
-    {ps ps' : ProcState (BrachaState (Fin 4) Bool) Bool}
-    (hp : s.proc dest = ps)
-    (hstep : Bracha4.updateProc dest src body ps = ps') :
-    (Bracha4.recvByz src dest body s).proc dest = ps' := by
-  simp only [Protocol.recvByz, Protocol.recvCore, ↓reduceIte, hp]
-  exact hstep
-
-private lemma bracha4_proc_recvByz_ne
-    {s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool}
-    {src dest q : Fin 4} (hne : q ≠ dest) {body : BrachaMsg Bool} :
-    (Bracha4.recvByz src dest body s).proc q = s.proc q := by
-  simp only [Protocol.recvByz, Protocol.recvCore, ite_eq_right hne]
-
-private lemma bracha4_proc_recvHonest_self
-    {s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool}
-    {e : Envelope (Fin 4) (BrachaMsg Bool)}
-    {ps ps' : ProcState (BrachaState (Fin 4) Bool) Bool}
-    (hp : s.proc e.dest = ps)
-    (hstep : Bracha4.updateProc e.dest e.src e.body ps = ps') :
-    (Bracha4.recvHonest e s).proc e.dest = ps' := by
-  simp only [Protocol.recvHonest, Protocol.recvCore, ↓reduceIte, hp]
-  exact hstep
-
-private lemma bracha4_proc_recvHonest_ne
-    {s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool}
-    {e : Envelope (Fin 4) (BrachaMsg Bool)} {q : Fin 4} (hne : q ≠ e.dest) :
-    (Bracha4.recvHonest e s).proc q = s.proc q := by
-  simp only [Protocol.recvHonest, Protocol.recvCore, ite_eq_right hne]
-
-private lemma bracha4_mem_recvByz_new (src dest q : Fin 4) (body : BrachaMsg Bool)
-    (m : BrachaMsg Bool) (s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool)
-    {ps : ProcState (BrachaState (Fin 4) Bool) Bool} (hp : s.proc dest = ps)
-    (h : (brachaStep (0 : Fin 4) 1 ps.state src body).outgoing = broadcastAll (Fin 4) m) :
-    ⟨dest, q, m⟩ ∈ (Bracha4.recvByz src dest body s).msgs :=
-  Multiset.mem_add.mpr (Or.inr (by
-    change ⟨dest, q, m⟩ ∈ ((brachaStep (0 : Fin 4) 1 (s.proc dest).state src body).outgoing).map
-      (tagSender dest)
-    rw [hp, h]
-    exact mem_broadcastAll_tag dest q m))
+    (hr : Bracha4.Reachable F none s) {f₁ f₂ dest : Fin 4}
+    (hf1 : f₁ ∈ F) (hf2 : f₂ ∈ F) (hdest : dest ∉ F) (hne : f₁ ≠ f₂) (v : Bool)
+    (hinit : s.proc dest = ⟨brachaInit (Fin 4) Bool, none⟩) :
+    ∃ s', Bracha4.Reachable F none s' ∧ s'.ProcDecided dest v ∧
+      ∀ q, q ≠ dest → s'.proc q = s.proc q := by
+  have hd1 : dest ≠ f₁ := fun h => hdest (h ▸ hf1)
+  have hd2 : dest ≠ f₂ := fun h => hdest (h ▸ hf2)
+  let rf₁ : Fin 4 → Option Bool := Function.update (fun _ => none) f₁ (some v)
+  let rf₂ : Fin 4 → Option Bool := Function.update rf₁ f₂ (some v)
+  let st₁ : BrachaState (Fin 4) Bool := { brachaInit (Fin 4) Bool with readyFrom := rf₁ }
+  let st₂ : BrachaState (Fin 4) Bool :=
+    { brachaInit (Fin 4) Bool with sentReady := some v, readyFrom := rf₂ }
+  let st₃ : BrachaState (Fin 4) Bool := { st₂ with readyFrom := Function.update rf₂ dest (some v) }
+  obtain ⟨hc1, hc2, hc3⟩ : (readySenders st₁ v).card = 1 ∧ (readySenders st₂ v).card = 2 ∧
+      (readySenders st₃ v).card = 3 := by
+    have h1 : readySenders st₁ v = {f₁} := Finset.ext fun j => by
+      simp [readySenders, st₁, rf₁, Function.update_apply]
+    have h2 : readySenders st₂ v = {f₂, f₁} := Finset.ext fun j => by
+      simp only [readySenders, st₂, rf₂, rf₁, Finset.mem_filter, Finset.mem_univ, true_and,
+        Finset.mem_insert, Finset.mem_singleton, Function.update_apply]
+      split_ifs <;> simp_all
+    have h3 : readySenders st₃ v = {dest, f₂, f₁} := Finset.ext fun j => by
+      simp only [readySenders, st₃, rf₂, rf₁, Finset.mem_filter, Finset.mem_univ, true_and,
+        Finset.mem_insert, Finset.mem_singleton, Function.update_apply]
+      split_ifs <;> simp_all
+    rw [h1, h2, h3, Finset.card_singleton, Finset.card_pair hne.symm,
+      Finset.card_insert_of_notMem (by simp [hd1, hd2]), Finset.card_pair hne.symm]
+    exact ⟨rfl, rfl, rfl⟩
+  let s₁ := Bracha4.recvByz f₁ dest (.ready v) s
+  let s₂ := Bracha4.recvByz f₂ dest (.ready v) s₁
+  let s₃ := Bracha4.recvHonest ⟨dest, dest, .ready v⟩ s₂
+  have hp₁ : s₁.proc dest = ⟨st₁, none⟩ := by
+    simp only [s₁, Protocol.recvByz, Protocol.recvCore, ↓reduceIte, hinit, Protocol.updateProc,
+      Bracha4, brachaProtocol, brachaStep, brachaInit, Option.isNone_none]
+    change (⟨if 2 ≤ (readySenders st₁ v).card ∧ True then _ else st₁,
+      if 3 ≤ (readySenders st₁ v).card then some v else none⟩ : ProcState _ Bool) = ⟨st₁, none⟩
+    simp only [hc1, Nat.reduceLeDiff, false_and, ↓reduceIte]
+  have hstep₂ : brachaStep (0 : Fin 4) 1 st₁ f₂ (.ready v) =
+      ⟨st₂, broadcastAll (Fin 4) (.ready v), none⟩ := by
+    rw [brachaStep, show st₁.readyFrom f₂ = none from
+      Function.update_of_ne hne.symm (some v) (fun _ => none)]
+    simp only [Option.isNone_none, ↓reduceIte]
+    change (⟨if 2 ≤ (readySenders st₂ v).card ∧ true = true then st₂ else _,
+      if 2 ≤ (readySenders st₂ v).card ∧ true = true then broadcastAll (Fin 4) (.ready v) else 0,
+      if 3 ≤ (readySenders st₂ v).card then some v else none⟩ : BrachaStepResult (Fin 4) Bool) = _
+    simp only [hc2, Nat.reduceLeDiff, and_self, ↓reduceIte]
+  have hm₂ : ⟨dest, dest, .ready v⟩ ∈ s₂.msgs := by
+    simp only [s₂, Protocol.recvByz, Protocol.recvCore, hp₁, Bracha4, brachaProtocol, hstep₂,
+      Multiset.mem_add]
+    exact Or.inr (mem_broadcastAll_tag dest dest (BrachaMsg.ready v))
+  have hstep₃_del : (brachaStep (0 : Fin 4) 1 st₂ dest (.ready v)).delivered = some v := by
+    rw [brachaStep, show st₂.readyFrom dest = none by
+      simp only [st₂, rf₂, rf₁, Function.update_of_ne hd2, Function.update_of_ne hd1]]
+    change (if 3 ≤ (readySenders st₃ v).card then some v else none) = some v
+    simp only [hc3, Nat.reduceLeDiff, ↓reduceIte]
+  refine ⟨s₃,
+    ((hr.trans ⟨[.byzRecv f₁ dest (.ready v)], LTS.MTr.single _ ⟨hf1, hdest, rfl⟩⟩).trans
+      ⟨[.byzRecv f₂ dest (.ready v)], LTS.MTr.single _ ⟨hf2, hdest, rfl⟩⟩).trans
+      ⟨[.deliver ⟨dest, dest, .ready v⟩], LTS.MTr.single _ ⟨hm₂, hdest, rfl⟩⟩, ?_,
+    fun q hq => by
+      simp only [s₃, s₂, s₁, Protocol.recvHonest, Protocol.recvByz, Protocol.recvCore,
+        ite_eq_right hq]⟩
+  simp only [State.ProcDecided, s₃, s₂, Protocol.recvHonest, Protocol.recvByz, Protocol.recvCore,
+    ↓reduceIte, hp₁, Protocol.updateProc, Bracha4, brachaProtocol, hstep₂, Option.isNone_none,
+    hstep₃_del]
 
 /-- Necessity of `hF : F.card ≤ t` in `solvesReliableBroadcast_bracha`'s `consistency`: on `Fin 4`
 with `dealer = 0`, `t = 1` (`3 * 1 < 4` holds), and `F = {0, 1}` (`¬ F.card ≤ 1`), a 6-step
@@ -286,66 +281,15 @@ theorem bracha_consistency_drop_fault_bound :
       (2 : Fin 4) ∉ F ∧ (3 : Fin 4) ∉ F ∧
       s.ProcDecided 2 false ∧ s.ProcDecided 3 true := by
   let F : Finset (Fin 4) := {0, 1}
-  let p0 : ProcState (BrachaState (Fin 4) Bool) Bool := ⟨brachaInit (Fin 4) Bool, none⟩
-  let p2a : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := none, echoFrom := fun _ => none,
-       readyFrom := ![some false, none, none, none] }, none⟩
-  let p2b : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := some false, echoFrom := fun _ => none,
-       readyFrom := ![some false, some false, none, none] }, none⟩
-  let p2c : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := some false, echoFrom := fun _ => none,
-       readyFrom := ![some false, some false, some false, none] }, some false⟩
-  let p3a : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := none, echoFrom := fun _ => none,
-       readyFrom := ![some true, none, none, none] }, none⟩
-  let p3b : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := some true, echoFrom := fun _ => none,
-       readyFrom := ![some true, some true, none, none] }, none⟩
-  let p3c : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := some true, echoFrom := fun _ => none,
-       readyFrom := ![some true, some true, none, some true] }, some true⟩
-  let s0 := Bracha4.start F none
-  let s1 := Bracha4.recvByz 0 2 (.ready false) s0
-  let s2 := Bracha4.recvByz 1 2 (.ready false) s1
-  let s3 := Bracha4.recvHonest ⟨2, 2, .ready false⟩ s2
-  let s4 := Bracha4.recvByz 0 3 (.ready true) s3
-  let s5 := Bracha4.recvByz 1 3 (.ready true) s4
-  let s6 := Bracha4.recvHonest ⟨3, 3, .ready true⟩ s5
-  have hr0 : Bracha4.Reachable F none s0 := Bracha4.reachable_start F none
-  have h2_0 : s0.proc 2 = p0 := bracha4_proc_start F 2
-  have h3_0 : s0.proc 3 = p0 := bracha4_proc_start F 3
-  have hr1 : Bracha4.Reachable F none s1 := bracha4_step_byz hr0 (by decide) (by decide) _
-  have h2_1 : s1.proc 2 = p2a := bracha4_proc_recvByz_self h2_0
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have hr2 : Bracha4.Reachable F none s2 := bracha4_step_byz hr1 (by decide) (by decide) _
-  have h2_2 : s2.proc 2 = p2b := bracha4_proc_recvByz_self h2_1
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have hm2 : ⟨2, 2, .ready false⟩ ∈ s2.msgs :=
-    bracha4_mem_recvByz_new _ _ _ _ _ _ h2_1 (by decide)
-  have hr3 : Bracha4.Reachable F none s3 := bracha4_step_deliver hr2 hm2 (by decide)
-  have h2_3 : s3.proc 2 = p2c := bracha4_proc_recvHonest_self h2_2
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have h3_3 : s3.proc 3 = p0 := by
-    rw [bracha4_proc_recvHonest_ne (by decide), bracha4_proc_recvByz_ne (by decide),
-      bracha4_proc_recvByz_ne (by decide), h3_0]
-  have hr4 : Bracha4.Reachable F none s4 := bracha4_step_byz hr3 (by decide) (by decide) _
-  have h3_4 : s4.proc 3 = p3a := bracha4_proc_recvByz_self h3_3
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have hr5 : Bracha4.Reachable F none s5 := bracha4_step_byz hr4 (by decide) (by decide) _
-  have h3_5 : s5.proc 3 = p3b := bracha4_proc_recvByz_self h3_4
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have hm5 : ⟨3, 3, .ready true⟩ ∈ s5.msgs :=
-    bracha4_mem_recvByz_new _ _ _ _ _ _ h3_4 (by decide)
-  have hr6 : Bracha4.Reachable F none s6 := bracha4_step_deliver hr5 hm5 (by decide)
-  have h3_6 : s6.proc 3 = p3c := bracha4_proc_recvHonest_self h3_5
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have h2_6 : s6.proc 2 = p2c := by
-    rw [bracha4_proc_recvHonest_ne (by decide), bracha4_proc_recvByz_ne (by decide),
-      bracha4_proc_recvByz_ne (by decide), h2_3]
-  refine ⟨by decide, F, s6, by decide, hr6, by decide, by decide, ?_, ?_⟩
-  · simp only [State.ProcDecided, h2_6, p2c]
-  · simp only [State.ProcDecided, h3_6, p3c]
+  obtain ⟨s₁, hr₁, h2₁, hoth₁⟩ := bracha4_drive_decide (Bracha4.reachable_start F none)
+    (f₁ := 0) (f₂ := 1) (dest := 2) (by decide) (by decide) (by decide) (by decide) false
+    (bracha4_proc_start F 2)
+  have h3₁ : s₁.proc 3 = ⟨brachaInit (Fin 4) Bool, none⟩ :=
+    (hoth₁ 3 (by decide)).trans (bracha4_proc_start F 3)
+  obtain ⟨s₂, hr₂, h3₂, hoth₂⟩ := bracha4_drive_decide hr₁
+    (f₁ := 0) (f₂ := 1) (dest := 3) (by decide) (by decide) (by decide) (by decide) true h3₁
+  refine ⟨by decide, F, s₂, by decide, hr₂, by decide, by decide, ?_, h3₂⟩
+  simpa only [State.ProcDecided, hoth₂ 2 (by decide)] using h2₁
 
 /-- Necessity of `hF : F.card ≤ t` in `solvesReliableBroadcast_bracha`'s `noSpurious`: on `Fin 4`
 with `dealer = 0`, `t = 1` (`3 * 1 < 4` holds), honest `dealer = 0 ∉ F` with `input = none`, and
@@ -356,36 +300,11 @@ theorem bracha_noSpurious_drop_fault_bound :
     ∃ (F : Finset (Fin 4)) (s : State (Fin 4) (BrachaState (Fin 4) Bool) (BrachaMsg Bool) Bool),
       ¬ (F.card ≤ 1) ∧ (0 : Fin 4) ∉ F ∧ (brachaProtocol (Fin 4) Bool 0 1).Reachable F none s ∧
       (3 : Fin 4) ∉ F ∧ s.ProcDecided 3 true ∧ (none : Option Bool) ≠ some true := by
-  let F : Finset (Fin 4) := {1, 2}
-  let p0 : ProcState (BrachaState (Fin 4) Bool) Bool := ⟨brachaInit (Fin 4) Bool, none⟩
-  let p3a : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := none, echoFrom := fun _ => none,
-       readyFrom := ![none, some true, none, none] }, none⟩
-  let p3b : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := some true, echoFrom := fun _ => none,
-       readyFrom := ![none, some true, some true, none] }, none⟩
-  let p3c : ProcState (BrachaState (Fin 4) Bool) Bool :=
-    ⟨{ sentEcho := none, sentReady := some true, echoFrom := fun _ => none,
-       readyFrom := ![none, some true, some true, some true] }, some true⟩
-  let s0 := Bracha4.start F none
-  let s1 := Bracha4.recvByz 1 3 (.ready true) s0
-  let s2 := Bracha4.recvByz 2 3 (.ready true) s1
-  let s3 := Bracha4.recvHonest ⟨3, 3, .ready true⟩ s2
-  have hr0 : Bracha4.Reachable F none s0 := Bracha4.reachable_start F none
-  have h3_0 : s0.proc 3 = p0 := bracha4_proc_start F 3
-  have hr1 : Bracha4.Reachable F none s1 := bracha4_step_byz hr0 (by decide) (by decide) _
-  have h3_1 : s1.proc 3 = p3a := bracha4_proc_recvByz_self h3_0
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have hr2 : Bracha4.Reachable F none s2 := bracha4_step_byz hr1 (by decide) (by decide) _
-  have h3_2 : s2.proc 3 = p3b := bracha4_proc_recvByz_self h3_1
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  have hm2 : ⟨3, 3, .ready true⟩ ∈ s2.msgs :=
-    bracha4_mem_recvByz_new _ _ _ _ _ _ h3_1 (by decide)
-  have hr3 : Bracha4.Reachable F none s3 := bracha4_step_deliver hr2 hm2 (by decide)
-  have h3_3 : s3.proc 3 = p3c := bracha4_proc_recvHonest_self h3_2
-    (bracha4_proc_ext (by decide) (by decide) (by decide) (by decide) (by decide))
-  refine ⟨by decide, F, s3, by decide, by decide, hr3, by decide, ?_, by decide⟩
-  simp only [State.ProcDecided, h3_3, p3c]
+  obtain ⟨s, hr, hdec, _⟩ :=
+    bracha4_drive_decide (Bracha4.reachable_start ({1, 2} : Finset (Fin 4)) none)
+      (f₁ := 1) (f₂ := 2) (dest := 3) (by decide) (by decide) (by decide) (by decide) true
+      (bracha4_proc_start {1, 2} 3)
+  exact ⟨by decide, {1, 2}, s, by decide, by decide, hr, by decide, hdec, by decide⟩
 
 /-- Necessity of `[Nonempty V]` in `exists_solvesReliableBroadcast_iff`: over the empty value type
 `PEmpty` on `Fin 3` with `t = 1`, `directProtocol` vacuously solves reliable broadcast even though
@@ -484,66 +403,6 @@ theorem abd_partition_drop_nonempty_B :
   ⟨{0}, ∅, 0, false, true, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, implementsAtomicRegister_local_of_card_le_one (by decide) false 1⟩
 
-private def unitLocalInv (s : State (Fin 2) Unit PUnit Unit) : Prop :=
-  (∀ p : Fin 2, (s.proc p).pending = none) ∧
-  (∀ (i : ℕ) (hi : i < s.history.length),
-    s.history[i].status.isCompleted = true ∧
-    s.history[i].status.respStep? = some s.history[i].invStep ∧
-    s.history[i].invStep < s.step) ∧
-  (∀ (i j : ℕ) (hij : i < j) (hj : j < s.history.length),
-    (s.history[i]'(hij.trans hj)).invStep < s.history[j].invStep)
-
-private lemma unitLocalInv_tr :
-    (localRegisterProtocol (Fin 2) Unit ()).lts.TrInv unitLocalInv := by
-  intro s a s' htr ⟨hpend, hcomp, hmono⟩
-  cases a with
-  | stutter => exact htr ▸ ⟨hpend, hcomp, hmono⟩
-  | deliver e =>
-    obtain ⟨_, rfl⟩ := htr
-    rw [(localRegisterProtocol (Fin 2) Unit ()).doDeliver_of_resp_eq_none rfl]
-    refine ⟨fun p => ?_, fun i hi => ?_, hmono⟩
-    · by_cases hp : p = e.dest
-      · subst hp; simp only [Function.update_self, hpend e.dest]
-      · simp only [Function.update_of_ne hp, hpend p]
-    · obtain ⟨h1, h2, h3⟩ := hcomp i hi
-      exact ⟨h1, h2, Nat.lt_succ_of_lt h3⟩
-  | invoke caller kind =>
-    obtain ⟨_, rfl⟩ := htr
-    let stDone : OpStatus Unit := match kind with
-      | .read => .doneRead s.step ()
-      | .write _ => .doneWrite s.step
-    let rec' : OpRecord (Fin 2) Unit := ⟨caller, kind, s.step, stDone⟩
-    have hhist : ((localRegisterProtocol (Fin 2) Unit ()).doInvoke caller kind s).history =
-        s.history ++ [rec'] := by cases kind <;> rfl
-    have hproc : ((localRegisterProtocol (Fin 2) Unit ()).doInvoke caller kind s).proc =
-        Function.update s.proc caller ⟨(), none⟩ := by cases kind <;> rfl
-    refine ⟨fun p => ?_, fun i hi => ?_, fun i j hij hj => ?_⟩
-    · rw [hproc]
-      by_cases hp : p = caller
-      · subst hp; simp only [Function.update_self]
-      · simp only [Function.update_of_ne hp, hpend p]
-    · simp only [hhist] at hi ⊢
-      by_cases hlt : i < s.history.length
-      · simp only [List.getElem_append_left hlt]
-        obtain ⟨h1, h2, h3⟩ := hcomp i hlt
-        exact ⟨h1, h2, Nat.lt_succ_of_lt h3⟩
-      · obtain rfl : i = s.history.length := by
-          simp only [List.length_append, List.length_singleton] at hi
-          omega
-        simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
-        cases kind <;> exact ⟨rfl, rfl, Nat.lt_succ_self _⟩
-    · simp only [hhist] at hj ⊢
-      by_cases hjl : j < s.history.length
-      · simp only [List.getElem_append_left (hij.trans hjl), List.getElem_append_left hjl]
-        exact hmono i j hij hjl
-      · obtain rfl : j = s.history.length := by
-          simp only [List.length_append, List.length_singleton] at hj
-          omega
-        simp only [List.getElem_append_left hij, List.getElem_append_right le_rfl,
-          Nat.sub_self, List.getElem_singleton]
-        obtain ⟨_, _, h3⟩ := hcomp i hij
-        exact h3
-
 /-- Necessity of `hne : v₁ ≠ v₀` in `Protocol.not_implementsAtomicRegister_of_partition`: over the
 trivial value type `Unit` on `Fin 2` with `t = 1`, `A = {0}`, `B = {1}`, all partition hypotheses
 hold yet `localRegisterProtocol (Fin 2) Unit ()` implements a `1`-resilient atomic register. -/
@@ -554,56 +413,68 @@ theorem abd_partition_drop_nontrivial_val :
       (localRegisterProtocol (Fin 2) Unit v₀).ImplementsAtomicRegister v₀ 1 := by
   refine ⟨{0}, {1}, 0, 1, (), (), by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, ?_⟩
-  have hstart : unitLocalInv (localRegisterProtocol (Fin 2) Unit ()).start :=
-    ⟨fun _ => rfl, fun _ hi => by simp only [Protocol.start, List.length_nil] at hi; omega,
-      fun _ _ _ hj => by simp only [Protocol.start, List.length_nil] at hj; omega⟩
-  have hinv_reach : ∀ s, (localRegisterProtocol (Fin 2) Unit ()).Reachable s →
-      unitLocalInv s := fun s ⟨_, hxl⟩ =>
-    LTS.mtrInv_of_trInv unitLocalInv_tr _ _ _ hxl hstart
-  have hunit_valid : ∀ (s : State (Fin 2) Unit PUnit Unit),
-      (localRegisterProtocol (Fin 2) Unit ()).Reachable s →
-      seqValid () s.history (List.range s.history.length) := by
-    intro s ⟨xl, hxl⟩
-    have hinv_seq : (localRegisterProtocol (Fin 2) Unit ()).lts.TrInv
-        (fun st => seqValid () st.history (List.range st.history.length)) := by
-      intro st a st' htr hv
-      cases a with
-      | stutter => exact htr ▸ hv
-      | deliver e =>
-        obtain ⟨_, rfl⟩ := htr
-        rwa [(localRegisterProtocol (Fin 2) Unit ()).doDeliver_of_resp_eq_none rfl]
-      | invoke caller kind =>
-        obtain ⟨_, rfl⟩ := htr
-        let stDone : OpStatus Unit := match kind with
-          | .read => .doneRead st.step ()
-          | .write _ => .doneWrite st.step
-        let rec' : OpRecord (Fin 2) Unit := ⟨caller, kind, st.step, stDone⟩
-        have hhist : ((localRegisterProtocol (Fin 2) Unit ()).doInvoke caller kind st).history =
-            st.history ++ [rec'] := by cases kind <;> rfl
-        rw [hhist, List.length_append, List.length_singleton, List.range_succ]
-        refine seqValid_append () (st.history ++ [rec']) (List.range st.history.length)
-          [st.history.length] (seqValid_append_hist () st.history [rec'] hv) ?_
-        refine ⟨by simp, ?_⟩
-        cases kind <;> simp [rec', stDone, seqValid]
-    exact LTS.mtrInv_of_trInv hinv_seq _ _ _ hxl trivial
+  let π := localRegisterProtocol (Fin 2) Unit ()
+  let inv : State (Fin 2) Unit PUnit Unit → Prop := fun s =>
+    (∀ (i : ℕ) (hi : i < s.history.length), s.history[i].status.isCompleted = true ∧
+      s.history[i].status.respStep? = some s.history[i].invStep ∧ s.history[i].invStep < s.step) ∧
+    (∀ (i j : ℕ) (hij : i < j) (hj : j < s.history.length),
+      (s.history[i]'(hij.trans hj)).invStep < s.history[j].invStep) ∧
+    seqValid () s.history (List.range s.history.length)
+  have htr : π.lts.TrInv inv := by
+    intro s a s' h ⟨hcomp, hmono, hseq⟩
+    cases a with
+    | stutter => exact h ▸ ⟨hcomp, hmono, hseq⟩
+    | deliver e =>
+      obtain ⟨_, rfl⟩ := h
+      rw [π.doDeliver_of_resp_eq_none rfl]
+      refine ⟨fun i hi => ?_, hmono, hseq⟩
+      obtain ⟨hc, hr, hs⟩ := hcomp i hi
+      exact ⟨hc, hr, Nat.lt_succ_of_lt hs⟩
+    | invoke caller kind =>
+      obtain ⟨_, rfl⟩ := h
+      let rec' : OpRecord (Fin 2) Unit := ⟨caller, kind, s.step, match kind with
+        | .read => .doneRead s.step () | .write _ => .doneWrite s.step⟩
+      have hhist : (π.doInvoke caller kind s).history = s.history ++ [rec'] := by
+        cases kind <;> rfl
+      dsimp only [inv]
+      rw [hhist]
+      refine ⟨fun i hi => ?_, fun i j hij hj => ?_, ?_⟩
+      · obtain hlt | rfl := Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp (by simpa using hi))
+        · obtain ⟨hc, hr, hs⟩ := hcomp i hlt
+          rw [List.getElem_append_left hlt]
+          exact ⟨hc, hr, Nat.lt_succ_of_lt hs⟩
+        · simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
+          cases kind <;> exact ⟨rfl, rfl, Nat.lt_succ_self _⟩
+      · obtain hjl | rfl := Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp (by simpa using hj))
+        · rw [List.getElem_append_left (hij.trans hjl), List.getElem_append_left hjl]
+          exact hmono i j hij hjl
+        · obtain ⟨_, _, hs⟩ := hcomp i hij
+          rw [List.getElem_append_left hij, List.getElem_append_right le_rfl]
+          simpa only [Nat.sub_self, List.getElem_singleton] using hs
+      · simp only [List.length_append, List.length_singleton, List.range_succ]
+        refine seqValid_append () (s.history ++ [rec']) (List.range s.history.length)
+          [s.history.length] (seqValid_append_hist () s.history [rec'] hseq) ⟨by simp, ?_⟩
+        cases kind <;> simp [rec', seqValid]
+  have hreach : ∀ s, π.Reachable s → inv s := fun s ⟨_, h⟩ =>
+    LTS.mtrInv_of_trInv htr _ _ _ h
+      ⟨fun _ hi => absurd hi (by simp [Protocol.start]),
+        fun _ _ _ hj => absurd hj (by simp [Protocol.start]), trivial⟩
   exact
     { linearizable := fun s hr => by
-        obtain ⟨_, hcomp, hmono⟩ := hinv_reach s hr
-        refine ⟨List.range s.history.length, List.nodup_range,
-          fun i hi _ => List.mem_range.mpr hi, ?_, hunit_valid s hr⟩
-        intro i _ j _ ⟨hi_lt, hj_lt, r, hr_step, hlt⟩
+        obtain ⟨hcomp, hmono, hseq⟩ := hreach s hr
         have hidx {k : ℕ} (hk : k < s.history.length) :
             (List.range s.history.length).idxOf k = k := by
-          simpa using List.Nodup.idxOf_getElem List.nodup_range k
-            (hk.trans_eq List.length_range.symm)
+          simpa using
+            List.Nodup.idxOf_getElem List.nodup_range k (hk.trans_eq List.length_range.symm)
+        refine ⟨List.range s.history.length, List.nodup_range,
+          fun i hi _ => List.mem_range.mpr hi, fun i _ j _ ⟨hi_lt, hj_lt, r, hr_step, hlt⟩ => ?_,
+          hseq⟩
+        obtain ⟨_, hr_eq, _⟩ := hcomp i hi_lt
         rw [hidx hi_lt, hidx hj_lt]
-        obtain ⟨_, hr', _⟩ := hcomp i hi_lt
-        cases hr'.symm.trans hr_step
+        cases hr_eq.symm.trans hr_step
         exact idx_lt_of_invStep_lt hmono hi_lt hj_lt hlt
-      terminates := fun _ _ ss xs ha k i hi _ => by
-        obtain ⟨_, hcomp, _⟩ := hinv_reach (ss k)
-          ((localRegisterProtocol (Fin 2) Unit ()).admissibleRun_reachable ha k)
-        exact ⟨k, hi, le_rfl, (hcomp i hi).1⟩ }
+      terminates := fun _ _ ss xs ha k i hi _ =>
+        ⟨k, hi, le_rfl, ((hreach _ (π.admissibleRun_reachable ha k)).1 i hi).1⟩ }
 
 end ABD
 

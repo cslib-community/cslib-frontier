@@ -221,10 +221,18 @@ theorem ids_exists_isPureNash_drop_contagion_le_one :
     rw [InterdependentSecuritySpec.criticalCost, hnc 1, he1, prod_pair (by decide)]
     cases s 0 <;> simp [G, hs2] <;> norm_num
   cases h0 : s 0 <;> cases h1 : s 1
-  · have := (hs 1).2 h1; rw [hcc1, h0] at this; norm_num [G] at this
-  · have := (hs 0).2 h0; rw [hcc0, h1] at this; norm_num [G] at this
-  · have := (hs 0).1 h0; rw [hcc0, h1] at this; norm_num [G] at this
-  · have := (hs 1).1 h1; rw [hcc1, h0] at this; norm_num [G] at this
+  · have h := (hs 1).2 h1
+    rw [hcc1, h0] at h
+    norm_num [G] at h
+  · have h := (hs 0).2 h0
+    rw [hcc0, h1] at h
+    norm_num [G] at h
+  · have h := (hs 0).1 h0
+    rw [hcc0, h1] at h
+    norm_num [G] at h
+  · have h := (hs 1).1 h1
+    rw [hcc1, h0] at h
+    norm_num [G] at h
 
 private lemma noContagionProb_allFalse_const {ι : Type*} [Fintype ι] [DecidableEq ι]
     (G : InterdependentSecuritySpec ι) (r : ℝ) (hr : ∀ j i, j ≠ i → G.contagion j i = r) (i : ι) :
@@ -309,6 +317,16 @@ theorem ids_coexistence_pareto_drop_contagion_le_one :
     noContagionProb_allFalse_const G 3 (fun _ _ _ => rfl)]
   norm_num [G]
 
+private lemma sum_erase_offDiag_const {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (r L : ℝ) (j : ι) :
+    ∑ i ∈ univ.erase j, (if j = i then (0 : ℝ) else r) * L =
+      ((Fintype.card ι - 1 : ℕ) : ℝ) * (r * L) := by
+  calc ∑ i ∈ univ.erase j, (if j = i then (0 : ℝ) else r) * L
+      = ∑ _i ∈ univ.erase j, (r * L) :=
+        sum_congr rfl fun i hi => by rw [ite_eq_right (ne_of_mem_erase hi).symm]
+    _ = ((Fintype.card ι - 1 : ℕ) : ℝ) * (r * L) := by
+        rw [sum_const, card_erase_of_mem (mem_univ j), card_univ, nsmul_eq_mul]
+
 /-- Necessity of `hp1 : ∀ i, G.directProb i ≤ 1` in
 `InterdependentSecuritySpec.isSmooth_toCostGame`: with `directProb = 2`, `μ = 1 / 2`, and
 `contagion = 1`, `IsSmooth 1 (1 / 2)` fails at `s = all false`, `s' = all true`. -/
@@ -322,14 +340,12 @@ theorem ids_isSmooth_drop_directProb_le_one :
     { directProb := fun _ => 2, loss := fun _ => 1, investCost := fun _ => 0,
       contagion := fun j i => if j = i then 0 else 1 }
   refine ⟨G, 1 / 2, fun _ => by norm_num [G], fun _ => zero_le_one, fun _ => le_rfl,
-    fun j i => by dsimp [G]; split_ifs <;> norm_num,
-    fun j i => by dsimp [G]; split_ifs <;> norm_num,
+    fun j i => by dsimp only [G]; split_ifs <;> norm_num,
+    fun j i => by dsimp only [G]; split_ifs <;> norm_num,
     by norm_num, fun j => ?_, fun h => by linarith [h 0], fun hsm => ?_⟩
-  · rcases (eq_or_ne j 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-    · have he : (univ.erase (0 : Fin 2)) = {1} := by decide
-      rw [he, sum_singleton]; norm_num [G]
-    · have he : (univ.erase (1 : Fin 2)) = {0} := by decide
-      rw [he, sum_singleton]; norm_num [G]
+  · dsimp only [G]
+    rw [sum_erase_offDiag_const]
+    norm_num
   · have h := hsm (fun _ => false) (fun _ => true)
     have hnc : ∀ i : Fin 2, G.noContagionProb i (fun _ => false) = 0 := fun i => by
       simpa using noContagionProb_allFalse_const G 1 (fun j k hjk => ite_eq_right hjk) i
@@ -353,14 +369,12 @@ theorem ids_isSmooth_drop_loss_nonneg :
     { directProb := fun _ => 1, loss := fun _ => -1, investCost := fun _ => 0,
       contagion := fun j i => if j = i then 0 else 1 }
   refine ⟨G, 1, fun _ => zero_le_one, fun _ => le_rfl, fun _ => le_rfl,
-    fun j i => by dsimp [G]; split_ifs <;> norm_num,
-    fun j i => by dsimp [G]; split_ifs <;> norm_num,
+    fun j i => by dsimp only [G]; split_ifs <;> norm_num,
+    fun j i => by dsimp only [G]; split_ifs <;> norm_num,
     zero_le_one, fun j => ?_, fun h => by linarith [h 0], fun hsm => ?_⟩
-  · rcases (eq_or_ne j 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-    · have he : (univ.erase (0 : Fin 2)) = {1} := by decide
-      rw [he, sum_singleton]; norm_num [G]
-    · have he : (univ.erase (1 : Fin 2)) = {0} := by decide
-      rw [he, sum_singleton]; norm_num [G]
+  · dsimp only [G]
+    rw [sum_erase_offDiag_const]
+    norm_num
   · have h := hsm (fun _ => false) (fun _ => false)
     simp only [CostGame.socialCost, Fin.sum_univ_two, InterdependentSecuritySpec.toCostGame,
       Function.update_self, Bool.false_eq_true, ↓reduceIte] at h
@@ -398,13 +412,13 @@ theorem ids_isSmooth_drop_contagion_nonneg :
     { directProb := fun _ => 0, loss := fun _ => 1, investCost := fun _ => 0,
       contagion := fun j i => if j = i then 0 else -1 }
   refine ⟨G, 0, fun _ => le_rfl, fun _ => zero_le_one, fun _ => zero_le_one,
-    fun _ => le_rfl, fun j i => by dsimp [G]; split_ifs <;> norm_num, le_rfl,
-    fun j => ?_, fun h => by have := h 0 1; norm_num [G] at this, fun hsm => ?_⟩
-  · rcases (eq_or_ne j 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-    · have he : (univ.erase (0 : Fin 2)) = {1} := by decide
-      rw [he, sum_singleton]; norm_num [G]
-    · have he : (univ.erase (1 : Fin 2)) = {0} := by decide
-      rw [he, sum_singleton]; norm_num [G]
+    fun _ => le_rfl, fun j i => by dsimp only [G]; split_ifs <;> norm_num, le_rfl,
+    fun j => ?_, fun h => by
+      have h01 := h 0 1
+      norm_num [G] at h01, fun hsm => ?_⟩
+  · dsimp only [G]
+    rw [sum_erase_offDiag_const]
+    norm_num
   · have h := hsm (fun _ => true) (fun _ => false)
     have hnc : ∀ i : Fin 2, G.noContagionProb i (fun _ => false) = 2 := fun i => by
       rw [noContagionProb_allFalse_const G (-1) (fun j k hjk => ite_eq_right hjk) i]
@@ -429,15 +443,13 @@ theorem ids_isSmooth_drop_contagion_le_one :
     { directProb := fun _ => 1 / 2, loss := fun _ => 1, investCost := fun _ => 0,
       contagion := fun j i => if j = i then 0 else 3 }
   refine ⟨G, 12, fun _ => by norm_num [G], fun _ => by norm_num [G], fun _ => zero_le_one,
-    fun _ => le_rfl, fun j i => by dsimp [G]; split_ifs <;> norm_num, by norm_num,
-    fun j => ?_, fun h => by have := h 0 1; norm_num [G] at this, fun hsm => ?_⟩
-  · rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl
-    · have he : (univ.erase (0 : Fin 3)) = {1, 2} := by decide
-      rw [he, sum_pair (by decide)]; norm_num [G]
-    · have he : (univ.erase (1 : Fin 3)) = {0, 2} := by decide
-      rw [he, sum_pair (by decide)]; norm_num [G]
-    · have he : (univ.erase (2 : Fin 3)) = {0, 1} := by decide
-      rw [he, sum_pair (by decide)]; norm_num [G]
+    fun _ => le_rfl, fun j i => by dsimp only [G]; split_ifs <;> norm_num, by norm_num,
+    fun j => ?_, fun h => by
+      have h01 := h 0 1
+      norm_num [G] at h01, fun hsm => ?_⟩
+  · dsimp only [G]
+    rw [sum_erase_offDiag_const]
+    norm_num
   · have h := hsm (fun _ => true) (fun _ => false)
     have hnc : ∀ i : Fin 3, G.noContagionProb i (fun _ => false) = 4 := fun i => by
       rw [noContagionProb_allFalse_const G 3 (fun j k hjk => ite_eq_right hjk) i]
@@ -591,15 +603,19 @@ theorem loadBalancing_smallJob_drop_isIdentical :
     fin_cases i <;> fin_cases k
     · exact absurd rfl hk
     · change G.load A 0 ≤ G.load A 1 + G.weight 0 / G.speed 1
-      rw [hloadA0, hloadA1]; norm_num [G]
+      rw [hloadA0, hloadA1]
+      norm_num [G]
     · exact absurd rfl hk
     · change G.load A 0 ≤ G.load A 1 + G.weight 1 / G.speed 1
-      rw [hloadA0, hloadA1]; norm_num [G]
+      rw [hloadA0, hloadA1]
+      norm_num [G]
     · change G.load A 1 ≤ G.load A 0 + G.weight 2 / G.speed 0
-      rw [hloadA0, hloadA1]; norm_num [G]
+      rw [hloadA0, hloadA1]
+      norm_num [G]
     · exact absurd rfl hk
     · change G.load A 1 ≤ G.load A 0 + G.weight 3 / G.speed 0
-      rw [hloadA0, hloadA1]; norm_num [G]
+      rw [hloadA0, hloadA1]
+      norm_num [G]
     · exact absurd rfl hk
   have hopt_le : G.optMakespan ≤ 6 := by
     let Aopt : Fin 4 → Fin 2 := ![0, 1, 0, 1]

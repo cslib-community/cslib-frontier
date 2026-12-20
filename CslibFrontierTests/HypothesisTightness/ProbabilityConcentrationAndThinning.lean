@@ -7,12 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Probability.BennettStep
-public import CslibFrontier.Probability.KWiseIndependent.Concentration
-public import CslibFrontier.Probability.KWiseIndependent.Minwise
+public import CslibFrontier.Foundations.Data.Finset.Expect
+public import CslibFrontier.Probability.KWiseIndependent
 public import CslibFrontier.Probability.Thinning
-import CslibFrontier.Foundations.Data.Finset.Density
+public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.InformationTheory.KullbackLeibler.KLFun
+public import Mathlib.Probability.Moments.Basic
+public import Mathlib.Probability.ProbabilityMassFunction.Basic
+import CslibFrontier.Probability.PairwiseIndependentHash.Affine
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Data.Finset.Density
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -111,39 +115,6 @@ private lemma isKWise_one_const {X Y : Type*} [Fintype Y] [DecidableEq Y] [Nonem
           restrict]
         exact ⟨fun hi => hi x rfl, by rintro hi a rfl; exact hi⟩
       rw [hf, dens_eq_card_div_card, card_singleton, Nat.cast_one, pow_one, one_div]
-
-private lemma isKWise_affine_zmod19 :
-    IsKWiseIndependentHash 2 (fun (p : ZMod 19 × ZMod 19) (x : ZMod 19) => p.1 * x + p.2) := by
-  have : Fact (Nat.Prime 19) := ⟨by decide⟩
-  let g : (ZMod 19 × ZMod 19) →+ (ZMod 19 → ZMod 19) :=
-    { toFun := fun p x => p.1 * x + p.2
-      map_zero' := by funext x; change (0 : ZMod 19) * x + 0 = 0; ring
-      map_add' := fun p q => by
-        funext x
-        change (p.1 + q.1) * x + (p.2 + q.2) = (p.1 * x + p.2) + (q.1 * x + q.2)
-        ring }
-  refine isKWiseIndependentHash_of_surjective g fun T hT y => ?_
-  interval_cases hc : #T
-  · obtain rfl := card_eq_zero.mp hc
-    exact ⟨(0, 0), funext fun x => (notMem_empty _ x.property).elim⟩
-  · obtain ⟨x₁, rfl⟩ := card_eq_one.mp hc
-    refine ⟨(0, y ⟨x₁, mem_singleton_self x₁⟩), funext fun ⟨z, hz⟩ => ?_⟩
-    obtain rfl := mem_singleton.mp hz
-    change (0 : ZMod 19) * z + y ⟨z, _⟩ = y ⟨z, _⟩
-    ring
-  · obtain ⟨x₁, x₂, hne, rfl⟩ := card_eq_two.mp hc
-    let y₁ := y ⟨x₁, mem_insert_self x₁ {x₂}⟩
-    let y₂ := y ⟨x₂, mem_insert_of_mem (mem_singleton_self x₂)⟩
-    let a : ZMod 19 := (y₁ - y₂) * (x₁ - x₂)⁻¹
-    refine ⟨(a, y₁ - a * x₁), funext fun ⟨z, hz⟩ => ?_⟩
-    rcases mem_insert.mp hz with rfl | hz2
-    · change a * z + (y₁ - a * z) = y₁; ring
-    · obtain rfl := mem_singleton.mp hz2
-      change a * z + (y₁ - a * x₁) = y₂
-      have hsub : a * (x₁ - z) = y₁ - y₂ := by
-        dsimp only [a]
-        rw [mul_assoc, inv_mul_cancel₀ (sub_ne_zero.mpr hne), mul_one]
-      linear_combination -hsub
 
 /-- Necessity of `ha : 0 < a` in `dens_abs_sum_sub_expect_le`: with `m = 1`, `μ = 1`, `R = ∅`,
 and `a = -10`, every seed satisfies `-10 ≤ |0|` (`dens = 1`), exceeding `2 * (3 / 100) = 3 / 50`. -/
@@ -285,7 +256,10 @@ theorem kwise_conc_drop_mean_le :
     rw [Fintype.expect_eq_sum_div_card, hcard19]
     simp only [g, sum_boole, hlt9]
     norm_num
-  refine ⟨h, univ, g, 2 / 3, 9, le_rfl, isKWise_affine_zmod19,
+  have : Fact (Nat.Prime 19) := ⟨by decide⟩
+  have hh : IsKWiseIndependentHash (2 * 1) h :=
+    isKWiseIndependentHash_two_iff.mpr ⟨isPairwiseIndependentHash_mul_add, inferInstance⟩
+  refine ⟨h, univ, g, 2 / 3, 9, le_rfl, hh,
     fun _ _ y => by dsimp only [g]; split_ifs <;> norm_num,
     by simp only [hexp, sum_const, card_univ, hcard19, nsmul_eq_mul]; norm_num,
     by norm_num, by norm_num, ?_⟩
@@ -462,7 +436,7 @@ theorem thinning_explicit_density_drop_isSpreadLaw :
       · simp only [subset_refl, ↓reduceIte, μ, PMF.pure_apply_self, ENNReal.toReal_one]
       · intro J _ hJ
         rw [ite_eq_right (fun hsub => hJ (eq_univ_of_forall fun u => hsub (mem_univ u)))]
-      · intro h; exact False.elim (h (mem_univ _))
+      · exact fun h => False.elim (h (mem_univ _))
     rw [hsum, card_univ, Fintype.card_unit, pow_one] at h1
     norm_num at h1
   · rintro ⟨hp, hp', γ, hγ, hsub⟩
@@ -502,11 +476,41 @@ theorem thinning_explicit_density_drop_isSpreadLaw :
         norm_num
       · intro J _ hJ
         simp only [μ, PMF.pure_apply_of_ne univ J hJ, ENNReal.toReal_zero, zero_mul]
-      · intro h; exact False.elim (h (mem_univ _))
+      · exact fun h => False.elim (h (mem_univ _))
     have hrhs : (bernoulliSubsetPMF (α := Unit) pIcc univ).toReal = 1 / 3 := by
       rw [bernoulliSubsetPMF_apply, card_univ, Fintype.card_unit]
       norm_num [pIcc]
     linarith
+
+private lemma isSpread_one_indicator_univ {ι : Type*} [Fintype ι] [DecidableEq ι] :
+    IsSpread (1 : ℝ) (fun j : Finset ι => if j = univ then (1 : ℝ) else 0) := fun I => by
+  rw [one_pow, sum_eq_single (univ : Finset ι)]
+  · simp only [subset_univ, ↓reduceIte, le_rfl]
+  · intro J _ hJ
+    simp only [ite_eq_right hJ, ite_self]
+  · intro h
+    exact False.elim (h (mem_univ _))
+
+private lemma upperSet_singleton_univ {ι : Type*} [Fintype ι] :
+    IsUpperSet ({univ} : Set (Finset ι)) := fun _ _ hAB hA => by
+  rw [Set.mem_singleton_iff] at hA ⊢
+  exact eq_univ_of_forall fun i => hAB (hA ▸ mem_univ i)
+
+private lemma bernoulliAverage_indicator_univ {ι : Type*} [Fintype ι] [DecidableEq ι] (r : ℝ) :
+    BitString.bernoulliAverage r (fun w : ι → Bool =>
+      ({univ} : Set (Finset ι)).indicator (1 : Finset ι → ℝ) (univ.filter fun i => w i)) =
+      r ^ Fintype.card ι := by
+  rw [BitString.bernoulliAverage, sum_eq_single (fun _ : ι => true)]
+  · simp only [BitString.bernoulliWeight, ↓reduceIte, prod_const, card_univ, filter_true,
+      Set.indicator_of_mem (Set.mem_singleton _), Pi.one_apply, mul_one]
+  · intro w _ hw
+    have hne : (univ.filter fun i : ι => w i = true) ≠ univ := fun heq =>
+      hw <| funext fun i =>
+        (mem_filter.mp (show i ∈ univ.filter (fun j : ι => w j = true) from
+          heq.symm ▸ mem_univ i)).2
+    simp only [Set.indicator_of_notMem (Set.mem_singleton_iff.not.mpr hne), mul_zero]
+  · intro h
+    exact False.elim (h (mem_univ _))
 
 /-- Necessity of `ht : 0 ≤ t` in `thinning_le_bernoulli`: on `Fin 2` with `t = -1`, `p = 1 / 2`,
 `q = 1`, `μ = 1_{univ}`, and `U = {univ}`, the thinned weight `(-1)² = 1` exceeds `1 / 4`. -/
@@ -520,34 +524,16 @@ theorem thinning_le_bernoulli_drop_t_nonneg :
           U.indicator (1 : Finset (Fin 2) → ℝ) (univ.filter fun i => w i))) := by
   let μ : Finset (Fin 2) → ℝ := fun j => if j = univ then 1 else 0
   let U : Set (Finset (Fin 2)) := {univ}
-  have hsp : IsSpread (1 : ℝ) μ := fun I => by
-    rw [one_pow, sum_eq_single (univ : Finset (Fin 2))]
-    · simp only [subset_univ, ↓reduceIte, μ, le_rfl]
-    · intro J _ hJ; simp only [μ, ite_eq_right hJ, ite_self]
-    · intro h; exact False.elim (h (mem_univ _))
-  have hU : IsUpperSet U := fun _ _ hAB hA => by
-    rw [Set.mem_singleton_iff] at hA ⊢
-    exact eq_univ_of_forall fun i => hAB (hA ▸ mem_univ i)
-  have havg : ∀ r : ℝ,
-      BitString.bernoulliAverage r (fun w : Fin 2 → Bool =>
-        U.indicator (1 : Finset (Fin 2) → ℝ) (univ.filter fun i => w i)) = r ^ 2 := fun r => by
-    rw [BitString.bernoulliAverage, sum_eq_single (fun _ : Fin 2 => true)]
-    · simp only [BitString.bernoulliWeight, ↓reduceIte, prod_const, card_univ, Fintype.card_fin,
-        filter_true, U, Set.indicator_of_mem (Set.mem_singleton _), Pi.one_apply, mul_one]
-    · intro w _ hw
-      have hne : (univ.filter fun i : Fin 2 => w i = true) ≠ univ := fun heq =>
-        hw <| funext fun i => by
-          have hi : i ∈ univ.filter (fun j : Fin 2 => w j = true) := heq.symm ▸ mem_univ i
-          exact (mem_filter.mp hi).2
-      simp only [U, Set.indicator_of_notMem (Set.mem_singleton_iff.not.mpr hne), mul_zero]
-    · intro h; exact False.elim (h (mem_univ _))
   refine ⟨-1, 1 / 2, 1, μ, U, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num,
-    by norm_num, fun j => by dsimp only [μ]; split_ifs <;> norm_num, hsp, hU, ?_⟩
+    by norm_num, fun j => by dsimp only [μ]; split_ifs <;> norm_num,
+    isSpread_one_indicator_univ, upperSet_singleton_univ, ?_⟩
   rw [sum_eq_single (univ : Finset (Fin 2))]
-  · simp only [μ, ↓reduceIte, one_mul, retain, havg]
+  · simp only [μ, ↓reduceIte, one_mul, retain, U, bernoulliAverage_indicator_univ, Fintype.card_fin]
     norm_num
-  · intro j _ hj; simp only [μ, ite_eq_right hj, zero_mul]
-  · intro h; exact False.elim (h (mem_univ _))
+  · intro j _ hj
+    simp only [μ, ite_eq_right hj, zero_mul]
+  · intro h
+    exact False.elim (h (mem_univ _))
 
 /-- Necessity of `hp' : p < 1` in `thinning_le_bernoulli`: on `Fin 2` with `t = 1 / 2`, `p = 2`,
 `q = 1`, `μ = 1_{univ}`, and `U = {s | s.Nonempty}`, the thinned probability `3 / 4` exceeds the
@@ -562,12 +548,6 @@ theorem thinning_le_bernoulli_drop_p_lt_one :
           U.indicator (1 : Finset (Fin 2) → ℝ) (univ.filter fun i => w i))) := by
   let μ : Finset (Fin 2) → ℝ := fun j => if j = univ then 1 else 0
   let U : Set (Finset (Fin 2)) := {s | s.Nonempty}
-  have hsp : IsSpread (1 : ℝ) μ := fun I => by
-    rw [one_pow, sum_eq_single (univ : Finset (Fin 2))]
-    · simp only [subset_univ, ↓reduceIte, μ, le_rfl]
-    · intro J _ hJ; simp only [μ, ite_eq_right hJ, ite_self]
-    · intro h; exact False.elim (h (mem_univ _))
-  have hU : IsUpperSet U := fun _ _ hAB hA => hA.mono hAB
   have havg : ∀ r : ℝ,
       BitString.bernoulliAverage r (fun w : Fin 2 → Bool =>
         U.indicator (1 : Finset (Fin 2) → ℝ) (univ.filter fun i => w i)) = 1 - (1 - r) ^ 2 :=
@@ -590,15 +570,20 @@ theorem thinning_le_bernoulli_drop_p_lt_one :
         BitString.bernoulliAverage, sum_eq_single (fun _ : Fin 2 => false)]
       · simp only [BitString.bernoulliWeight, Bool.false_eq_true, ↓reduceIte, prod_const, card_univ,
           Fintype.card_fin, mul_one]
-      · intro w _ hw; simp only [ite_eq_right hw, mul_zero]
-      · intro h; exact False.elim (h (mem_univ _))
+      · intro w _ hw
+        simp only [ite_eq_right hw, mul_zero]
+      · intro h
+        exact False.elim (h (mem_univ _))
   refine ⟨1 / 2, 2, 1, μ, U, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num,
-    by norm_num, fun j => by dsimp only [μ]; split_ifs <;> norm_num, hsp, hU, ?_⟩
+    by norm_num, fun j => by dsimp only [μ]; split_ifs <;> norm_num,
+    isSpread_one_indicator_univ, fun _ _ hAB hA => hA.mono hAB, ?_⟩
   rw [sum_eq_single (univ : Finset (Fin 2))]
   · simp only [μ, ↓reduceIte, one_mul, retain, havg]
     norm_num
-  · intro j _ hj; simp only [μ, ite_eq_right hj, zero_mul]
-  · intro h; exact False.elim (h (mem_univ _))
+  · intro j _ hj
+    simp only [μ, ite_eq_right hj, zero_mul]
+  · intro h
+    exact False.elim (h (mem_univ _))
 
 /-- Necessity of `hU : IsUpperSet U` in `thinning_le_bernoulli`: on `Unit` with `t = p = 1 / 2`,
 `q = 1`, `μ = 1_{∅}`, and the non-upper event `U = {∅}`, thinning yields `1 > 1 / 2`. -/
@@ -615,8 +600,10 @@ theorem thinning_le_bernoulli_drop_isUpperSet :
   have hsp : IsSpread (1 : ℝ) μ := fun I => by
     rw [one_pow, sum_eq_single (∅ : Finset Unit)]
     · by_cases hI : I ⊆ ∅ <;> simp [μ, hI]
-    · intro J _ hJ; simp only [μ, ite_eq_right hJ, ite_self]
-    · intro h; exact False.elim (h (mem_univ _))
+    · intro J _ hJ
+      simp only [μ, ite_eq_right hJ, ite_self]
+    · intro h
+      exact False.elim (h (mem_univ _))
   have hnotU : ¬ IsUpperSet U := fun hU => by
     have hmem : (univ : Finset Unit) ∈ U := hU (empty_subset univ) (Set.mem_singleton ∅)
     exact absurd (Set.mem_singleton_iff.mp hmem) (by decide)
@@ -627,8 +614,10 @@ theorem thinning_le_bernoulli_drop_isUpperSet :
     rw [sum_eq_single (∅ : Finset Unit)]
     · simp only [μ, ↓reduceIte, one_mul, retain, filter_empty, U,
         Set.indicator_of_mem (Set.mem_singleton ∅), Pi.one_apply, BitString.bernoulliAverage_const]
-    · intro j _ hj; simp only [μ, ite_eq_right hj, zero_mul]
-    · intro h; exact False.elim (h (mem_univ _))
+    · intro j _ hj
+      simp only [μ, ite_eq_right hj, zero_mul]
+    · intro h
+      exact False.elim (h (mem_univ _))
   have hrhs : BitString.bernoulliAverage (1 / 2) (fun w : Unit → Bool =>
       U.indicator (1 : Finset Unit → ℝ) (univ.filter fun i => w i)) = 1 / 2 := by
     rw [BitString.bernoulliAverage, sum_eq_single (fun _ : Unit => false)]
@@ -642,7 +631,8 @@ theorem thinning_le_bernoulli_drop_isUpperSet :
         exact ne_empty_iff_nonempty.mpr
           ⟨u, mem_filter.mpr ⟨mem_univ u, Bool.eq_true_of_not_eq_false hu⟩⟩
       simp only [U, Set.indicator_of_notMem (Set.mem_singleton_iff.not.mpr hne), mul_zero]
-    · intro h; exact False.elim (h (mem_univ _))
+    · intro h
+      exact False.elim (h (mem_univ _))
   rw [hlhs, hrhs]
   norm_num
 
@@ -658,34 +648,17 @@ theorem thinning_le_bernoulli_drop_cond :
           U.indicator (1 : Finset Unit → ℝ) (univ.filter fun i => w i))) := by
   let μ : Finset Unit → ℝ := fun j => if j = univ then 1 else 0
   let U : Set (Finset Unit) := {univ}
-  have hsp : IsSpread (1 : ℝ) μ := fun I => by
-    rw [one_pow, sum_eq_single (univ : Finset Unit)]
-    · simp only [subset_univ, ↓reduceIte, μ, le_rfl]
-    · intro J _ hJ; simp only [μ, ite_eq_right hJ, ite_self]
-    · intro h; exact False.elim (h (mem_univ _))
-  have hU : IsUpperSet U := fun _ _ hAB hA => by
-    rw [Set.mem_singleton_iff] at hA ⊢
-    exact eq_univ_of_forall fun u => hAB (hA ▸ mem_univ u)
-  have havg : ∀ r : ℝ,
-      BitString.bernoulliAverage r (fun w : Unit → Bool =>
-        U.indicator (1 : Finset Unit → ℝ) (univ.filter fun i => w i)) = r := fun r => by
-    rw [BitString.bernoulliAverage, sum_eq_single (fun _ : Unit => true)]
-    · simp only [BitString.bernoulliWeight, ↓reduceIte, prod_const, card_univ, Fintype.card_unit,
-        pow_one, filter_true, U, Set.indicator_of_mem (Set.mem_singleton _), Pi.one_apply, mul_one]
-    · intro w _ hw
-      have hne : (univ.filter fun i : Unit => w i = true) ≠ univ := fun heq => hw <| funext fun u =>
-        by
-          have hu : u ∈ univ.filter (fun i : Unit => w i = true) := heq.symm ▸ mem_univ u
-          exact (mem_filter.mp hu).2
-      simp only [U, Set.indicator_of_notMem (Set.mem_singleton_iff.not.mpr hne), mul_zero]
-    · intro h; exact False.elim (h (mem_univ _))
   refine ⟨1 / 2, 1 / 4, 1, μ, U, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num,
-    by norm_num, fun j => by dsimp only [μ]; split_ifs <;> norm_num, hsp, hU, ?_⟩
+    by norm_num, fun j => by dsimp only [μ]; split_ifs <;> norm_num,
+    isSpread_one_indicator_univ, upperSet_singleton_univ, ?_⟩
   rw [sum_eq_single (univ : Finset Unit)]
-  · simp only [μ, ↓reduceIte, one_mul, retain, havg]
+  · simp only [μ, ↓reduceIte, one_mul, retain, U, bernoulliAverage_indicator_univ,
+      Fintype.card_unit, pow_one]
     norm_num
-  · intro j _ hj; simp only [μ, ite_eq_right hj, zero_mul]
-  · intro h; exact False.elim (h (mem_univ _))
+  · intro j _ hj
+    simp only [μ, ite_eq_right hj, zero_mul]
+  · intro h
+    exact False.elim (h (mem_univ _))
 
 /-- Necessity of `hμ : ∀ j, 0 ≤ μ j` in `thinning_le_bernoulli`: on `Unit` with `t = 1 / 4`,
 `p = 1 / 2`, `q = 3`, and signed weights `μ univ = 3`, `μ ∅ = -3`, `IsSpread 3 μ` holds
@@ -715,28 +688,12 @@ theorem thinning_le_bernoulli_drop_mu_nonneg :
       simp only [subset_refl, ↓reduceIte, show ¬ ((univ : Finset Unit) ⊆ ∅) by decide, μ, card_univ,
         Fintype.card_unit, pow_one]
       norm_num
-  have hU : IsUpperSet U := fun _ _ hAB hA => by
-    rw [Set.mem_singleton_iff] at hA ⊢
-    exact eq_univ_of_forall fun u => hAB (hA ▸ mem_univ u)
-  have havg : ∀ r : ℝ,
-      BitString.bernoulliAverage r (fun w : Unit → Bool =>
-        U.indicator (1 : Finset Unit → ℝ) (univ.filter fun i => w i)) = r := fun r => by
-    rw [BitString.bernoulliAverage, sum_eq_single (fun _ : Unit => true)]
-    · simp only [BitString.bernoulliWeight, ↓reduceIte, prod_const, card_univ, Fintype.card_unit,
-        pow_one, filter_true, U, Set.indicator_of_mem (Set.mem_singleton _), Pi.one_apply, mul_one]
-    · intro w _ hw
-      have hne : (univ.filter fun i : Unit => w i = true) ≠ univ := fun heq => hw <| funext fun u =>
-        by
-          have hu : u ∈ univ.filter (fun i : Unit => w i = true) := heq.symm ▸ mem_univ u
-          exact (mem_filter.mp hu).2
-      simp only [U, Set.indicator_of_notMem (Set.mem_singleton_iff.not.mpr hne), mul_zero]
-    · intro h; exact False.elim (h (mem_univ _))
   refine ⟨1 / 4, 1 / 2, 3, μ, U, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num,
     by norm_num, fun hnn => by
       have h0 := hnn ∅
       dsimp only [μ] at h0
       rw [ite_eq_right (by decide : (∅ : Finset Unit) ≠ univ)] at h0
-      norm_num at h0, hsp, hU, ?_⟩
+      norm_num at h0, hsp, upperSet_singleton_univ, ?_⟩
   rw [hfin, sum_pair (by decide : (∅ : Finset Unit) ≠ univ)]
   have hret0 : BitString.bernoulliAverage (1 / 4)
       (fun x : Unit → Bool => U.indicator (1 : Finset Unit → ℝ) (retain ∅ x)) = 0 := by
@@ -744,7 +701,7 @@ theorem thinning_le_bernoulli_drop_mu_nonneg :
       Set.indicator_of_notMem (show (∅ : Finset Unit) ∉ ({univ} : Set (Finset Unit)) by decide),
       BitString.bernoulliAverage, mul_zero, sum_const_zero]
   rw [hret0, mul_zero, zero_add]
-  simp only [μ, ↓reduceIte, retain, havg]
+  simp only [μ, ↓reduceIte, retain, U, bernoulliAverage_indicator_univ, Fintype.card_unit, pow_one]
   norm_num
 
 end Thinning
@@ -780,43 +737,38 @@ private noncomputable def telescopingPMF : PMF ℕ :=
 private lemma telescopingPMF_not_integrable_exp {t : ℝ} (ht_pos : 0 < t) :
     ¬ Integrable (fun n : ℕ => Real.exp (t * ((n : ℝ) + 1))) telescopingPMF.toMeasure := by
   intro hint
-  have hterm : ∀ n : ℕ, t ^ 3 / 12 ≤
+  have hterm : ∀ n : ℕ, t ^ 2 / 4 ≤
       (telescopingPMF n).toReal * Real.exp (t * ((n : ℝ) + 1)) := fun n => by
-    have htoReal : (telescopingPMF n).toReal = 1 / (((n : ℝ) + 1) * ((n : ℝ) + 2)) :=
-      ENNReal.toReal_ofReal (by positivity)
-    rw [htoReal]
-    have hexp : (t * ((n : ℝ) + 1)) ^ 3 / 6 ≤ Real.exp (t * ((n : ℝ) + 1)) := by
-      have hsum := Real.sum_le_exp_of_nonneg (show 0 ≤ t * ((n : ℝ) + 1) by positivity) 4
+    rw [show (telescopingPMF n).toReal = 1 / (((n : ℝ) + 1) * ((n : ℝ) + 2)) from
+      ENNReal.toReal_ofReal (by positivity)]
+    have hexp : (t * ((n : ℝ) + 1)) ^ 2 / 2 ≤ Real.exp (t * ((n : ℝ) + 1)) := by
+      have hsum := Real.sum_le_exp_of_nonneg (show 0 ≤ t * ((n : ℝ) + 1) by positivity) 3
       simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, Nat.factorial] at hsum
-      have hnn : 0 ≤ t * ((n : ℝ) + 1) := by positivity
-      nlinarith [sq_nonneg (t * ((n : ℝ) + 1))]
-    have hfrac : (1 : ℝ) / 2 ≤ ((n : ℝ) + 1) ^ 2 / ((n : ℝ) + 2) := by
-      rw [div_le_div_iff₀ (by norm_num) (by positivity)]
-      nlinarith [Nat.cast_nonneg (α := ℝ) n]
-    have hmul : t ^ 3 / 12 ≤
-        (1 / (((n : ℝ) + 1) * ((n : ℝ) + 2))) * ((t * ((n : ℝ) + 1)) ^ 3 / 6) := by
-      have heq : (1 / (((n : ℝ) + 1) * ((n : ℝ) + 2))) * ((t * ((n : ℝ) + 1)) ^ 3 / 6) =
-          (t ^ 3 / 6) * (((n : ℝ) + 1) ^ 2 / ((n : ℝ) + 2)) := by
-        field_simp
+      linarith [show 0 ≤ t * ((n : ℝ) + 1) by positivity]
+    have hmul : t ^ 2 / 4 ≤
+        (1 / (((n : ℝ) + 1) * ((n : ℝ) + 2))) * ((t * ((n : ℝ) + 1)) ^ 2 / 2) := by
+      have hfrac : (1 : ℝ) / 2 ≤ ((n : ℝ) + 1) / ((n : ℝ) + 2) := by
+        rw [div_le_div_iff₀ (by norm_num) (by positivity)]
+        linarith [Nat.cast_nonneg (α := ℝ) n]
+      have heq : (1 / (((n : ℝ) + 1) * ((n : ℝ) + 2))) * ((t * ((n : ℝ) + 1)) ^ 2 / 2) =
+          (t ^ 2 / 2) * (((n : ℝ) + 1) / ((n : ℝ) + 2)) := by field_simp
       rw [heq]
-      nlinarith [pow_pos ht_pos 3]
+      nlinarith [sq_pos_of_pos ht_pos]
     exact hmul.trans (mul_le_mul_of_nonneg_left hexp (by positivity))
-  have hbound : ∀ N : ℕ, (N : ℝ) * (t ^ 3 / 12) ≤
+  have hbound : ∀ N : ℕ, (N : ℝ) * (t ^ 2 / 4) ≤
       ∫ n : ℕ, Real.exp (t * ((n : ℝ) + 1)) ∂telescopingPMF.toMeasure := fun N => by
     have hset : (Finset.range N : Set ℕ) = ⋃ n ∈ Finset.range N, ({n} : Set ℕ) := by
-      ext k
-      simp only [Set.mem_iUnion, Set.mem_singleton_iff, Finset.mem_coe, exists_prop,
+      ext k; simp only [Set.mem_iUnion, Set.mem_singleton_iff, Finset.mem_coe, exists_prop,
         exists_eq_right']
-    calc (N : ℝ) * (t ^ 3 / 12)
-        = ∑ _n ∈ Finset.range N, (t ^ 3 / 12) := by
+    calc (N : ℝ) * (t ^ 2 / 4)
+        = ∑ _n ∈ Finset.range N, (t ^ 2 / 4) := by
           rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-      _ ≤ ∑ n ∈ Finset.range N, (telescopingPMF n).toReal * Real.exp (t * ((n : ℝ) + 1)) :=
-          Finset.sum_le_sum fun n _ => hterm n
-      _ = ∑ n ∈ Finset.range N,
+      _ ≤ ∑ n ∈ Finset.range N,
             ∫ k in ({n} : Set ℕ), Real.exp (t * ((k : ℝ) + 1)) ∂telescopingPMF.toMeasure :=
-          Finset.sum_congr rfl fun n _ => by
+          Finset.sum_le_sum fun n _ => by
             rw [MeasureTheory.integral_singleton, Measure.real,
               PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), smul_eq_mul]
+            exact hterm n
       _ = ∫ k in (Finset.range N : Set ℕ),
             Real.exp (t * ((k : ℝ) + 1)) ∂telescopingPMF.toMeasure := by
           rw [hset, integral_biUnion_finset (Finset.range N) (fun _ _ => measurableSet_singleton _)
@@ -824,18 +776,25 @@ private lemma telescopingPMF_not_integrable_exp {t : ℝ} (ht_pos : 0 < t) :
       _ ≤ ∫ n : ℕ, Real.exp (t * ((n : ℝ) + 1)) ∂telescopingPMF.toMeasure :=
           setIntegral_le_integral hint (Filter.Eventually.of_forall fun _ => (Real.exp_pos _).le)
   obtain ⟨N, hN⟩ := exists_nat_gt
-    ((∫ n : ℕ, Real.exp (t * ((n : ℝ) + 1)) ∂telescopingPMF.toMeasure) / (t ^ 3 / 12))
-  have hc : 0 < t ^ 3 / 12 := by positivity
-  have h1 := (div_lt_iff₀ hc).mp hN
-  linarith [hbound N]
+    ((∫ n : ℕ, Real.exp (t * ((n : ℝ) + 1)) ∂telescopingPMF.toMeasure) / (t ^ 2 / 4))
+  linarith [(div_lt_iff₀ (show 0 < t ^ 2 / 4 by positivity)).mp hN, hbound N]
 
-private lemma klFun_two_pos : 0 < klFun (2 : ℝ) := by
-  rw [klFun_apply]
+private lemma not_one_le_exp_bennett_unit :
+    ¬ ((1 : ℝ) ≤ Real.exp (-(1 / 1 ^ 2) * klFun (1 + 1 * 1 / 1))) := by
   have hlog : (1 / 2 : ℝ) < Real.log 2 := by
     have h := Real.log_lt_sub_one_of_pos (show (0 : ℝ) < 1 / 2 by norm_num) (by norm_num)
     rw [Real.log_div one_ne_zero two_ne_zero, Real.log_one, zero_sub] at h
     linarith
-  linarith
+  have hkl : 0 < klFun (2 : ℝ) := by
+    rw [klFun_apply]
+    linarith
+  rw [show -(1 / (1 : ℝ) ^ 2) * klFun (1 + 1 * 1 / 1) = -klFun 2 by norm_num, not_le]
+  exact Real.exp_lt_one_iff.mpr (neg_lt_zero.mpr hkl)
+
+private lemma integral_coin_toMeasure (q : Set.Icc (0 : ℝ) 1) (f : Bool → ℝ) :
+    ∫ ω, f ω ∂(PMF.coin q).toMeasure = (q : ℝ) * f true + (1 - (q : ℝ)) * f false := by
+  rw [PMF.integral_eq_sum, Fintype.sum_bool]
+  simp only [PMF.coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, smul_eq_mul]
 
 private lemma klFun_half_pos : 0 < klFun (1 / 2 : ℝ) := by
   rw [klFun_apply]
@@ -884,10 +843,7 @@ theorem bennett_tail_drop_upper_bound :
     simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true, X]
     linarith [Nat.cast_nonneg (α := ℝ) n]
   rw [huniv, probReal_univ]
-  have hlt : Real.exp (-(1 / 1 ^ 2) * klFun (1 + 1 * 1 / 1)) < 1 := by
-    rw [show -(1 / (1 : ℝ) ^ 2) * klFun (1 + 1 * 1 / 1) = -klFun 2 by norm_num]
-    exact Real.exp_lt_one_iff.mpr (neg_lt_zero.mpr klFun_two_pos)
-  linarith
+  exact not_one_le_exp_bennett_unit
 
 /-- Necessity of `hX : AEMeasurable X μ` in `measure_ge_le_bennett_of_mgf_le`: on `Bool` with the
 indiscrete σ-algebra `⊥`, `μ = Measure.dirac true`, and `X b = if b then 1 else 0`, `exp (t * X)`
@@ -934,10 +890,7 @@ theorem bennett_tail_drop_aemeasurable :
   · have hset : {b : Bool | (1 : ℝ) ≤ X b} = {true} := by
       ext b; cases b <;> simp [X]
     rw [hset, Measure.real, Measure.dirac_apply_of_mem (Set.mem_singleton true), ENNReal.toReal_one]
-    have hlt : Real.exp (-(1 / 1 ^ 2) * klFun (1 + 1 * 1 / 1)) < 1 := by
-      rw [show -(1 / (1 : ℝ) ^ 2) * klFun (1 + 1 * 1 / 1) = -klFun 2 by norm_num]
-      exact Real.exp_lt_one_iff.mpr (neg_lt_zero.mpr klFun_two_pos)
-    linarith
+    exact not_one_le_exp_bennett_unit
 
 /-- Necessity of `hε : 0 ≤ ε` in `measure_ge_le_bennett_of_mgf_le`: for `X = 0` under `dirac ()`,
 `b = 1`, `v = 2`, and `ε = -1`, `1 + b * ε / v = 1 / 2 > 0` and
@@ -979,10 +932,7 @@ theorem bennett_tail_drop_mgf :
     linarith [Real.exp_one_lt_d9]
   · have huniv : {ω : Unit | (1 : ℝ) ≤ 1} = Set.univ := by ext; norm_num
     rw [huniv, probReal_univ]
-    have hlt : Real.exp (-(1 / 1 ^ 2) * klFun (1 + 1 * 1 / 1)) < 1 := by
-      rw [show -(1 / (1 : ℝ) ^ 2) * klFun (1 + 1 * 1 / 1) = -klFun 2 by norm_num]
-      exact Real.exp_lt_one_iff.mpr (neg_lt_zero.mpr klFun_two_pos)
-    linarith
+    exact not_one_le_exp_bennett_unit
 
 /-- Necessity of `hmean : ∫ X ∂μ ≤ 0` in `mgf_le_exp_bennett_of_le`: for `X = 1` under `dirac ()`,
 `b = v = t = 1`, `mgf X μ 1 = exp 1 > exp (exp 1 - 2)`. -/
@@ -1009,28 +959,24 @@ theorem bennett_mgf_drop_upper_bound :
       Integrable X μ ∧ Integrable (fun ω => X ω ^ 2) μ ∧ ∫ ω, X ω ∂μ ≤ 0 ∧
       0 < b ∧ ¬ (∀ᵐ ω ∂μ, X ω ≤ b) ∧ ∫ ω, X ω ^ 2 ∂μ ≤ v ∧ 0 ≤ t ∧
       ¬ (mgf X μ t ≤ Real.exp ((v / b ^ 2) * (Real.exp (t * b) - 1 - t * b))) := by
-  let p : PMF Bool := PMF.coin ⟨1 / 21, by norm_num, by norm_num⟩
+  let q : Set.Icc (0 : ℝ) 1 := ⟨1 / 21, by norm_num, by norm_num⟩
+  let p : PMF Bool := PMF.coin q
   let μ : Measure Bool := p.toMeasure
   let X : Bool → ℝ := fun b => if b then 20 else -1
-  have hint_eq : ∀ f : Bool → ℝ, ∫ ω, f ω ∂μ = (1 / 21 : ℝ) * f true + (20 / 21 : ℝ) * f false :=
-    fun f => by
-      rw [PMF.integral_eq_sum, Fintype.sum_bool]
-      simp only [p, PMF.coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, smul_eq_mul]
-      ring
   refine ⟨μ, inferInstance, X, 1, 20, 1, Integrable.of_finite, Integrable.of_finite,
-    by rw [hint_eq]; norm_num [X], by norm_num, fun hle => ?_,
-    by rw [hint_eq]; norm_num [X], zero_le_one, ?_⟩
+    by rw [integral_coin_toMeasure]; norm_num [q, X], by norm_num, fun hle => ?_,
+    by rw [integral_coin_toMeasure]; norm_num [q, X], zero_le_one, ?_⟩
   · have hmem : μ {true} ≤ μ {b | ¬ X b ≤ 1} :=
       measure_mono (Set.singleton_subset_iff.mpr (by norm_num [X]))
     have hzero : μ {true} = 0 := le_antisymm (hmem.trans_eq (ae_iff.mp hle)) bot_le
     rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)] at hzero
     have hpos : (0 : ℝ) < (p true).toReal := by
-      simp only [p, PMF.coin_apply_toReal, ↓reduceIte]
+      simp only [p, q, PMF.coin_apply_toReal, ↓reduceIte]
       norm_num
     rw [hzero, ENNReal.toReal_zero] at hpos
     exact lt_irrefl 0 hpos
-  · rw [mgf, hint_eq]
-    simp only [X, ↓reduceIte, Bool.false_eq_true, one_mul, mul_one, one_pow, div_one]
+  · rw [mgf, integral_coin_toMeasure]
+    simp only [q, X, ↓reduceIte, Bool.false_eq_true, one_mul, mul_one, one_pow, div_one]
     have h21 : (21 : ℝ) < Real.exp 5 := by
       have he : (2 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
       calc (21 : ℝ) < 2 ^ 5 := by norm_num
@@ -1042,7 +988,7 @@ theorem bennett_mgf_drop_upper_bound :
       rw [show (20 : ℝ) = 15 + 5 by norm_num, Real.exp_add]
       have hpos15 : 0 < Real.exp 15 := Real.exp_pos 15
       nlinarith
-    linarith [mul_pos (show (0 : ℝ) < 20 / 21 by norm_num) (Real.exp_pos (-1))]
+    linarith [mul_pos (show (0 : ℝ) < 1 - 1 / 21 by norm_num) (Real.exp_pos (-1))]
 
 /-- Necessity of `hvar : ∫ X² ∂μ ≤ v` in `mgf_le_exp_bennett_of_le`: for a Rademacher `±1`
 variable with `b = 1`, `v = 0`, `t = 1`, `mgf X μ 1 = (exp 1 + exp (-1)) / 2 > 1 = exp 0`. -/
@@ -1051,20 +997,16 @@ theorem bennett_mgf_drop_var_bound :
       Integrable X μ ∧ Integrable (fun ω => X ω ^ 2) μ ∧ ∫ ω, X ω ∂μ ≤ 0 ∧
       0 < b ∧ (∀ᵐ ω ∂μ, X ω ≤ b) ∧ ¬ (∫ ω, X ω ^ 2 ∂μ ≤ v) ∧ 0 ≤ t ∧
       ¬ (mgf X μ t ≤ Real.exp ((v / b ^ 2) * (Real.exp (t * b) - 1 - t * b))) := by
-  let p : PMF Bool := PMF.coin ⟨1 / 2, by norm_num, by norm_num⟩
-  let μ : Measure Bool := p.toMeasure
+  let q : Set.Icc (0 : ℝ) 1 := ⟨1 / 2, by norm_num, by norm_num⟩
+  let μ : Measure Bool := (PMF.coin q).toMeasure
   let X : Bool → ℝ := fun b => if b then 1 else -1
-  have hint_eq : ∀ f : Bool → ℝ, ∫ ω, f ω ∂μ = (1 / 2 : ℝ) * f true + (1 / 2 : ℝ) * f false :=
-    fun f => by
-      rw [PMF.integral_eq_sum, Fintype.sum_bool]
-      simp only [p, PMF.coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, smul_eq_mul]
-      ring
   refine ⟨μ, inferInstance, X, 1, 0, 1, Integrable.of_finite, Integrable.of_finite,
-    by rw [hint_eq]; norm_num [X], by norm_num,
+    by rw [integral_coin_toMeasure]; norm_num [q, X], by norm_num,
     Filter.Eventually.of_forall fun b => by cases b <;> norm_num [X],
-    by rw [hint_eq]; norm_num [X], zero_le_one, ?_⟩
-  rw [mgf, hint_eq]
-  simp only [X, ↓reduceIte, Bool.false_eq_true, one_mul, mul_one, zero_div, zero_mul, Real.exp_zero]
+    by rw [integral_coin_toMeasure]; norm_num [q, X], zero_le_one, ?_⟩
+  rw [mgf, integral_coin_toMeasure]
+  simp only [q, X, ↓reduceIte, Bool.false_eq_true, one_mul, mul_one, zero_div, zero_mul,
+    Real.exp_zero]
   have h1 : (2 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
   linarith [Real.exp_pos (-1)]
 

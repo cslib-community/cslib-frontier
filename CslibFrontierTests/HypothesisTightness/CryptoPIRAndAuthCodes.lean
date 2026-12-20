@@ -12,10 +12,9 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Crypto.Primitives.BlockCipher.Modes
 public import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 import CslibFrontier.Crypto.Protocols.PIR.SingleServer
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -40,8 +39,9 @@ hypotheses intact) falsifies the conclusion.
 * `Cslib.Crypto.Primitives.AuthCodes` (`EntropyBounds.lean`):
   * `impersonationProb_ge_card_div` drop `encode_injective`:
     `authCode_impersonation_card_div_drop_injective` (`S = M = K = Fin 2`).
-  * `impersonationProb_ge_rpow_neg_mutualInfo` drop valid-support joint law:
-    `authCode_impersonation_mutualInfo_drop_valid_support` (`S = Unit, M = K = Fin 2`).
+  * `impersonationProb_ge_rpow_neg_mutualInfo` anti-generalization without valid-support joint law:
+    `authCode_impersonation_mutualInfo_anti_generalization_valid_support`
+    (`S = Unit, M = K = Fin 2`).
   * `substitutionProb_ge_rpow_neg_conditionalEntropy` drop `[Nontrivial S]`:
     `authCode_substitution_drop_nontrivial_source` (`S = Unit, M = Fin 2, K = Unit`).
   * `substitutionProb_ge_rpow_neg_conditionalEntropy` drop `encode_injective`:
@@ -196,11 +196,13 @@ theorem authCode_impersonation_card_div_drop_injective :
   rw [hpi, Fintype.card_fin]
   norm_num
 
-/-- Necessity of validity on support in `impersonationProb_ge_rpow_neg_mutualInfo`: for the valid
-code `c : AuthCode Unit (Fin 2) (Fin 2)` with `c.encode k () = k` under uniform keys,
-`impersonationProb c pK = 1 / 2`, whereas an independent joint law `ρ` with the same key marginal
-`pK` has `I(M; K) = 0` and `2 ^ (-0) = 1 > 1 / 2`. -/
-theorem authCode_impersonation_mutualInfo_drop_valid_support :
+/-- Anti-generalization witness for `impersonationProb_ge_rpow_neg_mutualInfo`: the theorem
+hardcodes `authMsgKeyPMF c pS pK` (whose support consists exclusively of valid `(m, k)` pairs),
+and cannot be generalized to an arbitrary joint distribution `ρ : PMF (M × K)` with key marginal
+`pK` without requiring validity on `ρ.support`. On `c : AuthCode Unit (Fin 2) (Fin 2)` with
+`c.encode k () = k` under uniform keys, `impersonationProb c pK = 1 / 2`, whereas an independent
+joint law `ρ` with marginal `pK` has `I(M; K) = 0` and `2 ^ (-0) = 1 > 1 / 2`. -/
+theorem authCode_impersonation_mutualInfo_anti_generalization_valid_support :
     ∃ (c : AuthCode Unit (Fin 2) (Fin 2)) (pK : PMF (Fin 2)) (ρ : PMF (Fin 2 × Fin 2)),
       ρ.map Prod.snd = pK ∧
       (∃ z ∈ ρ.support, ¬ c.valid z.2 z.1) ∧
@@ -241,6 +243,33 @@ theorem authCode_impersonation_mutualInfo_drop_valid_support :
   rw [hmi, neg_zero, Real.rpow_zero, hpi]
   norm_num
 
+private lemma fin2_pure_subst_bound_false (valid : Unit → Fin 2 → Prop) (h1 : ¬ valid () 1)
+    (hne : ∀ m : Fin 2, (Finset.univ.erase m).Nonempty) :
+    ¬ ((2 : ℝ) ^ (-PMF.conditionalEntropy (PMF.pure ((0 : Fin 2), ()))) ≤
+        ∑ m : Fin 2, (Finset.univ.erase m).sup' (hne m) fun m' =>
+          ((PMF.pure ((0 : Fin 2), ())).toOuterMeasure
+            {pair | pair.1 = m ∧ valid pair.2 m'}).toReal) := by
+  have he0 : Finset.univ.erase (0 : Fin 2) = {1} := by decide
+  have he1 : Finset.univ.erase (1 : Fin 2) = {0} := by decide
+  have hnm0 : ((0 : Fin 2), ()) ∉ {pair : Fin 2 × Unit | pair.1 = 0 ∧ valid pair.2 1} :=
+    fun ⟨_, hv⟩ => h1 hv
+  have hnm1 : ((0 : Fin 2), ()) ∉ {pair : Fin 2 × Unit | pair.1 = 1 ∧ valid pair.2 0} :=
+    fun ⟨h, _⟩ => absurd h (by decide)
+  have hsub : (∑ m : Fin 2, (Finset.univ.erase m).sup' (hne m) fun m' =>
+      ((PMF.pure ((0 : Fin 2), ())).toOuterMeasure
+        {pair | pair.1 = m ∧ valid pair.2 m'}).toReal) = 0 := by
+    rw [Fin.sum_univ_two, Finset.sup'_congr (hne 0) he0 fun _ _ => rfl, Finset.sup'_singleton,
+      Finset.sup'_congr (hne 1) he1 fun _ _ => rfl, Finset.sup'_singleton,
+      PMF.toOuterMeasure_pure_apply, ite_eq_right hnm0,
+      PMF.toOuterMeasure_pure_apply, ite_eq_right hnm1]
+    simp
+  have hcond : PMF.conditionalEntropy (PMF.pure ((0 : Fin 2), ())) = 0 := by
+    rw [PMF.conditionalEntropy, show (PMF.pure ((0 : Fin 2), ())).map Prod.fst = PMF.pure 0 by
+      simp only [PMF.map, PMF.pure_bind, Function.comp_def], PMF.entropy_pure, PMF.entropy_pure,
+      sub_self]
+  rw [hcond, hsub, neg_zero, Real.rpow_zero]
+  norm_num
+
 /-- Necessity of `[Nontrivial S]` in `substitutionProb_ge_rpow_neg_conditionalEntropy`: on
 `S = Unit`, `M = Fin 2`, `K = Unit` with `c.encode () () = 0`, no distinct message `m' ≠ 0` is
 valid so `P_S = 0`, whereas `H(K | M) = 0` gives `2 ^ (-0) = 1 > 0`. -/
@@ -260,39 +289,9 @@ theorem authCode_substitution_drop_nontrivial_source :
   refine ⟨not_nontrivial Unit, c, PMF.pure (), PMF.pure (), hne, ?_⟩
   have hρ : authMsgKeyPMF c (PMF.pure ()) (PMF.pure ()) = PMF.pure ((0 : Fin 2), ()) := by
     simp only [authMsgKeyPMF, PMF.pure_bind, PMF.map, Function.comp_def, c]
-  have hsub : (∑ m : Fin 2, (Finset.univ.erase m).sup' (hne m) fun m' =>
-      ((authMsgKeyPMF c (PMF.pure ()) (PMF.pure ())).toOuterMeasure
-        {pair | pair.1 = m ∧ c.valid pair.2 m'}).toReal) = 0 := by
-    rw [hρ, Fin.sum_univ_two]
-    have h0 : (Finset.univ.erase (0 : Fin 2)).sup' (hne 0)
-        (fun m' => ((PMF.pure ((0 : Fin 2), ())).toOuterMeasure
-          {pair | pair.1 = 0 ∧ c.valid pair.2 m'}).toReal) = 0 := by
-      have he : Finset.univ.erase (0 : Fin 2) = {1} := by decide
-      rw [Finset.sup'_congr (hne 0) he fun _ _ => rfl, Finset.sup'_singleton]
-      have hempty : {pair : Fin 2 × Unit | pair.1 = 0 ∧ c.valid pair.2 1} = ∅ := by
-        ext ⟨_, _⟩
-        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and, AuthCode.valid,
-          not_exists, c]
-        intro _ _; decide
-      rw [hempty]
-      simp
-    have h1 : (Finset.univ.erase (1 : Fin 2)).sup' (hne 1)
-        (fun m' => ((PMF.pure ((0 : Fin 2), ())).toOuterMeasure
-          {pair | pair.1 = 1 ∧ c.valid pair.2 m'}).toReal) = 0 := by
-      have he : Finset.univ.erase (1 : Fin 2) = {0} := by decide
-      rw [Finset.sup'_congr (hne 1) he fun _ _ => rfl, Finset.sup'_singleton]
-      have hnm : ((0 : Fin 2), ()) ∉
-          {pair : Fin 2 × Unit | pair.1 = 1 ∧ c.valid pair.2 0} := by
-        simp only [Set.mem_ofPred_eq, not_and]
-        intro h; exact absurd h (by decide)
-      rw [PMF.toOuterMeasure_pure_apply, ite_eq_right hnm, ENNReal.toReal_zero]
-    rw [h0, h1, add_zero]
-  have hcond : PMF.conditionalEntropy (authMsgKeyPMF c (PMF.pure ()) (PMF.pure ())) = 0 := by
-    rw [hρ, PMF.conditionalEntropy, show (PMF.pure ((0 : Fin 2), ())).map Prod.fst = PMF.pure 0 by
-      simp only [PMF.map, PMF.pure_bind, Function.comp_def], PMF.entropy_pure, PMF.entropy_pure,
-      sub_self]
-  rw [hcond, hsub, neg_zero, Real.rpow_zero]
-  norm_num
+  rw [hρ]
+  exact fin2_pure_subst_bound_false c.valid
+    (fun ⟨_, h⟩ => absurd h (show (0 : Fin 2) ≠ 1 by decide)) hne
 
 /-- Necessity of `encode_injective` in `substitutionProb_ge_rpow_neg_conditionalEntropy`: keeping
 `[Nontrivial Bool]` on `S = Bool`, `M = Fin 2`, `K = Unit` with constant `encode () _ = 0`, no
@@ -316,40 +315,9 @@ theorem authCode_substitution_drop_injective :
   have hρ : ((PMF.pure false).bind fun s => (PMF.pure ()).map fun k => (encode k s, k)) =
       PMF.pure ((0 : Fin 2), ()) := by
     simp only [PMF.pure_bind, PMF.map, Function.comp_def, encode]
-  have hsub : (∑ m : Fin 2, (Finset.univ.erase m).sup' (hne m) fun m' =>
-      (((PMF.pure false).bind fun s => (PMF.pure ()).map fun k => (encode k s, k)).toOuterMeasure
-        {pair | pair.1 = m ∧ ∃ s, encode pair.2 s = m'}).toReal) = 0 := by
-    rw [hρ, Fin.sum_univ_two]
-    have h0 : (Finset.univ.erase (0 : Fin 2)).sup' (hne 0)
-        (fun m' => ((PMF.pure ((0 : Fin 2), ())).toOuterMeasure
-          {pair | pair.1 = 0 ∧ ∃ s : Bool, encode pair.2 s = m'}).toReal) = 0 := by
-      have he : Finset.univ.erase (0 : Fin 2) = {1} := by decide
-      rw [Finset.sup'_congr (hne 0) he fun _ _ => rfl, Finset.sup'_singleton]
-      have hempty : {pair : Fin 2 × Unit | pair.1 = 0 ∧ ∃ s : Bool, encode pair.2 s = 1} = ∅ := by
-        ext ⟨_, _⟩
-        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and, not_exists,
-          encode]
-        intro _ _; decide
-      rw [hempty]
-      simp
-    have h1 : (Finset.univ.erase (1 : Fin 2)).sup' (hne 1)
-        (fun m' => ((PMF.pure ((0 : Fin 2), ())).toOuterMeasure
-          {pair | pair.1 = 1 ∧ ∃ s : Bool, encode pair.2 s = m'}).toReal) = 0 := by
-      have he : Finset.univ.erase (1 : Fin 2) = {0} := by decide
-      rw [Finset.sup'_congr (hne 1) he fun _ _ => rfl, Finset.sup'_singleton]
-      have hnm : ((0 : Fin 2), ()) ∉
-          {pair : Fin 2 × Unit | pair.1 = 1 ∧ ∃ s : Bool, encode pair.2 s = 0} := by
-        simp only [Set.mem_ofPred_eq, not_and]
-        intro h; exact absurd h (by decide)
-      rw [PMF.toOuterMeasure_pure_apply, ite_eq_right hnm, ENNReal.toReal_zero]
-    rw [h0, h1, add_zero]
-  have hcond : PMF.conditionalEntropy
-      ((PMF.pure false).bind fun s => (PMF.pure ()).map fun k => (encode k s, k)) = 0 := by
-    rw [hρ, PMF.conditionalEntropy, show (PMF.pure ((0 : Fin 2), ())).map Prod.fst = PMF.pure 0 by
-      simp only [PMF.map, PMF.pure_bind, Function.comp_def], PMF.entropy_pure, PMF.entropy_pure,
-      sub_self]
-  rw [hcond, hsub, neg_zero, Real.rpow_zero]
-  norm_num
+  rw [hρ]
+  exact fin2_pure_subst_bound_false (fun k m => ∃ s : Bool, encode k s = m)
+    (fun ⟨_, h⟩ => absurd h (show (0 : Fin 2) ≠ 1 by decide)) hne
 
 /-- Necessity of `hh : IsPairwiseIndependentHash c.tag` in
 `impersonationProb_of_isPairwiseIndependentHash`: a constant-tag Cartesian code on
@@ -532,104 +500,6 @@ theorem prependLength_not_isPrefix_drop_ne :
   exact ⟨encodeLength, x, x, fun a b _ => Subsingleton.elim a b, not_not.mpr rfl,
     List.prefix_refl _⟩
 
-private lemma cbcMac_card_filter_diff_zero :
-    let x₀ : LengthPrependedInput 4 1 := ⟨0, Fin.elim0⟩
-    let x₁ : BitString 4 → LengthPrependedInput 4 1 := fun t => ⟨1, fun _ => t⟩
-    let F := LengthPrependedInput 4 1 → BitString 4
-    16 * (Finset.univ.filter fun f : F => f (x₁ (f x₀)) + f x₀ = 0).card = Fintype.card F := by
-  intro x₀ x₁ F
-  let diff : F → BitString 4 := fun f => f (x₁ (f x₀)) + f x₀
-  let shift (δ : BitString 4) (f : F) : F :=
-    Function.update f (x₁ (f x₀)) (f (x₁ (f x₀)) + δ)
-  have hxne : ∀ t : BitString 4, x₁ t ≠ x₀ := fun t h => by
-    have h1 := congrArg Sigma.fst h
-    dsimp only [x₁, x₀] at h1
-    exact absurd h1 (by decide)
-  have hshift_x0 : ∀ δ f, shift δ f x₀ = f x₀ := fun δ f =>
-    Function.update_of_ne (hxne (f x₀)).symm _ _
-  have hshift_diff : ∀ δ f, diff (shift δ f) = diff f + δ := fun δ f => by
-    dsimp only [diff]
-    rw [hshift_x0, show shift δ f (x₁ (f x₀)) = f (x₁ (f x₀)) + δ from
-      Function.update_self _ _ _, add_right_comm]
-  have hshift_inv : ∀ δ f, shift δ (shift δ f) = f := fun δ f => by
-    funext z
-    change Function.update (shift δ f) (x₁ (shift δ f x₀))
-      (shift δ f (x₁ (shift δ f x₀)) + δ) z = f z
-    rw [hshift_x0]
-    by_cases hz : z = x₁ (f x₀)
-    · subst hz
-      rw [Function.update_self, show shift δ f (x₁ (f x₀)) = f (x₁ (f x₀)) + δ from
-        Function.update_self _ _ _, add_assoc, BitString.add_self, add_zero]
-    · rw [Function.update_of_ne hz]
-      exact Function.update_of_ne hz _ _
-  have hcard_eq : ∀ δ : BitString 4,
-      (Finset.univ.filter fun f : F => diff f = δ).card =
-        (Finset.univ.filter fun f : F => diff f = 0).card := fun δ => by
-    refine Finset.card_bij (fun f _ => shift δ f) (fun f hf => ?_) (fun f₁ _ f₂ _ h => ?_)
-      (fun g hg => ?_)
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hf ⊢
-      rw [hshift_diff, hf, BitString.add_self]
-    · simpa only [hshift_inv] using congrArg (shift δ) h
-    · refine ⟨shift δ g, ?_, hshift_inv δ g⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg ⊢
-      rw [hshift_diff, hg, zero_add]
-  have hpart := Finset.card_eq_sum_card_fiberwise (s := (Finset.univ : Finset F))
-    (t := (Finset.univ : Finset (BitString 4))) (f := diff) (fun _ _ => Finset.mem_univ _)
-  simp only [Finset.card_univ] at hpart
-  rw [hpart]
-  trans ∑ _δ : BitString 4, (Finset.univ.filter fun f : F => diff f = 0).card
-  · rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
-    have h16 : Fintype.card (BitString 4) = 16 := by decide
-    rw [h16]
-  · exact Finset.sum_congr rfl fun δ _ => (hcard_eq δ).symm
-
-private lemma cbcMac_ideal_success_eq :
-    let x₀ : LengthPrependedInput 4 1 := ⟨0, Fin.elim0⟩
-    let x₁ : BitString 4 → LengthPrependedInput 4 1 := fun t => ⟨1, fun _ => t⟩
-    let tree : OracleComp (LengthPrependedSpec 4 1) Bool :=
-      OracleComp.query x₀ >>= fun t =>
-        OracleComp.query (x₁ t) >>= fun u => pure (decide (u = t))
-    lengthPrependedIdealSuccess 4 1 (PMF.pure tree) = 1 / 16 := by
-  intro x₀ x₁ tree
-  unfold lengthPrependedIdealSuccess
-  let F := LengthPrependedInput 4 1 → BitString 4
-  let diff : F → BitString 4 := fun f => f (x₁ (f x₀)) + f x₀
-  have hstep : ∀ f : F,
-      OracleComp.interpret (m := Id) f tree = decide (diff f = 0) := fun f => by
-    simp only [tree, OracleComp.interpret_bind, OracleComp.interpret_query,
-      OracleComp.interpret_pure]
-    change decide (f (x₁ (f x₀)) = f x₀) = decide (diff f = 0)
-    congr 1
-    exact propext ⟨fun h => by dsimp only [diff]; rw [h, BitString.add_self],
-      fun h => by
-        dsimp only [diff] at h
-        have := congrArg (· + f x₀) h
-        simpa only [add_assoc, BitString.add_self, add_zero, zero_add] using this⟩
-  have hpmf : (do
-      let f ← PMF.uniformOfFintype F
-      let t ← PMF.pure tree
-      return OracleComp.interpret (m := Id) f t : PMF Bool) true =
-      ((Finset.univ.filter fun f : F => diff f = 0).card : ℝ≥0∞) *
-        (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.pure_bind, hstep]
-    rw [PMF.bind_apply, tsum_fintype]
-    trans ∑ f : F, if diff f = 0 then (Fintype.card F : ℝ≥0∞)⁻¹ else 0
-    · refine Finset.sum_congr rfl fun f _ => ?_
-      rw [PMF.uniformOfFintype_apply, PMF.pure_apply]
-      by_cases hd : diff f = 0
-      · simp only [hd, decide_true, ↓reduceIte, mul_one]
-      · rw [decide_eq_false hd, ite_eq_right hd]
-        simp
-    · rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-  rw [hpmf, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
-  have hFpos : (0 : ℝ) < (Fintype.card F : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hreal_eq : (16 : ℝ) * ((Finset.univ.filter fun f : F => diff f = 0).card : ℝ) =
-      (Fintype.card F : ℝ) := by exact_mod_cast cbcMac_card_filter_diff_zero
-  field_simp [hFpos.ne']
-  linarith
-
 /-- Necessity of `he : Function.Injective encodeLength` in
 `abs_lengthPrependedUniformFunctionSuccess_sub_lengthPrependedIdealSuccess_le`: on `n = 4, q = 2,
 L = 1` with constant `encodeLength _ = 0`, a 2-query adaptive length-extension distinguisher
@@ -653,33 +523,54 @@ theorem lengthPrependedCbcMac_security_drop_injective :
     OracleComp.IsCostBounded.bind (n := 1) (m := 1) (.query _) fun _ =>
       OracleComp.IsCostBounded.bind (n := 1) (m := 0) (.query _) fun _ => .pure _ _
   have hreal : lengthPrependedUniformFunctionSuccess encodeLength (PMF.pure tree) = 1 := by
-    unfold lengthPrependedUniformFunctionSuccess
     have hstep : ∀ g : BitString 4 → BitString 4,
         OracleComp.interpret (m := Id) (lengthPrependedCbcMac g encodeLength) tree = true := by
       intro g
-      have h0 : lengthPrependedCbcMac g encodeLength x₀ = g 0 := by
-        rw [lengthPrependedCbcMac_eq]; rfl
-      have h1 : ∀ t, lengthPrependedCbcMac g encodeLength (x₁ t) = g (g 0 + t) := fun t => by
-        rw [lengthPrependedCbcMac_eq]
-        simp only [x₁, lengthPrependedBlocks, List.ofFn_succ, List.ofFn_zero, encodeLength,
-          cbcMacBlocks_cons, cbcMacBlocks_nil]
+      simp only [tree, OracleComp.interpret_bind, OracleComp.interpret_query,
+        OracleComp.interpret_pure, lengthPrependedCbcMac_eq, x₀, x₁, lengthPrependedBlocks,
+        List.ofFn_succ, List.ofFn_zero, encodeLength, cbcMacBlocks_cons, cbcMacBlocks_nil]
+      exact decide_eq_true (congrArg g (BitString.add_self (g 0)))
+    simp only [lengthPrependedUniformFunctionSuccess, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, hstep, PMF.bind_const,
+      PMF.pure_apply_self, ENNReal.toReal_one]
+  have hideal : lengthPrependedIdealSuccess 4 1 (PMF.pure tree) = 1 / 16 := by
+    let F := LengthPrependedInput 4 1 → BitString 4
+    let diff : F → BitString 4 := fun f => f (x₁ (f x₀)) + f x₀
+    let shift (δ : BitString 4) (f : F) : F := Function.update f (x₁ (f x₀)) (f (x₁ (f x₀)) + δ)
+    have hshift_x0 : ∀ δ f, shift δ f x₀ = f x₀ := fun δ f =>
+      Function.update_of_ne (fun h => absurd (congrArg Sigma.fst h) (show (0 : Fin 2) ≠ 1 by
+        decide)) _ _
+    have hdiff_unif : (PMF.uniformOfFintype F).map diff = PMF.uniformOfFintype (BitString 4) :=
+      PMF.uniformOfFintype_map_of_shift fun δ =>
+        ⟨Function.Involutive.toPerm (shift δ) fun f => by
+            simp only [shift, hshift_x0, Function.update_idem, Function.update_self, add_assoc,
+              BitString.add_self, add_zero, Function.update_eq_self],
+          fun f => by
+            change shift δ f (x₁ (shift δ f x₀)) + shift δ f x₀ = diff f + δ
+            rw [hshift_x0, show shift δ f (x₁ (f x₀)) = f (x₁ (f x₀)) + δ from
+              Function.update_self _ _ _, add_right_comm]⟩
+    have hstep : ∀ f : F, OracleComp.interpret (m := Id) f tree = decide (diff f = 0) := fun f => by
       simp only [tree, OracleComp.interpret_bind, OracleComp.interpret_query,
         OracleComp.interpret_pure]
-      change decide (lengthPrependedCbcMac g encodeLength
-        (x₁ (lengthPrependedCbcMac g encodeLength x₀)) =
-          lengthPrependedCbcMac g encodeLength x₀) = true
-      rw [h0, h1, BitString.add_self]
-      exact decide_eq_true rfl
-    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.pure_bind, hstep, PMF.bind_const, PMF.pure_apply_self, ENNReal.toReal_one]
+      exact decide_eq_decide.mpr
+        ⟨fun h => by rw [show diff f = f (x₁ (f x₀)) + f x₀ from rfl, h, BitString.add_self],
+          fun h => by
+            simpa only [diff, add_assoc, BitString.add_self, add_zero, zero_add] using
+              congrArg (· + f x₀) h⟩
+    simp only [lengthPrependedIdealSuccess, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, hstep]
+    rw [show (PMF.uniformOfFintype F).bind (fun f => PMF.pure (decide (diff f = 0))) =
+        ((PMF.uniformOfFintype F).map diff).map (fun d => decide (d = 0)) from
+      (PMF.map_comp diff (PMF.uniformOfFintype F) (fun d => decide (d = 0))).symm,
+      hdiff_unif, PMF.map_apply, tsum_eq_single (0 : BitString 4) (fun d hd => by simp [hd])]
+    simp only [decide_true, ↓reduceIte, PMF.uniformOfFintype_apply,
+      show Fintype.card (BitString 4) = 16 by decide]
+    ennreal_to_real
+    norm_num
   refine ⟨encodeLength, PMF.pure tree,
     fun h => absurd (h (a₁ := 0) (a₂ := 1) rfl) (by decide),
-    fun t ht => by
-      have hteq : t = tree := by
-        by_contra hne
-        exact ht (PMF.pure_apply_of_ne tree t hne)
-      exact hteq ▸ hq, ?_⟩
-  rw [hreal, cbcMac_ideal_success_eq]
+    fun t ht => (by_contra fun hne => ht (PMF.pure_apply_of_ne tree t hne) : t = tree) ▸ hq, ?_⟩
+  rw [hreal, hideal]
   norm_num
 
 end BlockCipherModesAndCBCMAC
