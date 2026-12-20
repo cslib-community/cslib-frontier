@@ -9,13 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Flip
-public import Mathlib.Data.Finset.Density
-import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Influences on the Boolean cube
@@ -119,31 +112,41 @@ and kills the characters of the other sets. -/
 theorem derivative_chi (i : ι) (S : Finset ι) (x : ι → Bool) :
     derivative i (chi ℝ S) x = if i ∈ S then chi ℝ (S.erase i) x else 0 := by
   split_ifs with hi
-  · rw [derivative, chi_update_of_mem hi, chi_update_of_mem hi]
-    simp only [Bool.toNat_false, Bool.toNat_true, pow_zero, pow_one]
-    ring
+  · rw [derivative, chi_update_of_mem hi, chi_update_of_mem hi, Bool.toNat_false, Bool.toNat_true,
+      pow_zero, pow_one, one_mul, neg_one_mul, sub_neg_eq_add, add_div, add_halves]
   · rw [derivative, chi_update_of_notMem hi, chi_update_of_notMem hi, sub_self, zero_div]
+
+private theorem signVal_sub_div_two (a b : Bool) :
+    (signVal a - signVal b) / 2 = if a = b then 0 else signVal a := by
+  have h2 : (2 : ℝ) / 2 = 1 := div_self two_ne_zero
+  cases a <;> cases b <;> simp only [signVal_false, signVal_true, sub_self, zero_div,
+    sub_neg_eq_add, ← neg_add', one_add_one_eq_two, neg_div, h2, Bool.false_eq_true,
+    reduceCtorEq, ite_true, ite_false]
 
 /-- The derivative of a Boolean function read as signs takes the values `0` and `±1`, so its
 square is its absolute value. -/
 theorem sq_derivative_signVal (f : (ι → Bool) → Bool) (i : ι) (x : ι → Bool) :
     derivative i (fun x => signVal (f x)) x ^ 2 = |derivative i (fun x => signVal (f x)) x| := by
-  simp only [derivative]
-  cases f (update x i false) <;> cases f (update x i true) <;> norm_num
+  rw [derivative, signVal_sub_div_two]
+  split_ifs <;> simp only [sq, signVal_mul_self, abs_signVal, zero_mul, abs_zero]
 
 /-- The derivative in `i` of a Boolean function read as signs is nonzero exactly where flipping
 bit `i` changes the value. -/
 theorem derivative_signVal_ne_zero_iff (f : (ι → Bool) → Bool) (i : ι) (x : ι → Bool) :
     derivative i (fun x => signVal (f x)) x ≠ 0 ↔ f (update x i !x i) ≠ f x := by
-  rw [ne_eq, ne_eq, ← apply_update_false_eq_apply_update_true_iff, derivative]
-  cases f (update x i false) <;> cases f (update x i true) <;> norm_num
+  rw [ne_eq, ne_eq, ← apply_update_false_eq_apply_update_true_iff, derivative, signVal_sub_div_two]
+  split_ifs with h
+  · simp only [h, not_true_eq_false]
+  · rw [← abs_eq_zero, abs_signVal]
+    exact iff_of_true one_ne_zero h
 
 /-- The squared derivative of a Boolean function read as signs is `1` where flipping bit `i`
 changes the value and `0` elsewhere. -/
 theorem sq_derivative_signVal_eq_ite (f : (ι → Bool) → Bool) (i : ι) (x : ι → Bool) :
     derivative i (fun x => signVal (f x)) x ^ 2 = if f (update x i !x i) = f x then 0 else 1 := by
-  rw [derivative, ← if_congr (apply_update_false_eq_apply_update_true_iff f i x) rfl rfl]
-  cases f (update x i false) <;> cases f (update x i true) <;> norm_num
+  rw [derivative, signVal_sub_div_two,
+    ← if_congr (apply_update_false_eq_apply_update_true_iff f i x) rfl rfl]
+  split_ifs <;> simp only [sq, signVal_mul_self, zero_mul]
 
 /-- The derivative commutes with renaming the coordinates: differentiating `g` with its
 coordinates renamed by `e` in `i` is differentiating `g` in `e i`. -/
@@ -157,14 +160,27 @@ theorem derivative_comp_arrowCongr {κ : Type*} [DecidableEq κ] (e : ι ≃ κ)
 
 variable [Fintype ι]
 
+private theorem sum_filter_mem_eq_sum_ite (i : ι) (g : Finset ι → ℝ) :
+    ∑ S with i ∈ S, g S = ∑ T, if i ∈ T then 0 else g (insert i T) := by
+  have hbij : ∑ S with i ∈ S, g S = ∑ T with i ∉ T, g (insert i T) :=
+    sum_nbij' (·.erase i) (insert i)
+      (fun _ _ => mem_filter.2 ⟨mem_univ _, notMem_erase _ _⟩)
+      (fun _ _ => mem_filter.2 ⟨mem_univ _, mem_insert_self _ _⟩)
+      (fun _ hS => insert_erase (mem_filter.1 hS).2)
+      (fun _ hT => erase_insert (mem_filter.1 hT).2)
+      fun _ hS => by rw [insert_erase (mem_filter.1 hS).2]
+  rw [hbij, sum_filter]
+  exact sum_congr rfl fun T _ => by by_cases hT : i ∈ T <;> simp only [hT, not_true_eq_false,
+    not_false_eq_true, ite_true, ite_false]
+
 /-- **The Fourier expansion of a derivative**: differentiating in `i` keeps the sets containing
 `i`, with `i` removed. -/
 theorem derivative_eq_sum (i : ι) (f : (ι → Bool) → ℝ) (x : ι → Bool) :
     derivative i f x = ∑ S with i ∈ S, fourierCoeff f S * chi ℝ (S.erase i) x := by
   rw [derivative, ← sum_fourierCoeff_mul_chi f, ← sum_fourierCoeff_mul_chi f, ← sum_sub_distrib,
-    sum_div, sum_filter]
+    div_eq_mul_inv, sum_mul, sum_filter]
   refine sum_congr rfl fun S _ => ?_
-  rw [← mul_sub, mul_div_assoc]
+  rw [← mul_sub, mul_assoc, ← div_eq_mul_inv]
   change fourierCoeff f S * derivative i (chi ℝ S) x = _
   rw [derivative_chi, mul_ite, mul_zero]
 
@@ -176,7 +192,7 @@ theorem fourierCoeff_derivative (i : ι) (f : (ι → Bool) → ℝ) (T : Finset
   have h : derivative i f =
       fun x => ∑ U, (if i ∈ U then 0 else fourierCoeff f (insert i U)) * chi ℝ U x := by
     funext x
-    rw [derivative_eq_sum, sum_filter_mem_eq_sum_filter_notMem i, sum_filter]
+    rw [derivative_eq_sum, sum_filter_mem_eq_sum_ite i]
     refine sum_congr rfl fun U _ => ?_
     split_ifs with hU
     · rw [zero_mul]
@@ -188,18 +204,20 @@ noncomputable def influence (i : ι) (f : (ι → Bool) → ℝ) : ℝ :=
   𝔼 x, derivative i f x ^ 2
 
 /-- Influences are nonnegative. -/
-theorem influence_nonneg (i : ι) (f : (ι → Bool) → ℝ) : 0 ≤ influence i f :=
-  expect_nonneg fun _ _ => sq_nonneg _
+theorem influence_nonneg (i : ι) (f : (ι → Bool) → ℝ) : 0 ≤ influence i f := by
+  rw [influence, Fintype.expect_eq_sum_div_card]
+  exact div_nonneg (sum_nonneg fun _ _ => sq_nonneg _) (Nat.cast_nonneg _)
 
 /-- **The influence of `i` is the Fourier weight on the sets containing `i`**
 [O'Donnell, Section 2.2][ODonnell2014]. -/
 theorem influence_eq_sum_fourierCoeff_sq (i : ι) (f : (ι → Bool) → ℝ) :
     influence i f = ∑ S with i ∈ S, fourierCoeff f S ^ 2 := by
-  rw [influence, expect_sq_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_sum_filter_notMem i,
-    sum_filter]
+  rw [influence, expect_sq_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_sum_ite i]
   refine sum_congr rfl fun T _ => ?_
   rw [fourierCoeff_derivative]
-  split_ifs <;> simp
+  split_ifs with hT
+  · exact zero_pow two_ne_zero
+  · rfl
 
 /-- The influence of a coordinate is at most the mean square. -/
 theorem influence_le_expect_sq (i : ι) (f : (ι → Bool) → ℝ) :
@@ -213,17 +231,17 @@ theorem influence_comp_arrowCongr {κ : Type*} [Fintype κ] [DecidableEq κ] (e 
     (g : (κ → Bool) → ℝ) :
     influence i (fun y : ι → Bool => g fun j => y (e.symm j)) = influence (e i) g := by
   simp only [influence, derivative_comp_arrowCongr]
-  exact Fintype.expect_comp_arrowCongr e fun y => derivative (e i) g y ^ 2
+  exact Fintype.expect_equiv (e.arrowCongr (Equiv.refl Bool)) _ _ fun _ => rfl
 
 /-- The influence of `i` on a character is one if `i` is in its set, and zero otherwise. -/
 theorem influence_chi (i : ι) (S : Finset ι) :
     influence i (chi ℝ S) = if i ∈ S then 1 else 0 := by
   have h (x : ι → Bool) : chi ℝ (S.erase i) x ^ 2 = 1 := by
-    rw [sq, chi_mul_chi, symmDiff_self, bot_eq_empty, chi_empty]
+    rw [sq, chi_mul_self]
   simp only [influence, derivative_chi]
   split_ifs
   · simp only [h, expect_const univ_nonempty]
-  · simp
+  · simp only [zero_pow two_ne_zero, expect_const_zero]
 
 /-- **The influence on a Boolean function** read as signs is the probability that flipping bit
 `i` changes the value [O'Donnell, Section 2.2][ODonnell2014]. -/
@@ -237,8 +255,10 @@ its derivative in `i` is nonzero. -/
 theorem influence_signVal_eq_dens (f : (ι → Bool) → Bool) (i : ι) :
     influence i (fun x => signVal (f x)) =
       (dens {x | derivative i (fun x => signVal (f x)) x ≠ 0} : ℝ) := by
-  rw [influence_signVal, ← Fintype.expect_boole]
-  refine expect_congr rfl fun x _ => ?_
+  rw [influence_signVal, Fintype.expect_eq_sum_div_card, dens, NNRat.cast_div, NNRat.cast_natCast,
+    NNRat.cast_natCast, ← sum_boole]
+  congr 1
+  refine sum_congr rfl fun x _ => ?_
   simp only [derivative_signVal_ne_zero_iff, ne_eq, ite_not]
 
 /-- **Relevant coordinates**: a coordinate has nonzero influence on a Boolean function read as
@@ -302,7 +322,7 @@ theorem totalInfluence_signVal (f : (ι → Bool) → Bool) :
 
 /-- A character has total influence the size of its set. -/
 theorem totalInfluence_chi (S : Finset ι) : totalInfluence (chi ℝ S) = #S := by
-  simp [totalInfluence, influence_chi]
+  simp only [totalInfluence, influence_chi, sum_boole, filter_mem_eq_inter, univ_inter]
 
 /-- **The variance is the Fourier weight on the nonempty sets**
 [O'Donnell, Section 1.4][ODonnell2014]. -/
@@ -311,7 +331,9 @@ theorem expect_sub_expect_sq_eq_sum_fourierCoeff_sq (f : (ι → Bool) → ℝ) 
   rw [expect_sq_eq_sum_fourierCoeff_sq, sum_filter]
   refine sum_congr rfl fun S _ => ?_
   rw [fourierCoeff_sub, fourierCoeff_const, ← fourierCoeff_empty]
-  by_cases hS : S = ∅ <;> simp [hS]
+  by_cases hS : S = ∅
+  · simp only [hS, ne_eq, ite_true, sub_self, zero_pow two_ne_zero, not_true_eq_false, ite_false]
+  · simp only [hS, ne_eq, ite_false, sub_zero, not_false_eq_true, ite_true]
 
 /-- **The Poincaré inequality**: the variance is at most the total influence
 [O'Donnell, Section 2.3][ODonnell2014]. -/

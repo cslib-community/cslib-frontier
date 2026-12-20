@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Weight
-public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.RingTheory.Polynomial.Pochhammer
 
 /-!
 # Minsky–Papert symmetrization
@@ -74,7 +70,7 @@ theorem comp_mem_lowDegree_mul {φ : (κ → Bool) → ι → Bool} {a : ℕ}
   refine Submodule.span_le.2 ?_
   rintro _ ⟨S, hS, rfl⟩
   have h : (fun y => monomial R S (φ y)) = ∏ i ∈ S, fun y => bitVal R (φ y i) :=
-    funext fun y => by simp [monomial, Finset.prod_apply]
+    funext fun y => by simp only [monomial, Finset.prod_apply]
   change (fun y => monomial R S (φ y)) ∈ lowDegree R κ (D * a)
   rw [h]
   exact lowDegree_mono (Nat.mul_le_mul_right a (show #S ≤ D from hS))
@@ -93,7 +89,10 @@ theorem weight_mem_lowDegree [Fintype ι] :
   have h : (fun x : ι → Bool => (weight x : R)) = ∑ i, fun x => bitVal R (x i) := by
     funext x
     simp only [weight_eq_sum_toNat, Nat.cast_sum, Finset.sum_apply]
-    exact sum_congr rfl fun i _ => by cases x i <;> simp [bitVal]
+    exact sum_congr rfl fun i _ => by
+      cases x i <;>
+        simp only [Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one, bitVal_false,
+          bitVal_true]
   rw [h]
   exact sum_mem_lowDegree _ fun i _ => bitVal_mem_lowDegree i
 
@@ -101,14 +100,16 @@ theorem weight_mem_lowDegree [Fintype ι] :
 theorem eval_weight_mem_lowDegree [Fintype ι] (q : R[X]) :
     (fun x : ι → Bool => q.eval (weight x : R)) ∈ lowDegree R ι q.natDegree := by
   have h : (fun x : ι → Bool => q.eval (weight x : R)) =
-      ∑ j ∈ range (q.natDegree + 1), q.coeff j • (fun x : ι → Bool => (weight x : R)) ^ j := by
+      ∑ j ∈ q.support, q.coeff j • (fun x : ι → Bool => (weight x : R)) ^ j := by
     funext x
-    simp only [eval_eq_sum_range, Finset.sum_apply, Pi.smul_apply, Pi.pow_apply, smul_eq_mul]
+    rw [eval_eq_sum, Polynomial.sum]
+    simp only [Finset.sum_apply, Pi.smul_apply, Pi.pow_apply, smul_eq_mul]
   rw [h]
   refine sum_mem_lowDegree _ fun j hj => Submodule.smul_mem _ _ (lowDegree_mono ?_
     (pow_mem_lowDegree weight_mem_lowDegree j))
   rw [mul_one]
-  exact Nat.lt_succ_iff.1 (mem_range.1 hj)
+  exact WithBot.coe_le_coe.1
+    ((le_degree_of_ne_zero (mem_support_iff.1 hj)).trans degree_le_natDegree)
 
 end Substitution
 
@@ -126,15 +127,18 @@ private theorem card_filter_weight_eq_subset (S : Finset ι) (k : ℕ) :
     #{x : ι → Bool | weight x = k ∧ ∀ i ∈ S, x i = true} =
       #((univ.powersetCard k).filter (S ⊆ ·)) := by
   refine card_nbij' (fun x => ({i | x i = true} : Finset ι)) (fun T i => decide (i ∈ T))
-    (fun x hx => ?_) (fun T hT => ?_) (fun x _ => ?_) (fun T _ => ?_)
+    (fun x hx => ?_) (fun T hT => ?_)
+    (fun x _ => funext fun _ => by simp only [mem_filter, mem_univ, true_and, Bool.decide_eq_true])
+    (fun T _ => Finset.ext fun _ => by
+      simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq])
   · obtain ⟨hw, hS⟩ := (mem_filter.1 hx).2
-    exact mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, hw⟩, by simpa [subset_iff] using hS⟩
+    exact mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, hw⟩,
+      fun i hi => mem_filter.2 ⟨mem_univ _, hS i hi⟩⟩
   · obtain ⟨hT, hST⟩ := mem_filter.1 hT
-    refine mem_filter.2 ⟨mem_univ _, ?_, fun i hi => by simpa using hST hi⟩
+    refine mem_filter.2 ⟨mem_univ _, ?_, fun i hi => decide_eq_true (hST hi)⟩
     rw [← (mem_powersetCard.1 hT).2, weight]
-    exact congrArg Finset.card (Finset.ext fun _ => by simp)
-  · exact funext fun _ => by simp
-  · exact Finset.ext fun _ => by simp
+    exact congrArg Finset.card (Finset.ext fun _ => by
+      simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq])
 
 /-- The monomial of a set of `s` coordinates averages to `k.choose s / n.choose s` over the inputs
 of weight `k ≤ n`. -/
@@ -152,13 +156,30 @@ theorem layerAverage_monomial (S : Finset ι) {k : ℕ} (hk : k ≤ Fintype.card
     have : (univ.powersetCard k).filter (S ⊆ ·) = ∅ :=
       filter_false_of_mem fun T hT hST =>
         absurd ((card_le_card hST).trans (mem_powersetCard.1 hT).2.le) (not_le.2 hks)
-    rw [this, Nat.choose_eq_zero_of_lt hks]
-    simp
+    rw [this, card_empty, Nat.cast_zero, zero_div, Nat.choose_eq_zero_of_lt hks, Nat.cast_zero,
+      zero_div]
   · rw [card_filter_powersetCard_subset S univ k (subset_univ S) hks, card_univ]
     have hns : (n.choose #S : 𝕜) ≠ 0 := Nat.cast_ne_zero.2 (Nat.choose_pos (hks.trans hk)).ne'
     rw [div_eq_div_iff hnk hns]
     exact_mod_cast (show (n - #S).choose (k - #S) * n.choose #S = k.choose #S * n.choose k by
       rw [mul_comm, ← Nat.choose_mul hks, mul_comm])
+
+omit [CharZero 𝕜] in
+private theorem exists_falling_poly (s : ℕ) :
+    ∃ p : 𝕜[X], p.natDegree ≤ s ∧ ∀ k : ℕ, p.eval (k : 𝕜) = (k.descFactorial s : 𝕜) := by
+  induction s with
+  | zero =>
+    exact ⟨1, natDegree_one.le, fun _ => by rw [eval_one, Nat.descFactorial_zero, Nat.cast_one]⟩
+  | succ s ih =>
+    obtain ⟨p, hp, hpe⟩ := ih
+    have hlin : (X - C (s : 𝕜)).natDegree ≤ 1 :=
+      (natDegree_sub_le X (C (s : 𝕜))).trans
+        (max_le natDegree_X_le (natDegree_C (R := 𝕜) _ ▸ Nat.zero_le 1))
+    refine ⟨p * (X - C (s : 𝕜)), natDegree_mul_le.trans (Nat.add_le_add hp hlin), fun k => ?_⟩
+    rw [eval_mul, eval_sub, eval_X, eval_C, hpe, Nat.descFactorial_succ]
+    rcases le_or_gt s k with hsk | hks
+    · rw [Nat.cast_mul, Nat.cast_sub hsk, mul_comm]
+    · rw [Nat.descFactorial_eq_zero_iff_lt.2 hks, mul_zero, Nat.cast_zero, zero_mul]
 
 /-- **Minsky–Papert symmetrization**: the layer averages of a function of degree at most `D` are
 the values at the weights of a univariate polynomial of degree at most `D`. -/
@@ -169,14 +190,20 @@ theorem exists_natDegree_le_eval_eq_layerAverage {D : ℕ} {f : (ι → Bool) �
   induction hf using Submodule.span_induction with
   | mem f hf =>
     obtain ⟨S, hS, rfl⟩ := hf
-    refine ⟨C (((#S).factorial * (Fintype.card ι).choose #S : ℕ) : 𝕜)⁻¹ * descPochhammer 𝕜 #S,
-      (natDegree_C_mul_le _ _).trans ((descPochhammer_natDegree _ _).trans_le hS), fun k hk => ?_⟩
-    rw [layerAverage_monomial S hk, eval_mul, eval_C, descPochhammer_eval_eq_descFactorial,
-      Nat.descFactorial_eq_factorial_mul_choose]
-    have hfac : ((#S).factorial : 𝕜) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-    push_cast
-    field_simp
-  | zero => exact ⟨0, by simp, fun k _ => by simp [layerAverage]⟩
+    obtain ⟨p, hp, hpe⟩ := exists_falling_poly (𝕜 := 𝕜) #S
+    have hdeg : (C (((#S).factorial * (Fintype.card ι).choose #S : ℕ) : 𝕜)⁻¹ * p).natDegree ≤ D :=
+      natDegree_mul_le.trans (by
+        rw [natDegree_C, zero_add]
+        exact hp.trans hS)
+    refine ⟨C (((#S).factorial * (Fintype.card ι).choose #S : ℕ) : 𝕜)⁻¹ * p, hdeg, fun k hk => ?_⟩
+    rw [layerAverage_monomial S hk, eval_mul, eval_C, hpe,
+      Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul, Nat.cast_mul, mul_inv_rev,
+      mul_assoc, mul_left_comm ((#S).factorial : 𝕜)⁻¹,
+      mul_inv_cancel_left₀ (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)),
+      mul_comm, ← div_eq_mul_inv]
+  | zero =>
+    exact ⟨0, natDegree_zero (R := 𝕜) ▸ Nat.zero_le D, fun k _ => by
+      simp only [eval_zero, layerAverage, Pi.zero_apply, expect_const_zero]⟩
   | add f g _ _ hf hg =>
     obtain ⟨p, hp, hpf⟩ := hf
     obtain ⟨q, hq, hqg⟩ := hg
@@ -186,7 +213,9 @@ theorem exists_natDegree_le_eval_eq_layerAverage {D : ℕ} {f : (ι → Bool) �
     rfl
   | smul a f _ hf =>
     obtain ⟨p, hp, hpf⟩ := hf
-    refine ⟨C a * p, (natDegree_C_mul_le _ _).trans hp, fun k hk => ?_⟩
+    refine ⟨C a * p, natDegree_mul_le.trans (by
+      rw [natDegree_C, zero_add]
+      exact hp), fun k hk => ?_⟩
     rw [eval_mul, eval_C, hpf k hk, layerAverage, layerAverage, mul_expect]
     rfl
 
