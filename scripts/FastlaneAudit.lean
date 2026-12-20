@@ -150,14 +150,16 @@ private partial def containsIdentNamed (target : Name) : Syntax → Bool
   | .ident _ _ val _ => val == target
   | .node _ _ args => args.any (containsIdentNamed target)
 
-/-- True when a command (or `... in` prefix) sets `Elab.async`, which enables synchronous
+/-- True when a command, term, or tactic sets `Elab.async`, which enables synchronous
 proof-body environment extension mutations. -/
 private partial def hasElabAsyncOption : Syntax → Bool
   | .missing => false
   | .atom _ _ => false
   | .ident _ _ _ _ => false
   | .node _ kind args =>
-    (kind == ``Lean.Parser.Command.set_option &&
+    ((kind == ``Lean.Parser.Command.set_option ||
+      kind == ``Lean.Parser.Term.set_option ||
+      kind == ``Lean.Parser.Tactic.set_option) &&
       args.any (containsIdentNamed `Elab.async)) ||
     args.any hasElabAsyncOption
 
@@ -572,6 +574,9 @@ private def runCheckImportAll (specPath : System.FilePath) : IO UInt32 := do
     if msgs.hasErrors then
       errors := errors.push s!"{f}: header parse error: {← firstErrorMessage msgs}"
       continue
+    if hasMissing hdrStx then
+      errors := errors.push s!"{f}: incomplete module header syntax"
+      continue
     match parseStructuredHeader hdrStx with
     | .error e =>
       errors := errors.push s!"{f}: {e}"
@@ -687,6 +692,9 @@ private def serializeNonThmConst : ConstantInfo → String
 private def serializeThmSig (v : TheoremVal) : String :=
   s!"thm({serializeLevelParams v.levelParams},{serializeExpr v.type})"
 
+private def serializeThmFull (v : TheoremVal) : String :=
+  s!"thmFull({serializeLevelParams v.levelParams},{serializeExpr v.type},{serializeExpr v.value})"
+
 /-- Pure source/IDE/lint metadata extensions in `.olean.private` that do not affect Lean's
 elaborator or tactics in classic downstream clients. Every other private `EnvExtension`
 (including `simpExtension`, `defeqAttr`, `grindExt`, `instanceExtension`, etc.) is locked. -/
@@ -699,6 +707,25 @@ private def allowedPrivateMetaExts : Std.HashSet String :=
     |>.insert "_private.Lean.ExtraModUses.0.Lean.extraModUses"
     |>.insert "_private.Lean.Namespace.0.Lean.namespacesExt"
 
+/-- Extensions allowed to differ in entry count between `.olean` and `.olean.private` without
+triggering the strict private-theorem freeze: pure source/IDE metadata plus LCNF/IR compiler
+extensions strictly determined by already-locked `nonThmConstants` (theorems are `Prop`-erased
+before LCNF/IR). Every other private-only `EnvExtension` (`simpExtension`, `grindExt`,
+`instanceExtension`, `defeqAttr`, custom `register_simp_attr` sets, etc.) triggers full
+`privateThmFull` invariance. -/
+private def allowedPrivateOnlyExts : Std.HashSet String :=
+  allowedPrivateMetaExts
+    |>.insert "Lean.Compiler.LCNF.UnreachableBranches.functionSummariesExt"
+    |>.insert "Lean.Compiler.LCNF.baseExt"
+    |>.insert "Lean.Compiler.LCNF.monoExt"
+    |>.insert "Lean.Compiler.LCNF.impureSigExt"
+    |>.insert "Lean.Compiler.LCNF.monoTypeExt"
+    |>.insert "Lean.Compiler.LCNF.ctorLayoutExt"
+    |>.insert "_private.Lean.Compiler.LCNF.MonoTypes.0.Lean.Compiler.LCNF.trivialStructureInfoExt"
+    |>.insert "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.impureTypeExt"
+    |>.insert "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.impureTrivialStructureInfoExt"
+    |>.insert "Lean.IR.declMapExt"
+
 private def collectNonThmUsedConsts : ConstantInfo → Array Name
   | .axiomInfo v => v.type.getUsedConstants
   | .defnInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
@@ -710,7 +737,8 @@ private def collectNonThmUsedConsts : ConstantInfo → Array Name
     v.rules.foldl (fun acc r => acc ++ r.rhs.getUsedConstants) v.type.getUsedConstants
   | .thmInfo _ => #[]
 
-private def snapshotOnePrivate (mod : String) (privData : ModuleData) : Except String Json := do
+private def snapshotOnePrivate (mod : String) (expData privData : ModuleData) :
+    Except String Json := do
   unless privData.isModule do
     return ← .error s!"{mod}: .olean.private is not a module build"
   unless privData.constNames.size == privData.constants.size do
@@ -719,6 +747,7 @@ private def snapshotOnePrivate (mod : String) (privData : ModuleData) : Except S
   let mut thmMap : Std.HashMap Name TheoremVal := {}
   let mut nonThmPairs : Array (String × String) := #[]
   let mut privThmPairs : Array (String × String) := #[]
+  let mut privThmFullPairs : Array (String × String) := #[]
   let mut queue : Array Name := #[]
   let mut queued : NameHashSet := {}
 
@@ -728,6 +757,7 @@ private def snapshotOnePrivate (mod : String) (privData : ModuleData) : Except S
       thmMap := thmMap.insert c.name v
       if isPrivateName c.name then
         privThmPairs := privThmPairs.push (c.name.toString, serializeThmSig v)
+        privThmFullPairs := privThmFullPairs.push (c.name.toString, serializeThmFull v)
     | _ =>
       nonThmPairs := nonThmPairs.push (c.name.toString, serializeNonThmConst c)
       for u in collectNonThmUsedConsts c do
@@ -753,13 +783,33 @@ private def snapshotOnePrivate (mod : String) (privData : ModuleData) : Except S
   nonThmPairs := nonThmPairs.qsort fun a b => a.1 < b.1
   refThmPairs := refThmPairs.qsort fun a b => a.1 < b.1
   privThmPairs := privThmPairs.qsort fun a b => a.1 < b.1
+  privThmFullPairs := privThmFullPairs.qsort fun a b => a.1 < b.1
+
+  let mut expExtCounts : Std.HashMap String Nat := {}
+  for (extName, arr) in expData.entries do
+    let key := extName.toString
+    expExtCounts := expExtCounts.insert key (expExtCounts.getD key 0 + arr.size)
 
   let mut extCounts : Std.HashMap String Nat := {}
+  let mut allPrivExtCounts : Std.HashMap String Nat := {}
   for (extName, arr) in privData.entries do
     let key := extName.toString
+    allPrivExtCounts := allPrivExtCounts.insert key (allPrivExtCounts.getD key 0 + arr.size)
     if !allowedPrivateMetaExts.contains key then
       extCounts := extCounts.insert key (extCounts.getD key 0 + arr.size)
   let extPairs := extCounts.toArray.qsort fun a b => a.1 < b.1
+
+  -- Collect every non-metadata, non-compiler extension whose entry count differs between
+  -- `.olean` and `.olean.private` (covering `simpExtension`, `grindExt`, `instanceExtension`,
+  -- `defeqAttr`, custom `register_simp_attr` sets, etc.).
+  let mut extKeys : Std.HashSet String := {}
+  for (k, _) in expExtCounts.toList do extKeys := extKeys.insert k
+  for (k, _) in allPrivExtCounts.toList do extKeys := extKeys.insert k
+  let mut privateOnlyExts : Array String := #[]
+  for k in extKeys.toArray.qsort (· < ·) do
+    if !allowedPrivateOnlyExts.contains k &&
+        allPrivExtCounts.getD k 0 != expExtCounts.getD k 0 then
+      privateOnlyExts := privateOnlyExts.push k
 
   let impJson := privData.imports.map fun imp =>
     Json.mkObj [
@@ -775,7 +825,9 @@ private def snapshotOnePrivate (mod : String) (privData : ModuleData) : Except S
     ("nonThmConstants", Json.mkObj (nonThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("referencedThmTypes", Json.mkObj (refThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("privateThmSignatures", Json.mkObj (privThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
-    ("nonMetaPrivateExts", Json.mkObj (extPairs.toList.map fun (k, v) => (k, Lean.toJson v)))]
+    ("privateThmFull", Json.mkObj (privThmFullPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("nonMetaPrivateExts", Json.mkObj (extPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("privateOnlyExts", Lean.toJson privateOnlyExts)]
 
 private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UInt32 := do
   let libDir : System.FilePath := libDirs[0]?.getD ".lake/build/lib/lean"
@@ -814,8 +866,8 @@ private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UIn
     for (_, r) in parts do
       regs := regs.push r
     match parts.toList with
-    | [_, _, (privData, _)] =>
-      match snapshotOnePrivate mod privData with
+    | [(expData, _), _, (privData, _)] =>
+      match snapshotOnePrivate mod expData privData with
       | .ok j => modObjs := modObjs ++ [(mod, j)]
       | .error e =>
         IO.println <| Json.compress <| Json.mkObj [

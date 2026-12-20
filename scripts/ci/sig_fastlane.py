@@ -167,7 +167,7 @@ def verify_exported_artifacts(
     before_payload: Any,
 ) -> str | None:
     """Verify post-build exported `.olean`, `.ir`, and `.ir.sig` are bit-for-bit identical."""
-    if not isinstance(before_payload, dict) or before_payload.get("schema") != 2:
+    if not isinstance(before_payload, dict) or before_payload.get("schema") != 3:
         return "invalid or unsupported pre-build artifact digest schema"
     before_mods = before_payload.get("modules")
     if not isinstance(before_mods, dict):
@@ -212,11 +212,17 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
         "nonThmConstants",
         "referencedThmTypes",
         "privateThmSignatures",
+        "privateThmFull",
         "nonMetaPrivateExts",
+        "privateOnlyExts",
     ):
         if key not in rec:
             return None
-    if not isinstance(rec["imports"], list) or not isinstance(rec["extraConstNames"], list):
+    if (
+        not isinstance(rec["imports"], list)
+        or not isinstance(rec["extraConstNames"], list)
+        or not isinstance(rec["privateOnlyExts"], list)
+    ):
         return None
     if not isinstance(rec["nonMetaPrivateExts"], dict):
         return None
@@ -224,8 +230,9 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
         "imports": rec["imports"],
         "extraConstNames": rec["extraConstNames"],
         "nonMetaPrivateExts": rec["nonMetaPrivateExts"],
+        "privateOnlyExts": rec["privateOnlyExts"],
     }
-    for map_key in ("nonThmConstants", "referencedThmTypes", "privateThmSignatures"):
+    for map_key in ("nonThmConstants", "referencedThmTypes", "privateThmSignatures", "privateThmFull"):
         raw_map = rec[map_key]
         if not isinstance(raw_map, dict):
             return None
@@ -323,6 +330,23 @@ def compare_private_surfaces(
             ), False
         if prev.get("nonMetaPrivateExts") != curr.get("nonMetaPrivateExts"):
             return f"non-metadata private EnvExtension in .olean.private changed for {mod}", False
+        prev_priv_exts = prev.get("privateOnlyExts")
+        curr_priv_exts = curr.get("privateOnlyExts")
+        if not isinstance(prev_priv_exts, list) or not isinstance(curr_priv_exts, list):
+            return f"malformed privateOnlyExts list for {mod}", False
+        if prev_priv_exts != curr_priv_exts:
+            return f"private-only EnvExtension set in .olean.private changed for {mod}", False
+        if prev_priv_exts or curr_priv_exts:
+            # Module has private-only entries in semantic EnvExtensions (`simpExtension`,
+            # `grindExt`, `instanceExtension`, `defeqAttr`, custom `register_simp_attr` sets, etc.).
+            # Require every private `.thmInfo` (names, types, and proof terms) to be 100% invariant
+            # so no private-extension target can be re-typed, `rfl`-swapped, or shadowed.
+            if prev.get("privateThmFull") != curr.get("privateThmFull"):
+                sample = ", ".join(prev_priv_exts[:3])
+                return (
+                    f"private theorem changed in module with private-only EnvExtension(s) "
+                    f"({sample}) for {mod}"
+                ), False
         if prev.get("privateThmSignatures") != curr.get("privateThmSignatures"):
             private_thm_sigs_changed = True
     return None, private_thm_sigs_changed
@@ -828,7 +852,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         artifacts_out.parent.mkdir(parents=True, exist_ok=True)
         artifacts_out.write_text(
             json.dumps(
-                {"schema": 2, "modules": base_artifacts, "private_surface": before_private},
+                {"schema": 3, "modules": base_artifacts, "private_surface": before_private},
                 indent=2,
                 sort_keys=True,
             ) + "\n",

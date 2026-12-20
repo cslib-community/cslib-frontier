@@ -73,23 +73,33 @@ def _sample_private_surface_raw(
     *,
     ref_thm_sig: str = "thm([0:],p(n,d,c(Nat),True))",
     priv_thm_sigs: dict[str, str] | None = None,
+    priv_thm_full: dict[str, str] | None = None,
     non_meta_exts: dict[str, int] | None = None,
+    private_only_exts: list[str] | None = None,
 ) -> dict:
+    sigs = (
+        dict(priv_thm_sigs)
+        if priv_thm_sigs is not None
+        else {"_private.CslibFrontier.Demo.A.0.pick": ref_thm_sig}
+    )
+    fulls = (
+        dict(priv_thm_full)
+        if priv_thm_full is not None
+        else {k: f"full({v})" for k, v in sigs.items()}
+    )
     return {
         "imports": [{"module": "Init", "isExported": True, "isMeta": False, "importAll": False}],
         "extraConstNames": [],
         "nonThmConstants": {"Cslib.Demo.IsGood": "def([0:],R1,S,Prop,True)"},
         "referencedThmTypes": {"_private.CslibFrontier.Demo.A.0.pick": ref_thm_sig},
-        "privateThmSignatures": (
-            dict(priv_thm_sigs)
-            if priv_thm_sigs is not None
-            else {"_private.CslibFrontier.Demo.A.0.pick": ref_thm_sig}
-        ),
+        "privateThmSignatures": sigs,
+        "privateThmFull": fulls,
         "nonMetaPrivateExts": (
             dict(non_meta_exts)
             if non_meta_exts is not None
             else {"Lean.deprecatedModuleExt": 1}
         ),
+        "privateOnlyExts": list(private_only_exts) if private_only_exts is not None else [],
     }
 
 
@@ -218,7 +228,7 @@ class PurePythonFastLaneTests(unittest.TestCase):
             _write_fake_split_artifacts(lib, mod)
             recs, err = sf.snapshot_base_artifacts(lib, [mod])
             self.assertIsNone(err)
-            payload = {"schema": 2, "modules": recs}
+            payload = {"schema": 3, "modules": recs}
             (lib / "CslibFrontier/Demo/A.olean.private").write_bytes(b"different-private-proof")
             self.assertIsNone(sf.verify_exported_artifacts(lib, [mod], payload))
 
@@ -277,6 +287,27 @@ class PurePythonFastLaneTests(unittest.TestCase):
         self.assertIsNotNone(mismatch)
         self.assertIn("non-metadata private EnvExtension", mismatch)
 
+        # Count-preserving mutation or add-only shadowing when `privateOnlyExts` is non-empty -> rejected!
+        priv_ext_base = {
+            mod: sf._hash_private_surface_record(_sample_private_surface_raw(
+                non_meta_exts={"Lean.deprecatedModuleExt": 1, "Lean.Meta.simpExtension": 1},
+                private_only_exts=["Lean.Meta.simpExtension"],
+            ))
+        }
+        priv_ext_shadow = {
+            mod: sf._hash_private_surface_record(_sample_private_surface_raw(
+                non_meta_exts={"Lean.deprecatedModuleExt": 1, "Lean.Meta.simpExtension": 1},
+                private_only_exts=["Lean.Meta.simpExtension"],
+                priv_thm_sigs={
+                    "_private.CslibFrontier.Demo.A.0.pick": "thm([0:],p(n,d,c(Nat),True))",
+                    "_private.CslibFrontier.Demo.A.0.Inner.pick": "thm([0:],True)",
+                },
+            ))
+        }
+        mismatch, _ = sf.compare_private_surfaces([mod], priv_ext_base, priv_ext_shadow)
+        self.assertIsNotNone(mismatch)
+        self.assertIn("private-only EnvExtension", mismatch)
+
     def test_prepare_fails_closed_exit_0_on_dirty_tree_or_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -334,7 +365,7 @@ class PurePythonFastLaneTests(unittest.TestCase):
             )
             art = snap.with_suffix(".artifacts.json")
             art.write_text(
-                json.dumps({"schema": 2, "modules": recs, "private_surface": before_priv}),
+                json.dumps({"schema": 3, "modules": recs, "private_surface": before_priv}),
                 encoding="utf-8",
             )
             mods_file = root / "mods.txt"
@@ -793,6 +824,18 @@ class RealLeanFastLaneTests(unittest.TestCase):
                         "set_option Elab.async false in\npublic theorem classical_zero",
                     )
                 ),
+                "tactic_elab_async_option": (
+                    base_hub.replace(
+                        "intro _ a; cases a <;> exact Nat.add_zero n",
+                        "set_option Elab.async false in\n  intro _ a; cases a <;> exact Nat.add_zero n",
+                    )
+                ),
+                "term_elab_async_option": (
+                    base_hub.replace(
+                        "intro _ a; cases a <;> exact Nat.add_zero n",
+                        "intro _ a; cases a <;> exact (set_option Elab.async false in Nat.add_zero n)",
+                    )
+                ),
                 "hash_exit_trailing_command": (
                     base_hub + "\n#exit\nattribute [simp high] f_to_g\n"
                 ),
@@ -851,6 +894,155 @@ class RealLeanFastLaneTests(unittest.TestCase):
             )
             self.assertIsNone(lean_err)
             self.assertEqual(lean_hits, [("CslibFrontier/Demo/Client.lean", "CslibFrontier.Demo.Hub")])
+
+    def test_private_env_extension_exploits_and_shadowing_all_rejected(self):
+        """Regression test for all 7 rev-delta-19183-r5 count-preserving private EnvExtension exploits."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            self._setup_lake_repo(repo)
+            (repo / "CslibFrontier/Demo").mkdir(parents=True)
+
+            # Custom `register_simp_attr` defining `my_simps` (mirrors repo custom simp sets).
+            (repo / "CslibFrontier/Demo/CustomAttr.lean").write_text(
+                "module\npublic meta import Lean\npublic section\nregister_simp_attr my_simps\nend\n",
+                encoding="utf-8",
+            )
+
+            common_defs = (
+                "public def f (n : Nat) : Nat := 0 + n\n"
+                "public def g (n : Nat) : Nat := n\n"
+                "public def h (n : Nat) : Nat := n + 0\n"
+                "public theorem pub_ok (n : Nat) : n + 0 = n := by exact Nat.add_zero n\n"
+            )
+            bases = {
+                "Ex1Simp": (
+                    "module\n" + common_defs
+                    + "private theorem priv_lem (n : Nat) : h n = g n := Nat.add_zero n\n"
+                    + "attribute [simp] priv_lem\n"
+                ),
+                "Ex2ScopedSimp": (
+                    "module\n" + common_defs
+                    + "namespace MyNS\n"
+                    + "private theorem priv_lem (n : Nat) : h n = g n := Nat.add_zero n\n"
+                    + "attribute [scoped simp] priv_lem\n"
+                    + "end MyNS\n"
+                ),
+                "Ex3Grind": (
+                    "module\n" + common_defs
+                    + "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n\n"
+                    + "attribute [grind =] priv_lem\n"
+                ),
+                "Ex4GrindPat": (
+                    "module\n" + common_defs
+                    + "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n\n"
+                    + "grind_pattern priv_lem => f n\n"
+                ),
+                "Ex5Inst": (
+                    "module\n" + common_defs
+                    + "public class MyFlag (n : Nat) : Prop where\n  ok : True\n"
+                    + "private theorem priv_inst : MyFlag 0 := ⟨trivial⟩\n"
+                    + "attribute [instance] priv_inst\n"
+                ),
+                "Ex6CustomSimp": (
+                    "module\npublic import CslibFrontier.Demo.CustomAttr\n" + common_defs
+                    + "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n\n"
+                    + "attribute [my_simps] priv_lem\n"
+                ),
+                "Ex7Shadow": (
+                    "module\n" + common_defs
+                    + "namespace Outer\n"
+                    + "private theorem helper (n : Nat) : h n = g n := Nat.add_zero n\n"
+                    + "namespace Inner\n"
+                    + "attribute [simp] helper\n"
+                    + "end Inner\n"
+                    + "end Outer\n"
+                ),
+            }
+            for name, src in bases.items():
+                (repo / f"CslibFrontier/Demo/{name}.lean").write_text(src, encoding="utf-8")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "base private-ext cases")
+            base_sha = _git(repo, "rev-parse", "HEAD")
+
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            lib_dir = repo / ".lake/build/lib/lean"
+
+            # Positive control: editing ONLY `pub_ok` in `Ex1Simp` (leaving `priv_lem` untouched)
+            # still certifies cleanly!
+            (repo / "CslibFrontier/Demo/Ex1Simp.lean").write_text(
+                bases["Ex1Simp"].replace(
+                    "public theorem pub_ok (n : Nat) : n + 0 = n := by exact Nat.add_zero n",
+                    "public theorem pub_ok (n : Nat) : n + 0 = n := by\n  have hp := Nat.add_zero n\n  exact hp",
+                ),
+                encoding="utf-8",
+            )
+            _git(repo, "commit", "-am", "public-only proof edit in Ex1Simp")
+            pos_snap = repo / "pos.json"
+            pos_mods = repo / "pos.mods"
+            pos_prep = repo / "pos.prep"
+            pos_cert = repo / "pos.cert"
+            self.assertEqual(sf.main([
+                "prepare", "--root", str(repo), "--base", base_sha,
+                "--snapshot-out", str(pos_snap), "--modules-file", str(pos_mods),
+                "--github-output", str(pos_prep),
+            ]), 0)
+            self.assertIn("eligible=true", pos_prep.read_text())
+            self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(pos_mods)]), 0)
+            self.assertEqual(sf.main([
+                "certify", "--root", str(repo), "--before-snapshot", str(pos_snap),
+                "--modules-file", str(pos_mods), "--github-output", str(pos_cert),
+            ]), 0)
+            self.assertIn("certified=true", pos_cert.read_text())
+
+            # Restore base build and capture pre-build private surfaces for all 7 modules in one call.
+            _git(repo, "reset", "--hard", base_sha)
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            all_mods = [f"CslibFrontier.Demo.{n}" for n in bases]
+            before_priv, err = sf.snapshot_private_surface_with_lean(repo, all_mods, lib_dir=lib_dir)
+            self.assertIsNone(err)
+
+            # Apply all 7 count-preserving mutations and rebuild in one parallel Lake invocation.
+            mutations = {
+                "Ex1Simp": bases["Ex1Simp"].replace(
+                    "private theorem priv_lem (n : Nat) : h n = g n := Nat.add_zero n",
+                    "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n",
+                ),
+                "Ex2ScopedSimp": bases["Ex2ScopedSimp"].replace(
+                    "private theorem priv_lem (n : Nat) : h n = g n := Nat.add_zero n",
+                    "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n",
+                ),
+                "Ex3Grind": bases["Ex3Grind"].replace(
+                    "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n",
+                    "private theorem priv_lem (n : Nat) : h n = g n := Nat.add_zero n",
+                ),
+                "Ex4GrindPat": bases["Ex4GrindPat"].replace(
+                    "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n",
+                    "private theorem priv_lem (n : Nat) : f n = h n := by unfold f h; rw [Nat.zero_add, Nat.add_zero]",
+                ),
+                "Ex5Inst": bases["Ex5Inst"].replace(
+                    "private theorem priv_inst : MyFlag 0 := ⟨trivial⟩",
+                    "private theorem priv_inst : MyFlag 1 := ⟨trivial⟩",
+                ),
+                "Ex6CustomSimp": bases["Ex6CustomSimp"].replace(
+                    "private theorem priv_lem (n : Nat) : f n = g n := Nat.zero_add n",
+                    "private theorem priv_lem (n : Nat) : h n = g n := Nat.add_zero n",
+                ),
+                "Ex7Shadow": bases["Ex7Shadow"].replace(
+                    "namespace Inner\nattribute [simp] helper",
+                    "namespace Inner\nprivate theorem helper (n : Nat) : f n = g n := Nat.zero_add n\nattribute [simp] helper",
+                ),
+            }
+            for name, src in mutations.items():
+                (repo / f"CslibFrontier/Demo/{name}.lean").write_text(src, encoding="utf-8")
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            after_priv, err2 = sf.snapshot_private_surface_with_lean(repo, all_mods, lib_dir=lib_dir)
+            self.assertIsNone(err2)
+
+            for mod in all_mods:
+                self.assertTrue(before_priv[mod]["privateOnlyExts"], f"{mod} missing privateOnlyExts!")
+                mismatch, _ = sf.compare_private_surfaces([mod], {mod: before_priv[mod]}, {mod: after_priv[mod]})
+                self.assertIsNotNone(mismatch, f"exploit {mod} bypassed private-ext lock!")
+                self.assertIn("private-only EnvExtension", mismatch)
 
 
 class WorkflowWiringTests(unittest.TestCase):
