@@ -48,7 +48,7 @@ and that the hypercodes are the languages that are `iₙ`-codes for every `n` (d
   Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
