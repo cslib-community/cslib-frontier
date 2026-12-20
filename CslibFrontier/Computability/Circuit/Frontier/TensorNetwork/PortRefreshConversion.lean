@@ -166,11 +166,8 @@ omit [DecidableEq D] [CommSemiring K] in
 its selector checks fail. Copy `i` reads the `i`-th demand slice of `y` and the `i`-th supply
 slice of each incident word. -/
 def portParameterLabels : Option (Fin u → S.PortParameter) :=
-  let fields (e : G.PortArcs v) := (SelectorField.equivBits u s (payload e.val)).symm (bits e)
-  (G.readPortSelectors i₀ S.width payload v fields).map fun seq i =>
-    ⟨seq.val i, v, demandSlice (u := u) tieSrc tieDst old base y i v,
-      fun e => sliceAtWidth (fun j => S.width (seq.val j) e.val)
-        (congrFun seq.property e.val) (fields e).bits i⟩
+  (G.packedPortEntries i₀ S.width payload v bits).map fun entries i =>
+    ⟨(entries i).term, v, demandSlice (u := u) tieSrc tieDst old base y i v, (entries i).supply⟩
 
 omit [DecidableEq D] [CommSemiring K] in
 /-- `portParameterLabels` for the demand family that is `exterior` at `v` and all-`false`
@@ -188,8 +185,7 @@ theorem portMap_eq_evalEntry [CommMonoid K] [Zero K] :
       evalEntry (fun a => S.entry a.term a.port a.demand a.supply)
         (S.portParameterLabels i₀ old payload y v bits) := by
   unfold portParameterLabels portMap
-  dsimp only
-  split <;> (rename_i selected; rw [selected]; rfl)
+  cases G.packedPortEntries i₀ S.width payload v bits <;> rfl
 
 end Labels
 
