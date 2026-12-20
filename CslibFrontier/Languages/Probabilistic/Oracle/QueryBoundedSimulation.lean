@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Support

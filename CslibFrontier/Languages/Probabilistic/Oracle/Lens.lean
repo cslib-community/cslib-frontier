@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Lawful state lenses for composite stateful oracle handlers
