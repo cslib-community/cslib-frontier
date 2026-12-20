@@ -301,7 +301,7 @@ private theorem canonical_region_bounds (P : TreeSchedule) {ℓ : ℕ} (hℓ : �
   have hsl : P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ :=
     (levelSeedSliceBits_eq P hℓ).symm ▸ Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)
   have hseed : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P :=
-    (seedBaseOffOf_add_levelSeedSliceBits_le P hℓ).1
+    (seedBaseOffOf_add_levelSeedSliceBits_le P ℓ).1
   have hwait : waitBaseOffOf P ℓ ≤ metaRegionOffOf P := by
     have hsub := Finset.sum_le_sum_of_subset (f := levelWaitSliceBits P)
       (Finset.range_mono (by omega : ℓ ≤ P.depth + 1))

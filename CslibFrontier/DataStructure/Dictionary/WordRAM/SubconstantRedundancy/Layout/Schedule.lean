@@ -342,6 +342,17 @@ and all shared minimap initialization offsets (`chooseOff`, `elemOff`, `schemeOf
   else if ℓ ≤ P.depth then P.numNodes ℓ * P.nodeHashSeedBits ℓ
   else 0
 
+/-- For every level `ℓ ≤ P.depth`, `levelSeedSliceBits P ℓ = P.numNodes ℓ * P.nodeHashSeedBits ℓ`.
+-/
+theorem levelSeedSliceBits_eq (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+    levelSeedSliceBits P ℓ = P.numNodes ℓ * P.nodeHashSeedBits ℓ := by
+  dsimp only [levelSeedSliceBits]
+  by_cases h0 : ℓ = 0
+  · subst h0
+    dsimp only [TreeSchedule.nodeHashSeedBits]
+    rw [ite_eq_left rfl, ite_eq_left rfl, P.numNodes_zero, one_mul]
+  · rw [ite_eq_right h0, ite_eq_left hℓ]
+
 /-- Base bit offset of the primary per-level hash-seed region. -/
 @[expose] def seedRegionOffOf (P : TreeSchedule) : ℕ :=
   dfsTabOffOf P + dfsTabBitsOf P
@@ -482,12 +493,10 @@ theorem sum_levelSeedSliceBits_eq (P : TreeSchedule) :
     simp only [Finset.mem_Icc]
     omega
   rw [hr, Finset.sum_insert h0]
-  dsimp only [levelSeedSliceBits, TreeSchedule.allHashSeedsBits]
-  rw [ite_eq_left rfl]
+  dsimp only [TreeSchedule.allHashSeedsBits]
+  rw [show levelSeedSliceBits P 0 = P.routerSeedBits 0 from ite_eq_left rfl]
   congr 1
-  refine Finset.sum_congr rfl fun j hj => ?_
-  obtain ⟨h1, hjd⟩ := Finset.mem_Icc.mp hj
-  rw [ite_eq_right (by omega), ite_eq_left hjd]
+  exact Finset.sum_congr rfl fun j hj => levelSeedSliceBits_eq P (Finset.mem_Icc.mp hj).2
 
 /-- When `3 ≤ P.depth`, `sub3RegionBitsOf P` decomposes into level `3..depth` node hash seeds,
 level `3..(depth - 1)` inner metadata, and `N_depth * leafSubBitsOf P`. -/

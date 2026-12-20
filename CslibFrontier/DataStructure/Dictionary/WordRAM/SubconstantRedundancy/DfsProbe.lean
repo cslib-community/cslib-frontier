@@ -552,9 +552,7 @@ private theorem DfsProbeReady.numNodes_fit {P : TreeSchedule} {lo : LayoutOffset
     omega
   have hmul := Nat.mul_le_mul_left (P.numNodes 3) ((Nat.le_mul_of_pos_right _ hnd_pos).trans h1)
   rw [numNodes_div_eq_two_pow_cumBranchFrom P hdp,
-    show P.numNodes 3 * 2 ^ cumBranchFrom P 3 P.depth = P.numNodes P.depth by
-      dsimp only [TreeSchedule.numNodes, cumBranchFrom]
-      rw [← Nat.pow_add, Nat.add_sub_cancel' (cumBranchBits_mono P hdp)]] at hmul
+    ← numNodes_eq_mul_two_pow_cumBranchFrom P hdp] at hmul
   exact hmul.trans_lt ((Nat.le_add_left _ _).trans_lt hr.sub3_fit)
 
 private theorem dfsProbe_index_bounds {P : TreeSchedule} {lo : LayoutOffsets}

@@ -114,26 +114,29 @@ open scoped BigOperators
 @[expose] def altSeedBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   altSeedRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j
 
-/-- For every level `ℓ ≤ P.depth`, `levelSeedSliceBits P ℓ = P.numNodes ℓ * P.nodeHashSeedBits ℓ`.
--/
-theorem levelSeedSliceBits_eq (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
-    levelSeedSliceBits P ℓ = P.numNodes ℓ * P.nodeHashSeedBits ℓ := by
-  dsimp only [levelSeedSliceBits]
-  by_cases h0 : ℓ = 0
-  · subst h0
-    dsimp only [TreeSchedule.nodeHashSeedBits]
-    rw [ite_eq_left rfl, ite_eq_left rfl, P.numNodes_zero, one_mul]
-  · rw [ite_eq_right h0, ite_eq_left hℓ]
-
-/-- Primary and alternate level-`ℓ` seed slices (`ℓ ≤ P.depth`) stay within `altSeedRegionOffOf`
-and `waitRegionOffOf`, respectively. -/
-theorem seedBaseOffOf_add_levelSeedSliceBits_le (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+/-- Primary and alternate level-`ℓ` seed slices stay within `altSeedRegionOffOf` and
+`waitRegionOffOf`, respectively (staying inside the region when `ℓ ≤ P.depth`, and holding as
+equalities by zero width when `P.depth < ℓ`). -/
+theorem seedBaseOffOf_add_levelSeedSliceBits_le (P : TreeSchedule) (ℓ : ℕ) :
     seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P ∧
     altSeedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ waitRegionOffOf P := by
   have hsum_le : ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j + levelSeedSliceBits P ℓ ≤
       ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j := by
-    rw [← Finset.sum_range_succ]
-    exact Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
+    by_cases hℓ : ℓ ≤ P.depth
+    · rw [← Finset.sum_range_succ]
+      exact Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
+    · have hzero : ∀ j, P.depth < j → levelSeedSliceBits P j = 0 := by
+        intro j hj
+        dsimp only [levelSeedSliceBits]
+        rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+      have hsub : ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j =
+          ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j := by
+        symm
+        refine Finset.sum_subset (Finset.range_mono (by omega)) fun j _ hj_not => ?_
+        exact hzero j (by
+          simp only [Finset.mem_range] at hj_not
+          omega)
+      rw [hsub, hzero ℓ (by omega), add_zero]
   dsimp only [seedBaseOffOf, altSeedBaseOffOf, altSeedRegionOffOf, waitRegionOffOf]
   exact ⟨by omega, by omega⟩
 
