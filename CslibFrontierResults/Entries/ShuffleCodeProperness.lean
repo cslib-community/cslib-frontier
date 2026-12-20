@@ -29,11 +29,12 @@ register_result "shuffle-codes-of-index-n-properness" where
     Cslib.Language.isAntichain_pShuffle_not_sShuffle,
     Cslib.Language.isAntichain_sShuffle_not_pShuffle
   ]
-  review := .recorded
-  reviewNote := "Author check against JurgensenKonstantinidis1997 (first edition, Vol. 1, \
-    Ch. 8, printed p. 552, the paragraph after (C_sn), and Fig. 6.1 with its caption on \
-    p. 553; scan SHA-256 10c9ada5…a83bab, PDF pp. 571–572). Independent statement-to-source \
-    check pending."
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19462 at commit \
+    1810198c7e against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 522, 552–553 and 605; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19462#pullrequestreview-6431097122; \
+    agent review, not human review."
   scope := "Uses the shuffle-code classes of the entry `shuffle-codes-of-index-n` \
     (`IsAntichain` for `IShuffle`, `OShuffle`, `PShuffle`, `SShuffle`). For `n ≥ 1` and \
     over the alphabet `Bool` (`false` = 0, `true` = 1), proves the six separations stated on \
@@ -45,4 +46,6 @@ register_result "shuffle-codes-of-index-n-properness" where
     inclusion; the class-level strictness statements themselves are not restated. The source \
     writes `k ∈ ℕ` with `ℕ` the positive integers (p. 516); the Lean sets take `0 < k`. The \
     first and third separations are stated for every `n`, including `n = 0` (an extension, as \
-    in `shuffle-codes-of-index-n`); the other four need `0 < n`."
+    in `shuffle-codes-of-index-n`); the other four need `0 < n`. The handbook credits the two \
+    block families `{(0ᵏ1ᵏ)ⁿ0ᵏ}` and `{(0ᵏ1ᵏ)ⁿ}` to D. Y. Long (its reference [90], p. 605), \
+    which was not consulted."
