@@ -235,11 +235,6 @@ private theorem end1_lt_iff (entries : List ℤ) (hpos : ∀ z ∈ entries, 0 < 
     exact lt_irrefl _ hlt
   · exact (end1_strictMono entries hpos hgt u.isLt).not_gt hlt
 
-private theorem end1_le_iff (entries : List ℤ) (hpos : ∀ z ∈ entries, 0 < z)
-    {u v : Fin entries.length} :
-    end1 entries u.val ≤ end1 entries v.val ↔ u.val ≤ v.val := by
-  rw [← not_lt, ← not_lt, end1_lt_iff entries hpos]
-
 private theorem start1_lt_end1 (entries : List ℤ) (hpos : ∀ z ∈ entries, 0 < z)
     (t : Fin entries.length) : start1 entries t.val < end1 entries t.val := by
   have := (frameLen_pos_val _ (hpos _ (List.getElem_mem t.isLt))).2
@@ -551,10 +546,7 @@ private theorem sum_pIsTerm_start1 {N k : ℕ} (x : BitString N) (entries : List
   have hs1 := start1_pos entries t.val
   refine sum_pIsTerm_range x entries hent hpos hx t.val (2 * k + start1 entries t.val) t.isLt.le
     (by omega) fun u => ⟨fun hlt => ?_, fun hlt => ?_⟩
-  · by_contra hge
-    have hle : end1 entries t.val ≤ end1 entries u.val :=
-      (end1_le_iff entries hpos).mpr (Nat.le_of_not_lt hge)
-    omega
+  · exact (end1_lt_iff entries hpos).mp (by omega)
   · have hle : end1 entries u.val ≤ start1 entries t.val - 1 :=
       Finset.sum_le_sum_of_subset (Finset.range_mono hlt)
     omega
@@ -598,9 +590,6 @@ private theorem pIsFrame_encProd_bounds {N k : ℕ} (x : BitString N) (entries :
 
 private theorem lt_of_size_lt {a b : ℕ} (h : a.size < b.size) : a < b :=
   lt_of_not_ge fun hle => (Nat.size_le_size hle).not_gt h
-
-private theorem testBit_eq_false_of_size_le {n j : ℕ} (h : n.size ≤ j) : n.testBit j = false :=
-  Nat.testBit_eq_false_of_lt ((Nat.lt_size_self n).trans_le (Nat.pow_le_pow_right (by omega) h))
 
 private theorem pLenGe_of_encProd_iff {N k : ℕ} (x : BitString N) (entries : List ℤ)
     (hent : entries ≠ []) (hpos : ∀ z ∈ entries, 0 < z)
@@ -673,7 +662,8 @@ private theorem pStrictMax_of_encProd_mp {N k : ℕ} (x : BitString N) (entries 
             show 2 * k + start1 entries t.val + (3 + 2 * j) =
                 2 * k + start1 entries t.val + 3 + 2 * j by omega] at hr'
           exact (hxu.2.2.2 j (by omega)).symm.trans (hr'.trans (hxt.2.2.2 j hj_sz))
-        · rw [testBit_eq_false_of_size_le (by omega), testBit_eq_false_of_size_le (by omega)]
+        · rw [Nat.testBit_eq_false_of_lt (Nat.size_le.mp (by omega)),
+            Nat.testBit_eq_false_of_lt (Nat.size_le.mp (by omega))]
     omega
 
 private theorem pStrictMax_of_encProd_mpr {N k : ℕ} (x : BitString N) (entries : List ℤ)
@@ -940,7 +930,8 @@ private theorem pLeB_eq_size_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : Ma
       fun h j hj => by simp [hxb.2.2.2 j (by omega), h]⟩
     by_cases hjB : j < B.size
     · simpa [← Nat.add_assoc, hxb.2.2.2 j (by omega)] using h j hjB
-    · rw [testBit_eq_false_of_size_le (by omega), testBit_eq_false_of_size_le (by omega)]
+    · rw [Nat.testBit_eq_false_of_lt (Nat.size_le.mp (by omega)),
+        Nat.testBit_eq_false_of_lt (Nat.size_le.mp (by omega))]
   have hltb : (∃ d < B.size, pLtBAt B x (2 * k + start1 a.entries t.val)
       (2 * k + end1 a.entries t.val) d = true) ↔ a.entries[t.val].natAbs < B := by
     rw [Nat.lt_iff_exists_testBit]
@@ -952,7 +943,8 @@ private theorem pLeB_eq_size_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : Ma
     · by_cases hjB : j < B.size
       · simpa [show d + (j - d) = j by omega, ← Nat.add_assoc,
           hxb.2.2.2 j (by omega)] using hrest (j - d) (by omega) (by omega)
-      · rw [testBit_eq_false_of_size_le (by omega), testBit_eq_false_of_size_le (by omega)]
+      · rw [Nat.testBit_eq_false_of_lt (Nat.size_le.mp (by omega)),
+          Nat.testBit_eq_false_of_lt (Nat.size_le.mp (by omega))]
     · simpa [← Nat.add_assoc, hxb.2.2.2 d (by omega)] using hfd
     · simpa [← Nat.add_assoc, hxb.2.2.2 (d + j) (by omega)] using
         hrest (d + j) (by omega) (by omega)

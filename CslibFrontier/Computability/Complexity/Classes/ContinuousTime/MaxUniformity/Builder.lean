@@ -64,16 +64,15 @@ theorem stride4_pos (N : ℕ) : 0 < stride4 N := by
 @[expose] def delimit2BitNat (r : ℕ) : ℕ :=
   if r = 3 then 0 else if r = 7 then 0 else if r = 13 then 0 else if r = 16 then 0 else 1
 
-private theorem radix_lt {M a b k : ℕ} (ha : a < M) (hb : b < k) : a + M * b < M * k := by
-  have hmul : M * (b + 1) ≤ M * k := Nat.mul_le_mul_left M hb
-  rw [Nat.mul_add, Nat.mul_one] at hmul
-  omega
-
 /-- `pack4 N a b c d < stride4 N` when all four coordinates are `< N + 4`. -/
 theorem pack4_lt_stride4 {N a b c d : ℕ} (ha : a < N + 4) (hb : b < N + 4)
     (hc : c < N + 4) (hd : d < N + 4) : pack4 N a b c d < stride4 N := by
+  have step {M x y k : ℕ} (hx : x < M) (hy : y < k) : x + M * y < M * k := by
+    have hmul : M * (y + 1) ≤ M * k := Nat.mul_le_mul_left M hy
+    rw [Nat.mul_add, Nat.mul_one] at hmul
+    omega
   dsimp only [pack4, stride4]
-  simpa [pow_succ, Nat.mul_assoc] using radix_lt ha (radix_lt hb (radix_lt hc hd))
+  simpa [pow_succ, Nat.mul_assoc] using step ha (step hb (step hc hd))
 
 private theorem mod_div_radix {M a b : ℕ} (ha : a < M) :
     (a + M * b) % M = a ∧ (a + M * b) / M = b :=
@@ -241,12 +240,6 @@ private theorem budget_negInputW {α : Type} {enc : α ↪ List Bool} {S : α �
     (hi : ComputableInSpaceWithOutput fi enc encNat S) :
     ComputableInSpaceWithOutput (fun x => negInputW (fN x) (fi x)) enc encNat S := by
   space [negInputW]
-
-@[local fun_prop]
-private theorem budget_delimit2BitNat {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {fr : α → ℕ}
-    (hr : ComputableInSpaceWithOutput fr enc encNat S) :
-    ComputableInSpaceWithOutput (fun x => delimit2BitNat (fr x)) enc encNat S := by
-  space [delimit2BitNat]
 
 private theorem hwires_wire4 {N selfL l' a' b' c' d' : ℕ}
     (hl : l' < selfL) (ha : a' < N + 4) (hb : b' < N + 4) (hc : c' < N + 4) (hd : d' < N + 4) :
@@ -594,7 +587,7 @@ local macro "gate_hwires" h:ident : tactic => `(tactic| (
   hop_bound _ _ _ _ _ := by gate_hop_bound
   hwires _ _ _ _ _ _ _ _ _ _ hj := by gate_hwires hj
   hop := by space
-  hwire := by space
+  hwire := by space [delimit2BitNat]
 
 /-- Gate-layer specification for layer `14` of `maxTC`. -/
 @[expose] def layer14 : GateLayer 14 where

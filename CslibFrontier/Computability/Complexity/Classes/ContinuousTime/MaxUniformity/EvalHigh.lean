@@ -24,13 +24,6 @@ namespace Cslib.Complexity.ContinuousTime
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
-private theorem ite_false_of_imp {P : Prop} [Decidable P] {v : Bool} (h : v = true → P) :
-    (if P then v else false) = v := by
-  by_cases hP : P
-  · exact ite_eq_left hP
-  · rw [ite_eq_right hP]
-    exact (Bool.eq_false_iff.mpr fun hv => hP (h hv)).symm
-
 private theorem evalGate_bound_some {l : ℕ} (L : Option ℕ → GateLayer l) {N a b c d : ℕ}
     (x : BitString N) (q : MaxTCQuery) (hl : getLayer q l = ⟨l, L q.bound?⟩)
     (hnone_eval : q.bound? = none → evalL q l N x a b c d = false)
@@ -56,11 +49,12 @@ private theorem evalL_8_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           fun p hp => by
             dsimp only [layer8]
             rw [ite_eq_left (by decide),
-              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
-            simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte]
-            exact ite_false_of_imp fun h => by
-              simp only [pBadFrame] at h
-              split_ifs at h <;> simp only [Bool.and_eq_true, decide_eq_true_eq] at h <;> omega]
+              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
+            simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte,
+              Bool.ite_false_right_eq_true, and_iff_right_iff_imp]
+            intro h
+            simp only [pBadFrame] at h
+            split_ifs at h <;> simp only [Bool.and_eq_true, decide_eq_true_eq] at h <;> omega]
       simp only [pBadAtS, hbN, decide_true, Bool.true_and]
 
 private theorem evalL_8_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
@@ -101,11 +95,10 @@ private theorem evalL_8_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       evalGate_ite (layer8 (some B)) x q (by rw [getLayer_8, hq])
         (1 ≤ b ∧ b < c ∧ c < N ∧ c - b = 2 * (B.size + 1)) (pEqB B x b c) (opAnd B.size)
         (by
-          simp only [evalL, hq, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte]
-          rw [ite_false_of_imp fun h => by
-            simp only [pEqB, Bool.and_eq_true, decide_eq_true_eq] at h
-            exact ⟨h.1.1, h.1.2.1, h.1.2.2.1⟩]
-          simp only [pEqB, ite_decide_and])
+          rw [Bool.eq_iff_iff]
+          simp only [evalL, hq, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pEqB,
+            Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+          tauto)
         (by simp only [layer8, Nat.reduceEqDiff, Bool.and_eq_true, decide_eq_true_eq,
           Nat.pos_iff_ne_zero, ← Nat.one_le_iff_ne_zero, and_assoc, ↓reduceIte])
         fun ⟨hb0, hbc, hcN, hlen⟩ hop => by
@@ -152,11 +145,10 @@ private theorem evalL_9_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         (1 ≤ b ∧ b < c ∧ c < N ∧ c - b = 2 * (B.size + 1) ∧ d < B.size ∧ B.testBit d = true)
         (pLtBAt B x b c d) (opAnd (B.size - d))
         (by
-          simp only [evalL, hq, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte]
-          rw [ite_false_of_imp fun h => by
-            simp only [pLtBAt, Bool.and_eq_true, decide_eq_true_eq] at h
-            exact ⟨h.1.1.1, h.1.1.2.1, h.1.1.2.2.1⟩]
-          simp only [pLtBAt, Bool.and_assoc, ite_decide_and])
+          rw [Bool.eq_iff_iff]
+          simp only [evalL, hq, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pLtBAt,
+            Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+          tauto)
         (by simp only [layer9, Nat.reduceEqDiff, Bool.and_eq_true, decide_eq_true_eq,
           Nat.pos_iff_ne_zero, ← Nat.one_le_iff_ne_zero, and_assoc, ↓reduceIte])
         fun ⟨hb0, hbc, hcN, hlen, hd, hbit⟩ hop => by
@@ -229,9 +221,10 @@ private theorem evalL_10_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       rw [← evalGate_or_exists (layer10 q.bound?) x q N hop (fun p => pStrictMax x b p)
           fun p hp => by
             simp only [layer10, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
-            rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+            rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
             simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pStrictMax,
-              Bool.and_assoc, ite_decide_and]]
+              Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+            tauto]
       simp only [pStrictMaxAtS, hb0, hbN, and_self, decide_true, Bool.true_and]
 
 private theorem evalL_10_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
@@ -243,9 +236,10 @@ private theorem evalL_10_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       rw [← evalGate_or_exists (layer10 q.bound?) x q N hop (fun s => pStrictMax x s b)
           fun s hs => by
             simp only [layer10, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
-            rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+            rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
             simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pStrictMax,
-              Bool.and_assoc, ite_decide_and]]
+              Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+            tauto]
       simp only [pMaxTerm, hbN, decide_true, Bool.true_and]
 
 private theorem evalL_10_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
@@ -302,9 +296,10 @@ private theorem evalL_11_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
   rw [getLayer_11, ← evalGate_or_exists layer11 x q N (by simp [layer11])
       (fun s => pStrictMaxAtS x s) fun s hs => by
         dsimp only [layer11]
-        rw [ite_eq_left (by decide), maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+        rw [ite_eq_left (by decide), maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega),
+          Bool.eq_iff_iff]
         simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pStrictMaxAtS,
-          ite_decide_and]]
+          Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq, and_self_left]]
   simp only [evalL, ↓reduceIte, pUniqueMax]
 
 private theorem evalL_11_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
@@ -419,10 +414,11 @@ private theorem evalL_13_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           fun p hp => by
             dsimp only [layer13]
             rw [ite_eq_left (by decide),
-              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
             cases hq : q.bound? <;>
-              simp only [evalL, hq, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pIsFrame,
-                pBadFrameB, Bool.and_assoc, ite_decide_and]]
+              (simp only [evalL, hq, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pIsFrame,
+                pBadFrameB, Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+               tauto)]
       cases hq : q.bound?
       · rfl
       · simp only [pBadBAtS, hbN, decide_true, Bool.true_and]
@@ -505,7 +501,11 @@ private theorem evalL_14 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     (2 * a + 1 ≤ b ∧ b < c ∧ c < N ∧ d < N ∧ 2 * (b - (2 * a + 1)) + 3 * d ≤ a ∧
       a < 2 * (b - (2 * a + 1)) + 3 * d + 2 * (c - b + 1) + 3)
     (pBoundedBitCell x a b c d) (opAnd 3)
-    (by simp only [evalL, pBoundedBitCell, Bool.and_assoc, ite_decide_and])
+    (by
+      rw [Bool.eq_iff_iff]
+      simp only [evalL, pBoundedBitCell, Bool.ite_false_right_eq_true, Bool.and_eq_true,
+        decide_eq_true_eq]
+      tauto)
     (by
       simp only [layer14, Bool.and_eq_true, decide_eq_true_eq]
       exact if_congr (by omega) rfl rfl)
@@ -555,9 +555,11 @@ private theorem evalL_15 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
           fun k hk => by
             rcases (by omega : a = 1 ∨ a = 2 ∨ a = 3) with rfl | rfl | rfl <;>
               (simp only [layer15, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
-               rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+               rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
                simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pShapeQ,
-                 pIndicatorLenQ, pIndicatorBitQ, Bool.and_assoc, ite_decide_and])]
+                 pIndicatorLenQ, pIndicatorBitQ, Bool.ite_false_right_eq_true, Bool.and_eq_true,
+                 decide_eq_true_eq]
+               tauto)]
 
 private theorem evalL_16_a2_rhs (q : MaxTCQuery) {N b : ℕ} (x : BitString N) :
     maxVal q N x (let pref := 2 * (N - (2 * b + 1))

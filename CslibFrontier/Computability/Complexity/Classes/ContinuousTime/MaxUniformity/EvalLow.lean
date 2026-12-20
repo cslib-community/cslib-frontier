@@ -538,11 +538,6 @@ theorem evalGate_false {l : ℕ} (L : GateLayer l) {N a b c d : ℕ}
         (fun j => maxVal q N x ((⟨l, L⟩ : Σ l, GateLayer l).2.wire N a b c d j.val)) :=
   heval.trans (evalGate_or0 L x q hop)
 
-/-- Eliminate a redundant outer `if P` guard around `decide P && v`. -/
-theorem ite_decide_and {P : Prop} [Decidable P] {v : Bool} :
-    (if P then decide P && v else false) = (decide P && v) := by
-  by_cases hP : P <;> simp [hP]
-
 /-- Guarded gate-evaluation helper for a branch where `evalL` reduces to `if P then v else false`
 and `L.opCode` reduces to `if P then c' else opOr 0`. -/
 theorem evalGate_ite {l : ℕ} (L : GateLayer l) {N a b c d : ℕ}
@@ -747,9 +742,10 @@ private theorem evalL_2_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       rw [← evalGate_or_exists layer2 x q b hop (fun r => pTermSpan x r b) fun r hr => by
             dsimp only [layer2]
             rw [ite_eq_left (by decide),
-              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
-            simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pTermSpan,
-              Bool.and_assoc, ite_decide_and]]
+              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
+            simp only [evalL, Nat.reduceEqDiff, false_and, true_and, hr, hb, ↓reduceIte, pTermSpan,
+              Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+            tauto]
       simp only [pIsTerm, hb, decide_true, Bool.true_and]
 
 private theorem evalL_2_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
@@ -986,7 +982,11 @@ theorem evalL_5 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   evalGate_ite layer5 x q (getLayer_5 q)
     (a < N ∧ 1 ≤ b ∧ b < c ∧ c < N ∧ 3 ≤ d ∧ d < c - b ∧ d % 2 = 1 ∧ a + (c - b) < N)
     (pWinsAt x a b c d) (opAnd ((c - b - d) + 2))
-    (by simp only [evalL, pWinsAt, Bool.and_assoc, ite_decide_and])
+    (by
+      rw [Bool.eq_iff_iff]
+      simp only [evalL, pWinsAt, Bool.ite_false_right_eq_true, Bool.and_eq_true,
+        decide_eq_true_eq]
+      tauto)
     (by
       simp only [layer5, Bool.and_eq_true, decide_eq_true_eq]
       exact if_congr (by omega) rfl rfl)
@@ -1052,9 +1052,10 @@ private theorem evalL_6_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
             by_cases hs' : 1 ≤ s ∧ s + b < N
             · simp only [Nat.reduceEqDiff, decide_eq_true_eq, Nat.pos_iff_ne_zero,
                 ← Nat.one_le_iff_ne_zero, hs', and_self, decide_true, Bool.true_and, ↓reduceIte]
-              rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+              rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), Bool.eq_iff_iff]
               simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte, pIsFrame,
-                Bool.and_assoc, ite_decide_and]
+                Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+              tauto
             · simp only [Nat.reduceEqDiff, Bool.and_eq_true, decide_eq_true_eq,
                 Nat.pos_iff_ne_zero, ← Nat.one_le_iff_ne_zero, hs', decide_false,
                 Bool.false_eq_true, ↓reduceIte, Bool.false_and, maxVal_constFalse]]
@@ -1080,7 +1081,11 @@ private theorem evalL_6_a12 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
         (simp only [layer6, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
          rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
          simp only [evalL, Nat.reduceEqDiff, false_and, true_and, hb0, hbc, hcN, and_self,
-           ↓reduceIte, pGoodData, Bool.and_assoc, ite_decide_and])
+           ↓reduceIte])
+      congr 1
+      rw [Bool.eq_iff_iff]
+      simp only [pGoodData, Bool.ite_false_right_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+      tauto
 
 /-- Layer `6` semantic gate evaluation. -/
 theorem evalL_6 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
