@@ -718,7 +718,7 @@ private theorem coeff_prod_mset_of_subset (A : CombClass) (h0 : A.count 0 = 0) (
     exact (prod_coe_sort s fun i =>
       ((1 - (X : K⟦X⟧) ^ (i + 1))⁻¹) ^ Fintype.card (A.carrier (i + 1))).symm
   rw [hprod, coeff_prod]
-  simp_rw [coeff_inv_one_sub_X_pow (Nat.succ_pos _), prod_boole]
+  simp_rw [Cslib.ForMathlib.PowerSeries.coeff_inv_one_sub_X_pow (Nat.succ_pos _), prod_boole]
   let p : (ShiftIdx A s →₀ ℕ) → Prop := fun l => ∀ x, (x.1.val + 1) ∣ l x
   refine (Eq.trans ?_ (sum_boole (R := K) p (univ.finsuppAntidiag n))).trans ?_
   · exact sum_congr rfl fun l _ => by simp [p]

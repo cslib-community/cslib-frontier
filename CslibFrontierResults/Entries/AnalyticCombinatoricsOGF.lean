@@ -41,7 +41,13 @@ register_result "flajolet-sedgewick-unlabelled-ogf-admissibility" where
     Cslib.Combinatorics.Analytic.CombClass.coeff_prod_mset_inv_eq,
     Cslib.Combinatorics.Analytic.CombClass.coeff_prod_pset_eq
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check (not human review) by \
+    codex-source-18165 at aa5ebb80718e of statements and locators against the authors' public \
+    PDF (https://ac.cs.princeton.edu/home/AC.pdf, SHA-256 \
+    0ea919997c052b567fad61407092f79d6ce9dd17934c7e9f124dcde3390d5584; physical printing not \
+    consulted): \
+    https://github.com/cslib-community/cslib-frontier/pull/18165#issuecomment-7865766949."
   scope := "Unlabelled combinatorial classes CombClass (§I.1, Definitions I.1–I.4, pp. 16, 19) \
     and five of the six constructions of Theorem I.1 (p. 27): disjoint union (+), Cartesian \
     product (×), sequence (SEQ), multiset (MSET, Euler-product form Eq. (25) over any field in \
@@ -69,7 +75,13 @@ register_result "flajolet-sedgewick-ogf-pointing-and-substitution" where
     Cslib.Combinatorics.Analytic.CombClass.ogf_point,
     Cslib.Combinatorics.Analytic.CombClass.ogf_subst
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check (not human review) by \
+    codex-source-18165 at aa5ebb80718e of statements and locators against the authors' public \
+    PDF (https://ac.cs.princeton.edu/home/AC.pdf, SHA-256 \
+    0ea919997c052b567fad61407092f79d6ce9dd17934c7e9f124dcde3390d5584; physical printing not \
+    consulted): \
+    https://github.com/cslib-community/cslib-frontier/pull/18165#issuecomment-7865766949."
   scope := "Pointing Θ A (Fin n × A.carrier n) and substitution A ∘ B \
     (Σ k, A.carrier k × (B.pow k).carrier n) of unlabelled combinatorial classes (Definition I.14, \
     pp. 86–87): pointing translates to X * PowerSeries.derivative (A.ogf R) over any commutative \
@@ -106,7 +118,13 @@ register_result "flajolet-sedgewick-ogf-classical-families" where
     Cslib.Combinatorics.Analytic.CombClass.count_compositions_eq_card,
     Cslib.Combinatorics.Analytic.CombClass.ogf_binaryTrees_eq_catalanSeries
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check (not human review) by \
+    codex-source-18165 at aa5ebb80718e of statements and locators against the authors' public \
+    PDF (https://ac.cs.princeton.edu/home/AC.pdf, SHA-256 \
+    0ea919997c052b567fad61407092f79d6ce9dd17934c7e9f124dcde3390d5584; physical printing not \
+    consulted): \
+    https://github.com/cslib-community/cslib-frontier/pull/18165#issuecomment-7865766949."
   scope := "Applies the symbolic OGF transfer theorems to five classical Chapter I families and \
     identifies their counting sequences with Mathlib's canonical types: binary words \
     SEQ(Z + Z) (2^n, pp. 16, 31, 34), integer compositions SEQ(SEQ₊(Z)) (2^(n-1) for n ≥ 1 and \

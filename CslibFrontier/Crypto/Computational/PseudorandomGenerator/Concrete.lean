@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Parallel
 public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Crypto.Game.TwoStageControl
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
@@ -482,11 +483,9 @@ theorem nextBitRandomIndex_of_controlWithin {generator : List Bool → List Bool
     nextBitPrediction_indistinguishableWithin_of_control hl hPRG
   intro predictor hpred
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hpred
-  have hbound : Negligible fun n => ε n (oneCallControlProfile kGlue sGlue c d B) :=
+  have _ : Negligible fun n => ε n (oneCallControlProfile kGlue sGlue c d B) :=
     hneg _ (polynomiallyBounded_oneCallControlProfile hB)
-  have hmul : Negligible fun n => 2 * ε n (oneCallControlProfile kGlue sGlue c d B) := by
-    negligible
-  exact negligible_of_le hmul fun n => by simpa using hconc n B predictor (hw n)
+  negligible using fun n => by simpa using hconc n B predictor (hw n)
 
 /-- Asymptotic recovery of `PseudorandomGenerator` from concrete random-index next-bit
 unpredictability under `WithinDistinguisherControl`. -/
@@ -782,15 +781,9 @@ theorem prg_of_nextBitTwoStage_controlWithin {generator : List Bool → List Boo
   obtain ⟨chooseProfile, kGlue, sGlue, c, d, hpoly, -, -, hconc⟩ :=
     prg_indistinguishableWithin_of_nextBitTwoStage_control hl hlen hPred
   refine prg_indistinguishable_of_controlWithin hg hlen hstretch hconc fun B hB => ?_
-  obtain ⟨c₀, d₀, hle⟩ := polynomiallyBounded_iff_le.mp hl.polynomiallyBounded
-  have hsub : PolynomiallyBounded (fun n => length n - 1) :=
-    PolynomiallyBounded.of_forall_le c₀ d₀ fun n => (Nat.sub_le (length n) 1).trans (hle n)
-  have hdy : PolynomiallyBounded (fun n => dyadicSize (length n - 1)) :=
-    Probability.dyadicSize_polynomiallyBounded.comp hsub
-  have hbound : Negligible fun n =>
-      ε n (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B) :=
-    hneg _ hpoly (polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB))
-  exact hbound.polynomiallyBounded_mul hdy
+  have _ := hneg (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B)
+    hpoly (polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB))
+  negligible
 
 /-! ### Section 4: Concrete Parallel Composition ([BonehShoup2023], Thm. 3.2, pp. 54–59) -/
 
@@ -986,7 +979,7 @@ private theorem advantage_prg_zeroBitDistinguisher
       cases word[idx] <;> simp
     exact hcongr.trans (uniformList_bind_take_getD_eq_uniform_bool hidx fun _ => PMF.pure false)
   have h1 : Game.succProbability (ProbComp.eval (prgRealGame generator D n)) = 1 := by
-    rw [hreal, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    rw [hreal, Game.succProbability_pure_true]
   have h2 : Game.succProbability (ProbComp.eval (prgIdealGame (· + 1) D n)) = 2⁻¹ := by
     rw [hideal, Game.succProbability, PMF.uniformOfFintype_apply]
     simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
@@ -1040,9 +1033,8 @@ theorem guessingAdvantage_nextBitExperiment_padZeroBit_lastZeroTwoStage (n : ℕ
     simp [padZeroBit, hlen, List.getD_eq_getElem?_getD]
   rw [heval]
   ext
-  rw [Game.coe_guessingAdvantage]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one,
-    NNReal.coe_div, NNReal.coe_ofNat]
+  rw [Game.coe_guessingAdvantage, Game.succProbability_pure_true]
+  simp only [NNReal.coe_one, NNReal.coe_div, NNReal.coe_ofNat]
   norm_num [abs_of_pos]
 
 /-- Concrete finite-control two-stage refutation of `padZeroBit` under
@@ -1154,8 +1146,7 @@ theorem advantage_modWord_modOverflowDistinguisher (L m : ℕ → ℕ) {n : ℕ}
     exact_mod_cast hle
   apply NNReal.eq
   rw [Game.coe_advantage, hreal, hidealSucc]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one,
-    NNReal.coe_sub hleOne]
+  simp only [Game.succProbability_pure_true, NNReal.coe_one, NNReal.coe_sub hleOne]
   rw [abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hleOne))]
 
 /-- Concrete finite-control refutation of modular reduction in the overflow regime
