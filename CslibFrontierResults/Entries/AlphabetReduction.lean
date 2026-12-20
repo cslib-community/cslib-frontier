@@ -17,7 +17,7 @@ register_result "multitape-alphabet-reduction" where
   topic := "time complexity"
   sources := [
     { paper := Reischuk1999, theorem := "Theorem 1.4.10 (Alphabet-Reduktion)",
-      locator := unverified },
+      locator := "p. 54" },
     { paper := AroraBarak07, theorem := "Claim 1.8",
       locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
   ]
