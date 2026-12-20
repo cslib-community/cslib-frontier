@@ -386,7 +386,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle (psBound : ℕ → ℕ)
             (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
               c d keyC keyD n)
             (BitString.sampleList (savedCoinBudget c d keyC keyD n))) pk).run O_t) := by
-  have hO_dec := eval_map_take_decodeWordPSReply_map (Option.map Subtype.val) hO_bound hO_eq
+  have hO_dec := eval_map_take_decodeWordPSReply (Option.map Subtype.val) hO_bound hO_eq
   have hbeq := List.lookup_beq_congr (β := BitString (sys.targetLen n))
     (@instBEqOfDecidableEq (List Bool × BitString (saltLen n)) inferInstance) inferInstance
   let O_w' : Unit → ProbComp (BitString (sys.targetLen n) × Option (List Bool)) :=

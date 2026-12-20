@@ -15,7 +15,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Asymptotic ROM EUF-CMA security for deterministic unsalted UOV hash-and-sign
@@ -328,7 +327,7 @@ private theorem eval_detPSDistinguisher_of_oracle (psBound : ℕ → ℕ)
             (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
               c d keyC keyD n)
             (BitString.sampleList (savedCoinBudget c d keyC keyD n))) pk).run O_t) := by
-  have hO_dec := eval_map_take_decodeWordPSReply_map (Option.map Subtype.val) hO_bound hO_eq
+  have hO_dec := eval_map_take_decodeWordPSReply (Option.map Subtype.val) hO_bound hO_eq
   have hbeqB := List.lookup_beq_congr
     (β := BitString (sys.targetLen n) × Option (BoundedWord bound))
     (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance
@@ -398,7 +397,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
             (ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
               c d keyC keyD n)
             (BitString.sampleList (savedCoinBudget c d keyC keyD n))) pk).run O_t) := by
-  have hO_dec := eval_map_take_decodeWordPSReply_map (Option.map Subtype.val) hO_bound hO_eq
+  have hO_dec := eval_map_take_decodeWordPSReply (Option.map Subtype.val) hO_bound hO_eq
   have hbeqB := List.lookup_beq_congr
     (β := BitString (sys.targetLen n) × Option (Option (BoundedWord bound)) × Option ℕ)
     (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance

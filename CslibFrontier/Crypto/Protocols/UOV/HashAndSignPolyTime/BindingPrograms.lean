@@ -14,15 +14,13 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1109,12 +1107,6 @@ theorem lookupOrSampleWord_support_eq {tLen : ℕ} {q : List Bool}
     (fun _ hv => BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ hv))
     (y, cache') hsupp
 
-/-- Invariant asserting that every cached inversion entry has `tLen`-bit target and preimages of
-length at most `bound`. -/
-@[expose] def WordInvCacheInv (tLen bound : ℕ)
-    (invCache : List (List Bool × Option (List Bool))) : Prop :=
-  ∀ e ∈ invCache, e.1.length = tLen ∧ ∀ x, e.2 = some x → x.length ≤ bound
-
 private theorem lookup_map_bitStringCache {V V' : Type} (tLen : ℕ) (g : V → V')
     (invCache : List (List Bool × V)) {yWord : List Bool}
     (hy : yWord.length = tLen) (hInv : ∀ e ∈ invCache, e.1.length = tLen) :
@@ -1140,16 +1132,6 @@ private theorem lookup_map_bitStringCache {V V' : Type} (tLen : ℕ) (g : V → 
         exact heq hfn.symm
       rw [h1, h2]
       exact ih htl
-
-/-- Looking up a `tLen`-bit target in a mapped `WordInvCacheInv` cache matches word-level lookup
-followed by `clipPreimageWord`. -/
-theorem lookup_map_bitStringInvCache (tLen bound : ℕ)
-    (invCache : List (List Bool × Option (List Bool))) {yWord : List Bool}
-    (hy : yWord.length = tLen) (hInv : WordInvCacheInv tLen bound invCache) :
-    (invCache.map fun p => (BitString.ofList tLen p.1, clipPreimageWord bound p.2)).lookup
-        (BitString.ofList tLen yWord) =
-      (invCache.lookup yWord).map (clipPreimageWord bound) :=
-  lookup_map_bitStringCache tLen (clipPreimageWord bound) invCache hy fun e he => (hInv e he).1
 
 /-- Push `ProbOracleComp.runWith` through `WordROMExtractedAdversary.toTyped`. -/
 theorem eval_runWith_toTyped {Digest State : Type}
@@ -1191,7 +1173,7 @@ private theorem bind_congr_of_cache_projection {α Y Good Bad Out : Type}
 
 /-- Compare a word-level `lookupOrSampleWord` bind against its parsed `lookupOrSampleTarget`
 counterpart while preserving the malformed-query cache. -/
-theorem bind_lookupOrSampleWord_congr_of_parse {Q Out : Type} [DecidableEq Q]
+private theorem bind_lookupOrSampleWord_congr_of_parse {Q Out : Type} [DecidableEq Q]
     {tLen : ℕ} {parse : List Bool → Option Q} {ro0 : List (List Bool × List Bool)}
     {qL : List Bool} {qR : Q} (embed : Q ↪ List Bool)
     (hiff : ∀ w q, parse w = some q ↔ w = embed q) (hq : parse qL = some qR)
@@ -1213,38 +1195,9 @@ theorem bind_lookupOrSampleWord_congr_of_parse {Q Out : Type} [DecidableEq Q]
   obtain ⟨hyLen, hro'⟩ := lookupOrSampleWord_support_eq hro0 hy
   exact hstep y ro' hy hyLen hro' hbad
 
-private theorem runWith_map_of_queriesSatisfy {Query : Type} {spec : Query → Type}
-    {S₁ S₂ α : Type}
-    (h₁ : (q : Query) → S₁ → PMF (spec q × S₁))
-    (h₂ : (q : Query) → S₂ → PMF (spec q × S₂))
-    (Inv : S₁ → Prop) (f : S₁ → S₂) (QPred : Query → Prop)
-    (hstep : ∀ q s₁, QPred q → Inv s₁ →
-      (h₁ q s₁).map (fun p => (p.1, f p.2)) = h₂ q (f s₁) ∧
-      ∀ a s₁', (a, s₁') ∈ (h₁ q s₁).support → Inv s₁')
-    {prog : ProbOracleComp spec α}
-    (hQ : prog.QueriesSatisfy QPred)
-    {s₁ : S₁} (hs₁ : Inv s₁) :
-    (ProbOracleComp.runWith h₁ prog s₁).map (fun p => (p.1, f p.2)) =
-      ProbOracleComp.runWith h₂ prog (f s₁) := by
-  induction prog using OracleComp.induction generalizing s₁ with
-  | pure a =>
-    simp [ProbOracleComp.runWith, PMF.pure_map]
-  | query_bind q cont ih =>
-    rcases OracleComp.QueriesSatisfy.liftBind_iff.mp hQ with ⟨hQq, hcont⟩
-    cases q with
-    | inl m =>
-      simp only [ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
-        PMF.map_bind, PMF.bind_map, Function.comp_def]
-      exact congrArg (PMF.bind (ProbComp.unifOracle m)) (funext fun a => ih a (hcont a) hs₁)
-    | inr wq =>
-      obtain ⟨hmap, hinv⟩ := hstep wq s₁ hQq hs₁
-      simp only [ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
-        PMF.map_bind, ← hmap, PMF.bind_map]
-      exact PMF.bind_congr_on_support _ _ _ fun x hx => ih x.1 (hcont x.1) (hinv x.1 x.2 hx)
-
 /-- Shared word-level commitment-binding reduction bisimulation equating
 `bindingHandlerWordOf` with its typed `wordAdversaryToTyped` counterpart. -/
-theorem bindingReductionWord_bisim
+private theorem bindingReductionWord_bisim
     {Q Sig Cache Extra₂ S₂ : Type} [DecidableEq Q]
     {sys : WordTrapdoorPreimageSystem}
     {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
@@ -1337,15 +1290,31 @@ theorem bindingReductionWord_bisim
       (st.2.map (mapWordRequestSig wordToSig)) (repExtra st.1))
   set lhsH := bindingHandlerWordOf sys com getRo setRo verifyQuery verifyCheck signWord
     ((n, ck), (pk, sk))
+  have hsim : ∀ (oracle' : (q : Bool × List Bool) →
+        StateT (List (List Bool × BitString tLen) × S₂) PMF ((fun _ => List Bool) q)),
+      (∀ q st, QPred q → CacheInv st.1 →
+        (ProbComp.eval (lhsH q st)).map (fun p => (p.1, repState p.2)) = oracle' q (repState st) ∧
+        ∀ a st', (a, st') ∈ (ProbComp.eval (lhsH q st)).support → CacheInv st'.1) →
+      (ProbOracleComp.runWith (fun q st => ProbComp.eval (lhsH q st))
+          (A n (encWordPair (pk, ck))) (c₀, [])).map (fun p => (p.1, repState p.2)) =
+        ProbOracleComp.runWith oracle' (A n (encWordPair (pk, ck))) (repState (c₀, [])) :=
+    fun oracle' hstep => by
+      simpa only [PMF.pure_map, PMF.pure_bind, PMF.map, Function.comp_def] using
+        ProbOracleComp.runWith_simulation_of_queries
+          (fun q st => ProbComp.eval (lhsH q st)) oracle' (fun st => PMF.pure (repState st))
+          QPred (fun st => CacheInv st.1)
+          (fun q st hq hInv => (hstep q st hq hInv).2)
+          (fun q st hq hInv => by
+            simpa only [PMF.pure_map, PMF.pure_bind, PMF.map, Function.comp_def] using
+              (hstep q st hq hInv).1)
+          (A n (encWordPair (pk, ck))) (c₀, []) hQ hc₀Inv
   rw [show ProbComp.eval ((A n (encWordPair (pk, ck))).runState lhsH (c₀, [])) =
       _ from ProbOracleComp.eval_runState _ _ _,
     eval_runWith_wordAdversaryToTyped, PMF.bind_map,
     show ([], mkS₂ [] [] (repExtra c₀)) = repState (c₀, []) from by
       simp only [repState, hc₀Ro, filterBadWordCache, filterGoodWordCache, filterBadCache,
         filterGoodCache, List.map_nil, List.filterMap_nil],
-    ← runWith_map_of_queriesSatisfy (h₁ := fun q st => ProbComp.eval (lhsH q st))
-      (Inv := fun st => CacheInv st.1) (f := repState) (hQ := hQ) (hs₁ := hc₀Inv),
-    PMF.bind_map]
+    ← hsim, PMF.bind_map]
   · exact PMF.bind_congr_on_support _ _ _ fun ⟨_, _, acc⟩ _ => by
       simp only [Function.comp_def, repState, hGetAcc,
         romFindBindingCollision_map_mapWordRequestSig]
@@ -1398,17 +1367,17 @@ theorem bindingReductionWord_bisim
         · simp [hHashR, pmf_norm, ← PMF.bind_pure_comp, tLen]
 
 /-- Embedding of `(commitment, tag)` pairs into `List Bool` via `wordTag`. -/
-def wordTagEmbed : (List Bool × ℕ) ↪ List Bool :=
+private def wordTagEmbed : (List Bool × ℕ) ↪ List Bool :=
   ⟨fun p => AnonymousToken.Conservation.wordTag p.1 p.2,
     AnonymousToken.Conservation.wordTag_injective⟩
 
 /-- `parseWordTag?` characterizes the image of `wordTagEmbed`. -/
-theorem parseWordTag?_iff_wordTagEmbed (w : List Bool) (q : List Bool × ℕ) :
+private theorem parseWordTag?_iff_wordTagEmbed (w : List Bool) (q : List Bool × ℕ) :
     parseWordTag? w = some q ↔ w = wordTagEmbed q :=
   parseWordTag?_eq_some_iff w q.1 q.2
 
 /-- Embedding of salted tag queries `((commitment, tag), salt)` into `List Bool`. -/
-def saltedWordTagEmbed (sLen : ℕ) : ((List Bool × ℕ) × BitString sLen) ↪ List Bool :=
+private def saltedWordTagEmbed (sLen : ℕ) : ((List Bool × ℕ) × BitString sLen) ↪ List Bool :=
   ⟨fun ((c, tag), salt) => encProd encBits encBits
       (AnonymousToken.Conservation.wordTag c tag, encBitString sLen salt),
     fun _ _ h => by
@@ -1417,13 +1386,13 @@ def saltedWordTagEmbed (sLen : ℕ) : ((List Bool × ℕ) × BitString sLen) ↪
         ((encBitString sLen).injective hSalt)⟩
 
 /-- `parseSaltedTagQuery?` characterizes the image of `saltedWordTagEmbed`. -/
-theorem parseSaltedTagQuery?_iff_saltedWordTagEmbed (sLen : ℕ) (w : List Bool)
+private theorem parseSaltedTagQuery?_iff_saltedWordTagEmbed (sLen : ℕ) (w : List Bool)
     (q : (List Bool × ℕ) × BitString sLen) :
     parseSaltedTagQuery? sLen w = some q ↔ w = saltedWordTagEmbed sLen q :=
   parseSaltedTagQuery?_eq_some_iff sLen w q.1.1 q.1.2 q.2
 
 /-- Parsing a well-formed salted `wordTag` query recovers `((c, r), s)`. -/
-theorem parseSaltedTagQuery?_wordTag_encBitString (sLen : ℕ) (c : List Bool) (r : ℕ)
+private theorem parseSaltedTagQuery?_wordTag_encBitString (sLen : ℕ) (c : List Bool) (r : ℕ)
     (s : BitString sLen) :
     parseSaltedTagQuery? sLen
       (encProd encBits encBits (AnonymousToken.Conservation.wordTag c r, encBitString sLen s)) =
@@ -1432,13 +1401,13 @@ theorem parseSaltedTagQuery?_wordTag_encBitString (sLen : ℕ) (c : List Bool) (
 
 /-- Re-encoding the salt extracted by `decodeSaltedSig` recovers `(parseSaltedSigWord sLen sig).1`.
 -/
-theorem encBitString_decodeSaltedSig_fst (sLen : ℕ) (sig : List Bool) :
+private theorem encBitString_decodeSaltedSig_fst (sLen : ℕ) (sig : List Bool) :
     encBitString sLen (decodeSaltedSig sLen sig).1 = (parseSaltedSigWord sLen sig).1 := by
   rw [decodeSaltedSig_eq_parse]
   simpa only [encBitString_apply] using BitString.ofFn_ofList (parseSaltedSigWord_length sLen sig)
 
 /-- Lazy memoized inversion oracle for a typed `TrapdoorPreimageSystem` on `BitString tLen`. -/
-noncomputable def detOuterInv {tLen : ℕ} {Preimage : Type}
+private noncomputable def detOuterInv {tLen : ℕ} {Preimage : Type}
     (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString tLen) Preimage)
     (sk : List Bool) :
     BitString tLen → StateT (List (BitString tLen × Option Preimage)) PMF (Option Preimage) :=
@@ -1449,7 +1418,7 @@ noncomputable def detOuterInv {tLen : ℕ} {Preimage : Type}
 
 /-- Relate `lazyInvertWord` to `detOuterInv sysT` along a preimage encoding map `mapPre`
 preserving a cache-value invariant `PreInv`. -/
-theorem lazyInvertWord_map_detOuterInv {Preimage : Type}
+private theorem lazyInvertWord_map_detOuterInv {Preimage : Type}
     (sys : WordTrapdoorPreimageSystem) (n : ℕ)
     (sysT : TrapdoorPreimageSystem (List Bool) (List Bool) (BitString (sys.targetLen n)) Preimage)
     (mapPre : Option (List Bool) → Option Preimage) (PreInv : Option (List Bool) → Prop)

@@ -908,22 +908,8 @@ theorem toBoundedTyped_sampleSimPair_map (sys : WordTrapdoorPreimageSystem)
   simp only [dite_eq_left (hbound s hs), Option.map_some]
 
 /-- Truncating to `psB` bits and decoding a word `PS` oracle reply recovers the typed reply
-whenever every reply of `O_w` has length at most `psB`. -/
-theorem eval_map_take_decodeWordPSReply {tLen psB : ℕ}
-    {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option (List Bool))}
-    (hO_bound : ∀ w ∈ (ProbComp.eval O_w).support, w.length ≤ psB)
-    (hO_eq : ProbComp.eval O_w =
-      (ProbComp.eval O_t).map fun yx => encWordOptPair (encBitString tLen yx.1, yx.2)) :
-    (ProbComp.eval O_w).map (fun w => decodeWordPSReply tLen (List.take psB w)) =
-      ProbComp.eval O_t := by
-  rw [hO_eq, PMF.map_comp]
-  refine (PMF.map_congr_on_support _ _ _ fun yx hyx => ?_).trans (PMF.map_id _)
-  have hlen := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yx, hyx, rfl⟩)
-  simp only [Function.comp_def, List.take_of_length_le hlen, decodeWordPSReply_encProd, id_eq]
-
-/-- Corollary of `eval_map_take_decodeWordPSReply` for an arbitrary preimage type mapped into
-`Option (List Bool)` via `f`. -/
-theorem eval_map_take_decodeWordPSReply_map {tLen psB : ℕ} {Preimage : Type}
+mapped by `f` whenever every reply of `O_w` has length at most `psB`. -/
+theorem eval_map_take_decodeWordPSReply {tLen psB : ℕ} {Preimage : Type}
     (f : Option Preimage → Option (List Bool))
     {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option Preimage)}
     (hO_bound : ∀ w ∈ (ProbComp.eval O_w).support, w.length ≤ psB)
@@ -931,9 +917,10 @@ theorem eval_map_take_decodeWordPSReply_map {tLen psB : ℕ} {Preimage : Type}
       (ProbComp.eval O_t).map fun yx => encWordOptPair (encBitString tLen yx.1, f yx.2)) :
     (ProbComp.eval O_w).map (fun w => decodeWordPSReply tLen (List.take psB w)) =
       (ProbComp.eval O_t).map fun yx => (yx.1, f yx.2) := by
-  simpa only [ProbComp.eval_map] using
-    eval_map_take_decodeWordPSReply (O_t := (fun yx => (yx.1, f yx.2)) <$> O_t) hO_bound
-      (by simpa only [ProbComp.eval_map, PMF.map_comp, Function.comp_def] using hO_eq)
+  rw [hO_eq, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun yx hyx => ?_
+  have hlen := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yx, hyx, rfl⟩)
+  simp only [Function.comp_def, List.take_of_length_le hlen, decodeWordPSReply_encProd]
 
 /-- Preimage resistance (`WordPreimageResistant`) implies negligible inverse target-space size
 `2 ^ (-sys.targetLen n)`. -/
