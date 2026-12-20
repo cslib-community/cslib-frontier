@@ -9,13 +9,15 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.RatModPolyTime
 
 /-!
 # Strict-`module` tests for `Noncommutative.RazShpilkaPIT`
 
 Exercises `basisReduce`, layered `NoncommABP` PIT/equivalence and Nisan-optimal minimization,
-non-commutative formula PIT/equivalence (including non-commutativity `x₀ x₁ ≠ x₁ x₀`), and
-`ZMod 2` `P`-membership theorems through the public API only.
+non-commutative formula PIT/equivalence (including non-commutativity `x₀ x₁ ≠ x₁ x₀`), `ZMod 2`
+`P`-membership theorems, layered rational `ℚ` `P`-membership theorems, and composite-modulus
+`RatModPolyTime` matrix operations through the public API only.
 -/
 
 public section
@@ -198,5 +200,185 @@ theorem test_mem_P_zmod2 :
   · exact x0x1_ne_zero (by
       rw [← abpX0X1_poly, ← NoncommABPData.polynomial_toNoncommABP_ofNoncommABP]
       exact h.2)
+
+private def ratZeroABP : NoncommABPRatData where
+  numVars := 2
+  degree := 2
+  widths := [1, 2, 1]
+  weights :=
+    [ [ [[(1 : ℚ) / 2, -1 / 2]], [[0, 0]] ],
+      [ [[0], [0]], [[1], [1]] ] ]
+
+private def ratX0X1ABP : NoncommABPRatData where
+  numVars := 2
+  degree := 2
+  widths := [1, 1, 1]
+  weights := [ [ [[(1 : ℚ) / 2]], [[0]] ], [ [[0]], [[1]] ] ]
+
+private def ratX1X0ABP : NoncommABPRatData where
+  numVars := 2
+  degree := 2
+  widths := [1, 1, 1]
+  weights := [ [ [[0]], [[(1 : ℚ) / 2]] ], [ [[1]], [[0]] ] ]
+
+private theorem ratZeroABP_wellFormed : ratZeroABP.WellFormed :=
+  ⟨rfl, rfl, rfl, rfl, fun k hk => by
+    have hk2 : k < 2 := hk
+    rcases k with _ | _ | k
+    · decide
+    · decide
+    · omega⟩
+
+private theorem ratX0X1ABP_wellFormed : ratX0X1ABP.WellFormed :=
+  ⟨rfl, rfl, rfl, rfl, fun k hk => by
+    have hk2 : k < 2 := hk
+    rcases k with _ | _ | k
+    · decide
+    · decide
+    · omega⟩
+
+private theorem ratX1X0ABP_wellFormed : ratX1X0ABP.WellFormed :=
+  ⟨rfl, rfl, rfl, rfl, fun k hk => by
+    have hk2 : k < 2 := hk
+    rcases k with _ | _ | k
+    · decide
+    · decide
+    · omega⟩
+
+private theorem ratX0X1_poly :
+    NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX0X1ABP.toNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) := by
+  let A : NoncommABP ℚ (Fin 2) 2 := ratX0X1ABP.toNoncommABP
+  change A.polynomial = _
+  have hw2 : A.width 2 = 1 := rfl
+  have hw1 : A.width 1 = 1 := rfl
+  have hw0 : A.width 0 = 1 := rfl
+  rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1,
+    NoncommABP.pre_succ, sum_fin_one hw0, NoncommABP.pre_zero, one_mul]
+  dsimp only [A, NoncommABP.edge, NoncommABPRatData.toNoncommABP, Matrix.of_apply]
+  simp [ratX0X1ABP, Fin.sum_univ_two]
+
+private theorem ratX1X0_poly :
+    NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX1X0ABP.toNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
+  let A : NoncommABP ℚ (Fin 2) 2 := ratX1X0ABP.toNoncommABP
+  change A.polynomial = _
+  have hw2 : A.width 2 = 1 := rfl
+  have hw1 : A.width 1 = 1 := rfl
+  have hw0 : A.width 0 = 1 := rfl
+  rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1,
+    NoncommABP.pre_succ, sum_fin_one hw0, NoncommABP.pre_zero, one_mul]
+  dsimp only [A, NoncommABP.edge, NoncommABPRatData.toNoncommABP, Matrix.of_apply]
+  simp [ratX1X0ABP, Fin.sum_univ_two]
+
+private theorem ratZeroABP_poly : ratZeroABP.toNoncommABP.polynomial = 0 := by
+  let A : NoncommABP ℚ (Fin 2) 2 := ratZeroABP.toNoncommABP
+  change A.polynomial = 0
+  have hw2 : A.width 2 = 1 := rfl
+  have hw1 : A.width 1 = 2 := rfl
+  have hw0 : A.width 0 = 1 := rfl
+  rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_two hw1,
+    NoncommABP.pre_succ, NoncommABP.pre_succ, sum_fin_one hw0, sum_fin_one hw0,
+    NoncommABP.pre_zero, one_mul, one_mul]
+  suffices hcancel : (1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) +
+      (-1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) = 0 by
+    dsimp only [A, NoncommABP.edge, NoncommABPRatData.toNoncommABP, Matrix.of_apply]
+    simpa [ratZeroABP, Fin.sum_univ_two] using hcancel
+  rw [← add_smul]
+  norm_num
+
+private theorem half_x0x1_ne_zero :
+    ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) ≠ 0 := by
+  intro h0
+  have hc := congrArg (coeff (FreeMonoid.of (0 : Fin 2) * FreeMonoid.of 1)) h0
+  rw [map_smul, coeff_mul_mul_of_isHomogeneous _ _ _
+    (by simpa using isHomogeneous_ι (0 : Fin 2)), coeff_ι, coeff_ι, Finsupp.single_eq_same,
+    Finsupp.single_eq_same, mul_one, smul_eq_mul, mul_one, map_zero] at hc
+  norm_num at hc
+
+private theorem half_x0x1_ne_half_x1x0 :
+    ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) ≠ ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
+  intro heq
+  have hc := congrArg (coeff (FreeMonoid.of (0 : Fin 2) * FreeMonoid.of 1)) heq
+  rw [map_smul, map_smul,
+    coeff_mul_mul_of_isHomogeneous _ _ _ (by simpa using isHomogeneous_ι (0 : Fin 2)),
+    coeff_mul_mul_of_isHomogeneous _ _ _ (by simpa using isHomogeneous_ι (1 : Fin 2)),
+    coeff_ι, coeff_ι, coeff_ι, Finsupp.single_eq_same, Finsupp.single_eq_same,
+    Finsupp.single_eq_of_ne (fun h => absurd (FreeMonoid.of_injective h) (by decide)),
+    mul_one, zero_mul, smul_eq_mul, mul_one, smul_zero] at hc
+  norm_num at hc
+
+private theorem layered_pair_not_mem_of_eq {P : NoncommABPRatPairData}
+    {L R : NoncommABPRatData} (hL : P.lhs = L) (hR : P.rhs = R)
+    (hne : ¬ HEq L.toNoncommABP.polynomial R.toNoncommABP.polynomial) :
+    P ∉ NoncommABPEquivRat := by
+  intro h
+  have h1 : HEq L.toNoncommABP.polynomial P.lhs.toNoncommABP.polynomial := by
+    cases hL
+    rfl
+  have h3 : HEq P.rhs.toNoncommABP.polynomial R.toNoncommABP.polynomial := by
+    cases hR
+    rfl
+  exact hne (h1.trans ((heq_of_eq h.2.2).trans h3))
+
+-- Serialized layered rational ABP PIT/equivalence witnesses, `d = 0` boundary, and `P` membership,
+-- plus composite-modulus `p = 4` witnesses for `matMulNat_entry`, `constClosureNat_entry`, and
+-- `constClosureNat_entry_lt`.
+example :
+    (∃ A, A ∈ NoncommABPPITRat) ∧
+      (∃ A, A.WellFormed ∧ A ∉ NoncommABPPITRat) ∧
+      (∃ P, P ∈ NoncommABPEquivRat) ∧
+      (∃ P, P.lhs.WellFormed ∧ P.rhs.WellFormed ∧ P ∉ NoncommABPEquivRat) ∧
+      NoncommABPPITRat ∈ Cslib.Complexity.P encNoncommABPRatData ∧
+      NoncommABPEquivRat ∈ Cslib.Complexity.P encNoncommABPRatPairData ∧
+      (((matMulNat 4 2 [[1, 2], [0, 3]] [[2, 1], [3, 0]]).getD 0 []).getD 0 0 : ZMod 4) =
+        ∑ k : Fin 2, (([[1, 2], [0, 3]].getD 0 []).getD k.val 0 : ZMod 4) *
+          (([[2, 1], [3, 0]].getD k.val []).getD 0 0 : ZMod 4) ∧
+      (((constClosureNat 4 2 [[0, 3], [0, 0]]).getD 0 []).getD 1 0 : ZMod 4) =
+        (∑ r ∈ Finset.range 2, (Matrix.of fun i j : Fin 2 =>
+          (([[0, 3], [0, 0]].getD i.val []).getD j.val 0 : ZMod 4)) ^ r) 0 1 ∧
+      ((constClosureNat 4 2 [[0, 3], [0, 0]]).getD 0 []).getD 1 0 < 4 := by
+  let zeroPair : NoncommABPRatPairData :=
+    ⟨2, 2, [1, 2, 1], ratZeroABP.weights, [1, 1, 1],
+      [ [ [[(0 : ℚ)]], [[0]] ], [ [[0]], [[0]] ] ]⟩
+  let negLayeredPair : NoncommABPRatPairData :=
+    ⟨2, 2, [1, 1, 1], ratX0X1ABP.weights, [1, 1, 1], ratX1X0ABP.weights⟩
+  have hpairZ : zeroPair ∈ NoncommABPEquivRat := by
+    refine ⟨ratZeroABP_wellFormed, ⟨rfl, rfl, rfl, rfl, fun k hk => by
+        have hk2 : k < 2 := hk
+        rcases k with _ | _ | k
+        · decide
+        · decide
+        · omega⟩, ?_⟩
+    change ratZeroABP.toNoncommABP.polynomial = zeroPair.rhs.toNoncommABP.polynomial
+    let B : NoncommABP ℚ (Fin 2) 2 := zeroPair.rhs.toNoncommABP
+    have hB : B.polynomial = 0 := by
+      have hw2 : B.width 2 = 1 := rfl
+      have hw1 : B.width 1 = 1 := rfl
+      rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1]
+      dsimp only [B, NoncommABP.edge, NoncommABPRatPairData.rhs, NoncommABPRatData.toNoncommABP,
+        Matrix.of_apply]
+      simp [zeroPair]
+    exact ratZeroABP_poly.trans hB.symm
+  have hnegLayered : negLayeredPair ∉ NoncommABPEquivRat :=
+    layered_pair_not_mem_of_eq (L := ratX0X1ABP) (R := ratX1X0ABP) rfl rfl fun h =>
+      half_x0x1_ne_half_x1x0 (by
+        have h2 : NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX0X1ABP.toNoncommABP =
+            NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2) ratX1X0ABP.toNoncommABP :=
+          eq_of_heq h
+        rw [ratX0X1_poly, ratX1X0_poly] at h2
+        exact h2)
+  refine ⟨⟨ratZeroABP, ratZeroABP_wellFormed, ratZeroABP_poly⟩,
+    ⟨ratX0X1ABP, ratX0X1ABP_wellFormed, fun h => half_x0x1_ne_zero ?_⟩,
+    ⟨zeroPair, hpairZ⟩,
+    ⟨negLayeredPair, ratX0X1ABP_wellFormed, ratX1X0ABP_wellFormed, hnegLayered⟩,
+    noncommABPPITRat_mem_P, noncommABPEquivRat_mem_P,
+    matMulNat_entry (p := 4) _ _ (by omega) (by omega),
+    constClosureNat_entry (p := 4) (fun _ _ => rfl) 0 1,
+    constClosureNat_entry_lt (by omega : 0 < 4) _ (by omega) (by omega)⟩
+  have h2 : NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2)
+      ratX0X1ABP.toNoncommABP = 0 := h.2
+  rw [ratX0X1_poly] at h2
+  exact h2
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT

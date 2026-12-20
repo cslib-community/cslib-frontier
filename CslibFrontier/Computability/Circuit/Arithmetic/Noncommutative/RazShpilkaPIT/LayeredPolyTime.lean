@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZMod
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -56,6 +57,9 @@ non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`), 
 * `Cslib.Circuits.Arithmetic.razShpilkaDataEquiv_eq_true_iff`,
   `Cslib.Circuits.Arithmetic.razShpilkaDataEquiv_polyTime`: correctness and polynomial-time
   computability for layered equivalence.
+* `Cslib.Circuits.Arithmetic.hornerMatrixClosure_entry`,
+  `Cslib.Circuits.Arithmetic.generalLayerWidthsNat`: shared Horner geometric-sum closure induction
+  and homogenized layer width table used by both `GeneralPolyTime` and `RatModPolyTime`.
 
 ## Implementation notes
 
@@ -284,18 +288,6 @@ private theorem length_encList_unary_le (l : List ℕ) {m : ℕ} (hm : ∀ k ∈
   refine length_encList_le encUnary l fun k hk => ?_
   simpa [encUnary_apply] using hm k hk
 
-private theorem nat_le_length_encList_unary_of_mem {l : List ℕ} {k : ℕ} (hk : k ∈ l) :
-    k ≤ ((encList encUnary) l).length := by
-  have h := length_le_encList_of_mem encUnary hk
-  simpa [encUnary_apply] using h
-
-private theorem getD_nat_le_length_encList_unary (l : List ℕ) (idx : ℕ) :
-    l.getD idx 0 ≤ ((encList encUnary) l).length := by
-  by_cases h : idx < l.length
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-    exact nat_le_length_encList_unary_of_mem (List.getElem_mem h)
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
-
 private theorem length_encBasisVec_le (b : BasisVec (ZMod p)) {m k normLen invLen : ℕ}
     (hpiv : b.pivCol ≤ m) (hrow : b.rowIdx ≤ k)
     (hnorm : b.normRow.length ≤ normLen) (hinv : b.invCoord.length ≤ invLen) :
@@ -421,13 +413,7 @@ private theorem basisReduceStep_preserves_sizeInv (q : ℕ × List (List (ZMod p
     (consumed : List (List (ZMod p) × ℕ)) (st : BasisState (ZMod p)) (vp : List (ZMod p) × ℕ)
     (hpref : consumed ++ [vp] <+: q.2.zipIdx) (hinv : BasisReduceSizeInv q consumed st) :
     BasisReduceSizeInv q (consumed ++ [vp]) (basisReduceStep q.1 st vp) := by
-  have hvp_mem : vp ∈ q.2.zipIdx := hpref.subset (by simp)
-  have hj_lt : vp.2 < q.2.length := by
-    rcases List.mem_iff_getElem.mp hvp_mem with ⟨idx, hidx, hget⟩
-    have hidx_len : idx < q.2.length := by simpa using hidx
-    rw [List.getElem_zipIdx] at hget
-    have hvp2 : vp.2 = idx := by simpa using congrArg Prod.snd hget.symm
-    omega
+  have hj_lt : vp.2 < q.2.length := List.snd_lt_of_mem_zipIdx (hpref.subset (by simp))
   have hres_len := reduceOneRow_lengths q.1 st.basis vp.1
   have hb_old : ∀ b ∈ st.basis, b.pivCol ≤ q.1 ∧ b.rowIdx ≤ q.2.length ∧
       b.normRow.length = q.1 ∧ b.invCoord.length ≤ (consumed ++ [vp]).length := fun b hbm => by
@@ -1103,5 +1089,49 @@ theorem razShpilkaDataEquiv_polyTime :
     NoncommABPPairData.subWidthAt]
 
 end NoncommABPPolyTime
+
+/-- Generic Horner geometric-sum induction `T ↦ I + C * T` evaluating an abstract matrix
+representation `eval : α → Fin m → Fin m → R` over a semiring `R` to
+`∑ r ∈ Finset.range t, C ^ r`. -/
+theorem hornerMatrixClosure_entry {R α : Type*} [Semiring R] {m : ℕ}
+    (eval : α → Fin m → Fin m → R) (z : α) (step : α → ℕ → α)
+    (C : Matrix (Fin m) (Fin m) R)
+    (hz : ∀ i j, eval z i j = 0)
+    (hstep : ∀ T k (i j : Fin m),
+      eval (step T k) i j = (if i = j then 1 else 0) + ∑ l : Fin m, C i l * eval T l j)
+    (t : ℕ) (i j : Fin m) :
+    eval ((List.range t).foldl step z) i j = (∑ r ∈ Finset.range t, C ^ r) i j := by
+  induction t generalizing i j with
+  | zero => simp [hz]
+  | succ t ih =>
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Finset.sum_range_succ', pow_zero, Matrix.add_apply, Matrix.one_apply,
+      add_comm ((∑ r ∈ Finset.range t, C ^ (r + 1)) i j), hstep]
+    congr 1
+    have hmul : (∑ l : Fin m, C i l * eval ((List.range t).foldl step z) l j) =
+        (C * ∑ r ∈ Finset.range t, C ^ r) i j := by
+      rw [Matrix.mul_apply]
+      exact Finset.sum_congr rfl fun l _ => by rw [ih l j]
+    rw [hmul, Matrix.mul_sum, Matrix.sum_apply, Matrix.sum_apply]
+    exact Finset.sum_congr rfl fun r _ => by rw [← pow_succ']
+
+/-- Homogenized degree-`d` layer width table `[1, inner, …, inner, 1]` (`[1]` for `d = 0`). -/
+@[expose] def generalLayerWidthsNat (inner d : ℕ) : List ℕ :=
+  (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner
+
+/-- Lookup lemma for `generalLayerWidthsNat`. -/
+theorem generalLayerWidthsNat_getD (inner d k : ℕ) (hk : k ≤ d) :
+    (generalLayerWidthsNat inner d).getD k 0 = if k = 0 ∨ k = d then 1 else inner := by
+  dsimp only [generalLayerWidthsNat]
+  rw [getD_range_map_lt _ _ (Nat.lt_succ_of_le hk)]
+  by_cases h0 : k = 0 <;> by_cases hd : k = d <;> simp [h0, hd]
+
+/-- Polynomial-time computability of `generalLayerWidthsNat`. -/
+theorem generalLayerWidthsNat_polyTime {α : Type} {encIn : α ↪ List Bool} {inner d : α → ℕ}
+    (hi : ComputableInPolyTime inner encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun z => generalLayerWidthsNat (inner z) (d z))
+      encIn (encList encUnary) := by
+  polytime [generalLayerWidthsNat]
 
 end Cslib.Circuits.Arithmetic

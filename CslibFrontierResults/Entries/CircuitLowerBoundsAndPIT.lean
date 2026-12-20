@@ -59,9 +59,12 @@ register_result "raz-shpilka-noncommutative-pit" where
     razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \
     unlayered GeneralNoncommABP, and non-commutative Formula (arithSignature K) n via incremental \
     spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
-    fixed prime field ZMod p (p is a parameter, not part of the input; fields such as ℚ are not \
-    certified in P), using unary structural encodings (encUnary) and binary ZMod p encodings \
-    (encZMod p). The P-membership theorems certify deterministic polynomial time (∈ P) rather \
+    fixed prime field ZMod p (p is a parameter, not part of the input), using unary structural \
+    encodings (encUnary) and binary ZMod p encodings (encZMod p). Over ℚ, layered NoncommABP PIT \
+    and equivalence are also certified in P (noncommABPPITRat_mem_P and noncommABPEquivRat_mem_P, \
+    using unary structural encodings and binary encRat weights; not part of the 2026-12-11 audit \
+    above), while rational general ABPs and rational non-commutative formulas remain tracked in \
+    #891. The P-membership theorems certify deterministic polynomial time (∈ P) rather \
     than Theorem 4's explicit O(s^5 + s · n^4) arithmetic operation count."
 
 register_result "nisan-constructive-abp-minimization" where
