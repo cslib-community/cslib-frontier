@@ -605,8 +605,16 @@ def unitStep (a b : Int × Int) : Int × Int := (Int.sign (b.1 - a.1), Int.sign 
 /-- The point `a` moved by `s` steps `d`. -/
 def moveBy (s : Int) (a d : Int × Int) : Int × Int := (a.1 + s * d.1, a.2 + s * d.2)
 
+/-- A segment of a polyline, from `start` to `stop`. -/
+structure Seg where
+  /-- The first point. -/
+  start : Int × Int
+  /-- The last point. -/
+  stop : Int × Int
+  deriving DecidableEq, Repr
+
 /-- The segments of a polyline, as pairs of consecutive points. -/
-def segs (ps : List (Int × Int)) : List ((Int × Int) × (Int × Int)) := ps.zip ps.tail
+def segs (ps : List (Int × Int)) : List Seg := List.zipWith Seg.mk ps ps.tail
 
 /-- **The centre line of a path's outline.** For a path of half-width `h` with end extensions
 `e0` (start) and `e1` (end), the first point is moved by `h - e0` toward the second and the last
@@ -623,7 +631,7 @@ def adjustEnds (h e0 e1 : Int) : List (Int × Int) → List (Int × Int)
   | ps => ps
 
 /-- A segment is horizontal or vertical and not a point. -/
-def axisSeg (s : (Int × Int) × (Int × Int)) : Bool := (s.1.1 == s.2.1) != (s.1.2 == s.2.2)
+def axisSeg (s : Seg) : Bool := (s.start.1 == s.stop.1) != (s.start.2 == s.stop.2)
 
 /-- Two consecutive segments `a → b → c` turn back on themselves. -/
 def reverses (a b c : Int × Int) : Bool :=
@@ -631,9 +639,15 @@ def reverses (a b c : Int × Int) : Bool :=
 
 /-- A segment of the adjusted centre line keeps the direction of its segment (it may shrink to
 a point, but not turn around). -/
-def keepsDir (s t : (Int × Int) × (Int × Int)) : Bool :=
-  decide (0 ≤ (t.2.1 - t.1.1) * (s.2.1 - s.1.1) + (t.2.2 - t.1.2) * (s.2.2 - s.1.2)) &&
-    (t.1.1 == t.2.1 || t.1.2 == t.2.2)
+def keepsDir (s t : Seg) : Bool :=
+  decide (0 ≤ (t.stop.1 - t.start.1) * (s.stop.1 - s.start.1) +
+      (t.stop.2 - t.start.2) * (s.stop.2 - s.start.2)) &&
+    (t.start.1 == t.stop.1 || t.start.2 == t.stop.2)
+
+/-- Two consecutive segments of the polyline turn back on themselves. -/
+def turnsBack : List (Int × Int) → Bool
+  | a :: b :: c :: rest => reverses a b c || turnsBack (b :: c :: rest)
+  | _ => false
 
 /-- The rectangles of a path of half-width `h` with at least two segments through `ps` with end
 extensions `e0` and `e1`: the boxes of the segments of the adjusted centre line
@@ -643,10 +657,10 @@ keeps the direction of every segment (so each end segment is long enough for its
 def pathRects (h e0 e1 : Int) (ps : List (Int × Int)) : Option (List Rect) :=
   let q := adjustEnds h e0 e1 ps
   if 3 ≤ ps.length && (segs ps).all axisSeg &&
-      (((ps.zip ps.tail).zip ps.tail.tail).all fun x => !reverses x.1.1 x.1.2 x.2) &&
+      !turnsBack ps &&
       (List.zipWith keepsDir (segs ps) (segs q)).all id &&
-      (segs q).all (fun t => t.1.1 == t.2.1 || t.1.2 == t.2.2) then
-    some ((segs q).map fun t => (segBox t.1 t.2).expand h)
+      (segs q).all (fun t => t.start.1 == t.stop.1 || t.start.2 == t.stop.2) then
+    some ((segs q).map fun t => (segBox t.start t.stop).expand h)
   else none
 
 /-- **The rectangles of a path are its outline**: a point lies in one of them exactly when it is
@@ -654,7 +668,7 @@ within `h` (in each coordinate) of a point of a segment of the adjusted centre l
 theorem mem_pathRects {h e0 e1 : Int} {ps : List (Int × Int)} {rs : List Rect}
     (hp : pathRects h e0 e1 ps = some rs) (hh : 0 ≤ h) (p : Int × Int) :
     (∃ r ∈ rs, r.Mem p) ↔
-      ∃ t ∈ segs (adjustEnds h e0 e1 ps), ∃ c, OnSeg t.1 t.2 c ∧ Near h p c := by
+      ∃ t ∈ segs (adjustEnds h e0 e1 ps), ∃ c, OnSeg t.start t.stop c ∧ Near h p c := by
   unfold pathRects at hp
   dsimp only at hp
   split_ifs at hp with hc
@@ -664,7 +678,7 @@ theorem mem_pathRects {h e0 e1 : Int} {ps : List (Int × Int)} {rs : List Rect}
   have hax := hc.2
   simp only [List.mem_map, exists_exists_and_eq_and]
   refine exists_congr fun t => and_congr_right fun ht => ?_
-  rw [Rect.mem_expand_iff (segBox_wf t.1 t.2) hh]
+  rw [Rect.mem_expand_iff (segBox_wf t.start t.stop) hh]
   refine exists_congr fun c => and_congr_left fun _ => ?_
   exact mem_segBox_iff (by simpa using hax t ht) c
 
@@ -717,16 +731,20 @@ theorem Rect.mem_growAcross_iff {r : Rect} (hr : r.x0 ≤ r.x1 ∧ r.y0 ≤ r.y1
       simp only [Rect.Mem] at hc hn ⊢
       omega
 
+/-- The rectangle of a straight path of half-width `h` from `a` to `b`, given its extended
+segment from `u` to `v`. -/
+def straightRectOf (h : Int) (a b u v : Int × Int) : Option Rect :=
+  if axisSeg ⟨a, b⟩ && keepsDir ⟨a, b⟩ ⟨u, v⟩ && u != v &&
+      ((a.2 == b.2) && u.2 == v.2 || !(a.2 == b.2) && u.1 == v.1) then
+    some (growAcross h (a.2 == b.2) (segBox u v))
+  else none
+
 /-- The rectangle of a straight path (one segment) of half-width `h` from `a` to `b` with end
 extensions `e0` and `e1`: the extended segment grown by `h` across it. Rejected unless the
 segment is horizontal or vertical and not a point, and the extended segment keeps its direction
 and is not a point. -/
 def straightRect (h e0 e1 : Int) (a b : Int × Int) : Option Rect :=
-  let t := extendSeg e0 e1 a b
-  if axisSeg (a, b) && keepsDir (a, b) t && t.1 != t.2 &&
-      ((a.2 == b.2) && t.1.2 == t.2.2 || !(a.2 == b.2) && t.1.1 == t.2.1) then
-    some (growAcross h (a.2 == b.2) (segBox t.1 t.2))
-  else none
+  straightRectOf h a b (extendSeg e0 e1 a b).1 (extendSeg e0 e1 a b).2
 
 /-- **The rectangle of a straight path is its outline**: the points across the extended
 segment from one of its points, within `h`. -/
@@ -734,8 +752,7 @@ theorem mem_straightRect {h e0 e1 : Int} {a b : Int × Int} {r : Rect}
     (hp : straightRect h e0 e1 a b = some r) (hh : 0 ≤ h) (p : Int × Int) :
     r.Mem p ↔ ∃ c, OnSeg (extendSeg e0 e1 a b).1 (extendSeg e0 e1 a b).2 c ∧
       Across h (a.2 == b.2) p c := by
-  unfold straightRect at hp
-  dsimp only at hp
+  unfold straightRect straightRectOf at hp
   split_ifs at hp with hc
   simp only [Option.some.injEq] at hp
   subst hp
@@ -764,12 +781,14 @@ private theorem pathRectsAll_proper {h e0 e1 : Int} (hh : 1 ≤ h) {ps : List (I
     obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp hp
     simp only [List.mem_singleton, forall_eq]
     unfold straightRect at hr
-    dsimp only at hr
+    generalize (extendSeg e0 e1 a b).1 = u at hr
+    generalize (extendSeg e0 e1 a b).2 = v at hr
+    unfold straightRectOf at hr
     split_ifs at hr with hc
     simp only [Option.some.injEq] at hr
     subst hr
-    generalize extendSeg e0 e1 a b = t at hc ⊢
-    obtain ⟨⟨a1, a2⟩, ⟨b1, b2⟩⟩ := t
+    obtain ⟨a1, a2⟩ := u
+    obtain ⟨b1, b2⟩ := v
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Prod.mk.injEq, Bool.or_eq_true,
       beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne] at hc
     obtain ⟨⟨-, hne⟩, hd⟩ := hc
@@ -790,7 +809,7 @@ private theorem pathRectsAll_proper {h e0 e1 : Int} (hh : 1 ≤ h) {ps : List (I
     subst hp
     simp only [List.mem_map]
     rintro r ⟨t, -, rfl⟩
-    exact proper_expand hh t.1 t.2 l
+    exact proper_expand hh t.start t.stop l
 
 /-- An adjusted centre line has as many points as the path. -/
 theorem length_adjustEnds (h e0 e1 : Int) (ps : List (Int × Int)) :
