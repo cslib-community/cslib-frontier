@@ -105,6 +105,12 @@ variable {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
 noncomputable def volumeExponent (K : E → ℝ) (w : E) (r : ℝ) : EReal :=
   liminf (fun ε : ℝ => (sublevelVolume K w r ε).log / (Real.log ε : EReal)) (𝓝[>] 0)
 
+/-- Express the volume exponent as a lower limit, for calculations with logarithmic ratios. -/
+theorem volumeExponent_eq (K : E → ℝ) (w : E) (r : ℝ) :
+    volumeExponent K w r =
+      liminf (fun ε : ℝ => (sublevelVolume K w r ε).log / (Real.log ε : EReal)) (𝓝[>] 0) :=
+  by rfl
+
 /-- The local learning coefficient of `K` at `w`: the supremum over `r > 0` of the volume
 exponents of `K` in the balls of radius `r` about `w`, which is their limit as `r → 0`
 (`volumeExponent_anti`). For a real-analytic `K ≥ 0` that is not identically zero near a zero
