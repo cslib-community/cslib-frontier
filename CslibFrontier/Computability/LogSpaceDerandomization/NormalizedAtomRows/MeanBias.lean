@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondSignal
-public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
+import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 
 /-!
 # Actual preparation mean bias from absolute residual errors
@@ -26,7 +26,8 @@ is adapted from Samuel Schlesinger's compression API.
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
 noncomputable section
@@ -232,4 +233,4 @@ theorem actualCompletedSecondSignal_mean_bias_le {q : ℕ} {E : Type*} [Fintype 
     graphs times _ _hLρ hh hρ ζ G i x y
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

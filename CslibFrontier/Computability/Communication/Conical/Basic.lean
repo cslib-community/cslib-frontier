@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Expect
-public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Basic.Real.Basic
 
 /-!
 # Single-coordinate hypotheses for conical lifting

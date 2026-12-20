@@ -7,10 +7,10 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-
-public import CslibFrontier.Computability.Communication.Conical.IP16
 public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
 public import CslibFrontier.Computability.QueryComplexity.OneSided
+public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Computability.Communication.Conical.IP16
 
 /-!
 # Constant-size lifting to nondeterministic communication

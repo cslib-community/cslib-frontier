@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
+public import CslibFrontier.Computability.PCP.TwoProverGame.PlayerSwap
+import CslibFrontier.Probability.Conditioning.Map
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Resample
@@ -155,6 +157,17 @@ theorem map_trial_restTranscriptLaw (S : RepeatedStrategy) (j : Free) :
       simp only [Function.comp_def, read]
       rw [map_rest_complete_update C S j t u m q]
 
+/-- The selected question pair followed by its remaining transcript kernel. -/
+theorem map_pair_restTranscriptLaw (S : RepeatedStrategy) (j : Free) :
+    (transcriptLaw G α C S).map (fun r => ((freeTrials C r j).2, restTranscript C j r)) =
+      ((law G.questions α).map Prod.snd).bind fun q =>
+        (restKernel G α C S j q).map (q, ·) := by
+  let drop : Trial × Rest j → PairQ × Rest j := Prod.map Prod.snd id
+  have h := congrArg (PMF.map drop) (map_trial_restTranscriptLaw G α C S j)
+  simp only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def, drop,
+    Prod.map_apply, id_eq] at h ⊢
+  exact h
+
 /-- The checked questions and the noisy messages other than the selected one. -/
 structure RestQuestions (X Y : Type*) {n : ℕ} (C : Finset (Fin n)) (j : {i : Fin n // i ∉ C}) where
   /-- The pairs on the checked coordinates. -/
@@ -172,6 +185,38 @@ def omitMessage (j : Free) (t : Info) : Saved j :=
 /-- Forget the answers in the remaining transcript. -/
 def restQuestions (j : Free) (r : Rest j) : Saved j :=
   ⟨r.questions, r.halves⟩
+
+/-- Restore the full checked transcript by inserting the selected noisy message. -/
+@[expose] def restoreCheckedTranscript (j : Free) (r : Rest j) (msg : Option X ⊕ Option Y) :
+    Info × ((C → A) × (C → B)) :=
+  (⟨r.questions, fun i => if hi : i = j then msg else r.halves ⟨i, hi⟩⟩,
+    (Prod.fst ∘ r.answers, Prod.snd ∘ r.answers))
+
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+/-- Forgetting the selected message after restoration leaves precisely the saved questions. -/
+theorem omitMessage_restoreCheckedTranscript (j : Free) (r : Rest j) (msg : Option X ⊕ Option Y) :
+    omitMessage C j (restoreCheckedTranscript C j r msg).1 = restQuestions C j r := by
+  unfold omitMessage restoreCheckedTranscript restQuestions
+  congr 1
+  funext i
+  exact dite_eq_right i.property
+
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+/-- Restoration records the supplied message at the selected coordinate. -/
+theorem halves_restoreCheckedTranscript (j : Free) (r : Rest j) (msg : Option X ⊕ Option Y) :
+    (restoreCheckedTranscript C j r msg).1.halves j = msg := by
+  simp only [restoreCheckedTranscript, dite_true]
+
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+/-- The retained questions and checked answers determine the remaining transcript. -/
+theorem restQuestions_answers_injective (j : Free) :
+    Function.Injective (fun r : Rest j => (restQuestions C j r, r.answers)) := by
+  rintro ⟨qs, hs, a⟩ ⟨qs', hs', a'⟩ h
+  obtain ⟨hsave, hanswer⟩ := Prod.mk.inj h
+  change RestQuestions.mk qs hs = RestQuestions.mk qs' hs' at hsave
+  cases hanswer
+  cases hsave
+  rfl
 
 /-- Restore the unused message with a dummy value so that the full questions can be recombined. -/
 @[expose] def restoreMessage (j : Free) (t : Saved j) : Info :=
@@ -212,6 +257,14 @@ theorem questionsGivenRest_omit (j : Free) (t : Info) (q : PairQ) :
   rw [hk]
   congr 1
 
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+private theorem pairGiven_swap (i : Free) (t : Info) :
+    pairGiven G.swap α C i (swapInfo C t) = (pairGiven G α C i t).map Prod.swap := by
+  change conditionalSnd (law (G.questions.map Prod.swap) α) (Sum.swap (t.halves i)) = _
+  rw [← map_swap_law]
+  exact conditionalSnd_map_prodCongr (law G.questions α)
+    (Equiv.sumComm _ _) (Equiv.prodComm _ _) (t.halves i)
+
 /-- Reassemble the checked and free parts of a full question tuple. -/
 @[expose] def appendQuestions {Q : Type*} (checked : C → Q) (free : Free → Q) : Fin n → Q :=
   (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Q).symm (checked, free)
@@ -251,6 +304,16 @@ theorem map_pi_update_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ �
     funext i
     rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
   rw [hu]
+
+omit [Fintype A] [Fintype B] in
+/-- Completing a remaining transcript commutes with exchanging the players. -/
+theorem questionsGivenRest_swap (j : Free) (t : Info) (q : PairQ) :
+    questionsGivenRest G.swap α C j (omitMessage C j (swapInfo C t)) q.swap =
+      (questionsGivenRest G α C j (omitMessage C j t) q).map (fun u => Prod.swap ∘ u) := by
+  rw [questionsGivenRest_omit, questionsGivenRest_omit,
+    map_pi_update_combine C Prod.swap t (fun i => pairGiven G α C i t) j q]
+  simp only [pairGiven_swap]
+  rfl
 
 omit [Fintype A] [Fintype B] in
 /-- Each retained message in a supported observation is itself possible under the prior. -/

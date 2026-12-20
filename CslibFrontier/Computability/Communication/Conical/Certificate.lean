@@ -119,7 +119,12 @@ theorem HasSplit.pow_le_sum_of_cover (h : HasSplit G L) (hL : 1 ≤ L)
   rw [mul_sum]
   exact sum_le_sum fun j _ => h.pow_mul_profile_le hL hd (hu j) (hv j) (hs j)
 
-variable [Nonempty X] [Nonempty Y]
+/-- Unit mass of one fiber already witnesses that both gadget alphabets are inhabited. -/
+theorem nonempty_of_mass_one
+    (h : (𝔼 x, 𝔼 y, if G x y = true then (2 : ℝ) else 0) = 1) : Nonempty X ∧ Nonempty Y := by
+  obtain ⟨x, _, hx⟩ := exists_ne_zero_of_expect_ne_zero (h.trans_ne one_ne_zero)
+  obtain ⟨y, _, _⟩ := exists_ne_zero_of_expect_ne_zero hx
+  exact ⟨⟨x⟩, ⟨y⟩⟩
 
 /-- A lower bound `d` on the width of every certificate for `P` at `b` forces at least `L ^ d`
 rectangles to cover the fiber of `b` without hitting any fiber outside `P`. -/
@@ -130,6 +135,7 @@ theorem HasSplit.pow_le_card_of_cover (h : HasSplit G L) (hL : 1 ≤ L)
     (hsound : ∀ j, ∀ x ∈ A j, ∀ y ∈ B j, P (fun i => G (x i) (y i)))
     (hcover : ∀ x y, (fun i => G (x i) (y i)) = b → ∃ j, x ∈ A j ∧ y ∈ B j) :
     L ^ d ≤ (Fintype.card ι : ℝ) := by
+  obtain ⟨_, _⟩ := nonempty_of_mass_one (hbal true)
   let u (j : ι) := (A j).indicator (fun _ => (1 : ℝ))
   let v (j : ι) := (B j).indicator (fun _ => (1 : ℝ))
   have hu (j) : ∀ x, 0 ≤ u j x := Set.indicator_nonneg fun _ _ => zero_le_one

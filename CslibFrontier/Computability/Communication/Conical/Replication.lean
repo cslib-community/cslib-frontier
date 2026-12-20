@@ -7,12 +7,13 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Communication.Conical.Tensor
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
-public import CslibFrontier.Computability.Communication.Conical.SheraliAdams
+public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Computability.Communication.Conical.BalancedIndex
 import CslibFrontier.Computability.Communication.Conical.Density
 import CslibFrontier.Computability.Communication.Conical.Local
-import Mathlib.Algebra.BigOperators.Option
+import CslibFrontier.Computability.Communication.Conical.SheraliAdams
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

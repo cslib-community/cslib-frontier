@@ -90,7 +90,8 @@ noncomputable abbrev runRetries (μ : PMF Y) (ν : PMF V) (addr : Y → I)
   runRegisterRetries μ ν addr (fun _ => out) done keep
 
 omit [Finite V] in
-private theorem update_then_write (D : I → V) (x i : I) (v w : V) :
+/-- Commute an earlier write at `x` with a later write at `i` in `Function.update`. -/
+theorem update_then_write (D : I → V) (x i : I) (v w : V) :
     Function.update (Function.update D x v) i w =
       Function.update (Function.update D i w) x (if x = i then w else v) := by
   by_cases h : x = i
@@ -98,6 +99,7 @@ private theorem update_then_write (D : I → V) (x i : I) (v w : V) :
     simp [Function.update_idem]
   · rw [ite_eq_right h, Function.update_comm h]
 
+omit [Finite V] in
 /-- A terminal-write-only retry loop preserves a one-cell register-perturbation bound `B` of its
 continuation `done`. -/
 theorem terminalRetries_stable (μ : PMF Y) (ν : PMF V) (addr : Y → I)

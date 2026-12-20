@@ -7,8 +7,9 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Conical.Lifting
 public import CslibFrontier.Foundations.Data.BitString.Weight
+public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Computability.Communication.Conical.Lifting
 import Mathlib.LinearAlgebra.Matrix.Notation
 
 /-!

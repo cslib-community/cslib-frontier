@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Conical.Basic
-import Mathlib.Tactic.Ring
+public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Ring
 
 /-!
 # Normalization of one-coordinate factors

@@ -7,7 +7,6 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Conical.Basic
 import CslibFrontier.Computability.Communication.Conical.Rounding
 

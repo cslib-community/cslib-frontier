@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Communication.Conical.XORCount
 import CslibFrontier.Computability.Communication.Conical.XORTriple
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Linarith
 
 /-!

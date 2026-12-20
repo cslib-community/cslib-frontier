@@ -7,7 +7,8 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Conical.Certificate
+public import CslibFrontier.Computability.Communication.Conical.Tensor
+import CslibFrontier.Computability.Communication.Conical.Certificate
 import Mathlib.Algebra.Order.Group.Indicator
 
 /-!
@@ -117,7 +118,7 @@ theorem HasSplit.cover_overlap (h : HasSplit G L) (hL : 1 ≤ L)
 /-- Lift the lower bound on a fractional query partition to a communication partition.
 The query weights retain the original label of each rectangle. The statement is at the
 level of feasible solutions, so it needs no assumption that either optimum is attained. -/
-theorem HasSplit.partition [Nonempty X] [Nonempty Y] (h : HasSplit G L) (hL : 0 ≤ L)
+theorem HasSplit.partition (h : HasSplit G L) (hL : 0 ≤ L)
     (hbal : ∀ e : Bool, (𝔼 x, 𝔼 y, if G x y = e then (2 : ℝ) else 0) = 1)
     (D : Set (Fin n → Bool)) (valid : (Fin n → Bool) → Finset ι) (ε : ℝ)
     (A : ι → Set (Fin n → X)) (B : ι → Set (Fin n → Y))
@@ -131,6 +132,7 @@ theorem HasSplit.partition [Nonempty X] [Nonempty Y] (h : HasSplit G L) (hL : 0 
       (∀ z ∈ D, 1 - ε ≤ ∑ j ∈ valid z, ∑ τ, c j τ * subcube τ z) ∧
       (∑ j, ∑ τ, L ^ width τ * c j τ) ^ 2 ≤ ∑ j, w j := by
   classical
+  obtain ⟨_, _⟩ := nonempty_of_mass_one (hbal true)
   let u (j : ι) := (A j).indicator (fun _ => (1 : ℝ))
   let v (j : ι) := (B j).indicator (fun _ => (1 : ℝ))
   have hrect (j x y) :

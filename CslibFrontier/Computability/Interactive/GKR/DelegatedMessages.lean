@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 public import CslibFrontier.Computability.Complexity.Classes.IP
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -17,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -26,6 +29,24 @@ Every delegated request carries the equation and a request for its stateless hon
 The initial delimiter encodes a noncanonical binary natural, and the final bit is false.
 This makes these requests distinguishable from both kinds of GKR challenge and from a
 request for the next prover polynomial.
+
+## Main definitions
+
+* `LineEquation.requestWord`: framed delegated request word distinguishing delegated queries from
+  core GKR messages.
+* `LineEquation.decodeRequestWord`: computable total parser inverting `requestWord` and returning
+  `none` on `encNat`, `encNatList`, and all non-image words.
+* `LineEquation.combinedRespond`: prover response dispatcher routing delegated requests and core
+  GKR messages.
+
+## Main results
+
+* `LineEquation.decodeRequestWord_requestWord`, `LineEquation.decodeRequestWord_eq_some_iff`:
+  exact inversion characterization of `decodeRequestWord`.
+* `LineEquation.computableInPolyTime_decodeRequestWord`: polynomial-time computability of
+  `decodeRequestWord` for any polynomial-time decoder of the index type `I`.
+* `LineEquation.combinedRespond_eq_decodeRequestWord`: equivalence between the classical
+  `combinedRespond` dispatch and the computable `decodeRequestWord` parser.
 -/
 
 public section
@@ -39,16 +60,33 @@ variable {I : Type} (encI : I ↪ List Bool)
 
 namespace LineEquation
 
+/-- Framed `LineEquation I` paired with an optional raw bit-word subprotocol message
+(empty word for `none`, `true :: msg` for `some msg`). -/
+abbrev encRequestPayload (I : Type) (encI : I ↪ List Bool) :
+    LineEquation I × Option (List Bool) ↪ List Bool :=
+  encProd (encLineEquation I encI) (encSilentOption encBits)
+
+/-- Optional delegated request payload: empty word for `none`, `true :: payload` for `some`. -/
+abbrev encDecodedRequest (I : Type) (encI : I ↪ List Bool) :
+    Option (LineEquation I × Option (List Bool)) ↪ List Bool :=
+  encSilentOption (encRequestPayload I encI)
+
 /-- A delegated request. The absence of a payload asks the prover whether it endorses the
 equation. A present payload is one of the subprotocol's ordinary word requests. -/
 def requestWord (q : LineEquation I) (msg : Option (List Bool)) : List Bool :=
-  delimit [false] ++ encProd (encLineEquation I encI) (encSilentOption encBits) (q, msg) ++ [false]
+  delimit [false] ++ encRequestPayload I encI (q, msg) ++ [false]
 
 theorem requestWord_injective : Function.Injective
     (fun x : LineEquation I × Option (List Bool) => requestWord encI x.1 x.2) := by
   intro a b h
   simpa only [requestWord, List.append_cancel_right_eq, List.append_cancel_left_eq,
     EmbeddingLike.apply_eq_iff_eq, Prod.mk.eta] using h
+
+theorem length_encLineEquation_le_requestWord (q : LineEquation I) (msg : Option (List Bool)) :
+    (encLineEquation I encI q).length ≤ (requestWord encI q msg).length := by
+  simp only [requestWord, encRequestPayload, List.length_append, length_encProd,
+    List.length_singleton]
+  omega
 
 private theorem last_bits_ne_false (n : ℕ) : n.bits.getLast? ≠ some false := by
   have h := List.rdropWhile_eq_self_iff.mp
@@ -74,6 +112,92 @@ theorem requestWord_ne_encNatList (q : LineEquation I) (msg : Option (List Bool)
     rw [List.append_assoc] at h
     have heq := (delimit_append_inj h).1
     exact last_bits_ne_false n (by rw [← heq]; rfl)
+
+/-- Total polynomial-time decoder for `encLineEquation I encI`, given a decoder for `encI`. -/
+def lineEquationDecoder {I : Type} {encI : I ↪ List Bool} (D : Decoder encI) :
+    Decoder (encLineEquation I encI) :=
+  let dL := Decoder.list Decoder.nat
+  (D.pair (Decoder.nat.pair (Decoder.nat.pair (dL.pair (dL.pair (dL.pair
+    (Decoder.nat.pair (Decoder.nat.pair Decoder.nat)))))))).map
+    (fun ⟨idx, layer, modulus, pt, l, r, claim, a0, a1⟩ =>
+      ⟨idx, layer, modulus, pt, l, r, claim, a0, a1⟩)
+    (fun q => (q.index, q.layer, q.modulus, q.point, q.left, q.right, q.claim, q.atZero, q.atOne))
+    (fun _ => rfl)
+    (fun _ => by simp [encLineEquation_apply, encLineEquationFields])
+
+/-- Computable exact inverter for `requestWord encI`. Strips the leading `delimit [false]` prefix
+and trailing `false` bit, decodes the payload with `D`, and checks exact round-trip equality with
+`requestWord encI` so every word outside its range returns `none`. -/
+def decodeRequestWord {I : Type} {encI : I ↪ List Bool} (D : Decoder encI)
+    (word : List Bool) : Option (LineEquation I × Option (List Bool)) :=
+  let body := (word.drop 3).take ((word.drop 3).length - 1)
+  let cand := (Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).decode body
+  if decide (requestWord encI cand.1 cand.2 = word) then some cand else none
+
+theorem decodeRequestWord_requestWord {I : Type} {encI : I ↪ List Bool} (D : Decoder encI)
+    (q : LineEquation I) (msg : Option (List Bool)) :
+    decodeRequestWord D (requestWord encI q msg) = some (q, msg) := by
+  have hdrop : (requestWord encI q msg).drop 3 = encRequestPayload I encI (q, msg) ++ [false] := by
+    simp [requestWord, delimit, List.append_assoc]
+  have hbody : ((requestWord encI q msg).drop 3).take
+      (((requestWord encI q msg).drop 3).length - 1) = encRequestPayload I encI (q, msg) := by
+    rw [hdrop, List.length_append, List.length_singleton, Nat.add_sub_cancel,
+      List.take_left]
+  simp only [decodeRequestWord, hbody]
+  rw [(Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).decode_enc (q, msg)]
+  simp
+
+theorem decodeRequestWord_eq_some_iff {I : Type} {encI : I ↪ List Bool} (D : Decoder encI)
+    (word : List Bool) (p : LineEquation I × Option (List Bool)) :
+    decodeRequestWord D word = some p ↔ requestWord encI p.1 p.2 = word := by
+  constructor
+  · intro h
+    dsimp only [decodeRequestWord] at h
+    split_ifs at h with heq
+    · obtain rfl := Option.some.inj h
+      exact of_decide_eq_true heq
+  · rintro rfl
+    exact decodeRequestWord_requestWord D p.1 p.2
+
+theorem decodeRequestWord_encNat {I : Type} {encI : I ↪ List Bool} (D : Decoder encI) (n : ℕ) :
+    decodeRequestWord D (encNat n) = none := by
+  cases h : decodeRequestWord D (encNat n) with
+  | none => rfl
+  | some p =>
+    exact absurd ((decodeRequestWord_eq_some_iff D _ p).mp h)
+      (requestWord_ne_encNat encI p.1 p.2 n)
+
+theorem decodeRequestWord_encNatList {I : Type} {encI : I ↪ List Bool} (D : Decoder encI)
+    (ns : List ℕ) :
+    decodeRequestWord D (encNatList ns) = none := by
+  cases h : decodeRequestWord D (encNatList ns) with
+  | none => rfl
+  | some p =>
+    exact absurd ((decodeRequestWord_eq_some_iff D _ p).mp h)
+      (requestWord_ne_encNatList encI p.1 p.2 ns)
+
+/-- Exact inversion of `requestWord encI` is computable in polynomial time. -/
+theorem computableInPolyTime_decodeRequestWord {I : Type} {encI : I ↪ List Bool}
+    (D : Decoder encI) :
+    ComputableInPolyTime (decodeRequestWord D) encBits (encDecodedRequest I encI) := by
+  let dec (w : List Bool) :=
+    (Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).decode
+      ((w.drop 3).take ((w.drop 3).length - 1))
+  have hdec :=
+    (Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).computableInPolyTime
+  have hbody : ComputableInPolyTime
+      (fun w : List Bool => (w.drop 3).take ((w.drop 3).length - 1)) encBits encBits := by polytime
+  have hcand : ComputableInPolyTime dec encBits (encRequestPayload I encI) := hdec.comp hbody
+  have hreq : ComputableInPolyTime
+      (fun p : LineEquation I × Option (List Bool) => requestWord encI p.1 p.2)
+      (encRequestPayload I encI) encBits := by
+    have hpay : ComputableInPolyTime (fun p : LineEquation I × Option (List Bool) =>
+        encRequestPayload I encI p) (encRequestPayload I encI) encBits :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    unfold requestWord
+    polytime
+  unfold decodeRequestWord
+  polytime
 
 /-- Forward a verifier request to the line prover and read its bounded reply. -/
 private noncomputable def queryMsg (q : LineEquation I) (lim : ℕ) (msg : Unit × List Bool) :
@@ -157,6 +281,42 @@ theorem combinedProver_ordinary (C : I → LayeredCircuit)
   · exact requestWord_ne_encNat encI _ _ _ ha
   · exact requestWord_ne_encNatList encI _ _ _ ha
 
+/-- A delegated line check run against any prover oracle that endorses `q` and answers framed
+subprotocol requests with `answer q` returns `true` with certainty, preserving the outer state. -/
+theorem runWith_withMessages_of_respond
+    (V : LineEquation I → FunctionOracleComp Unit Bool)
+    (answer : LineEquation I → List Bool → List Bool)
+    (limit : LineEquation I → ℕ)
+    {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool))
+    (q : LineEquation I) (s : State) (hb : ∀ m, (answer q m).length ≤ limit q)
+    (hc : acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1)
+    (hnone : respond ((), requestWord encI q none) s = PMF.pure ([true], s))
+    (hsome : ∀ m s, respond ((), requestWord encI q (some m)) s = PMF.pure (answer q m, s)) :
+    ProbOracleComp.runWith respond (withMessages encI V limit q) s = PMF.pure (true, s) := by
+  rw [withMessages, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, hnone]
+  simp only [PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, List.take_succ_cons, List.take_zero,
+    ↓reduceIte, ProbOracleComp.runWith_simulate]
+  have hresp : (fun r => ProbOracleComp.runWith respond (queryMsg encI q (limit q) r)) =
+      fun (r : Unit × List Bool) (s' : State) => PMF.pure (answer q r.2, s') := by
+    funext r s'
+    simp only [queryMsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hsome,
+      PMF.pure_map, Prod.map, id_eq, List.take_of_length_le (hb r.2)]
+  rw [hresp, ProbOracleComp.runWith_pure_state]
+  let μ := OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+    (fun r : Unit × List Bool => PMF.pure (answer q r.2))) (V q)
+  have hwin : μ true = 1 := by
+    have hh := hc
+    simp only [acceptProb, Prover.stateless, Prover.run_eq_runWith,
+      ProbOracleComp.runWith_pure_state, PMF.map_comp, Function.comp_def] at hh
+    change (μ.map id) true = 1 at hh
+    simpa only [PMF.map_id] using hh
+  have hsupp := (PMF.apply_eq_one_iff μ true).1 hwin
+  apply Probability.PMF.map_eq_pure_iff.mpr
+  intro b hmem
+  have : b = true := (show b ∈ ({true} : Set Bool) from hsupp ▸ hmem)
+  simp [this]
+
 open Classical in
 /-- A line check run against the combined prover returns the truth value of the equation with
 certainty, while leaving the outer state untouched. -/
@@ -168,36 +328,43 @@ theorem combinedProver_withMessages (C : I → LayeredCircuit)
     (P : Complexity.Prover Unit) (q : LineEquation I) (s : P.State) :
     (combinedProver encI C answer P).run (withMessages encI V limit q) s =
       PMF.pure (decide (q.Correct C), s) := by
-  let P' := combinedProver encI C answer P
-  change P'.run _ s = _
-  rw [withMessages, Prover.run_bind, Prover.run_map, Prover.run_query]
-  simp only [StateT.run, P', combinedProver_request, Option.elim_none, PMF.pure_map, Prod.map,
-    id_eq, PMF.pure_bind, List.take_succ_cons, List.take_zero]
   by_cases h : q.Correct C
-  · simp only [h, decide_true, ↓reduceIte, Prover.run_eq_runWith, ProbOracleComp.runWith_simulate]
-    have hresp : (fun r => ProbOracleComp.runWith P'.respond (queryMsg encI q (limit q) r)) =
-        fun (r : Unit × List Bool) (s' : P.State) => PMF.pure (answer q r.2, s') := by
-      funext r s'
-      simp only [P', queryMsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        combinedProver_request, Option.elim_some, PMF.pure_map, Prod.map, id_eq,
-        List.take_of_length_le (hb q r.2)]
-    change ProbOracleComp.runWith
-      (fun r => ProbOracleComp.runWith P'.respond (queryMsg encI q (limit q) r)) (V q) s = _
-    rw [hresp, ProbOracleComp.runWith_pure_state]
-    let μ := OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-      (fun r : Unit × List Bool => PMF.pure (answer q r.2))) (V q)
-    have hwin : μ true = 1 := by
-      have hh := hc q h
-      simp only [acceptProb, Prover.stateless, Prover.run_eq_runWith,
-        ProbOracleComp.runWith_pure_state, PMF.map_comp, Function.comp_def] at hh
-      change (μ.map id) true = 1 at hh
-      simpa only [PMF.map_id] using hh
-    have hsupp := (PMF.apply_eq_one_iff μ true).1 hwin
-    apply Probability.PMF.map_eq_pure_iff.mpr
-    intro b hmem
-    have : b = true := (show b ∈ ({true} : Set Bool) from hsupp ▸ hmem)
-    simp [this]
-  · simp [h]
+  · simp only [h, decide_true, Prover.run_eq_runWith]
+    exact runWith_withMessages_of_respond (encI := encI) V answer limit
+      (combinedProver encI C answer P).respond q s (hb q) (hc q h)
+      (by simp [combinedProver, combinedProver_request, h])
+      (fun m s' => by simp [combinedProver, combinedProver_request])
+  · simp [withMessages, combinedProver, Prover.run_eq_runWith, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, combinedProver_request, h]
+
+open Classical in
+/-- Dispatching via `decodeRequestWord D` and any decider `check` for `LineEquation.Correct C`
+agrees with `combinedRespond` on every word. -/
+theorem combinedRespond_eq_decodeRequestWord {I : Type} {encI : I ↪ List Bool} (D : Decoder encI)
+    (C : I → LayeredCircuit) (check : LineEquation I → Bool)
+    (hcheck : ∀ q, check q = true ↔ q.Correct C)
+    (answer : LineEquation I → List Bool → List Bool) (P : Complexity.Prover Unit)
+    (word : List Bool) (s : P.State) :
+    combinedRespond encI C answer P ((), word) s =
+      match decodeRequestWord D word with
+      | some (q, msg) => PMF.pure (msg.elim [check q] (answer q), s)
+      | none => P.respond ((), word) s := by
+  cases h : decodeRequestWord D word with
+  | some p =>
+    rcases p with ⟨q, msg⟩
+    have hword : requestWord encI q msg = word :=
+      (decodeRequestWord_eq_some_iff D word (q, msg)).mp h
+    rw [← hword, combinedProver_request]
+    have hdec : decide (q.Correct C) = check q := Bool.eq_iff_iff.mpr (by
+      rw [decide_eq_true_iff, hcheck])
+    rw [hdec]
+  | none =>
+    unfold combinedRespond
+    refine Function.extend_apply' _ _ _ ?_
+    rintro ⟨a, ha⟩
+    have hsome := (decodeRequestWord_eq_some_iff D word a).mpr ha
+    rw [h] at hsome
+    cases hsome
 
 end LineEquation
 end Cslib.Interactive.GKR

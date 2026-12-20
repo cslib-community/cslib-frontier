@@ -7,9 +7,11 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Conical.SheraliAdams
+public import CslibFrontier.Computability.Communication.Conical.Tensor
 public import CslibFrontier.Computability.Communication.Conical.XORBoundary
+public import CslibFrontier.Foundations.BooleanAnalysis.Degree
+import CslibFrontier.Computability.Communication.Conical.SheraliAdams
+import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -67,27 +69,27 @@ theorem totalDegree_score_le (T : Fin M → Finset (Fin N)) (b : Fin M → Bool)
 -- Each small set of equations specifies one moment.
 private noncomputable def localLaw (T : Fin M → Finset (Fin N)) (b : Fin M → Bool)
     (d : ℕ) : ((Fin N → Bool) → ℝ) →ₗ[ℝ] ℝ :=
-  ∑ S with S.card ≤ 5 * d, chi ℝ S b • fourierCoeffₗ (boundary T S)
+  ∑ S with S.card ≤ 5 * d, chi ℝ S b • fourierCoeffₗ (parityBoundary T S)
 
 private theorem symmDiff_bound {S U : Finset (Fin M)}
-    (hS : #S ≤ 5 * d) (hU : #U ≤ 5 * d) : #(S ∆ U) ≤ 10 * d := by
-  exact (card_le_card symmDiff_subset_union).trans ((card_union_le S U).trans (by omega))
+    (hS : #S ≤ 5 * d) (hU : #U ≤ 5 * d) : #(S ∆ U) ≤ 10 * d :=
+  (card_symmDiff_le S U).trans (by omega)
 
 private theorem localLaw_moment (T : Fin M → Finset (Fin N)) (b : Fin M → Bool)
     (h : ∀ S : Finset (Fin M), 0 < S.card → S.card ≤ 10 * d →
-      S.card < 5 * (boundary T S).card)
+      S.card < 5 * (parityBoundary T S).card)
     {S : Finset (Fin M)} (hS : #S ≤ 5 * d) :
-    localLaw T b d (chi ℝ (boundary T S)) = chi ℝ S b := by
+    localLaw T b d (chi ℝ (parityBoundary T S)) = chi ℝ S b := by
   simp only [localLaw, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
     fourierCoeffₗ_apply, fourierCoeff_chi]
   rw [sum_eq_single_of_mem S (mem_filter.mpr ⟨mem_univ _, hS⟩)]
   · simp
   intro U hU hne
   have hdiff : 0 < #(S ∆ U) := card_pos.mpr (symmDiff_nonempty.mpr (Ne.symm hne))
-  have hn : boundary T S ≠ boundary T U := by
+  have hn : parityBoundary T S ≠ parityBoundary T U := by
     intro he
     have hsize := h _ hdiff (symmDiff_bound hS (mem_filter.mp hU).2)
-    rw [boundary_symmDiff, he, symmDiff_self] at hsize
+    rw [parityBoundary_symmDiff, he, symmDiff_self] at hsize
     simp at hsize
   simp [hn]
 
@@ -109,29 +111,29 @@ private theorem character_sum_nonneg (E : Finset (Finset (Fin M)))
 
 private theorem localLaw_subcube (T : Fin M → Finset (Fin N)) (b : Fin M → Bool)
     (h : ∀ S : Finset (Fin M), 0 < S.card → S.card ≤ 10 * d →
-      S.card < 5 * (boundary T S).card)
+      S.card < 5 * (parityBoundary T S).card)
     {τ : Fin N → Option Bool} (hτ : width τ < d) :
     0 ≤ localLaw T b d (subcube τ) := by
   let K := univ.filter (fun i => (τ i).isSome)
   let E := (univ.filter fun S : Finset (Fin M) => #S ≤ 5 * d).filter
-    (fun S => boundary T S ⊆ K)
+    (fun S => parityBoundary T S ⊆ K)
   have hc : ∀ S ∈ E, ∀ U ∈ E, S ∆ U ∈ E := by
     intro S hS U hU
     obtain ⟨hs, hb⟩ := mem_filter.mp hS
     obtain ⟨hu, he⟩ := mem_filter.mp hU
-    have hsub : boundary T (S ∆ U) ⊆ K := by
-      rw [boundary_symmDiff]
+    have hsub : parityBoundary T (S ∆ U) ⊆ K := by
+      rw [parityBoundary_symmDiff]
       exact symmDiff_subset_union.trans (union_subset hb he)
     refine mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, ?_⟩, hsub⟩
     rcases Nat.eq_zero_or_pos #(S ∆ U) with hzero | hpos
     · exact hzero.le.trans (Nat.zero_le _)
     have hsize := h _ hpos (symmDiff_bound (mem_filter.mp hs).2 (mem_filter.mp hu).2)
-    have hcard : (boundary T (S ∆ U)).card ≤ width τ := card_le_card hsub
+    have hcard : (parityBoundary T (S ∆ U)).card ≤ width τ := card_le_card hsub
     omega
   let z := fun i => (τ i).getD false
-  let f := fun S => chi ℝ S b * chi ℝ (boundary T S) z
+  let f := fun S => chi ℝ S b * chi ℝ (parityBoundary T S) z
   have hf (S U) : f (S ∆ U) = f S * f U := by
-    simp only [f, boundary_symmDiff, ← chi_mul_chi, mul_mul_mul_comm]
+    simp only [f, parityBoundary_symmDiff, ← chi_mul_chi, mul_mul_mul_comm]
   simp only [localLaw, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
     fourierCoeffₗ_apply, fourierCoeff_subcube, mul_ite, mul_zero, ← mul_div_assoc]
   rw [← sum_filter, ← sum_div]
@@ -143,17 +145,17 @@ no global assignment simultaneously satisfies them all. -/
 theorem exists_xor_functional [NeZero M] (T : Fin M → Finset (Fin N)) (b : Fin M → Bool)
     (hd : 0 < d)
     (h : ∀ S : Finset (Fin M), 0 < S.card → S.card ≤ 10 * d →
-      S.card < 5 * (boundary T S).card) :
+      S.card < 5 * (parityBoundary T S).card) :
     ∃ Λ : ((Fin N → Bool) → ℝ) →ₗ[ℝ] ℝ, Λ 1 = 1 ∧
       (∀ τ, width τ < d → 0 ≤ Λ (subcube τ)) ∧ Λ (score T b) = 1 := by
   have h1 : localLaw T b d 1 = 1 := by
     have hz := localLaw_moment T b h (S := ∅) (by simp)
     have hconst : chi ℝ (∅ : Finset (Fin N)) = 1 := by ext x; simp
-    rwa [boundary_empty, hconst, chi_empty] at hz
+    rwa [parityBoundary_empty, hconst, chi_empty] at hz
   refine ⟨localLaw T b d, h1, fun _ hτ => localLaw_subcube T b h hτ, ?_⟩
   have hi (i : Fin M) : localLaw T b d (1 + signVal (b i) • chi ℝ (T i)) = 2 := by
     have he := localLaw_moment T b h (S := {i}) (by rw [card_singleton]; omega)
-    rw [boundary_singleton, chi_singleton] at he
+    rw [parityBoundary_singleton, chi_singleton] at he
     rw [map_add, map_smul, h1, he, smul_eq_mul]
     cases b i <;> norm_num [signVal]
   rw [score_eq_sum, map_smul, map_sum]

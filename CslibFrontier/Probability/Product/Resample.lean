@@ -20,6 +20,7 @@ coordinates but one in coordinate-wise averaging arguments.
 
 ## Main results
 
+* `Cslib.Probability.PMF.pi_pure`: an independent product of point masses is a point mass.
 * `Cslib.Probability.PMF.pi_update_pure`: fixing a coordinate is overwriting it.
 * `Cslib.Probability.PMF.sum_pi_mul_update`: an average over a product equals the average with one
   coordinate redrawn independently.
@@ -27,6 +28,10 @@ coordinates but one in coordinate-wise averaging arguments.
   independent product draw equals binding over `pi (Function.update p i q)`.
 * `Cslib.Probability.PMF.pi_bind_update_coord`: applying a kernel to one coordinate
   replaces only that coordinate’s marginal.
+* `Cslib.Probability.PMF.bind_map_pi_eq_map_eval`: a fresh draw from coordinate `j`'s law may be
+  replaced by coordinate `j` of the product draw when the map ignores that coordinate.
+* `Cslib.Probability.PMF.bind_pi_const_update_swap`: single-point involutive swap between an i.i.d.
+  product table `pi (fun _ => d)` and an independent draw `v ← d`.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_entry`: exchanging a single `(i₀, j₀)` coordinate
   of a uniform two-dimensional table with an independent uniform draw when the continuation ignores
   updates at `(i₀, j₀)`.
@@ -35,6 +40,17 @@ coordinates but one in coordinate-wise averaging arguments.
 public section
 
 namespace Cslib.Probability.PMF
+
+/-- An independent product of point masses is the point mass at the tuple. -/
+theorem pi_pure {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Finite (α i)] (x : ∀ i, α i) :
+    pi (fun i => PMF.pure (x i)) = PMF.pure x := by
+  classical
+  ext y
+  simp only [pi_apply, PMF.pure_apply]
+  by_cases h : y = x
+  · simp [h]
+  · obtain ⟨i, hi⟩ : ∃ i, y i ≠ x i := by simpa [funext_iff] using h
+    simpa [h] using Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] {α : ι → Type*}
 
@@ -95,6 +111,45 @@ theorem pi_bind_update_coord [∀ i, Finite (α i)] (p : ∀ j, PMF (α j)) (i :
   rw [pi_update_pure, PMF.bind_map]
   simp only [Function.comp_def, ← PMF.bind_pure_comp, Function.update_idem]
   rw [PMF.bind_comm (pi p) (K v)]
+
+omit [DecidableEq ι] in
+/-- **Resampling an ignored coordinate.** If `g v y` does not depend on coordinate `j` of `y`, then
+feeding `g` a fresh draw `v` from `p j` and an independent product draw `y` is the same as feeding
+it coordinate `j` of `y` itself. -/
+theorem bind_map_pi_eq_map_eval [∀ i, Finite (α i)] {γ : Type*} (p : ∀ i, PMF (α i)) (j : ι)
+    (g : α j → (∀ i, α i) → γ)
+    (hg : ∀ v y₁ y₂, (∀ i, i ≠ j → y₁ i = y₂ i) → g v y₁ = g v y₂) :
+    (p j).bind (fun v => (pi p).map (g v)) = (pi p).map fun y => g (y j) y := by
+  classical
+  have hfn (v : α j) (rest : ∀ i, α i) :
+      g v rest = g ((Function.update rest j v) j) (Function.update rest j v) := by
+    rw [Function.update_self]
+    exact hg v rest _ fun i hi => (Function.update_of_ne hi v rest).symm
+  have hbind := bind_pi_function_update p j (p j) fun z => PMF.pure (g (z j) z)
+  rw [Function.update_eq_self] at hbind
+  simpa [PMF.map, Function.comp_def, hfn] using hbind
+
+/-- Single-point involutive swap between an i.i.d. product table `f ← pi (fun _ => d)` and an
+independent draw `v ← d`: swapping `f x₀` with `v` preserves the joint law. -/
+theorem bind_pi_const_update_swap {α γ : Type*} [Finite α]
+    (d : PMF α) (x₀ : ι) (F : (ι → α) → α → PMF γ) :
+    (pi (fun _ : ι => d)).bind (fun f => d.bind fun v => F f v) =
+      (pi (fun _ : ι => d)).bind fun f => d.bind fun v =>
+        F (Function.update f x₀ v) (f x₀) := by
+  have step (G : α → (ι → α) → PMF γ) :
+      (pi (fun _ : ι => d)).bind (fun f => G (f x₀) f) =
+        d.bind fun w => (pi (fun _ : ι => d)).bind fun f => G w (Function.update f x₀ w) := by
+    rw [← bind_pi_update (fun _ : ι => d) x₀ G]
+    congr 1 with w : 1
+    rw [pi_update_pure, PMF.bind_map]
+    rfl
+  rw [step (fun w f => d.bind fun v => F f v),
+    step (fun w f => d.bind fun v => F (Function.update f x₀ v) w)]
+  conv_lhs => enter [2, w]; rw [PMF.bind_comm]
+  rw [PMF.bind_comm]
+  refine congrArg d.bind (funext fun v => ?_)
+  conv_rhs => enter [2, f]; simp only [Function.update_idem]
+  exact PMF.bind_comm _ _ _
 
 /-- Exchanging a single `(i₀, j₀)` coordinate of a uniform table `ι → κ → α` with an independent
 uniform draw `a : α` when the continuation ignores updates at `(i₀, j₀)`. -/

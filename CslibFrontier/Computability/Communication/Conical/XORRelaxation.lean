@@ -7,9 +7,9 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Conical.Replication
 public import CslibFrontier.Computability.Communication.Conical.XORLocal
-import Mathlib.Logic.Equiv.Fin.Basic
+public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
+import CslibFrontier.Computability.Communication.Conical.Replication
 
 /-!
 # Linear programming relaxations for Max 3-XOR

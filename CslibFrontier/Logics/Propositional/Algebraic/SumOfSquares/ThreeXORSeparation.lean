@@ -16,8 +16,11 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Logics.Propositional.CNF.XorCNF
+import CslibFrontier.Foundations.Data.BitString.Parity.Boundary
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
@@ -628,32 +631,12 @@ theorem exists_unsat_rhs_of_lt {m n : ℕ} (hmn : n < m) (H : Fin m → Finset (
 
 /-! ### 4. Width lower bound and linear `±1` `SOS` & `0/1` `SOS.Psatz` degree lower bounds -/
 
-private def xorVars {m n : ℕ} (H : Fin m → Finset (Fin n)) (S : Finset (Fin m)) : Finset (Fin n) :=
-  Finset.univ.filter fun v => parityOn S (fun e => decide (v ∈ H e)) = true
-
-private lemma xorVars_empty {m n : ℕ} (H : Fin m → Finset (Fin n)) : xorVars H ∅ = ∅ := by
-  ext v; simp only [xorVars, mem_filter, mem_univ, true_and, parityOn_empty, Bool.false_eq_true,
-    notMem_empty]
-
-private lemma xorVars_singleton {m n : ℕ} (H : Fin m → Finset (Fin n)) (e : Fin m) :
-    xorVars H {e} = H e := by
-  ext v
-  simp only [xorVars, mem_filter, mem_univ, true_and, parityOn_singleton, decide_eq_true_eq]
-
-private lemma xorVars_symmDiff {m n : ℕ} (H : Fin m → Finset (Fin n)) (S₁ S₂ : Finset (Fin m)) :
-    xorVars H (S₁ ∆ S₂) = xorVars H S₁ ∆ xorVars H S₂ := by
-  ext v
-  simp only [xorVars, mem_symmDiff, mem_filter, mem_univ, true_and, parityOn_symmDiff]
-  cases parityOn S₁ (fun e => decide (v ∈ H e)) <;>
-    cases parityOn S₂ (fun e => decide (v ∈ H e)) <;> decide
-
-private lemma uniqueBoundary_subset_xorVars {m n : ℕ} (H : Fin m → Finset (Fin n))
+private lemma uniqueBoundary_subset_parityBoundary {m n : ℕ} (H : Fin m → Finset (Fin n))
     (S : Finset (Fin m)) :
-    uniqueBoundary H S ⊆ xorVars H S := by
+    uniqueBoundary H S ⊆ parityBoundary H S := by
   intro v hv
   have h1 : #{e ∈ S | v ∈ H e} = 1 := (mem_filter.1 hv).2
-  simp only [xorVars, mem_filter, mem_univ, true_and, parityOn, decide_eq_true_eq]
-  rw [h1]
+  rw [mem_parityBoundary, h1]
 
 /-- **Width lower bound from boundary expansion**: if `H` is an `(r, 1/2)` unique-boundary expander
 with `1 ≤ r` and `4 * d ≤ r`, then width-`d` parity derivations from `xorParitySystem H b` never
@@ -662,29 +645,29 @@ theorem not_derives_xorParitySystem_empty_true {m n r d : ℕ} {H : Fin m → Fi
     (hExp : IsBoundaryExpander H r) (hr : 1 ≤ r) (hd : 4 * d ≤ r) (b : Fin m → Bool) :
     ¬ (xorParitySystem H b).Derives d ∅ true := by
   have hinv : ∀ {T : Finset (Fin n)} {c : Bool}, (xorParitySystem H b).Derives d T c →
-      ∃ S : Finset (Fin m), xorVars H S = T ∧ parityOn S b = c ∧ #S ≤ 2 * d := by
+      ∃ S : Finset (Fin m), parityBoundary H S = T ∧ parityOn S b = c ∧ #S ≤ 2 * d := by
     intro T c h
     induction h with
     | empty =>
-      exact ⟨∅, xorVars_empty H, parityOn_empty b, by simp only [card_empty, Nat.zero_le]⟩
+      exact ⟨∅, parityBoundary_empty H, parityOn_empty b, by simp only [card_empty, Nat.zero_le]⟩
     | mem he hT =>
       obtain ⟨e, hEq⟩ := List.mem_ofFn.1 he
       obtain ⟨rfl, rfl⟩ := ParityEquation.mk.inj hEq
-      refine ⟨{e}, xorVars_singleton H e, parityOn_singleton e b, ?_⟩
+      refine ⟨{e}, parityBoundary_singleton H e, parityOn_singleton e b, ?_⟩
       have h1 := hExp {e} (by rw [card_singleton]) (by rw [card_singleton]; exact hr)
-      have hsub := Finset.card_le_card (uniqueBoundary_subset_xorVars H {e})
-      rw [xorVars_singleton] at hsub
+      have hsub := Finset.card_le_card (uniqueBoundary_subset_parityBoundary H {e})
+      rw [parityBoundary_singleton] at hsub
       omega
     | symmDiff _ _ hST ih₁ ih₂ =>
       obtain ⟨S₁, rfl, rfl, h₁⟩ := ih₁
       obtain ⟨S₂, rfl, rfl, h₂⟩ := ih₂
-      refine ⟨S₁ ∆ S₂, xorVars_symmDiff H S₁ S₂, parityOn_symmDiff S₁ S₂ b, ?_⟩
+      refine ⟨S₁ ∆ S₂, parityBoundary_symmDiff H S₁ S₂, parityOn_symmDiff S₁ S₂ b, ?_⟩
       have hle_r : #(S₁ ∆ S₂) ≤ r := (card_symmDiff_le S₁ S₂).trans (by omega)
       rcases Nat.eq_zero_or_pos #(S₁ ∆ S₂) with h0 | hpos
       · omega
       · have hex := hExp (S₁ ∆ S₂) hpos hle_r
-        have hsub := Finset.card_le_card (uniqueBoundary_subset_xorVars H (S₁ ∆ S₂))
-        rw [xorVars_symmDiff] at hsub
+        have hsub := Finset.card_le_card (uniqueBoundary_subset_parityBoundary H (S₁ ∆ S₂))
+        rw [parityBoundary_symmDiff] at hsub
         omega
   intro hder
   obtain ⟨S, hvars, hpar, hcard⟩ := hinv hder
@@ -692,7 +675,7 @@ theorem not_derives_xorParitySystem_empty_true {m n r d : ℕ} {H : Fin m → Fi
   · rw [Finset.card_eq_zero.1 h0, parityOn_empty] at hpar
     exact Bool.false_ne_true hpar
   · have hex := hExp S hpos (by omega)
-    have hsub := Finset.card_le_card (uniqueBoundary_subset_xorVars H S)
+    have hsub := Finset.card_le_card (uniqueBoundary_subset_parityBoundary H S)
     rw [hvars, card_empty] at hsub
     omega
 
@@ -740,22 +723,21 @@ private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Fins
           (Finsupp.single v₀ 1) ≠ 0 := by
       rw [Clause.toPoly_toIneq, AddMonoidAlgebra.coeff_sub_apply, coeff_one]
       have h0 : Finsupp.single v₀ 1 ≠ (0 : Fin n →₀ ℕ) := Finsupp.single_ne_zero.2 one_ne_zero
-      rw [ite_eq_right h0.symm, sub_zero, coeff_sum]
+      rw [ite_eq_right h0, sub_zero, coeff_sum]
       have hmem_fin : (v₀, !y v₀) ∈ (Clause.exclude (H e) y).toFinset :=
         List.mem_toFinset.2 (Clause.mem_exclude.2 ⟨hv₀, rfl⟩)
       rw [Finset.sum_eq_single (v₀, !y v₀)]
       · cases hy : y v₀ <;> simp only [Bool.not_false, Bool.not_true, Bool.cond_true,
           Bool.cond_false, coeff_X, AddMonoidAlgebra.coeff_sub_apply, coeff_one,
-              ite_eq_right h0.symm, ↓reduceIte,
-          zero_sub, ne_eq, one_ne_zero, neg_eq_zero, not_false_eq_true]
+          ite_eq_right h0, ↓reduceIte, zero_sub, ne_eq, one_ne_zero, neg_eq_zero,
+          not_false_eq_true]
       · intro l hl hne
         have hl' := Clause.mem_exclude.1 (List.mem_toFinset.1 hl)
         have hvne : l.1 ≠ v₀ := fun hv => hne (Prod.ext hv (hl'.2.trans (by rw [hv])))
         have hsing : Finsupp.single l.1 1 ≠ Finsupp.single v₀ 1 := fun hs =>
           hvne ((Finsupp.single_left_inj one_ne_zero).1 hs)
         cases l.2 <;> simp only [Bool.cond_false, Bool.cond_true, AddMonoidAlgebra.coeff_sub_apply,
-            coeff_one, coeff_X,
-          ite_eq_right h0.symm, ite_eq_right hsing, sub_zero]
+          coeff_one, coeff_X, ite_eq_right h0, ite_eq_right hsing.symm, sub_zero]
       · intro hnot; exact absurd hmem_fin hnot
     have hdeg := le_totalDegree (mem_support_iff.2 hcoeff)
     simpa only [Finsupp.sum_single_index] using hdeg
@@ -1123,13 +1105,6 @@ theorem exists_ns_refutation_xorCNF_of_charP_two {m n : ℕ} {R : Type*} [CommRi
       NS.degree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 3 := by
   classical
   let S₁ : Finset (Fin m) := Finset.univ.filter fun e => s e = 1
-  have hs_eq_one (e : Fin m) : s e = if e ∈ S₁ then 1 else 0 := by
-    simp only [S₁, mem_filter, mem_univ, true_and]
-    by_cases h1 : s e = 1
-    · rw [ite_eq_left h1, h1]
-    · rw [ite_eq_right h1]
-      have hz2 : ∀ z : ZMod 2, z ≠ 1 → z = 0 := by decide
-      exact hz2 (s e) h1
   let idxSet : Finset (Σ _ : Fin m, Finset (Fin n)) := S₁.sigma fun e =>
     {A ∈ (H e).powerset | parityOn (H e) (fun i => decide (i ∈ A)) ≠ b e}
   let polyOf (p : Σ _ : Fin m, Finset (Fin n)) : MvPolynomial (Fin n) R :=
@@ -1149,15 +1124,8 @@ theorem exists_ns_refutation_xorCNF_of_charP_two {m n : ℕ} {R : Type*} [CommRi
         (hz_sum : ∑ e : Fin m, (if P e then s e else 0) = z) :
         (#{e ∈ S₁ | P e} : MvPolynomial (Fin n) R) = (z.val : MvPolynomial (Fin n) R) := by
       have hz : (#{e ∈ S₁ | P e} : ZMod 2) = z := by
-        rw [← hz_sum]
-        calc (#{e ∈ S₁ | P e} : ZMod 2)
-            = ∑ e ∈ S₁, if P e then (1 : ZMod 2) else 0 := by rw [Finset.sum_boole]
-          _ = ∑ e : Fin m, if e ∈ S₁ then (if P e then (1 : ZMod 2) else 0) else 0 := by
-              rw [Finset.sum_ite_mem, Finset.univ_inter]
-          _ = ∑ e : Fin m, if P e then s e else 0 := by
-              refine Finset.sum_congr rfl fun e _ => ?_
-              rw [hs_eq_one e]
-              by_cases he : e ∈ S₁ <;> by_cases hP : P e <;> simp only [he, hP, ↓reduceIte]
+        rw [← hz_sum, ← Finset.sum_filter, Cslib.ForMathlib.sum_zmodTwo_eq_card_filter]
+        simp only [S₁, Finset.filter_filter, Cslib.ForMathlib.ZMod.ne_zero_iff_eq_one, and_comm]
       have hmod : #{e ∈ S₁ | P e} % 2 = z.val := by
         simpa only [ZMod.val_natCast] using congrArg ZMod.val hz
       rw [CharP.cast_eq_mod (R := MvPolynomial (Fin n) R) (p := 2), hmod]

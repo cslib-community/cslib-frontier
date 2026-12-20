@@ -7,8 +7,9 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Conical.Basic
+public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!

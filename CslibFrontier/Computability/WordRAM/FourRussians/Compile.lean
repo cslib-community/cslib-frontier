@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import CslibFrontier.Computability.WordRAM.FourRussians.Table
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+public import CslibFrontier.Computability.WordRAM.StoreFree
 import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.Realization.Backend
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.RegisterCopy
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -24,7 +24,7 @@ import CslibFrontier.Computability.WordRAM.Width
 Provides computable (`LookupEmitter.wordAligned`) and existential
 (`StorageBackend.exists_lookupEmitter`) lookup-emitter witnesses for `extendBitOps`-extended bases
 (`CslibFrontier/Computability/WordRAM/FourRussians/Defs.lean`), together with unshifted and
-relocated lowering (`compileCode`, `compileCodeReloc`, `compileRCodeReloc`).
+relocated lowering (`compileCode`, `compileCodeReloc`).
 
 ## Main definitions
 
@@ -38,8 +38,7 @@ relocated lowering (`compileCode`, `compileCodeReloc`, `compileRCodeReloc`).
   `Cslib.WordRAM.FourRussians.LookupEmitter.wordAligned`: lookup code emitter interface and
   word-aligned backend witness.
 * `Cslib.WordRAM.FourRussians.compileCode`, `Cslib.WordRAM.FourRussians.compileCodeReloc`,
-  `Cslib.WordRAM.FourRussians.compileRCodeReloc`, `Cslib.WordRAM.FourRussians.relocEmb`,
-  `Cslib.WordRAM.FourRussians.relocEmbR`: unshifted and relocated lowering compilers and embeddings.
+  `Cslib.WordRAM.FourRussians.relocEmb`: unshifted and relocated lowering compilers and embedding.
 
 ## Main results
 
@@ -51,11 +50,8 @@ relocated lowering (`compileCode`, `compileCodeReloc`, `compileRCodeReloc`).
 * `Cslib.WordRAM.FourRussians.compileCodeReloc_execBounded`,
   `Cslib.WordRAM.FourRussians.compileCodeReloc_execRandBounded`: deterministic and randomized
   relocated compilation without table write-avoidance obligations.
-* `Cslib.WordRAM.FourRussians.compileRCodeReloc_demonicExec`,
-  `Cslib.WordRAM.FourRussians.compileRCodeReloc_execRCodeDist`: resizable relocated compilation.
-* `Cslib.WordRAM.FourRussians.relocEmb_regs_natAdd`,
-  `Cslib.WordRAM.FourRussians.relocEmbR_regs_natAdd`: public `Fin.natAdd` register characterizations
-  for `relocEmb` and `relocEmbR`.
+* `Cslib.WordRAM.FourRussians.relocEmb_regs_natAdd`: public `Fin.natAdd` register characterization
+  for `relocEmb`.
 -/
 
 public section
@@ -63,7 +59,6 @@ public section
 namespace Cslib.WordRAM.FourRussians
 
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open Cslib.WordRAM.Realization
 open Cslib.DataStructure
 open Cslib.Probability
@@ -72,16 +67,27 @@ open scoped ENNReal
 /-! ## §1. `prefixIndex` -/
 
 /-- Prefix-sentinel index `2 ^ k + x` mapping `(k, x)` for `x < 2 ^ k` into `[1, 2 ^ (k + 1))`. -/
-@[expose] def prefixIndex (k x : ℕ) : ℕ := 2 ^ k + x
+@[expose, scoped grind =] def prefixIndex (k x : ℕ) : ℕ := 2 ^ k + x
+
+/-- Every prefix-sentinel index is at least `1`. -/
+theorem one_le_prefixIndex (k x : ℕ) : 1 ≤ prefixIndex k x :=
+  Nat.one_le_two_pow.trans (Nat.le_add_right _ _)
+
+scoped grind_pattern one_le_prefixIndex => prefixIndex k x
+
+/-- For `x < 2 ^ k`, `prefixIndex k x` lies strictly below `2 ^ (k + 1)`. -/
+theorem prefixIndex_lt_two_pow_succ {k x : ℕ} (hx : x < 2 ^ k) :
+    prefixIndex k x < 2 ^ (k + 1) := by
+  rw [prefixIndex, pow_succ']
+  omega
+
+scoped grind_pattern prefixIndex_lt_two_pow_succ => prefixIndex k x
 
 /-- For `k ≤ kMax` and `x < 2 ^ k`, `prefixIndex k x` lies strictly below `2 ^ (kMax + 1)`. -/
 theorem prefixIndex_lt {k x kMax : ℕ} (hk : k ≤ kMax) (hx : x < 2 ^ k) :
-    prefixIndex k x < 2 ^ (kMax + 1) := by
-  have h1 : prefixIndex k x < 2 ^ (k + 1) := by
-    unfold prefixIndex
-    rw [pow_succ']
-    omega
-  exact h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.add_le_add_right hk 1))
+    prefixIndex k x < 2 ^ (kMax + 1) :=
+  (prefixIndex_lt_two_pow_succ hx).trans_le
+    (Nat.pow_le_pow_right two_pos (Nat.add_le_add_right hk 1))
 
 /-! ## §2. `TableBank`, `LookupEmitter`, & Word-Aligned Backend -/
 
@@ -120,19 +126,13 @@ structure TableBank (S : StorageBackend) (q : ℕ) where
       ⟨u.val % 4, Nat.mod_lt _ (by omega)⟩)
     (fun _ => B.tableEnd)
 
+/-- `TableBank.env` stores the `j`-th layout word of sub-table `i` at index `4 * i + j`. -/
 theorem TableBank.env_layout {S : StorageBackend} {q : ℕ} (B : TableBank S q)
     (i : Fin q) (j : Fin 4) :
     B.env (Fin.castAdd 1 ⟨4 * i.val + j.val, by omega⟩) =
       tableLayoutWords (B.layouts i) j := by
-  have hi := i.isLt
-  have hj := j.isLt
-  have hdiv : (4 * i.val + j.val) / 4 = i.val := by omega
-  have hmod : (4 * i.val + j.val) % 4 = j.val := by omega
   simp only [TableBank.env, Fin.addCases_left]
-  rw [show (⟨(4 * i.val + j.val) / 4, Nat.div_lt_of_lt_mul (by omega)⟩ : Fin q) = i from
-      Fin.ext hdiv,
-    show (⟨(4 * i.val + j.val) % 4, Nat.mod_lt _ (by omega)⟩ : Fin 4) = j from
-      Fin.ext hmod]
+  grind
 
 @[simp] theorem TableBank.env_end {S : StorageBackend} {q : ℕ} (B : TableBank S q) :
     B.env (Fin.natAdd (4 * q) 0) = B.tableEnd := by
@@ -202,31 +202,21 @@ private theorem prefixIndexCode_execBounded {r w L k : ℕ} (rx rk dst : Fin r) 
     ExecBounded w L (prefixIndexCode rx rk dst) d (d.set dst (prefixIndex k x.val)) 3 := by
   have h1f : Fits w (1 : ℕ) := Nat.one_lt_two_pow_iff.mpr (by omega)
   have h2k : Fits w (2 ^ k) := Nat.pow_lt_pow_right (by omega) (by omega)
-  have hpfx_lt : prefixIndex k x.val < 2 ^ (k + 1) := by
-    unfold prefixIndex
-    rw [pow_succ']
-    omega
-  have hpfx : Fits w (prefixIndex k x.val) := hpfx_lt.trans (Nat.pow_lt_pow_right (by omega) hk1)
+  have hpfx : Fits w (prefixIndex k x.val) :=
+    (prefixIndex_lt_two_pow_succ x.isLt).trans (Nat.pow_lt_pow_right (by omega) hk1)
   have hshl : (1 <<< k) = 2 ^ k := by simp [Nat.shiftLeft_eq]
-  have h1 : ExecBounded (B := .standard) w L (.op (.const dst 1)) d (d.set dst 1) 1 :=
-    .const h1f
+  have h1 : ExecBounded (B := .standard) w L (.op (.const dst 1)) d (d.set dst 1) 1 := .const h1f
   have h2 : ExecBounded (B := .standard) w L (.op (Op.bin .shiftLeft dst dst rk)) (d.set dst 1)
-      ((d.set dst 1).set dst (2 ^ k)) 1 := by
-    have hrk' : (d.set dst 1).regs rk = k := by simp [Data.set, hdk.symm, hrk]
-    simpa only [BinOp.eval, hrk', Data.set_regs, Function.update_self, hshl] using
-      ExecBounded.bin (w := w) (L := L) (f := .shiftLeft) (d := dst)
-        (i := dst) (j := rk) (x := d.set dst 1)
-        (by simpa only [BinOp.eval, hrk', Data.set_regs, Function.update_self, hshl] using h2k)
-  rw [Data.set_set] at h2
+      (d.set dst (2 ^ k)) 1 := by
+    have hbin := ExecBounded.bin (w := w) (L := L) (f := .shiftLeft) (d := dst) (i := dst)
+      (j := rk) (x := d.set dst 1) (by simp [BinOp.eval, Data.set, hdk.symm, hrk, hshl, h2k])
+    simpa [BinOp.eval, Data.set, hdk.symm, hrk, hshl] using hbin
   have h3 : ExecBounded (B := .standard) w L (.op (Op.bin .add dst dst rx))
-      (d.set dst (2 ^ k)) ((d.set dst (2 ^ k)).set dst (prefixIndex k x.val)) 1 := by
-    have hrx' : (d.set dst (2 ^ k)).regs rx = x.val := by simp [Data.set, hdx.symm, hrx]
-    simpa only [BinOp.eval, hrx', Data.set_regs, Function.update_self, prefixIndex] using
-      ExecBounded.bin (w := w) (L := L) (f := .add) (d := dst) (i := dst) (j := rx)
-        (x := d.set dst (2 ^ k))
-        (by simpa only [BinOp.eval, hrx', Data.set_regs, Function.update_self, prefixIndex]
-          using hpfx)
-  rw [Data.set_set] at h3
+      (d.set dst (2 ^ k)) (d.set dst (prefixIndex k x.val)) 1 := by
+    have hbin := ExecBounded.bin (w := w) (L := L) (f := .add) (d := dst) (i := dst) (j := rx)
+      (x := d.set dst (2 ^ k))
+      (by simpa [BinOp.eval, Data.set, hdx.symm, hrx, prefixIndex] using hpfx)
+    simpa [BinOp.eval, Data.set, hdx.symm, hrx, prefixIndex] using hbin
   exact h1.seq (h2.seq h3)
 
 end Cslib.WordRAM.FourRussians
@@ -309,7 +299,7 @@ def StorageBackend.wordAligned : StorageBackend where
 /-- `TableLayout.Ok` specialized to `StorageBackend.wordAligned`. -/
 @[simp] theorem StorageBackend.wordAligned_ok (L : TableLayout) (fr : ℕ) :
     L.Ok StorageBackend.wordAligned.toStorageOps fr ↔
-      0 < L.wordWidth ∧ L.entryBits ≤ L.wordWidth ∧ L.base + L.numEntries ≤ fr := by rfl
+      0 < L.wordWidth ∧ L.entryBits ≤ L.wordWidth ∧ L.base + L.numEntries ≤ fr := Iff.rfl
 
 /-- Every `StorageBackend.wordAligned` write issues at least one memory query. -/
 theorem StorageBackend.wordAligned_one_le_writeMem (x : (TableLayout × ℕ) × ℕ) (s : Memory.State) :
@@ -324,9 +314,11 @@ end Cslib.WordRAM.FourRussians
 
 public section
 namespace Cslib.WordRAM.FourRussians
-open Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.WordRAM.Realization
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.Probability
 open scoped ENNReal
+
+attribute [local grind =] Data.set_regs_self Data.set_regs_of_ne
 
 private theorem wordAligned_execBounded {r w : ℕ} (lay : Fin 4 → Fin r)
     (fr rk rx dst : Fin r) (scr : Fin 1 → Fin r) (L : TableLayout) (kMax k : ℕ)
@@ -394,14 +386,16 @@ def LookupEmitter.wordAligned : LookupEmitter StorageBackend.wordAligned where
       hk hrk hrx
 
 /-- `LookupEmitter.wordAligned` uses one scratch register. -/
-@[simp] theorem LookupEmitter.wordAligned_nScr : LookupEmitter.wordAligned.nScr = 1 := by
-  unfold LookupEmitter.wordAligned
-  rfl
+@[simp] theorem LookupEmitter.wordAligned_nScr : LookupEmitter.wordAligned.nScr = 1 := by rfl
 
 /-- `LookupEmitter.wordAligned` executes in at most `5` steps. -/
-@[simp] theorem LookupEmitter.wordAligned_cost : LookupEmitter.wordAligned.cost = 5 := by
-  unfold LookupEmitter.wordAligned
-  rfl
+@[simp] theorem LookupEmitter.wordAligned_cost : LookupEmitter.wordAligned.cost = 5 := by rfl
+
+/-- Code emitted by `LookupEmitter.wordAligned` contains no `Op.store`. -/
+theorem LookupEmitter.wordAligned_storeFree {r : ℕ} (lay : Fin 4 → Fin r)
+    (fr rk rx dst : Fin r) (scr : Fin LookupEmitter.wordAligned.nScr → Fin r) :
+    (LookupEmitter.wordAligned.emit lay fr rk rx dst scr).StoreFree :=
+  ⟨⟨trivial, trivial, trivial⟩, trivial, trivial⟩
 
 private theorem emitter_cases_inj {n r : ℕ} {fr : Fin r} {scr : Fin n → Fin r}
     (hscr : Function.Injective scr) (hfr : ∀ j, scr j ≠ fr) :
@@ -647,30 +641,17 @@ private theorem compileAluLookup_post_eq {r nPre nExtra nScr : ℕ}
         mem := tabMem } : Data (r + (nPre + nExtra))).regs reg) :
     let scr' : Fin nExtra → ℕ := fun k => z.regs (Fin.natAdd r (Fin.natAdd nPre k))
     z = { embedData (Fin.append env scr') (x.set d val) with mem := tabMem } := by
-  let lift : Fin r → Fin (r + (nPre + nExtra)) := Fin.castAdd (nPre + nExtra)
-  have hscr_lt : ∀ j a, scr j ≠ lift a := fun j a h => by
-    have := hscr_ge j
-    have ha := a.isLt
-    have hv := congrArg Fin.val h
-    simp [lift] at hv
-    omega
-  have hscr_pre : ∀ j u, scr j ≠ Fin.natAdd r (Fin.castAdd nExtra u) := fun j u h => by
-    have := hscr_ge j
-    have hu := u.isLt
-    have hv := congrArg Fin.val h
-    simp at hv
-    omega
   refine Data.ext (funext fun u => ?_) hzm
   refine Fin.addCases (fun a => ?_) (Fin.addCases (fun u => ?_) (fun k => ?_)) u
-  · by_cases had : a = d
+  · have hne : ∀ j, scr j ≠ Fin.castAdd (nPre + nExtra) a := fun j => by grind
+    by_cases had : a = d
     · subst had
-      simpa [embedData, Data.set, lift] using hzd
-    · have hne1 : lift a ≠ lift d := (Fin.castAdd_injective _ _).ne had
-      simpa [embedData, Data.set, had, lift] using hzpres (lift a) hne1 (fun j => hscr_lt j a)
-  · have hne1 : Fin.natAdd r (Fin.castAdd nExtra u) ≠ lift d := (Fin.castAdd_ne_natAdd d _).symm
-    simpa [embedData, Fin.append_right, Fin.append_left] using hzpres _ hne1 (fun j => hscr_pre j u)
-  · dsimp only [embedData]
-    rw [Fin.append_right, Fin.append_right]
+      grind
+    · have := hzpres (Fin.castAdd (nPre + nExtra) a) (by grind) hne
+      grind
+  · have := hzpres (Fin.natAdd r (Fin.castAdd nExtra u)) (by grind) (fun j => by grind)
+    simpa [embedData, Fin.append_right, Fin.append_left] using this
+  · simp [embedData, Fin.append_right]
 
 private theorem compileAluLookup_execBounded {S : StorageBackend} (E : LookupEmitter S)
     {q r w nExtra nPre : ℕ} (bank : TableBank S q)
@@ -703,63 +684,34 @@ private theorem compileAluLookup_execBounded {S : StorageBackend} (E : LookupEmi
     ExecBounded w bank.tableEnd (.seq (E.emit lay fr (lift a0) (lift a1) (lift d) scr)
       (clearScratchCode r nPre nExtra)) x' y' (E.cost + nExtra) := by
   intro lift lay fr scr a0 a1 x' y'
-  dsimp only [Op.eval, extendBitOps, Basis.interp, Bind.bind, Option.bind] at he
-  split_ifs at he with hcond
-  dsimp only [Data.put] at he
-  split_ifs at he
-  obtain rfl := Option.some.inj he
+  obtain ⟨val, hval, hput⟩ := Option.bind_eq_some_iff.mp he
+  obtain ⟨hcap_all, hxlt, rfl⟩ := extendBitOps_interp_inr_eq_some.mp hval
+  obtain ⟨_, rfl⟩ := Data.put_eq_some.mp hput
   obtain ⟨cap, hcap_eq, hcap_le⟩ := hcaps i
-  have hk_le : x.regs a0 ≤ bank.caps i := by
-    have ha := hcond.1
-    rw [hcap_eq] at ha
-    exact (decide_eq_true_eq.mp ha).trans hcap_le
-  have hdis : ∀ j, scr j ≠ fr ∧ scr j ≠ lift a0 ∧ scr j ≠ lift a1 ∧
-      scr j ≠ lift d ∧ ∀ u, scr j ≠ lay u := fun j =>
-    ⟨((Fin.natAdd_injective _ _).ne (Fin.castAdd_ne_natAdd _ _)).symm,
-     (Fin.castAdd_ne_natAdd _ _).symm, (Fin.castAdd_ne_natAdd _ _).symm,
-     (Fin.castAdd_ne_natAdd _ _).symm,
-     fun _ => ((Fin.natAdd_injective _ _).ne (Fin.castAdd_ne_natAdd _ _)).symm⟩
-  have hscr_inj : Function.Injective scr := fun a b h =>
-    Fin.ext (by
-      have hv := congrArg Fin.val h
-      simp only [scr, Fin.val_natAdd] at hv
-      omega)
+  have hk_le : x.regs a0 ≤ bank.caps i := (hcap_all cap hcap_eq).trans hcap_le
   have hfr_eq : x'.regs fr = bank.tableEnd := by
-    dsimp only [x', embedData, fr]
-    rw [Fin.append_right, Fin.append_left]
-    exact henv_fr
+    simp only [x', fr, embedData_regs_natAdd, Fin.append_left, henv_fr]
   have hextra_bd : ∀ j : Fin (nPre + nExtra), Fits w (Fin.append env (fun _ => 0) j) :=
     Fin.addCases (fun u => by simpa [Fin.append_left] using henv_bd u)
       (fun _ => by simp [Fin.append_right])
-  have hx'_bd : x'.Bounded w := ⟨(embedData_bounded hextra_bd hx).1, htab_bd⟩
   obtain ⟨hw, hlok, hnum, hcapw⟩ := hok.2 i
   obtain ⟨z, hz, hzm, hzd, hzpres⟩ := E.execBounded lay fr (lift a0) (lift a1) (lift d)
-    scr (bank.layouts i) (bank.caps i) (x.regs a0) ⟨x.regs a1, hcond.2⟩ x' hscr_inj
-    hdis hx'_bd
+    scr (bank.layouts i) (bank.caps i) (x.regs a0) ⟨x.regs a1, hxlt⟩ x'
+    (fun a b h => Fin.ext (by grind))
+    (fun j => ⟨by grind, by grind, by grind, by grind, fun _ => by grind⟩)
+    ⟨(embedData_bounded hextra_bd hx).1, htab_bd⟩
     (funext fun u => by
-      dsimp only [Function.comp_def, x', embedData, lay]
-      rw [Fin.append_right, Fin.append_left]
-      exact henv_lay i u)
-    hw (hfr_eq ▸ hlok) hnum hcapw hk_le
-      (by simp [x', lift])
-      (by simp [x', lift])
-  let val := ops i (x.regs a0) ⟨x.regs a1, hcond.2⟩
-  have hval_eq : z.regs (lift d) = val := by
+      simp only [x', lay, Function.comp_apply, embedData_regs_natAdd, Fin.append_left, henv_lay])
+    hw (hfr_eq ▸ hlok) hnum hcapw hk_le (by simp [x', lift]) (by simp [x', lift])
+  have hval_eq : z.regs (lift d) = ops i (x.regs a0) ⟨x.regs a1, hxlt⟩ := by
     rw [hzd]
-    simpa [hops, x'] using hrep i (x.regs a0) ⟨x.regs a1, hcond.2⟩ hk_le
-  have hz_eq := compileAluLookup_post_eq env scr
-    (fun j => by
-      simp only [scr, Fin.val_natAdd]
-      omega)
-    hzm hval_eq hzpres
+    simpa [hops, x'] using hrep i (x.regs a0) ⟨x.regs a1, hxlt⟩ hk_le
+  have hz_eq := compileAluLookup_post_eq env scr (fun j => by grind) hzm hval_eq hzpres
   have hclr' : ExecBounded (B := .standard) w bank.tableEnd
       (clearScratchCode r nPre nExtra) z y' nExtra := by
-    let scr' : Fin nExtra → ℕ := fun k => z.regs (Fin.natAdd r (Fin.natAdd nPre k))
-    have hw_clr := clearScratchCode_execWithin (B := .standard) (w := w)
-      { x.set d val with mem := tabMem } env scr'
     rw [hz_eq]
-    exact ExecBounded.of_execWithin_regOnly (B := .standard) (L := bank.tableEnd)
-      (clearScratchCode_isRegOnly (B := .standard) r nPre nExtra) hw_clr
+    exact ExecBounded.of_execWithin_regOnly (clearScratchCode_isRegOnly r nPre nExtra)
+      (clearScratchCode_execWithin { x.set d _ with mem := tabMem } env _)
   rw [hfr_eq] at hz
   exact hz.seq hclr'
 
@@ -768,11 +720,9 @@ private theorem customOp_eval_mem_eq {q r w : ℕ} {ops : Fin q → BitOp}
     {args : Fin ((extendBitOps .standard ops caps?).Arity (.inr i)) → Fin r} {x y : Data r}
     (ho : (Op.alu (.inr i) d args : Op (extendBitOps .standard ops caps?) r).eval w x = some y) :
     y.mem = x.mem := by
-  dsimp only [Op.eval, extendBitOps, Basis.interp, Bind.bind, Option.bind] at ho
-  split_ifs at ho
-  dsimp only [Data.put] at ho
-  split_ifs at ho
-  exact (congrArg Data.mem (Option.some.inj ho)).symm
+  obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨_, rfl⟩ := Data.put_eq_some.mp hput
+  rfl
 
 private theorem compileCustomOp_execBounded {S : StorageBackend} (E : LookupEmitter S)
     {q r w : ℕ} (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
@@ -866,7 +816,7 @@ theorem compileCode_traceExec {S : StorageBackend} (E : LookupEmitter S) {q r w 
     obtain ⟨_, hy', rfl⟩ := hbo
     exact ⟨hy'.toExecWithin, hrep₁, hx₁, hnw₁⟩
 
-/-! ## §4. Relocated Lowering (`compileCodeReloc`, `compileRCodeReloc`) -/
+/-! ## §4. Relocated Lowering (`compileCodeReloc`) -/
 
 /-- Relocated read-only environment: `bank.env` followed by `[base, len]`. -/
 private def TableBank.relocEnv {S : StorageBackend} {q : ℕ} (B : TableBank S q) (base len : ℕ) :
@@ -962,17 +912,6 @@ def compileCodeReloc {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : �
     Code .standard (r + (4 * q + 3 + max 1 E.nScr)) :=
   expandCode (compileCustomOpReloc E q) (Fin.castAdd (4 * q + 3 + max 1 E.nScr)) c
 
-/-- Resizable counterpart to `compileCodeReloc`, adjusting `grow` outputs back by `- len`. -/
-def compileRCodeReloc {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
-    {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : RCode (extendBitOps .standard ops caps?) r) :
-    RCode .standard (r + (4 * q + 3 + max 1 E.nScr)) :=
-  let lift := Fin.castAdd (4 * q + 3 + max 1 E.nScr)
-  let rLen : Fin (r + (4 * q + 3 + max 1 E.nScr)) :=
-    Fin.natAdd r (Fin.castAdd (max 1 E.nScr) (Fin.natAdd (4 * q + 1) (1 : Fin 2)))
-  expandRCodeWithGrow (fun o => RCode.ofCode (compileCustomOpReloc E q o))
-    (fun d => .seq (.grow (lift d)) (.op (Op.bin .sub (lift d) (lift d) rLen))) lift c
-
 private theorem compileCustomOpReloc_not_readsWidth {S : StorageBackend} (E : LookupEmitter S)
     (q : ℕ) {r : ℕ} {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
     (o : Op (extendBitOps .standard ops caps?) r) (ho : ¬o.ReadsWidth) :
@@ -1000,14 +939,6 @@ theorem compileCodeReloc_not_readsWidth {S : StorageBackend} (E : LookupEmitter 
     ¬(compileCodeReloc E q c).ReadsWidth :=
   expandCode_not_readsWidth (compileCustomOpReloc_not_readsWidth E q) hc
 
-theorem compileRCodeReloc_not_readsWidth {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
-    {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : RCode (extendBitOps .standard ops caps?) r) (hc : ¬c.ReadsWidth) :
-    ¬(compileRCodeReloc E q c).ReadsWidth :=
-  expandRCodeWithGrow_not_readsWidth
-    (fun o ho => (RCode.readsWidth_ofCode _).not.mpr (compileCustomOpReloc_not_readsWidth E q o ho))
-    (fun _ => not_or.mpr ⟨id, Op.readsWidth_bin _ _ _ _⟩) hc
-
 /-- Relocated machine-state embedding inserting read-only table memory at `[base, base + len)`
 and storing `bank.relocEnv base len` in fresh registers. -/
 def relocEmb {S : StorageBackend} {q r : ℕ} (E : LookupEmitter S)
@@ -1034,8 +965,7 @@ def relocEmb {S : StorageBackend} {q r : ℕ} (E : LookupEmitter S)
 /-- `relocEmb` inserts `tabMem` over `[base, base + len)` into memory. -/
 @[simp] theorem relocEmb_mem {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r) :
-    (relocEmb E bank base len tabMem x).mem = memInsert base len tabMem x.mem := by
-  simp [relocEmb]
+    (relocEmb E bank base len tabMem x).mem = memInsert base len tabMem x.mem := by rfl
 
 private theorem relocEmb_set {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (z : Data r) (d : Fin r) (v : ℕ) :
@@ -1169,20 +1099,15 @@ private theorem reloc_store_step {S : StorageBackend} (E : LookupEmitter S) {q r
 private theorem reloc_shiftAddr_bounds {w L L' base len : ℕ} {x_a : ℕ}
     (hL_le : L + len ≤ L') (hL_fit : Fits w (L + len)) (hx : Fits w x_a) (hb : x_a < L) :
     shiftAddr base len x_a < L' ∧ Fits w (shiftAddr base len x_a) := by
-  by_cases ha : x_a < base
-  · rw [shiftAddr_lt ha]
-    exact ⟨lt_of_lt_of_le (lt_of_lt_of_le hb (Nat.le_add_right _ _)) hL_le, hx⟩
-  · rw [shiftAddr_ge (Nat.not_lt.mp ha)]
-    exact ⟨(Nat.add_lt_add_right hb len).trans_le hL_le, (Nat.add_lt_add_right hb len).trans hL_fit⟩
+  grind [Fits]
 
 private theorem relocEmb_tab_rep {S : StorageBackend} (E : LookupEmitter S) {q r w : ℕ}
     (bank : TableBank S q) (hok : bank.Ok w) {base len : ℕ} (tabMem : ℕ → ℕ)
     (hrep : bank.Rep tabMem) (hreg : ∀ a ∈ bank.region, base ≤ a ∧ a < base + len)
     (x : Data r) : bank.Rep (relocEmb E bank base len tabMem x).mem := fun i₀ k x₀ hk => by
-  dsimp only [relocEmb]
-  rw [S.read_congr (hok.2 i₀).2.1.1
+  rw [relocEmb_mem, S.read_congr (hok.2 i₀).2.1.1
     ((prefixIndex_lt hk x₀.isLt).trans_eq (hok.2 i₀).2.2.1.symm) fun a ha =>
-    memInsert_tab (len := len) tabMem x.mem (hreg a (Set.mem_iUnion.mpr ⟨i₀, ha⟩)).1
+    memInsert_tab tabMem x.mem (hreg a (Set.mem_iUnion.mpr ⟨i₀, ha⟩)).1
       (hreg a (Set.mem_iUnion.mpr ⟨i₀, ha⟩)).2]
   exact hrep i₀ k x₀ hk
 
@@ -1191,12 +1116,11 @@ private theorem relocEmb_mem_bounded {S : StorageBackend} (E : LookupEmitter S) 
     (htab_bd : ∀ a, base ≤ a → a < base + len → Fits w (tabMem a))
     {x : Data r} (hx : x.Bounded w) (a : ℕ) :
     Fits w ((relocEmb E bank base len tabMem x).mem a) := by
-  dsimp only [relocEmb]
-  unfold memInsert
-  split_ifs with h1 h2
-  · exact hx.2 a
-  · exact htab_bd a (Nat.not_lt.mp h1) h2
-  · exact hx.2 (a - len)
+  rw [relocEmb_mem]
+  have := hx.2 a
+  have := hx.2 (a - len)
+  have := htab_bd a
+  grind
 
 private theorem relocEnv_env_layout {S : StorageBackend} {q : ℕ} (bank : TableBank S q)
     (base len : ℕ) (i : Fin q) (j : Fin 4) :
@@ -1342,231 +1266,5 @@ theorem compileCodeReloc_execRandBounded {S : StorageBackend} (E : LookupEmitter
       ⟨hstep, hu⟩)
     (Code.allOps_true c) hx h
   exact ⟨m', hm', hev, (reloc_cost_cast E).symm ▸ hexp⟩
-
-/-- Relocated resizable machine-state embedding inserting read-only table memory at `[0, len)`
-and shifting virtual frontier `z.frontier` to `z.frontier + len`. -/
-def relocEmbR {S : StorageBackend} {q r : ℕ} (E : LookupEmitter S)
-    (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) :
-    RData (r + (4 * q + 3 + max 1 E.nScr)) :=
-  { regs := (relocEmb E bank 0 len tabMem z.toData).regs
-    mem := (relocEmb E bank 0 len tabMem z.toData).mem
-    frontier := shiftAddr 0 len z.frontier }
-
-/-- `relocEmbR` preserves original client registers at `Fin.castAdd`. -/
-@[simp] theorem relocEmbR_regs_castAdd {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
-    (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) (i : Fin r) :
-    (relocEmbR E bank len tabMem z).regs (Fin.castAdd (4 * q + 3 + max 1 E.nScr) i) =
-      z.regs i :=
-  relocEmb_regs_castAdd E bank 0 len tabMem z.toData i
-
-/-- `relocEmbR` stores `bank.env`, `[0, len]`, and zeroed scratch at `Fin.natAdd`. -/
-@[simp] theorem relocEmbR_regs_natAdd {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
-    (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r)
-    (u : Fin (4 * q + 3 + max 1 E.nScr)) :
-    (relocEmbR E bank len tabMem z).regs (Fin.natAdd r u) =
-      Fin.append (Fin.append bank.env ![0, len]) (fun _ => 0) u :=
-  relocEmb_regs_natAdd E bank 0 len tabMem z.toData u
-
-/-- `relocEmbR` inserts `tabMem` over `[0, len)` into memory. -/
-@[simp] theorem relocEmbR_mem {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
-    (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) :
-    (relocEmbR E bank len tabMem z).mem = memInsert 0 len tabMem z.mem := by
-  simp [relocEmbR]
-
-/-- `relocEmbR` shifts the virtual frontier to `z.frontier + len`. -/
-@[simp] theorem relocEmbR_frontier {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
-    (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) :
-    (relocEmbR E bank len tabMem z).frontier = z.frontier + len := by
-  simp [relocEmbR, shiftAddr_ge]
-
-private theorem relocEmbR_set {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
-    (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) (d : Fin r) (v : ℕ) :
-    (relocEmbR E bank len tabMem z).set (Fin.castAdd (4 * q + 3 + max 1 E.nScr) d) v =
-      relocEmbR E bank len tabMem (z.set d v) :=
-  RData.ext (congrArg Data.regs (relocEmb_set E bank 0 len tabMem z.toData d v)) rfl rfl
-
-private theorem tableBank_region_lt {S : StorageBackend} {q w len : ℕ}
-    {bank : TableBank S q} (hok : bank.Ok w) (hle : bank.tableEnd ≤ len) :
-    ∀ a ∈ bank.region, a < len := fun a ha => by
-  obtain ⟨i, hi⟩ := Set.mem_iUnion.mp ha
-  exact lt_of_lt_of_le hi.2 ((hok.2 i).2.1.2.2.trans hle)
-
-private theorem reloc_op_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
-    (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
-    (htab_bd : ∀ a < len, Fits w (tabMem a)) (hle : bank.tableEnd ≤ len)
-    (hfit_end : Fits w len) (hfit_peak : Fits w (L_peak + len))
-    {o : Op (extendBitOps .standard ops caps?) r} {z y : RData r}
-    (hz_fr : z.frontier ≤ L_peak) (hz : z.Bounded w) (ho : evalResizable w o z = some y) :
-    y.Bounded w ∧ RDemonicExec w (L_peak + len)
-      (RCode.ofCode (compileCustomOpReloc E q o)) (relocEmbR E bank len tabMem z)
-      (max 5 (E.cost + max 1 E.nScr)) (· = relocEmbR E bank len tabMem y) := by
-  obtain ⟨hb, he_op, hy_fr⟩ := evalResizable_eq_some ho
-  have hfr_z : (relocEmbR E bank len tabMem z).frontier = z.frontier + len :=
-    relocEmbR_frontier E bank len tabMem z
-  have hfr_peak : (relocEmbR E bank len tabMem z).frontier ≤ L_peak + len := by omega
-  have hstep := (reloc_op_execBounded (L := z.frontier) (L' := z.frontier + len)
-    E bank hops hcaps hok tabMem hrep
-    (fun a _ ha => htab_bd a (by simpa only [zero_add] using ha)) (hle.trans (Nat.le_add_left _ _))
-    (fun a ha => ⟨Nat.zero_le a, by simpa only [zero_add] using tableBank_region_lt hok hle a ha⟩)
-    (fits_zero w) hfit_end le_rfl
-    ((Nat.add_le_add_right hz_fr len).trans_lt hfit_peak) hz.1 hb he_op).2
-  have heq : RData.mk (relocEmb E bank 0 len tabMem y.toData).regs
-      (relocEmb E bank 0 len tabMem y.toData).mem (relocEmbR E bank len tabMem z).frontier =
-      relocEmbR E bank len tabMem y :=
-    RData.ext rfl rfl (by simp only [relocEmbR_frontier, hy_fr])
-  exact ⟨hz.evalResizable ho, heq ▸ RDemonicExec.of_execBounded hfr_peak le_rfl (hfr_z ▸ hstep)⟩
-
-private theorem reloc_grow_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
-    (bank : TableBank S q) {len : ℕ} (tabMem : ℕ → ℕ)
-    (hfit_peak : Fits w (L_peak + len)) (dst : Fin r) (z : RData r)
-    (hz_fr : z.frontier + 1 ≤ L_peak) (hfit : Fits w (z.frontier + 1)) (hz : z.Bounded w) :
-    let lift := Fin.castAdd (4 * q + 3 + max 1 E.nScr)
-    let rLen : Fin (r + (4 * q + 3 + max 1 E.nScr)) :=
-      Fin.natAdd r (Fin.castAdd (max 1 E.nScr) (Fin.natAdd (4 * q + 1) (1 : Fin 2)))
-    RDemonicExec w (L_peak + len)
-      (.seq (.grow (lift dst)) (.op (Op.bin .sub (lift dst) (lift dst) rLen)))
-      (relocEmbR E bank len tabMem z) (max 5 (E.cost + max 1 E.nScr)) fun y' =>
-        ∃ mem₀, DemonicGrow w z.frontier 1 z.mem mem₀ ∧
-          y' = relocEmbR E bank len tabMem ⟨Function.update z.regs dst z.frontier, mem₀,
-            z.frontier + 1⟩ ∧
-          (⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩ : RData r).Bounded w := by
-  intro lift rLen
-  have hfr' : (relocEmbR E bank len tabMem z).frontier + 1 ≤ L_peak + len := by
-    simp only [relocEmbR_frontier]
-    omega
-  have hfit' : Fits w ((relocEmbR E bank len tabMem z).frontier + 1) :=
-    lt_of_le_of_lt hfr' hfit_peak
-  have hstep : RDemonicExec w (L_peak + len)
-      (.seq (.grow (lift dst)) (.op (Op.bin .sub (lift dst) (lift dst) rLen)))
-      (relocEmbR E bank len tabMem z) (1 + 1) fun y' =>
-        ∃ mem₀, DemonicGrow w z.frontier 1 z.mem mem₀ ∧
-          y' = relocEmbR E bank len tabMem ⟨Function.update z.regs dst z.frontier, mem₀,
-            z.frontier + 1⟩ ∧
-          (⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩ : RData r).Bounded w := by
-    refine RDemonicExec.seq (Q := fun y' => ∃ mem₀, DemonicGrow w z.frontier 1 z.mem mem₀ ∧
-        y' = RData.mk (Function.update (relocEmbR E bank len tabMem z).regs (lift dst)
-            (relocEmbR E bank len tabMem z).frontier) (memInsert 0 len tabMem mem₀)
-            ((relocEmbR E bank len tabMem z).frontier + 1) ∧
-        (⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩ : RData r).Bounded w)
-      (.grow hfr' hfit' fun mem' hm' => ?_) fun s' hs' => ?_
-    · obtain ⟨mem₀, hm₀, heq⟩ := demonicGrow_memInsert (Nat.zero_le _)
-        (by simpa [relocEmbR, relocEmb] using hm')
-      exact ⟨mem₀, hm₀, RData.ext rfl heq.symm rfl, hz.grow hfit hm₀⟩
-    · rcases hs' with ⟨mem₀, hm₀, rfl, hbd⟩
-      have hrlen : Function.update (relocEmbR E bank len tabMem z).regs (lift dst)
-          (z.frontier + len) rLen = len := by
-        rw [Function.update_of_ne (Fin.castAdd_ne_natAdd _ _).symm]
-        simp
-      have hzf : Fits w z.frontier := lt_of_lt_of_le (Nat.lt_succ_self _) hfit.le
-      refine .op (by
-          simp only [relocEmbR_frontier]
-          omega)
-        (by
-          simp [evalResizable, Op.bin, StandardOp.eval, BinOp.eval, Bind.bind, Option.bind,
-            Function.update_self, hrlen, RData.put, hzf]
-          rfl) ?_
-      have heq_sub :
-          (RData.mk (Function.update (relocEmbR E bank len tabMem z).regs (lift dst)
-              (z.frontier + len)) (memInsert 0 len tabMem mem₀) (z.frontier + len + 1)).set
-            (lift dst) z.frontier =
-            relocEmbR E bank len tabMem
-              ⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩ := by
-        rw [show (RData.mk (Function.update (relocEmbR E bank len tabMem z).regs (lift dst)
-              (z.frontier + len)) (memInsert 0 len tabMem mem₀) (z.frontier + len + 1)).set
-            (lift dst) z.frontier =
-            (relocEmbR E bank len tabMem ⟨z.regs, mem₀, z.frontier + 1⟩).set (lift dst)
-              z.frontier from
-          RData.ext (by simp [RData.set, relocEmbR, relocEmb, embedData]) rfl (by
-            simp only [RData.set_frontier, relocEmbR_frontier]
-            omega)]
-        exact relocEmbR_set E bank len tabMem ⟨z.regs, mem₀, z.frontier + 1⟩ dst z.frontier
-      exact ⟨mem₀, hm₀, heq_sub, hbd⟩
-  exact hstep.mono (Nat.le_trans (by decide) (le_max_left _ _)) fun _ h => h
-
-private theorem reloc_shrink_step {S : StorageBackend} (E : LookupEmitter S) {q r w : ℕ}
-    (bank : TableBank S q) {len : ℕ} (tabMem : ℕ → ℕ) (z : RData r)
-    (h1 : 1 ≤ z.frontier) (hz : z.Bounded w) :
-    1 ≤ (relocEmbR E bank len tabMem z).frontier ∧
-      RData.mk (relocEmbR E bank len tabMem z).regs
-        (clear (relocEmbR E bank len tabMem z).mem
-          ((relocEmbR E bank len tabMem z).frontier - 1) 1)
-        ((relocEmbR E bank len tabMem z).frontier - 1) =
-        relocEmbR E bank len tabMem
-          (RData.mk z.regs (clear z.mem (z.frontier - 1) 1) (z.frontier - 1)) ∧
-      (RData.mk z.regs (clear z.mem (z.frontier - 1) 1) (z.frontier - 1)).Bounded w :=
-  ⟨by
-      simp only [relocEmbR_frontier]
-      omega,
-    RData.ext rfl (by
-        dsimp only [relocEmbR, relocEmb, shiftAddr_ge]
-        exact memInsert_clear_top tabMem z.mem h1)
-      (by
-        simp only [relocEmbR_frontier]
-        omega),
-    hz.shrink h1⟩
-
-theorem compileRCodeReloc_demonicExec {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
-    (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
-    (htab_bd : ∀ a < len, Fits w (tabMem a))
-    (hle : bank.tableEnd ≤ len) (hfit_peak : Fits w (L_peak + len))
-    {c : RCode (extendBitOps .standard ops caps?) r} {x : RData r} {T : ℕ}
-    {P : RData r → Prop} (hx : x.Bounded w) (hd : RDemonicExec w L_peak c x T P) :
-    RDemonicExec w (L_peak + len) (compileRCodeReloc E q c) (relocEmbR E bank len tabMem x)
-      (max 5 (E.cost + max 1 E.nScr) * T)
-      (fun y' => ∃ y, y' = relocEmbR E bank len tabMem y ∧ P y ∧ y.Bounded w) := by
-  have hfit_end : Fits w len := (Nat.le_add_left len L_peak).trans_lt hfit_peak
-  refine expandRCodeWithGrow_demonicExec_if (relocEmbR E bank len tabMem)
-    (fun z => z.Bounded w) (fun _ => True) True
-    (Nat.le_trans (by decide) (le_max_left 5 _))
-    (fun z hz => by
-      simp only [relocEmbR_frontier]
-      omega)
-    (fun t z => by cases t <;> simp [Cond.rename, Cond.Holds, relocEmbR, relocEmb, embedData])
-    (fun o z y _ hz_fr hz ho => reloc_op_rdemonic E bank hops hcaps hok tabMem hrep htab_bd hle
-      hfit_end hfit_peak hz_fr hz ho)
-    (fun dst z hz_fr hfit hz =>
-      reloc_grow_rdemonic E bank tabMem hfit_peak dst z hz_fr hfit hz)
-    (fun _ z _ h1 hz => reloc_shrink_step E bank tabMem z h1 hz)
-    (RCode.allOps_true c) (Or.inl trivial) hd hx
-
-theorem compileRCodeReloc_execRCodeDist {S : StorageBackend} (E : LookupEmitter S)
-    {q r w L_peak : ℕ}
-    (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
-    (htab_bd : ∀ a < len, Fits w (tabMem a))
-    (hle : bank.tableEnd ≤ len) (hfit_peak : Fits w (L_peak + len))
-    {c : RCode (extendBitOps .standard ops caps?) r} {x : RData r}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} (hx : x.Bounded w)
-    (h : ExecRCodeDist w c x μ T L_peak) :
-    ExecRCodeDist w (compileRCodeReloc E q c) (relocEmbR E bank len tabMem x)
-      (μ.map (relocEmbR E bank len tabMem))
-      ((max 5 (E.cost + max 1 E.nScr) : ℝ≥0∞) * T) (L_peak + len) := by
-  have hinj : Function.Injective (relocEmbR E bank len tabMem : RData r → _) :=
-    fun _ _ h => RData.ext (funext fun i => by
-        simpa [relocEmbR, relocEmb, embedData] using
-          congrFun (congrArg RData.regs h) (Fin.castAdd _ i))
-      (memInsert_injective 0 len tabMem (congrArg RData.mem h))
-      (shiftAddr_injective 0 len (congrArg RData.frontier h))
-  have hfit_end : Fits w len := (Nat.le_add_left len L_peak).trans_lt hfit_peak
-  rw [← reloc_cost_cast E]
-  refine (expandRCodeWithGrow_execRCodeDist_if (relocEmbR E bank len tabMem)
-    hinj (fun z => z.Bounded w) (fun _ => True) True
-    (Nat.le_trans (by decide) (le_max_left 5 _))
-    (fun z hz => by
-      simp only [relocEmbR_frontier]
-      omega)
-    (fun z i v => (relocEmbR_set E bank len tabMem z i v).symm)
-    (fun z dst src v hz hv => hz.set (lt_of_le_of_lt hv (hz.regs_fits src)))
-    (fun o z y _ hz_fr hz ho => reloc_op_rdemonic E bank hops hcaps hok tabMem hrep htab_bd
-      hle hfit_end hfit_peak hz_fr hz ho)
-    (fun dst z hz_fr hfit hz =>
-      reloc_grow_rdemonic E bank tabMem hfit_peak dst z hz_fr hfit hz)
-    (fun _ z _ h1 hz => reloc_shrink_step E bank tabMem z h1 hz)
-    (RCode.allOps_true c) (Or.inl trivial) h hx).1
 
 end Cslib.WordRAM.FourRussians

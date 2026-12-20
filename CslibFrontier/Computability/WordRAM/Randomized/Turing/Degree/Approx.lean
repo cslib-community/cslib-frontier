@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.FiniteCfg
 public import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Languages.Probabilistic.Dyadic
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -20,14 +21,14 @@ import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 Relates the fair-coin modular-sampling simulator `runRandSim` to the exact `unifFin`-based
 semantics `evalRand`:
 
-* When every `unifFin` query is dyadic (`IsDyadicBound`), `runRandSim` at `prec = 0` matches
+* When every `unifFin` query is dyadic (`IsDyadicDraw`), `runRandSim` at `prec = 0` matches
   `evalRand` identically (`eval_runRandSim_zero_eq_evalRand`).
 * For any `R`-query randomized Word-RAM program, `runRandSim` at precision `prec` is within total
   variation distance `R / 2 ^ prec` of `evalRand` (`closeTo_evalRand_runRandSim`).
 
 ## Main definitions
 
-* `Cslib.WordRAM.IsDyadicBound`, `Cslib.WordRAM.RandDyadicBounds`: dyadic-query predicate and
+* `Cslib.Probability.IsDyadicDraw`, `Cslib.WordRAM.RandDyadicBounds`: dyadic-query predicate and
   per-program execution bound for exact `prec = 0` simulation.
 
 ## Main results
@@ -45,7 +46,7 @@ public section
 namespace Cslib.WordRAM
 
 open Cslib.GenericRAM Cslib.Probability
-open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF Randomized
 
 variable {B : Basis} {r : ℕ}
 
@@ -57,50 +58,29 @@ private theorem runRand_eq_iterate_stepRand (w : ℕ) (p : Program B r) (T : ℕ
     rw [runRand_succ, OracleComp.iterate_succ_bind]
     exact congrArg (stepRand w p cfg >>= ·) (funext ih)
 
-/-- A `unifFin n` range `[0, n]` is dyadic when `n + 1 = 2 ^ k`. -/
-@[expose] def IsDyadicBound (n : ℕ) : Prop :=
-  ∃ k, n + 1 = 2 ^ k
-
-@[simp]
-theorem isDyadicBound_zero : IsDyadicBound 0 :=
-  ⟨0, rfl⟩
-
-@[simp]
-theorem isDyadicBound_one : IsDyadicBound 1 :=
-  ⟨1, rfl⟩
-
-theorem isDyadicBound_two_pow_sub_one (k : ℕ) : IsDyadicBound (2 ^ k - 1) :=
-  ⟨k, Nat.sub_add_cancel (Nat.one_le_two_pow (n := k))⟩
-
-private theorem isDyadicBound_iff_two_pow_size (n : ℕ) :
-    IsDyadicBound n ↔ 2 ^ n.size = n + 1 := by
-  constructor
-  · rintro ⟨k, hk⟩
-    rcases k with _ | k
-    · have : n = 0 := by omega
-      subst this
-      rfl
-    · have hbits : n.size = k + 1 := by
-        have hlo : 2 ^ k ≤ n := by
-          rw [Nat.pow_succ] at hk
-          omega
-        have hhi : n < 2 ^ (k + 1) := by omega
-        refine Nat.le_antisymm (Nat.size_le.mpr hhi) ?_
-        by_contra hlt
-        have hle : n.size ≤ k := by omega
-        have := (Nat.lt_size_self n).trans_le (Nat.pow_le_pow_right (by decide) hle)
-        omega
-      rw [hbits, hk]
-  · intro h
-    exact ⟨n.size, h.symm⟩
+private theorem isDyadicDraw_iff_two_pow_size (n : ℕ) :
+    IsDyadicDraw n ↔ 2 ^ n.size = n + 1 := by
+  refine ⟨fun ⟨k, hk⟩ => ?_, fun h => ⟨n.size, h.symm⟩⟩
+  rcases k with _ | k
+  · have : n = 0 := by omega
+    subst this
+    rfl
+  · have hbits : n.size = k + 1 := by
+      refine Nat.le_antisymm (Nat.size_le.mpr (by omega)) ?_
+      by_contra hlt
+      have := (Nat.lt_size_self n).trans_le
+        (Nat.pow_le_pow_right (by decide) (by omega : n.size ≤ k))
+      rw [Nat.pow_succ] at hk
+      omega
+    rw [hbits, hk]
 
 /-- Every `unifFin` query encountered along `T` steps of `runRand` has a power-of-two range. -/
 @[expose] def RandDyadicBounds (w : ℕ) (p : Program B r) (s : State r) (T : ℕ) : Prop :=
-  OracleComp.QueriesSatisfy IsDyadicBound (runRand w p T (.running s))
+  OracleComp.QueriesSatisfy IsDyadicDraw (runRand w p T (.running s))
 
 /-- Any query-constant bound equal to a dyadic range satisfies `RandDyadicBounds`. -/
 theorem RandDyadicBounds.of_queriesSatisfy_eq {w T u : ℕ} {p : Program B r} {s : State r}
-    (hu : IsDyadicBound u) (hq : OracleComp.QueriesSatisfy (· = u) (runRand w p T (.running s))) :
+    (hu : IsDyadicDraw u) (hq : OracleComp.QueriesSatisfy (· = u) (runRand w p T (.running s))) :
     RandDyadicBounds w p s T :=
   hq.mono fun _ hn => hn ▸ hu
 
@@ -108,9 +88,9 @@ private noncomputable def approxFin (prec n : ℕ) : ProbComp (Fin (n + 1)) :=
   (fun k => ⟨k % (n + 1), Nat.mod_lt k (Nat.succ_pos n)⟩) <$>
     ProbComp.sampleModNat (n.size + prec) (n + 1)
 
-private theorem eval_approxFin_zero_eq_unifFin {n : ℕ} (hn : IsDyadicBound n) :
+private theorem eval_approxFin_zero_eq_unifFin {n : ℕ} (hn : IsDyadicDraw n) :
     ProbComp.eval (approxFin 0 n) = ProbComp.eval (ProbComp.unifFin n) := by
-  have hpow : 2 ^ n.size = n + 1 := (isDyadicBound_iff_two_pow_size n).mp hn
+  have hpow : 2 ^ n.size = n + 1 := (isDyadicDraw_iff_two_pow_size n).mp hn
   simp only [approxFin, Nat.add_zero, ProbComp.eval_map, ProbComp.eval_sampleModNat,
     ProbComp.eval_unifFin]
   rw [← PMF.uniformOfFintype_map_equiv (finCongr hpow), PMF.map_comp]
@@ -139,14 +119,11 @@ private theorem dist_approxFin_unifFin_le (prec n : ℕ) :
     (ZMod.finEquiv (n + 1)).symm.toEquiv
   rw [PMF.uniformOfFintype_map_equiv, map_symm_finEquiv_natCast] at hclose
   refine hclose.mono ?_
-  have hlt : n + 1 ≤ 2 ^ n.size := Nat.succ_le_of_lt (Nat.lt_size_self n)
-  have hpow' : (2 ^ prec : ℝ≥0) ≠ 0 := pow_ne_zero _ two_ne_zero
   have hnn : (((n + 1 : ℕ) : ℝ≥0) / 2 ^ (n.size + prec)) ≤ (1 : ℝ≥0) / 2 ^ prec := by
     rw [pow_add, ← div_div]
-    refine div_le_div_of_nonneg_right ?_ (by positivity)
-    rw [div_le_one (by positivity)]
-    exact_mod_cast hlt
-  simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_div hpow',
+    refine div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr ?_) (by positivity)
+    exact_mod_cast Nat.succ_le_of_lt (Nat.lt_size_self n)
+  simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero),
     ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, ENNReal.coe_one] using
     ENNReal.coe_le_coe.mpr hnn
 
@@ -155,20 +132,16 @@ private theorem stepRandSim_eq_interpret_stepRand (w prec : ℕ) (p : Program B 
     FiniteRandCfg.denote <$> stepRandSim w prec p cfg =
       OracleComp.interpret (fun n => approxFin prec n) (stepRand w p cfg.denote) := by
   cases cfg with
-  | faulted => simp [stepRandSim, FiniteRandCfg.denote, stepRand_faulted]
-  | halted v fs => simp [stepRandSim, FiniteRandCfg.denote, stepRand_halted]
+  | faulted | halted _ _ => simp [stepRandSim, stepRand_faulted, stepRand_halted]
   | running fs =>
-    cases hr : randAt p fs.pc with
-    | none =>
-      have hne : ∀ dst src, p[fs.pc]? ≠ some (.rand dst src) := fun dst src hpc => by
+    rcases hr : randAt p fs.pc with _ | ⟨dst, src⟩
+    · have hne : ∀ dst src, p[fs.pc]? ≠ some (.rand dst src) := fun dst src hpc => by
         simp [randAt, hpc] at hr
       simp only [stepRandSim, hr, FiniteRandCfg.denote]
       rw [stepRand_eq_ofOutcome_of_ne_rand (s := finiteToWordState fs) hne,
         OracleComp.interpret_pure, map_pure, denote_detStepFinite]
       rfl
-    | some ds =>
-      rcases ds with ⟨dst, src⟩
-      have hpc := randAt_eq_some_iff.mp hr
+    · have hpc := randAt_eq_some_iff.mp hr
       have hreg : (finiteToWordState fs).data.regs src = fs.regs src := rfl
       by_cases hfit : Fits w (fs.regs src)
       · rw [FiniteRandCfg.denote, stepRand_rand_of_fits hpc (hreg ▸ hfit)]
@@ -180,8 +153,7 @@ private theorem stepRandSim_eq_interpret_stepRand (w prec : ℕ) (p : Program B 
         simp only [Nat.mod_mod]
         rfl
       · rw [FiniteRandCfg.denote, stepRand_rand_of_not_fits hpc (hreg ▸ hfit)]
-        simp only [stepRandSim, hr, hfit, ↓reduceIte, FiniteRandCfg.denote, map_pure,
-          OracleComp.interpret_pure]
+        simp [stepRandSim, hr, hfit]
 
 private theorem runRandSim_eq_interpret_runRand (w prec T : ℕ) (p : Program B r)
     (cfg : FiniteRandCfg B r) :
@@ -213,7 +185,7 @@ identically after denoting finite configurations. -/
 theorem eval_runRandSim_zero_eq_evalRand {w T : ℕ} {p : Program B r} {cfg : FiniteRandCfg B r}
     {s : State r} (hden : cfg.denote = .running s) (hd : RandDyadicBounds w p s T) :
     (ProbComp.eval (runRandSim w 0 p T cfg)).map FiniteRandCfg.denote = evalRand w p T s := by
-  have hd' : OracleComp.QueriesSatisfy IsDyadicBound (runRand w p T cfg.denote) := hden ▸ hd
+  have hd' : OracleComp.QueriesSatisfy IsDyadicDraw (runRand w p T cfg.denote) := hden ▸ hd
   rw [← ProbComp.eval_map, runRandSim_eq_interpret_runRand, ProbComp.eval_interpret,
     OracleComp.QueriesSatisfy.interpret_congr hd'
       (fun n hn => eval_approxFin_zero_eq_unifFin hn),
@@ -248,12 +220,10 @@ theorem closeTo_evalRand_runRandSim {w prec T R : ℕ} {p : Program B r} {cfg : 
       (runRand w p T cfg.denote)).run ()).map Prod.fst = evalRand w p T s := by
     rw [OracleComp.run_interpret_stateless, hden, evalRand, ProbComp.eval,
       OracleComp.evalWith_eq_interpret]
-    have hfst : ∀ q : PMF (RandCfg r), PMF.map Prod.fst ((·, ()) <$> q) = q := fun q => by
-      change PMF.map Prod.fst (PMF.map (·, ()) q) = q
-      rw [PMF.map_comp]
-      exact PMF.map_id q
-    rw [hfst]
-    exact congrArg (OracleComp.interpret · _) (funext fun _ => by simp [ProbComp.unifOracle])
+    change PMF.map Prod.fst (PMF.map (·, ()) _) = _
+    rw [PMF.map_comp]
+    exact (PMF.map_id _).trans
+      (congrArg (OracleComp.interpret · _) (funext fun _ => by simp [ProbComp.unifOracle]))
   have hR : ((PMF.pure ()).bind fun (_ : Unit) =>
       OracleComp.interpret (fun n => ProbComp.eval (approxFin prec n))
         (runRand w p T cfg.denote)) =

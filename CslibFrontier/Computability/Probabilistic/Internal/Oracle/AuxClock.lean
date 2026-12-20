@@ -386,7 +386,7 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
     (h : IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
     IsOraclePPTWithAux input output
       (fun a z => program a (z.take (c * ((input a).length + 1) ^ d))) := by
-  have hops := h.1
+  have hops := h.finite_operations
   let limitFn (u : List Bool) : ℕ := 2 * u.length + 1 + c * (u.length + 1) ^ d
   have hlimit : ComputableInPolyTime limitFn encBits encUnary := by
     dsimp only [limitFn]
@@ -517,7 +517,7 @@ theorem IsPPTWithAux.exists_eval_take {program : α → List Bool → ProbComp �
   obtain ⟨k, State, hfinite, machine, c, d, h⟩ := h
   refine ⟨c, d, fun a z {m} hm => PMF.map_injective output.injective ?_⟩
   rw [h a (z.take m), h a z]
-  simp only [encProd_apply, encBits, Function.Embedding.coe_refl, id]
+  simp only [encProd_apply, coe_encBits, id]
   rw [machine.runClosed_append_take_of_le hm]
 
 /-- **Prefix truncation for `IsOraclePPTWithAux`.** An oracle program clocked in `a` produces the
@@ -538,7 +538,7 @@ theorem IsOraclePPTWithAux.exists_run_interpret_take
   have h₂ := h a z State oracle s
   simp only [ProbOracleComp.runWith_map] at h₁ h₂
   rw [h₁, h₂]
-  simp only [encProd_apply, encBits, Function.Embedding.coe_refl, id]
+  simp only [encProd_apply, coe_encBits, id]
   rw [machine.runOracle_append_take_of_le hm]
 
 /-- Polynomial-time deterministic preprocessing of the primary input preserves `IsPPTWithAux`. -/

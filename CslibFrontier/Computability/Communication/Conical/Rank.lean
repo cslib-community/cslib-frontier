@@ -7,8 +7,8 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Conical.Certificate
+public import CslibFrontier.Computability.Communication.Conical.Tensor
+import CslibFrontier.Computability.Communication.Conical.Certificate
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
@@ -193,7 +193,7 @@ theorem abs_sub_matrixProfile_le
 
 /-- The root mean square of an entrywise approximation is at most that of the outer function
 plus the approximation error. The conclusion is squared to match the rank bound. -/
-theorem expect_sq_le_of_approx_lift
+private theorem expect_sq_le_of_approx_lift
     (hbal : ∀ e : Bool, (𝔼 x, 𝔼 y, if G x y = e then (2 : ℝ) else 0) = 1)
     {f : (Fin n → Bool) → ℝ} {M : (Fin n → X) → (Fin n → Y) → ℝ} {ξ : ℝ}
     (hξ : 0 ≤ ξ) (herr : ∀ x y, |f (fun i => G (x i) (y i)) - M x y| ≤ ξ) :

@@ -7,7 +7,10 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.CKKS
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm -- shake: keep
+import CslibFrontier.Probability.PMF.Support
 
 set_option linter.privateModule false
 
@@ -20,6 +23,10 @@ Exercises the CKKS API on concrete parameters:
 3. `d = 4` (`m = 2`, 2 complex slots): verifies cyclic slot swap under `τ_5`, encode-decode bound
    `≤ 1 / 500` at `Δ = 1000`, and end-to-end `(z₀ + z₁) * z₂` add + mul + relin + rescale
    decryption error `≤ 1 / 20` with ternary secret and non-zero fresh/KSK noise.
+4. `IND-CPA^D` & Li–Micciancio witnesses (`section INDCPADAndLiMicciancio`): exercises the stateful
+   `indCPADOracle` `m₀ = m₁` gate and `Eval` tracking, `< 1` noise-flooding restoration (`4 / 21`),
+   unconditional `d = 2, q = 17` algebraic key recovery (centered-lift and complex-slot), and exact
+   `= 1` / `= 16 / 17` 1-decryption-query `IND-CPA^D` separation witnesses.
 -/
 
 namespace CslibFrontierTests.Crypto.CKKS
@@ -154,5 +161,264 @@ example (z : Fin (2 ^ 1 / 2) → ℂ) (j : Fin (2 ^ 1 / 2)) :
     ‖decode (pow_ne_zero 1 two_ne_zero) 100 (encode (m := 1) le_rfl 100 z) j - z j‖ ≤
       1 / 100 :=
   (decode_encode_error_le (m := 1) le_rfl (by norm_num : (0 : ℝ) < 100) z j).trans (by norm_num)
+
+section ConcreteRegimesAndSharpness
+
+open scoped NNReal
+
+/-- Concrete `< 1` fresh CKKS decryption check at `m = 1`, `Δ = 100`, `q = 1009`, zero noise, and
+zero secret via `encrypt_decrypt_approx_error_lt`. -/
+example :
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) 100 (0 : Negacyclic (ZMod 1009) (2 ^ 1))
+        (encrypt 0 0 (encode (m := 1) le_rfl 100 (fun _ => 1)) 0) ⟨0, by decide⟩ - 1‖ < 1 := by
+  have henc : encode (m := 1) le_rfl 100 (fun _ => (1 : ℂ)) = 100 := by
+    have hreal : (canonicalEmbedRealEquiv (m := 1) le_rfl).symm
+        (fun _ : Fin (2 ^ 1 / 2) => (1 : ℂ)) =
+        algebraMap ℝ (Negacyclic ℝ (2 ^ 1)) 1 := by
+      apply (canonicalEmbedRealEquiv (m := 1) le_rfl).injective
+      rw [LinearEquiv.apply_symm_apply]
+      ext j; fin_cases j
+      rw [canonicalEmbedRealEquiv_apply, canonicalEmbed_apply]
+      simp
+    ext k
+    rw [coeffs_encode, hreal, Negacyclic.coeffs_algebraMap, Negacyclic.coeffs_ofNat]
+    split_ifs <;> norm_num
+  have hbd : ∀ i : Fin (2 ^ 1),
+      |((encode (m := 1) le_rfl 100 (fun _ => (1 : ℂ)) + 0).coeffs i : ℝ)| <
+        ((1009 : ℕ) : ℝ) / 2 := fun i => by
+    rw [henc, add_zero]
+    fin_cases i <;> (simp only [Negacyclic.coeffs_ofNat]; norm_num)
+  exact encrypt_decrypt_approx_error_lt (m := 1) (q := 1009) le_rfl
+    (by norm_num) 0 0 (fun _ => 1) 0 hbd (errBound := 0) (fun _ => by norm_num)
+    (by norm_num) ⟨0, by decide⟩
+
+/-- Concrete rational `EvalMod` regime check at `q = 20`, `ε = 1 / 10`, `r = 2`, `δ₀ = 1 / 1000`,
+`ε_c2s = 1 / 100`, and `ε_eval = 1 / 100` (`bootstrapModUpperApprox < 1`). -/
+example : bootstrapModUpperApprox 20 (1 / 10) 2 (1 / 1000) (1 / 100) (1 / 100) < 1 := by
+  unfold bootstrapModUpperApprox
+  norm_num
+
+/-- Concrete `evalMod2` parity-at-one attack on `d = 2`, `q = 6` achieves exact two-message
+advantage `1 / 2` and refutes any `< 1 / 4` finite-control bound at zero noise. -/
+example :
+    ∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ κ, WithinDistinguisherControl κ B ModuleLWE.parityAtOneDistinguisher) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (encodedEnsemble (fun _ => 2) (fun _ => 6) (fun _ => PMF.pure 0)
+            (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (encodedEnsemble (fun _ => 2) (fun _ => 6) (fun _ => PMF.pure 0)
+            (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  rcases ModuleLWE.exists_withinControlProfile_parityAtOne with ⟨B, hpoly, hB⟩
+  refine ⟨B, hpoly, hB, ?_⟩
+  exact not_ckksOneTime_controlWithin_of_evenMod_zeroNoise (fun _ => 2) (fun _ => 6)
+    (fun _ => PMF.pure 0) (fun _ => 0) (fun _ => 1) 0 (by decide) (by decide)
+    (by simp [ModuleLWE.evalMod2]) (by rw [map_one]; decide)
+    B (hB 0) (by norm_num)
+
+/-- Concrete client check: the parity-at-one attacker hits `1 / 4` against rank-1 `ModuleLWE` at
+`d = 2, q = 6` and `coeffZeroEqZeroDistinguisher` breaks odd modulus `q = 5` at zero secret and
+zero noise. -/
+example :
+    (ModuleLWE.advantage (PMF.pure (0 : Fin 1 → Fin 2 → ZMod 6)) (PMF.pure 0)
+      (parityAtOneModuleLWEDistinguisher (fun _ => 2) (fun _ => 6) 0) = 1 / 4) ∧
+    ¬ ComputationallyIndistinguishable
+      (encodedEnsemble (fun _ => 2) (fun _ => 5) (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure 0) (fun _ => 0))
+      (encodedEnsemble (fun _ => 2) (fun _ => 5) (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure 0) (fun _ => 1)) :=
+  ⟨moduleLWE_advantage_parityAtOne_eq_quarter (fun _ => 2) (fun _ => 6)
+     (fun _ => PMF.pure 0) 0 (by decide) (by decide),
+   not_ckksOneTime_indistinguishable_of_zeroSecret_zeroNoise
+     (fun _ => 2) (fun _ => 5) (fun _ => by decide) (fun _ => by decide)⟩
+
+end ConcreteRegimesAndSharpness
+
+section INDCPADAndLiMicciancio
+
+open Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Probability
+open scoped NNReal ENNReal
+
+/-- Concrete `IND-CPA^D` oracle boundary check at `d = 2, q = 17`: `Dec` blocks queries with
+`m₀ ≠ m₁` (`none`), reveals `m + e` when `m₀ = m₁`, and `Eval` updates plaintexts and ciphertexts
+consistently so `Dec` on the evaluated sum reveals `(m + m) + (e + e)`. -/
+example :
+    let e : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, 0]
+    let m₀ : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, 0]
+    let m₁ : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![2, 0]
+    let scheme := standardCKKSScheme (d := 2) (q := 17) (PMF.pure 0) (PMF.pure e)
+    let prog : ProbOracleComp
+        (indCPADSpec (Negacyclic ℤ 2) (Ciphertext 2 17) Unit (Negacyclic ℤ 2))
+        (Option (Negacyclic ℤ 2) × Option (Negacyclic ℤ 2) × Option (Negacyclic ℤ 2)) := do
+      let _ ← ProbOracleComp.query (INDCPADQuery.enc m₀ m₁)
+      let dMismatch ← ProbOracleComp.query (INDCPADQuery.dec 0)
+      let _ ← ProbOracleComp.query (INDCPADQuery.enc m₀ m₀)
+      let dMatch ← ProbOracleComp.query (INDCPADQuery.dec 1)
+      let _ ← ProbOracleComp.query (INDCPADQuery.eval () [1, 1])
+      let dEval ← ProbOracleComp.query (INDCPADQuery.dec 2)
+      return (dMismatch, dMatch, dEval)
+    (ProbOracleComp.runWith (indCPADOracle scheme () 0 false) prog ⟨[]⟩).map Prod.fst =
+      PMF.pure (none, some (m₀ + e), some ((m₀ + m₀) + (e + e))) := by
+  intro e m₀ m₁ scheme prog
+  have hne : m₀ ≠ m₁ := fun h => absurd (congrArg (fun p : Negacyclic ℤ 2 => p.coeffs 0) h)
+    (by decide)
+  have hnw1 : ∀ i : Fin 2, |((m₀ + e).coeffs i : ℝ)| < (17 : ℝ) / 2 := fun i => by
+    fin_cases i <;>
+      (simp only [m₀, e, Negacyclic.coeffs_add, Pi.add_apply]
+       norm_num)
+  have hnw2 : ∀ i : Fin 2, |(((m₀ + m₀) + (e + e)).coeffs i : ℝ)| < (17 : ℝ) / 2 := fun i => by
+    fin_cases i <;>
+      (simp only [m₀, e, Negacyclic.coeffs_add, Pi.add_apply]
+       norm_num)
+  simp only [prog, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, indCPADOracle,
+    scheme, standardCKKSScheme, runWith_norm, pmf_norm, List.nil_append, List.cons_append,
+    List.getElem?_cons_zero, List.getElem?_cons_succ, ite_eq_right hne,
+    Bool.false_eq_true, ↓reduceIte, List.mapM_cons, List.mapM_nil, Option.pure_def,
+    Option.bind_eq_bind, Option.bind_some, List.map_cons, List.map_nil, List.foldl_cons,
+    List.foldl_nil, zero_add]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₁ _ => ?_
+  have hph1 : centerLiftPoly ((CKKS.encrypt (0 : Negacyclic (ZMod 17) 2) a₁ m₀ e).phase 0) =
+      m₀ + e := by
+    rw [CKKS.phase_encrypt]
+    exact CKKS.centerLiftPoly_castPoly_eq_of_real hnw1
+  have hph2 : centerLiftPoly
+      (((0 : Ciphertext 2 17) + CKKS.encrypt (0 : Negacyclic (ZMod 17) 2) a₁ m₀ e +
+        CKKS.encrypt (0 : Negacyclic (ZMod 17) 2) a₁ m₀ e).phase 0) = (m₀ + m₀) + (e + e) := by
+    rw [Ciphertext.phase_add, Ciphertext.phase_add, Ciphertext.phase_zero, zero_add,
+      CKKS.phase_encrypt]
+    have hsum : castPoly (q := 17) (m₀ + e) + castPoly (q := 17) (m₀ + e) =
+        castPoly (q := 17) ((m₀ + m₀) + (e + e)) := by
+      simp only [map_add]
+      ring
+    rw [hsum]
+    exact CKKS.centerLiftPoly_castPoly_eq_of_real hnw2
+  rw [hph1, hph2]
+
+/-- Concrete CKKS noise-flooding restoration witness at `d = 2, q = 101, M_max = 4, B_e = 1,
+B_sm = 10, q_D = 1`: bounds `IND-CPA^D` advantage by `indCPADSimAdvantage + 4 / 21` with
+`4 / 21 < 1`. -/
+example
+    (secretLaw : PMF (Negacyclic (ZMod 101) 2)) (errorIntLaw : PMF (Negacyclic ℤ 2))
+    (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin 2, |e.coeffs i| ≤ (1 : ℤ))
+    (A : INDCPADAdversary (BoundedPoly 2 4) (Ciphertext 2 101) Unit Empty (Negacyclic ℤ 2))
+    (hA : DecQueryBounded A 1) :
+    indCPADAdvantage (ckksFloodedFreshScheme (M_max := 4) 10 secretLaw errorIntLaw) A ≤
+      indCPADSimAdvantage (ckksFloodedFreshScheme (M_max := 4) 10 secretLaw errorIntLaw)
+        (fun _ m => ProbComp.eval (ckksIdealDecComp 10 m)) A +
+      (4 / 21 : ℝ≥0) ∧ (4 / 21 : ℝ≥0) < 1 := by
+  have hbase := indCPADAdvantage_ckksFloodedFreshScheme_le (d := 2) (q := 101) (M_max := 4)
+    (B_e := 1) (B_sm := 10) secretLaw errorIntLaw herr (by decide) A hA
+  have hval : (2 : ℝ≥0) * ((1 : ℕ) : ℝ≥0) *
+      (((2 : ℕ) * (1 : ℕ) : ℝ≥0) / (2 * (10 : ℕ) + 1 : ℝ≥0)) = (4 / 21 : ℝ≥0) := by
+    norm_num
+  refine ⟨?_, by norm_num⟩
+  simpa only [hval] using hbase
+
+/-- Concrete unit `1 + 2X ∈ Negacyclic (ZMod 17) 2` with inverse `7 + 3X`. -/
+private def unitMask2_17 : (Negacyclic (ZMod 17) 2)ˣ where
+  val := Negacyclic.ofCoeffs ![1, 2]
+  inv := Negacyclic.ofCoeffs ![7, 3]
+  val_inv := by
+    ext i
+    fin_cases i <;> decide
+  inv_val := by
+    ext i
+    fin_cases i <;> decide
+
+/-- Concrete unconditional Li–Micciancio secret-key recovery at `d = 2, q = 17` for both
+centered-lift and complex-slot `CKKS.decrypt` (`Δ = 100`) observations. -/
+example :
+    let s : Negacyclic (ZMod 17) 2 := Negacyclic.ofCoeffs ![3, 5]
+    let m : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![2, -1]
+    let e : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
+    let ct := CKKS.encrypt s unitMask2_17.val m e
+    recoverSecret unitMask2_17 ct (centerLiftPoly (ct.phase s)) = s ∧
+    recoverSecret unitMask2_17 ct
+      (CKKS.encode (m := 1) le_rfl 100
+        (CKKS.decrypt (pow_ne_zero 1 two_ne_zero) 100 s ct)) = s :=
+  ⟨recoverSecret_encrypt_eq _ unitMask2_17 _ _,
+    recoverSecret_of_decrypt_eq (m := 1) le_rfl (by norm_num : (100 : ℝ) ≠ 0) _ unitMask2_17 _ _⟩
+
+private noncomputable def ternaryErr (d : ℕ) : PMF (Negacyclic ℤ d) :=
+  (PMF.uniformOfFintype (Fin 3)).map fun k =>
+    Negacyclic.ofCoeffs fun _ => if k = 0 then (-1 : ℤ) else if k = 1 then 0 else 1
+
+private theorem abs_le_one_of_mem_ternaryErr {d : ℕ} {e : Negacyclic ℤ d}
+    (he : e ∈ (ternaryErr d).support) (i : Fin d) : |e.coeffs i| ≤ (1 : ℤ) := by
+  simp only [ternaryErr, PMF.support_map, Set.mem_image] at he
+  obtain ⟨k, _, rfl⟩ := he
+  fin_cases k <;> simp
+
+private theorem nowrap17_of_mem_ternaryErr {d : ℕ} {m e : Negacyclic ℤ d}
+    (hm : ∀ i : Fin d, |m.coeffs i| ≤ (3 : ℤ))
+    (he : e ∈ (ternaryErr d).support) (i : Fin d) :
+    |((m + e).coeffs i : ℝ)| < (17 : ℝ) / 2 := by
+  have hm' : |(m.coeffs i : ℝ)| ≤ 3 := by exact_mod_cast hm i
+  have he' : |(e.coeffs i : ℝ)| ≤ 1 := by exact_mod_cast abs_le_one_of_mem_ternaryErr he i
+  rw [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add]
+  linarith [abs_add_le (m.coeffs i : ℝ) (e.coeffs i : ℝ)]
+
+/-- Simultaneous passive-closeness (`1 / 17`) and exact 1-decryption-query `IND-CPA^D` break
+(`= 1` on unit-mask CKKS, `= 16 / 17` on unmodified `CKKS.ciphertextLaw`) at prime
+`q = 17, d = 1`. -/
+example (secretLaw : PMF (Negacyclic (ZMod 17) 1)) :
+    let m₀ : Negacyclic ℤ 1 := Negacyclic.ofCoeffs ![0]
+    let m₁ : Negacyclic ℤ 1 := Negacyclic.ofCoeffs ![3]
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    CloseTo (unitMaskLaw 1 17) (PMF.uniformOfFintype (Negacyclic (ZMod 17) 1))
+      ((((17 : ℝ≥0)⁻¹ : ℝ≥0)) : ℝ≥0∞) ∧
+    DecQueryBounded (liMicciancioAdversary (q := 17) 1 m₀ m₁) 1 ∧
+    indCPADAdvantage (unitMaskCKKSScheme secretLaw (ternaryErr 1))
+      (liMicciancioAdversary 1 m₀ m₁) = 1 ∧
+    indCPADAdvantage (standardCKKSScheme secretLaw (ternaryErr 1))
+      (liMicciancioAdversary 1 m₀ m₁) = 16 / 17 := by
+  intro m₀ m₁
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have hm₀ : ∀ i : Fin 1, |m₀.coeffs i| ≤ (3 : ℤ) := fun i => by
+    rw [Fin.eq_zero i]
+    decide
+  have hm₁ : ∀ i : Fin 1, |m₁.coeffs i| ≤ (3 : ℤ) := fun i => by
+    rw [Fin.eq_zero i]
+    decide
+  have hsep : ∃ i : Fin 1, 2 * (1 : ℤ) < |m₁.coeffs i - m₀.coeffs i| := ⟨0, by decide⟩
+  have hstd := indCPADAdvantage_standardCKKSScheme_prime_eq 1 secretLaw (ternaryErr 1) m₀ m₁
+    (fun _ => abs_le_one_of_mem_ternaryErr) (fun _ => nowrap17_of_mem_ternaryErr hm₀)
+    (fun _ => nowrap17_of_mem_ternaryErr hm₁) hsep
+  have h16 : (1 : ℝ≥0) - (17 : ℝ≥0)⁻¹ = 16 / 17 := by
+    apply NNReal.coe_injective
+    have hle : ((17 : ℝ≥0)⁻¹ : ℝ≥0) ≤ 1 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle]
+    norm_num
+  refine ⟨closeTo_unitMaskLaw_uniform_prime 17,
+    decQueryBounded_liMicciancioAdversary 1 m₀ m₁,
+    indCPADAdvantage_unitMaskCKKSScheme_eq_one 1 secretLaw (ternaryErr 1) m₀ m₁
+      (fun _ => abs_le_one_of_mem_ternaryErr) (fun _ => nowrap17_of_mem_ternaryErr hm₀)
+      (fun _ => nowrap17_of_mem_ternaryErr hm₁) hsep,
+    hstd.trans h16⟩
+
+/-- Exact `IND-CPA^D` advantage `= 1` break witness against the complex-slot `CKKS.decrypt` oracle
+at `d = 2` (`m = 1`), `q = 17`, `Δ = 100`, `B_e = 1`. -/
+example (secretLaw : PMF (Negacyclic (ZMod 17) (2 ^ 1))) :
+    let m₀ : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![0, 0]
+    let m₁ : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![3, 0]
+    DecQueryBounded (liMicciancioDecodedAdversary (q := 17) (m := 1) le_rfl 100 1 m₀ m₁) 1 ∧
+    indCPADAdvantage (unitMaskCKKSDecodedScheme (m := 1) 100 secretLaw (ternaryErr (2 ^ 1)))
+      (liMicciancioDecodedAdversary (m := 1) le_rfl 100 1 m₀ m₁) = 1 := by
+  intro m₀ m₁
+  have hm₀ : ∀ i : Fin 2, |m₀.coeffs i| ≤ (3 : ℤ) := fun i => by fin_cases i <;> decide
+  have hm₁ : ∀ i : Fin 2, |m₁.coeffs i| ≤ (3 : ℤ) := fun i => by fin_cases i <;> decide
+  exact ⟨decQueryBounded_liMicciancioDecodedAdversary (m := 1) le_rfl 100 1 m₀ m₁,
+    indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one (m := 1) le_rfl (by norm_num) 1
+      secretLaw (ternaryErr (2 ^ 1)) m₀ m₁ (fun _ => abs_le_one_of_mem_ternaryErr)
+      (fun _ => nowrap17_of_mem_ternaryErr hm₀) (fun _ => nowrap17_of_mem_ternaryErr hm₁)
+      ⟨0, by decide⟩⟩
+
+end INDCPADAndLiMicciancio
 
 end CslibFrontierTests.Crypto.CKKS

@@ -36,6 +36,8 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastEpochLayout.Valid.sys_inFrontier`
   : derives `fl.sysL.inFrontier fr` from `FastEpochLayout.Valid`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.meta_add_le_frontier`: derives
+  `fl.metaBase + off ≤ s.frontier` and `Fits w (fl.metaBase + off)` for `off ≤ 36`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.loadHashStaticCtxProg_framedTriple`,
   `loadBlockPoolSysCtxProg_framedTriple`, `realizesBounded_loadBlockPoolSysCtx`,
   `realizesBounded_loadHashStaticCtx`, `loadTrieRtProg_framedTriple`, `realizesBounded_loadTrieRt`,
@@ -52,6 +54,11 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.writeBktLane_preserves_bp`,
   `writeBktLane_preserves_io`, `writeBktLane_preserves_btree`, `writeBktLane_preserves_trie`:
   cross-structure preservation for per-bucket lane writes (`lane ∈ {5, 12..15}`).
+
+## Implementation notes
+
+Generic read-only loader bridge helpers `client_of_load_framedTriple` and `fast_load_call_ready`
+are factored here for downstream `pBase`-addressed wrapper modules.
 
 ## References
 
@@ -118,20 +125,52 @@ private theorem param_eq {fl : FastEpochLayout} {w : ℕ} {s : Memory.State}
     (hv : fl.paramWord k = v := by rfl) : s.mem (fl.pBase + k) = v :=
   (hr.2.1 k hk).trans hv
 
-private theorem pow_w_ge_2048 {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
-    2048 ≤ 2 ^ w :=
-  (by decide : 2048 = 2 ^ 11) ▸ Nat.pow_le_pow_right (by decide) hv.w_ge_eleven
-
 private theorem fastPre_param_lt {fl : FastEpochLayout} {w k : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hk : k < 64) : fl.pBase + k < s.frontier :=
   lt_of_lt_of_le (by omega) (fastPre_param_le_frontier hr)
+
+/-- Extracts `(clientResult, clientState)` equalities from a read-only `Memory.FramedTriple`
+whose postcondition pins the return value and leaves memory unchanged. -/
+theorem client_of_load_framedTriple {β : Type} {w c₁ : ℕ} {s₀ : Memory.State}
+    {load : Memory.Prog β} {v : β}
+    (hl : Memory.FramedTriple w s₀ load c₁ ∅ fun x t => x = v ∧ t = s₀) :
+    (Memory.spec 0).clientResult s₀ load = v ∧
+    (Memory.spec 0).clientState s₀ load = s₀ := by
+  obtain ⟨_, _, hr_eq, hs_eq, _, _, hl_res, hl_st⟩ := hl.exists_eq
+  exact ⟨hr_eq.trans hl_res, hs_eq.trans hl_st⟩
+
+/-- Chains a read-only loader `load : Memory.Prog β` into a continuation `k : β → Memory.Prog α`,
+framing `FastLayoutReady w fl` across writes confined to `S ⊆ fl.OwnsFastAddr`. -/
+theorem fast_load_call_ready {α β : Type} {w c₁ c₂ cOut : ℕ} {fl : FastEpochLayout}
+    {S : Set ℕ} {s₀ : Memory.State} {load : Memory.Prog β} {v : β}
+    (hr : FastLayoutReady w fl s₀)
+    (hl : Memory.FramedTriple w s₀ load c₁ ∅ fun x t => x = v ∧ t = s₀)
+    (k : β → Memory.Prog α) {Q : α → Memory.State → Prop}
+    (hk : Memory.FramedTriple w s₀ (k v) c₂ S fun r t =>
+      Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ Q r t)
+    (hS : ∀ a ∈ S, fl.OwnsFastAddr a) (hc : c₁ + c₂ ≤ cOut := by omega) :
+    Memory.FramedTriple w s₀ (do
+      let x ← load
+      k x) cOut S fun r t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧ Q r t := by
+  have hstep : Memory.FramedTriple w s₀ (do
+      let x ← load
+      k x) (c₁ + c₂) S fun r t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ Q r t := by
+    refine Memory.FramedTriple.bind_same (c₂ := c₂)
+      ((hl.frame_mono (Set.empty_subset S)).mono le_rfl fun _ _ ⟨hx, ht⟩ => ?_)
+    rw [hx, ht]
+    exact hk
+  exact Memory.Triple.mono hstep hc fun _ t ⟨hm, hwt, ft, hq⟩ =>
+    ⟨hm, hwt, ft, FastLayoutReady.of_modifies hr ft hS hm, hq⟩
 
 private theorem fastPre_param_fits_addr {fl : FastEpochLayout} {w k : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hwf : Memory.WellFormed w s) (hk : k < 64) :
     Fits w (fl.pBase + k) :=
   hwf.fits_of_lt_frontier (fastPre_param_lt hr hk)
 
-private theorem meta_add_lt_frontier {fl : FastEpochLayout} {w off : ℕ} {s : Memory.State}
+/-- Derive `fl.metaBase + off ≤ s.frontier` and `Fits w (fl.metaBase + off)` for `off ≤ 36`. -/
+theorem meta_add_le_frontier {fl : FastEpochLayout} {w off : ℕ} {s : Memory.State}
     (hv : fl.Valid w s.frontier) (hoff : off ≤ 36) :
     fl.metaBase + off ≤ s.frontier ∧ Fits w (fl.metaBase + off) := by
   have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
@@ -317,7 +356,7 @@ theorem realizesBounded_loadHashStaticCtx :
   all_goals
     rcases d with ⟨pBase, isFp⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [Fits] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -385,7 +424,7 @@ theorem realizesBounded_loadTrieRt :
     obtain ⟨_, _, hbc_w, _⟩ := hr.1.hash_bounds
     have hpow_bc : 2 ^ bCharWhp fl.N < 2 ^ w := Nat.pow_lt_pow_right (by decide) hbc_w
     have h1_bc : 1 ≤ 2 ^ bCharWhp fl.N := Nat.one_le_two_pow
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [Fits] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -472,7 +511,7 @@ theorem realizesBounded_loadBTreeSliceRef :
     rcases d with ⟨pBase, b, role⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have hv := hr.1
-    have h2048 := pow_w_ge_2048 hv
+    have h2048 := hv.two_pow_ge_2048
     dsimp only [Fits] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -565,7 +604,7 @@ theorem realizesBounded_fastFeistelSplit :
       framedTriple_iff_realization.mp (loadHashStaticCtxProg_framedTriple (isFp := 0) hr)
     dsimp only at *
     try rw [param_eq hr 46 (fl.U - 1)] at *
-    simp only [StateTransitionSpec.clientState, hl_st, ↓reduceIte] at *
+    simp only [hl_st, ↓reduceIte] at *
     simp only [StateTransitionSpec.clientResult, hl_res] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide : 46 < 64)
@@ -604,12 +643,7 @@ private theorem recon_qLim_facts {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Va
   have hw0_eq : w0Whp fl.U = keyBits fl.U := max_eq_right hk_pos
   have hq_add : quotBitsWhp fl.U fl.N + bWhp fl.N = keyBits fl.U := quotBitsWhp_add_bWhp hv.N_le_U
   have hk_le : keyBits fl.U ≤ fl.w := hv.w_eq ▸ Nat.clog_le_of_le_pow hv.fits_U.le
-  have h1 : 1 ≤ bWhp fl.N := by
-    have hbm := (le_bMinWhp fl.c).trans (bMinWhp_le_log hv.thresh_le)
-    obtain ⟨_, _, hlog, _⟩ := largeEpoch_param_bounds hv.thresh_le (hv.fits_U.of_le hv.N_le_U)
-    have := log_ge_mul_ell hv.thresh_le
-    unfold bWhp
-    omega
+  have h1 : 1 ≤ bWhp fl.N := bWhp_pos_of_whpThreshold hv.thresh_le
   have hq_pow : 2 ^ quotBitsWhp fl.U fl.N < fl.U := by
     by_contra hle
     have hcl : keyBits fl.U ≤ quotBitsWhp fl.U fl.N := Nat.clog_le_of_le_pow (not_lt.mp hle)
@@ -659,7 +693,7 @@ theorem realizesBounded_fastFeistelRecon :
     obtain ⟨fl, rfl, hr⟩ := h
     obtain ⟨_, _, _, hl_res, hl_st⟩ :=
       framedTriple_iff_realization.mp (loadHashStaticCtxProg_framedTriple (isFp := 0) hr)
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res, ↓reduceIte,
       FastEpochLayout.bktHashLayout, FastEpochLayout.fpHashLayout] at *
     have hw_eq := hr.1.w_eq
@@ -803,7 +837,7 @@ theorem realizesBounded_fastRKey :
   all_goals
     rcases d with ⟨pBase, u_val⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     obtain ⟨hw0, hw0_le, _⟩ := hr.1.hash_bounds
     have h2_w0 : 2 ≤ w0Whp fl.U :=
       (by decide : 2 ≤ Nat.clog 2 4).trans
@@ -817,7 +851,7 @@ theorem realizesBounded_fastRKey :
     try rw [param_eq hr 62 fl.fpHashBase] at *
     try rw [param_eq hr 3 (w0Whp fl.U)] at *
     try rw [param_eq hr 4 (rRedWhp fl.c fl.N)] at *
-    simp only [StateTransitionSpec.clientState, hmk_st] at *
+    simp only [hmk_st] at *
     simp only [StateTransitionSpec.clientResult, hmk_res] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -893,11 +927,11 @@ theorem realizesBounded_fastFpHash :
     obtain ⟨fl, rfl, hr⟩ := h
     obtain ⟨_, _, _, hl_res, hl_st⟩ :=
       framedTriple_iff_realization.mp (loadHashStaticCtxProg_framedTriple (isFp := 1) hr)
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [Fits] at *
     try rw [param_eq hr 46 (fl.U - 1)] at *
     try rw [param_eq hr 24 (sMaxWhp fl.c fl.N)] at *
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res, Nat.one_ne_zero] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -929,7 +963,7 @@ theorem fastReadMetaProg_framedTriple {fl : FastEpochLayout} {w off : ℕ} {s : 
       r = s.mem (fl.metaBase + off) ∧ t = s := by
   have hp_fr := fastPre_param_le_frontier hr
   have h1_eq : s.mem (fl.pBase + 1) = fl.metaBase := hr.2.1 1 (by decide)
-  have hm := (meta_add_lt_frontier hr.1 (by omega : off + 1 ≤ 36)).1
+  have hm := (meta_add_le_frontier hr.1 (by omega : off + 1 ≤ 36)).1
   unfold fastReadMetaProg
   framed_triple [h1_eq, hoff]
 
@@ -942,7 +976,7 @@ theorem realizesBounded_fastReadMeta :
   all_goals
     rcases d with ⟨pBase, off⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have ⟨_, hfit⟩ := meta_add_lt_frontier hr.1 (by omega : 36 ≤ 36)
+    have ⟨_, hfit⟩ := meta_add_le_frontier hr.1 (by omega : 36 ≤ 36)
     try rw [param_eq hr 1 fl.metaBase] at *
     dsimp only [Fits] at hfit ⊢
     first | exact fastPre_param_fits_addr hr hmem (by decide : 1 < 64) | omega
@@ -967,7 +1001,7 @@ theorem fastWriteMetaProg_framedTriple {fl : FastEpochLayout} {w off val : ℕ} 
         FastLayoutReady w fl t := by
   have hp_fr := fastPre_param_le_frontier hr
   have h1_eq : s.mem (fl.pBase + 1) = fl.metaBase := hr.2.1 1 (by decide)
-  have hm := (meta_add_lt_frontier hr.1 (by omega : off + 1 ≤ 36)).1
+  have hm := (meta_add_le_frontier hr.1 (by omega : off + 1 ≤ 36)).1
   unfold fastWriteMetaProg
   framed_triple [h1_eq, eq_true hoff]
   refine ⟨rfl, rfl, hr.of_frame rfl fun addr ha =>
@@ -982,7 +1016,7 @@ theorem realizesBounded_fastWriteMeta :
   all_goals
     rcases d with ⟨⟨pBase, off⟩, val⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have ⟨_, hfit⟩ := meta_add_lt_frontier hr.1 (by omega : 36 ≤ 36)
+    have ⟨_, hfit⟩ := meta_add_le_frontier hr.1 (by omega : 36 ≤ 36)
     try dsimp only at *
     try rw [param_eq hr 1 fl.metaBase] at *
     dsimp only [Fits] at hfit ⊢
@@ -1055,7 +1089,7 @@ theorem realizesBounded_fastReadBktLane :
     rcases d with ⟨pBase, b, lane⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have h16M := hr.1.mp_valid.hfitBktMeta
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [FastEpochLayout.mp, epochBpMetaLayout, Fits] at h16M ⊢
     dsimp only at *
     try rw [param_eq hr 11 (numBucketsWhp fl.N)] at *
@@ -1154,7 +1188,7 @@ theorem realizesBounded_fastWriteBktLane :
     rcases d with ⟨pBase, b, lane, val⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have h16M := hr.1.mp_valid.hfitBktMeta
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [FastEpochLayout.mp, epochBpMetaLayout, Fits] at h16M ⊢
     dsimp only at *
     try rw [param_eq hr 11 (numBucketsWhp fl.N)] at *
@@ -1365,80 +1399,13 @@ theorem realizesBounded_fastBpReadAt :
     obtain ⟨fl, bp, rfl, hr, hrep, hcv, hb, hloc⟩ := h
     obtain ⟨_, _, _, hl_res, hl_st⟩ :=
       framedTriple_iff_realization.mp (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res] at *
     first
     | exact ⟨fl, rfl, hr⟩
     | exact ⟨bp, hr.1.sys_valid, hr.1.sys_inFrontier, hrep, hcv, hb, hloc⟩
 
 /-! ## Section 4: Unconditional Non-Vacuity & Accessor Composition Witness -/
-
-private theorem thirtySix_le_offPageDir_le_epochMetaWordsWhp (c w N : ℕ)
-    (hth : whpThreshold c ≤ N) :
-    36 ≤ offPageDir c w N ∧ offPageDir c w N ≤ epochMetaWordsWhp c w N := by
-  rw [← offEpochEnd_eq_epochMetaWordsWhp (c := c) (w := w) hth]
-  wram_omega
-
-private theorem witness_ready_exists :
-    ∃ (w : ℕ) (fl : FastEpochLayout) (s : Memory.State),
-      FastLayoutReady w fl s ∧
-      fl.io.StateInvWithSlack s.mem 0 0 := by
-  let U := whpThreshold 2
-  let w := max 256 (128 + 60000 * U * Dynamic.logLogFactor U + 120 + U * (quotBitsWhp U U + 2) + 4)
-  let io : SlotIoLayout := { usePaged := 0, sideBit := 0, pgL :=
-    { w, qBits := quotBitsWhp U U, vBits := valBits 4, ptrB := 0, pgB := 0, maxPages := 0,
-      nCap := U, metaBase := 0, hdrBase := 0, offDir := 0, offTail := 0,
-      itemBase := 128 + epochMetaWordsWhp 2 w U } }
-  let fl : FastEpochLayout := { c := 2, U, V := 4, w, N := U, metaBase := 128, pBase := 0, io }
-  let frW := 128 + epochMetaWordsWhp 2 w U + packedWords U (quotBitsWhp U U + valBits 4) w
-  have hceil (A : ℕ) : (A + w - 1) / w ≤ A := by
-    rcases A with _ | A
-    · exact (Nat.div_eq_of_lt (by omega : 0 + w - 1 < w)).le
-    · refine Nat.div_le_of_le_mul (by
-        rw [show A + 1 + w - 1 = A + w by omega]
-        nlinarith [show 1 ≤ w by omega])
-  have hvB : valBits 4 = 2 := by decide
-  have hfrW_lt : frW < w := by
-    have := (epochMetaWordsWhp_le_bits 2 w U).trans (Nat.add_le_add_right (hceil _) 120)
-    have hpk : packedWords U (quotBitsWhp U U + valBits 4) w ≤ U * (quotBitsWhp U U + 2) + 2 := by
-      unfold packedWords
-      rw [hvB]
-      exact Nat.add_le_add_right (hceil _) 2
-    omega
-  have hwU : U < 2 ^ w := by
-    have := Dynamic.one_le_logLogFactor U
-    have : U ≤ 60000 * U * Dynamic.logLogFactor U := by nlinarith
-    exact (by omega : U < w).trans Nat.lt_two_pow_self
-  have hout : ∀ a, a < 128 + epochMetaWordsWhp 2 w U → a ∉ io.ownedSet := fun a h m => by
-    simp only [SlotIoLayout.ownedSet, PageArenaLayout.itemSet, io, ↓reduceIte, Set.mem_Ico] at m
-    omega
-  have hpg := thirtySix_le_offPageDir_le_epochMetaWordsWhp 2 w U le_rfl
-  have hv : fl.Valid w frW :=
-    { thresh_le := le_rfl, N_le_U := le_rfl, fits_U := hwU, V_pos := by decide
-      w_eq := rfl, pBase_lt_meta := by decide, meta_frontier := Nat.le_add_right _ _
-      fits_frontier := hfrW_lt.trans Nat.lt_two_pow_self
-      io_valid := ⟨by omega, rfl, ((Nat.sub_le _ _).trans
-        (Nat.clog_mono_right 2 (Nat.le_succ U))).trans (globalPtrBits_le_w le_rfl hwU),
-        show valBits 4 ≤ w from hvB ▸ (by omega : 2 ≤ w),
-        fun _ h => absurd rfl h, fun h => absurd rfl h⟩
-      io_frontier := le_rfl, nCap_eq := rfl, qBits_le := le_rfl, vBits_eq := rfl, hdrBase_eq := rfl
-      disj_pBase_io := fun a _ ha => by
-        dsimp only [fl] at ha
-        exact hout a (by omega)
-      disj_fast_io := fun a h => hout a (by
-        dsimp only [fl] at h
-        rcases h with ⟨_, _⟩ | ⟨_, _⟩
-        · omega
-        · omega) }
-  let s : Memory.State := ⟨fun a => if a < 64 then fl.paramWord a else 0, frW⟩
-  have hs0 {a} (ha : 64 ≤ a) : s.mem a < 2 ^ (w0Whp fl.U - 1) := by
-    simp only [s, Nat.not_lt.mpr ha, ↓reduceIte]
-    exact Nat.two_pow_pos _
-  refine ⟨w, fl, s, ⟨hv, fun k hk => by simp only [s, fl, Nat.zero_add, hk, ↓reduceIte],
-    hs0 (Nat.le_trans (by decide) (Nat.le_add_right _ _)),
-    hs0 (Nat.le_trans (by decide) (Nat.le_add_right _ _))⟩, ?_⟩
-  simp only [SlotIoLayout.StateInvWithSlack, fl, io, ↓reduceIte]
-  exact Nat.zero_le _
 
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (s₀ s₁ : Memory.State),
@@ -1448,12 +1415,22 @@ private example :
       fl.io.StateInvWithSlack s₁.mem 0 0 ∧
       ((Memory.spec 0).clientResult s₀ (loadBlockPoolSysCtxProg fl.pBase) = fl.sysL) ∧
       ((Memory.spec 0).clientResult s₀ (loadTrieRtProg (fl.pBase, 0)) = fl.trieL.toBufRt 0) := by
-  obtain ⟨w, fl, s₀, hr₀, hio₀⟩ := witness_ready_exists
+  obtain ⟨w, fl, frW, hp0, _, hup, hbkt, hfp, hv⟩ := FastEpochLayout.exists_valid_witness
+  let m₀ : ℕ → ℕ := fun a => if a < 64 then fl.paramWord a else 0
+  have hs0 {a} (ha : 64 ≤ a) : m₀ a < 2 ^ (w0Whp fl.U - 1) := by
+    simp only [m₀, Nat.not_lt.mpr ha, ↓reduceIte]
+    exact Nat.two_pow_pos _
+  let s₀ : Memory.State := ⟨m₀, frW⟩
+  have hr₀ : FastLayoutReady w fl s₀ :=
+    ⟨hv, fun k hk => by simp only [s₀, m₀, hp0, Nat.zero_add, hk, ↓reduceIte], hs0 hbkt, hs0 hfp⟩
+  have hio₀ : fl.io.StateInvWithSlack s₀.mem 0 0 := by
+    simp only [SlotIoLayout.StateInvWithSlack, hup, ↓reduceIte]
+    exact Nat.zero_le _
   obtain ⟨_, _, _, hsys_res, _⟩ :=
     framedTriple_iff_realization.mp (loadBlockPoolSysCtxProg_framedTriple hr₀)
   obtain ⟨_, _, _, htr_res, _⟩ :=
     framedTriple_iff_realization.mp (loadTrieRtProg_framedTriple (role := 0) hr₀)
-  have h7 : Fits w 7 := (by decide : 7 < 2 ^ 11).trans_le (pow_w_ge_2048 hr₀.1)
+  have h7 : Fits w 7 := hr₀.1.fits_of_lt_2048 (by decide)
   obtain ⟨_, _, _, _, hwr_st, hr₁⟩ := framedTriple_iff_realization.mp
     (fastWriteMetaProg_framedTriple hr₀ (off := 2) (val := 7) (by omega) h7)
   set s₁ := (Memory.spec 0).clientState s₀ (fastWriteMetaProg ((fl.pBase, 2), 7))

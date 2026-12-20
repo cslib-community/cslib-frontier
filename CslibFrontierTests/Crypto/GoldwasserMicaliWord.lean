@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.CocksIBE.Security
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
+import CslibFrontier.Crypto.Computational.GoldwasserMicali.Concrete
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -206,11 +207,12 @@ example :
 /- ### IND-CPA reduction and security theorem clients -/
 
 noncomputable def constBitAdversary : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ _ := pure true
 
 theorem constBitAdversary_isPPT : constBitAdversary.IsPPT where
-  choose := (ComputableInPolyTime.const ((false, true), ([] : List Bool))).isPPTOn
+  choose := (ComputableInPolyTime.const
+    ({ msg₀ := false, msg₁ := true, state := [] } : Encryption.ChoiceOut Bool)).isPPTOn
   guess := (ComputableInPolyTime.const true).isPPTOn
 
 example : IsPPTOn encQRInput encBool
@@ -232,12 +234,13 @@ example {gen : ℕ → ProbComp ModulusDesc}
   indcpa_blumGoldwasserMicali hblum hsize hQR constBitAdversary constBitAdversary_isPPT
 
 noncomputable def constWordAdversary : Encryption.WordAdversary where
-  choose _ _ := pure (([false, false], [true, false]), [])
+  choose _ _ := pure { msg₀ := [false, false], msg₁ := [true, false], state := [] }
   guess _ _ _ := pure true
 
 theorem constWordAdversary_isPPT : constWordAdversary.IsPPT where
-  choose :=
-    (ComputableInPolyTime.const (([false, false], [true, false]), ([] : List Bool))).isPPTOn
+  choose := (ComputableInPolyTime.const
+    ({ msg₀ := [false, false], msg₁ := [true, false], state := [] } :
+      Encryption.ChoiceOut (List Bool))).isPPTOn
   guess := (ComputableInPolyTime.const true).isPPTOn
 
 example : IsPPTOn encQRInput encBool
@@ -375,7 +378,7 @@ theorem blumKeyGen_fails_decrypt_65 (n : ℕ) {ct : List Bool}
 
 /-- On the same non-Blum modulus `N = 65 = 5 * 13`, `textbookPublicKey 5 13 3 2` (`z = 28 ∈
 QNR_65^{+1}`) achieves exact deterministic round-trip decryption on all single bits and bit words,
-and `textbookKeyGen constNonBlumGen` achieves `1 / 2 ^ n` statistical closeness to `publicKeyLaw`
+and `textbookKeyGen constNonBlumGen` achieves `1 / 2 ^ n` statistical closeness to `qrIdealEnsemble`
 and `1 / 2 ^ n` statistical round-trip correctness at every `n : ℕ`. -/
 theorem textbookKeyGen_succeeds_65 (n : ℕ) (m : Bool) (bits : List Bool) :
     (∀ ct ∈ (ProbComp.eval (encrypt n (textbookPublicKey 5 13 3 2) m)).support,
@@ -383,7 +386,7 @@ theorem textbookKeyGen_succeeds_65 (n : ℕ) (m : Bool) (bits : List Bool) :
     (∀ ct ∈ (ProbComp.eval (encryptWord n (textbookPublicKey 5 13 3 2) bits)).support,
       decryptWord (encProd encNat encNat (5, 13)) ct = bits) ∧
     CloseTo ((ProbComp.eval (textbookKeyGen constNonBlumGen n)).map Prod.fst)
-      (publicKeyLaw (fun k => ProbComp.eval (constNonBlumGen k)) n)
+      (qrIdealEnsemble (fun k => ProbComp.eval (constNonBlumGen k)) n)
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) ∧
     CloseTo
       (ProbComp.eval (do
@@ -568,13 +571,14 @@ private def emptyKeyGen (_ : ℕ) : ProbComp (List Bool × List Bool) := pure ([
 private def leakBitEncrypt (_ : ℕ) (_ : List Bool) (b : Bool) : ProbComp (List Bool) := pure [b]
 
 private noncomputable def bothWordAdv : WordAdversary where
-  choose _ _ := pure (([false, false], [true, true]), [])
+  choose _ _ := pure { msg₀ := [false, false], msg₁ := [true, true], state := [] }
   guess _ _ ct := pure (ct == encList encBits [[true], [true]])
 
 private theorem isPPT_bothWordAdv : bothWordAdv.IsPPT where
   choose :=
     (ComputableInPolyTime.const
-      ((([false, false], [true, true]), []) : ChoiceOut (List Bool))).isPPTOn
+      ({ msg₀ := [false, false], msg₁ := [true, true], state := [] } :
+        ChoiceOut (List Bool))).isPPTOn
   guess := by
     have hconst : ComputableInPolyTime
         (fun _ : ℕ × List Bool × List Bool => encList encBits [[true], [true]])
@@ -649,11 +653,11 @@ theorem not_wordINDCPA_leakBitEncrypt :
   exact not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) (by simpa only [hadv1] using hneg)
 
 private noncomputable def mismatchLenAdv : WordAdversary where
-  choose _ _ := pure (([false], [true, true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true, true], state := [] }
   guess _ _ _ := pure true
 
 private noncomputable def shortWordAdv : WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ ct := pure (ct == encList encBits [[true]])
 
 /-- Boundary witnesses: empty-word decryption, unequal-length challenge rejection (`1 ≠ 2`),
@@ -777,7 +781,7 @@ private theorem indcpa_expLeakEncrypt : INDCPA expKeyGen expLeakEncrypt := by
     Game.advantage_bind_le_of_closeTo (closeTo_expLeakEncrypt n _ _ _) _
 
 private noncomputable def expWordAdv : WordAdversary where
-  choose _ pk := pure ((pk, encUnary pk.length), pk)
+  choose _ pk := pure { msg₀ := pk, msg₁ := encUnary pk.length, state := pk }
   guess _ state ct := pure (!(bitwiseDecrypt (fun _ c => c == [true]) [] ct == state))
 
 private theorem isPPT_expWordAdv : expWordAdv.IsPPT where
@@ -786,7 +790,7 @@ private theorem isPPT_expWordAdv : expWordAdv.IsPPT where
     have hones : ComputableInPolyTime (fun p : ℕ × List Bool => encUnary p.2.length)
         (encProd encUnary encBits) encBits :=
       ((ComputableInPolyTime.encoding_length encBits).comp hpk).encoding_comp
-    exact ((hpk.prod hones).prod hpk).isPPTOn
+    exact (encChoiceOut_mk_polyTime encBits (encMessagePair_mk_polyTime hpk hones) hpk).isPPTOn
   guess := by
     have hbit : ComputableInPolyTime (fun q : List Bool × List Bool => q.2 == [true])
         (encProd encBits encBits) encBool :=
@@ -1071,6 +1075,106 @@ theorem wordINDCPA_cocksPKE_blumBoundedWitnessGen
     (fun n d hd => (blumBoundedWitnessGen_spec n d hd).1)
     (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1)
     (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.2) hQR
+
+private theorem indcpa_concrete_blumBoundedWitnessGen
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hQR : Game.IndistinguishableWithin
+      (fun D n => qrRealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+      (fun D n => qrIdealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+      WithinQRControl ε)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
+    INDCPA (blumKeyGen blumBoundedWitnessGen) encrypt :=
+  indcpa_blumGoldwasserMicali_of_controlWithin
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).1)
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1) hQR hneg
+
+private theorem indcpaWordControlWithin_textbookBoundedWitnessGen
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hQR : Game.IndistinguishableWithin
+      (fun D n => qrRealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+      (fun D n => qrIdealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+      WithinQRControl ε) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval
+        (Encryption.gameOn (validBoundedWords fun _ => 2) (textbookKeyGen blumBoundedWitnessGen)
+          encryptWord adversary false n))
+      (fun adversary n => ProbComp.eval
+        (Encryption.gameOn (validBoundedWords fun _ => 2) (textbookKeyGen blumBoundedWitnessGen)
+          encryptWord adversary true n))
+      (Encryption.WithinStageControl encBits)
+      fun n B => 2 * ε n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B) +
+        (10 * 2 + 2 : ℝ≥0) / 2 ^ n :=
+  indcpaWordControlWithin_textbookGoldwasserMicali (fun _ => 2) (ComputableInPolyTime.const 2)
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1) hQR
+
+private theorem indcpaOn_concrete_textbookBoundedWitnessGen
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hQR : Game.IndistinguishableWithin
+      (fun D n => qrRealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+      (fun D n => qrIdealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+      WithinQRControl ε)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
+    INDCPAOn (validBoundedWords fun _ => 2) encBits
+      (textbookKeyGen blumBoundedWitnessGen) encryptWord :=
+  indcpaOn_validBoundedWords_textbookGoldwasserMicali_of_controlWithin
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1) hQR hneg
+    (ComputableInPolyTime.const 2)
+
+private theorem concrete_tail_regimes_check :
+    (12 : ℝ≥0) / 2 ^ 4 < 1 ∧ (20 : ℝ≥0) / 2 ^ 5 < 1 ∧
+      (10 * 2 + 2 : ℝ≥0) / 2 ^ 5 < 1 := by
+  norm_num
+
+private theorem fixedBlumModulus_d21_checks :
+    Encryption.advantage (Encryption.game (blumKeyGen fun _ => pure d21) encrypt
+        (fixedModulusAdv d21)) 0 = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adversary n =>
+          ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d21) encrypt adversary false n))
+        (fun adversary n =>
+          ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d21) encrypt adversary true n))
+        (Encryption.WithinStageControl encBool) (fun n _ => (20 : ℝ≥0) / 2 ^ n) :=
+  ⟨advantage_fixedModulusAdv_blum_eq_one (Or.inl rfl) 0,
+    not_indcpaControlWithin_blumGoldwasserMicali_fixedModulus (Or.inl rfl)
+      fun _ _ _ => ⟨5, by norm_num⟩⟩
+
+private theorem fixedTextbookModulus_d15_checks :
+    (1 : ℝ≥0) - 2 / 2 ^ 2 ≤ Encryption.advantage
+        (Encryption.game (textbookKeyGen fun _ => pure GoldwasserMicali.d15) encrypt
+          (fixedModulusAdv GoldwasserMicali.d15)) 2 ∧
+      ¬ Encryption.INDCPA (textbookKeyGen fun _ => pure GoldwasserMicali.d15) encrypt :=
+  ⟨advantage_fixedModulusAdv_textbook_ge GoldwasserMicali.d15 2,
+    not_indcpa_textbookGoldwasserMicali_fixedModulus GoldwasserMicali.d15⟩
+
+private def d65 : ModulusDesc := ⟨5, 13, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private def d35 : ModulusDesc := ⟨5, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private def d39 : ModulusDesc := ⟨3, 13, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private noncomputable def mixedNonBlumGen : ℕ → ProbComp ModulusDesc :=
+  fun _ => (fun b => if b then d35 else d39) <$> ProbComp.uniform Bool
+
+private theorem nonBlum_boundary_checks :
+    Game.succProbability (fixedKeyDecryptErrorGame d65 (d65.p * d65.q - 1) alwaysTrueMsg 0) = 1 ∧
+      ((d65.p + d65.q - 1 : ℕ) : ℝ≥0) / (d65.p * d65.q) - 2 / 2 ^ 4 ≤
+        Encryption.advantage (Encryption.game (blumKeyGen fun _ => pure d65) encrypt ctEqOneAdv) 4 ∧
+      ¬ Encryption.INDCPA (blumKeyGen fun _ => pure d65) encrypt ∧
+      Encryption.advantage (Encryption.game (blumKeyGen mixedNonBlumGen) encrypt
+        jacobiAttackAdversary) 0 = 1 ∧
+      ¬ Encryption.INDCPA (blumKeyGen mixedNonBlumGen) encrypt := by
+  have hne : ∀ n, ∀ d ∈ (ProbComp.eval (mixedNonBlumGen n)).support, d.p % 4 ≠ d.q % 4 := by
+    intro _ d hd
+    simp only [mixedNonBlumGen, ProbComp.eval_map, PMF.mem_support_map_iff] at hd
+    rcases hd with ⟨b, _, rfl⟩
+    cases b <;> decide
+  exact ⟨succProbability_fixedBlumDecryptErrorGame_of_mod_four_one_one d65 rfl rfl 0,
+    advantage_ctEqOneAdv_blum_ge d65 4,
+    not_indcpa_blumGoldwasserMicali_fixedModulus d65,
+    advantage_blumGame_jacobiAttackAdversary_eq_one (hne 0),
+    not_indcpa_blumGoldwasserMicali_of_mod_four_ne hne⟩
 
 end CslibFrontierTests.Crypto.GoldwasserMicaliWord
 

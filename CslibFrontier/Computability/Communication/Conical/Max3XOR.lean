@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Communication.Conical.XORRelaxation
 import CslibFrontier.Computability.Communication.Conical.XORExpansion
 import CslibFrontier.Computability.Communication.Conical.XORSigns
-import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -75,7 +74,7 @@ private theorem absorb_gap {δ : ℝ} (hδ : 0 < δ) :
 /-- For any fixed improvement over factor two, every common LP relaxation on `N`
 variables needs exponentially many inequalities, even with arbitrary extra variables,
 linear equations and affine objectives. The bound holds for all sufficiently large `N`. -/
-theorem max3XOR_lp_lower_bound {ε : ℝ} (he : 0 < ε) (he' : ε < 1) :
+theorem max3XOR_lp_lower_bound {ε : ℝ} (he : 0 < ε) (he' : ε ≤ 1) :
     ∃ K N₀ : ℕ, 0 < K ∧ ∀ N : ℕ, N₀ ≤ N → ∀ {ι : Type*} [Fintype ι] {P : Set (ι → ℝ)}
       {V : (Fin N → Bool) → ι → ℝ} {s : ℕ}, IsXORRelaxation P V (2 - ε) →
         HasExtendedFormulation P s → 2 ^ (N / K) ≤ s := by

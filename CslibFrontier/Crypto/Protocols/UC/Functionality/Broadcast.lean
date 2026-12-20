@@ -352,9 +352,8 @@ theorem fbc_validity {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ) (C : Fi
       sender sender (.broadcast m)).2 =
       { senderCorrupt := decide (sender ∈ C), submitted := some m } := by
     simp [BroadcastState.onInput]
-  obtain ⟨m', hsub', rfl⟩ := hrel.honest_outcome_of_none
-    (by rw [hstate, decide_eq_false hs]) (by rw [hstate]) hv
-  rw [Option.some.inj ((hrel.submitted_mono m (by rw [hstate])).symm.trans hsub')]
+  rw [(hrel.honest_outcome_eq_of_submitted
+    (by rw [hstate, decide_eq_false hs]) (by rw [hstate]) (by rw [hstate]) hv).2]
 
 /-- Party inputs to `fbc` leave `BroadcastState.outcome` unchanged. -/
 theorem BroadcastState.onInput_outcome_eq {n : ℕ} {M : Type} (sender i : Fin n)
@@ -381,5 +380,11 @@ theorem BroadcastState.onBackdoor_submitted_eq {n : ℕ} {M : Type} (q : Broadca
   | poll => rfl
   | corruptBroadcast _ | deliver _ =>
     dsimp [BroadcastState.onBackdoor]; split_ifs <;> rfl
+
+/-- Backdoor queries to `fbc` leave `BroadcastState.senderCorrupt` unchanged. -/
+theorem BroadcastState.onBackdoor_senderCorrupt_eq {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
+    (s : BroadcastState n M) : (s.onBackdoor q).2.senderCorrupt = s.senderCorrupt := by
+  have h := (broadcastStepRel_onBackdoor q s).honest_iff
+  cases hs : s.senderCorrupt <;> cases h' : (s.onBackdoor q).2.senderCorrupt <;> simp_all
 
 end Cslib.Crypto.Protocols.UC

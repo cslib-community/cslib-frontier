@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Conical.Basic
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.Communication.Conical.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Real.Pi.Bounds
 

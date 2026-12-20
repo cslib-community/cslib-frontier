@@ -210,7 +210,7 @@ private theorem advantage_eval_kemRealGame_ddhRealGame_le
   · simp only [kemRealGame, kemRealGameWith, elGamalKeyGenProb, hashedElGamalEncapsProb,
       dropDelimited_encProd_encBits, encodeElGamalPublicKey_eq_encode, F.smul_encode, smul_smul,
       mul_comm _ (_ : ZMod (F.order (d n))), k, pmf_norm]
-  · simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, kdfToDDHDistinguisher,
+  · simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment, kdfToDDHDistinguisher,
       kemToKDFDistinguisher, PMF.pure_bind, k]
 
 private theorem advantage_kdfIdealGame_eval_kemIdealGame_le (keyLen : ℕ → ℕ)
@@ -453,12 +453,12 @@ theorem advantage_gameOn_elGamalMsgCPAGameOn_le {Msg : Type}
   let k (α β : ZMod (F.order (d n))) : Game :=
     let pk := encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n)))
     (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-      if valid n pk choice.1.1 choice.1.2 then
-        let m := if bit then choice.1.2 else choice.1.1
+      if valid n pk choice.msg₀ choice.msg₁ then
+        let m := if bit then choice.msg₁ else choice.msg₀
         let ct := encProd encBits encBits
           (F.encode (d n) (β • F.generator (d n)),
             F.add (d n, F.encode (d n) ((α * β) • F.generator (d n)), encodeMsg (d n) m))
-        ProbComp.eval (adversary.guess n choice.2 ct)
+        ProbComp.eval (adversary.guess n choice.state ct)
       else
         PMF.pure false
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)

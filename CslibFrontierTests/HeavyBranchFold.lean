@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Tests for heavy-variable branching and streaming common-zero accumulation
 
-Kernel-checked (`decide`, `fun_prop`, and `ComputableInO`) regression tests for
+Kernel-checked (`decide`, `fun_prop`, and `ComputableInOWithOutput`) regression tests for
 `Cslib.GenericRAM.HeavyBranchFold` (§5.5 of [OpenAI2026ETH]).
 -/
 
@@ -48,7 +48,7 @@ example :
 -- Streaming `BooleanFold` count matches `rootCount` and `SparseEquations.commonZeroCount` (`= 8`).
 example : rootCount 4 sys4 = 8 ∧
     commonZeroCount Finset.univ (fun i : Fin sys4.length => toFinsetEquation 4 sys4[i]) = 8 ∧
-    streamBranches rootCount ⟨4, [1, 3], sys4⟩ = (4, (2, ⟨⟨4, [1, 3], sys4⟩, 8⟩)) ∧
+    streamBranches rootCount ⟨4, [1, 3], sys4⟩ = (4, ⟨2, ⟨⟨4, [1, 3], sys4⟩, 8⟩⟩) ∧
     countByBranching rootCount ⟨4, [1, 3], sys4⟩ = rootCount 4 sys4 := by decide
 
 /-- Poison-value oracle testing short-circuiting and reduced-system invariants (`b₀ = 1, k = 1`). -/
@@ -73,7 +73,7 @@ example : relabelFreeVar [1, 3] 0 = 0 ∧ relabelFreeVar [1, 3] 2 = 1 ∧
     prepareBranch 5 [1, 3] [true, true] sys5 =
       .reduced 3 [[[0, 2], [1], []], [[1, 2]], [[0], [2]]] ∧
     rootCount 5 sys5 = 6 ∧ countByBranching rootCount ⟨5, [1, 3], sys5⟩ = 6 ∧
-    streamBranches rootCount ⟨3, [], [[[0, 1]]]⟩ = (1, (0, ⟨⟨3, [], [[[0, 1]]]⟩, 6⟩)) := by decide
+    streamBranches rootCount ⟨3, [], [[[0, 1]]]⟩ = (1, ⟨0, ⟨⟨3, [], [[[0, 1]]]⟩, 6⟩⟩) := by decide
 
 -- Compositional `ComputableInPolyTime` checks (`@[fun_prop]`).
 example : ComputableInPolyTime
@@ -89,7 +89,8 @@ example : ComputableInPolyTime
     (encProd (encList encNat) (encProd encBits (encList (encList encNat))))
     (encList (encList encNat)) := by fun_prop
 
--- Uniform `ComputableInO` streaming instantiation with polynomial workspace (`no 2 ^ |S|` factor).
+-- Uniform `ComputableInOWithOutput` streaming instantiation with polynomial workspace (`no 2 ^ |S|`
+-- factor).
 private noncomputable def zeroSolverCert :
     NativeCertificate (fun _ : ℕ × List (List (List ℕ)) => 0)
       (encProd encUnary (encList (encList (encList encNat)))) encNat :=
@@ -97,7 +98,7 @@ private noncomputable def zeroSolverCert :
 
 example :
     let Q_solver := fun inp : BranchInput => (encBranchInput inp).length
-    ComputableInO (countByBranching (fun _ _ => 0)) encBranchInput encNat
+    ComputableInOWithOutput (countByBranching (fun _ _ => 0)) encBranchInput encNat
       (fun inp => stepOverhead (encBranchInput inp).length +
         (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + Q_solver inp))
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) ∧
@@ -124,13 +125,13 @@ example (acc : BranchAcc) :
     encBranchAcc acc = encProd encBranchInput encNat (acc.input, acc.totalCount) := rfl
 
 example (idx width : ℕ) (acc : BranchAcc) :
-    BooleanFold.encStreamState encBranchAcc (idx, (width, acc)) =
-      BooleanFold.encStreamState (encProd encBranchInput encNat)
+    BooleanFold.encStreamState encBranchAcc (idx, ⟨width, acc⟩) =
+      encProd encNat (encProd encUnary (encProd encBranchInput encNat))
         (idx, (width, (acc.input, acc.totalCount))) := rfl
 
 example (width : ℕ) (vals : List Bool) (acc : BranchAcc) :
-    BooleanFold.encCallbackInput encBranchAcc ((width, vals), acc) =
-      BooleanFold.encCallbackInput (encProd encBranchInput encNat)
+    BooleanFold.encCallbackInput encBranchAcc ⟨⟨width, vals⟩, acc⟩ =
+      encProd (encProd encUnary encBits) (encProd encBranchInput encNat)
         ((width, vals), (acc.input, acc.totalCount)) := rfl
 
 -- External `module` verification of the exposed `reducedCost`, `branchCountCertificate`,
@@ -158,17 +159,17 @@ example {solver : ℕ → List (List (List ℕ)) → ℕ}
           20 * (encBranchOutcome o).length + 5 + reducedCost csolver.time o ∧
         (branchCountCertificate csolver).space o ≤
           20 * (encBranchOutcome o).length + 5 + reducedCost csolver.space o) ∧
-      (branchBodyCertificate csolver).time ((w, vals), acc) =
-        2 * (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
-          prepareStepCert.time ((w, vals), acc) +
+      (branchBodyCertificate csolver).time ⟨⟨w, vals⟩, acc⟩ =
+        2 * (BooleanFold.encCallbackInput encBranchAcc ⟨⟨w, vals⟩, acc⟩).length +
+          prepareStepCert.time ⟨⟨w, vals⟩, acc⟩ +
           (branchCountCertificate csolver).time
             (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system) +
           binaryAddCert.time
             (acc.totalCount, branchCountOracle solver
               (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system)) ∧
-      (branchBodyCertificate csolver).space ((w, vals), acc) =
-        2 * (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
-          prepareStepCert.space ((w, vals), acc) +
+      (branchBodyCertificate csolver).space ⟨⟨w, vals⟩, acc⟩ =
+        2 * (BooleanFold.encCallbackInput encBranchAcc ⟨⟨w, vals⟩, acc⟩).length +
+          prepareStepCert.space ⟨⟨w, vals⟩, acc⟩ +
           (branchCountCertificate csolver).space
             (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system) +
           binaryAddCert.space
@@ -190,10 +191,10 @@ example :
 example {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
       (encProd encUnary encSparseSystem) encNat) :
-    ComputableInO (streamBranches solver) encBranchInput
+    ComputableInOWithOutput (streamBranches solver) encBranchInput
         (BooleanFold.encStreamState encBranchAcc)
         (certificate csolver).time (certificate csolver).space ∧
-      ComputableInO (countByBranching solver) encBranchInput encNat
+      ComputableInOWithOutput (countByBranching solver) encBranchInput encNat
         (countCertificate csolver).time (countCertificate csolver).space :=
   ⟨(certificate csolver).computes, (countCertificate csolver).computes⟩
 
@@ -211,19 +212,19 @@ example {solver : ℕ → List (List (List ℕ)) → ℕ}
           (encBranchOutcome .contradiction).length ∧
       initAccCert.time inp = (encBranchInput inp).length + (encBranchInput inp).length ∧
       initAccCert.space inp = (encBranchInput inp).length + (encBranchInput inp).length ∧
-      (branchBodyCertificate csolver).time ((w, vals), acc) =
-        (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
-          (((BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
-            (prepareStepCert.time ((w, vals), acc) +
+      (branchBodyCertificate csolver).time ⟨⟨w, vals⟩, acc⟩ =
+        (BooleanFold.encCallbackInput encBranchAcc ⟨⟨w, vals⟩, acc⟩).length +
+          (((BooleanFold.encCallbackInput encBranchAcc ⟨⟨w, vals⟩, acc⟩).length +
+            (prepareStepCert.time ⟨⟨w, vals⟩, acc⟩ +
               (branchCountCertificate csolver).time
                 (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) +
             binaryAddCert.time
               (acc.totalCount, branchCountOracle solver
                 (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) ∧
-      (branchBodyCertificate csolver).space ((w, vals), acc) =
-        (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
-          (((BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
-            (prepareStepCert.space ((w, vals), acc) +
+      (branchBodyCertificate csolver).space ⟨⟨w, vals⟩, acc⟩ =
+        (BooleanFold.encCallbackInput encBranchAcc ⟨⟨w, vals⟩, acc⟩).length +
+          (((BooleanFold.encCallbackInput encBranchAcc ⟨⟨w, vals⟩, acc⟩).length +
+            (prepareStepCert.space ⟨⟨w, vals⟩, acc⟩ +
               (branchCountCertificate csolver).space
                 (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) +
             binaryAddCert.space

@@ -7,7 +7,6 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Conical.Tensor
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Computability.Communication.Conical.Rank

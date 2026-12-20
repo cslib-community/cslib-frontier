@@ -52,14 +52,19 @@ public theorem HasGraphNetwork.mono (hf : HasGraphNetwork R f s) (h : s ≤ t) :
   obtain ⟨V, E, _, _, _, N, hN, hs, hval⟩ := hf
   exact ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, hs.trans h, hval⟩
 
-/-- Sequential composition adds the two size budgets and removes both sets of exterior ports
-used by the intermediate bit assignment. -/
-public theorem HasGraphNetwork.comp (hf : HasGraphNetwork R f s) (hg : HasGraphNetwork R g t) :
-    HasGraphNetwork R (g ∘ f) (s + t - 2 * Nat.card J) := by
+/-- Feed the outputs of a function-graph network into any weighted network. Both ends of the
+join disappear from the exterior size, and each joined pair becomes one internal wire. -/
+public theorem HasGraphNetwork.exists_postcompose {W F : Type} [Fintype W] [Fintype F]
+    [DecidableEq F] (hf : HasGraphNetwork R f s) (B : OpenBitNetwork R (J ⊕ K) W F)
+    (hB : B.Trivalent) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (M : OpenBitNetwork R (I ⊕ K) U G), M.Trivalent ∧
+      M.size + 2 * Nat.card J ≤ s + B.size ∧
+      M.volume + Nat.card J ≤ 3 * s + B.volume ∧
+      ∀ x y, M.contraction (Sum.elim x y) = B.contraction (Sum.elim (f x) y) := by
   classical
   obtain ⟨V, E, _, _, _, A, hA, hs, hval⟩ := hf
-  obtain ⟨W, F, _, _, _, B, hB, ht, hval'⟩ := hg
-  obtain ⟨A', hA', _, hreindex⟩ := A.exists_reindex hA (Equiv.sumComm J I)
+  obtain ⟨A', hA', hvol, hreindex⟩ := A.exists_reindex hA (Equiv.sumComm J I)
   have hsize : A'.size = A.size := by simp only [size, Nat.card_sum, add_comm (Nat.card J)]
   have hvalA' (x : I → Bool) (z : J → Bool) :
       A'.contraction (Sum.elim z x) = if f x = z then 1 else 0 := by
@@ -67,18 +72,65 @@ public theorem HasGraphNetwork.comp (hf : HasGraphNetwork R f s) (hg : HasGraphN
       funext i
       cases i <;> rfl, hval]
   let := Fintype.ofFinite J
-  obtain ⟨U, G, _, _, _, M, hM, _, hm, hcon⟩ := exists_contract_pair A' B hA' hB
-  refine ⟨U, G, inferInstance, inferInstance, inferInstance, M, hM, ?_, fun x y => ?_⟩
-  · rw [hsize] at hm
-    omega
+  obtain ⟨U, G, _, _, _, M, hM, hv, hm, hcon⟩ := exists_contract_pair A' B hA' hB
+  refine ⟨U, G, inferInstance, inferInstance, inferInstance, M, hM, ?_, ?_, fun x y => ?_⟩
+  · rw [hm, hsize]
+    exact Nat.add_le_add_right hs _
+  · rw [hv, hvol]
+    exact Nat.add_le_add_right (hA.volume_le_three_mul_size.trans (Nat.mul_le_mul_left 3 hs)) _
   · rw [hcon]
     change (∑ z : J → Bool, A'.contraction (Sum.elim z x) *
       B.contraction (Sum.elim z y)) = _
     rw [Finset.sum_eq_single (f x)]
-    · simp only [hvalA', ite_true, one_mul, hval', Function.comp_apply]
+    · simp only [hvalA', ite_true, one_mul]
     · intro z _ hz
       simp [hvalA', Ne.symm hz]
     · simp
+
+/-- Composition adds the size budgets and removes the two sets of intermediate ports. -/
+public theorem HasGraphNetwork.comp (hf : HasGraphNetwork R f s) (hg : HasGraphNetwork R g t) :
+    HasGraphNetwork R (g ∘ f) (s + t - 2 * Nat.card J) := by
+  obtain ⟨W, F, _, _, _, B, hB, ht, hBval⟩ := hg
+  obtain ⟨U, G, _, _, _, M, hM, hs, _, hval⟩ := hf.exists_postcompose B hB
+  refine ⟨U, G, inferInstance, inferInstance, inferInstance, M, hM, by omega, fun x y => ?_⟩
+  exact (hval x y).trans (hBval (f x) y)
+
+/-- Pull back a scalar contraction along a bounded function graph. The original weights
+and their multiplicities are preserved because the function has exactly one output per input. -/
+public theorem HasGraphNetwork.exists_pullback {W F : Type} [Fintype W] [Fintype F]
+    [DecidableEq F] (hf : HasGraphNetwork R f s) (N : OpenBitNetwork R J W F) (hn : N.Trivalent) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (M : OpenBitNetwork R I U G), M.Trivalent ∧ M.volume + Nat.card J ≤ 3 * s + N.volume ∧
+      ∀ x, M.contraction x = N.contraction (f x) := by
+  let j := Equiv.sumEmpty J Empty
+  let i := Equiv.sumEmpty I Empty
+  obtain ⟨B, hb, hvb, hcb⟩ := N.exists_reindex hn j
+  obtain ⟨U, G, _, _, _, C, hC, _, hvC, hcC⟩ := hf.exists_postcompose B hb
+  obtain ⟨M, hm, hvm, hcm⟩ := C.exists_reindex hC i.symm
+  refine ⟨U, G, inferInstance, inferInstance, inferInstance, M, hm, ?_, fun x => ?_⟩
+  · rw [hvm, ← hvb]
+    exact hvC
+  · rw [hcm, show x ∘ i.symm.symm = Sum.elim x Empty.elim by
+      funext a
+      cases a with
+      | inl a => rfl
+      | inr a => exact a.elim, hcC, hcb]
+    congr 1
+
+/-- Relabel the input and output ports without changing the size budget. -/
+public theorem HasGraphNetwork.reindex {I' J' : Type} [Finite I'] [Finite J']
+    (hf : HasGraphNetwork R f s) (i : I' ≃ I) (j : J' ≃ J) :
+    HasGraphNetwork R (fun x => f (x ∘ i.symm) ∘ j) s := by
+  classical
+  obtain ⟨V, E, _, _, _, N, hn, hs, hc⟩ := hf
+  let e := i.sumCongr j
+  obtain ⟨M, hm, _, hv⟩ := N.exists_reindex hn e
+  refine ⟨V, E, inferInstance, inferInstance, inferInstance, M, hm, ?_, fun x y => ?_⟩
+  · simpa only [size, Nat.card_congr e] using hs
+  · rw [hv, show Sum.elim x y ∘ e.symm = Sum.elim (x ∘ i.symm) (y ∘ j.symm) by
+      funext a
+      cases a <;> rfl, hc]
+    exact if_congr ((j.symm.comp_symm_eq _ _).symm) rfl rfl
 
 /-- Realizing a finite family independently costs the sum of its size budgets. Different members
 of the family may have different input and output types, tensors, and bounds. -/
@@ -123,6 +175,22 @@ public theorem HasGraphNetwork.of_circuit {σ : Signature} {n m : ℕ}
     · simp [h, congrFun h]
     · simp [h, show ¬ ∀ o, c.eval interp x o = y o from mt funext h]
 
+/-- Wiring can omit or repeat input bits, with no logical gates. The resulting graph network
+has size linear in its exterior widths. -/
+public theorem HasGraphNetwork.wiring (wire : J → I) :
+    HasGraphNetwork R (fun x => x ∘ wire) (2 * Nat.card I + 4 * Nat.card J) := by
+  classical
+  let := Fintype.ofFinite I
+  let := Fintype.ofFinite J
+  let e := Fintype.equivFin I
+  let d := Fintype.equivFin J
+  let select := e ∘ wire ∘ d.symm
+  let c := Circuit.wiring (fullSignature 2 Bool) select
+  have hc := (HasGraphNetwork.of_circuit (R := R) c fullInterpretation
+    (Circuit.fanInAtMost_wiring _ _)).reindex e d
+  simpa only [c, select, Circuit.eval_wiring, Circuit.size_wiring, mul_zero, add_zero,
+    Function.comp_def, Equiv.symm_apply_apply, Nat.card_eq_fintype_card] using hc
+
 /-- A network is cheap at address-width parameters `h, k` and overhead exponent `d` when its
 size, including both boundaries, is at most `2 ^ h * (100 + k) ^ d`. -/
 @[expose] public def Cheap (R : Type*) [CommSemiring R]
@@ -150,21 +218,66 @@ the overhead exponent. -/
 public theorem Cheap.map {h k d : ℕ} (f : Fin (2 ^ h) → (I → Bool) → J → Bool)
     (hf : ∀ a, Cheap R 0 k (f a) d) :
     Cheap R h k (fun x (p : Fin (2 ^ h) × J) => f p.1 (fun i => x (p.1, i)) p.2) d := by
+  have hm := (HasGraphNetwork.family f hf).reindex
+    (Equiv.sigmaEquivProd (Fin (2 ^ h)) I).symm
+    (Equiv.sigmaEquivProd (Fin (2 ^ h)) J).symm
+  simp only [pow_zero, one_mul, Finset.sum_const, nsmul_eq_mul, Finset.card_univ,
+    Fintype.card_fin, Nat.cast_id] at hm
+  exact hm
+
+end Cslib.Circuits.Frontier.Compiler
+
+namespace Cslib.Circuits.Frontier.Compiler
+
+open OpenBitNetwork
+
+open scoped Classical in
+/-- Iterating a function-graph transition realizes a deterministic left fold against a
+terminal network. The bound includes the state wires between successive transitions. -/
+public theorem HasGraphNetwork.exists_scan {R S I W F : Type} [CommSemiring R]
+    [Finite S] [Finite I]
+    [Fintype W] [Fintype F] [DecidableEq F]
+    (step : (S → Bool) → (I → Bool) → (S → Bool)) {s : ℕ}
+    (hs : HasGraphNetwork R (fun x => step (x ∘ Sum.inl) (x ∘ Sum.inr)) s)
+    (B : OpenBitNetwork R S W F) (hB : B.Trivalent)
+    (initial : S → Bool) (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × I) U G), N.Trivalent ∧
+        N.volume + (t + 1) * Nat.card S ≤ 3 * t * s + B.volume ∧
+        ∀ x, N.contraction x =
+          B.contraction ((List.ofFn fun i : Fin t => fun j => x (i, j)).foldl step initial) := by
   classical
-  obtain ⟨V, E, _, _, _, N, hN, hsize, hval⟩ :=
-    HasGraphNetwork.family f hf
-  let e := ((Equiv.sigmaEquivProd (Fin (2 ^ h)) I).sumCongr
-    (Equiv.sigmaEquivProd (Fin (2 ^ h)) J)).symm
-  obtain ⟨M, hM, _, hcon⟩ := N.exists_reindex hN e
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, M, hM, ?_, fun x y => ?_⟩
-  · simp only [size, Nat.card_congr e]
-    simpa only [pow_zero, one_mul, Finset.sum_const, nsmul_eq_mul, Finset.card_univ,
-      Fintype.card_fin, Nat.cast_id, size] using hsize
-  · rw [hcon, show Sum.elim x y ∘ e.symm =
-      Sum.elim (x ∘ Equiv.sigmaEquivProd _ _) (y ∘ Equiv.sigmaEquivProd _ _) by
-      funext i
-      cases i <;> rfl, hval]
-    exact if_congr ⟨fun h => funext fun p => congrFun h ⟨p.1, p.2⟩,
-      fun h => funext fun p => congrFun h (p.1, p.2)⟩ rfl rfl
+  let := Fintype.ofFinite S
+  obtain ⟨V, E, _, _, _, A, hA, hAs, hAc⟩ := hs
+  obtain ⟨A', hA', hA'v, hA'c⟩ := A.exists_reindex hA (Equiv.sumComm S (S ⊕ I))
+  have hav (x : I → Bool) (z y : S → Bool) :
+      A'.contraction (Sum.elim y (Sum.elim z x)) = if step z x = y then 1 else 0 := by
+    rw [hA'c, show Sum.elim y (Sum.elim z x) ∘ (Equiv.sumComm S (S ⊕ I)).symm =
+      Sum.elim (Sum.elim z x) y by
+        funext q
+        cases q <;> rfl, hAc]
+    by_cases h : step z x = y
+    · have h' : (fun a => step (a ∘ Sum.inl) (a ∘ Sum.inr)) (Sum.elim z x) = y := h
+      rw [ite_eq_left h', ite_eq_left h]
+    · have h' : (fun a => step (a ∘ Sum.inl) (a ∘ Sum.inr)) (Sum.elim z x) ≠ y := h
+      rw [ite_eq_right h', ite_eq_right h]
+  have hscan (n : ℕ) (z : S → Bool) (x : Fin n → I → Bool) :
+      chainValue A' B n z x = B.contraction ((List.ofFn x).foldl step z) := by
+    induction n generalizing z with
+    | zero => simp [chainValue]
+    | succ n ih =>
+      rw [chainValue, Finset.sum_eq_single (step z (x 0))]
+      · rw [hav, ite_eq_left rfl, one_mul, ih, List.ofFn_succ, List.foldl_cons]
+      · intro y _ hne
+        simp [hav, Ne.symm hne]
+      · simp
+  obtain ⟨U, G, _, _, _, N, hN, hNv, hNx⟩ := exists_chainValue A' B hA' hB initial t
+  refine ⟨U, G, inferInstance, inferInstance, inferInstance, N, hN, ?_, fun x => ?_⟩
+  · rw [hNv, hA'v]
+    have hvol := hA.volume_le_three_mul_size.trans (Nat.mul_le_mul_left 3 hAs)
+    calc
+      _ ≤ t * (3 * s) + B.volume := Nat.add_le_add_right (Nat.mul_le_mul_left t hvol) _
+      _ = _ := by rw [← Nat.mul_assoc, Nat.mul_comm t 3]
+  · rw [hNx, hscan]
 
 end Cslib.Circuits.Frontier.Compiler

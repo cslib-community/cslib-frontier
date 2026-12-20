@@ -152,15 +152,13 @@ private theorem liftIpaGensWord_toWord (d : F.Desc) {k : ℕ}
     (rel : DLRelation (pp.ipaGens y w)) :
     liftIpaGensWord (F.order d) (2 ^ k) y.val.val w.val.val rel.coeffs.toWord =
       (liftIpaGens pp rel).coeffs.toWord := by
-  have hyi : (invModNat (F.order d) y.val.val : ZMod (F.order d)) = (y⁻¹ : _).val := by
-    rw [invModNat_unit_val (F.prime_order d), ZMod.natCast_zmod_val]
   refine IPABasisDecompWord.ext ?_ ?_ ?_
   · simp only [liftIpaGensWord, liftIpaGens, IPABasisDecomp.toWord, List.map_ofFn]
     congr 1
     funext i
     exact Nat.mod_eq_of_lt (ZMod.val_lt _)
   · simp only [liftIpaGensWord, liftIpaGens, IPABasisDecomp.toWord,
-      powVecWord_ofFn, hyi, vecMulMod_ofFn]
+      powVecWord_inv_unit (F.prime_order d), vecMulMod_ofFn]
   · simp only [liftIpaGensWord, liftIpaGens, IPABasisDecomp.toWord, ZMod.val_mul]
 
 private theorem splitDiscWord_toWord (d : F.Desc) {k : ℕ}
@@ -169,20 +167,14 @@ private theorem splitDiscWord_toWord (d : F.Desc) {k : ℕ}
     splitDiscWord (F.order d) (2 ^ k) y.val.val w₀.val.val w₁.val.val tHat.val
         v₀.toWord v₁.toWord =
       (splitDisc y w₀ w₁ tHat v₀ v₁).toWord := by
-  have hyi : (invModNat (F.order d) y.val.val : ZMod (F.order d)) = (y⁻¹ : _).val := by
-    rw [invModNat_unit_val (F.prime_order d), ZMod.natCast_zmod_val]
-  have hdot (v : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
-      dotProductNat (F.order d) v.toWord.a v.toWord.b = (v.a ⬝ᵥ v.b).val := by
-    have hc := congrArg ZMod.val (dotProductNat_ofFn (F.order d) (2 ^ k) v.a v.b)
-    rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hc
   refine IPABasisDecompWord.ext ?_ ?_ ?_
   · simp only [splitDiscWord, splitDisc, IPAWitness.toWord, IPABasisDecomp.toWord, vecSubMod_ofFn]
     rfl
   · simp only [splitDiscWord, splitDisc, IPAWitness.toWord, IPABasisDecomp.toWord,
-      powVecWord_ofFn, hyi, vecMulMod_ofFn, vecSubMod_ofFn]
+      powVecWord_inv_unit (F.prime_order d), vecMulMod_ofFn, vecSubMod_ofFn]
     rfl
-  · simp only [splitDiscWord, splitDisc, IPABasisDecomp.toWord, hdot, subModNat_cast,
-      ← ZMod.val_mul]
+  · simp only [splitDiscWord, splitDisc, IPABasisDecomp.toWord, IPAWitness.toWord,
+      dotProductNat_ofFn_val, subModNat_cast, ← ZMod.val_mul]
 
 private theorem dlRelation_coeffs_ne_zero {F G : Type*} [CommSemiring F] [AddCommGroup G]
     [Module F G] {n : ℕ} {gens : IPAGens F G n} (rel : DLRelation gens) :
@@ -237,6 +229,35 @@ theorem rangeExtractLeafWord_spec (d : F.Desc) {k : ℕ}
           push Not at hn
           exact IPABasisDecomp.ext hn.1 hn.2.1 hn.2.2
         exact ⟨v0, rfl, opensVec_of_splitDisc pp lf.w_ne hv0 h0⟩
+
+/-- On a `0`-round IPA leaf whose `tree0` and `tree1` both encode `(l, r)` with `tHat = l * r`,
+`rangeExtractLeafWord` outputs `.inl ⟨[l.val], [r.val]⟩`. -/
+theorem rangeExtractLeafWord_zero_round_eq_inl (d : F.Desc) (y w₀ w₁ : (ZMod (F.order d))ˣ)
+    {τx μ : ℕ} (l r : ZMod (F.order d)) :
+    let leafTree : IPATreeWord := ⟨[], [⟨[l.val], [r.val]⟩]⟩
+    let v : IPAWitness (ZMod (F.order d)) (2 ^ 0) := ⟨![l], ![r]⟩
+    F.rangeExtractLeafWord d (2 ^ 0) y.val.val
+        ⟨τx, μ, (l * r).val, w₀.val.val, w₁.val.val, leafTree, leafTree⟩ =
+      .inl v.toWord := by
+  let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  intro leafTree v
+  have hex : F.ipaExtractTreeWord d leafTree = .witness v.toWord := by
+    rw [show leafTree = ⟨[], [⟨[l.val], [r.val]⟩]⟩ from rfl, F.ipaExtractTreeWord_singleton,
+      Nat.mod_eq_of_lt (ZMod.val_lt l), Nat.mod_eq_of_lt (ZMod.val_lt r)]
+    simp only [v, IPAWitness.toWord, List.ofFn_succ, List.ofFn_zero, Matrix.cons_val_zero,
+      Fin.isValue]
+  have hsd : splitDisc y w₀ w₁ (l * r) v v = ⟨0, 0, 0⟩ := by
+    refine IPABasisDecomp.ext (by simp only [splitDisc, sub_self])
+      (by simp only [splitDisc, sub_self]) ?_
+    have hsum : (∑ x : Fin (2 ^ 0), ![l] x * ![r] x) = l * r :=
+      (Fintype.sum_eq_single 0 fun j hj => (hj (Fin.ext (by omega))).elim).trans rfl
+    simp only [splitDisc, v, dotProduct, hsum, sub_self, mul_zero]
+  dsimp only [rangeExtractLeafWord]
+  rw [hex]
+  simp only [IPAExtractResultWord.relation?, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    IPAExtractResultWord.witness?, Option.getD_some,
+    F.splitDiscWord_toWord d y w₀ w₁ (l * r) v v, hsd, decompIsNonzeroWord_toWord]
+  simp only [ne_eq, not_true_eq_false, or_self, decide_false, Bool.false_eq_true, ↓reduceIte]
 
 /-! ### Inline non-vacuity witnesses -/
 

@@ -12,13 +12,9 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Crypto.Protocols.KZG
 public import CslibFrontier.Crypto.Protocols.Plookup.SubgroupIOP
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
@@ -86,11 +82,12 @@ boundaries:
   scope). The escape-probability bound fixes the trapdoor `τ` and bounds only the event that the
   extractor fails; it is not a computational reduction to `q`-SDH.
 * The soundness experiment (`plookupKZG_cheat_prob_le_add_extractWin_prob`) is a game-level bound
-  over a uniform trapdoor in the same known-polynomial model. A `PlookupKZGProver` is an arbitrary
-  function of the structured reference string, with no efficiency requirement, and the theorem
-  bounds the cheating probability by the probability of the extraction event
-  `plookupKZGExtractWin`; it does not bound that event by a `q`-SDH advantage, which needs a
-  word-level strict-PPT realization of the extractor (#13158).
+  over a uniform trapdoor in the same known-polynomial model: `PlookupKZGProver` is an unbounded
+  deterministic function of the full bilateral `KZGSRS` (no efficiency requirement), bounding the
+  cheating probability by `plookupKZGExtractWin` rather than a `q`-SDH advantage. See
+  `CslibFrontier.Crypto.Protocols.Plookup.AGM` for the distinct interactive uniform strict-PPT
+  reduction to `BonehBoyenSig.QSDHHard` over asymmetric single-point `PlookupKZGPublicInput`
+  against `PlookupKZGAlgebraicProver` (#13158).
 * The computational reduction (`negligible_plookupKZGTranscriptBindGame_of_qsdhHard`) proves
   evaluation binding for the ten-slot KZG opening transcript on `QSDHInput P` (powers `[τ^i]₀` and
   `[τ]₁`); interactive Fiat–Shamir compilation and zero-knowledge blinding are out of scope.
@@ -852,7 +849,7 @@ one evaluation slot. -/
 
 /-- The Plookup KZG transcript evaluation-binding game at SRS degree `deg n` over `(P, setup)`:
 samples `d ← setup n` and uniform trapdoor `τ : ZMod (P.G₀.order d)`, hands the adversary the
-word-level SRS `⟨d, qsdhPowers P d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩`, and accepts
+word-level SRS `⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩`, and accepts
 iff `IsEncodedPlookupKZGTranscriptBreak` holds. -/
 @[expose] noncomputable def plookupKZGTranscriptBindGame (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (adversary : PlookupKZGTranscriptBindAdversary P) (n : ℕ) :
@@ -860,7 +857,7 @@ iff `IsEncodedPlookupKZGTranscriptBreak` holds. -/
   let d ← setup n
   let τ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let inp : QSDHInput P :=
-    ⟨d, qsdhPowers P d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
+    ⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
   let out ← ProbComp.eval (adversary n inp)
   letI := Classical.propDecidable
   return decide (IsEncodedPlookupKZGTranscriptBreak P d (deg n) τ out)
@@ -1066,7 +1063,7 @@ theorem succProbability_plookupKZGTranscriptBindGame_le_qsdhGame (P : PairingGro
   refine PMF.bind_apply_mono_on_support (PMF.uniformOfFintype (ZMod (P.G₀.order d))) true
     fun τ _ => ?_
   let inp : QSDHInput P :=
-    ⟨d, qsdhPowers P d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
+    ⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
   have hmap : (do
         let res ← (plookupTranscriptExtractQSDH P d <$> adversary n inp).eval
         pure (decide (τ + (res.1 : ZMod (P.G₀.order d)) ≠ 0 ∧

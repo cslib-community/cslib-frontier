@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.SlackNoise
-import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The prefix of a schedule of walked differences
@@ -63,10 +60,12 @@ variable (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) E) (l M c : ℕ) 
   (h : I → ℤ) (Z : I → ℕ → Ω → V → V → ℝ) (d : ℕ)
 
 omit [Fintype V] in
-/-- A prefix vanishes outside the terminal mask. -/
-theorem slackPrefix_zero_off (σ : Ω) (x y : V) (hy : ¬Y σ y) :
+/-- A prefix vanishes when either endpoint is outside its retention mask. -/
+theorem slackPrefix_zero_off (σ : Ω) (x y : V) (hoff : ¬X σ x ∨ ¬Y σ y) :
     slackPrefix G l M c S h Z d σ x y = 0 :=
-  sum_eq_zero fun _ _ => sum_eq_zero fun _ _ => conditionalWalk_zero_off X Y G _ _ σ x y hy
+  sum_eq_zero fun _ _ => sum_eq_zero fun _ _ => hoff.elim
+    (conditionalWalk_eq_zero_of_not_source X Y G _ _ σ x y)
+    (conditionalWalk_zero_off X Y G _ _ σ x y)
 
 omit [Fintype V] in
 /-- **The mean of a prefix** is the sum of the means of the lines at their last budgets. -/

@@ -149,6 +149,7 @@ law, while the native theorems fix the group description at each security parame
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -313,13 +314,13 @@ noncomputable def elGamalMsgCPAGameOn {Msg : Type} (valid : ℕ → List Bool �
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
   let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
-  if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  if valid n pk choice.msg₀ choice.msg₁ then
+    let m := if bit then choice.msg₁ else choice.msg₀
     let β ← PMF.uniformOfFintype (ZMod (F.order d))
     let ct := encProd encBits encBits
       (F.encode d (β • F.generator d),
         F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m))
-    ProbComp.eval (adversary.guess n choice.2 ct)
+    ProbComp.eval (adversary.guess n choice.state ct)
   else
     pure false
 
@@ -334,10 +335,10 @@ def elGamalMsgToDDHDistinguisher {Msg : Type} (valid : ℕ → List Bool → Msg
   fun n d u v w => do
     let pk := encProd F.encDesc encBits (d, F.encode d u)
     let choice ← adversary.choose n pk
-    if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-      let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+    if valid n pk choice.msg₀ choice.msg₁ then
+      let m := if bit then choice.msg₁ else choice.msg₀
       let ct := encProd encBits encBits (F.encode d v, F.add (d, F.encode d w, encodeMsg d m))
-      adversary.guess n choice.2 ct
+      adversary.guess n choice.state ct
     else
       return false
 
@@ -348,7 +349,7 @@ theorem ddhRealGame_elGamalMsgToDDHDistinguisher {Msg : Type}
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) :
     F.ddhRealGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) n =
       F.elGamalMsgCPAGameOn valid encodeMsg setup adversary bit n := by
-  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, elGamalMsgToDDHDistinguisher,
+  simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment, elGamalMsgToDDHDistinguisher,
     elGamalMsgCPAGameOn, ProbComp.eval_bind, PMF.monad_bind_eq_bind, apply_ite ProbComp.eval,
     ProbComp.eval_pure, PMF.monad_pure_eq_pure]
   pmf_swap with d α choice
@@ -389,17 +390,16 @@ theorem ddhRandomGame_elGamalMsgToDDHDistinguisher_false_eq_true {Msg : Type}
           (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
     F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary false) n =
       F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n := by
-  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
-    elGamalMsgToDDHDistinguisher, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-    Encryption.ChoiceOut.msgs, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
+  simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
+    elGamalMsgToDDHDistinguisher, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
     apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   pmf_swap with α β choice
   by_cases hv : valid n (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
-      choice.1.1 choice.1.2 = true
-  · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound d hd _ choice.1.1 choice.1.2 hv
+      choice.msg₀ choice.msg₁ = true
+  · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound d hd _ choice.msg₀ choice.msg₁ hv
     simp only [hv, ↓reduceIte, hx₀, hx₁, F.add_encode]
-    let k x := ProbComp.eval (adversary.guess n choice.2
+    let k x := ProbComp.eval (adversary.guess n choice.state
       (encProd encBits encBits (F.encode d (β • F.generator d), F.encode d x)))
     exact (F.uniform_smul_generator_add d x₀ k).trans (F.uniform_smul_generator_add d x₁ k).symm
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -447,8 +447,8 @@ theorem isPPT_elGamalMsgToDDHDistinguisher {Msg : Type} {encMsg : Msg ↪ List B
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit).IsPPT := by
-  realize_ppt [DDHDistinguisher.IsPPT, elGamalMsgToDDHDistinguisher,
-    Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, elGamalMsgToDDHDistinguisher]
 
 /-- Ideal-sampling step toward `DDH.indcpaOn_elGamalEncryptProb`, not the cited result: under DDH,
 when `valid` admits only group elements under `encodeMsg` on groups supported by `setup`, every
@@ -556,7 +556,7 @@ noncomputable def kdfIdealGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → �
 
 /-- The input of a key-derivation distinguisher: a CDH input and a candidate key word, which is
 `H (d, encode (c • g))` in the real experiment and uniform in the ideal one. -/
-structure KDFInput extends F.CDHInput where
+structure KDFInput extends toCDHInput : CyclicGroupFamily.CDHInputFor F.Desc F.Carrier where
   /-- The candidate key word. -/
   key : List Bool
 
@@ -636,7 +636,7 @@ def kdfToDDHDistinguisher (H : F.Desc × List Bool → List Bool)
     (H : F.Desc × List Bool → List Bool) (distinguisher : F.KDFDistinguisher) (n : ℕ) :
     F.ddhRandomGame setup (F.kdfToDDHDistinguisher H distinguisher) n =
       F.kdfRealGame setup H distinguisher n := by
-  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, kdfToDDHDistinguisher,
+  simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment, kdfToDDHDistinguisher,
     kdfRealGame, PMF.monad_bind_eq_bind]
 
 /-- `kdfToDDHDistinguisher H` is uniform strict PPT whenever `H` is polynomial time and the

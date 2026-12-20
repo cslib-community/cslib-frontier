@@ -705,7 +705,8 @@ private lemma finrank_stab_le (C : StabilizerCode n) :
 @[expose] noncomputable def logicalDim (C : StabilizerCode n) : ℕ :=
   n - Module.finrank (ZMod 2) C.stab
 
-private lemma finrank_centralizer_eq (C : StabilizerCode n) :
+/-- The centralizer has `𝔽₂`-dimension `finrank C.stab + 2 * C.logicalDim`. -/
+theorem finrank_centralizer_eq (C : StabilizerCode n) :
     Module.finrank (ZMod 2) C.centralizer = Module.finrank (ZMod 2) C.stab + 2 * C.logicalDim := by
   have hsum := finrank_sympOrth_add_finrank C.stab
   have hle := C.finrank_stab_le
@@ -718,7 +719,9 @@ theorem logicalDim_le (C : StabilizerCode n) : C.logicalDim ≤ n :=
   Nat.sub_le _ _
 
 /-- `C` has quantum distance at least `d` if every nontrivial logical operator `p ∈ C(S) \ S`
-has Pauli weight at least `d`. -/
+has Pauli weight at least `d`. For a code with no logical qubits the centralizer equals the
+stabilizer, so every lower bound holds vacuously. Comparisons with the projector-based
+`ErrorCorrection.HasDistance` require at least one logical qubit. -/
 @[expose] def HasDistance (C : StabilizerCode n) (d : ℕ) : Prop :=
   ∀ p ∈ C.centralizer, p ∉ C.stab → d ≤ pauliVecWeight p
 

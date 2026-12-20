@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 import CslibFrontier.Crypto.Game.Concrete
@@ -20,7 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # The Luby–Rackoff block ciphers from a pseudorandom function
@@ -44,12 +42,12 @@ compares the network with a uniform permutation of `2 * n`-bit blocks for determ
 fixing the private coins of the adversary (`ProbOracleComp.coinLaw`) transfers it to randomized
 ones (`advantage_lubyRackoffRandomRounds_prpIdealGame_le`).
 
-**Four rounds** ([LubyRackoff1988]; [KatzLindell2020], Section 8.6): the four-round cipher
-`lubyRackoff4Cipher` (keys `k₁ ++ k₂ ++ k₃ ++ k₄`) is a strong pseudorandom permutation, secure
-against adversaries that may also decrypt (`PseudorandomFunction.strongPRP_lubyRackoff4Cipher`);
-strongly secure block ciphers are [BonehShoup2023], Section 4.1.3 and Exercise 4.9. The proof has
-the same structure, with the bidirectional adapter `strongLubyRackoffAdversary`, four PRF channels
-and the finite-group bound
+**Four rounds** ([LubyRackoff1988]; [KatzLindell2020], Section 8.6, locator not verified): the
+four-round cipher `lubyRackoff4Cipher` (keys `k₁ ++ k₂ ++ k₃ ++ k₄`) is a strong pseudorandom
+permutation, secure against adversaries that may also decrypt
+(`PseudorandomFunction.strongPRP_lubyRackoff4Cipher`); strongly secure block ciphers are
+[BonehShoup2023], Section 4.1.3 and Exercise 4.9. The proof has the same structure, with the
+bidirectional adapter `strongLubyRackoffAdversary`, four PRF channels and the finite-group bound
 `LubyRackoff.advantage_feistel4StrongRandomRoundsGame_idealStrongGame_le`.
 
 ## Main definitions
@@ -101,7 +99,7 @@ and the finite-group bound
   Section 4.1.3 (p. 101), Exercise 4.9 (p. 169), Section 4.5 (printed pp. 141–147), Theorem 4.9
   (p. 143) and Exercise 4.26 (pp. 174–175).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020]:
-  Section 8.6.
+  Section 8.6 (locator not verified).
 * [M. Luby, C. Rackoff, *How to Construct Pseudorandom Permutations from Pseudorandom
   Functions*][LubyRackoff1988].
 -/
@@ -429,13 +427,10 @@ Malformed blocks are answered with `[]` without querying. -/
 /-- The adapter is oracle PPT for every oracle-PPT block-cipher adversary. -/
 theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (lubyRackoffAdversary adversary) :=
-  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-    (handler := fun caller req => lubyRackoffQuery caller.1 req.2) (prepare := id)
-    ComputableInPolyTime.id' (by
-      simp only [lubyRackoffQuery, feistelNetworkQuery, List.foldlM_cons, List.foldlM_nil,
-        bind_pure]
-      realize_ppt [feistelRoundQuery])).isOraclePPT
+    IsOraclePPT encBool (lubyRackoffAdversary adversary) := by
+  simp only [IsOraclePPT, lubyRackoffAdversary, lubyRackoffQuery, feistelNetworkQuery,
+    List.foldlM_cons, List.foldlM_nil, bind_pure]
+  realize_oracle_ppt [feistelRoundQuery]
 
 /-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
 most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
@@ -797,16 +792,12 @@ with `strongLubyRackoffQuery`. -/
 /-- The bidirectional adapter is oracle PPT for every oracle-PPT adversary. -/
 theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) :=
-  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Bool)
-    (handler := fun caller => strongLubyRackoffQuery caller.1) (prepare := id)
-    ComputableInPolyTime.id' (by
-      have _ : ComputableInPolyTime (fun x : (ℕ × List Bool) × (Bool × List Bool) => x.2.1)
-          (encProd (encProd encUnary encBits) (encProd (encFinEnum Bool) encBits)) encBool :=
-        (ComputableInPolyTime.of_finite id).comp (by realize_ppt)
-      simp only [strongLubyRackoffQuery, feistelNetworkQuery, feistelNetworkInvQuery,
-        List.foldlM_cons, List.foldlM_nil, List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
-      realize_ppt [feistelRoundQuery, feistelInvRoundQuery])).isOraclePPT
+    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) := by
+  simp only [IsOraclePPT, strongLubyRackoffAdversary]
+  unfold strongLubyRackoffQuery
+  simp only [feistelNetworkQuery, feistelNetworkInvQuery, List.foldlM_cons, List.foldlM_nil,
+    List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
+  realize_oracle_ppt [feistelRoundQuery, feistelInvRoundQuery]
 
 /-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
 query count by at most `4`. -/
@@ -1092,10 +1083,11 @@ theorem advantage_lubyRackoff4RandomRounds_strongPRPIdealGame_le
     Fintype.card_fin, Fintype.card_bool, Finset.prod_const, Finset.card_univ, Nat.cast_pow,
     Nat.cast_ofNat] using h
 
-/-- **Four-round Luby–Rackoff theorem** ([LubyRackoff1988]; [KatzLindell2020], Section 8.6;
-strongly secure block ciphers as in [BonehShoup2023], Section 4.1.3 and Exercise 4.9): the
-four-round Luby–Rackoff cipher built from a pseudorandom function is a strong pseudorandom
-permutation against oracle-PPT distinguishers. -/
+/-- Four-round Luby–Rackoff strong PRP theorem ([LubyRackoff1988]; [KatzLindell2020], Section 8.6,
+locator not verified; strongly secure block ciphers as in [BonehShoup2023], Section 4.1.3 and
+Exercise 4.9; source audit and registration tracked in #6060): the four-round Luby–Rackoff cipher
+built from a pseudorandom function is a strong pseudorandom permutation against oracle-PPT
+distinguishers. -/
 theorem PseudorandomFunction.strongPRP_lubyRackoff4Cipher
     {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
     (lubyRackoff4Cipher family hfamily.polyTime hfamily.length_eq).StrongPRP := by

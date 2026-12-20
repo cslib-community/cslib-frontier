@@ -13,7 +13,6 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Probability.CoordinateExpectation
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Uniform samples for conical lifting

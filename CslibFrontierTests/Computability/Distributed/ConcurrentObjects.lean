@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.TreiberStack
+import Mathlib.Data.Fintype.EquivFin
 
 /-! Herlihy–Wing linearizability, the non-blocking progress hierarchy, and Treiber's lock-free `CAS`
 stack (checked as a `module` client with ordinary imports):
@@ -263,17 +264,19 @@ theorem sc_separations_witnessed :
 
 /-- On finite process sets (`Fin 3`), `atomicIncSystem` satisfies all three progress levels. -/
 theorem atomicInc_fin3_hierarchy :
-    (atomicIncSystem (Fin 3)).IsWaitFree ∧
+    (atomicIncSystem (Fin 3)).AcceptsInvocations ∧
+      (atomicIncSystem (Fin 3)).IsWaitFree ∧
       (atomicIncSystem (Fin 3)).IsLockFree ∧
       (atomicIncSystem (Fin 3)).IsObstructionFree := by
-  have hwf := atomicIncSystem_isWaitFree (Fin 3)
-  exact ⟨hwf, hwf.isLockFree, hwf.isObstructionFree⟩
+  obtain ⟨hcalls, hwf⟩ := atomicIncSystem_isWaitFree (Fin 3)
+  exact ⟨hcalls, hwf, hwf.isLockFree, hwf.isObstructionFree⟩
 
 /-- `IsWaitFree.isObstructionFree` holds over infinite process sets (`ℕ`) without `[Finite P]`. -/
 theorem atomicInc_nat_waitFree_and_obstructionFree :
-    (atomicIncSystem ℕ).IsWaitFree ∧ (atomicIncSystem ℕ).IsObstructionFree := by
-  have hwf := atomicIncSystem_isWaitFree ℕ
-  exact ⟨hwf, hwf.isObstructionFree⟩
+    (atomicIncSystem ℕ).AcceptsInvocations ∧
+      (atomicIncSystem ℕ).IsWaitFree ∧ (atomicIncSystem ℕ).IsObstructionFree := by
+  obtain ⟨hcalls, hwf⟩ := atomicIncSystem_isWaitFree ℕ
+  exact ⟨hcalls, hwf, hwf.isObstructionFree⟩
 
 /-- Concrete 4-step starvation round on `casCounterSystem Bool`: `false` reads `0`, `true` reads `0`
 and wins the `CAS` (`counter = 1`, `done = true`), and `false`'s `CAS` fails (`done = false`) and

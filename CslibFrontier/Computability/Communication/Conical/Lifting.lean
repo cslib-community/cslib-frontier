@@ -7,10 +7,10 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Conical.MaskedIP
-public import CslibFrontier.Computability.Communication.Conical.Local
-public import CslibFrontier.Computability.Communication.Conical.Certificate
+import CslibFrontier.Computability.Communication.Conical.Certificate
+import CslibFrontier.Computability.Communication.Conical.Density
+import CslibFrontier.Computability.Communication.Conical.Local
 import Mathlib.Tactic.NormNum
 
 /-!

@@ -119,7 +119,7 @@ the theorem's running-time clause:
 namespace Cslib.Crypto.Homomorphic.Scheme
 
 open ProbComp Probability Turing.MultiTapeTM
-open scoped NNReal Cslib.Probability.PMF
+open scoped NNReal Cslib.Probability.PMF Encryption
 
 variable (E : Scheme)
 
@@ -164,23 +164,6 @@ noncomputable def exactKeyChainHybridGame (n depth width capacity : ℕ)
           (j.val + if bit then 1 else 0) >>= test)
       else pure false
   else pure false
-
-/-- When all supported secrets have length zero, the real-link and zero-link hybrids coincide. -/
-private theorem eval_publicKeyChainHybrid_of_width_zero (n depth : ℕ)
-    (hwidth : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length = 0)
-    (test : (List (List Bool) × List (List (List Bool))) → ProbComp Bool) :
-    ProbComp.eval (E.publicKeyChainHybrid n depth depth >>= test) =
-      ProbComp.eval (E.publicKeyChainHybrid n depth 0 >>= test) := by
-  suffices ∀ k ≤ depth, ProbComp.eval (E.publicKeyChainHybrid n depth k >>= test) =
-      ProbComp.eval (E.publicKeyChainHybrid n depth 0 >>= test) from this depth le_rfl
-  intro k hk
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    have hdepth_eq : k + (depth - k - 1) + 1 = depth := by omega
-    rw [ProbComp.eval_bind, ← hdepth_eq, ← E.eval_publicKeyLinkHybrid_zero,
-      E.eval_publicKeyLinkHybrid_length _ _ _ 0 hwidth, hdepth_eq, ← ProbComp.eval_bind]
-    exact ih (Nat.le_of_succ_le hk)
 
 /-- The real-to-zero public-key gap equals `(depth : ℝ) * capacity` times the signed gap of
 `exactKeyChainHybridGame`, with no dyadic rounding factor. -/
@@ -227,7 +210,10 @@ theorem publicKeyChainHybrid_exact_gap (n depth width capacity : ℕ)
     rcases Nat.eq_zero_or_pos depth with rfl | _
     · simp
     · obtain rfl : width = 0 := by omega
-      rw [E.eval_publicKeyChainHybrid_of_width_zero n depth hwidth test, sub_self]
+      have hempty : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2 = [] :=
+        fun keys hkeys => List.length_eq_zero_iff.mp (hwidth keys hkeys)
+      rw [ProbComp.eval_bind, E.eval_publicKeyChainHybrid_of_secret_empty n depth depth hempty,
+        ← ProbComp.eval_bind, sub_self]
 
 /-- Two-stage base IND-CPA reduction that samples the reverse link coordinate uniformly from
 `Fin (depth n)` and the bit coordinate uniformly from `Fin (capacity n)` when both bounds are
@@ -421,11 +407,11 @@ theorem isPPT_modLinkAdversary {E : Scheme}
   constructor
   · have _ : IsPPTOn
         (encProd (encProd (encProd encUnary encBits) encUnary) encUnary)
-        (encProd (encProd encBool encBool) encBits)
+        (Encryption.encChoiceOut encBool)
         (fun p : ((ℕ × List Bool) × ℕ) × ℕ => E.chooseLinkAt p.1.1.1
           (depth p.1.1.1 - p.1.2 - 1) p.1.2 p.2 p.1.1.2) := by
       apply isPPTOn_chooseLinkAt hkeyGen <;> realize_ppt
-    realize_ppt [modLinkAdversary]
+    realize_ppt [modLinkAdversary, rejectLinkChoice]
   · exact isPPTOn_guessLink hencrypt htest (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private noncomputable def linkRunAt
@@ -564,7 +550,7 @@ end Cslib.Crypto.Homomorphic.Scheme
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open ProbComp Probability Turing.MultiTapeTM
-open scoped NNReal Cslib.Probability.PMF
+open scoped NNReal Cslib.Probability.PMF Encryption
 
 /-! ### Exact uniform-index leveled reduction and three-hop decomposition -/
 
@@ -653,8 +639,8 @@ private theorem eval_exactLeveled_hop_zero (E : Scheme) (depth capacity : ℕ �
       let keys ← E.keyGen n
       let choice ← tagLeveledChoice false false <$>
         (E.exactLinkAdversary depth capacity (publicKeyGame E adversary false)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.exactLinkAdversary depth capacity (publicKeyGame E adversary false)) bit n) := by
   simp [Encryption.game, Encryption.gameOn, leveledAdversary, Scheme.exactLinkAdversary,
@@ -666,8 +652,8 @@ private theorem eval_exactLeveled_hop_one (E : Scheme) (depth capacity : ℕ →
       let keys ← E.keyGen n
       let choice ← (tagLeveledChoice false true ∘ swapLeveledChoice) <$>
         (E.exactLinkAdversary depth capacity (publicKeyGame E adversary true)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.exactLinkAdversary depth capacity (publicKeyGame E adversary true)) (!bit) n) := by
   cases bit <;> simp [Encryption.game, Encryption.gameOn, leveledAdversary,
@@ -680,8 +666,8 @@ private theorem eval_modLeveled_hop_zero (E : Scheme) (coins depth capacity : �
       let keys ← E.keyGen n
       let choice ← tagLeveledChoice false false <$>
         (E.modLinkAdversary coins depth capacity (publicKeyGame E adversary false)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.modLinkAdversary coins depth capacity (publicKeyGame E adversary false)) bit n) := by
   simp [Encryption.game, Encryption.gameOn, leveledAdversary, Scheme.modLinkAdversary,
@@ -693,8 +679,8 @@ private theorem eval_modLeveled_hop_one (E : Scheme) (coins depth capacity : ℕ
       let keys ← E.keyGen n
       let choice ← (tagLeveledChoice false true ∘ swapLeveledChoice) <$>
         (E.modLinkAdversary coins depth capacity (publicKeyGame E adversary true)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.modLinkAdversary coins depth capacity (publicKeyGame E adversary true)) (!bit) n) := by
   cases bit <;> simp [Encryption.game, Encryption.gameOn, leveledAdversary,
@@ -711,9 +697,9 @@ private theorem eval_leveled_hop_two (E : Scheme) (depth capacity : ℕ → ℕ)
             tagLeveledChoice true false <$>
               (zeroLinkAdversary E depth adversary).choose n keys.1
           else pure rejectLeveledChoice
-        else pure rejectLeveledChoice : ProbComp ((Bool × Bool) × List Bool))
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+        else pure rejectLeveledChoice : ProbComp (Encryption.ChoiceOut Bool))
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     if i = 0 then
       if j = 0 then
         ProbComp.eval (Encryption.game E.keyGen E.encrypt
@@ -960,7 +946,7 @@ theorem isPPT_modLeveledAdversary {E : Scheme}
   have _ (b : Bool) := (Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
     (isPPTOn_publicKeyGame hencrypt hadversary b) hcoins hdepth hcapacity).choose.on
   constructor
-  · realize_ppt [modLeveledAdversary]
+  · realize_ppt [modLeveledAdversary, rejectLeveledChoice]
   · exact (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity).guess
 
 /-- Specialization of `isPPT_modLeveledAdversary` to `2 * n` coins per modular index sample. -/
@@ -1282,7 +1268,7 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
     ∃ (c_kg d_kg c_enc d_enc c_ch d_ch c_gu d_gu : ℕ)
       (evalKey : ℕ → List Bool → List Bool × List Bool)
       (evalEncrypt : ℕ × List Bool × Bool → List Bool → List Bool)
-      (evalChoose : ℕ × List Bool → List Bool → (Bool × Bool) × List Bool)
+      (evalChoose : ℕ × List Bool → List Bool → Encryption.ChoiceOut Bool)
       (evalGuess : ℕ × List Bool × List Bool → List Bool → Bool),
       let pkBound (n : ℕ) := c_kg * (n + 1) ^ d_kg
       let ctBound (n : ℕ) := c_enc * (2 * n + 2 * pkBound n + 5) ^ d_enc
@@ -1314,7 +1300,7 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
         ProbComp.eval (adversary.choose n pk') =
           (BitString.uniformList (advChooseBudget n)).map (evalChoose (n, pk')) ∧
         ∀ choice ∈ (ProbComp.eval (adversary.choose n pk')).support,
-          choice.2.length ≤ advChooseBudget n) ∧
+          choice.state.length ≤ advChooseBudget n) ∧
       (∀ n state ct', state.length ≤ advChooseBudget n → ct'.length ≤ ctBound n + 1 →
         ProbComp.eval (adversary.guess n state ct') =
           (BitString.uniformList (advGuessBudget n)).map (evalGuess (n, state, ct'))) ∧
@@ -1395,7 +1381,7 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
         c_ch * ((encProd encUnary encBits (n, pk')).length + 1) ^ d_ch ≤ advChooseBudget n :=
       Nat.mul_le_mul_left c_ch (Nat.pow_le_pow_left hin d_ch)
     refine ⟨hchoose_law (n, pk') (advChooseBudget n) hch_le, fun choice hchoice => ?_⟩
-    exact (le_trans (by enc_len [List.length_singleton])
+    exact ((Encryption.encChoiceOut_state_length_le encBool choice).trans
       (hchoose_len (n, pk') choice hchoice)).trans hch_le
   · intro n state ct' hstate hct'
     change state.length ≤ advChooseBudget n at hstate

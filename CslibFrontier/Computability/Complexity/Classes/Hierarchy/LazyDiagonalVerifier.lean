@@ -9,14 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalBounds
 import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
 import Mathlib.Tactic.Ring
@@ -40,6 +36,8 @@ charges only the branch taken; the space witness is independent of that time bou
 * `Cslib.Complexity.Diagonal.exists_computableInO_sizeLength_le`: construct a horizon comparison
   from an independently bounded unary clock.
 * `Cslib.Complexity.Diagonal.exists_computableInO_lazyTests`: construct the three tests together.
+* `Cslib.Complexity.Diagonal.exists_computableInO_lazyBranch`: assemble a branch-sensitive
+  lazy-diagonal verifier for an arbitrary end-of-interval decision `endBranch`.
 * `Cslib.Complexity.Diagonal.exists_computableInO_lazyVerifier`: assemble a verifier from
   certificates for its tests, acceptance simulation and exhaustive search.
 -/
@@ -56,19 +54,19 @@ abbrev encLazyAcceptsInput : (List Bool × List Bool × List Bool) ↪ List Bool
   encProd encBits (encProd encBits encBits)
 
 -- Compose through the named decoder, encoding and coarse simulator resource contracts.
-attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc in
+attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 /-- Construct the acceptance simulation with an arbitrary binary clock. Its time and space
 budgets include input access; positivity and a linear binary-length bound suffice for the
 shared universal-simulation estimate. The clock may depend on both input and certificate. -/
 theorem exists_computableInO_lazyAccepts
     (β : List Bool → List Bool → ℕ) (a : ℕ)
-    (hclock : ComputableInO (fun q : List Bool × List Bool × List Bool => β q.2.1 q.2.2)
+    (hclock : ComputableInOWithOutput (fun q : List Bool × List Bool × List Bool => β q.2.1 q.2.2)
       (encLazyAcceptsInput) encNat
       (fun q => (encLazyAcceptsInput q).length + β q.2.1 q.2.2)
       (fun q => (encLazyAcceptsInput q).length + β q.2.1 q.2.2))
     (hlen : ∀ y v, (encNat (β y v)).length ≤ (a + 4) * (y.length + v.length + 1))
     (hpos : ∀ y v, 1 ≤ β y v) :
-    ∃ D, ComputableInO (fun q : List Bool × List Bool × List Bool =>
+    ∃ D, ComputableInOWithOutput (fun q : List Bool × List Bool × List Bool =>
       lazyAccepts β q.1 q.2.1 q.2.2)
       (encLazyAcceptsInput) encBool
       (fun q => ((q.1.length + 1) ^ D + q.2.1.length + q.2.2.length + 1) ^ 4 *
@@ -77,12 +75,13 @@ theorem exists_computableInO_lazyAccepts
         (β q.2.1 q.2.2) ^ 2) := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
   set enc := encLazyAcceptsInput
-  have hdesc := hdec.inO.comp (ComputableInO.fst encBits (encProd encBits encBits))
-  have hword : ComputableInO (fun q : List Bool × List Bool × List Bool => delimit q.2.1 ++ q.2.2)
+  have hdesc := hdec.inO.comp (ComputableInOWithOutput.fst encBits (encProd encBits encBits))
+  have hword :
+    ComputableInOWithOutput (fun q : List Bool × List Bool × List Bool => delimit q.2.1 ++ q.2.2)
       enc encBits (fun q => (enc q).length) (fun q => (enc q).length) :=
-    (ComputableInO.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl
+    (ComputableInOWithOutput.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl
   have hsym := Universal.computableInO_map_eBit.comp hword
-  have hpre : ComputableInO
+  have hpre : ComputableInOWithOutput
       (fun q : List Bool × List Bool × List Bool =>
         (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2))
       enc eIn _ _ := hdesc.prod (hsym.prod hclock)
@@ -128,7 +127,7 @@ theorem exists_computableInO_lazyBrute
       lazyAccepts β q.1 q.2.1 q.2.2) (encLazyAcceptsInput) encBool)
     (hparam : ComputableInPolyTime param encA (encProd encBits encBits))
     (hℓ : ComputableInPolyTime ℓ encA encUnary) :
-    ∃ K, ComputableInO (fun x => (Cslib.BitString.enumList (ℓ x)).any
+    ∃ K, ComputableInOWithOutput (fun x => (Cslib.BitString.enumList (ℓ x)).any
       (lazyAccepts β (param x).1 (param x).2)) encA encBool
       (fun x => 2 ^ (K * ((encA x).length + ℓ x)))
       (fun x => 2 ^ (K * ((encA x).length + ℓ x))) := by
@@ -143,24 +142,24 @@ space bound and the clock's space bound remain independent. -/
 theorem exists_computableInO_sizeLength_le
     {z : List Bool × List Bool → List Bool} {E C T S Sz : List Bool × List Bool → ℕ}
     {M K : ℕ}
-    (hz : ComputableInO z (encProd encBits encBits) encBits
+    (hz : ComputableInOWithOutput z (encProd encBits encBits) encBits
       (fun p => 2 * (encProd encBits encBits p).length) Sz)
-    (hE : ComputableInO E (encProd encBits encBits) encUnary T S)
+    (hE : ComputableInOWithOutput E (encProd encBits encBits) encUnary T S)
     (hzlen : ∀ p, (z p).length ≤ p.1.length + 1)
     (hC : ∀ p, (encProd encBits encBits p).length + 1 ≤ C p)
     (hQ : ∀ p, (2 * (encProd encBits encBits p).length + 4 + E p) ^ 2 ≤ M * C p)
     (hT : ∀ p, T p ≤ K * C p) :
-    ∃ S', ComputableInO (fun p => decide (Nat.size (z p).length ≤ E p))
+    ∃ S', ComputableInOWithOutput (fun p => decide (Nat.size (z p).length ≤ E p))
       (encProd encBits encBits) encBool C S' := by
-  have hsz : ComputableInO (fun z : List Bool => Nat.size z.length) encBits encUnary
+  have hsz : ComputableInOWithOutput (fun z : List Bool => Nat.size z.length) encBits encUnary
       (fun z => (z.length + 1) ^ 2 + (encNat z.length).length)
       (fun z => z.length + 1 + (encNat z.length).length) :=
-    (ComputableInO.lengthUnary.comp ((ComputableInO.lengthNat.mono 1
+    (ComputableInOWithOutput.lengthUnary.comp ((ComputableInOWithOutput.lengthNat.mono 1
       (T' := fun z : List Bool => (z.length + 1) ^ 2) (S' := fun z => z.length + 1)
       (fun z => by nlinarith) fun z => by omega).of_enc_eq (encC := encBits)
       (g := fun z : List Bool => encNat z.length) fun _ => rfl)).of_enc_eq fun z => by
         simp [encNat_apply, Nat.size_eq_bits_len]
-  have h := ComputableInO.unaryLe.comp ((hsz.comp hz).prod hE)
+  have h := ComputableInOWithOutput.unaryLe.comp ((hsz.comp hz).prod hE)
   refine ⟨_, h.mono_time (T' := C) (8 + 4 * M + K) (fun p => ?_)⟩
   have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
   have hl := hzlen p
@@ -184,29 +183,30 @@ time budget covers input access and the comparison square; each test keeps its o
 witness, independently of the clock's space budget. -/
 theorem exists_computableInO_lazyTests
     {H : ℕ → ℕ} {C SE : List Bool × List Bool → ℕ} {M : ℕ}
-    (hE : ComputableInO (fun p : List Bool × List Bool =>
+    (hE : ComputableInOWithOutput (fun p : List Bool × List Bool =>
       H (2 * (undelimit p.1).length + 1)) (encProd encBits encBits) encUnary C SE)
     (hC : ∀ p, (encProd encBits encBits p).length + 1 ≤ C p)
     (hQ : ∀ p, (2 * (encProd encBits encBits p).length + 4 +
       H (2 * (undelimit p.1).length + 1)) ^ 2 ≤ M * C p) :
     ∃ S₀ S₁ S₂,
-      ComputableInO (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
+      ComputableInOWithOutput (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
         (encProd encBits encBits) encBool C S₀ ∧
-      ComputableInO (fun p : List Bool × List Bool =>
+      ComputableInOWithOutput (fun p : List Bool × List Bool =>
         decide (Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1)))
         (encProd encBits encBits) encBool C S₁ ∧
-      ComputableInO (fun p : List Bool × List Bool =>
+      ComputableInOWithOutput (fun p : List Bool × List Bool =>
         decide (Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1)))
         (encProd encBits encBits) encBool C S₂ := by
-  have hx := ComputableInO.fst encBits encBits
+  have hx := ComputableInOWithOutput.fst encBits encBits
   have hc₀ := (computableInO_shortDesc.comp
-      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => undelimit p.1)
+      (by fun_prop : ComputableInOWithOutput (fun p : List Bool × List Bool => undelimit p.1)
         (encProd encBits encBits) encBits _ _)).mono_time (T' := C) 3 fun p => by
     have hu := length_undelimit_le p.1
     have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
     have := hC p; omega
   obtain ⟨S₁, hc₁⟩ := exists_computableInO_sizeLength_le
-    (ComputableInO.mono_le (f := fun p : List Bool × List Bool => p.1 ++ [false]) (by fun_prop)
+    (ComputableInOWithOutput.mono_le (f := fun p : List Bool × List Bool => p.1 ++ [false])
+      (by fun_prop)
       (fun p => by omega) (fun p => le_rfl)) hE
     (fun p => by simp) hC hQ (K := 1) (fun p => by omega)
   obtain ⟨S₂, hc₂⟩ := exists_computableInO_sizeLength_le
@@ -216,6 +216,69 @@ theorem exists_computableInO_lazyTests
   · simpa only [List.length_append, List.length_singleton] using hc₁
   · simpa only [Function.comp_apply] using hc₂
 
+/-- Compose a branch-sensitive lazy-diagonal verifier for an arbitrary end-of-interval decision
+`endBranch` without replacing branch costs by their worst case. The caller supplies three tests at
+cost `C`, an acceptance simulation at cost `B`, and the end-of-interval decision at cost `R`. Test
+space bounds may differ from each other and from time. -/
+theorem exists_computableInO_lazyBranch
+    {β : List Bool → List Bool → ℕ} {H : ℕ → ℕ}
+    {endBranch : List Bool × List Bool → Bool}
+    {C S₀ S₁ S₂ : List Bool × List Bool → ℕ}
+    {B SB : List Bool × List Bool × List Bool → ℕ}
+    {R SR : List Bool × List Bool → ℕ}
+    (hacc : ComputableInOWithOutput (fun q : List Bool × List Bool × List Bool =>
+      lazyAccepts β q.1 q.2.1 q.2.2) (encLazyAcceptsInput) encBool B SB)
+    (hend : ComputableInOWithOutput endBranch (encProd encBits encBits) encBool R SR)
+    (hc₀ : ComputableInOWithOutput (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
+      (encProd encBits encBits) encBool C S₀)
+    (hc₁' : ComputableInOWithOutput (fun p : List Bool × List Bool =>
+      decide (Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1)))
+      (encProd encBits encBits) encBool C S₁)
+    (hc₂' : ComputableInOWithOutput (fun p : List Bool × List Bool =>
+      decide (Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1)))
+      (encProd encBits encBits) encBool C S₂)
+    (hC : ∀ p, (encProd encBits encBits p).length + 1 ≤ C p) :
+    ∃ S, ComputableInOWithOutput (fun p : List Bool × List Bool =>
+      if shortDesc (undelimit p.1) then
+        if Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1) then
+          lazyAccepts β (undelimit (undelimit p.1)) (p.1 ++ [false]) p.2
+        else if Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1) then
+          endBranch (undelimit (undelimit p.1), delimit (undelimit p.1))
+        else false
+      else false) (encProd encBits encBits) encBool
+      (fun p => C p + if shortDesc (undelimit p.1) then
+        (C p + if Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1) then
+          C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)
+        else (C p + if Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1) then
+          C p + R (undelimit (undelimit p.1), delimit (undelimit p.1))
+          else C p))
+        else C p) S := by
+  have hf₁ := ComputableInOWithOutput.mono_time
+      (hacc.comp
+        (by fun_prop : ComputableInOWithOutput
+          (fun p : List Bool × List Bool => (undelimit (undelimit p.1), p.1 ++ [false], p.2))
+          (encProd encBits encBits) (encProd encBits (encProd encBits encBits)) _ _))
+      (T' := fun p => C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)) 7
+      fun p => by
+    have := hC p; omega
+  have hf₂ := ComputableInOWithOutput.mono_time (hend.comp
+    (by fun_prop : ComputableInOWithOutput
+      (fun p : List Bool × List Bool => (undelimit (undelimit p.1), delimit (undelimit p.1)))
+      (encProd encBits encBits) (encProd encBits encBits) _ _))
+      (T' := fun p => C p + R (undelimit (undelimit p.1), delimit (undelimit p.1))) 7
+      fun p => by
+    have := hC p; omega
+  have hfalse :=
+    ComputableInOWithOutput.mono_time
+    (ComputableInOWithOutput.const (encIn := encProd encBits encBits)
+    (encMid := encBool) false) (T' := C) 1 fun p => by
+    have h₁ := hC p; omega
+  have h := hc₀.ite (hc₁'.ite hf₁ (hc₂'.ite hf₂ hfalse)) hfalse
+  refine ⟨_, (h.of_enc_eq fun p => ?_).mono_le (fun p => le_of_eq ?_) fun p => le_rfl⟩
+  · congr 1
+    simp only [Function.comp_apply, decide_eq_true_eq]
+  · simp only [decide_eq_true_eq]
+
 /-- Compose the lazy verifier without replacing branch costs by their worst case.
 The caller supplies three tests at cost `C`, an acceptance simulation at cost `B`, and
 exhaustive search at cost `R`. Test space bounds may differ from each other and from time. -/
@@ -224,21 +287,21 @@ theorem exists_computableInO_lazyVerifier
     {C S₀ S₁ S₂ : List Bool × List Bool → ℕ}
     {B SB : List Bool × List Bool × List Bool → ℕ}
     {R SR : List Bool × List Bool → ℕ}
-    (hacc : ComputableInO (fun q : List Bool × List Bool × List Bool =>
+    (hacc : ComputableInOWithOutput (fun q : List Bool × List Bool × List Bool =>
       lazyAccepts β q.1 q.2.1 q.2.2) (encLazyAcceptsInput) encBool B SB)
-    (hbrute : ComputableInO (fun q : List Bool × List Bool =>
+    (hbrute : ComputableInOWithOutput (fun q : List Bool × List Bool =>
       (Cslib.BitString.enumList (L q.2.length)).any (lazyAccepts β q.1 q.2))
       (encProd encBits encBits) encBool R SR)
-    (hc₀ : ComputableInO (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
+    (hc₀ : ComputableInOWithOutput (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
       (encProd encBits encBits) encBool C S₀)
-    (hc₁' : ComputableInO (fun p : List Bool × List Bool =>
+    (hc₁' : ComputableInOWithOutput (fun p : List Bool × List Bool =>
       decide (Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1)))
       (encProd encBits encBits) encBool C S₁)
-    (hc₂' : ComputableInO (fun p : List Bool × List Bool =>
+    (hc₂' : ComputableInOWithOutput (fun p : List Bool × List Bool =>
       decide (Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1)))
       (encProd encBits encBits) encBool C S₂)
     (hC : ∀ p, (encProd encBits encBits p).length + 1 ≤ C p) :
-    ∃ S, ComputableInO (lazyVerifier β L H) (encProd encBits encBits) encBool
+    ∃ S, ComputableInOWithOutput (lazyVerifier β L H) (encProd encBits encBits) encBool
       (fun p => C p + if shortDesc (undelimit p.1) then
         (C p + if Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1) then
           C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)
@@ -246,29 +309,10 @@ theorem exists_computableInO_lazyVerifier
           C p + R (undelimit (undelimit p.1), delimit (undelimit p.1))
           else C p))
         else C p) S := by
-  have hf₁ := ComputableInO.mono_time
-      (hacc.comp
-        (by fun_prop : ComputableInO
-          (fun p : List Bool × List Bool => (undelimit (undelimit p.1), p.1 ++ [false], p.2))
-          (encProd encBits encBits) (encProd encBits (encProd encBits encBits)) _ _))
-      (T' := fun p => C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)) 7
-      fun p => by
-    have := hC p; omega
-  have hf₂ := ComputableInO.mono_time (ComputableInO.not' (hbrute.comp
-    (by fun_prop : ComputableInO
-      (fun p : List Bool × List Bool => (undelimit (undelimit p.1), delimit (undelimit p.1)))
-      (encProd encBits encBits) (encProd encBits encBits) _ _)))
-      (T' := fun p => C p + R (undelimit (undelimit p.1), delimit (undelimit p.1))) 7
-      fun p => by
-    have := hC p; omega
-  have hfalse := ComputableInO.mono_time (ComputableInO.const (encIn := encProd encBits encBits)
-    (encMid := encBool) false) (T' := C) 1 fun p => by
-    have h₁ := hC p; omega
-  have h := hc₀.ite (hc₁'.ite hf₁ (hc₂'.ite hf₂ hfalse)) hfalse
-  refine ⟨_, (h.of_enc_eq fun p => ?_).mono_le (fun p => le_of_eq ?_) fun p => le_rfl⟩
-  · congr 1
-    simp only [Diagonal.lazyVerifier, Function.comp_apply, decide_eq_true_eq,
-      length_delimit]
-  · simp only [decide_eq_true_eq]
+  obtain ⟨S, h⟩ := exists_computableInO_lazyBranch (H := H)
+    (endBranch := fun q => !(Cslib.BitString.enumList (L q.2.length)).any (lazyAccepts β q.1 q.2))
+    hacc (ComputableInOWithOutput.not' hbrute) hc₀ hc₁' hc₂' hC
+  exact ⟨S, h.of_enc_eq fun p => congrArg encBool <| by
+    simp only [Diagonal.lazyVerifier, length_delimit]⟩
 
 end Cslib.Complexity.Diagonal

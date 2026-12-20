@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDirectCorrection
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyPilotStability
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity -- shake: keep
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 
 /-!
@@ -44,7 +43,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -460,4 +460,4 @@ theorem initialPilotNormalized_accuracy
   rw [hpay] at hb'
   exact ⟨hrs, hds, hb'.trans (calibrated_fourth_moment hp0 hε)⟩
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

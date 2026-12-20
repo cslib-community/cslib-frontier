@@ -23,9 +23,11 @@ satisfy `p'`.
 ## Main results
 
 * `Cslib.ProbOracleComp.isCostBounded_simulate`: substitution preserves cost budgets.
+* `Cslib.ProbOracleComp.isQueryBounded_simulate_withSamples`: count private samples as well.
 * `Cslib.ProbOracleComp.IsQueryBounded.simulate`: one-query handlers preserve query budgets.
-* `Cslib.ProbOracleComp.queriesSatisfy_simulate`: handler query predicates propagate through
-  substitution.
+* `Cslib.ProbOracleComp.QueriesSatisfy.simulate`: transfer a query predicate when the handler
+  satisfies the new predicate on each query that meets the original one.
+* `Cslib.ProbOracleComp.queriesSatisfy_simulate`: specialize to unrestricted input queries.
 -/
 
 public section
@@ -56,6 +58,22 @@ theorem isCostBounded_simulate {coinCost : ℕ → ℕ} {cost : Query → ℕ} {
     exact IsCostBounded.query (cost := Sum.elim coinCost cost') (.inl k)
   | inr q => exact hhandler q
 
+/-- One-call handlers preserve a budget that also charges each private sample one call. -/
+theorem isQueryBounded_simulate_withSamples
+    {handler : (q : Query) → ProbOracleComp spec' (spec q)}
+    (hh : ∀ q, OracleComp.IsQueryBounded (handler q) 1)
+    {p : ProbOracleComp spec α} {n : ℕ} (hp : OracleComp.IsQueryBounded p n) :
+    OracleComp.IsQueryBounded (simulate handler p) n := by
+  have h₁ : Sum.elim (fun _ : ℕ => 1) (fun _ : Query => 1) = fun _ => (1 : ℕ) := by
+    funext q
+    cases q <;> rfl
+  have h₂ : Sum.elim (fun _ : ℕ => 1) (fun _ : Query' => 1) = fun _ => (1 : ℕ) := by
+    funext q
+    cases q <;> rfl
+  simpa only [h₂] using isCostBounded_simulate (coinCost := fun _ => 1) (cost := fun _ => 1)
+    (cost' := fun _ => 1) (handler := handler) (program := p) (n := n)
+    (fun q => by rw [h₂]; exact hh q) (by rw [h₁]; exact hp)
+
 /-- A substituted program makes at most `n` queries when the original program does and each
 handler program makes at most one. -/
 theorem IsQueryBounded.simulate {handler : (q : Query) → ProbOracleComp spec' (spec q)}
@@ -63,18 +81,32 @@ theorem IsQueryBounded.simulate {handler : (q : Query) → ProbOracleComp spec' 
     (h : program.IsQueryBounded n) : (ProbOracleComp.simulate handler program).IsQueryBounded n :=
   isCostBounded_simulate (cost := fun _ => 1) (cost' := fun _ => 1) hhandler h
 
+/-- A simulation preserves a query restriction if the handler respects it on the original
+program's allowed queries. It need not do so on other inputs. -/
+theorem QueriesSatisfy.simulate {p : Query → Prop} {p' : Query' → Prop}
+    {program : ProbOracleComp spec α} (h : program.QueriesSatisfy p)
+    {handler : (q : Query) → ProbOracleComp spec' (spec q)}
+    (hhandler : ∀ q, p q → (handler q).QueriesSatisfy p') :
+    (ProbOracleComp.simulate handler program).QueriesSatisfy p' := by
+  induction program with
+  | pure a => exact OracleComp.QueriesSatisfy.pure a
+  | liftBind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp h
+    rw [show PFunctor.FreeM.liftBind q cont = (OracleComp.query q >>= cont) from rfl,
+      ProbOracleComp.simulate_bind]
+    refine OracleComp.QueriesSatisfy.bind ?_ fun a => ih a (hcont a)
+    rw [ProbOracleComp.simulate, OracleComp.substitute_query]
+    cases q with
+    | inl n => exact QueriesSatisfy.sample (ProbComp.unifFin n)
+    | inr q => exact hhandler q hq
+
 /-- A substituted program asks only external queries satisfying `p'` when every handler program
 does, whatever the original program asks. -/
 theorem queriesSatisfy_simulate {p' : Query' → Prop}
     {handler : (q : Query) → ProbOracleComp spec' (spec q)}
     (hhandler : ∀ q, (handler q).QueriesSatisfy p') (program : ProbOracleComp spec α) :
-    (ProbOracleComp.simulate handler program).QueriesSatisfy p' := by
-  classical
-  have h0 : IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 0)) program 0 :=
-    IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) program
-  refine (isCostBounded_simulate (cost := fun _ => 0)
-    (cost' := fun q : Query' => if p' q then 0 else 1)
-    (fun q => (hhandler q).of_le fun r => ?_) h0).of_le fun r => ?_ <;>
-  · cases r <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all
+    (ProbOracleComp.simulate handler program).QueriesSatisfy p' :=
+  QueriesSatisfy.simulate (QueriesSatisfy.of_forall (p := fun _ => True) (fun _ => trivial) program)
+    fun q _ => hhandler q
 
 end Cslib.ProbOracleComp

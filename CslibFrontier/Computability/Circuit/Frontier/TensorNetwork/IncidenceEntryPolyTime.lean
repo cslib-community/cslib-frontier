@@ -8,20 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
-import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.PolyTime.BitString.Combination
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -134,7 +125,7 @@ theorem blockIndices_polyTime :
 theorem selectBlock_polyTime :
     ComputableInPolyTime (fun q : Block × ℕ => selectBlock q.1 q.2)
       (encProd encBlock encNat) encIncidences := by
-  have _ := bitsToList.comp (SubsetPairFold.unrankCombination_polyTime.comp
+  have _ := bitsToList.comp (computableInPolyTime_unrankCombination.comp
     (g := fun q : Block × ℕ => ((q.1.incidences.length, q.1.selected), q.2))
     (by polytime : ComputableInPolyTime _ (encProd encBlock encNat) _))
   polytime [selectBlock, encIncidences]
@@ -267,24 +258,25 @@ abbrev encRowState : RowCtx × List ℕ ↪ List Bool := encProd encRowCtx (encL
 
 /-- **One term of the sum of a row is polynomial-time.** -/
 theorem rowBody_polyTime :
-    ComputableInPolyTime rowBody (encProd (encProd encUnary encBits) encRowState)
-      encRowState := by
+    ComputableInPolyTime rowBody (BooleanFold.encCallbackInput encRowState) encRowState := by
+  open scoped BooleanFold in
   have _ := chosenBy_polyTime
   have _ := truncFl_polyTime
   have _ : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (RowCtx × List ℕ) =>
-        rowTerm q.2.1.P q.2.1.ℓ q.2.1.tests (chosenBy q.2.1.sel q.1.2))
-      (encProd (encProd encUnary encBits) encRowState) (encList encNat) :=
-    rowTerm_polyTime.comp (encIn := encProd (encProd encUnary encBits) encRowState)
-      (g := fun q => ((q.2.1.P, q.2.1.ℓ, q.2.1.tests), chosenBy q.2.1.sel q.1.2)) (by polytime)
+      (fun q : BooleanFold.CallbackInput (RowCtx × List ℕ) =>
+        rowTerm q.acc.1.P q.acc.1.ℓ q.acc.1.tests (chosenBy q.acc.1.sel q.word))
+      (BooleanFold.encCallbackInput encRowState) (encList encNat) :=
+    rowTerm_polyTime.comp (encIn := BooleanFold.encCallbackInput encRowState)
+      (g := fun q => ((q.acc.1.P, q.acc.1.ℓ, q.acc.1.tests), chosenBy q.acc.1.sel q.word))
+      (by polytime)
   exact (by polytime : ComputableInPolyTime
-    (fun q : (ℕ × List Bool) × (RowCtx × List ℕ) =>
-      (q.2.1, if (q.2.1.sel.length - q.1.2.count true) % 2 = 0 then
-        add q.2.1.P (truncFl q.2.1.ℓ) q.2.2
-          (rowTerm q.2.1.P q.2.1.ℓ q.2.1.tests (chosenBy q.2.1.sel q.1.2))
-      else sub q.2.1.P (truncFl q.2.1.ℓ) q.2.2
-        (rowTerm q.2.1.P q.2.1.ℓ q.2.1.tests (chosenBy q.2.1.sel q.1.2))))
-    (encProd (encProd encUnary encBits) encRowState) encRowState).of_enc_eq
+    (fun q : BooleanFold.CallbackInput (RowCtx × List ℕ) =>
+      (q.acc.1, if (q.acc.1.sel.length - q.word.count true) % 2 = 0 then
+        add q.acc.1.P (truncFl q.acc.1.ℓ) q.acc.2
+          (rowTerm q.acc.1.P q.acc.1.ℓ q.acc.1.tests (chosenBy q.acc.1.sel q.word))
+      else sub q.acc.1.P (truncFl q.acc.1.ℓ) q.acc.2
+        (rowTerm q.acc.1.P q.acc.1.ℓ q.acc.1.tests (chosenBy q.acc.1.sel q.word))))
+    (BooleanFold.encCallbackInput encRowState) encRowState).of_enc_eq
     fun ⟨⟨_, _⟩, ⟨_, _, _, _⟩, _⟩ => by simp only [rowBody]
 
 /-- **The entries of columns are polynomial-time.** -/
@@ -297,7 +289,7 @@ theorem colEntry_polyTime :
       q.1.vars.countP fun v =>
         decide (v ∉ (selected q.1.blocks (blockIndices q.1.blocks q.2)).map Prod.snd))
       (encProd encColDesc encBits) encUnary := by polytime
-  exact (cons' (computableInPolyTime_mod_two_pow (binary_two_pow.comp hu)
+  exact (cons' (binary_mod_two_pow (binary_two_pow.comp hu)
     (encColDesc_P_polyTime (fst _ _))) (const [])).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
 
 end PolyTime

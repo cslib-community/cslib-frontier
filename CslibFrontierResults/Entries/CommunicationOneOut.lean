@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontier.Computability.Circuit.Boolean.Agreement
 import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
+import CslibFrontier.Computability.Circuit.Boolean.DenseCore
 import CslibFrontier.Computability.Communication.OneOutEveryArity
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Communication.OneOutLowerBound
@@ -44,7 +45,7 @@ register_result "partial-karchmer-wigderson-depth" where
     { paper := ChukhinKulikovMihajlinSmal2026, theorem := "Theorem 3.2 and Definition 3.1",
       locator := "STOC submission 865, §3.1, printed p. 7 (PDF p. 8)" }
   ]
-  theorems := [Cslib.Circuits.Boolean.natCast_partialFormulaDepth_eq_ecomplexity]
+  theorems := [Cslib.Circuits.Boolean.partialFormulaDepth_eq_ecomplexity]
   review := .agentReviewed
   reviewNote := "codex-review-4744 checked the pinned manuscript and this correspondence at \
     59fdab1209 in https://github.com/cslib-community/cslib-frontier/pull/4744."
@@ -80,7 +81,7 @@ register_result "agreement-formula-depth" where
   ]
   corollaries := [
     Cslib.Circuits.Boolean.agreement_eq_some_iff,
-    Cslib.Circuits.Boolean.natCast_partialFormulaDepth_agreement,
+    Cslib.Circuits.Boolean.partialFormulaDepth_agreement,
     Cslib.Circuits.Boolean.partialFormulaDepth_le_max_agreement
   ]
   scope := "Partial Boolean functions on n ≥ 1 bits, with k ≥ 1. Agreement's depth is at most \
@@ -109,3 +110,24 @@ register_result "agreement-two-instances" where
     with negations and constants free, and size counts input leaves (partialFormulaSize, agreeing \
     with formulaSize on total functions). Gives D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1 unconditionally \
     and L(f) ≤ 2 n L(Agr₂(f)) whenever |f⁻¹(0)|, |f⁻¹(1)| ≥ 2, with explicit constants."
+
+register_result "constant-density-cores" where
+  title := "Constant-density cores for every Boolean function"
+  topic := "circuit complexity"
+  sources := [
+    { paper := ChukhinKulikovMihajlinSmal2026,
+      theorem := "Theorem 1.7",
+      locator := "STOC submission 865, printed pp. 3 and 16 (PDF pp. 4 and 17)" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.exists_core
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.le_ecomplexity_composeKW_of_hard
+  ]
+  scope := "Total Boolean functions on n bits (including constant functions). Produces one \
+    nonempty S ⊆ {0, 1}ⁿ serving every m ≥ 1 and every X ⊆ Sᵐ with relative density at least \
+    (1 + 2^{1-m})/3 (stated as (2^{m-1} + 1) |S|ᵐ ≤ 3 · 2^{m-1} |X|), giving \
+    formulaDepth g ≤ Protocol.ecomplexity (composeKW g) X X + coreLoss n where \
+    coreLoss n = 4 ⌈log₂ n⌉ + ⌈log₂(4n + 4)⌉ + 33. The Section 6.5 tightness remark is not \
+    formalized."

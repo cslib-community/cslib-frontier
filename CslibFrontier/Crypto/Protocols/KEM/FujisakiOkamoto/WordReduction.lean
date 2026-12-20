@@ -66,7 +66,8 @@ strict PPT in the full state (`WordPKE.IsEfficient.isPPTOn_simFilterWordHandler`
 cached value at most `coinLen n + keyLen n` bits long, and adds at most a polynomial in the
 request length and `n` to the encoded state.
 
-The advantages of the two instances are the typed `cpaAdvantage` of `Scheme.romCpaReduction` and
+The advantages of the two instances are the typed two-stage IND-CPA advantages
+(`Experiment.advantage` over `PKE.cpaExperiment`) of `Scheme.romCpaReduction` and
 `Scheme.romBotCpaReduction` on a typed view of `A` (`WordPKE.IsEfficient.exists_typedAdversary` in
 `CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge`), and the asymptotic IND-CCA
 theorems `WordPKE.INDCPA.romINDCCA` and `WordPKE.INDCPA.romINDCCABot` in
@@ -117,6 +118,7 @@ to them.
 namespace Cslib.Crypto.Protocols.FujisakiOkamoto
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 /-- Oracle operations of a word-level ROM IND-CCA adversary against an FO key encapsulation
 mechanism: the random oracles `G` and `H`, and decapsulation. -/
@@ -219,7 +221,7 @@ noncomputable def romFilterCpaReductionWord
   choose n pk := do
     let m₀ ← BitString.sampleList (P.msgLen n)
     let m₁ ← BitString.sampleList (P.msgLen n)
-    return ((m₀, m₁), encProd encBits encBits (pk, m₁))
+    return { msg₀ := m₀, msg₁ := m₁, state := encProd encBits encBits (pk, m₁) }
   guess n state cStar := do
     let kStar ← BitString.sampleList (keyLen n)
     let (pk, m₁) := (Decoder.bits.pair Decoder.bits).decode state
@@ -284,7 +286,7 @@ private theorem isPPTOn_zoomMemoize {Key : Type} [DecidableEq Key]
   realize_ppt [RandomOracle.zoomStateT]
 
 /-- The simulator state `SimState` over words. -/
-local notation "WState" => SimState (List Bool) (List Bool) (List Bool) (List Bool)
+private abbrev WState : Type := SimState (List Bool) (List Bool) (List Bool) (List Bool)
 
 @[local fun_prop]
 private theorem isPPTOn_simHashG {α : Type} {input : α ↪ List Bool} {len : α → ℕ}
@@ -731,9 +733,6 @@ private structure FilterArgs where
 order, matching `encFilterInput`. -/
 private enc_structure encFilterArgs : FilterArgs where
   secParam : encUnary, pk : encBits, gCache : (encMemoCache encBits encBits), ciphertext : encBits
-
-/-- A cached `G` query `(m, r)`. -/
-local notation "Entry" => List Bool × List Bool
 
 /-- The `FO^⊥` filter `simBotCheck` of the explicit-coin scheme at parameter `n` is polynomial-time
 on `(1ⁿ, pk, gCache, c)`. -/

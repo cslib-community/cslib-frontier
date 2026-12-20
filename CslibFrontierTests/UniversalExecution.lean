@@ -11,8 +11,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SpecializeInterpreter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionRealization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 
 /-!
 # Universal-machine execution, composition, and specialization tests
@@ -113,7 +111,7 @@ private def emptyOutput : Desc where
   table := []
 
 private def controlAt (outer inner : Desc) (input : List ℕ) (ticks : ℕ) : Ctl :=
-  (fun c : Ctl => cstep c (inputSymbol input c.1.2.2.inputPos))^[ticks] (ctl₀ outer inner)
+  (fun c : Ctl => cstep c (inputSymbol input c.inner.cfg.inputPos))^[ticks] (ctl₀ outer inner)
 
 private def composedOutput (outer inner : Desc) (input : List ℕ) (ticks : ℕ) : List Bool :=
   ((List.range ticks).map fun i => gEmit (controlAt outer inner input i)).flatten
@@ -123,32 +121,39 @@ example :
       composedOutput copyBits emitsAcrossSilence [] 3 = [] ∧
       composedOutput copyBits emitsAcrossSilence [] 4 = [false] ∧
       composedOutput copyBits emitsAcrossSilence [] 8 = [false, true] ∧
-      (controlAt copyBits emitsAcrossSilence [] 11).1.1.2.state.isNone = false ∧
-      (controlAt copyBits emitsAcrossSilence [] 12).1.1.2.state.isNone = true ∧
+      (controlAt copyBits emitsAcrossSilence [] 11).outer.cfg.state.isNone = false ∧
+      (controlAt copyBits emitsAcrossSilence [] 12).outer.cfg.state.isNone = true ∧
       composedOutput copyBits emitsAcrossSilence [] 20 = [false, true] ∧
       composedOutput firstBit emitsAcrossSilence [] 3 = [] ∧
       composedOutput firstBit emitsAcrossSilence [] 4 = [false] ∧
-      (controlAt firstBit emitsAcrossSilence [] 4).1.1.2.state.isNone = true ∧
+      (controlAt firstBit emitsAcrossSilence [] 4).outer.cfg.state.isNone = true ∧
       composedOutput firstBit emitsAcrossSilence [] 20 = [false] ∧
-      (controlAt copyBits emptyOutput [] 1).1.1.2.state.isNone = false ∧
-      (controlAt copyBits emptyOutput [] 2).1.1.2.state.isNone = true ∧
+      (controlAt copyBits emptyOutput [] 1).outer.cfg.state.isNone = false ∧
+      (controlAt copyBits emptyOutput [] 2).outer.cfg.state.isNone = true ∧
       composedOutput copyBits emptyOutput [] 8 = [] := by decide
 
 private def innerSymbolAt (position : ℕ) : Option ℕ :=
   let outer : SCfg := ⟨some copyBits.q₀, position, []⟩
   let c : Ctl :=
-    (((copyBits, outer), (emitsAcrossSilence, init emitsAcrossSilence)), (position, 0))
+    { outer := ⟨copyBits, outer⟩
+      inner := ⟨emitsAcrossSilence, init emitsAcrossSilence⟩
+      countdown := position
+      cur := 0 }
   gSym ((fun c : Ctl => cstep c none)^[3] c)
 
 private def scannedSymbolAt (position : ℕ) : Option ℕ :=
   let inner : SCfg := ⟨some copyBits.q₀, position, []⟩
-  let c : Ctl := (((copyBits, init copyBits), (copyBits, inner)), (1, 0))
-  xSym (streamState (c, (position, 0)) cNext [false, true] 2)
+  let c : Ctl :=
+    { outer := ⟨copyBits, init copyBits⟩
+      inner := ⟨copyBits, inner⟩
+      countdown := 1
+      cur := 0 }
+  xSym (streamState { ctl := c, countdown := position, cur := 0 } cNext [false, true] 2)
 
 private def passOutput (outer inner : Desc) (input : List Bool) (passes : ℕ) : List Bool :=
   ((List.range passes).map fun i =>
     gEmit (streamState (passState (cInit outer inner) cNext cEnd input i)
-      cNext input input.length).1).flatten
+      cNext input input.length).ctl).flatten
 
 example :
     [0, 1, 2, 3].map innerSymbolAt = [none, some 0, some 1, none] ∧
@@ -159,6 +164,53 @@ example :
       passOutput copyBits copyBits [false, true] 20 = [false, true] ∧
       passOutput firstBit copyBits [true, false] 20 = [true] ∧
       passOutput copyBits emptyOutput [] 8 = [] := by decide
+
+-- Wire-layout preservation for `eComposePair`, `eCtl`, and `eCSt` against the pre-migration
+-- nested-pair encodings.
+example (p : ComposePair) :
+    eComposePair p = encProd (encProd eDesc eCfg) (encProd eDesc eCfg)
+      ((p.outer.desc, p.outer.cfg), (p.inner.desc, p.inner.cfg)) := rfl
+
+example (c : Ctl) :
+    eCtl c = encProd (encProd (encProd eDesc eCfg) (encProd eDesc eCfg))
+      (encProd encNat encUnary)
+      (((c.outer.desc, c.outer.cfg), (c.inner.desc, c.inner.cfg)), (c.countdown, c.cur)) := rfl
+
+example (s : CSt) :
+    eCSt s = encProd eCtl (encProd encNat encUnary) (s.ctl, s.countdown, s.cur) := rfl
+
+example :
+    let w := [true, false]
+    let s₀ := cInit firstBit copyBits
+    let s₁ := streamState s₀ cNext w w.length
+    let s₂ := cEnd s₁
+    let s₃ := streamState s₂ cNext w w.length
+    let s₄ := cEnd s₃
+    let s₅ := streamState s₄ cNext w w.length
+    let s₆ := cEnd s₅
+    let s₇ := cEnd (streamState s₆ cNext w w.length)
+    xSym s₁ = some 1 ∧ gEmit s₁.ctl = [] ∧
+      s₂.countdown = 2 ∧ s₂.ctl.countdown = 0 ∧ s₂.ctl.cur = 1 ∧ gSym s₂.ctl = some 1 ∧
+      xSym s₃ = some 0 ∧ s₄.countdown = 3 ∧
+      xSym s₅ = none ∧ s₆.ctl.inner.cfg.state = none ∧ gEmit s₆.ctl = [true] ∧
+      s₇.ctl.outer.cfg.state = none ∧ s₇.ctl.inner.cfg.state = some copyBits.q₀ ∧
+      s₇.countdown = 1 := by
+  decide
+
+example :
+    let d : Desc := ⟨0, 0, []⟩
+    let c₀ : SCfg := ⟨none, 0, []⟩
+    let c₁ : SCfg := ⟨some 0, 1, []⟩
+    let base : Ctl := { outer := ⟨d, c₀⟩, inner := ⟨d, c₀⟩, countdown := 0, cur := 0 }
+    eCtl base ≠ eCtl { base with outer := ⟨d, c₁⟩ } ∧
+      eCtl base ≠ eCtl { base with inner := ⟨d, c₁⟩ } ∧
+      eCtl base ≠ eCtl { base with countdown := 1 } ∧
+      eCtl base ≠ eCtl { base with cur := 1 } ∧
+      eCSt { ctl := base, countdown := 0, cur := 0 } ≠
+        eCSt { ctl := base, countdown := 1, cur := 0 } ∧
+      eCSt { ctl := base, countdown := 0, cur := 0 } ≠
+        eCSt { ctl := base, countdown := 0, cur := 1 } := by
+  decide
 
 /-! ### Finite native machine realization of a concrete description -/
 
@@ -220,41 +272,203 @@ example :
 
 private def emptyDescription : Desc := ⟨0, 0, []⟩
 
-attribute [local irreducible] eDesc in
-example : ∃ (c k : ℕ) (State : Type) (_ : Finite State)
-    (tm : Turing.MultiTapeTM k Bool State),
-    tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 0)) (eOut ([], false))
-      (c * 2402) (c * 50) ∧
-    tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 1)) (eOut ([], true))
-      (c * 16385) (c * 129) := by
-  obtain ⟨c, ⟨k, State, hfinite, tm, htm⟩, _⟩ := computableInO_universal
-  have budgets (t₀ s₀ t₁ s₁ c : ℕ) :
-      c * t₀ ≤ (c * (t₀ + s₀ + t₁ + s₁)) * 2402 ∧
-      c * s₀ ≤ (c * (t₀ + s₀ + t₁ + s₁)) * 50 ∧
-      c * t₁ ≤ (c * (t₀ + s₀ + t₁ + s₁)) * 16385 ∧
-      c * s₁ ≤ (c * (t₀ + s₀ + t₁ + s₁)) * 129 := by
-    simp only [Nat.mul_add, Nat.add_mul]
-    omega
-  have ho0 : universal (emptyDescription, [], 0) = ([], false) := by decide +kernel
-  have ho1 : universal (emptyDescription, [], 1) = ([], true) := by decide +kernel
+private lemma descLen_emptyDescription : descLen emptyDescription = 2 := by
+  simp only [descLen, emptyDescription, eDesc_apply, length_encProd,
+    Cslib.Encoding.encList_nil, encUnary_apply, List.length_replicate, List.length_nil]
+
+private lemma length_eIn_emptyDescription (t : ℕ) :
+    (eIn (emptyDescription, [], t)).length = 6 + (encNat t).length := by
+  simp only [eIn, length_encProd, show (eDesc emptyDescription).length = 2 from
+    descLen_emptyDescription, Cslib.Encoding.encList_nil, List.length_nil]
+  omega
+
+private lemma length_eIn_emptyDescription_zero :
+    (eIn (emptyDescription, [], 0)).length = 6 := by
+  rw [length_eIn_emptyDescription]
+  decide
+
+private lemma length_eIn_emptyDescription_one :
+    (eIn (emptyDescription, [], 1)).length = 7 := by
+  rw [length_eIn_emptyDescription]
+  decide
+
+-- Direct, unrescaled instantiation of `computableInO_universal_polynomialBound`:
+-- the same machine `tm` and constant `c` satisfy both the universal polynomial bound
+-- and the two concrete evaluations `(c * 2402, c * 50)` and `(c * 16385, c * 129)`.
+example :
+    (eIn (emptyDescription, [], 0)).length = 6 ∧
+    (eIn (emptyDescription, [], 1)).length = 7 ∧
+    ((eIn (emptyDescription, [], 0)).length + 1) ^ 4 * (0 + 1) ^ 2 + 1 = 2402 ∧
+    ((eIn (emptyDescription, [], 0)).length + 1) ^ 2 * (0 + 1) + 1 = 50 ∧
+    ((eIn (emptyDescription, [], 1)).length + 1) ^ 4 * (1 + 1) ^ 2 + 1 = 16385 ∧
+    ((eIn (emptyDescription, [], 1)).length + 1) ^ 2 * (1 + 1) + 1 = 129 ∧
+    ∃ (c k : ℕ) (State : Type) (_ : Finite State)
+      (tm : Turing.MultiTapeTM k Bool State),
+      (∀ i, tm.ComputesInTimeAndSpace (eIn i) (eOut (universal i))
+        (c * (((eIn i).length + 1) ^ 4 * (i.2.2 + 1) ^ 2 + 1))
+        (c * (((eIn i).length + 1) ^ 2 * (i.2.2 + 1) + 1))) ∧
+      (∀ i, (eOut (universal i)).length ≤
+        c * (((eIn i).length + 1) ^ 2 * (i.2.2 + 1) + 1)) ∧
+      tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 0)) (eOut ([], false))
+        (c * 2402) (c * 50) ∧
+      tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 1)) (eOut ([], true))
+        (c * 16385) (c * 129) := by
+  have ht0 : ((eIn (emptyDescription, [], 0)).length + 1) ^ 4 * (0 + 1) ^ 2 + 1 = 2402 := by
+    rw [length_eIn_emptyDescription_zero]
+    rfl
+  have hs0 : ((eIn (emptyDescription, [], 0)).length + 1) ^ 2 * (0 + 1) + 1 = 50 := by
+    rw [length_eIn_emptyDescription_zero]
+    rfl
+  have ht1 : ((eIn (emptyDescription, [], 1)).length + 1) ^ 4 * (1 + 1) ^ 2 + 1 = 16385 := by
+    rw [length_eIn_emptyDescription_one]
+    rfl
+  have hs1 : ((eIn (emptyDescription, [], 1)).length + 1) ^ 2 * (1 + 1) + 1 = 129 := by
+    rw [length_eIn_emptyDescription_one]
+    rfl
+  have ho0 : universal (emptyDescription, [], 0) = ([], false) := by decide
+  have ho1 : universal (emptyDescription, [], 1) = ([], true) := by decide
+  obtain ⟨c, ⟨k, State, hfinite, tm, htm⟩, hlen⟩ := computableInO_universal_polynomialBound
   have h0 := htm (emptyDescription, [], 0)
+  dsimp only at h0
+  rw [ho0, ht0, hs0] at h0
   have h1 := htm (emptyDescription, [], 1)
-  change tm.ComputesInTimeAndSpace _ _
-    (c * (universalImplementationTime (emptyDescription, [], 0) + 1))
-    (c * (universalImplementationSpace (emptyDescription, [], 0) + 1)) at h0
-  change tm.ComputesInTimeAndSpace _ _
-    (c * (universalImplementationTime (emptyDescription, [], 1) + 1))
-    (c * (universalImplementationSpace (emptyDescription, [], 1) + 1)) at h1
-  obtain ⟨ht0, hs0, ht1, hs1⟩ := budgets
-    (universalImplementationTime (emptyDescription, [], 0) + 1)
-    (universalImplementationSpace (emptyDescription, [], 0) + 1)
-    (universalImplementationTime (emptyDescription, [], 1) + 1)
-    (universalImplementationSpace (emptyDescription, [], 1) + 1) c
-  rw [ho0] at h0
-  rw [ho1] at h1
-  exact ⟨_, k, State, hfinite, tm,
-    ⟨h0.1, h0.2.1.mono ht0, h0.2.2.mono hs0⟩,
-    ⟨h1.1, h1.2.1.mono ht1, h1.2.2.mono hs1⟩⟩
+  dsimp only at h1
+  rw [ho1, ht1, hs1] at h1
+  exact ⟨length_eIn_emptyDescription_zero, length_eIn_emptyDescription_one,
+    ht0, hs0, ht1, hs1, c, k, State, hfinite, tm, htm, hlen, h0, h1⟩
+
+-- Direct, unrescaled instantiation of `computableInO_universal` at its native
+-- `universalImplementationTime` and `universalImplementationSpace` formulas.
+example :
+    universalImplementationTime (emptyDescription, [], 0) = 733 ∧
+    universalImplementationSpace (emptyDescription, [], 0) = 85 ∧
+    universalImplementationTime (emptyDescription, [], 1) = 7432 ∧
+    universalImplementationSpace (emptyDescription, [], 1) = 443 ∧
+    ∃ (c k : ℕ) (State : Type) (_ : Finite State)
+      (tm : Turing.MultiTapeTM k Bool State),
+      (∀ i, tm.ComputesInTimeAndSpace (eIn i) (eOut (universal i))
+        (c * (universalImplementationTime i + 1))
+        (c * (universalImplementationSpace i + 1))) ∧
+      (∀ i, (eOut (universal i)).length ≤
+        c * (universalImplementationSpace i + 1)) ∧
+      tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 0)) (eOut ([], false))
+        (c * 734) (c * 86) ∧
+      tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 1)) (eOut ([], true))
+        (c * 7433) (c * 444) := by
+  have ht0 : universalImplementationTime (emptyDescription, [], 0) = 733 := by
+    dsimp only [universalImplementationTime]
+    rw [descLen_emptyDescription, length_eIn_emptyDescription_zero,
+      Cslib.Encoding.encList_nil, List.length_nil]
+    decide
+  have hs0 : universalImplementationSpace (emptyDescription, [], 0) = 85 := by
+    dsimp only [universalImplementationSpace]
+    rw [descLen_emptyDescription, length_eIn_emptyDescription_zero,
+      Cslib.Encoding.encList_nil, List.length_nil]
+    rfl
+  have ht1 : universalImplementationTime (emptyDescription, [], 1) = 7432 := by
+    dsimp only [universalImplementationTime]
+    rw [descLen_emptyDescription, length_eIn_emptyDescription_one,
+      Cslib.Encoding.encList_nil, List.length_nil]
+    decide
+  have hs1 : universalImplementationSpace (emptyDescription, [], 1) = 443 := by
+    dsimp only [universalImplementationSpace]
+    rw [descLen_emptyDescription, length_eIn_emptyDescription_one,
+      Cslib.Encoding.encList_nil, List.length_nil]
+    rfl
+  have ho0 : universal (emptyDescription, [], 0) = ([], false) := by decide
+  have ho1 : universal (emptyDescription, [], 1) = ([], true) := by decide
+  obtain ⟨c, ⟨k, State, hfinite, tm, htm⟩, hlen⟩ := computableInO_universal
+  have h0 : tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 0))
+      (eOut (universal (emptyDescription, [], 0)))
+      (c * (universalImplementationTime (emptyDescription, [], 0) + 1))
+      (c * (universalImplementationSpace (emptyDescription, [], 0) + 1)) :=
+    htm (emptyDescription, [], 0)
+  rw [ho0, ht0, hs0] at h0
+  have h1 : tm.ComputesInTimeAndSpace (eIn (emptyDescription, [], 1))
+      (eOut (universal (emptyDescription, [], 1)))
+      (c * (universalImplementationTime (emptyDescription, [], 1) + 1))
+      (c * (universalImplementationSpace (emptyDescription, [], 1) + 1)) :=
+    htm (emptyDescription, [], 1)
+  rw [ho1, ht1, hs1] at h1
+  exact ⟨ht0, hs0, ht1, hs1, c, k, State, hfinite, tm,
+    fun ⟨d, x, t⟩ => htm (d, x, t), fun ⟨d, x, t⟩ => hlen (d, x, t), h0, h1⟩
+
+-- Non-rescaled regression checks for `runBound_mono` and `universal_bounds_le`.
+example :
+    runBound (descLen emptyDescription) (encList encUnary []).length 0 = 79 ∧
+    runBound (descLen emptyDescription) (encList encUnary []).length 1 = 436 ∧
+    runBound (descLen emptyDescription) (encList encUnary []).length 2 = 793 ∧
+    runBound (descLen emptyDescription) (encList encUnary []).length 0 ≤
+      runBound (descLen emptyDescription) (encList encUnary []).length 1 ∧
+    runBound (descLen emptyDescription) (encList encUnary []).length 1 ≤
+      runBound (descLen emptyDescription) (encList encUnary []).length 2 ∧
+    (1 + 1) * (stepBound 0 0 1 + runBound 0 0 1 + (0 + 1) ^ 2) = 70 ∧
+    runBound 0 0 1 = 20 ∧
+    (1 + 1) * (stepBound 0 0 1 + runBound 0 0 1 + (0 + 1) ^ 2) ≤
+      100000 * (0 + 1) ^ 4 * 1 ^ 2 ∧
+    runBound 0 0 1 ≤ 200 * (0 + 1) ^ 2 * 1 ∧
+    (1 + 1) *
+        (stepBound (descLen emptyDescription) (encList encUnary []).length 1 +
+          runBound (descLen emptyDescription) (encList encUnary []).length 1 +
+          ((encNat 0).length + 1) ^ 2) = 7362 ∧
+    (1 + 1) *
+        (stepBound (descLen emptyDescription) (encList encUnary []).length 1 +
+          runBound (descLen emptyDescription) (encList encUnary []).length 1 +
+          ((encNat 0).length + 1) ^ 2) ≤
+      100000 * ((eIn (emptyDescription, [], 0)).length + 1) ^ 4 * 1 ^ 2 ∧
+    runBound (descLen emptyDescription) (encList encUnary []).length 1 ≤
+      200 * ((eIn (emptyDescription, [], 0)).length + 1) ^ 2 * 1 ∧
+    (2 + 1) *
+        (stepBound (descLen emptyDescription) (encList encUnary []).length 2 +
+          runBound (descLen emptyDescription) (encList encUnary []).length 2 +
+          ((encNat 1).length + 1) ^ 2) = 20043 ∧
+    (2 + 1) *
+        (stepBound (descLen emptyDescription) (encList encUnary []).length 2 +
+          runBound (descLen emptyDescription) (encList encUnary []).length 2 +
+          ((encNat 1).length + 1) ^ 2) ≤
+      100000 * ((eIn (emptyDescription, [], 1)).length + 1) ^ 4 * 2 ^ 2 ∧
+    runBound (descLen emptyDescription) (encList encUnary []).length 2 ≤
+      200 * ((eIn (emptyDescription, [], 1)).length + 1) ^ 2 * 2 := by
+  have hrb (t : ℕ) :
+      runBound (descLen emptyDescription) (encList encUnary []).length t = runBound 2 0 t := by
+    rw [descLen_emptyDescription, Cslib.Encoding.encList_nil, List.length_nil]
+  have hzero := universal_bounds_le (D := 0) (N := 0) (L := 0) (J := 1) (B := 0)
+    le_rfl le_rfl le_rfl le_rfl
+  have hN (t : ℕ) :
+      (encList encUnary []).length ≤ (eIn (emptyDescription, [], t)).length := by
+    rw [Cslib.Encoding.encList_nil, List.length_nil]
+    exact Nat.zero_le _
+  have hD0 : descLen emptyDescription ≤ (eIn (emptyDescription, [], 0)).length := by
+    rw [descLen_emptyDescription, length_eIn_emptyDescription_zero]
+    decide
+  have hL0 : (encNat 0).length ≤ (eIn (emptyDescription, [], 0)).length := by
+    rw [length_eIn_emptyDescription_zero]
+    decide
+  have hb0 := universal_bounds_le (J := 1) hD0 (hN 0) hL0 le_rfl
+  have hlhs0 :
+      (1 + 1) *
+          (stepBound (descLen emptyDescription) (encList encUnary []).length 1 +
+            runBound (descLen emptyDescription) (encList encUnary []).length 1 +
+            ((encNat 0).length + 1) ^ 2) = 7362 := by
+    rw [descLen_emptyDescription, Cslib.Encoding.encList_nil, List.length_nil]
+    decide
+  have hD1 : descLen emptyDescription ≤ (eIn (emptyDescription, [], 1)).length := by
+    rw [descLen_emptyDescription, length_eIn_emptyDescription_one]
+    decide
+  have hL1 : (encNat 1).length ≤ (eIn (emptyDescription, [], 1)).length := by
+    rw [length_eIn_emptyDescription_one]
+    decide
+  have hb1 := universal_bounds_le (J := 2) hD1 (hN 1) hL1 (by decide)
+  have hlhs1 :
+      (2 + 1) *
+          (stepBound (descLen emptyDescription) (encList encUnary []).length 2 +
+            runBound (descLen emptyDescription) (encList encUnary []).length 2 +
+            ((encNat 1).length + 1) ^ 2) = 20043 := by
+    rw [descLen_emptyDescription, Cslib.Encoding.encList_nil, List.length_nil]
+    decide
+  exact ⟨hrb 0, hrb 1, hrb 2,
+    runBound_mono (by decide), runBound_mono (by decide),
+    by decide, rfl, hzero.1, hzero.2, hlhs0, hb0.1, hb0.2, hlhs1, hb1.1, hb1.2⟩
 
 /-! ### Description specialization and encoded universal interpreter -/
 

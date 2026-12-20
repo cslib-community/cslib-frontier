@@ -7,16 +7,14 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Conical.Basic
-public import CslibFrontier.Computability.Communication.Conical.Density
 public import CslibFrontier.Computability.Communication.Conical.Tensor
+import CslibFrontier.Computability.Communication.Conical.Budget
+import CslibFrontier.Computability.Communication.Conical.Density
 import CslibFrontier.Computability.Communication.Conical.Free
 import CslibFrontier.Computability.Communication.Conical.Row
-import CslibFrontier.Computability.Communication.Conical.Small
-import CslibFrontier.Computability.Communication.Conical.Budget
 import CslibFrontier.Computability.Communication.Conical.SideSigns
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Computability.Communication.Conical.Small
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

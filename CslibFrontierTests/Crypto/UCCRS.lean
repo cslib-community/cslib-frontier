@@ -13,9 +13,10 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
@@ -571,6 +572,27 @@ private theorem crsCommit_constD23_corruptBoth_readCRS (κ : ℕ) (z : List Bool
       StateT.run]
   exact ⟨hreal, heq.symm.trans hreal⟩
 
+/-- Unconditional concrete corrupt-committer (`C = {0}`) bound on `constD23` (`order = 11`):
+`(11 : NNReal)⁻¹ + 1 / 2 ^ κ`, strictly `< 1` at `κ = 2`. -/
+example (κ : ℕ) :
+    let Z : Environment 2 CommitmentInput CommitmentOutput
+        (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+        (RoutedNetR CommitmentOutput CRSCommitFullNetR) :=
+      fun _ _ => (fun r => decide (r = some .receipt)) <$> queryParty (1 : Fin 2) .query
+    Game.advantage
+      (Computational.sampled (exec (crsCommitProtocol schnorrGroups constD23)
+        (dummyAdversary 2 _ _) {0} Z) (fun _ => pure []) κ)
+      (Computational.sampled (exec fcom.toProtocol
+        (compSim (crsCommitSim schnorrGroups constD23) (dummyAdversary 2 _ _))
+        {0} Z) (fun _ => pure []) κ) ≤ (11 : NNReal)⁻¹ + 1 / (2 : NNReal) ^ κ ∧
+      ((11 : NNReal)⁻¹ + 1 / (2 : NNReal) ^ 2 : ℝ) < 1 := by
+  intro Z
+  have h := crsCommit_corrupt_indistinguishableWithin (F := schnorrGroups) constD23
+    (dummyAdversary 2 _ _) (C := {0}) (by decide) (fun _ (_ : Unit) _ => True) κ ()
+    (Z, fun _ => pure []) trivial
+  refine ⟨?_, by norm_num⟩
+  simpa [constD23, d23, schnorrGroups] using h
+
 end CslibFrontierTests.Crypto.UCCRS
 
 end
@@ -951,3 +973,75 @@ example :
   decide
 
 end CslibFrontierTests.Crypto.UCCRSCommitmentPPT
+
+namespace CslibFrontierTests.Crypto.UCDualModeCRSConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+  Cslib.Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### Concrete dual-mode CRS mode-switching checks (`DualModeCRS.Concrete`) -/
+
+/-- Concrete `< 1` regime for `dualModeCRSConcreteBound` at `κ = 3, εDDH = 1 / 8`. -/
+example :
+    ∀ B : ControlProfile, dualModeCRSConcreteBound (fun _ _ => (1 / 8 : ℝ≥0)) 3 B < 1 := by
+  intro _
+  dsimp only [dualModeCRSConcreteBound]
+  norm_num
+
+/-- Concrete `1`-call (`ucWithinCalls ... 1`) separation on `UCCRS.d23` (`order = 11`): at `κ = 3`
+and `qZ = 1`, `1 - (11⁻¹ + 1 / 2 ^ 3) > 1 / 2`, so no unbounded simulator `S` achieves constant
+error `1 / 2` under `ucWithinCalls`. -/
+example (S : ExecAdversary 1 Unit CRSTriple Unit CRSTriple (RoutedNetQ 1 Unit Unit)
+    (RoutedNetR CRSTriple CRSTriple)) :
+    ¬ Game.IndistinguishableWithin
+      (ucDummyGame (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1))
+      (ucGame (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1) S)
+      ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) := by
+  refine dualModeCRSSep_not_ucWithinCalls schnorrGroups UCCRS.constD23 S
+    (fun _ _ => (1 : ℝ≥0) / 2) ⟨3, 1, le_rfl, ?_⟩
+  have hord : schnorrGroups.order (UCCRS.constD23 3) = 11 := rfl
+  rw [hord, Nat.cast_ofNat, ← NNReal.coe_lt_coe]
+  have hsub : ((11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 3) ≤ 1 := by
+    rw [← NNReal.coe_le_coe]; norm_num
+  rw [NNReal.coe_sub hsub]
+  norm_num
+
+/-- Concrete polynomial-time `RuntimeBudget` separation on `UCCRS.d23` (`order = 11`): at `κ = 7`,
+the generalized zero-coordinate gap `((11 - 1) / 11 ^ 2) - 3 / 2 ^ 7` exceeds `1 / 20`, refuting
+`ConcreteEmulates` below `1 / 20` along the witness budget, `EmulatesOn`, and `schnorrGroups.DDH`
+on `fun _ => PMF.pure UCCRS.d23`. -/
+example :
+    ∃ budget : ℕ → Computational.RuntimeBudget,
+      Computational.RuntimeBudget.IsPolynomial budget ∧
+      (∀ (Φ : ℕ → Computational.RuntimeBudget → Computational.RuntimeBudget)
+          (ε : ℕ → Computational.RuntimeBudget → ℝ≥0),
+        (∃ κ ≥ 7, ε κ (budget κ) < (1 : ℝ≥0) / 20) →
+        ¬ Computational.ConcreteEmulates
+          (dualModeCRSRuntimeSource schnorrGroups UCCRS.constD23 1 (dualModeCRSRoutedNetPort 1))
+          (dualModeCRSRuntimeTarget 1 (dualModeCRSRoutedNetPort 1))
+          (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1)
+          (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1) Φ ε) ∧
+      ¬ Computational.EmulatesOn (crsPartyPort 1 crsTripleDecoder) (dualModeCRSRoutedNetPort 1)
+        (dualModeCRSSource 1 (dualModeCRSRoutedNetPort 1))
+        (dualModeCRSTarget 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+        (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1)
+        (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1) ∧
+      ¬ schnorrGroups.DDH (fun _ => PMF.pure UCCRS.d23) := by
+  obtain ⟨budget, _, _, hpoly, _, _, _, _, hnotCE, _, hnotEm, hnotDDH⟩ :=
+    dualModeZero_runtime_separation schnorrGroups UCCRS.d23 (Finset.notMem_empty (0 : Fin 1))
+  refine ⟨budget, hpoly, fun Φ ε ⟨κ, hκ, hlt⟩ => hnotCE Φ ε ⟨κ, hlt.trans_le ?_⟩, hnotEm, hnotDDH⟩
+  have hord : schnorrGroups.order UCCRS.d23 = 11 := rfl
+  rw [hord, Nat.cast_ofNat]
+  have hpow : (2 : ℝ≥0) ^ 7 ≤ (2 : ℝ≥0) ^ κ := pow_le_pow_right₀ (by norm_num) hκ
+  have hle3 : 3 / (2 : ℝ≥0) ^ κ ≤ 3 / (2 : ℝ≥0) ^ 7 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) hpow
+  have hnum : (1 : ℝ≥0) / 20 ≤ ((11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2 - 3 / (2 : ℝ≥0) ^ 7 := by
+    rw [← NNReal.coe_le_coe]
+    have hsub : 3 / (2 : ℝ≥0) ^ 7 ≤ ((11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2 := by
+      rw [← NNReal.coe_le_coe]; norm_num
+    rw [NNReal.coe_sub hsub]
+    norm_num
+  exact hnum.trans (tsub_le_tsub_left hle3 _)
+
+end CslibFrontierTests.Crypto.UCDualModeCRSConcrete

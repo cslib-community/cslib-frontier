@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Limbs
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -26,13 +25,15 @@ multi-limb simulation invariant (`MultiRel`), scratch transfer helpers (`copyToS
 * `Cslib.WordRAM.WordSize.multiScratchCount`, `multiRegs`, `multiLimb`, `multiLimbList`,
   `multiBaseReg`, `multiWidthReg`, `multiCondReg`, `multiOneReg`, `multiScratch`, `scratchEmbed`,
   `scratchSlice`, `copyToScratch`, `copyFromScratch`, `multiStepFactor`, `MultiRel`,
-  `runBinaryLimb`, `compileCondMulti`.
+  `multiEncodeRegs`, `runBinaryLimb`, `compileCondMulti`.
 
 ## Main results
 
-* `scratchEmbed_injective`, `multiLimb_lt`, `multiLimb_injective`, `multiLimb_ne_of_ne`,
-  `multiRel_frame_ge`, `copyToScratch_exec`, `copyFromScratch_exec`, `comap_slice_map`,
-  `extend_slice_map`, `runBinaryLimb_exec`, `compileCondMulti_execBounded`.
+* `scratchEmbed_injective`, `extend_scratchEmbed_of_mem`, `extend_scratchEmbed_of_outside`,
+  `multiLimb_lt`, `multiLimb_injective`, `multiLimb_ne_of_ne`, `multiLimb_div_mod`,
+  `multiEncodeRegs_fits`, `multiEncodeRegs_multiRel`, `multiRel_frame_ge`, `multiRel_set_of_ge`,
+  `copyToScratch_exec`, `copyFromScratch_exec`, `comap_slice_map`, `extend_slice_map`,
+  `runBinaryLimb_exec`, `compileCondMulti_execBounded`.
 -/
 
 public section
@@ -49,62 +50,79 @@ open Cslib.WordRAM.Multiword.Exact
 /-! ## Section 4: Multi-limb general / shrinking path (`w₁ ≤ C * w₂`, `2 ≤ w₂`) -/
 
 /-- Scratch register count shared by every multi-limb subroutine of limb width `d`. -/
-abbrev multiScratchCount (d : ℕ) : ℕ := 7 * d + 14
+@[wram_arith] abbrev multiScratchCount (d : ℕ) : ℕ := 7 * d + 14
 
 /-- Total physical registers for `r` logical registers stored as `d` half-word limbs each. -/
-abbrev multiRegs (r d : ℕ) : ℕ := r * d + 4 + multiScratchCount d
+@[wram_arith] abbrev multiRegs (r d : ℕ) : ℕ := r * d + 4 + multiScratchCount d
 
 /-- Physical register storing limb `k` (little-endian) of logical register `i`. -/
 abbrev multiLimb (r d : ℕ) (i : Fin r) (k : Fin d) : Fin (multiRegs r d) :=
   ⟨i.val * d + k.val, by
     have : (i.val + 1) * d ≤ r * d := Nat.mul_le_mul_right d i.isLt
     rw [Nat.add_one_mul] at this
-    dsimp [multiRegs, multiScratchCount]
-    omega⟩
+    grind⟩
 
 /-- Little-endian list of the `d` limb registers backing logical register `i`. -/
 abbrev multiLimbList (r d : ℕ) (i : Fin r) : List (Fin (multiRegs r d)) :=
   List.ofFn (multiLimb r d i)
 
 /-- Physical register storing packed-memory anchor `base` on the multi-limb path. -/
-abbrev multiBaseReg (r d : ℕ) : Fin (multiRegs r d) :=
-  ⟨r * d, by dsimp [multiRegs, multiScratchCount]; omega⟩
+abbrev multiBaseReg (r d : ℕ) : Fin (multiRegs r d) := ⟨r * d, by grind⟩
 
 /-- Physical register storing logical width `w₁` on the multi-limb path. -/
-abbrev multiWidthReg (r d : ℕ) : Fin (multiRegs r d) :=
-  ⟨r * d + 1, by dsimp [multiRegs, multiScratchCount]; omega⟩
+abbrev multiWidthReg (r d : ℕ) : Fin (multiRegs r d) := ⟨r * d + 1, by grind⟩
 
 /-- Physical register receiving the Boolean condition flag (`0` or `1`) in `compileCondMulti`. -/
-abbrev multiCondReg (r d : ℕ) : Fin (multiRegs r d) :=
-  ⟨r * d + 2, by dsimp [multiRegs, multiScratchCount]; omega⟩
+abbrev multiCondReg (r d : ℕ) : Fin (multiRegs r d) := ⟨r * d + 2, by grind⟩
 
 /-- Physical register set to `1` alongside `multiCondReg` by `compileCondMulti`. -/
-abbrev multiOneReg (r d : ℕ) : Fin (multiRegs r d) :=
-  ⟨r * d + 3, by dsimp [multiRegs, multiScratchCount]; omega⟩
+abbrev multiOneReg (r d : ℕ) : Fin (multiRegs r d) := ⟨r * d + 3, by grind⟩
 
 /-- Scratch window of `multiScratchCount d` registers disjoint from all logical limbs and control
 registers. -/
 abbrev multiScratch (r d : ℕ) (k : Fin (multiScratchCount d)) : Fin (multiRegs r d) :=
-  ⟨r * d + 4 + k.val, by dsimp [multiRegs, multiScratchCount] at k ⊢; omega⟩
+  ⟨r * d + 4 + k.val, by grind⟩
 
 /-- Embed an `m`-register multi-limb subroutine prefix (`m ≤ multiScratchCount d`) into the
 scratch window of `multiRegs r d`. -/
 abbrev scratchEmbed (r d m : ℕ) (hm : m ≤ 7 * d + 14) : Fin m → Fin (multiRegs r d) :=
-  fun k => ⟨r * d + 4 + k.val, by dsimp [multiRegs, multiScratchCount]; omega⟩
+  fun k => ⟨r * d + 4 + k.val, by grind⟩
 
 /-- `scratchEmbed r d m hm` is injective. -/
 theorem scratchEmbed_injective (r d m : ℕ) (hm : m ≤ 7 * d + 14) :
-    Function.Injective (scratchEmbed r d m hm) := by
-  fin_index
+    Function.Injective (scratchEmbed r d m hm) :=
+  fun _ _ h => Fin.ext (by grind)
+
+/-- Reading inside the embedded scratch window (`r * d + 4 ≤ j < r * d + 4 + m`) after
+`Data.extend` returns the subroutine register at offset `j - (r * d + 4)`. -/
+@[scoped grind =] theorem extend_scratchEmbed_of_mem {r d m : ℕ} (hm : m ≤ 7 * d + 14)
+    (z : Data m) (x : Data (multiRegs r d)) {j : Fin (multiRegs r d)}
+    (hlo : r * d + 4 ≤ j.val) (hhi : j.val < r * d + 4 + m) :
+    (z.extend (scratchEmbed r d m hm) x).regs j = z.regs ⟨j.val - (r * d + 4), by omega⟩ := by
+  have heq : j = scratchEmbed r d m hm ⟨j.val - (r * d + 4), by omega⟩ := Fin.ext (by grind)
+  conv_lhs => rw [heq]
+  exact (scratchEmbed_injective r d m hm).extend_apply z.regs x.regs _
+
+/-- Reading outside the embedded scratch window (`j < r * d + 4` or `r * d + 4 + m ≤ j`) after
+`Data.extend` preserves the ambient register value. -/
+@[scoped grind =] theorem extend_scratchEmbed_of_outside {r d m : ℕ} (hm : m ≤ 7 * d + 14)
+    (z : Data m) (x : Data (multiRegs r d)) {j : Fin (multiRegs r d)}
+    (hj : j.val < r * d + 4 ∨ r * d + 4 + m ≤ j.val) :
+    (z.extend (scratchEmbed r d m hm) x).regs j = x.regs j :=
+  Function.extend_apply' z.regs x.regs j fun ⟨_, h⟩ => by
+    have := congrArg Fin.val h
+    grind
 
 /-- Every logical limb register lies strictly below index `r * d`. -/
 theorem multiLimb_lt (r d : ℕ) (i : Fin r) (k : Fin d) : (multiLimb r d i k).val < r * d := by
   dsimp only [multiLimb]
   stride_omega
 
+scoped grind_pattern multiLimb_lt => multiLimb r d i k
+
 /-- `multiLimb r d i` is injective across the `d` limb positions. -/
-theorem multiLimb_injective (r d : ℕ) (i : Fin r) : Function.Injective (multiLimb r d i) := by
-  fin_index
+theorem multiLimb_injective (r d : ℕ) (i : Fin r) : Function.Injective (multiLimb r d i) :=
+  fun _ _ h => Fin.ext (by grind)
 
 /-- Distinct logical registers occupy disjoint limb registers. -/
 theorem multiLimb_ne_of_ne (r d : ℕ) {i j : Fin r} (hne : i ≠ j) (k l : Fin d) :
@@ -118,42 +136,40 @@ theorem multiLimb_ne_of_ne (r d : ℕ) {i j : Fin r} (hne : i ≠ j) (k l : Fin 
 offset `off`. -/
 abbrev scratchSlice (r d off len : ℕ) (h : off + len ≤ 7 * d + 14) :
     Fin len → Fin (multiRegs r d) :=
-  fun k => ⟨r * d + 4 + off + k.val, by dsimp [multiRegs, multiScratchCount]; omega⟩
+  fun k => ⟨r * d + 4 + off + k.val, by grind⟩
 
 private theorem scratchSlice_injective (r d off len : ℕ) (h : off + len ≤ 7 * d + 14) :
-    Function.Injective (scratchSlice r d off len h) := by
-  fin_index
+    Function.Injective (scratchSlice r d off len h) :=
+  fun _ _ h => Fin.ext (by grind)
 
 /-- Copy logical register `i`'s `d` limbs into scratch slots `off .. off + d - 1`. -/
 @[expose] def copyToScratch (r d : ℕ) (i : Fin r) (off : ℕ) (h : off + d ≤ 7 * d + 14) :
     Code .exact (multiRegs r d) :=
-  copyBank (multiLimb r d i) (scratchSlice r d off d h) (multiScratch r d ⟨0,
-    by dsimp [multiScratchCount]; omega⟩)
+  copyBank (multiLimb r d i) (scratchSlice r d off d h) (multiScratch r d ⟨0, by grind⟩)
 
 /-- Copy scratch slots `off .. off + d - 1` into logical register `dst`'s `d` limbs. -/
 @[expose] def copyFromScratch (r d : ℕ) (off : ℕ) (h : off + d ≤ 7 * d + 14) (dst : Fin r) :
     Code .exact (multiRegs r d) :=
-  copyBank (scratchSlice r d off d h) (multiLimb r d dst) (multiScratch r d ⟨0,
-    by dsimp [multiScratchCount]; omega⟩)
+  copyBank (scratchSlice r d off d h) (multiLimb r d dst) (multiScratch r d ⟨0, by grind⟩)
 
 /-- Compiled instruction count of `copyToScratch`. -/
-@[simp] theorem copyToScratch_size (r d : ℕ) (i : Fin r) (off : ℕ) (h : off + d ≤ 7 * d + 14) :
-    (copyToScratch r d i off h).size = d + 1 :=
+@[simp] theorem copyToScratch_size (r d : ℕ) (i : Fin r) (off : ℕ)
+    (h : off + d ≤ 7 * d + 14) : (copyToScratch r d i off h).size = d + 1 :=
   copyBank_size _ _ _
 
 /-- `copyToScratch` uses only register instructions. -/
-theorem copyToScratch_isRegOnlyCode (r d : ℕ) (i : Fin r) (off : ℕ) (h : off + d ≤ 7 * d + 14) :
-    IsRegOnlyCode (copyToScratch r d i off h) :=
+theorem copyToScratch_isRegOnlyCode (r d : ℕ) (i : Fin r) (off : ℕ)
+    (h : off + d ≤ 7 * d + 14) : IsRegOnlyCode (copyToScratch r d i off h) :=
   copyBank_isRegOnlyCode _ _ _
 
 /-- `copyFromScratch` uses only register instructions. -/
-theorem copyFromScratch_isRegOnlyCode (r d : ℕ) (off : ℕ) (h : off + d ≤ 7 * d + 14) (dst : Fin r) :
-    IsRegOnlyCode (copyFromScratch r d off h dst) :=
+theorem copyFromScratch_isRegOnlyCode (r d : ℕ) (off : ℕ) (h : off + d ≤ 7 * d + 14)
+    (dst : Fin r) : IsRegOnlyCode (copyFromScratch r d off h dst) :=
   copyBank_isRegOnlyCode _ _ _
 
 /-- Worst-case instruction dilation per source step on the multi-limb path for ratio bound `C`
 (`d = 3 * C` limbs) and compile-time literal bit-length cap `maxBits` (`maxConstBits c`). -/
-@[expose] def multiStepFactor (C maxBits : ℕ) : ℕ :=
+@[expose, wram_arith] def multiStepFactor (C maxBits : ℕ) : ℕ :=
   let d := 3 * C
   divModSteps d d + 65 * d + (4 * d + 1) * maxBits + 40
 
@@ -193,7 +209,7 @@ theorem multiRel_frame_ge {r d base S w₁ w₂ : ℕ} {src : Data r}
     exact hregs _ (Nat.lt_trans (multiLimb_lt r d i k) (by omega))).trans (hrel.reg_eq i)
   packed := hmem ▸ hrel.packed
 
-attribute [local wram_arith] multiScratchCount multiRegs multiStepFactor divModSteps
+attribute [local wram_arith] divModSteps
 
 /-- `copyToScratch` copies logical register `i`'s `d` limbs into `scratchSlice r d off d h` in
 `d + 1` register-only instructions, preserving memory and all registers outside that slice. -/
@@ -204,13 +220,10 @@ theorem copyToScratch_exec {r d w₂ L off : ℕ} (h : off + d ≤ 7 * d + 14) (
       ∀ j : Fin (multiRegs r d), j.val < r * d + 4 + off ∨ r * d + 4 + off + d ≤ j.val →
         y.regs j = x.regs j := by
   obtain ⟨y, hy, hm, hout, hfr⟩ := copyBank_execBounded (multiLimb r d i) (scratchSlice r d off d h)
-    (multiScratch r d ⟨0, by wram_omega⟩) (scratchSlice_injective r d off d h)
-    (fun k l he => by
-      have hlt := multiLimb_lt r d i k
-      have hv : (multiLimb r d i k).val = r * d + 4 + off + l.val := congrArg Fin.val he
-      omega) w₂ L x
+    (multiScratch r d ⟨0, by grind⟩) (scratchSlice_injective r d off d h)
+    (fun _ _ _ => by grind) w₂ L x
   exact ⟨y, hy, hm, by simp [List.map_ofFn, Function.comp_def, hout],
-    fun j hj => hfr j fun k hk => by fin_index [scratchSlice]⟩
+    fun j hj => hfr j fun _ _ => by grind⟩
 
 /-- Execute `copyToScratch` under `MultiRel`, preserving the relation. -/
 theorem copyToScratch_rel_exec {r d base S w₁ w₂ L off : ℕ}
@@ -225,13 +238,20 @@ theorem copyToScratch_rel_exec {r d base S w₁ w₂ L off : ℕ}
   exact ⟨y, hy, multiRel_frame_ge hrel (hy.bounded hrel.tgt_bounded)
     (fun j hj => hfr j (.inl (by omega))) hm, hm, hmap, hfr⟩
 
+/-- Writing any register at index `≥ r * d + 2` (condition flag, `one` slot, or scratch) preserves
+`MultiRel`. -/
+theorem multiRel_set_of_ge {r d base S w₁ w₂ : ℕ} {src : Data r}
+    {x : Data (multiRegs r d)} (hrel : MultiRel r d base S w₁ w₂ src x)
+    {j : Fin (multiRegs r d)} (hj : r * d + 2 ≤ j.val) {v : ℕ} (hv : Fits w₂ v) :
+    MultiRel r d base S w₁ w₂ src (x.set j v) :=
+  multiRel_frame_ge hrel (hrel.tgt_bounded.set hv) (fun _ _ => by grind) rfl
+
 /-- Writing a single scratch register preserves `MultiRel`. -/
 theorem multiRel_set_scratch {r d base S w₁ w₂ : ℕ} {src : Data r}
     {x : Data (multiRegs r d)}
     (hrel : MultiRel r d base S w₁ w₂ src x) (k : Fin (multiScratchCount d)) {v : ℕ}
     (hv : Fits w₂ v) : MultiRel r d base S w₁ w₂ src (x.set (multiScratch r d k) v) :=
-  multiRel_frame_ge hrel (hrel.tgt_bounded.set hv)
-    (fun j hj => Function.update_of_ne (by dsimp [multiScratch]; fin_index) _ _) rfl
+  multiRel_set_of_ge hrel (by grind) hv
 
 /-- Updating one logical register's limb slice updates `MultiRel` accordingly. -/
 theorem multiRel_update_limb {r d base S w₁ w₂ : ℕ} {src : Data r}
@@ -243,12 +263,8 @@ theorem multiRel_update_limb {r d base S w₁ w₂ : ℕ} {src : Data r}
     MultiRel r d base S w₁ w₂ (src.set dst v) y where
   tgt_bounded := hyb
   src_regs_lt i := by by_cases hi : i = dst <;> simp [hi, hv, hrel.src_regs_lt]
-  base_eq := (hfr _ fun k hk => by
-      have := multiLimb_lt r d dst k
-      fin_index).trans hrel.base_eq
-  width_eq := (hfr _ fun k hk => by
-      have := multiLimb_lt r d dst k
-      fin_index).trans hrel.width_eq
+  base_eq := (hfr _ fun _ _ => by grind).trans hrel.base_eq
+  width_eq := (hfr _ fun _ _ => by grind).trans hrel.width_eq
   limbs_bounded i := by
     by_cases hi : i = dst
     · subst hi
@@ -276,11 +292,8 @@ theorem copyFromScratch_exec {r d base S w₁ w₂ L off v : ℕ}
     ∃ y, ExecBounded w₂ L (copyFromScratch r d off h dst) x y (d + 1) ∧
       MultiRel r d base S w₁ w₂ (src.set dst v) y ∧ y.mem = x.mem := by
   obtain ⟨y, hy, hm, hout, hfr⟩ := copyBank_execBounded (scratchSlice r d off d h)
-    (multiLimb r d dst) (multiScratch r d ⟨0, by wram_omega⟩) (multiLimb_injective r d dst)
-    (fun k l he => by
-      have hlt := multiLimb_lt r d dst l
-      have hv : r * d + 4 + off + k.val = (multiLimb r d dst l).val := congrArg Fin.val he
-      omega) w₂ L x
+    (multiLimb r d dst) (multiScratch r d ⟨0, by grind⟩) (multiLimb_injective r d dst)
+    (fun _ _ _ => by grind) w₂ L x
   have hmap : (multiLimbList r d dst).map y.regs =
       (List.ofFn (scratchSlice r d off d h)).map x.regs := by
     simp [List.map_ofFn, Function.comp_def, hout]
@@ -301,13 +314,9 @@ theorem extend_slice_map {r d m off len : ℕ} (hm : m ≤ 7 * d + 14)
     (List.ofFn (scratchSlice r d off len (by omega))).map
         (y.extend (scratchEmbed r d m hm) x).regs =
       (List.ofFn fun k : Fin len => (⟨off + k.val, by omega⟩ : Fin m)).map y.regs := by
-  simp only [List.map_ofFn, Function.comp_def, Data.extend]
+  simp only [List.map_ofFn, Function.comp_def]
   congr 1 with k
-  have heq : scratchSlice r d off len (by omega) k =
-      scratchEmbed r d m hm ⟨off + k.val, by omega⟩ :=
-    Fin.ext (by simp [Nat.add_assoc])
-  rw [heq]
-  exact (scratchEmbed_injective r d m hm).extend_apply y.regs x.regs ⟨off + k.val, by omega⟩
+  grind
 
 /-- Lift a register-only scratch subroutine execution across `scratchEmbed`. -/
 theorem execScratchRegOnly {r d m base S w₁ w₂ L T : ℕ} (hm : m ≤ 7 * d + 14)
@@ -318,8 +327,7 @@ theorem execScratchRegOnly {r d m base S w₁ w₂ L T : ℕ} (hm : m ≤ 7 * d 
       MultiRel r d base S w₁ w₂ src (y.extend (scratchEmbed r d m hm) x) := by
   have heb := (ExecBounded.of_execWithin_regOnly (L := L) hreg hex).rename
     (scratchEmbed_injective r d m hm)
-  refine ⟨heb, multiRel_frame_ge hrel (heb.bounded hrel.tgt_bounded) (fun j hj => ?_) hym⟩
-  exact Function.extend_apply' _ _ _ fun ⟨k, hk⟩ => by fin_index
+  exact ⟨heb, multiRel_frame_ge hrel (heb.bounded hrel.tgt_bounded) (fun _ _ => by grind) hym⟩
 
 private theorem copyPairToScratch_exec {r d m base S w₁ w₂ L : ℕ} (hm : m ≤ 7 * d + 14)
     (hin : 4 + d + d ≤ m) {src : Data r} {x : Data (multiRegs r d)}
@@ -395,24 +403,25 @@ def compileCondMulti (r d : ℕ) (cond : Cond r) : Code .exact (multiRegs r d) :
   .seq (copyToScratch r d i 4 (by omega)) <|
   .seq (copyToScratch r d j (4 + d) (by omega)) <|
   .seq (sub.rename (scratchEmbed r d (2 * d + 5) (by omega))) <|
-  .seq (.op (.copy (multiCondReg r d) (multiScratch r d ⟨4 + 2 * d,
-    by dsimp [multiScratchCount]; omega⟩))) <|
+  .seq (.op (.copy (multiCondReg r d) (multiScratch r d ⟨4 + 2 * d, by grind⟩))) <|
   .op (.const (multiOneReg r d) 1)
 
 /-- `compileCondMulti` is memory-free and executes within `6 * d + 5` instructions for `1 ≤ w₂`,
-preserving `MultiRel` and `mem`. -/
+preserving `MultiRel` and `mem` and writing a Boolean (`≤ 1`) flag into `multiCondReg r d`. -/
 theorem compileCondMulti_execBounded {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 ≤ w₂)
     (cond : Cond r) {src : Data r} {x : Data (multiRegs r d)}
     (hrel : MultiRel r d base S w₁ w₂ src x) :
     ∃ y, ExecBounded w₂ L (compileCondMulti r d cond) x y (6 * d + 5) ∧
       MultiRel r d base S w₁ w₂ src y ∧ y.mem = x.mem ∧
-      y.regs (multiOneReg r d) = 1 ∧ (y.regs (multiCondReg r d) = 1 ↔ cond.Holds src) := by
+      y.regs (multiOneReg r d) = 1 ∧ y.regs (multiCondReg r d) ≤ 1 ∧
+      (y.regs (multiCondReg r d) = 1 ↔ cond.Holds src) := by
   let run (sub : Code .exact (2 * d + 5)) (hreg : IsRegOnlyCode sub) (i j : Fin r) (P : Prop)
       (hspec : ∀ u : Data (2 * d + 5), Bounded (radix w₂) u (cmpLeft d) →
         Bounded (radix w₂) u (cmpRight d) →
         value (radix w₂) u (cmpLeft d) = src.regs i →
         value (radix w₂) u (cmpRight d) = src.regs j →
-        ∃ z, ExecWithin w₂ sub u z (4 * d + 1) ∧ (z.regs (cmpOut d) = 1 ↔ P) ∧ z.mem = u.mem) :
+        ∃ z, ExecWithin w₂ sub u z (4 * d + 1) ∧ z.regs (cmpOut d) ≤ 1 ∧
+          (z.regs (cmpOut d) = 1 ↔ P) ∧ z.mem = u.mem) :
       ∃ y, ExecBounded w₂ L
           (.seq (copyToScratch r d i 4 (by omega)) <|
            .seq (copyToScratch r d j (4 + d) (by omega)) <|
@@ -420,44 +429,92 @@ theorem compileCondMulti_execBounded {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 �
            .seq (.op (.copy (multiCondReg r d) (multiScratch r d ⟨4 + 2 * d, by wram_omega⟩))) <|
            .op (.const (multiOneReg r d) 1)) x y (6 * d + 5) ∧
         MultiRel r d base S w₁ w₂ src y ∧ y.mem = x.mem ∧
-        y.regs (multiOneReg r d) = 1 ∧ (y.regs (multiCondReg r d) = 1 ↔ P) := by
+        y.regs (multiOneReg r d) = 1 ∧ y.regs (multiCondReg r d) ≤ 1 ∧
+        (y.regs (multiCondReg r d) = 1 ↔ P) := by
     let hm : 2 * d + 5 ≤ 7 * d + 14 := by omega
     obtain ⟨x₁, x₂, h₁, h₂, hr₂, hm₂, hbl, hbr, hvl, hvr⟩ :=
       copyPairToScratch_exec (L := L) hm (by omega) hrel i j
-    obtain ⟨z, hz, hziff, hzm⟩ := hspec _ hbl hbr hvl hvr
+    obtain ⟨z, hz, hzle, hziff, hzm⟩ := hspec _ hbl hbr hvl hvr
     obtain ⟨h₃, hr₃⟩ := execScratchRegOnly (L := L) hm hreg hr₂ hz hzm
     have hc_eq : (z.extend (scratchEmbed r d (2 * d + 5) hm) x₂).regs
-        (multiScratch r d ⟨4 + 2 * d, by wram_omega⟩) = z.regs (cmpOut d) :=
-      (scratchEmbed_injective r d (2 * d + 5) hm).extend_apply z.regs x₂.regs (cmpOut d)
+        (multiScratch r d ⟨4 + 2 * d, by grind⟩) = z.regs (cmpOut d) := by grind
     have h4 := copyEq (w := w₂) (L := L) (d := multiCondReg r d) hc_eq
     have h5 : ExecBounded (B := .exact) w₂ L (.op (.const (multiOneReg r d) 1)) _
         (((z.extend (scratchEmbed r d (2 * d + 5) hm) x₂).set (multiCondReg r d)
           (z.regs (cmpOut d))).set (multiOneReg r d) 1) 1 := ExecBounded.const (by fits)
-    have hne : multiCondReg r d ≠ multiOneReg r d := by fin_index [multiCondReg, multiOneReg]
-    have hr4 : MultiRel r d base S w₁ w₂ src
-        ((z.extend (scratchEmbed r d (2 * d + 5) hm) x₂).set
-          (multiCondReg r d) (z.regs (cmpOut d))) :=
-      multiRel_frame_ge hr₃ (hr₃.tgt_bounded.set
-        (hc_eq ▸ hr₃.tgt_bounded.1 (multiScratch r d ⟨4 + 2 * d, by wram_omega⟩)))
-        (fun j hj => Function.update_of_ne (by fin_index [multiCondReg]) _ _) rfl
-    have hr45 : MultiRel r d base S w₁ w₂ src
-        (((z.extend (scratchEmbed r d (2 * d + 5) hm) x₂).set (multiCondReg r d)
-          (z.regs (cmpOut d))).set (multiOneReg r d) 1) :=
-      multiRel_frame_ge hr4 (hr4.tgt_bounded.set (by fits))
-        (fun j hj => Function.update_of_ne (by fin_index [multiOneReg]) _ _) rfl
+    have hr4 := multiRel_set_of_ge hr₃ (j := multiCondReg r d) (by grind)
+      (hc_eq ▸ hr₃.tgt_bounded.1 (multiScratch r d ⟨4 + 2 * d, by grind⟩))
+    have hr45 := multiRel_set_of_ge hr4 (j := multiOneReg r d) (v := 1) (by grind) (by fits)
     exact ⟨_, (h₁.seq (h₂.seq (h₃.seq (h4.seq h5)))).mono (by omega),
-      hr45, hzm.trans hm₂, by simp, by simpa [hne] using hziff⟩
+      hr45, hzm.trans hm₂, by grind, by grind, by grind⟩
   cases cond with
   | eq i j =>
     exact run (eqCode d) (eqCode_isRegOnlyCode d) i j (src.regs i = src.regs j)
       fun u ha hb hva hvb => by
-        obtain ⟨z, hz, _, hiff, hm, _⟩ := eqCode_exec hw₂ d u ha hb
-        exact ⟨z, hz.mono (by omega), by simpa [hva, hvb] using hiff, hm⟩
+        obtain ⟨z, hz, hle, hiff, hm, _⟩ := eqCode_exec hw₂ d u ha hb
+        exact ⟨z, hz.mono (by omega), hle, by simpa [hva, hvb] using hiff, hm⟩
   | lt i j =>
     exact run (ltCode d) (ltCode_isRegOnlyCode d) i j (src.regs i < src.regs j)
       fun u ha hb hva hvb => by
-        obtain ⟨z, hz, _, hiff, hm, _⟩ := ltCode_exec d u ha hb
-        exact ⟨z, hz, by simpa [hva, hvb] using hiff, hm⟩
+        obtain ⟨z, hz, hle, hiff, hm, _⟩ := ltCode_exec d u ha hb
+        exact ⟨z, hz, hle, by simpa [hva, hvb] using hiff, hm⟩
 
+/-- Recover the logical register index and limb offset encoded by `multiLimb r d i k`. -/
+theorem multiLimb_div_mod (r d : ℕ) (i : Fin r) (k : Fin d) :
+    (multiLimb r d i k).val / d = i.val ∧ (multiLimb r d i k).val % d = k.val := by
+  have := k.isLt
+  dsimp only [multiLimb]
+  stride_omega
+
+/-- Canonical multi-limb register value at index `q` encoding `srcRegs` (`d` radix-`w₂` digits per
+register), target base `base` at `r * d`, logical width `w₁` at `r * d + 1`, and `0` elsewhere. -/
+@[expose] def multiEncodeRegs (r d base w₁ w₂ : ℕ) (srcRegs : Fin r → ℕ) (q : ℕ) : ℕ :=
+  if h : q < r * d then
+    (srcRegs ⟨q / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h)⟩ /
+      radix w₂ ^ (q % d)) % radix w₂
+  else if q = r * d then base
+  else if q = r * d + 1 then w₁
+  else 0
+
+/-- Every entry of `multiEncodeRegs` fits in `w₂` bits once `base` and `w₁` do. -/
+theorem multiEncodeRegs_fits {r d base w₁ w₂ : ℕ} (hbase : Fits w₂ base)
+    (hw₁ : Fits w₂ w₁) (srcRegs : Fin r → ℕ) (q : ℕ) :
+    Fits w₂ (multiEncodeRegs r d base w₁ w₂ srcRegs q) := by
+  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
+  dsimp only [multiEncodeRegs]
+  split_ifs
+  · exact lt_of_lt_of_le (Nat.mod_lt _ hrad)
+      (Nat.pow_le_pow_right (by decide) (Nat.div_le_self w₂ 2))
+  · exact hbase
+  · exact hw₁
+  · exact fits_zero w₂
+
+/-- Any `w₂`-bounded `Data (multiRegs r d)` matching `multiEncodeRegs` below `r * d + 2` and
+carrying a valid `PackedMem` image satisfies `MultiRel`. -/
+theorem multiEncodeRegs_multiRel {r d base S w₁ w₂ : ℕ}
+    (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) {src : Data r} {tgt : Data (multiRegs r d)}
+    (htb : tgt.Bounded w₂) (hsrc : ∀ i, Fits w₁ (src.regs i))
+    (hregs : ∀ j : Fin (multiRegs r d), j.val < r * d + 2 →
+      tgt.regs j = multiEncodeRegs r d base w₁ w₂ src.regs j.val)
+    (hpack : PackedMem base S w₁ w₂ src.mem tgt.mem) :
+    MultiRel r d base S w₁ w₂ src tgt := by
+  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
+  have hdig (i : Fin r) (k : Fin d) :
+      tgt.regs (multiLimb r d i k) = (src.regs i / radix w₂ ^ k.val) % radix w₂ := by
+    have hlt := multiLimb_lt r d i k
+    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
+    rw [hregs _ (Nat.lt_trans hlt (Nat.lt_add_of_pos_right (by decide)))]
+    simp [multiEncodeRegs, hlt, hdiv, hmod]
+  refine ⟨htb, hsrc,
+    by simpa [multiBaseReg, multiEncodeRegs] using hregs (multiBaseReg r d) (by simp),
+    by simpa [multiWidthReg, multiEncodeRegs] using hregs (multiWidthReg r d) (by simp),
+    fun i j hj => by
+      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
+      simpa only [hdig i k] using Nat.mod_lt _ hrad,
+    fun i => by
+      obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hsrc i) hcap)
+      simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, hdig]
+      simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval,
+    hpack⟩
 
 end Cslib.WordRAM.WordSize

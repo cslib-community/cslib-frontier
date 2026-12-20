@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Concrete
 
 /-!
 # Leveled Coin-Tape, Tape Partition, and Acyclic Key-Chain Security Tests
@@ -59,12 +60,14 @@ example (active : Bool) (before : List (List Bool × List Bool))
 -- Before, predecessor, and after keys read distinct seed blocks.
 example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [true, false]
     [false, true, false] =
-      ((true, false), Scheme.activeLinkState [([false], [false])] ([true], [true])
-        [true, false] [([false], [false])] 0) := by decide
+      { msg₀ := true, msg₁ := false,
+        state := Scheme.activeLinkState [([false], [false])] ([true], [true])
+          [true, false] [([false], [false])] 0 } := by decide
 
 -- Changing the predecessor seed changes the selected challenge message.
-example : (Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [] [false, false, false]).1 =
-    (false, false) := by decide
+example :
+    let c := Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [] [false, false, false]
+    c.msg₀ = false ∧ c.msg₁ = false := by decide
 
 -- A bit index outside the generated secret rejects rather than reading a default bit.
 example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 1 [] [false, true, false] =
@@ -75,7 +78,7 @@ example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 1 [] [false, true, false]
 example : ([[false, false], [false, true], [true, false], [true, true]].map fun selector =>
     let choice := Scheme.chooseModLinkCoins evaluateKey 0 2 1 3 1 []
       (selector ++ [false, false] ++ [true, false, true])
-    (Scheme.linkStateDecoder.decode choice.2).before.length) = [2, 1, 0, 2] := by
+    (Scheme.linkStateDecoder.decode choice.state).before.length) = [2, 1, 0, 2] := by
   simp [Scheme.chooseModLinkCoins, Scheme.chooseLinkAtCoins, evaluateKey,
     BitString.binaryValue, BitString.listRows, BitString.listRow]
 
@@ -119,16 +122,17 @@ private theorem partition_linear : ComputableInDegree partition inputEncoding
       (ComputableInDegree.bitsDrop.comp (hrest.prod he)))
 
 -- No fixed cutoff or tape-length bound: every unary count and raw word is charged linearly.
-example : ComputableInO partition inputEncoding (encProd encBits (encProd encBits encBits))
+example :
+    ComputableInOWithOutput partition inputEncoding (encProd encBits (encProd encBits encBits))
     (fun p => p.1.length + p.2.1 + p.2.2 + 1)
     (fun p => p.1.length + p.2.1 + p.2.2 + 1) := by
-  apply (ComputableInO.of_linear partition_linear).mono 2 <;>
+  apply (ComputableInOWithOutput.of_linear partition_linear).mono 2 <;>
     intro p <;>
     simp only [inputEncoding, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate] <;> omega
 
 -- This equality checks the real consumer, including the selected message and false tag.
-example (choose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+example (choose : (ℕ × List Bool) → List Bool → Cslib.Crypto.Encryption.ChoiceOut Bool)
     (encrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (guess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (bit : Bool) (n chooseCoins encCoins : ℕ)
@@ -136,9 +140,9 @@ example (choose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bo
     Leveled.publicKeyGameCoins choose encrypt guess bit chooseCoins encCoins (n, artifact) tape =
       let blocks := partition (tape, chooseCoins, encCoins)
       let choice := choose (n, Leveled.encPublicKey artifact) blocks.1
-      let ct := encrypt (n, artifact.1.getD 0 [], if bit then choice.1.2 else choice.1.1)
+      let ct := encrypt (n, artifact.1.getD 0 [], if bit then choice.msg₁ else choice.msg₀)
         blocks.2.1
-      guess (n, choice.2, false :: ct) blocks.2.2 := rfl
+      guess (n, choice.state, false :: ct) blocks.2.2 := rfl
 
 example (tape : List Bool) (chooseCoins encCoins : ℕ) :
     let blocks := partition (tape, chooseCoins, encCoins)
@@ -171,14 +175,15 @@ section
 namespace CslibFrontierTests.Crypto.LeveledGuessCoinTape
 
 open Cslib Cslib.Crypto Cslib.Crypto.Homomorphic Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 private def key : List Bool × List Bool := ([false], [true, false])
 
 private def evaluateEncrypt (input : ℕ × List Bool × Bool) (tape : List Bool) : List Bool :=
   input.2.2 :: tape
 
-private def evaluateChoose (_ : ℕ × List Bool) (tape : List Bool) : (Bool × Bool) × List Bool :=
-  ((tape.headD false, false), tape)
+private def evaluateChoose (_ : ℕ × List Bool) (tape : List Bool) : Encryption.ChoiceOut Bool :=
+  { msg₀ := tape.headD false, msg₁ := false, state := tape }
 
 private def evaluateGuess (input : ℕ × List Bool × List Bool) (tape : List Bool) : Bool :=
   input.2.1.headD false ^^ input.2.2.getD 2 false ^^ tape.headD false
@@ -246,7 +251,7 @@ example : ([ [false, false, false], [true, false, false], [false, true, false],
     [false, false, true] ].map (Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt
       evaluateGuess false 1 1 (0, [key.1], []))) = [false, true, true, true] := by decide
 
-private def selected : (Bool × Bool) × List Bool :=
+private def selected : Encryption.ChoiceOut Bool :=
   Scheme.chooseModLinkCoins (fun _ _ => key) 0 1 0 2 2 [] [false, false]
 
 -- This particular context actually occurs in the original modular choice distribution.
@@ -261,15 +266,15 @@ private theorem selected_supported : selected ∈ (ProbComp.eval
   apply (PMF.mem_support_map_iff _ _ _).mpr
   exact ⟨[false, false], BitString.mem_support_uniformList_iff.mpr rfl, rfl⟩
 
-example : selected.2 = Scheme.activeLinkState [key] key [] [] 0 := by decide
+example : selected.state = Scheme.activeLinkState [key] key [] [] 0 := by decide
 
 -- All hypotheses of the complete six-bit budget theorem are instantiated by this fixture.
 example (challenge : List Bool) : ProbComp.eval
     ((fixture.modLinkAdversary (fun _ => 1) (fun _ => 2) (fun _ => 2)
-      (Leveled.publicKeyGame fixture adversary false)).guess 0 selected.2 challenge) =
+      (Leveled.publicKeyGame fixture adversary false)).guess 0 selected.state challenge) =
       (BitString.uniformList 6).map (Scheme.guessLinkCoins evaluateEncrypt
         (Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess false 1 1)
-        0 1 2 selected.2 challenge) := by
+        0 1 2 selected.state challenge) := by
   apply fixture.eval_modLinkAdversary_guess_eq_map_coins adversary
     (fun _ => 1) (fun _ => 2) (fun _ => 2) evaluateChoose evaluateEncrypt evaluateGuess
       false 0 1 1 1 [] challenge selected selected_supported
@@ -303,19 +308,21 @@ private def paddedEncrypt (input : ℕ × List Bool × Bool) (tape : List Bool) 
   evaluateEncrypt input (tape.take 1)
 
 private def zeroReplay (input : ℕ × List Bool) (tape : List Bool) :
-    (Bool × Bool) × List Bool :=
+    Encryption.ChoiceOut Bool :=
   Leveled.zeroLinkChooseCoins (fun _ _ => key) paddedEncrypt evaluateChoose input.1
     2 2 0 2 input.2 tape
 
 -- All three branches retain their tags, and selectors zero and three share the first branch.
 example : ([[false, false], [false, true], [true, false], [true, true]].map fun selector =>
     (Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
-      (selector ++ List.replicate 13 false)).2.take 2) =
+      (selector ++ List.replicate 13 false)).state.take 2) =
     [[false, false], [false, true], [true, false], [false, false]] := by decide
 
 -- The true-world link branch swaps the predecessor's true message with false.
-example : (Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
-    ([false, true] ++ List.replicate 13 false)).1 = (false, true) := by decide
+example :
+    let c := Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
+      ([false, true] ++ List.replicate 13 false)
+    c.msg₀ = false ∧ c.msg₁ = true := by decide
 
 -- A zero-link hop with a nonzero thinning index rejects, rather than running the payload.
 example : Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
@@ -383,7 +390,7 @@ example (bit : Bool) : ComputableInPolyTime (fun p : ℕ × List Bool =>
 -- A probe that reads the plaintext behind the false ciphertext tag detects accidental
 -- rejection of the unified zero-range fallback. It must return the challenge world itself.
 private def fallbackProbe : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ ciphertext := pure (ciphertext.getD 1 false)
 
 example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
@@ -403,13 +410,13 @@ example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen f
     ProbComp.eval_map, BitString.eval_sampleList, PMF.map, Function.comp_def]
 
 -- The same nonconstant callback has a native linear time and workspace certificate.
-private theorem evaluateEncrypt_native : ComputableInO
+private theorem evaluateEncrypt_native : ComputableInOWithOutput
     (fun p : (ℕ × List Bool × Bool) × List Bool => evaluateEncrypt p.1 p.2)
     (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) := by
-  have hinput := ComputableInO.fst (encProd encUnary (encProd encBits encBool)) encBits
-  have hseed := ComputableInO.snd (encProd encUnary (encProd encBits encBool)) encBits
+  have hinput := ComputableInOWithOutput.fst (encProd encUnary (encProd encBits encBool)) encBits
+  have hseed := ComputableInOWithOutput.snd (encProd encUnary (encProd encBits encBool)) encBits
   exact (hinput.snd'.snd'.append hseed (fun _ => rfl)).mono 2
     (fun _ => by omega) (fun _ => by omega)
 
@@ -420,7 +427,7 @@ private noncomputable def widthFixture : Scheme :=
 
 -- Every raw tuple is covered: no hypothesis about tape length is imposed. The callback's
 -- explicit clock is linear in the row width; retained output uses its separate support size.
-example : ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ComputableInO
+example : ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ComputableInOWithOutput
     (fun p : ℕ × List Bool × List Bool =>
       Scheme.encryptBitsCoins evaluateEncrypt p.1 p.1 [] p.2.1 p.2.2)
     (encProd encUnary (encProd encBits encBits)) (encList encBits)
@@ -486,11 +493,11 @@ example (width : ℕ) (tape : List Bool) :
 -- At DC=1, all three successful indices select real callbacks; there is no zero-hop thinning.
 example (n : ℕ) (pk : List Bool) :
     ((ProbComp.eval (Leveled.flatLeveledChoice fixture (fun _ => 1) (fun _ => 1)
-      fallbackProbe n pk 0)).map (fun choice => choice.2.take 2)) = PMF.pure [false, false] ∧
+      fallbackProbe n pk 0)).map (fun choice => choice.state.take 2)) = PMF.pure [false, false] ∧
     ((ProbComp.eval (Leveled.flatLeveledChoice fixture (fun _ => 1) (fun _ => 1)
-      fallbackProbe n pk 1)).map (fun choice => choice.2.take 2)) = PMF.pure [false, true] ∧
+      fallbackProbe n pk 1)).map (fun choice => choice.state.take 2)) = PMF.pure [false, true] ∧
     ((ProbComp.eval (Leveled.flatLeveledChoice fixture (fun _ => 1) (fun _ => 1)
-      fallbackProbe n pk 2)).map (fun choice => choice.2.take 2)) = PMF.pure [true, false] := by
+      fallbackProbe n pk 2)).map (fun choice => choice.state.take 2)) = PMF.pure [true, false] := by
   simp [Leveled.flatLeveledChoice, Leveled.tagLeveledChoice, Leveled.swapLeveledChoice,
     ProbComp.eval_map, PMF.map, Function.comp_def]
 
@@ -506,7 +513,7 @@ example (bit : Bool) (n : ℕ) (tape : List Bool) (htape : tape.length = 24) :
       (fun input seed => Leveled.zeroLinkChooseCoins (fun _ _ => key) paddedEncrypt
         evaluateChoose input.1 2 2 0 2 input.2 seed)
       n 1 2 2 0 key.1 (tape.take 12)
-    let message := if bit then choice.1.2 else choice.1.1
+    let message := if bit then choice.msg₁ else choice.msg₀
     key ∈ (ProbComp.eval (fixture.keyGen n)).support ∧
       choice ∈ (ProbComp.eval ((Leveled.modLeveledAdversary fixture (fun _ => 1)
         (fun _ => 2) (fun _ => 2) adversary).choose n key.1)).support ∧
@@ -550,7 +557,7 @@ example (D C : ℕ) (bit : Bool) (n : ℕ) (tape : List Bool)
       (fun input seed => Leveled.zeroLinkChooseCoins (fun _ _ => ([], [])) paddedEncrypt
         evaluateChoose input.1 D C 0 2 input.2 seed)
       n 1 D C 0 [] (tape.take q)
-    let message := if bit then choice.1.2 else choice.1.1
+    let message := if bit then choice.msg₁ else choice.msg₀
     ([], []) ∈ (ProbComp.eval (emptyFixture.keyGen n)).support ∧
       choice ∈ (ProbComp.eval ((Leveled.modLeveledAdversary emptyFixture (fun _ => 1)
         (fun _ => D) (fun _ => C) adversary).choose n [])).support ∧
@@ -766,6 +773,200 @@ private theorem observe_ppt : IsPPTOn
 -- A nonconstant depth family is one uniform native adversary, not separately chosen advice.
 example : (fixture.linkAdversary (fun n => n + 2) (fun _ => 3) observe).IsPPT :=
   fixture.isPPT_linkAdversary keyGen_ppt encrypt_ppt observe_ppt (by fun_prop) (by fun_prop)
+
+section KeyChainConcreteSecurity
+
+open scoped NNReal
+
+private def zeroCipherScheme : Scheme where
+  keyGen _ := pure ([], [true])
+  encrypt _ _ _ := pure []
+  decrypt _ _ _ := false
+  evaluate _ _ _ _ := pure []
+  permitted _ _ := False
+
+private theorem zeroCipher_indcpa_within :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A false n))
+      (fun A n => ProbComp.eval
+        (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A true n))
+      (Encryption.WithinStageControl encBool) fun _ _ => 0 := by
+  intro n _ A _
+  have hcongr :
+      ProbComp.eval (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A false n) =
+        ProbComp.eval
+          (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A true n) := by
+    simp only [Encryption.game, Encryption.eval_gameOn, zeroCipherScheme, ↓reduceIte]
+  dsimp only
+  rw [hcongr]
+  simp
+
+-- Exhibit a single finite-control profile for `observe` and lift it through `guessLink`,
+-- `linkAdversary`, and `linkAdversaryAt` with uniform parameter-independent overheads.
+example :
+    ∃ (B : Probability.ControlTime.ControlProfile)
+      (kG sG cG dG kC₁ sC₁ cC₁ dC₁ kG₁ sG₁ cG₁ dG₁ kC₂ sC₂ cC₂ dC₂ kG₂ sG₂ cG₂ dG₂ : ℕ),
+      1 ≤ cG ∧ 1 ≤ dG ∧ 1 ≤ cC₁ ∧ 1 ≤ dC₁ ∧ 1 ≤ cG₁ ∧ 1 ≤ dG₁ ∧
+      1 ≤ cC₂ ∧ 1 ≤ dC₂ ∧ 1 ≤ cG₂ ∧ 1 ≤ dG₂ ∧
+      PolynomiallyBounded
+        (Scheme.linkAdversaryControlProfile kC₁ sC₁ cC₁ dC₁ kG₁ sG₁ cG₁ dG₁ B).guess.profile ∧
+      ∀ n : ℕ,
+        Scheme.WithinKeyChainTestControl n B observe ∧
+        Probability.ControlTime.WithinControlProfile Encryption.encGuessInput encBool n
+          ⟨B.tapes + kG, B.states + sG, Scheme.keyChainGuessSteps cG dG B.profile⟩
+          (fun x => fixture.guessLink observe x.1 x.2.1 x.2.2) ∧
+        Encryption.WithinStageControl encBool n
+          (Scheme.linkAdversaryControlProfile kC₁ sC₁ cC₁ dC₁ kG₁ sG₁ cG₁ dG₁ B)
+          (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe) ∧
+        Encryption.WithinStageControl encBool n
+          (Scheme.linkAdversaryControlProfile kC₂ sC₂ cC₂ dC₂ kG₂ sG₂ cG₂ dG₂ B)
+          (fixture.linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 1) observe) := by
+  have hobs : IsPPTOn encKeyChainTestInput encBool (fun p => observe p.1 p.2) := observe_ppt
+  obtain ⟨B, hBpoly, hB⟩ :=
+    Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hobs
+  obtain ⟨kG, sG, cG, dG, hcG, hdG, hguess⟩ :=
+    Scheme.exists_withinControlProfile_guessLink (E := fixture) encrypt_ppt
+  obtain ⟨kC₁, sC₁, cC₁, dC₁, kG₁, sG₁, cG₁, dG₁, hcC₁, hdC₁, hcG₁, hdG₁, hadv⟩ :=
+    Scheme.exists_withinStageControl_linkAdversary (E := fixture) keyGen_ppt encrypt_ppt
+      (depth := fun _ => 2) (capacity := fun _ => 3) (by fun_prop) (by fun_prop)
+  obtain ⟨kC₂, sC₂, cC₂, dC₂, kG₂, sG₂, cG₂, dG₂, hcC₂, hdC₂, hcG₂, hdG₂, hadvAt⟩ :=
+    Scheme.exists_withinStageControl_linkAdversaryAt (E := fixture) keyGen_ppt encrypt_ppt
+      (beforeCount := fun _ => 0) (afterCount := fun _ => 1) (bitIndex := fun _ => 1)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+  exact ⟨B, kG, sG, cG, dG, kC₁, sC₁, cC₁, dC₁, kG₁, sG₁, cG₁, dG₁,
+    kC₂, sC₂, cC₂, dC₂, kG₂, sG₂, cG₂, dG₂,
+    hcG, hdG, hcC₁, hdC₁, hcG₁, hdG₁, hcC₂, hdC₂, hcG₂, hdG₂,
+    Scheme.polynomiallyBounded_keyChainGuessSteps hBpoly,
+    fun n => ⟨hB n, hguess n B observe (hB n), hadv n B observe (hB n),
+      hadvAt n B observe (hB n)⟩⟩
+
+-- Concrete key-chain transfer, tight 1x bit-hybrid transfer (both inside and beyond `width`),
+-- and asymptotic recovery on `zeroCipherScheme`.
+example :
+    (∃ kC sC cC dC kG sG cG dG : ℕ,
+      Game.IndistinguishableWithin
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) (n + 1) >>= test n))
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) 0 >>= test n))
+        Scheme.WithinKeyChainTestControl
+        fun n B =>
+          (dyadicSize (n + 1) : ℝ≥0) * dyadicSize 1 *
+            ((fun _ _ => (0 : ℝ≥0)) n
+              (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B))) ∧
+    (∃ kC sC cC dC kG sG cG dG : ℕ,
+      Game.IndistinguishableWithin
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 1 >>= test n))
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 2 >>= test n))
+        Scheme.WithinKeyChainTestControl
+        fun n B =>
+          (fun _ _ => (0 : ℝ≥0)) n
+            (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B)) ∧
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) (n + 1) >>= observe n))
+      (ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) 0 >>= observe n))) := by
+  have hkg : IsPPTOn encUnary (encProd encBits encBits) zeroCipherScheme.keyGen := by
+    dsimp only [zeroCipherScheme]; ppt
+  have henc : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+      (fun p => zeroCipherScheme.encrypt p.1 p.2.1 p.2.2) := by
+    dsimp only [zeroCipherScheme]; ppt
+  have hw : ∀ n keys, keys ∈ (ProbComp.eval (zeroCipherScheme.keyGen n)).support →
+      keys.2.length = 1 := by
+    intro n keys hkeys
+    simp only [zeroCipherScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys
+    subst hkeys; rfl
+  refine ⟨?_, ?_, ?_⟩
+  · exact Scheme.publicKeyChainHybrid_indistinguishableWithin zeroCipher_indcpa_within hkg henc
+      hw (fun _ => le_rfl) (by fun_prop) (by fun_prop)
+  · exact Scheme.publicKeyLinkHybrid_indistinguishableWithin zeroCipher_indcpa_within hkg henc
+      hw (by fun_prop) (by fun_prop) (by fun_prop)
+  · exact Scheme.negligible_publicKeyChainHybrid_of_controlWithin zeroCipher_indcpa_within
+      (fun _ _ _ => negligible_zero) hkg henc hw (by fun_prop) observe_ppt
+
+-- Empty supported secrets yield zero distinguishing advantage against `observe` at every depth.
+example (depth : ℕ → ℕ) (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) (depth n) >>= observe n))
+      (ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) 0 >>= observe n)) = 0 := by
+  have hempty : ∀ m keys, keys ∈ (ProbComp.eval (emptySecrets.keyGen m)).support →
+      keys.2 = [] :=
+    fun m keys hk => List.length_eq_zero_iff.mp (empty_secret_width m keys hk)
+  obtain ⟨B, _, hB⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn observe_ppt
+  exact le_antisymm
+    (emptySecrets.publicKeyChainHybrid_zero_width_indistinguishableWithin depth hempty
+      n B observe (hB n))
+    zero_le
+
+-- Plaintext-revealing refutation (fixed control profile refutes all `< 1` bounds) vs.
+-- `leakyChainScheme`: at `k = 4, depth = 3, capacity = 1` the lifted upper bound is `1 / 2 < 1`,
+-- while at `k = 2, D = 3` `anyTrueLinkTest` achieves exact advantage `37 / 64 > 1 / 2`.
+example (n : ℕ) :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0, ε n B < 1 →
+        ¬ Game.IndistinguishableWithin
+          (fun test m =>
+            ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 2 >>= test m))
+          (fun test m =>
+            ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 0 >>= test m))
+          Scheme.WithinKeyChainTestControl ε) ∧
+    (∃ kC sC cC dC kG sG cG dG : ℕ,
+      (Game.IndistinguishableWithin
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 4).publicKeyChainHybrid m 3 3 >>= test m))
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 4).publicKeyChainHybrid m 3 0 >>= test m))
+        Scheme.WithinKeyChainTestControl
+        fun m B =>
+          (dyadicSize 3 : ℝ≥0) * (dyadicSize 1 : ℝ≥0) *
+            ((fun _ _ => ((2 : ℝ≥0) ^ 4)⁻¹) m
+              (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B))) ∧
+        (dyadicSize 3 : ℝ≥0) * (dyadicSize 1 : ℝ≥0) * ((2 : ℝ≥0) ^ 4)⁻¹ = 1 / 2) ∧
+    Game.advantage
+      (ProbComp.eval
+        ((Scheme.leakyChainScheme 2).publicKeyChainHybrid n 3 3 >>= Scheme.anyTrueLinkTest n))
+      (ProbComp.eval
+        ((Scheme.leakyChainScheme 2).publicKeyChainHybrid n 3 0 >>= Scheme.anyTrueLinkTest n)) =
+      (37 / 64 : ℝ≥0) ∧
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 3 >>= test m))
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 0 >>= test m))
+        Scheme.WithinKeyChainTestControl (fun _ _ => 1 / 2)) := by
+  have hencLeaky : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+      (fun p => (Scheme.leakyChainScheme 4).encrypt p.1 p.2.1 p.2.2) :=
+    Encryption.isPPTOn_leakyBitEncrypt 4
+  have hwLeaky : ∀ m keys, keys ∈ (ProbComp.eval ((Scheme.leakyChainScheme 4).keyGen m)).support →
+      keys.2.length = 1 := by
+    intro m keys hk
+    simp only [Scheme.leakyChainScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
+    subst hk; rfl
+  have hbound : (dyadicSize 3 : ℝ≥0) * (dyadicSize 1 : ℝ≥0) * ((2 : ℝ≥0) ^ 4)⁻¹ = 1 / 2 := by
+    rw [show dyadicSize 3 = 4 from by decide, show dyadicSize 1 = 2 from by decide]
+    norm_num
+  have h1 : (1 : ℝ≥0) - ((2 : ℝ≥0) ^ 2)⁻¹ = 3 / 4 := tsub_eq_of_eq_add (by norm_num)
+  have hexact : 1 - (1 - ((2 : ℝ≥0) ^ 2)⁻¹) ^ 3 = (37 / 64 : ℝ≥0) := by
+    rw [h1]; exact tsub_eq_of_eq_add (by norm_num)
+  have hlt : (1 / 2 : ℝ≥0) < 1 - (1 - ((2 : ℝ≥0) ^ 2)⁻¹) ^ 3 := by
+    rw [hexact]; norm_num
+  obtain ⟨Bp, hBp, hp⟩ := Scheme.not_publicKeyChainHybrid_indistinguishableWithin_plaintext
+  obtain ⟨Bl, hBl, hl⟩ := Scheme.not_publicKeyChainHybrid_indistinguishableWithin_leaky
+  obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hconc⟩ :=
+    Scheme.publicKeyChainHybrid_indistinguishableWithin
+      (depth := fun _ => 3) (capacity := fun _ => 1)
+      (Scheme.leakyChainScheme_indcpa_indistinguishableWithin 4)
+      (Scheme.isPPTOn_leakyChainKeyGen 4) hencLeaky hwLeaky (fun _ => le_rfl)
+      (by fun_prop) (by fun_prop)
+  exact ⟨⟨Bp, hBp, fun ε hε => hp (depth := fun _ => 2) n (by decide) hε⟩,
+    ⟨kC, sC, cC, dC, kG, sG, cG, dG, by simpa using hconc, hbound⟩,
+    (Scheme.advantage_publicKeyChainHybrid_leaky_eq 2 n 3).trans hexact,
+    ⟨Bl, hBl, hl 2 (depth := fun _ => 3) n hlt⟩⟩
+
+end KeyChainConcreteSecurity
 
 end CslibFrontierTests.Crypto.KeyChainSecurity
 

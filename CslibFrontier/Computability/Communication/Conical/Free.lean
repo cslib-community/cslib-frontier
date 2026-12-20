@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Conical.Basic
 public import CslibFrontier.Computability.Communication.Conical.Sampling
+public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination

@@ -11,6 +11,8 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
 
+import Mathlib.Algebra.BigOperators.Fin
+
 /-!
 # Explicit work-tape cursor tables
 
@@ -42,7 +44,7 @@ section WorkCursor
 variable {Symbol : Type*}
 
 /-- The explicit transition table that moves a one-tape head to the word frontier. -/
-def forwardWork (Symbol : Type*) : MultiTapeMachine 1 Symbol Unit Empty Id :=
+@[expose] def forwardWork (Symbol : Type*) : MultiTapeMachine 1 Symbol Unit Empty Id :=
   ofTr () fun _ _ work ↦
     match work 0 with
     | some _ => ⟨0, fun _ => (none, 1), none, some ()⟩
@@ -92,7 +94,7 @@ theorem workTapePos_runFrom_forwardWork {input : List Symbol}
     simp [hp]
 
 /-- The explicit transition table that rewinds one work-tape head, optionally overwriting cells. -/
-def rewindWork (Symbol : Type*) (write : Option (Option Symbol) := none) :
+@[expose] def rewindWork (Symbol : Type*) (write : Option (Option Symbol) := none) :
     MultiTapeMachine 1 Symbol MultiTapeTM.RewindWorkState Empty Id :=
   ofTr .start fun state _ work =>
     match state, work 0 with
@@ -214,7 +216,7 @@ end WorkCursor
 variable {Symbol : Type}
 
 /-- The explicit two-step table that writes immediately to the left of a work-tape head. -/
-def markWork (Symbol : Type) (write : Option Symbol) :
+@[expose] def markWork (Symbol : Type) (write : Option Symbol) :
     MultiTapeMachine 1 Symbol MultiTapeTM.MarkWorkState Empty Id :=
   ofTr .start fun state _ _ =>
     match state with
@@ -231,7 +233,7 @@ theorem runFrom_markWork {input : List Symbol} (write : Option Symbol)
   simp [ofTr, MultiTapeTM.runFrom, MultiTapeTM.step_of_state, Action.apply, sub_eq_add_neg]
 
 /-- The explicit table that scans to the word frontier and erases while rewinding. -/
-def clearWork (Symbol : Type) :
+@[expose] def clearWork (Symbol : Type) :
     MultiTapeMachine 1 Symbol (Unit ⊕ MultiTapeTM.RewindWorkState) Empty Id :=
   (forwardWork Symbol).seq (rewindWork Symbol (some none))
 
@@ -263,7 +265,7 @@ theorem transformsTapes_clearWork (word : List Symbol) :
     simp [Cfg.mapState, wordsCfg]
   · rw [MultiTapeNTM.RunPath.space, Fin.sum_univ_one]
     refine (Finset.card_le_card (t := .Icc (-1 : ℤ) word.length)
-      ((hvisited 0).trans (Finset.union_subset ?_ ?_))).trans (by simp) <;>
+      ((hvisited 0).trans (Finset.union_subset ?_ ?_))).trans (by simp; lia) <;>
       refine Finset.image_subset_iff.mpr fun m _ => Finset.mem_Icc.2 ?_
     · exact Set.Icc_subset_Icc_left (by lia)
         (workTapePos_runFrom_forwardWork (input := input) 1 word out (Nat.zero_le word.length) m)

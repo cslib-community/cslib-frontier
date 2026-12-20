@@ -8,10 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
-import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
+import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic.Monoids
 import CslibFrontier.Logics.SecondOrder.WordMSO.BuchiOmega
 import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
 import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+import Cslib.Computability.Automata.DA.ToNA
 
 /-! # Tests for Buchi omega-automata, star-free languages, and lower bounds -/
 

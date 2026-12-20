@@ -25,8 +25,8 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
 1. **Shamir Algebraic Homomorphisms and Lagrange Weights at Zero:**
    - Linearity of `Polynomial.tailPolynomial`, `Polynomial.sharingPolynomial`, and `Shamir.share`
      under addition, subtraction, scalar multiplication, constant shifts, and finite sums
-     (`share_zero`, `share_zero_randomness`, `share_add`, `share_sub`, `share_smul`,
-     `share_add_const`, `share_sum`).
+     (`share_zero`, `share_zero_randomness`, `share_sub`, `share_smul`,
+     `share_add_const`, `share_sum`), extending CSLib’s `share_add`.
    - Explicit Lagrange weights at zero (`Polynomial.lagrangeWeightAtZero`) and the
      linear-functional expansion `Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero`, yielding
      linearity of `Polynomial.reconstruct` and `Shamir.reconstruct` (`Polynomial.reconstruct_add`,
@@ -66,8 +66,7 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_add`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sub`,
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sub`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_smul`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sum`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero`,
@@ -128,6 +127,18 @@ theorem tailPolynomial_sum {ι : Type*} (S : Finset ι) (n : ℕ) (f : ι → Fi
     tailPolynomial (F := F) n (∑ j ∈ S, f j) =
       ∑ j ∈ S, tailPolynomial n (f j) := by
   simp only [tailPolynomial, map_sum, Submodule.coe_sum]
+
+/-- Evaluation of `Polynomial.tailPolynomial n g` at `x` equals the explicit degree-`< n` sum. -/
+theorem eval_tailPolynomial (n : ℕ) (g : Fin n → F) (x : F) :
+    (tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
+  by_cases hp : tailPolynomial (F := F) n g = 0
+  · rw [hp, _root_.Polynomial.eval_zero]
+    refine (Finset.sum_eq_zero fun j _ => ?_).symm
+    rw [← tailPolynomial_coeff n g j, hp, _root_.Polynomial.coeff_zero, zero_mul]
+  · have hlt : (tailPolynomial (F := F) n g).natDegree < n := by
+      simpa [_root_.Polynomial.degree_eq_natDegree hp] using tailPolynomial_degree_lt n g
+    rw [_root_.Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
+    simp [tailPolynomial_coeff]
 
 /-- The sharing polynomial with zero secret and zero tail is the zero polynomial. -/
 @[simp] theorem sharingPolynomial_zero :
@@ -258,15 +269,6 @@ variable {F Party : Type*} [Field F] [Fintype Party]
 theorem share_zero (params : Params F Party) (i : Party) :
     share params 0 0 i = 0 :=
   share_zero_randomness params 0 i
-
-/-- Additive homomorphism of Shamir sharing ([AsharovLindell2017], Section 4.1, addition gates):
-adding two share values at party `i` produces party `i`'s share of `s₁ + s₂` under randomness
-`r₁ + r₂`. -/
-theorem share_add (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F) (i : Party) :
-    share params (r₁ + r₂) (s₁ + s₂) i = share params r₁ s₁ i + share params r₂ s₂ i := by
-  simp only [share, Polynomial.sharingPolynomial_eval, Polynomial.tailPolynomial_add,
-    _root_.Polynomial.eval_add]
-  ring
 
 /-- Subtractive homomorphism of Shamir sharing: subtracting two share values at party `i` produces
 party `i`'s share of `s₁ - s₂` under randomness `r₁ - r₂`. -/

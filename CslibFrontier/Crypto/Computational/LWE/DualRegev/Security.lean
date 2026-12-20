@@ -54,8 +54,9 @@ twice the `DecisionLWE` distinguishing advantage (`DualRegev.advantage_game_le`,
   `DualRegev.decodeCiphertext_serializeCiphertext`: exact roundtrips for all dimensions and widths.
 * `DualRegev.eval_keyGenSerialized`, `DualRegev.eval_keyGenSerialized_fst`,
   `DualRegev.eval_encryptSerialized`, `DualRegev.eval_encryptSerialized_serializePublicKey`,
-  `DualRegev.decryptSerialized_eq`, `DualRegev.keyGenSerialized_encryptSerialized_correct`:
-  exact distributional and decryption bridges and zero-error decryption correctness.
+  `DualRegev.lweExtractChallenge_toBinary`, `DualRegev.decryptSerialized_eq`,
+  `DualRegev.keyGenSerialized_encryptSerialized_correct`: exact distributional and decryption
+  bridges and zero-error decryption correctness.
 * `DualRegev.isPPTOn_keyGenSerialized`, `DualRegev.isPPTOn_encryptSerialized`,
   `DualRegev.computableInPolyTime_decryptSerialized`, `DualRegev.isPPT_lweDistinguisher`:
   uniform strict PPT / polynomial-time certificates.
@@ -74,7 +75,7 @@ twice the `DecisionLWE` distinguishing advantage (`DualRegev.advantage_game_le`,
 namespace Cslib.Crypto.DualRegev
 
 open ProbComp Probability BitString Turing.MultiTapeTM
-open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF
+open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF Cslib.Crypto.Encryption
 
 /-! ### Serialization and total decoding -/
 
@@ -610,7 +611,7 @@ private theorem lweExtractPublicKey_toBinary {n m w : ℕ}
     lowBits_eq_ofFn]
   refine Fin.cases rfl (fun _ => rfl) i
 
-private theorem lweExtractChallenge_toBinary {n m w : ℕ}
+theorem lweExtractChallenge_toBinary {n m w : ℕ}
     (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) (message : Bool) :
     lweExtractChallenge m n w (Cslib.Matrix.toBinary M) message =
       serializeCiphertext ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w message⟩ := by
@@ -637,9 +638,9 @@ noncomputable def lweDistinguisher (n m w : ℕ → ℕ)
   let pkWord := lweExtractPublicKey (n security) (m security) (w security) lweWord
   let choice ← adversary.choose security pkWord
   let bit ← ProbComp.uniform Bool
-  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if bit then choice.msg₁ else choice.msg₀
   let ctWord := lweExtractChallenge (m security) (n security) (w security) lweWord msg
-  let guess ← adversary.guess security (Encryption.ChoiceOut.state choice) ctWord
+  let guess ← adversary.guess security choice.state ctWord
   return guess ^^ bit
 
 section DistinguisherPolyTime
@@ -690,7 +691,7 @@ private noncomputable def idealCipherGame (n m w : ℕ) (adversary : Encryption.
   let pk ← PMF.uniformOfFintype (PublicKey n m w)
   let choice ← ProbComp.eval (adversary.choose security (serializePublicKey pk))
   let c ← PMF.uniformOfFintype (Ciphertext m w)
-  ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
+  ProbComp.eval (adversary.guess security choice.state
     (serializeCiphertext c))
 
 private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
@@ -727,7 +728,7 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
   rw [← uniform_split_lweMatrix]
   simp only [pmf_norm, _root_.Matrix.of_apply, Fin.cons_zero, Fin.cons_succ]
   pmf_swap with bit pk choice
-  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if bit then choice.msg₁ else choice.msg₀
   let pad := LWE.encodeBit (w security) msg
   let shiftEquiv :
       Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=

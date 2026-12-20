@@ -24,7 +24,8 @@ Polynomial-time certificates for arithmetic on the binary encoding `Turing.Multi
 (digits least significant first), the binary counterparts of the unary certificates in
 `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat.lean`. Addition and
 multiplication reuse Christian Reitwiessner's plain schoolbook certificates
-`Turing.MultiTapeTM.ComputableInO.natAdd` and `Turing.MultiTapeTM.ComputableInO.natMul`. A list is
+`Turing.MultiTapeTM.ComputableInOWithOutput.natAdd` and
+`Turing.MultiTapeTM.ComputableInOWithOutput.natMul`. A list is
 summed by a left fold whose accumulator grows by at most one digit more than the length of the
 element added. Powers of two are computed from a unary exponent by repeated doubling. Comparisons
 are the linear-time zip transducers of `Turing.MultiTapeTM.computableInTimeAndSpace_natLt` and
@@ -55,6 +56,8 @@ multiplication.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_sum`: plain binary-list summation.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow`: `2 ^ k` in binary, from `k` in
   unary.
+* `Turing.MultiTapeTM.ComputableInPolyTime.binary_mod_two_pow`: remainder modulo `2 ^ k` in binary,
+  with `k` in unary.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_lt`, `.binary_le`: comparisons.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_sub`: truncated subtraction.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_pow`: a power to a unary exponent.
@@ -176,6 +179,13 @@ theorem binary_two_pow : ComputableInPolyTime (fun k : ℕ => 2 ^ k) encUnary en
       rw [Nat.pow_succ]
       omega)
   simpa only [hfold] using h
+
+/-- Reduction of a computed binary natural modulo `2 ^ p`, with `p` in unary. -/
+@[fun_prop]
+theorem binary_mod_two_pow {α : Type} {input : α ↪ List Bool} {x p : α → ℕ}
+    (hx : ComputableInPolyTime x input encNat) (hp : ComputableInPolyTime p input encUnary) :
+    ComputableInPolyTime (fun a => x a % 2 ^ p a) input encNat :=
+  binary_mod.comp (hx.prod (binary_two_pow.comp hp))
 
 /-- Testing a binary number for positivity is polynomial-time. -/
 theorem binary_pos :
@@ -301,7 +311,7 @@ theorem binary_and : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2)
 @[fun_prop, program_certificate]
 theorem binary_or : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2)
     (encProd encNat encNat) encNat :=
-  (ComputableInO.of_linear ComputableInDegree.natOr).computableInPolyTime
+  (ComputableInOWithOutput.of_linear ComputableInDegree.natOr).computableInPolyTime
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
 
