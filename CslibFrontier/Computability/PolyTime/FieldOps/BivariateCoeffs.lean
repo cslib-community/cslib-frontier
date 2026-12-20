@@ -50,14 +50,8 @@ theorem coeff_bivariateOfCoeffs {α : Type} {R : Type*} [Semiring R] (toRing : �
     (coeffs : List (List α)) (b : ℕ) :
     (bivariateOfCoeffs toRing coeffs).coeff b = ofCoeffList ((coeffs.getD b []).map toRing) := by
   rw [bivariateOfCoeffs, coeff_ofCoeffList]
-  by_cases hb : b < coeffs.length
-  · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, hb]), List.getElem_map,
-      List.getD_eq_getElem _ _ hb]
-  · have hle : (coeffs.map fun row => ofCoeffList (row.map toRing)).length ≤ b := by
-      rw [List.length_map]
-      exact Nat.le_of_not_lt hb
-    rw [List.getD_eq_default _ _ hle, List.getD_eq_default _ _ (Nat.le_of_not_lt hb)]
-    simp only [List.map_nil, ofCoeffList_nil]
+  simpa only [List.map_nil, ofCoeffList_nil] using
+    List.getD_map coeffs [] fun row => ofCoeffList (row.map toRing)
 
 /-- Double `(Y, X)` coefficient lookup in `bivariateOfCoeffs` over `[Semiring R]`, using any
 representative `z0 : α` with `toRing z0 = 0` for out-of-range lookups. -/
