@@ -49,11 +49,15 @@ depend on the bound.
 
 ## Implementation notes
 
-The section is `@[expose]`: clients evaluate `flatten` on concrete layouts with
-`decide +kernel` in other modules, which needs every definition it calls to unfold there.
+Only what `flatten` and `Cslib.Layout.Trans.shape` run is `@[expose]`: the rectangle maps,
+`Cslib.Layout.Trans.rect`, `Cslib.Layout.Gds.findCell` and the bottom-up table
+(`Cslib.Layout.Gds.Flat`, `Cslib.Layout.Gds.refsFlat`, `Cslib.Layout.Gds.flattenAll`), because
+clients evaluate them on concrete layouts with `decide +kernel` in other modules (the
+cell-netlist extraction checks a layout end to end this way). The dihedral action `d4` of the
+proofs is private, and the point maps, composition and the denotation are not exposed.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Layout
 
@@ -64,7 +68,7 @@ section D4
 variable {α : Type} (R M : α → α)
 
 /-- Mirror (if `m`), then `k` quarter turns, for a quarter turn `R` and a mirror `M`. -/
-def d4 (m : Bool) (k : Nat) (x : α) : α := R^[k % 4] (if m then M x else x)
+private def d4 (m : Bool) (k : Nat) (x : α) : α := R^[k % 4] (if m then M x else x)
 
 variable {R M}
 
@@ -136,13 +140,14 @@ def shiftPt (d p : Int × Int) : Int × Int := (p.1 + d.1, p.2 + d.2)
 namespace Rect
 
 /-- A rectangle turned a quarter turn counterclockwise about the origin. -/
-def rot90 (r : Rect) : Rect := ⟨-r.y1, r.x0, -r.y0, r.x1⟩
+@[expose] def rot90 (r : Rect) : Rect := ⟨-r.y1, r.x0, -r.y0, r.x1⟩
 
 /-- A rectangle mirrored in the x-axis. -/
-def flip (r : Rect) : Rect := ⟨r.x0, -r.y1, r.x1, -r.y0⟩
+@[expose] def flip (r : Rect) : Rect := ⟨r.x0, -r.y1, r.x1, -r.y0⟩
 
 /-- A rectangle translated by `d`. -/
-def shift (d : Int × Int) (r : Rect) : Rect := ⟨r.x0 + d.1, r.y0 + d.2, r.x1 + d.1, r.y1 + d.2⟩
+@[expose] def shift (d : Int × Int) (r : Rect) : Rect :=
+  ⟨r.x0 + d.1, r.y0 + d.2, r.x1 + d.1, r.y1 + d.2⟩
 
 end Rect
 
@@ -153,13 +158,20 @@ protected def id : Trans := ⟨false, 0, (0, 0)⟩
 
 /-- The image of a point. -/
 def point (t : Trans) (p : Int × Int) : Int × Int :=
-  shiftPt t.off (d4 rot90Pt flipPt t.mirror t.rot p)
+  shiftPt t.off (rot90Pt^[t.rot % 4] (if t.mirror then flipPt p else p))
 
-/-- The image of a rectangle. -/
-def rect (t : Trans) (r : Rect) : Rect := (d4 Rect.rot90 Rect.flip t.mirror t.rot r).shift t.off
+/-- The image of a rectangle: mirror, quarter turns, offset. -/
+@[expose] def rect (t : Trans) (r : Rect) : Rect :=
+  (Rect.rot90^[t.rot % 4] (if t.mirror then r.flip else r)).shift t.off
+
+private theorem point_eq (t : Trans) (p : Int × Int) :
+    t.point p = shiftPt t.off (d4 rot90Pt flipPt t.mirror t.rot p) := rfl
+
+private theorem rect_eq (t : Trans) (r : Rect) :
+    t.rect r = (d4 Rect.rot90 Rect.flip t.mirror t.rot r).shift t.off := rfl
 
 /-- The image of a shape on a layer: the layer is kept. -/
-def shape (t : Trans) (s : LayerRect) : LayerRect := ⟨s.layer, t.rect s.box⟩
+@[expose] def shape (t : Trans) (s : LayerRect) : LayerRect := ⟨s.layer, t.rect s.box⟩
 
 /-- `o.comp i` first applies `i`, then `o`. -/
 def comp (o i : Trans) : Trans where
@@ -205,7 +217,7 @@ private theorem flipPt_shiftPt (d p : Int × Int) :
 
 /-- **Composition**: transforming by `o.comp i` is transforming by `i`, then by `o`. -/
 theorem rect_comp (o i : Trans) (r : Rect) : (o.comp i).rect r = o.rect (i.rect r) := by
-  simp only [rect, comp]
+  simp only [rect_eq, comp]
   rw [d4_shift (fun d x => rot90_shift d x) (fun d x => flip_shift d x),
     d4_d4 rot90_four flip_flip flip_rot90]
   simp only [Rect.shift, point, shiftPt, d4, Rect.mk.injEq]
@@ -213,7 +225,7 @@ theorem rect_comp (o i : Trans) (r : Rect) : (o.comp i).rect r = o.rect (i.rect 
 
 /-- Composition on points. -/
 theorem point_comp (o i : Trans) (p : Int × Int) : (o.comp i).point p = o.point (i.point p) := by
-  simp only [point, comp]
+  simp only [point_eq, comp]
   rw [d4_shift (fun d x => rot90Pt_shiftPt d x) (fun d x => flipPt_shiftPt d x),
     d4_d4 rot90Pt_four flipPt_flipPt flipPt_rot90Pt]
   simp only [shiftPt, d4, Prod.mk.injEq]
@@ -221,7 +233,7 @@ theorem point_comp (o i : Trans) (p : Int × Int) : (o.comp i).point p = o.point
 
 /-- The identity transformation fixes rectangles. -/
 theorem rect_id (r : Rect) : Trans.id.rect r = r := by
-  simp [Trans.id, rect, d4, Rect.shift]
+  simp [Trans.id, rect, Rect.shift]
 
 /-- The identity transformation fixes shapes. -/
 theorem shape_id (s : LayerRect) : Trans.id.shape s = s := by
@@ -241,7 +253,7 @@ theorem mem_rect (t : Trans) (r : Rect) (p : Int × Int) :
     intro r p; simp only [Rect.Mem, Rect.flip, flipPt]; omega
   have hS : ∀ (r : Rect) p, (r.shift t.off).Mem (shiftPt t.off p) ↔ r.Mem p := by
     intro r p; simp only [Rect.Mem, Rect.shift, shiftPt]; omega
-  simp only [rect, point]
+  simp only [rect_eq, point_eq]
   rw [hS]
   exact d4_rel (P := fun r p => Rect.Mem r p) hR hM t.mirror t.rot r p
 
@@ -275,7 +287,7 @@ namespace Gds
 /-! ### Flattening -/
 
 /-- The structure named `name`: the first one with that name. -/
-def findCell (cells : List Cell) (name : List UInt8) : Option Cell :=
+@[expose] def findCell (cells : List Cell) (name : List UInt8) : Option Cell :=
   cells.find? (·.name == name)
 
 /-- **The denotation**: the shapes of the structure `name` placed by `t`, with the shapes of the
@@ -299,7 +311,7 @@ structure Flat where
 
 /-- The flattened shapes of references, from the table of flattened structures, with the
 largest height. -/
-def refsFlat (tbl : List Flat) : List Ref → Option (Nat × List LayerRect)
+@[expose] def refsFlat (tbl : List Flat) : List Ref → Option (Nat × List LayerRect)
   | [] => some (0, [])
   | r :: rs => do
     let e ← tbl.find? (·.name == r.name)
@@ -308,7 +320,7 @@ def refsFlat (tbl : List Flat) : List Ref → Option (Nat × List LayerRect)
 
 /-- Flatten the structures in order, each from the flattened structures before it; a repeated
 name or a reference to a structure not defined before is rejected. -/
-def flattenAll : List Flat → List Cell → Except String (List Flat)
+@[expose] def flattenAll : List Flat → List Cell → Except String (List Flat)
   | tbl, [] => .ok tbl
   | tbl, c :: cs =>
     if tbl.any (·.name == c.name) then .error "repeated structure name" else
@@ -318,7 +330,7 @@ def flattenAll : List Flat → List Cell → Except String (List Flat)
 
 /-- **Flattening**: the shapes of the structure `top` with every reference replaced by the
 transformed shapes of the referenced structure. -/
-def flatten (cells : List Cell) (top : List UInt8) : Except String (List LayerRect) := do
+@[expose] def flatten (cells : List Cell) (top : List UInt8) : Except String (List LayerRect) := do
   let tbl ← flattenAll [] cells
   match tbl.find? (·.name == top) with
   | some e => pure e.shapes

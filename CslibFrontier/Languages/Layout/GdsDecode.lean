@@ -33,7 +33,8 @@ GDSII stream 6.0) and failing closed, with an error message, on anything else.
 * **References** must have magnification `1`, an angle that is a multiple of 90 degrees and no
   absolute flags; an `AREF` becomes one reference per array element. The placement is a
   `Cslib.Layout.Trans` (mirror, quarter turns, offset), which hierarchy flattening interprets.
-* **Labels** (`TEXT`) are checked and skipped.
+* **Labels** (`TEXT`) are checked like the other elements (fields, one `XY` point, `MAG` and
+  `ANGLE` only with `STRANS`) and skipped.
 
 Decoded shapes have positive width and height (`Cslib.Layout.Gds.proper_of_decode`).
 
@@ -317,13 +318,17 @@ def required : Nat → List Nat
   | _ => []
 
 /-- Read one field record of an element: it must be a field of the element's kind, after the
-fields already read. `TEXT` fields are checked for order and shape but not kept. -/
+fields already read. `TEXT` fields are checked for order and shape (`XY` is one point) but
+not kept. -/
 def addField (e : ElemFields) (r : Record) : Except String ElemFields := do
   let rt := r.rtype.toNat
   let some k := fieldRank e.kind rt | throw s!"record type {rt} not allowed in element {e.kind}"
   if k < e.next then throw s!"record type {rt} out of order or repeated in element {e.kind}"
   let e := { e with next := k + 1, seen := rt :: e.seen }
-  if e.kind == 0x0C then return e
+  if e.kind == 0x0C then
+    if rt == 0x10 && (points r.data).map List.length != some 1 then
+      throw "TEXT: XY must be one point"
+    return e
   match rt with
   | 0x0D => return { e with layer := some (← natInt16 "LAYER" r.data) }
   | 0x0E => return { e with datatype := some (← natInt16 "DATATYPE" r.data) }
@@ -401,6 +406,7 @@ of the path is the set of points within `h` (in each coordinate) of this centre 
 end (`e = 0`) stops at its end point, an end extended by the half-width (`e = h`, path type 2)
 keeps its point, and a right-angle turn gets its corner square. -/
 def adjustEnds (h e0 e1 : Int) : List (Int × Int) → List (Int × Int)
+  | [a, b] => [moveBy (h - e0) a (unitStep a b), moveBy (h - e1) b (unitStep b a)]
   | a :: b :: rest =>
     let ps := moveBy (h - e0) a (unitStep a b) :: b :: rest
     match ps.reverse with
@@ -434,7 +440,7 @@ vertical and not a point, no two consecutive segments turn back, and the adjuste
 keeps the direction of every segment (so each end segment is long enough for its end type). -/
 def pathRects (h e0 e1 : Int) (ps : List (Int × Int)) : Option (List Rect) :=
   let q := adjustEnds h e0 e1 ps
-  if 3 ≤ ps.length && (segs ps).all axisSeg &&
+  if decide (0 < h) && 3 ≤ ps.length && (segs ps).all axisSeg &&
       !turnsBack ps &&
       (List.zipWith keepsDir (segs ps) (segs q)).all id &&
       (segs q).all (fun t => t.start.1 == t.stop.1 || t.start.2 == t.stop.2) then
@@ -444,7 +450,7 @@ def pathRects (h e0 e1 : Int) (ps : List (Int × Int)) : Option (List Rect) :=
 /-- **The rectangles of a path are its outline**: a point lies in one of them exactly when it is
 within `h` (in each coordinate) of a point of a segment of the adjusted centre line. -/
 theorem mem_pathRects {h e0 e1 : Int} {ps : List (Int × Int)} {rs : List Rect}
-    (hp : pathRects h e0 e1 ps = some rs) (hh : 0 ≤ h) (p : Int × Int) :
+    (hp : pathRects h e0 e1 ps = some rs) (p : Int × Int) :
     (∃ r ∈ rs, r.Mem p) ↔
       ∃ t ∈ segs (adjustEnds h e0 e1 ps), ∃ c, OnSeg t.start t.stop c ∧ Near h p c := by
   unfold pathRects at hp
@@ -452,11 +458,11 @@ theorem mem_pathRects {h e0 e1 : Int} {ps : List (Int × Int)} {rs : List Rect}
   split_ifs at hp with hc
   simp only [Option.some.injEq] at hp
   subst hp
-  simp only [Bool.and_eq_true, List.all_eq_true] at hc
-  have hax := hc.2
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hc
+  obtain ⟨⟨⟨⟨⟨hpos, -⟩, -⟩, -⟩, -⟩, hax⟩ := hc
   simp only [List.mem_map, exists_exists_and_eq_and]
   refine exists_congr fun t => and_congr_right fun ht => ?_
-  rw [Rect.mem_expand_iff (segBox_wf t.start t.stop) hh]
+  rw [Rect.mem_expand_iff (segBox_wf t.start t.stop) (by omega)]
   refine exists_congr fun c => and_congr_left fun _ => ?_
   exact mem_segBox_iff (by simpa using hax t ht) c
 
@@ -484,7 +490,7 @@ def Across (h : Int) (horiz : Bool) (p c : Int × Int) : Prop :=
   else p.2 = c.2 ∧ c.1 - h ≤ p.1 ∧ p.1 ≤ c.1 + h
 
 /-- Growing across gives the points across from a point of the rectangle. -/
-theorem Rect.mem_growAcross_iff {r : Rect} (hr : r.x0 ≤ r.x1 ∧ r.y0 ≤ r.y1) {h : Int}
+theorem mem_growAcross_iff {r : Rect} (hr : r.x0 ≤ r.x1 ∧ r.y0 ≤ r.y1) {h : Int}
     (hh : 0 ≤ h) (horiz : Bool) (p : Int × Int) :
     (growAcross h horiz r).Mem p ↔ ∃ c, r.Mem c ∧ Across h horiz p c := by
   cases horiz
@@ -512,7 +518,7 @@ theorem Rect.mem_growAcross_iff {r : Rect} (hr : r.x0 ≤ r.x1 ∧ r.y0 ≤ r.y1
 /-- The rectangle of a straight path of half-width `h` from `a` to `b`, given its extended
 segment from `u` to `v`. -/
 def straightRectOf (h : Int) (a b u v : Int × Int) : Option Rect :=
-  if axisSeg ⟨a, b⟩ && keepsDir ⟨a, b⟩ ⟨u, v⟩ && u != v &&
+  if decide (0 < h) && axisSeg ⟨a, b⟩ && keepsDir ⟨a, b⟩ ⟨u, v⟩ && u != v &&
       ((a.2 == b.2) && u.2 == v.2 || !(a.2 == b.2) && u.1 == v.1) then
     some (growAcross h (a.2 == b.2) (segBox u v))
   else none
@@ -527,17 +533,18 @@ def straightRect (h e0 e1 : Int) (a b : Int × Int) : Option Rect :=
 /-- **The rectangle of a straight path is its outline**: the points across the extended
 segment from one of its points, within `h`. -/
 theorem mem_straightRect {h e0 e1 : Int} {a b : Int × Int} {r : Rect}
-    (hp : straightRect h e0 e1 a b = some r) (hh : 0 ≤ h) (p : Int × Int) :
+    (hp : straightRect h e0 e1 a b = some r) (p : Int × Int) :
     r.Mem p ↔ ∃ c, OnSeg (extendSeg e0 e1 a b).1 (extendSeg e0 e1 a b).2 c ∧
       Across h (a.2 == b.2) p c := by
   unfold straightRect straightRectOf at hp
   split_ifs at hp with hc
   simp only [Option.some.injEq] at hp
   subst hp
-  rw [Rect.mem_growAcross_iff (segBox_wf _ _) hh]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
+  obtain ⟨⟨⟨⟨hpos, -⟩, -⟩, -⟩, hd⟩ := hc
+  rw [mem_growAcross_iff (segBox_wf _ _) (by omega)]
   refine exists_congr fun c => and_congr_left fun _ => mem_segBox_iff ?_ c
-  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hc
-  rcases hc.2 with ⟨-, h2⟩ | ⟨-, h1⟩
+  rcases hd with ⟨-, h2⟩ | ⟨-, h1⟩
   · exact .inr h2
   · exact .inl h1
 
@@ -550,7 +557,7 @@ def pathRectsAll (h e0 e1 : Int) (ps : List (Int × Int)) : Option (List Rect) :
 private theorem proper_box {r : Rect} (h : r.x0 < r.x1 ∧ r.y0 < r.y1) (l : Nat) :
     Proper ⟨l, r⟩ := h
 
-private theorem pathRectsAll_proper {h e0 e1 : Int} (hh : 1 ≤ h) {ps : List (Int × Int)}
+private theorem pathRectsAll_proper {h e0 e1 : Int} {ps : List (Int × Int)}
     {rs : List Rect} (hp : pathRectsAll h e0 e1 ps = some rs) (l : Nat) :
     ∀ r ∈ rs, Proper ⟨l, r⟩ := by
   unfold pathRectsAll at hp
@@ -568,8 +575,8 @@ private theorem pathRectsAll_proper {h e0 e1 : Int} (hh : 1 ≤ h) {ps : List (I
     obtain ⟨a1, a2⟩ := u
     obtain ⟨b1, b2⟩ := v
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Prod.mk.injEq, Bool.or_eq_true,
-      beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne] at hc
-    obtain ⟨⟨-, hne⟩, hd⟩ := hc
+      beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨hpos, -⟩, -⟩, hne⟩, hd⟩ := hc
     apply proper_box
     by_cases hab : a.2 = b.2
     · have h2 : a2 = b2 := by rcases hd with ⟨-, h⟩ | ⟨h, -⟩ <;> [exact h; exact absurd hab h]
@@ -582,19 +589,22 @@ private theorem pathRectsAll_proper {h e0 e1 : Int} (hh : 1 ≤ h) {ps : List (I
       split_ifs <;> omega
   · unfold pathRects at hp
     dsimp only at hp
-    split_ifs at hp
+    split_ifs at hp with hc
     simp only [Option.some.injEq] at hp
     subst hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨⟨hpos, -⟩, -⟩, -⟩, -⟩, -⟩ := hc
     simp only [List.mem_map]
     rintro r ⟨t, -, rfl⟩
-    exact proper_expand hh t.start t.stop l
+    exact proper_expand (by omega) t.start t.stop l
 
 /-- An adjusted centre line has as many points as the path. -/
 theorem length_adjustEnds (h e0 e1 : Int) (ps : List (Int × Int)) :
     (adjustEnds h e0 e1 ps).length = ps.length := by
   unfold adjustEnds
   split
-  · rename_i a b rest
+  · rfl
+  · rename_i a b rest _
     dsimp only
     split
     · rename_i z y rest' hr
@@ -615,11 +625,10 @@ def quarterTurns (bs : List UInt8) : Option Nat :=
   else none
 
 /-- The transformation of a reference at `origin`, from its `STRANS`, `MAG` and `ANGLE`
-fields: only the mirror flag may be set, `MAG` and `ANGLE` need `STRANS`, the magnification
-must be `1` and the angle a multiple of 90 degrees. -/
+fields: only the mirror flag may be set, the magnification must be `1` and the angle a multiple
+of 90 degrees (`Cslib.Layout.Gds.finishElem` checks that `MAG` and `ANGLE` come with
+`STRANS`). -/
 def refTrans (e : ElemFields) (origin : Int × Int) : Except String Trans := do
-  if e.strans.isNone && (e.mag.isSome || e.angle.isSome) then
-    throw "MAG or ANGLE without STRANS"
   let mirror ← match e.strans with
     | none => pure false
     | some [0x80, 0] => pure true
@@ -697,10 +706,13 @@ def elemRefs (e : ElemFields) : Except String (List Ref) :=
     | _, _, _ => .error "AREF: missing SNAME, COLROW or three XY points"
   | _ => .ok []
 
-/-- The shapes and references of a finished element, once its required fields are there. -/
+/-- The shapes and references of a finished element, once its required fields are there and
+`MAG` or `ANGLE` (of a reference or a label) come with `STRANS`. -/
 def finishElem (e : ElemFields) : Except String (List LayerRect × List Ref) := do
   if !(required e.kind).all e.seen.contains then
     throw s!"element {e.kind}: a required field is missing"
+  if (e.seen.contains 0x1B || e.seen.contains 0x1C) && !e.seen.contains 0x1A then
+    throw s!"element {e.kind}: MAG or ANGLE without STRANS"
   let ss ← elemShapes e
   let rs ← elemRefs e
   pure (ss, rs)
@@ -719,7 +731,7 @@ private theorem pathShapes_proper {e : ElemFields} {l : Nat} {w : Int} {ps : Lis
         subst h
         simp only [List.mem_map]
         rintro s ⟨r, hr, rfl⟩
-        exact pathRectsAll_proper (by omega) hrs l r hr
+        exact pathRectsAll_proper hrs l r hr
       · cases h
 
 private theorem elemShapes_proper {e : ElemFields} {ss : List LayerRect}
@@ -927,6 +939,14 @@ private example :
 private example : pathRectsAll 5 0 0 [(0, 0), (4, 0)] = some [⟨0, -5, 4, 5⟩] := by
   decide +kernel
 
+/-- A centre line of two points has both ends moved toward each other, by `h - e0` and
+`h - e1`; a non-positive half-width is rejected. -/
+private example :
+    adjustEnds 1 0 0 [(0, 0), (10, 0)] = [(1, 0), (9, 0)] ∧
+      pathRects 0 0 0 [(0, 0), (10, 0), (10, 10)] = none ∧
+      pathRectsAll (-1) 0 0 [(0, 0), (4, 0)] = none := by
+  decide +kernel
+
 /-- Rejected: flush paths whose end segment is shorter than the half-width (the flush end would
 cut through the corner square or the next segment), a path that turns back, and a diagonal
 segment. -/
@@ -1000,6 +1020,31 @@ private example :
       (decode (exStream [exDatatype, exLayer, exXY])).toOption = none ∧
       (decode (exStream [exLayer, exLayer, exDatatype, exXY])).toOption = none ∧
       (decode (exStream [exLayer, exXY])).toOption = none := by
+  decide +kernel
+
+/-- The records of a library with one structure `A` holding one label: `TEXT`, the given
+fields, `ENDEL`. -/
+private def exText (fields : List Record) : List Record :=
+  [⟨0, 2, [2, 0x58]⟩, ⟨1, 2, List.replicate 24 0⟩, ⟨2, 6, [0x4C, 0]⟩, ⟨3, 5, List.replicate 16 0⟩,
+    ⟨5, 2, List.replicate 24 0⟩, ⟨6, 6, [0x41, 0]⟩, ⟨0x0C, 0, []⟩] ++ fields ++
+    [⟨0x11, 0, []⟩, ⟨7, 0, []⟩, ⟨4, 0, []⟩]
+
+private def exTextType : Record := ⟨0x16, 2, [0, 0]⟩
+private def exPoint : Record := ⟨0x10, 3, encodeInt32s [1, 1]⟩
+private def exString : Record := ⟨0x19, 6, [0x61, 0]⟩
+private def exStrans : Record := ⟨0x1A, 1, [0, 0]⟩
+private def exMag : Record := ⟨0x1B, 5, [0x41, 0x10, 0, 0, 0, 0, 0, 0]⟩
+
+/-- Labels: one decodes (and leaves no shape), also with `STRANS` and `MAG`; it is rejected with
+two points in `XY`, and with `MAG` but no `STRANS`. -/
+private example :
+    (decode (exText [exLayer, exTextType, exPoint, exString])).toOption.map (·.cells) =
+        some [⟨[0x41], [], []⟩] ∧
+      (decode (exText [exLayer, exTextType, exStrans, exMag, exPoint, exString])).toOption.isSome
+        = true ∧
+      (decode (exText [exLayer, exTextType, ⟨0x10, 3, encodeInt32s [1, 1, 2, 2]⟩,
+        exString])).toOption = none ∧
+      (decode (exText [exLayer, exTextType, exMag, exPoint, exString])).toOption = none := by
   decide +kernel
 
 end Gds
