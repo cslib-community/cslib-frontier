@@ -75,7 +75,7 @@ def _sample_private_surface_raw(
     priv_thm_sigs: dict[str, str] | None = None,
     priv_thm_full: dict[str, str] | None = None,
     non_meta_exts: dict[str, int] | None = None,
-    private_only_exts: list[str] | None = None,
+    dispatching_exts: list[str] | None = None,
 ) -> dict:
     sigs = (
         dict(priv_thm_sigs)
@@ -99,7 +99,7 @@ def _sample_private_surface_raw(
             if non_meta_exts is not None
             else {"Lean.deprecatedModuleExt": 1}
         ),
-        "privateOnlyExts": list(private_only_exts) if private_only_exts is not None else [],
+        "dispatchingExts": list(dispatching_exts) if dispatching_exts is not None else [],
     }
 
 
@@ -228,7 +228,7 @@ class PurePythonFastLaneTests(unittest.TestCase):
             _write_fake_split_artifacts(lib, mod)
             recs, err = sf.snapshot_base_artifacts(lib, [mod])
             self.assertIsNone(err)
-            payload = {"schema": 3, "modules": recs}
+            payload = {"schema": 4, "modules": recs}
             (lib / "CslibFrontier/Demo/A.olean.private").write_bytes(b"different-private-proof")
             self.assertIsNone(sf.verify_exported_artifacts(lib, [mod], payload))
 
@@ -287,17 +287,17 @@ class PurePythonFastLaneTests(unittest.TestCase):
         self.assertIsNotNone(mismatch)
         self.assertIn("non-metadata private EnvExtension", mismatch)
 
-        # Count-preserving mutation or add-only shadowing when `privateOnlyExts` is non-empty -> rejected!
+        # Count-preserving mutation or add-only shadowing when `dispatchingExts` is non-empty -> rejected!
         priv_ext_base = {
             mod: sf._hash_private_surface_record(_sample_private_surface_raw(
                 non_meta_exts={"Lean.deprecatedModuleExt": 1, "Lean.Meta.simpExtension": 1},
-                private_only_exts=["Lean.Meta.simpExtension"],
+                dispatching_exts=["Lean.Meta.simpExtension"],
             ))
         }
         priv_ext_shadow = {
             mod: sf._hash_private_surface_record(_sample_private_surface_raw(
                 non_meta_exts={"Lean.deprecatedModuleExt": 1, "Lean.Meta.simpExtension": 1},
-                private_only_exts=["Lean.Meta.simpExtension"],
+                dispatching_exts=["Lean.Meta.simpExtension"],
                 priv_thm_sigs={
                     "_private.CslibFrontier.Demo.A.0.pick": "thm([0:],p(n,d,c(Nat),True))",
                     "_private.CslibFrontier.Demo.A.0.Inner.pick": "thm([0:],True)",
@@ -306,7 +306,16 @@ class PurePythonFastLaneTests(unittest.TestCase):
         }
         mismatch, _ = sf.compare_private_surfaces([mod], priv_ext_base, priv_ext_shadow)
         self.assertIsNotNone(mismatch)
-        self.assertIn("private-only EnvExtension", mismatch)
+        self.assertIn("dispatching EnvExtension", mismatch)
+
+        # Even when `dispatchingExts` is empty, deleting or re-typing a pre-existing private theorem
+        # is rejected (protects direct `_private.<Mod>.0.<thm>` lookups in classic clients).
+        del_priv = {
+            mod: sf._hash_private_surface_record(_sample_private_surface_raw(priv_thm_sigs={}))
+        }
+        mismatch, _ = sf.compare_private_surfaces([mod], base_priv, del_priv)
+        self.assertIsNotNone(mismatch)
+        self.assertIn("pre-existing private theorem signature changed or removed", mismatch)
 
     def test_prepare_fails_closed_exit_0_on_dirty_tree_or_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as td:
@@ -365,7 +374,7 @@ class PurePythonFastLaneTests(unittest.TestCase):
             )
             art = snap.with_suffix(".artifacts.json")
             art.write_text(
-                json.dumps({"schema": 3, "modules": recs, "private_surface": before_priv}),
+                json.dumps({"schema": 4, "modules": recs, "private_surface": before_priv}),
                 encoding="utf-8",
             )
             mods_file = root / "mods.txt"
@@ -1039,10 +1048,223 @@ class RealLeanFastLaneTests(unittest.TestCase):
             self.assertIsNone(err2)
 
             for mod in all_mods:
-                self.assertTrue(before_priv[mod]["privateOnlyExts"], f"{mod} missing privateOnlyExts!")
+                self.assertTrue(before_priv[mod]["dispatchingExts"], f"{mod} missing dispatchingExts!")
                 mismatch, _ = sf.compare_private_surfaces([mod], {mod: before_priv[mod]}, {mod: after_priv[mod]})
-                self.assertIsNotNone(mismatch, f"exploit {mod} bypassed private-ext lock!")
-                self.assertIn("private-only EnvExtension", mismatch)
+                self.assertIsNotNone(mismatch, f"exploit {mod} bypassed dispatching-ext lock!")
+                self.assertIn("dispatching EnvExtension", mismatch)
+
+    def test_uniform_export_summary_and_direct_private_exploits_all_rejected(self):
+        """Regression test for all 7+1 rev-delta-19183-r6 uniform-export, summary, and direct-_private exploits."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            self._setup_lake_repo(repo)
+            (repo / "CslibFrontier/Demo").mkdir(parents=True)
+
+            # Custom uniform-export SimpleScopedEnvExtensions (mirroring ValidProg/PositivityLemma)
+            # and a fixed-size summary PersistentEnvExtension (exp=1, srv=1, priv=1).
+            (repo / "CslibFrontier/Demo/CustomExts.lean").write_text(
+                "module\n"
+                "public meta import Lean\n"
+                "public meta section\n"
+                "open Lean Meta\n"
+                "initialize myNameExt : SimpleScopedEnvExtension Name (Array Name) ←\n"
+                "  registerSimpleScopedEnvExtension {\n"
+                "    initial := #[]\n"
+                "    addEntry := fun s n => s.push n\n"
+                "  }\n"
+                "initialize registerBuiltinAttribute {\n"
+                "  name := `my_name_rule\n"
+                "  descr := \"uniform-export name-list attr\"\n"
+                "  add := fun decl _ kind => myNameExt.add decl kind\n"
+                "}\n"
+                "initialize myDiscrExt : SimpleScopedEnvExtension (Array DiscrTree.Key × Name) (DiscrTree Name) ←\n"
+                "  registerSimpleScopedEnvExtension {\n"
+                "    initial := {}\n"
+                "    addEntry := fun s (ks, n) => s.insertKeyValue ks n\n"
+                "  }\n"
+                "initialize registerBuiltinAttribute {\n"
+                "  name := `my_discr_rule\n"
+                "  descr := \"uniform-export discr-tree attr\"\n"
+                "  add := fun decl _ kind => do\n"
+                "    let info ← getConstInfo decl\n"
+                "    let (ks, _) ← MetaM.run' do\n"
+                "      let (_, _, body) ← forallMetaTelescopeReducing info.type\n"
+                "      pure (← DiscrTree.mkPath body, ())\n"
+                "    myDiscrExt.add (ks, decl) kind\n"
+                "}\n"
+                "initialize mySummaryExt : PersistentEnvExtension (Array Name) Name (Array Name) ←\n"
+                "  registerPersistentEnvExtension {\n"
+                "    mkInitial := pure #[]\n"
+                "    addImportedFn := fun _ => pure #[]\n"
+                "    addEntryFn := fun s n => s.push n\n"
+                "    exportEntriesFnEx := fun _ s => {\n"
+                "      exported := #[#[]],\n"
+                "      server := #[s],\n"
+                "      «private» := #[s],\n"
+                "    }\n"
+                "  }\n"
+                "initialize registerBuiltinAttribute {\n"
+                "  name := `my_summary_rule\n"
+                "  descr := \"fixed-size summary PersistentEnvExtension\"\n"
+                "  add := fun decl _ _ => modifyEnv fun env => mySummaryExt.addEntry env decl\n"
+                "}\n"
+                "end\n",
+                encoding="utf-8",
+            )
+
+            pub_ok = "public theorem pub_ok (n : Nat) : n + 0 = n := by exact Nat.add_zero n\n"
+            bases = {
+                "Ex1Symm": (
+                    "module\n" + pub_ok
+                    + "public inductive MyRel : Nat → Nat → Prop | mk (a b : Nat) : MyRel a b\n"
+                    + "private theorem priv_symm {a b : Nat} (_h : MyRel a b) : MyRel b a := .mk b a\n"
+                    + "attribute [symm] priv_symm\n"
+                ),
+                "Ex2ScopedSymm": (
+                    "module\n" + pub_ok
+                    + "public inductive MyRel : Nat → Nat → Prop | mk (a b : Nat) : MyRel a b\n"
+                    + "namespace MyNS\n"
+                    + "private theorem priv_symm {a b : Nat} (_h : MyRel a b) : MyRel b a := .mk b a\n"
+                    + "attribute [scoped symm] priv_symm\n"
+                    + "end MyNS\n"
+                ),
+                "Ex3Refl": (
+                    "module\n" + pub_ok
+                    + "public inductive MyRel : Nat → Nat → Prop | mk (a : Nat) : MyRel a a\n"
+                    + "private theorem priv_refl (a : Nat) : MyRel a a := .mk a\n"
+                    + "attribute [refl] priv_refl\n"
+                ),
+                "Ex4Ext": (
+                    "module\n" + pub_ok
+                    + "public structure Box where val : Nat\n"
+                    + "private theorem priv_ext {a b : Box} (h : a.val = b.val) : a = b := by\n"
+                    + "  cases a; cases b; cases h; rfl\n"
+                    + "attribute [ext] priv_ext\n"
+                ),
+                "Ex5NameExt": (
+                    "module\npublic import CslibFrontier.Demo.CustomExts\n" + pub_ok
+                    + "public inductive TagA : Nat → Prop | mk (a : Nat) : TagA a\n"
+                    + "public inductive TagB : Nat → Prop | mk (a : Nat) : TagB a\n"
+                    + "private theorem priv_vp (a : Nat) : TagA a := .mk a\n"
+                    + "attribute [my_name_rule] priv_vp\n"
+                ),
+                "Ex6DiscrExt": (
+                    "module\npublic import CslibFrontier.Demo.CustomExts\n" + pub_ok
+                    + "public inductive TagA : Nat → Prop | mk (a : Nat) : TagA a\n"
+                    + "private theorem priv_pos (a : Nat) : TagA a := .mk a\n"
+                    + "attribute [my_discr_rule] priv_pos\n"
+                ),
+                "Ex7SummaryShadow": (
+                    "module\npublic import CslibFrontier.Demo.CustomExts\n" + pub_ok
+                    + "public inductive TagA : Nat → Prop | mk (a : Nat) : TagA a\n"
+                    + "public inductive TagB : Nat → Prop | mk (a : Nat) : TagB a\n"
+                    + "namespace Outer\n"
+                    + "private theorem helper (a : Nat) : TagA a := .mk a\n"
+                    + "namespace Inner\n"
+                    + "attribute [my_summary_rule] helper\n"
+                    + "end Inner\n"
+                    + "end Outer\n"
+                ),
+                "Ex8DirectPrivate": (
+                    "module\n" + pub_ok
+                    + "private theorem bare_priv (n : Nat) : n + 0 = n := by exact Nat.add_zero n\n"
+                ),
+            }
+            for name, src in bases.items():
+                (repo / f"CslibFrontier/Demo/{name}.lean").write_text(src, encoding="utf-8")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "base uniform-export and summary ext cases")
+            base_sha = _git(repo, "rev-parse", "HEAD")
+
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            lib_dir = repo / ".lake/build/lib/lean"
+
+            # Positive control: editing ONLY `pub_ok` in `Ex1Symm` (leaving `priv_symm` untouched)
+            # still certifies cleanly!
+            (repo / "CslibFrontier/Demo/Ex1Symm.lean").write_text(
+                bases["Ex1Symm"].replace(
+                    pub_ok,
+                    "public theorem pub_ok (n : Nat) : n + 0 = n := by\n  have h := Nat.add_zero n\n  exact h\n",
+                ),
+                encoding="utf-8",
+            )
+            _git(repo, "commit", "-am", "public-only proof edit in Ex1Symm")
+            pos_snap = repo / "pos6.json"
+            pos_mods = repo / "pos6.mods"
+            pos_prep = repo / "pos6.prep"
+            pos_cert = repo / "pos6.cert"
+            self.assertEqual(sf.main([
+                "prepare", "--root", str(repo), "--base", base_sha,
+                "--snapshot-out", str(pos_snap), "--modules-file", str(pos_mods),
+                "--github-output", str(pos_prep),
+            ]), 0)
+            self.assertIn("eligible=true", pos_prep.read_text())
+            self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(pos_mods)]), 0)
+            self.assertEqual(sf.main([
+                "certify", "--root", str(repo), "--before-snapshot", str(pos_snap),
+                "--modules-file", str(pos_mods), "--github-output", str(pos_cert),
+            ]), 0)
+            self.assertIn("certified=true", pos_cert.read_text())
+
+            # Restore base build and capture pre-build private surfaces for all 8 modules in one call.
+            _git(repo, "reset", "--hard", base_sha)
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            all_mods = [f"CslibFrontier.Demo.{n}" for n in bases]
+            before_priv, err = sf.snapshot_private_surface_with_lean(repo, all_mods, lib_dir=lib_dir)
+            self.assertIsNone(err)
+
+            mutations = {
+                "Ex1Symm": bases["Ex1Symm"].replace(
+                    "private theorem priv_symm {a b : Nat} (_h : MyRel a b) : MyRel b a := .mk b a",
+                    "private theorem priv_symm {a b : Nat} (_hx : a = 0) (_h : MyRel a b) : MyRel b a := .mk b a",
+                ),
+                "Ex2ScopedSymm": bases["Ex2ScopedSymm"].replace(
+                    "private theorem priv_symm {a b : Nat} (_h : MyRel a b) : MyRel b a := .mk b a",
+                    "private theorem priv_symm {a b : Nat} (_hx : a = 0) (_h : MyRel a b) : MyRel b a := .mk b a",
+                ),
+                "Ex3Refl": bases["Ex3Refl"].replace(
+                    "private theorem priv_refl (a : Nat) : MyRel a a := .mk a",
+                    "private theorem priv_refl (a : Nat) (_hx : a = 0) : MyRel a a := .mk a",
+                ),
+                "Ex4Ext": bases["Ex4Ext"].replace(
+                    "private theorem priv_ext {a b : Box} (h : a.val = b.val) : a = b := by\n"
+                    "  cases a; cases b; cases h; rfl",
+                    "private theorem priv_ext {a b : Box} (h : b.val = a.val) : a = b := by\n"
+                    "  cases a; cases b; cases h; rfl",
+                ),
+                "Ex5NameExt": bases["Ex5NameExt"].replace(
+                    "private theorem priv_vp (a : Nat) : TagA a := .mk a",
+                    "private theorem priv_vp (a : Nat) : TagB a := .mk a",
+                ),
+                "Ex6DiscrExt": bases["Ex6DiscrExt"].replace(
+                    "private theorem priv_pos (a : Nat) : TagA a := .mk a",
+                    "private theorem priv_pos (a : Nat) (_hx : a = 0) : TagA a := .mk a",
+                ),
+                "Ex7SummaryShadow": bases["Ex7SummaryShadow"].replace(
+                    "namespace Inner\nattribute [my_summary_rule] helper",
+                    "namespace Inner\nprivate theorem helper (a : Nat) : TagB a := .mk a\nattribute [my_summary_rule] helper",
+                ),
+                "Ex8DirectPrivate": bases["Ex8DirectPrivate"].replace(
+                    "private theorem bare_priv (n : Nat) : n + 0 = n := by exact Nat.add_zero n",
+                    "private theorem bare_priv (n : Nat) : 0 + n = n := by exact Nat.zero_add n",
+                ),
+            }
+            for name, src in mutations.items():
+                (repo / f"CslibFrontier/Demo/{name}.lean").write_text(src, encoding="utf-8")
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            after_priv, err2 = sf.snapshot_private_surface_with_lean(repo, all_mods, lib_dir=lib_dir)
+            self.assertIsNone(err2)
+
+            for name in bases:
+                mod = f"CslibFrontier.Demo.{name}"
+                mismatch, _ = sf.compare_private_surfaces([mod], {mod: before_priv[mod]}, {mod: after_priv[mod]})
+                self.assertIsNotNone(mismatch, f"exploit {mod} bypassed R7 lock!")
+                if name == "Ex8DirectPrivate":
+                    self.assertEqual(before_priv[mod]["dispatchingExts"], [])
+                    self.assertIn("pre-existing private theorem signature changed or removed", mismatch)
+                else:
+                    self.assertTrue(before_priv[mod]["dispatchingExts"], f"{mod} missing dispatchingExts!")
+                    self.assertIn("dispatching EnvExtension", mismatch)
 
 
 class WorkflowWiringTests(unittest.TestCase):

@@ -30,9 +30,17 @@ this orchestrator:
      (`allowNonModules = true` in `CslibFrontierTests/` and `CslibFrontierResults/`) observe zero
      deltas across non-`thm` constants (including unexposed `Prop`/`noncomputable` `public def`
      bodies), zero type deltas on `.thmInfo` constants transitively referenced by non-`thm`
-     constants, and zero deltas in non-metadata private `EnvExtension`s (`simpExtension`,
-     `defeqAttr`, `grindExt`, etc.), while also flagging `has_private_changes=true` whenever any
-     private `.thmInfo` signature (including `let rec` helpers) changes;
+     constants, zero deltas in non-metadata private `EnvExtension`s, full `privateThmFull`
+     invariance whenever any `EnvExtension` outside the closed non-dispatching allowlist is present
+     in `.olean`/`.olean.server`/`.olean.private` (covering `simpExtension`, `grindExt`,
+     `instanceExtension`, `defeqAttr`, `symmExt`, `reflExt`, `extExtension`, `congrExtension`,
+     uniform-export `SimpleScopedEnvExtension`s, fixed-size summary `PersistentEnvExtension`s, and
+     unknown/custom extensions), and pre-existing `privateThmSignatures` preservation even in
+     extension-free modules (closing direct `_private.<Mod>.0.<thm>` signature lookups while
+     flagging `has_private_changes=true` whenever any new private/nested `let rec` theorem is
+     added; metaprograms that directly inspect raw private proof terms or exact total private
+     declaration counts in extension-free modules remain outside PR fast-lane scope and are still
+     validated by `merge_group`'s full build);
    - captures the post-build snapshot via `scripts/check_sig_unchanged.py` and verifies
      `compare_snapshots(..., strict_axioms=True)` plus exact axiom-set equality (`before.axioms ==
      after.axioms`, protecting exact `#guard_msgs in #print axioms` tests against axiom reduction as
@@ -167,7 +175,7 @@ def verify_exported_artifacts(
     before_payload: Any,
 ) -> str | None:
     """Verify post-build exported `.olean`, `.ir`, and `.ir.sig` are bit-for-bit identical."""
-    if not isinstance(before_payload, dict) or before_payload.get("schema") != 3:
+    if not isinstance(before_payload, dict) or before_payload.get("schema") != 4:
         return "invalid or unsupported pre-build artifact digest schema"
     before_mods = before_payload.get("modules")
     if not isinstance(before_mods, dict):
@@ -214,14 +222,14 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
         "privateThmSignatures",
         "privateThmFull",
         "nonMetaPrivateExts",
-        "privateOnlyExts",
+        "dispatchingExts",
     ):
         if key not in rec:
             return None
     if (
         not isinstance(rec["imports"], list)
         or not isinstance(rec["extraConstNames"], list)
-        or not isinstance(rec["privateOnlyExts"], list)
+        or not isinstance(rec["dispatchingExts"], list)
     ):
         return None
     if not isinstance(rec["nonMetaPrivateExts"], dict):
@@ -230,7 +238,7 @@ def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
         "imports": rec["imports"],
         "extraConstNames": rec["extraConstNames"],
         "nonMetaPrivateExts": rec["nonMetaPrivateExts"],
-        "privateOnlyExts": rec["privateOnlyExts"],
+        "dispatchingExts": rec["dispatchingExts"],
     }
     for map_key in ("nonThmConstants", "referencedThmTypes", "privateThmSignatures", "privateThmFull"):
         raw_map = rec[map_key]
@@ -330,24 +338,38 @@ def compare_private_surfaces(
             ), False
         if prev.get("nonMetaPrivateExts") != curr.get("nonMetaPrivateExts"):
             return f"non-metadata private EnvExtension in .olean.private changed for {mod}", False
-        prev_priv_exts = prev.get("privateOnlyExts")
-        curr_priv_exts = curr.get("privateOnlyExts")
-        if not isinstance(prev_priv_exts, list) or not isinstance(curr_priv_exts, list):
-            return f"malformed privateOnlyExts list for {mod}", False
-        if prev_priv_exts != curr_priv_exts:
-            return f"private-only EnvExtension set in .olean.private changed for {mod}", False
-        if prev_priv_exts or curr_priv_exts:
-            # Module has private-only entries in semantic EnvExtensions (`simpExtension`,
-            # `grindExt`, `instanceExtension`, `defeqAttr`, custom `register_simp_attr` sets, etc.).
+        prev_disp_exts = prev.get("dispatchingExts")
+        curr_disp_exts = curr.get("dispatchingExts")
+        if not isinstance(prev_disp_exts, list) or not isinstance(curr_disp_exts, list):
+            return f"malformed dispatchingExts list for {mod}", False
+        if prev_disp_exts != curr_disp_exts:
+            return f"dispatching EnvExtension set in .olean.private changed for {mod}", False
+        if prev_disp_exts or curr_disp_exts:
+            # Module has at least one EnvExtension outside the closed non-dispatching allowlist
+            # (covering `simpExtension`, `grindExt`, `instanceExtension`, `defeqAttr`, `symmExt`,
+            # `reflExt`, `extExtension`, `congrExtension`, uniform-export `SimpleScopedEnvExtension`s,
+            # fixed-size summary `PersistentEnvExtension`s, and any custom/unknown extension).
             # Require every private `.thmInfo` (names, types, and proof terms) to be 100% invariant
-            # so no private-extension target can be re-typed, `rfl`-swapped, or shadowed.
+            # so no extension target can be re-typed, `rfl`-swapped, deleted, or shadowed.
             if prev.get("privateThmFull") != curr.get("privateThmFull"):
-                sample = ", ".join(prev_priv_exts[:3])
+                sample = ", ".join(prev_disp_exts[:3])
                 return (
-                    f"private theorem changed in module with private-only EnvExtension(s) "
+                    f"private theorem changed in module with dispatching EnvExtension(s) "
                     f"({sample}) for {mod}"
                 ), False
-        if prev.get("privateThmSignatures") != curr.get("privateThmSignatures"):
+        prev_priv_sigs = prev.get("privateThmSignatures")
+        curr_priv_sigs = curr.get("privateThmSignatures")
+        if not isinstance(prev_priv_sigs, dict) or not isinstance(curr_priv_sigs, dict):
+            return f"malformed privateThmSignatures map for {mod}", False
+        # Even in extension-free modules, preserve every pre-existing private theorem's name and
+        # kernel signature `(levelParams, type)` so direct `_private.<Mod>.0.<thm>` lookups in
+        # classic non-`module` clients cannot break on re-typing or deletion.
+        for name, prev_sig_hash in prev_priv_sigs.items():
+            if curr_priv_sigs.get(name) != prev_sig_hash:
+                return (
+                    f"pre-existing private theorem signature changed or removed ({name}) for {mod}"
+                ), False
+        if prev_priv_sigs != curr_priv_sigs:
             private_thm_sigs_changed = True
     return None, private_thm_sigs_changed
 
@@ -737,11 +759,14 @@ def render_attestation_markdown(
         "header/modifier/binder/type AST preservation, zero `@[...]`/`run_tac`/`by_elab`) and "
         "attribute-free `private theorem`/`private lemma` helpers.",
         "- **Kernel & classic-client post-build gate:** verified bit-for-bit SHA-256 identity of "
-        "exported `.olean`/`.ir`/`.ir.sig`, exact `.olean.private` invariance across all non-`thm` "
-        "constants, transitively referenced theorem types, and non-metadata private "
-        "`EnvExtension`s (`scripts/FastlaneAudit.lean snapshot-private`), "
-        "`scripts/check_sig_unchanged.py --strict-axioms` plus exact axiom-set equality, and "
-        "`scripts/FastlaneAudit.lean audit-axioms` across all `fullData.constants`.",
+        "exported `.olean`/`.ir`/`.ir.sig`, `.olean.private` classic-client surface invariance "
+        "(all non-`thm` constants, transitively referenced theorem types, non-metadata private "
+        "`EnvExtension`s, full `privateThmFull` freeze whenever any extension outside the closed "
+        "non-dispatching allowlist is present, and pre-existing `privateThmSignatures` preservation "
+        "in extension-free modules via `scripts/FastlaneAudit.lean snapshot-private`; metaprograms "
+        "inspecting raw private proof terms or exact private-declaration counts remain covered by "
+        "`merge_group`), `scripts/check_sig_unchanged.py --strict-axioms` plus exact axiom-set "
+        "equality, and `scripts/FastlaneAudit.lean audit-axioms` across all `fullData.constants`.",
         "- **CI scope:** PR build skipped redundant downstream client recompilation (and runs "
         "`parallel_defs.py --theorems` whenever private helpers, `where` clauses, or `let rec` "
         "theorems changed); `merge_group` still runs the full `lake build --wfail --iofail "
@@ -852,7 +877,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         artifacts_out.parent.mkdir(parents=True, exist_ok=True)
         artifacts_out.write_text(
             json.dumps(
-                {"schema": 3, "modules": base_artifacts, "private_surface": before_private},
+                {"schema": 4, "modules": base_artifacts, "private_surface": before_private},
                 indent=2,
                 sort_keys=True,
             ) + "\n",

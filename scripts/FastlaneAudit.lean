@@ -707,13 +707,25 @@ private def allowedPrivateMetaExts : Std.HashSet String :=
     |>.insert "_private.Lean.ExtraModUses.0.Lean.extraModUses"
     |>.insert "_private.Lean.Namespace.0.Lean.namespacesExt"
 
-/-- Extensions allowed to differ in entry count between `.olean` and `.olean.private` without
-triggering the strict private-theorem freeze: pure source/IDE metadata plus LCNF/IR compiler
-extensions strictly determined by already-locked `nonThmConstants` (theorems are `Prop`-erased
-before LCNF/IR). Every other private-only `EnvExtension` (`simpExtension`, `grindExt`,
-`instanceExtension`, `defeqAttr`, custom `register_simp_attr` sets, etc.) triggers full
+/-- Closed, verified allowlist of `EnvExtension`s that cannot dispatch on or observe private
+theorems (neither by name, type, attribute, nor namespace shadowing):
+1. Pure source/IDE/doc metadata (`allowedPrivateMetaExts`);
+2. LCNF/IR compiler, noncomputable, and match-auxiliary extensions strictly determined by
+   already-locked `nonThmConstants` (theorems are `Prop`-erased before LCNF/IR and cannot be
+   marked `noncomputable` or registered as `match_N` definitions);
+3. Non-dispatching kernel/module structural tables (`deprecatedModuleExt`, `modPkgExt`,
+   `privateConstKindsExt`, `exportedAxiomsExt`, `protectedExt`, `auxRecExt`, `structureExt`,
+   `projectionFnInfoExt`, `classExtension`, `noConfusionExt`, `reducibilityCore`,
+   `completionBlackListExt`).
+
+Every other `EnvExtension` appearing in `.olean`, `.olean.server`, OR `.olean.private` — regardless
+of whether `expCount == privCount` (uniform-export extensions like `symmExt`, `reflExt`,
+`extExtension`, and default `registerSimpleScopedEnvExtension` without `exportEntry?`) or
+`expCount == 1 == privCount` (fixed-size summary `PersistentEnvExtension`s) or
+`expCount != privCount` (`simpExtension`, `grindExt`, `instanceExtension`, `defeqAttr`, custom
+`register_simp_attr` sets, etc.) — is reported in `dispatchingExts` and enforces full
 `privateThmFull` invariance. -/
-private def allowedPrivateOnlyExts : Std.HashSet String :=
+private def allowedNonDispatchingExts : Std.HashSet String :=
   allowedPrivateMetaExts
     |>.insert "Lean.Compiler.LCNF.UnreachableBranches.functionSummariesExt"
     |>.insert "Lean.Compiler.LCNF.baseExt"
@@ -721,10 +733,27 @@ private def allowedPrivateOnlyExts : Std.HashSet String :=
     |>.insert "Lean.Compiler.LCNF.impureSigExt"
     |>.insert "Lean.Compiler.LCNF.monoTypeExt"
     |>.insert "Lean.Compiler.LCNF.ctorLayoutExt"
+    |>.insert "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.ctorLayoutExt"
     |>.insert "_private.Lean.Compiler.LCNF.MonoTypes.0.Lean.Compiler.LCNF.trivialStructureInfoExt"
     |>.insert "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.impureTypeExt"
     |>.insert "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.impureTrivialStructureInfoExt"
+    |>.insert "_private.Lean.Compiler.LCNF.Specialize.0.Lean.Compiler.LCNF.Specialize.specCacheExt"
     |>.insert "Lean.IR.declMapExt"
+    |>.insert "Lean.Compiler.inlineAttrs"
+    |>.insert "Lean.noncomputableExt"
+    |>.insert "Lean.Meta.Match.Extension.extension"
+    |>.insert "Lean.deprecatedModuleExt"
+    |>.insert "_private.Lean.Compiler.ModPkgExt.0.Lean.modPkgExt"
+    |>.insert "_private.Lean.OriginalConstKind.0.Lean.privateConstKindsExt"
+    |>.insert "_private.Lean.Util.CollectAxioms.0.Lean.exportedAxiomsExt"
+    |>.insert "Lean.protectedExt"
+    |>.insert "Lean.auxRecExt"
+    |>.insert "_private.Lean.Structure.0.Lean.structureExt"
+    |>.insert "Lean.projectionFnInfoExt"
+    |>.insert "Lean.classExtension"
+    |>.insert "Lean.noConfusionExt"
+    |>.insert "reducibilityCore"
+    |>.insert "Lean.Meta.completionBlackListExt"
 
 private def collectNonThmUsedConsts : ConstantInfo → Array Name
   | .axiomInfo v => v.type.getUsedConstants
@@ -737,7 +766,7 @@ private def collectNonThmUsedConsts : ConstantInfo → Array Name
     v.rules.foldl (fun acc r => acc ++ r.rhs.getUsedConstants) v.type.getUsedConstants
   | .thmInfo _ => #[]
 
-private def snapshotOnePrivate (mod : String) (expData privData : ModuleData) :
+private def snapshotOnePrivate (mod : String) (expData srvData privData : ModuleData) :
     Except String Json := do
   unless privData.isModule do
     return ← .error s!"{mod}: .olean.private is not a module build"
@@ -785,31 +814,28 @@ private def snapshotOnePrivate (mod : String) (expData privData : ModuleData) :
   privThmPairs := privThmPairs.qsort fun a b => a.1 < b.1
   privThmFullPairs := privThmFullPairs.qsort fun a b => a.1 < b.1
 
-  let mut expExtCounts : Std.HashMap String Nat := {}
-  for (extName, arr) in expData.entries do
-    let key := extName.toString
-    expExtCounts := expExtCounts.insert key (expExtCounts.getD key 0 + arr.size)
-
   let mut extCounts : Std.HashMap String Nat := {}
-  let mut allPrivExtCounts : Std.HashMap String Nat := {}
+  let mut allExtKeys : Std.HashSet String := {}
+  for (extName, _) in expData.entries do
+    allExtKeys := allExtKeys.insert extName.toString
+  for (extName, _) in srvData.entries do
+    allExtKeys := allExtKeys.insert extName.toString
   for (extName, arr) in privData.entries do
     let key := extName.toString
-    allPrivExtCounts := allPrivExtCounts.insert key (allPrivExtCounts.getD key 0 + arr.size)
+    allExtKeys := allExtKeys.insert key
     if !allowedPrivateMetaExts.contains key then
       extCounts := extCounts.insert key (extCounts.getD key 0 + arr.size)
   let extPairs := extCounts.toArray.qsort fun a b => a.1 < b.1
 
-  -- Collect every non-metadata, non-compiler extension whose entry count differs between
-  -- `.olean` and `.olean.private` (covering `simpExtension`, `grindExt`, `instanceExtension`,
-  -- `defeqAttr`, custom `register_simp_attr` sets, etc.).
-  let mut extKeys : Std.HashSet String := {}
-  for (k, _) in expExtCounts.toList do extKeys := extKeys.insert k
-  for (k, _) in allPrivExtCounts.toList do extKeys := extKeys.insert k
-  let mut privateOnlyExts : Array String := #[]
-  for k in extKeys.toArray.qsort (· < ·) do
-    if !allowedPrivateOnlyExts.contains k &&
-        allPrivExtCounts.getD k 0 != expExtCounts.getD k 0 then
-      privateOnlyExts := privateOnlyExts.push k
+  -- Collect EVERY `EnvExtension` present in `.olean`, `.olean.server`, or `.olean.private`
+  -- outside the closed `allowedNonDispatchingExts` allowlist (regardless of whether `exp == priv`
+  -- or `exp != priv`, covering uniform-export extensions like `symmExt`/`reflExt`/`extExtension`/
+  -- `SimpleScopedEnvExtension`, fixed-size summary `PersistentEnvExtension`s with `exp=1, priv=1`,
+  -- and private-only extensions like `simpExtension`/`grindExt`/`instanceExtension`/`defeqAttr`).
+  let mut dispatchingExts : Array String := #[]
+  for k in allExtKeys.toArray.qsort (· < ·) do
+    if !allowedNonDispatchingExts.contains k then
+      dispatchingExts := dispatchingExts.push k
 
   let impJson := privData.imports.map fun imp =>
     Json.mkObj [
@@ -827,7 +853,7 @@ private def snapshotOnePrivate (mod : String) (expData privData : ModuleData) :
     ("privateThmSignatures", Json.mkObj (privThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("privateThmFull", Json.mkObj (privThmFullPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
     ("nonMetaPrivateExts", Json.mkObj (extPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
-    ("privateOnlyExts", Lean.toJson privateOnlyExts)]
+    ("dispatchingExts", Lean.toJson dispatchingExts)]
 
 private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UInt32 := do
   let libDir : System.FilePath := libDirs[0]?.getD ".lake/build/lib/lean"
@@ -866,8 +892,8 @@ private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UIn
     for (_, r) in parts do
       regs := regs.push r
     match parts.toList with
-    | [(expData, _), _, (privData, _)] =>
-      match snapshotOnePrivate mod expData privData with
+    | [(expData, _), (srvData, _), (privData, _)] =>
+      match snapshotOnePrivate mod expData srvData privData with
       | .ok j => modObjs := modObjs ++ [(mod, j)]
       | .error e =>
         IO.println <| Json.compress <| Json.mkObj [
@@ -935,7 +961,8 @@ private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& 
     | some (.ctorInfo v) =>
       st := pushExpr verifiedClean v.type st
     | some (.recInfo v) =>
-      st := pushExpr verifiedClean v.type st
+      st := v.rules.foldl (fun st r => pushExpr verifiedClean r.rhs st)
+        (pushExpr verifiedClean v.type st)
     | some (.inductInfo v) =>
       st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
         (pushExpr verifiedClean v.type st)
