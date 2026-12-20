@@ -45,6 +45,9 @@ reference run may take other inputs.
 
 * `Cslib.Digital.Netlist.FaultDetected.faultReleaseSafe`: detection gives release safety.
 * `Cslib.Digital.Netlist.checkReleaseSafe_iff`: the single-fault checker is sound and complete.
+* `Cslib.Digital.Netlist.checkReleaseSafe_of_faultDetected`,
+  `Cslib.Digital.Netlist.checkReleaseSafe_of_checkSingle`: detection makes the release checker
+  accept.
 -/
 
 @[expose] public section
@@ -124,6 +127,23 @@ theorem FaultDetected.faultReleaseSafe
     (h : FaultDetected P us x k) : FaultReleaseSafe P us x valid view us k :=
   fun F hF => Detected.releaseSafe P us x hv hw (h F hF)
 
+/-- **Detection makes the release checker accept** against the same inputs, when the release
+condition and the view read only observed signals. -/
+theorem checkReleaseSafe_of_faultDetected [DecidableEq α]
+    (hv : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → valid f = valid g)
+    (hw : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → view f = view g)
+    (h : FaultDetected P us x 1) : checkReleaseSafe P us x valid view us = true :=
+  (checkReleaseSafe_iff P us x valid view us).2 (FaultDetected.faultReleaseSafe P us x hv hw h)
+
+/-- **The detection checker's verdict carries over**: when `checkSingle` accepts, so does the
+release checker against the same inputs, for a release condition and a view that read only
+observed signals. -/
+theorem checkReleaseSafe_of_checkSingle [DecidableEq α]
+    (hv : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → valid f = valid g)
+    (hw : ∀ f g : ℕ → Bool, (∀ j ∈ P.obs, f j = g j) → view f = view g)
+    (h : checkSingle P us x = true) : checkReleaseSafe P us x valid view us = true :=
+  checkReleaseSafe_of_faultDetected P us x hv hw ((checkSingle_iff P us x).1 h)
+
 /-! ### Clients: a valid flag and a duplicated datapath -/
 
 /-- A register with a valid flag: signal `0` is the data input `d`; flip-flop `0` (signal `1`) is
@@ -153,9 +173,9 @@ so they are release safe, for every constant input and both consistent states. -
 private example (d c : Bool) :
     FaultReleaseSafe (N := dup) dupSpec (fun _ _ => d) (dupInit c) dupValid dupView
       (fun _ _ => d) 1 := by
-  refine FaultDetected.faultReleaseSafe _ _ _ (fun _ _ h => h 1 (by simp [dupSpec]))
+  rw [← checkReleaseSafe_iff]
+  refine checkReleaseSafe_of_checkSingle _ _ _ (fun _ _ h => h 1 (by simp [dupSpec]))
     (fun _ _ h => h 2 (by simp [dupSpec])) ?_
-  rw [← checkSingle_iff]
   revert d c
   decide +kernel
 
