@@ -224,47 +224,6 @@ def ForgeState.verify (S : WordSignatureScheme) (pk pk' msg sig : List Bool) (f 
     if pk' == pk && S.verify pk' msg sig && !f.signed.contains msg then
       { f with latch := some (msg, sig) } else f)
 
-/-- Once a forgery is latched, `ForgeState.getKey` returns `none`. -/
-@[simp, uc_sig_simps]
-theorem ForgeState.getKey_of_isSome (pk : List Bool) {f : ForgeState} (hf : f.latch.isSome) :
-    f.getKey pk = none := by
-  simp [ForgeState.getKey, hf]
-
-/-- Before any forgery is latched, `ForgeState.getKey` returns `some pk` iff registered. -/
-@[simp, uc_sig_simps]
-theorem ForgeState.getKey_of_none (pk : List Bool) {f : ForgeState} (hf : f.latch = none) :
-    f.getKey pk = if f.reg then some pk else none := by
-  simp [ForgeState.getKey, hf]
-
-/-- Once a forgery is latched, `ForgeState.register` returns `(false, f)`. -/
-@[simp, uc_sig_simps]
-theorem ForgeState.register_of_isSome {f : ForgeState} (hf : f.latch.isSome) :
-    f.register = (false, f) := by
-  simp [ForgeState.register, hf]
-
-/-- Before any forgery is latched, `ForgeState.register` sets `reg := true`. -/
-@[simp, uc_sig_simps]
-theorem ForgeState.register_of_none {f : ForgeState} (hf : f.latch = none) :
-    f.register = (!f.reg, { f with reg := true }) := by
-  simp [ForgeState.register, hf]
-
-/-- Once a forgery is latched, `ForgeState.verify` returns `(false, f)`. -/
-@[simp, uc_sig_simps]
-theorem ForgeState.verify_of_isSome (S : WordSignatureScheme) (pk pk' msg sig : List Bool)
-    {f : ForgeState} (hf : f.latch.isSome) :
-    f.verify S pk pk' msg sig = (false, f) := by
-  simp [ForgeState.verify, hf]
-
-/-- Before any forgery is latched, `ForgeState.verify` runs `S.verify` and latches on forgery. -/
-@[simp, uc_sig_simps]
-theorem ForgeState.verify_of_none (S : WordSignatureScheme) (pk pk' msg sig : List Bool)
-    {f : ForgeState} (hf : f.latch = none) :
-    f.verify S pk pk' msg sig =
-      (S.verify pk' msg sig,
-        if pk' == pk && S.verify pk' msg sig && !f.signed.contains msg then
-          { f with latch := some (msg, sig) } else f) := by
-  simp [ForgeState.verify, hf]
-
 /-- The forger's machine. It answers the calls of the signature protocol as `sigResource` does,
 with the challenge key `pk` and with the signing oracle in place of the secret key, until a
 verification call accepts under `pk` a message that was not sent to the signing oracle. It
@@ -606,7 +565,8 @@ private theorem runWith_runFrom_sigForgeMachine (S : WordSignatureScheme) (pk sk
             (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) := by
     rintro (_ | _ | msg | ⟨pk', msg, sig⟩) ⟨⟨reg, signed, _ | l⟩, led⟩ <;>
       cases reg <;>
-      simp only [frozenStep, realStep, sigJoint, sigForgeMachine, uc_sig_simps, StateT.run,
+      simp only [frozenStep, realStep, sigJoint, sigForgeMachine, ForgeState.getKey,
+        ForgeState.register, ForgeState.verify, uc_sig_simps, StateT.run,
         Option.isSome_none, Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true,
         Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.bind_const,
         ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,

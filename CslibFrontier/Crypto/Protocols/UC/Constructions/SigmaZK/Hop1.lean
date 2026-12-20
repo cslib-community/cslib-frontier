@@ -40,7 +40,6 @@ section Helpers
 
 /-! ### Private commitment-state invariant -/
 
-@[local simp]
 private def fcomValid {E : Type} : ValComState E → Prop
   | .idle => True
   | .active _ ph => ph.openDelivered = true → ph.opened = true ∧ ph.recDelivered = true
@@ -111,7 +110,6 @@ noncomputable def realNormStep [DecidableRel cfg.rel] [DecidableEq X] [Decidable
 
 end
 
-@[local simp]
 private def fcomRecDel {E : Type} : ValComState E → Prop
   | .idle => False
   | .active _ ph => ph.recDelivered = true

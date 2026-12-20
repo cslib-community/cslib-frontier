@@ -19,15 +19,14 @@ registered simp attribute cannot be used in the module that declares it.
 ## Main definitions
 
 * `sigma_zk_simps`: normalizes `SigmaZK` oracle step kernels (`realStep`, `realStepOf`,
-  `realNormStep`, `idealStep`), `fzkMembership` backdoor transitions, and real-network port
-  reply-length projections without unfolding abstract prover/simulator step helpers.
+  `realNormStep`, `idealStep`) without unfolding abstract prover/simulator step helpers.
 -/
 
 public meta section
 
 /-- Domain-focused simp set for the UC Sigma zero-knowledge construction (`SigmaZK`): normalizes
-oracle step kernels, `fzkMembership` backdoor transitions, and port reply-length projections
-without unfolding abstract prover/simulator step helpers. -/
+oracle step kernels (`realStep`, `realStepOf`, `realNormStep`, `idealStep`) without unfolding
+abstract prover/simulator step helpers. -/
 register_simp_attr sigma_zk_simps
 
 end

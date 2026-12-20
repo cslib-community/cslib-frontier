@@ -400,7 +400,8 @@ private theorem runWith_midC0_ideal [DecidableRel cfg.rel] [DecidableEq X] [Deci
         by_cases hvf : (cfg.proto κ).verify x t e z = true
         · classical
           by_cases hex : ∃ w, cfg.rel w x <;>
-            simp [sigma_zk_simps, midC0WrapIdeal, h0, h1, hvf, hex, fzkMembershipStepCorruptProve]
+            simp [sigma_zk_simps, midC0WrapIdeal, h0, h1, hvf, hex, fzkMembershipStepCorruptProve,
+              fzkMembershipStepDeliver]
         · simp [sigma_zk_simps, midC0WrapIdeal, h0, h1, hvf]
       | _ => simp [sigma_zk_simps, midC0WrapIdeal, h1]
     | _ => cases v <;> simp [sigma_zk_simps, midC0WrapIdeal, h0, h1]

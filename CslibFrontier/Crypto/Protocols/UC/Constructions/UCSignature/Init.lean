@@ -18,15 +18,15 @@ registered simp attribute cannot be used in the module that declares it.
 
 ## Main definitions
 
-* `uc_sig_simps`: normalizes `UCSignature` forger-state transitions, port reply-length equations,
+* `uc_sig_simps`: normalizes `UCSignature` default resource replies, port reply-length equations,
   and backdoor request extractors without unfolding interactive machine handlers.
 -/
 
 public meta section
 
 /-- Domain-focused simp set for the UC signature construction (`UCSignature`): normalizes
-`ForgeState` transitions, port word-length equations, and backdoor request extractors without
-unfolding interactive machine handlers. -/
+`sigResDefault`, port word-length equations, and backdoor request extractors without unfolding
+interactive machine handlers. -/
 register_simp_attr uc_sig_simps
 
 end

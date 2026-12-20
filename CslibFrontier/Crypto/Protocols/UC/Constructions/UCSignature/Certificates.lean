@@ -242,8 +242,7 @@ theorem sigSim_isReplyBounded (S : WordSignatureScheme) :
     rcases hr' : sigIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | b <;>
       simp only [hr', simPartyReply, uc_sig_simps] at this ⊢ <;> omega
   · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    simp only [WordInterface.net, uc_sig_simps]
-    omega
+    exact Nat.le_add_left 1 _
 
 /-- No activation of `sigSim S` changes its key pair, so the encoded state stays within capacity
 `0` for `PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. -/

@@ -200,7 +200,6 @@ private theorem ensureProverRespNormVal_spec (p : ZKProverNormState W X T Z)
         simp [ensureProverRespNormVal, simEnsureResp, repHonest, hop]
   | _ => exact ⟨id, rfl, rfl, rfl⟩
 
-@[local simp]
 private theorem repHonest_verifier (p : ZKProverNormState W X T Z) (v : ZKVerifierState X T E)
     (fc : ValComState E) : (repHonest ((p, v), fc)).1.verifier = v := rfl
 
@@ -295,7 +294,9 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
         split_ifs
         · have hv' : proverStmtNorm p = some x' := hv
           exact oneShot_pure ⟨(h1 · |>.elim), hrel hp, hst.trans hv'⟩ hsp
-            (by simp only [repHonest, hv', Option.isSome_some, sigma_zk_simps, hst.trans hv'])
+            (by
+              simp only [repHonest, hv', Option.isSome_some, fzkMembershipStepDeliver, ↓reduceIte,
+                hst.trans hv'])
         · exact oneShot_pure ⟨(h1 · |>.elim), hrel hp, trivial⟩ hsp (by simp only [repHonest, hst])
         · exact oneShot_pure ⟨(h1 · |>.elim), hrel hp, hst.trans hv⟩ hsp
             (by simp only [repHonest, hst])

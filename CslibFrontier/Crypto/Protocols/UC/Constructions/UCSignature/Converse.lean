@@ -94,7 +94,7 @@ private noncomputable def realEnvStep (S : WordSignatureScheme) (κ : ℕ)
     PMF (SigExecSpec q × SigRealState) :=
   Machine.closeEval (((corruptRouter ∅ (sigProtocol S κ ∅)).handle q).run st)
 
-@[local simp] private theorem realEnvStep_inl (S : WordSignatureScheme) (κ : ℕ) (i : Fin 2)
+private theorem realEnvStep_inl (S : WordSignatureScheme) (κ : ℕ) (i : Fin 2)
     (x : SigInput) (p : SigSlots) (pk sk : List Bool) (reg : Bool) :
     realEnvStep S κ (.inl (i, x)) (p, (pk, sk), reg) =
       let r := p.onInput (if reg then some pk else none) i x

@@ -582,7 +582,12 @@ private theorem simStep_valCom_bounds (decT : Decoder encT) (decE : Decoder encE
           ValComState.applyDeliverOpen] <;>
         (try split_ifs) <;> simp
   · rcases s.simTranscript with _ | ⟨_, _, _⟩ <;> simp
-  · simp only [sigma_zk_simps]
+  · have hrep (r : RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :
+        ((sigmaZKRealNetPort decX decW decT decE decZ).reply (.inr (.inr r))).length =
+          r.elim (fun o => ((valComBackPort decE).reply o).length + 3)
+            (fun o => ((valComBackPort decE).reply o).length + 3) := by
+      cases r <;> rfl
+    rw [hrep]
     rcases rq with ⟨_, cx⟩ | bq <;> dsimp only [ValComState.stepRouted]
     · split_ifs
       · rcases cx with _ | _ | _ <;> dsimp only [ValComState.stepInput] <;> split_ifs <;>
@@ -696,57 +701,52 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     SimRel B p mw s y.2 ∧
       ((sigmaZKRealNetPort decX decW decT decE decZ).reply y.1).length ≤
         (encSimState B.padK B.ds encX encT encE encZ y.2).length := by
+  have hsmall {r : SigmaZKRealR X T E Z}
+      (hr : ((sigmaZKRealNetPort decX decW decT decE decZ).reply r).length ≤ 6) (st) :=
+    hr.trans (length_encSimState_ge_six B.padK B.ds encX encT encE encZ st)
+  have hraw {r : SigmaZKNetR X T Z}
+      (hr : ((sigmaZKNetPort decX decT decZ).reply r).length ≤ 4) :=
+    hsmall (r := .inr (.inl r)) (Nat.add_le_add_right hr 2)
   rcases q with ⟨_, _⟩ | oq | rq
   · supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-    refine ⟨SimRel.refl B p mw s, ?_⟩
-    simp only [sigma_zk_simps, zkPartyPort, WordPort.party, encSilentOption_none, List.length_nil]
-    grind
+    exact ⟨SimRel.refl B p mw s, hsmall (by
+      simp [sigmaZKRealNetPort, zkPartyPort, WordPort.sum, WordPort.party]) s⟩
   · cases oq with
     | initChallenge =>
       obtain ⟨hrel, hrep⟩ := simStep_initChallenge_rel B p mw s y hy
-      refine ⟨hrel, ?_⟩
-      simp only [hrep, sigma_zk_simps]
-      grind
+      exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
     | readCommit =>
       supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
         apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_pure] with ⟨-, rfl⟩ | ⟨-, ms, hms, rfl⟩
-      · refine ⟨SimRel.refl B p mw s, ?_⟩
-        simp only [sigma_zk_simps]
-        grind
+      · exact ⟨SimRel.refl B p mw s, hraw (by simp) s⟩
       · obtain ⟨hrel, _, htr⟩ := simEnsureTranscript_rel B p mw s hms
         refine ⟨hrel, ?_⟩
         rcases hm : ms.1 with _ | ⟨x, t⟩
-        · simp only [sigma_zk_simps]
-          grind
+        · exact hraw (by simp) ms.2
         · obtain ⟨z, hz⟩ := htr x t hm
           have hl := length_encSimState B.padK B.ds encX encT encE encZ ms.2
-          enc_len [hz, sigma_zk_simps, length_sigmaZKNetPort_reply] at hl ⊢
+          enc_len [hz, sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum,
+            length_sigmaZKNetPort_reply] at hl ⊢
     | deliverCommit x t =>
       obtain ⟨hrel, hrep⟩ := simStep_deliverCommit_rel B p mw x t hreq.1 hreq.2 s y hy
-      refine ⟨hrel, ?_⟩
-      simp only [hrep, sigma_zk_simps]
-      grind
+      exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
     | readResp =>
       supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
         apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_pure]
         with ⟨-, rfl⟩ | ⟨-, rfl⟩
-      · refine ⟨SimRel.refl B p mw s, ?_⟩
-        simp only [sigma_zk_simps]
-        grind
+      · exact ⟨SimRel.refl B p mw s, hraw (by simp) s⟩
       · obtain ⟨hrRel, _, hrTr⟩ := simEnsureResp_rel B p mw s
         refine ⟨hrRel, ?_⟩
         rcases hm : (simEnsureResp s).1 with _ | z
-        · simp only [sigma_zk_simps]
-          grind
+        · exact hraw (by simp) _
         · obtain ⟨x, t, hz⟩ := hrTr z hm
           have hl := length_encSimState B.padK B.ds encX encT encE encZ (simEnsureResp s).2
-          enc_len [hz, sigma_zk_simps, length_sigmaZKNetPort_reply] at hl ⊢
+          enc_len [hz, sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum,
+            length_sigmaZKNetPort_reply] at hl ⊢
     | deliverResp z =>
       obtain ⟨hrel, hrep⟩ := simStep_deliverResp_rel B p mw z s y hy
-      refine ⟨hrel, ?_⟩
-      simp only [hrep, sigma_zk_simps]
-      grind
+      exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
   · supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact simStep_valCom_bounds decT decE decZ B p mw rq hreq s
 

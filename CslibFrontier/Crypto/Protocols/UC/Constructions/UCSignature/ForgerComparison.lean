@@ -198,8 +198,9 @@ private theorem forgeRes_frozen (S : WordSignatureScheme) (rq : SigResQ) (pk : L
     (f : ForgeState) (hf : f.latch.isSome) :
     forgeRes S rq (pk, f) = pure (sigResDefault rq, (pk, f)) := by
   rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
-    simp only [forgeRes, sigForgeResource, sigForgeMachine, uc_sig_simps, hf, StateT.run,
-      Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, map_pure]
+    simp only [forgeRes, sigForgeResource, sigForgeMachine, ForgeState.getKey, ForgeState.register,
+      ForgeState.verify, uc_sig_simps, hf, StateT.run, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, map_pure]
 
 /-- Answer a call to the signing oracle by signing with `sk`. -/
 private abbrev signCall (S : WordSignatureScheme) (sk : List Bool) (q : Unit × List Bool) :
@@ -216,11 +217,11 @@ private theorem simulate_sign_forgeRes (S : WordSignatureScheme) (κ : ℕ) (sk 
   obtain ⟨reg, signed, latch⟩ := f
   obtain rfl : latch = none := hf
   rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;> cases reg <;>
-    simp only [forgeRes, realRes, sigForgeResource, sigForgeMachine, uc_sig_simps, sigResource,
-      signCall, StateT.run, Option.isSome_none, Bool.not_false, Bool.true_and, Bool.false_eq_true,
-      ↓reduceIte, ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-      Function.comp_def] <;>
+    simp only [forgeRes, realRes, sigForgeResource, sigForgeMachine, ForgeState.getKey,
+      ForgeState.register, ForgeState.verify, sigResource, signCall, StateT.run, Option.isSome_none,
+      Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.simulate_pure,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, map_eq_bind_pure_comp,
+      bind_assoc, pure_bind, Function.comp_def] <;>
     split_ifs <;> rfl
 
 /-! ### Activations of the scheduling machine over a resource -/

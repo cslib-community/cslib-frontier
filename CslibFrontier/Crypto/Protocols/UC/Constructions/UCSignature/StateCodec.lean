@@ -327,8 +327,6 @@ theorem sigInputWordSize_le_query (x : SigInput) :
         (encSigVerifyTriple (pk, msg, sig)).length + 5 := rfl
     enc_len [h, encSigVerifyTriple, sigInputWordSize]
 
-scoped grind_pattern sigInputWordSize_le_query => sigInputWordSize x
-
 /-- A party input lengthens `encSigState` by at most `8 * sigInputWordSize x + 12`. -/
 theorem length_encSigState_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (encSigState (fsigOnInput i x e).2).length ≤
@@ -341,9 +339,6 @@ theorem length_encSigState_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigSta
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier, sigInputWordSize] <;>
       (try split_ifs) <;> enc_len [encSigVerifyTriple]
-
-scoped grind_pattern length_encSigState_fsigOnInput_le =>
-  (encSigState (fsigOnInput i x e).2).length
 
 /-- The encoded reply of `fsigOnInput` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
@@ -358,8 +353,6 @@ theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
       simp only [fsigOnInput_one, SigSlots.onVerifier] <;> cases e.verifyOut <;>
       enc_len [Option.map_some, Option.map_none, uc_sig_simps]
 
-scoped grind_pattern length_reply_fsigOnInput_le => fsigOnInput i x e
-
 private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) (ok : Bool) :
     (encList (encProd encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
       (encList (encProd encBool encSigVerifyTriple) e.verifyTable).length +
@@ -373,14 +366,12 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     (encSigState (fsigOnBackdoor b e).2).length ≤
       (encSigState e).length + 12 * (sigBackPort.query b).length + 12 := by
   rcases b with _ | pk | _ | sig | _ | ok
-  · simp only [fsigOnBackdoor]
-    omega
+  · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · have hq : pk.length ≤ (sigBackPort.query (.deliverKeyGen pk)).length := Nat.le_add_right _ 2
     rw [length_encSigState, length_encSigState]
     simp only [fsigOnBackdoor]
     split_ifs <;> first | enc_len | omega
-  · simp only [fsigOnBackdoor]
-    omega
+  · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · have hq : sig.length ≤ (sigBackPort.query (.deliverSign sig)).length := Nat.le_add_right _ 4
     cases hp : e.pendingSign with
     | none =>
@@ -390,8 +381,7 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       rw [length_encSigState, length_encSigState]
       simp only [fsigOnBackdoor, hp]
       split_ifs <;> enc_len [hp]
-  · simp only [fsigOnBackdoor]
-    omega
+  · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · cases hp : e.pendingVerify with
     | none =>
       simp only [fsigOnBackdoor, hp]
@@ -401,9 +391,6 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       have hv := length_verdict_table_le e pk msg sig ok
       rw [length_encSigState, length_encSigState]
       enc_len [fsigOnBackdoor, hp]
-
-scoped grind_pattern length_encSigState_fsigOnBackdoor_le =>
-  (encSigState (fsigOnBackdoor b e).2).length
 
 /-- The encoded reply of `fsigOnBackdoor` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
@@ -421,9 +408,6 @@ theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
   rw [length_encSigState]
   rcases b with _ | pk | _ | sig | _ | ok <;>
     enc_len [fsigOnBackdoor, hk, hs, hv, ha]
-
-scoped grind_pattern length_reply_fsigOnBackdoor_le =>
-  (sigBackPort.reply (fsigOnBackdoor b e).1).length
 
 /-- Statically routed network activations of `fsig` (`sigRoutedNet`) are computable in polynomial
 time in `(C, e)` and `q` under `encSigState` and `sigIdealNetPort`. -/
@@ -459,13 +443,19 @@ theorem length_sigIdealNetPort_sigRoutedNet_le (C : Finset (Fin 2))
   rcases q with ⟨i, x⟩ | b
   · have hq : (sigPartyPort.query (i, x)).length ≤
         (sigIdealNetPort.query (Sum.inl (i, x))).length := Nat.le_succ _
-    have hx := length_sigIOPort_query_le_party (i, x)
+    have hx : (sigIOPort.query x).length ≤ (sigPartyPort.query (i, x)).length :=
+      length_sigIOPort_query_le_party (i, x)
+    have h1 := length_reply_fsigOnInput_le i x e
+    have h2 := length_encSigState_fsigOnInput_le i x e
+    have h3 := sigInputWordSize_le_query x
     rw [sigRoutedNet_inl]
-    split_ifs <;> simp only [uc_sig_simps] <;> grind
+    split_ifs <;> simp only [uc_sig_simps] <;> omega
   · have hq : (sigBackPort.query b).length ≤ (sigIdealNetPort.query (Sum.inr b)).length :=
       Nat.le_succ _
+    have h1 := length_reply_fsigOnBackdoor_le b e
+    have h2 := length_encSigState_fsigOnBackdoor_le b e
     rw [sigRoutedNet_inr]
     simp only [uc_sig_simps]
-    grind
+    omega
 
 end Cslib.Crypto.Protocols.UC

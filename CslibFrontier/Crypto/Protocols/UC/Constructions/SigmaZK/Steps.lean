@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Init
 
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
@@ -381,18 +382,6 @@ noncomputable def fzkMembershipStepCorruptProve (x : X) (sf : ZKState X) : ZKSta
 /-- Pure state transition of `fzkMembership cfg.rel` on backdoor query `deliver`. -/
 def fzkMembershipStepDeliver (sf : ZKState X) : ZKState X :=
   if sf.stmt.isSome then { sf with delivered := true } else sf
-
-/-- `fzkMembershipStepDeliver` sets `delivered := true` whenever a statement is recorded. -/
-@[simp, sigma_zk_simps]
-theorem fzkMembershipStepDeliver_of_isSome {sf : ZKState X} (h : sf.stmt.isSome = true) :
-    fzkMembershipStepDeliver sf = { sf with delivered := true } := by
-  simp [fzkMembershipStepDeliver, h]
-
-/-- `fzkMembershipStepDeliver` is a no-op when no statement has been recorded. -/
-@[simp, sigma_zk_simps]
-theorem fzkMembershipStepDeliver_of_none {sf : ZKState X} (h : sf.stmt = none) :
-    fzkMembershipStepDeliver sf = sf := by
-  simp [fzkMembershipStepDeliver, h]
 
 /-- Closed-form one-step PMF oracle kernel of the ideal execution `(fzkMembership, sigmaZKSim)`. -/
 @[sigma_zk_simps]

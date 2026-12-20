@@ -190,8 +190,7 @@ abbrev sigmaZKRealNetPort (decX : Decoder encX) (decW : Decoder encW)
 /-! ### Encoding-length lemmas -/
 
 /-- Exact length of an encoded `sigmaZKNetPort` reply. -/
-@[simp, scoped grind =]
-theorem length_sigmaZKNetPort_reply (decX : Decoder encX) (decT : Decoder encT)
+@[simp] theorem length_sigmaZKNetPort_reply (decX : Decoder encX) (decT : Decoder encT)
     (decZ : Decoder encZ) (r : SigmaZKNetR X T Z) :
     ((sigmaZKNetPort decX decT decZ).reply r).length = match r with
       | .ack => 0
@@ -202,37 +201,11 @@ theorem length_sigmaZKNetPort_reply (decX : Decoder encX) (decT : Decoder encT)
   rcases r with (_ | ⟨x, t⟩) | (_ | z) | _ <;> simp [sigmaZKNetPort]
   omega
 
-/-- Encoded length of a routed party reply (`Sum.inl`) on `sigmaZKRealNetPort`. -/
-@[sigma_zk_simps]
-theorem length_sigmaZKRealNetPort_reply_inl (decX : Decoder encX) (decW : Decoder encW)
-    (decT : Decoder encT) (decE : Decoder encE) (decZ : Decoder encZ) (r : Option (ZKOutput X)) :
-    ((sigmaZKRealNetPort decX decW decT decE decZ).reply (.inl r)).length =
-      ((zkPartyPort decX decW).reply r).length + 1 := by
-  simp [sigmaZKRealNetPort, WordPort.sum]
-
-/-- Encoded length of an outer Sigma-channel reply (`Sum.inr (.inl r)`) on `sigmaZKRealNetPort`. -/
-@[sigma_zk_simps]
-theorem length_sigmaZKRealNetPort_reply_inr_inl (decX : Decoder encX) (decW : Decoder encW)
-    (decT : Decoder encT) (decE : Decoder encE) (decZ : Decoder encZ) (r : SigmaZKNetR X T Z) :
-    ((sigmaZKRealNetPort decX decW decT decE decZ).reply (.inr (.inl r))).length =
-      ((sigmaZKNetPort decX decT decZ).reply r).length + 2 := by
-  simp [sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum]
-
-/-- Encoded length of a commitment-hybrid reply (`Sum.inr (.inr r)`) on `sigmaZKRealNetPort`. -/
-@[sigma_zk_simps]
-theorem length_sigmaZKRealNetPort_reply_inr_inr (decX : Decoder encX) (decW : Decoder encW)
-    (decT : Decoder encT) (decE : Decoder encE) (decZ : Decoder encZ)
-    (r : RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :
-    ((sigmaZKRealNetPort decX decW decT decE decZ).reply (.inr (.inr r))).length =
-      ((valComBackPort decE).reply (r.elim id id)).length + 3 := by
-  cases r <;> simp [sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, valComPartyPort,
-    valComBackPort, WordPort.sum, WordPort.party]
-
 /-- An encoded statement inside an ideal backdoor reply is no longer than the full
 `zkIdealNetPort` reply word. -/
 theorem length_encX_le_zkIdealNetPort_reply (decX : Decoder encX) (decW : Decoder encW) (x : X) :
     (encX x).length ≤ ((zkIdealNetPort decX decW).reply (.inr (some x))).length := by
-  enc_len [zkIdealNetPort, zkBackPort, WordPort.sum]
+  simp [zkIdealNetPort, zkBackPort, WordPort.sum]; omega
 
 /-- The encoded statement inside a `deliverCommit x t` query is no longer than the full
 `sigmaZKRealNetPort` query word. -/
