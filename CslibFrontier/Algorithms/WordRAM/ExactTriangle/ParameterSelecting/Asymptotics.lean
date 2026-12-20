@@ -108,40 +108,36 @@ theorem exec_matrices {W n F ap bp cp b : ℕ} (x : Data 640)
   let values := rowList A ++ (rowList B ++ rowList C)
   have hlen : values.length = 3 * (n * n) := by
     simp only [values, List.length_append, rowList_length]; omega
-  have bounded (M : Fin n → Fin n → ℤ) (hM : ∀ i j, |M i j| ≤ F) :
-      ∀ z ∈ rowList M, z.natAbs ≤ F := by
-    intro z hz
+  have bounded (M : Fin n → Fin n → ℤ) (hM : ∀ i j, |M i j| ≤ F) (z : ℤ) (hz : z ∈ rowList M) :
+      z.natAbs ≤ F := by
     obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hz
     exact Int.ofNat_le.mp ((Int.abs_eq_natAbs _).symm.trans_le (hM _ _))
   have hv : ∀ z ∈ values, z.natAbs ≤ F := fun z hz => (List.mem_append.mp hz).elim
     (bounded A hA z) fun h => (List.mem_append.mp h).elim (bounded B hB z) (bounded C hC z)
-  have getA (q : ℕ) (hq : q < n * n) : values.getD q 0 = (rowList A).getD q 0 :=
-    rowList_append_getD_left A _ hq
-  have getB (q : ℕ) (hq : q < n * n) :
-      values.getD (n * n + q) 0 = (rowList B).getD q 0 :=
+  have getA q hq : values.getD q 0 = (rowList A).getD q 0 := rowList_append_getD_left A _ hq
+  have getB q hq : values.getD (n * n + q) 0 = (rowList B).getD q 0 :=
     (rowList_append_getD_right A _).trans (rowList_append_getD_left B _ hq)
-  have getC (q : ℕ) (_ : q < n * n) :
-      values.getD (2 * (n * n) + q) 0 = (rowList C).getD q 0 := by
+  have getC q (_ : q < n * n) : values.getD (2 * (n * n) + q) 0 = (rowList C).getD q 0 := by
     dsimp only [values]
     rw [two_mul, Nat.add_assoc, rowList_append_getD_right, rowList_append_getD_right]
   have word (M : Fin n → Fin n → ℤ) (a : ℕ)
       (read : ∀ i j, x.mem (a + i.val * n + j.val) = Signed.encode (M i j))
-      (q : ℕ) (hq : q < n * n) : x.mem (a + q) = Signed.encode ((rowList M).getD q 0) := by
-    have h := read (finProdFinEquiv.symm (⟨q, hq⟩ : Fin (n * n))).1
-      (finProdFinEquiv.symm (⟨q, hq⟩ : Fin (n * n))).2
+      (q : ℕ) (hq : q < n * n) :
+      x.mem (a + q) = Signed.encode ((rowList M).getD q 0) := by
+    have h := read (finProdFinEquiv.symm ⟨q, hq⟩).1 (finProdFinEquiv.symm ⟨q, hq⟩).2
     rwa [Nat.add_assoc, ← pairIndex, pairIndex_eq_val_finProdFinEquiv,
       finProdFinEquiv.apply_symm_apply, ← rowList_get M hq] at h
   obtain ⟨p, mem, y, he, hf, hiff, hp, hz, frame, yn, yf, ya, yb, yc, yfree⟩ :=
     exec_at values hlen hv x xn xF xap xbp xcp xb hab hbc hac
-      (fun q hq => by rw [getA q hq]; exact word A ap vab q hq)
-      (fun q hq => by rw [getB q hq]; exact word B bp vbc q hq)
-      (fun q hq => by rw [getC q hq]; exact word C cp vac q hq)
+      (fun q hq => getA q hq ▸ word A ap vab q hq)
+      (fun q hq => getB q hq ▸ word B bp vbc q hq)
+      (fun q hq => getC q hq ▸ word C cp vac q hq)
       ((executionWidth_le_host_log values hlen hv (by omega) (by omega) (by omega)).trans hW)
-  have matrixA := getD_block_pair (fun q => q) getA
-  have matrixB := getD_block_pair (n * n + ·) getB
-  have matrixC := getD_block_pair (2 * (n * n) + ·) getC
-  simp only [matrixA, matrixB, matrixC] at hiff hp
-  exact ⟨values, p, mem, y, hlen, hv, congrFun₂ matrixA, congrFun₂ matrixB, congrFun₂ matrixC,
+  have mA := getD_block_pair (fun q => q) getA
+  have mB := getD_block_pair (n * n + ·) getB
+  have mC := getD_block_pair (2 * (n * n) + ·) getC
+  simp only [mA, mB, mC] at hiff hp
+  exact ⟨values, p, mem, y, hlen, hv, congrFun₂ mA, congrFun₂ mB, congrFun₂ mC,
     he, hf, hiff, hp, hz, frame, yn, yf, ya, yb, yc, yfree⟩
 
 /-- Content-, layout- and physical-width-independent allowance for the real native program.
