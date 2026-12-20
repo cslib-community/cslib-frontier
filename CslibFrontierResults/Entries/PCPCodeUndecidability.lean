@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Languages.Code.PCPCode
 -/
 
 register_result "pcp-code-undecidability" where
-  title := "Undecidability of the code property via Post's correspondence problem"
+  title := "Code undecidability for PCP-indexed languages (reduction step)"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,

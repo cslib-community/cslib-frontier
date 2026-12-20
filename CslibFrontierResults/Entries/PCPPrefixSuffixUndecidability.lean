@@ -14,7 +14,8 @@ import CslibFrontier.Computability.Languages.Code.PCPCode
 -/
 
 register_result "pcp-prefix-suffix-code-undecidability" where
-  title := "Undecidability of prefix, suffix, bifix, 4-ps and infix codes via PCP"
+  title := "Prefix, suffix, bifix, 4-ps and infix undecidability for PCP-indexed languages \
+    (reduction steps)"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
