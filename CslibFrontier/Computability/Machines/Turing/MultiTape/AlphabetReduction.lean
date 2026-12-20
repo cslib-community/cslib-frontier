@@ -16,37 +16,85 @@ import Mathlib.Data.Fintype.BigOperators
 # Alphabet reduction
 
 A machine with `k` work tapes over a finite alphabet `Γ`, whose input is binary (embedded in `Γ`
-by `ι : Bool ↪ Γ`), is simulated by a machine with `k` work tapes over `Bool` in `3 * w` steps
-per step, where `w = ⌈log₂ |Γ|⌉` is the width of a binary block code for `Γ`
-(`Turing.MultiTapeTM.alphabetReduce`). The simulator reads the same input unencoded, and emits
-`ι⁻¹` of each output symbol of the original machine in the image of `ι`.
+by `ι : Bool ↪ Γ`), is simulated by a machine with `k` work tapes over `Bool`
+(`Turing.MultiTapeTM.alphabetReduce`). Each cell of a work tape of the original machine becomes a
+block of `w` cells, written with a block code, and each step a round of `3 * w` steps. The
+simulator reads the same input unencoded, and emits `ι⁻¹` of each output symbol of the original
+machine in the image of `ι`.
 
-This is the *Alphabet-Reduktion* of [Reischuk, Theorem 1.4.10][Reischuk1999], with an explicit
-constant. In translation, Reischuk states that every language in `DTimeSpace_k(T, S)` can be
-accepted by an `O(T)`-time-bounded and `O(S)`-space-bounded `k`-tape DTM that uses only a
-two-element alphabet, such as `{β, 1}`, in its storage, where his proof calls `β` the blank
-symbol. Here a function with binary input and output encodings, computed within time `T` and
-space `S` by a machine with `k` work tapes over `Γ`, is computed by a machine with `k` work tapes
-over `Bool` within time `3 ⌈log₂ |Γ|⌉ T` and space `(2 ⌈log₂ |Γ|⌉ + 1) S`: each work head of the
-simulator stays within `⌈log₂ |Γ|⌉` cells of the block of a cell that the original head
-visits. As everywhere in this library, the work tapes have a blank besides their
-symbols, so their alphabet is `{□, 0, 1}`, one symbol more than Reischuk's. Reischuk introduces
-`k`-tape machines (p. 26) with no separate input tape; here the input tape is separate from the
-`k` work tapes.
+With the block code of Reischuk's proof (`Turing.BlockCode.blankZero`), each cell of `Γ`, the
+blank included, is a string of `w = ⌈log₂ (|Γ| + 1)⌉` bits, and the bit `0` is written as the
+blank. The work tapes of the simulator then hold only two values, the blank and `true`
+(`Turing.MultiTapeTM.alphabetReduce_workTapes_ne`).
 
-The block code, which maps the blank to an all-blank block, is that of the Isabelle/HOL entry
-[Multitape Alphabet Reduction][SalamonWehar2026]. That entry also covers nondeterministic
-machines, on `k` tapes (the input included) that are infinite in one direction with a left-end
-marker. It processes one tape at a time, so a step takes `k (5w + 2) + 2` steps for
-`w = ⌈log₂ |Γ|⌉`, within `(6k + 1) w`. Here the tapes are infinite in both directions, the binary
-input is read unencoded and all heads move together, so a step takes `3w` steps for any number
-of tapes. [Arora and Barak, Claim 1.8][AroraBarak07]
-state the same reduction, over `{0, 1, □, ▷}` within `4 ⌈log |Γ|⌉ T`.
+## The model
+
+The machines are those of `Turing.MultiTapeTM`, with the conventions of this library:
+
+* **Tapes.** A read-only input tape holds the input between two blank end cells; its head starts
+  on the first input symbol and moves both ways, stopping at the end cells. There are `k` work
+  tapes, infinite in both directions and initially blank, each with one head starting at cell
+  `0`. A write-only output tape receives at most one symbol per step.
+* **Alphabet.** One alphabet `Γ` serves all tapes. A work-tape cell holds a symbol of `Γ` or the
+  blank `none`, which is not in `Γ`; there is no start symbol.
+* **Halting.** A machine halts by a transition to no state; a halted configuration stays fixed.
+* **Time and space** (`Turing.MultiTapeTM.ComputesInTimeAndSpace`). Computing `y` from `x` within
+  time `t` and space `s` means halting with output `y` within `t` steps, with no computation path
+  visiting more than `s` work-tape cells: the cells each head occupies, its start cell included,
+  summed over the tapes. The bounds are per input, not per input length.
+* **What is computed.** A function, through encodings of its inputs and outputs as binary
+  strings; a language is the case of its characteristic function.
+
+## The sources
+
+**[Reischuk, Theorem 1.4.10][Reischuk1999]** (*Alphabet-Reduktion*): every language in
+`DTimeSpace_k(T, S)` is accepted by an `O(T)`-time- and `O(S)`-space-bounded `k`-tape DTM that uses
+only a two-element alphabet such as `{β, 1}` in its storage. Against his definitions:
+
+* **Tapes.** His machines have an input over a fixed alphabet `Σ_E` and a storage `G` (p. 49);
+  his `k` storage tapes are our `k` work tapes. Nothing here depends on the geometry of his
+  tapes.
+* **Storage alphabet.** His proof writes each symbol, the blank included, as `log |Σ|` bits with
+  the blank `β` for `0`. That is `Turing.BlockCode.blankZero`, and the headline states that the
+  work tapes hold only the blank and `true`.
+* **Time.** A `T`-time-bounded machine computes for at most `T(|X|)` steps on every input `X`
+  (Definition 1.4.2), as our time bound does, with `t` a function of the input.
+* **Space.** His space counts the storage cells a head enters (Definition 1.1.2), as ours does,
+  except that a cell entered and never left, with its blank unchanged, is not counted. There is at
+  most one such cell per tape, so the two measures differ by at most `k`, and `(2 * w + 1) * s` is
+  `O(S)` in his measure when `S ≥ 1`. When `S = 0`, no block simulation (his included) leaves the
+  storage unused, since reading a block moves the head.
+* **Input alphabet.** His `Σ_E` is arbitrary. Here one alphabet serves all tapes, so the
+  simulator, over `Bool`, reads binary input, embedded in `Γ` by `ι`.
+* **Acceptance.** His theorem is about languages; ours computes functions.
+* **Constants.** His `O(T)` and `O(S)` are `3 * w * T` and `(2 * w + 1) * S` with
+  `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the size of his `Σ`, which includes the blank.
+
+**[Arora and Barak, Claim 1.8][AroraBarak07]**: for `f : {0, 1}* → {0, 1}` and time-constructible
+`T`, a function computed in time `T(n)` by a machine over `Γ` is computed in time
+`4 ⌈log |Γ|⌉ T(n)` by one over `{0, 1, □, ▷}`. Their machines have `k` tapes infinite in one
+direction with the start symbol `▷` in the first cell, a head moving left from it staying in
+place; the first tape is the read-only input tape and the last is the output tape, which is
+read-write. Their `Γ` contains `□` and `▷`. The result here is the same reduction in the model
+above, not in theirs:
+
+* our tapes are infinite in both directions, so there is no start symbol;
+* their `k` counts the input and output tapes, ours only the work tapes, the output tape being
+  separate and write-only;
+* neither time-constructibility of `T` nor a Boolean range of `f` is needed;
+* their alphabet for a machine over our `Γ` is `Γ ∪ {□, ▷}`, so our `3 ⌈log₂ (|Γ| + 1)⌉ T` is
+  within their `4 ⌈log |Γ ∪ {□, ▷}|⌉ T`, and our storage uses two values, not four.
+
+**The Isabelle/HOL entry [Multitape Alphabet Reduction][SalamonWehar2026]** proves the reduction
+for nondeterministic machines on `k` tapes (the input included) that are infinite in one direction
+with a left-end marker, over `{□, ▷, 0, 1}`. It processes one tape at a time, so a step takes
+`k (5w + 2) + 2` steps for `w = ⌈log₂ |Γ|⌉`, within `(6k + 1) w`. Here all heads move together, so
+a step takes `3w` steps for any number of tapes.
 
 ## Main definitions
 
-* `Turing.BlockCode.binary`: a binary block code of width `w` for an alphabet of at most `2 ^ w`
-  symbols.
+* `Turing.BlockCode.TwoValued`: a block code whose blocks use only the blank and `true`.
+* `Turing.BlockCode.blankZero`: Reischuk's block code.
 
 ## Main results
 
@@ -54,10 +102,13 @@ state the same reduction, over `{0, 1, □, ▷}` within `4 ⌈log |Γ|⌉ T`.
   the original machine halts within `t` steps, with the corresponding output.
 * `Turing.MultiTapeTM.ComputesInTimeAndSpace.alphabetReduce`: the same for computations, within
   `3 * w` times the time and `2 * w + 1` times the space.
+* `Turing.MultiTapeTM.alphabetReduce_workTapes_ne`: with a two-valued block code, the work tapes
+  of the simulator hold only the blank and `true`.
 * `Turing.MultiTapeTM.exists_computesFunInTimeAndSpace_of_finite_alphabet`: a function computed by
-  a machine with `k` work tapes over a finite alphabet, with finitely many states, is computed by
-  a machine with `k` work tapes over `Bool`, with finitely many states, within `3 ⌈log₂ |Γ|⌉`
-  times the time and `2 ⌈log₂ |Γ|⌉ + 1` times the space.
+  a machine with `k` work tapes over a finite alphabet `Γ`, with finitely many states, is computed
+  by a machine with `k` work tapes over `Bool`, with finitely many states, whose work tapes hold
+  only the blank and `true`, within `3 ⌈log₂ (|Γ| + 1)⌉` times the time and
+  `2 ⌈log₂ (|Γ| + 1)⌉ + 1` times the space.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.of_finite_alphabet`: the same, as computability.
 
 ## References
@@ -169,7 +220,9 @@ theorem alphabetReduce_workTapes_ne (hb : b.TwoValued) (x : List Bool) (t : ℕ)
   workTapes_runFrom_initCfg_ne (alphabetReduce_tr_ne hb) x t i z
 
 /-- **Alphabet reduction, runs.** If `tm` has halted after `t` steps on `x.map ι`, the simulator
-has halted after `3 * w * t` steps on `x`, with the output of `tm` mapped back by `ι`. -/
+has halted after `3 * w * t` steps on `x`, with the output of `tm` mapped back by `ι`: an output
+symbol of `tm` outside the image of `ι` is dropped. The simulator halts at the first step of the
+round of the halting step of `tm`, and then stays halted. -/
 theorem alphabetReduce_runFrom {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg (x.map ι)) t).Halted) :
     ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).Halted ∧
       ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).output =
@@ -179,6 +232,57 @@ theorem alphabetReduce_runFrom {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg (x.map
     rw [Cfg.Halted, hR.state, hhalt]
     rfl
   · exact ⟨hs', hout⟩
+
+/-! ### Width one
+
+Width one is the boundary of the round. A continuing round has no write phase and moves in its
+remaining two steps; a halting round stops at its first step. The machine `leftThenHalt` moves its
+work head left, then halts emitting `true`. Under the identity block code of width one, the
+simulator's work head crosses the origin to `-1` in the first round of `3` steps, and the simulator
+halts at the next step, the first of the second round, with output `[true]`; like every decision
+step, that step also moves the work head left, to `-2`. -/
+
+/-- Moves its work head left, then halts emitting `true`. -/
+private def leftThenHalt : MultiTapeTM 1 Bool Bool :=
+  ofTr false fun q _ _ => if q then ⟨.zero, fun _ => (none, .zero), some true, none⟩
+    else ⟨.zero, fun _ => (none, .neg), none, some true⟩
+
+/-- The identity block code of width one. -/
+private def idCode : BlockCode Bool 1 := ⟨fun a _ => a, rfl, fun _ _ h => congrFun h 0⟩
+
+private example :
+    let M := leftThenHalt.alphabetReduce (.refl Bool) idCode
+    (M.runFrom (M.initCfg []) 3).state = some (.read true 0 emptyBuf) ∧
+      (M.runFrom (M.initCfg []) 3).workTapePos 0 = -1 ∧
+      (M.runFrom (M.initCfg []) 3).output = [] ∧
+      (M.runFrom (M.initCfg []) 4).state = none ∧
+      (M.runFrom (M.initCfg []) 4).workTapePos 0 = -2 ∧
+      (M.runFrom (M.initCfg []) 4).output = [true] := by
+  intro M
+  have hι : Function.partialInv (Function.Embedding.refl Bool) true = some true :=
+    Function.partialInv_left (Function.Embedding.refl Bool).injective true
+  have h1 : M.runFrom (M.initCfg []) 1 =
+      ⟨some (.move true 0 fun _ => .neg), 1, fun _ _ => none, fun _ => -1, []⟩ := by
+    rw [runFrom_one, step_of_state rfl]
+    refine Cfg.ext ?_ ?_ (funext fun i => funext fun z => ?_) (funext fun i => ?_) ?_ <;>
+      simp [M, alphabetReduce, transition, leftThenHalt, afterWrite, writeCell, Cfg.init]
+  have h2 : M.runFrom (M.initCfg []) 2 =
+      ⟨some (.move true 1 fun _ => .neg), 1, fun _ _ => none, fun _ => -1, []⟩ := by
+    rw [runFrom_succ, h1, step_of_state rfl]
+    refine Cfg.ext ?_ ?_ (funext fun i => funext fun z => ?_) (funext fun i => ?_) ?_ <;>
+      simp [M, alphabetReduce, transition, moveStep]
+  have h3 : M.runFrom (M.initCfg []) 3 =
+      ⟨some (.read true 0 emptyBuf), 1, fun _ _ => none, fun _ => -1, []⟩ := by
+    rw [runFrom_succ, h2, step_of_state rfl]
+    refine Cfg.ext ?_ ?_ (funext fun i => funext fun z => ?_) (funext fun i => ?_) ?_ <;>
+      simp [M, alphabetReduce, transition, moveStep]
+  have h4 : M.runFrom (M.initCfg []) 4 =
+      ⟨none, 1, fun _ _ => none, fun _ => -2, [true]⟩ := by
+    rw [runFrom_succ, h3, step_of_state rfl]
+    refine Cfg.ext ?_ ?_ (funext fun i => funext fun z => ?_) (funext fun i => ?_) ?_ <;>
+      simp [M, alphabetReduce, transition, leftThenHalt, writeCell, hι]
+  rw [h3, h4]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 omit [NeZero w] in
 private lemma filterMap_partialInv_map (y : List Bool) :
@@ -219,8 +323,9 @@ theorem ComputesInTimeAndSpace.alphabetReduce {y : List Bool} {t s : ℕ}
 /-- **Alphabet reduction** [Reischuk, Theorem 1.4.10][Reischuk1999]. A function computed within
 time `t` and space `s` by a machine with `k` work tapes and finitely many states over a finite
 alphabet `Γ`, on inputs and outputs embedded by `ι : Bool ↪ Γ`, is computed by a machine with `k`
-work tapes over `Bool` and finitely many states within time `3 * ⌈log₂ |Γ|⌉ * t` and space
-`(2 * ⌈log₂ |Γ|⌉ + 1) * s`. See the module docstring for the deviations from the source. -/
+work tapes over `Bool` and finitely many states within time `3 * ⌈log₂ (|Γ| + 1)⌉ * t` and space
+`(2 * ⌈log₂ (|Γ| + 1)⌉ + 1) * s`, whose work tapes hold only the blank and `true`. The module
+docstring compares the model with Reischuk's. -/
 theorem exists_computesFunInTimeAndSpace_of_finite_alphabet {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {Γ Q : Type} [Fintype Γ] [Finite Q]
     (ι : Bool ↪ Γ) (tm : MultiTapeTM k Γ Q) {t s : α → ℕ}

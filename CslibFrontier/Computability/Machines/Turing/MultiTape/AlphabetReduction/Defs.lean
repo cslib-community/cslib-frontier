@@ -27,15 +27,22 @@ block code `b : Turing.BlockCode Γ w`: the blank becomes `w` blanks, so a blank
 blank tape of the simulator and no initialization is needed. The block of cell `p` occupies cells
 `w * p, …, w * p + w - 1`, and the head on cell `p` of `tm` is on cell `w * p` of the simulator.
 
-A step of `tm` is simulated in a round of exactly `3 * w` steps, on all work tapes at once:
+A step of `tm` is simulated in a round, on all work tapes at once. A round of a continuing step
+takes exactly `w + (w - 1) + (w + 1) = 3 * w` steps:
 
-* `read`: `w` steps to the right collect each block. The last of them reads the last cell, looks up
-  the action of `tm`, moves the input head, emits the output symbol (mapped back by `ι`) and writes
-  the last cell of each new block, moving left.
+* `read`: `w` steps to the right collect each block. The last of them, the decision step, reads
+  the last cell, looks up the action of `tm`, moves the input head, emits the output symbol
+  (mapped back by `ι`, and dropped when it is outside the image of `ι`) and writes the last cell
+  of each new block, moving each head left.
 * `write`: `w - 1` steps to the left write the other cells of each new block.
-* `move`: `w + 1` steps move each head from just left of its block to the block `tm` moves to.
+* `move`: `w + 1` steps move each head from just left of its block to the block `tm` moves to:
+  `w - 1` steps left then two in place, one step right then `w` in place, or `w + 1` steps right.
 
-A halting action of `tm` halts the simulator at its decision step.
+A round of a halting step stops at its decision step, the `w`-th step of the round, which does
+everything above but enters no state; the simulator stays halted from then on. At width one the
+decision step is the first of the round, a continuing round has no write phase, and its move phase
+of two steps leaves each head on cell `base - 1`, `base` or `base + 1`, where `base` is the cell it
+read.
 
 ## Main definitions
 
@@ -114,7 +121,8 @@ def writeCell (b : BlockCode Γ w) (wr : Option (Option Γ)) (j : Fin w) : Optio
   wr.map fun a => b.enc a j
 
 /-- The head move at step `c` of the move phase, for a head of `tm` moving by `d`. The head starts
-just left of its block, so it moves left `w - 1` times, right once, or right `w + 1` times. -/
+just left of its block, so it moves left `w - 1` times, right once, or right `w + 1` times, and
+stays in place otherwise. -/
 def moveStep (w : ℕ) (c : Fin (w + 1)) : SignType → SignType
   | .neg => if c.val + 1 < w then .neg else .zero
   | .zero => if c.val = 0 then .pos else .zero
