@@ -314,7 +314,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 private theorem product_bernoulli_perturbed_minimax_lower_bound {n : ℕ} (hn : 0 < n)
     {coordLoss : ℝ → I → ℝ} {sep : ℝ} (hsep0 : 0 ≤ sep)
-    (hloss : ∀ q t, 0 ≤ coordLoss t q)
+    (hloss : ∀ t q, 0 ≤ coordLoss t q)
     (hsep : ∀ p₀ p₁ : I, (p₀ : ℝ) = 1 / 2 - 1 / (6 * Real.sqrt n) →
       (p₁ : ℝ) = 1 / 2 + 1 / (6 * Real.sqrt n) → ∀ t, sep ≤ coordLoss t p₀ + coordLoss t p₁)
     (est : (Fin n → ι → Bool) → (ι → ℝ)) :

@@ -193,18 +193,22 @@ theorem ae_mem_support {α : Type*} [MeasurableSpace α] [MeasurableSingletonCla
 
 /-- Pointwise mass domination on a measurable set `t` implies measure domination restricted to
 `t`. -/
-theorem toMeasure_restrict_le_restrict {α : Type*} [MeasurableSpace α]
-    [MeasurableSingletonClass α] {p q : _root_.PMF α} {t : Set α} (ht : MeasurableSet t)
-    (h : ∀ a ∈ t, p a ≤ q a) : p.toMeasure.restrict t ≤ q.toMeasure.restrict t :=
-  Measure.le_iff'.2 fun u => by
-    simp only [Measure.restrict_apply' ht, _root_.PMF.toMeasure_apply_eq_toOuterMeasure,
-      _root_.PMF.toOuterMeasure_apply]
+theorem toMeasure_restrict_le_restrict {α : Type*} [MeasurableSpace α] {p q : _root_.PMF α}
+    {t : Set α} (ht : MeasurableSet t) (h : ∀ a ∈ t, p a ≤ q a) :
+    p.toMeasure.restrict t ≤ q.toMeasure.restrict t :=
+  Measure.le_iff.2 fun s hs => by
+    rw [Measure.restrict_apply hs, Measure.restrict_apply hs,
+      p.toMeasure_apply_eq_toOuterMeasure_apply (hs.inter ht),
+      q.toMeasure_apply_eq_toOuterMeasure_apply (hs.inter ht),
+      _root_.PMF.toOuterMeasure_apply, _root_.PMF.toOuterMeasure_apply]
     exact tsum_le_tsum fun a => Set.indicator_le_indicator' fun ha => h a ha.2
 
 /-- Every set has finite measure under `p.toMeasure`. -/
 theorem toMeasure_apply_ne_top {α : Type*} [MeasurableSpace α] (p : _root_.PMF α) (s : Set α) :
     p.toMeasure s ≠ ⊤ :=
   measure_ne_top p.toMeasure s
+
+scoped grind_pattern toMeasure_apply_ne_top => p.toMeasure s
 
 /-- Every set has measure at most `1` under `p.toMeasure`. -/
 theorem toMeasure_apply_le_one {α : Type*} [MeasurableSpace α] (p : _root_.PMF α) (s : Set α) :

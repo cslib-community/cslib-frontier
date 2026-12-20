@@ -82,9 +82,9 @@ variable [MeasurableSpace α] [MeasurableSingletonClass α]
 theorem etvDist_toMeasure (μ ν : PMF α) :
     etvDist μ.toMeasure ν.toMeasure = 2 * ∑' a, (μ a - ν a) := by
   let s : Set α := {a | μ a ≤ ν a}
-  have hs : MeasurableSet s := by
-    simpa only [compl_compl] using (μ.support_countable.mono fun a ha =>
-      (PMF.mem_support_iff μ a).2 (ne_bot_of_gt (not_le.1 ha)) : sᶜ.Countable).measurableSet.compl
+  have hs : MeasurableSet s := MeasurableSet.of_compl
+    (μ.support_countable.mono fun a ha =>
+      (PMF.mem_support_iff μ a).2 (ne_bot_of_gt (not_le.1 ha)) : sᶜ.Countable).measurableSet
   have hahn : IsHahnDecomposition μ.toMeasure ν.toMeasure s :=
     ⟨hs, toMeasure_restrict_le_restrict hs fun _ ha => ha,
       toMeasure_restrict_le_restrict hs.compl fun _ ha => (not_le.1 ha).le⟩

@@ -30,8 +30,7 @@ without summability hypotheses on the score.
 
 ## Main results
 
-* `Cslib.OracleComp.toMeasure_evalWith_bind`, `Cslib.OracleComp.lintegral_toMeasure_evalWith`:
-  `OracleComp.evalWith` measure and Lebesgue integral bridges.
+* `Cslib.OracleComp.toMeasure_evalWith_bind`: `OracleComp.evalWith` measure-level bind bridge.
 * `Cslib.ProbComp.lintegral_toMeasure_eval`, `Cslib.ProbComp.integrable_toMeasure_eval`,
   `Cslib.ProbComp.integral_toMeasure_eval`, `Cslib.ProbComp.measureReal_toMeasure_eval`,
   `Cslib.ProbComp.toProbabilityMeasure_eval_apply`: `ProbComp` Bochner/Lebesgue and
@@ -53,22 +52,15 @@ namespace OracleComp
 
 universe u v w
 
-/-- Measure-level monadic bind agrees with `OracleComp.evalWith` whenever the continuation kernel
-is measurable. -/
+/-- The measure induced by `OracleComp.evalWith` on a bind equals the measure-level bind whenever
+the continuation kernel is measurable. -/
 theorem toMeasure_evalWith_bind {ι : Type u} {spec : OracleSpec.{u, v} ι} {α β : Type w}
     [MeasurableSpace α] [MeasurableSpace β] (h : (q : ι) → PMF (spec q))
     (p : OracleComp spec α) (k : α → OracleComp spec β)
     (hk : Measurable fun a => (evalWith h (k a)).toMeasure) :
-    (evalWith h p).toMeasure.bind (fun a => (evalWith h (k a)).toMeasure) =
-      (evalWith h (p >>= k)).toMeasure := by
+    (evalWith h (p >>= k)).toMeasure =
+      (evalWith h p).toMeasure.bind (fun a => (evalWith h (k a)).toMeasure) := by
   rw [evalWith_bind, Probability.PMF.toMeasure_bind _ _ hk]
-
-/-- Lebesgue integration against `(evalWith h p).toMeasure` equals the mass-weighted `tsum`. -/
-theorem lintegral_toMeasure_evalWith {ι : Type u} {spec : OracleSpec.{u, v} ι} {α : Type w}
-    [MeasurableSpace α] (h : (q : ι) → PMF (spec q)) (p : OracleComp spec α) {f : α → ℝ≥0∞}
-    (hf : Measurable f) :
-    ∫⁻ a, f a ∂(evalWith h p).toMeasure = ∑' a, evalWith h p a * f a :=
-  PMF.lintegral_toMeasure (evalWith h p) hf
 
 end OracleComp
 
@@ -110,15 +102,17 @@ theorem integral_toMeasure_eval {α : Type} [MeasurableSpace α] [MeasurableSing
 
 /-- The real-valued measure of a measurable event under `p.eval.toMeasure` equals the real
 expectation of its indicator. -/
-theorem measureReal_toMeasure_eval {α : Type} [MeasurableSpace α] [MeasurableSingletonClass α]
+theorem measureReal_toMeasure_eval {α : Type} [MeasurableSpace α]
     (p : ProbComp α) {s : Set α} (hs : MeasurableSet s) :
     p.eval.toMeasure.real s = p.expectReal (s.indicator 1) := by
-  have := integral_indicator_one (μ := p.eval.toMeasure) hs
-  grind
+  rw [Probability.PMF.measureReal_toMeasure_apply p.eval hs]
+  let _ : MeasurableSpace α := ⊤
+  rw [← Probability.PMF.measureReal_toMeasure_eq_toOuterMeasure,
+    ← integral_indicator_one (μ := p.eval.toMeasure) trivial, integral_toMeasure_eval]
 
 /-- Evaluating `toProbabilityMeasure p.eval` on a measurable event equals the real expectation of
 its indicator. -/
-theorem toProbabilityMeasure_eval_apply {α : Type} [MeasurableSpace α] [MeasurableSingletonClass α]
+theorem toProbabilityMeasure_eval_apply {α : Type} [MeasurableSpace α]
     (p : ProbComp α) {s : Set α} (hs : MeasurableSet s) :
     (Probability.PMF.toProbabilityMeasure p.eval s : ℝ) = p.expectReal (s.indicator 1) := by
   rw [← ProbabilityMeasure.measureReal_eq_coe_coeFn,
@@ -151,14 +145,13 @@ theorem expectReal_congr_on_support {α : Type} {p : ProbComp α} {f g : α → 
 theorem expectReal_sub {α : Type} (p : ProbComp α) (f g : α → ℝ) :
     p.expectReal (fun a => f a - g a) = p.expectReal f - p.expectReal g := by
   let _ : MeasurableSpace α := ⊤
-  simpa only [integral_toMeasure_eval] using
-    integral_sub (integrable_toMeasure_eval p f) (integrable_toMeasure_eval p g)
+  grind [integral_sub (integrable_toMeasure_eval p f) (integrable_toMeasure_eval p g)]
 
 /-- A real scalar can be moved outside the expectation. -/
 theorem expectReal_mul_left {α : Type} (p : ProbComp α) (c : ℝ) (f : α → ℝ) :
     p.expectReal (fun a => c * f a) = c * p.expectReal f := by
   let _ : MeasurableSpace α := ⊤
-  simpa only [integral_toMeasure_eval] using integral_const_mul (μ := p.eval.toMeasure) c f
+  grind [integral_const_mul (μ := p.eval.toMeasure) c f]
 
 /-- For a score finite on the support, the real and nonnegative expectations agree. -/
 theorem expectReal_toReal {α : Type} (p : ProbComp α) (g : α → ℝ≥0∞)
@@ -240,15 +233,13 @@ theorem expectReal_pi_two_coords {n : ℕ} {α : Fin n → Type}
 theorem expectReal_add {α : Type} (p : ProbComp α) (f g : α → ℝ) :
     p.expectReal (fun a => f a + g a) = p.expectReal f + p.expectReal g := by
   let _ : MeasurableSpace α := ⊤
-  simpa only [integral_toMeasure_eval] using
-    integral_add (integrable_toMeasure_eval p f) (integrable_toMeasure_eval p g)
+  grind [integral_add (integrable_toMeasure_eval p f) (integrable_toMeasure_eval p g)]
 
 /-- Real expectation commutes with finite sums. -/
 theorem expectReal_sum {α ι : Type} (p : ProbComp α) (s : Finset ι) (f : ι → α → ℝ) :
     p.expectReal (fun a => ∑ i ∈ s, f i a) = ∑ i ∈ s, p.expectReal (f i) := by
   let _ : MeasurableSpace α := ⊤
-  simpa only [integral_toMeasure_eval] using
-    integral_finsetSum s fun i _ => integrable_toMeasure_eval p (f i)
+  grind [integral_finsetSum s fun i _ => integrable_toMeasure_eval p (f i)]
 
 /-- Nonnegative scores on the support have the same real and nonnegative expectations. -/
 theorem ofReal_expectReal {α : Type} (p : ProbComp α) (f : α → ℝ)
