@@ -379,9 +379,7 @@ private theorem resetTryBucketProg_ft {fl : FastEpochLayout} {w b : ℕ} {s₀ :
   set tRole := tryRoleOf (fm.curRole b)
   set S := (fl.btL.toSliceRef b tRole).hdrOwnedSet fl.btL.toPoolBounds
   have htr_lt : tRole < 3 := (tryRoleOf_lt_and_ne _).1
-  have hl12 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-      s₀.mem (16 * b + 12) = fm.curRole b := by
-    simp only [fm, extractFastMeta, hb, ↓reduceIte]
+  have hl12 := readPacked_curRole_eq (fl := fl) (mem := s₀.mem) hb
   have hl := (fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16)).frame_mono
     (Set.empty_subset S)
   have htr := (tryRoleProg_ft (w := w) (r := fm.curRole b) (s := s₀)).frame_mono

@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBpOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 
 /-!
@@ -121,18 +122,6 @@ private theorem dp_tryIns_le {fl : FastEpochLayout} {bp : BlockPoolState}
   rw [htp_cnt, Nat.sub_self, mul_zero, add_zero] at hwork
   omega
 
-private theorem bktLane5_eq {fl : FastEpochLayout} {b : ℕ} {mem : ℕ → ℕ}
-    (hb : b < numBucketsWhp fl.N) :
-    readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w mem
-      (16 * b + 5) = (extractFastMeta fl mem).bktSalt b := by
-  simp only [extractFastMeta, hb, ↓reduceIte]
-
-private theorem bktLane12_eq {fl : FastEpochLayout} {b : ℕ} {mem : ℕ → ℕ}
-    (hb : b < numBucketsWhp fl.N) :
-    readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w mem
-      (16 * b + 12) = (extractFastMeta fl mem).curRole b := by
-  simp only [extractFastMeta, hb, ↓reduceIte]
-
 private theorem dp_inner_eval_setup {slackCur : ℕ} {fl : FastEpochLayout} {bp : BlockPoolState}
     {w slack loc : ℕ} {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N}
     {s_abs : Fin fl.U → Option (Fin fl.V)} {s : Memory.State}
@@ -170,7 +159,7 @@ private theorem dp_inner_eval_setup {slackCur : ℕ} {fl : FastEpochLayout} {bp 
   obtain ⟨h4_r, h4_s⟩ := client_of_load_framedTriple
     (fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16))
   exact ⟨u, hu_val, hq_lt, h1_r, h1_s, h2_r.trans hu_val.symm, h2_s, h3_r, h3_s,
-    h4_r.trans (bktLane12_eq hb), h4_s⟩
+    h4_r.trans (readPacked_curRole_eq hb), h4_s⟩
 
 private theorem drainTryCheckDpInnerProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
     {bp : BlockPoolState} {w slack loc : ℕ} {θ_bkt : BktSeed fl.c fl.U fl.N}
@@ -221,7 +210,7 @@ private theorem drainTryCheckDpInnerProg_framedTriple {slackCur : ℕ} {fl : Fas
     have hu_eq : u' = u := Fin.ext (hu_val.trans hu)
     subst hu_eq
     have hq_lt := hq_u ▸ keyQuotient_lt_two_pow_quotBitsWhp hv.N_le_U u'
-    have h12 := bktLane12_eq (mem := s₀.mem) hb
+    have h12 := readPacked_curRole_eq (fl := fl) (mem := s₀.mem) hb
     have hcnt := fastReadBktCntProg_framedTriple hr hinv.bp_inv.1 hb
     have hbp := fastBpReadAtProg_framedTriple hr hinv.bp_inv hb hloc
     have hrec := fastFeistelReconProg_framedTriple hr hq_lt hinv.seed_bkt
@@ -236,6 +225,7 @@ private theorem drainTryCheckDpInnerProg_framedTriple {slackCur : ℕ} {fl : Fas
       (fpHash_lt fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u')
     have hu_rec : feistelReconstruct (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) b
         (fl.sysL.bpPairAt bp s₀.mem b loc).1 = u'.val := hu_val.symm
+    dsimp only at hloc hu_rec hlk
     unfold drainTryCheckDpInnerProg
     have hcost : 30 + (58 + ((10 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) +
         ((12 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) + (7 + (0 + (277 + 0)))))) ≤
@@ -243,19 +233,12 @@ private theorem drainTryCheckDpInnerProg_framedTriple {slackCur : ℕ} {fl : Fas
       simp only [Nat.mul_assoc]
       omega
     refine Memory.FramedTriple.mono ?_ hcost fun _ _ h => h
-    refine Memory.FramedTriple.call_eq hcnt Set.Subset.rfl ?_
+    framed_triple_step
+    dsimp only
     rw [ite_eq_left hloc]
-    refine Memory.FramedTriple.call_eq hbp Set.Subset.rfl ?_
-    refine Memory.FramedTriple.call_eq hrec Set.Subset.rfl ?_
-    rw [hu_rec]
-    refine Memory.FramedTriple.call_eq hfp Set.Subset.rfl ?_
-    refine Memory.FramedTriple.call_eq hrl12 Set.Subset.rfl ?_
-    rw [h12]
-    refine Memory.FramedTriple.call_eq htr Set.Subset.rfl ?_
-    refine Memory.FramedTriple.call_eq hlk Set.Subset.rfl ?_
+    repeat' framed_triple_step [hu_rec, h12]
     cases htm : tryMap (fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u')
-    · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-    · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+    all_goals exact ⟨rfl, rfl⟩
 
 private theorem realizesBounded_drainTryCheckDpInner :
     RealizesBounded .exact drainTryCheckDpInnerProg
@@ -329,8 +312,9 @@ genuine distinct-key collision witness otherwise (`cost ≤ 424 + 4 * dTabWhp c 
     (extractFastMeta fl s.mem).tryPos = bp.bktCount (extractFastMeta fl s.mem).tryBkt
 
 /-- Postcondition predicate for `drainTryCheckDpProg`: either `coll = 0` with non-collision across
-all valid `BufOld` models at `drainPos`, or `coll = 1` with two distinct live keys colliding in
-bucket `tryBkt` under `trySalt`. -/
+all valid `BufOld` models at `drainPos`, or `coll = 1` with `drainPos` mapping in every valid
+`BufOld` model to a key `u` in bucket `tryBkt` that hits in candidate tree `tryRole` under
+`trySalt` and collides with a distinct live key `v` in bucket `tryBkt` under `trySalt`. -/
 @[expose] def DrainTryCheckDpOut (fl : FastEpochLayout) (bp : BlockPoolState)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
     (s_abs : Fin fl.U → Option (Fin fl.V)) (s₀ : Memory.State) (coll : ℕ) : Prop :=
@@ -351,7 +335,15 @@ bucket `tryBkt` under `trySalt`. -/
       feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u.val = b ∧
       feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) v.val = b ∧
       fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u =
-        fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ v)
+        fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ v ∧
+      (∀ (oldTr : BufTrie),
+        (fl.trieL.toBufRt (1 - fm.curBufRole)).MemRep oldTr s₀.mem →
+        (∀ u', oldTr.nodeAlloc ≤ u' → oldTr.nodeLeafItem u' = 0) →
+        ∃ loc_dp, bufCheckSlot oldTr fm.drainPos = some (b, loc_dp) ∧
+          fastKeyAt fl bp θ_bkt s₀.mem b loc_dp = u.val) ∧
+      ∃ loc_hit, (Memory.spec 0).clientResult s₀
+        (fastBTreeLookupProg ⟨fl.pBase, b, tryRoleOf (fm.curRole b),
+          fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u⟩) = (1, loc_hit))
 
 private theorem bufCheckSlot_eq_of_memRep {fl : FastEpochLayout} {w role id : ℕ}
     {tr₁ tr₂ : BufTrie} {s : Memory.State} (hr : FastLayoutReady w fl s) (hrole : role < 2)
@@ -409,9 +401,7 @@ private theorem drainTryCheckDp_hit_spec {slackCur : ℕ} {fl : FastEpochLayout}
   obtain ⟨hs_t, tryMap, slTry, hrepT, hvT, hsT, hinner⟩ :=
     drainTryCheckDpInnerProg_framedTriple hv hinv htiers hta1 htp_cnt hloc_dp hk_dp
   refine hinner.mono le_rfl fun res t ⟨ht, hres⟩ => ⟨ht, ?_⟩
-  have hold_role : 1 - fm.curBufRole < 2 := by
-    have := hinv.role_lt
-    omega
+  have hold_role : 1 - fm.curBufRole < 2 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide)
   cases htm : tryMap (fpHash fl.c fl.U fl.N θ_fp ⟨(extractFastMeta fl s₀.mem).trySalt, hs_t⟩
       u_dp) with
   | none =>
@@ -443,8 +433,17 @@ private theorem drainTryCheckDp_hit_spec {slackCur : ℕ} {fl : FastEpochLayout}
     have huv_ne : u_dp ≠ v_hit := fun heq => by
       subst heq
       exact hd2_bt b loc_dp (hrk_dp.symm ▸ hmo_dp) hk_dp
+    have hlk := (client_of_load_framedTriple (fastBTreeLookupProg_framedTriple
+      (args := ⟨fl.pBase, b, tryRoleOf (fm.curRole b),
+        fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u_dp⟩) hr rfl hb
+      (tryRoleOf_lt_and_ne _).1 (dp_tryIns_le ht_inv htp_cnt) hrepT hvT
+      (fpHash_lt fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u_dp))).1
     exact Or.inr ⟨hres, hs_t, u_dp, v_hit, huv_ne, hs_dp ▸ Option.some_ne_none _,
-      hs_v ▸ Option.some_ne_none _, hb_dp, hb_v, hv_fp.symm⟩
+      hs_v ▸ Option.some_ne_none _, hb_dp, hb_v, hv_fp.symm,
+      fun oldTr' hrep' hzero' => ⟨loc_dp,
+        (bufCheckSlot_eq_of_memRep (id := fm.drainPos) hr hold_role htiers.old_mem_rep
+          hv_old.bounds.2.1 hrep' hzero') ▸ hchk, hk_dp⟩,
+      loc_hit, by rw [hlk, htm]⟩
 
 /-- Read-only `Memory.FramedTriple` specification for `drainTryCheckDpProg`
 (`cost ≤ 424 + 4 * dTabWhp fl.c * (cTabWhp fl.c + 2)`, `S = ∅`). -/
@@ -465,52 +464,43 @@ theorem drainTryCheckDpProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
   have ht_inv := htiers.try_inv hta1
   have hh := htiers.old_half
   rw [ite_eq_left ht_inv.subStep_lt] at hh
-  have hv_old := hh.1
-  have hold_role : 1 - fm.curBufRole < 2 := by
-    have := hinv.role_lt
-    omega
+  have hold_role : 1 - fm.curBufRole < 2 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide)
   have hm3 := fastReadMetaProg_framedTriple hr (by decide : 3 < 18)
   have hm5 := fastReadMetaProg_framedTriple hr (by decide : 5 < 18)
   have hm7 := fastReadMetaProg_framedTriple hr (by decide : 7 < 18)
   have hm8 := fastReadMetaProg_framedTriple hr (by decide : 8 < 18)
   have hcs := fastBufCheckSlotProg_framedTriple (args := ⟨fl.pBase, 1 - fm.curBufRole,
-    fm.drainPos⟩) hr rfl hold_role htiers.old_mem_rep hv_old.bounds.2.1
+    fm.drainPos⟩) hr rfl hold_role htiers.old_mem_rep hh.1.bounds.2.1
+  have hrole : s₀.mem (fl.metaBase + 3) < 2 := hinv.role_lt
   unfold drainTryCheckDpProg
   refine Memory.FramedTriple.mono
     (c := 2 + (2 + (2 + (2 + (22 + (394 + 4 * dTabWhp fl.c * (cTabWhp fl.c + 2)))))))
     ?_ (by omega) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq hm3 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hm5 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hm7 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq hm8 Set.Subset.rfl ?_
-  have hrole : s₀.mem (fl.metaBase + 3) < 2 := hinv.role_lt
-  rw [ite_eq_left hrole]
+  framed_triple_step [hrole]
+  framed_triple_step [hrole]
+  framed_triple_step [hrole]
+  framed_triple_step [hrole]
+  framed_triple_step [hrole]
   cases hchk : bufCheckSlot oldTr fm.drainPos with
   | none =>
     simp only [hchk, Option.elim_none] at hcs
-    have hcs' : Memory.FramedTriple w s₀ (fastBufCheckSlotProg ⟨fl.pBase,
-        1 - s₀.mem (fl.metaBase + 3), s₀.mem (fl.metaBase + 5)⟩) 22 ∅ fun r t =>
-        r = ⟨0, 0, 0⟩ ∧ t = s₀ := hcs.mono le_rfl fun _ _ h => ⟨h.2, h.1⟩
-    refine Memory.FramedTriple.call_eq hcs' Set.Subset.rfl ?_
+    refine Memory.FramedTriple.call_eq (hcs.mono le_rfl fun _ _ h => ⟨h.2, h.1⟩) Set.Subset.rfl ?_
     rw [ite_eq_right (fun h => Nat.zero_ne_one h.1)]
     refine Memory.FramedTriple.pure ⟨rfl, Or.inl ⟨rfl, fun oldTr' hrep' hzero' _ _ hsome => ?_⟩⟩
     have hopt_eq := bufCheckSlot_eq_of_memRep (id := fm.drainPos) hr hold_role
-      htiers.old_mem_rep hv_old.bounds.2.1 hrep' hzero'
+      htiers.old_mem_rep hh.1.bounds.2.1 hrep' hzero'
     nomatch hchk.symm.trans (hopt_eq.trans hsome)
   | some bl =>
     rcases bl with ⟨b_dp, loc_dp⟩
     simp only [hchk, Option.elim_some] at hcs
-    have hcs' : Memory.FramedTriple w s₀ (fastBufCheckSlotProg ⟨fl.pBase,
-        1 - s₀.mem (fl.metaBase + 3), s₀.mem (fl.metaBase + 5)⟩) 22 ∅ fun r t =>
-        r = ⟨1, b_dp, loc_dp⟩ ∧ t = s₀ := hcs.mono le_rfl fun _ _ h => ⟨h.2, h.1⟩
-    refine Memory.FramedTriple.call_eq hcs' Set.Subset.rfl ?_
+    refine Memory.FramedTriple.call_eq (hcs.mono le_rfl fun _ _ h => ⟨h.2, h.1⟩) Set.Subset.rfl ?_
     by_cases hbb : b_dp = fm.tryBkt
     · rw [ite_eq_left ⟨rfl, hbb⟩]
       exact drainTryCheckDp_hit_spec hv hinv htiers hta1 htp_cnt hchk hbb
     · rw [ite_eq_right fun ⟨_, h2⟩ => hbb h2]
       refine Memory.FramedTriple.pure ⟨rfl, Or.inl ⟨rfl, fun oldTr' hrep' hzero' _ _ hsome => ?_⟩⟩
       have hopt_eq := bufCheckSlot_eq_of_memRep (id := fm.drainPos) hr hold_role
-        htiers.old_mem_rep hv_old.bounds.2.1 hrep' hzero'
+        htiers.old_mem_rep hh.1.bounds.2.1 hrep' hzero'
       have hinj := Prod.mk.inj (Option.some.inj (hchk.symm.trans (hopt_eq.trans hsome)))
       exact absurd hinj.1 hbb
 
@@ -538,19 +528,13 @@ theorem realizesBounded_drainTryCheckDp :
     first
     | exact hv.fits_of_lt_2048 (by decide)
     | exact ⟨fl, rfl, hr⟩
-    | (have := hinv.role_lt
-       change s.mem (fl.metaBase + 3) < 2 at this
-       omega)
+    | exact Nat.le_of_lt_succ hinv.role_lt
     | (obtain ⟨_, oldTr, _, _, _, htiers⟩ := hinv.tiers
        have hh := htiers.old_half
        rw [ite_eq_left (htiers.try_inv hta1).subStep_lt] at hh
        have hrep := htiers.old_mem_rep
        change (fl.trieL.toBufRt (1 - s.mem (fl.metaBase + 3))).MemRep oldTr s.mem at hrep
-       have hrole_lt : 1 - s.mem (fl.metaBase + 3) < 2 := by
-         have := hinv.role_lt
-         change (extractFastMeta fl s.mem).curBufRole < 2 at this
-         change s.mem (fl.metaBase + 3) < 2 at this
-         omega
+       have hrole_lt := Nat.lt_succ_of_le (Nat.sub_le 1 (s.mem (fl.metaBase + 3)))
        have hcs_c := client_of_load_framedTriple
          ((fastBufCheckSlotProg_framedTriple (args := ⟨fl.pBase, 1 - s.mem (fl.metaBase + 3),
            s.mem (fl.metaBase + 5)⟩) hr rfl hrole_lt hrep hh.1.bounds.2.1).mono le_rfl
@@ -824,7 +808,8 @@ private theorem scan_eval_setup {slackCur : ℕ} {fl : FastEpochLayout} {bp : Bl
   obtain ⟨h5_r, h5_s⟩ := client_of_load_framedTriple
     (fastFpHashProg_framedTriple hr hinv.seed_fp ⟨fm.bktSalt b, hbs⟩ u)
   exact ⟨u, hu_val, hq_lt, h1_r, h1_s, h2_r.trans hu_val.symm, h2_s,
-    h3_r.trans (bktLane5_eq hb), h3_s, h4_r.trans (bktLane12_eq hb), h4_s, h5_r, h5_s⟩
+    h3_r.trans (readPacked_bktSalt_eq hb), h3_s, h4_r.trans (readPacked_curRole_eq hb), h4_s,
+    h5_r, h5_s⟩
 
 private theorem scan_try_ctx {slackCur : ℕ} {fl : FastEpochLayout} {bp : BlockPoolState}
     {w slack : ℕ} {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N}
@@ -1349,15 +1334,14 @@ private theorem drainTryInsert_miss_ft {slTry : BTreeSlice} {tryMap : ℕ → Op
   have hNw := hv.fits_U.of_le hv.N_le_U
   have hp_fr := (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2
   have h0 : s₀.mem (fl.pBase + 0) = fl.N := hinv.param_table 0 (by decide)
+  have hm2 := fastReadMetaProg_framedTriple hr (by decide : 2 < 18)
+  refine Memory.FramedTriple.mono (c := 2 + (2445 + 1)) ?_ (by omega) fun _ _ h => h
+  framed_triple_step
+  framed_triple_step
+  rw [h0, ite_eq_left ⟨hti_N, htp_N⟩]
   have hbi := fastBTreeInsertProg_framedTriple (args := ⟨fl.pBase, b, tRole, fpTry, tp⟩)
     hwf hr rfl hb (tryRoleOf_lt_and_ne _).1 hti_8 hrepT hvT
     (fpHash_lt fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u) htp_val
-  refine Memory.FramedTriple.bind_same (c₂ := 2446)
-    (((fastReadMetaProg_framedTriple hr (by decide : 2 < 18)).frame_mono
-      (Set.empty_subset S)).mono le_rfl fun _ _ ⟨r2, t2⟩ => ?_)
-  rw [r2, t2]
-  refine Memory.FramedTriple.read_bind (by omega : fl.pBase + 0 < s₀.frontier) ?_
-  rw [h0, ite_eq_left ⟨hti_N, htp_N⟩]
   refine Memory.FramedTriple.call hbi (c₂ := 4) Set.subset_union_left
     fun _ s₁ ⟨hwf₁, hfr₁, hr₁, hrep₁, hv₁, hbt_o₁, hsl₁⟩ hmod₁ => ?_
   dsimp only at hmod₁ hsl₁ hbt_o₁
@@ -1440,10 +1424,7 @@ private theorem drainTryScanSlot_hit_ft {u : Fin fl.U}
   refine Memory.FramedTriple.mono
     (c := 2 + (12 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2) + (0 + (277 + 2448))))
     ?_ (by omega) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq (hm8.frame_mono (Set.empty_subset S)) Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq (hfp.frame_mono (Set.empty_subset S)) Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq (htr.frame_mono (Set.empty_subset S)) Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq (hlk.frame_mono (Set.empty_subset S)) Set.Subset.rfl ?_
+  repeat' framed_triple_step
   cases htm : tryMap (fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u) with
   | some loc0 =>
     dsimp only
@@ -1558,8 +1539,8 @@ theorem drainTryScanSlotProg_framedTriple
   obtain ⟨sl, hrep_sl, hv_sl⟩ := (htiers.bt_tier b hb).slice
   obtain ⟨u, _, hu_val, _, hb_u, hq_u, hs_u⟩ := hinv.bktSlot_refines hb htp_lt
   have hq_lt := hq_u ▸ keyQuotient_lt_two_pow_quotBitsWhp hv.N_le_U u
-  have h5 := bktLane5_eq (mem := s₀.mem) hb
-  have h12 := bktLane12_eq (mem := s₀.mem) hb
+  have h5 := readPacked_bktSalt_eq (fl := fl) (mem := s₀.mem) hb
+  have h12 := readPacked_curRole_eq (fl := fl) (mem := s₀.mem) hb
   have hbp := fastBpReadAtProg_framedTriple hr hinv.bp_inv hb htp_lt
   have hrec := fastFeistelReconProg_framedTriple hr hq_lt hinv.seed_bkt
     (bkt := b) (q_val := (fl.sysL.bpPairAt bp s₀.mem b tp).1)
@@ -1579,15 +1560,7 @@ theorem drainTryScanSlotProg_framedTriple
     simp only [Nat.mul_assoc]
     omega
   refine Memory.FramedTriple.mono ?_ hcost fun _ _ h => h
-  refine Memory.FramedTriple.call_eq (hbp.frame_mono (Set.empty_subset _)) Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq (hrec.frame_mono (Set.empty_subset _)) Set.Subset.rfl ?_
-  rw [hu_rec]
-  refine Memory.FramedTriple.call_eq (hrl5.frame_mono (Set.empty_subset _)) Set.Subset.rfl ?_
-  rw [h5]
-  refine Memory.FramedTriple.call_eq (hrl12.frame_mono (Set.empty_subset _)) Set.Subset.rfl ?_
-  rw [h12]
-  refine Memory.FramedTriple.call_eq (hfp.frame_mono (Set.empty_subset _)) Set.Subset.rfl ?_
-  refine Memory.FramedTriple.call_eq (hlk.frame_mono (Set.empty_subset _)) Set.Subset.rfl ?_
+  repeat' framed_triple_step [hu_rec, h5, h12]
   by_cases hmb_tp : mapBTree b (fpHash fl.c fl.U fl.N θ_fp ⟨fm.bktSalt b, hbs⟩ u) = some tp
   · rw [hmb_tp]
     dsimp only
@@ -1610,91 +1583,28 @@ end DrainTryScanCtx
 
 /-! ## Section 4: Unconditional Non-Vacuity & Execution Witness -/
 
-private theorem nonvac_zero_epoch_inv :
-    ∃ (w : ℕ) (fl : FastEpochLayout)
-      (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (s : Memory.State),
-      fl.Valid w s.frontier ∧ Memory.WellFormed w s ∧ FastLayoutReady w fl s ∧
-      FastEpochInv fl (BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs) 0 θ_bkt θ_fp
-        s.mem (fun _ => none) ∧
-      s.mem (fl.metaBase + 4) = 0 ∧ s.mem (fl.metaBase + 6) = 0 ∧
-      (extractFastMeta fl s.mem).shadowCode 0 = 0 := by
-  obtain ⟨w, fl, s₀, hp, hmb, hup, hwf₀, hr₀, hm0, -⟩ :=
-    FastEpochLayout.exists_ready_wellFormed_witness
-  let m₀ : ℕ → ℕ := fun a =>
-    if a = 64 then fl.N else if a = 76 ∨ a = 96 ∨ a = 98 then 1 else s₀.mem a
-  have hwf_m : Memory.WellFormed w ⟨m₀, s₀.frontier⟩ := ⟨hwf₀.frontier_fits, fun a => by
-    dsimp only [m₀]
-    split_ifs
-    · exact hr₀.1.fits_U.of_le hr₀.1.N_le_U
-    · exact lt_of_lt_of_le (by decide) hr₀.1.two_pow_ge_2048
-    · exact hwf₀.mem_fits a⟩
-  have hz (a : ℕ) (h64 : 64 ≤ a) (h0 : a ≠ 64) (h1 : a ≠ 76) (h2 : a ≠ 96) (h3 : a ≠ 98) :
-      m₀ a = 0 := by
-    dsimp only [m₀]
-    rw [ite_eq_right h0, ite_eq_right (fun h => by rcases h with rfl | rfl | rfl <;> contradiction)]
-    exact hm0 a h64
-  have h100 (a : ℕ) (ha : 100 ≤ a) : m₀ a = 0 :=
-    hz a (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hoff_ge : 36 ≤ offBktHash ∧ 36 ≤ offFpHash fl.c fl.w fl.N ∧
-      36 ≤ offBktMeta fl.c fl.w fl.N ∧ 36 ≤ offSlabDir fl.c fl.w fl.N ∧
-      36 ≤ offTailDir fl.c fl.w fl.N ∧ 36 ≤ offSlabOwner fl.c fl.w fl.N ∧
-      36 ≤ offTailOwner fl.c fl.w fl.N := by wram_omega
-  obtain ⟨hbkt_ge, hfp_ge, hbm36, hsd36, htd36, hso36, hto36⟩ := hoff_ge
-  have hbh : m₀ fl.bktHashBase = 0 :=
-    h100 _ (Nat.le_trans (by decide : 100 ≤ 64 + 36) (hmb ▸ Nat.add_le_add_left hbkt_ge _))
-  have hfh : m₀ fl.fpHashBase = 0 :=
-    h100 _ (Nat.le_trans (by decide : 100 ≤ 64 + 36) (hmb ▸ Nat.add_le_add_left hfp_ge _))
-  have hmp0 : ∀ a ∈ fl.mp.footprint, a ≠ fl.mp.hdrBase + 2 → m₀ a = 0 := fun a ha hne => by
-    simp only [FastEpochLayout.mp, epochBpMetaLayout, hmb] at hne
-    dsimp only [BlockPoolLayout.footprint] at ha
-    rcases ha with ((((h | h) | h) | h) | h) | h
-    all_goals
-      simp only [BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg, BlockPoolLayout.slabOfReg,
-        BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg, BlockPoolLayout.tailOwnerReg,
-        BlockPoolLayout.reg, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap,
-        FastEpochLayout.mp, epochBpMetaLayout, hmb, Set.mem_Ico] at h
-    all_goals exact hz a (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hat (a : ℕ) (h1 : a = 76 ∨ a = 96 ∨ a = 98) (h64 : a ≠ 64) : m₀ a = 1 :=
-    (ite_eq_right h64).trans (ite_eq_left h1)
-  have hinv := FastEpochInv.of_zero hr₀.1
-    (fun k hk => (ite_eq_right (by omega : fl.pBase + k ≠ 64)).trans
-      ((ite_eq_right (by omega)).trans (hr₀.2.1 k hk)))
-    (BitPackedDoubleTabulation.seedRep_extractSeed (hbh ▸ Nat.two_pow_pos _))
-    (BitPackedDoubleTabulation.seedRep_extractSeed (hfh ▸ Nat.two_pow_pos _))
-    (hmb ▸ ite_eq_left rfl)
-    (fun j h1 h2 => hz (fl.metaBase + j) (by omega) (by omega) (by omega) (by omega) (by omega))
-    (hat (fl.metaBase + 10 + 2) (Or.inl (by omega)) (by omega)) hmp0
-    (hat _ (Or.inr (Or.inl (by omega))) (by omega)) (hat _ (Or.inr (Or.inr (by omega))) (by omega))
-    (hz _ (by omega) (by omega) (by omega) (by omega) (by omega))
-    (hz _ (by omega) (by omega) (by omega) (by omega) (by omega))
-    (fun a ha1 _ => h100 a (by omega))
-    (by simpa only [SlotIoLayout.StateInvWithSlack, hup, ↓reduceIte] using Nat.zero_le _)
-  have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _
-  have hsc0 : (extractFastMeta fl m₀).shadowCode 0 = 0 := by
-    simp only [extractFastMeta, hb0, ↓reduceIte, Nat.mul_zero, Nat.zero_add]
-    exact readPacked_eq_zero_of_zero_range (N := 16 * numBucketsWhp fl.N)
-      (hr₀.1.w_eq ▸ hr₀.1.io_valid.hw) (by omega) fun a ha1 _ => h100 a (by omega)
-  exact ⟨w, fl, _, _, ⟨m₀, s₀.frontier⟩, hr₀.1, hwf_m, hinv.ready hr₀.1 rfl, hinv,
-    hz _ (by omega) (by omega) (by omega) (by omega) (by omega),
-    hz _ (by omega) (by omega) (by omega) (by omega) (by omega), hsc0⟩
+private theorem qEpochWhp_half_pos {N : ℕ} : 0 < qEpochWhp N / 2 :=
+  Nat.div_pos ((by decide : 2 ≤ 2 ^ 18).trans (Nat.pow_le_pow_left (two_le_slabScale N) 18))
+    (by decide)
 
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (s₁ : Memory.State),
       DrainTryCheckDpPre w fl.pBase s₁ ∧
       (Memory.spec 0).clientResult s₁ (drainTryCheckDpProg fl.pBase) = 0 ∧
       (Memory.spec 0).clientState s₁ (drainTryCheckDpProg fl.pBase) = s₁ := by
-  obtain ⟨w, fl, θ_bkt, θ_fp, s₀, hv, hwf₀, hr₀, hinv₀, hm4, hm6, hsc0⟩ :=
-    nonvac_zero_epoch_inv
-  have hq_pos : 0 < qEpochWhp fl.N / 2 := by
-    have h18 : 2 ≤ slabScale fl.N ^ 18 :=
-      (by decide : 2 ≤ 2 ^ 18).trans (Nat.pow_le_pow_left (two_le_slabScale fl.N) 18)
-    unfold qEpochWhp
-    omega
+  obtain ⟨w, fl, θ_bkt, θ_fp, s₀, -, hv, hwf₀, _, hinv₀, hm⟩ :=
+    FastEpochInv.exists_zero_wellFormed_witness
+  have hm4 : s₀.mem (fl.metaBase + 4) = 0 := hm _ (by omega) (by omega) (by omega) (by omega)
+  have hm6 : s₀.mem (fl.metaBase + 6) = 0 := hm _ (by omega) (by omega) (by omega) (by omega)
+  have hsc0 : (extractFastMeta fl s₀.mem).shadowCode 0 = 0 := by
+    have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _
+    have hbm_ge : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
+    simp only [extractFastMeta, hb0, ↓reduceIte, Nat.mul_zero, Nat.zero_add]
+    exact readPacked_eq_zero_of_zero_range (N := 16 * numBucketsWhp fl.N)
+      (hv.w_eq ▸ hv.io_valid.hw) (by omega) fun a ha1 _ =>
+        hm a (by omega) (by omega) (by omega) (by omega)
   obtain ⟨_, s₁, -, hs₁, -, -, _, hfr₁, hinv₁, hfm₁⟩ := (startTrySaltProg_inv hwf₀ hv hinv₀
-    (by
-      change s₀.mem (fl.metaBase + 4) < qEpochWhp fl.N / 2
-      rw [hm4]
-      exact hq_pos)
+    (show s₀.mem (fl.metaBase + 4) < qEpochWhp fl.N / 2 from hm4.symm ▸ qEpochWhp_half_pos)
     hm6 (Nat.two_pow_pos _) hsc0).exists_eq
   have hta1 : (extractFastMeta fl s₁.mem).tryAct = 1 := by rw [hfm₁]
   have htp0 : (extractFastMeta fl s₁.mem).tryPos =
@@ -1707,6 +1617,381 @@ private example :
   · exact ⟨w, fl, s₁, ⟨0, fl, _, 0, _, _, fun _ => none, rfl, hfr₁.symm ▸ hv, hinv₁,
       hta1, htp0⟩, hres.trans hc0, hs_t.trans ht_eq⟩
   · cases hsu rfl
+
+private theorem nonvac_one_slot_append :
+    ∃ (w : ℕ) (fl : FastEpochLayout) (bp₁ : BlockPoolState)
+      (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
+      (s₀ s₁ : Memory.State) (u₀ : Fin fl.U) (v₀ : Fin fl.V),
+      let b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
+      let s_abs₁ := Function.update (fun (_ : Fin fl.U) => (none : Option (Fin fl.V))) u₀ (some v₀)
+      fl.Valid w s₁.frontier ∧ Memory.WellFormed w s₁ ∧ FastLayoutReady w fl s₁ ∧
+      FastEpochInv fl (BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs) 0 θ_bkt θ_fp
+        s₀.mem (fun _ => none) ∧
+      fl.sysL.StateInv bp₁ 0 s₁.mem ∧ b₀ < numBucketsWhp fl.N ∧
+      bp₁.bktCount b₀ = 1 ∧ (∀ b' ≠ b₀, bp₁.bktCount b' = 0) ∧
+      PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) bp₁.nSide
+        (fun p => (bp₁.ownerOf p).1) (slotIoPairAt fl.io s₁.mem) s_abs₁ ∧
+      fastKeyAt fl bp₁ θ_bkt s₁.mem b₀ 0 = u₀.val ∧
+      (∀ a, fl.metaBase + 1 ≤ a → a ≠ fl.metaBase + 12 → a ≠ fl.metaBase + 32 →
+        a ≠ fl.metaBase + 34 → s₀.mem a = 0) ∧
+      (∀ a < s₁.frontier,
+        ((fl.metaBase ≤ a ∧ a < fl.metaBase + 10) ∨
+          (fl.metaBase + 32 ≤ a ∧ a < fl.metaBase + offBktMeta fl.c fl.w fl.N) ∨
+          (fl.metaBase + offBTreeMeta fl.c fl.w fl.N ≤ a ∧
+            a < fl.metaBase + offPageDir fl.c fl.w fl.N)) →
+        s₁.mem a = s₀.mem a) ∧
+      (∀ b' < numBucketsWhp fl.N, ∀ slot < 16, 5 ≤ slot →
+        readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₁.mem
+          (16 * b' + slot) = 0) := by
+  obtain ⟨w, fl, θ_bkt, θ_fp, s₀, hup, hv₀, hwf₀, hr₀, hinv₀, hm0⟩ :=
+    FastEpochInv.exists_zero_wellFormed_witness
+  let u₀ : Fin fl.U := ⟨0, (whpThreshold_pos fl.c).trans_le (hv₀.thresh_le.trans hv₀.N_le_U)⟩
+  let v₀ : Fin fl.V := ⟨0, hv₀.V_pos⟩
+  let b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
+  have hb₀ : b₀ < numBucketsWhp fl.N := feistelBucket_lt (bWhp fl.N) _ _
+  have hcap_io : fl.io.AppendCap s₀.mem 0 := by
+    simp only [SlotIoLayout.AppendCap, hup, ↓reduceIte, hv₀.nCap_eq]
+    exact (whpThreshold_pos fl.c).trans_le hv₀.thresh_le
+  set bp₀ := BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs
+  have hbc₀ : ∀ b', bp₀.bktCount b' = 0 := fun _ => by
+    simp only [bp₀, BlockPoolState.bktCount, BlockPoolState.empty, Nat.zero_mul, Nat.add_zero]
+  have hcap_bkt : bp₀.bktCount b₀ < fl.mp.maxSlabs * fl.mp.K := (hbc₀ b₀).symm ▸ Nat.mul_pos
+    (Nat.mul_pos (by decide) (Nat.pow_pos (Nat.zero_lt_two.trans_le (two_le_slabScale fl.N))))
+    hv₀.mp_valid.K_pos
+  obtain ⟨_, s₁, -, -, -, hmod₁, hwf₁, hfr₁, hr₁, hsys₁, hbmo₁, hnew₁, -, -⟩ :=
+    (fastBpAppendProg_framedTriple (args := ⟨fl.pBase, b₀, keyQuotient (bWhp fl.N) u₀.val, 0⟩)
+      hwf₀ hr₀ hinv₀.bp_inv hcap_io rfl hb₀ hcap_bkt
+      ((keyQuotient_lt_two_pow_quotBitsWhp hv₀.N_le_U u₀).trans_le
+        (Nat.pow_le_pow_right (by decide) hv₀.qBits_le)) (Nat.two_pow_pos _)).exists_eq
+  simp only [hup, true_or, ↓reduceIte] at hsys₁
+  set bp₁ := (bp₀.stepAppend b₀).1
+  have hb₀M : b₀ < fl.sysL.mp.M := hb₀
+  obtain ⟨hbal₁, hM', _, _, hns1, hbc1, hbc_ne, -⟩ :=
+    hinv₀.bp_inv.2.1.stepAppend_spec.{0} (hinv₀.bp_inv.1.M_eq ▸ hb₀M) hcap_bkt
+  have hns1' : bp₁.nSide = 1 := hns1.trans (by simp only [bp₀, BlockPoolState.empty])
+  have htp0 : bp₁.toPhys b₀ 0 = 0 := Nat.lt_one_iff.mp (hns1' ▸ hbal₁.core.toPhys_lt
+    (hM' ▸ hinv₀.bp_inv.1.M_eq ▸ hb₀M) (hbc1 ▸ Nat.succ_pos _))
+  have how0 : bp₁.ownerOf 0 = (b₀, 0) := (congrArg bp₁.ownerOf htp0.symm).trans
+    (hbal₁.core.ownerOf_toPhys (hM' ▸ hinv₀.bp_inv.1.M_eq ▸ hb₀M) (hbc1 ▸ Nat.succ_pos _))
+  have hsp0 : slotIoPairAt fl.io s₁.mem 0 = (keyQuotient (bWhp fl.N) u₀.val, 0) := by
+    simpa only [BlockPoolSysLayout.bpPairAt, FastEpochLayout.sysL, hbc₀ b₀, htp0] using hnew₁
+  have hk₀ : fastKeyAt fl bp₁ θ_bkt s₁.mem b₀ 0 = u₀.val := by
+    simpa only [fastKeyAt, BlockPoolSysLayout.bpPairAt, FastEpochLayout.sysL, htp0, hsp0] using
+      feistelReconstruct_feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
+  have hbm_ge : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
+  have hout : ∀ a < s₁.frontier, ((fl.metaBase ≤ a ∧ a < fl.metaBase + 10) ∨
+      (fl.metaBase + 32 ≤ a ∧ a < fl.metaBase + offBktMeta fl.c fl.w fl.N) ∨
+      (fl.metaBase + offBTreeMeta fl.c fl.w fl.N ≤ a ∧
+        a < fl.metaBase + offPageDir fl.c fl.w fl.N)) →
+      s₁.mem a = s₀.mem a := fun a hfr ha => hmod₁.2 a (hfr₁ ▸ hfr) fun hown => by
+    rcases hown with hmp | hio
+    · exact (hv₀.mp_footprint_bounds hmp).elim (fun hlo => by wram_omega) (fun hhi => by omega)
+    · exact hv₀.disj_fast_io a (ha.imp (fun h => ⟨h.1, by omega⟩)
+        (Or.elim · (fun h => ⟨h.1, by wram_omega⟩) (fun h => ⟨by wram_omega, h.2⟩))) hio
+  exact ⟨w, fl, bp₁, θ_bkt, θ_fp, s₀, s₁, u₀, v₀, hfr₁.symm ▸ hv₀, hwf₁, hr₁, hinv₀, hsys₁, hb₀,
+    hbc1.trans (congrArg (· + 1) (hbc₀ b₀)), fun b' hne => (hbc_ne b' hne).trans (hbc₀ b'),
+    hns1' ▸ hinv₀.refines.append_new v₀ rfl (congrArg Prod.fst how0) hsp0
+      (fun _ hp => absurd hp (Nat.not_lt_zero _)) (fun _ hp => absurd hp (Nat.not_lt_zero _)),
+    hk₀, hm0, hout, fun b' hb' sl hsl1 hsl2 => (hbmo₁ b' hb' sl hsl2 hsl1).trans
+      (readPacked_eq_zero_of_zero_range (arrBase := fl.metaBase + offBktMeta fl.c fl.w fl.N)
+        (N := 16 * numBucketsWhp fl.N) (k := globalPtrBits fl.N) (w := fl.w) (idx := 16 * b' + sl)
+        (hv₀.w_eq ▸ hv₀.io_valid.hw) (by omega) fun a ha1 _ =>
+          hm0 a (by omega) (by omega) (by omega) (by omega))⟩
+
+private structure OneSlotBpData where
+  w : ℕ
+  fl : FastEpochLayout
+  bp₁ : BlockPoolState
+  θ_bkt : BktSeed fl.c fl.U fl.N
+  θ_fp : FpSeed fl.c fl.U fl.N
+  s₁ : Memory.State
+  u₀ : Fin fl.U
+  v₀ : Fin fl.V
+  curTr : BufTrie
+  oldTr : BufTrie
+  mapCur : ℕ → Option (ℕ × ℕ)
+  mapOld : ℕ → Option (ℕ × ℕ)
+  hv_wf : fl.Valid w s₁.frontier ∧ Memory.WellFormed w s₁ ∧ FastLayoutReady w fl s₁
+  hsys : fl.sysL.StateInv bp₁ 0 s₁.mem
+  hbkt : feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val < numBucketsWhp fl.N ∧
+    bp₁.bktCount (feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val) = 1 ∧
+    ∀ b' ≠ feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val, bp₁.bktCount b' = 0
+  hsb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U) (cTabWhp fl.c)
+    (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s₁.mem
+  hsf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U) (cTabWhp fl.c)
+    (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s₁.mem
+  href : PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) bp₁.nSide
+    (fun p => (bp₁.ownerOf p).1) (slotIoPairAt fl.io s₁.mem)
+    (Function.update (fun (_ : Fin fl.U) => (none : Option (Fin fl.V))) u₀ (some v₀))
+  hkey : fastKeyAt fl bp₁ θ_bkt s₁.mem
+    (feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val) 0 = u₀.val
+  htr : (fl.trieL.toBufRt 0).MemRep curTr s₁.mem ∧ (fl.trieL.toBufRt 1).MemRep oldTr s₁.mem
+  hvc : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) curTr mapCur
+  hvo : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) oldTr mapOld
+  hcur_bds : curTr.itemAlloc = 0 ∧ curTr.nodeAlloc ≤ 1 + cTabWhp fl.c * curTr.itemAlloc
+  hold_bds : oldTr.itemAlloc ≤ qEpochWhp fl.N ∧ oldTr.nodeAlloc ≤ 1 + cTabWhp fl.c * qEpochWhp fl.N
+  hm_none : (∀ rk, mapCur rk = none) ∧ (∀ rk, mapOld rk = none)
+  hbt_z : ∀ b' < numBucketsWhp fl.N, ∀ r' < 3,
+    (fl.btL.toSliceRef b' r').MemRep fl.btL.nSlice zeroBTreeSlice s₁.mem
+  hN_scal : s₁.mem fl.metaBase = fl.N ∧ ∀ j, 1 ≤ j → j < 10 → s₁.mem (fl.metaBase + j) = 0
+  hl0 : ∀ b' < numBucketsWhp fl.N, ∀ slot < 16, 5 ≤ slot →
+    readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₁.mem
+      (16 * b' + slot) = 0
+
+private theorem nonvac_one_slot_bp : Nonempty OneSlotBpData := by
+  obtain ⟨w, fl, bp₁, θ_bkt, θ_fp, s₀, s₁, u₀, v₀, hv₁, hwf₁, hr₁, hinv₀, hsys₁, hb₀,
+    hbc1, hbc_ne, href₁, hk₀, hm0, hout, hl0⟩ := nonvac_one_slot_append
+  obtain ⟨curTr, oldTr, mapCur, mapOld, _, htiers₀⟩ := hinv₀.tiers
+  have hw_fl : 0 < fl.w := hv₁.w_eq ▸ hv₁.io_valid.hw
+  have hf0 : fl.metaBase + offEpochEnd fl.c fl.w fl.N ≤ s₁.frontier := (Nat.add_le_add_left
+    (offEpochEnd_eq_epochMetaWordsWhp hv₁.thresh_le).le fl.metaBase).trans hv₁.meta_frontier
+  have hcr0 : (extractFastMeta fl s₀.mem).curBufRole = 0 :=
+    hm0 _ (by omega) (by omega) (by omega) (by omega)
+  have hss0 : (extractFastMeta fl s₀.mem).subStep = 0 :=
+    hm0 _ (by omega) (by omega) (by omega) (by omega)
+  have hh0 := htiers₀.old_half
+  simp only [hss0, ite_eq_left qEpochWhp_half_pos] at hh0
+  have htr_mem (r : ℕ) (tr : BufTrie) (hrep : (fl.trieL.toBufRt r).MemRep tr s₀.mem) :
+      (fl.trieL.toBufRt r).MemRep tr s₁.mem :=
+    BufRt.MemRep.congr hw_fl (fun a ha => by
+      simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
+        BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
+        EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
+        Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
+      split_ifs at ha
+      all_goals rcases ha with ((ha | ha) | ha) | ha
+      all_goals
+        first
+        | exact hout _ (by wram_omega) (Or.inr (Or.inr ⟨by wram_omega, by wram_omega⟩))
+        | rcases ha with rfl | rfl <;>
+            exact hout _ (by wram_omega) (Or.inr (Or.inl ⟨by omega, by wram_omega⟩))) hrep
+  have hz (b' : ℕ) : (BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs).bktCount b' = 0 := by
+    simp only [BlockPoolState.bktCount, BlockPoolState.empty, Nat.zero_mul, Nat.add_zero]
+  have hm_cur : ∀ rk, mapCur rk = none := fun rk => match h : mapCur rk with
+    | none => rfl
+    | some p => absurd (hz p.1 ▸ (htiers₀.cur_tier.sound rk p.1 p.2 h).2.1) (Nat.not_lt_zero _)
+  have hm_old : ∀ rk, mapOld rk = none := fun rk => match h : mapOld rk with
+    | none => rfl
+    | some p => absurd (hz p.1 ▸ (hh0.2.2.2.2.2 rk p.1 p.2 h).2.2.1) (Nat.not_lt_zero _)
+  have hbt_z : ∀ b' < numBucketsWhp fl.N, ∀ r' < 3,
+      (fl.btL.toSliceRef b' r').MemRep fl.btL.nSlice zeroBTreeSlice s₁.mem := fun b' hb' r' _ => by
+    refine ⟨Nat.zero_le _, ?_, ?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    all_goals dsimp only [BTreeSliceRef.rdHdr, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
+      epochBTreeLayout, zeroBTreeSlice]
+    · convert hl0 b' hb' (6 + 2 * r') (by omega) (by omega) using 2
+      omega
+    · convert hl0 b' hb' (7 + 2 * r') (by omega) (by omega) using 2
+      omega
+  have hsb₁ := hinv₀.seed_bkt.congr_on hw_fl (fun a _ ha2 => hout a
+    (lt_of_lt_of_le ha2 hv₁.hash_bounds.2.2.2.2.2.2.2.2.2.1)
+    (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩)))
+  have hsf₁ := hinv₀.seed_fp.congr_on hw_fl (fun a _ ha2 => hout a
+    (lt_of_lt_of_le ha2 hv₁.hash_bounds.2.2.2.2.2.2.2.2.2.2)
+    (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩)))
+  exact ⟨⟨w, fl, bp₁, θ_bkt, θ_fp, s₁, u₀, v₀, curTr, oldTr, mapCur, mapOld, ⟨hv₁, hwf₁, hr₁⟩,
+    hsys₁, ⟨hb₀, hbc1, hbc_ne⟩, hsb₁, hsf₁, href₁, hk₀,
+    ⟨htr_mem 0 curTr (hcr0 ▸ htiers₀.cur_tier.mem_rep),
+      htr_mem 1 oldTr (by simpa only [hcr0, Nat.sub_zero] using htiers₀.old_mem_rep)⟩,
+    htiers₀.cur_tier.valid, hh0.1, ⟨Nat.le_zero.mp (hss0 ▸ htiers₀.cur_item_le),
+    htiers₀.cur_node_le⟩, ⟨hh0.2.1, hh0.2.2.1⟩, ⟨hm_cur, hm_old⟩, hbt_z,
+    ⟨(hout fl.metaBase (by wram_omega) (Or.inl ⟨le_rfl, by omega⟩)).trans hinv₀.hdr_N,
+      fun j _ _ => (hout (fl.metaBase + j) (by wram_omega) (Or.inl ⟨by omega, by omega⟩)).trans
+        (hm0 _ (by omega) (by omega) (by omega) (by omega))⟩,
+    hl0⟩⟩
+
+private theorem nonvac_one_slot_lanes (d : OneSlotBpData) {m₂ m₃ : Memory.State} {b₀ : ℕ}
+    (hfm₃ : extractFastMeta d.fl m₃.mem = setBktLaneMeta (extractFastMeta d.fl m₂.mem) b₀ 13 1)
+    (hfm₂ : extractFastMeta d.fl m₂.mem = extractFastMeta d.fl d.s₁.mem) (b' : ℕ)
+    (hb' : b' < numBucketsWhp d.fl.N) :
+    (extractFastMeta d.fl m₃.mem).bktSalt b' = 0 ∧ (extractFastMeta d.fl m₃.mem).curRole b' = 0 ∧
+    (extractFastMeta d.fl m₃.mem).curIns b' = (if b' = b₀ then 1 else 0) ∧
+    (extractFastMeta d.fl m₃.mem).shadowCode b' = 0 := by
+  rw [hfm₃, hfm₂]
+  simp only [setBktLaneMeta, extractFastMeta, show (13 : ℕ) ≠ 5 by decide,
+    show (13 : ℕ) ≠ 12 by decide, ↓reduceIte, hb', d.hl0 b' hb' 5 (by decide) (by decide),
+    d.hl0 b' hb' 12 (by decide) (by decide), d.hl0 b' hb' 15 (by decide) (by decide),
+    true_and, and_true]
+  by_cases hbb : b' = b₀
+  · simp only [hbb, ↓reduceIte, Function.update_self]
+  · simp only [hbb, hb', ↓reduceIte, Function.update_of_ne hbb,
+      d.hl0 b' hb' 13 (by decide) (by decide)]
+
+private theorem nonvac_one_slot_tiers (d : OneSlotBpData) {s₃ : Memory.State} {sl₁ : BTreeSlice}
+    {b₀ : ℕ} (hb₀_eq : b₀ = feistelBucket (bWhp d.fl.N) (bktHash d.fl.c d.fl.U d.fl.N d.θ_bkt)
+      d.u₀.val) (hs_pos : 0 < sMaxWhp d.fl.c d.fl.N)
+    (hkey0 : fastKeyAt d.fl d.bp₁ d.θ_bkt s₃.mem b₀ 0 = d.u₀.val)
+    (htr0 : (d.fl.trieL.toBufRt 0).MemRep d.curTr s₃.mem)
+    (htr1 : (d.fl.trieL.toBufRt 1).MemRep d.oldTr s₃.mem)
+    (hfm_sc : ∀ j, 1 ≤ j → j < 10 → s₃.mem (d.fl.metaBase + j) = 0)
+    (hfm_lanes : ∀ b' < numBucketsWhp d.fl.N,
+      (extractFastMeta d.fl s₃.mem).bktSalt b' = 0 ∧
+      (extractFastMeta d.fl s₃.mem).curRole b' = 0 ∧
+      (extractFastMeta d.fl s₃.mem).curIns b' = (if b' = b₀ then 1 else 0) ∧
+      (extractFastMeta d.fl s₃.mem).shadowCode b' = 0)
+    (hrep_b0 : (d.fl.btL.toSliceRef b₀ 0).MemRep d.fl.btL.nSlice sl₁ s₃.mem)
+    (hv_b0 : ValidWhpSlice d.fl.N 1 sl₁ (Function.update (fun _ => none)
+      (fpHash d.fl.c d.fl.U d.fl.N d.θ_fp ⟨0, hs_pos⟩ d.u₀) (some 0)))
+    (hbt_z : ∀ b' ≠ b₀, b' < numBucketsWhp d.fl.N →
+      (d.fl.btL.toSliceRef b' 0).MemRep d.fl.btL.nSlice zeroBTreeSlice s₃.mem) :
+    FastEpochTiersInv 0 d.fl d.bp₁ d.θ_bkt d.θ_fp s₃.mem
+      (fun b' hb' => (hfm_lanes b' hb').1.symm ▸ hs_pos) := by
+  subst hb₀_eq
+  set b₀ := feistelBucket (bWhp d.fl.N) (bktHash d.fl.c d.fl.U d.fl.N d.θ_bkt) d.u₀.val
+  set fp₀ := fpHash d.fl.c d.fl.U d.fl.N d.θ_fp ⟨0, hs_pos⟩ d.u₀
+  have hcr0 : (extractFastMeta d.fl s₃.mem).curBufRole = 0 := hfm_sc 3 (by decide) (by decide)
+  have hfp_eq : fpHash d.fl.c d.fl.U d.fl.N d.θ_fp
+      ⟨(extractFastMeta d.fl s₃.mem).bktSalt b₀, (hfm_lanes b₀ d.hbkt.1).1.symm ▸ hs_pos⟩ d.u₀ =
+      fp₀ := congrArg (fun x => fpHash d.fl.c d.fl.U d.fl.N d.θ_fp x d.u₀)
+    (Fin.ext (hfm_lanes b₀ d.hbkt.1).1)
+  refine ⟨d.curTr, d.oldTr, d.mapCur, d.mapOld,
+    fun b' => if b' = b₀ then Function.update (fun _ => none) fp₀ (some 0) else fun _ => none,
+    { cur_tier := ⟨hcr0.symm ▸ htr0, d.hvc,
+        fun rk _ _ h => (nomatch h.symm.trans (d.hm_none.1 rk))⟩
+      cur_item_le := d.hcur_bds.1.symm ▸ Nat.zero_le _
+      cur_node_le := d.hcur_bds.2
+      old_mem_rep := by simpa only [hcr0, Nat.sub_zero] using htr1
+      old_half := by
+        simp only [extractFastMeta, hfm_sc 4 (by decide) (by decide),
+          hfm_sc 5 (by decide) (by decide), qEpochWhp_half_pos, ↓reduceIte]
+        exact ⟨d.hvo, d.hold_bds.1, d.hold_bds.2, Nat.zero_le _,
+          fun _ h => absurd h (Nat.not_lt_zero _),
+          fun rk _ _ h => nomatch h.symm.trans (d.hm_none.2 rk)⟩
+      bt_tier := fun b' hb' => by
+        by_cases hbb : b' = b₀
+        · subst hbb
+          refine ⟨⟨sl₁, (hfm_lanes b₀ d.hbkt.1).2.1.symm ▸ hrep_b0, ?_⟩, ?_⟩
+          · simp only [(hfm_lanes b₀ d.hbkt.1).2.2.1, ↓reduceIte]
+            exact hv_b0
+          · intro fp' loc' h
+            rw [ite_eq_left rfl] at h
+            by_cases hfp : fp' = fp₀
+            · subst hfp
+              rw [Function.update_self, Option.some.injEq] at h
+              subst h
+              exact ⟨d.hbkt.2.1 ▸ zero_lt_one, d.u₀, hfp_eq, hkey0,
+                fun _ _ h => (nomatch h.symm.trans (d.hm_none.1 _)),
+                fun _ _ h => (nomatch h.symm.trans (d.hm_none.2 _))⟩
+            · rw [Function.update_of_ne hfp] at h
+              cases h
+        · refine ⟨⟨zeroBTreeSlice, (hfm_lanes b' hb').2.1.symm ▸ hbt_z b' hbb hb', ?_⟩,
+            fun _ _ h => nomatch (congrFun (ite_eq_right hbb) _).symm.trans h⟩
+          simp only [(hfm_lanes b' hb').2.2.1, hbb, ↓reduceIte]
+          exact validWhpSlice_zero _ _ _
+      complete := fun b' hb' loc' hloc' => by
+        by_cases hbb : b' = b₀
+        · subst hbb
+          rcases Nat.lt_one_iff.mp (d.hbkt.2.1 ▸ hloc') with rfl
+          exact ⟨d.u₀, hkey0,
+            Or.inr (Or.inr (by rw [ite_eq_left rfl, hfp_eq, Function.update_self]))⟩
+        · exact absurd (d.hbkt.2.2 b' hbb ▸ hloc') (Nat.not_lt_zero _)
+      shadow := fun b' hb' hnz => absurd (hfm_lanes b' hb').2.2.2 hnz
+      try_le := (show (extractFastMeta d.fl s₃.mem).tryAct = 0 from
+        hfm_sc 6 (by decide) (by decide)).symm ▸ Nat.zero_le _
+      try_inv := fun h1 => (Nat.one_ne_zero (h1.symm.trans (hfm_sc 6 (by decide) (by decide)))).elim
+    }⟩
+
+private theorem nonvac_one_slot_inv :
+    ∃ (w : ℕ) (fl : FastEpochLayout) (bp₁ : BlockPoolState)
+      (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
+      (s₃ : Memory.State) (u₀ : Fin fl.U) (v₀ : Fin fl.V),
+      let b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
+      let s_abs₁ := Function.update (fun (_ : Fin fl.U) => (none : Option (Fin fl.V))) u₀ (some v₀)
+      fl.Valid w s₃.frontier ∧ Memory.WellFormed w s₃ ∧ FastLayoutReady w fl s₃ ∧
+      FastEpochInv fl bp₁ 0 θ_bkt θ_fp s₃.mem s_abs₁ ∧
+      b₀ < numBucketsWhp fl.N ∧ bp₁.bktCount b₀ = 1 ∧
+      s₃.mem (fl.metaBase + 4) = 0 ∧ s₃.mem (fl.metaBase + 6) = 0 ∧
+      (extractFastMeta fl s₃.mem).shadowCode b₀ = 0 := by
+  obtain ⟨d⟩ := nonvac_one_slot_bp
+  set b₀ := feistelBucket (bWhp d.fl.N) (bktHash d.fl.c d.fl.U d.fl.N d.θ_bkt) d.u₀.val
+  have hs_pos := SuccinctWhp.sMaxWhp_pos d.fl.c d.fl.N
+  set fp₀ := fpHash d.fl.c d.fl.U d.fl.N d.θ_fp ⟨0, hs_pos⟩ d.u₀
+  have hN_gt : 1 < d.fl.N :=
+    lt_of_lt_of_le (by decide : 1 < 4) (four_le_of_whpThreshold_le d.hv_wf.1.thresh_le)
+  obtain ⟨_, s₂, -, -, -, hmod₂, hwf₂, hfr₂, hr₂, hrep₂, hv₂, hbt_o₂, hsl₂⟩ :=
+    (fastBTreeInsertProg_framedTriple (args := ⟨d.fl.pBase, b₀, 0, fp₀, 0⟩) d.hv_wf.2.1
+      d.hv_wf.2.2 rfl d.hbkt.1 (Nat.zero_lt_succ 2) (Nat.zero_le _)
+      (d.hbt_z b₀ d.hbkt.1 0 (by decide)) (validWhpSlice_zero _ _ _)
+      (fpHash_lt d.fl.c d.fl.U d.fl.N d.θ_fp ⟨0, hs_pos⟩ d.u₀) (Nat.two_pow_pos _)).exists_eq
+  dsimp only at hrep₂ hv₂ hbt_o₂ hsl₂ hmod₂
+  obtain ⟨_, s₃, -, -, -, hmod₃, hwf₃, hfr₃, hr₃, hsl₃, hbt₃, hfm₃⟩ :=
+    (writeBktLane_step (lane := 13) (val := 1) hr₂ hwf₂ d.hbkt.1 (Or.inr ⟨by decide, by decide⟩)
+      hN_gt.le).exists_eq
+  have hmod := (hmod₂.mono Set.subset_union_left).trans (hmod₃.mono Set.subset_union_right)
+  have hS : ∀ a ∈ (d.fl.btL.toSliceRef b₀ 0).ownedSet d.fl.btL.toPoolBounds ∪ d.fl.mp.bktMetaReg,
+      TrySaltMemBound d.fl a := fun a ha => shadow_owned_mem_tryBound d.hv_wf.1 ha
+  have hsl : BktSlotsPres d.fl 5 d.s₁.mem s₃.mem := fun slot hs hm =>
+    (hsl₃ slot hs (by omega)).trans (hsl₂ slot hs (by omega) (by omega))
+  obtain ⟨hpt₃, hsys₃, hsb₃, hsf₃, href₃, hN₃, hm1₃, htr₃, hkey₃⟩ := shadow_frame_preserves
+    d.hv_wf.1 hS hmod hsl (fun _ hk => d.hv_wf.2.2.2.1 _ hk) d.hsys d.hsb d.hsf d.href
+  have hfm₂ := extractFastMeta_congr_bt (hfr₂.symm ▸ hr₂.1) (by decide) hmod₂ hsl₂
+  have hsc_eq (j : ℕ) (hj1 : 1 ≤ j) (hj2 : j < 10) : s₃.mem (d.fl.metaBase + j) = 0 :=
+    (hmod.2 _ (lt_of_lt_of_le (by omega) (meta_add_le_frontier d.hv_wf.1 (by omega : 10 ≤ 36)).1)
+      fun ha => by rcases shadow_owned_mem_bounds d.hv_wf.1 ha with h | h <;> wram_omega).trans
+      (d.hN_scal.2 j hj1 hj2)
+  have hfm_lanes := nonvac_one_slot_lanes d hfm₃ hfm₂
+  have h4L : 4 ≤ 4 * slabScale d.fl.N ^ 12 := Nat.le_mul_of_pos_right 4
+    (Nat.pow_pos (Nat.zero_lt_two.trans_le (two_le_slabScale d.fl.N)))
+  have hinv_s₃ : FastEpochInv d.fl d.bp₁ 0 d.θ_bkt d.θ_fp s₃.mem
+      (Function.update (fun (_ : Fin d.fl.U) => (none : Option (Fin d.fl.V))) d.u₀ (some d.v₀)) :=
+    { param_table := hpt₃, hdr_N := hN₃.trans d.hN_scal.1
+      mode_zero := hm1₃.trans (d.hN_scal.2 1 (by decide) (by decide))
+      seed_bkt := hsb₃, seed_fp := hsf₃, bp_inv := hsys₃, refines := href₃
+      bkt_le_capMax := fun b' _ => if hbb : b' = b₀
+        then hbb ▸ d.hbkt.2.1 ▸ Nat.le_trans (by decide : 1 ≤ 4) h4L
+        else (d.hbkt.2.2 b' hbb).symm ▸ Nat.zero_le _
+      role_lt := lt_of_eq_of_lt (hsc_eq 3 (by decide) (by decide)) (by decide)
+      subStep_lt := lt_of_eq_of_lt (hsc_eq 4 (by decide) (by decide))
+        (Nat.pow_pos (Nat.zero_lt_two.trans_le (two_le_slabScale d.fl.N)))
+      bkt_meta_bounds := fun b' hb' =>
+        { bktSalt_lt := (hfm_lanes b' hb').1.symm ▸ hs_pos
+          curRole_lt := (hfm_lanes b' hb').2.1.symm ▸ by decide
+          curIns_le := by
+            rw [(hfm_lanes b' hb').2.2.1]
+            split_ifs
+            · exact Nat.le_trans (by decide) (h4L.trans (Nat.mul_le_mul_right _ (by decide)))
+            · exact Nat.zero_le _
+          idle_curIns_lt := fun _ _ => by
+            rw [(hfm_lanes b' hb').2.2.1]
+            split_ifs <;> omega }
+      tiers := nonvac_one_slot_tiers d rfl hs_pos
+        ((hkey₃ b₀ d.hbkt.1 0 (d.hbkt.2.1 ▸ zero_lt_one)).trans d.hkey)
+        (htr₃ 0 d.curTr d.htr.1) (htr₃ 1 d.oldTr d.htr.2) hsc_eq hfm_lanes
+        (hbt₃ b₀ d.hbkt.1 0 (by decide) _ hrep₂) hv₂ (fun b' hne hb' => hbt₃ b' hb' 0 (by decide) _
+          (hbt_o₂ b' hb' 0 (by decide) (Or.inl hne) _ (d.hbt_z b' hb' 0 (by decide)))) }
+  exact ⟨d.w, d.fl, d.bp₁, d.θ_bkt, d.θ_fp, s₃, d.u₀, d.v₀, (hfr₃.trans hfr₂).symm ▸ d.hv_wf.1,
+    hwf₃, hr₃, hinv_s₃, d.hbkt.1, d.hbkt.2.1, hsc_eq 4 (by decide) (by decide),
+    hsc_eq 6 (by decide) (by decide), (hfm_lanes b₀ d.hbkt.1).2.2.2⟩
+
+private example :
+    ∃ (w : ℕ) (fl : FastEpochLayout) (b₀ : ℕ) (s₄ t : Memory.State),
+      DrainTryScanSlotPre w ⟨fl.pBase, b₀, 0⟩ s₄ ∧
+      t = (Memory.spec 0).clientState s₄ (drainTryScanSlotProg ⟨fl.pBase, b₀, 0⟩) ∧
+      (extractFastMeta fl t.mem).tryAct = 1 ∧
+      (extractFastMeta fl t.mem).tryBkt = b₀ ∧
+      (extractFastMeta fl t.mem).tryPos = 1 ∧
+      (extractFastMeta fl t.mem).tryIns ≤ 1 := by
+  obtain ⟨w, fl, bp₁, θ_bkt, θ_fp, s₃, u₀, v₀, hv₃, hwf₃, _, hinv₃, hb₀, hbc1, hm4, hm6, hsc0⟩ :=
+    nonvac_one_slot_inv
+  set b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
+  obtain ⟨_, s₄, -, hs₄, -, -, hwf₄, hfr₄, hinv₄, hfm₄⟩ := (startTrySaltProg_inv hwf₃ hv₃ hinv₃
+    (show s₃.mem (fl.metaBase + 4) < qEpochWhp fl.N / 2 from hm4.symm ▸ qEpochWhp_half_pos)
+    hm6 hb₀ hsc0).exists_eq
+  have hta1 : (extractFastMeta fl s₄.mem).tryAct = 1 := by rw [hfm₄]
+  have htb0 : b₀ = (extractFastMeta fl s₄.mem).tryBkt := by rw [hfm₄]
+  have htp0 : (0 : ℕ) = (extractFastMeta fl s₄.mem).tryPos := by rw [hfm₄]
+  have hlt : (extractFastMeta fl s₄.mem).tryPos <
+      bp₁.bktCount (extractFastMeta fl s₄.mem).tryBkt := htp0 ▸ htb0 ▸ hbc1 ▸ zero_lt_one
+  obtain ⟨_, t, -, hs_t, -, -, -, -, -, -, -, -, -, -, hcase⟩ :=
+    (drainTryScanSlotProg_framedTriple hwf₄ (hfr₄.symm ▸ hv₃) hinv₄ hta1 hlt).exists_eq
+  rcases hcase with ⟨hta', htb', -, htp', hti', -⟩ | ⟨-, -, _, _, -, -, _, u, v, huv, hsu, hsv, -⟩
+  · refine ⟨w, fl, b₀, s₄, t, ⟨0, fl, bp₁, 0, θ_bkt, θ_fp, _, rfl, hfr₄.symm ▸ hv₃, hinv₄,
+      hta1, htb0, htp0, hbc1 ▸ zero_lt_one⟩, hs_t.symm.trans (by rw [← htb0, ← htp0]),
+      hta', htb'.trans htb0.symm, htp'.trans (by rw [← htp0]), Nat.le_trans hti' (by rw [hfm₄])⟩
+  · by_cases hu : u = u₀
+    · rw [Function.update_of_ne (fun hv => huv (hu.trans hv.symm))] at hsv
+      exact (hsv rfl).elim
+    · rw [Function.update_of_ne hu] at hsu
+      exact (hsu rfl).elim
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
