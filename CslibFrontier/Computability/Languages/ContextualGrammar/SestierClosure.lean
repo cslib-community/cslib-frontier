@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Computability.Language
 public import Mathlib.Order.Concept
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
@@ -47,8 +46,9 @@ We also formalize the linguistic categories that Marcus compares with the Sestie
 * `Cslib.Language.galoisConnection_contexts_strings`: strings and contexts are related by a
   Galois connection (with the inclusion order on both sides and the antitone maps written
   through `OrderDual`).
-* `Cslib.Language.sestierClosure_idem`, `Cslib.Language.isClosed_sestierClosure_iff`: the
-  Sestier closure is idempotent, and `X` is a Sestier closure iff `φ(X) = X`.
+* `Cslib.Language.isClosed_sestierClosure_iff`: `X` is a Sestier closure iff `φ(X) = X`. The
+  Sestier closure is extensive, monotone and idempotent by the generic
+  `ClosureOperator.le_closure`, `ClosureOperator.monotone` and `ClosureOperator.idempotent`.
 * `Cslib.Language.kunzeCategory_eq_sestierClosure`: `K(X) = φ(X)`.
 * `Cslib.Language.grammaticalCategory_subset_sestierClosure`: `G(X) ⊆ K(X)`.
 * `Cslib.Language.grammaticalCategory_distributionalClass`: `G(X) = K(X)` when `X` is a
@@ -100,8 +100,9 @@ theorem galoisConnection_contexts_strings (L : Language α) :
   gc_upperPolar_lowerPolar _
 
 /-- The **Sestier closure** `φ(X) = s(L, c(L, X))` as a closure operator on sets of strings: the
-`extentClosure` of the acceptance relation. Its extensivity and monotonicity are the generic
-`ClosureOperator.le_closure` and `ClosureOperator.monotone`. -/
+`extentClosure` of the acceptance relation. Its extensivity, monotonicity and idempotence are the
+generic `ClosureOperator.le_closure`, `ClosureOperator.monotone` and
+`ClosureOperator.idempotent`. -/
 def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
   extentClosure fun x (c : WordContext α) => c.adjoin x ∈ L
 
@@ -114,22 +115,19 @@ theorem mem_sestierClosure_iff {X : Set (List α)} {y : List α} :
     y ∈ sestierClosure L X ↔ contexts L X ⊆ contexts L {y} := by
   simp [sestierClosure_apply, Set.subset_def]
 
-/-- Idempotence of the Sestier closure: `φ(φ(X)) = φ(X)`. -/
-theorem sestierClosure_idem (X : Set (List α)) :
-    sestierClosure L (sestierClosure L X) = sestierClosure L X :=
-  (sestierClosure L).idempotent X
-
 /-- A closed set has the same accepting contexts as its generators: `c(φ(X)) = c(X)`. -/
 theorem contexts_sestierClosure (X : Set (List α)) :
     contexts L (sestierClosure L X) = contexts L X :=
   upperPolar_lowerPolar_upperPolar _ X
 
-/-- `X` is a Sestier closure of some set iff it is closed (`φ(X) = X`) [Marcus1997, p. 222]. -/
+/-- `X` is a Sestier closure of some set iff it is closed (`φ(X) = X`) [Marcus1997, p. 222]. This
+is Mathlib's `ClosureOperator.setOfPred_isClosed_eq_range_closure` with
+`ClosureOperator.isClosed_iff`. -/
 theorem isClosed_sestierClosure_iff {X : Set (List α)} :
-    (∃ U, X = sestierClosure L U) ↔ sestierClosure L X = X := by
-  refine ⟨?_, fun h => ⟨X, h.symm⟩⟩
-  rintro ⟨U, rfl⟩
-  exact sestierClosure_idem U
+    (∃ U, X = sestierClosure L U) ↔ sestierClosure L X = X :=
+  (exists_congr fun _ => eq_comm).trans <|
+    (Set.ext_iff.mp (sestierClosure L).setOfPred_isClosed_eq_range_closure X).symm.trans
+      (sestierClosure L).isClosed_iff
 
 /-! ### Domination, grammatical categories, and Kunze categories -/
 
@@ -213,7 +211,7 @@ theorem exists_eq_grammaticalCategory_iff {X : Set (List α)} :
 theorem grammaticalCategory_sestierClosure (X : Set (List α)) :
     grammaticalCategory L (sestierClosure L X) = sestierClosure L X :=
   Set.Subset.antisymm
-    ((grammaticalCategory_subset_sestierClosure _).trans (sestierClosure_idem X).le)
+    ((grammaticalCategory_subset_sestierClosure _).trans ((sestierClosure L).idempotent X).le)
     (subset_grammaticalCategory _)
 
 /-- **On distributional classes, grammatical and Kunze categories agree** [Marcus1997,

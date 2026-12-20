@@ -25,7 +25,6 @@ register_result "string-context-galois-connection-sestier-closure" where
   ]
   theorems := [
     Cslib.Language.galoisConnection_contexts_strings,
-    Cslib.Language.sestierClosure_idem,
     Cslib.Language.isClosed_sestierClosure_iff
   ]
   corollaries := [
@@ -44,10 +43,11 @@ register_result "string-context-galois-connection-sestier-closure" where
     are Mathlib's upperPolar and lowerPolar for the relation 'c accepts x in L'. Proves that \
     they form a Galois connection (stated through OrderDual on contexts; antitonicity is \
     Mathlib's upperPolar_anti and lowerPolar_anti), and takes the Sestier closure s ∘ c to be \
-    Mathlib's extentClosure, a ClosureOperator. It is extensive and monotone (the generic \
-    ClosureOperator.le_closure and ClosureOperator.monotone) and idempotent, and X is the \
-    Sestier closure of some set iff φ(X) = X. Marcus's extra requirement γ(∅) = ∅ from \
-    Ward's definition is not claimed; it fails in general."
+    Mathlib's extentClosure, a ClosureOperator. It is extensive, monotone and idempotent \
+    (the generic ClosureOperator.le_closure, ClosureOperator.monotone and \
+    ClosureOperator.idempotent), and X is the Sestier closure of some set iff φ(X) = X. \
+    Marcus's extra requirement γ(∅) = ∅ from Ward's definition is not claimed; it fails in \
+    general."
 
 register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
   title := "Kunze categories equal Sestier closures, grammatical categories are contained in \
