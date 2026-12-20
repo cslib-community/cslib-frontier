@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -46,13 +47,14 @@ programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
   program translation.
 * `Cslib.Probability.PolyCodec`: syntactic word-level polynomial-time codec bundle pairing a
   single-channel `OracleCodec` with polynomial-time coders and a reply-truncation schedule.
+* `Cslib.Probability.encStatefulQuery`: framed tuple encoding of a stateful oracle call
+  `(caller, query, state)`.
 
 ## Main results
 
 * `Cslib.OracleCodec.adapt_toWord`, `Cslib.OracleCodec.runWith_functionOracle_toWord`,
-  `Cslib.OracleCodec.run_functionOracle_toWord`, `Cslib.OracleCodec.simulate_functionOracle`:
-  syntactic round-trip, stateful/stateless bisimulation, and `ProbOracleComp.simulate` commutation
-  against `c.functionOracle`.
+  `Cslib.OracleCodec.run_functionOracle_toWord`: syntactic round-trip and stateful/stateless
+  bisimulation against `c.functionOracle`.
 * `Cslib.OracleCodec.isCostBounded_toWord`, `Cslib.OracleCodec.isQueryBounded_toWord`: query-budget
   preservation for `toWord`.
 * `Cslib.OracleCodec.exists_query_enc_length_le`,
@@ -63,8 +65,9 @@ programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
 * `Cslib.Probability.IsOraclePPTOn.queryWord`,
   `Cslib.Probability.IsOraclePPTOn.queryWord_const`,
   `Cslib.Probability.IsOraclePPTOn.functionOracle_state`,
-  `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`: strict `IsOraclePPTOn` certificates for
-  typed-to-word calls and open stateful `functionOracle` substitution.
+  `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`,
+  `Cslib.Probability.IsOraclePPTOn.run_polyCodec_open_of_bounded_growth`: strict `IsOraclePPTOn`
+  certificates for typed-to-word calls and open stateful `functionOracle` substitution.
 -/
 
 public section
@@ -258,27 +261,6 @@ theorem isQueryBounded_toWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → 
 
 end ToWord
 
-/-- Commuting stateless `ProbOracleComp.simulate` through `OracleCodec.functionOracle`. -/
-theorem simulate_functionOracle {Op Q₁ Q₂ Q₃ R₁ S : Type}
-    {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (c : OracleCodec Op Q₁ fun _ => R₁)
-    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
-    (h : (q : Q₁) → StateT S (ProbOracleComp spec₂) R₁) (req : Op × List Bool) (s : S) :
-    ProbOracleComp.simulate sim
-      (c.functionOracle (m := StateT S (ProbOracleComp spec₂)) h req s) =
-      c.functionOracle (m := StateT S (ProbOracleComp spec₃))
-        (fun q st => ProbOracleComp.simulate sim (h q st)) req s := by
-  unfold OracleCodec.functionOracle
-  cases c.decodeQuery req with
-  | none => rfl
-  | some q =>
-    dsimp only
-    let h' : StateT S (ProbOracleComp spec₃) R₁ := fun st => ProbOracleComp.simulate sim (h q st)
-    change ProbOracleComp.simulate sim ((c.encodeReply q <$> h q).run s) =
-      (c.encodeReply q <$> h').run s
-    rw [StateT.run_map, StateT.run_map, ProbOracleComp.simulate_map]
-    rfl
-
 section EncodingBounds
 
 open Turing.MultiTapeTM
@@ -420,6 +402,12 @@ theorem IsOraclePPTOn.queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite O
   IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
     (ComputableInPolyTime.const maxReply) (by realize_ppt)
 
+/-- Framed tuple encoding of a stateful oracle call `(caller, query, state)`. -/
+abbrev encStatefulQuery {Caller Q State : Type} (encCaller : Caller ↪ List Bool)
+    (encQ : Q ↪ List Bool) (encState : State ↪ List Bool) :
+    Caller × Q × State ↪ List Bool :=
+  encProd encCaller (encProd encQ encState)
+
 /-- Lifting a strict oracle-PPT typed stateful handler `typed : Caller → Q → StateT State
 (FunctionOracleComp External) R` through `c.functionOracle` produces a strict oracle-PPT word
 handler on `encHandlerCall`. The explicit `defaultQuery : Q` is used only as the dead fallback of
@@ -436,7 +424,7 @@ theorem IsOraclePPTOn.functionOracle_state
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
-      (encProd input (encProd queryEncoding stateEncoding))
+      (encStatefulQuery input queryEncoding stateEncoding)
       (encProd replyEncoding stateEncoding)
       (fun p => typed p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
@@ -481,7 +469,7 @@ theorem IsOraclePPTOn.run_functionOracle_open
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
-      (encProd input (encProd queryEncoding stateEncoding))
+      (encStatefulQuery input queryEncoding stateEncoding)
       (encProd replyEncoding stateEncoding)
       (fun p => typed p.1 p.2.1 p.2.2))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
@@ -519,5 +507,54 @@ theorem IsOraclePPTOn.run_functionOracle_open
     have hreq : c.encodeQuery q = request := (c.decodeQuery_eq_some_iff request q).mp hd
     rw [← hreq]
     exact hpreserve a q state hinv raw hraw
+
+/-- Open stateful bounded-growth substitution through a `PolyCodec`: certifies running an
+`IsOraclePPTOn` single-channel word program `AWord` against `pcIn.codec.functionOracle
+(typed caller)` from `init`, checking invariant preservation and per-call additive state growth
+only on decoded typed queries `q : Q`. -/
+theorem IsOraclePPTOn.run_polyCodec_open_of_bounded_growth
+    {External Caller Q R α State : Type} [DecidableEq External]
+    {input : Caller ↪ List Bool}
+    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    {encOut : α ↪ List Bool} {encSt : State ↪ List Bool}
+    (pcIn : PolyCodec Q R encQ encR)
+    {AWord : FunctionOracleComp Unit α}
+    (hA : IsOraclePPTOn encUnit encOut fun _ => AWord)
+    {typed : Caller → Q → StateT State (FunctionOracleComp External) R}
+    (htyped : IsOraclePPTOn (encStatefulQuery input encQ encSt) (encProd encR encSt)
+      fun p => typed p.1 p.2.1 p.2.2)
+    (init : State) (inv : Caller → State → Prop) (hinit : ∀ caller, inv caller init)
+    {growth : Caller → List Bool → ℕ}
+    (hgrowth : PolyBounded (fun p : Caller × List Bool => (encProd input encBits p).length)
+      fun p => growth p.1 p.2)
+    (hpreserve : ∀ caller q st, inv caller st →
+      ∀ res ∈ OracleComp.support (typed caller q st),
+        inv caller res.2 ∧
+        (encSt res.2).length ≤ (encSt st).length + growth caller (pcIn.codec.encodeQuery q).2) :
+    IsOraclePPTOn input (encProd encOut encSt) fun caller =>
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (pcIn.codec.functionOracle (typed caller))) AWord).run init := by
+  have hhandler := IsOraclePPTOn.functionOracle_state (Caller := Caller)
+    (input := input) (opEncoding := encUnit) (typed := typed)
+    pcIn.codec pcIn.defaultQuery pcIn.hDecodeQuery pcIn.hEncodeReply htyped
+  refine hA.run_interpret_preprocess_open_of_bounded_growth
+    (input := input) (prepare := fun _ => ()) (initial := fun _ => init)
+    (growth := growth) (.const ()) hhandler (.const init) inv hinit hgrowth ?_
+  intro caller req st hinv res hres
+  unfold OracleCodec.functionOracle at hres
+  cases hd : pcIn.codec.decodeQuery req with
+  | none =>
+    simp only [hd] at hres
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+    exact ⟨hinv, Nat.le_add_right _ _⟩
+  | some q =>
+    simp only [hd] at hres
+    change res ∈ OracleComp.support ((pcIn.codec.encodeReply q <$> typed caller q).run st) at hres
+    rw [StateT.run_map] at hres
+    obtain ⟨raw, hraw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+    have hreq := (pcIn.codec.decodeQuery_eq_some_iff req q).mp hd
+    rw [← hreq]
+    exact hpreserve caller q st hinv raw hraw
 
 end Cslib.Probability

@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA
 public import CslibFrontier.Crypto.Protocols.AEAD.SIV
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -50,8 +51,8 @@ This module isolates the Turing-machine encodings and fixed-parameter strict ora
 ## References
 
 * [P. Rogaway and T. Shrimpton, *A Provable-Security Treatment of the Key-Wrap Problem*,
-  EUROCRYPT 2006][RogawayShrimpton2006], full version (ePrint 2006/221, Aug. 2007), Sections 3–4,
-  7, and Appendix B (Definition 1, Theorem 2, Definition 5, Propositions 8–9): SIV MRAE-CPA and
+  EUROCRYPT 2006][RogawayShrimpton2006], full version (ePrint 2006/221, Aug. 2007), Sections 3–4
+  and 7 (Definition 1, Definition 5): motivates the intermediate SIV MRAE-CPA and single-forgery
   INT-CTXT reductions.
 * [S. Lucas, *ChaCha20-Poly1305-SIV*, C2SP v0.0.1][C2SPChaCha20Poly1305SIV]: motivates generic SIV
   misuse-resistant encryption and ciphertext integrity.
@@ -104,87 +105,7 @@ private enc_structure encMRAECPAState (encN : N ↪ List Bool)
   seenLeft : (encList (encSIVInput encN encD encM)),
   seenRight : (encList (encSIVInput encN encD encM))
 
-/-! ### 2. Shared oracle-PPT helpers -/
-
-private theorem simulate_run_interpret {Q₁ Q₂ Q₃ S α : Type}
-    {spec₁ : OracleSpec Q₁} {spec₂ : OracleSpec Q₂} {spec₃ : OracleSpec Q₃}
-    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
-    (h : (q : Q₁) → StateT S (ProbOracleComp spec₂) (spec₁ q))
-    (program : ProbOracleComp spec₁ α) (s : S) :
-    ProbOracleComp.simulate sim
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) h)
-        program).run s) =
-      (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (fun q st => ProbOracleComp.simulate sim (h q st)))
-        program).run s := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a => rfl
-  | query_bind q next ih =>
-    change ProbOracleComp.simulate sim
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) h)
-        (OracleComp.query q >>= next)).run s) =
-      (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (fun q st => ProbOracleComp.simulate sim (h q st)))
-        (OracleComp.query q >>= next)).run s
-    cases q with
-    | inl m =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        StateT.run_lift, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-      exact congrArg _ (funext fun ⟨r, s'⟩ => ih r s')
-    | inr q =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbOracleComp.simulate_bind]
-      exact congrArg _ (funext fun ⟨r, s'⟩ => ih r s')
-
-private theorem run_functionOracle_bounded_growth
-    {Caller Q R α State : Type} {input : Caller ↪ List Bool}
-    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    {encOut : α ↪ List Bool} {encSt : State ↪ List Bool}
-    (pcIn : PolyCodec Q R encQ encR)
-    {AWord : FunctionOracleComp Unit α}
-    (hA : IsOraclePPTOn encUnit encOut fun _ => AWord)
-    {typed : Caller → Q → StateT State (FunctionOracleComp Unit) R}
-    (htyped : IsOraclePPTOn (encProd input (encProd encQ encSt)) (encProd encR encSt)
-      fun p => typed p.1 p.2.1 p.2.2)
-    (init : State) (growth : Caller → List Bool → ℕ)
-    (hgrowth : PolyBounded (fun p : Caller × List Bool => (encProd input encBits p).length)
-      fun p => growth p.1 p.2)
-    (hpreserve : ∀ caller q st, ∀ res ∈ OracleComp.support (typed caller q st),
-      (encSt res.2).length ≤ (encSt st).length + growth caller (pcIn.codec.encodeQuery q).2) :
-    IsOraclePPTOn input (encProd encOut encSt) fun caller =>
-      (OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (pcIn.codec.functionOracle (typed caller))) AWord).run init := by
-  have hhandler := IsOraclePPTOn.functionOracle_state (Caller := Caller)
-    (input := input) (opEncoding := encUnit) (typed := typed)
-    pcIn.codec pcIn.defaultQuery pcIn.hDecodeQuery pcIn.hEncodeReply htyped
-  refine hA.run_interpret_preprocess_open_of_bounded_growth
-    (input := input) (prepare := fun _ => ()) (initial := fun _ => init)
-    (growth := growth) (.const ()) hhandler (.const init)
-    (fun _ _ => True) (fun _ => trivial) hgrowth ?_
-  intro caller req st _ res hres
-  unfold OracleCodec.functionOracle at hres
-  cases hd : pcIn.codec.decodeQuery req with
-  | none =>
-    simp only [hd] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    exact ⟨trivial, Nat.le_add_right _ _⟩
-  | some q =>
-    simp only [hd] at hres
-    change res ∈ OracleComp.support ((pcIn.codec.encodeReply q <$> typed caller q).run st) at hres
-    rw [StateT.run_map] at hres
-    obtain ⟨raw, hraw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have hreq := (pcIn.codec.decodeQuery_eq_some_iff req q).mp hd
-    rw [← hreq]
-    exact ⟨trivial, hpreserve caller q st raw hraw⟩
+/-! ### 2. Shared polynomial-time state helpers -/
 
 private theorem computableInPolyTime_mraeCPAAdmissible
     {Caller M D N : Type} [DecidableEq N] [DecidableEq D] [DecidableEq M]
@@ -288,14 +209,16 @@ theorem isOraclePPTOn_sivCPAToIV [DecidableEq N] [DecidableEq D] [DecidableEq M]
     pcOut valid validNonce hValid hValidNonce
   obtain ⟨cq, dq, hqLen⟩ := pcIn.exists_query_enc_length_le
   let growth (_ : Unit) (w : List Bool) : ℕ := 32 * (cq * (w.length + 1) ^ dq) + 32
-  have hRun := run_functionOracle_bounded_growth (input := encUnit) pcIn hA
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encUnit) pcIn
     (typed := fun _ q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (sivCPAToIVHandler valid validNonce q st))
-    hTyped (⟨true, [], []⟩ : MRAECPAState N D M) growth
+    hTyped (⟨true, [], []⟩ : MRAECPAState N D M) (fun _ _ => True) (fun _ => trivial)
+    (growth := growth)
     (by
       dsimp only [growth]
       growth_poly)
-    fun _ q st res hres => by
+    fun _ q st _ res hres => by
+      refine ⟨trivial, ?_⟩
       dsimp only [sivCPAToIVHandler] at hres
       split_ifs at hres
       · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_pure,
@@ -311,10 +234,13 @@ theorem isOraclePPTOn_sivCPAToIV [DecidableEq N] [DecidableEq D] [DecidableEq M]
         enc_len [encMRAECPAState_apply, growth]
   refine (hRun.map (f := fun p => p.2.ok && p.1) (by realize_ppt)).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (sivCPAToIVHandler valid validNonce) (pcIn.codec.adapt AWord) ⟨true, [], []⟩
+  dsimp only [ProbOracleComp.simulateState] at hsim
   simp only [sivCPAToIV, OracleCodec.toWord, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_pure, simulate_run_interpret, OracleCodec.interpret_adapt,
-    map_eq_bind_pure_comp, Function.comp_def]
-  simp_rw [OracleCodec.simulate_functionOracle]
+    ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, Function.comp_def]
+  rw [hsim, OracleCodec.interpret_adapt]
 
 private theorem isOraclePPTOn_sivCPAToPRFHandler [DecidableEq N] [DecidableEq D] [DecidableEq M]
     {encK₂ : K₂ ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
@@ -368,14 +294,16 @@ theorem isOraclePPTOn_sivCPAToPRF [DecidableEq N] [DecidableEq D] [DecidableEq M
     hEnc hValid hValidNonce
   obtain ⟨cq, dq, hqLen⟩ := pcIn.exists_query_enc_length_le
   let growth (_ : K₂) (w : List Bool) : ℕ := 32 * (cq * (w.length + 1) ^ dq) + 32
-  have hRun := run_functionOracle_bounded_growth (input := encK₂) pcIn hA
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encK₂) pcIn
     (typed := fun k₂ q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (sivCPAToPRFHandler enc valid validNonce k₂ b q st))
-    hTyped (⟨true, [], []⟩ : MRAECPAState N D M) growth
+    hTyped (⟨true, [], []⟩ : MRAECPAState N D M) (fun _ _ => True) (fun _ => trivial)
+    (growth := growth)
     (by
       dsimp only [growth]
       growth_poly)
-    fun k₂ q st res hres => by
+    fun k₂ q st _ res hres => by
+      refine ⟨trivial, ?_⟩
       dsimp only [sivCPAToPRFHandler] at hres
       split_ifs at hres
       · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_pure,
@@ -393,9 +321,14 @@ theorem isOraclePPTOn_sivCPAToPRF [DecidableEq N] [DecidableEq D] [DecidableEq M
   refine ((hSampleK₂.isOraclePPTOn (Operation := Unit)).bind hCont).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
   simp only [sivCPAToPRF, OracleCodec.toWord, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure, simulate_run_interpret,
-    OracleCodec.interpret_adapt, map_eq_bind_pure_comp, Function.comp_def]
-  simp_rw [OracleCodec.simulate_functionOracle]
+    ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure, map_eq_bind_pure_comp,
+    Function.comp_def]
+  refine congrArg (ProbOracleComp.sample _ >>= ·) (funext fun k₂ => ?_)
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (sivCPAToPRFHandler enc valid validNonce k₂ b) (pcIn.codec.adapt AWord) ⟨true, [], []⟩
+  dsimp only [ProbOracleComp.simulateState] at hsim
+  rw [hsim, OracleCodec.interpret_adapt]
 
 private theorem isOraclePPTOn_sivIntCtxtToPRFHandler
     {encK₂ : K₂ ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
@@ -509,14 +442,16 @@ theorem isOraclePPTOn_sivIntCtxtToPRF
   let growth (k₂ : K₂) (w : List Bool) : ℕ :=
     2 * (4 * qB w + 4 * (ct * (5 * qB w + 8) ^ dt) +
       2 * (ce * (2 * (encK₂ k₂).length + 2 * (ct * (5 * qB w + 8) ^ dt) + qB w + 4) ^ de) + 12) + 2
-  have hRun := run_functionOracle_bounded_growth (input := encK₂) pcIn hA
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encK₂) pcIn
     (typed := fun k₂ q log => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (sivIntCtxtToPRFHandler enc validMsg validNonce k₂ q log))
-    hTyped ([] : List (NonceCipher.Forgery (T × C') D N)) growth
+    hTyped ([] : List (NonceCipher.Forgery (T × C') D N)) (fun _ _ => True) (fun _ => trivial)
+    (growth := growth)
     (by
       dsimp only [growth, qB]
       growth_poly)
-    fun k₂ q log res hres => by
+    fun k₂ q log _ res hres => by
+      refine ⟨trivial, ?_⟩
       dsimp only [sivIntCtxtToPRFHandler] at hres
       split_ifs at hres
       · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_pure,
@@ -532,11 +467,14 @@ theorem isOraclePPTOn_sivIntCtxtToPRF
   refine ((hSampleK₂.isOraclePPTOn (Operation := Unit)).bind hCont).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
   simp only [sivIntCtxtToPRF, sivIntCtxtFinishWord, OracleCodec.toWord,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, simulate_run_interpret,
-    OracleCodec.interpret_adapt]
-  simp_rw [OracleCodec.simulate_functionOracle]
-  refine congrArg (Bind.bind _) (funext fun k₂ =>
-    congrArg (Bind.bind _) (funext fun ⟨f, log⟩ => ?_))
+    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+  refine congrArg (Bind.bind _) (funext fun k₂ => ?_)
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (sivIntCtxtToPRFHandler enc validMsg validNonce k₂) (pcIn.codec.adapt AWord) []
+  dsimp only [ProbOracleComp.simulateState] at hsim
+  rw [hsim, OracleCodec.interpret_adapt]
+  refine congrArg (Bind.bind _) (funext fun ⟨f, log⟩ => ?_)
   split_ifs
   · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
       ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, Function.comp_def]
@@ -545,43 +483,5 @@ theorem isOraclePPTOn_sivIntCtxtToPRF
 end ReductionCertificates
 
 end ReductionEncodings
-
-/-! ### Non-vacuity witness for `PolyCodec` -/
-
-/-- Concrete inhabited witness showing `PolyCodec` is non-vacuous on a 1-bit `Bool` channel. -/
-private example :
-    Nonempty (PolyCodec Bool Bool encBool encBool) := by
-  let codec : OracleCodec Unit Bool (fun _ => Bool) :=
-    { encodeQuery := fun b => ((), [b])
-      decodeQuery := fun r => match r.2 with | [b] => some b | _ => none
-      decodeQuery_eq_some_iff := by
-        rintro ⟨⟨⟩, w⟩ b
-        cases w with
-        | nil => simp
-        | cons a tl =>
-          cases tl with
-          | nil => simp [eq_comm]
-          | cons _ _ => simp
-      encodeReply := fun _ => encBool }
-  refine ⟨⟨codec, ?_, ?_, ?_, fun _ => 1, fun _ w => w.headD false, ?_, ?_, false⟩⟩
-  · change ComputableInPolyTime
-      (fun r : Unit × List Bool => match r.2 with | [b] => some b | _ => none)
-      (encProd encUnit encBits) (encSilentOption encBool)
-    have heq : (fun r : Unit × List Bool => match r.2 with | [b] => some b | _ => none) =
-        fun r => if r.2.length = 1 then some (r.2.headD false) else none := by
-      funext ⟨_, w⟩
-      cases w with
-      | nil => rfl
-      | cons a tl => cases tl <;> rfl
-    rw [heq]
-    realize_ppt
-  · change ComputableInPolyTime (fun b : Bool => ((), [b]))
-      encBool (encProd encUnit encBits)
-    realize_ppt
-  · change ComputableInPolyTime (fun p : Bool × Bool => [p.2])
-      (encProd encBool encBool) encBits
-    realize_ppt
-  · realize_ppt
-  · realize_ppt
 
 end Cslib.Crypto.Protocols.AEAD.SIV
