@@ -112,7 +112,9 @@ theorem le_minimum_iff {L : Submodule ℤ E} (hL : L ≠ ⊥) {r : ℝ} :
 
 variable [ProperSpace E]
 
-private theorem finite_mem_and_norm_le (L : Submodule ℤ E) [DiscreteTopology L] (r : ℝ) :
+/-- A discrete `ℤ`-submodule in a proper space has only finitely many vectors of norm at most
+`r`. -/
+theorem finite_mem_and_norm_le (L : Submodule ℤ E) [DiscreteTopology L] (r : ℝ) :
     {v : E | v ∈ L ∧ ‖v‖ ≤ r}.Finite :=
   (finite_isBounded_inter_isClosed DiscreteTopology.isDiscrete
     (isBounded_closedBall (x := (0 : E)) (r := r))
@@ -182,7 +184,7 @@ private theorem exists_radius_finrank (L : Submodule ℤ E) [DiscreteTopology L]
     (k : ℕ) (hk : k ≤ finrank ℝ E) :
     ∃ r, 0 ≤ r ∧ k ≤ finrank ℝ (Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r}) := by
   let b := (Free.chooseBasis ℤ L).ofZLatticeBasis ℝ L
-  refine ⟨∑ i, ‖b i‖, Finset.sum_nonneg fun i _ => norm_nonneg _, ?_⟩
+  refine ⟨∑ i, ‖b i‖, Finset.sum_nonneg fun _ _ => norm_nonneg _, ?_⟩
   have htop : Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ ∑ i, ‖b i‖} = ⊤ :=
     eq_top_iff.2 (b.span_eq.symm.le.trans (Submodule.span_mono <| by
       rintro _ ⟨i, rfl⟩
@@ -295,7 +297,7 @@ theorem successiveMinimum_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace �
       · rintro ⟨u, ⟨hu, hnorm⟩, rfl⟩
         refine ⟨⟨u, hu, rfl⟩, ?_⟩
         rw [norm_smul, Real.norm_eq_abs]
-        exact mul_le_mul_of_nonneg_left hnorm habs.le
+        gcongr
     rw [himg]
     change finrank ℝ (Submodule.span ℝ (φ.toLinearMap '' {v : E | v ∈ L ∧ ‖v‖ ≤ r})) = _
     rw [← Submodule.map_span]
@@ -378,9 +380,7 @@ theorem exists_ne_zero_mem_norm_le_sqrt_mul_covolume_rpow {ι : Type*} [Fintype 
   rw [covolume_comap L volume volume (PiLp.volume_preserving_toLp ι)] at hur
   refine ⟨e u, hu, by simpa [e] using hu0, ?_⟩
   calc ‖e u‖ = Real.sqrt (∑ i, ‖u i‖ ^ 2) := by simp [e, EuclideanSpace.norm_eq]
-    _ ≤ Real.sqrt (∑ _i : ι, ‖u‖ ^ 2) :=
-        Real.sqrt_le_sqrt (Finset.sum_le_sum fun i _ =>
-          pow_le_pow_left₀ (norm_nonneg _) (norm_le_pi_norm u i) 2)
+    _ ≤ Real.sqrt (∑ _i : ι, ‖u‖ ^ 2) := by gcongr with i; exact norm_le_pi_norm u i
     _ = Real.sqrt (Fintype.card ι) * ‖u‖ := by
         simp [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_sq (norm_nonneg _)]
     _ ≤ _ := by gcongr
