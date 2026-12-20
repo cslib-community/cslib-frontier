@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BoundedBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.SeparationWitnesses
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ChienSearch
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureDecoding
@@ -33,6 +35,10 @@ dependencies.
 * `BerlekampMassey`: `LFSRConfig`, `berlekampMasseyLFSR`, `massey_length_lower_bound`,
   `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, `berlekampMasseyLFSR_unique_iff`,
   and `seqHankelMatrix_rank_eq_bmLen`.
+* `BoundedBerlekampMassey`: `boundedBerlekampMassey_eq` identifies the fixed-width result and
+  `boundedBerlekampMassey_eq_none_iff` characterizes when no register fits.
+* `ChienSearch`: `chienSearch_ofFn_coeff` and `boundedBerlekampMassey_chienSearch` recover
+  the selected roots and locate errors from a syndrome prefix.
 * `CyclicCodes`: `wordToPolyF`, `polyToWordF`, `cyclicCodeOfGen`, `cyclicDualSubmodule`,
   `monicReciprocalPoly`, `IsCyclicGenIdempotent`,
   `isCyclicSubmodule_iff_existsUnique_monic_gen`, `finrank_cyclicCodeOfGen`,

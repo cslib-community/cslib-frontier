@@ -378,7 +378,7 @@ private theorem InitDfsTabValid.two_meta_le_w {P : TreeSchedule} {lo : LayoutOff
   · exact hv.h2_meta_w hjd
   · have hcb : cumBranchFrom P 3 j ≠ 0 := Nat.ne_of_gt (Nat.sub_pos_of_lt
       (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (P.branchBits_pos 3 (by omega)))
-        (cumBranchBits_mono P (by omega : 4 ≤ j))))
+        (P.cumBranchBits_mono (by omega : 4 ≤ j))))
     have hst := (Nat.mul_le_mul_right (sub3NodeBits P lo.leafSubBits j)
       ((numNodes_div_eq_two_pow_cumBranchFrom P hj3).symm ▸ Nat.le_self_pow hcb 2)).trans
       ((Nat.le_add_left _ _).trans (sub3RelOff_add_level_le_total P lo.leafSubBits hj3 hjd.le))
@@ -570,7 +570,7 @@ private theorem dfsLevelStep_active_branch {P : TreeSchedule} {lo : LayoutOffset
         dsimp only
         rw [(readLevelDesc_state_and_cost _ s).2.2, hv_s.hvalid3.w_eq,
           hv_s.hvalid3.hdesc_rep (3 + k) hj_le]
-        exact ⟨by omega, hv_s.hvalid3.w_eq ▸ hld_pre, hv_s.he_cb3 ▸ cumBranchBits_mono P hj_ge,
+        exact ⟨by omega, hv_s.hvalid3.w_eq ▸ hld_pre, hv_s.he_cb3 ▸ P.cumBranchBits_mono hj_ge,
           hcb_eq.symm ▸ hdj_id.symm ▸ (Nat.le_add_right _ _).trans_lt (htele.symm ▸ hid3_w),
           hcb_eq.symm ▸ hdj_id.symm ▸ hpack_lt.trans (Nat.pow_lt_pow_right Nat.one_lt_two hid3_w),
           hin, hlf⟩⟩, ?_⟩
