@@ -138,7 +138,7 @@ STEP = re.compile(r"\b(?:step|helper)\b", re.I)
 THEOREM = re.compile(r"\btheorem\b", re.I)
 SENTENCE_END = re.compile(r"[.!?][*_)\"']*(?:\s|$)")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
-BIB_KEY = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,", re.M)
+BIB_KEY = bib_loader.BIB_KEY_RE
 
 
 @dataclass(frozen=True)

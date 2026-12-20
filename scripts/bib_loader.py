@@ -64,7 +64,7 @@ def discover_bib_files(
         elif shard_dir.is_dir():
             for child in sorted(shard_dir.iterdir(), key=lambda p: p.name):
                 if child.is_symlink():
-                    if child.suffix == ".bib" or child.is_dir():
+                    if child.name.endswith(".bib") or child.is_dir():
                         errors.append(
                             f"{_rel_path(child, root)}: bibliography shard must not be a symlink"
                         )
@@ -75,6 +75,11 @@ def discover_bib_files(
                             f"{_rel_path(nested[0], root)}: nested bibliography shards are not "
                             "supported; place shards directly under `bib/*.bib`"
                         )
+                elif child.name.startswith(".") and child.name.endswith(".bib"):
+                    errors.append(
+                        f"{_rel_path(child, root)}: hidden bibliography shard is not supported; "
+                        "use a visible `bib/<name>.bib` filename"
+                    )
                 elif child.suffix == ".bib" and child.is_file():
                     resolved = child.resolve()
                     if resolved not in seen:
@@ -157,7 +162,7 @@ def iter_raw_entries_text(text: str, rel: str = "references.bib") -> list[RawBib
         line_no += text.count("\n", prev_pos, m.start())
         prev_pos = m.start()
         end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else n
-        depth, i, in_quote, escaped = 1, text.find("{", m.start()) + 1, False, False
+        depth, i, in_quote, escaped = 1, m.end(), False, False
         while i < end_pos and depth > 0:
             ch = text[i]
             if in_quote:
@@ -212,10 +217,15 @@ def _key_entries(text: str) -> list[tuple[str, str, int]]:
     return entries
 
 
-def load_bibliography_keys(root: Path = ROOT) -> frozenset[str]:
+def load_bibliography_keys(
+    root: Path = ROOT, bib_path: Path | None = None, bib_dir: Path | None = None
+) -> frozenset[str]:
     """Return all citation keys defined in `references.bib` and `bib/*.bib` shards."""
+    files, _ = discover_bib_files(
+        root=root, bib_path=bib_path, bib_dir=bib_dir, check_nested=False
+    )
     return frozenset(
-        m.group(1) for _, p in iter_bib_files(root)
+        m.group(1) for p in files if p.is_file()
         for m in BIB_KEY_RE.finditer(p.read_text(encoding="utf-8"))
     )
 
@@ -258,6 +268,8 @@ def check_bibliography_files(root: Path = ROOT) -> list[str]:
     seen_global: dict[str, tuple[str, str, int]] = {}
     for path in files:
         if not path.is_file():
+            if not errors:
+                errors.append(f"{_rel_path(path, root)}: bibliography file not found")
             continue
         rel = _rel_path(path, root)
         text = path.read_text(encoding="utf-8")

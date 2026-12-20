@@ -1157,11 +1157,7 @@ def main(
     if args.lines_only:
         errors = check_line_counts(targets, root=root, max_lines=args.max_lines) if targets else []
     else:
-        bib_keys = (
-            bib_loader.load_bibliography_keys(root)
-            if targets or full_selection or args.check_metadata
-            else frozenset()
-        )
+        bib_keys = bib_loader.load_bibliography_keys(root) if targets else frozenset()
         heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
         rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
         errors = check_paths(

@@ -1476,6 +1476,23 @@ class AgentsSizeTests(unittest.TestCase):
             (root / "bib" / "sub" / "nested.bib").unlink()
             (root / "bib" / "link.bib").symlink_to(root / "references.bib")
             self.assertTrue(any("must not be a symlink" in e for e in bib_loader.check_bibliography_files(root)))
+            (root / "bib" / "link.bib").unlink()
+            # Hidden dotfiles under bib/ are rejected and never loaded (matching select_checks.is_bib_path).
+            for dot in (".hidden.bib", "..bib"):
+                dot_path = root / "bib" / dot
+                dot_path.write_text("@book{Hidden2026,\n  title = {H}\n}\n")
+                self.assertNotIn("Hidden2026", bib_loader.load_bibliography_keys(root))
+                self.assertTrue(any("hidden bibliography shard" in e for e in bib_loader.check_bibliography_files(root)))
+                dot_path.unlink()
+            # Missing bibliography fails closed (no silent pass on empty repo).
+            with tempfile.TemporaryDirectory() as empty_tmp:
+                empty_root = pathlib.Path(empty_tmp)
+                errs = bib_loader.check_bibliography_files(empty_root)
+                self.assertTrue(any("bibliography file not found" in e for e in errs), errs)
+            # Malformed key containing `}` still preserves fields via `m.end()` scan start.
+            parsed = bib_loader.iter_raw_entries_text("@misc{Bad}Key,\n  title = {T}\n}\n")
+            self.assertEqual(len(parsed), 1)
+            self.assertEqual(bib_loader.parse_bib_fields(parsed[0].body), {"title": "T"})
 
 
 if __name__ == "__main__":
