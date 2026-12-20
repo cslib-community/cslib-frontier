@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding
+meta import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureDecoding
+meta import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -24,6 +26,7 @@ Strict `module` client tests verifying:
   `massey_length_lower_bound`, `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, both
   directions of `berlekampMasseyLFSR_unique_iff`, and `seqHankelMatrix_rank_eq_bmLen`;
 * fixed-width synthesis at capacity, with spare space, on overflow and at zero capacity;
+* a selection with a repeated error location and an omitted error over `ZMod 7`;
 * the coefficient order and zero padding of the length-three generator matrix over ℕ;
 * public `polyToWordF_wordToPolyF` / `wordToPolyF_polyToWordF` round-trip identities, Prange's
   cyclic `[7, 4, 3]_2` Hamming code, reciprocal `[7, 3, 4]_2` simplex dual, separable generating
@@ -40,6 +43,7 @@ Strict `module` client tests verifying:
 * direct recovery with a zero locator and an already correct erasure;
 * a `2`-error instance of `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` for the length-`6` code of
   multiples of the polynomial of `cwF7` over `ZMod 7`;
+* executable mixed recovery at the bound, with a spare check and with only erasures;
 * recovery of `cwF7` after shortening and puncturing, with an error and an erasure.
 -/
 
@@ -698,6 +702,19 @@ theorem bmForneyDecode_zmod7_direct_eval :
       (∀ i : Fin 6, bmForneyDecode locF7 1 0 cwF7 i = cwF7 i) := by
   decide +kernel
 
+-- Position four is searched three times. Position zero still counts toward the weight.
+example :
+    let syn := fun j => ∑ i, (cwF7 + errF7) i * locF7 i ^ (1 + j)
+    (boundedBerlekampMassey 2 syn 4).map
+      (fun r => (r.len, chienSearch (fun i : Fin 5 => (locF7 (![4, 2, 4, 1, 4] i))⁻¹) r.conn)) =
+      some (2, {0, 2, 4}) := by
+  dsimp only
+  rw [boundedBerlekampMassey_chienSearch (loc := locF7) (b := 1) (c := cwF7)
+    (by decide +kernel) (by decide +kernel) ![4, 2, 4, 1, 4]
+    zmod7_two_error_decode_witness.1
+    (by decide +kernel) (fun _ _ => rfl)]
+  decide +kernel
+
 /-- Direct kernel evaluation of `bmForneyDecode` over `ZMod 2`. -/
 public theorem bmForneyDecode_zmod2_direct_eval :
     bmForneyDecode (![1] : Fin 1 → ZMod 2) 1 1 (![1] : Fin 1 → ZMod 2) ⟨0, by decide⟩ = 0 ∧
@@ -746,6 +763,19 @@ theorem zmod7_erasure_decode_witness :
     erasureBMDecode locF7 1 4 {0, 1} (cwF7 + errF7) = cwF7 :=
   erasureBMDecode_eq (by decide) (by decide)
     (fun j hj => zmod7_two_error_decode_witness.1 ⟨j, hj⟩) (by decide)
+
+-- Compute with the compiled decoder. At index 1 the erased symbol is already correct.
+run_cmd do
+  let w := cwF7 + errF7
+  let c := Vector.ofFn cwF7
+  unless mixedCandidate locF7 1 4 {0, 1} w = c do
+    throwError "recovery failed at the mixed bound"
+  unless mixedCandidate locF7 1 4 {0} w = c do
+    throwError "recovery failed with one spare check"
+  unless mixedCandidate locF7 1 2 {0, 4} w = c do
+    throwError "recovery failed with only erased errors and no spare checks"
+  unless mixedCandidate locF7 1 1 {0, 4} w = Vector.ofFn w do
+    throwError "excess erasures should leave the input unchanged"
 
 open Cslib.Code Finset in
 /-- Puncture index 5 and shorten at the zero at index 3. The transmitted word is
