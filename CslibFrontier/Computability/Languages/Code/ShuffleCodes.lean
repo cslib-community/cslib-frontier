@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
+public import Mathlib.Order.Antichain
 
 /-!
 # Shuffle codes of index `n`
@@ -21,43 +22,44 @@ of *shuffle codes of index `n`*. A language is an `iₙ`-, `oₙ`-, `pₙ`- or `
 * `pₙ`: `u = u₁ ⋯ uₙ`, `v = u₁ v₁ ⋯ uₙ vₙ`;
 * `sₙ`: `u = u₁ ⋯ uₙ`, `v = v₁ u₁ ⋯ vₙ uₙ`.
 
-Here each insertion is encoded by the list of pairs it interleaves (`weave`). The languages here
-may contain the empty word, following the repository's convention for `IsPrefixFree` and the
-other freeness predicates.
+Here each insertion is encoded by the list of pairs it interleaves (`weave`), and a language is
+an `iₙ`-code iff it is an antichain (Mathlib's `IsAntichain`) for the relation `IShuffle n`, and
+similarly for the other classes. The languages here may contain the empty word, following the
+repository's convention for `IsPrefixFree` and the other freeness predicates.
 
 ## Main definitions
 
 * `Cslib.Language.weave`: interleaving of a list of word pairs.
 * `Cslib.Language.PShuffle`, `Cslib.Language.SShuffle`, `Cslib.Language.IShuffle`,
-  `Cslib.Language.OShuffle`: the `pₙ`-, `sₙ`-, `iₙ`- and `oₙ`-insertion relations of index `n`.
-* `Cslib.Language.IsShuffleFree`: freeness of a language for an insertion relation.
+  `Cslib.Language.OShuffle`: the `pₙ`-, `sₙ`-, `iₙ`- and `oₙ`-insertion relations of index `n`;
+  the `pₙ`-codes are the languages `L` with `IsAntichain (PShuffle n) L`, and so on.
 
 ## Main results
 
-* `Cslib.Language.isShuffleFree_pShuffle_one_iff`,
-  `Cslib.Language.isShuffleFree_sShuffle_one_iff`,
-  `Cslib.Language.isShuffleFree_iShuffle_one_iff`,
-  `Cslib.Language.isShuffleFree_oShuffle_one_iff`: the index-`1` classes are the prefix, suffix,
+* `Cslib.Language.isAntichain_pShuffle_one_iff`,
+  `Cslib.Language.isAntichain_sShuffle_one_iff`,
+  `Cslib.Language.isAntichain_iShuffle_one_iff`,
+  `Cslib.Language.isAntichain_oShuffle_one_iff`: the index-`1` classes are the prefix, suffix,
   infix and outfix codes.
-* `Cslib.Language.IsShuffleFree.pShuffle_of_iShuffle`,
-  `Cslib.Language.IsShuffleFree.sShuffle_of_iShuffle`,
-  `Cslib.Language.IsShuffleFree.pShuffle_of_oShuffle`,
-  `Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle`,
-  `Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ`,
-  `Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ`,
-  `Cslib.Language.IsShuffleFree.iShuffle_of_pShuffle_succ`,
-  `Cslib.Language.IsShuffleFree.iShuffle_of_sShuffle_succ`,
-  `Cslib.Language.IsShuffleFree.oShuffle_of_pShuffle_succ`,
-  `Cslib.Language.IsShuffleFree.oShuffle_of_sShuffle_succ`: the non-strict inclusions of
+* `Cslib.Language.isAntichain_pShuffle_of_iShuffle`,
+  `Cslib.Language.isAntichain_sShuffle_of_iShuffle`,
+  `Cslib.Language.isAntichain_pShuffle_of_oShuffle`,
+  `Cslib.Language.isAntichain_sShuffle_of_oShuffle`,
+  `Cslib.Language.isAntichain_iShuffle_of_oShuffle_succ`,
+  `Cslib.Language.isAntichain_oShuffle_of_iShuffle_succ`,
+  `Cslib.Language.isAntichain_iShuffle_of_pShuffle_succ`,
+  `Cslib.Language.isAntichain_iShuffle_of_sShuffle_succ`,
+  `Cslib.Language.isAntichain_oShuffle_of_pShuffle_succ`,
+  `Cslib.Language.isAntichain_oShuffle_of_sShuffle_succ`: the non-strict inclusions of
   Fig. 6.1, i.e. the full diagram up to properness (together with monotonicity in `n` via
   `*_of_succ`): `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ` and `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`.
-* `Cslib.Language.IsShuffleFree.isOutfixFree_of_pShuffle`,
-  `Cslib.Language.IsShuffleFree.isOutfixFree_of_sShuffle`,
-  `Cslib.Language.IsShuffleFree.isOutfixFree_of_iShuffle`,
-  `Cslib.Language.IsShuffleFree.isOutfixFree_of_oShuffle`,
-  `Cslib.Language.IsShuffleFree.oShuffle_two_of_pShuffle`,
-  `Cslib.Language.IsShuffleFree.oShuffle_two_of_sShuffle`,
-  `Cslib.Language.IsShuffleFree.oShuffle_two_of_iShuffle`: shuffle codes of index `n ≥ 2`
+* `Cslib.Language.isOutfixFree_of_isAntichain_pShuffle`,
+  `Cslib.Language.isOutfixFree_of_isAntichain_sShuffle`,
+  `Cslib.Language.isOutfixFree_of_isAntichain_iShuffle`,
+  `Cslib.Language.isOutfixFree_of_isAntichain_oShuffle`,
+  `Cslib.Language.isAntichain_oShuffle_two_of_pShuffle`,
+  `Cslib.Language.isAntichain_oShuffle_two_of_sShuffle`,
+  `Cslib.Language.isAntichain_oShuffle_two_of_iShuffle`: shuffle codes of index `n ≥ 2`
   (`n ≥ 1` for `oₙ`) are outfix codes, and those of index `n ≥ 3` are `o₂`-codes.
 
 ## References
@@ -103,16 +105,6 @@ def OShuffle (n : ℕ) (u v : List α) : Prop :=
   ∃ u₀ : List α, ∃ ps : List (List α × List α), ps.length = n ∧
     u = u₀ ++ (ps.map Prod.snd).flatten ∧ v = u₀ ++ weave ps
 
-/-- A language is free for the relation `R` if `R u v` relates no two distinct words of it.
-With `R = IShuffle n`, `OShuffle n`, `PShuffle n` or `SShuffle n` these are the `iₙ`-, `oₙ`-,
-`pₙ`- and `sₙ`-codes of [JurgensenKonstantinidis1997, §6]. -/
-def IsShuffleFree (R : List α → List α → Prop) (L : Set (List α)) : Prop :=
-  ∀ u ∈ L, ∀ v ∈ L, R u v → u = v
-
-theorem IsShuffleFree.of_le {R R' : List α → List α → Prop} (hR : ∀ u v, R u v → R' u v)
-    {L : Set (List α)} (h : IsShuffleFree R' L) : IsShuffleFree R L :=
-  fun u hu v hv huv => h u hu v hv (hR u v huv)
-
 /-! ### Index `1` -/
 
 theorem pShuffle_one_iff {u v : List α} : PShuffle 1 u v ↔ u <+: v := by
@@ -147,21 +139,25 @@ theorem oShuffle_one_iff {u v : List α} : OShuffle 1 u v ↔ IsOutfix u v := by
   · rintro ⟨a, b, c, rfl, rfl⟩
     exact ⟨a, [(b, c)], rfl, by simp, by simp⟩
 
-theorem isShuffleFree_pShuffle_one_iff {L : Set (List α)} :
-    IsShuffleFree (PShuffle 1) L ↔ InformationTheory.IsPrefixFree L := by
-  simp only [IsShuffleFree, pShuffle_one_iff, InformationTheory.IsPrefixFree]
+private theorem isAntichain_iff {R : List α → List α → Prop} {L : Set (List α)} :
+    IsAntichain R L ↔ ∀ u ∈ L, ∀ v ∈ L, R u v → u = v := by
+  simp only [IsAntichain, Set.Pairwise, Pi.compl_apply, compl_iff_not, Ne, not_imp_not]
 
-theorem isShuffleFree_sShuffle_one_iff {L : Set (List α)} :
-    IsShuffleFree (SShuffle 1) L ↔ IsSuffixFree L := by
-  simp only [IsShuffleFree, sShuffle_one_iff, IsSuffixFree]
+theorem isAntichain_pShuffle_one_iff {L : Set (List α)} :
+    IsAntichain (PShuffle 1) L ↔ InformationTheory.IsPrefixFree L := by
+  simp only [isAntichain_iff, pShuffle_one_iff, InformationTheory.IsPrefixFree]
 
-theorem isShuffleFree_iShuffle_one_iff {L : Set (List α)} :
-    IsShuffleFree (IShuffle 1) L ↔ IsInfixFree L := by
-  simp only [IsShuffleFree, iShuffle_one_iff, IsInfixFree]
+theorem isAntichain_sShuffle_one_iff {L : Set (List α)} :
+    IsAntichain (SShuffle 1) L ↔ IsSuffixFree L := by
+  simp only [isAntichain_iff, sShuffle_one_iff, IsSuffixFree]
 
-theorem isShuffleFree_oShuffle_one_iff {L : Set (List α)} :
-    IsShuffleFree (OShuffle 1) L ↔ IsOutfixFree L := by
-  simp only [IsShuffleFree, oShuffle_one_iff, IsOutfixFree]
+theorem isAntichain_iShuffle_one_iff {L : Set (List α)} :
+    IsAntichain (IShuffle 1) L ↔ IsInfixFree L := by
+  simp only [isAntichain_iff, iShuffle_one_iff, IsInfixFree]
+
+theorem isAntichain_oShuffle_one_iff {L : Set (List α)} :
+    IsAntichain (OShuffle 1) L ↔ IsOutfixFree L := by
+  simp only [isAntichain_iff, oShuffle_one_iff, IsOutfixFree]
 
 /-! ### Growing the index -/
 
@@ -224,16 +220,6 @@ private theorem exists_shift :
     obtain ⟨x, qs, hl, hf, hs, hw⟩ := exists_shift rest
     exact ⟨a, (b, x) :: qs, by simp [hl], by simp [hf], by simp [← hs], by simp [hw]⟩
 
-/-- Regrouping `x (a₁ b₁) ⋯ (aₙ bₙ)` as `(x a₁) (b₁ a₂) ⋯ (bₙ ε)`. -/
-private theorem exists_unshift :
-    ∀ (x : List α) (ps : List (List α × List α)), ∃ qs : List (List α × List α),
-      qs.length = ps.length + 1 ∧ (qs.map Prod.fst).flatten = x ++ (ps.map Prod.snd).flatten ∧
-      weave qs = x ++ weave ps
-  | x, [] => ⟨[(x, [])], rfl, by simp, by simp⟩
-  | x, (a, b) :: rest => by
-    obtain ⟨qs, hl, hf, hw⟩ := exists_unshift b rest
-    exact ⟨(x, a) :: qs, by simp [hl], by simp [hf], by simp [hw]⟩
-
 theorem PShuffle.iShuffle {n : ℕ} {u v : List α} (h : PShuffle n u v) : IShuffle n u v := by
   obtain ⟨ps, hl, rfl, rfl⟩ := h
   exact ⟨[], ps, hl, rfl, rfl⟩
@@ -252,17 +238,11 @@ theorem PShuffle.oShuffle {n : ℕ} {u v : List α} (h : PShuffle n u v) : OShuf
   obtain ⟨x, qs, hl, -, hs, hw⟩ := exists_shift ps
   exact ⟨x, qs, hl, hs.symm, hw⟩
 
-theorem IShuffle.oShuffle_succ {n : ℕ} {u v : List α} (h : IShuffle n u v) :
-    OShuffle (n + 1) u v := by
-  obtain ⟨v₀, ps, rfl, rfl, rfl⟩ := h
-  obtain ⟨x, qs, hl, -, hs, hw⟩ := exists_shift ps
-  exact ⟨[], (v₀, x) :: qs, by simp [hl], by simp [← hs], by simp [hw]⟩
-
 theorem OShuffle.pShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
     PShuffle (n + 1) u v := by
   obtain ⟨u₀, ps, rfl, rfl, rfl⟩ := h
-  obtain ⟨qs, hl, hf, hw⟩ := exists_unshift u₀ ps
-  exact ⟨qs, hl, hf.symm, hw.symm⟩
+  obtain ⟨x, qs, hl, hf, -, hw⟩ := exists_shift ps
+  exact ⟨(u₀, x) :: qs, by simp [hl], by simp [hf], by simp [hw]⟩
 
 theorem OShuffle.iShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
     IShuffle (n + 1) u v :=
@@ -284,98 +264,102 @@ theorem IShuffle.sShuffle_succ {n : ℕ} {u v : List α} (h : IShuffle n u v) :
   obtain ⟨x, qs, hl, -, hs, hw⟩ := exists_shift ps
   exact ⟨(v₀, x) :: qs, by simp [hl], by simp [← hs], by simp [hw]⟩
 
+theorem IShuffle.oShuffle_succ {n : ℕ} {u v : List α} (h : IShuffle n u v) :
+    OShuffle (n + 1) u v :=
+  h.sShuffle_succ.oShuffle
+
 /-! ### Inclusions among the code classes (Fig. 6.1) -/
 
 section Classes
 
 variable {L : Set (List α)} {n : ℕ}
 
-theorem IsShuffleFree.pShuffle_of_succ (h : IsShuffleFree (PShuffle (n + 1)) L) :
-    IsShuffleFree (PShuffle n) L := h.of_le fun _ _ => PShuffle.succ
+theorem isAntichain_pShuffle_of_succ (h : IsAntichain (PShuffle (n + 1)) L) :
+    IsAntichain (PShuffle n) L := h.mono fun _ _ => PShuffle.succ
 
-theorem IsShuffleFree.sShuffle_of_succ (h : IsShuffleFree (SShuffle (n + 1)) L) :
-    IsShuffleFree (SShuffle n) L := h.of_le fun _ _ => SShuffle.succ
+theorem isAntichain_sShuffle_of_succ (h : IsAntichain (SShuffle (n + 1)) L) :
+    IsAntichain (SShuffle n) L := h.mono fun _ _ => SShuffle.succ
 
-theorem IsShuffleFree.iShuffle_of_succ (h : IsShuffleFree (IShuffle (n + 1)) L) :
-    IsShuffleFree (IShuffle n) L := h.of_le fun _ _ => IShuffle.succ
+theorem isAntichain_iShuffle_of_succ (h : IsAntichain (IShuffle (n + 1)) L) :
+    IsAntichain (IShuffle n) L := h.mono fun _ _ => IShuffle.succ
 
-theorem IsShuffleFree.oShuffle_of_succ (h : IsShuffleFree (OShuffle (n + 1)) L) :
-    IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.succ
+theorem isAntichain_oShuffle_of_succ (h : IsAntichain (OShuffle (n + 1)) L) :
+    IsAntichain (OShuffle n) L := h.mono fun _ _ => OShuffle.succ
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `iₙ`-codes are `pₙ`-codes. -/
-theorem IsShuffleFree.pShuffle_of_iShuffle (h : IsShuffleFree (IShuffle n) L) :
-    IsShuffleFree (PShuffle n) L := h.of_le fun _ _ => PShuffle.iShuffle
+theorem isAntichain_pShuffle_of_iShuffle (h : IsAntichain (IShuffle n) L) :
+    IsAntichain (PShuffle n) L := h.mono fun _ _ => PShuffle.iShuffle
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `iₙ`-codes are `sₙ`-codes. -/
-theorem IsShuffleFree.sShuffle_of_iShuffle (h : IsShuffleFree (IShuffle n) L) :
-    IsShuffleFree (SShuffle n) L := h.of_le fun _ _ => SShuffle.iShuffle
+theorem isAntichain_sShuffle_of_iShuffle (h : IsAntichain (IShuffle n) L) :
+    IsAntichain (SShuffle n) L := h.mono fun _ _ => SShuffle.iShuffle
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `oₙ`-codes are `pₙ`-codes. -/
-theorem IsShuffleFree.pShuffle_of_oShuffle (h : IsShuffleFree (OShuffle n) L) :
-    IsShuffleFree (PShuffle n) L := h.of_le fun _ _ => PShuffle.oShuffle
+theorem isAntichain_pShuffle_of_oShuffle (h : IsAntichain (OShuffle n) L) :
+    IsAntichain (PShuffle n) L := h.mono fun _ _ => PShuffle.oShuffle
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `oₙ`-codes are `sₙ`-codes. -/
-theorem IsShuffleFree.sShuffle_of_oShuffle (h : IsShuffleFree (OShuffle n) L) :
-    IsShuffleFree (SShuffle n) L := h.of_le fun _ _ => SShuffle.oShuffle
+theorem isAntichain_sShuffle_of_oShuffle (h : IsAntichain (OShuffle n) L) :
+    IsAntichain (SShuffle n) L := h.mono fun _ _ => SShuffle.oShuffle
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `oₙ₊₁`-codes are `iₙ`-codes. -/
-theorem IsShuffleFree.iShuffle_of_oShuffle_succ (h : IsShuffleFree (OShuffle (n + 1)) L) :
-    IsShuffleFree (IShuffle n) L := h.of_le fun _ _ => IShuffle.oShuffle_succ
+theorem isAntichain_iShuffle_of_oShuffle_succ (h : IsAntichain (OShuffle (n + 1)) L) :
+    IsAntichain (IShuffle n) L := h.mono fun _ _ => IShuffle.oShuffle_succ
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `iₙ₊₁`-codes are `oₙ`-codes. -/
-theorem IsShuffleFree.oShuffle_of_iShuffle_succ (h : IsShuffleFree (IShuffle (n + 1)) L) :
-    IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.iShuffle_succ
+theorem isAntichain_oShuffle_of_iShuffle_succ (h : IsAntichain (IShuffle (n + 1)) L) :
+    IsAntichain (OShuffle n) L := h.mono fun _ _ => OShuffle.iShuffle_succ
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `pₙ₊₁`-codes are `iₙ`-codes. -/
-theorem IsShuffleFree.iShuffle_of_pShuffle_succ (h : IsShuffleFree (PShuffle (n + 1)) L) :
-    IsShuffleFree (IShuffle n) L := h.of_le fun _ _ => IShuffle.pShuffle_succ
+theorem isAntichain_iShuffle_of_pShuffle_succ (h : IsAntichain (PShuffle (n + 1)) L) :
+    IsAntichain (IShuffle n) L := h.mono fun _ _ => IShuffle.pShuffle_succ
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `sₙ₊₁`-codes are `iₙ`-codes. -/
-theorem IsShuffleFree.iShuffle_of_sShuffle_succ (h : IsShuffleFree (SShuffle (n + 1)) L) :
-    IsShuffleFree (IShuffle n) L := h.of_le fun _ _ => IShuffle.sShuffle_succ
+theorem isAntichain_iShuffle_of_sShuffle_succ (h : IsAntichain (SShuffle (n + 1)) L) :
+    IsAntichain (IShuffle n) L := h.mono fun _ _ => IShuffle.sShuffle_succ
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `pₙ₊₁`-codes are `oₙ`-codes. -/
-theorem IsShuffleFree.oShuffle_of_pShuffle_succ (h : IsShuffleFree (PShuffle (n + 1)) L) :
-    IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.pShuffle_succ
+theorem isAntichain_oShuffle_of_pShuffle_succ (h : IsAntichain (PShuffle (n + 1)) L) :
+    IsAntichain (OShuffle n) L := h.mono fun _ _ => OShuffle.pShuffle_succ
 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `sₙ₊₁`-codes are `oₙ`-codes. -/
-theorem IsShuffleFree.oShuffle_of_sShuffle_succ (h : IsShuffleFree (SShuffle (n + 1)) L) :
-    IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.sShuffle_succ
+theorem isAntichain_oShuffle_of_sShuffle_succ (h : IsAntichain (SShuffle (n + 1)) L) :
+    IsAntichain (OShuffle n) L := h.mono fun _ _ => OShuffle.sShuffle_succ
 
 /-- For `n ≥ 2`, a `pₙ`-code is an outfix code. -/
-theorem IsShuffleFree.isOutfixFree_of_pShuffle (hn : 2 ≤ n)
-    (h : IsShuffleFree (PShuffle n) L) : IsOutfixFree L :=
-  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.pShuffle_succ.mono hn
+theorem isOutfixFree_of_isAntichain_pShuffle (hn : 2 ≤ n)
+    (h : IsAntichain (PShuffle n) L) : IsOutfixFree L :=
+  isAntichain_oShuffle_one_iff.mp <| h.mono fun _ _ huv => huv.pShuffle_succ.mono hn
 
 /-- For `n ≥ 2`, an `sₙ`-code is an outfix code. -/
-theorem IsShuffleFree.isOutfixFree_of_sShuffle (hn : 2 ≤ n)
-    (h : IsShuffleFree (SShuffle n) L) : IsOutfixFree L :=
-  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.sShuffle_succ.mono hn
+theorem isOutfixFree_of_isAntichain_sShuffle (hn : 2 ≤ n)
+    (h : IsAntichain (SShuffle n) L) : IsOutfixFree L :=
+  isAntichain_oShuffle_one_iff.mp <| h.mono fun _ _ huv => huv.sShuffle_succ.mono hn
 
 /-- For `n ≥ 2`, an `iₙ`-code is an outfix code. -/
-theorem IsShuffleFree.isOutfixFree_of_iShuffle (hn : 2 ≤ n)
-    (h : IsShuffleFree (IShuffle n) L) : IsOutfixFree L :=
-  (h.pShuffle_of_iShuffle).isOutfixFree_of_pShuffle hn
+theorem isOutfixFree_of_isAntichain_iShuffle (hn : 2 ≤ n)
+    (h : IsAntichain (IShuffle n) L) : IsOutfixFree L :=
+  isOutfixFree_of_isAntichain_pShuffle hn (isAntichain_pShuffle_of_iShuffle h)
 
 /-- For `n ≥ 1`, an `oₙ`-code is an outfix code. -/
-theorem IsShuffleFree.isOutfixFree_of_oShuffle (hn : 1 ≤ n)
-    (h : IsShuffleFree (OShuffle n) L) : IsOutfixFree L :=
-  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.mono hn
+theorem isOutfixFree_of_isAntichain_oShuffle (hn : 1 ≤ n)
+    (h : IsAntichain (OShuffle n) L) : IsOutfixFree L :=
+  isAntichain_oShuffle_one_iff.mp <| h.mono fun _ _ huv => huv.mono hn
 
 /-- For `n ≥ 3`, a `pₙ`-code is an `o₂`-code. -/
-theorem IsShuffleFree.oShuffle_two_of_pShuffle {L : Set (List α)} (hn : 3 ≤ n)
-    (h : IsShuffleFree (PShuffle n) L) : IsShuffleFree (OShuffle 2) L :=
-  h.of_le fun _ _ huv => huv.pShuffle_succ.mono hn
+theorem isAntichain_oShuffle_two_of_pShuffle (hn : 3 ≤ n)
+    (h : IsAntichain (PShuffle n) L) : IsAntichain (OShuffle 2) L :=
+  h.mono fun _ _ huv => huv.pShuffle_succ.mono hn
 
 /-- For `n ≥ 3`, an `sₙ`-code is an `o₂`-code. -/
-theorem IsShuffleFree.oShuffle_two_of_sShuffle {L : Set (List α)} (hn : 3 ≤ n)
-    (h : IsShuffleFree (SShuffle n) L) : IsShuffleFree (OShuffle 2) L :=
-  h.of_le fun _ _ huv => huv.sShuffle_succ.mono hn
+theorem isAntichain_oShuffle_two_of_sShuffle (hn : 3 ≤ n)
+    (h : IsAntichain (SShuffle n) L) : IsAntichain (OShuffle 2) L :=
+  h.mono fun _ _ huv => huv.sShuffle_succ.mono hn
 
 /-- For `n ≥ 3`, an `iₙ`-code is an `o₂`-code. -/
-theorem IsShuffleFree.oShuffle_two_of_iShuffle {L : Set (List α)} (hn : 3 ≤ n)
-    (h : IsShuffleFree (IShuffle n) L) : IsShuffleFree (OShuffle 2) L :=
-  h.of_le fun _ _ huv => huv.iShuffle_succ.mono hn
+theorem isAntichain_oShuffle_two_of_iShuffle (hn : 3 ≤ n)
+    (h : IsAntichain (IShuffle n) L) : IsAntichain (OShuffle 2) L :=
+  h.mono fun _ _ huv => huv.iShuffle_succ.mono hn
 
 end Classes
 
