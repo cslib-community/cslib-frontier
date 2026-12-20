@@ -25,6 +25,8 @@ netlist signal over all `2 ^ n` assignments of `n` variables (truth tables,
 ## Main definitions
 
 * `Cslib.Digital.BoolExpr`, `Cslib.Digital.BoolExpr.eval`, `Cslib.Digital.BoolExpr.evalWord`.
+* `Cslib.Digital.BoolExpr.or` (disjunction, with `Cslib.Digital.BoolExpr.eval_or`),
+  `Cslib.Digital.BoolExpr.varsLt`.
 
 ## Main results
 
@@ -69,6 +71,23 @@ def evalWord (L : ℕ) (w : ℕ → ℕ) : BoolExpr → ℕ
   | and a b => a.evalWord L w &&& b.evalWord L w
   | not a => (2 ^ L - 1) ^^^ a.evalWord L w
 
+/-- Disjunction, written with negation and conjunction: `!(!a & !b)`. -/
+def or (a b : BoolExpr) : BoolExpr := .not (.and (.not a) (.not b))
+
+/-- The value of a disjunction. -/
+@[simp] theorem eval_or (v : ℕ → Bool) (a b : BoolExpr) :
+    (or a b).eval v = (a.eval v || b.eval v) := by
+  simp only [or, eval]
+  cases a.eval v <;> cases b.eval v <;> rfl
+
+/-- Every variable of the expression is below `n`. -/
+def varsLt (n : ℕ) : BoolExpr → Bool
+  | var k => decide (k < n)
+  | const _ => true
+  | xor a b => a.varsLt n && b.varsLt n
+  | and a b => a.varsLt n && b.varsLt n
+  | not a => a.varsLt n
+
 /-- **Lane `ℓ` of the word is the value on lane `ℓ` of the variables**, for `ℓ < L`. -/
 theorem testBit_evalWord {L ℓ : ℕ} (hℓ : ℓ < L) (w : ℕ → ℕ) (e : BoolExpr) :
     (e.evalWord L w).testBit ℓ = e.eval (fun k => (w k).testBit ℓ) := by
@@ -83,16 +102,6 @@ theorem testBit_evalWord {L ℓ : ℕ} (hℓ : ℓ < L) (w : ℕ → ℕ) (e : B
 end BoolExpr
 
 namespace Netlist
-
-/-- The assignment `a` of the variables `S` reads only bits below `|S|` of `a`. -/
-private theorem stableAssign_mod_two_pow (S : List ℕ) (c : ℕ → Bool) (a : ℕ) :
-    stableAssign S c (a % 2 ^ S.length) = stableAssign S c a := by
-  funext k
-  unfold stableAssign
-  split
-  · next p hp =>
-    rw [Nat.testBit_mod_two_pow, decide_eq_true (List.idxOf?_eq_some_iff.1 hp).1, Bool.true_and]
-  · rfl
 
 /-- **A signal equals a model expression** wherever their truth tables are equal: for a well-formed
 netlist, a closed cone, and a signal of it (or a stable signal) whose table over the variables `S`
