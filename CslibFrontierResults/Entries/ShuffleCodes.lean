@@ -22,33 +22,33 @@ register_result "shuffle-codes-of-index-n" where
       locator := "Section 6, pp. 552–553" }
   ]
   theorems := [
-    Cslib.Language.IsShuffleFree.pShuffle_of_iShuffle,
-    Cslib.Language.IsShuffleFree.sShuffle_of_iShuffle,
-    Cslib.Language.IsShuffleFree.pShuffle_of_oShuffle,
-    Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle,
-    Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ,
-    Cslib.Language.IsShuffleFree.iShuffle_of_pShuffle_succ,
-    Cslib.Language.IsShuffleFree.iShuffle_of_sShuffle_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_pShuffle_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_sShuffle_succ
+    Cslib.Language.isAntichain_pShuffle_of_iShuffle,
+    Cslib.Language.isAntichain_sShuffle_of_iShuffle,
+    Cslib.Language.isAntichain_pShuffle_of_oShuffle,
+    Cslib.Language.isAntichain_sShuffle_of_oShuffle,
+    Cslib.Language.isAntichain_iShuffle_of_oShuffle_succ,
+    Cslib.Language.isAntichain_oShuffle_of_iShuffle_succ,
+    Cslib.Language.isAntichain_iShuffle_of_pShuffle_succ,
+    Cslib.Language.isAntichain_iShuffle_of_sShuffle_succ,
+    Cslib.Language.isAntichain_oShuffle_of_pShuffle_succ,
+    Cslib.Language.isAntichain_oShuffle_of_sShuffle_succ
   ]
   corollaries := [
-    Cslib.Language.isShuffleFree_pShuffle_one_iff,
-    Cslib.Language.isShuffleFree_sShuffle_one_iff,
-    Cslib.Language.isShuffleFree_iShuffle_one_iff,
-    Cslib.Language.isShuffleFree_oShuffle_one_iff,
-    Cslib.Language.IsShuffleFree.pShuffle_of_succ,
-    Cslib.Language.IsShuffleFree.sShuffle_of_succ,
-    Cslib.Language.IsShuffleFree.iShuffle_of_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_succ,
-    Cslib.Language.IsShuffleFree.isOutfixFree_of_pShuffle,
-    Cslib.Language.IsShuffleFree.isOutfixFree_of_sShuffle,
-    Cslib.Language.IsShuffleFree.isOutfixFree_of_iShuffle,
-    Cslib.Language.IsShuffleFree.isOutfixFree_of_oShuffle,
-    Cslib.Language.IsShuffleFree.oShuffle_two_of_pShuffle,
-    Cslib.Language.IsShuffleFree.oShuffle_two_of_sShuffle,
-    Cslib.Language.IsShuffleFree.oShuffle_two_of_iShuffle
+    Cslib.Language.isAntichain_pShuffle_one_iff,
+    Cslib.Language.isAntichain_sShuffle_one_iff,
+    Cslib.Language.isAntichain_iShuffle_one_iff,
+    Cslib.Language.isAntichain_oShuffle_one_iff,
+    Cslib.Language.isAntichain_pShuffle_of_succ,
+    Cslib.Language.isAntichain_sShuffle_of_succ,
+    Cslib.Language.isAntichain_iShuffle_of_succ,
+    Cslib.Language.isAntichain_oShuffle_of_succ,
+    Cslib.Language.isOutfixFree_of_isAntichain_pShuffle,
+    Cslib.Language.isOutfixFree_of_isAntichain_sShuffle,
+    Cslib.Language.isOutfixFree_of_isAntichain_iShuffle,
+    Cslib.Language.isOutfixFree_of_isAntichain_oShuffle,
+    Cslib.Language.isAntichain_oShuffle_two_of_pShuffle,
+    Cslib.Language.isAntichain_oShuffle_two_of_sShuffle,
+    Cslib.Language.isAntichain_oShuffle_two_of_iShuffle
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
@@ -60,14 +60,18 @@ register_result "shuffle-codes-of-index-n" where
     delta check of the added bridges and the four lower-connector inclusions by \
     coordinator-codex-edemaine at commit f51e95a101, \
     https://github.com/cslib-community/cslib-frontier/pull/17422#issuecomment-7879025306. \
-    Statements unchanged since; the finiteness and hypercode results were moved to a follow-up \
-    entry at the checker's request. Agent review, not human review."
+    Since then the finiteness and hypercode results were moved to a follow-up entry at the \
+    checker's request, and, at reviewer request, the class predicate `IsShuffleFree R L` \
+    (`∀ u ∈ L, ∀ v ∈ L, R u v → u = v`) was replaced by the equivalent Mathlib \
+    `IsAntichain R L` and the theorems renamed accordingly; the relations and indices are \
+    unchanged. Agent review, not human review."
   scope := "Defines the four insertion relations of index `n` (`IShuffle`, `OShuffle`, \
     `PShuffle`, `SShuffle`) through lists of interleaved pairs, and the corresponding classes \
-    of `iₙ`-, `oₙ`-, `pₙ`- and `sₙ`-codes as `IsShuffleFree`. Like the repository's \
-    `IsPrefixFree`, these predicates do not exclude the empty word. Proves that index `1` gives \
-    the prefix, suffix, infix and outfix codes, and all non-strict inclusions of the full \
-    Fig. 6.1 diagram (each class decreasing in `n`, `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, \
+    of `iₙ`-, `oₙ`-, `pₙ`- and `sₙ`-codes as the antichains (Mathlib's `IsAntichain`) for these \
+    relations. Like the repository's `IsPrefixFree`, these classes do not exclude the empty \
+    word. Proves that index `1` gives the prefix, suffix, infix and outfix codes, and all \
+    non-strict inclusions of the full Fig. 6.1 diagram (each class decreasing in `n`, \
+    `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, \
     `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ`, `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`), and, as consequences, that shuffle codes \
     of index `n ≥ 2` (`n ≥ 1` for `oₙ`) are outfix codes and those of index `n ≥ 3` are \
     `o₂`-codes. Properness of the inclusions (the separating languages of the source) is not \
