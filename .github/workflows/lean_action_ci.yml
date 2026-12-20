@@ -752,6 +752,7 @@ jobs:
             --github-output "$GITHUB_OUTPUT"; then
             echo "SigSnapshot fast-lane fell back to full lake build: certify exited non-zero"
             echo "certified=false" >> "$GITHUB_OUTPUT"
+            echo "has_private_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
@@ -815,7 +816,7 @@ jobs:
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
           SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
-          SIG_FASTLANE_PRIVATE_CHANGES: ${{ steps.sig-fastlane-prep.outputs.has_private_changes }}
+          SIG_FASTLANE_PRIVATE_CHANGES: ${{ steps.sig-fastlane-prep.outputs.has_private_changes == 'true' || steps.sig-fastlane-certify.outputs.has_private_changes == 'true' }}
         run: |
           SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
           if [ "${SIG_FASTLANE_CERTIFIED:-}" = "true" ] && [ "${SIG_FASTLANE_PRIVATE_CHANGES:-}" != "true" ]; then

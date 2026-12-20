@@ -7,25 +7,32 @@
 When a `main`-targeting pull request with an exact base build handoff modifies only existing
 `CslibFrontier/**/*.lean` `module` files and restricts every source edit to proof bodies (or
 attribute-free `private theorem`/`private lemma` helpers) without touching declarations, binder
-names, imports, attributes, syntax/macros, or modules imported via `import all`, this orchestrator:
+names, imports, attributes, syntax/macros, `Elab.async`, or modules imported via `import all`,
+this orchestrator:
 
 1. `prepare`: verifies file-level eligibility, rejects any changed module targeted by `import all`
    anywhere in `CslibFrontier/`, `CslibFrontierResults/`, `CslibFrontierTests/`, `scripts/`, or
-   `tools/`, verifies split `.olean` + `.olean.private` base artifacts and records pre-build
-   SHA-256 digests of `.olean`, `.ir`, and `.ir.sig`, runs Lean 4's own `Lean.Parser.parseHeader` +
-   `Lean.Elab.processHeader` + `Lean.Parser.parseCommand` AST allowlist comparator via
-   `scripts/FastlaneAudit.lean audit-source`, and captures the pre-build kernel signature snapshot
-   (`sig-before.json`) before `lake build` overwrites changed outputs. Always fails closed to
-   `eligible=false` (exit 0) on any disqualification or error.
+   `tools/` (both via comment/guillemet-aware regex scan and Lean 4's `Lean.Parser.parseHeader`),
+   verifies split `.olean` + `.olean.private` base artifacts, records pre-build SHA-256 digests of
+   `.olean`, `.ir`, and `.ir.sig` plus the `.olean.private` classic-client surface snapshot
+   (`scripts/FastlaneAudit.lean snapshot-private`), runs Lean 4's `Lean.Parser.parseCommand` AST
+   allowlist comparator (`scripts/FastlaneAudit.lean audit-source`), and captures the pre-build
+   kernel signature snapshot (`sig-before.json`) before `lake build` overwrites changed outputs.
+   Always fails closed to `eligible=false` (exit 0) on any disqualification or error.
 2. `build`: compiles only the changed library modules with `--wfail --iofail` plus the lightweight
    CI helper executables present in `lakefile.toml` and `@mathlib/lint-style`, avoiding redundant
    recompilation of unchanged downstream clients.
 3. `certify`:
    - verifies bit-for-bit exported artifact equality (`before` vs `after` SHA-256 of `.olean`,
-     `.ir`, and `.ir.sig`, plus `.olean.private` presence), proving at the kernel artifact level
-     that no non-`import all` downstream importer can observe any change in types, binder names,
-     environment extensions (`simp`, `grind`, `deprecated_module`, custom notations/macros/elabs,
-     `exportedAxiomsExt`), or compiled IR;
+     `.ir`, and `.ir.sig`, plus `.olean.private` presence);
+   - compares pre-build vs post-build `.olean.private` classic-client surfaces via
+     `scripts/FastlaneAudit.lean snapshot-private`, proving that classic non-`module` files
+     (`allowNonModules = true` in `CslibFrontierTests/` and `CslibFrontierResults/`) observe zero
+     deltas across non-`thm` constants (including unexposed `Prop`/`noncomputable` `public def`
+     bodies), zero type deltas on `.thmInfo` constants transitively referenced by non-`thm`
+     constants, and zero deltas in non-metadata private `EnvExtension`s (`simpExtension`,
+     `defeqAttr`, `grindExt`, etc.), while also flagging `has_private_changes=true` whenever any
+     private `.thmInfo` signature (including `let rec` helpers) changes;
    - captures the post-build snapshot via `scripts/check_sig_unchanged.py` and verifies
      `compare_snapshots(..., strict_axioms=True)` plus exact axiom-set equality (`before.axioms ==
      after.axioms`, protecting exact `#guard_msgs in #print axioms` tests against axiom reduction as
@@ -33,7 +40,7 @@ names, imports, attributes, syntax/macros, or modules imported via `import all`,
    - runs `scripts/FastlaneAudit.lean audit-axioms` over all `fullData.constants` of every modified
      module (matching `CslibFrontierTests/Axioms.lean` on unreachable `private` helpers and
      `native_decide` private axioms).
-   When all three checks pass, sets `certified=true` and writes a machine-verified Signature-Lock
+   When all checks pass, sets `certified=true` and writes a machine-verified Signature-Lock
    Attestation into `lean-advisory-notices.md` and `$GITHUB_STEP_SUMMARY`. On any mismatch or error,
    fails closed to `certified=false` (exit 0) so CI automatically runs the normal full `lake build`
    step immediately afterward.
@@ -81,11 +88,13 @@ IMPORT_ALL_SCAN_DIRS = (
 )
 IMPORT_ALL_SCAN_FILES = ("CslibFrontier.lean", "CslibFrontierResults.lean", "CslibFrontierTests.lean")
 
+# Matches `import all ...`, `import all«Mod»` (UTF-8 `\xc2\xab`), `import/-c-/all...`,
+# `import -- c\n all...`, and `module/-c-/import/-c-/all«Mod»`.
 _IMPORT_ALL_BYTE_PREFILTER_RE = re.compile(
-    rb"\bimport\b[^\n]*\ball\b|\bimport[ \t]*(?:/-|--|\r?\n)"
+    rb"(?<![A-Za-z0-9_'!?])import(?:[ \t\r\n]+all(?=[ \t\r\n/-]|\xc2\xab|$)|[ \t]*(?:/-|--|\r?\n))"
 )
 _IMPORT_ALL_SYNTAX_RE = re.compile(
-    r"(?<![A-Za-z0-9_'!?.])import\s+all\s+([^\s]+)"
+    r"(?<![A-Za-z0-9_'!?.])import\s+all(?:\s+|(?=«))([^\s;]+)"
 )
 
 
@@ -108,6 +117,10 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _sha256_str(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def _default_artifacts_path(snapshot_path: Path) -> Path:
     return snapshot_path.with_suffix(".artifacts.json")
 
@@ -116,6 +129,7 @@ def _module_artifact_paths(lib_dir: Path, mod: str) -> dict[str, Path]:
     base = lib_dir / Path(*mod.split("."))
     return {
         "olean": Path(f"{base}.olean"),
+        "olean_server": Path(f"{base}.olean.server"),
         "olean_private": Path(f"{base}.olean.private"),
         "ir": Path(f"{base}.ir"),
         "ir_sig": Path(f"{base}.ir.sig"),
@@ -153,7 +167,7 @@ def verify_exported_artifacts(
     before_payload: Any,
 ) -> str | None:
     """Verify post-build exported `.olean`, `.ir`, and `.ir.sig` are bit-for-bit identical."""
-    if not isinstance(before_payload, dict) or before_payload.get("schema") != 1:
+    if not isinstance(before_payload, dict) or before_payload.get("schema") != 2:
         return "invalid or unsupported pre-build artifact digest schema"
     before_mods = before_payload.get("modules")
     if not isinstance(before_mods, dict):
@@ -186,6 +200,132 @@ def verify_exported_artifacts(
         if after_ir_sig != prev.get("ir_sig_sha256"):
             return f"compiled .ir.sig changed for {mod}"
     return None
+
+
+def _hash_private_surface_record(rec: Any) -> dict[str, Any] | None:
+    """Compress serialized kernel expressions in one module's private snapshot with SHA-256."""
+    if not isinstance(rec, dict):
+        return None
+    for key in (
+        "imports",
+        "extraConstNames",
+        "nonThmConstants",
+        "referencedThmTypes",
+        "privateThmSignatures",
+        "nonMetaPrivateExts",
+    ):
+        if key not in rec:
+            return None
+    if not isinstance(rec["imports"], list) or not isinstance(rec["extraConstNames"], list):
+        return None
+    if not isinstance(rec["nonMetaPrivateExts"], dict):
+        return None
+    hashed: dict[str, Any] = {
+        "imports": rec["imports"],
+        "extraConstNames": rec["extraConstNames"],
+        "nonMetaPrivateExts": rec["nonMetaPrivateExts"],
+    }
+    for map_key in ("nonThmConstants", "referencedThmTypes", "privateThmSignatures"):
+        raw_map = rec[map_key]
+        if not isinstance(raw_map, dict):
+            return None
+        out_map: dict[str, str] = {}
+        for k, v in raw_map.items():
+            if not isinstance(k, str) or not isinstance(v, str):
+                return None
+            out_map[k] = _sha256_str(v)
+        hashed[map_key] = out_map
+    return hashed
+
+
+def snapshot_private_surface_with_lean(
+    root: Path,
+    modules: Sequence[str],
+    *,
+    lib_dir: Path,
+    no_lake: bool = False,
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Run `FastlaneAudit.lean snapshot-private` and return hashed classic-client surface records."""
+    audit_tool = _resolve_script(root, "scripts/FastlaneAudit.lean")
+    if not audit_tool.is_file():
+        return {}, f"missing Lean private-surface auditor at {audit_tool}"
+
+    cmd = _lean_run_cmd(
+        root,
+        audit_tool,
+        ["snapshot-private", "--lib-dir", str(lib_dir)],
+        no_lake=no_lake,
+    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=root,
+            input="\n".join(modules) + "\n",
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        return {}, f"FastlaneAudit snapshot-private invocation failed: {exc}"
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [f"exit {proc.returncode}"]
+        return {}, f"FastlaneAudit snapshot-private failed: {tail[0]}"
+    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+    if not lines:
+        return {}, "FastlaneAudit snapshot-private produced no output"
+    try:
+        payload = json.loads(lines[-1])
+    except ValueError as exc:
+        return {}, f"FastlaneAudit snapshot-private returned invalid JSON: {exc}"
+    if not isinstance(payload, dict) or not isinstance(payload.get("ok"), bool):
+        return {}, "FastlaneAudit snapshot-private returned malformed payload"
+    if not payload["ok"]:
+        return {}, str(payload.get("reason") or "snapshot-private failed")
+    raw_mods = payload.get("modules")
+    if not isinstance(raw_mods, dict) or set(raw_mods.keys()) != set(modules):
+        return {}, "snapshot-private module set mismatch"
+
+    result: dict[str, dict[str, Any]] = {}
+    for mod in modules:
+        rec = _hash_private_surface_record(raw_mods.get(mod))
+        if rec is None:
+            return {}, f"malformed snapshot-private record for {mod}"
+        result[mod] = rec
+    return result, None
+
+
+def compare_private_surfaces(
+    modules: Sequence[str],
+    before_private: Any,
+    after_private: dict[str, dict[str, Any]],
+) -> tuple[str | None, bool]:
+    """Verify `.olean.private` surfaces observable by classic non-`module` clients are unchanged.
+
+    Returns `(mismatch_reason, private_thm_sigs_changed)`.
+    """
+    if not isinstance(before_private, dict) or set(before_private.keys()) != set(modules):
+        return "missing or mismatched pre-build private surface snapshot", False
+    private_thm_sigs_changed = False
+    for mod in modules:
+        prev = before_private.get(mod)
+        curr = after_private.get(mod)
+        if not isinstance(prev, dict) or not isinstance(curr, dict):
+            return f"malformed private surface record for {mod}", False
+        if prev.get("imports") != curr.get("imports"):
+            return f"private .olean imports changed for {mod}", False
+        if prev.get("extraConstNames") != curr.get("extraConstNames"):
+            return f"private .olean extraConstNames changed for {mod}", False
+        if prev.get("nonThmConstants") != curr.get("nonThmConstants"):
+            return f"non-theorem constant in .olean.private changed for {mod}", False
+        if prev.get("referencedThmTypes") != curr.get("referencedThmTypes"):
+            return (
+                f"theorem type referenced by non-theorem definition in .olean.private changed "
+                f"for {mod}"
+            ), False
+        if prev.get("nonMetaPrivateExts") != curr.get("nonMetaPrivateExts"):
+            return f"non-metadata private EnvExtension in .olean.private changed for {mod}", False
+        if prev.get("privateThmSignatures") != curr.get("privateThmSignatures"):
+            private_thm_sigs_changed = True
+    return None, private_thm_sigs_changed
 
 
 def _header_batch_key(source_bytes: bytes) -> str:
@@ -268,6 +408,61 @@ def audit_lean_sources_with_lean(
     return True, "", any_priv
 
 
+def check_import_all_with_lean(
+    root: Path,
+    modules: Sequence[str],
+    candidate_files: Sequence[Path],
+    *,
+    no_lake: bool = False,
+) -> tuple[list[tuple[str, str]], str | None]:
+    """Parse candidate Lean headers with `Lean.Parser.parseHeader` via `FastlaneAudit.lean`."""
+    if not modules or not candidate_files:
+        return [], None
+    audit_tool = _resolve_script(root, "scripts/FastlaneAudit.lean")
+    if not audit_tool.is_file():
+        return [], f"missing Lean header auditor at {audit_tool}"
+
+    with tempfile.TemporaryDirectory(prefix="sig-fastlane-hdr-") as tmpdir:
+        spec_path = Path(tmpdir) / "hdr_spec.json"
+        spec_path.write_text(
+            json.dumps({
+                "targets": list(modules),
+                "files": [str(p) for p in candidate_files],
+            }),
+            encoding="utf-8",
+        )
+        cmd = _lean_run_cmd(root, audit_tool, ["check-import-all", str(spec_path)], no_lake=no_lake)
+        try:
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        except OSError as exc:
+            return [], f"FastlaneAudit check-import-all invocation failed: {exc}"
+        if proc.returncode != 0:
+            tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [f"exit {proc.returncode}"]
+            return [], f"FastlaneAudit check-import-all failed: {tail[0]}"
+        lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        if not lines:
+            return [], "FastlaneAudit check-import-all produced no output"
+        try:
+            payload = json.loads(lines[-1])
+        except ValueError as exc:
+            return [], f"FastlaneAudit check-import-all returned invalid JSON: {exc}"
+        if not isinstance(payload, dict) or not isinstance(payload.get("ok"), bool):
+            return [], "FastlaneAudit check-import-all returned malformed payload"
+        if not payload["ok"]:
+            return [], str(payload.get("reason") or "header parse error while checking 'import all'")
+        hits: list[tuple[str, str]] = []
+        for entry in payload.get("hits") or []:
+            if isinstance(entry, dict) and isinstance(entry.get("file"), str) and isinstance(entry.get("module"), str):
+                fp = Path(entry["file"])
+                try:
+                    rel = fp.relative_to(root).as_posix()
+                except ValueError:
+                    rel = fp.as_posix()
+                hits.append((rel, entry["module"]))
+        hits.sort()
+        return hits, None
+
+
 def audit_module_axioms_with_lean(
     root: Path,
     modules: Sequence[str],
@@ -320,17 +515,13 @@ def audit_module_axioms_with_lean(
     return True, "", payload
 
 
-def find_import_all_clients(
+def _scan_import_all_candidates(
     root: Path, modules: Sequence[str]
-) -> tuple[list[tuple[str, str]], str | None]:
-    """Scan repo Lean sources for `import all <mod>` targeting any module in `modules`.
-
-    Returns `(hits, error)` where `hits` is a sorted list of `(rel_path, target_module)` pairs and
-    `error` is non-None on any I/O or comment-masking failure (fail closed).
-    """
+) -> tuple[list[tuple[str, str]], list[Path], str | None]:
+    """Scan repo Lean sources for `import all <mod>` and return `(regex_hits, prefiltered_paths, error)`."""
     target_set = set(modules)
     if not target_set:
-        return [], None
+        return [], [], None
 
     candidate_paths: list[Path] = []
     for rel_file in IMPORT_ALL_SCAN_FILES:
@@ -344,28 +535,42 @@ def find_import_all_clients(
         try:
             candidate_paths.extend(sorted(d.rglob("*.lean")))
         except OSError as exc:
-            return [], f"failed to scan {rel_dir}/ for 'import all' clients: {exc}"
+            return [], [], f"failed to scan {rel_dir}/ for 'import all' clients: {exc}"
 
     hits: list[tuple[str, str]] = []
+    prefiltered: list[Path] = []
     for p in candidate_paths:
         rel = p.relative_to(root).as_posix()
         try:
             raw = p.read_bytes()
         except OSError as exc:
-            return [], f"cannot read {rel} while checking 'import all' clients: {exc}"
+            return [], [], f"cannot read {rel} while checking 'import all' clients: {exc}"
         if not _IMPORT_ALL_BYTE_PREFILTER_RE.search(raw):
             continue
+        prefiltered.append(p)
         text = raw.decode("utf-8", errors="replace")
         try:
             _, syntax = lean_source.masks(text)
         except ValueError as exc:
-            return [], f"cannot mask {rel} while checking 'import all' clients: {exc}"
+            return [], [], f"cannot mask {rel} while checking 'import all' clients: {exc}"
         for m in _IMPORT_ALL_SYNTAX_RE.finditer(syntax):
             imported = m.group(1).replace("«", "").replace("»", "")
             if imported in target_set:
                 hits.append((rel, imported))
     hits.sort()
-    return hits, None
+    return hits, prefiltered, None
+
+
+def find_import_all_clients(
+    root: Path, modules: Sequence[str]
+) -> tuple[list[tuple[str, str]], str | None]:
+    """Scan repo Lean sources for `import all <mod>` targeting any module in `modules`.
+
+    Returns `(hits, error)` where `hits` is a sorted list of `(rel_path, target_module)` pairs and
+    `error` is non-None on any I/O or comment-masking failure (fail closed).
+    """
+    hits, _, err = _scan_import_all_candidates(root, modules)
+    return hits, err
 
 
 def _git_output(root: Path, *args: str) -> bytes:
@@ -495,26 +700,28 @@ def render_attestation_markdown(
     lines = [
         "### Signature-Lock Attestation (`SigSnapshot` CI Refactor Fast-Lane)",
         "",
-        f"**Status:** **CERTIFIED** (`0` exported `.olean`/`.ir`/`.ir.sig`, public signature, "
-        f"exposed body, export alias, module-attribute, or axiom deltas across **{len(modules)}** "
-        f"module(s), **{unchanged_count}/{decl_count}** unchanged public declaration(s); exact "
-        f"axiom match{ax_note}).",
+        f"**Status:** **CERTIFIED** (`0` exported `.olean`/`.ir`/`.ir.sig`, `.olean.private` "
+        f"classic-client, public signature, exposed body, export alias, module-attribute, or axiom "
+        f"deltas across **{len(modules)}** module(s), **{unchanged_count}/{decl_count}** unchanged "
+        f"public declaration(s); exact axiom match{ax_note}).",
         "",
         "- **Lean-native AST & `import all` pre-build gate:** `scripts/FastlaneAudit.lean "
-        "audit-source` parsed base and head `module` files using `Lean.Parser.parseHeader`, "
-        "`Lean.Elab.processHeader`, and `Lean.Parser.parseCommand`, confirming zero `import all` "
-        "clients and confining all edits to existing `theorem`/`lemma` proof bodies (exact "
-        "header/modifier/binder/type AST preservation) and attribute-free `private theorem` / "
-        "`private lemma` helpers.",
-        "- **Kernel post-build gate:** verified bit-for-bit SHA-256 identity of exported "
-        "`.olean`, `.ir`, and `.ir.sig` artifacts, `scripts/check_sig_unchanged.py` "
-        "`--strict-axioms` plus exact axiom-set equality (no expansion or reduction), and "
-        "`scripts/FastlaneAudit.lean audit-axioms` across all `fullData.constants` (including "
-        "private helpers).",
+        "audit-source` and `check-import-all` parsed base/head `module` files and candidate headers "
+        "using `Lean.Parser.parseHeader`, `Lean.Elab.processHeader`, and "
+        "`Lean.Parser.parseCommand`, confirming zero `import all` clients, zero `Elab.async` "
+        "directives, and confining all edits to existing `theorem`/`lemma` proof bodies (exact "
+        "header/modifier/binder/type AST preservation, zero `@[...]`/`run_tac`/`by_elab`) and "
+        "attribute-free `private theorem`/`private lemma` helpers.",
+        "- **Kernel & classic-client post-build gate:** verified bit-for-bit SHA-256 identity of "
+        "exported `.olean`/`.ir`/`.ir.sig`, exact `.olean.private` invariance across all non-`thm` "
+        "constants, transitively referenced theorem types, and non-metadata private "
+        "`EnvExtension`s (`scripts/FastlaneAudit.lean snapshot-private`), "
+        "`scripts/check_sig_unchanged.py --strict-axioms` plus exact axiom-set equality, and "
+        "`scripts/FastlaneAudit.lean audit-axioms` across all `fullData.constants`.",
         "- **CI scope:** PR build skipped redundant downstream client recompilation (and runs "
-        "`parallel_defs.py --theorems` whenever private helpers were added/modified/moved); "
-        "`merge_group` still runs the full `lake build --wfail --iofail --fail-fast` validation "
-        "before landing.",
+        "`parallel_defs.py --theorems` whenever private helpers, `where` clauses, or `let rec` "
+        "theorems changed); `merge_group` still runs the full `lake build --wfail --iofail "
+        "--fail-fast` validation before landing.",
         "",
         "Certified modules:",
     ]
@@ -549,8 +756,8 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if reason is not None:
         return _reject(reason)
 
-    # Check for any `import all` client before certifying a partial build.
-    import_all_hits, scan_err = find_import_all_clients(root, modules)
+    # Check for any `import all` client (Layer 1 regex scan + Layer 2 Lean `parseHeader`).
+    import_all_hits, prefiltered, scan_err = _scan_import_all_candidates(root, modules)
     if scan_err is not None:
         return _reject(scan_err)
     if import_all_hits:
@@ -558,6 +765,17 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         return _reject(
             f"changed module(s) imported via 'import all' ({len(import_all_hits)} edge(s): {sample})"
         )
+    if prefiltered:
+        lean_hits, lean_hdr_err = check_import_all_with_lean(
+            root, modules, prefiltered, no_lake=args.no_lake
+        )
+        if lean_hdr_err is not None:
+            return _reject(lean_hdr_err)
+        if lean_hits:
+            sample = ", ".join(f"{src} -> {mod}" for src, mod in lean_hits[:3])
+            return _reject(
+                f"changed module(s) imported via 'import all' ({len(lean_hits)} edge(s): {sample})"
+            )
 
     source_items: list[tuple[str, bytes, bytes]] = []
     for rel, mod in zip(rel_paths, modules):
@@ -581,6 +799,12 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if not ast_ok:
         return _reject(ast_reason)
 
+    before_private, priv_err = snapshot_private_surface_with_lean(
+        root, modules, lib_dir=lib_dir, no_lake=args.no_lake
+    )
+    if priv_err is not None:
+        return _reject(f"base private surface snapshot failed: {priv_err}")
+
     csu_script = _resolve_script(root, "scripts/check_sig_unchanged.py")
     snap_cmd = [
         sys.executable, "-B", str(csu_script),
@@ -603,7 +827,11 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     try:
         artifacts_out.parent.mkdir(parents=True, exist_ok=True)
         artifacts_out.write_text(
-            json.dumps({"schema": 1, "modules": base_artifacts}, indent=2, sort_keys=True) + "\n",
+            json.dumps(
+                {"schema": 2, "modules": base_artifacts, "private_surface": before_private},
+                indent=2,
+                sort_keys=True,
+            ) + "\n",
             encoding="utf-8",
         )
         args.modules_file.parent.mkdir(parents=True, exist_ok=True)
@@ -657,7 +885,10 @@ def cmd_certify(args: argparse.Namespace) -> int:
             f"SigSnapshot fast-lane fell back to full lake build: {reason}",
             flush=True,
         )
-        _write_github_output(args.github_output, {"certified": "false", "reason": reason})
+        _write_github_output(
+            args.github_output,
+            {"certified": "false", "has_private_changes": "false", "reason": reason},
+        )
         return 0
 
     try:
@@ -672,12 +903,23 @@ def cmd_certify(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         return _fallback(f"cannot load pre-build artifact digests: {exc}")
 
-    # Gate 1: bit-for-bit exported `.olean`, `.ir`, and `.ir.sig` identity (closes all
-    # environment extensions, binder display names, `deprecated_module`, `run_elab`, `run_tac`,
-    # custom notations/macros/simprocs, and compiled IR).
+    # Gate 1a: bit-for-bit exported `.olean`, `.ir`, and `.ir.sig` identity.
     art_mismatch = verify_exported_artifacts(lib_dir, modules, before_artifacts)
     if art_mismatch is not None:
         return _fallback(art_mismatch)
+
+    # Gate 1b: `.olean.private` classic-client surface invariance (`nonThmConstants`,
+    # `referencedThmTypes`, `nonMetaPrivateExts`, plus `privateThmSignatures` diff for `let rec`).
+    after_private, priv_err = snapshot_private_surface_with_lean(
+        root, modules, lib_dir=lib_dir, no_lake=args.no_lake
+    )
+    if priv_err is not None:
+        return _fallback(f"post-build private surface snapshot failed: {priv_err}")
+    priv_mismatch, priv_thm_sigs_changed = compare_private_surfaces(
+        modules, before_artifacts.get("private_surface"), after_private
+    )
+    if priv_mismatch is not None:
+        return _fallback(priv_mismatch)
 
     # Gate 2: `SigSnapshot` canonical public surface + exact axiom-set equality.
     try:
@@ -765,7 +1007,13 @@ def cmd_certify(args: argparse.Namespace) -> int:
         return _fallback(f"cannot write attestation summary: {exc}")
 
     print(attestation, flush=True)
-    _write_github_output(args.github_output, {"certified": "true"})
+    _write_github_output(
+        args.github_output,
+        {
+            "certified": "true",
+            "has_private_changes": "true" if priv_thm_sigs_changed else "false",
+        },
+    )
     return 0
 
 

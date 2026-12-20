@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 import Lean
 
 /-!
-# Lean-native AST and whole-module axiom auditor for `scripts/ci/sig_fastlane.py`
+# Lean-native AST, header, `.olean.private`, and whole-module axiom auditor for `sig_fastlane.py`
 
 Run via `lake env lean --run scripts/FastlaneAudit.lean <subcommand> ...`:
 
@@ -15,25 +15,45 @@ Run via `lake env lean --run scripts/FastlaneAudit.lean <subcommand> ...`:
   Parses base and head versions of each modified Lean `module` using Lean 4's own
   `Lean.Parser.parseHeader`, `Lean.Elab.processHeader`, and `Lean.Parser.parseCommand`
   (loaded with the module's exact imported parser tables from built `.olean`s, without
-  elaborating the module itself). Fails closed on any parse error, `.missing` node,
-  non-`module` file, header delta, or edit outside the strict AST allowlist:
+  elaborating the module itself). Stops strictly at `Lean.Parser.Command.eoi` (so `#exit`
+  fails closed). Rejects any parse error, `.missing` node, non-`module` file, header delta,
+  `set_option Elab.async` directive, or edit outside the strict AST allowlist:
   1. In-place proof-body (`declVal`) edits of existing `theorem` / `lemma` declarations
      (optionally wrapped in identical `... in` command prefixes) whose `declModifiers`,
      `declId`, and `declSig` (all binders, binder names, default values, and type) are
-     AST-identical and whose `where` clauses carry no `@[...]` attributes;
+     AST-identical and whose `declVal` carries no `@[...]` attributes, `run_tac`, or `by_elab`;
   2. Additions, edits, reorderings, or deletions of bare attribute-free `private theorem` /
      `private lemma` helpers (explicit `private`, zero attributes, zero `nonrec`/`meta`/
-     `noncomputable`/`unsafe`/`partial`, zero `@[...]` in `where` clauses), while reporting
-     `hasPrivateChanges` via exact `(anchorSlot, astKey)` multiset comparison so downstream
-     duplicate-theorem checks remain active whenever private helpers change.
+     `noncomputable`/`unsafe`/`partial`, zero `@[...]`/`run_tac`/`by_elab` in `declVal`).
+  Reports `hasPrivateChanges` whenever private helpers, `where` clauses, or `let rec`
+  declarations change so `parallel_defs.py --theorems` stays enabled.
+
+* `check-import-all <spec.json>`:
+  Parses the header of every candidate Lean file using `Lean.Parser.parseHeader` (zero
+  `.olean` loading) and fails closed if any candidate has a header parse error or imports
+  any target module with `import all` (including whitespace-free guillemet forms such as
+  `import all«Mod»` and `import/-c-/all«Mod»`).
+
+* `snapshot-private [--lib-dir DIR]... < modules.txt`:
+  Reads `.olean`, `.olean.server`, and `.olean.private` via `readModuleDataParts` (without
+  executing initializers) and snapshots the `.olean.private` surface observable by classic
+  (non-`module`) downstream clients (`allowNonModules = true`):
+  1. Exact canonical kernel serialization of every non-`.thmInfo` constant in `privData`
+     (including unexposed `Prop`-valued and `noncomputable` `public def` bodies);
+  2. Exact `(levelParams, type)` of every `.thmInfo` in `privData` transitively referenced
+     by any non-`.thmInfo` constant (so proof-irrelevant proof edits pass while type changes
+     affecting `Classical.choose` fail closed);
+  3. Exact `(levelParams, type)` of every private `.thmInfo` in `privData` (detecting `let rec`
+     or tactic-synthesized private theorems in `certify`);
+  4. Exact counts of every non-metadata private `EnvExtension` in `privData.entries`
+     (catching private `simpExtension`, `defeqAttr`, `grindExt`, etc.).
 
 * `audit-axioms [--lib-dir DIR]... [--exclude-lib-dir DIR]... < modules.txt`:
-  Loads the compiled split `.olean` + `.olean.private` outputs of every listed module
-  without executing initializers (`loadExts := false`), sets `env.setExporting false`, and
-  walks `kenv.find?` across all 8 `ConstantInfo` cases for every constant in each target
-  module's `data.constNames` (including unreachable `private` helpers and `native_decide`
-  private axioms), failing closed if any constant transitively depends on an axiom outside
-  `{propext, Classical.choice, Quot.sound}`.
+  Loads compiled split `.olean` + `.olean.private` outputs with `loadExts := false`, sets
+  `env.setExporting false`, and walks `kenv.find?` across all 8 `ConstantInfo` cases for every
+  constant in each target module's `data.constNames` (including unreachable `private` helpers
+  and `native_decide` private axioms), failing closed on missing constants or any transitive
+  axiom outside `{propext, Classical.choice, Quot.sound}`.
 -/
 
 namespace CslibFrontierScripts.FastlaneAudit
@@ -74,7 +94,7 @@ private def configureSearchPath (libDirs : Array System.FilePath)
   let mut prependReals : Std.HashSet String := {}
   for d in libDirs do
     prependReals := prependReals.insert (← canonicalPath d).toString
-  let mut sp ← addSearchPathFromEnv (← getBuiltinSearchPath (← findSysroot))
+  let sp ← addSearchPathFromEnv (← getBuiltinSearchPath (← findSysroot))
   let mut filtered : List System.FilePath := []
   for p in sp do
     let pr := (← canonicalPath p).toString
@@ -103,6 +123,43 @@ private partial def hasAttributesNode : Syntax → Bool
   | .ident _ _ _ _ => false
   | .node _ kind args =>
     kind == ``Lean.Parser.Term.attributes || args.any hasAttributesNode
+
+private partial def hasMetaprogrammingEscape : Syntax → Bool
+  | .missing => false
+  | .atom _ _ => false
+  | .ident _ _ _ _ => false
+  | .node _ kind args =>
+    kind == ``Lean.Parser.Tactic.runTac ||
+    kind == ``Lean.byElab ||
+    args.any hasMetaprogrammingEscape
+
+private partial def hasLetRecNode : Syntax → Bool
+  | .missing => false
+  | .atom _ _ => false
+  | .ident _ _ _ _ => false
+  | .node _ kind args =>
+    kind == ``Lean.Parser.Term.letRecDecls ||
+    kind == ``Lean.Parser.Term.letRecDecl ||
+    kind == ``Lean.Parser.Term.letrec ||
+    kind == ``Lean.Parser.Tactic.letrec ||
+    args.any hasLetRecNode
+
+private partial def containsIdentNamed (target : Name) : Syntax → Bool
+  | .missing => false
+  | .atom _ _ => false
+  | .ident _ _ val _ => val == target
+  | .node _ _ args => args.any (containsIdentNamed target)
+
+/-- True when a command (or `... in` prefix) sets `Elab.async`, which enables synchronous
+proof-body environment extension mutations. -/
+private partial def hasElabAsyncOption : Syntax → Bool
+  | .missing => false
+  | .atom _ _ => false
+  | .ident _ _ _ _ => false
+  | .node _ kind args =>
+    (kind == ``Lean.Parser.Command.set_option &&
+      args.any (containsIdentNamed `Elab.async)) ||
+    args.any hasElabAsyncOption
 
 /-- Structural `Syntax` equality ignoring `SourceInfo` (positions and non-doc comments),
 while preserving exact node kinds, atoms, doc comments, and identifier spellings. -/
@@ -191,7 +248,9 @@ private def parseAllCommands (inputCtx : Parser.InputContext) (env : Environment
       return .error s!"parse error: {msg}"
     if hasMissing cmd then
       return .error s!"incomplete syntax (.missing) in {cmd.getKind}"
-    if Parser.isTerminalCommand cmd then
+    -- Stop strictly on end-of-input (`eoi`), NOT `#exit`, so `#exit` followed by arbitrary
+    -- commands or invalid syntax fails closed at `prepare`.
+    if cmd.isOfKind ``Lean.Parser.Command.eoi then
       break
     if nextState.pos == pstate.pos then
       return .error "parser stalled without advancing"
@@ -294,6 +353,14 @@ private def sameTheoremHeader (a b : TheoremParts) : Bool :=
   astEq a.declId b.declId &&
   astEq a.declSig b.declSig
 
+private def checkProofValSafe (declVal : Syntax) (ctx : String) : Except String Unit := do
+  if hasAttributesNode declVal then
+    .error s!"{ctx} contains `@[...]` attributes inside proof body"
+  else if hasMetaprogrammingEscape declVal then
+    .error s!"{ctx} contains `run_tac` or `by_elab` inside proof body"
+  else
+    .ok ()
+
 private def partitionCommands (cmds : Array Syntax) :
     Array Syntax × Std.HashMap (Nat × String) Nat × Array Syntax := Id.run do
   let mut anchors : Array Syntax := #[]
@@ -314,21 +381,22 @@ private def mapsEqual (a b : Std.HashMap (Nat × String) Nat) : Bool :=
 
 private def compareCommandArrays (baseCmds headCmds : Array Syntax) :
     Except String Bool := do
+  for cmd in baseCmds do
+    if hasElabAsyncOption cmd then
+      return ← .error "base module sets `Elab.async` (synchronous proof elaboration requires full build)"
+  for cmd in headCmds do
+    if hasElabAsyncOption cmd then
+      return ← .error "head module sets `Elab.async` (synchronous proof elaboration requires full build)"
+
   let (baseAnchors, basePriv, basePrivCmds) := partitionCommands baseCmds
   let (headAnchors, headPriv, headPrivCmds) := partitionCommands headCmds
   for pcmd in basePrivCmds do
     match extractTheoremParts? pcmd with
-    | some tp =>
-      if let some w := tp.whereDecls? then
-        if hasAttributesNode w then
-          return ← .error "attributes inside `where` clause of base private theorem helper"
+    | some tp => checkProofValSafe tp.declVal "base private theorem helper"
     | none => return ← .error "unexpected base private helper shape"
   for pcmd in headPrivCmds do
     match extractTheoremParts? pcmd with
-    | some tp =>
-      if let some w := tp.whereDecls? then
-        if hasAttributesNode w then
-          return ← .error "attributes inside `where` clause of private theorem helper"
+    | some tp => checkProofValSafe tp.declVal "private theorem helper"
     | none => return ← .error "unexpected private helper shape"
 
   if baseAnchors.size != headAnchors.size then
@@ -346,15 +414,12 @@ private def compareCommandArrays (baseCmds headCmds : Array Syntax) :
       if !sameTheoremHeader bt ht then
         return ← .error
           s!"theorem/lemma header, modifiers, binders, or type changed at anchor #{i + 1}"
-      if let some w := bt.whereDecls? then
-        if hasAttributesNode w then
-          return ← .error
-            s!"base theorem `where` clause contains attributes at anchor #{i + 1}"
-      if let some w := ht.whereDecls? then
-        if hasAttributesNode w then
-          return ← .error
-            s!"edited theorem `where` clause contains attributes at anchor #{i + 1}"
-      if isExplicitPrivate ht.mods || !optAstEq bt.whereDecls? ht.whereDecls? then
+      checkProofValSafe bt.declVal s!"base theorem at anchor #{i + 1}"
+      checkProofValSafe ht.declVal s!"edited theorem at anchor #{i + 1}"
+      if isExplicitPrivate ht.mods ||
+          !optAstEq bt.whereDecls? ht.whereDecls? ||
+          hasLetRecNode bt.declVal ||
+          hasLetRecNode ht.declVal then
         hasPrivateChanges := true
     | _, _ =>
       return ← .error
@@ -479,7 +544,301 @@ private unsafe def runAuditSource (libDirs excludeDirs : Array System.FilePath)
     ("results", Json.arr (results.map SourceAuditResult.toJson))]
   return 0
 
-/-! ## Subcommand 2: `audit-axioms` (whole-module `fullData.constants` ceiling) -/
+/-! ## Subcommand 2: `check-import-all` (Lean.Parser.parseHeader `import all` check) -/
+
+private def runCheckImportAll (specPath : System.FilePath) : IO UInt32 := do
+  let raw ← IO.FS.readFile specPath
+  let j ← match Json.parse raw with
+    | .ok v => pure v
+    | .error e => throw <| IO.userError s!"invalid check-import-all JSON: {e}"
+  let targetArr ← match j.getObjValAs? (Array String) "targets" with
+    | .ok a => pure a
+    | .error e => throw <| IO.userError s!"missing targets array: {e}"
+  let fileArr ← match j.getObjValAs? (Array String) "files" with
+    | .ok a => pure a
+    | .error e => throw <| IO.userError s!"missing files array: {e}"
+
+  let targetSet : Std.HashSet Name := targetArr.foldl (fun s m => s.insert m.toName) {}
+  let mut hits : Array Json := #[]
+  let mut errors : Array String := #[]
+  for f in fileArr do
+    let text ← match ← (try pure (Except.ok (← IO.FS.readFile f)) catch e => pure (Except.error e.toString)) with
+      | Except.ok t => pure t
+      | Except.error e =>
+        errors := errors.push s!"{f}: read error: {e}"
+        continue
+    let ctx := Parser.mkInputContext text f
+    let (hdrStx, _, msgs) ← Parser.parseHeader ctx
+    if msgs.hasErrors then
+      errors := errors.push s!"{f}: header parse error: {← firstErrorMessage msgs}"
+      continue
+    match parseStructuredHeader hdrStx with
+    | .error e =>
+      errors := errors.push s!"{f}: {e}"
+    | .ok hdr =>
+      for imp in hdr.imports do
+        if imp.importAll && targetSet.contains imp.module then
+          hits := hits.push <| Json.mkObj [
+            ("file", Lean.toJson f),
+            ("module", Lean.toJson imp.module.toString)]
+  let ok := errors.isEmpty
+  let reason := if errors.isEmpty then "" else errors[0]!
+  IO.println <| Json.compress <| Json.mkObj [
+    ("ok", Lean.toJson ok),
+    ("reason", Lean.toJson reason),
+    ("hits", Json.arr hits)]
+  return 0
+
+/-! ## Subcommand 3: `snapshot-private` (`.olean.private` classic-client surface lock) -/
+
+private def serializeName (n : Name) : String :=
+  let s := n.toString
+  s!"n{s.length}:{s};"
+
+private partial def serializeLevel : Level → String
+  | .zero => "L0;"
+  | .succ u => s!"Ls({serializeLevel u})"
+  | .max a b => s!"Lm({serializeLevel a},{serializeLevel b})"
+  | .imax a b => s!"Li({serializeLevel a},{serializeLevel b})"
+  | .param n => s!"Lp({serializeName n})"
+  | .mvar id => s!"Lv({serializeName id.name})"
+
+private def serializeBinderInfo : BinderInfo → String
+  | .default => "d"
+  | .implicit => "i"
+  | .strictImplicit => "s"
+  | .instImplicit => "c"
+
+private def serializeDataValue : DataValue → String
+  | .ofString s => s!"S{s.length}:{s};"
+  | .ofBool b => if b then "B1;" else "B0;"
+  | .ofName n => s!"N({serializeName n})"
+  | .ofNat k => s!"U{k};"
+  | .ofInt k => s!"I{k};"
+  | .ofSyntax _ => "X;"
+
+private partial def serializeExpr : Expr → String
+  | .bvar idx => s!"b{idx};"
+  | .fvar id => s!"f({serializeName id.name})"
+  | .mvar id => s!"m({serializeName id.name})"
+  | .sort u => s!"s({serializeLevel u})"
+  | .const n us =>
+    let uStr := String.join (us.map serializeLevel)
+    s!"c({serializeName n}[{us.length}:{uStr}])"
+  | .app fn arg => s!"a({serializeExpr fn},{serializeExpr arg})"
+  | .lam n ty body bi =>
+    s!"l({serializeName n},{serializeBinderInfo bi},{serializeExpr ty},{serializeExpr body})"
+  | .forallE n ty body bi =>
+    s!"p({serializeName n},{serializeBinderInfo bi},{serializeExpr ty},{serializeExpr body})"
+  | .letE n ty val body nondep =>
+    let nd := if nondep then "1" else "0"
+    s!"e({serializeName n},{nd},{serializeExpr ty},{serializeExpr val},{serializeExpr body})"
+  | .lit (.natVal n) => s!"Ln{n};"
+  | .lit (.strVal s) => s!"Ls{s.length}:{s};"
+  | .mdata d e =>
+    let entries := d.entries.map fun (k, v) => s!"{serializeName k}={serializeDataValue v}"
+    s!"d([{entries.length}:{String.join entries}],{serializeExpr e})"
+  | .proj tn idx st => s!"j({serializeName tn},{idx},{serializeExpr st})"
+
+private def serializeLevelParams (lps : List Name) : String :=
+  s!"[{lps.length}:{String.join (lps.map serializeName)}]"
+
+private def serializeHints : ReducibilityHints → String
+  | .opaque => "O"
+  | .abbrev => "A"
+  | .regular h => s!"R{h}"
+
+private def serializeSafety : DefinitionSafety → String
+  | .unsafe => "U"
+  | .safe => "S"
+  | .partial => "P"
+
+private def serializeQuotKind : QuotKind → String
+  | .type => "T"
+  | .ctor => "C"
+  | .lift => "L"
+  | .ind => "I"
+
+/-- Exact injective canonical serialization of a non-`.thmInfo` `ConstantInfo` preserving
+universe parameters, exact types/values, binder names, `BinderInfo`, hints, and safety. -/
+private def serializeNonThmConst : ConstantInfo → String
+  | .axiomInfo v =>
+    s!"axiom({serializeLevelParams v.levelParams},{v.isUnsafe},{serializeExpr v.type})"
+  | .defnInfo v =>
+    s!"def({serializeLevelParams v.levelParams},{serializeHints v.hints},{serializeSafety v.safety},{serializeExpr v.type},{serializeExpr v.value})"
+  | .opaqueInfo v =>
+    s!"opaque({serializeLevelParams v.levelParams},{v.isUnsafe},{serializeExpr v.type},{serializeExpr v.value})"
+  | .quotInfo v =>
+    s!"quot({serializeLevelParams v.levelParams},{serializeQuotKind v.kind},{serializeExpr v.type})"
+  | .inductInfo v =>
+    let allStr := String.join (v.all.map serializeName)
+    let ctorStr := String.join (v.ctors.map serializeName)
+    s!"ind({serializeLevelParams v.levelParams},{v.numParams},{v.numIndices},{v.numNested},{v.isRec},{v.isUnsafe},{v.isReflexive},[{v.all.length}:{allStr}],[{v.ctors.length}:{ctorStr}],{serializeExpr v.type})"
+  | .ctorInfo v =>
+    s!"ctor({serializeLevelParams v.levelParams},{serializeName v.induct},{v.cidx},{v.numParams},{v.numFields},{v.isUnsafe},{serializeExpr v.type})"
+  | .recInfo v =>
+    let allStr := String.join (v.all.map serializeName)
+    let ruleStr := String.join <| v.rules.map fun r =>
+      s!"({serializeName r.ctor},{r.nfields},{serializeExpr r.rhs})"
+    s!"rec({serializeLevelParams v.levelParams},{v.numParams},{v.numIndices},{v.numMotives},{v.numMinors},{v.k},{v.isUnsafe},[{v.all.length}:{allStr}],[{v.rules.length}:{ruleStr}],{serializeExpr v.type})"
+  | .thmInfo v =>
+    s!"thm({serializeLevelParams v.levelParams},{serializeExpr v.type})"
+
+private def serializeThmSig (v : TheoremVal) : String :=
+  s!"thm({serializeLevelParams v.levelParams},{serializeExpr v.type})"
+
+/-- Pure source/IDE/lint metadata extensions in `.olean.private` that do not affect Lean's
+elaborator or tactics in classic downstream clients. Every other private `EnvExtension`
+(including `simpExtension`, `defeqAttr`, `grindExt`, `instanceExtension`, etc.) is locked. -/
+private def allowedPrivateMetaExts : Std.HashSet String :=
+  ({} : Std.HashSet String)
+    |>.insert "Lean.declRangeExt"
+    |>.insert "Lean.docStringExt"
+    |>.insert "Lean.builtinDocStringExt"
+    |>.insert "Lean.versoDocStringExt"
+    |>.insert "_private.Lean.ExtraModUses.0.Lean.extraModUses"
+    |>.insert "_private.Lean.Namespace.0.Lean.namespacesExt"
+
+private def collectNonThmUsedConsts : ConstantInfo → Array Name
+  | .axiomInfo v => v.type.getUsedConstants
+  | .defnInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
+  | .opaqueInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
+  | .quotInfo v => v.type.getUsedConstants
+  | .inductInfo v => v.type.getUsedConstants ++ v.ctors.toArray
+  | .ctorInfo v => v.type.getUsedConstants
+  | .recInfo v =>
+    v.rules.foldl (fun acc r => acc ++ r.rhs.getUsedConstants) v.type.getUsedConstants
+  | .thmInfo _ => #[]
+
+private def snapshotOnePrivate (mod : String) (privData : ModuleData) : Except String Json := do
+  unless privData.isModule do
+    return ← .error s!"{mod}: .olean.private is not a module build"
+  unless privData.constNames.size == privData.constants.size do
+    return ← .error s!"{mod}: malformed .olean.private constant table"
+
+  let mut thmMap : Std.HashMap Name TheoremVal := {}
+  let mut nonThmPairs : Array (String × String) := #[]
+  let mut privThmPairs : Array (String × String) := #[]
+  let mut queue : Array Name := #[]
+  let mut queued : NameHashSet := {}
+
+  for c in privData.constants do
+    match c with
+    | .thmInfo v =>
+      thmMap := thmMap.insert c.name v
+      if isPrivateName c.name then
+        privThmPairs := privThmPairs.push (c.name.toString, serializeThmSig v)
+    | _ =>
+      nonThmPairs := nonThmPairs.push (c.name.toString, serializeNonThmConst c)
+      for u in collectNonThmUsedConsts c do
+        if !queued.contains u then
+          queued := queued.insert u
+          queue := queue.push u
+
+  -- Transitively walk `.thmInfo` types reachable from any non-`.thmInfo` constant so that
+  -- e.g. `public def IsGood := m = Classical.choose pick` locks `pick`'s exact kernel type
+  -- (while allowing proof-irrelevant changes to `pick`'s proof term).
+  let mut refThmPairs : Array (String × String) := #[]
+  let mut idx : Nat := 0
+  while h : idx < queue.size do
+    let u := queue[idx]
+    idx := idx + 1
+    if let some tv := thmMap.get? u then
+      refThmPairs := refThmPairs.push (u.toString, serializeThmSig tv)
+      for dep in tv.type.getUsedConstants do
+        if !queued.contains dep then
+          queued := queued.insert dep
+          queue := queue.push dep
+
+  nonThmPairs := nonThmPairs.qsort fun a b => a.1 < b.1
+  refThmPairs := refThmPairs.qsort fun a b => a.1 < b.1
+  privThmPairs := privThmPairs.qsort fun a b => a.1 < b.1
+
+  let mut extCounts : Std.HashMap String Nat := {}
+  for (extName, arr) in privData.entries do
+    let key := extName.toString
+    if !allowedPrivateMetaExts.contains key then
+      extCounts := extCounts.insert key (extCounts.getD key 0 + arr.size)
+  let extPairs := extCounts.toArray.qsort fun a b => a.1 < b.1
+
+  let impJson := privData.imports.map fun imp =>
+    Json.mkObj [
+      ("module", Lean.toJson imp.module.toString),
+      ("isExported", Lean.toJson imp.isExported),
+      ("isMeta", Lean.toJson imp.isMeta),
+      ("importAll", Lean.toJson imp.importAll)]
+  let extraConsts := (privData.extraConstNames.map (·.toString)).qsort (· < ·)
+
+  return Json.mkObj [
+    ("imports", Json.arr impJson),
+    ("extraConstNames", Lean.toJson extraConsts),
+    ("nonThmConstants", Json.mkObj (nonThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("referencedThmTypes", Json.mkObj (refThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("privateThmSignatures", Json.mkObj (privThmPairs.toList.map fun (k, v) => (k, Lean.toJson v))),
+    ("nonMetaPrivateExts", Json.mkObj (extPairs.toList.map fun (k, v) => (k, Lean.toJson v)))]
+
+private unsafe def runSnapshotPrivate (libDirs : Array System.FilePath) : IO UInt32 := do
+  let libDir : System.FilePath := libDirs[0]?.getD ".lake/build/lib/lean"
+  let stdin ← IO.getStdin
+  let mut mods : Array (String × List String) := #[]
+  let mut seen : Std.HashSet String := {}
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let mod := line.trimAscii.toString
+    if mod.isEmpty || seen.contains mod then continue
+    let segs ← validateModuleSegments mod
+    seen := seen.insert mod
+    mods := mods.push (mod, segs)
+  mods := mods.qsort fun a b => a.1 < b.1
+  if mods.isEmpty then
+    IO.println <| Json.compress <| Json.mkObj [
+      ("ok", Lean.toJson false),
+      ("reason", Lean.toJson "no modules supplied on stdin"),
+      ("modules", Json.mkObj [])]
+    return 0
+
+  let mut regs : Array CompactedRegion := #[]
+  let mut modObjs : List (String × Json) := []
+  for (mod, segs) in mods do
+    let olean := moduleOleanPath libDir segs
+    let server : System.FilePath := s!"{olean}.server"
+    let priv : System.FilePath := s!"{olean}.private"
+    if !(← olean.pathExists) || !(← server.pathExists) || !(← priv.pathExists) then
+      IO.println <| Json.compress <| Json.mkObj [
+        ("ok", Lean.toJson false),
+        ("reason", Lean.toJson s!"missing split .olean/.olean.server/.olean.private for {mod}"),
+        ("modules", Json.mkObj [])]
+      return 0
+    let parts ← readModuleDataParts #[olean, server, priv]
+    for (_, r) in parts do
+      regs := regs.push r
+    match parts.toList with
+    | [_, _, (privData, _)] =>
+      match snapshotOnePrivate mod privData with
+      | .ok j => modObjs := modObjs ++ [(mod, j)]
+      | .error e =>
+        IO.println <| Json.compress <| Json.mkObj [
+          ("ok", Lean.toJson false),
+          ("reason", Lean.toJson e),
+          ("modules", Json.mkObj [])]
+        return 0
+    | _ =>
+      IO.println <| Json.compress <| Json.mkObj [
+        ("ok", Lean.toJson false),
+        ("reason", Lean.toJson s!"unexpected readModuleDataParts count for {mod}"),
+        ("modules", Json.mkObj [])]
+      return 0
+
+  IO.println <| Json.compress <| Json.mkObj [
+    ("ok", Lean.toJson true),
+    ("reason", Lean.toJson ""),
+    ("modules", Json.mkObj modObjs)]
+  -- Retain mapped CompactedRegions until output is written.
+  if regs.isEmpty then (← IO.getStdout).flush
+  return 0
+
+/-! ## Subcommand 4: `audit-axioms` (whole-module `fullData.constants` ceiling) -/
 
 private structure ReachState where
   queue : Array Name
@@ -497,7 +856,8 @@ private structure ReachState where
     st := pushConst verifiedClean c st
   return st
 
-/-- Transitive axiom check across all 8 `ConstantInfo` cases in `kenv` with `setExporting false`. -/
+/-- Transitive axiom check across all 8 `ConstantInfo` cases in `kenv` with `setExporting false`.
+Fails closed on any missing constant (`kenv.find? c == none`). -/
 private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& List Name)
     (verifiedClean : NameHashSet) (root : Name) : NameHashSet × Array Name := Id.run do
   if verifiedClean.contains root then
@@ -527,7 +887,8 @@ private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& 
     | some (.inductInfo v) =>
       st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
         (pushExpr verifiedClean v.type st)
-    | none => pure ()
+    | none =>
+      disallowed := disallowed.insert (`missingConstant ++ c)
   if disallowed.isEmpty then
     let mut verifiedClean := verifiedClean
     for u in st.queue do
@@ -558,7 +919,6 @@ private unsafe def runAuditAxioms (libDirs excludeDirs : Array System.FilePath) 
       ("issues", Json.arr #[])]
     return 0
 
-  -- Verify every requested module exists as a split `module` build (`.olean` + `.olean.private`).
   if let some primaryLib := libDirs[0]? then
     for (mod, segs, _) in mods do
       let olean := moduleOleanPath primaryLib segs
@@ -631,6 +991,8 @@ private unsafe def runAuditAxioms (libDirs excludeDirs : Array System.FilePath) 
 
 private inductive Command
   | auditSource (libDirs excludeDirs : Array System.FilePath) (specPath : System.FilePath)
+  | checkImportAll (specPath : System.FilePath)
+  | snapshotPrivate (libDirs : Array System.FilePath)
   | auditAxioms (libDirs excludeDirs : Array System.FilePath)
 
 private def parseFlags :
@@ -652,6 +1014,18 @@ private def parseArgs : List String → Except String Command
       .error "audit-source requires exactly one <spec.json> path"
     else
       .ok (.auditSource libs exs pos[0]!)
+  | "check-import-all" :: rest => do
+    let (_, _, pos) ← parseFlags rest #[] #[] #[]
+    if pos.size != 1 then
+      .error "check-import-all requires exactly one <spec.json> path"
+    else
+      .ok (.checkImportAll pos[0]!)
+  | "snapshot-private" :: rest => do
+    let (libs, _, pos) ← parseFlags rest #[] #[] #[]
+    if !pos.isEmpty then
+      .error "snapshot-private takes no positional arguments"
+    else
+      .ok (.snapshotPrivate libs)
   | "audit-axioms" :: rest => do
     let (libs, exs, pos) ← parseFlags rest #[] #[] #[]
     if !pos.isEmpty then
@@ -659,7 +1033,7 @@ private def parseArgs : List String → Except String Command
     else
       .ok (.auditAxioms libs exs)
   | _ =>
-    .error "usage: FastlaneAudit (audit-source [--lib-dir DIR]... <spec.json> | audit-axioms [--lib-dir DIR]...)"
+    .error "usage: FastlaneAudit (audit-source | check-import-all | snapshot-private | audit-axioms) ..."
 
 end CslibFrontierScripts.FastlaneAudit
 
@@ -667,6 +1041,10 @@ unsafe def main (args : List String) : IO UInt32 :=
   match CslibFrontierScripts.FastlaneAudit.parseArgs args with
   | .ok (.auditSource libs exs specPath) =>
     CslibFrontierScripts.FastlaneAudit.runAuditSource libs exs specPath
+  | .ok (.checkImportAll specPath) =>
+    CslibFrontierScripts.FastlaneAudit.runCheckImportAll specPath
+  | .ok (.snapshotPrivate libs) =>
+    CslibFrontierScripts.FastlaneAudit.runSnapshotPrivate libs
   | .ok (.auditAxioms libs exs) =>
     CslibFrontierScripts.FastlaneAudit.runAuditAxioms libs exs
   | .error msg => do
