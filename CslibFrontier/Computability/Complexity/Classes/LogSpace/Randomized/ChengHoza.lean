@@ -30,6 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
@@ -283,17 +284,6 @@ private theorem hsg_bit_budget (G : HittingSetGenerator) {cG : ℕ}
   have := hcp a
   have := hG (param a)
   nlinarith
-
-private theorem countP_range_eq_card_fin {m : ℕ} (p : ℕ → Bool) (q : Fin m → Bool)
-    (hpq : ∀ r : Fin m, p r.val = q r) :
-    (List.range m).countP p = (Finset.univ.filter fun r : Fin m => q r = true).card := by
-  have hfinRange : (List.finRange m).map Fin.val = List.range m :=
-    List.ext_getElem (by simp) fun _ _ _ => by simp
-  rw [List.countP_eq_length_filter, ← hfinRange, List.filter_map, List.length_map,
-    ← List.toFinset_card_of_nodup ((List.nodup_finRange m).filter _)]
-  congr 1
-  ext r
-  simp [hpq]
 
 private abbrev chLogBudget {α : Type} (enc : α ↪ List Bool) (a : α) : ℕ :=
   Nat.log2 (enc a).length + 1
@@ -1124,7 +1114,8 @@ private theorem chEmpCount_eq (M : MultiTapePTM k Bool State) (G : HittingSetGen
   intro D len hB hW start P eV Nc gVec
   have hNc : Nc = chN k d D len := by simp only [Nc, Fintype.card_fin, chN]
   unfold chEmpCount ReadOnceProgram.empiricalWalkCount
-  refine countP_range_eq_card_fin _ _ fun r => ?_
+  rw [List.countP_range_eq_card_filter]
+  refine congrArg Finset.card (Finset.filter_congr fun r _ => Bool.eq_iff_iff.mp ?_)
   dsimp only [chWalkTarget, ReadOnceProgram.reaches]
   have hui : (eV.symm u).1.val = u.val / chW k D len := rowMajorCardEquiv_symm_fst _ _ hW u
   have huq : (eV.symm u).2.val = u.val % chW k D len := rowMajorCardEquiv_symm_snd _ _ hW u

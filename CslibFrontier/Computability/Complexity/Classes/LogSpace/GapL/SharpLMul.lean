@@ -296,12 +296,6 @@ private theorem mulCTM_phase3
       simpa only [mul_one] using haltsWithin_acceptCount_of_actions_map (factor := 1) hs rfl hne
         hact fun idx => by simpa only [happly, mul_one] using ih idx
 
-private theorem val_moveInputPos_neg_one (p : Fin (input.length + 2)) :
-    (moveInputPos p (-1)).val = p.val - 1 := by
-  rw [val_moveInputPos_eq_moveInputPosNat]
-  simp only [moveInputPosNat, SignType.coe_neg_one]
-  omega
-
 /-- Phase 2 of `mulCTM`: deterministic input-head rewind from any position in `Fin (n + 2)` to `1`,
 taking at most `n + 3` steps and `0` work-tape moves, then handing off to Phase 3. -/
 private theorem mulCTM_phase2
@@ -370,7 +364,7 @@ private theorem mulCTM_phase2
         simp only [actions, hst, mulCTM, hsym]
         rfl
       have hp'_val : (moveInputPos p (-1)).val = m := by
-        rw [val_moveInputPos_neg_one, hm]
+        rw [MultiTapeTM.val_moveInputPos_neg, hm]
         omega
       have hrec := ih (moveInputPos p (-1)) hp'_val (by omega)
       have hstep := haltsWithin_acceptCount_singleton (q := .rewindScan) rfl hact
@@ -380,7 +374,7 @@ private theorem mulCTM_phase2
   -- Take the initial left step from `rewindStart`, guaranteeing `p₁.val ≤ input.length`.
   have hp₁_le : (moveInputPos inPos (-1)).val ≤ input.length := by
     have := inPos.isLt
-    rw [val_moveInputPos_neg_one]
+    rw [MultiTapeTM.val_moveInputPos_neg]
     omega
   have hsc := hscan _ (moveInputPos inPos (-1)) rfl hp₁_le
   have hstep0 := haltsWithin_acceptCount_singleton (q := .rewindStart) rfl
@@ -655,7 +649,7 @@ private theorem mulCTM_step_not_second
     MulStepNotSecond M₂ c c' := by
   have hmove_le : (moveInputPos c.inputPos (-1)).val ≤ input.length := by
     have := c.inputPos.isLt
-    rw [val_moveInputPos_neg_one]
+    rw [MultiTapeTM.val_moveInputPos_neg]
     omega
   cases hcs : c.state with
   | none =>
