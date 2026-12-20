@@ -14,8 +14,6 @@ public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Order.Lattice.Nat
 import CslibFrontier.Foundations.Data.Nat.DigitSum
 import Mathlib.Data.Nat.Choose.Factorization
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Zify
 
 /-!
 # The number of points in a subcube partition
