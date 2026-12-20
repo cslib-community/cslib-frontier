@@ -526,17 +526,6 @@ private theorem mem_insertVar {w : List (Fin N)} {v x : Fin N} :
     exact ⟨.inl, fun h => h.elim id fun h => by subst h; exact hv⟩
   · simp
 
-private theorem nodup_insertVar {w : List (Fin N)} (hw : w.Nodup) (v : Fin N) :
-    (insertVar w v).Nodup := by
-  unfold insertVar
-  split
-  · exact hw
-  · rename_i hv
-    refine List.nodup_append.2 ⟨hw, List.nodup_singleton v, fun x hx y hy hxy => ?_⟩
-    rw [List.mem_singleton] at hy
-    subst hy hxy
-    exact hv hx
-
 private theorem length_insertVar_le (w : List (Fin N)) (v : Fin N) :
     (insertVar w v).length ≤ w.length + 1 := by
   unfold insertVar
@@ -563,11 +552,6 @@ private theorem mem_varsOf {a : List (Lit N)} {x : Fin N} : x ∈ varsOf a ↔ �
     · rintro ⟨l', hl' | rfl, rfl⟩
       · exact .inl ⟨l', hl', rfl⟩
       · exact .inr rfl
-
-private theorem nodup_varsOf (a : List (Lit N)) : (varsOf a).Nodup := by
-  induction a using List.reverseRecOn with
-  | nil => simp [varsOf]
-  | append_singleton a l ih => rw [varsOf_append_singleton]; exact nodup_insertVar ih _
 
 private theorem length_varsOf_le (a : List (Lit N)) : (varsOf a).length ≤ a.length := by
   induction a using List.reverseRecOn with
@@ -847,6 +831,50 @@ private theorem Protocol.reportProb_add_le_one (P : Protocol ι Msg Str) (F : CN
 
 variable [DecidableEq ι]
 
+/-- Copy the report law along an isomorphism preserving final program transcripts.
+A positive destination weight must imply a positive source weight so that the input
+equilibrium restricts to an equilibrium on the source subtree whenever needed. -/
+private theorem Protocol.IsPerfectInformation.transport_report
+    {P : Protocol ι Msg Str} (hP : P.IsPerfectInformation) {F : CNF (Fin N)} {src dst : Lit N}
+    (φ : ExtensiveTree.TreeIso (P.treeFrom F P.depth (rootState (some src)))
+      (P.treeFrom F P.depth (rootState (some dst))))
+    (hφ : ∀ z, (P.finalFrom F P.depth (rootState (some dst)) (φ.terminalEquiv z)).prog =
+      (P.finalFrom F P.depth (rootState (some src)) z).prog)
+    {q : ℝ} {hq0 : 0 ≤ q} {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
+    (hpos : 0 < rootProb q user (some dst) → 0 < rootProb q user (some src))
+    {β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ}
+    (hβ : (P.game F hq0 hq1 huser).IsBehaviorNash β) :
+    ∃ β' : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ,
+      (P.game F hq0 hq1 huser).IsBehaviorNash β' ∧ P.reportProb F β' dst = P.reportProb F β src ∧
+        ∀ l ≠ dst, P.reportProb F β' l = P.reportProb F β l := by
+  have hT := hP.hasSingletonInfoSets_game F hq0 hq1 huser
+  have hdisj : ∀ (j : ι) (h : Context N Msg Str) (o o' : Option (Lit N)),
+      (P.treeFrom F P.depth (rootState o)).OccursInfoSet j h →
+      (P.treeFrom F P.depth (rootState o')).OccursInfoSet j h → o = o' :=
+    fun _ _ _ _ ho ho' => hT.eq_of_chance ho ho'
+  have h₁ := hT.of_chance (some src)
+  have h₂ := hT.of_chance (some dst)
+  -- Transport changes behavior only within the destination subtree.
+  have hsame (o : Option (Lit N)) (ho : o ≠ some dst) (j : ι) (h : Context N Msg Str)
+      (hh : (P.treeFrom F P.depth (rootState o)).OccursInfoSet j h) :
+      φ.transport β j h = β j h :=
+    φ.transport_of_not_occursInfoSet β fun hh' => ho (hdisj j h _ _ hh hh')
+  refine ⟨φ.transport β, ExtensiveTree.isBehaviorNash_chance fun o ho => ?_, ?_, fun l hl => ?_⟩
+  · by_cases hoi : o = some dst
+    · subst hoi
+      exact φ.isBehaviorNash_transport h₁ h₂ (hβ.of_chance hdisj (hpos ho))
+    · exact ExtensiveTree.isBehaviorNash_congr_occursInfoSet
+        (fun j => ExtensiveTree.TreeIso.isBehaviorStrategy_transport (hβ.1 j) φ)
+        (fun j h hh => (hsame o hoi j h hh).symm) (hβ.of_chance hdisj ho)
+  · funext r
+    rw [Protocol.reportProb, ← φ.terminalEquiv.sum_comp]
+    refine sum_congr rfl fun z _ => ?_
+    rw [hφ z, ExtensiveTree.TreeIso.terminalProbBehavior_transport β φ h₂ z]
+  · funext r
+    refine sum_congr rfl fun z _ => ?_
+    rw [terminalProbBehavior_congr_occursInfoSet z fun j h hh =>
+      hsame (some l) (fun h => hl (Option.some.inj h)) j h hh]
+
 /-- **The equilibrium consequence of isomorphic subgame trees**, a step of
 [HeckettCostaWaldchen2026, Section 3], conditional on a Duplicator strategy (the source's Section
 3.3, last paragraph): for a perfect information protocol, under the hypotheses of
@@ -887,36 +915,10 @@ theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_dup
           P.reportProb (parityCNF G true) β (i, true) ∧
         ∀ l ≠ (i, false), P.reportProb (parityCNF G true) β' l =
           P.reportProb (parityCNF G true) β l := by
-  have hT := hP.hasSingletonInfoSets_game (parityCNF G true) hq0 hq1 huser
-  have hdisj : ∀ (j : ι) (h : Context N Msg Str) (o o' : Option (Lit N)),
-      (P.treeFrom (parityCNF G true) P.depth (rootState o)).OccursInfoSet j h →
-      (P.treeFrom (parityCNF G true) P.depth (rootState o')).OccursInfoSet j h → o = o' :=
-    fun _ _ _ _ ho ho' => hT.eq_of_chance ho ho'
   obtain ⟨φ, hφ⟩ := P.exists_iso_target_subtrees S hS hlen
-  have h₁ := hT.of_chance (some (i, true))
-  have h₂ := hT.of_chance (some (i, false))
-  -- away from the subtree after `¬x_i`, the carried profile is `β`
-  have hsame (o : Option (Lit N)) (ho : o ≠ some (i, false)) (j : ι) (h : Context N Msg Str)
-      (hh : (P.treeFrom (parityCNF G true) P.depth (rootState o)).OccursInfoSet j h) :
-      φ.transport β j h = β j h :=
-    φ.transport_of_not_occursInfoSet β fun hh' => ho (hdisj j h _ _ hh hh')
-  refine ⟨φ.transport β, ExtensiveTree.isBehaviorNash_chance fun o ho => ?_, ?_, fun l hl => ?_⟩
-  · by_cases hoi : o = some (i, false)
-    · subst hoi
-      refine φ.isBehaviorNash_transport h₁ h₂ (hβ.of_chance hdisj ?_)
-      have hq : 0 < q := pos_of_mul_pos_left ho (huser.nonneg _)
-      exact mul_pos hq hu
-    · exact ExtensiveTree.isBehaviorNash_congr_occursInfoSet
-        (fun j => ExtensiveTree.TreeIso.isBehaviorStrategy_transport (hβ.1 j) φ)
-        (fun j h hh => (hsame o hoi j h hh).symm) (hβ.of_chance hdisj ho)
-  · funext r
-    rw [Protocol.reportProb, ← φ.terminalEquiv.sum_comp]
-    refine sum_congr rfl fun z _ => ?_
-    rw [hφ z, ExtensiveTree.TreeIso.terminalProbBehavior_transport β φ h₂ z]
-  · funext r
-    refine sum_congr rfl fun z _ => ?_
-    rw [terminalProbBehavior_congr_occursInfoSet z fun j h hh =>
-      hsame (some l) (fun h => hl (Option.some.inj h)) j h hh]
+  refine hP.transport_report φ hφ (fun ho => ?_) hβ
+  have hq : 0 < q := pos_of_mul_pos_left ho (huser.nonneg _)
+  exact mul_pos hq hu
 
 /-- The reverse direction when users never ask `x_i`: the subtree after `x_i` then carries no
 weight, and the strategies after `¬x_i` carried to it along the inverse isomorphism give an
@@ -936,40 +938,13 @@ private theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_t
           P.reportProb (parityCNF G true) β (i, false) ∧
         ∀ l ≠ (i, true), P.reportProb (parityCNF G true) β' l =
           P.reportProb (parityCNF G true) β l := by
-  have hT := hP.hasSingletonInfoSets_game (parityCNF G true) hq0 hq1 huser
-  have hdisj : ∀ (j : ι) (h : Context N Msg Str) (o o' : Option (Lit N)),
-      (P.treeFrom (parityCNF G true) P.depth (rootState o)).OccursInfoSet j h →
-      (P.treeFrom (parityCNF G true) P.depth (rootState o')).OccursInfoSet j h → o = o' :=
-    fun _ _ _ _ ho ho' => hT.eq_of_chance ho ho'
   obtain ⟨φ, hφ⟩ := P.exists_iso_target_subtrees S hS hlen
-  have h₁ := hT.of_chance (some (i, true))
-  -- away from the subtree after `x_i`, the carried profile is `β`
-  have hsame (o : Option (Lit N)) (ho : o ≠ some (i, true)) (j : ι) (h : Context N Msg Str)
-      (hh : (P.treeFrom (parityCNF G true) P.depth (rootState o)).OccursInfoSet j h) :
-      φ.symm.transport β j h = β j h :=
-    φ.symm.transport_of_not_occursInfoSet β fun hh' => ho (hdisj j h _ _ hh hh')
-  refine ⟨φ.symm.transport β, ExtensiveTree.isBehaviorNash_chance fun o ho => ?_, ?_,
-    fun l hl => ?_⟩
-  · by_cases hoi : o = some (i, true)
-    · subst hoi
-      simp [rootProb, hu0] at ho
-    · exact ExtensiveTree.isBehaviorNash_congr_occursInfoSet
-        (fun j => ExtensiveTree.TreeIso.isBehaviorStrategy_transport (hβ.1 j) φ.symm)
-        (fun j h hh => (hsame o hoi j h hh).symm) (hβ.of_chance hdisj ho)
-  · funext r
-    rw [Protocol.reportProb, ← φ.symm.terminalEquiv.sum_comp]
-    refine sum_congr rfl fun z _ => ?_
-    have hz := hφ (φ.symm.terminalEquiv z)
-    have hzz : φ.terminalEquiv (φ.symm.terminalEquiv z) = z := by
-      rw [ExtensiveTree.TreeIso.terminalEquiv_symm, Equiv.apply_symm_apply]
-    rw [hzz] at hz
-    rw [← hz, ExtensiveTree.TreeIso.terminalProbBehavior_transport β φ.symm h₁ z]
-  · funext r
-    refine sum_congr rfl fun z _ => ?_
-    rw [terminalProbBehavior_congr_occursInfoSet z fun j h hh =>
-      hsame (some l) (fun h => hl (Option.some.inj h)) j h hh]
-
-/-! ### The headline -/
+  refine hP.transport_report φ.symm ?_ (by simp [rootProb, hu0]) hβ
+  intro z
+  have hz := hφ (φ.symm.terminalEquiv z)
+  rw [ExtensiveTree.TreeIso.terminalEquiv_symm, Equiv.apply_symm_apply] at hz
+  rw [ExtensiveTree.TreeIso.terminalEquiv_symm]
+  exact hz.symm
 
 /-- **Perfect information protocols cannot tell `x_i` from `¬x_i` at equilibrium, for a given
 graph.** A step of the theorem of [HeckettCostaWaldchen2026, Section 3], conditional on a graph `G`
