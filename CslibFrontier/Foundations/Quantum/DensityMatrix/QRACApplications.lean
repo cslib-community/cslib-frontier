@@ -251,8 +251,10 @@ private theorem max_sum_four_le (u₀ u₁ v₀ v₁ : ℝ)
       6 := by
   have hmax (a b : ℝ) : 2 * max a b = a + b + |a - b| := by
     rcases le_total a b with h | h
-    · rw [max_eq_right h, abs_of_nonpos (sub_nonpos.mpr h)]; ring
-    · rw [max_eq_left h, abs_of_nonneg (sub_nonneg.mpr h)]; ring
+    · rw [max_eq_right h, abs_of_nonpos (sub_nonpos.mpr h)]
+      ring
+    · rw [max_eq_left h, abs_of_nonneg (sub_nonneg.mpr h)]
+      ring
   set du := u₀ - u₁
   set dv := v₀ - v₁
   have hδ : |du + dv| + |du - dv| ≤ 2 := by
@@ -260,12 +262,12 @@ private theorem max_sum_four_le (u₀ u₁ v₀ v₁ : ℝ)
     have hdv : -1 ≤ dv ∧ dv ≤ 1 := ⟨by linarith [hv₀.1, hv₁.2], by linarith [hv₀.2, hv₁.1]⟩
     rcases abs_cases (du + dv) with ⟨h1, _⟩ | ⟨h1, _⟩ <;>
       rcases abs_cases (du - dv) with ⟨h2, _⟩ | ⟨h2, _⟩ <;> linarith
-  have h1 : |(u₀ + v₀) - (u₁ + v₁)| = |du + dv| := by congr 1; ring
-  have h2 : |(u₀ + (1 - v₀)) - (u₁ + (1 - v₁))| = |du - dv| := by congr 1; ring
-  have h3 : |((1 - u₀) + v₀) - ((1 - u₁) + v₁)| = |du - dv| := by
-    rw [← abs_neg]; congr 1; ring
-  have h4 : |((1 - u₀) + (1 - v₀)) - ((1 - u₁) + (1 - v₁))| = |du + dv| := by
-    rw [← abs_neg]; congr 1; ring
+  have h1 : |(u₀ + v₀) - (u₁ + v₁)| = |du + dv| := congrArg abs (by ring)
+  have h2 : |(u₀ + (1 - v₀)) - (u₁ + (1 - v₁))| = |du - dv| := congrArg abs (by ring)
+  have h3 : |((1 - u₀) + v₀) - ((1 - u₁) + v₁)| = |du - dv| :=
+    (abs_neg _).symm.trans (congrArg abs (by ring))
+  have h4 : |((1 - u₀) + (1 - v₀)) - ((1 - u₁) + (1 - v₁))| = |du + dv| :=
+    (abs_neg _).symm.trans (congrArg abs (by ring))
   linarith [hmax (u₀ + v₀) (u₁ + v₁), hmax (u₀ + (1 - v₀)) (u₁ + (1 - v₁)),
     hmax ((1 - u₀) + v₀) ((1 - u₁) + v₁), hmax ((1 - u₀) + (1 - v₀)) ((1 - u₁) + (1 - v₁))]
 
@@ -414,8 +416,7 @@ private theorem trace_blochOp_mul_blochOp (u v w a b c : ℝ) :
 theorem blochOp_mul_self {a b c : ℝ} (h : a ^ 2 + b ^ 2 + c ^ 2 = 1) :
     blochOp a b c * blochOp a b c = 1 := by
   have hc : (a : ℂ) ^ 2 + (b : ℂ) ^ 2 + (c : ℂ) ^ 2 = 1 := by exact_mod_cast h
-  have hXZ : pauliX * pauliZ = -(pauliZ * pauliX) := by
-    ext u v; cases u <;> cases v <;> simp [Matrix.mul_apply]
+  have hXZ : pauliX * pauliZ = -(pauliZ * pauliX) := by rw [pauliZ_mul_pauliX, neg_neg]
   have hYX : pauliY * pauliX = -(pauliX * pauliY) := by rw [pauliX_mul_pauliY, neg_neg]
   have hYZ : pauliY * pauliZ = -(pauliZ * pauliY) := by rw [pauliZ_mul_pauliY, neg_neg]
   simp only [blochOp, Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul, smul_add,

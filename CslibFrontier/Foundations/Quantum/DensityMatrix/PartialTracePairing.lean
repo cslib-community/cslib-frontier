@@ -177,7 +177,8 @@ theorem partialTraceRight_kronecker_conj_unitary (U : Matrix ι ι ℂ) {W : Mat
   have htrW : partialTraceRight
       (((1 : Matrix ι ι ℂ) ⊗ₖ W) * ρ * ((1 : Matrix ι ι ℂ) ⊗ₖ W)ᴴ) = partialTraceRight ρ := by
     simpa only [Finset.sum_singleton] using partialTraceRight_kraus {()} (fun _ => W)
-      (by rw [Finset.sum_singleton]; exact (mem_unitaryGroup_iff').mp hW) ρ
+      (by simpa only [Finset.sum_singleton, star_eq_conjTranspose] using
+        (mem_unitaryGroup_iff').mp hW) ρ
   rw [heq, partialTraceRight_mul_kronecker_one, partialTraceRight_kronecker_one_mul, htrW]
 
 omit [DecidableEq κ] [CommSemiring R] in

@@ -96,7 +96,8 @@ private theorem diagonal_real_le_diagonal_real {α : Type*} [DecidableEq α]
   rw [Matrix.le_iff, show (Matrix.diagonal fun a => (q a : ℂ)) -
       (Matrix.diagonal fun a => (p a : ℂ)) =
       Matrix.diagonal fun a => ((q a - p a : ℝ) : ℂ) by
-    ext i j; by_cases hij : i = j <;> simp [hij]]
+    ext i j
+    by_cases hij : i = j <;> simp [hij]]
   exact Matrix.PosSemidef.diagonal fun a =>
     show (0 : ℂ) ≤ ((q a - p a : ℝ) : ℂ) from Complex.zero_le_real.mpr (sub_nonneg.mpr (h a))
 
@@ -105,7 +106,11 @@ private theorem relativeEntropyReal_diagonal_real {α : Type*} [Fintype α] [Dec
     relativeEntropyReal (Matrix.diagonal fun a => (p a : ℂ))
         (Matrix.diagonal fun a => (q a : ℂ)) =
       ∑ a, p a * (Real.log (p a) - Real.log (q a)) := by
-  rw [relativeEntropyReal, cfc_diagonal_real Real.log, cfc_diagonal_real Real.log,
+  have hcfc (r : α → ℝ) : cfc Real.log (Matrix.diagonal fun a => (r a : ℂ)) =
+      Matrix.diagonal fun a => (Real.log (r a) : ℂ) := by
+    simpa only [RCLike.ofReal_eq_complex_ofReal] using
+      Cslib.ForMathlib.Matrix.cfc_diagonal_real (𝕜 := ℂ) Real.log r
+  rw [relativeEntropyReal, hcfc p, hcfc q,
     Matrix.mul_sub, Matrix.diagonal_mul_diagonal, Matrix.diagonal_mul_diagonal,
     Matrix.trace_sub, Matrix.trace_diagonal, Matrix.trace_diagonal,
     Complex.sub_re, Complex.re_sum, Complex.re_sum, ← Finset.sum_sub_distrib]
@@ -142,8 +147,7 @@ private theorem vonNeumannEntropy_pureState_general {ι : Type*} [Fintype ι] [D
     vonNeumannEntropy (pureState v) = Real.negMulLog (‖v‖ ^ 2) / Real.log 2 := by
   by_cases hv : v = 0
   · subst hv
-    have h0 : pureState (0 : EuclideanSpace ℂ ι) = 0 := by ext i j; simp [pureState_apply]
-    simp [h0]
+    simp [pureState_zero]
   · obtain ⟨u, hu, hv_eq⟩ := exists_unit_smul_eq hv
     conv_lhs => rw [hv_eq, pureState_real_smul]
     exact vonNeumannEntropy_smul_pureState (‖v‖ ^ 2) hu
@@ -341,10 +345,11 @@ private theorem pinch_ancilla_naimark {A ι : Type*} [Fintype A] [DecidableEq A]
         ancillaProj (ι := ι) a =
         (ancillaProj (ι := ι) a * M.naimarkIsometry) * ρ *
           (ancillaProj (ι := ι) a * M.naimarkIsometry)ᴴ := by
-      rw [Matrix.conjTranspose_mul, (isHermitian_ancillaProj a).eq]; simp only [Matrix.mul_assoc]
+      rw [Matrix.conjTranspose_mul, (isHermitian_ancillaProj a).eq]
+      simp only [Matrix.mul_assoc]
     rw [heq, ancillaProj_mul_naimarkIsometry]
     by_cases hx : x = a <;> by_cases hy : y = a
-    · subst hx; subst hy
+    · subst hx hy
       simp only [and_self, ↓reduceIte, Matrix.mul_apply, Matrix.conjTranspose_apply,
         Matrix.of_apply]
       refine Finset.sum_congr rfl fun k _ => congrArg _ ?_
@@ -553,17 +558,21 @@ private theorem ccyzKraus_apply_naimark {A B ι : Type*} [Fintype A] [DecidableE
   let V := M.naimarkIsometry
   have hV : Vᴴ * V = 1 := M.conjTranspose_naimarkIsometry_mul
   rw [ccyzKraus_apply M N (hρ.mul_mul_conjTranspose_same V)]
-  congr 1; funext o
+  congr 1
+  funext o
   cases o with
   | none =>
     have hQσ : (1 - V * Vᴴ) * (V * ρ * Vᴴ) = 0 := by
       simp only [Matrix.sub_mul, Matrix.one_mul, Matrix.mul_assoc]
       rw [← Matrix.mul_assoc Vᴴ, hV, Matrix.one_mul, sub_self]
-    rw [hQσ, Matrix.zero_mul, Matrix.trace_zero, Complex.zero_re]; rfl
+    rw [hQσ, Matrix.zero_mul, Matrix.trace_zero, Complex.zero_re]
+    rfl
   | some y =>
     have hVσV : Vᴴ * (V * ρ * Vᴴ) * V = ρ := by
-      simp only [← Matrix.mul_assoc, hV, Matrix.one_mul]; rw [Matrix.mul_assoc, hV, Matrix.mul_one]
-    rw [hVσV]; rfl
+      simp only [← Matrix.mul_assoc, hV, Matrix.one_mul]
+      rw [Matrix.mul_assoc, hV, Matrix.mul_one]
+    rw [hVσV]
+    rfl
 
 private theorem ccyz_diagonal_le_smul {A B ι : Type*} [Fintype A] [DecidableEq A] [Fintype B]
     [DecidableEq B] [Fintype ι] [DecidableEq ι] (M : POVM A ι) (N : POVM B ι)
@@ -583,7 +592,10 @@ private theorem ccyz_diagonal_le_smul {A B ι : Type*} [Fintype A] [DecidableEq 
         ((Option.elim o (max (1 : ℝ) (rNone / Cavg)) (fun _ => (1 : ℝ)) : ℝ) : ℂ)) =
       Matrix.diagonal fun o : Option B =>
         ((Cavg * Option.elim o (max (1 : ℝ) (rNone / Cavg)) (fun _ => (1 : ℝ)) : ℝ) : ℂ) := by
-    rw [← Matrix.diagonal_smul]; congr 1; funext o; simp [Complex.real_smul]
+    rw [← Matrix.diagonal_smul]
+    congr 1
+    funext o
+    simp [Complex.real_smul]
   rw [hsmul]
   refine diagonal_real_le_diagonal_real fun o => ?_
   cases o with
@@ -608,7 +620,9 @@ private theorem relativeEntropyReal_option_diagonal {B ι : Type*} [Fintype B] [
   have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'
   field_simp [hlog2]
   rw [← Finset.sum_neg_distrib]
-  exact Finset.sum_congr rfl fun y _ => by rw [Real.negMulLog]; ring
+  refine Finset.sum_congr rfl fun y _ => ?_
+  rw [Real.negMulLog]
+  ring
 
 private theorem ccyz_relativeEntropy_chain {A B ι : Type*} [Fintype A] [DecidableEq A] [Fintype B]
     [DecidableEq B] [Fintype ι] [DecidableEq ι] (M : POVM A ι) (N : POVM B ι) {ρ : Matrix ι ι ℂ}
@@ -725,8 +739,7 @@ private theorem sqrtEffect_pureState {A ι : Type*} [Fintype A] [Fintype ι] [De
       M.sqrtEffect a = ‖v‖ • pureState u ∨ v = 0 ∧ M.sqrtEffect a = 0 := by
   by_cases h0 : v = 0
   · refine ⟨0, Or.inr ⟨h0, ?_⟩⟩
-    have hps0 : pureState (0 : EuclideanSpace ℂ ι) = 0 := by ext i j; simp [pureState_apply]
-    rw [POVM.sqrtEffect, hv, h0, hps0, CFC.sqrt_zero]
+    rw [POVM.sqrtEffect, hv, h0, pureState_zero, CFC.sqrt_zero]
   · obtain ⟨u, hu, hv_eq⟩ := exists_unit_smul_eq h0
     refine ⟨u, Or.inl ⟨hu, ?_⟩⟩
     rw [POVM.sqrtEffect, hv]
@@ -751,9 +764,12 @@ private theorem vonNeumannEntropy_postMeasurement_rankOne {A ι : Type*} [Fintyp
       have hpure : pureState u * ρ * pureState u =
           (star u.ofLp ⬝ᵥ ρ *ᵥ u.ofLp) • pureState u := by
         have hp : pureState u = Matrix.vecMulVec u.ofLp (star u.ofLp) := by
-          ext i j; exact pureState_apply u i j
+          ext i j
+          exact pureState_apply u i j
         rw [hp, Matrix.mul_assoc, Matrix.mul_vecMulVec, Matrix.vecMulVec_mul_vecMulVec]
-        ext i j; simp [Matrix.vecMulVec_apply]; ring
+        ext i j
+        simp only [Matrix.vecMulVec_apply, Matrix.smul_apply, Pi.smul_apply, smul_eq_mul]
+        ring
       let c : ℂ := ((‖v‖ ^ 2 : ℝ) : ℂ) * (star u.ofLp ⬝ᵥ ρ *ᵥ u.ofLp)
       have hform : M.sqrtEffect x * ρ * M.sqrtEffect x = c • pureState u := by
         rw [hsq, Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_mul, hpure, smul_smul, ← sq,
@@ -853,7 +869,8 @@ private theorem basis_comap_overlap_eq {ι : Type*} [Fintype ι] [DecidableEq ι
       rw [← Matrix.conjTranspose_apply, Matrix.conjTranspose_mul,
         Matrix.conjTranspose_conjTranspose]
     rw [hconj, Complex.star_def, Complex.mul_conj', ← Complex.ofReal_pow]
-    ext i j; simp [Matrix.single_apply, Matrix.smul_apply, Complex.real_smul]
+    ext i j
+    simp [Matrix.single_apply, Matrix.smul_apply, Complex.real_smul]
   calc Uᴴ * Matrix.single x x (1 : ℂ) * U * (Vᴴ * Matrix.single y y (1 : ℂ) * V) *
         (Uᴴ * Matrix.single x x (1 : ℂ) * U)
       = Uᴴ * (Matrix.single x x (1 : ℂ) * (U * Vᴴ) * Matrix.single y y (1 : ℂ) * (V * Uᴴ) *
@@ -872,9 +889,13 @@ private theorem basis_comap_overlap_le {ι : Type*} [Fintype ι] [DecidableEq ι
     rw [Matrix.le_iff, ← (POVM.basis.comap U hU).sum_effect,
       ← eq_sub_of_add_eq (Finset.sum_erase_add _ _ (Finset.mem_univ x))]
     exact Matrix.posSemidef_sum _ fun a _ => (POVM.basis.comap U hU).posSemidef a
-  exact (Matrix.le_iff.mpr (by
-      rw [← smul_sub]; exact (Matrix.le_iff.mp hle1).smul (sq_nonneg _))).trans
-    (Matrix.le_iff.mpr (by rw [← sub_smul]; exact Matrix.PosSemidef.one.smul (sub_nonneg.mpr hr)))
+  calc ‖(U * Vᴴ) x y‖ ^ 2 • (POVM.basis.comap U hU).effect x
+      ≤ ‖(U * Vᴴ) x y‖ ^ 2 • (1 : Matrix ι ι ℂ) := Matrix.le_iff.mpr <| by
+        rw [← smul_sub]
+        exact (Matrix.le_iff.mp hle1).smul (sq_nonneg _)
+    _ ≤ r • (1 : Matrix ι ι ℂ) := Matrix.le_iff.mpr <| by
+        rw [← sub_smul]
+        exact Matrix.PosSemidef.one.smul (sub_nonneg.mpr hr)
 
 /-- CCYZ weighted-overlap mixed-state entropic uncertainty relation for unitary orthonormal bases
 `U` and `V` [ColesColbeckYuZwolak2012]. -/

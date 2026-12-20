@@ -192,7 +192,8 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
       ← Finset.sum_coe_sort s (fun j => (K j * (M * Mᴴ) * (K j)ᴴ) p₁ p₂)]
     refine Finset.sum_congr rfl fun j _ => ?_
     have hj : (K j.val * M) * (K j.val * M)ᴴ = K j.val * (M * Mᴴ) * (K j.val)ᴴ := by
-      rw [conjTranspose_mul]; simp only [Matrix.mul_assoc]
+      rw [conjTranspose_mul]
+      simp only [Matrix.mul_assoc]
     rw [← hj, Matrix.mul_apply]
     rfl
   have hinner :
@@ -214,7 +215,8 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
             Matrix.mul_sum, Matrix.sum_mul]
           congr 1
           refine Finset.sum_congr rfl fun j _ => ?_
-          rw [conjTranspose_mul]; simp only [Matrix.mul_assoc]
+          rw [conjTranspose_mul]
+          simp only [Matrix.mul_assoc]
       _ = (Aᴴ * B).trace := by rw [hK, Matrix.mul_one]
   have hAA : A * Aᴴ = ρ := by
     have hUU : Uᵀ * Uᵀᴴ = 1 := (mem_unitaryGroup_iff).mp (transpose_mem_unitaryGroup_iff.mpr hU)

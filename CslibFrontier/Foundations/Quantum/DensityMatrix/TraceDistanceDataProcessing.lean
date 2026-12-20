@@ -218,7 +218,10 @@ theorem IsHermitian.re_trace_nonnegProj_mul [DecidableEq n] {A : Matrix n n ℂ}
     (hA : A.IsHermitian) :
     (hA.nonnegProj * A).trace.re = (A.trace.re + A.traceNorm) / 2 := by
   have hmul : hA.nonnegProj * A = cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x) A := by
-    conv_lhs => rw [hA.nonnegProj_eq_cfc]; rhs; rw [← cfc_id ℝ A (ha := hA.isSelfAdjoint)]
+    conv_lhs =>
+      rw [hA.nonnegProj_eq_cfc]
+      rhs
+      rw [← cfc_id ℝ A (ha := hA.isSelfAdjoint)]
     rw [← cfc_mul _ id A
       (Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix A _) continuousOn_id]
     rfl
@@ -233,8 +236,10 @@ theorem IsHermitian.re_trace_nonnegProj_mul [DecidableEq n] {A : Matrix n n ℂ}
     Finset.sum_div]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : 0 ≤ hA.eigenvalues i
-  · simp only [hi, ↓reduceIte, one_mul, abs_of_nonneg hi]; ring
-  · simp only [hi, ↓reduceIte, zero_mul, abs_of_neg (lt_of_not_ge hi)]; ring
+  · simp only [hi, ↓reduceIte, one_mul, abs_of_nonneg hi]
+    ring
+  · simp only [hi, ↓reduceIte, zero_mul, abs_of_neg (lt_of_not_ge hi)]
+    ring
 
 end TraceNorm
 
@@ -500,11 +505,13 @@ theorem POVM.half_sum_abs_densityProb_sub_le_traceDistance (M : POVM A ι)
   have hsum := Finset.sum_le_sum fun a (_ : a ∈ Finset.univ) => hterm a
   rw [← Finset.mul_sum, Finset.sum_add_distrib] at hsum
   have hsum₁ : (∑ a : A, (M.effect a * H).trace.re) = Δ.traceNorm := by
-    rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, M.sum_effect, Matrix.one_mul]; rfl
+    rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, M.sum_effect, Matrix.one_mul]
+    rfl
   have hsum₂ : (∑ a : A, ((Uᴴ * M.effect a * U) * H).trace.re) = Δ.traceNorm := by
     rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, ← Finset.sum_mul, ← Finset.mul_sum,
       M.sum_effect, Matrix.mul_one, ← star_eq_conjTranspose, (mem_unitaryGroup_iff').mp hU,
-      Matrix.one_mul]; rfl
+      Matrix.one_mul]
+    rfl
   rw [hsum₁, hsum₂] at hsum
   unfold traceDistance
   linarith

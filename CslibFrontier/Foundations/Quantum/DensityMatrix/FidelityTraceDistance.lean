@@ -118,10 +118,12 @@ theorem traceDistance_le_sqrt_one_sub_rootFidelity_sq {ρ σ : Matrix ι ι ℂ}
       Complex.star_def, Complex.conj_re, conjTranspose_mul, conjTranspose_conjTranspose, hf]
   have hsub : ((A - Q) * (A - Q)ᴴ).trace.re = 2 - 2 * rootFidelity ρ σ := by
     simp only [conjTranspose_sub, sub_mul, mul_sub, trace_sub, Complex.sub_re,
-      hA, hB, hf, h'f, hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]; ring
+      hA, hB, hf, h'f, hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
+    ring
   have hadd : ((A + Q) * (A + Q)ᴴ).trace.re = 2 + 2 * rootFidelity ρ σ := by
     simp only [conjTranspose_add, add_mul, mul_add, trace_add, Complex.add_re,
-      hA, hB, hf, h'f, hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]; ring
+      hA, hB, hf, h'f, hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
+    ring
   have hnonneg : 0 ≤ 2 - 2 * rootFidelity ρ σ :=
     hsub ▸ (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose (A - Q)).trace_nonneg).1
   have h := traceNorm_gram_sub_le A Q

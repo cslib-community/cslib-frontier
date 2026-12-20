@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Normalize
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
@@ -130,19 +131,6 @@ private theorem sqrt_four_mul (x : ℝ) : Real.sqrt (4 * x) = 2 * Real.sqrt x :=
 
 /-! ### Section 1: Exact rank-2 trace-norm identity -/
 
-omit [Fintype ι] [DecidableEq ι] in
-private theorem pureState_eq_vecMulVec (u : EuclideanSpace ℂ ι) :
-    pureState u = Matrix.vecMulVec u.ofLp (star u.ofLp) := by
-  ext i j; exact pureState_apply u i j
-
-omit [DecidableEq ι] in
-private theorem trace_pureState_mul_pureState (u v : EuclideanSpace ℂ ι) :
-    (pureState u * pureState v).trace = ((‖inner ℂ u v‖ ^ 2 : ℝ) : ℂ) := by
-  rw [pureState_eq_vecMulVec u, pureState_eq_vecMulVec v, Matrix.vecMulVec_mul_vecMulVec,
-    Matrix.trace_vecMulVec, dotProduct_smul, smul_eq_mul, dotProduct_comm (v := star u.ofLp),
-    ← EuclideanSpace.inner_eq_star_dotProduct, ← EuclideanSpace.inner_eq_star_dotProduct,
-    ← inner_conj_symm, Complex.conj_mul', Complex.norm_conj, Complex.ofReal_pow]
-
 private theorem traceNorm_pureState_sub_pureState_fin2 (u v : EuclideanSpace ℂ (Fin 2)) :
     (pureState u - pureState v).traceNorm =
       Real.sqrt ((‖u‖ ^ 2 + ‖v‖ ^ 2) ^ 2 - 4 * ‖inner ℂ u v‖ ^ 2) := by
@@ -155,7 +143,8 @@ private theorem traceNorm_pureState_sub_pureState_fin2 (u v : EuclideanSpace ℂ
   have hsum : l0 + l1 = ‖u‖ ^ 2 - ‖v‖ ^ 2 := by
     have h := trace_eq_sum_eigenvalues_re hD
     rw [Fin.sum_univ_two] at h
-    rw [← h]; simp [D, trace_pureState, -Complex.ofReal_pow]
+    rw [← h]
+    simp [D, trace_pureState, -Complex.ofReal_pow]
   have hsq : l0 ^ 2 + l1 ^ 2 = ‖u‖ ^ 4 + ‖v‖ ^ 4 - 2 * ‖inner ℂ u v‖ ^ 2 := by
     have h : (D * D).trace.re = ∑ i, hD.eigenvalues i ^ 2 :=
       hD.re_trace_mul_self_eq_sum_eigenvalues_sq
@@ -164,7 +153,8 @@ private theorem traceNorm_pureState_sub_pureState_fin2 (u v : EuclideanSpace ℂ
     have hDD : (D * D).trace = (pureState u * pureState u).trace -
         (pureState u * pureState v).trace - (pureState v * pureState u).trace +
         (pureState v * pureState v).trace := by
-      simp only [D, sub_mul, mul_sub, trace_sub]; ring
+      simp only [D, sub_mul, mul_sub, trace_sub]
+      ring
     rw [hDD, trace_pureState_mul_pureState, trace_pureState_mul_pureState,
       trace_pureState_mul_pureState, trace_pureState_mul_pureState,
       inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K, norm_inner_symm v u]
@@ -200,13 +190,6 @@ private theorem isometry_orthonormal_pair {e₀ e₁ : EuclideanSpace ℂ ι}
     simpa [V, conjTranspose_apply, hdot] using h10
   · simp [V, conjTranspose_apply, hdot, inner_self_eq_norm_sq_to_K, h1]
 
-omit [Fintype ι] [DecidableEq ι] in
-private theorem mul_pureState_mul_conjTranspose_rect {κ : Type*} [Fintype κ]
-    (V : Matrix ι κ ℂ) (x : EuclideanSpace ℂ κ) :
-    V * pureState x * Vᴴ = pureState (WithLp.toLp 2 (V *ᵥ x.ofLp)) := by
-  rw [pureState_eq_vecMulVec, pureState_eq_vecMulVec, Matrix.mul_vecMulVec, Matrix.vecMulVec_mul,
-    ← Matrix.star_mulVec]
-
 omit [DecidableEq ι] in
 private theorem inner_isometry_mulVec {κ : Type*} [Fintype κ] [DecidableEq κ]
     {V : Matrix ι κ ℂ} (hV : Vᴴ * V = 1) (x y : EuclideanSpace ℂ κ) :
@@ -217,12 +200,14 @@ private theorem inner_isometry_mulVec {κ : Type*} [Fintype κ] [DecidableEq κ]
     vecMul_one]
 
 omit [DecidableEq ι] in
-private theorem norm_isometry_mulVec {κ : Type*} [Fintype κ] [DecidableEq κ]
-    {V : Matrix ι κ ℂ} (hV : Vᴴ * V = 1) (x : EuclideanSpace ℂ κ) :
-    ‖WithLp.toLp 2 (V *ᵥ x.ofLp)‖ = ‖x‖ := by
-  have hsq : ‖WithLp.toLp 2 (V *ᵥ x.ofLp)‖ ^ 2 = ‖x‖ ^ 2 := by
-    rw [norm_sq_eq_re_inner (𝕜 := ℂ), norm_sq_eq_re_inner (𝕜 := ℂ), inner_isometry_mulVec hV]
-  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp hsq
+private theorem exists_unit_smul {x : EuclideanSpace ℂ ι} (hx : x ≠ 0) :
+    ∃ e : EuclideanSpace ℂ ι, ‖e‖ = 1 ∧ x = ((‖x‖ : ℝ) : ℂ) • e := by
+  have hpos : 0 < ‖x‖ := norm_pos_iff.mpr hx
+  refine ⟨((‖x‖⁻¹ : ℝ) : ℂ) • x, ?_, ?_⟩
+  · rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr hpos.le),
+      inv_mul_cancel₀ hpos.ne']
+  · simp only [smul_smul, ← Complex.ofReal_mul, mul_inv_cancel₀ hpos.ne', Complex.ofReal_one,
+      one_smul]
 
 /-- Exact trace norm of the difference of two (not necessarily normalized) rank-1 operators
 `|u⟩⟨u| - |v⟩⟨v|`:
@@ -232,70 +217,42 @@ theorem traceNorm_pureState_sub_pureState (u v : EuclideanSpace ℂ ι) :
       Real.sqrt ((‖u‖ ^ 2 + ‖v‖ ^ 2) ^ 2 - 4 * ‖inner ℂ u v‖ ^ 2) := by
   by_cases hu : u = 0
   · subst hu
-    have h0 : pureState (0 : EuclideanSpace ℂ ι) = 0 := by ext i j; simp [pureState_apply]
-    rw [h0, zero_sub, traceNorm_neg, traceNorm_pureState v]
+    rw [pureState_zero, zero_sub, traceNorm_neg, traceNorm_pureState v]
     simp [Real.sqrt_sq (sq_nonneg _)]
-  have hu_pos : 0 < ‖u‖ := norm_pos_iff.mpr hu
-  let e₀ : EuclideanSpace ℂ ι := ((‖u‖⁻¹ : ℝ) : ℂ) • u
-  have he₀_norm : ‖e₀‖ = 1 := by
-    rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg u)),
-      inv_mul_cancel₀ hu_pos.ne']
-  have hu_eq : u = ((‖u‖ : ℝ) : ℂ) • e₀ := by
-    simp only [e₀, smul_smul, ← Complex.ofReal_mul, mul_inv_cancel₀ hu_pos.ne', Complex.ofReal_one,
-      one_smul]
+  obtain ⟨e₀, he₀, hu_eq⟩ := exists_unit_smul hu
   let α : ℂ := inner ℂ e₀ v
   let w : EuclideanSpace ℂ ι := v - α • e₀
   have hw_perp : inner ℂ e₀ w = 0 := by
-    simp only [w, inner_sub_right, inner_smul_right, inner_self_eq_norm_sq_to_K, he₀_norm, one_pow,
-      RCLike.ofReal_one, mul_one, α, sub_self]
+    simp [w, α, inner_sub_right, inner_smul_right, inner_self_eq_norm_sq_to_K, he₀]
   by_cases hw : w = 0
-  · have hv_eq : v = α • e₀ := sub_eq_zero.mp hw
-    have hv_norm : ‖v‖ = ‖α‖ := by rw [hv_eq, norm_smul, he₀_norm, mul_one]
-    have hinner : ‖inner ℂ u v‖ = ‖u‖ * ‖v‖ := by
-      conv_lhs => rw [hu_eq, hv_eq]
-      rw [inner_smul_left, inner_smul_right, inner_self_eq_norm_sq_to_K, he₀_norm]
-      simp only [one_pow, RCLike.ofReal_one, mul_one, norm_mul, Complex.norm_conj,
-        Complex.norm_real, Real.norm_of_nonneg (norm_nonneg u), hv_norm]
-    have hdiff : pureState u - pureState v = ((‖u‖ ^ 2 - ‖v‖ ^ 2 : ℝ) : ℂ) • pureState e₀ := by
-      conv_lhs => rw [hu_eq, hv_eq]
-      simp only [pureState_smul, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq,
-        Complex.norm_real, Real.norm_of_nonneg (norm_nonneg u), ← hv_norm, ← sub_smul,
-        Complex.ofReal_sub]
-    rw [hdiff, traceNorm_smul, traceNorm_pureState e₀, he₀_norm, one_pow, mul_one,
-      Complex.norm_real, Real.norm_eq_abs, ← Real.sqrt_sq_eq_abs, hinner]
-    congr 1; ring
-  have hw_pos : 0 < ‖w‖ := norm_pos_iff.mpr hw
-  let e₁ : EuclideanSpace ℂ ι := ((‖w‖⁻¹ : ℝ) : ℂ) • w
-  have he₁_norm : ‖e₁‖ = 1 := by
-    rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg w)),
-      inv_mul_cancel₀ hw_pos.ne']
-  have he01 : inner ℂ e₀ e₁ = 0 := by dsimp only [e₁]; rw [inner_smul_right, hw_perp, mul_zero]
-  have hv_eq : v = α • e₀ + ((‖w‖ : ℝ) : ℂ) • e₁ := by
-    have hw_eq : w = ((‖w‖ : ℝ) : ℂ) • e₁ := by
-      simp only [e₁, smul_smul, ← Complex.ofReal_mul, mul_inv_cancel₀ hw_pos.ne',
-        Complex.ofReal_one, one_smul]
-    rw [← hw_eq, add_sub_cancel]
+  · have hc (z : ℂ) : z * star z = ((‖z‖ ^ 2 : ℝ) : ℂ) := by
+      rw [Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq]
+    rw [hu_eq, sub_eq_zero.mp hw, pureState_smul, pureState_smul, hc, hc, ← sub_smul,
+      ← Complex.ofReal_sub, traceNorm_smul, traceNorm_pureState e₀, he₀, one_pow, mul_one,
+      Complex.norm_real, Real.norm_eq_abs, ← Real.sqrt_sq_eq_abs, norm_smul, norm_smul, he₀,
+      mul_one, mul_one, inner_smul_left, inner_smul_right, inner_self_eq_norm_sq_to_K, he₀]
+    simp only [one_pow, RCLike.ofReal_one, mul_one, norm_mul, Complex.norm_conj]
+    exact congrArg Real.sqrt (by ring)
+  obtain ⟨e₁, he₁, hw_eq⟩ := exists_unit_smul hw
+  have he01 : inner ℂ e₀ e₁ = 0 :=
+    (mul_eq_zero.mp (by rw [← inner_smul_right, ← hw_eq, hw_perp])).resolve_left
+      (Complex.ofReal_ne_zero.mpr (norm_ne_zero_iff.mpr hw))
   let V : Matrix ι (Fin 2) ℂ := Matrix.of fun i j => if j = 0 then e₀.ofLp i else e₁.ofLp i
-  have hV : Vᴴ * V = 1 := isometry_orthonormal_pair he₀_norm he₁_norm he01
-  let u₂ : EuclideanSpace ℂ (Fin 2) :=
-    WithLp.toLp 2 fun j : Fin 2 => if j = 0 then ((‖u‖ : ℝ) : ℂ) else 0
-  let v₂ : EuclideanSpace ℂ (Fin 2) :=
-    WithLp.toLp 2 fun j : Fin 2 => if j = 0 then α else ((‖w‖ : ℝ) : ℂ)
-  have hVu : WithLp.toLp 2 (V *ᵥ u₂.ofLp) = u := by
-    ext i; conv_rhs => rw [hu_eq]
-    simp only [V, u₂, mulVec, dotProduct, Fin.sum_univ_two, Matrix.of_apply,
-      ↓reduceIte, Fin.isValue, Fin.reduceEq, zero_mul, add_zero, PiLp.smul_apply, smul_eq_mul,
-      mul_comm]
-  have hVv : WithLp.toLp 2 (V *ᵥ v₂.ofLp) = v := by
-    ext i; conv_rhs => rw [hv_eq]
-    simp only [V, v₂, mulVec, dotProduct, Fin.sum_univ_two, Matrix.of_apply,
-      ↓reduceIte, Fin.isValue, Fin.reduceEq, PiLp.add_apply, PiLp.smul_apply, smul_eq_mul,
-      mul_comm]
-  have hD : pureState u - pureState v = V * (pureState u₂ - pureState v₂) * Vᴴ := by
-    rw [Matrix.mul_sub, Matrix.sub_mul, mul_pureState_mul_conjTranspose_rect,
-      mul_pureState_mul_conjTranspose_rect, hVu, hVv]
-  rw [hD, traceNorm_isometry_conj hV, traceNorm_pureState_sub_pureState_fin2,
-    ← hVu, ← hVv, inner_isometry_mulVec hV, norm_isometry_mulVec hV, norm_isometry_mulVec hV]
+  have hV : Vᴴ * V = 1 := isometry_orthonormal_pair he₀ he₁ he01
+  have hVlin (a b : ℂ) : V.toEuclideanLin (WithLp.toLp 2 ![a, b]) = a • e₀ + b • e₁ := by
+    ext i
+    simp only [V, Matrix.toEuclideanLin, Matrix.toLpLin_apply, mulVec, dotProduct, Fin.sum_univ_two,
+      Matrix.of_apply, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue, ↓reduceIte,
+      Fin.reduceEq, PiLp.add_apply, PiLp.smul_apply, smul_eq_mul, mul_comm]
+  have hVu : V.toEuclideanLin (WithLp.toLp 2 ![((‖u‖ : ℝ) : ℂ), 0]) = u := by
+    rw [hVlin, zero_smul, add_zero, ← hu_eq]
+  have hVv : V.toEuclideanLin (WithLp.toLp 2 ![α, ((‖w‖ : ℝ) : ℂ)]) = v := by
+    rw [hVlin, ← hw_eq, add_sub_cancel]
+  rw [← hVu, ← hVv, ← densityConj_pureState, ← densityConj_pureState, densityConj_apply,
+    densityConj_apply, ← Matrix.sub_mul, ← Matrix.mul_sub, traceNorm_isometry_conj hV,
+    traceNorm_pureState_sub_pureState_fin2]
+  simp only [Matrix.toEuclideanLin, Matrix.toLpLin_apply, inner_isometry_mulVec hV,
+    Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self hV]
 
 /-! ### Section 2: Winter / Ogawa–Nagaoka Gentle Measurement Lemma -/
 
@@ -514,7 +471,9 @@ private theorem gao_one_step_young {R : Matrix ι ι ℂ} (hR : R.PosSemidef)
   let v : EuclideanSpace ℂ ι := WithLp.toLp 2 (SR.mulVec φ.ofLp)
   have huv : inner ℂ u v = inner ℂ ψ (WithLp.toLp 2 (R.mulVec φ.ofLp)) := by
     rw [inner_mulVec_of_hermitian hSR_herm ψ v]
-    congr 1; ext i; simp [v, mulVec_mulVec, hSR_sq]
+    congr 1
+    ext i
+    simp [v, mulVec_mulVec, hSR_sq]
   have hu_sq : ‖u‖ ^ 2 = (inner ℂ ψ (WithLp.toLp 2 (R.mulVec ψ.ofLp))).re := by
     rw [norm_sq_mulVec_of_hermitian hSR_herm ψ, hSR_sq]
   have hv_sq : ‖v‖ ^ 2 = (inner ℂ φ (WithLp.toLp 2 (R.mulVec φ.ofLp))).re := by
@@ -535,9 +494,11 @@ private theorem gao_one_step {Λ : Matrix ι ι ℂ} (hΛ : Λ.PosSemidef) (hΛ1
   have hnn := re_inner_mulVec_nonneg (posSemidef_sqrt_sub_self hΛ hΛ1) φ
   have hvec : WithLp.toLp 2 ((CFC.sqrt Λ - Λ).mulVec φ.ofLp) =
       WithLp.toLp 2 ((1 - Λ).mulVec φ.ofLp) - WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec φ.ofLp) := by
-    apply PiLp.ext; intro i
+    apply PiLp.ext
+    intro i
     have : CFC.sqrt Λ - Λ = (1 - Λ) - (1 - CFC.sqrt Λ) := by abel
-    rw [this]; simp [sub_mulVec]
+    rw [this]
+    simp [sub_mulVec]
   rw [hvec, inner_sub_right, Complex.sub_re] at hnn
   linarith
 
@@ -647,7 +608,9 @@ theorem quantumUnionBound_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
       have hnn : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
         (posSemidef_sqrt_sub_self hΛ.1 hΛ.2).re_trace_mul_nonneg hρ.posSemidef
       have hsub : (1 - Λ) * ρ - (1 - CFC.sqrt Λ) * ρ = (CFC.sqrt Λ - Λ) * ρ := by
-        rw [← sub_mul]; congr 1; abel
+        rw [← sub_mul]
+        congr 1
+        abel
       rw [← hsub, trace_sub, Complex.sub_re] at hnn
       linarith [ih fun M hM => hΛs M (List.mem_cons_of_mem Λ hM)]
   linarith

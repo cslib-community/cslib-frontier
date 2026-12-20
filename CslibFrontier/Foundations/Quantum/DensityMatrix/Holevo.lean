@@ -229,26 +229,6 @@ private theorem isHermitian_diagonal_real {μ : Type*} [DecidableEq μ] (d : μ 
   ext i
   simp
 
-/-- Real continuous functional calculus acts entrywise on a real diagonal matrix. -/
-theorem cfc_diagonal_real (f : ℝ → ℝ) (d : ι → ℝ) :
-    cfc f (diagonal fun i => (d i : ℂ)) = diagonal fun i => (f (d i) : ℂ) := by
-  let e : Unit × ι ≃ ι := Equiv.uniqueProd ι Unit
-  let B : ι → Matrix Unit Unit ℂ := fun i => algebraMap ℝ (Matrix Unit Unit ℂ) (d i)
-  have hBh (i : ι) : (B i).IsHermitian := by
-    ext ⟨⟩ ⟨⟩; simp [B, Algebra.algebraMap_eq_smul_one]
-  have hB_herm : (blockDiagonal B).IsHermitian :=
-    (blockDiagonal_conjTranspose B).trans (congrArg blockDiagonal (funext hBh))
-  have he : (diagonal fun i => (d i : ℂ)) = (blockDiagonal B).reindex e e := by
-    ext i j
-    by_cases h : i = j <;>
-      simp [e, B, blockDiagonal_apply, h, Algebra.algebraMap_eq_smul_one]
-  rw [he, Cslib.ForMathlib.Matrix.cfc_reindex e f hB_herm,
-    Cslib.ForMathlib.Matrix.cfc_blockDiagonal f B hBh]
-  simp_rw [B, cfc_algebraMap]
-  ext i j
-  by_cases h : i = j <;>
-    simp [e, blockDiagonal_apply, h, Algebra.algebraMap_eq_smul_one]
-
 /-- Von Neumann entropy of the zero operator is zero. -/
 @[simp] theorem vonNeumannEntropy_zero : vonNeumannEntropy (0 : Matrix ι ι ℂ) = 0 := by
   simp [vonNeumannEntropy]
@@ -257,12 +237,14 @@ theorem cfc_diagonal_real (f : ℝ → ℝ) (d : ι → ℝ) :
 theorem vonNeumannEntropy_diagonal (d : ι → ℝ) :
     vonNeumannEntropy (diagonal fun i => (d i : ℂ)) =
       (∑ i, Real.negMulLog (d i)) / Real.log 2 := by
-  simp only [vonNeumannEntropy, cfc_diagonal_real Real.log d, diagonal_mul_diagonal, trace_diagonal,
-    Complex.re_sum, ← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog, Finset.sum_neg_distrib,
-    neg_mul]
+  have hcfc : cfc Real.log (diagonal fun i => (d i : ℂ)) =
+      diagonal fun i => (Real.log (d i) : ℂ) := by
+    simpa only [RCLike.ofReal_eq_complex_ofReal] using
+      Cslib.ForMathlib.Matrix.cfc_diagonal_real (𝕜 := ℂ) Real.log d
+  simp only [vonNeumannEntropy, hcfc, diagonal_mul_diagonal, trace_diagonal, Complex.re_sum,
+    ← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog, Finset.sum_neg_distrib, neg_mul]
 
-/-- Von Neumann entropy is additive on `2 × 2` block-diagonal Hermitian matrices. -/
-theorem vonNeumannEntropy_fromBlocks_diagonal {A : Matrix ι ι ℂ} {B : Matrix κ κ ℂ}
+private theorem vonNeumannEntropy_fromBlocks_diagonal {A : Matrix ι ι ℂ} {B : Matrix κ κ ℂ}
     (hA : A.IsHermitian) (hB : B.IsHermitian) :
     vonNeumannEntropy (fromBlocks A 0 0 B) = vonNeumannEntropy A + vonNeumannEntropy B := by
   simp only [vonNeumannEntropy, Cslib.ForMathlib.Matrix.cfc_fromBlocks_diagonal Real.log hA hB,
@@ -397,7 +379,8 @@ private theorem vonNeumannEntropy_transpose {ρ : Matrix ι ι ℂ} (hρ : ρ.Is
   let U : Matrix ι ι ℂ := hρ.eigenvectorUnitary
   let f := (starRingEnd ℂ).mapMatrix (m := ι)
   have hconj (A : Matrix ι ι ℂ) : f Aᴴ = (f A)ᴴ := by
-    ext i j; simp [f, conjTranspose_apply]
+    ext i j
+    simp [f, conjTranspose_apply]
   have hV : (f U)ᴴ * f U = 1 := by
     have hU : Uᴴ * U = 1 := Unitary.coe_star_mul_self hρ.eigenvectorUnitary
     simpa only [← hconj, ← map_mul, map_one] using congrArg f hU
@@ -414,9 +397,7 @@ private theorem vonNeumannEntropy_transpose {ρ : Matrix ι ι ℂ} (hρ : ρ.Is
   rw [hρT, hspec, vonNeumannEntropy_conj_isometry hV (isHermitian_diagonal_real _),
     vonNeumannEntropy_diagonal, vonNeumannEntropy_eq_sum_eigenvalues hρ]
 
-/-- For any rectangular complex matrix `M`, the two Gram matrices `M * Mᴴ` and `Mᴴ * M` have
-identical nonzero singular values and hence equal von Neumann entropy. -/
-theorem vonNeumannEntropy_mul_conjTranspose (M : Matrix ι κ ℂ) :
+private theorem vonNeumannEntropy_mul_conjTranspose (M : Matrix ι κ ℂ) :
     vonNeumannEntropy (M * Mᴴ) = vonNeumannEntropy (Mᴴ * M) := by
   let B : Matrix (ι ⊕ κ) (ι ⊕ κ) ℂ := fromBlocks 0 M 0 0
   obtain ⟨U, hU, hpolar⟩ := B.exists_unitary_polar
@@ -464,7 +445,8 @@ private theorem vonNeumannEntropy_le_vonNeumannEntropy_diag {ρ : Matrix ι ι �
   let Δρ := diagonal fun i => ((ρ i i).re : ℂ)
   have hΔρ : ∑ i : ι, K i * ρ * (K i)ᴴ = Δρ := by
     rw [sum_single_conj_eq_diagonal]
-    congr 1; funext j
+    congr 1
+    funext j
     exact Complex.ext rfl (by
       rw [Complex.ofReal_im]
       have hh := congrFun (congrFun hρ.posSemidef.isHermitian.eq j) j
@@ -472,7 +454,8 @@ private theorem vonNeumannEntropy_le_vonNeumannEntropy_diag {ρ : Matrix ι ι �
         (Complex.ext_iff.mp hh).2)
   have hΔπ : ∑ i : ι, K i * π * (K i)ᴴ = π := by
     rw [sum_single_conj_eq_diagonal]
-    ext j k; by_cases h : j = k <;> simp [π, h]
+    ext j k
+    by_cases h : j = k <;> simp [π, h]
   have hk := relativeEntropy_kraus_le Finset.univ K hK hρ.posSemidef hπ_psd
   rw [hΔρ, hΔπ] at hk
   have hΔ_tr : Δρ.trace.re = 1 := by
@@ -482,7 +465,8 @@ private theorem vonNeumannEntropy_le_vonNeumannEntropy_diag {ρ : Matrix ι ι �
   have hpos : (0 : ℝ) < (Fintype.card ι : ℝ)⁻¹ :=
     inv_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
   have hsupp (A : Matrix ι ι ℂ) : SupportLE A 1 := fun v hv => by
-    rw [one_mulVec] at hv; simp [hv]
+    rw [one_mulVec] at hv
+    simp [hv]
   have hcfc1 : cfc Real.log (1 : Matrix ι ι ℂ) = 0 := by simp [Real.log_one]
   rw [relativeEntropy_smul_right (isHermitian_diagonal_real _) isHermitian_one hpos,
     relativeEntropy_smul_right hρ.posSemidef.isHermitian isHermitian_one hpos,
@@ -764,14 +748,14 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     mutualInfo (p.bind fun x => (M.measureDensity (ρ x) (hρ x)).map (x, ·)) ≤
       holevoInformation p ρ := by
   classical
-  have hL_ex (y : Y) : ∃ L : Matrix ι ι ℂ, M.effect y = Lᴴ * L := by
-    obtain ⟨L, hL⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp (M.posSemidef y).nonneg
-    exact ⟨L, by rwa [star_eq_conjTranspose] at hL⟩
-  choose L hL using hL_ex
+  let L (y : Y) : Matrix ι ι ℂ := CFC.sqrt (M.effect y)
+  have hL (y : Y) : (L y)ᴴ * L y = M.effect y := by
+    rw [(CFC.sqrt_nonneg _).posSemidef.isHermitian.eq,
+      CFC.sqrt_mul_sqrt_self _ (M.posSemidef y).nonneg]
   let K (yi : Y × ι) : Matrix Y ι ℂ := single yi.1 yi.2 (1 : ℂ) * L yi.1
   have hK : ∑ yi : Y × ι, (K yi)ᴴ * K yi = 1 := by
     rw [Fintype.sum_prod_type]
-    simp_rw [K, sum_conjTranspose_single_mul_self, ← hL]
+    simp_rw [K, sum_conjTranspose_single_mul_self, hL]
     exact M.sum_effect
   have hchannel (x : X) :
       ∑ yi : Y × ι, K yi * ρ x * (K yi)ᴴ =
@@ -779,17 +763,15 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     rw [Fintype.sum_prod_type]
     simp_rw [K, sum_single_mul_conj_eq_single_trace]
     rw [Matrix.sum_single_eq_diagonal]
-    congr 1; funext y
-    have hcyc : (L y * ρ x * (L y)ᴴ).trace = (M.effect y * ρ x).trace := by
-      rw [trace_mul_comm (L y * ρ x) (L y)ᴴ, ← Matrix.mul_assoc, ← hL y]
-    exact Complex.ext (by rw [hcyc, Complex.ofReal_re]; rfl)
-      (by rw [Complex.ofReal_im]
-          exact (Complex.nonneg_iff.mp
-            ((hρ x).posSemidef.mul_mul_conjTranspose_same (L y)).trace_nonneg).2.symm)
+    congr 1
+    funext y
+    rw [trace_mul_comm (L y * ρ x) (L y)ᴴ, ← Matrix.mul_assoc, hL y]
+    exact (Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+      (M.posSemidef y).isHermitian (hρ x).posSemidef.isHermitian).symm
   let q (x : X) : PMF Y := M.measureDensity (ρ x) (hρ x)
   let joint : PMF (X × Y) := p.bind fun x => (q x).map (x, ·)
   have hsnd : joint.map Prod.snd = p.bind q := by
-    simp only [joint, PMF.map_bind, PMF.map_comp]
+    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
     exact congrArg p.bind (funext fun x => PMF.map_id (q x))
   have hq_toReal (x : X) (y : Y) : (q x y).toReal = M.densityProb (ρ x) y := by
     rw [show q x y = M.measureDensity (ρ x) (hρ x) y from rfl, POVM.measureDensity_apply,
@@ -806,8 +788,8 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     · simp [hy]
   have hmut : mutualInfo joint =
       entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) - entropy joint := by
-    have hid : joint.map (fun ab : X × Y => (ab.1, ab.2)) = joint := PMF.map_id joint
-    simpa only [hid] using mutualInfo_map joint Prod.fst Prod.snd
+    simpa only [show joint.map (fun ab : X × Y => (ab.1, ab.2)) = joint from PMF.map_id joint]
+      using mutualInfo_map joint Prod.fst Prod.snd
   have hHolevo_out :
       holevoInformation p (fun x => ∑ yi : Y × ι, K yi * ρ x * (K yi)ᴴ) = mutualInfo joint := by
     simp_rw [hchannel]
@@ -815,8 +797,7 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
         vonNeumannEntropy (diagonal fun y : Y => ((M.densityProb (ρ x) y : ℝ) : ℂ))) =
           ∑ x, (p x).toReal * entropy (q x) :=
       sum_congr rfl fun x _ => by
-        rw [vonNeumannEntropy_diagonal, entropy_eq_sum]
-        simp_rw [hq_toReal x]
+        simp only [vonNeumannEntropy_diagonal, entropy_eq_sum, hq_toReal]
     rw [holevoInformation, havg_diag, vonNeumannEntropy_diagonal, ← entropy_eq_sum,
       hcond, hmut, map_fst_bind_pair, hsnd, entropy_bind_pair]
     ring
