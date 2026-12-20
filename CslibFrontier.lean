@@ -1549,6 +1549,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wa
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Cell
 public import CslibFrontier.Algorithms.ExactTriangle.Hashing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTensorContraction
+public import CslibFrontier.Crypto.Protocols.HessIBS.Games
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Preprocess
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
@@ -14595,6 +14596,7 @@ public import CslibFrontier.Computability.Communication.Lifting.GeneralDiscrepan
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Twist
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.NetworkBatchedLookup
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
+public import CslibFrontier.Crypto.Protocols.HessIBS.ForkPass
 public import CslibFrontier.MachineLearning.Rademacher.Dudley.Integral
 public import CslibFrontier.Probability.MarkovChain.CoverTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT
