@@ -44,11 +44,10 @@ Concrete boundary and non-vacuity witnesses on the Schnorr prime-order group `d2
    - `#18109`-aligned `simHandleNet` boundaries (`registerPK` rejecting `encode d23 0`,
      uncommitted `deliverToServer`, and committed `deliverToServer` producing RFC 9497 `w - c * t`
      DLEQ responses).
-5. Layer 2 function-table ideal execution model boundaries (`IdealModelSteps.lean`,
-   `IdealModel.lean`) on `d23`:
-   - `#18109`-aligned `idealFnNetStep` boundaries (`registerPK` rejecting `encode d23 0` vs.
-     committing `gElem 5`, uncommitted `deliverToServer` rejection, and committed `deliverToServer`
-     producing RFC 9497 `w - c * t` DLEQ proof `⟨7, 10⟩` and recording `serverUsedLog = [infoA]`),
+5. Layer 2 function-table ideal execution model boundaries (`IdealModel.lean`) on `d23`:
+   - `idealFnNetStep` boundaries (`registerPK` rejecting `encode d23 0` vs. committing `gElem 5`,
+     uncommitted `deliverToServer` rejection, and committed `deliverToServer` producing RFC 9497
+     `w - c * t` DLEQ proof `⟨7, 10⟩` and recording `serverUsedLog = [infoA]`),
    - concrete end-to-end instantiation of `eval_exec_poprfIdeal_eq_idealFn` against `dummyAdversary`
      on `d23`.
 -/
@@ -607,10 +606,10 @@ example :
     rcases hw with ⟨⟨⟨cChal, c₂⟩, ⟨⟩⟩, ⟨⟨⟨ch, ⟨⟩⟩, -, ⟨rfl, rfl⟩, -⟩, ⟨⟨-, rfl⟩, -⟩⟩⟩
     simp at hlen
 
-/-! ### 5. Function-table ideal execution model boundaries (`IdealModelSteps`, `IdealModel`) -/
+/-! ### 5. Function-table ideal execution model boundaries (`IdealModel`) -/
 
--- `#18109`-aligned `idealFnNetStep` boundaries on `d23`: `registerPK (encode d23 0)` and
--- uncommitted `deliverToServer` (`committedKey = none`) leave `IdealFnState` unchanged, while
+-- `idealFnNetStep` boundaries on `d23`: `registerPK (encode d23 0)` and uncommitted
+-- `deliverToServer` (`committedKey = none`) leave `IdealFnState` unchanged, while
 -- `registerPK (gElem 5)` commits `committedKey = some (gElem 5)`.
 example :
     let s0 : IdealFnState schnorrDecodableGroups d23 := { allowedLog := [infoA] }
