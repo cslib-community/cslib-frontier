@@ -16,15 +16,31 @@ import Mathlib.Data.Finset.Union
 
 [Dassow, Păun, and Salomaa, Theorem 2.9 iii)][DassowPaunSalomaa1997] proves
 `L(IP) ⊆ L(EDT0L)`: for an Indian parallel grammar `G`, each production `p = A → w` becomes the
-table `h_p` with `h_p(A) = w` and `h_p(x) = x` for every other symbol `x`. A step `u ⇒_p v` of
-`G` then is exactly `h_p(u) = v`.
+table `h_p` with `h_p(A) = w` and `h_p(x) = x` for every other symbol `x`. The source states that
+a step `u ⇒_p v` of `G` is exactly `h_p(u) = v`; this relies on its convention that a step
+rewrites all `n ≥ 0` occurrences of `A`, so a step with `n = 0` leaves `u` unchanged.
 
 This module carries out that construction with the repository's `ET0LSystem`. The working
 alphabet consists of the start symbol and every symbol occurring in a production, and one extra
-identity table makes `numTables` positive. Every table of the constructed system is deterministic
-(`indianParallelET0L_deterministic`), so the system is an EDT0L system. Only membership in the
-larger `ET0L` family is exported as a language-class statement, since no separate EDT0L family is
-defined here.
+identity table makes `numTables` positive.
+
+**Deviation from the source's one-step correspondence.** The repository's
+`ContextFreeRule.IndianParallelStep` requires at least one occurrence of `A`, so here a step
+`u ⇒_p v` implies `h_p(u) = v`, but not conversely: if `A` does not occur in `u`, then
+`h_p(u) = u` while `G` has no `p`-step from `u`. For example, with `S → AA` the table
+`h_{S → AA}` fixes the reachable word `AA`, but no `S → AA` step applies to `AA` since `S` is
+absent. Such applications, and every application of the extra identity table, leave the word
+unchanged, so the backward simulation skips them. The generated languages are therefore still
+equal (`language_indianParallelET0L`), although single table steps and single grammar steps do
+not correspond one-to-one.
+
+**ET0L versus EDT0L.** Every table of the constructed system has exactly one rule per symbol
+(`indianParallelET0L_deterministic`), so it is an EDT0L system. The repository defines no
+separate EDT0L family. The class-level statement `IsIndianParallel.isET0L` therefore states only
+membership in the larger `ET0L` family. The source's inclusion `L(IP) ⊆ L(EDT0L)` follows from
+`language_indianParallelET0L` and `indianParallelET0L_deterministic` together, which concern the
+same exported system `indianParallelET0L g` for every grammar `g`, erasing productions included.
+Properness of the inclusion is not formalized.
 
 ## Main definitions
 

@@ -68,6 +68,10 @@ register_result "indian-parallel-languages-are-edt0l" where
     maps A to w and copies every other symbol. The working alphabet is the start symbol plus \
     the symbols of the productions, and one identity table keeps the table count positive. \
     Proves the ET0L system generates exactly the Indian parallel language and every table is \
-    deterministic (one rule per symbol). Since the repository has no separate EDT0L family, \
-    the class-level statement is L(IP) ⊆ L(ET0L), with determinism proved separately. \
-    Properness of the inclusion ({aⁿbⁿcⁿ} ∉ L(IP)) is not formalized."
+    deterministic (one rule per symbol). The repository's Indian parallel step needs at least \
+    one occurrence of the rewritten nonterminal, unlike the source's n ≥ 0 convention, so a \
+    table step whose nonterminal is absent (an identity) has no matching grammar step. The \
+    language equality still holds because such identity steps are skipped. Since the \
+    repository has no separate EDT0L family, the class-level statement is L(IP) ⊆ L(ET0L), \
+    with determinism proved separately. Properness of the inclusion ({aⁿbⁿcⁿ} ∉ L(IP)) is not \
+    formalized."
