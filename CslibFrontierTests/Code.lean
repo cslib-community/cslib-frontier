@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
-import CslibFrontier.Foundations.Data.Code.BerlekampWelch
+import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -13,7 +13,10 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.ReedMuller
+import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Basic
+import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
+import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -22,17 +25,22 @@ import Mathlib.FieldTheory.Finite.GaloisField
 /-!
 # Tests: algebraic codes
 
-The minimum distance of the binary repetition code, of codes with at most one word, and of
+The order of systematic symbols and parity, a collision under truncation,
+message recovery with odd redundancy,
+the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
 bound; the minimum distance of a Hadamard code; the size and perfection of the `[7, 4, 3]`
 binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
-decoding below half its distance; weighted recovery with one erasure and one error over
+decoding below half its distance; shortening versus puncturing;
+correction at the exact budget after both operations; weighted recovery with
+one erasure and one error over
 `ZMod 5`; a ternary BCH code attaining its designed distance and the
 effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
-complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
+shortened Berlekamp–Welch example over `ZMod 5`; a complete decoding over `ZMod 7`
+with two errors, the largest number it corrects
 at that length and dimension; and the bound of `16` words on a binary code of length `8` and
 minimum distance `4`, from the Hamming bound at length `7` through the parity extension.
 -/
@@ -43,6 +51,62 @@ open Cslib Cslib.Code Polynomial
 
 instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-! ### Systematic transmission -/
+
+open Cslib.Code.SystematicCyclic in
+/-- A nonbinary register distinguishes both the sign and the order of parity symbols. -/
+example :
+    List.ofFn (encodeTransmission 5 (![1, -1] : Fin 2 → ℤ) ![2, 3]) = [0, 2, 3, -3, 5] := by
+  rw [ofFn_encodeTransmission _ _ (by decide)]
+  decide +kernel
+
+open Cslib.Code.SystematicCyclic in
+/-- Retaining just the parity symbol can merge two distinct messages. -/
+example : ¬ Function.Injective (encodeTransmission (k := 2) 1 (![1] : Fin 1 → ℤ)) := by
+  intro h
+  have he : encodeTransmission 1 (![1] : Fin 1 → ℤ) ![1, 0] =
+      encodeTransmission 1 (![1] : Fin 1 → ℤ) ![0, -1] := by
+    funext i
+    rw [show i = 0 from Subsingleton.elim _ _]
+    have hp := encodeTransmission_parity (![1] : Fin 1 → ℤ) (n := 1) (k := 2)
+    refine (hp ![1, 0] (by decide) 0).trans (Eq.trans ?_ (hp ![0, -1] (by decide) 0).symm)
+    decide +kernel
+  exact (by decide +kernel : (1 : ℤ) ≠ 0) (congrFun (h he) 0)
+
+open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
+/-- Three parity symbols protect two data symbols and a leading zero.
+The first data symbol is corrupted, and the last root is unused. -/
+example :
+    bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
+      (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
+  let g : (ZMod 7)[X] := (X - C 3) * (X - C 2) * (X - C 6)
+  have mon : g.Monic := ((monic_X_sub_C _).mul (monic_X_sub_C _)).mul (monic_X_sub_C _)
+  have deg : g.degree = ↑(3 : ℕ) := by
+    unfold g
+    rw [degree_mul, degree_mul, degree_X_sub_C, degree_X_sub_C, degree_X_sub_C]
+    norm_num
+  have roots : ∀ j < 3, eval ((3 : ZMod 7) ^ (1 + j)) g = 0 := by
+    intro j hj
+    simp only [g, eval_mul, eval_sub, eval_X, eval_C]
+    interval_cases j <;> decide
+  have ord : 6 ≤ orderOf (3 : ZMod 7) :=
+    ((orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩).ge
+  refine bmForneyDecode_message mon deg roots (by decide : 2 * 1 ≤ 3)
+    ![1, 2] (by decide) ord ?_
+  have taps : (fun i : Fin 3 => g.coeff i) = ![6, 1, 3] := by
+    funext i
+    fin_cases i <;>
+      simp only [g, mul_sub, coeff_sub, coeff_X, coeff_C, coeff_mul_X, coeff_mul_X_zero,
+        coeff_mul_C] <;> decide
+  rw [taps]
+  have enc : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
+      ![0, 1, 2, 5, 5, 1] := by
+    apply List.ofFn_injective
+    rw [ofFn_encodeTransmission _ _ (by decide)]
+    decide +kernel
+  rw [enc]
+  decide +kernel
 
 /-! ### Minimum distance -/
 
@@ -225,6 +289,35 @@ example {x y w : Fin 5 → ZMod 5} (hx : x ∈ reedSolomon points5 2) (hy : y �
   rw [Nat.cast_zero, Nat.WithBot.lt_zero_iff, degree_eq_bot] at hp hq
   rw [hp, hq]
 
+open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
+/-- The constant word survives puncturing but cannot arise by shortening. -/
+example :
+    (fun _ => (1 : ZMod 5)) ∈ reedSolomon (fun i : Fin 4 => (2 : ZMod 5) ^ i.val) 3 ∧
+    (fun _ => (1 : ZMod 5)) ∉
+      shorten (reedSolomon (fun i : Fin 4 => (2 : ZMod 5) ^ i.val) 3 : Set (Fin 4 → ZMod 5))
+        (Fin.castLEEmb (show 2 ≤ 4 by decide)) := by
+  constructor
+  · rw [mem_reedSolomon]
+    exact ⟨1, by rw [degree_one]; norm_num, by simp⟩
+  have ord : orderOf (2 : ZMod 5) = 4 := by
+    rw [orderOf_eq_iff (by decide)]
+    refine ⟨by decide, fun m hm h => ?_⟩
+    interval_cases m <;> decide
+  have roots : ∀ j < 1, eval ((2 : ZMod 5) ^ (1 + j)) (X - C 2) = 0 := by
+    intro j hj
+    simp [show j = 0 by omega]
+  have eq := range_encode_eq_shorten (n := 2) (k := 1) (r := 1) ord (monic_X_sub_C (2 : ZMod 5))
+    (degree_X_sub_C _) roots rfl (show 2 ≤ 4 by decide)
+  intro hshort
+  obtain ⟨m, hm⟩ := (Set.ext_iff.mp eq (fun _ => (1 : ZMod 5))).mpr hshort
+  have hc := encode_mem_cyclicCodeOfGen (monic_X_sub_C (2 : ZMod 5))
+    (degree_X_sub_C _) m (show 1 + 1 ≤ 2 by decide)
+  have hw := (congrArg (fun w => w ∈ cyclicCodeOfGen 2 (X - C (2 : ZMod 5))) hm).mp hc
+  have h := syndrome_eq_zero_of_mem_cyclicCodeOfGen (RingHom.id (ZMod 5)) (Equiv.refl _)
+    (g := X - C 2) (α := (2 : ZMod 5)) (r := 1) (by rw [eval₂_id]; simp) hw
+  simp only [Fin.sum_univ_two, Equiv.refl_apply, RingHom.id_apply, one_mul, pow_one] at h
+  exact (by decide : (2 : ZMod 5) ^ (0 : Fin 2).val + 2 ^ (1 : Fin 2).val ≠ 0) h
+
 /-! ### Weighted parity checks -/
 
 private def nonzero5 : Fin 4 → ZMod 5 := ![1, 2, 3, 4]
@@ -323,6 +416,106 @@ example {f g : (Fin 3 → ZMod 3) → ZMod 3} (hf : f ∈ reedMuller (ZMod 3) 3 
   · have := card_sub_mul_pow_le_mul_hammingDist_of_mem_reedMuller hf hg hfg
     simp only [ZMod.card] at this
     omega
+
+/-! ### A shortened Berlekamp–Welch code over `ZMod 5` -/
+
+namespace ShortenedWelch
+
+private def w : Fin 4 → ZMod 5 := ![0, 1, 2, 3]
+private def c : Fin 5 → ZMod 5 := fun i => points5 i - 1
+
+private theorem pad : extend (Fin.natAddEmb 1) w = ![0, 0, 1, 2, 3] := by
+  funext i
+  refine Fin.addCases (m := 1) (n := 4) (fun j => ?_) (fun j => ?_) i
+  · fin_cases j
+    exact (extend_of_notMem (Fin.natAddEmb 1) w (by decide +kernel)).trans rfl
+  · exact (extend_emb (Fin.natAddEmb 1) w j).trans (by fin_cases j <;> rfl)
+
+private theorem decoded : berlekampWelchEval points5 1 2 (extend (Fin.natAddEmb 1) w) = some c := by
+  have hc : c ∈ reedSolomon points5 2 := by
+    rw [mem_reedSolomon]
+    refine ⟨X - C 1, ?_, ?_⟩
+    · rw [degree_X_sub_C]; norm_num
+    · unfold c; simp
+  apply berlekampWelchEval_eq_some_of_mem_reedSolomon points5_injective (by decide) hc
+  rw [pad]
+  decide +kernel
+
+/-- The decoder returns the evaluations of `X - 1`. Its first data symbol is correct,
+but the shortened coordinate is nonzero. Checking only the data would accept. -/
+example :
+    berlekampWelchEval points5 1 2 (extend (Fin.natAddEmb 1) w) = some c ∧ c 1 = 0 ∧ c 0 ≠ 0 ∧
+      ¬ (∃ v, berlekampWelchEval points5 1 2 (extend (Fin.natAddEmb 1) w) = some v ∧
+        v 0 = 0 ∧ v 1 = 0) := by
+  refine ⟨decoded, by decide, by decide, ?_⟩
+  have hx : extend (Fin.natAddEmb 1) (0 : Fin 4 → ZMod 5) ∈ reedSolomon points5 2 := by
+    rw [← extendLinearMap_apply (ZMod 5), map_zero]
+    exact Submodule.zero_mem _
+  rintro ⟨v, hv, h0, h1⟩
+  have bad := (berlekampWelchEval_shortened_iff (m := 1) (e := 1) (n := 4) (z := 1)
+    (k := 2) points5_injective (by decide) (by decide) (by decide) hx (d := 0) (fun _ => rfl) w).mp
+      ⟨v, hv, (fun j => by fin_cases j; exact h0), (fun j => by fin_cases j; exact h1)⟩
+  exact (by decide +kernel : ¬ hammingDist w 0 ≤ 1) bad
+
+end ShortenedWelch
+
+/-! ### One known zero, one error and two punctures over `ZMod 7` -/
+
+namespace ShortenedLayout
+
+open Cslib.Code.BerlekampMasseyBCHForney
+
+private def p : ReedSolomonLayout 6 1 3 := ⟨4, by decide, by decide, by decide⟩
+private def x (i : Fin 6) : ZMod 7 := i.val + 1
+private theorem inj : Function.Injective x := by decide +kernel
+
+private theorem kept : Function.Injective (x ∘ Fin.castLE p.length_le) :=
+  inj.comp (Fin.castLE_injective p.length_le)
+
+private def enc (m : Fin 1 → ZMod 7) (i : Fin 6) := (x i - 1) * m 0
+
+private theorem code (m : Fin 1 → ZMod 7) : enc m ∈ reedSolomon x (6 - p.parity) := by
+  refine mem_reedSolomon.mpr ⟨(X - C 1) * C (m 0), ?_, ?_⟩
+  · refine lt_of_le_of_lt (degree_mul_le_of_le (degree_X_sub_C _).le degree_C_le) ?_
+    change (1 : WithBot ℕ) + 0 < ↑(2 : ℕ)
+    norm_num
+  · unfold enc
+    simp
+
+private theorem leading (m : Fin 1 → ZMod 7) (i : Fin 6) (hi : i.val < p.zeros) :
+    enc m i = 0 := by
+  change i.val < 1 at hi
+  have : i = 0 := Fin.ext (by omega)
+  rw [this]
+  simp [enc, x]
+
+private theorem dataSym (m : Fin 1 → ZMod 7) (i : Fin 1) :
+    p.project (enc m) (Fin.castLE p.data_le i) = m i := by
+  fin_cases i
+  change ((2 : ZMod 7) - 1) * m 0 = m 0
+  rw [show (2 : ZMod 7) - 1 = 1 by decide, one_mul]
+
+example : minDist (Set.range (fun m => p.project (enc m))) = 3 := by
+  exact p.minDist_project kept (by decide) code leading dataSym
+
+private def received : Fin 3 → ZMod 7 := ![1, 0, 3]
+
+/-- The received block differs from the zero message in two positions. -/
+example : ¬ p.Decoded x received 0 := by
+  rw [p.decoded_iff kept (code 0) (leading 0) (dataSym 0)]
+  decide +kernel
+
+/-- The transmitted block for message one is `[1, 2, 3]`. The middle error and the two
+punctured parity symbols use all four checks of the full code. -/
+example : p.Decoded x received 1 ∧
+    erasureBMDecode x 1 p.parity (p.erasures ∅) (p.pad received) = enc 1 := by
+  refine ⟨(p.decoded_iff kept (code 1) (leading 1) (dataSym 1) received).mpr ?_, ?_⟩
+  · decide +kernel
+  have checks := (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := p.parity)
+    inj (by decide +kernel) _).mp (code 1)
+  exact p.erasureBMDecode_project (by decide +kernel) inj checks (leading 1) (by decide +kernel)
+
+end ShortenedLayout
 
 /-! ### Berlekamp–Welch decoding over `ZMod 7` -/
 
