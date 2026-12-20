@@ -696,13 +696,14 @@ jobs:
           exit 1
       # Fail-closed `SigSnapshot` (#17900) refactor fast-lane: on `main`-targeting pull requests
       # with an exact base build handoff (`pr-handoff`), when every changed file is a modified
-      # `CslibFrontier/**/*.lean` module whose diff is syntactically confined to existing
-      # `theorem`/`lemma` proof bodies (exact header/attribute/binder preservation) or
-      # attribute-free `private theorem`/`private lemma` helpers, snapshot the base `.olean`s
-      # before building, compile only the changed modules + lightweight helper tools, and certify
-      # zero public signature/body/export/attribute/axiom deltas via `check_sig_unchanged.py
-      # --strict-axioms`. Any disqualification or kernel mismatch falls back seamlessly to the
-      # normal full `lake build` step immediately below; `merge_group` always runs the full build.
+      # `CslibFrontier/**/*.lean` module with zero `import all` clients whose diff is syntactically
+      # confined to existing `theorem`/`lemma` proof bodies (exact header/attribute/binder
+      # preservation) or attribute-free `private theorem`/`private lemma` helpers, snapshot the
+      # base `.olean`s before building, compile only the changed modules + lightweight helper
+      # tools, and certify zero public signature/body/export/attribute deltas plus exact axiom-set
+      # equality (rejecting both axiom expansion and reduction). Any disqualification or kernel
+      # mismatch falls back seamlessly to the normal full `lake build` step immediately below;
+      # `merge_group` always runs the full build.
       # Set repository variable `DISABLE_SIG_FASTLANE=true` to disable without a commit.
       - name: "Prepare SigSnapshot refactor fast-lane"
         id: sig-fastlane-prep
@@ -716,13 +717,19 @@ jobs:
           BASE=$(bash scripts/ci/comparison_base.sh) || {
             echo "SigSnapshot fast-lane skipped (full build will run): comparison_base.sh failed"
             echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "has_private_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           }
-          python3 -B scripts/ci/sig_fastlane.py prepare \
+          if ! python3 -B scripts/ci/sig_fastlane.py prepare \
             --base "$BASE" \
             --snapshot-out "$RUNNER_TEMP/sig-before.json" \
             --modules-file "$RUNNER_TEMP/sig-modules.txt" \
-            --github-output "$GITHUB_OUTPUT"
+            --github-output "$GITHUB_OUTPUT"; then
+            echo "SigSnapshot fast-lane skipped (full build will run): prepare exited non-zero"
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "has_private_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
       - name: "lake build (SigSnapshot fast-lane)"
         id: build-fastlane
         if: steps.sig-fastlane-prep.outputs.eligible == 'true'
@@ -734,12 +741,16 @@ jobs:
         if: >-
           steps.sig-fastlane-prep.outputs.eligible == 'true' &&
           steps.build-fastlane.outcome == 'success'
-        run: >-
-          python3 -B scripts/ci/sig_fastlane.py certify
-          --before-snapshot "$RUNNER_TEMP/sig-before.json"
-          --modules-file "$RUNNER_TEMP/sig-modules.txt"
-          --summary-file "$RUNNER_TEMP/lean-advisory-notices.md"
-          --github-output "$GITHUB_OUTPUT"
+        run: |
+          if ! python3 -B scripts/ci/sig_fastlane.py certify \
+            --before-snapshot "$RUNNER_TEMP/sig-before.json" \
+            --modules-file "$RUNNER_TEMP/sig-modules.txt" \
+            --summary-file "$RUNNER_TEMP/lean-advisory-notices.md" \
+            --github-output "$GITHUB_OUTPUT"; then
+            echo "SigSnapshot fast-lane fell back to full lake build: certify exited non-zero"
+            echo "certified=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -965,6 +976,7 @@ jobs:
           ${{ !cancelled() &&
               steps.mathlib-cache.outcome != 'failure' &&
               steps.ancestor-handoff.outputs.exit-status != '125' &&
+              steps.sig-fastlane-certify.outcome == 'success' &&
               steps.sig-fastlane-certify.outputs.certified == 'true' }}
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}

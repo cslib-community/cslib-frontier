@@ -11,11 +11,11 @@ attributes, syntax/macros, or modules imported via `import all`, this orchestrat
 
 1. `prepare`: verifies file-level eligibility, rejects any changed module targeted by `import all`
    anywhere in `CslibFrontier/`, `CslibFrontierResults/`, or `CslibFrontierTests/`, runs the
-   fail-closed syntactic gate (auditing both base and head blocks and closing every unchecked
-   surface documented in `scripts/check_sig_unchanged.py`), verifies base `.olean` presence, and
-   captures the pre-build kernel signature snapshot (`sig-before.json`) before `lake build`
-   overwrites changed outputs. Always fails closed to `eligible=false` (exit 0) on any
-   disqualification or operational/parse error.
+   fail-closed syntactic gate (auditing both base and head blocks, tracking anchor slots and
+   multiplicities for private helpers, and closing every unchecked surface documented in
+   `scripts/check_sig_unchanged.py`), verifies base `.olean` presence, and captures the pre-build
+   kernel signature snapshot (`sig-before.json`) before `lake build` overwrites changed outputs.
+   Always fails closed to `eligible=false` (exit 0) on any disqualification or error.
 2. `build`: compiles only the changed library modules with `--wfail --iofail` plus the lightweight
    CI helper executables present in `lakefile.toml` and `@mathlib/lint-style`, avoiding redundant
    recompilation of unchanged downstream clients.
@@ -36,6 +36,7 @@ build.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 import json
 import os
@@ -67,15 +68,22 @@ _THEOREM_LEAD_RE = re.compile(
     r"(?P<kw>theorem|lemma)\s+(?P<name>[^\s:(\[{⟨⦃]+)"
 )
 _CODEC_ALTS = "|".join(re.escape(k) for k in sorted(lean_source.CODEC_COMMANDS))
-_FORBIDDEN_BODY_RE = re.compile(
-    r"@\[|#[A-Za-z_]|(?:^|\n)[ \t]*#(?!\[)|(?<![A-Za-z0-9_'!?.])(?:"
-    r"sorry|admit|sorryAx|native_decide|ofReduceBool|trustCompiler|"
-    r"attribute|set_option|implemented_by|extern|"
+# Qualified-capable kernel/axiom bypasses: lookbehind intentionally excludes `.` so
+# `Lean.ofReduceBool`, `Lean.trustCompiler`, and `_root_.sorryAx` are caught as well.
+_FORBIDDEN_QUALIFIED_ALT = (
+    r"(?<![A-Za-z0-9_'!?])(?:sorryAx|ofReduceBool|trustCompiler|native_decide)(?![A-Za-z0-9_'!?])"
+)
+# Unqualified Lean/Mathlib environment-mutating commands and declarations.
+_FORBIDDEN_UNQUALIFIED_ALT = (
+    r"(?<![A-Za-z0-9_'!?.])(?:"
+    r"sorry|admit|attribute|set_option|implemented_by|extern|"
     r"axiom|constant|macro|macro_rules|syntax|elab|elab_rules|notation|notation3|"
-    r"infix|infixl|infixr|prefix|postfix|declare_syntax_cat|"
-    r"register_simp_attr|register_grind_attr|grind_pattern|"
-    r"add_aesop_rules|declare_aesop_rule_sets|simps_projections|initialize_simps_projections|"
-    r"register_option|builtin_initialize|initialize|"
+    r"infix|infixl|infixr|prefix|postfix|"
+    r"(?:builtin_)?d?simproc(?:_decl)?|"
+    r"register_[A-Za-z0-9_]+|declare_[A-Za-z0-9_]+|"
+    r"grind_pattern|add_aesop_rules|add_tactic_doc|recommended_spelling|localized|"
+    r"simps_projections|initialize_simps_projections|"
+    r"builtin_initialize|initialize|"
     r"def|abbrev|irreducible_def|structure|class|inductive|coinductive|instance|opaque|"
     r"theorem|lemma|example|where|deriving|alias|add_decl_doc|"
     r"import|export|namespace|section|end|variable|universe|mutual|local|scoped|"
@@ -83,19 +91,29 @@ _FORBIDDEN_BODY_RE = re.compile(
     + _CODEC_ALTS
     + r")(?![A-Za-z0-9_'!?])"
 )
+_FORBIDDEN_BODY_RE = re.compile(
+    r"@\[|#[A-Za-z_]|(?:^|\n)[ \t]*#(?!\[)|"
+    r"(?<![A-Za-z0-9_'!?.])gen_injective_theorems%(?![A-Za-z0-9_'!?%])|"
+    + _FORBIDDEN_QUALIFIED_ALT
+    + r"|"
+    + _FORBIDDEN_UNQUALIFIED_ALT
+)
 _EXTRA_INDENTED_CMD_RE = re.compile(
-    r"^(?:grind_pattern|add_aesop_rules|declare_aesop_rule_sets|coinductive|register_option|"
-    r"simps_projections|initialize_simps_projections|where|run_meta|meta|notation3|"
-    r"register_simp_attr|register_grind_attr|import|local|scoped)\b"
+    r"^(?:grind_pattern|add_aesop_rules|add_tactic_doc|recommended_spelling|localized|"
+    r"(?:builtin_)?d?simproc(?:_decl)?|gen_injective_theorems%|"
+    r"register_[A-Za-z0-9_]+|declare_[A-Za-z0-9_]+|"
+    r"coinductive|simps_projections|initialize_simps_projections|"
+    r"where|run_meta|meta|notation3|import|local|scoped)(?![A-Za-z0-9_'!?])"
 )
 _MOD_WORD_RE = re.compile(r"\b(public|private|protected|noncomputable|nonrec)\b")
 _IMPORT_ALL_BYTE_PREFILTER_RE = re.compile(
-    rb"\bimport\b[^\n]*\ball\b|\bimport[ \t]*(?:/-|\r?\n)"
+    rb"\bimport\b[^\n]*\ball\b|\bimport[ \t]*(?:/-|--|\r?\n)"
 )
-_IMPORT_ALL_CODE_RE = re.compile(
-    r"(?:^|\n)[ \t]*(?:(?:public|meta)[ \t]+)*import\s+all\s+([^\s]+)"
+_IMPORT_ALL_SYNTAX_RE = re.compile(
+    r"(?<![A-Za-z0-9_'!?.])import\s+all\s+([^\s]+)"
 )
-_HEADER_UNSAFE_WORDS = ("let", "let_fun", "letI", "have", "haveI", "fun")
+_HEADER_UNSAFE_WORDS = ("let", "let_fun", "letI", "have", "haveI", "fun", "by", "do")
+_RAW_STR_START_RE = re.compile(r'(?<![\w\'!?.])r#*"')
 
 
 @dataclass(frozen=True)
@@ -115,9 +133,119 @@ class CommandBlock:
     header_rest_syntax: str = ""
 
 
-def _normalize_code(text: str) -> str:
-    """Drop empty lines and trailing whitespace on comment-masked Lean code."""
-    return "\n".join(ln.rstrip() for ln in text.splitlines() if ln.strip())
+def _string_line_info(code: str) -> tuple[set[int], dict[int, int]]:
+    """Scan comment-masked `code` and return `(open_at_eol_lines, last_str_col_by_line)`.
+
+    `open_at_eol_lines` contains 0-based line indices where a string or raw-string literal is
+    still open at the line break (so empty lines and trailing spaces on that line are semantic).
+    `last_str_col_by_line` records the highest column index belonging to any string literal on
+    each line so trailing comment-masked whitespace after the closing quote can still be stripped.
+    """
+    open_at_eol: set[int] = set()
+    last_str_col: dict[int, int] = {}
+    i, n = 0, len(code)
+    line_idx = 0
+    col = 0
+    in_str = False
+    raw_close: str | None = None
+
+    while i < n:
+        ch = code[i]
+        if raw_close is not None:
+            if ch == "\n":
+                open_at_eol.add(line_idx)
+                line_idx += 1
+                col = 0
+                i += 1
+                continue
+            if code.startswith(raw_close, i):
+                last_str_col[line_idx] = col + len(raw_close) - 1
+                col += len(raw_close)
+                i += len(raw_close)
+                raw_close = None
+                continue
+            last_str_col[line_idx] = col
+            col += 1
+            i += 1
+            continue
+        if in_str:
+            if ch == "\n":
+                open_at_eol.add(line_idx)
+                line_idx += 1
+                col = 0
+                i += 1
+                continue
+            if ch == "\\" and i + 1 < n:
+                if code[i + 1] == "\n":
+                    last_str_col[line_idx] = col
+                    open_at_eol.add(line_idx)
+                    line_idx += 1
+                    col = 0
+                    i += 2
+                else:
+                    last_str_col[line_idx] = col + 1
+                    col += 2
+                    i += 2
+                continue
+            last_str_col[line_idx] = col
+            if ch == '"':
+                in_str = False
+            col += 1
+            i += 1
+            continue
+        if ch == "\n":
+            line_idx += 1
+            col = 0
+            i += 1
+            continue
+        if ch == "'":
+            m_char = lean_source.CHAR_LITERAL.match(code, i)
+            if m_char:
+                span = m_char.end() - i
+                last_str_col[line_idx] = col + span - 1
+                col += span
+                i = m_char.end()
+                continue
+        if ch == "r":
+            m_raw = _RAW_STR_START_RE.match(code, i)
+            if m_raw:
+                tok = m_raw.group(0)
+                raw_close = '"' + tok[1:-1]
+                last_str_col[line_idx] = col + len(tok) - 1
+                col += len(tok)
+                i = m_raw.end()
+                continue
+        if ch == '"':
+            in_str = True
+            last_str_col[line_idx] = col
+            col += 1
+            i += 1
+            continue
+        col += 1
+        i += 1
+
+    return open_at_eol, last_str_col
+
+
+def _normalize_code(code: str, syntax: str | None = None) -> str:
+    """Drop empty lines and trailing whitespace outside string literals on comment-masked code."""
+    if syntax is None or code == syntax:
+        return "\n".join(ln.rstrip() for ln in code.splitlines() if ln.strip())
+
+    open_at_eol, last_str_col = _string_line_info(code)
+    out: list[str] = []
+    for idx, ln in enumerate(code.splitlines()):
+        if idx in open_at_eol:
+            # Newline is inside a multiline string literal: preserve verbatim (even if blank).
+            out.append(ln)
+            continue
+        if idx in last_str_col:
+            cut = last_str_col[idx] + 1
+            out.append(ln[:cut] + ln[cut:].rstrip())
+            continue
+        if ln.strip():
+            out.append(ln.rstrip())
+    return "\n".join(out)
 
 
 def _is_word_at(text: str, pos: int, word: str) -> bool:
@@ -272,7 +400,8 @@ def _find_theorem_body_split(syntax: str, search_from: int) -> int:
                 return -1
             for kw in _HEADER_UNSAFE_WORDS:
                 if _is_word_at(syntax, i, kw):
-                    # Top-level `let`/`have`/`fun` inside a theorem type can contain `:=` or `| =>`.
+                    # Top-level `let`/`have`/`fun`/`by`/`do` inside a theorem type can contain
+                    # `:=` or `| =>` before the theorem's proof body; fail closed.
                     return -1
             if _is_word_at(syntax, i, "match"):
                 saw_top_match = True
@@ -311,7 +440,7 @@ def _classify_block(start_line: int, end_line: int, code: str, syntax: str) -> C
         is_private=("private" in mods),
         has_attr=has_attr,
         name=name,
-        header_code=_normalize_code(code[:split_pos]),
+        header_code=_normalize_code(code[:split_pos], syntax[:split_pos]),
         body_syntax=syntax[split_pos:],
         header_rest_syntax=syntax[header_rest_start:split_pos],
     )
@@ -353,6 +482,9 @@ def split_top_level_commands(
                         # Fold this declaration line into the same command block.
                         i = j + 1
                         break
+                    # Indented line after standalone `@[...]`: advance past the attribute block
+                    # so the outer loop always makes strict forward progress.
+                    i = j
                     break
                 else:
                     i = j
@@ -430,6 +562,20 @@ def _check_safe_theorem_body(
     return None
 
 
+def _partition_anchors_and_private(
+    blocks: Sequence[CommandBlock],
+) -> tuple[list[CommandBlock], list[tuple[int, CommandBlock]]]:
+    """Split `blocks` into anchor blocks and `(anchor_slot, private_block)` pairs."""
+    anchors: list[CommandBlock] = []
+    privates: list[tuple[int, CommandBlock]] = []
+    for block in blocks:
+        if _is_removable_private_helper(block):
+            privates.append((len(anchors), block))
+        else:
+            anchors.append(block)
+    return anchors, privates
+
+
 def audit_lean_source_change_details(
     before_text: str,
     after_text: str,
@@ -445,7 +591,7 @@ def audit_lean_source_change_details(
     except ValueError as exc:
         return False, f"{rel_path}: Lean comment/string scan failed ({exc})", False
 
-    if _normalize_code(before_masked[0]) == _normalize_code(after_masked[0]):
+    if _normalize_code(*before_masked) == _normalize_code(*after_masked):
         return True, "comments/whitespace only", False
 
     before_blocks = split_top_level_commands(before_text, masked=before_masked)
@@ -454,8 +600,8 @@ def audit_lean_source_change_details(
     # Separate anchor blocks (everything except attribute-free `private theorem`/`lemma` helpers).
     # All anchor blocks must align 1-to-1 in exact order so namespace/section/variable/open scoping
     # around every declaration is guaranteed unchanged.
-    before_anchors = [(idx, b) for idx, b in enumerate(before_blocks) if not _is_removable_private_helper(b)]
-    after_anchors = [(idx, b) for idx, b in enumerate(after_blocks) if not _is_removable_private_helper(b)]
+    before_anchors, before_priv = _partition_anchors_and_private(before_blocks)
+    after_anchors, after_priv = _partition_anchors_and_private(after_blocks)
 
     if len(before_anchors) != len(after_anchors):
         return False, (
@@ -463,8 +609,8 @@ def audit_lean_source_change_details(
             f"({len(before_anchors)} -> {len(after_anchors)})"
         ), False
 
-    for (_, bb), (_, ab) in zip(before_anchors, after_anchors):
-        if _normalize_code(bb.code) == _normalize_code(ab.code):
+    for bb, ab in zip(before_anchors, after_anchors):
+        if _normalize_code(bb.code, bb.syntax) == _normalize_code(ab.code, ab.syntax):
             continue
         if bb.kind != "theorem" or ab.kind != "theorem":
             return False, (
@@ -485,25 +631,26 @@ def audit_lean_source_change_details(
         if err:
             return False, err, False
 
-    before_priv = [b for b in before_blocks if _is_removable_private_helper(b)]
-    after_priv = [b for b in after_blocks if _is_removable_private_helper(b)]
-    before_priv_codes = {_normalize_code(b.code) for b in before_priv}
-    after_priv_codes = {_normalize_code(b.code) for b in after_priv}
+    # Compare private helpers by `(anchor_slot, normalized_code)` multiset so relocating across
+    # `namespace`/`section`/`open` boundaries or deduplicating identical copies is always audited.
+    before_priv_keys = [(slot, _normalize_code(b.code, b.syntax)) for slot, b in before_priv]
+    after_priv_keys = [(slot, _normalize_code(b.code, b.syntax)) for slot, b in after_priv]
+    before_counts = Counter(before_priv_keys)
+    after_counts = Counter(after_priv_keys)
 
-    # Audit every deleted or modified private helper in `before`.
-    for bb in before_priv:
-        if _normalize_code(bb.code) in after_priv_codes:
+    deleted_or_moved_keys = set((before_counts - after_counts).keys())
+    for key, (_, bb) in zip(before_priv_keys, before_priv):
+        if key not in deleted_or_moved_keys:
             continue
         err = _check_safe_theorem_body(bb, rel_path, role="base")
         if err:
             return False, err, False
 
-    # Audit every added or modified private helper in `after`.
-    has_private_add_or_mod = False
-    for ab in after_priv:
-        if _normalize_code(ab.code) in before_priv_codes:
+    added_or_moved_keys = set((after_counts - before_counts).keys())
+    has_private_add_or_mod = bool(added_or_moved_keys)
+    for key, (_, ab) in zip(after_priv_keys, after_priv):
+        if key not in added_or_moved_keys:
             continue
-        has_private_add_or_mod = True
         err = _check_safe_theorem_body(ab, rel_path, role="head")
         if err:
             return False, err, False
@@ -556,10 +703,10 @@ def find_import_all_clients(root: Path, modules: Sequence[str]) -> tuple[list[tu
             continue
         text = raw.decode("utf-8", errors="replace")
         try:
-            code, _ = lean_source.masks(text)
+            _, syntax = lean_source.masks(text)
         except ValueError as exc:
             return [], f"cannot mask {rel} while checking 'import all' clients: {exc}"
-        for m in _IMPORT_ALL_CODE_RE.finditer(code):
+        for m in _IMPORT_ALL_SYNTAX_RE.finditer(syntax):
             imported = m.group(1).replace("«", "").replace("»", "")
             if imported in target_set:
                 hits.append((rel, imported))
@@ -701,12 +848,13 @@ def render_attestation_markdown(report: dict, modules: Sequence[str]) -> str:
         "`CslibFrontier/**/*.lean` diff with zero `import all` importers, confined to existing "
         "`theorem`/`lemma` proof bodies (exact header/attribute/binder preservation) and "
         "attribute-free `private theorem`/`private lemma` helpers with zero "
-        "import/syntax/def/attribute/grind_pattern/run_cmd/axiom/sorry changes in base or head.",
+        "import/syntax/def/attribute/grind_pattern/simproc/run_cmd/axiom/sorry changes in base "
+        "or head.",
         "- **Kernel post-build gate:** `scripts/check_sig_unchanged.py` certified bit-identical "
         "canonical kernel types, exposed body hashes, visibility/reducibility/instance/structure "
         "metadata, exports, and exact transitive standard axiom sets (no expansion or reduction).",
         "- **CI scope:** PR build skipped redundant downstream client recompilation (and runs "
-        "`parallel_defs.py --theorems` whenever private helpers were added/modified); "
+        "`parallel_defs.py --theorems` whenever private helpers were added/modified/moved); "
         "`merge_group` still runs the full `lake build --wfail --iofail --fail-fast` validation "
         "before landing.",
         "",

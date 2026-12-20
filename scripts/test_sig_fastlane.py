@@ -12,15 +12,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-CI_DIR = ROOT / "scripts" / "ci"
-if str(CI_DIR) not in sys.path:
-    sys.path.insert(0, str(CI_DIR))
+SCRIPTS_DIR = ROOT / "scripts"
+CI_DIR = SCRIPTS_DIR / "ci"
+for _p in (str(SCRIPTS_DIR), str(CI_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import sig_fastlane as sf  # noqa: E402
+import test_full_check as tfc  # noqa: E402
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -38,6 +42,12 @@ def _init_repo(repo: Path) -> None:
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.name", "Test User")
     _git(repo, "config", "user.email", "test@example.com")
+
+
+def _clean_env(overrides: dict[str, str]) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    env.update(overrides)
+    return env
 
 
 def _sample_snapshot(axioms: list[str] | None = None) -> dict:
@@ -103,6 +113,19 @@ end Cslib.Demo
         self.assertFalse(has_priv)
         self.assertIn("comments", reason)
 
+    def test_preserves_multiline_string_literal_blank_lines_and_trailing_spaces(self):
+        base = 'public def msg : String :=\n  "hello\n\nworld"\n'
+        drop_blank = 'public def msg : String :=\n  "hello\nworld"\n'
+        add_trail = 'public def msg : String :=\n  "hello \n\nworld"\n'
+        ok1, _ = sf.audit_lean_source_change(base, drop_blank, "Demo.lean")
+        ok2, _ = sf.audit_lean_source_change(base, add_trail, "Demo.lean")
+        self.assertFalse(ok1)
+        self.assertFalse(ok2)
+        # Trailing comment after closing quote is still treated as comment-only.
+        with_comment = 'public def msg : String :=\n  "hello\n\nworld" -- note\n'
+        ok3, reason3 = sf.audit_lean_source_change(base, with_comment, "Demo.lean")
+        self.assertTrue(ok3, reason3)
+
     def test_accepts_added_and_removed_attribute_free_private_lemma(self):
         after = self.BASE_FILE.replace(
             "/-- Main theorem. -/",
@@ -128,6 +151,21 @@ end Cslib.Demo
         )
         ok, detail = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
         self.assertTrue(ok, detail)
+
+    def test_standalone_attr_followed_by_indented_line_terminates_cleanly(self):
+        base = "@[simp]\n  theorem foo : True := trivial\n"
+        after_proof = "@[simp]\n  theorem foo : True := by trivial\n"
+        after_attr = "@[simp, grind =]\n  theorem foo : True := trivial\n"
+        blocks = sf.split_top_level_commands(base)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0].kind, "theorem")
+        self.assertTrue(blocks[0].has_attr)
+        self.assertTrue(sf.audit_lean_source_change(base, after_proof, "Demo.lean")[0])
+        self.assertFalse(sf.audit_lean_source_change(base, after_attr, "Demo.lean")[0])
+
+        base_def = "@[simp]\n  def bar : Nat := 1\n"
+        after_def = "@[simp]\n  def bar : Nat := 2\n"
+        self.assertFalse(sf.audit_lean_source_change(base_def, after_def, "Demo.lean")[0])
 
     def test_rejects_public_def_body_edit(self):
         after = self.BASE_FILE.replace("n * n", "n * n + 0")
@@ -171,11 +209,14 @@ end Cslib.Demo
             ok, _ = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
             self.assertFalse(ok, f"Should reject change {old!r} -> {new!r}")
 
-    def test_rejects_sorry_admit_native_decide_and_indented_commands_in_proof(self):
+    def test_rejects_qualified_axioms_and_all_env_mutating_commands_in_proof(self):
         for payload in (
             "  sorry",
             "  admit",
             "  exact sorryAx _ false",
+            "  exact _root_.sorryAx _ false",
+            "  exact Lean.ofReduceBool true",
+            "  exact Lean.trustCompiler",
             "  native_decide",
             "  set_option maxHeartbeats 400000 in omega",
             "  attribute [simp] square",
@@ -183,8 +224,18 @@ end Cslib.Demo
             "  run_cmd pure ()",
             "  run_meta pure ()",
             "  add_aesop_rules safe [add_zero_right]",
+            "  simproc mySimproc (square _) := fun _ => pure .continue",
+            "  dsimproc myDsimproc (square _) := fun _ => pure .continue",
+            "  builtin_simproc_decl myDecl (square _) := fun _ => pure .continue",
+            "  gen_injective_theorems% Nat",
+            "  register_label_attr my_label",
+            "  declare_simp_like_tactic my_simp",
+            "  add_tactic_doc { name := \"x\" }",
+            "  recommended_spelling \"foo\" for \"bar\" in [square]",
+            "  localized [Foo] notation \"★\" => square",
             "  #check add_zero_right",
             "  open Nat in omega",
+            "  omega run_cmd pure ()",
         ):
             after = self.BASE_FILE.replace("  omega", payload)
             ok, reason = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
@@ -202,7 +253,6 @@ end Cslib.Demo
             self.assertFalse(ok, f"Should reject deleting {indented_cmd!r} from before block")
             self.assertIn("(base)", reason)
 
-        # Also reject deleting a private helper block that had absorbed an indented command.
         priv_with_cmd = self.BASE_FILE.replace(
             "/-- Main theorem. -/",
             "private theorem p : True := trivial\n  attribute [simp] square\n\n/-- Main theorem. -/",
@@ -210,6 +260,58 @@ end Cslib.Demo
         ok2, reason2 = sf.audit_lean_source_change(priv_with_cmd, self.BASE_FILE, "Demo.lean")
         self.assertFalse(ok2)
         self.assertIn("(base)", reason2)
+
+    def test_rejects_relocating_or_deduplicating_unsafe_private_helpers_across_scopes(self):
+        # Relocating an unchanged private helper containing an indented command across namespaces.
+        base_move = (
+            "namespace A\n"
+            "private theorem h : True := trivial\n"
+            "  grind_pattern add_zero_right => square n\n"
+            "end A\n"
+            "namespace B\n"
+            "end B\n"
+        )
+        after_move = (
+            "namespace A\n"
+            "end A\n"
+            "namespace B\n"
+            "private theorem h : True := trivial\n"
+            "  grind_pattern add_zero_right => square n\n"
+            "end B\n"
+        )
+        ok_move, reason_move = sf.audit_lean_source_change(base_move, after_move, "Demo.lean")
+        self.assertFalse(ok_move)
+        self.assertIn("grind_pattern", reason_move)
+
+        # Deleting one of two identical private helpers containing an indented attribute.
+        base_dup = (
+            "namespace A\n"
+            "private theorem h : True := trivial\n"
+            "  attribute [simp] square\n"
+            "end A\n"
+            "namespace B\n"
+            "private theorem h : True := trivial\n"
+            "  attribute [simp] square\n"
+            "end B\n"
+        )
+        after_dup = (
+            "namespace A\n"
+            "end A\n"
+            "namespace B\n"
+            "private theorem h : True := trivial\n"
+            "  attribute [simp] square\n"
+            "end B\n"
+        )
+        ok_dup, reason_dup = sf.audit_lean_source_change(base_dup, after_dup, "Demo.lean")
+        self.assertFalse(ok_dup)
+        self.assertIn("(base)", reason_dup)
+
+        # Relocating a clean private helper sets `has_private_add_or_mod = True`.
+        base_clean = "namespace A\nprivate theorem h : True := trivial\nend A\nnamespace B\nend B\n"
+        after_clean = "namespace A\nend A\nnamespace B\nprivate theorem h : True := trivial\nend B\n"
+        ok_clean, _, has_priv = sf.audit_lean_source_change_details(base_clean, after_clean, "Demo.lean")
+        self.assertTrue(ok_clean)
+        self.assertTrue(has_priv)
 
     def test_rejects_indented_preamble_command_change(self):
         base = "  run_cmd pure ()\ntheorem foo : True := trivial\n"
@@ -226,26 +328,39 @@ end Cslib.Demo
         self.assertFalse(ok)
         self.assertIn("sorry", reason)
 
-    def test_rejects_top_level_let_have_fun_and_tracks_strict_implicit_binders(self):
-        # `let` in theorem type -> fail closed
+    def test_rejects_top_level_let_have_fun_by_do_and_tracks_strict_implicit_binders(self):
         base_let = "theorem foo (n : Nat) :\n    let m := n + 1\n    m = n + 1 := by\n  rfl\n"
         after_let = base_let.replace("  rfl", "  exact rfl")
         self.assertFalse(sf.audit_lean_source_change(base_let, after_let, "Demo.lean")[0])
 
-        # `have ... := ...` in theorem type with binder rename -> fail closed
         base_have = "public theorem foo : have k := 1; ∀ (a : Nat), a + k = a + 1 := by intro k a; rfl\n"
         after_have = "public theorem foo : have k := 1; ∀ (b : Nat), b + k = b + 1 := by intro k b; rfl\n"
         self.assertFalse(sf.audit_lean_source_change(base_have, after_have, "Demo.lean")[0])
 
-        # Top-level unparenthesized `fun` pattern match in theorem type -> fail closed
         base_fun = "theorem bar : P <| fun\n  | 0 => 0\n  | _ => 1 := by\n  rfl\n"
         after_fun = "theorem bar : P <| fun\n  | 0 => 0\n  | _ => 1 := by\n  exact rfl\n"
         self.assertFalse(sf.audit_lean_source_change(base_fun, after_fun, "Demo.lean")[0])
 
-        # Strict-implicit `⦃...⦄` binder rename -> rejected; pure proof edit -> accepted
-        base_si = "theorem si ⦃a : Nat⦄ : a = a := rfl\n"
-        renamed_si = "theorem si ⦃b : Nat⦄ : b = b := rfl\n"
-        proof_si = "theorem si ⦃a : Nat⦄ : a = a := by exact rfl\n"
+        # Top-level `by` tactic block inside theorem type -> fail closed
+        base_by = (
+            "public theorem by_type (x : Bool) : by\n"
+            "  cases x with\n"
+            "  | true => exact ∀ (a : Nat), a = a\n"
+            "  | false => exact ∀ (a : Nat), a = a := by\n"
+            "  cases x <;> intro a <;> rfl\n"
+        )
+        after_by = base_by.replace("(a : Nat)", "(b : Nat)")
+        self.assertFalse(sf.audit_lean_source_change(base_by, after_by, "Demo.lean")[0])
+
+        # Top-level `do` block inside theorem type -> fail closed
+        base_do = "theorem do_type : Id.run do\n  let k := 1\n  pure (k = 1) := rfl\n"
+        after_do = "theorem do_type : Id.run do\n  let k := 1\n  pure (k = 1) := by rfl\n"
+        self.assertFalse(sf.audit_lean_source_change(base_do, after_do, "Demo.lean")[0])
+
+        # Strict-implicit `⦃a : Nat := 0⦄` exercises `:=` inside `⦃...⦄` brackets!
+        base_si = "theorem si ⦃a : Nat := 0⦄ : a = a := rfl\n"
+        renamed_si = "theorem si ⦃b : Nat := 0⦄ : b = b := rfl\n"
+        proof_si = "theorem si ⦃a : Nat := 0⦄ : a = a := by exact rfl\n"
         self.assertFalse(sf.audit_lean_source_change(base_si, renamed_si, "Demo.lean")[0])
         self.assertTrue(sf.audit_lean_source_change(base_si, proof_si, "Demo.lean")[0])
 
@@ -258,7 +373,9 @@ end Cslib.Demo
     def test_ignores_forbidden_words_inside_comments_and_strings(self):
         after = self.BASE_FILE.replace(
             "  omega",
-            '  -- no sorry or attribute or def or grind_pattern here\n  exact Nat.add_zero n',
+            '  -- no sorry or attribute or def or grind_pattern here\n'
+            '  have _msg := "sorry attribute grind_pattern Lean.ofReduceBool"\n'
+            '  exact Nat.add_zero n',
         )
         ok, detail = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
         self.assertTrue(ok, detail)
@@ -271,11 +388,13 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             _init_repo(repo)
             (repo / "CslibFrontier/Demo").mkdir(parents=True)
             (repo / "CslibFrontier/Demo/A.lean").write_text("theorem a : True := trivial\n")
+            (repo / "CslibFrontier/Demo/Del.lean").write_text("theorem d : True := trivial\n")
             (repo / "README.md").write_text("hi\n")
             _git(repo, "add", ".")
             _git(repo, "commit", "-m", "base")
             base = _git(repo, "rev-parse", "HEAD")
 
+            # Modified library file -> eligible
             (repo / "CslibFrontier/Demo/A.lean").write_text("theorem a : True := by trivial\n")
             _git(repo, "commit", "-am", "proof edit")
             rels, mods, err = sf.discover_eligible_files(repo, base)
@@ -283,6 +402,7 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertEqual(rels, ["CslibFrontier/Demo/A.lean"])
             self.assertEqual(mods, ["CslibFrontier.Demo.A"])
 
+            # Added file -> rejected
             (repo / "CslibFrontier/Demo/B.lean").write_text("theorem b : True := trivial\n")
             _git(repo, "add", ".")
             _git(repo, "commit", "-m", "add B")
@@ -290,6 +410,15 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIsNotNone(err2)
             self.assertIn("non-modification", err2)
 
+            # Deleted file -> rejected
+            _git(repo, "reset", "--hard", base)
+            _git(repo, "rm", "CslibFrontier/Demo/Del.lean")
+            _git(repo, "commit", "-m", "delete Del")
+            _, _, err_del = sf.discover_eligible_files(repo, base)
+            self.assertIsNotNone(err_del)
+            self.assertIn("non-modification", err_del)
+
+            # Edit outside CslibFrontier/ -> rejected
             _git(repo, "reset", "--hard", base)
             (repo / "README.md").write_text("updated\n")
             _git(repo, "commit", "-am", "doc edit")
@@ -297,23 +426,38 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIsNotNone(err3)
             self.assertIn("outside CslibFrontier", err3)
 
-    def test_find_import_all_clients_detects_real_edges_and_ignores_comments(self):
+    def test_find_import_all_clients_detects_all_valid_forms_and_ignores_comments_and_strings(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             (repo / "CslibFrontier/Demo").mkdir(parents=True)
             (repo / "CslibFrontierTests/Demo").mkdir(parents=True)
             (repo / "CslibFrontier/Demo/A.lean").write_text("module\n")
-            (repo / "CslibFrontier/Demo/CommentOnly.lean").write_text(
-                "module\n-- import all CslibFrontier.Demo.A\n"
+            (repo / "CslibFrontier/Demo/CommentAndStr.lean").write_text(
+                'module\n-- import all CslibFrontier.Demo.A\n'
+                'def s := "import all CslibFrontier.Demo.A"\n'
             )
-            (repo / "CslibFrontierTests/Demo/UsesAll.lean").write_text(
+            (repo / "CslibFrontierTests/Demo/Plain.lean").write_text(
                 "module\nimport all CslibFrontier.Demo.A\n"
+            )
+            (repo / "CslibFrontierTests/Demo/LineCommentSplit.lean").write_text(
+                "module\nimport -- private helpers\n  all CslibFrontier.Demo.A\n"
+            )
+            (repo / "CslibFrontierTests/Demo/SameLineModule.lean").write_text(
+                "module import all CslibFrontier.Demo.A\n"
+            )
+            (repo / "CslibFrontierTests/Demo/ChainedImport.lean").write_text(
+                "module\nimport Init import all CslibFrontier.Demo.A\n"
             )
             hits, err = sf.find_import_all_clients(repo, ["CslibFrontier.Demo.A"])
             self.assertIsNone(err)
             self.assertEqual(
                 hits,
-                [("CslibFrontierTests/Demo/UsesAll.lean", "CslibFrontier.Demo.A")],
+                [
+                    ("CslibFrontierTests/Demo/ChainedImport.lean", "CslibFrontier.Demo.A"),
+                    ("CslibFrontierTests/Demo/LineCommentSplit.lean", "CslibFrontier.Demo.A"),
+                    ("CslibFrontierTests/Demo/Plain.lean", "CslibFrontier.Demo.A"),
+                    ("CslibFrontierTests/Demo/SameLineModule.lean", "CslibFrontier.Demo.A"),
+                ],
             )
 
     def test_prepare_fails_closed_exit_0_on_unterminated_comment_and_dirty_tree(self):
@@ -327,7 +471,6 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             _git(repo, "commit", "-m", "base")
             base = _git(repo, "rev-parse", "HEAD")
 
-            # Unclosed comment committed -> exit 0, eligible=false (never crashes CI step!)
             a.write_text("theorem a : True := trivial\n/- oops\n")
             _git(repo, "commit", "-am", "unclosed")
             gh_out = repo / "prep.out"
@@ -342,7 +485,6 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("eligible=false", gh_out.read_text())
 
-            # Dirty working tree diverging from HEAD -> exit 0, eligible=false
             a.write_text("theorem a : True := by trivial\n")
             _git(repo, "commit", "-am", "clean proof")
             a.write_text("theorem a : True := sorry\n")
@@ -378,7 +520,6 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
                     return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
                 return _runner
 
-            # 1. Exact match -> certified=true
             gh_out = root / "gh_out.txt"
             summary = root / "notices.md"
             step_sum = root / "step.md"
@@ -403,7 +544,6 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIn("Signature-Lock Attestation", summary.read_text())
             self.assertIn("`CslibFrontier.Demo.A`", step_sum.read_text())
 
-            # 2. Axiom shrinking (`[Classical.choice, propext, Quot.sound] -> []`) -> certified=false!
             gh_out2 = root / "gh_out2.txt"
             with mock.patch.object(
                 sf.subprocess,
@@ -422,7 +562,6 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIn("certified=false", txt2)
             self.assertIn("exact axiom set changed", txt2)
 
-            # 3. OSError during subprocess.run -> exit 0, certified=false!
             gh_out3 = root / "gh_out3.txt"
             with mock.patch.object(sf.subprocess, "run", side_effect=OSError("spawn failed")):
                 rc3 = sf.main([
@@ -435,8 +574,34 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertEqual(rc3, 0)
             self.assertIn("certified=false", gh_out3.read_text())
 
+    def test_lint_subcommand_delegates_to_quick_check_run_lint(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            mods_file = root / "mods.txt"
+            mods_file.write_text("CslibFrontier.Demo.A\nCslibFrontier.Demo.B\n", encoding="utf-8")
+            with mock.patch.object(sf.quick_check, "run_lint", return_value=0) as mock_lint:
+                rc = sf.main(["lint", "--root", str(root), "--modules-file", str(mods_file)])
+            self.assertEqual(rc, 0)
+            mock_lint.assert_called_once()
+            passed_root, plan = mock_lint.call_args.args
+            self.assertEqual(passed_root, root.resolve())
+            self.assertEqual(plan.targets, ["CslibFrontier.Demo.A", "CslibFrontier.Demo.B"])
+            self.assertEqual(
+                plan.lint,
+                {
+                    "CslibFrontier.Demo.A": ["CslibFrontier.Demo.A"],
+                    "CslibFrontier.Demo.B": ["CslibFrontier.Demo.B"],
+                },
+            )
+
     def test_helper_exes_match_declared_lakefile_targets(self):
-        self.assertNotIn("check_axioms", sf.HELPER_EXES)
+        cfg = tomllib.loads((ROOT / "lakefile.toml").read_text(encoding="utf-8"))
+        declared_exes = {
+            exe["name"]
+            for exe in cfg.get("lean_exe", [])
+            if isinstance(exe, dict) and isinstance(exe.get("name"), str)
+        }
+        self.assertTrue(set(sf.HELPER_EXES).issubset(declared_exes), declared_exes)
 
     def test_workflow_wires_fastlane_fail_closed_only_on_pr(self):
         wf = (ROOT / ".github/workflows/lean_action_ci.yml").read_text(encoding="utf-8")
@@ -500,7 +665,6 @@ class RealLeanFastLaneTests(unittest.TestCase):
             _git(repo, "commit", "-m", "base")
             base = _git(repo, "rev-parse", "HEAD")
 
-            # Build full base (simulating pr-handoff restoration).
             subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
             client_olean = repo / ".lake/build/lib/lean/CslibFrontier/Demo/Client.olean"
             client_mtime_before = client_olean.stat().st_mtime_ns
@@ -536,7 +700,6 @@ class RealLeanFastLaneTests(unittest.TestCase):
             self.assertIn("eligible=true", prep_txt)
             self.assertIn("has_private_changes=true", prep_txt)
 
-            # Targeted build compiles ONLY Hub, NOT Client.
             rc_build = sf.main([
                 "build",
                 "--root", str(repo),
@@ -545,7 +708,6 @@ class RealLeanFastLaneTests(unittest.TestCase):
             self.assertEqual(rc_build, 0)
             self.assertEqual(client_olean.stat().st_mtime_ns, client_mtime_before)
 
-            # Certify passes with exact axiom equality and emits attestation.
             rc_cert = sf.main([
                 "certify",
                 "--root", str(repo),
@@ -580,7 +742,7 @@ class RealLeanFastLaneTests(unittest.TestCase):
             ]), 0)
             self.assertIn("certified=false", cert_out2.read_text())
 
-            # 3. Axiom REDUCTION in classical_zero (dropping Classical.choice) -> certified=false!
+            # 3. Axiom REDUCTION in classical_zero (dropping Classical.choice) -> certified=false.
             hub.write_text(
                 "module\n"
                 "public theorem add_zero_right (n : Nat) : n + 0 = n :=\n"
@@ -602,7 +764,7 @@ class RealLeanFastLaneTests(unittest.TestCase):
             self.assertIn("certified=false", txt3)
             self.assertIn("exact axiom set changed", txt3)
 
-            # 4. If a downstream client uses `import all CslibFrontier.Demo.Hub`, prepare fails closed!
+            # 4. Downstream client using `import all` -> prepare fails closed.
             client.write_text(
                 "module\n"
                 "import all CslibFrontier.Demo.Hub\n"
@@ -636,8 +798,6 @@ class RealLeanFastLaneTests(unittest.TestCase):
 
 class WorkflowWiringTests(unittest.TestCase):
     def test_parallel_defs_step_behavior_with_and_without_private_helper_changes(self):
-        import test_full_check as tfc
-
         steps = {
             s.get("name"): s
             for s in tfc.job_steps(tfc.WORKFLOW.read_text(encoding="utf-8"), "lean-checks")
@@ -653,19 +813,18 @@ class WorkflowWiringTests(unittest.TestCase):
             res = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", pdef["run"]],
                 cwd=ROOT,
-                env={
-                    **os.environ,
+                env=_clean_env({
                     "RUNNER_TEMP": str(runner_temp),
                     "SIG_FASTLANE_CERTIFIED": "true",
                     "SIG_FASTLANE_PRIVATE_CHANGES": "false",
-                },
+                }),
                 capture_output=True,
                 text=True,
             )
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(notices.read_text(encoding="utf-8"), sentinel)
 
-        # 2. Certified + private helper changes -> preserves attestation AND runs `--theorems` only!
+        # 2. Certified + private helper changes -> preserves attestation AND runs `--theorems` only.
         with tempfile.TemporaryDirectory(prefix="sig-fastlane-wf-priv-") as tmp:
             tmp_path = Path(tmp)
             work = tmp_path / "work"
@@ -695,14 +854,13 @@ class WorkflowWiringTests(unittest.TestCase):
             res = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", pdef["run"]],
                 cwd=work,
-                env={
-                    **os.environ,
+                env=_clean_env({
                     "RUNNER_TEMP": str(runner_temp),
                     "GITHUB_EVENT_NAME": "pull_request",
                     "RECORDED_BASE": base_sha,
                     "SIG_FASTLANE_CERTIFIED": "true",
                     "SIG_FASTLANE_PRIVATE_CHANGES": "true",
-                },
+                }),
                 capture_output=True,
                 text=True,
             )
@@ -717,7 +875,11 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertIn("github.base_ref == 'main'", prep["if"])
         self.assertIn("steps.pr-handoff.outputs.restored == 'true'", prep["if"])
         self.assertIn("vars.DISABLE_SIG_FASTLANE != 'true'", prep["if"])
+        self.assertIn('echo "eligible=false"', prep["run"])
+        cert = steps["Certify unchanged public signatures (SigSnapshot)"]
+        self.assertIn('echo "certified=false"', cert["run"])
         fast_post = steps["Post-build audits (SigSnapshot fast-lane)"]
+        self.assertIn("steps.sig-fastlane-certify.outcome == 'success'", fast_post["if"])
         self.assertIn("steps.sig-fastlane-certify.outputs.certified == 'true'", fast_post["if"])
         self.assertIn("--no-build-check", fast_post["run"])
 
