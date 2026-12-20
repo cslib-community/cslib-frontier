@@ -14,8 +14,6 @@ import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.Basic
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -284,8 +282,8 @@ private theorem mds_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F))
       rw [weightCount_eq_zero_of_isMDSCode C hmds (by omega) (Or.inl (by omega)), zero_mul]).symm
   rw [hrhs_dual, hlhs_split, show q ^ k = q ^ r * q ^ (k - r) by
     rw [← pow_add, Nat.add_sub_of_le (by omega)], mul_assoc] at hpless
-  have hint := Nat.mul_left_cancel (pow_pos Fintype.card_pos r) hpless
-  zify at hint
+  have hinteg := Nat.mul_left_cancel (pow_pos Fintype.card_pos r) hpless
+  zify at hinteg
   linarith
 
 /-- Exact closed-form weight distribution of every `[n, k, n - k + 1]_q` MDS code

@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGola
 
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity.Finset

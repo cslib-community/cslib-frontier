@@ -13,7 +13,6 @@ import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Totient
-import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Localization
 
 /-!
