@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyHashAlg
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.CombinatorialLists
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
@@ -319,6 +320,17 @@ attribute [local fun_prop] encCollectionParams_L_polyTime encCollectionParams_r_
   encCollectionParams_K_polyTime encCollectionParams_m_polyTime encCollectionParams_w_polyTime
   encCollectionParams_tab_polyTime encCollectionParams_mk_polyTime
 
+private theorem length_mem_allMasks {k : ℕ} {s : List Bool} (hs : s ∈ allMasks k) :
+    s.length = k := by
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp (allMasks_eq k ▸ hs)
+  exact length_lowBits k _
+
+private theorem length_encList_mem_allBaseTuples {k B : ℕ} {a : List ℕ}
+    (ha : a ∈ allBaseTuples k B) : (encList encNat a).length ≤ k * (2 * B + 1) := by
+  obtain ⟨hal, halt⟩ := mem_allBaseTuples_iff.mp ha
+  exact length_encList_le_mul encNat hal.le fun d hd =>
+    (length_encNat_le_self d).trans (halt d hd).le
+
 private theorem collectionBuildStep_iter_inv (p q cU : ℕ) (Wbig : ℕ × ℕ → ℕ)
     (hRL : ∀ x, 2 * ctwR p q x.1 * ctwL x.1 ≤ cU * (Wbig x + 1))
     (hCtx : ∀ x, 256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 + 16 * ctwW p q x.1 + 16 ≤
@@ -345,16 +357,14 @@ private theorem collectionBuildStep_iter_inv (p q cU : ℕ) (Wbig : ℕ × ℕ �
     polyHashLayerList_props (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2 (fieldTable (ctwL x.1)) seed
   constructor
   · rw [List.length_flatMap]
+    let base := (x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1)
     have hj : (k + 2 * ctwW p q x.1) / (2 * ctwW p q x.1 + 1) ≤ ctwK x.1 + 1 :=
       Nat.lt_succ_iff.mp (Nat.div_lt_of_lt_mul (by nlinarith))
     have hsum : ((collectionInit p q x.1 x.2).map fun st0 =>
         (((fun N => N.flatMap layerBuildStep)^[k] [st0.inner]).map
           fun nxt => (⟨st0.seed, st0.advCode, nxt⟩ : CollectionBuildState)).length).sum ≤
-        (collectionInit p q x.1 x.2).length *
-          ((x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1)) ^ (ctwK x.1 + 1) :=
-      (List.sum_le_sum (g := fun _ =>
-          ((x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1)) ^ (ctwK x.1 + 1))
-        fun st0 hst0 => by
+        (collectionInit p q x.1 x.2).length * base ^ (ctwK x.1 + 1) :=
+      (List.sum_le_sum (g := fun _ => base ^ (ctwK x.1 + 1)) fun st0 hst0 => by
         obtain ⟨seed, _, adv, _, rfl⟩ := hst0_mem hst0
         rw [List.length_map]
         have hstep := (layerBuildStep_iter_bounds ⟨x.2, ctwW p q x.1,
@@ -362,33 +372,28 @@ private theorem collectionBuildStep_iter_inv (p q cU : ℕ) (Wbig : ℕ × ℕ �
             (fieldTable (ctwL x.1)) seed).reverse, (decodeAdviceList x.2 adv).reverse⟩
           (fun _ hl => (hpr seed).2.1 _ (List.mem_reverse.mp hl))
           (fun _ hl => (hpr seed).2.2 _ (List.mem_reverse.mp hl)) k).1
-        dsimp only at hstep
-        have hpos : 0 < (x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1) :=
-          Nat.mul_pos (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) (Nat.pow_pos (Nat.succ_pos _))
-        exact hstep.trans (Nat.pow_le_pow_right hpos hj)).trans_eq (by simp)
+        exact hstep.trans (Nat.pow_le_pow_right (by positivity) hj)).trans_eq (by simp)
     have hinit : (collectionInit p q x.1 x.2).length =
         2 ^ (2 * ctwR p q x.1 * ctwL x.1) * (4 * x.2 + 1) ^ (ctwK x.1 + 1) := by
       simp [collectionInit, List.length_flatMap, allMasks_eq, List.map_map, Function.comp_def,
         length_allBaseTuples, List.map_const', List.sum_replicate]
     rw [hinit] at hsum
     exact (show _ ≤ collectionBoxN p q x from hsum).trans
-      ((Nat.le_succ (collectionBoxN p q x)).trans
+      ((Nat.le_succ _).trans
         (Nat.le_mul_of_pos_left _ (lt_of_lt_of_le zero_lt_one (le_max_left _ _))))
   · intro st hst
     obtain ⟨st0, hst0, hst'⟩ := List.mem_flatMap.mp hst
     obtain ⟨nxt, hnxt, rfl⟩ := List.mem_map.mp hst'
     obtain ⟨seed, hseed, adv, hadv, rfl⟩ := hst0_mem hst0
     obtain ⟨hal, halt⟩ := mem_allBaseTuples_iff.mp hadv
-    obtain ⟨_, _, hseq⟩ := List.mem_map.mp (allMasks_eq _ ▸ hseed)
-    have hs_len : seed.length = 2 * ctwR p q x.1 * ctwL x.1 := hseq ▸ length_lowBits _ _
+    have hs_len : seed.length = 2 * ctwR p q x.1 * ctwL x.1 := length_mem_allMasks hseed
     have hinner := encLayerBuildState_iter_length_le _ (Wbig x) cU cU
       (fun _ hl => (hpr seed).2.1 _ (List.mem_reverse.mp hl))
       (fun _ hl => (hpr seed).2.2 _ (List.mem_reverse.mp hl))
       ((encLayerBuildCtx_polyHash_le (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2 (ctwW p q x.1) _
         seed adv hal halt).trans (hCtx x))
       (by simpa using hCnt x) k (by simpa using hk) nxt hnxt
-    have hadv_enc : (encList encNat adv).length ≤ (ctwK x.1 + 1) * (2 * (4 * x.2 + 1) + 1) :=
-      length_encList_le_mul encNat hal.le fun d hd => (length_encNat_le_self d).trans (halt d hd).le
+    have hadv_enc := length_encList_mem_allBaseTuples hadv
     have hst_len : (encCollectionBuildState ⟨seed, adv, nxt⟩).length ≤
         4 * seed.length + 4 * (encList encNat adv).length +
         4 * (encLayerBuildState nxt).length + 4 := by
@@ -416,31 +421,18 @@ theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
   let U1 : ℕ × ℕ → ℕ := fun x =>
     2 * ctwR p q x.1 * ctwL x.1 + (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1) +
     (256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 + 16 * ctwW p q x.1 + 16)
-  obtain ⟨c1, d1, hc1⟩ :=
-    (by polytime : ComputableInPolyTime U1 encIn encUnary).polyBounded.exists_le
-  obtain ⟨cP, dP, hcP⟩ := hpar_pt.polyBounded_length.exists_le
-  let Dpow := max (max d1 dP) 1
+  have hIn_pb : PolyBounded W fun x => (encIn x).length := by
+    have hM (x : ℕ × ℕ) : (encIn x).length ≤ 4 * W x := by enc_len [encIn, W]
+    growth_poly [hM]
+  obtain ⟨cU, Dpow, hU0⟩ :=
+    (((PolyBounded.self.add
+      ((by polytime : ComputableInPolyTime U1 encIn encUnary).polyBounded)).add
+        hpar_pt.polyBounded_length).comp (g := id) hIn_pb).exists_le
   let Wbig : ℕ × ℕ → ℕ := fun x => (W x + 1) ^ Dpow
-  let cU := (c1 + cP + 1) * 4 ^ Dpow
   have hU (x : ℕ × ℕ) : (encIn x).length + U1 x +
       (encCollectionParams ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1,
-        fieldTable (ctwL x.1)⟩).length ≤ cU * (Wbig x + 1) := by
-    have hM : (encIn x).length + 1 ≤ 4 * (W x + 1) := by enc_len [encIn, W]
-    have hpow := (Nat.pow_le_pow_left hM Dpow).trans_eq (Nat.mul_pow 4 (W x + 1) Dpow)
-    have h1 := (hc1 x).trans (Nat.mul_le_mul_left _
-      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : d1 ≤ Dpow)).trans hpow))
-    have h2 := (hcP x).trans (Nat.mul_le_mul_left _
-      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : dP ≤ Dpow)).trans hpow))
-    have h0 : (encIn x).length ≤ 4 ^ Dpow * Wbig x :=
-      ((Nat.le_succ _).trans (Nat.le_self_pow (by omega : Dpow ≠ 0) _)).trans hpow
-    calc (encIn x).length + U1 x +
-          (encCollectionParams ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1,
-            fieldTable (ctwL x.1)⟩).length
-        ≤ 4 ^ Dpow * Wbig x + c1 * (4 ^ Dpow * Wbig x) + cP * (4 ^ Dpow * Wbig x) := by
-          dsimp only [Wbig] at h0 ⊢
-          omega
-      _ = cU * Wbig x := by dsimp only [cU]; ring
-      _ ≤ cU * (Wbig x + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
+        fieldTable (ctwL x.1)⟩).length ≤ cU * (Wbig x + 1) :=
+    (hU0 x).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))
   have hle {f : ℕ × ℕ → ℕ}
       (hf : ∀ x, f x ≤ (encIn x).length + U1 x + (encCollectionParams
         ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1, fieldTable (ctwL x.1)⟩).length) :
@@ -450,41 +442,30 @@ theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
     hle fun _ => by dsimp only [U1]; omega
   have hCnt_b : (fun x => (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1)) ≼ Wbig :=
     hle fun _ => by dsimp only [U1]; omega
-  have hNsz : (fun x => (Ninit x).size) ≼ Wbig :=
-    ⟨cU + 4, fun x => by
-      have h1 := Nat.size_mul_le (2 ^ (2 * ctwR p q x.1 * ctwL x.1))
-        ((4 * x.2 + 1) ^ (ctwK x.1 + 1))
-      have h2 : (2 ^ (2 * ctwR p q x.1 * ctwL x.1)).size ≤ 2 * ctwR p q x.1 * ctwL x.1 + 1 :=
-        Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
-      have h3 : ((4 * x.2 + 1) ^ (ctwK x.1 + 1)).size ≤ (ctwK x.1 + 1) * (4 * x.2 + 1) + 1 :=
-        (Nat.size_pow_le _ _).trans
-          (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.size_le_self _)) 1)
-      have := hU x
-      dsimp only [Ninit, U1] at *
-      nlinarith⟩
+  have hNsz : (fun x => (Ninit x).size) ≼ Wbig := ⟨cU + 4, fun x => by
+    have := Nat.size_mul_le (2 ^ (2 * ctwR p q x.1 * ctwL x.1)) ((4 * x.2 + 1) ^ (ctwK x.1 + 1))
+    have : (2 ^ (2 * ctwR p q x.1 * ctwL x.1)).size ≤ 2 * ctwR p q x.1 * ctwL x.1 + 1 :=
+      Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
+    have := (Nat.size_pow_le (4 * x.2 + 1) (ctwK x.1 + 1)).trans
+      (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.size_le_self _)) 1)
+    have := hU x
+    dsimp only [Ninit, U1] at *
+    nlinarith⟩
+  have h2_le (x : ℕ × ℕ) : 2 ^ (2 * ctwR p q x.1 * ctwL x.1) ≤ Ninit x + 1 :=
+    (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans (Nat.le_succ _)
   have hbox {α : Type} {encA : α ↪ List Bool} {f : ℕ × ℕ → α}
       (hf : ComputableInPolyTime f encIn encA) :=
     computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := Ninit) hf hIn_b
   obtain ⟨_, h2rL_o⟩ := hbox (unary_to_binary.comp (by polytime : ComputableInPolyTime
     (fun x : ℕ × ℕ => 2 * ctwR p q x.1 * ctwL x.1) encIn encUnary))
-  obtain ⟨_, hseeds⟩ := computableInO_allMasks_box h2rL_o
-    ⟨1, fun x => by
-      simpa using
-        (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans (Nat.le_succ _)⟩
-    hRL_b
+  obtain ⟨_, hseeds⟩ := computableInO_allMasks_box h2rL_o ⟨1, fun x => by simpa using h2_le x⟩ hRL_b
   obtain ⟨_, hK1_o⟩ := hbox (unary_to_binary.comp (by polytime :
     ComputableInPolyTime (fun x : ℕ × ℕ => ctwK x.1 + 1) encIn encUnary))
   obtain ⟨_, h4m_o⟩ := hbox (by polytime :
     ComputableInPolyTime (fun x : ℕ × ℕ => 4 * x.2 + 1) encIn encUnary)
   obtain ⟨_, hadv_o⟩ := computableInO_allBaseTuples_box hK1_o h4m_o
-    (hle fun x => by
-      dsimp only [Function.comp_def, U1]
-      have : 1 ≤ 2 * ctwW p q x.1 + 1 := by omega
-      nlinarith)
-    (hle fun x => by
-      dsimp only [U1]
-      have : 1 ≤ ctwK x.1 + 1 + 1 := by omega
-      nlinarith)
+    (hle fun x => by dsimp only [Function.comp_def, U1]; nlinarith)
+    (hle fun x => by dsimp only [U1]; nlinarith)
     ⟨1, fun x => by
       simpa [Function.comp_def] using
         (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans (Nat.le_succ _)⟩
@@ -499,14 +480,11 @@ theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
       (encProd encCollectionParams encBits) encPolyHashLayerInput)
     polytime
   obtain ⟨_, hSL_o⟩ := computableInO_streamMapWith_box hpar_o hseeds hmkSL (hle fun _ => by omega)
-    ⟨1, fun x => by
-      simpa [allMasks_eq] using
-        (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans (Nat.le_succ _)⟩
+    ⟨1, fun x => by simpa [allMasks_eq] using h2_le x⟩
     ⟨cU, fun x s hs => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp (allMasks_eq _ ▸ hs)
       have := hU x
-      dsimp only [Function.comp_def, U1] at this ⊢
-      rw [encBits_apply, length_lowBits]
+      rw [encBits_apply, length_mem_allMasks hs]
+      dsimp only [Function.comp_def, U1] at *
       omega⟩
   have hmkInit : ComputableInPolyTime (fun q : SeedLayerSpec × List ℕ =>
       (⟨q.1.seed, q.2, ⟨⟨q.1.m, q.1.w, q.1.layers.reverse, (decodeAdviceList q.1.m q.2).reverse⟩,
@@ -517,32 +495,26 @@ theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
         (fun q : SeedLayerSpec × List ℕ => (q.1.m, q.2))
         (encProd encSeedLayerSpec (encList encNat)) (encProd encUnary (encList encNat))))
     polytime
-  obtain ⟨_, hinit_o⟩ := computableInO_cartProd_box hSL_o hadv_o hmkInit hNsz
-    ⟨1, fun x => by
-      simp [List.length_map, length_allMasks, length_allBaseTuples, Ninit]⟩
+  obtain ⟨dInit, hinit_o⟩ := computableInO_cartProd_box hSL_o hadv_o hmkInit hNsz
+    ⟨1, fun x => by simp [List.length_map, length_allMasks, length_allBaseTuples, Ninit]⟩
     ⟨32 * cU + 16, fun x sl hsl => by
       obtain ⟨seed, hseed, rfl⟩ := List.mem_map.mp hsl
-      dsimp only
-      obtain ⟨_, _, hseq⟩ := List.mem_map.mp (allMasks_eq _ ▸ hseed)
       set ls := polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
         (fieldTable (ctwL x.1)) seed
-      have hL_le' := length_encList_polyHashLayerList_le (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
+      have := length_encList_polyHashLayerList_le (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
         (fieldTable (ctwL x.1)) seed
-      have hsl_len : (encSeedLayerSpec ⟨x.2, ctwW p q x.1, seed, ls⟩).length ≤
+      have := length_mem_allMasks hseed
+      have := hU x
+      dsimp only [Function.comp_def, U1] at *
+      have : (encSeedLayerSpec ⟨x.2, ctwW p q x.1, seed, ls⟩).length ≤
           8 * x.2 + 8 * ctwW p q x.1 + 8 * seed.length +
           8 * (encList (encList encNat) ls).length + 8 := by
         enc_len [encSeedLayerSpec_apply]
-      have hhs : seed.length = 2 * ctwR p q x.1 * ctwL x.1 := hseq ▸ length_lowBits _ _
-      have := hU x
-      dsimp only [Function.comp_def, U1] at this ⊢
       nlinarith⟩
     ⟨cU, fun x a ha => by
-      obtain ⟨hal, halt⟩ := mem_allBaseTuples_iff.mp ha
-      dsimp only [Function.comp_def] at hal
-      have := length_encList_le_mul encNat hal.le fun d hd =>
-        (length_encNat_le_self d).trans (halt d hd).le
+      have := length_encList_mem_allBaseTuples ha
       have := hU x
-      dsimp only [Function.comp_def, U1] at this ⊢
+      dsimp only [Function.comp_def, U1] at *
       nlinarith⟩
   obtain ⟨_, hcnt_box⟩ := computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := N)
     (unary_to_binary.comp (by polytime : ComputableInPolyTime
@@ -552,15 +524,15 @@ theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
     (fun x => by have := hU x; dsimp only [U1] at this; omega)
     (fun x => by have := hU x; dsimp only [U1] at this; omega)
   have hWbig_le (x : ℕ × ℕ) : Wbig x ≤ (Wbig x + 1) ^ 2 := by nlinarith
+  have hinit_le : (fun x => linearPolyBox (encIn x).length (Ninit x) (Wbig x) dInit) ≼
+      fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) dInit :=
+    BigOLe.of_le fun x => linearPolyBox_mono le_rfl (Nat.le_mul_of_pos_right _ (by positivity))
+      (hWbig_le x) le_rfl
   have hinit_w : ComputableInOWithOutput (fun x => collectionInit p q x.1 x.2) encIn
       (encList encCollectionBuildState)
-      (fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) _)
-      (fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) _) :=
-    (hinit_o.weaken
-      (BigOLe.of_le fun x => linearPolyBox_mono le_rfl (Nat.le_mul_of_pos_right _ (by positivity))
-        (hWbig_le x) le_rfl)
-      (BigOLe.of_le fun x => linearPolyBox_mono le_rfl (Nat.le_mul_of_pos_right _ (by positivity))
-        (hWbig_le x) le_rfl)).of_enc_eq fun _ =>
+      (fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) dInit)
+      (fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) dInit) :=
+    (hinit_o.weaken hinit_le hinit_le).of_enc_eq fun _ =>
       congrArg (encList encCollectionBuildState) (by
         dsimp only [collectionInit, Function.comp_def]
         rw [List.flatMap_map])
