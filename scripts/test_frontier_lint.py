@@ -165,8 +165,7 @@ class WrapperUnitTests(unittest.TestCase):
         non_pure = {
             "BindChain", "CertificatePreparation", "CheckNatIntervals", "FailureNote",
             "Fits.Core", "Fits.Dominance", "Fits.Nonlinear",
-            "KernelExplain",
-            "NatFarkas.Core",
+            "KernelExplain", "NatFarkas.Core",
             "PolyTime.CertificateRules", "PolyTime.ControlFlow", "PolyTime.PlainBoundary",
             "PolyTime.Simp", "PositivityLemma",
             "Realize.Call", "Realize.Core", "Realize.Engine", "Realize.Glue", "Realize.Normalize",
