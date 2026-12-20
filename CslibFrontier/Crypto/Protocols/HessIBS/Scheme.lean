@@ -96,7 +96,7 @@ theorem leftNondegenerate_toParams (P : PairingGroupFamily) (d : P.G₀.Desc) :
   fun _ hx => P.pair_right_generator_injective d (by simpa [toParams] using hx)
 
 /-- In `toParams P d`, commitment `commit k` equals `k • P.GT.generator d`. -/
-@[simp, scoped grind =] theorem toParams_commit (P : PairingGroupFamily) (d : P.G₀.Desc)
+@[simp] theorem toParams_commit (P : PairingGroupFamily) (d : P.G₀.Desc)
     (k : ZMod (P.G₀.order d)) :
     (toParams P d).commit k = k • P.GT.generator d := by
   change k • P.pair d (P.G₀.generator d) (P.G₁.generator d) = k • P.GT.generator d
@@ -176,7 +176,6 @@ theorem encodeHashPoint_injective :
   encWordTriple.injective
 
 /-- Equality of `encodeHashPoint` values reduces to componentwise equality. -/
-@[simp, scoped grind =]
 theorem encodeHashPoint_eq_iff {id₁ msg₁ r₁ id₂ msg₂ r₂ : List Bool} :
     encodeHashPoint id₁ msg₁ r₁ = encodeHashPoint id₂ msg₂ r₂ ↔
       id₁ = id₂ ∧ msg₁ = msg₂ ∧ r₁ = r₂ := by
@@ -184,38 +183,11 @@ theorem encodeHashPoint_eq_iff {id₁ msg₁ r₁ id₂ msg₂ r₂ : List Bool}
     encodeHashPoint_injective.eq_iff (a := (id₁, msg₁, r₁)) (b := (id₂, msg₂, r₂))
 
 /-- Decoding a canonically encoded Hess signature recovers its `(u, v)` word pair. -/
-@[simp, scoped grind =]
 theorem hessPairDecoder_decode_encodeSig (P : PairingGroupFamily) (d : P.G₀.Desc)
     (sig : Signature (P.G₀.Carrier d) (P.G₀.order d)) :
     hessPairDecoder.decode (encodeSig P d sig) =
       (P.G₀.encode d sig.u, P.G₀.encScalar d sig.v) :=
   hessPairDecoder.decode_enc _
-
-/-- Reducing `v.val` modulo `P.G₀.order d` and encoding in binary recovers `encScalar d v`. -/
-@[simp, scoped grind =]
-theorem val_mod_bits_eq_encScalar (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (v : ZMod (P.G₀.order d)) :
-    (v.val % P.G₀.order d).bits = P.G₀.encScalar d v := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  rw [Nat.mod_eq_of_lt (ZMod.val_lt v)]
-  rfl
-
-/-- Scalar multiplication of `P.G₀.generator d` by `a.val` encodes `a • P.G₀.generator d`. -/
-@[simp, scoped grind =]
-theorem smul_val_generator_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (a : ZMod (P.G₀.order d)) :
-    P.G₀.smul (d, a.val, P.G₀.encode d (P.G₀.generator d)) =
-      P.G₀.encode d (a • P.G₀.generator d) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  rw [P.G₀.smul_encode, ZMod.natCast_zmod_val]
-
-/-- The binary length of `a % q` never exceeds the binary length of `q` when `0 < q`. -/
-theorem length_mod_bits_le (a : ℕ) {q : ℕ} (hq : 0 < q) :
-    (a % q).bits.length ≤ q.bits.length := by
-  rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  exact Nat.size_le_size (le_of_lt (Nat.mod_lt a hq))
-
-scoped grind_pattern length_mod_bits_le => (a % q).bits.length
 
 /-- `encodeSig` is injective on `Signature (P.G₀.Carrier d) (P.G₀.order d)`. -/
 theorem encodeSig_injective (P : PairingGroupFamily) (d : P.G₀.Desc) :
@@ -246,7 +218,7 @@ pair framings, non-canonical `G₀` elements, and non-canonical scalar encodings
     (uv.2 == (ofBits uv.2 % P.G₀.order d).bits)
 
 /-- Decoding a canonically encoded Hess signature recovers it. -/
-@[simp, scoped grind =] theorem decodeSig_encodeSig (P : DecodablePairingGroupFamily)
+@[simp] theorem decodeSig_encodeSig (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (sig : Signature (P.G₀.Carrier d) (P.G₀.order d)) :
     decodeSig P d (encodeSig P.toPairingGroupFamily d sig) = some sig := by
   simp only [decodeSig, encodeSig, hessPairDecoder.decode_enc, beq_self_eq_true, ↓reduceIte,
@@ -336,7 +308,6 @@ theorem computableInPolyTime_hessExtractWord (P : PairingGroupFamily) :
   realize_ppt [hessExtractWord, encDescWordPair, encWordPair]
 
 /-- On canonical inputs, `hessExtractWord` computes `P.G₀.encode d (s • qid)`. -/
-@[simp, scoped grind =]
 theorem hessExtractWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
     (s : ZMod (P.G₀.order d)) (qid : P.G₀.Carrier d) :
     hessExtractWord P d (P.G₀.encScalar d s) (P.G₀.encode d qid) =
@@ -356,7 +327,6 @@ theorem computableInPolyTime_hessCommitWord (P : PairingGroupFamily) :
   realize_ppt [hessCommitWord, encDescNat]
 
 /-- `hessCommitWord` computes `P.GT.encode d ((toParams P d).commit k)`. -/
-@[scoped grind =]
 theorem hessCommitWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (k : ℕ) :
     hessCommitWord P d k = P.GT.encode d ((toParams P d).commit (k : ZMod (P.G₀.order d))) := by
   simp only [hessCommitWord, P.GT.smul_encode, toParams_commit]
@@ -381,7 +351,6 @@ theorem computableInPolyTime_hessSignCoreWord (P : PairingGroupFamily) :
   realize_ppt [hessSignCoreWord, encDescWordNatWord]
 
 /-- On canonical inputs, `hessSignCoreWord` matches `encodeSig` of `Params.sign`. -/
-@[simp, scoped grind =]
 theorem hessSignCoreWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
     (sk : P.G₀.Carrier d) (k : ℕ) (v : ZMod (P.G₀.order d)) :
     hessSignCoreWord P d (P.G₀.encode d sk) k (P.G₀.encScalar d v) =
@@ -411,7 +380,6 @@ theorem computableInPolyTime_hessRecoverCommitWord (P : PairingGroupFamily) :
 
 /-- On canonical inputs, `hessRecoverCommitWord` computes
 `P.GT.encode d (pair u g₂ - v • pair qid mpk)`. -/
-@[simp, scoped grind =]
 theorem hessRecoverCommitWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
     (mpk : P.G₁.Carrier d) (qid u : P.G₀.Carrier d) (v : ZMod (P.G₀.order d)) :
     hessRecoverCommitWord P d (P.G₁.encode d mpk) (P.G₀.encode d qid)
@@ -424,7 +392,6 @@ theorem hessRecoverCommitWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
 
 /-- Recovering the commitment from `u = v • (s • qid) + k • g₀` under `mpk = s • g₁` recovers
 `k • g_T`. -/
-@[scoped grind =]
 theorem hessRecoverCommitWord_sign (P : PairingGroupFamily) (d : P.G₀.Desc)
     (s : ZMod (P.G₀.order d)) (qid : P.G₀.Carrier d) (k v : ZMod (P.G₀.order d)) :
     hessRecoverCommitWord P d (P.G₁.encode d (s • P.G₁.generator d)) (P.G₀.encode d qid)
@@ -474,7 +441,6 @@ theorem computableInPolyTime_hessExtractKeyWord (P : PairingGroupFamily) :
 
 /-- On canonical inputs with `v₁ ≠ v₂`, `hessExtractKeyWord` computes
 `P.G₀.encode d (extractKey ⟨u₁, v₁⟩ ⟨u₂, v₂⟩)`. -/
-@[scoped grind =]
 theorem hessExtractKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
     (u₁ u₂ : P.G₀.Carrier d) {v₁ v₂ : ZMod (P.G₀.order d)} (hv : v₁ ≠ v₂) :
     hessExtractKeyWord P d (P.G₀.encode d u₁) (P.G₀.encScalar d v₁)
@@ -499,7 +465,6 @@ theorem hessExtractKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
 /-! ### Word-level verification equivalence, completeness, and fork extraction -/
 
 /-- `hessVerifyCheckWord` on a canonically encoded signature reduces to challenge equality. -/
-@[simp, scoped grind =]
 theorem hessVerifyCheckWord_encodeSig (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (sig : Signature (P.G₀.Carrier d) (P.G₀.order d)) (h₂Word : List Bool) :
     hessVerifyCheckWord P d (encodeSig P.toPairingGroupFamily d sig) h₂Word =

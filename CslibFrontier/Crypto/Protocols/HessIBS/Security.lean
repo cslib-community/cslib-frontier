@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.HessIBS.Games
 public import CslibFrontier.Crypto.Protocols.HessIBS.ForkPass
+public import CslibFrontier.Crypto.Computational.Pairing.BLS
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
@@ -296,6 +297,10 @@ private theorem runWith_blsLogged_hessForkLoop_bind (P : DecodablePairingGroupFa
       (evalH2Tape (hessH1H2From P d s simA simV prog st) ((List.ofFn h2).drop st.h2Count)) h1).map
       (fun p => (p.1.1, p.2, p.1.2 ++ base)) := by
   intro caller
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  have hval (v : ZMod (P.G₀.order d)) : (v.val % P.G₀.order d).bits = P.G₀.encScalar d v := by
+    rw [Nat.mod_eq_of_lt (ZMod.val_lt v)]
+    rfl
   simp only [OracleComp.interpret_sumHandler_liftRight]
   induction hb generalizing st pairs h1 with
   | pure out _ =>
@@ -313,7 +318,7 @@ private theorem runWith_blsLogged_hessForkLoop_bind (P : DecodablePairingGroupFa
           have hlt : st.h2Count < B + 1 := by omega
           rw [map_eq_bind_pure_comp, bind_assoc, evalH2Tape_query_inr_bind,
             List.drop_eq_getElem_cons (by simp [hlt]), List.getElem_ofFn]
-          simp only [List.getElem?_ofFn, hlt, ↓reduceDIte, val_mod_bits_eq_encScalar,
+          simp only [List.getElem?_ofFn, hlt, ↓reduceDIte, hval,
             List.headD_cons, Function.comp_def, pure_bind, evalH2Tape_pure, runWith_norm, pmf_norm]
   | liftBind req k rem _ ih =>
       rcases req with ⟨op, w⟩
@@ -338,7 +343,7 @@ private theorem runWith_blsLogged_hessForkLoop_bind (P : DecodablePairingGroupFa
                 ih e.chal { st with used := st.used + 1 } pairs h1 (by dsimp only; omega) hlog
           | none =>
               have hlt : st.h2Count < B + 1 := by omega
-              simp only [caller, List.getElem?_ofFn, hlt, ↓reduceDIte, val_mod_bits_eq_encScalar,
+              simp only [caller, List.getElem?_ofFn, hlt, ↓reduceDIte, hval,
                 map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind]
               rw [evalH2Tape_query_inr_bind, List.drop_eq_getElem_cons (by simp [hlt]),
                 List.getElem_ofFn]
@@ -498,13 +503,14 @@ private theorem hessBlsForgerBody_eq_twoPass (P : DecodablePairingGroupFamily) (
     have hpm : (q.1, q.2.2, q.2.1.map Prod.fst) ∈ _ :=
       hp1 ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨q, q_mem, rfl⟩
     supp_cases hpm with ⟨p, hp, hEq⟩
-    have h1 : p.1 ∈ ((PMF.pure ()).bind fun _ =>
-        (OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d))
-          (hessPassH1Prog P d s simA simV h2₁ prog) []).map Prod.fst).support := by
-      simpa only [PMF.pure_bind] using (PMF.mem_support_map_iff _ _ _).mpr ⟨p, hp, rfl⟩
-    rw [bind_runWith_h1_eq_uniform _ (OracleComp.queryFinset _) _
-      (fun _ _ => OracleComp.queriesSatisfy_queryFinset _)] at h1
-    supp_cases h1 with ⟨fDom, _, hf⟩
+    have h1 : p.1 ∈ ((OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d))
+        (hessPassH1Prog P d s simA simV h2₁ prog) []).map Prod.fst).support :=
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨p, hp, rfl⟩
+    have heq : (OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d))
+        (hessPassH1Prog P d s simA simV h2₁ prog) []).map Prod.fst = _ :=
+      @RandomOracle.map_fst_runWith_memoize_eq_uniform_fun _ _ _ _ instBEqOfDecidableEq
+        inferInstance _ _ (OracleComp.queryFinset _) _ (OracleComp.queriesSatisfy_queryFinset _) 0
+    obtain ⟨fDom, _, hf⟩ := (PMF.mem_support_map_iff _ _ _).mp (heq ▸ h1)
     have hbounds := hessH2ForkProg_tag_bounds P d s simA simV
       (fun x => if hx : x ∈ _ then fDom ⟨x, hx⟩ else 0) prog hb h2₁
       (res := p.1.1) (extracted := p.1.2)
