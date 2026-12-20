@@ -291,15 +291,16 @@ private def isProofChecked (e : Expr) : MetaM Bool := do
     return false
 
 /-- Proof-erased Merkle SHA-256 hash of an exposed definition's body, using de Bruijn levels for
-bound `fvar`s so shared subterms under binders are pointer-memoized, and collecting referenced
-hidden auxiliary constants outside proofs. -/
+bound `fvar`s and pointer-memoizing only closed persistent subterms (`!hasFVar && !hasLooseBVars`)
+so ephemeral `instantiate1` nodes can never collide via freed-pointer reuse, while collecting
+referenced hidden auxiliary constants outside proofs. -/
 unsafe def hashExposedExpr (isHiddenAux : Name → Bool)
     (levelParams : List Name) (levelSubst : List Level) (e : Expr) :
     MetaM (String × NameSet) := do
   let memoRef ← IO.mkRef ({} : Std.HashMap USize (String × NameSet))
   let rec go (depth : Nat) (fvars : Std.HashMap FVarId Nat) (e : Expr) :
       MetaM (String × NameSet) := do
-    let canMemo := !e.hasLooseBVars
+    let canMemo := !e.hasFVar && !e.hasLooseBVars
     if canMemo then
       if let some cached := (← memoRef.get)[ptrAddrUnsafe e]? then
         return cached
@@ -375,12 +376,14 @@ where
     | .proj _ _ b => go b
     | _ => pure ()
 
-/-- Transitive axiom audit starting from a constant in `.olean.private` (`fullMap`), used to
-catch `sorryAx` or custom axioms inside `private` `@[implemented_by]` targets and `initialize`
-hooks. -/
+/-- Transitive axiom audit starting from a constant in `.olean.private` (`fullMap`), following
+opaque bodies (`allowOpaque := true`), recursive `partial def` `._unsafe_rec` bodies, and both
+private and exported `@[implemented_by]` targets so `sorryAx` or custom axioms cannot hide behind
+`private opaque`, `private partial def`, chained `private @[implemented_by]`, or `initialize`. -/
 unsafe def collectPrivateAxioms
     (env : Environment)
     (fullMap : Std.HashMap Name ConstantInfo)
+    (privImplBy : Std.HashMap Name Name)
     (rootName : Name) : CoreM (Array Name) := do
   let mut queue : Array Name := #[rootName]
   let mut visited : NameSet := {}
@@ -400,10 +403,23 @@ unsafe def collectPrivateAxioms
       | .axiomInfo _ => axioms := axioms.insert c.name
       | _ => pure ()
       let mut refs := exprUsedConstants c.type
-      if let some v := c.value? then
+      if let some v := c.value? (allowOpaque := true) then
         refs := unionNameSet refs (exprUsedConstants v)
+      match c with
+      | .inductInfo iv =>
+        for ctor in iv.ctors do
+          refs := refs.insert ctor
+      | .recInfo rv =>
+        for rule in rv.rules do
+          refs := unionNameSet refs (exprUsedConstants rule.rhs)
+      | _ => pure ()
+      if let some impl := privImplBy[c.name]? then
+        refs := refs.insert impl
       if let some impl := Lean.Compiler.getImplementedBy? env c.name then
         refs := refs.insert impl
+      let unsafeRec := Lean.Compiler.mkUnsafeRecName c.name
+      if fullMap.contains unsafeRec then
+        refs := refs.insert unsafeRec
       for r in refs.toArray do
         if !visited.contains r then
           queue := queue.push r
@@ -614,6 +630,19 @@ unsafe def regularInitEntries
         out := out.push pair
   return out
 
+/-- Collect `(declName, implName)` pairs from `Lean.Compiler.implementedByAttr` in `.olean.private`
+so chained `private @[implemented_by]` links are visible even when modules are imported at
+`level := .exported`. -/
+unsafe def moduleImplementedByMap
+    (entries : Array (Name × Array EnvExtensionEntry)) : Std.HashMap Name Name := Id.run do
+  let mut m : Std.HashMap Name Name := {}
+  for (ext, es) in entries do
+    if ext == `Lean.Compiler.implementedByAttr then
+      for e in es do
+        let (declName, implName) := (unsafeCast e : Name × Name)
+        m := m.insert declName implName
+  return m
+
 private def isValidModSegment (seg : String) : Bool :=
   !seg.isEmpty && seg != "." && seg != ".." && !seg.startsWith "-" &&
   !(seg.front.isDigit) &&
@@ -781,8 +810,7 @@ private def moduleAttrsList
         state := add "coe" n.toString
           s!"{scope}:{coeTypeToString info.type}:{info.numArgs}:{info.coercee}" state
     for (n, expN) in Lean.exportAttr.ext.getModuleEntries env modIdx do
-      if !isPrivateName n then
-        state := add "export_symbol" n.toString expN.toString state
+      state := add "export_symbol" n.toString expN.toString state
     for (n, dep) in Lean.Linter.deprecatedAttr.ext.getModuleEntries env modIdx do
       if !isPrivateName n then
         let newStr := dep.newName?.map (·.toString) |>.getD ""
@@ -853,6 +881,7 @@ private unsafe def emitBatch
     let instByDecl := moduleInstanceMap env mod.toName
     let ownRedMap := moduleOwnReducibilityMap env mod.toName
     let ownClassSet := moduleOwnClassSet env mod.toName
+    let privImplBy := moduleImplementedByMap fullData.entries
     let mut reportedExtraAx : Std.HashSet String := {}
     for c in pubConsts do
       let fullConst := fullMap.getD c.name c
@@ -940,11 +969,15 @@ private unsafe def emitBatch
         ("exposedBodyHash", toJson bodyHash),
         ("axioms", toJson axNames)]
 
+      let mut coveredNonStd : Std.HashSet String :=
+        axNames.foldl (init := {}) fun s a => s.insert a
       if let some implTarget := implByOpt then
         let (implAxs, nextCore2) ←
-          (collectPrivateAxioms env fullMap implTarget).toIO ctx coreState
+          (collectPrivateAxioms env fullMap privImplBy implTarget).toIO ctx coreState
         coreState := nextCore2
         if implAxs.any fun ax => !standardAxioms.contains ax then
+          for ax in implAxs do
+            coveredNonStd := coveredNonStd.insert ax.toString
           let issueName := s!"{c.name} [implemented_by {implTarget}]"
           if !reportedExtraAx.contains issueName then
             reportedExtraAx := reportedExtraAx.insert issueName
@@ -955,6 +988,22 @@ private unsafe def emitBatch
               ("module", toJson mod),
               ("name", toJson issueName),
               ("axioms", toJson axNames)]
+
+      let (privAxs, nextCore3) ←
+        (collectPrivateAxioms env fullMap privImplBy c.name).toIO ctx coreState
+      coreState := nextCore3
+      if privAxs.any fun ax =>
+          !standardAxioms.contains ax && !coveredNonStd.contains ax.toString then
+        let issueName := s!"{c.name} [private/runtime]"
+        if !reportedExtraAx.contains issueName then
+          reportedExtraAx := reportedExtraAx.insert issueName
+          let privAxNames := (privAxs.map (·.toString)).qsort (· < ·)
+          cRef := { cRef with extraAx := cRef.extraAx + 1 }
+          stdout.putStrLn <| Json.compress <| Json.mkObj [
+            ("exportedAxiomIssue", toJson true),
+            ("module", toJson mod),
+            ("name", toJson issueName),
+            ("axioms", toJson privAxNames)]
 
     for (aliasName, targetName) in moduleExports env mod.toName do
       cRef := { cRef with exports := cRef.exports + 1 }
@@ -979,7 +1028,13 @@ private unsafe def emitBatch
       !pubSet.contains c.name && !isPrivateName c.name).qsort
       fun a b => a.name.toString < b.name.toString
     for c in extraExported do
-      let act : CoreM (Array Name) := Lean.collectAxioms c.name
+      let act : CoreM (Array Name) := do
+        let axs1 ← Lean.collectAxioms c.name
+        let axs2 ← collectPrivateAxioms env fullMap privImplBy c.name
+        let mut merged : NameSet := {}
+        for a in axs1 do merged := merged.insert a
+        for a in axs2 do merged := merged.insert a
+        return merged.toArray
       let (axs, nextCore) ← act.toIO ctx coreState
       coreState := nextCore
       if axs.any fun ax => !standardAxioms.contains ax then
@@ -997,7 +1052,8 @@ private unsafe def emitBatch
     -- Audit transitive non-standard axioms inside `initialize` / `@[init]` hooks.
     for (initDecl, initFn) in regularInitEntries fullData.entries do
       let target := if initFn.isAnonymous then initDecl else initFn
-      let (initAxs, nextCore) ← (collectPrivateAxioms env fullMap target).toIO ctx coreState
+      let (initAxs, nextCore) ←
+        (collectPrivateAxioms env fullMap privImplBy target).toIO ctx coreState
       coreState := nextCore
       if initAxs.any fun ax => !standardAxioms.contains ax then
         let issueName := s!"{initDecl} [init]"

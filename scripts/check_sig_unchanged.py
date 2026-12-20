@@ -18,11 +18,6 @@ Usage:
   python3 scripts/check_sig_unchanged.py --snapshot-out snap.json [--lib-dir DIR] \\
       [--base origin/main | --modules Mod1 Mod2 ...]
 
-  # Automatically compare modified `CslibFrontier/` modules against `--base` (building the base
-  # modules in an isolated temporary detached worktree):
-  python3 scripts/check_sig_unchanged.py --base origin/main [--build-after] \\
-      [--allow-added-lemmas]
-
 Extracts per-module `module` vs classic header status, every public declaration (`name`, `kind`,
 `exportedKind`, `safety`, `isNoncomputable`, `isMeta`, `irPhase`, `reducibility`, `isProtected`,
 `isClass`, `implementedBy`, `extern`, `instanceAttrs`, `structureInfo`, `levelParams`,
@@ -94,7 +89,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 from typing import Any
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -104,7 +98,6 @@ import lean_outputs  # noqa: E402
 
 ROOT = _SCRIPT_DIR.parent
 TOOL = _SCRIPT_DIR / "SigSnapshot.lean"
-WORKTREE_SH = _SCRIPT_DIR / "worktree.sh"
 STANDARD_AXIOMS = frozenset({"propext", "Classical.choice", "Quot.sound"})
 SCHEMA_VERSION = 1
 PIN_FILES = ("lean-toolchain", "lake-manifest.json", "lakefile.toml", "lakefile.lean")
@@ -231,11 +224,14 @@ def _require_str_list(
     return list(val)
 
 
-def validate_module_name(mod: str) -> str:
+def validate_module_name(mod: str, *, strict: bool = False) -> str:
     """Validate a dotted Lean module name, rejecting path traversal and option-like prefixes."""
-    s = mod.strip()
+    if not isinstance(mod, str):
+        raise CertifierError(f"invalid Lean module name: {mod!r}")
+    s = mod if strict else mod.strip()
     if (
         not s
+        or s != s.strip()
         or s.startswith("-")
         or s.startswith(".")
         or s.endswith(".")
@@ -270,7 +266,7 @@ class ExportAlias:
         if jsonl and row.get("export") is not True:
             raise CertifierError("snapshot JSONL export entry must have 'export': true")
         return cls(
-            module=validate_module_name(_require_str(row, "module")),
+            module=validate_module_name(_require_str(row, "module"), strict=True),
             alias=_require_str(row, "alias", non_empty=True),
             target=_require_str(row, "target", non_empty=True),
         )
@@ -305,7 +301,7 @@ class ModuleAttr:
         if kind not in VALID_MODULE_ATTR_KINDS:
             raise CertifierError(f"invalid module_attr kind {kind!r}")
         return cls(
-            module=validate_module_name(_require_str(row, "module")),
+            module=validate_module_name(_require_str(row, "module"), strict=True),
             kind=kind,
             target=_require_str(row, "target", non_empty=True),
             value=_require_str(row, "value"),
@@ -372,7 +368,7 @@ class DeclSig:
         if not isinstance(row, dict):
             raise CertifierError("snapshot declaration entry must be a JSON object")
         _check_exact_keys(row, DECL_REQUIRED_KEYS, "snapshot declaration entry")
-        module = validate_module_name(_require_str(row, "module"))
+        module = validate_module_name(_require_str(row, "module"), strict=True)
         name = _require_str(row, "name", non_empty=True)
         kind = _require_str(row, "kind", non_empty=True)
         if kind not in VALID_KINDS:
@@ -459,7 +455,7 @@ class AxiomIssue:
         if not isinstance(row, dict):
             raise CertifierError("snapshot axiom issue entry must be a JSON object")
         _check_exact_keys(row, AXIOM_ISSUE_KEYS, "snapshot axiom issue entry")
-        module = validate_module_name(_require_str(row, "module"))
+        module = validate_module_name(_require_str(row, "module"), strict=True)
         name = _require_str(row, "name", non_empty=True)
         all_ax = tuple(sorted(_require_str_list(row, "all_axioms", non_empty_items=True)))
         non_std = tuple(sorted(_require_str_list(row, "non_standard", non_empty_items=True)))
@@ -534,7 +530,7 @@ class Snapshot:
                 f"unsupported snapshot schema_version {version!r} (expected {SCHEMA_VERSION})"
             )
         raw_mods = _require_str_list(payload, "modules", non_empty_items=True)
-        mods_list = [validate_module_name(m) for m in raw_mods]
+        mods_list = [validate_module_name(m, strict=True) for m in raw_mods]
         if len(set(mods_list)) != len(mods_list):
             raise CertifierError("snapshot JSON 'modules' contains duplicate module names")
         mod_set = set(mods_list)
@@ -545,7 +541,11 @@ class Snapshot:
             raise CertifierError("snapshot JSON 'module_is_module' must be a JSON object")
         modes: dict[str, bool] = {}
         for k, v in raw_modes.items():
-            mk = validate_module_name(k)
+            mk = validate_module_name(k, strict=True)
+            if mk in modes:
+                raise CertifierError(
+                    f"snapshot JSON 'module_is_module' contains duplicate module key {mk!r}"
+                )
             if type(v) is not bool:
                 raise CertifierError(
                     f"snapshot JSON 'module_is_module[{k!r}]' must be a bool, "
@@ -1869,147 +1869,6 @@ def changed_library_modules(
     return base_sha, sorted(before_mods), sorted(after_mods)
 
 
-def _same_pin_file(src: Path, dst: Path) -> bool:
-    try:
-        if src.is_file() and not src.is_symlink() and dst.is_file() and not dst.is_symlink():
-            return src.read_bytes() == dst.read_bytes()
-        return not (src.exists() or src.is_symlink() or dst.exists() or dst.is_symlink())
-    except OSError as exc:
-        raise CertifierError(f"failed to compare pin file {src.name}: {exc}") from exc
-
-
-def _pinned_package_clean(pkg_dir: Path, expected_rev: str) -> bool:
-    if pkg_dir.is_symlink() or not (pkg_dir / ".git").exists():
-        return False
-    head = _run_subprocess(["git", "--no-optional-locks", "-C", str(pkg_dir), "rev-parse", "HEAD"])
-    if head.returncode != 0 or head.stdout.strip() != expected_rev:
-        return False
-    status = _run_subprocess(
-        [
-            "git",
-            "--no-optional-locks",
-            "-C",
-            str(pkg_dir),
-            "status",
-            "--porcelain",
-            "--untracked-files=normal",
-            "--",
-            ".",
-            ":(exclude).lake",
-        ]
-    )
-    return status.returncode == 0 and not status.stdout
-
-
-def _verify_pin_parity(src_root: Path, dst_root: Path) -> list[str] | None:
-    """Verify strict pin parity (mirroring `scripts/worktree.sh:seed_plan`) before seeding."""
-    mismatched = [
-        name for name in PIN_FILES if not _same_pin_file(src_root / name, dst_root / name)
-    ]
-    if mismatched:
-        raise CertifierError(
-            "cannot seed temporary base worktree across mismatched pin/config file(s): "
-            f"{', '.join(mismatched)}; build the base commit separately and pass "
-            "`--before-lib-dir` or `--before-snapshot`"
-        )
-    manifest = dst_root / "lake-manifest.json"
-    if not manifest.is_file():
-        return None
-    try:
-        entries = json.loads(manifest.read_bytes())["packages"]
-        if not isinstance(entries, list):
-            raise ValueError("expected manifest packages list")
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise CertifierError(f"cannot parse {manifest}: {exc}") from exc
-    src_lake = src_root / ".lake"
-    src_pkgs = src_lake / "packages"
-    if src_lake.is_symlink() or src_pkgs.is_symlink():
-        raise CertifierError(f"refusing to seed from symlinked `.lake/packages`: {src_pkgs}")
-    if not src_pkgs.is_dir():
-        return []
-    names: list[str] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            raise CertifierError(f"invalid package entry in {manifest}")
-        name = entry.get("name")
-        if (
-            not isinstance(name, str)
-            or not name
-            or name in {".", "..", "*"}
-            or "/" in name
-            or "\\" in name
-            or name in seen
-        ):
-            raise CertifierError(f"invalid or duplicate manifest package name {name!r}")
-        seen.add(name)
-        if entry.get("type") != "git":
-            raise CertifierError(
-                f"cannot seed non-git manifest package {name!r} (type={entry.get('type')!r}); "
-                "build the base commit separately and pass `--before-lib-dir` or "
-                "`--before-snapshot`"
-            )
-        rev = entry.get("rev")
-        if not isinstance(rev, str) or not _pinned_package_clean(src_pkgs / name, rev):
-            raise CertifierError(
-                f"source package {name!r} under {src_pkgs} is missing, dirty, symlinked, or not "
-                f"at pinned rev {rev!r}; build the base commit separately and pass "
-                "`--before-lib-dir` or `--before-snapshot`"
-            )
-        names.append(name)
-    return names
-
-
-def _needs_cross_fs_copy(src_pkgs: Path, dst_root: Path, pkg_names: list[str] | None) -> bool:
-    """Return True when hard-linking from `src_pkgs` into `dst_root` would cross filesystems."""
-    try:
-        dst_dev = dst_root.stat().st_dev
-        if src_pkgs.stat().st_dev != dst_dev:
-            return True
-        names = (
-            pkg_names
-            if pkg_names is not None
-            else [p.name for p in src_pkgs.iterdir() if p.is_dir()]
-        )
-        for name in names:
-            pkg = src_pkgs / name
-            if pkg.exists() and pkg.stat().st_dev != dst_dev:
-                return True
-    except OSError:
-        return True
-    return False
-
-
-def _seed_isolated_lake_cache(src_root: Path, dst_root: Path) -> None:
-    """Seed `.lake` into a temporary base worktree via the trusted `scripts/worktree.sh seed`."""
-    src_root = _resolve_path_checked(src_root, "packages source root")
-    dst_root = _resolve_path_checked(dst_root, "temporary base worktree")
-    src_lake = src_root / ".lake"
-    src_pkgs = src_lake / "packages"
-    if src_lake.is_symlink() or src_pkgs.is_symlink():
-        raise CertifierError(f"refusing to seed from symlinked `.lake/packages`: {src_pkgs}")
-    dst_lake = dst_root / ".lake"
-    dst_pkgs = dst_lake / "packages"
-    if dst_lake.is_symlink() or dst_pkgs.is_symlink():
-        raise CertifierError(f"refusing to seed through destination cache symlink: {dst_lake}")
-    manifest_pkgs = _verify_pin_parity(src_root, dst_root)
-    if not src_pkgs.is_dir():
-        return
-    if not WORKTREE_SH.is_file():
-        raise CertifierError(f"trusted worktree helper not found: {WORKTREE_SH}")
-
-    cmd = ["bash", str(WORKTREE_SH), "seed", str(dst_root), "--source", str(src_root)]
-    if _needs_cross_fs_copy(src_pkgs, dst_root, manifest_pkgs):
-        cmd.append("--copy-packages")
-    env = {**os.environ, "COMPLEXITYLIB_WORKTREE_SKIP_CACHE_BOOTSTRAP": "1"}
-    proc = _run_subprocess(cmd, cwd=ROOT, env=env)
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip()
-        raise CertifierError(f"`scripts/worktree.sh seed` failed:\n{detail}")
-    if dst_lake.is_symlink() or dst_pkgs.is_symlink():
-        raise CertifierError(f"seeded `.lake/packages` must not be a symlink: {dst_pkgs}")
-
-
 def _lake_build(workdir: Path, modules: list[str]) -> None:
     clean = sorted({validate_module_name(m) for m in modules if m.strip()})
     if not clean:
@@ -2020,53 +1879,6 @@ def _lake_build(workdir: Path, modules: list[str]) -> None:
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip()
         raise CertifierError(f"`lake build {' '.join(clean)}` failed in {workdir}:\n{detail}")
-
-
-def snapshot_from_base_worktree(
-    root: Path,
-    base_sha: str,
-    modules: list[str],
-    *,
-    packages_root: Path | None = None,
-    use_lake: bool = True,
-    exclude_lib_dirs: list[Path] | None = None,
-) -> Snapshot:
-    """Materialize `base_sha` in a temporary detached worktree, build `modules`, and snapshot."""
-    clean = sorted({validate_module_name(m) for m in modules if m.strip()})
-    if not clean:
-        return Snapshot(modules=(), declarations=())
-    if not use_lake:
-        raise CertifierError(
-            "cannot build temporary base worktree with `--no-lake`; pass `--before-lib-dir` "
-            "or `--before-snapshot` instead"
-        )
-    top = _verify_git_toplevel(root)
-    excludes = [top / ".lake" / "build" / "lib" / "lean", *(exclude_lib_dirs or ())]
-    with tempfile.TemporaryDirectory(prefix="sig-unchanged-base-") as tmp:
-        wt_dir = Path(tmp) / "base"
-        add = _git(top, "worktree", "add", "--detach", "--", str(wt_dir), base_sha)
-        if add.returncode != 0:
-            raise CertifierError(
-                f"failed to create temporary base worktree at {base_sha}: {add.stderr.strip()}"
-            )
-        try:
-            _seed_isolated_lake_cache(packages_root or top, wt_dir)
-            _lake_build(wt_dir, clean)
-            return extract_snapshot(
-                wt_dir,
-                wt_dir / ".lake" / "build" / "lib" / "lean",
-                clean,
-                use_lake=True,
-                exclude_lib_dirs=excludes,
-            )
-        finally:
-            rem = _git(top, "worktree", "remove", "--force", "--", str(wt_dir))
-            if rem.returncode != 0:
-                print(
-                    f"check_sig_unchanged: warning: failed to remove temporary worktree "
-                    f"{wt_dir}: {rem.stderr.strip()}",
-                    file=sys.stderr,
-                )
 
 
 def load_snapshot_file(path: Path) -> Snapshot:
@@ -2166,13 +1978,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="skip checking `.olean` freshness against source files (recorded in report)",
     )
     parser.add_argument(
-        "--packages-root",
-        type=Path,
-        default=None,
-        help="checkout whose `.lake/packages` is seeded (isolated) into the temporary base "
-        "worktree",
-    )
-    parser.add_argument(
         "--no-lake",
         action="store_true",
         help="invoke `lean --run` directly instead of `lake env lean --run`",
@@ -2252,7 +2057,6 @@ def _validate_cli_args(args: argparse.Namespace, root: Path) -> None:
                 ("--before-lib-dir", args.before_lib_dir is not None),
                 ("--after-lib-dir", args.after_lib_dir is not None),
                 ("--build-after", args.build_after),
-                ("--packages-root", args.packages_root is not None),
                 ("--head", args.head is not None),
                 ("--allow-added-lemmas", args.allow_added_lemmas),
                 ("--allow-added-public", args.allow_added_public),
@@ -2301,14 +2105,12 @@ def _validate_cli_args(args: argparse.Namespace, root: Path) -> None:
         )
     if args.head is not None and args.build_after:
         raise CertifierError("cannot combine --head with --build-after")
-    if args.packages_root is not None and (
-        args.before_snapshot is not None or args.before_lib_dir is not None
-    ):
+    if args.before_snapshot is None and args.before_lib_dir is None:
         raise CertifierError(
-            "--packages-root is only used when building a temporary base worktree"
+            "comparison requires --before-lib-dir or --before-snapshot "
+            "(capture the base revision separately with --snapshot-out or build it in a "
+            "separate worktree)"
         )
-    if args.no_lake and args.packages_root is not None:
-        raise CertifierError("cannot combine --no-lake with --packages-root")
 
     both_snaps = args.before_snapshot is not None and args.after_snapshot is not None
     if both_snaps:
@@ -2348,27 +2150,10 @@ def _validate_cli_args(args: argparse.Namespace, root: Path) -> None:
                 "(without them, git discovery diffs --root's working tree instead)"
             )
 
-    if args.before_snapshot is None and args.before_lib_dir is None and args.no_lake:
-        raise CertifierError(
-            "cannot combine --no-lake with temporary base-worktree builds; pass "
-            "--before-lib-dir or --before-snapshot"
-        )
-    if (
-        args.modules is not None
-        and args.base is not None
-        and (args.before_snapshot is not None or args.before_lib_dir is not None)
-    ):
-        raise CertifierError(
-            "cannot combine --modules with --base when --before-lib-dir or --before-snapshot "
-            "is supplied"
-        )
-    if args.modules is not None and args.head is not None and (
-        args.before_snapshot is not None or args.before_lib_dir is not None
-    ):
-        raise CertifierError(
-            "cannot combine --modules with --head when --before-lib-dir or --before-snapshot "
-            "is supplied"
-        )
+    if args.modules is not None and args.base is not None:
+        raise CertifierError("cannot combine --modules with --base")
+    if args.modules is not None and args.head is not None:
+        raise CertifierError("cannot combine --modules with --head")
 
 
 def _check_snapshot_module_parity(snap: Snapshot, expected_mods: list[str], label: str) -> None:
@@ -2419,7 +2204,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(summary))
             return 0
 
-        # Mode 2: compare two snapshots or build dirs or base worktree.
+        # Mode 2: compare two snapshots or built `.olean` directories.
         if args.before_snapshot is not None and args.after_snapshot is not None:
             before_snap = load_snapshot_file(args.before_snapshot)
             after_snap = load_snapshot_file(args.after_snapshot)
@@ -2428,9 +2213,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.modules:
                 before_mods = _normalize_module_args(args.modules)
                 after_mods = list(before_mods)
-                base_sha = None
             else:
-                base_sha, before_mods, after_mods = changed_library_modules(
+                _, before_mods, after_mods = changed_library_modules(
                     root, base_ref, head_ref=args.head
                 )
 
@@ -2441,7 +2225,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             before_lib_dir = args.before_lib_dir
 
-            # Load and validate any pre-captured snapshots upfront before building worktrees.
+            # Load and validate any pre-captured snapshots upfront.
             preloaded_before: Snapshot | None = None
             preloaded_after: Snapshot | None = None
             if args.before_snapshot is not None:
@@ -2455,7 +2239,8 @@ def main(argv: list[str] | None = None) -> int:
             if preloaded_before is not None:
                 before_snap = preloaded_before
                 freshness_notes.append("before: pre-captured JSON snapshot")
-            elif before_lib_dir is not None:
+            else:
+                assert before_lib_dir is not None
                 b_note = check_build_freshness(
                     before_lib_dir,
                     before_mods,
@@ -2470,26 +2255,6 @@ def main(argv: list[str] | None = None) -> int:
                     use_lake=use_lake,
                     exclude_lib_dirs=[after_lib_dir] if args.after_snapshot is None else None,
                 )
-            else:
-                if not before_mods:
-                    before_snap = Snapshot(modules=(), declarations=())
-                    freshness_notes.append("before: no base modules to build")
-                else:
-                    if base_sha is None:
-                        base_sha = resolve_merge_base(root, base_ref, args.head or "HEAD")
-                    before_snap = snapshot_from_base_worktree(
-                        root,
-                        base_sha,
-                        before_mods,
-                        packages_root=(
-                            _resolve_path_checked(args.packages_root, "--packages-root")
-                            if args.packages_root
-                            else None
-                        ),
-                        use_lake=use_lake,
-                        exclude_lib_dirs=[after_lib_dir] if args.after_snapshot is None else None,
-                    )
-                    freshness_notes.append(f"before: built temporary worktree at {base_sha[:12]}")
 
             if preloaded_after is not None:
                 after_snap = preloaded_after

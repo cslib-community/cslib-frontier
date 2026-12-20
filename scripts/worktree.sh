@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/worktree.sh create <branch> [dir_name] [base_ref]
 #                              [--copy-cslib | --copy-packages | --source-only] [--force-reset]
-#   scripts/worktree.sh seed <worktree_path> [--source <dir>] [--copy-cslib | --copy-packages]
+#   scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]
 #   scripts/worktree.sh list
 #   scripts/worktree.sh prune-merged [base_ref] [--dry-run]
 #
@@ -48,7 +48,7 @@ case "${1:-}" in
     cat <<'EOF'
 Usage:
   scripts/worktree.sh create <branch> [dir_name] [base_ref] [--copy-cslib | --copy-packages | --source-only] [--force-reset]
-  scripts/worktree.sh seed <worktree_path> [--source <dir>] [--copy-cslib | --copy-packages]
+  scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]
   scripts/worktree.sh list
   scripts/worktree.sh prune-merged [base_ref] [--dry-run]
 EOF
@@ -232,9 +232,7 @@ fi
 # checkouts uses the legacy directory scan; a manifest-backed seed never scans for extra packages.
 # A different dependency or toolchain can invalidate even the matching packages' build outputs.
 seed_plan() {
-  local wt_path="$1"
-  local seed_root="${2:-$ROOT}"
-  python3 - "$seed_root" "$wt_path" <<'PYTHON'
+  python3 - "$ROOT" "$1" <<'PYTHON'
 import json
 from pathlib import Path
 import subprocess
@@ -249,7 +247,7 @@ def same_input(name):
     return not (source.exists() or source.is_symlink() or dest.exists() or dest.is_symlink())
 
 def pinned_source(pkg, revision):
-    if pkg.is_symlink() or not (pkg / ".git").exists():
+    if not (pkg / ".git").exists():
         return False
     cmd = ["git", "--no-optional-locks", "-C", str(pkg)]
     head = subprocess.run(cmd + ["rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
@@ -343,13 +341,12 @@ bootstrap_worktree_cache() {
   return 0
 }
 
-# refuse_primary_or_symlink_target <wt_path> [prospective|seed] [check_root]
+# refuse_primary_or_symlink_target <wt_path> [prospective|seed]
 refuse_primary_or_symlink_target() {
   local wt_path="$1"
   local mode="${2:-seed}"
-  local check_root="${3:-$ROOT}"
   local root_real wt_real
-  root_real="$(resolve_path "$check_root")"
+  root_real="$(resolve_path "$ROOT")"
   wt_real="$(resolve_path "$wt_path")"
   if [ "$wt_real" = "$root_real" ]; then
     echo "Refusing to seed primary checkout: $wt_path" >&2
@@ -458,32 +455,23 @@ if cache.exists():
 PY
 }
 
-# prepare_lake <worktree_path> <copy_mode> [source_only] [seed_root], where copy_mode is `none`,
-# `cslib` or `all`.
+# prepare_lake <worktree_path> <copy_mode> [source_only], where copy_mode is `none`, `cslib` or `all`.
 prepare_lake() {
   local wt_path="$1"
   local copy_mode="${2:-none}"
   local source_only="${3:-false}"
-  local seed_root="${4:-$ROOT}"
-  refuse_primary_or_symlink_target "$wt_path" "seed" "$ROOT"
-  if [ "$(resolve_path "$seed_root")" != "$(resolve_path "$ROOT")" ]; then
-    refuse_primary_or_symlink_target "$wt_path" "seed" "$seed_root"
-  fi
+  refuse_primary_or_symlink_target "$wt_path" "seed"
   if [ "$source_only" = "true" ]; then
     bootstrap_worktree_cache "$wt_path"
     return 0
   fi
-  if [ -L "$seed_root/.lake" ] || [ -L "$seed_root/.lake/packages" ]; then
-    echo "Refusing to seed from symlinked source cache: $seed_root/.lake" >&2
-    return 1
-  fi
-  if [ ! -d "$seed_root/.lake" ]; then
-    echo "No root .lake directory found at $seed_root/.lake; skipping cache seed."
+  if [ ! -d "$ROOT/.lake" ]; then
+    echo "No root .lake directory found at $ROOT/.lake; skipping cache seed."
     bootstrap_worktree_cache "$wt_path"
     return 0
   fi
   local plan copy_outputs=false pkg name copy_sources
-  plan="$(seed_plan "$wt_path" "$seed_root")"
+  plan="$(seed_plan "$wt_path")"
   if [ -z "$plan" ]; then
     bootstrap_worktree_cache "$wt_path"
     return 0
@@ -493,15 +481,15 @@ prepare_lake() {
   {
     IFS= read -r mode
     while IFS= read -r name; do
-      packages+=("$seed_root/.lake/packages/$name")
+      packages+=("$ROOT/.lake/packages/$name")
     done
   } <<< "$plan"
   if [ "$mode" = "legacy" ]; then
-    packages=("$seed_root"/.lake/packages/*)
+    packages=("$ROOT"/.lake/packages/*)
   fi
   if [ "$mode" != "sources" ]; then copy_outputs=true; fi
   mkdir -p "$wt_path/.lake"
-  if [ -d "$seed_root/.lake/packages" ] && [ ! -d "$wt_path/.lake/packages" ]; then
+  if [ -d "$ROOT/.lake/packages" ] && [ ! -d "$wt_path/.lake/packages" ]; then
     mkdir -p "$wt_path/.lake/packages"
     for pkg in ${packages[@]+"${packages[@]}"}; do
       [ -d "$pkg" ] || continue
@@ -513,11 +501,11 @@ prepare_lake() {
       seed_package "$pkg" "$wt_path/.lake/packages/$name" "$copy_sources" "$copy_outputs"
     done
   fi
-  if [ "$copy_outputs" = "true" ] && [ -d "$seed_root/.lake/config" ] && [ ! -d "$wt_path/.lake/config" ]; then
-    "${cache_copy[@]}" "$seed_root/.lake/config" "$wt_path/.lake/config"
+  if [ "$copy_outputs" = "true" ] && [ -d "$ROOT/.lake/config" ] && [ ! -d "$wt_path/.lake/config" ]; then
+    "${cache_copy[@]}" "$ROOT/.lake/config" "$wt_path/.lake/config"
   fi
-  if [ "$copy_outputs" = "true" ] && [ -d "$seed_root/.lake/build" ] && [ ! -d "$wt_path/.lake/build" ]; then
-    "${cache_copy[@]}" "$seed_root/.lake/build" "$wt_path/.lake/build"
+  if [ "$copy_outputs" = "true" ] && [ -d "$ROOT/.lake/build" ] && [ ! -d "$wt_path/.lake/build" ]; then
+    "${cache_copy[@]}" "$ROOT/.lake/build" "$wt_path/.lake/build"
   fi
   bootstrap_worktree_cache "$wt_path"
 }
@@ -680,7 +668,7 @@ case "$cmd" in
     fi
     ;;
   seed)
-    wt_path="${1:?Usage: scripts/worktree.sh seed <worktree_path> [--source <dir>] [--copy-cslib | --copy-packages]}"
+    wt_path="${1:?Usage: scripts/worktree.sh seed <worktree_path> [--copy-cslib | --copy-packages]}"
     shift
     case "$wt_path" in
       -*)
@@ -689,33 +677,15 @@ case "$cmd" in
         ;;
     esac
     copy_mode="none"
-    seed_source=""
-    while [ "$#" -gt 0 ]; do
-      arg="$1"
-      shift
+    for arg in "$@"; do
       if [ "$arg" = "--copy-cslib" ] || [ "$arg" = "--copy-packages" ]; then
         copy_mode="$(copy_mode_flag "$copy_mode" "$arg")"
-      elif [ "$arg" = "--source" ]; then
-        if [ -n "$seed_source" ]; then
-          echo "--source may only be specified once." >&2
-          exit 1
-        fi
-        if [ "$#" -eq 0 ] || [ -z "$1" ] || [ "${1#-}" != "$1" ]; then
-          echo "Missing or invalid directory for --source." >&2
-          exit 1
-        fi
-        seed_source="$1"
-        shift
-        if [ ! -d "$seed_source" ]; then
-          echo "Source directory does not exist: $seed_source" >&2
-          exit 1
-        fi
       else
         echo "Unexpected argument: $arg" >&2
         exit 1
       fi
     done
-    prepare_lake "$wt_path" "$copy_mode" "false" "${seed_source:-$ROOT}"
+    prepare_lake "$wt_path" "$copy_mode"
     echo "Cache preparation finished for $wt_path"
     ;;
   list)

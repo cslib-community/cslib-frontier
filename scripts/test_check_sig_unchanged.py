@@ -555,6 +555,16 @@ class ValidationAndIsolationTests(unittest.TestCase):
             ),
             ("modules_not_list", _snap_with(modules="Demo")),
             ("modes_mismatch", _snap_with(module_is_module={})),
+            ("whitespace_padded_module", _snap_with(modules=[" CslibFrontier.Demo "])),
+            (
+                "whitespace_padded_dup_mode",
+                _snap_with(
+                    module_is_module={
+                        "CslibFrontier.Demo": True,
+                        " CslibFrontier.Demo ": False,
+                    }
+                ),
+            ),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
@@ -728,6 +738,7 @@ class ValidationAndIsolationTests(unittest.TestCase):
                 ["--build-after", "--after-lib-dir", str(ext_lib)],
                 ["--build-after", "--no-lake"],
                 ["--build-after", "--no-build-check"],
+                ["--modules", "Demo"],
                 ["--no-lake", "--modules", "Demo"],
                 ["--before-snapshot", str(snap), "--before-lib-dir", str(ext_lib)],
                 ["--after-snapshot", str(snap), "--after-lib-dir", str(ext_lib)],
@@ -819,128 +830,17 @@ class ValidationAndIsolationTests(unittest.TestCase):
                 ["lake", "build", "--no-build", "Mod"], cwd=proj.resolve()
             )
 
-    def test_isolated_worktree_seeding_pin_parity_symlinks_and_cross_fs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            src = root / "src"
-            dst = root / "dst"
-            src.mkdir()
-            dst.mkdir()
-            for d in (src, dst):
-                (d / "lean-toolchain").write_text("leanprover/lean4:v4.37.0\n", encoding="utf-8")
-                (d / "lakefile.toml").write_text('name = "demo"\n', encoding="utf-8")
-
-            pkg = src / ".lake" / "packages" / "pkgA"
-            pkg.mkdir(parents=True)
-            git_env = {
-                **os.environ,
-                "GIT_AUTHOR_NAME": "Test",
-                "GIT_AUTHOR_EMAIL": "test@example.org",
-                "GIT_COMMITTER_NAME": "Test",
-                "GIT_COMMITTER_EMAIL": "test@example.org",
-            }
-            subprocess.run(["git", "init", "-b", "main"], cwd=pkg, env=git_env, check=True,
-                           capture_output=True)
-            (pkg / "Src.lean").write_text("def x := 1\n", encoding="utf-8")
-            subprocess.run(["git", "add", "Src.lean"], cwd=pkg, env=git_env, check=True,
-                           capture_output=True)
-            subprocess.run(["git", "commit", "-m", "init"], cwd=pkg, env=git_env, check=True,
-                           capture_output=True)
-            rev = subprocess.check_output(
-                ["git", "-C", str(pkg), "rev-parse", "HEAD"], text=True
-            ).strip()
-            (pkg / ".lake" / "build").mkdir(parents=True)
-            (pkg / ".lake" / "build" / "trace.txt").write_text("orig\n", encoding="utf-8")
-            (src / ".lake" / "config").mkdir(parents=True)
-            (src / ".lake" / "config" / "cfg.json").write_text("{}\n", encoding="utf-8")
-            (src / ".lake" / "build").mkdir(parents=True)
-            (src / ".lake" / "build" / "root.txt").write_text("root-orig\n", encoding="utf-8")
-            manifest = json.dumps({"packages": [{"name": "pkgA", "type": "git", "rev": rev}]})
-            (src / "lake-manifest.json").write_text(manifest, encoding="utf-8")
-            (dst / "lake-manifest.json").write_text(manifest, encoding="utf-8")
-
-            # Matching pins: seeds via trusted worktree.sh with independent inodes and .git.
-            csu._seed_isolated_lake_cache(src, dst)
-            dst_pkgs = dst / ".lake" / "packages"
-            self.assertTrue(dst_pkgs.is_dir())
-            self.assertFalse(dst_pkgs.is_symlink())
-            dst_trace = dst_pkgs / "pkgA" / ".lake" / "build" / "trace.txt"
-            self.assertNotEqual(
-                dst_trace.stat().st_ino,
-                (pkg / ".lake" / "build" / "trace.txt").stat().st_ino,
-            )
-            dst_trace.write_text("mutated\n", encoding="utf-8")
-            self.assertEqual(
-                (pkg / ".lake" / "build" / "trace.txt").read_text(encoding="utf-8"), "orig\n"
-            )
-            self.assertTrue((dst / ".lake" / "build" / "root.txt").is_file())
-            (dst_pkgs / "pkgA" / ".git" / "HEAD").write_text("mutated\n", encoding="utf-8")
-            self.assertNotEqual(
-                (pkg / ".git" / "HEAD").read_text(encoding="utf-8"), "mutated\n"
-            )
-
-            # Cross-filesystem detection passes `--copy-packages` so `cp -al` is not used.
-            dst_xfs = root / "dst_xfs"
-            dst_xfs.mkdir()
-            for fname in ("lean-toolchain", "lakefile.toml", "lake-manifest.json"):
-                shutil.copy2(src / fname, dst_xfs / fname)
-            with patch.object(csu, "_needs_cross_fs_copy", return_value=True):
-                csu._seed_isolated_lake_cache(src, dst_xfs)
-            self.assertNotEqual(
-                (dst_xfs / ".lake" / "packages" / "pkgA" / "Src.lean").stat().st_ino,
-                (pkg / "Src.lean").stat().st_ino,
-            )
-
-            # Destination `.lake` symlink is refused without writing through it.
-            protected = root / "protected"
-            protected.mkdir()
-            dst_sym = root / "dst_sym"
-            dst_sym.mkdir()
-            for fname in ("lean-toolchain", "lakefile.toml", "lake-manifest.json"):
-                shutil.copy2(src / fname, dst_sym / fname)
-            (dst_sym / ".lake").symlink_to(protected, target_is_directory=True)
-            with self.assertRaises(csu.CertifierError):
-                csu._seed_isolated_lake_cache(src, dst_sym)
-            self.assertEqual(list(protected.iterdir()), [])
-
-            # Dangling source `.lake/packages` symlink is rejected rather than silently skipped.
-            src_dangle = root / "src_dangle"
-            src_dangle.mkdir()
-            (src_dangle / ".lake").mkdir()
-            (src_dangle / ".lake" / "packages").symlink_to(root / "nonexistent_target")
-            with self.assertRaises(csu.CertifierError):
-                csu._seed_isolated_lake_cache(src_dangle, dst)
-
-            # Non-git (`type: "path"`) manifest package fails pin parity closed.
-            dst_path = root / "dst_path"
-            dst_path.mkdir()
-            path_manifest = json.dumps({"packages": [{"name": "localDep", "type": "path"}]})
-            src_path = root / "src_path"
-            src_path.mkdir()
-            (src_path / ".lake" / "packages").mkdir(parents=True)
-            for d in (src_path, dst_path):
-                (d / "lean-toolchain").write_text("leanprover/lean4:v4.37.0\n", encoding="utf-8")
-                (d / "lakefile.toml").write_text('name = "demo"\n', encoding="utf-8")
-                (d / "lake-manifest.json").write_text(path_manifest, encoding="utf-8")
-            with self.assertRaises(csu.CertifierError):
-                csu._seed_isolated_lake_cache(src_path, dst_path)
-
-            # Pin mismatch fails closed and creates no `.lake`.
-            dst_bad = root / "dst_bad"
-            dst_bad.mkdir()
-            (dst_bad / "lean-toolchain").write_text("leanprover/lean4:v4.36.0\n", encoding="utf-8")
-            (dst_bad / "lakefile.toml").write_text('name = "demo"\n', encoding="utf-8")
-            (dst_bad / "lake-manifest.json").write_text(manifest, encoding="utf-8")
-            with self.assertRaises(csu.CertifierError):
-                csu._seed_isolated_lake_cache(src, dst_bad)
-            self.assertFalse((dst_bad / ".lake").exists())
-
     def test_discovery_toplevel_pin_changes_and_mixed_snapshot_parity(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "repo"
             repo.mkdir()
             env = {
                 **os.environ,
+                "GIT_CONFIG_COUNT": "2",
+                "GIT_CONFIG_KEY_0": "gc.auto",
+                "GIT_CONFIG_VALUE_0": "0",
+                "GIT_CONFIG_KEY_1": "maintenance.auto",
+                "GIT_CONFIG_VALUE_1": "false",
                 "GIT_AUTHOR_NAME": "Test",
                 "GIT_AUTHOR_EMAIL": "test@example.org",
                 "GIT_COMMITTER_NAME": "Test",
@@ -948,7 +848,10 @@ class ValidationAndIsolationTests(unittest.TestCase):
             }
 
             def git(*args: str) -> None:
-                subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
+                subprocess.run(
+                    ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args],
+                    cwd=repo, env=env, check=True, capture_output=True,
+                )
 
             git("init", "-b", "main")
             (repo / "scripts").mkdir()
@@ -998,6 +901,7 @@ class ValidationAndIsolationTests(unittest.TestCase):
             with contextlib.redirect_stderr(err2):
                 rc2 = csu.main([
                     "--root", str(repo), "--base", "main",
+                    "--before-lib-dir", str(repo),
                     "--after-snapshot", str(empty_snap), "--no-build-check",
                 ])
             self.assertEqual(rc2, 2)
@@ -1450,6 +1354,139 @@ end
             self.assertEqual(proc_p.returncode, 1, proc_p.stderr)
             pdata = json.loads(proc_p.stdout)
             self.assertEqual([d["name"] for d in pdata["disallowed_added"]], ["instP"])
+
+    def test_exposed_body_no_aba_reuse_private_export_and_runtime_sorry_smuggling(self) -> None:
+        """Regression tests for pointer-reuse ABA in `hashExposedExpr`, private `@[export]`, and
+        `sorryAx` hidden behind `private opaque`, chained `private @[implemented_by]`, recursive
+        `private partial def`, and `public def` callers (both split `module` and classic)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1. Sibling `fun x => let z := x; z + i` exposed body must never suffer ABA reuse.
+            aba_before = (
+                "module\npublic section\n"
+                "@[expose] def fns : List (Nat → Nat) :=\n"
+                "  [ fun x => let z := x; z + 0,\n"
+                "    fun x => let z := x; z + 1,\n"
+                "    fun x => let z := x; z + 2,\n"
+                "    fun x => let z := x; z + 3,\n"
+                "    fun x => let z := x; z + 4,\n"
+                "    fun x => let z := x; z + 5,\n"
+                "    fun x => let z := x; z + 6,\n"
+                "    fun x => let z := x; z + 7 ]\n"
+                "end\n"
+            )
+            aba_after = aba_before.replace("z + 7", "z + 999999")
+            b_aba, a_aba = root / "aba_b", root / "aba_a"
+            self._compile(b_aba, "AbaMod", aba_before)
+            self._compile(a_aba, "AbaMod", aba_after)
+            p_aba = self._run_certifier(b_aba, a_aba, ["AbaMod"])
+            self.assertEqual(p_aba.returncode, 1, p_aba.stderr)
+            d_aba = json.loads(p_aba.stdout)
+            self.assertFalse(d_aba["certified"])
+            self.assertEqual([m["name"] for m in d_aba["modified"]], ["fns"])
+
+            # 2. Private `@[export ...]` C linker symbols are tracked and removal fails.
+            pe_before = (
+                "module\npublic section\n"
+                "@[export my_priv_c_sym] private def p : Nat := 1\n"
+                "def ok : Nat := 0\n"
+                "end\n"
+            )
+            pe_after = (
+                "module\npublic section\n"
+                "private def p : Nat := 1\n"
+                "def ok : Nat := 0\n"
+                "end\n"
+            )
+            b_pe, a_pe = root / "pe_b", root / "pe_a"
+            self._compile(b_pe, "PrivExp", pe_before)
+            self._compile(a_pe, "PrivExp", pe_after)
+            p_pe = self._run_certifier(b_pe, a_pe, ["PrivExp"])
+            self.assertEqual(p_pe.returncode, 1, p_pe.stderr)
+            d_pe = json.loads(p_pe.stdout)
+            self.assertTrue(
+                any(
+                    a["kind"] == "export_symbol" and a["value"] == "my_priv_c_sym"
+                    for a in d_pe["removed_module_attrs"]
+                ),
+                d_pe["removed_module_attrs"],
+            )
+
+            # 3. Positive control: sorry-free recursive `private partial def` passes cleanly.
+            clean_src = (
+                "module\npublic section\n"
+                "private partial def cleanRec (n : Nat) : Nat :=\n"
+                "  if n == 0 then 0 else cleanRec (n - 1)\n"
+                "def pubClean (n : Nat) : Nat := cleanRec n\n"
+                "end\n"
+            )
+            b_cl, a_cl = root / "cl_b", root / "cl_a"
+            self._compile(b_cl, "CleanRec", clean_src)
+            self._compile(a_cl, "CleanRec", clean_src)
+            p_cl = self._run_certifier(b_cl, a_cl, ["CleanRec"])
+            self.assertEqual(p_cl.returncode, 0, p_cl.stdout + p_cl.stderr)
+            self.assertTrue(json.loads(p_cl.stdout)["certified"])
+
+            # 4. All 4 private/runtime `sorryAx` smuggling paths fail closed (split + classic).
+            smug_split_before = (
+                "module\npublic section\n"
+                "private opaque opImpl : Nat := 1\n"
+                "private def impl2 : Nat := 1\n"
+                "@[implemented_by impl2] private def impl1 : Nat := 1\n"
+                "private partial def sneaky (n : Nat) : Nat :=\n"
+                "  if n == 0 then 0 else sneaky (n - 1)\n"
+                "@[expose, implemented_by opImpl] def fOp : Nat := 1\n"
+                "@[expose, implemented_by impl1] def fChain : Nat := 1\n"
+                "@[expose, implemented_by sneaky] def fRec (n : Nat) : Nat := n\n"
+                "def pubFn (n : Nat) : Nat := sneaky n\n"
+                "def pubCaller : Nat := impl1\n"
+                "initialize rOp : IO.Ref Nat ← IO.mkRef opImpl\n"
+                "initialize rRec : IO.Ref Nat ← IO.mkRef (sneaky 0)\n"
+                "end\n"
+            )
+            smug_split_after = (
+                smug_split_before
+                .replace("private opaque opImpl : Nat := 1", "private opaque opImpl : Nat := sorry")
+                .replace("private def impl2 : Nat := 1", "private def impl2 : Nat := sorry")
+                .replace("if n == 0 then 0 else sneaky", "if n == 0 then sorry else sneaky")
+            )
+            smug_classic_before = (
+                "private def impl2 : Nat := 1\n"
+                "@[implemented_by impl2] private def impl1 : Nat := 1\n"
+                "def pubCaller : Nat := impl1\n"
+            )
+            smug_classic_after = smug_classic_before.replace(
+                "private def impl2 : Nat := 1", "private def impl2 : Nat := sorry"
+            )
+            bd, ad = root / "sm_b", root / "sm_a"
+            self._compile(bd, "SmugSplit", smug_split_before)
+            self._compile(ad, "SmugSplit", smug_split_after)
+            self._compile(bd, "SmugClassic", smug_classic_before)
+            self._compile(ad, "SmugClassic", smug_classic_after)
+            proc = self._run_certifier(bd, ad, ["SmugSplit", "SmugClassic"])
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertFalse(data["certified"])
+            sorry_issues = [
+                (a["module"], a["name"])
+                for a in data["non_standard_axioms"]
+                if "sorryAx" in a["non_standard"]
+            ]
+            for mod_name, needle in (
+                ("SmugSplit", "fOp [implemented_by"),
+                ("SmugSplit", "fChain [implemented_by"),
+                ("SmugSplit", "fRec [implemented_by"),
+                ("SmugSplit", "pubFn [private/runtime]"),
+                ("SmugSplit", "pubCaller [private/runtime]"),
+                ("SmugSplit", "rOp [init]"),
+                ("SmugSplit", "rRec [init]"),
+                ("SmugClassic", "pubCaller [private/runtime]"),
+            ):
+                self.assertTrue(
+                    any(m == mod_name and needle in n for m, n in sorry_issues),
+                    f"missing ({mod_name}, {needle}) in {sorry_issues}",
+                )
 
     def test_batch_isolation_ir_phase_and_module_header_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
