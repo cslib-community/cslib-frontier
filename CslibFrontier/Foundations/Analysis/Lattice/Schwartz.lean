@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Init
 import CslibFrontier.Foundations.Analysis.Lattice.Periodization
 public import Mathlib.Analysis.Distribution.SchwartzSpace.Basic
 
