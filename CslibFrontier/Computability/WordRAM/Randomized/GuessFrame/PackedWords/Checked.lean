@@ -30,9 +30,9 @@ array.
 ## Main results
 
 * `PackedWords.checkedInput_bounded`: the start state fits in the word when the verifier's
-  state, the end `base + n` of the array and the constant `1` do.
-* `PackedWords.checked_exec`: the output bit has the law of `accept` at a uniform array, the
-  running time is `ticks w n + T`, and the program draws exactly `w * n` fair bits.
+  state, the start address `base`, the word count `n` and the constant `1` do.
+* `PackedWords.checked_exec`: the program finishes within `ticks w n + T` steps and draws
+  exactly `w * n` fair bits. Its output bit has the law of `accept` at a uniform array.
 -/
 
 public section
