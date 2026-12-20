@@ -26,9 +26,13 @@ duplication of `CPace/Framing.lean`, `CPace/Spec.lean`, `Chunked/C2SP.lean`, or 
    (`CPaceP256_XMD:SHA-256_SSWU_NU_` + SHA-256) official generator, DH share, shared secret,
    transcript, and initiator–responder / symmetric `ISK` vectors.
 2. **End-to-end `CPace.Spec` & PQ-PAKE Stage-1 wrapper (`draft-vos-cfrg-pqpake`, commit
-   `b07674277361`, Appendix B, locator not verified):** `initiate`/`respond`/`finish`,
-   `finishSymmetric`, `cpaceWrapperInit`/`Respond`/`Finish`, mismatched-password divergence, and
-   neutral / non-canonical / odd / truncated peer-share aborts over `CPaceParams ell25519`.
+   `b07674277361`, Appendix B, locator not verified) on a synthetic scalar-map harness:**
+   `initiate`/`respond`/`finish`, `finishSymmetric`, `cpaceWrapperInit`/`Respond`/`Finish`,
+   mismatched-password divergence, and neutral / non-canonical / odd / truncated peer-share aborts
+   over `cpaceR255ScalarMapParams`. Section 4 instantiates `mapToGroup` with a non-standard
+   hash-to-scalar `H(bs) • G` stand-in (not `draft-irtf-cfrg-cpace` Section 8.3 / RFC 9496
+   `from_uniform_bytes` Elligator2), so its `e2e*` shares and `ISK`s are synthetic test-harness
+   outputs rather than official `CPaceRistretto255` wire vectors.
 3. **Spec-derived C2SP Cobblestone ([C2SPChunkedEncryption]) & FLOE ([C2SPFLOE]) boundaries:**
    multi-byte `cobblestoneNonce` carries through `cobblestoneMaxChunks - 1`, 16 KiB chunking and
    `cobblestoneHKDFInfo` layouts, `floeAAD` carries through `2^20` rotation, `floeMaxSegments - 1`,
@@ -43,7 +47,7 @@ namespace CslibFrontierTests.Crypto.Vectors.CPaceAndC2SPChunked
 open Cslib.Crypto Cslib.Crypto.Ed25519 Cslib.Crypto.Ristretto255
 open Cslib.Crypto.Protocols.PAKE.CPace Cslib.Crypto.Protocols.AEAD
 
-/-! ### 1. `CPaceParams` over canonical `Ristretto255` and shared curve helpers -/
+/-! ### 1. Synthetic scalar-map `CPaceParams` over `Ristretto255` and shared curve helpers -/
 
 /-- Constructive `DecidableEq` on `RistrettoPoint` via injective canonical `encodeField`. -/
 private local instance : DecidableEq RistrettoPoint := fun x y =>
@@ -100,11 +104,14 @@ private theorem ristretto_ne_zero_of_encode_ne {x : RistrettoPoint} {bs : List B
     (hx : Ristretto255.encode x = bs) (hne : bs ≠ List.replicate 32 0) : x ≠ 0 :=
   fun h0 => hne (hx.symm.trans (h0 ▸ ristretto_encode_zero))
 
-/-- Canonical `CPaceParams` instantiated over `RistrettoPoint`, `ell25519`, and `SHA2.sha512Bytes`.
-(`mapToGroup` uses hash-to-scalar times `Ristretto255.generator` for end-to-end protocol runs;
-the official Appendix B.3 DH/ISK tests below additionally decode the published RFC 9496 generator
-`g` directly through `Ristretto255.decode`.) -/
-private def cpaceR255Params : CPaceParams ell25519 RistrettoPoint where
+/-- Synthetic test-harness `CPaceParams` over `RistrettoPoint`, `ell25519`, and
+`SHA2.sha512Bytes` using a non-standard hash-to-scalar stand-in `mapToGroup bs := H(bs) • G`
+(NOT `draft-irtf-cfrg-cpace` Section 8.3 / RFC 9496 `from_uniform_bytes` Elligator2). End-to-end
+Section 4 outputs (`e2e*`) are synthetic test-harness values rather than official
+`CPaceRistretto255` wire vectors; the official Appendix B.3 DH/ISK tests in Section 2 bypass
+`mapToGroup` by decoding the published RFC 9496 generator `g` directly via `Ristretto255.decode`.
+-/
+private def cpaceR255ScalarMapParams : CPaceParams ell25519 RistrettoPoint where
   dsi := asciiBytes "CPaceRistretto255"
   sInBytes := 128
   mapToGroup bs := (bytesToNatLE (SHA2.sha512Bytes bs) : ZMod ell25519) • Ristretto255.generator
@@ -114,40 +121,45 @@ private def cpaceR255Params : CPaceParams ell25519 RistrettoPoint where
   decode_encode := Ristretto255.decode_encode
   hashISK := SHA2.sha512Bytes
 
-/-- Compute `calcGenerator cpaceR255Params inp` from its reduced hash-to-scalar `s < ell25519`. -/
+/-- Compute `calcGenerator cpaceR255ScalarMapParams inp` from its reduced hash-to-scalar
+`s < ell25519`. -/
 private theorem cpaceR255_calcGenerator_eq {inp : CPaceInputs} {s : ℕ} (hs : s < ell25519)
-    (h : bytesToNatLE (SHA2.sha512Bytes (generatorString cpaceR255Params.dsi
-      inp.prs inp.ci inp.sid cpaceR255Params.sInBytes)) % ell25519 = s) :
-    calcGenerator cpaceR255Params inp = (s : ZMod ell25519) • Ristretto255.generator := by
+    (h : bytesToNatLE (SHA2.sha512Bytes (generatorString cpaceR255ScalarMapParams.dsi
+      inp.prs inp.ci inp.sid cpaceR255ScalarMapParams.sInBytes)) % ell25519 = s) :
+    calcGenerator cpaceR255ScalarMapParams inp = (s : ZMod ell25519) • Ristretto255.generator := by
   have hcast :
-      (bytesToNatLE (SHA2.sha512Bytes (generatorString cpaceR255Params.dsi
-        inp.prs inp.ci inp.sid cpaceR255Params.sInBytes)) : ZMod ell25519) =
+      (bytesToNatLE (SHA2.sha512Bytes (generatorString cpaceR255ScalarMapParams.dsi
+        inp.prs inp.ci inp.sid cpaceR255ScalarMapParams.sInBytes)) : ZMod ell25519) =
       (s : ZMod ell25519) :=
     (ZMod.natCast_eq_natCast_iff' _ _ ell25519).mpr (by rw [Nat.mod_eq_of_lt hs]; exact h)
   change _ • Ristretto255.generator = _
   rw [hcast]
 
-/-- Compute `publicShare cpaceR255Params inp u` from `calcGenerator = s • G` and `u = a`. -/
+/-- Compute `publicShare cpaceR255ScalarMapParams inp u` from `calcGenerator = s • G` and
+`u = a`. -/
 private theorem cpaceR255_publicShare_eq {inp : CPaceInputs} {u : (ZMod ell25519)ˣ} {s a : ℕ}
-    (hGen : calcGenerator cpaceR255Params inp = (s : ZMod ell25519) • Ristretto255.generator)
+    (hGen : calcGenerator cpaceR255ScalarMapParams inp =
+      (s : ZMod ell25519) • Ristretto255.generator)
     (hu : (u : ZMod ell25519) = (a : ZMod ell25519)) {bs : List Byte}
     (hchk : natToBytesLE 32
       (encodeExtNat (extScalarMulBits 253 ((a * s) % ell25519) extBasePoint)) = bs) :
-    publicShare cpaceR255Params inp u = bs := by
+    publicShare cpaceR255ScalarMapParams inp u = bs := by
   rw [publicShare, publicShareGroup, hGen]
   change Ristretto255.encode ((u : ZMod ell25519) • _) = bs
   rw [hu, smul_smul, ← Nat.cast_mul]
   exact ristretto_encode_gen_smul hchk
 
-/-- Compute `Ristretto255.encode ((u * v) • calcGenerator cpaceR255Params inp)` from
+/-- Compute `Ristretto255.encode ((u * v) • calcGenerator cpaceR255ScalarMapParams inp)` from
 `calcGenerator = s • G`, `u = a`, and `v = b`. -/
 private theorem cpaceR255_sharedKey_eq {inp : CPaceInputs} {u v : (ZMod ell25519)ˣ} {s a b : ℕ}
-    (hGen : calcGenerator cpaceR255Params inp = (s : ZMod ell25519) • Ristretto255.generator)
+    (hGen : calcGenerator cpaceR255ScalarMapParams inp =
+      (s : ZMod ell25519) • Ristretto255.generator)
     (hu : (u : ZMod ell25519) = (a : ZMod ell25519))
     (hv : (v : ZMod ell25519) = (b : ZMod ell25519)) {bs : List Byte}
     (hchk : natToBytesLE 32
       (encodeExtNat (extScalarMulBits 253 ((a * b * s) % ell25519) extBasePoint)) = bs) :
-    cpaceR255Params.encodeShared ((u * v) • calcGenerator cpaceR255Params inp) = bs := by
+    cpaceR255ScalarMapParams.encodeShared
+      ((u * v) • calcGenerator cpaceR255ScalarMapParams inp) = bs := by
   rw [hGen]
   change Ristretto255.encode (((u : ZMod ell25519) * (v : ZMod ell25519)) • _) = bs
   rw [hu, hv, smul_smul, ← Nat.cast_mul, ← Nat.cast_mul]
@@ -155,8 +167,8 @@ private theorem cpaceR255_sharedKey_eq {inp : CPaceInputs} {u v : (ZMod ell25519
 
 /-- Any `CPaceInputs` whose `publicShare` differs from `0x00^32` has nonzero `calcGenerator`. -/
 private theorem cpaceR255_calcGenerator_ne_zero {inp : CPaceInputs} {u : (ZMod ell25519)ˣ}
-    {bs : List Byte} (hShare : publicShare cpaceR255Params inp u = bs)
-    (hne : bs ≠ List.replicate 32 0) : calcGenerator cpaceR255Params inp ≠ 0 := fun h0 =>
+    {bs : List Byte} (hShare : publicShare cpaceR255ScalarMapParams inp u = bs)
+    (hne : bs ≠ List.replicate 32 0) : calcGenerator cpaceR255ScalarMapParams inp ≠ 0 := fun h0 =>
   hne (by
     rw [← hShare, publicShare, publicShareGroup, h0, Units.smul_def, smul_zero]
     exact ristretto_encode_zero)
@@ -261,7 +273,8 @@ theorem cpace_ristretto255_b3_generator_and_transcripts :
 /-- Official `draft-irtf-cfrg-cpace` Appendix B.3 (`CPaceRistretto255`, locator not verified):
 decodes the published generator `g` via `Ristretto255.decode`, verifies `Ya = encode (ya • g)`,
 `Yb = encode (yb • g)`, both directions of `CPace.scalarMultVfy` producing `K`, and exact 64-byte
-`CPace.finish` (IR) and `CPace.finishSymmetric` (OC) `ISK` outputs through `cpaceR255Params`. -/
+`CPace.finish` (IR) and `CPace.finishSymmetric` (OC) `ISK` outputs through
+`cpaceR255ScalarMapParams` (bypassing `mapToGroup`). -/
 theorem cpace_ristretto255_b3_official_dh_and_isk :
     let g : RistrettoPoint := quotientMk r255GEven
     let stA : InitState ell25519 := ⟨r255YaUnit, ⟨r255YaBytes, asciiBytes "ADa"⟩⟩
@@ -269,11 +282,11 @@ theorem cpace_ristretto255_b3_official_dh_and_isk :
     Ristretto255.decode r255GBytes = some g ∧
       Ristretto255.encode (r255YaUnit • g) = r255YaBytes ∧
       Ristretto255.encode (r255YbUnit • g) = r255YbBytes ∧
-      scalarMultVfy cpaceR255Params r255YaUnit r255YbBytes = some r255KBytes ∧
-      scalarMultVfy cpaceR255Params r255YbUnit r255YaBytes = some r255KBytes ∧
-      finish cpaceR255Params stA r255Sid stB.msg = some r255IskIR ∧
-      finishSymmetric cpaceR255Params stA r255Sid stB.msg = some r255IskOC ∧
-      finishSymmetric cpaceR255Params stB r255Sid stA.msg = some r255IskOC := by
+      scalarMultVfy cpaceR255ScalarMapParams r255YaUnit r255YbBytes = some r255KBytes ∧
+      scalarMultVfy cpaceR255ScalarMapParams r255YbUnit r255YaBytes = some r255KBytes ∧
+      finish cpaceR255ScalarMapParams stA r255Sid stB.msg = some r255IskIR ∧
+      finishSymmetric cpaceR255ScalarMapParams stA r255Sid stB.msg = some r255IskOC ∧
+      finishSymmetric cpaceR255ScalarMapParams stB r255Sid stA.msg = some r255IskOC := by
   intro g stA stB
   have hgEnc : Ristretto255.encode g = r255GBytes := by
     rw [encode_quotientMk_of_represents r255GExt_represents]
@@ -295,20 +308,22 @@ theorem cpace_ristretto255_b3_official_dh_and_isk :
     exact ristretto_encode_zmod_smul r255GExt_represents (by decide) (by decide +kernel)
   have hYaNe : r255YaUnit • g ≠ 0 := ristretto_ne_zero_of_encode_ne hYa (by decide)
   have hYbNe : r255YbUnit • g ≠ 0 := ristretto_ne_zero_of_encode_ne hYb (by decide)
-  have hVfyA : scalarMultVfy cpaceR255Params r255YaUnit r255YbBytes = some r255KBytes := by
+  have hVfyA : scalarMultVfy cpaceR255ScalarMapParams r255YaUnit r255YbBytes = some r255KBytes := by
     rw [← hYb]
-    exact (scalarMultVfy_encode_of_ne_zero cpaceR255Params r255YaUnit hYbNe).trans (by
+    exact (scalarMultVfy_encode_of_ne_zero cpaceR255ScalarMapParams r255YaUnit hYbNe).trans (by
       rw [← mul_smul]; exact congrArg some hK)
-  have hVfyB : scalarMultVfy cpaceR255Params r255YbUnit r255YaBytes = some r255KBytes := by
+  have hVfyB : scalarMultVfy cpaceR255ScalarMapParams r255YbUnit r255YaBytes = some r255KBytes := by
     rw [← hYa]
-    exact (scalarMultVfy_encode_of_ne_zero cpaceR255Params r255YbUnit hYaNe).trans (by
+    exact (scalarMultVfy_encode_of_ne_zero cpaceR255ScalarMapParams r255YbUnit hYaNe).trans (by
       rw [← mul_smul, mul_comm]; exact congrArg some hK)
-  have hHashIR : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi r255Sid r255KBytes
-      (transcriptIR r255YaBytes (asciiBytes "ADa") r255YbBytes (asciiBytes "ADb"))) =
+  have hHashIR : cpaceR255ScalarMapParams.hashISK
+      (iskInput cpaceR255ScalarMapParams.dsi r255Sid r255KBytes
+        (transcriptIR r255YaBytes (asciiBytes "ADa") r255YbBytes (asciiBytes "ADb"))) =
       r255IskIR := by
     decide +kernel
-  have hHashOC : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi r255Sid r255KBytes
-      (transcriptOC r255YaBytes (asciiBytes "ADa") r255YbBytes (asciiBytes "ADb"))) =
+  have hHashOC : cpaceR255ScalarMapParams.hashISK
+      (iskInput cpaceR255ScalarMapParams.dsi r255Sid r255KBytes
+        (transcriptOC r255YaBytes (asciiBytes "ADa") r255YbBytes (asciiBytes "ADb"))) =
       r255IskOC := by
     decide +kernel
   refine ⟨hgDec, hYa, hYb, hVfyA, hVfyB, ?_, ?_, ?_⟩
@@ -437,7 +452,7 @@ theorem cpace_p256_b5_generator_dh_and_isk :
     by rw [← hGEnc, P256.decodeSEC1_encodeUncompressed], hYaEnc, hYbEnc, p256_b5_k_raw,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-! ### 4. End-to-end `CPace.Spec` protocol, PQ-PAKE wrapper, divergence, and abort vectors -/
+/-! ### 4. End-to-end `CPace.Spec` & PQ-PAKE wrapper checks (synthetic scalar-map harness) -/
 
 private def e2eScGood : ℕ := 0x50dd3f7e04938839fba5d6eb8d9fb8e4a04c0cfdfdb7310496914868308beae
 private def e2eScW : ℕ := 0xd3e4d1eac14f24d9da3f323b0b739ba9da9ead7f93eede61586369bbbef5ba9
@@ -498,188 +513,200 @@ private def e2eThW : List Byte :=
    0x3d, 0xc8, 0x2a, 0xe1, 0xea, 0xe1, 0x73, 0x83, 0x35, 0x1f, 0x7e, 0xe2, 0xb1, 0x79, 0xd1, 0x7e,
    0xd1, 0x7c, 0xcf, 0xbb, 0x96, 0xde, 0x2e, 0x39, 0x64, 0xad, 0x63, 0x9d, 0x8a, 0xac, 0xf0, 0x94]
 
-/-- PQ-PAKE Appendix B Stage-1 `CPaceWrapperParams` over `cpaceR255Params` and `SHA2.sha512Bytes`.
--/
+/-- Synthetic test-harness PQ-PAKE Appendix B Stage-1 `CPaceWrapperParams` over
+`cpaceR255ScalarMapParams` and `SHA2.sha512Bytes` (inherits the non-standard `H(bs) • G` stand-in
+`mapToGroup`, so Section 4 `e2e*` values are test-harness outputs rather than official
+`CPaceRistretto255` wire vectors). -/
 private def cpaceR255Wrapper : CPaceWrapperParams ell25519 RistrettoPoint where
-  cpace := cpaceR255Params
+  cpace := cpaceR255ScalarMapParams
   dst := asciiBytes "PQPAKE-CPaceRistretto255"
   transcriptHash pubCtx ya yb := SHA2.sha512Bytes (lvCat [asciiBytes "CPace", pubCtx, ya, yb])
 private def e2eInpGood : CPaceInputs := ⟨asciiBytes "Password", r255Ci, r255Sid⟩
 
 private theorem e2e_calcGenerator_good :
-    calcGenerator cpaceR255Params e2eInpGood =
+    calcGenerator cpaceR255ScalarMapParams e2eInpGood =
       (e2eScGood : ZMod ell25519) • Ristretto255.generator :=
   cpaceR255_calcGenerator_eq (by decide) (by decide +kernel)
 private theorem e2e_publicShare_ya_good :
-    publicShare cpaceR255Params e2eInpGood r255YaUnit = e2eYa1 :=
+    publicShare cpaceR255ScalarMapParams e2eInpGood r255YaUnit = e2eYa1 :=
   cpaceR255_publicShare_eq e2e_calcGenerator_good rfl (by decide +kernel)
 
 /-- End-to-end `CPace.Spec` initiator–responder (`initiate` → `respond` → `finish`) and symmetric
-(`finishSymmetric`) key agreement on `cpaceR255Params`, verifying concrete 32-byte public shares
-and exact 64-byte `ISK`s (and confirming IR and OC transcripts produce distinct keys). -/
+(`finishSymmetric`) key agreement on `cpaceR255ScalarMapParams`, which uses a synthetic
+hash-to-scalar `H(bs) • G` stand-in `mapToGroup` (not RFC 9496 `from_uniform_bytes` Elligator2).
+The resulting `e2e*` shares and `ISK`s are synthetic test-harness outputs rather than official
+`CPaceRistretto255` wire vectors (confirming IR and OC transcripts produce distinct keys). -/
 theorem cpace_ristretto255_end_to_end_ir_and_symmetric :
     let inp := e2eInpGood
     let ada := asciiBytes "ADa"
     let adb := asciiBytes "ADb"
-    let stA := initiate cpaceR255Params inp ada r255YaUnit
-    let stB := initiate cpaceR255Params inp adb r255YbUnit
+    let stA := initiate cpaceR255ScalarMapParams inp ada r255YaUnit
+    let stB := initiate cpaceR255ScalarMapParams inp adb r255YbUnit
     stA.msg.share = e2eYa1 ∧
       stB.msg.share = e2eYb1 ∧
-      respond cpaceR255Params inp stA.msg adb r255YbUnit = some ⟨e2eIsk1IR, ⟨e2eYb1, adb⟩⟩ ∧
-      finish cpaceR255Params stA inp.sid ⟨e2eYb1, adb⟩ = some e2eIsk1IR ∧
-      finishSymmetric cpaceR255Params stA inp.sid stB.msg = some e2eIsk1OC ∧
-      finishSymmetric cpaceR255Params stB inp.sid stA.msg = some e2eIsk1OC ∧
+      respond cpaceR255ScalarMapParams inp stA.msg adb r255YbUnit =
+        some ⟨e2eIsk1IR, ⟨e2eYb1, adb⟩⟩ ∧
+      finish cpaceR255ScalarMapParams stA inp.sid ⟨e2eYb1, adb⟩ = some e2eIsk1IR ∧
+      finishSymmetric cpaceR255ScalarMapParams stA inp.sid stB.msg = some e2eIsk1OC ∧
+      finishSymmetric cpaceR255ScalarMapParams stB inp.sid stA.msg = some e2eIsk1OC ∧
       e2eIsk1IR ≠ e2eIsk1OC := by
   intro inp ada adb stA stB
-  have hYa : publicShare cpaceR255Params inp r255YaUnit = e2eYa1 := e2e_publicShare_ya_good
-  have hYb : publicShare cpaceR255Params inp r255YbUnit = e2eYb1 :=
+  have hYa : publicShare cpaceR255ScalarMapParams inp r255YaUnit = e2eYa1 := e2e_publicShare_ya_good
+  have hYb : publicShare cpaceR255ScalarMapParams inp r255YbUnit = e2eYb1 :=
     cpaceR255_publicShare_eq e2e_calcGenerator_good rfl (by decide +kernel)
-  have hK : cpaceR255Params.encodeShared
-      ((r255YaUnit * r255YbUnit) • calcGenerator cpaceR255Params inp) = e2eK1 :=
+  have hK : cpaceR255ScalarMapParams.encodeShared
+      ((r255YaUnit * r255YbUnit) • calcGenerator cpaceR255ScalarMapParams inp) = e2eK1 :=
     cpaceR255_sharedKey_eq e2e_calcGenerator_good rfl rfl (by decide +kernel)
-  have hGNe : calcGenerator cpaceR255Params inp ≠ 0 :=
+  have hGNe : calcGenerator cpaceR255ScalarMapParams inp ≠ 0 :=
     cpaceR255_calcGenerator_ne_zero hYa (by decide)
-  have hResp := respond_eq_some_of_ne_zero cpaceR255Params inp ada adb r255YaUnit r255YbUnit hGNe
-  have hFin := finish_eq_some_of_ne_zero cpaceR255Params inp ada adb r255YaUnit r255YbUnit hGNe
-  have hSymA := finishSymmetric_eq_some_of_ne_zero cpaceR255Params inp ada adb
+  have hResp := respond_eq_some_of_ne_zero cpaceR255ScalarMapParams inp ada adb
     r255YaUnit r255YbUnit hGNe
-  have hSymB := symmetric_key_agreement cpaceR255Params inp ada adb r255YaUnit r255YbUnit
-  have hHashIR : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi inp.sid e2eK1
-      (transcriptIR e2eYa1 ada e2eYb1 adb)) = e2eIsk1IR := by decide +kernel
-  have hHashOC : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi inp.sid e2eK1
-      (transcriptOC e2eYa1 ada e2eYb1 adb)) = e2eIsk1OC := by decide +kernel
+  have hFin := finish_eq_some_of_ne_zero cpaceR255ScalarMapParams inp ada adb
+    r255YaUnit r255YbUnit hGNe
+  have hSymA := finishSymmetric_eq_some_of_ne_zero cpaceR255ScalarMapParams inp ada adb
+    r255YaUnit r255YbUnit hGNe
+  have hSymB := symmetric_key_agreement cpaceR255ScalarMapParams inp ada adb r255YaUnit r255YbUnit
+  have hHashIR : cpaceR255ScalarMapParams.hashISK
+      (iskInput cpaceR255ScalarMapParams.dsi inp.sid e2eK1
+        (transcriptIR e2eYa1 ada e2eYb1 adb)) = e2eIsk1IR := by decide +kernel
+  have hHashOC : cpaceR255ScalarMapParams.hashISK
+      (iskInput cpaceR255ScalarMapParams.dsi inp.sid e2eK1
+        (transcriptOC e2eYa1 ada e2eYb1 adb)) = e2eIsk1OC := by decide +kernel
   rw [hYa, hYb, hK, hHashIR] at hResp hFin
   rw [hYa, hYb, hK, hHashOC] at hSymA
   exact ⟨hYa, hYb, hResp, hFin, hSymA, hSymB.symm.trans hSymA, by decide⟩
 
 /-- End-to-end PQ-PAKE Appendix B Stage-1 wrapper (`cpaceWrapperInit` → `cpaceWrapperRespond` →
-`cpaceWrapperFinish`) key and transcript-hash agreement, plus concrete mismatched-password
-(`"Password"` vs. `"WrongPwd"`) key divergence on `cpaceR255Params`. -/
-theorem cpace_ristretto255_pqpake_wrapper_and_password_divergence :
+`cpaceWrapperFinish`) key and transcript-hash agreement on `cpaceR255Wrapper` /
+`cpaceR255ScalarMapParams`, which uses a synthetic hash-to-scalar `H(bs) • G` stand-in `mapToGroup`
+(not RFC 9496 `from_uniform_bytes` Elligator2); `e2eYaW`, `e2eYbW`, `e2eIskW`, and `e2eThW` are
+synthetic test-harness outputs rather than official `CPaceRistretto255` wire vectors. -/
+theorem cpace_ristretto255_pqpake_wrapper_agreement :
     let prs := asciiBytes "Password"
-    let prsWrong := asciiBytes "WrongPwd"
-    let ada := asciiBytes "ADa"
-    let adb := asciiBytes "ADb"
     let stW := cpaceWrapperInit cpaceR255Wrapper prs r255Sid r255Ci r255YaUnit
-    let stGood := initiate cpaceR255Params ⟨prs, r255Ci, r255Sid⟩ ada r255YaUnit
-    let inpWrong : CPaceInputs := ⟨prsWrong, r255Ci, r255Sid⟩
     stW.ya = e2eYaW ∧
       cpaceWrapperRespond cpaceR255Wrapper prs r255Sid r255Ci stW.ya r255YbUnit =
         some ⟨e2eIskW, e2eYbW, e2eThW⟩ ∧
-      cpaceWrapperFinish cpaceR255Wrapper stW r255Sid e2eYbW = some ⟨e2eIskW, e2eThW⟩ ∧
-      respond cpaceR255Params inpWrong stGood.msg adb r255YbUnit =
-        some ⟨e2eIskRespBad, ⟨e2eYbBad, adb⟩⟩ ∧
-      finish cpaceR255Params stGood r255Sid ⟨e2eYbBad, adb⟩ = some e2eIskInitBad ∧
-      e2eIskRespBad ≠ e2eIskInitBad := by
-  intro prs prsWrong ada adb stW stGood inpWrong
+      cpaceWrapperFinish cpaceR255Wrapper stW r255Sid e2eYbW = some ⟨e2eIskW, e2eThW⟩ := by
+  intro prs stW
   let inpW : CPaceInputs := ⟨prs, cpaceR255Wrapper.dst ++ r255Ci, r255Sid⟩
-  have hGenW : calcGenerator cpaceR255Params inpW =
+  have hGenW : calcGenerator cpaceR255ScalarMapParams inpW =
       (e2eScW : ZMod ell25519) • Ristretto255.generator :=
     cpaceR255_calcGenerator_eq (by decide) (by decide +kernel)
-  have hYaW : publicShare cpaceR255Params inpW r255YaUnit = e2eYaW :=
+  have hYaW : publicShare cpaceR255ScalarMapParams inpW r255YaUnit = e2eYaW :=
     cpaceR255_publicShare_eq hGenW rfl (by decide +kernel)
-  have hYbW : publicShare cpaceR255Params inpW r255YbUnit = e2eYbW :=
+  have hYbW : publicShare cpaceR255ScalarMapParams inpW r255YbUnit = e2eYbW :=
     cpaceR255_publicShare_eq hGenW rfl (by decide +kernel)
-  have hKW : cpaceR255Params.encodeShared
-      ((r255YaUnit * r255YbUnit) • calcGenerator cpaceR255Params inpW) = e2eKW :=
+  have hKW : cpaceR255ScalarMapParams.encodeShared
+      ((r255YaUnit * r255YbUnit) • calcGenerator cpaceR255ScalarMapParams inpW) = e2eKW :=
     cpaceR255_sharedKey_eq hGenW rfl rfl (by decide +kernel)
-  have hGWNe : calcGenerator cpaceR255Params inpW ≠ 0 :=
+  have hGWNe : calcGenerator cpaceR255ScalarMapParams inpW ≠ 0 :=
     cpaceR255_calcGenerator_ne_zero hYaW (by decide)
-  have hIskW : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi r255Sid e2eKW
-      (transcriptIR e2eYaW [] e2eYbW [])) = e2eIskW := by decide +kernel
+  have hIskW : cpaceR255ScalarMapParams.hashISK (iskInput cpaceR255ScalarMapParams.dsi r255Sid
+      e2eKW (transcriptIR e2eYaW [] e2eYbW [])) = e2eIskW := by decide +kernel
   have hThW : cpaceR255Wrapper.transcriptHash r255Sid e2eYaW e2eYbW = e2eThW := by decide +kernel
-  have hWResp : cpaceWrapperRespond cpaceR255Wrapper prs r255Sid r255Ci stW.ya r255YbUnit =
-      some ⟨e2eIskW, e2eYbW, e2eThW⟩ := by
-    have hR := respond_eq_some_of_ne_zero cpaceR255Params inpW [] [] r255YaUnit r255YbUnit hGWNe
-    rw [hYaW, hYbW, hKW, hIskW] at hR
-    rw [cpaceWrapperRespond]
-    change (respond cpaceR255Params inpW (initiate cpaceR255Params inpW [] r255YaUnit).msg []
-      r255YbUnit).map _ = _
-    rw [hR, Option.map_some]
-    exact congrArg some (by rw [show stW.ya = e2eYaW from hYaW, hThW])
-  have hWFin : cpaceWrapperFinish cpaceR255Wrapper stW r255Sid e2eYbW = some ⟨e2eIskW, e2eThW⟩ := by
-    have hF := finish_eq_some_of_ne_zero cpaceR255Params inpW [] [] r255YaUnit r255YbUnit hGWNe
-    rw [hYaW, hYbW, hKW, hIskW] at hF
-    rw [cpaceWrapperFinish]
-    change (finish cpaceR255Params (initiate cpaceR255Params inpW [] r255YaUnit) r255Sid
-      ⟨e2eYbW, []⟩).map _ = _
-    rw [hF, Option.map_some]
-    exact congrArg some (by rw [show stW.ya = e2eYaW from hYaW, hThW])
-  let inpGood := e2eInpGood
-  have hGenBad : calcGenerator cpaceR255Params inpWrong =
+  have hR := respond_eq_some_of_ne_zero cpaceR255ScalarMapParams inpW [] []
+    r255YaUnit r255YbUnit hGWNe
+  have hF := finish_eq_some_of_ne_zero cpaceR255ScalarMapParams inpW [] []
+    r255YaUnit r255YbUnit hGWNe
+  rw [hYaW, hYbW, hKW, hIskW] at hR hF
+  refine ⟨hYaW, ?_, ?_⟩
+  · rw [cpaceWrapperRespond]
+    change (respond cpaceR255ScalarMapParams inpW
+      (initiate cpaceR255ScalarMapParams inpW [] r255YaUnit).msg [] r255YbUnit).map _ = _
+    rw [hR, Option.map_some, show stW.ya = e2eYaW from hYaW, hThW]
+  · rw [cpaceWrapperFinish]
+    change (finish cpaceR255ScalarMapParams
+      (initiate cpaceR255ScalarMapParams inpW [] r255YaUnit) r255Sid ⟨e2eYbW, []⟩).map _ = _
+    rw [hF, Option.map_some, show stW.ya = e2eYaW from hYaW, hThW]
+
+/-- End-to-end `CPace.Spec` mismatched-password (`"Password"` vs. `"WrongPwd"`) key divergence on
+`cpaceR255ScalarMapParams`, which uses a synthetic hash-to-scalar `H(bs) • G` stand-in `mapToGroup`
+(not RFC 9496 `from_uniform_bytes` Elligator2); `e2eYbBad`, `e2eIskRespBad`, and `e2eIskInitBad`
+are synthetic test-harness outputs rather than official `CPaceRistretto255` wire vectors. -/
+theorem cpace_ristretto255_password_mismatch_divergence :
+    let ada := asciiBytes "ADa"
+    let adb := asciiBytes "ADb"
+    let stGood := initiate cpaceR255ScalarMapParams e2eInpGood ada r255YaUnit
+    let inpWrong : CPaceInputs := ⟨asciiBytes "WrongPwd", r255Ci, r255Sid⟩
+    respond cpaceR255ScalarMapParams inpWrong stGood.msg adb r255YbUnit =
+        some ⟨e2eIskRespBad, ⟨e2eYbBad, adb⟩⟩ ∧
+      finish cpaceR255ScalarMapParams stGood r255Sid ⟨e2eYbBad, adb⟩ = some e2eIskInitBad ∧
+      e2eIskRespBad ≠ e2eIskInitBad := by
+  intro ada adb stGood inpWrong
+  have hGenBad : calcGenerator cpaceR255ScalarMapParams inpWrong =
       (e2eScBad : ZMod ell25519) • Ristretto255.generator :=
     cpaceR255_calcGenerator_eq (by decide) (by decide +kernel)
-  have hYaGood : publicShare cpaceR255Params inpGood r255YaUnit = e2eYa1 := e2e_publicShare_ya_good
-  have hYbBad : publicShare cpaceR255Params inpWrong r255YbUnit = e2eYbBad :=
+  have hYaGood : publicShare cpaceR255ScalarMapParams e2eInpGood r255YaUnit = e2eYa1 :=
+    e2e_publicShare_ya_good
+  have hYbBad : publicShare cpaceR255ScalarMapParams inpWrong r255YbUnit = e2eYbBad :=
     cpaceR255_publicShare_eq hGenBad rfl (by decide +kernel)
-  have hKGood : cpaceR255Params.encodeShared
-      (r255YbUnit • publicShareGroup cpaceR255Params inpGood r255YaUnit) = e2eK1 := by
+  have hKGood : cpaceR255ScalarMapParams.encodeShared
+      (r255YbUnit • publicShareGroup cpaceR255ScalarMapParams e2eInpGood r255YaUnit) = e2eK1 := by
     rw [publicShareGroup, ← mul_smul, mul_comm r255YbUnit r255YaUnit]
     exact cpaceR255_sharedKey_eq e2e_calcGenerator_good rfl rfl (by decide +kernel)
-  have hKBad : cpaceR255Params.encodeShared
-      (r255YaUnit • publicShareGroup cpaceR255Params inpWrong r255YbUnit) = e2eKBad := by
+  have hKBad : cpaceR255ScalarMapParams.encodeShared
+      (r255YaUnit • publicShareGroup cpaceR255ScalarMapParams inpWrong r255YbUnit) = e2eKBad := by
     rw [publicShareGroup, ← mul_smul]
     exact cpaceR255_sharedKey_eq hGenBad rfl rfl (by decide +kernel)
-  have hYaGoodNe : publicShareGroup cpaceR255Params inpGood r255YaUnit ≠ 0 :=
+  have hYaGoodNe : publicShareGroup cpaceR255ScalarMapParams e2eInpGood r255YaUnit ≠ 0 :=
     ristretto_ne_zero_of_encode_ne hYaGood (by decide)
-  have hYbBadNe : publicShareGroup cpaceR255Params inpWrong r255YbUnit ≠ 0 :=
+  have hYbBadNe : publicShareGroup cpaceR255ScalarMapParams inpWrong r255YbUnit ≠ 0 :=
     ristretto_ne_zero_of_encode_ne hYbBad (by decide)
-  have hHashRespBad : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi r255Sid e2eK1
-      (transcriptIR e2eYa1 ada e2eYbBad adb)) = e2eIskRespBad := by decide +kernel
-  have hHashInitBad : cpaceR255Params.hashISK (iskInput cpaceR255Params.dsi r255Sid e2eKBad
-      (transcriptIR e2eYa1 ada e2eYbBad adb)) = e2eIskInitBad := by decide +kernel
-  have hRespBad : respond cpaceR255Params inpWrong stGood.msg adb r255YbUnit =
-      some ⟨e2eIskRespBad, ⟨e2eYbBad, adb⟩⟩ := by
-    rw [respond]
-    change (scalarMultVfy cpaceR255Params r255YbUnit
-      (cpaceR255Params.encode (publicShareGroup cpaceR255Params inpGood r255YaUnit))).map _ = _
-    rw [scalarMultVfy_encode_of_ne_zero cpaceR255Params r255YbUnit hYaGoodNe, Option.map_some,
-      hKGood, hYbBad, show stGood.msg.share = e2eYa1 from hYaGood,
-      show stGood.msg.ad = ada from rfl, hHashRespBad]
-  have hFinBad : finish cpaceR255Params stGood r255Sid ⟨e2eYbBad, adb⟩ = some e2eIskInitBad := by
-    rw [finish, show e2eYbBad = cpaceR255Params.encode
-      (publicShareGroup cpaceR255Params inpWrong r255YbUnit) from hYbBad.symm]
-    change (scalarMultVfy cpaceR255Params r255YaUnit _).map _ = _
-    rw [scalarMultVfy_encode_of_ne_zero cpaceR255Params r255YaUnit hYbBadNe, Option.map_some,
-      hKBad, show stGood.msg.share = e2eYa1 from hYaGood,
-      show stGood.msg.ad = ada from rfl,
-      show cpaceR255Params.encode (publicShareGroup cpaceR255Params inpWrong r255YbUnit) = e2eYbBad
-        from hYbBad, hHashInitBad]
-  exact ⟨hYaW, hWResp, hWFin, hRespBad, hFinBad, by decide⟩
+  have hHashRespBad : cpaceR255ScalarMapParams.hashISK (iskInput cpaceR255ScalarMapParams.dsi
+      r255Sid e2eK1 (transcriptIR e2eYa1 ada e2eYbBad adb)) = e2eIskRespBad := by decide +kernel
+  have hHashInitBad : cpaceR255ScalarMapParams.hashISK (iskInput cpaceR255ScalarMapParams.dsi
+      r255Sid e2eKBad (transcriptIR e2eYa1 ada e2eYbBad adb)) = e2eIskInitBad := by decide +kernel
+  refine ⟨?_, ?_, by decide⟩
+  · rw [respond]
+    change (scalarMultVfy cpaceR255ScalarMapParams r255YbUnit
+      (cpaceR255ScalarMapParams.encode
+        (publicShareGroup cpaceR255ScalarMapParams e2eInpGood r255YaUnit))).map _ = _
+    rw [scalarMultVfy_encode_of_ne_zero cpaceR255ScalarMapParams r255YbUnit hYaGoodNe,
+      Option.map_some, hKGood, hYbBad]
+    simp only [stGood, initiate, inpWrong, hYaGood, hHashRespBad]
+  · rw [finish, ← hYbBad]
+    change (scalarMultVfy cpaceR255ScalarMapParams r255YaUnit
+      (cpaceR255ScalarMapParams.encode
+        (publicShareGroup cpaceR255ScalarMapParams inpWrong r255YbUnit))).map _ = _
+    rw [scalarMultVfy_encode_of_ne_zero cpaceR255ScalarMapParams r255YaUnit hYbBadNe,
+      Option.map_some, hKBad]
+    simp only [stGood, initiate, hYaGood, hYbBad, hHashInitBad]
 
-/-- Neutral and invalid peer-share abort boundaries on `cpaceR255Params` and `cpaceR255Wrapper`:
-the neutral element `0x00^32`, RFC 9496 non-canonical `s = p25519`, odd `s = 1`, empty `[]`, and
-31-byte truncated shares all abort with `none` across `scalarMultVfy`, `respond`, `finish`,
-`finishSymmetric`, `cpaceWrapperRespond`, and `cpaceWrapperFinish`. -/
+/-- Neutral and invalid peer-share abort boundaries on `cpaceR255ScalarMapParams` and
+`cpaceR255Wrapper`: the neutral element `0x00^32`, RFC 9496 non-canonical `s = p25519`, odd
+`s = 1`, empty `[]`, and 31-byte truncated shares all abort with `none` across `scalarMultVfy`,
+`respond`, `finish`, `finishSymmetric`, `cpaceWrapperRespond`, and `cpaceWrapperFinish`. -/
 theorem cpace_ristretto255_invalid_and_neutral_share_abort :
     let inp : CPaceInputs := ⟨asciiBytes "Password", r255Ci, r255Sid⟩
-    let stA := initiate cpaceR255Params inp (asciiBytes "ADa") r255YaUnit
+    let stA := initiate cpaceR255ScalarMapParams inp (asciiBytes "ADa") r255YaUnit
     let stW := cpaceWrapperInit cpaceR255Wrapper (asciiBytes "Password") r255Sid r255Ci r255YaUnit
     let zeroShare : List Byte := List.replicate 32 0
     let nonCanonP : List Byte := natToBytesLE 32 Curve25519.p25519
     let oddShare : List Byte := 0x01 :: List.replicate 31 0
     let shortShare : List Byte := r255YaBytes.take 31
-    scalarMultVfy cpaceR255Params r255YaUnit zeroShare = none ∧
-      scalarMultVfy cpaceR255Params r255YaUnit nonCanonP = none ∧
-      scalarMultVfy cpaceR255Params r255YaUnit oddShare = none ∧
-      scalarMultVfy cpaceR255Params r255YaUnit [] = none ∧
-      scalarMultVfy cpaceR255Params r255YaUnit shortShare = none ∧
-      respond cpaceR255Params inp ⟨zeroShare, []⟩ [] r255YbUnit = none ∧
-      finish cpaceR255Params stA r255Sid ⟨nonCanonP, []⟩ = none ∧
-      finishSymmetric cpaceR255Params stA r255Sid ⟨oddShare, []⟩ = none ∧
+    scalarMultVfy cpaceR255ScalarMapParams r255YaUnit zeroShare = none ∧
+      scalarMultVfy cpaceR255ScalarMapParams r255YaUnit nonCanonP = none ∧
+      scalarMultVfy cpaceR255ScalarMapParams r255YaUnit oddShare = none ∧
+      scalarMultVfy cpaceR255ScalarMapParams r255YaUnit [] = none ∧
+      scalarMultVfy cpaceR255ScalarMapParams r255YaUnit shortShare = none ∧
+      respond cpaceR255ScalarMapParams inp ⟨zeroShare, []⟩ [] r255YbUnit = none ∧
+      finish cpaceR255ScalarMapParams stA r255Sid ⟨nonCanonP, []⟩ = none ∧
+      finishSymmetric cpaceR255ScalarMapParams stA r255Sid ⟨oddShare, []⟩ = none ∧
       cpaceWrapperRespond cpaceR255Wrapper (asciiBytes "Password") r255Sid r255Ci
         zeroShare r255YbUnit = none ∧
       cpaceWrapperFinish cpaceR255Wrapper stW r255Sid shortShare = none := by
   intro inp stA stW zeroShare nonCanonP oddShare shortShare
-  have hZeroDec : cpaceR255Params.decode zeroShare = some 0 := by
+  have hZeroDec : cpaceR255ScalarMapParams.decode zeroShare = some 0 := by
     change Ristretto255.decode (List.replicate 32 0) = some 0
     rw [← ristretto_encode_zero, Ristretto255.decode_encode]
-  have hNonCanon : cpaceR255Params.decode nonCanonP = none :=
+  have hNonCanon : cpaceR255ScalarMapParams.decode nonCanonP = none :=
     (Ristretto255.decode_eq_none_iff_isElemField_false (by decide)).mpr (by decide +kernel)
-  have hOdd : cpaceR255Params.decode oddShare = none :=
+  have hOdd : cpaceR255ScalarMapParams.decode oddShare = none :=
     (Ristretto255.decode_eq_none_iff_isElemField_false (by decide)).mpr (by decide +kernel)
-  have hNil : cpaceR255Params.decode [] = none := Ristretto255.decode_none_of_length_ne (by decide)
-  have hShort : cpaceR255Params.decode shortShare = none :=
+  have hNil : cpaceR255ScalarMapParams.decode [] = none :=
+    Ristretto255.decode_none_of_length_ne (by decide)
+  have hShort : cpaceR255ScalarMapParams.decode shortShare = none :=
     Ristretto255.decode_none_of_length_ne (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (scalarMultVfy_eq_none_iff _ _ _).mpr (Or.inr hZeroDec)
@@ -819,7 +846,7 @@ plaintext with its exact `(ad, nonce)` pair and accepts decryption only on an ex
 private def floeAADCipher :
     NonceCipher Unit (List Byte) (FixedBytes 9) (List Byte × FixedBytes 9 × ℕ) ℕ where
   encrypt _ m ad n := (m, ad, n)
-  decrypt _ c ad n := if c.2.1 == ad && c.2.2 == n then some c.1 else none
+  decrypt := fun _ (m, ad', n') ad n => if ad' == ad && n' == n then some m else none
 
 /-- Spec-derived C2SP FLOE ([C2SPFLOE], §§Parameters and Implementation) 9-byte `floeAAD` vectors
 across segment `0`, `1`, byte carries (`255`/`256`, `65535`/`65536`), the `2^20` key-rotation epoch

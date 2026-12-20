@@ -124,7 +124,7 @@ theorem rfc9381_b3_ex16_keygen_tai_nonce :
 and `ecvrfProofToHash` match the published 80-byte proof `pi` and 64-byte output `beta`. -/
 theorem rfc9381_b3_ex16_prove_decode_hash :
     ecvrfProve ex16Sk [] = some ex16Pi ∧
-      (ecvrfDecodeProof ex16Pi).map (fun t => (encodePoint t.1, t.2.1, t.2.2)) =
+      (ecvrfDecodeProof ex16Pi).map (fun (Gamma, c, s) => (encodePoint Gamma, c, s)) =
         some (ex16Pi.take 32, ex16C, ex16S) ∧
       ecvrfProofToHash ex16Pi = some ex16Beta := by
   decide +kernel
@@ -209,7 +209,7 @@ theorem rfc9381_b3_ex17_keygen_tai_nonce :
 and `ecvrfProofToHash` match the published 80-byte proof `pi` and 64-byte output `beta`. -/
 theorem rfc9381_b3_ex17_prove_decode_hash :
     ecvrfProve ex17Sk [0x72] = some ex17Pi ∧
-      (ecvrfDecodeProof ex17Pi).map (fun t => (encodePoint t.1, t.2.1, t.2.2)) =
+      (ecvrfDecodeProof ex17Pi).map (fun (Gamma, c, s) => (encodePoint Gamma, c, s)) =
         some (ex17Pi.take 32, ex17C, ex17S) ∧
       ecvrfProofToHash ex17Pi = some ex17Beta := by
   decide +kernel
@@ -294,7 +294,7 @@ theorem rfc9381_b3_ex18_keygen_tai_nonce :
 and `ecvrfProofToHash` match the published 80-byte proof `pi` and 64-byte output `beta`. -/
 theorem rfc9381_b3_ex18_prove_decode_hash :
     ecvrfProve ex18Sk [0xaf, 0x82] = some ex18Pi ∧
-      (ecvrfDecodeProof ex18Pi).map (fun t => (encodePoint t.1, t.2.1, t.2.2)) =
+      (ecvrfDecodeProof ex18Pi).map (fun (Gamma, c, s) => (encodePoint Gamma, c, s)) =
         some (ex18Pi.take 32, ex18C, ex18S) ∧
       ecvrfProofToHash ex18Pi = some ex18Beta := by
   decide +kernel

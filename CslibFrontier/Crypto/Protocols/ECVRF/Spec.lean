@@ -123,12 +123,12 @@ theorem extSub_represents {E₁ E₂ : ExtPoint} {P Q : Ed25519Point}
 @[expose] def domainSepBack : Byte := 0x00
 
 /-- Convert a natural number to its low byte (`n % 256`). -/
-@[expose] def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
+private def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
 
 /-- Try-And-Increment loop returning the cofactor-cleared affine point `8 • P`.
 Note: stops on the first decodable curve point `P` without looping past `8 • P = 0` (the
 small-order identity check of RFC 9381 Section 5.4.1.1). -/
-@[expose] def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
+private def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
@@ -142,7 +142,8 @@ small-order identity check of RFC 9381 Section 5.4.1.1). -/
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
-      (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++ [natToByte ctr, domainSepBack])
+      (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++
+        [⟨ctr % 256, Nat.mod_lt _ (by decide)⟩, domainSepBack])
     match decodePoint (hashStr.take 32) with
     | some P => some (encodeExtPoint (extMul8 (extOfAffine P)))
     | none => encodeToCurveTAILoop pk alpha fuel (ctr + 1)
@@ -150,7 +151,7 @@ small-order identity check of RFC 9381 Section 5.4.1.1). -/
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the affine
 cofactor-cleared point `H = [8] • P ∈ ed25519Subgroup`. Note: stops on the first decodable point
 `P` without skipping small-order points where `8 • P = 0`. -/
-@[expose] def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
+def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
   encodeToCurveTAIPointLoop pk alpha 256 0
 
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the canonical
@@ -165,7 +166,7 @@ private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
         (encodeToCurveTAIPointLoop pk alpha fuel ctr).map encodePoint
   | 0, _ => rfl
   | fuel + 1, ctr => by
-    simp only [encodeToCurveTAILoop, encodeToCurveTAIPointLoop]
+    simp only [encodeToCurveTAILoop, encodeToCurveTAIPointLoop, natToByte]
     cases decodePoint _ with
     | none => exact encodeToCurveTAILoop_eq_map pk alpha fuel (ctr + 1)
     | some P =>
