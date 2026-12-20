@@ -51,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
+import bib_loader  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_hygiene  # noqa: E402
 import proof_lengths  # noqa: E402
@@ -120,7 +121,6 @@ _YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
 _PREPRINT_2026_KEY_RE = re.compile(r"(?:202[6-9]|(?<![0-9])2[6-9])(?=[A-Za-z]*$)")
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-_BIB_START_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.M)
 
 
 def _normalize_url(url: str) -> str:
@@ -142,6 +142,7 @@ class BibEntry:
     end_line: int
     raw: str
     fields: dict[str, str]
+    source_file: str = "references.bib"
 
     @property
     def year(self) -> int | None:
@@ -198,78 +199,13 @@ class BibEntry:
         return False
 
 
-def _parse_bib_fields(body: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    i = 0
-    n = len(body)
-    while i < n:
-        while i < n and body[i] in " \t\r\n,":
-            i += 1
-        if i >= n or body[i] == "}":
-            break
-        m = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\s*=\s*", body[i:])
-        if not m:
-            nl = body.find("\n", i)
-            i = n if nl == -1 else nl + 1
-            continue
-        name = m.group(1).lower()
-        i += m.end()
-        if i >= n:
-            break
-        if body[i] == "{":
-            depth = 1
-            i += 1
-            start = i
-            while i < n and depth > 0:
-                if body[i] == "{":
-                    depth += 1
-                elif body[i] == "}":
-                    depth -= 1
-                i += 1
-            val = body[start : i - 1]
-        elif body[i] == '"':
-            i += 1
-            start = i
-            while i < n and not (body[i] == '"' and body[i - 1] != "\\"):
-                i += 1
-            val = body[start:i]
-            i += 1
-        else:
-            start = i
-            while i < n and body[i] not in ",}\r\n":
-                i += 1
-            val = body[start:i]
-        fields[name] = " ".join(val.split())
-    return fields
-
-
 def parse_bibtex(root: Path) -> dict[str, BibEntry]:
-    bib_path = root / "references.bib"
-    if not bib_path.is_file():
-        return {}
-    text = bib_path.read_text(encoding="utf-8")
     entries: dict[str, BibEntry] = {}
-    for match in _BIB_START_RE.finditer(text):
-        etype = match.group(1).lower()
-        key = match.group(2)
-        if etype in {"comment", "preamble", "string"}:
-            continue
-        brace_open = text.find("{", match.start())
-        depth = 1
-        i = brace_open + 1
-        n = len(text)
-        while i < n and depth > 0:
-            ch = text[i]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-            i += 1
-        raw = text[match.start() : i].strip()
-        start_line = text.count("\n", 0, match.start()) + 1
-        end_line = text.count("\n", 0, i) + 1
-        fields = _parse_bib_fields(text[match.end() : max(match.end(), i - 1)])
-        entries[key] = BibEntry(key, etype, start_line, end_line, raw, fields)
+    for raw in bib_loader.iter_raw_entries(root, errors="strict"):
+        fields = bib_loader.parse_bib_fields(raw.body, normalize_ws=True)
+        entries[raw.key] = BibEntry(
+            raw.key, raw.entry_type, raw.line, raw.end_line, raw.raw, fields, raw.source_file
+        )
     return entries
 
 
@@ -3812,7 +3748,9 @@ def _parse_registry_entry_from_text(text: str, rel: str, slug: str) -> dict | No
 
 
 def _registry_review_lines(root: Path, entry: dict) -> list[int]:
-    """Return 1-based line numbers of `review`/`reviewNote` (or legacy `Source check:`) lines."""
+    """Return 1-based line numbers of explicit review fields for the audit baseline."""
+    if entry.get("source_review", "recorded") == "recorded":
+        return []
     reg_file = entry.get("registry_file")
     start_line = entry.get("registry_line")
     if not reg_file or not isinstance(start_line, int) or start_line < 1:
@@ -3830,74 +3768,57 @@ def _registry_review_lines(root: Path, entry: dict) -> list[int]:
             break
     block_lines = list(range(start_line, end_line + 1))
 
-    if entry.get("source_review", "recorded") != "recorded":
-        target: list[int] = []
-        in_review_note = False
-        awaiting_review_note_str = False
-        unescaped_quote_re = re.compile(r'(?<!\\)(?:\\\\)*"')
-        field_assign_re = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*:=")
-        for ln in block_lines:
-            line = raw_lines[ln - 1]
-            if not in_review_note and awaiting_review_note_str:
-                stripped = line.strip()
-                if not stripped or stripped.startswith("--"):
-                    continue
-                if field_assign_re.match(line):
-                    awaiting_review_note_str = False
-                else:
-                    target.append(ln)
-                    unescaped = len(unescaped_quote_re.findall(line))
-                    if unescaped > 0:
-                        awaiting_review_note_str = False
-                        if (unescaped % 2) == 1:
-                            in_review_note = True
-                        else:
-                            code_part = line.split("--", 1)[0].rstrip()
-                            if code_part.endswith("++"):
-                                awaiting_review_note_str = True
-                    continue
-            if re.match(r"^\s*review\s*:=", line):
-                target.append(ln)
-                in_review_note = False
+    target: list[int] = []
+    in_review_note = False
+    awaiting_review_note_str = False
+    unescaped_quote_re = re.compile(r'(?<!\\)(?:\\\\)*"')
+    field_assign_re = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*:=")
+    for ln in block_lines:
+        line = raw_lines[ln - 1]
+        if not in_review_note and awaiting_review_note_str:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("--"):
+                continue
+            if field_assign_re.match(line):
                 awaiting_review_note_str = False
-            elif re.match(r"^\s*reviewNote\s*:=", line):
+            else:
                 target.append(ln)
-                # Multi-line string literal if an odd number of unescaped quotes appear,
-                # or next-line string literal if `reviewNote :=` has no opening quote yet.
                 unescaped = len(unescaped_quote_re.findall(line))
-                if unescaped == 0:
-                    in_review_note = False
-                    awaiting_review_note_str = True
-                elif (unescaped % 2) == 1:
-                    in_review_note = True
+                if unescaped > 0:
                     awaiting_review_note_str = False
-                else:
-                    in_review_note = False
-                    code_part = line.split("--", 1)[0].rstrip()
-                    awaiting_review_note_str = code_part.endswith("++")
-            elif in_review_note:
-                target.append(ln)
-                if len(unescaped_quote_re.findall(line)) % 2 == 1:
-                    in_review_note = False
-                    code_part = line.split("--", 1)[0].rstrip()
-                    awaiting_review_note_str = code_part.endswith("++")
-        if target:
-            return target
-
-    # Legacy inferred reviews: find lines inside `scope` mentioning the source check.
-    check_lines = [
-        ln
-        for ln in block_lines
-        if re.search(
-            r"source\s+check|outside-fleet|pullrequestreview-|issuecomment-|review\s+\d",
-            raw_lines[ln - 1],
-            re.I,
-        )
-    ]
-    if check_lines:
-        return check_lines
-    scope_lines = [ln for ln in block_lines if re.match(r"^\s*scope\s*:=", raw_lines[ln - 1])]
-    return scope_lines or [start_line]
+                    if (unescaped % 2) == 1:
+                        in_review_note = True
+                    else:
+                        code_part = line.split("--", 1)[0].rstrip()
+                        if code_part.endswith("++"):
+                            awaiting_review_note_str = True
+                continue
+        if re.match(r"^\s*review\s*:=", line):
+            target.append(ln)
+            in_review_note = False
+            awaiting_review_note_str = False
+        elif re.match(r"^\s*reviewNote\s*:=", line):
+            target.append(ln)
+            # Multi-line string literal if an odd number of unescaped quotes appear,
+            # or next-line string literal if `reviewNote :=` has no opening quote yet.
+            unescaped = len(unescaped_quote_re.findall(line))
+            if unescaped == 0:
+                in_review_note = False
+                awaiting_review_note_str = True
+            elif (unescaped % 2) == 1:
+                in_review_note = True
+                awaiting_review_note_str = False
+            else:
+                in_review_note = False
+                code_part = line.split("--", 1)[0].rstrip()
+                awaiting_review_note_str = code_part.endswith("++")
+        elif in_review_note:
+            target.append(ln)
+            if len(unescaped_quote_re.findall(line)) % 2 == 1:
+                in_review_note = False
+                code_part = line.split("--", 1)[0].rstrip()
+                awaiting_review_note_str = code_part.endswith("++")
+    return target
 
 
 def _find_audit_commit(
@@ -3909,7 +3830,7 @@ def _find_audit_commit(
        (rejecting unmerged PR-branch commits so local checkouts match CI clones) and pick the
        newest matching ancestor commit. Digit-only abbreviations require the `commit <SHA>`
        spelling and a unique matching commit object.
-    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` (or legacy check) lines.
+    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` lines.
     """
     note = entry.get("review_note") or ""
     ancestor_shas: list[str] = []
@@ -4437,169 +4358,140 @@ def load_registry_entries(
     return rr.parse_source_registry(root), "source_fallback"
 
 
-def build_packet(
-    entry: dict,
-    ctx: AssuranceContext,
-    module_cache: dict[str, ParsedModule | None],
-    *,
-    depth: int = 2,
-    max_defs: int = 25,
-    compiled: bool = False,
-    registry_mode: str = "compiled",
-    staleness: Mapping | None = None,
-) -> dict:
-    """Assemble a complete structured audit packet for `entry`."""
+@dataclass
+class _PacketStatement:
+    declared_as: str
+    module: str
+    decl: LeanDecl | None
+    elaborated_type: str | None = None
+
+    @property
+    def name(self) -> str:
+        return self.decl.full_name if self.decl else self.declared_as
+
+
+@dataclass
+class _PacketDependencies:
+    module: str
+    theorems: list[_PacketStatement]
+    corollaries: list[_PacketStatement]
+    opened: list[dict]
+    omitted: list[dict]
+    ref_consts: set[str]
+    meaning: dict
+
+    @property
+    def module_file(self) -> str:
+        return self.module.replace(".", "/") + ".lean" if self.module else ""
+
+
+def _statement_block(stmt: _PacketStatement, *, primary: bool) -> dict:
+    """Use the same source fields for both roles, preserving schema v1 field order."""
+    decl = stmt.decl
+    name = stmt.declared_as
+    if decl:
+        module = decl.module
+        file = decl.file
+        signature = decl.signature
+        hyps, conclusion, active_vars = extract_hypotheses(decl)
+    else:
+        module = stmt.module or None
+        file = module.replace(".", "/") + ".lean" if module else None
+        signature = (
+            f"-- (declaration `{name}` not resolved by source scanner; pass --compiled)"
+            if primary else f"-- (corollary `{name}` not resolved by source scanner)"
+        )
+        hyps, conclusion, active_vars = [], "", []
+
+    block: dict = {"name": stmt.name}
+    if primary:
+        block["declared_as"] = name
+    block.update(
+        role="primary" if primary else "corollary",
+        module=module,
+        file=file,
+        start_line=decl.start_line if decl else None,
+        sig_end_line=decl.sig_end_line if decl else None,
+        end_line=decl.end_line if decl else None,
+    )
+    if primary:
+        block.update(
+            is_noncomputable=decl.is_noncomputable if decl else False,
+            namespace=decl.namespace if decl else "",
+            active_section_variables=active_vars,
+        )
+    block.update(docstring=decl.docstring if decl else "", signature=signature,
+                 elaborated_type=stmt.elaborated_type)
+    if not primary:
+        block["active_section_variables"] = active_vars
+    block.update(hypotheses=hyps, conclusion=conclusion)
+    return block
+
+
+def _packet_dependencies(
+    entry: dict, ctx: AssuranceContext, module_cache: dict[str, ParsedModule | None],
+    *, depth: int, max_defs: int, compiled: bool,
+) -> _PacketDependencies:
+    """Open bounded display definitions and compute the full meaning hash from primary seeds."""
     root = ctx.root
     cand_modules = list(entry.get("candidate_modules") or [])
     primary_mod = ctx.resolve_entry_module(entry)
-
-    # Resolve primary theorem declarations from Lean source.
     seed_decls: list[LeanDecl] = []
-    theorem_blocks: list[dict] = []
-    for thm in entry["theorems"]:
-        decl = find_theorem_decl(thm, primary_mod, cand_modules, module_cache, root)
-        if decl and not primary_mod:
-            primary_mod = decl.module
+    theorems = []
+    for name in entry["theorems"]:
+        decl = find_theorem_decl(name, primary_mod, cand_modules, module_cache, root)
         if decl:
             seed_decls.append(decl)
-            hyps, conclusion, active_vars = extract_hypotheses(decl)
-            theorem_blocks.append({
-                "name": decl.full_name,
-                "declared_as": thm,
-                "role": "primary",
-                "module": decl.module,
-                "file": decl.file,
-                "start_line": decl.start_line,
-                "sig_end_line": decl.sig_end_line,
-                "end_line": decl.end_line,
-                "is_noncomputable": decl.is_noncomputable,
-                "namespace": decl.namespace,
-                "active_section_variables": active_vars,
-                "docstring": decl.docstring,
-                "signature": decl.signature,
-                "elaborated_type": None,
-                "hypotheses": hyps,
-                "conclusion": conclusion,
-            })
-        else:
-            mod_file = primary_mod.replace(".", "/") + ".lean" if primary_mod else None
-            theorem_blocks.append({
-                "name": thm,
-                "declared_as": thm,
-                "role": "primary",
-                "module": primary_mod or None,
-                "file": mod_file,
-                "start_line": None,
-                "sig_end_line": None,
-                "end_line": None,
-                "is_noncomputable": False,
-                "namespace": "",
-                "active_section_variables": [],
-                "docstring": "",
-                "signature": f"-- (declaration `{thm}` not resolved by source scanner; pass --compiled)",
-                "elaborated_type": None,
-                "hypotheses": [],
-                "conclusion": "",
-            })
+            primary_mod = primary_mod or decl.module
+        theorems.append(_PacketStatement(name, primary_mod, decl))
 
-    # Resolve optional cross-module corollaries.
     cor_mods = entry.get("corollary_modules") or {}
-    corollary_blocks: list[dict] = []
-    for cor in entry.get("corollaries") or []:
-        cmod = cor_mods.get(cor, primary_mod)
-        cdecl = find_theorem_decl(cor, cmod, cand_modules, module_cache, root)
-        if cdecl:
-            hyps, conclusion, active_vars = extract_hypotheses(cdecl)
-            corollary_blocks.append({
-                "name": cdecl.full_name,
-                "role": "corollary",
-                "module": cdecl.module,
-                "file": cdecl.file,
-                "start_line": cdecl.start_line,
-                "sig_end_line": cdecl.sig_end_line,
-                "end_line": cdecl.end_line,
-                "docstring": cdecl.docstring,
-                "signature": cdecl.signature,
-                "elaborated_type": None,
-                "active_section_variables": active_vars,
-                "hypotheses": hyps,
-                "conclusion": conclusion,
-            })
-        else:
-            corollary_blocks.append({
-                "name": cor,
-                "role": "corollary",
-                "module": cmod or None,
-                "file": cmod.replace(".", "/") + ".lean" if cmod else None,
-                "start_line": None,
-                "sig_end_line": None,
-                "end_line": None,
-                "docstring": "",
-                "signature": f"-- (corollary `{cor}` not resolved by source scanner)",
-                "elaborated_type": None,
-                "active_section_variables": [],
-                "hypotheses": [],
-                "conclusion": "",
-            })
+    corollaries = []
+    for name in entry.get("corollaries") or []:
+        module = cor_mods.get(name, primary_mod)
+        decl = find_theorem_decl(name, module, cand_modules, module_cache, root)
+        corollaries.append(_PacketStatement(name, module, decl))
 
-    compiled_graph: dict[str, tuple[str, list[str]]] | None = None
+    compiled_graph = None
     if compiled and primary_mod:
-        probe_mods = [primary_mod, *cor_mods.values()]
-        probe_thms = [b["name"] for b in [*theorem_blocks, *corollary_blocks]]
-        thm_types, compiled_graph = probe_compiled_statements(probe_mods, probe_thms, depth, root)
-        for blk in [*theorem_blocks, *corollary_blocks]:
-            info = thm_types.get(blk["name"])
+        statements = theorems + corollaries
+        thm_types, compiled_graph = probe_compiled_statements(
+            [primary_mod, *cor_mods.values()], [s.name for s in statements], depth, root
+        )
+        for stmt in statements:
+            info = thm_types.get(stmt.name)
             if info:
-                blk["elaborated_type"] = info.get("type")
+                stmt.elaborated_type = info.get("type")
 
     opened, omitted = open_definitions(
         seed_decls, depth, max_defs, module_cache, root, compiled_graph
     )
-
-    # Source claims block.
-    source_claims: list[dict] = []
-    for ref in entry.get("sources", []):
-        bkey = ref["bib_key"]
-        bib = ctx.bib.get(bkey)
-        snote = ctx.sources.lookup(bkey, bib)
-        source_claims.append({
-            "bib_key": bkey,
-            "source_theorem": ref.get("source_theorem"),
-            "locator": ref.get("locator"),
-            "bib_file": "references.bib" if bib else None,
-            "bib_start_line": bib.start_line if bib else None,
-            "bib_end_line": bib.end_line if bib else None,
-            "bibtex": bib.raw if bib else None,
-            "year": bib.year if bib else None,
-            "links": bib.links() if bib else {},
-            "frontier_preprint": bib.is_frontier_preprint() if bib else False,
-            "edition_note": assess_edition_pinning(bib, snote),
-            "sources_md": (
-                {
-                    "heading": snote.heading,
-                    "file": "manual/sources.md",
-                    "start_line": snote.start_line,
-                    "end_line": snote.end_line,
-                    "text": snote.text,
-                }
-                if snote
-                else None
-            ),
-        })
-
-    textbook_matches = match_textbook_rows(entry, ctx.textbook_rows)
-
-    # Assurance & baselines.
-    mod_file = primary_mod.replace(".", "/") + ".lean" if primary_mod else ""
-    combined_code = "\n".join(
-        [b["signature"] for b in theorem_blocks]
-        + [b.get("elaborated_type") or "" for b in theorem_blocks]
-        + [d["code"] for d in opened]
+    # Let the meaning resolver retry partial source matches through transitive imports.
+    meaning = compute_entry_meaning_hash(
+        entry, ctx, module_cache, root, depth=None,
+        seed_decls=seed_decls if len(seed_decls) == len(entry["theorems"]) else None,
+        primary_mod=primary_mod,
     )
-    ref_consts = set(compiled_graph.keys()) if compiled_graph else set()
-    matched_assumptions = ctx.match_assumptions(primary_mod, combined_code, ref_consts)
+    return _PacketDependencies(
+        primary_mod, theorems, corollaries, opened, omitted, set(compiled_graph or {}), meaning
+    )
 
-    thm_names = {b["name"] for b in theorem_blocks} | set(entry["theorems"])
+
+def _packet_assurance(
+    entry: dict, ctx: AssuranceContext, deps: _PacketDependencies, theorems: list[dict],
+    source_claims: list[dict], review_status: str,
+) -> dict:
+    """Match audit baselines and explain the risk flags in their display order."""
+    primary_mod = deps.module
+    mod_file = deps.module_file
+    combined_code = "\n".join(
+        [b["signature"] for b in theorems]
+        + [b.get("elaborated_type") or "" for b in theorems]
+        + [d["code"] for d in deps.opened]
+    )
+    matched_assumptions = ctx.match_assumptions(primary_mod, combined_code, deps.ref_consts)
+
+    thm_names = {b["name"] for b in theorems} | set(entry["theorems"])
     sec_premise_hits: list[dict] = []
     for name, info in sorted(ctx.security_premises.items()):
         if not isinstance(info, dict):
@@ -4615,7 +4507,7 @@ def build_packet(
             continue
         short = name.rsplit(".", 1)[-1]
         if (mod_file and info.get("module") == mod_file) or (
-            name in ref_consts or (len(short) >= 6 and re.search(rf"\b{re.escape(short)}\b", combined_code))
+            name in deps.ref_consts or (len(short) >= 6 and re.search(rf"\b{re.escape(short)}\b", combined_code))
         ):
             red_witness_hits.append({"declaration": name, **info})
 
@@ -4625,119 +4517,133 @@ def build_packet(
         if n in thm_names
     ]
 
-    involved_files = list(dict.fromkeys([f for f in [mod_file, *(d["file"] for d in opened)] if f]))
-    proj_chain_hits = [
-        {"file": f, "count": len(ctx.projection_chains[f]) if isinstance(ctx.projection_chains[f], list) else ctx.projection_chains[f]}
-        for f in involved_files
-        if f in ctx.projection_chains and ctx.projection_chains[f]
-    ]
+    involved_files = dict.fromkeys([mod_file, *(d["file"] for d in deps.opened)])
+    proj_chain_hits = []
+    for file in involved_files:
+        if file and (chains := ctx.projection_chains.get(file)):
+            count = len(chains) if isinstance(chains, list) else chains
+            proj_chain_hits.append({"file": file, "count": count})
 
-    tests = ctx.test_witnesses_for(primary_mod, [b["name"] for b in theorem_blocks])
-    direct_importers, transitive_reach = ctx.module_reach(primary_mod)
+    tests = ctx.test_witnesses_for(primary_mod, [b["name"] for b in theorems])
 
-    # Compute explicit risk flags.
-    review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
     risk_flags: list[dict] = []
+
+    def flag(severity: str, code: str, message: str) -> None:
+        risk_flags.append({"severity": severity, "code": code, "message": message})
+
     if review_status != "human_reviewed":
-        risk_flags.append({
-            "severity": "info",
-            "code": "no_human_review",
-            "message": f"0 human reviews recorded (current tier: `{review_status}`; agent review is not human review).",
-        })
+        flag("info", "no_human_review",
+             f"0 human reviews recorded (current tier: `{review_status}`; agent review is not human review).")
     for a in matched_assumptions:
         if a["status"] == "novel":
-            risk_flags.append({
-                "severity": "high",
-                "code": "novel_assumption",
-                "message": f"References `novel` assumption `{a['name']}` — must not back a cited headline (`policy/statements.md`).",
-            })
+            flag("high", "novel_assumption",
+                 f"References `novel` assumption `{a['name']}` — must not back a cited headline (`policy/statements.md`).")
         if a["status_pending"]:
-            risk_flags.append({
-                "severity": "high",
-                "code": "pending_assumption_status",
-                "message": f"Assumption `{a['name']}` is marked `status pending` in `assumptions.md`.",
-            })
+            flag("high", "pending_assumption_status",
+                 f"Assumption `{a['name']}` is marked `status pending` in `assumptions.md`.")
         if not a["locator_verified"]:
-            risk_flags.append({
-                "severity": "high",
-                "code": "unverified_assumption_locator",
-                "message": f"Assumption `{a['name']}` has `locator not verified` in `assumptions.md`.",
-            })
+            flag("high", "unverified_assumption_locator",
+                 f"Assumption `{a['name']}` has `locator not verified` in `assumptions.md`.")
     for hit in hardness_headline_hits:
-        risk_flags.append({
-            "severity": "high",
-            "code": "hardness_headline_baseline",
-            "message": f"`{hit['declaration']}` is in `hardness_assumptions_baseline.json`: {hit['reason']}",
-        })
+        flag("high", "hardness_headline_baseline",
+             f"`{hit['declaration']}` is in `hardness_assumptions_baseline.json`: {hit['reason']}")
     for hit in sec_premise_hits:
         sev = "high" if hit["match"] == "theorem" else "medium"
         prems = ", ".join(f"`{p}`" for p in hit.get("premises", []))
-        risk_flags.append({
-            "severity": sev,
-            "code": "security_premise_baseline",
-            "message": f"Security-premise advisory hit ({hit['match']}): `{hit['declaration']}` premises {prems or '(listed)'}.",
-        })
+        flag(sev, "security_premise_baseline",
+             f"Security-premise advisory hit ({hit['match']}): `{hit['declaration']}` premises {prems or '(listed)'}.")
     for hit in red_witness_hits:
         if hit.get("kind") == "gap":
-            risk_flags.append({
-                "severity": "high",
-                "code": "reduction_witness_gap",
-                "message": f"Uncertified reduction witness (`kind=gap`) in module: `{hit['declaration']}`.",
-            })
+            flag("high", "reduction_witness_gap",
+                 f"Uncertified reduction witness (`kind=gap`) in module: `{hit['declaration']}`.")
     for sc in source_claims:
         if sc["source_theorem"] is None:
-            risk_flags.append({
-                "severity": "medium",
-                "code": "unverified_source_theorem",
-                "message": f"`[{sc['bib_key']}]` source theorem name/number is `unverified`.",
-            })
+            flag("medium", "unverified_source_theorem",
+                 f"`[{sc['bib_key']}]` source theorem name/number is `unverified`.")
         if sc["locator"] is None:
-            risk_flags.append({
-                "severity": "medium",
-                "code": "unverified_locator",
-                "message": f"`[{sc['bib_key']}]` section/page locator is `unverified`.",
-            })
+            flag("medium", "unverified_locator",
+                 f"`[{sc['bib_key']}]` section/page locator is `unverified`.")
         if sc["frontier_preprint"]:
-            risk_flags.append({
-                "severity": "medium",
-                "code": "frontier_preprint",
-                "message": f"Cites recent/frontier work `[{sc['bib_key']}]` ({sc['year'] or 'recent'}) — check definitions and edge conditions carefully.",
-            })
+            flag("medium", "frontier_preprint",
+                 f"Cites recent/frontier work `[{sc['bib_key']}]` ({sc['year'] or 'recent'}) — "
+                 "check definitions and edge conditions carefully.")
         if "WARNING:" in sc["edition_note"]:
-            risk_flags.append({
-                "severity": "medium",
-                "code": "uninspected_source",
-                "message": f"`[{sc['bib_key']}]`: {sc['edition_note']}",
-            })
+            flag("medium", "uninspected_source",
+                 f"`[{sc['bib_key']}]`: {sc['edition_note']}")
     if proj_chain_hits and proj_chain_hits[0]["file"] == mod_file:
-        risk_flags.append({
-            "severity": "info",
-            "code": "projection_chains",
-            "message": f"Defining module has {proj_chain_hits[0]['count']} legacy positional projection chain(s) in `projection_chains_baseline.json`.",
-        })
+        flag("info", "projection_chains",
+             f"Defining module has {proj_chain_hits[0]['count']} legacy positional projection chain(s) "
+             "in `projection_chains_baseline.json`.")
     if not tests:
-        risk_flags.append({
-            "severity": "info",
-            "code": "no_direct_test_import",
-            "message": f"No file under `CslibFrontierTests/` directly imports `{primary_mod}` — consider checking non-vacuity on boundary instances.",
+        flag("info", "no_direct_test_import",
+             f"No file under `CslibFrontierTests/` directly imports `{primary_mod}` — "
+             "consider checking non-vacuity on boundary instances.")
+
+    return {
+        "risk_flags": risk_flags,
+        "assumptions": matched_assumptions,
+        "security_premises_baseline": sec_premise_hits,
+        "reduction_witnesses_baseline": red_witness_hits,
+        "hardness_headlines_baseline": hardness_headline_hits,
+        "projection_chains_baseline": proj_chain_hits,
+        "test_witnesses": tests,
+        "scope": entry["scope"],
+        "locators_verified": bool(entry.get("locators_verified", False)),
+    }
+
+
+def build_packet(
+    entry: dict,
+    ctx: AssuranceContext,
+    module_cache: dict[str, ParsedModule | None],
+    *,
+    depth: int = 2,
+    max_defs: int = 25,
+    compiled: bool = False,
+    registry_mode: str = "compiled",
+    staleness: Mapping | None = None,
+) -> dict:
+    """Assemble a complete structured audit packet for `entry`."""
+    deps = _packet_dependencies(
+        entry, ctx, module_cache, depth=depth, max_defs=max_defs, compiled=compiled
+    )
+    theorems = [_statement_block(s, primary=True) for s in deps.theorems]
+    direct_importers, transitive_reach = ctx.module_reach(deps.module)
+    review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+
+    # Source claims block.
+    source_claims: list[dict] = []
+    for ref in entry.get("sources", []):
+        bkey = ref["bib_key"]
+        bib = ctx.bib.get(bkey)
+        snote = ctx.sources.lookup(bkey, bib)
+        source_claims.append({
+            "bib_key": bkey,
+            "source_theorem": ref.get("source_theorem"),
+            "locator": ref.get("locator"),
+            "bib_file": bib.source_file if bib else None,
+            "bib_start_line": bib.start_line if bib else None,
+            "bib_end_line": bib.end_line if bib else None,
+            "bibtex": bib.raw if bib else None,
+            "year": bib.year if bib else None,
+            "links": bib.links() if bib else {},
+            "frontier_preprint": bib.is_frontier_preprint() if bib else False,
+            "edition_note": assess_edition_pinning(bib, snote),
+            "sources_md": {
+                "heading": snote.heading,
+                "file": "manual/sources.md",
+                "start_line": snote.start_line,
+                "end_line": snote.end_line,
+                "text": snote.text,
+            } if snote else None,
         })
 
-    human_count = 1 if review_status == "human_reviewed" else 0
-    meaning_rec = compute_entry_meaning_hash(
-        entry,
-        ctx,
-        module_cache,
-        root,
-        depth=None,
-        seed_decls=seed_decls if len(seed_decls) == len(entry["theorems"]) else None,
-        primary_mod=primary_mod,
-    )
     meaning_block: dict = {
-        "meaning_hash": meaning_rec["meaning_hash"],
-        "short_hash": meaning_rec["short_hash"],
-        "sig_hash": meaning_rec["sig_hash"],
-        "tracked_dep_count": len(meaning_rec["deps"]),
-        "untracked_deps": meaning_rec["untracked_deps"],
+        "meaning_hash": deps.meaning["meaning_hash"],
+        "short_hash": deps.meaning["short_hash"],
+        "sig_hash": deps.meaning["sig_hash"],
+        "tracked_dep_count": len(deps.meaning["deps"]),
+        "untracked_deps": deps.meaning["untracked_deps"],
     }
     if staleness is not None:
         meaning_block["staleness"] = dict(staleness)
@@ -4755,38 +4661,28 @@ def build_packet(
         "review": {
             "status": review_status,
             "source_review": entry.get("source_review", "recorded"),
-            "human_reviews": human_count,
+            "human_reviews": int(review_status == "human_reviewed"),
             "human_verified": review_status == "human_reviewed",
             "label": _human_review_banner(review_status, len(entry["theorems"])),
             "note": entry.get("review_note", ""),
         },
         "location": {
-            "module": primary_mod or None,
-            "module_file": mod_file or None,
-            "module_line": theorem_blocks[0]["start_line"] if theorem_blocks else None,
+            "module": deps.module or None,
+            "module_file": deps.module_file or None,
+            "module_line": theorems[0]["start_line"] if theorems else None,
             "registry_file": entry.get("registry_file"),
             "registry_line": entry.get("registry_line"),
             "direct_importers": direct_importers,
             "downstream_reach": transitive_reach,
         },
         "sources": source_claims,
-        "textbook_audits": textbook_matches,
-        "theorems": theorem_blocks,
-        "corollaries": corollary_blocks,
-        "opened_definitions": opened,
-        "omitted_definitions": omitted,
+        "textbook_audits": match_textbook_rows(entry, ctx.textbook_rows),
+        "theorems": theorems,
+        "corollaries": [_statement_block(s, primary=False) for s in deps.corollaries],
+        "opened_definitions": deps.opened,
+        "omitted_definitions": deps.omitted,
         "definition_depth": depth,
-        "assurance": {
-            "risk_flags": risk_flags,
-            "assumptions": matched_assumptions,
-            "security_premises_baseline": sec_premise_hits,
-            "reduction_witnesses_baseline": red_witness_hits,
-            "hardness_headlines_baseline": hardness_headline_hits,
-            "projection_chains_baseline": proj_chain_hits,
-            "test_witnesses": tests,
-            "scope": entry["scope"],
-            "locators_verified": bool(entry.get("locators_verified", False)),
-        },
+        "assurance": _packet_assurance(entry, ctx, deps, theorems, source_claims, review_status),
     }
 
 

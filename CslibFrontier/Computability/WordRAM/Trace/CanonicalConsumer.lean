@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerPins
 
 /-!
 # A canonical order and layout of circuit consumers
@@ -18,6 +19,14 @@ regions of the native pair sweep then use consecutive addresses from a base addr
 packed pair output follows them. Neither the order nor the layout depends on circuit
 evaluations or witnesses.
 
+We also give each vertex of the circuit's checker graph a local check. The vertices are numbered
+as `circuitOwner` and `consumerLayout` number them: the `n` inputs, the `c.size` gates and the `o`
+designated outputs, then one fan-out junction per consumer in `orderedConsumers`. Each vertex has
+three ports, and `circuitKind` chooses its truth-table check from `Kind`: an input copies its
+first port to its third, a gate tests its De Morgan operation with operands on the first two
+ports and the result on the third, a designated output equates its first two ports, and a
+junction equates all three.
+
 ## Main definitions
 
 * `gateConsumers`: the argument slots of one gate, in operand order.
@@ -25,6 +34,7 @@ evaluations or witnesses.
 * `consumerOrder`: the position of each consumer in `orderedConsumers`.
 * `consumerLayout`: consecutive source, table and raw pair regions from a base address.
 * `packedPairBase`: the packed pair output immediately after the raw pair region.
+* `circuitKind`: the local check at each vertex of the circuit's checker graph.
 
 ## Main results
 
@@ -57,27 +67,16 @@ private theorem gateConsumers_gate {g j : Fin c.size}
 
 /-- No consumer occurs twice in the canonical order. -/
 theorem nodup_orderedConsumers : (orderedConsumers c).Nodup := by
-  have hg : ((List.finRange c.size).flatMap (gateConsumers c)).Nodup := by
-    apply List.nodup_flatMap.mpr
-    refine ⟨?_, (List.nodup_finRange _).imp ?_⟩
-    · intro g _
-      exact List.nodup_ofFn_ofInjective (fun a b h => by
-        have hs := Sum.inl.inj h
-        cases hs
-        rfl)
-    · intro a b hab
-      apply List.disjoint_left.mpr
-      intro p ha hb
-      obtain ⟨x, rfl⟩ := List.mem_ofFn.mp ha
-      exact hab (gateConsumers_gate c hb)
-  apply List.nodup_append'.mpr
-  refine ⟨hg, List.nodup_ofFn_ofInjective Sum.inr_injective, ?_⟩
-  apply List.disjoint_left.mpr
-  intro p ha hb
-  obtain ⟨g, _, hg⟩ := List.mem_flatMap.mp ha
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
-  obtain ⟨j, hj⟩ := List.mem_ofFn.mp hb
-  cases hj
+  refine List.nodup_append'.mpr ⟨List.nodup_flatMap.mpr ⟨fun g _ =>
+    List.nodup_ofFn_ofInjective (fun _ _ h => eq_of_heq (Sigma.mk.inj (Sum.inl.inj h)).2),
+    (List.nodup_finRange _).imp fun {a b} hab => List.disjoint_left.mpr fun p ha hb => by
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp ha
+      exact hab (gateConsumers_gate c hb)⟩,
+    List.nodup_ofFn_ofInjective Sum.inr_injective, List.disjoint_left.mpr fun p ha hb => by
+      obtain ⟨_, _, hg⟩ := List.mem_flatMap.mp ha
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hg
+      obtain ⟨_, hj⟩ := List.mem_ofFn.mp hb
+      cases hj⟩
 
 /-- Every consumer occurs in the canonical order. -/
 theorem mem_orderedConsumers (e : CircuitConsumer c) : e ∈ orderedConsumers c := by
@@ -104,9 +103,42 @@ theorem length_orderedConsumers_le : (orderedConsumers c).length ≤ 2 * c.size 
   let table := base + 2 * count
   ⟨base, table, table + vertices, vertices, count⟩
 
+/-- The wire count of `consumerLayout` is the total number of inputs, gates, and outputs. -/
+@[simp]
+theorem consumerLayout_wireCount (base : ℕ) :
+    (consumerLayout c base).wireCount = n + c.size + o := rfl
+
 /-- The packed pair output immediately follows the raw pair tape. -/
 @[expose] def packedPairBase (base : ℕ) : ℕ :=
   let L := consumerLayout c base
   L.pairBase + 4 * L.count
+
+/-- One check for each input, gate, output and ordered consumer junction. -/
+abbrev checkerVertexCount : ℕ := n + c.size + o + (orderedConsumers c).length
+
+/-- The local check at each vertex of the circuit's checker graph. Vertices are numbered as in
+`consumerLayout`: the inputs, gates and designated outputs, then one fan-out junction per
+consumer in `orderedConsumers`. -/
+@[expose] def circuitKind (i : Fin (checkerVertexCount c)) :
+    Jobs.CheckerPins.Kind :=
+  if hi : i.val < n then .copyOutput
+  else if hg : i.val < n + c.size then
+    .gate (c.program.lines ⟨i.val - n, by omega⟩).op
+  else if i.val < n + c.size + o then .copyBoundary else .junction
+
+open scoped Nat
+
+/-- Words needed for the checker vertices at capacity `width / 24`. Below width 24
+the capacity is zero, so the formal quotient is zero and does not describe a packing. -/
+@[expose] def checkerWordCount (width : ℕ) : ℕ :=
+  checkerVertexCount c ⌈/⌉ (width / 24)
+
+/-- The packed checker region has linear bit volume, including the final partial word. -/
+theorem checkerWordCount_volume (width : ℕ) (h : 24 ≤ width) :
+    checkerWordCount c width * width ≤ 47 * (n + 3 * c.size + 2 * o + width) := by
+  have := length_orderedConsumers_le c
+  exact (Jobs.packed_allocation_le (checkerVertexCount c) width h).trans (by
+    unfold checkerVertexCount
+    omega)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

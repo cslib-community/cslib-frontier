@@ -30,7 +30,7 @@ lemmas reused by the `sendChal2` soundness step in `HComMulCorrupt1Chal2`.
   intertwining, consuming no `c1Budget`).
 * `Cslib.Crypto.Protocols.UC.c1_step_respondChal1`: `C1Step` for `respondChal1` (proved via exact
   kernel intertwining, consuming no `c1Budget`).
-* `Cslib.Crypto.Protocols.UC.c1_openCheckPair_splitHCom`, `c1_eff_chal_match`,
+* `Cslib.Crypto.Protocols.UC.c1_eff_chal_match`,
   `c1_eff_set_chal_eq`, `c1_chal_expose_undeliv`, `c1_chal_expose_deliv`,
   `c1_simEval_sampleOrDeriveA_undeliv`, `c1_simEval_sampleOrDeriveA_deliv`,
   `c1_inv_setOpenedPairLoop`: shared challenge-opening, simulator-evaluation, and coin-exposure
@@ -44,18 +44,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.BitString Cslib.Probability
 
 /-! ### Small congruence and invariant helpers -/
-
-private theorem c1_linPair_allCommitted {b : HComState} {s1 s2 : ℕ} (e : Bool)
-    (h1 : (b.bits s1).isSome = true) (h2 : (b.bits s2).isSome = true) :
-    b.allCommitted (s1 :: (if e then [s2] else [])) = true := by
-  rw [allCommitted_eq_true_iff]
-  intro id hid
-  cases e <;> simp only [↓reduceIte, Bool.false_eq_true, List.mem_cons,
-    List.not_mem_nil, or_false] at hid
-  · exact hid ▸ h1
-  · rcases hid with rfl | rfl
-    · exact h1
-    · exact h2
 
 private theorem c1_ot_not_delivered_of_otData_none {c κ m k : ℕ} {C : Finset (Fin 2)}
     {sS : HComMulSimState} {sF : HComMulState} (hInv : C1Inv c κ C (sS, sF))
@@ -279,19 +267,16 @@ theorem c1_step_initR {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         · exact (hInv.sess m).frame
             { req := Function.update_of_ne hmm _ _, rBit := Function.update_of_ne hmm _ _ }
             rfl (hdelEq m) (commit_optExt _ 0 _ _ 0) (commit_optExt _ 0 _ _ 1) (OptExt.refl _)
-  · refine c1Step_noop (r := .inr (.inl .ack)) hInv ?_ fun ω => ?_
-    · erw [closeEval_sim_outer cap κ C _ sS sF (prog := hComMulSimNetP0 (cap κ) κ C _ sS) rfl]
-      simp only [hComMulSimNetP0, h0, hg, Bool.false_eq_true, ↓reduceIte]
-      exact simEval_pure simOutTag _ _
-    · erw [closeEval_real_outer]
-      have hgf : (decide (mId < cap κ) && ((sF.mulSlots mId).req 0).isSome &&
-          (sS.hyb.p0.rBit mId).isNone && !sS.hyb.p0.aborted mId) = false := by
-        by_contra ht
-        simp only [Bool.not_eq_false, Bool.and_eq_true] at ht hg
-        exact hg ⟨⟨ht.1.1.1, ht.1.2⟩, ht.2⟩
-      simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
-        Option.isNone_map, hgf, Bool.false_eq_true]
-      exact realOuterEval_pure _ _ _
+  · exact budgetedKernelStep_outer_noop_pure hInv .ack rfl
+      (by simp only [hComMulSimNetP0, h0, hg, Bool.false_eq_true, ↓reduceIte])
+      fun _ => by
+        have hgf : (decide (mId < cap κ) && ((sF.mulSlots mId).req 0).isSome &&
+            (sS.hyb.p0.rBit mId).isNone && !sS.hyb.p0.aborted mId) = false := by
+          by_contra ht
+          simp only [Bool.not_eq_false, Bool.and_eq_true] at ht hg
+          exact hg ⟨⟨ht.1.1.1, ht.1.2⟩, ht.2⟩
+        simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
+          Option.isNone_map, hgf, Bool.false_eq_true]
 
 /-! ### Action 2: `startOT0` -/
 
@@ -430,14 +415,14 @@ theorem c1_step_startOT0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
       simpa [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] using hg
     cases hrb : sS.hyb.p0.rBit mId with
     | none =>
-      refine c1Step_noop (r := .inr (.inl .ack)) hInv ?_ fun ω => ?_
-      · erw [closeEval_sim_outer cap κ C _ sS sF (prog := hComMulSimNetP0 (cap κ) κ C _ sS) rfl]
-        simp only [hComMulSimNetP0, h0, hg, hrb, ↓reduceIte]
-        cases sS.hyb.p0.req mId <;> exact simEval_pure simOutTag _ _
-      · erw [closeEval_real_outer]
-        simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
-          Option.isNone_map, hg, hrb, Option.map_none]
-        cases (sF.mulSlots mId).req 0 <;> exact realOuterEval_pure _ _ _
+      exact budgetedKernelStep_outer_noop_pure hInv .ack rfl
+        (by
+          simp only [hComMulSimNetP0, h0, hg, hrb, ↓reduceIte]
+          cases sS.hyb.p0.req mId <;> rfl)
+        fun _ => by
+          simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
+            Option.isNone_map, hg, hrb, Option.map_none]
+          cases (sF.mulSlots mId).req 0 <;> rfl
     | some _ =>
       have hs : C1SessInv (cap κ) κ sS sF mId := hInv.sess mId
       rcases Option.isSome_iff_exists.mp (hs.rBitImp (by simp [hrb])).2.1 with ⟨sp, hreqS⟩
@@ -561,14 +546,11 @@ theorem c1_step_startOT0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
       erw [hsim, PMF.mem_support_pure_iff] at hy
       subst hy
       exact ⟨c1_startOT0_inv h0 hInv hm hj hreqS (by simp [hrb]) hodN, le_rfl⟩
-  · refine c1Step_noop (r := .inr (.inl .ack)) hInv ?_ fun ω => ?_
-    · erw [closeEval_sim_outer cap κ C _ sS sF (prog := hComMulSimNetP0 (cap κ) κ C _ sS) rfl]
-      simp only [hComMulSimNetP0, h0, hg, Bool.false_eq_true, ↓reduceIte]
-      exact simEval_pure simOutTag _ _
-    · erw [closeEval_real_outer]
-      simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
-        Option.isNone_map, hg, Bool.false_eq_true]
-      exact realOuterEval_pure _ _ _
+  · exact budgetedKernelStep_outer_noop_pure hInv .ack rfl
+      (by simp only [hComMulSimNetP0, h0, hg, Bool.false_eq_true, ↓reduceIte])
+      fun _ => by
+        simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
+          Option.isNone_map, hg, Bool.false_eq_true]
 
 /-! ### Shared Sub-check 1 / Sub-check 2 helpers -/
 
@@ -607,77 +589,6 @@ private theorem c1_chal_as_der_eq {c κ mId j : ℕ} (p2 : Bool)
       simp [c1EffMU, hm, hj, hnl, hcdN, hdelS]
     rw [hU0, hU]
     exact c1_chal_derA_bit _ _ _ _ _ _
-
-/-- Commute `openCheckPairPure` past `splitHCom` for `respondChal1` and `sendChal2`. -/
-theorem c1_openCheckPair_splitHCom {c κ mId j : ℕ} {C : Finset (Fin 2)}
-    (h0 : (0 : Fin 2) ∉ C) (hj : j < mulCheckReps κ)
-    (hS hF : HComAndState) (ef : MulEff)
-    (idx : ℕ → ℕ) (hidx : ∀ t < mulCheckReps κ, idx t < 2 * mulCheckReps κ)
-    (linY linA : ℕ → Bool → List ℕ) (es ys as : List Bool)
-    (hRS : ((hS.hcom.bank 0).bits (slotR c κ mId)).isSome = true)
-    (hmRS : ∀ t < 2 * mulCheckReps κ,
-      ((hS.hcom.bank 0).bits (slotMaskR c κ mId j t)).isSome = true)
-    (hmUS : ∀ t < mulOTLen κ,
-      ((hS.hcom.bank 0).bits (slotMaskU c κ mId j t)).isSome = true)
-    (hY : ∀ t e, linY t e = slotMaskR c κ mId j (idx t) :: (if e then [slotR c κ mId] else []))
-    (hA : ∀ t e, linA t e =
-      slotMaskU c κ mId j (idx t + 1) :: (if e then [slotMaskU c κ mId j 0] else []))
-    (hys : ∀ t < mulCheckReps κ,
-      ys.getD t false = (ef.mR mId j (idx t) ^^ (es.getD t false && ef.r mId)))
-    (has : ∀ t < mulCheckReps κ,
-      as.getD t false = (ef.mU mId j (idx t + 1) ^^ (es.getD t false && ef.mU mId j 0))) :
-    openCheckPairPure linY linA es (mulCheckReps κ)
-        (splitHCom c (c + c * mulSlotStride κ) C hS hF (ef.aux c κ)) =
-      splitHCom c (c + c * mulSlotStride κ) C
-        (setOpenedPairLoop linY linA es ys as (mulCheckReps κ) hS) hF (ef.aux c κ) := by
-  have hidxU : ∀ t < mulCheckReps κ, idx t + 1 < mulOTLen κ := fun t ht => by
-    have := hidx t ht
-    dsimp [mulOTLen]
-    omega
-  rw [openCheckPairPure_eq_setOpenedPairLoop (ys := ys) (as := as)
-    (fun t ht => by
-      rw [hY]
-      exact c1_linPair_allCommitted (es.getD t false)
-        (by
-          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskR _ _ _ _ _) (hmRS _ (hidx t ht))]
-          rfl)
-        (by
-          rw [splitHCom_bits_aux_some h0 (c_le_slotR _ _ _) hRS]
-          rfl))
-    (fun t ht => by
-      rw [hA]
-      exact c1_linPair_allCommitted (es.getD t false)
-        (by
-          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS _ (hidxU t ht))]
-          rfl)
-        (by
-          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _)
-            (hmUS 0 (by simp [mulOTLen]))]
-          rfl))
-    (fun t ht => by
-      have hxor : ∀ bits, xorBits bits (linY t (es.getD t false)) =
-          ((bits (slotMaskR c κ mId j (idx t))).getD false ^^
-            (es.getD t false && (bits (slotR c κ mId)).getD false)) := fun bits => by
-        rw [hY]
-        cases es.getD t false <;> simp [xorBits_cons, xorBits_nil]
-      rw [hxor, splitHCom_bits_aux_some h0 (c_le_slotMaskR _ _ _ _ _) (hmRS _ (hidx t ht)),
-        splitHCom_bits_aux_some h0 (c_le_slotR _ _ _) hRS, Option.getD_some, Option.getD_some,
-        hys t ht]
-      simp only [MulEff.aux, decodeAuxBit0_slotMaskR _ _ _ hj (hidx t ht), decodeAuxBit0_slotR])
-    (fun t ht => by
-      have hxor : ∀ bits, xorBits bits (linA t (es.getD t false)) =
-          ((bits (slotMaskU c κ mId j (idx t + 1))).getD false ^^
-            (es.getD t false && (bits (slotMaskU c κ mId j 0)).getD false)) := fun bits => by
-        rw [hA]
-        cases es.getD t false <;> simp [xorBits_cons, xorBits_nil]
-      rw [hxor, splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS _ (hidxU t ht)),
-        splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS 0 (by simp [mulOTLen])),
-        Option.getD_some, Option.getD_some, has t ht]
-      simp only [MulEff.aux, decodeAuxBit0_slotMaskU _ _ _ hj (hidxU t ht),
-        decodeAuxBit0_slotMaskU _ _ _ hj (show 0 < mulOTLen κ by simp [mulOTLen])])]
-  exact splitHCom_setOpenedPairLoop_aux hF _ _ _ _ _ _ _ _
-    (fun t _ => by simp [hY, List.all_cons, Nat.not_lt.mpr (c_le_slotMaskR _ _ _ _ _)])
-    (fun t _ => by simp [hA, List.all_cons, Nat.not_lt.mpr (c_le_slotMaskU _ _ _ _ _)])
 
 /-- Caching consistent `(es, ys, as)` into `chal1Data`/`chal2Data` leaves `c1Eff` unchanged. -/
 theorem c1_eff_chal_match {c κ mId j : ℕ} (p2 : Bool)
@@ -1213,13 +1124,10 @@ theorem c1_step_respondChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
       cases hd
       intro t ht
       simp only [derA, List.getD_ofFn_eq_dite, K, ht, ↓reduceDIte]
-  · refine c1Step_noop (r := .inr (.inl .ack)) hInv ?_ fun ω => ?_
-    · erw [closeEval_sim_outer cap κ C _ sS sF (prog := hComMulSimNetP0 (cap κ) κ C _ sS) rfl]
-      simp only [hComMulSimNetP0, h0, hg, Bool.false_eq_true, ↓reduceIte, K]
-      exact simEval_pure simOutTag _ _
-    · erw [closeEval_real_outer]
-      simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
-        Option.isSome_map, hg, Bool.false_eq_true, K]
-      exact realOuterEval_pure _ _ _
+  · exact budgetedKernelStep_outer_noop_pure hInv .ack rfl
+      (by simp only [hComMulSimNetP0, h0, hg, Bool.false_eq_true, ↓reduceIte, K])
+      fun _ => by
+        simp only [hComMulNetHandle, hComMulNetP0, mkRealState, h0, ↓reduceIte, mkP0,
+          Option.isSome_map, hg, Bool.false_eq_true, K]
 
 end Cslib.Crypto.Protocols.UC
