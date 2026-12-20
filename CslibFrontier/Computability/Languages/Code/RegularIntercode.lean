@@ -199,8 +199,8 @@ private theorem forall₂_replicate_right_iff {β : Type*} {R : α → β → Pr
 
 private theorem map_zipWith_of_map_fst_eq {a b : List (α × Bool)}
     (h : a.map Prod.fst = b.map Prod.fst) :
-    (List.zipWith (fun x y => (x.1, x.2, y.2)) a b).map (fun z => (z.1, z.2.1)) = a ∧
-      (List.zipWith (fun x y => (x.1, x.2, y.2)) a b).map (fun z => (z.1, z.2.2)) = b := by
+    (List.zipWith (fun x y => (x.1, x.2, y.2)) a b).map (Prod.map id Prod.fst) = a ∧
+      (List.zipWith (fun x y => (x.1, x.2, y.2)) a b).map (Prod.map id Prod.snd) = b := by
   induction a generalizing b with
   | nil => cases b <;> simp_all
   | cons x a ih =>
@@ -222,10 +222,10 @@ in `M.accepts`. It accepts some word iff `M.accepts` is not an intercode of inde
 @[expose] def intercodeDFA (n : ℕ) :
     DFA (α × Bool × Bool) (Option (σ × Fin (n + 1 + 1)) × Option (σ × Fin (n + 2 + 1))) :=
   ((segmentDFA M (n + 1) (List.replicate (n + 1) fun p => decide (p ∈ M.accept))).comap
-      fun x => (x.1, x.2.1)).inter
+      (Prod.map id Prod.fst)).inter
     ((segmentDFA M (n + 2) ((fun _ => true) ::
         (List.replicate n (fun p => decide (p ∈ M.accept)) ++ [fun _ => true]))).comap
-      fun x => (x.1, x.2.2))
+      (Prod.map id Prod.snd))
 
 /-- `M.accepts` is an intercode of index `n` iff `M` rejects the empty word and
 `intercodeDFA M n` accepts no word. -/
@@ -251,7 +251,8 @@ theorem isIntercode_accepts_iff (n : ℕ) :
       (hs _ List.mem_cons_self) (hs _ (by rw [hrest']; simp)) ?_
     have h₁ := congrArg (List.map Prod.fst) hus
     have h₂ := congrArg (List.map Prod.fst) hvs
-    simp only [List.map_map, Function.comp_def, map_fst_flatten_markFirst] at h₁ h₂
+    simp only [List.map_map, Function.comp_def, Prod.map_fst, id_eq, map_fst_flatten_markFirst]
+      at h₁ h₂
     rw [← h₁, h₂]
     conv_lhs => rw [hrest']
     simp
