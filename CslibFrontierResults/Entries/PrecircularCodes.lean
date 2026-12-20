@@ -38,7 +38,15 @@ register_result "precircular-codes-hierarchy" where
     Cslib.Language.isCircularCode_circularCodeExample,
     Cslib.Language.not_isOmegaCode_circularCodeExample
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19675 (commit \
+    43a1fb5283) and codex-source-19675-r2 (commit 6b7ca6f5e2) against \
+    JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, §§6–7, printed pp. 557–560, \
+    with Fig. 7.1 and witnesses K₀–K₅, from the rendered Springer-layout pages), confirming the \
+    `ts = v₀` correction against Devolder–Timmerman (1992), p. 372; \
+    https://github.com/cslib-community/cslib-frontier/pull/19675#pullrequestreview-6432219352, \
+    https://github.com/cslib-community/cslib-frontier/pull/19675#pullrequestreview-6432500506; \
+    agent review, not human review."
   scope := "Defines precircular codes (`IsPrecircularCode K`: for codewords `u₀, …, \
     u_{n-1}` with `n ≥ 1`, `v₀, …, v_{m-1}` and a cut `v₀ = t s`, `u₀ ⋯ u_{n-1} = \
     s v₁ ⋯ v_{m-1} t` implies that `[u₀, …, u_{n-1}]` is a rotation of `[v₀, …, \
