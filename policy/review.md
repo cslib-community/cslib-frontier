@@ -563,7 +563,7 @@ Dequeueing merges nothing, so the author may do it; the new head is queued again
 non-author, once the `check_restack.py` check below passes or the delta is reviewed.
 
 When the only conflicts with `main` are in the aggregates, `references.bib`, `manual/sources.md`,
-`manual/programs-crypto-and-probability/assumptions.md` or
+`manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md` or
 `scripts/reduction_witnesses_baseline.json`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
 without running the PR's code. It verifies the current head by exact approved-commit identity or
@@ -579,7 +579,7 @@ passes and CI passes at the new head. The script replays the approved change ont
 the new head is based on, which is what the merge queue would have built from the approved head,
 and passes only when the new head's tree is exactly that replay. The one exception is the
 `mk_all` import aggregates, which must instead be exactly what `lake exe mk_all` writes for the new
-head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay merges `references.bib`, `manual/sources.md`,
+head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay merges `references.bib`, `manual/sources.md`, `manual/sources/*.md`,
 `manual/programs-crypto-and-probability/assumptions.md` and
 `scripts/reduction_witnesses_baseline.json` entry by entry, as
 `scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
@@ -595,7 +595,7 @@ the lower head and that `main`, and names it in the result. Anyone, including
 the author, may post the script's result line, which names both heads and the exact command. The
 non-author who queues the new head runs that command again rather than relying on the posted line.
 A restack whose only differences from the approved head are entry-wise merges of `references.bib`,
-`manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or
+`manual/sources.md`, `manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md` or
 `scripts/reduction_witnesses_baseline.json` keeps its approval whenever the script reports it
 identical (its docstring names the files it merges by entry): nobody reviews it again.
 When the script reports differences, review the paths and diffs it prints as a delta, under the

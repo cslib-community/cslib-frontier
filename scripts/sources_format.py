@@ -25,7 +25,8 @@ continuation lines.
     python3 scripts/sources_format.py --write [FILE]      # rewrite FILE in the format
     python3 scripts/sources_format.py --compare OLD NEW   # same blocks and words?
 
-FILE defaults to `manual/sources.md`. `scripts/resolve_sources_conflict.py`, the file's merge
+With no FILE argument, `--check` and `--write` operate across `manual/sources.md` and any flat
+`manual/sources/*.md` shards. `scripts/resolve_sources_conflict.py`, their merge
 driver, uses `canonical` to merge versions written before and after the conversion.
 """
 

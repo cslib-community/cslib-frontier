@@ -7,7 +7,7 @@ Usage: python3 scripts/restack_mechanical.py PR --approved-head SHA [--approved-
 GitHub ignores the local `leanagg`, `bibkeys`, `sourcesmd`, `assumptionsmd` and `witnessesjson`
 merge drivers (`.gitattributes`), so the merge queue ejects a PR when `main` adds lines next to
 the PR's in the `mk_all` aggregate (`CslibFrontier.lean`), in
-`references.bib`, in `manual/sources.md`, in
+`references.bib`, in `manual/sources.md` or `manual/sources/*.md`, in
 `manual/programs-crypto-and-probability/assumptions.md`, or in
 `scripts/reduction_witnesses_baseline.json`. This script makes that restack one command. It runs
 no code from the PR: only Git, this script and `origin/main`'s scripts. After fetching
@@ -19,7 +19,7 @@ no code from the PR: only Git, this script and `origin/main`'s scripts. After fe
    any other change;
 2. lists the paths on which the head conflicts with `origin/main` under a plain text merge, as on
    GitHub, and refuses unless every one is an aggregate, `references.bib`, `manual/sources.md`,
-   `manual/programs-crypto-and-probability/assumptions.md` or
+   `manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md` or
    `scripts/reduction_witnesses_baseline.json` (`--allow-clean` also restacks a PR with no
    conflict, for a lower PR that landed or a fix on `main` it needs);
 3. merges `origin/main` into the head with `git merge-tree` from the temporary checkout, using
@@ -80,6 +80,8 @@ GENERATED = frozenset((*cr.AGGREGATES, BIB, SOURCES, ASSUMPTIONS, WITNESSES))
 
 def _is_generated(path: str) -> bool:
     return path in GENERATED or sf.is_sources_path(path)
+
+
 PR_FIELDS = ("number", "state", "baseRefName", "headRefName", "headRefOid", "isCrossRepository",
              "headRepositoryOwner", "headRepository", "maintainerCanModify")
 
@@ -195,13 +197,14 @@ def write_aggregates(root: Path, tree: str, sides: tuple[str, str, str]) -> str:
     return git_input(root, b"".join(rows), "mktree", "-z")
 
 
-def merge(root: Path, head: str, main: str, scripts: Path, branch: str,
-          conflicts: set[str] = frozenset()) -> str:
+def merge(root: Path, head: str, main: str, scripts: Path, branch: str) -> str:
     """Merge `main` into `head`, write the aggregates and commit; returns the merge commit."""
     tree = driver_merge(root, head, main, scripts)
     tree = write_aggregates(root, tree, (cr.merge_base(root, main, head), main, head))
-    src_conflicts = sorted(p for p in conflicts if sf.is_sources_path(p) and p != SOURCES)
-    for path in (*cr.AGGREGATES, BIB, SOURCES, *src_conflicts, ASSUMPTIONS, WITNESSES):
+    src_shards = sorted(
+        p for p in cr.tree_entries(root, tree) if sf.is_sources_path(p) and p != SOURCES
+    )
+    for path in (*cr.AGGREGATES, BIB, SOURCES, *src_shards, ASSUMPTIONS, WITNESSES):
         content = cr.blob(root, tree, path) or b""
         if any(cr.CONFLICT_MARKER.match(line) for line in content.splitlines()):
             raise Refused(f"{path} still has conflict markers")
@@ -294,7 +297,7 @@ def restack(args: argparse.Namespace, root: Path, tmp: Path) -> int:
         return 0
     log(f"PR #{number} ({branch}, head {head[:12]}) conflicts with origin/main {main[:12]} in: "
         + (", ".join(sorted(conflicts)) or "nothing"))
-    new = merge(main_checkout, head, main, main_checkout / "scripts", branch, conflicts)
+    new = merge(main_checkout, head, main, main_checkout / "scripts", branch)
     log(f"merged: new head {new}")
     if run_check(main_checkout, approved, new, args.approved_base) != 0:
         raise Refused("check_restack.py did not pass, so nothing is pushed; review its output")

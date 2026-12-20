@@ -16,10 +16,27 @@ from check_operator_manual import EXCLUDED, check, prose
 import sources_format
 
 
+def _is_rejected_sources_symlink(path, root):
+    rel = path.relative_to(root).as_posix()
+    if rel != 'sources.md' and not rel.startswith('sources/'):
+        return False
+    if path.is_symlink():
+        return True
+    cur = path.parent
+    while cur != root and cur.is_relative_to(root):
+        if cur.is_symlink():
+            return True
+        cur = cur.parent
+    return False
+
+
 def check_citations(root):
     excluded = EXCLUDED | {'_generated'}
-    documents = sorted(path for path in root.rglob('*.md')
-                       if not excluded.intersection(path.relative_to(root).parts))
+    documents = sorted(
+        path for path in root.rglob('*.md')
+        if not excluded.intersection(path.relative_to(root).parts)
+        and not _is_rejected_sources_symlink(path, root)
+    )
     src_files, errors = sources_format.discover_sources_files(root=root.parent, manual_dir=root)
     anchor_files = {}
     for src in src_files:
@@ -59,7 +76,9 @@ def main():
     result = check(manual.parent, manual)
     citations = check_citations(manual)
     result['canonical_sources'] = citations['canonical_sources']
-    result['errors'].extend(citations['errors'])
+    for err in citations['errors']:
+        if err not in result['errors']:
+            result['errors'].append(err)
     result['status'] = 'fail' if result['errors'] else 'pass'
     print(json.dumps(result, indent=2))
     return bool(result['errors'])

@@ -251,6 +251,14 @@ class CitationTests(unittest.TestCase):
                 self.assertTrue(
                     any('Missing bibliography file' in e for e in citations.check_citations(empty_root)['errors'])
                 )
+            # Dangling symlinks under sources/ are reported cleanly without raising FileNotFoundError.
+            (root / 'chapter.md').write_text(
+                '[example][example] and [sharded][sharded]\n\n'
+                '[example]: sources.md#example\n[sharded]: sources/crypto.md#sharded\n'
+            )
+            (root / 'sources' / 'dangling.md').symlink_to(root / 'missing-target.md')
+            sym_errors = citations.check_citations(root)['errors']
+            self.assertTrue(any('must not be a symlink' in e for e in sym_errors), sym_errors)
 
 
 if __name__ == '__main__':

@@ -390,8 +390,23 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     repo = repo.resolve()
     manual = (manual or repo / "manual").resolve()
     errors: list[str] = []
+
+    def is_rejected_sources_symlink(path: Path) -> bool:
+        rel = path.relative_to(manual).as_posix()
+        if rel != "sources.md" and not rel.startswith("sources/"):
+            return False
+        if path.is_symlink():
+            return True
+        cur = path.parent
+        while cur != manual and within(cur, manual):
+            if cur.is_symlink():
+                return True
+            cur = cur.parent
+        return False
+
     edges = {p: set() for p in sorted(manual.rglob("*.md"))
-             if not EXCLUDED.intersection(p.relative_to(manual).parts)}
+             if not EXCLUDED.intersection(p.relative_to(manual).parts)
+             and not is_rejected_sources_symlink(p)}
     heading_ids = cache(lambda path: anchors(path.read_text()))
     encountered = exempt = missing = missing_exempt = 0
     allowed_stale: set[tuple[str, int]] = set()
@@ -416,17 +431,18 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     for doc in edges:
         doc_frozen = is_frozen(doc)
         doc_rel = doc.relative_to(manual).as_posix()
+        doc_text = doc.read_text()
         try:
-            for key, value in check_markup(doc.read_text()).items():
+            for key, value in check_markup(doc_text).items():
                 visual_counts[key] += value
         except ValueError as error:
-            errors.append(f'{doc.relative_to(manual)}: {error}')
-        errors.extend(f"{doc.relative_to(manual)}: Line {number}: {LIST_AFTER_PARAGRAPH}"
-                      for number in lists_after_paragraphs(doc.read_text()))
+            errors.append(f'{doc_rel}: {error}')
+        errors.extend(f"{doc_rel}: Line {number}: {LIST_AFTER_PARAGRAPH}"
+                      for number in lists_after_paragraphs(doc_text))
         if is_sources_doc(doc):
             errors.extend(f"{doc_rel}: Line {number}: {SOURCES_LINE_FORMAT}"
-                          for number in sources_format.unformatted(doc.read_text()))
-            for anchor in re.findall(r'^<a id="([a-z0-9-]+)"></a>\s*$', doc.read_text(), re.M):
+                          for number in sources_format.unformatted(doc_text))
+            for anchor in re.findall(r'^<a id="([a-z0-9-]+)"></a>\s*$', doc_text, re.M):
                 prev_doc = seen_source_anchors.get(anchor)
                 if prev_doc is not None and prev_doc != doc_rel:
                     errors.append(
@@ -436,9 +452,9 @@ def check(repo: Path, manual: Path | None = None) -> dict:
                     seen_source_anchors[anchor] = doc_rel
             if doc != manual / "sources.md" and (manual / "sources.md") in edges:
                 edges[manual / "sources.md"].add(doc)
-        urls, undefined = links(doc.read_text())
-        errors.extend(f"{doc.relative_to(manual)}: undefined reference [{key}]" for key in undefined)
-        for number, label, url in labelled_links(doc.read_text()):
+        urls, undefined = links(doc_text)
+        errors.extend(f"{doc_rel}: undefined reference [{key}]" for key in undefined)
+        for number, label, url in labelled_links(doc_text):
             parsed = urlsplit(html.unescape(url))
             locator = CITATION_LOCATOR.search(label)
             if parsed.scheme or parsed.netloc or not parsed.fragment or not locator:
@@ -510,7 +526,8 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     # Manuals without the builder (test fixtures) skip the chapter-list check; the builder's
     # check also requires AGENT_OPERATORS.md, which is reported above when absent.
     book_checked = ((manual / "data/build_manual.py").is_file()
-                    and manual / "AGENT_OPERATORS.md" in edges)
+                    and manual / "AGENT_OPERATORS.md" in edges
+                    and not src_discover_errors)
     if book_checked:
         errors.extend(book_input_errors(repo, manual))
     pending, reachable = [start], set()

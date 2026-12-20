@@ -389,11 +389,11 @@ def assess_edition_pinning(bib: BibEntry | None, note: SourceNote | None) -> str
         lower = note.text.lower()
         sha = re.search(r"sha-256\s+`?([0-9a-f]{16,64})`?", note.text, re.I)
         if sha:
-            parts.append(f"PDF/source SHA-256 recorded in `manual/sources.md` (`{sha.group(1)[:16]}…`)")
+            parts.append(f"PDF/source SHA-256 recorded in `{note.source_file}` (`{sha.group(1)[:16]}…`)")
         elif "checked firsthand" in lower or "checked against" in lower or "read in " in lower:
-            parts.append("prior text inspection recorded in `manual/sources.md`")
+            parts.append(f"prior text inspection recorded in `{note.source_file}`")
         elif "not inspected" in lower or "bibliographic metadata only" in lower:
-            parts.append("WARNING: `manual/sources.md` notes full text was not previously inspected")
+            parts.append(f"WARNING: `{note.source_file}` notes full text was not previously inspected")
     else:
         parts.append("no `manual/sources.md` provenance entry matched")
     return "; ".join(parts) if parts else "standard bibliographic citation"

@@ -51,13 +51,15 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def parse_bibliography(text):
-    """Read canonical keys, headings and full bodies from sources.md text."""
+def parse_bibliography(text, rel='sources.md', *, allow_empty=False):
+    """Read canonical keys, headings and full bodies from a sources Markdown file."""
     markers = list(re.finditer(r'^<a id="([a-z0-9-]+)"></a>\s*\n## ([^\n]+)\n', text, re.M))
-    if not markers:
-        raise ValueError('No bibliography entries in sources.md')
     if len(markers) != len(re.findall(r'<a\s+id=', text)):
-        raise ValueError('Malformed bibliography anchor or heading in sources.md')
+        raise ValueError(f'Malformed bibliography anchor or heading in {rel}')
+    if not markers:
+        if allow_empty:
+            return {}
+        raise ValueError(f'No bibliography entries in {rel}')
     entries = {}
     for index, marker in enumerate(markers):
         key, heading = marker.groups()
@@ -114,16 +116,34 @@ def bibliography_sha256(root):
     return h.hexdigest()
 
 
-def bibliography_entries_with_source(root):
-    """Map each bibliography key to `(manual_rel_path, body)` across `sources.md` and `sources/*.md`."""
+def bibliography_bundle(root):
+    """Read `sources.md` and sorted `sources/*.md` once; return `(entries_with_source, sha256)`."""
+    files = sources_files(root)
     merged = {}
-    for src in sources_files(root):
+    digests = []
+    for src in files:
         rel = src.relative_to(root).as_posix()
-        for key, body in parse_bibliography(src.read_text()).items():
+        raw = src.read_bytes()
+        digests.append((rel, hashlib.sha256(raw).hexdigest()))
+        for key, body in parse_bibliography(raw.decode(), rel=rel, allow_empty=True).items():
             if key in merged:
                 raise ValueError(f'Duplicate bibliography key across shards: {key}')
             merged[key] = (rel, body)
-    return merged
+    if not merged:
+        raise ValueError('No bibliography entries in sources.md / sources/*.md')
+    if len(files) == 1 and files[0] == root / 'sources.md':
+        bib_hash = digests[0][1]
+    else:
+        h = hashlib.sha256()
+        for rel, digest in digests:
+            h.update(f'{rel}\0{digest}\n'.encode())
+        bib_hash = h.hexdigest()
+    return merged, bib_hash
+
+
+def bibliography_entries_with_source(root):
+    """Map each bibliography key to `(manual_rel_path, body)` across `sources.md` and `sources/*.md`."""
+    return bibliography_bundle(root)[0]
 
 
 def bibliography_entries(path):
@@ -164,9 +184,9 @@ def validate_manifest(root, output, files, check_pdf=True, agent=False):
         if manifest['chapter_inputs'][path] != sha(root / path):
             raise ValueError(f'Stale chapter hash: {path}')
     if manifest['bibliography_sha256'] != (None if agent else bibliography_sha256(root)):
-        raise ValueError('Stale bibliography hash: sources.md')
+        raise ValueError('Stale bibliography hash: sources.md / sources/*.md')
     if manifest['bibliography_keys'] != ([] if agent else list(bibliography_entries(root))):
-        raise ValueError('Manifest bibliography keys differ from sources.md')
+        raise ValueError('Manifest bibliography keys differ from sources.md / sources/*.md')
     tex = output / (stem + '.tex')
     if manifest['latex_sha256'] != sha(tex):
         raise ValueError('Stale generated LaTeX hash')
@@ -283,8 +303,7 @@ def main():
                           'output_directory': str(args.check_build.resolve())}))
         return
     validate_inputs(ROOT, files, agent=args.agent_manual)
-    entries = {} if args.agent_manual else bibliography_entries_with_source(ROOT)
-    bibliography_hash = None if args.agent_manual else bibliography_sha256(ROOT)
+    entries, bibliography_hash = ({}, None) if args.agent_manual else bibliography_bundle(ROOT)
     converter_inputs = {path: sha(ROOT / path) for path in CONVERTER_INPUTS}
     out = args.output_dir.resolve()
     out.mkdir(parents=True, exist_ok=True)

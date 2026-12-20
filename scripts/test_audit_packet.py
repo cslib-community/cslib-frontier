@@ -2185,7 +2185,7 @@ register_result "uses-one" where
                 encoding="utf-8",
             )
             (root / "manual" / "sources" / "crypto.md").write_text(
-                '<a id="shard2026"></a>\n## shard2026\nSharded entry. Key `Shard2026`.\n',
+                '<a id="shard2026"></a>\n## shard2026\nSharded entry checked firsthand. Key `Shard2026`.\n',
                 encoding="utf-8",
             )
             idx = ap.SourcesIndex(root)
@@ -2194,6 +2194,7 @@ register_result "uses-one" where
             assert note is not None
             self.assertEqual(note.source_file, "manual/sources/crypto.md")
             self.assertEqual(note.start_line, 2)
+            self.assertIn("`manual/sources/crypto.md`", ap.assess_edition_pinning(None, note))
 
 
 if __name__ == "__main__":

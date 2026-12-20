@@ -3,7 +3,7 @@
 
 Usage: python3 scripts/check_bib_sources.py [--check | --report]
            [--export-json FILE] [--summary-json]
-           [--bib FILE] [--bib-dir DIR] [--sources FILE] [--root DIR]
+           [--bib FILE] [--bib-dir DIR] [--sources FILE] [--sources-dir DIR] [--root DIR]
 
 `references.bib` (together with any optional area shards under `bib/*.bib`) is the repository's
 canonical citation database: module docstrings, the results registry (`CslibFrontierResults/`),
@@ -54,6 +54,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_hygiene as ch  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 from lean_source import masks  # noqa: E402
+import sources_format  # noqa: E402
 
 DEFAULT_BIB = ROOT / "references.bib"
 DEFAULT_BIB_DIR = ROOT / "bib"
@@ -1187,8 +1188,6 @@ def discover_sources_files(
     sources_dir: Path | None = None,
 ) -> tuple[list[Path], list[str]]:
     """Discover `manual/sources.md` plus sorted flat `manual/sources/*.md` shards under `root`."""
-    import sources_format
-
     return sources_format.discover_sources_files(
         root=root, sources_path=sources_path, sources_dir=sources_dir
     )
@@ -1290,7 +1289,12 @@ def match_sources_to_bib(
 
     matches: dict[str, SourceMatch] = {}
     for src in source_entries:
-        src_loc = src.source_file or sources_rel
+        src_loc = (
+            src.source_file
+            if src.source_file
+            and (src.source_file != "manual/sources.md" or sources_rel == "manual/sources.md")
+            else sources_rel
+        )
         for exp_key in src.explicit_keys:
             if exp_key not in bib_by_key:
                 errors.append(
