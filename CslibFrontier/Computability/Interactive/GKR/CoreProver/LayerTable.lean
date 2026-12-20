@@ -313,9 +313,9 @@ private def paddedEvalLayerTable {I : Type} (widthP : (I × ℕ) × ℕ → ℕ)
   (List.range (min q.pad q.layer)).foldl
     (paddedStepLayerTable widthP wiringP q.index q.modulus q.pad) init
 
-private theorem paddedEvalLayerTable_eq {I : Type} {wiring : WiringQuery I → Bool}
+private theorem paddedEvalLayerTable_eq {I : Type}
     {widthP : (I × ℕ) × ℕ → ℕ} {wiringP : WiringQuery I × ℕ → Bool}
-    (C : I → LayeredCircuit) (q : LayerTableQuery I)
+    (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool) (q : LayerTableQuery I)
     (hlayer : q.layer ≤ q.pad)
     (hpow_le : ∀ i ≤ q.layer, 2 ^ (C q.index).width i ≤ q.pad)
     (hwidth_eq : ∀ i ≤ q.layer, widthP ((q.index, q.pad), i) = (C q.index).width i)
@@ -427,14 +427,13 @@ private theorem computableInPolyTime_paddedEvalLayerTable {I : Type} {encI : I �
 `LayerTableQuery I` agreeing with `evalLayerTable C wiring` whenever the unary size pad dominates
 the target layer and the layer sizes up to that layer. -/
 theorem exists_computableInPolyTime_evalLayerTable_of_padded {I : Type} {encI : I ↪ List Bool}
-    {wiring : WiringQuery I → Bool}
     {widthP : (I × ℕ) × ℕ → ℕ} {wiringP : WiringQuery I × ℕ → Bool}
     (hwidth_pt : ComputableInPolyTime widthP (encProd (encProd encI encUnary) encNat) encUnary)
     (hwiring_pt :
       ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
     ∃ f : LayerTableQuery I → List ℕ,
       ComputableInPolyTime f (encLayerTableQuery I encI) encNatList ∧
-      ∀ (C : I → LayeredCircuit) (q : LayerTableQuery I),
+      ∀ (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool) (q : LayerTableQuery I),
         q.layer ≤ q.pad →
         (∀ i ≤ q.layer, 2 ^ (C q.index).width i ≤ q.pad) →
         (∀ i ≤ q.layer, widthP ((q.index, q.pad), i) = (C q.index).width i) →

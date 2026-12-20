@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Computability.Interactive.GKR.LinePoly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
@@ -563,8 +562,7 @@ section PaddedPolyTime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] binaryWord_polyTime computableInPolyTime_evalIndicatorMod
-  binary_max' range_binary'
+attribute [local fun_prop] binaryWord_polyTime binary_max'
 
 @[local fun_prop]
 private theorem bitsGetD_false {α : Type} {enc : α ↪ List Bool}
@@ -713,19 +711,20 @@ private theorem computableInPolyTime_paddedSumcheckRoundCoeff {I : Type} {encI :
     unfold sumcheckTripleCoeff sumcheckTripleCoeffBits
     exact ite' (by polytime) (const 0) hcomb
   unfold paddedSumcheckRoundCoeff
-  exact rangeModSum_pt_of_range hterm (by polytime) (by polytime)
+  exact rangeModSum_pt_of_range (encI := encUnary)
+    (hterm.comp ((fst _ _).prod (unary_to_binary.comp (snd _ _)))) (by polytime) (by polytime)
 
 /-- Any polynomial-time padded wiring oracle yields a polynomial-time evaluator on
 `SumcheckRoundQuery I` agreeing with `sumcheckRoundCoeffs C wiring` whenever the query carries the
 true layer widths, its unary size pad dominates `2 ^ kIn` and `2 ^ kOut`, and `wiringP` agrees with
 `wiring` on that layer. -/
 theorem exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded {I : Type}
-    {encI : I ↪ List Bool} {wiring : WiringQuery I → Bool} {wiringP : WiringQuery I × ℕ → Bool}
+    {encI : I ↪ List Bool} {wiringP : WiringQuery I × ℕ → Bool}
     (hwiring_pt :
       ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
     ∃ f : SumcheckRoundQuery I → List ℕ,
       ComputableInPolyTime f (encSumcheckRoundQuery I encI) encNatList ∧
-      ∀ (C : I → LayeredCircuit) (q : SumcheckRoundQuery I),
+      ∀ (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool) (q : SumcheckRoundQuery I),
         q.kIn = (C q.index).width q.layer →
         q.kOut = (C q.index).width (q.layer + 1) →
         2 ^ q.kIn ≤ q.pad → 2 ^ q.kOut ≤ q.pad →
@@ -749,7 +748,7 @@ theorem exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded {I : Type}
           [paddedSumcheckRoundCoeff wiringP q 0,
            paddedSumcheckRoundCoeff wiringP q 1,
            paddedSumcheckRoundCoeff wiringP q 2]) encIn encNatList),
-    fun C q hkIn hkOut h1 h2 hwiring_eq => ?_⟩
+    fun C wiring q hkIn hkOut h1 h2 hwiring_eq => ?_⟩
   refine List.map_congr_left fun d _ => ?_
   simp only [paddedSumcheckRoundCoeff, sumcheckRoundCoeff, ← hkIn, ← hkOut,
     Nat.min_eq_right h1, Nat.min_eq_right h2]

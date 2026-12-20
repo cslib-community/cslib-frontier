@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -377,9 +376,7 @@ section Runtime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] binary_min_unary' lineMod_pt linePolyCoeffs_pt
-  encodeResidues_pt encCoreState_mk_polyTime encLayerTableQuery_mk_polyTime
-  encSumcheckRoundQuery_mk_polyTime
+attribute [local fun_prop] lineMod_pt linePolyCoeffs_pt encodeResidues_pt
 
 private theorem polyBounded_add3 {α : Type} (f g h : α → ℕ) :
     let sz := fun a => f a + g a + h a
@@ -545,11 +542,9 @@ private theorem exists_paddedCoreHistoryReply_pt_eq {I : Type} {encI : I ↪ Lis
   let U := (Instance I × (Interaction.History × List Bool)) × ℕ
   let encU := encProd (Interaction.encReplyInput (encInstance I encI)) encUnary
   obtain ⟨fTbl, hfTbl_pt, hfTbl_eq⟩ :=
-    exists_computableInPolyTime_evalLayerTable_of_padded (wiring := wiring)
-      acc.widthP_polyTime acc.wiringP_polyTime
+    exists_computableInPolyTime_evalLayerTable_of_padded acc.widthP_polyTime acc.wiringP_polyTime
   obtain ⟨fSc, hfSc_pt, hfSc_eq⟩ :=
-    exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded (wiring := wiring)
-      acc.wiringP_polyTime
+    exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded acc.wiringP_polyTime
   let s (u : U) : CoreState :=
     coreStateOfHistoryWith (acc.depthP (u.1.1.index, u.2))
       (fun i => acc.widthP ((u.1.1.index, u.2), i)) u.1.1.modulus u.1.2.1
@@ -587,7 +582,7 @@ private theorem exists_paddedCoreHistoryReply_pt_eq {I : Type} {encI : I ↪ Lis
       have hi : st.remaining - 1 < (C x.1.index).depth := by omega
       have hsb : (C x.1.index).sizeBound ≤ pad := (Nat.le_add_left _ _).trans hpad
       have htbl_eq :=
-        hfTbl_eq C ⟨x.1.index, x.1.modulus, x.1.input, st.remaining - 1, pad⟩
+        hfTbl_eq C wiring ⟨x.1.index, x.1.modulus, x.1.input, st.remaining - 1, pad⟩
           (hi.le.trans ((C x.1.index).depth_le_sizeBound.trans hsb))
           (fun j hj => ((C x.1.index).two_pow_width_le_sizeBound (hj.trans hi.le)).trans hsb)
           (fun j hj => acc.widthP_eq x.1.index pad j hpad (hj.trans hi.le))
@@ -596,7 +591,7 @@ private theorem exists_paddedCoreHistoryReply_pt_eq {I : Type} {encI : I ↪ Lis
         acc.widthP_eq x.1.index _ _ hpad hi.le,
         acc.widthP_eq x.1.index _ (st.remaining - 1 + 1) hpad hi, htbl_eq]
       split_ifs
-      · exact congrArg (encodeResidues x.1.modulus) (hfSc_eq C _ rfl rfl
+      · exact congrArg (encodeResidues x.1.modulus) (hfSc_eq C wiring _ rfl rfl
           (((C x.1.index).two_pow_width_le_sizeBound hi.le).trans hsb)
           (((C x.1.index).two_pow_width_le_sizeBound hi).trans hsb)
           (fun g a u v => acc.wiringP_eq ⟨x.1.index, g, st.remaining - 1, a, u, v⟩ pad hpad hi))
