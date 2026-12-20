@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 
 /-!
 # Modules of counter programs with calls
@@ -40,6 +40,9 @@ primitives (`Turing.CounterProgram.WithCalls.Triple.of_agreeOn`).
 
 * `Turing.CounterProgram.WithCalls.Spec.call_of_holdsAt`: the call rule from the specification of
   the callee at its number.
+* `Turing.CounterProgram.WithCalls.Triple.call_of_small`,
+  `Turing.CounterProgram.WithCalls.Triple.call_seq_of_small`: the same from an exact start whose
+  registers stay small.
 * `Turing.CounterProgram.WithCalls.Triple.frame`: global registers that no reached procedure
   stores keep their values.
 * `Turing.CounterProgram.WithCalls.Triple.of_agreeOn`,
@@ -92,6 +95,37 @@ theorem Spec.call_of_holdsAt {S : Spec} {i p : ℕ} {args : List Expr}
   obtain ⟨hfit, hS, hpre, hn, hpost⟩ := h g r hx
   obtain ⟨⟨g', r'⟩, hr, hq⟩ := hS hpre _ rfl
   exact ⟨_, .call hfit hr (hpost g' _ hq).1 hn, (hpost g' _ hq).2⟩
+
+/-- A call from an exact start with at most `c` local registers below `2 ^ s`: the budget covers
+those registers and the budget of `p`, and the value of the call is again below `2 ^ s`. -/
+theorem Triple.call_of_small {S : Spec} {c s i p : ℕ} {args : List Expr} {g r : List ℕ}
+    {Q : List ℕ × List ℕ → Prop} (hW : c * (2 * s + 1) ≤ W)
+    (hS : S.HoldsAt P w W G p g (args.map (·.eval r)))
+    (hpre : S.pre p g (args.map (·.eval r))) (hg : width g ≤ G) (hr : Small c s r)
+    (hn : c * (2 * s + 1) + 1 + S.need p g (args.map (·.eval r)) ≤ n) (hi : i < c)
+    (k : ∀ g' v, S.post p g (args.map (·.eval r)) g' v → width g' ≤ G ∧ v < 2 ^ s ∧
+      (Small c s (write r i v) → Q (g', write r i v))) :
+    P.Triple w W G n (· = (g, r)) (.call i p args) Q :=
+  Spec.call_of_holdsAt fun _ _ h => by
+    cases h
+    refine ⟨fits_of_small hW hg hr, hS, hpre, by have := hr.width_le; omega, fun g' v hp => ?_⟩
+    obtain ⟨hg', hv, hq⟩ := k g' v hp
+    exact ⟨fits_of_small hW hg' (hr.write hi hv), hq (hr.write hi hv)⟩
+
+/-- `Turing.CounterProgram.WithCalls.Triple.call_of_small`, followed by `st`. -/
+theorem Triple.call_seq_of_small {S : Spec} {c s i p : ℕ} {args : List Expr} {g r : List ℕ}
+    {st : Stmt} {Q : List ℕ × List ℕ → Prop} (hW : c * (2 * s + 1) ≤ W)
+    (hS : S.HoldsAt P w W G p g (args.map (·.eval r)))
+    (hpre : S.pre p g (args.map (·.eval r))) (hg : width g ≤ G) (hr : Small c s r)
+    (hn : c * (2 * s + 1) + 1 + S.need p g (args.map (·.eval r)) ≤ n) (hi : i < c)
+    (k : ∀ g' v, S.post p g (args.map (·.eval r)) g' v → width g' ≤ G ∧ v < 2 ^ s ∧
+      (Small c s (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
+    P.Triple w W G n (· = (g, r)) (.seq (.call i p args) st) Q :=
+  Triple.seq (mid := fun x => ∃ g' v, S.post p g (args.map (·.eval r)) g' v ∧
+      Small c s x.2 ∧ x = (g', write r i v))
+    (call_of_small hW hS hpre hg hr hn hi fun g' v hp =>
+      ⟨(k g' v hp).1, (k g' v hp).2.1, fun hs => ⟨g', v, hp, hs, rfl⟩⟩)
+    fun x ⟨g', v, hp, hs, h⟩ => by subst h; exact (k g' v hp).2.2 hs _ rfl
 
 /-! ### The frame rule for global registers -/
 

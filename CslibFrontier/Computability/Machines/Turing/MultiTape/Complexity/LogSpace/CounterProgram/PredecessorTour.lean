@@ -563,7 +563,8 @@ def DownPost (t : Tour σ κ) (h K : ℕ) (Rb : List ℕ → σ → Prop) (sink 
 
 /-- The capped move of the tour as a move of shared parts: the port `p` moves `x` to the shared
 part of the last state of the run from `(x, start p)`, which is at the `sink`, with its token;
-the token moves back. -/
+the token moves back. `up` does not check `p < K`: a port of at least `K` is never reached by
+`down`, and `Turing.CounterProgram.WithCalls.Tour.capMove_up_of` assumes `p < K`. -/
 noncomputable def capMove (t : Tour σ κ) (h K : ℕ) (start : ℕ → κ) (sink : κ) : Move σ where
   up p x := open Classical in
     if hx : ∃ r : ℕ × σ, t.Up h K (x, start p) (r.2, sink) r.1 then some hx.choose else none
@@ -656,6 +657,63 @@ theorem DownPost.go {Rb : List ℕ → σ → Prop} {y : σ} {q v : ℕ} {g' : L
     simp only [this, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
 
 end CapMove
+
+/-- A finite-`κ` instance of `Turing.CounterProgram.WithCalls.Tour.Hyp` with one port: `start` is
+not injective beyond `K = 1`, and `step` is not `none` outside the legal shared parts. The capped
+move and its inverse succeed on it. -/
+private example :
+    let t : Tour Bool Bool :=
+      { step := fun
+          | (true, false) => some (true, true)
+          | (true, true) => none
+          | (false, k) => some (false, k)
+        pre := fun
+          | (true, true), 0 => some (true, false)
+          | _, _ => none
+        nc := fun b => if b then 1 else 0
+        idx := fun _ => 0
+        mark := fun b => !b
+        final := id }
+    let start : ℕ → Bool := fun p => p == 1
+    t.Hyp (fun z => z.1 = true) (fun x => x = true) start true (fun _ => 0) 1 1 2 ∧
+      (t.capMove 2 1 start true).up 0 true = some (0, true) ∧
+      (t.capMove 2 1 start true).down 0 true = some (0, true) := by
+  intro t start
+  have hT : t.Hyp (fun z => z.1 = true) (fun x => x = true) start true (fun _ => 0) 1 1 2 :=
+    { sound :=
+        { step_eq := by
+            rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ i hy hi hp <;> cases i <;> simp_all [t]
+          pre_eq := by rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ hx hs <;> simp_all [t]
+          pre_legal := by
+            rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ i hy hi hp <;> cases i <;> simp_all [t]
+          step_legal := by rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ hx hs <;> simp_all [t]
+          mark_nc := by rintro (_ | _) hm <;> simp_all [t] }
+      nc_le := by rintro ⟨_, _ | _⟩ _ <;> simp [t]
+      idx_le := fun _ => Nat.zero_le 1
+      base := id
+      start_legal := fun h _ => h
+      start_mark := fun hp => by rw [Nat.lt_one_iff.1 hp]; rfl
+      port_start := by rintro ⟨_, _ | _⟩ _ hm <;> simp_all [t, start]
+      sink_legal := id
+      sink_step := fun h => by subst h; rfl
+      sink_final := rfl
+      final_sink := by rintro ⟨_, _ | _⟩ _ hf <;> simp_all [t]
+      port_eq := fun hp => (Nat.lt_one_iff.1 hp).symm
+      below := by
+        rintro ⟨_, _ | _⟩ rfl hs
+        · cases hs
+        · refine Or.inr fun i hi x hp => ?_
+          obtain rfl : i = 0 := Nat.lt_one_iff.1 hi
+          simp only [t, Option.some.injEq] at hp
+          subst hp
+          exact Or.inl rfl
+      ends := by
+        rintro ⟨_, _ | _⟩ rfl
+        · exact ⟨1, (true, true), rfl, rfl⟩
+        · exact ⟨0, (true, true), rfl, rfl⟩ }
+  exact ⟨hT,
+    capMove_up_of hT rfl Nat.zero_lt_one ⟨⟨1, rfl⟩, rfl, rfl, [], [], rfl, rfl, by decide⟩,
+    capMove_down_of hT rfl ⟨[], [], rfl, rfl, by decide⟩⟩
 
 end Tour
 

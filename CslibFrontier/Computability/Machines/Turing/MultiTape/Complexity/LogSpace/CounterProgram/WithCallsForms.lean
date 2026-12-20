@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # Derived forms of counter programs with calls
@@ -26,8 +26,9 @@ rules.
   or `m`.
 * `Turing.CounterProgram.WithCalls.Stmt.withMoved`: add a value to a global register, run a body,
   and subtract the value again.
-* The tactic `fits N`, which proves `Fits W G x` and `width r ≤ W` for registers with values at
-  most `N`.
+* `Turing.CounterProgram.WithCalls.Small`: at most `c` registers, each below `2 ^ s`.
+* The tactic `cp_fits N`, which proves `Fits W G x` and `width r ≤ W` for registers with values
+  at most `N`.
 
 ## Main results
 
@@ -37,6 +38,9 @@ rules.
   `Turing.CounterProgram.WithCalls.Triple.countSat`,
   `Turing.CounterProgram.WithCalls.Triple.search`: the rules of the loops, with an invariant
   indexed by the loop counter.
+* `Turing.CounterProgram.WithCalls.Triple.assign_of_small`,
+  `Turing.CounterProgram.WithCalls.Triple.assign_seq_of_small`: assignments from an exact start
+  whose registers stay small, so that their width side conditions are bounds on the values.
 * `Turing.CounterProgram.WithCalls.Triple.ite_of_lt`,
   `Turing.CounterProgram.WithCalls.Triple.ite_of_ge`: branches from an exact start.
 * `Turing.CounterProgram.WithCalls.Triple.withMoved`: the restore law: if the body restores the
@@ -53,25 +57,55 @@ open MultiTapeTM
 
 /-- Registers with values at most `N` have width at most `2 * (encNat N).length + 1` each. -/
 theorem width_le_of_le {r : List ℕ} {N W : ℕ} (h : ∀ v ∈ r, v ≤ N)
-    (hW : r.length * (2 * (encNat N).length + 1) ≤ W) : width r ≤ W := by
-  induction r generalizing W with
-  | nil => simp
-  | cons a r ih =>
-    have := length_encNat_mono (h a List.mem_cons_self)
-    have := ih (fun v hv => h v (List.mem_cons_of_mem a hv)) le_rfl
-    rw [width_cons]
-    rw [List.length_cons, Nat.add_mul] at hW
-    omega
+    (hW : r.length * (2 * (encNat N).length + 1) ≤ W) : width r ≤ W :=
+  (length_encList_le encNat r fun v hv => length_encNat_mono (h v hv)).trans hW
 
-/-- `fits N` proves a goal `Fits W G x` or `width r ≤ W` about registers whose values are at most
-`N`: it reduces the goal by `Turing.CounterProgram.WithCalls.width_le_of_le` to bounds on the
+private theorem length_write (r : List ℕ) (i v : ℕ) :
+    (write r i v).length = max r.length (i + 1) := by
+  induction i generalizing r with
+  | zero => cases r <;> simp [write]
+  | succ i ih => cases r <;> simp [write, ih]
+
+private theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u)
+    (h0 : p 0) (hv : p v) : ∀ u ∈ write r i v, p u := by
+  induction i generalizing r with
+  | zero => cases r <;> simp_all [write]
+  | succ i ih =>
+    cases r with
+    | nil => simpa [write] using ⟨h0, ih (r := []) (by simp)⟩
+    | cons a r => simpa [write] using ⟨hr a List.mem_cons_self, ih fun u hu => hr u (by simp [hu])⟩
+
+/-- At most `c` registers, each below `2 ^ s`. -/
+@[expose] def Small (c s : ℕ) (r : List ℕ) : Prop := r.length ≤ c ∧ ∀ v ∈ r, v < 2 ^ s
+
+/-- Writing a value below `2 ^ s` to one of the first `c` registers keeps them small. -/
+theorem Small.write {c s : ℕ} {r : List ℕ} {i v : ℕ} (h : Small c s r) (hi : i < c)
+    (hv : v < 2 ^ s) : Small c s (CounterProgram.write r i v) :=
+  ⟨by rw [length_write]; exact max_le h.1 hi, forall_mem_write h.2 (Nat.two_pow_pos s) hv⟩
+
+/-- Small registers have width at most `c * (2 * s + 1)`. -/
+theorem Small.width_le {c s : ℕ} {r : List ℕ} (h : Small c s r) : width r ≤ c * (2 * s + 1) :=
+  width_le_of_le (N := 2 ^ s - 1) (fun v hv => by have := h.2 v hv; omega)
+    ((Nat.mul_le_mul_right _ h.1).trans (Nat.mul_le_mul_left _ (by
+      have := length_encNat_le_of_lt_two_pow (a := 2 ^ s - 1) (p := s)
+        (by have := Nat.two_pow_pos s; omega)
+      omega)))
+
+/-- Small local registers fit when `c * (2 * s + 1) ≤ W`. -/
+theorem fits_of_small {c s W G : ℕ} {g r : List ℕ} (hW : c * (2 * s + 1) ≤ W) (hg : width g ≤ G)
+    (hr : Small c s r) : Fits W G (g, r) :=
+  ⟨hg, hr.width_le.trans hW⟩
+
+/-- `cp_fits N` proves a goal `Fits W G x` or `width r ≤ W` about registers whose values are at
+most `N`: it reduces the goal by `Turing.CounterProgram.WithCalls.width_le_of_le` to bounds on the
 values and the number of registers, normalizes writes and expressions on explicit lists, and
 closes the bounds by `omega` from the hypotheses. Constant registers are closed by `decide`.
-`fits N [h₁, …]` also unfolds by the given lemmas. -/
-syntax (name := fits) "fits " term:max (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+`cp_fits N [h₁, …]` also unfolds by the given lemmas. -/
+syntax (name := cpFits) "cp_fits " colGt term:max (" [" Lean.Parser.Tactic.simpLemma,* "]")? :
+  tactic
 
 macro_rules
-  | `(tactic| fits $N $[[$ls,*]]?) => do
+  | `(tactic| cp_fits $N $[[$ls,*]]?) => do
     let ls := ls.map (·.getElems) |>.getD #[]
     `(tactic| first
       | decide
@@ -127,24 +161,23 @@ gives the bound `m` and fitting registers, and the body takes `I k` with `k` in 
 registers that keep `k` there and satisfy `I (k + 1)` once `k + 1` is written, then the loop ends
 with `I m`. -/
 theorem forRange {i : ℕ} {b : Expr} {m : ℕ} {I : ℕ → List ℕ × List ℕ → Prop}
-    (hpre : ∀ g r, pre (g, r) → Fits W G (g, r) ∧ Fits W G (g, write r i 0) ∧
-      I 0 (g, write r i 0))
+    (hpre : ∀ g r, pre (g, r) → Fits W G (g, r) ∧ I 0 (g, write r i 0))
     (hI : ∀ k x, I k x → b.eval x.2 = m ∧ Fits W G x)
     (hs : ∀ k < m, P.Triple w W G n (fun x => I k x ∧ x.2.getD i 0 = k) s fun x =>
-      x.2.getD i 0 = k ∧ Fits W G (x.1, write x.2 i (k + 1)) ∧
-        I (k + 1) (x.1, write x.2 i (k + 1))) :
+      x.2.getD i 0 = k ∧ I (k + 1) (x.1, write x.2 i (k + 1))) :
     P.Triple w W G n pre (.forRange i b s) (I m) := by
   refine seq (mid := fun x => ∃ k ≤ m, x.2.getD i 0 = k ∧ I k x)
     (assign fun g r h => ?_) ((loop (fun x => m - x.2.getD i 0) ?_ fun v => ?_).conseq
       (fun _ h => h) ?_)
-  · obtain ⟨h₁, h₂, h₃⟩ := hpre g r h
-    exact ⟨h₁, h₂, 0, Nat.zero_le _, getD_write_self .., h₃⟩
+  · obtain ⟨h₁, h₃⟩ := hpre g r h
+    exact ⟨h₁, (hI 0 _ h₃).2, 0, Nat.zero_le _, getD_write_self .., h₃⟩
   · rintro x ⟨k, -, -, hk⟩ -
     exact (hI k x hk).2
   · rintro ⟨g, r⟩ ⟨⟨k, -, hik, hk⟩, hlt, rfl⟩
     have hm := (hI _ _ hk).1
     simp only [Expr.eval_reg] at hlt hm hik
-    obtain ⟨⟨g₁, r₁⟩, hr₁, hi₁, hfit, hI₁⟩ := hs k (by omega) _ ⟨hk, hik⟩
+    obtain ⟨⟨g₁, r₁⟩, hr₁, hi₁, hI₁⟩ := hs k (by omega) _ ⟨hk, hik⟩
+    have hfit := (hI _ _ hI₁).2
     have he : (Expr.add (.reg i) (.const 1)).eval r₁ = k + 1 := by
       simp only [Expr.eval_add, Expr.eval_reg, Expr.eval_const]; rw [hi₁]
     refine ⟨_, .seq hr₁ (he ▸ .assign hr₁.fits_end (he ▸ hfit)), ⟨k + 1, by omega,
@@ -161,13 +194,11 @@ theorem forRange {i : ℕ} {b : Expr} {m : ℕ} {I : ℕ → List ℕ × List �
 private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ → ℕ}
     {I : ℕ → List ℕ × List ℕ → Prop} (haz : a ≠ z)
     (hpre : ∀ g r, pre (g, r) → Fits W G (g, r) ∧ init.eval r = acc 0 ∧
-      Fits W G (g, write r a (acc 0)) ∧ Fits W G (g, write (write r a (acc 0)) z 0) ∧
-      I 0 (g, write (write r a (acc 0)) z 0))
+      Fits W G (g, write r a (acc 0)) ∧ I 0 (g, write (write r a (acc 0)) z 0))
     (hI : ∀ k x, I k x → b.eval x.2 = m ∧ Fits W G x)
     (hs : ∀ k < m, P.Triple w W G n (fun x => I k x ∧ x.2.getD z 0 = k ∧ x.2.getD a 0 = acc k) s
       fun x => x.2.getD z 0 = k ∧ e.eval x.2 = acc (k + 1) ∧
         Fits W G (x.1, write x.2 a (acc (k + 1))) ∧
-        Fits W G (x.1, write (write x.2 a (acc (k + 1))) z (k + 1)) ∧
         I (k + 1) (x.1, write (write x.2 a (acc (k + 1))) z (k + 1))) :
     P.Triple w W G n pre (.seq (.assign a init) (.forRange z b (.seq s (.assign a e))))
       fun x => I m x ∧ x.2.getD a 0 = acc m := by
@@ -178,15 +209,15 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
     exact ⟨h₁, h₂ ▸ (hpre g r h).2.2.1, g, r, h, h₂, by rw [h₂]⟩
   · obtain ⟨g, r, h, -, he⟩ := h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    obtain ⟨-, -, h₁, h₂, h₃⟩ := hpre g r h
-    exact ⟨h₁, h₂, h₃, by rw [getD_write_of_ne _ haz, getD_write_self]⟩
+    obtain ⟨-, -, h₁, h₃⟩ := hpre g r h
+    exact ⟨h₁, h₃, by rw [getD_write_of_ne _ haz, getD_write_self]⟩
   · rintro ⟨g, r⟩ ⟨⟨hk', ha⟩, hz⟩
-    obtain ⟨⟨g₁, r₁⟩, hr₁, hz₁, he, hfit₁, hfit₂, hI₁⟩ := hs k hk _ ⟨hk', hz, ha⟩
+    obtain ⟨⟨g₁, r₁⟩, hr₁, hz₁, he, hfit₁, hI₁⟩ := hs k hk _ ⟨hk', hz, ha⟩
     have hr₂ : P.Runs w W G (.assign a e) (g₁, r₁) n (g₁, write r₁ a (acc (k + 1))) := by
       have := Runs.assign (P := P) (w := w) (n := n) (i := a) (e := e) hr₁.fits_end
         (by rw [he]; exact hfit₁)
       rwa [he] at this
-    refine ⟨_, .seq hr₁ hr₂, ?_, hfit₂, hI₁, ?_⟩
+    refine ⟨_, .seq hr₁ hr₂, ?_, hI₁, ?_⟩
     · rw [getD_write_of_ne _ (Ne.symm haz)]; exact hz₁
     · rw [getD_write_of_ne _ haz, getD_write_self]
 
@@ -196,23 +227,22 @@ and leaves in register `t` a value that is positive exactly if `T k` holds, the 
 theorem countSat {c z t : ℕ} {b sat : Expr} {m S : ℕ} {T : ℕ → Bool}
     {I : ℕ → List ℕ × List ℕ → Prop} (hcz : c ≠ z)
     (hpre : ∀ g r, pre (g, r) → Fits W G (g, r) ∧ Fits W G (g, write r c 0) ∧
-      Fits W G (g, write (write r c 0) z 0) ∧ I 0 (g, write (write r c 0) z 0))
+      I 0 (g, write (write r c 0) z 0))
     (hI : ∀ k x, I k x → b.eval x.2 = m ∧ Fits W G x)
     (hs : ∀ k < m, P.Triple w W G n (fun x => I k x ∧ x.2.getD z 0 = k ∧
         x.2.getD c 0 = min S ((List.range k).countP T)) s fun x =>
       x.2.getD z 0 = k ∧ x.2.getD c 0 = min S ((List.range k).countP T) ∧ sat.eval x.2 = S ∧
         (0 < x.2.getD t 0 ↔ T k) ∧
         Fits W G (x.1, write x.2 c (min S ((List.range (k + 1)).countP T))) ∧
-        Fits W G (x.1, write (write x.2 c (min S ((List.range (k + 1)).countP T))) z (k + 1)) ∧
         I (k + 1) (x.1, write (write x.2 c (min S ((List.range (k + 1)).countP T))) z (k + 1))) :
     P.Triple w W G n pre (.countSat c z t b sat s)
       fun x => I m x ∧ x.2.getD c 0 = min S ((List.range m).countP T) := by
   refine accumulate (acc := fun k => min S ((List.range k).countP T)) hcz (fun g r h => ?_) hI
     fun k hk => (hs k hk).conseq (fun _ h => h) ?_
-  · obtain ⟨h₁, h₂, h₃, h₄⟩ := hpre g r h
-    exact ⟨h₁, by simp, by simpa using h₂, by simpa using h₃, by simpa using h₄⟩
-  · rintro ⟨g, r⟩ ⟨hz, hc, hS, ht, h₁, h₂, h₃⟩
-    refine ⟨hz, ?_, h₁, h₂, h₃⟩
+  · obtain ⟨h₁, h₂, h₄⟩ := hpre g r h
+    exact ⟨h₁, by simp, by simpa using h₂, by simpa using h₄⟩
+  · rintro ⟨g, r⟩ ⟨hz, hc, hS, ht, h₁, h₃⟩
+    refine ⟨hz, ?_, h₁, h₃⟩
     simp only at hc hS ht ⊢
     simp only [Expr.eval_sub, Expr.eval_add, Expr.eval_reg, Expr.eval_const, hc, hS,
       List.range_succ, List.countP_append, List.countP_singleton]
@@ -245,23 +275,22 @@ ends with the first `k < m` with `T k`, or `m` if there is none, in register `a`
 theorem search {a z t : ℕ} {b : Expr} {m : ℕ} {T : ℕ → Bool}
     {I : ℕ → List ℕ × List ℕ → Prop} (haz : a ≠ z)
     (hpre : ∀ g r, pre (g, r) → b.eval r = m ∧ Fits W G (g, r) ∧ Fits W G (g, write r a m) ∧
-      Fits W G (g, write (write r a m) z 0) ∧ I 0 (g, write (write r a m) z 0))
+      I 0 (g, write (write r a m) z 0))
     (hI : ∀ k x, I k x → b.eval x.2 = m ∧ Fits W G x)
     (hs : ∀ k < m, P.Triple w W G n (fun x => I k x ∧ x.2.getD z 0 = k ∧
         x.2.getD a 0 = ((List.range k).find? T).getD m) s fun x =>
       x.2.getD z 0 = k ∧ x.2.getD a 0 = ((List.range k).find? T).getD m ∧
         (0 < x.2.getD t 0 ↔ T k) ∧
         Fits W G (x.1, write x.2 a (((List.range (k + 1)).find? T).getD m)) ∧
-        Fits W G (x.1, write (write x.2 a (((List.range (k + 1)).find? T).getD m)) z (k + 1)) ∧
         I (k + 1) (x.1, write (write x.2 a (((List.range (k + 1)).find? T).getD m)) z (k + 1))) :
     P.Triple w W G n pre (.search a z t b s)
       fun x => I m x ∧ x.2.getD a 0 = ((List.range m).find? T).getD m := by
   refine accumulate (acc := fun k => ((List.range k).find? T).getD m) haz (fun g r h => ?_) hI
     fun k hk => (hs k hk).conseq (fun _ h => h) ?_
-  · obtain ⟨h₀, h₁, h₂, h₃, h₄⟩ := hpre g r h
-    exact ⟨h₁, by simpa using h₀, by simpa using h₂, by simpa using h₃, by simpa using h₄⟩
-  · rintro ⟨g, r⟩ ⟨hz, ha, ht, h₁, h₂, h₃⟩
-    refine ⟨hz, ?_, h₁, h₂, h₃⟩
+  · obtain ⟨h₀, h₁, h₂, h₄⟩ := hpre g r h
+    exact ⟨h₁, by simpa using h₀, by simpa using h₂, by simpa using h₄⟩
+  · rintro ⟨g, r⟩ ⟨hz, ha, ht, h₁, h₃⟩
+    refine ⟨hz, ?_, h₁, h₃⟩
     simp only at hz ha ht ⊢
     rw [find_range_succ T hk]
     simp only [Expr.eval_sub, Expr.eval_mul, Expr.eval_reg, Expr.eval_const, ha, hz]
@@ -294,6 +323,26 @@ theorem ite_of_ge {a b : Expr} {t : Stmt} {x : List ℕ × List ℕ} {Q : List �
     P.Triple w W G n (· = x) (.ite a b s t) Q :=
   ite (fun _ ⟨h, h'⟩ => by subst h; omega) (h.conseq (fun _ h => h.1) fun _ h => h)
 
+/-- An assignment from an exact start with bounded local registers, followed by `st`. -/
+theorem assign_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}
+    {i : ℕ} {e : Expr} (hW : c * (2 * s + 1) ≤ W) (hg : width g ≤ G) (hr : Small c s r)
+    (hi : i < c) (hv : e.eval r < 2 ^ s)
+    (k : Small c s (write r i (e.eval r)) → P.Triple w W G n (· = (g, write r i (e.eval r))) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.assign i e) st) Q :=
+  seq (assign fun _ _ h => by
+    cases h
+    exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), rfl⟩) (k (hr.write hi hv))
+
+/-- An assignment from an exact start with bounded local registers. -/
+theorem assign_of_small {c s : ℕ} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}
+    {i : ℕ} {e : Expr} (hW : c * (2 * s + 1) ≤ W) (hg : width g ≤ G) (hr : Small c s r)
+    (hi : i < c) (hv : e.eval r < 2 ^ s)
+    (k : Small c s (write r i (e.eval r)) → Q (g, write r i (e.eval r))) :
+    P.Triple w W G n (· = (g, r)) (.assign i e) Q :=
+  assign fun _ _ h => by
+    cases h
+    exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), k (hr.write hi hv)⟩
+
 /-! ### Invertible moves of global registers -/
 
 private theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = write r i b := by
@@ -313,16 +362,19 @@ global registers, the statement ends with the global registers it started with. 
 theorem withMoved {j t : ℕ} {e : Expr} {g r : List ℕ} {v : ℕ}
     {Q : List ℕ × List ℕ → Prop} (hj : j < g.length)
     (hv : e.eval (write r t (g.getD j 0)) = v)
-    (hfit : Fits W G (g, r) ∧ Fits W G (g, write r t (g.getD j 0)) ∧
-      Fits W G (write g j (g.getD j 0 + v), write r t (g.getD j 0)))
+    (hfit : Fits W G (g, r))
     (hs : P.Triple w W G n (· = (write g j (g.getD j 0 + v), write r t (g.getD j 0))) s fun y =>
       y.1 = write g j (g.getD j 0 + v) ∧ e.eval (write y.2 t (g.getD j 0 + v)) = v ∧
-        Fits W G (y.1, write y.2 t (g.getD j 0 + v)) ∧ Fits W G (g, write y.2 t (g.getD j 0 + v)) ∧
-        Q (g, write y.2 t (g.getD j 0 + v))) :
+        width (write y.2 t (g.getD j 0 + v)) ≤ W ∧ Q (g, write y.2 t (g.getD j 0 + v))) :
     P.Triple w W G n (· = (g, r)) (.withMoved j t e s) Q := by
   rintro _ rfl
-  obtain ⟨⟨g₁, r₁⟩, hr, rfl, he, hf₁, hf₂, hq⟩ := hs _ rfl
-  simp only at he hf₁ hf₂ hq
+  obtain ⟨⟨g₁, r₁⟩, hr, rfl, he, hw₁, hq⟩ := hs _ rfl
+  simp only at he hw₁ hq
+  have hf₀ := hr.fits_start
+  have hf₁ : Fits W G (write g j (g.getD j 0 + v), write r₁ t (g.getD j 0 + v)) :=
+    ⟨hr.fits_end.1, hw₁⟩
+  have hf₂ : Fits W G (g, write r₁ t (g.getD j 0 + v)) := ⟨hfit.1, hw₁⟩
+  have hft : Fits W G (g, write r t (g.getD j 0)) := ⟨hfit.1, hf₀.2⟩
   set a := g.getD j 0
   have h₁ : (Expr.add (.reg t) e).eval (write r t a) = a + v := by
     rw [Expr.eval_add, Expr.eval_reg, getD_write_self, hv]
@@ -333,8 +385,8 @@ theorem withMoved {j t : ℕ} {e : Expr} {g r : List ℕ} {v : ℕ}
   have h₄ : write (write g j (a + v)) j a = g := by rw [write_write, write_getD_self hj]
   have r₂ : P.Runs w W G (.store j (.add (.reg t) e)) (g, write r t a) n
       (write g j (a + v), write r t a) := by
-    have := Runs.store (P := P) (w := w) (n := n) (e := .add (.reg t) e) (j := j) hfit.2.1
-      (by rw [h₁]; exact hfit.2.2)
+    have := Runs.store (P := P) (w := w) (n := n) (e := .add (.reg t) e) (j := j) hft
+      (by rw [h₁]; exact hf₀)
     rwa [h₁] at this
   have r₃ : P.Runs w W G (.load t j) (write g j (a + v), r₁) n
       (write g j (a + v), write r₁ t (a + v)) := by
@@ -346,7 +398,7 @@ theorem withMoved {j t : ℕ} {e : Expr} {g r : List ℕ} {v : ℕ}
     have := Runs.store (P := P) (w := w) (n := n) (e := .sub (.reg t) e) (j := j) hf₁
       (by rw [h₃, h₄]; exact hf₂)
     rwa [h₃, h₄] at this
-  exact ⟨_, .seq (.load hfit.1 hfit.2.1) (.seq r₂ (.seq hr (.seq r₃ r₄))), hq⟩
+  exact ⟨_, .seq (.load hfit hft) (.seq r₂ (.seq hr (.seq r₃ r₄))), hq⟩
 
 end Triple
 
