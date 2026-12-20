@@ -811,32 +811,28 @@ private theorem isPPTOn_coalitionInit {m : ℕ} (P : Fin m → InteractiveParty)
       rfl
   exact hpi.map hproj
 
-attribute [local fun_prop]
-  encPartySendInput_secParam_polyTime encPartySendInput_round_polyTime
-  encPartySendInput_state_polyTime encPartySendInput_mk_polyTime
-  encPartyRecvInput_secParam_polyTime encPartyRecvInput_round_polyTime
-  encPartyRecvInput_state_polyTime encPartyRecvInput_msg_polyTime encPartyRecvInput_mk_polyTime
-  encPartyOutputInput_secParam_polyTime encPartyOutputInput_state_polyTime
-
 private theorem coalitionParty_send_poly {m : ℕ} (M : MultiBitSelectionScheme m) (hPPT : M.IsPPT)
     (side : Fin m → Fin 2) (c : Fin 2) (rep : Fin m) (hrep : side rep = c) :
     let P := coalitionParty M side c rep hrep
     ComputableInPolyTime (fun x => P.send x.secParam x.round x.state)
       (encPartySendInput P.State P.encState) (encProd P.encState encBits) := by
   let Idx := {i : Fin m // side i = c}
-  let S := ∀ i : Idx, (M.party i.val).State
-  let encC : S ↪ List Bool := encDPi fun i : Idx => (M.party i.val).encState
+  let encC : (∀ i : Idx, (M.party i.val).State) ↪ List Bool :=
+    encDPi fun i : Idx => (M.party i.val).encState
+  have hst := encPartySendInput_state_polyTime _ encC ComputableInPolyTime.id'
+  have hnoop := hst.prod (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool))
   dsimp only [coalitionParty]
   by_cases hlen : 0 < M.roundSteps.length
   · simp only [hlen, ↓reduceDIte]
     have htag : ComputableInPolyTime
-        (fun x : PartySendInput S =>
+        (fun x : PartySendInput (∀ i : Idx, (M.party i.val).State) =>
           (⟨x.round % M.roundSteps.length, Nat.mod_lt _ hlen⟩ : Fin M.roundSteps.length))
-        (encPartySendInput S encC) (encFinEnum (Fin M.roundSteps.length)) :=
-      (show ComputableInPolyTime (fun x => x.round % M.roundSteps.length) _ encUnary by
+        (encPartySendInput _ encC) (encFinEnum (Fin M.roundSteps.length)) := by
+      have hr := encPartySendInput_round_polyTime _ encC ComputableInPolyTime.id'
+      exact (show ComputableInPolyTime (fun x => x.round % M.roundSteps.length) _ encUnary by
         realize_ppt).of_enc_eq fun x => encFinEnum_fin_apply _
     refine ComputableInPolyTime.finite_cases
-      (branch := fun s (x : PartySendInput S) =>
+      (branch := fun s (x : PartySendInput (∀ i : Idx, (M.party i.val).State)) =>
         let step := M.roundSteps.get s
         if hs : side step.1 = c then
           let p := (M.party step.1).send x.secParam x.round (x.state ⟨step.1, hs⟩)
@@ -849,34 +845,31 @@ private theorem coalitionParty_send_poly {m : ℕ} (M : MultiBitSelectionScheme 
       htag fun s => ?_
     by_cases hs : side (M.roundSteps.get s).1 = c
     · simp only [hs, ↓reduceDIte]
-      have hdpi (i : Idx) : ComputableInPolyTime (fun x : PartySendInput S => x.state i)
-          (encPartySendInput S encC) (M.party i.val).encState :=
-        (ComputableInPolyTime.dpi_apply (fun j : Idx => (M.party j.val).encState) i).comp
-          (by realize_ppt)
-      have _ := hdpi ⟨(M.roundSteps.get s).1, hs⟩
+      have hn := encPartySendInput_secParam_polyTime _ encC ComputableInPolyTime.id'
+      have hk := encPartySendInput_round_polyTime _ encC ComputableInPolyTime.id'
+      have hdpi (i : Idx) :=
+        (ComputableInPolyTime.dpi_apply (fun j : Idx => (M.party j.val).encState) i).comp hst
       have hsendS := (hPPT.party_ppt (M.roundSteps.get s).1).send_poly.comp
-        (g := fun x : PartySendInput S => ⟨x.secParam, x.round, x.state ⟨_, hs⟩⟩) (by realize_ppt)
+        (encPartySendInput_mk_polyTime _ _ hn hk (hdpi ⟨(M.roundSteps.get s).1, hs⟩))
+      have hmsgS := (ComputableInPolyTime.snd _ encBits).comp hsendS
       refine ComputableInPolyTime.prod (ComputableInPolyTime.dpi fun i => ?_) ?_
       · by_cases hi : i.val = (M.roundSteps.get s).1
         · rcases i with ⟨i, hi_side⟩
           dsimp only at hi ⊢
           subst hi
-          simpa only [Function.comp_def, ↓reduceDIte] using hsendS.fst'
+          simpa only [Function.comp_def, ↓reduceDIte] using
+            (ComputableInPolyTime.fst _ encBits).comp hsendS
         · simp only [hi, ↓reduceDIte]
           by_cases hc : (M.roundSteps.get s).2 i.val
           · simp only [hc, ↓reduceIte]
             exact (hPPT.party_ppt i.val).recv_poly.comp
-              (encPartyRecvInput_mk_polyTime _ _ (by realize_ppt) (by realize_ppt) (hdpi i)
-                hsendS.snd')
-          · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-            exact hdpi i
+              (encPartyRecvInput_mk_polyTime _ _ hn hk (hdpi i) hmsgS)
+          · simpa only [hc, Bool.false_eq_true, ↓reduceIte, Function.comp_def] using hdpi i
       · split_ifs
-        · exact hsendS.snd'
+        · exact hmsgS
         · exact ComputableInPolyTime.const []
-    · simp only [hs, ↓reduceDIte]
-      realize_ppt
-  · simp only [hlen, ↓reduceDIte]
-    realize_ppt
+    · simpa only [hs, ↓reduceDIte] using hnoop
+  · simpa only [hlen, ↓reduceDIte] using hnoop
 
 private theorem coalitionParty_recv_poly {m : ℕ} (M : MultiBitSelectionScheme m) (hPPT : M.IsPPT)
     (side : Fin m → Fin 2) (c : Fin 2) (rep : Fin m) (hrep : side rep = c) :
@@ -884,19 +877,24 @@ private theorem coalitionParty_recv_poly {m : ℕ} (M : MultiBitSelectionScheme 
     ComputableInPolyTime (fun x => P.recv x.secParam x.round x.state x.msg)
       (encPartyRecvInput P.State P.encState) P.encState := by
   let Idx := {i : Fin m // side i = c}
-  let S := ∀ i : Idx, (M.party i.val).State
-  let encC : S ↪ List Bool := encDPi fun i : Idx => (M.party i.val).encState
+  let encC : (∀ i : Idx, (M.party i.val).State) ↪ List Bool :=
+    encDPi fun i : Idx => (M.party i.val).encState
   dsimp only [coalitionParty]
   by_cases hlen : 0 < M.roundSteps.length
   · simp only [hlen, ↓reduceDIte]
     have htag : ComputableInPolyTime
-        (fun x : PartyRecvInput S =>
+        (fun x : PartyRecvInput (∀ i : Idx, (M.party i.val).State) =>
           (⟨x.round % M.roundSteps.length, Nat.mod_lt _ hlen⟩ : Fin M.roundSteps.length))
-        (encPartyRecvInput S encC) (encFinEnum (Fin M.roundSteps.length)) :=
-      (show ComputableInPolyTime (fun x => x.round % M.roundSteps.length) _ encUnary by
-        realize_ppt).of_enc_eq fun x => encFinEnum_fin_apply _
+        (encPartyRecvInput _ encC) (encFinEnum (Fin M.roundSteps.length)) := by
+      have hmod : ComputableInPolyTime
+          (fun x : PartyRecvInput (∀ i : Idx, (M.party i.val).State) =>
+            x.round % M.roundSteps.length)
+          (encPartyRecvInput _ encC) encUnary := by
+        have hr := encPartyRecvInput_round_polyTime _ encC ComputableInPolyTime.id'
+        realize_ppt
+      exact hmod.of_enc_eq fun x => encFinEnum_fin_apply _
     refine ComputableInPolyTime.finite_cases
-      (branch := fun s (x : PartyRecvInput S) =>
+      (branch := fun s (x : PartyRecvInput (∀ i : Idx, (M.party i.val).State)) =>
         if side (M.roundSteps.get s).1 = c then x.state
         else fun i : Idx =>
           if (M.roundSteps.get s).2 i.val then
@@ -905,22 +903,24 @@ private theorem coalitionParty_recv_poly {m : ℕ} (M : MultiBitSelectionScheme 
       htag fun s => ?_
     by_cases hs : side (M.roundSteps.get s).1 = c
     · simp only [hs, ↓reduceIte]
-      realize_ppt
+      exact encPartyRecvInput_state_polyTime _ encC ComputableInPolyTime.id'
     · simp only [hs, ↓reduceIte]
+      have hn := encPartyRecvInput_secParam_polyTime _ encC ComputableInPolyTime.id'
+      have hk := encPartyRecvInput_round_polyTime _ encC ComputableInPolyTime.id'
+      have hst := encPartyRecvInput_state_polyTime _ encC ComputableInPolyTime.id'
+      have hm := encPartyRecvInput_msg_polyTime _ encC ComputableInPolyTime.id'
       refine ComputableInPolyTime.dpi fun i => ?_
-      have hsti : ComputableInPolyTime (fun x : PartyRecvInput S => x.state i)
-          (encPartyRecvInput S encC) (M.party i.val).encState :=
-        (ComputableInPolyTime.dpi_apply (fun j : Idx => (M.party j.val).encState) i).comp
-          (by realize_ppt)
       by_cases hc : (M.roundSteps.get s).2 i.val
       · simp only [hc, ↓reduceIte]
+        have hsti := (ComputableInPolyTime.dpi_apply
+          (fun j : Idx => (M.party j.val).encState) i).comp hst
         exact (hPPT.party_ppt i.val).recv_poly.comp
-          (g := fun x : PartyRecvInput S => ⟨x.secParam, x.round, x.state i, x.msg⟩)
-          (by realize_ppt)
+          (encPartyRecvInput_mk_polyTime _ _ hn hk hsti hm)
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        exact hsti
+        exact (ComputableInPolyTime.dpi_apply
+          (fun j : Idx => (M.party j.val).encState) i).comp hst
   · simp only [hlen, ↓reduceDIte]
-    realize_ppt
+    exact encPartyRecvInput_state_polyTime _ encC ComputableInPolyTime.id'
 
 private theorem coalitionParty_state_growth {m : ℕ} (M : MultiBitSelectionScheme m) (hPPT : M.IsPPT)
     (side : Fin m → Fin 2) (c : Fin 2) (rep : Fin m) (hrep : side rep = c) :
@@ -999,12 +999,17 @@ theorem isPPT_twoPartyOfMulti {m : ℕ} (M : MultiBitSelectionScheme m) (hPPT : 
   have hout : ∀ (c : Fin 2) (rep : Fin m) (hrep : side rep = c),
       let P := coalitionParty M side c rep hrep
       ComputableInPolyTime (fun x => P.output x.secParam x.state)
-        (encPartyOutputInput P.State P.encState) encBool := fun c rep hrep =>
-    (hPPT.party_ppt rep).output_poly.comp
-      (encPartyOutputInput_mk_polyTime _ _ (by realize_ppt)
-        ((ComputableInPolyTime.dpi_apply
-          (fun i : {i : Fin m // side i = c} => (M.party i.val).encState) ⟨rep, hrep⟩).comp
-          (by realize_ppt)))
+        (encPartyOutputInput P.State P.encState) encBool := fun c rep hrep => by
+    dsimp only [coalitionParty]
+    have hn := encPartyOutputInput_secParam_polyTime _
+      (encDPi fun i : {i : Fin m // side i = c} => (M.party i.val).encState)
+      ComputableInPolyTime.id'
+    have hst := encPartyOutputInput_state_polyTime _
+      (encDPi fun i : {i : Fin m // side i = c} => (M.party i.val).encState)
+      ComputableInPolyTime.id'
+    have hrepSt := (ComputableInPolyTime.dpi_apply
+      (fun i : {i : Fin m // side i = c} => (M.party i.val).encState) ⟨rep, hrep⟩).comp hst
+    exact (hPPT.party_ppt rep).output_poly.comp (encPartyOutputInput_mk_polyTime _ _ hn hrepSt)
   refine ⟨?_,
     ⟨isPPTOn_coalitionInit M.party hPPT.party_ppt side 0,
       coalitionParty_send_poly M hPPT side 0 rep₀ hrep₀,
