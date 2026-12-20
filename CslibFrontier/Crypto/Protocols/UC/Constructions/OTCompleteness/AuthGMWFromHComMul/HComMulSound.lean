@@ -696,11 +696,6 @@ theorem simStepBackdoor_frame {c : ℕ} {C : Finset (Fin 2)} {h : Fin 2}
   ∀ mId uv₁ uv₂, (s₁.mulSlots mId).shares = some uv₁ → (s₂.mulSlots mId).shares = some uv₂ →
     agmwPickShare j uv₁ = agmwPickShare j uv₂
 
-private theorem option_eq_of_isSome_eq {α β : Type} {o₁ : Option α} {o₂ : Option β}
-    (h : o₁.isSome = o₂.isSome) :
-    (o₁ = none ∧ o₂ = none) ∨ ∃ x y, o₁ = some x ∧ o₂ = some y := by
-  cases o₁ <;> cases o₂ <;> simp_all
-
 private theorem CorruptMulEq.setMul {j : Fin 2} {s₁ s₂ : HComMulState}
     (hcm : CorruptMulEq j s₁ s₂) (mId : ℕ) {sl₁ sl₂ : MulSlot}
     (h : ∀ u1 u2, sl₁.shares = some u1 → sl₂.shares = some u2 →
@@ -798,11 +793,13 @@ private theorem pubEq_queryMul {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁
   rw [h.cap_eq, h.mul_deliv mId, h.mul_abort mId]
   by_cases hlt : mId < s₂.cap <;> simp only [hlt, ↓reduceIte]
   by_cases hd : (s₂.mulSlots mId).delivered i = true <;> simp only [hd, ↓reduceIte]
-  · rcases option_eq_of_isSome_eq (h.mul_isSome mId) with ⟨h1, h2⟩ | ⟨u1, u2, h1, h2⟩
-    · simp [h1, h2]
-    · have hpk := hcm mId u1 u2 h1 h2
-      simp only [agmwPickShare] at hpk
-      simp [h1, h2, hpk]
+  · have hms := h.mul_isSome mId
+    rcases h1 : (s₁.mulSlots mId).shares with _ | ⟨u1, v1⟩ <;>
+      rcases h2 : (s₂.mulSlots mId).shares with _ | ⟨u2, v2⟩ <;>
+      simp only [h1, h2, Option.isSome_none, Option.isSome_some] at hms ⊢
+    · cases hms
+    · cases hms
+    · simpa [agmwPickShare] using hcm mId (u1, v1) (u2, v2) h1 h2
   · by_cases ha : (s₂.mulSlots mId).aborted i = true <;> simp [ha]
 
 private abbrev CorruptStepOk (h : Fin 2) (s₁ r₁ r₂ : HComMulState)

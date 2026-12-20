@@ -865,7 +865,8 @@ theorem agmwBank_hcomAnd_stepBackdoor {s₁ s₂ : HComMulState} {j : Fin 2}
     split_ifs <;> cases s₁.hcomAnd.andSlots s d <;> cases s₂.hcomAnd.andSlots s d <;> exact hcb'
 
 /-- On `AGMWMulPubEq`-equivalent states, `computeMul` is either a joint no-op or populates
-`slot.shares` in both states from committed bits for the same `MulSpec`. -/
+`slot.shares` in both states via `HComMulState.corruptMulShares` at existentially quantified
+witness bits `a₁ b₁ a₂ b₂` (or `(false, false)` when `corrupt = ∅`). -/
 theorem AGMWMulPubEq.computeMul_cases {s₁ s₂ : HComMulState} (hp : AGMWMulPubEq s₁ s₂)
     (mId : ℕ) (cs : Bool) :
     (agmwSimStepBackdoor (.computeMul mId cs) s₁ = (.ack, s₁) ∧
