@@ -23,9 +23,10 @@ dedicated output ports give the exact evaluated circuit outputs.
 * `packedGraphContraction` weights each admissible assignment by the product of checker counts
   and a function of its `exteriorValues`.
 
+* `PortAssignment.raw_port` recovers the original value at every vertex port.
+
 ## Main results
 
-* `PortAssignment.raw_port` recovers the original value at every vertex port.
 * `exists_packedGraphContraction` supplies one valid checker program for every circuit
   and integer-valued output weight, at widths that accommodate the checker description.
 -/
@@ -94,13 +95,13 @@ circuit, has the accepting multiplicity of the Boolean graph for every exterior 
 theorem exists_packedGraphContraction :
     ∃ program : Desc, Signed.valid program ∧ ∀ {n o : ℕ} (c : Circuit signature n o)
       (width base : ℕ) (rest : ℕ → ℕ) (x : BitString n)
-      (value : BitString o → ℤ), 24 ≤ width →
+      (value : BitString o → ℤ),
       2 * ((delimit (eDesc program)).length + 1) ≤ width →
       packedGraphContraction c program width base rest x value =
         value (c.eval interpretation x) := by
   classical
   obtain ⟨program, hvalid, hcount⟩ := exists_checkerWords_count
-  refine ⟨program, hvalid, fun {n o} c width base rest x value hn hh => ?_⟩
+  refine ⟨program, hvalid, fun {n o} c width base rest x value hh => ?_⟩
   let L := consumerLayout c base
   let order := consumerOrder c
   let a₀ := evaluatedPorts c base x
@@ -108,45 +109,24 @@ theorem exists_packedGraphContraction :
   have hcanon : CompleteChecks (L := L) c order rest x (a₀.raw c) := by
     rw [evaluatedPorts_raw]
     exact labels_complete c order rest x hW
-  let f (a : PortAssignment c) : ℤ :=
-    if (PairRelations L (circuitConsumerMemory c L order rest) (a.raw c) ∧
-        ExteriorPins c x (a.raw c)) then
-      ((checkerWords program width (checkerRecords c)).map
-        (fun word => Signed.universalCount (word.map (Sum.elim id (a.raw c))))).prod *
-          value (exteriorValues c (a.raw c))
-    else 0
-  have hf (a : PortAssignment c) :
-      f a = if CompleteChecks (L := L) c order rest x (a.raw c) then
-        value (c.eval interpretation x) else 0 := by
-    have he := (hcount width (checkerRecords c) (a.raw c) hn hh).2
-    have hc := checkerRecords_iff c base rest x (a.raw c)
-    change CompleteChecks (L := L) c order rest x (a.raw c) ↔ _ at hc
-    unfold f
+  unfold packedGraphContraction
+  dsimp only
+  rw [Finset.sum_eq_single_of_mem a₀ (Finset.mem_univ _)]
+  · obtain ⟨hp, hx, hall⟩ := (checkerRecords_iff c base rest x _).mp hcanon
+    have hv : exteriorValues c (a₀.raw c) = c.eval interpretation x := by
+      funext j
+      exact hcanon.outputCopy_eq j
+    rw [ite_eq_left ⟨hp, hx⟩, (hcount width _ _ hh).2, ite_eq_left hall, one_mul, hv]
+  · intro a _ hne
     split
     next hp =>
-      rw [he]
-      split
-      next hall =>
-        have h : CompleteChecks (L := L) c order rest x (a.raw c) :=
-          hc.mpr ⟨hp.1, hp.2, hall⟩
-        have hv : exteriorValues c (a.raw c) = c.eval interpretation x := by
-          funext j
-          exact h.outputCopy_eq j
-        rw [hv, ite_eq_left h, one_mul]
-      next hall =>
-        rw [ite_eq_right (fun h => hall (hc.mp h).2.2), zero_mul]
-    next hp =>
-      rw [ite_eq_right (fun h => hp ⟨(hc.mp h).1, (hc.mp h).2.1⟩)]
-  change (∑ a : PortAssignment c, f a) = _
-  rw [Finset.sum_eq_single_of_mem a₀ (Finset.mem_univ _)]
-  · rw [hf, ite_eq_left hcanon]
-  · intro a _ hne
-    rw [hf]
-    apply ite_eq_right
-    intro ha
-    apply hne
-    funext v j
-    exact (PortAssignment.raw_port c a v j).symm.trans
-      ((ha.port_eq hcanon hW v j).trans (PortAssignment.raw_port c a₀ v j))
+      rw [(hcount width _ _ hh).2, ite_eq_right, zero_mul]
+      intro hall
+      have ha := (checkerRecords_iff c base rest x _).mpr ⟨hp.1, hp.2, hall⟩
+      apply hne
+      funext v j
+      exact (PortAssignment.raw_port c a v j).symm.trans
+        ((ha.port_eq hcanon hW v j).trans (PortAssignment.raw_port c a₀ v j))
+    next => rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
