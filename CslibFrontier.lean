@@ -8920,7 +8920,6 @@ public import CslibFrontier.Computability.WordRAM.SelectedFieldScatter
 public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division.AffineLine
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.IdealModel
 public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 public import CslibFrontier.Computability.Pebbling.Path
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cut
@@ -9463,7 +9462,6 @@ public import CslibFrontier.Computability.Distributed.AsyncByzantine.Basic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.SourceBounds
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.IdealModelSteps
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.WittExtension
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.PSPACE
