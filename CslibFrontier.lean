@@ -4067,6 +4067,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.ProductC
 public import CslibFrontier.Computability.Languages.Trace.LTS
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalIntegerSpecialization
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.CrossingNumber
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorPrecision
 public import CslibFrontier.GameTheory.Network.TriggeringModel.Instances
