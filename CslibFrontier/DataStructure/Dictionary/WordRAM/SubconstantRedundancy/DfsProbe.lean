@@ -157,18 +157,7 @@ theorem sub3_u_val_lt (P : TreeSchedule) {j : ℕ} (h3j : 3 ≤ j)
     (u₃ : Fin (P.numNodes 3)) {v_rel : ℕ} (hv_rel : v_rel < 2 ^ cumBranchFrom P 3 j) :
     (u₃.val <<< cumBranchFrom P 3 j) + v_rel < P.numNodes j := by
   rw [Nat.shiftLeft_eq]
-  have hmul : P.numNodes j = P.numNodes 3 * 2 ^ cumBranchFrom P 3 j := by
-    dsimp only [TreeSchedule.numNodes, cumBranchFrom]
-    rw [← Nat.pow_add]
-    congr 1
-    have hcb := cumBranchBits_mono P h3j
-    omega
-  rw [hmul]
-  calc u₃.val * 2 ^ cumBranchFrom P 3 j + v_rel
-      < u₃.val * 2 ^ cumBranchFrom P 3 j + 2 ^ cumBranchFrom P 3 j :=
-        Nat.add_lt_add_left hv_rel _
-    _ = (u₃.val + 1) * 2 ^ cumBranchFrom P 3 j := by ring
-    _ ≤ P.numNodes 3 * 2 ^ cumBranchFrom P 3 j := Nat.mul_le_mul_right _ u₃.isLt
+  exact (Nat.add_lt_add_left hv_rel _).trans_le (subtreeBase_add_count_le P h3j u₃)
 
 /-- Relation asserting that the `< 2 ^ sub3TotalBits`-bit integer `M` matches the seeds, inner
 storage-table metadata, and leaf domain subsets of `(st, u₃)` across all `3 ≤ j ≤ depth`. -/
@@ -494,7 +483,7 @@ structure DfsProbeReady (P : TreeSchedule) (lo : LayoutOffsets)
 
 private theorem numNodes_mono_le (P : TreeSchedule) {j k : ℕ} (hjk : j ≤ k) :
     P.numNodes j ≤ P.numNodes k := by
-  have hm := cumBranchBits_mono P hjk
+  have hm := P.cumBranchBits_mono hjk
   dsimp only [TreeSchedule.numNodes]
   exact Nat.pow_le_pow_right Nat.two_pos hm
 
@@ -563,9 +552,7 @@ private theorem DfsProbeReady.numNodes_fit {P : TreeSchedule} {lo : LayoutOffset
     omega
   have hmul := Nat.mul_le_mul_left (P.numNodes 3) ((Nat.le_mul_of_pos_right _ hnd_pos).trans h1)
   rw [numNodes_div_eq_two_pow_cumBranchFrom P hdp,
-    show P.numNodes 3 * 2 ^ cumBranchFrom P 3 P.depth = P.numNodes P.depth by
-      dsimp only [TreeSchedule.numNodes, cumBranchFrom]
-      rw [← Nat.pow_add, Nat.add_sub_cancel' (cumBranchBits_mono P hdp)]] at hmul
+    ← numNodes_eq_mul_two_pow_cumBranchFrom P hdp] at hmul
   exact hmul.trans_lt ((Nat.le_add_left _ _).trans_lt hr.sub3_fit)
 
 private theorem dfsProbe_index_bounds {P : TreeSchedule} {lo : LayoutOffsets}
@@ -650,7 +637,7 @@ private theorem dfsProbe_hit_step_bounds {P : TreeSchedule} {lo : LayoutOffsets}
     rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add]
     exact Nat.div_lt_of_lt_mul (by rwa [← Nat.pow_add, htele])
   have hidx_w := hr.idxBits_lt_w.le
-  refine ⟨hj0_ge, hj0_le, hr.cumBranch3_eq ▸ cumBranchBits_mono P hj0_ge,
+  refine ⟨hj0_ge, hj0_le, hr.cumBranch3_eq ▸ P.cumBranchBits_mono hj0_ge,
     by omega, by omega, by omega, sub3_u_val_lt P hj0_ge ⟨u3, hu3⟩ hvRel_lt, ?_⟩
   rw [Nat.shiftLeft_eq, quotUniv_mul_cumRemFrom P (by decide : 1 ≤ 3) hj0_ge]
   exact (Nat.add_lt_add_left hrq_lt _).trans_le
