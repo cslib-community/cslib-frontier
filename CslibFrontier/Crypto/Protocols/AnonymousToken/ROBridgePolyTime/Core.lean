@@ -2481,6 +2481,208 @@ theorem eval_runState_verifyGatedHandlerWord_eq
       refine congrArg (PMF.bind _) (funext fun vRes => ?_)
       split_ifs <;> simp only [pmf_norm, Prod.map, id_eq, repWordVOLETraceState]
 
+/-- Exact `ProbOracleComp.runWith` equivalence between a word-level `romVOLEHandlerWord`
+extractor and a typed `VOLEITHROSpec` extractor wrapped with `romWordToTypedHandler` and a
+reply-decoding adapter `replyAdapter`: handles the `.leaf` and `.fs` channels once and reduces
+the proof to `.sign`-branch invariant preservation and single-step bisimulation. -/
+theorem runWith_romVOLEHandlerWord_eq_simulate
+    {SignQ Stmt ExtQ State α : Type} {encStmt : Stmt ↪ List Bool}
+    {SignSpec : OracleSpec SignQ} {ExtSpec : OracleSpec ExtQ}
+    (D : Decoder encStmt) (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d →
+      FunctionOracleComp Unit (List Bool × WordVOLETraceState d))
+    (decodeSign : List Bool → SignQ) (encodeSign : (q : SignQ) → SignSpec q → List Bool)
+    (replyAdapter : (q : ExtQ) → FunctionOracleComp Unit (ExtSpec q))
+    (typedHandler :
+      (q : SignQ ⊕ (Protocols.VOLE.LeafQuery d (List Bool) (List Bool) ⊕
+        Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))) →
+      StateT (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n) Stmt
+        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)))
+        (ProbOracleComp ExtSpec) ((SignSpec ⊕ₒ Protocols.VOLE.VOLEITHROSpec d (sdLen n)
+          (comLen n) (rowLen n) Stmt (List Bool) (List Bool) (List Bool)
+          (BitString (chalLen n))) q))
+    (hTypedRO : ∀ qRO roSt,
+      (typedHandler (.inr qRO)).run roSt = do
+        let res ← ProbOracleComp.sample ((Protocols.VOLE.voleithMemoizeProg qRO).run roSt)
+        pure (res.1, res.2))
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (inp : List Bool)
+    (hSignPres : ∀ arg roSt st,
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt →
+      ∀ a roSt' st', ((a, roSt'), st') ∈
+        (ProbOracleComp.runWith oracle (signBranch (n, inp) arg roSt) st).support →
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt')
+    (hSignSim : ∀ arg roSt st,
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt →
+      PMF.map (fun ⟨⟨a, roSt'⟩, st'⟩ => (a,
+          repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt', st'))
+        (ProbOracleComp.runWith oracle (signBranch (n, inp) arg roSt) st) =
+      PMF.map (fun ⟨⟨a, roSt'⟩, st'⟩ => (encodeSign (decodeSign arg) a, roSt', st'))
+        (ProbOracleComp.runWith (fun q s => ProbOracleComp.runWith oracle (replyAdapter q) s)
+          ((typedHandler (.inl (decodeSign arg))).run
+            (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt)) st))
+    (prog : FunctionOracleComp ROMWordOp α) (extSt : State) :
+    ProbOracleComp.runWith oracle
+      (Prod.fst <$> (OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (romVOLEHandlerWord d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w))
+            signBranch (n, inp))) prog).run ([], [])) extSt =
+    ProbOracleComp.runWith oracle
+      (ProbOracleComp.simulate replyAdapter
+        (Prod.fst <$> (OracleComp.interpret
+          (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            typedHandler)
+          (ProbOracleComp.simulate
+            (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n)
+            prog)).run ([], []))) extSt := by
+  let lhsStep : ROMWordOp × List Bool → StateT (WordVOLETraceState d × State) PMF (List Bool) :=
+    fun q st => PMF.map (fun x => (x.1.1, x.1.2, x.2))
+      (ProbOracleComp.runWith oracle
+        (romVOLEHandlerWord d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w))
+          signBranch (n, inp) q st.1) st.2)
+  let rhsStep : ROMWordOp × List Bool →
+      StateT (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n) Stmt
+        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) × State) PMF (List Bool) :=
+    fun q st => ProbOracleComp.runWith
+      (fun qT s => PMF.map (fun x => (x.1.1, x.1.2, x.2))
+        (ProbOracleComp.runWith (fun r t => ProbOracleComp.runWith oracle (replyAdapter r) t)
+          ((typedHandler qT).run s.1) s.2))
+      (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n q) st
+  have hBisim := runWith_romVOLEWord_bisim D d sdLen comLen rowLen chalLen n lhsStep rhsStep
+    (fun arg roSt st hs a roSt' st' ha => by
+      rcases (PMF.mem_support_map_iff ..).mp ha with ⟨⟨⟨a', ro'⟩, s'⟩, hm, hEq⟩
+      dsimp only [romVOLEHandlerWord] at hm hEq
+      obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.injEq .. |>.mp hEq
+      exact hSignPres arg roSt st hs _ roSt' st' hm)
+    (fun arg roSt st hs => by
+      dsimp only [lhsStep, rhsStep]
+      simp only [romVOLEHandlerWord, romWordToTypedHandler_sign, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
+      exact hSignSim arg roSt st hs)
+    (fun _ _ _ => runWith_romVOLEHandlerWord_leaf _ _ _ _ _)
+    (fun _ _ _ => runWith_romVOLEHandlerWord_fs _ _ _ _ _)
+    (fun _ _ _ => by simp only [rhsStep, romWordToTypedHandler_leaf, hTypedRO, runWith_norm,
+      pmf_norm, Function.comp_def, PMF.map])
+    (fun _ _ _ => by simp only [rhsStep, romWordToTypedHandler_fs, hTypedRO, runWith_norm,
+      pmf_norm, Function.comp_def, PMF.map])
+    prog extSt
+  have hBisim' := congrArg (PMF.map fun x => (x.1, x.2.2)) hBisim
+  dsimp only [lhsStep, rhsStep] at hBisim'
+  simp only [runWith_norm]
+  simpa only [pmf_norm, PMF.map_comp, Function.comp_def, Prod.map, id_eq, StateT.run] using hBisim'
+
+/-- Exact `ProbOracleComp.runWith` equivalence between a word-level `romVOLEHandlerWordWith`
+extractor with shadow state `σ` and a typed `VOLEITHROSpec` extractor wrapped with
+`romWordToTypedHandler` and a reply-decoding adapter `replyAdapter`: handles `.leaf`, `.fs`, and
+`((roSt, sh), extSt)` state reassociation once and reduces the proof to `.sign`-branch invariant
+preservation and single-step bisimulation. -/
+theorem runWith_romVOLEHandlerWordWith_eq_simulate
+    {SignQ Stmt ExtQ σ State α : Type} {encStmt : Stmt ↪ List Bool}
+    {SignSpec : OracleSpec SignQ} {ExtSpec : OracleSpec ExtQ}
+    (D : Decoder encStmt) (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d × σ →
+      FunctionOracleComp Unit (List Bool × (WordVOLETraceState d × σ)))
+    (decodeSign : List Bool → SignQ) (encodeSign : (q : SignQ) → SignSpec q → List Bool)
+    (replyAdapter : (q : ExtQ) → FunctionOracleComp Unit (ExtSpec q))
+    (typedHandler :
+      (q : SignQ ⊕ (Protocols.VOLE.LeafQuery d (List Bool) (List Bool) ⊕
+        Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))) →
+      StateT (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n) Stmt
+        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) × σ)
+        (ProbOracleComp ExtSpec) ((SignSpec ⊕ₒ Protocols.VOLE.VOLEITHROSpec d (sdLen n)
+          (comLen n) (rowLen n) Stmt (List Bool) (List Bool) (List Bool)
+          (BitString (chalLen n))) q))
+    (hTypedRO : ∀ qRO roSt sh,
+      (typedHandler (.inr qRO)).run (roSt, sh) = do
+        let res ← ProbOracleComp.sample ((Protocols.VOLE.voleithMemoizeProg qRO).run roSt)
+        pure (res.1, (res.2, sh)))
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (inp : List Bool) (sh₀ : σ)
+    (hSign : ∀ arg roSt sh st,
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt →
+      PMF.map (fun ⟨⟨a, roSt', sh'⟩, st'⟩ => (a,
+          repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt', sh', st'))
+        (ProbOracleComp.runWith oracle (signBranch (n, inp) arg (roSt, sh)) st) =
+      PMF.map (fun ⟨⟨a, roSt', sh'⟩, st'⟩ => (encodeSign (decodeSign arg) a, roSt', sh', st'))
+        (ProbOracleComp.runWith (fun q s => ProbOracleComp.runWith oracle (replyAdapter q) s)
+          ((typedHandler (.inl (decodeSign arg))).run
+            (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt, sh)) st) ∧
+      ∀ a roSt' sh' st', ((a, roSt', sh'), st') ∈
+        (ProbOracleComp.runWith oracle (signBranch (n, inp) arg (roSt, sh)) st).support →
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt')
+    (prog : FunctionOracleComp ROMWordOp α) (extSt : State) :
+    ProbOracleComp.runWith oracle
+      (Prod.fst <$> (OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (romVOLEHandlerWordWith d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w))
+            signBranch (n, inp))) prog).run (([], []), sh₀)) extSt =
+    ProbOracleComp.runWith oracle
+      (ProbOracleComp.simulate replyAdapter
+        (Prod.fst <$> (OracleComp.interpret
+          (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            typedHandler)
+          (ProbOracleComp.simulate
+            (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n)
+            prog)).run (([], []), sh₀))) extSt := by
+  let lhsStep : ROMWordOp × List Bool →
+      StateT (WordVOLETraceState d × (σ × State)) PMF (List Bool) :=
+    fun q ⟨roSt, sh, st⟩ => PMF.map (fun x => (x.1.1, x.1.2.1, x.1.2.2, x.2))
+      (ProbOracleComp.runWith oracle
+        (romVOLEHandlerWordWith d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w))
+          signBranch (n, inp) q (roSt, sh)) st)
+  let rhsStep : ROMWordOp × List Bool →
+      StateT (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n) Stmt
+        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) × (σ × State))
+        PMF (List Bool) :=
+    fun q ⟨roSt, sh, st⟩ => ProbOracleComp.runWith
+      (fun qT s => PMF.map (fun x => (x.1.1, x.1.2.1, x.1.2.2, x.2))
+        (ProbOracleComp.runWith (fun r t => ProbOracleComp.runWith oracle (replyAdapter r) t)
+          ((typedHandler qT).run (s.1, s.2.1)) s.2.2))
+      (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n q)
+      (roSt, sh, st)
+  have hBisim := runWith_romVOLEWord_bisim D d sdLen comLen rowLen chalLen n lhsStep rhsStep
+    (fun arg ⟨ro₁, ro₂⟩ ⟨sh, st⟩ hs a roSt' ⟨sh', st'⟩ ha => by
+      rcases (PMF.mem_support_map_iff ..).mp ha with ⟨⟨⟨a', ro', s''⟩, t'⟩, hm, hEq⟩
+      dsimp only [romVOLEHandlerWordWith] at hm hEq
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.injEq .. |>.mp hEq
+      exact (hSign arg (ro₁, ro₂) sh st hs).2 _ roSt' sh' st' hm)
+    (fun arg ⟨ro₁, ro₂⟩ ⟨sh, st⟩ hs => by
+      dsimp only [lhsStep, rhsStep]
+      simp only [romVOLEHandlerWordWith, romWordToTypedHandler_sign, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
+      exact (hSign arg (ro₁, ro₂) sh st hs).1)
+    (fun _ _ _ => by simp only [lhsStep, romVOLEHandlerWordWith, runWith_norm, pmf_norm,
+      PMF.map, Function.comp_def])
+    (fun _ _ _ => by simp only [lhsStep, romVOLEHandlerWordWith, runWith_norm, pmf_norm,
+      PMF.map, Function.comp_def])
+    (fun _ _ _ => by simp only [rhsStep, romWordToTypedHandler_leaf, hTypedRO, runWith_norm,
+      pmf_norm, Function.comp_def, PMF.map])
+    (fun _ _ _ => by simp only [rhsStep, romWordToTypedHandler_fs, hTypedRO, runWith_norm,
+      pmf_norm, Function.comp_def, PMF.map])
+    prog (sh₀, extSt)
+  let assoc {A B C : Type} : (A × B) × C → A × (B × C) := fun s => (s.1.1, s.1.2, s.2)
+  simp only [runWith_norm]
+  have hL := congrArg (PMF.map fun x => (x.1, x.2.2.2)) (ProbOracleComp.runWith_map_state
+    (fun q s => PMF.map (fun x => (x.1.1, x.1.2, x.2)) (ProbOracleComp.runWith oracle
+      (romVOLEHandlerWordWith d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w))
+        signBranch (n, inp) q s.1) s.2)) lhsStep assoc
+    (fun q ⟨⟨roSt, sh⟩, st⟩ => by simp only [lhsStep, assoc, PMF.map_comp, Function.comp_def])
+    prog ((([], []), sh₀), extSt))
+  have hR := congrArg (PMF.map fun x => (x.1, x.2.2.2)) (ProbOracleComp.runWith_map_state
+    (fun q s => ProbOracleComp.runWith (fun qT t => PMF.map (fun x => (x.1.1, x.1.2, x.2))
+      (ProbOracleComp.runWith (fun r u => ProbOracleComp.runWith oracle (replyAdapter r) u)
+        ((typedHandler qT).run t.1) t.2))
+      (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n q) s)
+    rhsStep assoc (fun q ⟨⟨roSt, sh⟩, st⟩ => ProbOracleComp.runWith_map_state _ _ assoc
+      (fun qT ⟨⟨ro', sh'⟩, st'⟩ => by simp only [assoc, PMF.map_comp, Function.comp_def])
+      (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n q)
+      ((roSt, sh), st)) prog ((([], []), sh₀), extSt))
+  have hMid := congrArg (PMF.map fun x => (x.1, x.2.2.2)) hBisim
+  simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] at hL hR hMid ⊢
+  exact hL.trans (hMid.trans hR.symm)
+
 end
 
 end Cslib.Crypto.AnonymousToken
