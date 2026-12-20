@@ -39,7 +39,13 @@ register_result "n-ps-codes-collapse" where
     Cslib.Language.prefix_union_suffix_not_isNPSCode,
     Cslib.Language.exists_isNPSCode_two_not_prefix_union_suffix
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by fallback_fidelity_0001 and \
+    reviewer-codex-edemaine-17427-source at commit 44c802488a against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8, printed pp. 549, 551, 561 and Fig. 7.2; scan SHA-256 \
+    10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/17427#pullrequestreview-6427157524; \
+    agent review, not human review."
   scope := "Defines `n`-ps-codes (`IsNPSCode n L`: every finite subset with at most `n` \
     elements is prefix-free or suffix-free) over an arbitrary alphabet; like `IsPrefixFree` and \
     `IsSuffixFree`, the predicate does not exclude the empty word. Proves the collapse \
