@@ -771,7 +771,7 @@ theorem move_down {g : List ℕ} {y : σ} {q : ℕ} (hRb : Rb g y) (hy : Lb y) (
   have hs₂ := hx₂.1
   have h₁ : r₂.getD 1 0 = q := by
     rw [hx₂.2.1.2.1]
-    simp [getD_write]
+    simp only [getD_write]
     rfl
   by_cases htot : (marks t false h (y, sink)).length < K + 1
   · obtain ⟨hR₂, h₂⟩ := out_done hx₂ (.inr htot)
