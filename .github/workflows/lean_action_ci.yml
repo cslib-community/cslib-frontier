@@ -696,21 +696,24 @@ jobs:
           exit 1
       # Fail-closed `SigSnapshot` (#17900) refactor fast-lane: on `main`-targeting pull requests
       # with an exact base build handoff (`pr-handoff`), when every changed file is a modified
-      # `CslibFrontier/**/*.lean` module with zero `import all` clients whose diff is syntactically
-      # confined to existing `theorem`/`lemma` proof bodies (exact header/attribute/binder
-      # preservation) or attribute-free `private theorem`/`private lemma` helpers, snapshot the
-      # base `.olean`s before building, compile only the changed modules + lightweight helper
-      # tools, and certify zero public signature/body/export/attribute deltas plus exact axiom-set
-      # equality (rejecting both axiom expansion and reduction). Any disqualification or kernel
-      # mismatch falls back seamlessly to the normal full `lake build` step immediately below;
-      # `merge_group` always runs the full build.
-      # Set repository variable `DISABLE_SIG_FASTLANE=true` to disable without a commit.
+      # `CslibFrontier/**/*.lean` `module` with zero `import all` clients whose diff passes Lean's
+      # own `Lean.Parser.parseCommand` AST allowlist (`scripts/FastlaneAudit.lean audit-source`),
+      # snapshot the base `.olean`/`.ir`/`.ir.sig` digests and `SigSnapshot` before building,
+      # compile only the changed modules + lightweight helper tools, and certify bit-for-bit
+      # exported artifact identity, zero public signature/body/export/attribute deltas, exact
+      # axiom-set equality (rejecting both axiom expansion and reduction), and whole-module
+      # `fullData.constants` standard-axiom compliance (`scripts/FastlaneAudit.lean audit-axioms`).
+      # Any disqualification or kernel mismatch falls back seamlessly to the normal full
+      # `lake build` step immediately below; `merge_group` always runs the full build.
+      # Set repository variable `DISABLE_SIG_FASTLANE=true` (or `FORCE_FULL_CI=1`) to disable
+      # without a commit.
       - name: "Prepare SigSnapshot refactor fast-lane"
         id: sig-fastlane-prep
         if: >-
           github.event_name == 'pull_request' && github.base_ref == 'main' &&
           steps.pr-handoff.outputs.restored == 'true' &&
-          vars.DISABLE_SIG_FASTLANE != 'true' && vars.DISABLE_SIG_FASTLANE != '1'
+          vars.DISABLE_SIG_FASTLANE != 'true' && vars.DISABLE_SIG_FASTLANE != '1' &&
+          vars.FORCE_FULL_CI != 'true' && vars.FORCE_FULL_CI != '1'
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |

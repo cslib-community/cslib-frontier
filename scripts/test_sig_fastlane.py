@@ -1,7 +1,8 @@
+#!/usr/bin/env python3
 # Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Samuel Schlesinger
-"""Unit and real-Lean integration tests for `scripts/ci/sig_fastlane.py`."""
+"""Unit, workflow-wiring, and real Lean 4 tests for `scripts/ci/sig_fastlane.py` & `FastlaneAudit.lean`."""
 
 from __future__ import annotations
 
@@ -16,32 +17,28 @@ import tomllib
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = ROOT / "scripts"
-CI_DIR = SCRIPTS_DIR / "ci"
-for _p in (str(SCRIPTS_DIR), str(CI_DIR)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 import sig_fastlane as sf  # noqa: E402
 import test_full_check as tfc  # noqa: E402
 
 
 def _git(cwd: Path, *args: str) -> str:
-    proc = subprocess.run(
+    return subprocess.run(
         ["git", *args],
         cwd=cwd,
+        check=True,
         capture_output=True,
         text=True,
-        check=True,
-    )
-    return proc.stdout.strip()
+    ).stdout.strip()
 
 
 def _init_repo(repo: Path) -> None:
-    _git(repo, "init", "-b", "main")
-    _git(repo, "config", "user.name", "Test User")
+    _git(repo, "init", "-q")
     _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
 
 
 def _clean_env(overrides: dict[str, str]) -> dict[str, str]:
@@ -58,7 +55,7 @@ def _sample_snapshot(axioms: list[str] | None = None) -> dict:
                 module="CslibFrontier.Demo.A",
                 name="Cslib.Demo.add_zero_right",
                 kind="thm",
-                exported_kind="thm",
+                exported_kind="axiom",
                 reducibility="",
                 level_params=(),
                 level_count=0,
@@ -72,330 +69,42 @@ def _sample_snapshot(axioms: list[str] | None = None) -> dict:
     return snap.to_dict()
 
 
-class SyntacticAuditTests(unittest.TestCase):
-    """Verify the pre-build syntactic gate closes every unchecked surface of `SigSnapshot`."""
-
-    BASE_FILE = """module
-public import CslibFrontier.Init
-
-namespace Cslib.Demo
-
-/-- Helper definition. -/
-public def square (n : Nat) : Nat := n * n
-
-/-- Main theorem. -/
-@[simp, scoped grind =] theorem add_zero_right (n : Nat) : n + 0 = n := by
-  omega
-
-/-- Theorem using match in return type. -/
-theorem match_type (b : Bool) :
-    match b with
-    | true => 0 = 0
-    | false => 1 = 1 := by
-  cases b <;> rfl
-
-end Cslib.Demo
-"""
-
-    def test_accepts_pure_proof_body_and_comment_refactors(self):
-        after = self.BASE_FILE.replace(
-            "  omega",
-            "  -- shorter proof\n  exact Nat.add_zero n",
-        )
-        ok, _, has_priv = sf.audit_lean_source_change_details(self.BASE_FILE, after, "Demo.lean")
-        self.assertTrue(ok)
-        self.assertFalse(has_priv)
-
-    def test_accepts_comments_and_docstrings_only(self):
-        after = self.BASE_FILE.replace("Main theorem.", "Expanded theorem documentation.")
-        ok, reason, has_priv = sf.audit_lean_source_change_details(self.BASE_FILE, after, "Demo.lean")
-        self.assertTrue(ok)
-        self.assertFalse(has_priv)
-        self.assertIn("comments", reason)
-
-    def test_preserves_multiline_string_literal_blank_lines_and_trailing_spaces(self):
-        base = 'public def msg : String :=\n  "hello\n\nworld"\n'
-        drop_blank = 'public def msg : String :=\n  "hello\nworld"\n'
-        add_trail = 'public def msg : String :=\n  "hello \n\nworld"\n'
-        ok1, _ = sf.audit_lean_source_change(base, drop_blank, "Demo.lean")
-        ok2, _ = sf.audit_lean_source_change(base, add_trail, "Demo.lean")
-        self.assertFalse(ok1)
-        self.assertFalse(ok2)
-        # Trailing comment after closing quote is still treated as comment-only.
-        with_comment = 'public def msg : String :=\n  "hello\n\nworld" -- note\n'
-        ok3, reason3 = sf.audit_lean_source_change(base, with_comment, "Demo.lean")
-        self.assertTrue(ok3, reason3)
-
-    def test_accepts_added_and_removed_attribute_free_private_lemma(self):
-        after = self.BASE_FILE.replace(
-            "/-- Main theorem. -/",
-            "private lemma aux_add (n : Nat) : n + 0 = n := Nat.add_zero n\n\n/-- Main theorem. -/",
-        ).replace("  omega", "  exact aux_add n")
-        ok, detail, has_priv = sf.audit_lean_source_change_details(self.BASE_FILE, after, "Demo.lean")
-        self.assertTrue(ok, detail)
-        self.assertTrue(has_priv)
-        # Removing the private helper back is also accepted and adds no new private helpers.
-        ok2, detail2, has_priv2 = sf.audit_lean_source_change_details(after, self.BASE_FILE, "Demo.lean")
-        self.assertTrue(ok2, detail2)
-        self.assertFalse(has_priv2)
-
-    def test_accepts_match_in_return_type_proof_edit(self):
-        after = self.BASE_FILE.replace("  cases b <;> rfl", "  cases b\n  · rfl\n  · rfl")
-        ok, detail = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertTrue(ok, detail)
-
-    def test_accepts_array_literal_hash_bracket_in_proof(self):
-        after = self.BASE_FILE.replace(
-            "  omega",
-            "  have h := (#[1, 2].size)\n  omega",
-        )
-        ok, detail = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertTrue(ok, detail)
-
-    def test_standalone_attr_followed_by_indented_line_terminates_cleanly(self):
-        base = "@[simp]\n  theorem foo : True := trivial\n"
-        after_proof = "@[simp]\n  theorem foo : True := by trivial\n"
-        after_attr = "@[simp, grind =]\n  theorem foo : True := trivial\n"
-        blocks = sf.split_top_level_commands(base)
-        self.assertEqual(len(blocks), 1)
-        self.assertEqual(blocks[0].kind, "theorem")
-        self.assertTrue(blocks[0].has_attr)
-        self.assertTrue(sf.audit_lean_source_change(base, after_proof, "Demo.lean")[0])
-        self.assertFalse(sf.audit_lean_source_change(base, after_attr, "Demo.lean")[0])
-
-        base_def = "@[simp]\n  def bar : Nat := 1\n"
-        after_def = "@[simp]\n  def bar : Nat := 2\n"
-        self.assertFalse(sf.audit_lean_source_change(base_def, after_def, "Demo.lean")[0])
-
-    def test_rejects_public_def_body_edit(self):
-        after = self.BASE_FILE.replace("n * n", "n * n + 0")
-        ok, reason = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertFalse(ok)
-        self.assertIn("non-theorem", reason)
-
-    def test_rejects_binder_display_name_rename(self):
-        after = self.BASE_FILE.replace(
-            "theorem add_zero_right (n : Nat) : n + 0 = n := by\n  omega",
-            "theorem add_zero_right (m : Nat) : m + 0 = m := by\n  omega",
-        )
-        ok, reason = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertFalse(ok)
-        self.assertIn("header", reason)
-
-    def test_rejects_inline_or_standalone_attribute_change(self):
-        after1 = self.BASE_FILE.replace("@[simp, scoped grind =] theorem", "@[simp] theorem")
-        ok1, _ = sf.audit_lean_source_change(self.BASE_FILE, after1, "Demo.lean")
-        self.assertFalse(ok1)
-
-        base2 = "@[simp]\ntheorem foo (n : Nat) : n = n := rfl\n"
-        after2 = "@[simp, grind =]\ntheorem foo (n : Nat) : n = n := rfl\n"
-        ok2, _ = sf.audit_lean_source_change(base2, after2, "Demo.lean")
-        self.assertFalse(ok2)
-
-    def test_rejects_attributed_private_lemma(self):
-        after = self.BASE_FILE.replace(
-            "/-- Main theorem. -/",
-            "@[local simp] private lemma aux_add (n : Nat) : n + 0 = n := Nat.add_zero n\n\n/-- Main theorem. -/",
-        )
-        ok, _ = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertFalse(ok)
-
-    def test_rejects_import_or_open_or_namespace_change(self):
-        for old, new in (
-            ("public import CslibFrontier.Init", "import CslibFrontier.Init"),
-            ("namespace Cslib.Demo", "namespace Cslib.Demo\nopen Nat"),
-        ):
-            after = self.BASE_FILE.replace(old, new)
-            ok, _ = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-            self.assertFalse(ok, f"Should reject change {old!r} -> {new!r}")
-
-    def test_rejects_qualified_axioms_and_all_env_mutating_commands_in_proof(self):
-        for payload in (
-            "  sorry",
-            "  admit",
-            "  exact sorryAx _ false",
-            "  exact _root_.sorryAx _ false",
-            "  exact Lean.ofReduceBool true",
-            "  exact Lean.trustCompiler",
-            "  native_decide",
-            "  set_option maxHeartbeats 400000 in omega",
-            "  attribute [simp] square",
-            "  grind_pattern add_zero_right => square n",
-            "  run_cmd pure ()",
-            "  run_meta pure ()",
-            "  add_aesop_rules safe [add_zero_right]",
-            "  simproc mySimproc (square _) := fun _ => pure .continue",
-            "  dsimproc myDsimproc (square _) := fun _ => pure .continue",
-            "  builtin_simproc_decl myDecl (square _) := fun _ => pure .continue",
-            "  gen_injective_theorems% Nat",
-            "  register_label_attr my_label",
-            "  declare_simp_like_tactic my_simp",
-            "  add_tactic_doc { name := \"x\" }",
-            "  recommended_spelling \"foo\" for \"bar\" in [square]",
-            "  localized [Foo] notation \"★\" => square",
-            "  #check add_zero_right",
-            "  open Nat in omega",
-            "  omega run_cmd pure ()",
-        ):
-            after = self.BASE_FILE.replace("  omega", payload)
-            ok, reason = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-            self.assertFalse(ok, f"Should reject {payload!r}")
-            self.assertTrue("forbidden" in reason or "top-level command" in reason, reason)
-
-    def test_rejects_deleting_indented_command_from_before_block(self):
-        for indented_cmd in (
-            "  attribute [simp] square",
-            "  grind_pattern add_zero_right => square n",
-            "  run_cmd pure ()",
-        ):
-            base_with_cmd = self.BASE_FILE.replace("  omega", f"  omega\n{indented_cmd}")
-            ok, reason = sf.audit_lean_source_change(base_with_cmd, self.BASE_FILE, "Demo.lean")
-            self.assertFalse(ok, f"Should reject deleting {indented_cmd!r} from before block")
-            self.assertIn("(base)", reason)
-
-        priv_with_cmd = self.BASE_FILE.replace(
-            "/-- Main theorem. -/",
-            "private theorem p : True := trivial\n  attribute [simp] square\n\n/-- Main theorem. -/",
-        )
-        ok2, reason2 = sf.audit_lean_source_change(priv_with_cmd, self.BASE_FILE, "Demo.lean")
-        self.assertFalse(ok2)
-        self.assertIn("(base)", reason2)
-
-    def test_rejects_relocating_or_deduplicating_unsafe_private_helpers_across_scopes(self):
-        # Relocating an unchanged private helper containing an indented command across namespaces.
-        base_move = (
-            "namespace A\n"
-            "private theorem h : True := trivial\n"
-            "  grind_pattern add_zero_right => square n\n"
-            "end A\n"
-            "namespace B\n"
-            "end B\n"
-        )
-        after_move = (
-            "namespace A\n"
-            "end A\n"
-            "namespace B\n"
-            "private theorem h : True := trivial\n"
-            "  grind_pattern add_zero_right => square n\n"
-            "end B\n"
-        )
-        ok_move, reason_move = sf.audit_lean_source_change(base_move, after_move, "Demo.lean")
-        self.assertFalse(ok_move)
-        self.assertIn("grind_pattern", reason_move)
-
-        # Deleting one of two identical private helpers containing an indented attribute.
-        base_dup = (
-            "namespace A\n"
-            "private theorem h : True := trivial\n"
-            "  attribute [simp] square\n"
-            "end A\n"
-            "namespace B\n"
-            "private theorem h : True := trivial\n"
-            "  attribute [simp] square\n"
-            "end B\n"
-        )
-        after_dup = (
-            "namespace A\n"
-            "end A\n"
-            "namespace B\n"
-            "private theorem h : True := trivial\n"
-            "  attribute [simp] square\n"
-            "end B\n"
-        )
-        ok_dup, reason_dup = sf.audit_lean_source_change(base_dup, after_dup, "Demo.lean")
-        self.assertFalse(ok_dup)
-        self.assertIn("(base)", reason_dup)
-
-        # Relocating a clean private helper sets `has_private_add_or_mod = True`.
-        base_clean = "namespace A\nprivate theorem h : True := trivial\nend A\nnamespace B\nend B\n"
-        after_clean = "namespace A\nend A\nnamespace B\nprivate theorem h : True := trivial\nend B\n"
-        ok_clean, _, has_priv = sf.audit_lean_source_change_details(base_clean, after_clean, "Demo.lean")
-        self.assertTrue(ok_clean)
-        self.assertTrue(has_priv)
-
-    def test_rejects_indented_preamble_command_change(self):
-        base = "  run_cmd pure ()\ntheorem foo : True := trivial\n"
-        after = "theorem foo : True := trivial\n"
-        ok, _ = sf.audit_lean_source_change(base, after, "Demo.lean")
-        self.assertFalse(ok)
-
-    def test_rejects_unused_private_sorry_helper(self):
-        after = self.BASE_FILE.replace(
-            "/-- Main theorem. -/",
-            "private lemma hidden_sorry : False := sorry\n\n/-- Main theorem. -/",
-        )
-        ok, reason = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertFalse(ok)
-        self.assertIn("sorry", reason)
-
-    def test_rejects_top_level_let_have_fun_by_do_and_tracks_strict_implicit_binders(self):
-        base_let = "theorem foo (n : Nat) :\n    let m := n + 1\n    m = n + 1 := by\n  rfl\n"
-        after_let = base_let.replace("  rfl", "  exact rfl")
-        self.assertFalse(sf.audit_lean_source_change(base_let, after_let, "Demo.lean")[0])
-
-        base_have = "public theorem foo : have k := 1; ∀ (a : Nat), a + k = a + 1 := by intro k a; rfl\n"
-        after_have = "public theorem foo : have k := 1; ∀ (b : Nat), b + k = b + 1 := by intro k b; rfl\n"
-        self.assertFalse(sf.audit_lean_source_change(base_have, after_have, "Demo.lean")[0])
-
-        base_fun = "theorem bar : P <| fun\n  | 0 => 0\n  | _ => 1 := by\n  rfl\n"
-        after_fun = "theorem bar : P <| fun\n  | 0 => 0\n  | _ => 1 := by\n  exact rfl\n"
-        self.assertFalse(sf.audit_lean_source_change(base_fun, after_fun, "Demo.lean")[0])
-
-        # Top-level `by` tactic block inside theorem type -> fail closed
-        base_by = (
-            "public theorem by_type (x : Bool) : by\n"
-            "  cases x with\n"
-            "  | true => exact ∀ (a : Nat), a = a\n"
-            "  | false => exact ∀ (a : Nat), a = a := by\n"
-            "  cases x <;> intro a <;> rfl\n"
-        )
-        after_by = base_by.replace("(a : Nat)", "(b : Nat)")
-        self.assertFalse(sf.audit_lean_source_change(base_by, after_by, "Demo.lean")[0])
-
-        # Top-level `do` block inside theorem type -> fail closed
-        base_do = "theorem do_type : Id.run do\n  let k := 1\n  pure (k = 1) := rfl\n"
-        after_do = "theorem do_type : Id.run do\n  let k := 1\n  pure (k = 1) := by rfl\n"
-        self.assertFalse(sf.audit_lean_source_change(base_do, after_do, "Demo.lean")[0])
-
-        # Strict-implicit `⦃a : Nat := 0⦄` exercises `:=` inside `⦃...⦄` brackets!
-        base_si = "theorem si ⦃a : Nat := 0⦄ : a = a := rfl\n"
-        renamed_si = "theorem si ⦃b : Nat := 0⦄ : b = b := rfl\n"
-        proof_si = "theorem si ⦃a : Nat := 0⦄ : a = a := by exact rfl\n"
-        self.assertFalse(sf.audit_lean_source_change(base_si, renamed_si, "Demo.lean")[0])
-        self.assertTrue(sf.audit_lean_source_change(base_si, proof_si, "Demo.lean")[0])
-
-    def test_fails_closed_gracefully_on_unterminated_comment_or_string(self):
-        bad = self.BASE_FILE + "\n/- unterminated comment\n"
-        ok, reason = sf.audit_lean_source_change(self.BASE_FILE, bad, "Demo.lean")
-        self.assertFalse(ok)
-        self.assertIn("scan failed", reason)
-
-    def test_ignores_forbidden_words_inside_comments_and_strings(self):
-        after = self.BASE_FILE.replace(
-            "  omega",
-            '  -- no sorry or attribute or def or grind_pattern here\n'
-            '  have _msg := "sorry attribute grind_pattern Lean.ofReduceBool"\n'
-            '  exact Nat.add_zero n',
-        )
-        ok, detail = sf.audit_lean_source_change(self.BASE_FILE, after, "Demo.lean")
-        self.assertTrue(ok, detail)
+def _write_fake_split_artifacts(
+    lib_dir: Path,
+    mod: str,
+    *,
+    olean: bytes = b"fake-olean-v1",
+    priv: bytes = b"fake-priv-v1",
+    ir: bytes | None = b"fake-ir-v1",
+    ir_sig: bytes | None = b"fake-irsig-v1",
+) -> None:
+    base = lib_dir / Path(*mod.split("."))
+    base.parent.mkdir(parents=True, exist_ok=True)
+    Path(f"{base}.olean").write_bytes(olean)
+    Path(f"{base}.olean.private").write_bytes(priv)
+    if ir is not None:
+        Path(f"{base}.ir").write_bytes(ir)
+    if ir_sig is not None:
+        Path(f"{base}.ir.sig").write_bytes(ir_sig)
 
 
-class FileDiscoveryAndCLITests(unittest.TestCase):
+class PurePythonFastLaneTests(unittest.TestCase):
+    """Pure-Python tests that run in `source-checks` without requiring a Lean installation."""
+
     def test_discover_eligible_files_rejects_added_deleted_and_outside_paths(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             _init_repo(repo)
             (repo / "CslibFrontier/Demo").mkdir(parents=True)
-            (repo / "CslibFrontier/Demo/A.lean").write_text("theorem a : True := trivial\n")
-            (repo / "CslibFrontier/Demo/Del.lean").write_text("theorem d : True := trivial\n")
+            (repo / "CslibFrontier/Demo/A.lean").write_text("module\npublic theorem a : True := trivial\n")
+            (repo / "CslibFrontier/Demo/Del.lean").write_text("module\npublic theorem d : True := trivial\n")
             (repo / "README.md").write_text("hi\n")
             _git(repo, "add", ".")
             _git(repo, "commit", "-m", "base")
             base = _git(repo, "rev-parse", "HEAD")
 
             # Modified library file -> eligible
-            (repo / "CslibFrontier/Demo/A.lean").write_text("theorem a : True := by trivial\n")
+            (repo / "CslibFrontier/Demo/A.lean").write_text("module\npublic theorem a : True := by trivial\n")
             _git(repo, "commit", "-am", "proof edit")
             rels, mods, err = sf.discover_eligible_files(repo, base)
             self.assertIsNone(err)
@@ -403,7 +112,7 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertEqual(mods, ["CslibFrontier.Demo.A"])
 
             # Added file -> rejected
-            (repo / "CslibFrontier/Demo/B.lean").write_text("theorem b : True := trivial\n")
+            (repo / "CslibFrontier/Demo/B.lean").write_text("module\npublic theorem b : True := trivial\n")
             _git(repo, "add", ".")
             _git(repo, "commit", "-m", "add B")
             _, _, err2 = sf.discover_eligible_files(repo, base)
@@ -426,11 +135,11 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIsNotNone(err3)
             self.assertIn("outside CslibFrontier", err3)
 
-    def test_find_import_all_clients_detects_all_valid_forms_and_ignores_comments_and_strings(self):
+    def test_find_import_all_clients_covers_all_scan_roots_and_valid_forms(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            (repo / "CslibFrontier/Demo").mkdir(parents=True)
-            (repo / "CslibFrontierTests/Demo").mkdir(parents=True)
+            for d in ("CslibFrontier/Demo", "CslibFrontierTests/Demo", "scripts", "tools"):
+                (repo / d).mkdir(parents=True)
             (repo / "CslibFrontier/Demo/A.lean").write_text("module\n")
             (repo / "CslibFrontier/Demo/CommentAndStr.lean").write_text(
                 'module\n-- import all CslibFrontier.Demo.A\n'
@@ -448,6 +157,12 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             (repo / "CslibFrontierTests/Demo/ChainedImport.lean").write_text(
                 "module\nimport Init import all CslibFrontier.Demo.A\n"
             )
+            (repo / "scripts/CliClient.lean").write_text(
+                "module\nimport all CslibFrontier.Demo.A\n"
+            )
+            (repo / "tools/ToolClient.lean").write_text(
+                "module\nimport all CslibFrontier.Demo.A\n"
+            )
             hits, err = sf.find_import_all_clients(repo, ["CslibFrontier.Demo.A"])
             self.assertIsNone(err)
             self.assertEqual(
@@ -457,22 +172,64 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
                     ("CslibFrontierTests/Demo/LineCommentSplit.lean", "CslibFrontier.Demo.A"),
                     ("CslibFrontierTests/Demo/Plain.lean", "CslibFrontier.Demo.A"),
                     ("CslibFrontierTests/Demo/SameLineModule.lean", "CslibFrontier.Demo.A"),
+                    ("scripts/CliClient.lean", "CslibFrontier.Demo.A"),
+                    ("tools/ToolClient.lean", "CslibFrontier.Demo.A"),
                 ],
             )
 
-    def test_prepare_fails_closed_exit_0_on_unterminated_comment_and_dirty_tree(self):
+    def test_artifact_snapshot_and_verification_detects_any_exported_delta(self):
+        with tempfile.TemporaryDirectory() as td:
+            lib = Path(td)
+            mod = "CslibFrontier.Demo.A"
+            # Missing .olean.private (classic non-module build) -> rejected.
+            (lib / "CslibFrontier/Demo").mkdir(parents=True)
+            (lib / "CslibFrontier/Demo/A.olean").write_bytes(b"classic")
+            _, err_classic = sf.snapshot_base_artifacts(lib, [mod])
+            self.assertIsNotNone(err_classic)
+            self.assertIn(".olean.private", err_classic)
+
+            # Split module build -> snapshotted cleanly; private-only delta stays valid.
+            _write_fake_split_artifacts(lib, mod)
+            recs, err = sf.snapshot_base_artifacts(lib, [mod])
+            self.assertIsNone(err)
+            payload = {"schema": 1, "modules": recs}
+            (lib / "CslibFrontier/Demo/A.olean.private").write_bytes(b"different-private-proof")
+            self.assertIsNone(sf.verify_exported_artifacts(lib, [mod], payload))
+
+            # Any change to .olean -> rejected.
+            (lib / "CslibFrontier/Demo/A.olean").write_bytes(b"mutated-olean")
+            err_o = sf.verify_exported_artifacts(lib, [mod], payload)
+            self.assertIsNotNone(err_o)
+            self.assertIn("exported .olean changed", err_o)
+
+            # Restore .olean; mutate .ir -> rejected.
+            (lib / "CslibFrontier/Demo/A.olean").write_bytes(b"fake-olean-v1")
+            (lib / "CslibFrontier/Demo/A.ir").write_bytes(b"mutated-ir")
+            err_ir = sf.verify_exported_artifacts(lib, [mod], payload)
+            self.assertIsNotNone(err_ir)
+            self.assertIn("compiled .ir changed", err_ir)
+
+            # Restore .ir; mutate .ir.sig -> rejected.
+            (lib / "CslibFrontier/Demo/A.ir").write_bytes(b"fake-ir-v1")
+            (lib / "CslibFrontier/Demo/A.ir.sig").write_bytes(b"mutated-irsig")
+            err_irs = sf.verify_exported_artifacts(lib, [mod], payload)
+            self.assertIsNotNone(err_irs)
+            self.assertIn("compiled .ir.sig changed", err_irs)
+
+    def test_prepare_fails_closed_exit_0_on_dirty_tree_or_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             _init_repo(repo)
             (repo / "CslibFrontier/Demo").mkdir(parents=True)
             a = repo / "CslibFrontier/Demo/A.lean"
-            a.write_text("theorem a : True := trivial\n")
+            a.write_text("module\npublic theorem a : True := trivial\n")
             _git(repo, "add", ".")
             _git(repo, "commit", "-m", "base")
             base = _git(repo, "rev-parse", "HEAD")
 
-            a.write_text("theorem a : True := trivial\n/- oops\n")
-            _git(repo, "commit", "-am", "unclosed")
+            # Missing base .olean -> eligible=false, exit 0
+            a.write_text("module\npublic theorem a : True := by trivial\n")
+            _git(repo, "commit", "-am", "clean proof")
             gh_out = repo / "prep.out"
             rc = sf.main([
                 "prepare",
@@ -485,9 +242,8 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("eligible=false", gh_out.read_text())
 
-            a.write_text("theorem a : True := by trivial\n")
-            _git(repo, "commit", "-am", "clean proof")
-            a.write_text("theorem a : True := sorry\n")
+            # Dirty working tree -> eligible=false, exit 0
+            a.write_text("module\npublic theorem a : True := sorry\n")
             gh_out2 = repo / "prep2.out"
             rc2 = sf.main([
                 "prepare",
@@ -502,32 +258,48 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIn("eligible=false", txt2)
             self.assertIn("uncommitted", txt2)
 
-    def test_certify_renders_attestation_and_rejects_axiom_shrinking_and_oserror(self):
+    def test_certify_checks_artifacts_exact_axioms_private_axioms_and_oserror(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
+            lib = root / ".lake/build/lib/lean"
+            mod = "CslibFrontier.Demo.A"
+            _write_fake_split_artifacts(lib, mod)
+            recs, err = sf.snapshot_base_artifacts(lib, [mod])
+            self.assertIsNone(err)
+
             snap = root / "before.json"
             snap.write_text(
                 json.dumps(_sample_snapshot(["Classical.choice", "propext", "Quot.sound"])),
                 encoding="utf-8",
             )
+            art = snap.with_suffix(".artifacts.json")
+            art.write_text(json.dumps({"schema": 1, "modules": recs}), encoding="utf-8")
             mods_file = root / "mods.txt"
-            mods_file.write_text("CslibFrontier.Demo.A\n", encoding="utf-8")
+            mods_file.write_text(f"{mod}\n", encoding="utf-8")
 
-            def _make_snap_runner(after_payload: dict):
+            def _make_runner(after_payload: dict, ax_payload: dict):
                 def _runner(cmd, **_kwargs):
-                    out_path = Path(cmd[cmd.index("--snapshot-out") + 1])
-                    out_path.write_text(json.dumps(after_payload), encoding="utf-8")
-                    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+                    if "--snapshot-out" in cmd:
+                        out_path = Path(cmd[cmd.index("--snapshot-out") + 1])
+                        out_path.write_text(json.dumps(after_payload), encoding="utf-8")
+                        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+                    if "audit-axioms" in cmd:
+                        return subprocess.CompletedProcess(
+                            args=cmd, returncode=0, stdout=json.dumps(ax_payload) + "\n", stderr=""
+                        )
+                    raise AssertionError(f"unexpected subprocess cmd: {cmd}")
                 return _runner
 
+            # 1. All 3 gates pass -> certified=true + attestation written.
             gh_out = root / "gh_out.txt"
             summary = root / "notices.md"
             step_sum = root / "step.md"
             with mock.patch.object(
                 sf.subprocess,
                 "run",
-                side_effect=_make_snap_runner(
-                    _sample_snapshot(["Classical.choice", "propext", "Quot.sound"])
+                side_effect=_make_runner(
+                    _sample_snapshot(["Classical.choice", "propext", "Quot.sound"]),
+                    {"ok": True, "modules": 1, "constantsChecked": 7, "reason": "", "issues": []},
                 ),
             ):
                 rc = sf.main([
@@ -542,13 +314,18 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("certified=true", gh_out.read_text())
             self.assertIn("Signature-Lock Attestation", summary.read_text())
-            self.assertIn("`CslibFrontier.Demo.A`", step_sum.read_text())
+            self.assertIn("**7** full-module constant(s)", summary.read_text())
+            self.assertIn(f"`{mod}`", step_sum.read_text())
 
+            # 2. Axiom reduction (with identical fake .olean) -> rejected by Gate 2 exact-axiom check.
             gh_out2 = root / "gh_out2.txt"
             with mock.patch.object(
                 sf.subprocess,
                 "run",
-                side_effect=_make_snap_runner(_sample_snapshot([])),
+                side_effect=_make_runner(
+                    _sample_snapshot([]),
+                    {"ok": True, "modules": 1, "constantsChecked": 7, "reason": "", "issues": []},
+                ),
             ):
                 rc2 = sf.main([
                     "certify",
@@ -562,8 +339,22 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
             self.assertIn("certified=false", txt2)
             self.assertIn("exact axiom set changed", txt2)
 
+            # 3. Private non-standard axiom -> rejected by Gate 3 whole-module axiom audit.
             gh_out3 = root / "gh_out3.txt"
-            with mock.patch.object(sf.subprocess, "run", side_effect=OSError("spawn failed")):
+            with mock.patch.object(
+                sf.subprocess,
+                "run",
+                side_effect=_make_runner(
+                    _sample_snapshot(["Classical.choice", "propext", "Quot.sound"]),
+                    {
+                        "ok": False,
+                        "modules": 1,
+                        "constantsChecked": 7,
+                        "reason": "1 non-standard axiom issue(s)",
+                        "issues": [{"module": mod, "name": "_private.hidden", "axioms": ["sorryAx"]}],
+                    },
+                ),
+            ):
                 rc3 = sf.main([
                     "certify",
                     "--root", str(root),
@@ -572,7 +363,22 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
                     "--github-output", str(gh_out3),
                 ])
             self.assertEqual(rc3, 0)
-            self.assertIn("certified=false", gh_out3.read_text())
+            txt3 = gh_out3.read_text()
+            self.assertIn("certified=false", txt3)
+            self.assertIn("whole-module private axiom audit failed", txt3)
+
+            # 4. OSError launching subprocess -> fails closed with exit 0.
+            gh_out4 = root / "gh_out4.txt"
+            with mock.patch.object(sf.subprocess, "run", side_effect=OSError("spawn failed")):
+                rc4 = sf.main([
+                    "certify",
+                    "--root", str(root),
+                    "--before-snapshot", str(snap),
+                    "--modules-file", str(mods_file),
+                    "--github-output", str(gh_out4),
+                ])
+            self.assertEqual(rc4, 0)
+            self.assertIn("certified=false", gh_out4.read_text())
 
     def test_lint_subcommand_delegates_to_quick_check_run_lint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -610,6 +416,7 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
         self.assertIn("id: sig-fastlane-certify", wf)
         self.assertIn("steps.pr-handoff.outputs.restored == 'true'", wf)
         self.assertIn("vars.DISABLE_SIG_FASTLANE", wf)
+        self.assertIn("vars.FORCE_FULL_CI", wf)
         self.assertIn("steps.sig-fastlane-certify.outputs.certified != 'true'", wf)
         self.assertIn("scripts/test_sig_fastlane.py", wf)
 
@@ -619,46 +426,74 @@ class FileDiscoveryAndCLITests(unittest.TestCase):
     "requires Lean 4 / Lake installation",
 )
 class RealLeanFastLaneTests(unittest.TestCase):
-    """End-to-end Lean 4 tests: targeted build, exact-axiom certification, and import-all gating."""
+    """End-to-end Lean 4.37.0 tests covering Lean-native AST allowlist, artifact identity, and axioms."""
 
-    def test_end_to_end_proof_refactor_exact_axioms_and_import_all_gate(self):
+    def _setup_lake_repo(self, repo: Path) -> None:
+        _init_repo(repo)
+        (repo / "lean-toolchain").write_text(
+            (ROOT / "lean-toolchain").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        (repo / "lakefile.toml").write_text(
+            'name = "demo"\n'
+            'defaultTargets = ["CslibFrontier"]\n'
+            '[[lean_lib]]\n'
+            'name = "CslibFrontier"\n'
+            'roots = []\n'
+            'globs = ["CslibFrontier.+"]\n',
+            encoding="utf-8",
+        )
+        (repo / "scripts").mkdir()
+        for rel in (
+            "scripts/FastlaneAudit.lean",
+            "scripts/SigSnapshot.lean",
+            "scripts/check_sig_unchanged.py",
+            "scripts/lean_outputs.py",
+            "scripts/lean_source.py",
+        ):
+            shutil.copy2(ROOT / rel, repo / rel)
+
+    def test_end_to_end_proof_refactor_exact_axioms_private_axioms_and_import_all_gate(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            _init_repo(repo)
-            (repo / "lean-toolchain").write_text(
-                (ROOT / "lean-toolchain").read_text(encoding="utf-8"),
-                encoding="utf-8",
-            )
-            (repo / "lakefile.toml").write_text(
-                'name = "demo"\n'
-                'defaultTargets = ["CslibFrontier"]\n'
-                '[[lean_lib]]\n'
-                'name = "CslibFrontier"\n'
-                'roots = []\n'
-                'globs = ["CslibFrontier.+"]\n',
-                encoding="utf-8",
-            )
-            (repo / "scripts").mkdir()
-            shutil.copy2(ROOT / "scripts/SigSnapshot.lean", repo / "scripts/SigSnapshot.lean")
-            shutil.copy2(ROOT / "scripts/check_sig_unchanged.py", repo / "scripts/check_sig_unchanged.py")
-            shutil.copy2(ROOT / "scripts/lean_outputs.py", repo / "scripts/lean_outputs.py")
-            shutil.copy2(ROOT / "scripts/lean_source.py", repo / "scripts/lean_source.py")
-
+            self._setup_lake_repo(repo)
             (repo / "CslibFrontier/Demo").mkdir(parents=True)
+            syn = repo / "CslibFrontier/Demo/Syn.lean"
             hub = repo / "CslibFrontier/Demo/Hub.lean"
             client = repo / "CslibFrontier/Demo/Client.lean"
-            hub.write_text(
+
+            syn.write_text(
                 "module\n"
-                "public theorem add_zero_right (n : Nat) : n + 0 = n :=\n"
-                "  Nat.add_zero n\n"
-                "public theorem classical_zero (n : Nat) : n + 0 = n := by\n"
-                "  cases Classical.em (n = 0) <;> exact Nat.add_zero n\n",
+                "public section\n"
+                'syntax:max atomic("|" noWs) term:max : term\n'
+                "macro_rules | `(|$x) => `($x)\n"
+                "end\n",
                 encoding="utf-8",
             )
+            base_hub = (
+                "module\n"
+                "public import CslibFrontier.Demo.Syn\n"
+                "meta import Lean\n"
+                "public def f (n : Nat) : Nat := n + 0\n"
+                "public def g (n : Nat) : Nat := n\n"
+                "public theorem f_to_g (n : Nat) : f n = g n := by\n"
+                "  unfold f g; exact Nat.add_zero n\n"
+                "public theorem add_zero_right (n : Nat) :\n"
+                "    |n = n → ∀ (a : Nat), match a with | 0 => n + 0 = n | _ => n + 0 = n := by\n"
+                "  intro _ a; cases a <;> exact Nat.add_zero n\n"
+                "public theorem classical_zero (n : Nat) : n + 0 = n := by\n"
+                "  cases Classical.em (n = 0) <;> exact Nat.add_zero n\n"
+                "set_option Elab.async false in\n"
+                "public theorem sync_thm (n : Nat) : n + 0 = n := by\n"
+                "  exact Nat.add_zero n\n"
+            )
+            hub.write_text(base_hub, encoding="utf-8")
             client.write_text(
                 "module\n"
                 "public import CslibFrontier.Demo.Hub\n"
-                "public theorem client_use (n : Nat) : n + 0 = n := add_zero_right n\n",
+                "public theorem client_use (n : Nat) (h : f n = 7) : f (n + 0) = 7 := by\n"
+                "  have _ := add_zero_right n rfl (a := 0)\n"
+                "  simp; exact h\n",
                 encoding="utf-8",
             )
             _git(repo, "add", ".")
@@ -669,17 +504,16 @@ class RealLeanFastLaneTests(unittest.TestCase):
             client_olean = repo / ".lake/build/lib/lean/CslibFrontier/Demo/Client.olean"
             client_mtime_before = client_olean.stat().st_mtime_ns
 
-            # 1. Pure proof-body refactor in Hub adding a private helper.
+            # 1. Valid proof-body refactor adding a private helper + `where` clause -> certified=true,
+            #    `has_private_changes=true`, and `Client.olean` is NOT rebuilt.
             hub.write_text(
-                "module\n"
-                "private theorem helper_zero (n : Nat) : n + 0 = n := Nat.add_zero n\n"
-                "public theorem add_zero_right (n : Nat) : n + 0 = n := by\n"
-                "  exact helper_zero n\n"
-                "public theorem classical_zero (n : Nat) : n + 0 = n := by\n"
-                "  cases Classical.em (n = 0) <;> exact helper_zero n\n",
+                base_hub.replace(
+                    "intro _ a; cases a <;> exact Nat.add_zero n",
+                    "intro _ a; cases a <;> exact helper_zero n\nwhere\n  helper_zero (m : Nat) : m + 0 = m := Nat.add_zero m",
+                ) + "\nprivate theorem extra_priv : True := trivial\n",
                 encoding="utf-8",
             )
-            _git(repo, "commit", "-am", "refactor proof")
+            _git(repo, "commit", "-am", "refactor proof with private helper")
 
             snap = repo / "sig-before.json"
             mods_file = repo / "sig-modules.txt"
@@ -687,106 +521,177 @@ class RealLeanFastLaneTests(unittest.TestCase):
             cert_out = repo / "cert.out"
             notices = repo / "notices.md"
 
-            rc_prep = sf.main([
-                "prepare",
-                "--root", str(repo),
-                "--base", base,
-                "--snapshot-out", str(snap),
-                "--modules-file", str(mods_file),
+            self.assertEqual(sf.main([
+                "prepare", "--root", str(repo), "--base", base,
+                "--snapshot-out", str(snap), "--modules-file", str(mods_file),
                 "--github-output", str(prep_out),
-            ])
-            self.assertEqual(rc_prep, 0)
+            ]), 0)
             prep_txt = prep_out.read_text()
             self.assertIn("eligible=true", prep_txt)
             self.assertIn("has_private_changes=true", prep_txt)
 
-            rc_build = sf.main([
-                "build",
-                "--root", str(repo),
-                "--modules-file", str(mods_file),
-            ])
-            self.assertEqual(rc_build, 0)
+            self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(mods_file)]), 0)
             self.assertEqual(client_olean.stat().st_mtime_ns, client_mtime_before)
 
-            rc_cert = sf.main([
-                "certify",
-                "--root", str(repo),
-                "--before-snapshot", str(snap),
-                "--modules-file", str(mods_file),
-                "--summary-file", str(notices),
+            self.assertEqual(sf.main([
+                "certify", "--root", str(repo), "--before-snapshot", str(snap),
+                "--modules-file", str(mods_file), "--summary-file", str(notices),
                 "--github-output", str(cert_out),
-            ])
-            self.assertEqual(rc_cert, 0)
+            ]), 0)
             self.assertIn("certified=true", cert_out.read_text())
-            notices_txt = notices.read_text()
-            self.assertIn("Signature-Lock Attestation", notices_txt)
-            self.assertIn("**2/2** unchanged public declaration(s)", notices_txt)
+            self.assertIn("Signature-Lock Attestation", notices.read_text())
 
-            # 2. Axiom EXPANSION in add_zero_right -> certified=false.
+            # 2. Attack 1c (rev-delta-19183-r3): hidden `native_decide` inside `s!"{...}"` in an
+            #    unreachable `private theorem` (and hidden `sorry`). Even though exported `.olean`
+            #    stays bit-identical and `build` succeeds with rc=0, `certify` Gate 3 rejects it!
             hub.write_text(
-                "module\n"
-                "public theorem add_zero_right (n : Nat) : n + 0 = n := by\n"
-                "  cases Classical.em (n = 0) <;> exact Nat.add_zero n\n"
-                "public theorem classical_zero (n : Nat) : n + 0 = n := by\n"
-                "  cases Classical.em (n = 0) <;> exact Nat.add_zero n\n",
+                base_hub
+                + '\nprivate theorem hidden_native : True := by\n'
+                + '  have _ : String := s!"{(let _ : 1 + 1 = 2 := (by native_decide); (0 : Nat))}"\n'
+                + '  trivial\n',
                 encoding="utf-8",
             )
             self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(mods_file)]), 0)
-            cert_out2 = repo / "cert2.out"
+            cert_native = repo / "cert_native.out"
             self.assertEqual(sf.main([
-                "certify",
-                "--root", str(repo),
-                "--before-snapshot", str(snap),
-                "--modules-file", str(mods_file),
-                "--github-output", str(cert_out2),
+                "certify", "--root", str(repo), "--before-snapshot", str(snap),
+                "--modules-file", str(mods_file), "--github-output", str(cert_native),
             ]), 0)
-            self.assertIn("certified=false", cert_out2.read_text())
+            txt_native = cert_native.read_text()
+            self.assertIn("certified=false", txt_native)
+            self.assertIn("whole-module private axiom audit failed", txt_native)
 
-            # 3. Axiom REDUCTION in classical_zero (dropping Classical.choice) -> certified=false.
+            # 3. Bonus kernel attack: `run_tac addSimpTheorem` inside an existing
+            #    `set_option Elab.async false in` theorem. Even though `build` succeeds with rc=0,
+            #    `certify` Gate 1 rejects it immediately because exported `.olean` bytes changed!
             hub.write_text(
-                "module\n"
-                "public theorem add_zero_right (n : Nat) : n + 0 = n :=\n"
-                "  Nat.add_zero n\n"
-                "public theorem classical_zero (n : Nat) : n + 0 = n :=\n"
-                "  Nat.add_zero n\n",
+                base_hub.replace(
+                    "public theorem sync_thm (n : Nat) : n + 0 = n := by\n  exact Nat.add_zero n",
+                    "public theorem sync_thm (n : Nat) : n + 0 = n := by\n"
+                    "  run_tac Lean.Meta.addSimpTheorem Lean.Meta.simpExtension `f_to_g true false .global 10000\n"
+                    "  exact Nat.add_zero n",
+                ),
                 encoding="utf-8",
             )
             self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(mods_file)]), 0)
-            cert_out3 = repo / "cert3.out"
+            cert_runtac = repo / "cert_runtac.out"
             self.assertEqual(sf.main([
-                "certify",
-                "--root", str(repo),
-                "--before-snapshot", str(snap),
-                "--modules-file", str(mods_file),
-                "--github-output", str(cert_out3),
+                "certify", "--root", str(repo), "--before-snapshot", str(snap),
+                "--modules-file", str(mods_file), "--github-output", str(cert_runtac),
             ]), 0)
-            txt3 = cert_out3.read_text()
-            self.assertIn("certified=false", txt3)
-            self.assertIn("exact axiom set changed", txt3)
+            txt_runtac = cert_runtac.read_text()
+            self.assertIn("certified=false", txt_runtac)
+            self.assertIn("exported .olean changed", txt_runtac)
 
-            # 4. Downstream client using `import all` -> prepare fails closed.
+            # 4. Axiom expansion & axiom reduction -> rejected by `certify` (both `.olean`
+            #    `exportedAxiomsExt` and exact axiom check).
+            hub.write_text(
+                base_hub.replace(
+                    "cases Classical.em (n = 0) <;> exact Nat.add_zero n",
+                    "exact Nat.add_zero n",
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(sf.main(["build", "--root", str(repo), "--modules-file", str(mods_file)]), 0)
+            cert_shrink = repo / "cert_shrink.out"
+            self.assertEqual(sf.main([
+                "certify", "--root", str(repo), "--before-snapshot", str(snap),
+                "--modules-file", str(mods_file), "--github-output", str(cert_shrink),
+            ]), 0)
+            self.assertIn("certified=false", cert_shrink.read_text())
+
+            # 5. All 7 source-level bypass attacks from rev-delta-19183-r3 rejected!
+            #    Restore base .olean first so base artifacts are clean.
+            hub.write_text(base_hub, encoding="utf-8")
+            subprocess.run(["lake", "build", "CslibFrontier.Demo.Hub"], cwd=repo, check=True, capture_output=True)
+
+            source_attacks = {
+                "1a_guillemet_comment": base_hub.replace(
+                    "intro _ a; cases a <;> exact Nat.add_zero n",
+                    "have «/-» : True := trivial\n  intro _ a; cases a <;> exact Nat.add_zero n\n"
+                    "attribute [simp high] f_to_g\nprivate theorem «-/» : True := trivial",
+                ),
+                "1a_guillemet_quote": base_hub.replace(
+                    "intro _ a; cases a <;> exact Nat.add_zero n",
+                    'have «"» : True := trivial\n  intro _ a; cases a <;> exact Nat.add_zero n\n'
+                    'attribute [simp high] f_to_g\nprivate theorem «"» : True := trivial',
+                ),
+                "1b_interp_quote_parity": base_hub.replace(
+                    "intro _ a; cases a <;> exact Nat.add_zero n",
+                    'have _ : String := s!"{\'"\'}"\n  intro _ a; cases a <;> exact Nat.add_zero n\n'
+                    'attribute [simp high] f_to_g\nprivate theorem _close : True := by\n'
+                    '  have _ : Char := \'"\'\n  trivial',
+                ),
+                "2a_indented_deprecated_module": (
+                    base_hub + '  deprecated_module "moved" (since := "2026-12-20")\n'
+                ),
+                "2b_indented_run_elab": (
+                    base_hub
+                    + "  run_elab Lean.Meta.addSimpTheorem Lean.Meta.simpExtension `f_to_g true false .global 10000\n"
+                ),
+                "3_pipe_before_match_binder_rename": base_hub.replace(
+                    "∀ (a : Nat), match a", "∀ (b : Nat), match b"
+                ).replace("intro _ a; cases a", "intro _ b; cases b"),
+                "where_attribute_smuggle": base_hub.replace(
+                    "exact Nat.add_zero n",
+                    "exact aux n\nwhere\n  @[simp] aux (m : Nat) : m + 0 = m := Nat.add_zero m",
+                    1,
+                ),
+            }
+            # Batch-verify every attack in a single FastlaneAudit.lean invocation for speed,
+            # plus verify the full `prepare` CLI path end-to-end on `1a_guillemet_comment`.
+            lib_dir = repo / ".lake/build/lib/lean"
+            spec = []
+            for tag, mutated in source_attacks.items():
+                bf = repo / f"atk_{tag}_base.lean"
+                hf = repo / f"atk_{tag}_head.lean"
+                bf.write_text(base_hub, encoding="utf-8")
+                hf.write_text(mutated, encoding="utf-8")
+                spec.append({"module": f"CslibFrontier.Demo.Atk_{tag}", "baseFile": str(bf), "headFile": str(hf)})
+            spec_path = repo / "atk_spec.json"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            atk_proc = subprocess.run(
+                ["lake", "env", "lean", "--run", str(repo / "scripts/FastlaneAudit.lean"),
+                 "audit-source", "--lib-dir", str(lib_dir), str(spec_path)],
+                cwd=repo, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                atk_proc.returncode, 0, f"stdout={atk_proc.stdout}\nstderr={atk_proc.stderr}"
+            )
+            atk_payload = json.loads(atk_proc.stdout.strip().splitlines()[-1])
+            self.assertFalse(atk_payload["ok"])
+            self.assertEqual(len(atk_payload["results"]), len(source_attacks))
+            for tag, item in zip(source_attacks.keys(), atk_payload["results"]):
+                self.assertFalse(item["ok"], f"attack {tag} bypassed FastlaneAudit audit-source!")
+
+            _git(repo, "reset", "--hard", base)
+            hub.write_text(source_attacks["1a_guillemet_comment"], encoding="utf-8")
+            _git(repo, "commit", "-am", "attack 1a end-to-end prepare")
+            pout = repo / "prep_1a.out"
+            rc = sf.main([
+                "prepare", "--root", str(repo), "--base", base,
+                "--snapshot-out", str(repo / "snap_1a.json"),
+                "--modules-file", str(repo / "mods_1a.txt"),
+                "--github-output", str(pout),
+            ])
+            self.assertEqual(rc, 0)
+            self.assertIn("eligible=false", pout.read_text())
+
+            # 6. Downstream `import all` client -> rejected at `prepare`.
+            _git(repo, "reset", "--hard", base)
             client.write_text(
                 "module\n"
                 "import all CslibFrontier.Demo.Hub\n"
-                "public theorem client_use (n : Nat) : n + 0 = n := add_zero_right n\n",
+                "public theorem client_use (n : Nat) : n + 0 = n := Nat.add_zero n\n",
                 encoding="utf-8",
             )
             _git(repo, "commit", "-am", "client uses import all")
             base_all = _git(repo, "rev-parse", "HEAD")
-            hub.write_text(
-                "module\n"
-                "public theorem add_zero_right (n : Nat) : n + 0 = n := by\n"
-                "  exact Nat.add_zero n\n"
-                "public theorem classical_zero (n : Nat) : n + 0 = n :=\n"
-                "  Nat.add_zero n\n",
-                encoding="utf-8",
-            )
-            _git(repo, "commit", "-am", "hub proof edit with import all client")
+            hub.write_text(base_hub + "\n-- comment\n", encoding="utf-8")
+            _git(repo, "commit", "-am", "hub comment edit with import all client")
             prep_all = repo / "prep_all.out"
             self.assertEqual(sf.main([
-                "prepare",
-                "--root", str(repo),
-                "--base", base_all,
+                "prepare", "--root", str(repo), "--base", base_all,
                 "--snapshot-out", str(repo / "snap_all.json"),
                 "--modules-file", str(repo / "mods_all.txt"),
                 "--github-output", str(prep_all),
@@ -794,6 +699,41 @@ class RealLeanFastLaneTests(unittest.TestCase):
             prep_all_txt = prep_all.read_text()
             self.assertIn("eligible=false", prep_all_txt)
             self.assertIn("import all", prep_all_txt)
+
+            # 7. Relocating / deduplicating identical private helpers sets `has_private_changes=true`.
+            _git(repo, "reset", "--hard", base)
+            priv_base = (
+                "module\n"
+                "namespace S1\n"
+                "private theorem helper : True := trivial\n"
+                "end S1\n"
+                "namespace S2\n"
+                "end S2\n"
+            )
+            hub.write_text(priv_base, encoding="utf-8")
+            _git(repo, "commit", "-am", "priv base")
+            base_priv = _git(repo, "rev-parse", "HEAD")
+            subprocess.run(["lake", "build", "CslibFrontier.Demo.Hub"], cwd=repo, check=True, capture_output=True)
+            hub.write_text(
+                "module\n"
+                "namespace S1\n"
+                "end S1\n"
+                "namespace S2\n"
+                "private theorem helper : True := trivial\n"
+                "end S2\n",
+                encoding="utf-8",
+            )
+            _git(repo, "commit", "-am", "move private helper across namespace")
+            prep_move = repo / "prep_move.out"
+            self.assertEqual(sf.main([
+                "prepare", "--root", str(repo), "--base", base_priv,
+                "--snapshot-out", str(repo / "snap_move.json"),
+                "--modules-file", str(repo / "mods_move.txt"),
+                "--github-output", str(prep_move),
+            ]), 0)
+            move_txt = prep_move.read_text()
+            self.assertIn("eligible=true", move_txt)
+            self.assertIn("has_private_changes=true", move_txt)
 
 
 class WorkflowWiringTests(unittest.TestCase):
@@ -875,6 +815,8 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertIn("github.base_ref == 'main'", prep["if"])
         self.assertIn("steps.pr-handoff.outputs.restored == 'true'", prep["if"])
         self.assertIn("vars.DISABLE_SIG_FASTLANE != 'true'", prep["if"])
+        self.assertIn("vars.FORCE_FULL_CI != 'true'", prep["if"])
+        self.assertIn("vars.FORCE_FULL_CI != '1'", prep["if"])
         self.assertIn('echo "eligible=false"', prep["run"])
         cert = steps["Certify unchanged public signatures (SigSnapshot)"]
         self.assertIn('echo "certified=false"', cert["run"])
