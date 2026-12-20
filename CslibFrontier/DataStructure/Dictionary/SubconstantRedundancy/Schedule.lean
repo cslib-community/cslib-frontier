@@ -571,6 +571,37 @@ structure ConcentrationReady : Prop where
   id_collision_bound : ∀ ℓ, 1 ≤ ℓ → ℓ ≤ P.depth →
     (P.nHigh ℓ) ^ 2 * (P.nFloor ℓ) ^ 2 ≤ 4 * 2 ^ P.idBits ℓ
 
+/-- At level `1`, the upper load threshold equals `nFloor 1 + delta 1`. -/
+theorem nHigh_one : P.nHigh 1 = P.nFloor 1 + P.delta 1 :=
+  ite_eq_right one_ne_zero
+
+/-- `nFloor` is antitone along `i ≤ j ≤ depth`. -/
+theorem nFloor_antitone {i j : ℕ} (hij : i ≤ j) (hj : j ≤ P.depth) :
+    P.nFloor j ≤ P.nFloor i := by
+  induction j with
+  | zero =>
+    obtain rfl := Nat.eq_zero_of_le_zero hij
+    exact le_rfl
+  | succ m ih =>
+    rcases Nat.eq_or_lt_of_le hij with rfl | hlt
+    · exact le_rfl
+    · have hstep := (Nat.le_mul_of_pos_left (P.nFloor (m + 1)) (Nat.two_pow_pos _)).trans
+        (P.nFloor_step_le m hj)
+      exact hstep.trans (ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hj))
+
+/-- Upper load threshold bound `P.nHigh ℓ ≤ 2 * P.nFloor ℓ` for all `ℓ ≤ depth`. -/
+theorem nHigh_le_two_mul_nFloor {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+    P.nHigh ℓ ≤ 2 * P.nFloor ℓ := by
+  by_cases h0 : ℓ = 0
+  · subst h0
+    dsimp only [nHigh]
+    rw [ite_eq_left rfl, P.nFloor_zero]
+    omega
+  · have hdl : P.delta ℓ < P.nFloor ℓ := P.delta_lt_nFloor ℓ (by omega) hℓ
+    dsimp only [nHigh]
+    rw [ite_eq_right h0]
+    omega
+
 end TreeSchedule
 
 /-! ## Section 4: Quantitative bounds for the canonical integer schedule -/

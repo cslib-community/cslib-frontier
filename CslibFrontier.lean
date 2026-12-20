@@ -12825,6 +12825,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.MatrixDiscrepancy
 public import CslibFrontier.Computability.Circuit.StateGraph.Contraction
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 public import CslibFrontier.Algorithms.WordRAM.AKS.CongruenceLoop
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopGeom
 public import CslibFrontier.Foundations.Data.List.OfFnPositions
 public import CslibFrontier.Computability.DecisionTree.FreeM.OracleComp
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
