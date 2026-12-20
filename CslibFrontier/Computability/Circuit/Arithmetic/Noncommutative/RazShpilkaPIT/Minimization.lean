@@ -18,8 +18,8 @@ This file constructs **Nisan-optimal minimization** ([Nisan1991NonCommutative]) 
 homogeneous non-commutative algebraic branching programs (`NoncommABP K (Fin n) d`) over an
 arbitrary field `[Field K] [DecidableEq K]`:
 
-* **Reversal (`FreeAlgebra.rev`, `NoncommABP.reverse`)**: reverses monomial words and ABP layers
-  so suffix-basis compression reduces to forward prefix-basis compression.
+* **Reversal (`Cslib.ForMathlib.FreeAlgebra.rev`, `NoncommABP.reverse`)**: reverses monomial words
+  and ABP layers so suffix-basis compression reduces to forward prefix-basis compression.
 * **Forward spanning-basis compression (`forwardCompress`)**: compresses layer by layer using
   `razShpilkaLayerAt`, preserving `A.polynomial` and making all prefix polynomials at every
   layer `k < d` linearly independent.
@@ -31,16 +31,17 @@ arbitrary field `[Field K] [DecidableEq K]`:
 
 ## Main definitions
 
-* `FreeAlgebra.rev`: word-reversal anti-automorphism on `FreeAlgebra R X`.
+* `Cslib.ForMathlib.FreeAlgebra.rev`: word-reversal anti-automorphism on `FreeAlgebra R X`.
 * `Cslib.Circuits.Arithmetic.NoncommABP.reverse`: layer-reversed layered ABP computing
-  `A.polynomial.rev`.
+  `Cslib.ForMathlib.FreeAlgebra.rev A.polynomial`.
 * `Cslib.Circuits.Arithmetic.forwardCompress`: single-pass forward spanning-basis compression.
 * `Cslib.Circuits.Arithmetic.minimizeNoncommABP`: constructive Nisan-optimal minimization of a
   layered `NoncommABP K (Fin n) d`.
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.polynomial_reverse`: `A.reverse.polynomial = A.polynomial.rev`.
+* `Cslib.Circuits.Arithmetic.polynomial_reverse`:
+  `A.reverse.polynomial = Cslib.ForMathlib.FreeAlgebra.rev A.polynomial`.
 * `Cslib.Circuits.Arithmetic.forwardCompress_polynomial`:
   `(forwardCompress A).polynomial = A.polynomial`.
 * `Cslib.Circuits.Arithmetic.minimizeNoncommABP_polynomial`:
@@ -70,48 +71,50 @@ arbitrary field `[Field K] [DecidableEq K]`:
 
 public section
 
-namespace FreeAlgebra
+namespace Cslib.ForMathlib.FreeAlgebra
+
+open _root_.FreeAlgebra
 
 /-- The reversal anti-automorphism on `FreeAlgebra R X`, reversing every monomial word. -/
 @[expose] noncomputable def rev {R : Type*} [CommSemiring R] {X : Type*} (p : FreeAlgebra R X) :
     FreeAlgebra R X :=
-  MulOpposite.unop (FreeAlgebra.lift R (fun x : X => MulOpposite.op (ι R x)) p)
+  MulOpposite.unop (_root_.FreeAlgebra.lift R (fun x : X => MulOpposite.op (ι R x)) p)
 
 /-- Reversal fixes generators `ι R x`. -/
 theorem rev_ι {R : Type*} [CommSemiring R] {X : Type*} (x : X) :
-    (ι R x).rev = ι R x := by
+    rev (ι R x) = ι R x := by
   simp [rev, lift_ι_apply]
 
 /-- Reversal fixes `1`. -/
 theorem rev_one {R : Type*} [CommSemiring R] {X : Type*} :
-    (1 : FreeAlgebra R X).rev = 1 := by
+    rev (1 : FreeAlgebra R X) = 1 := by
   simp [rev]
 
 /-- Reversal distributes over addition. -/
 theorem rev_add {R : Type*} [CommSemiring R] {X : Type*} (a b : FreeAlgebra R X) :
-    (a + b).rev = a.rev + b.rev := by
+    rev (a + b) = rev a + rev b := by
   simp [rev]
 
 /-- Reversal commutes with scalar multiplication. -/
 theorem rev_smul {R : Type*} [CommSemiring R] {X : Type*} (r : R) (a : FreeAlgebra R X) :
-    (r • a).rev = r • a.rev := by
+    rev (r • a) = r • rev a := by
   simp [rev]
 
 /-- Reversal distributes over finite sums. -/
 theorem rev_sum {R : Type*} [CommSemiring R] {X ι : Type*} (s : Finset ι)
     (f : ι → FreeAlgebra R X) :
-    (∑ i ∈ s, f i).rev = ∑ i ∈ s, (f i).rev := by
+    rev (∑ i ∈ s, f i) = ∑ i ∈ s, rev (f i) := by
   simp [rev, map_sum]
 
-/-- Reversal reverses multiplication order: `(a * b).rev = b.rev * a.rev`. -/
+/-- Reversal reverses multiplication order: `rev (a * b) = rev b * rev a`. -/
 theorem rev_mul {R : Type*} [CommSemiring R] {X : Type*} (a b : FreeAlgebra R X) :
-    (a * b).rev = b.rev * a.rev := by
+    rev (a * b) = rev b * rev a := by
   simp [rev, map_mul]
 
-/-- Reversal is an involution: `a.rev.rev = a`. -/
+/-- Reversal is an involution: `rev (rev a) = a`. -/
 theorem rev_rev {R : Type*} [CommSemiring R] {X : Type*} (a : FreeAlgebra R X) :
-    a.rev.rev = a := by
-  induction a using FreeAlgebra.induction with
+    rev (rev a) = a := by
+  induction a using _root_.FreeAlgebra.induction with
   | grade0 r => simp [rev, AlgHom.commutes]
   | grade1 x => simp [rev_ι]
   | mul a b iha ihb => rw [rev_mul, rev_mul, iha, ihb]
@@ -126,11 +129,12 @@ private noncomputable def revEquiv (R X : Type*) [CommSemiring R] :
   left_inv := rev_rev
   right_inv := rev_rev
 
-end FreeAlgebra
+end Cslib.ForMathlib.FreeAlgebra
 
 namespace Cslib.Circuits.Arithmetic
 
-open FreeAlgebra
+open _root_.FreeAlgebra
+open Cslib.ForMathlib.FreeAlgebra
 open scoped Matrix
 
 section Minimization
@@ -139,11 +143,11 @@ variable {K : Type*} [Field K]
 
 private theorem linearIndependent_rev_iff {R X ι : Type*} [CommRing R]
     (v : ι → FreeAlgebra R X) :
-    LinearIndependent R (fun i => (v i).rev) ↔ LinearIndependent R v :=
-  (FreeAlgebra.revEquiv R X).toLinearMap.linearIndependent_iff (FreeAlgebra.revEquiv R X).ker
+    LinearIndependent R (fun i => rev (v i)) ↔ LinearIndependent R v :=
+  (revEquiv R X).toLinearMap.linearIndependent_iff (revEquiv R X).ker
 
-/-- Reversed layered `NoncommABP` computing `A.polynomial.rev`: reverses layer
-order `k ↦ d - k` and transposes each edge-weight matrix. -/
+/-- Reversed layered `NoncommABP` computing `Cslib.ForMathlib.FreeAlgebra.rev A.polynomial`:
+reverses layer order `k ↦ d - k` and transposes each edge-weight matrix. -/
 @[expose] def NoncommABP.reverse {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
     (A : NoncommABP R X d) : NoncommABP R X d where
   width k := A.width (d - k)
@@ -203,31 +207,31 @@ private theorem reverse_edge {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d
 
 private theorem rev_edge {R : Type*} [CommSemiring R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) (k : ℕ) (i : Fin (A.width k)) (j : Fin (A.width (k + 1))) :
-    (A.edge k i j).rev = A.edge k i j := by
-  simp only [NoncommABP.edge, FreeAlgebra.rev_sum, FreeAlgebra.rev_smul, FreeAlgebra.rev_ι]
+    rev (A.edge k i j) = A.edge k i j := by
+  simp only [NoncommABP.edge, rev_sum, rev_smul, rev_ι]
 
 private theorem reverse_pre_eq_rev_suf {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) :
     ∀ (k : ℕ), k ≤ d → ∀ (i : Fin (A.reverse.width k)) (i' : Fin (A.width (d - k))),
-      i.val = i'.val → A.reverse.pre k i = (A.suf (d - k) k i').rev := by
+      i.val = i'.val → A.reverse.pre k i = rev (A.suf (d - k) k i') := by
   intro k
   induction k with
   | zero =>
     intro _ i i' _
-    rw [NoncommABP.pre_zero, A.suf_zero, FreeAlgebra.rev_one]
+    rw [NoncommABP.pre_zero, A.suf_zero, rev_one]
   | succ k ih =>
     intro hk j j' hj
     have hk_lt : k < d := Nat.lt_of_succ_le hk
     have hidx : d - (k + 1) + 1 = d - k := by omega
-    rw [NoncommABP.pre_succ, A.suf_succ, FreeAlgebra.rev_sum]
+    rw [NoncommABP.pre_succ, A.suf_succ, rev_sum]
     let e : Fin (A.width (d - (k + 1) + 1)) ≃ Fin (A.reverse.width k) :=
       (Fin.castOrderIso (congrArg A.width hidx)).toEquiv
     rw [← Fintype.sum_equiv e
-      (fun i => (A.edge (d - (k + 1)) j' i * A.suf (d - (k + 1) + 1) k i).rev)
+      (fun i => rev (A.edge (d - (k + 1)) j' i * A.suf (d - (k + 1) + 1) k i))
       (fun i => A.reverse.pre k i * A.reverse.edge k i j)
       (fun i => ?_)]
-    rw [FreeAlgebra.rev_mul, rev_edge]
-    have hpre_i : A.reverse.pre k (e i) = (A.suf (d - (k + 1) + 1) k i).rev := by
+    rw [rev_mul, rev_edge]
+    have hpre_i : A.reverse.pre k (e i) = rev (A.suf (d - (k + 1) + 1) k i) := by
       rw [suf_cast A hidx i]
       exact ih (Nat.le_of_lt hk_lt) (e i) _ rfl
     have hedge_i : A.reverse.edge k (e i) j = A.edge (d - (k + 1)) j' i :=
@@ -237,27 +241,27 @@ private theorem reverse_pre_eq_rev_suf {R : Type*} [CommRing R] {X : Type*} [Fin
 private theorem reverse_suf_eq_rev_pre {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) :
     ∀ (m : ℕ), m ≤ d → ∀ (i : Fin (A.reverse.width (d - m))) (i' : Fin (A.width m)),
-      i.val = i'.val → A.reverse.suf (d - m) m i = (A.pre m i').rev := by
+      i.val = i'.val → A.reverse.suf (d - m) m i = rev (A.pre m i') := by
   intro m
   induction m with
   | zero =>
     intro _ i i' _
-    rw [NoncommABP.suf_zero, A.pre_zero, FreeAlgebra.rev_one]
+    rw [NoncommABP.suf_zero, A.pre_zero, rev_one]
   | succ m ih =>
     intro hm i i' hi
     have hm_lt : m < d := Nat.lt_of_succ_le hm
     have hstep : d - (m + 1) + 1 = d - m := by omega
-    rw [NoncommABP.suf_succ, A.pre_succ, FreeAlgebra.rev_sum]
+    rw [NoncommABP.suf_succ, A.pre_succ, rev_sum]
     let e : Fin (A.width m) ≃ Fin (A.reverse.width (d - (m + 1) + 1)) :=
       (Fin.castOrderIso (show A.width m = A.reverse.width (d - (m + 1) + 1) by
         dsimp [NoncommABP.reverse]
         exact congrArg A.width (by omega))).toEquiv
     rw [← Fintype.sum_equiv e.symm
       (fun j => A.reverse.edge (d - (m + 1)) i j * A.reverse.suf (d - (m + 1) + 1) m j)
-      (fun j => (A.pre m j * A.edge m j i').rev)
+      (fun j => rev (A.pre m j * A.edge m j i'))
       (fun j => ?_)]
-    rw [FreeAlgebra.rev_mul, rev_edge]
-    have ihj : A.reverse.suf (d - (m + 1) + 1) m j = (A.pre m (e.symm j)).rev := by
+    rw [rev_mul, rev_edge]
+    have ihj : A.reverse.suf (d - (m + 1) + 1) m j = rev (A.pre m (e.symm j)) := by
       rw [suf_cast A.reverse hstep j]
       exact ih (Nat.le_of_lt hm_lt) _ (e.symm j) (by simp [e])
     have hedg : A.reverse.edge (d - (m + 1)) i j = A.edge m (e.symm j) i' :=
@@ -268,7 +272,7 @@ private theorem reverse_suf_eq_rev_pre {R : Type*} [CommRing R] {X : Type*} [Fin
 /-- Reversing a layered `NoncommABP` reverses its computed polynomial. -/
 theorem polynomial_reverse {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) :
-    A.reverse.polynomial = A.polynomial.rev := by
+    A.reverse.polynomial = rev A.polynomial := by
   let sinkR : Fin (A.reverse.width d) := ⟨0, A.reverse.width_deg.symm ▸ Nat.zero_lt_one⟩
   let srcA : Fin (A.width 0) := ⟨0, A.width_zero.symm ▸ Nat.zero_lt_one⟩
   rw [A.reverse.polynomial_eq_pre_deg, A.polynomial_eq_suf_zero]
@@ -467,7 +471,7 @@ theorem minimizeNoncommABP_polynomial [DecidableEq K] {n d : ℕ} (A : NoncommAB
     (minimizeNoncommABP A).polynomial = A.polynomial := by
   dsimp only [minimizeNoncommABP]
   split_ifs
-  · rw [polynomial_reverse, forwardCompress_polynomial, polynomial_reverse, FreeAlgebra.rev_rev,
+  · rw [polynomial_reverse, forwardCompress_polynomial, polynomial_reverse, rev_rev,
       forwardCompress_polynomial]
   · rfl
 
@@ -632,14 +636,14 @@ private theorem nisanMatrix_rank_eq_of_li {n d k : ℕ} {M : NoncommABP K (Fin n
 private theorem reverse_pre_rev {R X : Type*} [CommRing R] [Fintype X] {d k m : ℕ}
     (A : NoncommABP R X d) (hk : k ≤ d) (hdk : d - k = m)
     (i : Fin (A.reverse.width k)) (i' : Fin (A.width m)) (hi : i.val = i'.val) :
-    A.reverse.pre k i = (A.suf m k i').rev := by
+    A.reverse.pre k i = rev (A.suf m k i') := by
   subst hdk
   exact reverse_pre_eq_rev_suf A k hk i i' hi
 
 private theorem reverse_suf_rev {R X : Type*} [CommRing R] [Fintype X] {d m k₂ : ℕ}
     (A : NoncommABP R X d) (hm : m ≤ d) (hk : d - m = k₂)
     (i : Fin (A.reverse.width k₂)) (i' : Fin (A.width m)) (hi : i.val = i'.val) :
-    A.reverse.suf k₂ m i = (A.pre m i').rev := by
+    A.reverse.suf k₂ m i = rev (A.pre m i') := by
   subst hk
   exact reverse_suf_eq_rev_pre A m hm i i' hi
 
@@ -700,7 +704,7 @@ theorem minimizeNoncommABP_width_eq_rank_mid [DecidableEq K] {n d : ℕ}
   have hB_suf : LinearIndependent K (B.suf m (d - m)) := by
     have hdm : d - m = k := by omega
     have heq : B.suf m (d - m) = fun l : Fin (B.width m) =>
-        (A1.pre k (Fin.cast (congrArg A1.width hdm) l)).rev := funext fun l =>
+        rev (A1.pre k (Fin.cast (congrArg A1.width hdm) l)) := funext fun l =>
       (suf_cast_len B hdm l).trans
         (reverse_suf_rev A1 (Nat.le_of_lt hkd) rfl l (Fin.cast (congrArg A1.width hdm) l) rfl)
     rw [heq, linearIndependent_rev_iff]
@@ -709,14 +713,14 @@ theorem minimizeNoncommABP_width_eq_rank_mid [DecidableEq K] {n d : ℕ}
     forwardCompress_linearIndependent_suf B hm0 hmd hB_suf
   -- Reversing back yields linear independence of both prefixes and suffixes of `M` at layer `k`
   have hM_pre : LinearIndependent K (M.pre k) := by
-    have heq : M.pre k = fun a : Fin (M.width k) => (B1.suf m (d - m) (Fin.cast rfl a)).rev :=
+    have heq : M.pre k = fun a : Fin (M.width k) => rev (B1.suf m (d - m) (Fin.cast rfl a)) :=
       funext fun a => by
         have h := reverse_pre_rev B1 (Nat.le_of_lt hkd) rfl a (Fin.cast rfl a) rfl
         rwa [suf_cast_len B1 (by omega : k = d - m)] at h
     rw [heq, linearIndependent_rev_iff]
     exact hB1_suf.comp _ (Fin.cast_injective _)
   have hM_suf : LinearIndependent K (M.suf k (d - k)) := by
-    have heq : M.suf k (d - k) = fun a : Fin (M.width k) => (B1.pre m (Fin.cast rfl a)).rev :=
+    have heq : M.suf k (d - k) = fun a : Fin (M.width k) => rev (B1.pre m (Fin.cast rfl a)) :=
       funext fun a =>
         reverse_suf_rev B1 (Nat.le_of_lt hmd) (by omega : d - m = k) (Fin.cast rfl a)
           (Fin.cast rfl a) rfl
