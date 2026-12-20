@@ -26,8 +26,7 @@ length `O(w)`, however many bits it selects (`RawCut.length_encoding_le`). A fix
 multitape machine reads the field from the record and the two tapes, as words holding one
 bit each, in time and space linear in the input length plus the offset, the length and the
 padding (`readWordCut_inO`). The numbers are charged by value, since the machine converts
-them to unary cursors. A second machine expands a binary count into that many zero words
-(`zeroWords_inO`).
+them to unary cursors.
 
 ## Main definitions
 
@@ -48,8 +47,6 @@ them to unary cursors. A second machine expands a binary count into that many ze
   encodes in at most `5 * w + 5` bits.
 * `Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.readWordCut_inO`: the field,
   as one-bit words, within `O(cutCost)` time and space.
-* `Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.zeroWords_inO`: `n` zero words
-  from binary `n`, within `O(n)` time and space.
 -/
 
 public section
@@ -58,7 +55,7 @@ namespace Cslib.BitString.TapeField
 
 open Turing.MultiTapeTM Cslib.WordRAM
 
-/-- A field record as its tape flag, then its offset, length and padding in binary. -/
+/-- The framed tape flag, binary offset and binary length, then the trailing binary padding. -/
 enc_structure RawCut.encoding : RawCut where
   hidden : encBool, start : encNat, length : encNat, padding : encNat
 
@@ -85,8 +82,8 @@ abbrev CutInput := RawCut × (List Bool × List Bool)
 @[expose] def readCutInput : CutInput → List Bool
   | (cut, exterior, hidden) => readCut cut exterior hidden
 
-/-- The record, then the exterior tape, then the hidden tape. -/
-@[expose] def cutEncoding : CutInput ↪ List Bool :=
+/-- The framed binary field record, the framed exterior bits and the trailing hidden bits. -/
+abbrev cutEncoding : CutInput ↪ List Bool :=
   encProd RawCut.encoding (encProd encBits encBits)
 
 /-- The input length plus the offset, the length and the padding, charged by value. -/
@@ -107,7 +104,7 @@ private theorem readCut_inO :
   refine (h.of_enc_eq (g := readCutInput) fun _ => rfl).mono 100 (fun a => ?_) fun a => ?_
   all_goals
     rcases a with ⟨⟨bit, s, l, p⟩, ext, hid⟩
-    simp only [cutCost, cutEncoding, RawCut.encoding_apply, length_encProd, encBits_apply,
+    simp only [cutCost, RawCut.encoding_apply, length_encProd, encBits_apply,
       encUnary_apply, List.length_replicate, Function.comp_apply] at *
     cases bit <;> simp only [Bool.false_eq_true, ↓reduceIte] at * <;> omega
 
@@ -122,17 +119,6 @@ theorem readWordCut_inO : ComputableInOWithOutput (fun a => (readCutInput a).map
     simp only [readCutInput, readCut, List.length_append, List.length_take, List.length_replicate,
       cutCost]
     omega
-
-/-- `n` zero words from binary `n`, within `O(n)` time and space. -/
-theorem zeroWords_inO : ComputableInOWithOutput (fun n => List.replicate n 0)
-    encNat (encList encNat) id id := by
-  have h := ((ComputableInOWithOutput.bitsToNats.comp
-    (ComputableInDegree.bitsReplicate false).inO_one).comp
-      ComputableInOWithOutput.natToUnary).of_enc_eq
-    (encC := encList encNat) (g := fun n => List.replicate n 0)
-    (fun n => by simp [List.map_replicate])
-  refine h.mono 3 (fun n => ?_) fun n => ?_
-  all_goals enc_len [id_eq]
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 
