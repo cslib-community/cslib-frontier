@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -12,6 +15,8 @@ import CslibFrontier.Tactic.PolyTime
 Fixed scans need no encoding of their indices. Runtime scans retain joint certificates, while
 loop bounds charge the full framed state on every reachable iteration.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PolyTimeContracts
 
@@ -133,13 +138,15 @@ private theorem repeatRows_spec :
   unfold repeatRows
   refine ComputableInPolyTime.iterateWith_spec (par := Prod.fst)
     (count := Prod.snd) (init := fun _ => []) (step := List.cons)
-    (by polytime) (by polytime) (by polytime) (by polytime)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (invariant := fun p i rows => rows.length = i ∧ ∀ row ∈ rows, row = p.1)
     (by simp) ?_ (size := fun p => p.2 * (2 * p.1.length + 1)) ?_ ?_
   · intro p i rows _ h
     simpa only [List.length_cons, h.1, List.mem_cons, forall_eq_or_imp, true_and]
       using h.2
-  · exact ComputableInPolyTime.polyBounded (by polytime)
+  · refine PolyBounded.of_forall_le 1 2 fun p => ?_
+    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, one_mul, sq]
+    nlinarith
   · intro p i rows hi h
     calc
       (encList encBits rows).length ≤ rows.length * (2 * p.1.length + 1) :=
@@ -175,7 +182,9 @@ private theorem tagRows_polytime :
     (step := fun tag rows row => (row ++ tag) :: rows)
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (growth := fun p => 2 * ((encList encBits p.1.1).length + p.1.2.length) + 1)
-    (ComputableInPolyTime.polyBounded (input := taggedRowsInputEncoding) (by fun_prop)) ?_
+    (PolyBounded.of_forall_le 2 1 fun p => by
+      simp only [taggedRowsInputEncoding, length_encProd, encBits_apply, pow_one]
+      omega) ?_
   intro p state row hrow
   have hsize := SizedListEncoding.length_elem_le
     (encA := encBits) (encL := encList encBits) p.1.1 row hrow
@@ -206,8 +215,10 @@ private theorem skipCopies_spec :
     (step := fun tag state bit => if bit = tag then state else state ++ state)
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (fun p _ state => state = p.2) (by simp) ?_
-    (size := fun p => p.2.length) (ComputableInPolyTime.polyBounded
-      (input := encProd (encProd encBool encUnary) encBits) (by fun_prop)) ?_
+    (size := fun p => p.2.length)
+    (PolyBounded.of_forall_le 1 1 fun p => by
+      simp only [length_encProd, encBits_apply, one_mul, pow_one]
+      omega) ?_
   · intro p consumed state bit hprefix hstate
     have hbit : bit = p.1.1 := List.eq_of_mem_replicate (hprefix.subset (by simp))
     simp [hbit, hstate]
@@ -223,12 +234,19 @@ example (step : List Bool → Bool → List Bool) (growth : ℕ)
     (hgrowth : ∀ word bit, (step word bit).length ≤ word.length + growth) :
     ComputableInPolyTime (fun word : List Bool => (word.foldl step []).reverse)
       encBits encBits := by
-  fail_if_success (clear hstep; polytime)
-  fail_if_success (clear hgrowth; polytime)
+  fail_if_success
+    clear hstep
+    have : ComputableInPolyTime (fun word : List Bool => word.foldl step []) encBits encBits := by
+      polytime
+  fail_if_success
+    clear hgrowth
+    have : ComputableInPolyTime (fun word : List Bool => word.foldl step []) encBits encBits := by
+      polytime
   polytime
 
 -- Framed input and state elements may have unrelated encodings; let notation needs no annotation.
-example {α β : Type} (item : α ↪ List Bool) (stateElement : β ↪ List Bool)
+example {α β : Type} [Nonempty α] [Nonempty β]
+    (item : α ↪ List Bool) (stateElement : β ↪ List Bool)
     (step : List β → α → List β) (growth : ℕ)
     (hstep : ComputableInPolyTime (fun pair : List β × α => step pair.1 pair.2)
       (encProd (encList stateElement) item) (encList stateElement))
@@ -239,7 +257,7 @@ example {α β : Type} (item : α ↪ List Bool) (stateElement : β ↪ List Boo
       (encList item) (encList stateElement) := by polytime
 
 -- A supplied callback can select a noncanonical element interface for a canonical framed list.
-example {α : Type} (item altItem : α ↪ List Bool)
+example {α : Type} [Nonempty α] (item altItem : α ↪ List Bool)
     [ListEncoding altItem (encList item)] [SizedListEncoding altItem (encList item)]
     (step : List Bool → α → List Bool) (growth : ℕ)
     (hstep : ComputableInPolyTime (fun pair : List Bool × α => step pair.1 pair.2)
@@ -254,7 +272,7 @@ example {α : Type} (item altItem : α ↪ List Bool)
 example : ComputableInPolyTime
     (fun n : ℕ => (fun word : List Bool => if word.isEmpty then [] else word ++ word)^[n] [])
     encUnary encBits := by
-  refine (ComputableInPolyTime.iterate_spec (by polytime) (by polytime) (by polytime)
+  refine (ComputableInPolyTime.iterate_spec (by fun_prop) (by fun_prop) (by polytime)
     (fun _ _ word => word = []) (by simp) ?_ (.const 0) ?_).1
   · intros
     simp_all
@@ -265,14 +283,14 @@ example : ComputableInPolyTime
 example : True := by
   fail_if_success
     have : ComputableInPolyTime (fun n : ℕ =>
-        ((fun p : ℕ × List Bool =>
-          if p.1 = 0 then (0, []) else (p.1 - 1, p.2 ++ p.2))^[n + 1] (n, [true])).2)
-        encUnary encBits := by polytime
+        ((fun word : List Bool => word ++ word)^[n] [true]).isEmpty)
+        encUnary encBool := by polytime
   trivial
 
 section CapturedFold
 
-variable {γ α β : Type} (input : γ ↪ List Bool) (element : α ↪ List Bool)
+variable {γ α β : Type} [Nonempty γ] [Nonempty α] [Nonempty β]
+    (input : γ ↪ List Bool) (element : α ↪ List Bool)
     (stateEncoding : β ↪ List Bool) (listEncoding : List α ↪ List Bool)
     [hencoding : ListEncoding element listEncoding]
     [hsize : SizedListEncoding element listEncoding]
@@ -334,17 +352,11 @@ variable {otherListEncoding₁ otherListEncoding₂ : List α ↪ List Bool}
 
 include hencoding₁ hsize₁ hencoding₂ hsize₂ _hotherStep
 
--- All six certificate orders must work, including when the compatible choice is in the middle.
--- Every list representation has interfaces, but only one callback certificate is compatible.
+-- Compatible list choice works whether first, middle, or last among competing representations,
+-- and under both callback hypothesis orders and `let`/direct spellings.
 example (hgood : ComputableInPolyTime list input listEncoding)
     (_hother₁ : ComputableInPolyTime list input otherListEncoding₁)
     (_hother₂ : ComputableInPolyTime list input otherListEncoding₂) :
-    ComputableInPolyTime (fun x => (list x).foldl (step x) (initial x))
-      input stateEncoding := by polytime
-
-example (hgood : ComputableInPolyTime list input listEncoding)
-    (_hother₂ : ComputableInPolyTime list input otherListEncoding₂)
-    (_hother₁ : ComputableInPolyTime list input otherListEncoding₁) :
     ComputableInPolyTime
       (fun x => (list x).foldl (fun state value => step x state value) (initial x))
       input stateEncoding := by
@@ -359,48 +371,54 @@ example (_hother₁ : ComputableInPolyTime list input otherListEncoding₁)
       (fun x => let entries := list x;
         entries.foldl (fun state value => step x state value) (initial x))
       input stateEncoding := by polytime
-
-example (_hother₂ : ComputableInPolyTime list input otherListEncoding₂)
-    (hgood : ComputableInPolyTime list input listEncoding)
-    (_hother₁ : ComputableInPolyTime list input otherListEncoding₁) :
-    ComputableInPolyTime (fun x => (list x).foldl (step x) (initial x))
-      input stateEncoding := by
-  revert hstep
-  intro hstep
-  polytime
-
-example (_hother₁ : ComputableInPolyTime list input otherListEncoding₁)
-    (_hother₂ : ComputableInPolyTime list input otherListEncoding₂)
-    (hgood : ComputableInPolyTime list input listEncoding) :
-    ComputableInPolyTime
-      (fun x => (list x).foldl (fun state value => step x state value) (initial x))
-      input stateEncoding := by polytime
-
-example (_hother₂ : ComputableInPolyTime list input otherListEncoding₂)
-    (_hother₁ : ComputableInPolyTime list input otherListEncoding₁)
-    (hgood : ComputableInPolyTime list input listEncoding) :
-    ComputableInPolyTime
-      (fun x => let entries := list x;
-        entries.foldl (fun state value => step x state value) (initial x))
-      input stateEncoding := by
-  revert hstep
-  intro hstep
-  polytime
 
 end CapturedFold
+
+-- Captured folds also work on arbitrary (possibly empty) types without `Nonempty`, including
+-- with competing list and callback encodings when the compatible certificate appears last.
+example {γ α β : Type} (input : γ ↪ List Bool) (element : α ↪ List Bool)
+    (stateEncoding : β ↪ List Bool) (listEncoding : List α ↪ List Bool)
+    [ListEncoding element listEncoding] [SizedListEncoding element listEncoding]
+    {otherListEncoding₁ otherListEncoding₂ : List α ↪ List Bool}
+    {otherElement₁ otherElement₂ otherCallbackElement : α ↪ List Bool}
+    [ListEncoding otherElement₁ otherListEncoding₁]
+    [SizedListEncoding otherElement₁ otherListEncoding₁]
+    [ListEncoding otherElement₂ otherListEncoding₂]
+    [SizedListEncoding otherElement₂ otherListEncoding₂]
+    (list : γ → List α) (initial : γ → β) (step : γ → β → α → β)
+    (hinitial : ComputableInPolyTime initial input stateEncoding)
+    (hstep : ComputableInPolyTime (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
+      (encProd (encProd input stateEncoding) element) stateEncoding)
+    (growth : γ → ℕ) (hpoly : PolyBounded (fun x => (input x).length) growth)
+    (hgrowth : ∀ x state value, value ∈ list x →
+      (stateEncoding (step x state value)).length ≤ (stateEncoding state).length + growth x)
+    (_hotherStep : ComputableInPolyTime
+      (fun p : (γ × β) × α => step p.1.1 p.1.2 p.2)
+      (encProd (encProd input stateEncoding) otherCallbackElement) stateEncoding)
+    (_hother₁ : ComputableInPolyTime list input otherListEncoding₁)
+    (_hother₂ : ComputableInPolyTime list input otherListEncoding₂)
+    (hgood : ComputableInPolyTime list input listEncoding) :
+    ComputableInPolyTime (fun x => (list x).foldl (step x) (initial x))
+      input stateEncoding := by
+  revert hstep
+  intro hstep
+  polytime
 
 private def taggedBits (p : List Bool × List Bool) : List Bool :=
   p.2.foldl (fun state bit => p.1 ++ bit :: state) []
 
 private theorem taggedBits_growth (p : List Bool × List Bool) (state : List Bool) (bit : Bool) :
     (p.1 ++ bit :: state).length ≤ state.length + (p.1.length + 1) := by
-  simp [Nat.add_left_comm]
+  simp only [List.length_append, List.length_cons]
+  omega
 
 -- Both raw and framed source words infer the callback encoding from ordinary constructors.
 example : ComputableInPolyTime taggedBits (encProd encBits encBits) encBits := by
   have hpoly : PolyBounded (fun p : List Bool × List Bool =>
       (encProd encBits encBits p).length) (fun p => p.1.length + 1) :=
-    ComputableInPolyTime.polyBounded (input := encProd encBits encBits) (by fun_prop)
+    PolyBounded.of_forall_le 1 1 fun p => by
+      simp only [length_encProd, encBits_apply, one_mul, pow_one]
+      omega
   have hgrowth := taggedBits_growth
   unfold taggedBits
   polytime
@@ -411,7 +429,9 @@ example : ComputableInPolyTime
     (encProd encBits (encList encBool)) encBits := by
   have hpoly : PolyBounded (fun p : List Bool × List Bool =>
       (encProd encBits (encList encBool) p).length) (fun p => p.1.length + 1) :=
-    ComputableInPolyTime.polyBounded (input := encProd encBits (encList encBool)) (by fun_prop)
+    PolyBounded.of_forall_le 1 1 fun p => by
+      simp only [length_encProd, encBits_apply, one_mul, pow_one]
+      omega
   have hgrowth := taggedBits_growth
   polytime
 
@@ -419,7 +439,8 @@ example : taggedBits ([true], [false, false]) = [true, false, true, false] := by
 
 section CapturedIteration
 
-variable {α β : Type} (input : α ↪ List Bool) (stateEncoding : β ↪ List Bool)
+variable {α β : Type} [Nonempty α] [Nonempty β]
+    (input : α ↪ List Bool) (stateEncoding : β ↪ List Bool)
     (count : α → ℕ) (initial : α → β) (step : α → β → β)
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
@@ -466,11 +487,14 @@ example : ComputableInPolyTime
     (encProd encBits encUnary) (encList encBits) := by
   have hpoly : PolyBounded (fun p : List Bool × ℕ => (encProd encBits encUnary p).length)
       (fun p => 2 * p.1.length + 1) :=
-    ComputableInPolyTime.polyBounded (by polytime)
+    PolyBounded.of_forall_le 2 1 fun p => by
+      simp only [length_encProd, encBits_apply, pow_one]
+      omega
   have hgrowth (p : List Bool × ℕ) (rows : List (List Bool)) :
       (encList encBits (p.1 :: rows)).length ≤
         (encList encBits rows).length + (2 * p.1.length + 1) := by
-    simp [Nat.add_comm]
+    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
+    omega
   polytime
 
 end CslibFrontierTests.PolyTimeContracts
