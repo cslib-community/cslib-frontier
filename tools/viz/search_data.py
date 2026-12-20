@@ -413,7 +413,8 @@ def _collect_source_results_payload(
     reg_src: dict[str, dict] | None = None,
 ) -> dict:
     """Build a compact results payload directly from source when `pages.build` did not pass one."""
-    raw = lc.registered_results(repo) if lc.registry_available() else registry.collect_from_source(repo)
+    use_cached_lc = lc.registry_available() and repo.resolve() == HERE.parents[1].resolve()
+    raw = lc.registered_results(repo) if use_cached_lc else registry.collect_from_source(repo)
     reg_src = reg_src if reg_src is not None else rm.scan_registry_sources(repo)
     extractor = rm.TheoremExtractor(repo, lib_index)
     out_results: list[dict] = []

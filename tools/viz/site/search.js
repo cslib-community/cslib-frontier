@@ -26,6 +26,7 @@
           mode: "audit_ceiling",
           axioms: STD_AXIOMS,
           guarded: false,
+          standard: true,
           axiom_free: false,
           choice_free: false,
           file: "CslibFrontierTests/Axioms.lean",
@@ -37,6 +38,7 @@
           mode: "cone_sorry",
           axioms: ["sorryAx"],
           guarded: false,
+          standard: false,
           axiom_free: false,
           choice_free: false,
           file: "",
@@ -61,6 +63,7 @@
         mode: "unverified",
         axioms: [],
         guarded: false,
+        standard: false,
         axiom_free: false,
         choice_free: false,
         file: "",
@@ -306,7 +309,7 @@
     if (updateUrl) pushHash();
   }
 
-  function renderList(updateUrl) {
+  function renderList(updateUrl, syncPageToSel = false) {
     const parsed = parseQuery(state.q);
     const hits = [];
     for (const rec of INDEX) {
@@ -325,9 +328,9 @@
 
     state.matched = hits;
     const totalPages = Math.max(1, Math.ceil(hits.length / PAGE_SIZE));
-    if (state.sel != null) {
+    if (syncPageToSel && state.sel != null) {
       const selPos = hits.findIndex((h) => h.rec.idx === state.sel);
-      if (selPos >= 0 && !updateUrl) {
+      if (selPos >= 0) {
         state.page = Math.floor(selPos / PAGE_SIZE);
       }
     }
@@ -473,7 +476,7 @@
     sortSel.value = state.sort;
     state.sel = h.sel && BY_ID.has(h.sel) ? BY_ID.get(h.sel) : null;
     state.page = 0;
-    renderList(false);
+    renderList(false, true);
   }
 
   applyHash();
