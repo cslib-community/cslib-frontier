@@ -151,18 +151,14 @@ private def RouteItemStepPre (w : ℕ) : RouteItemsEnv × ℕ → Memory.State �
     ∃ totalBits cap,
       ItemBufValid w totalBits cap e.buf s ∧
       BucketCntValid w totalBits e.cnt s ∧
-      e.cnt.streamBase = e.buf.streamBase ∧
       e.lo + e.len ≤ cap ∧ i < e.len ∧
-      (e.isLvlOne = 1 ∨ e.remPrev < w) ∧
       e.branchBits < w ∧ e.maskBranch = 2 ^ e.branchBits - 1 ∧
       e.cnt.numBuckets = 2 ^ e.branchBits ∧
-      e.idBitsSucc < w ∧ e.maskIdSucc = 2 ^ e.idBitsSucc - 1 ∧
       (let tup := readItemTuple e.buf s.mem (e.lo + i)
        IdCompressorPre w (e.tp, (tup.f0, tup.f1)) s ∧
        (let idVal :=
           ((Memory.spec 0).clientResult s (idCompressorGenProg (e.tp, (tup.f0, tup.f1)))).1
         let s₁ := (Memory.spec 0).clientState s (idCompressorGenProg (e.tp, (tup.f0, tup.f1)))
-        idVal < 2 ^ w ∧ s₁.frontier = s.frontier ∧
         (e.isLvlOne = 1 ∨ (tup.f2 <<< e.remPrev) + tup.f1 < 2 ^ e.buf.fieldBits) ∧
         RouterRoundPre w (e.rp, idVal >>> e.branchBits) s₁ ∧
         (let r := (Memory.spec 0).clientResult s₁
@@ -183,49 +179,36 @@ private def RouteItemStepPre (w : ℕ) : RouteItemsEnv × ℕ → Memory.State �
          readBitsAt e.cnt.streamBase (e.cnt.cntBitOff + b * e.cnt.cntBits)
            e.cnt.cntBits w s₃.mem + 1 < 2 ^ e.cnt.cntBits)))
 
-private theorem routeItemStep_fit_bounds {w totalBits cap i idVal r : ℕ}
+private theorem routeItemStep_fit_bounds {w totalBits cap i r : ℕ}
     {e : RouteItemsEnv} {s : Memory.State}
     (he : ItemBufValid w totalBits cap e.buf s) (hce : BucketCntValid w totalBits e.cnt s)
     (hlo : e.lo + e.len ≤ cap) (hi : i < e.len)
     (hbb : e.branchBits < w) (hmb : e.maskBranch = 2 ^ e.branchBits - 1)
-    (hnb : e.cnt.numBuckets = 2 ^ e.branchBits)
-    (hids : e.idBitsSucc < w) (hmids : e.maskIdSucc = 2 ^ e.idBitsSucc - 1)
-    (hid_w : idVal < 2 ^ w) (hr_lt : r < 2 ^ e.branchBits) :
-    let b := (idVal &&& e.maskBranch) ^^^ r
+    (hnb : e.cnt.numBuckets = 2 ^ e.branchBits) (hr_lt : r < 2 ^ e.branchBits) :
     e.buf.itemsBitOff + (e.lo + i + 1) * e.buf.stride ≤ totalBits ∧
     Fits w (e.lo + i) ∧ Fits w (i + 1) ∧ Fits w 1 ∧
-    Fits w (idVal &&& e.maskBranch) ∧ Fits w (idVal >>> e.branchBits) ∧
-    Fits w b ∧ Fits w ((idVal >>> e.branchBits) &&& e.maskIdSucc) ∧
-    Fits w ((idVal >>> e.branchBits) >>> e.idBitsSucc) ∧
-    e.cnt.cntBitOff + b * e.cnt.cntBits < totalBits ∧
-    Fits w (e.cnt.cntBitOff + b * e.cnt.cntBits) ∧ Fits w (b * e.cnt.cntBits) := by
+    (∀ idVal, Fits w ((idVal &&& e.maskBranch) ^^^ r)) ∧
+    (∀ idVal, e.cnt.cntBitOff + ((idVal &&& e.maskBranch) ^^^ r) * e.cnt.cntBits < totalBits) ∧
+    (∀ idVal, Fits w (e.cnt.cntBitOff + ((idVal &&& e.maskBranch) ^^^ r) * e.cnt.cntBits)) := by
   obtain ⟨_, hfb1, _, hst, hbd, hfit_tb, _⟩ := he
   obtain ⟨_, _, _, _, hcbd, _⟩ := hce
   have hbd_i : e.buf.itemsBitOff + (e.lo + i + 1) * e.buf.stride ≤ totalBits := by stride_omega
   have hlo_bd : e.lo + i + 1 ≤ cap * e.buf.stride := by stride_omega
   have hi_bd : i + 1 ≤ cap * e.buf.stride := by stride_omega
   have hbb_w : 2 ^ e.branchBits < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two hbb
-  have hids_w : 2 ^ e.idBitsSucc < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two hids
-  have hlo_lt : idVal &&& e.maskBranch < 2 ^ e.branchBits := by
-    rw [hmb, Nat.and_two_pow_sub_one_eq_mod]
-    exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  have hb_lt : (idVal &&& e.maskBranch) ^^^ r < 2 ^ e.branchBits := Nat.xor_lt_two_pow hlo_lt hr_lt
-  have hdiv_lt : idVal >>> e.branchBits < 2 ^ w := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact (Nat.div_le_self _ _).trans_lt hid_w
-  have hxl_lt : (idVal >>> e.branchBits) &&& e.maskIdSucc < 2 ^ e.idBitsSucc := by
-    rw [hmids, Nat.and_two_pow_sub_one_eq_mod]
-    exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  have hxr_lt : (idVal >>> e.branchBits) >>> e.idBitsSucc < 2 ^ w := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact (Nat.div_le_self _ _).trans_lt hdiv_lt
-  have hb_nb : (idVal &&& e.maskBranch) ^^^ r < e.cnt.numBuckets := hnb.symm ▸ hb_lt
-  have hm_b : (((idVal &&& e.maskBranch) ^^^ r) + 1) * e.cnt.cntBits ≤
-      e.cnt.numBuckets * e.cnt.cntBits := Nat.mul_le_mul_right _ (Nat.succ_le_of_lt hb_nb)
-  have hc_lt : e.cnt.cntBitOff + ((idVal &&& e.maskBranch) ^^^ r) * e.cnt.cntBits < totalBits := by
-    stride_omega
-  exact ⟨hbd_i, by fits, by fits, by fits, hlo_lt.trans hbb_w, hdiv_lt, hb_lt.trans hbb_w,
-    hxl_lt.trans hids_w, hxr_lt, hc_lt, by fits, by fits⟩
+  have hb_lt : ∀ idVal, (idVal &&& e.maskBranch) ^^^ r < 2 ^ e.branchBits := fun idVal =>
+    Nat.xor_lt_two_pow (by
+      rw [hmb, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_lt _ (Nat.two_pow_pos _)) hr_lt
+  have hc_lt : ∀ idVal,
+      e.cnt.cntBitOff + ((idVal &&& e.maskBranch) ^^^ r) * e.cnt.cntBits < totalBits :=
+    fun idVal => by
+      have hb_nb : (idVal &&& e.maskBranch) ^^^ r < e.cnt.numBuckets := hnb.symm ▸ hb_lt idVal
+      have hm_b : (((idVal &&& e.maskBranch) ^^^ r) + 1) * e.cnt.cntBits ≤
+          e.cnt.numBuckets * e.cnt.cntBits := Nat.mul_le_mul_right _ (Nat.succ_le_of_lt hb_nb)
+      stride_omega
+  exact ⟨hbd_i, by fits, by fits, by fits, fun idVal => (hb_lt idVal).trans hbb_w, hc_lt,
+    fun idVal => (hc_lt idVal).trans hfit_tb⟩
 
 private theorem routeItemStep_readTuple_eq {w totalBits cap i : ℕ} {e : RouteItemsEnv}
     {s : Memory.State} (he : ItemBufValid w totalBits cap e.buf s)
@@ -234,15 +217,14 @@ private theorem routeItemStep_readTuple_eq {w totalBits cap i : ℕ} {e : RouteI
       readItemTuple e.buf s.mem (e.lo + i) ∧
     (Memory.spec 0).clientState s (readItemTupleGenProg (e.buf, e.lo + i)) = s ∧
     ReadItemTuplePre w (e.buf, e.lo + i) s ∧
-    2 ^ e.buf.fieldBits ≤ 2 ^ w ∧
-    (readItemTuple e.buf s.mem (e.lo + i)).ltPow e.buf.fieldBits := by
+    2 ^ e.buf.fieldBits ≤ 2 ^ w := by
   obtain ⟨hew, hfb1, hfbw, hst, -, hfit_tb, hfr⟩ := he
   have hw : 0 < w := by omega
   obtain ⟨_, _, hres_rd, hst_rd, -, -, htup_eq, ht_eq⟩ :=
     (readItemTupleGenProg_framedTriple hew hw hst hbd_i hfr).exists_eq
   exact ⟨hres_rd.trans htup_eq, hst_rd.trans ht_eq,
     ⟨totalBits, hew, hfb1, hfbw, hst, hbd_i, hfit_tb, hfr⟩,
-    Nat.pow_le_pow_right Nat.two_pos hfbw, readItemTuple_ltPow e.buf s.mem (e.lo + i)⟩
+    Nat.pow_le_pow_right Nat.two_pos hfbw⟩
 
 private theorem realizes_routeItemStep :
     Realizes .exact routeItemStepProg WordEncoding.encode WordEncoding.encode
@@ -252,13 +234,11 @@ private theorem realizes_routeItemStep :
     realizes_writeItemTupleGen, realizes_readBitsAtGen, realizes_writeBitsAtGen]
   all_goals
     rcases d with ⟨e, i⟩
-    obtain ⟨totalBits, cap, he, hce, _, hlo_len, hi_lt, hrem_w, hbb_w, hmb_eq, hnb_eq,
-      hids_w, hmids_eq, hid_pre, hid_w, hfr1, hq_case, hrr_pre, hr_lt, hfr2, hfr3,
-      huc_lt, hcnt_lt⟩ := h
-    obtain ⟨hbd_i, hfb_lo, hfb_i1, hfb_1, -, -, hfb_b, -, -, hc_lt, hfb_c, -⟩ :=
-      routeItemStep_fit_bounds he hce hlo_len hi_lt hbb_w hmb_eq hnb_eq hids_w hmids_eq
-        hid_w hr_lt
-    obtain ⟨hres_rt, hst_rt, hrt_pre, hpow_f, -⟩ := routeItemStep_readTuple_eq he hbd_i
+    obtain ⟨totalBits, cap, he, hce, hlo_len, hi_lt, hbb_w, hmb_eq, hnb_eq,
+      hid_pre, hq_case, hrr_pre, hr_lt, hfr2, hfr3, huc_lt, hcnt_lt⟩ := h
+    obtain ⟨hbd_i, hfb_lo, hfb_i1, hfb_1, hfb_b, hc_lt, hfb_c⟩ :=
+      routeItemStep_fit_bounds he hce hlo_len hi_lt hbb_w hmb_eq hnb_eq hr_lt
+    obtain ⟨hres_rt, hst_rt, hrt_pre, hpow_f⟩ := routeItemStep_readTuple_eq he hbd_i
     obtain ⟨hew, hfb1, hfbw, hst, -, hfit_tb, hfr⟩ := he
     obtain ⟨hcew, _, hcbw, _, _, hcfr⟩ := hce
     have hw : 0 < w := by omega
@@ -267,7 +247,7 @@ private theorem realizes_routeItemStep :
     repeat rw [clientState_readBitsAtGenProg] at *
     repeat rw [clientResult_readBitsAtGenProg] at *
     first
-      | exact hfb_lo | exact hfb_i1 | exact hfb_1 | exact hfb_b | exact hfb_c | exact hrt_pre
+      | exact hfb_lo | exact hfb_i1 | exact hfb_1 | exact hfb_b _ | exact hfb_c _ | exact hrt_pre
       | exact ⟨totalBits, hew, hfb1, hfbw, hst, hbd_i, hfit_tb, hfr2.symm ▸ hfr⟩
       | exact hid_pre | exact hrr_pre
       | exact huc_lt.trans_le hpow_f
@@ -275,7 +255,7 @@ private theorem realizes_routeItemStep :
       | (try rw [ite_eq_left (by assumption)] at hfr3 hcnt_lt
          try rw [ite_eq_right (by assumption)] at hfr3 hcnt_lt
          first
-           | exact ⟨totalBits, hcew, hw, hcbw, hc_lt, hfr3.symm ▸ hcfr⟩
+           | exact ⟨totalBits, hcew, hw, hcbw, hc_lt _, hfr3.symm ▸ hcfr⟩
            | exact hcew ▸ hcnt_lt.trans_le hpow_c)
 
 private def routeItemsLoopProg : (RouteItemsEnv × ℕ) × ℕ → Memory.Prog ℕ
@@ -546,7 +526,6 @@ private structure RouteSliceCtx (P : TreeSchedule) where
   hlen_p : e.route.len ≤ 2 ^ e.ptrBits
   htbd : e.tgtBitOff + e.route.len * e.ptrBits ≤ totalBits
   hilo : e.route.isLvlOne = if ℓ = 1 then 1 else 0
-  hrem_w : ℓ = 1 ∨ e.route.remPrev < w
   hbb_eq : e.route.branchBits = P.branchBits ℓ
   hmb_eq : e.route.maskBranch = 2 ^ e.route.branchBits - 1
   hnb_eq : e.route.cnt.numBuckets = 2 ^ e.route.branchBits
@@ -884,7 +863,7 @@ private theorem routeItemStep_pre_of_witnesses {P : TreeSchedule} (C : RouteSlic
     (hid_st : (Memory.spec 0).clientState s (idCompressorGenProg (C.e.route.tp,
       ((readItemTuple C.e.route.buf C.s₀.mem (C.e.route.lo + k)).f0,
        (readItemTuple C.e.route.buf C.s₀.mem (C.e.route.lo + k)).f1))) = s_id)
-    (hid_val : idVal = (C.idHead ⟨k, hk⟩).val) (hid_fr : s_id.frontier = s.frontier)
+    (hid_fr : s_id.frontier = s.frontier)
     (hz_eq : idVal >>> C.e.route.branchBits = C.hiB ⟨k, hk⟩)
     (hrr_pre : RouterRoundPre C.w (C.e.route.rp, C.hiB ⟨k, hk⟩) s_id)
     (hrr_res : (Memory.spec 0).clientResult s_id
@@ -901,17 +880,14 @@ private theorem routeItemStep_pre_of_witnesses {P : TreeSchedule} (C : RouteSlic
     (hcnt_le : curCnt < C.e.route.len) :
     RouteItemStepPre C.w (C.e.route, k) s := by
   let iF : Fin C.e.route.len := ⟨k, hk⟩
-  have hid_w : (C.idHead iF).val < 2 ^ C.w :=
-    (C.idHead iF).isLt.trans (Nat.pow_lt_pow_right Nat.one_lt_two (C.hr.idBits_lt C.h1 C.hℓ.le))
   refine ⟨C.totalBits, C.cap, C.he.of_frontier hfr_s.symm.le, C.hce.of_frontier hfr_s.symm.le,
-    C.hsb, C.hlo_len, hk, C.hrem_w.elim (fun h11 => Or.inl (C.hilo.trans (ite_eq_left h11)))
-    Or.inr, C.hbb_eq ▸ hr_s.branchBits_lt C.hℓ, C.hmb_eq, C.hnb_eq,
-    C.hids_eq ▸ hr_s.idBits_lt (by omega) C.hℓ, C.hmids_eq, hcur_eq ▸ hid_pre, ?_⟩
+    C.hlo_len, hk, C.hbb_eq ▸ hr_s.branchBits_lt C.hℓ, C.hmb_eq, C.hnb_eq,
+    hcur_eq ▸ hid_pre, ?_⟩
   rw [hcur_eq, hid_res, hid_st]
   dsimp only
   rw [hz_eq]
-  refine ⟨hid_val.symm ▸ hid_w, hid_fr, (C.hx_rep iF).2.2.elim (fun h11 => Or.inl (C.hilo.trans
-    (ite_eq_left h11))) fun h => Or.inr (Nat.shiftLeft_eq _ C.e.route.remPrev ▸ h), hrr_pre, ?_⟩
+  refine ⟨(C.hx_rep iF).2.2.elim (fun h11 => Or.inl (C.hilo.trans (ite_eq_left h11)))
+    fun h => Or.inr (Nat.shiftLeft_eq _ C.e.route.remPrev ▸ h), hrr_pre, ?_⟩
   rw [hrr_res, hrr_st, hb_eq, C.qCur_eq iF, C.xL_eq iF, C.xR_eq iF]
   dsimp only [RouteSliceCtx.routedTuple] at hw_st
   dsimp only [iF]
@@ -1011,7 +987,7 @@ private theorem routeItemStep_ft {P : TreeSchedule} (C : RouteSliceCtx P)
   obtain ⟨_, s_wb, -, -, hwb_eq, hwb_mod, -, hs_wb⟩ := hwb.exists_eq
   rw [C.hsb] at hwb_eq
   refine ⟨routeItemStep_pre_of_witnesses C hk hfr_s hr_s hcur_eq hid_pre (congrArg Prod.fst hid_res)
-    hid_st hid_val hid_fr hz_eq hrr_pre hrr_res hrr_st (hrr_out ▸ (P.routerRound C.ℓ _ _).isLt)
+    hid_st hid_fr hz_eq hrr_pre hrr_res hrr_st (hrr_out ▸ (P.routerRound C.ℓ _ _).isLt)
     hrr_fr hb_eq hw_st hfr_w hcnt_sw hcnt_le, ?_⟩
   dsimp only [routeItemStepProg]
   rcases C.lvlOne_cases iF t₀ rfl with ⟨hiso, hq⟩ | ⟨hiso, hq⟩
@@ -1130,7 +1106,6 @@ theorem routeNodeSlice_spec {P : TreeSchedule}
     (hpb1 : 1 ≤ e.ptrBits) (hpbw : e.ptrBits ≤ w) (hlen_p : e.route.len ≤ 2 ^ e.ptrBits)
     (htbd : e.tgtBitOff + e.route.len * e.ptrBits ≤ totalBits)
     (hilo : e.route.isLvlOne = if ℓ = 1 then 1 else 0)
-    (hrem_w : ℓ = 1 ∨ e.route.remPrev < w)
     (hbb_eq : e.route.branchBits = P.branchBits ℓ)
     (hmb_eq : e.route.maskBranch = 2 ^ e.route.branchBits - 1)
     (hnb_eq : e.route.cnt.numBuckets = 2 ^ e.route.branchBits)
@@ -1208,7 +1183,7 @@ theorem routeNodeSlice_spec {P : TreeSchedule}
   intro idB idS rS idVal hiB bkt S
   let C : RouteSliceCtx P :=
     ⟨w, totalBits, cap, clmulBase, scratchBase, n_clmul, nodeBitOff, ℓ, e, s₀, hwf₀, he, hce,
-      hsb, hr, hdisj_cl, h1, hℓ, hlo_len, hlen_c, hpb1, hpbw, hlen_p, htbd, hilo, hrem_w, hbb_eq,
+      hsb, hr, hdisj_cl, h1, hℓ, hlo_len, hlen_c, hpb1, hpbw, hlen_p, htbd, hilo, hbb_eq,
       hmb_eq, hnb_eq, hids_eq, hmids_eq, hseed_bd, hdisj_si, hdisj_sc, hdisj_ic, hdisj_it,
       hdisj_tc, htp_eq, hrp_eq, hb_fb, hids_fb, hrem_fb, hx_rep⟩
   obtain ⟨hz_pre, hz_ft⟩ := zeroBucketLoop_spec hce hwf₀
@@ -1399,7 +1374,7 @@ private example : ∃ (e : RouteNodeSliceEnv) (s₀ s₁ : Memory.State),
     refine ⟨by decide, by decide, Or.inr (by decide)⟩
   obtain ⟨hpre, hft⟩ := routeNodeSlice_spec (ℓ := 2) hwf₀ he hce rfl hrdy
     (Set.Ico_disjoint_Ico.mpr (by decide)) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) rfl (Or.inr (by decide)) rfl rfl rfl rfl rfl
+    (by decide) (by decide) (by decide) (by decide) rfl rfl rfl rfl rfl rfl
     routeTestSched_nodeHashSeedBits_le (Or.inr (by decide)) (Or.inr (by decide))
     (Or.inl (by decide)) (Or.inl (by decide)) (Or.inr (by decide)) rfl rfl (by decide)
     (by decide) (by decide) hx_rep
