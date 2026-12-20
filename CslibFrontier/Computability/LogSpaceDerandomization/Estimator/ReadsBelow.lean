@@ -31,10 +31,14 @@ themselves.
 
 ## Main results
 
-* `DescriptorRead.Agrees.mono`, `DescriptorRead.Agrees.of_pos_eq`: agreement at a larger slack,
-  and with a port system having the same ports at the clocks read.
-* `DescriptorRead.ofSteps_position`, `DescriptorRead.ofSteps_row`: where the step's positions
-  (rows) are local, the limit answers each position (row) by the step applied to the limit.
+* `DescriptorRead.Agrees.mono`, `DescriptorRead.Agrees.of_pos_eq`,
+  `DescriptorRead.Agrees.splice`: agreement below a lower budget at a larger slack, with a port
+  system having the same ports at the clocks read, and of the reads restricted below the budget.
+* `DescriptorRead.splice_eq_of_eqBelow`: the reads restricted below `M` depend only on the reads
+  below `M`.
+* `DescriptorRead.ofSteps_position`, `DescriptorRead.ofSteps_row`,
+  `DescriptorRead.ofSteps_vector`: where the step's positions (rows, vectors) are local, the
+  limit answers each position (row, vector) by the step applied to the limit.
 * `Desc.encodedEndpoint_congr`, `Desc.portDigits_congr`, `DescriptorRead.incrementDigits_congr`:
   the endpoint, value digits and increment at budget `M` depend only on the reads below `M`.
 * `encodedRowDigits_congr`: so do the digits of the final clamped row of a task at budget `M`.
@@ -76,6 +80,18 @@ every other call. -/
   position r := if r.clock < L then read.position r else fresh.position r
   row r := if r.clock < L then read.row r else fresh.row r
   vector v := if v.clock < L then read.vector v else fresh.vector v
+
+/-- Restricting to the clocks below `M` forgets every difference at the clocks `M` and above. -/
+theorem splice_eq_of_eqBelow {read read' fresh : DescriptorRead m} {M : ℕ}
+    (h : read.EqBelow read' M) : read.splice fresh M = read'.splice fresh M := by
+  simp only [splice, DescriptorRead.mk.injEq]
+  refine ⟨h.basePort, h.baseCount, funext fun r => ?_, funext fun r => ?_, funext fun w => ?_⟩
+  · split_ifs with hr
+    exacts [h.position r hr, rfl]
+  · split_ifs with hr
+    exacts [h.row r hr, rfl]
+  · split_ifs with hr
+    exacts [h.vector w hr, rfl]
 
 /-- The reads built below a budget, with the given base ports. Level `L + 1` keeps the answers
 of level `L` below `L` and answers every other call by `step L` applied to level `L`. Level `0`
@@ -170,6 +186,19 @@ theorem ofSteps_row {basePort : ℕ → ℕ → Option ℕ} {baseCount : ℕ →
   simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
   exact h _ _ (readBelow_eqBelow basePort baseCount step r.clock)
 
+/-- Where the vector digits of the step at the clock of `v` read only the base ports and the
+calls below that clock, the built vector digits at `v` are the step's answers from the reads
+themselves. -/
+theorem ofSteps_vector {basePort : ℕ → ℕ → Option ℕ} {baseCount : ℕ → ℕ → ℕ}
+    {step : ℕ → DescriptorRead m → DescriptorRead m} (v : VecCallData)
+    (h : ∀ read read' : DescriptorRead m, read.EqBelow read' v.clock →
+      (step v.clock read).vector v = (step v.clock read').vector v) :
+    (ofSteps basePort baseCount step).vector v =
+      (step v.clock (ofSteps basePort baseCount step)).vector v := by
+  change (readBelow basePort baseCount step (v.clock + 1)).vector v = _
+  simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
+  exact h _ _ (readBelow_eqBelow basePort baseCount step v.clock)
+
 end DescriptorRead
 
 namespace DescriptorRead.Agrees
@@ -178,8 +207,10 @@ variable {P N : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8
   {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {read : DescriptorRead HP.m}
   {Q Q' : PortSystem P B N} {c M d : ℕ}
 
-/-- Agreement at a slack gives agreement at every larger slack. -/
-theorem mono {d' : ℕ} (h : read.Agrees Q E c M d) (hd : d ≤ d') : read.Agrees Q E c M d' where
+/-- Agreement below a budget at a slack gives agreement below every lower budget at every larger
+slack. -/
+theorem mono {M' d' : ℕ} (h : read.Agrees Q E c M d) (hM : M' ≤ M) (hd : d ≤ d') :
+    read.Agrees Q E c M' d' where
   basePort := h.basePort
   baseCount_le := h.baseCount_le
   stage := h.stage
@@ -201,6 +232,22 @@ theorem of_pos_eq (h : read.Agrees Q E c M d) (hbase : Q'.base = Q.base)
   row τ clock σ port x hclock := by
     rw [h.row τ clock σ port x hclock, PortSystem.val, PortSystem.val, hpos clock hclock τ]
   vector := h.vector
+
+/-- Agreement below `M` survives restricting the reads to the clocks below `M`. -/
+theorem splice {fresh : DescriptorRead HP.m} (h : read.Agrees Q E c M 1) :
+    (read.splice fresh M).Agrees Q E c M 1 where
+  basePort := h.basePort
+  baseCount_le := h.baseCount_le
+  stage := h.stage
+  position τ clock σ port z hclock := by
+    simp only [DescriptorRead.splice, show clock < M by omega, ↓reduceIte]
+    exact h.position τ clock σ port z hclock
+  row τ clock σ port x hclock := by
+    simp only [DescriptorRead.splice, show clock < M by omega, ↓reduceIte]
+    exact h.row τ clock σ port x hclock
+  vector τ clock σ x hclock := by
+    simp only [DescriptorRead.splice, show clock < M by omega, ↓reduceIte]
+    exact h.vector τ clock σ x hclock
 
 end DescriptorRead.Agrees
 

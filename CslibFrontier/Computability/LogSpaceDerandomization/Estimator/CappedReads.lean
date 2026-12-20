@@ -233,7 +233,7 @@ private theorem PortSystem.exists_cappedPos (p : EstimatorParams) (e₀ : ZMod P
       Q'.CoversRowsAt (estimates p B e₀) M := by
   obtain ⟨Q₁, hbase₁, hsame, hports, -, hcov⟩ :=
     PortSystem.exists_capAt_coversRowsAt p e₀ Q hcover hcapN hline hθ hζ hη hE
-      (fun j _ => hread.mono (dyadicSlack_pos _ j)) hprec hK htable
+      (fun j _ => hread.mono le_rfl (dyadicSlack_pos _ j)) hprec hK htable
   refine ⟨Q₁.capAt M K _ _, hbase₁, fun m hm τ => ?_, fun τ σ x i => ?_, hcov⟩
   · funext σ
     simp only [PortSystem.capAt, Nat.ne_of_lt hm, false_and, ↓reduceIte, hsame m hm τ]

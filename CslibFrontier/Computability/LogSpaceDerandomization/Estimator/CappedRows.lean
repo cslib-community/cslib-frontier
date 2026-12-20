@@ -199,7 +199,7 @@ theorem cappedRowDigits_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
   have hζ1 : p.ζ ≤ 1 := by
     rw [hζ]
     exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
-  have hreads (j : ℕ) (_ : j < groups M) := hread.mono (dyadicSlack_pos (groups M) j)
+  have hreads (j : ℕ) (_ : j < groups M) := hread.mono le_rfl (dyadicSlack_pos (groups M) j)
   have inputs (z : ZMod P) :=
     encodedStreams_inputs Q p τ σ z hcover hline hb hζ hη hE hreads
   have values (z : ZMod P) :=
