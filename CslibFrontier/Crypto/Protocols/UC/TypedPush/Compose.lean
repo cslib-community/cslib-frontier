@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ReactiveTime
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Option.Compare
 import CslibFrontier.Probability.PMF.Pullback
@@ -1144,12 +1142,6 @@ private theorem piFin_dep_apply :
       rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun w => ite_eq_right fun h => ha (congrFun h 0).symm,
         mul_zero]
 
-private noncomputable def piTypedEval {Node : Type} [FinEnum Node] {β : Node → Type}
-    (f : (i : Node) → ProbComp (β i)) : PMF ((i : Node) → β i) :=
-  (ProbComp.eval (OracleComp.pi fun k : Fin (FinEnum.card Node) =>
-    f ((FinEnum.equiv (α := Node)).symm k))).map fun vec i =>
-      cast (congrArg β ((FinEnum.equiv (α := Node)).symm_apply_apply i)) (vec (FinEnum.equiv i))
-
 private theorem piTypedEval_apply {Node : Type} [FinEnum Node] [Fintype Node] {β : Node → Type}
     (f : (i : Node) → ProbComp (β i)) (v : (i : Node) → β i) :
     piTypedEval f v = ∏ i : Node, (f i).eval (v i) := by
@@ -1661,6 +1653,59 @@ private theorem stepBurstSim_absorbEnv_node {Out Sub : Type} [DecidableEq Out] [
           (fun h => hh ((hhs s).mp h)), hns s]
       exact hs ▸ RunsWithin.one hkPos x₂
 
+private theorem stepBurstSim_absorbEnv_env {Out Sub : Type} [DecidableEq Out] [DecidableEq Sub]
+    [FinEnum Out] {envSig bdrySig : PortSig}
+    {outSig : Out → PortSig} {subSig : Sub → PortSig}
+    (ctx : AmbientContext envSig outSig bdrySig) (sub : SubSystem bdrySig subSig)
+    {InvOut : AbsorbState ctx → Prop} {k_out : ℕ}
+    (hOuter : ctx.OuterExitsWithin InvOut k_out)
+    {x₁ : SysCfg (sub.close (ctx.absorbEnv k_out))} {x₂ : SysCfg (plugSystem ctx sub)}
+    {d : EnvDelivery bdrySig.dual}
+    (ho₁ : x₁.1.output = none) (hout : x₁.1.output = x₂.1.output)
+    (hInv : InvOut x₁.2.env)
+    (hMatch : AbsorbMatchOuter ctx sub x₁.2.env ⟨x₁.2.node, x₁.1.halted⟩ x₂)
+    (ht₁ : x₁.1.token = .env d)
+    (htok : x₂.1.token = liftOuterToken (ctx.deliveryToken d)) :
+    ∃ μ : PMF (SysCfg (sub.close (ctx.absorbEnv k_out)) × SysCfg (plugSystem ctx sub)),
+      (∀ y ∈ μ.support, AbsorbCfgRel ctx sub InvOut k_out y.1 y.2) ∧
+      μ.map Prod.fst = (step (sub.close (ctx.absorbEnv k_out)) x₁.1 x₁.2).eval ∧
+      RunsWithin (plugSystem ctx sub) k_out x₂ (μ.map Prod.snd) := by
+  obtain ⟨μ, hR, hF, hRun⟩ := absorb_outerBurst_couple ctx sub ⟨x₁.2.node, x₁.1.halted⟩ k_out
+    (ctx.deliveryToken d) x₁.2.env x₂ (hout.symm.trans ho₁) htok hMatch
+    fun ⟨r1, r2⟩ hr => match r1, hOuter.2 d x₁.2.env hInv (r1, r2) hr with
+      | none, h => h.elim | some _, _ => rfl
+  let lift₁ : EnvOutcome bdrySig.dual × AbsorbState ctx →
+      SysCfg (sub.close (ctx.absorbEnv k_out)) := fun ⟨out, ast'⟩ =>
+    (x₁.1.stepEnv (sub.close (ctx.absorbEnv k_out)).wiring out, { x₁.2 with env := ast' })
+  refine ⟨μ.map fun p => (lift₁ p.1, p.2), fun y hy => ?_, ?_,
+    by simpa only [pmf_norm, Function.comp_def] using hRun⟩
+  · supp_cases hy with ⟨⟨⟨out, ast'⟩, y₂⟩, hp, rfl⟩
+    obtain ⟨hM', hTokOut⟩ := hR ((out, ast'), y₂) hp
+    cases out with
+    | decide b => exact ⟨hTokOut.symm, hM', fun h => nomatch h⟩
+    | emit p msg =>
+      have hm : (EnvOutcome.emit p msg, ast') ∈
+          ((ctx.runOuterBurst k_out (ctx.deliveryToken d) x₁.2.env).eval.map
+            fun r => (r.1.getD (.decide false), r.2)).support :=
+        hF ▸ (PMF.mem_support_map_iff ..).mpr ⟨_, hp, rfl⟩
+      supp_cases hm with ⟨⟨r1, r2⟩, hr, hEq⟩
+      have hEx := hOuter.2 d x₁.2.env hInv (r1, r2) hr
+      cases r1 with
+      | none => exact hEx.elim
+      | some o =>
+        obtain rfl : o = .emit p msg := hEq.1
+        exact ⟨ho₁.trans hTokOut.1.symm, hM', fun _ => ⟨hEq.2 ▸ hEx,
+          hTokOut.2.trans (absorb_plugSubDest_token ctx (sub.entry p) (msg : bdrySig.inMsg p))⟩⟩
+  · rw [step_env (sub.close (ctx.absorbEnv k_out)) ho₁ ht₁]
+    have h1 : (μ.map fun p => (lift₁ p.1, p.2)).map Prod.fst = (μ.map Prod.fst).map lift₁ := by
+      simp only [pmf_norm, Function.comp_def]
+    rw [h1, hF]
+    dsimp only [SubSystem.close, AmbientContext.absorbEnv]
+    simp only [pmf_norm]
+    exact (PMF.map_comp ..).trans (PMF.bind_pure_comp
+      (f := fun r : Option (EnvOutcome bdrySig.dual) × AbsorbState ctx =>
+        lift₁ (r.1.getD (.decide false), r.2)) _).symm
+
 /-- **Context absorption `StepBurstSim`**: when `ctx` satisfies `OuterExitsWithin ctx InvOut k_out`,
 closing `sub` with `ctx.absorbEnv k_out` simulates `plugSystem ctx sub` with burst factor `k_out`
 (every absorbed outer burst of `1` step in `sub.close` matches `1..k_out` steps in `plugSystem`,
@@ -1674,54 +1719,15 @@ def stepBurstSimAbsorbEnv {Out Sub : Type} [DecidableEq Out] [DecidableEq Sub]
     StepBurstSim (sub.close (ctx.absorbEnv k_out)) (plugSystem ctx sub) k_out where
   Rel := AbsorbCfgRel ctx sub InvOut k_out
   output_eq h := h.1
-  step_match := by
-    rintro x₁ x₂ ⟨hout, hMatch, hNone⟩ ho₁
-    obtain ⟨hInv, htok'⟩ := hNone ho₁
-    cases ht₁ : x₁.1.token with
-    | node s inp =>
-      simp only [ht₁, liftAbsorbToken] at htok'
-      exact stepBurstSim_absorbEnv_node ctx sub (outerExits_pos hOuter)
-        ho₁ hout hInv hMatch ht₁ htok'
-    | env d =>
-      simp only [ht₁, liftAbsorbToken] at htok'
-      obtain ⟨μ, hR, hF, hRun⟩ := absorb_outerBurst_couple ctx sub ⟨x₁.2.node, x₁.1.halted⟩ k_out
-        (ctx.deliveryToken d) x₁.2.env x₂ (hout.symm.trans ho₁) htok' hMatch
-        fun ⟨r1, r2⟩ hr => match r1, hOuter.2 d x₁.2.env hInv (r1, r2) hr with
-          | none, h => h.elim | some _, _ => rfl
-      let lift₁ : EnvOutcome bdrySig.dual × AbsorbState ctx →
-          SysCfg (sub.close (ctx.absorbEnv k_out)) := fun ⟨out, ast'⟩ =>
-        (x₁.1.stepEnv (sub.close (ctx.absorbEnv k_out)).wiring out, { x₁.2 with env := ast' })
-      refine ⟨μ.map fun p => (lift₁ p.1, p.2), fun y hy => ?_, ?_,
-        by simpa only [PMF.map_comp, Function.comp_def] using hRun⟩
-      · supp_cases hy with ⟨⟨⟨out, ast'⟩, y₂⟩, hp, rfl⟩
-        obtain ⟨hM', hTokOut⟩ := hR ((out, ast'), y₂) hp
-        cases out with
-        | decide b => exact ⟨hTokOut.symm, hM', fun h => nomatch h⟩
-        | emit p msg =>
-          have hm : (EnvOutcome.emit p msg, ast') ∈
-              ((ctx.runOuterBurst k_out (ctx.deliveryToken d) x₁.2.env).eval.map
-                fun r => (r.1.getD (.decide false), r.2)).support :=
-            hF ▸ (PMF.mem_support_map_iff ..).mpr ⟨_, hp, rfl⟩
-          supp_cases hm with ⟨⟨r1, r2⟩, hr, hEq⟩
-          have hEx := hOuter.2 d x₁.2.env hInv (r1, r2) hr
-          cases r1 with
-          | none => exact hEx.elim
-          | some o =>
-            obtain rfl : o = .emit p msg := hEq.1
-            exact ⟨ho₁.trans hTokOut.1.symm, hM', fun _ => ⟨hEq.2 ▸ hEx,
-              hTokOut.2.trans (absorb_plugSubDest_token ctx (sub.entry p) (msg : bdrySig.inMsg p))⟩⟩
-      · rw [step_env (sub.close (ctx.absorbEnv k_out)) ho₁ ht₁, PMF.map_comp]
-        have h1 : (μ.map Prod.fst).map lift₁ = _ := congrArg (PMF.map lift₁) hF
-        rw [PMF.map_comp, PMF.map_comp] at h1
-        refine h1.trans ?_
-        let ast₀ : AbsorbState ctx := x₁.2.env
-        change (ctx.runOuterBurst k_out (ctx.deliveryToken d) ast₀).eval.map _ =
-          ((ctx.runOuterBurst k_out (ctx.deliveryToken d) ast₀ >>=
-            fun res => pure (res.1.getD (.decide false), res.2)) >>= fun x => pure (lift₁ x)).eval
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-        exact (PMF.bind_pure_comp
-          (f := fun r : Option (EnvOutcome bdrySig.dual) × AbsorbState ctx =>
-            lift₁ (r.1.getD (.decide false), r.2)) (p := _)).symm
+  step_match := fun {x₁ _} ⟨hout, hMatch, hNone⟩ ho₁ =>
+    let ⟨hInv, htok'⟩ := hNone ho₁
+    match ht₁ : x₁.1.token with
+    | .node _ _ =>
+      stepBurstSim_absorbEnv_node ctx sub (outerExits_pos hOuter) ho₁ hout hInv hMatch ht₁
+        (htok'.trans (congrArg (liftAbsorbToken ctx) ht₁))
+    | .env _ =>
+      stepBurstSim_absorbEnv_env ctx sub hOuter ho₁ hout hInv hMatch ht₁
+        (htok'.trans (congrArg (liftAbsorbToken ctx) ht₁))
 
 /-- Coupled initial-state witness matching `initSystem (sub.close (ctx.absorbEnv k_out))` with
 `initSystem (plugSystem ctx sub)` under `stepBurstSimAbsorbEnv`. -/
@@ -1755,8 +1761,7 @@ theorem exists_init_coupling_absorbEnv {Out Sub : Type} [DecidableEq Out] [Decid
       fun _ => ⟨hOuter.1 st₁.env hInitAst, rfl⟩⟩
   · rw [PMF.map_comp, eval_initSystem_plugSystem, eval_initSystem]
     simp only [unpack, SubSystem.close, AmbientContext.absorbEnv, AmbientContext.initAbsorbState,
-      SubSystem.initState, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map,
-      PMF.bind_bind, PMF.pure_bind, PMF.pure_map, piTypedEval, PMF.map_comp, Function.comp_def]
+      SubSystem.initState, piTypedEval, pmf_norm, Function.comp_def]
     rfl
 
 /-- Fuel-scaled output inequalities between `sub.close (ctx.absorbEnv k_out)` and
@@ -1791,10 +1796,9 @@ theorem eval_run_plugSystem_eq_absorbEnv {Out Sub : Type} [DecidableEq Out] [Dec
   refine PMF.ext_of_apply_some fun b => le_antisymm ?_ ?_
   · calc (run (plugSystem ctx sub) aux f_plug).eval (some b)
         ≤ (run (sub.close (ctx.absorbEnv k_out)) aux f_plug).eval (some b) := hle.2 f_plug b
-      _ ≤ (run (sub.close (ctx.absorbEnv k_out)) aux (max f_abs f_plug)).eval (some b) :=
-          eval_run_some_mono _ aux (le_max_right f_abs f_plug) b
       _ = (run (sub.close (ctx.absorbEnv k_out)) aux f_abs).eval (some b) :=
-          congrArg (· (some b)) (eval_run_eq_of_none_eq_zero _ aux hnone (le_max_left f_abs f_plug))
+          congrArg (· (some b)) (eval_run_eq_of_none_eq_zero _ aux hnone
+            ((Nat.le_mul_of_pos_right f_abs (outerExits_pos hOuter)).trans hfuel))
   · exact (hle.1 f_abs b).trans (eval_run_some_mono _ aux hfuel b)
 
 /-- **Exact zero-error context absorption (`exec`)**. -/

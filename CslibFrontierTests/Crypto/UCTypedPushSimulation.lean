@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Compose
-import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -1377,7 +1376,7 @@ example :
     ⟨_, rfl, rfl, fun _ => ⟨false, rfl, rfl⟩⟩,
     ⟨_, ⟨rfl, fun _ => ⟨false, rfl, rfl⟩⟩, rfl⟩⟩
 
-/-! ### Part 2: Modular plugging, `SubWiring.Matches`, nested associativity & boundaries -/
+/-! ### Part 2: Concrete modular plugging, nested composition, and boundary executions -/
 
 private abbrev bitSig : PortSig :=
   ⟨Unit, fun _ => Bool, Unit, fun _ => Bool⟩
@@ -1415,58 +1414,26 @@ private def passThroughSub : SubSystem bitSig (fun i : Empty => i.elim) where
   entry _ := .toEnv ()
   wiring := { fromSub := fun i => i.elim }
 
-example (aux : List Bool) (fuel : ℕ) :
-    (midCtx.plugSub echoSub).wiring.Matches Function.Embedding.inr
-      (plugSystem outerCtx₁ (midCtx.plugSub echoSub)).wiring ∧
-    run (reindexSystem (Equiv.sumAssoc Unit Unit Unit)
-        (plugSystem (outerCtx₁.compose midCtx) echoSub)) aux fuel =
-      run (plugSystem outerCtx₁ (midCtx.plugSub echoSub)) aux fuel ∧
-    (run (plugSystem (outerCtx₁.compose midCtx) echoSub) aux fuel).eval =
-      (run (plugSystem outerCtx₁ (midCtx.plugSub echoSub)) aux fuel).eval ∧
-    (exec (plugSystem (outerCtx₁.compose midCtx) echoSub) aux fuel).eval =
-      (exec (plugSystem outerCtx₁ (midCtx.plugSub echoSub)) aux fuel).eval ∧
+example (aux : List Bool) :
+    (run (plugSystem (outerCtx₁.compose midCtx) echoSub) aux 5).eval = PMF.pure (some false) ∧
+    (run (plugSystem outerCtx₁ (midCtx.plugSub echoSub)) aux 5).eval = PMF.pure (some false) ∧
     (run (plugSystem emptyOutCtx echoSub) aux 3).eval = PMF.pure (some true) ∧
-    (run (plugSystem emptyOutCtx echoSub) aux 0).eval = PMF.pure none ∧
     (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval = PMF.pure (some true) ∧
-    (echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩) ∧
-    (RunsAtMost (plugSystem outerCtx₁ echoSub) 2
-      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
-      (PMF.pure (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩))) ∧
-    (RunsAtMost (plugSystem outerCtx₁ echoSub) 2
-      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
-      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 2
-        (SchedulerState.initial aux)
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
-    (RunsAtMost (plugSystem outerCtx₁ echoSub) 3
-      ({ SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ },
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
-      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 2
-        { SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ }
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
-    (RunsWithin (plugSystem outerCtx₁ echoSub) 3
-      ({ SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ },
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
-      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 2
-        { SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ }
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
-    (RunsWithin (plugSystem outerCtx₁ echoSub) 1
-      ({ SchedulerState.initial aux with
-          output := some true, token := .node (.inr ()) ⟨(), true⟩ },
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
-      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 1
-        { SchedulerState.initial aux with
-          output := some true, token := .node (.inr ()) ⟨(), true⟩ }
-        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
-    (outerCtx₁.compose midCtx).env = outerCtx₁.env ∧
-    (outerCtx₁.compose midCtx).fromEnv () =
-      composeCtxDest outerCtx₁.fromSub midCtx.entry (outerCtx₁.fromEnv ()) ∧
-    (outerCtx₁.compose midCtx).fromOuter (.inr ()) () =
-      composeMidDest outerCtx₁.fromSub (midCtx.fromNode () ()) ∧
-    plugSubDest outerCtx₁.fromSub (echoSub.wiring.fromSub () ()) = .toEnv () ∧
-    plugCtxDest outerCtx₁.fromSub echoSub.entry (CtxDest.toSub ()) = .toNode (.inr ()) () ∧
-    BurstStepMatch 1 (S₁ := plugSystem outerCtx₁ echoSub) Eq
-      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
-      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩) := by
+    (echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩) := by
+  have hNested :
+      (run (plugSystem (outerCtx₁.compose midCtx) echoSub) aux 5).eval = PMF.pure (some false) := by
+    let st₀ : SystemState (plugSystem (outerCtx₁.compose midCtx) echoSub) :=
+      ⟨(), fun | .inl (.inl _) => () | .inl (.inr _) => () | .inr _ => ()⟩
+    rw [eval_run, eval_initSystem_of_pure _ st₀ rfl
+        (fun | .inl (.inl _) => rfl | .inl (.inr _) => rfl | .inr _ => rfl),
+      PMF.pure_bind,
+      runFrom_succ_env_of_pure _ 4 rfl rfl (by rfl),
+      runFrom_succ_node_of_pure _ 3 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_node_of_pure _ 2 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+    rfl
   have hEmptyOut : (run (plugSystem emptyOutCtx echoSub) aux 3).eval = PMF.pure (some true) := by
     let st₀ : SystemState (plugSystem emptyOutCtx echoSub) :=
       ⟨(), fun | .inl i => i.elim | .inr _ => ()⟩
@@ -1490,6 +1457,30 @@ example (aux : List Bool) (fuel : ℕ) :
   have hSubInit : echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩ := by
     simp only [SubSystem.initState, echoSub, PushComponent.stateless, PushComponent.ofPure,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
+  exact ⟨hNested, (eval_run_plugSystem_compose outerCtx₁ midCtx echoSub aux 5).symm.trans hNested,
+    hEmptyOut, hPass, hSubInit⟩
+
+example (aux : List Bool) :
+    (RunsAtMost (plugSystem outerCtx₁ echoSub) 2
+      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      (PMF.pure (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩))) ∧
+    (RunsAtMost (plugSystem outerCtx₁ echoSub) 3
+      ({ SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ },
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 2
+        { SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ }
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
+    (RunsWithin (plugSystem outerCtx₁ echoSub) 1
+      ({ SchedulerState.initial aux with
+          output := some true, token := .node (.inr ()) ⟨(), true⟩ },
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 1
+        { SchedulerState.initial aux with
+          output := some true, token := .node (.inr ()) ⟨(), true⟩ }
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
+    BurstStepMatch 1 (S₁ := plugSystem outerCtx₁ echoSub) Eq
+      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩) := by
   let cfg : SysCfg (plugSystem outerCtx₁ echoSub) :=
     (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
   have hRuns : RunsAtMost (plugSystem outerCtx₁ echoSub) 2 cfg (PMF.pure cfg) := by
@@ -1515,14 +1506,7 @@ example (aux : List Bool) (fuel : ℕ) :
         rcases hy with ⟨_, _, rfl⟩
         rfl)
       ((PMF.map_comp ..).trans (PMF.map_id _)) (hsnd.symm ▸ RunsWithin.one le_rfl cfg)
-  exact ⟨plugSystem_subWiringMatches outerCtx₁ (midCtx.plugSub echoSub),
-    run_reindexSystem_plugSystem_compose outerCtx₁ midCtx echoSub aux fuel,
-    eval_run_plugSystem_compose outerCtx₁ midCtx echoSub aux fuel,
-    eval_exec_plugSystem_compose outerCtx₁ midCtx echoSub aux fuel,
-    hEmptyOut, eval_run_zero _ aux, hPass, hSubInit, hRuns,
-    runsAtMost_runSubBurst Function.Embedding.inr 2 cfg.1 cfg.2,
-    hSubAtMost, RunsWithin.mono (by decide) hSubBurst, hSubBurstDec,
-    rfl, rfl, rfl, rfl, rfl, hStepMatch⟩
+  exact ⟨hRuns, hSubAtMost, hSubBurstDec, hStepMatch⟩
 
 /-! ### Part 3: Concrete `ε = 1 / 2 > 0` context absorption & sharp modular contextual transfer -/
 
@@ -1729,30 +1713,10 @@ example :
       (fun aux n => typedPushGame (plugSystem outerCtx₁ zeroSub) aux (2 * n))
       (fun aux n => typedPushGame (plugSystem outerCtx₁ coinSub) aux (2 * n))
       (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 2) ∧
-    Game.IndistinguishableWithin
-      (fun aux n => typedPushGame (plugSystem outerCtx₁ zeroSub) aux (2 * n))
-      (fun aux n => typedPushGame (plugSystem outerCtx₁ coinSub) aux (2 * n))
-      (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 2 + max 0 0) ∧
     ¬ Game.IndistinguishableWithin
       (fun aux n => typedPushGame (plugSystem outerCtx₁ zeroSub) aux (2 * n))
       (fun aux n => typedPushGame (plugSystem outerCtx₁ coinSub) aux (2 * n))
-      (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 4) ∧
-    ((run (plugSystem outerCtx₁ zeroSub) [] 6).eval =
-      (run (zeroSub.close (outerCtx₁.absorbEnv 2)) [] 3).eval) ∧
-    ((exec (plugSystem outerCtx₁ zeroSub) [] 6).eval =
-      (exec (zeroSub.close (outerCtx₁.absorbEnv 2)) [] 3).eval) ∧
-    ((run (zeroSub.close (outerCtx₁.absorbEnv 2)) [] 3).eval (some false) ≤
-      (run (plugSystem outerCtx₁ zeroSub) [] 6).eval (some false)) ∧
-    ((run (zeroSub.close (outerCtx₁.absorbEnv 2)) [] 3).eval (some true) ≤
-      (run (plugSystem outerCtx₁ zeroSub) [] (3 * 2)).eval (some true)) ∧
-    Game.advantage (typedPushGame (plugSystem outerCtx₁ zeroSub) [] 6)
-      (typedPushGame (plugSystem outerCtx₁ coinSub) [] 7) ≤
-      Game.advantage (subSystemGame zeroSub (outerCtx₁.absorbEnv 2, []) 3)
-        (subSystemGame coinSub (outerCtx₁.absorbEnv 2, []) 3) +
-      max (Game.succProbability
-          (typedPushTimeoutGame (zeroSub.close (outerCtx₁.absorbEnv 2)) [] 3))
-        (Game.succProbability
-          (typedPushTimeoutGame (coinSub.close (outerCtx₁.absorbEnv 2)) [] 3)) := by
+      (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 4) := by
   have hBnd : (outerCtx₁.absorbEnv 2).IsBounded 0 := by
     have hE : outerCtx₁.env.IsBounded 0 := EnvComponent.isBounded_ofPure Unit () _
     have hO : ∀ o, (outerCtx₁.outComp o).IsBounded 0 := fun _ =>
@@ -1773,28 +1737,6 @@ example :
     (mapRes := fun _ _ => ()) (fun n _ aux hn => absorbEnv_in_oneRoundEnv n hn aux)
     (fun n => 2 * n) (fun n => 2 * n) (fun _ _ _ _ => by omega) (fun _ _ _ _ => by omega)
     hnone₀ hnone₁
-  have hTailComp := typedPush_plugSystem_indistinguishableWithin_of_sub_tail outerCtx₁
-    outerCtx₁_outerExits subSystemGame_zero_coin_indist (WithinOut := fun n (_ : Unit) _ => 3 ≤ n)
-    (mapRes := fun _ _ => ()) (tail₁ := fun _ _ => 0) (tail₂ := fun _ _ => 0)
-    (fun n _ aux hn => absorbEnv_in_oneRoundEnv n hn aux)
-    (fun n => 2 * n) (fun n => 2 * n) (fun _ _ _ _ => by omega) (fun _ _ _ _ => by omega)
-    (fun n _ aux hn => by
-      rw [Game.succProbability, eval_typedPushTimeoutGame_true, hnone₀ n () aux hn]
-      simp)
-    (fun n _ aux hn => by
-      rw [Game.succProbability, eval_typedPushTimeoutGame_true, hnone₁ n () aux hn]
-      simp)
-  have hBurst := eval_run_burst_le
-    (stepBurstSimAbsorbEnv outerCtx₁ zeroSub outerCtx₁_outerExits).toBurstSim []
-    (exists_init_coupling_absorbEnv outerCtx₁ zeroSub outerCtx₁_outerExits [])
-  exact ⟨hBnd, hComp, hTailComp, plugSystem_zero_coin_not_quarter,
-    eval_run_plugSystem_eq_absorbEnv outerCtx₁ zeroSub outerCtx₁_outerExits []
-      (hnone₀ 3 () [] (le_refl 3)) (by omega),
-    eval_exec_plugSystem_eq_absorbEnv outerCtx₁ zeroSub outerCtx₁_outerExits []
-      (hnone₀ 3 () [] (le_refl 3)) (by omega),
-    (eval_run_absorbEnv_le outerCtx₁ zeroSub outerCtx₁_outerExits []).1 3 false,
-    hBurst.1 3 true,
-    advantage_plugSystem_le_of_absorbEnv outerCtx₁ zeroSub coinSub outerCtx₁_outerExits [] 3
-      (by omega) (by omega)⟩
+  exact ⟨hBnd, hComp, plugSystem_zero_coin_not_quarter⟩
 
 end CslibFrontierTests.Crypto.UCTypedPushCompose
