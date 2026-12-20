@@ -44,6 +44,20 @@ section Growing
 variable {n : ℕ} {O ιI ιS : ℕ → Type} {LI I : (κ : ℕ) → ιI κ → Type}
   {L S : (κ : ℕ) → ιS κ → Type} {cardI : (κ : ℕ) → ιI κ → ℕ}
 
+/-- Every supported reply at the given parameters fits the caller's cap, uniformly
+over its request, state and wire placement. -/
+abbrev QMachine.SupportedRepliesFit
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (L κ) (S κ))
+    (iI : DepWordInterface I) (iS : DepWordInterface S)
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i))
+    (p : PPTParam n) (cap : ℕ) : Prop :=
+  ∀ (q : ιS p.secParam) (pos : WirePos (O p.secParam ⊕ L p.secParam q))
+      (s : (M p.secParam p.corrupted).State),
+      ∀ x ∈ OracleComp.support
+          (qLowerWith (iI.atParam p.secParam) (lendI p.secParam) pos p.replyBound
+            (((M p.secParam p.corrupted).handle q).run s)),
+        (iS.reply p.secParam q x.1).length ≤ cap
+
 /-- A single polynomial in the encoded parameter bounds the length of every exported reply
 across the family. It is independent of the request, wire placement and starting state. -/
 @[expose]
@@ -53,12 +67,19 @@ def QMachine.IsDepReplyBounded
     (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) : Prop :=
   ∃ bound : PPTParam n → ℕ,
     PolyBounded (fun p => (encPPTParam n p).length) bound ∧
-    ∀ (p : PPTParam n) (q : ιS p.secParam) (pos : WirePos (O p.secParam ⊕ L p.secParam q))
-      (s : (M p.secParam p.corrupted).State),
-      ∀ x ∈ OracleComp.support
-          (qLowerWith (iI.atParam p.secParam) (lendI p.secParam) pos p.replyBound
-            (((M p.secParam p.corrupted).handle q).run s)),
-        (iS.reply p.secParam q x.1).length ≤ bound p
+    ∀ p, QMachine.SupportedRepliesFit M iI iS lendI p (bound p)
+
+/-- A uniform polynomial reply bound yields a polynomial-time cap in unary. -/
+theorem QMachine.IsDepReplyBounded.exists_computable_cap
+    {M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (L κ) (S κ)}
+    {iI : DepWordInterface I} {iS : DepWordInterface S}
+    {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)} (h : QMachine.IsDepReplyBounded M iI iS lendI) :
+    ∃ cap : PPTParam n → ℕ, ComputableInPolyTime cap (encPPTParam n) encUnary ∧
+      ∀ p, QMachine.SupportedRepliesFit M iI iS lendI p (cap p) := by
+  obtain ⟨bound, hpoly, fits⟩ := h
+  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  refine ⟨fun p => c * ((encPPTParam n p).length + 1) ^ d, by realize_ppt, ?_⟩
+  exact fun p q pos s x hx => (fits p q pos s x hx).trans (hcd p)
 
 end Growing
 
@@ -184,11 +205,13 @@ end Fit
 section LowerLaws
 
 /-- Lowering an operation on renamed wires is lowering it at the composite positions. -/
+@[qpt_simps]
 theorem lowerOp_map {V V' Ch : Type} (pos : WirePos V') (f : V ↪ V') (op : QOp V) :
     lowerOp (Ch := Ch) pos (op.map f) = lowerOp (f.trans pos) op := by
   obtain ⟨k, w, U | _⟩ := op <;> rfl
 
 /-- **Lowering a renamed program** is lowering it at the composite positions. -/
+@[qpt_simps]
 theorem qLowerWith_simulate_wireMap {ιI V V' α : Type} {LI I : ιI → Type}
     (iI : WordInterface I) {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i))
     (pos : WirePos V') (f : V ↪ V') (limit : ℕ) (program : ProbOracleComp (QPorts V LI I) α) :
@@ -262,7 +285,7 @@ its `lent.length` lent wires at `0, …, lent.length - 1`, its own wire at `lent
 linked register the caller's wires are at even positions (`WirePos.interleave`, left) and the
 machine's at odd ones: lent position `j` goes to `2 * lent[j]`, where `lent` is the list of the
 caller's positions sent with the call, and own position `lent.length + p` goes to `2 * p + 1`. -/
-@[expose]
+@[expose, scoped grind =]
 def linkShift (lent : List ℕ) (p : ℕ) : ℕ :=
   if p < lent.length then 2 * lent.getD p 0 else 2 * (p - lent.length) + 1
 
@@ -270,8 +293,7 @@ def linkShift (lent : List ℕ) (p : ℕ) : ℕ :=
 theorem computable_linkShift :
     ComputableInPolyTime (fun x : List ℕ × ℕ => linkShift x.1 x.2)
       (encProd (encList encUnary) encUnary) encUnary := by
-  unfold linkShift
-  realize_ppt
+  realize_ppt [linkShift]
 
 /-- **The translation is the position map of the link**: a wire of an activation lending `e`,
 placed by its frame and translated by `linkShift` of the lent positions, is at its position in the
@@ -280,15 +302,7 @@ theorem linkShift_frame {O W L : Type} {k : ℕ} (ownZ : WirePos W) (own : WireP
     (lend : L ≃ Fin k) (e : L ↪ W) (v : O ⊕ L) :
     linkShift (lentPositions ownZ lend e) (WirePos.frame own k lend v) =
       WirePos.interleave ownZ own (resolve e v) := by
-  have hlen : (lentPositions ownZ lend e).length = k := List.length_ofFn
-  rcases v with o | l
-  · rw [WirePos.frame_inl, resolve_inl, WirePos.interleave_inr, linkShift, hlen]
-    split_ifs <;> omega
-  · have hl := (lend l).isLt
-    rw [WirePos.frame_inr, resolve_inr, WirePos.interleave_inl, linkShift, hlen]
-    split_ifs
-    · congr 1
-      simp [lentPositions, List.getD_eq_getElem?_getD, hl]
+  rcases v with o | l <;> grind [resolve_inl, resolve_inr, Equiv.symm_apply_apply]
 
 variable {n : ℕ} {O : ℕ → Type} {ιI ιE : Type} {LI : ℕ → ιI → Type} {I : ιI → Type}
   {LE : ℕ → ιE → Type} {E : ιE → Type}
@@ -408,25 +422,19 @@ theorem runWith_qLinkHandleWith_of_repliesFit (read : List Bool → List Bool)
         simulate_lowerOp_of_remap g (2 * ·) read (fun _ _ => rfl) hread ownZ
           ((Function.Embedding.inl).trans (WirePos.interleave ownZ (own p.secParam)))
           (fun _ => rfl), lowerOp_map]
-    rw [hq, qLowerWith_bind, qLowerWith_query_inl, OracleComp.run_interpret_bind, hdev,
-      Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
-    simp only [bind_map_left, qLowerWith_bind, ProbOracleComp.runWith_bind,
-      PMF.map_bind]
-    rw [qLowerWith_query_inl]
-    exact PMF.bind_congr_on_support _ _ _ fun x hx => ih x hx
+    rw [hq, Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+    simp only [qLowerWith_bind, qpt_simps, OracleComp.run_interpret_bind, hdev,
+      bind_map_left, ProbOracleComp.runWith_bind, PMF.map_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun x hx => ih x (by simpa only [qpt_simps] using hx)
   | @query q e cont s0 s fits _ ih =>
     have hq : PFunctor.FreeM.liftBind
         (Sum.inr (Sum.inr ⟨q, e⟩) : ℕ ⊕ (QOp WZ ⊕ (Σ q : ιE, LE p.secParam q ↪ WZ))) cont =
         (ProbOracleComp.query (spec := QPorts WZ (LE p.secParam) E) (.inr ⟨q, e⟩) >>= cont) := rfl
-    rw [hq, qLowerWith_bind, qLowerWith_query_inr, OracleComp.run_interpret_bind,
-      OracleComp.run_interpret_map, OracleComp.run_interpret_map, ProbOracleComp.interpret_query]
-    rw [qLinkHandleWith_call]
-    rw [Machine.runFrom_bind, Machine.runFrom_query,
-      QMachine.host_handle_inr, qLowerWith_bind, qLowerWith_simulate_wireMap]
-    simp only [bind_map_left, ProbOracleComp.runWith_bind,
-      PMF.map_bind]
+    rw [hq, Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inr]
+    simp only [qLowerWith_bind, qpt_simps, OracleComp.run_interpret_bind,
+      ProbOracleComp.interpret_query, qLinkHandleWith_call,
+      bind_map_left, ProbOracleComp.runWith_bind, PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-    simp only [Prod.map_fst, Prod.map_snd, id]
     rw [List.take_of_length_le (fits x hx), iE.decodeReply_reply]
     exact ih x hx
 
@@ -463,14 +471,11 @@ theorem Computational.DepReplyCap.of_global
     {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)} (Z : DepQEnvironmentOn L S) (C : Finset (Fin n))
     (hMR : QMachine.IsDepReplyBounded M iI iS lendI) :
     Computational.DepReplyCap M iI iS lendI C Z := by
-  obtain ⟨bound, hpoly, hle⟩ := hMR
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  obtain ⟨cap, hcap, hle⟩ := hMR.exists_computable_cap
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
-  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  refine ⟨cap, by realize_ppt [cap, param], fun e pos _ oracle sO s0 _ => ?_⟩
-  apply QRepliesFitOn.mono_cap _ (hcd (param e))
+  refine ⟨cap ∘ param, hcap.comp (by realize_ppt [param]), fun e pos _ oracle sO s0 _ => ?_⟩
   exact QRepliesFitOn.of_global (M e.secParam C) (iI.atParam e.secParam) (iS.atParam e.secParam)
-    (lendI e.secParam) pos e.replyBound (bound (param e)) oracle
+    (lendI e.secParam) pos e.replyBound (cap (param e)) oracle
     (fun q e' s x hx => hle (param e) q _ s x hx) _ _ _
 
 end GrowingCap

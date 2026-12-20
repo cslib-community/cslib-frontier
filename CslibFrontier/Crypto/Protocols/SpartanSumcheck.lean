@@ -111,31 +111,7 @@ open MvPolynomial Cslib Cslib.BitString Cslib.Interactive Cslib.Interactive.Spec
 open Cslib.Crypto.Protocols Cslib.Probability
 open scoped BigOperators ENNReal
 
-/-! ### Section 1: Multilinear Extension Helpers -/
-
-section Multilinear
-
-variable {F : Type} [CommRing F] {s : ℕ}
-
-private lemma eval_multilinearExtension_eq_sum_eqPoly (f : (Fin s → Bool) → F) (r : Fin s → F) :
-    eval r (multilinearExtension f) =
-      ∑ b : Fin s → Bool, f b * eval (bitPoint (R := F) b) (eqPoly r) := by
-  rw [eval_multilinearExtension_eq_sum]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  rw [eval_eqPoly_bitPoint]
-
-private lemma multilinearExtension_eq_zero_iff (f : (Fin s → Bool) → F) :
-    multilinearExtension f = 0 ↔ ∀ b : Fin s → Bool, f b = 0 := by
-  constructor
-  · intro h b
-    have := congrArg (eval (bitPoint (R := F) b)) h
-    simpa only [eval_multilinearExtension, map_zero] using this
-  · intro h
-    simp only [multilinearExtension, h, map_zero, zero_mul, Finset.sum_const_zero]
-
-end Multilinear
-
-/-! ### Section 2: Spartan R1CS, Matrix Partial MLEs, and Outer/Inner Sumcheck Polynomials -/
+/-! ### Section 1: Spartan R1CS, Matrix Partial MLEs, and Outer/Inner Sumcheck Polynomials -/
 
 section SpartanR1CS
 
@@ -570,6 +546,15 @@ noncomputable def spartanCoreVerifier (F : Type) [Field F] [Fintype F] [Decidabl
   ((tauStep F s).verifier.append (outerSumcheckVerifier F s)).append
     ((innerFoldVerifier F s).append (innerSumcheckVerifier F s))
 
+/-- Challenge samplers of `spartanCoreVerifier F s`. -/
+@[simp] theorem spartanCoreVerifier_samplers (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    (s : ℕ) :
+    (spartanCoreVerifier F s).samplers =
+      PerChallenge.append _ _
+        (PerChallenge.append _ _ (ProbComp.uniform (Fin s → F), ()) (Sumcheck.samplers F s))
+        (PerChallenge.append _ _ (ProbComp.uniform (Fin 3 → F), ()) (Sumcheck.samplers F s)) := by
+  rfl
+
 /-- Shared 4-stage R1CS-to-Sumcheck reduction from `inst.Sat Z` to an inner multilinear evaluation
 claim `spartanInnerMatrixCoeff inst rx r ry * Z̃(ry) = claim.value`. -/
 noncomputable def spartanCore (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
@@ -695,7 +680,7 @@ private theorem pcsEvalStep_complete
   have hvis : PCS.verifyEval (PCS.commit (multilinearExtension Z) rand) claim.challenges
       (PCS.openEval (multilinearExtension Z) rand claim.challenges).value
       (PCS.openEval (multilinearExtension Z) rand claim.challenges).proof = true :=
-    hComp.verifyEval_openEval hVal hValid rand claim.challenges
+    hComp.verifyEval_openEval hValid rand claim.challenges
   have hvalEq : (PCS.openEval (multilinearExtension Z) rand claim.challenges).value =
       MvPolynomial.eval claim.challenges (multilinearExtension Z) :=
     (hVal (multilinearExtension Z) rand claim.challenges hValid).trans

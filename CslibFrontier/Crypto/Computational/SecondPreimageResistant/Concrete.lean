@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
+public import CslibFrontier.Crypto.Computational.OneWay.Control
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarget
 public import CslibFrontier.Crypto.Game.Concrete
@@ -30,11 +31,11 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
 ## Cost models and scope
 
 * **Explicit finite-control transfers (`..._controlWithin`, `#5285`, `#11120`):** Section 2 reuses
-  `ControlTime.prepareControlProfile` and constructs explicit polynomial `ControlProfile`
-  transformations (`preparePostControlProfile`, `twoStageControlProfile`, `xorTargetControlProfile`)
-  bounding work-tape count, control-state cardinality, and halting steps for
-  `inverterToSecondPreimage`, `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder` (uniformly
-  across `r < 3`), and `xorTargetToSecondPreimage`.
+  `ControlTime.prepareControlProfile` and `ControlTime.keepPrepPostControlProfile`, and constructs
+  explicit polynomial `ControlProfile` transformations (`twoStageControlProfile`,
+  `xorTargetControlProfile`) bounding work-tape count, control-state cardinality, and halting steps
+  for `inverterToSecondPreimage`, `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder`
+  (uniformly across `r < 3`), and `xorTargetToSecondPreimage`.
 * **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ` regimes):** Section 3 establishes
   unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranch`) SPR preservation,
   sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest` at `N < 3`,
@@ -44,12 +45,11 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinSecondPreimageControl`, `Cslib.Crypto.WithinInversionControl`,
-  `Cslib.Crypto.WithinTargetCollisionControl`: finite-control `ControlProfile` predicates for
-  second-preimage finders, inverters, and two-stage target-collision finders.
-* `Cslib.Crypto.preparePostControlProfile`, `Cslib.Crypto.twoStageControlProfile`,
-  `Cslib.Crypto.xorTargetControlProfile`: explicit finite-control resource transformations for
-  preprocessing, postprocessing, and two-stage reduction wrappers.
+* `Cslib.Crypto.WithinSecondPreimageControl`, `Cslib.Crypto.WithinTargetCollisionControl`:
+  finite-control `ControlProfile` predicates for second-preimage finders and two-stage
+  target-collision finders (`Cslib.Crypto.WithinInversionControl` lives in `OneWay.Control`).
+* `Cslib.Crypto.twoStageControlProfile`, `Cslib.Crypto.xorTargetControlProfile`: explicit
+  finite-control resource transformations for two-stage reduction wrappers.
 * `Cslib.Crypto.flipHeadBitFinder`: uniform strict-PPT second-preimage finder outputting
   `flipHeadBit x`.
 * `Cslib.Crypto.bruteForceSecondPreimageFinder`: exhaustive candidate-list second-preimage search.
@@ -60,9 +60,9 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
 ## Main results
 
 * `Cslib.Crypto.secondPreimageResistantOn_of_controlWithin`,
-  `Cslib.Crypto.oneWayOn_of_controlWithin`,
   `Cslib.Crypto.targetCollisionResistantOn_of_controlWithin`: recover asymptotic uniform strict-PPT
-  assumptions from negligible finite-control bounds.
+  assumptions from negligible finite-control bounds (`Cslib.Crypto.oneWayOn_of_controlWithin` lives
+  in `OneWay.Control`).
 * `Cslib.Crypto.secondPreimage_keyDigest_controlWithin`,
   `Cslib.Crypto.oneWayOn_controlWithin_of_secondPreimage`,
   `Cslib.Crypto.targetCollision_xorTargetHash_controlWithin`,
@@ -100,12 +100,6 @@ abbrev WithinSecondPreimageControl (n : ℕ) (B : ControlProfile)
     (finder : SecondPreimageFinder) : Prop :=
   WithinControlProfile (encProd encUnary encBits) encBits n B fun p => finder p.1 p.2
 
-/-- An `Inverter` runs within finite-control profile `B` (`B.tapes`, `B.states`, `B.profile`) on
-`encProd encUnary encBits (n, digest)`. -/
-abbrev WithinInversionControl (n : ℕ) (B : ControlProfile)
-    (adversary : Inverter) : Prop :=
-  WithinControlProfile (encProd encUnary encBits) encBits n B fun p => adversary p.1 p.2
-
 /-- A two-stage `TargetCollisionFinder` runs within `(B.1, B.2)` when stage `choose` satisfies
 `WithinControlProfile` at `B.1` on `encUnary` and stage `find` satisfies `WithinControlProfile` at
 `B.2` on `encProd encUnary (encProd encBits encBits)`. -/
@@ -128,19 +122,6 @@ theorem secondPreimageResistantOn_of_controlWithin {f : List Bool → List Bool}
   obtain ⟨B, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hF
   exact negligible_of_le (hneg B hb) fun n => hSPR n B finder (hw n)
 
-/-- Recover asymptotic `OneWayOn` from finite-control `WithinInversionControl` bounds whose error
-surface is negligible for every polynomially bounded step profile (`#11120`). -/
-theorem oneWayOn_of_controlWithin {f : List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool} {ε : ℕ → ControlProfile → ℝ≥0}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hOWF : Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
-      WithinInversionControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    OneWayOn f valid := by
-  refine OneWayOn.of_negligible hf fun adversary hA => ?_
-  obtain ⟨B, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-  exact negligible_of_le (hneg B hb) fun n => hOWF n B adversary (hw n)
-
 /-- Recover asymptotic `TargetCollisionResistantOn` from finite-control
 `WithinTargetCollisionControl` bounds whose error surface is negligible for every pair of
 polynomially bounded step profiles (`#11120`). -/
@@ -162,49 +143,10 @@ theorem targetCollisionResistantOn_of_controlWithin
 
 section FiniteControl
 
-/-- Step schedule of retaining the input, preprocessing it, running a stage with step schedule `t`,
-and applying polynomial-time postprocessing. -/
-@[expose] def preparePostSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) (gluePoly c d)
-
-/-- Finite-control profile lifted across input retention, preprocessing, and postprocessing
-overheads `(kGlue, sGlue, c, d)`. -/
-@[expose] def preparePostControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := preparePostSteps c d B.profile
-
-/-- Polynomial closure of `preparePostSteps`. -/
-theorem polynomiallyBounded_preparePostSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (preparePostSteps c d t) :=
-  polynomiallyBounded_seqTime
-    ((((PolynomiallyBounded.const 3).mul (polynomiallyBounded_gluePoly c d)).add
-      ((polynomiallyBounded_stepEnvelope ht).comp (polynomiallyBounded_gluePoly c d))).add
-      (.const 4))
-    (polynomiallyBounded_gluePoly c d)
-
-private theorem preparePostSteps_mono (c d : ℕ) (t : ℕ → ℕ) :
-    Monotone (preparePostSteps c d t) := by
-  refine seqTime_mono (fun _ _ h => ?_) (gluePoly_mono_right c d)
-  have h1 := gluePoly_mono_right c d h
-  have h2 := stepEnvelope_mono t h1
-  omega
-
-private theorem preparePostSteps_le {c₁ c₂ d₁ d₂ : ℕ} (hc : c₁ ≤ c₂) (hd : d₁ ≤ d₂)
-    (t : ℕ → ℕ) (m : ℕ) :
-    preparePostSteps c₁ d₁ t m ≤ preparePostSteps c₂ d₂ t m := by
-  have h1 : ∀ k, 3 * gluePoly c₁ d₁ k + stepEnvelope t (gluePoly c₁ d₁ k) + 4 ≤
-      3 * gluePoly c₂ d₂ k + stepEnvelope t (gluePoly c₂ d₂ k) + 4 := fun k => by
-    have hg := gluePoly_mono hc hd (le_refl k)
-    have hs := stepEnvelope_mono t hg
-    omega
-  exact seqTime_le h1 (fun k => gluePoly_mono hc hd (le_refl k)) (gluePoly_mono_right c₂ d₂) m
-
 /-- Step schedule of composing stage 1 (`t₁`), input preparation, stage 2 (`t₂`), and
 postprocessing with reduction constants `(c, d)`. -/
 @[expose] def twoStageControlSteps (c d : ℕ) (t₁ t₂ : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => gluePoly c d m + t₁ m) (preparePostSteps c d t₂)
+  seqTime (fun m => gluePoly c d m + t₁ m) (keepPrepPostSteps c d t₂)
 
 /-- Combined finite-control profile lifted across two-stage composition (`(B₁, B₂)`) with
 reduction overheads `(kGlue, sGlue, c, d)`. -/
@@ -219,7 +161,7 @@ theorem polynomiallyBounded_twoStageControlSteps {c d : ℕ} {t₁ t₂ : ℕ �
     (ht₁ : PolynomiallyBounded t₁) (ht₂ : PolynomiallyBounded t₂) :
     PolynomiallyBounded (twoStageControlSteps c d t₁ t₂) :=
   polynomiallyBounded_seqTime ((polynomiallyBounded_gluePoly c d).add ht₁)
-    (polynomiallyBounded_preparePostSteps ht₂)
+    (polynomiallyBounded_keepPrepPostSteps ht₂)
 
 /-- Step schedule for `xorTargetToSecondPreimage`: preprocess `(n, m) ↦ n` ahead of
 `adversary.choose` (`t₁`), then run `adversary.find` (`t₂`) and XOR postprocessing. -/
@@ -238,49 +180,6 @@ theorem polynomiallyBounded_xorTargetControlSteps {c d : ℕ} {t₁ t₂ : ℕ �
     (ht₁ : PolynomiallyBounded t₁) (ht₂ : PolynomiallyBounded t₂) :
     PolynomiallyBounded (xorTargetControlSteps c d t₁ t₂) :=
   polynomiallyBounded_twoStageControlSteps (polynomiallyBounded_prepareSteps ht₁) ht₂
-
-private theorem exists_preparePost_controlTime {α γ δ ω : Type}
-    {input : α ↪ List Bool} {target : γ ↪ List Bool}
-    {encMid : δ ↪ List Bool} {encOut : ω ↪ List Bool}
-    {prep : α → γ} {post : α × δ → ω}
-    (hprep : ComputableInPolyTime prep input target)
-    (hpost : ComputableInPolyTime post (encProd input encMid) encOut) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ {tapesp statesp : ℕ} {T : ℕ → ℕ} {sub : γ → ProbComp δ},
-        ComputesInControlTimeOn target encMid tapesp statesp (fun g => T (target g).length) sub →
-        ComputesInControlTimeOn input encOut (tapesp + kGlue) (statesp + sGlue)
-          (fun a => preparePostSteps c d T (input a).length)
-          (fun a => do let y ← sub (prep a); pure (post (a, y))) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hp⟩ := exists_prepare_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, hk⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, hpure⟩ := exists_pure_controlTime hpost
-  let c := c₁ + c₂ + c₃
-  let d := d₁ + d₂ + d₃
-  refine ⟨t₃ + t₂ + t₁ + 4, s₁ + s₂ + s₃ + compOverheadStates + compOverheadStates,
-    c, d, by omega, by omega, fun {tapesp} {statesp} {T} {sub} hsub => ?_⟩
-  have hfirst : ComputesInControlTimeOn input (encProd input encMid) (t₂ + (tapesp + t₁ + 2))
-      (s₂ + (s₁ + statesp + compOverheadStates))
-      (fun x => 3 * gluePoly c d (input x).length +
-        stepEnvelope T (gluePoly c d (input x).length) + 4)
-      (fun x => (fun y => (x, y)) <$> sub (prep x)) := by
-    refine (hk (hp hsub)).mono le_rfl le_rfl fun x => ?_
-    have h₁ := gluePoly_mono (show c₁ ≤ c by omega) (show d₁ ≤ d by omega)
-      (le_refl (input x).length)
-    have h₂ := gluePoly_mono (show c₂ ≤ c by omega) (show d₂ ≤ d by omega)
-      (le_refl (input x).length)
-    have hs := stepEnvelope_mono T h₁
-    omega
-  have hsecond : ComputesInControlTimeOn (encProd input encMid) encOut t₃ s₃
-      (fun p => gluePoly c d (encProd input encMid p).length) (fun p => pure (post p)) :=
-    hpure.mono le_rfl le_rfl fun p =>
-      gluePoly_mono (show c₃ ≤ c by omega) (show d₃ ≤ d by omega) le_rfl
-  refine ((hfirst.bind_seqTime (gluePoly_mono_right c d) hsecond).mono ?_ ?_ fun _ =>
-    le_rfl).congr fun a => ?_
-  · omega
-  · omega
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map,
-    Function.comp_def]
 
 private theorem exists_twoStage_controlTime {α β γ δ ω : Type}
     {input : α ↪ List Bool} {encStage1 : β ↪ List Bool} {target : γ ↪ List Bool}
@@ -304,7 +203,9 @@ private theorem exists_twoStage_controlTime {α β γ δ ω : Type}
             pure (post ((a, b), y))) := by
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hk⟩ :=
     exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hpp⟩ := exists_preparePost_controlTime hprep hpost
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hpp⟩ :=
+    exists_keepPrepPost_controlTime
+      (ComputableInPolyTime.id' (encIn := encProd input encStage1)) hprep hpost
   let c := c₁ + c₂
   let d := d₁ + d₂
   refine ⟨k₁ + k₂ + 2, s₁ + s₂ + compOverheadStates, c, d, by omega, by omega,
@@ -315,11 +216,11 @@ private theorem exists_twoStage_controlTime {α β γ δ ω : Type}
     (hk hs1).mono le_rfl le_rfl fun a => Nat.add_le_add_right
       (gluePoly_mono (show c₁ ≤ c by omega) (show d₁ ≤ d by omega) le_rfl) _
   have hpp2 : ComputesInControlTimeOn (encProd input encStage1) encOut (tapesp + k₂)
-      (statesp + s₂) (fun z => preparePostSteps c d T₂ (encProd input encStage1 z).length)
+      (statesp + s₂) (fun z => keepPrepPostSteps c d T₂ (encProd input encStage1 z).length)
       (fun z => do let y ← stage2 (prep z); pure (post (z, y))) :=
     (hpp hs2).mono le_rfl le_rfl fun _ =>
-      preparePostSteps_le (show c₂ ≤ c by omega) (show d₂ ≤ d by omega) T₂ _
-  refine ((hkeep1.bind_seqTime (preparePostSteps_mono c d T₂) hpp2).mono ?_ ?_ fun _ =>
+      keepPrepPostSteps_le (show c₂ ≤ c by omega) (show d₂ ≤ d by omega) (fun _ => le_rfl) _
+  refine ((hkeep1.bind_seqTime (keepPrepPostSteps_mono c d T₂) hpp2).mono ?_ ?_ fun _ =>
     le_rfl).congr fun a => ?_
   · omega
   · omega
@@ -355,12 +256,12 @@ theorem oneWayOn_controlWithin_of_secondPreimage {f : List Bool → List Bool}
 
 /-- Explicit finite-control bound for `ignoreHeadBitInverter`: fixed overheads
 `(kGlue, sGlue, c, d)` lift `WithinInversionControl` to `WithinInversionControl` at
-`preparePostControlProfile kGlue sGlue c d B`. -/
+`keepPrepPostControlProfile kGlue sGlue c d B`. -/
 theorem exists_withinControlProfile_ignoreHeadBitInverter :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (adversary : Inverter),
         WithinInversionControl n B adversary →
-        WithinInversionControl n (preparePostControlProfile kGlue sGlue c d B)
+        WithinInversionControl n (keepPrepPostControlProfile kGlue sGlue c d B)
           (ignoreHeadBitInverter adversary) := by
   have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1 + 1, p.2))
       (encProd encUnary encBits) (encProd encUnary encBits) := by
@@ -368,9 +269,11 @@ theorem exists_withinControlProfile_ignoreHeadBitInverter :
   have hpost : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.2.tail)
       (encProd (encProd encUnary encBits) encBits) encBits := by
     realize_ppt
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ := exists_preparePost_controlTime hprep hpost
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.id' (encIn := encProd encUnary encBits)) hprep hpost
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hA => ?_⟩
-  exact (hpp hA).congr fun p => by
+  exact (hpp n B (fun p => adversary p.1 p.2) hA).congr fun p => by
     simp only [ignoreHeadBitInverter, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
     rfl
 
@@ -385,11 +288,11 @@ theorem oneWayOn_ignoreHeadBit_controlWithin {f : List Bool → List Bool}
       WithinInversionControl ε) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
-        WithinInversionControl fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
+        WithinInversionControl fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ := exists_withinControlProfile_ignoreHeadBitInverter
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hw =>
     (succProbability_inversionGameOn_ignoreHeadBit_succ_le f (hvalid n) adversary).trans
-      (hOWF n (preparePostControlProfile kGlue sGlue c d B) (ignoreHeadBitInverter adversary)
+      (hOWF n (keepPrepPostControlProfile kGlue sGlue c d B) (ignoreHeadBitInverter adversary)
         (hmap n B adversary hw))⟩
 
 private theorem exists_withinControlProfile_secondPreimageToCollisionFinder_at (r : ℕ) :
@@ -447,9 +350,9 @@ theorem exists_withinControlProfile_secondPreimageToCollisionFinder :
     have hg2 : ∀ k, gluePoly c₂ d₂ k ≤ gluePoly c d k := fun _ => gluePoly_mono hc2 hd2 le_rfl
     have hs1 : ∀ k, gluePoly c₂ d₂ k + gluePoly c₁ d₁ k ≤ gluePoly c d k + gluePoly c d k :=
       fun k => Nat.add_le_add (hg2 k) (hg1 k)
-    have hpp : ∀ k, preparePostSteps c₂ d₂ B.profile k ≤ preparePostSteps c d B.profile k :=
-      fun k => preparePostSteps_le hc2 hd2 B.profile k
-    refine seqTime_le hs1 hpp (preparePostSteps_mono c d B.profile) m
+    have hpp : ∀ k, keepPrepPostSteps c₂ d₂ B.profile k ≤ keepPrepPostSteps c d B.profile k :=
+      fun k => keepPrepPostSteps_le hc2 hd2 (fun _ => le_rfl) k
+    refine seqTime_le hs1 hpp (keepPrepPostSteps_mono c d B.profile) m
   refine ⟨kGlue, sGlue, c, d, by omega, by omega, fun r hr n B adversary hA => ?_⟩
   rcases (show r = 0 ∨ r = 1 ∨ r = 2 by omega) with rfl | rfl | rfl
   · refine (h0 n B adversary hA).mono (by dsimp only [twoStageControlProfile]; omega)
@@ -534,8 +437,8 @@ theorem exists_withinControlProfile_xorTargetToSecondPreimage :
   · dsimp only [xorTargetControlProfile, xorTargetControlSteps]
     exact seqTime_le (fun k => Nat.add_le_add_right
       (gluePoly_mono (le_max_right c₀ c₁) (le_max_right d₀ d₁) le_rfl) _)
-      (fun k => preparePostSteps_le (le_max_right c₀ c₁) (le_max_right d₀ d₁) B.2.profile k)
-      (preparePostSteps_mono c d B.2.profile) _
+      (fun k => keepPrepPostSteps_le (le_max_right c₀ c₁) (le_max_right d₀ d₁) (fun _ => le_rfl) k)
+      (keepPrepPostSteps_mono c d B.2.profile) _
   · simp only [xorTargetToSecondPreimage, ProbComp.eval_bind, ProbComp.eval_pure]
 
 /-- **Explicit finite-control SPR → TCR transfer (`ControlProfile`, Theorem 8.12)**:

@@ -290,8 +290,10 @@ for infinitely many `κ`.
   `IsPPTOn GIVPInput.enc IntTable.enc`, which passes `κ` in unary alongside `IntTable.enc B`,
   granting running time `poly(κ, |B|)`. This matches `poly(|B|)` when `n(κ)` grows polynomially
   in `κ` (such as `n(κ) = κ + 1`), and is a stronger assumption when `n(κ)` grows subpolynomially.
-  Solvers must succeed with BPP probability at least `2 / 3`. -/
+  Solvers must succeed with BPP probability at least `2 / 3`. The factor must be at least
+  one eventually, excluding impossible approximation targets. -/
 @[expose] def WorstCaseSIVPHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
+  (∀ᶠ κ in atTop, 1 ≤ γ κ) ∧
   ∀ A : GIVPInput → ProbComp IntTable,
     IsPPTOn GIVPInput.enc IntTable.enc A →
     ¬ (∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0),
@@ -324,7 +326,7 @@ theorem SISEll2_of_worstCaseSIVPHard {P : SISParams} {γ : ℕ → ℝ}
   intro F hF
   by_contra hadv
   obtain ⟨c, hPPT, hfreq⟩ := mr07GIVPReduction_solves_sivp_frequently hP hn hq hγ hF hadv
-  refine hSIVP (mr07GIVPReduction P c F) hPPT (hfreq.mono fun κ hκ B hB => ?_)
+  refine hSIVP.2 (mr07GIVPReduction P c F) hPPT (hfreq.mono fun κ hκ B hB => ?_)
   have h2 : (2 : ℝ) ^ (-(κ : ℤ)) ≤ 1 := by
     rw [zpow_neg, zpow_natCast]
     exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
@@ -352,18 +354,17 @@ theorem collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard {P : SISParam
       (fun _ d s => s.length == P.m d.secParam) := by
   have hSISEll2 : SISEll2 P := SISEll2_of_worstCaseSIVPHard hP hn hq hγ hSIVP
   let P₁ : SISParams := { P with β := fun _ => 1 }
-  have hSIS : SIS P₁ := fun S ⟨k, State, hfin, machine, c, d, hrun⟩ =>
+  have hSIS : SIS P₁ := fun S hS =>
     negligible_of_eventually_le
-      (hSISEll2 S ⟨k, State, hfin, machine, c, d, fun x => hrun ⟨x.secParam, x.matrix⟩⟩)
+      (hSISEll2 S (hS.congr_enc (fun x => ⟨x.secParam, x.matrix⟩) (fun _ => rfl) fun _ => rfl))
       (hβ_sqrt.mono fun κ hκ =>
         sisAdvantage_le_sisEll2Advantage (P.q κ) (by simpa [P₁] using hκ) (S κ))
   have hCR₁ := SIS.collisionResistantForOn_ajtaiWordHash (P := P₁) hP.hm (fun _ => le_rfl) hSIS
   refine CollisionResistantForOn.of_negligible fun F hF => ?_
   let F₁ : CollisionFinderFor P₁.Input := fun κ x => F κ ⟨x.secParam, x.matrix⟩
   have hF₁ : IsPPTOn (encProd encUnary P₁.encInput) (encProd encBits encBits)
-      fun p => F₁ p.1 p.2 := by
-    rcases hF with ⟨k, State, hfin, machine, c, d, hrun⟩
-    exact ⟨k, State, hfin, machine, c, d, fun p => hrun (p.1, ⟨p.2.secParam, p.2.matrix⟩)⟩
+      fun p => F₁ p.1 p.2 :=
+    hF.congr_enc (fun p => (p.1, ⟨p.2.secParam, p.2.matrix⟩)) (fun _ => rfl) fun _ => rfl
   refine negligible_of_le (hCR₁ F₁ hF₁) fun κ => le_of_eq ?_
   rw [Game.advantage_pure_false]
   congr 1
