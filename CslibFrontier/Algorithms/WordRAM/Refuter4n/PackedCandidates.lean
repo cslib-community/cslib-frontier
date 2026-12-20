@@ -287,7 +287,7 @@ private theorem testBit_zero_foldl_xor (x K : ℕ) :
       ∑ j ∈ range K, x.testBit j := by
   induction K with
   | zero =>
-    simp
+    rw [List.range_zero, List.foldl_nil, Nat.zero_testBit, Finset.sum_range_zero]
     rfl
   | succ K ih =>
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, Nat.testBit_xor, ih,
