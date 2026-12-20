@@ -14,13 +14,11 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.Space.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.SpaceDiagonalBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigOLe
@@ -166,7 +164,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   obtain ⟨tAB, cAB, hAB⟩ : ComputableInLogSpace
       (fun x => delimit (eDesc (decodeDesc (tinyCut x))) ++ delimit (encList encUnary (x.map eBit)))
       encBits encBits := by fun_prop
-  obtain ⟨dAB, hAB⟩ := hAB.exists_computableTidilyInTimeAndSpace
+  obtain ⟨dAB, -, kAB, SAB, _, tmAB, htmAB⟩ := Internal.NormalForm.exactBounds hAB
   -- the clock and the budget, within space `O(G n)`
   obtain ⟨TG, hGb⟩ := hG.computableInO
   have hGu := ComputableInOWithOutput.natToUnary.comp hGb
@@ -177,21 +175,41 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
     (T' := fun x => TG x + (G x.length + 1) ^ 2 + (TG x + (G x.length + 1) ^ 2)) 4
     (fun x => by have := Nat.le_self_pow two_ne_zero (G x.length + 1); omega)
     (fun x => by omega)
-  obtain ⟨cC, hCt, -⟩ := Internal.NormalForm.inO hC
+  obtain ⟨cC, ⟨kC, SC, _, tmC, htmC⟩, -⟩ := Internal.NormalForm.inO hC
   -- the input of the budgeted universal machine, recomputed and never charged
-  obtain ⟨kF, hF⟩ := ComputableTidilyInTimeAndSpace.append hAB hCt
-    (encOut := eInS) (g := universalInput G) fun x => by
-    simp only [universalInput, eInS, encProd_apply, encBits_apply, List.append_assoc]; rfl
+  have hF : ComputableInTimeAndSpace (universalInput G) encBits eInS
+      (fun x => dAB * (tAB x + 1) + cC * (TG x + (G x.length + 1) ^ 2 +
+        (TG x + (G x.length + 1) ^ 2) + 1))
+      (fun x => dAB * (cAB * (Nat.log2 x.length + 1) + 1) + cC * (G x.length + 1) +
+        2 * max kAB kC) := by
+    refine ⟨max kAB kC, SAB ⊕ SC, inferInstance, appendTM tmAB tmC, fun x => ?_⟩
+    have he : eInS (universalInput G x) =
+        encBits (delimit (eDesc (decodeDesc (tinyCut x))) ++
+          delimit (encList encUnary (x.map eBit))) ++
+        encProd encNat encUnary (2 ^ G x.length, G x.length) := by
+      simp only [universalInput, eInS, encProd_apply, encBits_apply, List.append_assoc]
+    rw [he]
+    exact ((htmAB x).append (htmC x)).computesInTimeAndSpace
   -- the budgeted universal run and the verdict
   obtain ⟨cV, hV, -⟩ := computableInO_verdict.comp computableInO_budgetedUniversal
-  obtain ⟨cU, hU⟩ := hF.computableInTimeAndSpace.comp_space hV
-  obtain ⟨dU, hU⟩ := hU.exists_computableTidilyInTimeAndSpace
+  obtain ⟨cU, hU⟩ := hF.comp_space hV
+  obtain ⟨dU, -, kU, SU, _, tmU, htmU⟩ := Internal.NormalForm.exactBounds hU
   -- the test and the case distinction
   obtain ⟨tc, cc, hc⟩ := computableInLogSpace_tinyDesc
-  obtain ⟨dc, hc⟩ := hc.exists_computableTidilyInTimeAndSpace
+  obtain ⟨dc, -, kc, Sc, _, tmc, htmc⟩ := Internal.NormalForm.exactBounds hc
   obtain ⟨tg, cg, hg⟩ := ComputableInLogSpace.const (encIn := encBits) (encMid := encBool) false
-  obtain ⟨dg, hg⟩ := hg.exists_computableTidilyInTimeAndSpace
-  obtain ⟨k, h⟩ := hc.ite (hU.restrict _) (hg.restrict _)
+  obtain ⟨dg, -, kg, Sg, _, tmg, htmg⟩ := Internal.NormalForm.exactBounds hg
+  have hcond {t₁ s₁ t₂ s₂ : List Bool → ℕ} {f₁ f₂ : List Bool → Bool}
+      {k₁ k₂ : ℕ} {Q₁ Q₂ : Type} [Finite Q₁] [Finite Q₂]
+      {m₁ : MultiTapeTM k₁ Bool Q₁} {m₂ : MultiTapeTM k₂ Bool Q₂}
+      (h₁ : ∀ x, m₁.ComputesTidilyInTimeAndSpace (encBits x) (encBool (f₁ x)) (t₁ x) (s₁ x))
+      (h₂ : ∀ x, m₂.ComputesTidilyInTimeAndSpace (encBits x) (encBool (f₂ x)) (t₂ x) (s₂ x)) :=
+    Internal.conditional htmc (fun x => h₁ x.val) (fun x => h₂ x.val)
+  obtain ⟨k, K, Q, _, tm, htm⟩ := hcond htmU htmg
+  have h : ComputableInTimeAndSpace
+      (fun x => if tinyDesc x then ((Diagonal.verdict ∘ budgetedUniversal) ∘
+        universalInput G) x else false) encBits encBool _ _ :=
+    ⟨K, Q, inferInstance, tm, fun x => (htm x).computesInTimeAndSpace⟩
   have e : (fun x => if tinyDesc x then ((Diagonal.verdict ∘ budgetedUniversal) ∘
       universalInput G) x else false) = spaceDiagonal G := funext fun x => by
     by_cases hx : tinyDesc x <;> simp [spaceDiagonal, universalInput, hx, tinyCut_of_tinyDesc]
@@ -235,7 +253,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
     nlinarith [hcD x, length_encNat_le_self (2 * (eDesc (decodeDesc (tinyCut x))).length +
       3 * G x.length + 12), length_encNat_le_log2_add_two (j := x.length + 1) le_rfl,
       Nat.zero_le (cD * G x.length)]
-  obtain ⟨K, hK⟩ := exists_space_of_bigOLe h.computableInTimeAndSpace
+  obtain ⟨K, hK⟩ := exists_space_of_bigOLe h
     (V := fun x : List Bool => G x.length + Nat.log2 x.length) (by
       simp only [encBits_apply]
       bigO)

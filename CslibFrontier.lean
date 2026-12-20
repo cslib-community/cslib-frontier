@@ -3700,7 +3700,6 @@ public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Boundary
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Optimality
 public import CslibFrontier.Probability.PMF.MedianOfMeans
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PagedSlabPool.Ops
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Substitution
 public import CslibFrontier.Foundations.Algebra.HurwitzRadonCompositionAndPfisterForms
@@ -5602,7 +5601,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Tr
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 public import CslibFrontier.Computability.Complexity.Problems.XorChoice
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.OutputLatch
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalExpansion
 public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
@@ -11768,7 +11766,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalI
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.Conjectures
 public import CslibFrontier.Foundations.Data.List.Splits
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis.Model
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Model
