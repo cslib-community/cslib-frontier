@@ -147,18 +147,13 @@ private lemma runFrom_readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : 
 /-! ### Writing the new blocks -/
 
 omit [NeZero w] in
-/-- The block of `T` from `base` with all its cells rewritten, read on the original tape: none
-of them is past the end of the block. -/
+/-- Rewriting the cells of a block from `w` on rewrites an empty suffix, which leaves the tape
+unchanged. -/
 private lemma blockTape_width (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ)) :
     blockTape b T base wr w = T := by
   cases wr with
   | none => rfl
-  | some a =>
-    funext z
-    simp only [blockTape_some]
-    split_ifs with h
-    · omega
-    · rfl
+  | some a => simp only [blockTape, Nat.sub_self, CopyBlock.writeBlock_zero]
 
 /-- The work tape after a write instruction at a position. -/
 private def applyWrite {S : Type*} (T : ℤ → Option S) (pos : ℤ) : Option (Option S) → ℤ → Option S

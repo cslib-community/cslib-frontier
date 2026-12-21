@@ -148,8 +148,9 @@ theorem alphabetReduce_workTapes_ne (hb : b.TwoValued) (x : List Bool) (t : ℕ)
 
 /-- **Alphabet reduction, runs.** If `tm` has halted after `t` steps on `x.map ι`, the simulator
 has halted after `3 * w * t` steps on `x`, with the output of `tm` mapped back by `ι`: an output
-symbol of `tm` outside the image of `ι` is dropped. The simulator halts at the first step of the
-round of the halting step of `tm`, and then stays halted. -/
+symbol of `tm` outside the image of `ι` is dropped. In the round of the halting step of `tm`, the
+simulator halts at the decision step, the `w`-th step of the round after `w - 1` read steps, and
+then stays halted. -/
 theorem alphabetReduce_runFrom {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg (x.map ι)) t).Halted) :
     ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).Halted ∧
       ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).output =
