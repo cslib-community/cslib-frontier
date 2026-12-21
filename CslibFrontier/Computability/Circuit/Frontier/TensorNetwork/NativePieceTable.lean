@@ -10,8 +10,7 @@ module
 import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBundlePieces
 import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.RecordScan
 
 /-!
 # Writing the motif descriptors of a complete shrinking level
@@ -77,39 +76,37 @@ theorem exec {w count table wb q dst arcs : ℕ} (x : Data 23)
   let ticks := 8 * q + 25 * (3 * q) + 10
   let inv (k : ℕ) (a : Data 23) := Layout count wb q a ∧
     a.regs listPtr = table + k * L ∧ a.regs dstPtr = dst + k * D ∧
-    (∀ (v : Fin count), v.val < k → ∀ (i : Fin (3 * q)) (c : Fin 4),
-      a.mem (dst + v.val * D + 4 * i.val + c.val) =
-        NativePieces.row x.mem (table + v.val * L) wb q i c) ∧
-    ∀ z, z < dst ∨ dst + k * D ≤ z → a.mem z = x.mem z
+    a.regs index = k
+  let cells (v : Fin count) := NativePieces.row x.mem (table + v.val * L) wb q
   have lf := stride.of_le (show 4 * q ≤ _ by omega)
   have di : Fits w (3 * (4 * q)) := by simpa only [Nat.mul_left_comm] using stride
-  have first : ∃ a, ExecWithin w init x a 6 ∧ inv 0 a ∧ a.regs index = 0 := by
+  have first : ∃ a, ExecWithin w init x a 6 ∧ inv 0 a ∧ a.mem = x.mem := by
     wram_exec [init, nr, four, four.of_le (by decide : 1 ≤ 4), four.of_le (by decide : 3 ≤ 4),
       lf, di]
     refine ⟨⟨⟨size, ws, nr, rfl, Nat.mul_left_comm 3 4 q, rfl⟩,
-      ?_, ?_, fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => rfl⟩, rfl⟩
+      ?_, ?_, rfl⟩, rfl⟩
     · change x.regs 18 = table + 0 * L
       simpa using ls
     · change x.regs 19 = dst + 0 * D
       simpa using out
-  obtain ⟨a, beginRun, ready, zero⟩ := first
-  have advance (z : Data 23) (hz : inv (z.regs index) z) (more : z.regs index < count) :
-      ∃ y, ExecWithin w body z y (2 + ticks + 3) ∧ inv (z.regs index + 1) y ∧
-        y.regs index = z.regs index + 1 := by
-    obtain ⟨cfg, pl, pd, prev, frame⟩ := hz
-    let v : Fin count := ⟨z.regs index, more⟩
+  obtain ⟨a, beginRun, ready, mem⟩ := first
+  have test (k : ℕ) (z : Data 23) (hz : inv k z) :
+      (Cond.lt index limit).Holds z ↔ k < count := by
+    change z.regs index < z.regs limit ↔ _
+    rw [hz.2.2.2, hz.1.len]
+  have scan := ExecWithin.loop_writeBlocks (ticks := 2 + ticks + 3) (w := w)
+    body index limit a dst cells inv ready test
+  rw [mem] at scan
+  obtain ⟨y, run, _, saved, frame⟩ := scan (by
+    intro v z hz frame
+    obtain ⟨cfg, pl, pd, atIndex⟩ := hz
     let src := table + v.val * L
     let dst' := dst + v.val * D
-    have inputEnd : src + L ≤ table + count * L := by
-      have h := Nat.mul_le_mul_right L v.isLt
-      dsimp only [src]
-      rw [Nat.succ_mul] at h
-      omega
-    have outputEnd : dst' + D ≤ dst + count * D := by
-      have h := Nat.mul_le_mul_right D v.isLt
-      dsimp only [dst']
-      rw [Nat.succ_mul] at h
-      omega
+    have upper (base step : ℕ) : base + v.val * step + step ≤ base + count * step := by
+      rw [Nat.add_assoc, ← Nat.succ_mul]
+      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ v.isLt) _
+    have inputEnd : src + L ≤ table + count * L := upper table L
+    have outputEnd : dst' + D ≤ dst + count * D := upper dst D
     have away : dst ≤ dst' := Nat.le_add_right ..
     have read (k : ℕ) (hk : k < L) : z.mem (src + k) = x.mem (src + k) :=
       frame _ (.inl ((Nat.add_lt_add_left hk src).trans_le (inputEnd.trans oldList)))
@@ -119,8 +116,7 @@ theorem exec {w count table wb q dst arcs : ℕ} (x : Data 23)
     have mass : heavyWidth z.mem wb src q = heavyWidth x.mem wb src q :=
       Finset.sum_congr rfl fun k _ => widths _ (by unfold L; omega)
     let b := (z.set 0 (z.regs listPtr)).set 15 (z.regs dstPtr)
-    have prep : ExecWithin w prepare z b 2 := by
-      wram_exec [prepare, b]
+    have prep : ExecWithin w prepare z b 2 := by wram_exec [prepare, b]
     have call := NativePieces.exec (b.comap bank) (ls := pl) (ws := cfg.width) (nr := cfg.heavy)
       (out := pd) (arcs := arcs) (fun k hk => (read k hk).trans_lt (ord v k hk))
       (inputEnd.trans (oldList.trans away)) (oldWidths.trans away) (space.of_le outputEnd)
@@ -132,60 +128,35 @@ theorem exec {w count table wb q dst arcs : ℕ} (x : Data 23)
         have := congrArg Fin.val eq
         change h.val = k.val at this
         omega)
-    have lo (k : Fin 23) (hi : k = 1 ∨ k = 2 := by decide) : s.regs k = b.regs k := by
-      rcases hi with rfl | rfl
-      · exact run.regs_eq (Code.preserves_rename (Fin.castAdd_injective 16 7)
-          (NativePieces.preserves 1 (by decide)))
-      · exact run.regs_eq (Code.preserves_rename (Fin.castAdd_injective 16 7)
-          (NativePieces.preserves 2 (by decide)))
-    have after : ∃ y, ExecWithin w bump s y 3 ∧ inv (v.val + 1) y ∧
-        y.regs index = v.val + 1 := by
-      have p : s.regs listPtr = src := (high listPtr).trans pl
-      have d : s.regs dstPtr = dst' := (high dstPtr).trans pd
-      have dl := (high listStep).trans cfg.inputStride
-      have dd := (high dstStep).trans cfg.outputStride
-      have unit := (high one).trans cfg.unit
-      have idx : s.regs index = z.regs index := high index
-      have srcFit := space.of_le ((inputEnd.trans oldList).trans (Nat.le_add_right ..))
-      have dstFit := space.of_le outputEnd
-      have next := num.of_le v.isLt
+    have lo (k : Fin 16) (hi : k.val < 3 := by decide) :=
+      run.regs_eq (Code.preserves_rename (Fin.castAdd_injective 16 7)
+        (NativePieces.preserves k hi))
+    have p : s.regs listPtr = src := (high listPtr).trans pl
+    have d : s.regs dstPtr = dst' := (high dstPtr).trans pd
+    have dl := (high listStep).trans cfg.inputStride
+    have dd := (high dstStep).trans cfg.outputStride
+    have unit := (high one).trans cfg.unit
+    have idx : s.regs index = v.val := (high index).trans atIndex
+    have srcFit := space.of_le ((inputEnd.trans oldList).trans (Nat.le_add_right ..))
+    have dstFit := space.of_le outputEnd
+    have next := num.of_le v.isLt
+    have after : ∃ y, ExecWithin w bump s y 3 ∧ inv (v.val + 1) y ∧ y.mem = s.mem := by
       wram_exec [bump, p, d, dl, dd, idx, unit, srcFit, dstFit, next]
       refine ⟨⟨⟨(high limit).trans cfg.len, (lo 1).trans cfg.width, (lo 2).trans cfg.heavy,
-        dl, dd, unit⟩, ?_, ?_, ?_, ?_⟩, rfl⟩
+        dl, dd, unit⟩, ?_, ?_, rfl⟩, rfl⟩
       · change src + L = table + (v.val + 1) * L
         simp [src, Nat.succ_mul, Nat.add_assoc]
       · change dst' + D = dst + (v.val + 1) * D
         simp [dst', Nat.succ_mul, Nat.add_assoc]
-      · intro u hu i c
-        by_cases he : u = v
-        · subst u
-          apply (rows i c).trans
-          change NativePieces.row z.mem src wb q i c = NativePieces.row x.mem src wb q i c
-          unfold NativePieces.row
-          have h : q + i.val < L := by unfold L; omega
-          rw [mass, read _ h, widths _ h]
-        · have hlt := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hu) (mt Fin.ext he)
-          have room := Nat.mul_le_mul_right D hlt
-          rw [Nat.succ_mul] at room
-          have hi := i.isLt
-          have hc := c.isLt
-          apply (outside _ (.inl ?_)).trans (prev u hlt i c)
-          change dst + u.val * D + 4*i.val + c.val < dst + v.val * D
-          have h : 4 * i.val + c.val < D := by dsimp [D]; omega
-          omega
-      · intro k hk
-        change k < dst ∨ dst + (v.val + 1) * D ≤ k at hk
-        rw [Nat.succ_mul, ← Nat.add_assoc] at hk
-        exact (outside k (by change k < dst' ∨ dst' + D ≤ k; omega)).trans (frame k (by
-          change k < dst ∨ dst' ≤ k
-          omega))
-    obtain ⟨y, tail, hy, inc⟩ := after
-    exact ⟨y, (prep.seq (run.seq tail)).mono (by omega), hy, inc⟩
-  obtain ⟨y, run, ⟨_, _, _, saved, frame⟩, _⟩ := ExecWithin.loop_count
-    (index := index) (limit := limit) (N := count) (x := a) inv
-    (fun _ h => h.1.len) advance (by simp [zero]) (by rwa [zero])
-  refine ⟨y, (beginRun.seq run).mono ?_, fun v => saved v v.isLt, frame⟩
-  rw [zero, Nat.sub_zero]
+    obtain ⟨y, tail, hy, same⟩ := after
+    refine ⟨y, (prep.seq (run.seq tail)).mono (by omega), hy, ?_⟩
+    rw [same]
+    refine ⟨fun i c => (rows i c).trans ?_, outside⟩
+    change NativePieces.row z.mem src wb q i c = NativePieces.row x.mem src wb q i c
+    unfold NativePieces.row
+    have h : q + i.val < L := by unfold L; omega
+    rw [mass, read _ h, widths _ h])
+  refine ⟨y, (beginRun.seq run).mono ?_, saved, frame⟩
   dsimp only [ticks]
   exact le_of_eq (by ring)
 
