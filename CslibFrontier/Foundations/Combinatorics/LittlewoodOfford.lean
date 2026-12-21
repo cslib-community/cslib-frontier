@@ -215,7 +215,7 @@ with `σ j₀ = t₀` times `Fintype.card τ` equals `Fintype.card (κ → τ)`.
 theorem card_filter_eval_eq {κ τ : Type*} [Fintype κ] [DecidableEq κ] [Fintype τ] [DecidableEq τ]
     (j₀ : κ) (t₀ : τ) :
     #{σ : κ → τ | σ j₀ = t₀} * Fintype.card τ = Fintype.card (κ → τ) := by
-  have h := Fintype.card_filter_forall_mem_eq ({j₀} : Finset κ) (fun _ => t₀)
+  have h := Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq ({j₀} : Finset κ) (fun _ => t₀)
   simp only [mem_singleton, forall_eq, card_compl, card_singleton] at h
   rw [h, Fintype.card_fun, ← pow_succ,
     Nat.sub_add_cancel (by simpa only [card_singleton] using card_le_univ ({j₀} : Finset κ))]
@@ -226,7 +226,7 @@ functions `σ : κ → τ` with `σ j₁ = t₁ ∧ σ j₂ = t₂` times `(Fint
 theorem card_filter_eval_eq_and_eval_eq {κ τ : Type*} [Fintype κ] [DecidableEq κ]
     [Fintype τ] [DecidableEq τ] {j₁ j₂ : κ} (hne : j₁ ≠ j₂) (t₁ t₂ : τ) :
     #{σ : κ → τ | σ j₁ = t₁ ∧ σ j₂ = t₂} * (Fintype.card τ) ^ 2 = Fintype.card (κ → τ) := by
-  have h := Fintype.card_filter_forall_mem_eq ({j₁, j₂} : Finset κ)
+  have h := Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq ({j₁, j₂} : Finset κ)
     (fun j => if j = j₁ then t₁ else t₂)
   simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, card_compl, card_pair hne,
     hne.symm, ↓reduceIte] at h
