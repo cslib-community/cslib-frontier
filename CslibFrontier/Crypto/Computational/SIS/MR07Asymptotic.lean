@@ -681,14 +681,14 @@ theorem sisEll2_of_no_ppt_incGDDSolver {P : SISParams} (hP : MR07ParamPolyTime P
     (div_le_div_of_nonneg_left (by norm_num) (by norm_num : (0 : ℝ) < 400)
       (by linarith [le_max_left (1 : ℝ) (Real.sqrt (P.m κ))])).trans (by norm_num)
   let inp := mr07IncGDDInput P c ⟨κ, RowTable.ofMatrix B, RowTable.ofMatrix S, t, rSq⟩
+  have hclose := closeTo_eval_singleIncGDDCall_idealIncGDDStep P F inp hnκ hmκ hβκ hrSq
+    (by dsimp only [inp, mr07IncGDDInput, mr07ErrBits]; omega) (mr07_hprec_ok κ c hnκ hmκ hβκ)
+    B S hB hS hSB rfl rfl hε₀_pos.le hε₀_half hdual
   have hsucc := incGDD_succProb_of_closeTo_idealIncGDDStep hnκ hmκ B S hB hS hSB
     (by exact_mod_cast hβκ) hg hr_pos hε₀_pos.le hε₀_le
     (mr07SingleCallErr_nonneg _ _ _ _ _ _ hε₀_pos.le hε₀_half) hqκ hdual
     (ratListToEuclidean (P.n κ) t) (F κ)
-    ((ProbComp.eval (singleIncGDDCall P F inp)).map (listToEuclidean (P.n κ)))
-    (closeTo_eval_singleIncGDDCall_idealIncGDDStep P F inp hnκ hmκ hβκ hrSq
-      (by dsimp only [inp, mr07IncGDDInput, mr07ErrBits]; omega) (mr07_hprec_ok κ c hnκ hmκ hβκ)
-      B S hB hS hSB rfl rfl hε₀_pos.le hε₀_half hdual)
+    ((ProbComp.eval (singleIncGDDCall P F inp)).map (listToEuclidean (P.n κ))) hclose
   rw [Nat.floor_natCast, PMF.toOuterMeasure_map_apply] at hsucc
   have hpow_le :
       12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) * ((κ + 1 : ℝ) ^ c) ≤ (κ + 1 : ℝ) ^ (d₀ + C) := by
