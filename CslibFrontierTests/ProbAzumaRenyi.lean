@@ -674,6 +674,12 @@ example (n k : ℕ) :
         let r₂ ← ProbComp.eval (randomizedResponse b)
         return (r₁, r₂))
       (Real.log 3 ^ 2 / 2 + Real.log 3 ^ 2 / 2) ∧
+    ZeroConcentratedDP (fun _ _ => True)
+      (fun b => do
+        let r₁ ← ProbComp.eval (randomizedResponse b)
+        let r₂ ← ProbComp.eval (randomizedResponse (if r₁ then b else !b))
+        return (r₁, r₂))
+      (Real.log 3 ^ 2 / 2 + Real.log 3 ^ 2 / 2) ∧
     ZeroConcentratedDP HammingAdjacent
       (fun x : Fin n → Bool => Probability.PMF.pi fun i => ProbComp.eval (randomizedResponse (x i)))
       (Real.log 3 ^ 2 / 2) ∧
@@ -696,7 +702,8 @@ example (n k : ℕ) :
       (Real.log 3 ^ 2 / 2 + 1) :=
     ((hz.bind fun r => _root_.PMF.pure (!r)).mono (by linarith)).mono_adj fun _ _ _ => trivial
   have hprod := hz.prod hz
-  have _hpair := hz.bind_pair hnn fun _ => hz
+  have hpair := hz.bind_pair hnn fun r₁ =>
+    hz.comp (fun b => if r₁ then b else !b) fun _ _ _ => trivial
   have hpi := ZeroConcentratedDP.pi hnn fun (_ : Fin n) => hz
   have hcomp : ZeroConcentratedDP (fun _ _ => True)
       (Privacy.adaptiveComposition
@@ -709,7 +716,7 @@ example (n k : ℕ) :
       (fun x : Fin 3 → Bool => (ProbComp.eval (randomizedResponse (x 0))).map Bool.not)
       (Real.log 3 ^ 2 / 2) :=
     (hz.map Bool.not).comp (fun x : Fin 3 → Bool => x 0) fun _ _ _ => trivial
-  exact ⟨hz, hbind, hprod, hpi, hcomp, hmap⟩
+  exact ⟨hz, hbind, hprod, hpair, hpi, hcomp, hmap⟩
 
 /- Sharp `zcdpDelta` bounds (`zcdpDelta (1 / 2) 1 ≤ 1 / 4 < 1`, monotonicity/antitonicity,
 eq. (15) `exp (-1)` bound, and eq. (16) `exp (-1 / 8)` & `ε = ρ` bounds), loose Bun–Steinke
@@ -721,8 +728,10 @@ example {M : Bool → PMF Bool} (h12 : ZeroConcentratedDP (fun _ _ => True) M (1
     zcdpDelta (1 / 4) 2 ≤ zcdpDelta (1 / 2) 1 ∧
     zcdpDelta (1 / 2) 1 ≤ ENNReal.ofReal (Real.exp (-1 / 8)) ∧
     zcdpDelta (1 / 2) (1 / 2) ≤ 1 ∧
+    (0 : ℝ≥0∞) ≤ zcdpDelta (1 / 2) 1 ∧
     DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) ∧
-    zcdpBudgetOfApproxDP 3 (Real.exp (-1)) = 1 := by
+    zcdpBudgetOfApproxDP 3 (Real.exp (-1)) = 1 ∧
+    DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) := by
   have hsharp : DifferentiallyPrivate (fun _ _ => True) M 1 (1 / 4) := by
     refine (h12.differentiallyPrivate_sharp 1).mono le_rfl ?_
     refine (zcdpDelta_le one_lt_two (1 / 2) 1).trans_eq ?_
@@ -742,10 +751,10 @@ example {M : Bool → PMF Bool} (h12 : ZeroConcentratedDP (fun _ _ => True) M (1
       zcdpDelta_le_exp_sq (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (1 / 2 : ℝ) ≤ 1)
   have hsq_eq : zcdpDelta (1 / 2) (1 / 2) ≤ 1 := by
     simpa using zcdpDelta_le_exp_sq (by norm_num : (0 : ℝ) < 1 / 2) le_rfl
-  have hexp_le1 : Real.exp (-1) ≤ 1 := Real.exp_le_one_iff.mpr (by norm_num)
+  have hlow : (0 : ℝ≥0∞) ≤ zcdpDelta (1 / 2) 1 := le_zcdpDelta_iff.mpr fun _ _ => zero_le
   have hdp_loose :
       DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) := by
-    have h := h1.differentiallyPrivate (Real.exp_pos _) hexp_le1
+    have h := h1.differentiallyPrivate (Real.exp_pos (-1))
     have hlog : Real.log (1 / Real.exp (-1)) = 1 := by
       rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp]
     rw [hlog, mul_one, Real.sqrt_one] at h
@@ -757,9 +766,9 @@ example {M : Bool → PMF Bool} (h12 : ZeroConcentratedDP (fun _ _ => True) M (1
       rw [show (3 + 1 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     rw [h4, Real.sqrt_one]
     norm_num
-  have _hdp_cal : DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) :=
+  have hdp_cal : DifferentiallyPrivate (fun _ _ => True) M 3 (ENNReal.ofReal (Real.exp (-1))) :=
     ZeroConcentratedDP.differentiallyPrivate_of_zcdpBudgetOfApproxDP
-      (by norm_num) (Real.exp_pos _) hexp_le1 (hcal.symm ▸ h1)
-  exact ⟨hsharp, hexp1, hmono, hsq, hsq_eq, hdp_loose, hcal⟩
+      (by norm_num) (Real.exp_pos _) (hcal.symm ▸ h1)
+  exact ⟨hsharp, hexp1, hmono, hsq, hsq_eq, hlow, hdp_loose, hcal, hdp_cal⟩
 
 end CslibFrontierTests.ProbAzumaRenyi

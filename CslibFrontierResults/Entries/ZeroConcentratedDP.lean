@@ -83,7 +83,8 @@ register_result "bun-steinke-cks20-zcdp" where
     max-divergence endpoint in ZeroConcentratedDP). Adaptive composition and post-processing cover \
     exact PMF bind/map/adaptiveComposition; pure-DP to (ε² / 2)-zCDP requires symmetric Adj and \
     derives 0 ≤ ε on adjacent pairs; loose Bun–Steinke conversion (differentiallyPrivate) and \
-    inverse calibration (differentiallyPrivate_of_zcdpBudgetOfApproxDP) cover 0 < δ ≤ 1 \
-    (excluding δ > 1 where Real.log (1 / δ) < 0 would truncate Real.sqrt to 0); sharp \
-    CKS20 Corollary 13 uses ℝ≥0∞ infimum zcdpDelta over 1 < α for arbitrary ε : ℝ, with \
+    inverse calibration (differentiallyPrivate_of_zcdpBudgetOfApproxDP) cover all 0 < δ (matching \
+    Bun–Steinke, with 1 ≤ δ holding trivially since 1 ≤ ofReal δ; zcdpBudgetOfApproxDP_pos and \
+    zcdpBudgetOfApproxDP_add_two_sqrt require 0 < δ ≤ 1); sharp CKS20 Corollary 13 uses ℝ≥0∞ \
+    infimum zcdpDelta over 1 < α for arbitrary ε : ℝ (sufficient, not claimed optimal), with \
     zcdpDelta_le_exp_sq matching eq. (16) on 0 < ρ ≤ ε."

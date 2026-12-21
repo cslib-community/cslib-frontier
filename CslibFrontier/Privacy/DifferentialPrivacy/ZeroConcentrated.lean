@@ -33,7 +33,7 @@ coordinatewise parallel composition for local randomizers under Hamming adjacenc
 (`ZeroConcentratedDP.pi`). Pure `(ε, 0)`-DP for a symmetric adjacency relation implies
 `(ε ^ 2 / 2)`-zCDP (`DifferentiallyPrivate.zeroConcentratedDP_of_pure`,
 [BunSteinke2016, Proposition 1.4 and Proposition 3.3]). Conversely, `ρ`-zCDP implies approximate
-`(ρ + 2 * √(ρ * log (1 / δ)), δ)`-DP for all `0 < δ ≤ 1`
+`(ρ + 2 * √(ρ * log (1 / δ)), δ)`-DP for all `0 < δ`
 (`ZeroConcentratedDP.differentiallyPrivate`, [BunSteinke2016, Proposition 1.3 and Lemma 3.5]),
 calibrated inversely by `zcdpBudgetOfApproxDP`
 (`ZeroConcentratedDP.differentiallyPrivate_of_zcdpBudgetOfApproxDP`), as well as the sharper
@@ -45,8 +45,9 @@ Canonne–Kamath–Steinke conversion (`zcdpDelta`,
 
 * `Cslib.Privacy.ZeroConcentratedDP`: `ρ`-zero-concentrated differential privacy (`0 ≤ ρ`)
   relative to `Adj` [BunSteinke2016, Definition 1.1; CanonneKamathSteinke2020, Definition 3].
-* `Cslib.Privacy.zcdpDelta`: sharp optimal additive slack `δ` for `ρ`-zCDP at target `ε`
-  [CanonneKamathSteinke2020, Corollary 13, eq. (15)].
+* `Cslib.Privacy.zcdpDelta`: sufficient additive slack `δ` of
+  [CanonneKamathSteinke2020, Corollary 13, eq. (15)] for `ρ`-zCDP at target `ε` (infimum over
+  `1 < α` of the Proposition 12 bounds; not claimed optimal).
 * `Cslib.Privacy.zcdpBudgetOfApproxDP`: inverse zCDP budget `ρ` calibrated to target `(ε, δ)`
   [BunSteinke2016, Lemma 3.5].
 
@@ -65,10 +66,10 @@ Canonne–Kamath–Steinke conversion (`zcdpDelta`,
 * `Cslib.Privacy.DifferentiallyPrivate.zeroConcentratedDP_of_pure`: pure `(ε, 0)`-DP implies
   `(ε ^ 2 / 2)`-zCDP [BunSteinke2016, Proposition 1.4 and Proposition 3.3].
 * `Cslib.Privacy.ZeroConcentratedDP.differentiallyPrivate`: conversion from `ρ`-zCDP to
-  `(ρ + 2 * √(ρ * log (1 / δ)), ofReal δ)`-DP for `0 < δ ≤ 1`
+  `(ρ + 2 * √(ρ * log (1 / δ)), ofReal δ)`-DP for `0 < δ`
   [BunSteinke2016, Proposition 1.3 and Lemma 3.5].
 * `Cslib.Privacy.ZeroConcentratedDP.differentiallyPrivate_of_zcdpBudgetOfApproxDP`: inverse
-  calibration from target `(ε, δ)` (`0 ≤ ε`, `0 < δ ≤ 1`) to `zcdpBudgetOfApproxDP ε δ`
+  calibration from target `(ε, δ)` (`0 ≤ ε`, `0 < δ`) to `zcdpBudgetOfApproxDP ε δ`
   [BunSteinke2016, Lemma 3.5].
 * `Cslib.Privacy.ZeroConcentratedDP.differentiallyPrivate_sharp`,
   `Cslib.Privacy.zcdpDelta_mono_left`, `Cslib.Privacy.zcdpDelta_anti_right`,
@@ -102,8 +103,9 @@ structure ZeroConcentratedDP {D : Type u} {R : Type v}
   bound : ∀ ⦃x y⦄, Adj x y → ∀ ⦃α : ℝ⦄, 1 < α →
     Probability.PMF.renyiDiv α (M x) (M y) ≤ ENNReal.ofReal (ρ * α)
 
-/-- Optimal sharp additive slack `δ` for `ρ`-zCDP at target `ε`
-[CanonneKamathSteinke2020, Corollary 13, eq. (15)]:
+/-- The additive slack `δ` of [CanonneKamathSteinke2020, Corollary 13, eq. (15)] for `ρ`-zCDP at
+target `ε`: the infimum over `1 < α` of the Proposition 12 bounds. It is sufficient, not claimed
+optimal:
 `⨅ (α : ℝ) (_ : 1 < α), ofReal (exp ((α - 1) * (α * ρ - ε)) / (α - 1) * (1 - 1 / α) ^ α)`. -/
 noncomputable def zcdpDelta (ρ ε : ℝ) : ℝ≥0∞ :=
   ⨅ (α : ℝ) (_ : 1 < α),
@@ -114,6 +116,14 @@ theorem zcdpDelta_le {α : ℝ} (hα : 1 < α) (ρ ε : ℝ) :
     zcdpDelta ρ ε ≤
       ENNReal.ofReal (Real.exp ((α - 1) * (α * ρ - ε)) / (α - 1) * (1 - 1 / α) ^ α) :=
   iInf₂_le α hα
+
+/-- Lower-bound characterization of `zcdpDelta ρ ε` as the infimum over all orders `1 < α`. -/
+theorem le_zcdpDelta_iff {d : ℝ≥0∞} {ρ ε : ℝ} :
+    d ≤ zcdpDelta ρ ε ↔
+      ∀ ⦃α : ℝ⦄, 1 < α →
+        d ≤ ENNReal.ofReal
+          (Real.exp ((α - 1) * (α * ρ - ε)) / (α - 1) * (1 - 1 / α) ^ α) := by
+  simp only [zcdpDelta, le_iInf_iff]
 
 /-- `zcdpDelta ρ ε` is monotone in the zCDP parameter `ρ`. -/
 theorem zcdpDelta_mono_left {ρ₁ ρ₂ : ℝ} (hρ : ρ₁ ≤ ρ₂) (ε : ℝ) :
@@ -222,7 +232,8 @@ theorem zcdpDelta_le_exp_sq {ρ ε : ℝ} (hρ : 0 < ρ) (hρε : ρ ≤ ε) :
   exact mul_le_of_le_one_right (Real.exp_pos _).le hfac
 
 /-- The zCDP budget `ρ = (√(ε + log (1 / δ)) - √(log (1 / δ))) ^ 2` sufficient to guarantee
-`(ε, δ)`-differential privacy for `0 ≤ ε` and `0 < δ ≤ 1` [BunSteinke2016, Lemma 3.5]. -/
+`(ε, ofReal δ)`-differential privacy for `0 ≤ ε` and `0 < δ` (and matching exact inverse
+calibration on `0 < δ ≤ 1`) [BunSteinke2016, Lemma 3.5]. -/
 @[expose] noncomputable def zcdpBudgetOfApproxDP (ε δ : ℝ) : ℝ :=
   (Real.sqrt (ε + Real.log (1 / δ)) - Real.sqrt (Real.log (1 / δ))) ^ 2
 
@@ -393,48 +404,34 @@ theorem differentiallyPrivate_sharp (ε : ℝ) (h : ZeroConcentratedDP Adj M ρ)
     DifferentiallyPrivate.iff_hockeyStick_le.mp ((h.toRenyi hα).differentiallyPrivate_sharp ε) hxy
 
 /-- **Conversion from zCDP to approximate DP** [BunSteinke2016, Proposition 1.3 and Lemma 3.5]:
-if `M` is `ρ`-zCDP, then for every `0 < δ ≤ 1`, `M` is
+if `M` is `ρ`-zCDP, then for every `0 < δ`, `M` is
 `(ρ + 2 * √(ρ * log (1 / δ)), ofReal δ)`-differentially private. -/
-theorem differentiallyPrivate {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : δ ≤ 1)
-    (h : ZeroConcentratedDP Adj M ρ) :
+theorem differentiallyPrivate {δ : ℝ} (hδ : 0 < δ) (h : ZeroConcentratedDP Adj M ρ) :
     DifferentiallyPrivate Adj M (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) (ENNReal.ofReal δ) := by
-  rcases hδ1.eq_or_lt with rfl | hδ_lt
-  · exact DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ _ =>
-      (Probability.PMF.hockeyStick_le_one _ _ _).trans ENNReal.ofReal_one.ge
-  rcases h.nonneg.eq_or_lt with rfl | hρ_pos
+  rcases h.nonneg.eq_or_lt with rfl | hρ
   · refine DifferentiallyPrivate.iff_hockeyStick_le.mpr fun x y hxy => ?_
     rw [h.eq_of_zero hxy]
     simp [Probability.PMF.hockeyStick_self]
-  have hL : 0 < Real.log (1 / δ) := Real.log_pos (one_lt_one_div hδ0 hδ_lt)
-  set t := Real.sqrt (Real.log (1 / δ) / ρ)
-  have ht : 0 < t := Real.sqrt_pos.mpr (div_pos hL hρ_pos)
-  have hα : 1 < 1 + t := by linarith
-  have hdp := (h.toRenyi hα).differentiallyPrivate hδ0
-  have h1 : ρ * t = Real.sqrt (ρ * Real.log (1 / δ)) := by
-    dsimp [t]
-    conv_lhs => arg 1; rw [← Real.sqrt_sq hρ_pos.le]
-    rw [← Real.sqrt_mul (sq_nonneg ρ)]
-    congr 1
-    field_simp [hρ_pos.ne']
-  have h2 : Real.log (1 / δ) / t = Real.sqrt (ρ * Real.log (1 / δ)) := by
-    dsimp [t]
-    conv_lhs => arg 1; rw [← Real.sqrt_sq hL.le]
-    rw [← Real.sqrt_div (sq_nonneg _)]
-    congr 1
-    field_simp [hL.ne', hρ_pos.ne']
-  have heq : ρ * (1 + t) + Real.log (1 / δ) / ((1 + t) - 1) =
-      ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ)) := by
-    rw [add_sub_cancel_left, mul_add, mul_one, h1, h2]
-    ring
-  rwa [heq] at hdp
+  refine (h.differentiallyPrivate_sharp _).mono le_rfl
+    ((zcdpDelta_le_exp_sq hρ (by linarith [Real.sqrt_nonneg (ρ * Real.log (1 / δ))])).trans
+      (ENNReal.ofReal_le_ofReal ((Real.le_log_iff_exp_le hδ).mp ?_)))
+  have hsq : ρ * Real.log (1 / δ) ≤ Real.sqrt (ρ * Real.log (1 / δ)) ^ 2 :=
+    (le_total 0 (ρ * Real.log (1 / δ))).elim (fun h => (Real.sq_sqrt h).ge)
+      fun h => h.trans (sq_nonneg _)
+  rw [one_div, Real.log_inv] at hsq ⊢
+  rw [neg_le, le_div_iff₀ (by positivity)]
+  nlinarith
 
 /-- **Inverse calibration from approximate DP to zCDP** [BunSteinke2016, Lemma 3.5]: for `0 ≤ ε`
-and `0 < δ ≤ 1`, any mechanism satisfying `zcdpBudgetOfApproxDP ε δ`-zCDP is
+and `0 < δ`, any mechanism satisfying `zcdpBudgetOfApproxDP ε δ`-zCDP is
 `(ε, ofReal δ)`-DP. -/
-theorem differentiallyPrivate_of_zcdpBudgetOfApproxDP {ε δ : ℝ} (hε : 0 ≤ ε) (hδ0 : 0 < δ)
-    (hδ1 : δ ≤ 1) (h : ZeroConcentratedDP Adj M (zcdpBudgetOfApproxDP ε δ)) :
+theorem differentiallyPrivate_of_zcdpBudgetOfApproxDP {ε δ : ℝ} (hε : 0 ≤ ε) (hδ : 0 < δ)
+    (h : ZeroConcentratedDP Adj M (zcdpBudgetOfApproxDP ε δ)) :
     DifferentiallyPrivate Adj M ε (ENNReal.ofReal δ) := by
-  simpa only [zcdpBudgetOfApproxDP_add_two_sqrt hε hδ0 hδ1] using h.differentiallyPrivate hδ0 hδ1
+  rcases le_total δ 1 with hδ1 | h1δ
+  · simpa only [zcdpBudgetOfApproxDP_add_two_sqrt hε hδ hδ1] using h.differentiallyPrivate hδ
+  · exact DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ _ =>
+      (Probability.PMF.hockeyStick_le_one _ _ _).trans (ENNReal.one_le_ofReal.mpr h1δ)
 
 end Conversions
 
