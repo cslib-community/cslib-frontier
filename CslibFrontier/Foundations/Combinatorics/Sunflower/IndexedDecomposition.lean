@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
-public import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Indexed Core-and-Disjoint-Petals Sunflower Decomposition
@@ -26,13 +25,9 @@ members all contain `S`, yielding a dichotomy:
   `J.card = m ⟨ℓ, _⟩`, and `∀ i ∈ J, S ⊆ A i`, and `I` satisfies the sharp greedy lower bound
   `m ⟨ℓ, _⟩ ≤ ((c - ℓ) * (m ⟨ℓ + 1, _⟩ - 1) + 1) * I.card`.
 
-This is a reusable combinatorial decomposition motivated by Claim 6 (p. 16) and Lemma 2 (p. 17) of
-Alon, Dinur, and Venkitasubramaniam [AlonDinurVenkitasubramaniam2026], where `I₀` indexes inputs
-and `A i` is the set of oracle queries on input `i`; the downstream black-box PRF lower-bound
-theorems (Theorems 5 and 12) live in a follow-up development. Here the greedy bound is stated with
-the sharp denominator `(c - ℓ) * (m ⟨ℓ + 1, _⟩ - 1) + 1` (and the sharper
-`(c - ℓ) * (p - 2) + 1` in `exists_disjointPetals_of_freq_lt_sharp`), and pairwise disjointness is
-stated for the petals `A i \ S` outside the common core `S`.
+This is a reusable combinatorial decomposition for bounded-size indexed set families, motivated
+as background infrastructure for sunflower-style core-and-petal arguments such as
+[AlonDinurVenkitasubramaniam2026].
 
 ## Main definitions
 
@@ -44,28 +39,24 @@ stated for the petals `A i \ S` outside the common core `S`.
 
 * `Cslib.Combinatorics.Sunflower.IndexedDecomposition.exists_independent_of_card_filter_le`:
   bounded-degree greedy independent set bound `I₀.card ≤ (d + 1) * I'.card`.
-* `Cslib.Combinatorics.Sunflower.IndexedDecomposition.exists_disjointPetals_of_freq_lt_sharp`,
-  `Cslib.Combinatorics.Sunflower.IndexedDecomposition.exists_disjointPetals_of_freq_lt`:
-  generalized Claim 6 extracting a large subset with pairwise disjoint petals outside a common
-  core `S`.
+* `Cslib.Combinatorics.Sunflower.IndexedDecomposition.exists_disjointPetals_of_freq_lt_sharp`:
+  extracts a large subset with pairwise disjoint petals outside a common core `S` when every
+  outside element has frequency `< p`.
 * `Cslib.Combinatorics.Sunflower.IndexedDecomposition.exists_indexedSunflowerDecomposition`:
-  generalized Lemma 2 constructing an `IndexedSunflowerDecomposition` for any schedule `m`.
+  constructs an `IndexedSunflowerDecomposition` for any bounded-size family `A` and schedule `m`
+  with `m 0 ≤ I₀.card`.
 * `IndexedSunflowerDecomposition.isSunflower_image_of_coreSize_lt`,
   `IndexedSunflowerDecomposition.containsSunflower_image_of_coreSize_lt`:
   bridge lemmas connecting the disjoint-petals branch to `Cslib.IsSunflower` and
   `Cslib.ContainsSunflower`.
-* `exists_indexedSunflowerDecomposition_exactCard`:
-  exact-cardinality subset selection matching the floor formula.
-* `IndexedSunflowerDecomposition.le_card_indices_of_schedule`,
-  `min_card_ge_of_schedule`:
-  uniform lower bound `ν ≤ D.indices.card` (and `ν ≤ min_k |(D k).indices|`) from a schedule
-  ratio condition.
+* `IndexedSunflowerDecomposition.le_card_indices_of_schedule`:
+  uniform lower bound `ν ≤ D.indices.card` across both dichotomy branches from a schedule ratio
+  condition.
 
 ## References
 
 * [B. Alon, I. Dinur, M. Venkitasubramaniam, *Lower Bounds on Black-Box Constructions of
-  Pseudorandom Functions*, Section 4, Claim 6 (p. 16) and Lemma 2
-  (p. 17)][AlonDinurVenkitasubramaniam2026]
+  Pseudorandom Functions*][AlonDinurVenkitasubramaniam2026]
 -/
 
 public section
@@ -135,26 +126,9 @@ section DisjointPetals
 
 variable {ι α : Type*} [DecidableEq α]
 
-/-- An element `a` occurs in strictly fewer than `p` sets `A i` (`i ∈ I₀`) if and only if no
-size-`p` subset `I ⊆ I₀` has `a ∈ A i` for all `i ∈ I`. -/
-theorem card_filter_lt_iff_not_exists_subset (I₀ : Finset ι) (A : ι → Finset α) (a : α) (p : ℕ) :
-    (I₀.filter (fun i => a ∈ A i)).card < p ↔
-      ¬ ∃ I ⊆ I₀, I.card = p ∧ ∀ i ∈ I, a ∈ A i := by
-  constructor
-  · rintro hlt ⟨I, hIsub, hIcard, hIa⟩
-    have hsub : I ⊆ I₀.filter (fun i => a ∈ A i) := fun i hi =>
-      mem_filter.2 ⟨hIsub hi, hIa i hi⟩
-    have hle := card_le_card hsub
-    omega
-  · intro hno
-    by_contra hge
-    have hp : p ≤ (I₀.filter (fun i => a ∈ A i)).card := Nat.le_of_not_lt hge
-    obtain ⟨I, hIsub, hIcard⟩ := exists_subset_card_eq hp
-    exact hno ⟨I, hIsub.trans (filter_subset _ _), hIcard, fun i hi => (mem_filter.1 (hIsub hi)).2⟩
-
-/-- **Sharp Claim 6 generalization.** If every `i ∈ I₀` satisfies `S ⊆ A i` and `(A i).card ≤ c`
-where `S.card = t`, and every `a ∉ S` appears in strictly fewer than `p` sets `A i`, then
-there exists `I' ⊆ I₀` with pairwise disjoint petals `A i \ S` and
+/-- **Disjoint-petals extraction outside a common core.** If every `i ∈ I₀` satisfies `S ⊆ A i`
+and `(A i).card ≤ c` where `S.card = t`, and every `a ∉ S` appears in strictly fewer than `p` sets
+`A i`, then there exists `I' ⊆ I₀` with pairwise disjoint petals `A i \ S` and
 `I₀.card ≤ ((c - t) * (p - 2) + 1) * I'.card`.
 
 Because each `i ∈ I₀` accounts for one of the `< p` occurrences of any `a ∈ A i \ S`, each vertex
@@ -209,22 +183,6 @@ theorem exists_disjointPetals_of_freq_lt_sharp {I₀ : Finset ι} {A : ι → Fi
   by_contra hndisj
   exact hI'_indep i hi j hj ⟨hij, hndisj⟩
 
-/-- **Generalized Claim 6 (`arXiv:2608.14501v1`, p. 16).** Under the same hypotheses as
-`exists_disjointPetals_of_freq_lt_sharp`, there exists `I' ⊆ I₀` with pairwise disjoint petals
-`A i \ S` and `I₀.card ≤ ((c - t) * (p - 1) + 1) * I'.card`. -/
-theorem exists_disjointPetals_of_freq_lt {I₀ : Finset ι} {A : ι → Finset α}
-    {S : Finset α} {c t p : ℕ}
-    (hS_card : S.card = t)
-    (hS_sub : ∀ i ∈ I₀, S ⊆ A i) (hA_card : ∀ i ∈ I₀, (A i).card ≤ c)
-    (hfreq : ∀ a, a ∉ S → (I₀.filter (fun i => a ∈ A i)).card < p) :
-    ∃ I' ⊆ I₀,
-      I₀.card ≤ ((c - t) * (p - 1) + 1) * I'.card ∧
-      ∀ i ∈ I', ∀ j ∈ I', i ≠ j → Disjoint (A i \ S) (A j \ S) := by
-  obtain ⟨I', hsub, hcard, hdisj⟩ :=
-    exists_disjointPetals_of_freq_lt_sharp hS_card hS_sub hA_card hfreq
-  refine ⟨I', hsub, hcard.trans ?_, hdisj⟩
-  exact Nat.mul_le_mul_right _ (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1)
-
 end DisjointPetals
 
 section Decomposition
@@ -234,9 +192,10 @@ variable {ι α : Type*} [DecidableEq α]
 /-- An indexed core-and-disjoint-petals decomposition of `A : ι → Finset α` on `I₀` relative to
 a cardinality bound `c` and threshold schedule `m : Fin (c + 1) → ℕ`.
 
-This packages the output of Lemma 2 of Alon–Dinur–Venkitasubramaniam
-(`arXiv:2608.14501v1`, p. 17) with the sharp Claim 6 denominator
-`(c - coreSize) * (m ⟨coreSize + 1, _⟩ - 1) + 1` and explicit petal disjointness `A i \ core`. -/
+Packages a common core `core` of size `coreSize ≤ c` and index subset `indices ⊆ I₀` satisfying
+either the full-core equality (`coreSize = c`, `A i = core`) or pairwise disjointness of petals
+`A i \ core` with greedy lower bound
+`m ⟨coreSize, _⟩ ≤ ((c - coreSize) * (m ⟨coreSize + 1, _⟩ - 1) + 1) * indices.card`. -/
 structure IndexedSunflowerDecomposition (c : ℕ) (I₀ : Finset ι) (A : ι → Finset α)
     (m : Fin (c + 1) → ℕ) where
   /-- Number of common core elements `ℓ ≤ c`. -/
@@ -353,14 +312,6 @@ theorem schedule_le_mul_card_indices (D : IndexedSunflowerDecomposition c I₀ A
     omega
   exact hsharp.trans (Nat.mul_le_mul_right _ hfactor)
 
-/-- Natural-number floor lower bound in the disjoint-petals branch:
-`m ⟨D.coreSize, _⟩ / ((c - D.coreSize) * m ⟨D.coreSize + 1, _⟩) ≤ D.indices.card`. -/
-theorem div_le_card_indices (D : IndexedSunflowerDecomposition c I₀ A m)
-    (hlt : D.coreSize < c) (hp : 1 ≤ m ⟨D.coreSize + 1, by omega⟩) :
-    m ⟨D.coreSize, by omega⟩ / ((c - D.coreSize) * m ⟨D.coreSize + 1, by omega⟩) ≤
-      D.indices.card :=
-  Nat.div_le_of_le_mul (D.schedule_le_mul_card_indices hlt hp)
-
 /-- **Uniform floor corollary.** If the threshold schedule satisfies `ν ≤ m (Fin.last c)` and
 `(c - t) * m (t + 1) * ν ≤ m t` (with `1 ≤ m (t + 1)`) for every `t : Fin c`, then
 `ν ≤ D.indices.card` unconditionally across both branches of the dichotomy. -/
@@ -384,7 +335,8 @@ end IndexedSunflowerDecomposition
 
 /-- Recursive core-growing step for `exists_indexedSunflowerDecomposition`: given a current core
 `S` of size `t ≤ c` and an index subset `J ⊆ I₀` of exact size `m ⟨t, _⟩` containing `S`, either
-extend `S` by a frequent outside element or terminate via Claim 6. -/
+extend `S` by a frequent outside element or terminate via
+`exists_disjointPetals_of_freq_lt_sharp`. -/
 private theorem exists_indexedSunflowerDecomposition_step {c : ℕ} {I₀ : Finset ι}
     {A : ι → Finset α} {m : Fin (c + 1) → ℕ} (hA : ∀ i ∈ I₀, (A i).card ≤ c) :
     ∀ (r t : ℕ), c - t = r → ∀ (ht : t ≤ c) (S : Finset α) (J : Finset ι),
@@ -409,14 +361,19 @@ private theorem exists_indexedSunflowerDecomposition_step {c : ℕ} {I₀ : Fins
         intro a haS
         exact lt_of_not_ge fun hge => hex ⟨a, haS, hge⟩
       obtain ⟨I', hI'sub, hI'card, hI'disj⟩ :=
-        exists_disjointPetals_of_freq_lt hScard hJS (fun i hi => hA i (hJsub hi)) hfreq
-      rw [hJcard] at hI'card
+        exists_disjointPetals_of_freq_lt_sharp hScard hJS (fun i hi => hA i (hJsub hi)) hfreq
+      have hI'bound :
+          m ⟨t, by omega⟩ ≤ ((c - t) * (m ⟨t + 1, by omega⟩ - 1) + 1) * I'.card := by
+        rw [← hJcard]
+        exact hI'card.trans
+          (Nat.mul_le_mul_right _ (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1))
       exact ⟨⟨t, ht, S, hScard, I', hI'sub.trans hJsub, fun i hi => hJS i (hI'sub hi),
-        Or.inr ⟨hlt, hI'disj, ⟨J, hJsub, hI'sub, hJcard, hJS⟩, hI'card⟩⟩⟩
+        Or.inr ⟨hlt, hI'disj, ⟨J, hJsub, hI'sub, hJcard, hJS⟩, hI'bound⟩⟩⟩
 
-/-- **Generalized Lemma 2 (`arXiv:2608.14501v1`, p. 17).** Given a finite family `A : ι → Finset α`
-on `I₀` with `∀ i ∈ I₀, (A i).card ≤ c` and any threshold schedule `m : Fin (c + 1) → ℕ` with
-`m 0 ≤ I₀.card`, there exists an `IndexedSunflowerDecomposition c I₀ A m`. -/
+/-- **Existence of an indexed core-and-disjoint-petals decomposition.** Given a finite family
+`A : ι → Finset α` on `I₀` with `∀ i ∈ I₀, (A i).card ≤ c` and any threshold schedule
+`m : Fin (c + 1) → ℕ` with `m 0 ≤ I₀.card`, there exists an
+`IndexedSunflowerDecomposition c I₀ A m`. -/
 theorem exists_indexedSunflowerDecomposition {c : ℕ} {I₀ : Finset ι}
     {A : ι → Finset α} {m : Fin (c + 1) → ℕ}
     (hA : ∀ i ∈ I₀, (A i).card ≤ c) (hm0 : m 0 ≤ I₀.card) :
@@ -425,56 +382,13 @@ theorem exists_indexedSunflowerDecomposition {c : ℕ} {I₀ : Finset ι}
   exact exists_indexedSunflowerDecomposition_step hA c 0 (Nat.sub_zero c) (Nat.zero_le c)
     ∅ J₀ card_empty hJ₀sub hJ₀card (fun _ _ => empty_subset _)
 
-/-- **Exact-cardinality corollary of Lemma 2.** Selects a subset `I ⊆ I₀` of exact cardinality
-`m (Fin.last c)` when `ℓ = c`, and exact cardinality `m ⟨ℓ, _⟩ / ((c - ℓ) * m ⟨ℓ + 1, _⟩)` when
-`ℓ < c`. -/
-theorem exists_indexedSunflowerDecomposition_exactCard {c : ℕ} {I₀ : Finset ι}
-    {A : ι → Finset α} {m : Fin (c + 1) → ℕ}
-    (hA : ∀ i ∈ I₀, (A i).card ≤ c) (hm0 : m 0 ≤ I₀.card)
-    (hm_pos : ∀ t : Fin c, 1 ≤ m t.succ) :
-    ∃ ℓ ≤ c, ∃ (S : Finset α) (I : Finset ι),
-      S.card = ℓ ∧ I ⊆ I₀ ∧ (∀ i ∈ I, S ⊆ A i) ∧
-      ((ℓ = c ∧ I.card = m (Fin.last c) ∧ ∀ i ∈ I, A i = S) ∨
-        (∃ hlt : ℓ < c,
-          I.card = m ⟨ℓ, by omega⟩ / ((c - ℓ) * m ⟨ℓ + 1, by omega⟩) ∧
-          (∀ i ∈ I, ∀ j ∈ I, i ≠ j → Disjoint (A i \ S) (A j \ S)) ∧
-          ∃ J ⊆ I₀, I ⊆ J ∧ J.card = m ⟨ℓ, by omega⟩ ∧ ∀ i ∈ J, S ⊆ A i)) := by
-  obtain ⟨D⟩ := exists_indexedSunflowerDecomposition hA hm0
-  by_cases heq : D.coreSize = c
-  · exact ⟨D.coreSize, D.coreSize_le, D.core, D.indices, D.core_card, D.indices_subset,
-      D.core_subset, Or.inl ⟨heq, D.card_indices_eq_of_coreSize_eq heq,
-        fun i hi => D.apply_eq_core_of_coreSize_eq heq hi⟩⟩
-  · have hlt : D.coreSize < c := lt_of_le_of_ne D.coreSize_le heq
-    obtain ⟨I', hI'sub, hI'card⟩ :=
-      exists_subset_card_eq (D.div_le_card_indices hlt (hm_pos ⟨D.coreSize, hlt⟩))
-    obtain ⟨J, hJsub, hDJ, hJcard, hJS⟩ := D.exists_enclosing_of_coreSize_lt hlt
-    exact ⟨D.coreSize, D.coreSize_le, D.core, I', D.core_card, hI'sub.trans D.indices_subset,
-      fun i hi => D.core_subset i (hI'sub hi),
-      Or.inr ⟨hlt, hI'card,
-        fun i hi j hj hij => D.disjoint_petals_of_coreSize_lt hlt (hI'sub hi) (hI'sub hj) hij,
-        ⟨J, hJsub, hI'sub.trans hDJ, hJcard, hJS⟩⟩⟩
-
-/-- **Family-wide uniform floor bound.** For a nonempty family `K : Finset κ` of keys and
-associated decompositions `D k` sharing schedule `m`, if `ν ≤ m (Fin.last c)` and
-`(c - t) * m (t + 1) * ν ≤ m t` (with `1 ≤ m (t + 1)`) for every `t : Fin c`, then the minimum
-selected-set cardinality `min_{k ∈ K} |(D k).indices|` is at least `ν`. -/
-theorem min_card_ge_of_schedule {κ : Type*} {c : ℕ} {I₀ : Finset ι}
-    {A : κ → ι → Finset α} {m : Fin (c + 1) → ℕ}
-    (D : ∀ k, IndexedSunflowerDecomposition c I₀ (A k) m)
-    {K : Finset κ} (hK : K.Nonempty) {ν : ℕ}
-    (hm_pos : ∀ t : Fin c, 1 ≤ m t.succ)
-    (hlast : ν ≤ m (Fin.last c))
-    (hstep : ∀ t : Fin c, (c - t.val) * m t.succ * ν ≤ m t.castSucc) :
-    ν ≤ K.inf' hK (fun k => (D k).indices.card) := by
-  refine (le_inf'_iff hK _).2 fun k _ => ?_
-  exact (D k).le_card_indices_of_schedule hm_pos hlast hstep
-
 end Decomposition
 
 section Witnesses
 
--- Non-vacuity witness for sharp Claim 6: 4 sets `{0, i + 1}` with shared core `{0}` and outside
--- elements appearing `< 2` times yield all 4 indices with pairwise disjoint petals.
+-- Non-vacuity witness for `exists_disjointPetals_of_freq_lt_sharp`: 4 sets `{0, i + 1}` with
+-- shared core `{0}` and outside elements appearing `< 2` times yield all 4 indices with pairwise
+-- disjoint petals.
 private example :
     ∃ I' ⊆ (Finset.univ : Finset (Fin 4)),
       4 ≤ I'.card ∧

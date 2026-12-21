@@ -26,10 +26,9 @@ probability contracts maximal score differences by `(b - a)⁻¹`
 agreement event into an expected acceptance-probability gap `≤ η + δ / (b - a)`
 (`expected_abs_thresholdAcceptProb_sub_le`).
 
-This is a reusable probabilistic building block motivated by Lemma 4 (pp. 23–24) of Alon, Dinur,
-and Venkitasubramaniam [AlonDinurVenkitasubramaniam2026], where `[a, b] = [4/5, 1]` yields
-`η + 5 * δ`; the downstream black-box PRF lower-bound theorems (Theorems 5 and 12) live in a
-follow-up development.
+This is a reusable probabilistic building block for random-threshold score distinguishing,
+motivated as background infrastructure for threshold-based distinguishing arguments such as
+[AlonDinurVenkitasubramaniam2026].
 
 ## Main definitions
 
@@ -51,7 +50,7 @@ follow-up development.
 ## References
 
 * [B. Alon, I. Dinur, M. Venkitasubramaniam, *Lower Bounds on Black-Box Constructions of
-  Pseudorandom Functions*, Section 4, Lemma 4 (pp. 23–24)][AlonDinurVenkitasubramaniam2026]
+  Pseudorandom Functions*][AlonDinurVenkitasubramaniam2026]
 -/
 
 public section
@@ -217,7 +216,7 @@ theorem abs_thresholdAcceptProb_sup'_sub_le {κ : Type*} {K : Finset κ} (hK : K
   (abs_thresholdAcceptProb_sub_le hab _ _).trans
     (div_le_div_of_nonneg_right (abs_sup'_sub_sup'_le hK s₁ s₂) (sub_nonneg.2 hab.le))
 
-/-- **Tail-to-expectation transfer (Lemma 4 engine, `arXiv:2608.14501v1`, pp. 23–24).**
+/-- **Tail-to-expectation transfer for random-threshold acceptance probabilities.**
 Over any finite probability space `(Ω, w)` (`w ≥ 0`, `∑ w = 1`), if the bad event
 `∃ k ∈ K, δ ≤ |s₁ ω k - s₂ ω k|` has total weight at most `η`, then the expected difference in
 random-threshold acceptance probabilities is at most `η + δ / (b - a)`. -/

@@ -38,24 +38,19 @@ this module proves:
   mixtures `mixPrgAdv w T` (`expect_mixPrgAdv_sq_le`).
 * **High-probability Markov security:** for `0 < ε`, the fraction of oracles `G : S → Y` with
   `ε ≤ |mixPrgAdv w T G|` is at most `(8 * q + 1) / (ε ^ 2 * |S|)` (`prob_abs_mixPrgAdv_ge_le`),
-  specializing at `ρ := Unit` to deterministic trees (`prob_abs_prgAdv_ge_le`) and at
-  `|S| = 2 ^ n`, `q ≤ 2 ^ (n / 4)` to `(9 * 2 ^ (n / 4)) / (ε ^ 2 * 2 ^ n)`
-  (`prob_abs_mixPrgAdv_ge_le_two_pow`).
+  specializing at `ρ := Unit` to deterministic trees (`prob_abs_prgAdv_ge_le`).
 * **`0`-query Rademacher lower bound:** for the `0`-query distinguisher returning the challenge
   bit (`zeroQueryDistinguisher N`), `Cslib.BitString.expect_sq_sum_mul_signVal` and
   `Cslib.BitString.sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal` give exact second moment
   `1 / (4 * N)` (`zeroQuery_expect_prgAdv_sq`) and expected absolute advantage
   `1 / (2 * √(3 * N)) ≤ 𝔼 G, |prgAdv (zeroQueryDistinguisher N) G|`
-  (`zeroQuery_expect_abs_prgAdv_ge`). For `N = 2 ^ n` with `8 ≤ n`, this exceeds
-  `2 ^ (-(3 * n / 4))` on both `Bool` (`zeroQuery_refutes_three_quarters`) and
-  `Fin (n + r) → Bool` (`zeroQueryFirstBit_refutes_three_quarters`), documenting that the
-  intermediate inequality `E_G[|Pr_s[C^G(G(s)) = 1] - Pr_y[C^G(y) = 1]|] ≤ 2^{-3n/4}` written in
-  the proof of Lemma 1 (p. 11) of [AlonDinurVenkitasubramaniam2026] fails for `n ≥ 8`, while the
-  second-moment bounds above remain unconditionally valid.
+  (`zeroQuery_expect_abs_prgAdv_ge`). For `N = 2 ^ n` with `8 ≤ n`, this strictly exceeds
+  `2 ^ (-(3 * n / 4))` on both `Bool` (`zeroQuery_expect_abs_prgAdv_gt_two_pow`) and
+  `Fin (n + r) → Bool` (`zeroQueryFirstBit_expect_abs_prgAdv_gt_two_pow`).
 
-This is a reusable cryptographic/information-theoretic building block motivated by Lemma 1
-(pp. 11–12) of Alon, Dinur, and Venkitasubramaniam [AlonDinurVenkitasubramaniam2026]; the
-downstream black-box PRF lower-bound theorems (Theorems 5 and 12) live in a follow-up development.
+This is a reusable information-theoretic building block for random-function PRG security against
+adaptive query trees, motivated as background infrastructure for black-box PRG/PRF arguments such
+as [AlonDinurVenkitasubramaniam2026].
 
 ## Main definitions
 
@@ -75,19 +70,18 @@ downstream black-box PRF lower-bound theorems (Theorems 5 and 12) live in a foll
   `Cslib.Crypto.RandomFunctionPRG.expect_mixPrgAdv_sq_le`:
   second-moment security `≤ (8 * q + 1) / |S|`.
 * `Cslib.Crypto.RandomFunctionPRG.prob_abs_mixPrgAdv_ge_le`,
-  `Cslib.Crypto.RandomFunctionPRG.prob_abs_prgAdv_ge_le`,
-  `Cslib.Crypto.RandomFunctionPRG.prob_abs_mixPrgAdv_ge_le_two_pow`: high-probability Markov bounds.
+  `Cslib.Crypto.RandomFunctionPRG.prob_abs_prgAdv_ge_le`: high-probability Markov bounds.
 * `Cslib.Crypto.RandomFunctionPRG.zeroQuery_expect_prgAdv_sq`,
   `Cslib.Crypto.RandomFunctionPRG.zeroQuery_expect_abs_prgAdv_ge`,
-  `Cslib.Crypto.RandomFunctionPRG.zeroQuery_refutes_three_quarters`,
+  `Cslib.Crypto.RandomFunctionPRG.zeroQuery_expect_abs_prgAdv_gt_two_pow`,
   `Cslib.Crypto.RandomFunctionPRG.zeroQueryFirstBit_expect_abs_eq`,
-  `Cslib.Crypto.RandomFunctionPRG.zeroQueryFirstBit_refutes_three_quarters`: `0`-query Rademacher
-  second moment, `L¹` lower bound, and `n ≥ 8` threshold comparisons.
+  `Cslib.Crypto.RandomFunctionPRG.zeroQueryFirstBit_expect_abs_prgAdv_gt_two_pow`: `0`-query
+  Rademacher second moment, `L¹` lower bound, and `n ≥ 8` exponential lower bounds.
 
 ## References
 
 * [B. Alon, I. Dinur, M. Venkitasubramaniam, *Lower Bounds on Black-Box Constructions of
-  Pseudorandom Functions*, Section 3.2, Lemma 1 (pp. 11–12)][AlonDinurVenkitasubramaniam2026]
+  Pseudorandom Functions*][AlonDinurVenkitasubramaniam2026]
 -/
 
 public section
@@ -345,20 +339,6 @@ theorem prob_abs_prgAdv_ge_le (T : Y → QueryTree S Y Bool q) {ε : ℝ} (hε :
     prob_abs_mixPrgAdv_ge_le (ρ := Unit) (w := fun _ => 1) (fun _ => zero_le_one)
       (by simp) (fun _ => T) hε
 
-/-- Specialization of `prob_abs_mixPrgAdv_ge_le` for `|S| = 2 ^ n` and `q ≤ 2 ^ (n / 4)`:
-`(dens {G | ε ≤ |mixPrgAdv w T G|} : ℝ) ≤ (9 * 2 ^ (n / 4)) / (ε ^ 2 * 2 ^ n)`. -/
-theorem prob_abs_mixPrgAdv_ge_le_two_pow {ρ : Type*} [Fintype ρ] {w : ρ → ℝ}
-    (hw_nonneg : ∀ r, 0 ≤ w r) (hw_sum : ∑ r, w r = 1)
-    (T : ρ → Y → QueryTree S Y Bool q) {n : ℕ}
-    (hcard : Fintype.card S = 2 ^ n) (hq_le : q ≤ 2 ^ (n / 4)) {ε : ℝ} (hε : 0 < ε) :
-    (Finset.dens (univ.filter fun G : S → Y => ε ≤ |mixPrgAdv w T G|) : ℝ) ≤
-      (9 * (2 : ℝ) ^ (n / 4)) / (ε ^ 2 * (2 : ℝ) ^ n) := by
-  have hbase := prob_abs_mixPrgAdv_ge_le hw_nonneg hw_sum T hε
-  rw [show (Fintype.card S : ℝ) = (2 : ℝ) ^ n by exact_mod_cast hcard] at hbase
-  have hq_real : (q : ℝ) ≤ (2 : ℝ) ^ (n / 4) := by exact_mod_cast hq_le
-  have h1_le : (1 : ℝ) ≤ (2 : ℝ) ^ (n / 4) := one_le_pow₀ (by norm_num)
-  exact hbase.trans (div_le_div_of_nonneg_right (by linarith) (by positivity))
-
 end SecurityBounds
 
 section ZeroQueryRademacher
@@ -413,10 +393,10 @@ theorem zeroQuery_expect_abs_prgAdv_ge {N : ℕ} (hN : 1 ≤ N) :
     Real.sqrt_mul (show (0 : ℝ) ≤ 4 by norm_num),
     show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
 
-/-- **Threshold comparison on `Bool` (`n ≥ 8`):**
+/-- **Exponential lower bound on `Bool` (`n ≥ 8`):**
 for `N = 2 ^ n` with `8 ≤ n`,
 `2 ^ (-(3 * n / 4)) < 𝔼 G, |prgAdv (zeroQueryDistinguisher (2 ^ n)) G|`. -/
-theorem zeroQuery_refutes_three_quarters {n : ℕ} (hn : 8 ≤ n) :
+theorem zeroQuery_expect_abs_prgAdv_gt_two_pow {n : ℕ} (hn : 8 ≤ n) :
     (2 : ℝ) ^ (-(3 * (n : ℝ) / 4)) <
       𝔼 G : Fin (2 ^ n) → Bool, |prgAdv (zeroQueryDistinguisher (2 ^ n)) G| := by
   refine lt_of_lt_of_le ?_ (zeroQuery_expect_abs_prgAdv_ge (Nat.one_le_pow n 2 (by norm_num)))
@@ -450,13 +430,12 @@ theorem zeroQuery_refutes_three_quarters {n : ℕ} (hn : 8 ≤ n) :
     (Fin m → Bool) → QueryTree (Fin N) (Fin m → Bool) Bool 0 :=
   fun y => .ret (y ⟨0, hm⟩)
 
-/-- **Bit-vector marginalization for the `0`-query first-bit distinguisher:** for `1 ≤ N` and
-`0 < m`, auxiliary output bits do not change the expected absolute advantage. -/
-theorem zeroQueryFirstBit_expect_abs_eq {N m : ℕ} (hN : 1 ≤ N) (hm : 0 < m) :
+/-- **Bit-vector marginalization for the `0`-query first-bit distinguisher:** for `0 < m`,
+auxiliary output bits do not change the expected absolute advantage. -/
+theorem zeroQueryFirstBit_expect_abs_eq {N m : ℕ} (hm : 0 < m) :
     𝔼 G : Fin N → (Fin m → Bool),
         |prgAdv (zeroQueryFirstBitDistinguisher N m hm) G| =
       𝔼 G : Fin N → Bool, |prgAdv (zeroQueryDistinguisher N) G| := by
-  have : NeZero N := ⟨by omega⟩
   let eY : (Fin m → Bool) ≃ Bool × ({ j : Fin m // j ≠ ⟨0, hm⟩ } → Bool) :=
     Equiv.funSplitAt (⟨0, hm⟩ : Fin m) Bool
   let eF : (Fin N → (Fin m → Bool)) ≃
@@ -480,23 +459,23 @@ theorem zeroQueryFirstBit_expect_abs_eq {N m : ℕ} (hN : 1 ≤ N) (hm : 0 < m) 
     (fun p => |prgAdv (zeroQueryDistinguisher N) p.1|) (fun _ => rfl),
     Fintype.expect_comp_fst (f := fun G : Fin N → Bool => |prgAdv (zeroQueryDistinguisher N) G|)]
 
-/-- **Length-expanding threshold comparison (`n ≥ 8`):**
+/-- **Length-expanding exponential lower bound (`n ≥ 8`):**
 for any stretch `r : ℕ` and `8 ≤ n`, the `0`-query first-bit distinguisher on
 `G : Fin (2 ^ n) → (Fin (n + r) → Bool)` has expected absolute advantage strictly greater than
 `2 ^ (-(3 * n / 4))`. -/
-theorem zeroQueryFirstBit_refutes_three_quarters {n r : ℕ} (hn : 8 ≤ n) :
+theorem zeroQueryFirstBit_expect_abs_prgAdv_gt_two_pow {n r : ℕ} (hn : 8 ≤ n) :
     (2 : ℝ) ^ (-(3 * (n : ℝ) / 4)) <
       𝔼 G : Fin (2 ^ n) → (Fin (n + r) → Bool),
         |prgAdv (zeroQueryFirstBitDistinguisher (2 ^ n) (n + r) (by omega)) G| := by
-  rw [zeroQueryFirstBit_expect_abs_eq (Nat.one_le_pow n 2 (by norm_num)) (by omega)]
-  exact zeroQuery_refutes_three_quarters hn
+  rw [zeroQueryFirstBit_expect_abs_eq (by omega)]
+  exact zeroQuery_expect_abs_prgAdv_gt_two_pow hn
 
 end ZeroQueryRademacher
 
 section Witnesses
 
 -- Non-vacuity witness: strictly nontrivial (`< 1`) deterministic and randomized-mixture PRG
--- security bounds on `S = Fin 256`, `Y = Bool` (`n = 8`, `q = 1 ≤ 2^(8/4)`, `ε = 1/2`).
+-- security bounds on `S = Fin 256`, `Y = Bool` (`q = 1`, `ε = 1/2`).
 private example :
     let w : Bool → ℝ := fun _ => 1 / 2
     let T : Bool → Bool → QueryTree (Fin 256) Bool Bool 1 :=
@@ -507,7 +486,7 @@ private example :
     (Finset.dens (univ.filter fun G : Fin 256 → Bool =>
         (1 / 2 : ℝ) ≤ |prgAdv (T true) G|) : ℝ) ≤ 9 / 64 ∧
     (Finset.dens (univ.filter fun G : Fin 256 → Bool =>
-        (1 / 2 : ℝ) ≤ |mixPrgAdv w T G|) : ℝ) ≤ 9 / 16 := by
+        (1 / 2 : ℝ) ≤ |mixPrgAdv w T G|) : ℝ) ≤ 9 / 64 := by
   intro w T
   have hw_nn : ∀ r : Bool, 0 ≤ w r := fun _ => by norm_num [w]
   have hw_sum : ∑ r : Bool, w r = 1 := by
@@ -516,10 +495,9 @@ private example :
   have h1 := abs_expect_prgAdv_le (T true)
   have h2 := expect_mixPrgAdv_sq_le hw_nn hw_sum T
   have h3 := prob_abs_prgAdv_ge_le (T true) (ε := 1 / 2) (by norm_num)
-  have h4 := prob_abs_mixPrgAdv_ge_le_two_pow hw_nn hw_sum T (n := 8)
-    (by rw [Fintype.card_fin]; norm_num) (by decide) (ε := 1 / 2) (by norm_num)
+  have h4 := prob_abs_mixPrgAdv_ge_le hw_nn hw_sum T (ε := 1 / 2) (by norm_num)
   have h256 : (Fintype.card (Fin 256) : ℝ) = 256 := by norm_num
-  rw [h256] at h1 h2 h3
+  rw [h256] at h1 h2 h3 h4
   norm_num at h1 h2 h3 h4
   exact ⟨h1, h2, h3, h4⟩
 
@@ -531,7 +509,8 @@ private example :
     (2 : ℝ) ^ (-(3 * (8 : ℝ) / 4)) <
       𝔼 G : Fin (2 ^ 8) → (Fin (8 + 4) → Bool),
         |prgAdv (zeroQueryFirstBitDistinguisher (2 ^ 8) (8 + 4) (by decide)) G| := by
-  refine ⟨?_, ?_, zeroQueryFirstBit_refutes_three_quarters (n := 8) (r := 4) (by decide)⟩
+  refine ⟨?_, ?_,
+    zeroQueryFirstBit_expect_abs_prgAdv_gt_two_pow (n := 8) (r := 4) (by decide)⟩
   · rw [zeroQuery_expect_prgAdv_sq (by decide)]
     norm_num
   · simpa only [Nat.cast_ofNat, show (3 : ℝ) * 256 = 768 by norm_num] using
