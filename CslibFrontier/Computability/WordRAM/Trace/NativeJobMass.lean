@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
 public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
 
 /-!
@@ -22,6 +23,8 @@ and all emitted commands, and can assign a weight to failure.
 * `jobMass.of_emission` skips an output-free deterministic segment of any length.
 * `jobMass.coin` splits the sum at a binary request.
 * `jobMass.coin_branch` follows the two continuations through a register test.
+* `jobMass.uniform_prefix` sums continuations once per assignment of a uniform draw.
+* `nativeJobs_halt` gives the last register value and empty output at a native halt.
 * `jobMass.halt` evaluates the path sum at a halt with any remaining clock.
 -/
 
@@ -68,6 +71,14 @@ variable {B : Basis} {r w pc entry : ℕ} {program : List (Instruction B r)}
   ((OracleComp.interpret (spec := unifSpec) answers
     (nativeJobs w p t (.running ⟨pc, x⟩))).map f).sum
 
+/-- A native halt returns its register value and issues no commands, even with spare ticks. -/
+theorem nativeJobs_halt (x : Data r) (t : ℕ) {i : Fin r}
+    (h : program[pc]? = some (.native (.halt i))) :
+    nativeJobs w program (t + 1) (.running ⟨pc, x⟩) =
+      pure (some ⟨.halt (x.regs i), []⟩) := by
+  rw [nativeJobs_native_bind h, stepRand_halt (s := ⟨pc, x⟩) (getElem?_erase_native h),
+    pure_bind, nativeJobs_halted_empty]
+
 namespace jobMass
 
 /-- Skipping a deterministic prefix with no output preserves all continuation weights. -/
@@ -76,6 +87,18 @@ theorem of_emission (f : Option (JobPath r) → M) (t : ℕ) {s v : State r} {n 
     jobMass w program f (t + n) s.pc s.data = jobMass w program f t v.pc v.data := by
   unfold jobMass
   rw [Nat.add_comm t n, h.nativeJobs_eq_of_nil]
+
+/-- Skip an exact binary operation when the computed result fits the machine word. -/
+theorem exactBin {program : List (Instruction .exact r)}
+    (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
+    {bin : BinOp} {dst i j : Fin r} {a : ℕ}
+    (h : program[pc]? = some (.native (.op (.exactBin bin dst i j))))
+    (he : bin.evalExact (x.regs i) (x.regs j) = some a) (hf : Fits w a) :
+    jobMass w program f (t + 1) pc x = jobMass w program f t (pc + 1) (x.set dst a) := by
+  have eval : (Op.exactBin bin dst i j).eval w x = some (x.set dst a) := by
+    rw [Op.eval_exactBin, he]
+    exact Data.put_of_fits hf
+  exact jobMass.of_emission f t (Emission.op h eval)
 
 /-- Each answer of the binary request contributes one continuation sum. -/
 theorem coin (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
@@ -115,9 +138,31 @@ theorem halt (f : Option (JobPath r) → M) (x : Data r) (t : ℕ) {i : Fin r}
     (h : program[pc]? = some (.native (.halt i))) :
     jobMass w program f (t + 1) pc x = f (some ⟨.halt (x.regs i), []⟩) := by
   unfold jobMass
-  rw [nativeJobs_native_bind h, stepRand_halt (s := ⟨pc, x⟩) (getElem?_erase_native h),
-    pure_bind, nativeJobs_halted_empty]
+  rw [nativeJobs_halt x t h]
   simp [OracleComp.interpret_pure]
+
+/-- A native prefix making a fixed number of binary choices and returning each
+assignment with the mass of one path contributes once per assignment. The suffix
+keeps its own path weights and runs for the clock left by that assignment. -/
+theorem uniform_prefix {α : Type} [Fintype α] {N : Type*} [AddCommMonoid N]
+    {T d : ℕ} {c : Code B r} {x : Data r} {draw : ProbComp α}
+    (state : α → Data r × ℕ) (h : ExecRand w c x (state <$> draw))
+    (hp : Cslib.Program.Contains program pc ((c.assemble pc).map Instruction.native))
+    (hT : ∀ a ∈ draw.support, (state a).2 ≤ T)
+    (hd : AtDepth d draw) (hlaw : ∀ a, draw.eval a = (2 ^ d)⁻¹)
+    (f : Option (JobPath r) → N) :
+    jobMass w program f T pc x =
+      ∑ a, jobMass w program f (T - (state a).2) (pc + c.size) (state a).1 := by
+  have hTime : ∀ z ∈ (state <$> draw).support, z.2 ≤ T := by
+    intro z hz
+    obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
+    exact hT a ha
+  unfold jobMass
+  rw [nativeJobs_assemble_prefix h hp hTime]
+  simp only [← bind_pure_comp, bind_assoc, OracleComp.interpret_bind, OracleComp.interpret_pure,
+    List.pure_def, List.map_cons, List.map_nil, List.sum_singleton, List.bind_eq_flatMap,
+    List.flatMap_def, List.map_flatten, List.map_map, List.sum_flatten, Function.comp_def]
+  exact hd.sum_map_interpret_eq_sum hlaw _
 
 end jobMass
 
