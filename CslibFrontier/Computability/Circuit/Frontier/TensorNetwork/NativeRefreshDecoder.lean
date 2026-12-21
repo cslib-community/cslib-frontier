@@ -52,8 +52,7 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
       (arcOrder e j).val) = raw x j)
     (copyReads : ∀ x, mem (copyBase + (regions x).val) = copies P x B s)
     (small : ∀ x j, P.blockWidth x j ≤ W)
-    (oldRoom : Fits w (oldBase + R * (2 * (n * n))))
-    (rawRoom : Fits w (rawBase + R * (n * Fintype.card D))) (copyRoom : Fits w (copyBase + R))
+    (copyRoom : 0 < R → Fits w (copyBase + R))
     (room : ∀ x, NativeTableAdmission.Capacity w n (Fintype.card D) degree B s C (copies P x B s)
       (oldBase + (regions x).val * (2 * (n * n))) (rawBase + (regions x).val * (n * Fintype.card D))
       W (univ.sup fun z => (S z).bound) rate) :
@@ -88,8 +87,17 @@ theorem exec (idx : P.RawIndex S degree rate C I) (regions : X ≃ Fin R)
         exact bits.resolve_right (fun v => h (eq.mpr (ok.mp v)))
     rw [loc] at run
     exact ⟨y, run, ym, bit⟩
+  have ends (pos : 0 < R) : Fits w (oldBase + R * (2 * (n * n))) ∧
+      Fits w (rawBase + R * (n * Fintype.card D)) := by
+    let last : Fin R := ⟨R - 1, by omega⟩
+    have top : last.val + 1 = R := Nat.sub_add_cancel pos
+    have cap := room (regions.symm last)
+    rw [regions.apply_symm_apply] at cap
+    rw [← top, Nat.succ_mul last.val, Nat.succ_mul last.val, ← Nat.add_assoc oldBase,
+      ← Nat.add_assoc rawBase]
+    exact ⟨cap.spanOld, cap.spanRaw⟩
   obtain ⟨y, run, ym, bit⟩ := NativeAdmissionLoop.exec a n B R (fun z => (S z).bound) mem
-    numbered oldRoom rawRoom copyRoom check
+    numbered (fun h => (ends h).1) (fun h => (ends h).2) copyRoom check
   have allRows : (∀ i < R, numbered i) ↔ ∀ x, legal x := by
     constructor
     · intro h x
