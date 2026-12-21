@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-public import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -59,14 +58,6 @@ namespace Cslib.BitString
 
 open Finset
 
-private theorem list_ofFn_lt_of_first_diff {n : ℕ} {a b : Fin n → ℝ}
-    {j₀ : Fin n} (hpre : ∀ j : Fin n, j < j₀ → a j = b j) (hlt : a j₀ < b j₀) :
-    List.ofFn a < List.ofFn b :=
-  List.lt_iff_exists.mpr <| Or.inr
-    ⟨j₀.val, by simp, by simp,
-      fun j hj => by simpa using hpre ⟨j, by omega⟩ hj,
-      by simpa using hlt⟩
-
 private theorem fourierCoeff_signVal_perm_singleton {n : ℕ} (f : BitString n → Bool)
     (π : Equiv.Perm (Fin n)) (j : Fin n) :
     fourierCoeff (fun x => signVal (f (x ∘ π))) {j} =
@@ -101,47 +92,6 @@ theorem fourierCoeff_signVal_lt_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
         2 * hammingDist f (parityOn S) / 2 ^ Fintype.card ι :=
       (div_lt_div_iff_of_pos_right hpos).mpr (by linarith)
     linarith
-
-end
-
-private theorem strictAnti_lex_max {n : ℕ} (f : BitString n → Bool)
-    {π : Equiv.Perm (Fin n)}
-    (hanti : StrictAnti fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j})
-    (σ : Equiv.Perm (Fin n)) (hne : σ ≠ π) :
-    List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ σ))) {j}) <
-      List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j}) := by
-  have hex : ∃ k : ℕ, ∃ hk : k < n, σ.symm ⟨k, hk⟩ ≠ π.symm ⟨k, hk⟩ := by
-    by_contra h
-    push Not at h
-    exact hne (Equiv.symm_bijective.injective (Equiv.ext fun j => h j.val j.isLt))
-  classical
-  let k₀ := Nat.find hex
-  obtain ⟨hk₀, hne₀⟩ := Nat.find_spec hex
-  let j₀ : Fin n := ⟨k₀, hk₀⟩
-  have hpre : ∀ j : Fin n, j < j₀ → σ.symm j = π.symm j := by
-    intro j hj
-    by_contra hne_j
-    exact Nat.find_min hex (show j.val < k₀ from hj) ⟨j.isLt, hne_j⟩
-  let m : Fin n := π (σ.symm j₀)
-  have hm_ne : m ≠ j₀ := fun hm => hne₀ (by simpa [m] using congrArg π.symm hm)
-  have hm_not_lt : ¬m < j₀ := fun hlt => by
-    have h1 := hpre m hlt
-    have h2 : π.symm m = σ.symm j₀ := π.symm_apply_apply _
-    rw [h2] at h1
-    exact hm_ne (σ.symm.injective h1)
-  have hjm : j₀ < m := lt_of_le_of_ne (not_lt.mp hm_not_lt) hm_ne.symm
-  have hlt_coeff : fourierCoeff (fun x => signVal (f (x ∘ σ))) {j₀} <
-      fourierCoeff (fun x => signVal (f (x ∘ π))) {j₀} := by
-    have hstep : fourierCoeff (fun x => signVal (f (x ∘ π))) {m} <
-        fourierCoeff (fun x => signVal (f (x ∘ π))) {j₀} := hanti hjm
-    rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton] at hstep ⊢
-    simpa [m] using hstep
-  exact list_ofFn_lt_of_first_diff
-    (fun j hj => by
-      rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton, hpre j hj])
-    hlt_coeff
-
-public section
 
 /-- Coordinate permutation sorting the degree-1 Fourier coefficients of `f` in descending order.
 Under `DistinctDeg1 f`, this is the unique lexicographic maximizer (`P_1 = {π} = P_n` for `n > 0`,
@@ -210,9 +160,15 @@ theorem eq_deg1CanonicalPerm_of_max_lex {n : ℕ} (f : BitString n → Bool) (hd
       List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ σ))) {j}) ≤
         List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j})) :
     π = deg1CanonicalPerm f := by
-  by_contra hne
-  exact not_lt_of_ge (hmax (deg1CanonicalPerm f))
-    (strictAnti_lex_max f (deg1CanonicalPerm_strictAnti f hdist) π hne)
+  have hlist :
+      List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j}) =
+        List.ofFn (fun j : Fin n =>
+          fourierCoeff (fun x => signVal (f (x ∘ deg1CanonicalPerm f))) {j}) :=
+    le_antisymm (deg1CanonicalPerm_max_lex f π) (hmax (deg1CanonicalPerm f))
+  have hfun := List.ofFn_injective hlist
+  refine Equiv.symm_bijective.injective (Equiv.ext fun j => hdist ?_)
+  have hj := congrFun hfun j
+  simpa only [fourierCoeff_signVal_perm_singleton] using hj
 
 /-- Any coordinate permutation placing the degree-1 Fourier coefficients of `f^π` in strictly
 decreasing order equals `deg1CanonicalPerm f` (strict antitonicity implies `DistinctDeg1 f`). -/
@@ -220,23 +176,25 @@ theorem eq_deg1CanonicalPerm_of_strictAnti {n : ℕ} (f : BitString n → Bool)
     {π : Equiv.Perm (Fin n)}
     (hanti : StrictAnti fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j}) :
     π = deg1CanonicalPerm f := by
-  have hdist : DistinctDeg1 f := fun a b hab => by
+  let v : Fin n → ℝ := fun i => fourierCoeff (fun x => signVal (f x)) {i}
+  have hdist : Function.Injective v := fun a b hab => by
     have h : fourierCoeff (fun x => signVal (f (x ∘ π))) {π a} =
         fourierCoeff (fun x => signVal (f (x ∘ π))) {π b} := by
-      simpa [fourierCoeff_signVal_perm_singleton] using hab
+      simpa [fourierCoeff_signVal_perm_singleton, v] using hab
     exact π.injective (hanti.injective h)
-  exact eq_deg1CanonicalPerm_of_max_lex f hdist fun σ => by
-    by_cases h : σ = π
-    · subst h
-      exact le_rfl
-    · exact le_of_lt (strictAnti_lex_max f hanti σ h)
+  have hpi : Antitone (v ∘ π.symm) := fun a b hab => by
+    simpa only [Function.comp_apply, v, ← fourierCoeff_signVal_perm_singleton] using
+      hanti.antitone hab
+  have heq : v ∘ π.symm = v ∘ (deg1CanonicalPerm f).symm :=
+    Tuple.unique_antitone hpi (Tuple.antitone_sortDesc v)
+  exact Equiv.symm_bijective.injective (Equiv.ext fun j => hdist (congrFun heq j))
 
-/-- **Unique degree-1 lexicographic maximizer** [O'Donnell, Exercise 1.30(d)][ODonnell2014]:
-when `f : BitString n → Bool` has pairwise distinct degree-1 Fourier coefficients, there is a
-unique coordinate permutation `π` maximizing the degree-1 Fourier vector
-`((f^π)^({0}), …, (f^π)^({n - 1}))` lexicographically (for `n > 0`, step 1 of O'Donnell's
-canonicalization already leaves a singleton `P_1 = {π} = P_n`; for `n = 0`, `π` is the unique
-identity permutation). -/
+/-- **First-refinement uniqueness lemma used for Exercise 1.30(d)**
+[O'Donnell, Exercise 1.30(d)][ODonnell2014]: when `f : BitString n → Bool` has pairwise distinct
+degree-1 Fourier coefficients, there is a unique coordinate permutation `π` maximizing the
+degree-1 Fourier vector `((f^π)^({0}), …, (f^π)^({n - 1}))` lexicographically (for `n > 0`, step 1
+of O'Donnell's iterative canonicalization already leaves a singleton `P_1 = {π} = P_n`; for `n = 0`,
+`π` is the unique identity permutation). -/
 theorem existsUnique_max_deg1_perm {n : ℕ} (f : BitString n → Bool)
     (hinj : DistinctDeg1 f) :
     ∃! π : Equiv.Perm (Fin n),
