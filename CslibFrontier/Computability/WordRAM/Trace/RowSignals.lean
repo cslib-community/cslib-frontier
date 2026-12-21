@@ -42,14 +42,14 @@ structure Signals (r : ℕ) where
 /-- The decoded successor determined by these signals. -/
 @[expose] def Signals.successor {r : ℕ} (z : Signals r) : Option (Result r) :=
   (z.action.event z.current (if z.fault then .fault else
-    .next ⟨z.current.pc + 1,z.arithmetic⟩)).map Event.next
+    .next ⟨z.current.pc + 1, z.arithmetic⟩)).map Event.next
 
 /-- Read the exact physical partition of the combined packet and arithmetic output wires. -/
 @[expose] def tap {r w : ℕ} (s : Registers r)
     (out : BitString ((4 + ((w + 1) + ((w + 1) + (w + 1)))) + (r * w + 1))) : Signals r :=
   let e := unpack w (List.ofFn (fun i => out (Fin.castAdd _ i)))
   let ar := fun i => out (Fin.natAdd _ i)
-  ⟨e,s,regWords (Fin.init ar),ar (Fin.last (r * w))⟩
+  ⟨e, s, regWords (Fin.init ar), ar (Fin.last (r * w))⟩
 
 /-- Tap the physical combined instruction circuit at the current state and public slot. -/
 @[expose] def signals (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
@@ -58,10 +58,11 @@ structure Signals (r : ℕ) where
     ((BitString.equivFin w).symm x.2)
   tap s ((joint family alu r w).eval interpretation row)
 
-/-- The combined gates preserve the input register state for the adjacency comparator. -/
+/-- The signal tap pairs the supplied state with the circuit outputs. -/
+@[simp]
 theorem signals_current (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
     (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
-    (signals family alu w p s x).current = s := by rfl
+    (signals family alu w p s x).current = s := rfl
 
 /-- The tapped packet and arithmetic outputs recover the complete compiled tick event. -/
 private theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -72,7 +73,7 @@ private theorem signals_event (family : PublicControl.Family) (alu : ExactArithm
   have hw (ar : BitString (r * w + 1)) :
       forget (writeOutcome ar s.pc (fun _ => x.2.val)) =
         (if ar (Fin.last (r * w)) then .fault else
-          .next ⟨s.pc + 1,regWords (Fin.init ar)⟩) := by
+          .next ⟨s.pc + 1, regWords (Fin.init ar)⟩) := by
     unfold writeOutcome
     split <;> rfl
   simp only [signals, tap, compiledEvent, outputEvent, hw]
