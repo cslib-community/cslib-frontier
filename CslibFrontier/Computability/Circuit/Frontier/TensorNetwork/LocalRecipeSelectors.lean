@@ -45,21 +45,16 @@ section Generic
 
 variable {E : Type} {I : E → Prop} {N u s : ℕ}
 
-open Classical in
-/-- The typed decoder shared by the shrinking and the refresh maps: agreeing headers, admitted
-selectors, announced payload widths, then one parameter per copy from its payload slices. -/
-private noncomputable def decodeFields (width : Fin N → E → ℕ) (payload : E → ℕ)
+variable [Fintype E] [Fintype (Subtype I)]
+
+/-- Apply the label constructor to the common selector sequence and slices. -/
+private def decodeFields (width : Fin N → E → ℕ) (payload : E → ℕ)
     (anchor : Subtype I) (x : (e : Subtype I) → SelectorField u s (payload e.val))
     {Out Par : Type} (output : Fin u → Out)
     (mk : (sel : Fin N) → ((e : Subtype I) → BitString (width sel e.val)) → Out → Par) :
     Option (Fin u → Par) :=
-  if ∀ e, (x e).header = (x anchor).header then
-    (decodeSelectors N (x anchor).header).bind fun seq =>
-      if h : payloadWidth width seq = payload then
-        some fun i => mk (seq i) (fun e => sliceAtWidth (fun j => width (seq j) e.val)
-          (congrFun h e.val) (x e).bits i) (output i)
-      else none
-  else none
+  (readSequence width payload anchor x).map fun seq i =>
+    mk (seq.val i) (sequenceSlice width payload seq (fun e => (x e).bits) i) (output i)
 
 private theorem encodes_decodeFields (d : SelectorMap) (env : Env) {m : ℕ}
     (inc : Fin m ≃ Subtype I) (anchor : Subtype I) (width : Fin N → E → ℕ) (payload : E → ℕ)
@@ -101,7 +96,7 @@ private theorem encodes_decodeFields (d : SelectorMap) (env : Env) {m : ℕ}
       ∀ i, (BitString.equivFin s ((x anchor).header i)).val < N := by
     rw [List.all_eq_true, hnums, List.forall_mem_ofFn_iff, hselectors]
     simp
-  unfold Encodes admit decodeFields
+  unfold Encodes admit decodeFields readSequence
   simp only [Bool.and_eq_true, hagree, hrange]
   by_cases hA : ∀ e, (x e).header = (x anchor).header
   · rw [ite_eq_left hA]
@@ -119,7 +114,7 @@ private theorem encodes_decodeFields (d : SelectorMap) (env : Env) {m : ℕ}
       rw [hcheck, show decodeSelectors N (x anchor).header = some seq from dite_eq_left hR,
         Option.bind_some]
       by_cases hW : payloadWidth width seq = payload
-      · rw [dite_eq_left hW]
+      · rw [dite_eq_left hW, Option.map_some]
         refine ⟨iff_of_true ⟨⟨hA, hR⟩, hW⟩ rfl, ?_⟩
         rintro l ⟨⟩
         let src (i : Fin u) (e : Subtype I) : BitString (width (seq i) e.val) :=
@@ -142,11 +137,11 @@ private theorem encodes_decodeFields (d : SelectorMap) (env : Env) {m : ℕ}
           show d.supply.length = m by simpa [supplyBits] using congrArg List.length hsupply,
           List.flatMap_def, List.map_range_eq_ofFn]
         simp only [hslice]; exact htable _ _ _
-      · rw [dite_eq_right hW]
+      · rw [dite_eq_right hW, Option.map_none]
         exact ⟨iff_of_false (fun ⟨_, h⟩ => hW h) Bool.false_ne_true, fun _ h => nomatch h⟩
-    · rw [decodeSelectors, dite_eq_right hR, Option.bind_none]
+    · rw [decodeSelectors, dite_eq_right hR, Option.bind_none, Option.map_none]
       exact ⟨iff_of_false (fun ⟨⟨_, h⟩, _⟩ => hR h) Bool.false_ne_true, fun _ h => nomatch h⟩
-  · rw [ite_eq_right hA]
+  · rw [ite_eq_right hA, Option.map_none]
     exact ⟨iff_of_false (fun ⟨⟨h, _⟩, _⟩ => hA h) Bool.false_ne_true, fun _ h => nomatch h⟩
 
 end Generic
@@ -167,11 +162,7 @@ private theorem partyEntryLabels_eq_decodeFields :
         (sliceFields (fun _ : Fin u => targetWidth (fun e => S.power * (z e).val) p)
           (BitString.zeroExtend x))
         (fun sel src o => (⟨sel, p, src, o⟩ : S.PartyParameters z)) := by
-  unfold partyEntryLabels packedLocalEntry targetSlicesAt localEntry decodeFields
-  symm
-  refine ite_congr rfl (fun _ => ?_) (fun _ => rfl)
-  refine congrArg (Option.bind _) (funext fun seq => ?_)
-  exact dite_congr rfl (fun _ => rfl) (fun _ => rfl)
+  rfl
 
 /-- A selector map decodes an actual six-party grid map.
 
@@ -227,11 +218,12 @@ private theorem portParameterLabelsAt_eq_decodeFields :
         (fun sel src o => (⟨sel, v, o, src⟩ : S.PortParameter)) := by
   unfold RefreshTable.portParameterLabelsAt RefreshTable.portParameterLabels
     packedPortEntries readPortSelectors decodeFields
-  simp only [apply_ite (Option.map _), Option.map_bind, Option.map_dite, Option.map_none,
-    Function.comp_apply]
-  exact ite_congr rfl (fun _ => congrArg (Option.bind _) (funext fun _ =>
-    dite_congr rfl (fun _ => by unfold demandSlice; rw [Function.update_self]) fun _ => rfl))
-    fun _ => rfl
+  rw [Option.map_map]
+  refine congrArg (fun f => Option.map f _) ?_
+  funext seq i
+  simp only [Function.comp_apply]
+  unfold demandSlice
+  rw [Function.update_self]
 
 /-- A selector map decodes an actual refresh port map at its own exterior word.
 

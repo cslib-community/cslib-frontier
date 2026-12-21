@@ -233,6 +233,27 @@ theorem encode_of_decodeSelectors {N u s : ℕ} (hN : N ≤ 2 ^ s)
     rw [encodeSelectors, Equiv.apply_symm_apply]
   · contradiction
 
+/-- Sequences in a single outer term, indexed by their announced total payload. -/
+abbrev Sequences {E : Type*} {N u : ℕ} (width : Fin N → E → ℕ) (payload : E → ℕ) :=
+  {selector : Fin u → Fin N // payloadWidth width selector = payload}
+
+/-- Check all incident headers against the anchor and all announced edge widths. -/
+def readSequence {E : Type*} [Fintype E] {I : E → Prop} [Fintype (Subtype I)]
+    {N u s : ℕ} (width : Fin N → E → ℕ) (payload : E → ℕ) (anchor : Subtype I)
+    (x : (e : Subtype I) → SelectorField u s (payload e.val)) :
+    Option (Sequences (u := u) width payload) :=
+  if ∀ e, (x e).header = (x anchor).header then
+    (decodeSelectors N (x anchor).header).bind fun seq =>
+      if h : payloadWidth width seq = payload then some ⟨seq, h⟩ else none
+  else none
+
+/-- Slice the incident payloads of one copy using a checked sequence. -/
+def sequenceSlice {E : Type*} {I : E → Prop} {N u : ℕ}
+    (width : Fin N → E → ℕ) (payload : E → ℕ) (seq : Sequences (u := u) width payload)
+    (bits : (e : Subtype I) → BitString (payload e.val)) (i : Fin u) (e : Subtype I) :
+    BitString (width (seq.val i) e.val) :=
+  sliceAtWidth (fun j => width (seq.val j) e.val) (congrFun seq.property e.val) (bits e) i
+
 /-- Label a scalar by its base selector, party and exact source and target coordinates. -/
 structure EntryIndex {N : ℕ} (width : Fin N → Supply → ℕ) (target : Demand → ℕ) where
   /-- The chosen base term. -/
@@ -259,9 +280,7 @@ def readEntries {N u : ℕ} (width : Fin N → Supply → ℕ) (target : Demand 
     (hwidth : payloadWidth width selector = payload)
     (bits : (e : Incident v) → BitString (payload e.val))
     (output : Fin u → BitString (targetWidth target v)) (i : Fin u) : EntryIndex width target :=
-  ⟨selector i, v, fun e =>
-    sliceAtWidth (fun j => width (selector j) e.val) (congrFun hwidth e.val) (bits e) i,
-    output i⟩
+  ⟨selector i, v, sequenceSlice width payload ⟨selector, hwidth⟩ bits i, output i⟩
 
 /-- Check the local copies, the fixed selector range and the declared total payload.
 A valid map entry returns its `u` scalar labels in copy order. -/
@@ -270,12 +289,8 @@ def localEntry {N u s : ℕ} (width : Fin N → Supply → ℕ) (target : Demand
     (x : (e : Incident v) → SelectorField u s (payload e.val))
     (output : Fin u → BitString (targetWidth target v)) :
     Option (Fin u → EntryIndex width target) :=
-  if HeadersAgree v (fun e => (x e).header) then
-    (decodeSelectors N (x (anchor v)).header).bind fun selector =>
-      if h : payloadWidth width selector = payload then
-        some (readEntries width target v selector payload h (fun e => (x e).bits) output)
-      else none
-  else none
+  (readSequence width payload (anchor v) x).map fun seq =>
+    readEntries width target v seq.val payload seq.property (fun e => (x e).bits) output
 
 /-- A checked local entry evaluates to its scalar monomial. Rejection evaluates to zero. -/
 def evalEntry {R α : Type*} [CommMonoid R] [Zero R] {u : ℕ}
@@ -289,10 +304,6 @@ variable {N u s : ℕ}
 section
 
 variable {E : Type*}
-
-/-- Sequences in a single outer term, indexed by their announced total payload. -/
-abbrev Sequences (width : Fin N → E → ℕ) (payload : E → ℕ) :=
-  {selector : Fin u → Fin N // payloadWidth width selector = payload}
 
 /-- An assignment in the uncoupled sequence expansion, grouped by its chosen payload. -/
 abbrev SequenceFields (width : Fin N → E → ℕ) (payload : E → ℕ) :=
@@ -318,15 +329,11 @@ theorem localEntry_packSequence (width : Fin N → Supply → ℕ) (target : Dem
     (v : Party) (output : Fin u → BitString (targetWidth target v)) :
     localEntry width target v payload (fun e => packSequence width payload hN x e.val) output =
       some (fun i => ⟨x.1.val i, v, fun e => x.2 e.val i, output i⟩) := by
-  have agree : HeadersAgree v (fun e => (packSequence width payload hN x e.val).header) :=
-    fun _ => rfl
-  rw [localEntry, ite_eq_left agree]
-  change (decodeSelectors N (encodeSelectors hN x.1.val)).bind _ = _
-  simp only [decode_encodeSelectors, Option.bind_some, dite_eq_left x.1.property,
-    packSequence]
+  simp only [localEntry, readSequence, packSequence, implies_true, ↓reduceIte,
+    decode_encodeSelectors, Option.bind_some, dite_eq_left x.1.property, Option.map_some]
   congr 1
   funext i
-  unfold readEntries
+  unfold readEntries sequenceSlice
   congr 1
   funext e
   exact congrFun ((sliceAtWidth (fun j => width (x.1.val j) e.val)
@@ -339,17 +346,18 @@ private theorem checks_of_validEntry (width : Fin N → Supply → ℕ) (target 
     HeadersAgree v (fun e => (x e.val).header) ∧
       ∃ seq, decodeSelectors N (x (anchor v).val).header = some seq ∧
         payloadWidth width seq = payload := by
-  by_cases agree : HeadersAgree v (fun e => (x e.val).header)
+  rw [localEntry, Option.isSome_map, readSequence] at h
+  by_cases agree : ∀ e : Incident v, (x e.val).header = (x (anchor v).val).header
   · refine ⟨agree, ?_⟩
     cases decoded : decodeSelectors N (x (anchor v).val).header with
-    | none => simp only [localEntry, ite_eq_left agree, decoded, Option.bind_none,
+    | none => simp only [ite_eq_left agree, decoded, Option.bind_none,
         Option.isSome_none, Bool.false_eq_true] at h
     | some seq =>
       refine ⟨seq, rfl, ?_⟩
       by_contra widthMismatch
-      simp only [localEntry, ite_eq_left agree, decoded, Option.bind_some,
+      simp only [ite_eq_left agree, decoded, Option.bind_some,
         dite_eq_right widthMismatch, Option.isSome_none, Bool.false_eq_true] at h
-  · simp only [localEntry, ite_eq_right agree, Option.isSome_none, Bool.false_eq_true] at h
+  · simp only [ite_eq_right agree, Option.isSome_none, Bool.false_eq_true] at h
 
 /-- Any assignment passing the checks at every party decodes a single canonical sequence. -/
 theorem validPacked_of_localEntries (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
