@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeA
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RecordScan
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Materializing all ordered shrinking bundles on the native machine

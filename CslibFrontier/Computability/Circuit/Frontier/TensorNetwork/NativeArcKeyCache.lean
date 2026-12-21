@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeA
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRows
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RecordScan
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Cache every physical comparison key in a dense arc-indexed table

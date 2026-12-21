@@ -21,7 +21,6 @@ supplies either a semantic progress invariant or a register holding the row numb
 
 * `ExecWithin.loop_permuteRows` tracks a semantic row number under an arbitrary guard.
 * `ExecWithin.loop_scatterRows` uses a register counter and returns its final value.
-* `ExecWithin.loop_writeWords` stores fixed-width records in the order visited.
 * `ExecWithin.loop_scatterWords` writes a single word at each permuted destination.
 * `ExecWithin.loop_checkRows` emits records in order and accumulates a Boolean verdict.
 -/
