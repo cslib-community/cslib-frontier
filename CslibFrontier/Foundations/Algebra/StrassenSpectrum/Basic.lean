@@ -97,8 +97,10 @@ theorem not_one_le_zero : ¬ ((1 : S) ≤ 0) := by
 theorem one_ne_zero : (1 : S) ≠ 0 := fun h => not_one_le_zero (by rw [h])
 
 /-- Addition is monotone in both arguments. -/
-theorem add_le_add {a b c d : S} (h₁ : a ≤ b) (h₂ : c ≤ d) : a + c ≤ b + d :=
-  (add_le_add_left h₁ c).trans (by rw [add_comm b c, add_comm b d]; exact add_le_add_left h₂ b)
+theorem add_le_add {a b c d : S} (h₁ : a ≤ b) (h₂ : c ≤ d) : a + c ≤ b + d := by
+  refine (add_le_add_left h₁ c).trans ?_
+  rw [add_comm b c, add_comm b d]
+  exact add_le_add_left h₂ b
 
 /-- Multiplication is monotone on the right. -/
 theorem mul_le_mul_right {s t : S} (h : s ≤ t) (u : S) : s * u ≤ t * u := by
@@ -210,12 +212,12 @@ theorem exists_one_le_natCast_mul {s : S} (hs : s ≠ 0) :
   exact not_one_le_zero hn
 
 /-- Sum of a `flatMap` of pairwise products equals the product of list sums. -/
-theorem list_flatMap_mul_sum (l₁ l₂ : List S) :
+theorem list_flatMap_mul_sum {R : Type*} [Semiring R] (l₁ l₂ : List R) :
     (l₁.flatMap fun a => l₂.map fun b => a * b).sum = l₁.sum * l₂.sum := by
   induction l₁ with
   | nil => simp only [List.flatMap_nil, List.sum_nil, zero_mul]
   | cons a l₁ ih =>
-      have hmap : ∀ l : List S, (l.map fun b => a * b).sum = a * l.sum := by
+      have hmap : ∀ l : List R, (l.map fun b => a * b).sum = a * l.sum := by
         intro l
         induction l with
         | nil => simp only [List.map_nil, List.sum_nil, mul_zero]
@@ -498,11 +500,11 @@ theorem one_le_aLength_of_ne_zero {A : Set S} {s : S} (hs : s ≠ 0) : 1 ≤ aLe
   refine le_iInf fun l => le_iInf fun hl => ?_
   exact_mod_cast one_le_length_of_isADecomp hs hl
 
-/-- Elements of `A` have `A`-length `1` provided `A ⊆ S \ {0}`. -/
-theorem aLength_eq_one_of_mem {A : Set S} (hA : ∀ a ∈ A, a ≠ 0) {a : S} (ha : a ∈ A) :
+/-- Nonzero elements of `A` have `A`-length `1`. -/
+theorem aLength_eq_one_of_mem {A : Set S} {a : S} (ha : a ∈ A) (ha0 : a ≠ 0) :
     aLength A a = 1 :=
   le_antisymm (aLength_le_of_isADecomp (isADecomp_singleton ha))
-    (one_le_aLength_of_ne_zero (hA a ha))
+    (one_le_aLength_of_ne_zero ha0)
 
 /-- When `aLength A s < ⊤`, the infimum is attained by an `A`-decomposition of `s`. -/
 theorem exists_isADecomp_of_aLength_lt_top {A : Set S} {s : S} (h : aLength A s < ⊤) :
@@ -539,9 +541,11 @@ multiplicatively closed ([VranaZuiddam2026], Section 2.1, p. 13). -/
 theorem aLength_mul_le {A : Set S} (hMul : ∀ a ∈ A, ∀ b ∈ A, a * b ∈ A) (s t : S) :
     aLength A (s * t) ≤ aLength A s * aLength A t := by
   by_cases hs : s = 0
-  · subst hs; simp only [zero_mul, aLength_zero, le_refl]
+  · subst hs
+    simp only [zero_mul, aLength_zero, le_refl]
   by_cases ht : t = 0
-  · subst ht; simp only [mul_zero, aLength_zero, le_refl]
+  · subst ht
+    simp only [mul_zero, aLength_zero, le_refl]
   by_cases hst : aLength A s < ⊤ ∧ aLength A t < ⊤
   · obtain ⟨l₁, hl₁, heq₁⟩ := exists_isADecomp_of_aLength_lt_top hst.1
     obtain ⟨l₂, hl₂, heq₂⟩ := exists_isADecomp_of_aLength_lt_top hst.2
@@ -590,12 +594,16 @@ theorem one_mem (hA : IsADecomposable A) : (1 : S) ∈ A := by
 /-- `A` is closed under natural powers. -/
 theorem pow_mem (hA : IsADecomposable A) {a : S} (ha : a ∈ A) : ∀ n : ℕ, a ^ n ∈ A
   | 0 => by simpa only [pow_zero] using hA.one_mem
-  | n + 1 => by rw [pow_succ]; exact hA.mul_mem _ (hA.pow_mem ha n) _ ha
+  | n + 1 => by
+      rw [pow_succ]
+      exact hA.mul_mem _ (hA.pow_mem ha n) _ ha
 
 /-- Every element of an `A`-decomposable semiring has finite `A`-length. -/
 theorem aLength_lt_top (hA : IsADecomposable A) (s : S) : aLength A s < ⊤ := by
   by_cases hs : s = 0
-  · subst hs; rw [aLength_zero]; exact ENat.natCast_lt_top 0
+  · subst hs
+    rw [aLength_zero]
+    exact ENat.natCast_lt_top 0
   · exact aLength_lt_top_of_exists_le hA.subset_ne_zero (hA.exists_le s hs)
 
 /-- For nonzero `s`, `(aLength A s).toNat ≥ 1`. -/
@@ -686,16 +694,20 @@ theorem map_one (hw : IsAGood A w) : w 1 = 1 := by
   simpa only [Nat.cast_one] using hw.map_natCast 1 (le_refl 1)
 
 /-- An `A`-good function preserves powers of elements in `A`. -/
-theorem map_pow (hw : IsAGood A w) (hMul : ∀ a ∈ A, ∀ b ∈ A, a * b ∈ A) (h1 : (1 : S) ∈ A)
+theorem map_pow (hw : IsAGood A w) (hMul : ∀ a ∈ A, ∀ b ∈ A, a * b ∈ A)
     {a : S} (ha : a ∈ A) : ∀ n : ℕ, w (a ^ n) = w a ^ n
   | 0 => by simp only [pow_zero, hw.map_one]
-  | n + 1 => by
-      have hpow : ∀ k : ℕ, a ^ k ∈ A := by
+  | 1 => by simp only [pow_one]
+  | n + 2 => by
+      have hpow : ∀ k : ℕ, a ^ (k + 1) ∈ A := by
         intro k
         induction k with
-        | zero => simpa only [pow_zero] using h1
-        | succ k ih => rw [pow_succ]; exact hMul _ ih _ ha
-      rw [pow_succ, pow_succ, hw.map_mul _ (hpow n) _ ha, hw.map_pow hMul h1 ha n]
+        | zero => simpa only [zero_add, pow_one] using ha
+        | succ k ih =>
+            rw [pow_succ]
+            exact hMul _ ih _ ha
+      rw [pow_succ a (n + 1), pow_succ (w a) (n + 1), hw.map_mul _ (hpow n) _ ha,
+        hw.map_pow hMul ha (n + 1)]
 
 end IsAGood
 
@@ -707,5 +719,90 @@ theorem SpectralPoint.isAGood (f : SpectralPoint S) (A : Set S) : IsAGood A f wh
   subadditive a _ l _ h := by simpa only [f.map_list_sum] using f.monotone h
 
 end Decomposable
+
+/-! ### Inline non-vacuity witnesses -/
+
+private example :
+    ∃ (_ : StrassenSemiring NNReal),
+      CompactSpace (SpectralPoint NNReal) ∧
+      T2Space (SpectralPoint NNReal) ∧
+      IsADecomposable ({x : NNReal | x ≠ 0}) := by
+  let _ : StrassenSemiring NNReal :=
+    { zero_le _ := bot_le
+      add_le_add_left h u := add_le_add h (le_refl u)
+      mul_le_mul_of_nonneg_left h u := mul_le_mul_of_nonneg_left h bot_le
+      natCast_le_natCast_iff := Nat.cast_le
+      archimedean {s} hs t := by
+        obtain ⟨m, hm⟩ := exists_nat_gt ((t : ℝ) / (s : ℝ))
+        have hs0 : (0 : ℝ) < (s : ℝ) := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hs)
+        exact ⟨m, by exact_mod_cast ((div_lt_iff₀ hs0).mp hm).le⟩ }
+  let A : Set NNReal := {x : NNReal | x ≠ 0}
+  have hA : IsADecomposable A :=
+    IsADecomposable.of_tendsto (fun _ h => h) (fun _ ha _ hb => mul_ne_zero ha hb)
+      (fun m hm => Nat.cast_ne_zero.mpr (by omega)) (fun s hs => ⟨s, hs, le_refl s⟩) fun s hs => by
+        have h1 : ∀ n : ℕ, ((aLength A (s ^ n)).toNat : ℝ) ^ (n : ℝ)⁻¹ = 1 := fun n => by
+          rw [aLength_eq_one_of_mem (pow_ne_zero n hs) (pow_ne_zero n hs)]
+          simp only [ENat.toNat_one, Nat.cast_one, Real.one_rpow]
+        simp_rw [h1]
+        exact tendsto_const_nhds
+  let idF : SpectralPoint NNReal :=
+    ⟨fun x => (x : ℝ), NNReal.coe_nonneg, NNReal.coe_zero, NNReal.coe_one,
+      NNReal.coe_add, NNReal.coe_mul, fun h => NNReal.coe_le_coe.mpr h⟩
+  have h2 : (2 : NNReal) ∈ A := by
+    change (2 : NNReal) ≠ 0
+    norm_num
+  have _ := (idF.isAGood A).map_pow hA.mul_mem h2 3
+  exact ⟨inferInstance, inferInstance, inferInstance, hA⟩
+
+private example :
+    ∃ (S : Type) (_ : StrassenSemiring S) (f g : SpectralPoint S),
+      f ≠ g ∧ CompactSpace (SpectralPoint S) ∧ T2Space (SpectralPoint S) := by
+  let P : Subsemiring (NNReal × NNReal) :=
+    { carrier := {p | p = (0, 0) ∨ (1 ≤ p.1 ∧ 1 ≤ p.2)}
+      zero_mem' := Or.inl rfl
+      one_mem' := Or.inr ⟨le_refl 1, le_refl 1⟩
+      add_mem' := by
+        rintro a b (rfl | ⟨ha1, ha2⟩) hb
+        · simpa only [Prod.mk_zero_zero, zero_add] using hb
+        · exact Or.inr ⟨ha1.trans (le_add_right (le_refl _)), ha2.trans (le_add_right (le_refl _))⟩
+      mul_mem' := by
+        rintro a b (rfl | ⟨ha1, ha2⟩) (rfl | ⟨hb1, hb2⟩)
+        · exact Or.inl (Prod.ext (zero_mul _) (zero_mul _))
+        · exact Or.inl (Prod.ext (zero_mul _) (zero_mul _))
+        · exact Or.inl (Prod.ext (mul_zero _) (mul_zero _))
+        · exact Or.inr ⟨by simpa only [Prod.fst_mul, one_mul] using mul_le_mul' ha1 hb1,
+            by simpa only [Prod.snd_mul, one_mul] using mul_le_mul' ha2 hb2⟩ }
+  let _ : StrassenSemiring P :=
+    { zero_le _ := ⟨bot_le, bot_le⟩
+      add_le_add_left h u := ⟨add_le_add h.1 (le_refl _), add_le_add h.2 (le_refl _)⟩
+      mul_le_mul_of_nonneg_left h _ :=
+        ⟨mul_le_mul_of_nonneg_left h.1 bot_le, mul_le_mul_of_nonneg_left h.2 bot_le⟩
+      natCast_le_natCast_iff := by
+        intro m n
+        change ((m : NNReal) ≤ n ∧ (m : NNReal) ≤ n) ↔ m ≤ n
+        simp only [and_self, Nat.cast_le]
+      archimedean {s} hs t := by
+        have hge : 1 ≤ s.val.1 ∧ 1 ≤ s.val.2 := s.property.resolve_left fun h => hs (Subtype.ext h)
+        obtain ⟨m₁, hm₁⟩ := exists_nat_ge t.val.1
+        obtain ⟨m₂, hm₂⟩ := exists_nat_ge t.val.2
+        refine ⟨max m₁ m₂, ?_⟩
+        change t.val.1 ≤ ((max m₁ m₂ : ℕ) : NNReal) * s.val.1 ∧
+          t.val.2 ≤ ((max m₁ m₂ : ℕ) : NNReal) * s.val.2
+        have h0 : (0 : NNReal) ≤ ((max m₁ m₂ : ℕ) : NNReal) := bot_le
+        exact ⟨hm₁.trans ((Nat.cast_le.mpr (le_max_left _ _)).trans
+            (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hge.1 h0)),
+          hm₂.trans ((Nat.cast_le.mpr (le_max_right _ _)).trans
+            (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hge.2 h0))⟩ }
+  let f₁ : SpectralPoint P :=
+    ⟨fun p => p.val.1, fun p => NNReal.coe_nonneg _, by simp, by simp, by simp, by simp,
+      fun h => NNReal.coe_le_coe.mpr h.1⟩
+  let f₂ : SpectralPoint P :=
+    ⟨fun p => p.val.2, fun p => NNReal.coe_nonneg _, by simp, by simp, by simp, by simp,
+      fun h => NNReal.coe_le_coe.mpr h.2⟩
+  refine ⟨P, inferInstance, f₁, f₂, ?_, inferInstance, inferInstance⟩
+  intro h
+  have h12 := congrArg (fun φ : SpectralPoint P => φ ⟨(1, 2), Or.inr ⟨le_refl 1, by norm_num⟩⟩) h
+  change ((1 : NNReal) : ℝ) = ((2 : NNReal) : ℝ) at h12
+  norm_num at h12
 
 end Cslib.Algebra.StrassenSpectrum

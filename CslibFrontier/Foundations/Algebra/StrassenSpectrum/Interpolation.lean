@@ -18,9 +18,8 @@ import Mathlib.Algebra.BigOperators.Field
 This module formalizes the `A`-cover property for finite tuples of spectral points, Lemma 2.9 on
 weighted geometric averages, all six parts of Theorem 2.10 on continuous and jointly continuous
 spectral interpolation, Corollaries 2.11–2.13 (path-connectedness, closed-interval evaluation
-images, contractibility, and log-convexity), and Section 2.5 on asymptotic rank, subrank, path
-log-convexity, and conditional Corollary 2.14, following Sections 2.3–2.5 (pp. 16–20) of
-[VranaZuiddam2026].
+images, contractibility, and log-convexity), and Section 2.5 on asymptotic rank, subrank, and path
+log-convexity, following Sections 2.3–2.5 (pp. 16–20) of [VranaZuiddam2026].
 
 ## Main definitions
 
@@ -34,9 +33,8 @@ log-convexity, and conditional Corollary 2.14, following Sections 2.3–2.5 (pp.
   homeomorphism onto `A → ℝ`, and evaluation images (Section 2.4, pp. 17–19).
 * `Cslib.Algebra.StrassenSpectrum.subrank`, `Cslib.Algebra.StrassenSpectrum.rank`,
   `Cslib.Algebra.StrassenSpectrum.asymptoticSubrank`,
-  `Cslib.Algebra.StrassenSpectrum.asymptoticRank`, `Cslib.Algebra.StrassenSpectrum.IsGapped`:
-  rank, subrank, their asymptotic Fekete limits, and gapped elements
-  (Section 2.5, pp. 19–20; [WigdersonZuiddam2026]).
+  `Cslib.Algebra.StrassenSpectrum.asymptoticRank`: rank, subrank, and their asymptotic Fekete
+  limits (Section 2.5, pp. 19–20).
 
 ## Main results
 
@@ -55,9 +53,7 @@ log-convexity, and conditional Corollary 2.14, following Sections 2.3–2.5 (pp.
   `Cslib.Algebra.StrassenSpectrum.tendsto_subrank_rpow`,
   `Cslib.Algebra.StrassenSpectrum.asymptoticSubrank_le_spectralPoint_le_asymptoticRank`,
   `Cslib.Algebra.StrassenSpectrum.log_spectralInterp_convexOn`,
-  `Cslib.Algebra.StrassenSpectrum.spectralInterp_le_geomAvg`,
-  `Cslib.Algebra.StrassenSpectrum.evalImage_eq_Icc_asymptoticSubrank_asymptoticRank_of_duality`:
-  Section 2.5 and Corollary 2.14 (pp. 19–20).
+  `Cslib.Algebra.StrassenSpectrum.spectralInterp_le_geomAvg`: Section 2.5 (pp. 19–20).
 
 ## References
 
@@ -65,9 +61,6 @@ log-convexity, and conditional Corollary 2.14, following Sections 2.3–2.5 (pp.
   arXiv:2611.34664v1 (2026), Sections 2.3–2.5, pp. 16–20.
 * [Strassen1988]: V. Strassen, *The asymptotic spectrum of tensors*, J. Reine Angew. Math. 384
   (1988), 102–152 (secondary citation via [VranaZuiddam2026]).
-* [WigdersonZuiddam2026]: A. Wigderson and J. Zuiddam, *Asymptotic spectra: Theory, applications,
-  and extensions*, Bull. Amer. Math. Soc. 63(2) (2026), 199–331 (secondary citation via
-  [VranaZuiddam2026]).
 -/
 
 public section
@@ -171,7 +164,8 @@ private theorem min_ratio_le_geomAvg {r : ℕ} (g : Fin r → SpectralPoint S)
   have hnn : 0 ≤ g i₀ x / g i₀ a ^ n :=
     div_nonneg ((g i₀).nonneg x) (pow_nonneg ((g i₀).nonneg a) n)
   by_cases hm0 : g i₀ x / g i₀ a ^ n = 0
-  · rw [hm0]; exact div_nonneg (geomAvg_nonneg g θ x) (pow_nonneg hwa_pos.le n)
+  · rw [hm0]
+    exact div_nonneg (geomAvg_nonneg g θ x) (pow_nonneg hwa_pos.le n)
   · have hm_pos : 0 < g i₀ x / g i₀ a ^ n := lt_of_le_of_ne hnn (Ne.symm hm0)
     calc g i₀ x / g i₀ a ^ n
         = (g i₀ x / g i₀ a ^ n) ^ (1 : ℝ) := (Real.rpow_one _).symm
@@ -202,9 +196,9 @@ theorem isAGood_geomAvg_of_hasACoverProperty {A : Set S} (hA : ∀ a ∈ A, a �
   intro a ha l _ hal
   have hruniv : (Finset.univ : Finset (Fin r)).Nonempty := by
     by_contra hempty
-    have hsum0 : ∑ i : Fin r, θ i = 0 := by
-      rw [Finset.not_nonempty_iff_eq_empty.mp hempty, Finset.sum_empty]
-    linarith [hθ.2]
+    have hsum0 := hθ.2
+    rw [Finset.not_nonempty_iff_eq_empty.mp hempty, Finset.sum_empty] at hsum0
+    exact zero_ne_one hsum0
   obtain ⟨κ, hκ1, hκlim, hκcov⟩ := hcov a ha
   set q := l.length
   let u : Fin q → S := fun j => l[j]
@@ -215,13 +209,12 @@ theorem isAGood_geomAvg_of_hasACoverProperty {A : Set S} (hA : ∀ a ∈ A, a �
   have hwa_pos : 0 < geomAvg g θ a := geomAvg_pos_of_ne_zero g θ (hA a ha)
   have hsum_nn : 0 ≤ ∑ j : Fin q, geomAvg g θ (u j) :=
     Finset.sum_nonneg fun j _ => geomAvg_nonneg g θ (u j)
-  have hhi : Tendsto
-      (fun n : ℕ => (κ n) ^ (n : ℝ)⁻¹ * ∑ j : Fin q, geomAvg g θ (u j))
+  have hhi : Tendsto (fun n : ℕ => (κ n) ^ (n : ℝ)⁻¹ * ∑ j : Fin q, geomAvg g θ (u j))
       atTop (𝓝 (∑ j : Fin q, geomAvg g θ (u j))) := by
     simpa only [one_mul] using hκlim.mul tendsto_const_nhds
   rw [hlw_sum]
-  refine le_of_tendsto_of_tendsto tendsto_const_nhds hhi ?_
-  refine (eventually_ge_atTop 1).mono fun n hn => ?_
+  refine le_of_tendsto_of_tendsto tendsto_const_nhds hhi
+    ((eventually_ge_atTop 1).mono fun n hn => ?_)
   let aJ : (Fin n → Fin q) → S := fun J => ∏ k : Fin n, u (J k)
   let ratio : (Fin n → Fin q) → Fin r → ℝ := fun J i => g i (aJ J) / g i a ^ n
   have hex_min : ∀ J : Fin n → Fin q, ∃ i : Fin r, ∀ i' : Fin r, ratio J i ≤ ratio J i' :=
@@ -231,16 +224,13 @@ theorem isAGood_geomAvg_of_hasACoverProperty {A : Set S} (hA : ∀ a ∈ A, a �
   let iJ : (Fin n → Fin q) → Fin r := fun J => (hex_min J).choose
   let b : Fin r → S := fun i => ∑ J ∈ Finset.univ.filter (fun J => iJ J = i), aJ J
   have hpow_le : a ^ n ≤ ∑ i : Fin r, b i := by
-    have h1 : a ^ n ≤ (∑ j : Fin q, u j) ^ n := by
-      rw [← hl_sum]; exact StrassenSemiring.pow_le_pow_left hal n
-    have h2 : (∑ j : Fin q, u j) ^ n = ∑ J : Fin n → Fin q, aJ J := Fintype.sum_pow u n
+    have h1 : a ^ n ≤ (∑ j : Fin q, u j) ^ n := hl_sum ▸ StrassenSemiring.pow_le_pow_left hal n
     have h3 : ∑ J : Fin n → Fin q, aJ J = ∑ i : Fin r, b i :=
       (Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) aJ).symm
-    rwa [h2, h3] at h1
+    rwa [Fintype.sum_pow u n, h3] at h1
   have hrewrite : ∑ i : Fin r, g i (b i) / g i a ^ n = ∑ J : Fin n → Fin q, ratio J (iJ J) := by
     have hinner : ∀ i : Fin r, g i (b i) / g i a ^ n =
-        ∑ J ∈ Finset.univ.filter (fun J => iJ J = i), ratio J (iJ J) := by
-      intro i
+        ∑ J ∈ Finset.univ.filter (fun J => iJ J = i), ratio J (iJ J) := fun i => by
       simp only [b, SpectralPoint.map_sum, Finset.sum_div]
       refine Finset.sum_congr rfl fun J hJ => ?_
       rw [(Finset.mem_filter.mp hJ).2]
@@ -248,10 +238,9 @@ theorem isAGood_geomAvg_of_hasACoverProperty {A : Set S} (hA : ∀ a ∈ A, a �
     exact Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) (fun J => ratio J (iJ J))
   have hsum_w : ∑ J : Fin n → Fin q, geomAvg g θ (aJ J) / geomAvg g θ a ^ n =
       (∑ j : Fin q, geomAvg g θ (u j)) ^ n / geomAvg g θ a ^ n := by
-    rw [← Finset.sum_div]
+    rw [← Finset.sum_div, Fintype.sum_pow]
     congr 1
-    rw [Fintype.sum_pow]
-    refine Finset.sum_congr rfl fun J _ => geomAvg_prod g hθ Finset.univ (fun k => u (J k))
+    exact Finset.sum_congr rfl fun J _ => geomAvg_prod g hθ Finset.univ (fun k => u (J k))
   have hmain : (κ n)⁻¹ ≤ (∑ j : Fin q, geomAvg g θ (u j)) ^ n / geomAvg g θ a ^ n := by
     calc (κ n)⁻¹ ≤ ∑ i : Fin r, g i (b i) / g i a ^ n := hκcov n b hpow_le
       _ = ∑ J : Fin n → Fin q, ratio J (iJ J) := hrewrite
@@ -261,16 +250,13 @@ theorem isAGood_geomAvg_of_hasACoverProperty {A : Set S} (hA : ∀ a ∈ A, a �
       _ = (∑ j : Fin q, geomAvg g θ (u j)) ^ n / geomAvg g θ a ^ n := hsum_w
   have hκpos : 0 < κ n := lt_of_lt_of_le zero_lt_one (hκ1 n)
   have hpow_bound : geomAvg g θ a ^ n ≤ κ n * (∑ j : Fin q, geomAvg g θ (u j)) ^ n := by
-    have h1 : (1 : ℝ) / κ n ≤ (∑ j : Fin q, geomAvg g θ (u j)) ^ n / geomAvg g θ a ^ n := by
-      rwa [one_div]
-    have h2 := (div_le_div_iff₀ hκpos (pow_pos hwa_pos n)).mp h1
+    have h2 := (div_le_div_iff₀ hκpos (pow_pos hwa_pos n)).mp (one_div (κ n) ▸ hmain)
     linarith
   have hr := Real.rpow_le_rpow (pow_nonneg hwa_pos.le n) hpow_bound
     (inv_nonneg.mpr (Nat.cast_nonneg n))
-  rw [Real.pow_rpow_inv_natCast hwa_pos.le (by omega),
+  rwa [Real.pow_rpow_inv_natCast hwa_pos.le (by omega),
     Real.mul_rpow hκpos.le (pow_nonneg hsum_nn n),
     Real.pow_rpow_inv_natCast hsum_nn (by omega)] at hr
-  exact hr
 
 /-- Pairwise weighted geometric mean `w_t(s) := f₀(s)^{1 - t} * f₁(s)^t`
 ([VranaZuiddam2026], Section 2.4, p. 17). -/
@@ -553,7 +539,7 @@ theorem convex_log_evalA {A : Set S} (hA : IsADecomposable A)
 
 end Interpolation
 
-/-! ### Section 7: Asymptotic Rank, Subrank, Log-Convexity of Paths, and Corollary 2.14 -/
+/-! ### Section 7: Asymptotic Rank, Subrank, and Log-Convexity of Paths -/
 
 section AsymptoticRankSubrank
 
@@ -575,12 +561,6 @@ p. 20). -/
 /-- Asymptotic rank `R̃(s) := inf_{n ≥ 1} R(s^n)^{1/n}` ([VranaZuiddam2026], Section 2.5, p. 20). -/
 @[expose] def asymptoticRank (s : S) : ℝ :=
   sInf ((fun n : ℕ => (rank (s ^ n) : ℝ) ^ (n : ℝ)⁻¹) '' Set.Ici 1)
-
-/-- An element `s : S` is **gapped** ([WigdersonZuiddam2026], Definition 3.27;
-[VranaZuiddam2026], Section 2.5, p. 20) if `2 ≤ s^n` for some `n ≥ 1` or `f s = 1` for some
-spectral point `f`. -/
-@[expose] def IsGapped (s : S) : Prop :=
-  (∃ n : ℕ, 1 ≤ n ∧ (2 : S) ≤ s ^ n) ∨ ∃ f : SpectralPoint S, f s = 1
 
 private theorem bddAbove_subrank_set (s : S) : BddAbove { m : ℕ | (m : S) ≤ s } := by
   obtain ⟨M, _, hM⟩ := StrassenSemiring.exists_le_natCast s
@@ -668,10 +648,9 @@ theorem rank_add_le (s t : S) : rank (s + t) ≤ rank s + rank t := by
   rw [Nat.cast_add]
   exact StrassenSemiring.add_le_add (le_natCast_rank s) (le_natCast_rank t)
 
-/-- Under `1 ≤ s` for nonzero `s`, every nonzero element has `1 ≤ subrank s`. -/
-theorem one_le_subrank (h1 : ∀ u : S, u ≠ 0 → (1 : S) ≤ u) {s : S} (hs : s ≠ 0) :
-    1 ≤ subrank s :=
-  le_subrank_of_natCast_le (by simpa only [Nat.cast_one] using h1 s hs)
+/-- Every element `s ≥ 1` has `1 ≤ subrank s`. -/
+theorem one_le_subrank {s : S} (hs : (1 : S) ≤ s) : 1 ≤ subrank s :=
+  le_subrank_of_natCast_le (by simpa only [Nat.cast_one] using hs)
 
 /-- Every nonzero element has `1 ≤ rank s`. -/
 theorem one_le_rank {s : S} (hs : s ≠ 0) : 1 ≤ rank s := by
@@ -692,52 +671,45 @@ theorem tendsto_rank_rpow (s : S) :
     exact_mod_cast rank_mul_le (s ^ m) (s ^ n)
   exact hsub.tendsto_lim fun n => Nat.cast_nonneg _
 
-/-- Fekete limit for asymptotic subrank under `∀ u ≠ 0, 1 ≤ u`: `Q(s^n)^{1/n} → Q̃(s)`
+/-- Fekete limit for asymptotic subrank when `1 ≤ s`: `Q(s^n)^{1/n} → Q̃(s)`
 ([VranaZuiddam2026], Section 2.5, p. 20). -/
-theorem tendsto_subrank_rpow (h1 : ∀ u : S, u ≠ 0 → (1 : S) ≤ u) {s : S} (hs : s ≠ 0) :
+theorem tendsto_subrank_rpow {s : S} (hs : (1 : S) ≤ s) :
     Tendsto (fun n : ℕ => (subrank (s ^ n) : ℝ) ^ (n : ℝ)⁻¹) atTop (𝓝 (asymptoticSubrank s)) := by
+  have hs0 : s ≠ 0 := fun h => StrassenSemiring.not_one_le_zero (h ▸ hs)
+  have h1pow : ∀ n : ℕ, (1 : S) ≤ s ^ n := fun n => by
+    simpa only [one_pow] using StrassenSemiring.pow_le_pow_left hs n
   have hQpos : ∀ n : ℕ, (0 : ℝ) < (subrank (s ^ n) : ℝ) := fun n => by
-    exact_mod_cast one_le_subrank h1 (StrassenSemiring.pow_ne_zero hs n)
+    exact_mod_cast one_le_subrank (h1pow n)
   have hsub : Submultiplicative (fun n : ℕ => ((subrank (s ^ n) : ℝ))⁻¹) := by
     intro m n
     dsimp only
     rw [← mul_inv, pow_add]
     exact inv_anti₀ (mul_pos (hQpos m) (hQpos n)) (by exact_mod_cast subrank_mul_ge (s ^ m) (s ^ n))
   have hlim := hsub.tendsto_lim fun n => inv_nonneg.mpr (hQpos n).le
-  have hrank_pow : ∀ n : ℕ, rank (s ^ n) ≤ rank s ^ n := by
-    intro n
+  have hrank_pow : ∀ n : ℕ, rank (s ^ n) ≤ rank s ^ n := fun n => by
     induction n with
-    | zero =>
-        rw [pow_zero, pow_zero]
-        have h1' : rank (1 : S) = 1 := by
-          simpa only [Nat.cast_one] using rank_natCast (S := S) 1
-        rw [h1']
+    | zero => simpa only [pow_zero, Nat.cast_one] using (rank_natCast (S := S) 1).le
     | succ n ih =>
         rw [pow_succ, pow_succ]
         exact (rank_mul_le (s ^ n) s).trans (Nat.mul_le_mul_right _ ih)
-  have hrpos : (0 : ℝ) < (rank s : ℝ) := by exact_mod_cast one_le_rank hs
+  have hrpos : (0 : ℝ) < (rank s : ℝ) := by exact_mod_cast one_le_rank hs0
+  have hQr : ∀ n : ℕ, (subrank (s ^ n) : ℝ) ≤ (rank s : ℝ) ^ n := fun n => by
+    exact_mod_cast (subrank_le_rank (s ^ n)).trans (hrank_pow n)
   have hlim_pos : 0 < hsub.lim := by
     refine lt_of_lt_of_le (inv_pos.mpr hrpos) ?_
     refine le_csInf ⟨((subrank (s ^ 1) : ℝ))⁻¹ ^ ((1 : ℕ) : ℝ)⁻¹, 1, le_refl 1, rfl⟩ ?_
     rintro r ⟨n, hn, rfl⟩
     have hn1 : 1 ≤ n := hn
-    have hQr : (subrank (s ^ n) : ℝ) ≤ (rank s : ℝ) ^ n := by
-      exact_mod_cast (subrank_le_rank (s ^ n)).trans (hrank_pow n)
-    have hinv_le : ((rank s : ℝ) ^ n)⁻¹ ≤ ((subrank (s ^ n) : ℝ))⁻¹ :=
-      inv_anti₀ (hQpos n) hQr
-    have hr := Real.rpow_le_rpow (inv_nonneg.mpr (pow_nonneg hrpos.le n)) hinv_le
-      (inv_nonneg.mpr (Nat.cast_nonneg n))
-    rw [Real.inv_rpow (pow_nonneg hrpos.le n),
+    have hr := Real.rpow_le_rpow (inv_nonneg.mpr (pow_nonneg hrpos.le n))
+      (inv_anti₀ (hQpos n) (hQr n)) (inv_nonneg.mpr (Nat.cast_nonneg n))
+    rwa [Real.inv_rpow (pow_nonneg hrpos.le n),
       Real.pow_rpow_inv_natCast hrpos.le (by omega)] at hr
-    exact hr
   have hlim_inv : (hsub.lim)⁻¹ = asymptoticSubrank s := by
     have hbdd_Q : BddAbove ((fun n : ℕ => (subrank (s ^ n) : ℝ) ^ (n : ℝ)⁻¹) '' Set.Ici 1) := by
       refine ⟨(rank s : ℝ), ?_⟩
       rintro r ⟨n, hn, rfl⟩
       have hn1 : 1 ≤ n := hn
-      have hQr : (subrank (s ^ n) : ℝ) ≤ (rank s : ℝ) ^ n := by
-        exact_mod_cast (subrank_le_rank (s ^ n)).trans (hrank_pow n)
-      have hr := Real.rpow_le_rpow (hQpos n).le hQr (inv_nonneg.mpr (Nat.cast_nonneg n))
+      have hr := Real.rpow_le_rpow (hQpos n).le (hQr n) (inv_nonneg.mpr (Nat.cast_nonneg n))
       rwa [Real.pow_rpow_inv_natCast hrpos.le (by omega)] at hr
     have hne_Q : ((fun n : ℕ => (subrank (s ^ n) : ℝ) ^ (n : ℝ)⁻¹) '' Set.Ici 1).Nonempty :=
       ⟨_, 1, le_refl 1, rfl⟩
@@ -748,7 +720,7 @@ theorem tendsto_subrank_rpow (h1 : ∀ u : S, u ≠ 0 → (1 : S) ≤ u) {s : S}
       have hQ_pos : 0 < asymptoticSubrank s := by
         have h1' : (1 : ℝ) ≤ (subrank (s ^ 1) : ℝ) ^ ((1 : ℕ) : ℝ)⁻¹ := by
           simp only [Nat.cast_one, inv_one, Real.rpow_one]
-          exact_mod_cast one_le_subrank h1 (StrassenSemiring.pow_ne_zero hs 1)
+          exact_mod_cast one_le_subrank (h1pow 1)
         exact lt_of_lt_of_le zero_lt_one (h1'.trans (le_csSup hbdd_Q ⟨1, le_refl 1, rfl⟩))
       rw [← inv_le_iff_one_le_mul₀ hQ_pos]
       refine le_csInf hne_inv ?_
@@ -762,8 +734,7 @@ theorem tendsto_subrank_rpow (h1 : ∀ u : S, u ≠ 0 → (1 : S) ≤ u) {s : S}
       rw [le_inv_comm₀ (Real.rpow_pos_of_pos (hQpos n) _) hlim_pos, ← Real.inv_rpow (hQpos n).le]
       exact hsub.lim_le_rpow (fun k => inv_nonneg.mpr (hQpos k).le) (by omega)
   rw [← hlim_inv]
-  have hinv_lim := hlim.inv₀ hlim_pos.ne'
-  exact hinv_lim.congr fun n => by rw [Real.inv_rpow (hQpos n).le, inv_inv]
+  exact (hlim.inv₀ hlim_pos.ne').congr fun n => by rw [Real.inv_rpow (hQpos n).le, inv_inv]
 
 /-- Every spectral point lies between asymptotic subrank and asymptotic rank
 ([VranaZuiddam2026], Section 2.5, p. 20). -/
@@ -890,7 +861,8 @@ theorem spectralInterp_le_max {A : Set S} (hA : IsADecomposable A)
     have h1 : f₁ s = 0 := le_antisymm ((le_max_right _ _).trans_eq hm0) (f₁.nonneg s)
     have hprod : f₀ s ^ (1 - t) * f₁ s ^ t = 0 := by
       by_cases ht0 : t = 0
-      · subst ht0; simp only [h0, sub_zero, Real.rpow_one, zero_mul]
+      · subst ht0
+        simp only [h0, sub_zero, Real.rpow_one, zero_mul]
       · simp only [h1, Real.zero_rpow ht0, mul_zero]
     rw [hm0]
     exact hle.trans_eq hprod
@@ -906,20 +878,76 @@ theorem spectralInterp_le_max {A : Set S} (hA : IsADecomposable A)
       _ = max (f₀ s) (f₁ s) := by
           rw [← Real.rpow_add hm_pos, sub_add_cancel, Real.rpow_one]
 
-/-- Corollary 2.14 of [VranaZuiddam2026] (p. 20): given the asymptotic spectrum duality endpoint
-identities `sInf Δ(s) = Q̃(s)` and `sSup Δ(s) = R̃(s)` (supplied externally by Strassen duality,
-[Strassen1988], Theorem 3.8 and [WigdersonZuiddam2026], Corollaries 3.30–3.31), the spectrum image
-`Δ(s)` equals the closed interval `[Q̃(s), R̃(s)]`. -/
-theorem evalImage_eq_Icc_asymptoticSubrank_asymptoticRank_of_duality
-    {A : Set S} (hA : IsADecomposable A)
-    (f₁ : SpectralPoint S) (hcov : ∀ f₀ : SpectralPoint S, HasACoverProperty A ![f₀, f₁])
-    (s : S)
-    (hInf : sInf (evalImage s) = asymptoticSubrank s)
-    (hSup : sSup (evalImage s) = asymptoticRank s) :
-    evalImage s = Set.Icc (asymptoticSubrank s) (asymptoticRank s) := by
-  rw [evalImage_eq_Icc hA f₁ hcov s, hInf, hSup]
-
 end AsymptoticRankSubrank
 
+/-! ### Inline non-vacuity witnesses -/
+
+private example :
+    ∃ (_ : StrassenSemiring NNReal) (A : Set NNReal) (f : SpectralPoint NNReal),
+      ContractibleSpace (SpectralPoint NNReal) ∧
+      evalImage (2 : NNReal) =
+        Set.Icc (sInf (evalImage (2 : NNReal))) (sSup (evalImage (2 : NNReal))) ∧
+      Convex ℝ (Set.range fun g : SpectralPoint NNReal => fun a : A => Real.log (g a.val)) ∧
+      ConvexOn ℝ (Set.Icc (0 : ℝ) 1) (fun t => Real.log (spectralInterpVal A f f t 2)) ∧
+      Tendsto (fun n : ℕ => (subrank ((3 / 2 : NNReal) ^ n) : ℝ) ^ (n : ℝ)⁻¹)
+        atTop (𝓝 (asymptoticSubrank (3 / 2 : NNReal))) ∧
+      Tendsto (fun n : ℕ => (rank ((3 / 2 : NNReal) ^ n) : ℝ) ^ (n : ℝ)⁻¹)
+        atTop (𝓝 (asymptoticRank (3 / 2 : NNReal))) := by
+  let _ : StrassenSemiring NNReal :=
+    { zero_le _ := bot_le
+      add_le_add_left h u := add_le_add h (le_refl u)
+      mul_le_mul_of_nonneg_left h u := mul_le_mul_of_nonneg_left h bot_le
+      natCast_le_natCast_iff := Nat.cast_le
+      archimedean {s} hs t := by
+        obtain ⟨m, hm⟩ := exists_nat_gt ((t : ℝ) / (s : ℝ))
+        have hs0 : (0 : ℝ) < (s : ℝ) := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hs)
+        exact ⟨m, by exact_mod_cast ((div_lt_iff₀ hs0).mp hm).le⟩ }
+  let A : Set NNReal := {x : NNReal | x ≠ 0}
+  have hA : IsADecomposable A :=
+    IsADecomposable.of_tendsto (fun _ h => h) (fun _ ha _ hb => mul_ne_zero ha hb)
+      (fun m hm => Nat.cast_ne_zero.mpr (by omega)) (fun s hs => ⟨s, hs, le_refl s⟩) fun s hs => by
+        have h1 : ∀ n : ℕ, ((aLength A (s ^ n)).toNat : ℝ) ^ (n : ℝ)⁻¹ = 1 := fun n => by
+          rw [aLength_eq_one_of_mem (pow_ne_zero n hs) (pow_ne_zero n hs)]
+          simp only [ENat.toNat_one, Nat.cast_one, Real.one_rpow]
+        simp_rw [h1]
+        exact tendsto_const_nhds
+  let idF : SpectralPoint NNReal :=
+    ⟨fun x => (x : ℝ), NNReal.coe_nonneg, NNReal.coe_zero, NNReal.coe_one,
+      NNReal.coe_add, NNReal.coe_mul, fun h => NNReal.coe_le_coe.mpr h⟩
+  have heq : ∀ g : SpectralPoint NNReal, g = idF := fun g => by
+    ext x
+    change g x = (x : ℝ)
+    refine sub_eq_zero.mp (abs_eq_zero.mp (le_antisymm ?_ (abs_nonneg _)))
+    refine le_of_forall_pos_le_add fun ε hε => ?_
+    obtain ⟨n, hn⟩ := exists_nat_gt ε⁻¹
+    have hn0 : (0 : ℝ) < n := (inv_pos.mpr hε).trans hn
+    set p := Nat.floor ((n : ℝ) * x)
+    have h1 : (p : NNReal) ≤ (n : NNReal) * x := by
+      exact_mod_cast Nat.floor_le (by positivity : (0 : ℝ) ≤ (n : ℝ) * x)
+    have h2 : (n : NNReal) * x ≤ ((p + 1 : ℕ) : NNReal) := by
+      exact_mod_cast (Nat.lt_floor_add_one ((n : ℝ) * x)).le
+    have hf1 : (p : ℝ) ≤ (n : ℝ) * g x := by
+      simpa only [g.map_natCast, g.map_mul] using g.monotone h1
+    have hf2 : (n : ℝ) * g x ≤ (p : ℝ) + 1 := by
+      have hm := g.monotone h2
+      rwa [g.map_mul, g.map_natCast, g.map_natCast, Nat.cast_add, Nat.cast_one] at hm
+    have hεn : (1 : ℝ) ≤ (n : ℝ) * ε := ((inv_lt_iff_one_lt_mul₀ hε).mp hn).le
+    have hfl := Nat.floor_le (by positivity : (0 : ℝ) ≤ (n : ℝ) * x)
+    have hlt := Nat.lt_floor_add_one ((n : ℝ) * x)
+    rw [zero_add, abs_le]
+    exact ⟨by nlinarith, by nlinarith⟩
+  have hcov : ∀ f₀ f₁ : SpectralPoint NNReal, HasACoverProperty A ![f₀, f₁] := fun f₀ f₁ => by
+    have hfun : ![f₀, f₁] = fun _ => idF := funext fun i => heq _
+    rw [hfun]
+    exact hasACoverProperty_const (fun _ h => h) idF
+  have h32 : (1 : NNReal) ≤ (3 / 2 : NNReal) := by
+    exact_mod_cast (by norm_num : (1 : ℝ) ≤ 3 / 2)
+  exact ⟨inferInstance, A, idF,
+    contractibleSpace_spectralPoint hA idF fun f₀ => hcov f₀ idF,
+    evalImage_eq_Icc hA idF (fun f₀ => hcov f₀ idF) 2,
+    convex_log_evalA hA hcov,
+    log_spectralInterp_convexOn hA (hcov idF idF) (by norm_num : (2 : NNReal) ≠ 0),
+    tendsto_subrank_rpow h32,
+    tendsto_rank_rpow (3 / 2 : NNReal)⟩
 
 end Cslib.Algebra.StrassenSpectrum

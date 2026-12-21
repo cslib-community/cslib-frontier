@@ -98,7 +98,8 @@ private theorem nonempty_wRank {A : Set S} {w : S → ℝ}
     { r : ℝ | ∃ l : List S, (∀ a ∈ l, a ∈ A) ∧ s ≤ l.sum ∧ r = (l.map w).sum }.Nonempty := by
   obtain ⟨m, hm1, hsm⟩ := StrassenSemiring.exists_le_natCast s
   refine ⟨w (m : S), [(m : S)], fun x hx => ?_, ?_, ?_⟩
-  · rw [List.mem_singleton.mp hx]; exact hNat m hm1
+  · rw [List.mem_singleton.mp hx]
+    exact hNat m hm1
   · simpa only [List.sum_cons, List.sum_nil, add_zero] using hsm
   · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
 
@@ -207,7 +208,8 @@ theorem wSubrank_mul_ge {A : Set S} {w : S → ℝ}
     · have hright : ∀ a ∈ A, a ≤ s → w a * wSubrank A w t ≤ wSubrank A w (s * t) := by
         intro a ha has
         by_cases hwa : w a = 0
-        · rw [hwa, zero_mul]; exact wSubrank_nonneg hNat hw (s * t)
+        · rw [hwa, zero_mul]
+          exact wSubrank_nonneg hNat hw (s * t)
         · have hwa_pos : 0 < w a := lt_of_le_of_ne (hw.nonneg a ha) (Ne.symm hwa)
           rw [← le_div_iff₀' hwa_pos]
           refine csSup_le ht ?_
@@ -215,7 +217,8 @@ theorem wSubrank_mul_ge {A : Set S} {w : S → ℝ}
           rw [le_div_iff₀' hwa_pos, ← hw.map_mul a ha b hb]
           exact le_wSubrank hNat hw (hMul a ha b hb) (StrassenSemiring.mul_le_mul has hbt)
       by_cases hqt : wSubrank A w t = 0
-      · rw [hqt, mul_zero]; exact wSubrank_nonneg hNat hw (s * t)
+      · rw [hqt, mul_zero]
+        exact wSubrank_nonneg hNat hw (s * t)
       · have hqt_pos : 0 < wSubrank A w t :=
           lt_of_le_of_ne (wSubrank_nonneg hNat hw t) (Ne.symm hqt)
         rw [← le_div_iff₀ hqt_pos]
@@ -268,7 +271,9 @@ theorem wRank_mul_le {A : Set S} {w : S → ℝ}
         rw [List.mem_map] at hx
         rcases hx with ⟨b, hb, rfl⟩
         exact hMul a (hl₁ a ha) b (hl₂ b hb))
-      (by rw [StrassenSemiring.list_flatMap_mul_sum]; exact StrassenSemiring.mul_le_mul hsl₁ htl₂)
+      (by
+        rw [StrassenSemiring.list_flatMap_mul_sum]
+        exact StrassenSemiring.mul_le_mul hsl₁ htl₂)
   have hstep : ∀ l₁ : List S, (∀ a ∈ l₁, a ∈ A) → s ≤ l₁.sum →
       wRank A w (s * t) ≤ (l₁.map w).sum * wRank A w t := by
     intro l₁ hl₁ hsl₁
@@ -436,7 +441,7 @@ theorem spectralVal_pow_le_wRank_pow {A : Set S} {w : S → ℝ}
         rw [← pow_mul, mul_comm n m, pow_mul]
         exact StrassenSemiring.pow_le_pow_left hbm n
       have hchain : w b ^ n ≤ wRank A w (s ^ n) ^ m := by
-        calc w b ^ n = w (b ^ n) := (hw.map_pow hA.mul_mem hA.one_mem hb n).symm
+        calc w b ^ n = w (b ^ n) := (hw.map_pow hA.mul_mem hb n).symm
           _ ≤ wSubrank A w ((s ^ n) ^ m) := le_wSubrank hA.natCast_mem hw hbn hbn_le
           _ ≤ wRank A w ((s ^ n) ^ m) := wSubrank_le_wRank hA.natCast_mem hw _
           _ ≤ wRank A w (s ^ n) ^ m := wRank_pow_le hA.mul_mem hA.natCast_mem hw (s ^ n) m
@@ -562,7 +567,7 @@ theorem spectralVal_eq_of_mem {A : Set S} {w : S → ℝ}
   have hconst : ∀ᶠ n : ℕ in atTop, wSubrank A w (a ^ n) ^ (n : ℝ)⁻¹ = w a := by
     refine (eventually_ge_atTop 1).mono fun n hn => ?_
     rw [wSubrank_eq_of_mem hA.natCast_mem hw (hA.pow_mem ha n),
-      hw.map_pow hA.mul_mem hA.one_mem ha n,
+      hw.map_pow hA.mul_mem ha n,
       Real.pow_rpow_inv_natCast (hw.nonneg a ha) (by omega)]
   exact tendsto_nhds_unique (tendsto_wSubrank_rpow hA hw ha0)
     (tendsto_const_nhds.congr' (hconst.mono fun _ h => h.symm))
@@ -572,9 +577,11 @@ theorem spectralVal_mul {A : Set S} {w : S → ℝ}
     (hA : IsADecomposable A) (hw : IsAGood A w) (s t : S) :
     spectralVal A w (s * t) = spectralVal A w s * spectralVal A w t := by
   by_cases hs : s = 0
-  · subst hs; simp only [zero_mul, spectralVal_zero hA.subset_ne_zero]
+  · subst hs
+    simp only [zero_mul, spectralVal_zero hA.subset_ne_zero]
   by_cases ht : t = 0
-  · subst ht; simp only [mul_zero, spectralVal_zero hA.subset_ne_zero]
+  · subst ht
+    simp only [mul_zero, spectralVal_zero hA.subset_ne_zero]
   have hst : s * t ≠ 0 := StrassenSemiring.mul_ne_zero hs ht
   have hmulQ := (tendsto_wSubrank_rpow hA hw hs).mul (tendsto_wSubrank_rpow hA hw ht)
   have hmulR := (tendsto_wRank_rpow hA hw hs).mul (tendsto_wRank_rpow hA hw ht)
@@ -606,87 +613,69 @@ theorem spectralVal_mul {A : Set S} {w : S → ℝ}
 
 private theorem tendsto_const_rpow_inv {c : ℝ} (hc : 0 < c) :
     Tendsto (fun n : ℕ => c ^ (n : ℝ)⁻¹) atTop (𝓝 1) := by
-  have hinv : Tendsto (fun n : ℕ => (n : ℝ)⁻¹) atTop (𝓝 0) :=
-    tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop
-  have hcomp := ((Real.continuous_const_rpow hc.ne').tendsto 0).comp hinv
-  simpa only [Function.comp_def, Real.rpow_zero] using hcomp
+  have h := ((Real.continuous_const_rpow hc.ne').tendsto 0).comp
+    (tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop)
+  simpa only [Function.comp_def, Real.rpow_zero] using h
 
 private theorem tendsto_natCast_add_one_rpow_inv :
     Tendsto (fun n : ℕ => ((n + 1 : ℕ) : ℝ) ^ (n : ℝ)⁻¹) atTop (𝓝 1) := by
-  have hlog : Tendsto (fun n : ℕ => Real.log ((n + 1 : ℕ) : ℝ) / (n : ℝ)) atTop (𝓝 0) := by
-    have h1 := (Real.tendsto_pow_log_div_mul_add_atTop 1 (-1) 1 one_ne_zero).comp
-      (tendsto_natCast_atTop_atTop.comp (tendsto_add_atTop_nat 1))
-    refine h1.congr fun n => ?_
-    simp only [Function.comp_def, pow_one, one_mul, Nat.cast_add, Nat.cast_one,
-      add_neg_cancel_right]
+  have hlog : Tendsto (fun n : ℕ => Real.log ((n + 1 : ℕ) : ℝ) / (n : ℝ)) atTop (𝓝 0) :=
+    ((Real.tendsto_pow_log_div_mul_add_atTop 1 (-1) 1 one_ne_zero).comp
+      (tendsto_natCast_atTop_atTop.comp (tendsto_add_atTop_nat 1))).congr fun n => by
+        simp only [Function.comp_def, pow_one, one_mul, Nat.cast_add, Nat.cast_one,
+          add_neg_cancel_right]
   have hexp : Tendsto (fun n : ℕ => Real.exp (Real.log ((n + 1 : ℕ) : ℝ) / (n : ℝ)))
       atTop (𝓝 1) := by
-    have hcomp := (Real.continuous_exp.tendsto 0).comp hlog
-    simpa only [Function.comp_def, Real.exp_zero] using hcomp
+    simpa only [Function.comp_def, Real.exp_zero] using (Real.continuous_exp.tendsto 0).comp hlog
   refine hexp.congr' ((eventually_ge_atTop 1).mono fun n _ => ?_)
   dsimp only
   rw [Real.rpow_def_of_pos (Nat.cast_pos.mpr (Nat.succ_pos n)), div_eq_mul_inv]
 
-/-- Superadditivity of `F_w`: `F_w(s) + F_w(t) ≤ F_w(s + t)` (part of Theorem 2.4(i),
-[VranaZuiddam2026], p. 16). -/
-theorem spectralVal_add_ge {A : Set S} {w : S → ℝ}
+private theorem spectralVal_add_ge {A : Set S} {w : S → ℝ}
     (hA : IsADecomposable A) (hw : IsAGood A w) (s t : S) :
     spectralVal A w s + spectralVal A w t ≤ spectralVal A w (s + t) := by
-  have hFpow : ∀ (u : S) (k : ℕ), spectralVal A w (u ^ k) = spectralVal A w u ^ k := by
-    intro u k
+  have hFpow : ∀ (u : S) (k : ℕ), spectralVal A w (u ^ k) = spectralVal A w u ^ k := fun u k => by
     induction k with
     | zero => simp only [pow_zero, spectralVal_eq_of_mem hA hw hA.one_mem, hw.map_one]
     | succ k ih => rw [pow_succ, pow_succ, spectralVal_mul hA hw, ih]
-  have hFnat : ∀ m : ℕ, spectralVal A w (m : S) = (m : ℝ) := by
-    intro m
-    cases m with
-    | zero => simp only [Nat.cast_zero, spectralVal_zero hA.subset_ne_zero]
-    | succ m =>
-        rw [spectralVal_eq_of_mem hA hw (hA.natCast_mem (m + 1) (Nat.succ_le_succ (Nat.zero_le m))),
-          hw.map_natCast (m + 1) (Nat.succ_le_succ (Nat.zero_le m))]
-  have hhi : Tendsto
-      (fun n : ℕ => ((n + 1 : ℕ) : ℝ) ^ (n : ℝ)⁻¹ * spectralVal A w (s + t))
+  have hhi : Tendsto (fun n : ℕ => ((n + 1 : ℕ) : ℝ) ^ (n : ℝ)⁻¹ * spectralVal A w (s + t))
       atTop (𝓝 (spectralVal A w (s + t))) := by
     simpa only [one_mul] using tendsto_natCast_add_one_rpow_inv.mul tendsto_const_nhds
-  refine le_of_tendsto_of_tendsto tendsto_const_nhds hhi ?_
-  refine (eventually_ge_atTop 1).mono fun n hn => ?_
-  have hterm : ∀ j ∈ Finset.range (n + 1),
-      (n.choose j : ℝ) * spectralVal A w s ^ j * spectralVal A w t ^ (n - j) ≤
-        spectralVal A w (s + t) ^ n := by
-    intro j hj
-    have hsingle : s ^ j * t ^ (n - j) * (n.choose j : S) ≤ (s + t) ^ n := by
-      rw [add_pow]
-      exact StrassenSemiring.single_le_sum (Finset.range (n + 1))
-        (fun m => s ^ m * t ^ (n - m) * (n.choose m : S)) hj
-    have hmono := spectralVal_mono hA.natCast_mem hw hsingle
-    rw [spectralVal_mul hA hw, spectralVal_mul hA hw, hFpow, hFpow, hFpow, hFnat] at hmono
-    linarith
+  refine le_of_tendsto_of_tendsto tendsto_const_nhds hhi
+    ((eventually_ge_atTop 1).mono fun n hn => ?_)
   have hsum : (spectralVal A w s + spectralVal A w t) ^ n ≤
       ((n + 1 : ℕ) : ℝ) * spectralVal A w (s + t) ^ n := by
     rw [add_pow]
-    calc ∑ j ∈ Finset.range (n + 1),
-            spectralVal A w s ^ j * spectralVal A w t ^ (n - j) * (n.choose j : ℝ)
-        = ∑ j ∈ Finset.range (n + 1),
-            (n.choose j : ℝ) * spectralVal A w s ^ j * spectralVal A w t ^ (n - j) :=
-          Finset.sum_congr rfl fun j _ => by ring
-      _ ≤ ∑ _j ∈ Finset.range (n + 1), spectralVal A w (s + t) ^ n := Finset.sum_le_sum hterm
-      _ = ((n + 1 : ℕ) : ℝ) * spectralVal A w (s + t) ^ n := by
-          simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  have hFnn_s := spectralVal_nonneg hA.natCast_mem hw s
-  have hFnn_t := spectralVal_nonneg hA.natCast_mem hw t
-  have hFnn_st := spectralVal_nonneg hA.natCast_mem hw (s + t)
-  have hr := Real.rpow_le_rpow (pow_nonneg (add_nonneg hFnn_s hFnn_t) n) hsum
-    (inv_nonneg.mpr (Nat.cast_nonneg n))
-  rw [Real.pow_rpow_inv_natCast (add_nonneg hFnn_s hFnn_t) (by omega),
-    Real.mul_rpow (Nat.cast_nonneg (n + 1)) (pow_nonneg hFnn_st n),
-    Real.pow_rpow_inv_natCast hFnn_st (by omega)] at hr
-  exact hr
+    refine (Finset.sum_le_sum (g := fun _ => spectralVal A w (s + t) ^ n) fun j hj => ?_).trans_eq
+      (by simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul])
+    have hch := Nat.choose_pos (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))
+    have hmono := spectralVal_mono hA.natCast_mem hw
+      (add_pow s t n ▸ StrassenSemiring.single_le_sum (Finset.range (n + 1)) _ hj)
+    rwa [spectralVal_mul hA hw, spectralVal_mul hA hw, hFpow, hFpow, hFpow,
+      spectralVal_eq_of_mem hA hw (hA.natCast_mem _ hch), hw.map_natCast _ hch] at hmono
+  have hnn := add_nonneg (spectralVal_nonneg hA.natCast_mem hw s)
+    (spectralVal_nonneg hA.natCast_mem hw t)
+  have hst_nn := spectralVal_nonneg hA.natCast_mem hw (s + t)
+  have hr := Real.rpow_le_rpow (pow_nonneg hnn n) hsum (inv_nonneg.mpr (Nat.cast_nonneg n))
+  rwa [Real.pow_rpow_inv_natCast hnn (by omega),
+    Real.mul_rpow (Nat.cast_nonneg (n + 1)) (pow_nonneg hst_nn n),
+    Real.pow_rpow_inv_natCast hst_nn (by omega)] at hr
 
 private theorem exists_const_wRank_pow_le {A : Set S} {w : S → ℝ}
-    (hA : IsADecomposable A) (hw : IsAGood A w) {u : S} (hu : u ≠ 0) {z : ℝ}
+    (hA : IsADecomposable A) (hw : IsAGood A w) (u : S) {z : ℝ}
     (hz : spectralVal A w u < z) :
     ∃ C : ℝ, 0 < C ∧ ∀ j : ℕ, wRank A w (u ^ j) ≤ C * z ^ j := by
   have hz_pos : 0 < z := (spectralVal_nonneg hA.natCast_mem hw u).trans_lt hz
+  by_cases hu : u = 0
+  · subst hu
+    refine ⟨1, zero_lt_one, fun j => ?_⟩
+    cases j with
+    | zero =>
+        simp only [pow_zero, mul_one, wRank_eq_of_mem hA.natCast_mem hw hA.one_mem,
+          hw.map_one, le_refl]
+    | succ j =>
+        rw [zero_pow (Nat.succ_ne_zero j), wRank_zero hw]
+        positivity
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     ((tendsto_wRank_rpow hA hw hu).eventually (gt_mem_nhds hz))
   let f : ℕ → ℝ := fun j => wRank A w (u ^ j) / z ^ j
@@ -694,86 +683,60 @@ private theorem exists_const_wRank_pow_le {A : Set S} {w : S → ℝ}
     ⟨0, Finset.mem_range.mpr (Nat.zero_lt_succ N)⟩ f)
   refine ⟨C, lt_of_lt_of_le zero_lt_one (le_max_left _ _), fun j => ?_⟩
   by_cases hj : j ≤ N
-  · have hmem : j ∈ Finset.range (N + 1) := Finset.mem_range.mpr (Nat.lt_succ_of_le hj)
-    have hfj : f j ≤ C := (Finset.le_sup' f hmem).trans (le_max_right _ _)
-    exact (div_le_iff₀ (pow_pos hz_pos j)).mp hfj
-  · have hjN : N ≤ j := by omega
-    have hlt := hN j hjN
-    have hRnn : 0 ≤ wRank A w (u ^ j) :=
+  · exact (div_le_iff₀ (pow_pos hz_pos j)).mp
+      ((Finset.le_sup' f (Finset.mem_range.mpr (Nat.lt_succ_of_le hj))).trans (le_max_right _ _))
+  · have hRnn : 0 ≤ wRank A w (u ^ j) :=
       (wSubrank_nonneg hA.natCast_mem hw _).trans (wSubrank_le_wRank hA.natCast_mem hw _)
-    have hpow := pow_le_pow_left₀ (Real.rpow_nonneg hRnn _) hlt.le j
+    have hpow := pow_le_pow_left₀ (Real.rpow_nonneg hRnn _) (hN j (by omega)).le j
     rw [Real.rpow_inv_natCast_pow hRnn (by omega)] at hpow
     exact hpow.trans (le_mul_of_one_le_left (pow_nonneg hz_pos.le j) (le_max_left _ _))
 
-/-- Subadditivity of `F_w`: `F_w(s + t) ≤ F_w(s) + F_w(t)` for nonzero `s, t` (part of
-Theorem 2.4(i), [VranaZuiddam2026], p. 16). -/
-theorem spectralVal_add_le {A : Set S} {w : S → ℝ}
-    (hA : IsADecomposable A) (hw : IsAGood A w) {s t : S} (hs : s ≠ 0) (ht : t ≠ 0) :
+private theorem spectralVal_add_le {A : Set S} {w : S → ℝ}
+    (hA : IsADecomposable A) (hw : IsAGood A w) (s t : S) :
     spectralVal A w (s + t) ≤ spectralVal A w s + spectralVal A w t := by
-  have hst : s + t ≠ 0 := StrassenSemiring.add_ne_zero_of_left hs
   have hupper : ∀ x y : ℝ, spectralVal A w s < x → spectralVal A w t < y →
       spectralVal A w (s + t) ≤ x + y := by
     intro x y hx hy
-    obtain ⟨Cs, hCs_pos, hCs⟩ := exists_const_wRank_pow_le hA hw hs hx
-    obtain ⟨Ct, hCt_pos, hCt⟩ := exists_const_wRank_pow_le hA hw ht hy
+    obtain ⟨Cs, hCs_pos, hCs⟩ := exists_const_wRank_pow_le hA hw s hx
+    obtain ⟨Ct, hCt_pos, hCt⟩ := exists_const_wRank_pow_le hA hw t hy
     have hx_pos : 0 < x := (spectralVal_nonneg hA.natCast_mem hw s).trans_lt hx
     have hy_pos : 0 < y := (spectralVal_nonneg hA.natCast_mem hw t).trans_lt hy
     have hhi : Tendsto (fun n : ℕ => (Cs * Ct) ^ (n : ℝ)⁻¹ * (x + y)) atTop (𝓝 (x + y)) := by
-      simpa only [one_mul] using (tendsto_const_rpow_inv (mul_pos hCs_pos hCt_pos)).mul
-        tendsto_const_nhds
-    refine le_of_tendsto_of_tendsto tendsto_const_nhds hhi ?_
-    refine (eventually_ge_atTop 1).mono fun n hn => ?_
+      simpa only [one_mul] using
+        (tendsto_const_rpow_inv (mul_pos hCs_pos hCt_pos)).mul tendsto_const_nhds
+    refine le_of_tendsto_of_tendsto tendsto_const_nhds hhi
+      ((eventually_ge_atTop 1).mono fun n hn => ?_)
     have hR_sum : wRank A w ((s + t) ^ n) ≤ Cs * Ct * (x + y) ^ n := by
       rw [add_pow]
-      calc wRank A w (∑ j ∈ Finset.range (n + 1), s ^ j * t ^ (n - j) * (n.choose j : S))
-          ≤ ∑ j ∈ Finset.range (n + 1),
-              wRank A w (s ^ j * t ^ (n - j) * (n.choose j : S)) :=
-            wRank_sum_le hA.natCast_mem hw _ _
-        _ ≤ ∑ j ∈ Finset.range (n + 1),
-              (Cs * x ^ j) * (Ct * y ^ (n - j)) * (n.choose j : ℝ) := by
-            refine Finset.sum_le_sum fun j hj => ?_
-            have hch : 1 ≤ n.choose j :=
-              Nat.choose_pos (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))
-            have h1 := wRank_mul_le hA.mul_mem hA.natCast_mem hw
-              (s ^ j * t ^ (n - j)) (n.choose j : S)
-            have h2 := wRank_mul_le hA.mul_mem hA.natCast_mem hw (s ^ j) (t ^ (n - j))
-            rw [wRank_eq_of_mem hA.natCast_mem hw (hA.natCast_mem _ hch),
-              hw.map_natCast _ hch] at h1
-            have hRnn_t : 0 ≤ wRank A w (t ^ (n - j)) :=
-              (wSubrank_nonneg hA.natCast_mem hw _).trans (wSubrank_le_wRank hA.natCast_mem hw _)
-            have hmul : wRank A w (s ^ j) * wRank A w (t ^ (n - j)) ≤
-                (Cs * x ^ j) * (Ct * y ^ (n - j)) :=
-              mul_le_mul (hCs j) (hCt (n - j)) hRnn_t
-                (mul_nonneg hCs_pos.le (pow_nonneg hx_pos.le j))
-            exact h1.trans (mul_le_mul_of_nonneg_right (h2.trans hmul) (Nat.cast_nonneg _))
-        _ = Cs * Ct * (x + y) ^ n := by
-            rw [add_pow, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun j _ => by ring
-    have hFpow_le := (spectralVal_pow_le_wRank_pow hA hw (s + t) hn).trans hR_sum
-    have hFnn_st := spectralVal_nonneg hA.natCast_mem hw (s + t)
-    have hr := Real.rpow_le_rpow (pow_nonneg hFnn_st n) hFpow_le
+      refine (wRank_sum_le hA.natCast_mem hw _ _).trans ?_
+      rw [add_pow, Finset.mul_sum]
+      refine Finset.sum_le_sum fun j hj => ?_
+      have hch := Nat.choose_pos (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))
+      have h1 := wRank_mul_le hA.mul_mem hA.natCast_mem hw (s ^ j * t ^ (n - j)) (n.choose j : S)
+      rw [wRank_eq_of_mem hA.natCast_mem hw (hA.natCast_mem _ hch), hw.map_natCast _ hch] at h1
+      have h2 := (wRank_mul_le hA.mul_mem hA.natCast_mem hw (s ^ j) (t ^ (n - j))).trans
+        (mul_le_mul (hCs j) (hCt (n - j))
+          ((wSubrank_nonneg hA.natCast_mem hw _).trans (wSubrank_le_wRank hA.natCast_mem hw _))
+          (mul_nonneg hCs_pos.le (pow_nonneg hx_pos.le j)))
+      exact (h1.trans (mul_le_mul_of_nonneg_right h2 (Nat.cast_nonneg _))).trans_eq (by ring)
+    have hst_nn := spectralVal_nonneg hA.natCast_mem hw (s + t)
+    have hr := Real.rpow_le_rpow (pow_nonneg hst_nn n)
+      ((spectralVal_pow_le_wRank_pow hA hw (s + t) hn).trans hR_sum)
       (inv_nonneg.mpr (Nat.cast_nonneg n))
-    rw [Real.pow_rpow_inv_natCast hFnn_st (by omega),
+    rwa [Real.pow_rpow_inv_natCast hst_nn (by omega),
       Real.mul_rpow (mul_nonneg hCs_pos.le hCt_pos.le)
         (pow_nonneg (add_nonneg hx_pos.le hy_pos.le) n),
       Real.pow_rpow_inv_natCast (add_nonneg hx_pos.le hy_pos.le) (by omega)] at hr
-    exact hr
-  by_contra hlt
-  push Not at hlt
-  set ε := (spectralVal A w (s + t) - (spectralVal A w s + spectralVal A w t)) / 3 with hε_def
-  have hε : 0 < ε := by linarith
-  have h := hupper (spectralVal A w s + ε) (spectralVal A w t + ε) (by linarith) (by linarith)
+  refine le_of_forall_pos_le_add fun ε hε => ?_
+  have h := hupper (spectralVal A w s + ε / 2) (spectralVal A w t + ε / 2)
+    (by linarith) (by linarith)
   linarith
 
 /-- Additivity of `F_w` (part of Theorem 2.4(i), [VranaZuiddam2026], p. 16). -/
 theorem spectralVal_add {A : Set S} {w : S → ℝ}
     (hA : IsADecomposable A) (hw : IsAGood A w) (s t : S) :
-    spectralVal A w (s + t) = spectralVal A w s + spectralVal A w t := by
-  by_cases hs : s = 0
-  · subst hs; simp only [zero_add, spectralVal_zero hA.subset_ne_zero]
-  by_cases ht : t = 0
-  · subst ht; simp only [add_zero, spectralVal_zero hA.subset_ne_zero]
-  exact le_antisymm (spectralVal_add_le hA hw hs ht) (spectralVal_add_ge hA hw s t)
+    spectralVal A w (s + t) = spectralVal A w s + spectralVal A w t :=
+  le_antisymm (spectralVal_add_le hA hw s t) (spectralVal_add_ge hA hw s t)
 
 /-- Theorem 2.4(i) of [VranaZuiddam2026] (pp. 14–16): given an `A`-decomposable Strassen semiring
 `S` and an `A`-good function `w`, `F_w` defines a spectral point in `Δ(S)`. -/
@@ -824,7 +787,8 @@ theorem le_spectralPointOfAGood {A : Set S} {w : S → ℝ}
     (hA : IsADecomposable A) (hw : IsAGood A w) {g : SpectralPoint S}
     (hg : ∀ a ∈ A, g a ≤ w a) (s : S) : g s ≤ spectralPointOfAGood hA hw s := by
   by_cases hs : s = 0
-  · subst hs; simp only [SpectralPoint.map_zero, le_refl]
+  · subst hs
+    simp only [SpectralPoint.map_zero, le_refl]
   have hleR : ∀ u : S, g u ≤ wRank A w u := by
     intro u
     refine le_csInf (nonempty_wRank hA.natCast_mem u) ?_
@@ -842,7 +806,9 @@ theorem le_spectralPointOfAGood {A : Set S} {w : S → ℝ}
     exact hmono.trans hsum
   refine le_of_tendsto_of_tendsto tendsto_const_nhds (tendsto_wRank_rpow hA hw hs) ?_
   refine (eventually_ge_atTop 1).mono fun n hn => ?_
-  have h1 : g s ^ n ≤ wRank A w (s ^ n) := by rw [← g.map_pow]; exact hleR (s ^ n)
+  have h1 : g s ^ n ≤ wRank A w (s ^ n) := by
+    rw [← g.map_pow]
+    exact hleR (s ^ n)
   have hr := Real.rpow_le_rpow (pow_nonneg (g.nonneg s) n) h1 (inv_nonneg.mpr (Nat.cast_nonneg n))
   rwa [Real.pow_rpow_inv_natCast (g.nonneg s) (by omega)] at hr
 
@@ -895,5 +861,45 @@ theorem SpectralPoint.eq_of_eqOn_A {A : Set S} (hA : IsADecomposable A)
   exact hf.trans hg.symm
 
 end FromAGood
+
+/-! ### Inline non-vacuity witness -/
+
+private example :
+    ∃ (_ : StrassenSemiring NNReal) (A : Set NNReal) (hA : IsADecomposable A)
+      (f : SpectralPoint NNReal),
+      spectralPointOfAGood hA (f.isAGood A) = f ∧
+      spectralPointOfAGood hA (f.isAGood A) (2 : NNReal) = 2 := by
+  let _ : StrassenSemiring NNReal :=
+    { zero_le _ := bot_le
+      add_le_add_left h u := add_le_add h (le_refl u)
+      mul_le_mul_of_nonneg_left h u := mul_le_mul_of_nonneg_left h bot_le
+      natCast_le_natCast_iff := Nat.cast_le
+      archimedean {s} hs t := by
+        obtain ⟨m, hm⟩ := exists_nat_gt ((t : ℝ) / (s : ℝ))
+        have hs0 : (0 : ℝ) < (s : ℝ) := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hs)
+        exact ⟨m, by exact_mod_cast ((div_lt_iff₀ hs0).mp hm).le⟩ }
+  let A : Set NNReal := {x : NNReal | x ≠ 0}
+  have hA : IsADecomposable A :=
+    IsADecomposable.of_tendsto (fun _ h => h) (fun _ ha _ hb => mul_ne_zero ha hb)
+      (fun m hm => Nat.cast_ne_zero.mpr (by omega)) (fun s hs => ⟨s, hs, le_refl s⟩) fun s hs => by
+        have h1 : ∀ n : ℕ, ((aLength A (s ^ n)).toNat : ℝ) ^ (n : ℝ)⁻¹ = 1 := fun n => by
+          rw [aLength_eq_one_of_mem (pow_ne_zero n hs) (pow_ne_zero n hs)]
+          simp only [ENat.toNat_one, Nat.cast_one, Real.one_rpow]
+        simp_rw [h1]
+        exact tendsto_const_nhds
+  let idF : SpectralPoint NNReal :=
+    ⟨fun x => (x : ℝ), NNReal.coe_nonneg, NNReal.coe_zero, NNReal.coe_one,
+      NNReal.coe_add, NNReal.coe_mul, fun h => NNReal.coe_le_coe.mpr h⟩
+  have h2 : (2 : NNReal) ∈ A := by
+    change (2 : NNReal) ≠ 0
+    norm_num
+  have _ := spectralVal_sandwich hA (idF.isAGood A) h2 (n := 2) (by norm_num)
+  have _ := tendsto_wSubrank_rpow hA (idF.isAGood A) h2
+  have _ := tendsto_wRank_rpow hA (idF.isAGood A) h2
+  refine ⟨inferInstance, A, hA, idF,
+    (spectralPointOfAGood_unique hA (idF.isAGood A) fun _ _ => rfl).symm, ?_⟩
+  rw [spectralPointOfAGood_eq_of_mem hA (idF.isAGood A) h2]
+  change ((2 : NNReal) : ℝ) = 2
+  norm_num
 
 end Cslib.Algebra.StrassenSpectrum

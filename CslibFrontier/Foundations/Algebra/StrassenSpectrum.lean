@@ -27,16 +27,17 @@ into three focused submodules under `CslibFrontier.Foundations.Algebra.StrassenS
 * `StrassenSpectrum.Interpolation`: `HasACoverProperty`, `geomAvg`, Lemma 2.9, all six parts of
   Theorem 2.10 (`spectralInterp`, `restrictAHomeomorph`, `continuous_spectralInterp_joint`),
   Corollaries 2.11–2.13 (`isPathConnected_evalTuple`, `evalImage_eq_Icc`,
-  `contractibleSpace_spectralPoint`, `convex_log_evalA`), and Section 2.5 / conditional Corollary
-  2.14 (Sections 2.3–2.5, pp. 16–20).
+  `contractibleSpace_spectralPoint`, `convex_log_evalA`), and Section 2.5 (`subrank`, `rank`,
+  `asymptoticSubrank`, `asymptoticRank`, Fekete limits, `log_spectralInterp_convexOn`,
+  `spectralInterp_le_geomAvg`; Sections 2.3–2.5, pp. 16–20).
 
 Compared to `Cslib.SemiringSpectrum.points`
 (`CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension`), which studies monotone
 homomorphisms `T →+* ℝ≥0` as a set over partially ordered semirings (with character existence and
 asymptotic comparison assuming `∀ x ≠ 0, 1 ≤ x`), `StrassenSemiring` works over a general
 Archimedean `Preorder` without antisymmetry or `∀ s ≠ 0, 1 ≤ s` (covering `NNReal` and preordered
-tensor semirings directly, with `∀ s ≠ 0, 1 ≤ s` assumed only in Section 2.5) and bundles
-`SpectralPoint S` as a compact Hausdorff space for interpolation and contractibility.
+tensor semirings directly, with `1 ≤ s` assumed only for `tendsto_subrank_rpow` in Section 2.5)
+and bundles `SpectralPoint S` as a compact Hausdorff space for interpolation and contractibility.
 
 ## Main definitions
 
@@ -52,7 +53,7 @@ tensor semirings directly, with `∀ s ≠ 0, 1 ≤ s` assumed only in Section 2
   `Cslib.Algebra.StrassenSpectrum.restrictAHomeomorph`, `Cslib.Algebra.StrassenSpectrum.evalTuple`,
   `Cslib.Algebra.StrassenSpectrum.evalImage`, `Cslib.Algebra.StrassenSpectrum.subrank`,
   `Cslib.Algebra.StrassenSpectrum.rank`, `Cslib.Algebra.StrassenSpectrum.asymptoticSubrank`,
-  `Cslib.Algebra.StrassenSpectrum.asymptoticRank`, `Cslib.Algebra.StrassenSpectrum.IsGapped`.
+  `Cslib.Algebra.StrassenSpectrum.asymptoticRank`.
 
 ## Main results
 
@@ -80,8 +81,7 @@ tensor semirings directly, with `∀ s ≠ 0, 1 ≤ s` assumed only in Section 2
   `Cslib.Algebra.StrassenSpectrum.tendsto_subrank_rpow`,
   `Cslib.Algebra.StrassenSpectrum.asymptoticSubrank_le_spectralPoint_le_asymptoticRank`,
   `Cslib.Algebra.StrassenSpectrum.log_spectralInterp_convexOn`,
-  `Cslib.Algebra.StrassenSpectrum.spectralInterp_le_geomAvg`,
-  `Cslib.Algebra.StrassenSpectrum.evalImage_eq_Icc_asymptoticSubrank_asymptoticRank_of_duality`.
+  `Cslib.Algebra.StrassenSpectrum.spectralInterp_le_geomAvg`.
 
 ## References
 
@@ -89,7 +89,4 @@ tensor semirings directly, with `∀ s ≠ 0, 1 ≤ s` assumed only in Section 2
   arXiv:2611.34664v1 (2026), Section 2, pp. 12–20.
 * [Strassen1988]: V. Strassen, *The asymptotic spectrum of tensors*, J. Reine Angew. Math. 384
   (1988), 102–152 (secondary citation via [VranaZuiddam2026]).
-* [WigdersonZuiddam2026]: A. Wigderson and J. Zuiddam, *Asymptotic spectra: Theory, applications,
-  and extensions*, Bull. Amer. Math. Soc. 63(2) (2026), 199–331 (secondary citation via
-  [VranaZuiddam2026]).
 -/
