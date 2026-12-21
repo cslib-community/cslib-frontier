@@ -121,6 +121,9 @@ set_option relaxedAutoImplicit false
 
 public section
 
+open Cslib.ForMathlib.Polynomial (totalDegree_aeval_mvPolynomial_le)
+open Cslib.ForMathlib.MvPolynomial (one_sub_sum_le_prod_one_sub)
+
 namespace Cslib.BitString
 
 open Finset Polynomial
@@ -919,7 +922,7 @@ private theorem sum_weighted_dyadic_pow_le_two (L d : ℕ) :
       _ ≤ 1 / 2 := by linarith [sum_geometric_two_le L]
   have hprod_ge : (1 / 2 : ℝ) ≤ ∏ j : Fin L, (1 - (1 / 2 : ℝ) ^ (2 ^ (j.val + 1))) :=
     (by linarith : (1 / 2 : ℝ) ≤ 1 - ∑ j : Fin L, (1 / 2 : ℝ) ^ (2 ^ (j.val + 1))).trans <|
-      MvPolynomial.one_sub_sum_le_prod_one_sub (R := ℝ) Finset.univ
+      one_sub_sum_le_prod_one_sub (R := ℝ) Finset.univ
         (fun j : Fin L => (1 / 2 : ℝ) ^ (2 ^ (j.val + 1)))
         (fun _ _ => by positivity) (fun _ _ => pow_le_one₀ (by norm_num) (by norm_num))
   calc ∑ a ∈ multiIdx L d, ∏ j : Fin L, ((1 / 2 : ℝ) ^ (2 ^ (j.val + 1))) ^ (a j).val
@@ -999,7 +1002,7 @@ private noncomputable def scaleGenPoly {n : ℕ} (d L : ℕ) (p : BitString n �
 private theorem totalDegree_robustSignStep_le (n r : ℕ) (i : Fin n) :
     (robustSignStep n r i).totalDegree ≤ 289 * 2 ^ r := by
   have h1 : (MvPolynomial.C (3 / 5 : ℝ) * MvPolynomial.X i).totalDegree ≤ 1 := by total_degree
-  have h2 := (Polynomial.totalDegree_aeval_mvPolynomial_le (majSignPoly (144 * 2 ^ r)) _).trans
+  have h2 := (totalDegree_aeval_mvPolynomial_le (majSignPoly (144 * 2 ^ r)) _).trans
     (Nat.mul_le_mul (natDegree_majSignPoly_le _) h1)
   have := Nat.one_le_pow r 2 (by omega)
   exact h2.trans (by omega)
