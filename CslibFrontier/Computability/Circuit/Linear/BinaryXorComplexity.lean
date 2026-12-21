@@ -14,9 +14,6 @@ import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Exact Total-Size Tightness and Transposition Duality for `𝔽₂` Linear Complexity

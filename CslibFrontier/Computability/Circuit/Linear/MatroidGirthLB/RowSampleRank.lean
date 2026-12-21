@@ -10,10 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Field-Independent Random Row-Sample Rank Lemma

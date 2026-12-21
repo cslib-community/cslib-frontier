@@ -13,11 +13,6 @@ import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ExpanderTwelveM
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.RowSampleRank
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.XORCircuitToolkit
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Recursive Spielman Linear Encoder and Explicit Transpose Circuit

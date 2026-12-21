@@ -10,17 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
-import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # 12-Map Bipartite Expander Matrix over `ZMod 2`
@@ -375,10 +369,8 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
           _ = ((deg r : ℕ) : ZMod 2) := by simp [deg, Finset.sum_boole]
       rw [hval, (Finset.mem_filter.mp hr).2]
       decide
-    have hUle : U.card ≤ NS.card := Finset.card_le_card hU_sub
-    have hcard_le : U.card ≤ hammingWeight (A.mulVec x) :=
-      (hammingWeight_eq_card_filter (A.mulVec x)).symm ▸ Finset.card_le_card hU_supp
-    omega
+    rw [hammingWeight_eq_card_filter (A.mulVec x)]
+    finset_card [U, NS, Finset.univ.filter (fun r : Fin h => A.mulVec x r ≠ 0)]
   exact ⟨A, hrow_wt, hcol_wt, hnnz, hwt_ub, hexp⟩
 
 end Cslib.Circuits.Linear.MatroidGirthLB

@@ -15,7 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.Matrix.Reindex
 public import Mathlib.NumberTheory.LegendreSymbol.AddCharacter
 import CslibFrontier.Foundations.Data.ZMod.Basic
-import Mathlib.GroupTheory.SpecificGroups.Cyclic
 
 /-!
 # Finite abelian Fourier blocks

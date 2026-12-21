@@ -20,15 +20,10 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
-import CslibFrontier.Computability.Circuit.Depth
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Morgenstern's `Ω(N log N)` Linear-Circuit Bound and the Walsh–Hadamard Rigidity Dichotomy

@@ -12,15 +12,11 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Foundations.Probability.FinDist
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Powerset
-import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Order.Interval.Finset.Nat
 
 /-!
 # Analytical Helpers, Uniform Column-Support Matrices, and Primitive 3

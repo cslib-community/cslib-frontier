@@ -18,6 +18,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.LinearAlgebra.Matrix.Reindex
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Parallel
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Fan-in-two linear circuit complexity over the affine basis
@@ -1247,10 +1248,7 @@ private theorem stepState_fanIn {g : ℕ} (p : Program (affineSignature R) n g)
     obtain ⟨S10, S20, hc0, hC0, hA0⟩ := wireRef_support_le_one p (p.wireRef (line.wires i0))
     obtain ⟨S11, S21, hc1, hC1, hA1⟩ := wireRef_support_le_one p (p.wireRef (line.wires i1))
     refine ⟨(S10 ∪ S11).map (liftMultiary p line), S20 ∪ S21, ?_, fun b hb => ?_, fun j hj => ?_⟩
-    · have h1 := Finset.card_union_le S10 S11
-      have h2 := Finset.card_union_le S20 S21
-      rw [Finset.card_map]
-      omega
+    · finset_card
     · simp only [stepStateC, Matrix.of_apply, ha, ↓reduceDIte, h2]
       split_ifs with hbl
       · rfl

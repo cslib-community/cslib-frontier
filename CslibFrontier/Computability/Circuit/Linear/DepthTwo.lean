@@ -12,14 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Order.ConditionallyCompleteLattice.Basic
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Depth-2 Linear Circuits, Combinators, and Disjointness Degree Polynomials
@@ -114,11 +106,12 @@ theorem disjointnessPow_succ_eq_kronecker {R : Type*} [Semiring R] (n : ℕ) :
   simp only [disjointnessPow_apply, Matrix.reindex_apply, Matrix.submatrix_apply,
     Matrix.kroneckerMap_apply, disjointnessMatrix_apply, Fin.consEquiv_symm_apply]
   dsimp only [Fin.tail]
-  have hiff : (∀ i : Fin (n + 1), (!(x i && y i)) = true) ↔
-      (x 0 && y 0) ≠ true ∧ ∀ i : Fin n, (!(x i.succ && y i.succ)) = true := by
-    rw [Fin.forall_fin_succ]
-    cases x 0 <;> cases y 0 <;> simp
-  split_ifs <;> simp_all
+  cases h0 : x 0 && y 0
+  · simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
+    refine if_congr ⟨fun h i ↦ h i.succ, fun h ↦ Fin.cases ?_ h⟩ rfl rfl
+    simp [h0]
+  · simp only [↓reduceIte, zero_mul]
+    exact ite_eq_right fun h ↦ by simpa [h0] using h 0
 
 /-- Splitting equivalence `(Fin (n₁ + n₂) → Bool) ≃ (Fin n₁ → Bool) × (Fin n₂ → Bool)`. -/
 def splitFinBool (n₁ n₂ : ℕ) :

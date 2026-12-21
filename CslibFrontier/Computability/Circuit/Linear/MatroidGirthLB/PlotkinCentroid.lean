@@ -13,8 +13,6 @@ import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.CutRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Plotkin–Centroid Branch-Width Lower Bound

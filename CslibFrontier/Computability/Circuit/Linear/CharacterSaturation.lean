@@ -171,12 +171,6 @@ private theorem fin4_ext {F : Fin 4 → Sort*} {f g : ∀ i : Fin 4, F i}
   funext fun i => by
     fin_cases i <;> assumption
 
-private theorem ite_eq_of_iff {α : Type*} {p q : Prop} {dp : Decidable p} {dq : Decidable q}
-    {a b : α} (h : p ↔ q) : @ite α p dp a b = @ite α q dq a b := by
-  by_cases hp : p
-  · rw [ite_eq_left hp, ite_eq_left (h.mp hp)]
-  · rw [ite_eq_right hp, ite_eq_right (mt h.mpr hp)]
-
 private theorem rectangle_cross (L W : ℝ) :
     dist (rectangleSites L W 0) (rectangleSites L W 3) = Real.sqrt (L ^ 2 + W ^ 2) ∧
     dist (rectangleSites L W 1) (rectangleSites L W 2) = Real.sqrt (L ^ 2 + W ^ 2) :=
@@ -866,16 +860,14 @@ private theorem price_swapTensor_one {K : Type*} [Field K] {G : Type}
         u1 = u2 :=
       ⟨fun h => h 0 1, fun h i j => by
         fin_cases i <;> fin_cases j <;> first | rfl | exact h | exact h.symm⟩
-    refine (congrArg₂ (fun x y : K => x * y)
-      (ite_eq_of_iff (dq := inferInstance) h03) (ite_eq_of_iff (dq := inferInstance) h12)).trans ?_
-    refine Eq.trans ?_
-      (ite_eq_of_iff (dq := inferInstance)
-        (and_congr e.symm.injective.eq_iff e.symm.injective.eq_iff)).symm
-    by_cases h1 : u0 = u3 <;> by_cases h2 : u1 = u2
-    · rw [ite_eq_left h1, ite_eq_left h2, ite_eq_left ⟨h1, h2⟩, mul_one]
-    · rw [ite_eq_right h2, mul_zero, ite_eq_right fun h => h2 h.2]
-    · rw [ite_eq_right h1, zero_mul, ite_eq_right fun h => h1 h.1]
-    · rw [ite_eq_right h1, zero_mul, ite_eq_right fun h => h1 h.1]
+    by_cases h1 : u0 = u3
+    · by_cases h2 : u1 = u2
+      · exact (congrArg₂ (· * ·) (ite_eq_left (h03.mpr h1)) (ite_eq_left (h12.mpr h2))).trans
+          ((mul_one _).trans (ite_eq_left ⟨congrArg e.symm h1, congrArg e.symm h2⟩).symm)
+      · exact (congrArg₂ (· * ·) rfl (ite_eq_right (mt h12.mp h2))).trans
+          ((mul_zero _).trans (ite_eq_right fun h => h2 (e.symm.injective h.2)).symm)
+    · exact (congrArg₂ (· * ·) (ite_eq_right (mt h03.mp h1)) rfl).trans
+        ((zero_mul _).trans (ite_eq_right fun h => h1 (e.symm.injective h.1)).symm)
   have hneW1 : (wire K n (0 : Fin 4) 3).entry (fun _ _ => ⟨0, hn⟩) ≠ 0 := by
     simp [wire, push, unit]
   have hneW2 : (wire K n (1 : Fin 4) 2).entry (fun _ _ => ⟨0, hn⟩) ≠ 0 := by
@@ -1076,13 +1068,8 @@ private theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
       (if e a2 = u 1 then 1 else 0) * (if e a3 = v 1 then 1 else 0) *
       M (e.symm (u 2)) (e.symm (v 2))
   have hL (u v : Fin 3 → Fin n) : (∏ j : Fin 5, L.matrix j (a j) (eqv (u, v) j)) = C u v := by
-    rw [Fin.prod_univ_five]
-    exact congrArg (· * M (e.symm (u 2)) (e.symm (v 2)))
-      (congrArg₂ (fun x y : K => x * y)
-        (congrArg₂ (fun x y : K => x * y)
-          (congrArg₂ (fun x y : K => x * y) (ite_eq_of_iff Iff.rfl) (ite_eq_of_iff Iff.rfl))
-          (ite_eq_of_iff Iff.rfl))
-        (ite_eq_of_iff Iff.rfl))
+    simp only [Fin.prod_univ_five, L, eqv, C, a0, a1, a2, a3, Equiv.coe_fn_mk]
+    grind
   have hterm (u v : Fin 3 → Fin n) :
       (∏ j : Fin 5, L.matrix j (a j) (eqv (u, v) j)) *
         (push π₀ (unit K (Fin 3) n) * push π₁ (unit K (Fin 3) n)).entry (eqv (u, v)) =
@@ -1171,7 +1158,7 @@ private theorem move_leg0_restriction {K : Type*} [Field K] {G : Type}
       simp [L, y₀, mkSome], one_mul]
     simp only [appendLabel, t₀, push, phaseTensor, pushPhaseAt, y₀, mkSome, Fin.cast_eq_self,
       ↓reduceIte]
-    exact ite_eq_of_iff Iff.rfl
+    grind
   · intro b _ hb
     have hsub (k : Fin 4) : Subsingleton (Fin (if some k = none then n else 1)) := by
       rw [ite_eq_right (Option.some_ne_none k)]
@@ -1255,14 +1242,16 @@ private theorem phaseTensor_swap_axes {K : Type*} [CommSemiring K] {G : Type}
       | 2 => fun a => a ⟨3, rfl⟩
       | 3 => fun a => a ⟨2, rfl⟩) fun _ => ?_
     dsimp only [push, phaseTensor, Matrix.transpose_apply]
-    exact ite_eq_of_iff and_comm
+    grind
   · refine le_of_entry_eq (fun i => match i with
       | 0 => fun a ⟨_, hj⟩ => eqOf (k := 1) hj ▸ a
       | 1 => fun a ⟨_, hj⟩ => eqOf (k := 0) hj ▸ a
       | 2 => fun a ⟨_, hj⟩ => eqOf (k := 3) hj ▸ a
-      | 3 => fun a ⟨_, hj⟩ => eqOf (k := 2) hj ▸ a) fun _ => ?_
+      | 3 => fun a ⟨_, hj⟩ => eqOf (k := 2) hj ▸ a) fun a => ?_
     dsimp only [push, phaseTensor, Matrix.transpose_apply]
-    exact ite_eq_of_iff and_comm
+    by_cases h : a 0 = a 2 ∧ a 1 = a 3
+    · exact (ite_eq_left h).trans (ite_eq_left h.symm).symm
+    · exact (ite_eq_right h).trans (ite_eq_right fun h' => h h'.symm).symm
 
 /-- Moving both input legs `0, 1` of `phaseTensor M` to arbitrary sites `x, y` increases its
 spectral price by at most `(log |G| / 2) * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖ + ‖y - B‖ + ‖y - B'‖ -

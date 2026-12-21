@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Probability.FinDist
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # Bernoulli Distributions on `ZMod 2` and Random Binary Matrices

@@ -11,12 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ColumnSupportMatrix
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Square `F₂` Punctured-Justesen Linear Girth Family
@@ -198,27 +196,14 @@ private lemma polyOfCoeff_natDegree_lt {F : Type*} [Field F] {K : ℕ}
   exact Polynomial.leadingCoeff_ne_zero.mpr hp
     (by rw [Polynomial.leadingCoeff, polyOfCoeff_coeff, dite_eq_right (by omega)])
 
-private lemma card_eval_eq_zero_le_natDegree {F : Type*} [Field F] [DecidableEq F]
-    {ι : Type*} [Fintype ι]
-    (α : ι → F) (hα : Function.Injective α) {p : Polynomial F} (hp : p ≠ 0) :
-    (Finset.univ.filter fun i : ι => p.eval (α i) = 0).card ≤ p.natDegree := by
-  classical
-  set Z := Finset.univ.filter fun i : ι => p.eval (α i) = 0
-  have hsub : Z.image α ⊆ p.roots.toFinset := fun z hz => by
-    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hz
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hp, Polynomial.IsRoot.def]
-    exact (Finset.mem_filter.mp hi).2
-  exact (Finset.card_image_of_injective Z hα).symm.trans_le
-    ((Finset.card_le_card hsub).trans
-      ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' p)))
-
 private lemma card_polyOfCoeff_eval_eq_zero_lt {F : Type*} [Field F] [DecidableEq F]
     {ι : Type*} [Fintype ι] {K : ℕ} (α : ι → F) (hα : Function.Injective α)
     {a : Fin K → F} (ha : a ≠ 0) :
     (Finset.univ.filter fun i : ι => (polyOfCoeff K a).eval (α i) = 0).card < K := by
   have hp0 : polyOfCoeff K a ≠ 0 := fun h =>
     ha (polyOfCoeff_injective K (h.trans (map_zero _).symm))
-  exact (card_eval_eq_zero_le_natDegree α hα hp0).trans_lt (polyOfCoeff_natDegree_lt ha)
+  exact (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hp0 hα.injOn
+    fun _ hi => (Finset.mem_filter.mp hi).2).trans_lt (polyOfCoeff_natDegree_lt ha)
 
 /-- **Square `F₂` Punctured-Justesen Girth Bound:** For every `j ≥ 25`, setting
 `n = 15 * j * 2^(3*j - 3)`, there exists a square binary matrix `M ∈ F₂^{n × n}` with

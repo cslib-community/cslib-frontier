@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Algebraic Toolkit for Fan-In-2 XOR Circuits
