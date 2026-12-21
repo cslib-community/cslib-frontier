@@ -21,8 +21,6 @@ This is the amplitude estimate behind approximate quantum period finding and pha
 
 ## Main results
 
-* `Cslib.ForMathlib.Complex.two_div_three_pi_mul_le_sin`: `sin x ≥ 2x / (3π)` on `[0, 3π/4]`.
-* `Cslib.ForMathlib.Complex.norm_exp_two_pi_mul_sub_one`: `‖e^{2πis} - 1‖ = 2 |sin(π |s|)|`.
 * `Cslib.ForMathlib.Complex.le_norm_geom_sum_exp`: the lower bound `2B / (3π)`.
 -/
 
@@ -33,7 +31,7 @@ namespace Cslib.ForMathlib.Complex
 open _root_.Complex Real Finset
 
 /-- A Jordan-type bound: `sin x ≥ 2x / (3π)` on `[0, 3π/4]`. -/
-theorem two_div_three_pi_mul_le_sin {x : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 3 * π / 4) :
+private theorem two_div_three_pi_mul_le_sin {x : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 3 * π / 4) :
     2 / (3 * π) * x ≤ Real.sin x := by
   rcases le_total x (π / 2) with h | h
   · have := Real.mul_le_sin hx h
@@ -49,7 +47,7 @@ theorem two_div_three_pi_mul_le_sin {x : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 3 * π
     linarith
 
 /-- `‖e^{2πis} - 1‖ = 2 |sin(π |s|)|`. -/
-theorem norm_exp_two_pi_mul_sub_one (s : ℝ) :
+private theorem norm_exp_two_pi_mul_sub_one (s : ℝ) :
     ‖Complex.exp (2 * π * I * s) - 1‖ = 2 * |Real.sin (π * |s|)| := by
   rw [show 2 * π * I * (s : ℂ) = I * ((2 * π * s : ℝ) : ℂ) by push_cast; ring,
     Complex.norm_exp_I_mul_ofReal_sub_one, norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, abs_two,

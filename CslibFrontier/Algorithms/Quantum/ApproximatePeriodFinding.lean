@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Quantum.PeriodFinding
 public import CslibFrontier.Algorithms.Quantum.PeriodRecovery
-import Mathlib.Analysis.Real.Pi.Bounds
 import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
 import CslibFrontier.Foundations.Analysis.Fourier.GeomSumExp
 import CslibFrontier.Foundations.NumberTheory.TotientPrimeFactors
@@ -309,9 +308,7 @@ theorem le_periodFindingOutcome_convergent_log_log [Fintype S] [DecidableEq S]
   have hrpos : (0 : ℝ) < r := by exact_mod_cast (by omega : 0 < r)
   have hpi : (0 : ℝ) < 9 * π ^ 2 := by positivity
   have htot := Cslib.ForMathlib.NumberTheory.inv_four_log_log_le_totient_div hr
-  rcases le_or_gt (Real.log (Real.log r)) 0 with hL | hL
-  · exact (inv_nonpos.mpr (mul_nonpos_of_nonneg_of_nonpos (by positivity) hL)).trans
-      (by positivity)
+  have hL := Cslib.ForMathlib.NumberTheory.log_log_pos_of_three_le (q := r) (by omega)
   calc (36 * π ^ 2 * Real.log (Real.log r))⁻¹ = 1 / (4 * Real.log (Real.log r)) / (9 * π ^ 2) := by
         field_simp; ring
     _ ≤ (Nat.totient r : ℝ) / r / (9 * π ^ 2) := div_le_div_of_nonneg_right htot hpi.le
