@@ -59,12 +59,10 @@ theorem literalAdvice_spec {w m : ℕ} (hm : m ≤ 2 ^ w) {mem : ℕ → ℕ}
     exact i.isLt.trans_le hm
   · have writes : Probe.adviceMemory advice =
         Function.extend (Fin.val : Fin m → ℕ) (mem ∘ Fin.val) (fun _ => 0) := by
-      have rows {α : Type} (f : Fin m → α) :
-          List.ofFn f = (List.ofFn (id : Fin m → Fin m)).map f := by rw [List.map_ofFn]; rfl
       dsimp only [advice, literalAdvice, Probe.adviceMemory]
-      rw [rows, List.foldl_map]
-      exact Cslib.ForMathlib.Function.foldl_update_eq_extend Fin.val_injective (mem ∘ Fin.val)
-        (fun i => List.mem_ofFn.mpr ⟨i, rfl⟩) _
+      apply Cslib.ForMathlib.Function.foldl_ofFn_update_eq_extend _
+        (fun e : Fin (2 ^ (w + 1)) × Fin (2 ^ w) => e.1.val) (fun e => e.2.val)
+      exact Fin.val_injective
     rw [writes]
     funext a
     by_cases ha : a < m
