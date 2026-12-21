@@ -26,8 +26,8 @@ supremum of the `s ≥ 0` at which this integral is finite. One half is Markov's
 finite integral at `s` bounds the volume of `{K ≤ ε}` by a multiple of `ε ^ s`. The other half
 holds for every function, measurable or not: below the exponent the sublevel volumes decay like
 a power of `ε`, and the integral is at most a geometric series over them. When the volume is
-locally finite and `K` is almost everywhere measurable, `a < learningCoeff K w` exactly when the
-integral is finite on some ball about `w` at some `s > a`.
+locally finite and `K` is almost everywhere measurable on one ball of positive radius about `w`,
+`a < learningCoeff K w` exactly when the integral is finite on some ball about `w` at some `s > a`.
 
 Nothing is claimed at the supremum itself, where the integral may be finite or infinite. No
 continuation of the integral in `s` is considered, so nothing is said about poles.
@@ -213,7 +213,7 @@ theorem volumeExponent_eq_sSup_negPowerIntegral {K : E → ℝ} {w : E} {r : ℝ
 /-- For locally finite volume, `a` is below the local learning coefficient exactly when the
 extended negative moment of `K` is finite near `w` for some `s > a`. Almost everywhere
 measurability of `K` on one ball about `w` suffices. -/
-theorem lt_learningCoeff_iff_negPowerIntegral_of_local [IsLocallyFiniteMeasure (volume : Measure E)]
+theorem lt_learningCoeff_iff_negPowerIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
     {K : E → ℝ} {w : E} {δ : ℝ} (hδ : 0 < δ)
     (hK : AEMeasurable K (volume.restrict (Metric.ball w δ))) {a : ℝ} :
     (a : EReal) < learningCoeff K w ↔
@@ -247,13 +247,5 @@ theorem lt_learningCoeff_iff_negPowerIntegral_of_local [IsLocallyFiniteMeasure (
       apply le_volumeExponent_of_negPowerIntegral_ne_top (hm (min_le_right _ _)) le_rfl
       have hf := (measure_mono (Metric.ball_subset_ball (min_le_left ρ δ) (x := w))).trans_lt hfin
       simpa [negPowerIntegral_eq] using hf.ne
-
-/-- The threshold characterization for an almost everywhere measurable `K`, a special case of
-`lt_learningCoeff_iff_negPowerIntegral_of_local`. -/
-theorem lt_learningCoeff_iff_negPowerIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
-    {K : E → ℝ} (hK : AEMeasurable K) {w : E} {a : ℝ} :
-    (a : EReal) < learningCoeff K w ↔
-      ∃ s : ℝ, a < s ∧ ∃ r : ℝ, 0 < r ∧ negPowerIntegral K w r s ≠ ⊤ :=
-  lt_learningCoeff_iff_negPowerIntegral_of_local zero_lt_one hK.restrict
 
 end Cslib.MachineLearning

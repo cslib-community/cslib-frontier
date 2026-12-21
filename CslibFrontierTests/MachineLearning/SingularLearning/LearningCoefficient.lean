@@ -198,10 +198,9 @@ example : learningCoeff (fun x : Fin 0 → ℝ => ‖x‖ ^ 2) 0 = 0 := by
 
 example : learningCoeff (fun p : (Fin 1 → ℝ) × (Fin 1 → ℝ) => ‖p.1‖ ^ 2 * ‖p.2‖ ^ 2)
     (0, 0) = ((1 / 2 : ℝ) : EReal) := by
-  have hm : Measurable (fun x : Fin 1 → ℝ => ‖x‖ ^ 2) := by fun_prop
   rw [learningCoeff_mul_separate (K := fun x : Fin 1 → ℝ => ‖x‖ ^ 2)
     (L := fun y : Fin 1 → ℝ => ‖y‖ ^ 2) (fun _ h => Metric.measure_ball_pos _ _ h)
-    (fun _ h => Metric.measure_ball_pos _ _ h) zero_lt_one hm.aemeasurable hm.aemeasurable
+    (fun _ h => Metric.measure_ball_pos _ _ h) zero_lt_one
     (Eventually.of_forall fun _ => sq_nonneg _), coeff_norm_sq, min_self]
   simp
 
@@ -224,6 +223,7 @@ example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
   rw [learningCoeff_add_separate (K := fun x : Fin 2 → ℝ => ‖x‖ ^ 2)
     (Eventually.of_forall fun _ => sq_nonneg _) hL, coeff_norm_sq]
   · norm_num
+  apply Eventually.frequently
   filter_upwards [self_mem_nhdsWithin] with r hr
   have ht := tendsto_log_sublevelVolume_of_weightedHomogeneous
     (f := fun x : Fin 2 → ℝ => ‖x‖ ^ 2) (wt := fun _ => 1)

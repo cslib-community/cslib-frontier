@@ -176,6 +176,21 @@ theorem lt_volumeExponent_iff {K : E → ℝ} {w : E} {r a : ℝ} :
     exact (EReal.coe_lt_coe_iff.2 hab).trans_le
       (le_volumeExponent_of_eventually_le (hb.mono fun _ h => h.le))
 
+/-- A finite constant can be absorbed by lowering the exponent of a small positive power. -/
+theorem eventually_const_mul_rpow_lt {C : ℝ≥0∞} (hc : C ≠ ⊤) {a b : ℝ} (h : a < b) :
+    ∀ᶠ t in 𝓝[>] (0 : ℝ), C * ENNReal.ofReal (t ^ b) < ENNReal.ofReal (t ^ a) := by
+  have hp := sub_pos.2 h
+  have hl := ((Real.continuousAt_rpow_const 0 (b - a) (Or.inr hp.le)).tendsto.mono_left
+    (nhdsWithin_le_nhds (s := Set.Ioi 0))).const_mul C.toReal
+  rw [Real.zero_rpow hp.ne', mul_zero] at hl
+  filter_upwards [hl.eventually (Iio_mem_nhds zero_lt_one), self_mem_nhdsWithin] with t ht ht0
+  have ht' : 0 < t := ht0
+  rw [← ENNReal.ofReal_toReal hc, ← ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+    ENNReal.ofReal_lt_ofReal_iff (Real.rpow_pos_of_pos ht' a)]
+  calc
+    _ = C.toReal * t ^ (b - a) * t ^ a := by rw [mul_assoc, ← Real.rpow_add ht', sub_add_cancel]
+    _ < _ := mul_lt_of_lt_one_left (by positivity) ht
+
 /-- **Comparison of volume exponents by volume.** If for small `ε` the sublevel volume of `K'` at
 `ε` is at most a finite multiple of that of `K` at `C ε`, then the exponent of `K` is at most that
 of `K'`. The two functions may live on different spaces. -/

@@ -7,8 +7,10 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+public import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 import Mathlib.MeasureTheory.Function.SpecialFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
@@ -25,7 +27,7 @@ value `K`. This division changes the logarithm by a constant.
 
 * `mul_sublevelVolume_le_partitionIntegral`: a sublevel bound for a.e. measurable `K` and `n ≥ 0`.
 * `partitionIntegral_le_of_lt_volumeExponent`: for `0 ≤ a` below the volume exponent, the
-  integral is at most a constant times `n ^ (-a)`.
+  integral is at most a constant times `n ^ (-a)` for every `n > 0`.
 * `liminf_log_partitionIntegral_eq_volumeExponent`: on a ball of finite volume on which `K` is
   almost everywhere measurable and almost everywhere nonnegative, the lower limit of
   `log (partitionIntegral K w r n) / log n⁻¹` as `n → ∞` is `volumeExponent K w r`.
@@ -54,6 +56,12 @@ variable {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
 partition integral at sample size `n`, without normalization by the volume of the ball. -/
 noncomputable def partitionIntegral (K : E → ℝ) (w : E) (r n : ℝ) : ℝ≥0∞ :=
   ∫⁻ x in Metric.ball w r, ENNReal.ofReal (Real.exp (-(n * K x)))
+
+/-- Evaluate the partition integral as a lower integral on the ball. -/
+theorem partitionIntegral_eq (K : E → ℝ) (w : E) (r n : ℝ) :
+    partitionIntegral K w r n =
+      ∫⁻ x in Metric.ball w r, ENNReal.ofReal (Real.exp (-(n * K x))) := by
+  rfl
 
 /-- On the set where `K ≤ ε` the integrand is at least `exp (-n * ε)`, so that set's volume in the
 ball, times `exp (-n * ε)`, bounds the partition integral from below. -/
@@ -91,39 +99,33 @@ private theorem exp_neg_bound {a n : ℝ} (ha : 0 < a) (hn : 0 < n) (u : ℝ) :
   linarith
 
 /-- For `0 ≤ a` below the volume exponent of a ball of finite volume, the partition integral is at
-most a constant times `n ^ (-a)` for `n ≥ 1`. No sign or measurability hypothesis is needed. An
+most a constant times `n ^ (-a)` for `n > 0`. No sign or measurability hypothesis is needed. An
 exponent above `a` forces the negative moment of an order above `a` to be finite. -/
 theorem partitionIntegral_le_of_lt_volumeExponent {K : E → ℝ} {w : E} {r a : ℝ}
     (hv : volume (Metric.ball w r) ≠ ⊤) (ha : 0 ≤ a) (hlt : (a : EReal) < volumeExponent K w r) :
-    ∃ C : ℝ≥0∞, C ≠ ⊤ ∧ ∀ n : ℝ, 1 ≤ n →
+    ∃ C : ℝ≥0∞, C ≠ ⊤ ∧ ∀ n : ℝ, 0 < n →
       partitionIntegral K w r n ≤ C * ENNReal.ofReal (n ^ (-a)) := by
-  obtain ⟨b, hab, hb⟩ := EReal.lt_iff_exists_real_btwn.1 hlt
-  have hab' := EReal.coe_lt_coe_iff.1 hab
-  have hb' := ha.trans_lt hab'
-  have hf := negPowerIntegral_ne_top_of_lt_volumeExponent hv hb'.le hb
-  refine ⟨ENNReal.ofReal (b ^ b) * negPowerIntegral K w r b,
+  rcases ha.eq_or_lt with rfl | ha
+  · obtain ⟨b, hb, h⟩ := EReal.lt_iff_exists_real_btwn.1 hlt
+    have hb' := EReal.coe_lt_coe_iff.1 hb
+    refine ⟨_, ENNReal.add_ne_top.mpr
+      ⟨hv, negPowerIntegral_ne_top_of_lt_volumeExponent hv hb'.le h⟩, fun n hn => ?_⟩
+    rw [neg_zero, Real.rpow_zero, ENNReal.ofReal_one, mul_one, negPowerIntegral_eq]
+    have hvol : volume (Metric.ball w r) = ∫⁻ _ in Metric.ball w r, (1 : ℝ≥0∞) := by simp
+    rw [hvol, ← lintegral_add_left measurable_const]
+    refine lintegral_mono fun x => ?_
+    rcases le_total 0 (K x) with hx | hx
+    · exact le_add_right (ENNReal.ofReal_le_one.mpr (Real.exp_le_one_iff.mpr
+        (neg_nonpos.mpr (mul_nonneg hn.le hx))))
+    · rw [ENNReal.ofReal_of_nonpos hx, ENNReal.rpow_neg, ENNReal.zero_rpow_of_pos hb',
+        ENNReal.inv_zero, add_top]
+      exact le_top
+  have hf := negPowerIntegral_ne_top_of_lt_volumeExponent hv ha.le hlt
+  refine ⟨ENNReal.ofReal (a ^ a) * negPowerIntegral K w r a,
     ENNReal.mul_ne_top ENNReal.ofReal_ne_top hf, fun n hn => ?_⟩
-  have hn' := zero_lt_one.trans_le hn
-  have hm := ENNReal.ofReal_le_ofReal (Real.rpow_le_rpow_of_exponent_le hn
-    (neg_le_neg hab'.le))
-  refine le_trans ?_ (mul_le_mul_right hm _)
   rw [mul_right_comm, negPowerIntegral_eq, ← lintegral_const_mul' _ _
     (ENNReal.mul_ne_top ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top)]
-  exact lintegral_mono fun x => exp_neg_bound hb' hn' (K x)
-
-private theorem absorb_power {C : ℝ≥0∞} (hc : C ≠ ⊤) {a b : ℝ} (h : a < b) :
-    ∀ᶠ t in 𝓝[>] (0 : ℝ), C * ENNReal.ofReal (t ^ b) < ENNReal.ofReal (t ^ a) := by
-  have hp := sub_pos.2 h
-  have hl := ((Real.continuousAt_rpow_const 0 (b - a) (Or.inr hp.le)).tendsto.mono_left
-    (nhdsWithin_le_nhds (s := Set.Ioi 0))).const_mul C.toReal
-  rw [Real.zero_rpow hp.ne', mul_zero] at hl
-  filter_upwards [hl.eventually (Iio_mem_nhds zero_lt_one), self_mem_nhdsWithin] with t ht ht0
-  have ht' : 0 < t := ht0
-  rw [← ENNReal.ofReal_toReal hc, ← ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-    ENNReal.ofReal_lt_ofReal_iff (Real.rpow_pos_of_pos ht' a)]
-  calc
-    _ = C.toReal * t ^ (b - a) * t ^ a := by rw [mul_assoc, ← Real.rpow_add ht', sub_add_cancel]
-    _ < _ := mul_lt_of_lt_one_left (by positivity) ht
+  exact lintegral_mono fun x => exp_neg_bound ha hn (K x)
 
 private theorem partitionExponent_le {K : E → ℝ} {w : E} {r : ℝ}
     (hK : AEMeasurable K (volume.restrict (Metric.ball w r))) :
@@ -133,7 +135,7 @@ private theorem partitionExponent_le {K : E → ℝ} {w : E} {r : ℝ}
   obtain ⟨b, hab, hb⟩ := EReal.lt_iff_exists_real_btwn.1 ha
   refine le_volumeExponent_of_eventually_le ?_
   filter_upwards [tendsto_inv_nhdsGT_zero.eventually (eventually_lt_of_lt_liminf hb),
-    absorb_power (C := ENNReal.ofReal (Real.exp 1)) ENNReal.ofReal_ne_top
+    eventually_const_mul_rpow_lt (C := ENNReal.ofReal (Real.exp 1)) ENNReal.ofReal_ne_top
       (EReal.coe_lt_coe_iff.1 hab), self_mem_nhdsWithin,
     nhdsWithin_le_nhds (Iio_mem_nhds zero_lt_one)] with t ht hpow ht0 ht1
   have ht' : 0 < t := ht0
@@ -164,7 +166,8 @@ theorem liminf_log_partitionIntegral_eq_volumeExponent {K : E → ℝ} {w : E} {
   have hpow : ∃ C : ℝ≥0∞, C ≠ ⊤ ∧ ∀ n : ℝ, 1 ≤ n →
       partitionIntegral K w r n ≤ C * ENNReal.ofReal (n ^ (-b)) := by
     rcases le_total 0 b with h | h
-    · exact partitionIntegral_le_of_lt_volumeExponent hv h hb
+    · obtain ⟨C, hc, hC⟩ := partitionIntegral_le_of_lt_volumeExponent hv h hb
+      exact ⟨C, hc, fun n hn => hC n (zero_lt_one.trans_le hn)⟩
     refine ⟨_, hv, fun n hn => ?_⟩
     have he : partitionIntegral K w r n ≤ volume (Metric.ball w r) := by
       have hle : ∀ᵐ x ∂volume.restrict (Metric.ball w r),
@@ -178,7 +181,7 @@ theorem liminf_log_partitionIntegral_eq_volumeExponent {K : E → ℝ} {w : E} {
   obtain ⟨C, hc, hC⟩ := hpow
   refine le_liminf_of_le (by isBoundedDefault) ?_
   filter_upwards [eventually_gt_atTop (1 : ℝ), tendsto_inv_atTop_nhdsGT_zero.eventually
-    (absorb_power hc (EReal.coe_lt_coe_iff.1 hab))] with n hn h
+    (eventually_const_mul_rpow_lt hc (EReal.coe_lt_coe_iff.1 hab))] with n hn h
   have hn' := zero_lt_one.trans hn
   refine ((lt_log_div_log_iff (inv_pos.2 hn') (inv_lt_one_of_one_lt₀ hn)).2 ?_).le
   rw [← Real.rpow_neg_eq_inv_rpow] at h

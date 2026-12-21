@@ -7,9 +7,9 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import Mathlib.MeasureTheory.Measure.Prod
-import Mathlib.MeasureTheory.Function.SpecialFunctions.Basic
+import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 
 /-!
 # The learning coefficient of products and sums in separate variables
@@ -21,13 +21,12 @@ ball is a product of balls, and the product volume.
 
 * `learningCoeff_mul_separate`: if `K` is nonnegative almost everywhere near `w`, the
   coefficient of `K x * L y` at `(w, v)` is the smaller of the coefficients of `K` at `w` and
-  `L` at `v`. The negative moments of the product factor over a product ball, and the
-  threshold characterization `lt_learningCoeff_iff_negPowerIntegral_of_local` is applied to
-  each side.
+  `L` at `v`. No measurability is assumed. The sublevel set of the product is covered
+  by finitely many products of sublevel sets, whose volumes multiply.
 * `add_le_volumeExponent_add_separate`, `add_le_learningCoeff_add_separate`: for `K` and `L`
   nonnegative near the points, the exponent of `K x + L y` is at least the sum of the two.
 * `volumeExponent_add_separate`, `learningCoeff_add_separate`: equality when the ratio
-  `log (sublevelVolume K w r ε) / log ε` converges as `ε → 0` (on all sufficiently
+  `log (sublevelVolume K w r ε) / log ε` converges as `ε → 0` (on arbitrarily
   small balls for the local equality).
 
 ## Hypotheses
@@ -39,8 +38,7 @@ inequality is proved.
 The product rule and sum equalities use finite ball volumes (local finiteness for the local
 results) and require `SFinite` for the second volume because the product measure is zero
 without it. The product rule also requires positive volume on all balls of positive radius
-about the two points. Its proof uses local almost everywhere measurability of both factors
-through Tonelli's theorem. Necessity of measurability is open here.
+about the two points.
 -/
 
 public section
@@ -53,49 +51,9 @@ open scoped ENNReal Topology
 variable {E F : Type*} [PseudoMetricSpace E] [MeasureSpace E] [PseudoMetricSpace F] [MeasureSpace F]
   {K : E → ℝ} {L : F → ℝ} {w : E} {v : F} {r : ℝ}
 
-private theorem restrict_prod_ball [SFinite (volume : Measure F)]
-    (hw : volume (Metric.ball w r) ≠ ⊤) (hv : volume (Metric.ball v r) ≠ ⊤) :
-    volume.restrict (Metric.ball (w, v) r) =
-      (volume.restrict (Metric.ball w r)).prod (volume.restrict (Metric.ball v r)) := by
-  have : IsFiniteMeasure (volume.restrict (Metric.ball w r)) := ⟨by simpa using hw.lt_top⟩
-  have : IsFiniteMeasure (volume.restrict (Metric.ball v r)) := ⟨by simpa using hv.lt_top⟩
-  rw [← ball_prod_same, Measure.volume_eq_prod E F]
-  symm
-  apply Measure.prod_eq
-  intro s t hs ht
-  rw [Measure.restrict_apply (hs.prod ht), Set.prod_inter_prod, Measure.prod_prod,
-    Measure.restrict_apply hs, Measure.restrict_apply ht]
-
-private theorem product_moment [SFinite (volume : Measure F)]
-    (hw : volume (Metric.ball w r) ≠ ⊤) (hv : volume (Metric.ball v r) ≠ ⊤)
-    (hK : AEMeasurable K (volume.restrict (Metric.ball w r)))
-    (hL : AEMeasurable L (volume.restrict (Metric.ball v r)))
-    (hp : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x) (s : ℝ) :
-    negPowerIntegral (fun p : E × F => K p.1 * L p.2) (w, v) r s =
-      negPowerIntegral K w r s * negPowerIntegral L v r s := by
-  rw [negPowerIntegral_eq, negPowerIntegral_eq, negPowerIntegral_eq,
-    restrict_prod_ball hw hv, ← lintegral_prod_mul (hK.ennreal_ofReal.pow_const (-s))
-      (hL.ennreal_ofReal.pow_const (-s))]
-  apply lintegral_congr_ae
-  filter_upwards [Measure.quasiMeasurePreserving_fst.ae hp] with p h
-  rw [ENNReal.ofReal_mul h,
-    ENNReal.mul_rpow_of_ne_top ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top]
-
-private theorem moment_ne_zero {s : ℝ} (hs : 0 ≤ s)
-    (hw : 0 < volume (Metric.ball w r))
-    (hK : AEMeasurable K (volume.restrict (Metric.ball w r))) :
-    negPowerIntegral K w r s ≠ 0 := by
-  have : (ae (volume.restrict (Metric.ball w r))).NeBot := ae_neBot.2 (by
-    intro h
-    apply hw.ne'
-    rw [← Measure.restrict_apply_univ, h]
-    simp)
-  rw [negPowerIntegral_eq, Ne, lintegral_eq_zero_iff' (hK.ennreal_ofReal.pow_const (-s))]
-  intro he
-  obtain ⟨x, hx⟩ := he.exists
-  change ENNReal.ofReal (K x) ^ (-s) = 0 at hx
-  rw [ENNReal.rpow_neg, ENNReal.inv_eq_zero] at hx
-  exact ENNReal.rpow_ne_top_of_nonneg hs ENNReal.ofReal_ne_top hx
+private theorem sublevel_ne_top (hw : volume (Metric.ball w r) ≠ ⊤) (K : E → ℝ) (ε : ℝ) :
+    sublevelVolume K w r ε ≠ ⊤ :=
+  ne_top_of_le_ne_top hw (measure_mono Set.inter_subset_left)
 
 private theorem finite_small_balls [IsLocallyFiniteMeasure (volume : Measure E)] (w : E) :
     ∀ᶠ t in 𝓝[>] (0 : ℝ), volume (Metric.ball w t) ≠ ⊤ := by
@@ -103,69 +61,181 @@ private theorem finite_small_balls [IsLocallyFiniteMeasure (volume : Measure E)]
   filter_upwards [nhdsWithin_le_nhds (Iic_mem_nhds hρ)] with t ht
   exact ((measure_mono (Metric.ball_subset_ball ht)).trans_lt hf).ne
 
-private theorem moment_at_order [IsLocallyFiniteMeasure (volume : Measure E)]
-    {s : ℝ} (hlt : (s : EReal) < learningCoeff K w) :
-    ∀ᶠ t in 𝓝[>] (0 : ℝ), negPowerIntegral K w t (max s 0) ≠ ⊤ := by
-  rw [← not_le, learningCoeff_le_iff] at hlt
-  push Not at hlt
-  obtain ⟨ρ, hρ, he⟩ := hlt
-  filter_upwards [finite_small_balls w, nhdsWithin_le_nhds (Iic_mem_nhds hρ)] with t hf ht
-  rcases le_total 0 s with h | h
-  · rw [max_eq_left h]
-    exact negPowerIntegral_ne_top_of_lt_volumeExponent hf h
-      (he.trans_le (volumeExponent_anti K w ht))
-  · simpa [max_eq_right h, negPowerIntegral_eq] using hf
+private theorem positive_slice (K : E → ℝ) (hw : 0 < volume (Metric.ball w r)) :
+    ∃ c : ℝ, 0 < c ∧ 0 < sublevelVolume K w r c := by
+  by_contra! h
+  have hz : volume (⋃ n : ℕ, Metric.ball w r ∩ {x | K x ≤ (n : ℝ) + 1}) = 0 :=
+    measure_iUnion_null fun n => nonpos_iff_eq_zero.mp (h _ (by positivity))
+  apply hw.not_ge
+  refine (measure_mono ?_).trans hz.le
+  intro x hx
+  obtain ⟨n, hn⟩ := exists_nat_gt (K x)
+  exact Set.mem_iUnion.mpr ⟨n, hx, hn.le.trans (le_add_of_nonneg_right zero_le_one)⟩
 
-private theorem le_coeff_of_moment [IsLocallyFiniteMeasure (volume : Measure E)]
-    (hr : 0 < r) (hK : AEMeasurable K (volume.restrict (Metric.ball w r))) {s t : ℝ}
-    (ht : 0 < t) (h : negPowerIntegral K w t (max s 0) ≠ ⊤) :
-    (s : EReal) ≤ learningCoeff K w := by
-  refine EReal.ge_of_forall_gt_iff_ge.1 fun b hb => ?_
-  exact ((lt_learningCoeff_iff_negPowerIntegral_of_local hr hK).2
-    ⟨_, (EReal.coe_lt_coe_iff.1 hb).trans_le (le_max_left _ _), t, ht, h⟩).le
+private theorem exponent_le_of_slice {M : F → ℝ} {c : ℝ} {d : ℝ≥0∞}
+    (hc : 0 < c) (hd : 0 < d) (hf : d ≠ ⊤)
+    (h : ∀ ε > 0, d * sublevelVolume K w r ε ≤ sublevelVolume M v r (c * ε)) :
+    volumeExponent M v r ≤ volumeExponent K w r := by
+  apply volumeExponent_le_of_sublevelVolume_le hc (ENNReal.inv_ne_top.mpr hd.ne')
+  filter_upwards [self_mem_nhdsWithin] with ε he
+  refine le_trans ?_ (mul_le_mul_right (h ε he) d⁻¹)
+  rw [← mul_assoc, ENNReal.inv_mul_cancel hd.ne' hf, one_mul]
+
+private theorem product_upper [SFinite (volume : Measure F)]
+    (hw : 0 < volume (Metric.ball w r)) (hv : 0 < volume (Metric.ball v r))
+    (hfw : volume (Metric.ball w r) ≠ ⊤) (hfv : volume (Metric.ball v r) ≠ ⊤)
+    (hp : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x) :
+    volumeExponent (fun p : E × F => K p.1 * L p.2) (w, v) r ≤
+      min (volumeExponent K w r) (volumeExponent L v r) := by
+  let N := {x | ¬ 0 ≤ K x} ∩ Metric.ball w r
+  have hn : volume N = 0 :=
+    nonpos_iff_eq_zero.mp ((Measure.le_restrict_apply _ _).trans (ae_iff.mp hp).le)
+  have rect (a b : ℝ) (hb : 0 ≤ b) :
+      sublevelVolume K w r a * sublevelVolume L v r b ≤
+        sublevelVolume (fun p : E × F => K p.1 * L p.2) (w, v) r (a * b) := by
+    rw [sublevelVolume, sublevelVolume, sublevelVolume, ← ball_prod_same,
+      Measure.volume_eq_prod E F, ← measure_sdiff_null (s := Metric.ball w r ∩ _) hn,
+      ← Measure.prod_prod]
+    apply measure_mono
+    rintro ⟨x, y⟩ ⟨⟨⟨hx, hk⟩, h⟩, hy, hl⟩
+    have hx' : 0 ≤ K x := by_contra fun hneg => h ⟨hneg, hx⟩
+    exact ⟨⟨hx, hy⟩, (mul_le_mul_of_nonneg_left hl hx').trans (mul_le_mul_of_nonneg_right hk hb)⟩
+  obtain ⟨a, ha, hA⟩ := positive_slice K hw
+  obtain ⟨b, hb, hB⟩ := positive_slice L hv
+  refine le_min (exponent_le_of_slice hb hB (sublevel_ne_top hfv L b) ?_)
+    (exponent_le_of_slice ha hA (sublevel_ne_top hfw K a) fun ε he => rect a ε he.le)
+  intro ε _
+  rw [mul_comm, mul_comm b]
+  exact rect ε b hb.le
+
+-- The endpoint indices leave one coordinate unrestricted.
+private theorem grid_cover {x y h : ℝ} {n : ℕ} (hh : 0 < h) (h1 : h ≤ 1)
+    (hxy : x * y ≤ h ^ (n + 1)) :
+    ∃ j ≤ n, (j = 0 ∨ x ≤ h ^ j) ∧ (n - j = 0 ∨ y ≤ h ^ (n - j)) := by
+  by_cases hx : x ≤ h ^ n
+  · exact ⟨n, le_rfl, Or.inr hx, Or.inl (Nat.sub_self _)⟩
+  have hex : ∃ i : ℕ, h ^ (i + 1) < x :=
+    ⟨n, (pow_le_pow_of_le_one hh.le h1 (Nat.le_succ n)).trans_lt (lt_of_not_ge hx)⟩
+  let j := Nat.find hex
+  have hj : j ≤ n := Nat.find_min' hex
+    ((pow_le_pow_of_le_one hh.le h1 (Nat.le_succ n)).trans_lt (lt_of_not_ge hx))
+  refine ⟨j, hj, or_iff_not_imp_left.mpr fun hj0 => ?_, Or.inr ?_⟩
+  · have hm := le_of_not_gt (Nat.find_min hex (show j - 1 < j by omega))
+    rwa [Nat.sub_add_cancel (by omega)] at hm
+  · by_contra! hy
+    have hx' : h ^ (j + 1) < x := Nat.find_spec hex
+    have hc := mul_lt_mul hx' hy.le (pow_pos hh _) ((pow_pos hh _).trans hx').le
+    rw [← pow_add, show j + 1 + (n - j) = n + 1 by omega] at hc
+    exact hxy.not_gt hc
+
+private def gridSlice (K : E → ℝ) (w : E) (r h : ℝ) (j : ℕ) :=
+  Metric.ball w r ∩ {x | j = 0 ∨ K x ≤ h ^ j}
+
+private theorem gridSlice_bound {b h : ℝ} (hh : 0 < h)
+    (hs : ∀ u : ℝ, 0 < u → u ≤ h → sublevelVolume K w r u ≤ ENNReal.ofReal (u ^ b))
+    (h1 : h ≤ 1) (j : ℕ) :
+    volume (gridSlice K w r h j) ≤
+      max (volume (Metric.ball w r)) 1 * ENNReal.ofReal ((h ^ j) ^ b) := by
+  by_cases hj : j = 0
+  · simp [gridSlice, hj]
+  simp only [gridSlice, hj, false_or]
+  exact (hs _ (pow_pos hh j) (pow_le_of_le_one hh.le h1 hj)).trans
+    (le_mul_of_one_le_left' (le_max_right _ _))
+
+-- At mesh h each rectangle costs at most a fixed multiple of (h ^ n) ^ b.
+private theorem grid_bound [SFinite (volume : Measure F)] {b h : ℝ} (hh : 0 < h) (h1 : h ≤ 1)
+    (hk : ∀ u : ℝ, 0 < u → u ≤ h → sublevelVolume K w r u ≤ ENNReal.ofReal (u ^ b))
+    (hl : ∀ u : ℝ, 0 < u → u ≤ h → sublevelVolume L v r u ≤ ENNReal.ofReal (u ^ b))
+    (n : ℕ) :
+    sublevelVolume (fun p : E × F => K p.1 * L p.2) (w, v) r (h ^ (n + 1)) ≤
+      ((n + 1 : ℕ) : ℝ≥0∞) * (max (volume (Metric.ball w r)) 1 *
+        max (volume (Metric.ball v r)) 1) * ENNReal.ofReal ((h ^ n) ^ b) := by
+  let rect (j : ℕ) := gridSlice K w r h j ×ˢ gridSlice L v r h (n - j)
+  rw [sublevelVolume, ← ball_prod_same, Measure.volume_eq_prod E F]
+  refine (measure_mono ?_).trans
+    ((measure_biUnion_finset_le (Finset.range (n + 1)) rect).trans ?_)
+  · rintro ⟨x, y⟩ ⟨⟨hx, hy⟩, hxy⟩
+    obtain ⟨j, hj, hk', hl'⟩ := grid_cover (x := K x) (y := L y) hh h1 hxy
+    exact Set.mem_iUnion₂.mpr ⟨j, Finset.mem_range.mpr (Nat.lt_succ_of_le hj),
+      ⟨hx, hk'⟩, hy, hl'⟩
+  conv_rhs => rw [mul_assoc, ← nsmul_eq_mul, ← Finset.card_range (n + 1), ← Finset.sum_const]
+  refine Finset.sum_le_sum fun j hj => ?_
+  have hj' := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
+  unfold rect
+  rw [Measure.prod_prod]
+  refine (mul_le_mul' (gridSlice_bound hh hk h1 j) (gridSlice_bound hh hl h1 (n - j))).trans ?_
+  rw [mul_mul_mul_comm, ← ENNReal.ofReal_mul (by positivity),
+    ← Real.mul_rpow (by positivity) (by positivity), ← pow_add, Nat.add_sub_of_le hj']
+
+private theorem product_lower [SFinite (volume : Measure F)]
+    (hw : volume (Metric.ball w r) ≠ ⊤) (hv : volume (Metric.ball v r) ≠ ⊤)
+    {a : ℝ} (ha : (a : EReal) < volumeExponent K w r)
+    (ha' : (a : EReal) < volumeExponent L v r) :
+    (a : EReal) ≤ volumeExponent (fun p : E × F => K p.1 * L p.2) (w, v) r := by
+  apply le_volumeExponent_of_eventually_le
+  obtain ⟨b, hab, hb⟩ := EReal.lt_iff_exists_real_btwn.1 (lt_min ha ha')
+  have hab' := EReal.coe_lt_coe_iff.1 hab
+  -- Choose the grid size once, so b * n / (n + 1) still exceeds a.
+  obtain ⟨n, hn⟩ := exists_nat_gt (a / (b - a))
+  let d : ℝ := 1 / (n + 1 : ℕ)
+  have hd : 0 < d := by unfold d; positivity
+  have hn' : a < d * n * b := by
+    have hx := (div_lt_iff₀ (sub_pos.mpr hab')).mp hn
+    unfold d
+    push_cast
+    rw [one_div, inv_mul_eq_div, div_mul_eq_mul_div, lt_div_iff₀ (by positivity)]
+    linarith
+  obtain ⟨hk, hl⟩ := lt_min_iff.mp hb
+  obtain ⟨u, hu, hK⟩ := mem_nhdsGT_iff_exists_Ioo_subset.1
+    (eventually_sublevelVolume_lt_of_lt_volumeExponent hk)
+  obtain ⟨v', hv', hL⟩ := mem_nhdsGT_iff_exists_Ioo_subset.1
+    (eventually_sublevelVolume_lt_of_lt_volumeExponent hl)
+  have hroot := (Real.continuousAt_rpow_const 0 d (Or.inr hd.le)).tendsto.mono_left
+    (nhdsWithin_le_nhds (s := Set.Ioi 0))
+  rw [Real.zero_rpow hd.ne'] at hroot
+  have hf : ((n + 1 : ℕ) : ℝ≥0∞) * (max (volume (Metric.ball w r)) 1 *
+      max (volume (Metric.ball v r)) 1) ≠ ⊤ := by finiteness
+  filter_upwards [hroot.eventually (Iio_mem_nhds (lt_min zero_lt_one (lt_min hu hv'))),
+    self_mem_nhdsWithin, eventually_const_mul_rpow_lt hf hn'] with ε h he hc
+  have he' : 0 < ε := he
+  obtain ⟨h1, h23⟩ := lt_min_iff.mp (show ε ^ d < min 1 (min u v') from h)
+  obtain ⟨h2, h3⟩ := lt_min_iff.mp h23
+  have ht := grid_bound (K := K) (L := L) (w := w) (v := v) (r := r) (b := b)
+    (Real.rpow_pos_of_pos he' d) h1.le (fun _ h hu => (hK ⟨h, hu.trans_lt h2⟩).le)
+    (fun _ h hv => (hL ⟨h, hv.trans_lt h3⟩).le) n
+  rw [← Real.rpow_mul_natCast he'.le, show d * (n + 1 : ℕ) = 1 by
+    exact one_div_mul_cancel (by positivity), Real.rpow_one] at ht
+  rw [Real.rpow_mul he'.le, Real.rpow_mul_natCast he'.le] at hc
+  exact ht.trans hc.le
 
 /-- The coefficient of a product in separate variables is the smaller of the two coefficients,
 when the first factor is almost everywhere nonnegative near its point. The second factor may
-change sign. -/
+change sign, and neither factor need be measurable. -/
 theorem learningCoeff_mul_separate
     [IsLocallyFiniteMeasure (volume : Measure E)] [IsLocallyFiniteMeasure (volume : Measure F)]
     [SFinite (volume : Measure F)]
     (hw : ∀ δ > 0, 0 < volume (Metric.ball w δ))
     (hv : ∀ δ > 0, 0 < volume (Metric.ball v δ))
     (hr : 0 < r)
-    (hK : AEMeasurable K (volume.restrict (Metric.ball w r)))
-    (hL : AEMeasurable L (volume.restrict (Metric.ball v r)))
     (hp : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x) :
     learningCoeff (fun p : E × F => K p.1 * L p.2) (w, v) =
       min (learningCoeff K w) (learningCoeff L v) := by
-  have hf (s : ℝ) : ∀ᶠ t in 𝓝[>] (0 : ℝ),
-      AEMeasurable (fun p : E × F => K p.1 * L p.2) (volume.restrict (Metric.ball (w, v) t)) ∧
-      (negPowerIntegral (fun p : E × F => K p.1 * L p.2) (w, v) t (max s 0) ≠ ⊤ ↔
-        negPowerIntegral K w t (max s 0) ≠ ⊤ ∧ negPowerIntegral L v t (max s 0) ≠ ⊤) := by
-    filter_upwards [self_mem_nhdsWithin, finite_small_balls w, finite_small_balls v,
-      nhdsWithin_le_nhds (Iic_mem_nhds hr)] with t ht hfw hfv htr
-    have hk := hK.mono_measure (Measure.restrict_mono (Metric.ball_subset_ball htr) le_rfl)
-    have hl := hL.mono_measure (Measure.restrict_mono (Metric.ball_subset_ball htr) le_rfl)
-    constructor
-    · rw [restrict_prod_ball hfw hfv]
-      exact hk.comp_fst.mul hl.comp_snd
-    · rw [product_moment hfw hfv hk hl
-        (ae_mono (Measure.restrict_mono (Metric.ball_subset_ball htr) le_rfl) hp)]
-      simp only [Ne, ENNReal.mul_eq_top, moment_ne_zero (le_max_right s 0) (hw t ht) hk,
-        moment_ne_zero (le_max_right s 0) (hv t ht) hl, not_false_eq_true, true_and,
-        not_or, and_comm]
-  have hpos : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < t := self_mem_nhdsWithin
+  have ht : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < t := self_mem_nhdsWithin
   apply le_antisymm
-  · refine EReal.ge_of_forall_gt_iff_ge.1 fun s hs => ?_
-    obtain ⟨t, ht, ⟨_, h⟩, hm⟩ :=
-      (hpos.and ((hf s).and (moment_at_order hs))).exists
-    exact le_min (le_coeff_of_moment hr hK ht (h.mp hm).1)
-      (le_coeff_of_moment hr hL ht (h.mp hm).2)
-  · refine EReal.ge_of_forall_gt_iff_ge.1 fun s hs => ?_
-    obtain ⟨hk, hl⟩ := lt_min_iff.mp hs
-    obtain ⟨t, ht, ⟨hm, h⟩, hk', hl'⟩ :=
-      (hpos.and ((hf s).and ((moment_at_order hk).and (moment_at_order hl)))).exists
-    exact le_coeff_of_moment ht hm ht (h.mpr ⟨hk', hl'⟩)
+  · refine le_of_tendsto_of_tendsto (tendsto_volumeExponent _ _)
+      ((tendsto_volumeExponent K w).min (tendsto_volumeExponent L v)) ?_
+    filter_upwards [ht, finite_small_balls w, finite_small_balls v,
+      nhdsWithin_le_nhds (Iic_mem_nhds hr)] with t ht' hfw hfv htr
+    exact product_upper (hw t ht') (hv t ht') hfw hfv
+      (ae_mono (Measure.restrict_mono (Metric.ball_subset_ball htr) le_rfl) hp)
+  · refine EReal.ge_of_forall_gt_iff_ge.1 fun a ha => ?_
+    obtain ⟨hk, hl⟩ := lt_min_iff.mp ha
+    have h := ((tendsto_volumeExponent K w).eventually (Ioi_mem_nhds hk)).and
+      ((tendsto_volumeExponent L v).eventually (Ioi_mem_nhds hl))
+    obtain ⟨t, ht, hfw, hfv, hk', hl'⟩ := (ht.and
+      ((finite_small_balls w).and ((finite_small_balls v).and h))).exists
+    exact (product_lower hfw hfv hk' hl').trans (volumeExponent_le_learningCoeff _ _ ht)
+
 
 private theorem log_mul_div {x y : ℝ≥0∞} {d : ℝ} (hx : x ≠ ⊤) (hy : y ≠ ⊤) (hd : d < 0) :
     (x * y).log / (d : EReal) = x.log / (d : EReal) + y.log / (d : EReal) := by
@@ -179,10 +249,6 @@ private theorem log_mul_div {x y : ℝ≥0∞} {d : ℝ} (hx : x ≠ ⊤) (hy : 
     simp_all only [EReal.add_bot, EReal.bot_add, EReal.bot_div_of_neg_ne_bot h (EReal.coe_ne_bot _),
       ← EReal.coe_div, EReal.top_add_top, EReal.top_add_coe, EReal.coe_add_top,
       ← EReal.coe_add, add_div, ne_eq, not_true_eq_false]
-
-private theorem sublevel_ne_top (hw : volume (Metric.ball w r) ≠ ⊤) (K : E → ℝ) (ε : ℝ) :
-    sublevelVolume K w r ε ≠ ⊤ :=
-  ne_top_of_le_ne_top hw (measure_mono Set.inter_subset_left)
 
 private theorem exponent_ne_bot (hw : volume (Metric.ball w r) ≠ ⊤) (K : E → ℝ) :
     volumeExponent K w r ≠ ⊥ := by
@@ -288,10 +354,10 @@ variable [IsLocallyFiniteMeasure (volume : Measure E)]
   [IsLocallyFiniteMeasure (volume : Measure F)]
 
 /-- Equality in `add_le_learningCoeff_add_separate` when the logarithmic volume ratio of the first
-function converges on every sufficiently small ball. -/
+function converges on arbitrarily small balls. -/
 theorem learningCoeff_add_separate [SFinite (volume : Measure F)]
     (hp : ∀ᶠ x in 𝓝 w, 0 ≤ K x) (hq : ∀ᶠ y in 𝓝 v, 0 ≤ L y)
-    (ht : ∀ᶠ δ in 𝓝[>] (0 : ℝ),
+    (ht : ∃ᶠ δ in 𝓝[>] (0 : ℝ),
       Tendsto (fun ε : ℝ => (sublevelVolume K w δ ε).log / (Real.log ε : EReal))
         (𝓝[>] 0) (𝓝 (volumeExponent K w δ))) :
     learningCoeff (fun p : E × F => K p.1 + L p.2) (w, v) =
@@ -299,13 +365,13 @@ theorem learningCoeff_add_separate [SFinite (volume : Measure F)]
   refine le_antisymm (learningCoeff_le_iff.mpr fun r hr => ?_)
     (add_le_learningCoeff_add_separate hp hq)
   have he : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < t ∧ t ≤ r ∧
-      volumeExponent (fun p : E × F => K p.1 + L p.2) (w, v) t =
-        volumeExponent K w t + volumeExponent L v t := by
+      volume (Metric.ball w t) ≠ ⊤ ∧ volume (Metric.ball v t) ≠ ⊤ ∧
+      (∀ x ∈ Metric.ball w t, 0 ≤ K x) ∧ (∀ y ∈ Metric.ball v t, 0 ≤ L y) := by
     filter_upwards [self_mem_nhdsWithin, nhdsWithin_le_nhds (Iic_mem_nhds hr),
-      finite_small_balls w, finite_small_balls v, nonneg_small_balls hp, nonneg_small_balls hq,
-      ht] with t ht0 htr hw hv hk hl h
-    exact ⟨ht0, htr, volumeExponent_add_separate hw hv hk hl h⟩
-  obtain ⟨t, ht0, htr, heq⟩ := he.exists
+      finite_small_balls w, finite_small_balls v, nonneg_small_balls hp, nonneg_small_balls hq]
+      with t ht0 htr hw hv hk hl using ⟨ht0, htr, hw, hv, hk, hl⟩
+  obtain ⟨t, h, ht0, htr, hw, hv, hk, hl⟩ := (ht.and_eventually he).exists
+  have heq := volumeExponent_add_separate hw hv hk hl h
   exact (volumeExponent_anti _ _ htr).trans (heq.le.trans
     (add_le_add (volumeExponent_le_learningCoeff K w ht0)
       (volumeExponent_le_learningCoeff L v ht0)))
