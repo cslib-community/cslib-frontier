@@ -23,9 +23,9 @@ register_result "multitape-alphabet-reduction" where
     { paper := AroraBarak07, theorem := "Claim 1.8",
       locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
   ]
-  theorems := [Turing.MultiTapeTM.exists_computesFunInTimeAndSpace_of_finite_alphabet,
+  theorems := [Turing.MultiTapeTM.exists_computesFunInTimeAndSpace_of_finite_alphabet]
+  corollaries := [Turing.MultiTapeTM.ComputableInTimeAndSpace.of_finite_alphabet,
     Turing.MultiTapeTM.ComputesInTimeAndSpace.alphabetReduce]
-  corollaries := [Turing.MultiTapeTM.ComputableInTimeAndSpace.of_finite_alphabet]
   review := .recorded
   scope := "Deterministic machine tm : Turing.MultiTapeTM k Γ Q (read-only two-way input tape \
     between blank end cells, k work tapes infinite in both directions, write-only output tape, \
@@ -41,16 +41,19 @@ register_result "multitape-alphabet-reduction" where
     His proof codes each symbol, the blank included, as log |Σ| bits with β for 0; that is \
     AlphabetReduction.BlockCode.blankZero. His time bound holds on every input (Definition \
     1.4.2), as ours. His space counts the cells a head enters (Definition 1.1.2), as ours, but \
-    not a cell entered and never left with its blank unchanged: at most one per tape, so the \
-    measures differ by at most k, and our bound is O(S) in his measure for S ≥ 1; for S = 0 no \
-    block simulation keeps the storage unused. Deviations: his input alphabet Σ_E is arbitrary, \
-    ours binary, since one alphabet serves all tapes here; he states languages, we compute \
-    functions (a language is its characteristic function). Arora and Barak: f : {0,1}* → {0,1}, T \
-    time-constructible, bound 4⌈log |Γ|⌉T over {0,1,□,▷}, for machines whose k tapes include the \
-    input tape and a read-write output tape, all infinite in one direction with ▷ in the first \
-    cell. Covered in the native model only: native tapes are infinite in both directions, so no \
-    start symbol is needed; their alphabet for a machine over Γ is Γ ∪ {□, ▷}, so our bound is \
-    within theirs; neither the Boolean range nor constructibility is assumed; no conversion \
-    between the tape models is claimed. The Archive of Formal Proofs entry SalamonWehar2026 \
-    proves the reduction for nondeterministic machines on one-way tapes with a left-end marker, \
-    over {□, ▷, 0, 1}."
+    not a cell entered and never left with its blank unchanged, while ours counts start cells: on \
+    the same computation the two differ by at most k, so a machine of space S in his measure has \
+    space at most S + k here, and the simulator space at most (2 * w + 1) * (S + k) in either \
+    measure, which is O(S) for fixed k and S ≥ 1. His convention allows computations using no \
+    storage; here space 0 is possible only with no work tapes. Deviations: his input alphabet Σ_E \
+    is arbitrary, ours binary, since one alphabet serves all tapes here; he states languages, we \
+    compute functions (a language is its characteristic function). Arora and Barak: f : {0,1}* → \
+    {0,1}, T time-constructible, bound 4⌈log |Γ|⌉T over {0,1,□,▷}, for machines whose k tapes \
+    include the input tape and a read-write output tape, all infinite in one direction with ▷ in \
+    the first cell. Covered only in part (audit row 1.8 Partial): the result is in the native \
+    model, and no conversion between their tape model and the native one is supplied. Native \
+    tapes are infinite in both directions, so no start symbol is needed; neither the Boolean \
+    range nor constructibility is assumed; for comparison only, their alphabet for a machine over \
+    Γ is Γ ∪ {□, ▷}, so our bound is numerically within theirs. The Archive of Formal Proofs \
+    entry SalamonWehar2026 proves the reduction for nondeterministic machines on one-way tapes \
+    with a left-end marker, over {□, ▷, 0, 1}."

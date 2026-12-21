@@ -54,15 +54,19 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
 * **Time.** A `T`-time-bounded machine computes for at most `T(|X|)` steps on every input `X`
   (Definition 1.4.2), as our time bound does, with `t` a function of the input.
 * **Space.** His space counts the storage cells a head enters (Definition 1.1.2, pp. 7–8), as
-  ours does, except that a cell entered and never left, with its blank unchanged, is not counted.
-  There is at most one such cell per tape, so the two measures differ by at most `k`, and
-  `(2 * w + 1) * s` is `O(S)` in his measure when `S ≥ 1`. When `S = 0`, no block simulation (his
-  included) leaves the storage unused, since reading a block moves the head.
+  ours does, except that a cell entered and never left, with its blank unchanged, is not counted;
+  ours counts every cell a head occupies, its start cell included. On the same computation the
+  two differ by at most one cell per tape, so a machine using space `S` in his measure uses at
+  most `S + k` here, and the simulator then uses at most `(2 * w + 1) * (S + k)` in either
+  measure. For fixed `k` this is `O(S)` when `S ≥ 1`. His convention lets a computation use no
+  storage at all; here every start cell counts, so space `0` is possible only with no work
+  tapes.
 * **Input alphabet.** His `Σ_E` is arbitrary. Here one alphabet serves all tapes, so the
   simulator, over `Bool`, reads binary input, embedded in `Γ` by `ι`.
 * **Acceptance.** His theorem is about languages; ours computes functions.
-* **Constants.** His `O(T)` and `O(S)` are `3 * w * T` and `(2 * w + 1) * S` with
-  `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the size of his `Σ`, which includes the blank.
+* **Constants.** His `O(T)` is `3 * w * T`, and his `O(S)` is `(2 * w + 1) * (S + k)` in his
+  measure, with `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the size of his `Σ`, which includes
+  the blank.
 
 **[Arora and Barak, Claim 1.8][AroraBarak07]**: for `f : {0, 1}* → {0, 1}` and time-constructible
 `T`, a function computed in time `T(n)` by a machine over `Γ` is computed in time
@@ -70,14 +74,16 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
 direction with the start symbol `▷` in the first cell, a head moving left from it staying in
 place; the first tape is the read-only input tape and the last is the output tape, which is
 read-write. Their `Γ` contains `□` and `▷`. The result here is the same reduction in the model
-above, not in theirs:
+above, not in theirs, and no conversion between the two models is proved, so their claim is
+covered only in part:
 
 * our tapes are infinite in both directions, so there is no start symbol;
 * their `k` counts the input and output tapes, ours only the work tapes, the output tape being
   separate and write-only;
 * neither time-constructibility of `T` nor a Boolean range of `f` is needed;
-* their alphabet for a machine over our `Γ` is `Γ ∪ {□, ▷}`, so our `3 ⌈log₂ (|Γ| + 1)⌉ T` is
-  within their `4 ⌈log |Γ ∪ {□, ▷}|⌉ T`, and our storage uses two values, not four.
+* for comparison only: their alphabet for a machine over our `Γ` is `Γ ∪ {□, ▷}`, so our
+  `3 ⌈log₂ (|Γ| + 1)⌉ T` is numerically within their `4 ⌈log |Γ ∪ {□, ▷}|⌉ T`, and our storage
+  uses two values, not four. This does not convert one machine model into the other.
 
 **The Isabelle/HOL entry [Multitape Alphabet Reduction][SalamonWehar2026]** proves the reduction
 for nondeterministic machines on `k` tapes (the input included) that are infinite in one direction
