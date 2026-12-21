@@ -28,8 +28,9 @@ Table 9.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §9, p.
 This module turns these remarks into computable decision procedures. A finite set of words is an
 `n`-code iff each of its subsets with at most `n` elements passes the Sardinas–Patterson test.
 For a DFA `M`, all classes of the last two rows consist of outfix-free languages, and an
-outfix-free `M.accepts` consists of words shorter than the number of states of `M`
-(Theorem 6.2(a), p. 553). Such a language equals the finite set `shortAccepts M` of its words of
+outfix-free `M.accepts` consists of words shorter than the number of states of `M` (a
+pumping argument; cf. Theorem 6.2(a), p. 553, which states finiteness and refers to [50] for the
+proof). Such a language equals the finite set `shortAccepts M` of its words of
 that length, so the procedure first decides outfix-freeness (`instDecidableIsOutfixFreeAccepts`)
 and then checks the class on `shortAccepts M`. The shuffle relations `PShuffle n` and friends are
 made decidable by recursion on `n`, splitting off the first inserted block.
@@ -206,8 +207,8 @@ theorem mem_shortAccepts {x : List α} :
   · rintro ⟨hx, hlen⟩
     exact ⟨x.length, hlen, ⟨x, rfl⟩, hx, rfl⟩
 
-/-- An outfix-free language accepted by `M` is the finite set `shortAccepts M`
-[JurgensenKonstantinidis1997, Theorem 6.2(a), p. 553]. -/
+/-- An outfix-free language accepted by `M` is the finite set `shortAccepts M`, by a pumping
+argument; cf. [JurgensenKonstantinidis1997, Theorem 6.2(a), p. 553], which states finiteness. -/
 theorem coe_shortAccepts_of_isOutfixFree (h : IsOutfixFree (M.accepts : Set (List α))) :
     (shortAccepts M : Set (List α)) = M.accepts :=
   Set.ext fun _ => by
@@ -263,7 +264,8 @@ instance instDecidableIsAntichainIShuffleAccepts (n : ℕ) :
     fun _ h => isOutfixFree_of_isAntichain_iShuffle (by omega) h).symm
 
 /-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is an
-`oₙ`-code for `n ≥ 1` (the table lists `n > 1`; `o₁`-codes are the outfix codes). The predicate
+`oₙ`-code for `n ≥ 1` (the table lists `n > 1`; `o₁`-codes are the outfix codes, decidable for
+regular languages by the table's row `L_o`). The predicate
 admits `{[]}`. -/
 instance instDecidableIsAntichainOShuffleAccepts (n : ℕ) :
     Decidable (IsAntichain (OShuffle (n + 1)) (M.accepts : Set (List α))) :=
