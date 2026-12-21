@@ -198,7 +198,8 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
         (Measure.pi fun j => gaussianMixture μ (M₁ j) v).real A| ≤
       √(1 - (1 - h) ^ (2 * N)) := by
   have hv0 : v ≠ 0 := (NNReal.coe_pos.1 (hσ.trans_le hv)).ne'
-  rw [pi_gaussianMixture_eq_withDensity μ M₀ hv0, pi_gaussianMixture_eq_withDensity μ M₁ hv0,
+  rw [pi_gaussianMixture_eq_withDensity (fun _ => μ) M₀ hv0,
+    pi_gaussianMixture_eq_withDensity (fun _ => μ) M₁ hv0,
     volume_pi]
   refine abs_measureReal_pi_withDensity_sub_le_of_affinity
     (q := fun x j => mixDensity (fun t => μ.real {t}) (cond x (M₁ j) (M₀ j)) v)
