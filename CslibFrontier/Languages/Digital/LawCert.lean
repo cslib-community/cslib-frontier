@@ -16,7 +16,7 @@ public import CslibFrontier.Languages.Digital.StrongProbe
 A masked circuit's probe observes a list of Boolean values that are polynomials over `GF(2)`
 (`Cslib.Digital.MPoly`) in the secret and in uniform random bits. This file checks, by a kernel
 computation on a certificate, that such a view has the same law for every secret
-(`Cslib.Digital.Netlist.LawIndep`).
+(`Cslib.Probability.LawIndep`).
 
 **Views.** An assignment family `α : σ → R → ℕ → Bool` gives the value of each variable for the
 secret `s` and the randomness `r`; the polynomial view of a list `C` of polynomials is
@@ -28,13 +28,14 @@ secret `s` and the randomness `r`; the polynomial view of a list `C` of polynomi
   standing for `Z[j]`; a view of polynomials in these variables is a function of the view of `Z`,
   a **cut**.
 
-**Steps** (`Cslib.Digital.MPoly.Step`), each preserving the law of the view up to a bijection of
-the randomness that may depend on the secret:
+**Steps** (`Cslib.Digital.MPoly.Step`), each of which keeps the view's law secret-independent if
+the law after the step is:
 
 * `xor i j`: add coordinate `j` to coordinate `i` (an invertible map of the view);
 * `subst v g`: substitute `v + g` for a variable `v` that the randomness can flip on its own
   (`Cslib.Digital.MPoly.FlipVar`), with `g` free of `v`; for each secret, `r ↦ r` with `v`
-  flipped by `g` is an involution of the randomness.
+  flipped by `g` is an involution of the randomness (a bijection that may depend on the secret),
+  so the view's law is unchanged.
 
 **Ends.** `Cslib.Digital.MPoly.certCheck`: after the steps no coordinate reads a secret variable,
 so the view does not depend on the secret at all (`Cslib.Digital.MPoly.certCheck_sound`).
@@ -81,7 +82,7 @@ def certCheck (n : ℕ) (C : List MPoly) (steps : List Step) : Bool :=
 
 /-! ### Soundness -/
 
-open Cslib.Digital.Netlist Cslib.Probability
+open Cslib.Probability
 
 variable {σ R : Type*} [Fintype R]
 
@@ -97,7 +98,7 @@ def FlipVar (α : σ → R → ℕ → Bool) (v : ℕ) : Prop :=
     ∀ s r b, α s (fl r b) = Function.update (α s r) v (α s r v ^^ b)
 
 /-- Adding coordinate `j` to coordinate `i` twice changes nothing. -/
-theorem set_xor_set_xor (l : List Bool) {i j : ℕ} (hij : i ≠ j) :
+private theorem set_xor_set_xor (l : List Bool) {i j : ℕ} (hij : i ≠ j) :
     let l' := l.set i (l.getD i false ^^ l.getD j false)
     l = l'.set i (l'.getD i false ^^ l'.getD j false) := by
   intro l'
@@ -319,5 +320,20 @@ private example : LawIndep (pview (asg (n := 1) fun (s : Bool) _ => s) [[1, 2]])
 Substituting `r₀ + s` for `r₀` and then `r₁ + s` for `r₁` removes the secret from both. -/
 private example : certCheck 2 [[1, 2], [1, 4]] [Step.subst 0 [4], Step.subst 1 [4]] = true := by
   decide +kernel
+
+/-- A cut `Z = (r₀, s + r₁, s)` (random variables `0`, `1`, the secret variable `2`) and the view
+`(z₀ + z₂, z₁)` of it. Substituting `z₀ + z₂` for the fresh random bit `z₀` and adding coordinate
+`0` to coordinate `1` leave `(z₀, z₀ + z₁)`, which no longer reads `z₂ = s`; that coordinate of the
+cut is set to `0`, and substituting `r₁ + s` for `r₁` removes the secret from the rest. -/
+private example :
+    cutCheck 2 [[1], [2, 4], [4]] [[1, 4], [2]] [Step.subst 0 [4], Step.xor 1 0]
+      [Step.subst 1 [4]] = true := by
+  decide +kernel
+
+/-- So the view of the cut has a secret-independent law. -/
+private example :
+    LawIndep (pview (cutval (n := 2) (fun (s : Bool) _ => s) [[1], [2, 4], [4]]) [[1, 4], [2]]) :=
+  cutCheck_sound (csteps := [Step.subst 0 [4], Step.xor 1 0]) (steps := [Step.subst 1 [4]]) _
+    (by decide +kernel)
 
 end Cslib.Digital.MPoly
