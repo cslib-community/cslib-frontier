@@ -88,9 +88,14 @@ register_result "bpp-subset-o2p" where
     only on input length n = |enc a|. The paywalled STACS 2006 original ChakaravarthyRoy2006 \
     (LNCS 3884, pp. 230–241) was not inspected locally and is credited here as historical origin \
     rather than listed in sources."
-  review := .recorded
-  reviewNote := "Open-access GajulapalliLiVolkovich2024 LIPIcs PDF \
-    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol323-fsttcs2024/\
-    LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) checked at §1.1.2 \
-    (p. 23:3, footnote 4) and §2.1 Definition 10 (p. 23:9); paywalled ChakaravarthyRoy2006 is \
-    credited in scope pending independent review."
+  review := .agentReviewed
+  reviewNote := "Independent separate-context non-author 6-point primary-source check PASS on \
+    2026-12-21 at 1efbbbdf96afb00f4fc9279f9a00f17a3b9ea9ce by psc-19924 \
+    (https://github.com/cslib-community/cslib-frontier/pull/19924#issuecomment-7898914608; \
+    same-fleet agent review, not human review). Verified Cslib.Complexity.BPP_subset_O2P and \
+    opened definitions (BPP, PromiseBPP, DecidesWithBoundedError, BoundedErrorAt, O2P, \
+    IsO2PVerifier, ComputableInPolyTime) against the open-access GajulapalliLiVolkovich2024 \
+    LIPIcs PDF (https://drops.dagstuhl.de/storage/00lipics/lipics-vol323-fsttcs2024/\
+    LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) at §1.1.2 \
+    (p. 23:3, fn. 4) and §2.1 Def. 10 (p. 23:9); paywalled ChakaravarthyRoy2006 (STACS 2006 \
+    LNCS 3884) was not inspected locally and is credited in scope."
