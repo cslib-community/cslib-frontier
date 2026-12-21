@@ -7,8 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.ImmittanceLadder
+public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.AddCircle
+import CslibFrontier.Languages.Electrical.ImmittanceLadder
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
@@ -28,7 +29,8 @@ Let `i` be the current over one period `(a, b]`, `T = b - a`, with `0 ≤ i ≤ 
 
 * `‖c n‖ ≤ Ī` for every `n` (`norm_fourierCoeffOn_le`), since `i ≥ 0`;
 * `c 0 = Ī` (`fourierCoeffOn_zero_eq`);
-* `∑ n ≠ 0, ‖c n‖² ≤ M Ī - Ī²` (`sum_sq_fourierCoeffOn_le`), by Parseval's identity
+* `∑ n ∈ s, ‖c n‖² ≤ M Ī - Ī²` for a finite set `s` of harmonics that omits `0`
+  (`sum_sq_fourierCoeffOn_le`), by Parseval's identity
   (`hasSum_sq_fourierCoeffOn`) and `i² ≤ M i`. The left side is the power of the current's
   alternating part.
 
@@ -70,8 +72,6 @@ public section
 open Complex Set MeasureTheory
 
 namespace Cslib.Electrical
-
-open Cslib.LinearAlgebra
 
 section Harmonics
 
@@ -125,11 +125,7 @@ theorem sum_sq_fourierCoeffOn_le {M : ℝ} (hi0 : ∀ x ∈ Ioc a b, 0 ≤ i x)
     rw [intervalIntegral.integral_of_le hab.le, intervalIntegral.integral_of_le hab.le,
       ← integral_const_mul]
     refine setIntegral_mono_on ?_ (hint.const_mul M) measurableSet_Ioc fun x hx => ?_
-    · refine Integrable.of_bound (by simpa [f, Pi.pow_def] using hmeas.pow 2) (M ^ 2)
-        ((ae_restrict_iff' measurableSet_Ioc).2 (ae_of_all _ fun x hx => ?_))
-      have h0 := hi0 x hx
-      simp only [f, Complex.norm_real, Real.norm_of_nonneg h0, norm_pow]
-      exact pow_le_pow_left₀ h0 (hiM x hx) 2
+    · simpa [f, IntegrableOn] using hf.integrable_norm_pow'
     · simp only [f, Complex.norm_real, Real.norm_of_nonneg (hi0 x hx)]
       nlinarith [hi0 x hx, hiM x hx]
   have h0 := fourierCoeffOn_zero_eq hab (i := i)
@@ -196,6 +192,10 @@ end Harmonics
 
 /-! ### Example: a choke and a capacitor under a `1 MHz` pulse train -/
 
+section Example
+
+open Cslib.LinearAlgebra
+
 /-- A synthetic choke: `0.1–0.3 Ω` in series with `0.8–1.2 µH`. -/
 private def demoChoke : RLBox := ⟨1 / 10, 3 / 10, 8 / 10000000, 12 / 10000000⟩
 
@@ -215,32 +215,34 @@ private noncomputable def demoRungs (Rs L R Lc C ω : ℝ) : List (Rung ℂ) :=
 private def demoPieces : List LadderPiece :=
   (List.range 13).map fun k => ⟨6000000 + 1000000 * k, 7000000 + 1000000 * k⟩
 
-/-- The harmonics `±1, ±2, ±3`. -/
-private def demoHarmonics : Finset ℤ := {-3, -2, -1, 1, 2, 3}
+/-- The harmonics `1, 2, 3`. -/
+private def demoHarmonics : Finset ℤ := {1, 2, 3}
 
 /-- A current of at most `600 µA` drawn in any pattern repeating every `1 µs` from a rail held
-through the choke and the capacitor, with every part anywhere in its box: the node's ripple on the
-harmonics `±1, ±2, ±3` (angular frequencies `2 π |n| · 10⁶`) has at most `(0.4 Ω)² · M² / 4` of
-power, that is, at most `120 µV` RMS, whatever the pulse shape. -/
+through the choke and the capacitor, with every part anywhere in its box: the node's harmonics
+`1, 2, 3` (angular frequencies `2 π n · 10⁶`) have `∑ ‖v n‖² ≤ (0.4 Ω)² · M² / 4`, whatever the
+pulse shape. The phasor relation is stated at the positive frequencies only. For a real current
+and real element values, the harmonics `-1, -2, -3` are the complex conjugates of these, so the
+ripple on harmonics `1` to `3` is at most `√2 · 120 µV ≈ 170 µV` RMS. -/
 private example {i : ℝ → ℝ} (hi0 : ∀ x ∈ Ioc 0 (1 / 10 ^ 6), 0 ≤ i x)
     (hiM : ∀ x ∈ Ioc 0 (1 / 10 ^ 6), i x ≤ 6 / 10000)
     (hmeas : AEStronglyMeasurable i (volume.restrict (Ioc 0 (1 / 10 ^ 6))))
     {Rs L R Lc C : ℝ} (hs : demoChoke.Mem Rs L) (hc : demoCap.Mem R Lc C) {v : ℤ → ℂ}
     (hL : ∀ n ∈ demoHarmonics, ∃ i₀,
-      LadderRel (demoRungs Rs L R Lc C (2 * Real.pi * |(n : ℝ)| * 10 ^ 6)) 0 i₀ (v n)
+      LadderRel (demoRungs Rs L R Lc C (2 * Real.pi * (n : ℝ) * 10 ^ 6)) 0 i₀ (v n)
         (AddCircle.fourierCoeffOn (by norm_num : (0 : ℝ) < 1 / 10 ^ 6) (fun x => (i x : ℂ)) n)) :
     ∑ n ∈ demoHarmonics, ‖v n‖ ^ 2 ≤ (2 / 5) ^ 2 * ((6 / 10000) ^ 2 / 4) := by
   have hv : ∀ n ∈ demoHarmonics, ‖v n‖ ≤ 2 / 5 * ‖AddCircle.fourierCoeffOn
       (by norm_num : (0 : ℝ) < 1 / 10 ^ 6) (fun x => (i x : ℂ)) n‖ := by
     intro n hn
     obtain ⟨i₀, hLn⟩ := hL n hn
-    have hn' : (1 : ℝ) ≤ |(n : ℝ)| ∧ |(n : ℝ)| ≤ 3 := by
+    have hn' : (1 : ℝ) ≤ n ∧ (n : ℝ) ≤ 3 := by
       simp only [demoHarmonics, Finset.mem_insert, Finset.mem_singleton] at hn
-      rcases hn with rfl | rfl | rfl | rfl | rfl | rfl <;> norm_num
-    have hlo : ((6000000 : ℚ) : ℝ) ≤ 2 * Real.pi * |(n : ℝ)| * 10 ^ 6 := by
-      push_cast; nlinarith [Real.pi_gt_three, abs_nonneg (n : ℝ)]
-    have hhi : 2 * Real.pi * |(n : ℝ)| * 10 ^ 6 ≤ ((19000000 : ℚ) : ℝ) := by
-      push_cast; nlinarith [Real.pi_lt_d2, Real.pi_pos, abs_nonneg (n : ℝ)]
+      rcases hn with rfl | rfl | rfl <;> norm_num
+    have hlo : ((6000000 : ℚ) : ℝ) ≤ 2 * Real.pi * (n : ℝ) * 10 ^ 6 := by
+      push_cast; nlinarith [Real.pi_gt_three]
+    have hhi : 2 * Real.pi * (n : ℝ) * 10 ^ 6 ≤ ((19000000 : ℚ) : ℝ) := by
+      push_cast; nlinarith [Real.pi_lt_d2, Real.pi_pos]
     have h := norm_le_of_ladderBandCheck (p := 30) (bounds := demoBounds) (γ := 1) (ζ := 2 / 5)
       (lo := 6000000) (hi := 19000000) (ps := demoPieces) (by decide +kernel)
       (rungs := fun ω => demoRungs Rs L R Lc C ω) (fun _ _ hq0 ω h0 hω => by
@@ -255,5 +257,7 @@ private example {i : ℝ → ℝ} (hi0 : ∀ x ∈ Ioc 0 (1 / 10 ^ 6), 0 ≤ i x
     (by decide) hv
   set m := (1 / 10 ^ 6 - 0 : ℝ)⁻¹ * ∫ x in (0 : ℝ)..1 / 10 ^ 6, i x
   nlinarith [sq_nonneg (m - 6 / 10000 / 2)]
+
+end Example
 
 end Cslib.Electrical
