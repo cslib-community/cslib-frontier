@@ -50,7 +50,7 @@ coverage from [BiryukovDinuKhovratovich2021] (RFC 9106, Sections 3.1–3.6):
      rather than overwriting it;
    - Version separation `v = 0x10` vs `v = 0x13` (confirming `Argon2Params.Valid` rejects `0x10`
      while `initialHash` and `argon2` produce distinct digests/tags);
-   - 1-bit salt, secret-key, and associated-data tamper separation.
+   - 1-bit salt and secret-key tamper separation and 1-byte associated-data tamper separation.
 -/
 
 -- This test module verifies the exported Argon2 API and exports no test fixtures.
@@ -79,7 +79,8 @@ private def quadTuple (q : NatQuad) : ℕ × ℕ × ℕ × ℕ :=
   (q.a, q.b, q.c, q.d)
 
 private theorem quadTuple_inj {q₁ q₂ : NatQuad} (h : quadTuple q₁ = quadTuple q₂) : q₁ = q₂ := by
-  cases q₁; cases q₂
+  cases q₁
+  cases q₂
   simp only [quadTuple, Prod.mk.injEq] at h
   rcases h with ⟨rfl, rfl, rfl, rfl⟩
   rfl
@@ -89,7 +90,8 @@ private def rowWords (r : Row16) : List ℕ :=
    r.w8, r.w9, r.w10, r.w11, r.w12, r.w13, r.w14, r.w15]
 
 private theorem rowWords_inj {r₁ r₂ : Row16} (h : rowWords r₁ = rowWords r₂) : r₁ = r₂ := by
-  cases r₁; cases r₂
+  cases r₁
+  cases r₂
   simp only [rowWords, List.cons.injEq, and_true] at h
   rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -100,17 +102,29 @@ private def blockWords (b : Block) : List (List ℕ) :=
    rowWords b.r4, rowWords b.r5, rowWords b.r6, rowWords b.r7]
 
 private theorem blockWords_inj {b₁ b₂ : Block} (h : blockWords b₁ = blockWords b₂) : b₁ = b₂ := by
-  cases b₁; cases b₂
+  cases b₁
+  cases b₂
   simp only [blockWords, List.cons.injEq, and_true] at h
   rcases h with ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
   rw [rowWords_inj h0, rowWords_inj h1, rowWords_inj h2, rowWords_inj h3,
     rowWords_inj h4, rowWords_inj h5, rowWords_inj h6, rowWords_inj h7]
 
+private def sampleBlockWords (b : Block) : ℕ × ℕ × ℕ :=
+  (b.getWordNat 0, b.getWordNat 1, b.getWordNat 127)
+
+private theorem block_ne_of_word0_ne {b₁ b₂ : Block} {w₁ w₂ : ℕ}
+    (h₁ : b₁.getWordNat 0 = w₁) (h₂ : b₂.getWordNat 0 = w₂) (hne : w₁ ≠ w₂) : b₁ ≠ b₂ := by
+  intro heq
+  have h0 := congrArg (fun b => b.getWordNat 0) heq
+  rw [h₁, h₂] at h0
+  exact hne h0
+
 private def refCoords (t : RefTarget) : ℕ × ℕ :=
   (t.lane, t.col)
 
 private theorem refCoords_inj {t₁ t₂ : RefTarget} (h : refCoords t₁ = refCoords t₂) : t₁ = t₂ := by
-  cases t₁; cases t₂
+  cases t₁
+  cases t₂
   simp only [refCoords, Prod.mk.injEq] at h
   rcases h with ⟨rfl, rfl⟩
   rfl
@@ -122,7 +136,8 @@ private theorem accessCoords_inj {e₁ e₂ : AccessEvent}
     (h : accessCoords e₁ = accessCoords e₂) : e₁ = e₂ := by
   cases e₁ with | mk _ _ _ _ t₁ =>
   cases e₂ with | mk _ _ _ _ t₂ =>
-  cases t₁; cases t₂
+  cases t₁
+  cases t₂
   simp only [accessCoords, List.cons.injEq, and_true] at h
   rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   rfl
@@ -143,23 +158,33 @@ private theorem traceSegmentLoop_length (params : Argon2Params) (pass slice lane
   | rem + 1, idx, mem => by
       simp only [traceSegmentLoop, List.length_cons, traceSegmentLoop_length]
 
+private theorem argon2AccessTrace_of_m8 (params : Argon2Params)
+    (hp : params.passes = 1) (hl : params.lanes = 1) (hs : params.segmentLength = 2)
+    (inp : Argon2Input) :
+    let seg1 := traceSegment params 0 1 0 (initMemory params inp)
+    let seg2 := traceSegment params 0 2 0 seg1.1
+    let seg3 := traceSegment params 0 3 0 seg2.1
+    argon2AccessTrace params inp = seg1.2 ++ seg2.2 ++ seg3.2 := by
+  have hs0 : segmentStartIdx 0 0 = 2 := rfl
+  have h22 : 2 - 2 = 0 := rfl
+  have hzero : ∀ pass slice lane idx mem,
+      traceSegmentLoop params pass slice lane 0 idx mem = (mem, []) :=
+    fun _ _ _ _ _ => rfl
+  simp only [argon2AccessTrace, hp, tracePassesLoop, tracePass, hl, traceSliceLoop,
+    traceSegment, hs, hs0, h22, hzero, List.nil_append, List.append_nil]
+
+private theorem traceSegment_slice_pos_length (params : Argon2Params)
+    (hs : params.segmentLength = 2) (slice : ℕ) (hstart : segmentStartIdx 0 slice = 0)
+    (mem : Memory) : (traceSegment params 0 slice 0 mem).2.length = 2 := by
+  simp only [traceSegment, traceSegmentLoop_length, hs, hstart]
+
 private theorem argon2AccessTrace_take2_of_m8 (params : Argon2Params)
     (hp : params.passes = 1) (hl : params.lanes = 1) (hs : params.segmentLength = 2)
     (inp : Argon2Input) :
     (argon2AccessTrace params inp).take 2 =
       (traceSegment params 0 1 0 (initMemory params inp)).2 := by
-  have hs0 : segmentStartIdx 0 0 = 2 := rfl
-  have hs1 : segmentStartIdx 0 1 = 0 := rfl
-  have h22 : 2 - 2 = 0 := rfl
-  have h20 : 2 - 0 = 2 := rfl
-  have hzero : ∀ pass slice lane idx mem,
-      traceSegmentLoop params pass slice lane 0 idx mem = (mem, []) :=
-    fun _ _ _ _ _ => rfl
-  simp only [argon2AccessTrace, hp, tracePassesLoop, tracePass, hl, traceSliceLoop,
-    traceSegment, hs, hs0, hs1, h22, h20, hzero, List.nil_append, List.append_nil]
-  have hlen :
-      (traceSegmentLoop params 0 1 0 2 0 (initMemory params inp)).2.length = 2 :=
-    traceSegmentLoop_length params 0 1 0 2 0 _
+  rw [argon2AccessTrace_of_m8 params hp hl hs inp]
+  have hlen := traceSegment_slice_pos_length params hs 1 rfl (initMemory params inp)
   rw [List.append_assoc, List.take_append_of_le_length (by omega),
     List.take_of_length_le (by omega)]
 
@@ -169,25 +194,18 @@ private theorem argon2AccessTrace_take3_of_m8 (params : Argon2Params)
     let seg1 := traceSegment params 0 1 0 (initMemory params inp)
     (argon2AccessTrace params inp).take 3 =
       seg1.2 ++ ((traceSegment params 0 2 0 seg1.1).2).take 1 := by
-  have hs0 : segmentStartIdx 0 0 = 2 := rfl
-  have hs1 : segmentStartIdx 0 1 = 0 := rfl
-  have hs2 : segmentStartIdx 0 2 = 0 := rfl
-  have h22 : 2 - 2 = 0 := rfl
-  have h20 : 2 - 0 = 2 := rfl
-  have hzero : ∀ pass slice lane idx mem,
-      traceSegmentLoop params pass slice lane 0 idx mem = (mem, []) :=
-    fun _ _ _ _ _ => rfl
-  simp only [argon2AccessTrace, hp, tracePassesLoop, tracePass, hl, traceSliceLoop,
-    traceSegment, hs, hs0, hs1, hs2, h22, h20, hzero, List.nil_append, List.append_nil]
-  have hlen1 :
-      (traceSegmentLoop params 0 1 0 2 0 (initMemory params inp)).2.length = 2 :=
-    traceSegmentLoop_length params 0 1 0 2 0 _
-  have hlen2 :
-      (traceSegmentLoop params 0 2 0 2 0
-        (traceSegmentLoop params 0 1 0 2 0 (initMemory params inp)).1).2.length = 2 :=
-    traceSegmentLoop_length params 0 2 0 2 0 _
-  rw [List.take_append_of_le_length (by rw [List.length_append, hlen1, hlen2]; omega),
-    List.take_append, hlen1, List.take_of_length_le (by omega)]
+  dsimp only
+  rw [argon2AccessTrace_of_m8 params hp hl hs inp]
+  set seg1 := traceSegment params 0 1 0 (initMemory params inp)
+  have hlen1 : seg1.2.length = 2 :=
+    traceSegment_slice_pos_length params hs 1 rfl (initMemory params inp)
+  have hlen2 : (traceSegment params 0 2 0 seg1.1).2.length = 2 :=
+    traceSegment_slice_pos_length params hs 2 rfl seg1.1
+  have hle : 3 ≤ (seg1.2 ++ (traceSegment params 0 2 0 seg1.1).2).length := by
+    rw [List.length_append, hlen1, hlen2]
+    omega
+  rw [List.take_append_of_le_length hle, List.take_append, hlen1,
+    List.take_of_length_le (by omega)]
 
 private def argon2TagAndTraceCoords (params : Argon2Params) (input : Argon2Input) :
     List Byte × List (List ℕ) :=
@@ -373,12 +391,9 @@ theorem rfc9106_initialBlock_checkpoints :
       b1.toBytes.take 16 =
         [0x6b, 0x8d, 0x12, 0x8c, 0x31, 0xe4, 0xdf, 0xde,
          0xca, 0x50, 0xac, 0x70, 0x30, 0xbb, 0xae, 0x68] := by decide +kernel
-  refine ⟨hh0, hb0.1, hb0.2.1, hb0.2.2.1, hb0.2.2.2.1, hb0.2.2.2.2,
-    hb1.1, hb1.2.1, hb1.2.2.1, hb1.2.2.2.1, hb1.2.2.2.2, ?_⟩
-  intro heq
-  have h0 := congrArg (fun b => b.getWordNat 0) heq
-  rw [hb0.1, hb1.1] at h0
-  exact absurd h0 (by decide)
+  exact ⟨hh0, hb0.1, hb0.2.1, hb0.2.2.1, hb0.2.2.2.1, hb0.2.2.2.2,
+    hb1.1, hb1.2.1, hb1.2.2.1, hb1.2.2.2.1, hb1.2.2.2.2,
+    block_ne_of_word0_ne hb0.1 hb1.1 (by decide)⟩
 
 /-- Spec-derived RFC 9106 Section 3.4 checkpoints for `refAreaSize` (all 8 branches), `refStartPos`
 (pass 0 and pass 1 slices 0–3), `mapIndices` (lane override, cross-lane/same-lane, non-uniform
@@ -439,22 +454,14 @@ theorem rfc9106_indexing_and_nextAddresses_checkpoints :
       refCoords (mapIndices paramsMulti 1 1 0 1 0x12345678 2) = refCoords ⟨2, 1⟩ ∧
       refCoords (mapIndices paramsMulti 1 3 3 0 0xabcdef01 7) = refCoords ⟨3, 2⟩ := by
     decide +kernel
-  have hnaI1 :
-      let naI1 := nextAddresses params1i 0 0 1 1
-      naI1.getWordNat 0 = 0x9c07409abb95536c ∧
-      naI1.getWordNat 1 = 0x4564000864d73c02 ∧
-      naI1.getWordNat 127 = 0xd84068b8ad4fee10 := by decide +kernel
-  have hnaI2 :
-      let naI2 := nextAddresses params1i 0 0 1 2
-      naI2.getWordNat 0 = 0x6aea985a5ccbe85f ∧
-      naI2.getWordNat 1 = 0x8a67093cb20825d3 ∧
-      naI2.getWordNat 127 = 0x14a632911adb007a := by decide +kernel
-  have hnaId1 :
-      let naId1 := nextAddresses params1id 0 0 1 1
-      naId1.getWordNat 0 = 0x0f71e00bd5d76577 ∧
-      naId1.getWordNat 1 = 0xc6894b6c4c5c25e7 ∧
-      naId1.getWordNat 127 = 0x08902241461f30b6 := by decide +kernel
-  refine ⟨hidx.1, hidx.2.1, hidx.2.2.1, hidx.2.2.2.1, hidx.2.2.2.2.1, hidx.2.2.2.2.2.1,
+  have hnaI1 : sampleBlockWords (nextAddresses params1i 0 0 1 1) =
+      (0x9c07409abb95536c, 0x4564000864d73c02, 0xd84068b8ad4fee10) := by decide +kernel
+  have hnaI2 : sampleBlockWords (nextAddresses params1i 0 0 1 2) =
+      (0x6aea985a5ccbe85f, 0x8a67093cb20825d3, 0x14a632911adb007a) := by decide +kernel
+  have hnaId1 : sampleBlockWords (nextAddresses params1id 0 0 1 1) =
+      (0x0f71e00bd5d76577, 0xc6894b6c4c5c25e7, 0x08902241461f30b6) := by decide +kernel
+  simp only [sampleBlockWords, Prod.mk.injEq] at hnaI1 hnaI2 hnaId1
+  exact ⟨hidx.1, hidx.2.1, hidx.2.2.1, hidx.2.2.2.1, hidx.2.2.2.2.1, hidx.2.2.2.2.2.1,
     hidx.2.2.2.2.2.2.1, hidx.2.2.2.2.2.2.2.1, hidx.2.2.2.2.2.2.2.2.1,
     hidx.2.2.2.2.2.2.2.2.2.1, hidx.2.2.2.2.2.2.2.2.2.2.1, hidx.2.2.2.2.2.2.2.2.2.2.2.1,
     hidx.2.2.2.2.2.2.2.2.2.2.2.2.1, hidx.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -465,15 +472,9 @@ theorem rfc9106_indexing_and_nextAddresses_checkpoints :
     refCoords_inj hidx.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
     refCoords_inj hidx.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
     hnaI1.1, hnaI1.2.1, hnaI1.2.2, hnaI2.1, hnaI2.2.1, hnaI2.2.2,
-    hnaId1.1, hnaId1.2.1, hnaId1.2.2, ?_, ?_⟩
-  · intro heq
-    have h0 := congrArg (fun b => b.getWordNat 0) heq
-    rw [hnaI1.1, hnaI2.1] at h0
-    exact absurd h0 (by decide)
-  · intro heq
-    have h0 := congrArg (fun b => b.getWordNat 0) heq
-    rw [hnaI1.1, hnaId1.1] at h0
-    exact absurd h0 (by decide)
+    hnaId1.1, hnaId1.2.1, hnaId1.2.2,
+    block_ne_of_word0_ne hnaI1.1 hnaI2.1 (by decide),
+    block_ne_of_word0_ne hnaI1.1 hnaId1.1 (by decide)⟩
 
 /-! ### 3. Concrete side-channel access-trace verification (`p = 1, m = 8, t = 1, T = 32`) -/
 
@@ -595,14 +596,12 @@ theorem rfc9106_argon2d_accessTrace_dataDependent :
   rw [htr1, htr2] at htake
   exact hne (congrArg (List.map accessCoords) htake)
 
-/-- Concrete `Argon2id` hybrid addressing check (`p = 1, m = 8, t = 1, T = 32`, `K = []`, `X = []`):
-`isDataIndependent` holds on pass 0 slices 0–1 (confirmed for slice 0 `idx = 2` via `stepRefTarget`
-at `m = 12`) and switches to `false` at pass 0 slice 2; the first-half trace matches
-`argon2DataIndependentTrace` and `Argon2i` identically across `"password"` and `"passwore"`, while
-pass 0 slice 2 `idx = 0` immediately diverges (`col = 2` vs `col = 1`). Also verifies the
-OpenSSL/cryptography 32-byte tag for `"password"`. -/
-theorem rfc9106_argon2id_hybrid_trace_switch :
-    params1id.Valid ∧
+/-- Concrete `Argon2id` `isDataIndependent` flags and `m = 12` `stepRefTarget` transition check:
+pass 0 slices 0–1 are data-independent (verified at slice 0 `idx = 2` where `blkX` and `blkY`
+both resolve to `dataIndependentRefTarget = ⟨0, 0⟩`), while pass 0 slice 2 switches to
+data-dependent addressing (`blkX ↦ ⟨0, 4⟩`, `blkY ↦ ⟨0, 1⟩`). -/
+theorem rfc9106_argon2id_stepRefTarget_switch :
+    params1idM12.Valid ∧
     isDataIndependent .argon2id 0 0 = true ∧
     isDataIndependent .argon2id 0 1 = true ∧
     isDataIndependent .argon2id 0 2 = false ∧
@@ -612,17 +611,9 @@ theorem rfc9106_argon2id_hybrid_trace_switch :
     stepRefTarget params1idM12 0 0 0 2 blkY = dataIndependentRefTarget params1idM12 0 0 0 2 ∧
     dataIndependentRefTarget params1idM12 0 0 0 2 = ⟨0, 0⟩ ∧
     stepRefTarget params1idM12 0 2 0 0 blkX = ⟨0, 4⟩ ∧
-    stepRefTarget params1idM12 0 2 0 0 blkY = ⟨0, 1⟩ ∧
-    argon2AccessTrace params1id inpPwd1 = expectedTrace1idPwd1 ∧
-    (argon2AccessTrace params1id inpPwd2).take 3 = expectedTrace1idPwd2Prefix ∧
-    (argon2AccessTrace params1id inpPwd1).take 2 = (argon2AccessTrace params1id inpPwd2).take 2 ∧
-    (argon2AccessTrace params1id inpPwd1).take 2 = (argon2DataIndependentTrace params1id).take 2 ∧
-    (argon2AccessTrace params1id inpPwd1).take 2 = (argon2AccessTrace params1i inpPwd1).take 2 ∧
-    ((argon2AccessTrace params1id inpPwd1).drop 2).take 1 ≠
-      ((argon2AccessTrace params1id inpPwd2).drop 2).take 1 ∧
-    argon2 params1id inpPwd1 = tag1idPwd1 := by
+    stepRefTarget params1idM12 0 2 0 0 blkY = ⟨0, 1⟩ := by
   have hflags :
-      params1id.Valid ∧
+      params1idM12.Valid ∧
       isDataIndependent .argon2id 0 0 = true ∧
       isDataIndependent .argon2id 0 1 = true ∧
       isDataIndependent .argon2id 0 2 = false ∧
@@ -633,12 +624,27 @@ theorem rfc9106_argon2id_hybrid_trace_switch :
       refCoords (stepRefTarget params1idM12 0 2 0 0 blkX) = refCoords ⟨0, 4⟩ ∧
       refCoords (stepRefTarget params1idM12 0 2 0 0 blkY) = refCoords ⟨0, 1⟩ := by
     decide +kernel
-  have hm12X :
-      stepRefTarget params1idM12 0 0 0 2 blkX = dataIndependentRefTarget params1idM12 0 0 0 2 :=
-    stepRefTarget_of_isDataIndependent hflags.2.1 blkX
-  have hm12Y :
-      stepRefTarget params1idM12 0 0 0 2 blkY = dataIndependentRefTarget params1idM12 0 0 0 2 :=
-    stepRefTarget_of_isDataIndependent hflags.2.1 blkY
+  exact ⟨hflags.1, hflags.2.1, hflags.2.2.1, hflags.2.2.2.1, hflags.2.2.2.2.1, hflags.2.2.2.2.2,
+    stepRefTarget_of_isDataIndependent hflags.2.1 blkX,
+    stepRefTarget_of_isDataIndependent hflags.2.1 blkY,
+    refCoords_inj hm12.1, refCoords_inj hm12.2.1, refCoords_inj hm12.2.2⟩
+
+/-- Concrete `Argon2id` hybrid access-trace check (`p = 1, m = 8, t = 1, T = 32`, `K = []`,
+`X = []`): the first-half trace (pass 0 slices 0–1) matches `argon2DataIndependentTrace` and
+`Argon2i` identically across `"password"` and `"passwore"`, while pass 0 slice 2 `idx = 0`
+immediately diverges (`col = 2` vs `col = 1`). Also verifies the OpenSSL/cryptography 32-byte tag
+for `"password"`. -/
+theorem rfc9106_argon2id_hybrid_trace_switch :
+    params1id.Valid ∧
+    argon2AccessTrace params1id inpPwd1 = expectedTrace1idPwd1 ∧
+    (argon2AccessTrace params1id inpPwd2).take 3 = expectedTrace1idPwd2Prefix ∧
+    (argon2AccessTrace params1id inpPwd1).take 2 = (argon2AccessTrace params1id inpPwd2).take 2 ∧
+    (argon2AccessTrace params1id inpPwd1).take 2 = (argon2DataIndependentTrace params1id).take 2 ∧
+    (argon2AccessTrace params1id inpPwd1).take 2 = (argon2AccessTrace params1i inpPwd1).take 2 ∧
+    ((argon2AccessTrace params1id inpPwd1).drop 2).take 1 ≠
+      ((argon2AccessTrace params1id inpPwd2).drop 2).take 1 ∧
+    argon2 params1id inpPwd1 = tag1idPwd1 := by
+  have hval : params1id.Valid := by decide
   have h1 :
       argon2TagAndTraceCoords params1id inpPwd1 =
         (tag1idPwd1, expectedTrace1idPwd1.map accessCoords) := by decide +kernel
@@ -667,12 +673,12 @@ theorem rfc9106_argon2id_hybrid_trace_switch :
   have hslice2Ne :
       ((expectedTrace1idPwd1.drop 2).take 1).map accessCoords ≠
         (expectedTrace1idPwd2Prefix.drop 2).map accessCoords := by decide
-  refine ⟨hflags.1, hflags.2.1, hflags.2.2.1, hflags.2.2.2.1, hflags.2.2.2.2.1, hflags.2.2.2.2.2,
-    hm12X, hm12Y, refCoords_inj hm12.1, refCoords_inj hm12.2.1, refCoords_inj hm12.2.2, htr1, htr2,
-    ?_, ?_, ?_, ?_, htag1⟩
-  · rw [htr1, htr2_2]; rfl
+  refine ⟨hval, htr1, htr2, ?_, ?_, ?_, ?_, htag1⟩
+  · rw [htr1, htr2_2]
+    rfl
   · rw [htr1, hdit]
-  · rw [htr1, htrI]; rfl
+  · rw [htr1, htrI]
+    rfl
   · intro heq
     have hdrop2 : ((argon2AccessTrace params1id inpPwd2).drop 2).take 1 =
         expectedTrace1idPwd2Prefix.drop 2 := by
@@ -682,7 +688,7 @@ theorem rfc9106_argon2id_hybrid_trace_switch :
     rw [htr1, hdrop2] at heq
     exact hslice2Ne (congrArg (List.map accessCoords) heq)
 
-/-! ### 4. Multi-pass `t = 2` XOR-overwrite, version `0x10` vs `0x13`, and 1-bit tamper checks -/
+/-! ### 4. Multi-pass `t = 2` XOR-overwrite, version `0x10` vs `0x13`, and tamper checks -/
 
 private def tag1dT2 : List Byte := [
   0xd8, 0x6b, 0xe9, 0x45, 0x7e, 0xe2, 0xd6, 0x94,
@@ -772,12 +778,10 @@ theorem rfc9106_multipass_t2_xor_overwrite :
     blockWords_inj (of_decide_eq_true hxorB)
   have ht1 := rfc9106_argon2d_accessTrace_dataDependent.2.2.2.2
   have hne : tag1dT2 ≠ tag1d := by decide
-  refine ⟨hval, ht2, ?_, refCoords_inj htgt, hold0, hcomp0, hnew0, hxor, ?_⟩
-  · rw [ht2, ht1]; exact hne
-  · intro heq
-    have h0 := congrArg (fun b => b.getWordNat 0) heq
-    rw [hnew0, hcomp0] at h0
-    exact absurd h0 (by decide)
+  refine ⟨hval, ht2, ?_, refCoords_inj htgt, hold0, hcomp0, hnew0, hxor,
+    block_ne_of_word0_ne hnew0 hcomp0 (by decide)⟩
+  rw [ht2, ht1]
+  exact hne
 
 /-- Version separation between `v = 0x10` and RFC 9106 `v = 0x13` (`p = 1, m = 8, t = 1, T = 32`):
 `Argon2Params.Valid` rejects `v = 0x10`, while `initialHash` and `argon2` produce distinct outputs
@@ -797,9 +801,9 @@ theorem rfc9106_version_separation_v10_vs_v13 :
   exact hne
 
 /-- Concrete tamper separation on salt (`"saltsalt"` vs 1-bit flip `"saltsalu"`), secret key
-(`[]` vs `"secret"` vs 1-bit flip `"secreu"`), and associated data (`[]` vs `"assoc"` vs 1-bit
-flip `"assod"`): verifies the full OpenSSL 3.6.5 32-byte `argon2` tag for a 1-bit salt flip
-plus exact 1-bit `initialHash` pre-hash separation across salt, secret key, and associated data. -/
+(`[]` vs `"secret"` vs 1-bit flip `"secreu"`), and associated data (`[]` vs `"assoc"` vs 1-byte
+tamper `"assod"`): verifies the full OpenSSL 3.6.5 32-byte `argon2` tag for a 1-bit salt flip
+plus exact `initialHash` pre-hash separation across salt, secret key, and associated data. -/
 theorem rfc9106_input_tamper_separation :
     argon2 params1d inpSalt2 = tag1dSalt2 ∧
     argon2 params1d inpSalt2 ≠ argon2 params1d inpPwd1 ∧

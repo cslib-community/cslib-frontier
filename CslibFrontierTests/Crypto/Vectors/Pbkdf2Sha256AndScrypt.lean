@@ -10,7 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.Scrypt.ROMix
 
 /-!
-# RFC 6070 / OpenSSL `PBKDF2-HMAC-SHA256` and Multi-Lane / `r = 2` `scrypt` Test Vectors
+# PKCS #5 / RFC 7914 `PBKDF2-HMAC-SHA256` and Multi-Lane / `r = 2` `scrypt` Test Vectors
 
 Kernel-verified conformance tests (`decide` / `decide +kernel`) invoking the canonical
 `PBKDF2-HMAC-SHA256` and `scrypt` definitions in `CslibFrontier.Crypto.Protocols.Scrypt.ROMix`
@@ -23,10 +23,11 @@ This suite complements `CslibFrontierTests.Crypto.Protocols.Scrypt` with zero ov
 `N = 2, r = 1, p = 1` tamper checks, and `pROM` non-vacuity). This module adds exclusively
 non-overlapping coverage:
 
-1. **Published & cross-checked `PBKDF2-HMAC-SHA256` vectors** (RFC 6070 (locator not verified) /
-   OpenSSL inputs `password = "password"`, `salt = "salt"`, implementing PKCS #5 PBKDF2 from
-   [RFC2898], Section 5.2 and [RFC7914], Section 6; every byte independently cross-checked against
-   Python hashlib.pbkdf2_hmac and OpenSSL 3.6.5):
+1. **Cross-checked PKCS #5 / RFC 7914 `PBKDF2-HMAC-SHA256` reference vectors** (implementing
+   PKCS #5 PBKDF2 from [RFC2898], Section 5.2 and [RFC7914], Section 6; every byte independently
+   cross-checked against OpenSSL 3.6.5 and Python hashlib.pbkdf2_hmac; the `c = 1, 2` cases on
+   `password = "password"`, `salt = "salt"` reuse RFC 6070's HMAC-SHA1 input strings — not
+   RFC 6070 outputs — and `c = 5, 10` are additional cross-checked reference vectors):
    - Multi-iteration `c = 1`, `c = 2`, `c = 5`, `c = 10` at `dkLen = 32` (exercising multi-round
      `pbkdf2BlockIter` XOR chaining `U_1 ⊕ … ⊕ U_c`);
    - Multi-block `dkLen > 32` transitions at `c = 2`: `dkLen = 40` (non-multiple of 32 exercising
@@ -54,7 +55,7 @@ non-overlapping coverage:
 -- This test module verifies the exported PBKDF2/scrypt API and exports no test fixtures.
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Crypto.Vectors.RFC6070Pbkdf2AndScrypt
+namespace CslibFrontierTests.Crypto.Vectors.Pbkdf2Sha256AndScrypt
 
 open Cslib.Crypto Cslib.Crypto.Protocols.Scrypt
 
@@ -157,9 +158,9 @@ private def pbkdf2TamperSaltC2_32 : List Byte := [
   0xd9, 0x3d, 0x94, 0xcb, 0xbd, 0xec, 0x86, 0x52
 ]
 
-/-- Published RFC 6070 (locator not verified) / OpenSSL `PBKDF2-HMAC-SHA256` vectors on
+/-- Cross-checked PKCS #5 / RFC 7914 Section 6 `PBKDF2-HMAC-SHA256` vectors on
 `password = "password"`, `salt = "salt"` across iteration counts `c = 1, 2, 5, 10` (`dkLen = 32`),
-independently cross-checked against Python hashlib.pbkdf2_hmac and OpenSSL 3.6.5. -/
+independently cross-checked against OpenSSL 3.6.5 and Python hashlib.pbkdf2_hmac. -/
 theorem pbkdf2_hmac_sha256_iterations_c1_c2_c5_c10 :
     pbkdf2HMACSHA256 pwdPassword saltSalt 1 32 = pbkdf2C1_32 ∧
     pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 = pbkdf2C2_32 ∧
@@ -186,9 +187,12 @@ theorem pbkdf2_hmac_sha256_multiblock_and_prefix :
   have hp2 : pbkdf2C2_64.take 32 = pbkdf2C2_32 := by decide
   have hp3 : pbkdf2C2_64.take 40 = pbkdf2C2_40 := by decide
   refine ⟨h40, h64, ?_, ?_, ?_⟩
-  · rw [h40, h32]; exact hp1
-  · rw [h64, h32]; exact hp2
-  · rw [h64, h40]; exact hp3
+  · rw [h40, h32]
+    exact hp1
+  · rw [h64, h32]
+    exact hp2
+  · rw [h64, h40]
+    exact hp3
 
 /-- Boundary-length `PBKDF2-HMAC-SHA256` vectors exercising the `> 64`-byte HMAC key-compression
 path (`80`-byte password `[0x00..0x4f]`) and empty password / empty salt inputs. -/
@@ -223,11 +227,16 @@ theorem pbkdf2_hmac_sha256_tamper_separation :
       pbkdf2C2_32 ≠ pbkdf2C5_32 ∧
       pbkdf2C5_32 ≠ pbkdf2C10_32 := by decide
   refine ⟨hp, hs, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hp, hc2]; exact hne.1
-  · rw [hs, hc2]; exact hne.2.1
-  · rw [hc1, hc2]; exact hne.2.2.1
-  · rw [hc2, hc5]; exact hne.2.2.2.1
-  · rw [hc5, hc10]; exact hne.2.2.2.2
+  · rw [hp, hc2]
+    exact hne.1
+  · rw [hs, hc2]
+    exact hne.2.1
+  · rw [hc1, hc2]
+    exact hne.2.2.1
+  · rw [hc2, hc5]
+    exact hne.2.2.2.1
+  · rw [hc5, hc10]
+    exact hne.2.2.2.2
 
 /-! ### 2. `scryptBlockMix` (`r = 2`) even/odd chunk shuffle checkpoint -/
 
@@ -451,15 +460,18 @@ theorem scrypt_blocksize_r2_N4_p1 :
     by decide⟩, by decide +kernel⟩
 
 /-- Parameter-sensitivity checks on `scrypt "password" "NaCl"` (`dkLen = 32`): mutating `p`
-(`1 → 2`), `N` (`2 → 4`), or `r` (`1 → 2`) from `(N = 2, r = 1, p = 1)` each produces a distinct
-OpenSSL/hashlib-verified 32-byte derived key. -/
+(`1 → 2`), `N` (`2 → 4`), or `r` (`1 → 2`) from `(N = 2, r = 1, p = 1)` yields four pairwise
+distinct OpenSSL/hashlib-verified 32-byte derived keys. -/
 theorem scrypt_parameter_sensitivity_N_r_p :
     scrypt pwdPassword saltNaCl 2 1 1 32 = scryptP1N2R1 ∧
     scrypt pwdPassword saltNaCl 4 1 1 32 = scryptP1N4R1 ∧
     scrypt pwdPassword saltNaCl 2 2 1 32 = scryptP1N2R2 ∧
     scrypt pwdPassword saltNaCl 2 1 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 2 32 ∧
     scrypt pwdPassword saltNaCl 4 1 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 1 32 ∧
-    scrypt pwdPassword saltNaCl 2 2 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 1 32 := by
+    scrypt pwdPassword saltNaCl 2 2 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 1 32 ∧
+    scrypt pwdPassword saltNaCl 2 1 2 32 ≠ scrypt pwdPassword saltNaCl 4 1 1 32 ∧
+    scrypt pwdPassword saltNaCl 2 1 2 32 ≠ scrypt pwdPassword saltNaCl 2 2 1 32 ∧
+    scrypt pwdPassword saltNaCl 4 1 1 32 ≠ scrypt pwdPassword saltNaCl 2 2 1 32 := by
   have hp2 := scrypt_multilane_p2_N2_r1.2
   have hp1 : scrypt pwdPassword saltNaCl 2 1 1 32 = scryptP1N2R1 := by
     dsimp only [scrypt]
@@ -480,10 +492,22 @@ theorem scrypt_parameter_sensitivity_N_r_p :
   have hne :
       scryptP1N2R1 ≠ scryptP2N2R1 ∧
       scryptP1N4R1 ≠ scryptP1N2R1 ∧
-      scryptP1N2R2 ≠ scryptP1N2R1 := by decide
-  refine ⟨hp1, hN4, hr2, ?_, ?_, ?_⟩
-  · rw [hp1, hp2]; exact hne.1
-  · rw [hN4, hp1]; exact hne.2.1
-  · rw [hr2, hp1]; exact hne.2.2
+      scryptP1N2R2 ≠ scryptP1N2R1 ∧
+      scryptP2N2R1 ≠ scryptP1N4R1 ∧
+      scryptP2N2R1 ≠ scryptP1N2R2 ∧
+      scryptP1N4R1 ≠ scryptP1N2R2 := by decide
+  refine ⟨hp1, hN4, hr2, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hp1, hp2]
+    exact hne.1
+  · rw [hN4, hp1]
+    exact hne.2.1
+  · rw [hr2, hp1]
+    exact hne.2.2.1
+  · rw [hp2, hN4]
+    exact hne.2.2.2.1
+  · rw [hp2, hr2]
+    exact hne.2.2.2.2.1
+  · rw [hN4, hr2]
+    exact hne.2.2.2.2.2
 
-end CslibFrontierTests.Crypto.Vectors.RFC6070Pbkdf2AndScrypt
+end CslibFrontierTests.Crypto.Vectors.Pbkdf2Sha256AndScrypt
