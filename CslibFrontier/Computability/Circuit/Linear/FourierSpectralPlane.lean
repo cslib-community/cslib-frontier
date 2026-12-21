@@ -105,7 +105,8 @@ theorem exists_spectralEuclidean_of_flatCase {K : Type} [Field K] (k : ℕ)
   SpectralSpace.exists_homogeneous_convex_of_isPrice (euclideanSiteCone k)
     (isPrice_of_finset fun A => hflat k A Subtype.val)
     (fun c hc x y => by
-      simp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine, dist_smul₀, Real.norm_of_nonneg hc.le])
+      simp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine, dist_smul₀,
+        Real.norm_of_nonneg hc.le])
     (fun x y t _ => isPointAt_euclidean x y t)
 
 /-- Under `TwoCases.FlatCase K`, the Euclidean plane admits a `SpectralSpace K Plane` whose
