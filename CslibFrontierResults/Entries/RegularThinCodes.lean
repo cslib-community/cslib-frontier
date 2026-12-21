@@ -26,10 +26,12 @@ register_result "regular-two-codes-are-thin" where
   theorems := [
     Cslib.Language.IsNCode.exists_forall_not_isInfix_of_isRegular
   ]
-  corollaries := [
-    Cslib.Language.isNCode_two_iff_primitive
-  ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19940 at commit \
+    75de86c855 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 520, 522, 549 and 582–583; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19940#pullrequestreview-6433350942; \
+    agent review, not human review."
   scope := "A language is dense if every word is a factor of one of its words, and thin if \
     it is not dense. For every regular language L with IsNCode 2 L, some word is a factor of \
     no word of L, that is, L is thin. Theorem 10.2 is stated for a language contained in a \
