@@ -14,11 +14,10 @@ import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.Inscribed
 # Strict-Slope Probability Lorenz Polygon Geometry
 
 Coalesces collinear generators of any probability Lorenz polygon into a hull-equivalent polygon
-with strictly increasing generator slopes (`exists_strictSlope_lorenzPolygon`,
-`exists_strictSlope_equiv_lorenzPolygon`), and develops the cyclic `2 * K`-vertex / `2 * K`-edge
-geometry, outward-normal half-plane characterization, boundary-face coefficient uniqueness, and
-directional normal-cone decomposition supporting piecewise-affine Euclidean projections
-([SteinbergerZhang2026], Section 5, Lemma 4, pp. 4–5).
+with strictly increasing generator slopes (`exists_strictSlope_equiv_lorenzPolygon`), and develops
+the cyclic `2 * K`-vertex / `2 * K`-edge geometry, outward-normal half-plane characterization,
+boundary-face coefficient uniqueness, and directional normal-cone decomposition supporting
+piecewise-affine Euclidean projections ([SteinbergerZhang2026], Section 5, Lemma 4, pp. 4–5).
 
 ## Main definitions
 
@@ -29,9 +28,9 @@ directional normal-cone decomposition supporting piecewise-affine Euclidean proj
 
 ## Main results
 
-* `Cslib.Analysis.Convex.LorenzHull.exists_strictSlope_lorenzPolygon`,
-  `exists_strictSlope_equiv_lorenzPolygon`: reduction of any probability Lorenz polygon to a
-  hull-equivalent strictly slope-ordered polygon and generator classification map.
+* `Cslib.Analysis.Convex.LorenzHull.exists_strictSlope_equiv_lorenzPolygon`: reduction of any
+  probability Lorenz polygon to a hull-equivalent strictly slope-ordered polygon and generator
+  classification map.
 * `Cslib.Analysis.Convex.LorenzHull.polyVert_mem_hull`, `polyVert_next_sub_eq`,
   `polyNormOut_dot_sub_nonpos`, `polyNormOut_center_pos`, `polyEdge_dot_self_pos`,
   `polyEdge_prev_det2_pos`: cyclic boundary, outward-normal, and strict corner-turn invariants.
@@ -51,6 +50,12 @@ public section
 open scoped BigOperators
 
 namespace Cslib.Analysis.Convex.LorenzHull
+
+private theorem det2_symm (a b : ℝ × ℝ) : det2 a b = -det2 b a := by
+  simp only [det2_def]; ring
+
+private theorem det2_nonneg_of_slopeLe {a b : ℝ × ℝ} (h : slopeLe a b) : 0 ≤ det2 a b := by
+  simp only [slopeLe, det2_def] at h ⊢; linarith
 
 private theorem sum_coords_pos {v : ℝ × ℝ} (hv : 0 ≤ v.1 ∧ 0 ≤ v.2 ∧ v ≠ (0, 0)) :
     0 < v.1 + v.2 := by
@@ -192,9 +197,8 @@ private theorem list_sum_pos_of_pos {l : List ℝ} (hne : l ≠ []) (hpos : ∀ 
       exact add_pos ha (ih (List.cons_ne_nil _ _) fun x hx => hpos x (List.mem_cons_of_mem a hx))
 
 private theorem mergeSlopeGroupsGo_props (rep : ℝ × ℝ) (cur vs : List (ℝ × ℝ))
-    (hrep : 0 ≤ rep.1 ∧ 0 ≤ rep.2 ∧ rep ≠ (0, 0))
-    (hcur_ne : cur ≠ [])
-    (hcur : ∀ w ∈ cur, 0 ≤ w.1 ∧ 0 ≤ w.2 ∧ w ≠ (0, 0) ∧ det2 w rep = 0)
+    (hrep : 0 ≤ rep.1 ∧ 0 ≤ rep.2 ∧ rep ≠ (0, 0)) (hcur_ne : cur ≠ [])
+    (hcur : ∀ w ∈ cur, (0 ≤ w.1 ∧ 0 ≤ w.2 ∧ w ≠ (0, 0)) ∧ det2 w rep = 0)
     (hvs : ∀ v ∈ vs, 0 ≤ v.1 ∧ 0 ≤ v.2 ∧ v ≠ (0, 0))
     (hrep_vs : ∀ v ∈ vs, slopeLe rep v) (hvs_pw : vs.Pairwise slopeLe) :
     (∀ G ∈ mergeSlopeGroupsGo rep cur vs,
@@ -203,48 +207,31 @@ private theorem mergeSlopeGroupsGo_props (rep : ℝ × ℝ) (cur vs : List (ℝ 
     ((mergeSlopeGroupsGo rep cur vs).Pairwise fun G₁ G₂ =>
       ∀ v ∈ G₁, ∀ w ∈ G₂, 0 < det2 v w) := by
   classical
-  have hcur_col : ∀ a ∈ cur, ∀ b ∈ cur, det2 a b = 0 := fun a ha b hb =>
-    det2_eq_zero_of_collinear_right hrep (hcur a ha).2.2.2 (hcur b hb).2.2.2
   induction vs generalizing rep cur with
-  | nil =>
-    exact ⟨fun G hG => (List.mem_singleton.mp hG) ▸
-      ⟨hcur_ne, fun v hv => ⟨(hcur v hv).1, (hcur v hv).2.1, (hcur v hv).2.2.1⟩, hcur_col⟩,
-      List.pairwise_singleton _ _⟩
+  | nil => exact ⟨fun G hG => (List.mem_singleton.mp hG) ▸ ⟨hcur_ne, fun v hv => (hcur v hv).1,
+      fun a ha b hb => det2_eq_zero_of_collinear_right hrep (hcur a ha).2 (hcur b hb).2⟩,
+    List.pairwise_singleton _ _⟩
   | cons v vs ih =>
     have hv := hvs v (List.mem_cons_self ..)
-    have hvs' : ∀ w ∈ vs, 0 ≤ w.1 ∧ 0 ≤ w.2 ∧ w ≠ (0, 0) :=
-      fun w hw => hvs w (List.mem_cons_of_mem v hw)
+    have hvs' := fun w hw => hvs w (List.mem_cons_of_mem v hw)
     rcases List.pairwise_cons.mp hvs_pw with ⟨hv_vs, hvs_pw'⟩
     unfold mergeSlopeGroupsGo; split_ifs with hdet
-    · have hcur' : ∀ w ∈ cur ++ [v], 0 ≤ w.1 ∧ 0 ≤ w.2 ∧ w ≠ (0, 0) ∧ det2 w rep = 0 := by
-        intro w hw
-        rcases List.mem_append.mp hw with hw1 | hw2
-        · exact hcur w hw1
-        · rw [List.mem_singleton.mp hw2]
-          exact ⟨hv.1, hv.2.1, hv.2.2, by simp only [det2_def] at hdet ⊢; linarith⟩
-      exact ih rep (cur ++ [v]) hrep (List.append_ne_nil_of_left_ne_nil hcur_ne _) hcur' hvs'
-        (fun w hw => hrep_vs w (List.mem_cons_of_mem v hw)) hvs_pw'
-        fun a ha b hb => det2_eq_zero_of_collinear_right hrep (hcur' a ha).2.2.2 (hcur' b hb).2.2.2
-    · have hlt_rv : 0 < det2 rep v := lt_of_le_of_ne
-        (by have := hrep_vs v (List.mem_cons_self ..); simp only [slopeLe, det2_def] at this ⊢;
-            linarith) (Ne.symm hdet)
+    · exact ih rep (cur ++ [v]) hrep (List.append_ne_nil_of_left_ne_nil hcur_ne _)
+        (fun w hw => (List.mem_append.mp hw).elim (hcur w) fun hw2 => (List.mem_singleton.mp hw2) ▸
+          ⟨hv, by simp only [det2_def] at hdet ⊢; linarith⟩)
+        hvs' (fun w hw => hrep_vs w (List.mem_cons_of_mem v hw)) hvs_pw'
+    · have hlt_rv : 0 < det2 rep v :=
+        lt_of_le_of_ne (det2_nonneg_of_slopeLe (hrep_vs v (List.mem_cons_self ..))) (Ne.symm hdet)
       have hrec := ih v [v] hv (List.cons_ne_nil _ _)
-        (fun w hw => by rw [List.mem_singleton.mp hw]; exact ⟨hv.1, hv.2.1, hv.2.2, det2_self _⟩)
-        hvs' hv_vs hvs_pw' (fun a ha b hb => by
-          rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]; exact det2_self _)
-      refine ⟨fun G hG => (List.mem_cons.mp hG).elim
-          (· ▸ ⟨hcur_ne, fun w hw => ⟨(hcur w hw).1, (hcur w hw).2.1, (hcur w hw).2.2.1⟩,
-            hcur_col⟩) (hrec.1 G),
-        List.pairwise_cons.mpr ⟨fun G hG a ha b hb => ?_, hrec.2⟩⟩
-      have haP := hcur a ha
-      have hlt_av := det2_pos_of_det2_eq_zero_left ⟨haP.1, haP.2.1, haP.2.2.1⟩ hrep haP.2.2.2 hlt_rv
-      have hb_fl : b ∈ v :: vs := by
-        simpa only [mergeSlopeGroupsGo_flatten, List.singleton_append] using
-          List.mem_flatten.mpr ⟨G, hG, hb⟩
-      rcases List.mem_cons.mp hb_fl with rfl | hb_vs
-      · exact hlt_av
-      · exact det2_pos_trans_le ⟨haP.1, haP.2.1⟩ hv (hvs' b hb_vs) hlt_av
-          (by have := hv_vs b hb_vs; simp only [slopeLe, det2_def] at this ⊢; linarith)
+        (fun w hw => (List.mem_singleton.mp hw).symm ▸ ⟨hv, det2_self _⟩) hvs' hv_vs hvs_pw'
+      refine ⟨fun G hG => (List.mem_cons.mp hG).elim (· ▸ ⟨hcur_ne, fun w hw => (hcur w hw).1,
+          fun a ha b hb => det2_eq_zero_of_collinear_right hrep (hcur a ha).2 (hcur b hb).2⟩)
+          (hrec.1 G), List.pairwise_cons.mpr ⟨fun G hG a ha b hb => ?_, hrec.2⟩⟩
+      have hlt_av := det2_pos_of_det2_eq_zero_left (hcur a ha).1 hrep (hcur a ha).2 hlt_rv
+      exact (List.mem_cons.mp (show b ∈ [v] ++ vs from
+          mergeSlopeGroupsGo_flatten v [v] vs ▸ List.mem_flatten.mpr ⟨G, hG, hb⟩)).elim (· ▸ hlt_av)
+        fun hb_vs => det2_pos_trans_le ⟨(hcur a ha).1.1, (hcur a ha).1.2.1⟩ hv (hvs' b hb_vs) hlt_av
+          (det2_nonneg_of_slopeLe (hv_vs b hb_vs))
 
 private theorem collinear_group_supportFn_eq (u : ℝ × ℝ) :
     ∀ {G : List (ℝ × ℝ)}, G ≠ [] → (∀ v ∈ G, 0 ≤ v.1 ∧ 0 ≤ v.2 ∧ v ≠ (0, 0)) →
@@ -254,17 +241,17 @@ private theorem collinear_group_supportFn_eq (u : ℝ × ℝ) :
   | [a], _, _, _ => by
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
   | a :: b :: t', _, hmem, hdet0 => by
-    have ht_mem : ∀ w ∈ b :: t', 0 ≤ w.1 ∧ 0 ≤ w.2 ∧ w ≠ (0, 0) :=
+    have ht : ∀ w ∈ b :: t', 0 ≤ w.1 ∧ 0 ≤ w.2 ∧ w ≠ (0, 0) :=
       fun w hw => hmem w (List.mem_cons_of_mem a hw)
     rw [List.map_cons, List.sum_cons, List.sum_cons,
-      collinear_group_supportFn_eq u (List.cons_ne_nil _ _) ht_mem fun x hx y hy =>
+      collinear_group_supportFn_eq u (List.cons_ne_nil _ _) ht fun x hx y hy =>
         hdet0 x (List.mem_cons_of_mem a hx) y (List.mem_cons_of_mem a hy)]
     refine (det2_eq_zero_dot2_sign (hmem a (List.mem_cons_self ..))
-      (list_sum_nonneg_nonzero (List.cons_ne_nil _ _) ht_mem) ?_).symm
+      (list_sum_nonneg_nonzero (List.cons_ne_nil _ _) ht) ?_).symm
     rw [det2_sum_right]
-    exact List.sum_eq_zero fun _ hz => by
-      rcases List.mem_map.mp hz with ⟨y, hy, rfl⟩
-      exact hdet0 a (List.mem_cons_self ..) y (List.mem_cons_of_mem a hy)
+    exact List.sum_eq_zero fun _ hz =>
+      let ⟨y, hy, hyEq⟩ := List.mem_map.mp hz
+      hyEq ▸ hdet0 a (List.mem_cons_self ..) y (List.mem_cons_of_mem a hy)
 
 private theorem det2_sum_pos {G₁ G₂ : List (ℝ × ℝ)} (h1 : G₁ ≠ []) (h2 : G₂ ≠ [])
     (hlt : ∀ v ∈ G₁, ∀ w ∈ G₂, 0 < det2 v w) : 0 < det2 G₁.sum G₂.sum := by
@@ -276,121 +263,18 @@ private theorem det2_sum_pos {G₁ G₂ : List (ℝ × ℝ)} (h1 : G₁ ≠ []) 
     rcases List.mem_map.mp hy with ⟨b, hb, rfl⟩
     exact hlt a ha b hb
 
-private theorem filter_flatten_groups_sum :
-    ∀ (idx : ℕ) (bs : List (List (ℝ × ℝ))) (hidx : idx < bs.length),
-      (∀ G ∈ bs, G ≠ [] ∧ (∀ v ∈ G, 0 ≤ v.1 ∧ 0 ≤ v.2 ∧ v ≠ (0, 0)) ∧
-        (∀ v ∈ G, ∀ w ∈ G, det2 v w = 0)) →
-      (bs.Pairwise fun G₁ G₂ => ∀ v ∈ G₁, ∀ w ∈ G₂, 0 < det2 v w) →
-      (bs.flatten.filter fun v => decide (det2 v bs[idx].sum = 0)).sum = bs[idx].sum
-  | _, [], h, _, _ => by simp only [List.length_nil] at h; omega
-  | 0, G :: rest, _, hmem, hpw => by
-      rcases List.pairwise_cons.mp hpw with ⟨hG_rest, _⟩
-      rw [List.flatten_cons, List.filter_append, List.sum_append]
-      simp only [List.getElem_cons_zero]
-      have hG_all : (G.filter fun v => decide (det2 v G.sum = 0)) = G :=
-        List.filter_eq_self.mpr fun v hv => decide_eq_true <| by
-          rw [det2_sum_right]; exact List.sum_eq_zero fun z hz => by
-            rcases List.mem_map.mp hz with ⟨w, hw, rfl⟩
-            exact (hmem G (List.mem_cons_self ..)).2.2 v hv w hw
-      have hrest_nil : (rest.flatten.filter fun v => decide (det2 v G.sum = 0)) = [] :=
-        List.filter_eq_nil_iff.mpr fun v hv hdec => by
-          rcases List.mem_flatten.mp hv with ⟨G', hG', hvG'⟩
-          have hpos : 0 < det2 G.sum v := by
-            rw [det2_sum_left]
-            exact list_sum_pos_of_pos (mt List.map_eq_nil_iff.mp (hmem G (List.mem_cons_self ..)).1)
-              fun z hz => by
-                rcases List.mem_map.mp hz with ⟨w, hw, rfl⟩
-                exact hG_rest G' hG' w hw v hvG'
-          have h0 := of_decide_eq_true hdec
-          simp only [det2_def] at hpos h0; linarith
-      rw [hG_all, hrest_nil, List.sum_nil, add_zero]
-  | j + 1, G :: rest, hidx, hmem, hpw => by
-      rcases List.pairwise_cons.mp hpw with ⟨hG_rest, hpw_rest⟩
-      rw [List.flatten_cons, List.filter_append, List.sum_append]
-      have hj : j < rest.length := by simp only [List.length_cons] at hidx; omega
-      simp only [List.getElem_cons_succ]
-      have hG_nil : (G.filter fun v => decide (det2 v (rest[j]'hj).sum = 0)) = [] :=
-        List.filter_eq_nil_iff.mpr fun v hv hdec => by
-          have hGj := List.getElem_mem hj
-          have hpos : 0 < det2 v (rest[j]'hj).sum := by
-            rw [det2_sum_right]
-            exact list_sum_pos_of_pos
-              (mt List.map_eq_nil_iff.mp (hmem _ (List.mem_cons_of_mem G hGj)).1)
-              fun z hz => by
-                rcases List.mem_map.mp hz with ⟨w, hw, rfl⟩
-                exact hG_rest _ hGj v hv w hw
-          exact hpos.ne' (of_decide_eq_true hdec)
-      rw [hG_nil, List.sum_nil, zero_add]
-      exact filter_flatten_groups_sum j rest hj
-        (fun X hX => hmem X (List.mem_cons_of_mem G hX)) hpw_rest
-
-/-- Every probability Lorenz polygon `L` admits a hull-equivalent polygon `W` with at most
-`L.gens.length` strictly slope-ordered nonzero generators such that every nonzero generator of `L`
-is collinear with a generator of `W` and filtering `L.gens` by collinearity with `W.gens[k]` sums
-to `W.gens[k]`. -/
-theorem exists_strictSlope_lorenzPolygon (L : LorenzPolygon) :
-    ∃ W : LorenzPolygon,
-      W.gens.length ≤ L.gens.length ∧
-      W.hull = L.hull ∧
-      (∀ i : Fin W.gens.length, W.gens[i] ≠ (0, 0)) ∧
-      (∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j]) ∧
-      (∀ v ∈ L.gens, v ≠ (0, 0) → ∃ k : Fin W.gens.length, det2 v W.gens[k] = 0) ∧
-      (∀ k : Fin W.gens.length, open scoped Classical in
-        (L.gens.filter fun v => decide (det2 v W.gens[k] = 0)).sum = W.gens[k]) := by
-  classical
-  obtain ⟨s, hs_len, hs_prop, hs_mem, hs_sum, hs_pw, hs_supp, hs_filt⟩ :=
-    exists_slopeSorted_nonzero_gens L
-  cases hs_eq : s with
-  | nil => exact absurd (congrArg Prod.fst (hs_eq ▸ hs_sum)) zero_ne_one
-  | cons v₀ vs =>
-    let groups := mergeSlopeGroups (v₀ :: vs)
-    have hflat : groups.flatten = v₀ :: vs := by
-      simpa only [groups, mergeSlopeGroups, List.singleton_append] using
-        mergeSlopeGroupsGo_flatten v₀ [v₀] vs
-    have hv₀ := hs_prop v₀ (hs_eq ▸ List.mem_cons_self ..)
-    have hpw' := List.pairwise_cons.mp (hs_eq ▸ hs_pw)
-    have hprops := mergeSlopeGroupsGo_props v₀ [v₀] vs hv₀ (List.cons_ne_nil _ _)
-      (fun w hw => by rw [List.mem_singleton.mp hw]; exact ⟨hv₀.1, hv₀.2.1, hv₀.2.2, det2_self _⟩)
-      (fun w hw => hs_prop w (hs_eq ▸ List.mem_cons_of_mem v₀ hw)) hpw'.1 hpw'.2
-    have hG_sum : ∀ G ∈ groups, 0 ≤ G.sum.1 ∧ 0 ≤ G.sum.2 ∧ G.sum ≠ (0, 0) := fun G hG =>
-      list_sum_nonneg_nonzero (hprops.1 G hG).1 (hprops.1 G hG).2.1
-    let W : LorenzPolygon :=
-      { gens := groups.map List.sum
-        nonneg := fun w hw => by
-          rcases List.mem_map.mp hw with ⟨G, hG, rfl⟩
-          exact ⟨(hG_sum G hG).1, (hG_sum G hG).2.1⟩
-        sum_eq := by rw [← List.sum_flatten, hflat, ← hs_eq, hs_sum] }
-    have hW_len : W.gens.length ≤ L.gens.length := by
-      rw [hs_eq, List.length_cons] at hs_len
-      simpa only [W, List.length_map, groups, mergeSlopeGroups] using
-        (mergeSlopeGroupsGo_length_le v₀ [v₀] vs).trans hs_len
-    have hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j] :=
-      fun i j hij => List.pairwise_iff_getElem.mp (List.pairwise_map.mpr
-        (hprops.2.imp_of_mem fun {G₁ G₂} hG₁ hG₂ hlt =>
-          det2_sum_pos (hprops.1 G₁ hG₁).1 (hprops.1 G₂ hG₂).1 hlt) :
-        W.gens.Pairwise fun x y => 0 < det2 x y) i.val j.val i.isLt j.isLt hij
-    have hW_hull : W.hull = L.hull := (LorenzPolygon.hull_eq_iff_supportFn_eq W L).mpr fun u => by
-      rw [LorenzPolygon.supportFn_eq_list_sum, ← hs_supp u, hs_eq, ← hflat,
-        List.map_flatten, List.sum_flatten]
-      simpa only [W, List.map_map, Function.comp_def, groups, mergeSlopeGroups] using
-        congrArg List.sum (List.map_congr_left fun G hG => (collinear_group_supportFn_eq u
-          (hprops.1 G hG).1 (hprops.1 G hG).2.1 (hprops.1 G hG).2.2).symm)
-    refine ⟨W, hW_len, hW_hull, fun i => by
-        rcases List.mem_map.mp (List.getElem_mem i.isLt) with ⟨G, hG, hEq⟩
-        exact hEq ▸ (hG_sum G hG).2.2,
-      hW_lt, fun v hv hne => ?_, fun k => ?_⟩
-    · rcases List.mem_flatten.mp (hflat.symm ▸ hs_eq ▸ hs_mem v hv hne) with ⟨G, hG, hvG⟩
-      obtain ⟨idx, hidx, hGeq⟩ := List.mem_iff_getElem.mp hG
-      refine ⟨⟨idx, (List.length_map _).symm ▸ hidx⟩, ?_⟩
-      change det2 v ((groups.map List.sum)[idx]'_) = 0
-      rw [List.getElem_map, hGeq, det2_sum_right]
-      exact List.sum_eq_zero fun _ hz => by
-        rcases List.mem_map.mp hz with ⟨w, hw, rfl⟩
-        exact (hprops.1 G hG).2.2 v hvG w hw
-    · have hk_lt : k.val < groups.length := by simpa only [W, List.length_map] using k.isLt
-      rw [← hs_filt _, show s = groups.flatten from hs_eq.trans hflat.symm,
-        show W.gens[k] = groups[k.val].sum from List.getElem_map _]
-      exact filter_flatten_groups_sum k.val groups hk_lt hprops.1 hprops.2
+private theorem sum_fin_ite_eq_filter_sum (l : List (ℝ × ℝ)) (p : ℝ × ℝ → Bool) :
+    (∑ j : Fin l.length, if p l[j] then l[j] else (0, 0)) = (l.filter p).sum := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    rw [show (∑ j : Fin (a :: t).length, if p (a :: t)[j] then (a :: t)[j] else (0, 0)) =
+        (if p a then a else (0, 0)) + ∑ j : Fin t.length, if p t[j] then t[j] else (0, 0) from
+      Fin.sum_univ_succ fun j : Fin (t.length + 1) =>
+        if p (a :: t)[j] then (a :: t)[j] else (0, 0), List.filter_cons]
+    cases h : p a
+    · simpa only [Bool.false_eq_true, ↓reduceIte, Prod.mk_zero_zero, zero_add] using ih
+    · simpa only [↓reduceIte, List.sum_cons, add_right_inj] using ih
 
 /-- Every probability Lorenz polygon `L` admits a hull-equivalent polygon `W` with at most
 `L.gens.length` strictly slope-ordered nonzero generators and a generator classification map `cls`
@@ -405,56 +289,77 @@ theorem exists_strictSlope_equiv_lorenzPolygon (L : LorenzPolygon) :
       (∀ k : Fin W.gens.length,
         ∑ j : Fin L.gens.length, (if cls j = some k then L.gens[j] else (0, 0)) = W.gens[k]) := by
   classical
-  obtain ⟨W, hW_len, hW_hull, hW_nz, hW_lt, hex_cls, hW_filt⟩ := exists_strictSlope_lorenzPolygon L
-  have huniq : ∀ {v : ℝ × ℝ}, 0 ≤ v.1 ∧ 0 ≤ v.2 ∧ v ≠ (0, 0) →
-      ∀ k₁ k₂ : Fin W.gens.length, det2 v W.gens[k₁] = 0 → det2 v W.gens[k₂] = 0 → k₁ = k₂ :=
-    fun hv k₁ k₂ h1 h2 => by
-      rcases lt_trichotomy k₁ k₂ with hlt | rfl | hgt
-      · linarith [det2_pos_of_det2_eq_zero_left hv ⟨W.gen_fst_nonneg k₁, W.gen_snd_nonneg k₁,
-          hW_nz k₁⟩ h1 (hW_lt k₁ k₂ hlt)]
-      · rfl
-      · linarith [det2_pos_of_det2_eq_zero_left hv ⟨W.gen_fst_nonneg k₂, W.gen_snd_nonneg k₂,
-          hW_nz k₂⟩ h2 (hW_lt k₂ k₁ hgt)]
-  let cls : Fin L.gens.length → Option (Fin W.gens.length) := fun j =>
-    if h : L.gens[j] = (0, 0) then none
-    else some (Classical.choose (hex_cls L.gens[j] (List.getElem_mem j.isLt) h))
-  have hcls_iff : ∀ (j : Fin L.gens.length) (k : Fin W.gens.length),
-      cls j = some k ↔ L.gens[j] ≠ (0, 0) ∧ det2 L.gens[j] W.gens[k] = 0 := fun j k => by
-    dsimp only [cls]; split_ifs with h0
-    · exact ⟨False.elim, fun ⟨hne, _⟩ => absurd h0 hne⟩
-    · refine ⟨fun h => (Option.some.inj h) ▸
-          ⟨h0, Classical.choose_spec (hex_cls L.gens[j] (List.getElem_mem j.isLt) h0)⟩,
-        fun ⟨_, hdet⟩ => ?_⟩
-      exact congrArg some (huniq ⟨L.gen_fst_nonneg j, L.gen_snd_nonneg j, h0⟩ _ k
-        (Classical.choose_spec (hex_cls L.gens[j] (List.getElem_mem j.isLt) h0)) hdet)
-  refine ⟨W, cls, hW_len, hW_hull, hW_nz, hW_lt, fun j hnone => by
-      dsimp only [cls] at hnone
-      split_ifs at hnone with h0
-      exact h0, fun k => ?_⟩
-  rw [← hW_filt k]
-  have hmap : (∑ j : Fin L.gens.length, if cls j = some k then L.gens[j] else (0, 0)) =
-      (L.gens.map fun v => if det2 v W.gens[k] = 0 then v else (0, 0)).sum := by
-    conv_rhs => rw [← List.ofFn_getElem (xs := L.gens)]
-    rw [List.map_ofFn, List.sum_ofFn]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    dsimp only [Function.comp_def]
-    by_cases h0 : L.gens[j] = (0, 0)
-    · have hne : cls j ≠ some k := fun hc => ((hcls_iff j k).mp hc).1 h0
-      rw [ite_eq_right fun hc => absurd hc hne]
-      have h0' : L.gens[j.val] = (0, 0) := h0
-      simp only [h0', ite_self]
-    · by_cases hc : cls j = some k
-      · have hd : det2 L.gens[j.val] W.gens[k.val] = 0 := ((hcls_iff j k).mp hc).2
-        simp only [Fin.getElem_fin, eq_true hc, eq_true hd, ↓reduceIte]
-      · have hd : det2 L.gens[j.val] W.gens[k.val] ≠ 0 :=
-          fun hd => hc ((hcls_iff j k).mpr ⟨h0, hd⟩)
-        simp only [Fin.getElem_fin, eq_false hc, eq_false hd, ↓reduceIte]
-  rw [hmap]
-  have hzero_sum : ((L.gens.filter fun a => decide ¬det2 a W.gens[k] = 0).map
-      fun _ => (0 : ℝ × ℝ)).sum = 0 :=
-    List.sum_eq_zero fun _ hx => by rcases List.mem_map.mp hx with ⟨_, _, rfl⟩; rfl
-  simpa only [Prod.mk_zero_zero, List.map_id, id_eq, hzero_sum, add_zero] using
-    List.sum_map_ite (fun v => det2 v W.gens[k] = 0) id (fun _ => (0 : ℝ × ℝ)) L.gens
+  obtain ⟨s, hs_len, hs_prop, hs_mem, hs_sum, hs_pw, hs_supp, hs_filt⟩ :=
+    exists_slopeSorted_nonzero_gens L
+  cases hs_eq : s with
+  | nil => exact absurd (congrArg Prod.fst (hs_eq ▸ hs_sum)) zero_ne_one
+  | cons v₀ vs =>
+    let groups := mergeSlopeGroups (v₀ :: vs)
+    have hflat : groups.flatten = v₀ :: vs := mergeSlopeGroupsGo_flatten v₀ [v₀] vs
+    have hv₀ := hs_prop v₀ (hs_eq ▸ List.mem_cons_self ..)
+    have hprops := mergeSlopeGroupsGo_props v₀ [v₀] vs hv₀ (List.cons_ne_nil _ _)
+      (fun w hw => (List.mem_singleton.mp hw).symm ▸ ⟨hv₀, det2_self _⟩)
+      (fun w hw => hs_prop w (hs_eq ▸ List.mem_cons_of_mem v₀ hw))
+      (List.pairwise_cons.mp (hs_eq ▸ hs_pw)).1 (List.pairwise_cons.mp (hs_eq ▸ hs_pw)).2
+    have hG_sum : ∀ G ∈ groups, 0 ≤ G.sum.1 ∧ 0 ≤ G.sum.2 ∧ G.sum ≠ (0, 0) := fun G hG =>
+      list_sum_nonneg_nonzero (hprops.1 G hG).1 (hprops.1 G hG).2.1
+    let W : LorenzPolygon := ⟨groups.map List.sum,
+      fun _ hw => (List.mem_map.mp hw).elim fun G ⟨hG, hEq⟩ =>
+        hEq ▸ ⟨(hG_sum G hG).1, (hG_sum G hG).2.1⟩,
+      by rw [← List.sum_flatten, hflat, ← hs_eq, hs_sum]⟩
+    have hG_lt : ∀ {i j : Fin groups.length}, i < j → 0 < det2 groups[i].sum groups[j].sum :=
+      fun hij => det2_sum_pos (hprops.1 _ (List.getElem_mem _)).1
+        (hprops.1 _ (List.getElem_mem _)).1 (List.pairwise_iff_getElem.mp hprops.2 _ _ _ _ hij)
+    have hdet_iff : ∀ (i k : Fin groups.length) {v}, v ∈ groups[i] →
+        (det2 v groups[k].sum = 0 ↔ i = k) := fun i k v hv => by
+      have h0 : det2 v groups[i].sum = 0 := (det2_sum_right _).trans <|
+        List.sum_eq_zero fun _ hz => (List.mem_map.mp hz).elim fun _ ⟨hw, hEq⟩ =>
+          hEq ▸ (hprops.1 _ (List.getElem_mem i.isLt)).2.2 v hv _ hw
+      refine ⟨fun hk => by_contra fun hne => ?_, (· ▸ h0)⟩
+      have hcol := det2_eq_zero_of_collinear_right ((hprops.1 _ (List.getElem_mem i.isLt)).2.1 v hv)
+        (by rw [det2_symm, h0, neg_zero]) (by rw [det2_symm, hk, neg_zero])
+      exact (lt_or_gt_of_ne hne).elim (fun h => (hG_lt h).ne' hcol)
+        (fun h => (hG_lt h).ne' (by rw [det2_symm, hcol, neg_zero]))
+    have hex : ∀ v ∈ L.gens, v ≠ (0, 0) → ∃ i : Fin groups.length, v ∈ groups[i] := fun v hv hne =>
+      let ⟨_, hG, hvG⟩ := List.mem_flatten.mp (hflat.symm ▸ hs_eq ▸ hs_mem v hv hne)
+      let ⟨idx, hidx, hEq⟩ := List.mem_iff_getElem.mp hG; ⟨⟨idx, hidx⟩, hEq.symm ▸ hvG⟩
+    let cls : Fin L.gens.length → Option (Fin W.gens.length) := fun j =>
+      if h : L.gens[j] = (0, 0) then none
+      else some ((hex L.gens[j] (List.getElem_mem j.isLt) h).choose.cast (List.length_map _).symm)
+    refine ⟨W, cls, (List.length_map _).trans_le ((mergeSlopeGroupsGo_length_le v₀ [v₀] vs).trans
+        (by simpa [hs_eq] using hs_len)), ?_,
+      fun i => (List.getElem_map _ : W.gens[i] = _).symm ▸ (hG_sum _ (List.getElem_mem _)).2.2,
+      fun i j hij => (by
+        simpa only [W, Fin.getElem_fin, List.getElem_map, Fin.val_cast] using
+          hG_lt (i := i.cast (List.length_map _)) (j := j.cast (List.length_map _)) hij),
+      fun j hnone => by simpa [cls] using hnone, fun k => ?_⟩
+    · exact (LorenzPolygon.hull_eq_iff_supportFn_eq W L).mpr fun u => by
+        rw [LorenzPolygon.supportFn_eq_list_sum, ← hs_supp u, hs_eq, ← hflat,
+          List.map_flatten, List.sum_flatten]
+        simpa only [W, List.map_map, Function.comp_def, groups, mergeSlopeGroups] using
+          congrArg List.sum (List.map_congr_left fun G hG => (collinear_group_supportFn_eq u
+            (hprops.1 G hG).1 (hprops.1 G hG).2.1 (hprops.1 G hG).2.2).symm)
+    · let kf : Fin groups.length := k.cast (List.length_map _)
+      let q : ℝ × ℝ → Bool := fun v => decide (det2 v groups[kf].sum = 0)
+      have hcongr : (∑ j : Fin L.gens.length, if cls j = some k then L.gens[j] else (0, 0)) =
+          ∑ j : Fin L.gens.length, if q L.gens[j] then L.gens[j] else (0, 0) :=
+        Finset.sum_congr rfl fun j _ => by
+          by_cases h0 : L.gens[j] = (0, 0)
+          · simp only [cls, h0, ↓reduceDIte, reduceCtorEq, ↓reduceIte, ite_self]
+          · simp only [cls, q, h0, ↓reduceDIte, Option.some.injEq, decide_eq_true_eq,
+              hdet_iff _ kf (hex L.gens[j] (List.getElem_mem j.isLt) h0).choose_spec,
+              Fin.ext_iff, kf, Fin.val_cast]
+      have hgs : ∀ p : ℝ × ℝ → Bool, ((groups.map (List.filter p)).map List.sum).sum =
+          ∑ i : Fin groups.length, (groups[i].filter p).sum := fun p => by
+        conv_lhs => rw [← List.ofFn_getElem (xs := groups)]
+        rw [List.map_ofFn, List.map_ofFn, List.sum_ofFn]; rfl
+      rw [hcongr, sum_fin_ite_eq_filter_sum L.gens q, ← hs_filt q,
+        congrArg (List.filter q) (hs_eq.trans hflat.symm), List.filter_flatten, List.sum_flatten,
+        hgs q, Finset.sum_eq_single kf, show W.gens[k] = groups[kf].sum from List.getElem_map _,
+        List.filter_eq_self.mpr fun v hv => decide_eq_true ((hdet_iff kf kf hv).mpr rfl)]
+      · exact fun i _ hi => (List.filter_eq_nil_iff.mpr fun v hv h =>
+          hi ((hdet_iff i kf hv).mp (of_decide_eq_true h))) ▸ rfl
+      · exact fun h => absurd (Finset.mem_univ kf) h
 
 /-- An affine function `t ↦ a * t.1 + b * t.2 + c` on `ℝ²`. -/
 structure AffineFun where
@@ -549,8 +454,7 @@ private theorem polyNext_polyPrev (K : ℕ) (hK : 0 < K) (m : Fin (2 * K)) :
 @[expose] def polyNormOut (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) : ℝ × ℝ :=
   ((polyEdge W m).2, -(polyEdge W m).1)
 
-/-- Opposite boundary edge `K + k` equals the negation of generator `k`. -/
-theorem polyEdge_add_length (W : LorenzPolygon) (k : Fin W.gens.length) :
+private theorem polyEdge_add_length (W : LorenzPolygon) (k : Fin W.gens.length) :
     polyEdge W ⟨W.gens.length + k.val, by omega⟩ = -W.gens[k] := by
   unfold polyEdge
   have hnot : ¬(W.gens.length + k.val < W.gens.length) := by omega
@@ -597,15 +501,21 @@ private theorem polyEdge_prev_gt (W : LorenzPolygon) {n : ℕ} (hnK : W.gens.len
   · omega
   · congr 2; omega
 
-private theorem gen_ne_zero_of_strictSlope (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+private theorem gen_ne_zero_of_strictSlope (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (i : Fin W.gens.length) : W.gens[i] ≠ (0, 0) := by
   intro h0
-  by_cases hi : i.val = 0
-  · have h := hW_lt i ⟨1, by omega⟩ (Fin.mk_lt_mk.mpr (by omega))
-    rw [h0] at h; simp only [det2_def, zero_mul, sub_self, lt_self_iff_false] at h
-  · have h := hW_lt ⟨0, by omega⟩ i (Fin.mk_lt_mk.mpr (by omega))
-    rw [h0] at h; simp only [det2_def, mul_zero, sub_self, lt_self_iff_false] at h
+  have h1 := W.one_le_gens_length
+  by_cases hlen : W.gens.length = 1
+  · have hsum := W.sum_fin_gens
+    rw [Finset.sum_eq_single i (fun j _ hj => absurd (Fin.ext (by omega)) hj)
+        (fun h => absurd (Finset.mem_univ i) h), h0] at hsum
+    exact zero_ne_one (congrArg Prod.fst hsum)
+  · by_cases hi : i.val = 0
+    · have h := hW_lt i ⟨1, by omega⟩ (Fin.mk_lt_mk.mpr (by omega))
+      rw [h0] at h; simp only [det2_def, zero_mul, sub_self, lt_self_iff_false] at h
+    · have h := hW_lt ⟨0, by omega⟩ i (Fin.mk_lt_mk.mpr (by omega))
+      rw [h0] at h; simp only [det2_def, mul_zero, sub_self, lt_self_iff_false] at h
 
 private theorem polyNormOut_dot_gen (W : LorenzPolygon) (m : Fin (2 * W.gens.length))
     (i : Fin W.gens.length) :
@@ -693,11 +603,10 @@ theorem polyVert_mem_hull (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
   W.sum_smul_mem_hull (polyVCoeff_mem_Icc W.gens.length m)
 
 /-- Consecutive cyclic boundary vertices differ by `polyEdge W m`. -/
-theorem polyVert_next_sub_eq (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
-    (m : Fin (2 * W.gens.length)) :
-    polyVert W (polyNext W.gens.length (by omega) m) - polyVert W m = polyEdge W m := by
+theorem polyVert_next_sub_eq (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
+    polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyVert W m = polyEdge W m := by
   let K := W.gens.length
-  have hKpos : 0 < K := by omega
+  have hKpos : 0 < K := W.one_le_gens_length
   let k : Fin K := ⟨if m.val < K then m.val else m.val - K, by split_ifs <;> omega⟩
   have hne : ∀ i : Fin K, i ≠ k →
       polyVCoeff K (polyNext K hKpos m) i • W.gens[i] - polyVCoeff K m i • W.gens[i] = 0 :=
@@ -778,9 +687,9 @@ theorem polyNormOut_center_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
           show ¬(m.val - W.gens.length ≤ 0) by omega, det2_def, Fin.getElem_fin] at hpos ⊢
         nlinarith
 
-/-- Every boundary edge of a strict-slope polygon with at least two generators has strictly
-positive squared Euclidean length. -/
-theorem polyEdge_dot_self_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+/-- Every boundary edge of a strict-slope polygon has strictly positive squared Euclidean
+length. -/
+theorem polyEdge_dot_self_pos (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (m : Fin (2 * W.gens.length)) :
     0 < dot2 (polyEdge W m) (polyEdge W m) := by
@@ -790,8 +699,8 @@ theorem polyEdge_dot_self_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
     have h0 : v.1 * v.1 + v.2 * v.2 = 0 := le_antisymm (not_lt.mp hle) (by nlinarith)
     exact hnz (Prod.ext (by nlinarith) (by nlinarith))
   unfold polyEdge; split_ifs with hm
-  · exact hpos_nz _ (gen_ne_zero_of_strictSlope W hK hW_lt ⟨m.val, hm⟩)
-  · exact hpos_nz _ fun hneg => gen_ne_zero_of_strictSlope W hK hW_lt
+  · exact hpos_nz _ (gen_ne_zero_of_strictSlope W hW_lt ⟨m.val, hm⟩)
+  · exact hpos_nz _ fun hneg => gen_ne_zero_of_strictSlope W hW_lt
       ⟨m.val - W.gens.length, by omega⟩
       (Prod.ext (neg_eq_zero.mp (congrArg Prod.fst hneg))
         (neg_eq_zero.mp (congrArg Prod.snd hneg)))
@@ -827,15 +736,15 @@ theorem polyEdge_prev_det2_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
 
 /-- Shifting an outward-normal dot product from `polyPrev` to vertex `m`: since `polyNormOut` is
 orthogonal to the previous edge, `⟨n_{prev}, r - v_m⟩ = ⟨n_{prev}, r - v_{prev}⟩`. -/
-theorem polyNormOut_prev_sub_vert_eq (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
-    (m : Fin (2 * W.gens.length)) (r : ℝ × ℝ) :
-    dot2 (polyNormOut W (polyPrev W.gens.length (by omega) m)) (r - polyVert W m) =
-      dot2 (polyNormOut W (polyPrev W.gens.length (by omega) m))
-        (r - polyVert W (polyPrev W.gens.length (by omega) m)) := by
-  have hKpos : 0 < W.gens.length := by omega
+theorem polyNormOut_prev_sub_vert_eq (W : LorenzPolygon) (m : Fin (2 * W.gens.length))
+    (r : ℝ × ℝ) :
+    dot2 (polyNormOut W (polyPrev W.gens.length W.one_le_gens_length m)) (r - polyVert W m) =
+      dot2 (polyNormOut W (polyPrev W.gens.length W.one_le_gens_length m))
+        (r - polyVert W (polyPrev W.gens.length W.one_le_gens_length m)) := by
+  have hKpos : 0 < W.gens.length := W.one_le_gens_length
   have hvp : polyVert W m - polyVert W (polyPrev W.gens.length hKpos m) =
       polyEdge W (polyPrev W.gens.length hKpos m) := by
-    have := polyVert_next_sub_eq W hK (polyPrev W.gens.length hKpos m)
+    have := polyVert_next_sub_eq W (polyPrev W.gens.length hKpos m)
     rwa [polyNext_polyPrev W.gens.length hKpos m] at this
   have hdiff : r - polyVert W (polyPrev W.gens.length hKpos m) =
       (r - polyVert W m) + polyEdge W (polyPrev W.gens.length hKpos m) := by
@@ -887,16 +796,16 @@ private theorem poly_boundary_coeff_eq_of_ne (W : LorenzPolygon)
 
 /-- Every point on boundary edge `m` of a strict-slope Lorenz polygon `W` has its generator
 coefficients interpolating linearly between vertex `m` and vertex `polyNext m`. -/
-theorem poly_boundary_exists_seg (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+theorem poly_boundary_exists_seg (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (m : Fin (2 * W.gens.length)) {c : Fin W.gens.length → ℝ}
     (hc : ∀ i, 0 ≤ c i ∧ c i ≤ 1)
     (hbd : dot2 (polyNormOut W m) ((∑ i, c i • W.gens[i]) - polyVert W m) = 0) :
     ∃ s : ℝ, 0 ≤ s ∧ s ≤ 1 ∧
       ∀ i, c i = (1 - s) * polyVCoeff W.gens.length m i +
-        s * polyVCoeff W.gens.length (polyNext W.gens.length (by omega) m) i := by
+        s * polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i := by
   let K := W.gens.length
-  have hKpos : 0 < K := by omega
+  have hKpos : 0 < K := W.one_le_gens_length
   let kIdx : Fin K := ⟨if m.val < K then m.val else m.val - K, by split_ifs <;> omega⟩
   refine ⟨if m.val < K then c kIdx else 1 - c kIdx,
     by split_ifs <;> linarith [(hc kIdx).1, (hc kIdx).2],
@@ -912,7 +821,7 @@ theorem poly_boundary_exists_seg (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
 
 /-- Every point on boundary edge `m` of a strict-slope Lorenz polygon `W` has a unique `[0, 1]`
 generator-coefficient vector. -/
-theorem poly_boundary_coeff_unique (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+theorem poly_boundary_coeff_unique (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (m : Fin (2 * W.gens.length)) {c c' : Fin W.gens.length → ℝ}
     (hc : ∀ i, 0 ≤ c i ∧ c i ≤ 1) (hc' : ∀ i, 0 ≤ c' i ∧ c' i ≤ 1)
@@ -937,7 +846,7 @@ theorem poly_boundary_coeff_unique (W : LorenzPolygon) (hK : 2 ≤ W.gens.length
       rw [hfc j hjne, hfc' j hjne, sub_self, zero_smul]
     by_contra hne
     have hsub_ne : c' kIdx - c kIdx ≠ 0 := sub_ne_zero.mpr hne
-    exact gen_ne_zero_of_strictSlope W hK hW_lt kIdx (Prod.ext
+    exact gen_ne_zero_of_strictSlope W hW_lt kIdx (Prod.ext
       ((mul_eq_zero.mp (congrArg Prod.fst hdiff0)).resolve_left hsub_ne)
       ((mul_eq_zero.mp (congrArg Prod.snd hdiff0)).resolve_left hsub_ne))
   · exact (hfc' i fun h => hi (Fin.ext h)).trans (hfc i fun h => hi (Fin.ext h)).symm
@@ -948,13 +857,13 @@ theorem poly_cone_decomp (e₁ e₂ u : ℝ × ℝ) :
   ext <;> simp only [det2_def, dot2_def, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
     smul_eq_mul] <;> ring
 
-private theorem poly_dir_zero_case (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+private theorem poly_dir_zero_case (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     {u : ℝ × ℝ} (hu : u ≠ (0, 0)) (i : Fin W.gens.length) (hi0 : dot2 u W.gens[i] = 0) :
     ∃ (m : Fin (2 * W.gens.length)) (c : ℝ), 0 < c ∧ u = c • polyNormOut W m := by
   have hnorm_pos : 0 < W.gens[i].1 ^ 2 + W.gens[i].2 ^ 2 := by
     by_contra hle
-    exact gen_ne_zero_of_strictSlope W hK hW_lt i (Prod.ext (by nlinarith) (by nlinarith))
+    exact gen_ne_zero_of_strictSlope W hW_lt i (Prod.ext (by nlinarith) (by nlinarith))
   let c : ℝ := det2 u W.gens[i] / (W.gens[i].1 ^ 2 + W.gens[i].2 ^ 2)
   have huc : u = c • polyNormOut W ⟨i.val, by omega⟩ := by
     simp only [dot2_def, Fin.getElem_fin] at hi0 hnorm_pos
@@ -969,7 +878,7 @@ private theorem poly_dir_zero_case (W : LorenzPolygon) (hK : 2 ≤ W.gens.length
       rw [polyNormOut_add_length W i, neg_smul, smul_neg, neg_neg, huc]⟩
   · exact ⟨⟨i.val, by omega⟩, c, hpos, huc⟩
 
-private theorem poly_dir_mono_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+private theorem poly_dir_mono_pos (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     {u : ℝ × ℝ} (hu : u.1 < 0 ∧ 0 < u.2) {i j : Fin W.gens.length} (hij : i < j)
     (hipos : 0 < dot2 u W.gens[i]) : 0 < dot2 u W.gens[j] := by
@@ -981,7 +890,7 @@ private theorem poly_dir_mono_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
       simp only [det2_def, hi10, zero_mul, zero_sub] at hlt
       nlinarith [W.gen_snd_nonneg i, W.gen_fst_nonneg j]
     have hj2p : 0 < W.gens[j].2 := lt_of_le_of_ne (W.gen_snd_nonneg j)
-      fun h0 => gen_ne_zero_of_strictSlope W hK hW_lt j (Prod.ext hj10 h0.symm)
+      fun h0 => gen_ne_zero_of_strictSlope W hW_lt j (Prod.ext hj10 h0.symm)
     simp only [dot2_def, hj10, mul_zero, zero_add]; exact mul_pos hu.2 hj2p
   · have hi1p : 0 < W.gens[i].1 := lt_of_le_of_ne (W.gen_fst_nonneg i) (Ne.symm hi10)
     nlinarith [W.gen_fst_nonneg j]
@@ -989,17 +898,17 @@ private theorem poly_dir_mono_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
 /-- Directional normal-cone partition of `ℝ² \ {0}` for a strict-slope Lorenz polygon: every
 nonzero direction `u` either is a positive multiple of some outward edge normal `polyNormOut W m`
 or lies strictly inside the open normal cone of some vertex `m`. -/
-theorem poly_dir_region (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
+theorem poly_dir_region (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     {u : ℝ × ℝ} (hu : u ≠ (0, 0)) :
     (∃ (m : Fin (2 * W.gens.length)) (c : ℝ), 0 < c ∧ u = c • polyNormOut W m) ∨
     (∃ m : Fin (2 * W.gens.length),
-      0 < dot2 u (polyEdge W (polyPrev W.gens.length (by omega) m)) ∧
+      0 < dot2 u (polyEdge W (polyPrev W.gens.length W.one_le_gens_length m)) ∧
       dot2 u (polyEdge W m) < 0) := by
   set K := W.gens.length
-  have hKpos : 0 < K := by omega
+  have hKpos : 0 < K := W.one_le_gens_length
   by_cases hzero : ∃ i : Fin K, dot2 u W.gens[i] = 0
-  · obtain ⟨i, hi0⟩ := hzero; exact Or.inl (poly_dir_zero_case W hK hW_lt hu i hi0)
+  · obtain ⟨i, hi0⟩ := hzero; exact Or.inl (poly_dir_zero_case W hW_lt hu i hi0)
   push Not at hzero; right
   by_cases hall_neg : ∀ i : Fin K, dot2 u W.gens[i] < 0
   · refine ⟨⟨0, by omega⟩, ?_, ?_⟩
@@ -1041,7 +950,7 @@ theorem poly_dir_region (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
         linarith
       · have hin0 : in_.val ≠ 0 := fun h => heq (Fin.ext (h.trans hk0.symm))
         have hlt : k < in_ := Fin.lt_def.mpr (by omega)
-        linarith [poly_dir_mono_pos W hK hW_lt hv hlt hk_pos]
+        linarith [poly_dir_mono_pos W hW_lt hv hlt hk_pos]
     refine ⟨k, hk_gt0, ?_, hk_pos⟩
     let km1 : Fin K := ⟨k.val - 1, by omega⟩
     by_contra hge
@@ -1086,7 +995,7 @@ theorem poly_hull_iff_normOut (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
     by_cases hu : u = (0, 0)
     · rw [hu]; simp only [dot2_def, zero_mul, add_zero]
       exact Finset.sum_nonneg fun _ _ => le_max_left _ _
-    · rcases poly_dir_region W hK hW_lt hu with ⟨m, c, hc, rfl⟩ | ⟨m, h1, h2⟩
+    · rcases poly_dir_region W hW_lt hu with ⟨m, c, hc, rfl⟩ | ⟨m, h1, h2⟩
       · have hle := hall m
         have hv := W.dot2_le_supportFn (polyVert_mem_hull W m) (c • polyNormOut W m)
         simp only [dot2_def, Prod.fst_sub, Prod.snd_sub, Prod.smul_fst, Prod.smul_snd,
@@ -1097,7 +1006,7 @@ theorem poly_hull_iff_normOut (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
         have hdec := poly_cone_decomp (polyEdge W (polyPrev W.gens.length hKpos m)) (polyEdge W m) u
         have hle_p : dot2 (polyNormOut W (polyPrev W.gens.length hKpos m))
             (p - polyVert W m) ≤ 0 := by
-          rw [polyNormOut_prev_sub_vert_eq W hK m p]
+          rw [polyNormOut_prev_sub_vert_eq W m p]
           exact hall (polyPrev W.gens.length hKpos m)
         have hdot_le_v : dot2 u (p - polyVert W m) ≤ 0 := by
           have hmul : det2 (polyEdge W (polyPrev W.gens.length hKpos m)) (polyEdge W m) *

@@ -459,8 +459,7 @@ theorem euclidDist_le_of_isMin {S : Set (ℝ × ℝ)} (hS : Convex ℝ S) {t₁ 
   · have hpos : 0 < euclidDist p₁ p₂ := lt_of_le_of_ne (euclidDist_nonneg p₁ p₂) (Ne.symm h0)
     nlinarith
 
-/-- Existence of a Euclidean closest point in `L.hull`. -/
-theorem exists_dist_min_lorenzPolygon (L : LorenzPolygon) (t : ℝ × ℝ) :
+private theorem exists_dist_min_lorenzPolygon (L : LorenzPolygon) (t : ℝ × ℝ) :
     ∃ p ∈ L.hull, ∀ r ∈ L.hull, euclidDistSq t p ≤ euclidDistSq t r := by
   have hcont : ContinuousOn (fun r => euclidDistSq t r) L.hull := by
     unfold euclidDistSq; fun_prop
