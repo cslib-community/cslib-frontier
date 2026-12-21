@@ -47,12 +47,15 @@ register_result "code-class-dependence-systems" where
     Cslib.Language.isMIndependent_prefix_suffix_iff,
     Cslib.Language.setOf_isPInfix_notMem_lowerBounds
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent primary-source check by claude-source-20423 at commit \
-    ff6915e891 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
-    pp. 546–566; scan SHA-256 10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20423#issuecomment-7916722218; \
-    agent review, not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Two independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-source-20423 at commit 1583db023d (printed pp. 546–547, 550–558 and \
+    564–566), \
+    https://github.com/cslib-community/cslib-frontier/pull/20423#pullrequestreview-6442967967. \
+    (2) Same-fleet check by claude-source-20423 at commit ff6915e891 (printed pp. 546–566), \
+    https://github.com/cslib-community/cslib-frontier/pull/20423#issuecomment-7916722218. \
+    Agent review, not human review."
   scope := "Languages are sets of words in List α, and a dependence system is its family of \
     dependent sets, so the class 𝓛_D is its complement. Each §6 class is taken as defined \
     in this library (IsSuffixFree, IsInfixFree, IsOutfixFree, IsHypercode, IsPInfix, …), \
