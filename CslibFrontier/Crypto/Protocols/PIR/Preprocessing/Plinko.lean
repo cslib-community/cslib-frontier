@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -525,7 +526,7 @@ theorem foldr_streamEntry_univ {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
       (fun x st => streamEntry iF x (db x) st)
       (initPlinkoState keys regBlocks backupBlocks) =
       streamPreprocess iF db keys regBlocks backupBlocks := by
-  rw [foldr_stream_univ (fun x st => streamEntry iF x (db x) st)
+  rw [Cslib.ForMathlib.Finset.foldr_stream_univ (fun x st => streamEntry iF x (db x) st)
     (fun s => streamUpTo iF db s keys regBlocks backupBlocks)
     (by ext <;> simp [streamUpTo, initPlinkoState, ← Bool.zero_eq_false])
     (fun {x _} hx => streamEntry_streamUpTo db hx keys regBlocks backupBlocks (hcorr x.1))]

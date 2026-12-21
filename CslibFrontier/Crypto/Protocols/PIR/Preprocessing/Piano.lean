@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -111,8 +112,10 @@ chunk.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.HintTable.onlineStep_sets_eq_pianoStepSets`:
   identifies `HintTable.onlineStep`'s server query and refreshed primary table with `pianoStepSets`.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.refresh_pianoIdealScheme_tables_eq`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.eval_pianoIdealScheme_query_refresh_proj`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.eval_realAdaptiveWithPrimarySets_pianoIdealScheme`
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.eval_pianoIdealScheme_query_refresh_proj`:
+  preservation of `replOffsets` and `backupSets` under `pianoIdealScheme.refresh` and projected
+  single-step query-and-refresh evaluation onto `(primarySets, used)`.
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.eval_realAdaptiveWithPrimarySets_pianoIdealScheme`
   : ideal-random-set adaptive primary-table uniformity conditional on seen server messages (step
   after Lemma C.2, pp. 24–26; PRF-generated tables remain open, #6041).
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.isPerfectlyPrivateWith_pianoIdealScheme`,
@@ -589,7 +592,7 @@ theorem foldr_streamChunk_univ [Fintype Chunk] [DecidableEq Chunk] (db : Chunk �
       (fun j t => streamChunk j (fun δ => db (j, δ)) t)
       (initHintTable primarySets replOffsets backupSets) =
       streamPreprocess db primarySets replOffsets backupSets :=
-  foldr_stream_univ (fun j t => streamChunk j (fun δ => db (j, δ)) t)
+  Cslib.ForMathlib.Finset.foldr_stream_univ (fun j t => streamChunk j (fun δ => db (j, δ)) t)
     (fun s => streamUpTo db s primarySets replOffsets backupSets)
     (by
       ext <;> simp only [streamUpTo, initHintTable, Finset.sum_empty, Finset.notMem_empty,

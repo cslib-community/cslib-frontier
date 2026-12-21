@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.Chernoff
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.FieldSimp
@@ -338,9 +339,8 @@ private theorem toOuterMeasure_eq_of_map_decide {α β : Type*} (p : PMF α) (q 
     {P : α → Prop} {Q : β → Prop} [DecidablePred P] [DecidablePred Q]
     (h : p.map (fun a => decide (P a)) = q.map (fun b => decide (Q b))) :
     p.toOuterMeasure {a | P a} = q.toOuterMeasure {b | Q b} := by
-  have hP : (fun a => decide (P a)) ⁻¹' {true} = {a | P a} := by ext a; simp
-  have hQ : (fun b => decide (Q b)) ⁻¹' {true} = {b | Q b} := by ext b; simp
-  rw [← hP, ← hQ, ← PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_map_apply, h]
+  have htrue := congrArg (· true) h
+  rwa [Probability.PMF.map_decide_apply_true, Probability.PMF.map_decide_apply_true] at htrue
 
 private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]

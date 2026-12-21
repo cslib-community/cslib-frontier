@@ -72,9 +72,6 @@ distinguishing advantage of an adaptive server with state `St` and a Boolean fin
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.foldr_stream_eq_of_insert`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.foldr_stream_univ`: single-pass streaming-database
-  fold correctness over duplicate-free lists and full finite index domains.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.eval_runQueries`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.runQueriesFrom_eq_of_step_eq`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.eval_runQueriesFrom_eq_pure`: execution
@@ -186,35 +183,6 @@ private noncomputable def runProjectedSteps {S St : Type} (stepS : S → St → 
     ℕ → S → St → PMF St
   | 0, _, st => PMF.pure st
   | k + 1, s, st => (stepS s st).bind (fun p => runProjectedSteps stepS k p.1 p.2)
-
-/-! ### Single-pass streaming-database fold -/
-
-/-- **Single-pass streaming fold**: folding a per-element streaming update `step : α → σ → σ` over
-any duplicate-free list `as : List α` starting from `init` reaches `upTo as.toFinset`, provided
-`upTo ∅ = init` and `step a (upTo s) = upTo (insert a s)` whenever `a ∉ s`. -/
-theorem foldr_stream_eq_of_insert {α σ : Type*} [DecidableEq α]
-    (step : α → σ → σ) (upTo : Finset α → σ) {init : σ}
-    (hempty : upTo ∅ = init)
-    (hstep : ∀ {a : α} {s : Finset α}, a ∉ s → step a (upTo s) = upTo (insert a s))
-    {as : List α} (hnd : as.Nodup) :
-    as.foldr step init = upTo as.toFinset := by
-  induction as with
-  | nil =>
-    simp only [List.foldr_nil, List.toFinset_nil, hempty]
-  | cons a as ih =>
-    obtain ⟨ha, hnd⟩ := List.nodup_cons.mp hnd
-    simp only [List.foldr_cons, ih hnd, List.toFinset_cons,
-      hstep (List.mem_toFinset.not.mpr ha)]
-
-/-- **Full-database single-pass streaming fold**: folding `step : α → σ → σ` once over
-`(Finset.univ : Finset α).toList` starting from `init` produces `upTo Finset.univ`. -/
-theorem foldr_stream_univ {α σ : Type*} [Fintype α] [DecidableEq α]
-    (step : α → σ → σ) (upTo : Finset α → σ) {init : σ}
-    (hempty : upTo ∅ = init)
-    (hstep : ∀ {a : α} {s : Finset α}, a ∉ s → step a (upTo s) = upTo (insert a s)) :
-    (Finset.univ : Finset α).toList.foldr step init = upTo Finset.univ := by
-  rw [foldr_stream_eq_of_insert step upTo hempty hstep (Finset.nodup_toList _),
-    Finset.toList_toFinset]
 
 namespace Scheme
 
