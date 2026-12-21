@@ -488,14 +488,14 @@ public theorem isValidPlookupAlgCommits_spec (P : PairingGroupFamily) (desc : P.
   · exact ⟨hpair hF, hpair hH1, hpair hH2, hpair hZ, hpair hQ⟩
 
 /-- Two algebraic queries share the same algebraic polynomials `(f, h₁, h₂)` over `ZMod q`. -/
-@[expose] public def sameFGH (q : ℕ) (a b : PlookupFSAlgQuery) : Prop :=
+@[expose] public def sameFH1H2 (q : ℕ) (a b : PlookupFSAlgQuery) : Prop :=
   algPolyF (q := q) a = algPolyF (q := q) b ∧
     algPolyH1 (q := q) a = algPolyH1 (q := q) b ∧
     algPolyH2 (q := q) a = algPolyH2 (q := q) b
 
 /-- Two algebraic queries share `(f, h₁, h₂, Z)` over `ZMod q`. -/
-@[expose] public def sameFGHZ (q : ℕ) (a b : PlookupFSAlgQuery) : Prop :=
-  sameFGH q a b ∧ algPolyZ (q := q) a = algPolyZ (q := q) b
+@[expose] public def sameFH1H2Z (q : ℕ) (a b : PlookupFSAlgQuery) : Prop :=
+  sameFH1H2 q a b ∧ algPolyZ (q := q) a = algPolyZ (q := q) b
 
 /-- The algebraic `f` polynomial of `aq` takes at least one non-table value on the `d + 1` domain.
 -/
@@ -513,33 +513,28 @@ public theorem isValidPlookupAlgCommits_spec (P : PairingGroupFamily) (desc : P.
     (tP : (ZMod q)[X]) (aq : PlookupFSAlgQuery) : Tensor4 (ZMod q)[X] :=
   aggSubTensor d ω (algPolyF aq) tP (algPolyH1 aq) (algPolyH2 aq) (algPolyZ aq) (algPolyQ aq)
 
-/-- Look up a previously sampled Fiat–Shamir challenge in `cache` as an element of `ZMod q`. -/
-@[expose] public def lookupChallenge {q : ℕ} (cache : FSCacheWord) (key : PlookupFSQuery) :
-    Option (ZMod q) :=
-  (cache.lookup key).map fun (_, r) => (r : ZMod q)
-
 /-- Contract a polynomial tensor `T` using any cached `γ` and `β` challenges for `(p, f, h1, h2)`.
 -/
 @[expose] public noncomputable def sliceBGPoly {q : ℕ} (cache : FSCacheWord) (p f h1 h2 : List Bool)
     (T : Tensor4 (ZMod q)[X]) : Tensor4 (ZMod q)[X] :=
-  let T1 := match lookupChallenge (q := q) cache (.gamma p f h1 h2) with
+  let T1 := match (repCache q cache).lookup (.gamma p f h1 h2) with
     | some γ => sliceG (C γ) T | none => T
-  match lookupChallenge (q := q) cache (.beta p f h1 h2) with
+  match (repCache q cache).lookup (.beta p f h1 h2) with
   | some β => sliceB (C β) T1 | none => T1
 
 /-- Contract a scalar tensor `T` using any cached `γ` and `β` challenges for `(p, f, h1, h2)`. -/
 @[expose] public noncomputable def sliceBGScalar {q : ℕ} (cache : FSCacheWord)
     (p f h1 h2 : List Bool) (T : Tensor4 (ZMod q)) : Tensor4 (ZMod q) :=
-  let T1 := match lookupChallenge (q := q) cache (.gamma p f h1 h2) with
+  let T1 := match (repCache q cache).lookup (.gamma p f h1 h2) with
     | some γ => sliceG γ T | none => T
-  match lookupChallenge (q := q) cache (.beta p f h1 h2) with
+  match (repCache q cache).lookup (.beta p f h1 h2) with
   | some β => sliceB β T1 | none => T1
 
 /-- Contract a polynomial tensor `T` using any cached `γ`, `β`, and `v` challenges. -/
 @[expose] public noncomputable def sliceVBGPoly {q : ℕ} (cache : FSCacheWord)
     (p f h1 h2 z : List Bool) (T : Tensor4 (ZMod q)[X]) : Tensor4 (ZMod q)[X] :=
   let T2 := sliceBGPoly cache p f h1 h2 T
-  match lookupChallenge (q := q) cache (.v p f h1 h2 z) with
+  match (repCache q cache).lookup (.v p f h1 h2 z) with
   | some v => sliceV (C v) T2 | none => T2
 
 /-- Bivariate difference polynomial `diffBG` induced by the algebraic polynomials in `aq`. -/
@@ -557,17 +552,17 @@ slice from a later `.v`/`.zeta` entry `e`. -/
     (e : PlookupFSQuery × (PlookupFSAlgQuery × ℕ)) : Prop :=
   match e with
   | (.v p' f' h1' h2' _, (aqV, rV)) =>
-      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFGH q aq aqV ∧
+      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFH1H2 q aq aqV ∧
         let T0 := sliceV (C (rV : ZMod q)) (fsAggModOf d ω tP aqV)
-        let T1 := match lookupChallenge (q := q) cache (.gamma p f h1 h2) with
+        let T1 := match (repCache q cache).lookup (.gamma p f h1 h2) with
           | some γ => sliceG (C γ) T0 | none => T0
         T1 ≠ 0 ∧ sliceB (C β) T1 = 0
   | (.zeta p' f' h1' h2' z' _, (aqZ, rZ)) =>
-      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFGH q aq aqZ ∧
+      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFH1H2 q aq aqZ ∧
         let T0 := evalTensor (rZ : ZMod q) (fsAggSubOf d ω tP aqZ)
-        let T1 := match lookupChallenge (q := q) cache (.gamma p f h1 h2) with
+        let T1 := match (repCache q cache).lookup (.gamma p f h1 h2) with
           | some γ => sliceG γ T0 | none => T0
-        let T2 := match lookupChallenge (q := q) cache (.v p f h1 h2 z') with
+        let T2 := match (repCache q cache).lookup (.v p f h1 h2 z') with
           | some v => sliceV v T1 | none => T1
         T2 ≠ 0 ∧ sliceB β T2 = 0
   | _ => False
@@ -580,17 +575,17 @@ slice from a later `.v`/`.zeta` entry `e`. -/
     (e : PlookupFSQuery × (PlookupFSAlgQuery × ℕ)) : Prop :=
   match e with
   | (.v p' f' h1' h2' _, (aqV, rV)) =>
-      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFGH q aq aqV ∧
+      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFH1H2 q aq aqV ∧
         let T0 := sliceV (C (rV : ZMod q)) (fsAggModOf d ω tP aqV)
-        let T1 := match lookupChallenge (q := q) cache (.beta p f h1 h2) with
+        let T1 := match (repCache q cache).lookup (.beta p f h1 h2) with
           | some β => sliceB (C β) T0 | none => T0
         T1 ≠ 0 ∧ sliceG (C γ) T1 = 0
   | (.zeta p' f' h1' h2' z' _, (aqZ, rZ)) =>
-      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFGH q aq aqZ ∧
+      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ sameFH1H2 q aq aqZ ∧
         let T0 := evalTensor (rZ : ZMod q) (fsAggSubOf d ω tP aqZ)
-        let T1 := match lookupChallenge (q := q) cache (.beta p f h1 h2) with
+        let T1 := match (repCache q cache).lookup (.beta p f h1 h2) with
           | some β => sliceB β T0 | none => T0
-        let T2 := match lookupChallenge (q := q) cache (.v p f h1 h2 z') with
+        let T2 := match (repCache q cache).lookup (.v p f h1 h2 z') with
           | some v => sliceV v T1 | none => T1
         T2 ≠ 0 ∧ sliceG γ T2 = 0
   | _ => False
@@ -603,7 +598,7 @@ slice from a later `.v`/`.zeta` entry `e`. -/
     (e : PlookupFSQuery × (PlookupFSAlgQuery × ℕ)) : Prop :=
   match e with
   | (.zeta p' f' h1' h2' z' _, (aqZ, rZ)) =>
-      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ z' = z ∧ sameFGHZ q aq aqZ ∧
+      p' = p ∧ f' = f ∧ h1' = h1 ∧ h2' = h2 ∧ z' = z ∧ sameFH1H2Z q aq aqZ ∧
         let T1 := sliceBGScalar cache p f h1 h2
           (evalTensor (rZ : ZMod q) (fsAggSubOf d ω tP aqZ))
         T1 ≠ 0 ∧ sliceV v T1 = 0
@@ -824,21 +819,21 @@ private theorem toOuterMeasure_badInsertion_zeta_le {q tSrs d : ℕ} [Fact (Nat.
   have hDegBG : ∀ i a b,
       (sliceBGPoly cache p f h1 h2 (fsAggSubOf d ω tP aq) i a b).natDegree ≤ 3 * tSrs + 1 := by
     have hG : ∀ i a b,
-        ((match lookupChallenge (q := q) cache (.gamma p f h1 h2) with
+        ((match (repCache q cache).lookup (PlookupFSQuery.gamma p f h1 h2) with
           | some γ => sliceG (C γ) (fsAggSubOf d ω tP aq)
           | none => fsAggSubOf d ω tP aq) i a b).natDegree ≤ 3 * tSrs + 1 := by
-      cases lookupChallenge (q := q) cache (.gamma p f h1 h2) with
+      cases (repCache q cache).lookup (PlookupFSQuery.gamma p f h1 h2) with
       | none => exact hsubDeg
       | some γ => exact hDegG γ
     obtain ⟨_, hB, _⟩ := natDegree_slice_le hG
     dsimp only [sliceBGPoly]
-    cases lookupChallenge (q := q) cache (.beta p f h1 h2) with
+    cases (repCache q cache).lookup (PlookupFSQuery.beta p f h1 h2) with
     | none => exact hG
     | some β => exact hB β
   have hPdeg : ∀ i a b, (P i a b).natDegree ≤ 3 * tSrs + 1 := by
     dsimp only [P, sliceVBGPoly]
     obtain ⟨hV, _, _⟩ := natDegree_slice_le hDegBG
-    cases lookupChallenge (q := q) cache (.v p f h1 h2 z) with
+    cases (repCache q cache).lookup (PlookupFSQuery.v p f h1 h2 z) with
     | none => exact hDegBG
     | some v => exact hV v
   have hPne : P ≠ 0 := fun h0 => hmod (by rw [h0, modTensor_zero])

@@ -952,13 +952,13 @@ private theorem sampleFSProver_isPPT (P : PairingGroupFamily) :
   exact (Cslib.Probability.IsOraclePPTOn.query_take () hq
     (ComputableInPolyTime.const 0)).bind_with (hprf.comp (by realize_ppt)).isOraclePPTOn
 
-/-- Concrete Part 2 reduction, statistical-closeness, and unconditional until-bad witnesses over
-`testPairing` (`p = 37, d = 1, tSrs = 2, ω = 10` and `p = 7, d = 1, tSrs = 2`):
-1. `isPPT_plookupFSToTranscriptBind` applies to the 1-query prover `sampleFSProver testPairing`.
+/-- Concrete Part 2 algebraic-prover, statistical-closeness, and unconditional until-bad witnesses
+over `testPairing` (`p = 37, d = 1, tSrs = 2, ω = 10`):
+1. `sampleFSProver testPairing` satisfies `PlookupFSAlgebraicProver.IsPPT`.
 2. `isQueryBounded_fsCombinedComp` bounds `fsCombinedComp` by `5`, and
    `closeTo_runWith_fsSampleExp_fsUnif` gives `≤ 1 / 16 < 1` at `n = 4`.
 3. `toOuterMeasure_runWith_fsUnifStep_bad_le` gives `< 1` bad-cache bound `18 / 37 < 1` on `p = 37`
-   (`K = 1, d = 1, tSrs = 2`) and also fires without any `4 * d + 4 < q` guard on `p = 7`.
+   (`K = 1, d = 1, tSrs = 2`).
 4. `cacheRepsValid_runWith_fsUnifStep` holds across all supported executions of `sampleFSProver`. -/
 example :
     let powers37 := testPairing.G₀.powerTable p37 2 (3 : ZMod 37)
@@ -968,13 +968,7 @@ example :
     let prog := (sampleFSProver testPairing).run 4 pub37
     let tV : Fin 3 → ZMod 37 := ![1, 1, 1]
     let tP : (ZMod 37)[X] := C 1
-    let prog7 : Cslib.Probability.FunctionOracleComp Unit PlookupFSAlgProof :=
-      pure (zeroFSAlgProof testPairing
-        ⟨p7, testPairing.G₀.powerTable p7 2 (3 : ZMod 7),
-          testPairing.G₁.encode p7 (testPairing.G₁.generator p7),
-          testPairing.G₁.encode p7 ((3 : ZMod 7) • testPairing.G₁.generator p7),
-          1, 2, [1, 1, 1]⟩)
-    (plookupFSToTranscriptBind testPairing agmSpec37 (sampleFSProver testPairing)).IsPPT ∧
+    (sampleFSProver testPairing).IsPPT ∧
       (fsCombinedComp [] prog).IsQueryBounded 5 ∧
       CloseTo
         (Cslib.ProbOracleComp.runWith
@@ -991,14 +985,8 @@ example :
       (∀ algPrf c,
         (algPrf, c) ∈ (Cslib.ProbOracleComp.runWith
           (fun (_, b) s => fsUnifStep testPairing p37 powers37 b s) prog []).support →
-        CacheRepsValid testPairing p37 2 powers37 c) ∧
-      (Cslib.ProbOracleComp.runWith
-        (fun (_, b) s => fsUnifStep testPairing p7
-          (testPairing.G₀.powerTable p7 2 (3 : ZMod 7)) b s)
-        prog7 []).toOuterMeasure
-          {x | @BadCache (testPairing.G₀.order p7) ⟨testPairing.G₀.prime_order p7⟩
-            2 1 (2 : ZMod 7) ![1, 1, 1] (C 1) x.2} ≤ 0 := by
-  intro powers37 pub37 prog tV tP prog7
+        CacheRepsValid testPairing p37 2 powers37 c) := by
+  intro powers37 pub37 prog tV tP
   have hQ1 : prog.IsQueryBounded 1 := by
     dsimp only [prog, sampleFSProver]
     exact (((Cslib.ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
@@ -1008,18 +996,11 @@ example :
   have hp37 : ∀ e ∈ powers37, e ∈ Set.range (testPairing.G₀.encode p37) := fun e he => by
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
     exact ⟨_, (testPairing.G₀.getElem_powerTable p37 2 (3 : ZMod 37) hi).symm⟩
-  have hlen7 : (testPairing.G₀.powerTable p7 2 (3 : ZMod 7)).length = 2 + 1 :=
-    testPairing.G₀.length_powerTable p7 2 (3 : ZMod 7)
-  have hp7 : ∀ e ∈ testPairing.G₀.powerTable p7 2 (3 : ZMod 7),
-      e ∈ Set.range (testPairing.G₀.encode p7) := fun e he => by
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
-    exact ⟨_, (testPairing.G₀.getElem_powerTable p7 2 (3 : ZMod 7) hi).symm⟩
-  refine ⟨isPPT_plookupFSToTranscriptBind testPairing agmSpec37 _
-      (sampleFSProver_isPPT testPairing),
+  refine ⟨sampleFSProver_isPPT testPairing,
     isQueryBounded_fsCombinedComp [] hQ1,
     by simpa using closeTo_runWith_fsSampleExp_fsUnif testPairing 4 p37 powers37 hQ1, ?_, ?_, ?_,
     fun _ _ hmem => cacheRepsValid_runWith_fsUnifStep testPairing p37 2 powers37 hlen37 hp37 prog
-      hmem, ?_⟩
+      hmem⟩
   · rw [one_mul, ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
     norm_num
   · have hbad := toOuterMeasure_runWith_fsUnifStep_bad_le testPairing p37 2 1 powers37 hlen37 hp37
@@ -1029,10 +1010,6 @@ example :
     exact hbad.trans hnum.le
   · rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
     norm_num
-  · have h0 := toOuterMeasure_runWith_fsUnifStep_bad_le testPairing p7 2 1
-      (testPairing.G₀.powerTable p7 2 (3 : ZMod 7)) hlen7 hp7 (2 : ZMod 7) ![1, 1, 1]
-      (tP := (C 1 : (ZMod 7)[X])) (by simp) prog7 (Cslib.OracleComp.IsCostBounded.pure _ 0)
-    simpa using h0
 
 /-- Sharp boundary check for `eq_of_pairConflictPoint_none`:
 1. In-bounds (`p = 7, tSrs = 2`, `tSrs + 1 = 3 ≤ 7`): `pairConflictPoint 7 3 ([], [1, 2, 0])

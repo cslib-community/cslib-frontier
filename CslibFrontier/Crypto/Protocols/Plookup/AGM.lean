@@ -381,14 +381,6 @@ noncomputable def boundedKZGOpenSlot (P : PairingGroupFamily) (desc : P.G₀.Des
   let res := polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
   ⟨res.2, P.G₀.evalPowers (P.G₀.elemLenBound desc) desc res.1 powers⟩
 
-/-- The evaluation field of `boundedKZGOpenSlot` is the synthetic-division remainder. -/
-theorem boundedKZGOpenSlot_val (P : PairingGroupFamily) (desc : P.G₀.Desc)
-    (powers : List (List Bool)) (coeffs : List ℕ) (z : ℕ) :
-    (boundedKZGOpenSlot P desc powers coeffs z).val =
-      (polyDivLinear (P.G₀.order desc) (PrimeOrderGroupFamily.negModNat (P.G₀.order desc) z)
-        coeffs).2 := by
-  rfl
-
 /-- Word-level KZG commitment to the interpolated lookup table polynomial over `powers`. -/
 noncomputable def plookupTableCommitWord (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (n : ℕ) (desc : P.G₀.Desc) (powers : List (List Bool)) : List Bool :=
