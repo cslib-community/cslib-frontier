@@ -45,8 +45,7 @@ open SixPartyLayout
 private def joinWords (h : ℕ) {n : ℕ} (w : Fin n → ℕ) {total : ℕ} (eq : h + ∑ i, w i = total) :
     BitString h × ((i : Fin n) → BitString (w i)) ≃ BitString total :=
   ((Equiv.refl _).prodCongr (sliceFields w).symm).trans
-    ((Equiv.sumArrowEquivProdArrow _ _ _).symm.trans
-      (Equiv.arrowCongr (finSumFinEquiv.trans (finCongr eq)) (Equiv.refl Bool)))
+    ((Fin.appendEquiv h _).trans (Equiv.arrowCongr (finCongr eq) (Equiv.refl Bool)))
 
 variable {h n total : ℕ} {w : Fin n → ℕ} (eq : h + ∑ i, w i = total) (x : BitString h)
   (y : (i : Fin n) → BitString (w i))
@@ -54,33 +53,25 @@ variable {h n total : ℕ} {w : Fin n → ℕ} (eq : h + ∑ i, w i = total) (x 
 /-- The first word is the prefix of a joined word. -/
 private theorem getD_joinWords_left (j : ℕ) (hj : j < h) :
     (List.ofFn (joinWords h w eq (x, y))).getD j false = (List.ofFn x).getD j false := by
-  have hk : j < total := by omega
-  rw [List.getD_ofFn_of_lt _ hk, List.getD_ofFn_of_lt _ hj]
-  have hidx : (finSumFinEquiv.trans (finCongr eq)).symm ⟨j, hk⟩ = Sum.inl ⟨j, hj⟩ := by
-    rw [Equiv.symm_apply_eq]; ext; simp
-  change (Equiv.sumArrowEquivProdArrow _ _ _).symm (x, (sliceFields w).symm y)
-    ((finSumFinEquiv.trans (finCongr eq)).symm ⟨j, hk⟩) = x ⟨j, hj⟩
-  rw [hidx]; rfl
+  subst total
+  rw [List.getD_ofFn_of_lt _ (show j < h + ∑ i, w i by omega), List.getD_ofFn_of_lt _ hj]
+  exact Fin.append_left x ((sliceFields w).symm y) ⟨j, hj⟩
 
 /-- Word `i` of the family starts after the first word and the earlier words of the family. -/
 private theorem getD_joinWords_right (i : Fin n) (off : ℕ)
     (hoff : off = h + ∑ l : Fin i, w (Fin.castLE i.isLt.le l)) (j : ℕ) (hj : j < w i) :
     (List.ofFn (joinWords h w eq (x, y))).getD (off + j) false =
       (List.ofFn (y i)).getD j false := by
-  have hp : (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩ : ℕ) =
-      ∑ l : Fin i, w (Fin.castLE i.isLt.le l) + j := finSigmaFinEquiv_apply _
-  have hk : off + j < total := by have := (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩).isLt; omega
-  rw [List.getD_ofFn_of_lt _ hk, List.getD_ofFn_of_lt _ hj]
-  have hidx : (finSumFinEquiv.trans (finCongr eq)).symm ⟨off + j, hk⟩ =
-      Sum.inr (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩) := by
-    rw [Equiv.symm_apply_eq]; ext
-    simp only [Equiv.trans_apply, finSumFinEquiv_apply_right, finCongr_apply, Fin.val_cast,
-      Fin.val_natAdd, hp, hoff]; omega
-  change (Equiv.sumArrowEquivProdArrow _ _ _).symm (x, (sliceFields w).symm y)
-    ((finSumFinEquiv.trans (finCongr eq)).symm ⟨off + j, hk⟩) = y i ⟨j, hj⟩
-  rw [hidx]
-  simp only [Equiv.sumArrowEquivProdArrow_symm_apply_inr, sliceFields, Equiv.coe_fn_symm_mk]
-  rw [Equiv.symm_apply_apply]
+  subst total
+  subst off
+  let bits := (sliceFields w).symm y
+  let p : Fin (∑ l, w l) := ⟨Packing.offset w id i + j,
+    (Nat.add_lt_add_left hj _).trans_le (Packing.offset_add_le_sum w id i)⟩
+  rw [← Packing.offset_id_eq_sum, Nat.add_assoc,
+    List.getD_ofFn_of_lt _ (Nat.add_lt_add_left p.isLt _), List.getD_ofFn_of_lt _ hj]
+  refine (Fin.append_right x bits p).trans ?_
+  exact (sliceFields_apply w bits i ⟨j, hj⟩).symm.trans
+    (congrFun (congrFun ((sliceFields w).apply_symm_apply y) i) _)
 
 end Words
 
