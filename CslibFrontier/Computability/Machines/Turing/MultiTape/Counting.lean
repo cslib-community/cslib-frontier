@@ -388,7 +388,9 @@ def branchCount (machine : MultiTapeCTM k Symbol State) (verdict : List Symbol �
   ((machine.branches fuel cfg).filter fun choices =>
     (machine.runBranch cfg choices).any (fun final => verdict final.output)).card
 
-private theorem branchCount_eq_indexed (M : MultiTapeCTM k Symbol State)
+/-- `MultiTapeCTM.branchCount` agrees with `branchCount` on the induced indexed partial-step
+system. -/
+theorem branchCount_eq_indexed (M : MultiTapeCTM k Symbol State)
     (verdict : List Symbol → Bool) (fuel : ℕ) (cfg : Cfg k Symbol State input) :
     M.branchCount verdict fuel cfg =
       (M.indexedStep input).branchCount (fun c => verdict c.output) fuel cfg := by
