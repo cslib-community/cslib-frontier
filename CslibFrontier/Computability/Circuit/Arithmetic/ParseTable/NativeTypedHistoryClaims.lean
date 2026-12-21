@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedGlobalMonomial
 public import Mathlib.SetTheory.Cardinal.Finite
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Grouping prepared contractions by exponent claims
@@ -19,6 +18,14 @@ A hidden choice contributes only if the old factors and every selected map accep
 `claimTest_eq_some_iff` characterizes the resulting fixed-width exponent vector.
 `tensor_eq_claim_fibers` groups the tensor sum by that vector, retaining the number of
 successful choices as the coefficient of its monomial.
+
+This is the local contraction identity for accepted typed histories. The counting argument
+in Section 14.3 counts accepting private paths. Identifying their number with the cardinality
+of each history fiber is a separate step.
+
+## References
+
+* [OpenAI, Section 14.3][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
