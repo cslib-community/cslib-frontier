@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Algebra.BigOperators.Expect
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Universal hashing and the leftover hash lemma
@@ -43,6 +42,10 @@ information-theoretic results; efficient sampling and evaluation require separat
   `Cslib.Probability.IsTwoUniversal.expect_boole_le`: two-universality under a uniform seed as a
   uniform expectation bound.
 * `Cslib.Probability.IsUniversalHash.collision_with_set_le`: isolation by a union bound.
+* `Cslib.Probability.sum_mul_collisionProbability_map`: swaps seed expectation and pairwise
+  collision sums for any seeded hash.
+* `Cslib.Probability.four_mul_dist_seededHash_uniform_sq_le`: average-collision `L₂`-to-`L₁`
+  bound for any seeded hash.
 * `Cslib.Probability.IsUniversalHash.leftover_hash_sq`,
   `Cslib.Probability.IsUniversalHash.leftover_hash`: the strong leftover hash lemma for
   `ε`-universal families.
@@ -208,6 +211,20 @@ theorem IsTwoUniversal.collision_with_set_le {seed : PMF Seed}
   simpa only [div_eq_mul_inv, ← toReal_inv_card] using
     IsUniversalHash.collision_with_set_le hhash (inv_card_ne_top (nonempty_output seed hash x)) _ x
 
+omit [Finite Input] [Fintype Output] in
+/-- Swapping the seed average and the pairwise collision sum rewrites the average collision
+probability of a seeded hash as the source-weighted average of pairwise seed collision
+probabilities. -/
+theorem sum_mul_collisionProbability_map [Fintype Input] [DecidableEq Output] (seed : PMF Seed)
+    (source : PMF Input) (hash : Seed → Input → Output) :
+    ∑ s, (seed s).toReal * collisionProbability (source.map (hash s)) =
+      ∑ x, ∑ y, (source x).toReal * (source y).toReal *
+        (∑ s, if hash s x = hash s y then (seed s).toReal else 0) := by
+  simp only [collisionProbability_map, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun x _ => Finset.sum_comm.trans ?_
+  simp [mul_ite, ite_mul, mul_comm]
+
 omit [Fintype Output] in
 /-- An `ε`-universal family bounds the average collision probability of the hashed source by
 the collision probability of the source plus `ε`. -/
@@ -217,12 +234,7 @@ theorem IsUniversalHash.collisionProbability_le {seed : PMF Seed} {hash : Seed �
       collisionProbability source + ε.toReal := by
   classical
   let := Fintype.ofFinite Input
-  rw [show (∑ s, (seed s).toReal * collisionProbability (source.map (hash s))) =
-      ∑ x, ∑ y, (source x).toReal * (source y).toReal *
-        ∑ s, if hash s x = hash s y then (seed s).toReal else 0 by
-    simp only [collisionProbability_map, Finset.mul_sum]
-    exact Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ =>
-      Finset.sum_comm.trans <| by simp [mul_ite, ite_mul, mul_comm]]
+  rw [sum_mul_collisionProbability_map seed source hash]
   refine (Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
     (if hxy : x = y then by simp [hxy, sum_toReal, ENNReal.toReal_nonneg]
       else by simpa [hxy] using hhash.sum_ite_toReal_le hε hxy :
@@ -240,6 +252,24 @@ theorem IsTwoUniversal.collisionProbability_le {seed : PMF Seed}
   simpa only [toReal_inv_card] using IsUniversalHash.collisionProbability_le hhash
     (inv_card_ne_top (nonempty_output seed hash source.support_nonempty.some)) source
 
+omit [Finite Input] in
+/-- **Average-collision `L₂`-to-`L₁` bound for any seeded hash**: the squared distance between
+`(seed, hash seed source)` and `(seed, uniform)` is controlled by the seed-averaged collision
+probability of `source.map (hash s)`. -/
+theorem four_mul_dist_seededHash_uniform_sq_le [Nonempty Output] (seed : PMF Seed)
+    (source : PMF Input) (hash : Seed → Input → Output) :
+    4 * dist (seededHash seed source hash)
+        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2 ≤
+      Fintype.card Output *
+        (∑ s, (seed s).toReal * collisionProbability (source.map (hash s))) - 1 := by
+  rw [show seededHash seed source hash = seed.bind (fun s => (source.map (hash s)).map (s, ·)) by
+    simp only [seededHash, PMF.map_comp, Function.comp_def]]
+  refine (mul_le_mul_of_nonneg_left (dist_bind_pair_sq_le _ _ _) (by norm_num)).trans ?_
+  simp only [Finset.mul_sum, mul_left_comm (4 : ℝ)]
+  refine (Finset.sum_le_sum fun _ _ =>
+    mul_le_mul_of_nonneg_left (dist_uniform_sq_le _) ENNReal.toReal_nonneg).trans_eq ?_
+  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, sum_toReal, mul_left_comm]
+
 /-- **Leftover hash lemma** for `ε`-universal families, in squared form: the seed stays public,
 and independent uniform bits replace the digest, at squared distance at most
 `(|Output| (CP + ε) - 1) / 4`, where `CP` is the collision probability of the source. -/
@@ -248,18 +278,10 @@ theorem IsUniversalHash.leftover_hash_sq [Nonempty Output] {seed : PMF Seed}
     (source : PMF Input) :
     4 * dist (seededHash seed source hash)
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2 ≤
-      Fintype.card Output * (collisionProbability source + ε.toReal) - 1 := by
-  rw [show seededHash seed source hash = seed.bind (fun s => (source.map (hash s)).map (s, ·)) by
-    simp only [seededHash, PMF.map_comp, Function.comp_def]]
-  refine (mul_le_mul_of_nonneg_left (dist_bind_pair_sq_le _ _ _) (by norm_num)).trans <|
-    le_trans (b := ∑ s, (seed s).toReal *
-      (Fintype.card Output * collisionProbability (source.map (hash s)) - 1)) ?_ ?_
-  · simp only [Finset.mul_sum, mul_left_comm (4 : ℝ)]
-    exact Finset.sum_le_sum fun _ _ =>
-      mul_le_mul_of_nonneg_left (dist_uniform_sq_le _) ENNReal.toReal_nonneg
-  · simpa only [mul_sub, mul_one, Finset.sum_sub_distrib, sum_toReal, Finset.mul_sum,
-      mul_left_comm] using sub_le_sub_right
-      (mul_le_mul_of_nonneg_left (hhash.collisionProbability_le hε source) (Nat.cast_nonneg _)) 1
+      Fintype.card Output * (collisionProbability source + ε.toReal) - 1 :=
+  (four_mul_dist_seededHash_uniform_sq_le seed source hash).trans <| by
+    gcongr
+    exact hhash.collisionProbability_le hε source
 
 private theorem le_sqrt_div_two {x y : ℝ} (h : 4 * x ^ 2 ≤ y) : x ≤ Real.sqrt y / 2 :=
   (le_div_iff₀ two_pos).mpr (Real.le_sqrt_of_sq_le (by nlinarith))
