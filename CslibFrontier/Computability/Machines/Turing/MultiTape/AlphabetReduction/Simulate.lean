@@ -330,7 +330,7 @@ private lemma step_decide {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k 
       simpa [Function.update_of_ne hr, hlt, Cfg.workTapeSymbols] using hblock
   have hact :
       tm.tr q (c'.inputSymbol.map ι) (fun i => b.dec (b.enc (c.workTapeSymbols i))) = a := by
-    simp only [BlockCode.dec_enc, ha, Cfg.inputSymbol_map ι hR.inputPos.symm]
+    simp only [BlockCode.dec_enc, ha, InputMap.inputSymbol_map_of_inputPos_eq ι hR.inputPos.symm]
   rw [step_eq _ rfl]
   have hlast : ¬(n + 1 < w) := by omega
   simp only [transition, hlast, ↓reduceDIte, readCfg_inputSymbol]

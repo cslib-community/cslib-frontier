@@ -22,9 +22,10 @@ block of `w` cells, written with a block code, and each step a round of `3 * w` 
 simulator reads the same input unencoded, and emits `ι⁻¹` of each output symbol of the original
 machine in the image of `ι`.
 
-With the block code of Reischuk's proof (`Turing.BlockCode.blankZero`), each cell of `Γ`, the
-blank included, is a string of `w = ⌈log₂ (|Γ| + 1)⌉` bits, and the bit `0` is written as the
-blank. The work tapes of the simulator then hold only two values, the blank and `true`
+With the block code of Reischuk's proof
+(`Turing.MultiTapeTM.AlphabetReduction.BlockCode.blankZero`), each cell of `Γ`, the blank
+included, is a string of `w = ⌈log₂ (|Γ| + 1)⌉` bits, and the bit `0` is written as the blank.
+The work tapes of the simulator then hold only two values, the blank and `true`
 (`Turing.MultiTapeTM.alphabetReduce_workTapes_ne`).
 
 ## The model
@@ -55,8 +56,8 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
   his `k` storage tapes are our `k` work tapes. Nothing here depends on the geometry of his
   tapes.
 * **Storage alphabet.** His proof writes each symbol, the blank included, as `log |Σ|` bits with
-  the blank `β` for `0`. That is `Turing.BlockCode.blankZero`, and the headline states that the
-  work tapes hold only the blank and `true`.
+  the blank `β` for `0`. That is `Turing.MultiTapeTM.AlphabetReduction.BlockCode.blankZero`,
+  and the headline states that the work tapes hold only the blank and `true`.
 * **Time.** A `T`-time-bounded machine computes for at most `T(|X|)` steps on every input `X`
   (Definition 1.4.2), as our time bound does, with `t` a function of the input.
 * **Space.** His space counts the storage cells a head enters (Definition 1.1.2), as ours does,
@@ -93,8 +94,9 @@ a step takes `3w` steps for any number of tapes.
 
 ## Main definitions
 
-* `Turing.BlockCode.TwoValued`: a block code whose blocks use only the blank and `true`.
-* `Turing.BlockCode.blankZero`: Reischuk's block code.
+* `Turing.MultiTapeTM.AlphabetReduction.BlockCode.TwoValued`: a block code whose blocks use
+  only the blank and `true`.
+* `Turing.MultiTapeTM.AlphabetReduction.BlockCode.blankZero`: Reischuk's block code.
 
 ## Main results
 
@@ -124,7 +126,7 @@ a step takes `3w` steps for any number of tapes.
 
 namespace Turing
 
-namespace BlockCode
+namespace MultiTapeTM.AlphabetReduction.BlockCode
 
 variable {Γ : Type*} {w : ℕ}
 
@@ -159,13 +161,13 @@ lemma blankZero_twoValued (w : ℕ) (h : Fintype.card Γ + 1 ≤ 2 ^ w) :
   simp only [blankZero]
   split_ifs <;> simp
 
-end BlockCode
+end MultiTapeTM.AlphabetReduction.BlockCode
 
 namespace MultiTapeTM
 
 /-- A symbol that no action of `tm` writes never appears on a work tape of a run from the initial
 configuration. -/
-lemma workTapes_runFrom_initCfg_ne {k : ℕ} {Symbol State : Type*}
+private lemma workTapes_runFrom_initCfg_ne {k : ℕ} {Symbol State : Type*}
     {tm : MultiTapeTM k Symbol State} {σ : Symbol}
     (hw : ∀ q a r i, ((tm.tr q a r).workTapes i).1 ≠ some (some σ)) (input : List Symbol)
     (t : ℕ) (i : Fin k) (z : ℤ) : (tm.runFrom (tm.initCfg input) t).workTapes i z ≠ some σ := by
@@ -341,8 +343,9 @@ theorem exists_computesFunInTimeAndSpace_of_finite_alphabet {α β : Type*} {f :
     simp only [Fintype.card_bool] at this
     omega
   have : NeZero (Nat.clog 2 (Fintype.card Γ + 1)) := ⟨hpos.ne'⟩
-  have hb := BlockCode.blankZero_twoValued (Γ := Γ) _ (Nat.le_pow_clog one_lt_two _)
-  exact ⟨_, inferInstance, tm.alphabetReduce ι (BlockCode.blankZero _ _),
+  have hb :=
+    AlphabetReduction.BlockCode.blankZero_twoValued (Γ := Γ) _ (Nat.le_pow_clog one_lt_two _)
+  exact ⟨_, inferInstance, tm.alphabetReduce ι (AlphabetReduction.BlockCode.blankZero _ _),
     fun a => (h a).alphabetReduce, alphabetReduce_workTapes_ne hb⟩
 
 /-- **Alphabet reduction**, as computability: the machine of

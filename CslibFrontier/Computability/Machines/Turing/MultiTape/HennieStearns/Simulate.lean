@@ -35,7 +35,7 @@ private lemma inputSymbol_hcfg {st : Option (HState k State)}
     {A B : ℤ → Option (HSym k Symbol)} {pA pB : ℤ} {out : List (HSym k Symbol)}
     {c : Cfg k Symbol State x} (hp : p.val = c.inputPos.val) :
     (hcfg st p A B pA pB out).inputSymbol = c.inputSymbol.map Sum.inl :=
-  Cfg.inputSymbol_map Sum.inl hp
+  InputMap.inputSymbol_map_of_inputPos_eq Sum.inl hp
 
 private lemma readIn_map (v : Option Symbol) : readIn (k := k) (v.map Sum.inl) = v := by
   cases v <;> rfl

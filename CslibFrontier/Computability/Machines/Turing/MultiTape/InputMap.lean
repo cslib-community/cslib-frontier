@@ -16,13 +16,13 @@ the input heads at the same position, the two machines read corresponding symbol
 
 ## Main results
 
-* `Turing.inputAt_map`: reading a mapped input maps the symbol read.
-* `Turing.Cfg.inputSymbol_map`: the same for configurations.
+* `Turing.InputMap.inputAt_map`: reading a mapped input maps the symbol read.
+* `Turing.InputMap.inputSymbol_map_of_inputPos_eq`: the same for configurations.
 -/
 
 public section
 
-namespace Turing
+namespace Turing.InputMap
 
 variable {k k' : ℕ} {Symbol Symbol' State State' : Type*} {x : List Symbol}
 
@@ -33,9 +33,9 @@ theorem inputAt_map (f : Symbol → Symbol') (x : List Symbol) (j : ℕ) :
 
 /-- Configurations on an input and on its image under `f`, with their input heads at the same
 position, read corresponding symbols. -/
-theorem Cfg.inputSymbol_map (f : Symbol → Symbol') {c : Cfg k Symbol State x}
+theorem inputSymbol_map_of_inputPos_eq (f : Symbol → Symbol') {c : Cfg k Symbol State x}
     {c' : Cfg k' Symbol' State' (x.map f)} (h : c'.inputPos.val = c.inputPos.val) :
     c'.inputSymbol = c.inputSymbol.map f := by
   rw [Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt, h, inputAt_map]
 
-end Turing
+end Turing.InputMap

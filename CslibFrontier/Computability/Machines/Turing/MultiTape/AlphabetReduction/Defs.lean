@@ -23,8 +23,9 @@ a machine over `Bool` with the same number of work tapes. The input of `tm` is b
 `Γ` by `ι : Bool ↪ Γ`; the simulator reads the same input unencoded.
 
 Each cell of a work tape of `tm` becomes a block of `w` cells, written with a blank-preserving
-block code `b : Turing.BlockCode Γ w`: the blank becomes `w` blanks, so a blank tape of `tm` is a
-blank tape of the simulator and no initialization is needed. The block of cell `p` occupies cells
+block code `b : Turing.MultiTapeTM.AlphabetReduction.BlockCode Γ w`: the blank becomes `w`
+blanks, so a blank tape of `tm` is a blank tape of the simulator and no initialization is
+needed. The block of cell `p` occupies cells
 `w * p, …, w * p + w - 1`, and the head on cell `p` of `tm` is on cell `w * p` of the simulator.
 
 A step of `tm` is simulated in a round, on all work tapes at once. A round of a continuing step
@@ -46,7 +47,7 @@ read.
 
 ## Main definitions
 
-* `Turing.BlockCode`: a blank-preserving injective block code.
+* `Turing.MultiTapeTM.AlphabetReduction.BlockCode`: a blank-preserving injective block code.
 * `Turing.MultiTapeTM.AlphabetReduction.State`: the control states of the simulator.
 * `Turing.MultiTapeTM.alphabetReduce`: the simulator.
 -/
@@ -54,6 +55,10 @@ read.
 @[expose] public section
 
 namespace Turing
+
+namespace MultiTapeTM
+
+namespace AlphabetReduction
 
 /-- A blank-preserving block code of width `w`: each tape symbol of `Γ`, or the blank `none`,
 becomes `w` cells over `Option Bool`, and the blank becomes `w` blanks. -/
@@ -78,10 +83,6 @@ lemma dec_enc (a : Option Γ) : b.dec (b.enc a) = a := by
   simp [dec, Function.partialInv_left b.injective]
 
 end BlockCode
-
-namespace MultiTapeTM
-
-namespace AlphabetReduction
 
 /-- The control states of the simulator. `read q j buf` is about to read cell `j` of each block,
 with `buf` holding the cells read so far. `write q j wr d` is about to write cell `j` of each new
