@@ -168,6 +168,37 @@ private theorem cost_le {S k n m : ℕ} {r : List ℕ} (hr : width r ≤ 5 * (2 
   simp only [capCost]
   omega
 
+section Steps
+
+variable {P : WithCalls} {w : List Bool} {W G n : ℕ} {g r r' : List ℕ}
+  {Q : List ℕ × List ℕ → Prop} {st : Stmt}
+
+/-! Exact-start steps, stated around the sequence so that the start is known before the width
+side conditions are elaborated. -/
+
+private theorem load_seq {i j : ℕ} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (g.getD j 0) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.load i j) st) Q :=
+  .seq (.load fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+private theorem prim_seq {i k : ℕ} {args : List Expr} (h₁ : Fits W G (g, r))
+    (h₂ : Fits W G (g, r')) (he : write r i ((P.prim k).f (args.map (·.eval r), w)) = r')
+    (c : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.prim i k args) st) Q :=
+  .seq (.prim fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) c
+
+private theorem assign_seq {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (e.eval r) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.assign i e) st) Q :=
+  .seq (.assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+private theorem assign_end {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (e.eval r) = r') (k : Q (g, r')) :
+    P.Triple w W G n (· = (g, r)) (.assign i e) Q :=
+  .assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, k⟩
+
+end Steps
+
 /-- **The nested capped digit as a module.** In every program that has `capBody a J` at
 `a.self` and meets the hypotheses `Turing.CounterProgram.WithCalls.CapHyp`, procedure `a.self`
 meets `Turing.CounterProgram.WithCalls.capSpec`: from level `d` it restores the global registers
@@ -194,19 +225,14 @@ theorem cap_holdsAt {P : WithCalls} {w : List Bool} {W G : ℕ} {a : CapIdx} {J 
     refine ⟨rfl, fun d' x' h' => ?_⟩
     obtain rfl : d' = d := (h.level h').1.symm.trans hlev
     rw [h.func hcur h', List.getD_cons_zero]
-  refine .seq (mid := (· = (g, [b, d]))) (.load ?_) ?_
-  · rintro _ _ ⟨⟩
-    simp only [hlev]
-    exact ⟨⟨hG, by cp_fits (S + J)⟩, ⟨hG, by cp_fits (S + J)⟩, by simp [write]⟩
+  refine load_seq (r' := [b, d]) ⟨hG, by cp_fits (S + J)⟩ ⟨hG, by cp_fits (S + J)⟩
+    (by simp [write, hlev]) ?_
   by_cases hlt : d < J
   · refine Triple.ite_of_lt (by simpa [List.getD_cons_succ, List.getD_cons_zero] using hlt) ?_
-    refine .seq (mid := (· = (g, [b, d, pt d b]))) (.prim ?_) ?_
-    · rintro _ _ ⟨⟩
-      exact ⟨⟨hG, by cp_fits (S + J)⟩,
-        ⟨hG, by cp_fits (S + J) [List.map_cons, List.map_nil, h.port]⟩, by simp [write, h.port]⟩
-    refine .seq (mid := (· = (g, [b, 0, pt d b]))) (.assign ?_) ?_
-    · rintro _ _ ⟨⟩
-      exact ⟨⟨hG, by cp_fits (S + J)⟩, ⟨hG, by cp_fits (S + J)⟩, by simp [write]⟩
+    refine prim_seq (r' := [b, d, pt d b]) ⟨hG, by cp_fits (S + J)⟩ ⟨hG, by cp_fits (S + J)⟩
+      (by simp [write, h.port]) ?_
+    refine assign_seq (r' := [b, 0, pt d b]) ⟨hG, by cp_fits (S + J)⟩ ⟨hG, by cp_fits (S + J)⟩
+      rfl ?_
     -- the move through the port, which may fail
     obtain ⟨hpre₁, hn₁⟩ := h.up_pre hcur hlt hp
     refine .seq (mid := fun z => ∃ g' v, (match up d (pt d b) x with
@@ -227,10 +253,8 @@ theorem cap_holdsAt {P : WithCalls} {w : List Bool} {W G : ℕ} {a : CapIdx} {J 
     · -- the move fails
       obtain ⟨rfl, hc'⟩ := hq
       obtain rfl := h.inj hcur hc'
-      refine Triple.run (Triple.ite_of_lt (by simp) (.assign ?_))
-      rintro _ _ ⟨⟩
-      refine ⟨⟨hG, by cp_fits (S + J)⟩, ⟨hG, by cp_fits (S + J)⟩, hpost _ _ rfl ?_⟩
-      simp [write, capVal, hlt, hup]
+      refine Triple.run (Triple.ite_of_lt (by simp) (assign_end ⟨hG, by cp_fits (S + J)⟩
+        ⟨hG, by cp_fits (S + J)⟩ rfl (hpost _ _ rfl (by simp [write, capVal, hlt, hup]))))
     -- the move succeeds: the next level at `y`, then the move back
     obtain ⟨rfl, hqK, hc₁⟩ := hq
     obtain ⟨hlev₁, hlen₁⟩ := h.level hc₁
@@ -243,10 +267,8 @@ theorem cap_holdsAt {P : WithCalls} {w : List Bool} {W G : ℕ} {a : CapIdx} {J 
     refine .seq (mid := (· = (g₁, [b, d + 1, pt d b, q + 1, capVal up pt f J (d + 1) y b])))
       (Triple.withMoved hlen₁ rfl ⟨hG₁, by cp_fits (S + J)⟩ ?_) ?_
     · simp only [hlev₁, Expr.eval_const]
-      refine .seq (mid := (· = (write g₁ a.level (d + 1), [b, 0, pt d b, q + 1]))) (.assign ?_)
-        (Spec.call_of_holdsAt (S := capSpec a J S n Cur up pt f) ?_)
-      · rintro _ _ ⟨⟩
-        exact ⟨⟨hG₂, by cp_fits (S + J)⟩, ⟨hG₂, by cp_fits (S + J)⟩, by simp [write]⟩
+      refine assign_seq (r' := [b, 0, pt d b, q + 1]) ⟨hG₂, by cp_fits (S + J)⟩
+        ⟨hG₂, by cp_fits (S + J)⟩ rfl (Spec.call_of_holdsAt (S := capSpec a J S n Cur up pt f) ?_)
       rintro _ _ ⟨⟩
       have hl₂ : (write g₁ a.level (d + 1)).getD a.level 0 = d + 1 := by simp [getD_write]
       refine ⟨⟨hG₂, by cp_fits (S + J)⟩, hS a.self _ [b] (by simp only [hl₂, hlev]; omega),
@@ -259,10 +281,8 @@ theorem cap_holdsAt {P : WithCalls} {w : List Bool} {W G : ℕ} {a : CapIdx} {J 
       obtain ⟨rfl, hv⟩ := hq
       obtain rfl := hv (d + 1) y hc₂
       exact ⟨⟨hG₂, by cp_fits (S + J)⟩, rfl, trivial, by cp_fits (S + J), by simp [write]⟩
-    refine .seq (mid := (· = (g₁, [b, 0, pt d b, q + 1, capVal up pt f J (d + 1) y b])))
-      (.assign ?_) ?_
-    · rintro _ _ ⟨⟩
-      exact ⟨⟨hG₁, by cp_fits (S + J)⟩, ⟨hG₁, by cp_fits (S + J)⟩, by simp [write]⟩
+    refine assign_seq (r' := [b, 0, pt d b, q + 1, capVal up pt f J (d + 1) y b])
+      ⟨hG₁, by cp_fits (S + J)⟩ ⟨hG₁, by cp_fits (S + J)⟩ rfl ?_
     obtain ⟨hpre₂, hn₂⟩ := h.down_pre hc₁ hlt hp hup
     refine .seq (mid := fun z => ∃ v, v ≤ K ∧
         z = (g, [b, 0, pt d b, v, capVal up pt f J (d + 1) y b]))
@@ -274,17 +294,15 @@ theorem cap_holdsAt {P : WithCalls} {w : List Bool} {W G : ℕ} {a : CapIdx} {J 
       obtain rfl := h.inj hcur hc'
       exact ⟨⟨hG, by cp_fits (S + J)⟩, v, hv, by simp [write]⟩
     rintro _ ⟨v, hv, rfl⟩
-    refine Triple.run (.assign ?_)
-    rintro _ _ ⟨⟩
-    refine ⟨⟨hG, by cp_fits (S + J)⟩, ⟨hG, by cp_fits (S + J)⟩, hpost _ _ rfl ?_⟩
+    refine Triple.run (assign_end ⟨hG, by cp_fits (S + J)⟩ ⟨hG, by cp_fits (S + J)⟩ rfl
+      (hpost _ _ rfl ?_))
     simp only [write, List.tail_cons, Expr.eval_reg, List.getD_cons_succ, List.getD_cons_zero]
     conv_rhs => rw [capVal]; simp only [hlt, ↓reduceIte, hup]
   · refine Triple.ite_of_ge (by simpa [List.getD_cons_succ, List.getD_cons_zero] using hlt) ?_
     obtain rfl : d = J := by omega
     obtain ⟨hpre₁, hn₁⟩ := h.digit_pre hcur hbS
-    refine .seq (mid := (· = (g, [b, 0]))) (.assign ?_) (Spec.call_of_holdsAt (S := SD) ?_)
-    · rintro _ _ ⟨⟩
-      exact ⟨⟨hG, by cp_fits (S + d)⟩, ⟨hG, by cp_fits (S + d)⟩, by simp [write]⟩
+    refine assign_seq (r' := [b, 0]) ⟨hG, by cp_fits (S + d)⟩ ⟨hG, by cp_fits (S + d)⟩ rfl
+      (Spec.call_of_holdsAt (S := SD) ?_)
     rintro _ _ ⟨⟩
     have := h.f_le x b
     refine ⟨⟨hG, by cp_fits (S + d)⟩, h.digit _ _, by simpa using hpre₁, ?_, fun g' v hq => ?_⟩
