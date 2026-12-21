@@ -819,34 +819,30 @@ private theorem discharge_push_step_inv (hget : ord₀[pos₀]? = some u)
         (pushArc_excess_other_ge r.flow ha_src hne_end δ (Nat.min_le_right _ _)
           fun heq => absurd (heq ▸ hex_u_nonneg) (not_le.mpr hw)) hw)
       nspBound := by
-        have hnsp := ite_eq_right (not_le_of_gt hact) ▸ hinv.nspBound
-        rw [add_zero] at hnsp
+        have hnsp : r.nonsatPushes ≤ nsp₀ := by
+          simpa only [ite_eq_right (not_le_of_gt hact), add_zero] using hinv.nspBound
         dsimp only [nsp']
-        split_ifs with hlt_rc hle_u
-        · exact Nat.add_le_add_right hnsp 1
-        · exact absurd (hex_u_zero hlt_rc).le hle_u
-        · exact hnsp.trans (Nat.le_add_right _ _)
-        · exact hnsp.trans (Nat.le_add_right _ _) }
+        by_cases hlt_rc : δ < rcCap
+        · simpa only [hlt_rc, (hex_u_zero hlt_rc).le, ↓reduceIte] using Nat.add_le_add_right hnsp 1
+        · exact (ite_eq_right hlt_rc).symm ▸ hnsp.trans (Nat.le_add_right _ _) }
   rw [show discharge M ε u 1 r = ⟨f', r.pi, cur', r.relCount, nsp', r.didRelabel⟩ by
-    simp only [discharge, hact, ↓reduceIte, hlt, ↓reduceDIte]
-    exact ite_eq_left hadm]
+    simpa only [discharge, hact, ↓reduceIte, hlt, ↓reduceDIte] using ite_eq_left hadm]
   by_cases hsat : δ = rcCap
   · have hcu : cur' = Function.update r.cur u (r.cur u + 1) := ite_eq_left hsat
     have huw : uWork u ⟨f', r.pi, cur', r.relCount, nsp', r.didRelabel⟩ + 1 = uWork u r :=
       hcu ▸ uWork_cur_succ r hlt f' nsp'
     exact ⟨hinv', by
-        simp only [dischargeRank, hact, ↓reduceIte]
-        split_ifs
-        · exact Nat.lt_of_succ_le (Nat.add_right_comm _ 1 1 ▸ congrArg (· + 1) huw).le
-        · exact Nat.lt_of_succ_le (huw.trans_le (Nat.le_succ _)),
+        simp only [dischargeRank, hact, ↓reduceIte, ← huw]
+        exact Nat.lt_succ_of_le
+          (Nat.add_le_add_left (by split_ifs <;> exact Nat.le_of_ble_eq_true rfl) _),
       Or.inr huw.le, (Nat.le_succ _).trans huw.le,
       fun v hvu => (congrFun hcu v).trans (Function.update_of_ne hvu _ _)⟩
   · have hcu : cur' = r.cur := ite_eq_right hsat
     have hnot_pos : ¬ 0 < f'.excess u := not_lt_of_ge
       (hex_u_zero (Nat.lt_of_le_of_ne (Nat.min_le_right _ _) hsat)).le
     exact ⟨hinv', by
-        simp only [dischargeRank, uWork, hcu, hact, hnot_pos, ↓reduceIte, add_zero]
-        exact Nat.lt_succ_self _,
+        simpa only [dischargeRank, uWork, hcu, hact, hnot_pos, ↓reduceIte, add_zero] using
+          Nat.lt_succ_self _,
       Or.inl (not_lt.mp hnot_pos), by simp [uWork, hcu], fun v _ => congrFun hcu v⟩
 
 private theorem relabel_preserves_discharge_ord {r : DischargeResult M}

@@ -51,24 +51,6 @@ open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 
-private theorem notMem {r : Fin 38} {S : List (Fin 38)} (h : List.elem r S = false) : r ∉ S :=
-  fun hm => Bool.noConfusion (h.symm.trans (List.elem_eq_true_of_mem hm))
-
-private theorem cap_le_pi (n k : ℕ) : capAddr n ≤ piAddr n + k :=
-  ((((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ _)).trans (Nat.le_add_right _ k)
-
-private theorem cap_le_out (n k : ℕ) : capAddr n ≤ outAddr n + k :=
-  (((cap_le_pi n _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ k)
-
-private theorem ex_le_out (n : ℕ) : exAddr n ≤ outAddr n :=
-  (((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ _)
-
-private theorem cur_le_out (n : ℕ) : curAddr n ≤ outAddr n :=
-  (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
-
 /-! ### Output buffer serialization (`writeOutCode`) -/
 
 section WriteOutput
@@ -168,9 +150,8 @@ private theorem writeOutHdr_spec (hw : Fits w inst.wordBound) {x : Data 38} (hx 
   have hf_tot : Fits w (inst.n * inst.n + inst.n + 1) :=
     (fits_outAddr_add hw (Nat.add_le_add_left (Nat.le_of_ble_eq_true rfl : 1 ≤ 4) _)).of_le
       (Nat.le_add_left _ _)
-  have hge0 : capAddr inst.n ≤ outAddr inst.n :=
-    Nat.add_zero (outAddr inst.n) ▸ cap_le_out inst.n 0
-  have hge1 := cap_le_out inst.n 1
+  have hge0 : capAddr inst.n ≤ outAddr inst.n := capAddr_le_outAddr inst.n
+  have hge1 := capAddr_le_outAddr inst.n 1
   wram_exec (disch := first | assumption | exact Nat.le_refl _)
     [writeOutHdr, hx.hrNOrig, hx.hcOne, hx.houtBase, hx.hcTwo,
       fits_addr_of_le_sq hw (Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)),
@@ -197,9 +178,9 @@ private theorem writeOutCode_spec (hw : Fits w inst.wordBound)
   have hsq : inst.n * inst.n ≤ (inst.n + 1) * (inst.n + 1) :=
     Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
   have hfl_out : flowAddr inst.n + inst.n * inst.n ≤ outAddr inst.n :=
-    (Nat.add_le_add_left hsq (flowAddr inst.n)).trans (ex_le_out inst.n)
+    (Nat.add_le_add_left hsq (flowAddr inst.n)).trans (exAddr_le_outAddr inst.n)
   have hpi_out : piAddr inst.n + inst.n ≤ outAddr inst.n :=
-    (Nat.add_le_add_left (Nat.le_succ _) (piAddr inst.n)).trans (cur_le_out inst.n)
+    (Nat.add_le_add_left (Nat.le_succ _) (piAddr inst.n)).trans (curAddr_le_outAddr inst.n)
   have hfit_out (a : ℕ) (ha : a ≤ inst.n * inst.n + inst.n + 2) :
       Fits w (outAddr inst.n + 2 + a) :=
     Nat.add_assoc (outAddr inst.n) 2 a ▸ fits_outAddr_add hw (by omega)
@@ -208,7 +189,7 @@ private theorem writeOutCode_spec (hw : Fits w inst.wordBound)
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_fr, hx₂_low, hx₂_fl⟩ :=
     copyRangeCode_spec inst (rSrc := baseFlow) (rLim := rRc)
       (srcBase := flowAddr inst.n) (dstBase := outAddr inst.n + 2) (len := inst.n * inst.n)
-      (hfl_out.trans (Nat.le_add_right _ 2)) (cap_le_out inst.n 2)
+      (hfl_out.trans (Nat.le_add_right _ 2)) (capAddr_le_outAddr inst.n 2)
       (fun k hk => fits_flowAddr_add hw (hk.le.trans hsq))
       (fun k hk => hfit_out k (hk.le.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 2))))
       (fits_addr_of_le_sq hw hsq) hx₁_c hx₁_c.hbaseFlow hx₁_pos hx₁_rc rfl rfl
@@ -224,12 +205,11 @@ private theorem writeOutCode_spec (hw : Fits w inst.wordBound)
     copyRangeCode_spec inst (rSrc := basePi) (rLim := rNOrig)
       (srcBase := piAddr inst.n) (dstBase := outAddr inst.n + 2 + inst.n * inst.n) (len := inst.n)
       (hpi_out.trans ((Nat.le_add_right _ 2).trans (Nat.le_add_right _ _)))
-      ((cap_le_out inst.n 2).trans (Nat.le_add_right _ _))
+      ((capAddr_le_outAddr inst.n 2).trans (Nat.le_add_right _ _))
       (fun k hk => fits_piAddr_add hw (hk.le.trans (Nat.le_succ _)))
       (fun k hk => Nat.add_assoc (outAddr inst.n + 2) (inst.n * inst.n) k ▸
         hfit_out _ ((Nat.add_le_add_left hk.le _).trans (Nat.le_add_right _ 2)))
-      (fits_addr_of_le_2n hw
-        ((Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)).trans (Nat.le_add_right _ 2)))
+      (fits_of_le_succ_n hw (Nat.le_succ _))
       (x := x₂.set rPos (outAddr inst.n + 2 + inst.n * inst.n)) (by ctxPreserve)
       (by wram_simp [hx₂_c.hbasePi]) (by simp) (by wram_simp [hx₂_c.hrNOrig]) rfl rfl
   refine ⟨y, (hx₁_ex.seq (hx₂_ex.seq (hadd_pos.seq hy_ex))).mono (by
@@ -307,24 +287,19 @@ private theorem zeroPiLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx 
   obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_n, hx₁_2n, hx₁_rep, hx₁_pi⟩ :=
     exec_loop_count_zero w zeroPiBody rIdx 3 P (fun _ _ h => h.2.1)
       (fun k s hlt hk ⟨hsc, hsn, hs2n, hsrep, hspi⟩ => by
-        have hge_pi := cap_le_pi inst.n k
+        have hge_pi := capAddr_le_piAddr inst.n k
         wram_exec (disch := first | assumption | exact Nat.le_refl _)
           [zeroPiBody, hsc.hbasePi, hk, hsc.hcZero, hsc.hcOne,
             fits_piAddr_add hw (hlt.le.trans hN1),
-            fits_addr_of_le_2n hw ((Nat.succ_le_of_lt hlt).trans (hN1.trans
-              ((Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)) 1).trans
-                (Nat.le_succ _))))]
+            fits_of_le_succ_n hw ((Nat.succ_le_of_lt hlt).trans hN1)]
         refine ⟨⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n],
           hsrep.of_agree_lt_ex hN1 fun _ ha => by
-            have hep : exAddr inst.n ≤ piAddr inst.n + k :=
-              (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
-            rw [Data.set_mem, Data.write_mem_of_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha hep)),
-              Data.set_mem],
+            simp only [Data.set_mem, Data.write_mem_of_ne
+              (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha (exAddr_le_piAddr inst.n k)))],
           fun i hi => by
             rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi' | rfl
-            · rw [Data.set_mem, Data.write_mem_of_ne (Nat.ne_of_lt (Nat.add_lt_add_left hi' _)),
-                Data.set_mem]
-              exact hspi i hi'
+            · simpa only [Data.set_mem,
+                Data.write_mem_of_ne (Nat.ne_of_lt (Nat.add_lt_add_left hi' _))] using hspi i hi'
             · rw [Data.set_mem, Data.write_mem_self]⟩, by wram_simp⟩)
       hrIdx ⟨hx, hrN, hr2N, hrep, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   exact ⟨x₁, hx₁_ex.mono (Nat.mul_comm N 5 ▸ Nat.le_refl _),
@@ -369,21 +344,13 @@ private theorem maxScCostBody_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
         by wram_simp [hx₁_del, Nat.max_eq_left (not_lt.mp hlt_d)]⟩
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_mem, hx₂_fr, hx₂_del⟩ := hcmp
   have hfr₀₂ : RegFrame [rAddr, rAddr2, rEx, rDelta] x x₂ :=
-    (hx₁_fr.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans
-      (hx₂_fr.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr))
-  have hfr₀₂' : RegFrame [rAddr, rAddr2, rEx, rDelta, rIdx] x x₂ :=
-    hfr₀₂.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)
+    (hx₁_fr.mono (subMem rfl)).trans (hx₂_fr.mono (subMem rfl))
   exact ⟨x₂.set rIdx (u.val * N + v.val + 1),
     (hx₁_ex.seq (hx₂_ex.seq (exec_inc_reg hx₂_c rIdx ((hfr₀₂.apply rIdx (notMem rfl)).trans hrIdx)
       (fits_addr_of_le_sq hw ((Nat.succ_le_of_lt hlt).trans hsq))))).mono
       (Nat.le_of_ble_eq_true rfl),
-    by ctxPreserve, hx₂_mem, by regFrame, by wram_simp [hx₂_del], by simp⟩
+    by ctxPreserve, hx₂_mem, (hfr₀₂.mono (subMem rfl)).set (List.mem_of_elem_eq_true rfl) _,
+    by wram_simp [hx₂_del], by simp⟩
 
 private theorem maxScCostLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {x : Data 38} (hx : CtxInv inst x)
@@ -444,7 +411,6 @@ private theorem initScaleCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
       y.regs rEps = 2 ^ (maxScaledCost M).size ∧
       WorkRep inst.n N M f₀ y.mem ∧
       (∀ v : Fin N, y.mem (piAddr inst.n + v.val) = Signed.encode 0) := by
-  have hsq : N * N ≤ (inst.n + 1) * (inst.n + 1) := Nat.mul_le_mul hctx.hN_le hctx.hN_le
   -- Phase 1: zero `pi[0 .. N - 1]`.
   have hidx0 := exec_zero_reg w hx rIdx
   obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_n, hx₁_2n, hx₁_rep, hx₁_pi⟩ :=

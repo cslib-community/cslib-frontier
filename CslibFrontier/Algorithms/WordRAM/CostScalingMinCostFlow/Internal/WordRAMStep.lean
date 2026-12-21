@@ -43,30 +43,6 @@ open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 
-private theorem notMem {r : Fin 38} {S : List (Fin 38)} (h : List.elem r S = false) : r ∉ S :=
-  fun hm => Bool.noConfusion (h.symm.trans (List.elem_eq_true_of_mem hm))
-
-private theorem disjCtx {S : List (Fin 38)}
-    (h : S.all (fun x => Nat.ble (x.val + 1) 9 || Nat.ble 23 x.val) = true) :
-    ∀ r ∈ S, r.val < 9 ∨ 23 ≤ r.val :=
-  fun r hr => (Bool.or_eq_true_iff.mp (List.all_eq_true.mp h r hr)).elim
-    (fun h1 => Or.inl (Nat.le_of_ble_eq_true h1))
-    (fun h2 => Or.inr (Nat.le_of_ble_eq_true h2))
-
-private theorem flow_le_ex (n k : ℕ) : flowAddr n ≤ exAddr n + k :=
-  (Nat.le_add_right _ _).trans (Nat.le_add_right _ k)
-
-private theorem flow_ne_ex {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
-    flowAddr n + a ≠ exAddr n + b :=
-  Nat.ne_of_lt (Nat.lt_of_lt_of_le (Nat.add_lt_add_left ha (flowAddr n)) (Nat.le_add_right _ b))
-
-private theorem pi_ne_cur {n a b : ℕ} (ha : a < n + 1) : piAddr n + a ≠ curAddr n + b :=
-  Nat.ne_of_lt (Nat.lt_of_lt_of_le (Nat.add_lt_add_left ha (piAddr n)) (Nat.le_add_right _ b))
-
-private theorem pi_ne_ord {n a b : ℕ} (ha : a < n + 1) : piAddr n + a ≠ ordAddr n + b :=
-  Nat.ne_of_lt (Nat.lt_of_lt_of_le (Nat.add_lt_add_left ha (piAddr n))
-    ((Nat.le_add_right _ _).trans (Nat.le_add_right _ b)))
-
 /-! ### Helper definitions for slot indexing, push updates, and register frames -/
 
 /-- Row-major flat index of the underlying directed arc for residual arc `a` leaving `u`. -/
@@ -151,13 +127,9 @@ private theorem loadSlot_pos_spec (hw : Fits w inst.wordBound)
     exec_signedSub_pi_mod2 inst hw hy₁_ctx ((hfr_y₁.apply rV (notMem rfl)).trans hx₁_v)
       hf_piv hr1_sf hpv_sf hy₁_res (hy₁_mem ▸ hpv_m)
   have hfr_tail : RegFrame (rAddr :: rEx :: signedScratchRegs) x₁ y₂ :=
-    (hfr_y₁.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans hfr₂
+    (hfr_y₁.mono (subMem rfl)).trans hfr₂
   exact WP.of_execWithin hy₁_ex (WP.of_execWithin hy₂_ex ⟨hbud, hy₂_ctx, hy₂_mem.trans hy₁_mem,
-    hfr₁.trans (hfr_tail.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)),
+    hfr₁.trans (hfr_tail.mono (subMem rfl)),
     (hfr_tail.apply rV (notMem rfl)).trans hx₁_v,
     (hfr_tail.apply rIdx (notMem rfl)).trans hx₁_idx,
     (hfr_tail.apply rRc (notMem rfl)).trans hx₁_rc, by simp only [hy₂_exr, hrc_eq, hpos, true_and]⟩)
@@ -227,8 +199,7 @@ private theorem loadSlotBwdCode_spec (hw : Fits w inst.wordBound) (hctx : Scalin
         then 1 else 0 := by
   have hsub : N + v.val - N = v.val := Nat.add_sub_cancel_left N v.val
   have hle_N : N ≤ N + v.val := Nat.le_add_right N v.val
-  have hf0 : Fits w v.val := fits_addr_of_le_2n hw (v.isLt.le.trans (hctx.hN_le.trans
-    ((Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)) 1).trans (Nat.le_succ _))))
+  have hf0 : Fits w v.val := fits_of_le_succ_n hw (v.isLt.le.trans hctx.hN_le)
   obtain ⟨hf1, hf2, -, hf5, hf3, hf6, hf4⟩ := fits_arc_addrs inst hw hctx v u
   have hcost_eq : resReducedCost (scaledNetwork M) π ⟨u, v, false⟩ =
       π u - (scaledNetwork M).cost v u - π v := by
@@ -486,10 +457,7 @@ private theorem pushFlowExUBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
       ((hx₁_fr.apply rCur (notMem rfl)).trans hrCur) ((hx₁_fr.apply rN (notMem rfl)).trans hrN)
       hx₁_exr ((hx₁_fr.apply rAddr2 (notMem rfl)).trans hrA2)
   obtain ⟨x₃, hx₃_ex, hx₃_c, hx₃_fr, hx₃_del, hx₃_mem⟩ :=
-    pushFlowExUTail_spec inst
-      (((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _))
-      ((((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans
-        (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _))
+    pushFlowExUTail_spec inst (capAddr_le_flowAddr inst.n _) (capAddr_le_exAddr inst.n u.val)
       (fits_val_of_two_ex_bound hw ((Nat.sub_le _ _).trans hexNat_bound))
       (fits_val_of_two_ex_double hw ((Nat.sub_le _ _).trans hexNat_bound))
       (fits_exAddr_add hw (u.isLt.le.trans hctx.hN_le)) hx₂_c
@@ -498,13 +466,7 @@ private theorem pushFlowExUBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
       ((hx₂_fr.apply rAddr2 (notMem rfl)).trans ((hx₁_fr.apply rAddr2 (notMem rfl)).trans hrA2))
       ((hx₂_fr.apply rU (notMem rfl)).trans ((hx₁_fr.apply rU (notMem rfl)).trans hrU))
   exact ⟨x₃, (hx₁_ex.seq (hx₂_ex.seq hx₃_ex)).mono (Nat.le_of_ble_eq_true rfl), hx₃_c,
-    ((hx₁_fr.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans
-      (hx₂_fr.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr))).trans
-      hx₃_fr, hx₃_del, by
+    ((hx₁_fr.mono (subMem rfl)).trans (hx₂_fr.mono (subMem rfl))).trans hx₃_fr, hx₃_del, by
       rw [hx₃_mem, hx₂_mem, hx₁_mem,
         slotArcFlowVal_pushArc f u hc δ (Nat.min_le_right _ _), hnew_exu_enc]
       rfl⟩
@@ -540,7 +502,7 @@ private theorem refineMemRep_after_push (hctx : ScalingCtx inst N M)
         (exAddr inst.n + v.val) (Signed.encode (f.excess v + (δ : ℤ))) addr = m0 addr := by
     intro addr h
     have hne_ex : ∀ z : Fin N, addr ≠ exAddr inst.n + z.val := fun z => h.elim
-      (fun hlt => Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt (flow_le_ex inst.n z.val)))
+      (fun hlt => Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt (flowAddr_le_exAddr inst.n z.val)))
       (fun hge => Nat.ne_of_gt
         (Nat.lt_of_lt_of_le (Nat.add_lt_add_left (z.isLt.trans_le hN1) (exAddr inst.n)) hge))
     have hne_fl : addr ≠ flowAddr inst.n + idx := h.elim
@@ -606,20 +568,13 @@ private theorem pushCurUpdateCode_spec (hw : Fits w inst.wordBound) (hctx : Scal
       advanceCurCode_spec inst M hw hctx u hc hx hrep hrU hrCur
     refine ⟨y, (ExecWithin.branch_pos (cond := .eq rAddr2 rRc)
         (by simp [Cond.holds_eq, hrA2, hrRc, hsat]) hy_ex).mono (Nat.le_of_ble_eq_true rfl),
-      hy_c, hy_fr.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr),
-      by simp [pushNextCur, hsat, hy_cur], ?_⟩
+      hy_c, hy_fr.mono (subMem rfl), by simp [pushNextCur, hsat, hy_cur], ?_⟩
     simpa only [pushNextCur, hsat, ↓reduceIte] using hy_rep
   · refine ⟨x.set rEx (x.regs rEx),
       (ExecWithin.branch_neg (x := x) (cond := .eq rAddr2 rRc)
         (by simp [Cond.holds_eq, hrA2, hrRc, hsat])
         (ExecWithin.copy (d := rEx) (s := rEx))).mono (Nat.le_of_ble_eq_true rfl),
-      by ctxPreserve, RegFrame.mono (S₁ := [rEx])
-        (fun r hr => Data.set_regs_of_ne (by simpa using hr) _)
-        (
-          fun r hr => List.mem_of_elem_eq_true
-            ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)),
+      by ctxPreserve, by regFrame,
       by simp [pushNextCur, hsat, hcur_u, hrCur],
       by simpa only [pushNextCur, ite_eq_right hsat, Data.set_mem] using hrep⟩
 
@@ -671,12 +626,7 @@ theorem pushStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N
       ((hx₀_fr.apply rDelta (notMem rfl)).trans hrDel)
       ((hx₀_fr.apply rIdx (notMem rfl)).trans hrIdx) hx₀_a2
   have hfr₀₁ : RegFrame [rAddr, rAddr2, rEx, rDelta] x x₁ :=
-    (hx₀_fr.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans
-      (hx₁_fr.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr))
+    (hx₀_fr.mono (subMem rfl)).trans (hx₁_fr.mono (subMem rfl))
   -- Phase 2: add `δ` to `excess v` via `exec_exCellSignedOp` and advance `cur u` on saturation.
   have hmv : x₁.mem (exAddr inst.n + v.val) = Signed.encode (f.excess v) := by
     rw [hx₁_mem, Function.update_of_ne (fun h => huv (Fin.ext (Nat.add_left_cancel h)).symm),
@@ -700,19 +650,9 @@ theorem pushStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N
         ((hx₁_fr.apply rAddr2 (notMem rfl)).trans hx₀_a2))
       ((hx₂_fr.apply rRc (notMem rfl)).trans ((hfr₀₁.apply rRc (notMem rfl)).trans hrRc))
   have hfr₂y : RegFrame (rCur :: rAddr :: rEx :: signedScratchRegs) x₁ y :=
-    (hx₂_fr.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans
-      (hy_fr.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr))
+    (hx₂_fr.mono (subMem rfl)).trans (hy_fr.mono (subMem rfl))
   exact ⟨y, ((hx₀_ex.seq hx₁_ex).seq (hx₂_ex.seq hy_ex)).mono (Nat.le_of_ble_eq_true rfl), hy_c,
-    (hfr₀₁.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans
-      (hfr₂y.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)), hy_cur,
+    (hfr₀₁.mono (subMem rfl)).trans (hfr₂y.mono (subMem rfl)), hy_cur,
     ((hfr₂y.apply rDelta (notMem rfl)).trans hx₁_del).trans hnew_del, hy_rep⟩
 
 theorem relabelStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
@@ -749,23 +689,14 @@ theorem relabelStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx ins
       (hf₁.apply rU (notMem rfl)).trans ((hfr_x₁.apply rU (notMem rfl)).trans hrU),
       hy₁_ctx.hcOne, fits_curAddr_add hw hu1.le]
   have hfr_y₁ : RegFrame relabelStepDirty x y₁ :=
-    (hfr_x₁.mono
-      fun r hr => List.mem_of_elem_eq_true
-        ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr)).trans
-      (hf₁.mono
-        fun r hr => List.mem_of_elem_eq_true
-          ((List.all_eq_true (p := (List.elem · _))).mp rfl r hr))
-  have hge_pi0 : capAddr inst.n ≤ piAddr inst.n :=
-    (((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans
-      (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
-  have hge_piu : capAddr inst.n ≤ piAddr inst.n + u.val := hge_pi0.trans (Nat.le_add_right _ _)
-  have hge_curu : capAddr inst.n ≤ curAddr inst.n + u.val :=
-    (hge_pi0.trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+    (hfr_x₁.mono (subMem rfl)).trans (hf₁.mono (subMem rfl))
+  have hge_piu := capAddr_le_piAddr inst.n u.val
+  have hge_curu := capAddr_le_curAddr inst.n u.val
   exact ⟨by ctxPreserve, by regFrame, by wram_simp, by wram_simp,
     hrep.of_agree_lt_pi hN1 (fun a ha => by
-      have hpc : piAddr inst.n ≤ curAddr inst.n + u.val :=
-        (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
-      simp only [Data.set_mem, Data.write_mem_of_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha hpc)),
+      simp only [Data.set_mem,
+        Data.write_mem_of_ne
+          (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha (piAddr_le_curAddr inst.n u.val))),
         Data.write_mem_of_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le ha (Nat.le_add_right _ u.val))),
         hy₁_mem])
     (fun z => by

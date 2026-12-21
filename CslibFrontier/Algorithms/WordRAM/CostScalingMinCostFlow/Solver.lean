@@ -459,11 +459,11 @@ private theorem wordBound_lt_two_pow_encLen (inst : CostFlowInstance) :
   have ht1 := mul3_le ((Nat.mul_le_mul_left 8 ((Nat.add_le_add (Nat.mul_le_mul_left 24 hnP)
       (Nat.mul_le_mul_left 2 h1P)).trans (Nat.add_mul 24 2 P).symm.le)).trans
       (Nat.mul_assoc 8 26 P).symm.le) (hadd 2 hnP) (hadd 2 (maxAbsCost_le_two_pow_encLen inst))
-  have ht2 : 16 * (inst.n + 1) ^ 2 * (inst.maxCap + 2) ≤ 192 * P ^ 3 := by
-    rw [Nat.pow_two, ← Nat.mul_assoc]
-    exact mul3_le ((Nat.mul_le_mul_left 16 (hadd 1 hnP)).trans (Nat.mul_assoc 16 2 P).symm.le)
-      (hadd 1 hnP) (hadd 2 (Finset.sup_le fun p _ =>
-        (val_lt_two_pow_encLen (mem_encode_cap inst p.fst p.snd)).le))
+  have hcapP : inst.maxCap ≤ P := Finset.sup_le fun p _ =>
+    (val_lt_two_pow_encLen (mem_encode_cap inst p.fst p.snd)).le
+  have ht2 := mul3_le ((Nat.mul_le_mul_left 16 (hadd 1 hnP)).trans (Nat.mul_assoc 16 2 P).symm.le)
+    (hadd 1 hnP) (hadd 2 hcapP)
+  rw [Nat.mul_assoc 16, ← Nat.pow_two] at ht2
   rw [CostFlowInstance.wordBound, pow_add, pow_mul', Nat.mul_comm _ (2 ^ 16)]
   have hsum := Nat.add_le_add (Nat.add_le_add ht1 ht2)
     (Nat.le_mul_of_pos_right 32 (Nat.one_le_pow 3 P h1P))

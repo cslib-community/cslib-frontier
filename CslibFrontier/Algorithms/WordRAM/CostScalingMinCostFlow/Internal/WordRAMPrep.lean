@@ -36,17 +36,6 @@ open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 open Cslib.WordRAM.Signed
 
-private theorem notMem {r : Fin 38} {S : List (Fin 38)} (h : List.elem r S = false) : r ∉ S :=
-  fun hm => Bool.noConfusion (h.symm.trans (List.elem_eq_true_of_mem hm))
-
-private theorem cap_le_cap (n k : ℕ) : capAddr n ≤ capAddr n + k := Nat.le_add_right _ k
-
-private theorem cap_le_scCost (n k : ℕ) : capAddr n ≤ scCostAddr n + k :=
-  (Nat.le_add_right _ _).trans (Nat.le_add_right _ k)
-
-private theorem cap_le_flow (n k : ℕ) : capAddr n ≤ flowAddr n + k :=
-  (cap_le_scCost n _).trans (Nat.le_add_right _ k)
-
 private theorem rowMajor_ne_of_ne {N ku kv : ℕ} (hku : ku < N) (hkv : kv < N)
     {u v : Fin N} (hne : ¬ (u.val = ku ∧ v.val = kv)) :
     u.val * N + v.val ≠ ku * N + kv := fun h => hne (by
@@ -111,8 +100,7 @@ private theorem fits_balance_parts (inst : CostFlowInstance) {w : ℕ}
 
 private theorem fits_lt_2n_of_lt_n {inst : CostFlowInstance} {w k : ℕ}
     (hw : Fits w inst.wordBound) (hk : k < inst.n) : Fits w (k + 1) :=
-  fits_addr_of_le_2n hw ((Nat.succ_le_of_lt hk).trans
-    ((Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)).trans (Nat.le_add_right _ 2)))
+  fits_of_le_succ_n hw ((Nat.succ_le_of_lt hk).trans (Nat.le_succ _))
 
 /-! ### Balance check (`balCheckCode`) -/
 
@@ -474,9 +462,9 @@ private theorem phase1ZeroLoop_spec (hw : Fits w inst.wordBound)
   obtain ⟨y, hy_ex, hy_c, hy_n, hy_2n, _, hy_z⟩ :=
     exec_loop_count_zero w phase1ZeroBody rIdx 7 P (fun _ _ h => h.2.2.2.1)
       (fun k s hlt hk ⟨hsc, hsn, hs2n, hsrc, hsz⟩ => by
-        have hge1 := cap_le_cap inst.n k
-        have hge2 := cap_le_scCost inst.n k
-        have hge3 := cap_le_flow inst.n k
+        have hge1 := Nat.le_add_right (capAddr inst.n) k
+        have hge2 := capAddr_le_scCostAddr inst.n k
+        have hge3 := capAddr_le_flowAddr inst.n k
         wram_exec (disch := first | assumption | exact Nat.le_refl _)
           [phase1ZeroBody, hk, hsc.hbaseCap, hsc.hbaseScCost, hsc.hbaseFlow, hsc.hcZero,
             hsc.hcOne, fits_capAddr_add hw hlt.le, fits_scCostAddr_add hw hlt.le,
@@ -522,7 +510,7 @@ private theorem phase1CopyLoop_spec (hw : Fits w inst.wordBound)
       (fun ku kv t hult hvlt htu hkv ⟨htc, htn, ht2n, htge, htcap⟩ => by
         obtain ⟨hf1, hf2, hf3⟩ := fits_input_cap_read inst hw ⟨ku, hult⟩ ⟨kv, hvlt⟩
         have hlt_sq := List.mul_add_lt_sq (Nat.lt_succ_of_lt hult) (Nat.lt_succ_of_lt hvlt)
-        have hge_c := cap_le_cap inst.n (ku * (inst.n + 1) + kv)
+        have hge_c := Nat.le_add_right (capAddr inst.n) (ku * (inst.n + 1) + kv)
         wram_exec (disch := first | assumption | exact Nat.le_refl _)
           [phase1CopyRowBody, htu, htc.hrNOrig, hkv, htc.hcTwo,
             htc.mem_cap ⟨ku, hult⟩ ⟨kv, hvlt⟩, htn, htc.hbaseCap, htc.hcOne, hf1, hf2, hf3,
@@ -636,14 +624,10 @@ private theorem phase1Art_write_mem {k : ℕ} (hlt : k < inst.n) (isPos : Bool)
           phase1CostFn inst (k + 1) u w') := by
   set r_w := cond isPos inst.n k
   set c_w := cond isPos k inst.n
-  have hr_w : r_w < inst.n + 1 := by
-    cases isPos
-    · exact Nat.lt_succ_of_lt hlt
-    · exact Nat.lt_succ_self _
-  have hc_w : c_w < inst.n + 1 := by
-    cases isPos
-    · exact Nat.lt_succ_self _
-    · exact Nat.lt_succ_of_lt hlt
+  have hr_w : r_w < inst.n + 1 := isPos.casesOn (motive := fun b => cond b inst.n k < inst.n + 1)
+    (Nat.lt_succ_of_lt hlt) (Nat.lt_succ_self _)
+  have hc_w : c_w < inst.n + 1 := isPos.casesOn (motive := fun b => cond b k inst.n < inst.n + 1)
+    (Nat.lt_succ_self _) (Nat.lt_succ_of_lt hlt)
   have hcell : ∀ u w' : Fin (inst.n + 1),
       (u.val = r_w ∧ w'.val = c_w →
         (inst.balance ⟨k, hlt⟩).natAbs = phase1CapFn inst (k + 1) u w' ∧
@@ -748,26 +732,10 @@ private theorem phase1ArtBody_spec (hw : Fits w inst.wordBound) (hin : InputFits
   have hf_ibk' : Fits w (inBalAddr inst.n + k) := hf_ibk
   have hlt_kn := List.mul_add_lt_sq (Nat.lt_succ_of_lt hlt) (Nat.lt_succ_self _)
   have hlt_nk := List.mul_add_lt_sq (Nat.lt_succ_self _) (Nat.lt_succ_of_lt hlt)
-  have hpost (isPos : Bool)
-      (hbal : if isPos then 0 < inst.balance v else inst.balance v < 0) :
-      (∀ u w' : Fin (inst.n + 1),
-        phase1ArtWriteMem inst.n (cond isPos inst.n k) (cond isPos k inst.n)
-            (inst.balance v).natAbs (2 * (inst.n + 2) + 1) s.mem
-          (flowAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = 0) ∧
-      (∀ u w' : Fin (inst.n + 1),
-        phase1ArtWriteMem inst.n (cond isPos inst.n k) (cond isPos k inst.n)
-            (inst.balance v).natAbs (2 * (inst.n + 2) + 1) s.mem
-          (capAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = phase1CapFn inst (k + 1) u w') ∧
-      (∀ u w' : Fin (inst.n + 1),
-        phase1ArtWriteMem inst.n (cond isPos inst.n k) (cond isPos k inst.n)
-            (inst.balance v).natAbs (2 * (inst.n + 2) + 1) s.mem
-          (scCostAddr inst.n + (u.val * (inst.n + 1) + w'.val)) =
-            phase1CostFn inst (k + 1) u w') :=
-    phase1Art_write_mem inst hlt isPos hbal hsfl hscap hscost
   unfold phase1ArtBody
   rcases lt_trichotomy (inst.balance v) 0 with hneg | hbal0 | hpos
-  · have hge1 := cap_le_cap inst.n (k * (inst.n + 1) + inst.n)
-    have hge2 := cap_le_scCost inst.n (k * (inst.n + 1) + inst.n)
+  · have hge1 := Nat.le_add_right (capAddr inst.n) (k * (inst.n + 1) + inst.n)
+    have hge2 := capAddr_le_scCostAddr inst.n (k * (inst.n + 1) + inst.n)
     have hf_1 : Fits w 1 := by simpa only [hneg, ↓reduceIte] using hf_sgn
     wram_exec (disch := first | assumption | exact Nat.le_refl _ | exact Nat.le_of_ble_eq_true rfl)
       [hk, hsc.hrInBal, hmem_v, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn, hsc.hbaseCap,
@@ -779,7 +747,7 @@ private theorem phase1ArtBody_spec (hw : Fits w inst.wordBound) (hin : InputFits
     refine ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
       by wram_simp, ?_⟩
     simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_false] using
-      hpost false hneg
+      phase1Art_write_mem inst hlt false hneg hsfl hscap hscost
   · have hnot_neg : ¬ inst.balance v < 0 := fun h => lt_irrefl 0 (hbal0 ▸ h)
     have hf_0 : Fits w 0 := by simpa only [hnot_neg, ↓reduceIte] using hf_sgn
     wram_exec (disch := first | assumption | exact Nat.le_refl _ | exact Nat.le_of_ble_eq_true rfl)
@@ -793,8 +761,8 @@ private theorem phase1ArtBody_spec (hw : Fits w inst.wordBound) (hin : InputFits
       fun u w' => by simpa only [Data.set_mem, hscap u w'] using (hcell0 u w').1,
       fun u w' => by simpa only [Data.set_mem, hscost u w'] using (hcell0 u w').2⟩
   · have hnot_neg : ¬ inst.balance v < 0 := not_lt_of_gt hpos
-    have hge1 := cap_le_cap inst.n (inst.n * (inst.n + 1) + k)
-    have hge2 := cap_le_scCost inst.n (inst.n * (inst.n + 1) + k)
+    have hge1 := Nat.le_add_right (capAddr inst.n) (inst.n * (inst.n + 1) + k)
+    have hge2 := capAddr_le_scCostAddr inst.n (inst.n * (inst.n + 1) + k)
     have hf_0 : Fits w 0 := by simpa only [hnot_neg, ↓reduceIte] using hf_sgn
     wram_exec (disch := first | assumption | exact Nat.le_refl _ | exact Nat.le_of_ble_eq_true rfl)
       [hk, hsc.hrInBal, hmem_v, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn, hsc.hbaseCap,
@@ -806,7 +774,7 @@ private theorem phase1ArtBody_spec (hw : Fits w inst.wordBound) (hin : InputFits
     refine ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
       by wram_simp, ?_⟩
     simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_true] using
-      hpost true hpos
+      phase1Art_write_mem inst hlt true hpos hsfl hscap hscost
 
 private theorem phase1ArtLoop_spec (hw : Fits w inst.wordBound) (hin : InputFits w inst.encode)
     {x : Data 38} (hx : CtxInv inst x) (hrN : x.regs rN = inst.n + 1)
@@ -1032,8 +1000,8 @@ private theorem phase2CompactFlowPart_spec (hw : Fits w inst.wordBound)
   have hlt_src := List.mul_add_lt_sq (Nat.lt_succ_of_lt hult) (Nat.lt_succ_of_lt hvlt)
   have hlt_dst := mul_add_lt_succ_sq hult hvlt
   obtain ⟨hf_m0, hf_i0, hf_c0⟩ := fits_input_cap_read inst hw u₀ v₀
-  have hge_fl := cap_le_flow inst.n (ku * inst.n + kv)
-  have hge_c := cap_le_cap inst.n (ku * inst.n + kv)
+  have hge_fl := capAddr_le_flowAddr inst.n (ku * inst.n + kv)
+  have hge_c := Nat.le_add_right (capAddr inst.n) (ku * inst.n + kv)
   have hmem_fl : t.mem (flowAddr inst.n + (ku * (inst.n + 1) + kv)) = f₀.toFun u₀ v₀ :=
     ht_todo u₀ v₀ (Or.inr ⟨rfl, le_rfl⟩)
   have hmem_c : t.mem (2 + (ku * inst.n + kv)) = inst.cap u₀ v₀ := htc.mem_cap u₀ v₀
@@ -1049,21 +1017,17 @@ private theorem phase2CompactFlowPart_spec (hw : Fits w inst.wordBound)
       exact ⟨by
           rw [Data.write_mem_of_ne (Ne.symm (cap_ne_flow hlt_dst))]
           simp only [Data.set_mem]
-          rw [Data.write_mem_self],
+          exact Data.write_mem_self _ _ _,
         by
           rw [Data.write_mem_self]
           exact (by ctxPreserve : CtxInv inst _).mem_cap u₀ v₀⟩
     · have hne := rowMajor_ne_of_ne hult hvlt heq
       obtain ⟨hp1, hp2, _⟩ := ht_done u v (huv.imp id fun ⟨h1, h2⟩ =>
         ⟨h1, (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ h2)).resolve_right fun h3 => heq ⟨h1, h3⟩⟩)
-      exact ⟨by
-          rw [Data.write_mem_of_ne (Ne.symm (cap_ne_flow hlt_dst))]
-          simp only [Data.set_mem, Data.write_mem_of_ne (fun h => hne (Nat.add_left_cancel h))]
-          exact hp1,
-        by rw [Data.write_mem_of_ne (fun h => hne (Nat.add_left_cancel h))]
-           simp only [Data.set_mem,
-             Data.write_mem_of_ne (cap_ne_flow (mul_add_lt_succ_sq u.isLt v.isLt))]
-           exact hp2⟩
+      exact ⟨by simpa only [Data.write_mem_of_ne (Ne.symm (cap_ne_flow hlt_dst)), Data.set_mem,
+          Data.write_mem_of_ne (fun h => hne (Nat.add_left_cancel h))] using hp1,
+        by simpa only [Data.write_mem_of_ne (fun h => hne (Nat.add_left_cancel h)), Data.set_mem,
+          Data.write_mem_of_ne (cap_ne_flow (mul_add_lt_succ_sq u.isLt v.isLt))] using hp2⟩
   · rw [Data.write_mem_of_ne (Ne.symm (cap_ne_scCost hlt_dst))]
     simp only [Data.set_mem,
       Data.write_mem_of_ne (scCost_ne_flow (mul_add_lt_succ_sq u.isLt v.isLt))]
@@ -1129,7 +1093,7 @@ private theorem phase2ScaleCostPart_spec (hw : Fits w inst.wordBound) (hn : 0 < 
       split_ifs <;> exact Nat.le_of_ble_eq_true rfl))
   have hmem_c : t₁.mem (inCostAddr inst.n + (ku * inst.n + kv)) = Signed.encode (inst.cost u₀ v₀) :=
     ht₁_c.mem_cost u₀ v₀
-  have hge_sc := cap_le_scCost inst.n (ku * inst.n + kv)
+  have hge_sc := capAddr_le_scCostAddr inst.n (ku * inst.n + kv)
   wram_exec (disch := first | assumption | exact Nat.le_refl _)
     [phase2ScaleCostPart, ht₁_c.hrInCost, ht₁_idx, hmem_c, ht₁_c.hcTwo, ht₁_n, ht₁_c.hbaseScCost,
       ht₁_v, ht₁_c.hcOne, Signed.encode_div_two, Signed.encode_mod_two, hf_ic,

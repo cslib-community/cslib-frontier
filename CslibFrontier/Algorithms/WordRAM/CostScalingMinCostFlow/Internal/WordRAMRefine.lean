@@ -42,24 +42,6 @@ open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 
-private theorem notMem {r : Fin 38} {S : List (Fin 38)} (h : List.elem r S = false) : r ∉ S :=
-  fun hm => Bool.noConfusion (h.symm.trans (List.elem_eq_true_of_mem hm))
-
-private theorem subMem {S₁ S₂ : List (Fin 38)} (h : S₁.all (fun x => List.elem x S₂) = true) :
-    ∀ r ∈ S₁, r ∈ S₂ :=
-  fun r hr => List.mem_of_elem_eq_true (List.all_eq_true.mp h r hr)
-
-private theorem cap_le_ord (n k : ℕ) : capAddr n ≤ ordAddr n + k :=
-  ((((((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ k)
-
-private theorem pi_le_ord (n : ℕ) : piAddr n ≤ ordAddr n :=
-  (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
-
-private theorem cur_le_ord (n : ℕ) : curAddr n ≤ ordAddr n :=
-  Nat.le_add_right _ _
-
 /-! ### Discharge subroutine (`dischargeCode`) -/
 
 section Discharge
@@ -194,16 +176,12 @@ private theorem dischargeBody_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
   · have hcur_eq : r.cur u = 2 * N := le_antisymm (hinv.curLe u) (not_lt.mp hlt)
     obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_fr, hx₁_cur, hx₁_rel, hx₁_rep⟩ :=
       relabelStepCode_spec inst M hw hctx hε_le hpi_abs u hx hrep hrU hrEE
+    simp only [discharge, hact, hlt, ↓reduceIte, ↓reduceDIte]
     exact ⟨x₁, (ExecWithin.branch_pos (cond := .eq rCur rTwoN) (neg := dischargeSlotCode)
         (by simp only [Cond.holds_eq, hrCur, hr2N, hcur_eq]) hx₁_ex).mono
         (Nat.le_of_ble_eq_true rfl),
-      hx₁_c, hx₁_fr.mono (subMem rfl),
-      by simpa only [discharge, hact, hlt, ↓reduceIte, ↓reduceDIte, Function.update_self]
-        using hx₁_cur,
-      by simpa only [discharge, hact, hlt, ↓reduceIte, ↓reduceDIte] using
-        (hx₁_fr.apply rDelta (notMem rfl)).trans hrDel,
-      by simpa only [discharge, hact, hlt, ↓reduceIte, ↓reduceDIte] using hx₁_rel,
-      by simpa only [discharge, hact, hlt, ↓reduceIte, ↓reduceDIte, relabelPi] using hx₁_rep⟩
+      hx₁_c, hx₁_fr.mono (subMem rfl), by simpa only [Function.update_self] using hx₁_cur,
+      (hx₁_fr.apply rDelta (notMem rfl)).trans hrDel, hx₁_rel, hx₁_rep⟩
 
 private theorem dischargeLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {ε : ℕ} (hε : 0 < ε) (hε_le : ε ≤ maxScaledCost M)
@@ -227,8 +205,7 @@ private theorem dischargeLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
           (discharge (scaledNetwork M) ε u fuel r).pi
           (discharge (scaledNetwork M) ε u fuel r).cur ord₀ y.mem
   | 0, r, x, _, hrank, hx, hrep, _, _, _, _, _, hrDel, hrRel => by
-    unfold dischargeRank at hrank
-    have hnot : ¬ 0 < r.flow.excess u := fun hpos => by simp [hpos] at hrank
+    have hnot : ¬ 0 < r.flow.excess u := fun hpos => by simp [dischargeRank, hpos] at hrank
     have hdel0 : x.regs rDelta = 0 := hrDel.trans (Int.toNat_of_nonpos (not_lt.mp hnot))
     exact ⟨x, (ExecWithin.loop_exit (by simp [Cond.holds_lt, hx.hcZero, hdel0])).mono
       ((Nat.le_of_ble_eq_true rfl : 2 ≤ 101).trans (Nat.le_add_left _ _)),
@@ -237,8 +214,7 @@ private theorem dischargeLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
     rw [discharge_succ_eq]
     by_cases hact : 0 < r.flow.excess u
     · have hcond : Cond.Holds (.lt cZero rDelta) x := by
-        simp only [Cond.holds_lt, hx.hcZero, hrDel]
-        exact Int.lt_toNat.mpr hact
+        simpa only [Cond.holds_lt, hx.hcZero, hrDel] using Int.lt_toNat.mpr hact
       obtain ⟨hinv₁, hrank₁, hdrop_or_done, _, _⟩ :=
         discharge_step_inv hε hopt₀ hget r hinv hact
       obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_fr, hx₁_cur, hx₁_del, hx₁_rel, hx₁_rep⟩ :=
@@ -246,12 +222,10 @@ private theorem dischargeLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
           hrCur hrDel hrRel
       set r₁ := discharge (scaledNetwork M) ε u 1 r
       rcases hdrop_or_done with hle0 | hdrop
-      · have hnot₁ : ¬ 0 < r₁.flow.excess u := not_lt.mpr hle0
-        rw [discharge_of_not_pos (scaledNetwork M) ε u r₁ hnot₁ fuel]
+      · rw [discharge_of_not_pos (scaledNetwork M) ε u r₁ (not_lt.mpr hle0) fuel]
         have hdel0 : x₁.regs rDelta = 0 := hx₁_del.trans (Int.toNat_of_nonpos hle0)
-        have hexit := ExecWithin.loop_exit (w := w) (x := x₁) (cond := .lt cZero rDelta)
-          (body := dischargeBody) (by simp [Cond.holds_lt, hx₁_c.hcZero, hdel0])
-        exact ⟨x₁, (ExecWithin.loop_iter hcond hx₁_ex hexit).mono (Nat.le_add_left 101 _),
+        exact ⟨x₁, (ExecWithin.loop_iter hcond hx₁_ex (ExecWithin.loop_exit
+            (by simp [Cond.holds_lt, hx₁_c.hcZero, hdel0]))).mono (Nat.le_add_left 101 _),
           hx₁_c, hx₁_fr, hx₁_rel, hx₁_rep⟩
       · obtain ⟨y, hy_ex, hy_c, hy_fr, hy_rel, hy_rep⟩ :=
           dischargeLoop_spec hw hctx hε hε_le hopt₀ hpi0_bound hget fuel r₁ x₁ hinv₁
@@ -264,10 +238,8 @@ private theorem dischargeLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
           (discharge_cur_other_and_uWork hε hopt₀ hget fuel r₁ hinv₁).1
         refine ⟨y, (ExecWithin.loop_iter hcond hx₁_ex hy_ex).mono ?_,
           hy_c, hx₁_fr.trans hy_fr, hy_rel, hy_rep⟩
-        have hsub : (uWork u r₁ - uWork u (discharge (scaledNetwork M) ε u fuel r₁)) + 1 ≤
-            uWork u r - uWork u (discharge (scaledNetwork M) ε u fuel r₁) :=
-          Nat.sub_add_comm huw_end ▸ Nat.sub_le_sub_right hdrop _
-        have hmul := Nat.mul_le_mul_left 99 hsub
+        have hmul := Nat.mul_le_mul_left 99
+          (Nat.sub_add_comm huw_end ▸ Nat.sub_le_sub_right hdrop _)
         rw [Nat.mul_add, Nat.mul_one] at hmul
         omega
     · rw [discharge_of_not_pos (scaledNetwork M) ε u r hact 1,
@@ -374,12 +346,10 @@ private theorem shiftOrderLoop_spec (hw : Fits w inst.wordBound) (hctx : Scaling
         RegFrame [rIdx, rAddr, rAddr2, rEx] x x₁ ∧ x₁.regs rIdx = k ∧
         x₁.mem = Function.update x.mem (ordAddr inst.n + (k + 1)) z0.val := by
       have hk1_le : k + 1 ≤ inst.n + 1 := hk_N.le.trans hctx.hN_le
-      have hge_ord := cap_le_ord inst.n (k + 1)
+      have hge_ord := capAddr_le_ordAddr inst.n (k + 1)
       wram_exec (disch := first | assumption | exact Nat.le_refl _)
         [shiftOrderBody, hidx, hx.hcOne, Nat.add_sub_cancel k 1, hx.hbaseOrd, hmk, Nat.succ_pos k,
-          fits_addr_of_le_2n hw ((Nat.le_succ k).trans (hk1_le.trans
-            ((Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)) 1).trans
-              (Nat.le_succ _)))),
+          fits_of_le_succ_n hw ((Nat.le_succ k).trans hk1_le),
           fits_ordAddr_add hw ((Nat.le_succ k).trans hk1_le), fits_ordAddr_add hw hk1_le]
       exact ⟨by ctxPreserve, by regFrame, by wram_simp, rfl⟩
     obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_fr, hx₁_idx, hx₁_mem⟩ := hstep
@@ -436,8 +406,7 @@ private theorem shiftOrderCode_spec (hw : Fits w inst.wordBound) (hctx : Scaling
     simpa only [hx₁_c.hbaseOrd, hx₁_u] using
       ExecWithin.store (B := .standard) (w := w) (x := x₁) (a := baseOrd) (s := rU)
   let x₂ := x₁.write (ordAddr inst.n) u.val
-  have hge_ord0 : capAddr inst.n ≤ ordAddr inst.n :=
-    Nat.add_zero (ordAddr inst.n) ▸ cap_le_ord inst.n 0
+  have hge_ord0 : capAddr inst.n ≤ ordAddr inst.n := capAddr_le_ordAddr inst.n
   have hx₂_c : CtxInv inst x₂ := by ctxPreserve
   have hp1 : ExecWithin (B := .standard) w (ram[ rPos ← cOne ]) x₂ (x₂.set rPos 1) 1 := by
     simpa only [hx₂_c.hcOne] using
@@ -452,9 +421,9 @@ private theorem shiftOrderCode_spec (hw : Fits w inst.wordBound) (hctx : Scaling
     rw [Data.set_mem, Data.write_mem_of_ne (Nat.ne_of_lt ha)]
     exact hx₁_out a (Or.inl ha)
   refine hrep.of_agree_lt_pi hN1
-    (fun a ha => hmem_eq a (Nat.lt_of_lt_of_le ha (pi_le_ord inst.n)))
+    (fun a ha => hmem_eq a (Nat.lt_of_lt_of_le ha (piAddr_le_ordAddr inst.n)))
     (fun z => (hmem_eq _ (Nat.lt_of_lt_of_le (Nat.add_lt_add_left (z.isLt.trans_le hN1) _)
-      (cur_le_ord inst.n))).trans (hrep.hpi z))
+      (curAddr_le_ordAddr inst.n))).trans (hrep.hpi z))
     (fun z => (hmem_eq _ (Nat.add_lt_add_left (z.isLt.trans_le hN1) _)).trans (hrep.hcur z))
     (fun i hi z hg => ?_)
   rw [moveToFront_getElem? hget i] at hg
@@ -525,10 +494,8 @@ private theorem outerRefineBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
     rw [← hstep.totalWork_diff, ← Nat.mul_add, Nat.sub_add_cancel hstep.totalWork_le]
   cases hdid : res.didRelabel
   · simp only [hdid, Bool.false_eq_true, ↓reduceIte, refineNext] at hrem_step hst1_eq hx₂_rel
-    have hinc := exec_inc_reg hx₂_c rPos hx₂_pos (fits_addr_of_le_2n hw
-      ((Nat.succ_le_of_lt hpos).trans (hN1.trans
-        ((Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)) 1).trans
-          (Nat.le_succ _)))))
+    have hinc := exec_inc_reg hx₂_c rPos hx₂_pos
+      (fits_of_le_succ_n hw ((Nat.succ_le_of_lt hpos).trans hN1))
     have hfr₀₂' : RegFrame (rU :: rPos :: dischargeDirty) x x₂ := hfr₀₂.mono (subMem rfl)
     refine ⟨x₂.set rPos (st.pos + 1), 99 * (uWork u (initDischarge st) - uWork u res) + 117,
       (h1.seq (h2.seq (hx₂_ex.seq (ExecWithin.branch_neg (cond := .eq rRel cOne)

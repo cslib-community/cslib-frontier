@@ -104,6 +104,66 @@ theorem cur_ne_ord {n a b : ℕ} (ha : a < n + 1) :
     curAddr n + a ≠ ordAddr n + b :=
   ne_add_of_lt_add ha
 
+theorem flow_ne_ex {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
+    flowAddr n + a ≠ exAddr n + b :=
+  ne_add_of_lt_add ha
+
+theorem pi_ne_cur {n a b : ℕ} (ha : a < n + 1) :
+    piAddr n + a ≠ curAddr n + b :=
+  ne_add_of_lt_add ha
+
+theorem pi_ne_ord {n a b : ℕ} (ha : a < n + 1) :
+    piAddr n + a ≠ ordAddr n + b :=
+  ne_add_of_lt_add2 ha
+
+theorem capAddr_le_scCostAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ scCostAddr n + k :=
+  (Nat.le_add_right (capAddr n) _).trans (Nat.le_add_right _ k)
+
+theorem capAddr_le_flowAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ flowAddr n + k :=
+  (capAddr_le_scCostAddr n _).trans (Nat.le_add_right _ k)
+
+theorem capAddr_le_exAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ exAddr n + k :=
+  (capAddr_le_flowAddr n _).trans (Nat.le_add_right _ k)
+
+theorem capAddr_le_piAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ piAddr n + k :=
+  (capAddr_le_exAddr n _).trans (Nat.le_add_right _ k)
+
+theorem capAddr_le_curAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ curAddr n + k :=
+  (capAddr_le_piAddr n _).trans (Nat.le_add_right _ k)
+
+theorem capAddr_le_ordAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ ordAddr n + k :=
+  (capAddr_le_curAddr n _).trans (Nat.le_add_right _ k)
+
+theorem capAddr_le_outAddr (n : ℕ) (k : ℕ := 0) : capAddr n ≤ outAddr n + k :=
+  (capAddr_le_ordAddr n _).trans (Nat.le_add_right _ k)
+
+theorem flowAddr_le_exAddr (n : ℕ) (k : ℕ := 0) : flowAddr n ≤ exAddr n + k :=
+  (Nat.le_add_right (flowAddr n) _).trans (Nat.le_add_right _ k)
+
+theorem exAddr_le_piAddr (n : ℕ) (k : ℕ := 0) : exAddr n ≤ piAddr n + k :=
+  (Nat.le_add_right (exAddr n) _).trans (Nat.le_add_right _ k)
+
+theorem exAddr_le_curAddr (n : ℕ) (k : ℕ := 0) : exAddr n ≤ curAddr n + k :=
+  (exAddr_le_piAddr n _).trans (Nat.le_add_right _ k)
+
+theorem exAddr_le_ordAddr (n : ℕ) (k : ℕ := 0) : exAddr n ≤ ordAddr n + k :=
+  (exAddr_le_curAddr n _).trans (Nat.le_add_right _ k)
+
+theorem exAddr_le_outAddr (n : ℕ) (k : ℕ := 0) : exAddr n ≤ outAddr n + k :=
+  (exAddr_le_ordAddr n _).trans (Nat.le_add_right _ k)
+
+theorem piAddr_le_curAddr (n : ℕ) (k : ℕ := 0) : piAddr n ≤ curAddr n + k :=
+  (Nat.le_add_right (piAddr n) _).trans (Nat.le_add_right _ k)
+
+theorem piAddr_le_ordAddr (n : ℕ) (k : ℕ := 0) : piAddr n ≤ ordAddr n + k :=
+  (piAddr_le_curAddr n _).trans (Nat.le_add_right _ k)
+
+theorem curAddr_le_ordAddr (n : ℕ) (k : ℕ := 0) : curAddr n ≤ ordAddr n + k :=
+  (Nat.le_add_right (curAddr n) _).trans (Nat.le_add_right _ k)
+
+theorem curAddr_le_outAddr (n : ℕ) (k : ℕ := 0) : curAddr n ≤ outAddr n + k :=
+  (curAddr_le_ordAddr n _).trans (Nat.le_add_right _ k)
+
 /-! ### Initial memory readout and word-size fit lemmas -/
 
 section InitMemAndFits
@@ -271,6 +331,11 @@ theorem fits_addr_of_le_2n (hw : Fits w inst.wordBound) {k : ℕ} (hk : k ≤ 2 
   rw [Nat.pow_two, show 2 * inst.n + 2 = 2 * (inst.n + 1) by rw [Nat.mul_add, Nat.mul_one]]
   exact Nat.mul_le_mul (Nat.le_of_ble_eq_true rfl) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
 
+theorem fits_of_le_succ_n (hw : Fits w inst.wordBound) {k : ℕ} (hk : k ≤ inst.n + 1) :
+    Fits w k :=
+  fits_addr_of_le_2n hw (hk.trans ((Nat.add_le_add_right
+    (Nat.le_mul_of_pos_left inst.n (Nat.succ_pos 1)) 1).trans (Nat.le_succ _)))
+
 theorem fits_addr_of_le_sq (hw : Fits w inst.wordBound) {k : ℕ}
     (hk : k ≤ (inst.n + 1) * (inst.n + 1)) : Fits w k :=
   fits_addr hw (hk.trans ((Nat.pow_two (inst.n + 1)).symm ▸
@@ -386,7 +451,7 @@ theorem CtxInv.of_delimit {inst : CostFlowInstance} {x y : Data 38} (hx : CtxInv
   hx.of_regs_mem (fun i hi1 _ => hfr.2 i (Or.inr hi1)) fun a _ => congrFun hfr.1 a
 
 /-- Discharge `CtxInv inst _` across chains of scratch/mutable `Data.set` and workspace
-`Data.write` updates (`capAddr inst.n ≤ a`). -/
+`Data.write` updates, closing `capAddr inst.n ≤ a` side goals from the local context. -/
 scoped macro "ctxPreserve" : tactic =>
   `(tactic| repeat first
     | assumption
@@ -448,6 +513,20 @@ theorem RegFrame.ctxInv {inst : CostFlowInstance} {S : List (Fin 38)} {x y : Dat
     (hdisj : ∀ r ∈ S, r.val < 9 ∨ 23 ≤ r.val := by decide) : CtxInv inst y :=
   hx.of_regs_mem (fun i hi1 hi2 => hfr i fun hmem =>
     (hdisj i hmem).elim (Nat.not_lt_of_ge hi1) (Nat.not_lt_of_ge hi2)) hm
+
+theorem notMem {r : Fin 38} {S : List (Fin 38)} (h : List.elem r S = false) : r ∉ S :=
+  fun hm => Bool.false_ne_true (h.symm.trans (List.elem_eq_true_of_mem hm))
+
+theorem subMem {S₁ S₂ : List (Fin 38)} (h : S₁.all (fun x => List.elem x S₂) = true) :
+    ∀ r ∈ S₁, r ∈ S₂ :=
+  fun r hr => List.mem_of_elem_eq_true (List.all_eq_true.mp h r hr)
+
+theorem disjCtx {S : List (Fin 38)}
+    (h : S.all (fun x => Nat.ble (x.val + 1) 9 || Nat.ble 23 x.val) = true) :
+    ∀ r ∈ S, r.val < 9 ∨ 23 ≤ r.val :=
+  fun r hr =>
+    (Bool.or_eq_true _ _).mp (List.all_eq_true.mp h r hr) |>.imp
+      Nat.le_of_ble_eq_true Nat.le_of_ble_eq_true
 
 private theorem input_cell_lt_capAddr {n : ℕ} (u v : Fin n) :
     2 + (u.val * n + v.val) < capAddr n ∧ inCostAddr n + (u.val * n + v.val) < capAddr n := by
@@ -555,10 +634,8 @@ theorem exec_loop_2d {inst : CostFlowInstance} (w : ℕ) (hw : Fits w inst.wordB
             (x := s.set rV 0) (Data.set_regs_self _ _ _)
             ⟨hinit_v ku s hult hku hsP,
               (Data.set_regs_of_ne (Fin.ne_of_val_ne (Nat.ne_of_beq_eq_false rfl)) _).trans hku⟩
-        have hku_le : ku + 1 ≤ 2 * inst.n + 2 := (Nat.succ_le_of_lt hult).trans
-          (hbound.trans ((Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)) 1).trans
-            (Nat.le_succ _)))
-        have hinc := exec_inc_reg (hctx ku bound t₁ ht₁_P) rU ht₁_u (fits_addr_of_le_2n hw hku_le)
+        have hinc := exec_inc_reg (hctx ku bound t₁ ht₁_P) rU ht₁_u
+          (fits_of_le_succ_n hw ((Nat.succ_le_of_lt hult).trans hbound))
         exact ⟨t₁.set rU (ku + 1), (hv0.seq (ht₁_ex.seq hinc)).mono (by
           rw [Nat.add_comm 1, Nat.add_assoc, Nat.add_assoc]),
           hrow ku t₁ hult ht₁_u ht₁_P, Data.set_regs_self _ _ _⟩)
@@ -630,11 +707,6 @@ theorem setupCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w inst.wor
     by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp, fun _ _ => rfl⟩
 
-private theorem capAddr_le_outAddr (n : ℕ) : capAddr n ≤ outAddr n :=
-  (((((((Nat.le_add_right (capAddr n) _).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans
-    (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _))
-
 theorem zeroNOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w inst.wordBound)
     {x : Data 38} (hx : CtxInv inst x) :
     ∃ y, ExecWithin w zeroNOutCode x y 3 ∧ CtxInv inst y ∧
@@ -642,7 +714,7 @@ theorem zeroNOutCode_spec (inst : CostFlowInstance) {w : ℕ} (hw : Fits w inst.
   wram_exec (disch := first | assumption | exact Nat.le_refl _)
     [zeroNOutCode, hx.houtBase, hx.hcOne,
       fits_outAddr_add hw ((Nat.le_of_ble_eq_true rfl : 1 ≤ 4).trans (Nat.le_add_left 4 _))]
-  have hle0 := capAddr_le_outAddr inst.n
+  have hle0 : capAddr inst.n ≤ outAddr inst.n := capAddr_le_outAddr inst.n
   have hy_ctx := ((hx.write_ge hle0 1).set (r := rAddr) (Or.inr (Nat.le_of_ble_eq_true rfl))
     (outAddr inst.n + 1)).write_ge (hle0.trans (Nat.le_succ _)) 1
   refine ⟨hy_ctx, ?_⟩
