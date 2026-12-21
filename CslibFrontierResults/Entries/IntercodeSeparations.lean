@@ -38,7 +38,7 @@ register_result "intercode-hierarchy-separations" where
     Cslib.Language.isMIntercode_iff_isMIndependent,
     Cslib.Language.isNDependenceSystem_setOf_not_isMIndependent
   ]
-  review := .externalAgentReviewed
+  review := .agentReviewed
   reviewNote := "Independent agent primary-source check by claude-source-20194 at commit \
     a3b9ed98f2 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 516, 520, 545–546, 549–551, 554–556 and 565–566, including the rendered Fig. 6.2; scan \
