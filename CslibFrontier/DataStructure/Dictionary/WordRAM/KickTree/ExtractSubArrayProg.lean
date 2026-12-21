@@ -12,7 +12,6 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Ring
 
 /-!
 # `O(1)` Sub-Array Slice Extraction from Nibble-Packed `MiniArray`s
@@ -26,7 +25,7 @@ the `O(1)` width-free Word-RAM program `extractSubArrayPackedGenProg` using at m
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.subMiniArray`: contiguous slice
-  `MiniArray ℕ bS` starting at `subStart` inside `A : MiniArray ℕ G` (`subStart + bS ≤ G`).
+  `MiniArray α bS` starting at `subStart` inside `A : MiniArray α G` (`subStart + bS ≤ G`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.extractSubArrayPacked`: pure `O(1)` bitwise
   extraction of `packCombined4 (subMiniArray A subStart bS h)` from `(packDelim4 A, packData4 A)`
   via two `select1Entry` lookups.
@@ -39,9 +38,8 @@ the `O(1)` width-free Word-RAM program `extractSubArrayPackedGenProg` using at m
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.read_subMiniArray`,
-  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.nibblePref_subMiniArray`: element access and
-  prefix nibble-width decomposition for `subMiniArray`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.nibblePref_subMiniArray`: prefix nibble-width
+  decomposition for `subMiniArray`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.packDelim4_subMiniArray_eq`,
   `Cslib.DataStructure.Dictionary.WordRAM.KickTree.packData4_subMiniArray_eq`,
   `Cslib.DataStructure.Dictionary.WordRAM.KickTree.extractSubArrayPacked_eq`: bitwise slice
@@ -58,8 +56,9 @@ the `O(1)` width-free Word-RAM program `extractSubArrayPackedGenProg` using at m
 * `extractSubArrayPacked_eq` combines `packDelim4_subMiniArray_eq` and
   `packData4_subMiniArray_eq`, mirroring `packDelim4_splice_eq` and `packData4_splice_eq` in
   `MiniArraySlice`.
-* `extractSubArrayPackedGenProg_framedTriple` discharges the two-branch `pStart` computation once
-  before joining the shared `pLast` select1 call and post-state arithmetic.
+* `extractSubArrayPackedGenProg` reuses `MiniArraySlice.subChunkPrevPosProg` (with
+  `realizesBounded_subChunkPrevPos` and `framedTriple_subChunkPrevPos`) for the two-branch
+  `pStart` query before joining the shared `pLast` select1 call and post-state arithmetic.
 
 ## References
 
@@ -83,14 +82,14 @@ open Cslib.DataStructure.Dictionary.WordRAM.MiniArraySlice
 
 /-! ## Section 1: Pure `subMiniArray` and `extractSubArrayPacked` -/
 
-/-- Contiguous sub-array `MiniArray ℕ bS` of length `bS` starting at offset `subStart` inside
-`A : MiniArray ℕ G` (`subStart + bS ≤ G`). -/
-@[expose] def subMiniArray {G : ℕ} (A : MiniArray ℕ G) (subStart bS : ℕ)
-    (h : subStart + bS ≤ G) : MiniArray ℕ bS where
+/-- Contiguous sub-array `MiniArray α bS` of length `bS` starting at offset `subStart` inside
+`A : MiniArray α G` (`subStart + bS ≤ G`). -/
+@[expose] def subMiniArray {α : Type*} {G : ℕ} (A : MiniArray α G) (subStart bS : ℕ)
+    (h : subStart + bS ≤ G) : MiniArray α bS where
   data j := A.data ⟨subStart + j.val, (Nat.add_lt_add_left j.isLt _).trans_le h⟩
 
 /-- Element access on `subMiniArray A subStart bS h` reads `A` at `subStart + j.val`. -/
-@[simp] theorem read_subMiniArray {G : ℕ} (A : MiniArray ℕ G) (subStart bS : ℕ)
+@[simp] theorem read_subMiniArray {α : Type*} {G : ℕ} (A : MiniArray α G) (subStart bS : ℕ)
     (h : subStart + bS ≤ G) (j : Fin bS) :
     (subMiniArray A subStart bS h).read j =
       A.read ⟨subStart + j.val, (Nat.add_lt_add_left j.isLt _).trans_le h⟩ := rfl
@@ -110,7 +109,7 @@ theorem nibblePref_subMiniArray {G : ℕ} (A : MiniArray ℕ G) (subStart bS : �
       nibblePref_subMiniArray A subStart bS h m hm_lt.le,
       nibblePref_succ (subMiniArray A subStart bS h) ⟨m, hm_lt⟩]
     dsimp only [subMiniArray]
-    ring
+    omega
 
 /-- Pure `O(1)` extraction of `packCombined4 (subMiniArray A subStart bS h)` from
 `(delimWord, dataWord)` via two `select1Entry` lookups. -/
@@ -244,35 +243,43 @@ private theorem select1_subStart_eq {b G : ℕ} (A : MiniArray ℕ G) (hfit : G 
     rw [hs, show subStart - 1 + 1 = subStart by omega]
     omega
 
-/-- **Exact bit-slice theorem**: extracting length `0 < bS` at `subStart` (`subStart + bS ≤ G`)
+private theorem packCombined4_zero (B : MiniArray ℕ 0) : packCombined4 B = 0 := by
+  unfold packCombined4 packDelim4 packData4
+  simp only [List.finRange_zero, List.foldr_nil, Nat.zero_shiftLeft, Nat.or_zero]
+
+/-- **Exact bit-slice theorem**: extracting length `bS` at `subStart` (`subStart + bS ≤ G`)
 from `(packDelim4 A, packData4 A)` when `G + nibblePref A G ≤ b` produces
 `packCombined4 (subMiniArray A subStart bS h)`. -/
 theorem extractSubArrayPacked_eq {b G : ℕ} (A : MiniArray ℕ G)
-    (hfit : G + nibblePref A G ≤ b) {subStart bS : ℕ}
-    (hbS : 0 < bS) (h : subStart + bS ≤ G) :
+    (hfit : G + nibblePref A G ≤ b) {subStart bS : ℕ} (h : subStart + bS ≤ G) :
     extractSubArrayPacked b (packDelim4 A) (packData4 A) subStart bS =
       packCombined4 (subMiniArray A subStart bS h) := by
-  let subArr := subMiniArray A subStart bS h
-  change extractSubArrayPacked b (packDelim4 A) (packData4 A) subStart bS = packCombined4 subArr
-  have hpEnd : select1Entry b (packDelim4 A) (subStart + bS - 1) + 1 =
-      (subStart + bS) + nibblePref A (subStart + bS) := by
-    have hs := select1_packDelim4_eq (b := b) A hfit ⟨subStart + bS - 1, by omega⟩
-    dsimp only at hs
-    rw [hs, show subStart + bS - 1 + 1 = subStart + bS by omega]
-    omega
-  have hpref_end := nibblePref_subMiniArray A subStart bS h bS le_rfl
-  change _ = nibblePref A subStart + nibblePref subArr bS at hpref_end
-  unfold extractSubArrayPacked packCombined4
-  simp only [hbS.ne', ↓reduceIte, select1_subStart_eq A hfit (subStart := subStart) (by omega),
-    hpEnd]
-  have hlSub_eq : ((subStart + bS) + nibblePref A (subStart + bS)) -
-      (subStart + nibblePref A subStart) = bS + nibblePref subArr bS := by omega
-  have hnibStart_eq : (subStart + nibblePref A subStart) - subStart = nibblePref A subStart := by
-    omega
-  have hnibLen_eq : (bS + nibblePref subArr bS) - bS = nibblePref subArr bS := by omega
-  rw [hlSub_eq, hnibStart_eq, hnibLen_eq,
-    packDelim4_subMiniArray_eq A subStart bS h,
-    packData4_subMiniArray_eq A subStart bS h]
+  by_cases hbS0 : bS = 0
+  · subst hbS0
+    rw [packCombined4_zero]
+    unfold extractSubArrayPacked
+    simp only [↓reduceIte]
+  · let subArr := subMiniArray A subStart bS h
+    change extractSubArrayPacked b (packDelim4 A) (packData4 A) subStart bS = packCombined4 subArr
+    have hpEnd : select1Entry b (packDelim4 A) (subStart + bS - 1) + 1 =
+        (subStart + bS) + nibblePref A (subStart + bS) := by
+      have hs := select1_packDelim4_eq (b := b) A hfit ⟨subStart + bS - 1, by omega⟩
+      dsimp only at hs
+      rw [hs, show subStart + bS - 1 + 1 = subStart + bS by omega]
+      omega
+    have hpref_end := nibblePref_subMiniArray A subStart bS h bS le_rfl
+    change _ = nibblePref A subStart + nibblePref subArr bS at hpref_end
+    unfold extractSubArrayPacked packCombined4
+    simp only [hbS0, ↓reduceIte, select1_subStart_eq A hfit (subStart := subStart) (by omega),
+      hpEnd]
+    have hlSub_eq : ((subStart + bS) + nibblePref A (subStart + bS)) -
+        (subStart + nibblePref A subStart) = bS + nibblePref subArr bS := by omega
+    have hnibStart_eq : (subStart + nibblePref A subStart) - subStart = nibblePref A subStart := by
+      omega
+    have hnibLen_eq : (bS + nibblePref subArr bS) - bS = nibblePref subArr bS := by omega
+    rw [hlSub_eq, hnibStart_eq, hnibLen_eq,
+      packDelim4_subMiniArray_eq A subStart bS h,
+      packData4_subMiniArray_eq A subStart bS h]
 
 /-! ## Section 2: `O(1)` Word-RAM Extractor Program and Verification -/
 
@@ -314,31 +321,25 @@ def extractSubArrayPackedGenProg (d : ExtractSubArrayInput) : Memory.Prog ℕ :=
     let remB ← pure (frp.b - d.subStart)
     if d.bS ≤ remB then
       let endIdx ← pure (d.subStart + d.bS - 1)
-      if endIdx < frp.b then
-        (if d.subStart = 0 then pure 0
-         else do
-           let sm1 ← pure (d.subStart - 1)
-           let p0 ← lookupSelect1Prog (frp, (delimM, sm1))
-           if p0 < frp.b then pure (p0 + 1) else pure 0) >>= fun pStart => do
-        let pLast ← lookupSelect1Prog (frp, (delimM, endIdx))
-        if pLast < frp.b then
-          let pEnd ← pure (pLast + 1)
-          if d.subStart ≤ pStart then
-            if pStart ≤ pEnd then
-              let lSub ← pure (pEnd - pStart)
-              if d.bS ≤ lSub then
-                let nibStart ← pure (pStart - d.subStart)
-                let nibLen ← pure (lSub - d.bS)
-                if lSub + 4 * nibLen ≤ frp.b then
-                  let maskL ← pure ((1 <<< lSub) - 1)
-                  let shData ← pure (4 * nibStart)
-                  let lenData ← pure (4 * nibLen)
-                  let maskD ← pure ((1 <<< lenData) - 1)
-                  let delimSub ← pure ((delimM >>> pStart) &&& maskL)
-                  let dataSub ← pure ((d.dataWord >>> shData) &&& maskD)
-                  let dataSh ← pure (dataSub <<< lSub)
-                  pure (delimSub ||| dataSh)
-                else pure 0
+      let pStart ← subChunkPrevPosProg (frp, (delimM, d.subStart))
+      let pLast ← lookupSelect1Prog (frp, (delimM, endIdx))
+      if pLast < frp.b then
+        let pEnd ← pure (pLast + 1)
+        if d.subStart ≤ pStart then
+          if pStart ≤ pEnd then
+            let lSub ← pure (pEnd - pStart)
+            if d.bS ≤ lSub then
+              let nibStart ← pure (pStart - d.subStart)
+              let nibLen ← pure (lSub - d.bS)
+              if lSub + 4 * nibLen ≤ frp.b then
+                let maskL ← pure ((1 <<< lSub) - 1)
+                let shData ← pure (4 * nibStart)
+                let lenData ← pure (4 * nibLen)
+                let maskD ← pure ((1 <<< lenData) - 1)
+                let delimSub ← pure ((delimM >>> pStart) &&& maskL)
+                let dataSub ← pure ((d.dataWord >>> shData) &&& maskD)
+                let dataSh ← pure (dataSub <<< lSub)
+                pure (delimSub ||| dataSh)
               else pure 0
             else pure 0
           else pure 0
@@ -349,7 +350,6 @@ def extractSubArrayPackedGenProg (d : ExtractSubArrayInput) : Memory.Prog ℕ :=
 
 private theorem shiftLeft_and_mask_lt_two_pow_of_add_le {y k m B w : ℕ}
     (hB : k + m ≤ B) (hBw : B < w) : ((y &&& ((1 <<< k) - 1)) <<< m) < 2 ^ w := by
-  have hkm_w : k + m < w := hB.trans_lt hBw
   have hy : y &&& ((1 <<< k) - 1) < 2 ^ k := by
     rw [Nat.one_shiftLeft]
     exact Nat.and_two_pow_sub_one_lt y k
@@ -371,7 +371,7 @@ theorem realizes_extractSubArrayPackedGen :
       extractSubArrayInputWords (WordEncoding.encode (α := ℕ))
       ExtractSubArrayPre (fun _ _ => 0) := by
   unfold extractSubArrayPackedGenProg
-  realize [realizesBounded_lookupSelect1]
+  realize [realizesBounded_subChunkPrevPos, realizesBounded_lookupSelect1]
   all_goals (
     dsimp only at *
     obtain ⟨hwEq, hv⟩ := h
@@ -404,98 +404,76 @@ theorem realizes_extractSubArrayPackedGen :
         (shiftLeft_and_mask_lt_two_pow_of_add_le (B := d.frp.b) (by omega) (by omega))
     | omega
 
-private theorem framedTriple_extractStart {frp : FRTablesParams} {s : Memory.State} {G : ℕ}
-    (hv : frp.Valid s.frontier) (hrep : FRTablesRep frp s.mem)
-    (A : MiniArray ℕ G) (hfit : G + nibblePref A G ≤ frp.b)
-    {subStart : ℕ} (hsub : subStart < G) :
-    Memory.FramedTriple frp.w s
-      (if subStart = 0 then pure 0
-       else do
-         let sm1 ← pure (subStart - 1)
-         let p0 ← lookupSelect1Prog (frp, (packDelim4 A, sm1))
-         if p0 < frp.b then pure (p0 + 1) else pure 0)
-      2 ∅ fun pStart t => pStart = subStart + nibblePref A subStart ∧ t = s := by
-  by_cases hs0 : subStart = 0
-  · rw [ite_eq_left hs0]
-    framed_triple
-    exact ⟨by rw [hs0, nibblePref_zero, Nat.add_zero], rfl⟩
-  · have hss := select1_subStart_eq (b := frp.b) A hfit hsub.le
-    rw [ite_eq_right hs0] at hss
-    have hm := nibblePref_mono A hsub.le
-    have hsel := (framedTriple_lookupSelect1 hv hrep (hv.powB_eq ▸ (packDelim4_lt A).trans_le
-        (Nat.pow_le_pow_right two_pos hfit)) (by omega : subStart - 1 < frp.b)).mono
-      (Q' := fun res t => res = (subStart - 1) + nibblePref A subStart ∧ t = s)
-      le_rfl fun _ _ ⟨ht, hr⟩ => ⟨hr.trans (by omega), ht⟩
-    rw [ite_eq_right hs0, pure_bind]
-    refine Memory.FramedTriple.call_eq hsel (Set.empty_subset _) (c₂ := 0) ?_
-    framed_triple [(by omega : (subStart - 1) + nibblePref A subStart < frp.b)]
-
 /-- Read-only (`∅`-frame) `Memory.FramedTriple` specification of `extractSubArrayPackedGenProg`:
-when `G + nibblePref A G ≤ frp.b`, `0 < bS`, `h : subStart + bS ≤ G`, and
+when `G + nibblePref A G ≤ frp.b`, `h : subStart + bS ≤ G`, and
 `bS + 5 * nibblePref (subMiniArray A subStart bS h) bS ≤ frp.b`, computes
 `packCombined4 (subMiniArray A subStart bS h)` in at most `4` memory operations without modifying
 memory. -/
 theorem extractSubArrayPackedGenProg_framedTriple {frp : FRTablesParams} {s : Memory.State} {G : ℕ}
     (hv : frp.Valid s.frontier) (hrep : FRTablesRep frp s.mem)
     (A : MiniArray ℕ G) (hfit : G + nibblePref A G ≤ frp.b)
-    {subStart bS : ℕ} (hbS : 0 < bS) (h : subStart + bS ≤ G)
+    {subStart bS : ℕ} (h : subStart + bS ≤ G)
     (hfit_sub : bS + 5 * nibblePref (subMiniArray A subStart bS h) bS ≤ frp.b) :
     Memory.FramedTriple frp.w s
       (extractSubArrayPackedGenProg ⟨frp, packDelim4 A, packData4 A, subStart, bS⟩) 4 ∅
       fun res t => t = s ∧ res = packCombined4 (subMiniArray A subStart bS h) := by
-  have hd_pow : packDelim4 A < 2 ^ frp.b :=
-    (packDelim4_lt A).trans_le (Nat.pow_le_pow_right two_pos hfit)
-  have hmask_eq : packDelim4 A &&& (1 <<< frp.b - 1) = packDelim4 A := by
-    rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hd_pow]
-  have hend_G : subStart + bS - 1 < G := by omega
-  have hsel_last : select1Entry frp.b (packDelim4 A) (subStart + bS - 1) =
-      (subStart + bS - 1) + nibblePref A (subStart + bS) := by
-    have hs := select1_packDelim4_eq (b := frp.b) A hfit ⟨subStart + bS - 1, hend_G⟩
-    dsimp only at hs
-    rwa [show subStart + bS - 1 + 1 = subStart + bS by omega] at hs
-  have hpLast_lt : (subStart + bS - 1) + nibblePref A (subStart + bS) < frp.b := by
-    have hm := nibblePref_mono A h
-    omega
-  have hpStart_ft := framedTriple_extractStart hv hrep A hfit (by omega : subStart < G)
-  have hpLast_ft := (framedTriple_lookupSelect1 hv hrep (hv.powB_eq ▸ hd_pow)
-    (hend_G.trans_le ((Nat.le_add_right _ _).trans hfit))).mono
-    (Q' := fun res t => res = (subStart + bS - 1) + nibblePref A (subStart + bS) ∧ t = s)
-    le_rfl fun _ _ ⟨ht, hr⟩ => ⟨hr.trans hsel_last, ht⟩
-  have hpref_end := nibblePref_subMiniArray A subStart bS h bS le_rfl
-  change _ = nibblePref A subStart + nibblePref (subMiniArray A subStart bS h) bS at hpref_end
-  have hm_sub : nibblePref A subStart ≤ nibblePref A (subStart + bS) :=
-    nibblePref_mono A (Nat.le_add_right _ _)
-  have hex := extractSubArrayPacked_eq (b := frp.b) A hfit hbS h
-  unfold extractSubArrayPacked at hex
-  simp only [hbS.ne', ↓reduceIte, select1_subStart_eq A hfit (subStart := subStart) (by omega),
-    hsel_last] at hex
-  have hss_b : subStart < frp.b :=
-    (by omega : subStart < G).trans_le ((Nat.le_add_right _ _).trans hfit)
-  have hbS_rem : bS ≤ frp.b - subStart := by omega
-  have hend_b : subStart + bS - 1 < frp.b :=
-    hend_G.trans_le ((Nat.le_add_right _ _).trans hfit)
-  unfold extractSubArrayPackedGenProg
-  dsimp only
-  rw [pure_bind, pure_bind, hmask_eq, ite_eq_right hbS.ne', ite_eq_left hss_b, pure_bind,
-    ite_eq_left hbS_rem, pure_bind, ite_eq_left hend_b]
-  refine Memory.FramedTriple.call_eq hpStart_ft (Set.empty_subset _) (c₂ := 2) ?_
-  refine Memory.FramedTriple.call_eq hpLast_ft (Set.empty_subset _) (c₂ := 0) ?_
-  framed_triple [hpLast_lt, (by omega : subStart ≤ subStart + nibblePref A subStart),
-    (by omega : subStart + nibblePref A subStart ≤
-      (subStart + bS - 1) + nibblePref A (subStart + bS) + 1),
-    (by omega : bS ≤ ((subStart + bS - 1) + nibblePref A (subStart + bS) + 1) -
-      (subStart + nibblePref A subStart)),
-    (by omega : (((subStart + bS - 1) + nibblePref A (subStart + bS) + 1) -
-      (subStart + nibblePref A subStart)) + 4 * ((((subStart + bS - 1) +
-      nibblePref A (subStart + bS) + 1) - (subStart + nibblePref A subStart)) - bS) ≤ frp.b)]
-  rw [Nat.one_shiftLeft, Nat.one_shiftLeft]
-  refine ⟨rfl, ?_⟩
-  simpa only [show (subStart + bS - 1 + nibblePref A (subStart + bS) + 1) -
-      (subStart + nibblePref A subStart) =
-      bS + nibblePref (subMiniArray A subStart bS h) bS by omega,
-    show subStart + nibblePref A subStart - subStart = nibblePref A subStart by omega,
-    show bS + nibblePref (subMiniArray A subStart bS h) bS - bS =
-      nibblePref (subMiniArray A subStart bS h) bS by omega] using hex
+  by_cases hbS0 : bS = 0
+  · subst hbS0
+    unfold extractSubArrayPackedGenProg
+    dsimp only
+    rw [pure_bind, pure_bind, ite_eq_left rfl]
+    exact Memory.FramedTriple.pure (c := 4) ⟨rfl, (packCombined4_zero _).symm⟩
+  · have hd_pow : packDelim4 A < 2 ^ frp.b :=
+      (packDelim4_lt A).trans_le (Nat.pow_le_pow_right two_pos hfit)
+    have hmask_eq : packDelim4 A &&& (1 <<< frp.b - 1) = packDelim4 A := by
+      rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hd_pow]
+    have hend_G : subStart + bS - 1 < G := by omega
+    have hsel_last : select1Entry frp.b (packDelim4 A) (subStart + bS - 1) =
+        (subStart + bS - 1) + nibblePref A (subStart + bS) := by
+      have hs := select1_packDelim4_eq (b := frp.b) A hfit ⟨subStart + bS - 1, hend_G⟩
+      dsimp only at hs
+      rwa [show subStart + bS - 1 + 1 = subStart + bS by omega] at hs
+    have hpLast_lt : (subStart + bS - 1) + nibblePref A (subStart + bS) < frp.b := by
+      have hm := nibblePref_mono A h
+      omega
+    have hpStart_ft := (framedTriple_subChunkPrevPos hv hrep A hfit ⟨subStart, by omega⟩).mono
+      (Q' := fun res t => res = subStart + nibblePref A subStart ∧ t = s)
+      le_rfl fun _ _ ⟨ht, hr⟩ => ⟨hr, ht⟩
+    have hpLast_ft := (framedTriple_lookupSelect1 hv hrep (hv.powB_eq ▸ hd_pow)
+      (hend_G.trans_le ((Nat.le_add_right _ _).trans hfit))).mono
+      (Q' := fun res t => res = (subStart + bS - 1) + nibblePref A (subStart + bS) ∧ t = s)
+      le_rfl fun _ _ ⟨ht, hr⟩ => ⟨hr.trans hsel_last, ht⟩
+    have hpref_end := nibblePref_subMiniArray A subStart bS h bS le_rfl
+    change _ = nibblePref A subStart + nibblePref (subMiniArray A subStart bS h) bS at hpref_end
+    have hm_sub : nibblePref A subStart ≤ nibblePref A (subStart + bS) :=
+      nibblePref_mono A (Nat.le_add_right _ _)
+    have hex := extractSubArrayPacked_eq (b := frp.b) A hfit h
+    unfold extractSubArrayPacked at hex
+    simp only [hbS0, ↓reduceIte, select1_subStart_eq A hfit (subStart := subStart) (by omega),
+      hsel_last] at hex
+    unfold extractSubArrayPackedGenProg
+    dsimp only
+    rw [pure_bind, pure_bind, hmask_eq, ite_eq_right hbS0,
+      ite_eq_left ((by omega : subStart < G).trans_le ((Nat.le_add_right _ _).trans hfit)),
+      pure_bind, ite_eq_left (by omega : bS ≤ frp.b - subStart), pure_bind]
+    refine Memory.FramedTriple.call_eq hpStart_ft (Set.empty_subset _) (c₂ := 2) ?_
+    refine Memory.FramedTriple.call_eq hpLast_ft (Set.empty_subset _) (c₂ := 0) ?_
+    framed_triple [hpLast_lt, (by omega : subStart ≤ subStart + nibblePref A subStart),
+      (by omega : subStart + nibblePref A subStart ≤
+        (subStart + bS - 1) + nibblePref A (subStart + bS) + 1),
+      (by omega : bS ≤ ((subStart + bS - 1) + nibblePref A (subStart + bS) + 1) -
+        (subStart + nibblePref A subStart)),
+      (by omega : (((subStart + bS - 1) + nibblePref A (subStart + bS) + 1) -
+        (subStart + nibblePref A subStart)) + 4 * ((((subStart + bS - 1) +
+        nibblePref A (subStart + bS) + 1) - (subStart + nibblePref A subStart)) - bS) ≤ frp.b)]
+    rw [Nat.one_shiftLeft, Nat.one_shiftLeft]
+    refine ⟨rfl, ?_⟩
+    simpa only [show (subStart + bS - 1 + nibblePref A (subStart + bS) + 1) -
+        (subStart + nibblePref A subStart) =
+        bS + nibblePref (subMiniArray A subStart bS h) bS by omega,
+      show subStart + nibblePref A subStart - subStart = nibblePref A subStart by omega,
+      show bS + nibblePref (subMiniArray A subStart bS h) bS - bS =
+        nibblePref (subMiniArray A subStart bS h) bS by omega] using hex
 
 /-! ## Section 3: Non-Vacuity Example -/
 
@@ -543,7 +521,7 @@ private example :
     change 2 + 5 * nibblePref (subMiniArray A 1 2 hsub) 2 ≤ 8
     omega
   exact ⟨t, ⟨rfl, hvt⟩,
-    extractSubArrayPackedGenProg_framedTriple hvt hpost.rep A hfit (by decide) hsub hfit_sub⟩
+    extractSubArrayPackedGenProg_framedTriple hvt hpost.rep A hfit hsub hfit_sub⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 
