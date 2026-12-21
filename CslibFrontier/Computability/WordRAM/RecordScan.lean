@@ -21,6 +21,8 @@ supplies either a semantic progress invariant or a register holding the row numb
 
 * `ExecWithin.loop_permuteRows` tracks a semantic row number under an arbitrary guard.
 * `ExecWithin.loop_scatterRows` uses a register counter and returns its final value.
+* `ExecWithin.loop_writeWords` stores fixed-width records in the order visited.
+* `ExecWithin.loop_scatterWords` writes a single word at each permuted destination.
 * `ExecWithin.loop_checkRows` emits records in order and accumulates a Boolean verdict.
 -/
 
@@ -109,6 +111,54 @@ theorem loop_scatterRows {B : Basis} {r w ticks count width : ℕ} (visit : Code
       obtain ⟨y, run, valid, inc, written⟩ := step j z hz.2 hz.1 frame
       exact ⟨y, run, ⟨valid, inc⟩, written⟩)
   exact ⟨y, run, fixed, done, saved, frame⟩
+
+/-- A counted loop writing one fixed-width record per iteration realizes the entire table.
+The caller supplies the register invariant and the single-record execution. Reads outside the
+output interval always see the original memory. -/
+theorem loop_writeWords {B : Basis} {r w ticks count width : ℕ} (visit : Code B r)
+    (index limit : Fin r) (x : Data r) (base : ℕ) (mem : ℕ → ℕ)
+    (row : Fin count → Fin width → ℕ)
+    (state : Data r → Prop) (initial : state x) (zero : x.regs index = 0) (input : x.mem = mem)
+    (stop : ∀ z, state z → z.regs limit = count)
+    (step : ∀ z, state z → (∀ a, a < base ∨ base + width * count ≤ a → z.mem a = mem a) →
+      ∀ h : z.regs index < count, ∃ y, ExecWithin w visit z y ticks ∧ state y ∧
+        y.regs index = z.regs index + 1 ∧
+        y.mem = writeWords z.mem (base + width * z.regs index) (row ⟨z.regs index, h⟩)) :
+    ∃ y, ExecWithin w (.loop (.lt index limit) visit) x y ((ticks + 2) * count + 2) ∧
+      (∀ i c, y.mem (base + width * i.val + c.val) = row i c) ∧
+      ∀ a, a < base ∨ base + width * count ≤ a → y.mem a = mem a := by
+  subst mem
+  obtain ⟨y, run, _, _, saved, frame⟩ := loop_scatterRows (ticks := ticks) visit
+    index limit x base (Equiv.refl _) row state initial zero stop (by
+      rintro ⟨j, hj⟩ z atIndex fixed frame
+      change z.regs index = j at atIndex
+      subst j
+      exact step z fixed frame hj)
+  exact ⟨y, run, saved, frame⟩
+
+/-- A count-controlled native loop writes one distinct word per input ordinal.
+The destination permutation can differ from the order of the input scan. -/
+theorem loop_scatterWords {B : Basis} {R w len base ticks : ℕ} (cursor count : Fin R)
+    (body : Code B R)
+    (dest : Fin len ≃ Fin len) (word : Fin len → ℕ) (layout : Data R → Prop) (x : Data R)
+    (start : x.regs cursor = 0) (cfg : layout x) (lim : ∀ v, layout v → v.regs count = len)
+    (emit : ∀ v (u : Fin len), v.regs cursor = u.val → layout v →
+      (∀ z < base, v.mem z = x.mem z) →
+      ∃ y, ExecWithin w body v y ticks ∧ y.regs cursor = u.val + 1 ∧ layout y ∧
+        y.mem = Function.update v.mem (base + (dest u).val) (word u)) :
+    ∃ y, ExecWithin w (.loop (.lt cursor count) body) x y ((ticks + 2) * len + 2) ∧
+      y.regs cursor = len ∧ (∀ u, y.mem (base + (dest u).val) = word u) ∧
+      ∀ z, z < base ∨ base + len ≤ z → y.mem z = x.mem z := by
+  obtain ⟨y, run, _, done, cells, frame⟩ := loop_scatterRows (ticks := ticks) body
+    cursor count x base dest (fun i (_ : Fin 1) => word i) layout cfg start lim (by
+      intro i v atIndex fixed frame
+      obtain ⟨y, run, inc, next, saved⟩ := emit v i atIndex fixed (fun z hz => frame z (.inl hz))
+      refine ⟨y, run, next, inc, ?_⟩
+      rw [Nat.one_mul]
+      exact saved)
+  rw [Nat.one_mul] at frame
+  refine ⟨y, run, done, fun i => ?_, frame⟩
+  simpa only [Nat.one_mul, Fin.val_zero, Nat.add_zero] using cells i 0
 
 /-- A scan that checks each row and emits a fixed-width result, including on rejection.
 The local step specifies just the stored words and the frame. The final bit is one
