@@ -40,9 +40,10 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 ## Main results
 
 * `RootStorage.rootMapPrefix_congr`, `RootStorage.rootMapPrefix_eq_some_iff`,
-  `RootStorage.rootCountsOf_congr`, `RootStorage.RootStorageRep.count_eq_card_dom`: root-array
-  lookup characterization, header-count congruence, and active-count vs. `StorageTable`
-  domain-cardinality equality.
+  `RootStorage.rootCountsOf_congr`, `RootStorage.rootForestPot_eq_of_hdr_dir`,
+  `RootStorage.RootStorageRep.count_eq_card_dom`: root-array lookup characterization,
+  header-count/potential congruence, and active-count vs. `StorageTable` domain-cardinality
+  equality.
 * `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
   read-only lookup certificates (`cost ≤ 270`, `∅` frame).
 * `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
@@ -156,6 +157,25 @@ theorem rootCountsOf_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
   funext fun u => by
     by_cases hu : u < fe.numRoots <;> simp only [rootCountsOf, hu, ↓reduceIte]
     exact rootHdr_read_congr (Nat.mul_lt_mul_of_pos_left hu Nat.two_pos) hhdr
+
+/-- `rootForestPot` depends only on `readBitsAt` values in `[fe.forestBitOff, rootSlicesOff fe)`
+and `[rootPoolOff fe, rootPoolValOff fe)`. -/
+theorem rootForestPot_eq_of_hdr_dir {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
+    (hhdr : ∀ off width, fe.forestBitOff ≤ off → off + width ≤ rootSlicesOff fe →
+      readBitsAt fe.streamBase off width fe.w mem' =
+        readBitsAt fe.streamBase off width fe.w mem)
+    (hdir : ∀ off width, rootPoolOff fe ≤ off → off + width ≤ rootPoolValOff fe →
+      readBitsAt fe.streamBase off width fe.w mem' =
+        readBitsAt fe.streamBase off width fe.w mem) :
+    rootForestPot fe mem' = rootForestPot fe mem :=
+  congrArg₂ (fun a b => 100 * a + 2500 * b)
+    (rootCountsOf_congr hhdr ▸ Finset.sum_congr rfl fun _ hu => congrArg (rootSlabPot _ _) <|
+      hdir _ _ (Nat.le_add_right _ _) (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
+        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt
+          ((Nat.add_lt_add_left (mem_range.mp hu) 2).trans_le
+            (rootOff_le fe).2.2.2.2.2.2.2.2.2.2)) _))
+    (Finset.sum_congr rfl fun _ hu =>
+      rootHdr_read_congr (Nat.lt_of_succ_le (Nat.mul_le_mul_left 2 (mem_range.mp hu))) hhdr)
 
 /-- `rootMapPrefix` depends only on `readRootKey` values at indices `< len`. -/
 theorem rootMapPrefix_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u₁ len : ℕ}
@@ -812,7 +832,7 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
       (rootPool_mem_congr hcore.pool fun _ _ h => hdis1 _ _ (Or.inr h)) hu
       (lt_rootCountsOf hu hidx_cnt) (qv.2.isLt.trans_eq (canonicalSchedule_valBound h))).wellFormed
       hwf1).mono le_rfl fun _ t ⟨⟨hfr2, hpool2, hdis2⟩, hwf2⟩ => ?_
-    obtain ⟨hfo_s, hs_k, hk_q, hq_p, hp_pv, hsum, _, _, _, _, h2n_df⟩ := rootOff_le fe
+    obtain ⟨hfo_s, hs_k, hk_q, hq_p, hp_pv, hsum, _, _, _, _, _⟩ := rootOff_le fe
     have hsl_q := hs_k.trans hk_q
     have hfo_q := hfo_s.trans hsl_q
     have hq_pv := hq_p.trans hp_pv
@@ -823,16 +843,8 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
       rootArr_read_congr hu' hidx' fun _ _ _ hhi => hdis2 _ _ (Or.inl (hhi.trans hp_pv))
     rw [dite_eq_left hk_in]
     exact ⟨hwf2, hfr2.trans hfr1,
-      congrArg₂ (fun a b => 100 * a + 2500 * b)
-        (rootCountsOf_congr (fun _ _ _ hhi => hpre _ _ (hhi.trans hsl_q)) ▸
-          Finset.sum_congr rfl fun _ hu' => congrArg (rootSlabPot _ _) <|
-            (hdis2 _ _ (Or.inl <| Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-              (Cslib.Tactic.StrideOmega.mul_add_le_of_lt
-                ((Nat.add_lt_add_left (mem_range.mp hu') 2).trans_le h2n_df)) _)).trans
-              (hdis1 _ _ (Or.inr (Nat.le_add_right _ _))))
-        (Finset.sum_congr rfl fun _ hu' =>
-          rootHdr_read_congr (Nat.lt_of_succ_le (Nat.mul_le_mul_left 2 (mem_range.mp hu')))
-            fun _ _ _ hhi => hpre _ _ (hhi.trans hsl_q)),
+      rootForestPot_eq_of_hdr_dir (fun _ _ _ hhi => hpre _ _ (hhi.trans hsl_q))
+        (fun _ _ hlo hhi => (hdis2 _ _ (Or.inl hhi)).trans (hdis1 _ _ (Or.inr hlo))),
       rootOverwrite_hit_rep hcore hq_tbl u₁ k qv hk_in hmap hpre
         ((hq21 _ hu _ hidx_tc).trans hq_self)
         (fun u' hu' idx' hidx' hne =>
