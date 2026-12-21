@@ -55,7 +55,8 @@ theorem are separate steps (#2568).
   `encSchnorrForkPassOutput`: the table entries, state, banks, input, and output encoding of a
   native pass, with `enc_structure` encodings.
 * `forkHashStep`, `wordForkStep`, `forkStateHandler`, `wordForkRun`, `forkLookupChallenge`,
-  `forkResolveWith`, `wordTypedRawStep`: generic parameterized native forking pass combinators over
+  `forkResolveWith`, `wordTypedRawStep`, `encForkSignInput`, `encForkSignOutput`,
+  `encForkRunOutput`: generic parameterized native forking pass combinators and encodings over
   `SchnorrForkState`.
 * `SchnorrTypedState`, `schnorrTypedRawStep`, `schnorrForkHandler`: typed-to-raw adapter state and
   step handlers.
@@ -172,8 +173,8 @@ delegate to `forkHashStep answers`, while signing/delegation queries (`false`) r
   if request.1 then
     forkHashStep answers request.2 state
   else
-    let res := signFrom request.2 (transcripts.getD state.used defaultTr)
-    (res.1, ⟨⟨res.2.1, res.2.2, 0⟩ :: state.table, request.2 :: state.log,
+    let (reply, point, challenge) := signFrom request.2 (transcripts.getD state.used defaultTr)
+    (reply, ⟨⟨point, challenge, 0⟩ :: state.table, request.2 :: state.log,
       state.count, state.used + 1⟩)
 
 /-- Every call of `wordForkStep` increments `state.used` by `1`. -/
@@ -218,6 +219,17 @@ theorem computableInPolyTime_forkHashStep :
     ComputableInPolyTime.getElem? (by fun_prop) (by fun_prop)
   realize_ppt
 
+/-- The encoding of a native signing-step input `(caller, word, tr)`: `encCaller`, an
+`encBits`-framed request word, and `encTr`. -/
+abbrev encForkSignInput {Caller Tr : Type} (encCaller : Caller ↪ List Bool)
+    (encTr : Tr ↪ List Bool) : Caller × List Bool × Tr ↪ List Bool :=
+  encProd encCaller (encProd encBits encTr)
+
+/-- The encoding of a native signing-step output `(reply, point, challenge)`: three
+`encBits`-framed words. -/
+abbrev encForkSignOutput : List Bool × List Bool × List Bool ↪ List Bool :=
+  encProd encBits (encProd encBits encBits)
+
 /-- Any `wordForkStep` with polynomial-time `answers`, `transcripts`, and `signFrom` is computable
 in polynomial time. -/
 theorem computableInPolyTime_wordForkStep {Caller Tr : Type}
@@ -229,8 +241,7 @@ theorem computableInPolyTime_wordForkStep {Caller Tr : Type}
     (htrs : ComputableInPolyTime transcripts encCaller (encList encTr))
     (hsign : ComputableInPolyTime
       (fun x : Caller × List Bool × Tr => signFrom x.1 x.2.1 x.2.2)
-      (encProd encCaller (encProd encBits encTr))
-      (encProd encBits (encProd encBits encBits))) :
+      (encForkSignInput encCaller encTr) encForkSignOutput) :
     ComputableInPolyTime
       (fun x : Caller × (Bool × List Bool) × SchnorrForkState =>
         wordForkStep (answers x.1) (transcripts x.1) defaultTr (signFrom x.1) x.2.1 x.2.2)
@@ -326,6 +337,11 @@ function from the empty state. Returns the forger's output words and the final s
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
       replayInput)).run ⟨[], [], 0, 0⟩
 
+/-- The encoding of a native forking run output `((msg, sig), state)`: two `encBits`-framed
+output words followed by `encSchnorrForkState`. -/
+abbrev encForkRunOutput : (List Bool × List Bool) × SchnorrForkState ↪ List Bool :=
+  encProd (encProd encBits encBits) encSchnorrForkState
+
 /-- The input of one native forking pass. -/
 structure SchnorrForkPassInput where
   /-- The security parameter. -/
@@ -417,9 +433,8 @@ theorem isPPTOn_wordForkRun {k : ℕ} {Control Caller Tr : Type} [Finite Control
     (htrs : ComputableInPolyTime transcripts encCaller (encList encTr))
     (hsign : ComputableInPolyTime
       (fun x : Caller × List Bool × Tr => signFrom x.1 x.2.1 x.2.2)
-      (encProd encCaller (encProd encBits encTr))
-      (encProd encBits (encProd encBits encBits))) :
-    IsPPTOn encCaller (encProd (encProd encBits encBits) encSchnorrForkState)
+      (encForkSignInput encCaller encTr) encForkSignOutput) :
+    IsPPTOn encCaller encForkRunOutput
       (fun caller => wordForkRun machine c e keyC keyD
         (wordForkStep (answers caller) (transcripts caller) defaultTr (signFrom caller))
         (prepare caller)) := by
@@ -466,15 +481,16 @@ theorem isPPTOn_wordForkRun {k : ℕ} {Control Caller Tr : Type} [Finite Control
         cS * (inB caller word) ^ dS :=
       (hS (caller, word, tr)).trans (Nat.mul_le_mul_left cS (Nat.pow_le_pow_left hin dS))
     simp only [wordForkStep, Bool.false_eq_true, ite_false]
-    set res := signFrom caller word tr
-    have hpc : res.2.1.length + res.2.2.length ≤ cS * (inB caller word) ^ dS := by
-      have : res.2.1.length + res.2.2.length ≤
-          (encProd encBits (encProd encBits encBits) res).length := by enc_len
+    generalize signFrom caller word tr = res at hout ⊢
+    obtain ⟨reply, point, challenge⟩ := res
+    have hpc : point.length + challenge.length ≤ cS * (inB caller word) ^ dS := by
+      have : point.length + challenge.length ≤
+          (encProd encBits (encProd encBits encBits) (reply, point, challenge)).length := by enc_len
       omega
     have hstep : (encSchnorrForkState
-        ⟨⟨res.2.1, res.2.2, 0⟩ :: table, word :: log, count, used + 1⟩).length ≤
+        ⟨⟨point, challenge, 0⟩ :: table, word :: log, count, used + 1⟩).length ≤
         (encSchnorrForkState ⟨table, log, count, used⟩).length +
-          8 * (res.2.1.length + res.2.2.length) + 4 * word.length + 24 := by
+          8 * (point.length + challenge.length) + 4 * word.length + 24 := by
       enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply]
     dsimp only [growth]
     omega
@@ -496,11 +512,10 @@ theorem isPPTOn_wordForkPass {k : ℕ} {Control Caller Tr Out : Type} [Finite Co
     (htrs : ComputableInPolyTime transcripts encCaller (encList encTr))
     (hsign : ComputableInPolyTime
       (fun x : Caller × List Bool × Tr => signFrom x.1 x.2.1 x.2.2)
-      (encProd encCaller (encProd encBits encTr))
-      (encProd encBits (encProd encBits encBits)))
+      (encForkSignInput encCaller encTr) encForkSignOutput)
     (hfinish : ComputableInPolyTime
       (fun x : Caller × ((List Bool × List Bool) × SchnorrForkState) => finish x.1 x.2)
-      (encProd encCaller (encProd (encProd encBits encBits) encSchnorrForkState)) encOut) :
+      (encProd encCaller encForkRunOutput) encOut) :
     IsPPTOn encCaller encOut
       (fun caller => finish caller <$>
         wordForkRun machine c e keyC keyD
@@ -625,9 +640,9 @@ returns `(tagOrZero, challenge, z)`. -/
 @[expose] def forkResolveWith {Z : Type} (answers : List (List Bool)) (point : List Bool)
     (z : Z) (accept : List Bool → Bool) (fresh : Bool) (state : SchnorrForkState) :
     ℕ × List Bool × Z :=
-  let r := forkLookupChallenge answers point state.table state.count
-  let won := accept r.1 && fresh
-  (if won && 0 < r.2.1 && r.2.1 ≤ answers.length && r.2.1 ≤ r.2.2 then r.2.1 else 0, r.1, z)
+  let (challenge, tag, queries) := forkLookupChallenge answers point state.table state.count
+  let won := accept challenge && fresh
+  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, z)
 
 /-- Shared final-check resolution for a native `SchnorrForkState` pass: looks up `point` in
 `state.table` (falling back to `answers.getD state.count []`), evaluates
