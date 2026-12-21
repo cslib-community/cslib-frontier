@@ -175,7 +175,8 @@ variable {c : Netlist} {b : ℕ}
 private theorem loopTF_congr {N N' : Netlist} (hN : N = N') {p p' : Probe} (hp : p = p')
     (cert : LoopCert) (s : ℂ) (j : Fin N.inputs) (j' : Fin N'.inputs) (hj : (j : ℕ) = j') :
     (N.sparseRealization cert.dec cert.real [p]).transferFunction s ⟨0, Nat.zero_lt_one⟩ j =
-      (N'.sparseRealization cert.dec cert.real [p']).transferFunction s ⟨0, Nat.zero_lt_one⟩ j' := by
+      (N'.sparseRealization cert.dec cert.real [p']).transferFunction s ⟨0, Nat.zero_lt_one⟩
+        j' := by
   subst hN hp
   rw [Fin.ext hj]
 
