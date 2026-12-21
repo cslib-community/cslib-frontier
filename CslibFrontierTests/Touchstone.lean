@@ -327,7 +327,7 @@ theorem amp_one_lt_mu {k : ℕ} (hk : k < 3) :
     simp only [File.sParam, show ampFile.format = .db from rfl, Format.value]
     exact mul_ne_zero (Complex.ofReal_ne_zero.2 (Real.rpow_pos_of_pos (by norm_num) _).ne')
       (Complex.exp_ne_zero _)
-  have h := (amp_points hk).inv_le_mu (by norm_num) (mul_ne_zero (hne 0 1) (hne 1 0))
+  have h := (amp_points hk).inv_le_mu (mul_ne_zero (hne 0 1) (hne 1 0))
   norm_num at h
   exact ⟨lt_of_lt_of_le (by norm_num) h.1, lt_of_lt_of_le (by norm_num) h.2⟩
 

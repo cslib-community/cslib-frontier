@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
 public import CslibFrontier.Languages.Electrical.ScatteringInterpolation
 public import CslibFrontier.Languages.Electrical.Touchstone
+import CslibFrontier.Languages.Electrical.Mismatch
 
 /-!
 # Unconditional stability of a two-port from enclosed scattering data
@@ -31,10 +32,10 @@ with `Δ = det S`. This file proves the direction used to certify stability, fro
 `|Γ_in| ≤ (|S₁₁ - Δ conj S₂₂| + |S₁₂ S₂₁|) / (1 - |S₂₂|²)` for `|S₂₂| < 1` and `|Γ_L| ≤ 1`
 
 (`Cslib.Electrical.TwoPort.norm_terminate_le`) and its mirror for `Γ_out`
-(`Cslib.Electrical.TwoPort.norm_terminate_rev_le`): with `|S₁₁| < 1`, `μ > 1` gives
-`|Γ_out| < 1` for every passive source, and with `|S₂₂| < 1`, `μ′ > 1` gives `|Γ_in| < 1` for
-every passive load. The two factors are checked separately; nothing here uses the equivalence
-`μ > 1 ⇔ μ′ > 1` of the paper, nor the converse direction.
+(`Cslib.Electrical.TwoPort.norm_terminate_rev_le`): `μ > 1` gives `|S₁₁| < 1` (otherwise the
+numerator of `μ` is at most `0`) and `|Γ_out| < 1` for every passive source, and `μ′ > 1` gives
+`|S₂₂| < 1` and `|Γ_in| < 1` for every passive load. The two factors are checked separately;
+nothing here uses the equivalence `μ > 1 ⇔ μ′ > 1` of the paper, nor the converse direction.
 
 ## Margins
 
@@ -119,14 +120,11 @@ namespace TwoPort
 /-- `|Γ - conj c| ≤ |1 - c Γ|` on the closed unit disks. -/
 private theorem norm_sub_conj_le {c Γ : ℂ} (hc : ‖c‖ ≤ 1) (hΓ : ‖Γ‖ ≤ 1) :
     ‖Γ - conj c‖ ≤ ‖1 - c * Γ‖ := by
-  have h1 : ‖c‖ ^ 2 ≤ 1 := by nlinarith [norm_nonneg c]
-  have h2 : ‖Γ‖ ^ 2 ≤ 1 := by nlinarith [norm_nonneg Γ]
-  rw [Complex.sq_norm, Complex.normSq_apply] at h1 h2
-  have : ‖Γ - conj c‖ ^ 2 ≤ ‖1 - c * Γ‖ ^ 2 := by
-    rw [Complex.sq_norm, Complex.sq_norm, Complex.normSq_apply, Complex.normSq_apply]
-    simp only [sub_re, sub_im, conj_re, conj_im, mul_re, mul_im, one_re, one_im]
-    nlinarith [mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 h2)]
-  exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 this
+  have e := sq_norm_one_sub_mul_sub Γ c
+  rw [mul_comm Γ c] at e
+  have h0 : 0 ≤ (1 - ‖Γ‖ ^ 2) * (1 - ‖c‖ ^ 2) :=
+    mul_nonneg (by nlinarith [norm_nonneg Γ]) (by nlinarith [norm_nonneg c])
+  exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by linarith)
 
 /-- The Möbius map `Γ ↦ a + b Γ / (1 - c Γ)` sends the closed unit disk into the disk of radius
 `(|a - (a c - b) conj c| + |b|) / (1 - |c|²)` about `0`, for `|c| < 1`. -/
@@ -135,22 +133,30 @@ private theorem norm_mobius_le {a b c Γ : ℂ} (hc : ‖c‖ < 1) (hΓ : ‖Γ�
   have hd : 0 < 1 - ‖c‖ ^ 2 := by nlinarith [norm_nonneg c]
   have hden : (1 : ℂ) - c * Γ ≠ 0 := by
     intro h
-    have : ‖c * Γ‖ < 1 := by rw [norm_mul]; nlinarith [norm_nonneg c, norm_nonneg Γ]
+    have : ‖c * Γ‖ < 1 := by
+      rw [norm_mul]
+      nlinarith [norm_nonneg c, norm_nonneg Γ]
     rw [← sub_eq_zero.1 h, norm_one] at this
     exact lt_irrefl _ this
   have hdn : 0 < ‖(1 : ℂ) - c * Γ‖ := norm_pos_iff.2 hden
   set d : ℂ := 1 - c * conj c with hdd
   have hdr : d = ((1 - ‖c‖ ^ 2 : ℝ) : ℂ) := by
-    rw [hdd, Complex.mul_conj, Complex.normSq_eq_norm_sq]; push_cast; ring
-  have hd0 : d ≠ 0 := by rw [hdr]; exact_mod_cast hd.ne'
+    rw [hdd, Complex.mul_conj, Complex.normSq_eq_norm_sq]
+    push_cast
+    ring
+  have hd0 : d ≠ 0 := by
+    rw [hdr]
+    exact_mod_cast hd.ne'
   have hnd : ‖d‖ = 1 - ‖c‖ ^ 2 := by rw [hdr, Complex.norm_real, Real.norm_of_nonneg hd.le]
   have key : a + b * Γ / (1 - c * Γ) =
       (a - (a * c - b) * conj c) / d + b * (Γ - conj c) / ((1 - c * Γ) * d) := by
     rw [div_add_div _ _ hd0 (mul_ne_zero hden hd0),
       eq_div_iff (mul_ne_zero hd0 (mul_ne_zero hden hd0)), add_mul,
       show b * Γ / (1 - c * Γ) * (d * ((1 - c * Γ) * d)) = b * Γ * (d * d) by
-        rw [div_mul_eq_mul_div, div_eq_iff hden]; ring]
-    rw [hdd]; ring
+        rw [div_mul_eq_mul_div, div_eq_iff hden]
+        ring]
+    rw [hdd]
+    ring
   have e2 : ‖b * (Γ - conj c) / ((1 - c * Γ) * d)‖ ≤ ‖b‖ / (1 - ‖c‖ ^ 2) := by
     rw [norm_div, norm_mul b, norm_mul (1 - c * Γ) d, hnd,
       div_le_div_iff₀ (mul_pos hdn hd) hd]
@@ -192,6 +198,13 @@ the ports exchanged [EdwardsSinsky1992]. -/
 @[expose] noncomputable def muPrime (S : Matrix (Fin 2) (Fin 2) ℂ) : ℝ :=
   (1 - ‖S 1 1‖ ^ 2) / (‖S 0 0 - S.det * conj (S 1 1)‖ + ‖S 0 1 * S 1 0‖)
 
+/-- `1 < (1 - |c|²) / n` with `n ≥ 0` forces `|c| < 1`: otherwise the numerator is at most `0`. -/
+private theorem norm_lt_one_of_one_lt_div {c : ℂ} {n : ℝ} (hn : 0 ≤ n)
+    (h : 1 < (1 - ‖c‖ ^ 2) / n) : ‖c‖ < 1 := by
+  by_contra hc
+  have hL : 1 - ‖c‖ ^ 2 ≤ 0 := by nlinarith [not_lt.1 hc]
+  linarith [div_nonpos_of_nonpos_of_nonneg hL hn]
+
 /-- From `x / y ≤ L / (n + m)` and `1 < L / (n + m)`: the bound is below `1`. -/
 private theorem div_lt_one_of_one_lt {x n m L : ℝ} (hL : 0 < L) (hx : x ≤ (n + m) / L)
     (h : 1 < L / (n + m)) : x < 1 := by
@@ -199,21 +212,26 @@ private theorem div_lt_one_of_one_lt {x n m L : ℝ} (hL : 0 < L) (hx : x ≤ (n
     by_contra hneg
     rcases (not_lt.1 hneg).lt_or_eq with hlt | heq
     · linarith [div_neg_of_pos_of_neg hL hlt]
-    · rw [heq, div_zero] at h; linarith
+    · rw [heq, div_zero] at h
+      linarith
   exact hx.trans_lt ((div_lt_one hL).2 (by rwa [lt_div_iff₀ hnm, one_mul] at h))
 
-/-- **`μ > 1` bounds the output reflection**: with `|S₁₁| < 1` and `μ > 1`, `|Γ_out| < 1` for
+/-- **`μ > 1` bounds the output reflection**: `μ > 1` gives `|S₁₁| < 1` and `|Γ_out| < 1` for
 every passive source. -/
-theorem norm_terminate_rev_lt_one_of_one_lt_mu (S : Matrix (Fin 2) (Fin 2) ℂ) (h : ‖S 0 0‖ < 1)
-    (hμ : 1 < mu S) {Γ : ℂ} (hΓ : ‖Γ‖ ≤ 1) :
-    ‖terminate (S.submatrix Fin.rev Fin.rev) Γ‖ < 1 :=
-  div_lt_one_of_one_lt (by nlinarith [norm_nonneg (S 0 0)]) (norm_terminate_rev_le S h hΓ) hμ
+theorem norm_terminate_rev_lt_one_of_one_lt_mu (S : Matrix (Fin 2) (Fin 2) ℂ) (hμ : 1 < mu S)
+    {Γ : ℂ} (hΓ : ‖Γ‖ ≤ 1) :
+    ‖S 0 0‖ < 1 ∧ ‖terminate (S.submatrix Fin.rev Fin.rev) Γ‖ < 1 := by
+  have h : ‖S 0 0‖ < 1 := norm_lt_one_of_one_lt_div (by positivity) hμ
+  exact ⟨h, div_lt_one_of_one_lt (by nlinarith [norm_nonneg (S 0 0)])
+    (norm_terminate_rev_le S h hΓ) hμ⟩
 
-/-- **`μ′ > 1` bounds the input reflection**: with `|S₂₂| < 1` and `μ′ > 1`, `|Γ_in| < 1` for
+/-- **`μ′ > 1` bounds the input reflection**: `μ′ > 1` gives `|S₂₂| < 1` and `|Γ_in| < 1` for
 every passive load. -/
-theorem norm_terminate_lt_one_of_one_lt_muPrime (S : Matrix (Fin 2) (Fin 2) ℂ) (h : ‖S 1 1‖ < 1)
-    (hμ : 1 < muPrime S) {Γ : ℂ} (hΓ : ‖Γ‖ ≤ 1) : ‖terminate S Γ‖ < 1 :=
-  div_lt_one_of_one_lt (by nlinarith [norm_nonneg (S 1 1)]) (norm_terminate_le S h hΓ) hμ
+theorem norm_terminate_lt_one_of_one_lt_muPrime (S : Matrix (Fin 2) (Fin 2) ℂ)
+    (hμ : 1 < muPrime S) {Γ : ℂ} (hΓ : ‖Γ‖ ≤ 1) : ‖S 1 1‖ < 1 ∧ ‖terminate S Γ‖ < 1 := by
+  have h : ‖S 1 1‖ < 1 := norm_lt_one_of_one_lt_div (by positivity) hμ
+  exact ⟨h, div_lt_one_of_one_lt (by nlinarith [norm_nonneg (S 1 1)])
+    (norm_terminate_le S h hΓ) hμ⟩
 
 /-- **Unconditional stability with margin `q`**: `|S₁₁| < 1`, `|S₂₂| < 1`, and `μ ≥ 1 / q` and
 `μ′ ≥ 1 / q` written without the division. -/
@@ -243,11 +261,15 @@ theorem norm_terminate_rev_le (h : StableWithin q S) {Γ : ℂ} (hΓ : ‖Γ‖ 
   have hd : 0 < 1 - ‖S 0 0‖ ^ 2 := by nlinarith [norm_nonneg (S 0 0), h.norm_s11_lt]
   exact (TwoPort.norm_terminate_rev_le S h.norm_s11_lt hΓ).trans ((div_le_iff₀ hd).2 h.mu_le)
 
-/-- **Both factors are at least `1 / q`** when `S₁₂ S₂₁ ≠ 0` (so the denominators are
-positive). -/
-theorem inv_le_mu (h : StableWithin q S) (hq : 0 < q) (hb : S 0 1 * S 1 0 ≠ 0) :
+/-- **Both factors are at least `1 / q`** when `S₁₂ S₂₁ ≠ 0` (so the denominators, and then
+`q`, are positive). -/
+theorem inv_le_mu (h : StableWithin q S) (hb : S 0 1 * S 1 0 ≠ 0) :
     q⁻¹ ≤ mu S ∧ q⁻¹ ≤ muPrime S := by
   have hb' : 0 < ‖S 0 1 * S 1 0‖ := norm_pos_iff.2 hb
+  have hL : 0 < 1 - ‖S 0 0‖ ^ 2 := by nlinarith [norm_nonneg (S 0 0), h.norm_s11_lt]
+  have hq : 0 < q := by
+    by_contra hneg
+    nlinarith [h.mu_le, norm_nonneg (S 1 1 - S.det * conj (S 0 0)), not_lt.1 hneg]
   constructor
   · rw [mu, le_div_iff₀ (add_pos_of_nonneg_of_pos (norm_nonneg _) hb'), inv_mul_le_iff₀ hq]
     exact h.mu_le
