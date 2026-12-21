@@ -237,8 +237,7 @@ private theorem poly_argmaxGuess :
         (length_le_encProd_left (encProd encUnary encUnary) (encList encUnary) p))
   simpa only [encUnary_apply, List.length_replicate] using hle.trans hlen
 
-/-- Grouping a flat residue list into `m` rows of length `cols` is computable in polynomial time. -/
-theorem computableInPolyTime_unflattenRows {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_unflattenRows {α : Type} {input : α ↪ List Bool}
     {m cols : α → ℕ} {flat : α → List ℕ}
     (hm : ComputableInPolyTime m input encUnary)
     (hcols : ComputableInPolyTime cols input encUnary)
@@ -362,13 +361,13 @@ theorem isPPTOn_reduceSearchToDecisionWord {α : Type} {input : α ↪ List Bool
   unfold reduceSearchToDecisionWord reduceSearchToDecisionRows
   have hq_bin : ComputableInPolyTime q input encNat := unary_to_binary.comp' hq
   have henc_out : ComputableInPolyTime
-      (fun guesses : List ℕ => encList encIntBin (guesses.map Int.ofNat))
-      (encList encUnary) encBits :=
-    (mapWithInput id' (intBin_natCast_unary.comp' (snd (encList encUnary) encUnary))).encoding_comp
+      (fun p : (α × ℕ) × List ℕ => encList encIntBin (p.2.map Int.ofNat))
+      (encProd (encProd input encUnary) (encList encUnary)) encBits :=
+    (mapWithInput (snd (encProd input encUnary) (encList encUnary))
+      (intBin_natCast_unary.comp' (snd _ _))).encoding_comp
   refine (IsPPTOn.countTrue (hcount := hN)
     (isPPTOn_uniformTrialWord hκ hm hn hq_bin hwidth hadversary)).bind_with
-    (IsPPTOn.bind_with ?_
-      (henc_out.comp' (snd (encProd input encUnary) (encList encUnary))).isPPTOn)
+    (IsPPTOn.bind_with ?_ henc_out.isPPTOn)
   let eA := encProd input encUnary
   let eJ := encProd eA encUnary
   let eG := encProd eJ encUnary
@@ -1333,6 +1332,12 @@ theorem searchToDecisionWord {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZM
   linarith [PMF.toReal_false_eq_one_sub (searchGame n (searchSamples n q N m) q noise
     (reduceSearchToDecisionWord κ n m q N width adversary))]
 
+/-- Exponential tail bound `Real.exp (-(k + j : ℕ)) ≤ ((2 : ℝ) ^ j)⁻¹ * ((2 : ℝ) ^ k)⁻¹`. -/
+theorem exp_neg_nat_add_le_inv_two_pow (k j : ℕ) :
+    Real.exp (-((k + j : ℕ) : ℝ)) ≤ ((2 : ℝ) ^ j)⁻¹ * ((2 : ℝ) ^ k)⁻¹ := by
+  refine (Real.exp_le_half_pow (k + j) le_rfl).trans_eq ?_
+  rw [pow_add, one_div, inv_pow, inv_pow, mul_comm]
+
 /-- Combined exponential-polynomial tail bound
 `(a + 1) * (2 * Real.exp (-(a + (k + 4)))) ≤ (1 / 8) * (2 ^ k)⁻¹`. -/
 theorem exp_mul_add_le_inv_two_pow (a : ℝ) (k : ℕ) :
@@ -1341,17 +1346,13 @@ theorem exp_mul_add_le_inv_two_pow (a : ℝ) (k : ℕ) :
     have ha := Real.add_one_le_exp a
     rw [Real.exp_neg, ← div_eq_mul_inv]
     exact (div_le_one (Real.exp_pos a)).mpr ha
-  have h2 : Real.exp (-((k + 4 : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ (k + 4) :=
-    Real.exp_le_half_pow (k + 4) le_rfl
-  have hpow : (1 / 2 : ℝ) ^ (k + 4) = (1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹ := by
-    rw [pow_add, one_div, inv_pow, inv_pow, mul_comm]
-    norm_num
+  have h2 := exp_neg_nat_add_le_inv_two_pow k 4
   calc (a + 1) * (2 * Real.exp (-(a + ((k + 4 : ℕ) : ℝ))))
       = ((a + 1) * Real.exp (-a)) * (2 * Real.exp (-((k + 4 : ℕ) : ℝ))) := by
           rw [neg_add, Real.exp_add, ← mul_assoc 2, mul_comm 2 (Real.exp (-a)),
             mul_assoc (Real.exp (-a)), ← mul_assoc (a + 1)]
-    _ ≤ 1 * (2 * ((1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹)) :=
-          mul_le_mul h1 (by gcongr; exact h2.trans_eq hpow) (by positivity) (by positivity)
+    _ ≤ 1 * (2 * (((2 : ℝ) ^ 4)⁻¹ * ((2 : ℝ) ^ k)⁻¹)) :=
+          mul_le_mul h1 (by gcongr) (by positivity) (by positivity)
     _ = (1 / 8 : ℝ) * ((2 : ℝ) ^ k)⁻¹ := by
           rw [one_mul, ← mul_assoc]
           norm_num
@@ -1422,6 +1423,46 @@ advantage at least `C⁻¹` into Hoeffding error at most `2 / 5`. -/
 total-variation error from `ProbComp.sampleModNat` at most `1 / 16`. -/
 @[expose] def searchAmpWidth (n m q κ N : ℕ) : ℕ :=
   q + N + (m * (n + 1) + n * q * (n + m)) + κ + 4
+
+/-- `searchAmpTrials` is computable in unary polynomial time whenever its inputs are. -/
+theorem computableInPolyTime_searchAmpTrials {α : Type} {input : α ↪ List Bool}
+    {n q t C : α → ℕ}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hq : ComputableInPolyTime q input encUnary)
+    (ht : ComputableInPolyTime t input encUnary)
+    (hC : ComputableInPolyTime C input encUnary) :
+    ComputableInPolyTime (fun a => searchAmpTrials (n a) (q a) (t a) (C a))
+      input encUnary := by
+  open ComputableInPolyTime in
+  exact unary_mul' ((unary_pow 2).comp' hC)
+    (unary_mul' (const 8) (unary_add' (unary_add' (unary_mul' hn hq) ht) (const 4)))
+
+/-- `searchAmpWidth` is computable in unary polynomial time whenever its inputs are. -/
+theorem computableInPolyTime_searchAmpWidth {α : Type} {input : α ↪ List Bool}
+    {n m q t N : α → ℕ}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hm : ComputableInPolyTime m input encUnary)
+    (hq : ComputableInPolyTime q input encUnary)
+    (ht : ComputableInPolyTime t input encUnary)
+    (hN : ComputableInPolyTime N input encUnary) :
+    ComputableInPolyTime (fun a => searchAmpWidth (n a) (m a) (q a) (t a) (N a))
+      input encUnary := by
+  open ComputableInPolyTime in
+  exact unary_add' (unary_add' (unary_add' (unary_add' hq hN)
+    (unary_add' (unary_mul' hm (unary_add' hn (const 1)))
+      (unary_mul' (unary_mul' hn hq) (unary_add' hn hm)))) ht) (const 4)
+
+/-- `searchSamples` is computable in unary polynomial time whenever its inputs are. -/
+theorem computableInPolyTime_searchSamples {α : Type} {input : α ↪ List Bool}
+    {n q N m : α → ℕ}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hq : ComputableInPolyTime q input encUnary)
+    (hN : ComputableInPolyTime N input encUnary)
+    (hm : ComputableInPolyTime m input encUnary) :
+    ComputableInPolyTime (fun a => searchSamples (n a) (q a) (N a) (m a))
+      input encUnary := by
+  open ComputableInPolyTime in
+  exact unary_mul' (unary_mul' (unary_add' (unary_mul' hn hq) (const 1)) hN) hm
 
 /-- Hoeffding tail bound for `searchAmpTrials`: when `0 < C` and `C⁻¹ ≤ adv`,
 `(n * q + 1) * (2 * exp (-(searchAmpTrials n q t C * adv ^ 2) / 8)) ≤ (1 / 8) * 2 ^ (-t)`. -/
@@ -1508,15 +1549,12 @@ private theorem not_primeSearchLWE_of_nonnegl_advantage (n m q : ℕ → ℕ)
   let N (κ : ℕ) : ℕ := searchAmpTrials (n κ) (q κ) κ (c * (κ + 1) ^ d)
   let width (κ : ℕ) : ℕ := searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)
   let M (κ : ℕ) : ℕ := searchSamples (n κ) (q κ) (N κ) (m κ)
-  have hN : ComputableInPolyTime N encUnary encUnary := by
-    dsimp only [N, searchAmpTrials]
-    fun_prop
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by
-    dsimp only [width, searchAmpWidth]
-    fun_prop
-  have hM : ComputableInPolyTime M encUnary encUnary := by
-    dsimp only [M, searchSamples]
-    fun_prop
+  have hN : ComputableInPolyTime N encUnary encUnary :=
+    computableInPolyTime_searchAmpTrials hn hq (by fun_prop) (by fun_prop)
+  have hwidth : ComputableInPolyTime width encUnary encUnary :=
+    computableInPolyTime_searchAmpWidth hn hm hq (by fun_prop) hN
+  have hM : ComputableInPolyTime M encUnary encUnary :=
+    computableInPolyTime_searchSamples hn hq hN hm
   refine ⟨M, hM, fun hsearch => ?_⟩
   let red : ℕ → List Bool → ProbComp (List Bool) :=
     fun κ word => reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word

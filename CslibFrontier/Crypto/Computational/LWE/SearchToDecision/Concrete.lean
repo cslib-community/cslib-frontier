@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 public import CslibFrontier.Crypto.Game.Concrete
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
@@ -250,17 +249,12 @@ theorem exists_controlProfile_advantage_lt_inv_of_succWithin {n m q C : ℕ → 
             (C κ : ℝ)⁻¹ := by
   let N (κ : ℕ) : ℕ := searchAmpTrials (n κ) (q κ) κ (C κ)
   let width (κ : ℕ) : ℕ := searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)
-  open ComputableInPolyTime in
   have hN : ComputableInPolyTime N encUnary encUnary :=
-    unary_mul' ((unary_pow 2).comp' hC)
-      (unary_mul' (const 8) (unary_add' (unary_add' (unary_mul' hn hq) id') (const 4)))
-  have hwidth : ComputableInPolyTime width encUnary encUnary :=
-    unary_add' (unary_add' (unary_add' (unary_add' hq hN)
-      (unary_add' (unary_mul' hm (unary_add' hn (const 1)))
-        (unary_mul' (unary_mul' hn hq) (unary_add' hn hm)))) id') (const 4)
+    computableInPolyTime_searchAmpTrials hn hq (by fun_prop) hC
   let red : ℕ → List Bool → ProbComp (List Bool) := fun κ word =>
     reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word
-  have hred : IsPPT encBits red := isPPT_reduceSearchToDecisionWord hn hm hq hN hwidth hadversary
+  have hred : IsPPT encBits red := isPPT_reduceSearchToDecisionWord hn hm hq hN
+    (computableInPolyTime_searchAmpWidth hn hm hq (by fun_prop) hN) hadversary
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hred
   refine ⟨B, hB, fun noise ε hconc κ hCκ hlt => ?_⟩
   by_contra! hge

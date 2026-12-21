@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -789,13 +788,10 @@ private theorem ampDist_err_le_inv_two_pow {n m q C t : ℕ} (hC : 0 < C) :
       dsimp only [ampDistTrials]
       rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, neg_div,
         mul_div_cancel_left₀ _ (mul_ne_zero (by norm_num) (pow_ne_zero 2 hC0))]
-    have hle : Real.exp (-((t + 3 : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ (t + 3) :=
-      Real.exp_le_half_pow (t + 3) le_rfl
-    have hpow : (1 / 2 : ℝ) ^ (t + 3) = (1 / 8 : ℝ) * ((2 : ℝ) ^ t)⁻¹ := by
-      rw [pow_add, one_div, inv_pow, inv_pow, mul_comm]
-      norm_num
+    have h4 := mul_le_mul_of_nonneg_left (exp_neg_nat_add_le_inv_two_pow t 3)
+      (by norm_num : (0 : ℝ) ≤ 4)
     rw [hexp_eq]
-    linarith [mul_le_mul_of_nonneg_left (hle.trans_eq hpow) (by norm_num : (0 : ℝ) ≤ 4)]
+    exact h4.trans_eq (by ring)
   have htv : ((ampDistTrials C t * (m * (n + 1)) : ℕ) : ℝ) *
       ((q : ℝ) / 2 ^ (ampDistWidth n m q (ampDistTrials C t) t)) ≤
       (1 / 16 : ℝ) * ((2 : ℝ) ^ t)⁻¹ :=
@@ -1385,21 +1381,12 @@ theorem exists_worstCaseSolver_of_nonnegl_advantage (n m q t : ℕ → ℕ)
   let N (κ : ℕ) : ℕ := searchAmpTrials (n κ) (q κ) (t κ) (C κ)
   let width (κ : ℕ) : ℕ := searchAmpWidth (n κ) (m κ) (q κ) (t κ) (N κ)
   let M (κ : ℕ) : ℕ := searchSamples (n κ) (q κ) (N κ) (m κ)
-  open ComputableInPolyTime in
-  have hC : ComputableInPolyTime C encUnary encUnary :=
-    unary_mul' (const c) ((unary_pow d).comp' (unary_add' id' (const 1)))
   have hN : ComputableInPolyTime N encUnary encUnary :=
-    unary_mul' ((unary_pow 2).comp' hC)
-      (unary_mul' (const 8) (unary_add' (unary_add' (unary_mul' hn hq) ht) (const 4)))
-  have hwidth : ComputableInPolyTime width encUnary encUnary :=
-    unary_add' (unary_add' (unary_add' (unary_add' hq hN)
-      (unary_add' (unary_mul' hm (unary_add' hn (const 1)))
-        (unary_mul' (unary_mul' hn hq) (unary_add' hn hm)))) ht) (const 4)
-  have hM : ComputableInPolyTime M encUnary encUnary :=
-    unary_mul' (unary_mul' (unary_add' (unary_mul' hn hq) (const 1)) hN) hm
-  refine ⟨M, hM,
+    computableInPolyTime_searchAmpTrials hn hq ht (by fun_prop)
+  refine ⟨M, computableInPolyTime_searchSamples hn hq hN hm,
     fun κ word => reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word,
-    isPPT_reduceSearchToDecisionWord hn hm hq hN hwidth hadversary,
+    isPPT_reduceSearchToDecisionWord hn hm hq hN
+      (computableInPolyTime_searchAmpWidth hn hm hq ht hN) hadversary,
     hfreq.mono fun κ hadv s => ?_⟩
   exact one_sub_inv_two_pow_le_reduceSearchToDecisionWord (noise κ) adversary
     (by positivity : 0 < C κ) hadv.le s
@@ -1489,27 +1476,23 @@ theorem exists_worstCaseSolver_of_nonnegl_goodFraction (n m q t : ℕ → ℕ)
   let M (κ : ℕ) := searchSamples (n κ) (q κ) (N₂ κ) (m₁ κ)
   let D₁ : Distinguisher := fun κ w =>
     amplifyDistinguisherWord κ (n κ) (m κ) (q κ) (N₁ κ) (w₁ κ) (C_gap κ) adversary w
-  open ComputableInPolyTime in
-  have hC_gap : ComputableInPolyTime C_gap encUnary encUnary :=
-    unary_mul' (const c₁) ((unary_pow d₁).comp' (unary_add' id' (const 1)))
-  have hC_frac : ComputableInPolyTime C_frac encUnary encUnary :=
-    unary_mul' (const c₂) ((unary_pow d₂).comp' (unary_add' id' (const 1)))
-  have ht₁ : ComputableInPolyTime t₁ encUnary encUnary := unary_add' hC_frac (const 2)
-  have hN₁ : ComputableInPolyTime N₁ encUnary encUnary :=
-    unary_mul' (unary_mul' (const 8) ((unary_pow 2).comp' hC_gap)) (unary_add' ht₁ (const 3))
-  have hm₁ : ComputableInPolyTime m₁ encUnary encUnary := unary_mul' hN₁ hm
+  have hC_gap : ComputableInPolyTime C_gap encUnary encUnary := by fun_prop
+  have hC_frac : ComputableInPolyTime C_frac encUnary encUnary := by fun_prop
+  have ht₁ : ComputableInPolyTime t₁ encUnary encUnary := by fun_prop
+  have hN₁ : ComputableInPolyTime N₁ encUnary encUnary := by
+    dsimp only [N₁, ampDistTrials]
+    fun_prop
+  have hm₁ : ComputableInPolyTime m₁ encUnary encUnary := by fun_prop
+  have hw₁ : ComputableInPolyTime w₁ encUnary encUnary := by
+    dsimp only [w₁, ampDistWidth]
+    fun_prop
   have hN₂ : ComputableInPolyTime N₂ encUnary encUnary :=
-    unary_mul' ((unary_pow 2).comp' (unary_mul' (const 2) hC_frac))
-      (unary_mul' (const 8) (unary_add' (unary_add' (unary_mul' hn hq) ht) (const 4)))
-  refine ⟨M, unary_mul' (unary_mul' (unary_add' (unary_mul' hn hq) (const 1)) hN₂) hm₁,
+    computableInPolyTime_searchAmpTrials hn hq ht (by fun_prop)
+  refine ⟨M, computableInPolyTime_searchSamples hn hq hN₂ hm₁,
     fun κ w => reduceSearchToDecisionWord κ (n κ) (m₁ κ) (q κ) (N₂ κ) (w₂ κ) D₁ w,
     isPPT_reduceSearchToDecisionWord hn hm₁ hq hN₂
-      (unary_add' (unary_add' (unary_add' (unary_add' hq hN₂)
-        (unary_add' (unary_mul' hm₁ (unary_add' hn (const 1)))
-          (unary_mul' (unary_mul' hn hq) (unary_add' hn hm₁)))) ht) (const 4))
-      (isPPT_amplifyDistinguisherWord hn hm hq hN₁
-        (unary_add' (unary_add' (unary_add' (unary_add' hq hN₁)
-          (unary_mul' hm (unary_add' hn (const 1)))) ht₁) (const 4)) hC_gap hadversary),
+      (computableInPolyTime_searchAmpWidth hn hm₁ hq ht hN₂)
+      (isPPT_amplifyDistinguisherWord hn hm hq hN₁ hw₁ hC_gap hadversary),
     hfreq.mono fun κ hκ s => ?_⟩
   have hsub : goodSecretSet (n κ) (m κ) (q κ) (noise κ) (adversary κ) (p_gap κ : ℝ)⁻¹ ⊆
       goodSecretSet (n κ) (m κ) (q κ) (noise κ) (adversary κ) (C_gap κ : ℝ)⁻¹ := fun s' hs' => by
