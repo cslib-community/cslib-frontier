@@ -122,7 +122,7 @@ theorem card_avoiders_mul_le_card_filter (x : ℕ → Finset U) (K : ℕ)
       #((avoiders x K).filter (x K ⊆ ·)) := by
   have hstep := Cslib.Combinatorics.BernoulliSubset.bernProb_subset_and_forall_not_subset_ge
     (s := (univ : Finset U)) (p := 1 / 2) (θ := 1 / 2) (by norm_num) (by norm_num)
-    x K (fun _ _ => subset_univ _) hK
+    x K (subset_univ _) hK
   rw [Cslib.Combinatorics.BernoulliSubset.bernProb_half,
     Cslib.Combinatorics.BernoulliSubset.bernProb_half, powerset_univ, card_univ] at hstep
   have hfilt : (univ : Finset (Finset U)).filter (fun y => x K ⊆ y ∧ ∀ j < K, ¬x j ⊆ y) =

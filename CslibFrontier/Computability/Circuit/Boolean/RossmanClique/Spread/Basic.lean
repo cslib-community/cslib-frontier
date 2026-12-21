@@ -18,7 +18,7 @@ import Mathlib.Tactic.Positivity
 # Extension-spread positive DNFs, pair DNFs, and reduction
 
 This module defines the gate approximators used in Rossman's constant-depth `k`-clique lower
-bound [Rossman2008]: purely positive DNFs (`PosDNF`), extension-spreadness (`extSum`, `weightSum`,
+bound [Rossman2008]: purely positive DNFs (`PosDNF`), extension-spreadness (`weightSum`,
 `IsSpread`), conditioned reduction (`reduceDNF`), pair DNFs (`PairDNF`, `PairTerm`,
 `SignedPairDNF`), well-formedness (`PairDNF.WellFormed`), and the planted-clique smallness
 invariants (`SmallOn`, `PairDNF.SmallOn`), together with the core fiberwise peeling bounds.

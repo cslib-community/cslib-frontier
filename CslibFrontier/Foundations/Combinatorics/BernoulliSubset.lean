@@ -1505,12 +1505,12 @@ theorem bernProb_uniform_petal_le_half [DecidableEq α] {s : Finset α}
   exact bernProb_card_filter_subset_le_half hp0 hp1 (by positivity) hBs fun P hP =>
     uniform_petal_deg_le hp0 hM0 he hBlo hP
 
-/-- **Greedy Janson step** under `Bern(p)^⊗s`: if `x 0, …, x K ⊆ s` and `x K` overlaps earlier
+/-- **Greedy Janson step** under `Bern(p)^⊗s`: if `x K ⊆ s` and `x K` overlaps earlier
 sets by at most `∑_{j < K, x j ∩ x K ≠ ∅} p ^ #(x j \ x K) ≤ θ`, then at least a
 `(1 - θ) * p ^ #(x K)` fraction of the mass avoiding `x 0, …, x (K - 1)` contains `x K`. -/
 theorem bernProb_subset_and_forall_not_subset_ge [DecidableEq α] {s : Finset α}
     {p θ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (x : ℕ → Finset α) (K : ℕ) (hxs : ∀ k ≤ K, x k ⊆ s)
+    (x : ℕ → Finset α) (K : ℕ) (hxK : x K ⊆ s)
     (hK : ∑ j ∈ (range K).filter (fun j => ¬Disjoint (x j) (x K)),
       p ^ (x j \ x K).card ≤ θ) :
     (1 - θ) * p ^ (x K).card * bernProb s p (fun y => ∀ j < K, ¬x j ⊆ y) ≤
@@ -1522,7 +1522,7 @@ theorem bernProb_subset_and_forall_not_subset_ge [DecidableEq α] {s : Finset α
     have hAD : bernProb s p A ≤ bernProb s p D :=
       bernProb_mono hp0 hp1 fun _ _ hy j hj _ => hy j hj
     have hDind : bernProb s p (fun y => x K ⊆ y ∧ D y) = p ^ (x K).card * bernProb s p D :=
-      bernProb_subset_and_of_forall_insert (hxs K le_rfl) p fun v hv R =>
+      bernProb_subset_and_of_forall_insert hxK p fun v hv R =>
         forall₂_congr fun j _ => imp_congr_right fun hdj => not_congr
           ⟨fun h u hu => (mem_insert.mp (h hu)).resolve_left fun hvu =>
               disjoint_left.mp hdj hu (hvu ▸ hv),
@@ -1530,13 +1530,16 @@ theorem bernProb_subset_and_forall_not_subset_ge [DecidableEq α] {s : Finset α
     have hDanti : ∀ ⦃A₁ A₂ : Finset α⦄, A₁ ⊆ s → A₂ ⊆ s → A₁ ⊆ A₂ → D A₂ → D A₁ :=
       fun _ _ _ _ hab h j hj hdj hsub => h j hj hdj (hsub.trans hab)
     have hpair : ∀ j ∈ C, bernProb s p (fun y => D y ∧ x K ∪ x j ⊆ y) ≤
-        bernProb s p D * (p ^ (x K).card * p ^ (x j \ x K).card) := fun j hj => by
-      have hsub : x K ∪ x j ⊆ s :=
-        union_subset (hxs K le_rfl) (hxs j (mem_range.mp (mem_filter.mp hj).1).le)
-      refine (bernProb_and_le_mul_of_antitone_monotone s hp0 hp1 hDanti
-        (fun _ _ _ _ h hab => hab.trans h)).trans_eq ?_
-      rw [bernProb_subset hsub, ← pow_add, ← card_union_of_disjoint disjoint_sdiff,
-        union_sdiff_self_eq_union]
+        bernProb s p D * (p ^ (x K).card * p ^ (x j \ x K).card) := fun j _ => by
+      by_cases hjs : x j ⊆ s
+      · refine (bernProb_and_le_mul_of_antitone_monotone s hp0 hp1 hDanti
+          (fun _ _ _ _ h hab => hab.trans h)).trans_eq ?_
+        rw [bernProb_subset (union_subset hxK hjs), ← pow_add,
+          ← card_union_of_disjoint disjoint_sdiff, union_sdiff_self_eq_union]
+      · rw [bernProb_congr (Q := fun _ => False) fun y hys =>
+            ⟨fun ⟨_, hsub⟩ => hjs (subset_union_right.trans (hsub.trans hys)), False.elim⟩,
+          bernProb_false]
+        exact mul_nonneg (bernProb_nonneg s hp0 hp1 _) (by positivity)
     have hcov : bernProb s p (fun y => x K ⊆ y ∧ D y) ≤
         bernProb s p (fun y => x K ⊆ y ∧ A y) +
           ∑ j ∈ C, bernProb s p (fun y => D y ∧ x K ∪ x j ⊆ y) :=
@@ -1579,7 +1582,7 @@ theorem bernProb_forall_not_subset_le_prod [DecidableEq α] {s : Finset α}
       have hθ0 : 0 ≤ θ :=
         (sum_nonneg fun _ _ => pow_nonneg hp0 _).trans (hx K (Nat.lt_succ_self K))
       have hstep := bernProb_subset_and_forall_not_subset_ge hp0 hp1 x K
-        (fun k hk => hxs k (Nat.lt_succ_of_le hk)) (hx K (Nat.lt_succ_self K))
+        (hxs K (Nat.lt_succ_self K)) (hx K (Nat.lt_succ_self K))
       have hsplit : bernProb s p (fun y => ∀ k < K + 1, ¬x k ⊆ y) +
           bernProb s p (fun y => x K ⊆ y ∧ ∀ j < K, ¬x j ⊆ y) =
           bernProb s p (fun y => ∀ j < K, ¬x j ⊆ y) := by
