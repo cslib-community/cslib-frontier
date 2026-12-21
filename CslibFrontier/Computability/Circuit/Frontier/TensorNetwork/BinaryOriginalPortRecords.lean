@@ -30,14 +30,32 @@ def Level.halfArc {n degree bits : ℕ} (A : Level n degree bits)
 variable {n degree bits : ℕ} {K W F : Type} [CommSemiring K]
   {A : Level n degree bits} {N : A.Network K}
   {src dst : F → W} {M : WidthNetwork src dst K}
-  {place : NumberedPosition n bits → W} {records : RecordFamily W}
+  {place : NumberedPosition n bits → W} {Address : W → Type}
+
+/-- A departure starts at the specified position. -/
+theorem Level.site_halfArc_inl (L : Level n degree bits) (v : NumberedPosition n bits)
+    (i : Fin degree) : site (L.halfArc v (.inl i)) = v := rfl
+
+/-- An arrival routes to the specified position. -/
+theorem Level.site_route_halfArc_inr (L : Level n degree bits) (v : NumberedPosition n bits)
+    (i : Fin degree) : site (L.route (L.halfArc v (.inr i))) = v := by
+  simp [halfArc, site]
+
+/-- A departure and an arrival at the same position cannot be the same dart. -/
+theorem Level.halfArc_inl_ne_inr (L : Level n degree bits) (v : NumberedPosition n bits)
+    (i j : Fin degree) : L.halfArc v (.inl i) ≠ L.halfArc v (.inr j) := by
+  intro h
+  have loop := L.site_route_halfArc_inr v j
+  rw [← h] at loop
+  have same := congrArg Prod.fst loop
+  exact L.loopless (v.1, i) same
 
 /-- One physical prepared key for each original half-port, carrying the
 exact width and word read by that original occurrence. -/
 structure OriginalPortRecords
-    (eval : PreparedContraction N M place records.Address) where
+    (eval : PreparedContraction N M place Address) where
   /-- The terminal key of this original outgoing or incoming slot. -/
-  key : ∀ v, {u // place u = v} → Fin degree ⊕ Fin degree → records.Address v
+  key : ∀ v, {u // place u = v} → Fin degree ⊕ Fin degree → Address v
   /-- The key reads the corresponding word of the same callback on every hidden choice. -/
   read_at : ∀ v h edgeBits u i,
     eval.prepare v h edgeBits (key v u i) =
@@ -46,14 +64,14 @@ structure OriginalPortRecords
 namespace OriginalPortRecords
 
 /-- Transport the selected records along equality of the numbered output network. -/
-def castNetwork {a : PreparedContraction N M place records.Address}
+def castNetwork {a : PreparedContraction N M place Address}
     (ports : OriginalPortRecords a) {M' : WidthNetwork src dst K} (eq : M = M') :
-    OriginalPortRecords (eq ▸ a : PreparedContraction N M' place records.Address) := by
-  subst M'
-  exact ports
+    OriginalPortRecords (eq ▸ a : PreparedContraction N M' place Address) :=
+  match M', eq with
+  | _, rfl => ports
 
 variable {U H : Type} [Finite W] {outSrc outDst : H → U} {T : WidthNetwork outSrc outDst K}
-  {last : W → U} {final : RecordFamily U}
+  {last : W → U} {records : RecordFamily W} {final : RecordFamily U}
 
 /-- Lift every original key through the actual record transfer, keeping the
 word read by the composed callback. -/
@@ -72,6 +90,26 @@ def append
     let owned := PreparedContraction.composeFiber place last v u
     exact initial.read_at owned.1.val (h.2 owned.1)
       (b.oldAssignment v h.1 edgeBits owned.1) owned.2 i
+
+-- A two-vertex cycle with one bit per dart. Store both slots and carry them
+-- through an identity stage that supplies no new words of its own.
+private example :
+    let L : Level 2 1 0 := ⟨(Equiv.swap 0 1).prodCongr (Equiv.refl _), by decide, fun _ => 0⟩
+    let net : L.Network ℕ := ⟨fun _ => 1, fun _ _ => 1, fun _ _ _ _ => rfl⟩
+    let keys : RecordFamily (NumberedPosition 2 0) :=
+      ⟨fun _ => Fin 1 ⊕ Fin 1, fun _ => inferInstance⟩
+    let next := PreparedContraction.identity net keys.Address
+    let start : PreparedContraction net net id keys.Address :=
+      { next with prepare := fun v _ b i => some ⟨_, b (L.halfArc v i)⟩ }
+    let t := RecordTransfer.identity keys
+    Nonempty (OriginalPortRecords (start.append next t.embedAt t.recover)) := by
+  intro L net keys next start t
+  have ports : OriginalPortRecords start := {
+    key := fun _ _ i => i
+    read_at := by
+      rintro v h b ⟨u, rfl⟩ i
+      rfl }
+  exact ⟨ports.append next t⟩
 
 end OriginalPortRecords
 
