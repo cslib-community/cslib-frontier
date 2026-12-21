@@ -21,8 +21,9 @@ import Mathlib.Tactic.FinCases
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 550–558] define most classes
 of codes of §6 by conditions on two words of a language. Such a condition defines a
-`3`-dependence system (`isNDependenceSystem_setOf_exists_rel`); for an irreflexive condition the
-independent sets are its antichains (`isNDependenceSystem_setOf_not_isAntichain`). This covers:
+`3`-dependence system (`isNDependenceSystem_setOf_exists_rel`, shared with `prefixDependent`);
+for an irreflexive condition the independent sets are its antichains
+(`isNDependenceSystem_setOf_not_isAntichain`). This covers:
 
 * suffix codes `(C_s)` and prefix codes, p. 550, stated to be `3`-dependence systems in
   Example 7.2, p. 566 (`isNDependenceSystem_setOf_not_isSuffixFree`,
@@ -79,26 +80,12 @@ section General
 
 variable {S : Type*}
 
-/-- The sets containing elements `x`, `y` (not necessarily distinct) with `r x y` form a
-`3`-dependence system. -/
-theorem isNDependenceSystem_setOf_exists_rel (r : S → S → Prop) :
-    IsNDependenceSystem 3 {L : Set S | ∃ x ∈ L, ∃ y ∈ L, r x y} := by
-  intro L
-  constructor
-  · rintro ⟨x, hx, y, hy, h⟩
-    refine ⟨{x, y}, Set.insert_subset hx (Set.singleton_subset_iff.mpr hy), ?_,
-      Set.insert_nonempty _ _, ⟨x, Set.mem_insert _ _, y, by simp, h⟩⟩
-    rcases eq_or_ne x y with rfl | hne
-    · simp
-    · rw [Set.encard_pair hne]
-      decide
-  · rintro ⟨L', hL', -, -, x, hx, y, hy, h⟩
-    exact ⟨x, hL' hx, y, hL' hy, h⟩
-
-private theorem setOf_not_isAntichain_eq (r : S → S → Prop) :
-    {L : Set S | ¬ IsAntichain r L} = {L | ∃ x ∈ L, ∃ y ∈ L, x ≠ y ∧ r x y} := by
+/-- Antichains of a relation, as a statement about pairs. -/
+private theorem setOf_not_forall_eq (r : S → S → Prop) :
+    {L : Set S | ¬ ∀ x ∈ L, ∀ y ∈ L, r x y → x = y} =
+      {L | ∃ x ∈ L, ∃ y ∈ L, x ≠ y ∧ r x y} := by
   ext L
-  simp [IsAntichain, Set.Pairwise, and_comm]
+  simp [and_comm]
 
 /-- For every relation `r`, the sets that are not `r`-antichains form a `3`-dependence system.
 In particular this holds for the shuffle codes of index `n` [JurgensenKonstantinidis1997, §6,
@@ -106,7 +93,10 @@ p. 552], which are the antichains of `IShuffle n`, `OShuffle n`, `PShuffle n` an
 `SShuffle n`. -/
 theorem isNDependenceSystem_setOf_not_isAntichain (r : S → S → Prop) :
     IsNDependenceSystem 3 {L : Set S | ¬ IsAntichain r L} := by
-  rw [setOf_not_isAntichain_eq]
+  have h (L : Set S) : IsAntichain r L ↔ ∀ x ∈ L, ∀ y ∈ L, r x y → x = y :=
+    ⟨fun h _ hx _ hy hr => by_contra fun hne => h hx hy hne hr,
+      fun h _ hx _ hy hne hr => hne (h _ hx _ hy hr)⟩
+  simp only [h, setOf_not_forall_eq]
   exact isNDependenceSystem_setOf_exists_rel _
 
 end General
@@ -114,13 +104,6 @@ end General
 section Codes
 
 variable {α : Type*}
-
-/-- Antichains of a relation on words, as a statement about pairs. -/
-private theorem setOf_not_forall_eq (r : List α → List α → Prop) :
-    {L : Set (List α) | ¬ ∀ x ∈ L, ∀ y ∈ L, r x y → x = y} =
-      {L | ∃ x ∈ L, ∃ y ∈ L, x ≠ y ∧ r x y} := by
-  ext L
-  simp [and_comm]
 
 /-- Prefix codes: the languages that are not prefix-free form a `3`-dependence system
 [JurgensenKonstantinidis1997, §6, p. 550, and Example 7.2, p. 566]. Unlike `prefixDependent`,
