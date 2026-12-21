@@ -7,6 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Parity.Boundary
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.FinsetCard
@@ -15,8 +16,9 @@ import CslibFrontier.Tactic.FinsetCard
 # Consistent swaps of a parity formula
 
 For a bipartite graph `G` between constraints `κ` and variables `V`, the *odd boundary*
-`oddNeighbors G C` of a set `C` of constraints is the set of variables with an odd number of edges
-into `C`. A *consistent swap* on a set `W` of variables (after [HeckettCostaWaldchen2026,
+of a set `C` of constraints consists of the variables with an odd number of edges into `C`.
+We use `Cslib.parityBoundary` on the family of neighborhoods.
+A *consistent swap* on a set `W` of variables (after [HeckettCostaWaldchen2026,
 Section 4.1]) is an assignment `f`, read on `W`, whose parity vanishes on the odd boundary of every
 set of at most `r` constraints whose odd boundary lies inside `W`.
 
@@ -28,7 +30,7 @@ homogeneous parity formula of `G` (`consistentSwapStrategy`). This packaging is 
 
 ## Main definitions
 
-* `oddNeighbors` gives the odd boundary used in `ConsistentSwap`.
+* `ConsistentSwap` tests the parity of a swap on small constraints’ boundaries.
 * `parityCNF` encodes the parity constraints with a common right-hand side.
 
 ## Main results
@@ -48,48 +50,19 @@ namespace Cslib.GameTheory.Debate.SAT
 
 open Finset Function Cslib.Logic.PL
 
-variable {κ V : Type*} [Fintype V] (G : κ → V → Prop) [∀ c v, Decidable (G c v)]
-
-/-- The odd boundary of a set `C` of constraints: the variables with an odd number of edges into
-`C`. -/
-@[expose] def oddNeighbors (C : Finset κ) : Finset V :=
-  {v | parityOn C (fun c => decide (G c v)) = true}
-
-variable {G}
-
-theorem mem_oddNeighbors {C : Finset κ} {v : V} :
-    v ∈ oddNeighbors G C ↔ parityOn C (fun c => decide (G c v)) = true := by
-  simp [oddNeighbors]
-
-/-- The odd boundary of a symmetric difference is the symmetric difference of the odd boundaries. -/
-theorem oddNeighbors_symmDiff [DecidableEq κ] [DecidableEq V] (C D : Finset κ) :
-    oddNeighbors G (symmDiff C D) = symmDiff (oddNeighbors G C) (oddNeighbors G D) := by
-  ext v
-  simp only [mem_oddNeighbors, Finset.mem_symmDiff, parityOn_symmDiff]
-  cases parityOn C (fun c => decide (G c v)) <;> cases parityOn D (fun c => decide (G c v)) <;>
-    simp
-
-/-- The odd boundary of one constraint is its set of variables. -/
-theorem oddNeighbors_singleton (c : κ) : oddNeighbors G {c} = ({v | G c v} : Finset V) := by
-  ext v
-  simp [mem_oddNeighbors]
-
-theorem oddNeighbors_empty : oddNeighbors G (∅ : Finset κ) = ∅ := by
-  ext v
-  simp [mem_oddNeighbors]
-
-variable (G)
+variable {κ V : Type*} [Fintype V] [DecidableEq V] (G : κ → V → Prop) [∀ c v, Decidable (G c v)]
 
 /-- `f`, read on `W`, is a consistent swap: its parity vanishes on the odd boundary of every set of
 at most `r` constraints whose odd boundary lies inside `W`. -/
 @[expose] def ConsistentSwap (r : ℕ) (f : V → Bool) (W : Finset V) : Prop :=
-  ∀ C : Finset κ, #C ≤ r → oddNeighbors G C ⊆ W → parityOn (oddNeighbors G C) f = false
+  ∀ C : Finset κ, #C ≤ r → parityBoundary (fun c => {i | G c i}) C ⊆ W →
+    parityOn (parityBoundary (fun c => {i | G c i}) C) f = false
 
 /-- The parity formula of `G` with right-hand side `b`: for each constraint, the clauses saying that
 the parity of its variables is `b`. For the three-regular graph of [HeckettCostaWaldchen2026,
 Section 3.1], `b = true` gives the paper's formula and `b = false` its homogeneous version.
 This definition allows arbitrary relations. -/
-@[expose] noncomputable def parityCNF [Fintype κ] [DecidableEq V] (b : Bool) : CNF V :=
+@[expose] noncomputable def parityCNF [Fintype κ] (b : Bool) : CNF V :=
   (univ : Finset κ).toList.flatMap fun c => CNF.parityOnEq ({v | G c v} : Finset V) b
 
 variable {G}
@@ -100,8 +73,8 @@ and any bound `L` suffice if every set of more than `r` and at most `2 r` constr
 boundary of at least `L` variables. A consistent swap on fewer than `L` variables then extends to
 any further variable. -/
 theorem ConsistentSwap.exists_extend {r L : ℕ}
-    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
-    {σ : V → Bool} [DecidableEq V] {W : Finset V} (hσ : ConsistentSwap G r σ W) (hW : #W < L)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
+    {σ : V → Bool} {W : Finset V} (hσ : ConsistentSwap G r σ W) (hW : #W < L)
     (v : V) :
     ∃ τ : V → Bool, (∀ x ∈ W, τ x = σ x) ∧ ConsistentSwap G r τ (insert v W) := by
   classical
@@ -109,13 +82,14 @@ theorem ConsistentSwap.exists_extend {r L : ℕ}
   · exact ⟨σ, fun _ _ => rfl, by rwa [insert_eq_of_mem hv]⟩
   -- If neither value at `v` works, each value has an obstruction through `v`.
   have obstruction (b : Bool) (hb : ¬ ConsistentSwap G r (update σ v b) (insert v W)) :
-      ∃ C : Finset κ, #C ≤ r ∧ oddNeighbors G C ⊆ insert v W ∧ v ∈ oddNeighbors G C ∧
-        parityOn ((oddNeighbors G C).erase v) σ = !b := by
+      ∃ C : Finset κ, #C ≤ r ∧ parityBoundary (fun c => {i | G c i}) C ⊆ insert v W ∧
+        v ∈ parityBoundary (fun c => {i | G c i}) C ∧
+        parityOn ((parityBoundary (fun c => {i | G c i}) C).erase v) σ = !b := by
     simp only [ConsistentSwap, not_forall, Bool.not_eq_false] at hb
     obtain ⟨C, hC, hsub, hpar⟩ := hb
-    have hvC : v ∈ oddNeighbors G C := by
+    have hvC : v ∈ parityBoundary (fun c => {i | G c i}) C := by
       by_contra hvC
-      have hsubW : oddNeighbors G C ⊆ W := fun x hx =>
+      have hsubW : parityBoundary (fun c => {i | G c i}) C ⊆ W := fun x hx =>
         (mem_insert.1 (hsub hx)).resolve_left fun h => hvC (h ▸ hx)
       rw [parityOn_update_of_notMem hvC, hσ C hC hsubW] at hpar
       exact Bool.false_ne_true hpar
@@ -131,14 +105,14 @@ theorem ConsistentSwap.exists_extend {r L : ℕ}
   obtain ⟨C₁, hC₁, hsub₁, hv₁, hpar₁⟩ := obstruction true (hfail true)
   -- Their symmetric difference has its odd boundary inside `W` and odd parity there.
   set D := symmDiff C₀ C₁
-  have hsubD : oddNeighbors G D ⊆ W := by
+  have hsubD : parityBoundary (fun c => {i | G c i}) D ⊆ W := by
     intro x hx
-    rw [oddNeighbors_symmDiff, Finset.mem_symmDiff] at hx
+    rw [parityBoundary_symmDiff, Finset.mem_symmDiff] at hx
     rcases hx with ⟨hx₀, hx₁⟩ | ⟨hx₁, hx₀⟩
     · exact (mem_insert.1 (hsub₀ hx₀)).resolve_left fun h => hx₁ (h ▸ hv₁)
     · exact (mem_insert.1 (hsub₁ hx₁)).resolve_left fun h => hx₀ (h ▸ hv₀)
-  have hparD : parityOn (oddNeighbors G D) σ = true := by
-    rw [oddNeighbors_symmDiff, parityOn_symmDiff, parityOn_eq_xor_erase hv₀,
+  have hparD : parityOn (parityBoundary (fun c => {i | G c i}) D) σ = true := by
+    rw [parityBoundary_symmDiff, parityOn_symmDiff, parityOn_eq_xor_erase hv₀,
       parityOn_eq_xor_erase hv₁, hpar₀, hpar₁]
     cases σ v <;> rfl
   have hcardD : #D ≤ 2 * r := by
@@ -154,8 +128,8 @@ formula of `G`, when `1 ≤ r` and every set of more than `r` and at most `2 r` 
 odd boundary of at least `L` variables. After [HeckettCostaWaldchen2026, Section 3.5 and
 Lemma 1]. The packaging as an Atserias-Dalmau strategy is ours. -/
 @[expose]
-noncomputable def consistentSwapStrategy [Fintype κ] [DecidableEq V] (r L : ℕ) (hr : 1 ≤ r)
-    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C)) :
+noncomputable def consistentSwapStrategy [Fintype κ] (r L : ℕ) (hr : 1 ≤ r)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C)) :
     CNF.DuplicatorStrategy (parityCNF G false) L where
   Mem σ d := #d ≤ L ∧ ConsistentSwap G r σ d
   nonempty := ⟨fun _ => false, ∅, by simp, fun C _ h => by
@@ -175,14 +149,15 @@ noncomputable def consistentSwapStrategy [Fintype κ] [DecidableEq V] (r L : ℕ
       have := hfal (i, !decide (i ∈ A)) (Clause.mem_exclude.2 ⟨hi, rfl⟩)
       exact ⟨this.1, by simpa using this.2⟩
     have hpar := h.2 {c} (by simpa using hr) (by
-      rw [oddNeighbors_singleton]; exact fun i hi => (hB i hi).1)
-    rw [oddNeighbors_singleton, parityOn_congr fun i hi => (hB i hi).2] at hpar
+      rw [parityBoundary_singleton]; exact fun i hi => (hB i hi).1)
+    rw [parityBoundary_singleton, parityOn_congr fun i hi => (hB i hi).2] at hpar
     exact hA hpar
 
 /-- Both choices on a single variable are consistent if no set of at most `r` constraints
 has exactly one odd neighbor [HeckettCostaWaldchen2026, Section 4.1, Lemma 1]. -/
 theorem consistentSwap_singleton {r : ℕ}
-    (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1) (σ : V → Bool) (i : V) :
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
+    (σ : V → Bool) (i : V) :
     ConsistentSwap G r σ {i} := by
   intro C hC hsub
   rcases subset_singleton_iff.1 hsub with h | h
@@ -192,9 +167,10 @@ theorem consistentSwap_singleton {r : ℕ}
 /-- The position that swaps one variable `i` belongs to the strategy, when no set of at most `r`
 constraints has an odd boundary of exactly one variable and `1 ≤ L`. This is the requirement
 `ψ((i)) = (1)` of [HeckettCostaWaldchen2026, Sections 3.4 and 3.5]. -/
-theorem consistentSwapStrategy_mem_single [Fintype κ] [DecidableEq V] {r L : ℕ} (hr : 1 ≤ r)
-    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
-    (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1) (hL : 1 ≤ L) (i : V) :
+theorem consistentSwapStrategy_mem_single [Fintype κ] {r L : ℕ} (hr : 1 ≤ r)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
+    (hL : 1 ≤ L) (i : V) :
     (consistentSwapStrategy r L hr h2).Mem (fun _ => true) {i} := by
   exact ⟨by simpa using hL, consistentSwap_singleton h1 _ i⟩
 
@@ -205,7 +181,7 @@ variable {V : Type*} [DecidableEq V] {φ : CNF V} {L : ℕ}
 open Classical in
 /-- The swap chosen along a reversed sequence: the one-variable swap on a single variable, and at
 each new variable an extension of the previous swap given by the strategy, when there is room. -/
-noncomputable def revSwap (S : CNF.DuplicatorStrategy φ L) : List V → V → Bool
+private noncomputable def revSwap (S : CNF.DuplicatorStrategy φ L) : List V → V → Bool
   | [] => fun _ => true
   | [_] => fun _ => true
   | v :: w :: r =>
@@ -213,7 +189,7 @@ noncomputable def revSwap (S : CNF.DuplicatorStrategy φ L) : List V → V → B
         Classical.choose (S.extend h.1 h.2 v)
       else revSwap S (w :: r)
 
-theorem revSwap_spec (S : CNF.DuplicatorStrategy φ L) {i : V}
+private theorem revSwap_spec (S : CNF.DuplicatorStrategy φ L) {i : V}
     (hi : S.Mem (fun _ => true) {i}) :
     ∀ r : List V, r.getLast? = some i → r.length ≤ L →
       S.Mem (revSwap S r) r.toFinset ∧ revSwap S r i = true
@@ -241,7 +217,7 @@ theorem revSwap_spec (S : CNF.DuplicatorStrategy φ L) {i : V}
     · simp only [revSwap, dite_eq_left hcond]
       rw [hspec.1 i hi_mem, htrue]
 
-theorem revSwap_suffix (S : CNF.DuplicatorStrategy φ L) {r₀ : List V} :
+private theorem revSwap_suffix (S : CNF.DuplicatorStrategy φ L) {r₀ : List V} :
     ∀ r : List V, r₀ <:+ r → ∀ x ∈ r₀, revSwap S r x = revSwap S r₀ x
   | [], h, x, hx => by simp [List.suffix_nil.1 h]
   | v :: r, h, x, hx => by

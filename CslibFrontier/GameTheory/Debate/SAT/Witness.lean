@@ -7,7 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Debate.SAT.Swap
+public import CslibFrontier.Foundations.Data.BitString.Parity.Boundary
 import Mathlib.Data.Fintype.Powerset
 
 /-!
@@ -23,7 +23,6 @@ swaps form a Duplicator strategy with four pebbles.
 ## Main definitions
 
 * `witness8` is the relation of the graph.
-* `witness8Strategy` is the strategy for its homogeneous parity formula.
 
 ## Main results
 
@@ -39,20 +38,32 @@ public section
 
 namespace Cslib.GameTheory.Debate.SAT
 
-open Finset Cslib.Logic.PL
+open Finset
 
 /-- The eight-variable circulant graph: constraint `c` touches `c - 1`, `c` and `c + 2`. -/
 @[expose] def witness8 (c v : Fin 8) : Prop := v = c - 1 ∨ v = c ∨ v = c + 2
 
-instance (c v : Fin 8) : Decidable (witness8 c v) := by unfold witness8; infer_instance
+instance (c v : Fin 8) : Decidable (witness8 c v) :=
+  inferInstanceAs (Decidable (v = c - 1 ∨ v = c ∨ v = c + 2))
+
+-- Expose just the finite computation for the kernel checks below.
+private theorem witness8_boundary (C : Finset (Fin 8)) :
+    parityBoundary (fun c => {i | witness8 c i}) C =
+      ({i | #(C.filter fun c => witness8 c i) % 2 = 1} : Finset (Fin 8)) := by
+  ext i
+  simp [mem_parityBoundary]
 
 /-- No set of at most one constraint has an odd boundary of exactly one variable. -/
-theorem witness8_h1 : ∀ C : Finset (Fin 8), #C ≤ 1 → #(oddNeighbors witness8 C) ≠ 1 := by
+theorem witness8_h1 :
+    ∀ C : Finset (Fin 8), #C ≤ 1 → #(parityBoundary (fun c => {i | witness8 c i}) C) ≠ 1 := by
+  simp only [witness8_boundary]
   decide +kernel
 
 /-- Every set of two constraints has an odd boundary of at least four variables. -/
 theorem witness8_h2 :
-    ∀ C : Finset (Fin 8), 1 < #C → #C ≤ 2 * 1 → 4 ≤ #(oddNeighbors witness8 C) := by
+    ∀ C : Finset (Fin 8), 1 < #C → #C ≤ 2 * 1 →
+      4 ≤ #(parityBoundary (fun c => {i | witness8 c i}) C) := by
+  simp only [witness8_boundary]
   decide +kernel
 
 /-- The all-true assignment is the only solution of the parity system of `witness8`. -/
@@ -67,14 +78,5 @@ touches three variables. With `witness8_unique`, exactly one of `x_i` and `¬x_i
 theorem witness8_allTrue :
     ∀ c, parityOn ({v | witness8 c v} : Finset (Fin 8)) (fun _ => true) = true := by
   decide +kernel
-
-/-- The consistent swaps of `witness8` form a Duplicator strategy with four pebbles for its
-homogeneous parity formula. -/
-noncomputable def witness8Strategy : CNF.DuplicatorStrategy (parityCNF witness8 false) 4 :=
-  consistentSwapStrategy 1 4 le_rfl witness8_h2
-
-/-- Every one-variable swap is a position of `witness8Strategy`. -/
-theorem witness8Strategy_mem_single (i : Fin 8) : witness8Strategy.Mem (fun _ => true) {i} :=
-  consistentSwapStrategy_mem_single le_rfl witness8_h2 witness8_h1 (by norm_num) i
 
 end Cslib.GameTheory.Debate.SAT

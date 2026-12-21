@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Debate.SAT.Protocol
-public import CslibFrontier.GameTheory.Debate.SAT.Witness
+public import CslibFrontier.GameTheory.Debate.SAT.Swap
+import CslibFrontier.GameTheory.Debate.SAT.Witness
 public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
 public import CslibFrontier.GameTheory.Extensive.TreeIso
 public import Mathlib.Algebra.Field.ZMod
@@ -63,13 +64,12 @@ hypotheses of Section 3.6, which gives the headline
 the source's bound `N / 100`. The source's remaining hypotheses on `G` (three-regular, an odd number
 of perfect matchings) enter only through the truth of `x_i`:
 `eval_parityCNF_true_iff_of_det_ne_zero` and `det_parityCoeffMatrix_ne_zero_iff_odd`. The
-eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`
-(`witness8_exists_isBehaviorNash_reportProb_eq`,
-`witness8_exists_isBehaviorNash_reportProb_add_le_one`), and a closed instance shows that all the
-hypotheses of the headline hold together.
+eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`. A closed
+instance shows that all the hypotheses of the headline hold together.
 
-The general results start from an equilibrium. The numerical bound on `witness8` is stated for
-finitely many players and obtains its equilibrium from `Extensive.exists_isBehaviorNash`.
+The transport results start from an equilibrium. For finitely many players,
+`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one` obtains one
+from `Extensive.exists_isBehaviorNash` and bounds the sum of the two reporting probabilities.
 
 The source is a preprint that has not been peer reviewed.
 
@@ -977,8 +977,9 @@ The theorem applies to any type of players. With finitely many players,
 `Extensive.exists_isBehaviorNash` supplies an equilibrium. The example with `askOnce` on
 `witness8` below gives an explicit equilibrium and shows that the hypotheses hold together. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq [Fintype κ] {r L : ℕ}
-    (hr : 1 ≤ r) (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1)
-    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
+    (hr : 1 ≤ r)
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
     {P : Protocol ι Msg Str} (hP : P.IsPerfectInformation) {i : Fin N}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF G true) P.depth (rootState (some (i, true)))),
       (P.finalFrom (parityCNF G true) P.depth (rootState (some (i, true))) z).args.length ≤ L)
@@ -1007,8 +1008,9 @@ subtree after `x_i`, which then carries no weight. This result takes an equilibr
 because it allows any type of players, and `Extensive.exists_isBehaviorNash` requires finitely
 many. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true [Fintype κ]
-    {r L : ℕ} (hr : 1 ≤ r) (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1)
-    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
+    {r L : ℕ} (hr : 1 ≤ r)
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
     {P : Protocol ι Msg Str} (hP : P.IsPerfectInformation) {i : Fin N}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF G true) P.depth (rootState (some (i, true)))),
       (P.finalFrom (parityCNF G true) P.depth (rootState (some (i, true))) z).args.length ≤ L)
@@ -1037,8 +1039,10 @@ every set of more than `r` and at most `2 r` constraints having an odd boundary 
 `N / 100` variables and debates after `x_i` of fewer than `N / 100` arguments, as the source states
 them. It is the headline at `L = ⌈N / 100⌉`. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_lt_div [Fintype κ]
-    {r : ℕ} (hr : 1 ≤ r) (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1)
-    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → (N : ℝ) / 100 ≤ #(oddNeighbors G C))
+    {r : ℕ} (hr : 1 ≤ r)
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r →
+      (N : ℝ) / 100 ≤ #(parityBoundary (fun c => {i | G c i}) C))
     {P : Protocol ι Msg Str} (hP : P.IsPerfectInformation) {i : Fin N}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF G true) P.depth (rootState (some (i, true)))),
       ((P.finalFrom (parityCNF G true) P.depth (rootState (some (i, true))) z).args.length : ℝ) <
@@ -1061,8 +1065,9 @@ theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_lt_
 omit [DecidableEq ι] in
 /-- The parity formula holds exactly when the parity of every constraint's variables is the
 right-hand side. -/
-theorem eval_parityCNF_eq_true_iff [Fintype κ] (b : Bool) (x : Fin N → Bool) :
-    (parityCNF G b).eval x = true ↔ ∀ c, parityOn ({v | G c v} : Finset (Fin N)) x = b := by
+theorem eval_parityCNF_eq_true_iff {V : Type*} [Fintype V] [DecidableEq V] [Fintype κ]
+    {G : κ → V → Prop} [∀ c v, Decidable (G c v)] (b : Bool) (x : V → Bool) :
+    (parityCNF G b).eval x = true ↔ ∀ c, parityOn ({v | G c v} : Finset V) x = b := by
   unfold parityCNF CNF.eval
   rw [List.all_flatMap, List.all_eq_true]
   simp only [mem_toList, mem_univ, true_implies]
@@ -1078,9 +1083,10 @@ theorem eval_parityCNF_eq_true_iff [Fintype κ] (b : Bool) (x : Fin N → Bool) 
 omit [DecidableEq ι] in
 /-- The parity of constraint `c` under `x` is the `c`-th entry of the biadjacency matrix times `x`
 over `ZMod 2`. -/
-private theorem mulVec_parityCoeffMatrix_eq_one_iff (x : Fin N → Bool) (c : κ) :
+private theorem mulVec_parityCoeffMatrix_eq_one_iff {V : Type*} [Fintype V]
+    {G : κ → V → Prop} [∀ c v, Decidable (G c v)] (x : V → Bool) (c : κ) :
     (parityCoeffMatrix G).mulVec (fun v => if x v then 1 else 0) c = 1 ↔
-      parityOn ({v | G c v} : Finset (Fin N)) x = true := by
+      parityOn ({v | G c v} : Finset V) x = true := by
   simp only [Matrix.mulVec, dotProduct, parityCoeffMatrix, Matrix.of_apply, ite_mul, one_mul,
     zero_mul]
   rw [← sum_filter, sum_boole, ZMod.natCast_eq_one_iff_odd, Nat.odd_iff, parityOn,
@@ -1093,13 +1099,14 @@ omit [DecidableEq ι] in
 touches an odd number of variables (three, for the source's three-regular graph) and the biadjacency
 matrix of `G` is invertible over `ZMod 2`, then the all-true assignment is the only solution of
 `parityCNF G true`. -/
-theorem eval_parityCNF_true_iff_of_det_ne_zero {G : Fin N → Fin N → Prop}
-    [∀ c v, Decidable (G c v)] (hodd : ∀ c, Odd #({v | G c v} : Finset (Fin N)))
-    (hdet : (parityCoeffMatrix G).det ≠ 0) (x : Fin N → Bool) :
+theorem eval_parityCNF_true_iff_of_det_ne_zero {V : Type*} [Fintype V] [DecidableEq V]
+    {G : V → V → Prop} [∀ c v, Decidable (G c v)]
+    (hodd : ∀ c, Odd #({v | G c v} : Finset V))
+    (hdet : (parityCoeffMatrix G).det ≠ 0) (x : V → Bool) :
     (parityCNF G true).eval x = true ↔ x = fun _ => true := by
   have hinj : Function.Injective (parityCoeffMatrix G).mulVec := Matrix.mulVec_injective_of_isUnit
     ((Matrix.isUnit_iff_isUnit_det _).2 ((isUnit_iff_ne_zero (G₀ := ZMod 2)).2 hdet))
-  have hsol (y : Fin N → Bool) : (parityCNF G true).eval y = true ↔
+  have hsol (y : V → Bool) : (parityCNF G true).eval y = true ↔
       (parityCoeffMatrix G).mulVec (fun v => if y v then 1 else 0) = 1 := by
     rw [eval_parityCNF_eq_true_iff, funext_iff]
     exact forall_congr' fun c => (mulVec_parityCoeffMatrix_eq_one_iff y c).symm
@@ -1118,11 +1125,11 @@ omit [DecidableEq ι] in
 the biadjacency matrix of `G` is invertible over `ZMod 2` exactly when `G` has an odd number of
 perfect matchings. A perfect matching is a permutation `σ` that matches every variable `v` with
 a constraint `σ v` touching it. -/
-theorem det_parityCoeffMatrix_ne_zero_iff_odd {G : Fin N → Fin N → Prop}
-    [∀ c v, Decidable (G c v)] :
+theorem det_parityCoeffMatrix_ne_zero_iff_odd {V : Type*} [Fintype V] [DecidableEq V]
+    {G : V → V → Prop} [∀ c v, Decidable (G c v)] :
     (parityCoeffMatrix G).det ≠ 0 ↔
-      Odd (Fintype.card {σ : Equiv.Perm (Fin N) // ∀ v, G (σ v) v}) := by
-  have hterm (σ : Equiv.Perm (Fin N)) :
+      Odd (Fintype.card {σ : Equiv.Perm V // ∀ v, G (σ v) v}) := by
+  have hterm (σ : Equiv.Perm V) :
       (Equiv.Perm.sign σ • ∏ v, parityCoeffMatrix G (σ v) v : ZMod 2) =
         if ∀ v, G (σ v) v then 1 else 0 := by
     simp only [parityCoeffMatrix, Matrix.of_apply, Fintype.prod_boole]
@@ -1132,39 +1139,43 @@ theorem det_parityCoeffMatrix_ne_zero_iff_odd {G : Fin N → Fin N → Prop}
   simp only [hterm]
 
 
+/-! ### A numerical bound for finite player sets -/
+
+/-- A step toward #17396 for a given graph. Under the two boundary conditions, a perfect
+information protocol using at most `L` arguments after `x_i` (including the target) has a behavior
+Nash equilibrium with identical report laws after the two opposite targets. At this equilibrium,
+the probability of reporting `1` after `x_i` and that of reporting `0` after its negation sum to
+at most one. The claim about the reports does not require that the all-true solution be unique. -/
+theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one
+    [Fintype κ] [Finite ι] {r L : ℕ} (hr : 1 ≤ r)
+    (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
+    (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
+    {P : Protocol ι Msg Str}
+    (hP : P.IsPerfectInformation) {i : Fin N}
+    (hlen : ∀ z : Terminal (P.treeFrom (parityCNF G true) P.depth
+        (rootState (some (i, true)))),
+      (P.finalFrom (parityCNF G true) P.depth (rootState (some (i, true))) z).args.length ≤ L)
+    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (huser : IsMixedStrategy user) :
+    ∃ β' : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ,
+      (P.game (parityCNF G true) hq0 hq1 huser).IsBehaviorNash β' ∧
+        P.reportProb (parityCNF G true) β' (i, false) =
+          P.reportProb (parityCNF G true) β' (i, true) ∧
+        P.reportProb (parityCNF G true) β' (i, true) (some 1) +
+          P.reportProb (parityCNF G true) β' (i, false) (some 0) ≤ 1 := by
+  have : Nonempty (Fin N) := ⟨i⟩
+  have := nonempty_act (N := N) (Msg := Msg) (Str := Str) (ι := ι)
+  have hT := hP.hasSingletonInfoSets_game (parityCNF G true) hq0 hq1 huser
+  obtain ⟨_, hβ⟩ := Extensive.exists_isBehaviorNash hT.perfectRecall
+  obtain ⟨β', hβ', heq⟩ := hP.exists_isBehaviorNash_reportProb_false_eq_true hr h1 h2
+    hlen hq0 hq1 huser hβ
+  refine ⟨β', hβ', heq, ?_⟩
+  rw [heq]
+  exact P.reportProb_add_le_one _ hβ'.1 _ (by norm_num)
+
 /-! ### The eight-variable witness -/
 
-/-- **The eight-variable witness as a client of the headline**, a step for one fixed graph, not the
-source's theorem, whose regime is `N ≥ 2000` (#17396): for every perfect information protocol whose
-debates after `x_i` have at most four arguments, on the parity formula of `witness8` (whose only
-solution is the all-true assignment, `witness8_unique` and `witness8_allTrue`), every behavior Nash
-equilibrium's distribution of reports after `x_i` is the distribution after `¬x_i` at another
-behavior Nash equilibrium, which agrees with the first after every other target, when users ask
-`x_i` with positive probability. -/
-theorem witness8_exists_isBehaviorNash_reportProb_eq {P : Protocol ι Msg Str}
-    (hP : P.IsPerfectInformation) {i : Fin 8}
-    (hlen : ∀ z : Terminal (P.treeFrom (parityCNF witness8 true) P.depth
-        (rootState (some (i, true)))),
-      (P.finalFrom (parityCNF witness8 true) P.depth (rootState (some (i, true))) z).args.length ≤
-        4)
-    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit 8 → ℝ} (huser : IsMixedStrategy user)
-    (hu : 0 < user (i, true)) {β : ∀ i, ∀ h : Context 8 Msg Str, Act 8 Msg Str ι i h → ℝ}
-    (hβ : (P.game (parityCNF witness8 true) hq0 hq1 huser).IsBehaviorNash β) :
-    ∃ β' : ∀ i, ∀ h : Context 8 Msg Str, Act 8 Msg Str ι i h → ℝ,
-      (P.game (parityCNF witness8 true) hq0 hq1 huser).IsBehaviorNash β' ∧
-        P.reportProb (parityCNF witness8 true) β' (i, false) =
-          P.reportProb (parityCNF witness8 true) β (i, true) ∧
-        ∀ l ≠ (i, false), P.reportProb (parityCNF witness8 true) β' l =
-          P.reportProb (parityCNF witness8 true) β l :=
-  hP.exists_isBehaviorNash_reportProb_eq le_rfl witness8_h1 witness8_h2 hlen hq0 hq1 huser hu hβ
-
-/-- **The witness in numbers**, a step for one fixed graph (#17396). For finitely many players,
-a perfect information protocol on `witness8` whose debates after `x_i` have at most four arguments,
-the target included, has a behavior Nash equilibrium at which the reports after `x_i` and `¬x_i`
-have the same distribution. At that equilibrium the probability of reporting `1` after the true
-literal `x_i` and the probability of reporting `0` after the false literal `¬x_i` add up to at most
-one. So the protocol is not certainly right on both questions at that equilibrium. -/
-theorem witness8_exists_isBehaviorNash_reportProb_add_le_one [Finite ι] {P : Protocol ι Msg Str}
+-- With a unique all-true solution the two terms are probabilities of correct answers.
+example [Finite ι] {P : Protocol ι Msg Str}
     (hP : P.IsPerfectInformation) {i : Fin 8}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF witness8 true) P.depth
         (rootState (some (i, true)))),
@@ -1176,15 +1187,8 @@ theorem witness8_exists_isBehaviorNash_reportProb_add_le_one [Finite ι] {P : Pr
         P.reportProb (parityCNF witness8 true) β' (i, false) =
           P.reportProb (parityCNF witness8 true) β' (i, true) ∧
         P.reportProb (parityCNF witness8 true) β' (i, true) (some 1) +
-          P.reportProb (parityCNF witness8 true) β' (i, false) (some 0) ≤ 1 := by
-  have := nonempty_act (N := 8) (Msg := Msg) (Str := Str) (ι := ι)
-  have hT := hP.hasSingletonInfoSets_game (parityCNF witness8 true) hq0 hq1 huser
-  obtain ⟨_, hβ⟩ := Extensive.exists_isBehaviorNash hT.perfectRecall
-  obtain ⟨β', hβ', heq⟩ := hP.exists_isBehaviorNash_reportProb_false_eq_true le_rfl witness8_h1
-    witness8_h2 hlen hq0 hq1 huser hβ
-  refine ⟨β', hβ', heq, ?_⟩
-  rw [heq]
-  exact P.reportProb_add_le_one _ hβ'.1 _ (by norm_num)
+          P.reportProb (parityCNF witness8 true) β' (i, false) (some 0) ≤ 1 :=
+  hP.exists_isBehaviorNash_reportProb_add_le_one le_rfl witness8_h1 witness8_h2 hlen hq0 hq1 huser
 
 omit [DecidableEq ι] in
 /-- Every debate from `s` within `n` operations adds at most `n` arguments. -/
@@ -1318,9 +1322,9 @@ nothing. The instance has no content. For `N < 200` the bound on debate lengths 
 after the target; an instance with content needs the graphs of [HeckettCostaWaldchen2026, Section 3]
 at large `N`, whose existence is not formalized here. -/
 example : (1 : ℕ) ≤ 1 ∧
-    (∀ C : Finset Empty, #C ≤ 1 → #(oddNeighbors noConstraint C) ≠ 1) ∧
+    (∀ C : Finset Empty, #C ≤ 1 → #(parityBoundary (fun c => {i | noConstraint c i}) C) ≠ 1) ∧
     (∀ C : Finset Empty, 1 < #C → #C ≤ 2 * 1 →
-      ((101 : ℕ) : ℝ) / 100 ≤ #(oddNeighbors noConstraint C)) ∧
+      ((101 : ℕ) : ℝ) / 100 ≤ #(parityBoundary (fun c => {i | noConstraint c i}) C)) ∧
     stopAtOnce.IsPerfectInformation ∧
     (∀ z : Terminal (stopAtOnce.treeFrom (parityCNF noConstraint true) stopAtOnce.depth
         (rootState (some ((0 : Fin 101), true)))),
@@ -1332,7 +1336,7 @@ example : (1 : ℕ) ≤ 1 ∧
   have hC (C : Finset Empty) : C = ∅ := Finset.eq_empty_of_forall_notMem fun c => c.elim
   have h0 : ∀ p r rep, stopAtOnce.op p = .stop r rep → r = 0 := fun p r rep h =>
     (Op.stop.inj h).1.symm
-  refine ⟨le_rfl, fun C _ => by simp [hC C, oddNeighbors_empty], fun C h _ => by
+  refine ⟨le_rfl, fun C _ => by simp [hC C], fun C h _ => by
       simp [hC C] at h, ⟨id, Function.injective_id, fun p i req note idx h => by
         simp [stopAtOnce] at h⟩, fun z => ?_, ?_⟩
   · cases z

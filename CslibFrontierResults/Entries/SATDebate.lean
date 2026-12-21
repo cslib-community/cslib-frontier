@@ -132,8 +132,8 @@ register_result "sat-debate-swaps-extend" where
     Cslib.GameTheory.Debate.SAT.consistentSwap_singleton
   ]
   scope := "A swap is a Boolean function read only on the specified variables. It is \
-    consistent on a set W if its parity vanishes on the odd boundary of every set of at \
-    most r constraints whose odd boundary lies in W. For any \
+    consistent on a set W if its parity vanishes on the parity boundary of every set of at \
+    most r constraints whose boundary lies in W. The boundary counts incidence modulo two. For any \
     bipartite relation with finitely many variables, suppose each set of more than r and \
     at most 2r constraints has at least L odd neighbors. Every consistent swap on fewer \
     than L variables extends by any variable, even one already present. Separately, if \
@@ -162,8 +162,8 @@ register_result "sat-debate-judge-swap" where
     the end are ignored. On a set W containing the variables of the list the swap must \
     falsify no clause of the homogeneous parity formula (right-hand side false). The \
     paper assumes a consistent swap on W for its Section 3 graph. This condition is \
-    consistency for single constraints, so every consistent swap satisfies it when r is \
-    at least one, as in the paper. The library proves that implication only inside \
+    consistency for single constraints, whose parity boundary is the neighborhood. Every \
+    consistent swap satisfies it when r is at least one, as in the paper. This is proved inside \
     consistentSwapStrategy, not as a separate lemma. No bound on \
     the size of W or expansion hypothesis is used by the judge theorem. The source is \
     an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
