@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierExpectation
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.MeasureTheory.Function.L2Space
-import Mathlib.MeasureTheory.Integral.DominatedConvergence
 
 /-!
 # Joint laws for two supplier sites
@@ -94,8 +93,10 @@ private theorem IsSitePairLaw.probability {y z : Y} {ν : Measure (ℝ × ℝ)}
     have hl : lower lab (-t) = pairLabels (y, - -t) (z, - -t) := by
       funext i
       cases i <;> simp [lower, lab, pairLabels]
-    rw [show ν.real (E t) = V.rank A (lower lab (-t)) by rw [hl]; exact (hν _ _).symm,
-      V.rank_lower, Module.finrank_pi_fintype]
+    have hrank : ν.real (E t) = V.rank A (lower lab (-t)) := by
+      rw [hl]
+      exact (hν _ _).symm
+    rw [hrank, V.rank_lower, Module.finrank_pi_fintype]
     simp [f]
   have hm : Monotone E := by
     intro a b hab p hp
@@ -135,7 +136,7 @@ theorem IsSitePairLaw.val_eq_integral_max {y z : Y} {ν : Measure (ℝ × ℝ)}
   ext x
   simp [lt_max_iff, sub_lt_iff_lt_add]
 
-open Finset UniformSpace Cslib.Order
+open UniformSpace Cslib.Order
 
 variable {y z : Y} {ν : Measure (ℝ × ℝ)} [IsProbabilityMeasure ν]
 variable (hν : V.IsSitePairLaw y z ν)
@@ -176,25 +177,26 @@ private theorem IsSitePairLaw.marginals :
         (preimage_mono (Ioi_subset_Ioi (Nat.cast_le.mpr h)))) ⟨0, measure_ne_top _ _⟩
     rw [hempty, measure_empty] at ht
     exact (ENNReal.tendsto_toReal_zero_iff (fun _ => measure_ne_top _ _)).mpr ht
+  have marginal (r : ℝ) (A : Set (ℝ × ℝ))
+      (h : ∀ n, ∃ B, B ⊆ tail n ∧ r ≤ ν.real (A ∪ B) ∧
+        ν.real (A ∪ B) ≤ r + ν.real (tail n)) : r = ν.real A := by
+    rw [← sub_eq_zero, ← abs_eq_zero]
+    refine le_antisymm (le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => ?_)
+      (abs_nonneg _)
+    obtain ⟨B, hb, hr, hu⟩ := h n
+    rw [abs_le]
+    have ha : ν.real A ≤ ν.real (A ∪ B) := measureReal_mono subset_union_left
+    constructor <;> linarith [measureReal_mono (μ := ν) hb, measureReal_union_le (μ := ν) A B]
   constructor
   · intro t
-    rw [map_measureReal_apply measurable_fst measurableSet_Ioi, ← sub_eq_zero, ← abs_eq_zero]
-    apply le_antisymm _ (abs_nonneg _)
-    refine le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => ?_
-    change |d y t - ν.real (X t)| ≤ ν.real (X n ∪ Z n)
-    have mx : ν.real (X t) ≤ ν.real (X t ∪ Z n) := measureReal_mono subset_union_left
-    have mz : ν.real (Z n) ≤ ν.real (X n ∪ Z n) := measureReal_mono subset_union_right
-    rw [abs_le]
-    constructor <;> linarith [bounds t n, bounds n n, measureReal_union_le (μ := ν) (X t) (Z n)]
+    rw [map_measureReal_apply measurable_fst measurableSet_Ioi]
+    exact marginal (d y t) (X t) fun n => ⟨Z n, subset_union_right, (bounds t n).1,
+      (bounds t n).2.2.trans (add_le_add_right (bounds n n).2.1 _)⟩
   · intro t
-    rw [map_measureReal_apply measurable_snd measurableSet_Ioi, ← sub_eq_zero, ← abs_eq_zero]
-    apply le_antisymm _ (abs_nonneg _)
-    refine le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => ?_
-    change |d z t - ν.real (Z t)| ≤ ν.real (X n ∪ Z n)
-    have mz : ν.real (Z t) ≤ ν.real (X n ∪ Z t) := measureReal_mono subset_union_right
-    have mx : ν.real (X n) ≤ ν.real (X n ∪ Z n) := measureReal_mono subset_union_left
-    rw [abs_le]
-    constructor <;> linarith [bounds n t, bounds n n, measureReal_union_le (μ := ν) (X n) (Z t)]
+    rw [map_measureReal_apply measurable_snd measurableSet_Ioi]
+    refine marginal (d z t) (Z t) fun n => ⟨X n, subset_union_left, ?_⟩
+    rw [union_comm, add_comm]
+    exact ⟨(bounds n t).2.1, (bounds n t).2.2.trans (add_le_add_left (bounds n n).1 _)⟩
 
 section
 
@@ -203,51 +205,24 @@ variable (hz : ∀ t, V.toDimCalculus.dim (PPExpr.atom (z, -t)) = (ν.map Prod.s
 
 include hν hx hz
 
-private theorem pairDim_eq_joint_mass {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
-    {k l m n : ℕ} (hk : k < m + 1) (hl : l < n + 1) :
-    (siteFlag y a m ⟨a, ha⟩).pairDim (siteFlag z b n ⟨b, hb⟩) V.toDimCalculus k l =
-      ν.real (Prod.fst ⁻¹' gridCut a k ∩ Prod.snd ⁻¹' gridCut b l) := by
-  cases k with
-  | zero =>
-    rw [Flag.pairDim_comm, Flag.pairDim_zero_right]
-    cases l with
-    | zero => simpa [Flag.thr, siteFlag, siteThreshold, gridCut] using V.dim_top
-    | succ l =>
-      rw [V.dim_siteFlag_thr z hb (by omega), hz,
-        map_measureReal_apply measurable_snd measurableSet_Ioi]
-      simp [gridCut]
-  | succ k =>
-    cases l with
-    | zero =>
-      rw [Flag.pairDim_zero_right, V.dim_siteFlag_thr y ha (by omega), hx,
-        map_measureReal_apply measurable_fst measurableSet_Ioi]
-      simp [gridCut]
-    | succ l =>
-      rw [V.pairDim_siteFlag_eq_dim_inf y z ha hb (by omega) (by omega), gridCut, gridCut]
-      have h := V.toDimCalculus.dim_add_add_dim_inf
-        (PPExpr.atom (y, -a (k + 1))) (PPExpr.atom (z, -b (l + 1)))
-      rw [V.dim_add_atom_atom, hν (a (k + 1)) (b (l + 1)), hx, hz,
-        map_measureReal_apply measurable_fst measurableSet_Ioi,
-        map_measureReal_apply measurable_snd measurableSet_Ioi] at h
-      have hu := measureReal_union_add_inter (μ := ν)
-        (s := Prod.fst ⁻¹' Ioi (a (k + 1))) (measurable_snd measurableSet_Ioi :
-          MeasurableSet (Prod.snd ⁻¹' Ioi (b (l + 1))))
-      change ν.real {x | a (k + 1) < x.1 ∨ b (l + 1) < x.2} + _ = _ at hu
-      linarith
-
 /-- The pairing on two finite site grids is the mixed moment of their rounded coordinates. -/
 private theorem IsSitePairLaw.pairing_eq_integral {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
     (m n : ℕ) :
     (siteFlag y a m ⟨a, ha⟩).pairing (siteFlag z b n ⟨b, hb⟩) V.toDimCalculus =
       ∫ x, gridValue a m x.1 * gridValue b n x.2 ∂ν := by
-  rw [Flag.pairing, integral_gridSample_mul ν Prod.fst Prod.snd measurable_fst measurable_snd
-    a b a b m n]
-  refine sum_congr rfl fun k hk => sum_congr rfl fun l hl => ?_
-  have hk' := mem_range.mp hk
-  have hl' := mem_range.mp hl
-  rw [delta_siteFlag y a hk' ⟨a, ha⟩, delta_siteFlag z b hl' ⟨b, hb⟩,
-    pairDim_eq_joint_mass V hν hx hz ha hb hk' hl']
-  rfl
+  simp only [map_measureReal_apply measurable_fst measurableSet_Ioi] at hx
+  simp only [map_measureReal_apply measurable_snd measurableSet_Ioi] at hz
+  refine V.pairing_siteFlag_eq_integral_of_joint (μ := ν) measurable_fst measurable_snd
+    hx hz ha hb m n ⟨a, ha⟩ ⟨b, hb⟩ ?_
+  intro k l hk hl
+  rw [V.pairDim_siteFlag_eq_dim_inf y z ha hb hk hl]
+  have h := V.toDimCalculus.dim_add_add_dim_inf
+    (PPExpr.atom (y, -a (k + 1))) (PPExpr.atom (z, -b (l + 1)))
+  rw [V.dim_add_atom_atom, hν (a (k + 1)) (b (l + 1)), hx, hz] at h
+  have hu := measureReal_union_add_inter (μ := ν)
+    (s := Prod.fst ⁻¹' Ioi (a (k + 1))) (measurable_snd measurableSet_Ioi :
+      MeasurableSet (Prod.snd ⁻¹' Ioi (b (l + 1))))
+  exact add_left_cancel (h.trans hu.symm)
 
 /-- The squared distance on a finite pair of site grids is the second moment of the
 difference between the rounded coordinates. -/
@@ -261,26 +236,14 @@ private theorem IsSitePairLaw.sqDist_eq_integral {a b : ℕ → ℝ} (ha : Monot
     memLp_gridSample (ν.map Prod.fst) (p := 2) id measurable_id a a m
   have hg : MemLp g 2 (ν.map Prod.snd) :=
     memLp_gridSample (ν.map Prod.snd) (p := 2) id measurable_id b b n
-  have hx' : MemLp (fun x : ℝ × ℝ => f x.1) 2 ν := hf.comp_of_map measurable_fst.aemeasurable
-  have hz' : MemLp (fun x : ℝ × ℝ => g x.2) 2 ν := hg.comp_of_map measurable_snd.aemeasurable
-  have hp (u v : ℝ × ℝ → ℝ) (hu : MemLp u 2 ν) (hv : MemLp v 2 ν) :
-      Integrable (fun p => u p * v p) ν := hu.integrable_mul hv
   rw [Flag.sqDist, V.pairing_siteFlag_eq_integral y _ hx ha ha m m,
     V.pairing_siteFlag_eq_integral z _ hz hb hb n n, hν.pairing_eq_integral V hx hz ha hb]
-  have hfm : AEStronglyMeasurable (fun x => f x * f x) (ν.map Prod.fst) :=
-    hf.aestronglyMeasurable.mul hf.aestronglyMeasurable
-  have hgm : AEStronglyMeasurable (fun x => g x * g x) (ν.map Prod.snd) :=
-    hg.aestronglyMeasurable.mul hg.aestronglyMeasurable
-  change (∫ x, f x * f x ∂ν.map Prod.fst) + (∫ x, g x * g x ∂ν.map Prod.snd) -
+  change (∫ x, (f * f) x ∂ν.map Prod.fst) + (∫ x, (g * g) x ∂ν.map Prod.snd) -
     2 * (∫ p, f p.1 * g p.2 ∂ν) = _
-  rw [integral_map measurable_fst.aemeasurable hfm, integral_map measurable_snd.aemeasurable hgm]
-  change (∫ p, f p.1 * f p.1 ∂ν) + (∫ p, g p.2 * g p.2 ∂ν) -
-    2 * (∫ p, f p.1 * g p.2 ∂ν) = _
-  have hs : Integrable (fun p : ℝ × ℝ => f p.1 * f p.1 + g p.2 * g p.2) ν :=
-    (hp _ _ hx' hx').add (hp _ _ hz' hz')
-  rw [← integral_add (hp _ _ hx' hx') (hp _ _ hz' hz'), ← integral_const_mul,
-    ← integral_sub hs ((hp _ _ hx' hz').const_mul 2)]
-  exact integral_congr_ae (.of_forall fun p => by dsimp [f, g]; ring)
+  rw [integral_map measurable_fst.aemeasurable (hf.integrable_mul hf).aestronglyMeasurable,
+    integral_map measurable_snd.aemeasurable (hg.integrable_mul hg).aestronglyMeasurable]
+  exact (integral_sq_sub_eq (hf.comp_of_map measurable_fst.aemeasurable)
+    (hg.comp_of_map measurable_snd.aemeasurable)).symm
 
 end
 
@@ -292,7 +255,6 @@ theorem IsSitePairLaw.dist_siteLimit_sq (hx₂ : MemLp Prod.fst 2 ν) (hz₂ : M
     dist (V.siteLimit y) (V.siteLimit z) ^ 2 = ∫ x, (x.1 - x.2) ^ 2 ∂ν := by
   let := hν.probability V
   obtain ⟨hx, hz⟩ := hν.marginals V
-  let g := fun n => gridValue (siteMesh n) (2 * n * (n + 1))
   have hxlim : Tendsto (V.siteApprox y) atTop (𝓝 (V.siteLimit y)) := by
     apply tendsto_nhds_limUnder
     apply V.exists_siteFlag_limit y _ hx
@@ -301,28 +263,10 @@ theorem IsSitePairLaw.dist_siteLimit_sq (hx₂ : MemLp Prod.fst 2 ν) (hz₂ : M
     apply tendsto_nhds_limUnder
     apply V.exists_siteFlag_limit z _ hz
     exact (memLp_map_measure_iff (by fun_prop) measurable_snd.aemeasurable).2 hz₂
-  have hlim : Tendsto (fun n => ∫ x, (g n x.1 - g n x.2) ^ 2 ∂ν) atTop
-      (𝓝 (∫ x, (x.1 - x.2) ^ 2 ∂ν)) := by
-    apply tendsto_integral_of_dominated_convergence (fun p => 4 * (p.1 ^ 2 + p.2 ^ 2 + 2))
-    · intro n
-      have h₁ : MemLp (fun p : ℝ × ℝ => g n p.1) 2 ν :=
-        memLp_gridSample ν Prod.fst measurable_fst (siteMesh n) (siteMesh n) _
-      have h₂ : MemLp (fun p : ℝ × ℝ => g n p.2) 2 ν :=
-        memLp_gridSample ν Prod.snd measurable_snd (siteMesh n) (siteMesh n) _
-      exact (h₁.sub h₂).integrable_sq.aestronglyMeasurable
-    · exact ((hx₂.integrable_sq.add hz₂.integrable_sq).add (integrable_const 2)).const_mul 4
-    · intro n
-      exact .of_forall fun p => by
-        rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
-        have hb (x : ℝ) : g n x ^ 2 ≤ 2 * (x ^ 2 + 1) := by
-          have hs := mul_self_le_mul_self (abs_nonneg _) (abs_gridValue_mesh n x)
-          change |g n x| * |g n x| ≤ _ at hs
-          nlinarith [sq_abs (g n x), sq_abs x, sq_nonneg (|x| - 1)]
-        nlinarith [hb p.1, hb p.2, sq_nonneg (g n p.1 + g n p.2)]
-    · exact .of_forall fun p =>
-        ((tendsto_gridValue_mesh p.1).sub (tendsto_gridValue_mesh p.2)).pow 2
+  have hlim := tendsto_integral_sq_gridValue_sub measurable_fst measurable_snd hx₂ hz₂
   apply tendsto_nhds_unique ((hxlim.dist hzlim).pow 2)
-  refine hlim.congr fun n => ?_
+  rw [← prod_atTop_atTop_eq] at hlim
+  refine (hlim.comp (tendsto_id.prodMk tendsto_id)).congr fun n => ?_
   rw [siteApprox, siteApprox, Completion.dist_eq, FlagSpace.dist_def,
     Real.sq_sqrt (Flag.sqDist_nonneg _ _)]
   exact (hν.sqDist_eq_integral V hx hz (monotone_siteMesh n) (monotone_siteMesh n) _ _).symm
