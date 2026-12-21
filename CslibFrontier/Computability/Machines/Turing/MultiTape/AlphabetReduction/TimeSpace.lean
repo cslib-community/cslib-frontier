@@ -112,7 +112,7 @@ a step takes `3w` steps for any number of tapes.
   2007-01-08][AroraBarak07]
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
