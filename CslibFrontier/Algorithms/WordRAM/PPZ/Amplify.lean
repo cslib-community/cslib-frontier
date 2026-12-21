@@ -12,7 +12,7 @@ import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Round
-public import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
+public import CslibFrontier.Algorithms.WordRAM.Schoening.CounterAmplify
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
@@ -99,6 +99,7 @@ algorithm (`Cslib.Algorithms.WordRAM.PPSZ.ampProgram`) uses both.
 namespace Cslib.Algorithms.WordRAM.PPZ
 
 open Cslib.WordRAM Cslib.WordRAM.Block Cslib.Logic.PL Cslib.Complexity.PPZ
+open Cslib.Probability.PMF (repeatUntil repeatUntil_false_toReal repeatUntil_false_le_exp)
 open Cslib.Algorithms.WordRAM.Schoening (encodeClauses encode assignmentAt length_encode
   decDigits decSteps mulAddDigits)
 open Reg
@@ -124,7 +125,7 @@ noncomputable def roundSuccessProb (φ : CNF (Fin n)) : ℝ := roundSuccessProbW
 finds a satisfying assignment of `φ`: `true` if some round found one. -/
 noncomputable def repeatRoundWith (O : (Fin n → Option Bool) → Fin n → Option Bool)
     (φ : CNF (Fin n)) : ℕ → PMF Bool :=
-  Schoening.repeatUntil (roundWith O) (succeeds φ)
+  repeatUntil (roundWith O) (succeeds φ)
 
 /-- The output of up to `R` independent rounds of PPZ, stopping at the first success: `true` if
 some round found a satisfying assignment. -/
@@ -135,7 +136,7 @@ success probability of one round. -/
 theorem repeatRoundWith_false_toReal (O : (Fin n → Option Bool) → Fin n → Option Bool)
     (φ : CNF (Fin n)) (R : ℕ) :
     (repeatRoundWith O φ R false).toReal = (1 - roundSuccessProbWith O φ) ^ R :=
-  Schoening.repeatUntil_false_toReal (roundWith O) (succeeds φ) R
+  repeatUntil_false_toReal (roundWith O) (succeeds φ) R
 
 /-- **All `R` rounds fail** with probability `(1 - p) ^ R`, where `p` is the success probability of
 one round. -/
@@ -178,7 +179,7 @@ then `R` rounds all fail with probability at most `e ^ (-c)`. -/
 theorem repeatRoundWith_false_le_exp {O : (Fin n → Option Bool) → Fin n → Option Bool}
     {φ : CNF (Fin n)} {q c : ℝ} {R : ℕ} (hq : q ≤ roundSuccessProbWith O φ) (hR : c ≤ R * q) :
     (repeatRoundWith O φ R false).toReal ≤ Real.exp (-c) :=
-  Schoening.repeatUntil_false_le_exp hq hR
+  repeatUntil_false_le_exp hq hR
 
 /-- **The PPZ bound for one round** [Paturi, Pudlák, Zane][PPZ1997]: on a satisfiable formula with
 clauses of at most `k ≥ 1` literals, one round succeeds with probability at least
@@ -352,7 +353,7 @@ theorem ampLoopWith_law {φ : CNF (Fin n)} {C Tb w Tc : ℕ} {S : List ℕ}
         (fun y => decide (y.regs out = 1)) (repeatRoundWith O φ j) := fun j ds x hx hv hfit => by
   have h := Schoening.counterAmpLoop_law (B := .standard) (w := w)
     (zero := zero) (one := one) (found := sFound) (bBase := bBase) (bLen := bLen)
-    (flag := flag) (out := out) (by decide) (by decide)
+    (flag := flag) (out := out)
     (decCode := Schoening.decCounter.rename embed)
     (trialBranch := ram[ ⟪core⟫; ⟪roundCheck⟫; ⟪Schoening.setFlagFromOut zero one flag out⟫ ])
     (Inv := fun x => RoundFrame φ C Tb x.mem x ∧ HoldsList (Tb + 2 * n) S x.mem)
