@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Equiv.Defs
-public import Mathlib.Algebra.Group.Basic
 public import Mathlib.Data.Fintype.Basic
+import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Bytes with `xor` as addition
@@ -23,15 +24,18 @@ bytes `[0, 256)` with `xor` as addition (the additive group of `GF(2)^8`), with
   by definition (`Cslib.Digital.XByte.bv_add`), and `bv` is a bijection onto `[0, 256)`
   (`Cslib.Digital.XByte.equiv`);
 * `Cslib.Digital.XByte.ofLt`: a natural number below `256` as a byte;
-  `Cslib.Digital.XByte.ofMod`: one modulo `256`;
-* `Cslib.Digital.XByte.addEquivOf`: a `xor`-linear map of natural numbers that maps bytes
-  to bytes and has an inverse on bytes, as an additive automorphism. GF(2)-linear layers of a
+* `Cslib.Digital.XByte.addEquivOf`: a map of natural numbers that maps bytes to bytes, is
+  `xor`-linear on bytes and has a left inverse on bytes, as an additive automorphism. GF(2)-linear
+  layers of a
   datapath (field multiplication by a constant, basis changes) become additive maps this way, so
   their action on shares is `map_add`.
 
 `Cslib.Crypto.UOV.F256` (a `BinaryField 8`) is the field with these bytes as its
 additive group, but noncomputably; `XByte` keeps every operation a kernel computation on natural
-numbers, so share equations of a netlist are checked by `decide`.
+numbers, so share equations of a netlist are checked by `decide`. `Cslib.BitString 8` is the same
+group on `Fin 8 → Bool`, with coordinatewise `xor` rather than `Nat.xor` on one number, and
+`Cslib.Crypto.Byte` is an abbreviation of `Fin 256`, which cannot carry `xor` as its addition
+without clashing with the modular addition of `Fin`.
 -/
 
 @[expose] public section
@@ -61,26 +65,17 @@ instance : Fintype XByte := Fintype.ofEquiv _ equiv.symm
 
 theorem bv_lt (b : XByte) : b.bv < 256 := b.val.isLt
 
-theorem bv_eq_equiv (b : XByte) : b.bv = (equiv b).val := rfl
-
 theorem bv_injective : Function.Injective bv := fun _ _ h => XByte.ext (Fin.ext h)
 
 theorem bv_inj {a b : XByte} : a.bv = b.bv ↔ a = b := bv_injective.eq_iff
-
-theorem xor_lt {a b : ℕ} (ha : a < 256) (hb : b < 256) : a ^^^ b < 256 :=
-  Nat.xor_lt_two_pow (n := 8) ha hb
 
 /-- A natural number below `256` as a byte. -/
 def ofLt (n : ℕ) (h : n < 256) : XByte := ⟨⟨n, h⟩⟩
 
 @[simp] theorem bv_ofLt (n : ℕ) (h : n < 256) : (ofLt n h).bv = n := rfl
 
-/-- A natural number modulo `256` as a byte. -/
-def ofMod (n : ℕ) : XByte := ofLt (n % 256) (Nat.mod_lt _ (by decide))
-
-theorem bv_ofMod {n : ℕ} (h : n < 256) : (ofMod n).bv = n := Nat.mod_eq_of_lt h
-
-instance : Add XByte := ⟨fun a b => ofLt (a.bv ^^^ b.bv) (xor_lt a.bv_lt b.bv_lt)⟩
+instance : Add XByte :=
+  ⟨fun a b => ofLt (a.bv ^^^ b.bv) (Nat.xor_lt_two_pow (n := 8) a.bv_lt b.bv_lt)⟩
 
 instance : Zero XByte := ⟨⟨0⟩⟩
 
@@ -95,6 +90,8 @@ instance : Sub XByte := ⟨fun a b => a + b⟩
 
 @[simp] theorem bv_neg (a : XByte) : (-a).bv = a.bv := rfl
 
+@[simp] theorem bv_sub (a b : XByte) : (a - b).bv = a.bv ^^^ b.bv := rfl
+
 instance : AddCommGroup XByte where
   add_assoc a b c := bv_injective (Nat.xor_assoc _ _ _)
   zero_add a := bv_injective (Nat.zero_xor _)
@@ -107,21 +104,33 @@ instance : AddCommGroup XByte where
 
 instance : Nonempty XByte := ⟨0⟩
 
-/-- **A `xor`-linear map of bytes with an inverse is an additive automorphism**: `f` and `g`
-map `[0, 256)` into itself and are inverse there, and `f` turns `xor` into `xor`. -/
-def addEquivOf (f g : ℕ → ℕ) (hf : ∀ a < 256, f a < 256) (hg : ∀ a < 256, g a < 256)
-    (hgf : ∀ a < 256, g (f a) = a) (hfg : ∀ a < 256, f (g a) = a)
-    (hadd : ∀ a b, f (a ^^^ b) = f a ^^^ f b) : XByte ≃+ XByte where
+/-- A map of natural numbers that sends bytes to bytes and has a left inverse on bytes is onto
+the bytes: its left inverse sends bytes to bytes and is a right inverse there. -/
+theorem lt_and_eq_of_leftInv {f g : ℕ → ℕ} (hf : ∀ a < 256, f a < 256)
+    (hgf : ∀ a < 256, g (f a) = a) {b : ℕ} (hb : b < 256) : g b < 256 ∧ f (g b) = b := by
+  obtain ⟨a, ha⟩ := Finite.surjective_of_injective
+    (f := fun a : Fin 256 => (⟨f a, hf a a.isLt⟩ : Fin 256))
+    (fun a a' h => Fin.ext (by
+      rw [← hgf a a.isLt, ← hgf a' a'.isLt]
+      exact congrArg g (congrArg Fin.val h))) ⟨b, hb⟩
+  have hfa : f a = b := congrArg Fin.val ha
+  subst hfa
+  rw [hgf a a.isLt]
+  exact ⟨a.isLt, rfl⟩
+
+/-- **A `xor`-linear map of bytes with a left inverse is an additive automorphism**: `f` maps
+`[0, 256)` into itself, `g` undoes it there, and `f` turns `xor` into `xor` on bytes. -/
+def addEquivOf (f g : ℕ → ℕ) (hf : ∀ a < 256, f a < 256) (hgf : ∀ a < 256, g (f a) = a)
+    (hadd : ∀ a < 256, ∀ b < 256, f (a ^^^ b) = f a ^^^ f b) : XByte ≃+ XByte where
   toFun b := ofLt (f b.bv) (hf _ b.bv_lt)
-  invFun b := ofLt (g b.bv) (hg _ b.bv_lt)
+  invFun b := ofLt (g b.bv) (lt_and_eq_of_leftInv hf hgf b.bv_lt).1
   left_inv b := bv_injective (hgf _ b.bv_lt)
-  right_inv b := bv_injective (hfg _ b.bv_lt)
-  map_add' a b := bv_injective (hadd a.bv b.bv)
+  right_inv b := bv_injective (lt_and_eq_of_leftInv hf hgf b.bv_lt).2
+  map_add' a b := bv_injective (hadd _ a.bv_lt _ b.bv_lt)
 
 @[simp] theorem bv_addEquivOf (f g : ℕ → ℕ) (hf : ∀ a < 256, f a < 256)
-    (hg : ∀ a < 256, g a < 256) (hgf : ∀ a < 256, g (f a) = a) (hfg : ∀ a < 256, f (g a) = a)
-    (hadd : ∀ a b, f (a ^^^ b) = f a ^^^ f b) (b : XByte) :
-    (addEquivOf f g hf hg hgf hfg hadd b).bv = f b.bv := rfl
+    (hgf : ∀ a < 256, g (f a) = a) (hadd : ∀ a < 256, ∀ b < 256, f (a ^^^ b) = f a ^^^ f b)
+    (b : XByte) : (addEquivOf f g hf hgf hadd b).bv = f b.bv := rfl
 
 end XByte
 
@@ -137,7 +146,7 @@ private example (x m : XByte) : (x + m) + m = x :=
 
 /-- An additive automorphism from a `xor`-linear map: the identity on bytes. -/
 private example (b : XByte) :
-    (XByte.addEquivOf (fun a => a) (fun a => a) (fun _ h => h) (fun _ h => h) (fun _ _ => rfl)
-      (fun _ _ => rfl) (fun _ _ => rfl) b) = b := rfl
+    (XByte.addEquivOf (fun a => a) (fun a => a) (fun _ h => h) (fun _ _ => rfl)
+      (fun _ _ _ _ => rfl) b) = b := rfl
 
 end Cslib.Digital
