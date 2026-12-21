@@ -8,11 +8,10 @@ module
 -- upstream: candidate (Mathlib, bounds for simple 2-query linear LDCs and LCCs)
 
 public import CslibFrontier.Foundations.Combinatorics.Additive.MatchingCut
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DesignMatrixRank
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.DesignMatrixRank
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 
 /-!
@@ -26,9 +25,10 @@ Formalizes Section 2.2 of Brakensiek, Conlon, Guruswami, He, Nie, Sankar, and Yu
    `Φ(G_s) = ∑_ℓ |V_ℓ^(s)| log₂ |V_ℓ^(s)|` using a two-case binary-entropy step argument
    (repairing a sign-of-concavity slip in the `t ≥ 2` step of
    [BrakensiekConlonGuruswamiHeNieSankar2026, p. 8]).
-2. **Simple 2-query linear LCCs over any field `K`** (`SimpleTwoQueryLinearLCC`) and the constant
-   bound `k ≤ 36 / δ` over `ℝ` (`messageLength_le_of_simpleTwoQueryLinearLCC_real`, Lemma 2.11),
-   proved by constructing the `(3, d, 3)`-design constraint matrix and applying
+2. **Simple 2-query linear LCCs over any field `K`** (`SimpleTwoQueryLinearLCC`), their `(3, d, 3)`-
+   design constraint matrix (`lccConstraintMatrix`, `isDesignMatrix_lccConstraintMatrix`), and the
+   constant bound `k ≤ 36 / δ` over `ℝ` (`messageLength_le_of_simpleTwoQueryLinearLCC_real`,
+   Lemma 2.11), proved via
    `Cslib.LinearAlgebra.DesignMatrixRank.rank_ge_of_isDesignMatrix_three_three`
    ([DvirSarafWigderson2014, Corollary 1.4]).
 
@@ -38,12 +38,17 @@ Formalizes Section 2.2 of Brakensiek, Conlon, Guruswami, He, Nie, Sankar, and Yu
   code over a field `K` ([BrakensiekConlonGuruswamiHeNieSankar2026, Definition 2.7]).
 * `Cslib.Code.TwoQueryLinearLDC.SimpleTwoQueryLinearLCC`: simple 2-query linear locally
   correctable code over a field `K` ([BrakensiekConlonGuruswamiHeNieSankar2026, Definition 2.8]).
+* `Cslib.Code.TwoQueryLinearLDC.lccConstraintMatrix`: linear-dependence constraint matrix
+  associated to a `SimpleTwoQueryLinearLCC` over any field `K`.
 
 ## Main results
 
 * `Cslib.Code.TwoQueryLinearLDC.messageLength_le_log_div_delta_of_simpleTwoQueryLinearLDC`: over
   any field `K`, `k ≤ Real.logb 2 n / δ`
   ([BrakensiekConlonGuruswamiHeNieSankar2026, Lemma 2.9]; [DvirShpilka2005]).
+* `Cslib.Code.TwoQueryLinearLDC.lccConstraintMatrix_mul_vecs_eq_zero`,
+  `Cslib.Code.TwoQueryLinearLDC.isDesignMatrix_lccConstraintMatrix`: the constraint matrix of a
+  simple 2-query linear LCC annihilates the code vectors and is a `(3, d, 3)`-design matrix.
 * `Cslib.Code.TwoQueryLinearLDC.messageLength_le_of_simpleTwoQueryLinearLCC_real`: over `ℝ`,
   `k ≤ 36 / δ` ([BrakensiekConlonGuruswamiHeNieSankar2026, Lemma 2.11]).
 
@@ -59,118 +64,12 @@ Formalizes Section 2.2 of Brakensiek, Conlon, Guruswami, He, Nie, Sankar, and Yu
   of Kelly's theorem*][DvirSarafWigderson2014], Corollary 1.4
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Code.TwoQueryLinearLDC
 
 open Finset Cslib.Combinatorics.Additive Cslib.LinearAlgebra.DesignMatrixRank
 open scoped BigOperators
-
-/-! ### Matching and entropy helper lemmas -/
-
-private lemma two_mul_card_le_of_isSym2Matching {V : Type*} {M : Finset (Sym2 V)} {S : Finset V}
-    (hM : IsSym2Matching M) (hMS : ∀ e ∈ M, ∀ v ∈ e, v ∈ S) : 2 * M.card ≤ S.card := by
-  classical
-  have hdisj : Set.PairwiseDisjoint (M : Set (Sym2 V)) Sym2.toFinset :=
-    fun e₁ he₁ e₂ he₂ hne => Finset.disjoint_left.mpr fun v hv₁ hv₂ =>
-      hM.2 e₁ he₁ e₂ he₂ hne v ⟨Sym2.mem_toFinset.mp hv₁, Sym2.mem_toFinset.mp hv₂⟩
-  have hsub : M.biUnion Sym2.toFinset ⊆ S := fun v hv => by
-    rcases Finset.mem_biUnion.mp hv with ⟨e, he, hve⟩
-    exact hMS e he v (Sym2.mem_toFinset.mp hve)
-  have htwo : ∑ e ∈ M, e.toFinset.card = 2 * M.card := by
-    have heach : ∀ e ∈ M, e.toFinset.card = 2 := fun e he => by
-      induction e using Sym2.ind with
-      | _ a b =>
-        have hab : a ≠ b := fun h => hM.1 s(a, b) he (h ▸ Sym2.mk_isDiag_iff.mpr rfl)
-        rw [Sym2.toFinset_mk_eq, Finset.card_pair hab]
-    rw [Finset.sum_congr rfl heach, Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [← htwo, ← Finset.card_biUnion hdisj]
-  exact Finset.card_le_card hsub
-
-private lemma card_add_card_le_of_isSym2Matching_not_subset {V : Type*}
-    {M : Finset (Sym2 V)} {S T : Finset V} (hTS : T ⊆ S)
-    (hM : IsSym2Matching M) (hMS : ∀ e ∈ M, ∀ v ∈ e, v ∈ S)
-    (hno : ∀ e ∈ M, ¬ (∀ v ∈ e, v ∈ T)) : M.card + T.card ≤ S.card := by
-  classical
-  have hex : ∀ e ∈ M, ∃ v ∈ e, v ∈ S \ T := fun e he => by
-    have h1 := hno e he; push Not at h1
-    rcases h1 with ⟨v, hve, hvT⟩
-    exact ⟨v, hve, Finset.mem_sdiff.mpr ⟨hMS e he v hve, hvT⟩⟩
-  let f : M → (S \ T : Finset V) :=
-    fun e => ⟨(hex e.val e.property).choose, (hex e.val e.property).choose_spec.2⟩
-  have hinj : Function.Injective f := fun e₁ e₂ hfeq => by
-    by_contra hne
-    have hv : (hex e₁.val e₁.property).choose = (hex e₂.val e₂.property).choose :=
-      congrArg Subtype.val hfeq
-    exact hM.2 e₁.val e₁.property e₂.val e₂.property (Subtype.coe_ne_coe.mpr hne) _
-      ⟨(hex e₁.val e₁.property).choose_spec.1, hv.symm ▸ (hex e₂.val e₂.property).choose_spec.1⟩
-  have hle : M.card ≤ (S \ T).card := by
-    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective f hinj
-  have := Finset.card_sdiff_add_card_eq_card hTS
-  omega
-
-private lemma two_mul_le_binary_entropy_drop (s A : ℝ) (hs0 : 0 ≤ s) (hsA : s ≤ A / 2) :
-    2 * s + s * Real.logb 2 s + (A - s) * Real.logb 2 (A - s) ≤ A * Real.logb 2 A := by
-  rcases hs0.eq_or_lt with rfl | hs_pos
-  · simp only [mul_zero, zero_mul, add_zero, zero_add, sub_zero, le_refl]
-  · have hA : 0 < A := by linarith
-    have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-    have h1 : s * Real.log s ≤ s * (Real.log A - Real.log 2) := by
-      have hlog := Real.log_le_log hs_pos hsA
-      rw [Real.log_div hA.ne' two_ne_zero] at hlog
-      exact mul_le_mul_of_nonneg_left hlog hs_pos.le
-    have h2 := Real.convexOn_mul_log.2 (by norm_num : (1 : ℝ) ∈ Set.Ici 0)
-      (by norm_num : (1 / 2 : ℝ) ∈ Set.Ici 0)
-      (sub_nonneg.mpr <| (mul_div_assoc' 2 s A).symm ▸ (div_le_one hA).mpr (by linarith))
-      (by positivity : 0 ≤ 2 * (s / A)) (by ring)
-    simp only [smul_eq_mul, Real.log_one, mul_zero, zero_add, one_div, Real.log_inv,
-      show (1 - 2 * (s / A)) * 1 + 2 * (s / A) * 2⁻¹ = 1 - s / A by ring] at h2
-    have h2' := mul_le_mul_of_nonneg_left h2 hA.le
-    rw [show 1 - s / A = (A - s) / A by field_simp, Real.log_div (by linarith) hA.ne',
-      show A * ((A - s) / A * (Real.log (A - s) - Real.log A)) =
-        (A - s) * (Real.log (A - s) - Real.log A) by field_simp,
-      show A * (2 * (s / A) * (2⁻¹ * -Real.log 2)) = -s * Real.log 2 by field_simp] at h2'
-    rw [← mul_le_mul_iff_left₀ hlog2]
-    simp only [Real.logb]
-    calc (2 * s + s * (Real.log s / Real.log 2) + (A - s) * (Real.log (A - s) / Real.log 2)) *
-            Real.log 2
-        = 2 * s * Real.log 2 + s * Real.log s + (A - s) * Real.log (A - s) := by field_simp
-      _ ≤ A * Real.log A := by linarith
-      _ = A * (Real.log A / Real.log 2) * Real.log 2 := by field_simp
-
-private lemma entropy_drop_ge_two_mul {ι : Type*} [Fintype ι]
-    (hne : (Finset.univ : Finset ι).Nonempty) (a : ι → ℝ) (ha : ∀ i, 0 < a i) {m : ℝ}
-    (hm1 : 2 * m ≤ ∑ i, a i) (hm2 : ∀ i, m ≤ (∑ j, a j) - a i) :
-    2 * m + ∑ i, a i * Real.logb 2 (a i) ≤ (∑ i, a i) * Real.logb 2 (∑ i, a i) := by
-  classical
-  set A : ℝ := ∑ i, a i
-  obtain ⟨i_max, -, hi_max⟩ := Finset.exists_max_image Finset.univ a hne
-  have hA_pos : 0 < A := Finset.sum_pos (fun i _ => ha i) hne
-  by_cases hhalf : a i_max ≤ A / 2
-  · have hsum_le : ∑ i, a i * Real.logb 2 (a i) ≤ ∑ i, a i * (Real.logb 2 A - 1) :=
-      Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (by
-        have hmono : Real.logb 2 (a i) ≤ Real.logb 2 (A / 2) :=
-          Real.logb_le_logb_of_le (by norm_num) (ha i) ((hi_max i (Finset.mem_univ i)).trans hhalf)
-        rwa [Real.logb_div hA_pos.ne' two_ne_zero, Real.logb_self_eq_one (by norm_num)] at hmono)
-        (ha i).le
-    rw [← Finset.sum_mul] at hsum_le; linarith
-  · push Not at hhalf
-    set s : ℝ := A - a i_max
-    have hs_eq : s = ∑ i ∈ Finset.univ.erase i_max, a i := by
-      linarith [Finset.sum_erase_add Finset.univ a (Finset.mem_univ i_max)]
-    have hrest : ∑ i ∈ Finset.univ.erase i_max, a i * Real.logb 2 (a i) ≤ s * Real.logb 2 s := by
-      have hterm : ∑ i ∈ Finset.univ.erase i_max, a i * Real.logb 2 (a i) ≤
-          ∑ i ∈ Finset.univ.erase i_max, a i * Real.logb 2 s :=
-        Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
-          (Real.logb_le_logb_of_le (by norm_num) (ha i)
-            (hs_eq ▸ Finset.single_le_sum (fun j _ => (ha j).le) hi)) (ha i).le
-      rwa [← Finset.sum_mul, ← hs_eq] at hterm
-    have hsplit := (Finset.sum_erase_add Finset.univ (fun i => a i * Real.logb 2 (a i))
-      (Finset.mem_univ i_max)).symm
-    have hbin := two_mul_le_binary_entropy_drop s A
-      (hs_eq ▸ Finset.sum_nonneg fun i _ => (ha i).le) (by linarith)
-    rw [show A - s = a i_max by simp only [s]; ring] at hbin
-    linarith [hm2 i_max]
 
 /-! ### Simple 2-query linear LDCs (Section 2.2, Definition 2.7 & Lemma 2.9) -/
 
@@ -203,9 +102,6 @@ private def ldcGraph {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
   symm := ⟨fun _ _ ⟨hne, i, hi, hmem⟩ => ⟨hne.symm, i, hi, by rwa [Sym2.eq_swap]⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
-private lemma sym2_mk_out {V : Type*} (e : Sym2 V) : s((Quot.out e).1, (Quot.out e).2) = e :=
-  Quot.out_eq e
-
 private noncomputable def compFinset {n : ℕ} (G : SimpleGraph (Fin n))
     (c : G.ConnectedComponent) : Finset (Fin n) :=
   letI := Classical.decPred fun v : Fin n => G.connectedComponentMk v = c
@@ -214,6 +110,11 @@ private noncomputable def compFinset {n : ℕ} (G : SimpleGraph (Fin n))
 private lemma mem_compFinset {n : ℕ} {G : SimpleGraph (Fin n)} {c : G.ConnectedComponent}
     {v : Fin n} : v ∈ compFinset G c ↔ G.connectedComponentMk v = c := by
   simp only [compFinset, Finset.mem_filter, Finset.mem_univ, true_and]
+
+private lemma compFinset_pairwiseDisjoint {n : ℕ} (G : SimpleGraph (Fin n))
+    (S : Set G.ConnectedComponent) : Set.PairwiseDisjoint S (compFinset G) :=
+  fun _ _ _ _ hne => Finset.disjoint_left.mpr fun _ h1 h2 =>
+    hne ((mem_compFinset.mp h1).symm.trans (mem_compFinset.mp h2))
 
 private noncomputable def compEntropy {n : ℕ} (G : SimpleGraph (Fin n)) : ℝ :=
   letI := Classical.decEq G.ConnectedComponent
@@ -235,7 +136,9 @@ private lemma ldcGraph_reachable_sub_mem_span {K : Type*} [Field K] {n k : ℕ} 
         {i : Fin k | i.val < s}) := by
   obtain ⟨p⟩ := hreach
   induction p with
-  | nil => rw [sub_self]; exact Submodule.zero_mem _
+  | nil =>
+    rw [sub_self]
+    exact Submodule.zero_mem _
   | @cons u v w hadj _ ih =>
     rcases hadj with ⟨_, i, hi, hmem⟩
     rcases C.diff_mem i u v hmem with ⟨α, _, hdiff⟩
@@ -267,26 +170,20 @@ private lemma compEntropy_le_mul_logb {n : ℕ} (G : SimpleGraph (Fin n)) :
   · have : IsEmpty G.ConnectedComponent := ⟨fun c => Fin.elim0 (Quot.exists_rep c).choose⟩
     simp only [Finset.univ_eq_empty, Finset.sum_empty, Nat.cast_zero, zero_mul, le_refl]
   have hsum_cards : ∑ c : G.ConnectedComponent, ((compFinset G c).card : ℝ) = (n : ℝ) := by
-    have h := Finset.sum_card_fiberwise_eq_card_filter (s := (Finset.univ : Finset (Fin n)))
-      (t := (Finset.univ : Finset G.ConnectedComponent)) (g := G.connectedComponentMk)
-    have hcongr : ∀ c : G.ConnectedComponent,
-        (Finset.univ.filter fun v : Fin n => G.connectedComponentMk v = c).card =
-          (compFinset G c).card := fun c =>
-      congrArg Finset.card (by
-        ext v; simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_compFinset])
-    simp_rw [hcongr, Finset.mem_univ, Finset.filter_true, Finset.card_univ, Fintype.card_fin] at h
-    exact_mod_cast h
+    have hbiU :
+        (Finset.univ : Finset G.ConnectedComponent).biUnion (compFinset G) = Finset.univ := by
+      ext v
+      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, mem_compFinset, exists_eq']
+    exact_mod_cast (Finset.card_biUnion (compFinset_pairwiseDisjoint G _)).symm.trans
+      (by rw [hbiU, Finset.card_univ, Fintype.card_fin])
   calc ∑ c : G.ConnectedComponent,
           ((compFinset G c).card : ℝ) * Real.logb 2 ((compFinset G c).card : ℝ)
       ≤ ∑ c : G.ConnectedComponent, ((compFinset G c).card : ℝ) * Real.logb 2 (n : ℝ) :=
-        Finset.sum_le_sum fun c _ => by
-          obtain ⟨v₀, hv₀⟩ := Quot.exists_rep c
-          have hpos : 0 < (compFinset G c).card := Finset.card_pos.mpr ⟨v₀, mem_compFinset.mpr hv₀⟩
-          have hle : (compFinset G c).card ≤ n := by
-            simpa only [Fintype.card_fin] using Finset.card_le_univ (compFinset G c)
-          exact mul_le_mul_of_nonneg_left
-            (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.mpr hpos) (Nat.cast_le.mpr hle))
-            (Nat.cast_nonneg _)
+        Finset.sum_le_sum fun c _ => mul_le_mul_of_nonneg_left (Real.logb_le_logb_of_le
+          (by norm_num) (Nat.cast_pos.mpr (Finset.card_pos.mpr
+            ⟨(Quot.exists_rep c).choose, mem_compFinset.mpr (Quot.exists_rep c).choose_spec⟩))
+          (by simpa only [Fintype.card_fin] using
+            Nat.cast_le (α := ℝ).mpr (Finset.card_le_univ (compFinset G c)))) (Nat.cast_nonneg _)
     _ = (n : ℝ) * Real.logb 2 (n : ℝ) := by rw [← Finset.sum_mul, hsum_cards]
 
 private lemma ldcGraph_no_inner_edge {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
@@ -300,15 +197,11 @@ private lemma ldcGraph_no_inner_edge {K : Type*} [Field K] {n k : ℕ} {δ : ℝ
       (basisOfTopLeSpanOfCardEqFinrank (fun i : Fin k => C.vecs (Fin.castLE C.hk_le i))
         C.span_first.ge hfin).linearIndependent
   rcases C.diff_mem s a b hmem with ⟨α, hα, hdiff⟩
-  have hvs : C.vecs (Fin.castLE C.hk_le s) ∈
-      Submodule.span K (Set.image (fun i : Fin k => C.vecs (Fin.castLE C.hk_le i))
-        {i : Fin k | i.val < s.val}) := by
-    have h1 := Submodule.smul_mem _ α⁻¹ (ldcGraph_reachable_sub_mem_span C s.val hreach)
-    rwa [hdiff, inv_smul_smul₀ hα] at h1
+  have hvs := Submodule.smul_mem _ α⁻¹ (ldcGraph_reachable_sub_mem_span C s.val hreach)
+  rw [hdiff, inv_smul_smul₀ hα] at hvs
   have hsub : {i : Fin k | i.val < s.val} ⊆ Set.univ \ {s} :=
     fun i hi => ⟨Set.mem_univ i, fun h => Nat.lt_irrefl s.val (h ▸ hi)⟩
-  exact (linearIndependent_iff_notMem_span.mp hli s)
-    (Submodule.span_mono (Set.image_mono hsub) hvs)
+  exact (linearIndependent_iff_notMem_span.mp hli s) (Submodule.span_mono (Set.image_mono hsub) hvs)
 
 private lemma compEntropy_step_ge {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
     (C : SimpleTwoQueryLinearLDC K n k δ) (s : Fin k) :
@@ -317,93 +210,65 @@ private lemma compEntropy_step_ge {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
   classical
   let G0 := ldcGraph C s.val
   let G1 := ldcGraph C (s.val + 1)
-  have hleG : G0 ≤ G1 := fun _ _ ⟨hne, i, hi, hmem⟩ => ⟨hne, i, Nat.lt_succ_of_lt hi, hmem⟩
-  let mapC : G0.ConnectedComponent → G1.ConnectedComponent :=
-    SimpleGraph.ConnectedComponent.map (SimpleGraph.Hom.ofLE hleG)
-  let subComps (c1 : G1.ConnectedComponent) : Finset G0.ConnectedComponent :=
-    Finset.univ.filter fun c0 => mapC c0 = c1
-  let M_in (c1 : G1.ConnectedComponent) : Finset (Sym2 (Fin n)) :=
+  let mapC := SimpleGraph.ConnectedComponent.map (SimpleGraph.Hom.ofLE
+    (show G0 ≤ G1 from fun _ _ ⟨hne, i, hi, hmem⟩ => ⟨hne, i, Nat.lt_succ_of_lt hi, hmem⟩))
+  let subComps (c1 : G1.ConnectedComponent) := Finset.univ.filter fun c0 => mapC c0 = c1
+  let M_in (c1 : G1.ConnectedComponent) :=
     (C.matching s).filter fun e => G1.connectedComponentMk (Quot.out e).1 = c1
+  let a0 (c0 : G0.ConnectedComponent) : ℝ := ((compFinset G0 c0).card : ℝ)
   have hedge_in_comp : ∀ e ∈ C.matching s, ∀ v ∈ e,
       G1.connectedComponentMk v = G1.connectedComponentMk (Quot.out e).1 := fun e he v hv => by
-    have hout := sym2_mk_out e
+    have hout := Sym2.mk_fst_out_snd_out e
     have hadj : G1.Adj (Quot.out e).1 (Quot.out e).2 :=
       ⟨fun h => (C.isMatching s).1 e he (hout ▸ h ▸ Sym2.mk_isDiag_iff.mpr rfl),
        s, Nat.lt_succ_self s.val, hout.symm ▸ he⟩
-    rcases Sym2.mem_iff.mp (hout.symm ▸ hv) with rfl | rfl
-    · rfl
-    · exact (SimpleGraph.ConnectedComponent.eq.mpr hadj.reachable).symm
+    exact (Sym2.mem_iff.mp (hout.symm ▸ hv)).elim (congrArg _)
+      (fun h => h ▸ (SimpleGraph.ConnectedComponent.eq.mpr hadj.reachable).symm)
   have hM_sum : ∑ c1 : G1.ConnectedComponent, ((M_in c1).card : ℝ) = ((C.matching s).card : ℝ) := by
-    norm_cast
-    simpa only [Finset.mem_univ, Finset.filter_true] using
-      Finset.sum_card_fiberwise_eq_card_filter (s := C.matching s)
-        (t := (Finset.univ : Finset G1.ConnectedComponent))
-        (g := fun e => G1.connectedComponentMk (Quot.out e).1)
-  have hcomp_sum :
-      ∑ c1 : G1.ConnectedComponent, ∑ c0 ∈ subComps c1,
-        ((compFinset G0 c0).card : ℝ) * Real.logb 2 ((compFinset G0 c0).card : ℝ) =
-      compEntropy G0 :=
-    (compEntropy_eq G0).symm ▸ Finset.sum_fiberwise_of_maps_to
-      (t := (Finset.univ : Finset G1.ConnectedComponent)) (g := mapC)
+    exact_mod_cast (Finset.sum_card_fiberwise_eq_card_filter (s := C.matching s) (t := Finset.univ)
+      (g := fun e => G1.connectedComponentMk (Quot.out e).1)).trans
+      (congrArg Finset.card (Finset.filter_true_of_mem fun _ _ => Finset.mem_univ _))
+  have hcomp_sum : ∑ c1 : G1.ConnectedComponent,
+      ∑ c0 ∈ subComps c1, a0 c0 * Real.logb 2 (a0 c0) = compEntropy G0 :=
+    (compEntropy_eq G0).symm ▸ Finset.sum_fiberwise_of_maps_to (g := mapC)
       (fun _ _ => Finset.mem_univ _) _
-  let a0 (c0 : G0.ConnectedComponent) : ℝ := ((compFinset G0 c0).card : ℝ)
   have hlocal : ∀ c1 : G1.ConnectedComponent,
       (∑ c0 ∈ subComps c1, a0 c0 * Real.logb 2 (a0 c0)) + 2 * ((M_in c1).card : ℝ) ≤
       ((compFinset G1 c1).card : ℝ) * Real.logb 2 ((compFinset G1 c1).card : ℝ) := fun c1 => by
-    obtain ⟨v₁, hv₁⟩ := Quot.exists_rep c1
-    have hsub01 : ∀ c0 ∈ subComps c1, compFinset G0 c0 ⊆ compFinset G1 c1 := fun c0 hc0 v hv => by
-      rw [mem_compFinset, ← (Finset.mem_filter.mp hc0).2, ← mem_compFinset.mp hv]; rfl
+    have hbiU : (subComps c1).biUnion (compFinset G0) = compFinset G1 c1 := by
+      ext v
+      simp only [Finset.mem_biUnion, subComps, Finset.mem_filter, Finset.mem_univ, true_and,
+        mem_compFinset]
+      exact ⟨fun ⟨_, hc0, hv⟩ => (SimpleGraph.ConnectedComponent.map_mk _ _).symm.trans
+        ((congrArg mapC hv).trans hc0), fun hv => ⟨G0.connectedComponentMk v, hv, rfl⟩⟩
     have hcard_sum : ∑ c0 ∈ subComps c1, a0 c0 = ((compFinset G1 c1).card : ℝ) := by
-      simp only [a0]; norm_cast
-      have hfib := Finset.sum_card_fiberwise_eq_card_filter
-        (s := compFinset G1 c1) (t := subComps c1) (g := G0.connectedComponentMk)
-      have hfilt : (compFinset G1 c1).filter (fun v => G0.connectedComponentMk v ∈ subComps c1) =
-          compFinset G1 c1 := by
-        ext v; simp only [Finset.mem_filter, subComps, Finset.mem_univ, true_and,
-          and_iff_left_iff_imp, mem_compFinset, mapC, SimpleGraph.ConnectedComponent.map_mk,
-          SimpleGraph.Hom.ofLE_apply]; exact id
-      rw [hfilt] at hfib; rw [← hfib]
-      exact Finset.sum_congr rfl fun c0 hc0 => congrArg Finset.card (by
-        ext v; simp only [Finset.mem_filter, mem_compFinset]
-        exact ⟨fun hv0 => ⟨mem_compFinset.mp (hsub01 c0 hc0 (mem_compFinset.mpr hv0)), hv0⟩,
-          And.right⟩)
-    have hM_match : IsSym2Matching (M_in c1) :=
-      ⟨fun e he => (C.isMatching s).1 e (Finset.mem_filter.mp he).1,
-       fun e₁ he₁ e₂ he₂ => (C.isMatching s).2 e₁ (Finset.mem_filter.mp he₁).1
-         e₂ (Finset.mem_filter.mp he₂).1⟩
-    have hM_in_comp1 : ∀ e ∈ M_in c1, ∀ v ∈ e, v ∈ compFinset G1 c1 := fun e he v hv =>
+      simpa only [a0, Nat.cast_sum] using congrArg (Nat.cast (R := ℝ))
+        ((Finset.card_biUnion (compFinset_pairwiseDisjoint G0 _)).symm.trans
+          (congrArg Finset.card hbiU))
+    have hM_match : IsSym2Matching (M_in c1) := (C.isMatching s).subset _ (Finset.filter_subset _ _)
+    have hM_in : ∀ e ∈ M_in c1, ∀ v ∈ e, v ∈ compFinset G1 c1 := fun e he v hv =>
       mem_compFinset.mpr ((hedge_in_comp e (Finset.mem_filter.mp he).1 v hv).trans
         (Finset.mem_filter.mp he).2)
-    have h2M : 2 * ((M_in c1).card : ℝ) ≤ ((compFinset G1 c1).card : ℝ) := by
-      exact_mod_cast two_mul_card_le_of_isSym2Matching hM_match hM_in_comp1
-    have hM_sub : ∀ c0 ∈ subComps c1,
-        ((M_in c1).card : ℝ) ≤ ((compFinset G1 c1).card : ℝ) - a0 c0 := fun c0 hc0 => by
-        have hno : ∀ e ∈ M_in c1, ¬ (∀ v ∈ e, v ∈ compFinset G0 c0) := fun e he hall => by
-          induction e using Sym2.ind with
-          | _ a b =>
-            exact ldcGraph_no_inner_edge C s (Finset.mem_filter.mp he).1
+    have hdrop := entropy_drop_ge_two_mul (subComps c1)
+      ⟨G0.connectedComponentMk (Quot.exists_rep c1).choose,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Quot.exists_rep c1).choose_spec⟩⟩ a0
+      (fun c0 _ => Nat.cast_pos.mpr (Finset.card_pos.mpr
+        ⟨(Quot.exists_rep c0).choose, mem_compFinset.mpr (Quot.exists_rep c0).choose_spec⟩))
+      (m := ((M_in c1).card : ℝ))
+      (hcard_sum.symm ▸ by exact_mod_cast two_mul_card_le_of_isSym2Matching hM_match hM_in)
+      fun c0 hc0 => by
+        have hnat := card_add_card_le_of_isSym2Matching_not_subset
+          (hbiU ▸ Finset.subset_biUnion_of_mem (compFinset G0) hc0) hM_match hM_in
+          fun e he hall => e.inductionOn (fun a b he hall =>
+            ldcGraph_no_inner_edge C s (Finset.mem_filter.mp he).1
               (SimpleGraph.ConnectedComponent.eq.mp
                 ((mem_compFinset.mp (hall a (Sym2.mem_mk_left a b))).trans
-                  (mem_compFinset.mp (hall b (Sym2.mem_mk_right a b))).symm))
-        have hnat := card_add_card_le_of_isSym2Matching_not_subset (hsub01 c0 hc0)
-          hM_match hM_in_comp1 hno
-        cast_linarith [hnat]
-    have hdrop := entropy_drop_ge_two_mul (ι := subComps c1)
-      ⟨⟨G0.connectedComponentMk v₁, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv₁⟩⟩,
-        Finset.mem_univ _⟩
-      (fun c0 => a0 c0.val)
-      (fun c0 => let ⟨v₀, hv₀⟩ := Quot.exists_rep c0.val
-        Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨v₀, mem_compFinset.mpr hv₀⟩))
-      (m := ((M_in c1).card : ℝ))
-      (by rwa [Finset.sum_coe_sort (subComps c1) a0, hcard_sum])
-      (fun c0 => by
-        rw [Finset.sum_coe_sort (subComps c1) a0, hcard_sum]; exact hM_sub c0.val c0.property)
-    rw [Finset.sum_coe_sort (subComps c1) a0,
-      Finset.sum_coe_sort (subComps c1) (fun c0 => a0 c0 * Real.logb 2 (a0 c0)), hcard_sum] at hdrop
-    linarith
-  have hsum_all := Finset.sum_le_sum fun c1 (_ : c1 ∈ Finset.univ) => hlocal c1
-  rw [Finset.sum_add_distrib, hcomp_sum, ← Finset.mul_sum, hM_sum] at hsum_all
-  rwa [compEntropy_eq G1]
+                  (mem_compFinset.mp (hall b (Sym2.mem_mk_right a b))).symm))) he hall
+        exact hcard_sum.symm ▸ le_sub_iff_add_le.mpr
+          (by simpa only [a0, Nat.cast_add] using Nat.cast_le (α := ℝ).mpr hnat)
+    exact (add_comm _ _).trans_le (hcard_sum ▸ hdrop)
+  rw [compEntropy_eq G1, ← hM_sum, Finset.mul_sum, ← hcomp_sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_le_sum fun c1 _ => hlocal c1
 
 /-- **Lemma 2.9 of [BrakensiekConlonGuruswamiHeNieSankar2026]** (cf. [DvirShpilka2005]):
 over any field `K`, every simple 2-query linear LDC with error `δ > 0`, block length `n ≥ 1`, and
@@ -414,8 +279,12 @@ theorem messageLength_le_log_div_delta_of_simpleTwoQueryLinearLDC
     (k : ℝ) ≤ Real.logb 2 (n : ℝ) / δ := by
   have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
   have htelescope : ∀ s : ℕ, s ≤ k → (s : ℝ) * (δ * (n : ℝ)) ≤ compEntropy (ldcGraph C s) := by
-    intro s; induction s with
-    | zero => intro _; rw [compEntropy_zero]; simp only [Nat.cast_zero, zero_mul, le_refl]
+    intro s
+    induction s with
+    | zero =>
+      intro _
+      rw [compEntropy_zero]
+      simp only [Nat.cast_zero, zero_mul, le_refl]
     | succ s ih =>
       intro hs
       have hih := ih (Nat.le_of_succ_le hs)
@@ -451,6 +320,117 @@ structure SimpleTwoQueryLinearLCC (K : Type*) [Field K] (n k : ℕ) (δ : ℝ) w
   /-- No edge appears in two distinct matchings. -/
   edge_disjoint : ∀ i j : Fin n, i ≠ j → Disjoint (matching i) (matching j)
 
+private noncomputable def lccEdgeCoeffs {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
+    (C : SimpleTwoQueryLinearLCC K n k δ) (i : Fin n)
+    (e : {e : Sym2 (Fin n) // e ∈ C.matching i}) :
+    {p : K × K // p.1 • C.vecs (Quot.out e.val).1 + p.2 • C.vecs (Quot.out e.val).2 = C.vecs i} :=
+  have h := Submodule.mem_span_pair.mp
+    (C.mem_span_pair i (Quot.out e.val).1 (Quot.out e.val).2
+      ((Sym2.mk_fst_out_snd_out e.val).symm ▸ e.property))
+  ⟨(h.choose, h.choose_spec.choose), h.choose_spec.choose_spec⟩
+
+/-- The constraint matrix of a simple 2-query linear LCC `C` over any field `K`, with one row per
+matching edge `(i, {a, b})` encoding the linear dependence `-v_i + α v_a + β v_b = 0`. -/
+noncomputable def lccConstraintMatrix {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
+    (C : SimpleTwoQueryLinearLCC K n k δ) :
+    Matrix (Σ i : Fin n, {e : Sym2 (Fin n) // e ∈ C.matching i}) (Fin n) K :=
+  Matrix.of fun r j =>
+    let p := (lccEdgeCoeffs C r.1 r.2).val
+    (if j = r.1 then (-1 : K) else 0) +
+    (if j = (Quot.out r.2.val).1 then p.1 else 0) +
+    (if j = (Quot.out r.2.val).2 then p.2 else 0)
+
+/-- The LCC constraint matrix annihilates the matrix whose rows are the code vectors `C.vecs`. -/
+theorem lccConstraintMatrix_mul_vecs_eq_zero {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
+    (C : SimpleTwoQueryLinearLCC K n k δ) :
+    lccConstraintMatrix C * Matrix.of C.vecs = 0 := by
+  ext r t
+  simp only [Matrix.mul_apply, Matrix.zero_apply, lccConstraintMatrix, Matrix.of_apply, add_mul,
+    ite_mul, zero_mul, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  have hrt := congrFun (lccEdgeCoeffs C r.1 r.2).property t
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hrt
+  rw [← hrt]
+  ring
+
+private lemma lccConstraintMatrix_ne_zero_imp {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
+    (C : SimpleTwoQueryLinearLCC K n k δ)
+    (r : Σ i : Fin n, {e : Sym2 (Fin n) // e ∈ C.matching i}) (j : Fin n)
+    (hj : lccConstraintMatrix C r j ≠ 0) : j = r.1 ∨ j ∈ r.2.val := by
+  simp only [lccConstraintMatrix, Matrix.of_apply] at hj
+  by_cases h1 : j = r.1
+  · exact Or.inl h1
+  · by_cases h2 : j = (Quot.out r.2.val).1
+    · exact Or.inr (Sym2.mk_fst_out_snd_out r.2.val ▸ h2 ▸ Sym2.mem_mk_left _ _)
+    · by_cases h3 : j = (Quot.out r.2.val).2
+      · exact Or.inr (Sym2.mk_fst_out_snd_out r.2.val ▸ h3 ▸ Sym2.mem_mk_right _ _)
+      · simp only [ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, add_zero, ne_eq,
+          not_true_eq_false] at hj
+
+/-- If every matching of a simple 2-query linear LCC `C` has cardinality at least `d`, then
+`lccConstraintMatrix C` is a `(3, d, 3)`-design matrix over `K`. -/
+theorem isDesignMatrix_lccConstraintMatrix {K : Type*} [Field K] {n k d : ℕ} {δ : ℝ}
+    (C : SimpleTwoQueryLinearLCC K n k δ) (hd : ∀ i : Fin n, d ≤ (C.matching i).card) :
+    IsDesignMatrix (lccConstraintMatrix C) 3 d 3 := by
+  classical
+  let A := lccConstraintMatrix C
+  have hRext {r₁ r₂ : Σ i : Fin n, {e : Sym2 (Fin n) // e ∈ C.matching i}}
+      (h1 : r₁.1 = r₂.1) (h2 : r₁.2.val = r₂.2.val) : r₁ = r₂ :=
+    Sigma.ext h1 ((Subtype.heq_iff_coe_eq fun _ => by rw [h1]).mpr h2)
+  refine ⟨fun r => ?_, fun i => ?_, fun i₁ i₂ hne => ?_⟩
+  · have hsub : rowSupport A r ⊆ {r.1, (Quot.out r.2.val).1, (Quot.out r.2.val).2} := fun j hj => by
+      simp only [Finset.mem_insert, Finset.mem_singleton]
+      exact (lccConstraintMatrix_ne_zero_imp C r j ((mem_rowSupport A r j).mp hj)).imp_right
+        fun h2 => Sym2.mem_iff.mp ((Sym2.mk_fst_out_snd_out r.2.val).symm ▸ h2)
+    exact (Finset.card_le_card hsub).trans
+      ((Finset.card_insert_le _ _).trans (Nat.add_le_add_right Finset.card_le_two 1))
+  · let f : {e : Sym2 (Fin n) // e ∈ C.matching i} ↪ colSupport A i :=
+      ⟨fun e => ⟨⟨i, e⟩, (mem_colSupport A i ⟨i, e⟩).mpr (by
+          have hnot1 : i ≠ (Quot.out e.val).1 := fun h => C.avoids_self i e.val e.property
+            (Sym2.mk_fst_out_snd_out e.val ▸ h ▸ Sym2.mem_mk_left _ _)
+          have hnot2 : i ≠ (Quot.out e.val).2 := fun h => C.avoids_self i e.val e.property
+            (Sym2.mk_fst_out_snd_out e.val ▸ h ▸ Sym2.mem_mk_right _ _)
+          simp only [A, lccConstraintMatrix, Matrix.of_apply, ↓reduceIte, ite_eq_right hnot1,
+            ite_eq_right hnot2, add_zero, neg_ne_zero]
+          exact one_ne_zero)⟩,
+       fun _ _ h => eq_of_heq (Sigma.mk.inj_iff.mp (congrArg Subtype.val h)).2⟩
+    exact (hd i).trans (Fintype.card_coe _ ▸ Fintype.card_coe _ ▸
+      Fintype.card_le_of_injective f f.injective)
+  · let S1 := (colInterSupport A i₁ i₂).filter fun r => r.1 = i₁
+    let S2 := (colInterSupport A i₁ i₂).filter fun r => r.1 = i₂
+    let S3 := (colInterSupport A i₁ i₂).filter fun r => r.1 ≠ i₁ ∧ r.1 ≠ i₂
+    have hScov : colInterSupport A i₁ i₂ ⊆ S1 ∪ (S2 ∪ S3) := fun r hr => by
+      simp only [S1, S2, S3, Finset.mem_union, Finset.mem_filter]
+      tauto
+    have hS_head : ∀ a b : Fin n, a ≠ b →
+        ((colInterSupport A a b).filter fun r => r.1 = a).card ≤ 1 := fun a b hab =>
+      Finset.card_le_one.mpr fun r₁ hr₁ r₂ hr₂ => by
+        rcases Finset.mem_filter.mp hr₁ with ⟨h1S, h1a⟩
+        rcases Finset.mem_filter.mp hr₂ with ⟨h2S, h2a⟩
+        have hb (r : Σ i : Fin n, {e : Sym2 (Fin n) // e ∈ C.matching i})
+            (hr : r ∈ colInterSupport A a b) (hra : r.1 = a) : b ∈ r.2.val :=
+          (lccConstraintMatrix_ne_zero_imp C r b ((mem_colInterSupport A a b r).mp hr).2)
+            |>.resolve_left fun h => hab (hra.symm.trans h.symm)
+        have heq : r₁.2.val = r₂.2.val := by_contra fun hne_e =>
+          (C.isMatching a).2 r₁.2.val (h1a ▸ r₁.2.property)
+            r₂.2.val (h2a ▸ r₂.2.property) hne_e b ⟨hb r₁ h1S h1a, hb r₂ h2S h2a⟩
+        exact hRext (h1a.trans h2a.symm) heq
+    have hS3_le : S3.card ≤ 1 := Finset.card_le_one.mpr fun r₁ hr₁ r₂ hr₂ => by
+      have hpair : ∀ r ∈ S3, r.2.val = s(i₁, i₂) := fun r hr => by
+        rcases Finset.mem_filter.mp hr with ⟨hrS, hne1, hne2⟩
+        rcases (mem_colInterSupport A i₁ i₂ r).mp hrS with ⟨hc1, hc2⟩
+        exact (Sym2.mem_and_mem_iff hne).mp
+          ⟨(lccConstraintMatrix_ne_zero_imp C r i₁ hc1).resolve_left hne1.symm,
+           (lccConstraintMatrix_ne_zero_imp C r i₂ hc2).resolve_left hne2.symm⟩
+      have he1 := hpair r₁ hr₁
+      have he2 := hpair r₂ hr₂
+      have hj : r₁.1 = r₂.1 := by_contra fun hne_j =>
+        Finset.disjoint_left.mp (C.edge_disjoint r₁.1 r₂.1 hne_j)
+          (he1 ▸ r₁.2.property) (he2 ▸ r₂.2.property)
+      exact hRext hj (he1.trans he2.symm)
+    have hS2_le : S2.card ≤ 1 := by
+      simpa only [S2, colInterSupport_comm A i₁ i₂] using hS_head i₂ i₁ hne.symm
+    finset_card [hScov, hS_head i₁ i₂ hne, hS2_le, hS3_le]
+
 /-- **Lemma 2.11 of [BrakensiekConlonGuruswamiHeNieSankar2026]**: over `ℝ`, every simple 2-query
 linear LCC with error `δ > 0`, block length `n`, and message length `k` satisfies `k ≤ 36 / δ`. -/
 theorem messageLength_le_of_simpleTwoQueryLinearLCC_real {n k : ℕ} {δ : ℝ}
@@ -466,22 +446,6 @@ theorem messageLength_le_of_simpleTwoQueryLinearLCC_real {n k : ℕ} {δ : ℝ}
     positivity
   have hn : 0 < n := Nat.pos_of_ne_zero hn0
   have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-  let R := Σ i : Fin n, {e : Sym2 (Fin n) // e ∈ C.matching i}
-  choose α β hlin using fun r : R => Submodule.mem_span_pair.mp
-    (C.mem_span_pair r.1 (Quot.out r.2.val).1 (Quot.out r.2.val).2
-      (by rw [sym2_mk_out]; exact r.2.property))
-  let A : Matrix R (Fin n) ℝ := Matrix.of fun r j =>
-    (if j = r.1 then (-1 : ℝ) else 0) +
-    (if j = (Quot.out r.2.val).1 then α r else 0) +
-    (if j = (Quot.out r.2.val).2 then β r else 0)
-  let B : Matrix (Fin n) (Fin k) ℝ := Matrix.of fun j t => C.vecs j t
-  have hAB : A * B = 0 := by
-    ext r t
-    simp only [Matrix.mul_apply, Matrix.zero_apply, A, B, Matrix.of_apply, add_mul, ite_mul,
-      zero_mul, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    have hrt := congrFun (hlin r) t
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hrt
-    linarith
   have hne_n : (Finset.univ : Finset (Fin n)).Nonempty :=
     Finset.card_pos.mp (by rwa [Finset.card_univ, Fintype.card_fin])
   let d : ℕ := Finset.univ.inf' hne_n fun i : Fin n => (C.matching i).card
@@ -490,122 +454,137 @@ theorem messageLength_le_of_simpleTwoQueryLinearLCC_real {n k : ℕ} {δ : ℝ}
     rw [show d = (C.matching i₀).card from hi₀]
     exact C.card_ge i₀
   have hd_pos : 1 ≤ d := Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hd_ge_delta)
-  have hdesign : IsDesignMatrix A 3 d 3 := by
-    have hmem_tri : ∀ (r : R) (j : Fin n), A r j ≠ 0 → j = r.1 ∨ j ∈ r.2.val := fun r j hj => by
-      simp only [A, Matrix.of_apply] at hj
-      by_cases h1 : j = r.1
-      · exact Or.inl h1
-      · by_cases h2 : j = (Quot.out r.2.val).1
-        · exact Or.inr (sym2_mk_out r.2.val ▸ h2 ▸ Sym2.mem_mk_left _ _)
-        · by_cases h3 : j = (Quot.out r.2.val).2
-          · exact Or.inr (sym2_mk_out r.2.val ▸ h3 ▸ Sym2.mem_mk_right _ _)
-          · simp only [ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, add_zero, ne_eq,
-              not_true_eq_false] at hj
-    refine ⟨fun r => ?_, fun i => ?_, fun i₁ i₂ hne => ?_⟩
-    · have hsub : rowSupport A r ⊆ {r.1, (Quot.out r.2.val).1, (Quot.out r.2.val).2} :=
-        fun j hj => by
-        simp only [Finset.mem_insert, Finset.mem_singleton]
-        rcases hmem_tri r j ((mem_rowSupport A r j).mp hj) with h1 | h2
-        · exact Or.inl h1
-        · exact Or.inr (Sym2.mem_iff.mp ((sym2_mk_out r.2.val).symm ▸ h2))
-      exact (Finset.card_le_card hsub).trans ((Finset.card_insert_le _ _).trans
-        (Nat.add_le_add_right (Finset.card_le_two) 1))
-    · let f : {e : Sym2 (Fin n) // e ∈ C.matching i} ↪ colSupport A i :=
-        ⟨fun e => ⟨⟨i, e⟩, (mem_colSupport A i ⟨i, e⟩).mpr (by
-            have hnot1 : i ≠ (Quot.out e.val).1 := fun h =>
-              C.avoids_self i e.val e.property (sym2_mk_out e.val ▸ h ▸ Sym2.mem_mk_left _ _)
-            have hnot2 : i ≠ (Quot.out e.val).2 := fun h =>
-              C.avoids_self i e.val e.property (sym2_mk_out e.val ▸ h ▸ Sym2.mem_mk_right _ _)
-            simp only [A, Matrix.of_apply, ↓reduceIte, ite_eq_right hnot1, ite_eq_right hnot2,
-              add_zero]
-            norm_num)⟩,
-         fun _ _ h => eq_of_heq (Sigma.mk.inj_iff.mp (congrArg Subtype.val h)).2⟩
-      exact (Finset.inf'_le (fun i => (C.matching i).card) (Finset.mem_univ i)).trans (by
-        simpa only [Fintype.card_coe] using Fintype.card_le_of_injective f f.injective)
-    · let S := colInterSupport A i₁ i₂
-      let S1 := S.filter fun r => r.1 = i₁
-      let S2 := S.filter fun r => r.1 = i₂
-      let S3 := S.filter fun r => r.1 ≠ i₁ ∧ r.1 ≠ i₂
-      have hScov : S ⊆ S1 ∪ (S2 ∪ S3) := fun r hr => by
-        by_cases h1 : r.1 = i₁
-        · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hr, h1⟩)
-        · by_cases h2 : r.1 = i₂
-          · exact Finset.mem_union_right _
-              (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hr, h2⟩))
-          · exact Finset.mem_union_right _ (Finset.mem_union_right _
-              (Finset.mem_filter.mpr ⟨hr, h1, h2⟩))
-      have hS_head : ∀ a b : Fin n, a ≠ b →
-          ((colInterSupport A a b).filter fun r => r.1 = a).card ≤ 1 := fun a b hab =>
-        Finset.card_le_one.mpr fun r₁ hr₁ r₂ hr₂ => by
-          rcases Finset.mem_filter.mp hr₁ with ⟨h1S, h1a⟩
-          rcases Finset.mem_filter.mp hr₂ with ⟨h2S, h2a⟩
-          have hb1 : b ∈ r₁.2.val :=
-            (hmem_tri r₁ b ((mem_colInterSupport A a b r₁).mp h1S).2).resolve_left
-              (fun h => hab (h1a.symm.trans h.symm))
-          have hb2 : b ∈ r₂.2.val :=
-            (hmem_tri r₂ b ((mem_colInterSupport A a b r₂).mp h2S).2).resolve_left
-              (fun h => hab (h2a.symm.trans h.symm))
-          have heq : r₁.2.val = r₂.2.val := by
-            by_contra hne_e
-            exact (C.isMatching a).2 r₁.2.val (h1a ▸ r₁.2.property)
-              r₂.2.val (h2a ▸ r₂.2.property) hne_e b ⟨hb1, hb2⟩
-          cases r₁
-          cases r₂
-          dsimp only at h1a h2a heq
-          subst h1a
-          subst h2a
-          exact congrArg (Sigma.mk _) (Subtype.ext heq)
-      have hS1_le : S1.card ≤ 1 := hS_head i₁ i₂ hne
-      have hS2_le : S2.card ≤ 1 := by
-        have hswap : S2 = (colInterSupport A i₂ i₁).filter fun r => r.1 = i₂ := by
-          ext r
-          simp only [S2, S, Finset.mem_filter, mem_colInterSupport]
-          exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨⟨h2, h1⟩, h3⟩, fun ⟨⟨h2, h1⟩, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
-        rw [hswap]
-        exact hS_head i₂ i₁ hne.symm
-      have hS3_le : S3.card ≤ 1 := Finset.card_le_one.mpr fun r₁ hr₁ r₂ hr₂ => by
-        have hpair : ∀ r ∈ S3, r.2.val = s(i₁, i₂) := fun r hr => by
-          rcases Finset.mem_filter.mp hr with ⟨hrS, hne1, hne2⟩
-          rcases (mem_colInterSupport A i₁ i₂ r).mp hrS with ⟨hc1, hc2⟩
-          have h1 : i₁ ∈ r.2.val := (hmem_tri r i₁ hc1).resolve_left hne1.symm
-          have h2 : i₂ ∈ r.2.val := (hmem_tri r i₂ hc2).resolve_left hne2.symm
-          rw [← sym2_mk_out r.2.val] at h1 h2 ⊢
-          rcases Sym2.mem_iff.mp h1 with h1a | h1b <;> rcases Sym2.mem_iff.mp h2 with h2a | h2b
-          · exact absurd (h1a.trans h2a.symm) hne
-          · rw [← h1a, ← h2b]
-          · rw [← h1b, ← h2a, Sym2.eq_swap]
-          · exact absurd (h1b.trans h2b.symm) hne
-        have he1 := hpair r₁ hr₁
-        have he2 := hpair r₂ hr₂
-        have hj : r₁.1 = r₂.1 := by
-          by_contra hne_j
-          exact Finset.disjoint_left.mp (C.edge_disjoint r₁.1 r₂.1 hne_j)
-            (he1 ▸ r₁.2.property) (he2 ▸ r₂.2.property)
-        cases r₁
-        cases r₂
-        dsimp only at hj he1 he2
-        subst hj
-        exact congrArg (Sigma.mk _) (Subtype.ext (he1.trans he2.symm))
-      finset_card [hScov, hS1_le, hS2_le, hS3_le]
-  have hrankA := rank_ge_of_isDesignMatrix_three_three A hd_pos hdesign
+  have hrankA := rank_ge_of_isDesignMatrix_three_three (lccConstraintMatrix C) hd_pos
+    (isDesignMatrix_lccConstraintMatrix C fun i =>
+      Finset.inf'_le (fun j => (C.matching j).card) (Finset.mem_univ i))
   rw [Fintype.card_fin] at hrankA
-  have hBrank : B.rank = k := by
-    rw [← Matrix.finrank_span_range_row, show Set.range B.row = Set.range C.vecs from rfl,
-      C.span_all, finrank_top, Module.finrank_fin_fun]
-  have hker_ge : k ≤ Module.finrank ℝ (LinearMap.ker A.mulVecLin) := by
-    rw [← hBrank, ← Matrix.finrank_range_mulVecLin]
-    exact Submodule.finrank_mono fun _ ⟨v, hv⟩ => by
-      rw [← hv, LinearMap.mem_ker, Matrix.mulVecLin_apply, Matrix.mulVecLin_apply,
-        Matrix.mulVec_mulVec, hAB, Matrix.zero_mulVec]
-  have hrn := LinearMap.finrank_range_add_finrank_ker A.mulVecLin
-  rw [Matrix.finrank_range_mulVecLin, Module.finrank_fin_fun] at hrn
-  have hk_le_sub : (k : ℝ) ≤ (n : ℝ) - (A.rank : ℝ) := by
-    have hnat : A.rank + k ≤ n := by omega
-    cast_linarith [hnat]
+  have hBrank : (Matrix.of C.vecs).rank = k := by
+    rw [← Matrix.finrank_span_range_row, show Set.range (Matrix.of C.vecs).row = Set.range C.vecs
+      from rfl, C.span_all, finrank_top, Module.finrank_fin_fun]
+  have hrank_sum := Matrix.rank_add_rank_le_card_of_mul_eq_zero
+    (lccConstraintMatrix_mul_vecs_eq_zero C)
+  rw [Fintype.card_fin, hBrank] at hrank_sum
+  have hk_le_sub : (k : ℝ) ≤ (n : ℝ) - ((lccConstraintMatrix C).rank : ℝ) := by
+    cast_linarith [hrank_sum]
   have hdiv_le : 18 * (n : ℝ) / (d : ℝ) ≤ 36 / δ := by
     refine (div_le_div_of_nonneg_left (by positivity) (by positivity) hd_ge_delta).trans_eq ?_
     field_simp [hδ.ne', hnR.ne']
     ring
   linarith
+
+/-! ### Non-vacuity and tightness witnesses -/
+
+private example (K : Type*) [Field K] :
+    ∃ _ : SimpleTwoQueryLinearLDC K 4 2 1,
+      ((2 : ℕ) : ℝ) ≤ Real.logb 2 ((4 : ℕ) : ℝ) / 1 ∧ Real.logb 2 ((4 : ℕ) : ℝ) / 1 = 2 := by
+  let C : SimpleTwoQueryLinearLDC K 4 2 1 :=
+    { hk_le := by decide
+      vecs := fun x j =>
+        match x.val, j.val with
+        | 0, 0 => 1
+        | 1, 1 => 1
+        | 3, _ => 1
+        | _, _ => 0
+      span_first := by
+        rw [eq_top_iff]
+        intro w _
+        have hw : w = w 0 • (fun j : Fin 2 => if j.val = 0 then (1 : K) else 0) +
+            w 1 • (fun j : Fin 2 => if j.val = 1 then (1 : K) else 0) := by
+          ext j
+          fin_cases j <;> simp
+        rw [hw]
+        exact Submodule.add_mem _
+          (Submodule.smul_mem _ (w 0) (Submodule.subset_span ⟨0, funext fun j => by
+            fin_cases j <;> rfl⟩))
+          (Submodule.smul_mem _ (w 1) (Submodule.subset_span ⟨1, funext fun j => by
+            fin_cases j <;> rfl⟩))
+      matching := fun i => if i.val = 0 then {s(0, 2), s(3, 1)} else {s(1, 2), s(3, 0)}
+      isMatching := fun i => by
+        fin_cases i <;>
+        · refine ⟨fun e he => ?_, fun e₁ he₁ e₂ he₂ hne v hv => ?_⟩
+          · simp only [↓reduceIte, one_ne_zero, Finset.mem_insert, Finset.mem_singleton] at he
+            rcases he with rfl | rfl <;> decide
+          · simp only [↓reduceIte, one_ne_zero, Finset.mem_insert, Finset.mem_singleton] at he₁ he₂
+            rcases he₁ with rfl | rfl <;> rcases he₂ with rfl | rfl
+            all_goals first | exact hne rfl | (fin_cases v <;> simp_all)
+      card_ge := fun i => by
+        fin_cases i
+        · simp only [↓reduceIte, Finset.card_pair (by decide : s((0 : Fin 4), 2) ≠ s(3, 1))]
+          norm_num
+        · simp only [one_ne_zero, ↓reduceIte,
+            Finset.card_pair (by decide : s((1 : Fin 4), 2) ≠ s(3, 0))]
+          norm_num
+      diff_mem := fun i a b hab => by
+        fin_cases i <;>
+        · simp only [↓reduceIte, one_ne_zero, Finset.mem_insert, Finset.mem_singleton,
+            Sym2.eq_iff] at hab
+          rcases hab with (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
+          · exact ⟨1, one_ne_zero, funext fun j => by fin_cases j <;> simp⟩
+          · exact ⟨-1, neg_ne_zero.mpr one_ne_zero, funext fun j => by fin_cases j <;> simp⟩
+          · exact ⟨1, one_ne_zero, funext fun j => by fin_cases j <;> simp⟩
+          · exact ⟨-1, neg_ne_zero.mpr one_ne_zero, funext fun j => by fin_cases j <;> simp⟩ }
+  refine ⟨C, messageLength_le_log_div_delta_of_simpleTwoQueryLinearLDC
+    (by norm_num) (by norm_num) C, ?_⟩
+  rw [show ((4 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num)]
+  norm_num
+
+private example :
+    ∃ _ : SimpleTwoQueryLinearLCC ℝ 5 2 (2 / 5), ((2 : ℕ) : ℝ) ≤ 36 / (2 / 5 : ℝ) := by
+  let C : SimpleTwoQueryLinearLCC ℝ 5 2 (2 / 5) :=
+    { vecs := fun i j => if j.val = 0 then 1 else (i.val : ℝ)
+      span_all := by
+        rw [eq_top_iff]
+        intro w _
+        have hw : w = (w 0 - w 1) • (fun j : Fin 2 => if j.val = 0 then (1 : ℝ) else 0) +
+            w 1 • (fun j : Fin 2 => if j.val = 0 then (1 : ℝ) else 1) := by
+          ext j
+          fin_cases j <;> simp
+        rw [hw]
+        exact Submodule.add_mem _
+          (Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, by
+            ext j
+            fin_cases j <;> simp⟩))
+          (Submodule.smul_mem _ _ (Submodule.subset_span ⟨1, by
+            ext j
+            fin_cases j <;> simp⟩))
+      matching := fun i => {s(i + 1, i + 2)}
+      isMatching := fun i =>
+        ⟨fun e he => by
+          rw [Finset.mem_singleton.mp he]
+          fin_cases i <;> decide,
+         fun e₁ he₁ e₂ he₂ hne => by
+          rw [Finset.mem_singleton.mp he₁, Finset.mem_singleton.mp he₂] at hne
+          exact absurd rfl hne⟩
+      avoids_self := fun i e he => by
+        rw [Finset.mem_singleton.mp he]
+        fin_cases i <;> decide
+      card_ge := fun _ => by
+        rw [Finset.card_singleton]
+        norm_num
+      mem_span_pair := fun i a b hab => by
+        have heq : s(a, b) = s(i + 1, i + 2) := Finset.mem_singleton.mp hab
+        have hne : a ≠ b := fun h => by
+          subst h
+          rw [Sym2.eq_iff] at heq
+          rcases heq with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
+            exact absurd (h1.symm.trans h2) (by fin_cases i <;> decide)
+        have hdiff : ((b.val : ℝ) - (a.val : ℝ)) ≠ 0 := fun h0 =>
+          hne (Fin.ext (by exact_mod_cast (sub_eq_zero.mp h0).symm))
+        rw [Submodule.mem_span_pair]
+        refine ⟨((b.val : ℝ) - (i.val : ℝ)) / ((b.val : ℝ) - (a.val : ℝ)),
+          ((i.val : ℝ) - (a.val : ℝ)) / ((b.val : ℝ) - (a.val : ℝ)), ?_⟩
+        ext j
+        fin_cases j
+        · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, ↓reduceIte, mul_one]
+          field_simp [hdiff]
+          ring
+        · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, one_ne_zero, ↓reduceIte]
+          field_simp [hdiff]
+          ring
+      edge_disjoint := fun i j hij => by
+        rw [Finset.disjoint_singleton]
+        fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide }
+  exact ⟨C, messageLength_le_of_simpleTwoQueryLinearLCC_real (by norm_num) C⟩
 
 end Cslib.Code.TwoQueryLinearLDC
