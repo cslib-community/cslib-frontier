@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BTree.Lookup
+import CslibFrontier.DataStructure.MultiWay.Rebalance
 
 /-!
 # Insertion into classic B-trees
@@ -66,85 +67,6 @@ public section
 universe w
 
 namespace Cslib.DataStructure
-
-namespace MultiWay
-
-/-- Every child of a multi-way node `(first, rest)` satisfies `P` iff `first` and every branch
-child satisfy `P`. -/
-theorem forall_mem_cons_map {τ γ : Type*} {P : τ → Prop} {child : γ → τ}
-    {first : τ} {rest : List γ} :
-    (∀ x ∈ first :: rest.map child, P x) ↔ P first ∧ ∀ e ∈ rest, P (child e) := by
-  simp
-
-/-- Every child in the merged branch list `lr ++ e :: rr` satisfies `P` when every child of
-`(lf, lr)` and `(child e, rr)` satisfies `P`. -/
-theorem forall_mem_merge {τ γ : Type*} {P : τ → Prop} {child : γ → τ}
-    {lf : τ} {lr rr : List γ} {e : γ}
-    (hl : ∀ x ∈ lf :: lr.map child, P x) (hr : ∀ x ∈ child e :: rr.map child, P x) :
-    P lf ∧ ∀ b ∈ lr ++ e :: rr, P (child b) := by
-  simp only [List.forall_mem_cons, List.forall_mem_map, List.forall_mem_append] at hl hr ⊢
-  exact ⟨hl.1, hl.2, hr.1, hr.2⟩
-
-/-- Any split-or-keep result `r` that keeps `pre ++ xs.flatMap f` when `xs.length ≤ k` or
-`xs.drop t = []` and splits `xs` at `t` into `(xs.take t, m, right)` otherwise preserves
-`pre ++ xs.flatMap f`. -/
-theorem flatMap_of_split {γ δ R : Type*} (k t : ℕ) {pre : List δ} {xs : List γ}
-    {f : γ → List δ} {toL : R → List δ} {r : R}
-    (hkeep : xs.length ≤ k ∨ xs.drop t = [] → toL r = pre ++ xs.flatMap f)
-    (hsplit : ¬ xs.length ≤ k → ∀ m right, xs.drop t = m :: right →
-      toL r = pre ++ (xs.take t).flatMap f ++ (f m ++ right.flatMap f)) :
-    toL r = pre ++ xs.flatMap f := by
-  by_cases hle : xs.length ≤ k
-  · exact hkeep (Or.inl hle)
-  · cases heq : xs.drop t with
-    | nil => exact hkeep (Or.inr heq)
-    | cons m right =>
-      rw [hsplit hle m right heq, List.append_assoc, ← List.flatMap_cons, ← List.flatMap_append,
-        ← heq, List.take_append_drop]
-
-/-- An overflowing list (`2 * t - 1 < xs.length`) splits at index `t` into a prefix of length
-`t` and a nonempty suffix `m :: right` with `right.length + t + 1 = xs.length`, whose elements
-all come from `xs`. -/
-theorem exists_drop_cons {γ : Type*} {t : ℕ} {xs : List γ} (hlo : 2 * t - 1 < xs.length) :
-    ∃ m right, xs.drop t = m :: right ∧ m ∈ xs ∧ (∀ e ∈ right, e ∈ xs) ∧
-      (xs.take t).length = t ∧ right.length + t + 1 = xs.length := by
-  cases heq : xs.drop t with
-  | nil => exact absurd (List.drop_eq_nil_iff.mp heq) (by omega)
-  | cons m right =>
-    have hlen : xs.length - t = right.length + 1 := by simpa using congrArg List.length heq
-    exact ⟨m, right, rfl, List.mem_of_mem_drop (heq ▸ List.mem_cons_self),
-      fun e he => List.mem_of_mem_drop (heq ▸ List.mem_cons_of_mem _ he), by simp; omega, by omega⟩
-
-/-- Splitting an overflowing branch list (`2 * t - 1 < rest.length ≤ 2 * t - 1 + t + 1`) over
-`P`-children produces a split element `m` and suffix `right` with `rest.drop t = m :: right`
-whose left node `(first, rest.take t)` and right node `(child m, right)` both satisfy `Q`. -/
-theorem exists_good_split {τ γ : Type*} {t : ℕ} {P : τ → Prop} {Q : τ → List γ → Prop}
-    {child : γ → τ} {first : τ} {rest : List γ}
-    (hf : P first) (hr : ∀ e ∈ rest, P (child e))
-    (hlo : 2 * t - 1 < rest.length) (hhi : rest.length ≤ 2 * t - 1 + t + 1)
-    (hnode : ∀ f rs, P f → (∀ e ∈ rs, P (child e)) → t - 1 ≤ rs.length → rs.length ≤ 2 * t - 1 →
-      Q f rs) :
-    ∃ m right, rest.drop t = m :: right ∧ Q first (rest.take t) ∧ Q (child m) right := by
-  obtain ⟨m, right, heq, hmem, hright, htl, hrl⟩ := exists_drop_cons hlo
-  exact ⟨m, right, heq,
-    hnode _ _ hf (fun e he => hr e (List.mem_of_mem_take he)) (by omega) (by omega),
-    hnode _ _ (hr m hmem) (fun e he => hr e (hright e he)) (by omega) (by omega)⟩
-
-/-- Prepending a good branch shifts both length bounds by one while keeping every branch good. -/
-theorem cons_good_bounds {τ γ : Type*} {G : τ → Prop} {child : γ → τ}
-    {e₀ : γ} {rs : List γ} {lo hi : ℕ}
-    (he₀ : G (child e₀))
-    (h : (∀ e ∈ rs, G (child e)) ∧ lo ≤ rs.length ∧ rs.length ≤ hi) :
-    (∀ e ∈ e₀ :: rs, G (child e)) ∧ lo + 1 ≤ (e₀ :: rs).length ∧ (e₀ :: rs).length ≤ hi + 1 :=
-  ⟨List.forall_mem_cons.2 ⟨he₀, h.1⟩, Nat.succ_le_succ h.2.1, Nat.succ_le_succ h.2.2⟩
-
-/-- Congruence for `bind` over an `Option` result, splitting `none` and `some` directly. -/
-theorem bind_option_congr {α β : Type} {m : Type → Type*} [Monad m] {mo : m (Option α)}
-    {f g : Option α → m β} (hnone : f none = g none) (hsome : ∀ a, f (some a) = g (some a)) :
-    (mo >>= f) = (mo >>= g) :=
-  bind_congr fun o => match o with | none => hnone | some a => hsome a
-
-end MultiWay
 
 namespace BTree
 
@@ -243,7 +165,7 @@ theorem node_of_good {first : BTree α β} {rest : List (Triple α β)} {h : ℕ
   obtain ⟨hb, hh⟩ := balanced_node_of_forall hf.balanced fun e he =>
     ⟨(hr e he).balanced, (hr e he).height_eq.trans hf.height_eq.symm⟩
   exact ⟨hb, by rw [hh, hf.height_eq],
-    MultiWay.forall_mem_cons_map.2 ⟨hf.occupied, fun e he => (hr e he).occupied⟩⟩
+    List.forall_mem_cons.2 ⟨hf.occupied, List.forall_mem_map.2 fun e he => (hr e he).occupied⟩⟩
 
 /-- A node with `t - 1` to `2 * t - 1` keys over good children of height `h` is good, of height
 `h + 1`. -/
@@ -321,8 +243,8 @@ theorem fits_withRest {c : BTree α β} {x : InsertResult α β} (hx : x.Fits t 
     | leaf => exact .leaf
     | node f r =>
       have hlo := hc.le_rootKeys hne
-      obtain ⟨hf, hrf⟩ := MultiWay.forall_mem_cons_map.1 hco
-      exact .node (by simp only [rootKeys_node] at hk₁; omega) hk₂ hf hrf
+      obtain ⟨hf, hrf⟩ := List.forall_mem_cons.1 hco
+      exact .node (by simp only [rootKeys_node] at hk₁; omega) hk₂ hf (List.forall_mem_map.1 hrf)
   | split l k v r =>
     exact ⟨hch ▸ hx.1, List.forall_mem_cons.2 ⟨hch ▸ hx.2, hr⟩, Nat.le_succ _, le_rfl⟩
 

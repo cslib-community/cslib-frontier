@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.BPlusTree.Lookup
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.DataStructure.BTree.Insert
+import CslibFrontier.DataStructure.MultiWay.Rebalance
 
 /-!
 # Insertion into B+-trees
@@ -184,11 +184,6 @@ structure Good (t h : ℕ) (c : BPlusTree α β) : Prop where
   /-- Every node of the subtree is occupied. -/
   occupied : Occupied t c
 
-/-- An occupied subtree is nonempty when `2 ≤ t`. -/
-theorem Occupied.toList_ne_nil {c : BPlusTree α β} (ht : 2 ≤ t) (ho : Occupied t c) :
-    c.toList ≠ [] :=
-  List.ne_nil_of_length_pos (ho.size_pos ht)
-
 /-- A good subtree is nonempty when `2 ≤ t`. -/
 theorem Good.toList_ne_nil {c : BPlusTree α β} {h : ℕ} (ht : 2 ≤ t) (hg : Good t h c) :
     c.toList ≠ [] :=
@@ -204,7 +199,7 @@ theorem node_of_good {first : BPlusTree α β} {rest : List (Branch α β)} {h :
     .node hf.balanced (fun e he => (hr e he).balanced)
       fun e he => (hr e he).height_eq.trans hf.height_eq.symm
   ⟨hb, by rw [hb.height_node, hf.height_eq],
-    MultiWay.forall_mem_cons_map.2 ⟨hf.occupied, fun e he => (hr e he).occupied⟩⟩
+    List.forall_mem_cons.2 ⟨hf.occupied, List.forall_mem_map.2 fun e he => (hr e he).occupied⟩⟩
 
 /-- A node with `t - 1` to `2 * t - 1` separators over good children of height `h` is good, of
 height `h + 1`. -/
@@ -297,8 +292,8 @@ private theorem fits_withRest {c : BPlusTree α β} {x : InsertResult α β} (hx
     cases c' with
     | leaf es => exact .leaf hlo hk₂
     | node f r =>
-      obtain ⟨hf, hrf⟩ := MultiWay.forall_mem_cons_map.1 hco
-      exact .node hlo hk₂ hf hrf
+      obtain ⟨hf, hrf⟩ := List.forall_mem_cons.1 hco
+      exact .node hlo hk₂ hf (List.forall_mem_map.1 hrf)
   | split l s r =>
     exact ⟨hch ▸ hx.1, List.forall_mem_cons.2 ⟨hch ▸ hx.2, hr⟩, Nat.le_succ _, le_rfl⟩
 

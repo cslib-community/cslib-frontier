@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BPlusTree.Insert
-import CslibFrontier.DataStructure.BTree.Erase.Basic
+import CslibFrontier.DataStructure.MultiWay.Rebalance
 
 /-!
 # Erasure from B+-trees
@@ -386,8 +386,8 @@ private theorem Underfull.good {c : BPlusTree α β} {h : ℕ} (hc : Underfull t
   cases c with
   | leaf es => exact .leaf hw hc.width_le
   | node f r =>
-    obtain ⟨hf, hr⟩ := MultiWay.forall_mem_cons_map.1 hc.children_occupied
-    exact .node hw hc.width_le hf hr
+    obtain ⟨hf, hr⟩ := List.forall_mem_cons.1 hc.children_occupied
+    exact .node hw hc.width_le hf (List.forall_mem_map.1 hr)
 
 /-- A subtree one item short that underflows has exactly `t - 2` items at its root. -/
 private theorem Underfull.width_eq_of_underflows {c : BPlusTree α β} {h : ℕ}
@@ -669,8 +669,8 @@ private theorem sep_mergeSplit {l r : BPlusTree α β} {s : α} (hl : Separated 
   | .node lf lr, .node rf rr =>
     obtain ⟨-, hne⟩ := MultiWay.forall_mem_merge (e := (s, rf)) hln hrn
     obtain ⟨-, hsep⟩ := MultiWay.forall_mem_merge (e := (s, rf))
-      (MultiWay.forall_mem_cons_map.2 ⟨hl.first, fun _ => hl.of_mem_rest⟩)
-      (MultiWay.forall_mem_cons_map.2 ⟨hr.first, fun _ => hr.of_mem_rest⟩)
+      (List.forall_mem_cons.2 ⟨hl.first, List.forall_mem_map.2 fun _ => hl.of_mem_rest⟩)
+      (List.forall_mem_cons.2 ⟨hr.first, List.forall_mem_map.2 fun _ => hr.of_mem_rest⟩)
     exact sep_ofNode (separated_node_of_linked
       (hl.linked.append hr.linked hls fun p hp =>
         hrs p (by rw [toList_node]; exact List.mem_append_left _ hp))

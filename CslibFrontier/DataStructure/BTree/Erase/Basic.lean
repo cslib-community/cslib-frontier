@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BTree.Insert
+import CslibFrontier.DataStructure.MultiWay.Rebalance
 
 /-!
 # Erasure from classic B-trees
@@ -73,49 +74,6 @@ public section
 universe w
 
 namespace Cslib.DataStructure
-
-namespace MultiWay
-
-/-- A conditional rebalance `if u then merged else (a, b :: rest)` preserves child goodness and
-the length bounds `rest.length ≤ snd.length ≤ rest.length + 1`. -/
-theorem good_rebalance_ite {τ γ : Type*} {G : τ → Prop} {child : γ → τ}
-    {u : Bool} {merged : τ × List γ} {a : τ} {b : γ} {rest : List γ}
-    (hm : u = true → G merged.1 ∧ (∀ e ∈ merged.2, G (child e)) ∧
-      rest.length ≤ merged.2.length ∧ merged.2.length ≤ rest.length + 1)
-    (hn : u = false → G a ∧ G (child b)) (hr : ∀ e ∈ rest, G (child e)) :
-    G (if u then merged else (a, b :: rest)).1 ∧
-      (∀ e ∈ (if u then merged else (a, b :: rest)).2, G (child e)) ∧
-      rest.length ≤ (if u then merged else (a, b :: rest)).2.length ∧
-      (if u then merged else (a, b :: rest)).2.length ≤ rest.length + 1 := by
-  cases u with
-  | true => exact hm rfl
-  | false =>
-    obtain ⟨ha, hb⟩ := hn rfl
-    exact ⟨ha, List.forall_mem_cons.2 ⟨hb, hr⟩, Nat.le_succ _, le_rfl⟩
-
-/-- Specialization of `good_rebalance_ite` to a last child (`rest = []`). -/
-theorem good_rebalanceLast_ite {τ γ : Type*} {G : τ → Prop} {child : γ → τ}
-    {u : Bool} {merged : τ × List γ} {a : τ} {b : γ}
-    (hm : u = true → G merged.1 ∧ (∀ e ∈ merged.2, G (child e)) ∧
-      0 ≤ merged.2.length ∧ merged.2.length ≤ 1)
-    (hn : u = false → G a ∧ G (child b)) :
-    G (if u then merged else (a, [b])).1 ∧
-      (∀ e ∈ (if u then merged else (a, [b])).2, G (child e)) ∧
-      (if u then merged else (a, [b])).2.length ≤ 1 := by
-  obtain ⟨h₁, h₂, -, h₃⟩ := good_rebalance_ite (rest := []) hm hn (by simp)
-  exact ⟨h₁, h₂, h₃⟩
-
-/-- Prepending a branch over a repaired child under a good preceding sibling `prev` preserves
-child goodness and shifts erasure length bounds by one. -/
-theorem cons_erase_bounds {τ γ : Type*} {G : τ → Prop} {child : γ → τ}
-    {prev : τ} {e₀ : γ} {rs : List γ} {n : ℕ}
-    (hp : G prev)
-    (h : G (child e₀) ∧ (∀ e ∈ rs, G (child e)) ∧ rs.length ≤ n ∧ n ≤ rs.length + 1) :
-    G prev ∧ (∀ e ∈ e₀ :: rs, G (child e)) ∧ (e₀ :: rs).length ≤ n + 1 ∧
-      n + 1 ≤ (e₀ :: rs).length + 1 :=
-  ⟨hp, List.forall_mem_cons.2 ⟨h.1, h.2.1⟩, Nat.succ_le_succ h.2.2.1, Nat.succ_le_succ h.2.2.2⟩
-
-end MultiWay
 
 namespace BTree
 
@@ -553,8 +511,8 @@ theorem Underfull.occupied {c : BTree α β} {h : ℕ} (hc : Underfull t h c)
   cases c with
   | leaf => exact .leaf
   | node f r =>
-    obtain ⟨hf, hr⟩ := MultiWay.forall_mem_cons_map.1 hc.children_occupied
-    exact .node (by simpa [underflows] using hu) hc.rootKeys_le hf hr
+    obtain ⟨hf, hr⟩ := List.forall_mem_cons.1 hc.children_occupied
+    exact .node (by simpa [underflows] using hu) hc.rootKeys_le hf (List.forall_mem_map.1 hr)
 
 /-- A subtree that does not underflow is good. -/
 theorem Underfull.good {c : BTree α β} {h : ℕ} (hc : Underfull t h c)
