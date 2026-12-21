@@ -196,6 +196,15 @@ theorem LadderRel.re_mul_conj_le : ∀ {rs : List (Rung ℂ)} {v₀ i₀ v₁ i�
     (LadderRel.re_mul_conj_le (fun r' h => hp r' (.tail _ h)) hL).trans
       (Rung.Rel.re_mul_conj_le (hp r (.head _)) hr)
 
+/-- A solution of the ladder `a ++ b` restricts to solutions of `a` and of `b` that meet at a
+common port. -/
+theorem LadderRel.exists_of_append : ∀ {a b : List (Rung ℂ)} {v₀ i₀ v₁ i₁ : ℂ},
+    LadderRel (a ++ b) v₀ i₀ v₁ i₁ → ∃ v i, LadderRel a v₀ i₀ v i ∧ LadderRel b v i v₁ i₁
+  | [], _, _, _, _, _, h => ⟨_, _, ⟨rfl, rfl⟩, h⟩
+  | _ :: _, _, _, _, _, _, ⟨v, i, hr, h⟩ => by
+    obtain ⟨vm, im, ha, hb⟩ := LadderRel.exists_of_append h
+    exact ⟨vm, im, ⟨v, i, hr, ha⟩, hb⟩
+
 /-- The two entries `Re (B conj A)` and `Re (D conj C)` of a passive ladder are nonnegative:
 the output impedances with the input shorted and open have nonnegative real parts. -/
 theorem ladderABCD_re_nonneg {rs : List (Rung ℂ)} (hp : ∀ r ∈ rs, 0 ≤ r.val.re) :
@@ -428,10 +437,10 @@ private theorem target_convex {g : ℝ} (hg : 0 ≤ g) (pre suf : List (Rung ℂ
   | cons r pre => simp only [List.cons_append, headRe] at h ⊢; nlinarith
 
 /-- The real (`im = false`) or imaginary (`im = true`) part of `z`. -/
-@[expose] def partOf (z : ℂ) (im : Bool) : ℝ := if im then z.im else z.re
+private def partOf (z : ℂ) (im : Bool) : ℝ := if im then z.im else z.re
 
 /-- `z` with its real or imaginary part replaced by `t`. -/
-@[expose] def setPart (z : ℂ) (im : Bool) (t : ℝ) : ℂ := if im then ⟨z.re, t⟩ else ⟨t, z.im⟩
+private def setPart (z : ℂ) (im : Bool) (t : ℝ) : ℂ := if im then ⟨z.re, t⟩ else ⟨t, z.im⟩
 
 /-- The lower end of the real or imaginary interval of a box. -/
 @[expose] def boxLo (b : ComplexBox) (im : Bool) : ℚ := if im then b.imLo else b.reLo
@@ -702,6 +711,19 @@ theorem gainLeCheck_sound {p : ℕ} {g : ℚ} : ∀ (t : GainSplit) {bs : List (
       rw [set_partOf hx] at this
       exact gainLeCheck_sound h hc.2 this
 
+/-- An accepted `gainLeCheck` has `0 ≤ g`: every leaf checks it. -/
+private theorem gainLeCheck_nonneg {p : ℕ} {g : ℚ} : ∀ (t : GainSplit)
+    {bs : List (Rung ComplexBox)}, gainLeCheck p g t bs = true → 0 ≤ g
+  | .leaf, [], h => by simp [gainLeCheck] at h
+  | .leaf, _ :: _, h => by
+    simp only [gainLeCheck, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact h.1
+  | .vertex .., _, h => by simp [gainLeCheck] at h
+  | .bisect k _ _ l _, bs, h => by
+    simp only [gainLeCheck] at h
+    rcases hr : bs[k]? with _ | r <;> simp only [hr, Bool.false_eq_true, Bool.and_eq_true] at h
+    exact gainLeCheck_nonneg l h.1
+
 /-- **A certified lower bound on the available gain**: if `gainGeCheck` accepts the source box
 `yb` followed by the rungs' boxes, then `g ≤ G_A` for every source admittance `y` in `yb` with
 `Re y > 0` and every passive ladder in the boxes. -/
@@ -719,17 +741,92 @@ theorem le_availableGain_of_gainGeCheck {p : ℕ} {g : ℚ} {t : GainSplit} {yb 
   simpa [headRe, Rung.val] using hs
 
 /-- **A certified upper bound on the available gain**: if `gainLeCheck` accepts, then
-`G_A ≤ g` for every source admittance in `yb` with `Re y > 0` and every passive ladder in the
-boxes. -/
+`G_A ≤ g` for every source admittance in `yb` with `Re y > 0` and every ladder in the boxes
+(passive or not: the check itself gives `N > 0`). -/
 theorem availableGain_le_of_gainLeCheck {p : ℕ} {g : ℚ} {t : GainSplit} {yb : ComplexBox}
     {bs : List (Rung ComplexBox)} (h : gainLeCheck p g t (.shunt yb :: bs) = true) {y : ℂ}
-    (hy : yb.Mem y) (hy0 : 0 < y.re) {rs : List (Rung ℂ)} (hm : List.Forall₂ Rung.BoxMem bs rs)
-    (hp : ∀ r ∈ rs, 0 ≤ r.val.re) : availableGain y rs ≤ g := by
-  have hN := hy0.trans_le (re_le_drivePower (y := y) hp)
+    (hy : yb.Mem y) (hy0 : 0 < y.re) {rs : List (Rung ℂ)}
+    (hm : List.Forall₂ Rung.BoxMem bs rs) : availableGain y rs ≤ g := by
   have hy' : Rung.BoxMem (.shunt yb) (.shunt y) := hy
-  have hs := gainLeCheck_sound t h (rs := .shunt y :: rs) (.cons hy' hm)
+  have hs : y.re ≤ g * drivePower (ladderABCD (.shunt y :: rs)) := by
+    simpa [headRe, Rung.val] using gainLeCheck_sound t h (rs := .shunt y :: rs) (.cons hy' hm)
+  have hg : (0 : ℝ) ≤ g := by exact_mod_cast gainLeCheck_nonneg t h
+  have hN := pos_of_mul_pos_right (hy0.trans_le hs) hg
   rw [availableGain, div_le_iff₀ hN]
-  simpa [headRe, Rung.val] using hs
+  exact hs
+
+/-! ### A lossy section bounds the available gain -/
+
+/-- **A lossy segment bounds the available gain**: if the segment `seg` passes at most a
+fraction `η` of the power entering it, in every state, then the available gain of the passive
+ladder `pre ++ seg ++ post` is at most `η`. -/
+theorem availableGain_le_of_segment {y : ℂ} {pre seg post : List (Rung ℂ)} {η : ℝ}
+    (hy : 0 < y.re) (hp : ∀ r ∈ pre ++ seg ++ post, 0 ≤ r.val.re) (hη : 0 ≤ η)
+    (hseg : ∀ {v₀ i₀ v₁ i₁ : ℂ}, LadderRel seg v₀ i₀ v₁ i₁ →
+      (v₁ * conj i₁).re ≤ η * (v₀ * conj i₀).re) :
+    availableGain y (pre ++ seg ++ post) ≤ η := by
+  obtain ⟨v₀, i₀, v₁, i₁, hL, hI, hP⟩ := exists_re_mul_conj_eq_availableGain hy hp 1
+  obtain ⟨va, ia, hps, hpost⟩ := hL.exists_of_append
+  obtain ⟨vb, ib, hpre, hs⟩ := hps.exists_of_append
+  have hpp : ∀ r ∈ pre, 0 ≤ r.val.re := fun r hr => hp r (by simp [hr])
+  have h1 := LadderRel.re_mul_conj_le (fun r hr => hp r (by simp [hr])) hpost
+  have h2 := re_mul_conj_le_availableGain hy hpp hpre
+  have hG := (availableGain_mem_Ioc hy hpp).2
+  rw [hI, norm_one, one_pow] at h2
+  rw [norm_one, one_pow] at hP
+  have hq : 0 < 1 / (4 * y.re) := by positivity
+  have h3 := mul_le_mul_of_nonneg_left (h2.trans (mul_le_of_le_one_left hq.le hG)) hη
+  exact le_of_mul_le_mul_right (by linarith [hseg hs]) hq
+
+private theorem quad_nonneg {α β γ u v : ℝ} (hα : 0 ≤ α) (hγ : 0 ≤ γ)
+    (h : β ^ 2 ≤ 4 * α * γ) : 0 ≤ α * u ^ 2 + β * u * v + γ * v ^ 2 := by
+  rcases hα.eq_or_lt with rfl | hα
+  · have : β = 0 := by nlinarith [sq_nonneg β]
+    subst this
+    nlinarith [sq_nonneg v]
+  · nlinarith [sq_nonneg (2 * α * u + β * v), mul_nonneg (sub_nonneg.2 h) (sq_nonneg v)]
+
+/-- **The power efficiency of a resistive π section** (shunt conductance `g₁`, series resistance
+`r`, shunt conductance `g₂`): the power leaving it is at most `η` times the power entering it,
+in every state, when `(η (1 + 2 g₁ r) - 1)² ≤ 4 (η g₁ r + g₂ r) η (1 + g₁ r)`. This is the
+discriminant condition for the power balance `η P_in - P_out`, a real quadratic form in the
+output voltage and the current through `r`, to be nonnegative. -/
+theorem LadderRel.re_mul_conj_le_of_piPad {g₁ r g₂ η : ℝ} (hg₁ : 0 ≤ g₁) (hr : 0 ≤ r)
+    (hg₂ : 0 ≤ g₂) (hη : 0 ≤ η)
+    (hc : (η * (1 + 2 * (g₁ * r)) - 1) ^ 2 ≤ 4 * (η * (g₁ * r) + g₂ * r) * (η * (1 + g₁ * r)))
+    {v₀ i₀ v₁ i₁ : ℂ}
+    (h : LadderRel [.shunt (g₁ : ℂ), .series (r : ℂ), .shunt (g₂ : ℂ)] v₀ i₀ v₁ i₁) :
+    (v₁ * conj i₁).re ≤ η * (v₀ * conj i₀).re := by
+  obtain ⟨va, ia, ⟨h1, h2⟩, vb, ib, ⟨h3, h4⟩, vc, ic, ⟨h5, h6⟩, h7, h8⟩ := h
+  have e0 : v₀ = v₁ + r * (i₁ + g₂ * v₁) := by rw [h1, h4, h5, h6, h7, h8]
+  have e1 : i₀ = (i₁ + g₂ * v₁) + g₁ * v₀ := by rw [h2, h3, h6, h7, h8, ← h1]
+  rw [e1, e0]
+  have hα : 0 ≤ η * g₁ + g₂ := by positivity
+  have hγ : 0 ≤ η * r * (1 + g₁ * r) := by positivity
+  have hβ : (η * (1 + 2 * g₁ * r) - 1) ^ 2 ≤ 4 * (η * g₁ + g₂) * (η * r * (1 + g₁ * r)) := by
+    nlinarith [hc]
+  have q1 := quad_nonneg (u := v₁.re) (v := (i₁ + g₂ * v₁).re) hα hγ hβ
+  have q2 := quad_nonneg (u := v₁.im) (v := (i₁ + g₂ * v₁).im) hα hγ hβ
+  simp only [mul_re, mul_im, add_re, add_im, conj_re, conj_im, ofReal_re, ofReal_im] at q1 q2 ⊢
+  nlinarith [q1, q2]
+
+/-- **A resistive π section bounds the available gain**: a passive ladder containing a π section
+of power efficiency `η` has `G_A ≤ η` from every Norton source, whatever its other rungs are
+(so at every frequency, for reactive rungs). -/
+theorem availableGain_le_of_piPad {y : ℂ} {pre post : List (Rung ℂ)} {g₁ r g₂ η : ℝ}
+    (hy : 0 < y.re) (hpre : ∀ x ∈ pre, 0 ≤ x.val.re) (hpost : ∀ x ∈ post, 0 ≤ x.val.re)
+    (hg₁ : 0 ≤ g₁) (hr : 0 ≤ r) (hg₂ : 0 ≤ g₂) (hη : 0 ≤ η)
+    (hc : (η * (1 + 2 * (g₁ * r)) - 1) ^ 2 ≤ 4 * (η * (g₁ * r) + g₂ * r) * (η * (1 + g₁ * r))) :
+    availableGain y (pre ++ [.shunt (g₁ : ℂ), .series (r : ℂ), .shunt (g₂ : ℂ)] ++ post) ≤ η := by
+  refine availableGain_le_of_segment hy ?_ hη (LadderRel.re_mul_conj_le_of_piPad hg₁ hr hg₂ hη hc)
+  intro x hx
+  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with (hx | rfl | rfl | rfl) | hx
+  · exact hpre x hx
+  · simpa [Rung.val] using hg₁
+  · simpa [Rung.val] using hr
+  · simpa [Rung.val] using hg₂
+  · exact hpost x hx
 
 /-! ### Example: a lossy section behind an uncertain source -/
 
@@ -774,6 +871,22 @@ private example {ys z y : ℂ} (hs : demoSource.Mem ys) (hz : ComplexBox.Mem ⟨
       (by decide +kernel) (by decide +kernel)
   exact ⟨le_availableGain_of_gainGeCheck hlo hs hs0 (demo_mem hz hy) (demo_passive hz hy),
     availableGain_le_of_gainLeCheck (p := 30) (t := .bisect 0 false (1 / 48) .leaf .leaf)
-      (by decide +kernel) hs hs0 (demo_mem hz hy) (demo_passive hz hy)⟩
+      (by decide +kernel) hs hs0 (demo_mem hz hy)⟩
+
+/-- A π section of two `100 Ω` shunt resistors around a `100 Ω` series resistor passes at most a
+tenth of the power: behind the example's ladder, followed by any passive ladder `post`, the
+available gain is at most `0.1` for every source with `Re y > 0`, at every frequency. -/
+private example {ys z y : ℂ} {post : List (Rung ℂ)} (hs0 : 0 < ys.re)
+    (hz : ComplexBox.Mem ⟨0, 2, 45, 55⟩ z)
+    (hy : ComplexBox.Mem ⟨0, 4 / 10000, 18 / 1000, 22 / 1000⟩ y)
+    (hpost : ∀ x ∈ post, 0 ≤ x.val.re) :
+    availableGain ys ([.series z, .shunt y] ++
+      [.shunt ((1 / 100 : ℝ) : ℂ), .series ((100 : ℝ) : ℂ), .shunt ((1 / 100 : ℝ) : ℂ)] ++ post) ≤
+      1 / 10 :=
+  availableGain_le_of_piPad hs0
+    (fun x hx => demo_passive hz hy x (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
+      tauto)) hpost
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 end Cslib.Electrical
