@@ -19,7 +19,7 @@ register_result "multitape-alphabet-reduction" where
   sources := [
     { paper := Reischuk1999, theorem := "Theorem 1.4.10 (Alphabet-Reduktion)",
       locator := "p. 54; the classes DTimeSpace_G p. 49, time and space Definition 1.4.2 p. 46, \
-        space Definition 1.1.2" },
+        space Definition 1.1.2 pp. 7–8" },
     { paper := AroraBarak07, theorem := "Claim 1.8",
       locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
   ]

@@ -53,11 +53,11 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
   and the headline states that the work tapes hold only the blank and `true`.
 * **Time.** A `T`-time-bounded machine computes for at most `T(|X|)` steps on every input `X`
   (Definition 1.4.2), as our time bound does, with `t` a function of the input.
-* **Space.** His space counts the storage cells a head enters (Definition 1.1.2), as ours does,
-  except that a cell entered and never left, with its blank unchanged, is not counted. There is at
-  most one such cell per tape, so the two measures differ by at most `k`, and `(2 * w + 1) * s` is
-  `O(S)` in his measure when `S ≥ 1`. When `S = 0`, no block simulation (his included) leaves the
-  storage unused, since reading a block moves the head.
+* **Space.** His space counts the storage cells a head enters (Definition 1.1.2, pp. 7–8), as
+  ours does, except that a cell entered and never left, with its blank unchanged, is not counted.
+  There is at most one such cell per tape, so the two measures differ by at most `k`, and
+  `(2 * w + 1) * s` is `O(S)` in his measure when `S ≥ 1`. When `S = 0`, no block simulation (his
+  included) leaves the storage unused, since reading a block moves the head.
 * **Input alphabet.** His `Σ_E` is arbitrary. Here one alphabet serves all tapes, so the
   simulator, over `Bool`, reads binary input, embedded in `Γ` by `ι`.
 * **Acceptance.** His theorem is about languages; ours computes functions.
