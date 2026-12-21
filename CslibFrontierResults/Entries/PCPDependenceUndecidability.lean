@@ -1,0 +1,53 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.Code.PCPDependence
+
+/-!
+# Collected results: a dependence system with decidable support and undecidable independence
+-/
+
+register_result "pcp-dependence-system-undecidability" where
+  title := "Dependence system with decidable support and undecidable independence of regular \
+    languages (PCP-indexed languages)"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 9.1 (attributed to reference [114]) and its proof",
+      locator := "Section 9, p. 577" }
+  ]
+  theorems := [
+    Cslib.Language.PCPDependence.exists_isNDependenceSystem_computablePred_not_computablePred,
+    Cslib.Language.PCPDependence.computablePred_mem_pcpDependence,
+    Cslib.Language.PCPDependence.not_computablePred_pcpLanguage_notMem_pcpDependence
+  ]
+  corollaries := [
+    Cslib.Language.PCPDependence.isLeast_pcpDependence,
+    Cslib.Language.PCPDependence.pcpLanguage_mem_pcpDependence_iff,
+    Cslib.Language.PCPDependence.isRegular_pcpLanguage
+  ]
+  review := .recorded
+  scope := "Formalizes Theorem 9.1 with `n = 4` through the construction of its proof. The PCP \
+    alphabet `{0, 1}` is a `Primcodable` type `α` with two distinct letters and \
+    `X = α ⊕ {¢, $, @}`. The proof's per-instance systems `D_{U,V}` (the smallest \
+    `4`-dependence systems containing the sets `{ū_{i₀}$⋯$ū_{i_{k-1}}, \
+    @v̄_{j₀}$⋯$v̄_{j_{k-1}}, u₀¢v₀$⋯$u_{n-1}¢v_{n-1}}` of the matches, `k ≥ 1`) are combined \
+    into their union `pcpDependence`, the smallest `4`-dependence system containing all \
+    generating sets (`isLeast_pcpDependence`); since the instance word determines the instance, \
+    `L_{U,V}` is `pcpDependence`-dependent iff it is `D_{U,V}`-dependent iff the instance is \
+    solvable. This gives one `D` for all inputs, as in the theorem statement. Part (a) is proved \
+    in the stronger form that membership in `D` is a computable predicate of every finite set \
+    given as a list of words, not only of sets with fewer than `4` elements. Part (b) is stated \
+    for the regular languages `L_{U,V}` (`isRegular_pcpLanguage`): no computable predicate on \
+    PCP instances decides their `D`-independence. Regular languages are not taken as input \
+    through an encoded automaton or regular expression, since no `Primcodable` presentation of \
+    regular languages is available; the input is the PCP instance indexing `L_{U,V}`. The \
+    ambient set is `X*` (lists, including the empty word), as in the proof; the theorem \
+    statement says `X⁺`, but `L_{U,V}` and the generating sets of the proof may contain the \
+    empty word."
