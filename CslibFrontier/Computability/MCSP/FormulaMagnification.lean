@@ -231,6 +231,9 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+open Cslib.ForMathlib.Nat (two_pow_mul_pred_pow_mul_succ_lt)
+
 namespace Cslib
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM
@@ -821,7 +824,7 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
             gcongr
       _ = 2 ^ (M + 1) * (k - 1) ^ (k * ((M + 1) + 1)) * (2 ^ n) ^ q := by ring
       _ < k ^ q * (2 ^ n) ^ q :=
-          Nat.mul_lt_mul_of_pos_right (Nat.two_pow_mul_pred_pow_mul_succ_lt hk (M + 1))
+          Nat.mul_lt_mul_of_pos_right (two_pow_mul_pred_pow_mul_succ_lt hk (M + 1))
             (by positivity)
   have h2Bad : 2 * Bad.card < Fintype.card (Fin q → BitString n) := by
     simpa [Fintype.card_pi, BitString] using lt_of_mul_lt_mul_left hlt (Nat.zero_le _)
@@ -1200,7 +1203,7 @@ theorem card_filter_agreesOn_eq_two_pow (n : ℕ) (S : Finset (BitString n))
   rw [Finset.card_equiv (MCSP.truthTable n).symm
       (t := Finset.univ.filter fun f => ∀ y ∈ S, f y = g y)
     (fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and]),
-    Fintype.card_filter_forall_mem_eq, Fintype.card_bool, Finset.card_compl]
+    card_filter_forall_mem_eq, Fintype.card_bool, Finset.card_compl]
   simp [BitString]
 
 open Classical in

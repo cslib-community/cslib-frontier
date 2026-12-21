@@ -5,7 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
+import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
+import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -14,12 +16,15 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.HardDecision
+import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 import CslibFrontier.Foundations.Data.Code.ReedMuller
-import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Vector
+import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
+import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
+import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -30,6 +35,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 The order of systematic symbols and parity, a collision under truncation,
 uniqueness with one leading zero and message recovery with odd redundancy,
 the strict radius for hard decisions and the final distance test in GMD decoding,
+linear concatenation over a quadratic extension, overlapping punctured Wozencraft codes,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -38,7 +44,8 @@ binary Hamming code, and the absence of a binary perfect single-error-correcting
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
 decoding below half its distance; shortening versus puncturing;
-correction at the exact budget after both operations; weighted recovery with
+correction at the exact budget after both operations, threshold decoding after
+threefold repetition, weighted recovery with
 one erasure and one error over
 `ZMod 5`; a ternary BCH code attaining its designed distance and the
 effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
@@ -268,7 +275,56 @@ example :
       tryWord (rep false) = none ∧ tryWord mixed = none := by
   decide +kernel
 
+/-! ### Linear concatenation over the field with four elements -/
+
+-- Give each of two outer symbols two binary coordinates, reversing the
+-- coordinate order for the second symbol.
+example : ∃ enc : Fin 2 → GaloisField 2 2 →ₗ[ZMod 2] (Fin 2 → ZMod 2),
+    Module.finrank (ZMod 2) (linearConcatCode enc ⊤) = 4 := by
+  let e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2) :=
+    LinearEquiv.ofFinrankEq _ _ (by rw [GaloisField.finrank 2 (by decide), Module.finrank_fin_fun])
+  let enc := fun i : Fin 2 =>
+    if i = 0 then e else e.trans (LinearEquiv.funCongrLeft (ZMod 2) (ZMod 2) (Equiv.swap 0 1))
+  refine ⟨fun i => (enc i).toLinearMap, ?_⟩
+  rw [finrank_linearConcatCode (fun i => (enc i).injective), GaloisField.finrank 2 (by decide),
+    finrank_top, Module.finrank_fin_fun]
+
+/-! ### Punctured Wozencraft codes -/
+
+-- Keep just the first of two parity bits. The same nonzero message can then
+-- encode to the same word in two distinct codes.
+open Wozencraft in
+example :
+    ∃ (e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2)) (b : GaloisField 2 2),
+      let enc := encode e (by decide : 1 ≤ 2)
+      enc 0 1 = enc b 1 ∧ LinearMap.range (enc 0) ≠ LinearMap.range (enc b) := by
+  let e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2) :=
+    LinearEquiv.ofFinrankEq _ _ (by rw [GaloisField.finrank 2 (by decide), Module.finrank_fin_fun])
+  let b := e.symm ![0, 1]
+  refine ⟨e, b, ?_, (range_encode_injective e (by decide : 1 ≤ 2) (by decide)).ne ?_⟩
+  · ext (i | i)
+    · rfl
+    · obtain rfl := Subsingleton.elim i 0
+      change e (0 * 1) 0 = e (b * 1) 0
+      simp [b]
+  · intro h
+    have := congrFun (congrArg e h) 1
+    simp [b] at this
+
 /-! ### The binary Hamming code -/
+
+open Cslib.Code.SystematicBinary in
+/-- A systematic `[5, 2, 3]` code. The first basis message shows both the parity order
+and that the lower bound is attained. -/
+example :
+    let P : Matrix (Fin 3) (Fin 2) Bool := !![true, true; true, false; false, true]
+    encode P ![true, false] = ![true, true, false, true, false] ∧
+      hammingDist (encode P 0) (encode P ![true, false]) = 3 ∧
+      ∀ a b, a ≠ b → 3 ≤ hammingDist (encode P a) (encode P b) := by
+  intro P
+  refine ⟨by decide +kernel, by decide +kernel, fun _ _ h => ?_⟩
+  exact three_le_hammingDist_encode P (by decide +kernel)
+    (by unfold Function.Injective; decide +kernel) h
 
 /-- The `[7, 4, 3]` binary Hamming code has `16` words, minimum distance `3`, and is perfect: every
 word of length `7` is within distance `1` of a codeword. -/
@@ -446,6 +502,22 @@ example :
     by rw [(bchSyndromePrefix_eq_zero_iff hn hi hc (w := loc) (by simp)).mpr rfl]
        simp [bchSyndromePrefix]⟩
 
+section BinaryRoots
+
+open Cslib Cslib.BitString Cslib.Code.BinaryCyclic
+
+-- One root and its square cover both required exponents of the length-seven code.
+example (m : BitVec 4) (hm : m ≠ 0#4) :
+    3 ≤ weight (equivBitVec.symm (encode (by decide : 11 ≠ 0) m)) :=
+  bch_bound_of_coset_cover (k := 4) (q := 11) (factors := [7]) (by decide : 11 ≠ 0)
+    1 1 3 (by decide) (by decide +kernel) (by decide) (by decide +kernel)
+    [1] 2 (by decide +kernel) (by decide +kernel) hm
+
+-- A single representative without its square misses the second exponent.
+example : ¬ (∀ i : Fin 2, ∃ j : Fin 1, 1 + i.val ≡ 2 ^ j.val [MOD 7]) := by decide
+
+end BinaryRoots
+
 /-! ### A ternary BCH code -/
 
 /-- The word (1, 2) attains distance two from zero when the first root is 1.
@@ -604,6 +676,34 @@ run_cmd do
   unless p.decodeVectorAt x {0, 1, 2} ![1, 2, 3] = none do
     throwError "three erasures exceed the budget even on a correct word"
 
+-- The first unanimous block is wrong. At threshold two the outer decoder
+-- can correct it. Four of nine symbols differ from the transmitted word.
+private def repeatThree (a : ZMod 7) : Fin 3 → ZMod 7 := fun _ => a
+
+private def majority (w : Fin 3 → ZMod 7) : ZMod 7 :=
+  if w 1 = w 2 then w 1 else w 0
+
+private def blocks (ij : Fin 3 × Fin 3) : ZMod 7 :=
+  ![![0, 0, 0], ![2, 2, 0], ![3, 3, 3]] ij.1 ij.2
+
+run_cmd do
+  unless p.decodeConcatVectorAt x repeatThree majority 3 blocks = some ![1] do
+    throwError "the last threshold should recover the message"
+  unless p.decodeConcatVectorAt x repeatThree majority 3 (fun ij => ij.2.val) = none do
+    throwError "three distinct symbols in each block exceed the product radius"
+
+-- The locators need not be roots of unity of order dividing the full length.
+-- With one inner symbol per block, the product bound corrects one unknown error.
+run_cmd do
+  let q : ReedSolomonLayout 3 1 3 := ⟨2, by decide, by decide, by decide⟩
+  let loc : Fin 3 → ZMod 7 := ![1, 2, 3]
+  let inner := fun a : ZMod 7 => fun _ : Fin 1 => a
+  let dec := fun z : Fin 1 → ZMod 7 => z 0
+  unless loc 2 ^ 3 ≠ 1 ∧ q.encodeVectorAt loc ![1] = #v[1, 6, 5] do
+    throwError "expected consecutive checks beyond the cube roots of unity"
+  unless q.decodeConcatVectorAt loc inner dec 1 (concat inner ![0, 6, 5]) = some ![1] do
+    throwError "expected correction of the first block"
+
 end ShortenedLayout
 
 /-! ### Berlekamp–Welch decoding over `ZMod 7` -/
@@ -649,5 +749,57 @@ example :
   have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
     (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
   simp [hC, Finset.sum_range_succ] at h
+
+section BinaryPolynomial
+
+open Cslib.Code.BinaryCyclic Cslib.BitString
+
+-- Generator X² + X + 1 repeats a single bit three times. One error is correctable.
+example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 7) (by decide) 1) :=
+  isPerfectCode_of_weight _ (by decide +kernel) (by decide +kernel)
+
+-- With only two repetitions, the word 01 is one flip from both encodings.
+example : ∀ m : BitVec 1, weight (equivBitVec.symm
+    (1#(1 + Nat.log2 3) ^^^ encode (by decide : 3 ≠ 0) m)) = 1 := by decide +kernel
+
+end BinaryPolynomial
+
+namespace Viterbi
+
+open Cslib.Code.Trellis
+
+-- Following the cheapest first edge would cost nine. The optimum depends on the endpoint.
+private def fork : List (Layer ℕ ℕ ℤ) :=
+  [[⟨0, 0, 10, 0⟩, ⟨0, 1, 11, 2⟩],
+   [⟨0, 0, 20, 9⟩, ⟨1, 0, 21, 1⟩, ⟨1, 1, 22, -4⟩]]
+
+example : IsOptimal (· == 0) 0 fork ⟨[⟨0, 1, 11, 2⟩, ⟨1, 0, 21, 1⟩], 3⟩ :=
+  viterbi_optimal (by decide +kernel)
+
+example : (viterbi (fun _ => true) fork 0).map Path.cost = some (-2) := by decide +kernel
+
+example : ¬ ∃ es, Valid (· == 2) 0 fork es :=
+  viterbi_eq_none_iff.mp (by decide +kernel)
+
+-- Skip an unreachable endpoint and choose the first of two tied parallel transitions.
+example : (viterbi (· == 1) ([[⟨0, 2, 0, 0⟩, ⟨0, 1, 7, 1⟩, ⟨0, 1, 4, 1⟩]] :
+    List (Layer ℕ ℕ ℕ)) 0).map Path.labels = some [7] := by decide +kernel
+
+-- A unit delay emits the previous tag. Requiring a final false tag breaks the last tie.
+private def delay : Encoder Bool Bool Bool where
+  tr _ a := a
+  label s _ := s
+
+private def observe := encoderLayer [false, true] [true, false] delay
+  (fun x y => if x = y then (0 : ℕ) else 1)
+
+example : (viterbi (!·) ([true, true].map observe) false).map (fun p => (p.labels, p.cost)) =
+    some ([true, false], 1) := by decide +kernel
+
+-- Omitting the only allowed terminal tag leaves no path.
+example : viterbi (!·) [encoderLayer [false, true] [true] delay (fun _ _ => (0 : ℕ)) false]
+    false = none := by decide +kernel
+
+end Viterbi
 
 end CslibFrontierTests.Code

@@ -115,6 +115,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_update_X_one linearIndependent_of_initial_monomial
+  two_pow_card_le_card_support)
 
 open scoped Polynomial
 
@@ -287,6 +289,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_prod_X_add_C_pow)
 
 variable {σ F R : Type*} [Field F] [CommRing R] [IsDomain R] [Algebra F R]
 
@@ -397,6 +400,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.Nat (eq_of_sum_mul_pow_eq)
 open scoped Polynomial
 
 
@@ -526,7 +530,7 @@ theorem isConcentrating_seedPoint {P : Finset (Fin n → Fin k)} (hP : IsPerfect
   · -- the weights separate the monomials in `Y` of individual degree at most `δ`
     rintro b ⟨hbY, hbδ⟩ b' ⟨hbY', hbδ'⟩ hbb'
     refine Finsupp.ext fun j => if hj : j ∈ Y then
-      Nat.eq_of_sum_mul_pow_eq (fun a ha a' ha' h => hinj ha ha' (Fin.val_injective h))
+      eq_of_sum_mul_pow_eq (fun a ha a' ha' h => hinj ha ha' (Fin.val_injective h))
         (fun _ _ => Nat.lt_succ_of_le (hbδ _)) (fun _ _ => Nat.lt_succ_of_le (hbδ' _)) hbb' j hj
       else (Finsupp.notMem_support_iff.1 fun h => hj (hbY h)).trans
         (Finsupp.notMem_support_iff.1 fun h => hj (hbY' h)).symm
