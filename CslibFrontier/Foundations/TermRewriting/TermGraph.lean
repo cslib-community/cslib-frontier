@@ -48,6 +48,8 @@ these terms to an explicitly encoded language requires a translation of symbols.
 public section
 
 open FirstOrder
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 namespace Cslib.TermRewriting
 
@@ -117,10 +119,18 @@ structure Valid : Prop extends G.WellFormed where
 
 variable {G}
 
+/-- A row with an argument slot must be a function application. -/
+theorem WellFormed.func_of_slot (h : G.WellFormed) {x i : ℕ} (hx : x < G.rows.length)
+    (hi : i < G.arity x) : (G.row x).isVar = false := by
+  apply Bool.eq_false_iff.mpr
+  intro hv
+  rw [h.leaf x hx hv] at hi
+  exact Nat.not_lt_zero _ hi
+
 /-- A well-formed table is acyclic if every argument points to a later row. -/
 theorem WellFormed.valid_of_lt_child (h : G.WellFormed)
     (forward : ∀ x < G.rows.length, ∀ i < G.arity x, x < G.child x i) : G.Valid := by
-  refine ⟨h, Relation.acyclic_of_rank (f := id) ?_⟩
+  refine ⟨h, acyclic_of_rank (f := id) ?_⟩
   rintro x _ ⟨hx, i, hi, rfl⟩
   exact forward x hx i hi
 
@@ -138,7 +148,7 @@ private theorem heights (h : G.Valid) :
     ∃ f : ℕ → ℕ, ∀ x y, G.Edge x y → f y < f x := by
   have rev : Relation.Acyclic (flip G.Edge) :=
     ⟨fun a p => h.acyclic.irrefl a (Relation.transGen_swap.mp p)⟩
-  obtain ⟨r, _, lt⟩ := rev.exists_rank (Finset.range G.rows.length)
+  obtain ⟨r, _, lt⟩ := exists_rank rev (Finset.range G.rows.length)
     fun _ _ e => ⟨Finset.mem_range.mpr (h.target e), Finset.mem_range.mpr e.1⟩
   exact ⟨r, fun x y => lt y x⟩
 

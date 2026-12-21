@@ -94,6 +94,7 @@ public section
 
 open scoped ENNReal NNReal Cslib.Probability.PMF
 open Filter Topology
+open Cslib.ForMathlib.ENNReal (one_sub_mul_geom_sum)
 
 namespace Cslib.Probability
 
@@ -269,7 +270,7 @@ theorem runTrials_some_of_singleLaw {spec : BlockRejectionSpec α} {target : PMF
     (h : ∀ a, spec.singleLaw (some a) = spec.acceptProb * target a) (t : ℕ) (a : α) :
     spec.runTrials t (some a) = (1 - spec.rejectProb ^ t) * target a := by
   rw [runTrials_some, h a, mul_right_comm, acceptProb,
-    ENNReal.one_sub_mul_geom_sum spec.rejectProb_le_one t]
+    one_sub_mul_geom_sum spec.rejectProb_le_one t]
 
 /-- Capped `t`-trial sampler substituting `fallback` if all `t` blocks reject. -/
 @[expose] noncomputable def runCapped (spec : BlockRejectionSpec α) (fallback : α) (t : ℕ) :
@@ -406,7 +407,7 @@ private theorem runTrials_none_le_of_one_half_le {spec : BlockRejectionSpec α}
     (hacc : (1 / 2 : ℝ≥0∞) ≤ spec.acceptProb) (t : ℕ) :
     spec.runTrials t none ≤ (1 / 2 : ℝ≥0∞) ^ t := by
   rw [spec.runTrials_none]
-  refine pow_le_pow_left' ?_ t
+  refine pow_le_pow_left ?_ t
   calc
     spec.rejectProb = 1 - spec.acceptProb :=
       (ENNReal.sub_sub_cancel ENNReal.one_ne_top spec.rejectProb_le_one).symm

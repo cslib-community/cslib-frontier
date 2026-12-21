@@ -71,6 +71,7 @@ public section
 
 open MeasureTheory ProbabilityTheory Real Set Filter Asymptotics
 open scoped RealInnerProductSpace Interval
+open Cslib.ForMathlib.InnerProductGeometry (two_mul_sq_sub_one_le_inner)
 
 namespace Cslib.Circuits.Frontier.Gaussian
 
@@ -258,7 +259,7 @@ private theorem two_cap_angle_bound {F : Type*} [NormedAddCommGroup F] [InnerPro
       InnerProductGeometry.angle z₁ z₂ ≤ p' - a' * ⟪z₁, z₂⟫ := by
     rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
     refine hmaj _ ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
-    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner hz hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
+    have h := two_mul_sq_sub_one_le_inner hz hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
     rw [sq_sqrt (by linarith)] at h
     linarith
   have hang_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
@@ -826,6 +827,7 @@ theorem u2CubicPairBound_gaussian :
           (h - 2 * (M_clean.ncard : ℝ)) * straddleBound ρ₀ := by rw [← add_mul, hcount_id]
       linarith only [hmean_unm, hmean_edges, hcomb, h1, h2]
     unfold Multigraph.weightedMatchingCost
+    rw [Set.inter_eq_left.mpr hclean]
     have hlam_bc : lam * ({e | e ∈ M_clean ∧
         G.PairStraddlesBoth (edgeScore G q R ω) (grid i) e}.ncard : ℝ) ≤
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) + c := by

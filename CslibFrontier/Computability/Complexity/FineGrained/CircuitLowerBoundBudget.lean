@@ -25,7 +25,8 @@ Here `n` is the input length of a prospective reduction, not the number of input
 checker circuit. All divisions in the theorem are natural-number divisions. The existing
 shifted-scale comparison permits a checker smaller than `n`: we take `A = 22 * A₀`, with
 `A₀` from `exists_circuitSatCounter`. This fixed loss is independent of `D`; it avoids needing
-to construct a padded circuit merely to apply a numerical inequality. `ComputableInO` retains
+to construct a padded circuit merely to apply a numerical inequality. `ComputableInOWithOutput`
+retains
 its fixed multiplicative machine constant, so `T` below is a certified asymptotic time bound,
 not an exact number of transitions.
 
@@ -79,7 +80,8 @@ the chosen hierarchy gap. If translating between machine conventions costs a fix
 choose the hierarchy gap before this argument to absorb that power.
 
 Consequently the witness circuit complexity exceeds `s(n)` for infinitely many `n`.
-`Nat.frequently_mul_sqrt_logb_div_lt`, in `Foundations.Data.Nat.SqrtLog.LowerBound`, converts
+`Cslib.ForMathlib.Nat.frequently_mul_sqrt_logb_div_lt`, in
+`Foundations.Data.Nat.SqrtLog.LowerBound`, converts
 this integer lower bound at lengths `d * n` into the conventional real-valued bound with
 the explicit coefficient `ε = 1 / (24 * (A + 1) * d)` for `log₂`. The overhead `D` affects
 only the starting length: `n + 2 ≥ 2 ^ ((8 * A * (D + 1)) ^ 2)` suffices for the counting
@@ -90,7 +92,7 @@ an almost-everywhere lower bound.
 
 This file proves the counter application and uses checked integer arithmetic. The rescaling
 inequality and polynomial-time computation of `s(n)` are proved in their respective
-`SqrtLog.LowerBound` and `PolyTime.Nat.SqrtLog.Budget` modules. The full separation is proved by
+`SqrtLog.LowerBound` and `PolyTime.Nat.SqrtLog` modules. The full separation is proved by
 `Cslib.Complexity.exists_mem_ENP_frequently_lt_circuitComplexity` in
 `AlgorithmsToLowerBounds.Quantitative`. Its canonical SAT witness uses a variable framed length
 between `n` and `d * n` at positive sizes. The proof compares that length to `d * n` and then
@@ -113,6 +115,7 @@ public section
 namespace Cslib.Complexity.ContractionCounting
 
 open Cslib.Circuits Cslib.Circuits.Frontier Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (two_mul_mul_succ_div_sqrt_log_two_le)
 
 /-- **A superlinear circuit-size budget for one fixed counter.** The counter and its constants
 are chosen before the decoder overhead `D`. The reduction length `n` is independent of the
@@ -122,7 +125,7 @@ theorem exists_circuitSatCounter_sizeBudget {σ : Signature} [Finite σ.Op]
     (encOp : σ.Op ↪ List Bool) (I : Interpretation σ Bool) :
     ∃ (count T S : (Σ k, Circuit σ k 1) → ℕ) (A e b : ℕ),
       (∀ c, count c = c.2.satCount I) ∧
-      ComputableInO count (Circuit.encCircuit encOp 1) encNat T S ∧
+      ComputableInOWithOutput count (Circuit.encCircuit encOp 1) encNat T S ∧
       (∀ c, S c = ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) ∧
       ∀ D n : ℕ, 1 ≤ n → 8 * A * (D + 1) ≤ Nat.sqrt (Nat.log 2 (n + 2)) →
         ∀ c : Σ k, Circuit σ k 1,
@@ -140,7 +143,7 @@ theorem exists_circuitSatCounter_sizeBudget {σ : Signature} [Finite σ.Op]
       A * (M + 1) / Nat.sqrt (Nat.log 2 (M + 2)) :=
     Nat.mul_succ_div_sqrt_log_two_le (A := A₀) (C := 1) (x := M) hcM
   have hbudget : 2 * (A * (M + 1) / Nat.sqrt (Nat.log 2 (M + 2))) ≤ n :=
-    Nat.two_mul_mul_succ_div_sqrt_log_two_le (A := A) (D := D) (n := n) (M := M)
+    two_mul_mul_succ_div_sqrt_log_two_le (A := A) (D := D) (n := n) (M := M)
       hn hnM (le_refl M) hq
   have hexponent : A₀ * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2)) ≤ n / 2 := by
     exact hscale.trans ((Nat.le_div_iff_mul_le (by decide)).2 (by

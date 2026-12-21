@@ -31,7 +31,7 @@ set_option linter.privateModule false
 /-! ## Tests for `CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuitsAndTrinomials` -/
 namespace CslibFrontierTests.Foundations.Algebra.MvPolynomial.FewnomialCircuitsAndTrinomials
 
-open _root_.MvPolynomial Finset
+open _root_.MvPolynomial Cslib.ForMathlib.MvPolynomial Finset
 open scoped BigOperators
 
 /-- Concrete non-vacuous `n = 1` Gale logarithmic master-function witness
@@ -118,21 +118,9 @@ example :
     intro i m hm
     fin_cases i
     simp only [P, Matrix.cons_val_fin_one, mem_support_iff] at hm
-    have hm_eq : m = Finsupp.single 0 (m 0) := by
-      refine Finsupp.ext fun r => ?_
-      fin_cases r
-      simp
-    rcases (show m 0 = 0 ∨ m 0 = 1 ∨ m 0 = 2 ∨ (m 0 ≠ 0 ∧ m 0 ≠ 1 ∧ m 0 ≠ 2) by omega) with
-      h0 | h1 | h2 | ⟨h0, h1, h2⟩
-    · rw [hm_eq, h0]; simp [S]
-    · rw [hm_eq, h1]; simp [S]
-    · rw [hm_eq, h2]; simp [S]
-    · exfalso
-      apply hm
-      have ne0 : m ≠ 0 := fun h => h0 (by simp [h])
-      have ne1 : m ≠ Finsupp.single 0 1 := fun h => h1 (by simp [h])
-      have ne2 : m ≠ Finsupp.single 0 2 := fun h => h2 (by simp [h])
-      simp [coeff_X_pow, coeff_C_mul, coeff_X, coeff_C, ne0.symm, ne1.symm, ne2.symm]
+    by_contra h
+    simp only [S, mem_insert, mem_singleton, not_or] at h
+    exact hm (by simp [coeff_X_pow, coeff_C_mul, coeff_X, coeff_C, h.1, h.2.1, h.2.2])
   have hScard : S.card ≤ 3 :=
     (card_insert_le _ _).trans (Nat.succ_le_succ ((card_insert_le _ _).trans (by simp)))
   rcases ncard_nondegPosZeros_mvPolyCircuit_le le_rfl P S hsupp hScard with ⟨hZp_fin, hZp_le⟩
@@ -260,78 +248,78 @@ example :
     ⟨P₄, hP₄s, by simpa using hP₄c⟩, ⟨P₅, hP₅s, by simpa using hP₅c⟩⟩
 
 /--
-info: 'MvPolynomial.ncard_zeros_galeLogMaster_le' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.ncard_zeros_galeLogMaster_le' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.ncard_zeros_galeLogMaster_le
+#print axioms Cslib.ForMathlib.MvPolynomial.ncard_zeros_galeLogMaster_le
 
 /--
-info: 'MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le
+#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le
 
 /--
-info: 'MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le
+#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le
 
 /--
-info: 'MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le
+#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le
 
 /--
-info: 'MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq
+#print axioms Cslib.ForMathlib.MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq
 
 /--
-info: 'MvPolynomial.ncard_zeros_betaTrinomial_le' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.ncard_zeros_betaTrinomial_le' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.ncard_zeros_betaTrinomial_le
+#print axioms Cslib.ForMathlib.MvPolynomial.ncard_zeros_betaTrinomial_le
 
 /--
-info: 'MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le
+#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le
 
 /--
-info: 'MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five
+#print axioms Cslib.ForMathlib.MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five
 
 /--
-info: 'MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq' depends on axioms:
+info: 'Cslib.ForMathlib.MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq
+#print axioms Cslib.ForMathlib.MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq
 
 end CslibFrontierTests.Foundations.Algebra.MvPolynomial.FewnomialCircuitsAndTrinomials
 
 /-! ## Tests for `CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenAndZeroPatterns` -/
 namespace CslibFrontierTests.Foundations.Algebra.MvPolynomial.WarrenAndZeroPatterns
 
-open Finset _root_.MvPolynomial
+open Finset _root_.MvPolynomial Cslib.ForMathlib.MvPolynomial
 open scoped BigOperators
 
-/-- Tight instantiation of `MvPolynomial.card_commonZeros_diagMonic_le` over `ℚ` at `n = 1, D = 2`
-for `X 0 ^ 2 - 1` with the two roots `±1`. -/
+/-- Tight instantiation of `Cslib.ForMathlib.MvPolynomial.card_commonZeros_diagMonic_le` over `ℚ`
+at `n = 1, D = 2` for `X 0 ^ 2 - 1` with the two roots `±1`. -/
 example :
     #({(fun _ : Fin 1 => (1 : ℚ)), (fun _ : Fin 1 => (-1 : ℚ))} : Finset (Fin 1 → ℚ)) ≤ 2 ^ 1 := by
   refine card_commonZeros_diagMonic_le (K := ℚ) (n := 1) (D := 2) (by decide)
@@ -343,9 +331,9 @@ example :
   · rcases Finset.mem_singleton.mp hz' with rfl
     simp
 
-/-- Tight instantiation of `MvPolynomial.card_zeroPatterns_mvPoly_le` over the integral domain `ℤ`
-at `n = 1, m = 2, d = 1` for `P = ![X 0, X 0 - 1]` with the three realized zero-patterns
-`∅`, `{0}`, and `{1}`. -/
+/-- Tight instantiation of `Cslib.ForMathlib.MvPolynomial.card_zeroPatterns_mvPoly_le` over the
+integral domain `ℤ` at `n = 1, m = 2, d = 1` for `P = ![X 0, X 0 - 1]` with the three realized
+zero-patterns `∅`, `{0}`, and `{1}`. -/
 example :
     #({(∅ : Finset (Fin 2)), ({0} : Finset (Fin 2)), ({1} : Finset (Fin 2))} :
         Finset (Finset (Fin 2))) ≤ (1 + 2 * 1).choose 1 := by
@@ -368,8 +356,8 @@ example :
       refine ⟨fun _ => 1, fun i => ?_⟩
       fin_cases i <;> simp [P]
 
-/-- Concrete instantiation of `MvPolynomial.card_components_mvPolyZero_le` on the two-point real
-variety `V(X 0 ^ 2 - 1) ⊆ ℝ¹` (`n = 1, d = 2, k = 1`). -/
+/-- Concrete instantiation of `Cslib.ForMathlib.MvPolynomial.card_components_mvPolyZero_le` on
+the two-point real variety `V(X 0 ^ 2 - 1) ⊆ ℝ¹` (`n = 1, d = 2, k = 1`). -/
 example :
     #({(fun _ : Fin 1 => (-1 : ℝ)), (fun _ : Fin 1 => (1 : ℝ))} : Finset (Fin 1 → ℝ)) ≤
       (2 * 2 + 1) ^ 1 := by
@@ -426,10 +414,10 @@ example :
       · rcases Finset.mem_singleton.mp hb' with rfl
         exact hab rfl
 
-/-- Concrete instantiations of `MvPolynomial.card_strictSignPatterns_mvPoly_le` (`d = 1`) and
-`MvPolynomial.card_strictSignPatterns_mvPoly_closed_le` (`d = 2`) for `P = ![X 0, X 0 - 1]`
-over `ℝ` at `n = 1, m = 2` with the three strict sign patterns `![false, false]`,
-`![true, false]`, and `![true, true]`. -/
+/-- Concrete instantiations of `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_le`
+(`d = 1`) and `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_closed_le` (`d = 2`)
+for `P = ![X 0, X 0 - 1]` over `ℝ` at `n = 1, m = 2` with the three strict sign patterns
+`![false, false]`, `![true, false]`, and `![true, true]`. -/
 example :
     let 𝒮 : Finset (Fin 2 → Bool) := {![false, false], ![true, false], ![true, true]}
     #𝒮 ≤ 1 + 2 * (2 * max 1 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 2), 2 ^ k * Nat.choose 2 k ∧
@@ -466,10 +454,10 @@ example :
     P (fun i => (hd1 i).trans (by decide)) _ hrealized
 
 /-- Non-triviality instantiations strictly beating the trivial `2 ^ m` Bool-assignment bound:
-at `n = 1, m = 8, d = 1`, `MvPolynomial.card_strictSignPatterns_mvPoly_le` bounds `#(𝒮 8) = 9`
-realized strict sign patterns by `161 < 2 ^ 8`; at `n = 1, m = 9, d = 2`,
-`MvPolynomial.card_strictSignPatterns_mvPoly_closed_le` bounds `#(𝒮 9) = 10` realized strict sign
-patterns by `180 * exp 1 < 2 ^ 9`. -/
+at `n = 1, m = 8, d = 1`, `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_le` bounds
+`#(𝒮 8) = 9` realized strict sign patterns by `161 < 2 ^ 8`; at `n = 1, m = 9, d = 2`,
+`Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_closed_le` bounds `#(𝒮 9) = 10`
+realized strict sign patterns by `180 * exp 1 < 2 ^ 9`. -/
 example :
     let pat (m : ℕ) (t : Fin (m + 1)) (i : Fin m) : Bool := decide (i.val < t.val)
     let 𝒮 (m : ℕ) : Finset (Fin m → Bool) := Finset.univ.image (pat m)
@@ -530,8 +518,8 @@ example :
     push_cast
     linarith [Real.exp_one_lt_d9]
 
-/-- Boundary instantiations of `MvPolynomial.card_strictSignPatterns_mvPoly_le` at `n = 0`,
-`m = 0`, and `d = 0`, checking the sharp `= 1` upper bound at `n = 0` and `m = 0`. -/
+/-- Boundary instantiations of `Cslib.ForMathlib.MvPolynomial.card_strictSignPatterns_mvPoly_le`
+at `n = 0`, `m = 0`, and `d = 0`, checking the sharp `= 1` upper bound at `n = 0` and `m = 0`. -/
 example :
     let B₀ : ℕ := 1 + 2 * (2 * max 0 2 + 1) ^ 0 * ∑ k ∈ Icc 1 (min 0 2), 2 ^ k * Nat.choose 2 k
     let Bₘ : ℕ := 1 + 2 * (2 * max 0 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 0), 2 ^ k * Nat.choose 0 k

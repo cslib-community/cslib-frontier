@@ -7,8 +7,8 @@ Authors: Jonathan Katz
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Tactic.Space
 
@@ -29,11 +29,11 @@ incoming predecessors and makes outgoing and incoming port lookups exact mutual 
 
 Lifting along `a ↦ (a / N, a % N)` yields explicit natural-number port and count functions
 `clockedOutPort`, `clockedInPort`, and `clockedOutCount` on clocked configuration IDs, together
-with native linear-workspace `ComputableInSpace` certificates on pre-queried input symbols. The
-raw and pre-queried variants supply their source lists to `clockedOutPortWithSources` and
-`clockedInPortWithSources`, which select the endpoint and its reverse rank. The standalone
+with native linear-workspace `ComputableInSpaceWithOutput` certificates on pre-queried input
+symbols. The raw and pre-queried variants supply their source lists to `clockedOutPortWithSources`
+and `clockedInPortWithSources`, which select the endpoint and its reverse rank. The standalone
 `QueryMachine` logspace certificates on `(w, a, p)` are proved in the companion module
-`FairCoin.PairedPorts.LogSpace`.
+`FairCoin.PairedPortsLogSpace`.
 
 ## Main definitions
 
@@ -75,7 +75,7 @@ public section
 
 namespace Turing.MultiTapeNTM.ConfigurationGraph
 
-open Cslib.Turing MultiTapeTM ComputableInSpace
+open Cslib.Turing MultiTapeTM ComputableInSpaceWithOutput
 
 section RadixAndListHelpers
 
@@ -94,24 +94,19 @@ private def pairSortedTargets : Option ℕ → Option ℕ → List ℕ
 
 private theorem mem_pairSortedTargets (a b : Option ℕ) (v : ℕ) :
     v ∈ pairSortedTargets a b ↔ a = some v ∨ b = some v := by
-  rcases a with _ | v₀ <;> rcases b with _ | v₁
-  · simp [pairSortedTargets]
-  · simp [pairSortedTargets, eq_comm]
-  · simp [pairSortedTargets, eq_comm]
-  · dsimp only [pairSortedTargets]
-    split_ifs with h₁ h₂
+  rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets]
+  · simp
+  · simp [eq_comm]
+  · simp [eq_comm]
+  · split_ifs with h₁ h₂
     · simp [eq_comm]
     · simp [eq_comm, or_comm]
-    · have heq : v₀ = v₁ := by omega
-      subst heq
+    · obtain rfl : v₀ = v₁ := by omega
       simp [eq_comm]
 
 private theorem nodup_pairSortedTargets (a b : Option ℕ) : (pairSortedTargets a b).Nodup := by
-  rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets]
-  · simp
-  · simp
-  · simp
-  · split_ifs with h₁ h₂ <;> simp [Nat.ne_of_lt, *]
+  rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets] <;>
+    (try split_ifs) <;> simp [Nat.ne_of_lt, *]
 
 private theorem length_pairSortedTargets_le (a b : Option ℕ) :
     (pairSortedTargets a b).length ≤ 2 := by
@@ -144,7 +139,8 @@ private theorem insertSortedFuel_eq :
     simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
       List.headD_cons, List.tail_cons, insertSortedFuel_eq fuel x ys hys]
 
-/-- Fuel-unrolled optional indexing `l[q]?` for fixed-length lists in `ComputableInSpace`. -/
+/-- Fuel-unrolled optional indexing `l[q]?` for fixed-length lists in `ComputableInSpaceWithOutput`.
+-/
 private def getElemOptFuel : ℕ → List ℕ → ℕ → Option ℕ
   | 0, _, _ => none
   | fuel + 1, l, q =>
@@ -163,7 +159,7 @@ private theorem getElemOptFuel_eq :
       Nat.add_one_ne_zero, List.tail_cons, Nat.add_sub_cancel, List.getElem?_cons_succ]
     exact getElemOptFuel_eq fuel ys q (by simpa using hl)
 
-/-- Fuel-unrolled `l.idxOf u` for fixed-length lists in `ComputableInSpace`. -/
+/-- Fuel-unrolled `l.idxOf u` for fixed-length lists in `ComputableInSpaceWithOutput`. -/
 private def idxOfFuel : ℕ → List ℕ → ℕ → ℕ
   | 0, _, _ => 0
   | fuel + 1, l, u =>
@@ -188,9 +184,10 @@ section FuelBudgets
 variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
 private theorem insertSortedFuel_budget (fuel : ℕ) {x : α → ℕ} {l : α → List ℕ}
-    (hx : ComputableInSpace x enc encNat S)
-    (hl : ComputableInSpace l enc (encList encNat) S) :
-    ComputableInSpace (fun a => insertSortedFuel fuel (x a) (l a)) enc (encList encNat) S := by
+    (hx : ComputableInSpaceWithOutput x enc encNat S)
+    (hl : ComputableInSpaceWithOutput l enc (encList encNat) S) :
+    ComputableInSpaceWithOutput (fun a => insertSortedFuel fuel (x a) (l a)) enc
+      (encList encNat) S := by
   induction fuel generalizing l with
   | zero => space [insertSortedFuel]
   | succ fuel ih =>
@@ -198,9 +195,10 @@ private theorem insertSortedFuel_budget (fuel : ℕ) {x : α → ℕ} {l : α �
     space [insertSortedFuel]
 
 private theorem getElemOptFuel_budget (fuel : ℕ) {l : α → List ℕ} {q : α → ℕ}
-    (hl : ComputableInSpace l enc (encList encNat) S)
-    (hq : ComputableInSpace q enc encNat S) :
-    ComputableInSpace (fun a => getElemOptFuel fuel (l a) (q a)) enc (encSilentOption encNat)
+    (hl : ComputableInSpaceWithOutput l enc (encList encNat) S)
+    (hq : ComputableInSpaceWithOutput q enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => getElemOptFuel fuel (l a) (q a)) enc
+      (encSilentOption encNat)
       S := by
   induction fuel generalizing l q with
   | zero => exact budget_const none
@@ -212,9 +210,9 @@ private theorem getElemOptFuel_budget (fuel : ℕ) {l : α → List ℕ} {q : α
 budget. -/
 private theorem getElem?_budget (fuel : ℕ) {l : α → List ℕ} {q : α → ℕ}
     (hlen : ∀ a, (l a).length ≤ fuel)
-    (hl : ComputableInSpace l enc (encList encNat) S)
-    (hq : ComputableInSpace q enc encNat S) :
-    ComputableInSpace (fun a => (l a)[q a]?) enc (encSilentOption encNat) S :=
+    (hl : ComputableInSpaceWithOutput l enc (encList encNat) S)
+    (hq : ComputableInSpaceWithOutput q enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => (l a)[q a]?) enc (encSilentOption encNat) S :=
   (getElemOptFuel_budget fuel hl hq).of_enc_eq fun a => by
     rw [getElemOptFuel_eq fuel (l a) (q a) (hlen a)]
 
@@ -222,15 +220,15 @@ private theorem getElem?_budget (fuel : ℕ) {l : α → List ℕ} {q : α → �
 preserves a common space budget. -/
 theorem getElem?_getD_zero_budget (fuel : ℕ) {l : α → List ℕ} {q : α → ℕ}
     (hlen : ∀ a, (l a).length ≤ fuel)
-    (hl : ComputableInSpace l enc (encList encNat) S)
-    (hq : ComputableInSpace q enc encNat S) :
-    ComputableInSpace (fun a => ((l a)[q a]?).getD 0) enc encNat S :=
+    (hl : ComputableInSpaceWithOutput l enc (encList encNat) S)
+    (hq : ComputableInSpaceWithOutput q enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => ((l a)[q a]?).getD 0) enc encNat S :=
   budget_optionGetD 0 (getElem?_budget fuel hlen hl hq)
 
 private theorem idxOfFuel_budget (fuel : ℕ) {l : α → List ℕ} {u : α → ℕ}
-    (hl : ComputableInSpace l enc (encList encNat) S)
-    (hu : ComputableInSpace u enc encNat S) :
-    ComputableInSpace (fun a => idxOfFuel fuel (l a) (u a)) enc encNat S := by
+    (hl : ComputableInSpaceWithOutput l enc (encList encNat) S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => idxOfFuel fuel (l a) (u a)) enc encNat S := by
   induction fuel generalizing l with
   | zero => exact budget_const 0
   | succ fuel ih =>
@@ -240,17 +238,18 @@ private theorem idxOfFuel_budget (fuel : ℕ) {l : α → List ℕ} {u : α → 
 /-- The index of a natural number in a bounded-length list preserves a common space budget. -/
 private theorem idxOf_budget (fuel : ℕ) {l : α → List ℕ} {u : α → ℕ}
     (hlen : ∀ a, (l a).length ≤ fuel)
-    (hl : ComputableInSpace l enc (encList encNat) S)
-    (hu : ComputableInSpace u enc encNat S) :
-    ComputableInSpace (fun a => (l a).idxOf (u a)) enc encNat S :=
+    (hl : ComputableInSpaceWithOutput l enc (encList encNat) S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => (l a).idxOf (u a)) enc encNat S :=
   (idxOfFuel_budget fuel hl hu).of_enc_eq fun a => by
     rw [idxOfFuel_eq fuel (l a) (u a) (hlen a)]
 
 private theorem pairSortedTargets_budget {a b : α → Option ℕ}
-    (ha : ComputableInSpace a enc (encSilentOption encNat) S)
-    (hb : ComputableInSpace b enc (encSilentOption encNat) S) :
-    ComputableInSpace (fun x => pairSortedTargets (a x) (b x)) enc (encList encNat) S := by
-  refine (by space : ComputableInSpace (fun x =>
+    (ha : ComputableInSpaceWithOutput a enc (encSilentOption encNat) S)
+    (hb : ComputableInSpaceWithOutput b enc (encSilentOption encNat) S) :
+    ComputableInSpaceWithOutput (fun x => pairSortedTargets (a x) (b x)) enc (encList encNat) S :=
+      by
+  refine (by space : ComputableInSpaceWithOutput (fun x =>
       let va := (a x).getD 0
       let vb := (b x).getD 0
       if (a x).isSome then
@@ -296,8 +295,7 @@ private theorem findStepTarget_eq_some_imp {B n v : ℕ} {r : Register k → ℕ
   | t :: ts, h => by
     dsimp only [findStepTarget] at h
     split_ifs at h with hp
-    · rw [Option.some.injEq] at h
-      exact ⟨t, List.mem_cons_self, hp, h.symm⟩
+    · exact ⟨t, List.mem_cons_self, hp, (Option.some.inj h).symm⟩
     · obtain ⟨t', hmem, hp', hv⟩ := findStepTarget_eq_some_imp h
       exact ⟨t', List.mem_cons_of_mem t hmem, hp', hv⟩
 
@@ -311,9 +309,8 @@ private theorem findStepTarget_ne_none_of_mem {B n : ℕ} {r : Register k → �
     dsimp only [findStepTarget]
     split_ifs with hp₀
     · exact ⟨_, rfl⟩
-    · rcases List.mem_cons.mp hmem with rfl | hts
-      · exact absurd hp hp₀
-      · exact findStepTarget_ne_none_of_mem hts hp
+    · exact (List.mem_cons.mp hmem).elim (fun h => absurd (h ▸ hp) hp₀)
+        (fun hts => findStepTarget_ne_none_of_mem hts hp)
 
 /-- Compute the unique compact target ID (if any) of a deterministic machine step from `u` with
 supplied input symbol `symbol`. -/
@@ -381,15 +378,15 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
   {B n u : α → ℕ} {symbol : α → Option Bool}
 
 theorem stepTargetWithSymbol_budget (tm : MultiTapeTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => stepTargetWithSymbol tm (B a) (n a) (u a) (symbol a))
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput (fun a => stepTargetWithSymbol tm (B a) (n a) (u a) (symbol a))
       enc (encSilentOption encNat) S := by
   have hr := readRegisters_budget (k := k) hB hu
   have hfind : ∀ l : List (Instruction k State),
-      ComputableInSpace
+      ComputableInSpaceWithOutput
         (fun a => findStepTarget (State := State) (B a) (n a)
           (readRegisters (k := k) (B a) (u a)) (symbol a) l)
         enc (encSilentOption encNat) S := by
@@ -416,7 +413,7 @@ end Turing.MultiTapeNTM.ConfigurationGraph
 
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
-open MultiTapeNTM.ConfigurationGraph Cslib.Turing MultiTapeTM ComputableInSpace
+open MultiTapeNTM.ConfigurationGraph Cslib.Turing MultiTapeTM ComputableInSpaceWithOutput
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -464,8 +461,7 @@ theorem coinOutTargetsWithSymbol_eq_pair_of_gt (machine : MultiTapePTM k Bool St
     (ht : stepTargetWithSymbol (machine.withCoin true).toTM B n u symbol = some v₁)
     (hgt : v₁ < v₀) :
     coinOutTargetsWithSymbol machine B n u symbol = [v₁, v₀] := by
-  have hnot : ¬ v₀ < v₁ := Nat.not_lt.mpr (Nat.le_of_lt hgt)
-  simp [coinOutTargetsWithSymbol, pairSortedTargets, hf, ht, hnot, hgt]
+  simp [coinOutTargetsWithSymbol, pairSortedTargets, hf, ht, hgt, Nat.not_lt.mpr hgt.le]
 
 /-- A vertex `v` lies in `coinOutTargetsWithSymbol` iff its fair-coin edge multiplicity is positive.
 -/
@@ -491,11 +487,12 @@ theorem lt_vertexBound_of_mem_coinOutTargetsWithSymbol (machine : MultiTapePTM k
 
 theorem coinOutTargetsWithSymbol_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {B n u : α → ℕ} {symbol : α → Option Bool} (machine : MultiTapePTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => coinOutTargetsWithSymbol machine (B a) (n a) (u a) (symbol a))
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
+      (fun a => coinOutTargetsWithSymbol machine (B a) (n a) (u a) (symbol a))
       enc (encList encNat) S :=
   pairSortedTargets_budget
     (stepTargetWithSymbol_budget (machine.withCoin false).toTM hB hn hu hs)
@@ -615,14 +612,9 @@ private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {s
       · simp [hn1]
       · have hle : r .inputPos + 1 ≤ n + 1 := by omega
         simp [hn1, Nat.min_eq_left hle]
-  | control =>
-    dsimp only [predRegisters]
-    exact hctrl.symm
-  | output =>
-    rfl
-  | head i =>
-    dsimp only [predRegisters]
-    exact (of_decide_eq_true (hheads _ ⟨i, rfl⟩)).symm
+  | control => exact hctrl.symm
+  | output => rfl
+  | head i => exact (of_decide_eq_true (hheads _ ⟨i, rfl⟩)).symm
   | left i =>
     dsimp only [predRegisters]
     rw [hrv (.head i), hrv (.left i)]
@@ -989,10 +981,8 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
           (length_coinInSources_le machine B w v) hout
       have hb_lt : b < clockedVertexBound (k := k) D d n :=
         (Nat.div_lt_iff_lt_mul (y := T + 1) (Nat.zero_lt_of_lt hv_lt)).1 (by omega)
-      have hb_cond : b < clockedVertexBound (k := k) D d n ∧ q < inPortBound machine ∧
-          0 < b / N := ⟨hb_lt, hq_lt, by rw [hb_div]; exact Nat.succ_pos _⟩
       dsimp only [clockedInPort, clockedInPortWithSources]
-      rw [ite_eq_left hb_cond, hb_mod, hget_in]
+      rw [ite_eq_left ⟨hb_lt, hq_lt, by rw [hb_div]; exact Nat.succ_pos _⟩, hb_mod, hget_in]
       simp only [Option.some.injEq, Prod.mk.injEq]
       exact ⟨by rw [hb_div, Nat.add_sub_cancel, Nat.mul_comm]; exact Nat.div_add_mod a N, hidx_out⟩
   · intro hin
@@ -1017,10 +1007,8 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
       have ha_div_lt : a / N < T := by omega
       have ha_lt : a < clockedVertexBound (k := k) D d n :=
         (Nat.div_lt_iff_lt_mul (y := T + 1) hN_pos).1 (by omega)
-      have ha_cond : a < clockedVertexBound (k := k) D d n ∧ p < 2 ∧ a / N < T :=
-        ⟨ha_lt, hp_lt, ha_div_lt⟩
       dsimp only [clockedOutPort, clockedOutPortWithSources]
-      rw [ite_eq_left ha_cond, ha_mod, hget_out]
+      rw [ite_eq_left ⟨ha_lt, hp_lt, ha_div_lt⟩, ha_mod, hget_out]
       simp only [Option.some.injEq, Prod.mk.injEq]
       refine ⟨?_, hidx_in⟩
       rw [ha_div, show b / N - 1 + 1 = b / N by omega, Nat.mul_comm]
@@ -1034,9 +1022,9 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
 /-- Evaluate a fixed `PredRecipe` within any common space budget. -/
 theorem evalPredRecipe_budget (rec : PredRecipe k State) {B v : α → ℕ}
-    (hB : ComputableInSpace B enc encNat S)
-    (hv : ComputableInSpace v enc encNat S) :
-    ComputableInSpace (fun a => evalPredRecipe rec (B a) (v a)) enc encNat S := by
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hv : ComputableInSpaceWithOutput v enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => evalPredRecipe rec (B a) (v a)) enc encNat S := by
   cases rec with
   | self => exact hv
   | step t altInput prevOutput =>
@@ -1050,13 +1038,9 @@ theorem evalPredRecipe_budget (rec : PredRecipe k State) {B v : α → ℕ}
     | control => exact budget_const (stateCode (some t.state))
     | output => exact budget_const prevOutput.val
     | head i => exact budget_const (symbolCode (t.workTapes i))
-    | left i =>
+    | left i | right i =>
       have := hrv (.head i)
       have := hrv (.left i)
-      dsimp only [predRegisters]
-      cases (t.action.workTapes i).2 <;> space
-    | right i =>
-      have := hrv (.head i)
       have := hrv (.right i)
       dsimp only [predRegisters]
       cases (t.action.workTapes i).2 <;> space
@@ -1065,10 +1049,10 @@ theorem evalPredRecipe_budget (rec : PredRecipe k State) {B v : α → ℕ}
 linear space. -/
 theorem evalPredRecipe_getD_inSpace (machine : MultiTapePTM k Bool State)
     {B v idx : α → ℕ}
-    (hB : ComputableInSpace B enc encNat fun a => (enc a).length)
-    (hv : ComputableInSpace v enc encNat fun a => (enc a).length)
-    (hidx : ComputableInSpace idx enc encNat fun a => (enc a).length) :
-    ComputableInSpace
+    (hB : ComputableInSpaceWithOutput B enc encNat fun a => (enc a).length)
+    (hv : ComputableInSpaceWithOutput v enc encNat fun a => (enc a).length)
+    (hidx : ComputableInSpaceWithOutput idx enc encNat fun a => (enc a).length) :
+    ComputableInSpaceWithOutput
       (fun a => evalPredRecipe ((predRecipes machine).getD (idx a) .self) (B a) (v a))
       enc encNat fun a => (enc a).length :=
   dispatch (predRecipes machine) .self
@@ -1080,35 +1064,39 @@ queried input symbols are supplied by a family of functions `symAt i`. -/
 theorem coinInSourcesWithSymbols_ofFn_budget (machine : MultiTapePTM k Bool State)
     {B n v : α → ℕ}
     (symAt : Fin (inPortBound machine) → α → Option Bool)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hv : ComputableInSpace v enc encNat S)
-    (hsym : ∀ i, ComputableInSpace (symAt i) enc (encSilentOption encBool) S) :
-    ComputableInSpace
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hv : ComputableInSpaceWithOutput v enc encNat S)
+    (hsym : ∀ i, ComputableInSpaceWithOutput (symAt i) enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
       (fun a => coinInSourcesWithSymbols machine (B a) (n a) (v a)
         (List.ofFn fun i : Fin (inPortBound machine) => symAt i a))
       enc (encList encNat) S := by
   suffices hrec : ∀ (recs : List (PredRecipe k State))
       (f : Fin recs.length → α → Option Bool),
-      (∀ i, ComputableInSpace (f i) enc (encSilentOption encBool) S) →
-      ComputableInSpace
+      (∀ i, ComputableInSpaceWithOutput (f i) enc (encSilentOption encBool) S) →
+      ComputableInSpaceWithOutput
         (fun a => collectInSources machine (B a) (n a) (v a) recs (List.ofFn fun i => f i a))
         enc (encList encNat) S by
     exact hrec (predRecipes machine) symAt hsym
   intro recs
   induction recs with
-  | nil =>
-    intro _ _
-    exact budget_const []
+  | nil => exact fun _ _ => budget_const []
   | cons rec recs ih =>
     intro f hf
     have hu := evalPredRecipe_budget rec hB hv
     have hrest := ih (fun j => f j.succ) (fun j => hf j.succ)
-    have hpos := budget_natLt (budget_const 0)
-      (coinCountWithSymbol_budget machine hB hn hu hv (hf 0))
-    have hins := insertSortedFuel_budget recs.length hu hrest
-    refine (budget_ite hpos hins hrest).of_enc_eq fun a => ?_
-    simp only [List.ofFn_succ, collectInSources, decide_eq_true_eq]
+    have := coinCountWithSymbol_budget machine hB hn hu hv (hf 0)
+    have := insertSortedFuel_budget recs.length hu hrest
+    refine (by space : ComputableInSpaceWithOutput (fun a =>
+      if 0 < coinCountWithSymbol machine (B a) (n a) (evalPredRecipe rec (B a) (v a)) (v a)
+          (f 0 a) then
+        insertSortedFuel recs.length (evalPredRecipe rec (B a) (v a))
+          (collectInSources machine (B a) (n a) (v a) recs (List.ofFn fun j => f j.succ a))
+      else
+        collectInSources machine (B a) (n a) (v a) recs (List.ofFn fun j => f j.succ a))
+      enc (encList encNat) S).of_enc_eq fun a => ?_
+    simp only [List.ofFn_succ, collectInSources]
     congr 1
     split_ifs
     · exact (insertSortedFuel_eq recs.length _ _
@@ -1123,17 +1111,17 @@ attribute [local fun_prop] polyClock_budget clockedVertexBound_budget
 
 private theorem clockedOutTarget_budget (machine : MultiTapePTM k Bool State)
     (D : ℕ) {n a p : α → ℕ} {symOut : α → Option Bool}
-    (hn : ComputableInSpace n enc encNat S)
-    (ha : ComputableInSpace a enc encNat S)
-    (hp : ComputableInSpace p enc encNat S)
-    (hsym : ComputableInSpace symOut enc (encSilentOption encBool) S) :
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (ha : ComputableInSpaceWithOutput a enc encNat S)
+    (hp : ComputableInSpaceWithOutput p enc encNat S)
+    (hsym : ComputableInSpaceWithOutput symOut enc (encSilentOption encBool) S) :
     let B x := radix D (n x)
     let N x := vertexBound (k := k) (B x)
     let u x := a x % N x
-    ComputableInSpace B enc encNat S ∧
-    ComputableInSpace N enc encNat S ∧
-    ComputableInSpace u enc encNat S ∧
-    ComputableInSpace
+    ComputableInSpaceWithOutput B enc encNat S ∧
+    ComputableInSpaceWithOutput N enc encNat S ∧
+    ComputableInSpaceWithOutput u enc encNat S ∧
+    ComputableInSpaceWithOutput
       (fun x => (coinOutTargetsWithSymbol machine (B x) (n x) (u x) (symOut x))[p x]?)
       enc (encSilentOption encNat) S := by
   have hB := radix_budget D hn
@@ -1145,11 +1133,11 @@ private theorem clockedOutTarget_budget (machine : MultiTapePTM k Bool State)
 /-- Space budget for `clockedOutCountWithSymbol`. -/
 theorem clockedOutCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
     (D d : ℕ) {n a p : α → ℕ} {symOut : α → Option Bool}
-    (hn : ComputableInSpace n enc encNat S)
-    (ha : ComputableInSpace a enc encNat S)
-    (hp : ComputableInSpace p enc encNat S)
-    (hsym : ComputableInSpace symOut enc (encSilentOption encBool) S) :
-    ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (ha : ComputableInSpaceWithOutput a enc encNat S)
+    (hp : ComputableInSpaceWithOutput p enc encNat S)
+    (hsym : ComputableInSpaceWithOutput symOut enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
       (fun x => clockedOutCountWithSymbol machine D d (n x) (a x) (p x) (symOut x))
       enc encNat S := by
   obtain ⟨hB, hN, hu, hvOpt⟩ := clockedOutTarget_budget machine D hn ha hp hsym
@@ -1161,12 +1149,12 @@ theorem clockedOutCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
 theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
     (D d : ℕ) {n a p : α → ℕ} {symOut : α → Option Bool}
     (inSymAt : Fin (inPortBound machine) → α → Option Bool)
-    (hn : ComputableInSpace n enc encNat S)
-    (ha : ComputableInSpace a enc encNat S)
-    (hp : ComputableInSpace p enc encNat S)
-    (hsymOut : ComputableInSpace symOut enc (encSilentOption encBool) S)
-    (hinSym : ∀ i, ComputableInSpace (inSymAt i) enc (encSilentOption encBool) S) :
-    ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (ha : ComputableInSpaceWithOutput a enc encNat S)
+    (hp : ComputableInSpaceWithOutput p enc encNat S)
+    (hsymOut : ComputableInSpaceWithOutput symOut enc (encSilentOption encBool) S)
+    (hinSym : ∀ i, ComputableInSpaceWithOutput (inSymAt i) enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
       (fun x => clockedOutPortWithSymbols machine D d (n x) (a x) (p x) (symOut x)
         (List.ofFn fun i => inSymAt i x))
       enc (encSilentOption (encProd encNat encNat)) S := by
@@ -1183,12 +1171,12 @@ theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
     (D d : ℕ) {n b q : α → ℕ}
     (inSymAt : Fin (inPortBound machine) → α → Option Bool)
     {symPred : α → Option Bool}
-    (hn : ComputableInSpace n enc encNat S)
-    (hb : ComputableInSpace b enc encNat S)
-    (hq : ComputableInSpace q enc encNat S)
-    (hinSym : ∀ i, ComputableInSpace (inSymAt i) enc (encSilentOption encBool) S)
-    (hsymPred : ComputableInSpace symPred enc (encSilentOption encBool) S) :
-    ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hb : ComputableInSpaceWithOutput b enc encNat S)
+    (hq : ComputableInSpaceWithOutput q enc encNat S)
+    (hinSym : ∀ i, ComputableInSpaceWithOutput (inSymAt i) enc (encSilentOption encBool) S)
+    (hsymPred : ComputableInSpaceWithOutput symPred enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
       (fun x => clockedInPortWithSymbols machine D d (n x) (b x) (q x)
         (List.ofFn fun i => inSymAt i x) (symPred x))
       enc (encSilentOption (encProd encNat encNat)) S := by

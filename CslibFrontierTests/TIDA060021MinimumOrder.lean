@@ -20,7 +20,7 @@ magnitude targets** of TI's TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass b
 to a reference level of the transfer function itself. Every statement below is about **every**
 pair of real polynomials `P, Q` with `deg Q ≤ 2` and `Q (i ω) ≠ 0` on both bands, whatever its
 other poles (stable or not) and whatever circuit realizes it. No bound on `deg P` is assumed:
-meeting the bands forces `deg P ≤ deg Q` (`Complex.MeetsGainSpec.natDegree_le`).
+meeting the bands forces `deg P ≤ deg Q` (`Cslib.ForMathlib.Complex.MeetsGainSpec.natDegree_le`).
 
 Table 1 lists more for the fourth-order board than these bands: an absolute gain of `40 dB` and
 an input impedance of `412 ohms`. They are outside the claim, as in
@@ -52,7 +52,7 @@ pole at DC.
 
 The checks use the rational bands `[0, 6534511]` and `[28462833, ∞)` in rad/s, inside
 `[0, 2π · 1.04 MHz]` and `[2π · 4.53 MHz, ∞)` since `3.141592 < π < 3.141593`; a specification on
-smaller bands is weaker (`Complex.MeetsGainSpec.mono`).
+smaller bands is weaker (`Cslib.ForMathlib.Complex.MeetsGainSpec.mono`).
 
 ## Order 3 is attained, and why TI's design has order 4
 
@@ -101,7 +101,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.TIDA060021MinimumOrder
 
-open Real Polynomial Complex Cslib.LinearAlgebra
+open Real Polynomial Complex Cslib.ForMathlib.Polynomial Cslib.ForMathlib.Complex
+  Cslib.LinearAlgebra
 
 /-- The TIDA-060021 specification in rad/s with ripple `r` dB: passband `[0, 6534511]`, stopband
 `[28462833, ∞)` and `40 dB` of attenuation. -/
@@ -242,5 +243,54 @@ theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) {c :
     exact_mod_cast (dbLe_eq_true_iff (x := 2) (L := 151 / 50)).mp (by decide +kernel) |>.2
   exact LowPassSpec.not_satisfies_of_minOrderCheck halfPower_check hQ
     (satisfies_of_meetsGainSpec h hc (by norm_num) h2)
+
+/-- A first-order low-pass separates the two readings. The level 5 works but the gain never
+exceeds 1 and is still 1/26 at the stopband edge. -/
+example :
+    let spec : LowPassSpec := ⟨1, 5, 10, 20⟩
+    spec.Satisfies 1 (1 + X) ∧
+      ¬ ∃ c > 0,
+        MeetsGainSpec 1 (1 + X) spec.passEdge spec.stopEdge
+          (10 ^ ((spec.ripple : ℝ) / 10)) (10 ^ ((spec.atten : ℝ) / 10)) c ∧
+        ∃ ω ∈ Set.Icc (0 : ℝ) spec.passEdge, gainSq 1 (1 + X) ω = c := by
+  intro spec
+  have hp : (spec.passEdge : ℝ) = 1 := by norm_num [spec]
+  have hs : (spec.stopEdge : ℝ) = 5 := by norm_num [spec]
+  have hL : (10 : ℝ) ^ ((spec.ripple : ℝ) / 10) = 10 := by
+    rw [show (spec.ripple : ℝ) / 10 = 1 by norm_num [spec], Real.rpow_one]
+  have hM : (10 : ℝ) ^ ((spec.atten : ℝ) / 10) = 100 := by
+    rw [show (spec.atten : ℝ) / 10 = 2 by norm_num [spec], Real.rpow_two]
+    norm_num
+  have hQ (ω : ℝ) : aeval ((ω : ℂ) * I) (1 + X : ℝ[X]) ≠ 0 := by
+    intro h
+    have hre := congrArg Complex.re h
+    norm_num at hre
+  have hgain (ω : ℝ) : gainSq 1 (1 + X) ω = 1 / (1 + ω ^ 2) := by
+    unfold gainSq
+    rw [Complex.sq_norm, Complex.sq_norm, Complex.normSq_apply, Complex.normSq_apply]
+    simp [sq]
+  constructor
+  · refine ⟨5, by norm_num, ?_⟩
+    rw [hp, hs, hL, hM]
+    constructor
+    · rintro ω ⟨h0, h1⟩
+      refine ⟨hQ ω, ?_, ?_⟩
+      · rw [hgain, le_div_iff₀ (by positivity)]
+        nlinarith
+      · rw [hgain, div_le_iff₀ (by positivity)]
+        nlinarith [sq_nonneg ω]
+    · intro ω hω
+      change (5 : ℝ) ≤ ω at hω
+      refine ⟨hQ ω, ?_⟩
+      rw [hgain, div_le_iff₀ (by positivity)]
+      nlinarith
+  · rintro ⟨c, _, h, ω, _, hpeak⟩
+    have hc : c ≤ 1 := by
+      rw [← hpeak, hgain, div_le_iff₀ (by positivity)]
+      nlinarith [sq_nonneg ω]
+    have h5 := (h.stop 5 (by rw [hs]; exact le_rfl)).2
+    rw [hgain, hM] at h5
+    norm_num at h5
+    linarith
 
 end CslibFrontierTests.TIDA060021MinimumOrder

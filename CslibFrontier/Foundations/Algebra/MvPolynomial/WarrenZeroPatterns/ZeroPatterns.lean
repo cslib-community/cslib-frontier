@@ -26,10 +26,10 @@ arbitrary fields and integral domains.
 
 ## Main results
 
-* `MvPolynomial.card_commonZeros_diagMonic_le`: tight `D ^ n` common-zero bound for diagonal-monic
-  systems `X j ^ D - r j` with `totalDegree (r j) < D` over any field `K`.
-* `MvPolynomial.card_zeroPatterns_mvPoly_le`: all-domain polynomial zero-pattern bound
-  `#𝒮 ≤ (n + m * d).choose n` after Rónyai–Babai–Ganapathy (*J. Amer. Math. Soc.* 2001).
+* `Cslib.ForMathlib.MvPolynomial.card_commonZeros_diagMonic_le`: tight `D ^ n` common-zero bound
+  for diagonal-monic systems `X j ^ D - r j` with `totalDegree (r j) < D` over any field `K`.
+* `Cslib.ForMathlib.MvPolynomial.card_zeroPatterns_mvPoly_le`: all-domain polynomial zero-pattern
+  bound `#𝒮 ≤ (n + m * d).choose n` after Rónyai–Babai–Ganapathy (*J. Amer. Math. Soc.* 2001).
 
 ## Implementation notes
 
@@ -54,7 +54,9 @@ offline.
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Finset
 open scoped BigOperators
@@ -92,12 +94,12 @@ private lemma diagMonic_decomp
         set β : Fin n →₀ ℕ := α - Finsupp.single j D
         have hβα : β + Finsupp.single j D = α := by
           ext i
-          simp only [β, Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+          simp only [β, add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
           by_cases hij : j = i
           · subst hij
             simp only [ite_true]
             omega
-          · simp [hij]
+          · simp [Ne.symm hij]
         have hsum_add : (β.sum fun _ k => k) + D = α.sum fun _ k => k := by
           have h1 : (β + Finsupp.single j D).sum (fun _ k => k) =
               (β.sum fun _ k => k) + (Finsupp.single j D).sum (fun _ k => k) :=
@@ -440,6 +442,6 @@ theorem card_zeroPatterns_mvPoly_le {K : Type*} [CommRing K] [IsDomain K] {n m d
 
 end ZeroPatterns
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

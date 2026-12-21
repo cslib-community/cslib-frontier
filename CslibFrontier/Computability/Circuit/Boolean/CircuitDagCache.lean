@@ -45,8 +45,23 @@ variable {W S F : Type*}
     (B : ℕ → List (Op × List ℕ) × List ℕ) (k : ℕ) : ℕ :=
   ((List.range k).map fun t => q (B t)).sum
 
+/-- One more member adds its statistic to the prefix sum. -/
+theorem dagPrefix_succ (q : List (Op × List ℕ) × List ℕ → ℕ)
+    (B : ℕ → List (Op × List ℕ) × List ℕ) (t : ℕ) :
+    dagPrefix q B (t + 1) = dagPrefix q B t + q (B t) := by
+  simp [dagPrefix, List.range_succ]
+
 /-- Count the arguments of a gate list without constructing the list of positions. -/
 @[expose] def dagArity (l : List (Op × List ℕ)) : ℕ := (l.map fun x => x.2.length).sum
+
+/-- The first `processed` propagation steps contribute four input wires each. -/
+theorem dagArity_dagPropagateGates (count processed : ℕ) :
+    dagArity (dagPropagateGates count processed) = 4 * processed := by
+  induction processed with
+  | zero => rfl
+  | succ j ih =>
+    simp [dagArity, dagPropagateGates] at ih ⊢
+    omega
 
 /-- Prefix sums of member gate, output and argument counts of a code family, with their
 specifications. They locate an entry of a family node among its members. -/
@@ -78,14 +93,6 @@ instance : DagCodeFamilySums (List (List (Op × List ℕ) × List ℕ)) where
 namespace DagNode
 
 variable [DagCodeFamily F]
-
-private theorem dagArity_dagPropagateGates (count processed : ℕ) :
-    dagArity (dagPropagateGates count processed) = 4 * processed := by
-  induction processed with
-  | zero => rfl
-  | succ j ih =>
-    simp [dagArity, dagPropagateGates] at ih ⊢
-    omega
 
 /-- The argument count of a node, given the argument counts `get j` of the nodes it refers to. -/
 @[expose] def aritySumStep (x : DagNode W S F) (get : ℕ → ℕ) : ℕ :=

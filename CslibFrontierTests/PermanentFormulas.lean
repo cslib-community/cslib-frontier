@@ -251,9 +251,9 @@ example : IsProjection (booleanSum 1 (projection
   fin_cases k <;> rfl
 
 -- Independent zero/one choices would double this answer for two entries in the same row.
-example : (Matrix.twoEntrySelector (!![0, 0; 3, 5] : Matrix (Fin 2) (Fin 2) ℚ)
+example : (Cslib.ForMathlib.Matrix.twoEntrySelector (!![0, 0; 3, 5] : Matrix (Fin 2) (Fin 2) ℚ)
     (0, 0) (0, 1) (1 / 2)).permanent = 8 := by
-  rw [Matrix.permanent_twoEntrySelector]
+  rw [Cslib.ForMathlib.Matrix.permanent_twoEntrySelector]
   have per (M : Matrix (Fin 2) (Fin 2) ℚ) : M.permanent = M 0 0 * M 1 1 + M 0 1 * M 1 0 := by
     rw [Matrix.permanent_succ_row_zero, Fin.sum_univ_two, Matrix.permanent_unique,
       Matrix.permanent_unique]
@@ -293,9 +293,10 @@ example : aeval (![2, 3, 5, 7] : Fin 4 → ℤ) (booleanSum 2 (ryserPoly ℤ 2))
   norm_num [Matrix.permanent, genericMatrix, finProdFinEquiv]
 
 example : ∃ c : Circuit (arithSignature ℤ) 6 1, c.size ≤ 21 ∧
+    c.polynomial 0 = ryserPoly ℤ 2 ∧
     c.eval (arithInterpretation ℤ) ![2, 3, 5, 7, 1, 0] 0 = -10 := by
   obtain ⟨c, hc, hs⟩ := exists_circuit_ryserPoly (R := ℤ) 2
-  refine ⟨c, hs, ?_⟩
+  refine ⟨c, hs, hc, ?_⟩
   rw [← c.eval_polynomial, hc]
   norm_num [ryserPoly, Fin.prod_univ_two, Fin.sum_univ_two, finProdFinEquiv,
     Fin.natAdd, Fin.castAdd]

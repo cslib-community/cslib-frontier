@@ -36,37 +36,44 @@ Over a field `F`, this product nonvanishing bound yields a lower bound on the nu
 
 ## Main definitions
 
-* `MvPolynomial.evalMatrix`: the `k × k` evaluation matrix `(eval (z r) (P c))_{r, c}` of a family
+* `Cslib.ForMathlib.MvPolynomial.evalMatrix`: the `k × k` evaluation matrix
+  `(eval (z r) (P c))_{r, c}` of a family
   of `k` multivariate polynomials at `k` points.
 
 ## Main results
 
-* `MvPolynomial.one_sub_sum_le_prod_one_sub`: the union-bound inequality
+* `Cslib.ForMathlib.MvPolynomial.one_sub_sum_le_prod_one_sub`: the union-bound inequality
   `1 - ∑ i ∈ s, α i ≤ ∏ i ∈ s, (1 - α i)` for `α i ∈ [0, 1]`.
-* `MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`: the Bonferroni upper bound
+* `Cslib.ForMathlib.MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`: the Bonferroni upper
+  bound
   `∏ j : Fin m, (1 - p j) ≤ 1 - ∑ j : Fin m, p j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p i * p j`
   for `p j ∈ [0, 1]`.
-* `MvPolynomial.card_filter_eval_ne_zero_piFinset_ge`: the counting form of the individual-degree
+* `Cslib.ForMathlib.MvPolynomial.card_filter_eval_ne_zero_piFinset_ge`: the counting form of the
+  individual-degree
   nonvanishing bound `∏ j, (#S - d j) ≤ #{z ∈ S ^ m | eval z p ≠ 0}`.
-* `MvPolynomial.card_filter_eval_ne_zero_piFinset_of_top_monomial`: support-restricted variant
+* `Cslib.ForMathlib.MvPolynomial.card_filter_eval_ne_zero_piFinset_of_top_monomial`:
+  support-restricted variant
   `(∏ j ∈ S', (#A - d j)) * #A ^ (card σ - #S') ≤ #{v ∈ A ^ σ | eval v p ≠ 0}` when
   `p.totalDegree ≤ ∑ j ∈ S', d j` and the top monomial on `S'` has nonzero coefficient.
-* `MvPolynomial.prob_eval_ne_zero_piFinset_ge`: the rational-probability form
+* `Cslib.ForMathlib.MvPolynomial.prob_eval_ne_zero_piFinset_ge`: the rational-probability form
   `∏ j, (1 - d j / #S) ≤ #{z ∈ S ^ m | eval z p ≠ 0} / #S ^ m`.
-* `MvPolynomial.card_filter_linearIndependent_evalRows_ge`: prefix row-independence lower bound
+* `Cslib.ForMathlib.MvPolynomial.card_filter_linearIndependent_evalRows_ge`: prefix row-independence
+  lower bound
   `(∏ j, (#S - d j)) ^ r ≤ #{z ∈ (S ^ m) ^ r | LinearIndependent F (evalRows z)}`.
-* `MvPolynomial.card_filter_det_evalMatrix_ne_zero_ge`: invertibility counting bound
+* `Cslib.ForMathlib.MvPolynomial.card_filter_det_evalMatrix_ne_zero_ge`: invertibility counting
+  bound
   `(∏ j, (#S - d j)) ^ k ≤ #{z ∈ (S ^ m) ^ k | (evalMatrix P z).det ≠ 0}`.
-* `MvPolynomial.prob_det_evalMatrix_ne_zero_ge_prod` and
-  `MvPolynomial.prob_det_evalMatrix_ne_zero_ge_one_sub`: the rational-probability bounds
+* `Cslib.ForMathlib.MvPolynomial.prob_det_evalMatrix_ne_zero_ge_prod` and
+  `Cslib.ForMathlib.MvPolynomial.prob_det_evalMatrix_ne_zero_ge_one_sub`: the rational-probability
+  bounds
   `1 - k * (∑ j, d j) / #S ≤ ∏ j, (1 - d j / #S) ^ k ≤ Pr[det G ≠ 0]`.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset Fintype
+open Finset Fintype _root_.MvPolynomial
 
 /-- The `k × k` evaluation matrix `(eval (z r) (P c))_{r, c}` for a family of `k` polynomials
 evaluated at `k` points in `σ → R`. -/
@@ -368,7 +375,9 @@ theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRi
         pw.coeff u = ∑ t ∈ p.support,
           if proj t = u then p.coeff t * ∏ j : {j : σ // j ∉ S'}, w j ^ t j.val else 0 := by
       conv_lhs => rw [show pw = aeval φ p from rfl, p.as_sum, map_sum, coeff_sum]
-      exact sum_congr rfl fun t _ => by rw [aeval_substOutside_monomial, coeff_monomial]
+      exact sum_congr rfl fun t _ => by
+        rw [aeval_substOutside_monomial, coeff_monomial]
+        exact if_congr eq_comm rfl rfl
     have hpw_deg (j : {j : σ // j ∈ S'}) : pw.degreeOf j ≤ d j.val := by
       rw [degreeOf_le_iff]
       intro u hu
@@ -385,13 +394,13 @@ theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRi
       · simp only [↓reduceIte, mul_eq_zero] at hcz
         have hprod1 : (∏ j : {j : σ // j ∉ S'}, w j ^ t₀ j.val) = 1 :=
           prod_eq_one fun j _ => by
-            simp [t₀, j.property, Finset.sum_apply', Finsupp.single_apply]
+            simp [t₀, j.property, sum_apply, Finsupp.single_apply]
         exact hcoeff (hcz.resolve_right (by rw [hprod1]; exact one_ne_zero))
       · intro t ht hne
         refine ite_eq_right fun hproj => hne ?_
         have hin (j : σ) (hj : j ∈ S') : t j = d j := by
           have := congrArg (fun f : {j : σ // j ∈ S'} →₀ ℕ => f ⟨j, hj⟩) hproj
-          simpa [proj, t₀, hj, Finset.sum_apply', Finsupp.single_apply] using this
+          simpa [proj, t₀, hj, sum_apply, Finsupp.single_apply] using this
         have hsum_le : ∑ j ∈ univ \ S', t j + ∑ j ∈ S', d j ≤ ∑ j ∈ S', d j := by
           have h1 : t.sum (fun _ e => e) ≤ ∑ j ∈ S', d j :=
             (Finset.le_sup (f := fun t : σ →₀ ℕ => t.sum fun _ e => e) ht).trans htot
@@ -401,9 +410,9 @@ theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRi
         have hout : ∑ j ∈ univ \ S', t j = 0 := by omega
         ext j
         by_cases hj : j ∈ S'
-        · simp [t₀, hj, hin j hj, Finset.sum_apply', Finsupp.single_apply]
+        · simp [t₀, hj, hin j hj, sum_apply, Finsupp.single_apply]
         · have hj0 : t j = 0 := (sum_eq_zero_iff.1 hout) j (mem_sdiff.2 ⟨mem_univ j, hj⟩)
-          simp [t₀, hj, hj0, Finset.sum_apply', Finsupp.single_apply]
+          simp [t₀, hj, hj0, sum_apply, Finsupp.single_apply]
       · intro hnot; exact absurd (mem_support_iff.2 hcoeff) hnot
     have hcard := card_filter_eval_ne_zero_piFinset_fintype_ge A hpw_ne hpw_deg
     simpa only [Finset.prod_coe_sort S' (fun j => #A - d j), hev] using hcard
@@ -745,4 +754,4 @@ theorem exists_det_evalMatrix_ne_zero {F : Type*} [Field F]
   rw [Finset.mem_filter, Fintype.mem_piFinset] at hz
   exact ⟨z, fun r j => Fintype.mem_piFinset.mp (hz.1 r) j, hz.2⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
