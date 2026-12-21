@@ -327,15 +327,23 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
             "meta_local": "module\nmeta local def f : Nat := 0\n",
             "meta_class": "module\nmeta class C where\n",
             "meta_mutual": "module\nmeta mutual\ndef f : Nat := 0\nend\n",
+            "meta_newline": "module\nmeta\n  def f : Nat := 0\n",
             "attr_term_elab": "module\n@[term_elab foo] def myElab := 0\n",
+            "attr_builtin_term_elab": "module\n@[builtin_term_elab foo] def myElab := 0\n",
             "attr_tactic": "module\n@[tactic foo] def myTac := 0\n",
+            "attr_builtin_tactic": "module\n@[builtin_tactic foo] def myTac := 0\n",
             "attr_command_elab": "module\n@[command_elab foo] def myCmd := 0\n",
+            "attr_builtin_command_elab": "module\n@[builtin_command_elab foo] def myCmd := 0\n",
             "attr_macro": "module\n@[macro foo] def myMac := 0\n",
+            "attr_builtin_macro": "module\n@[builtin_macro foo] def myMac := 0\n",
             "attr_simproc": "module\n@[simproc] def mySp := 0\n",
             "attr_dsimproc": "module\n@[dsimproc] def myDsp := 0\n",
             "attr_app_delab": "module\n@[app_delab foo] def myDelab := 0\n",
+            "attr_builtin_app_delab": "module\n@[builtin_app_delab foo] def myDelab := 0\n",
             "attr_delab": "module\n@[delab app.foo] def myDelab := 0\n",
+            "attr_builtin_delab": "module\n@[builtin_delab app.foo] def myDelab := 0\n",
             "attr_app_unexpander": "module\n@[app_unexpander foo] def myUnexp := 0\n",
+            "attr_builtin_app_unexpander": "module\n@[builtin_app_unexpander foo] def myUnexp := 0\n",
             "command_attr_simproc": "module\nattribute [simproc] foo\n",
         }
         for label, content in samples.items():
@@ -344,9 +352,23 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
                 (self.root / rel).write_text(content, encoding="utf-8")
                 self.assertTrue(runner.needs_full_axiom_scan((rel,), root=self.root), label)
 
+    def test_comments_docstrings_and_strings_do_not_trigger_false_positive_metaprogram(self) -> None:
+        rel = "CslibFrontier/Complexity/DocProse.lean"
+        (self.root / rel).write_text(
+            "module\n"
+            "/-! Discusses prefix notation, postfix syntax, macro expansion, and meta theory. -/\n"
+            "-- initialize and simproc mentioned in a line comment\n"
+            'public def label : String := "notation prefix macro syntax"\n'
+            "public theorem prose_ok : True := trivial\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(runner.needs_full_axiom_scan((rel,), root=self.root))
+
     def test_full_axiom_scan_triggers_force_full_ci_and_non_pr_events_never_skip(self) -> None:
         for trigger in (
+            ".github/workflows/lean_action_ci.yml",
             "scripts/CheckAxioms.lean",
+            "scripts/ci/comparison_base.sh",
             "scripts/ci/run_post_build.py",
             "CslibFrontierTests/Axioms.lean",
             "CslibFrontier/Tactic/PolyTime.lean",
@@ -374,6 +396,10 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
                         "pull_request", "abc1234", changed_files=("README.md",), root=self.root
                     )
                     self.assertIn("check_axioms", [c.name for c, _ in selected])
+                    direct_skip = runner.select_checks(
+                        "pull_request", "abc1234", skip_check_axioms=True
+                    )
+                    self.assertIn("check_axioms", [c.name for c, _ in direct_skip])
 
         for event, base in (
             ("merge_group", "abc1234"),
@@ -386,6 +412,16 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
                     event, base, changed_files=("README.md",), root=self.root
                 )
                 self.assertIn("check_axioms", [c.name for c, _ in selected])
+
+    def test_workflow_exposes_force_full_ci_to_post_build_audits(self) -> None:
+        wf = (runner.ROOT / ".github/workflows/lean_action_ci.yml").read_text(encoding="utf-8")
+        # Top-level workflow `env:` must expose `FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}`
+        # so both `Post-build audits` and `Post-build audits (SigSnapshot fast-lane)` inherit it.
+        jobs_idx = wf.index("\njobs:\n")
+        top_header = wf[:jobs_idx]
+        self.assertIn("  FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}\n", top_header)
+        self.assertIn('name: "Post-build audits"', wf)
+        self.assertIn('name: "Post-build audits (SigSnapshot fast-lane)"', wf)
 
     def test_fail_closed_on_missing_or_empty_changed_files_and_bad_git_ref(self) -> None:
         for changed in (None, ()):

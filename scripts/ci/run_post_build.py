@@ -49,6 +49,7 @@ import check_hardness_assumptions as cha  # noqa: E402
 import check_reduction_witnesses as crw  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
+import lean_source  # noqa: E402
 
 KNOWN_EVENTS = frozenset({"pull_request", "merge_group", "push", "workflow_dispatch", "local"})
 ALL_EVENTS = KNOWN_EVENTS
@@ -65,7 +66,9 @@ RESULTS_EXPORT_KEY = "results_export"
 
 # Files and prefixes that require a whole-library `check_axioms` scan even on `pull_request`.
 FULL_AXIOM_SCAN_TRIGGERS = frozenset({
+    ".github/workflows/lean_action_ci.yml",
     "scripts/CheckAxioms.lean",
+    "scripts/ci/comparison_base.sh",
     "scripts/ci/run_post_build.py",
     "CslibFrontierTests/Axioms.lean",
     "lakefile.lean",
@@ -86,11 +89,13 @@ _METAPROGRAM_RE = re.compile(
     r"initialize|builtin_initialize|"
     r"register_simp_attr|register_tactic_extension|declare_aesop_rule_sets"
     r")\b"
-    r"|\bmeta[ \t]+"
+    r"|\bmeta\s+"
     r"|\b(?:addDecl|addAndCompile)\b"
     r"|(?:@|attribute[ \t]*)\[(?:[^\[\]]|\[[^\[\]]*\])*\b(?:"
-    r"tactic|term_elab|command_elab|macro|simproc|dsimproc|"
-    r"builtin_simproc|builtin_dsimproc|app_delab|delab|app_unexpander|unexpander"
+    r"tactic|builtin_tactic|term_elab|builtin_term_elab|command_elab|builtin_command_elab|"
+    r"macro|builtin_macro|simproc|dsimproc|builtin_simproc|builtin_dsimproc|"
+    r"app_delab|builtin_app_delab|delab|builtin_delab|app_unexpander|builtin_app_unexpander|"
+    r"unexpander"
     r")\b",
     re.M,
 )
@@ -405,7 +410,11 @@ def _file_defines_metaprogram(path: Path) -> bool:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return True
-    return _METAPROGRAM_RE.search(text) is not None
+    try:
+        masked = lean_source.masks(text)[1]
+    except ValueError:
+        masked = text
+    return _METAPROGRAM_RE.search(masked) is not None
 
 
 def needs_full_axiom_scan(changed_files: Sequence[str] | None, root: Path = ROOT) -> bool:
@@ -444,7 +453,7 @@ def select_checks(
     """Select the checks for `event` and substitute `{BASE}` into each base-comparing command."""
     mode = normalize_event(event)
     base_str = (base or "").strip()
-    skip_axioms = mode == "pull_request" and skip_check_axioms
+    skip_axioms = mode == "pull_request" and skip_check_axioms and not force_full_ci()
     if mode == "pull_request" and not skip_axioms and changed_files is not None:
         if not needs_full_axiom_scan(changed_files, root=root):
             skip_axioms = not changed_axiom_modules(changed_files, root=root)
