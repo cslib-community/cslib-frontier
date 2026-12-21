@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordClock
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordGuess
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.Continuation
+import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.FreeDiagram
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordPath
 import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Checked
 
@@ -53,19 +54,19 @@ def start (w s n k p links src : ℕ) (mem : ℕ → ℕ) : Data 115 :=
 @[expose] def pathTicks (w s n k p links : ℕ) : ℕ :=
   LinkerWords.ticks links + NativeVerifier.pathTicks w s n k p
 
+private def withoutFreeSites {p n links : ℕ} (D : Diagram p n links) :
+    FreeDiagram p n links 0 :=
+  ⟨D, ⟨Fin.elim0, fun i => Fin.elim0 i⟩, fun i => Fin.elim0 i⟩
+
 /-- A well-formed matching uses at most one link per two physical slots. -/
 theorem links_le {p n links : ℕ} (D : Diagram p n links) : links * 2 ≤ p * n := by
-  have h := Fintype.card_le_of_injective D.endpoint D.endpoint.injective
-  simpa only [Fintype.card_prod, Fintype.card_fin] using h
+  simpa only [Nat.add_zero, Nat.mul_comm 2 links] using
+    (withoutFreeSites D).two_mul_links_add_free_le
 
 /-- The linker tape fits in the as yet unguessed certificate interval. -/
 theorem endpoint_tape_le {p n links : ℕ} (D : Diagram p n links) :
-    4 * links ≤ p * (2 * n - 1) * 6 := by
-  have h := links_le D
-  have hh := Nat.mul_le_mul_left p (show 2 * n ≤ (2 * n - 1) * 6 by omega)
-  rw [Nat.mul_assoc]
-  rw [Nat.mul_left_comm p 2 n] at hh
-  omega
+    4 * links ≤ p * (2 * n - 1) * 6 :=
+  (withoutFreeSites D).endpoint_tape_le
 
 /-- The unweighted count of one native program on canonical public slots. -/
 @[expose] noncomputable def traceCount (w s n k p links src clock : ℕ) (mem : ℕ → ℕ)
