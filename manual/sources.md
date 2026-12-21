@@ -361,7 +361,7 @@ A. D. Alexandrov.
 "To the Theory of Mixed Volumes of Convex Bodies IV: Mixed Discriminants and Mixed Volumes" (in Russian).
 *Matematicheskii Sbornik* 3(2) [old series 45(2)], 227–251, 1938 (bibliography key `Alexandrov1938`).
 The 1938 Russian original was not inspected directly; the mixed discriminant Alexandrov–Fenchel inequality `D(Q, A, A) · D(Q, B, B) ≤ D(Q, A, B)²` and its hyperbolic/H-stable bivariate reduction are verified in [gurvits2006](#gurvits2006) (Section 4, p. 10) and [gurvits2008](#gurvits2008) (Section 6, Comment 2, p. 22).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.mixedDiscriminant_alexandrov_fenchel`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.mixedDiscriminant_alexandrov_fenchel`.
 
 <a id="allenderbuhrmankouckyvanmelkebeekronneburger2006"></a>
 ## allenderbuhrmankouckyvanmelkebeekronneburger2006
@@ -2284,7 +2284,7 @@ Cited as background for the recursive inner-product argument in [BulletproofRang
 Julius Borcea and Petter Brändén.
 "Applications of Stable Polynomials to Mixed Determinants: Johnson's Conjectures, Unimodality, and Symmetrized Fischer Products."
 *Duke Mathematical Journal* 143(2), 205–223, 2008 (bibliography key `BorceaBranden2008`); arXiv:math/0607755, https://arxiv.org/abs/math/0607755 . Checked firsthand on 2026-12-07 UTC against `arXiv:math/0607755v5` (13 pp., SHA-256 `f88062770f32f79f4d2c41b6a7d7b9c1d2eee1d4b9f301fbc963a8fd46c6971f`): Section 2, Proposition 2.4 (p. 4, display (2.1): for positive semidefinite matrices `A₁, …, A_n` and Hermitian `B`, `det(∑ z_j A_j + B)` is real stable or identically zero).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.detLinearForm_isHStable`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.detLinearForm_isHStable`.
 
 <a id="borceabranden2009"></a>
 ## borceabranden2009
@@ -4458,7 +4458,7 @@ Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUni
 Georgy P. Egorychev.
 "The Solution of van der Waerden's Problem for Permanents."
 *Advances in Mathematics* 42(3), 299–305, 1981 (bibliography key `Egorychev1981`). https://doi.org/10.1016/0001-8708(81)90044-X . The paywalled journal article was not inspected directly; the permanent Alexandrov–Fenchel inequality and its role in the van der Waerden conjecture are verified via [gurvits2006](#gurvits2006) (Section 1, p. 1, and Section 4, p. 10) and [gurvits2008](#gurvits2008) (Section 1, p. 3, and Section 6, Comment 2, p. 22).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.permanent_alexandrov_fenchel`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.permanent_alexandrov_fenchel`.
 
 <a id="ehsanihajiaghayikesselheimsingla2018"></a>
 ## ehsanihajiaghayikesselheimsingla2018
@@ -5137,7 +5137,7 @@ The manual attributes only the random-vector matrix-product check to this paper.
 Shmuel Friedland.
 "A Lower Bound for the Permanent of a Doubly Stochastic Matrix."
 *Annals of Mathematics* 110(1), 167–176, 1979 (bibliography key `Friedland1979`). https://doi.org/10.2307/1971250 . The paywalled journal article was not inspected directly; Friedland's lower bound `min_{A ∈ Ω_n} per(A) ≥ e^(-n)` is stated in [gurvits2006](#gurvits2006) (Section 1, p. 1), and the strict forms `exp (-n) < mixedDiscriminant Q` and `exp (-n) < A.permanent` (`1 ≤ n`) follow directly in Lean from `n! / n^n > e^(-n)`.
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.exp_neg_lt_mixedDiscriminant` and `Matrix.exp_neg_lt_permanent`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.exp_neg_lt_mixedDiscriminant` and `Cslib.ForMathlib.Matrix.exp_neg_lt_permanent`.
 
 <a id="friedmanresnick01"></a>
 ## friedmanresnick01
@@ -8631,7 +8631,7 @@ Cited (`LiptonMarkakisMosselSaberi2004`) for envy-graph cycle elimination and th
 Satyanarayana V. Lokam.
 "Quadratic Lower Bounds on Matrix Rigidity."
 *Theory and Applications of Models of Computation (TAMC 2006)*, Lecture Notes in Computer Science 3959, 295–307, Springer, 2006 (bibliography key `Lokam2006`). https://doi.org/10.1007/11750321_28 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the proceedings PDF was not inspected on disk, so no internal theorem or page locator is claimed in `Lokam2006` (Section 2.4 of [lokam09](#lokam09) gives the monograph exposition).
-Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Matrix.sqrtPrimeMatrix`, `Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`, `Cslib.ForMathlib.Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
 
 <a id="lokam09"></a>
 ## lokam09
@@ -8675,8 +8675,9 @@ László Lovász and Santosh Vempala.
 "The Geometry of Logconcave Functions and Sampling Algorithms."
 *Random Structures & Algorithms* 30(3), 307–358, 2007 (bibliography key `LovaszVempala2007`). https://doi.org/10.1002/rsa.20135 . Inspected firsthand on 2026-12-18 UTC via the author-hosted full-version PDF dated "April 2003, revised March 2005" at https://faculty.cc.gatech.edu/~vempala/papers/logcon.pdf (56 pages, 442,246 bytes, SHA-256 `8431f0d965c2c63b320caab6532a177826b6e1c26fceafd0287debcc48e18a4f`; printed and PDF page numbers agree).
 The published journal-typeset copy was not inspected, and its pagination and numbering may differ; all locators below refer to that author-hosted March 2005 PDF.
-Verified locators: §2.1 Preliminaries (pp. 3–4: definition of logconcave functions `f(αx + (1 - α)y) ≥ f(x)^α f(y)^(1 - α)` for `f : ℝⁿ → ℝ₊` and `0 ≤ α ≤ 1`, equivalence with convex support and concave `log f` on the support, densities, centroids, level sets `L_f(t) = {x : f(x) ≥ t}`, and restrictions `f_t`), §5.1 Marginals (pp. 13–14: product and minimum closure; Theorem 5.1, p. 14, log-concavity of marginals, the distribution function `F(t₁, ..., tₙ) = ∫_{x₁ ≤ t₁, ..., xₙ ≤ tₙ} f(x) dx`, and convolutions), §5.2 One-dimensional functions (Lemma 5.4, p. 16: `P(X ≥ E X) ≥ 1 / e`, proved via the log-concavity of the CDF `G`), and §5.4 Higher dimensional functions (Lemma 5.12, p. 24: `∫_H f(x) dx ≥ 1 / e` for any halfspace `H` containing the centroid `z`).
+Verified locators: §2.1 Preliminaries (pp. 3–4: definition of logconcave functions `f(αx + (1 - α)y) ≥ f(x)^α f(y)^(1 - α)` for `f : ℝⁿ → ℝ₊` and `0 ≤ α ≤ 1`, equivalence with convex support and concave `log f` on the support, densities, centroids, level sets `L_f(t) = {x : f(x) ≥ t}`, and restrictions `f_t`), §5.1 Marginals (pp. 13–14: product and minimum closure; Theorem 5.1, p. 14, log-concavity of marginals, the distribution function `F(t₁, ..., tₙ) = ∫_{x₁ ≤ t₁, ..., xₙ ≤ tₙ} f(x) dx`, and convolutions), §5.2 One-dimensional functions (pp. 14–19: Lemma 5.3, pp. 14–16, halfline moment inequalities `M_{n+1}(g)^2 ≤ M_n(g) M_{n+2}(g)`, shifted antitone sequence `M'_n(g)`, log-concavity of `M_n(g) / n!`, and `g(0) M_1(g) ≤ M_0(g)^2`; Lemma 5.4, p. 16, `P(X ≥ E X) ≥ 1 / e`, proved via the log-concavity of the CDF `G`; Lemma 5.5, p. 17, 1D isotropic bounds `g(x) ≤ 1` and `g(0) ≥ 1 / 8`; Lemma 5.6(a), pp. 18–19, `P(g(X) ≤ c) ≤ c / M_g`), and §5.4 Higher dimensional functions (pp. 24–33: Lemma 5.12, p. 24, `∫_H f(x) dx ≥ 1 / e` for any halfspace `H` containing the centroid `z`; Lemma 5.16, pp. 27–28, `P(f(X) ≤ e^{-β(n - 1)} M_f) ≤ (e^{1 - β} β)^{n - 1}` for `β ≥ 2`; Lemma 5.19, p. 30, `vol(L_f(s)) / vol(L_f(t)) ≤ (ln(M_f / s) / ln(M_f / t))^n` for `0 < s < t < M_f`).
 Cited by [Foundations/Analysis/Convex/Logconcave.lean](../CslibFrontier/Foundations/Analysis/Convex/Logconcave.lean) as unregistered Mathlib-candidate foundational steps for `IsLogconcave`, `isLogconcave_iff_convex_support_concaveOn_log`, `IsLogconcave.convex_superlevel`, `IsLogconcave.mul`, `IsLogconcave.min`, `IsLogconcave.marginal` (Theorem 5.1, p. 14), `IsLogconcave.convolution` (Theorem 5.1, p. 14), `IsLogconcave.setIntegral_Iic` (Theorem 5.1, p. 14 within §5.1, pp. 13–14), `IsLogconcave.integrable_smul_id` (centroid definition in §2.1, p. 4; first-moment integrability proved here), `IsLogconcave.exp_neg_one_le_setIntegral_Iic_mean` (reflected lower-tail form of Lemma 5.4, p. 16, which states `P(X ≥ E X) ≥ 1 / e`), `IsLogconcave.exp_neg_one_le_setIntegral_Ici_mean` (Lemma 5.4, p. 16), and `IsLogconcave.exp_neg_one_le_setIntegral_halfspace` (Lemma 5.12, p. 24).
+Also cited by [Foundations/Analysis/Convex/LogconcaveMoments.lean](../CslibFrontier/Foundations/Analysis/Convex/LogconcaveMoments.lean) and [Foundations/Analysis/Convex/LogconcaveConcentration.lean](../CslibFrontier/Foundations/Analysis/Convex/LogconcaveConcentration.lean) (registered under `lovasz-vempala-logconcave-moments` and `lovasz-vempala-logconcave-concentration` in [Entries/LogconcaveConcentration.lean](../CslibFrontierResults/Entries/LogconcaveConcentration.lean)) for `moment`, `moment_sq_le` (Lemma 5.3(a), pp. 14–15), `moment_antitone_sq_le` (Lemma 5.3(b), pp. 14–15), `moment_factorial_logconcave` (Lemma 5.3(c), pp. 15–16), `zero_mul_moment_one_le` (Lemma 5.3(d), pp. 15–16), `le_one_of_isotropic` (Lemma 5.5(a), p. 17), `one_div_eight_le_of_isotropic` (Lemma 5.5(b), p. 17), `setIntegral_le_div_sSup_mul` (Lemma 5.6(a), pp. 18–19; Lemma 5.6(b) is omitted), `measure_superlevel_le` (Lemma 5.19, p. 30), and `setIntegral_sublevel_exp_le` (Lemma 5.16, pp. 27–28).
 
 <a id="lp09"></a>
 ## lp09
@@ -10691,7 +10692,7 @@ A. A. Panov.
 "On Mixed Discriminants Connected with Positive Semidefinite Quadratic Forms."
 *Doklady Akademii Nauk SSSR* 282(2), 273–276, 1985 (English translation in *Soviet Mathematics Doklady* 31, 465–467, 1985; bibliography key `Panov1985`).
 The 1985 original was not inspected directly; the mixed discriminant positivity criterion for positive semidefinite tuples is verified in [gurvits2006](#gurvits2006) (Section 2, Fact 5, pp. 3–4, citing Panov and [bapat1989](#bapat1989)).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`.
 
 <a id="papadimitriou07"></a>
 ## papadimitriou07
@@ -12542,6 +12543,14 @@ Dennis Stanton.
 *American Journal of Mathematics* 102(4), 625–662, 1980 (bibliography key `Stanton1980`). https://doi.org/10.2307/2374091 . Bibliographic metadata as reported by search indexes on 2026-12-16 UTC; the paper's text was not read, and no internal locator is asserted.
 Cited at paper level in [IntersectionArray.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/IntersectionArray.lean) as the origin of the eigenvalues of the dual polar graphs.
 
+<a id="stark1974"></a>
+## stark1974
+
+H. M. Stark.
+"Some Effective Cases of the Brauer-Siegel Theorem."
+*Inventiones mathematicae* 23(2), 135–152, 1974 (bibliography key `Stark1974`). https://doi.org/10.1007/BF01405166 . Checked firsthand on 2026-12-20 UTC against rendered PNGs of the 18-page published PDF (SHA-256 `ae8d3fdf71206fb5fb63d8d5bab5903da0f80dc2514efb8e7d593391ad74851b`; rendered pages 1–7 at 150 DPI have SHA-256 hashes `1fd42716934d9c83c3e4fea0306037063da51131b09ec470fa7999e1451cc12d`, `e316f109a49530265775e07f673ca25ce43094b5e61a890b33eb1aef04a0d114`, `fd52ef0723cc1da906c13451c988ade8e165178eca4e7f490c652cd68fdc59dc`, `17b4ea4e2639c4b41dccb61f5f9b75f8f64a993787fa02a74395349c888cadb4`, `c25dbe6edddfb67496cdc12e1c1ca3183a0b83377f61a09e2da30c79702a8621`, `66643df02360b9ed5ad83e164156afead92615cef650a424f5731142f8cd45f7`, and `76921382773b7f4005de9ac58f179e40521d5d0ad9d790affbb8745c6b1e3c52`): Section 2 Lemma 1, Eq. (5) (printed p. 137, PDF p. 3), Section 2 Lemma 2, Eqs. (6)–(7) (printed pp. 137–139, PDF pp. 3–5), and Section 2 Lemmas 3–4 (printed pp. 139–141, PDF pp. 5–7) and Lemma 5 statement (printed p. 141, PDF p. 7).
+Cited by [Lemmas.lean](../CslibFrontier/Foundations/NumberTheory/StarkSiegelZero/Lemmas.lean) and [RiemannZeta.lean](../CslibFrontier/Foundations/NumberTheory/StarkSiegelZero/RiemannZeta.lean) for `stark_lemma_one` (Eq. (5)), `stark_exceptional_zero_is_real`, and `stark_lemma_two` (Eqs. (6)–(7)), including the explicit constant `c₃ = exp(21/8 + c₁/2 - (c₂/8) * (Γ'(1/2)/Γ(1/2)))` and the strict `>` derivation on printed p. 139.
+
 <a id="steane1996"></a>
 ## steane1996
 
@@ -13474,7 +13483,7 @@ Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press book
 Marc Voorhoeve.
 "A Lower Bound for the Permanents of Certain (0,1)-Matrices."
 *Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
-Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
 
 <a id="vrana-zuiddam26"></a>
 ## vrana-zuiddam26
