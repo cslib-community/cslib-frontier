@@ -319,19 +319,23 @@ child and final-pilot child are arbitrary functions; no error hypothesis is requ
 theorem normalizedRecipe_mem_Icc (input : Matrix V V ℝ)
     (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V) :
     A.normalizedRecipe input prep maximum σ x y ∈ Set.Icc 0 (2 * P.Q P.atomCap) :=
-  P.normalized_atomCutoff_mem_Icc A.ρ_nonneg A.ρ_le_one A.τ_nonneg A.τ_le_one
+  CorrectionRowRecipe.normalized_mem_Icc A.I A.τ A.ρ P.atomCutoff P.γ
+    A.K A.Kc f Xs Z Zt (P.Q_nonneg _) P.atomCutoff_nonneg P.atomCutoff_le
+    A.ρ_nonneg A.ρ_le_one A.τ_nonneg A.τ_le_one P.γ_nonneg P.γ_le_one
+    input prep maximum σ x y
 
 /-- Usage masking is retained for arbitrary child substitutions and fixed channel suffixes. -/
 theorem normalizedRecipe_eq_zero_of_not_usage (input : Matrix V V ℝ)
     (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V)
-    (hy : ¬ Zt σ.2 y) : A.normalizedRecipe input prep maximum σ x y = 0 :=
-  CorrectionRowRecipe.normalized_eq_zero_of_not_usage hy
+    (hy : ¬ Zt σ.2 y) : A.normalizedRecipe input prep maximum σ x y = 0 := by
+  simp only [normalizedRecipe, CorrectionRowRecipe.normalized, ite_eq_right hy]
 
 /-- Clipping cannot introduce support at nonpositive raw estimates. -/
 theorem normalizedRecipe_eq_zero_of_nonpos (input : Matrix V V ℝ)
     (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V)
-    (hd : input x y / f ≤ 0) : A.normalizedRecipe input prep maximum σ x y = 0 :=
-  P.normalized_atomCutoff_eq_zero_of_nonpos hd
+    (hd : input x y / f ≤ 0) : A.normalizedRecipe input prep maximum σ x y = 0 := by
+  simp only [normalizedRecipe, CorrectionRowRecipe.normalized, P.atomCutoff_eq_zero hd,
+    zero_mul, zero_div, ite_self]
 
 /-- Bounded estimated rows retain the original row-support guarantee. Preparation substitution
 cannot create a nonzero entry when the cutoff or row gate vanishes. -/
@@ -342,7 +346,9 @@ theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
     (hρ : ∀ r, g ≤ r → A.ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
       A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K :=
-  P.card_filter_normalized_atomCutoff_row_ne_zero_lt hK hQ hg hρ
+  CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
+    A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK
+    (fun d hd => P.atomCutoff_eq_zero_of_Q_eq_zero (hQ d hd)) hg hρ
 
 /-- The incoming support bound also survives arbitrary child substitutions. Scores and ranks
 use the original raw table, and the cap cannot introduce new scalar support. -/
@@ -352,7 +358,10 @@ theorem card_filter_normalizedRecipe_col_ne_zero_lt (input : Matrix V V ℝ)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → A.τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
       A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.Kc :=
-  P.card_filter_normalized_atomCutoff_col_ne_zero_lt hKc hIQ hg hτ
+  CorrectionRowRecipe.card_filter_normalized_col_ne_zero_lt
+    A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ y hKc
+    (fun v r hv hr => hIQ v r
+      (fun h0 => hv (P.atomCutoff_eq_zero_of_Q_eq_zero h0)) hr) hg hτ
 
 variable (W : V → ℝ)
 
@@ -470,7 +479,9 @@ theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
       (A.preparationRecipe (P.correctionInput X Y f C i))
       (PilotTask.value P X Y f C (.maximum P.k)) σ x y = A.atom σ x y := by
   rw [PilotTask.value_maximum_last]
-  exact P.normalized_atomCutoff_eq_atom (P.isCorrectionSeq_correctionIter hf hC) hf hC hC1 hCf hi
+  simp only [normalizedRecipe, CorrectionRowRecipe.normalized, atom, correctionAtom,
+    P.atomCutoff_correctionInput_div hf hC hC1 hCf hi]
+  rfl
 
 /-- True child substitution identifies the task recipe with the existing reward sample. -/
 theorem projectedRewardRecipe_eq_rewardSample (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
@@ -525,9 +536,8 @@ theorem expect_normalizedRecipe (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
         (A.preparationRecipe (P.correctionInput X Y f C i))
         (PilotTask.value P X Y f C (.maximum P.k)) σ x y) =
       P.correctionIter X Y f C (i + 1) x y := by
-  rw [PilotTask.value_maximum_last, P.correctionIter_succ_apply]
-  exact P.expect_normalized_atomCutoff A.toCorrectionSamplingLaws
-    (P.isCorrectionSeq_correctionIter hf hC) hf hC hC1 hCf hi hx y
+  simp_rw [A.normalizedRecipe_eq_atom hf hC hC1 hCf hi]
+  exact A.expect_atom hf hC hC1 hx y
 
 /-- The actual correction constructor is the true mean of its earlier normalized child
 in the unified order, with the exact usage density. -/
