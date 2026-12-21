@@ -47,22 +47,22 @@ register_result "tseitin-pc-pcr-size-char-ne-two" where
     Cslib.Logic.PL.CNF.exists_tseitin_pc_charTwo_vs_ne_two_exp_separation,
     Cslib.Logic.PL.CNF.exists_tseitin_pcr_charTwo_vs_ne_two_exp_separation
   ]
-  review := .recorded
-  reviewNote := "Not yet checked in its present form. An outside-authoring-fleet agent source \
-    check at b4701a057e, \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by \
+    codex-edemaine-source-20512: SOURCE PASS at 26bd5ebd69, \
+    https://github.com/cslib-community/cslib-frontier/pull/20512#pullrequestreview-6450490626, \
+    after a SOURCE BLOCKED at b4701a057e, \
     https://github.com/cslib-community/cslib-frontier/pull/20512#pullrequestreview-6450371661, \
-    returned SOURCE BLOCKED with six points about the registry mapping and the credit; this \
-    revision addresses them and a new check is pending. This entry registers theorems that were \
-    already on main (TseitinSeparations.lean) and adds no Lean declaration. The sources state \
-    the degree bound (Buss–Grigoriev–Impagliazzo–Pitassi) and the size–degree tradeoff \
-    (Impagliazzo–Pudlák–Sgall) separately, and Buss–Grigoriev–Impagliazzo–Pitassi §1 (p. 4) \
-    already derives exponential PC size on constant-degree Tseitin expanders from them. The \
-    particular formalized results are the quantitative balanced-cut form of the degree bound \
-    (in the Ben-Sasson–Wigderson expansion measure), the explicit constants 4N and 8N and the \
-    threshold, the PCR application, and the family-level constants. The entry's author did not \
-    read the papers: the locators come from the entries pcr-tseitin-linear-degree and \
-    polynomial-calculus-size-degree, corrected and extended by that source check. Agent review \
-    is not human review."
+    whose six points the revision addresses. Sources opened: Buss–Grigoriev–Impagliazzo–Pitassi \
+    (author JCSS manuscript: §1 p. 4, §§2–3, Theorem 10 p. 15, Corollary 21 p. 19), \
+    Impagliazzo–Pudlák–Sgall (ECCC TR97-042 §5, Theorem 5.2 and Corollary 5.3, pp. 9–10), \
+    Mikša–Nordström Theorem 2.3 (p. 37:8) and Alekhnovich–Ben-Sasson–Razborov–Wigderson (ECCC \
+    TR99-040, Definition 2.6, pp. 6–7). The sources state the degree bound and the size–degree \
+    tradeoff separately, and Buss–Grigoriev–Impagliazzo–Pitassi §1 (p. 4) already derives \
+    exponential PC size on constant-degree Tseitin expanders from them. The particular formalized \
+    results are the balanced-cut form of the degree bound (in the Ben-Sasson–Wigderson expansion \
+    measure), the explicit constants 4N and 8N and the threshold, the PCR application, and the \
+    family-level constants. Agent review is not human review."
   scope := "Tseitin formulas CNF.tseitinFormula ends χ on a connected multigraph (ends : E → \
     Sym2 V) with at least two vertices, over a field K with 2 ≠ 0. Hypotheses: every vertex has \
     at most k incident edges, card E ≤ N, a natural number b with (b : ℕ∞) ≤ minBalancedCut \
