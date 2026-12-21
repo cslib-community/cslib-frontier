@@ -317,33 +317,33 @@ private theorem read_complete (t : UC.ProgrammableRO.State Sid V) (i : Sid) (x :
       · simp [hi]
     rw [update]
 
-/-- For a decoder covering every session and key, evaluating a basis query gives the
+/-- At any address that decodes to a session and key, a basis query gives the
 classical programmable oracle's read law. The comparison keeps the whole effective
 table alongside the output state. It holds from any fixed partial cache, including an
 empty cache, a previous read and an overwritten entry. -/
-theorem basis_read (code : Sid × X → Fin a → Bool) (decode : ∀ p, addr (code p) = some p)
-    (κ : ℕ) (t : UC.ProgrammableRO.State Sid V) (i : Sid) (x : X) (z : Fin b → Bool) :
+theorem basis_read (κ : ℕ) (t : UC.ProgrammableRO.State Sid V) (i : Sid) (x : X)
+    (u : Fin a → Bool) (decode : addr u = some (i, x)) (z : Fin b → Bool) :
     ((resource n enc addr).init.eval.bind fun s =>
       (ProbOracleComp.runWith (closedHandler (Fin (a + b)))
         (ProbOracleComp.simulate (wireMap (Equiv.emptySum Empty (Fin (a + b))).toEmbedding)
           (((resource n enc addr).handle (c, .eval)).run { s with writes := t }))
-        (basis (Fin.append (code (i, x)) z))).map
+        (basis (Fin.append u z))).map
         (fun ((_, s'), ρ) => (ρ, s'.lookup))) =
     (Machine.closeEval (((UC.ProgrammableRO.resource n Sid V κ).handle (c, .read i x)).run t)).bind
       fun r => (RandomOracle.complete (Response := fun p : Sid × X => V p.2)
         (fun p => Probability.PMF.uniformOfFintype (V p.2))
         (fun p => r.2.cells p.1 p.2)).map fun T =>
-        (basis (Fin.append (code (i, x)) (z + enc x r.1)), T) := by
+        (basis (Fin.append u (z + enc x r.1)), T) := by
   have h := read_complete t i x
   rw [← init_lookup n enc addr] at h
   have g := congrArg (PMF.map (fun r =>
-    (basis (Fin.append (code (i, x)) (z + enc x r.1)), r.2))) h.symm
+    (basis (Fin.append u (z + enc x r.1)), r.2))) h.symm
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at g
   refine Eq.trans ?_ (g.trans ?_)
   · rw [← PMF.bind_pure_comp]
     congr 1 with s : 1
-    erw [runWith_eval_basis n enc addr c { s with writes := t } (code (i, x)) z,
-      PMF.pure_map, State.answer_some enc _ (decode (i, x))]
+    erw [runWith_eval_basis n enc addr c { s with writes := t } u z,
+      PMF.pure_map, State.answer_some enc _ decode]
     rfl
   · rw [show Machine.closeEval
           (((UC.ProgrammableRO.resource n Sid V κ).handle (c, .read i x)).run t) =
