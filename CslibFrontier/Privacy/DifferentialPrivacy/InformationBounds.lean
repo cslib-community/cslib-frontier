@@ -30,11 +30,11 @@ a mechanism's output linearly in `ε n`.
   every `r`, then their symmetrized Kullback–Leibler divergence satisfies
   `D(p ‖ q) + D(q ‖ p) ≤ 2 ε (1 - exp (-ε))` (`klDiv_add_klDiv_le_of_le_mul`). In particular,
   for any pure `(ε, 0)`-differentially private mechanism `M : D → PMF R` on a finite output type
-  under a symmetric adjacency relation `Adj`, adjacent output laws satisfy
+  and mutually adjacent inputs `Adj x y` and `Adj y x`, the output laws satisfy
   `D(M x ‖ M y) + D(M y ‖ M x) ≤ 2 ε (1 - exp (-ε))`
   (`DifferentiallyPrivate.klDiv_add_klDiv_le_of_pure`) and hence `D(M x ‖ M y) ≤ 2 ε²`
   (`DifferentiallyPrivate.klDiv_le_of_pure`), holding for all `ε ≥ 0` (removing the manuscript's
-  `ε ≤ 1` side condition, and deriving `0 ≤ ε` on adjacent pairs).
+  `ε ≤ 1` side condition, and deriving `0 ≤ ε` on the adjacent pair).
 * **Mutual information ([Vadhan2016, §9.2, Theorem 9.5, pp. 76–77]):** if `M : (ι → X) → PMF Y`
   is `(ε, 0)`-differentially private for `HammingAdjacent` over finite `ι`, `X`, and `Y`, then
   group privacy (`DifferentiallyPrivate.hammingDist_le_of_pure`) bounds `D(M x ‖ M x₀)` by
@@ -169,40 +169,42 @@ theorem klDiv_add_klDiv_le_of_le_mul {p q : PMF R} {ε : ℝ}
         ring
 
 /-- **Symmetrized KL divergence bound for pure DP** ([Vadhan2016, §2.2, Claim 2.5 proof, p. 17]):
-if `M : D → PMF R` is `(ε, 0)`-differentially private for a symmetric adjacency relation `Adj`,
-then for all `Adj x y`, `D(M x ‖ M y) + D(M y ‖ M x) ≤ 2 ε (1 - exp (-ε))`. -/
+if `M : D → PMF R` is `(ε, 0)`-differentially private and `x, y : D` are mutually adjacent
+(`Adj x y` and `Adj y x`), then `D(M x ‖ M y) + D(M y ‖ M x) ≤ 2 ε (1 - exp (-ε))`. -/
 theorem DifferentiallyPrivate.klDiv_add_klDiv_le_of_pure {D : Type*} {Adj : D → D → Prop}
-    {M : D → PMF R} {ε : ℝ} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
-    (h : DifferentiallyPrivate Adj M ε 0) {x y : D} (hxy : Adj x y) :
+    {M : D → PMF R} {ε : ℝ} (h : DifferentiallyPrivate Adj M ε 0)
+    {x y : D} (hxy : Adj x y) (hyx : Adj y x) :
     InformationTheory.klDiv (M x).toMeasure (M y).toMeasure +
         InformationTheory.klDiv (M y).toMeasure (M x).toMeasure ≤
       ENNReal.ofReal (2 * ε * (1 - Real.exp (-ε))) :=
   klDiv_add_klDiv_le_of_le_mul (DifferentiallyPrivate.iff_apply_le.mp h hxy)
-    (DifferentiallyPrivate.iff_apply_le.mp h (hAdj hxy))
+    (DifferentiallyPrivate.iff_apply_le.mp h hyx)
 
 /-- **Expected privacy loss / KL divergence bound for pure DP**
 ([Vadhan2016, §2.2, Claim 2.5, pp. 16–17]): if `M : D → PMF R` is `(ε, 0)`-differentially private
-for a symmetric adjacency relation `Adj`, then for all `Adj x y`, `D(M x ‖ M y) ≤ 2 ε²` (holding
-for all `ε ≥ 0`, without requiring `ε ≤ 1`). -/
+and `x, y : D` are mutually adjacent (`Adj x y` and `Adj y x`), then `D(M x ‖ M y) ≤ 2 ε²`
+(holding for all `ε ≥ 0`, without requiring `ε ≤ 1`). -/
 theorem DifferentiallyPrivate.klDiv_le_of_pure {D : Type*} {Adj : D → D → Prop}
-    {M : D → PMF R} {ε : ℝ} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
-    (h : DifferentiallyPrivate Adj M ε 0) {x y : D} (hxy : Adj x y) :
+    {M : D → PMF R} {ε : ℝ} (h : DifferentiallyPrivate Adj M ε 0)
+    {x y : D} (hxy : Adj x y) (hyx : Adj y x) :
     InformationTheory.klDiv (M x).toMeasure (M y).toMeasure ≤ ENNReal.ofReal (2 * ε ^ 2) := by
   have hε : 0 ≤ ε := nonneg_of_apply_le_exp_mul (DifferentiallyPrivate.iff_apply_le.mp h hxy)
   have h1e : 1 - Real.exp (-ε) ≤ ε := by linarith [Real.add_one_le_exp (-ε)]
   calc InformationTheory.klDiv (M x).toMeasure (M y).toMeasure
       ≤ InformationTheory.klDiv (M x).toMeasure (M y).toMeasure +
           InformationTheory.klDiv (M y).toMeasure (M x).toMeasure := le_self_add
-    _ ≤ ENNReal.ofReal (2 * ε * (1 - Real.exp (-ε))) := h.klDiv_add_klDiv_le_of_pure hAdj hxy
+    _ ≤ ENNReal.ofReal (2 * ε * (1 - Real.exp (-ε))) := h.klDiv_add_klDiv_le_of_pure hxy hyx
     _ ≤ ENNReal.ofReal (2 * ε ^ 2) := ENNReal.ofReal_le_ofReal (by nlinarith)
 
 end KLDivergence
 
 section MutualInformation
 
-/-- **Sharp mutual-information bound for pure DP** ([Vadhan2016, §9.2, Theorem 9.5 proof, p. 77]):
-for any `(ε, 0)`-differentially private mechanism `M : (ι → X) → PMF Y` under `HammingAdjacent`
-and any input distribution `μ : PMF (ι → X)`, `I(X; M(X)) ≤ |ι| · ε / log 2` (in bits). -/
+/-- **Mutual-information bound for pure DP with the unrounded constant `1 / log 2`**
+([Vadhan2016, §9.2, Theorem 9.5 proof, p. 77]): the tighter linear bound derived in the manuscript's
+proof before rounding `1 / log 2 ≤ 3 / 2`. For any `(ε, 0)`-differentially private mechanism
+`M : (ι → X) → PMF Y` under `HammingAdjacent` and any input distribution `μ : PMF (ι → X)`,
+`I(X; M(X)) ≤ |ι| · ε / log 2` (in bits). -/
 theorem DifferentiallyPrivate.mutualInfo_le_div_log_two_of_pure
     {ι X Y : Type*} [Fintype ι] [Finite X] [Finite Y]
     {M : (ι → X) → PMF Y} {ε : ℝ}
