@@ -15,21 +15,22 @@ public import Mathlib.MeasureTheory.Group.Convolution
 # Products of convolutions
 
 A finite product of convolutions is the convolution of the products
-(`MeasureTheory.Measure.pi_conv`): adding independent `X_i ~ μ i` and `Y_i ~ ν i` coordinatewise
-gives the same law on `ι → M` as adding `X ~ Measure.pi μ` and `Y ~ Measure.pi ν`. The proof
-transports the product of the pair laws along `MeasurableEquiv.arrowProdEquivProdArrow`.
+(`Cslib.ForMathlib.MeasureTheory.Measure.pi_conv`): adding independent `X_i ~ μ i` and
+`Y_i ~ ν i` coordinatewise gives the same law on `ι → M` as adding `X ~ Measure.pi μ` and
+`Y ~ Measure.pi ν`. The proof transports the product of the pair laws along
+`MeasurableEquiv.arrowProdEquivProdArrow`.
 
 ## Main results
 
-* `MeasureTheory.Measure.pi_conv`: `Measure.pi (fun i => μ i ∗ ν i)` is
+* `Cslib.ForMathlib.MeasureTheory.Measure.pi_conv`: `Measure.pi (fun i => μ i ∗ ν i)` is
   `Measure.pi μ ∗ Measure.pi ν`.
 -/
 
 public section
 
-namespace MeasureTheory
+open MeasureTheory
 
-namespace Measure
+namespace Cslib.ForMathlib.MeasureTheory.Measure
 
 /-- **A product of convolutions is the convolution of the products.** For σ-finite measures
 `μ i`, `ν i` on an additive monoid `M`, adding independent `X_i ~ μ i` and `Y_i ~ ν i`
@@ -48,6 +49,4 @@ theorem pi_conv {ι M : Type*} [Fintype ι] [AddMonoid M] [MeasurableSpace M]
     ← Measure.pi_map_pi (fun i => (measurable_add (M := M)).aemeasurable)]
   rfl
 
-end Measure
-
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory.Measure

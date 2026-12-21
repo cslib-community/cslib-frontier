@@ -116,7 +116,7 @@ theorem abs_measureReal_pi_multivariateGaussian_sub_le (hσ : 0 < σsq)
       (Measure.pi fun j => (multivariateGaussian (toLp 2 (s j)) (K j)).map ofLp) =
         (Measure.pi fun j => Measure.pi fun k => gaussianReal (s j k) v) ∗ ρ := fun s => by
     simp_rw [map_ofLp_multivariateGaussian_eq_pi_conv _ v (hK' _)]
-    exact Measure.pi_conv _ _
+    exact ForMathlib.MeasureTheory.Measure.pi_conv _ _
   rw [hlaw, hlaw]
   exact abs_measureReal_pi_gaussianReal_conv_sub_le ρ hσ hv.ge hs
 

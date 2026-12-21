@@ -35,11 +35,11 @@ traces are released only if the floor test at level `v` accepts.
   information at most `J`, every test on the `N` traces has advantage at most `√(N a² J) / 2`.
   The Gaussian noise is a white floor of variance `v` plus independent noise
   (`Cslib.Probability.map_ofLp_multivariateGaussian_eq_pi_conv`, regrouped by
-  `MeasureTheory.Measure.pi_conv`); the floor plus the dither has density `f` in each coordinate
-  (`Cslib.Probability.gaussianReal_conv_ditherLaw`), and the rest of the noise never helps
-  (`Cslib.Probability.abs_measureReal_conv_sub_le`). The `N d` coordinates are flattened through
-  `MeasurableEquiv.curry`, and the bound is the trace bound for a dithered floor of
-  `Probability/Divergence/FisherMixture`.
+  `Cslib.ForMathlib.MeasureTheory.Measure.pi_conv`); the floor plus the dither has density `f`
+  in each coordinate (`Cslib.Probability.gaussianReal_conv_ditherLaw`), and the rest of the
+  noise never helps (`Cslib.Probability.abs_measureReal_conv_sub_le`). The `N d` coordinates are
+  flattened through `MeasurableEquiv.curry`, and the bound is the trace bound for a dithered
+  floor of `Probability/Divergence/FisherMixture`.
 * `Cslib.Probability.abs_measureReal_floorAccept_prod_conv_ditherLaw_sub_le`: with the measured
   floor, every event of the released record has advantage at most
   `max (√(N a² J) / 2) (√(q e^{1-q})^m)`.
@@ -171,9 +171,9 @@ theorem abs_measureReal_pi_conv_ditherLaw_sub_le (hw : ∀ t, 0 ≤ w t) (hw1 : 
           (multivariateGaussian 0 (K j - (v : ℝ) • 1)).map ofLp := by
       rw [map_ofLp_multivariateGaussian_eq_pi_conv _ v (hK j), Measure.conv_assoc,
         Measure.conv_comm (multivariateGaussian 0 _ |>.map ofLp), ← Measure.conv_assoc,
-        ← Measure.pi_conv]
+        ← ForMathlib.MeasureTheory.Measure.pi_conv]
     simp_rw [hj]
-    exact Measure.pi_conv _ _
+    exact ForMathlib.MeasureTheory.Measure.pi_conv _ _
   rw [hlaw, hlaw]
   refine abs_measureReal_conv_sub_le ρ (fun B hB => ?_) A
   -- Flatten the `N d` coordinates and apply the trace bound for the dithered floor.
