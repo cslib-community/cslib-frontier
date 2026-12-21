@@ -33,7 +33,13 @@ register_result "vadhan2016-private-pac" where
     Cslib.Privacy.isPrivatePACLearner_privateERM_of_vcDim,
     Cslib.Privacy.card_le_add_one_pow_of_shatters
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check at \
+    1e233b7a1901 (see PR description; not human review): SOURCE PASS against Vadhan2016 (August \
+    9, 2016 tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §8.1 printed pp. 67–68 / \
+    PDF pp. 68–69, Definition 8.2 and Theorem 8.3; §1.4 & §4.1 context cross-checked); 2017 \
+    Springer chapter pagination and secondary references not directly inspected."
   scope := "Information-theoretic / semantic private PAC learning (Definition 8.2) via the \
     discrete PMF exponential-mechanism learner privateERM over a finite nonempty concept class H \
     under HammingAdjacent. Proves properness (support ⊆ H), exact (ε, 0)-DP over all worst-case \
