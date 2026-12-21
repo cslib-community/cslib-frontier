@@ -98,22 +98,10 @@ def checkSegment (ins : List (ℕ × Clause ℕ)) (steps : List LRAT.IntAction)
 
 /-! ### Soundness -/
 
-/-- A RUP clause holds: if propagation from its negation succeeds, it holds under every assignment
-satisfying the database. -/
-private theorem eval_of_propagateKernel {db : ClauseTrie} {σ : ℕ → Bool}
-    (hdb : ∀ n c, db.get n = some c → c.eval σ = true) {c : Clause ℕ} {hs : List ℕ}
-    (h : propagateKernel db (litMask (c.map Std.Sat.Literal.negate)) hs = true) :
-    c.eval σ = true := by
-  rw [propagateKernel_eq db hs (testBit_litMask _)] at h
-  by_contra hne
-  refine false_of_propagateWith hdb (fun l hl => ?_) h
-  obtain ⟨l₀, hl₀, rfl⟩ := List.mem_map.1 hl
-  rw [Literal.eval_negate]
-  simpa [Literal.eval] using fun hσ => hne ((Clause.eval_eq_true_iff σ c).2 ⟨l₀, hl₀, hσ⟩)
-
-/-- **The steps of a segment keep the database true**: every clause of the database they reach
+/-- The steps of a segment keep the database true: every clause of the database they reach
 holds under an assignment satisfying the database they start from. -/
-theorem eval_of_runSegment {σ : ℕ → Bool} {db db' : ClauseTrie} {steps : List LRAT.IntAction}
+private theorem eval_of_runSegment {σ : ℕ → Bool} {db db' : ClauseTrie}
+    {steps : List LRAT.IntAction}
     (h : runSegment db steps = some db') (hdb : ∀ n c, db.get n = some c → c.eval σ = true) :
     ∀ n c, db'.get n = some c → c.eval σ = true := by
   have hins {db : ClauseTrie} (hdb : ∀ n c, db.get n = some c → c.eval σ = true) {id : ℕ}
@@ -127,7 +115,9 @@ theorem eval_of_runSegment {σ : ℕ → Bool} {db db' : ClauseTrie} {steps : Li
   | case2 db id hints rest hp ih =>
     rw [propagateKernel_eq db _ (t := []) (fun l => by simp)] at hp
     exact (false_of_propagateWith hdb (trail := []) (by simp) hp).elim
-  | case4 db id c hints rest hp ih => exact ih h (hins hdb (eval_of_propagateKernel hdb hp))
+  | case4 db id c hints rest hp ih =>
+    rw [propagateKernel_eq db _ (testBit_litMask _)] at hp
+    exact ih h (hins hdb (eval_of_propagateWith hdb hp))
   | case6 db ids rest ih =>
     refine ih h fun n c hc => hdb n c ?_
     rw [ClauseTrie.get_eraseAll] at hc
