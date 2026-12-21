@@ -9,15 +9,19 @@ import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
+import CslibFrontier.Foundations.Data.Code.GeneralizedMinimumDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
+import CslibFrontier.Foundations.Data.Code.HardDecision
+import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 import CslibFrontier.Foundations.Data.Code.ReedMuller
-import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Basic
+import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
+import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -26,7 +30,9 @@ import Mathlib.FieldTheory.Finite.GaloisField
 # Tests: algebraic codes
 
 The order of systematic symbols and parity, a collision under truncation,
-message recovery with odd redundancy,
+uniqueness with one leading zero and message recovery with odd redundancy,
+the strict radius for hard decisions and the final distance test in GMD decoding,
+linear concatenation over a quadratic extension, overlapping punctured Wozencraft codes,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -35,7 +41,8 @@ binary Hamming code, and the absence of a binary perfect single-error-correcting
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
 decoding below half its distance; shortening versus puncturing;
-correction at the exact budget after both operations; weighted recovery with
+correction at the exact budget after both operations, threshold decoding after
+threefold repetition, weighted recovery with
 one erasure and one error over
 `ZMod 5`; a ternary BCH code attaining its designed distance and the
 effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
@@ -74,9 +81,17 @@ example : ¬ Function.Injective (encodeTransmission (k := 2) 1 (![1] : Fin 1 →
     decide +kernel
   exact (by decide +kernel : (1 : ℤ) ≠ 0) (congrFun (h he) 0)
 
+open Cslib.Code.SystematicCyclic in
+-- Independently check the register output used by the interpolation test below.
+example : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
+    ![0, 1, 2, 5, 5, 1] := by
+  apply List.ofFn_injective
+  rw [ofFn_encodeTransmission _ _ (by decide)]
+  decide +kernel
+
 open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
 /-- Three parity symbols protect two data symbols and a leading zero.
-The first data symbol is corrupted, and the last root is unused. -/
+The first data symbol is corrupted. The decoder uses only the first two roots. -/
 example :
     bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
       (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
@@ -90,10 +105,10 @@ example :
     intro j hj
     simp only [g, eval_mul, eval_sub, eval_X, eval_C]
     interval_cases j <;> decide
-  have ord : 6 ≤ orderOf (3 : ZMod 7) :=
-    ((orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩).ge
+  have ord : orderOf (3 : ZMod 7) = 6 :=
+    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
   refine bmForneyDecode_message mon deg roots (by decide : 2 * 1 ≤ 3)
-    ![1, 2] (by decide) ord ?_
+    ![1, 2] (by decide) ord.ge ?_
   have taps : (fun i : Fin 3 => g.coeff i) = ![6, 1, 3] := by
     funext i
     fin_cases i <;>
@@ -102,8 +117,10 @@ example :
   rw [taps]
   have enc : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
       ![0, 1, 2, 5, 5, 1] := by
-    apply List.ofFn_injective
-    rw [ofFn_encodeTransmission _ _ (by decide)]
+    rw [← taps, encodeTransmission_eq_iff ord mon deg roots _ (by decide)]
+    refine ⟨?_, by decide, by decide⟩
+    apply (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := 3)
+      (by decide +kernel) (by decide +kernel) _).mpr
     decide +kernel
   rw [enc]
   decide +kernel
@@ -196,6 +213,100 @@ example :
   have hne : (repetition : Set (Fin 3 → Bool)).Nonempty := ⟨fun _ => true, by simp [repetition]⟩
   rw [minDist_image2_sumElim_add hne hne, minDist_repetition]
   rfl
+
+namespace HardDecision
+
+-- Inner ties go to the first bit. Outer ties go to true.
+private def inner (b : Bool) : Fin 2 → Bool := fun _ => b
+private def outer (b : Bool) : Fin 4 → Bool := fun _ => b
+private def vote (w : Fin 4 → Bool) : Bool := decide (2 ≤ (Finset.univ.filter fun i => w i).card)
+
+-- One wrong bit can spoil one inner decision, which the outer decoder corrects.
+example (y : Fin 4 × Fin 2 → Bool) (hy : hammingDist (concat inner (outer false)) y ≤ 1) :
+    vote (fun i => y (i, 0)) = false := by
+  refine hardDecision_decode_eq (inner := inner) (dec := fun w => w 0) (encode := outer)
+    (d := 2) (D := 4) (y := y) ?_ ?_ ?_ ?_
+  · decide +kernel
+  · unfold BitString.IsNearestDecoder
+    decide +kernel
+  · decide +kernel
+  · omega
+
+-- Two wrong bits reach the quarter-distance boundary and both levels break ties against false.
+example :
+    let y : Fin 4 × Fin 2 → Bool := fun p => decide (p.1.val < 2 ∧ p.2 = 0)
+    hammingDist (concat inner (outer false)) y = 2 ∧ vote (fun i => y (i, 0)) = true := by
+  decide +kernel
+
+end HardDecision
+
+-- Problem 12.6, p. 386. Send zeros through two binary repetition codes.
+-- The received word is 111 100 100 100 100. Threshold one keeps a single
+-- unanimous but wrong block. Threshold two keeps all five majority decisions.
+example :
+    let inner := fun b : Bool => fun _ : Fin 3 => b
+    let dec := fun w : Fin 3 → Bool => decide (hammingDist (inner true) w ≤ 1)
+    let rep := fun b : Bool => fun _ : Fin 5 => b
+    let C : Set (Fin 5 → Bool) := {w | w = rep true ∨ w = rep false}
+    let outer := fun E : Finset (Fin 5) => fun w : Fin 5 → Bool =>
+      rep (decide ((disagreementsOutside E w (rep true)).card <
+        (disagreementsOutside E w (rep false)).card))
+    let y := fun ij : Fin 5 × Fin 3 => decide (ij.1 = 0 ∨ ij.2 = 0)
+    let z := fun i => dec fun j => y (i, j)
+    let E := gmdErasures inner y z 1
+    E.card = 4 ∧ outer E z = rep true ∧
+    hammingDist (concat inner (rep true)) y = 8 ∧
+    hammingDist (concat inner (rep false)) y = 7 ∧
+    gmdErasures inner y z 2 = ∅ ∧ gmdDecode inner dec C outer 3 5 y = some (rep false) := by
+  decide +kernel
+
+-- A valid candidate at exactly half the product distance fails the strict test.
+-- The mixed word has distance zero but fails membership.
+example :
+    let rep := fun b : Bool => fun _ : Fin 2 => b
+    let C : Set (Fin 2 → Bool) := {w | w = rep true ∨ w = rep false}
+    let mixed := fun i : Fin 2 => decide (i = 0)
+    let y := concat rep mixed
+    let tryWord := fun w => gmdDecode rep (fun z => z 0) C (fun _ _ => w) 2 2 y
+    hammingDist (concat rep (rep false)) y = 2 ∧
+      tryWord (rep false) = none ∧ tryWord mixed = none := by
+  decide +kernel
+
+/-! ### Linear concatenation over the field with four elements -/
+
+-- Give each of two outer symbols two binary coordinates, reversing the
+-- coordinate order for the second symbol.
+example : ∃ enc : Fin 2 → GaloisField 2 2 →ₗ[ZMod 2] (Fin 2 → ZMod 2),
+    Module.finrank (ZMod 2) (linearConcatCode enc ⊤) = 4 := by
+  let e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2) :=
+    LinearEquiv.ofFinrankEq _ _ (by rw [GaloisField.finrank 2 (by decide), Module.finrank_fin_fun])
+  let enc := fun i : Fin 2 =>
+    if i = 0 then e else e.trans (LinearEquiv.funCongrLeft (ZMod 2) (ZMod 2) (Equiv.swap 0 1))
+  refine ⟨fun i => (enc i).toLinearMap, ?_⟩
+  rw [finrank_linearConcatCode (fun i => (enc i).injective), GaloisField.finrank 2 (by decide),
+    finrank_top, Module.finrank_fin_fun]
+
+/-! ### Punctured Wozencraft codes -/
+
+-- Keep just the first of two parity bits. The same nonzero message can then
+-- encode to the same word in two distinct codes.
+open Wozencraft in
+example :
+    ∃ (e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2)) (b : GaloisField 2 2),
+      let enc := encode e (by decide : 1 ≤ 2)
+      enc 0 1 = enc b 1 ∧ LinearMap.range (enc 0) ≠ LinearMap.range (enc b) := by
+  let e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2) :=
+    LinearEquiv.ofFinrankEq _ _ (by rw [GaloisField.finrank 2 (by decide), Module.finrank_fin_fun])
+  let b := e.symm ![0, 1]
+  refine ⟨e, b, ?_, (range_encode_injective e (by decide : 1 ≤ 2) (by decide)).ne ?_⟩
+  · ext (i | i)
+    · rfl
+    · obtain rfl := Subsingleton.elim i 0
+      change e (0 * 1) 0 = e (b * 1) 0
+      simp [b]
+  · intro h
+    have := congrFun (congrArg e h) 1
+    simp [b] at this
 
 /-! ### The binary Hamming code -/
 
@@ -517,6 +628,49 @@ example : p.Decoded x received 1 ∧
   have checks := (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := p.parity)
     inj (by decide +kernel) _).mp (code 1)
   exact p.erasureBMDecode_project (by decide +kernel) inj checks (leading 1) (by decide +kernel)
+
+-- The executable encoder agrees with the same evaluation family for every message.
+example (m : Fin 1 → ZMod 7) : (p.encodeVectorAt x m).get = p.project (enc m) :=
+  p.encodeVectorAt_eq inj (by decide +kernel) m (code m) (leading m) (funext (dataSym m))
+
+-- Either one unknown error or two marked erasures can use the two transmitted checks.
+run_cmd do
+  unless p.encodeVectorAt x ![1] = #v[1, 2, 3] do
+    throwError "unexpected parity symbols"
+  unless p.decodeVectorAt x ∅ received = some ![1] do
+    throwError "one unknown error should be corrected"
+  unless p.decodeVectorAt x {0, 1} ![2, 5, 3] = some ![1] do
+    throwError "two marked erasures should be corrected"
+  unless p.decodeVectorAt x {0, 1, 2} ![1, 2, 3] = none do
+    throwError "three erasures exceed the budget even on a correct word"
+
+-- The first unanimous block is wrong. At threshold two the outer decoder
+-- can correct it. Four of nine symbols differ from the transmitted word.
+private def repeatThree (a : ZMod 7) : Fin 3 → ZMod 7 := fun _ => a
+
+private def majority (w : Fin 3 → ZMod 7) : ZMod 7 :=
+  if w 1 = w 2 then w 1 else w 0
+
+private def blocks (ij : Fin 3 × Fin 3) : ZMod 7 :=
+  ![![0, 0, 0], ![2, 2, 0], ![3, 3, 3]] ij.1 ij.2
+
+run_cmd do
+  unless p.decodeConcatVectorAt x repeatThree majority 3 blocks = some ![1] do
+    throwError "the last threshold should recover the message"
+  unless p.decodeConcatVectorAt x repeatThree majority 3 (fun ij => ij.2.val) = none do
+    throwError "three distinct symbols in each block exceed the product radius"
+
+-- The locators need not be roots of unity of order dividing the full length.
+-- With one inner symbol per block, the product bound corrects one unknown error.
+run_cmd do
+  let q : ReedSolomonLayout 3 1 3 := ⟨2, by decide, by decide, by decide⟩
+  let loc : Fin 3 → ZMod 7 := ![1, 2, 3]
+  let inner := fun a : ZMod 7 => fun _ : Fin 1 => a
+  let dec := fun z : Fin 1 → ZMod 7 => z 0
+  unless loc 2 ^ 3 ≠ 1 ∧ q.encodeVectorAt loc ![1] = #v[1, 6, 5] do
+    throwError "expected consecutive checks beyond the cube roots of unity"
+  unless q.decodeConcatVectorAt loc inner dec 1 (concat inner ![0, 6, 5]) = some ![1] do
+    throwError "expected correction of the first block"
 
 end ShortenedLayout
 
