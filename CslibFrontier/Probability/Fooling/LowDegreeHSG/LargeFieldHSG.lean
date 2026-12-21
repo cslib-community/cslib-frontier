@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Fooling.LowDegreeHSG.HittingSet
+public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
@@ -27,7 +27,7 @@ import CslibFrontier.Tactic.TotalDegree
 # Elementary Large-Field Low-Degree Hitting Set Generator with Almost Optimal Density
 
 This module bridges to `Cslib.Circuits.Arithmetic.IsHittingSet`
-(`CslibFrontier/Probability/Fooling/LowDegreeHSG/HittingSet.lean`),
+(`CslibFrontier/Foundations/Data/MvPolynomial/HittingSet.lean`),
 `MvPolynomial.card_filter_eval_eq_zero_mul_card_le`
 (`CslibFrontier/Foundations/Data/MvPolynomial/SchwartzZippel.lean`),
 `MvPolynomial.shift` (`CslibFrontier/Foundations/Data/MvPolynomial/Shift.lean`), and reuses the
