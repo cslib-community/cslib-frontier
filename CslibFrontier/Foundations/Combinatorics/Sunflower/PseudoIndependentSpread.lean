@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.SetFamily.RaoEncodingStep
+public import CslibFrontier.Foundations.Combinatorics.Spread
 public import CslibFrontier.Foundations.Probability.FinDist
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Order.Partition.Finpartition
@@ -39,8 +39,10 @@ Two subtleties from the informal proof are made rigorous:
   `Cslib.SetFamily.coordMarginal`: finite Bernoulli/product distributions and coordinate marginals.
 * `Cslib.SetFamily.IsPseudoIndependent`, `Cslib.SetFamily.IsKWiseIndependent`: `(t, ε)`-pseudo-
   independence (Def. 2.2) and `t`-wise independence with marginal `q`.
-* `Cslib.SetFamily.dnfSatisfies`, `Cslib.SetFamily.termIndicator`, `Cslib.SetFamily.IsSpreadFamily`,
-  `Cslib.SetFamily.IsDistRobustSunflower`: DNFs, `r`-spreadness (Def. 2.1), sunflowers (Def. 2.10).
+* `Cslib.SetFamily.dnfSatisfies`, `Cslib.SetFamily.termIndicator`,
+  `Cslib.SetFamily.IsDistRobustSunflower`: DNFs, term indicators, and robust sunflowers (Def. 2.10);
+  reuses `Cslib.IsSpread` (`CslibFrontier.Foundations.Combinatorics.Spread`) for `r`-spreadness
+  (Def. 2.1).
 * `Cslib.SetFamily.depGraph`, `Cslib.SetFamily.tupleOverlap`, `Cslib.SetFamily.momentBound`:
   dependency graph (Def. 2.5), sequential overlaps, and uniform moment bound.
 * `Cslib.SetFamily.pseudoIndepEpsConst`, `Cslib.SetFamily.spreadExpConst`,
@@ -49,7 +51,7 @@ Two subtleties from the informal proof are made rigorous:
 ## Main results
 
 * `Cslib.SetFamily.IsKWiseIndependent.toPseudoIndependent_zero`,
-  `Cslib.SetFamily.isSpreadFamily_of_isRatSpread`, `Cslib.SetFamily.exists_maximal_realSpread_link`.
+  `Cslib.SetFamily.exists_maximal_realSpread_link`.
 * `Cslib.SetFamily.abs_expect_prod_centered_le_of_pseudoIndependent` (Lemma 2.6),
   `Cslib.SetFamily.sum_connected_momentBound_le` (Lemma 2.7),
   `Cslib.SetFamily.sum_consistent_abs_expect_prod_le` (Lemma 2.9).
@@ -420,16 +422,6 @@ private theorem productBernoulliDist_expect_prod_sub_disjoint {α ι κ : Type*}
       (biUnion_subset_biUnion_of_subset_left A (mem_powerset.mp (mem_pi.mp hf k₂.val k₂.property))))
     (mem_filter.mp h₁).right (mem_filter.mp h₂).right
 
-/-- Division-free real `r`-spreadness of a finite set family `F`
-([CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026], Definition 2.1). -/
-@[expose] def IsSpreadFamily {α : Type*} [DecidableEq α] (r : ℝ) (F : Finset (Finset α)) : Prop :=
-  ∀ T : Finset α, r ^ T.card * ((F.filter (T ⊆ ·)).card : ℝ) ≤ (F.card : ℝ)
-
-/-- Bridge from pure-`ℚ` `Cslib.SetFamily.IsRatSpread` to real-valued `IsSpreadFamily`. -/
-theorem isSpreadFamily_of_isRatSpread {α : Type*} [DecidableEq α] {κ : ℚ}
-    {F : Finset (Finset α)} (h : IsRatSpread κ F) : IsSpreadFamily (κ : ℝ) F :=
-  fun T => by exact_mod_cast h T
-
 /-- A `(D, δ)`-robust sunflower with exact common core `K`
 ([CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026], Definition 2.10). -/
 @[expose] def IsDistRobustSunflower {α : Type*} [Fintype α] [DecidableEq α]
@@ -445,7 +437,7 @@ theorem exists_maximal_realSpread_link {α : Type*} [DecidableEq α] {w : ℕ}
     {r : ℝ} (hr : 1 < r) (hlarge : r ^ w ≤ (F.card : ℝ)) :
     ∃ K : Finset α, let S := F.filter (K ⊆ ·)
       K.card < w ∧ S.Nonempty ∧ (∀ a, a ∈ K ↔ ∀ A ∈ S, a ∈ A) ∧ K ∉ S ∧
-        (∀ B ∈ S.image (· \ K), B.card = w - K.card) ∧ IsSpreadFamily r (S.image (· \ K)) := by
+        (∀ B ∈ S.image (· \ K), B.card = w - K.card) ∧ Cslib.IsSpread r (S.image (· \ K)) := by
   have hr0 : 0 < r := zero_lt_one.trans hr
   let Φ : Finset α → ℝ := fun K => r ^ K.card * ((F.filter (K ⊆ ·)).card : ℝ)
   let U : Finset α := F.biUnion id
@@ -833,7 +825,7 @@ theorem sub_one_le_sum_tupleOverlap_of_connected {s : ℕ} {A : Fin s → Finset
   linarith
 
 private theorem card_tuples_with_overlap_le {w : ℕ} {r : ℝ} {F : Finset (Finset α)}
-    (hr0 : 0 < r) (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F) :
+    (hr0 : 0 < r) (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F) :
     ∀ {k : ℕ} (v : Fin k → ℕ),
       (((univ : Finset (Fin k → ↥F)).filter
         (fun A => ∀ j : Fin k, tupleOverlap (fun i => (A i).val) j = v j)).card : ℝ) ≤
@@ -904,7 +896,7 @@ private theorem card_tuples_with_overlap_le {w : ℕ} {r : ℝ} {F : Finset (Fin
     ring
 
 private theorem sum_overlap_weight_le {w m : ℕ} {r q : ℝ} {F : Finset (Finset α)}
-    (hr0 : 0 < r) (hq0 : 0 < q) (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F)
+    (hr0 : 0 < r) (hq0 : 0 < q) (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F)
     (U : Finset (Fin m → ↥F)) (g : ℕ → ℝ) (hg0 : ∀ L, 0 ≤ g L) (M : ℝ) (hM0 : 0 ≤ M)
     (hM : ∀ v : Fin m → Fin (w + 1),
       (∃ A ∈ U, ∀ j, tupleOverlap (fun i => (A i).val) j = (v j).val) →
@@ -966,7 +958,7 @@ private theorem sum_overlap_weight_le {w m : ℕ} {r q : ℝ} {F : Finset (Finse
 
 private theorem sum_overlap_one_le {w m d : ℕ} {r q : ℝ} {F : Finset (Finset α)}
     (hr0 : 0 < r) (hq0 : 0 < q) (hd : d ≤ m) (hspread : 2 * (m * w : ℝ) ≤ q * r)
-    (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F) (U : Finset (Fin m → ↥F))
+    (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F) (U : Finset (Fin m → ↥F))
     (hge : ∀ A ∈ U, d ≤ ∑ j : Fin m, tupleOverlap (fun i => (A i).val) j) :
     ((q ^ w) ^ m * 4 ^ m) * ∑ A ∈ U, (q⁻¹) ^ (∑ j : Fin m, tupleOverlap (fun i => (A i).val) j) ≤
       ((F.card : ℝ) * q ^ w) ^ m * 16 ^ m * (((m * w : ℝ) / (q * r)) ^ d) := by
@@ -1007,7 +999,7 @@ open scoped Classical in
 ([CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026], Lemma 2.7). -/
 theorem sum_connected_momentBound_le {w s : ℕ} {r q ε : ℝ} {F : Finset (Finset α)}
     (hs : 2 ≤ s) (hr0 : 0 < r) (hq0 : 0 < q) (hspread_ratio : 2 * (s * w : ℝ) ≤ q * r)
-    (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F) :
+    (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F) :
     ∑ A ∈ (univ : Finset (Fin s → ↥F)).filter (fun A => (depGraph (fun j => (A j).val)).Connected),
       momentBound w q ε (fun j => (A j).val) ≤
       ((F.card : ℝ) * q ^ w) ^ s * 16 ^ s * (((s * w : ℝ) / (q * r)) ^ (s - 1)) := by
@@ -1218,7 +1210,7 @@ theorem sum_consistent_abs_expect_prod_le [Fintype α]
     (hD : IsPseudoIndependent D t ε q) (hr0 : 0 < r) (hq0 : 0 < q) (hq1 : q ≤ 1)
     (hε0 : 0 ≤ ε) (hεw : ε * (w : ℝ) ≤ 1 / 2) (hpw : p * w ≤ t)
     (hspread_ratio : 2 * (p * w : ℝ) ≤ q * r) (hunif : ∀ S ∈ F, S.card = w)
-    (hsp : IsSpreadFamily r F) (P : Finpartition (univ : Finset (Fin p))) :
+    (hsp : Cslib.IsSpread r F) (P : Finpartition (univ : Finset (Fin p))) :
     ∑ A ∈ (univ : Finset (Fin p → ↥F)).filter (fun A => depPartition (fun j => (A j).val) = P),
       |D.expect (fun x => ∏ j : Fin p, (termIndicator (A j).val x - q ^ w))| ≤
     ((F.card : ℝ) * q ^ w) ^ p * 16 ^ p *
@@ -1317,7 +1309,7 @@ private theorem card_singletons_ge {p : ℕ} (P : Finpartition (univ : Finset (F
 `Pr_D[¬ dnfSatisfies F] ≤ (1 / 2) ^ (2 * k)`. -/
 theorem spread_miss_prob_le_half_pow
     {D : FinDist ℝ (α → Bool)} {t w k : ℕ} {r q ε : ℝ} {F : Finset (Finset α)}
-    (hFne : F.Nonempty) (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F)
+    (hFne : F.Nonempty) (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F)
     (hD : IsPseudoIndependent D t ε q) (hr0 : 0 < r) (hq0 : 0 < q) (hq1 : q ≤ 1) (hε0 : 0 ≤ ε)
     (hεw : ε * (w : ℝ) ≤ pseudoIndepEpsConst) (hpw : 2 * k * w ≤ t)
     (hratio : (2 * k * w : ℝ) ≤ pseudoIndepEpsConst * (q * r)) :
@@ -1398,13 +1390,20 @@ theorem spread_miss_prob_le_half_pow
 `Pr_{x ∼ D}[¬ dnfSatisfies F x] ≤ Real.exp (-spreadExpConst * min (t / w) (r * q / w))`. -/
 theorem spread_miss_prob_le_of_pseudoIndependent
     {D : FinDist ℝ (α → Bool)} {t w : ℕ} {r q ε : ℝ} {F : Finset (Finset α)}
-    (hFne : F.Nonempty) (hw : 1 ≤ w) (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F)
-    (hD : IsPseudoIndependent D t ε q) (hr : 1 < r) (hq0 : 0 < q) (hq1 : q ≤ 1) (hε0 : 0 ≤ ε)
+    (hFne : F.Nonempty) (hw : 1 ≤ w) (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F)
+    (hD : IsPseudoIndependent D t ε q) (hq0 : 0 < q) (hq1 : q ≤ 1) (hε0 : 0 ≤ ε)
     (hε : ε ≤ pseudoIndepEpsConst / (w : ℝ))
     (hwt : 2 * w ≤ t) (hrq : 2 * (w : ℝ) ≤ pseudoIndepEpsConst * (r * q)) :
     D.prob (fun x => ¬ dnfSatisfies F x) ≤
       exp (-spreadExpConst * min ((t : ℝ) / (w : ℝ)) (r * q / (w : ℝ))) := by
   have hw_pos : (0 : ℝ) < (w : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hr : 1 < r := by
+    have hw1 : (1 : ℝ) ≤ (w : ℝ) := Nat.one_le_cast.mpr hw
+    have hrq_ge : (1024 : ℝ) ≤ r * q := by
+      unfold pseudoIndepEpsConst at hrq
+      linarith
+    nlinarith
+  have hr0 : 0 < r := zero_lt_one.trans hr
   set M := min ((t : ℝ) / (w : ℝ)) (pseudoIndepEpsConst * (r * q / (w : ℝ)))
   set k : ℕ := ⌊M / 2⌋₊
   have hM2 : 2 ≤ M := le_min ((le_div_iff₀ hw_pos).mpr (by exact_mod_cast hwt))
@@ -1441,7 +1440,7 @@ theorem spread_miss_prob_le_of_pseudoIndependent
       linarith : spreadExpConst ≤ (log 2 / 2) * pseudoIndepEpsConst) hmin0).trans_eq
     (by ring)).trans (mul_le_mul_of_nonneg_left hmin_le (by linarith : 0 ≤ log 2 / 2))
   have h2 := mul_le_mul_of_nonneg_left h2k_ge (by linarith : 0 ≤ log 2)
-  refine (spread_miss_prob_le_half_pow hFne hunif hsp hD (zero_lt_one.trans hr) hq0 hq1 hε0
+  refine (spread_miss_prob_le_half_pow hFne hunif hsp hD hr0 hq0 hq1 hε0
     ((le_div_iff₀ hw_pos).mp hε) hpw hratio).trans ?_
   rw [show (1 / 2 : ℝ) = exp (-log 2) by
       rw [exp_neg, exp_log (by norm_num : (0 : ℝ) < 2), one_div], ← exp_natCast_mul]
@@ -1452,20 +1451,25 @@ theorem spread_miss_prob_le_of_pseudoIndependent
 /-- **Theorem 2.3 (`t`-wise independent specialization)**. -/
 theorem spread_miss_prob_le_of_kWiseIndependent
     {D : FinDist ℝ (α → Bool)} {t w : ℕ} {r q : ℝ} {F : Finset (Finset α)}
-    (hFne : F.Nonempty) (hw : 1 ≤ w) (hunif : ∀ S ∈ F, S.card = w) (hsp : IsSpreadFamily r F)
-    (hD : IsKWiseIndependent D t q) (hr : 1 < r) (hq0 : 0 < q) (hq1 : q ≤ 1)
+    (hFne : F.Nonempty) (hw : 1 ≤ w) (hunif : ∀ S ∈ F, S.card = w) (hsp : Cslib.IsSpread r F)
+    (hD : IsKWiseIndependent D t q)
     (hwt : 2 * w ≤ t) (hrq : 2 * (w : ℝ) ≤ pseudoIndepEpsConst * (r * q)) :
     D.prob (fun x => ¬ dnfSatisfies F x) ≤
-      exp (-spreadExpConst * min ((t : ℝ) / (w : ℝ)) (r * q / (w : ℝ))) :=
-  spread_miss_prob_le_of_pseudoIndependent hFne hw hunif hsp hD.toPseudoIndependent_zero
-    hr hq0 hq1 le_rfl (div_nonneg pseudoIndepEpsConst_pos.le (Nat.cast_nonneg w)) hwt hrq
+      exp (-spreadExpConst * min ((t : ℝ) / (w : ℝ)) (r * q / (w : ℝ))) := by
+  have ⟨hq_nn, hq1, _⟩ := hD
+  have hq0 : 0 < q := lt_of_le_of_ne hq_nn fun hq => by
+    have hw1 : (1 : ℝ) ≤ (w : ℝ) := Nat.one_le_cast.mpr hw
+    rw [← hq, mul_zero, mul_zero] at hrq
+    linarith
+  exact spread_miss_prob_le_of_pseudoIndependent hFne hw hunif hsp hD.toPseudoIndependent_zero
+    hq0 hq1 le_rfl (div_nonneg pseudoIndepEpsConst_pos.le (Nat.cast_nonneg w)) hwt hrq
 
 /-- **Corollary 2.11 / Theorem 1.1 (Derandomized Robust Sunflower Lemma for Pseudo-Independent
 Distributions)** ([CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026], Cor. 2.11, Thm. 1.1;
 for `0 < δ ≤ 1 / 2`). -/
 theorem exists_distRobustSunflower_of_pseudoIndependent
     {D : FinDist ℝ (α → Bool)} {t w : ℕ} {r q ε δ : ℝ} {F : Finset (Finset α)}
-    (hw : 1 ≤ w) (hunif : ∀ A ∈ F, A.card = w) (hr : 1 < r) (hq0 : 0 < q) (hq1 : q ≤ 1)
+    (hw : 1 ≤ w) (hunif : ∀ A ∈ F, A.card = w) (hq0 : 0 < q) (hq1 : q ≤ 1)
     (hδ0 : 0 < δ) (hδ_half : δ ≤ 1 / 2)
     (hδ_exp : exp (-sunflowerExpConst * (r * q / (w : ℝ))) ≤ δ)
     (ht : (w : ℝ) * log (1 / δ) / sunflowerExpConst ≤ (t : ℝ))
@@ -1477,13 +1481,6 @@ theorem exists_distRobustSunflower_of_pseudoIndependent
   have hlog_ge : (1 / 2 : ℝ) < log (1 / δ) := by
     linarith [Real.log_le_log (by norm_num : (0 : ℝ) < 2)
       ((le_div_iff₀ hδ0).mpr (by linarith : (2 : ℝ) * δ ≤ 1)), Real.log_two_gt_d9]
-  obtain ⟨K, hKlt, hSne, hKiff, hKnot, hpet_unif, hpet_sp⟩ :=
-    exists_maximal_realSpread_link hw hunif hr hlarge
-  set S := F.filter (K ⊆ ·)
-  set P := S.image (· \ K)
-  set w' := w - K.card
-  have hw'_pos : (0 : ℝ) < (w' : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hw'_le : (w' : ℝ) ≤ (w : ℝ) := Nat.cast_le.mpr (Nat.sub_le w K.card)
   have hrq_lb : log (1 / δ) / sunflowerExpConst ≤ r * q / (w : ℝ) := by
     have hle := Real.log_le_log (exp_pos _) hδ_exp
     rw [Real.log_exp] at hle
@@ -1496,14 +1493,24 @@ theorem exists_distRobustSunflower_of_pseudoIndependent
     rw [lt_div_iff₀ hθ_pos]
     unfold sunflowerExpConst
     linarith
+  have hrq_gt : 2048 * (w : ℝ) < r * q := (lt_div_iff₀ hw_pos).mp (hbig.trans_le hrq_lb)
+  have hr : 1 < r := by
+    have hw1 : (1 : ℝ) ≤ (w : ℝ) := Nat.one_le_cast.mpr hw
+    nlinarith
+  obtain ⟨K, hKlt, hSne, hKiff, hKnot, hpet_unif, hpet_sp⟩ :=
+    exists_maximal_realSpread_link hw hunif hr hlarge
+  set S := F.filter (K ⊆ ·)
+  set P := S.image (· \ K)
+  set w' := w - K.card
+  have hw'_pos : (0 : ℝ) < (w' : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hw'_le : (w' : ℝ) ≤ (w : ℝ) := Nat.cast_le.mpr (Nat.sub_le w K.card)
   have hmiss := spread_miss_prob_le_of_pseudoIndependent (hSne.image (· \ K)) (by omega) hpet_unif
-    hpet_sp hD hr hq0 hq1 hε0
+    hpet_sp hD hq0 hq1 hε0
     (hε.trans (div_le_div_of_nonneg_left pseudoIndepEpsConst_pos.le hw'_pos hw'_le))
     (by exact_mod_cast (by
       linarith [(le_div_iff₀ hw_pos).mp (by linarith : (2 : ℝ) ≤ (t : ℝ) / (w : ℝ))] :
       (2 * w' : ℝ) ≤ (t : ℝ)))
     (by
-      have := (lt_div_iff₀ hw_pos).mp (lt_of_lt_of_le hbig hrq_lb)
       unfold pseudoIndepEpsConst
       linarith)
   have hexp_le : exp (-spreadExpConst * min ((t : ℝ) / (w' : ℝ)) (r * q / (w' : ℝ))) ≤ δ ^ 2 := by
@@ -1531,13 +1538,17 @@ theorem exists_distRobustSunflower_of_pseudoIndependent
 ([CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026], Cor. 2.11, Thm. 1.1; for `0 < δ ≤ 1 / 2`). -/
 theorem exists_distRobustSunflower_of_kWiseIndependent
     {D : FinDist ℝ (α → Bool)} {t w : ℕ} {r q δ : ℝ} {F : Finset (Finset α)}
-    (hw : 1 ≤ w) (hunif : ∀ A ∈ F, A.card = w) (hr : 1 < r) (hq0 : 0 < q) (hq1 : q ≤ 1)
+    (hw : 1 ≤ w) (hunif : ∀ A ∈ F, A.card = w)
     (hδ0 : 0 < δ) (hδ_half : δ ≤ 1 / 2)
     (hδ_exp : exp (-sunflowerExpConst * (r * q / (w : ℝ))) ≤ δ)
     (ht : (w : ℝ) * log (1 / δ) / sunflowerExpConst ≤ (t : ℝ))
     (hD : IsKWiseIndependent D t q) (hlarge : r ^ w ≤ (F.card : ℝ)) :
-    ∃ S ⊆ F, ∃ K : Finset α, IsDistRobustSunflower D δ S K :=
-  exists_distRobustSunflower_of_pseudoIndependent hw hunif hr hq0 hq1 hδ0 hδ_half hδ_exp ht
+    ∃ S ⊆ F, ∃ K : Finset α, IsDistRobustSunflower D δ S K := by
+  have ⟨hq_nn, hq1, _⟩ := hD
+  have hq0 : 0 < q := lt_of_le_of_ne hq_nn fun hq => by
+    rw [← hq, mul_zero, zero_div, mul_zero, exp_zero] at hδ_exp
+    linarith
+  exact exists_distRobustSunflower_of_pseudoIndependent hw hunif hq0 hq1 hδ0 hδ_half hδ_exp ht
     le_rfl (div_nonneg pseudoIndepEpsConst_pos.le (Nat.cast_nonneg w))
     hD.toPseudoIndependent_zero hlarge
 
@@ -1602,55 +1613,53 @@ private example {α : Type*} [DecidableEq α] (w : ℕ) {q ε : ℝ} (hq : 0 ≤
       0 ≤ momentBound w q ε A₁ ∧ 0 ≤ momentBound w q ε A₂ := by
   grind
 
-private theorem isSpreadFamily_graphFamily {w M : ℕ} (hM : 0 < M) :
-    IsSpreadFamily (M : ℝ) (Cslib.Sunflower.graphFamily (Fin w) (Fin M)) := by
-  have hrat : IsRatSpread (M : ℚ) (Cslib.Sunflower.graphFamily (Fin w) (Fin M)) := by
-    intro T
-    rw [Cslib.Sunflower.card_graphFamily, Fintype.card_fin, Fintype.card_fin]
-    by_cases hfunc : Set.InjOn (Prod.fst : Fin w × Fin M → Fin w) T
-    · set S : Finset (Fin w) := T.image Prod.fst
-      have hST : S.card = T.card := card_image_of_injOn hfunc
-      have hTle : T.card ≤ w := hST ▸ (card_le_univ S).trans_eq (Fintype.card_fin w)
-      let rest : Finset (Fin w) := univ \ S
-      have hrest : rest.card = w - T.card := by
-        rw [card_sdiff_of_subset (subset_univ S), card_univ, Fintype.card_fin, hST]
-      have hcard_le : ((Cslib.Sunflower.graphFamily (Fin w) (Fin M)).filter (T ⊆ ·)).card ≤
-          M ^ (w - T.card) := by
-        have hfin : Fintype.card (rest → Fin M) = M ^ (w - T.card) := by
-          rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_coe, hrest]
-        rw [← hfin, ← card_univ]
-        classical
-        let φ : Finset (Fin w × Fin M) → (rest → Fin M) := fun A i =>
-          if h : ∃ f : Fin w → Fin M, Cslib.Sunflower.functionGraph f = A then
-            Classical.choose h i.val
-          else ⟨0, hM⟩
-        refine card_le_card_of_injOn φ (fun _ _ => mem_univ _) fun A₁ hA₁ A₂ hA₂ heq => ?_
-        obtain ⟨hA₁F, hTA₁⟩ := mem_filter.mp hA₁
-        obtain ⟨hA₂F, hTA₂⟩ := mem_filter.mp hA₂
-        have hex₁ := Cslib.Sunflower.mem_graphFamily.mp hA₁F
-        have hex₂ := Cslib.Sunflower.mem_graphFamily.mp hA₂F
-        rw [← Classical.choose_spec hex₁, ← Classical.choose_spec hex₂]
-        refine congrArg Cslib.Sunflower.functionGraph (funext fun i => ?_)
-        by_cases hiS : i ∈ S
-        · obtain ⟨p, hpT, rfl⟩ := mem_image.mp hiS
-          have hp₁ := Cslib.Sunflower.mem_functionGraph.mp
-            ((Classical.choose_spec hex₁).symm ▸ hTA₁ hpT)
-          have hp₂ := Cslib.Sunflower.mem_functionGraph.mp
-            ((Classical.choose_spec hex₂).symm ▸ hTA₂ hpT)
-          exact hp₁.trans hp₂.symm
-        · have hval := congrFun heq ⟨i, mem_sdiff.mpr ⟨mem_univ i, hiS⟩⟩
-          simp only [φ, hex₁, hex₂, ↓reduceDIte] at hval
-          exact hval
-      exact_mod_cast (Nat.mul_le_mul_left (M ^ T.card) hcard_le).trans_eq
-        (by rw [← pow_add, Nat.add_sub_of_le hTle])
-    · rw [filter_eq_empty_iff.mpr fun A hAF hTA => by
-          obtain ⟨f, rfl⟩ := Cslib.Sunflower.mem_graphFamily.mp hAF
-          exact hfunc fun p hp q hq hfst =>
-            Prod.ext hfst ((Cslib.Sunflower.mem_functionGraph.mp (hTA hp)).symm.trans
-              ((congrArg f hfst).trans (Cslib.Sunflower.mem_functionGraph.mp (hTA hq)))),
-        card_empty, Nat.cast_zero, mul_zero]
-      positivity
-  simpa only [Rat.cast_natCast] using isSpreadFamily_of_isRatSpread hrat
+private theorem isSpread_graphFamily {w M : ℕ} (hM : 0 < M) :
+    Cslib.IsSpread (M : ℝ) (Cslib.Sunflower.graphFamily (Fin w) (Fin M)) := by
+  intro T
+  rw [Cslib.Sunflower.card_graphFamily, Fintype.card_fin, Fintype.card_fin]
+  by_cases hfunc : Set.InjOn (Prod.fst : Fin w × Fin M → Fin w) T
+  · set S : Finset (Fin w) := T.image Prod.fst
+    have hST : S.card = T.card := card_image_of_injOn hfunc
+    have hTle : T.card ≤ w := hST ▸ (card_le_univ S).trans_eq (Fintype.card_fin w)
+    let rest : Finset (Fin w) := univ \ S
+    have hrest : rest.card = w - T.card := by
+      rw [card_sdiff_of_subset (subset_univ S), card_univ, Fintype.card_fin, hST]
+    have hcard_le : ((Cslib.Sunflower.graphFamily (Fin w) (Fin M)).filter (T ⊆ ·)).card ≤
+        M ^ (w - T.card) := by
+      have hfin : Fintype.card (rest → Fin M) = M ^ (w - T.card) := by
+        rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_coe, hrest]
+      rw [← hfin, ← card_univ]
+      classical
+      let φ : Finset (Fin w × Fin M) → (rest → Fin M) := fun A i =>
+        if h : ∃ f : Fin w → Fin M, Cslib.Sunflower.functionGraph f = A then
+          Classical.choose h i.val
+        else ⟨0, hM⟩
+      refine card_le_card_of_injOn φ (fun _ _ => mem_univ _) fun A₁ hA₁ A₂ hA₂ heq => ?_
+      obtain ⟨hA₁F, hTA₁⟩ := mem_filter.mp hA₁
+      obtain ⟨hA₂F, hTA₂⟩ := mem_filter.mp hA₂
+      have hex₁ := Cslib.Sunflower.mem_graphFamily.mp hA₁F
+      have hex₂ := Cslib.Sunflower.mem_graphFamily.mp hA₂F
+      rw [← Classical.choose_spec hex₁, ← Classical.choose_spec hex₂]
+      refine congrArg Cslib.Sunflower.functionGraph (funext fun i => ?_)
+      by_cases hiS : i ∈ S
+      · obtain ⟨p, hpT, rfl⟩ := mem_image.mp hiS
+        have hp₁ := Cslib.Sunflower.mem_functionGraph.mp
+          ((Classical.choose_spec hex₁).symm ▸ hTA₁ hpT)
+        have hp₂ := Cslib.Sunflower.mem_functionGraph.mp
+          ((Classical.choose_spec hex₂).symm ▸ hTA₂ hpT)
+        exact hp₁.trans hp₂.symm
+      · have hval := congrFun heq ⟨i, mem_sdiff.mpr ⟨mem_univ i, hiS⟩⟩
+        simp only [φ, hex₁, hex₂, ↓reduceDIte] at hval
+        exact hval
+    exact_mod_cast (Nat.mul_le_mul_left (M ^ T.card) hcard_le).trans_eq
+      (by rw [← pow_add, Nat.add_sub_of_le hTle])
+  · rw [filter_eq_empty_iff.mpr fun A hAF hTA => by
+        obtain ⟨f, rfl⟩ := Cslib.Sunflower.mem_graphFamily.mp hAF
+        exact hfunc fun p hp q hq hfst =>
+          Prod.ext hfst ((Cslib.Sunflower.mem_functionGraph.mp (hTA hp)).symm.trans
+            ((congrArg f hfst).trans (Cslib.Sunflower.mem_functionGraph.mp (hTA hq)))),
+      card_empty, Nat.cast_zero, mul_zero]
+    positivity
 
 private noncomputable def perturbedMixDist (w M : ℕ) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) :
     FinDist ℝ (Fin w × Fin M → Bool) :=
@@ -1717,7 +1726,6 @@ private theorem nonvacuity_sunflower_params {w : ℕ} (hw : 1 ≤ w) :
       (∀ A ∈ Cslib.Sunflower.graphFamily (Fin w) (Fin M), A.card = w) ∧
       2 ≤ M ∧
       2 * w ≤ t ∧
-      (1 : ℝ) < (M : ℝ) ∧
       0 < ε ∧
       ε ≤ 1 ∧
       2 * (w : ℝ) ≤ pseudoIndepEpsConst * ((M : ℝ) * (1 / 2)) ∧
@@ -1741,7 +1749,6 @@ private theorem nonvacuity_sunflower_params {w : ℕ} (hw : 1 ≤ w) :
     push_cast
     ring
   refine ⟨card_pos.mp ?_, fun A hA => ?_, hM2, hwt,
-    by exact_mod_cast (by omega : 1 < M),
     div_pos pseudoIndepEpsConst_pos hw_pos,
     (div_le_one hw_pos).mpr ((by
         unfold pseudoIndepEpsConst
@@ -1782,12 +1789,12 @@ private example (w : ℕ) (hw : 1 ≤ w) :
         (fun x => ¬ dnfSatisfies (Cslib.Sunflower.graphFamily (Fin w) (Fin M)) x) ≤
         exp (-spreadExpConst * min ((t : ℝ) / (w : ℝ)) ((M : ℝ) * (1 / 2) / (w : ℝ))) := by
   intro M t ε
-  obtain ⟨hFne, hunif, hM2, hwt, hMgt, hε0_pos, hε1, hrq, -, -, -⟩ := nonvacuity_sunflower_params hw
+  obtain ⟨hFne, hunif, hM2, hwt, hε0_pos, hε1, hrq, -, -, -⟩ := nonvacuity_sunflower_params hw
   exact ⟨hε0_pos.le, hε1,
     not_isKWiseIndependent_two_perturbedMixDist hw hM2 hε0_pos hε1,
     spread_miss_prob_le_of_pseudoIndependent hFne hw hunif
-      (isSpreadFamily_graphFamily (by omega))
-      (isPseudoIndependent_perturbedMixDist w M t hε0_pos.le hε1) hMgt (by norm_num) (by norm_num)
+      (isSpread_graphFamily (by omega))
+      (isPseudoIndependent_perturbedMixDist w M t hε0_pos.le hε1) (by norm_num) (by norm_num)
       hε0_pos.le le_rfl hwt hrq⟩
 
 /-- Asymptotic non-vacuity of Theorem 2.3 (`spread_miss_prob_le_of_kWiseIndependent`) under the
@@ -1800,11 +1807,10 @@ private example (w : ℕ) (hw : 1 ≤ w) :
       (fun x => ¬ dnfSatisfies (Cslib.Sunflower.graphFamily (Fin w) (Fin M)) x) ≤
       exp (-spreadExpConst * min ((t : ℝ) / (w : ℝ)) ((M : ℝ) * (1 / 2) / (w : ℝ))) := by
   intro M t
-  obtain ⟨hFne, hunif, hM2, hwt, hMgt, -, -, hrq, -, -, -⟩ := nonvacuity_sunflower_params hw
+  obtain ⟨hFne, hunif, hM2, hwt, -, -, hrq, -, -, -⟩ := nonvacuity_sunflower_params hw
   exact spread_miss_prob_le_of_kWiseIndependent hFne hw hunif
-    (isSpreadFamily_graphFamily (by omega))
-    (isKWiseIndependent_productBernoulli (1 / 2) (by norm_num) (by norm_num) t) hMgt
-    (by norm_num) (by norm_num) hwt hrq
+    (isSpread_graphFamily (by omega))
+    (isKWiseIndependent_productBernoulli (1 / 2) (by norm_num) (by norm_num) t) hwt hrq
 
 /-- Asymptotic non-vacuity of Corollary 2.11 (`exists_distRobustSunflower_of_pseudoIndependent`)
 on a genuinely non-`2`-wise-independent distribution with `δ = 1 / 4` for every `w ≥ 1`. -/
@@ -1817,9 +1823,9 @@ private example (w : ℕ) (hw : 1 ≤ w) :
       S ⊆ Cslib.Sunflower.graphFamily (Fin w) (Fin M) ∧
         IsDistRobustSunflower (perturbedMixDist w M ε hε0 hε1) (1 / 4) S K := by
   intro M ε
-  obtain ⟨-, hunif, hM2, -, hMgt, hε0_pos, hε1, -, hδ_exp, ht, hlarge⟩ :=
+  obtain ⟨-, hunif, hM2, -, hε0_pos, hε1, -, hδ_exp, ht, hlarge⟩ :=
     nonvacuity_sunflower_params hw
-  obtain ⟨S, hSF, K, hRS⟩ := exists_distRobustSunflower_of_pseudoIndependent hw hunif hMgt
+  obtain ⟨S, hSF, K, hRS⟩ := exists_distRobustSunflower_of_pseudoIndependent hw hunif
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) hδ_exp ht hε0_pos.le le_rfl
     (isPseudoIndependent_perturbedMixDist w M (2 ^ 14 * w) hε0_pos.le hε1) hlarge
   exact ⟨hε0_pos.le, hε1, S, K,
@@ -1835,8 +1841,8 @@ private example (w : ℕ) (hw : 1 ≤ w) :
           (fun _ => by norm_num) (fun _ => by norm_num))
         (1 / 4) S K := by
   intro M
-  obtain ⟨-, hunif, -, -, hMgt, -, -, -, hδ_exp, ht, hlarge⟩ := nonvacuity_sunflower_params hw
-  exact exists_distRobustSunflower_of_kWiseIndependent hw hunif hMgt (by norm_num) (by norm_num)
+  obtain ⟨-, hunif, -, -, -, -, -, hδ_exp, ht, hlarge⟩ := nonvacuity_sunflower_params hw
+  exact exists_distRobustSunflower_of_kWiseIndependent hw hunif
     (by norm_num) (by norm_num) hδ_exp ht
     (isKWiseIndependent_productBernoulli (1 / 2) (by norm_num) (by norm_num) (2 ^ 14 * w)) hlarge
 
