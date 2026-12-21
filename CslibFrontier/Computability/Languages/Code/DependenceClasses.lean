@@ -57,7 +57,8 @@ With these, this module proves:
 
 The ambient set is `List α` rather than `X⁺`. The predicates `IsSuffixFree`, `IsInfixFree`,
 `IsPInfix`, … of this library allow the empty word, so for instance `{[]}` is suffix-free; the
-dependence systems above are their complements and hence have `{[]}` as an independent set. In
+dependence systems above are their complements and hence, except for `IsSolid`, which excludes
+the empty word, have `{[]}` as an independent set. In
 the minimality statements of p. 558 the empty word must be excluded explicitly: `{L | [] ∈ L}`
 is a dependence system for which every right semaphore code is independent but `{[]}` is not
 (`setOf_isPInfix_notMem_lowerBounds`).
