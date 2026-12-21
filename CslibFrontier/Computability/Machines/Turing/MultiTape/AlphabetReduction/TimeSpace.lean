@@ -46,10 +46,10 @@ The machines are those of `Turing.MultiTapeTM`, with the conventions of this lib
 only a two-element alphabet such as `{β, 1}` in its storage. Against his definitions:
 
 * **Tape shape.** A `k`-tape TM has as storage `k` linear tapes with one head each (Section
-  1.1.2, p. 11), and a linear tape may be infinite in one direction or in both (p. 9).
-  Our work tapes are the two-way case. The simulator uses cells to the left of each block,
-  including negative cells at the first block, so a one-way tape would need the blocks shifted;
-  that variant is not proved here.
+  1.1.2, p. 11). A linear work tape has the natural numbers or the integers as its cells, and is
+  then infinite in one direction or in both (p. 9). Our work tapes are the two-way case. The
+  simulator uses cells to the left of each block, including negative cells at the first block, so
+  a one-way tape would need the blocks shifted; that variant is not proved here.
 * **Input tape.** Theorem 1.4.10 leaves open where the input sits: nothing in Section 1.4 says
   whether its machines have a separate input tape. The formalisation settles this with a separate
   read-only input tape and a write-only output tape besides the `k` work tapes, so his `k` is our

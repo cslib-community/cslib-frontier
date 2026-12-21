@@ -19,7 +19,7 @@ register_result "multitape-alphabet-reduction" where
   sources := [
     { paper := Reischuk1999, theorem := "Theorem 1.4.10 (Alphabet-Reduktion)",
       locator := "p. 54; the classes DTimeSpace_G p. 49, time and space Definition 1.4.2 p. 46, \
-        space Definition 1.1.2 pp. 7–8, linear tapes p. 9, k-tape TMs Section 1.1.2 p. 11" },
+        space Definition 1.1.2 pp. 7–8, linear work tapes p. 9, k-tape TMs p. 11" },
     { paper := AroraBarak07, theorem := "Claim 1.8",
       locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
   ]
@@ -37,11 +37,12 @@ register_result "multitape-alphabet-reduction" where
     for w = Nat.clog 2 (card Γ + 1), and its work tapes hold only the blank and true. Reischuk: \
     every language in DTimeSpace_k(T, S) is accepted by an O(T)-time- and O(S)-space-bounded \
     k-tape DTM using only a two-element alphabet such as {β, 1} in its storage. His k tapes are \
-    linear (Section 1.1.2, p. 11), infinite in one direction or in both (p. 9); ours \
-    are the two-way case, and the simulator uses cells left of its start cell. His theorem leaves \
-    open whether the input has its own tape (nothing in Section 1.4 says); we settle it with a \
-    separate input tape and output tape besides the k work tapes, so his k is our k. His general \
-    rule (Section 1.1.2), the input on the first tape, is not treated here. \
+    linear (Section 1.1.2, p. 11), with the natural numbers or the integers as cells, infinite in \
+    one direction or in both (p. 9); ours are the two-way case, and the simulator uses cells left \
+    of its start cell. His theorem leaves open whether the input has its own tape (nothing in \
+    Section 1.4 says); we settle it with a separate input tape and output tape besides the k work \
+    tapes, so his k is our k. His general rule (Section 1.1.2), the input on the first tape, is \
+    not treated here. \
     His proof codes each symbol, the blank included, as log |Σ| bits with β for 0; that is \
     AlphabetReduction.BlockCode.blankZero. His time bound holds on every input (Definition \
     1.4.2), as ours. His space counts the cells a head enters (Definition 1.1.2), as ours, but \
