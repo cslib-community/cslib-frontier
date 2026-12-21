@@ -526,7 +526,8 @@ theorem vbaEnv_arith {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp) :
     exact hb_le_e.trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
   exact ⟨h10, hptr_w, hptr_pg⟩
 
-private theorem vbaSlabBits_le_pageBits {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp)
+/-- Slab bit width `vbaSlabBits vp.ell c` fits inside `vbaPageBits vp.ell` and `vp.frp.w`. -/
+theorem vbaSlabBits_le_pageBits {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp)
     {c : ℕ} (hcM : c ≤ vbaCMax vp.frp.b) :
     vbaSlabBits vp.ell c ≤ vbaPageBits vp.ell ∧ vbaSlabBits vp.ell c ≤ vp.frp.w ∧
       0 < vbaPageBits vp.ell / vbaSlabBits vp.ell c := by
@@ -619,7 +620,9 @@ private theorem ft_writeAux1 {vp : VBAParams} {s : Memory.State} {N idx val : �
   simpa only [Nat.one_mul] using
     ft_writeAuxBundle hctx hwf (r := 1) (val := val) (by decide) h10e hidx hpw
 
-private theorem ft_writeScDir {vp : VBAParams} {s : Memory.State} {idx val : ℕ}
+/-- Bundled `VBAModifiesOnly`, `Memory.WellFormed`, and `Memory.FramedTriple` for writing a
+`vbaScDir` entry. -/
+theorem ft_writeScDir {vp : VBAParams} {s : Memory.State} {idx val : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hwf : Memory.WellFormed vp.frp.w s)
     (h8e : 8 * vp.ell ≤ vp.frp.w) (hidx : idx < vbaNumSc vp) :
     let m' := writePacked (vp.frp.base + vp.offAux) (8 * vp.ell) vp.frp.w s.mem idx val
@@ -631,7 +634,9 @@ private theorem ft_writeScDir {vp : VBAParams} {s : Memory.State} {idx val : ℕ
   simpa only [Nat.zero_mul, Nat.add_zero] using
     ft_writeAuxBundle hctx hwf (r := 0) (val := val) (by decide) h8e hidx hctx.env.dir_le_reg
 
-private theorem ft_writeMetaSlice {vp : VBAParams} {s : Memory.State} {gOff bitOff len val : ℕ}
+/-- Bundled `VBAModifiesOnly`, `Memory.WellFormed`, and `Memory.FramedTriple` for writing a
+`SlotMeta` page slice. -/
+theorem ft_writeMetaSlice {vp : VBAParams} {s : Memory.State} {gOff bitOff len val : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hwf : Memory.WellFormed vp.frp.w s)
     (hg : gOff < vp.maxPages) (hlen : len ≤ vp.frp.w) (hbEnd : bitOff + len ≤ vbaPageBits vp.ell) :
     let wOff := pageSliceWordOff vp.frp.w (vbaPageBits vp.ell)
@@ -1081,7 +1086,9 @@ private theorem vba_tailSc_lt {vp : VBAParams} {sc tailOwn : ℕ}
   unfold vbaNumSc at hsc ⊢
   stride_omega
 
-private theorem vba_scDir_write_frame {vp : VBAParams} {mem : ℕ → ℕ} {sc v : ℕ}
+/-- Updating one `vbaScDir` entry preserves headers, `vbaAux1`, `vbaPageGOff`, `SlotMeta`
+slices, and all other `vbaScDir` entries (`VBAOtherViewsEq`). -/
+theorem vba_scDir_write_frame {vp : VBAParams} {mem : ℕ → ℕ} {sc v : ℕ}
     (henv : VBAEnv vp.frp.w vp) (hdisj : VBADisjoint vp.frp.w vp) (hsc : sc < vbaNumSc vp) :
     let m' := writePacked (vp.frp.base + vp.offAux) (8 * vp.ell) vp.frp.w mem sc v
     VBAOtherViewsEq vp m' mem (fun _ => True) (· ≠ sc) (fun _ _ _ => True) := by
