@@ -11,7 +11,6 @@ public import CslibFrontier.Languages.Digital.FaultRun
 public import CslibFrontier.Languages.Digital.Lanes
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Runs with flipped nets in lanes, for kernel reduction
@@ -165,7 +164,7 @@ noncomputable def gateT (L n : ℕ) (T : WordTree) : Op × List ℕ → ℕ
   | (op, args) => opLanes L op (argT n T args)
 
 /-- A gate in lanes is `Cslib.Digital.Netlist.opLanes` on its operands. -/
-theorem gateT_eq (L n : ℕ) (T : WordTree) (g : Op × List ℕ) :
+private theorem gateT_eq (L n : ℕ) (T : WordTree) (g : Op × List ℕ) :
     gateT L n T g = opLanes L g.1 (argT n T g.2) := by
   rcases g with ⟨op, args⟩
   cases op <;> rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;> rfl
@@ -178,19 +177,12 @@ noncomputable def evalT (L : ℕ) : ℕ → WordTree → List (Op × List ℕ) �
 
 @[simp] theorem evalT_nil (L n : ℕ) (T : WordTree) (ms : List ℕ) : evalT L n T [] ms = T := rfl
 
-theorem evalT_cons (L n : ℕ) (T : WordTree) (g : Op × List ℕ) (gs : List (Op × List ℕ))
-    (ms : List ℕ) : evalT L n T (g :: gs) ms =
-      evalT L (n + 1) (T.set n (xorMask (gateT L n T g) (ms.headD 0))) gs ms.tail := rfl
-
 /-- The words `ws` written at the addresses `n`, `n + 1`, .... -/
 noncomputable def initT : ℕ → WordTree → List ℕ → WordTree
   | _, T, [] => T
   | n, T, w :: ws => initT (n + 1) (T.set n w) ws
 
 @[simp] theorem initT_nil (n : ℕ) (T : WordTree) : initT n T [] = T := rfl
-
-theorem initT_cons (n : ℕ) (T : WordTree) (w : ℕ) (ws : List ℕ) :
-    initT n T (w :: ws) = initT (n + 1) (T.set n w) ws := rfl
 
 /-- The words `ws` with the masks `ms` xored in, in order (a missing mask is `0`). -/
 def xorList : List ℕ → List ℕ → List ℕ
@@ -217,7 +209,8 @@ def maskAt (mi mg : List ℕ) (j : ℕ) : ℕ :=
 
 /-! ### Soundness -/
 
-theorem testBit_xorMask (w m ℓ : ℕ) : (xorMask w m).testBit ℓ = (w.testBit ℓ ^^ m.testBit ℓ) := by
+private theorem testBit_xorMask (w m ℓ : ℕ) :
+    (xorMask w m).testBit ℓ = (w.testBit ℓ ^^ m.testBit ℓ) := by
   unfold xorMask
   by_cases h : m = 0
   · subst h; simp
@@ -227,16 +220,16 @@ theorem testBit_xorMask (w m ℓ : ℕ) : (xorMask w m).testBit ℓ = (w.testBit
 
 /-- The invariant of the tree after `n` signals in lane `ℓ`: it holds the values `E`, and is
 complete of depth `d` with room for `n`. -/
-def TreeInv (d ℓ n : ℕ) (T : WordTree) (E : List Bool) : Prop :=
+private def TreeInv (d ℓ n : ℕ) (T : WordTree) (E : List Bool) : Prop :=
   WordTree.Complete d T ∧ E.length = n ∧ ∀ j, (rdT n T j).testBit ℓ = E.getD j false
 
-theorem rdT_testBit_of_ge {n j : ℕ} (T : WordTree) (ℓ : ℕ) (h : n ≤ j) :
+private theorem rdT_testBit_of_ge {n j : ℕ} (T : WordTree) (ℓ : ℕ) (h : n ≤ j) :
     (rdT n T j).testBit ℓ = false := by
   have : Nat.blt j n = false := by rw [Bool.eq_false_iff, ne_eq, Nat.blt_eq]; omega
   simp [rdT, this]
 
 /-- Writing a value at address `n` extends the invariant. -/
-theorem treeInv_set {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h : TreeInv d ℓ n T E)
+private theorem treeInv_set {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h : TreeInv d ℓ n T E)
     (hn : n < 2 ^ d) (w : ℕ) : TreeInv d ℓ (n + 1) (T.set n w) (E ++ [w.testBit ℓ]) := by
   obtain ⟨hc, hlen, hE⟩ := h
   refine ⟨WordTree.complete_set d T n w hc, by simp [hlen], fun j => ?_⟩
@@ -253,8 +246,8 @@ theorem treeInv_set {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h : TreeInv 
   · simp [show ¬ j < n + 1 by omega, show ¬ j < n by omega, show j ≠ n by omega]
 
 /-- Lane `ℓ` of a gate's operand. -/
-theorem testBit_gateT_operand {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h : TreeInv d ℓ n T E)
-    (args : List ℕ) (k : ℕ) :
+private theorem testBit_gateT_operand {d ℓ n : ℕ} {T : WordTree} {E : List Bool}
+    (h : TreeInv d ℓ n T E) (args : List ℕ) (k : ℕ) :
     (argT n T args k).testBit ℓ = args[k]?.elim false (E.getD · false) := by
   unfold argT
   rcases args[k]? with _ | a
@@ -262,7 +255,7 @@ theorem testBit_gateT_operand {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h 
   · exact h.2.2 a
 
 /-- **The gates in lanes**: lane `ℓ < L` is the evaluation with the flips of lane `ℓ`. -/
-theorem treeInv_evalT {d L ℓ : ℕ} (hℓ : ℓ < L) :
+private theorem treeInv_evalT {d L ℓ : ℕ} (hℓ : ℓ < L) :
     ∀ (gs : List (Op × List ℕ)) (ms : List ℕ) (n : ℕ) (T : WordTree) (E : List Bool)
       (F : ℕ → Bool), TreeInv d ℓ n T E → n + gs.length ≤ 2 ^ d →
       (∀ i, F (n + i) = (ms.getD i 0).testBit ℓ) →
@@ -277,7 +270,7 @@ theorem treeInv_evalT {d L ℓ : ℕ} (hℓ : ℓ < L) :
     have := ih ms.tail (n + 1) _ _ F hstep (by simp at hn; omega) (fun i => by
       rw [show n + 1 + i = n + (i + 1) by omega, hF]
       cases ms <;> simp)
-    rw [show n + (g :: gs).length = n + 1 + gs.length by simp; omega, evalT_cons]
+    rw [show n + (g :: gs).length = n + 1 + gs.length by simp; omega, evalT]
     have heq : (g :: gs).foldl (faultyGate (flipMap F)) E =
         gs.foldl (faultyGate (flipMap F))
           (E ++ [(xorMask (gateT L n T g) (ms.headD 0)).testBit ℓ]) := by
@@ -295,7 +288,7 @@ theorem treeInv_evalT {d L ℓ : ℕ} (hℓ : ℓ < L) :
     exact this
 
 /-- Writing a list of words keeps the invariant. -/
-theorem treeInv_initT {d ℓ : ℕ} :
+private theorem treeInv_initT {d ℓ : ℕ} :
     ∀ (ws : List ℕ) (n : ℕ) (T : WordTree) (E : List Bool), TreeInv d ℓ n T E →
       n + ws.length ≤ 2 ^ d →
       TreeInv d ℓ (n + ws.length) (initT n T ws) (E ++ ws.map (Nat.testBit · ℓ)) := by
@@ -305,14 +298,14 @@ theorem treeInv_initT {d ℓ : ℕ} :
   | cons w ws ih =>
     intro n T E h hn
     have := ih (n + 1) _ _ (treeInv_set h (by simp at hn; omega) w) (by simp at hn; omega)
-    rw [show n + (w :: ws).length = n + 1 + ws.length by simp; omega, initT_cons]
+    rw [show n + (w :: ws).length = n + 1 + ws.length by simp; omega, initT]
     simpa using this
 
 /-- The empty tree holds no signal. -/
-theorem treeInv_full (d ℓ : ℕ) : TreeInv d ℓ 0 (WordTree.full d) [] :=
+private theorem treeInv_full (d ℓ : ℕ) : TreeInv d ℓ 0 (WordTree.full d) [] :=
   ⟨WordTree.complete_full d, rfl, fun _ => rdT_testBit_of_ge _ _ (Nat.zero_le _)⟩
 
-theorem getD_xorList_testBit (ℓ : ℕ) :
+private theorem getD_xorList_testBit (ℓ : ℕ) :
     ∀ (ws ms : List ℕ) (j : ℕ), ((xorList ws ms).getD j 0).testBit ℓ =
       if j < ws.length then (ws.getD j 0).testBit ℓ ^^ (ms.getD j 0).testBit ℓ else false
   | [], _, j => by simp [xorList]
@@ -329,7 +322,7 @@ theorem getD_xorList_testBit (ℓ : ℕ) :
       exact getD_xorList_testBit ℓ ws ms j
 
 /-- The invariant depends on the values only through their lookups. -/
-theorem TreeInv.congr {d ℓ n : ℕ} {T : WordTree} {E E' : List Bool} (h : TreeInv d ℓ n T E)
+private theorem TreeInv.congr {d ℓ n : ℕ} {T : WordTree} {E E' : List Bool} (h : TreeInv d ℓ n T E)
     (hlen : E'.length = n) (hE : ∀ j, E.getD j false = E'.getD j false) : TreeInv d ℓ n T E' :=
   ⟨h.1, hlen, fun j => (h.2.2 j).trans (hE j)⟩
 
@@ -349,9 +342,14 @@ theorem testBit_cycleT {d L ℓ : ℕ} (hℓ : ℓ < L) {U X : List ℕ} (mi mg 
   have hn : N.inputs + N.regs ≤ 2 ^ d := by unfold signalCount at hd; omega
   have hlenx : (xorList (U ++ X) mi).length = N.inputs + N.regs := by
     have : ∀ (ws ms : List ℕ), (xorList ws ms).length = ws.length := by
-      intro ws; induction ws with
-      | nil => intro ms; rfl
-      | cons w ws ih => intro ms; cases ms <;> simp [xorList, ih]
+      intro ws
+      induction ws with
+      | nil =>
+        intro ms
+        rfl
+      | cons w ws ih =>
+        intro ms
+        cases ms <;> simp [xorList, ih]
     simp [this, hU, hX]
   have h0 := treeInv_initT (ℓ := ℓ) (xorList (U ++ X) mi) 0 _ [] (treeInv_full d ℓ)
     (by rw [hlenx]; omega)
@@ -369,15 +367,14 @@ theorem testBit_cycleT {d L ℓ : ℕ} (hℓ : ℓ < L) {U X : List ℕ} (mi mg 
   rw [show false = (0 : ℕ).testBit ℓ from (Nat.zero_testBit ℓ).symm, List.getD_map,
     getD_xorList_testBit, List.length_append, hU, hX, Nat.zero_testBit]
   by_cases hj : j < N.inputs + N.regs
-  · rw [← getD_foldl_faultyGate_of_lt (flipMap (N.laneFlips mi mg ℓ)) N.gates _ (by simpa using hj)]
-    change _ = (N.faultySignals _ _ _).getD j false
-    rw [getD_faultySignals_of_lt _ _ _ _ hj]
+  · rw [List.getD_ofFn_append]
     by_cases hi : j < N.inputs
     · simp [hi, hj, laneOf, laneFlips, maskAt, flipMap,
         List.getElem?_append_left (show j < U.length by rw [hU]; exact hi)]
     · have hr : j - N.inputs < N.regs := by omega
       simp [hi, hr, hj, laneOf, laneFlips, maskAt, flipMap,
-        List.getElem?_append_right (show U.length ≤ j by rw [hU]; omega), hU]
+        List.getElem?_append_right (show U.length ≤ j by rw [hU]; omega), hU,
+        Nat.add_sub_cancel' (not_lt.1 hi)]
   · rw [List.getD_eq_default _ _ (by simp; omega)]
     simp [hj]
 
