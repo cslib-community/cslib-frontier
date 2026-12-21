@@ -36,11 +36,7 @@ local notation "Bundles" => Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (B
 def orderedBundle (b : Bundles) :
     Fin (Q + 3 * Q) ≃ {u // step.arcGroup u = bundleNumber n j r b} :=
   let O := relativeBundleOrder step.geometry
-  let group := Sum.elim step.geometry.heavyBundle step.geometry.assignedBundle
-  let fiber : {u // step.arcGroup u = bundleNumber n j r b} ≃ {e // group e = b} :=
-    Equiv.subtypeEquiv step.splitClass.symm (fun _ => (bundleNumber n j r).injective.eq_iff)
-  finSumFinEquiv.symm.trans (((O.heavy b).sumCongr (O.motif b)).trans
-    (Equiv.subtypeSum.symm.trans fiber.symm))
+  finSumFinEquiv.symm.trans (((O.heavy b).sumCongr (O.motif b)).trans (step.arcGroupFiber b).symm)
 
 /-- Both parts of the numbered bundle use the same physical dart enumeration. -/
 theorem orderedBundle_val (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
