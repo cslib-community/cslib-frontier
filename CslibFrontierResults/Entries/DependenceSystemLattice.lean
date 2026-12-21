@@ -43,7 +43,7 @@ register_result "dependence-system-lattice-gap-theorem" where
     Cslib.Language.isNDependenceSystem_upperClosure,
     Cslib.Language.nDependenceCore_compl_subset_upperClosure
   ]
-  review := .externalAgentReviewed
+  review := .agentReviewed
   reviewNote := "Independent agent primary-source check by claude-source-20200 at commit \
     2f30938b9c against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 516, 522, 546–549 and 561–567; scan SHA-256 10c9ada5…a83bab); \
