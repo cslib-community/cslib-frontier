@@ -74,7 +74,7 @@ private theorem abs_mul_prob_mulVec_zero_sub_one_le_of_smallBias
         (X.toOuterMeasure {x | A *ᵥ (fun j => bitEquiv.symm (x j)) = 0}).toReal - 1| ≤
       (2 ^ A.rank - 1) * ε := by
   classical
-  let B := A.selectRowBasis
+  let B := Cslib.ForMathlib.Matrix.selectRowBasis A
   let c : Fin A.rank → n → Bool := fun i j => bitEquiv (A (B.rowIdx i) j)
   let f : (n → Bool) → Fin A.rank → Bool := fun x i => c i ⬝ᵥ x
   have hf : IsSmallBias ε (X.map f) := by
@@ -120,8 +120,8 @@ theorem abs_mul_prob_forall_mulVec_eq_sub_one_le_of_smallBias
         N *ᵥ (fun j => bit (x (t, j)))} := by
     ext x
     simp only [Set.mem_ofPred_eq, funext_iff, Prod.forall, A,
-      one_kronecker_mulVec_apply, Pi.zero_apply, sub_mulVec, Pi.sub_apply, sub_eq_zero,
-      bit_eq_bitEquiv_symm]
+      Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply, Pi.zero_apply, sub_mulVec,
+      Pi.sub_apply, sub_eq_zero, bit_eq_bitEquiv_symm]
   have hrank : A.rank = Fintype.card κ * (M - N).rank := by
     simp only [A, rank_kronecker, rank_one]
   simpa only [hevent, hrank] using

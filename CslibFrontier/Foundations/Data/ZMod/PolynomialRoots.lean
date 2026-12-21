@@ -31,19 +31,24 @@ most `f.natDegree` roots of `G` in `ZMod p`.
 
 ## Main results
 
-* `ZMod.card_filter_castHom_eq`: every fibre of the reduction `ZMod n → ZMod d`, for `d ∣ n`, has
-  `n / d` elements.
-* `ZMod.card_filter_eval_eq_zero_le`: the root bound `f.natDegree * (n / n.minFac)`.
-* `Nat.minFac_mul_pow`: for primes `p < q` and `ζ ≠ 0`, the smallest prime factor of `(p * q) ^ ζ`
-  is `p`, which evaluates the bound for the moduli of Damgård–Jurik encryption. Its Mathlib
-  destination is `Mathlib/Data/Nat/Prime/Pow.lean`, beside `Nat.pow_minFac`.
+* `Cslib.ForMathlib.ZMod.card_filter_castHom_eq`: every fibre of the reduction `ZMod n → ZMod d`,
+  for `d ∣ n`, has `n / d` elements.
+* `Cslib.ForMathlib.ZMod.card_filter_eval_eq_zero_le`: the root bound
+  `f.natDegree * (n / n.minFac)`.
+* `Cslib.ForMathlib.Nat.minFac_mul_pow`: for primes `p < q` and `ζ ≠ 0`, the smallest prime factor
+  of `(p * q) ^ ζ` is `p`, which evaluates the bound for the moduli of Damgård–Jurik encryption. Its
+  Mathlib destination is `Mathlib/Data/Nat/Prime/Pow.lean`, beside `Nat.pow_minFac`.
 -/
 
 public section
 
 open Finset Polynomial
 
-namespace ZMod
+section
+
+open _root_.ZMod
+
+namespace Cslib.ForMathlib.ZMod
 
 /-- Reducing `ZMod n` modulo a divisor `d` has fibres of size exactly `n / d`. The fibre over `0`
 is `ZMod.card_filter_dvd_val`; the others are its translates. -/
@@ -127,10 +132,13 @@ theorem card_filter_eval_eq_zero_le {n : ℕ} [NeZero n] {f : (ZMod n)[X]} (hf :
     Nat.div_le_div_left (Nat.minFac_le_of_dvd hp.two_le hpn) (Nat.minFac_pos n)
   exact (h1.trans (Nat.mul_le_mul h3 h2)).trans_eq (mul_comm _ _)
 
-end ZMod
+end Cslib.ForMathlib.ZMod
+
+end
 
 /-- For primes `p < q` and `ζ ≠ 0`, the smallest prime factor of `(p * q) ^ ζ` is `p`. -/
-theorem Nat.minFac_mul_pow {p q ζ : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p < q) (hζ : ζ ≠ 0) :
+theorem Cslib.ForMathlib.Nat.minFac_mul_pow {p q ζ : ℕ} (hp : p.Prime) (hq : q.Prime)
+    (hpq : p < q) (hζ : ζ ≠ 0) :
     ((p * q) ^ ζ).minFac = p := by
   rw [Nat.pow_minFac hζ]
   have hmin := Nat.minFac_prime (one_lt_mul_of_lt_of_le hp.one_lt hq.one_lt.le).ne'
