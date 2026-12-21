@@ -38,13 +38,15 @@ degrees are at most `c`, then `(2 α - c) |S| ≤ |U(S)|` for `|S| ≤ k`. For a
 * `Cslib.Bipartite.neighbors`, `Cslib.Bipartite.uniqueNeighbors`: neighbours and unique neighbours.
 * `Cslib.Bipartite.IsLeftBounded`, `Cslib.Bipartite.IsBiregular`: degree conditions.
 * `Cslib.Bipartite.IsVertexExpander`: vertex expansion of small left sets.
+* `Cslib.Bipartite.IsBoundaryExpander`: unique-neighbour (boundary) expansion of small left sets.
 * `Cslib.Bipartite.badMaps`: degree-`deg` bipartite maps sending some `s`-subset of `Fin L` into
   some `t`-subset of `Fin R`.
 
 ## Main results
 
 * `Cslib.Bipartite.two_mul_card_neighbors_le`: `2 |N(S)| ≤ |U(S)| + c |S|`.
-* `Cslib.Bipartite.IsVertexExpander.le_card_uniqueNeighbors`: the unique-neighbour lemma.
+* `Cslib.Bipartite.IsVertexExpander.le_card_uniqueNeighbors`: the unique-neighbour lemma, and
+  `Cslib.Bipartite.IsVertexExpander.isBoundaryExpander`, its form as boundary expansion.
 * `Cslib.Bipartite.IsBiregular.card_mul_eq`: `n c = m d` for a `(c, d)`-biregular graph.
 * `Cslib.Bipartite.card_badMaps_le`: union bound `#(badMaps L R deg s t) ≤ L.choose s * R.choose t *
   (t ^ (deg * s) * R ^ (deg * (L - s)))` for probabilistic existence of bipartite expanders and
@@ -52,6 +54,9 @@ degrees are at most `c`, then `(2 α - c) |S| ≤ |U(S)|` for `|S| ≤ k`. For a
 
 ## References
 
+* [Y. Alekseev, S. Gryaznov, D. Itsykson, T. Pitassi, R. Robere, I. Tzameret, *Hard instances for
+  strong semantic proof systems: CNFs for depth-four PC and deep instances for
+  AC⁰[2]-Frege*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], Section 5
 * [V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*][GuruswamiRudraSudan2025], §11.2–11.3
 * [V. Guruswami, A. Sharma, *Expander codes and their decoding*][GuruswamiSharma2010]
 * [M. Sipser, D. A. Spielman, *Expander codes*][SipserSpielman1996]
@@ -88,6 +93,11 @@ def IsBiregular [Fintype ι] (c d : ℕ) : Prop :=
 left vertices has at least `α |S|` neighbours. -/
 def IsVertexExpander (k : ℕ) (α : ℝ) : Prop :=
   ∀ S : Finset ι, #S ≤ k → α * #S ≤ #(neighbors G S)
+
+/-- **Boundary expansion** [AlekseevGryaznovItsyksonPitassiRobereTzameret2026, Section 5]: every
+set `S` of at most `s` left vertices has at least `c |S|` unique neighbours. -/
+def IsBoundaryExpander (s c : ℝ) : Prop :=
+  ∀ S : Finset ι, (#S : ℝ) ≤ s → c * #S ≤ #(uniqueNeighbors G S)
 
 variable {G}
 
@@ -179,6 +189,12 @@ theorem IsVertexExpander.le_card_uniqueNeighbors {c k : ℕ} {α : ℝ} (hG : Is
     (hE : IsVertexExpander G k α) {S : Finset ι} (hS : #S ≤ k) :
     (2 * α - c) * #S ≤ #(uniqueNeighbors G S) := by
   cast_nlinarith [hE S hS, two_mul_card_neighbors_le hG S]
+
+/-- A vertex expander with left degrees at most `c` is a boundary expander:
+`(k, α)`-vertex expansion gives `(k, 2 α - c)`-boundary expansion. -/
+theorem IsVertexExpander.isBoundaryExpander {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
+    (hE : IsVertexExpander G k α) : IsBoundaryExpander G k (2 * α - c) :=
+  fun _ hS => hE.le_card_uniqueNeighbors hG (by exact_mod_cast hS)
 
 /-- A `(c, d)`-biregular graph with `n` left and `m` right vertices has `n c = m d` edges. -/
 theorem IsBiregular.card_mul_eq [Fintype ι] {c d : ℕ} (hG : IsBiregular G c d) :
