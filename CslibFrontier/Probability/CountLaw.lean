@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.FinDist
-public import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Pi
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 
@@ -37,6 +36,7 @@ not read the coordinate is fixed while the coordinate varies.
 ## Main definitions
 
 * `Cslib.Probability.lawCount`, `Cslib.Probability.SameLaw`, `Cslib.Probability.IsUniform`.
+* `Cslib.Probability.LawIndep`: a family of functions `V s` whose law does not depend on `s`.
 * `Cslib.Probability.Lens`.
 
 ## Main results
@@ -51,6 +51,8 @@ not read the coordinate is fixed while the coordinate varies.
   `g` is uniform in that coordinate for every value of the others, then `(f, g)` is uniform.
 * `Cslib.Probability.isUniform_add_diag`: a bijective image plus a conditionally uniform element
   of an injective image of a group is uniform.
+* `Cslib.Probability.LawIndep.map`, `Cslib.Probability.LawIndep.prod`: functions and independent
+  pairs of families with secret-independent laws.
 * `Cslib.Probability.sameLaw_iff_map_uniform_eq`: the bridge to `Cslib.Probability.FinDist`.
 -/
 
@@ -120,11 +122,18 @@ theorem lawCount_prod (F : Ω × Ω' → α) (a : α) :
 
 /-! ### Same law -/
 
-/-- `f` and `g` (each of a uniform input) have the same law. -/
+/-- `f` and `g` (each of a uniform input) have the same law. Normalising by cross-multiplication
+makes a function on an empty space have the same law as every function
+(`Cslib.Probability.sameLaw_of_isEmpty`); the statements below assume nonempty spaces only where
+that matters. -/
 def SameLaw (f : Ω → α) (g : Ω' → α) : Prop :=
   ∀ a, lawCount f a * Fintype.card Ω' = lawCount g a * Fintype.card Ω
 
 theorem SameLaw.refl (f : Ω → α) : SameLaw f f := fun _ => rfl
+
+/-- A function on an empty space has the same law as every function. -/
+theorem sameLaw_of_isEmpty [IsEmpty Ω] (f : Ω → α) (g : Ω' → α) : SameLaw f g := fun a => by
+  simp [lawCount]
 
 theorem SameLaw.symm {f : Ω → α} {g : Ω' → α} (h : SameLaw f g) : SameLaw g f :=
   fun a => (h a).symm
@@ -213,9 +222,13 @@ end Pair
 
 /-! ### Uniform functions -/
 
-/-- `f` is uniform: every value has the same count. -/
+/-- `f` is uniform: every value has the same count. Every function on an empty space is uniform
+(`Cslib.Probability.isUniform_of_isEmpty`). -/
 def IsUniform [Fintype α] (f : Ω → α) : Prop :=
   ∀ a, lawCount f a * Fintype.card α = Fintype.card Ω
+
+theorem isUniform_of_isEmpty [Fintype α] [IsEmpty Ω] (f : Ω → α) : IsUniform f := fun a => by
+  simp [lawCount]
 
 theorem lawCount_id [Fintype α] (a : α) : lawCount (fun x : α => x) a = 1 := by
   simp [lawCount, Finset.filter_eq']
@@ -237,16 +250,20 @@ theorem isUniform_equiv [Fintype α] (e : Ω ≃ α) : IsUniform e := by
   have := lawCount_comp_equiv e (fun x : α => x) a
   simp [this, lawCount_id, Fintype.card_congr e]
 
-theorem IsUniform.comp [Fintype α] [Fintype β] [DecidableEq β] [Nonempty α] {f : Ω → α}
-    {π : α → β} (hf : IsUniform f) (hπ : IsUniform π) : IsUniform fun ω => π (f ω) :=
-  (isUniform_iff_sameLaw _).2 ((hf.sameLaw_comp π).trans ((isUniform_iff_sameLaw π).1 hπ))
+theorem IsUniform.comp [Fintype α] [Fintype β] [DecidableEq β] {f : Ω → α}
+    {π : α → β} (hf : IsUniform f) (hπ : IsUniform π) : IsUniform fun ω => π (f ω) := by
+  rcases isEmpty_or_nonempty Ω with hΩ | hΩ
+  · exact isUniform_of_isEmpty _
+  obtain ⟨ω⟩ := hΩ
+  have : Nonempty α := ⟨f ω⟩
+  exact (isUniform_iff_sameLaw _).2 ((hf.sameLaw_comp π).trans ((isUniform_iff_sameLaw π).1 hπ))
 
 theorem IsUniform.comp_equiv [Fintype α] {f : Ω → α} (hf : IsUniform f) (e : Ω' ≃ Ω) :
     IsUniform fun ω' => f (e ω') := by
   intro a
   rw [lawCount_comp_equiv, hf a, Fintype.card_congr e]
 
-theorem IsUniform.map_equiv [Fintype α] [Fintype β] [DecidableEq β] [Nonempty α] {f : Ω → α}
+theorem IsUniform.map_equiv [Fintype α] [Fintype β] [DecidableEq β] {f : Ω → α}
     (hf : IsUniform f) (e : α ≃ β) : IsUniform fun ω => e (f ω) :=
   hf.comp (isUniform_equiv e)
 
@@ -273,6 +290,43 @@ theorem isUniform_snd [Fintype α] [Fintype β] [DecidableEq β] :
   rw [this, Fintype.card_prod]
 
 end Count
+
+/-! ### Secret-independent laws -/
+
+/-- **A secret-independent law**: under uniform randomness `r`, the view `V s r` has the same law
+for every secret `s`, i.e. every value is taken equally often. -/
+def LawIndep {σ R α : Type*} [Fintype R] [DecidableEq α] (V : σ → R → α) : Prop :=
+  ∀ s s' a, lawCount (V s) a = lawCount (V s') a
+
+/-- A secret-independent law is the same law (`Cslib.Probability.SameLaw`) for every two secrets. -/
+theorem lawIndep_iff_sameLaw {σ R α : Type*} [Fintype R] [DecidableEq α] {V : σ → R → α} :
+    LawIndep V ↔ ∀ s s', SameLaw (V s) (V s') := by
+  simp only [LawIndep, sameLaw_iff_lawCount_eq]
+
+/-- **A function of a view with a secret-independent law has one.** -/
+theorem LawIndep.map {σ R α β : Type*} [Fintype R] [DecidableEq α] [DecidableEq β]
+    {V : σ → R → α} (h : LawIndep V) (f : α → β) : LawIndep fun s r => f (V s r) :=
+  lawIndep_iff_sameLaw.2 fun s s' => (lawIndep_iff_sameLaw.1 h s s').map f
+
+/-- **Independent parts with secret-independent laws** give a pair with a secret-independent law,
+the secret being the pair of the parts' secrets and the randomness the pair of their (independent,
+uniform) randomness. -/
+theorem LawIndep.prod {σ₁ σ₂ R₁ R₂ α β : Type*} [Fintype R₁] [Fintype R₂] [DecidableEq α]
+    [DecidableEq β] {V₁ : σ₁ → R₁ → α} {V₂ : σ₂ → R₂ → β} (h₁ : LawIndep V₁)
+    (h₂ : LawIndep V₂) :
+    LawIndep fun (s : σ₁ × σ₂) (r : R₁ × R₂) => (V₁ s.1 r.1, V₂ s.2 r.2) := by
+  rintro s s' ⟨a, b⟩
+  rw [lawCount_prodMap, lawCount_prodMap, h₁ s.1 s'.1 a, h₂ s.2 s'.2 b]
+
+/-- **A function of two independent parts** with secret-independent laws has a secret-independent
+law. -/
+theorem LawIndep.of_prod {σ₁ σ₂ R₁ R₂ α β γ : Type*} [Fintype R₁] [Fintype R₂] [DecidableEq α]
+    [DecidableEq β] [DecidableEq γ] {V₁ : σ₁ → R₁ → α} {V₂ : σ₂ → R₂ → β}
+    {V : σ₁ × σ₂ → R₁ × R₂ → γ} (h₁ : LawIndep V₁) (h₂ : LawIndep V₂) (g : α × β → γ)
+    (e : ∀ s r, V s r = g (V₁ s.1 r.1, V₂ s.2 r.2)) : LawIndep V := by
+  have hV : V = fun s r => g (V₁ s.1 r.1, V₂ s.2 r.2) := funext fun s => funext fun r => e s r
+  rw [hV]
+  exact (h₁.prod h₂).map g
 
 /-! ### Lenses: resampling one coordinate -/
 
@@ -314,11 +368,14 @@ def comp (L₁ : Lens Ω Y) (L₂ : Lens Y X) : Lens Ω X where
   set_set ω x y := by simp
 
 /-- Two coordinates that do not interfere, as one coordinate. -/
-def prod (L₁ : Lens Ω X) (L₂ : Lens Ω Y) (h₁ : ∀ ω y, L₁.get (L₂.set ω y) = L₁.get ω)
+def prod (L₁ : Lens Ω X) (L₂ : Lens Ω Y)
     (hc : ∀ ω x y, L₂.set (L₁.set ω x) y = L₁.set (L₂.set ω y) x) : Lens Ω (X × Y) where
   get ω := (L₁.get ω, L₂.get ω)
   set ω p := L₂.set (L₁.set ω p.1) p.2
-  get_set ω p := by simp [h₁]
+  get_set ω p := by
+    have h := congrArg L₁.get (hc ω p.1 p.2)
+    rw [L₁.get_set] at h
+    exact Prod.ext h (L₂.get_set _ _)
   set_get ω := by simp
   set_set ω p q := by
     rw [← hc (L₁.set ω p.1) q.1 p.2]
@@ -367,8 +424,12 @@ theorem Lens.isUniform_set [DecidableEq Ω] (L : Lens Ω X) :
 
 /-- **Conditional uniformity**: if `g` is uniform in a coordinate for every value of the others,
 `g` is uniform. -/
-theorem isUniform_of_lens [Fintype α] [Nonempty X] (L : Lens Ω X) {g : Ω → α}
+theorem isUniform_of_lens [Fintype α] (L : Lens Ω X) {g : Ω → α}
     (hg : ∀ ω, IsUniform fun x => g (L.set ω x)) : IsUniform g := by
+  rcases isEmpty_or_nonempty Ω with hΩ | hΩ
+  · exact isUniform_of_isEmpty _
+  obtain ⟨ω⟩ := hΩ
+  have : Nonempty X := ⟨L.get ω⟩
   intro a
   have hpos : 0 < Fintype.card X := Fintype.card_pos
   apply Nat.eq_of_mul_eq_mul_right hpos
@@ -384,9 +445,13 @@ theorem isUniform_of_lens [Fintype α] [Nonempty X] (L : Lens Ω X) {g : Ω → 
 
 /-- **Pairs**: if `f` is uniform and does not read the coordinate, and `g` is uniform in the
 coordinate for every value of the others, then `(f, g)` is uniform. -/
-theorem isUniform_pair_lens [Fintype α] [Fintype β] [DecidableEq β] [Nonempty X] (L : Lens Ω X)
+theorem isUniform_pair_lens [Fintype α] [Fintype β] [DecidableEq β] (L : Lens Ω X)
     {f : Ω → α} {g : Ω → β} (hf : ∀ ω x, f (L.set ω x) = f ω) (hfu : IsUniform f)
     (hg : ∀ ω, IsUniform fun x => g (L.set ω x)) : IsUniform fun ω => (f ω, g ω) := by
+  rcases isEmpty_or_nonempty Ω with hΩ | hΩ
+  · exact isUniform_of_isEmpty _
+  obtain ⟨ω⟩ := hΩ
+  have : Nonempty X := ⟨L.get ω⟩
   rintro ⟨a, b⟩
   have hpos : 0 < Fintype.card X := Fintype.card_pos
   apply Nat.eq_of_mul_eq_mul_right hpos
@@ -420,18 +485,21 @@ theorem isUniform_pair_lens [Fintype α] [Fintype β] [DecidableEq β] [Nonempty
 
 end LensLaw
 
-/-! ### A shifted image of a subgroup -/
+/-! ### A shifted injective image -/
 
 section Shift
 
-variable {G H : Type*} [AddCommGroup G] [AddCommGroup H] [Fintype G] [Fintype H] [DecidableEq G]
-  [DecidableEq H] [Fintype X]
+variable {G H : Type*} [AddCommGroup G] [Fintype G] [Fintype H] [DecidableEq G] [DecidableEq H]
+  [Fintype X]
 
 /-- **A bijective image plus a conditionally uniform element of an injective image of `H` is
-uniform**: if `φ` is a bijection of `G`, `δ : H →+ G` is injective and, for every `a`,
+uniform**: if `φ` is a bijection of `G`, `δ : H → G` is injective and, for every `a`,
 `q ↦ u a q` is uniform on `H`, then `(a, q) ↦ φ a + δ (u a q)` is uniform on `G`. -/
-theorem isUniform_add_diag (φ : G ≃ G) (δ : H →+ G) (hδ : Function.Injective δ) (u : G → X → H)
+theorem isUniform_add_diag (φ : G ≃ G) (δ : H → G) (hδ : Function.Injective δ) (u : G → X → H)
     (hu : ∀ a, IsUniform (u a)) : IsUniform fun p : G × X => φ p.1 + δ (u p.1 p.2) := by
+  rcases isEmpty_or_nonempty H with hH | hH
+  · have : IsEmpty X := ⟨fun q => isEmptyElim (u 0 q)⟩
+    exact isUniform_of_isEmpty _
   intro v
   rw [lawCount_prod]
   -- for each `a`, the count is that of `u a` at the preimage of `v - φ a`, if any

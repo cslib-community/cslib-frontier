@@ -50,7 +50,7 @@ section Helpers
 variable [Fintype Ω] [Fintype α] [DecidableEq α] [DecidableEq γ]
 
 /-- A function that factors through a uniform map has the law of the second factor. -/
-theorem sameLaw_of_uniform {F : Ω → γ} {G : α → γ} (φ : Ω → α) (hφ : IsUniform φ)
+private theorem sameLaw_of_uniform {F : Ω → γ} {G : α → γ} (φ : Ω → α) (hφ : IsUniform φ)
     (h : ∀ ω, F ω = G (φ ω)) : SameLaw F G := by
   have : F = fun ω => G (φ ω) := funext h
   rw [this]
@@ -58,7 +58,7 @@ theorem sameLaw_of_uniform {F : Ω → γ} {G : α → γ} (φ : Ω → α) (hφ
 
 omit [DecidableEq γ] in
 /-- A dependent pair `(u, φ u y)` with every `φ u` uniform is uniform. -/
-theorem isUniform_dep {U Y : Type*} [Fintype U] [DecidableEq U] [Fintype Y] {φ : U → Y → α}
+private theorem isUniform_dep {U Y : Type*} [Fintype U] [DecidableEq U] [Fintype Y] {φ : U → Y → α}
     (hφ : ∀ u, IsUniform (φ u)) : IsUniform fun p : U × Y => (p.1, φ p.1 p.2) := by
   rintro ⟨u₀, b⟩
   have : lawCount (fun p : U × Y => (p.1, φ p.1 p.2)) (u₀, b) = lawCount (φ u₀) b := by
@@ -158,14 +158,26 @@ private theorem sameLaw_resampleB [DecidableEq K] [Nonempty Ω₁] [Nonempty PA]
 /-- **A view exact in A and in B has its fresh law** when the A coordinate of the true A mask is
 uniform and the B coordinate of the true B mask is uniform over extra randomness `r`, for every
 value of the rest and of the A randomness. The true randomness is `((ω, pa), r), pb`. -/
-theorem sameLaw_exact [DecidableEq K] [Nonempty Ω₁] [Nonempty R] [Nonempty PA] [Nonempty PB]
-    [Nonempty MA] [Nonempty MB] [Nonempty K] (LA : Lens MA K) (LB : Lens MB K) (mA : Ω₁ → MA)
+theorem sameLaw_exact [DecidableEq K] (LA : Lens MA K) (LB : Lens MB K) (mA : Ω₁ → MA)
     (hmA : IsUniform fun ω => LA.get (mA ω)) (mB : Ω₁ → PA → R → MB)
     (hmB : ∀ ω pa, IsUniform fun r => LB.get (mB ω pa r)) (V : MA → PA → MB → PB → γ)
     (hA : ExactA LA V) (hB : ExactB LB V) :
     SameLaw (fun ((((ω, pa), r), pb) : ((Ω₁ × PA) × R) × PB) => V (mA ω) pa (mB ω pa r) pb)
       (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
+  rcases isEmpty_or_nonempty (((Ω₁ × PA) × R) × PB) with h | h
+  · exact sameLaw_of_isEmpty _ _
+  obtain ⟨⟨⟨ω, pa⟩, r⟩, pb⟩ := h.some
+  rcases isEmpty_or_nonempty (MA × PA × MB × PB) with h | h
+  · exact (sameLaw_of_isEmpty _ _).symm
+  obtain ⟨ma, -, mb, -⟩ := h.some
+  have : Nonempty Ω₁ := ⟨ω⟩
+  have : Nonempty PA := ⟨pa⟩
+  have : Nonempty R := ⟨r⟩
+  have : Nonempty PB := ⟨pb⟩
+  have : Nonempty MA := ⟨ma⟩
+  have : Nonempty MB := ⟨mb⟩
+  have : Nonempty K := ⟨LA.get ma⟩
   have s12 := sameLaw_resampleB LB mA mB hmB V hB
   -- reorder, then resample the A mask within its class
   let e : ((Ω₁ × PA) × K) × (MB × PB) ≃ ((Ω₁ × K) × MB) × (PA × PB) :=
@@ -194,13 +206,26 @@ theorem sameLaw_exact [DecidableEq K] [Nonempty Ω₁] [Nonempty R] [Nonempty PA
 
 /-- **A view exact in B has its fresh law** when the true A mask is uniform (all of it) and the B
 coordinate of the true B mask is uniform over extra randomness `r` given the rest. -/
-theorem sameLaw_exactB [DecidableEq K] [DecidableEq MA] [Nonempty Ω₁] [Nonempty R] [Nonempty PA]
-    [Nonempty PB] [Nonempty MB] [Nonempty K] (LB : Lens MB K) (mA : Ω₁ → MA) (hmA : IsUniform mA)
-    (mB : Ω₁ → PA → R → MB) (hmB : ∀ ω pa, IsUniform fun r => LB.get (mB ω pa r))
-    (V : MA → PA → MB → PB → γ) (hB : ExactB LB V) :
+theorem sameLaw_exactB [DecidableEq K] [DecidableEq MA] (LB : Lens MB K) (mA : Ω₁ → MA)
+    (hmA : IsUniform mA) (mB : Ω₁ → PA → R → MB)
+    (hmB : ∀ ω pa, IsUniform fun r => LB.get (mB ω pa r)) (V : MA → PA → MB → PB → γ)
+    (hB : ExactB LB V) :
     SameLaw (fun ((((ω, pa), r), pb) : ((Ω₁ × PA) × R) × PB) => V (mA ω) pa (mB ω pa r) pb)
       (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
+  rcases isEmpty_or_nonempty (((Ω₁ × PA) × R) × PB) with h | h
+  · exact sameLaw_of_isEmpty _ _
+  obtain ⟨⟨⟨ω, pa⟩, r⟩, pb⟩ := h.some
+  rcases isEmpty_or_nonempty MB with h | h
+  · have : IsEmpty (MA × PA × MB × PB) := ⟨fun w => isEmptyElim w.2.2.1⟩
+    exact (sameLaw_of_isEmpty _ _).symm
+  obtain ⟨mb⟩ := h
+  have : Nonempty Ω₁ := ⟨ω⟩
+  have : Nonempty PA := ⟨pa⟩
+  have : Nonempty R := ⟨r⟩
+  have : Nonempty PB := ⟨pb⟩
+  have : Nonempty MB := ⟨mb⟩
+  have : Nonempty K := ⟨LB.get mb⟩
   have s12 := sameLaw_resampleB LB mA mB hmB V hB
   have hφ : IsUniform fun w : ((Ω₁ × PA) × K) × (MB × PB) =>
       (mA w.1.1.1, w.1.1.2, LB.set w.2.1 w.1.2, w.2.2) := by
@@ -216,12 +241,23 @@ theorem sameLaw_exactB [DecidableEq K] [DecidableEq MA] [Nonempty Ω₁] [Nonemp
 omit [Fintype R] in
 /-- **A view exact in A has its fresh law** when the B side `(mb, pb)` is fresh (uniform and
 independent of the A side) and the A coordinate of the true A mask is uniform. -/
-theorem sameLaw_exactA [DecidableEq K] [Nonempty Ω₁] [Nonempty PA] [Nonempty PB] [Nonempty MA]
-    [Nonempty MB] [Nonempty K] (LA : Lens MA K) (mA : Ω₁ → MA)
+theorem sameLaw_exactA [DecidableEq K] (LA : Lens MA K) (mA : Ω₁ → MA)
     (hmA : IsUniform fun ω => LA.get (mA ω)) (V : MA → PA → MB → PB → γ) (hA : ExactA LA V) :
     SameLaw (fun (((ω, pa), mb, pb) : (Ω₁ × PA) × (MB × PB)) => V (mA ω) pa mb pb)
       (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
+  rcases isEmpty_or_nonempty ((Ω₁ × PA) × (MB × PB)) with h | h
+  · exact sameLaw_of_isEmpty _ _
+  obtain ⟨⟨ω, pa⟩, mb, pb⟩ := h.some
+  rcases isEmpty_or_nonempty MA with h | h
+  · have : IsEmpty (MA × PA × MB × PB) := ⟨fun w => isEmptyElim w.1⟩
+    exact (sameLaw_of_isEmpty _ _).symm
+  obtain ⟨ma⟩ := h
+  have : Nonempty Ω₁ := ⟨ω⟩
+  have : Nonempty PA := ⟨pa⟩
+  have : Nonempty MA := ⟨ma⟩
+  have : Nonempty MB := ⟨mb⟩
+  have : Nonempty PB := ⟨pb⟩
   let e : (Ω₁ × PA) × (MB × PB) ≃ (Ω₁ × MB) × (PA × PB) :=
     { toFun := fun w => ((w.1.1, w.2.1), (w.1.2, w.2.2))
       invFun := fun w => ((w.1.1, w.2.1), (w.1.2, w.2.2))
@@ -261,10 +297,19 @@ private def toyView (ma : Fin 2 → Bool) (pa : Bool) (mb : Fin 2 → Bool) (pb 
   (xor (ma 0) pa, xor (mb 0) pb)
 
 /-- The toy view reads `mb` only through `mb 0`, so it is exact in B. -/
-private example : ExactB (Lens.pi 0) toyView := by
+private theorem toyView_exactB : ExactB (Lens.pi 0) toyView := by
   intro ma pa mb mb' h
   have h0 : mb 0 = mb' 0 := h
   have : toyView ma pa mb = toyView ma pa mb' := funext fun pb => by simp [toyView, h0]
+  rw [this]
+  exact SameLaw.refl _
+
+/-- The toy view reads `ma` only through `ma 0`, so it is exact in A. -/
+private theorem toyView_exactA : ExactA (Lens.pi 0) toyView := by
+  intro ma ma' mb h
+  have h0 : ma 0 = ma' 0 := h
+  have : (fun y : Bool × Bool => toyView ma y.1 mb y.2) = fun y => toyView ma' y.1 mb y.2 :=
+    funext fun y => by simp [toyView, h0]
   rw [this]
   exact SameLaw.refl _
 
@@ -275,10 +320,23 @@ private example : SameLaw
       toyView w.1.1.1 w.1.1.2 ![w.1.2, false] w.2)
     (fun v : (Fin 2 → Bool) × Bool × (Fin 2 → Bool) × Bool => toyView v.1 v.2.1 v.2.2.1 v.2.2.2) :=
   sameLaw_exactB (Lens.pi 0) (fun ma => ma) isUniform_id (fun _ _ r => ![r, false])
-    (fun _ _ => isUniform_id) toyView fun ma pa mb mb' h => by
-      have h0 : mb 0 = mb' 0 := h
-      have : toyView ma pa mb = toyView ma pa mb' := funext fun pb => by simp [toyView, h0]
-      rw [this]
-      exact SameLaw.refl _
+    (fun _ _ => isUniform_id) toyView toyView_exactB
+
+/-- Exact in A and in B: the A mask `![ω 0, ω 0 && ω 1]` is not uniform, only its coordinate `0`
+is, and the toy view still has its fresh law. -/
+private example : SameLaw
+    (fun w : (((Fin 2 → Bool) × Bool) × Bool) × Bool =>
+      toyView ![w.1.1.1 0, w.1.1.1 0 && w.1.1.1 1] w.1.1.2 ![w.1.2, false] w.2)
+    (fun v : (Fin 2 → Bool) × Bool × (Fin 2 → Bool) × Bool =>
+      toyView v.1 v.2.1 v.2.2.1 v.2.2.2) := by
+  have hmA : IsUniform fun ω : Fin 2 → Bool => (Lens.pi (X := Bool) 0).get ![ω 0, ω 0 && ω 1] := by
+    have h : (fun ω : Fin 2 → Bool => (Lens.pi (X := Bool) 0).get ![ω 0, ω 0 && ω 1]) =
+        (Lens.pi 0).get := rfl
+    rw [h]
+    exact (Lens.pi 0).isUniform_get
+  have h := sameLaw_exact (R := Bool) (PA := Bool) (PB := Bool) (Lens.pi 0) (Lens.pi 0)
+    (fun ω : Fin 2 → Bool => ![ω 0, ω 0 && ω 1]) hmA (fun _ _ r => ![r, false])
+    (fun _ _ => isUniform_id) toyView toyView_exactA toyView_exactB
+  exact h
 
 end Cslib.Probability

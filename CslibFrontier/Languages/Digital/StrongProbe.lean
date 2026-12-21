@@ -35,19 +35,17 @@ Both are stated for a list `S` of stable signals, the **view** of `S` in a cycle
 sets (the components of a netlist) and transferred to every probe.
 
 **Laws.** The randomness of a masked circuit is a uniform value `r` of a finite type `R`, the secret
-a value `s`. A view `V s r` has a **secret-independent law** (`Cslib.Digital.Netlist.LawIndep`)
-when every value `a` is taken by the same number of `r` for every `s`
-(`Cslib.Probability.lawCount`; equivalently `Cslib.Probability.SameLaw` for every two secrets,
-`Cslib.Digital.Netlist.lawIndep_iff_sameLaw`). Any function of such a view has one too
-(`Cslib.Digital.Netlist.LawIndep.map`); in particular a strong view's law that does not depend on
-the secret gives the same for the standard view of either of its cycles
-(`Cslib.Digital.Netlist.LawIndep.std_of_strong`), and for every probe whose set lies in `S`
-(`Cslib.Digital.Netlist.LawIndep.strong_probe`, `Cslib.Digital.Netlist.LawIndep.std_probe`).
+a value `s`. A view `V s r` has a **secret-independent law** (`Cslib.Probability.LawIndep`)
+when every value `a` is taken by the same number of `r` for every `s`. Any function of such a view
+has one too (`Cslib.Probability.LawIndep.map`); in particular a strong view's law that does not
+depend on the secret gives the same for the standard view of either of its cycles
+(`Cslib.Digital.Netlist.std_of_strong`), and for every probe whose set lies in `S`
+(`Cslib.Digital.Netlist.strong_probe`, `Cslib.Digital.Netlist.std_probe`).
 
 **Independent parts.** Under uniform randomness `(r₁, r₂)` of a product type, the pair
 `(V₁ s₁ r₁, V₂ s₂ r₂)` takes each value `(a, b)` exactly `lawCount (V₁ s₁) a * lawCount (V₂ s₂) b`
 times (`Cslib.Probability.lawCount_prodMap`), so its law does not depend on `(s₁, s₂)` as soon as
-each part's does (`Cslib.Digital.Netlist.LawIndep.prod`). A probe whose stable signals are partly
+each part's does (`Cslib.Probability.LawIndep.prod`). A probe whose stable signals are partly
 from one cycle and partly from another (registers that still hold the values of a previous
 evaluation, for instance) observes the selection `Cslib.Digital.Netlist.sel p S` of the two
 cycles' views (`Cslib.Digital.Netlist.view_eq_sel`).
@@ -57,18 +55,14 @@ cycles' views (`Cslib.Digital.Netlist.view_eq_sel`).
 * `Cslib.Digital.Netlist.stableVal`, `Cslib.Digital.Netlist.view`,
   `Cslib.Digital.Netlist.strongView`.
 * `Cslib.Digital.Netlist.probeSet`, `Cslib.Digital.Netlist.flopProbeSet`.
-* `Cslib.Digital.Netlist.LawIndep`, `Cslib.Digital.Netlist.sel`.
+* `Cslib.Digital.Netlist.sel`.
 
 ## Main results
 
 * `Cslib.Digital.Netlist.getD_signals_eq_of_view_eq`, `Cslib.Digital.Netlist.step_eq_of_view_eq`:
   a probe's observed signal is determined by the view of a set containing its probe set.
-* `Cslib.Digital.Netlist.strong_one_share`: a signal whose support misses a set of stable
-  signals is, in both cycles of a strong probe, independent of them.
-* `Cslib.Digital.Netlist.LawIndep.map`, `Cslib.Digital.Netlist.LawIndep.std_of_strong`,
-  `Cslib.Digital.Netlist.LawIndep.strong_probe`, `Cslib.Digital.Netlist.LawIndep.std_probe`.
-* `Cslib.Digital.Netlist.LawIndep.prod`, `Cslib.Digital.Netlist.LawIndep.of_prod`: views made of
-  independent parts.
+* `Cslib.Digital.Netlist.std_of_strong`, `Cslib.Digital.Netlist.strong_probe`,
+  `Cslib.Digital.Netlist.std_probe`: secret-independent laws of probes.
 * `Cslib.Digital.Netlist.view_eq_sel`: a view drawn from two cycles.
 -/
 
@@ -177,43 +171,13 @@ theorem step_eq_of_view_eq {P : ℕ} (hP : N.supportCheck P = true) {S : List �
   have := stableVal_eq_of_view_eq h (hS _ List.mem_cons_self)
   rwa [stableVal_reg, stableVal_reg] at this
 
-/-- **A strong probe on a signal of one share**: if the support of signal `j` misses the bit mask
-`M`, then in each of two consecutive cycles its value is the same for any two inputs and states
-that agree outside `M`; so the pair of values a strong probe observes does not depend on the
-stable signals of `M`. -/
-theorem strong_one_share {P M j : ℕ} (hP : N.supportCheck P = true)
-    (hM : N.support P j &&& M = 0) {u₀ u₀' u₁ u₁' : BitString N.inputs}
-    {x₀ x₀' x₁ x₁' : BitString N.regs}
-    (hu₀ : ∀ i : Fin N.inputs, M.testBit i = false → u₀ i = u₀' i)
-    (hx₀ : ∀ i : Fin N.regs, M.testBit (N.inputs + i) = false → x₀ i = x₀' i)
-    (hu₁ : ∀ i : Fin N.inputs, M.testBit i = false → u₁ i = u₁' i)
-    (hx₁ : ∀ i : Fin N.regs, M.testBit (N.inputs + i) = false → x₁ i = x₁' i) :
-    ((N.signals u₀ x₀).getD j false, (N.signals u₁ x₁).getD j false) =
-      ((N.signals u₀' x₀').getD j false, (N.signals u₁' x₁').getD j false) := by
-  rw [getD_signals_eq_of_support_and hP hM hu₀ hx₀, getD_signals_eq_of_support_and hP hM hu₁ hx₁]
-
 /-! ### Laws -/
 
 open Cslib.Probability
 
-/-- **A secret-independent law**: under uniform randomness `r`, the view `V s r` has the same law
-for every secret `s`, i.e. every value is taken equally often. -/
-def LawIndep {σ R α : Type*} [Fintype R] [DecidableEq α] (V : σ → R → α) : Prop :=
-  ∀ s s' a, lawCount (V s) a = lawCount (V s') a
-
-/-- A secret-independent law is the same law (`Cslib.Probability.SameLaw`) for every two secrets. -/
-theorem lawIndep_iff_sameLaw {σ R α : Type*} [Fintype R] [DecidableEq α] {V : σ → R → α} :
-    LawIndep V ↔ ∀ s s', SameLaw (V s) (V s') := by
-  simp only [LawIndep, sameLaw_iff_lawCount_eq]
-
-/-- **A function of a view with a secret-independent law has one.** -/
-theorem LawIndep.map {σ R α β : Type*} [Fintype R] [DecidableEq α] [DecidableEq β]
-    {V : σ → R → α} (h : LawIndep V) (f : α → β) : LawIndep fun s r => f (V s r) :=
-  lawIndep_iff_sameLaw.2 fun s s' => (lawIndep_iff_sameLaw.1 h s s').map f
-
 /-- **Strong implies standard**: if the strong view of `S` has a secret-independent law, so has its
 view in each of the two cycles. -/
-theorem LawIndep.std_of_strong {σ R : Type*} [Fintype R] {S : List ℕ}
+theorem std_of_strong {σ R : Type*} [Fintype R] {S : List ℕ}
     {c₀ c₁ : σ → R → BitString N.inputs × BitString N.regs}
     (h : LawIndep fun s r => N.strongView S (c₀ s r).1 (c₀ s r).2 (c₁ s r).1 (c₁ s r).2) :
     (LawIndep fun s r => N.view S (c₀ s r).1 (c₀ s r).2) ∧
@@ -222,7 +186,7 @@ theorem LawIndep.std_of_strong {σ R : Type*} [Fintype R] {S : List ℕ}
 
 /-- **Every strong probe inside `S`**: if the strong view of `S` has a secret-independent law, so
 has the strong view of every set `T` of stable signals in `S` (a probe set, for instance). -/
-theorem LawIndep.strong_probe {σ R : Type*} [Fintype R] {S T : List ℕ} (hT : ∀ k ∈ T, k ∈ S)
+theorem strong_probe {σ R : Type*} [Fintype R] {S T : List ℕ} (hT : ∀ k ∈ T, k ∈ S)
     {c₀ c₁ : σ → R → BitString N.inputs × BitString N.regs}
     (h : LawIndep fun s r => N.strongView S (c₀ s r).1 (c₀ s r).2 (c₁ s r).1 (c₁ s r).2) :
     LawIndep fun s r => N.strongView T (c₀ s r).1 (c₀ s r).2 (c₁ s r).1 (c₁ s r).2 := by
@@ -232,34 +196,12 @@ theorem LawIndep.strong_probe {σ R : Type*} [Fintype R] {S T : List ℕ} (hT : 
 
 /-- **Every standard probe inside `S`**, in either cycle of a strong view with a secret-independent
 law. -/
-theorem LawIndep.std_probe {σ R : Type*} [Fintype R] {S T : List ℕ} (hT : ∀ k ∈ T, k ∈ S)
+theorem std_probe {σ R : Type*} [Fintype R] {S T : List ℕ} (hT : ∀ k ∈ T, k ∈ S)
     {c₀ c₁ : σ → R → BitString N.inputs × BitString N.regs}
     (h : LawIndep fun s r => N.strongView S (c₀ s r).1 (c₀ s r).2 (c₁ s r).1 (c₁ s r).2) :
     (LawIndep fun s r => N.view T (c₀ s r).1 (c₀ s r).2) ∧
       LawIndep fun s r => N.view T (c₁ s r).1 (c₁ s r).2 :=
-  LawIndep.std_of_strong (LawIndep.strong_probe hT h)
-
-/-! ### Views made of independent parts -/
-
-/-- **Independent parts with secret-independent laws** give a pair with a secret-independent law,
-the secret being the pair of the parts' secrets and the randomness the pair of their (independent,
-uniform) randomness. -/
-theorem LawIndep.prod {σ₁ σ₂ R₁ R₂ α β : Type*} [Fintype R₁] [Fintype R₂] [DecidableEq α]
-    [DecidableEq β] {V₁ : σ₁ → R₁ → α} {V₂ : σ₂ → R₂ → β} (h₁ : LawIndep V₁)
-    (h₂ : LawIndep V₂) :
-    LawIndep fun (s : σ₁ × σ₂) (r : R₁ × R₂) => (V₁ s.1 r.1, V₂ s.2 r.2) := by
-  rintro s s' ⟨a, b⟩
-  rw [lawCount_prodMap, lawCount_prodMap, h₁ s.1 s'.1 a, h₂ s.2 s'.2 b]
-
-/-- **A function of two independent parts** with secret-independent laws has a secret-independent
-law. -/
-theorem LawIndep.of_prod {σ₁ σ₂ R₁ R₂ α β γ : Type*} [Fintype R₁] [Fintype R₂] [DecidableEq α]
-    [DecidableEq β] [DecidableEq γ] {V₁ : σ₁ → R₁ → α} {V₂ : σ₂ → R₂ → β}
-    {V : σ₁ × σ₂ → R₁ × R₂ → γ} (h₁ : LawIndep V₁) (h₂ : LawIndep V₂) (g : α × β → γ)
-    (e : ∀ s r, V s r = g (V₁ s.1 r.1, V₂ s.2 r.2)) : LawIndep V := by
-  have hV : V = fun s r => g (V₁ s.1 r.1, V₂ s.2 r.2) := funext fun s => funext fun r => e s r
-  rw [hV]
-  exact (h₁.prod h₂).map g
+  std_of_strong (strong_probe hT h)
 
 /-- **The selection of two views** of the signals `S`: at each signal `s` of `S`, the value from `a`
 if `p s`, from `b` otherwise. -/
