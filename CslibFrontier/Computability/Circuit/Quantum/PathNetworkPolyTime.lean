@@ -42,7 +42,7 @@ public section
 namespace Cslib.Quantum.PathNetwork
 
 open GateCode (qubits)
-open List (lastOcc)
+open Cslib.ForMathlib.List (lastOcc)
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Frontier ExplicitTensorNetwork
 
@@ -99,7 +99,7 @@ end Data
 attribute [local fun_prop] computableInPolyTime_qubits_getD computableInPolyTime_occurrences
   computableInPolyTime_base
 
-attribute [local fun_prop] List.computableInPolyTime_lastOcc
+attribute [local fun_prop] Cslib.ForMathlib.List.computableInPolyTime_lastOcc
 
 /-! ### Vertices -/
 

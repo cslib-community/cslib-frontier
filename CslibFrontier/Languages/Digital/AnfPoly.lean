@@ -26,9 +26,7 @@ same function are equal lists and a kernel reduction can compare them; the sound
 `Cslib.Digital.Netlist.passA` (`CslibFrontier.Languages.Digital.Anf`) computes the cones of a
 netlist in this form.
 
-**Boolean expressions** (`Cslib.Digital.BoolExpr`): their variables
-(`Cslib.Digital.BoolExpr.vars`), substitution (`Cslib.Digital.BoolExpr.subst`,
-`Cslib.Digital.BoolExpr.eval_subst`), and their ANF (`Cslib.Digital.BoolExpr.toAnf`,
+**Boolean expressions** (`Cslib.Digital.BoolExpr`) have an ANF (`Cslib.Digital.BoolExpr.toAnf`,
 `Cslib.Digital.BoolExpr.eval_toAnf`).
 -/
 
@@ -84,7 +82,7 @@ def mmulAux (x : ℕ) (r : Mono → Mono) : Mono → Mono :=
 def mmul : Mono → Mono → Mono :=
   List.rec (fun b => b) fun x _ ih => mmulAux x ih
 
-theorem eval_mmulAux (ρ : ℕ → Bool) (x : ℕ) (r : Mono → Mono) (a : Mono)
+private theorem eval_mmulAux (ρ : ℕ → Bool) (x : ℕ) (r : Mono → Mono) (a : Mono)
     (hr : ∀ b, Mono.eval ρ (r b) = (Mono.eval ρ a && Mono.eval ρ b)) :
     ∀ b, Mono.eval ρ (mmulAux x r b) = (ρ x && Mono.eval ρ a && Mono.eval ρ b) := by
   intro b
@@ -121,7 +119,7 @@ def mcmp : Mono → Mono → Ordering :=
       (fun y ys _ => bif Nat.blt x y then Ordering.lt else bif Nat.beq x y then ih ys
         else Ordering.gt) b
 
-theorem eq_of_mcmp : ∀ (a b : Mono), mcmp a b = .eq → a = b
+private theorem eq_of_mcmp : ∀ (a b : Mono), mcmp a b = .eq → a = b
   | [], [], _ => rfl
   | [], _ :: _, h => by simp [mcmp] at h
   | _ :: _, [], h => by simp [mcmp] at h
@@ -145,7 +143,7 @@ lists in which equal monomials cancel. -/
 def pxor : Poly → Poly → Poly :=
   List.rec (fun q => q) fun m _ ih => pxorAux m ih
 
-theorem eval_pxorAux (ρ : ℕ → Bool) (m : Mono) (r : Poly → Poly) (p : Poly)
+private theorem eval_pxorAux (ρ : ℕ → Bool) (m : Mono) (r : Poly → Poly) (p : Poly)
     (hr : ∀ q, Poly.eval ρ (r q) = (Poly.eval ρ p ^^ Poly.eval ρ q)) :
     ∀ q, Poly.eval ρ (pxorAux m r q) = (Mono.eval ρ m ^^ Poly.eval ρ p ^^ Poly.eval ρ q) := by
   intro q
@@ -171,48 +169,62 @@ theorem eval_pxorAux (ρ : ℕ → Bool) (m : Mono) (r : Poly → Poly) (p : Pol
     change Poly.eval ρ (pxorAux m (pxor p) q) = _
     rw [eval_pxorAux ρ m _ p ih, Poly.eval_cons, Bool.xor_assoc]
 
-/-- Summing adjacent pairs. -/
-def pairUp : List Poly → List Poly
-  | p :: q :: rest => pxor p q :: pairUp rest
+/-! ### Balanced sums -/
+
+/-- Combining adjacent pairs of a list with `f`. -/
+def pairUp {β : Type*} (f : β → β → β) : List β → List β
+  | p :: q :: rest => f p q :: pairUp f rest
   | l => l
 
-/-- The sum of a list of polynomials, as a balanced tree of `pxor` (`n` rounds of pairs, then
-from the right). -/
-def sumP : ℕ → List Poly → Poly
-  | 0, ps => ps.foldr pxor zero
+/-- **A balanced sum**: the sum of a list under `f` with zero `z`, as a balanced tree (`n` rounds
+of pairs, then from the right), so that a kernel reduction adds terms of similar sizes. -/
+def treeSum {β : Type*} (f : β → β → β) (z : β) : ℕ → List β → β
+  | 0, ps => ps.foldr f z
   | n + 1, ps => match ps with
-    | [] => zero
+    | [] => z
     | [p] => p
-    | ps => sumP n (pairUp ps)
+    | ps => treeSum f z n (pairUp f ps)
 
-/-- The value of the sum of a list of polynomials. -/
-def sumEval (ρ : ℕ → Bool) (ps : List Poly) : Bool := ps.foldr (fun p b => Poly.eval ρ p ^^ b) false
-
-theorem sumEval_pairUp (ρ : ℕ → Bool) : ∀ ps, sumEval ρ (pairUp ps) = sumEval ρ ps
+private theorem foldr_pairUp {β : Type*} (f : β → β → β) (ev : β → Bool)
+    (hf : ∀ a b, ev (f a b) = (ev a ^^ ev b)) :
+    ∀ ps, (pairUp f ps).foldr (fun p b => ev p ^^ b) false =
+      ps.foldr (fun p b => ev p ^^ b) false
   | [] => rfl
   | [_] => rfl
   | p :: q :: rest => by
-    simp only [pairUp, sumEval, List.foldr_cons, eval_pxor] at *
-    rw [show List.foldr (fun p b => Poly.eval ρ p ^^ b) false (pairUp rest) =
-      sumEval ρ (pairUp rest) from rfl, sumEval_pairUp ρ rest, sumEval, Bool.xor_assoc]
+    simp only [pairUp, List.foldr_cons, hf]
+    rw [foldr_pairUp f ev hf rest, Bool.xor_assoc]
 
-theorem eval_sumP (ρ : ℕ → Bool) : ∀ n ps, Poly.eval ρ (sumP n ps) = sumEval ρ ps
+/-- **A balanced sum has the value of the sum**, for a valuation `ev` turning `f` into `xor` and
+`z` into `false`. -/
+theorem eval_treeSum {β : Type*} (f : β → β → β) (z : β) (ev : β → Bool)
+    (hf : ∀ a b, ev (f a b) = (ev a ^^ ev b)) (hz : ev z = false) :
+    ∀ n ps, ev (treeSum f z n ps) = ps.foldr (fun p b => ev p ^^ b) false
   | 0, ps => by
     induction ps with
-    | nil => rfl
+    | nil => exact hz
     | cons p ps ih =>
-      simp only [sumP, List.foldr_cons, eval_pxor, sumEval] at ih ⊢
+      simp only [treeSum, List.foldr_cons, hf] at ih ⊢
       rw [ih]
-  | n + 1, [] => rfl
-  | n + 1, [p] => by simp [sumP, sumEval]
+  | n + 1, [] => hz
+  | n + 1, [p] => by simp [treeSum]
   | n + 1, p :: q :: rest => by
-    simp only [sumP]
-    rw [eval_sumP ρ n, sumEval_pairUp]
+    simp only [treeSum]
+    rw [eval_treeSum f z ev hf hz n, foldr_pairUp f ev hf]
+
+/-- The value of the sum of a list of polynomials. -/
+private def sumEval (ρ : ℕ → Bool) (ps : List Poly) : Bool :=
+  ps.foldr (fun p b => Poly.eval ρ p ^^ b) false
+
+private theorem eval_treeSum_pxor (ρ : ℕ → Bool) (n : ℕ) (ps : List Poly) :
+    Poly.eval ρ (treeSum pxor zero n ps) = sumEval ρ ps :=
+  eval_treeSum pxor zero (Poly.eval ρ) (eval_pxor ρ) (eval_zero ρ) n ps
 
 /-- **The product of two polynomials**: the sum of the products of their monomials. -/
-def pmul (p q : Poly) : Poly := sumP 24 (p.flatMap fun m => q.map fun n => [mmul m n])
+def pmul (p q : Poly) : Poly :=
+  treeSum pxor zero 24 (p.flatMap fun m => q.map fun n => [mmul m n])
 
-theorem sumEval_map_append (ρ : ℕ → Bool) (m : Mono) (q : Poly) (l : List Poly) :
+private theorem sumEval_map_append (ρ : ℕ → Bool) (m : Mono) (q : Poly) (l : List Poly) :
     sumEval ρ (q.map (fun n => [mmul m n]) ++ l) =
       ((Mono.eval ρ m && Poly.eval ρ q) ^^ sumEval ρ l) := by
   induction q with
@@ -226,7 +238,7 @@ theorem sumEval_map_append (ρ : ℕ → Bool) (m : Mono) (q : Poly) (l : List P
 @[simp] theorem eval_pmul (ρ : ℕ → Bool) (p q : Poly) :
     Poly.eval ρ (pmul p q) = (Poly.eval ρ p && Poly.eval ρ q) := by
   unfold pmul
-  rw [eval_sumP]
+  rw [eval_treeSum_pxor]
   induction p with
   | nil => rfl
   | cons m p ih =>
@@ -253,52 +265,31 @@ def por (p q : Poly) : Poly := pxor (pxor p q) (pmul p q)
 def substM (σ : ℕ → Poly) (m : Mono) : Poly := m.foldr (fun v acc => pmul (σ v) acc) one
 
 /-- **Substitution**: the polynomial `p` with the polynomial `σ v` for each variable `v`. -/
-def subst (σ : ℕ → Poly) (p : Poly) : Poly := sumP 24 (p.map (substM σ))
+def subst (σ : ℕ → Poly) (p : Poly) : Poly := treeSum pxor zero 24 (p.map (substM σ))
 
-theorem eval_substM (ρ : ℕ → Bool) (σ : ℕ → Poly) (m : Mono) :
+private theorem eval_substM (ρ : ℕ → Bool) (σ : ℕ → Poly) (m : Mono) :
     Poly.eval ρ (substM σ m) = Mono.eval (fun v => Poly.eval ρ (σ v)) m := by
   induction m with
   | nil => simp [substM]
-  | cons v m ih => simp only [substM, List.foldr_cons, eval_pmul, Mono.eval_cons] at *; rw [ih]
+  | cons v m ih =>
+    simp only [substM, List.foldr_cons, eval_pmul, Mono.eval_cons] at *
+    rw [ih]
 
 @[simp] theorem eval_subst (ρ : ℕ → Bool) (σ : ℕ → Poly) (p : Poly) :
     Poly.eval ρ (subst σ p) = Poly.eval (fun v => Poly.eval ρ (σ v)) p := by
   unfold subst
-  rw [eval_sumP]
+  rw [eval_treeSum_pxor]
   induction p with
   | nil => rfl
-  | cons m p ih => simp only [List.map_cons, sumEval, List.foldr_cons, Poly.eval_cons] at *; rw [ih,
-      eval_substM]
+  | cons m p ih =>
+    simp only [List.map_cons, sumEval, List.foldr_cons, Poly.eval_cons] at *
+    rw [ih, eval_substM]
+
 end Cslib.Digital.Anf
 
 namespace Cslib.Digital.BoolExpr
 
 open Cslib.Digital.Anf
-
-/-- The variables of an expression. -/
-def vars : BoolExpr → List ℕ
-  | var k => [k]
-  | const _ => []
-  | xor a b | and a b => a.vars ++ b.vars
-  | not a => a.vars
-
-/-- Substitution of expressions for the variables. -/
-def subst (σ : ℕ → BoolExpr) : BoolExpr → BoolExpr
-  | var k => σ k
-  | const b => const b
-  | xor a b => xor (a.subst σ) (b.subst σ)
-  | and a b => and (a.subst σ) (b.subst σ)
-  | not a => not (a.subst σ)
-
-/-- The value of a substituted expression. -/
-theorem eval_subst (σ : ℕ → BoolExpr) (v : ℕ → Bool) (e : BoolExpr) :
-    (e.subst σ).eval v = e.eval fun k => (σ k).eval v := by
-  induction e <;> simp_all [subst, eval]
-
-/-- An expression's value depends only on its variables. -/
-theorem eval_congr {v v' : ℕ → Bool} (e : BoolExpr) (h : ∀ k ∈ e.vars, v k = v' k) :
-    e.eval v = e.eval v' := by
-  induction e <;> simp_all [vars, eval]
 
 /-- **The algebraic normal form of an expression.** -/
 def toAnf : BoolExpr → Poly
