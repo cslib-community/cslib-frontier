@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Interactive.Bundle
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 
@@ -458,7 +456,7 @@ theorem toOuterMeasure_eval_eq_zero_le {k d : ℕ} {p : MvPolynomial (Fin k) F} 
   rw [ProbComp.eval_uniform]
   refine Probability.PMF.toOuterMeasure_uniformOfFintype_le_div Fintype.card_pos ?_
   simpa only [Fintype.piFinset_univ, Finset.card_univ] using
-    MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le hp hdeg
+    Cslib.ForMathlib.MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le hp hdeg
       (fun _ : Fin k => Finset.univ) fun _ => le_rfl
 
 end Cslib.Interactive.Sumcheck

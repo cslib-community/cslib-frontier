@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -54,7 +53,7 @@ theorem mvPolynomial_schwartz_zippel {F : Type*} [CommRing F] [IsDomain F] [Deci
     (A : Fin ℓ → Finset F) (hq : ∀ i, qA ≤ (A i).card) :
     qA * ((Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0)).card ≤
       D * (Fintype.piFinset A).card :=
-  MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le hP hdeg A hq
+  Cslib.ForMathlib.MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le hP hdeg A hq
 
 /-- Real lower bound on `{z ∈ H | eval z P ≠ 0}` derived from `mvPolynomial_schwartz_zippel`. -/
 theorem card_filter_mvPolynomial_eval_ne_zero_ge {F : Type*} [CommRing F] [IsDomain F]
@@ -64,7 +63,8 @@ theorem card_filter_mvPolynomial_eval_ne_zero_ge {F : Type*} [CommRing F] [IsDom
     (qA * H.card : ℝ) - (D : ℝ) * (Fintype.piFinset A).card ≤
       (qA * (H.filter (fun z => MvPolynomial.eval z P ≠ 0)).card : ℝ) := by
   refine sub_le_iff_le_add.mpr ?_
-  exact_mod_cast MvPolynomial.mul_card_le_mul_card_filter_eval_ne_zero_add hP hdeg A hq hH
+  exact_mod_cast Cslib.ForMathlib.MvPolynomial.mul_card_le_mul_card_filter_eval_ne_zero_add
+    hP hdeg A hq hH
 
 /-- Sub-coordinate evaluation injection count for `d`-tuples over a `d`-dimensional subspace
 `V ≤ Polynomial.degreeLT F P.k`. -/
