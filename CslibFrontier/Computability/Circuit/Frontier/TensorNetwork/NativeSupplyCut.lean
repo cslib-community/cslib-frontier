@@ -58,7 +58,7 @@ def code : Code .exact 15 :=
 
 /-- A retained slot of a selected packed term reads its literal width on the output-numbered
 network and the sum of the widths of the preceding subdivisions of the same supply edge. -/
-theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
+theorem exec {K : Type*} [CommSemiring K] {n j r out w wb tb : ℕ}
     {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     (step : ShrinkVertexStep A B) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -72,14 +72,14 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
     x.mem (wb + (i.val * 8 + c.val)) = term.width (step.motifAt i) e →
     x.mem (tb + (step.layout.toNat * 8 + c.val)) = count →
     Fits w (wb + (i.val * 8 + c.val)) → Fits w (tb + (step.layout.toNat * 8 + c.val)) →
-    Fits w (term.width (step.motifAt i) e) → Fits w count → Fits w 8 →
+    Fits w (term.width (step.motifAt i) e) → Fits w 8 →
     let slot : step.geometry.PaddedSlot step.layout out := .inl ⟨e, step.motifAt i, s⟩
     ∃ y, ExecWithin w code x y 17 ∧ y.mem = x.mem ∧
       y.regs offset = ∑ t : Fin s.val, balancedBlockSize (term.width (step.motifAt i) e)
         count ⟨t.val, t.isLt.trans s.isLt⟩ ∧
       y.regs width = (step.outputNumbering.network term.network).width
         (step.outputNumbering.edges slot) := by
-  intro e count s x rb ri rc rt rl rs row allocation rowSpace tableSpace fits countFits eight slot
+  intro e count s x rb ri rc rt rl rs row allocation rowSpace tableSpace fits eight slot
   let total := term.width (step.motifAt i) e
   let a := total / count
   let b := total % count
@@ -107,7 +107,7 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
     have off := fits.of_le (show s.val * a + s.val ≤ total by omega)
     apply WP.exists_execWithin
     wram_exec [code, rb, ri, rc, rt, rl, rs, row, allocation, rowSpace, tableSpace, fits,
-      countFits, eight, small, ab, ai, cb, ci, per, rem, mult, plus, off, lt, total, a, b]
+      eight, small, ab, ai, cb, ci, per, rem, mult, plus, off, lt, total, a, b]
     refine ⟨rfl, ?_, ?_⟩
     · exact congrArg (_ + ·) (min_eq_left lt.le).symm
     · change a + 1 = a + if s.val < b then 1 else 0
@@ -115,7 +115,7 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
   · have off := fits.of_le (show s.val * a + b ≤ total by omega)
     apply WP.exists_execWithin
     wram_exec [code, rb, ri, rc, rt, rl, rs, row, allocation, rowSpace, tableSpace, fits,
-      countFits, eight, small, ab, ai, cb, ci, per, rem, mult, off, lt, total, a, b]
+      eight, small, ab, ai, cb, ci, per, rem, mult, off, lt, total, a, b]
     refine ⟨rfl, ?_, ?_⟩
     · exact congrArg (_ + ·) (min_eq_right (Nat.le_of_not_gt lt)).symm
     · change a = a + if s.val < b then 1 else 0
