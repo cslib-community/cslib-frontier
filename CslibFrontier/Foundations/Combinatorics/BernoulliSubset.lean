@@ -59,17 +59,14 @@ probabilities on `s.powersetCard r`:
    `bernProb_card_lt_le_exp`): monotonicity of `r ↦ sliceProb s r E` for downward-closed events,
    monotone de-Poissonization, lower-tail binomial Chernoff bound, and uniform `k`-subset
    containment `Pr[S ⊆ X] ≤ (k / #s) ^ #S`.
-4. **Janson's inequalities & Chebyshev tails** (`jansonDelta`,
-   `bernExpect_exp_neg_card_filter_subset_le`, `bernProb_forall_not_subset_le_exp_delta`,
-   `bernProb_card_filter_subset_le_exp_delta`, `bernProb_forall_not_subset_le`,
-   `bernProb_card_filter_subset_le`, `bernProb_card_filter_subset_le_half`,
-   `BernoulliSubset.extSum`, `BernoulliSubset.sum_pow_sdiff_le_two_pow_mul`,
-   `bernProb_uniform_petal_forall_not_subset_le`, `bernProb_uniform_petal_le`,
-   `BernoulliSubset.bernProb_uniform_petal_le_half`, `bernProb_forall_not_subset_le_prod`,
-   `bernProb_card_dev_ge`, `bernProb_card_lt_half`): ordered-pair `Δ`-form and uniform-overlap
-   Janson MGF, zero-event, and general `ε`-lower-tail bounds ([AlonSpencer2016], §8.1 pp. 128–129,
-   Theorem 8.7.2 p. 143), generic extension-sum peeling and uniform-size `e`-petal Janson bounds,
-   general-`p` greedy Janson, two-sided Chebyshev deviation
+4. **Janson's inequalities & Chebyshev tails** (`bernProb_card_filter_subset_le_half`,
+   `extSum`, `extSum_mono_left`, `sum_pow_sdiff_le_two_pow_mul`,
+   `bernProb_uniform_petal_forall_not_subset_le`, `bernProb_uniform_petal_le_half`,
+   `bernProb_subset_and_forall_not_subset_ge`, `bernProb_forall_not_subset_le_prod`,
+   `bernProb_card_dev_ge`, `bernProb_card_lt_half`): uniform-overlap Janson half-expectation
+   lower tail ([AlonSpencer2016], Theorem 8.7.2 p. 143; model and ordered-pair `Δ` p. 128),
+   generic extension-sum peeling and uniform-size `e`-petal Janson zero-event (`t → ∞` MGF limit)
+   and half-expectation bounds, general-`p` greedy Janson, two-sided Chebyshev deviation
    `Pr[t ≤ |#G - #s * q|] ≤ #s * q / t ^ 2`, and its lower-tail specialization
    `Pr[#G < #s * q / 2] ≤ 4 / (#s * q)`.
 
@@ -78,8 +75,6 @@ probabilities on `s.powersetCard r`:
 * `Cslib.Combinatorics.BernoulliSubset.bernWeight`, `bernExpect`, `bernProb`: product
   Bernoulli(`p`) weights, expectation, and event probability on `s.powerset`.
 * `Cslib.Combinatorics.BernoulliSubset.sliceProb`: uniform probability on `s.powersetCard r`.
-* `Cslib.Combinatorics.BernoulliSubset.jansonDelta`: ordered-pair overlap parameter `Δ` for
-  Janson's inequality.
 * `Cslib.Combinatorics.BernoulliSubset.extSum`: strict extension sum
   `∑_{A ∈ B, T ⊂ A} p ^ #(A \ T)`.
 
@@ -95,7 +90,6 @@ probabilities on `s.powersetCard r`:
 * `Cslib.Combinatorics.BernoulliSubset.harris_antitone_mul_le`,
   `Cslib.Combinatorics.BernoulliSubset.harris_monotone_mul_le`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_mul_le_of_monotone`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_and_le_mul_of_antitone_monotone`,
   `Cslib.Combinatorics.BernoulliSubset.prod_le_bernProb_forall`,
   `Cslib.Combinatorics.BernoulliSubset.harris_bernoulli_avoid_ge`: weighted Harris–FKG correlation
   inequalities and exponential avoidance bound.
@@ -104,19 +98,15 @@ probabilities on `s.powersetCard r`:
   `Cslib.Combinatorics.BernoulliSubset.bernProb_le_tail_add_sliceProb`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_le_exp`: fixed-size slice monotonicity,
   containment bound, de-Poissonization, and lower-tail Chernoff bound.
-* `Cslib.Combinatorics.BernoulliSubset.bernExpect_exp_neg_card_filter_subset_le`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_forall_not_subset_le_exp_delta`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_filter_subset_le_exp_delta`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_forall_not_subset_le`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_filter_subset_le`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_filter_subset_le_half`,
+* `Cslib.Combinatorics.BernoulliSubset.bernProb_card_filter_subset_le_half`,
+  `Cslib.Combinatorics.BernoulliSubset.sum_pow_sdiff_le_two_pow_mul`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_uniform_petal_forall_not_subset_le`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_uniform_petal_le`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_uniform_petal_le_half`,
+  `Cslib.Combinatorics.BernoulliSubset.bernProb_subset_and_forall_not_subset_ge`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_forall_not_subset_le_prod`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_card_dev_ge`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_half`: Janson MGF, zero-event, lower-tail,
-  uniform-petal, greedy Janson, and Chebyshev concentration bounds.
+  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_half`: Janson lower-tail, uniform-petal,
+  greedy Janson, and Chebyshev concentration bounds.
 
 ## References
 
@@ -453,7 +443,7 @@ theorem bernProb_eq_sum (s : Finset α) (p : ℝ) (E : Finset α → Prop) [Deci
   exact sum_congr rfl fun _ _ => by split_ifs <;> simp
 
 /-- At `p = 1 / 2`, every subset `R ⊆ s` has uniform Bernoulli weight `(1 / 2) ^ #s`. -/
-theorem bernWeight_half {s R : Finset α} (hRs : R ⊆ s) :
+private theorem bernWeight_half {s R : Finset α} (hRs : R ⊆ s) :
     bernWeight s (1 / 2) R = (1 / 2 : ℝ) ^ s.card := by
   have hc : R.card ≤ s.card := card_le_card hRs
   rw [bernWeight, show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, ← pow_add, Nat.add_sub_of_le hc]
@@ -765,16 +755,29 @@ theorem bernProb_mul_le_of_monotone (s : Finset α) {p : ℝ} (hp0 : 0 ≤ p) (h
   exact bernExpect_congr fun R _ => by
     by_cases h1 : P R <;> by_cases h2 : Q R <;> simp [h1, h2]
 
-/-- **Harris negative correlation** between a decreasing event and an increasing event:
-under `Bern(p)^⊗s` (`0 ≤ p ≤ 1`), if `P` is antitone and `Q` is monotone, then
-`bernProb s p (fun R => P R ∧ Q R) ≤ bernProb s p P * bernProb s p Q`. -/
-theorem bernProb_and_le_mul_of_antitone_monotone (s : Finset α) {p : ℝ}
+/-- Harris negative correlation between a decreasing event and an increasing event on `s.powerset`:
+under `Bern(p)^⊗s` (`0 ≤ p ≤ 1`), if `P` is antitone on `s.powerset` and `Q` is monotone on
+`s.powerset`, then `bernProb s p (fun R => P R ∧ Q R) ≤ bernProb s p P * bernProb s p Q`. -/
+private theorem bernProb_and_le_mul_of_antitone_monotone (s : Finset α) {p : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {P Q : Finset α → Prop}
-    (hP : Antitone P) (hQ : Monotone Q) :
+    (hP : ∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ → P R₂ → P R₁)
+    (hQ : ∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ → Q R₁ → Q R₂) :
     bernProb s p (fun R => P R ∧ Q R) ≤ bernProb s p P * bernProb s p Q := by
   classical
-  have hcorr := bernProb_mul_le_of_monotone s hp0 hp1 (P := fun R => ¬P R)
-    (fun _ _ h h1 h2 => h1 (hP h h2)) hQ
+  have hind : ∀ {E : Finset α → Prop},
+      (∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ → E R₁ → E R₂) →
+      ∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ →
+        (if E R₁ then (1 : ℝ) else 0) ≤ if E R₂ then 1 else 0 := fun hE _ _ h₁ h₂ h12 => by
+    split_ifs with h1 h2
+    · exact le_rfl
+    · exact (h2 (hE h₁ h₂ h12 h1)).elim
+    · norm_num
+    · exact le_rfl
+  have hcorr : bernProb s p (fun R => ¬P R) * bernProb s p Q ≤
+      bernProb s p (fun R => ¬P R ∧ Q R) :=
+    (harris_monotone_mul_le s hp0 hp1 (hind fun _ _ h₁ h₂ h12 h1 h2 => h1 (hP h₁ h₂ h12 h2))
+      (hind hQ)).trans_eq <|
+      bernExpect_congr fun R _ => by by_cases h1 : P R <;> by_cases h2 : Q R <;> simp [h1, h2]
   have hsplit : bernProb s p (fun R => P R ∧ Q R) + bernProb s p (fun R => ¬P R ∧ Q R) =
       bernProb s p Q := by
     rw [bernProb, bernProb, ← bernExpect_add]
@@ -827,8 +830,8 @@ theorem harris_bernoulli_avoid_ge (s : Finset α)
         (fun B' hB' => hne B' (List.mem_cons_of_mem B hB'))
       have hneg := bernProb_and_le_mul_of_antitone_monotone s hp0 hp1
         (P := fun R => ∀ B' ∈ t, ¬ B' ⊆ R) (Q := fun R => B ⊆ R)
-        (fun _ _ h hR B' hB' hsub' => hR B' hB' (hsub'.trans h))
-        (fun _ _ h hsub' => hsub'.trans h)
+        (fun _ _ _ _ h hR B' hB' hsub' => hR B' hB' (hsub'.trans h))
+        (fun _ _ _ _ h hsub' => hsub'.trans h)
       have hsplit : bernProb s p (fun R => ∀ B' ∈ B :: t, ¬ B' ⊆ R) +
           bernProb s p (fun R => (∀ B' ∈ t, ¬ B' ⊆ R) ∧ B ⊆ R) =
           bernProb s p (fun R => ∀ B' ∈ t, ¬ B' ⊆ R) := by
@@ -1083,17 +1086,12 @@ theorem sliceProb_subset_le [DecidableEq α] (s S : Finset α) {k : ℕ} (hk : k
       omega
     rw [sliceProb, hemp, card_empty, Nat.cast_zero, zero_div]
 
-/-! ### Janson's inequalities (Δ-form, uniform-overlap, uniform-petal, and greedy) -/
+/-! ### Janson's inequalities (uniform-overlap, uniform-petal, and greedy) -/
 
 /-- Ordered-pair overlap parameter `Δ = ∑_{P ∈ B} ∑_{Q ∈ B \ {P}, P ∩ Q ≠ ∅} p ^ #(P ∪ Q)`
 for Janson's inequality ([AlonSpencer2016], §8.1 p. 128). -/
-@[expose] def jansonDelta [DecidableEq α] (p : ℝ) (B : Finset (Finset α)) : ℝ :=
+private def jansonDelta [DecidableEq α] (p : ℝ) (B : Finset (Finset α)) : ℝ :=
   ∑ P ∈ B, ∑ Q ∈ (B.erase P).filter (fun Q => ¬Disjoint P Q), p ^ (P ∪ Q).card
-
-/-- `jansonDelta p B` is nonnegative whenever `0 ≤ p`. -/
-theorem jansonDelta_nonneg [DecidableEq α] {p : ℝ} (hp0 : 0 ≤ p) (B : Finset (Finset α)) :
-    0 ≤ jansonDelta p B :=
-  sum_nonneg fun _ _ => sum_nonneg fun _ _ => pow_nonneg hp0 _
 
 /-- Rewriting `jansonDelta p B` by factoring out `p ^ #P` from each inner overlap sum. -/
 private theorem jansonDelta_eq_sum_sdiff [DecidableEq α] (p : ℝ) (B : Finset (Finset α)) :
@@ -1106,7 +1104,7 @@ private theorem jansonDelta_eq_sum_sdiff [DecidableEq α] (p : ℝ) (B : Finset 
     rw [← pow_add, ← card_union_of_disjoint disjoint_sdiff, union_sdiff_self_eq_union]
 
 /-- Uniform conditional overlap bound `Δ ≤ μ * D`. -/
-theorem jansonDelta_le_mul_of_deg [DecidableEq α] {p D : ℝ} (hp0 : 0 ≤ p)
+private theorem jansonDelta_le_mul_of_deg [DecidableEq α] {p D : ℝ} (hp0 : 0 ≤ p)
     {B : Finset (Finset α)}
     (hdeg : ∀ P ∈ B, ∑ Q ∈ (B.erase P).filter (fun Q => ¬Disjoint P Q),
       p ^ (Q \ P).card ≤ D) :
@@ -1280,7 +1278,8 @@ private theorem janson_mgf_le_of_mul [DecidableEq α] {s : Finset α} {B : Finse
       (hle.trans_eq (by rw [← Real.exp_add, neg_add_cancel, Real.exp_zero])) (Real.exp_pos (φ t))
   exact hres.trans_eq (by congr 1; simp only [φ]; ring)
 
-/-- Core Janson zero-event bound: whenever `0 < M` and `jansonDelta p B ≤ μ * (M - 1)`,
+/-- Core Janson zero-event bound (`t → ∞` limit of the MGF inequality, cf. [AlonSpencer2016],
+Theorem 8.7.2 p. 143): whenever `0 < M` and `jansonDelta p B ≤ μ * (M - 1)`,
 `Pr[∀ P ∈ B, ¬P ⊆ G] ≤ exp (-μ / M)`. -/
 private theorem janson_zero_le_of_mul [DecidableEq α] {s : Finset α} {B : Finset (Finset α)}
     {p M : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hM : 0 < M)
@@ -1341,86 +1340,10 @@ private theorem janson_lower_tail_le_of_mul [DecidableEq α] {s : Finset α}
   have hμM : 0 ≤ μ / M := div_nonneg (sum_nonneg fun _ _ => pow_nonneg hp0 _) hM.le
   nlinarith [Real.exp_neg_le_one_sub_add_sq_div_two hε]
 
-/-- **Janson MGF bound** under uniform conditional overlap `D` ([AlonSpencer2016], §8.1, §8.7):
-for `0 ≤ p ≤ 1`, `0 ≤ D`, `0 ≤ t`, and `B ⊆ s.powerset` with conditional overlap bounded by `D`,
-`E[exp (-t X)] ≤ exp (-(μ / (1 + D)) * (1 - exp (-t * (1 + D))))`. -/
-theorem bernExpect_exp_neg_card_filter_subset_le [DecidableEq α] {s : Finset α} {p D t : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hD : 0 ≤ D) (ht : 0 ≤ t)
-    {B : Finset (Finset α)} (hBs : ∀ P ∈ B, P ⊆ s)
-    (hdeg : ∀ P ∈ B, ∑ Q ∈ (B.erase P).filter (fun Q => ¬Disjoint P Q),
-      p ^ (Q \ P).card ≤ D) :
-    bernExpect s p (fun G => Real.exp (-t * ((B.filter (· ⊆ G)).card : ℝ))) ≤
-      Real.exp (-((∑ P ∈ B, p ^ P.card) / (1 + D)) * (1 - Real.exp (-t * (1 + D)))) :=
-  janson_mgf_le_of_mul hp0 hp1 (by linarith) ht hBs
-    (by simpa only [add_sub_cancel_left] using jansonDelta_le_mul_of_deg hp0 hdeg)
-
-/-- **Janson's inequality (zero-event `Δ`-form)** ([AlonSpencer2016], §8.1 pp. 128–129):
-for `0 ≤ p ≤ 1` and `B ⊆ s.powerset` with expected count `μ = ∑ P ∈ B, p ^ #P` and ordered-pair
-overlap `Δ = jansonDelta p B`,
-`bernProb s p (fun G => ∀ P ∈ B, ¬P ⊆ G) ≤ exp (-μ ^ 2 / (μ + Δ))`. -/
-theorem bernProb_forall_not_subset_le_exp_delta [DecidableEq α] {s : Finset α} {p : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {B : Finset (Finset α)} (hBs : ∀ P ∈ B, P ⊆ s) :
-    bernProb s p (fun G => ∀ P ∈ B, ¬P ⊆ G) ≤
-      Real.exp (-(∑ P ∈ B, p ^ P.card) ^ 2 / ((∑ P ∈ B, p ^ P.card) + jansonDelta p B)) := by
-  set μ : ℝ := ∑ P ∈ B, p ^ P.card
-  set Δ : ℝ := jansonDelta p B
-  have hΔ0 : 0 ≤ Δ := jansonDelta_nonneg hp0 B
-  rcases eq_or_lt_of_le (show 0 ≤ μ from sum_nonneg fun _ _ => pow_nonneg hp0 _) with hμ0 | hμpos
-  · rw [← hμ0]
-    simpa using bernProb_le_one s hp0 hp1 _
-  · have hMpos : 0 < (μ + Δ) / μ := div_pos (by linarith) hμpos
-    have hΔle : Δ ≤ μ * ((μ + Δ) / μ - 1) := by
-      have : μ * ((μ + Δ) / μ - 1) = Δ := by field_simp [hμpos.ne']; ring
-      linarith
-    refine (janson_zero_le_of_mul hp0 hp1 hMpos hBs hΔle).trans_eq ?_
-    congr 1
-    change -μ / ((μ + Δ) / μ) = -μ ^ 2 / (μ + Δ)
-    field_simp [hμpos.ne', (show μ + Δ ≠ 0 by linarith)]
-
-/-- **Janson's lower-tail inequality (`Δ`-form)** ([AlonSpencer2016], Theorem 8.7.2 p. 143):
-for `0 ≤ p ≤ 1`, `0 ≤ ε`, and `B ⊆ s.powerset` with expected count `μ = ∑ P ∈ B, p ^ #P` and
-ordered-pair overlap `Δ = jansonDelta p B`,
-`bernProb s p (fun G => #(B.filter (· ⊆ G)) ≤ (1 - ε) * μ) ≤
-  exp (-(ε ^ 2 * μ ^ 2) / (2 * (μ + Δ)))`. -/
-theorem bernProb_card_filter_subset_le_exp_delta [DecidableEq α] {s : Finset α} {p ε : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hε : 0 ≤ ε)
-    {B : Finset (Finset α)} (hBs : ∀ P ∈ B, P ⊆ s) :
-    bernProb s p (fun G => ((B.filter (· ⊆ G)).card : ℝ) ≤ (1 - ε) * (∑ P ∈ B, p ^ P.card)) ≤
-      Real.exp (-(ε ^ 2 * (∑ P ∈ B, p ^ P.card) ^ 2) /
-        (2 * ((∑ P ∈ B, p ^ P.card) + jansonDelta p B))) := by
-  set μ : ℝ := ∑ P ∈ B, p ^ P.card
-  set Δ : ℝ := jansonDelta p B
-  have hΔ0 : 0 ≤ Δ := jansonDelta_nonneg hp0 B
-  rcases eq_or_lt_of_le (show 0 ≤ μ from sum_nonneg fun _ _ => pow_nonneg hp0 _) with hμ0 | hμpos
-  · rw [← hμ0]
-    simpa using bernProb_le_one s hp0 hp1 _
-  · have hMpos : 0 < (μ + Δ) / μ := div_pos (by linarith) hμpos
-    have hΔle : Δ ≤ μ * ((μ + Δ) / μ - 1) := by
-      have : μ * ((μ + Δ) / μ - 1) = Δ := by field_simp [hμpos.ne']; ring
-      linarith
-    refine (janson_lower_tail_le_of_mul hp0 hp1 hMpos hε hBs hΔle).trans_eq ?_
-    congr 1
-    change -(ε ^ 2 * μ) / (2 * ((μ + Δ) / μ)) = -(ε ^ 2 * μ ^ 2) / (2 * (μ + Δ))
-    field_simp [hμpos.ne', (show μ + Δ ≠ 0 by linarith)]
-
-/-- **Uniform-overlap Janson zero-event inequality** ([AlonSpencer2016], §8.1):
-if every `P ∈ B` satisfies `P ⊆ s` and conditional overlap
-`∑ Q ∈ (B.erase P).filter (¬Disjoint P ·), p ^ #(Q \ P) ≤ D`, then
-`bernProb s p (fun G => ∀ P ∈ B, ¬P ⊆ G) ≤ exp (-μ / (1 + D))`. -/
-theorem bernProb_forall_not_subset_le [DecidableEq α] {s : Finset α} {p D : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hD : 0 ≤ D)
-    {B : Finset (Finset α)} (hBs : ∀ P ∈ B, P ⊆ s)
-    (hdeg : ∀ P ∈ B, ∑ Q ∈ (B.erase P).filter (fun Q => ¬Disjoint P Q),
-      p ^ (Q \ P).card ≤ D) :
-    bernProb s p (fun G => ∀ P ∈ B, ¬P ⊆ G) ≤
-      Real.exp (-(∑ P ∈ B, p ^ P.card) / (1 + D)) :=
-  janson_zero_le_of_mul hp0 hp1 (by linarith) hBs
-    (by simpa only [add_sub_cancel_left] using jansonDelta_le_mul_of_deg hp0 hdeg)
-
-/-- **Uniform-overlap Janson lower-tail inequality** ([AlonSpencer2016], Theorem 8.7.2 p. 143):
+/-- Uniform-overlap Janson lower-tail inequality ([AlonSpencer2016], Theorem 8.7.2 p. 143):
 for `0 ≤ p ≤ 1`, `0 ≤ D`, `0 ≤ ε`, and `B ⊆ s.powerset` with conditional overlap bounded by `D`,
 `bernProb s p (fun G => #(B.filter (· ⊆ G)) ≤ (1 - ε) * μ) ≤ exp (-(ε ^ 2 * μ) / (2 * (1 + D)))`. -/
-theorem bernProb_card_filter_subset_le [DecidableEq α] {s : Finset α} {p D ε : ℝ}
+private theorem bernProb_card_filter_subset_le [DecidableEq α] {s : Finset α} {p D ε : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hD : 0 ≤ D) (hε : 0 ≤ ε)
     {B : Finset (Finset α)} (hBs : ∀ P ∈ B, P ⊆ s)
     (hdeg : ∀ P ∈ B, ∑ Q ∈ (B.erase P).filter (fun Q => ¬Disjoint P Q),
@@ -1452,7 +1375,7 @@ theorem bernProb_card_filter_subset_le_half [DecidableEq α] {s : Finset α} {p 
 
 /-- Elementary lower-tail binomial Chernoff bound for `p = (r / #s) * (1 + δ)` (`0 ≤ δ ≤ 1`):
 `bernProb s p (#R < r) ≤ exp (-r * δ ^ 2 / 4)`. Proved as the disjoint (`D = 0`) specialization
-of `bernProb_card_filter_subset_le` on singletons `{x} ⊆ s`. -/
+of the uniform-overlap Janson lower-tail bound on singletons `{x} ⊆ s`. -/
 theorem bernProb_card_lt_le_exp (s : Finset α) {r : ℕ}
     (hs : 0 < s.card) {p δ : ℝ} (hp1 : p ≤ 1) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
     (hp_eq : p = (r : ℝ) / (s.card : ℝ) * (1 + δ)) :
@@ -1496,24 +1419,24 @@ theorem bernProb_card_lt_le_exp (s : Finset α) {r : ℕ}
   nlinarith [mul_nonneg (Nat.cast_nonneg r) (sq_nonneg δ)]
 
 /-- Strict extension sum `∑_{A ∈ B, T ⊂ A} p ^ #(A \ T)` of a set family `B` above `T`. -/
-@[expose] protected def extSum [DecidableEq α] (p : ℝ) (B : Finset (Finset α))
+@[expose] def extSum [DecidableEq α] (p : ℝ) (B : Finset (Finset α))
     (T : Finset α) : ℝ :=
   ∑ A ∈ B.filter (T ⊂ ·), p ^ (A \ T).card
 
-/-- `BernoulliSubset.extSum` is monotone in the set family when `0 ≤ p`. -/
-protected theorem extSum_mono_left [DecidableEq α] {p : ℝ} (hp0 : 0 ≤ p)
+/-- `extSum` is monotone in the set family when `0 ≤ p`. -/
+theorem extSum_mono_left [DecidableEq α] {p : ℝ} (hp0 : 0 ≤ p)
     {B₁ B₂ : Finset (Finset α)} (h : B₁ ⊆ B₂) (T : Finset α) :
-    BernoulliSubset.extSum p B₁ T ≤ BernoulliSubset.extSum p B₂ T :=
+    extSum p B₁ T ≤ extSum p B₂ T :=
   sum_le_sum_of_subset_of_nonneg (filter_subset_filter _ h) fun _ _ _ => pow_nonneg hp0 _
 
 /-- Fiberwise powerset peeling over `E.powerset`: if no member of `B` is contained in `E` and every
 nonempty fiber `T = A ∩ E` has strict extension sum bounded by `M`, then
 `∑ A ∈ B, p ^ #(A \ E) ≤ 2 ^ #E * M`. -/
-protected theorem sum_pow_sdiff_le_two_pow_mul [DecidableEq α] {p M : ℝ}
+theorem sum_pow_sdiff_le_two_pow_mul [DecidableEq α] {p M : ℝ}
     (hp0 : 0 ≤ p) (hM0 : 0 ≤ M) {B : Finset (Finset α)} {E : Finset α}
     (hnsub : ∀ A ∈ B, ¬A ⊆ E)
     (hbound : ∀ T ∈ E.powerset, (B.filter (fun A => A ∩ E = T)).Nonempty →
-      BernoulliSubset.extSum p B T ≤ M) :
+      extSum p B T ≤ M) :
     ∑ A ∈ B, p ^ (A \ E).card ≤ (2 : ℝ) ^ E.card * M := by
   rw [← sum_fiberwise_of_maps_to (g := fun A => A ∩ E) (t := E.powerset)
     (fun _ _ => mem_powerset.mpr inter_subset_right)]
@@ -1534,69 +1457,53 @@ sums. -/
 private theorem uniform_petal_deg_le [DecidableEq α] {B : Finset (Finset α)}
     {p M_lo : ℝ} {e : ℕ} (hp0 : 0 ≤ p) (hM0 : 0 ≤ M_lo)
     (he : ∀ P ∈ B, P.card = e)
-    (hBlo : ∀ S : Finset α, S.Nonempty → BernoulliSubset.extSum p B S ≤ M_lo)
+    (hBlo : ∀ S : Finset α, S.Nonempty → extSum p B S ≤ M_lo)
     {P : Finset α} (hP : P ∈ B) :
     ∑ Q ∈ (B.erase P).filter (fun Q => ¬Disjoint P Q), p ^ (Q \ P).card ≤
       (2 : ℝ) ^ e * M_lo := by
   rw [← he P hP]
-  refine BernoulliSubset.sum_pow_sdiff_le_two_pow_mul hp0 hM0 (fun Q hQ hQP => ?_)
+  refine sum_pow_sdiff_le_two_pow_mul hp0 hM0 (fun Q hQ hQP => ?_)
     fun S _ ⟨Q, hQ⟩ => ?_
   · simp only [mem_filter, mem_erase] at hQ
     exact hQ.1.1 (eq_of_subset_of_card_le hQP (by rw [he Q hQ.1.2, he P hP]))
   · simp only [mem_filter] at hQ
     have hSn : S.Nonempty := ne_empty_iff_nonempty.mp fun h =>
       hQ.1.2 (disjoint_iff_inter_eq_empty.mpr (by rw [inter_comm]; exact hQ.2.trans h))
-    exact (BernoulliSubset.extSum_mono_left hp0
+    exact (extSum_mono_left hp0
       ((filter_subset _ _).trans (erase_subset _ _)) S).trans (hBlo S hSn)
 
-/-- Extended Janson zero-event bound for a uniform-size `e`-petal family `B ⊆ s.powerset`
-whose nonempty extension sums are bounded by `M_lo`:
+/-- Extended Janson zero-event bound (`t → ∞` MGF limit) for a uniform-size `e`-petal family
+`B ⊆ s.powerset` whose nonempty extension sums are bounded by `M_lo`:
 `Pr[∀ P ∈ B, ¬P ⊆ G] ≤ exp (-(#B * p ^ e) / (1 + 2 ^ e * M_lo))`. -/
 theorem bernProb_uniform_petal_forall_not_subset_le [DecidableEq α] {s : Finset α}
     {B : Finset (Finset α)} {p M_lo : ℝ} {e : ℕ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hM0 : 0 ≤ M_lo)
     (hBs : ∀ P ∈ B, P ⊆ s) (he : ∀ P ∈ B, P.card = e)
-    (hBlo : ∀ S : Finset α, S.Nonempty → BernoulliSubset.extSum p B S ≤ M_lo) :
+    (hBlo : ∀ S : Finset α, S.Nonempty → extSum p B S ≤ M_lo) :
     bernProb s p (fun G => ∀ P ∈ B, ¬P ⊆ G) ≤
       Real.exp (-((B.card : ℝ) * p ^ e) / (1 + (2 : ℝ) ^ e * M_lo)) := by
   have hsum_eq : ∑ P ∈ B, p ^ P.card = (B.card : ℝ) * p ^ e := by
     rw [sum_congr rfl fun P hP => by rw [he P hP], sum_const, nsmul_eq_mul]
   rw [← hsum_eq]
-  exact bernProb_forall_not_subset_le hp0 hp1 (by positivity) hBs fun P hP =>
-    uniform_petal_deg_le hp0 hM0 he hBlo hP
-
-/-- Extended Janson lower tail for a uniform-size `e`-petal family `B ⊆ s.powerset`
-whose nonempty extension sums are bounded by `M_lo`: for `0 ≤ ε`,
-`Pr[#(B.filter (· ⊆ G)) ≤ (1 - ε) * (#B * p ^ e)] ≤
-  exp (-(ε ^ 2 * (#B * p ^ e)) / (2 * (1 + 2 ^ e * M_lo)))`. -/
-theorem bernProb_uniform_petal_le [DecidableEq α] {s : Finset α}
-    {B : Finset (Finset α)} {p M_lo ε : ℝ} {e : ℕ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hM0 : 0 ≤ M_lo) (hε : 0 ≤ ε)
-    (hBs : ∀ P ∈ B, P ⊆ s) (he : ∀ P ∈ B, P.card = e)
-    (hBlo : ∀ S : Finset α, S.Nonempty → BernoulliSubset.extSum p B S ≤ M_lo) :
-    bernProb s p (fun G => ((B.filter (· ⊆ G)).card : ℝ) ≤ (1 - ε) * ((B.card : ℝ) * p ^ e)) ≤
-      Real.exp (-(ε ^ 2 * ((B.card : ℝ) * p ^ e)) / (2 * (1 + (2 : ℝ) ^ e * M_lo))) := by
-  have hsum_eq : ∑ P ∈ B, p ^ P.card = (B.card : ℝ) * p ^ e := by
-    rw [sum_congr rfl fun P hP => by rw [he P hP], sum_const, nsmul_eq_mul]
-  rw [← hsum_eq]
-  exact bernProb_card_filter_subset_le hp0 hp1 (by positivity) hε hBs fun P hP =>
-    uniform_petal_deg_le hp0 hM0 he hBlo hP
+  exact janson_zero_le_of_mul hp0 hp1 (by positivity) hBs
+    (by simpa only [add_sub_cancel_left] using
+      jansonDelta_le_mul_of_deg hp0 fun P hP => uniform_petal_deg_le hp0 hM0 he hBlo hP)
 
 /-- Extended Janson half-expectation lower tail for a uniform-size `e`-petal family
 `B ⊆ s.powerset` whose nonempty extension sums are bounded by `M_lo`:
 `Pr[#(B.filter (· ⊆ G)) ≤ (#B * p ^ e) / 2] ≤ exp (-(#B * p ^ e) / (8 * (1 + 2 ^ e * M_lo)))`. -/
-protected theorem bernProb_uniform_petal_le_half [DecidableEq α] {s : Finset α}
+theorem bernProb_uniform_petal_le_half [DecidableEq α] {s : Finset α}
     {B : Finset (Finset α)} {p M_lo : ℝ} {e : ℕ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hM0 : 0 ≤ M_lo)
     (hBs : ∀ P ∈ B, P ⊆ s) (he : ∀ P ∈ B, P.card = e)
-    (hBlo : ∀ S : Finset α, S.Nonempty → BernoulliSubset.extSum p B S ≤ M_lo) :
+    (hBlo : ∀ S : Finset α, S.Nonempty → extSum p B S ≤ M_lo) :
     bernProb s p (fun G => ((B.filter (· ⊆ G)).card : ℝ) ≤ ((B.card : ℝ) * p ^ e) / 2) ≤
       Real.exp (-((B.card : ℝ) * p ^ e) / (8 * (1 + (2 : ℝ) ^ e * M_lo))) := by
-  have h := bernProb_uniform_petal_le hp0 hp1 hM0 (by norm_num : (0 : ℝ) ≤ 1 / 2) hBs he hBlo
-  refine (bernProb_congr fun _ _ => by ring_nf).trans_le (h.trans_eq ?_)
-  congr 1
-  field_simp [show (1 : ℝ) + (2 : ℝ) ^ e * M_lo ≠ 0 by positivity]
-  ring
+  have hsum_eq : ∑ P ∈ B, p ^ P.card = (B.card : ℝ) * p ^ e := by
+    rw [sum_congr rfl fun P hP => by rw [he P hP], sum_const, nsmul_eq_mul]
+  rw [← hsum_eq]
+  exact bernProb_card_filter_subset_le_half hp0 hp1 (by positivity) hBs fun P hP =>
+    uniform_petal_deg_le hp0 hM0 he hBlo hP
 
 /-- **Greedy Janson step** under `Bern(p)^⊗s`: if `x 0, …, x K ⊆ s` and `x K` overlaps earlier
 sets by at most `∑_{j < K, x j ∩ x K ≠ ∅} p ^ #(x j \ x K) ≤ θ`, then at least a
@@ -1620,13 +1527,14 @@ theorem bernProb_subset_and_forall_not_subset_ge [DecidableEq α] {s : Finset α
           ⟨fun h u hu => (mem_insert.mp (h hu)).resolve_left fun hvu =>
               disjoint_left.mp hdj hu (hvu ▸ hv),
             fun h => h.trans (subset_insert v R)⟩
-    have hDanti : Antitone D := fun _ _ hab h j hj hdj hsub => h j hj hdj (hsub.trans hab)
+    have hDanti : ∀ ⦃A₁ A₂ : Finset α⦄, A₁ ⊆ s → A₂ ⊆ s → A₁ ⊆ A₂ → D A₂ → D A₁ :=
+      fun _ _ _ _ hab h j hj hdj hsub => h j hj hdj (hsub.trans hab)
     have hpair : ∀ j ∈ C, bernProb s p (fun y => D y ∧ x K ∪ x j ⊆ y) ≤
         bernProb s p D * (p ^ (x K).card * p ^ (x j \ x K).card) := fun j hj => by
       have hsub : x K ∪ x j ⊆ s :=
         union_subset (hxs K le_rfl) (hxs j (mem_range.mp (mem_filter.mp hj).1).le)
       refine (bernProb_and_le_mul_of_antitone_monotone s hp0 hp1 hDanti
-        (fun _ _ h hab => hab.trans h)).trans_eq ?_
+        (fun _ _ _ _ h hab => hab.trans h)).trans_eq ?_
       rw [bernProb_subset hsub, ← pow_add, ← card_union_of_disjoint disjoint_sdiff,
         union_sdiff_self_eq_union]
     have hcov : bernProb s p (fun y => x K ⊆ y ∧ D y) ≤

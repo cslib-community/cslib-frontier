@@ -36,8 +36,6 @@ tail combined with an `m`-th moment peeling bound valid simultaneously on `G ∪
 
 * `Cslib.Circuits.Boolean.RossmanClique.isSpread_heavyTerms`: `heavyTerms` preserves spreadness up
   to a factor `1 / τ`.
-* `Cslib.Circuits.Boolean.RossmanClique.bernProb_uniform_petal_le_half`: extended Janson lower tail
-  for a uniform-size petal family.
 * `Cslib.Circuits.Boolean.RossmanClique.bernProb_pairJanson_bad_le`: moment-method paired Janson
   bound for `G ∪ E_X`.
 * `Cslib.Circuits.Boolean.RossmanClique.bernProb_heavy_witness_bad_le`: lower-tail witness bound
@@ -322,19 +320,6 @@ private theorem bernExpect_lightBad_pow_le {s E_X : Finset (Edge n)} {p γ M_lo 
           ring
   simpa only [empty_subset, ↓reduceIte, one_mul, card_empty, pow_zero] using
     haux m le_rfl ∅ (empty_subset s) (by simp)
-
-open scoped Classical in
-/-- Extended Janson lower tail for a uniform-size `e`-petal family `B` inside `s` whose nonempty
-extension sums are bounded by `M_lo`:
-`Pr[#(B.filter (· ⊆ G)) ≤ (#B * p ^ e) / 2] ≤ exp(-(#B * p ^ e) / (8 * (1 + 2 ^ e * M_lo)))`. -/
-theorem bernProb_uniform_petal_le_half {s : Finset (Edge n)} {B : Finset (Finset (Edge n))}
-    {p M_lo : ℝ} {e : ℕ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hM0 : 0 ≤ M_lo)
-    (hBs : ∀ P ∈ B, P ⊆ s) (he : ∀ P ∈ B, P.card = e)
-    (hBlo : ∀ S : Finset (Edge n), S.Nonempty → extSum p B S ≤ M_lo) :
-    bernProb s p (fun G => ((B.filter (· ⊆ G)).card : ℝ) ≤ ((B.card : ℝ) * p ^ e) / 2) ≤
-      Real.exp (-((B.card : ℝ) * p ^ e) / (8 * (1 + (2 : ℝ) ^ e * M_lo))) :=
-  Cslib.Combinatorics.BernoulliSubset.bernProb_uniform_petal_le_half hp0 hp1 hM0 hBs he hBlo
 
 /-- **Paired Janson lemma**: outside a bad event of probability at most
 `exp (-μ / (8 * (1 + 2^e * M_lo))) + (2 ^ (2 * c + 4) * θ) ^ m`, if no heavy term holds in
