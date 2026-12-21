@@ -191,6 +191,14 @@ private theorem runBranch_eq_indexed (M : MultiTapeCTM k Symbol State)
     M.runBranch cfg choices = (M.indexedStep input).runBranch cfg choices :=
   congrArg (fun f => choices.foldlM f cfg) (funext fun c => funext (M.step?_eq_indexed c))
 
+/-- A labelled step is exactly an in-range list occurrence, even if other occurrences agree. -/
+theorem step?_eq_some_iff (machine : MultiTapeCTM k Symbol State)
+    (cfg final : Cfg k Symbol State input) (index : ℕ) :
+    machine.step? cfg index = some final ↔
+      ∃ h : index < (machine.actions cfg).length,
+        (machine.actions cfg)[index].apply cfg = final := by
+  simp [step?, Option.map_eq_some_iff, List.getElem?_eq_some_iff]
+
 private theorem branches_eq_indexed (M : MultiTapeCTM k Symbol State)
     (fuel : ℕ) (cfg : Cfg k Symbol State input) :
     M.branches fuel cfg = (M.indexedStep input).branches fuel cfg := by
@@ -199,27 +207,16 @@ private theorem branches_eq_indexed (M : MultiTapeCTM k Symbol State)
   | succ fuel ih => cases hs : cfg.state with
     | none => simp [branches, hs, indexedStep, IndexedPartialStep.branches]
     | some _ =>
-      ext choices
-      have hrun : (M.indexedStep input).halted cfg = false := by simp [indexedStep, hs]
-      have hnexts : (M.indexedStep input).nexts cfg =
-          (M.actions cfg).map (fun act => some (act.apply cfg)) := rfl
-      simp only [branches, hs, IndexedPartialStep.branches, hrun, Bool.false_eq_true, ↓reduceIte,
-        Finset.mem_biUnion, Finset.mem_univ, true_and, Fin.exists_iff, hnexts, List.length_map,
-        List.getElem_map, Fin.getElem_fin, ih]
+      ext (_ | ⟨i, rest⟩)
+      · simp [branches, hs, indexedStep]
+      · simp [branches, hs, IndexedPartialStep.cons_mem_branches, ← step?_eq_indexed,
+          step?_eq_some_iff, Fin.exists_iff, ih]
 
 theorem branches_of_halted (machine : MultiTapeCTM k Symbol State)
     {cfg : Cfg k Symbol State input} (h : cfg.Halted) (fuel : ℕ) :
     machine.branches fuel cfg = {[]} :=
   (machine.branches_eq_indexed fuel cfg).trans
     ((machine.indexedStep input).branches_of_halted (Option.isNone_iff_eq_none.mpr h) fuel)
-
-/-- A labelled step is exactly an in-range list occurrence, even if other occurrences agree. -/
-theorem step?_eq_some_iff (machine : MultiTapeCTM k Symbol State)
-    (cfg final : Cfg k Symbol State input) (index : ℕ) :
-    machine.step? cfg index = some final ↔
-      ∃ h : index < (machine.actions cfg).length,
-        (machine.actions cfg)[index].apply cfg = final := by
-  simp [step?, Option.map_eq_some_iff, List.getElem?_eq_some_iff]
 
 private theorem runningStep_iff (M : MultiTapeCTM k Symbol State)
     {cfg next : Cfg k Symbol State input} :
@@ -444,7 +441,8 @@ theorem HaltsWithin.branchCount_eq {machine : MultiTapeCTM k Symbol State}
     {cfg : Cfg k Symbol State input} {fuel larger : ℕ}
     (h : machine.HaltsWithin fuel cfg) (hle : fuel ≤ larger) (verdict : List Symbol → Bool) :
     machine.branchCount verdict larger cfg = machine.branchCount verdict fuel cfg := by
-  simp only [branchCount, h.branches_eq hle]
+  simpa only [branchCount_eq_indexed] using
+    (machine.haltsWithin_iff_indexed.mp h).branchCount_eq hle (fun c => verdict c.output)
 
 /-- Finite control and a fixed finite alphabet give one fixed bound on transition occurrences.
 Repeated actions are counted separately; their multiplicity is not bounded by `Nat.card Action`.
