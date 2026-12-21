@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.KalorkotiFormulaLowerBound
@@ -63,8 +64,8 @@ register_result "depth-three-symmetric-separation" where
     Cslib.Circuits.DepthThree.esymm_depthThree_separation
   ]
   corollaries := [
-    MvPolynomial.esymm_polytabloid_mem_partialDerivatives,
-    MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm
+    Cslib.ForMathlib.MvPolynomial.esymm_polytabloid_mem_partialDerivatives,
+    Cslib.ForMathlib.MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm
   ]
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-c against \

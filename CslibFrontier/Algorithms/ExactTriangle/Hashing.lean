@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Int.Residue
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -54,6 +55,10 @@ The source pin is
 
 @[expose] public section
 
+open Cslib.ForMathlib.Nat (exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow mem_sqrtPrimeWindow
+  sqrtPrimeWindow)
+open Cslib.ForMathlib.Real (four_le_sqrt_natCast)
+
 namespace Cslib.Algorithms.ExactTriangle
 
 /-- A vertex triple of the complete tripartite graph with `n` vertices per part: one vertex from
@@ -95,11 +100,11 @@ def countZeroMod {n : ℕ} (wAB wBC wAC : Fin n → Fin n → ℤ) (p : ℕ) : �
   (Finset.univ.filter fun t : Triangle n =>
     weightSum wAB wBC wAC t.a t.b t.c ≡ 0 [ZMOD (p : ℤ)]).card
 
-/-- A prime in `Nat.sqrtPrimeWindow D` whose modular-zero count is minimal among all primes in that
-window. Tied minima all satisfy this predicate.
+/-- A prime in `Cslib.ForMathlib.Nat.sqrtPrimeWindow D` whose modular-zero count is minimal among
+all primes in that window. Tied minima all satisfy this predicate.
 -/
 def IsSelectedPrime {n : ℕ} (wAB wBC wAC : Fin n → Fin n → ℤ) (D p : ℕ) : Prop :=
-  p ∈ Nat.sqrtPrimeWindow D ∧ ∀ q ∈ Nat.sqrtPrimeWindow D,
+  p ∈ sqrtPrimeWindow D ∧ ∀ q ∈ sqrtPrimeWindow D,
     countZeroMod wAB wBC wAC p ≤ countZeroMod wAB wBC wAC q
 
 /-- A number `r < p` is the sum of the residues of `u` and `v` in `{0, …, p − 1}`, reduced modulo
@@ -221,16 +226,16 @@ variable {n D p : ℕ} {κ : ℝ} (wAB wBC wAC : Fin n → Fin n → ℤ)
 minimum of the modular-zero count.
 -/
 theorem exists_isSelectedPrime (D : ℕ) (hD : 16 ≤ D) : ∃ p, IsSelectedPrime wAB wBC wAC D p := by
-  obtain ⟨q, hq⟩ := Nat.exists_prime_half_le_and_lt (Real.sqrt D) (Real.four_le_sqrt_natCast hD)
-  exact Finset.exists_min_image (Nat.sqrtPrimeWindow D) (countZeroMod wAB wBC wAC)
-    ⟨q, Nat.mem_sqrtPrimeWindow.2 hq⟩
+  obtain ⟨q, hq⟩ := Nat.exists_prime_half_le_and_lt (Real.sqrt D) (four_le_sqrt_natCast hD)
+  exact Finset.exists_min_image (sqrtPrimeWindow D) (countZeroMod wAB wBC wAC)
+    ⟨q, mem_sqrtPrimeWindow.2 hq⟩
 
 /-- A selected minimum of the modular-zero count also minimizes the false-positive count over the
 same prime window.
 -/
 theorem IsSelectedPrime.falsePositiveCount_le {wAB wBC wAC : Fin n → Fin n → ℤ} (hp :
     IsSelectedPrime wAB wBC wAC D p) :
-    ∀ q ∈ Nat.sqrtPrimeWindow D,
+    ∀ q ∈ sqrtPrimeWindow D,
       (falsePositiveCount wAB wBC wAC) p ≤ (falsePositiveCount wAB wBC wAC) q := by
   intro q hq
   simpa [countZeroMod_eq] using hp.2 q hq
@@ -244,14 +249,14 @@ primes accepting that triple by the base-`sqrt D / 2` logarithm of `3*n^κ`.
 -/
 theorem card_falsePositive_primes_le (hD : 16 ≤ D) (hT : WeightsBoundedBy wAB wBC wAC ((n : ℝ) ^ κ))
     (t : Triangle n) (ht : weightSum wAB wBC wAC t.a t.b t.c ≠ 0) :
-    (((Nat.sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card : ℝ)
+    (((sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card : ℝ)
       ≤ Real.logb (Real.sqrt D / 2) (3 * (n : ℝ) ^ κ) := by
-  have hsqrt := Real.four_le_sqrt_natCast hD
-  set divisors := (Nat.sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t
+  have hsqrt := four_le_sqrt_natCast hD
+  set divisors := (sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t
   have hmem (p : ℕ) (hp : p ∈ divisors) :
       p.Prime ∧ Real.sqrt D / 2 ≤ (p : ℝ) ∧ (p : ℤ) ∣ weightSum wAB wBC wAC t.a t.b t.c :=
     let ⟨hrange, _, hdvd⟩ := Finset.mem_filter.1 hp
-    let ⟨hprime, hge, _⟩ := Nat.mem_sqrtPrimeWindow.1 hrange
+    let ⟨hprime, hge, _⟩ := mem_sqrtPrimeWindow.1 hrange
     ⟨hprime, hge, hdvd⟩
   -- Their product divides the nonzero `weightSum`, whose absolute value is at most `3n^κ`.
   have hdvd : ∏ p ∈ divisors, p ∣ (weightSum wAB wBC wAC t.a t.b t.c).natAbs :=
@@ -277,17 +282,17 @@ edge weights bounded by `n^κ`, the sum of false-positive counts is at most `n^3
 -/
 theorem sum_falsePositiveCount_le (hD : 16 ≤ D) (hκ : 1 ≤ κ) (hT : WeightsBoundedBy wAB wBC wAC
     ((n : ℝ) ^ κ)) :
-    ((∑ p ∈ Nat.sqrtPrimeWindow D, (falsePositiveCount wAB wBC wAC) p : ℕ) : ℝ)
+    ((∑ p ∈ sqrtPrimeWindow D, (falsePositiveCount wAB wBC wAC) p : ℕ) : ℝ)
       ≤ (n : ℝ) ^ 3 * Real.logb (Real.sqrt D / 2) (3 * (n : ℝ) ^ κ) := by
   classical
-  have hsqrt := Real.four_le_sqrt_natCast hD
+  have hsqrt := four_le_sqrt_natCast hD
   -- Count the pairs (prime, false positive of that prime) triple by triple.
-  have hswap : ∑ p ∈ Nat.sqrtPrimeWindow D, (falsePositiveCount wAB wBC wAC) p =
+  have hswap : ∑ p ∈ sqrtPrimeWindow D, (falsePositiveCount wAB wBC wAC) p =
       ∑ t : Triangle n,
-        ((Nat.sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card := by
+        ((sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card := by
     simpa only [falsePositiveCount, Finset.card_filter] using Finset.sum_comm
   have hterm (t : Triangle n) :
-      (((Nat.sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card : ℝ)
+      (((sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card : ℝ)
         ≤ Real.logb (Real.sqrt D / 2) (3 * (n : ℝ) ^ κ) := by
     by_cases ht : weightSum wAB wBC wAC t.a t.b t.c = 0
     · -- A zero triangle is a false positive of no prime.
@@ -299,7 +304,7 @@ theorem sum_falsePositiveCount_le (hD : 16 ≤ D) (hκ : 1 ≤ κ) (hT : Weights
       convert (card_falsePositive_primes_le wAB wBC wAC) hD hT t ht
   rw [hswap, Nat.cast_sum]
   calc ∑ t : Triangle n,
-        (((Nat.sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card : ℝ)
+        (((sqrtPrimeWindow D).filter fun p => IsFalsePositive wAB wBC wAC p t).card : ℝ)
       ≤ ∑ _t : Triangle n, Real.logb (Real.sqrt D / 2) (3 * (n : ℝ) ^ κ) :=
         Finset.sum_le_sum fun t _ => hterm t
     _ = (n : ℝ) ^ 3 * Real.logb (Real.sqrt D / 2) (3 * (n : ℝ) ^ κ) := by
@@ -314,22 +319,10 @@ obtain a bound by the sum of their false-positive counts.
 theorem IsSelectedPrime.falsePositiveCount_mul_card_le_sum {n D p : ℕ} {wAB wBC wAC : Fin n →
     Fin n → ℤ}
     (hp : IsSelectedPrime wAB wBC wAC D p) :
-    (falsePositiveCount wAB wBC wAC) p * (Nat.sqrtPrimeWindow D).card ≤ ∑ q ∈ Nat.sqrtPrimeWindow D,
+    (falsePositiveCount wAB wBC wAC) p * (sqrtPrimeWindow D).card ≤ ∑ q ∈ sqrtPrimeWindow D,
         (falsePositiveCount wAB wBC wAC) q := by
   rw [mul_comm, ← smul_eq_mul]
   exact Finset.card_nsmul_le_sum _ _ _ hp.falsePositiveCount_le
-
-/-- For `D ≥ 16`, compare `log D` with four times `log (sqrt D / 2)`.
--/
-private theorem log_le_four_mul_log_sqrt_div_two (D : ℕ) (hD : 16 ≤ D) :
-    Real.log D ≤ 4 * Real.log (Real.sqrt D / 2) := by
-  have hD16 : (16 : ℝ) ≤ D := by exact_mod_cast hD
-  -- `log(√D/2) = (log D)/2 - log 2`, and `4 log 2 = log 16 ≤ log D`.
-  have hlog16 : 4 * Real.log 2 ≤ Real.log D := by
-    simpa [Real.log_pow] using Real.log_le_log (by norm_num) (show (2 : ℝ) ^ 4 ≤ D by linarith)
-  rw [Real.log_div (Real.sqrt_pos.mpr (by linarith)).ne' (by norm_num),
-    Real.log_sqrt (by linarith)]
-  linarith [hlog16]
 
 /-- For `16 ≤ D ≤ n`, `κ ≥ 1` and edge weights bounded by `n^κ`, a positive pointwise prime-count
 lower bound `c * sqrt D / log D` gives every selected prime at most `(4/c) * n^3 * log (3*n^κ) /
@@ -337,7 +330,7 @@ sqrt D` false positives.
 -/
 theorem falsePositiveCount_le_of_le_card_sqrtPrimeWindow {n D p : ℕ} {κ c : ℝ}
     (wAB wBC wAC : Fin n → Fin n → ℤ) (hc : 0 < c)
-    (hcard : c * (Real.sqrt D / Real.log D) ≤ ((Nat.sqrtPrimeWindow D).card : ℝ)) (hD : 16 ≤ D)
+    (hcard : c * (Real.sqrt D / Real.log D) ≤ ((sqrtPrimeWindow D).card : ℝ)) (hD : 16 ≤ D)
     (hDn : D ≤ n) (hκ : 1 ≤ κ) (hT : WeightsBoundedBy wAB wBC wAC ((n : ℝ) ^ κ)) (hp :
         IsSelectedPrime wAB wBC wAC D p) :
     ((falsePositiveCount wAB wBC wAC) p : ℝ) ≤ 4 / c * ((n : ℝ) ^ 3 * Real.log (3 * (n : ℝ) ^ κ)
@@ -346,8 +339,8 @@ theorem falsePositiveCount_le_of_le_card_sqrtPrimeWindow {n D p : ℕ} {κ c : �
   -- range.
   set r := Real.sqrt D
   set Y := 3 * (n : ℝ) ^ κ with hY
-  set numPrimes := (Nat.sqrtPrimeWindow D).card
-  have hr : 4 ≤ r := Real.four_le_sqrt_natCast hD
+  set numPrimes := (sqrtPrimeWindow D).card
+  have hr : 4 ≤ r := four_le_sqrt_natCast hD
   have hlogD_pos : 0 < Real.log D := Real.log_pos (by exact_mod_cast (by omega : 1 < D))
   have hn1 : 1 ≤ (n : ℝ) ^ κ := Real.one_le_rpow (Nat.one_le_cast.2 (by omega)) (by linarith)
   have hlogY_nonneg : 0 ≤ Real.log Y := Real.log_nonneg (by rw [hY]; linarith)
@@ -360,8 +353,11 @@ theorem falsePositiveCount_le_of_le_card_sqrtPrimeWindow {n D p : ℕ} {κ c : �
         ((sum_falsePositiveCount_le wAB wBC wAC) hD hκ hT)
   -- The base of the logarithm changes: `log_{r/2} Y ≤ 4 log Y / log D`.
   have changeBase : Real.logb (r / 2) Y ≤ 4 * Real.log Y / Real.log D := by
-    rw [Real.logb, div_le_div_iff₀ (Real.log_pos (by linarith)) hlogD_pos]
-    linarith [mul_le_mul_of_nonneg_left (log_le_four_mul_log_sqrt_div_two D hD) hlogY_nonneg]
+    have hr_log : 0 < Real.log (r / 2) := Real.log_pos (by linarith)
+    have hbase : Real.log D ≤ 4 * Real.log (r / 2) := by
+      real_log [r, show (16 : ℝ) ≤ D by exact_mod_cast hD]
+    rw [Real.logb, div_le_div_iff₀ hr_log hlogD_pos]
+    nlinarith
   rw [div_mul_div_comm, ← mul_assoc 4, le_div_iff₀ (mul_pos hc (zero_lt_four.trans_le hr))]
   calc ((falsePositiveCount wAB wBC wAC) p : ℝ) * (c * r) = (falsePositiveCount wAB wBC wAC) p *
       (c * (r / Real.log D)) * Real.log D := by field_simp
@@ -379,16 +375,13 @@ theorem exists_falsePositiveCount_le :
       WeightsBoundedBy wAB wBC wAC ((n : ℝ) ^ κ) → IsSelectedPrime wAB wBC wAC D p →
       ((falsePositiveCount wAB wBC wAC) p : ℝ) ≤ C * (κ * (n : ℝ) ^ 3 * Real.log n / Real.sqrt
           D) := by
-  obtain ⟨c, hc, hcard⟩ := Nat.exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow
+  obtain ⟨c, hc, hcard⟩ := exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow
   refine ⟨max 1 (8 / c), le_max_left _ _, fun {n D p κ} hD hDn hκ wAB wBC wAC hT hp => ?_⟩
   have hn : (16 : ℝ) ≤ n := by exact_mod_cast hD.trans hDn
   have hlogn : 0 ≤ Real.log n := Real.log_nonneg (by linarith)
   -- `log(3n^κ) = log 3 + κ log n ≤ 2κ log n`, because `3 ≤ n` and `κ ≥ 1`.
   have hlog : Real.log (3 * (n : ℝ) ^ κ) ≤ 2 * κ * Real.log n := by
-    have hlog3 : Real.log 3 ≤ κ * Real.log n :=
-      (Real.log_le_log (by norm_num) (by linarith)).trans (le_mul_of_one_le_left hlogn hκ)
-    rw [Real.log_mul (by norm_num) (by positivity), Real.log_rpow (by linarith)]
-    linarith [hlog3]
+    real_log [show (3 : ℝ) ≤ n by linarith]
   calc ((falsePositiveCount wAB wBC wAC) p : ℝ) ≤ 4 / c * ((n : ℝ) ^ 3 * Real.log (3 * (n : ℝ) ^
       κ) / Real.sqrt D) :=
         (falsePositiveCount_le_of_le_card_sqrtPrimeWindow wAB wBC wAC)

@@ -67,7 +67,7 @@ private theorem placed_occurrence_routes (pcs : List PositivePlacedClause)
 /-- The occurrence-indexed view has exactly the compiler's actual position and route lists. -/
 theorem positiveFormulaDrawing_drawing (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
     (positiveFormulaDrawing φ d).drawing = positiveDrawing φ d := by
-  refine Prod.ext rfl ?_
+  refine Graph.OrthogonalDrawing.ext rfl ?_
   change ((Cslib.Logic.PL.occurrences (CNF.PositiveExactOneCompile.rawFormula φ)).map fun o =>
     ((positivePlacedClauses φ d).getD o.clause ⟨[], (0, 0), []⟩).routes.getD o.pos []) = _
   rw [← positivePlacedClauses_formula φ d]
@@ -115,7 +115,7 @@ theorem clauseGeometry_literal_indices (φ : CNF ℕ) (d : Graph.OrthogonalDrawi
     List.zip_map_right] at he
   obtain ⟨⟨lit, old⟩, hold, hle⟩ := List.mem_map.mp he
   have hli : lit = l := congrArg Prod.fst hle
-  exact (congrArg (fun a => a.2.2.1) hle).symm.trans
+  exact (congrArg (fun a => a.2.variableIndex) hle).symm.trans
     (hli ▸ profileGeometry_literal_indices (clauseProfile c) j hold)
 
 /-- A paired actual literal and route comes from its certified local incidence record. -/

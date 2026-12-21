@@ -396,7 +396,8 @@ variable {k₁ k₂ : ℕ} {Symbol S₁ S₂ : Type*}
 /-- `tm₂` after `tm₁`, both with their work tapes padded to `max k₁ k₂`: run `tm₁` with its output
 written to the work tape `Fin.natAdd (max k₁ k₂) 0`, run `tm₂` reading its input from that tape
 (using `mark` on the last work tape to flag the left end of the input), then clear that tape. -/
-public noncomputable def comp (tm₂ : MultiTapeTM k₂ Symbol S₂) (tm₁ : MultiTapeTM k₁ Symbol S₁)
+@[expose] public noncomputable def comp (tm₂ : MultiTapeTM k₂ Symbol S₂)
+    (tm₁ : MultiTapeTM k₁ Symbol S₁)
     (mark : Symbol) : MultiTapeTM (max k₁ k₂ + 2) Symbol
       ((S₁ ⊕ RewindWorkState) ⊕ (MarkWorkState ⊕ S₂ ⊕ MarkWorkState) ⊕ Unit ⊕ RewindWorkState) :=
   ((tm₁.extendTapes (Fin.castLEEmb (le_max_left k₁ k₂))).outputToWord.extendTapes

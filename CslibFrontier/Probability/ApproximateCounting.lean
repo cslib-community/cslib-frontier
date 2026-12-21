@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Algebra.Field.ZMod
 
@@ -220,12 +219,15 @@ private theorem dens_wrongSeeds_le (hh : ∀ j, IsPairwiseIndependentHash (h j))
       (8 * #S ≤ 2 ^ (j : ℕ) → ¬ r < #{k | v k ∈ G}))}).trans ?_)
   · simpa only [wrongSeeds, mem_filter, mem_univ, true_and, hcount] using hω
   have hYj : (Fintype.card (Y j) : ℚ≥0) = 2 ^ (j : ℕ) := by rw [hY, Nat.cast_pow, Nat.cast_ofNat]
+  have hfrac : (2 / 3 : ℚ≥0) + 1 / 8 ≤ 1 := by
+    rw [show (2 / 3 : ℚ≥0) + 1 / 8 = 19 / 24 by norm_num, div_le_one (by norm_num)]
+    exact_mod_cast (by omega : 19 ≤ 24)
   by_cases hhigh : 8 * 2 ^ (j : ℕ) ≤ #S
   · -- the mean cell size is at least `8`, and `S` misses `y j` with probability at most `1 / 8`
     have hS : S.Nonempty := card_pos.1 (by have := Nat.one_le_two_pow (n := (j : ℕ)); omega)
     have hG : 2 / 3 ≤ G.dens := by
       refine le_of_add_eq_one (q := 1 / 8) (dens_filter_add_dens_filter_not_eq_dens
-        (s := (univ : Finset (ι j))) _ |>.trans dens_univ) ?_ (by norm_num [← NNRat.coe_le_coe])
+        (s := (univ : Finset (ι j))) _ |>.trans dens_univ) ?_ hfrac
       refine ((hh j).dens_filter_notMem_image_le hS (y j)).trans ?_
       rw [hYj, div_le_div_iff₀ (by exact_mod_cast hS.card_pos) (by norm_num)]
       exact_mod_cast (by omega : 2 ^ (j : ℕ) * 8 ≤ 1 * #S)
@@ -238,7 +240,7 @@ private theorem dens_wrongSeeds_le (hh : ∀ j, IsPairwiseIndependentHash (h j))
     have hGc : 2 / 3 ≤ Gc.dens := by
       refine le_of_add_eq_one (q := 1 / 8) ((add_comm _ _).trans
         (dens_filter_add_dens_filter_not_eq_dens (s := (univ : Finset (ι j))) _ |>.trans
-          dens_univ)) ?_ (by norm_num [← NNRat.coe_le_coe])
+          dens_univ)) ?_ hfrac
       refine ((hh j).dens_filter_mem_image_le S (y j)).trans ?_
       rw [hYj, div_le_div_iff₀ (by positivity) (by norm_num)]
       exact_mod_cast (by omega : #S * 8 ≤ 1 * 2 ^ (j : ℕ))

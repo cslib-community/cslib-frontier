@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 
 /-!
 # Superquadratic sensitivity separation: recursive flips
@@ -38,27 +37,24 @@ recurrences.
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
-noncomputable section
-
-namespace Internal
-
-open scoped Classical in
 /-- Flipping the raw coordinate `((j, c), a)` flips coordinate `a` of the child at `(j, c)`. -/
-theorem recursiveChild_flip_same {k r : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem recursiveChild_flip_same {k r : ℕ} {I : Type} [DecidableEq I]
     (x : ((Fin k × Fin r) × I) → Bool) (j : Fin k) (c : Fin r) (a : I) :
     recursiveChild (BitString.flipOn {((j, c), a)} x) j c =
-      BitString.flipOn {a} (recursiveChild x j c) :=
-  BitString.flipOn_prod_same x (j, c) a
+      BitString.flipOn {a} (recursiveChild x j c) := by
+  funext b
+  simp [BitString.flipOn_apply]
 
 /-- Flipping the raw coordinate `((j, c), a)` does not change the child at any position
 `(j', c') ≠ (j, c)`. -/
-theorem recursiveChild_flip_other {k r : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem recursiveChild_flip_other {k r : ℕ} {I : Type} [DecidableEq I]
     (x : ((Fin k × Fin r) × I) → Bool) (j j' : Fin k) (c c' : Fin r) (a : I)
     (h : (j', c') ≠ (j, c)) :
-    recursiveChild (BitString.flipOn {((j, c), a)} x) j' c' = recursiveChild x j' c' :=
-  BitString.flipOn_prod_of_ne x a h
+    recursiveChild (BitString.flipOn {((j, c), a)} x) j' c' = recursiveChild x j' c' := by
+  funext b
+  simp [BitString.flipOn_apply, h]
 
 /-- If `x` and `y` give the same target values on all children of row `i` and the same gate values
 on the children `(j, label i j)` for all out-neighbours `j` of `i`, then the clause of row `i` takes
@@ -74,11 +70,10 @@ private theorem rowClause_eq_of_conditions {k r h : ℕ} {I : Type} (T : Tournam
   rw [Bool.eq_iff_iff, rowClause_eq_true_iff, rowClause_eq_true_iff]
   simp +contextual only [ht, hg]
 
-open scoped Classical in
 /-- Flipping `((j, c), a)` does not change the clause of row `i`, provided it does not change the
 target value of the child at `(j, c)` when `j = i`, nor its gate value when `T.Adj i j` and
 `c = label i j`. -/
-theorem rowClause_flip_eq {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem rowClause_flip_eq {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (q : Fin h) (x : ((Fin k × Fin r) × I) → Bool) (i j : Fin k) (c : Fin r) (a : I)
@@ -102,11 +97,10 @@ theorem rowClause_flip_eq {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r
       exact hg hij' rfl
     · rw [recursiveChild_flip_other x j j' c (label i j') a heq]
 
-open scoped Classical in
 /-- If flipping `((j, c), a)` changes the clause of row `i`, then either `j = i` and the flip
 changes the target value of the child at `(j, c)`, or `T.Adj i j`, `c = label i j` and the flip
 changes the gate value of that child. -/
-theorem rowClause_flip_change {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem rowClause_flip_change {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (q : Fin h) (x : ((Fin k × Fin r) × I) → Bool) (i j : Fin k) (c : Fin r) (a : I)
@@ -120,8 +114,4 @@ theorem rowClause_flip_change {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × F
   by_contra! hn
   exact hc (rowClause_flip_eq T label F q x i j c a hn.1 hn.2)
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

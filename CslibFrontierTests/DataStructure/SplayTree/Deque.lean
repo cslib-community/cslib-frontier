@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
 import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalLift
+import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
 import Mathlib.Data.Finset.Sort
@@ -22,8 +23,13 @@ This test module provides concrete computed witnesses verifying:
 * `dequeStep` agreement with `SplayTree.splayMin` and `SplayTree.splayMax` on concrete trees;
 * `Legal` push/pop sequence `dequeCost` and `dequeRotations` (and keyed variants) by `rfl`;
 * concrete `Physical.Legal` and computable `Greedy.dequeCost` through `Greedy.treeHistory` on a
-  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion blocking an empty rectangle via
-  `¬ Physical.Survives`.
+  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion recovering non-singleton push
+  touches despite `¬ Physical.Survives` on the pushed key;
+* concrete eager-deletion regression witnesses on `[pushMax 1, popMax 1, pushMax 2]` and
+  `[pushMax 2, popMax 2, pushMax 1]` from `{0}` verifying that popped keys do not block surviving
+  columns, both order-isomorphic runs incur total cost `5` with step-2 touches `{0, 2}` and
+  `{0, 1}`, every push into a nonempty state touches an existing live key, and live histories stay
+  `ArborallySatisfied`.
 -/
 
 set_option linter.privateModule false
@@ -133,16 +139,134 @@ example :
     Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
       sampleGreedyOps ⟨1, by decide⟩ = {1, 2} ∧
     Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
-      sampleGreedyOps ⟨2, by decide⟩ = {0} ∧
+      sampleGreedyOps ⟨2, by decide⟩ = {0, 1} ∧
     Greedy.dequeCost sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
-      sampleGreedyOps = 4 := by
+      sampleGreedyOps = 5 := by
   rw [sampleTreeHistory_eq]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 example :
-    historyRectangleEmpty (Greedy.past sampleInitSet (initialStack sampleInitTree)
-      sampleGreedyOps 2) 3 0 1 2 ∧
-    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 := by
+    historyRectangleEmpty (Greedy.liveHistory sampleInitSet sampleGreedyOps 2
+      (Greedy.past sampleInitSet (initialStack sampleInitTree) sampleGreedyOps 2)) 3 0 1 2 ∧
+    Physical.Survives sampleInitSet sampleGreedyOps 1 2 2 ∧
+    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 ∧
+    1 ∈ Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps ⟨2, by decide⟩ := by
+  rw [sampleTreeHistory_eq]
   decide
+
+/-! ### Live-key eager-deletion regression tests (dead keys must not block surviving columns) -/
+
+/-- Singleton initial key set `{0} ⊆ Fin 3`. -/
+private def sampleSingletonSet : Finset (Fin 3) := {0}
+
+/-- Full 1-node `Ordered` BST on `Fin sampleSingletonSet.card`. -/
+private def sampleSingletonTree : BinaryTree (Fin sampleSingletonSet.card) :=
+  .node ⟨0, by decide⟩ .nil .nil
+
+/-- Order-isomorphic deque sequence where dead key `1` lies numerically between `0` and `2`. -/
+private def sampleDeadObstacleOps₁ : List (KeyedOp (Fin 3)) :=
+  [ ⟨.pushMax, 1⟩
+  , ⟨.popMax, 1⟩
+  , ⟨.pushMax, 2⟩
+  ]
+
+/-- Order-isomorphic deque sequence where dead key `2` lies outside `[0, 1]`. -/
+private def sampleDeadObstacleOps₂ : List (KeyedOp (Fin 3)) :=
+  [ ⟨.pushMax, 2⟩
+  , ⟨.popMax, 2⟩
+  , ⟨.pushMax, 1⟩
+  ]
+
+private theorem sampleSingletonTreeHistory_eq :
+    Greedy.treeHistory sampleSingletonSet sampleSingletonTree = {(0, 0)} := by
+  have hstack : initialStack sampleSingletonTree = {(⟨0, by decide⟩, 0)} := by decide
+  rw [Greedy.treeHistory, hstack, Finset.image_singleton]
+  have hmem : sampleSingletonSet.orderEmbOfFin rfl ⟨0, by decide⟩ ∈ sampleSingletonSet :=
+    Finset.orderEmbOfFin_mem sampleSingletonSet rfl ⟨0, by decide⟩
+  have h0 : sampleSingletonSet.orderEmbOfFin rfl ⟨0, by decide⟩ = 0 := by
+    simpa [sampleSingletonSet] using hmem
+  simp [h0]
+
+example :
+    Physical.Legal sampleSingletonSet sampleDeadObstacleOps₁ ∧
+    Physical.Legal sampleSingletonSet sampleDeadObstacleOps₂ := by
+  decide
+
+example :
+    let H := Greedy.treeHistory sampleSingletonSet sampleSingletonTree
+    Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₁ ⟨0, by decide⟩ = {0, 1} ∧
+    Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₁ ⟨1, by decide⟩ = {1} ∧
+    Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₁ ⟨2, by decide⟩ = {0, 2} ∧
+    Greedy.dequeCost sampleSingletonSet H sampleDeadObstacleOps₁ = 5 ∧
+    Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₂ ⟨0, by decide⟩ = {0, 2} ∧
+    Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₂ ⟨1, by decide⟩ = {2} ∧
+    Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₂ ⟨2, by decide⟩ = {0, 1} ∧
+    Greedy.dequeCost sampleSingletonSet H sampleDeadObstacleOps₂ = 5 := by
+  dsimp only
+  rw [sampleSingletonTreeHistory_eq]
+  decide
+
+example :
+    let H : History 3 := {(0, 0)}
+    let P := Greedy.past sampleSingletonSet H sampleDeadObstacleOps₁ 2
+    (1, 2) ∈ P ∧
+    ¬ Physical.Survives sampleSingletonSet sampleDeadObstacleOps₁ 1 2 2 ∧
+    inSweepRectangle (n := 3) 3 2 0 1 (1, 2) ∧
+    ¬ historyRectangleEmpty P 3 2 0 1 ∧
+    historyRectangleEmpty
+      (Greedy.liveHistory sampleSingletonSet sampleDeadObstacleOps₁ 2 P) 3 2 0 1 := by
+  decide
+
+example :
+    let H := Greedy.treeHistory sampleSingletonSet sampleSingletonTree
+    (∀ i : Fin sampleDeadObstacleOps₁.length,
+      sampleDeadObstacleOps₁[i].op.isPush = true →
+      (Physical.before sampleSingletonSet sampleDeadObstacleOps₁ i).Nonempty →
+      ∃ x ∈ Physical.before sampleSingletonSet sampleDeadObstacleOps₁ i,
+        x ∈ Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₁ i) ∧
+    (∀ i : Fin sampleDeadObstacleOps₂.length,
+      sampleDeadObstacleOps₂[i].op.isPush = true →
+      (Physical.before sampleSingletonSet sampleDeadObstacleOps₂ i).Nonempty →
+      ∃ x ∈ Physical.before sampleSingletonSet sampleDeadObstacleOps₂ i,
+        x ∈ Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₂ i) := by
+  dsimp only
+  rw [sampleSingletonTreeHistory_eq]
+  decide
+
+example (i : Fin sampleDeadObstacleOps₁.length) :
+    let H := Greedy.treeHistory sampleSingletonSet sampleSingletonTree
+    ArborallySatisfied
+      (addRow (Greedy.liveHistory sampleSingletonSet sampleDeadObstacleOps₁ i
+        (Greedy.past sampleSingletonSet H sampleDeadObstacleOps₁ i))
+        (Greedy.touches sampleSingletonSet H sampleDeadObstacleOps₁ i) (i.val + 1)) := by
+  have hl : Physical.Legal sampleSingletonSet sampleDeadObstacleOps₁ := by decide
+  have hnonpos : ∀ p ∈ Greedy.treeHistory sampleSingletonSet sampleSingletonTree, p.2 ≤ 0 := by
+    rw [sampleSingletonTreeHistory_eq]
+    decide
+  have hA := Greedy.arborallySatisfied_liveHistory_past hnonpos
+    ((Greedy.liveHistory_zero_treeHistory sampleSingletonSet sampleSingletonTree
+      sampleDeadObstacleOps₁).symm ▸ Greedy.arborallySatisfied_treeHistory _ _) hl
+  exact hA.2 i
+
+/-! ### Ordinary-import checks for `Physical.Lift.label` and `height_core` (`#14149`) -/
+
+example {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {u : Finset ℤ}
+    {rs : List LifetimeRow} (L : Physical.Lift s ops u rs)
+    (i : Fin rs.length) (x : L.activeKeys i) (y : Physical.before s ops i)
+    {X : Fin rs.length → Finset (Fin n)} (hX : ∀ k, X k ⊆ L.activeKeys k)
+    (hraw : ∀ k, (L.atOp k).key ∈ X k) {z : Fin rs.length}
+    (hz : L.labeled.dateColumns.address z = coreAddress rs (L.same.stateEquiv i y).val) :
+    ((rs.map LifetimeRow.cmd)[i.val]'(by simp)).live
+      (Physical.before u (rs.map LifetimeRow.cmd) i) = rs[i].live ∧
+    (L.label i x).val = ((L.same.rowEquiv i (L.length_eq.symm ▸ i.isLt)) x).val ∧
+    L.column i x = (L.labeled.rowEncoding i).column (L.label i x).val ∧
+    (L.label i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩).val = rs[i].key ∧
+    (L.same.stateEquiv i y).val =
+      (L.label i ⟨y.val, Finset.mem_insert_of_mem y.property⟩).val ∧
+    colHeightBelow (L.grid X hX) z (Physical.Lift.time i) =
+      colHeightBelow (Physical.Lift.physicalGrid X) y.val (Physical.Lift.time i) :=
+  ⟨L.targetLive i, by dsimp only [Physical.Lift.label]; rfl, rfl,
+    L.label_endpoint i, L.label_before i y, L.height_core hX hraw i y hz⟩
 
 end Cslib.DataStructure.SplayTree.Deque.Tests

@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -112,22 +113,6 @@ private theorem succProbability_uniform_row_avg (q L : ℕ) [NeZero q] (f : ZMod
   have hqr : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
   field_simp
 
-/-- For independent uniform `x, y : ZMod q`, `x = 0 ∨ y = 0` holds with probability
-`(2 * q - 1) / q ^ 2`. -/
-private theorem succProbability_uniform_or_eq_zero (q : ℕ) [NeZero q] :
-    Game.succProbability ((PMF.uniformOfFintype (ZMod q)).bind fun x =>
-      (PMF.uniformOfFintype (ZMod q)).map fun y => decide (x = 0 ∨ y = 0)) =
-      (2 * (q : ℝ≥0) - 1) / (q : ℝ≥0) ^ 2 := by
-  rw [succProbability_uniform_row_avg q 1 _ fun x => ?_]
-  · congr 1
-    have hq1 : (1 : ℝ≥0) ≤ q := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr (NeZero.ne q)
-    rw [Nat.cast_one, mul_one, two_mul, add_tsub_assoc_of_le hq1]
-  · by_cases hx : x = 0
-    · simp only [hx, true_or, decide_true, ↓reduceIte]
-      exact (PMF.map_const _ true).symm ▸ PMF.pure_apply_self true
-    · simp only [hx, false_or, ↓reduceIte, Nat.cast_one, one_div]
-      rw [PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
-
 private theorem two_mul_sub_one_div_sq_anti {q B : ℕ} (hq : 1 ≤ q) (hqB : q ≤ B) :
     (2 * (B : ℝ≥0) - 1) / (B : ℝ≥0) ^ 2 ≤ (2 * (q : ℝ≥0) - 1) / (q : ℝ≥0) ^ 2 := by
   have hB : 1 ≤ B := hq.trans hqB
@@ -191,7 +176,7 @@ theorem succProbability_blindedCDHExperiment_zero {G : Type} [AddCommGroup G] [D
       (2 * (q : ℝ≥0) - 1) / (q : ℝ≥0) ^ 2 := by
   have hgame : ProbComp.eval (blindedCDHExperiment q g fun _ _ _ _ => pure ⟨0, 0⟩) =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-        (PMF.uniformOfFintype (ZMod q)).map fun y => decide (x = 0 ∨ y = 0) := by
+        (PMF.uniformOfFintype (ZMod q)).bind fun y => PMF.pure (decide (x = 0 ∨ y = 0)) := by
     have heq (α β x y : ZMod q) :
         decide ((0 : G) = blindedDH α x 0 (β • g) (y • g)) = decide (x = 0 ∨ y = 0) := by
       rw [blindedDH_smul_smul, zero_mul, sub_zero, zero_mul, sub_zero]
@@ -200,9 +185,9 @@ theorem succProbability_blindedCDHExperiment_zero {G : Type} [AddCommGroup G] [D
       exact Bool.eq_iff_iff.mpr (by simp only [decide_eq_true_eq, hiff])
     simp only [blindedCDHExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
       PMF.pure_bind, heq, PMF.bind_const]
-    rfl
-  rw [Experiment.succProbability, hgame]
-  exact succProbability_uniform_or_eq_zero q
+  rw [Experiment.succProbability, hgame, Game.succProbability,
+    PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal (0 : ZMod q) (0 : ZMod q),
+    ZMod.card]
 
 /-- Across any setup supported on groups of order at most `B`, `F.blindedZeroAdversary` succeeds
 in `F.blindedCDHGame setup` with probability at least `(2 * B - 1) / B ^ 2`. -/
@@ -262,30 +247,18 @@ theorem succProbability_blindedCDHPairExperiment_zero {G : Type} [AddCommGroup G
     exact Bool.eq_iff_iff.mpr (by simp only [decide_eq_true_eq, hiff])
   have hgame : ProbComp.eval (blindedCDHPairExperiment q g fun _ _ _ => pure ⟨0, 1, 0, 0, 0⟩) =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-        (PMF.uniformOfFintype (ZMod q)).map fun y => decide (x = 0 ∨ y = 0) := by
+        (PMF.uniformOfFintype (ZMod q)).bind fun y => PMF.pure (decide (x = 0 ∨ y = 0)) := by
     simp only [blindedCDHPairExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_uniform, PMF.pure_bind, heq]
-    have hshift (α β : ZMod q) :
-        ((PMF.uniformOfFintype (ZMod q)).bind fun x : ZMod q =>
-          PMF.pure (decide (x - α = 0 ∨ β = 0))) =
-          (PMF.uniformOfFintype (ZMod q)).bind fun u : ZMod q =>
-            PMF.pure (decide (u = 0 ∨ β = 0)) :=
-      PMF.uniformOfFintype_bind_equiv (Equiv.subRight α)
-        (fun u : ZMod q => PMF.pure (decide (u = 0 ∨ β = 0)))
-    have hinner (α : ZMod q) :
-        ((PMF.uniformOfFintype (ZMod q)).bind fun β : ZMod q =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun x : ZMod q =>
-            PMF.pure (decide (x - α = 0 ∨ β = 0))) =
-          (PMF.uniformOfFintype (ZMod q)).bind fun u : ZMod q =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun β : ZMod q =>
-              PMF.pure (decide (u = 0 ∨ β = 0)) := by
-      simp_rw [hshift α]
-      exact PMF.bind_comm _ _ _
-    simp_rw [hinner]
-    rw [PMF.bind_const]
-    rfl
-  rw [Experiment.succProbability, hgame]
-  exact succProbability_uniform_or_eq_zero q
+    conv_rhs => rw [PMF.bind_comm]
+    rhl_prob_le
+    rhl_bind left with α
+    rhl_step
+    rhl_rnd using (Equiv.subRight α)
+    rhl_pure
+  rw [Experiment.succProbability, hgame, Game.succProbability,
+    PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal (0 : ZMod q) (0 : ZMod q),
+    ZMod.card]
 
 /-- Across any setup supported on groups of order at most `B`, `F.blindedPairZeroAdversary`
 succeeds in `F.blindedCDHPairGame setup` with probability at least `(2 * B - 1) / B ^ 2`. -/
@@ -384,14 +357,13 @@ private theorem eval_enumList_row {G : Type} [AddCommGroup G] [DecidableEq G]
   by_cases ha : a = 0
   · simp [ha, hL0]
   · simp only [ha, ↓reduceIte]
-    have hshift :
-        ((PMF.uniformOfFintype (ZMod q)).bind fun b : ZMod q =>
-          PMF.pure (decide ((a * b).val < L))) =
-          (PMF.uniformOfFintype (ZMod q)).bind fun z : ZMod q =>
-            PMF.pure (decide (z.val < L)) :=
-      PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft₀ a ha)
-        (fun z : ZMod q => PMF.pure (decide (z.val < L)))
-    rw [hshift, PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
+    trans (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {z : ZMod q | z.val < L}
+    · rw [← PMF.toOuterMeasure_apply_singleton]
+      rhl_prob_le
+      rhl_rnd using (Equiv.mulLeft₀ a ha)
+      rhl_pure
+      simp only [Set.mem_singleton_iff, decide_eq_true_eq]
+    rw [PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
     have hcard : (Finset.univ.filter fun z : ZMod q => z.val < L).card = L := by
       refine (Finset.card_bij (s := Finset.range L) (fun i _ => (i : ZMod q))
         ?_ ?_ ?_).symm.trans (Finset.card_range L)

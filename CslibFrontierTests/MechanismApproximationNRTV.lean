@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Mechanism.Approximation.LaviSwamy
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
 import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
 /-!
 # Checked Witnesses for Truthful Approximation Mechanisms (NRTV Ch. 12)
@@ -29,7 +28,8 @@ Concrete non-vacuous witnesses exercising:
      and `α = 1 < 3/2`.
 2. **Archer–Tardos & related-machine scheduling** (`RelatedScheduling`):
    * Explicit threshold work rule `q(c) = if c ≤ 2 then 1 else 0` whose Archer–Tardos payment at
-     `c = 1` equals the critical threshold `2`.
+     `c = 1` equals the critical threshold `2`, instantiating `archerTardosMechanism_isDSIC`,
+     `archerTardosMechanism_isIR`, and `archerTardosPayment_nonneg`.
    * Concrete `2`-machine, `2`-job related-machine instance instantiating `lexOptMechanism_isDSIC`,
      `lexOptMechanism_isIR`, and exact makespan `optRelatedMakespan = 2`.
 -/
@@ -37,7 +37,7 @@ Concrete non-vacuous witnesses exercising:
 namespace CslibFrontierTests.MechanismApproximationNRTV
 
 open Finset Matrix
-open Cslib.GameTheory.Mechanism
+open Cslib.GameTheory.Mechanism Cslib.Probability
 
 private theorem fin2_cases (i : Fin 2) : i = 0 ∨ i = 1 := by
   fin_cases i
@@ -74,7 +74,7 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
     xStar ∈ trianglePolytope ∧
       ∃ p : PMF (Option (Fin 3)),
         (∑ ω, (p ω).toReal • triangleEmbed ω) = (1 / (3 / 2 : ℝ)) • xStar ∧
-        expectedVal p (fun ω => v ⬝ᵥ triangleEmbed ω) = (1 / (3 / 2 : ℝ)) * (v ⬝ᵥ xStar) := by
+        PMF.expect p (fun ω => v ⬝ᵥ triangleEmbed ω) = (1 / (3 / 2 : ℝ)) * (v ⬝ᵥ xStar) := by
   intro xStar
   have hx : xStar ∈ trianglePolytope := by
     refine ⟨fun _ => by norm_num [xStar], ?_, ?_, ?_⟩ <;> norm_num [xStar]
@@ -94,7 +94,7 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
     rcases fin3_cases k with rfl | rfl | rfl <;>
       simp [μ, triangleEmbed, xStar] <;> norm_num
   refine ⟨hx, p, hdecomp, ?_⟩
-  rw [expectedVal_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
+  rw [expect_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
 
 /-- The triangle polytope satisfies `VerifiesIntegralityGap trianglePolytope triangleEmbed (3/2)`
 and yields a non-vacuous instance of `exists_laviSwamyExPost_of_isCompact`. -/
@@ -286,6 +286,26 @@ public theorem thresholdWork_archerTardos_payment :
     rw [hIoc, hIoi, add_zero]
   rw [archerTardosPayment, hint_eq]
   norm_num [thresholdWork]
+
+/-- `thresholdWork` is nonnegative, antitone, and has an integrable tail, yielding a concrete
+witness for `archerTardosMechanism_isDSIC`, `archerTardosMechanism_isIR`, and
+`archerTardosPayment_nonneg`. -/
+public theorem thresholdWork_archerTardos_dsic_ir :
+    (archerTardosMechanism thresholdWork).IsDSIC ∧
+      (archerTardosMechanism thresholdWork).IsIR ∧
+      0 ≤ archerTardosPayment thresholdWork (fun _ => 1) () := by
+  have hq0 : ∀ c ∈ posCosts, ∀ i : Unit, 0 ≤ thresholdWork c i := fun c _ _ => by
+    dsimp [thresholdWork]; split_ifs <;> norm_num
+  have hanti : IsAntitoneWork thresholdWork := fun c _ _ x _ y _ hxy => by
+    change (if y ≤ 2 then (1 : ℝ) else 0) ≤ if x ≤ 2 then 1 else 0
+    split_ifs <;> linarith
+  have hint : HasIntegrableTail thresholdWork :=
+    hasIntegrableTail_of_antitone_of_eventually_zero hanti fun _ _ _ =>
+      ⟨2, fun x hx => by simp [thresholdWork, not_le.2 hx]⟩
+  have hc1 : (fun _ : Unit => (1 : ℝ)) ∈ posCosts := fun _ => zero_lt_one
+  exact ⟨archerTardosMechanism_isDSIC hanti hint,
+    archerTardosMechanism_isIR hq0 hint,
+    archerTardosPayment_nonneg hq0 hint hc1 ()⟩
 
 /-- Non-vacuous `2`-machine, `2`-job related-machine witness (`w = ![1, 2]`, `c = ![1, 2]`):
 `lexOptMechanism` is DSIC and IR, and achieves exact `optRelatedMakespan = 2`. -/

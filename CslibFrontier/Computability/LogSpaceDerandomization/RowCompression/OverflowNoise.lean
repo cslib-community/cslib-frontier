@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
-public import CslibFrontier.Foundations.Data.Finset.UniqueTail
+import CslibFrontier.Foundations.Data.Finset.UniqueTail
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -41,6 +41,7 @@ propagation weights and convergence of their final series remain separate.
 public section
 
 open Finset
+open Cslib.ForMathlib.Finset (sum_ite_Ico_le_sum_range)
 open scoped BigOperators
 
 namespace Cslib.RowCompression

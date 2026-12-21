@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Differences
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FacePotential
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
-import CslibFrontier.Foundations.GroupTheory.Perm.RemoveNoneExtension
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
 
 /-!

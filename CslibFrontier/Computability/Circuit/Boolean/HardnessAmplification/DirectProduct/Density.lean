@@ -65,6 +65,8 @@ circuit size.
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.Circuits.Boolean.DirectProduct
 
 open Finset
@@ -154,7 +156,7 @@ theorem sum_sum_card_heavy_le (C' : (Fin k → U) → Fin k → V) (f : U → V)
             (fun (b₀ y : Fin k → U) => ∀ i ∈ P, b₀ i = y i) (s := univ) (t := H')
         _ = n ^ (k - s) * #H' := by
           rw [sum_const_nat fun y _ =>
-            (Fintype.card_filter_forall_mem_eq P y).trans (congrArg (n ^ ·) hPc), mul_comm]
+            (card_filter_forall_mem_eq P y).trans (congrArg (n ^ ·) hPc), mul_comm]
     exact_mod_cast hcount
   refine (sum_le_sum hP).trans ?_
   rw [← mul_sum]
@@ -167,7 +169,9 @@ theorem sum_sum_card_heavy_le (C' : (Fin k → U) → Fin k → V) (f : U → V)
       _ ≤ ∑ _y ∈ heavy, (k.choose s * Real.exp (-(α * s)) : ℝ) := by
           refine sum_le_sum fun y hy => ?_
           have hD : α * k ≤ #(disagreements C' f y) := (mem_filter.1 hy).2
-          have h := card_filter_disjoint_powersetCard_le (subset_univ (disagreements C' f y)) s
+          have h := card_filter_disjoint_powersetCard_le
+            (Finset.card_pos.mp (by rw [card_univ, Fintype.card_fin]; exact hk))
+            (subset_univ (disagreements C' f y)) s
           rw [card_powersetCard, card_univ, Fintype.card_fin] at h
           refine h.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by positivity))
           rw [neg_le_neg_iff, le_div_iff₀ (by exact_mod_cast hk)]

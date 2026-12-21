@@ -45,8 +45,6 @@ def oid(value: str) -> str:
 def prefix(owner: str, name: str, number: int, approved: str,
            graphql=None) -> tuple[str, list[tuple[int, str]]]:
     """Snapshot the entries ahead of this PR, or the whole queue for a new entry."""
-    if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
-        raise ValueError("PR number must be a positive integer")
     call = queue_pr.gh_graphql if graphql is None else graphql
     return queue_pr.snapshot_queue_prefix(owner, name, number, approved, graphql=call)
 
@@ -178,11 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo, re.ASCII):
             parser.error("--repo must be OWNER/NAME")
         owner, name = args.repo.split("/")
-        if owner in (".", "..") or name in (".", ".."):
-            parser.error("--repo must be OWNER/NAME")
         if args.command == "prefix":
-            if args.pr <= 0:
-                parser.error("PR number must be a positive integer")
             approved = oid(args.sha)
             base, entries = prefix(owner, name, args.pr, approved)
             fetch_objects(cr.ROOT, args.repo, [base, approved, *(sha for _, sha in entries)])

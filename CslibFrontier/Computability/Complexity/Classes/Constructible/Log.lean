@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
+import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -86,6 +86,6 @@ theorem TimeConstructible.mul_sqrt_sqrt_log_two {f : ℕ → ℕ} (hf : TimeCons
     TimeConstructible fun n => f n * Nat.sqrt (Nat.sqrt (Nat.log 2 (f n))) :=
   hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.sqrt (Nat.sqrt (Nat.log 2 m)))
     (by polytime)
-    fun n => Nat.one_le_sqrt_sqrt_log_two (hf₂ n)
+    fun n => Cslib.ForMathlib.Nat.one_le_sqrt_sqrt_log_two (hf₂ n)
 
 end Cslib.Complexity

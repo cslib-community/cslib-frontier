@@ -112,7 +112,7 @@ oracle with shift words and reads leakage words, and returns a saved state; `gue
 receives the saved state and the word of the challenge key. -/
 structure WordReuseAdversary where
   /-- Read the view, query the shift oracle, and return a saved state. -/
-  query : ℕ → List Bool → WordOracleComp Unit (List Bool)
+  query : ℕ → List Bool → FunctionOracleComp Unit (List Bool)
   /-- Read the saved state and the key word, and return a bit. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
 
@@ -256,8 +256,8 @@ def replyWordOf (m n w t : ℕ) (helper : List Bool) (coins : List ℕ)
         Cslib.Matrix.binaryEntry (n + 1) w helper i (j + 1) * coins.getD j 0).sum +
       if lightShift m w t request then Cslib.Matrix.binaryEntry m w request 0 i else 0)
 
-/-- The simulator's word oracle on helper word `helper`: a request of `m * w` bits is answered with
-`replyWordOf` on fresh `w`-bit coins, any other request with `[]`. -/
+/-- The simulator's function oracle on helper word `helper`: a request of `m * w` bits is answered
+with `replyWordOf` on fresh `w`-bit coins, any other request with `[]`. -/
 private noncomputable def simHandler (m n w t : ℕ) (helper : List Bool)
     (request : Unit × List Bool) : ProbComp (List Bool) :=
   if request.2.length = m * w then do
@@ -322,17 +322,17 @@ theorem keyWord_eq_replyWordOf {m n w : ℕ} (A : _root_.Matrix (Fin m) (Fin n) 
     List.getD_ofFn, ZMod.natCast_zmod_val, _root_.Matrix.mulVec, dotProduct]
   split_ifs <;> simp [hδ]
 
-/-- Each request has the same reply law from the simulator's word oracle as from the typed
+/-- Each request has the same reply law from the simulator's function oracle as from the typed
 simulator's oracle, presented through `shiftCodec`. -/
 private theorem eval_simHandler {m n w : ℕ} (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
     (c : Fin m → ZMod (2 ^ w)) (t : ℕ) (request : Unit × List Bool) :
     ProbComp.eval (simHandler m n w t (helperWord ⟨A, c, ()⟩) request) =
-      ProbComp.eval ((shiftCodec m w (encVector m w)).wordOracle (fun δ => do
+      ProbComp.eval ((shiftCodec m w (encVector m w)).functionOracle (fun δ => do
         let s' ← ProbComp.uniform (Fin n → ZMod (2 ^ w))
         return c + A *ᵥ s' + clampShift t δ) request) := by
   obtain ⟨⟨⟩, word⟩ := request
   by_cases hlen : word.length = m * w
-  · simp only [simHandler, OracleCodec.wordOracle, shiftCodec, hlen, ↓reduceIte,
+  · simp only [simHandler, OracleCodec.functionOracle, shiftCodec, hlen, ↓reduceIte,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
       ProbComp.eval_replicate_sampleBinaryNat, ProbComp.eval_uniform, PMF.bind_map,
       PMF.map_bind, Function.comp_def, PMF.pure_map]
@@ -341,7 +341,7 @@ private theorem eval_simHandler {m n w : ℕ} (A : _root_.Matrix (Fin m) (Fin n)
       (LWE.binaryEntry_toBinary_augmentedMatrix_zero A c)
       (LWE.binaryEntry_toBinary_augmentedMatrix_succ A c)]
     rfl
-  · simp [simHandler, OracleCodec.wordOracle, shiftCodec, hlen]
+  · simp [simHandler, OracleCodec.functionOracle, shiftCodec, hlen]
 
 /-- The word program has the law of the simulator. -/
 private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (x : Input m k l w) :
@@ -353,7 +353,7 @@ private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (
     ProbOracleComp.eval_run]
   have hhandler : (fun request => ProbComp.eval (simHandler (m κ) (k κ + l κ) (w κ) (t κ)
       (helperWord ⟨M, c, ()⟩) request)) = fun request =>
-      ProbComp.eval ((shiftCodec (m κ) (w κ) (encVector (m κ) (w κ))).wordOracle (fun δ => do
+      ProbComp.eval ((shiftCodec (m κ) (w κ) (encVector (m κ) (w κ))).functionOracle (fun δ => do
         let s' ← ProbComp.uniform (Fin (k κ + l κ) → ZMod (2 ^ w κ))
         return c + M *ᵥ s' + clampShift (t κ) δ) request) :=
     funext fun request => eval_simHandler M c (t κ) request
@@ -388,7 +388,7 @@ private theorem computableInPolyTime_words :
       (encInput m k l w) (encProd encUnary (encProd encBits encBits)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-/-- Every reply of the simulator's word oracle has at most `m * w` bits. -/
+/-- Every reply of the simulator's function oracle has at most `m * w` bits. -/
 private theorem length_le_of_mem_support_simHandler {m n w t : ℕ} {helper : List Bool}
     {request : Unit × List Bool} {reply : List Bool}
     (h : reply ∈ (ProbComp.eval (simHandler m n w t helper request)).support) :

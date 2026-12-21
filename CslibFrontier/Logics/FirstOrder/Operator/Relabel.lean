@@ -10,12 +10,20 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.Polarity
 
 /-!
-# Renaming and weakening free relation variables
+# Renaming, weakening, and language-homomorphism transport for operator formulas
 
 `Formula.relabelRel` renames outer relation variables by an arity-preserving map, leaving every
 locally bound relation and all first-order variables unchanged. `Formula.weakenRel` specializes
 this to adding an unused relation context, so reusable formulas can move beneath new binders
-without reconstructing their relation atoms.
+without reconstructing their relation atoms. `Formula.mapLHom` transports an operator formula
+forward along a first-order language homomorphism `g : L →ᴸ L'`.
+
+## Main definitions
+
+* `RelVar.mapUnder`: extend an arity-preserving renaming beneath local relation binders.
+* `Formula.relabelRel`: rename outer free relation variables.
+* `Formula.weakenRel`: prepend unused relation binders.
+* `Formula.mapLHom`: push a formula forward along a language homomorphism `g : L →ᴸ L'`.
 
 ## Main results
 
@@ -23,11 +31,15 @@ without reconstructing their relation atoms.
 * `Formula.checkPolarity_relabelRel`: polarity checks pull back the marking.
 * `Formula.wellFormed_relabelRel`: renaming preserves formation checks, even for noninjective maps.
 * `Formula.realize_weakenRel`: new relation values do not affect a weakened formula.
+* `Formula.checkPolarity_mapLHom`, `Formula.wellFormed_mapLHom`: language homomorphisms preserve
+  polarity and formation checks.
+* `Formula.realize_mapLHom`, `Formula.realize_mapLHom_reduct`: language homomorphisms preserve
+  realization along expansions and reducts.
 -/
 
 public section
 
-universe u v w z s
+universe u v u' v' w z s
 
 open FirstOrder Language
 
@@ -149,6 +161,74 @@ variable {L : Language.{u, v}} {O : Type s} {shape : O → Shape}
     (Λ : List ℕ) (φ : Formula L shape Γ α) :
     (φ.weakenRel Λ).wellFormed policy = φ.wellFormed policy :=
   wellFormed_relabelRel policy φ _
+
+section MapLHom
+
+variable {L' : Language.{u', v'}}
+
+/-- Push a formula forward along a language homomorphism `g : L →ᴸ L'`, leaving operator symbols,
+relation variables, and first-order variables unchanged. -/
+@[expose] def mapLHom (g : L →ᴸ L') :
+    {Γ : List ℕ} → {α : Type w} → Formula L shape Γ α → Formula L' shape Γ α
+  | _, _, .ofFO φ => .ofFO (g.onFormula φ)
+  | _, _, .rel r args => .rel r (fun i => g.onTerm (args i))
+  | _, _, .neg φ => .neg (φ.mapLHom g)
+  | _, _, .conj φ ψ => .conj (φ.mapLHom g) (ψ.mapLHom g)
+  | _, _, .ex φ => .ex (φ.mapLHom g)
+  | _, _, .op o body args =>
+    .op o (fun i => (body i).mapLHom g) (fun i => g.onTerm (args i))
+
+/-- Pushing a formula along a language homomorphism leaves polarity checks unchanged. -/
+@[simp] theorem checkPolarity_mapLHom (variance : Variances shape)
+    (φ : Formula L shape Γ α) (g : L →ᴸ L') (sign : Bool) (mark : Marking Γ) :
+    (φ.mapLHom g).checkPolarity variance sign mark = φ.checkPolarity variance sign mark := by
+  induction φ generalizing sign with
+  | ofFO _ => rfl
+  | rel _ _ => rfl
+  | neg _ ih => exact ih _ _
+  | conj _ _ ihφ ihψ => simp only [mapLHom, checkPolarity, ihφ, ihψ]
+  | ex _ ih => exact ih _ _
+  | op _ _ _ ih => simp only [mapLHom, checkPolarity, ih]
+
+/-- Pushing a formula along a language homomorphism preserves operator formation conditions. -/
+@[simp] theorem wellFormed_mapLHom (policy : Policy shape)
+    (φ : Formula L shape Γ α) (g : L →ᴸ L') :
+    (φ.mapLHom g).wellFormed policy = φ.wellFormed policy := by
+  induction φ with
+  | ofFO _ => rfl
+  | rel _ _ => rfl
+  | neg _ ih => exact ih
+  | conj _ _ ihφ ihψ => simp only [mapLHom, wellFormed, ihφ, ihψ]
+  | ex _ ih => exact ih
+  | op _ _ _ ih => simp only [mapLHom, wellFormed, ih, checkPolarity_mapLHom]
+
+/-- Pushing a formula along an expansion language homomorphism preserves realization. -/
+@[simp, fo_realize] theorem realize_mapLHom [L'.Structure M]
+    (I : Interpretation shape M) (φ : Formula L shape Γ α) (g : L →ᴸ L') [g.IsExpansionOn M]
+    (ρ : RelEnv Γ M) (v : α → M) :
+    (φ.mapLHom g).Realize I ρ v ↔ φ.Realize I ρ v := by
+  induction φ with
+  | ofFO φ => exact g.realize_onFormula φ
+  | rel _ _ => simp only [mapLHom, realize_rel, LHom.realize_onTerm]
+  | neg _ ih => exact not_congr (ih ρ v)
+  | conj _ _ ihφ ihψ => exact and_congr (ihφ ρ v) (ihψ ρ v)
+  | ex _ ih => exact exists_congr fun _ => ih ρ _
+  | op _ _ _ ih => simp only [mapLHom, Realize, LHom.realize_onTerm, ih]
+
+omit [L.Structure M] in
+/-- Realization of `φ.mapLHom g` in an `L'`-structure `M` agrees with realization of `φ` in the
+reduct `L`-structure `g.reduct M`. -/
+theorem realize_mapLHom_reduct [L'.Structure M]
+    (I : Interpretation shape M) (φ : Formula L shape Γ α) (g : L →ᴸ L')
+    (ρ : RelEnv Γ M) (v : α → M) :
+    (φ.mapLHom g).Realize I ρ v ↔
+      letI := g.reduct (M := M)
+      φ.Realize I ρ v :=
+  letI := g.reduct (M := M)
+  haveI := g.isExpansionOn_reduct M
+  realize_mapLHom I φ g ρ v
+
+end MapLHom
 
 end Formula
 

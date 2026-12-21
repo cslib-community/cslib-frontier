@@ -119,9 +119,13 @@ theorem maxFlowInst_wordRAM :
       ExecutesList 24 program (.init (ofMaxFlowInstance maxFlowInst).encode)
         (ofMaxFlowInstance maxFlowInst).answerWords steps) ∧
     (∃ res, (ofMaxFlowInstance maxFlowInst).solve = some res ∧
-      ∃ f : maxFlowInst.Flow, f.IsMaxFlow ∧ f.value = 3) := by
+      ∃ f : maxFlowInst.Flow,
+        (∀ u v : Fin 3,
+          f u v = res.fst ⟨u.val, Nat.lt_succ_of_lt u.isLt⟩
+            ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩) ∧
+        f.IsMaxFlow ∧ f.value = 3) := by
   have hw : Fits 24 (ofMaxFlowInstance maxFlowInst).wordBound := by decide
-  obtain ⟨hex, res, hsol, f, _, hmax⟩ := maxFlow_of_costScaling maxFlowInst hw
+  obtain ⟨hex, res, hsol, f, hfeq, hmax⟩ := maxFlow_of_costScaling maxFlowInst hw
   let f₀ : maxFlowInst.Flow :=
     { toFun := fun u v =>
         if u.val = 0 ∧ v.val = 1 then 2
@@ -140,6 +144,6 @@ theorem maxFlowInst_wordRAM :
         ((f.toFun 0 0 : ℤ) + f.toFun 1 0 + f.toFun 2 0) := by
       simp [Network.Flow.value, Network.Flow.netOut, Fin.sum_univ_three]
     omega
-  exact ⟨hex, res, hsol, f, hmax, by omega⟩
+  exact ⟨hex, res, hsol, f, hfeq, hmax, by omega⟩
 
 end CslibFrontierTests.Algorithms.WordRAM.CostScalingMinCostFlow

@@ -70,6 +70,7 @@ public section
 namespace Cslib.GameTheory.RandomAssignment
 
 open Finset Matrix
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 /-- Pairwise ordinal efficiency (`NoTwoCycle`): there is no mutually beneficial swap between two
 agents `i, j` over two objects `a, b` carrying positive weight (`0 < P i b` and `0 < P j a`). -/
@@ -352,7 +353,7 @@ private lemma dummy_fixed_of_isSDEfficient {n : ℕ} (hn : 4 ≤ n) (p : Profile
     (x.val < 4 ∧ ∃ j : Fin n, 4 ≤ j.val ∧ 0 < M j x) ∨ (4 ≤ x.val ∧ M x x < 1)
   have hSne : S.Nonempty := ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inr ⟨hk, hlt1⟩⟩⟩
   obtain ⟨rank, -, hrank⟩ :=
-    hacyc.exists_rank Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
+    exists_rank hacyc Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
   obtain ⟨v, hvS, hmin⟩ := Finset.exists_min_image S rank hSne
   have hsrc : ∀ b ∈ S, ¬ tradeRel (padProfile hn p) M b v := fun b hb hbv =>
     (hrank b v hbv).not_ge (hmin b hb)
@@ -468,14 +469,19 @@ theorem bogomolnaiaMoulin_impossibility {n : ℕ} (hn : 4 ≤ n) (φ : Assignmen
       ⟨j.val, j.isLt.trans_le hn⟩ (by simp only [padProfile, i.isLt, j.isLt, ↓reduceDIte, hij]))
       ⟨o.val, o.isLt.trans_le hn⟩
   have hψ_sp : IsSDStrategyProof ψ := by
-    intro p i π' k
-    have hdom := hsp (padProfile hn p) ⟨i.val, by omega⟩ (padPerm hn π') ⟨k.val, by omega⟩
+    intro p i π' a
+    obtain ⟨k, rfl⟩ := (p i).surjective a
+    have hdom := hsp (padProfile hn p) ⟨i.val, by omega⟩ (padPerm hn π')
+      (padProfile hn p ⟨i.val, by omega⟩ ⟨k.val, by omega⟩)
     rw [← padProfile_update hn p i π'] at hdom
     have huc_eq (q : Profile 4) :
-        upperContourSum (p i) (ψ q i) k =
-          upperContourSum (padProfile hn p ⟨i.val, by omega⟩)
-            (φ (padProfile hn q) ⟨i.val, by omega⟩) ⟨k.val, by omega⟩ :=
-      Finset.sum_nbij (Fin.castLE hn)
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (ψ q i) (p i k) =
+          SocialChoice.upperMass
+            (SocialChoice.Ranking.ofPerm (padProfile hn p ⟨i.val, by omega⟩))
+            (φ (padProfile hn q) ⟨i.val, by omega⟩)
+            (padProfile hn p ⟨i.val, by omega⟩ ⟨k.val, by omega⟩) := by
+      rw [SocialChoice.upperMass_ofPerm_apply, SocialChoice.upperMass_ofPerm_apply]
+      exact Finset.sum_nbij (Fin.castLE hn)
         (fun r hr => by simpa only [Finset.mem_Iic, Fin.le_def, Fin.val_castLE] using hr)
         (fun _ _ _ _ h => Fin.castLE_injective hn h)
         (fun r hr => by

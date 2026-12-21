@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import Cslib.Computability.Circuit.Boolean.Complexity
+public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Foundations.Combinatorics.FiniteCover
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.BitString.LinearHash.Collisions
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Cslib.Computability.Circuit.Boolean.Synthesis
@@ -98,6 +100,8 @@ with its native circuit gate bound.
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
 
 namespace Cslib.Circuits.Boolean.SparseSynthesis
 
@@ -208,9 +212,7 @@ private theorem synthesis_table {B : Type*} [Fintype B] (pattern : B → Finset 
   refine (hall.trans (hrows.mono Set.subset_union_right
     (Set.singleton_subset_singleton.mpr (funext fun x => by simp [rowValue, test, bank, table]))
     le_rfl)).mono Set.Subset.rfl Set.Subset.rfl (le_of_eq ?_)
-  simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, smul_eq_mul]
-  ring
+  sum_ring [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 end Table
 
@@ -349,7 +351,7 @@ end Cover
 assignments to all positions as extensions. -/
 private theorem two_pow_le_mul_card_extensions {N J : ℕ} {C : Finset (Fin N)} (hC : #C ≤ J)
     (v : Fin N → Bool) : 2 ^ N ≤ 2 ^ J * #{e : Fin N → Bool | ∀ i ∈ C, e i = v i} := by
-  rw [Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl, Fintype.card_fin,
+  rw [card_filter_forall_mem_eq, Fintype.card_bool, card_compl, Fintype.card_fin,
     ← pow_add]
   have := (card_le_univ C).trans_eq (Fintype.card_fin N)
   exact Nat.pow_le_pow_right two_pos (by omega)

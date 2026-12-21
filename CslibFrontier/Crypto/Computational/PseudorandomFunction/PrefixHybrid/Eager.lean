@@ -36,7 +36,7 @@ return the empty word on both sides. -/
 theorem prefixLabelGame_eq_eager {α Q : Type} [Fintype Q] [DecidableEq Q]
     (key : Q ↪ List Bool) (index : List Bool → Q) (valid : List Bool → Bool) (cut width : ℕ)
     (hkey : ∀ query, valid query = true → key (index query) = query.take cut)
-    (respond : List Bool → List Bool → List Bool) (program : WordOracleComp Unit α) :
+    (respond : List Bool → List Bool → List Bool) (program : FunctionOracleComp Unit α) :
     ((OracleComp.interpret (OracleComp.sumHandler
       (fun k => StateT.lift (ProbComp.unifOracle k)) (fun request cache =>
         if valid request.2 then

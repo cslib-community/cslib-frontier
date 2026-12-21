@@ -4,20 +4,20 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Algorithms.LatticeReduction.Babai
+import CslibFrontier.Algorithms.LatticeReduction.LLL
 import CslibFrontier.Algorithms.LatticeReduction.Potential
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
-# Tests for LLL-reduced bases and the LLL potential
+# Tests for LLL-reduced bases, the LLL algorithm, and Babai's nearest-plane algorithm
 
-Two-dimensional witnesses in `EuclideanSpace ℝ (Fin 2)` with unit vectors `e₀`, `e₁`:
-
-* the standard basis `(e₀, e₁)` is `3/4`-reduced, so the hypotheses of the SVP bound
-  `IsReduced.norm_le_sqrt_two_pow_mul` are satisfiable;
-* `(e₀, ½ e₀ + e₁)` is `3/4`-reduced with `μ₁₀ = 1/2`, the extreme allowed by (1.4);
-* `(e₀, e₀ + e₁)` is not size reduced (`μ₁₀ = 1`);
-* `(2 e₀, e₀ + e₁)` violates the exchange condition at `(0, 1)`, swapping it is an exchange step,
-  and the potential drops from `4` to `2 < (3/4) · 4`.
+* Two-dimensional witnesses in `EuclideanSpace ℝ (Fin 2)` for `IsReduced`, size reduction,
+  exchange steps, and the LLL potential;
+* `lll` and `lllWith δ` compiled evaluation (`#guard`), linear-independence positive/negative
+  witnesses, and `not_isReduced_D` at `δ = 99/100`;
+* `nearestPlane` and `babai` compiled evaluation (`#guard`), empty-basis boundary, and positive /
+  negative `IsNearestPlane` and approximation-bound witnesses.
 -/
 
 namespace CslibFrontierTests.Algorithms.LatticeReduction
@@ -154,5 +154,124 @@ theorem potential_bSwap_swap : potential (bSwap ∘ Equiv.swap 0 1) = 2 := by
 example : potential (bSwap ∘ Equiv.swap 0 1) < 3 / 4 * potential bSwap := by
   rw [potential_bSwap, potential_bSwap_swap]
   norm_num
+
+namespace LLL
+
+set_option linter.hashCommand false
+
+/-- The integer basis `(1, 0), (7, 1)` of `ℤ²`. -/
+def B₀ : Vector (Vector ℤ 2) 2 := #v[#v[1, 0], #v[7, 1]]
+
+#guard lll B₀ == #v[#v[1, 0], #v[0, 1]]
+#guard lll #v[#v[(2 : ℤ), 0], #v[1, 1]] == #v[#v[-1, 1], #v[1, 1]]
+#guard lll #v[#v[(1 : ℤ), 1, 1], #v[-1, 0, 2], #v[3, 5, 6]] ==
+  #v[#v[0, 1, 0], #v[1, 0, 1], #v[-2, 0, 1]]
+#guard lll #v[#v[(1 : ℤ), 0, 0, 1345], #v[0, 1, 0, 35], #v[0, 0, 1, 154]] ==
+  #v[#v[0, 9, -2, 7], #v[1, 1, -9, -6], #v[1, -3, -8, 8]]
+#guard gramSchmidtRows #v[#v[(1 : ℤ), 1, 1], #v[-1, 0, 2], #v[3, 5, 6]] ==
+  #v[#v[1, 1, 1], #v[-4 / 3, -1 / 3, 5 / 3], #v[-3 / 7, 9 / 14, -3 / 14]]
+
+/-- A basis that is `3/4`-reduced but not `99/100`-reduced. -/
+def D : Vector (Vector ℤ 2) 2 := #v[#v[10, 0], #v[0, 9]]
+
+#guard swapFactor (1 / 2) == 1
+#guard swapFactor (99 / 100) == 99
+#guard lll D == D
+#guard lllWith (3 / 4) D == D
+#guard lllWith (99 / 100) D == #v[#v[0, 9], #v[10, 0]]
+#guard lllWith (99 / 100) #v[#v[(1 : ℤ), 0, 0, 1345], #v[0, 1, 0, 35], #v[0, 0, 1, 154]] ==
+  #v[#v[1, 1, -9, -6], #v[0, 9, -2, 7], #v[1, -3, -8, 8]]
+
+theorem linearIndependent_B₀ : LinearIndependent ℝ (realRows B₀) := by
+  rw [linearIndependent_realRows_iff, Matrix.det_fin_two]
+  simp [B₀, dotProduct, Fin.sum_univ_two]
+
+theorem linearIndependent_D : LinearIndependent ℝ (realRows D) := by
+  rw [linearIndependent_realRows_iff, Matrix.det_fin_two]
+  simp [D, dotProduct, Fin.sum_univ_two]
+
+/-- `D` is not `99/100`-reduced: the exchange condition fails at `(0, 1)`, since
+`(99/100) · 100 > 81`. -/
+theorem not_isReduced_D : ¬ IsReduced ((99 / 100 : ℚ) : ℝ) (realRows D) := fun h => by
+  have h1 := ((isGramSchmidtRows_gramSchmidtRows D).exchangeCondQ_iff (99 / 100)
+    (i := 0) (j := 1) (by decide)).2 (h.exchange 0 1 rfl)
+  revert h1
+  decide +kernel
+
+/-- Dependent rows fail the hypothesis of `isReduced_lll`. -/
+example : ¬ LinearIndependent ℝ (realRows (#v[#v[1, 2], #v[2, 4]] : Vector (Vector ℤ 2) 2)) := by
+  rw [linearIndependent_realRows_iff, Matrix.det_fin_two]
+  simp [dotProduct, Fin.sum_univ_two]
+
+end LLL
+
+namespace Babai
+
+set_option linter.hashCommand false
+
+/-- The integer basis `(201, 37), (1648, 297)` of a lattice of determinant `-1279`. -/
+def B₁ : Vector (Vector ℤ 2) 2 := #v[#v[201, 37], #v[1648, 297]]
+
+/-- A knapsack-style basis of a rank-3 lattice in `ℤ⁴`. -/
+def K : Vector (Vector ℤ 4) 3 := #v[#v[1, 0, 0, 1345], #v[0, 1, 0, 35], #v[0, 0, 1, 154]]
+
+/-- The squared Euclidean distance between two integer vectors. -/
+def sqDist {m : ℕ} (x y : Vector ℤ m) : ℤ := (List.ofFn fun l : Fin m => (x[l] - y[l]) ^ 2).sum
+
+#guard nearestPlane #v[#v[(2 : ℤ), 0], #v[0, 2]] #v[3, 5] == #v[4, 6]
+#guard babai B₁ #v[100, 100] == #v[83, 98]
+#guard nearestPlane K #v[3, 7, 11, 100] == #v[-1, 7, 11, 594]
+#guard sqDist (nearestPlane K #v[3, 7, 11, 100]) #v[3, 7, 11, 100] == 244052
+#guard babai K #v[3, 7, 11, 100] == #v[-1, 6, 8, 97]
+#guard sqDist (babai K #v[3, 7, 11, 100]) #v[3, 7, 11, 100] == 35
+#guard (#v[-1, 6, 8, 97] : Vector ℤ 4) ==
+  Vector.ofFn fun l => -K[0][l] + 6 * K[1][l] + 8 * K[2][l]
+#guard babai K #v[1, 1, 1, 1534] == #v[1, 1, 1, 1534]
+#guard babai (#v[] : Vector (Vector ℤ 3) 0) #v[10, -3, 7] == #v[0, 0, 0]
+
+theorem linearIndependent_B₁ : LinearIndependent ℝ (realRows B₁) := by
+  rw [linearIndependent_realRows_iff, Matrix.det_fin_two]
+  simp [B₁, dotProduct, Fin.sum_univ_two]
+
+theorem gramSchmidt_one : gramSchmidt ℝ ![(1 : ℝ)] 0 = 1 := by
+  have h := gramSchmidt_bot ℝ ![(1 : ℝ)]
+  rw [bot_eq_zero] at h
+  rw [h]
+  rfl
+
+/-- The basis `(1)` of `ℤ ⊂ ℝ` is `δ`-reduced for every `δ`: with one vector, both conditions are
+vacuous. -/
+theorem isReduced_one (δ : ℝ) : IsReduced δ ![(1 : ℝ)] := by
+  refine ⟨fun i j hji => (lt_irrefl j (Subsingleton.elim i j ▸ hji)).elim, fun i j hij => ?_⟩
+  have := i.isLt
+  have := j.isLt
+  omega
+
+/-- In `ℝ` with the basis `(1)`, the lattice point `0` is a nearest-plane output for the
+target `2/5`. -/
+theorem isNearestPlane_zero : IsNearestPlane ![(1 : ℝ)] (2 / 5) 0 := by
+  refine ⟨zero_mem _, fun j => ?_⟩
+  rw [Subsingleton.elim j 0, gramSchmidt_one]
+  norm_num
+
+/-- In `ℝ` with the basis `(1)`, the lattice point `5` is not a nearest-plane output for the
+target `0`. -/
+theorem not_isNearestPlane : ¬ IsNearestPlane ![(1 : ℝ)] 0 5 := by
+  intro h
+  have := h.abs_inner_le 0
+  rw [gramSchmidt_one] at this
+  norm_num at this
+
+/-- The approximation bound fails for that point, although the basis `(1)` is `3/4`-reduced and
+`5` and `0` are lattice points: `‖0 - 5‖² > 2¹ ‖0 - 0‖²`. So the nearest-plane hypothesis of
+`IsNearestPlane.norm_sq_le_two_pow_mul` cannot be dropped. -/
+example : IsReduced (3 / 4) ![(1 : ℝ)] ∧ (5 : ℝ) ∈ Submodule.span ℤ (Set.range ![(1 : ℝ)]) ∧
+    ¬ ‖(0 : ℝ) - 5‖ ^ 2 ≤ 2 ^ 1 * ‖(0 : ℝ) - 0‖ ^ 2 := by
+  refine ⟨isReduced_one _, ?_, by norm_num⟩
+  have h : (5 : ℝ) = (5 : ℤ) • ![(1 : ℝ)] 0 := by norm_num
+  rw [h]
+  exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, rfl⟩)
+
+end Babai
 
 end CslibFrontierTests.Algorithms.LatticeReduction

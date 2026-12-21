@@ -580,23 +580,29 @@ end
 
 section
 
-private def dualEncStep (n : ℕ) : ℕ := n
+private def dualEncStep (_n : ℕ) : ℕ := 0
 
 @[local fun_prop]
 private theorem dualEncStep_binary :
-    ComputableInPolyTime dualEncStep encNat encNat := ComputableInPolyTime.id'
+    ComputableInPolyTime dualEncStep encNat encNat := ComputableInPolyTime.const 0
+
+private theorem dualEncStep_unary :
+    ComputableInPolyTime dualEncStep encNat encUnary := ComputableInPolyTime.const 0
 
 attribute [irreducible] dualEncStep
 
 private theorem consumeUnaryPair {encV : ℕ ↪ List Bool} {f : ℕ × List Bool → ℕ}
     (_hf : ComputableInPolyTime f (encProd encNat encBits) encV)
     (_huse : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => p.1.2.getD p.2 false)
-      (encProd (encProd encNat encBits) encV) encBool) : True := trivial
+      (encProd (encProd encNat encBits) encV) encBool) (_henc : encV = encUnary) : True := trivial
 
 -- Goals with an unassigned encoding metavariable fall back to Aesop so a local routine certificate
 -- still takes priority over global `fun_prop` rules.
-example (hlocal : ComputableInPolyTime dualEncStep encNat encUnary) : True :=
-  consumeUnaryPair (f := fun p => dualEncStep p.1) (by polytime) (by polytime)
+example : True := by
+  have hlocal := dualEncStep_unary
+  exact consumeUnaryPair (f := fun p => dualEncStep p.1) (by polytime) (by polytime) (by
+    guard_target =ₛ encUnary = encUnary
+    rfl)
 
 private def consumeFinIndex {m : ℕ}
     (_h : ∀ _ : Fin m, ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary) :
@@ -680,6 +686,58 @@ example (pred : ℕ × ℕ → Bool)
       encNat encUnary := by
   fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
   polytime
+
+-- Regression: upstream constants such as `BEq.beq`, `Decidable.decide`, and `List.idxOf` stay
+-- unfoldable inside `certifiedProgramConstants`, so `List.idxOf` on a product type still unifies
+-- `instBEqProd` with `instBEqOfDecidableEq` alongside `==` and `decide (...)`.
+example :
+    ComputableInPolyTime
+      (fun p : List (ℕ × Bool) × (ℕ × Bool) =>
+        if p.2 == (0, false) || decide (p.2.1 = 0) then p.1.idxOf p.2 else p.1.length)
+      (encProd (encList (encProd encUnary encBool)) (encProd encUnary encBool)) encUnary := by
+  polytime
+
+example {α : Type} (enc : α ↪ List Bool) (e : ℕ) :
+    ComputableInPolyTime (fun a => 2 * (2 * ((enc a).length + 1)) ^ e) enc encUnary := by
+  polytime
+
+private structure Cfg where
+  val : ℕ
+
+-- Regression: constant functions projecting from a conditional stay eligible for
+-- `ComputableInPolyTime.const` directly without being rejected by `isUncertifiedProjOfCondOrCtor`.
+example (b : Bool) (c₁ c₂ : Cfg) :
+    ComputableInPolyTime (fun _ : ℕ => (if b then c₁ else c₂).val) encUnary encUnary := by
+  polytime
+
+-- Regression: local hypotheses using `Function.comp` or a non-reducible encoding alias unfolded
+-- only in the goal still match under `polytime`.
+private def encNatListAlias : List ℕ ↪ List Bool := encList encUnary
+
+example (f : ℕ → ℕ) (g : ℕ → ℕ)
+    (hcomp : ComputableInPolyTime (f ∘ g) encUnary encUnary) :
+    ComputableInPolyTime (fun a => f (g a) :: [a]) encUnary (encList encUnary) := by
+  polytime
+
+example (f : ℕ → List ℕ) (hf : ComputableInPolyTime f encUnary encNatListAlias) :
+    ComputableInPolyTime (fun a => 0 :: f a) encUnary encNatListAlias := by
+  polytime [encNatListAlias]
+
+-- Regression: a parametric definition whose `@[fun_prop]` certificate only matches one
+-- specialization still closes on another definitionally equal specialization via retry without
+-- program folding.
+private def paramShift (_flag : Bool) (n : ℕ) : ℕ := n + 1
+
+section
+
+@[local fun_prop]
+private theorem paramShift_true : ComputableInPolyTime (paramShift true) encUnary encUnary := by
+  unfold paramShift; fun_prop
+
+example : ComputableInPolyTime (paramShift false) encUnary encUnary := by
+  polytime
+
+end
 
 -- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
 -- does not speculatively bind an unassigned output encoding metavariable to `encNat`.

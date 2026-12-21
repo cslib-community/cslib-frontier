@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -21,7 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.BigOperators.Group.List.Basic
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Generic LWE key generation, sampling, and serialization
@@ -60,9 +61,15 @@ distributional bridges to `DecisionLWE`, and uniform strict polynomial-time cert
 * `Cslib.Crypto.LWE.mem_support_sampleKeyInputs_iff`: exact coordinatewise error bound on
   supported key inputs.
 * `Cslib.Crypto.LWE.exists_uniform_seed_sampleKeyInputs`: flat uniform bit-tape realization.
+* `Cslib.Crypto.LWE.noiseLaw_zero`, `Cslib.Crypto.LWE.pi_noiseLaw_zero`: zero-parameter
+  centered-binomial modular noise and its independent product are the point mass at `0`.
 * `Cslib.Crypto.LWE.eval_keyGen_publicMatrix`, `Cslib.Crypto.LWE.eval_keyGen_publicWord`,
   `Cslib.Crypto.LWE.eval_keyGenSerialized_publicWord`: exact match with `LWE.publicMatrixLaw`
   and `LWE.realEnsemble`.
+* `Cslib.Crypto.LWE.map_toBinary_matrix_uniform`,
+  `Cslib.Crypto.LWE.map_toBinary_rowVec_uniform`, `Cslib.Crypto.LWE.map_ofRowWord_uniformList`:
+  bit-word pushforward equalities between uniform `ZMod (2 ^ w)` matrices/vectors and
+  `BitString.uniformList`.
 * `Cslib.Crypto.LWE.isPPTOn_sampleKeyInputsSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_publicMatrixSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_secretSerialized`,
@@ -371,6 +378,52 @@ theorem secretProductResidue_eq_dotProduct {r : ℕ} (n w : ℕ) (row : Fin r)
   simpa only [serializeSecret, Nat.one_mul] using
     Cslib.Matrix.length_toBinary (fun _ : Fin 1 => secret)
 
+private def matrixBitsEquiv (rows cols w : ℕ) :
+    _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)) ≃ (Fin (rows * cols * w) → Bool) where
+  toFun M k := (Cslib.Matrix.toBinary M)[k.val]'(by simp)
+  invFun b := Cslib.Matrix.ofBinary rows cols w (List.ofFn b)
+  left_inv M := by
+    have h : List.ofFn (fun k : Fin (rows * cols * w) =>
+        (Cslib.Matrix.toBinary M)[k.val]'(by simp)) = Cslib.Matrix.toBinary M :=
+      List.ext_getElem (by simp) fun i _ _ => by simp
+    dsimp only
+    rw [h, Cslib.Matrix.ofBinary_toBinary]
+  right_inv b := by
+    have hlen : (List.ofFn b).length = rows * cols * w := by simp
+    have h : Cslib.Matrix.toBinary (Cslib.Matrix.ofBinary rows cols w (List.ofFn b)) =
+        List.ofFn b :=
+      Cslib.Matrix.toBinary_ofBinary hlen
+    funext k
+    simp [h]
+
+/-- Serializing a uniform `rows × cols` matrix over `ZMod (2 ^ w)` via `Cslib.Matrix.toBinary`
+yields `BitString.uniformList (rows * cols * w)`. -/
+theorem map_toBinary_matrix_uniform (rows cols w : ℕ) :
+    (PMF.uniformOfFintype (_root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)))).map
+        Cslib.Matrix.toBinary =
+      BitString.uniformList (rows * cols * w) := by
+  unfold BitString.uniformList
+  relabel_uniform (matrixBitsEquiv rows cols w) with M
+  exact (List.ext_getElem (by simp) fun i _ _ => by simp [matrixBitsEquiv]).symm
+
+/-- Serializing a uniform `m`-dimensional vector over `ZMod (2 ^ w)` produces
+`BitString.uniformList (m * w)`. -/
+theorem map_toBinary_rowVec_uniform (m w : ℕ) :
+    (PMF.uniformOfFintype (Fin m → ZMod (2 ^ w))).map serializeSecret =
+      BitString.uniformList (m * w) := by
+  have h := map_toBinary_matrix_uniform 1 m w
+  rw [Nat.one_mul] at h
+  rw [← h]
+  relabel_uniform (Equiv.funUnique (Fin 1) (Fin m → ZMod (2 ^ w))).symm
+
+/-- Decoding a uniform bit word of length `m * w` produces the uniform `m`-dimensional vector over
+`ZMod (2 ^ w)`. -/
+theorem map_ofRowWord_uniformList (m w : ℕ) :
+    (BitString.uniformList (m * w)).map (decodeSecret m w) =
+      PMF.uniformOfFintype (Fin m → ZMod (2 ^ w)) := by
+  rw [← map_toBinary_rowVec_uniform m w, PMF.map_comp]
+  simp only [Function.comp_def, decode_serializeSecret, ← Function.id_def, PMF.map_id]
+
 /-- Compute the leading entry `B * secret + error` of a public row in binary arithmetic. -/
 def publicRowHead (n w : ℕ) (inputs : SerializedKeyInputs) (i : ℕ) : ℕ :=
   (((((List.range n).map fun j =>
@@ -460,6 +513,10 @@ theorem eval_keyGenSerialized (n m w η : ℕ) :
 noncomputable def noiseLaw (w η : ℕ) : PMF (ZMod (2 ^ w)) :=
   (ProbComp.eval (sampleCenteredBinomial η)).map (fun error : ℤ => (error : ZMod (2 ^ w)))
 
+/-- Zero-parameter centered-binomial modular noise is the point mass at `0`. -/
+@[simp] theorem noiseLaw_zero (w : ℕ) : noiseLaw w 0 = PMF.pure 0 := by
+  simp [noiseLaw]
+
 /-- Reducing independent integer errors preserves the complete independent modular error law. -/
 theorem eval_errorVector_mod (m w η : ℕ) :
     (ProbComp.eval (OracleComp.replicateFin m (sampleCenteredBinomial η))).map
@@ -467,6 +524,14 @@ theorem eval_errorVector_mod (m w η : ℕ) :
         PMF.pi (fun _ : Fin m => noiseLaw w η) := by
   rw [← ProbComp.eval_replicateFin_map_coords, ProbComp.eval_replicateFin]
   simp only [noiseLaw, ProbComp.eval_map]
+
+/-- An independent vector of zero-parameter modular errors is the point mass at `0`. -/
+theorem pi_noiseLaw_zero (m w : ℕ) :
+    PMF.pi (fun _ : Fin m => noiseLaw w 0) = PMF.pure 0 := by
+  rw [← eval_errorVector_mod]
+  simp only [ProbComp.sampleCenteredBinomial_zero, OracleComp.replicateFin, ProbComp.eval_pi_pure,
+    PMF.pure_map, Int.cast_zero]
+  rfl
 
 /-- The generated public matrix is an exact decision-LWE sample. -/
 theorem eval_keyGen_publicMatrix (n m w η : ℕ) :

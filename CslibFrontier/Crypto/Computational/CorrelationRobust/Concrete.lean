@@ -7,12 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CorrelationRobust
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -34,30 +34,34 @@ impossibility results:
   establishing the impossibility of batch correlation robustness at `m k = 2 ^ k` for every
   polynomial-time hash.
 * `shiftCoherentDistinguisher`, `isPPT_shiftCoherentDistinguisher`,
-  `sub_le_advantage_shiftCoherentDistinguisher`, and `not_correlationRobust_of_shiftCoherent`:
-  polynomial-time `IsPPT` attack breaking `𝔽₂`-affine / shift-coherent hashes (and hashes depending
-  only on input length as a special case) with advantage at least `1 - 2 / 2 ^ (m k)` at every level
-  `k` where `hash` is shift-coherent; shift coherence at infinitely many levels refutes
-  `CorrelationRobust`.
+  `sub_le_advantage_shiftCoherentDistinguisher`, `not_correlationRobust_of_shiftCoherent`, and
+  `not_correlationRobust_headD`: polynomial-time `IsPPT` attack breaking `𝔽₂`-affine /
+  shift-coherent hashes (and `fun xs => xs.headD false` in particular) with advantage at least
+  `1 - 2 / 2 ^ (m k)` at every level `k` where `hash` is shift-coherent; shift coherence at
+  infinitely many levels refutes `CorrelationRobust`.
+* `WithinCRControl` and `CorrelationRobust.of_controlWithin`: finite-control admissibility
+  predicate on `CorrelationRobust.encInput` and asymptotic recovery of `CorrelationRobust hash`
+  from concrete `WithinCRControl` bounds along every polynomially bounded `ControlProfile`.
 -/
 
 public section
 
 namespace Cslib.Crypto.CorrelationRobust
 
-open Cslib Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 /-! ### Universal finite counting lower bound (`1 - |K| / |L| ^ m`) -/
 
 /-- Universal brute-force correlation-robustness adversary: given `(t, u)`, searches `K` for a
 key `s` matching `u = fun j => H j (t j + s)`. -/
+@[expose]
 noncomputable def bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Add K]
     [DecidableEq L] (H : Fin m → K → L) : Adversary m K L :=
   fun p => pure (decide (∃ s : K, (fun j => H j (p.1 j + s)) = p.2))
 
 /-- In `realGame H`, `bruteForceAdversary H` always finds the planted key. -/
-private theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Nonempty K]
+theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Nonempty K]
     [Add K] [DecidableEq L] (H : Fin m → K → L) :
     realGame H (bruteForceAdversary H) = PMF.pure true := by
   simp only [realGame, bruteForceAdversary, ProbComp.eval_bind, ProbComp.eval_uniform,
@@ -68,7 +72,7 @@ private theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] 
 
 /-- In `idealGame`, for each fixed `t`, at most `|K|` outputs of `H (t + ·)` lie in `Fin m → L`,
 so `bruteForceAdversary H` accepts with probability at most `|K| / |L| ^ m`. -/
-private theorem idealGame_bruteForceAdversary_true_le {m : ℕ} {K L : Type} [Fintype K]
+theorem idealGame_bruteForceAdversary_true_le {m : ℕ} {K L : Type} [Fintype K]
     [Nonempty K] [Add K] [Fintype L] [Nonempty L] [DecidableEq L] (H : Fin m → K → L) :
     idealGame (bruteForceAdversary H) true ≤
       (Fintype.card K : ℝ≥0∞) / (Fintype.card L : ℝ≥0∞) ^ m := by
@@ -101,6 +105,7 @@ theorem sub_le_advantage_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] 
 
 /-- List-enumeration formulation of `bruteForceAdversary` over `BitString.enumList k`, realized in
 polynomial time at `m k = 2 ^ k` by `isPPT_bruteForceDistinguisher_twoPow`. -/
+@[expose]
 noncomputable def bruteForceDistinguisher (hash : List Bool → Bool) (m : ℕ → ℕ) :
     Distinguisher m := fun k p =>
   pure ((BitString.enumList k).any fun s =>
@@ -193,6 +198,7 @@ private theorem realGame_eq_pure_true_of_all {hash : List Bool → Bool} {m : �
   simp only [realGame, ProbComp.eval_bind, ProbComp.eval_uniform, hD, PMF.bind_const]
 
 /-- Distinguisher checking whether `u` equals either `(hash (t j))_j` or its bitwise complement. -/
+@[expose]
 noncomputable def shiftCoherentDistinguisher (hash : List Bool → Bool) (m : ℕ → ℕ) :
     Distinguisher m := fun k p =>
   let expected := List.ofFn fun j => atLevel hash k (m k) j (p.1 j)
@@ -213,7 +219,10 @@ theorem isPPT_shiftCoherentDistinguisher {hash : List Bool → Bool}
   simp_rw [hmapEq]
   realize_ppt
 
-private theorem idealGame_shiftCoherentDistinguisher_le (hash : List Bool → Bool) (m : ℕ → ℕ)
+/-- In `idealGame`, for each fixed `t`, `shiftCoherentDistinguisher` accepts at most `2` output
+vectors (the unshifted vector and its bitwise complement), so acceptance probability is at most
+`2 / 2 ^ (m k)`. -/
+theorem idealGame_shiftCoherentDistinguisher_le (hash : List Bool → Bool) (m : ℕ → ℕ)
     (k : ℕ) :
     idealGame (shiftCoherentDistinguisher hash m k) true ≤ (2 : ℝ≥0∞) / 2 ^ (m k) := by
   classical
@@ -282,5 +291,42 @@ theorem not_correlationRobust_of_shiftCoherent {hash : List Bool → Bool}
     rw [← NNReal.coe_inj, NNReal.coe_sub (by norm_num)]
     norm_num
   simpa only [hhalfEq] using sub_le_advantage_shiftCoherentDistinguisher (fun _ => 2) k hk
+
+/-- The first-bit word hash `fun xs => xs.headD false` is not correlation robust: at every level
+`k`, shifting `t` by `s` uniformly preserves or flips the first bit across all `t`. -/
+theorem not_correlationRobust_headD : ¬ CorrelationRobust fun xs : List Bool => xs.headD false :=
+  not_correlationRobust_of_shiftCoherent <| Filter.Frequently.of_forall fun k s => by
+    cases k with
+    | zero => exact ⟨false, fun t => by simp [List.ofFn_zero]⟩
+    | succ k' =>
+      refine ⟨s 0, fun t => ?_⟩
+      simp only [List.ofFn_succ, List.headD_cons, Pi.add_apply, Bool.add_eq_xor]
+
+/-- Finite-control admissibility for correlation-robustness distinguishers
+(`CorrelationRobust.encInput`) with bounded work tapes, control states, and step schedule. -/
+abbrev WithinCRControl (m : ℕ → ℕ) (k : ℕ) (B : ControlProfile) (D : Distinguisher m) : Prop :=
+  WithinControlProfile (encInput m) encBool k B fun x => D x.level (x.inputs, x.outputs)
+
+/-- Asymptotic recovery of `CorrelationRobust hash` from polynomial-time computability of `hash`
+and concrete `WithinCRControl` indistinguishability along every polynomially bounded
+`ControlProfile`. -/
+theorem of_controlWithin {hash : List Bool → Bool}
+    (hh : ComputableInPolyTime hash encBits encBool)
+    (hsec : ∀ m : ℕ → ℕ, PolynomiallyBounded m →
+      ∃ εCR : ℕ → ControlProfile → ℝ≥0,
+        Game.IndistinguishableWithin
+          (fun (D : Distinguisher m) k => realGame (atLevel hash k (m k)) (D k))
+          (fun D k => idealGame (D k)) (WithinCRControl m) εCR ∧
+        ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun k => εCR k B) :
+    CorrelationRobust hash := by
+  refine ⟨hh, fun m hm => ?_⟩
+  obtain ⟨εCR, hind, hneg⟩ := hsec m hm
+  exact hind.indistinguishable
+    (fun r : ℕ → ControlProfile =>
+      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ r = fun _ => B)
+    (fun D hD => by
+      obtain ⟨B, hBpoly, hBD⟩ := exists_withinControlProfile_of_isPPTOn hD
+      exact ⟨fun _ => B, ⟨B, hBpoly, rfl⟩, Filter.Eventually.of_forall hBD⟩)
+    (by rintro _ ⟨B, hB, rfl⟩; exact hneg B hB)
 
 end Cslib.Crypto.CorrelationRobust

@@ -117,7 +117,7 @@ theorem coeff_holeSum_step {P : Finset (Fin m)} {a : Fin m} (ha : a ∉ P) (j : 
 theorem div_holeSum_step {P : Finset (Fin m)} {a : Fin m} (ha : a ∉ P) (j : Fin n) :
     (#P • holeSum P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
       leOne (a, j)).div (#P + 1) = holeSum (cons a P ha) j :=
-  div_eq_of (Nat.succ_pos _) (coeff_holeSum_step ha j)
+  div_eq_of (coeff_holeSum_step ha j)
     (by simp [holeSum]; omega) (by simp [holeSum]; omega)
 
 /-- Summing all `m` pigeon inequalities and all `n` full hole inequalities cancels all variable
@@ -133,7 +133,7 @@ theorem coeff_pigeonhole_sum (m n : ℕ) :
 theorem div_pigeonhole_sum (h : n < m) :
     (∑ i : Fin m, (contra + ∑ j : Fin n, nonneg (i, j)) +
       ∑ j : Fin n, holeSum univ j).div (m - n) = contra :=
-  div_eq_of (by omega) (by rw [coeff_pigeonhole_sum, coeff_contra, smul_zero])
+  div_eq_of (by rw [coeff_pigeonhole_sum, coeff_contra, smul_zero])
     (by simp [holeSum]; omega) (by simp [holeSum]; omega)
 
 /-- **At most one pigeon per hole** [Cook, Coullard and Turán][CookCoullardTuran1987]: for a
@@ -151,7 +151,7 @@ theorem derivableInSize_holeSum {P : Finset (Fin m)} (hP : P.Nonempty) (j : Fin 
       .hyp (mem_toIneqs_pigeonhole (ne_of_mem_of_not_mem hi ha) j)
     have hd := ((ih.smul #P hP.card_pos).add_sum P hhole).add (DerivableInSize.leOne (a, j))
     have hdiv := hd.div (#P + 1) (Nat.succ_pos _) fun v => by
-      rw [coeff_holeSum_step ha j, Finsupp.smul_apply, smul_eq_mul]
+      rw [coeff_holeSum_step ha j, smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
     rw [div_holeSum_step ha j] at hdiv
     exact hdiv.mono (le_of_eq (by rw [card_cons]; ring))

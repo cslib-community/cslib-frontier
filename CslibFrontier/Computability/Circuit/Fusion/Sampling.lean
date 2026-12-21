@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Fusion.Semifilter
 public import Mathlib.Algebra.Order.BigOperators.Expect
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
 
@@ -100,21 +101,19 @@ private theorem path_cover (F : Semifilter ↥(targetᶜ)) (v : Fin n → Bool)
     (hh : h v = true) (hF : ¬ F {x | h x.val = true}) :
     ∃ k : Fin n, ¬ F.PreservesPair
       (cylinder target k.val v h, {x | x.val k = v k}) := by
-  by_contra! hnone
-  have all : ∀ k ≤ n, F (cylinder target k v h) := fun k hk => by
-    induction k with
-    | zero =>
-      suffices cylinder target 0 v h = Set.univ from this ▸ F.apply_univ
-      ext x
-      have hs : splice 0 v x.val = v := funext fun i => by simp [splice]
-      simp [cylinder, hh, hs]
-    | succ k ih =>
-      by_contra hn
-      exact cylinder_step F v hv h ⟨k, by lia⟩ (ih (by lia)) hn (hnone ⟨k, by lia⟩)
-  suffices cylinder target n v h = {x | h x.val = true} from hF (this ▸ all n le_rfl)
-  ext x
-  have hs : splice n v x.val = x.val := funext fun i => by simp [splice, i.isLt]
-  simp [cylinder, hs]
+  have h0 : F (cylinder target 0 v h) := by
+    suffices cylinder target 0 v h = Set.univ from this ▸ F.apply_univ
+    ext x
+    have hs : splice 0 v x.val = v := funext fun i => by simp [splice]
+    simp [cylinder, hh, hs]
+  have hn : ¬ F (cylinder target n v h) := by
+    suffices cylinder target n v h = {x | h x.val = true} from this ▸ hF
+    ext x
+    have hs : splice n v x.val = x.val := funext fun i => by simp [splice, i.isLt]
+    simp [cylinder, hs]
+  obtain ⟨k, -, hkn, hk, hk'⟩ :=
+    Nat.exists_and_not_succ (P := fun k => F (cylinder target k v h)) (Nat.zero_le n) h0 hn
+  exact ⟨⟨k, hkn⟩, fun hp => cylinder_step F v hv h ⟨k, hkn⟩ hk hk' hp⟩
 
 
 private noncomputable def oneIf (p : Prop) : ℝ :=

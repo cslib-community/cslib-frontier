@@ -18,7 +18,7 @@ without another key transition. There are twice the circuit's designated-output 
 transitions. Unused gates do not increase this count, and depth-zero wiring uses the input key.
 
 The final key here depends on actual circuit depth. `Homomorphic.Leveled.Basic` constructs a
-depth-budgeted scheme, and `Homomorphic.Leveled.Correctness` proves normalization to a common
+depth-budgeted scheme, and `Homomorphic.Leveled.Bootstrapping` proves normalization to a common
 final key. Security reductions remain separate obligations.
 
 ## Main definitions

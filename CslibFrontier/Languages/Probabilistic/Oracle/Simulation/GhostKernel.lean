@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # Output-law equivalence via ghost-state projection and kernel simulation
@@ -51,22 +51,9 @@ theorem runWith_map_fst_eq_of_ghost_kernel {Query FnState GhostState TargetState
     (P : ProbOracleComp spec α) :
     (runWith fnHandler P s₀).map Prod.fst = (runWith target P t₀).map Prod.fst := by
   subst hs₀
-  have hdrop : (runWith ghostHandler P g₀).map Prod.fst =
-      (runWith fnHandler P (proj g₀)).map Prod.fst := by
-    have hst := congrArg (PMF.map Prod.fst)
-      (runWith_map_state ghostHandler fnHandler proj hproj P g₀)
-    simpa only [PMF.map_comp, Function.comp_def] using hst
-  have hker := congrArg (PMF.map Prod.fst)
-    (runWith_simulation_of_invariant ghostHandler target kernel inv hkeep
-      (fun q g hg => (hstep q g hg).symm) P g₀ hinv0)
-  have hconst : ∀ y : α × GhostState,
-      ((kernel y.2).map fun s₁ => (y.1, s₁)).map Prod.fst = PMF.pure y.1 := fun y => by
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    dsimp only [Function.comp_def]
-    exact PMF.bind_const _ _
-  simp only [PMF.map_bind, hconst] at hker
-  rw [← hdrop]
-  change ((runWith ghostHandler P g₀).bind fun a => PMF.pure a.1) = _
-  rw [hker, hinit, PMF.pure_bind]
+  have hdrop := runWith_map_fst_of_represent ghostHandler fnHandler proj hproj P g₀
+  have hker := runWith_map_fst_simulation_of_invariant ghostHandler target kernel inv hkeep
+    (fun q g hg => (hstep q g hg).symm) P g₀ hinv0
+  rw [← hdrop, hker, hinit, PMF.pure_bind]
 
 end Cslib.ProbOracleComp

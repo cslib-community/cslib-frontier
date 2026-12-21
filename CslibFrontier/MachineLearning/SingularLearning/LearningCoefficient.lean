@@ -14,7 +14,6 @@ public import Mathlib.Order.LiminfLimsup
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 public import Mathlib.Topology.Semicontinuity.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 
 /-!
 # The local learning coefficient as a volume exponent
@@ -39,12 +38,17 @@ generalization error.
 ## Deviation from the sources
 
 The definition here needs no analyticity and no resolution of singularities: `volumeExponent` is
-the lower limit of `log vol / log ε`, which exists for every function, and `learningCoeff` is
-its limit as the ball shrinks. When the volume has the asymptotic form above, this is the `λ` of
-the sources. In the sources that is the case for the germ of a real-analytic `K ≥ 0` that is not
+the lower limit of `log vol / log ε`, which exists for every function, and `learningCoeff` is its
+limit as the ball shrinks. When the volume has the asymptotic form above, this is the `λ` of the
+sources. In the sources that is the case for the germ of a real-analytic `K ≥ 0` that is not
 identically zero, at a zero of `K`, with Lebesgue measure or a smooth positive density. That
-agreement is not proved here, and neither is the existence of the asymptotic form. The
-multiplicity `m` is not defined.
+agreement is not proved here, and neither is the existence of the asymptotic form. What is proved
+is narrower. For an almost everywhere measurable `K`, the coefficient is the threshold of local
+integrability of `K ^ (-s)`
+(`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Integrability.lean`). Where
+`K` is a positive continuous factor times a monomial in suitable coordinates, its value is
+computed (`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Monomial.lean`).
+The multiplicity `m` is not defined.
 
 The values lie in `EReal`. If `K` has a positive lower bound near a point, as when `K` is
 continuous and positive there, then the sublevel sets in small balls are eventually empty and
@@ -60,6 +64,8 @@ the coefficient is `⊤`.
 
 * `Cslib.MachineLearning.lt_volumeExponent_iff`: the exponent exceeds `a` exactly when, for some
   `b > a`, the volume is eventually below `ε ^ b`.
+* `Cslib.MachineLearning.volumeExponent_le_of_sublevelVolume_le`: comparison of the exponents of
+  two functions, possibly on different spaces, by their sublevel volumes.
 * `Cslib.MachineLearning.volumeExponent_anti`: the exponent grows as the ball shrinks.
 * `Cslib.MachineLearning.learningCoeff_le_of_le`: if `K ≤ C K'` near `w` then the coefficient of
   `K` is at most that of `K'`.
@@ -68,6 +74,10 @@ the coefficient is `⊤`.
   semicontinuous in the point.
 * `Cslib.MachineLearning.exists_isMinOn_learningCoeff`: on a nonempty compact set the smallest
   coefficient is attained.
+* `Cslib.MachineLearning.learningCoeff_mul_of_continuousAt_of_pos`: multiplying by a function
+  that is continuous and positive at `w` does not change the coefficient at `w`.
+* `Cslib.MachineLearning.learningCoeff_congr`: functions that agree near `w` have the same
+  coefficient there.
 
 ## References
 
@@ -160,39 +170,49 @@ theorem lt_volumeExponent_iff {K : E → ℝ} {w : E} {r a : ℝ} :
     exact (EReal.coe_lt_coe_iff.2 hab).trans_le
       (le_volumeExponent_of_eventually_le (hb.mono fun _ h => h.le))
 
-/-- Comparison of volume exponents: if for small `ε` the part of one ball where `K' ≤ ε` lies in
-the part of another where `K ≤ C ε`, then the exponent of `K` is at most that of `K'`. -/
-theorem volumeExponent_le_of_subset {K K' : E → ℝ} {w w' : E} {r r' C : ℝ} (hC : 0 < C)
-    (h : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
-      Metric.ball w' r' ∩ {x | K' x ≤ ε} ⊆ Metric.ball w r ∩ {x | K x ≤ C * ε}) :
+/-- **Comparison of volume exponents by volume.** If for small `ε` the sublevel volume of `K'` at
+`ε` is at most a finite multiple of that of `K` at `C ε`, then the exponent of `K` is at most that
+of `K'`. The two functions may live on different spaces. -/
+theorem volumeExponent_le_of_sublevelVolume_le {E' : Type*} [PseudoMetricSpace E']
+    [MeasureSpace E'] {K : E → ℝ} {K' : E' → ℝ} {w : E} {w' : E'} {r r' C : ℝ} {D : ℝ≥0∞}
+    (hC : 0 < C) (hD : D ≠ ⊤)
+    (h : ∀ᶠ ε in 𝓝[>] (0 : ℝ), sublevelVolume K' w' r' ε ≤ D * sublevelVolume K w r (C * ε)) :
     volumeExponent K w r ≤ volumeExponent K' w' r' := by
   refine EReal.ge_of_forall_gt_iff_ge.1 fun b hb => ?_
   obtain ⟨a, hba, ha⟩ := EReal.lt_iff_exists_real_btwn.1 hb
   have hba' : b < a := EReal.coe_lt_coe_iff.1 hba
   refine le_volumeExponent_of_eventually_le ?_
-  -- The volume for `K` at `C ε` is below `(C ε) ^ a`, which is eventually below `ε ^ b`.
+  -- The volume for `K` at `C ε` is below `(C ε) ^ a`; `D` times this is eventually below `ε ^ b`.
   have hscale : Tendsto (fun ε : ℝ => C * ε) (𝓝[>] 0) (𝓝[>] 0) := by
     refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
     · have h0 := (tendsto_id (x := 𝓝 (0 : ℝ))).const_mul C
       rw [mul_zero] at h0
       exact h0.mono_left nhdsWithin_le_nhds
     · filter_upwards [self_mem_nhdsWithin] with ε hε using mul_pos hC hε
-  have hpow : ∀ᶠ ε in 𝓝[>] (0 : ℝ), C ^ a * ε ^ (a - b) ≤ 1 := by
+  have hpow : ∀ᶠ ε in 𝓝[>] (0 : ℝ), D.toReal * C ^ a * ε ^ (a - b) ≤ 1 := by
     have hab : 0 < a - b := sub_pos.2 hba'
-    have h0 : Tendsto (fun ε : ℝ => C ^ a * ε ^ (a - b)) (𝓝[>] 0) (𝓝 (C ^ a * 0 ^ (a - b))) :=
-      (((Real.continuousAt_rpow_const 0 (a - b) (Or.inr hab.le)).tendsto).mono_left
-        nhdsWithin_le_nhds).const_mul (C ^ a)
+    have h0 := ((Real.continuousAt_rpow_const 0 (a - b) (Or.inr hab.le)).tendsto.mono_left
+      (nhdsWithin_le_nhds (s := Set.Ioi 0))).const_mul (D.toReal * C ^ a)
     rw [Real.zero_rpow hab.ne', mul_zero] at h0
     exact h0.eventually (Iic_mem_nhds zero_lt_one)
   filter_upwards [h, hscale.eventually (eventually_sublevelVolume_lt_of_lt_volumeExponent ha),
-    hpow, self_mem_nhdsWithin] with ε hsub hvol hp h0
+    hpow, self_mem_nhdsWithin] with ε hle hvol hp h0
   have h0' : (0 : ℝ) < ε := h0
-  refine (sublevelVolume_mono_of_subset hsub).trans (hvol.le.trans
-    (ENNReal.ofReal_le_ofReal ?_))
-  calc (C * ε) ^ a = C ^ a * ε ^ (a - b) * ε ^ b := by
-        rw [Real.mul_rpow hC.le h0'.le, mul_assoc, ← Real.rpow_add h0', sub_add_cancel]
-    _ ≤ 1 * ε ^ b := by gcongr
-    _ = ε ^ b := one_mul _
+  calc sublevelVolume K' w' r' ε ≤ D * ENNReal.ofReal ((C * ε) ^ a) := hle.trans (by gcongr)
+    _ = ENNReal.ofReal (D.toReal * C ^ a * ε ^ (a - b) * ε ^ b) := by
+      rw [mul_assoc _ (ε ^ (a - b)), ← Real.rpow_add h0', sub_add_cancel, mul_assoc,
+        ← Real.mul_rpow hC.le h0'.le, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+        ENNReal.ofReal_toReal hD]
+    _ ≤ _ := ENNReal.ofReal_le_ofReal (mul_le_of_le_one_left (by positivity) hp)
+
+/-- Comparison of volume exponents: if for small `ε` the part of one ball where `K' ≤ ε` lies in
+the part of another where `K ≤ C ε`, then the exponent of `K` is at most that of `K'`. -/
+theorem volumeExponent_le_of_subset {K K' : E → ℝ} {w w' : E} {r r' C : ℝ} (hC : 0 < C)
+    (h : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
+      Metric.ball w' r' ∩ {x | K' x ≤ ε} ⊆ Metric.ball w r ∩ {x | K x ≤ C * ε}) :
+    volumeExponent K w r ≤ volumeExponent K' w' r' :=
+  volumeExponent_le_of_sublevelVolume_le hC ENNReal.one_ne_top
+    (h.mono fun _ hε => by simpa only [one_mul] using sublevelVolume_mono_of_subset hε)
 
 /-- The exponent of a ball is at most that of any ball it contains. -/
 theorem volumeExponent_le_of_ball_subset (K : E → ℝ) {w w' : E} {r r' : ℝ}
@@ -218,20 +238,52 @@ theorem learningCoeff_le_iff {K : E → ℝ} {w : E} {a : EReal} :
   rw [learningCoeff, iSup_le_iff]
   exact ⟨fun h r hr => h ⟨r, hr⟩, fun h r => h r.val r.property⟩
 
-/-- **Comparison.** If `K ≤ C K'` near `w` for a constant `C > 0`, then the local learning
-coefficient of `K` at `w` is at most that of `K'`: the smaller function has the larger sublevel
-sets. -/
-theorem learningCoeff_le_of_le {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
-    (h : ∀ᶠ x in 𝓝 w, K x ≤ C * K' x) : learningCoeff K w ≤ learningCoeff K' w := by
+private theorem learningCoeff_le_of_sublevels {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
+    (h : ∀ᶠ x in 𝓝 w, ∀ ε : ℝ, 0 < ε → K' x ≤ ε → K x ≤ C * ε) :
+    learningCoeff K w ≤ learningCoeff K' w := by
   obtain ⟨δ, hδ, hball⟩ := Metric.eventually_nhds_iff_ball.1 h
   refine learningCoeff_le_iff.2 fun r hr => ?_
   -- Shrink the ball to one on which the comparison holds.
   have hmin : 0 < min r δ := lt_min hr hδ
   refine (volumeExponent_anti K w (min_le_left r δ)).trans
     (le_trans ?_ (volumeExponent_le_learningCoeff K' w hmin))
-  refine volumeExponent_le_of_subset hC (Eventually.of_forall fun ε x hx => ⟨hx.1, ?_⟩)
-  exact (hball x (Metric.ball_subset_ball (min_le_right _ _) hx.1)).trans
-    (mul_le_mul_of_nonneg_left hx.2 hC.le)
+  apply volumeExponent_le_of_subset hC
+  filter_upwards [self_mem_nhdsWithin] with ε hε x hx
+  exact ⟨hx.1, hball x (Metric.ball_subset_ball (min_le_right _ _) hx.1) ε hε hx.2⟩
+
+/-- **Comparison.** If `K ≤ C K'` near `w` for a constant `C > 0`, then the local learning
+coefficient of `K` at `w` is at most that of `K'`: the smaller function has the larger sublevel
+sets. -/
+theorem learningCoeff_le_of_le {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
+    (h : ∀ᶠ x in 𝓝 w, K x ≤ C * K' x) : learningCoeff K w ≤ learningCoeff K' w := by
+  apply learningCoeff_le_of_sublevels hC
+  exact h.mono fun _ hx _ _ he => hx.trans (mul_le_mul_of_nonneg_left he hC.le)
+
+/-- Multiplying by a function that is continuous and positive at `w` does not change the
+coefficient at `w`. Nothing is assumed of `K`. -/
+theorem learningCoeff_mul_of_continuousAt_of_pos {K u : E → ℝ} {w : E}
+    (hu : ContinuousAt u w) (hu0 : 0 < u w) :
+    learningCoeff (fun x => u x * K x) w = learningCoeff K w := by
+  have hl := hu.eventually (Ioi_mem_nhds (half_lt_self hu0))
+  have hh := hu.eventually (Iio_mem_nhds (show u w < 2 * u w by linarith))
+  apply le_antisymm
+  · apply learningCoeff_le_of_sublevels (show 0 < 2 * u w by positivity)
+    filter_upwards [hl, hh] with x hx hy ε hε he
+    exact (mul_le_mul_of_nonneg_left he ((half_pos hu0).trans hx).le).trans
+      (mul_le_mul_of_nonneg_right (le_of_lt hy) hε.le)
+  · apply learningCoeff_le_of_sublevels (inv_pos.2 (half_pos hu0))
+    filter_upwards [hl] with x hx ε hε he
+    rw [← div_eq_inv_mul, le_div_iff₀' (half_pos hu0)]
+    rcases le_total (K x) 0 with hk | hk
+    · exact (mul_nonpos_of_nonneg_of_nonpos (half_pos hu0).le hk).trans hε.le
+    exact (mul_le_mul_of_nonneg_right (le_of_lt hx) hk).trans he
+
+/-- Functions that agree near `w` have the same coefficient at `w`. -/
+theorem learningCoeff_congr {K K' : E → ℝ} {w : E} (h : K =ᶠ[𝓝 w] K') :
+    learningCoeff K w = learningCoeff K' w := by
+  apply le_antisymm
+  · exact learningCoeff_le_of_le one_pos (h.mono fun _ hx => by rw [one_mul, hx])
+  · exact learningCoeff_le_of_le one_pos (h.mono fun _ hx => by rw [one_mul, hx])
 
 /-- A positive multiple of `K` has the same local learning coefficient as `K`. -/
 theorem learningCoeff_const_mul (K : E → ℝ) (w : E) {c : ℝ} (hc : 0 < c) :

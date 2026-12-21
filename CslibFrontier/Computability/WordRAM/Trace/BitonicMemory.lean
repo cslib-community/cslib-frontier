@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Flat
 public import CslibFrontier.Computability.WordRAM.Trace.SortedMemory
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -148,32 +149,43 @@ theorem replayMemory_padded (d : ℕ) (ts : List Probe) (m : ℕ → ℕ) :
     | succ n ih => simp [List.replicate_succ, replayMemory, ih]
   simp [padded, replayMemory_append, h]
 
+/-- The first `2 ^ d` entries of `padded d ts m`. When the trace fits, these are reads of the
+initial word at address zero followed by the trace. -/
+@[expose] def reservedRows (d : ℕ) (ts : List Probe) (m : ℕ → ℕ) : Fin (2 ^ d) → Probe :=
+  fun i => ((padded d ts m)[i.val]?).getD (read 0 (m 0))
+
+/-- When the trace fits, enumerating the reserved rows gives exactly the padded trace. -/
+theorem ofFn_reservedRows (d : ℕ) (ts : List Probe) (m : ℕ → ℕ) (h : ts.length ≤ 2 ^ d) :
+    List.ofFn (reservedRows d ts m) = padded d ts m := by
+  have hlen : (padded d ts m).length = 2 ^ d := by simp [padded, Nat.sub_add_cancel h]
+  apply List.ext_getElem (by simp [hlen])
+  intro i hi hj
+  simp [reservedRows, List.getElem?_eq_getElem hj]
+
+/-- Every reserved row is the padding read or a probe of the trace. -/
+theorem reservedRows_eq_or_mem (d : ℕ) (ts : List Probe) (m : ℕ → ℕ) (i : Fin (2 ^ d)) :
+    reservedRows d ts m i = read 0 (m 0) ∨ reservedRows d ts m i ∈ ts := by
+  unfold reservedRows
+  cases hq : (padded d ts m)[i.val]? with
+  | none => exact .inl rfl
+  | some q => exact (List.mem_append.mp (List.mem_of_getElem? hq)).imp_left List.eq_of_mem_replicate
+
 /-- Canonical input rows at the least power of two at least the original trace length. -/
-def paddedRows (ts : List Probe) (m : ℕ → ℕ) :
-    Fin (2 ^ Nat.clog 2 ts.length) → Probe :=
-  fun i => (padded (Nat.clog 2 ts.length) ts m)[i.val]'(by
-    simp [padded, Nat.sub_add_cancel (Nat.le_pow_clog (by decide : 1 < 2) ts.length)])
+@[expose] def paddedRows (ts : List Probe) (m : ℕ → ℕ) : Fin (2 ^ Nat.clog 2 ts.length) → Probe :=
+  reservedRows (Nat.clog 2 ts.length) ts m
 
 /-- The reserved power-of-two row count is at most twice the number of probes, allowing
 one row for an empty trace. -/
 theorem padded_row_bound (ts : List Probe) :
     2 ^ Nat.clog 2 ts.length ≤ 2 * max 1 ts.length := by
-  cases h : Nat.clog 2 ts.length with
-  | zero => simp; omega
-  | succ t =>
-    have ht : t < Nat.clog 2 ts.length := by omega
-    have hp := (Nat.lt_clog_iff_pow_lt (b := 2) (by decide)).mp ht
-    rw [pow_succ, Nat.mul_comm]
-    exact Nat.mul_le_mul_left _ (hp.le.trans (le_max_right _ _))
+  by_cases h : ts.length = 0
+  · simp [h]
+  · nat_log
 
 /-- Enumerating the input rows introduces exactly the fixed padding. -/
 theorem ofFn_paddedRows (ts : List Probe) (m : ℕ → ℕ) :
-    List.ofFn (paddedRows ts m) = padded (Nat.clog 2 ts.length) ts m := by
-  apply List.ext_getElem
-  · simp [padded, Nat.sub_add_cancel (Nat.le_pow_clog (by decide : 1 < 2) ts.length)]
-  · intros
-    rw [List.getElem_ofFn]
-    rfl
+    List.ofFn (paddedRows ts m) = padded (Nat.clog 2 ts.length) ts m :=
+  ofFn_reservedRows _ ts m (Nat.le_pow_clog (by decide : 1 < 2) ts.length)
 
 /-- For an arbitrary trace length, the fixed bitonic layers and their local memory fields
 certify exactly chronological replay. The current-word assignment is unique in every cell. -/

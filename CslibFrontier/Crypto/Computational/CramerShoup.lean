@@ -8,14 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
 public import CslibFrontier.Crypto.Computational.CramerShoup.Reductions
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.Encryption.CCA.Multi
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -44,24 +37,23 @@ Remark 12.3, printed pp. 488–493][BonehShoup2023].
 
 We first prove the concrete and asymptotic 1CCA bounds for the **ideal exact-uniform PMF** games
 (`cramerShoupMsgCCA2Game`, `cramerShoupADGroupCCA2Game`, `cramerShoupADGroupIdealINDCCA2`,
-`cramerShoupGroupCCA2Game`, `cramerShoupGroupIdealINDCCA2`, `cramerShoupADCCA2Game`,
-`cramerShoupCCA2Game`), in which key and challenge exponents are drawn from
-`PMF.uniformOfFintype (ZMod (F.order d))` and the `42 / 2 ^ n` dyadic loss arises solely from the
-`sampleModNat` exponent draws inside the strict-PPT DDH and CRHF reductions. These
+`cramerShoupGroupCCA2Game`, `cramerShoupGroupIdealINDCCA2`), in which key and challenge exponents
+are drawn from `PMF.uniformOfFintype (ZMod (F.order d))` and the `42 / 2 ^ n` dyadic loss arises
+solely from the `sampleModNat` exponent draws inside the strict-PPT DDH and CRHF reductions. These
 ideal-sampling results, the concrete bounds
 (`advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds`,
-`advantage_cramerShoupMsgCCA2Game_le_ideal` and its four specializations) and the asymptotic
-`DDH.cramerShoupMsgIdealINDCCA2` with its two group-element specializations, are steps, not the
-cited result. We then bridge these ideal games to the
+`advantage_cramerShoupMsgCCA2Game_le_ideal` and its two group-element specializations) and the
+asymptotic `DDH.cramerShoupMsgIdealINDCCA2` with its two group-element specializations, are steps,
+not the cited result. We then bridge these ideal games to the
 library's **native strict-PPT PKE 1CCA notions** (`Encryption.cca2ADGameOn`,
 `Encryption.INDCCA2ADOn`, `Encryption.cca2GameOn`, and
 `Encryption.INDCCA2On`) via `advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le` and
 `advantage_cca2GameOn_cramerShoupGroupCCA2Game_le` (which account for the additional `8 / 2 ^ n`
 per-bit `sampleModNat` approximation loss of `cramerShoupKeyGenProb`, `cramerShoupADEncryptProb`,
 and `cramerShoupEncryptProb`), yielding `DDH.indcca2ADOn_cramerShoup_bitStringAD` (associated
-data in $\{0,1\}^*$), `DDH.indcca2On_cramerShoup`, and (via `INDCCA2On.indcca2MultiOn`, the
-batch-challenge step toward Theorem 12.1) batch-challenge multi-challenge CCA security
-`DDH.indcca2MultiOn_cramerShoup`.
+data in $\{0,1\}^*$) and `DDH.indcca2On_cramerShoup` (the fully adaptive multi-challenge lift
+`DDH.indcca2InterleavedOn_cramerShoup` is in
+`CslibFrontier.Crypto.Computational.CramerShoup.Interleaved`).
 
 ## Source Statements ([BonehShoup2023], Section 12.5.3 & Exercise 12.27)
 
@@ -140,8 +132,8 @@ Verbatim from [BonehShoup2023], Exercise 12.27 (printed pp. 521–522):
   full challenge pair $((\hat{v}, \hat{w}, \hat{e}, \hat{z}'), \hat{d}) = ((v, w, e, z'), d)$).
 * **Ideal exact-uniform PMF games vs. native `Encryption.INDCCA2ADOn` / `Encryption.INDCCA2On`**:
   `cramerShoupMsgCCA2Game`, `cramerShoupADGroupCCA2Game`, `cramerShoupADGroupIdealINDCCA2`,
-  `cramerShoupGroupCCA2Game`, `cramerShoupGroupIdealINDCCA2`, `cramerShoupADCCA2Game` and
-  `cramerShoupCCA2Game` are **ideal exact-uniform PMF** 1CCA experiments and security definitions,
+  `cramerShoupGroupCCA2Game`, and `cramerShoupGroupIdealINDCCA2` are **ideal exact-uniform PMF**
+  1CCA experiments and security definitions,
   in which the challenger samples exponents from `PMF.uniformOfFintype (ZMod (F.order d))`. In
   `advantage_cramerShoupADGroupCCA2Game_le_ideal` and
   `advantage_cramerShoupGroupCCA2Game_le_ideal` (original quantitative adaptations of `(12.19)` to
@@ -167,14 +159,15 @@ Verbatim from [BonehShoup2023], Exercise 12.27 (printed pp. 521–522):
   the public key, as [CramerShoup2003], Section 6.1, Figure 1 does (and [CramerShoup1998],
   Section 3, which chooses the hash function from a universal one-way family at key generation).
   It is the scheme of `CramerShoup.Reductions` over `F.withKey`, whose parameters `(d, hk)` attach
-  the hash key `hk` to the group `d`. The native theorems `DDH.indcca2ADOn_cramerShoup_bitStringAD`,
-  `DDH.indcca2On_cramerShoup`, and `DDH.indcca2MultiOn_cramerShoup` fix a polynomial-time
+  the hash key `hk` to the group `d`. The native theorems `DDH.indcca2ADOn_cramerShoup_bitStringAD`
+  and `DDH.indcca2On_cramerShoup` fix a polynomial-time
   computable group family `d : ℕ → F.Desc` and a polynomial-time key length `keyLen`: the group at
   parameter `n` is `d n` and is not sampled, and the hash key is a uniform `keyLen n`-bit word.
   DDH is assumed for the point-mass setup `fun n => PMF.pure (d n)`; `DDH.withKey` transfers it to
-  `F.withKey`. Collision resistance is assumed for the keyed family
-  `F.withKey.cramerShoupHashMod H` under `withKeySetup (fun n => PMF.pure (d n)) keyLen` on its
-  well-formed inputs, and its collision finders receive the group and the key. The hypotheses make
+  `F.withKey`. Collision resistance is assumed for the keyed hash
+  `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` under the keyed setup drawing a uniform
+  `keyLen n`-bit key paired with `d n` on its well-formed inputs, and its collision finders receive
+  the group and the key. The hypotheses make
   `n ↦ F.order (d n)` a sequence of primes that is computable in polynomial time from the unary
   parameter and has negligible inverse.
 * **Hash assumption on well-formed inputs**: Exercise 12.27 (printed p. 521) declares
@@ -298,26 +291,6 @@ def cramerShoupGroupIdealINDCCA2
     (fun adversary n => F.cramerShoupGroupCCA2Game setup H isElem adversary true n)
     WordCCA2Adversary.IsPPT
 
-/-- The **ideal exact-uniform PMF** single-challenge 1CCA experiment with associated data for
-Multiplicative Cramer–Shoup over single-bit messages (`Msg = Bool`, embedded into `F.Carrier d` via
-`F.encodeBit`) and associated-data type `AD` encoded via `encAD : AD ↪ List Bool`. -/
-noncomputable abbrev cramerShoupADCCA2Game
-    {AD : Type} (encAD : AD ↪ List Bool)
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool) (adversary : ADCCA2Adversary AD)
-    (bit : Bool) (n : ℕ) : Game :=
-  F.cramerShoupMsgCCA2Game true (fun p => F.encodeBit p.1 p.2) (fun p => encAD p.2)
-    setup H isElem adversary bit n
-
-/-- The **ideal exact-uniform PMF** single-challenge 1CCA experiment for Multiplicative Cramer–Shoup
-over single-bit messages (`Msg = Bool`, embedded into `F.Carrier d` via `F.encodeBit`,
-associated-data-free specialization `ad = []`). -/
-noncomputable abbrev cramerShoupCCA2Game
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool) (adversary : CCA2Adversary) (bit : Bool) (n : ℕ) : Game :=
-  F.cramerShoupMsgCCA2Game false (fun p => F.encodeBit p.1 p.2) (fun _ => [])
-    setup H isElem adversary.toADUnit bit n
-
 /-- Shared challenge experiment for **Games 1 and 2** ([BonehShoup2023], Section 12.5.3, printed
 p. 490) at fixed group `d` and triple exponents `(α, β, γ)`: sample the six secret-key exponents
 uniformly from `ZMod (F.order d)` and compute the challenge ciphertext from
@@ -380,10 +353,10 @@ theorem cramerShoupMsgCCA2Game_eq_game1
   simp only [cramerShoupMsgCCA2Game, cramerShoupGame1, cramerShoupChallengeGame,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, encodeCramerShoupPublicKey_encode, skNatOfZMod,
     ZMod.natCast_zmod_val, encodeCramerShoupEncrypt_publicKey_eq_challenge]
-  refine congrArg _ (funext fun d => congrArg _ (funext fun α => ?_))
+  peel_binds d α
   iterate 7
     conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-    refine congrArg _ (funext fun _ => ?_)
+    peel_binds _
   split_ifs <;> first | rfl | exact (PMF.bind_const _ _).symm
 
 /-- **Game 2** ([BonehShoup2023], Section 12.5.3, printed p. 490, adapted to
@@ -418,18 +391,13 @@ private theorem advantage_eval_cramerShoupMsgToDDHDistinguisher_le
   refine F.advantage_bind_sampleCramerShoupSK_le n d _ _ fun s t s₁ t₁ s₂ t₂ => ?_
   rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d α ⟨s, t, s₁, t₁, s₂, t₂⟩,
     F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
-  refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
-  by_cases h : (isElem (d, encodeMsg (d, choice.msg₀)) &&
-      isElem (d, encodeMsg (d, choice.msg₁))) = true
-  · simp only [h, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+  peel_binds choice
+  by_cases h : (isElem (d, encodeMsg (d, choice.1.msg₀)) &&
+      isElem (d, encodeMsg (d, choice.1.msg₁))) = true
+  · simp only [h, ↓reduceIte, pmf_norm]
     rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d ⟨s, t, s₁, t₁, s₂, t₂⟩,
       F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
-
-private theorem advantage_four_le (g₁ g₂ g₃ g₄ : Game) {n : ℕ}
-    (h₁ : Game.advantage g₂ g₁ ≤ 6 / 2 ^ n) (h₂ : Game.advantage g₃ g₄ ≤ 6 / 2 ^ n) :
-    Game.advantage g₁ g₄ ≤ Game.advantage g₂ g₃ + 12 / 2 ^ n := by
-  game_trans [g₂, g₃] using [h₁, le_rfl, h₂]
 
 /-- **Game 1 $\to$ Game 2 bound** ([BonehShoup2023], Section 12.5.3, equation (12.22), printed
 p. 492): the distinguishing advantage between `cramerShoupGame1` and `cramerShoupGame2` is at
@@ -450,17 +418,22 @@ theorem advantage_cramerShoupGame1_game2_le
         (F.ddhRandomGame setup
           (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit) n) +
       12 / 2 ^ n := by
-  refine advantage_four_le _ _ _ _ ?_ ?_
-  · unfold ddhRealGame Game.withSetup cramerShoupGame1
-    simp only [eval_ddhRealExperiment, PMF.monad_bind_eq_bind]
-    peel_binds d α β
-    exact F.advantage_eval_cramerShoupMsgToDDHDistinguisher_le hasAD encodeMsg encodeAD H isElem
-      hmem adversary bit n d α β (α * β)
-  · unfold ddhRandomGame Game.withSetup cramerShoupGame2
-    simp only [eval_ddhRandomExperiment, PMF.monad_bind_eq_bind]
-    peel_binds d α β γ
-    exact F.advantage_eval_cramerShoupMsgToDDHDistinguisher_le hasAD encodeMsg encodeAD H isElem
-      hmem adversary bit n d α β γ
+  let D := F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit
+  game_trans [F.ddhRealGame setup D n, F.ddhRandomGame setup D n] using [
+    show Game.advantage _ _ ≤ 6 / 2 ^ n by
+      simp only [ddhRealGame_eq, Game.withSetup, cramerShoupGame1, eval_ddhRealExperiment,
+        PMF.monad_bind_eq_bind]
+      peel_binds d α β
+      rw [Game.advantage_comm]
+      exact F.advantage_eval_cramerShoupMsgToDDHDistinguisher_le hasAD encodeMsg encodeAD H isElem
+        hmem adversary bit n d α β (α * β),
+    le_rfl,
+    show Game.advantage _ _ ≤ 6 / 2 ^ n by
+      simp only [ddhRandomGame_eq, Game.withSetup, cramerShoupGame2, eval_ddhRandomExperiment,
+        PMF.monad_bind_eq_bind]
+      peel_binds d α β γ
+      exact F.advantage_eval_cramerShoupMsgToDDHDistinguisher_le hasAD encodeMsg encodeAD H isElem
+        hmem adversary bit n d α β γ]
 
 private noncomputable def cramerShoupExactCollisionInner
     (hasAD : Bool) {Msg AD : Type} (encodeMsg : F.Desc × Msg → List Bool)
@@ -495,6 +468,16 @@ private noncomputable def cramerShoupExactCollisionInner
         (fun _ => F.isCramerShoupHashInput hasAD isElem) n d cand (extractCramerShoupTuple ct ad))
   else pure false
 
+private noncomputable def cramerShoupExactCollisionSK
+    (hasAD : Bool) {Msg AD : Type} (encodeMsg : F.Desc × Msg → List Bool)
+    (encodeAD : F.Desc × AD → List Bool) (H : F.Desc × List Bool → List Bool)
+    (isElem : F.Desc × List Bool → Bool) (adversary : ADCCA2AdversaryOf Msg AD)
+    (bit : Bool) (n : ℕ) (d : F.Desc) (α β γ : ZMod (F.order d)) : Game := do
+  let U := PMF.uniformOfFintype (ZMod (F.order d))
+  let σ ← U; let τ ← U; let σ₁ ← U; let τ₁ ← U; let σ₂ ← U; let τ₂ ← U
+  F.cramerShoupExactCollisionInner hasAD encodeMsg encodeAD H isElem adversary bit n d
+    α β γ σ τ σ₁ τ₁ σ₂ τ₂
+
 /-- Exact-exponent collision game matching the collision event between `cramerShoupGame2` and
 `cramerShoupGame3`. -/
 private noncomputable def cramerShoupExactCollisionGame
@@ -503,17 +486,9 @@ private noncomputable def cramerShoupExactCollisionGame
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (adversary : ADCCA2AdversaryOf Msg AD) (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let β ← PMF.uniformOfFintype (ZMod (F.order d))
-  let γ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let σ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let τ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let σ₁ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let τ₁ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let σ₂ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let τ₂ ← PMF.uniformOfFintype (ZMod (F.order d))
-  F.cramerShoupExactCollisionInner hasAD encodeMsg encodeAD H isElem adversary bit n d
-    α β γ σ τ σ₁ τ₁ σ₂ τ₂
+  let U := PMF.uniformOfFintype (ZMod (F.order d))
+  let α ← U; let β ← U; let γ ← U
+  F.cramerShoupExactCollisionSK hasAD encodeMsg encodeAD H isElem adversary bit n d α β γ
 
 /-- The hashed tuple of a challenge ciphertext built from group elements is a well-formed hash
 input. -/
@@ -548,41 +523,31 @@ private theorem advantage_cramerShoupGame2_game3_le_exactCollision
       Game.succProbability
         (F.cramerShoupExactCollisionGame hasAD encodeMsg encodeAD setup H isElem adversary
           bit n) := by
-  unfold cramerShoupGame2 cramerShoupChallengeGame cramerShoupGame3 cramerShoupExactCollisionGame
-    cramerShoupExactCollisionInner
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp only [cramerShoupGame2, cramerShoupChallengeGame, cramerShoupGame3,
+    cramerShoupExactCollisionGame, cramerShoupExactCollisionSK, cramerShoupExactCollisionInner,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine advantage_bind_le_succProbability_bind (setup n) _ _ _ fun d => ?_
   iterate 10 refine bind_apply_le_add_bind_apply _ _ _ _ true fun _ => ?_
-  rename_i _ β γ σ τ σ₁ τ₁ σ₂ τ₂ choiceOut
-  rcases choiceOut with ⟨choice, _⟩
-  by_cases h : (isElem (d, encodeMsg (d, choice.msg₀)) &&
-      isElem (d, encodeMsg (d, choice.msg₁))) = true
+  rename_i _ β γ σ τ σ₁ τ₁ σ₂ τ₂ c
+  by_cases h : (isElem (d, encodeMsg (d, c.1.msg₀)) && isElem (d, encodeMsg (d, c.1.msg₁))) = true
   · simp only [h, ↓reduceIte]
-    let sk := F.skNatOfZMod d σ τ σ₁ τ₁ σ₂ τ₂
-    let m := if bit then encodeMsg (d, choice.msg₁)
-      else encodeMsg (d, choice.msg₀)
-    let ad := encodeAD (d, choice.ad)
-    let ct := F.encodeCramerShoupChallenge H d sk
-      (F.encode d (β • F.generator d)) (F.encode d (γ • F.generator d)) m ad
-    have hm : isElem (d, m) = true := by
-      cases bit <;> simp [m, Bool.and_eq_true_iff.mp h]
-    have htarget : F.isCramerShoupHashInput hasAD isElem d (extractCramerShoupTuple ct ad) = true :=
-      F.isCramerShoupHashInput_extractCramerShoupTuple_challenge hasAD hmem H d sk _ _ hm (hAD _)
-    refine runStatelessOracle_le_runFinderOracle _ _ _ _ _
-      (fun req hbad => ?_) (fun req hbad => ?_) _ _ _
-    · have hq : hasAD = true ∨ (splitCramerShoupQuery hasAD req).2 = [] := by
-        cases hasAD <;> simp [splitCramerShoupQuery]
-      dsimp only [cramerShoupPhase2Reply, cramerShoupCollisionPhase2Reply] at hbad ⊢
+    have htarget := F.isCramerShoupHashInput_extractCramerShoupTuple_challenge hasAD hmem H d
+      (F.skNatOfZMod d σ τ σ₁ τ₁ σ₂ τ₂) (β • F.generator d) (γ • F.generator d)
+      (m := if bit then encodeMsg (d, c.1.msg₁) else encodeMsg (d, c.1.msg₀))
+      (by cases bit <;> simp [Bool.and_eq_true_iff.mp h]) (hAD (d, c.1.ad))
+    refine runStatelessOracle_le_runFinderOracle _ _ _ _ _ (fun req hbad => ?_)
+      (fun req hbad => ?_) _ _ _
+    · dsimp only [cramerShoupPhase2Reply, cramerShoupCollisionPhase2Reply] at hbad ⊢
       cases hcoll : F.isCramerShoupCollision H d (splitCramerShoupQuery hasAD req).1
-          (splitCramerShoupQuery hasAD req).2 ct ad
+          (splitCramerShoupQuery hasAD req).2 _ _
       · simp only [Bool.or_false]
       · rw [hcoll, Bool.true_and] at hbad
-        rw [F.decodeCramerShoup_eq_none_of_isCramerShoupHashInput_eq_false hasAD H isElem d sk _ _
-          hq hbad]
-        simp only [Bool.or_true, ↓reduceIte, encSilentOption_none, ite_self]
-    · rw [Bool.and_eq_true, F.isCramerShoupCollision_eq_isCollisionFor H n d,
-        isCollisionFor_eq_true_iff] at hbad
-      exact (isCollisionFor_eq_true_iff ..).mpr ⟨hbad.2, htarget, hbad.1.2.2⟩
+        simp only [F.decodeCramerShoup_eq_none_of_isCramerShoupHashInput_eq_false hasAD H isElem d _
+          _ _ (by cases hasAD <;> simp [splitCramerShoupQuery]) hbad, Bool.or_true, ↓reduceIte,
+          encSilentOption_none, ite_self]
+    · simp only [Bool.and_eq_true, F.isCramerShoupCollision_eq_isCollisionFor H n d,
+        isCollisionFor_eq_true_iff] at hbad ⊢
+      exact ⟨hbad.2, htarget, hbad.1.2.2⟩
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
     exact ⟨le_self_add, le_self_add⟩
 
@@ -599,65 +564,34 @@ private theorem succProbability_cramerShoupExactCollisionGame_le
           (fun _ => F.isCramerShoupHashInput hasAD isElem)
           (F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit) n) +
       9 / 2 ^ n := by
-  let C := F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit
-  have hadv :
-      Game.advantage
-        (collisionGameFor setup (F.cramerShoupHashMod H)
-          (fun _ => F.isCramerShoupHashInput hasAD isElem) C n)
-        (F.cramerShoupExactCollisionGame hasAD encodeMsg encodeAD setup H isElem adversary bit n) ≤
-      9 / 2 ^ n := by
-    unfold collisionGameFor Game.withSetup collisionExperiment cramerShoupExactCollisionGame C
-      cramerShoupMsgToCollisionFinder
-    simp only [pmf_norm, F.smul_encode]
-    peel_binds d
-    let kSK (α β γ : ZMod (F.order d)) (sk : CramerShoupSK ℕ) : Game :=
-      let pk := F.encodeCramerShoupPublicKey d (F.encode d (α • F.generator d)) sk
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
-        (adversary.choose n pk)).run ())).bind fun ⟨choice, _⟩ =>
-        (ProbComp.eval
-          (if isElem (d, encodeMsg (d, choice.msg₀)) &&
-              isElem (d, encodeMsg (d, choice.msg₁)) then
-            let m := if bit then encodeMsg (d, choice.msg₁)
-              else encodeMsg (d, choice.msg₀)
-            let ad := encodeAD (d, choice.ad)
-            let ct := F.encodeCramerShoupChallenge H d sk
-              (F.encode d (β • F.generator d)) (F.encode d (γ • F.generator d)) m ad
-            ((OracleComp.interpret
-              (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-                (F.cramerShoupCollisionPhase2Oracle hasAD H isElem d sk ct ad))
-              (adversary.guess n choice.state ct)).run none) >>= fun out =>
-              let target := extractCramerShoupTuple ct ad
-              pure (out.2.getD target, target)
-          else pure ([], []))).bind fun pair =>
-          PMF.pure
-            (isCollisionFor (F.cramerShoupHashMod H)
-              (fun _ => F.isCramerShoupHashInput hasAD isElem) n d pair.1 pair.2)
-    have hstep1 := F.advantage_bind_sampleCramerShoupTripleExponents_le n d
-      (fun α β γ => (ProbComp.eval (F.sampleCramerShoupSK n d)).bind (kSK α β γ))
-    refine ((Game.advantage_triangle _ _ _).trans
-      (add_le_add hstep1 (d := 6 / 2 ^ n) ?_)).trans_eq (by ring)
-    peel_binds α β γ
-    refine F.advantage_bind_sampleCramerShoupSK_le n d (kSK α β γ)
-      (F.cramerShoupExactCollisionInner hasAD encodeMsg encodeAD H isElem adversary
-        bit n d α β γ)
-      fun s t s₁ t₁ s₂ t₂ => ?_
-    dsimp only [kSK, cramerShoupExactCollisionInner]
-    rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d α ⟨s, t, s₁, t₁, s₂, t₂⟩,
-      F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
-    refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
-    by_cases h : (isElem (d, encodeMsg (d, choice.msg₀)) &&
-        isElem (d, encodeMsg (d, choice.msg₁))) = true
-    · simp only [pmf_norm, h, ↓reduceIte]
-      rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d ⟨s, t, s₁, t₁, s₂, t₂⟩,
-        F.cramerShoupCollisionPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d
-          ⟨s, t, s₁, t₁, s₂, t₂⟩]
-      unfold runFinderOracle cramerShoupCollisionPhase2Oracle
-      refine congrArg _ (funext fun out => ?_)
-      cases out.2 <;> simp
-    · simp [h]
-  game_trans using [hadv]
+  refine Game.succProbability_le_add_of_advantage_le ?_
+  rw [Game.advantage_comm]
+  simp only [collisionGameFor, Game.withSetup, collisionExperiment,
+    cramerShoupExactCollisionGame, cramerShoupMsgToCollisionFinder, pmf_norm, F.smul_encode]
+  peel_binds d
+  let k := F.cramerShoupExactCollisionSK hasAD encodeMsg encodeAD H isElem adversary bit n d
+  refine ((Game.advantage_triangle _
+    ((ProbComp.eval (F.sampleCramerShoupTripleExponents n d)).bind fun p => k p.a p.b p.c) _).trans
+    (add_le_add (b := 6 / 2 ^ n) ?_
+      (F.advantage_bind_sampleCramerShoupTripleExponents_le n d k))).trans_eq (by ring)
+  peel_binds p
+  dsimp only [k, cramerShoupExactCollisionSK]
+  refine F.advantage_bind_sampleCramerShoupSK_le n d _
+    (F.cramerShoupExactCollisionInner hasAD encodeMsg encodeAD H isElem adversary bit n d
+      p.a p.b p.c) fun s t s₁ t₁ s₂ t₂ => ?_
+  dsimp only [cramerShoupExactCollisionInner]
+  rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d (p.a : ZMod (F.order d)) ⟨s, t, s₁, t₁, s₂, t₂⟩,
+    F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
+  peel_binds choice
+  by_cases h : (isElem (d, encodeMsg (d, choice.1.msg₀)) &&
+      isElem (d, encodeMsg (d, choice.1.msg₁))) = true
+  · simp only [pmf_norm, h, ↓reduceIte]
+    rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d ⟨s, t, s₁, t₁, s₂, t₂⟩,
+      F.cramerShoupCollisionPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d
+        ⟨s, t, s₁, t₁, s₂, t₂⟩]
+    simp only [runFinderOracle]
+    exact congrArg _ (funext fun out => by cases out.2 <;> simp)
+  · simp [h]
 
 /-- **Game 2 $\to$ Game 3 bound** (the collision-rejection hop into Game 4 of [BonehShoup2023],
 Section 12.5.3, equations (12.24)–(12.25), printed p. 492, adapted to $\mathcal{E}_{\mathrm{MCS}}$
@@ -781,13 +715,12 @@ theorem advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds
       (F.cramerShoupMsgCCA2Game hasAD encodeMsg encodeAD setup H isElem adversary false n)
       (F.cramerShoupMsgCCA2Game hasAD encodeMsg encodeAD setup H isElem adversary true n) ≤
       F.cramerShoupCCA2Bound hasAD encodeMsg encodeAD setup H isElem adversary n Q₁ Q₂ m := by
-  have hfalse := F.advantage_cramerShoupMsgCCA2Game_game5_le hasAD encodeMsg encodeAD setup H
-    isElem hmem hAD adversary false n Q₁ Q₂ m hm0 hm hQ₁ hQ₂
-  have htrue := F.advantage_cramerShoupMsgCCA2Game_game5_le hasAD encodeMsg encodeAD setup H
-    isElem hmem hAD adversary true n Q₁ Q₂ m hm0 hm hQ₁ hQ₂
-  game_trans using [hfalse,
+  game_trans using [
+    F.advantage_cramerShoupMsgCCA2Game_game5_le hasAD encodeMsg encodeAD setup H isElem hmem hAD
+      adversary false n Q₁ Q₂ m hm0 hm hQ₁ hQ₂,
     F.cramerShoupGame5_false_eq_true hasAD encodeMsg encodeAD setup H isElem adversary n,
-    htrue]
+    F.advantage_cramerShoupMsgCCA2Game_game5_le hasAD encodeMsg encodeAD setup H isElem hmem hAD
+      adversary true n Q₁ Q₂ m hm0 hm hQ₁ hQ₂]
   dsimp only [cramerShoupCCA2Bound]
   exact le_of_eq (by push_cast; ring)
 
@@ -871,45 +804,6 @@ theorem advantage_cramerShoupGroupCCA2Game_le_ideal
   F.advantage_cramerShoupMsgCCA2Game_le_ideal false Prod.snd (fun _ => []) setup H isElem hmem
     (fun _ => .inr rfl) adversary.toADUnit Q₁ Q₂ hQ.toADUnit n m hm0 hm
 
-/-- Ideal-sampling step toward [BonehShoup2023], Theorem 12.9 and Exercise 12.27, not the cited
-result: the bound of `advantage_cramerShoupMsgCCA2Game_le_ideal` for single-bit messages with
-associated data, in the ideal exact-uniform PMF game `cramerShoupADCCA2Game`. -/
-theorem advantage_cramerShoupADCCA2Game_le_ideal
-    {AD : Type} (encAD : AD ↪ List Bool)
-    (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (adversary : ADCCA2Adversary AD) (Q₁ Q₂ : ℕ → ℕ)
-    (hQ : adversary.IsQueryBounded Q₁ Q₂) (n m : ℕ)
-    (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
-    Game.advantage
-      (F.cramerShoupADCCA2Game encAD setup H isElem adversary false n)
-      (F.cramerShoupADCCA2Game encAD setup H isElem adversary true n) ≤
-      F.cramerShoupCCA2Bound true (fun p => F.encodeBit p.1 p.2) (fun p => encAD p.2) setup H
-        isElem adversary n (Q₁ n) (Q₂ n) m :=
-  F.advantage_cramerShoupMsgCCA2Game_le_ideal true (fun p => F.encodeBit p.1 p.2)
-    (fun p => encAD p.2) setup H isElem hmem (fun _ => .inl rfl) adversary Q₁ Q₂ hQ n m hm0 hm
-
-/-- Ideal-sampling step toward [BonehShoup2023], Theorem 12.9 and Exercise 12.27, not the cited
-result: the bound of `advantage_cramerShoupMsgCCA2Game_le_ideal` for single-bit messages, in the
-ideal exact-uniform PMF game `cramerShoupCCA2Game`. -/
-theorem advantage_cramerShoupCCA2Game_le_ideal
-    (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (adversary : CCA2Adversary) (Q₁ Q₂ : ℕ → ℕ)
-    (hQ : adversary.IsQueryBounded Q₁ Q₂) (n m : ℕ)
-    (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
-    Game.advantage
-      (F.cramerShoupCCA2Game setup H isElem adversary false n)
-      (F.cramerShoupCCA2Game setup H isElem adversary true n) ≤
-      F.cramerShoupCCA2Bound false (fun p => F.encodeBit p.1 p.2) (fun _ => []) setup H
-        isElem adversary.toADUnit n (Q₁ n) (Q₂ n) m :=
-  F.advantage_cramerShoupMsgCCA2Game_le_ideal false (fun p => F.encodeBit p.1 p.2) (fun _ => [])
-    setup H isElem hmem (fun _ => .inr rfl) adversary.toADUnit Q₁ Q₂ hQ.toADUnit n m hm0 hm
-
 /-! ### Polynomial length bounds and asymptotic 1CCA security -/
 
 private theorem length_encBits4_encode_le {d : F.Desc} {B : ℕ}
@@ -960,7 +854,8 @@ theorem DDH.cramerShoupMsgIdealINDCCA2
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hAD : ∀ p, hasAD = true ∨ encodeAD p = [])
     (hDDH : F.DDH setup)
-    (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
+    (hCR : CollisionResistantForOn F.encDesc setup
+      (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
       (fun _ => F.isCramerShoupHashInput hasAD isElem))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
@@ -974,44 +869,32 @@ theorem DDH.cramerShoupMsgIdealINDCCA2
         F.cramerShoupMsgCCA2Game hasAD encodeMsg encodeAD setup H isElem adversary true n)
       (ADCCA2AdversaryOf.IsPPT encMsg encAD) := by
   intro adversary hA
+  change CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H) _ at hCR
   obtain ⟨cd, kd, hdesc_le⟩ := hdesc
   obtain ⟨ce, ke, henc_le⟩ := F.exists_length_encode_le
   obtain ⟨c₁, d₁, c₂, d₂, cs, ds, hQ₁_raw, hQ₂_raw, hstate⟩ := hA.query_bounds
-  let Ld (n : ℕ) : ℕ := cd * (n + 1) ^ kd
-  let B (n : ℕ) : ℕ := ce * (Ld n + 1) ^ ke
-  let Lpk (n : ℕ) : ℕ := 2 * Ld n + 44 * B n + 30
-  let Lct (n : ℕ) : ℕ := 22 * B n + 14
-  let Lst (n : ℕ) : ℕ := cs * (n + Lpk n + 2) ^ ds
-  let Q₁ (n : ℕ) : ℕ := c₁ * (n + Lpk n + 2) ^ d₁
-  let Q₂ (n : ℕ) : ℕ := c₂ * (n + Lst n + Lct n + 2) ^ d₂
+  let B (n : ℕ) := ce * (cd * (n + 1) ^ kd + 1) ^ ke
+  let Lpk (n : ℕ) := 2 * (cd * (n + 1) ^ kd) + 44 * B n + 30
+  let Q₁ (n : ℕ) := c₁ * (n + Lpk n + 2) ^ d₁
+  let Q₂ (n : ℕ) := c₂ * (n + cs * (n + Lpk n + 2) ^ ds + (22 * B n + 14) + 2) ^ d₂
   have hddh (bit : Bool) :=
     hDDH _ (F.isPPT_cramerShoupMsgToDDHDistinguisher hasAD hencMsg hencAD hH hisElem hA bit)
-  have hcr (bit : Bool) :=
-    hCR.negligible _
-      (F.isPPTOn_cramerShoupMsgToCollisionFinder hasAD hencMsg hencAD hH hisElem hA bit)
+  have hcr (bit : Bool) := hCR.negligible _
+    (F.isPPTOn_cramerShoupMsgToCollisionFinder hasAD hencMsg hencAD hH hisElem hA bit)
   negligible [cramerShoupCCA2Bound] using fun n => by
-    have hB_le : ∀ {d}, d ∈ (setup n).support → ∀ x : F.Carrier d, (F.encode d x).length ≤ B n :=
-      fun hd x => (henc_le _ x).trans (by have := hdesc_le n _ hd; dsimp only [B]; gcongr)
-    have hpk_le : ∀ {d}, d ∈ (setup n).support → ∀ α δ δ₁ δ₂,
+    have hB_le {d} (hd : d ∈ (setup n).support) (x : F.Carrier d) : (F.encode d x).length ≤ B n :=
+      (henc_le d x).trans (by grw [hdesc_le n d hd])
+    have hpk_le {d} (hd : d ∈ (setup n).support) α δ δ₁ δ₂ :
         (F.encodeCramerShoupPublicKey d (F.encode d (α • F.generator d))
           (F.skNatOfZMod d δ 0 δ₁ 0 δ₂ 0)).length ≤ Lpk n :=
-      fun hd α _ _ _ => (F.length_encodeCramerShoupPublicKey_le (hB_le hd) α _).trans
-        (by have := hdesc_le n _ hd; dsimp only [Lpk]; gcongr)
-    refine F.advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds hasAD encodeMsg encodeAD
+      (F.length_encodeCramerShoupPublicKey_le (hB_le hd) α _).trans (by grw [hdesc_le n d hd])
+    exact F.advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds hasAD encodeMsg encodeAD
       setup H isElem hmem hAD adversary n (Q₁ n) (Q₂ n) (m n) (hm0 n) (hm n)
-      (fun d hd α δ δ₁ δ₂ => by
-        refine (hQ₁_raw n _).mono ?_
-        have := hpk_le hd α δ δ₁ δ₂; dsimp only [Q₁]; gcongr)
-      ?_
-    intro d hd α β γ δ τ δ₁ δ₂ ξ choiceOut hchoice mElem
-    rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hchoice
-    have hpk := hpk_le hd α δ δ₁ δ₂
-    have hst : choiceOut.1.state.length ≤ Lst n :=
-      (hstate n _ Unit _ () choiceOut.2 choiceOut.1 hchoice).trans (by dsimp only [Lst]; gcongr)
-    refine (hQ₂_raw n choiceOut.1.state _).mono ?_
-    dsimp only [Q₂, Lct]
-    gcongr
-    exact F.length_encBits4_encode_le (hB_le hd) _ _ _ _
+      (fun d hd α δ δ₁ δ₂ => (hQ₁_raw n _).mono (by grw [hpk_le hd α δ δ₁ δ₂]))
+      (fun d hd α _ _ δ _ δ₁ δ₂ _ c hc _ => (hQ₂_raw n c.1.state _).mono (by
+        rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hc
+        grw [hstate n _ Unit _ () c.2 c.1 hc, hpk_le hd α δ δ₁ δ₂,
+          F.length_encBits4_encode_le (hB_le hd)]))
 
 /-- Ideal-sampling step toward `DDH.indcca2ADOn_cramerShoup_bitStringAD`, not the cited result
 (after [BonehShoup2023], Theorem 12.9 & Exercise 12.27): for group-element messages with associated
@@ -1032,7 +915,8 @@ theorem DDH.cramerShoupADGroupIdealINDCCA2
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH setup)
-    (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
+    (hCR : CollisionResistantForOn F.encDesc setup
+      (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
       (fun _ => F.isCramerShoupHashInput true isElem))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
@@ -1062,7 +946,8 @@ theorem DDH.cramerShoupGroupIdealINDCCA2
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH setup)
-    (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
+    (hCR : CollisionResistantForOn F.encDesc setup
+      (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
       (fun _ => F.isCramerShoupHashInput false isElem))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
@@ -1079,17 +964,10 @@ theorem DDH.cramerShoupGroupIdealINDCCA2
 /-! ### `Encryption.cca2ADGameOn`, `Encryption.INDCCA2ADOn`, `Encryption.cca2GameOn`, and
 `Encryption.INDCCA2On` instantiations -/
 
-private theorem advantage_four_le_eight (g₁ g₂ g₃ g₄ : Game) {n : ℕ}
-    (h₁ : Game.advantage g₁ g₂ ≤ 1 / 2 ^ n)
-    (h₂ : Game.advantage g₂ g₃ ≤ 6 / 2 ^ n)
-    (h₃ : Game.advantage g₃ g₄ ≤ 1 / 2 ^ n) :
-    Game.advantage g₁ g₄ ≤ 8 / 2 ^ n := by
-  game_trans [g₂, g₃] using [h₁, h₂, h₃]
-
 private theorem eval_run_interpret_map_bind
     {α β γ State : Type}
     (oracle : Unit × List Bool → StateT State ProbComp (List Bool))
-    (f : α → β) (oa : WordOracleComp Unit α) (s : State)
+    (f : α → β) (oa : FunctionOracleComp Unit α) (s : State)
     (k : β × State → PMF γ) :
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
@@ -1124,7 +1002,7 @@ private noncomputable def cramerShoupCCA2InnerSK
     (H : F.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool)
     (d : F.Desc) (adversary : WordADCCA2Adversary AD) (bit : Bool) (n : ℕ)
-    (α σ τ σ₁ τ₁ σ₂ τ₂ : ZMod (F.order d)) (useExactB : Bool) : Game := do
+    (α : ZMod (F.order d)) (useExactB : Bool) (σ τ σ₁ τ₁ σ₂ τ₂ : ZMod (F.order d)) : Game := do
   let sk := F.skNatOfZMod d σ τ σ₁ τ₁ σ₂ τ₂
   let pk := F.encodeCramerShoupPublicKey d (F.encode d (α • F.generator d)) sk
   let choiceOut ← ProbComp.eval ((OracleComp.interpret
@@ -1150,10 +1028,10 @@ private noncomputable def cramerShoupCCA2SampledSK
     (d : F.Desc) (adversary : WordADCCA2Adversary AD) (bit : Bool) (n : ℕ)
     (α : ZMod (F.order d)) : Game :=
   (ProbComp.eval (F.sampleCramerShoupSK n d)).bind fun sk =>
-    F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n α
+    F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n α false
       (sk.s : ZMod (F.order d)) (sk.t : ZMod (F.order d))
       (sk.s₁ : ZMod (F.order d)) (sk.t₁ : ZMod (F.order d))
-      (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)) false
+      (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d))
 
 private noncomputable def cramerShoupCCA2UniformSK
     (hasAD : Bool) {AD : Type} (encodeAD : F.Desc × AD → List Bool)
@@ -1164,7 +1042,7 @@ private noncomputable def cramerShoupCCA2UniformSK
   let U := PMF.uniformOfFintype (ZMod (F.order d))
   let α ← U; let σ ← U; let τ ← U; let σ₁ ← U; let τ₁ ← U; let σ₂ ← U; let τ₂ ← U
   F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
-    α σ τ σ₁ τ₁ σ₂ τ₂ useExactB
+    α useExactB σ τ σ₁ τ₁ σ₂ τ₂
 
 private theorem advantage_cramerShoupCCA2InnerSK_le
     (hasAD : Bool) {AD : Type} (encodeAD : F.Desc × AD → List Bool)
@@ -1177,26 +1055,25 @@ private theorem advantage_cramerShoupCCA2InnerSK_le
           (a : ZMod (F.order d)))
       (F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n true) ≤
       8 / 2 ^ n := by
-  refine advantage_four_le_eight _
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind
-      (F.cramerShoupCCA2SampledSK hasAD encodeAD H isElem d adversary bit n))
-    (F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n false) _
-    (F.advantage_bind_sampleExp_le n d
-      (F.cramerShoupCCA2SampledSK hasAD encodeAD H isElem d adversary bit n))
-    (by
+  game_trans [
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind
+      (F.cramerShoupCCA2SampledSK hasAD encodeAD H isElem d adversary bit n),
+    F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n false] using [
+    F.advantage_bind_sampleExp_le n d
+      (F.cramerShoupCCA2SampledSK hasAD encodeAD H isElem d adversary bit n),
+    show Game.advantage _ _ ≤ 6 / 2 ^ n by
       simp only [cramerShoupCCA2UniformSK, PMF.monad_bind_eq_bind]
-      exact advantage_bind_le_nnreal _ _ _ fun α =>
-        F.advantage_bind_sampleCramerShoupSK_le n d _ (fun σ τ σ₁ τ₁ σ₂ τ₂ =>
-          F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
-            α σ τ σ₁ τ₁ σ₂ τ₂ false) (fun _ _ _ _ _ _ => rfl)) ?_
-  simp only [cramerShoupCCA2UniformSK, PMF.monad_bind_eq_bind]
-  peel_binds α σ τ σ₁ τ₁ σ₂ τ₂
-  dsimp only [cramerShoupCCA2InnerSK]
-  peel_binds choiceOut
-  by_cases h : (isElem (d, choiceOut.1.msg₀) && isElem (d, choiceOut.1.msg₁)) = true
-  · simpa only [h, ↓reduceIte, Bool.false_eq_true, PMF.monad_bind_eq_bind] using
-      F.advantage_bind_sampleExp_le n d _
-  · simp [h]
+      peel_binds α
+      exact F.advantage_bind_sampleCramerShoupSK_le n d _
+        (F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n α false)
+        fun _ _ _ _ _ _ => rfl,
+    show Game.advantage _ _ ≤ 1 / 2 ^ n by
+      simp only [cramerShoupCCA2UniformSK, cramerShoupCCA2InnerSK, PMF.monad_bind_eq_bind]
+      peel_binds α σ τ σ₁ τ₁ σ₂ τ₂ choiceOut
+      by_cases h : (isElem (d, choiceOut.1.msg₀) && isElem (d, choiceOut.1.msg₁)) = true
+      · simpa only [h, ↓reduceIte, Bool.false_eq_true, PMF.monad_bind_eq_bind] using
+          F.advantage_bind_sampleExp_le n d _
+      · simp [h]]
 
 private theorem cramerShoupMsgCCA2Game_eq_bind_innerSK
     (hasAD : Bool) {AD : Type} (encodeAD : F.Desc × AD → List Bool)
@@ -1205,10 +1082,8 @@ private theorem cramerShoupMsgCCA2Game_eq_bind_innerSK
     F.cramerShoupMsgCCA2Game hasAD (fun p => p.2) encodeAD setup H isElem adversary bit n =
     (setup n).bind fun d =>
       F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n true := by
-  simp only [pmf_norm, cramerShoupMsgCCA2Game, cramerShoupCCA2UniformSK]
-  iterate 8 refine congrArg _ (funext fun _ => ?_)
-  simp only [cramerShoupCCA2InnerSK, cramerShoupCCA2InnerB, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ↓reduceIte, encodeCramerShoupPublicKey_encode, skNatOfZMod,
+  simp only [pmf_norm, cramerShoupMsgCCA2Game, cramerShoupCCA2UniformSK, cramerShoupCCA2InnerSK,
+    cramerShoupCCA2InnerB, ↓reduceIte, encodeCramerShoupPublicKey_encode, skNatOfZMod,
     ZMod.natCast_zmod_val]
 
 private theorem cramerShoupCCA2InnerSK_false_eq
@@ -1223,37 +1098,36 @@ private theorem cramerShoupCCA2InnerSK_false_eq
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
-      (adversary.choose n pk)).run ())).bind (fun ⟨choice, _⟩ =>
+      (adversary.choose n pk)).run ())).bind (fun p =>
         ProbComp.eval
-          (if (isElem (d, choice.msg₀) &&
-              isElem (d, choice.msg₁)) = true then do
+          (if (isElem (d, p.1.msg₀) &&
+              isElem (d, p.1.msg₁)) = true then do
             let b ← F.sampleExp n d
             let ct := F.encodeCramerShoupEncrypt H d
               (decodeCramerShoupPublicKeyWords (dropDelimited pk))
-              (if bit then choice.msg₁ else choice.msg₀)
-              (encodeAD (d, choice.ad)) b
+              (if bit then p.1.msg₁ else p.1.msg₀)
+              (encodeAD (d, p.1.ad)) b
             let (guessBit, _) ← (OracleComp.interpret
               (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
                 (F.cramerShoupPhase2Oracle hasAD H isElem d sk ct
-                  (encodeAD (d, choice.ad))))
-              (adversary.guess n choice.state ct)).run ()
+                  (encodeAD (d, p.1.ad))))
+              (adversary.guess n p.1.state ct)).run ()
             return guessBit
           else
             return false)) =
     F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
-      (a : ZMod (F.order d))
+      (a : ZMod (F.order d)) false
       (sk.s : ZMod (F.order d)) (sk.t : ZMod (F.order d))
       (sk.s₁ : ZMod (F.order d)) (sk.t₁ : ZMod (F.order d))
-      (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)) false := by
+      (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)) := by
   simp only [cramerShoupCCA2InnerSK, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d (a : ZMod (F.order d)) sk,
     F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]
-  refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
-  by_cases h : (isElem (d, choice.msg₀) && isElem (d, choice.msg₁)) = true
-  · simp only [pmf_norm, h, ↓reduceIte, Bool.false_eq_true,
-      F.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey,
-        cramerShoupCCA2InnerB]
-    refine congrArg _ (funext fun b => ?_)
+  peel_binds choice
+  by_cases h : (isElem (d, choice.1.msg₀) && isElem (d, choice.1.msg₁)) = true
+  · simp only [pmf_norm, h, ↓reduceIte, Bool.false_eq_true, cramerShoupCCA2InnerB,
+      F.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey]
+    peel_binds b
     rw [F.encodeCramerShoupEncrypt_skNatOfZMod,
       F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
@@ -1265,16 +1139,15 @@ private theorem exists_length_encDesc_withKeySetup_le {d : ℕ → F.Desc} {keyL
       (F.withKey.encDesc p).length ≤ c * (n + 1) ^ k := by
   obtain ⟨c₁, k₁, h₁⟩ := hd.polyBounded_length.exists_le
   obtain ⟨c₂, k₂, h₂⟩ := hkeyLen.polyBounded_length.exists_le
-  refine ⟨2 * c₁ + 1 + c₂, k₁ + k₂, fun n p hp => ?_⟩
-  obtain ⟨hd', hk⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
-  have p₁ : (F.encDesc (d n)).length ≤ c₁ * (n + 1) ^ (k₁ + k₂) :=
-    Nat.le_trans (by simpa only [encUnary_apply, List.length_replicate] using h₁ n)
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_right _ _)))
-  have p₂ : keyLen n ≤ c₂ * (n + 1) ^ (k₁ + k₂) :=
-    Nat.le_trans (by simpa only [encUnary_apply, List.length_replicate] using h₂ n)
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_left _ _)))
-  change (encProd F.encDesc encBits p).length ≤ _
-  rw [length_encProd, encBits_apply, (PMF.mem_support_pure_iff _ _).mp hd', hk]
+  refine ⟨2 * c₁ + 1 + c₂, k₁ + k₂, fun n ⟨d', hk⟩ hp => ?_⟩
+  obtain ⟨rfl, hlen⟩ := (F.mem_support_withKeySetup hp).imp (PMF.mem_support_pure_iff _ _).mp id
+  have p₁ := (h₁ n).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by positivity) (Nat.le_add_right k₁ k₂)))
+  have p₂ := (h₂ n).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by positivity) (Nat.le_add_left k₂ k₁)))
+  simp only [encUnary_apply, List.length_replicate] at p₁ p₂
+  change (encProd F.encDesc encBits (d n, hk)).length ≤ _
+  rw [length_encProd, encBits_apply, hlen]
   nlinarith [Nat.one_le_pow (k₁ + k₂) (n + 1) (Nat.succ_pos n)]
 
 private theorem order_withKeySetup_ge {d : ℕ → F.Desc} {keyLen : ℕ → ℕ} {m : ℕ → ℕ}
@@ -1295,13 +1168,11 @@ private theorem negligible_advantage_of_eight_le {g₀ g₁ h₀ h₁ : ℕ → 
     game_trans [h₀ n, h₁ n] using [hle₀ n, le_rfl, hle₁ n]
   negligible using hbound
 
-/-- Binding the ideal game over `withKeySetup` for a fixed group family draws the key first. -/
-private theorem withKeySetup_pure_bind {α : Type} (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) (n : ℕ)
-    (f : F.withKey.Desc → PMF α) :
-    (F.withKeySetup (fun n => PMF.pure (d n)) keyLen n).bind f =
-      (ProbComp.eval (BitString.sampleList (keyLen n))).bind fun hk => f (d n, hk) := by
-  rw [withKeySetup, PMF.pure_bind, PMF.bind_map]
-  rfl
+/-- Point-mass `withKeySetup` draws a uniform `keyLen n`-bit key and pairs it with `d n`. -/
+theorem withKeySetup_pure (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) :
+    F.withKeySetup (fun n => PMF.pure (d n)) keyLen =
+      fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk) :=
+  funext fun _ => PMF.pure_bind _ _
 
 /-- The native `Encryption.cca2ADGameOn` experiment for `(cramerShoupValid, cramerShoupKeyGenProb,
 cramerShoupADEncryptProb, cramerShoupADDecryptOpt)` with a keyed hash is within statistical
@@ -1324,27 +1195,20 @@ theorem advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le
       (F.withKey.cramerShoupADGroupCCA2Game encAD (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
         H (F.isElemWithKey isElem) adversary bit n) ≤
       8 / 2 ^ n := by
-  have hgame0 :
-      ProbComp.eval
-        (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
-          (F.cramerShoupADDecryptOpt H isElem d) adversary bit n) =
-      (ProbComp.eval (BitString.sampleList (keyLen n))).bind fun hk =>
-        (ProbComp.eval (F.withKey.sampleExp n (d n, hk))).bind fun a =>
-          F.withKey.cramerShoupCCA2SampledSK true (fun p => encAD p.2) H (F.isElemWithKey isElem)
-            (d n, hk) adversary bit n (a : ZMod (F.withKey.order (d n, hk))) := by
-    simp only [pmf_norm, cca2ADGameOn, cramerShoupKeyGenProb, cramerShoupADEncryptProb,
-      cramerShoupValid, F.smul_encode, F.cca2ADPhase1Oracle_cramerShoupADDecryptOpt,
-      F.cca2ADPhase2Oracle_cramerShoupADDecryptOpt, cramerShoupCCA2SampledSK,
-      cramerShoupPkHashKey_encodeCramerShoupPublicKey, bind_assoc, pure_bind]
-    exact congrArg _ (funext fun hk => congrArg _ (funext fun a => congrArg _ (funext fun sk =>
-      F.withKey.cramerShoupCCA2InnerSK_false_eq true (fun p => encAD p.2) H
-        (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (d n, hk) adversary bit n a sk)))
-  rw [hgame0, cramerShoupADGroupCCA2Game, F.withKey.cramerShoupMsgCCA2Game_eq_bind_innerSK,
-    F.withKeySetup_pure_bind]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun hk =>
-    F.withKey.advantage_cramerShoupCCA2InnerSK_le true (fun p => encAD p.2) H
-      (F.isElemWithKey isElem) (d n, hk) adversary bit n
+  rw [cramerShoupADGroupCCA2Game, F.withKey.cramerShoupMsgCCA2Game_eq_bind_innerSK,
+    F.withKeySetup_pure, PMF.bind_map]
+  simp only [pmf_norm, cca2ADGameOn, cramerShoupKeyGenProb, cramerShoupADEncryptProb,
+    cramerShoupValid, F.smul_encode, F.cca2ADPhase1Oracle_cramerShoupADDecryptOpt,
+    F.cca2ADPhase2Oracle_cramerShoupADDecryptOpt,
+    cramerShoupPkHashKey_encodeCramerShoupPublicKey, bind_assoc, pure_bind]
+  peel_binds hk
+  refine (congrArg (Game.advantage · _) ?_).trans_le
+    (F.withKey.advantage_cramerShoupCCA2InnerSK_le true (fun p => encAD p.2) H
+      (F.isElemWithKey isElem) (d n, hk) adversary bit n)
+  dsimp only [cramerShoupCCA2SampledSK]
+  peel_binds a sk
+  exact F.withKey.cramerShoupCCA2InnerSK_false_eq true (fun p => encAD p.2) H
+    (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (d n, hk) adversary bit n a sk
 
 /-- **Multiplicative Cramer–Shoup with associated data in $\mathcal{D} = \{0,1\}^*$ is 1CCA
 secure** ([BonehShoup2023], Exercise 12.27, printed pp. 521–522, by the method of Theorem 12.9,
@@ -1362,17 +1226,17 @@ encodings of group elements, the probabilistic polynomial-time scheme
 cramerShoupADDecryptOpt H isElem d)`, with associated data the bit strings themselves
 (`encBits` is the identity embedding), satisfies the native single-challenge
 `Encryption.INDCCA2ADOn` notion with respect to `cramerShoupValid isElem d`. The premises are DDH
-for the point-mass setup `fun n => PMF.pure (d n)`; collision resistance of the keyed hash family
-`F.withKey.cramerShoupHashMod H`, whose system parameter is the group `d n` together with a
-uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput true` accepts (encoded
-group-element triples with any associated-data word); and a positive lower bound
+for the point-mass setup `fun n => PMF.pure (d n)`; collision resistance of the keyed hash
+`(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))`, whose system parameter is the group `d n`
+together with a uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput true`
+accepts (encoded group-element triples with any associated-data word); and a positive lower bound
 `m n ≤ F.order (d n)` with `1 / m n` negligible. Key generation draws the hash key and publishes
 it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group at parameter `n`
 is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1, assumes only
 target collision resistance of the keyed hash. -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : PrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
@@ -1381,9 +1245,10 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.isCramerShoupHashInput true isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -1392,7 +1257,8 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
       (F.cramerShoupADDecryptOpt H isElem d) := fun adversary hA =>
   negligible_advantage_of_eight_le
     ((hDDH.withKey hkeyLen).cramerShoupADGroupIdealINDCCA2 encBits hH
-      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem) hCR hm0
+      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem)
+      (F.withKeySetup_pure d keyLen ▸ hCR) hm0
       (F.order_withKeySetup_ge hm) hinv (F.exists_length_encDesc_withKeySetup_le hd hkeyLen)
       adversary hA)
     (F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encBits H isElem hmem d keyLen
@@ -1418,28 +1284,16 @@ theorem advantage_cca2GameOn_cramerShoupGroupCCA2Game_le
       (F.withKey.cramerShoupGroupCCA2Game (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H
         (F.isElemWithKey isElem) adversary bit n) ≤
       8 / 2 ^ n := by
-  have hgame0 :
-      ProbComp.eval
-        (cca2GameOn (F.cramerShoupValid isElem d) encBits (F.cramerShoupKeyGenProb d keyLen)
-          (F.cramerShoupEncryptProb H d) (F.cramerShoupDecryptOpt H isElem d) adversary bit n) =
-      (ProbComp.eval (BitString.sampleList (keyLen n))).bind fun hk =>
-        (ProbComp.eval (F.withKey.sampleExp n (d n, hk))).bind fun a =>
-          F.withKey.cramerShoupCCA2SampledSK false (fun _ => []) H (F.isElemWithKey isElem)
-            (d n, hk) adversary.toADUnit bit n (a : ZMod (F.withKey.order (d n, hk))) := by
-    simp only [pmf_norm, cca2GameOn, cramerShoupKeyGenProb, cramerShoupEncryptProb,
-      cramerShoupValid, F.smul_encode, F.cca2Phase1Oracle_cramerShoupDecryptOpt,
-      F.cca2Phase2Oracle_cramerShoupDecryptOpt, cramerShoupCCA2SampledSK,
-      cramerShoupPkHashKey_encodeCramerShoupPublicKey, bind_assoc, pure_bind]
-    refine congrArg _ (funext fun hk => congrArg _ (funext fun a => congrArg _ (funext fun sk =>
-      ?_)))
-    rw [← F.withKey.cramerShoupCCA2InnerSK_false_eq false (fun _ => []) H
-      (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (d n, hk) adversary.toADUnit bit n a sk]
-    dsimp only [CCA2AdversaryOf.toADUnit]
-    rw [eval_run_interpret_map_bind]
-    rfl
-  rw [hgame0, cramerShoupGroupCCA2Game, F.withKey.cramerShoupMsgCCA2Game_eq_bind_innerSK,
-    F.withKeySetup_pure_bind]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun hk =>
+  rw [cramerShoupGroupCCA2Game, F.withKey.cramerShoupMsgCCA2Game_eq_bind_innerSK,
+    F.withKeySetup_pure, PMF.bind_map]
+  simp only [pmf_norm, cca2GameOn, cramerShoupKeyGenProb, cramerShoupEncryptProb,
+    cramerShoupValid, F.smul_encode, F.cca2Phase1Oracle_cramerShoupDecryptOpt,
+    F.cca2Phase2Oracle_cramerShoupDecryptOpt,
+    cramerShoupPkHashKey_encodeCramerShoupPublicKey, bind_assoc, pure_bind]
+  peel_binds hk
+  simpa only [cramerShoupCCA2SampledSK, ← F.withKey.cramerShoupCCA2InnerSK_false_eq false
+    (fun _ => []) H (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (d n, hk),
+    CCA2AdversaryOf.toADUnit, eval_run_interpret_map_bind, isElemWithKey] using
     F.withKey.advantage_cramerShoupCCA2InnerSK_le false (fun _ => []) H
       (F.isElemWithKey isElem) (d n, hk) adversary.toADUnit bit n
 
@@ -1453,8 +1307,8 @@ elements, the probabilistic polynomial-time scheme `(cramerShoupKeyGenProb d key
 cramerShoupEncryptProb H d, cramerShoupDecryptOpt H isElem d)` satisfies the native
 single-challenge `Encryption.INDCCA2On` notion with respect to `cramerShoupValid isElem d`. The
 premises are DDH for the point-mass setup `fun n => PMF.pure (d n)`; collision resistance of the
-keyed hash family `F.withKey.cramerShoupHashMod H`, whose system parameter is the group `d n`
-together with a uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput false`
+keyed hash `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))`, whose system parameter is the group
+`d n` together with a uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput false`
 accepts (encoded group-element triples with empty associated data); and a positive lower bound
 `m n ≤ F.order (d n)` with `1 / m n` negligible. Key generation draws the hash key and publishes
 it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group at parameter `n`
@@ -1462,7 +1316,7 @@ is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1,
 target collision resistance of the keyed hash. -/
 theorem DDH.indcca2On_cramerShoup
     {F : PrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
@@ -1471,9 +1325,10 @@ theorem DDH.indcca2On_cramerShoup
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.isCramerShoupHashInput false isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -1482,45 +1337,11 @@ theorem DDH.indcca2On_cramerShoup
       (F.cramerShoupDecryptOpt H isElem d) := fun adversary hA =>
   negligible_advantage_of_eight_le
     ((hDDH.withKey hkeyLen).cramerShoupGroupIdealINDCCA2 hH
-      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem) hCR hm0
+      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem)
+      (F.withKeySetup_pure d keyLen ▸ hCR) hm0
       (F.order_withKeySetup_ge hm) hinv (F.exists_length_encDesc_withKeySetup_le hd hkeyLen)
       adversary hA)
     (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false)
     (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary true)
-
-/-- **Multiplicative Cramer–Shoup is CCA secure in the batch-challenge game** ([BonehShoup2023],
-Exercise 12.27, printed pp. 521–522, proved by the method of Theorem 12.9, printed pp. 489–493,
-and the batch-challenge specialization of Theorem 12.1, printed p. 468) under DDH and collision
-resistance of $H'$ on its well-formed inputs $\mathbb{G}^3 \times \mathcal{D}$, here with
-$\mathcal{D} = \{[]\}$. Under the hypotheses of `DDH.indcca2On_cramerShoup`, the scheme
-`(cramerShoupKeyGenProb d keyLen, cramerShoupEncryptProb H d, cramerShoupDecryptOpt H isElem d)`
-satisfies the two-phase batch-challenge multi-challenge `Encryption.INDCCA2MultiOn` notion with
-respect to `cramerShoupValid isElem d`. The hash key is drawn at key generation and published in
-the public key. -/
-theorem DDH.indcca2MultiOn_cramerShoup
-    {F : PrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
-    {isElem : F.Desc × List Bool → Bool}
-    {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (hDDH : F.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem)))
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
-    (hm : ∀ n, m n ≤ F.order (d n))
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
-    INDCCA2MultiOn (F.cramerShoupValid isElem d) encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-      (F.cramerShoupDecryptOpt H isElem d) :=
-  (hDDH.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv).indcca2MultiOn
-    (F.computableInPolyTime_cramerShoupValid hisElem hd)
-    (F.isPPTOn_cramerShoupKeyGenProb hd hkeyLen)
-    (F.isPPTOn_cramerShoupEncryptProb hH hd)
-    (F.computableInPolyTime_cramerShoupDecryptOpt hH hisElem hd)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

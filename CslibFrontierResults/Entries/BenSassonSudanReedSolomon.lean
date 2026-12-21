@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
@@ -28,7 +29,8 @@ register_result "ben-sasson-sudan-additive-reed-solomon-verifier" where
     padding short replies with zeros. The program uses at most 64 queries and \
     k + 4 * clog₂(k - 5) private bits. A single intrinsically halting multitape oracle machine has \
     a clock polynomial in w on these inputs. The proof has at most 8 * 2^k * 13^clog₂(k - 5) \
-    field-symbol slots, with each proof realized by a fixed word oracle. Codewords have perfect \
+    field-symbol slots, with each proof realized by a fixed function oracle. Codewords have \
+    perfect \
     completeness. For arbitrary fixed replies, the relative symbol distance to the code is at \
     most 880^clog₂(k - 5) times the rejection probability. The degree generalization in \
     Proposition 6.14 is outside this result."

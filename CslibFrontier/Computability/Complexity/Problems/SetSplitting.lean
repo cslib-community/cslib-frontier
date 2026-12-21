@@ -133,7 +133,9 @@ theorem computableInPolyTime_verifier :
   computableInPolyTime_subsetVerifier (encγ := encNat) (by fun_prop) computableInPolyTime_check
 
 /-- `SetSplitting.verifier` verifies `SetSplitting` with linear certificate length. -/
-theorem isVerifier : IsVerifier encSetSplitting Polynomial.X verifier SetSplitting := by
+theorem isVerifier : ∀ a, a ∈ SetSplitting ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encSetSplitting a).length ∧
+    verifier (a, w) = true := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l _ _ => ?_
   · rw [encSetSplitting_apply]
     have hle := length_le_length_encList encNat x.ground
@@ -143,7 +145,7 @@ theorem isVerifier : IsVerifier encSetSplitting Polynomial.X verifier SetSplitti
 
 /-- **`SetSplitting` belongs to `NP`.** -/
 theorem mem_NP : SetSplitting ∈ NP encSetSplitting :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end SetSplitting
 

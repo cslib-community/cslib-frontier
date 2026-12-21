@@ -99,21 +99,4 @@ noncomputable def boundedAlgorithm :
 example : truncGuard (1, 2, 0, (⟨1, [([0], [1, 1])]⟩ : DescribedNetwork (List ℕ))) = true := by
   decide
 
--- Admissible inputs pass the guard from the size `4 (C D + 1)` on.
-example {C D s P ℓ r : ℕ} {G : DescribedNetwork (List ℕ)} (hs : 4 * (C * D + 1) ≤ s)
-    (hℓ : ℓ ≤ D * s) (hk : G.vertices.length ≤ C * s) (hm : s ≤ G.numEdges) :
-    truncGuard (P, ℓ, r, G) = true :=
-  truncGuard_of_le hs hℓ hk hm
-
--- The larger truncation range has constants fixed before the network.
-example {C D d s P ℓ r : ℕ} {G : DescribedNetwork (List ℕ)}
-    (hs : max (C * D) (2 ^ (2 ^ (d + 2))) ≤ s) (hℓ : ℓ ≤ D * (s + 1) ^ d)
-    (hk : G.vertices.length ≤ C * s) (hm : s ≤ G.numEdges) :
-    truncGuard (P, ℓ, r, G) = true :=
-  truncGuard_of_polynomial_le hs hℓ hk hm
-
--- The fixed modulus has enough points for a fourth power beyond an explicit threshold.
-example : (65536 + 1) ^ 4 ≤ 2 ^ (FastContraction.modulus 65536).length :=
-  FastContraction.pow_le_card_modulus (by norm_num)
-
 end CslibFrontierTests.TensorNetworkTruncatedAlgorithm

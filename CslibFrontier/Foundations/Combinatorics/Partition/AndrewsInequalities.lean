@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -30,17 +31,20 @@ For the upper bound for basis partitions, `(1 + e^(-v)) / (1 - e^(-v)) ≤ 2 / v
 
 ## Main results
 
-* `Nat.Partition.Andrews.lambert_one_le`, `Nat.Partition.Andrews.le_lambert_one`
-* `Nat.Partition.Andrews.lambert_three_le`, `Nat.Partition.Andrews.lambert_three_le_of_le`
-* `Nat.Partition.Andrews.log_coth_le`
-* `Nat.Partition.Andrews.le_sqrt_one_sub`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.lambert_one_le`,
+  `Cslib.ForMathlib.Nat.Partition.Andrews.le_lambert_one`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.lambert_three_le`,
+  `Cslib.ForMathlib.Nat.Partition.Andrews.lambert_three_le_of_le`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.log_coth_le`
+* `Cslib.ForMathlib.Nat.Partition.Andrews.le_sqrt_one_sub`
 -/
 
 public section
 
 open Finset Real
+open scoped Nat
 
-namespace Nat.Partition.Andrews
+namespace Cslib.ForMathlib.Nat.Partition.Andrews
 
 /-! ### The power series of `cosh` -/
 
@@ -241,14 +245,9 @@ private theorem coth_le {v : ℝ} (hv : 0 < v) :
 /-- `log ((1 + e^(-v)) / (1 - e^(-v))) ≤ log 2 - log v + v² / 12` for `v > 0`. -/
 theorem log_coth_le {v : ℝ} (hv : 0 < v) :
     Real.log ((1 + exp (-v)) / (1 - exp (-v))) ≤ Real.log 2 - Real.log v + v ^ 2 / 12 := by
-  have hy : exp (-v) < 1 := Real.exp_lt_one_iff.mpr (by linarith)
-  have hpos : 0 < (1 + exp (-v)) / (1 - exp (-v)) :=
-    _root_.div_pos (by positivity) (sub_pos.mpr hy)
-  have h1 := Real.log_le_log hpos (coth_le hv)
+  have hy : 0 < 1 - exp (-v) := sub_pos.mpr (Real.exp_lt_one_iff.mpr (by linarith))
   have h2 : 2 / v + v / 6 = 2 / v * (1 + v ^ 2 / 12) := by field_simp; ring
-  rw [h2, Real.log_mul (by positivity) (by positivity), Real.log_div (by norm_num) hv.ne'] at h1
-  have h3 := Real.log_le_sub_one_of_pos (show 0 < 1 + v ^ 2 / 12 by positivity)
-  linarith
+  real_log [h2 ▸ coth_le hv, Real.log_le_sub_one_of_pos (show 0 < 1 + v ^ 2 / 12 by positivity)]
 
 /-! ### Square roots -/
 
@@ -265,4 +264,4 @@ theorem le_sqrt_one_sub {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
       positivity
     linarith
 
-end Nat.Partition.Andrews
+end Cslib.ForMathlib.Nat.Partition.Andrews

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # Internal Frame and Packed-Segment Helpers for `SuccinctWhpFastBaseProg`
@@ -134,19 +135,7 @@ theorem bktMeta_congr_of_readPacked {base c U V w n_max b : ℕ} {fs : FastState
     (h9 : ∀ k < 10,
       readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₂ (16 * b + k) =
         readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₁ (16 * b + k))
-    (hm :
-      let bm := offBktMeta c U V w n_max
-      let g := globalPtrBits n_max
-      readPacked (base + bm) g w mem₁ (16 * b + 0) = fs.bktCount b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 1) = fs.bktSalt b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 2) = fs.liveRole b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 3) = fs.liveInsCount b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 4) = fs.overmarsRole b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 5) = fs.overmarsActive b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 6) = fs.overmarsCursor b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 7) = fs.overmarsInsCount b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 8) = fs.rebDoneFlag b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 9) = fs.rebQueued b) :
+    (hm : FastBucketRep base c U V w n_max fs mem₁ b) :
     let bm := offBktMeta c U V w n_max
     let g := globalPtrBits n_max
     readPacked (base + bm) g w mem₂ (16 * b + 0) = fs.bktCount b ∧
@@ -159,16 +148,16 @@ theorem bktMeta_congr_of_readPacked {base c U V w n_max b : ℕ} {fs : FastState
     readPacked (base + bm) g w mem₂ (16 * b + 7) = fs.overmarsInsCount b ∧
     readPacked (base + bm) g w mem₂ (16 * b + 8) = fs.rebDoneFlag b ∧
     readPacked (base + bm) g w mem₂ (16 * b + 9) = fs.rebQueued b :=
-  ⟨(h9 0 (by decide)).trans hm.1,
-    (h9 1 (by decide)).trans hm.2.1,
-    (h9 2 (by decide)).trans hm.2.2.1,
-    (h9 3 (by decide)).trans hm.2.2.2.1,
-    (h9 4 (by decide)).trans hm.2.2.2.2.1,
-    (h9 5 (by decide)).trans hm.2.2.2.2.2.1,
-    (h9 6 (by decide)).trans hm.2.2.2.2.2.2.1,
-    (h9 7 (by decide)).trans hm.2.2.2.2.2.2.2.1,
-    (h9 8 (by decide)).trans hm.2.2.2.2.2.2.2.2.1,
-    (h9 9 (by decide)).trans hm.2.2.2.2.2.2.2.2.2⟩
+  ⟨(h9 0 (by decide)).trans hm.bktCount,
+    (h9 1 (by decide)).trans hm.bktSalt,
+    (h9 2 (by decide)).trans hm.liveRole,
+    (h9 3 (by decide)).trans hm.liveInsCount,
+    (h9 4 (by decide)).trans hm.overmarsRole,
+    (h9 5 (by decide)).trans hm.overmarsActive,
+    (h9 6 (by decide)).trans hm.overmarsCursor,
+    (h9 7 (by decide)).trans hm.overmarsInsCount,
+    (h9 8 (by decide)).trans hm.rebDoneFlag,
+    (h9 9 (by decide)).trans hm.rebQueued⟩
 
 /-- `BufTrieMemRep` invariance when headers `12..15` and `[offTrieChild0, largeSpaceWhp)` are
 unchanged (or `offTrieItems0` is only modified at indices `≥ 3 * qEpochWhp`). -/
@@ -304,9 +293,9 @@ theorem fastStep_nonSliceNonBuf {base c U V w n_max : ℕ} {θ : SeedWhp c U n_m
   have hseed' : SeedWhpMemRep base c U w n_max θ s'.mem :=
     hseed.congr_hash hw fun a ha1 ha2 =>
       (hfence a (Or.inr (Or.inl ⟨by dsimp [offHashBkt] at ha1; omega, ha2⟩))).symm
-  have hslices0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbuf0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbuf1 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hslices0 := hrep.arrays.slices
+  have hbuf0 := hrep.arrays.buf0
+  have hbuf1 := hrep.arrays.buf1
   have hbuf_c : ∀ ep, ep = 0 ∨ ep = 1 →
       BufTrieMemRep base c U V w n_max ep (fs.buf ep) s.mem →
       BufTrieMemRep base c U V w n_max ep (fs'.buf ep) s'.mem := fun ep hep htr => by
@@ -316,9 +305,11 @@ theorem fastStep_nonSliceNonBuf {base c U V w n_max : ℕ} {θ : SeedWhp c U n_m
       (fun a ha1 ha2 => hfence a (Or.inr (Or.inr (Or.inl ⟨by omega, ha2⟩))))
       hit0 (fun a ha1 _ => hfence a (Or.inr (Or.inr (Or.inr ha1)))) htr
   rcases hhdrs with ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11⟩
-  refine ⟨hfr, hseed', ⟨hdc_le, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11,
-    hqv, hloc, hbmeta, hbptr, hpool, fun sIdx hsIdx => ?_,
-    hbuf_c 0 (Or.inl rfl) hbuf0, hbuf_c 1 (Or.inr rfl) hbuf1, hdirty⟩, hout⟩
+  refine ⟨hfr, hseed', ⟨⟨hdc_le, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11⟩,
+    fun b hb => ?_, ⟨hqv, hloc, hbptr, hpool, fun sIdx hsIdx => ?_,
+      hbuf_c 0 (Or.inl rfl) hbuf0, hbuf_c 1 (Or.inr rfl) hbuf1, hdirty⟩⟩, hout⟩
+  · obtain ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := hbmeta b hb
+    exact ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
   rw [hsl_eq]
   have hrole_lt : sIdx % 3 < 3 := Nat.mod_lt _ (by decide)
   exact bTreeSliceMemRep_congr hw hsIdx
@@ -326,8 +317,45 @@ theorem fastStep_nonSliceNonBuf {base c U V w n_max : ℕ} {θ : SeedWhp c U n_m
     (fun a ha1 ha2 => hfence a (Or.inr (Or.inr (Or.inl ⟨ha1, by omega⟩))))
     (hslices0 sIdx hsIdx)
 
+private theorem readPacked_writePacked_disj_or_1d {base offR NR kR offW NW kW w idxW valW : ℕ}
+    {m : ℕ → ℕ} {f f' : ℕ → ℕ}
+    (hw : 0 < w) (hidxW : idxW < NW) (hrep : ∀ i < NR, readPacked (base + offR) kR w m i = f i)
+    (h : ((offR + packedWords NR kR w ≤ offW ∨ offW + packedWords NW kW w ≤ offR) ∧ f' = f) ∨
+      (offW = offR ∧ kW = kR ∧ valW < 2 ^ kR ∧ f' = Function.update f idxW valW)) :
+    ∀ i < NR,
+      readPacked (base + offR) kR w (writePacked (base + offW) kW w m idxW valW) i = f' i := by
+  rcases h with ⟨hdisj, rfl⟩ | ⟨rfl, rfl, hval, rfl⟩
+  · exact fun i hi => (readPacked_writePacked_disjoint hw hi hidxW (by omega)).trans (hrep i hi)
+  · intro i hi
+    simp only [Function.update_apply]; split_ifs with hip
+    · subst hip; exact readPacked_writePacked_self _ _ _ m i hval
+    · exact (readPacked_writePacked_of_ne hw m hip valW).trans (hrep i hi)
+
+private theorem readPacked_writePacked_disj_or_2d
+    {base offR B L kR offW NW kW w idxW valW : ℕ} {m : ℕ → ℕ} {f f' : ℕ → ℕ → ℕ}
+    (hw : 0 < w) (hidxW : idxW < NW)
+    (hrep : ∀ b < B, ∀ l < L, readPacked (base + offR) kR w m (b * L + l) = f b l)
+    (h : ((offR + packedWords (B * L) kR w ≤ offW ∨ offW + packedWords NW kW w ≤ offR) ∧ f' = f) ∨
+      ∃ b l, l < L ∧ offW = offR ∧ kW = kR ∧ idxW = b * L + l ∧ valW < 2 ^ kR ∧
+        f' = Function.update f b (Function.update (f b) l valW)) :
+    ∀ b < B, ∀ l < L,
+      readPacked (base + offR) kR w (writePacked (base + offW) kW w m idxW valW) (b * L + l) =
+        f' b l := by
+  rcases h with ⟨hdisj, rfl⟩ | ⟨b, l, hl, rfl, rfl, rfl, hval, rfl⟩
+  · exact fun b hb l hl =>
+      (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hb hl) hidxW (by omega)).trans
+        (hrep b hb l hl)
+  · intro b' hb' l' hl'
+    simp only [Function.update_apply, ite_apply]; split_ifs with hbb hll
+    · subst hbb hll; exact readPacked_writePacked_self _ _ _ m _ hval
+    · subst hbb
+      exact (readPacked_writePacked_of_ne hw m
+        (fun heq => hll (Nat.mul_add_inj_right hl' hl heq).2) valW).trans (hrep _ hb' l' hl')
+    · exact (readPacked_writePacked_of_ne hw m
+        (fun heq => hbb (Nat.mul_add_inj_right hl' hl heq).1) valW).trans (hrep b' hb' l' hl')
+
 /-- Frame helper for a single `writePacked` inside `[offQuotWhp, offBtMeta)` disjoint from
-`offBktMeta`. -/
+`offBktMeta`, updating at most the six pure-array fields of `FastState`. -/
 theorem fastStep_pureArray {base c U V w n_max offW NW kW idxW valW : ℕ}
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {s : Memory.State}
     (hw : 0 < w) (hidxW : idxW < NW)
@@ -337,35 +365,43 @@ theorem fastStep_pureArray {base c U V w n_max offW NW kW idxW valW : ℕ}
       offFbStart c U V w n_max ≤ offW)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : FastMemRep base c U V w n_max fs s.mem)
-    (hunch : fs'.slices = fs.slices ∧ fs'.buf = fs.buf ∧ fs'.dirtyCount = fs.dirtyCount ∧
-      fs'.poolFreeTop = fs.poolFreeTop ∧ fs'.curEp = fs.curEp ∧ fs'.epochClock = fs.epochClock ∧
-      fs'.rebStage = fs.rebStage ∧ fs'.stageCursor = fs.stageCursor ∧
-      fs'.dirtyIdx = fs.dirtyIdx ∧ fs'.rebCandSalt = fs.rebCandSalt ∧
-      fs'.rebScanCursor = fs.rebScanCursor ∧ fs'.rebInsCount = fs.rebInsCount ∧
-      fs'.rebCollision = fs.rebCollision ∧ fs'.bktCount = fs.bktCount ∧
-      fs'.bktSalt = fs.bktSalt ∧ fs'.liveRole = fs.liveRole ∧
-      fs'.liveInsCount = fs.liveInsCount ∧ fs'.overmarsRole = fs.overmarsRole ∧
-      fs'.overmarsActive = fs.overmarsActive ∧ fs'.overmarsCursor = fs.overmarsCursor ∧
-      fs'.overmarsInsCount = fs.overmarsInsCount ∧ fs'.rebDoneFlag = fs.rebDoneFlag ∧
-      fs'.rebQueued = fs.rebQueued ∧ fs'.dirtyBuckets = fs.dirtyBuckets)
-    (hqv : ∀ i < n_max,
-      let m' := writePacked (base + offW) kW w s.mem idxW valW
-      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w m' i = fs'.quotArr i ∧
-      readPacked (base + offValWhp c U w n_max) (valBits V) w m' i = fs'.valArr i)
-    (hloc : ∀ b < numBucketsWhp n_max, ∀ loc < totalLocalCoordsWhp n_max,
-      let m' := writePacked (base + offW) kW w s.mem idxW valW
-      readPacked (base + offLocState c U V w n_max) 2 w m'
-        (b * totalLocalCoordsWhp n_max + loc) = fs'.locState b loc)
-    (hbptr : ∀ b < numBucketsWhp n_max, ∀ k < capBackWhp n_max,
-      let m' := writePacked (base + offW) kW w s.mem idxW valW
-      readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w m'
-        (b * capBackWhp n_max + k) = fs'.backPtr b k)
-    (hpool : ∀ j < poolSizeWhp n_max,
-      let m' := writePacked (base + offW) kW w s.mem idxW valW
-      readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w m' j =
-        fs'.poolFreeStack j ∧
-      readPacked (base + offPoolOwner c U V w n_max) (globalPtrBits n_max) w m' j =
-        fs'.poolOwner j) :
+    (hfs : fs' = { fs with
+      quotArr := fs'.quotArr, valArr := fs'.valArr, locState := fs'.locState,
+      backPtr := fs'.backPtr, poolFreeStack := fs'.poolFreeStack, poolOwner := fs'.poolOwner })
+    (hquot : ((offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w ≤ offW ∨
+        offW + packedWords NW kW w ≤ offQuotWhp c w n_max) ∧ fs'.quotArr = fs.quotArr) ∨
+      (offW = offQuotWhp c w n_max ∧ kW = quotBitsWhp U n_max ∧ valW < 2 ^ quotBitsWhp U n_max ∧
+        fs'.quotArr = Function.update fs.quotArr idxW valW))
+    (hval : ((offValWhp c U w n_max + packedWords n_max (valBits V) w ≤ offW ∨
+        offW + packedWords NW kW w ≤ offValWhp c U w n_max) ∧ fs'.valArr = fs.valArr) ∨
+      (offW = offValWhp c U w n_max ∧ kW = valBits V ∧ valW < 2 ^ valBits V ∧
+        fs'.valArr = Function.update fs.valArr idxW valW))
+    (hloc : ((offLocState c U V w n_max +
+          packedWords (numBucketsWhp n_max * totalLocalCoordsWhp n_max) 2 w ≤ offW ∨
+        offW + packedWords NW kW w ≤ offLocState c U V w n_max) ∧ fs'.locState = fs.locState) ∨
+      ∃ b l, l < totalLocalCoordsWhp n_max ∧ offW = offLocState c U V w n_max ∧ kW = 2 ∧
+        idxW = b * totalLocalCoordsWhp n_max + l ∧ valW < 4 ∧
+        fs'.locState = Function.update fs.locState b (Function.update (fs.locState b) l valW))
+    (hbptr : ((offBackPtr c U V w n_max +
+          packedWords (numBucketsWhp n_max * capBackWhp n_max) (globalPtrBits n_max) w ≤ offW ∨
+        offW + packedWords NW kW w ≤ offBackPtr c U V w n_max) ∧ fs'.backPtr = fs.backPtr) ∨
+      ∃ b k, k < capBackWhp n_max ∧ offW = offBackPtr c U V w n_max ∧ kW = globalPtrBits n_max ∧
+        idxW = b * capBackWhp n_max + k ∧ valW < 2 ^ globalPtrBits n_max ∧
+        fs'.backPtr = Function.update fs.backPtr b (Function.update (fs.backPtr b) k valW))
+    (hfree : ((offPoolFreeStack c U V w n_max +
+          packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w ≤ offW ∨
+        offW + packedWords NW kW w ≤ offPoolFreeStack c U V w n_max) ∧
+        fs'.poolFreeStack = fs.poolFreeStack) ∨
+      (offW = offPoolFreeStack c U V w n_max ∧ kW = globalPtrBits n_max ∧
+        valW < 2 ^ globalPtrBits n_max ∧
+        fs'.poolFreeStack = Function.update fs.poolFreeStack idxW valW))
+    (hown : ((offPoolOwner c U V w n_max +
+          packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w ≤ offW ∨
+        offW + packedWords NW kW w ≤ offPoolOwner c U V w n_max) ∧
+        fs'.poolOwner = fs.poolOwner) ∨
+      (offW = offPoolOwner c U V w n_max ∧ kW = globalPtrBits n_max ∧
+        valW < 2 ^ globalPtrBits n_max ∧
+        fs'.poolOwner = Function.update fs.poolOwner idxW valW)) :
     FastStateStep base c U V w n_max θ fs' s
       { mem := writePacked (base + offW) kW w s.mem idxW valW, frontier := s.frontier } := by
   have hch := largeOffsetChain c U V w n_max
@@ -379,27 +415,42 @@ theorem fastStep_pureArray {base c U V w n_max offW NW kW idxW valW : ℕ}
       houtW a (by rcases hbm_disj with h1 | h2 <;> omega)
   have hhdr_eq : ∀ h < 16, m' (base + h) = s.mem (base + h) :=
     fun h _ => houtW (base + h) (Or.inl (by omega))
-  obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    -, -, hbmeta0, -, -, -, -, -, hdirty0⟩ := id hrep
-  rcases hunch with ⟨hsl_e, hbf_e, hdc_e, hpft_e, hce_e, hec_e, hrs_e, hsc_e, hdi_e, hrcs_e,
-    hrsc_e, hric_e, hrcl_e, hbc_e, hbs_e, hlr_e, hli_e, hor_e, hoa_e, hoc_e, hoi_e, hrd_e,
-    hrq_e, hdb_e⟩
-  exact fastStep_nonSliceNonBuf hw rfl hseed hrep hsl_e hbf_e
+  obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, -, -, -, hdirty0⟩⟩ := id hrep
+  have hdc_e : fs'.dirtyCount = fs.dirtyCount := (congrArg FastState.dirtyCount hfs : _)
+  have hquot' := readPacked_writePacked_disj_or_1d hw hidxW (fun i hi => (hqv0 i hi).1) hquot
+  have hval' := readPacked_writePacked_disj_or_1d hw hidxW (fun i hi => (hqv0 i hi).2) hval
+  have hfree' := readPacked_writePacked_disj_or_1d hw hidxW (fun j hj => (hpool0 j hj).1) hfree
+  have hown' := readPacked_writePacked_disj_or_1d hw hidxW (fun j hj => (hpool0 j hj).2) hown
+  exact fastStep_nonSliceNonBuf hw rfl hseed hrep
+    (congrArg FastState.slices hfs : _) (congrArg FastState.buf hfs : _)
     (fun a ha => houtW a (by rcases ha with h1 | ⟨_, h2⟩ | ⟨h3, _⟩ | h4 <;> omega))
     (fun idx hidx _ => hbm_all idx hidx)
     (fun id hid => readPacked_congr hw (hidx := show id < 6 * qEpochWhp n_max + 6 by omega)
       fun a ⟨ha1, _⟩ => houtW a (Or.inr (by omega)))
     (hdc_e ▸ hdc_le0)
-    (by simp (disch := decide) only [hhdr_eq, hpft_e, hce_e, hec_e, hrs_e, hsc_e, hdc_e, hdi_e,
-      hrcs_e, hrsc_e, hric_e, hrcl_e, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10,
-      hm11, and_self])
-    hqv hloc
+    (by simp (disch := decide) only [hhdr_eq, (congrArg FastState.poolFreeTop hfs : _),
+      (congrArg FastState.curEp hfs : _), (congrArg FastState.epochClock hfs : _),
+      (congrArg FastState.rebStage hfs : _), (congrArg FastState.stageCursor hfs : _),
+      hdc_e, (congrArg FastState.dirtyIdx hfs : _),
+      (congrArg FastState.rebCandSalt hfs : _), (congrArg FastState.rebScanCursor hfs : _),
+      (congrArg FastState.rebInsCount hfs : _), (congrArg FastState.rebCollision hfs : _),
+      hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11, and_self])
+    (fun i hi => ⟨hquot' i hi, hval' i hi⟩)
+    (readPacked_writePacked_disj_or_2d hw hidxW hloc0 hloc)
     (fun b hb => by
-      rw [hbc_e, hbs_e, hlr_e, hli_e, hor_e, hoa_e, hoc_e, hoi_e, hrd_e, hrq_e]
-      exact bktMeta_congr_of_readPacked (fun k hk => hbm_all _ (by omega)) (hbmeta0 b hb))
-    hbptr hpool
+      rw [(congrArg FastState.bktCount hfs : _), (congrArg FastState.bktSalt hfs : _),
+        (congrArg FastState.liveRole hfs : _), (congrArg FastState.liveInsCount hfs : _),
+        (congrArg FastState.overmarsRole hfs : _), (congrArg FastState.overmarsActive hfs : _),
+        (congrArg FastState.overmarsCursor hfs : _), (congrArg FastState.overmarsInsCount hfs : _),
+        (congrArg FastState.rebDoneFlag hfs : _), (congrArg FastState.rebQueued hfs : _)]
+      exact bktMeta_congr_of_readPacked (fs := fs) (fun k hk => hbm_all _ (by omega))
+        (hbmeta0 b hb))
+    (readPacked_writePacked_disj_or_2d hw hidxW hbptr0 hbptr)
+    (fun j hj => ⟨hfree' j hj, hown' j hj⟩)
     (fun j hj => by
-      rw [hdc_e] at hj; rw [hdb_e]
+      rw [hdc_e] at hj
+      rw [(congrArg FastState.dirtyBuckets hfs : _)]
       exact (readPacked_congr hw (hidx :=
         show 3 * qEpochWhp n_max + j < 6 * qEpochWhp n_max + 6 by omega)
         fun a ⟨ha1, _⟩ => houtW a (Or.inr (by omega))).trans (hdirty0 j hj))

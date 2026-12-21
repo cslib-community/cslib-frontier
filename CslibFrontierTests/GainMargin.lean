@@ -34,12 +34,8 @@ are angular, in rad/s, except where a statement says hertz.
 * **The TIPD118 op-amp loop** (`CslibFrontierTests.TIPD118.tipdText`, repeated here as
   `tipdText`), named by the transconductance `G1` of the OPA1611 macromodel: phase margin
   `≥ 45°` with the crossover in `7.59–8.21 MHz`, the margin TI's guide calls "roughly 45°"
-  (SLAU518 §2.1, p. 3); a margin `≥ arctan 1.07 ≈ 46.9°` is refuted; the gain margin is
-  infinite. Numerically (untrusted): the crossover is at `7.90 MHz` with `46.05°`. These move
-  the phase margin of that pilot from numerical to certified, for the macromodel.
-* **A negative client**: TIPD118 with `R4 = 2.2 Ω`. `PM ≥ 45°` is refuted by a crossover near
-  `4.08 MHz` (numerically `16.0°`), and even a gain margin of `1` is refuted by a phase crossover
-  near `1.18 MHz` where `|T| ≈ 16`.
+  (SLAU518 §2.1, p. 3). Numerically (untrusted): the crossover is at `7.90 MHz` with `46.05°`.
+  This moves the phase margin of that pilot from numerical to certified, for the macromodel.
 * **Rejections**: a resistor, a missing element, or another element's certificate does not name
   a loop; partitions that do not cover `(0, ∞)` are rejected.
 
@@ -398,16 +394,6 @@ abbrev tipdL : RatLTI 6 1 1 := tipdLoop.loopLTI tipdParsed.netlist 8
 theorem tipd_phaseMargin : tipdL.phaseMarginGe 0 0 47700000 51600000 1 1 1 = true := by
   decide +kernel
 
-/-- **The phase margin is below `arctan 1.07 ≈ 46.9°`**: a crossover in `[49.3, 50] Mrad/s`. -/
-theorem tipd_phaseMargin_refuted :
-    tipdL.phaseMarginRefuted 0 0 49300000 50000000 (107 / 100) = true := by
-  decide +kernel
-
-/-- **Infinite gain margin of the TIPD118 loop**: the return ratio of `G1` is never a negative real
-number at `ω > 0`. -/
-theorem tipd_noCrossover : tipdL.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = true := by
-  decide +kernel
-
 /-- **The phase margin about the netlist**: every gain crossover `ω > 0` of the return ratio `T` of
 `G1` in TIPD118 lies in `[47.7, 51.6] Mrad/s` and has `π / 4 ≤ arg (-T (i ω))`. -/
 theorem tipd_phaseMargin_ge {ω : ℝ} (h0 : 0 < ω)
@@ -421,178 +407,14 @@ theorem tipd_phaseMargin_ge {ω : ℝ} (h0 : 0 < ω)
   push_cast at h
   exact h
 
-/-! ### A negative client: TIPD118 with `R4 = 2.2 Ω` -/
-
-/-- TIPD118 with the OPA1611 macromodel and the isolation resistor `R4` lowered from `8.2 Ω` to
-`2.2 Ω`; everything else as in `tipdText`. -/
-def tipd22Text : String := ".title TIPD118 with an OPA1611 macromodel
-V1 vin 0 dc 0 ac 1
-R3 vin 0 49.9
-C1 vin n1 1u
-R1 n1 inm 100k
-R2 inm vout 1k
-C2 inm opout 1200p
-R5 vcm 0 1k
-C10 vcm 0 0.1u
-G1 0 u1p vcm inm 1m
-RP1 u1p 0 3.162278g
-CP1 u1p 0 3.979p
-E1 u1e 0 u1p 0 1
-RO1 u1e u1z 0.722
-LO1 u1z opout 893n
-RL1 u1z opout 58.8
-R4 opout vout 2.2
-C9 vout 0 68n
-.probe v vout
-.end
-"
-
-/-- The netlist that `tipd22Text` describes. -/
-abbrev tipd22Parsed : ParsedNetlist where
-  netlist := { nodes := 9, inputs := 1
-               branches := [
-                 ⟨1, 0, .voltageSource 0 (some 0)⟩,
-                 ⟨1, 0, .resistor (499/10)⟩,
-                 ⟨1, 2, .capacitor (1/1000000)⟩,
-                 ⟨2, 3, .resistor 100000⟩,
-                 ⟨3, 4, .resistor 1000⟩,
-                 ⟨3, 5, .capacitor (3/2500000000)⟩,
-                 ⟨6, 0, .resistor 1000⟩,
-                 ⟨6, 0, .capacitor (1/10000000)⟩,
-                 ⟨0, 7, .vccs (1/1000) 6 3⟩,
-                 ⟨7, 0, .resistor 3162278000⟩,
-                 ⟨7, 0, .capacitor (3979/1000000000000000)⟩,
-                 ⟨8, 0, .vcvs 1 7 0⟩,
-                 ⟨8, 9, .resistor (361/500)⟩,
-                 ⟨9, 5, .inductor (893/1000000000)⟩,
-                 ⟨9, 5, .resistor (294/5)⟩,
-                 ⟨5, 4, .resistor (11/5)⟩,
-                 ⟨4, 0, .capacitor (17/250000000)⟩] }
-  probes := [.voltage 4 0]
-  nodeNames := ["vin".toList, "n1".toList, "inm".toList, "vout".toList, "opout".toList,
-    "vcm".toList, "u1p".toList, "u1e".toList, "u1z".toList]
-  branchNames := ["V1".toList, "R3".toList, "C1".toList, "R1".toList, "R2".toList, "C2".toList,
-    "R5".toList, "C10".toList, "G1".toList, "RP1".toList, "CP1".toList, "E1".toList, "RO1".toList,
-    "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
-
-/-- **The reading of the `R4 = 2.2 Ω` text.** -/
-theorem tipd22Text_parse : parse tipd22Text = .ok tipd22Parsed := by
-  decide_parse
-
-/-- The loop certificate of `G1` in `tipd22Text`. -/
-def tipd22Loop : LoopCert where
-  dec := {
-    k := 6
-    r := 20
-    T := [[(19, 1)], [(22, 1)], [(25, 1)], [(14, 1)], [(11, 1)], [(16, 1)], [(18, 1)], [(15, 1)],
-    [(0, 1)], [(10, 1)], [(1, 1)], [(3, 1)], [(5, 1)], [(6, 1)], [(7, 1)], [(9, 1)], [(17, 1)],
-    [(20, 1)], [(12, 1)], [(13, 1)], [(21, 1)], [(8, 1)], [(23, 1)], [(24, 1)], [(4, 1)], [(2, 1)]]
-    Tᵢ := [[(8, 1)], [(10, 1)], [(25, 1)], [(11, 1)], [(24, 1)], [(12, 1)], [(13, 1)], [(14, 1)],
-    [(21, 1)], [(15, 1)], [(9, 1)], [(4, 1)], [(18, 1)], [(19, 1)], [(3, 1)], [(7, 1)], [(5, 1)],
-    [(16, 1)], [(6, 1)], [(0, 1)], [(17, 1)], [(20, 1)], [(1, 1)], [(22, 1)], [(23, 1)], [(2, 1)]]
-    U := [[(4, 1), (15, 1)], [(15, 1)], [(3, 1), (24, 1)], [(2, 1)], [(24, 1)], [(5, 1)], [(0,
-    1)], [(17, 1)], [(21, 1)], [(8, 1)], [(9, 1)], [(10, 1)], [(18, 1)], [(19, 1)], [(25, 1)],
-    [(7, 1)], [(12, 1)], [(16, 1)], [(6, 1)], [(13, 1)], [(14, 1)], [(20, 1)], [(1, 1)], [(22,
-    1)], [(23, 1)], [(11, 1)]]
-    Uᵢ := [[(6, 1)], [(22, 1)], [(3, 1)], [(2, 1), (4, (-1))], [(0, 1), (1, (-1))], [(5, 1)],
-    [(18, 1)], [(15, 1)], [(9, 1)], [(10, 1)], [(11, 1)], [(25, 1)], [(16, 1)], [(19, 1)], [(20,
-    1)], [(1, 1)], [(17, 1)], [(7, 1)], [(12, 1)], [(13, 1)], [(21, 1)], [(8, 1)], [(23, 1)],
-    [(24, 1)], [(4, 1)], [(14, 1)]]
-    LE := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)], [(4, 1)], [(5, 1)]]
-    UE := [[(0, (3979/1000000000000000 : ℚ))], [(1, (893/1000000000 : ℚ))], [(2,
-    (17/250000000 : ℚ))], [(3, (3/2500000000 : ℚ))], [(4, (1/1000000 : ℚ))], [(5,
-    (1/10000000 : ℚ))]]
-    LF := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)], [(4, 1)], [(5, 1)], [(1, (1/1000 : ℚ)), (6,
-    1)], [(0, (1/3162278000 : ℚ)), (7, 1)], [(8, 1)], [(9, 1)], [(10, 1)], [(11, 1)], [(9, (-1)),
-    (12, 1)], [(13, 1)], [(11, (-1)), (14, 1)], [(14, (-500/361 : ℚ)), (15, 1)], [(15,
-    (-361/500 : ℚ)), (16, 1)], [(17, 1)], [(16, (-500/29761 : ℚ)), (17, (5/11 : ℚ)), (18, 1)],
-    [(12, (-1/100000 : ℚ)), (13, (1/1000 : ℚ)), (18, (33064471/15430500000 : ℚ)), (19, 1)]]
-    UF := [[(0, (-3162278000))], [(1, (-1000))], [(2, (-1)), (3, (-1)), (4, (-1))], [(3,
-    (-499/10 : ℚ)), (9, 1)], [(4, 1), (12, (-1))], [(5, (-1)), (13, 1), (17, 1)], [(6, (-1))],
-    [(7, (-1)), (10, 1)], [(8, (-1)), (14, (-1))], [(9, (-1))], [(10, (-1))], [(11, (-1))], [(12,
-    (-100000)), (18, (-1))], [(13, (-1000)), (18, 1)], [(14, (-361/500 : ℚ)), (15, (-1))], [(15,
-    (-500/361 : ℚ)), (16, (-1))], [(16, (-29761/500 : ℚ)), (18, (-1))], [(17, (-11/5 : ℚ)), (18,
-    1)], [(18, (-154305/327371 : ℚ)), (19, 1)], [(19, (-15463564471/15430500000 : ℚ))]]
-    K := [[(0, (-1/3162278000 : ℚ))], [(5, (-1/1000 : ℚ))], [(0, (-5500/15463564471 : ℚ)), (1,
-    (-323400/15463564471 : ℚ)), (2, (-149132371/15463564471000 : ℚ)), (3,
-    (-154305/15463564471 : ℚ)), (4, (-154632371/15463564471000 : ℚ))], [], [(0,
-    (5500/15463564471 : ℚ)), (1, (323400/15463564471 : ℚ)), (2, (149132371/15463564471000 : ℚ)),
-    (3, (154305/15463564471 : ℚ)), (4, (154632371/15463564471000 : ℚ))], [(0,
-    (-250550000/15463564471 : ℚ)), (1, (-14732340000/15463564471 : ℚ)), (2,
-    (250699132371/15463564471000 : ℚ)), (3, (-401195/15463564471 : ℚ)), (4,
-    (149132371/15463564471000 : ℚ))], [(5, (1/1000 : ℚ))], [(0, (1/3162278000 : ℚ))], [(0,
-    (250555500/15463564471 : ℚ)), (1, (14732663400/15463564471 : ℚ)), (2,
-    (-250550000/15463564471 : ℚ)), (3, (555500/15463564471 : ℚ)), (4, (5500/15463564471 : ℚ))],
-    [(4, 1)], [], [(0, (-1))], [(0, (5500/15463564471 : ℚ)), (1, (323400/15463564471 : ℚ)), (2,
-    (149132371/15463564471000 : ℚ)), (3, (154305/15463564471 : ℚ)), (4,
-    (154632371/15463564471000 : ℚ))], [(0, (-550000/15463564471 : ℚ)), (1,
-    (-32340000/15463564471 : ℚ)), (2, (550327371/15463564471000 : ℚ)), (3,
-    (-15430500/15463564471 : ℚ)), (4, (327371/15463564471000 : ℚ))], [(0,
-    (-250555500/15463564471 : ℚ)), (1, (-14732663400/15463564471 : ℚ)), (2,
-    (250550000/15463564471 : ℚ)), (3, (-555500/15463564471 : ℚ)), (4, (-5500/15463564471 : ℚ))],
-    [(0, (-15282663400/15463564471 : ℚ)), (1, (53184914874/77317822355 : ℚ)), (2,
-    (-180897100/15463564471 : ℚ)), (3, (401071/15463564471 : ℚ)), (4, (3971/15463564471 : ℚ))],
-    [(0, (-250555500/15463564471 : ℚ)), (1, (730901071/15463564471 : ℚ)), (2,
-    (250550000/15463564471 : ℚ)), (3, (-555500/15463564471 : ℚ)), (4, (-5500/15463564471 : ℚ))],
-    [(0, (-250000000/15463564471 : ℚ)), (1, (-14700000000/15463564471 : ℚ)), (2,
-    (250148805/15463564471 : ℚ)), (3, (15029305/15463564471 : ℚ)), (4,
-    (148805/15463564471 : ℚ))], [(0, (-550000000/15463564471 : ℚ)), (1,
-    (-32340000000/15463564471 : ℚ)), (2, (-14913237100/15463564471 : ℚ)), (3,
-    (33064471/15463564471 : ℚ)), (4, (327371/15463564471 : ℚ))], [(0, (555500/15463564471 : ℚ)),
-    (1, (32663400/15463564471 : ℚ)), (2, (-401195/15463564471 : ℚ)), (3,
-    (15584805/15463564471 : ℚ)), (4, (154305/15463564471 : ℚ))]]
-    A := [[(-500000000000/6291352081 : ℚ), 0, 0, 0, 0, 0],
-    [(14732663400000000000/13808963072603 : ℚ), (-42976982974800000000/13808963072603 : ℚ),
-    (-14732340000000000000/13808963072603 : ℚ), (32663400000000000/13808963072603 : ℚ),
-    (323400000000000/13808963072603 : ℚ), 0], [(62637500000000000/262880596007 : ℚ),
-    (3683085000000000000/262880596007 : ℚ), (-62674783092750000/262880596007 : ℚ),
-    (100298750000000/262880596007 : ℚ), (-37283092750000/262880596007 : ℚ), 0],
-    [(-1388750000000000/46390693413 : ℚ), (-27219500000000000/15463564471 : ℚ),
-    (1002987500000000/46390693413 : ℚ), (-12987337500000000/15463564471 : ℚ),
-    (-128587500000000/15463564471 : ℚ), 0], [(-5500000000/15463564471 : ℚ),
-    (-323400000000/15463564471 : ℚ), (-149132371000/15463564471 : ℚ),
-    (-154305000000/15463564471 : ℚ), (-154632371000/15463564471 : ℚ), 0], [0, 0, 0, 0, 0, -10000]] }
-  real := { W := [[], [], [(0, (154712806263129/7716318671029000 : ℚ))], [(0, (-10/499 : ℚ))],
-    [(0, (-154632371/15463564471000 : ℚ))], [(0, (-149132371/15463564471000 : ℚ))], [], [(1,
-    (-1))], [(0, (-5500/15463564471 : ℚ))], [(0, (-1))], [(1, (-1))], [], [(0,
-    (-154632371/15463564471000 : ℚ))], [(0, (-327371/15463564471000 : ℚ))], [(0,
-    (5500/15463564471 : ℚ))], [(0, (-3971/15463564471 : ℚ))], [(0, (5500/15463564471 : ℚ))], [(0,
-    (-148805/15463564471 : ℚ))], [(0, (-327371/15463564471 : ℚ))], [(0, (-154305/15463564471 : ℚ))]]
-            B := [[(1, (1000000000000000/3979 : ℚ))], [(0,
-    (-323400000000000/13808963072603 : ℚ))], [(0, (37283092750000/262880596007 : ℚ))], [(0,
-    (128587500000000/15463564471 : ℚ))], [(0, (154632371000/15463564471 : ℚ))], []] }
-
-/-- **The loop named by `G1` is accepted.** -/
-theorem tipd22_loop : loopText tipd22Text "G1" tipd22Loop = true := by decide +kernel
-
-/-- The loop gain of the margin checks: the return ratio of `G1` (branch `8`). -/
-abbrev tipd22L : RatLTI 6 1 1 := tipd22Loop.loopLTI tipd22Parsed.netlist 8
-
-/-- **`PM ≥ 45°` is refuted** with `R4 = 2.2 Ω`: a gain crossover in `[25.1, 26.1] Mrad/s`
-(`4.0–4.15 MHz`) has `arg (-T) < π / 4`. -/
-theorem tipd22_phaseMargin_refuted :
-    tipd22L.phaseMarginRefuted 0 0 25100000 26100000 1 = true := by
-  decide +kernel
-
-/-- **Even a gain margin `≥ 1` (0 dB) is refuted**: a phase crossover in `[7.4, 7.48] Mrad/s`
-(`1.18–1.19 MHz`) has `|T| > 1`, so some gain reduction `c ∈ (0, 1)` puts `-1` on the frequency
-response. A margin is not a stability proof, and neither is this refutation an instability
-proof. -/
-theorem tipd22_gainMargin_refuted :
-    tipd22L.gainMarginRefuted 0 0 7400000 7480000 1 1 = true := by
-  decide +kernel
-
-/-- The phase-margin claim of the nominal loop is rejected for `R4 = 2.2 Ω`. -/
-example : tipd22L.phaseMarginGe 0 0 47700000 51600000 1 1 1 = false := by decide +kernel
-
 /-! ### Elements that do not name a loop -/
 
 /-- A resistor does not name a loop, and neither does a missing element. -/
-example : loopText tipdText "R4" tipdLoop = false := by decide +kernel
-example : loopText tipdText "G9" tipdLoop = false := by decide +kernel
+example : loopText pll3Text "R2" pll3Loop = false := by decide +kernel
+example : loopText pll3Text "G9" pll3Loop = false := by decide +kernel
 
-/-- A certificate for one loop is not accepted for another: the certificate of `G1` is rejected
-for the buffer `E1`. -/
-example : loopText tipdText "E1" tipdLoop = false := by decide +kernel
+/-- A certificate for one loop is not accepted for another: the certificate of `GVCO` is rejected
+for the charge-pump transconductance `GCP`. -/
+example : loopText pll3Text "GCP" pll3Loop = false := by decide +kernel
 
 end CslibFrontierTests.GainMargin

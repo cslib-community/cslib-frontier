@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Pebbling.Descending
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Pebble configuration words in the space of their storage
@@ -30,7 +28,7 @@ certificates it is given for the child map and the pebble bound, which may depen
 Each operation comes in two forms. A `budget_` form computes the operation on arguments computed
 within a common budget, and stays within it; these compose. An `_inSpace` form states the space on
 the encoded arguments. Composed with the endpoints of a frame, `wordStep_inSpace` is an edge test
-for Savitch's midpoint recursion, `Turing.MultiTapeTM.ComputableInSpace.reach`.
+for Savitch's midpoint recursion, `Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach`.
 
 Inserting an entry into a table and comparing its length with a bound are compositions of
 existing certificates: `budget_cons (budget_prod hi hx) ht` and
@@ -62,7 +60,7 @@ public section
 
 namespace Cslib.Pebbling.Descending
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### The first difference -/
 
@@ -140,30 +138,25 @@ private theorem foldl_diffStep_le (u v : List Bool) (k : ℕ) (b : Bool) :
 
 /-- **The first difference of two words**, in space linear in the words. -/
 theorem diffIndex_inSpace :
-    ComputableInSpace (fun p : List Bool × List Bool => diffIndex p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : List Bool × List Bool => diffIndex p.1 p.2)
       (encProd encBits encBits) encNat fun p => (encProd encBits encBits p).length := by
   let encS := encProd encBits (encProd encNat encBool)
-  have hid : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => q) (encProd encS encBool)
-      (encProd encS encBool) fun q => (encProd encS encBool q).length :=
-    budget_id (.refl _)
-  have hs := fst' hid
-  have ha := snd' hid
-  have hw := fst' hs
-  have hk := fst' (snd' hs)
-  have hdone := snd' (snd' hs)
-  have hhead : ComputableInSpace (fun w : List Bool => w.headD false) encBits encBool
+  have hhead : ComputableInSpaceWithOutput (fun w : List Bool => w.headD false) encBits encBool
       fun w => (encBits w).length := of_inO (.of_linear (ListEncoding.headD false))
-  have htail : ComputableInSpace List.tail encBits encBits fun w => (encBits w).length :=
+  have htail : ComputableInSpaceWithOutput List.tail encBits encBits fun w => (encBits w).length :=
     of_inO (.of_linear (ListEncoding.tail encBool))
-  have hbeq : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => q.2 == q.1.1.headD false)
-      (encProd encS encBool) encBool fun q => (encProd encS encBool q).length :=
-    budget_finite (fun c : Bool × Bool => c.1 == c.2) (budget_prod ha (budget_comp_linear hhead hw))
-  have hstep : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => diffStep q.1 q.2)
-      (encProd encS encBool) encS fun q => (encProd encS encBool q).length :=
-    (budget_ite hdone hs (budget_ite hbeq
-      (budget_prod (budget_comp_linear htail hw)
-        (budget_prod (budget_natSucc hk) (budget_const false)))
-      (budget_prod hw (budget_prod hk (budget_const true))))).of_enc_eq fun _ => rfl
+  have hstep :
+    ComputableInSpaceWithOutput (fun q : (List Bool × ℕ × Bool) × Bool => diffStep q.1 q.2)
+      (encProd encS encBool) encS fun q => (encProd encS encBool q).length := by
+    have hhd :
+      ComputableInSpaceWithOutput (fun q : (List Bool × ℕ × Bool) × Bool => q.1.1.headD false)
+        (encProd encS encBool) encBool fun q => (encProd encS encBool q).length :=
+      budget_comp_linear hhead (by space)
+    have hbeq : ComputableInSpaceWithOutput
+        (fun q : (List Bool × ℕ × Bool) × Bool => q.2 == q.1.1.headD false)
+        (encProd encS encBool) encBool fun q => (encProd encS encBool q).length :=
+      budget_finite (fun c : Bool × Bool => c.1 == c.2) (budget_prod (by space) hhd)
+    space [diffStep]
   have hstate (p : List Bool × List Bool) (i : ℕ) :
       (encS ((p.1.take i).foldl diffStep (p.2, 0, false))).length ≤
         4 * (p.1.length + p.2.length) + 8 := by
@@ -172,7 +165,9 @@ theorem diffIndex_inSpace :
     have h₄ : (p.1.take i).length ≤ p.1.length := by simp
     enc_len [encS]
   have hfold := foldl (encA := encBool) (encL := encBits) (encB := encS) (fst encBits encBits)
-    (budget_prod (snd encBits encBits) (budget_const (0, false))) hstep
+    (by space : ComputableInSpaceWithOutput (fun p : List Bool × List Bool => (p.2, 0, false))
+      (encProd encBits encBits) encS fun p => (encProd encBits encBits p).length)
+    hstep
     (Q := fun p => 8 * (p.1.length + p.2.length) + 20)
     (B := fun p => 4 * (p.1.length + p.2.length) + 8)
     (fun p i hi => by
@@ -186,23 +181,27 @@ theorem diffIndex_inSpace :
 variable {α π : Type} {encIn : α ↪ List Bool} {encP : π ↪ List Bool} {Bs : α → ℕ} {d : ℕ}
 
 /-- The first difference of two words computed within a budget, within the budget. -/
-theorem budget_diffIndex {u v : α → List Bool} (hu : ComputableInSpace u encIn encBits Bs)
-    (hv : ComputableInSpace v encIn encBits Bs) :
-    ComputableInSpace (fun x => diffIndex (u x) (v x)) encIn encNat Bs :=
+@[local fun_prop]
+theorem budget_diffIndex {u v : α → List Bool} (hu : ComputableInSpaceWithOutput u encIn encBits Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encBits Bs) :
+    ComputableInSpaceWithOutput (fun x => diffIndex (u x) (v x)) encIn encNat Bs :=
   budget_comp_linear diffIndex_inSpace (budget_prod hu hv)
 
 /-- The letter of the first word at the first difference, within the budget. -/
-theorem budget_getD_diffIndex {u v : α → List Bool} (hu : ComputableInSpace u encIn encBits Bs)
-    (hv : ComputableInSpace v encIn encBits Bs) :
-    ComputableInSpace (fun x => (u x).getD (diffIndex (u x) (v x)) false) encIn encBool Bs :=
+@[local fun_prop]
+theorem budget_getD_diffIndex {u v : α → List Bool}
+    (hu : ComputableInSpaceWithOutput u encIn encBits Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encBits Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => (u x).getD (diffIndex (u x) (v x)) false) encIn encBool Bs :=
   budget_comp_linear (bitsGetD false) (budget_prod hu (budget_diffIndex hu hv))
 
 /-! ### Readiness -/
 
 private theorem budget_zero_or_all {i : α → ℕ} {f : α → Fin d → Bool}
-    (hi : ComputableInSpace i encIn encNat Bs)
-    (hf : ∀ a, ComputableInSpace (fun x => f x a) encIn encBool Bs) (l : List (Fin d)) :
-    ComputableInSpace (fun x => decide (i x = 0) || l.all (f x)) encIn encBool Bs := by
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hf : ∀ a, ComputableInSpaceWithOutput (fun x => f x a) encIn encBool Bs) (l : List (Fin d)) :
+    ComputableInSpaceWithOutput (fun x => decide (i x = 0) || l.all (f x)) encIn encBool Bs := by
   induction l with
   | nil => simpa using budget_finite (encC := encBool) (fun _ : Bool => true) (budget_natIsZero hi)
   | cons a l ih =>
@@ -212,10 +211,12 @@ private theorem budget_zero_or_all {i : α → ℕ} {f : α → Fin d → Bool}
 
 /-- **Readiness of an index**, for a child map depending on a parameter, within a budget that
 computes each child. -/
+@[local fun_prop]
 theorem budget_ready {child : π → ℕ → Fin d → ℕ} {par : α → π} {w : α → List Bool} {i : α → ℕ}
-    (hw : ComputableInSpace w encIn encBits Bs) (hi : ComputableInSpace i encIn encNat Bs)
-    (hchild : ∀ a, ComputableInSpace (fun x => child (par x) (i x) a) encIn encNat Bs) :
-    ComputableInSpace (fun x => ready (child (par x)) (w x) (i x)) encIn encBool Bs := by
+    (hw : ComputableInSpaceWithOutput w encIn encBits Bs)
+      (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hchild : ∀ a, ComputableInSpaceWithOutput (fun x => child (par x) (i x) a) encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => ready (child (par x)) (w x) (i x)) encIn encBool Bs := by
   refine (budget_zero_or_all hi (fun a => budget_comp_linear (bitsGetD false)
     (budget_prod hw (hchild a))) (List.finRange d)).of_enc_eq (encC := encBool) fun x => ?_
   by_cases h : i x = 0 <;> simp [ready, h]
@@ -223,15 +224,17 @@ theorem budget_ready {child : π → ℕ → Fin d → ℕ} {par : α → π} {w
 /-- **Readiness in the space of its arguments and of the children**: the space is linear in the
 encoded parameter, word and index, plus the space `Sc` of computing a child. -/
 theorem ready_inSpace {child : π → ℕ → Fin d → ℕ} {Sc : π × ℕ → ℕ}
-    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc) :
-    ComputableInSpace (fun (p, w, i) => ready (child p) w i)
+    (hchild : ∀ a,
+      ComputableInSpaceWithOutput (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc) :
+    ComputableInSpaceWithOutput (fun (p, w, i) => ready (child p) w i)
       (encProd encP (encProd encBits encNat)) encBool
       fun (p, w, i) => (encProd encP (encProd encBits encNat) (p, w, i)).length + Sc (p, i) := by
   let E := encProd encP (encProd encBits encNat)
-  have hid : ComputableInSpace (fun q : π × List Bool × ℕ => q) E E
+  have hid : ComputableInSpaceWithOutput (fun q : π × List Bool × ℕ => q) E E
       fun (p, w, i) => (E (p, w, i)).length + Sc (p, i) :=
     budget_id (.of_le fun _ => Nat.le_add_right _ _)
-  have hpi : ComputableInSpace (fun q : π × List Bool × ℕ => (q.1, q.2.2)) E (encProd encP encNat)
+  have hpi :
+    ComputableInSpaceWithOutput (fun q : π × List Bool × ℕ => (q.1, q.2.2)) E (encProd encP encNat)
       fun (p, w, i) => (E (p, w, i)).length + Sc (p, i) := budget_prod (fst' hid) (snd' (snd' hid))
   exact budget_ready (fst' (snd' hid)) (snd' (snd' hid)) fun a =>
     budget_comp (hchild a) hpi (.of_le fun _ => Nat.le_add_left _ _)
@@ -252,14 +255,11 @@ private theorem foldl_countStep (u : List Bool) (n : ℕ) :
       omega
 
 private theorem countTrue_inSpace :
-    ComputableInSpace (fun u : List Bool => u.count true) encBits encNat
+    ComputableInSpaceWithOutput (fun u : List Bool => u.count true) encBits encNat
       fun u => (encBits u).length := by
-  have hid : ComputableInSpace (fun q : ℕ × Bool => q) (encProd encNat encBool)
-      (encProd encNat encBool) fun q => (encProd encNat encBool q).length :=
-    budget_id (.refl _)
-  have hstep : ComputableInSpace (fun q : ℕ × Bool => countStep q.1 q.2) (encProd encNat encBool)
-      encNat fun q => (encProd encNat encBool q).length :=
-    (budget_ite (snd' hid) (budget_natSucc (fst' hid)) (fst' hid)).of_enc_eq fun _ => rfl
+  have hstep :
+    ComputableInSpaceWithOutput (fun q : ℕ × Bool => countStep q.1 q.2) (encProd encNat encBool)
+      encNat fun q => (encProd encNat encBool q).length := by space [countStep]
   have hstate (u : List Bool) (i : ℕ) :
       (encNat ((u.take i).foldl countStep 0)).length ≤ u.length := by
     rw [foldl_countStep, zero_add]
@@ -346,54 +346,43 @@ private theorem wordStep_eq_diffIndex (rd : List Bool → ℕ → Bool) (s : ℕ
     obtain ⟨hlt, hne⟩ := diffIndex_spec hi
     exact ⟨diffIndex u v, hi, ⟨hrd, (set_eq_iff_drop_eq hi hlt hne).2 ⟨hdrop, hiv⟩⟩, hs⟩
 
-private theorem not_isEmpty_drop (l : List Bool) (i : ℕ) :
-    (!(l.drop i).isEmpty) = decide (i < l.length) := by
-  rw [Bool.eq_iff_iff]
-  simp [List.drop_eq_nil_iff]
+@[local fun_prop]
+private theorem budget_bitsDrop {w : α → List Bool} {n : α → ℕ}
+    (hw : ComputableInSpaceWithOutput w encIn encBits Bs)
+      (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (w x).drop (n x)) encIn encBits Bs :=
+  budget_comp_linear bitsDrop (budget_prod hw hn)
 
 /-- **A move of the pebble game on words**, for a child map and a pebble bound depending on a
 parameter, within a budget that computes the children at the first difference. -/
 theorem budget_wordStep {child : π → ℕ → Fin d → ℕ} {s : π → ℕ} {par : α → π}
-    {u v : α → List Bool} (hu : ComputableInSpace u encIn encBits Bs)
-    (hv : ComputableInSpace v encIn encBits Bs)
-    (hchild : ∀ a, ComputableInSpace (fun x => child (par x) (diffIndex (u x) (v x)) a) encIn
+    {u v : α → List Bool} (hu : ComputableInSpaceWithOutput u encIn encBits Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encBits Bs)
+    (hchild : ∀ a,
+      ComputableInSpaceWithOutput (fun x => child (par x) (diffIndex (u x) (v x)) a) encIn
       encNat Bs)
-    (hs : ComputableInSpace (fun x => s (par x)) encIn encNat Bs) :
-    ComputableInSpace (fun x => wordStep (ready (child (par x))) (s (par x)) (u x) (v x)) encIn
+    (hs : ComputableInSpaceWithOutput (fun x => s (par x)) encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => wordStep (ready (child (par x))) (s (par x)) (u x) (v x)) encIn
       encBool Bs := by
-  have hi := budget_diffIndex hu hv
-  have hempty : ComputableInSpace (fun w : List Bool => w.isEmpty) encBits encBool
-      fun w => (encBits w).length := of_inO (.of_linear (ListEncoding.isEmpty encBool))
-  have hinU := budget_comp_linear hempty (budget_comp_linear bitsDrop (budget_prod hu hi))
-  have hinV := budget_comp_linear hempty (budget_comp_linear bitsDrop (budget_prod hv hi))
-  have hmove := budget_finite (encC := encBool) (fun c : Bool × Bool => c.1 || c.2)
-    (budget_prod (budget_getD_diffIndex hu hv) (budget_ready hu hi hchild))
-  have hi₁ := budget_natSucc hi
-  have heq : ComputableInSpace (fun x => decide ((u x).drop (diffIndex (u x) (v x) + 1) =
-      (v x).drop (diffIndex (u x) (v x) + 1))) encIn encBool Bs :=
-    budget_comp_lin (of_inO ComputableInO.eqWords) (.of_le_linear 1 1 fun _ => by enc_len)
-      (budget_prod (budget_comp_linear bitsDrop (budget_prod hu hi₁))
-        (budget_comp_linear bitsDrop (budget_prod hv hi₁)))
-  have hcount := budget_natLt (budget_comp_linear countTrue_inSpace hv) (budget_natSucc hs)
-  refine (budget_finite (encC := encBool)
-    (fun c : Bool × Bool × Bool × Bool × Bool =>
-      !c.1 && c.2.1 && !c.2.2.1 && c.2.2.2.1 && c.2.2.2.2)
-    (budget_prod hinU (budget_prod hmove (budget_prod hinV (budget_prod heq hcount))))).of_enc_eq
-    fun x => ?_
-  simp only [wordStep_eq_diffIndex, not_isEmpty_drop, Nat.lt_succ_iff]
+  have _ := countTrue_inSpace
+  have hready := budget_ready hu (budget_diffIndex hu hv) hchild
+  simp only [wordStep_eq_diffIndex]
+  space
 
 /-- **A move of the pebble game on words, as an edge test in space**: the space is linear in the
 encoded parameter and words, plus the space `Sc` of computing a child of the first difference and
 the space `Ss` of computing the pebble bound. -/
 theorem wordStep_inSpace {child : π → ℕ → Fin d → ℕ} {s : π → ℕ} {Sc : π × ℕ → ℕ} {Ss : π → ℕ}
-    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc)
-    (hs : ComputableInSpace s encP encNat Ss) :
-    ComputableInSpace (fun (p, u, v) => wordStep (ready (child p)) (s p) u v)
+    (hchild : ∀ a,
+      ComputableInSpaceWithOutput (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc)
+    (hs : ComputableInSpaceWithOutput s encP encNat Ss) :
+    ComputableInSpaceWithOutput (fun (p, u, v) => wordStep (ready (child p)) (s p) u v)
       (encProd encP (encProd encBits encBits)) encBool
       fun (p, u, v) => (encProd encP (encProd encBits encBits) (p, u, v)).length +
         Sc (p, diffIndex u v) + Ss p := by
   let E := encProd encP (encProd encBits encBits)
-  have hid : ComputableInSpace (fun q : π × List Bool × List Bool => q) E E
+  have hid : ComputableInSpaceWithOutput (fun q : π × List Bool × List Bool => q) E E
       fun (p, u, v) => (E (p, u, v)).length + Sc (p, diffIndex u v) + Ss p :=
     budget_id (.of_le fun _ => Nat.le_add_right_of_le (Nat.le_add_right _ _))
   have hp := fst' hid
@@ -431,14 +420,14 @@ private theorem scan_le (q : List (ℕ × List Bool) × ℕ) :
 
 /-- The test of an entry against an index, as `List.lookup` compares. -/
 private theorem keyEq_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ × List Bool => decide (q.1 = q.2.1))
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ × List Bool => decide (q.1 = q.2.1))
       (encProd encNat (encProd encNat encBits)) encBool
       fun q => (encProd encNat (encProd encNat encBits) q).length :=
   budget_natEq (fst _ _) (fst' (snd _ _))
 
 /-- The test of an entry against an index, as `List.filter` in `Descending.tableStep` compares. -/
 private theorem keyNe_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ × List Bool => q.2.1 != q.1)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ × List Bool => q.2.1 != q.1)
       (encProd encNat (encProd encNat encBits)) encBool
       fun q => (encProd encNat (encProd encNat encBits) q).length :=
   budget_finite (encC := encBool) (fun b : Bool => !b) (budget_natEq (fst' (snd _ _)) (fst _ _))
@@ -446,12 +435,13 @@ private theorem keyNe_inSpace :
 /-- **The stored value at an index**, or the empty word, in space linear in the table and the
 index. -/
 theorem lookup_inSpace :
-    ComputableInSpace (fun (t, i) => (t.lookup i).getD []) (encProd encTable encNat) encBits
+    ComputableInSpaceWithOutput (fun (t, i) => (t.lookup i).getD [])
+      (encProd encTable encNat) encBits
       fun q => (encProd encTable encNat q).length := by
   obtain ⟨_, ht⟩ := keyEq_inSpace.exists_inO
   obtain ⟨_, hi⟩ := (snd encTable encNat).exists_inO
   obtain ⟨_, hl⟩ := (fst encTable encNat).exists_inO
-  have hfind := of_inO (ComputableInO.findWith ht hi hl)
+  have hfind := of_inO (ComputableInOWithOutput.findWith ht hi hl)
   refine (snd' (budget_optionGetD (0, []) hfind)).weaken (.of_le_linear 8 8 scan_le)
     |>.of_enc_eq fun q => ?_
   exact congrArg encBits (lookup_eq_find? q.1 q.2)
@@ -459,31 +449,34 @@ theorem lookup_inSpace :
 /-- **Clearing an index**: the entries of the table at other indices, in space linear in the
 table and the index. -/
 theorem erase_inSpace :
-    ComputableInSpace (fun (t, i) => t.filter fun q => q.1 != i) (encProd encTable encNat) encTable
+    ComputableInSpaceWithOutput (fun (t, i) => t.filter fun q => q.1 != i)
+      (encProd encTable encNat) encTable
       fun q => (encProd encTable encNat q).length := by
   obtain ⟨_, ht⟩ := keyNe_inSpace.exists_inO
   obtain ⟨_, hi⟩ := (snd encTable encNat).exists_inO
   obtain ⟨_, hl⟩ := (fst encTable encNat).exists_inO
-  refine (of_inO (ComputableInO.filterWith ht hi hl)).weaken (.of_le_linear 8 8 scan_le)
+  refine (of_inO (ComputableInOWithOutput.filterWith ht hi hl)).weaken (.of_le_linear 8 8 scan_le)
     |>.of_enc_eq fun q => ?_
   rfl
 
 /-- The stored value at an index computed within a budget, within the budget. -/
 theorem budget_lookup {t : α → List (ℕ × List Bool)} {i : α → ℕ}
-    (ht : ComputableInSpace t encIn encTable Bs) (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun x => ((t x).lookup (i x)).getD []) encIn encBits Bs :=
+    (ht : ComputableInSpaceWithOutput t encIn encTable Bs)
+      (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => ((t x).lookup (i x)).getD []) encIn encBits Bs :=
   budget_comp_linear lookup_inSpace (budget_prod ht hi)
 
 /-- Clearing an index computed within a budget, within the budget. -/
 theorem budget_erase {t : α → List (ℕ × List Bool)} {i : α → ℕ}
-    (ht : ComputableInSpace t encIn encTable Bs) (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun x => (t x).filter fun q => q.1 != i x) encIn encTable Bs :=
+    (ht : ComputableInSpaceWithOutput t encIn encTable Bs)
+      (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (t x).filter fun q => q.1 != i x) encIn encTable Bs :=
   budget_comp_linear erase_inSpace (budget_prod ht hi)
 
 private theorem budget_map_lookup {t : α → List (ℕ × List Bool)} {k : α → Fin d → ℕ}
-    (ht : ComputableInSpace t encIn encTable Bs)
-    (hk : ∀ a, ComputableInSpace (fun x => k x a) encIn encNat Bs) (l : List (Fin d)) :
-    ComputableInSpace (fun x => l.map fun a => ((t x).lookup (k x a)).getD []) encIn
+    (ht : ComputableInSpaceWithOutput t encIn encTable Bs)
+    (hk : ∀ a, ComputableInSpaceWithOutput (fun x => k x a) encIn encNat Bs) (l : List (Fin d)) :
+    ComputableInSpaceWithOutput (fun x => l.map fun a => ((t x).lookup (k x a)).getD []) encIn
       (encList encBits) Bs := by
   induction l with
   | nil => exact budget_finite (fun _ : Bool => []) (budget_isEmpty ht)
@@ -492,9 +485,10 @@ private theorem budget_map_lookup {t : α → List (ℕ × List Bool)} {k : α �
 /-- **The stored values of the children of an index**, within a budget that computes the
 children. -/
 theorem budget_childValues {child : π → ℕ → Fin d → ℕ} {par : α → π}
-    {t : α → List (ℕ × List Bool)} {i : α → ℕ} (ht : ComputableInSpace t encIn encTable Bs)
-    (hchild : ∀ a, ComputableInSpace (fun x => child (par x) (i x) a) encIn encNat Bs) :
-    ComputableInSpace
+    {t : α → List (ℕ × List Bool)} {i : α → ℕ}
+      (ht : ComputableInSpaceWithOutput t encIn encTable Bs)
+    (hchild : ∀ a, ComputableInSpaceWithOutput (fun x => child (par x) (i x) a) encIn encNat Bs) :
+    ComputableInSpaceWithOutput
       (fun x => (List.finRange d).map fun a => ((t x).lookup (child (par x) (i x) a)).getD [])
       encIn (encList encBits) Bs :=
   budget_map_lookup ht hchild _
@@ -502,16 +496,17 @@ theorem budget_childValues {child : π → ℕ → Fin d → ℕ} {par : α → 
 /-- **The stored values of the children of an index, in space**: linear in the encoded parameter,
 table and index, plus the space `Sc` of computing a child. -/
 theorem childValues_inSpace {child : π → ℕ → Fin d → ℕ} {Sc : π × ℕ → ℕ}
-    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc) :
-    ComputableInSpace
+    (hchild : ∀ a,
+      ComputableInSpaceWithOutput (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc) :
+    ComputableInSpaceWithOutput
       (fun (p, t, i) => (List.finRange d).map fun a => (t.lookup (child p i a)).getD [])
       (encProd encP (encProd encTable encNat)) (encList encBits)
       fun (p, t, i) => (encProd encP (encProd encTable encNat) (p, t, i)).length + Sc (p, i) := by
   let E := encProd encP (encProd encTable encNat)
-  have hid : ComputableInSpace (fun q : π × List (ℕ × List Bool) × ℕ => q) E E
+  have hid : ComputableInSpaceWithOutput (fun q : π × List (ℕ × List Bool) × ℕ => q) E E
       fun (p, t, i) => (E (p, t, i)).length + Sc (p, i) :=
     budget_id (.of_le fun _ => Nat.le_add_right _ _)
-  have hpi : ComputableInSpace (fun q : π × List (ℕ × List Bool) × ℕ => (q.1, q.2.2)) E
+  have hpi : ComputableInSpaceWithOutput (fun q : π × List (ℕ × List Bool) × ℕ => (q.1, q.2.2)) E
       (encProd encP encNat) fun (p, t, i) => (E (p, t, i)).length + Sc (p, i) :=
     budget_prod (fst' hid) (snd' (snd' hid))
   exact budget_childValues (fst' (snd' hid)) fun a =>

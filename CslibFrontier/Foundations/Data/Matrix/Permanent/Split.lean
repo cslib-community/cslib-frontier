@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.Data.Fintype.Powerset
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Permanents between row and column sets
@@ -151,8 +152,8 @@ theorem permOn_laplace (M : Matrix V V R) {S : Finset V} {i : V} (hi : i ∈ S) 
       · exact ⟨i, hi, by simp [htj]⟩
       · obtain ⟨k, hk, rfl⟩ := hsurj t (mem_erase.2 ⟨htj, ht⟩)
         exact ⟨k, erase_subset i S hk, Function.update_of_ne (mem_erase.1 hk).1 _ _⟩
-    · rw [Function.update_of_ne (show k ≠ i from fun h => hk (h ▸ hi))]
-      exact hout k fun h => hk (erase_subset i S h)
+    · update_simp [show k ≠ i from fun h => hk (h ▸ hi)] using
+        hout k fun h => hk (erase_subset i S h)
   · intro f hf
     simp only [mem_sigma, mem_bijOn] at hf ⊢
     obtain ⟨hm, hinj, hsurj, hout⟩ := hf
@@ -160,16 +161,14 @@ theorem permOn_laplace (M : Matrix V V R) {S : Finset V} {i : V} (hi : i ∈ S) 
     · rw [Function.update_of_ne (mem_erase.1 hk).1]
       exact mem_erase.2 ⟨fun h => (mem_erase.1 hk).1 (hinj k (erase_subset i S hk) i hi h),
         hm k (erase_subset i S hk)⟩
-    · rw [Function.update_of_ne (mem_erase.1 hk₁).1,
-        Function.update_of_ne (mem_erase.1 hk₂).1] at he
+    · update_simp [(mem_erase.1 hk₁).1, (mem_erase.1 hk₂).1] at he
       exact hinj k₁ (erase_subset i S hk₁) k₂ (erase_subset i S hk₂) he
     · obtain ⟨k, hk, rfl⟩ := hsurj t (erase_subset _ T ht)
       have hki : k ≠ i := fun h => (mem_erase.1 ht).1 (h ▸ rfl)
       exact ⟨k, mem_erase.2 ⟨hki, hk⟩, Function.update_of_ne hki _ _⟩
     · by_cases hki : k = i
       · simp [hki]
-      · rw [Function.update_of_ne hki]
-        exact hout k fun h => hk (mem_erase.2 ⟨hki, h⟩)
+      · update_simp using hout k fun h => hk (mem_erase.2 ⟨hki, h⟩)
   · rintro ⟨j, g⟩ hx
     simp only [mem_sigma, mem_bijOn] at hx
     refine Sigma.ext (by simp) (heq_of_eq ?_)

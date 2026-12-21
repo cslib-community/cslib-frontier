@@ -41,8 +41,8 @@ closure under adding dummy variables implicitly. Without it the statement fails:
 
 * `Cslib.BitString.expect_comp_eq_bernoulliAverage`: the mask `i ↦ φ (π i)` of a uniformly random
   map `π` is a Bernoulli mask.
-* `Cslib.BitString.noiseSensitivity_inv_eq_expect_totalInfluence`: `NS_{1/m}[f]` is the average of
-  `I[g_{z, π}] / m`.
+* `Cslib.BitString.noiseSensitivity_inv_eq_expect_totalInfluence`: for `m > 0`, `NS_{1/m}[f]` is
+  the average of `I[g_{z, π}] / m`.
 * `Cslib.BitString.noiseSensitivity_le_div_of_totalInfluence_le`: noise sensitivity from the total
   influence of the functions `g_{z, π}`.
 * `Cslib.BitString.noiseSensitivity_le_div_of_comp_add_comp_mem`: noise sensitivity from total
@@ -79,6 +79,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -104,7 +105,7 @@ theorem expect_comp_eq_bernoulliAverage {κ : Type*} [Fintype κ] [Nonempty κ] 
     _ = ∑ a, h a * ∏ i, 𝔼 c, (if φ c = a i then (1 : ℝ) else 0) := by
         rw [expect_sum_comm]
         exact sum_congr rfl fun a _ => by
-          rw [← mul_expect, ← Fintype.prod_expect fun i c => if φ c = a i then (1 : ℝ) else 0]
+          rw [← mul_expect, ← prod_expect fun i c => if φ c = a i then (1 : ℝ) else 0]
     _ = bernoulliAverage (dens {c | φ c} : ℝ) h := by
         simp only [hc, bernoulliAverage, bernoulliWeight, mul_comm (h _)]
 
@@ -118,16 +119,15 @@ private theorem comp_update_not {m : ℕ} (w : Fin m → Bool) (π : ι → Fin 
   by_cases h : π i = j <;> simp [h]
 
 /-- **Noise sensitivity as average influence** [O'Donnell, proof of Theorem 5.35][ODonnell2014]:
-the noise sensitivity of `f` at `1 / m` is the average, over uniformly random strings `z` and maps
-`π : ι → Fin m`, of `1 / m` times the total influence of `g_{z, π}(w) = f (z + w ∘ π)`, the
-function of `m` bits obtained from `f` by identifying the variables in each block of `π` and
+for `m > 0`, the noise sensitivity of `f` at `1 / m` is the average, over uniformly random strings
+`z` and maps `π : ι → Fin m`, of `1 / m` times the total influence of `g_{z, π}(w) = f (z + w ∘ π)`,
+the function of `m` bits obtained from `f` by identifying the variables in each block of `π` and
 negating those selected by `z`. -/
-theorem noiseSensitivity_inv_eq_expect_totalInfluence (f : (ι → Bool) → Bool) (m : ℕ) :
+theorem noiseSensitivity_inv_eq_expect_totalInfluence (f : (ι → Bool) → Bool) (m : ℕ)
+    (hm : 0 < m) :
     noiseSensitivity (m : ℝ)⁻¹ f =
       (m : ℝ)⁻¹ * 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
         totalInfluence fun w : Fin m → Bool => signVal (f (z + fun i => w (π i))) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp only [Nat.cast_zero, inv_zero, noiseSensitivity_zero, zero_mul]
   have : NeZero m := ⟨hm.ne'⟩
   -- The probability that the noise `P` changes the value of `f` at a uniformly random point.
   set H : (ι → Bool) → ℝ := fun P => 𝔼 x, if f x ≠ f (x + P) then 1 else 0
@@ -181,7 +181,7 @@ theorem noiseSensitivity_le_div_of_totalInfluence_le {δ A : ℝ} (hδ : 0 < δ)
         noiseSensitivity_mono hδm (one_div (2 : ℝ) ▸ inv_anti₀ two_pos (by exact_mod_cast hm2)) f
     _ = (m : ℝ)⁻¹ * 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
         totalInfluence fun w : Fin m → Bool => signVal (f (z + fun i => w (π i))) :=
-      noiseSensitivity_inv_eq_expect_totalInfluence f m
+      noiseSensitivity_inv_eq_expect_totalInfluence f m (by omega)
     _ ≤ A / m := by
       rw [div_eq_inv_mul]
       exact mul_le_mul_of_nonneg_left

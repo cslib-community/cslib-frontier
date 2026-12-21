@@ -66,6 +66,7 @@ open FirstOrder Language Structure SimpleGraph
 namespace Cslib.Logic.FO.Locality
 
 open Cslib.Logic.ESO
+open Cslib.ForMathlib.SimpleGraph.Iso (coe_toLanguageEquiv)
 open scoped Fin.IntCast
 
 /-! ### Part 1: Gaifman graph and ball-path isomorphisms under monadic expansions -/
@@ -339,7 +340,8 @@ private theorem rotate_cycleGraph_realize_and_match {N r a : ℕ} [NeZero N] (ha
         (fun _ : Fin (Φ.arity i) => (⟨a, ha⟩ : Fin N) + (s : Fin N)) ∈ R₀ i) := by
   let _ : Language.graph.Structure (Fin N) := (cycleGraph N).structure
   let rot : cycleGraph N ≃g cycleGraph N := cycleRotateIso (-c₀)
-  let rotL : Fin N ≃[Language.graph] Fin N := rot.toLanguageEquiv
+  let rotL : Fin N ≃[Language.graph] Fin N :=
+    Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv rot
   let R₀ : ∀ i, Set (Fin (Φ.arity i) → Fin N) := fun i => {t | rotL.symm ∘ t ∈ R i}
   have hreal_equiv : ∀ {M₁ M₂ : Type}
       [s₁ : (Language.graph.sum (varLanguage Φ.arity)).Structure M₁]
@@ -356,7 +358,7 @@ private theorem rotate_cycleGraph_realize_and_match {N r a : ℕ} [NeZero N] (ha
   have hrot_symm (x : Fin N) : rotL.symm x = x + c₀ := by
     have h1 : rotL.symm x = rot.symm x := by
       apply rot.injective
-      have hcoe : (rotL : Fin N → Fin N) = rot := SimpleGraph.Iso.coe_toLanguageEquiv rot
+      have hcoe : (rotL : Fin N → Fin N) = rot := coe_toLanguageEquiv rot
       rw [← congrFun hcoe (rotL.symm x), rotL.apply_symm_apply, rot.apply_symm_apply]
     rw [h1]
     change (Equiv.addRight (-c₀)).symm x = x + c₀

@@ -69,7 +69,7 @@ theorem isWitness_npRelation_iff {c : Σ n, Circuit signature n 1} {w : List Boo
 
 /-- The language of the NP relation of `CircuitSAT` is `CircuitSAT`. -/
 theorem language_npRelation : npRelation.language = CircuitSAT :=
-  npRelation.language_eq_of_isVerifier isVerifier
+  npRelation.language_eq_of_forall_mem_iff isVerifier
 
 end CircuitSAT
 

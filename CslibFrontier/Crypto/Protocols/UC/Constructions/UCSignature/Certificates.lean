@@ -31,10 +31,11 @@ certificates of its three algorithms as fields. The state of the simulator is it
 which no activation changes, and each reply is the reply of `fsig`, read up to the reply bound
 of the parameter, or `()`.
 
-This is the word-interface and certificate layer that a computational realization statement
-needs. The statement that the signature protocol realizes `fsig` for an unforgeable scheme, in
-the sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` between `sigSource` and
-`sigTarget`, and its converse are not proved here; they are tracked in #6043, #5293 and #8377.
+This is the word-interface and certificate layer consumed by the computational realization
+(`sig_emulatesOn`, `sig_dummy_witness` between `sigSource` and `sigTarget`) in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean` and the EUF-CMA
+converse (`eufCma_of_emulatesOn`) in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`.
 
 ## Main definitions
 
@@ -81,7 +82,7 @@ private abbrev SigIdealR : Type := RoutedNetR SigOutput SigBackR
 
 /-- One call to the network port of `fsig`, lowered to words with the reply cut at `limit`
 bits. -/
-private abbrev simCall (limit : ℕ) (q : SigIdealQ) : WordOracleComp Unit SigIdealR :=
+private abbrev simCall (limit : ℕ) (q : SigIdealQ) : FunctionOracleComp Unit SigIdealR :=
   ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort) limit (queryNet q)
 
 /-- The reply of `sigSim` to an input of a corrupted party, from the reply of `fsig`. -/
@@ -92,7 +93,7 @@ private def simPartyReply : SigIdealR → SigRealR
 /-- The calls of a scheduling activation of `sigSim S` with the key pair `keys`, at the word
 level, with replies cut at `limit` bits. -/
 private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool × List Bool) :
-    SigNetQ → WordOracleComp Unit Unit
+    SigNetQ → FunctionOracleComp Unit Unit
   | .tickKeyGen => (fun _ => ()) <$> simCall limit (Sum.inr (SigBackQ.deliverKeyGen keys.1))
   | .tickSign => do
     let r ← simCall limit (Sum.inr SigBackQ.pollSign)
@@ -107,7 +108,7 @@ private def simTick (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool ×
 /-- The reply of an activation of `sigSim S` with the key pair `keys`, at the word level, with
 replies cut at `limit` bits. -/
 private def simWord (S : WordSignatureScheme) (limit : ℕ) (keys : List Bool × List Bool) :
-    SigRealQ → WordOracleComp Unit SigRealR
+    SigRealQ → FunctionOracleComp Unit SigRealR
   | .inl p => simPartyReply <$> simCall limit (Sum.inl p)
   | .inr t => (fun _ => Sum.inr ()) <$> simTick S limit keys t
 
@@ -119,32 +120,19 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
         (((sigSim S κ C).handle q).run keys) =
       (fun r => (r, keys)) <$> simWord S limit keys q := by
   obtain ⟨pk, sk⟩ := keys
-  rcases q with p | (_ | _ | _)
-  · simp only [sigSim, simWord, simCall, StateT.run, ProbOracleComp.lowerWith, WordInterface.net,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-    refine bind_congr fun r => ?_
-    rcases r with _ | _ <;> rfl
-  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
+  rcases q with p | (_ | _ | _) <;>
+    simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
       WordInterface.net, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
-      WordInterface.net, ProbOracleComp.simulate_bind, map_eq_bind_pure_comp, bind_assoc,
-      pure_bind, Function.comp_def]
+      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def] <;>
     refine bind_congr fun r => ?_
-    rcases r with o | (b | (_ | msg) | v | _) <;>
+  · rcases r with _ | _ <;> rfl
+  · rcases r with o | (b | (_ | msg) | v | _) <;>
       simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
-        signRequest, Option.elim_none, Option.elim_some, bind_pure_comp, map_pure, map_bind,
-        Functor.map_map]
-  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
-      WordInterface.net, ProbOracleComp.simulate_bind, map_eq_bind_pure_comp, bind_assoc,
-      pure_bind, Function.comp_def]
-    refine bind_congr fun r => ?_
-    rcases r with o | (b | m | (_ | ⟨pk', msg, sig⟩) | _) <;>
-      simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map,
-        verifyRequest, Option.elim_none, Option.elim_some, bind_pure_comp, map_pure,
-        Functor.map_map]
+        ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map, uc_sig_simps,
+        Option.elim_none, Option.elim_some, bind_pure_comp, map_pure, map_bind, Functor.map_map]
+  · rcases r with o | (b | m | (_ | ⟨pk', msg, sig⟩) | _) <;>
+      simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map, uc_sig_simps,
+        Option.elim_none, Option.elim_some, bind_pure_comp, map_pure, Functor.map_map]
 
 /-! ### Polynomial-time pieces -/
 
@@ -249,11 +237,10 @@ theorem sigSim_isReplyBounded (S : WordSignatureScheme) :
   · supp_cases hr [simWord, simCall, queryNet, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] with
       ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
-    refine le_trans ?_ (Nat.add_le_add_right (hfit p (Sum.inl i) w) 1)
-    dsimp only [WordInterface.net]
-    rcases sigIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | b
-    · exact Nat.le_succ _
-    · exact Nat.le_add_left 1 _
+    have := hfit p (Sum.inl i) w
+    dsimp only [WordInterface.net] at this ⊢
+    rcases hr' : sigIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | b <;>
+      simp only [hr', simPartyReply, uc_sig_simps] at this ⊢ <;> omega
   · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     exact Nat.le_add_left 1 _
 

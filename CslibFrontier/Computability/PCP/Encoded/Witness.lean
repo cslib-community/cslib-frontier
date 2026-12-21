@@ -7,21 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
 public import CslibFrontier.Computability.PCP.Encoded.GapTheorem
-public import CslibFrontier.Computability.PCP.Encoded.ThreeSAT
 public import CslibFrontier.Computability.PCP.Encoded.Verifier
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FinCases
 
 /-!
 # Polynomial-time witness and labelling compilers for encoded PCP graphs
@@ -103,7 +99,9 @@ private theorem getD_flatMap_range_finRange {β : Type*} {width : ℕ} :
         N * width := by simp [List.length_flatMap]
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.getD_eq_getElem?_getD]
     rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp howner) with hlt | rfl
-    · have hidx : owner * width + k.val < N * width := by nlinarith [k.isLt]
+    · have hidx : owner * width + k.val < N * width :=
+        Nat.lt_of_lt_of_le (Nat.add_lt_add_left k.isLt _)
+          ((Nat.succ_mul owner width).symm ▸ Nat.mul_le_mul_right width hlt)
       rw [List.getElem?_append_left (hlen ▸ hidx), ← List.getD_eq_getElem?_getD]
       exact getD_flatMap_range_finRange N f d hlt k
     · rw [List.getElem?_append_right (hlen ▸ Nat.le_add_right _ _), hlen, Nat.add_sub_cancel_left]
@@ -234,7 +232,7 @@ open Encoded Encoded.Graph
 variable {α I P R Q Γ : Type} {width : ℕ}
 
 /-- Compute the composed alphabet label of one slot inside owner block `owner`. -/
-def composeSlotLabel (encode : α → I → Γ)
+@[nospecialize, noinline] def composeSlotLabel (encode : α → I → Γ)
     (aux : (α → α → Bool) → (Fin 2 → α) → P → Γ)
     (query : (α → α → Bool) → R → Q → ((Fin 2 × I) ⊕ P)) (γ : Γ)
     (c : α → α → Bool) (vLabel srcLabel dstLabel : α) : ComposeSlot I P R → Γ × (Q → Γ)
@@ -246,7 +244,7 @@ def composeSlotLabel (encode : α → I → Γ)
       | .inr p => aux c ![srcLabel, dstLabel] p)
 
 /-- Lift a vertex-label list `labels` along `impl.compose` / `impl.composeTabulated`. -/
-def composeLabels (impl : Implementation α I P R Q Γ) (encode : α → I → Γ)
+@[nospecialize, noinline] def composeLabels (impl : Implementation α I P R Q Γ) (encode : α → I → Γ)
     (aux : (α → α → Bool) → (Fin 2 → α) → P → Γ) (number : ComposeSlot I P R ≃ Fin width)
     (default : α) (γ : Γ) (g : Graph (α → α → Bool)) (labels : List α) :
     List (Γ × (Q → Γ)) :=
@@ -302,7 +300,7 @@ theorem satisfies_composeLabels (impl : Implementation α I P R Q Γ)
     simp [edgeAt, List.getD_eq_getElem?_getD]
   have hends (ed : Fin g.edges.length) :
       (fun b : Fin 2 => σ (G.ends ed b)) = ![σ g.edges[ed.val].src, σ g.edges[ed.val].dst] :=
-    funext fun b => by fin_cases b <;> rfl
+    funext fun b => match b with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
   have hl_src (ed : Fin g.edges.length) (ω : R) :
       L.getD (composeVertex number Fin.val (.inr (ed, ω))) defaultOut = A (.inr (ed, ω)) := by
     change L.getD (ed.val * width + (number (.inr (.inr ω))).val) defaultOut = _
@@ -315,7 +313,8 @@ theorem satisfies_composeLabels (impl : Implementation α I P R Q Γ)
     change _ = (T.composeProof G σ ∘ testerPos G ed) ((T.test (G.rel ed)).query ω q)
     rw [composeProof_comp_testerPos, hrel, ← hreal.query_eq (g.edges[ed.val]).constraint ω q]
     rcases impl.query (g.edges[ed.val]).constraint ω q with ⟨b, r⟩ | p
-    · fin_cases b <;>
+    · match b with
+      | ⟨0, _⟩ | ⟨1, _⟩ =>
         simp [AssignmentTester.honestProof, hencode, G, toGraph, ConstraintGraph.ends]
     · simp only [AssignmentTester.honestProof, Sum.elim_inr, ← hends ed]
       exact (haux (g.edges[ed.val]).constraint _ p).symm
@@ -325,11 +324,13 @@ theorem satisfies_composeLabels (impl : Implementation α I P R Q Γ)
     rcases pos with ⟨b, r⟩ | p
     · have hend := hg _ (List.getElem_mem ed.isLt)
       have hown : G.ends ed b < g.vertices + g.edges.length := by
-        fin_cases b
-        exacts [hend.1.trans_le (Nat.le_add_right _ _), hend.2.trans_le (Nat.le_add_right _ _)]
+        match b with
+        | ⟨0, _⟩ => exact hend.1.trans_le (Nat.le_add_right _ _)
+        | ⟨1, _⟩ => exact hend.2.trans_le (Nat.le_add_right _ _)
       change L.getD (G.ends ed b * width + (number (.inl r)).val) defaultOut = _
       rw [hslot hown (.inl r)]
-      fin_cases b <;>
+      match b with
+      | ⟨0, _⟩ | ⟨1, _⟩ =>
         simp [A, LocalTest.labellingOf, composeSlotLabel, AssignmentTester.composeProof,
           testerPos, G, toGraph, ConstraintGraph.ends, hencode]
     · change L.getD (ed.val * width + (number (.inr (.inl p))).val) defaultOut = _
@@ -394,7 +395,7 @@ attribute [local instance] HadamardTester.instFinEnumBool HadamardTester.Rand.fi
   Graph.SelectedComposeSlot.finEnum
 
 /-- Lift a vertex-label list through `composeSelectedEnumerated`. -/
-def composeSelectedLabels {α : Type} [FinEnum α] (default : α)
+@[nospecialize, noinline] def composeSelectedLabels {α : Type} [FinEnum α] (default : α)
     (g : Graph (α → α → Bool)) (labels : List α) : List SelectedAlphabet :=
   (SelectedHadamardTester.implementation (α := α)).composeLabels BitString.longCode
     (fun _ σ p => HadamardTester.honestProof σ (.inr p)) FinEnum.equiv default false g labels
@@ -449,6 +450,7 @@ variable {C α D : Type}
 
 /-- Lift a vertex-label list `labels` of `g` to truthful walk-opinion labels on
 `g.powerPreprocess eval fallback rotate T q walks`. -/
+@[nospecialize, noinline]
 def powerPreprocessLabels (fallback : C) (default : α) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (T : ℕ) (g : Graph C) (labels : List α) : List (PowerAlphabet D α T) :=
   let rot := fun p : Graph C × ((ℕ × Bool) × PreprocessLabel D) =>
@@ -580,6 +582,7 @@ local notation "Constraint" => (SelectedAlphabet → SelectedAlphabet → Bool)
 variable [FinEnum D]
 
 /-- Lift a vertex-label list through one normalized amplification round `g.amplify`. -/
+@[nospecialize, noinline]
 def amplifyLabels (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q]
     (g : Graph Constraint) (labels : List SelectedAlphabet) : List SelectedAlphabet :=
   let powered := g.powerPreprocess id fallback rotate T q (FinEnum.toList _)
@@ -611,13 +614,14 @@ theorem satisfies_amplifyLabels (fallback : Constraint)
       FinEnum.nodup_toList FinEnum.mem_toList defaultSelectedAlphabet hsat _) e
 
 /-- Joint graph-and-label step for `amplifyIter`. -/
-def amplifyIterStep (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[nospecialize, noinline] def amplifyIterStep (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (T q : ℕ) [NeZero q] :
     Graph Constraint × List SelectedAlphabet → Graph Constraint × List SelectedAlphabet
   | (g, labels) =>
     (g.amplify id fallback rotate T q, amplifyLabels fallback rotate T q g labels)
 
 /-- Compile a vertex-label list through `k` rounds of `amplifyIter`. -/
+@[nospecialize, noinline]
 def amplifyIterLabels (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (T q : ℕ) [NeZero q] (k : ℕ) (g : Graph Constraint) (labels : List SelectedAlphabet) :
     List SelectedAlphabet :=
@@ -711,8 +715,8 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
   have heval' : ComputableInPolyTime
       (fun p : Constraint × (SelectedAlphabet × SelectedAlphabet) => p.1 p.2.1 p.2.2)
       (encProd (encPi (encPi encBool)) (encProd encSelectedAlphabet encSelectedAlphabet))
-      encBool := by
-    polytime
+      encBool :=
+    Graph.isPolyTime_constraintTableEval encSelectedAlphabet
   have hfstEnc := fst (encoding (encConstraintTable (α := SelectedAlphabet)))
     (encList encSelectedAlphabet)
   have hsndEnc := snd (encoding (encConstraintTable (α := SelectedAlphabet)))
@@ -776,7 +780,7 @@ end AmplifyLabels
 section ArithmeticAmplifyLabels
 
 /-- Local `FinEnum` instance for `ZMod 257` used during `arithmeticAmplify` witness compilation. -/
-local instance instFinEnumZMod257Witness : FinEnum (ZMod 257) :=
+@[noinline] local instance instFinEnumZMod257Witness : FinEnum (ZMod 257) :=
   FinEnum.ofEquiv (Fin 257) (ZMod.finEquiv 257).toEquiv.symm
 
 attribute [local instance] HadamardTester.instFinEnumBool
@@ -787,6 +791,7 @@ open ConstraintGraph.Amplification.Arithmetic
 local notation "Constraint" => (SelectedAlphabet → SelectedAlphabet → Bool)
 
 /-- Lift vertex labels of `g` through the concrete `arithmeticAmplify` pipeline. -/
+@[nospecialize, noinline]
 def arithmeticAmplifyLabels (g : Graph Constraint) (labels : List SelectedAlphabet) :
     List SelectedAlphabet :=
   amplifyIterLabels (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
@@ -869,7 +874,7 @@ attribute [local instance] HadamardTester.instFinEnumBool
 
 /-- Compile a `SAT.npRelation` witness `w` for CNF formula `φ` into vertex labels of
 `gapGraph φ`. -/
-def gapGraphLabels (φ : CNF ℕ) (w : List Bool) : List SelectedAlphabet :=
+@[nospecialize, noinline] def gapGraphLabels (φ : CNF ℕ) (w : List Bool) : List SelectedAlphabet :=
   Graph.arithmeticAmplifyLabels (Graph.ofCompactCNF φ.to3CNF).composeSelectedEnumerated
     (composeSelectedLabels (fun _ => false) (Graph.ofCompactCNF φ.to3CNF)
       (ofCompactCNFLabels φ w))

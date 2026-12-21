@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 public import Mathlib.Data.Matrix.Basis
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Gadget
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import Mathlib.Tactic.Ring
 
 /-!
@@ -29,12 +28,14 @@ the paper's half to an arbitrary element of a commutative ring.
 
 ## Main results
 
-* `Matrix.permanent_twoEntrySelector`: the permanent after attaching the two ports.
+* `Cslib.ForMathlib.Matrix.permanent_twoEntrySelector`: the permanent after attaching the two ports.
 -/
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset Function
 
@@ -173,7 +174,8 @@ private theorem permanent_ports (A : Matrix (Fin d) (Fin d) R) (e f : Fin d × F
     · fin_cases i <;> simp [M, Q, P, extend, links, Function.swap]
     · fin_cases i <;> fin_cases j <;>
         simp [M, Q, P, extend, f.1.castSucc_ne_last.symm, f.2.castSucc_ne_last.symm]
-  rw [h, permanent_submatrix_equiv, permanent_extend, zero_mul, single_zero, add_zero,
+  rw [h, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv, permanent_extend, zero_mul,
+    single_zero, add_zero,
     permanent_extend, one_mul, extend_add_single, permanent_extend, one_mul]
 
 /-- The three-vertex gadget adds two unit edges and contributes an additional `2 * t` times
@@ -184,4 +186,4 @@ theorem permanent_twoEntrySelector (A : Matrix (Fin d) (Fin d) R) (e f : Fin d �
       (A + single f.1 f.2 1 + single e.1 e.2 1).permanent + 2 * t * A.permanent := by
   rw [twoEntrySelector, split_permanent, permanent_ports]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

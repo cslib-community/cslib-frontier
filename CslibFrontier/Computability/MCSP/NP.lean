@@ -98,7 +98,7 @@ theorem encInstance_apply (x : Instance) :
   rfl
 
 /-- The table of an instance is no longer than its encoding. -/
-private theorem two_pow_le_length_encInstance (x : Instance) :
+theorem two_pow_le_length_encInstance (x : Instance) :
     2 ^ x.arity ≤ (encInstance x).length := by enc_len [encInstance_apply, List.length_ofFn]
 
 /-- The number of gates a certificate for `t` samples on `n` inputs may describe: the threshold
@@ -325,8 +325,11 @@ theorem exists_verifier_append {x : Instance} (hx : x ∈ MCSP) :
     rw [Circuit.computes_single_iff.1 hc y, tableValue_ofFn, beq_self_eq_true]
 
 /-- `MCSP.verifier` verifies MCSP, with certificates of length `certPolynomial`. -/
-theorem isVerifier : IsVerifier encInstance certPolynomial verifier MCSP := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_of_verifier_eq_true hw) fun x hx => ?_
+theorem isVerifier : ∀ a, a ∈ MCSP ↔
+    ∃ w : List Bool, w.length = certPolynomial.eval (encInstance a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    fun x hx => ?_
   obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
   exact ⟨u, hu ▸ certLength_le x, fun k => hV _⟩
 
@@ -524,6 +527,6 @@ theorem computableInPolyTime_verifier :
 /-- **MCSP is in `NP`**, for instances encoded by their truth table and the threshold in
 binary. -/
 theorem mem_NP : MCSP ∈ NP encInstance :=
-  ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Cslib.MCSP

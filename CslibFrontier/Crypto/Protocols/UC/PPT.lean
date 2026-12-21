@@ -24,8 +24,8 @@ families (`Machine`, `Protocol`, `Adversary`, `Environment`, and `IdealFunctiona
 library's word model, following the typed-object-plus-encoding convention of `AdversaryOf.IsPPT`
 and building on `WordInterface` (`CslibFrontier.Crypto.Protocols.UC.WordInterface`).
 
-Every definition in this file is a library construction for this word model rather than
-Definition 6 of [Canetti2020]. In particular:
+Every definition and result in this file is original library infrastructure for this word model
+rather than Definition 6 of [Canetti2020]. In particular:
 
 1. `PPTParam.replyBound` and `EnvParam.replyBound` are explicit reply-length caps passed to
    `ProbOracleComp.lowerWith` (bounding how many bits are read from each lowered imported reply),
@@ -66,16 +66,22 @@ Definition 6 of [Canetti2020]. In particular:
   `Cslib.Crypto.Protocols.UC.Adversary.IsPPT`, `Cslib.Crypto.Protocols.UC.Environment.IsPPT`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.wordStep`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.PPTCertificate`,
-  `Cslib.Crypto.Protocols.UC.IdealFunctionality.IsPPT`: strict-PPT predicates and shared word-step
-  for UC machines, protocols, adversaries, environments, and ideal functionalities.
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.PPTCertificate.toProtocol`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.IsPPT`: strict-PPT predicates, shared
+  word-step, and protocol certificate lifting for UC machines, protocols, adversaries,
+  environments, and ideal functionalities.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.preserve_wordHandle`: invariant-and-growth bridge
   from `PPTCertificate` to `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`.
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_run_wordHandle`: running a
-  strict-PPT environment against any machine family equipped with a `PPTCertificate` under
-  polynomial-time parameter maps yields a uniform strict oracle-PPT program.
+* `Cslib.Crypto.Protocols.UC.WordCodec.isOraclePPTOn_run`: interpret a caller against a
+  sampled state and a word handler preserving valid encodings with bounded growth.
+* `Cslib.Crypto.Protocols.UC.Machine.isOraclePPTOn_run_wordHandle` and
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_run_wordHandle`: running a
+  strict-PPT distinguisher or environment against any machine family equipped with a
+  `PPTCertificate` under polynomial-time parameter maps yields a uniform strict oracle-PPT
+  program.
 * `Cslib.Crypto.Protocols.UC.Machine.isPPTFamily_id`: the forwarding machine `Machine.id` is
   strict PPT over any `WordInterface`.
 * `Cslib.Crypto.Protocols.UC.Adversary.isPPT_dummyAdversary`: the dummy adversary is strict PPT
@@ -99,9 +105,9 @@ open Probability Turing.MultiTapeTM
 
 /-! ### Activation parameters -/
 
-/-- Library construction (no cited definition): activation parameters for a UC machine family in
-this library's word model. Here `replyBound` is the prefix length read from each lowered imported
-oracle reply (not the import field of [Canetti2020], Section 3.2). -/
+/-- Activation parameters for a UC machine family in this library's word model. Here `replyBound` is
+the prefix length read from each lowered imported oracle reply (not the import field of
+[Canetti2020], Section 3.2). -/
 structure PPTParam (n : ℕ) : Type where
   /-- The security parameter. -/
   secParam : ℕ
@@ -112,16 +118,16 @@ structure PPTParam (n : ℕ) : Type where
 
 noncomputable section
 
-/-- Library construction (no cited definition): binary encoding of `PPTParam n` as framed unary
-`secParam`, framed unary `replyBound`, and `encFinite (Finset (Fin n))` `corrupted`. -/
+/-- Binary encoding of `PPTParam n` as framed unary `secParam`, framed unary `replyBound`, and
+`encFinite (Finset (Fin n))` `corrupted`. -/
 enc_structure encPPTParam (n : ℕ) : PPTParam n where
   secParam : encUnary, replyBound : encUnary, corrupted : (encFinite (Finset (Fin n)))
 
 end
 
-/-- Library construction (no cited definition): activation parameters for a UC environment in this
-library's word model. Here `replyBound` is the prefix length read from each lowered execution
-query (not the import field of [Canetti2020], Section 3.2). -/
+/-- Activation parameters for a UC environment in this library's word model. Here `replyBound` is
+the prefix length read from each lowered execution query (not the import field of [Canetti2020],
+Section 3.2). -/
 structure EnvParam : Type where
   /-- The security parameter. -/
   secParam : ℕ
@@ -130,18 +136,18 @@ structure EnvParam : Type where
   /-- Auxiliary input word passed to the environment. -/
   aux : List Bool
 
-/-- Library construction (no cited definition): binary encoding of `EnvParam` as framed unary
-`secParam`, framed unary `replyBound`, and unframed `aux` (`encBits`). -/
+/-- Binary encoding of `EnvParam` as framed unary `secParam`, framed unary `replyBound`, and
+unframed `aux` (`encBits`). -/
 enc_structure encEnvParam : EnvParam where
   secParam : encUnary, replyBound : encUnary, aux : encBits
 
 /-! ### State codecs, word activations, and strict-PPT certificates -/
 
-/-- Library construction (no cited definition): injective binary presentation of a type `α` with a
-total left-inverse decoder. Unlike `Turing.MultiTapeTM.Decoder`, this omits a standalone
-`ComputableInDegree` obligation on `decode`; instead `PPTCertificate.normalize` and
-`IdealFunctionality.PPTCertificate.normalize` certify the combined word map `enc ∘ decode` in
-polynomial time, matching `PPTCertificate.handle` (and `onInput` / `onBackdoor`). -/
+/-- Injective binary presentation of a type `α` with a total left-inverse decoder. Unlike
+`Turing.MultiTapeTM.Decoder`, this omits a standalone `ComputableInDegree` obligation on `decode`;
+instead `PPTCertificate.normalize` and `IdealFunctionality.PPTCertificate.normalize` certify the
+combined word map `enc ∘ decode` in polynomial time, matching `PPTCertificate.handle` (and
+`onInput` / `onBackdoor`). -/
 structure WordCodec (α : Type) : Type where
   /-- Injectively encode a value as a bit word. -/
   enc : α ↪ List Bool
@@ -150,29 +156,28 @@ structure WordCodec (α : Type) : Type where
   /-- Decoding an encoded value recovers it. -/
   decode_enc : ∀ s, decode (enc s) = s
 
-/-- Library construction (no cited definition): binary state presentation for a family of UC
-machines, supplying a `WordCodec` at every `(κ, C)`. -/
+/-- Binary state presentation for a family of UC machines, supplying a `WordCodec` at every
+`(κ, C)`. -/
 abbrev StateCodec {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (M : ℕ → Finset (Fin n) → Machine I E) : Type :=
   ∀ κ C, WordCodec (M κ C).State
 
-/-- Library construction (no cited definition): one word-level activation of `M p.secParam
-p.corrupted`. It decodes the exported request via `iE` and the state word via `codec`, runs the
-lowered activation with imported replies truncated to `p.replyBound` bits, and re-encodes the
-typed reply and updated state. -/
+/-- One word-level activation of `M p.secParam p.corrupted`. It decodes the exported request via
+`iE` and the state word via `codec`, runs the lowered activation with imported replies truncated to
+`p.replyBound` bits, and re-encodes the typed reply and updated state. -/
 @[expose] def wordHandle {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (M : ℕ → Finset (Fin n) → Machine I E)
     (iI : WordInterface I) (iE : WordInterface E) (codec : StateCodec M)
     (p : PPTParam n) (request : iE.Channel × List Bool) (state : List Bool) :
-    WordOracleComp iI.Channel (List Bool × List Bool) :=
+    FunctionOracleComp iI.Channel (List Bool × List Bool) :=
   let q := iE.decodeQuery request.1 request.2
   (fun result => (iE.reply q result.1, (codec p.secParam p.corrupted).enc result.2)) <$>
     ProbOracleComp.lowerWith iI p.replyBound
       (((M p.secParam p.corrupted).handle q).run
         ((codec p.secParam p.corrupted).decode state))
 
-/-- Library construction (no cited definition; not Definition 6 of [Canetti2020]): a strict-PPT
-certificate for a UC machine family `M` in this library's word model.
+/-- A strict-PPT certificate for a UC machine family `M` in this library's word model (not
+Definition 6 of [Canetti2020]).
 
 * `init` certifies `(M p.secParam p.corrupted).init` under `encPPTParam n` so it shares the
   parameter encoding with `handle`; the initialization program ignores `p.replyBound`.
@@ -224,8 +229,7 @@ structure PPTCertificate {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE 
       (wordHandle M iI iE codec p request ((codec p.secParam p.corrupted).enc s)),
       result.2.length ≤ ((codec p.secParam p.corrupted).enc s).length + growth p request.2
 
-/-- Library infrastructure (no cited result): `PPTCertificate.preserve` in the exact invariant
-and additive-growth form consumed by
+/-- `PPTCertificate.preserve` in the exact invariant and additive-growth form consumed by
 `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`. -/
 theorem PPTCertificate.preserve_wordHandle {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
@@ -244,38 +248,38 @@ theorem PPTCertificate.preserve_wordHandle {n : ℕ} {ιI ιE : Type} {I : ιI �
 
 /-! ### Strict-PPT predicates for UC machines, protocols, adversaries, and environments -/
 
-/-- Library construction (no cited definition; not Definition 6 of [Canetti2020]): a UC machine
-family is strict PPT in this library's word model when it admits a `PPTCertificate`. -/
+/-- A UC machine family is strict PPT in this library's word model when it admits a `PPTCertificate`
+(not Definition 6 of [Canetti2020]). -/
 @[expose] def Machine.IsPPTFamily {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (M : ℕ → Finset (Fin n) → Machine I E) (iI : WordInterface I) (iE : WordInterface E) : Prop :=
   Nonempty (PPTCertificate M iI iE)
 
-/-- Library construction (no cited definition; follows the typed-object-plus-encoding convention
-of `AdversaryOf.IsPPT`, not Definition 6 of [Canetti2020]): a UC protocol is strict PPT in this
-library's word model for party port `party` and network port `netPort` when it admits a
-`PPTCertificate` over `WordInterface.empty` and `WordInterface.protocol party netPort`. No
-implication to or from `Protocol.PolyBounded` is claimed. -/
+/-- A UC protocol is strict PPT in this library's word model for party port `party` and network port
+`netPort` when it admits a `PPTCertificate` over `WordInterface.empty` and
+`WordInterface.protocol party netPort` (follows the typed-object-plus-encoding convention of
+`AdversaryOf.IsPPT`, not Definition 6 of [Canetti2020]). No implication to or from
+`Protocol.PolyBounded` is claimed. -/
 @[expose] def Protocol.IsPPT {n : ℕ} {In Out NetQ NetR : Type}
     (π : Protocol n In Out NetQ NetR)
     (party : WordPort (Fin n × In) (Option Out)) (netPort : WordPort NetQ NetR) : Prop :=
   Machine.IsPPTFamily π WordInterface.empty (WordInterface.protocol party netPort)
 
-/-- Library construction (no cited definition; follows the typed-object-plus-encoding convention
-of `AdversaryOf.IsPPT`, not Definition 6 of [Canetti2020]): a UC adversary is strict PPT in this
-library's word model for imported network port `netPort` and exported adversary port `adv` when it
-admits a `PPTCertificate` over `WordInterface.net netPort` and `WordInterface.net adv`. No
-implication to or from `Adversary.PolyBounded` is claimed. -/
+/-- A UC adversary is strict PPT in this library's word model for imported network port `netPort`
+and exported adversary port `adv` when it admits a `PPTCertificate` over `WordInterface.net netPort`
+and `WordInterface.net adv` (follows the typed-object-plus-encoding convention of
+`AdversaryOf.IsPPT`, not Definition 6 of [Canetti2020]). No implication to or from
+`Adversary.PolyBounded` is claimed. -/
 @[expose] def Adversary.IsPPT {n : ℕ} {AdvQ AdvR NetQ NetR : Type}
     (A : Adversary n AdvQ AdvR NetQ NetR)
     (netPort : WordPort NetQ NetR) (adv : WordPort AdvQ AdvR) : Prop :=
   Machine.IsPPTFamily A (WordInterface.net netPort) (WordInterface.net adv)
 
-/-- Library construction (no cited definition; follows the typed-object-plus-encoding convention
-of `AdversaryOf.IsPPT` and aligns docstring style with `MPC.Environment.IsPPT`, not Definition 6 of
-[Canetti2020]): a UC environment is uniform strict oracle PPT for `party` and `adv` when one
-uniform strict oracle-PPT machine reads `encEnvParam` (unary `secParam`, unary `replyBound`, and
-`aux`) and simulates the lowered execution program `ProbOracleComp.lowerWith
-(WordInterface.exec party adv) e.replyBound (Z e.secParam e.aux)`.
+/-- A UC environment is uniform strict oracle PPT for `party` and `adv` when one uniform strict
+oracle-PPT machine reads `encEnvParam` (unary `secParam`, unary `replyBound`, and `aux`) and
+simulates the lowered execution program `ProbOracleComp.lowerWith (WordInterface.exec party adv)
+e.replyBound (Z e.secParam e.aux)` (not Definition 6 of [Canetti2020]). This follows the
+typed-object-plus-encoding convention of `AdversaryOf.IsPPT` and aligns docstring style with
+`MPC.Environment.IsPPT`.
 
 Because the clock is polynomial in `secParam + replyBound + aux.length`, this admits environments
 whose work grows with `replyBound` and `aux.length` (unlike `Environment.PolyBounded`'s `κ`-only
@@ -289,20 +293,20 @@ call budget), and it is uniform (no nonuniform advice). No implication to or fro
 
 /-! ### Ideal functionalities -/
 
-/-- Library construction (no cited definition): one word-level activation of a closed ideal
-functionality step `step`, decoding the request word through `port` and the state word through
-`codec`, running `step`, and re-encoding the reply and updated state. -/
+/-- One word-level activation of a closed ideal functionality step `step`, decoding the request word
+through `port` and the state word through `codec`, running `step`, and re-encoding the reply and
+updated state. -/
 @[expose] def IdealFunctionality.wordStep {Q R S : Type} (port : WordPort Q R)
     (codec : WordCodec S) (step : Q → StateT S ProbComp R) (p : List Bool × List Bool) :
     ProbComp (List Bool × List Bool) :=
   (fun result => (port.reply result.1, codec.enc result.2)) <$>
     (step (port.queryDecoder.decode p.1)).run (codec.decode p.2)
 
-/-- Library construction (no cited definition; not Definition 6 of [Canetti2020]): a strict-PPT
-certificate for a UC ideal functionality in this library's word model. Because an ideal
-functionality makes no imported oracle calls and `onInput`/`onBackdoor` do not depend on `κ` or `C`,
-`init` is certified on `(κ, C)` while `onInput` and `onBackdoor` are certified as closed `IsPPTOn`
-programs on `(request word, state word)` with one additive encoded-state growth bound. -/
+/-- A strict-PPT certificate for a UC ideal functionality in this library's word model (not
+Definition 6 of [Canetti2020]). Because an ideal functionality makes no imported oracle calls and
+`onInput`/`onBackdoor` do not depend on `κ` or `C`, `init` is certified on `(κ, C)` while `onInput`
+and `onBackdoor` are certified as closed `IsPPTOn` programs on `(request word, state word)` with one
+additive encoded-state growth bound. -/
 structure IdealFunctionality.PPTCertificate {n : ℕ} {In Out BackQ BackR : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
     (party : WordPort (Fin n × In) (Option Out)) (back : WordPort BackQ BackR) : Type where
@@ -343,10 +347,9 @@ structure IdealFunctionality.PPTCertificate {n : ℕ} {In Out BackQ BackR : Type
     ∀ result ∈ (ProbComp.eval ((F.onBackdoor (back.queryDecoder.decode req)).run s)).support,
       (stateCodec.enc result.2).length ≤ (stateCodec.enc s).length + growth req
 
-/-- Library construction (no cited definition; follows the typed-object-plus-encoding convention
-of `AdversaryOf.IsPPT`, not Definition 6 of [Canetti2020]): a UC ideal functionality is strict PPT
-in this library's word model for party port `party` and backdoor port `back` when it admits an
-`IdealFunctionality.PPTCertificate`. -/
+/-- A UC ideal functionality is strict PPT in this library's word model for party port `party` and
+backdoor port `back` when it admits an `IdealFunctionality.PPTCertificate` (follows the
+typed-object-plus-encoding convention of `AdversaryOf.IsPPT`, not Definition 6 of [Canetti2020]). -/
 @[expose] def IdealFunctionality.IsPPT {n : ℕ} {In Out BackQ BackR : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
     (party : WordPort (Fin n × In) (Option Out)) (back : WordPort BackQ BackR) : Prop :=
@@ -354,9 +357,8 @@ in this library's word model for party port `party` and backdoor port `back` whe
 
 /-! ### Environment-machine composition -/
 
-/-- Library construction (no cited definition): state-passing word-level execution of a lowered
-UC environment `Z` evaluated at `envParam e` against `wordHandle` at `param e`, starting from an
-already-encoded machine state `state`. -/
+/-- State-passing word-level execution of a lowered UC environment `Z` evaluated at `envParam e`
+against `wordHandle` at `param e`, starting from an already-encoded machine state `state`. -/
 @[expose] def wordRunFrom
     {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out AdvQ AdvR : Type}
     (M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out AdvQ AdvR))
@@ -365,7 +367,7 @@ already-encoded machine state `state`. -/
     (Z : Environment n In Out AdvQ AdvR)
     (param : EnvParam → PPTParam n) (envParam : EnvParam → EnvParam)
     (e : EnvParam) (state : List Bool) :
-    WordOracleComp iI.Channel (Bool × List Bool) :=
+    FunctionOracleComp iI.Channel (Bool × List Bool) :=
   let iE := WordInterface.exec party adv
   let ep := envParam e
   (OracleComp.interpret
@@ -374,10 +376,10 @@ already-encoded machine state `state`. -/
       (wordHandle M iI iE codec (param e)))
     (ProbOracleComp.lowerWith iE ep.replyBound (Z ep.secParam ep.aux))).run state
 
-/-- Library construction (no cited definition): word-level execution of a lowered UC environment
-`Z` evaluated at `envParam e` against a machine family `M` at `param e` equipped with a
-`StateCodec`, sampling the encoded initial state of `M (param e).secParam (param e).corrupted` and
-interpreting the lowered environment through `wordHandle`. -/
+/-- Word-level execution of a lowered UC environment `Z` evaluated at `envParam e` against a machine
+family `M` at `param e` equipped with a `StateCodec`, sampling the encoded initial state of
+`M (param e).secParam (param e).corrupted` and interpreting the lowered environment through
+`wordHandle`. -/
 @[expose] def wordRun
     {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out AdvQ AdvR : Type}
     (M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out AdvQ AdvR))
@@ -385,17 +387,109 @@ interpreting the lowered environment through `wordHandle`. -/
     (adv : WordPort AdvQ AdvR) (codec : StateCodec M)
     (Z : Environment n In Out AdvQ AdvR)
     (param : EnvParam → PPTParam n) (envParam : EnvParam → EnvParam) (e : EnvParam) :
-    WordOracleComp iI.Channel Bool := do
+    FunctionOracleComp iI.Channel Bool := do
   let p := param e
   let s0 ← ProbOracleComp.sample
     ((codec p.secParam p.corrupted).enc <$> (M p.secParam p.corrupted).init)
   Prod.fst <$> wordRunFrom M iI party adv codec Z param envParam e s0
 
-/-- Library infrastructure (no cited result): running a strict-PPT environment at `envParam e`
-against any machine family equipped with a `PPTCertificate` at `param e` via `wordRun`
+/-- Uniformly sample the encoded initial state, interpret a caller against a word handler
+and return the caller's output. The typed state may depend on the caller's parameters.
+Preservation and additive growth need only hold on the image of the state codec. -/
+theorem WordCodec.isOraclePPTOn_run {Op Ext : Type} [DecidableEq Op] [Finite Op]
+    [DecidableEq Ext] [Finite Ext] {State : EnvParam → Type} (codec : ∀ e, WordCodec (State e))
+    (init : ∀ e, ProbComp (State e))
+    {caller : EnvParam → FunctionOracleComp Op Bool}
+    (handler : EnvParam → Op × List Bool → List Bool →
+      FunctionOracleComp Ext (List Bool × List Bool))
+    (growth : EnvParam → List Bool → ℕ)
+    (hcaller : IsOraclePPTOn encEnvParam encBool caller)
+    (hinit : IsPPTOn encEnvParam encBits (fun e => (codec e).enc <$> init e))
+    (hhandler : IsOraclePPTOn (encHandlerCall encEnvParam (encFinite Op) encBits)
+      (encProd encBits encBits) (fun x => handler x.1 x.2.1 x.2.2))
+    (hgrowth : PolyBounded (fun x => (encProd encEnvParam encBits x).length)
+      (fun x => growth x.1 x.2))
+    (hpreserve : ∀ e request state, state ∈ Set.range (codec e).enc →
+      ∀ result ∈ OracleComp.support (handler e request state),
+        result.2 ∈ Set.range (codec e).enc ∧
+        result.2.length ≤ state.length + growth e request.2) :
+    IsOraclePPTOn encEnvParam encBool (fun e => do
+      let s ← ProbOracleComp.sample ((codec e).enc <$> init e)
+      Prod.fst <$> (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (handler e)) (caller e)).run s) := by
+  let Valid := { x : EnvParam × List Bool // x.2 ∈ Set.range (codec x.1).enc }
+  let encValid : Valid ↪ List Bool :=
+    (Function.Embedding.subtype _).trans (encProd encEnvParam encBits)
+  have hval : ComputableInPolyTime (fun x : Valid => x.val)
+      encValid (encProd encEnvParam encBits) := ComputableInPolyTime.of_eq fun _ => rfl
+  have hvalid : IsPPTOn encEnvParam encValid (fun e =>
+      (fun s => (⟨(e, (codec e).enc s), ⟨s, rfl⟩⟩ : Valid)) <$> init e) := by
+    have h := hinit.keep_input
+    rw [isPPTOn_iff_encoded] at h ⊢
+    refine h.congr fun e => ?_
+    simp only [encValid, Function.Embedding.trans_apply, ProbComp.eval_map, PMF.map_comp,
+      Function.comp_def]
+    rfl
+  have hproj : ComputableInPolyTime (fun x : Valid × List Bool => (x.1.val.1, x.2))
+      (encProd encValid encBits) (encProd encEnvParam encBits) := by realize_ppt
+  have hstep := IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
+    (operationEncoding := encFinite Op) hcaller (prepare := fun x : Valid => x.val.1)
+    (input := encValid) (by realize_ppt) (handler := fun x => handler x.val.1)
+    (hhandler.preprocess (prepare := fun x : Valid × (Op × List Bool) × List Bool =>
+      (x.1.val.1, x.2)) (by realize_ppt [encHandlerCall]))
+    (initial := fun x => x.val.2) (by realize_ppt) (fun x w => w ∈ Set.range (codec x.val.1).enc)
+    (fun x => x.property) (growth := fun x => growth x.val.1)
+    (hgrowth.comp hproj.polyBounded_length) (fun x => hpreserve x.val.1)
+  refine ((hvalid.isOraclePPTOn.bind hstep).map (f := Prod.fst) (by realize_ppt)).congr
+    fun e σ oracle w => ?_
+  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.bind_map, PMF.map_bind,
+    Function.comp_def]
+
+/-- Running a uniform strict oracle-PPT program `Z` at `envParam e` against any machine family
+equipped with a `PPTCertificate` over an arbitrary exported `WordInterface iE` at `param e`
 (sampling the initial encoded state via `cert.init` and interpreting lowered queries via
 `cert.handle` with polynomially bounded additive state growth `cert.preserve_wordHandle`) yields a
 uniform strict oracle-PPT program over `iI.Channel`. -/
+theorem Machine.isOraclePPTOn_run_wordHandle
+    {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {Z : ℕ → List Bool → ProbOracleComp E Bool}
+    (hZ : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e => ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux)))
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    (cert : PPTCertificate M iI iE)
+    {param : EnvParam → PPTParam n} {envParam : EnvParam → EnvParam}
+    (hparam : ComputableInPolyTime param encEnvParam (encPPTParam n))
+    (henv : ComputableInPolyTime envParam encEnvParam encEnvParam) :
+    IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool (fun e => do
+      let p := param e
+      let ep := envParam e
+      let s0 ← ProbOracleComp.sample
+        ((cert.codec p.secParam p.corrupted).enc <$> (M p.secParam p.corrupted).init)
+      Prod.fst <$> (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (wordHandle M iI iE cert.codec p))
+        (ProbOracleComp.lowerWith iE ep.replyBound (Z ep.secParam ep.aux))).run s0) := by
+  have hproj : ComputableInPolyTime (fun x : EnvParam × List Bool => (param x.1, x.2))
+      (encProd encEnvParam encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
+  exact WordCodec.isOraclePPTOn_run
+    (fun e => cert.codec (param e).secParam (param e).corrupted)
+    (fun e => (M (param e).secParam (param e).corrupted).init)
+    (fun e => wordHandle M iI iE cert.codec (param e)) (fun e => cert.growth (param e))
+    (hZ.preprocess henv) (cert.init.preprocess hparam)
+    (cert.handle.preprocess
+      (prepare := fun x : EnvParam × (iE.Channel × List Bool) × List Bool => (param x.1, x.2))
+      (by realize_ppt [encHandlerCall]))
+    (cert.growth_poly.comp hproj.polyBounded_length) (fun e => cert.preserve_wordHandle (param e))
+
+/-- Running a strict-PPT environment at `envParam e` against any machine family equipped with a
+`PPTCertificate` at `param e` via `wordRun` (sampling the initial encoded state via `cert.init` and
+interpreting lowered queries via `cert.handle` with polynomially bounded additive state growth
+`cert.preserve_wordHandle`) yields a uniform strict oracle-PPT program over `iI.Channel`. -/
 theorem Environment.IsPPT.isOraclePPTOn_run_wordHandle
     {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out AdvQ AdvR : Type}
     {party : WordPort (Fin n × In) (Option Out)} {adv : WordPort AdvQ AdvR}
@@ -408,76 +502,19 @@ theorem Environment.IsPPT.isOraclePPTOn_run_wordHandle
     (hparam : ComputableInPolyTime param encEnvParam (encPPTParam n))
     (henv : ComputableInPolyTime envParam encEnvParam encEnvParam) :
     IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
-      (wordRun M iI party adv cert.codec Z param envParam) := by
-  let iE := WordInterface.exec party adv
-  let ValidState : Type :=
-    { x : EnvParam × List Bool //
-      x.2 ∈ Set.range (cert.codec (param x.1).secParam (param x.1).corrupted).enc }
-  let encValid : ValidState ↪ List Bool :=
-    (Function.Embedding.subtype _).trans (encProd encEnvParam encBits)
-  have hval : ComputableInPolyTime (fun x : ValidState => x.val)
-      encValid (encProd encEnvParam encBits) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hinitBase : IsPPTOn encEnvParam (encProd encEnvParam encBits) fun e =>
-      (fun w => (e, w)) <$>
-        ((cert.codec (param e).secParam (param e).corrupted).enc <$>
-          (M (param e).secParam (param e).corrupted).init) :=
-    (cert.init.preprocess hparam).keep_input
-  have hinitValid : IsPPTOn encEnvParam encValid fun e =>
-      (fun s => (⟨(e, (cert.codec (param e).secParam (param e).corrupted).enc s),
-        ⟨s, rfl⟩⟩ : ValidState)) <$>
-        (M (param e).secParam (param e).corrupted).init := by
-    rw [isPPTOn_iff_encoded] at hinitBase ⊢
-    refine hinitBase.congr fun e => ?_
-    simp only [encValid, Function.Embedding.trans_apply, ProbComp.eval_map, PMF.map_comp,
-      Function.comp_def]
-    rfl
-  have hstep : IsOraclePPTOn (Operation := iI.Channel)
-      encValid (encProd encBool encBits) fun x =>
-        wordRunFrom M iI party adv cert.codec Z param envParam x.val.1 x.val.2 := by
-    have hhandler : IsOraclePPTOn
-        (encHandlerCall encValid (encFinite iE.Channel) encBits)
-        (encProd encBits encBits)
-        (fun x => wordHandle M iI iE cert.codec (param x.1.val.1) x.2.1 x.2.2) :=
-      cert.handle.preprocess
-        (input := encHandlerCall encValid (encFinite iE.Channel) encBits)
-        (prepare := fun x => (param x.1.val.1, x.2)) (by realize_ppt [encHandlerCall])
-    have hgrowthProj : ComputableInPolyTime
-        (fun pair : ValidState × List Bool => (param pair.1.val.1, pair.2))
-        (encProd encValid encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
-    have hgrowth : Turing.MultiTapeTM.PolyBounded
-        (fun pair : ValidState × List Bool => (encProd encValid encBits pair).length)
-        (fun pair => cert.growth (param pair.1.val.1) pair.2) :=
-      cert.growth_poly.comp hgrowthProj.polyBounded_length
-    exact IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
-      (Operation := iE.Channel) (External := iI.Channel)
-      (operationEncoding := encFinite iE.Channel)
-      (program := fun e : EnvParam =>
-        ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux))
-      hZ (prepare := fun x : ValidState => envParam x.val.1) (by realize_ppt) hhandler
-      (initial := fun x : ValidState => x.val.2) (by realize_ppt)
-      (fun x state =>
-        state ∈ Set.range (cert.codec (param x.val.1).secParam (param x.val.1).corrupted).enc)
-      (fun x => x.property) hgrowth
-      (fun x req state hinv result hmem =>
-        cert.preserve_wordHandle (param x.val.1) req state hinv result hmem)
-  refine ((hinitValid.isOraclePPTOn.bind hstep).map (f := Prod.fst) (by realize_ppt)).congr
-    fun e State oracle s => ?_
-  simp only [wordRun, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.bind_map, PMF.map_bind,
-    Function.comp_def]
+      (wordRun M iI party adv cert.codec Z param envParam) :=
+  Machine.isOraclePPTOn_run_wordHandle hZ cert hparam henv
 
 /-! ### Baseline certificates -/
 
-/-- Library construction (no cited definition): canonical `WordCodec` for `PUnit` states,
-encoding `PUnit.unit` as `[]`. -/
+/-- Canonical `WordCodec` for `PUnit` states, encoding `PUnit.unit` as `[]`. -/
 @[expose] def punitWordCodec : WordCodec PUnit where
   enc := ⟨fun _ => [], fun a b _ => by cases a; cases b; rfl⟩
   decode := fun _ => PUnit.unit
   decode_enc := fun _ => rfl
 
-/-- Library infrastructure (no cited result): the stateless forwarding machine `Machine.id E` has
-a strict-PPT certificate over any `WordInterface E`. -/
+/-- The stateless forwarding machine `Machine.id E` has a strict-PPT certificate over any
+`WordInterface E`. -/
 theorem Machine.isPPTFamily_id {n : ℕ} {ι : Type} {E : ι → Type} (I : WordInterface E) :
     Machine.IsPPTFamily (fun (_ : ℕ) (_ : Finset (Fin n)) => Machine.id E) I I := by
   refine ⟨{
@@ -513,66 +550,73 @@ theorem Machine.isPPTFamily_id {n : ℕ} {ι : Type} {E : ι → Type} (I : Word
     rcases hresult with ⟨x, _, rfl⟩
     exact Nat.le_refl 0
 
-/-- Library infrastructure (no cited result): the dummy adversary forwarding `netSpec NetQ NetR` has
-a strict-PPT certificate in this library's word model (toward `#6043`, not Definition 6 of
-`[Canetti2020]`). -/
+/-- The dummy adversary forwarding `netSpec NetQ NetR` has a strict-PPT certificate in this
+library's word model (not Definition 6 of [Canetti2020]). -/
 theorem Adversary.isPPT_dummyAdversary (n : ℕ) {NetQ NetR : Type} (net : WordPort NetQ NetR) :
     (dummyAdversary n NetQ NetR).IsPPT net net :=
   Machine.isPPTFamily_id (WordInterface.net net)
 
-/-- Library infrastructure (no cited result): a strict-PPT ideal functionality induces a strict-PPT
-protocol via `IdealFunctionality.toProtocol`. -/
+/-- A strict-PPT certificate on an ideal functionality induces a concrete `PPTCertificate` on
+`F.toProtocol` with state codec `cert.stateCodec`. -/
+@[expose] noncomputable def IdealFunctionality.PPTCertificate.toProtocol {n : ℕ}
+    {In Out BackQ BackR : Type} {F : IdealFunctionality n In Out BackQ BackR}
+    {party : WordPort (Fin n × In) (Option Out)} {back : WordPort BackQ BackR}
+    (cert : F.PPTCertificate party back) :
+    Cslib.Crypto.Protocols.UC.PPTCertificate F.toProtocol WordInterface.empty
+      (WordInterface.protocol party back) :=
+  let codec : StateCodec F.toProtocol := fun _ _ => cert.stateCodec
+  { codec := codec
+    init := by
+      exact cert.init.preprocess
+        (prepare := fun p : PPTParam n => (p.secParam, p.corrupted)) (by realize_ppt)
+    handle := by
+      let iP := WordInterface.protocol party back
+      have hreqState : ComputableInPolyTime
+          (fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
+          (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
+          (encProd encBits encBits) := by realize_ppt [encHandlerCall]
+      let branch : iP.Channel → PPTParam n × (iP.Channel × List Bool) × List Bool →
+          FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+        match c with
+        | .inl () => ProbOracleComp.sample
+            (IdealFunctionality.wordStep party cert.stateCodec
+              (fun q => F.onInput q.1 q.2) (x.2.1.2, x.2.2))
+        | .inr () => ProbOracleComp.sample
+            (IdealFunctionality.wordStep back cert.stateCodec F.onBackdoor (x.2.1.2, x.2.2))
+      refine (IsOraclePPTOn.finite_cases (Operation := WordInterface.empty.Channel)
+          (Tag := iP.Channel)
+          (tag := fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => x.2.1.1)
+          (branch := branch) (by realize_ppt [encHandlerCall]) ?_).congr
+        fun x State oracle s => ?_
+      · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
+        · exact (cert.onInput.preprocess hreqState).isOraclePPTOn
+        · exact (cert.onBackdoor.preprocess hreqState).isOraclePPTOn
+      · rcases x with ⟨p, ⟨ch, req⟩, state⟩
+        rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
+          simp only [branch, IdealFunctionality.wordStep, wordHandle, IdealFunctionality.toProtocol,
+            WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run,
+            ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample, ProbOracleComp.sample_map] <;>
+          rfl
+    normalize := cert.normalize.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
+    growth := fun _ w => cert.growth w
+    growth_poly := by growth_poly [cert.growth_poly]
+    preserve := fun p request s result hresult => by
+      rcases request with ⟨ch, req⟩
+      rw [wordHandle, (codec p.secParam p.corrupted).decode_enc] at hresult
+      rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
+        simp only [IdealFunctionality.toProtocol, codec, WordInterface.protocol, WordInterface.sum,
+          WordInterface.net, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample,
+          OracleComp.mem_supportWith_map_iff, ProbOracleComp.support_sample] at hresult <;>
+        obtain ⟨r, hr, rfl⟩ := hresult
+      exacts [cert.preserve_onInput req s r hr, cert.preserve_onBackdoor req s r hr] }
+
+/-- A strict-PPT ideal functionality induces a strict-PPT protocol via
+`IdealFunctionality.toProtocol`. -/
 theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type}
     {F : IdealFunctionality n In Out BackQ BackR}
     {party : WordPort (Fin n × In) (Option Out)} {back : WordPort BackQ BackR}
     (h : F.IsPPT party back) :
-    F.toProtocol.IsPPT party back := by
-  rcases h with ⟨cert⟩
-  let codec : StateCodec F.toProtocol := fun _ _ => cert.stateCodec
-  refine ⟨{
-    codec := codec
-    init := cert.init.preprocess
-      (prepare := fun p : PPTParam n => (p.secParam, p.corrupted)) (by realize_ppt)
-    handle := ?_
-    normalize := cert.normalize.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
-    growth := fun _ w => cert.growth w
-    growth_poly := by growth_poly [cert.growth_poly]
-    preserve := ?_ }⟩
-  · let iP := WordInterface.protocol party back
-    have hreqState : ComputableInPolyTime
-        (fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
-        (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
-        (encProd encBits encBits) := by realize_ppt [encHandlerCall]
-    let branch : iP.Channel → PPTParam n × (iP.Channel × List Bool) × List Bool →
-        WordOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
-      match c with
-      | .inl () => ProbOracleComp.sample
-          (IdealFunctionality.wordStep party cert.stateCodec
-            (fun q => F.onInput q.1 q.2) (x.2.1.2, x.2.2))
-      | .inr () => ProbOracleComp.sample
-          (IdealFunctionality.wordStep back cert.stateCodec F.onBackdoor (x.2.1.2, x.2.2))
-    refine (IsOraclePPTOn.finite_cases (Operation := WordInterface.empty.Channel)
-        (Tag := iP.Channel)
-        (tag := fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => x.2.1.1)
-        (branch := branch) (by realize_ppt [encHandlerCall]) ?_).congr
-      fun x State oracle s => ?_
-    · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
-      · exact (cert.onInput.preprocess hreqState).isOraclePPTOn
-      · exact (cert.onBackdoor.preprocess hreqState).isOraclePPTOn
-    · rcases x with ⟨p, ⟨ch, req⟩, state⟩
-      rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
-        simp only [branch, IdealFunctionality.wordStep, wordHandle, IdealFunctionality.toProtocol,
-          codec, WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample, ProbOracleComp.sample_map] <;>
-        rfl
-  · intro p request s result hresult
-    rcases request with ⟨ch, req⟩
-    rw [wordHandle, (codec p.secParam p.corrupted).decode_enc] at hresult
-    rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
-      simp only [IdealFunctionality.toProtocol, codec, WordInterface.protocol, WordInterface.sum,
-        WordInterface.net, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample,
-        OracleComp.mem_supportWith_map_iff, ProbOracleComp.support_sample] at hresult <;>
-      obtain ⟨r, hr, rfl⟩ := hresult
-    exacts [cert.preserve_onInput req s r hr, cert.preserve_onBackdoor req s r hr]
+    F.toProtocol.IsPPT party back :=
+  let ⟨cert⟩ := h; ⟨cert.toProtocol⟩
 
 end Cslib.Crypto.Protocols.UC

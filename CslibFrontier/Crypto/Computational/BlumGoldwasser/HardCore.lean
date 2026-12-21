@@ -11,13 +11,10 @@ public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Scheme
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordDecoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -50,9 +47,8 @@ within `5 / 2 ^ n` of uniform quadratic-residue squaring (`advantage_rabinSample
 
 ## Main results
 
-* `Cslib.Crypto.BlumGoldwasser.uniform_units_map_sq`,
-  `Cslib.Crypto.BlumGoldwasser.uniformQR_map_sq`: squaring sends uniform units to uniform quadratic
-  residues and preserves uniform quadratic residues.
+* `Cslib.Crypto.BlumGoldwasser.uniformQR_map_sq`: squaring preserves uniform quadratic residues
+  modulo a Blum integer.
 * `Cslib.Crypto.BlumGoldwasser.advantage_rabinSample_qr_le`: the dyadic Rabin challenge law is
   within `5 / 2 ^ n` of uniform quadratic-residue squaring.
 * `Cslib.Crypto.BlumGoldwasser.isPPTOn_rabinGLInverter`: uniform strict-PPT certificate for
@@ -98,32 +94,9 @@ private theorem listDot_ofFn_bits {L : ℕ} (a : ℕ) (query : BitString L) :
 /-! ### Uniformity of quadratic residues under squaring -/
 
 /-- Uniform distribution on the quadratic residues in `(ZMod d.modulus)ˣ`. -/
-noncomputable def uniformQR (d : BlumDesc) : PMF (ZMod d.modulus)ˣ :=
+@[expose] noncomputable def uniformQR (d : BlumDesc) : PMF (ZMod d.modulus)ˣ :=
   letI : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
-  PMF.uniformOfFinset (quadResidueSet d.p d.q) (by
-    refine ⟨1, ?_⟩
-    rw [mem_quadResidueSet_iff, Subgroup.mem_square]
-    exact ⟨1, (mul_one 1).symm⟩)
-
-/-- Squaring sends a uniform unit modulo `p * q` to a uniform quadratic residue. -/
-theorem uniform_units_map_sq (d : BlumDesc) [NeZero (d.p * d.q)] :
-    (PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map (fun u => u ^ 2) = uniformQR d := by
-  classical
-  unfold uniformQR
-  let sqHom : (ZMod (d.p * d.q))ˣ →* Subgroup.square (ZMod (d.p * d.q))ˣ :=
-    { toFun := fun u => ⟨u ^ 2, ⟨u, sq u⟩⟩
-      map_one' := by ext; simp
-      map_mul' := fun a b => by ext; simp [mul_pow] }
-  have hsurj : Function.Surjective sqHom := by
-    rintro ⟨x, u, rfl⟩
-    exact ⟨u, by ext; simp [sqHom, sq]⟩
-  let e : Subgroup.square (ZMod (d.p * d.q))ˣ ≃ quadResidueSet d.p d.q :=
-    Equiv.subtypeEquivRight fun x => (mem_quadResidueSet_iff d.p d.q x).symm
-  rw [show (fun u : (ZMod (d.p * d.q))ˣ => u ^ 2) = Subtype.val ∘ sqHom from rfl, ← PMF.map_comp,
-    Probability.PMF.uniformOfFintype_map_monoidHom sqHom hsurj]
-  have : Nonempty (quadResidueSet d.p d.q) := ⟨e 1⟩
-  rw [← Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)]
-  relabel_uniform e
+  PMF.uniformOfFinset (quadResidueSet d.p d.q) (quadResidueSet_nonempty d.p d.q)
 
 /-- Squaring preserves the uniform distribution on quadratic residues modulo a Blum integer. -/
 theorem uniformQR_map_sq (d : BlumDesc) :
@@ -192,7 +165,7 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
           K (s : ZMod d.modulus).val :=
       (PMF.bind_map (uniformQR d) (fun s : (ZMod d.modulus)ˣ => s ^ 2)
         (fun s => K (s : ZMod d.modulus).val)).symm
-    rw [hsq, uniformQR_map_sq d, ← uniform_units_map_sq d, PMF.bind_map]
+    rw [hsq, uniformQR_map_sq d, uniformQR, ← uniform_units_map_sq d.p d.q, PMF.bind_map]
     congr 1 with u : 1
     simp only [Function.comp_def, rabinEval, Units.val_pow_eq_pow_val, ← ZMod.val_natCast,
       Nat.cast_pow, ZMod.natCast_zmod_val]
@@ -363,23 +336,6 @@ private theorem agreement_le_half_add_two_mul_decode (d : BlumDesc) {n degree : 
       decide (rabinEval N (rabinCheckCandidates N y
         (wordCandidates pred dim (listRows k dim masks) (enumList k))) = y)) true)]
 
-/-! ### Averaging over arbitrary-type PMFs -/
-
-/-- Pointwise affine bounds on `[0, 1]`-valued scores survive `tsum`-averaging over any PMF. -/
-private theorem tsum_le_affine_of_support {α : Type*} (μ : PMF α) {a b : ℝ}
-    {score bound : α → ℝ}
-    (hs0 : ∀ x, 0 ≤ score x) (hs1 : ∀ x, score x ≤ 1)
-    (hb0 : ∀ x, 0 ≤ bound x) (hb1 : ∀ x, bound x ≤ 1)
-    (h : ∀ x ∈ μ.support, score x ≤ a + b * bound x) :
-    (∑' x, (μ x).toReal * score x) ≤ a + b * ∑' x, (μ x).toReal * bound x := by
-  have hm : Summable fun x => (μ x).toReal := Probability.PMF.summable_toReal μ
-  exact Probability.PMF.tsum_toReal_mul_le_affine_of_support μ
-    (hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hs0 x))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hs1 x))
-    (hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hb0 x))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hb1 x))
-    h
-
 /-- The QR-world Rabin inversion game for a fixed sign bit `flip`. -/
 private noncomputable def qrInvertFlip (gen : BlumGen)
     (evaluate : (ℕ × (ℕ × ℕ) × List Bool) → List Bool → Bool) (c d degree : ℕ)
@@ -524,7 +480,7 @@ private theorem rabinParityGame_flip_le {gen : BlumGen}
   have hsum_nonneg : ∀ {α : Type} (μ : PMF α) {g : α → ℝ},
       (∀ x, 0 ≤ g x) → 0 ≤ ∑' x, (μ x).toReal * g x :=
     fun μ _ hg0 => Probability.PMF.tsum_toReal_mul_nonneg μ fun x _ => hg0 x
-  refine tsum_le_affine_of_support (gen n)
+  refine Probability.PMF.tsum_toReal_mul_le_affine_of_unit (gen n)
     (fun desc => hsum_nonneg (uniformQR desc) fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
     (fun desc => hsum_le_one (uniformQR desc)
       (fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
@@ -536,14 +492,14 @@ private theorem rabinParityGame_flip_le {gen : BlumGen}
       fun s => hsum_le_one _ (fun coins => ENNReal.toReal_nonneg)
         fun coins => Probability.PMF.toReal_apply_le_one _ _)
     fun desc hdesc => ?_
-  refine tsum_le_affine_of_support (uniformQR desc)
+  refine Probability.PMF.tsum_toReal_mul_le_affine_of_unit (uniformQR desc)
     (fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
     (fun s => hsum_le_one _ (fun coins => hagr0 _ _ _) fun coins => agreement_le_one _ _)
     (fun s => hsum_nonneg _ fun coins => ENNReal.toReal_nonneg)
     (fun s => hsum_le_one _ (fun coins => ENNReal.toReal_nonneg)
       fun coins => Probability.PMF.toReal_apply_le_one _ _)
     fun s _ => ?_
-  refine tsum_le_affine_of_support _
+  refine Probability.PMF.tsum_toReal_mul_le_affine_of_unit _
     (fun coins => hagr0 _ _ _) (fun coins => agreement_le_one _ _)
     (fun coins => ENNReal.toReal_nonneg) (fun coins => Probability.PMF.toReal_apply_le_one _ _)
     fun coins _ => ?_

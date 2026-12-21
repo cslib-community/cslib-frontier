@@ -40,8 +40,7 @@ neutrality relate to `P`, contradicting positive responsiveness along those reve
 
 ## Main definitions
 
-* `Ranking.relabel`, `WeakRanking.reverse`, `WeakRanking.relabel`: relabelling and reversal on
-  rankings and weak rankings.
+* `WeakRanking.reverse`, `WeakRanking.relabel`: relabelling and reversal on weak rankings.
 * `WeakProfile V A`, `WeakSocialWelfareFunction V A`, `weakSupport`: profiles of weak individual
   rankings, social welfare functions on them, and strict pairwise support.
 * `SocialWelfareFunction.IsAnonymous`, `SocialWelfareFunction.IsNeutral`,
@@ -69,17 +68,7 @@ namespace Cslib.GameTheory.SocialChoice
 
 variable {V A B : Type*}
 
-/-! ### Relabelling and reversal of rankings and weak rankings -/
-
-/-- Transport a strict ranking along an equivalence of alternatives. -/
-def Ranking.relabel (r : Ranking A) (e : A ≃ B) : Ranking B where
-  Prefers x y := r.Prefers (e.symm x) (e.symm y)
-  irrefl _ := r.irrefl _
-  trans _ _ _ := r.trans _ _ _
-  total _ _ hxy := r.total _ _ fun h => hxy (e.symm.injective h)
-
-@[simp] theorem Ranking.relabel_prefers (r : Ranking A) (e : A ≃ B) {x y : B} :
-    (r.relabel e).Prefers x y ↔ r.Prefers (e.symm x) (e.symm y) := Iff.rfl
+/-! ### Relabelling and reversal of weak rankings -/
 
 /-- Reverse a weak ranking. -/
 def WeakRanking.reverse (R : WeakRanking A) : WeakRanking A where
@@ -365,6 +354,12 @@ theorem isAnonymous_twoAltMajority [Fintype V] (hA : ∀ x y z : A, x = y ∨ y 
 theorem isNeutral_twoAltMajority [Fintype V] (hA : ∀ x y z : A, x = y ∨ y = z ∨ x = z) :
     (twoAltMajority (V := V) hA).IsNeutral := fun e P => by
   ext a b
+  have hsup (x y : A) :
+      support (fun i => (P i).relabel e) x y = support P (e.symm x) (e.symm y) := by
+    classical
+    unfold support
+    exact congrArg Finset.card (Finset.filter_congr fun i _ => (P i).relabel_prefers e)
+  simp only [twoAltMajority, WeakRanking.relabel_atLeast, hsup]
   exact or_congr e.symm.injective.eq_iff.symm Iff.rfl
 
 theorem isPositivelyResponsive_twoAltMajority [Fintype V]

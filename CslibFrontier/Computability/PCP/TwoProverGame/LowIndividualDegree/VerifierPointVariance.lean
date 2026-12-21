@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisCollision
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointVariance
+public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 import CslibFrontier.Foundations.Probability.InnerProductResampling
 import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 
@@ -88,7 +88,7 @@ theorem weightedPointVariance_le_verifier (S : CommutingStrategy Q Q Ans Ans A) 
         2 * (𝔼 u : Point F (n + 1), e i u) := by
     simp only [e, expect_sum_comm, mul_sum]
     refine sum_le_sum fun g _ => ?_
-    have h := Fintype.expect_expect_norm_sub_update_sq_le_two i
+    have h := Cslib.ForMathlib.Fintype.expect_expect_norm_sub_update_sq_le_two i
       (fun u => φ.toPreGNS (X u g)) (fun u => φ.toPreGNS (C i u g))
       (fun u t => congrArg φ.toPreGNS (hC i u t g))
     simp only [← map_sub] at h

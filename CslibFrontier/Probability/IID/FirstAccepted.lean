@@ -12,7 +12,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The first accepted trial

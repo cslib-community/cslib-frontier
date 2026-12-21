@@ -34,6 +34,7 @@ namespace Cslib.Complexity.CSP.CrossInsertion
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Crossover
 open OrderedBoundary Graph Cslib.BitString Turing.MultiTapeTM
 open Cslib.AdjacentSortTrace
+open Cslib.ForMathlib.List (swap_adjacent_eq_take_drop)
 
 variable {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
 variable (g : PPGadget ar sem cross) (w : GadgetWitness g)
@@ -79,11 +80,15 @@ private theorem requests_count (I : State Rel) (keys : List ℕ)
   intro j hj
   simpa only [decide_eq_true_eq, ← hl] using (components_compute keys).2.2 j hj
 
+/-- Original-index permutation obtained by replaying adjacent swaps on `List.range n`. -/
+abbrev replayIndexSwaps (requests : List ℕ) (n : ℕ) : List ℕ :=
+  requests.foldl (fun ps j => ps.swap j (j + 1)) (List.range n)
+
 private theorem value_replay (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) (σ : ℕ → Bool) :
     (compute keys).requests.foldl (fun ps j => ps.swap j (j+1)) (I.ports.map σ) =
-      ((compute keys).requests.foldl (fun ps j => ps.swap j (j+1))
-        (List.range keys.length)).map (fun i => (I.ports.map σ).getD i false) := by
+      (replayIndexSwaps (compute keys).requests keys.length).map
+        (fun i => (I.ports.map σ).getD i false) := by
   have hinit : (List.range keys.length).map (fun i => (I.ports.map σ).getD i false) =
       I.ports.map σ := by simpa [hl] using List.map_getD_range (I.ports.map σ) false
   conv_lhs => rw [← hinit]
@@ -119,15 +124,14 @@ theorem recover_sortBoundaryMetadata (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) (τ : ℕ → Bool)
     (ht : (sortBoundaryMetadata g w I keys).body.eval sem τ = true) :
     let T := (compute keys).requests.length
-    let ids := (compute keys).requests.foldl (fun ps j => ps.swap j (j+1))
-      (List.range keys.length)
     I.body.eval sem (fun z => τ (2^T*z)) = true ∧
       (sortBoundaryMetadata g w I keys).ports.map τ =
-        ids.map (fun i => (I.ports.map (fun z => τ (2^T*z))).getD i false) := by
+        (replayIndexSwaps (compute keys).requests keys.length).map
+          (fun i => (I.ports.map (fun z => τ (2^T*z))).getD i false) := by
   have hr := recover_transposeSchedule g w I (compute keys).requests τ
     (by simpa only [sortBoundaryMetadata, ite_eq_left hl] using ht)
   dsimp only at hr ⊢
-  simp_rw [← List.swap_adjacent_eq_take_drop] at hr
+  simp_rw [← swap_adjacent_eq_take_drop] at hr
   rw [requests_count I keys hl] at hr
   refine ⟨hr.1, ?_⟩
   rw [sortBoundaryMetadata, ite_eq_left hl]
@@ -139,19 +143,18 @@ requests use the identity lift; mismatch instead has its separate whole-State id
 theorem eval_sortBoundaryMetadata_iff (I : State Rel) (keys : List ℕ)
     (hl : keys.length = I.ports.length) (σ : ℕ → Bool) :
     let T := (compute keys).requests.length
-    let ids := (compute keys).requests.foldl (fun ps j => ps.swap j (j+1))
-      (List.range keys.length)
     I.body.eval sem σ = true ↔ ∃ τ : ℕ → Bool,
       (sortBoundaryMetadata g w I keys).body.eval sem τ = true ∧
       (∀ z, τ (2^T*z)=σ z) ∧
       (sortBoundaryMetadata g w I keys).ports.map τ =
-        ids.map (fun i => (I.ports.map σ).getD i false) := by
+        (replayIndexSwaps (compute keys).requests keys.length).map
+          (fun i => (I.ports.map σ).getD i false) := by
   dsimp only
   constructor
   · intro hs
     obtain ⟨τ, ht, ha, hv⟩ :=
       (eval_transposeSchedule_iff g w I (compute keys).requests σ).mp hs
-    simp_rw [← List.swap_adjacent_eq_take_drop] at hv
+    simp_rw [← swap_adjacent_eq_take_drop] at hv
     rw [requests_count I keys hl] at ha
     refine ⟨τ, ?_, ha, ?_⟩
     · simpa only [sortBoundaryMetadata, ite_eq_left hl] using ht

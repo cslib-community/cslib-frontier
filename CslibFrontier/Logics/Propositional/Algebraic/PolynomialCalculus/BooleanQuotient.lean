@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -54,6 +55,8 @@ the total degree of the formal polynomials, matches it up to one degree.
 
 * `Cslib.Logic.PL.PC.cubeDerivableModulo_le`, `Cslib.Logic.PL.PC.cubeDerivable_le`: induction over
   derivations.
+* `Cslib.Logic.PL.PC.cubeDerivable_comp`: substitution along a coordinate map pulls a derivation
+  back when each output bit is `0`, `1`, or a copied input bit.
 * `Cslib.Logic.PL.PC.mul_mem_cubeDerivableModulo`, `Cslib.Logic.PL.PC.mul_mem_cubeDerivable`:
   multiplication by a function of small degree.
 * `Cslib.Logic.PL.PC.RefutableInDegree.one_mem_cubeDerivable`: formal refutations of degree `k`
@@ -107,9 +110,23 @@ theorem mem_cubeDerivableModulo_of_sub_bitVal_mul_mem {i : V} {p q : (V → Bool
     (h : q - (fun x => bitVal R (x i)) * p ∈ I) : q ∈ cubeDerivableModulo I F k :=
   Submodule.mem_sInf.2 fun M hM => hM.2 i p (Submodule.mem_sInf.1 hp M hM) q hq h
 
+/-- Derivability modulo `I` is monotone in the axioms and the degree. -/
+theorem cubeDerivableModulo_mono {G : Set ((V → Bool) → R)} {l : ℕ} (hF : F ⊆ G) (hk : k ≤ l) :
+    cubeDerivableModulo I F k ≤ cubeDerivableModulo I G l :=
+  cubeDerivableModulo_le (fun _ hf _ hq h => mem_cubeDerivableModulo_of_sub_mem
+      (Set.insert_subset_insert hF hf) (lowDegree_mono hk hq) h)
+    fun _ _ hp _ hq h => mem_cubeDerivableModulo_of_sub_bitVal_mul_mem hp (lowDegree_mono hk hq) h
+
 /-- A function derivable in degree `k` modulo `I` has degree at most `k`. -/
 theorem cubeDerivableModulo_le_lowDegree : cubeDerivableModulo I F k ≤ lowDegree R V k :=
   cubeDerivableModulo_le (fun _ _ _ hq _ => hq) fun _ _ _ _ hq _ => hq
+
+/-- A function of degree at most `k` congruent modulo `I` to a derivable function is derivable. -/
+theorem mem_cubeDerivableModulo_of_sub_mem_of_mem {p q : (V → Bool) → R}
+    (hp : p ∈ cubeDerivableModulo I F k) (hq : q ∈ lowDegree R V k) (h : q - p ∈ I) :
+    q ∈ cubeDerivableModulo I F k := by
+  simpa using add_mem (mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
+    (sub_mem hq (cubeDerivableModulo_le_lowDegree hp)) (by rwa [sub_zero])) hp
 
 /-- A function of degree at most `a` that is derivable modulo `I` can be multiplied by any function
 of degree at most `b` when `a + b ≤ k`. -/
@@ -120,19 +137,14 @@ theorem mul_mem_cubeDerivableModulo {a b : ℕ} {p h : (V → Bool) → R}
   refine (Submodule.span_le.2 ?_ :
     lowDegree R V b ≤ (cubeDerivableModulo I F k).comap (LinearMap.mulRight R p)) hh
   rintro _ ⟨S, hS, rfl⟩
-  change monomial R S * p ∈ cubeDerivableModulo I F k
-  replace hS : S.card ≤ b := hS
   induction S using Finset.induction_on with
-  | empty => rwa [monomial_empty, one_mul]
+  | empty => simpa [monomial_empty] using hp
   | insert i T _ ih =>
-    have heq : monomial R (insert i T) * p =
-        (fun x => bitVal R (x i)) * (monomial R T * p) := by
-      rw [← mul_assoc, ← monomial_singleton, BitString.monomial_mul, Finset.insert_eq]
-    refine mem_cubeDerivableModulo_of_sub_bitVal_mul_mem (i := i)
+    exact mem_cubeDerivableModulo_of_sub_bitVal_mul_mem (i := i)
       (ih ((Finset.card_le_card (Finset.subset_insert i T)).trans hS))
-      (lowDegree_mono (by omega) (mul_mem_lowDegree (monomial_mem_lowDegree hS) hpa)) ?_
-    rw [heq, sub_self]
-    exact zero_mem _
+      (lowDegree_mono (by omega) (mul_mem_lowDegree (monomial_mem_lowDegree hS) hpa))
+      (by simp only [LinearMap.mulRight_apply, ← mul_assoc, ← monomial_singleton,
+        BitString.monomial_mul, ← Finset.insert_eq, sub_self, Submodule.zero_mem])
 
 /-! ### Derivability without background -/
 
@@ -151,14 +163,14 @@ closed under the multiplication rule up to degree `k` contains every function de
 theorem cubeDerivable_le {M : Submodule R ((V → Bool) → R)}
     (hF : ∀ f ∈ F, f ∈ lowDegree R V k → f ∈ M)
     (hX : ∀ i, ∀ p ∈ M, (fun x => bitVal R (x i)) * p ∈ lowDegree R V k →
-      (fun x => bitVal R (x i)) * p ∈ M) : cubeDerivable F k ≤ M := by
-  refine cubeDerivableModulo_le (fun f hf q hq h => ?_) fun i p hp q hq h => ?_
-  · obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 h)
-    rcases hf with rfl | hf
-    · exact zero_mem _
-    · exact hF _ hf hq
-  · obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 h)
-    exact hX i p hp hq
+      (fun x => bitVal R (x i)) * p ∈ M) : cubeDerivable F k ≤ M :=
+  cubeDerivableModulo_le
+    (fun _ hf _ hq h => by
+      obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 h)
+      exact hf.elim (· ▸ zero_mem _) fun hf => hF _ hf hq)
+    fun i p hp _ hq h => by
+      obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 h)
+      exact hX i p hp hq
 
 /-- An axiom of degree at most `k` is derivable in degree `k`. -/
 theorem mem_cubeDerivable_of_mem {f : (V → Bool) → R} (hf : f ∈ F) (hd : f ∈ lowDegree R V k) :
@@ -175,8 +187,7 @@ theorem bitVal_mul_mem_cubeDerivable {i : V} {p : (V → Bool) → R} (hp : p �
 /-- Derivability is monotone in the axioms and in the degree. -/
 theorem cubeDerivable_mono {G : Set ((V → Bool) → R)} {l : ℕ} (hF : F ⊆ G) (hk : k ≤ l) :
     cubeDerivable F k ≤ cubeDerivable G l :=
-  cubeDerivable_le (fun _ hf hd => mem_cubeDerivable_of_mem (hF hf) (lowDegree_mono hk hd))
-    fun _ _ hp hd => bitVal_mul_mem_cubeDerivable hp (lowDegree_mono hk hd)
+  cubeDerivableModulo_mono (I := ⊥) hF hk
 
 /-- A derivable function of degree at most `a` can be multiplied by any function of degree at most
 `b` when `a + b ≤ k`. -/
@@ -185,17 +196,46 @@ theorem mul_mem_cubeDerivable {a b : ℕ} {p h : (V → Bool) → R} (hp : p ∈
     h * p ∈ cubeDerivable F k :=
   mul_mem_cubeDerivableModulo hp hpa hh hab
 
+/-- Pull a derivation back along `φ` when each output coordinate is `0`, `1`, or a copied input
+coordinate, and each axiom is sent to `0` or to an axiom. -/
+theorem cubeDerivable_comp {κ ι : Type*} {E : ℕ}
+    {F : Set ((κ → Bool) → R)} {G : Set ((ι → Bool) → R)}
+    (φ : (κ → Bool) → ι → Bool)
+    (hcoord : ∀ v, (fun σ => bitVal R (φ σ v)) = 0 ∨
+      (fun σ => bitVal R (φ σ v)) = 1 ∨
+      ∃ u, ∀ σ, bitVal R (φ σ v) = bitVal R (σ u))
+    (haxiom : ∀ f ∈ G, (fun σ => f (φ σ)) = 0 ∨ (fun σ => f (φ σ)) ∈ F)
+    {g : (ι → Bool) → R} (hg : g ∈ cubeDerivable G E) :
+    (fun σ => g (φ σ)) ∈ cubeDerivable F E := by
+  classical
+  have hbit (v) : (fun σ => bitVal R (φ σ v)) ∈ lowDegree R κ 1 := by
+    rcases hcoord v with h0 | h1 | ⟨u, hu⟩
+    · simp [h0]
+    · simpa [h1] using one_mem_lowDegree 1
+    · simpa [funext hu] using bitVal_mem_lowDegree u
+  refine cubeDerivable_le (M := (cubeDerivable F E).comap (LinearMap.funLeft R R φ))
+    (fun f hf hd => ?_) (fun v q hq hd => ?_) hg
+  · rcases haxiom f hf with h0 | hmem
+    · simp [LinearMap.funLeft, Function.comp_def, h0]
+    · exact mem_cubeDerivable_of_mem hmem (comp_mem_lowDegree hbit hd)
+  · rcases hcoord v with h0 | h1 | ⟨u, hu⟩
+    · have hfun : ((fun x => bitVal R (x v)) * q) ∘ φ = 0 :=
+        funext fun σ => by simp [congrFun h0 σ]
+      simp [LinearMap.funLeft, hfun]
+    · simpa [LinearMap.funLeft, show ((fun x => bitVal R (x v)) * q) ∘ φ = q ∘ φ from
+        funext fun σ => by simp [congrFun h1 σ]] using hq
+    · have hfun : ((fun x => bitVal R (x v)) * q) ∘ φ =
+          (fun σ => bitVal R (σ u)) * (q ∘ φ) :=
+        funext fun σ => by simp [hu σ]
+      simpa [LinearMap.funLeft, hfun] using
+        bitVal_mul_mem_cubeDerivable hq (hfun ▸ comp_mem_lowDegree hbit hd)
+
 /-! ### The formal system with Boolean axioms -/
 
 private theorem mem_lowDegree_iff_exists_totalDegree_le {f : (V → Bool) → R} :
     f ∈ lowDegree R V k ↔ ∃ p : MvPolynomial V R, p.totalDegree ≤ k ∧ evalCubeHom V R p = f := by
-  rw [lowDegree_eq_map_restrictTotalDegree]
-  simp only [Submodule.mem_map, mem_restrictTotalDegree]
-  rfl
-
-private theorem evalCubeHom_X_mul (i : V) (p : MvPolynomial V R) :
-    evalCubeHom V R (X i * p) = (fun x => bitVal R (x i)) * evalCubeHom V R p := by
-  rw [map_mul, evalCubeHom, aeval_X]
+  simp only [lowDegree_eq_map_restrictTotalDegree, Submodule.mem_map, mem_restrictTotalDegree,
+    AlgHom.toLinearMap_apply, evalCubeHom]
 
 variable [Fintype V] {G : List (MvPolynomial V R)}
 
@@ -207,20 +247,15 @@ theorem IsProof.evalCubeHom_mem_cubeDerivable {ls : List (MvPolynomial V R)}
     ∀ p ∈ ls, evalCubeHom V R p ∈ cubeDerivable (evalCubeHom V R '' {g | g ∈ G}) k := by
   refine h.mem_of_degree_le hd ((cubeDerivable _ k).comap (evalCubeHom V R).toLinearMap)
     (fun f hf hfd => ?_) fun i p hp hpd => ?_
-  · rw [Submodule.mem_comap, AlgHom.toLinearMap_apply]
-    rcases List.mem_append.1 hf with hf | hf
+  · rcases List.mem_append.1 hf with hf | hf
     · exact mem_cubeDerivable_of_mem ⟨f, hf, rfl⟩
         (mem_lowDegree_iff_exists_totalDegree_le.2 ⟨f, hfd, rfl⟩)
     · obtain ⟨i, rfl⟩ := mem_boolAxioms.1 hf
-      have : evalCubeHom V R (boolAxiom i) = 0 := funext fun x => by
-        rw [evalCubeHom_apply, eval_boolAxiom, Pi.zero_apply]
-      rw [this]
-      exact zero_mem _
-  · rw [Submodule.mem_comap, AlgHom.toLinearMap_apply] at hp ⊢
-    have hmem : evalCubeHom V R (X i * p) ∈ lowDegree R V k :=
-      mem_lowDegree_iff_exists_totalDegree_le.2 ⟨_, hpd, rfl⟩
-    rw [evalCubeHom_X_mul] at hmem ⊢
-    exact bitVal_mul_mem_cubeDerivable hp hmem
+      simp [show evalCubeHom V R (boolAxiom i) = 0 from funext fun x => by simp [evalCubeHom_apply]]
+  · have hX : evalCubeHom V R (X i * p) = (fun x => bitVal R (x i)) * evalCubeHom V R p := by
+      rw [map_mul, evalCubeHom, aeval_X]
+    simpa [hX] using bitVal_mul_mem_cubeDerivable hp
+      (hX ▸ mem_lowDegree_iff_exists_totalDegree_le.2 ⟨_, hpd, rfl⟩)
 
 /-- A formal polynomial calculus refutation of degree at most `k`, from the inputs `G` and the
 Boolean axioms, gives a refutation of degree at most `k` on the cube. -/
@@ -233,10 +268,9 @@ theorem RefutableInDegree.one_mem_cubeDerivable
 private theorem mem_derivable_of_evalCubeHom_eq {p q : MvPolynomial V R} {d : ℕ}
     (hp : p ∈ derivable (G ++ boolAxioms V R) d) (hpd : p.totalDegree ≤ d) (hqd : q.totalDegree ≤ d)
     (h : evalCubeHom V R q = evalCubeHom V R p) : q ∈ derivable (G ++ boolAxioms V R) d := by
-  have := sub_mem_derivable_of_forall_eval_bitPoint (F := G ++ boolAxioms V R)
+  simpa using add_mem (sub_mem_derivable_of_forall_eval_bitPoint (F := G ++ boolAxioms V R)
     (fun i => List.mem_append_right _ (boolAxiom_mem_boolAxioms i)) hqd hpd
-    fun x => by simpa only [evalCubeHom_apply] using congrFun h x
-  simpa using add_mem this hp
+    fun x => by simpa only [evalCubeHom_apply] using congrFun h x) hp
 
 /-- **Derivations on the cube are formal derivations with one more degree.** Suppose the inputs in
 `G` have degree at most `k + 1`. A function derivable in degree `k` from the functions of `G` is the
@@ -248,22 +282,21 @@ theorem exists_mem_derivable_of_mem_cubeDerivable (hG : ∀ g ∈ G, g.totalDegr
   suffices cubeDerivable (evalCubeHom V R '' {g | g ∈ G}) k ≤
       (derivable (G ++ boolAxioms V R) (k + 1) ⊓ restrictTotalDegree V R k).map
         (evalCubeHom V R).toLinearMap by
-    obtain ⟨p, hp, rfl⟩ := this hf
-    exact ⟨p, hp.1, (mem_restrictTotalDegree _ _ _).1 hp.2, rfl⟩
+    obtain ⟨p, ⟨hp, hpd⟩, rfl⟩ := this hf
+    exact ⟨p, hp, (mem_restrictTotalDegree _ _ _).1 hpd, rfl⟩
   refine cubeDerivable_le (fun f hf hfd => ?_) fun i f hf hfd => ?_
   · obtain ⟨g, hg, rfl⟩ := hf
     obtain ⟨q, hq, hqg⟩ := mem_lowDegree_iff_exists_totalDegree_le.1 hfd
-    refine ⟨q, ⟨?_, (mem_restrictTotalDegree _ _ _).2 hq⟩, hqg⟩
-    exact mem_derivable_of_evalCubeHom_eq
-      (mem_derivable_of_mem (List.mem_append_left _ hg) (hG g hg)) (hG g hg)
-      (hq.trans k.le_succ) hqg
+    exact ⟨q, ⟨mem_derivable_of_evalCubeHom_eq
+        (mem_derivable_of_mem (List.mem_append_left _ hg) (hG g hg)) (hG g hg)
+        (hq.trans k.le_succ) hqg, (mem_restrictTotalDegree _ _ _).2 hq⟩, hqg⟩
   · obtain ⟨p, ⟨hp, hpd⟩, rfl⟩ := hf
-    replace hpd := (mem_restrictTotalDegree _ _ _).1 hpd
     obtain ⟨q, hq, hqg⟩ := mem_lowDegree_iff_exists_totalDegree_le.1 hfd
-    refine ⟨q, ⟨?_, (mem_restrictTotalDegree _ _ _).2 hq⟩, hqg⟩
-    have hXp : (X i * p).totalDegree ≤ k + 1 := by total_degree
-    exact mem_derivable_of_evalCubeHom_eq (X_mul_mem_derivable hp hXp) hXp (hq.trans k.le_succ)
-      (hqg.trans (evalCubeHom_X_mul i p).symm)
+    have hXp : (X i * p).totalDegree ≤ k + 1 := by
+      total_degree [(mem_restrictTotalDegree _ _ _).1 hpd]
+    exact ⟨q, ⟨mem_derivable_of_evalCubeHom_eq (X_mul_mem_derivable hp hXp) hXp (hq.trans k.le_succ)
+        (by rw [hqg, AlgHom.toLinearMap_apply, map_mul, evalCubeHom, aeval_X]),
+        (mem_restrictTotalDegree _ _ _).2 hq⟩, hqg⟩
 
 /-- A refutation of degree at most `k` on the cube, from the functions of inputs `G` of degree at
 most `k + 1`, gives a formal polynomial calculus refutation of `G` with the Boolean axioms of
@@ -273,8 +306,7 @@ theorem RefutableInDegree.of_one_mem_cubeDerivable [Nontrivial R]
     (h : (1 : (V → Bool) → R) ∈ cubeDerivable (evalCubeHom V R '' {g | g ∈ G}) k) :
     RefutableInDegree (G ++ boolAxioms V R) (k + 1) := by
   obtain ⟨p, hp, hpd, h1⟩ := exists_mem_derivable_of_mem_cubeDerivable hG h
-  have : (1 : MvPolynomial V R) ∈ derivable (G ++ boolAxioms V R) (k + 1) :=
-    mem_derivable_of_evalCubeHom_eq hp (hpd.trans k.le_succ) (by simp) (by rw [h1, map_one])
-  exact (mem_derivable.1 this).resolve_left one_ne_zero
+  exact (mem_derivable.1 (mem_derivable_of_evalCubeHom_eq hp (hpd.trans k.le_succ) (by simp)
+    (by rw [h1, map_one]))).resolve_left one_ne_zero
 
 end Cslib.Logic.PL.PC

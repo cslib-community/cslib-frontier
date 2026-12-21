@@ -27,9 +27,9 @@ Adapted from `LeanCanny.CountingHierarchy.NewtonMassBounds` and
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Polynomial
+open _root_.Matrix Polynomial
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -120,4 +120,4 @@ theorem bivariateCoeffNorm1_charpoly_le_of_trace_pow (M : Matrix ι ι (Polynomi
   sum_charpoly_coeff_le_of_trace_pow coeffNorm1_zero coeffNorm1_one.le coeffNorm1_add_le
     coeffNorm1_mul_le coeffNorm1_neg coeffNorm1_nsmul M hA ht
 
-end Matrix
+end Cslib.ForMathlib.Matrix

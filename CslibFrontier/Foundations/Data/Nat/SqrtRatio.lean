@@ -10,15 +10,14 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.NormNum
 
 /-!
 # Computing a floor involving a square root
 
 ## Main results
 
-* `Nat.sqrt_div_eq_floor_div_sqrt`: the floor of `a / sqrt b` is the natural square root
-  of `a² / b`, including the zero-denominator convention.
+* `Cslib.ForMathlib.Nat.sqrt_div_eq_floor_div_sqrt`: the floor of `a / sqrt b` is the natural square
+  root of `a² / b`, including the zero-denominator convention.
 
 This elementary arithmetic bridge is original adaptation code. It lets finite algorithms use
 integer arithmetic while retaining their real-valued capacity specifications.
@@ -26,7 +25,7 @@ integer arithmetic while retaining their real-valued capacity specifications.
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- A computable integer formula for the floor of a quotient by a square root. -/
 theorem sqrt_div_eq_floor_div_sqrt (a b : ℕ) :
@@ -44,4 +43,4 @@ theorem sqrt_div_eq_floor_div_sqrt (a b : ℕ) :
   rw [hcast, ← sq_le_sq₀ (show (0 : ℝ) ≤ k * Real.sqrt b by positivity) (Nat.cast_nonneg a)]
   rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg b)]
 
-end Nat
+end Cslib.ForMathlib.Nat

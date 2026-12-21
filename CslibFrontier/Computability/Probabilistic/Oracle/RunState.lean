@@ -47,7 +47,7 @@ the final oracle state returned. `prepare` computes the program's input from the
 `initial` the oracle's initial state. On every supported call from a state satisfying
 `invariant`, the oracle keeps the invariant, and the reply and the encoded state it adds are
 bounded by the computed allowance `resources caller request`. -/
-theorem IsOraclePPTOn.isPPTOn_runState {program : α → WordOracleComp Operation β}
+theorem IsOraclePPTOn.isPPTOn_runState {program : α → FunctionOracleComp Operation β}
     {oracle : Caller → Operation × List Bool → StateT State ProbComp (List Bool)}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
@@ -72,7 +72,7 @@ theorem IsOraclePPTOn.isPPTOn_runState {program : α → WordOracleComp Operatio
 caller, with the final oracle state returned. `prepare` computes the security parameter and word
 from the caller, and `initial` the oracle's initial state, both in polynomial time; the oracle
 condition is that of `IsOraclePPTOn.isPPTOn_runState`. -/
-theorem IsOraclePPT.isPPTOn_runState {program : ℕ → List Bool → WordOracleComp Operation β}
+theorem IsOraclePPT.isPPTOn_runState {program : ℕ → List Bool → FunctionOracleComp Operation β}
     {oracle : Caller → Operation × List Bool → StateT State ProbComp (List Bool)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)

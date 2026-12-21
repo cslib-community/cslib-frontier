@@ -25,11 +25,13 @@ that receive `v` in binary cap it this way to bound it by the list.
 ## Main results
 
 * `List.getD_mem`: `l.getD i d ∈ l` for `i < l.length`.
+* `List.getD_congr_default`: `l.getD i d₁ = l.getD i d₂` for `i < l.length`.
 * `List.getD_map_of_lt`: `(l.map f).getD i d₁ = f (l.getD i d₀)` for `i < l.length`.
 * `List.getD_min_length_succ_sub_one`: capping the index at one past the end changes no lookup.
 * `List.getD_append_replicate`: padding with copies of the default changes no lookup.
 * `List.getD_append_singleton`: a lookup in `l ++ [a]`, by cases on the index.
 * `List.getD_ofFn_append`: a lookup in `List.ofFn u ++ List.ofFn x`, by cases on the index.
+* `List.getD_inj_of_nodup`: defaulted lookup on a `Nodup` list is injective on valid indices.
 -/
 
 public section
@@ -41,6 +43,11 @@ theorem getD_mem {α : Type*} (d : α) {l : List α} {i : ℕ} (hi : i < l.lengt
     l.getD i d ∈ l := by
   rw [getD_eq_getElem _ _ hi]
   exact getElem_mem hi
+
+/-- An in-range defaulted lookup is independent of the default value. -/
+theorem getD_congr_default {α : Type*} {l : List α} {i : ℕ} (hi : i < l.length) (d₁ d₂ : α) :
+    l.getD i d₁ = l.getD i d₂ := by
+  rw [getD_eq_getElem _ _ hi, getD_eq_getElem _ _ hi]
 
 /-- An in-range defaulted lookup on `l.map f` applies `f` to `l.getD i d₀`, whatever the
 defaults. -/
@@ -90,5 +97,11 @@ theorem getD_ofFn_append {α : Type*} {k n : ℕ} (u : Fin k → α) (x : Fin n 
       getD_eq_getElem _ _ (by simpa using h2), List.getElem_ofFn]
   · rw [getD_append_right _ _ _ _ (by simp; omega), length_ofFn,
       getD_eq_default _ _ (by simp; omega)]
+
+/-- Defaulted lookup on a `Nodup` list is injective on valid indices `< l.length`. -/
+theorem getD_inj_of_nodup {α : Type*} {l : List α} (hl : l.Nodup) (d : α) {i j : ℕ}
+    (hi : i < l.length) (hj : j < l.length) (h : l.getD i d = l.getD j d) : i = j := by
+  rw [getD_eq_getElem _ _ hi, getD_eq_getElem _ _ hj] at h
+  exact (hl.getElem_inj_iff (hi := hi) (hj := hj)).mp h
 
 end List

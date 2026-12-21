@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Initial
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.FinalTables
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # One cut by the dealing program
@@ -80,11 +81,10 @@ private theorem exists_of_sum_ite_ne_zero {ι : Type*} [Fintype ι] {p : ι → 
 
 /-- The indicator of a member of a list sums to a nonzero value over the list. -/
 private theorem sum_map_indicator_ne_zero {α : Type*} [DecidableEq α] {l : List α} {a : α}
-    (h : a ∈ l) : (l.map fun b => if b = a then (1 : ℤ) else 0).sum ≠ 0 := by
-  have : (1 : ℤ) ≤ (l.map fun b => if b = a then (1 : ℤ) else 0).sum :=
-    List.single_le_sum (fun x hx => by obtain ⟨b, -, rfl⟩ := List.mem_map.1 hx; split_ifs <;> simp)
-      _ (List.mem_map.2 ⟨a, h, ite_eq_left rfl⟩)
-  omega
+    (h : a ∈ l) : (l.map fun b => if b = a then (1 : ℤ) else 0).sum ≠ 0 :=
+  ne_of_gt <| lt_of_lt_of_le zero_lt_one <| by
+    simpa only [ite_true] using List.single_le_sum_map
+      (f := fun b => if b = a then (1 : ℤ) else 0) (fun _ _ => by split_ifs <;> simp) h
 
 /-- **The states after all steps.** Every state after all steps of the dealing program, from the
 parts `pt` of the input, has the values of the end (`Final`) for states `q` between the blocks

@@ -22,15 +22,15 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Guarded association-list sampler caches for word-oracle simulations
+# Guarded association-list sampler caches for function-oracle simulations
 
-Runs a single-channel `WordOracleComp` against an association-list cache (`memoize`) that draws
+Runs a single-channel `FunctionOracleComp` against an association-list cache (`memoize`) that draws
 independent replies from a word sampler on valid queries (`valid query = true`) and answers invalid
 queries with `[]` without modifying the cache.
 
 ## Main definitions
 
-* `Cslib.Probability.cachedSamplerOracle`: closed stateful word-oracle handler memoizing a
+* `Cslib.Probability.cachedSamplerOracle`: closed stateful function-oracle handler memoizing a
   `ProbComp (List Bool)` sampler on valid queries and returning `[]` on invalid queries.
 * `Cslib.Probability.cachedDistOracle`: distribution-level (`PMF`) counterpart of
   `cachedSamplerOracle`.
@@ -69,7 +69,7 @@ with `[]` without modifying the cache. -/
   else pure ([], cache)
 
 /-- Guards that agree on every reachable request give the same run with the shared sampler. -/
-theorem runState_cachedSamplerOracle_congr {α : Type} {A : WordOracleComp Unit α}
+theorem runState_cachedSamplerOracle_congr {α : Type} {A : FunctionOracleComp Unit α}
     {valid valid' : List Bool → Bool} (sampleReply : ProbComp (List Bool))
     (h : A.QueriesSatisfy (fun q => valid q.2 = valid' q.2)) :
     A.runState (fun q => cachedSamplerOracle valid sampleReply q.2) =
@@ -130,7 +130,7 @@ theorem cachedSamplerOracle_support {valid : List Bool → Bool}
 as many entries as the program's query budget. -/
 theorem length_le_of_mem_runState_cachedSamplerOracle {α : Type}
     {valid : List Bool → Bool} {sampleReply : ProbComp (List Bool)}
-    {program : WordOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q)
+    {program : FunctionOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q)
     {result : α × List (List Bool × List Bool)}
     (hresult : result ∈ (ProbComp.eval ((program.runState fun req =>
       cachedSamplerOracle valid sampleReply req.2).run [])).support) :
@@ -144,7 +144,7 @@ theorem length_le_of_mem_runState_cachedSamplerOracle {α : Type}
 from `[]` satisfies `valid`. -/
 theorem valid_of_mem_runState_cachedSamplerOracle {α : Type}
     (valid : List Bool → Bool) (sampleReply : ProbComp (List Bool))
-    (P : WordOracleComp Unit α) {res : α × List (List Bool × List Bool)}
+    (P : FunctionOracleComp Unit α) {res : α × List (List Bool × List Bool)}
     (hres : res ∈ (ProbComp.eval
       ((P.runState fun req => cachedSamplerOracle valid sampleReply req.2).run [])).support) :
     ∀ entry ∈ res.2, valid entry.1 = true := by
@@ -179,7 +179,7 @@ strict PPT when `prepare` and `valid` are computable in polynomial time and `sam
 uniform strict PPT. -/
 theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     {input : Caller ↪ List Bool} {source : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Unit β} {prepare : Caller → α}
+    {program : α → FunctionOracleComp Unit β} {prepare : Caller → α}
     {valid : Caller → List Bool → Bool} {sampleReply : Caller → ProbComp (List Bool)}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)

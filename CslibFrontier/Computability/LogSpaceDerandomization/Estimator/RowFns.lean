@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCutoffs
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # The row functions of the tasks without a second signal
@@ -26,9 +25,11 @@ rank. Each is a row function.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Cslib Cslib.RowCompression Matrix.FourthRootHierarchyParams.NormalizedRow
+open Cslib Cslib.RowCompression
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
@@ -117,4 +118,4 @@ theorem exists_aux_rowFunction : ∃ L : ℝ, RowFunction
   · exact Real.rpow_le_one (polynomialAuxCutoff4_nonneg _ _ _) (polynomialAuxCutoff4_le_one _ _ _)
       (by norm_num)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

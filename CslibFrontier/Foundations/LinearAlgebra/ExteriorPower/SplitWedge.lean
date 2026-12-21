@@ -22,17 +22,22 @@ gives surjectivity, including when the two images overlap or a degree is zero.
 
 ## Main definitions
 
-* `exteriorPower.splitWedgeMap`: the wedge map for one split of the degree.
-* `exteriorPower.mergeWedgeMap`: the map from the direct sum over the splits.
+* `Cslib.ForMathlib.exteriorPower.splitWedgeMap`: the wedge map for one split of the degree.
+* `Cslib.ForMathlib.exteriorPower.mergeWedgeMap`: the map from the direct sum over the splits.
 
 ## Main results
 
-* `exteriorPower.mergeWedgeMap_surjective`: the merged map is onto for jointly spanning inputs.
+* `Cslib.ForMathlib.exteriorPower.mergeWedgeMap_surjective`: the merged map is onto for jointly
+  spanning inputs.
+* `Cslib.ForMathlib.exteriorPower.exists_splitWedgeMap_sum` expands an input in bases of the split
+  factors.
 
 ## Computation rules
 
-* `exteriorPower.splitWedgeMap_tmul`: a pure tensor maps to the wedge of its two images.
-* `exteriorPower.mergeWedgeMap_lof`: on one summand, the merged map is the split wedge map.
+* `Cslib.ForMathlib.exteriorPower.splitWedgeMap_tmul`: a pure tensor maps to the wedge of its two
+  images.
+* `Cslib.ForMathlib.exteriorPower.mergeWedgeMap_lof`: on one summand, the merged map is the split
+  wedge map.
 
 ## References
 
@@ -45,7 +50,9 @@ public section
 open TensorProduct Finset
 open scoped DirectSum
 
-namespace exteriorPower
+namespace Cslib.ForMathlib.exteriorPower
+
+open _root_.exteriorPower
 
 variable {K E X Y : Type*} [CommRing K] [AddCommGroup E] [Module K E]
     [AddCommGroup X] [Module K X] [AddCommGroup Y] [Module K Y]
@@ -88,15 +95,15 @@ noncomputable def splitWedgeMap (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ
     (⋀[K]^(i : ℕ) X) ⊗[K] (⋀[K]^(d - i) Y) →ₗ[K] ⋀[K]^d E :=
   let e := LinearEquiv.ofEq (⋀[K]^((i : ℕ) + (d - i)) E) (⋀[K]^d E)
     (by rw [Nat.add_sub_of_le (Nat.lt_succ_iff.mp i.isLt)])
-  e.toLinearMap.comp (TensorProduct.lift ((exteriorPower.wedge K E i (d - i)).compl₁₂
-    (exteriorPower.map i f) (exteriorPower.map (d - i) g)))
+  e.toLinearMap.comp (TensorProduct.lift ((_root_.exteriorPower.wedge K E i (d - i)).compl₁₂
+    (_root_.exteriorPower.map i f) (_root_.exteriorPower.map (d - i) g)))
 
 /-- A pure tensor in a single degree split maps to the wedge of its two images. -/
 theorem splitWedgeMap_tmul (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (d : ℕ) (i : Fin (d + 1))
     (x : ⋀[K]^(i : ℕ) X) (y : ⋀[K]^(d - i) Y) :
     (splitWedgeMap f g d i (x ⊗ₜ[K] y) : ExteriorAlgebra K E) =
       ExteriorAlgebra.map f x * ExteriorAlgebra.map g y := by
-  change (exteriorPower.map _ f x : ExteriorAlgebra K E) * exteriorPower.map _ g y = _
+  change (map _ f x : ExteriorAlgebra K E) * map _ g y = _
   simp
 
 /-- The sum over all degree splits of the linear wedge maps for two suppliers. -/
@@ -137,4 +144,27 @@ theorem mergeWedgeMap_surjective (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : 
   rw [Submodule.map_top, Submodule.range_subtype]
   exact le_antisymm (by rintro _ ⟨a, _, rfl⟩; exact a.property) hle
 
-end exteriorPower
+open Module in
+/-- Every merged input is a sum of the split-sector basis wedges. One local coefficient
+matrix for each split suffices. -/
+theorem exists_splitWedgeMap_sum (f : X →ₗ[K] E) (g : Y →ₗ[K] E) (hfg : f.range ⊔ g.range = ⊤)
+    (d : ℕ) {α β : Fin (d + 1) → Type*} [∀ i, Fintype (α i)] [∀ i, Fintype (β i)]
+    (a : ∀ i, Basis (α i) K (⋀[K]^(i : ℕ) X))
+    (b : ∀ i, Basis (β i) K (⋀[K]^(d - i) Y)) (x : ⋀[K]^d E) :
+    ∃ c : ∀ i, α i × β i → K, x = ∑ i, ∑ j : α i × β i,
+      c i j • splitWedgeMap f g d i (a i j.1 ⊗ₜ[K] b i j.2) := by
+  obtain ⟨t, rfl⟩ := mergeWedgeMap_surjective f g hfg d x
+  let B (i) := (a i).tensorProduct (b i)
+  refine ⟨fun i => (B i).repr (t i), ?_⟩
+  calc
+    mergeWedgeMap f g d t = ∑ i, splitWedgeMap f g d i (t i) := by
+      conv_lhs => rw [← DirectSum.sum_univ_of t]
+      rw [map_sum]
+      exact Finset.sum_congr rfl (fun i _ => mergeWedgeMap_lof f g d i (t i))
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro i _
+      have h := congrArg (splitWedgeMap f g d i) ((B i).sum_repr (t i)).symm
+      simpa only [map_sum, map_smul, B, Basis.tensorProduct_apply'] using h
+
+end Cslib.ForMathlib.exteriorPower

@@ -35,7 +35,7 @@ namespace Cslib.Automata.Weighted
 
 open Finset
 
-variable {F : Type*} [CommRing F]
+variable {F : Type*} [Semiring F]
 
 /-- The indicator series of a single word `w`. -/
 @[expose] def Series.word {Ω : Type*} [DecidableEq Ω] (w : List Ω) : Series F Ω :=
@@ -51,7 +51,7 @@ theorem RatLe.word {Ω : Type*} [DecidableEq Ω] (w : List Ω) :
         (Series.word (a :: w) : Series F Ω) := by
       funext o
       cases o with
-      | nil => simp [Series.mul, Series.letter, Series.word]
+      | nil => simp [Series.mul_nil, Series.letter, Series.word]
       | cons b o =>
         rw [Series.mul, List.length_cons, Finset.sum_range_succ', Finset.sum_range_succ']
         have hzero : ∀ k ∈ range o.length,

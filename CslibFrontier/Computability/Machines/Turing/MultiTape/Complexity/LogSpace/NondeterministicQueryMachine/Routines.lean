@@ -92,14 +92,14 @@ structure Routines {α σ : Type} (M : NondeterministicQueryMachine σ) (start :
 concrete finite native routines. -/
 theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : NondeterministicQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS encReadChoice) encS
       fun p => (encProd encS encReadChoice p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a choices,
       (encS ((M.withInit (start a)).run (enc a) choices)).length ≤ c * S a) :
     Nonempty (Routines M start enc S) := by
@@ -108,13 +108,13 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   have hS1 (a : α) : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
   have hreach (a : α) (s : σ) (hs : (M.withInit (start a)).Reachable (enc a) s) :
       (encS s).length ≤ cS * S a := by obtain ⟨coins, rfl⟩ := hs; exact hS a coins
-  have hstart' : ComputableInSpace (fun a => ((start a, 0, none) : PassState σ)) enc
+  have hstart' : ComputableInSpaceWithOutput (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc
       (encPass encS) S :=
-    (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
-  have frame : ComputableInSpace id (encPass encS) (encDelimited (encPass encS))
+    encPass_mk_budget encS hstart (.budget_const 0) (.budget_const none)
+  have frame : ComputableInSpaceWithOutput id (encPass encS) (encDelimited (encPass encS))
       (fun s => (encPass encS s).length) :=
     .of_inO (.of_linear (.of_delimit fun _ => rfl))
-  have unframe : ComputableInSpace id (encDelimited (encPass encS)) (encPass encS)
+  have unframe : ComputableInSpaceWithOutput id (encDelimited (encPass encS)) (encPass encS)
       (fun s => (encDelimited (encPass encS) s).length) :=
     .of_inO (.of_linear (.of_undelimit fun _ => by simp))
   -- The initializer reads the physical input. Each later callback reads the designated state tape.
@@ -123,7 +123,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   obtain ⟨kN, makeN⟩ := (frame.budget_comp_linear (passNext_inSpace hquery false)).exists_writeWork
   choose kPN makePN using fun b => (frame.budget_comp_linear
     ((passEnd_inSpace hnext hhalted b).budget_comp_linear unframe)).exists_writeWork
-  obtain ⟨kC, makeC⟩ := ((ComputableInSpace.of_inO (.of_linear linear_flagWord)).budget_comp_linear
+  obtain ⟨kC, makeC⟩ :=
+    ((ComputableInSpaceWithOutput.of_inO (.of_linear linear_flagWord)).budget_comp_linear
     ((passCont_inSpace hhalted false).budget_comp_linear unframe)).exists_writeWork
   obtain ⟨kF, makeF⟩ :=
     ((passFinish_inSpace haccept false).budget_comp_linear unframe).exists_emitWork
@@ -148,7 +149,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   have hSL (a : α) : S a ≤ L a := by rw [hL_eq]; exact Nat.le_mul_of_pos_left _ (by omega)
   have hscan (a : α) (s : σ) (hs : (M.withInit (start a)).Reachable (enc a) s) (b : Bool)
       (j : ℕ) (hj : j ≤ (enc a).length) :
-      (encPass encS (streamState ((s, 0, none) : PassState σ)
+      (encPass encS (streamState (⟨s, 0, none⟩ : PassState σ)
         (passNext (M.withChoice b)) (enc a) j)).length ≤ L a := by
     rw [hL_eq, QueryMachine.Simulation.streamState_passNext _ _ _ hj]
     exact (length_passState_le (enc a) (hreach a s hs) (hlog a) hj _).trans
@@ -172,7 +173,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
       _ = 1000 * (m + 5) * D * (2 * cS + 8) * S a := by ring
   have hflag (x : Bool) : (flagWord x).length ≤ 1 := by cases x <;> simp [flagWord]
   let B (s : σ) (flag : Bool) := passTapes V C
-    (delimit (encPass encS ((s, 0, none) : PassState σ))) (flagWord flag)
+    (delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))) (flagWord flag)
   refine ⟨{ k := m + 4
             SI := _
             SP := fun b => _
@@ -195,11 +196,11 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   · intro s b s' b' h
     have hv := congrFun h V
     simp only [B, passTapes, Function.update_of_ne hVC, Function.update_self] at hv
-    exact congrArg Prod.fst ((encPass encS).injective (delimit_injective hv))
+    exact congrArg PassState.state ((encPass encS).injective (delimit_injective hv))
   · intro a
     have hlen := hscan a (start a) ((M.withInit (start a)).reachable_init _) false 0 (by omega)
     simp only [streamState_zero] at hlen
-    have hcont := (hC ((start a, 0, none) : PassState σ)).imp
+    have hcont := (hC (⟨start a, 0, none⟩ : PassState σ)).imp
       (Q' := fun _ _ ws' e => ws' = B (start a) (!M.halted (start a)) ∧ e = [])
       (fun _ _ h => h)
       (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨by rw [hw', hw]; rfl, he⟩) le_rfl le_rfl
@@ -211,10 +212,10 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have := hsmall a
     enc_len [id_eq, encDelimited_apply] at hc hlen ⊢
   · intro a s hs b flag
-    let q (j : ℕ) := streamState ((s, 0, none) : PassState σ)
+    let q (j : ℕ) := streamState (⟨s, 0, none⟩ : PassState σ)
       (passNext (M.withChoice false)) (enc a) j
     let s' := M.step (enc a) s b
-    let q' : PassState σ := (s', 0, none)
+    let q' : PassState σ := ⟨s', 0, none⟩
     have hend : passEnd (M.withChoice b) (q (enc a).length) = q' :=
       M.passEnd_streamState (enc a) b s
     have hq (j : ℕ) (hj : j ≤ (enc a).length) : (encPass encS (q j)).length ≤ L a :=
@@ -232,7 +233,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
       (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
       (fun bit => [bit]) (fun _ => List.cons_ne_nil _ _)
       (fun bit rest => by simp [InputReader.read]) hVN hVW hNW
-      ((s, 0, none) : PassState σ) (enc a) (passNext (M.withChoice false))
+      (⟨s, 0, none⟩ : PassState σ) (enc a) (passNext (M.withChoice false))
       (fun _ => ([] : List Bool))
       (fun _ inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hN
       (roundCost := fun j => 1 + tN (q j, (enc a).getD j false) +
@@ -247,7 +248,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hNe := hPN b (q (enc a).length)
     simp only [id_eq, hend] at hNe
     have h := transformsTapes_passTM hVN hVW hNW hVC (enc a)
-      (delimit (encPass encS ((s, 0, none) : PassState σ)))
+      (delimit (encPass encS (⟨s, 0, none⟩ : PassState σ)))
       (delimit (encPass encS (q (enc a).length))) [] []
       (delimit (encPass encS q')) (flagWord flag) (flagWord (!M.halted s'))
       (by simpa only [streamEmit_const_nil] using hloop')
@@ -262,8 +263,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
            _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
     enc_len [encDelimited_apply] at hqn hq' hne hc ⊢
   · intro a s hs flag
-    let v := delimit (encPass encS ((s, 0, none) : PassState σ))
-    have hlen : (encPass encS (s, 0, none)).length ≤ L a := hscan a s hs false 0 (Nat.zero_le _)
+    let v := delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))
+    have hlen : (encPass encS ⟨s, 0, none⟩).length ≤ L a := hscan a s hs false 0 (Nat.zero_le _)
     have hclear := (transformsTapes_clearWork_tapeEmb C (flagWord flag)).imp
       (P' := fun inp ws => inp = enc a ∧ ws = B s flag)
       (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) V v ∧ e = [])
@@ -272,7 +273,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         ⟨by simpa only [hw', hw, B, passTapes, Function.update_idem, v] using passTapes_nil hVC v,
           he⟩)
       le_rfl le_rfl
-    have hfinish := (hF ((s, 0, none) : PassState σ)).imp
+    have hfinish := (hF (⟨s, 0, none⟩ : PassState σ)).imp
       (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) V v ∧ e = [M.accept s])
       (fun _ _ h => h) (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨hw'.trans hw, he⟩) le_rfl le_rfl
     refine ⟨_, (hclear.seq_eq hfinish).imp (fun _ _ h => h)

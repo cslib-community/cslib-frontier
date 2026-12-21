@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Order.Group.Abs
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Field.Rat
@@ -333,9 +334,7 @@ theorem beckFiala {ι κ : Type*} [Fintype ι] [DecidableEq κ]
     · have hsum_q :
           ((∑ v ∈ A i, (2 * χ₀ v - 1) : ℤ) : ℚ) =
             2 * ∑ v ∈ A i, ((χ₀ v : ℚ) - 1 / 2) := by
-        push_cast
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun v _ => by ring
+        sum_ring [Int.cast_sum, Int.cast_sub, Int.cast_mul, Int.cast_ofNat, Int.cast_one]
       have habs_q : |((∑ v ∈ A i, (2 * χ₀ v - 1) : ℤ) : ℚ)| < (2 * t : ℚ) := by
         rw [hsum_q, abs_mul, abs_of_pos (by norm_num : (0 : ℚ) < 2)]
         have hi := hbound i

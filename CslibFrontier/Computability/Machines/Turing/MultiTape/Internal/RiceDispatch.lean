@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionLookup
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Internal description dispatch for Rice's self-reference construction
@@ -298,16 +299,14 @@ theorem exists_run_of_computesTidily {w : List Bool} {o : List Bool} {t₀ s₀ 
       (descRun eS tm (w.map eBit) u).1.inputPos = 1 ∧
       (descRun eS tm (w.map eBit) u).1.workTapes.map Tape.read = List.replicate k none ∧
       (descRun eS tm (w.map eBit) u).2 = o.map eBit := by
-  classical
   obtain ⟨p, hhead, hlast, -, -⟩ := computesTidily_iff.mp htm
   have hNp : tm.runFrom (tm.initCfg w) p.time = wordsCfg w none (fun _ => []) o :=
     (initCfg_eq_wordsCfg w).symm ▸ hhead ▸ (runPath_last_eq_runFrom p).symm.trans hlast
-  have hp : (tm.runFrom (tm.initCfg w) p.time).state = none := congrArg Cfg.state hNp
-  have hex : ∃ t, (tm.runFrom (tm.initCfg w) t).state = none := ⟨p.time, hp⟩
-  have hNu : tm.runFrom (tm.initCfg w) (Nat.find hex) = wordsCfg w none (fun _ => []) o :=
-    (runFrom_eq_of_halt tm _ (Nat.find_min' hex hp) (Nat.find_spec hex)).symm.trans hNp
-  refine ⟨Nat.find hex, fun t ht => ?_, ?_⟩
-  · obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp (Nat.find_min hex ht)
+  obtain ⟨u, hup, hu, hmin⟩ := Nat.exists_least_le
+    (P := fun t => (tm.runFrom (tm.initCfg w) t).state = none) (congrArg Cfg.state hNp)
+  have hNu := (runFrom_eq_of_halt tm _ hup hu).symm.trans hNp
+  refine ⟨u, fun t ht => ?_, ?_⟩
+  · obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp (hmin t ht)
     obtain ⟨h₁, h₂⟩ := toCfg_iterate eS eBit tm w t
     have hst : (descRun eS tm (w.map eBit) t).1.state = some (eS q) := by
       simpa only [descRun, Cfg.map_state, hq, Option.map_some, SCfg.toCfg] using
@@ -318,10 +317,10 @@ theorem exists_run_of_computesTidily {w : List Bool} {o : List Bool} {t₀ s₀ 
       (key_toCfg h₂ _ (eS q)).trans (by rw [← h₁, Cfg.inputSymbol_map]; rfl)
     exact ⟨eS q, _, hst, by rw [hkey, find?_desc],
       by simp [Act.ofAction, h₂.length_workTapes, descRun]⟩
-  · obtain ⟨h₁, h₂⟩ := toCfg_iterate eS eBit tm w (Nat.find hex)
+  · obtain ⟨h₁, h₂⟩ := toCfg_iterate eS eBit tm w u
     rw [hNu] at h₁
     simp only [descRun]
-    generalize (stepOut (desc eS eBit tm) (w.map eBit))^[Nat.find hex]
+    generalize (stepOut (desc eS eBit tm) (w.map eBit))^[u]
       (init (desc eS eBit tm), []) = c at h₁ h₂ ⊢
     obtain ⟨hk, hle⟩ := h₂
     refine ⟨?_, ?_, ?_, ?_⟩

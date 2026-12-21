@@ -347,11 +347,13 @@ theorem signProjection_apply {k : ℕ} (b : Fin k → ι → Bool) (x : Euclidea
     Matrix.of_apply, mul_sum]
   exact sum_congr rfl fun i _ => by ring
 
-/-- `‖signProjection b x‖² = (1 / k) ∑ j, (∑ i, x i signVal (b j i))²`. -/
-theorem norm_signProjection_sq {k : ℕ} (b : Fin k → ι → Bool) (x : EuclideanSpace ℝ ι) :
+/-- `‖signProjection b x‖² = (1 / k) ∑ j, (∑ i, x i signVal (b j i))²` for `k > 0`. -/
+theorem norm_signProjection_sq {k : ℕ} (hk : 0 < k) (b : Fin k → ι → Bool)
+    (x : EuclideanSpace ℝ ι) :
     ‖signProjection b x‖ ^ 2 = (∑ j, (∑ i, x i * signVal (b j i)) ^ 2) / k := by
   rw [EuclideanSpace.real_norm_sq_eq]
-  simp only [signProjection_apply, mul_pow, inv_pow, Real.sq_sqrt (Nat.cast_nonneg k), ← mul_sum]
+  simp only [signProjection_apply, mul_pow, inv_pow, Real.sq_sqrt (Nat.cast_pos.2 hk).le,
+    ← mul_sum]
   rw [inv_mul_eq_div]
 
 private lemma cast_dens_le_exp_neg_zero_mul {α : Type*} [Fintype α] (s : Finset α) (c : ℝ) :
@@ -370,7 +372,7 @@ theorem dens_lt_norm_signProjection_sq_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
   refine le_trans ?_ (dens_mul_lt_sum_sq_sum_mul_signVal_le (fun i => x i) k hε)
   refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
   simp only [mem_filter, mem_univ, true_and] at hb ⊢
-  rw [norm_signProjection_sq, EuclideanSpace.real_norm_sq_eq,
+  rw [norm_signProjection_sq (Nat.pos_of_ne_zero hk), EuclideanSpace.real_norm_sq_eq,
     lt_div_iff₀ (by positivity : (0 : ℝ) < k)] at hb
   linarith
 
@@ -385,7 +387,7 @@ theorem dens_norm_signProjection_sq_lt_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
   refine le_trans ?_ (dens_sum_sq_sum_mul_signVal_lt_mul_le (fun i => x i) k hε)
   refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
   simp only [mem_filter, mem_univ, true_and] at hb ⊢
-  rw [norm_signProjection_sq, EuclideanSpace.real_norm_sq_eq,
+  rw [norm_signProjection_sq (Nat.pos_of_ne_zero hk), EuclideanSpace.real_norm_sq_eq,
     div_lt_iff₀ (by positivity : (0 : ℝ) < k)] at hb
   linarith
 
@@ -487,11 +489,11 @@ private theorem exp_le_exp_neg_mul_log {n k : ℕ} {ε β : ℝ} (hε : 0 < ε) 
   rw [div_mul_eq_mul_div, div_le_iff₀ hD] at hk
   exact exp_le_exp.2 (by linarith)
 
-/-- **Achlioptas's theorem for sign matrices** [Achlioptas2003, Theorem 1.1]: for `n` points,
+/-- **Achlioptas's theorem for sign matrices** [Achlioptas2003, Theorem 1.1]: for `n ≥ 1` points,
 `0 < ε < 3 / 2`, any real `β` and `k ≥ (4 + 2β) / (ε² / 2 - ε³ / 3) · log n`, a random sign
 projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original value with
 probability at least `1 - n^(-β)`. The statement is informative for `β > 0`. -/
-theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
+theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
     (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ} {ε β : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
     (hk : (4 + 2 * β) / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k) :
     1 - (n : ℝ) ^ (-β) ≤
@@ -499,11 +501,8 @@ theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)} :
         Finset (Fin k → ι → Bool)) : ℝ) := by
   refine le_trans ?_ (one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le)
-  rcases eq_or_ne n 0 with rfl | hn
-  · simp only [CharP.cast_eq_zero, zero_mul, sub_zero]
-    linarith [rpow_nonneg (le_refl (0 : ℝ)) (-β)]
-  have hn' : (0 : ℝ) < n := by positivity
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast Nat.one_le_iff_ne_zero.2 hn
+  have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have he := exp_le_exp_neg_mul_log hε hε' hk
   have h2 : (n : ℝ) ^ (-β) = exp (log n) * exp (log n) * exp (-((2 + β) * log n)) := by
     rw [rpow_def_of_pos hn', ← exp_add, ← exp_add]
@@ -515,20 +514,18 @@ theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
   linarith
 
 /-- **The Johnson–Lindenstrauss lemma with sign matrices** [Achlioptas2003]
-[DasguptaGupta2003]: for `n` points, `0 < ε < 3 / 2` and `k ≥ 4 log n / (ε² / 2 - ε³ / 3)`, some
-sign projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original value.
--/
-theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → EuclideanSpace ℝ ι)
-    {k : ℕ} {ε : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
+[DasguptaGupta2003]: for `n ≥ 1` points, `0 < ε < 3 / 2` and `k ≥ 4 log n / (ε² / 2 - ε³ / 3)`,
+some sign projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original
+value. -/
+theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
+    (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ} {ε : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
     (hk : 4 / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k) :
     ∃ b : Fin k → ι → Bool, ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
       Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
   have h := one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le
   have hpos : (0 : ℝ) < 1 - n * (n - 1) * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-    rcases eq_or_ne n 0 with rfl | hn
-    · simp
-    have hn' : (0 : ℝ) < n := by positivity
-    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast Nat.one_le_iff_ne_zero.2 hn
+    have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
+    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
     have he := exp_le_exp_neg_mul_log (β := 0) hε hε' (by rwa [mul_zero, add_zero])
     rw [add_zero] at he
     have h1 : (n : ℝ) * n * exp (-(2 * log n)) = 1 := by
@@ -544,12 +541,13 @@ theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → Eu
   exact ⟨b, (mem_filter.1 hb).2⟩
 
 omit [DecidableEq ι] in
-/-- **The Johnson–Lindenstrauss lemma** [JohnsonLindenstrauss1984] [DasguptaGupta2003]: for `n`
-points of `EuclideanSpace ℝ ι`, `0 < ε ≤ 1` and `k ≥ 24 log n / ε²`, some linear map into
+/-- **The Johnson–Lindenstrauss lemma** [JohnsonLindenstrauss1984] [DasguptaGupta2003]: for
+`n ≥ 1` points of `EuclideanSpace ℝ ι`, `0 < ε ≤ 1` and `k ≥ 24 log n / ε²`, some linear map into
 `EuclideanSpace ℝ (Fin k)` keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its
 original value. -/
-theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ}
-    {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1) (hk : 24 / ε ^ 2 * log n ≤ k) :
+theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
+    (p : Fin n → EuclideanSpace ℝ ι) {k : ℕ} {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1)
+    (hk : 24 / ε ^ 2 * log n ≤ k) :
     ∃ f : EuclideanSpace ℝ ι →ₗ[ℝ] EuclideanSpace ℝ (Fin k), ∀ i j,
       ‖f (p i) - f (p j)‖ ^ 2 ∈
         Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
@@ -561,7 +559,7 @@ theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (p : Fin n → Euclide
     refine le_trans (mul_le_mul_of_nonneg_right ?_ (log_natCast_nonneg n)) hk
     rw [div_le_div_iff₀ hD (by positivity)]
     nlinarith [mul_le_mul_of_nonneg_left hε1 (sq_nonneg ε)]
-  obtain ⟨b, hb⟩ := exists_signProjection_forall_norm_sq_mem_Icc p hε (by linarith) hk'
+  obtain ⟨b, hb⟩ := exists_signProjection_forall_norm_sq_mem_Icc hn p hε (by linarith) hk'
   exact ⟨signProjection b, fun i j => by rw [← map_sub]; exact hb i j⟩
 
 end Cslib.Probability

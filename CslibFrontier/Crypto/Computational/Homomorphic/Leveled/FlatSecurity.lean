@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Probability.PMF.Option.Bind
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # A flattened finite-attempt leveled reduction
@@ -50,13 +47,13 @@ width and depth conventions remain separate from this library's secret capacity 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability ProbComp Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Encryption
 
 /-- Dispatch one flattened index to the original tagged choice callbacks. Only interval indices
 are sampled by `flatLeveledAdversary`; later indices use the zero-link branch. -/
 def flatLeveledChoice (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (n : ℕ) (pk : List Bool) (index : ℕ) :
-    ProbComp ((Bool × Bool) × List Bool) :=
+    ProbComp (Encryption.ChoiceOut Bool) :=
   if index < depth n * capacity n then
     tagLeveledChoice false false <$>
       E.chooseLinkAt n (depth n - index / capacity n - 1) (index / capacity n)
@@ -80,6 +77,7 @@ noncomputable def flatLeveledAdversary (E : Scheme) (attempts depth capacity : �
     else pure rejectLeveledChoice
   guess := (leveledAdversary E depth capacity adversary).guess
 
+
 /-- Uniform strict PPT for the changed selector and original callbacks. Unary attempts, depth
 and capacity are charged inputs; the conclusion does not assert a relative runtime bound. -/
 theorem isPPT_flatLeveledAdversary {E : Scheme}
@@ -92,34 +90,19 @@ theorem isPPT_flatLeveledAdversary {E : Scheme}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (flatLeveledAdversary E attempts depth capacity adversary).IsPPT := by
-  have htag := computableInPolyTime_tagLeveledChoice
-  have hswap := computableInPolyTime_swapLeveledChoice
-  have hzero := isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth
-  have hlev := isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity
-  constructor
-  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits) _
-    dsimp only [flatLeveledAdversary]
-    apply (isPPTOn_sampleUniformInterval (by fun_prop)
-      (hattempts.comp (by fun_prop))).bind_with
-    apply IsPPTOn.ite (by fun_prop)
-    · dsimp only [flatLeveledChoice]
-      apply IsPPTOn.ite (by polytime)
-      · apply IsPPTOn.map _ (htag false false)
-        apply Scheme.isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-      · apply IsPPTOn.ite (by polytime)
-        · apply IsPPTOn.map _ ((htag false true).comp hswap)
-          apply Scheme.isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-        · exact (hzero.choose.on.preprocess (by fun_prop)).map (htag true false)
-    · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
-  · exact hlev.guess
+  have _ := computableInPolyTime_tagLeveledChoice
+  have _ := computableInPolyTime_swapLeveledChoice
+  have _ := (isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth).choose.on
+  refine ⟨?_, (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity).guess⟩
+  realize_ppt [flatLeveledAdversary, flatLeveledChoice, rejectLeveledChoice]
 
 private noncomputable def flatGame (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ) : Game :=
   ProbComp.eval (do
     let keys ← E.keyGen n
     let choice ← flatLeveledChoice E depth capacity adversary n keys.1 index
-    let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-    (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext)
+    let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+    (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext)
 
 private theorem flatGame_left (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ)
@@ -129,9 +112,9 @@ private theorem flatGame_left (E : Scheme) (depth capacity : ℕ → ℕ)
         (E.linkAdversaryAt (fun _ => depth n - index / capacity n - 1)
           (fun _ => index / capacity n) (fun _ => index % capacity n)
           (publicKeyGame E adversary false)) bit n) := by
-  simp [flatGame, flatLeveledChoice, hindex, Encryption.game, Encryption.gameOn,
-    leveledAdversary, Scheme.linkAdversaryAt, Scheme.linkAdversary,
-    tagLeveledChoice, ProbComp.eval_bind, Function.comp_def]
+  simp only [pmf_norm, flatGame, flatLeveledChoice, hindex, Encryption.game, Encryption.gameOn,
+    leveledAdversary, Scheme.linkAdversaryAt, Scheme.linkAdversary, tagLeveledChoice,
+    List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Function.comp_def]
 
 private theorem flatGame_right (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ)
@@ -143,9 +126,11 @@ private theorem flatGame_right (E : Scheme) (depth capacity : ℕ → ℕ)
           (publicKeyGame E adversary true)) (!bit) n) := by
   have hfirst : ¬depth n * capacity n + index < depth n * capacity n := by omega
   have hsecond : depth n * capacity n + index < 2 * (depth n * capacity n) := by omega
-  cases bit <;> simp [flatGame, flatLeveledChoice, hfirst, hsecond, Encryption.game,
-    Encryption.gameOn, leveledAdversary, Scheme.linkAdversaryAt, Scheme.linkAdversary,
-    tagLeveledChoice, swapLeveledChoice, ProbComp.eval_bind, Function.comp_def]
+  cases bit <;>
+    simp only [pmf_norm, flatGame, flatLeveledChoice, hfirst, hsecond, Nat.add_sub_cancel_left,
+      Encryption.game, Encryption.gameOn, leveledAdversary, Scheme.linkAdversaryAt,
+      Scheme.linkAdversary, tagLeveledChoice, swapLeveledChoice, List.headD_cons, List.tail_cons,
+      Bool.false_eq_true, Bool.not_false, Bool.not_true, ↓reduceIte, Function.comp_def]
 
 private theorem flatGame_last (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
@@ -153,8 +138,9 @@ private theorem flatGame_last (E : Scheme) (depth capacity : ℕ → ℕ)
       ProbComp.eval (Encryption.game E.keyGen E.encrypt
         (zeroLinkAdversary E depth adversary) bit n) := by
   have hfirst : ¬2 * (depth n * capacity n) < depth n * capacity n := by omega
-  simp [flatGame, flatLeveledChoice, hfirst, Encryption.game, Encryption.gameOn,
-    leveledAdversary, tagLeveledChoice, ProbComp.eval_bind, Function.comp_def]
+  simp only [pmf_norm, flatGame, flatLeveledChoice, hfirst, lt_irrefl, Encryption.game,
+    Encryption.gameOn, leveledAdversary, tagLeveledChoice, List.headD_cons, List.tail_cons,
+    Bool.false_eq_true, ↓reduceIte, Function.comp_def]
 
 private theorem sum_link_games (E : Scheme) (depth capacity : ℕ → ℕ)
     (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
@@ -185,16 +171,21 @@ private theorem sum_link_games (E : Scheme) (depth capacity : ℕ → ℕ)
     simp only [NNReal.coe_div, NNReal.coe_sum, Fintype.card_fin, NNReal.coe_natCast]
     rw [← (finProdFinEquiv (m := depth n) (n := capacity n)).sum_comp]
     simp only [Fintype.sum_prod_type]
-    have hval (p : Fin (depth n) × Fin (capacity n)) :
-        (finProdFinEquiv p).val = p.2.val + capacity n * p.1.val := rfl
-    simp_rw [hval]
     have hdiv (i : Fin (depth n)) (j : Fin (capacity n)) :
-        (j.val + capacity n * i.val) / capacity n = i.val := by
+        (finProdFinEquiv (i, j)).val / capacity n = i.val := by
+      change (j.val + capacity n * i.val) / capacity n = i.val
       rw [Nat.add_mul_div_left _ _ hcapacity, Nat.div_eq_of_lt j.isLt, zero_add]
-    simp_rw [hdiv, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (Fin.isLt _)]
-    rw [← Finset.sum_div]
-    field_simp [Nat.cast_ne_zero.mpr hdepth.ne', Nat.cast_ne_zero.mpr hcapacity.ne']
-  · rcases not_and_or.mp hpos with hz | hz <;> simp [Nat.eq_zero_of_not_pos hz]
+    have hmod (i : Fin (depth n)) (j : Fin (capacity n)) :
+        (finProdFinEquiv (i, j)).val % capacity n = j.val := by
+      change (j.val + capacity n * i.val) % capacity n = j.val
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt j.isLt]
+    simp_rw [hdiv, hmod]
+    rw [← Finset.sum_div, div_div, mul_comm (capacity n : ℝ),
+      mul_div_cancel₀ _ (mul_ne_zero (Nat.cast_ne_zero.mpr hdepth.ne')
+        (Nat.cast_ne_zero.mpr hcapacity.ne'))]
+  · have hmul : depth n * capacity n = 0 := Nat.mul_eq_zero.mpr (by omega)
+    rw [← Nat.cast_mul, hmul, Nat.cast_zero, zero_mul]
+    exact Finset.sum_eq_zero fun x _ => absurd x.isLt (Nat.not_lt_zero _)
 
 private theorem sum_flatGame (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
@@ -230,7 +221,9 @@ private theorem eval_flatLeveledAdversary (E : Scheme) (attempts depth capacity 
   pmf_swap with index
   cases index with
   | none =>
-    simp [leveledAdversary, rejectLeveledChoice, ProbComp.eval_bind]
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, leveledAdversary,
+      rejectLeveledChoice, List.headD_cons, List.tail_cons, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind, PMF.bind_const]
   | some index =>
     simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, flatGame, ProbComp.eval_bind]
 
@@ -243,7 +236,7 @@ private theorem succProbability_flatLeveledAdversary_sum (E : Scheme)
         ∑ index : Fin (2 * (depth n * capacity n) + 1),
           Game.succProbability (flatGame E depth capacity adversary bit n index.val) := by
   let N := 2 * (depth n * capacity n) + 1
-  have : NeZero N := ⟨by dsimp [N]; omega⟩
+  have : NeZero N := ⟨Nat.succ_ne_zero _⟩
   have h := Probability.PMF.bind_option_apply_of_some
     (ProbComp.eval (sampleUniformInterval N (attempts n)))
     ((PMF.uniformOfFintype (Fin N)).map Fin.val) (intervalSuccess N (attempts n))
@@ -263,8 +256,7 @@ private theorem succProbability_flatLeveledAdversary_sum (E : Scheme)
       (fun index => flatGame E depth capacity adversary bit n index.val)) = _
   rw [Game.succProbability_uniform]
   simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_mul, NNReal.coe_natCast,
-    Fintype.card_fin, N]
-  ring
+    Fintype.card_fin, N, mul_div_assoc', mul_div_right_comm]
 
 /-- Acceptance probability of the actual flattened game, retaining the finite-attempt success
 mass and the two signed-telescope segments. No positive depth or capacity premise is needed. -/
@@ -340,19 +332,11 @@ theorem advantage_flatLeveledAdversary {E : Scheme}
 private theorem flat_success_lower (depth capacity attempts : ℕ) (hattempts : 3 ≤ attempts) :
     (7 / 8 : ℝ≥0) ≤ intervalSuccess (2 * (depth * capacity) + 1) attempts := by
   have hp := intervalFailure_le_half (show 0 < 2 * (depth * capacity) + 1 by omega)
-  have hpow : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ (1 / 8 : ℝ≥0) := by
-    calc
-      _ ≤ (1 / 2 : ℝ≥0) ^ attempts := by gcongr
-      _ ≤ (1 / 2 : ℝ≥0) ^ 3 := pow_le_pow_right_of_le_one' (by norm_num) hattempts
-      _ = 1 / 8 := by norm_num
-  have hle : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ 1 :=
-    hpow.trans (by exact_mod_cast (show (1 / 8 : ℝ) ≤ 1 by norm_num))
-  have hreal : (intervalFailure (2 * (depth * capacity) + 1) : ℝ) ^ attempts ≤ 1 / 8 :=
-    by exact_mod_cast hpow
-  apply NNReal.coe_le_coe.mp
-  simp only [intervalSuccess, NNReal.coe_sub hle, NNReal.coe_one, NNReal.coe_pow,
-    NNReal.coe_div, NNReal.coe_ofNat]
-  linarith
+  have hpow : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ (1 / 8 : ℝ≥0) :=
+    (pow_le_pow_left₀ zero_le hp attempts).trans
+      ((pow_le_pow_right_of_le_one (by norm_num) hattempts).trans_eq (by norm_num))
+  rw [intervalSuccess]
+  exact le_tsub_of_add_le_left (add_le_add_left hpow _ |>.trans_eq (by norm_num))
 
 /-- The exact loss of the finite-attempt selector is at most `8/7` times the number of actual
 hybrid steps once at least three attempts are made. -/
@@ -373,10 +357,12 @@ theorem flatLeveled_loss_lt (depth capacity attempts : ℕ)
       intervalSuccess (2 * (depth * capacity) + 1) attempts <
         (3 : ℝ≥0) * depth * capacity := by
   apply (flatLeveled_loss_le depth capacity attempts hattempts).trans_lt
-  apply NNReal.coe_lt_coe.mp
-  have hp : (2 : ℝ) ≤ (depth : ℝ) * capacity := by exact_mod_cast hpositions
-  push_cast
-  nlinarith
+  have hmul : 8 * (2 * (depth * capacity) + 1) < 7 * (3 * (depth * capacity)) := by omega
+  have hnat : ((8 * (2 * (depth * capacity) + 1) : ℕ) : ℝ≥0) <
+      ((7 * (3 * (depth * capacity)) : ℕ) : ℝ≥0) := by exact_mod_cast hmul
+  rw [div_mul_eq_mul_div, div_lt_iff₀ (by norm_num : (0 : ℝ≥0) < 7)]
+  simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one, mul_assoc,
+    mul_comm (7 : ℝ≥0)] using hnat
 
 /-- A concrete bound for the actual strict-PPT flattened reduction, with no additive selector
 error. Native strict PPT is supplied separately by `isPPT_flatLeveledAdversary`. -/
@@ -391,11 +377,10 @@ theorem advantage_scheme_le_flatLeveledAdversary {E : Scheme}
     (8 / 7 : ℝ≥0) * (2 * (2 * budget n * capacity n) + 1 : ℕ) *
       Encryption.advantage (Encryption.game E.keyGen E.encrypt
         (flatLeveledAdversary E attempts (fun n => 2 * budget n) capacity adversary)) n := by
-  have hs := flat_success_lower (2 * budget n) (capacity n) (attempts n) hattempts
-  have h17 : (1 : ℝ≥0) ≤ 8 / 7 * (7 / 8) := by norm_num
   have h1 : (1 : ℝ≥0) ≤ 8 / 7 *
       intervalSuccess (2 * (2 * budget n * capacity n) + 1) (attempts n) :=
-    h17.trans (by gcongr)
+    (by norm_num : (1 : ℝ≥0) ≤ 8 / 7 * (7 / 8)).trans
+      (mul_le_mul_of_nonneg_left (flat_success_lower _ _ _ hattempts) zero_le)
   have hN : ((2 * (2 * budget n * capacity n) + 1 : ℕ) : ℝ≥0) ≠ 0 := by positivity
   rw [advantage_flatLeveledAdversary D attempts budget capacity adversary n width hwidth hcapacity,
     ← mul_assoc, mul_assoc (8 / 7 : ℝ≥0),

@@ -43,8 +43,10 @@ malleability attacks:
 * `nsCpaAdvantage_le_sigmaResAdvantage` is a fixed-modulus pointwise distributional step (like
   `paillierCPAAdvantage_le_dcrAdvantage` in
   `CslibFrontier/Crypto/Computational/Paillier/Finite.lean`), not an asymptotic IND-CPA security
-  theorem (`#4088`, `#5285`, `#5293`): it makes no `σ`-residuosity hardness assumption and proves no
-  uniform machine-time bounds or `IsPPT` certificates for `nsCpaToSigmaRes`.
+  theorem: it makes no `σ`-residuosity hardness assumption and proves no uniform machine-time
+  bounds or `IsPPT` certificates for `nsCpaToSigmaRes`. The certified word-level scheme, uniform
+  strict-PPT reduction `hrDistinguisher`, and asymptotic IND-CPA security step under
+  `HigherResiduosityHard` are in `CslibFrontier/Crypto/Computational/NaccacheStern/Security.lean`.
 * Moduli and public keys `(p κ, q κ, s κ, g κ)` are deterministic parameter sequences indexed by
   `κ : ℕ`, matching `NaccacheStern.lean`; under any valid key, hardcoded cofactor distinguishers
   achieve advantage at least `1 - (msgModulus (s κ))⁻¹ ≥ 1 / 2`.
@@ -146,8 +148,10 @@ when either chosen message is `≥ msgModulus (s κ)`. -/
     let y ← ProbComp.uniform (ZMod (p κ * q κ))ˣ
     dist κ y
 
-/-- Reduction mapping a Naccache–Stern IND-CPA adversary `adv` and challenge bit `b` to a
-`σ`-residuosity distinguisher modulo `p κ * q κ`. -/
+/-- Fixed-modulus typed reduction mapping a Naccache–Stern IND-CPA adversary `adv` and challenge
+bit `b` to a `σ`-residuosity distinguisher modulo `p κ * q κ` (certified at the word level via
+`Cslib.Crypto.NaccacheStern.hrDistinguisher` in
+`CslibFrontier/Crypto/Computational/NaccacheStern/Security.lean`). -/
 @[expose] def nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {State : Type}
     (b : Bool) (adv : NsCpaAdversary p q State) (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) :
@@ -199,10 +203,12 @@ theorem eval_nsSigmaResRandomGame_nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ
   rw [uniform_eq false, uniform_eq true]
 
 /-- Fixed-modulus concrete CPA-to-`σ`-residuosity advantage bound (a pointwise distributional step,
-not the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): at deterministic
-`(p, q, s, g)` and `κ`, the Naccache–Stern IND-CPA advantage of `adv` is at most the sum of the
-`σ`-residuosity advantages of `nsCpaToSigmaRes p q s g false adv` and
-`nsCpaToSigmaRes p q s g true adv`. -/
+not the cited IND-CPA security theorem; see
+`Cslib.Crypto.NaccacheStern.HigherResiduosityHard.indcpaOn` in
+`CslibFrontier/Crypto/Computational/NaccacheStern/Security.lean` for the asymptotic word-level
+step under `HigherResiduosityHard`): at deterministic `(p, q, s, g)` and `κ`, the Naccache–Stern
+IND-CPA advantage of `adv` is at most the sum of the `σ`-residuosity advantages of
+`nsCpaToSigmaRes p q s g false adv` and `nsCpaToSigmaRes p q s g true adv`. -/
 theorem nsCpaAdvantage_le_sigmaResAdvantage (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
     [∀ κ, NeZero (p κ * q κ)] {State : Type} (adv : NsCpaAdversary p q State) (κ : ℕ) :

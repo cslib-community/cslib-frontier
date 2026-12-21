@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Real simulation and Feynman path sums for quantum oracle circuits
@@ -22,14 +20,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
    Replacing each phase gate by Aharonov's four-gate real block on an extra encoding qubit `m`
    (`Cslib.Quantum.PhaseGateCode.realCodes`, [Aharonov][Aharonov2003], Definition 1 and Theorem 2)
    while keeping every `.query` instruction unchanged simulates the oracle circuit through
-   `Cslib.Quantum.realEncode`: by `Cslib.Quantum.xorQuery_matrix_apply`, `xorQuery` is a `0`–`1`
-   permutation matrix with zero imaginary part leaving `Fin.last m` untouched, so
-   `Cslib.Quantum.Circuit.realSimulates_of_matrix` certifies its real simulation.
+   `Cslib.Quantum.realEncode`, instantiating
+   `Cslib.Quantum.Circuit.realSimulates_filterMap_flatMap`.
 2. **Oracle path sum (`Cslib.Quantum.oracleAcceptGap`).** Along a branching path `π` of one bit per
    Hadamard gate, Hadamard and classical gates step via `Cslib.Quantum.pathStep` while each `.query`
    flips response qubit `a` by the membership answer of `A` on the `10*`-decoded query prefix.
-   Summing signed pairs of paths expresses the acceptance probability as `oracleAcceptGap / 2^h`
-   (the uniform-circuit counterpart of [Fortnow and Rogers][FortnowRogers1999], Lemma 3.2).
+   Instantiating `Cslib.Quantum.measureProb_onesAt_inst_eq_pairGap` at `Inst = Option GateCode`
+   and `asGate = id` expresses the acceptance probability as `oracleAcceptGap / 2^h` (the
+   uniform-circuit counterpart of [Fortnow and Rogers][FortnowRogers1999], Lemma 3.2).
 
 ## Main definitions
 
@@ -63,9 +61,9 @@ open Finset Matrix Turing.MultiTapeTM
 /-! ### Real simulation of oracle circuits -/
 
 /-- Interpret `Option GateCode` as an `OracleGateCode`: `some g` is the real elementary gate
-`(false, g)` and `none` is `.query`. -/
+`⟨false, g⟩` and `none` is `.query`. -/
 @[expose] def realInstToOracleGate : Option GateCode → OracleGateCode
-  | some g => .gate (false, g)
+  | some g => .gate ⟨false, g⟩
   | none => .query
 
 /-- Realify an `OracleCircuit` on `m` qubits using encoding qubit `r = m`: each phase gate becomes
@@ -86,75 +84,13 @@ theorem OracleCircuit.wellFormed_toRealOracleCodes {a b m : ℕ} {codes : Oracle
     ∀ inst ∈ OracleCircuit.toRealOracleCodes m codes, RealOracleWellFormed a b (m + 1) inst := by
   intro inst hinst
   obtain ⟨c, hc, hmem⟩ := List.mem_flatMap.mp hinst
-  have hwf := hcodes c hc
   cases c with
   | gate pc =>
     obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hmem
-    have hreal := PhaseGateCode.wellFormed_toRealCodes (m := m) (gs := [pc])
-      (fun c' hc' => (List.mem_singleton.mp hc') ▸ hwf)
-    exact hreal g (by simpa [PhaseGateCode.toRealCodes] using hg)
-  | query =>
-    rw [List.mem_singleton.mp hmem]
-    exact Nat.le_succ_of_le hwf
-
-private theorem xorQuery_matrix_apply {a b n : ℕ} (H : (Fin a → Bool) → Fin b → Bool)
-    (h : a + b ≤ n) (z z' : Fin n → Bool) :
-    ((Circuit.matrix [xorQuery H (Fin.castLEEmb h)] : Matrix _ _ ℂ) z z') =
-      if (∀ i : Fin a, z ⟨i.val, by omega⟩ = z' ⟨i.val, by omega⟩) ∧
-         (∀ i : Fin b,
-           (z ⟨a + i.val, by omega⟩ + H (fun k => z ⟨k.val, by omega⟩) i) =
-             z' ⟨a + i.val, by omega⟩) ∧
-         (∀ j : Fin n, a + b ≤ j.val → z j = z' j)
-      then 1 else 0 := by
-  rw [← Circuit.eval_ket_apply, Circuit.eval_cons, Circuit.eval_nil]
-  set e := Fin.castLEEmb h
-  have he1 (i : Fin a) : e (Fin.castAdd b i) = ⟨i.val, by omega⟩ := Fin.ext rfl
-  have he2 (i : Fin b) : e (Fin.natAdd a i) = ⟨a + i.val, by omega⟩ :=
-    Fin.ext (by simp [e])
-  obtain ⟨⟨q, y, w⟩, hz⟩ := (queryRegisters e).symm.surjective z
-  have hqzw : (q, y, w) = queryRegisters e z := (queryRegisters e).symm_apply_eq.mp hz
-  have hq : q = fun k : Fin a => z ⟨k.val, by omega⟩ :=
-    (congrArg Prod.fst hqzw).trans (by rw [queryRegisters_apply]; funext k; dsimp only; rw [he1])
-  have hy : y = fun i : Fin b => z ⟨a + i.val, by omega⟩ :=
-    (congrArg (fun p => p.2.1) hqzw).trans
-      (by rw [queryRegisters_apply]; funext i; dsimp only; rw [he2])
-  have hw : w = fun j : {j // ¬∃ i, e i = j} => z j.val := by
-    simpa [queryRegisters_apply] using congrArg (Prod.snd ∘ Prod.snd) hqzw
-  conv_lhs => rw [← hz, xorQuery_eval_apply, ket_apply]
-  refine if_congr ?_ rfl rfl
-  rw [(queryRegisters e).symm_apply_eq, queryRegisters_apply, Prod.ext_iff, Prod.ext_iff,
-    funext_iff, funext_iff, funext_iff, Subtype.forall]
-  simp only [hq, hy, hw, he1, he2, Pi.add_apply]
-  have hws : (∀ (j : Fin n), (¬∃ i : Fin (a + b), e i = j) → z j = z' j) ↔
-      ∀ j : Fin n, a + b ≤ j.val → z j = z' j := by
-    refine forall_congr' fun j => imp_congr_left ⟨fun hnot => ?_, fun hle ⟨i, hi⟩ => ?_⟩
-    · by_contra hlt
-      exact hnot ⟨⟨j.val, Nat.lt_of_not_le hlt⟩, Fin.ext rfl⟩
-    · have : i.val = j.val := by simpa [e] using congrArg Fin.val hi
-      omega
-  rw [hws]
-
-private theorem realSimulates_xorQuery {a b m : ℕ} (H : (Fin a → Bool) → Fin b → Bool)
-    (hq : a + b ≤ m) :
-    Circuit.RealSimulates [xorQuery H (Fin.castLEEmb (Nat.le_succ_of_le hq))]
-      [xorQuery H (Fin.castLEEmb hq)] := by
-  have hq' : a + b ≤ m + 1 := Nat.le_succ_of_le hq
-  refine Circuit.realSimulates_of_matrix fun z z' => ?_
-  rw [xorQuery_matrix_apply H hq' z z', xorQuery_matrix_apply H hq (Fin.init z) (Fin.init z'),
-    realEntry_of_im_eq_zero (by split_ifs <;> simp)]
-  have hws : (∀ j : Fin (m + 1), a + b ≤ j.val → z j = z' j) ↔
-      (z (Fin.last m) = z' (Fin.last m) ∧
-        ∀ j : Fin m, a + b ≤ j.val → (Fin.init z) j = (Fin.init z') j) :=
-    ⟨fun h => ⟨h (Fin.last m) (by simp [hq]), fun j hj => h j.castSucc (by simpa using hj)⟩,
-      fun ⟨hlast, hinit⟩ j => Fin.lastCases (fun _ => hlast)
-        (fun j₀ hj => hinit j₀ (by simpa using hj)) j⟩
-  by_cases hlast : z (Fin.last m) = z' (Fin.last m)
-  · rw [ite_eq_left hlast]
-    refine if_congr ?_ rfl rfl
-    simp only [hws, hlast, true_and, Fin.init]
-    rfl
-  · rw [ite_eq_right hlast]
-    exact ite_eq_right fun ⟨_, _, hall⟩ => hlast (hws.mp hall).1
+    exact PhaseGateCode.wellFormed_toRealCodes (gs := [pc])
+      (fun _ h => List.mem_singleton.mp h ▸ hcodes _ hc)
+      g (by simpa [PhaseGateCode.toRealCodes] using hg)
+  | query => exact List.mem_singleton.mp hmem ▸ Nat.le_succ_of_le (hcodes _ hc)
 
 /-- **Realification simulates any well-formed oracle circuit on one extra qubit.** -/
 theorem OracleCircuit.realSimulates_toRealOracleCodes {a b m : ℕ}
@@ -163,34 +99,46 @@ theorem OracleCircuit.realSimulates_toRealOracleCodes {a b m : ℕ}
     (OracleCircuit.toCircuit (m + 1) H
       ((OracleCircuit.toRealOracleCodes m codes).map realInstToOracleGate)).RealSimulates
       (OracleCircuit.toCircuit m H codes) := by
-  induction codes with
-  | nil => exact Circuit.RealSimulates.nil
-  | cons inst rest ih =>
-    simp only [toRealOracleCodes, List.flatMap_cons, List.map_append, toCircuit_append]
-    have hwf := hcodes inst List.mem_cons_self
-    have hrest : OracleCircuit.toCircuit m H (inst :: rest) =
-        OracleCircuit.toCircuit m H [inst] ++ OracleCircuit.toCircuit m H rest :=
-      List.filterMap_append (l := [inst]) (l' := rest)
-    rw [hrest]
-    refine Circuit.RealSimulates.append ?_
-      (ih fun c hc => hcodes c (List.mem_cons_of_mem _ hc))
-    cases inst with
-    | gate c =>
-      have hmap : ((PhaseGateCode.realCodes m c).map some).map realInstToOracleGate =
-          (PhaseGateCode.toRealCodes m [c]).map fun g => OracleGateCode.gate (false, g) := by
-        simp [PhaseGateCode.toRealCodes, List.map_map, realInstToOracleGate]
-      rw [hmap, OracleCircuit.toCircuit_map_gateCode]
-      have hpc : OracleCircuit.toCircuit m H [.gate c] = Circuit.ofPhaseCodes m [c] :=
-        OracleCircuit.toCircuit_map_gate H [c]
-      rw [hpc]
-      exact PhaseGateCode.realSimulates_toRealCodes fun c' hc' =>
-        (List.mem_singleton.mp hc') ▸ hwf
-    | query =>
-      have hq : a + b ≤ m := hwf
-      have hq' : a + b ≤ m + 1 := Nat.le_succ_of_le hq
-      simp only [List.map_cons, List.map_nil, realInstToOracleGate, OracleCircuit.toCircuit,
-        List.filterMap_cons, List.filterMap_nil, OracleGateCode.toPlacedGate?, hq, hq', ↓reduceDIte]
-      exact realSimulates_xorQuery H hq
+  rw [OracleCircuit.toCircuit, List.filterMap_map, OracleCircuit.toRealOracleCodes,
+    OracleCircuit.toCircuit]
+  refine Circuit.realSimulates_filterMap_flatMap fun inst hinst => ?_
+  cases inst with
+  | gate c =>
+    simpa only [List.filterMap_map, Circuit.ofCodes, Circuit.ofPhaseCodes,
+      PhaseGateCode.toRealCodes, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+      List.filterMap_cons, List.filterMap_nil, Function.comp_def, realInstToOracleGate,
+      OracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?] using
+      PhaseGateCode.realSimulates_toRealCodes (m := m) (gs := [c])
+        fun _ h => List.mem_singleton.mp h ▸ hcodes _ hinst
+  | query =>
+    have hq : a + b ≤ m := hcodes _ hinst
+    simp only [List.filterMap_cons, List.filterMap_nil, Function.comp_apply,
+      realInstToOracleGate, OracleGateCode.toPlacedGate?, dite_eq_left hq,
+      dite_eq_left (Nat.le_succ_of_le hq)]
+    refine Circuit.realSimulates_of_matrix fun z z' => ?_
+    simp only [Circuit.matrix_cons, Circuit.matrix_nil, one_mul, xorQuery_matrix, place_apply]
+    have hreal : (if ∀ j : Fin m, (¬∃ i, Fin.castLEEmb hq i = j) → Fin.init z j = Fin.init z' j
+        then (xorGate H : Matrix _ _ ℂ) (Fin.init z ∘ Fin.castLEEmb hq)
+          (Fin.init z' ∘ Fin.castLEEmb hq) else 0).im = 0 := by
+      split_ifs
+      · rw [xorGate_apply]
+        split_ifs <;> simp
+      · rfl
+    have hiff : (∀ j : Fin (m + 1),
+          (¬∃ i, Fin.castLEEmb (Nat.le_succ_of_le hq) i = j) → z j = z' j) ↔
+        (∀ j : Fin m, (¬∃ i, Fin.castLEEmb hq i = j) → Fin.init z j = Fin.init z' j) ∧
+          z (Fin.last m) = z' (Fin.last m) := by
+      rw [Fin.forall_fin_succ']
+      refine and_congr (forall_congr' fun j => ?_)
+        ⟨fun h => h fun ⟨i, hi⟩ =>
+            Nat.ne_of_lt (Nat.lt_of_lt_of_le i.isLt hq) (congrArg Fin.val hi),
+          fun h _ => h⟩
+      simp only [Fin.castLEEmb_apply, Fin.ext_iff, Fin.val_castLE, Fin.val_castSucc, Fin.init_def]
+    rw [realEntry_of_im_eq_zero hreal]
+    by_cases hl : z (Fin.last m) = z' (Fin.last m)
+    · simp only [hiff, hl, and_true, ↓reduceIte]
+      rfl
+    · simp only [hiff, hl, and_false, ↓reduceIte]
 
 theorem OracleCircuit.computableInPolyTime_toRealOracleCodes {γ : Type} {encIn : γ ↪ List Bool}
     {r : γ → ℕ} {codes : γ → OracleCircuit}
@@ -202,46 +150,37 @@ theorem OracleCircuit.computableInPolyTime_toRealOracleCodes {γ : Type} {encIn 
       (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
       encOracleGateCode (encOption encPhaseGateCode) :=
     ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
-  have hstep : ComputableInPolyTime
-      (fun p : γ × OracleGateCode =>
-        (match p.2 with | .gate c => some c | .query => none).elim
-          ([none] : List (Option GateCode))
-          (fun c => (PhaseGateCode.realCodes (r p.1) c).map some))
-      (encProd encIn encOracleGateCode) (encList (encOption encGateCode)) := by
-    refine ComputableInPolyTime.optionElimWithInput
-      (hopt.comp (ComputableInPolyTime.snd _ _)) (.const [none]) ?_
-    unfold PhaseGateCode.realCodes PhaseGateCode.phaseCodes
-    fun_prop
-  have hstep' : ComputableInPolyTime
-      (fun p : γ × OracleGateCode =>
-        match p.2 with
-        | .gate c => (PhaseGateCode.realCodes (r p.1) c).map some
-        | .query => [none])
-      (encProd encIn encOracleGateCode) (encList (encOption encGateCode)) :=
-    hstep.of_enc_eq fun ⟨_, g⟩ => by cases g <;> rfl
   unfold OracleCircuit.toRealOracleCodes
-  exact ComputableInPolyTime.flatMapWith hstep' ComputableInPolyTime.id' hcodes
+  refine ComputableInPolyTime.flatMapWith
+    (f := fun p : γ × OracleGateCode => match p.2 with
+      | .gate c => (PhaseGateCode.realCodes (r p.1) c).map some
+      | .query => [none]) ?_ ComputableInPolyTime.id' hcodes
+  refine (?_ : ComputableInPolyTime
+    (fun p : γ × OracleGateCode =>
+      (match p.2 with | .gate c => some c | .query => none).elim
+        ([none] : List (Option GateCode)) fun c => (PhaseGateCode.realCodes (r p.1) c).map some)
+    _ _).of_enc_eq fun ⟨_, g⟩ => by cases g <;> rfl
+  refine ComputableInPolyTime.optionElimWithInput
+    (hopt.comp (ComputableInPolyTime.snd _ _)) (.const [none]) ?_
+  unfold PhaseGateCode.realCodes PhaseGateCode.phaseCodes
+  fun_prop
 
 /-! ### Path-sum simulation of realified oracle circuits -/
 
 /-- Number of Hadamard gates in a realified oracle-circuit instruction list. -/
 @[expose] def oracleHadamardCount : List (Option GateCode) → ℕ
   | [] => 0
-  | some (true, _, _) :: gs => oracleHadamardCount gs + 1
-  | some (false, _, _) :: gs => oracleHadamardCount gs
+  | some ⟨true, _, _⟩ :: gs => oracleHadamardCount gs + 1
+  | some ⟨false, _, _⟩ :: gs => oracleHadamardCount gs
   | none :: gs => oracleHadamardCount gs
 
 theorem oracleHadamardCount_eq_countP (gs : List (Option GateCode)) :
     oracleHadamardCount gs =
-      gs.countP fun inst => inst.elim false fun g => g.1 := by
+      gs.countP fun inst => inst.elim false fun g => g.isHadamard := by
   induction gs with
   | nil => rfl
   | cons inst gs ih =>
-    cases inst with
-    | none => simp [oracleHadamardCount, ih]
-    | some g =>
-      obtain ⟨_ | _, _, _⟩ := g <;>
-        (rw [oracleHadamardCount, List.countP_cons, ih]; simp)
+    rcases inst with _ | ⟨_ | _, _, _⟩ <;> simp [oracleHadamardCount, List.countP_cons, ih]
 
 /-- One step of the signed path simulation against language oracle `A` with `(a, b)` query/response
 widths: elementary gates follow `pathStep`, and `.query` (`none`) flips qubit `a` by the membership
@@ -262,13 +201,6 @@ bit of `decodeQueryWord (s.take a)` when `0 < b` and `a < s.length`. -/
   match gs.foldl (oraclePathStep A a b) (x, π, false) with
   | (s, _, σ) => (s, σ)
 
-/-- Signed amplitude count for outcome `y` from basis state `x`. -/
-private noncomputable def oraclePathGap (A : Set (List Bool)) (a b : ℕ)
-    (gs : List (Option GateCode)) (x y : List Bool) : ℤ :=
-  ∑ π : Fin (oracleHadamardCount gs) → Bool,
-    match oraclePathRun A a b gs x (List.ofFn π) with
-    | (s, σ) => if s = y then (if σ then -1 else 1) else 0
-
 /-- Signed pair-path acceptance gap for qubit `0`. -/
 @[expose] noncomputable def oracleAcceptGap (A : Set (List Bool)) (a b : ℕ)
     (gs : List (Option GateCode)) (x : List Bool) : ℤ :=
@@ -279,19 +211,32 @@ private noncomputable def oraclePathGap (A : Set (List Bool)) (a b : ℕ)
       if r₁.1 = r₂.1 ∧ r₁.1.headD false = true then
         (if r₁.2 ^^ r₂.2 then -1 else 1) else 0
 
-private theorem length_foldl_oraclePathStep (A : Set (List Bool)) (a b : ℕ)
-    (gs : List (Option GateCode)) (s π : List Bool) (σ : Bool) :
-    (gs.foldl (oraclePathStep A a b) (s, π, σ)).1.length = s.length := by
-  induction gs generalizing s π σ with
-  | nil => rfl
-  | cons inst gs ih =>
+/-- Express `oracleAcceptGap` as `instOnesPairGap id _ [0]` so `BQP^A` counting shares
+`Cslib.Complexity.instOnesPairGap_mem_GapPWithOracle`. -/
+theorem oracleAcceptGap_eq_instOnesPairGap (A : Set (List Bool)) (a b : ℕ)
+    (gs : List (Option GateCode)) (x : List Bool) :
+    oracleAcceptGap A a b gs x =
+      instOnesPairGap id (fun _ s => ((oraclePathStep A a b (s, [], false) none).1, false))
+        [0] gs x x := by
+  have hstep : oraclePathStep A a b =
+      instPathStep id (fun _ s => ((oraclePathStep A a b (s, [], false) none).1, false)) := by
+    funext ⟨s, π', σ⟩ inst
     cases inst with
-    | some g =>
-      obtain ⟨_ | _, t, cs⟩ := g <;>
-        simp only [List.foldl_cons, oraclePathStep, pathStep, ih, List.length_set]
+    | some _ => rfl
     | none =>
-      simp only [List.foldl_cons, oraclePathStep]
-      split_ifs <;> simp only [ih, List.length_set]
+      simp only [oraclePathStep, instPathStep, id_eq, Bool.xor_false]
+      split_ifs <;> rfl
+  have hrun (π : List Bool) : oraclePathRun A a b gs x π =
+      instPathRun id (fun _ s => ((oraclePathStep A a b (s, [], false) none).1, false)) gs x π := by
+    unfold oraclePathRun instPathRun
+    conv_lhs => rw [hstep]
+  have hcnt : oracleHadamardCount gs = instHadamardCount id gs := oracleHadamardCount_eq_countP gs
+  unfold oracleAcceptGap instOnesPairGap
+  simp only [hrun, List.all_cons, List.all_nil, Bool.and_true]
+  generalize oracleHadamardCount gs = n at *
+  subst hcnt
+  refine Finset.sum_congr rfl fun π _ => Finset.sum_congr rfl fun π' _ => ?_
+  rcases instPathRun _ _ gs x (List.ofFn π) with ⟨_ | _, _⟩ <;> rfl
 
 private theorem xorQuery_languageOracleTable_ket {a b m : ℕ} (A : Set (List Bool))
     (h : a + b ≤ m) (x : Fin m → Bool) :
@@ -303,157 +248,33 @@ private theorem xorQuery_languageOracleTable_ket {a b m : ℕ} (A : Set (List Bo
             (decodeQueryWord ((List.ofFn x).take a)).elim false fun w => decide (w ∈ A))
         else x) := by
   set emb := Fin.castLEEmb h
-  obtain ⟨⟨q, y, w⟩, hx⟩ := (queryRegisters emb).symm.surjective x
-  rw [← hx, xorQuery_eval_ket]
+  obtain ⟨⟨q, y, w⟩, rfl⟩ := (queryRegisters emb).symm.surjective x
+  rw [xorQuery_eval_ket]
   congr 1
-  have htake : (List.ofFn x).take a = List.ofFn q := by
-    apply List.ext_getElem (by simp; omega)
-    intro i hi₁ hi₂
-    have him : i < m := by simp at hi₁; omega
-    have hiq : i < a := by simpa using hi₂
-    rw [List.getElem_take, List.getElem_ofFn, List.getElem_ofFn]
-    change x ⟨i, him⟩ = q ⟨i, hiq⟩
-    rw [← hx]
-    exact queryRegisters_symm_query emb q y w ⟨i, hiq⟩
+  have htake : (List.ofFn ((queryRegisters emb).symm (q, y, w))).take a = List.ofFn q :=
+    List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => by
+      simp only [List.getElem_take, List.getElem_ofFn]
+      exact (congrArg _ (Fin.ext rfl)).trans
+        (queryRegisters_symm_query emb q y w ⟨i, by simpa using hi₂⟩)
+  apply (queryRegisters emb).injective
+  simp only [Equiv.apply_symm_apply, queryRegisters_apply]
   split_ifs with hb
-  · funext k
-    by_cases hk : (k : ℕ) < a
-    · have hk_eq : k = emb (Fin.castAdd b ⟨k.val, hk⟩) := Fin.ext rfl
-      rw [hk_eq, queryRegisters_symm_query,
-        Function.update_of_ne (Fin.ne_of_val_ne (by simp [emb]; omega)),
-        queryRegisters_symm_query]
-    · by_cases hka : (k : ℕ) = a
-      · have hk_eq : k = emb (Fin.natAdd a ⟨0, hb⟩) := Fin.ext (by simp [emb, hka])
-        have hemb0 : emb (Fin.natAdd a ⟨0, hb⟩) = ⟨a, by omega⟩ := Fin.ext (by simp [emb])
-        rw [hk_eq, queryRegisters_symm_response]
-        conv_rhs => rw [hemb0, Function.update_self]
-        simp only [Pi.add_apply, Bool.add_eq_xor]
-        rw [languageOracleTable, show decide ((⟨0, hb⟩ : Fin b).val = 0) = true from rfl,
-          Bool.true_and, languageOracleBit, hx, htake]
-        congr 1
-        rw [← hx, ← hemb0]
-        exact (queryRegisters_symm_response emb q y w ⟨0, hb⟩).symm
-      · by_cases hkab : (k : ℕ) < a + b
-        · have hk_eq : k = emb (Fin.natAdd a ⟨k.val - a, by omega⟩) :=
-            Fin.ext (by simp [emb]; omega)
-          rw [hk_eq, queryRegisters_symm_response,
-            Function.update_of_ne (Fin.ne_of_val_ne (by simp [emb]; omega)),
-            queryRegisters_symm_response]
-          simp only [Pi.add_apply, Bool.add_eq_xor]
-          rw [languageOracleTable, decide_eq_false (by simp; omega), Bool.false_and, Bool.xor_false]
-        · have hnot : ¬∃ i, emb i = k := by
-            rintro ⟨i, rfl⟩
-            have hi := i.isLt
-            simp only [emb, Fin.castLEEmb_apply, Fin.val_castLE] at hkab
-            omega
-          rw [queryRegisters_symm_workspace emb q _ w k hnot,
-            Function.update_of_ne (Fin.ne_of_val_ne hka),
-            queryRegisters_symm_workspace emb q y w k hnot]
-  · have hb0 : b = 0 := by omega
-    subst hb0
-    congr 2
-    refine Prod.ext (funext fun i => Fin.elim0 i) rfl
-
-private noncomputable def oracleTerm (A : Set (List Bool)) (a b : ℕ)
-    (gs : List (Option GateCode)) (x y : List Bool) (σ : Bool) (π : List Bool) : ℤ :=
-  if (gs.foldl (oraclePathStep A a b) (x, π, σ)).1 = y then
-    (if (gs.foldl (oraclePathStep A a b) (x, π, σ)).2.2 then -1 else 1)
-  else 0
-
-private theorem sgn_mul_run_realOracle_apply {a b m : ℕ} (A : Set (List Bool))
-    (gs : List (Option GateCode)) (hgs : ∀ inst ∈ gs, RealOracleWellFormed a b m inst)
-    (x y : Fin m → Bool) (σ : Bool) :
-    (if σ then (-1 : ℂ) else 1) *
-        (Circuit.run
-          (OracleCircuit.toCircuit m (languageOracleTable A a b)
-            (gs.map realInstToOracleGate)) x).ofLp y =
-      (∑ π : Fin (oracleHadamardCount gs) → Bool,
-        (oracleTerm A a b gs (List.ofFn x) (List.ofFn y) σ (List.ofFn π) : ℂ)) *
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ oracleHadamardCount gs := by
-  induction gs generalizing x σ with
-  | nil =>
-    have hterm (π : List Bool) : oracleTerm A a b [] (List.ofFn x) (List.ofFn y) σ π =
-        if x = y then (if σ then -1 else 1) else 0 := by
-      by_cases h : x = y <;> simp [oracleTerm, h]
-    simp only [List.map_nil, OracleCircuit.toCircuit, List.filterMap_nil, Circuit.run,
-      Circuit.eval_nil, ket_apply, hterm]
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-    simp only [oracleHadamardCount, pow_zero, one_smul, mul_one]
-    rcases eq_or_ne x y with rfl | hne
-    · cases σ <;> simp
-    · simp [hne, Ne.symm hne]
-  | cons inst gs ih =>
-    have hgs' : ∀ i ∈ gs, RealOracleWellFormed a b m i :=
-      fun i hi => hgs i (List.mem_cons_of_mem _ hi)
-    have hwf := hgs inst List.mem_cons_self
-    cases inst with
-    | none =>
-      have hq : a + b ≤ m := hwf
-      simp only [List.map_cons, realInstToOracleGate, OracleCircuit.toCircuit,
-        List.filterMap_cons, OracleGateCode.toPlacedGate?, hq, ↓reduceDIte,
-        Circuit.run, Circuit.eval_cons]
-      rw [xorQuery_languageOracleTable_ket A hq x, ← Circuit.run, ← OracleCircuit.toCircuit,
-        ih hgs']
-      simp only [oracleHadamardCount]
-      congr 1
-      refine Finset.sum_congr rfl fun π _ => ?_
-      congr 1
-      by_cases hb : 0 < b
-      · have ha : a < m := by omega
-        have ha' : a < (List.ofFn x).length := by simpa using ha
-        have hstep : oraclePathStep A a b (List.ofFn x, List.ofFn π, σ) none =
-            (List.ofFn (Function.update x ⟨a, ha⟩
-              (x ⟨a, ha⟩ ^^
-                open Classical in
-                (decodeQueryWord ((List.ofFn x).take a)).elim false fun w => decide (w ∈ A))),
-              List.ofFn π, σ) := by
-          simp only [oraclePathStep, hb, ha', and_self, ↓reduceIte,
-            List.getD_ofFn_of_lt x ha false, List.set_ofFn x ⟨a, ha⟩]
-        rw [dite_eq_left hb]
-        simp only [oracleTerm, List.foldl_cons, hstep]
-      · have hnot : ¬(0 < b ∧ a < (List.ofFn x).length) := fun h => hb h.1
-        rw [dite_eq_right hb]
-        simp only [oracleTerm, List.foldl_cons, oraclePathStep, hnot, ↓reduceIte]
-    | some g =>
-      obtain ⟨pg, hpg⟩ := Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr hwf)
-      have hrun (z : Fin m → Bool) :
-          Circuit.run (OracleCircuit.toCircuit m (languageOracleTable A a b)
-            ((some g :: gs).map realInstToOracleGate)) z =
-          Circuit.eval (OracleCircuit.toCircuit m (languageOracleTable A a b)
-            (gs.map realInstToOracleGate)) (pg.eval (ket z)) := by
-        rw [List.map_cons, realInstToOracleGate, OracleCircuit.toCircuit, List.filterMap_cons,
-          OracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?, hpg,
-          Circuit.run, Circuit.eval_cons, ← OracleCircuit.toCircuit]
-      obtain ⟨hflag, t, cs⟩ := g
-      cases hflag
-      · have ht : t < m := hwf.2.2 t List.mem_cons_self
-        rw [hrun, GateCode.eval_toPlacedGate_ket hpg ht, ← Circuit.run, ih hgs']
-        simp only [oracleHadamardCount, oracleTerm, List.foldl_cons, oraclePathStep, pathStep,
-          List.getD_ofFn_of_lt x ht false, List.set_ofFn x ⟨t, ht⟩]
-        rfl
-      · have ht : t < m := hwf.1
-        cases hwf.2
-        have hterm (c : Bool) (π' : Fin (oracleHadamardCount gs) → Bool) :
-            oracleTerm A a b (some (true, t, []) :: gs) (List.ofFn x) (List.ofFn y) σ
-              (List.ofFn (Fin.cons c π' : Fin (oracleHadamardCount gs + 1) → Bool)) =
-            oracleTerm A a b gs (List.ofFn (Function.update x ⟨t, ht⟩ c)) (List.ofFn y)
-              (σ ^^ (x ⟨t, ht⟩ && c)) (List.ofFn π') := by
-          simp only [oracleTerm, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.foldl_cons,
-            oraclePathStep, pathStep, List.headD_cons, List.tail_cons,
-            List.getD_ofFn_of_lt x ht false, List.set_ofFn x ⟨t, ht⟩]
-        rw [hrun, GateCode.eval_toPlacedGate_hadamard_ket hpg ht, map_sum, oracleHadamardCount,
-          ← (Fin.consEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type, Finset.sum_mul,
-          WithLp.ofLp_sum, Finset.sum_apply, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun c _ => ?_
-        simp only [Fin.consEquiv_apply, hterm, map_smul, WithLp.ofLp_smul, Pi.smul_apply,
-          smul_eq_mul]
-        have hih := ih hgs' (Function.update x ⟨t, ht⟩ c) (σ ^^ (x ⟨t, ht⟩ && c))
-        have hsgn : (if σ ^^ (x ⟨t, ht⟩ && c) then (-1 : ℂ) else 1) =
-            (if σ then (-1 : ℂ) else 1) * (if x ⟨t, ht⟩ && c then (-1 : ℂ) else 1) := by
-          cases σ <;> cases (x ⟨t, ht⟩ && c) <;> simp
-        rw [Circuit.run, hsgn] at hih
-        rw [pow_succ]
-        linear_combination (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * hih
+  · simp only [Prod.mk.injEq]
+    refine ⟨funext fun i => ?_, funext fun i => ?_, funext fun j => ?_⟩
+    · rw [Function.update_of_ne (by simp [emb, Fin.ext_iff]; omega), queryRegisters_symm_query]
+    · rcases eq_or_ne i.val 0 with hi | hi
+      · have h0 : emb (Fin.natAdd a i) = ⟨a, by omega⟩ := Fin.ext (by simp [emb, hi])
+        rw [h0, Function.update_self, ← h0, queryRegisters_symm_response]
+        simp [Pi.add_apply, Bool.add_eq_xor, languageOracleTable, languageOracleBit, hi, htake]
+      · rw [Function.update_of_ne (by simp [emb, Fin.ext_iff]; omega),
+          queryRegisters_symm_response]
+        simp [Pi.add_apply, Bool.add_eq_xor, languageOracleTable, hi]
+    · have hne : j.val ≠ ⟨a, by omega⟩ := fun h' =>
+        j.property ⟨Fin.natAdd a ⟨0, hb⟩, by ext; simpa [emb] using congrArg Fin.val h'.symm⟩
+      rw [Function.update_of_ne hne, queryRegisters_symm_workspace emb q y w j.val j.property]
+  · simp only [Prod.mk.injEq]
+    exact ⟨funext fun i => by simp, funext fun i => absurd i.pos hb,
+      funext fun j => (queryRegisters_symm_workspace _ _ _ _ _ j.property).symm⟩
 
 /-- **Acceptance probability of a realified oracle circuit equals `oracleAcceptGap / 2^h`.** -/
 theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
@@ -465,66 +286,20 @@ theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
           (gs.map realInstToOracleGate)) x)
       (accepting m) =
       (oracleAcceptGap A a b gs (List.ofFn x) : ℝ) / 2 ^ oracleHadamardCount gs := by
-  have hamp (y : Fin m → Bool) :
-      (Circuit.run
-        (OracleCircuit.toCircuit m (languageOracleTable A a b)
-          (gs.map realInstToOracleGate)) x).ofLp y =
-      (oraclePathGap A a b gs (List.ofFn x) (List.ofFn y) : ℂ) *
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ oracleHadamardCount gs := by
-    have h := sgn_mul_run_realOracle_apply A gs hgs x y false
-    simp only [Bool.false_eq_true, ↓reduceIte, one_mul] at h
-    rw [h, oraclePathGap, Int.cast_sum]
-    rfl
-  have hnorm (g : ℤ) :
-      ‖(g : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ oracleHadamardCount gs‖ ^ 2 =
-        (g : ℝ) ^ 2 / 2 ^ oracleHadamardCount gs := by
-    rw [norm_mul, norm_pow, Complex.norm_intCast, Complex.norm_real, Real.norm_of_nonneg
-      (inv_nonneg.mpr (Real.sqrt_nonneg 2)), mul_pow, sq_abs, ← pow_mul, mul_comm _ 2, pow_mul,
-      inv_pow, Real.sq_sqrt (by norm_num), inv_pow, ← div_eq_mul_inv]
-  rw [measureProb]
-  simp only [hamp, hnorm, ← Finset.sum_div]
-  congr 1
-  have hsum :
-      ∑ y ∈ accepting m, oraclePathGap A a b gs (List.ofFn x) (List.ofFn y) ^ 2 =
-        oracleAcceptGap A a b gs (List.ofFn x) := by
-    simp only [sq, oraclePathGap, Finset.sum_mul_sum, oracleAcceptGap]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun π _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun π' _ => ?_
-    have hs : (oraclePathRun A a b gs (List.ofFn x) (List.ofFn π)).1.length = m := by
-      unfold oraclePathRun
-      rcases hr : gs.foldl (oraclePathStep A a b) (List.ofFn x, List.ofFn π, false) with ⟨s, _, σ⟩
-      have hlen := length_foldl_oraclePathStep A a b gs (List.ofFn x) (List.ofFn π) false
-      rw [hr] at hlen
-      simpa using hlen
-    rcases hr₁ : oraclePathRun A a b gs (List.ofFn x) (List.ofFn π) with ⟨s, σ⟩
-    rcases hr₂ : oraclePathRun A a b gs (List.ofFn x) (List.ofFn π') with ⟨s', σ'⟩
-    rw [hr₁] at hs
-    dsimp only at hs ⊢
-    let ys : Fin m → Bool := fun i => s[i.val]'(by omega)
-    have hs₀ : s = List.ofFn ys := by
-      refine List.ext_getElem (by simp [hs]) fun i _ _ => ?_
-      simp [ys]
-    have hiff (y : Fin m → Bool) : s = List.ofFn y ↔ y = ys := by
-      rw [hs₀, List.ofFn_inj, eq_comm]
-    simp only [hiff, ite_mul, zero_mul]
-    rw [Finset.sum_ite_eq' (accepting m) ys]
-    have hacc : ys ∈ accepting m ↔ s.headD false = true := by
-      by_cases hm : 0 < m
-      · rw [mem_accepting hm]
-        rcases s with _ | ⟨b₀, _⟩
-        · simp at hs
-          omega
-        · rfl
-      · have hs_nil : s = [] := List.eq_nil_of_length_eq_zero (by omega)
-        simp [hs_nil, accepting, onesAt, hm]
-    by_cases h₀ : ys ∈ accepting m
-    · simp only [h₀, ↓reduceIte, ← hs₀, hacc.mp h₀, and_true]
-      rcases eq_or_ne s s' with rfl | hne
-      · cases σ <;> cases σ' <;> simp
-      · simp [hne, Ne.symm hne]
-    · simp only [h₀, ↓reduceIte, mt hacc.mpr h₀, Bool.false_eq_true, and_false]
-  exact_mod_cast hsum
+  rw [OracleCircuit.toCircuit, List.filterMap_map, oracleAcceptGap_eq_instOnesPairGap,
+    oracleHadamardCount_eq_countP]
+  refine measureProb_onesAt_inst_eq_pairGap (asGate := id)
+    (toPlaced := OracleGateCode.toPlacedGate? m (languageOracleTable A a b) ∘ realInstToOracleGate)
+    (instWf := RealOracleWellFormed a b m) _
+    (fun _ _ h hwf => by subst h; exact ⟨hwf, rfl⟩) (fun _ h hwf => ?_) [0] gs hgs x
+  subst h
+  have hle : a + b ≤ m := hwf
+  refine ⟨xorQuery (languageOracleTable A a b) (Fin.castLEEmb hle),
+    by simp [realInstToOracleGate, OracleGateCode.toPlacedGate?, hle], fun z =>
+    ⟨_, ?_, by simpa using xorQuery_languageOracleTable_ket A hle z⟩⟩
+  by_cases hb : 0 < b
+  · have ha : a < m := by omega
+    simp [hb, oraclePathStep, ha, List.set_ofFn z ⟨a, ha⟩]
+  · simp [hb, oraclePathStep]
 
 end Cslib.Quantum

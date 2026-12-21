@@ -69,7 +69,7 @@ private theorem realizes_gatherBody : Realizes .exact gatherBody (.refl _)
   unfold gatherBody
   realize [realizes_addRoot]
   all_goals first
-    | exact h.1.of_le (by have := h.2.1; omega)
+    | fits [h.1, h.2.1]
     | exact h.2.2 (by assumption)
     | omega
 
@@ -110,24 +110,18 @@ private theorem gatherStep_progress {n sz w d md : ℕ} {g : Cell → ℕ}
   rcases h.table.lookup hdn with ⟨h0, hnone⟩ | ⟨i, hi, hdi, hci, _, hno⟩
   · have h0' : g (.cons d) = 0 := h0
     simp only [h0', ne_eq, not_true_eq_false, ite_false, Record.wp_pure]
-    refine ⟨trivial, gs, slots, h, ?_⟩
-    intro T hT
-    have := hge T hT
-    have := hnone T hT
-    omega
+    exact ⟨trivial, gs, slots, h, fun T hT =>
+      Nat.lt_of_le_of_ne (hge T hT) (Ne.symm (hnone T hT))⟩
   · have hci' : g (.cons d) = slots[i].root.val + 1 := hci
     simp only [hci', ne_eq, Nat.add_one_ne_zero, not_false_eq_true, ite_true,
       Record.wp_write_bind, Nat.add_sub_cancel, Cell.ok]
     refine ⟨⟨hdn, fits_zero w⟩, ?_⟩
     rw [Record.wp_bind]
     obtain ⟨hroot, hnr, hnext⟩ := h.take hi hdi hdn hno (view_update_cons g 0 d)
-    refine wp_addRoot hroot hfit (hfit.of_le hnr) fun g' _ _ hadd => ?_
+    refine wp_addRoot hroot hfit (by fits) fun g' _ _ hadd => ?_
     simp only [Record.wp_pure]
-    refine ⟨trivial, slots[i] :: gs, slots.eraseIdx i, (hnext hadd).1, ?_⟩
-    intro T hT
-    have := hge T (List.mem_of_mem_eraseIdx hT)
-    have := hno T hT
-    omega
+    exact ⟨trivial, slots[i] :: gs, slots.eraseIdx i, (hnext hadd).1, fun T hT =>
+      Nat.lt_of_le_of_ne (hge T (List.mem_of_mem_eraseIdx hT)) (Ne.symm (hno T hT))⟩
 
 private theorem gatherStepSafe_of_gathering {n sz w base d md : ℕ} {mem : Memory.State}
     {gs slots : List (FHTree n)} (hfit : Fits w (base + (9 * n + 5)))
@@ -159,7 +153,7 @@ private theorem gather_iterationSafe {n sz w base : ℕ}
   | k + 1, mem, d, md, gs, slots, halloc, h, hge, hk => by
     have hd : d ≤ md := by omega
     have hsafe := gatherStepSafe_of_gathering hfit h hd
-    have hprog := gatherStep_progress (hfit.of_le (by omega)) h hge hd
+    have hprog := gatherStep_progress (w := w) (by fits) h hge hd
     obtain ⟨hrec, hpost⟩ := (Record.wp_iff _ _ _).mp hprog
     obtain ⟨_, hres, habs, hi'⟩ :=
       (Record.refinement (layout n base) w).simulates_client (gatherStep d) halloc hrec

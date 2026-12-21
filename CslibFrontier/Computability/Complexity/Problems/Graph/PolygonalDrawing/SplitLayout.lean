@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.SplitBlocks
-public import CslibFrontier.Foundations.Geometry.Polygonal.FiniteAngleOrder
-public import CslibFrontier.Foundations.Geometry.Polygonal.CircleConnector
+public import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 
 /-!
 # Automatic local split layout from an actual contracted realization

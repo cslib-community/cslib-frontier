@@ -32,7 +32,7 @@ public section
 
 namespace CslibFrontierTests.WronskianPowerLaw
 
-open Cslib.Circuits.Arithmetic Finset
+open Cslib.Circuits.Arithmetic Cslib.ForMathlib.Derivation Finset
 open scoped Polynomial
 
 local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
@@ -42,7 +42,7 @@ local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 /-- Over `ℚ`, `![1, X, X ^ 2]` is linearly independent of degree `≤ 2`, hence has nonzero
 Wronskian. -/
 theorem witness_wronskian_ne_zero_rat :
-    (Polynomial.derivative' (R := ℚ)).wronskian (![1, Polynomial.X, Polynomial.X ^ 2] :
+    wronskian (Polynomial.derivative' (R := ℚ)) (![1, Polynomial.X, Polynomial.X ^ 2] :
       Fin 3 → ℚ[X]) ≠ 0 := by
   have hli : LinearIndependent ℚ (![1, Polynomial.X, Polynomial.X ^ 2] : Fin 3 → ℚ[X]) := by
     rw [Fintype.linearIndependent_iff]
@@ -61,7 +61,7 @@ theorem witness_wronskian_ne_zero_rat :
 
 /-- Over `ZMod 5`, `![1, X, X ^ 3]` has degree `≤ 3 < 5`, hence has nonzero Wronskian. -/
 theorem witness_wronskian_ne_zero_zmod5 :
-    (Polynomial.derivative' (R := ZMod 5)).wronskian (![1, Polynomial.X, Polynomial.X ^ 3] :
+    wronskian (Polynomial.derivative' (R := ZMod 5)) (![1, Polynomial.X, Polynomial.X ^ 3] :
       Fin 3 → (ZMod 5)[X]) ≠ 0 := by
   have hli : LinearIndependent (ZMod 5)
       (![1, Polynomial.X, Polynomial.X ^ 3] : Fin 3 → (ZMod 5)[X]) := by
@@ -86,7 +86,7 @@ theorem witness_wronskian_ne_zero_zmod5 :
 vanishes because `N = 2 = ringChar (ZMod 2)`. -/
 theorem witness_wronskian_zero_boundary_zmod2 :
     LinearIndependent (ZMod 2) (![1, Polynomial.X ^ 2] : Fin 2 → (ZMod 2)[X]) ∧
-    (Polynomial.derivative' (R := ZMod 2)).wronskian (![1, Polynomial.X ^ 2] :
+    wronskian (Polynomial.derivative' (R := ZMod 2)) (![1, Polynomial.X ^ 2] :
       Fin 2 → (ZMod 2)[X]) = 0 := by
   constructor
   · rw [Fintype.linearIndependent_iff]
@@ -99,7 +99,7 @@ theorem witness_wronskian_zero_boundary_zmod2 :
       ↓reduceIte, mul_one, mul_zero, add_zero, zero_add] at h0 h2
     fin_cases i <;> assumption
   · have h2 : (2 : (ZMod 2)[X]) = 0 := CharP.cast_eq_zero _ 2
-    simp [Derivation.wronskian, Derivation.wronskianMatrix, Matrix.det_fin_two, h2]
+    simp [wronskian, Derivation.wronskianMatrix, Matrix.det_fin_two, h2]
 
 /-- Concrete power-derivative divisibility over `ℕ` (comm semiring), `ℚ`, and `ZMod 5`. -/
 theorem witness_pow_sub_dvd_iterate_derivative_pow :
@@ -117,7 +117,7 @@ theorem witness_pow_sub_dvd_iterate_derivative_pow :
 theorem witness_pythagorean_wronskian_bounds :
     let c : Fin 3 → ℚ := ![1, 1, -1]
     let u : Fin 3 → ℚ[X] := ![Polynomial.X ^ 2 - 1, 2 * Polynomial.X, Polynomial.X ^ 2 + 1]
-    let W (a : Fin 3) : ℚ[X] := (Polynomial.derivative' (R := ℚ)).wronskian (powerOmit 2 c u a)
+    let W (a : Fin 3) : ℚ[X] := wronskian (Polynomial.derivative' (R := ℚ)) (powerOmit 2 c u a)
     (W 0 ∣ W 2) ∧
     ((∏ i : Fin 2, u ((2 : Fin 3).succAbove i)) ^ 1 ∣ W 2) ∧
     ((W 2).natDegree + 1 ≤ 2 * ∑ j : Fin 2, (u ((2 : Fin 3).succAbove j)).natDegree) := by
@@ -140,7 +140,7 @@ theorem witness_pythagorean_wronskian_bounds :
       Polynomial.eval_one, Polynomial.eval_ofNat, Polynomial.eval_zero] at h0 h1
     norm_num at h0 h1
     fin_cases i <;> assumption
-  have hW2ne : (Polynomial.derivative' (R := ℚ)).wronskian (powerOmit 2 c u 2) ≠ 0 := by
+  have hW2ne : wronskian (Polynomial.derivative' (R := ℚ)) (powerOmit 2 c u 2) ≠ 0 := by
     refine wronskian_ne_zero_of_natDegree_le (N := 4) _ hli2 (fun j => ?_)
       (Or.inl ringChar.eq_zero)
     have hs0 : (2 : Fin 3).succAbove 0 = 0 := by decide
@@ -168,7 +168,7 @@ exercising `[CommRing F]` generality of `wronskian_powerOmit_dvd_wronskian_power
 theorem witness_pythagorean_wronskian_bounds_int :
     let c : Fin 3 → ℤ := ![1, 1, -1]
     let u : Fin 3 → ℤ[X] := ![Polynomial.X ^ 2 - 1, 2 * Polynomial.X, Polynomial.X ^ 2 + 1]
-    let W (a : Fin 3) : ℤ[X] := (Polynomial.derivative' (R := ℤ)).wronskian (powerOmit 2 c u a)
+    let W (a : Fin 3) : ℤ[X] := wronskian (Polynomial.derivative' (R := ℤ)) (powerOmit 2 c u a)
     (W 0 ∣ W 2) ∧
     ((∏ i : Fin 2, u ((2 : Fin 3).succAbove i)) ^ 1 ∣ W 2) ∧
     ((W 2).natDegree + 1 ≤ 2 * ∑ j : Fin 2, (u ((2 : Fin 3).succAbove j)).natDegree) := by
@@ -178,12 +178,12 @@ theorem witness_pythagorean_wronskian_bounds_int :
     simp only [Fin.sum_univ_three, c, u, Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val, map_one, map_neg, one_mul]
     ring
-  have hW2ne : (Polynomial.derivative' (R := ℤ)).wronskian (powerOmit 2 c u 2) ≠ 0 := by
+  have hW2ne : wronskian (Polynomial.derivative' (R := ℤ)) (powerOmit 2 c u 2) ≠ 0 := by
     intro h0
     have hev := congrArg (Polynomial.eval (2 : ℤ)) h0
     have hs0 : (2 : Fin 3).succAbove 0 = 0 := by decide
     have hs1 : (2 : Fin 3).succAbove 1 = 1 := by decide
-    simp [Derivation.wronskian, Derivation.wronskianMatrix, Matrix.det_fin_two,
+    simp [wronskian, Derivation.wronskianMatrix, Matrix.det_fin_two,
       powerOmit, hs0, hs1, c, u] at hev
   refine ⟨wronskian_powerOmit_dvd_wronskian_powerOmit hsum 2 0,
     prod_pow_dvd_wronskian_powerOmit c u 2,

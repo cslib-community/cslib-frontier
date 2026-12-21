@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Minimum chain cover by Hopcroft–Karp
@@ -63,6 +64,7 @@ public section
 namespace Cslib.Algorithms.Lean.MaxFlow
 
 open Cslib.Algorithms.Lean
+open Cslib.ForMathlib.IsAntichain (injOn_of_isChain_fibre card_le_of_isChain_fibre)
 
 variable {α : Type*} {n : ℕ}
 
@@ -212,13 +214,6 @@ private theorem mem_filter_pairs {M : Finset (Fin n × Fin n)} {p : Fin n × Fin
   obtain ⟨i, j⟩ := p
   simp
 
-private theorem length_filter_pairs (M : Finset (Fin n × Fin n)) :
-    ((List.finRange n ×ˢ List.finRange n).filter (· ∈ M)).length = M.card := by
-  rw [← List.toFinset_card_of_nodup (nodup_filter_pairs M)]
-  congr 1
-  ext p
-  rw [List.mem_toFinset, mem_filter_pairs]
-
 private theorem minChainCover_eq [LT α] [DecidableLT α] (e : Fin n ≃ α) :
     minChainCover e =
       ⟨chainLabels (hopcroftKarpDense (enumLtGraph e)).matching
@@ -270,7 +265,8 @@ theorem minChainCover_correct (e : Fin n ≃ α) :
   set lab := ChainCoverOutput.label e ⟨chainLabels M (List.finRange n ×ˢ List.finRange n)
       (Vector.ofFn id), C.uncovered, M⟩
   have hcardα : Fintype.card α = n := (Fintype.card_congr e.symm).trans (Fintype.card_fin n)
-  have hLlen : L.length = M.card := by rw [List.length_map, length_filter_pairs]
+  have hLlen : L.length = M.card := by
+    rw [List.length_map, (nodup_filter_pairs M).length_eq_card_of_mem_iff fun _ => mem_filter_pairs]
   have hrange : (Finset.univ.image lab) = Finset.univ.image (vget (chainLabels M
       (List.finRange n ×ˢ List.finRange n) (Vector.ofFn id))) := by
     ext c
@@ -289,7 +285,7 @@ theorem minChainCover_correct (e : Fin n ≃ α) :
         Finset.card_le_card_of_injOn lab (fun x _ => Finset.mem_coe.mpr
           (Finset.mem_image_of_mem lab (Finset.mem_univ x)))
           (by simpa only [Finset.coe_map, Equiv.coe_toEmbedding] using
-            hanti.injOn_of_isChain_fibre hchain)
+            injOn_of_isChain_fibre hanti hchain)
   rw [hrange] at hnum hge
   refine ⟨hchain, hanti, ?_, ?_⟩ <;> simp only [ChainCoverOutput.numChains] <;> omega
 
@@ -301,7 +297,7 @@ theorem card_le_card_antichain_of_isAntichain {A : Finset α}
   obtain ⟨hchain, -, hnum, -⟩ := minChainCover_correct e
   rw [← hnum]
   calc A.card = (A.image ((minChainCover e).label e)).card :=
-        (Finset.card_image_of_injOn (hA.injOn_of_isChain_fibre hchain)).symm
+        (Finset.card_image_of_injOn (injOn_of_isChain_fibre hA hchain)).symm
     _ ≤ (minChainCover e).numChains := Finset.card_le_card fun c hc => by
         obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hc
         exact Finset.mem_image_of_mem _ (Finset.mem_univ _)
@@ -311,7 +307,7 @@ has `k` at least the number of its labels. -/
 theorem card_antichain_le_of_isChain_fibre {k : ℕ} {f : α → Fin k}
     (hf : ∀ i, IsChain (· ≤ ·) (f ⁻¹' {i})) : (minChainCover e).antichain.card ≤ k := by
   obtain ⟨-, hanti, -, -⟩ := minChainCover_correct e
-  simpa only [Finset.card_map, Fintype.card_fin] using IsAntichain.card_le_of_isChain_fibre
+  simpa only [Finset.card_map, Fintype.card_fin] using card_le_of_isChain_fibre
     (t := (minChainCover e).antichain.map e.toEmbedding)
     (by simpa only [Finset.coe_map, Equiv.coe_toEmbedding] using hanti) hf
 

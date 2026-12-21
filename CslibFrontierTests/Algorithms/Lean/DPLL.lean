@@ -7,19 +7,18 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-public meta import CslibFrontier.Algorithms.Lean.DPLL
-public meta import CslibFrontier.Logics.Propositional.CNF.StdSat
-public meta import Std.Tactic.BVDecide.LRAT.Checker
+import CslibFrontier.Algorithms.Lean.DPLL.RefutationSize
+import CslibFrontier.Algorithms.Lean.DPLL.Trail
+meta import CslibFrontier.Algorithms.Lean.DPLL
+meta import CslibFrontier.Logics.Propositional.CNF.StdSat
+meta import Std.Tactic.BVDecide.LRAT.Checker
 
 /-!
-# The DPLL solver
+# The DPLL solver, refutation sizes, and explicit trail execution
 
-The pigeonhole formula PHP(3, 2) says that three pigeons sit in two holes, no two in the same one.
-Pigeon `i` in hole `j` is the variable `2 * i + j`. The kernel runs the solver with `decide`: it
-answers `unsat`, which proves the formula unsatisfiable through `isSat_solve_iff`, and Lean core's
-checker accepts its certificate too. On a satisfiable chain of implications the solver returns a
-model, checked by the kernel. On a formula whose variables occur in several clauses, the search
-starts from its variables without repetitions, and returns a model.
+Kernel-checked (`decide`) tests for DPLL on `PHP(3, 2)` (including LRAT verification and
+refutation/certificate size bounds), implication chains, repeated-variable formulas, and explicit
+trail stepping.
 -/
 
 set_option linter.privateModule false
@@ -87,5 +86,58 @@ example : (match solve repeated with
     | .sat σ => repeated.eval σ
     | .unsat _ => false) = true := by
   decide
+
+namespace RefutationSize
+
+open Cslib.Logic.PL.CNF
+
+/-- PHP(3, 2) over `ℕ`: pigeon `i` in hole `j` is the variable `2 * i + j`. -/
+private abbrev phpRelabel : CNF ℕ := (pigeonhole 3 2).relabel fun x => 2 * x.1 + x.2
+
+private theorem injective_index : Function.Injective fun x : Fin 3 × Fin 2 => 2 * x.1.val + x.2 :=
+  by decide
+
+example : (refutation? phpRelabel).map (·.size) = some 21 := by decide
+
+example : (match solve phpRelabel with
+    | .unsat cert => some cert.size
+    | .sat _ => none) = some 11 := by
+  decide
+
+example : phpRelabel.vars.toFinset.card = 6 := by decide
+
+example : ∃ d, refutation? phpRelabel = some d ∧ (2 / 2 + 1) ^ (2 / 2) ≤ d.size :=
+  pow_half_le_size_refutation?_pigeonhole injective_index (by decide)
+
+example : ∃ cert, solve phpRelabel = .unsat cert ∧ (2 / 2 + 1) ^ (2 / 2) ≤ cert.size :=
+  pow_half_le_size_solve_pigeonhole injective_index (by decide)
+
+end RefutationSize
+
+namespace TrailTests
+
+/-- Every clause over two variables: unsatisfiable. -/
+private def full : CNF ℕ :=
+  [[(0, true), (1, true)], [(0, true), (1, false)], [(0, false), (1, true)],
+    [(0, false), (1, false)]]
+
+/-- `x2 ∨ x0`, `¬x0`: the unit clause `¬x0` forces `x2`. -/
+private def unitFirst : CNF ℕ := [[(2, true), (0, true)], [(0, false)]]
+
+example : Trail.answer full = .unsat := by decide
+example : Trail.run full 8 [] = some (Trail.answer full) := by decide
+example : Trail.answer unitFirst = .sat [(2, true), (0, false)] := by decide
+example : Trail.run unitFirst 8 [] = some (Trail.answer unitFirst) := by decide
+
+/-- `x0 ∨ x1 ∨ ¬x0`: its variables occur in the order `0, 1, 0`. -/
+private def firstOccurrence : CNF ℕ := [[(0, true), (1, true), (0, false)]]
+
+example : nextLiteral firstOccurrence [] = (0, true) := by decide
+example : Trail.answer firstOccurrence = .sat [(0, true)] := by decide
+example : depth full = 2 ∧ (Trail.run full 7 []).isSome = true := by decide
+example : (solve unitFirst).isSat = true ∧ (dfs unitFirst (depth unitFirst) []).isSome = true := by
+  decide
+
+end TrailTests
 
 end CslibFrontierTests.Algorithms.Lean.DPLL

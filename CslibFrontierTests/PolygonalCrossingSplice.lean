@@ -8,8 +8,7 @@ module
 -- upstream: local-only (ordinary crossing-splice API client)
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
-import CslibFrontier.Foundations.Geometry.Polygonal.SimplifyCrossings
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Analysis.Complex.Basic
 import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
 import Mathlib.Tactic.FinCases

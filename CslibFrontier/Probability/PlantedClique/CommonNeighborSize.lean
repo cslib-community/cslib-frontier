@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.PlantedClique.CommonNeighbors
 public import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -27,7 +26,7 @@ public section
 
 namespace Cslib.Probability.PlantedClique
 
-open Cslib.Probability.PMF
+open Cslib.Probability.PMF Cslib.ForMathlib.SimpleGraph
 open scoped BigOperators
 
 private theorem seedEdgeIndex_injective {n : ℕ} (S T : Finset (Fin n)) (hT : T ⊆ S) :
@@ -67,21 +66,21 @@ theorem uniform_seedEdgeRows {n : ℕ} (S T : Finset (Fin n)) (hT : T ⊆ S) :
 all-true-row indicator for every outside vertex. -/
 theorem commonNeighborhood_card_eq {n : ℕ} (S T : Finset (Fin n)) (hT : T ⊆ S)
     (ω : Coins n) :
-    ((sample S ω).commonNeighborhood T).card = S.card - T.card +
+    (commonNeighborhood (sample S ω) T).card = S.card - T.card +
       ∑ v : ↥Sᶜ, if ∀ t : ↥T, ω (min (t : Fin n) v, max (t : Fin n) v) = true
         then 1 else 0 := by
   classical
-  let U := (sample S ω).commonNeighborhood T
+  let U := commonNeighborhood (sample S ω) T
   have hclique : (sample S ω).IsClique (S : Set (Fin n)) :=
     fun _ hi _ hj hij => sample_adj_of_mem S ω hi hj hij
   have hinside : U ∩ S = S \ T := by
     rw [Finset.inter_comm]
-    exact (sample S ω).inter_commonNeighborhood_eq_sdiff hT hclique
+    exact inter_commonNeighborhood_eq_sdiff (sample S ω) hT hclique
   have houtside : U \ S = Sᶜ.filter (fun v =>
       ∀ t : ↥T, ω (min (t : Fin n) v, max (t : Fin n) v) = true) := by
     ext v
     simp only [Finset.mem_sdiff, Finset.mem_filter, Finset.mem_compl,
-      SimpleGraph.mem_commonNeighborhood, U]
+      mem_commonNeighborhood, U]
     constructor
     · rintro ⟨⟨_, hseed⟩, hvS⟩
       exact ⟨hvS, fun t => (hseed t t.property).2.resolve_left fun h => hvS h.2⟩
@@ -102,13 +101,14 @@ private theorem mean_allTrue {ι : Type*} [Fintype ι] [DecidableEq ι] :
     simp [h]
   · simp
 
-/-- Hoeffding's upper tail for the seed's common-neighborhood size. The mean is
-`|S| - |T| + (n - |S|) / 2^|T|`, and no distributional premise is supplied by the caller. -/
+/-- Hoeffding's upper tail for the seed's common-neighborhood size, when `S` does not cover all `n`
+vertices (`S.card < n`). The mean is `|S| - |T| + (n - |S|) / 2^|T|`, and no distributional premise
+is supplied by the caller. -/
 theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n))
-    (hT : T ⊆ S) {ε : ℝ} (hε : 0 ≤ ε) :
+    (hT : T ⊆ S) (hS : S.card < n) {ε : ℝ} (hε : 0 ≤ ε) :
     ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
       (S.card - T.card : ℕ) + ((n - S.card : ℕ) : ℝ) * (2 ^ T.card : ℝ)⁻¹ + ε ≤
-        (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤
+        ((commonNeighborhood (sample S ω) T).card : ℝ)}).toReal ≤
       Real.exp (-2 * ε ^ 2 / (n - S.card : ℕ)) := by
   classical
   let score : (↥T → Bool) → ℝ := fun row => if ∀ t, row t = true then 1 else 0
@@ -117,8 +117,12 @@ theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n)
     intro v row _
     dsimp only [score]
     split_ifs <;> norm_num
+  have hSc : 0 < Sᶜ.card := by
+    rw [Finset.card_compl, Fintype.card_fin]
+    omega
+  have : Nonempty ↥Sᶜ := (Finset.card_pos.mp hSc).to_subtype
   have h := pi_sum_ge_mean_add (fun _ : ↥Sᶜ => PMF.uniformOfFintype (↥T → Bool))
-    (fun _ row => score row) zero_le_one hb hε
+    (fun _ row => score row) zero_lt_one hb hε
   have hm : (∑ _v : ↥Sᶜ, ∑ row : ↥T → Bool,
       ((PMF.uniformOfFintype (↥T → Bool)) row).toReal * score row) =
       ((n - S.card : ℕ) : ℝ) * (2 ^ T.card : ℝ)⁻¹ := by
@@ -141,7 +145,7 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
     (hT : T ⊆ S) (hn : 1 ≤ n) :
     ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
       (S.card : ℝ) + 2 * n * (2 ^ T.card : ℝ)⁻¹ ≤
-        (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤
+        ((commonNeighborhood (sample S ω) T).card : ℝ)}).toReal ≤
       Real.exp (-2 * n * ((2 ^ T.card : ℝ)⁻¹) ^ 2) := by
   classical
   let p : ℝ := (2 ^ T.card : ℝ)⁻¹
@@ -151,14 +155,14 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
   by_cases hd : n - S.card = 0
   · have hkn : S.card = n := by omega
     have hevent : {ω : Coins n | (S.card : ℝ) + 2 * n * p ≤
-        (((sample S ω).commonNeighborhood T).card : ℝ)} = ∅ := by
+        ((commonNeighborhood (sample S ω) T).card : ℝ)} = ∅ := by
       apply Set.eq_empty_iff_forall_notMem.mpr
       intro ω hω
       simp only [Set.mem_ofPred_eq, hkn] at hω
       cast_nlinarith only [hω, mul_pos hnn hp,
-        (Finset.card_le_univ ((sample S ω).commonNeighborhood T)).trans_eq (Fintype.card_fin n)]
+        (Finset.card_le_univ (commonNeighborhood (sample S ω) T)).trans_eq (Fintype.card_fin n)]
     change ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
-      (S.card : ℝ) + 2 * n * p ≤ (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤ _
+      (S.card : ℝ) + 2 * n * p ≤ ((commonNeighborhood (sample S ω) T).card : ℝ)}).toReal ≤ _
     rw [hevent]
     simp only [MeasureTheory.measure_empty, ENNReal.toReal_zero]
     exact (Real.exp_pos _).le
@@ -166,12 +170,12 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
     have hdle : ((n - S.card : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.sub_le n S.card
     have hsle : ((S.card - T.card : ℕ) : ℝ) ≤ S.card := by
       exact_mod_cast Nat.sub_le S.card T.card
-    have hb := prob_commonNeighborhood_card_ge_mean_add S T hT
+    have hb := prob_commonNeighborhood_card_ge_mean_add S T hT (by omega)
       (show 0 ≤ (n : ℝ) * p from mul_nonneg hnn.le hp.le)
     have hsub : {ω : Coins n | (S.card : ℝ) + 2 * n * p ≤
-        (((sample S ω).commonNeighborhood T).card : ℝ)} ⊆
+        ((commonNeighborhood (sample S ω) T).card : ℝ)} ⊆
         {ω : Coins n | (S.card - T.card : ℕ) + ((n - S.card : ℕ) : ℝ) * p + n * p ≤
-          (((sample S ω).commonNeighborhood T).card : ℝ)} := by
+          ((commonNeighborhood (sample S ω) T).card : ℝ)} := by
       intro ω hω
       dsimp only [Set.mem_ofPred_eq] at hω ⊢
       nlinarith [mul_le_mul_of_nonneg_right hdle hp.le]

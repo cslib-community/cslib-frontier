@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
-public import Mathlib.Algebra.BigOperators.Fin
-import CslibFrontier.Foundations.Data.List.SelfDelimiting
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Strings on the sides of a move, and their code words
@@ -46,6 +47,8 @@ more than `U` units.
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_inj_of_length_eq)
+
 namespace Cslib.Circuits.Arithmetic.Separation.Cut
 
 /-- The bits of a unit: its `ub` bits, and the empty list if the unit is absent. -/
@@ -73,7 +76,7 @@ theorem sideString_injective (hlab : Function.Injective lab) (len : I → ℕ) :
       sideString lab len p.1 p.2 := by
   rintro ⟨i, g⟩ ⟨i', g'⟩ h
   have key : (fun k => (⟨i k, g k⟩ : Σ a, BitString (len a))) = fun k => ⟨i' k, g' k⟩ := by
-    refine List.ofFn_injective (List.flatMap_inj_of_length_eq
+    refine List.ofFn_injective (flatMap_inj_of_length_eq
       (c := fun p : Σ a, BitString (len a) => List.ofFn (lab p.1) ++ List.ofFn p.2) ?_ (by simp)
       (by simpa [sideString, List.flatMap_def, Function.comp_def] using h))
     rintro ⟨a, f⟩ ⟨a', f'⟩ r r' hr

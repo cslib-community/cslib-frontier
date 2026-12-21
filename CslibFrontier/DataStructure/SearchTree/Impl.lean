@@ -82,7 +82,7 @@ theorem rep_empty : Rep (∅ : Finset α) .nil := ⟨trivial, rfl⟩
     | insert x => exact ⟨rfl, ordered_insert ht x, elements_insert x t⟩
     | delete x => exact ⟨rfl, ordered_erase ht x, elements_erase ht x⟩
     | minimum => exact ⟨(minimum_spec ht).eq_least, ht, rfl⟩
-    | successor x => exact ⟨(successor_spec ht x).eq_least, ht, rfl⟩
+    | successor x => exact ⟨successor_spec ht x, ht, rfl⟩
 
 /-- Costs depend on the actual initial tree height, even for an unsuccessful query. -/
 theorem exec_visits_le_height {t t' : BinaryTree α} {o : Op α}

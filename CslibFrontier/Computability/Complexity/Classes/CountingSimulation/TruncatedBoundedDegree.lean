@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolynomialEntries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Polynomial truncation on bounded-degree networks
@@ -100,9 +101,7 @@ theorem truncBoundedDegreeCertificate_bound
     have hdegree : k ≤ ceilNineTenths G.numEdges := by
       apply (le_ceilNineTenths_iff (by omega)).2
       have h1 := Nat.pow_le_pow_left (by omega : k - 1 ≤ k + 1) 10
-      have h2 : G.numEdges ≤ G.numEdges ^ 9 := by
-        calc G.numEdges = G.numEdges ^ 1 := (pow_one _).symm
-          _ ≤ G.numEdges ^ 9 := Nat.pow_le_pow_right (by omega) (by norm_num)
+      have h2 : G.numEdges ≤ G.numEdges ^ 9 := by nat_log
       omega
     exact hKT G.numEdges P ℓ r G hs hP hPD hℓ hℓD
       ⟨hC₀ (C + C₀ + 1) G.numEdges r G (by omega) hrows le_rfl
@@ -112,10 +111,9 @@ theorem truncBoundedDegreeCertificate_bound
       (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤ KD * 2 ^ M * (n + 1) ^ KD ∧
         (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤ KD * 2 ^ M * (n + 1) ^ KD := by
     have hM : G.numEdges < M := by simpa [truncSmallSize, M] using hg
-    have hpow : 2 ^ G.numEdges ≤ 2 ^ M := Nat.pow_le_pow_right (by norm_num) hM.le
     obtain ⟨hT, hS⟩ := hKD P ℓ r G
     constructor
-    · calc _ ≤ KD * (n + 1) ^ KD * 2 ^ M := hT.trans (Nat.mul_le_mul_left _ hpow)
+    · calc _ ≤ KD * (n + 1) ^ KD * 2 ^ M := hT.trans (Nat.mul_le_mul_left _ (by nat_log))
         _ = _ := by ring
     · calc _ ≤ KD * (n + 1) ^ KD := hS
         _ ≤ KD * (n + 1) ^ KD * 2 ^ M := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos M)

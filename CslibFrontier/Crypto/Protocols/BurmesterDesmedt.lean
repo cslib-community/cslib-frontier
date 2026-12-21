@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.GroupWithZero.Units.Equiv
 
@@ -213,8 +214,7 @@ theorem groupKey_update_eq [NeZero n] (hn : 1 < n) (g : G) (r : ZMod n → ZMod 
     refine Finset.sum_congr rfl fun k hk => ?_
     simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton, not_or] at hk
     rcases hk with ⟨-, hkh, hkhs⟩
-    have hk1 : k + 1 ≠ h := fun heq => hkhs (eq_sub_of_add_eq heq)
-    rw [Function.update_of_ne hkh, Function.update_of_ne hk1]
+    update_simp [fun heq : k + 1 = h => hkhs (eq_sub_of_add_eq heq)]
   rw [hpair, hrest, add_comm]
 
 private theorem natCast_zmod_ne_zero {t n : ℕ} (ht : 0 < t) (htn : t < n) :
@@ -268,9 +268,8 @@ private theorem deriveKey_update_succ_at_succ (r : ZMod n → ZMod q) (z X : ZMo
   have hjr : j + 1 < n := by
     have := Finset.mem_range.mp hj
     omega
-  have hne : (i + 1) + ((j + 1 : ℕ) : ZMod n) ≠ i + 1 :=
-    fun heq => natCast_zmod_ne_zero (Nat.succ_pos j) hjr (add_eq_left.mp heq)
-  rw [Function.update_of_ne hne]
+  update_simp [fun heq : (i + 1) + ((j + 1 : ℕ) : ZMod n) = i + 1 =>
+    natCast_zmod_ne_zero (Nat.succ_pos j) hjr (add_eq_left.mp heq)]
 
 /-- Corrupting `X (i + 1)` by `δ` with `((n - 1 : ℕ) : ZMod q) • δ ≠ 0` breaks key agreement
 between party `i` and party `i + 1`. -/

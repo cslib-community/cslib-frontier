@@ -31,7 +31,8 @@ variable {Rel V : Type*} {F : CSP Rel V}
 
 /-- Every incidence appears in the deterministic scan. -/
 theorem mem_incidenceList (o : Occurrence F) : o ∈ incidenceList F := by
-  exact List.mem_flatten.mpr ⟨_, List.mem_ofFn.mpr ⟨o.1, rfl⟩, List.mem_ofFn.mpr ⟨o.2, rfl⟩⟩
+  exact List.mem_flatten.mpr
+    ⟨_, List.mem_ofFn.mpr ⟨o.constraint, rfl⟩, List.mem_ofFn.mpr ⟨o.pos, rfl⟩⟩
 
 instance (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F Bool) :
     Decidable (ValidLabeling sem f) :=
@@ -43,7 +44,7 @@ positions. Duplicate rows and repeated names keep their separate indexed records
 theorem occurrences_eq_flatMap_zipIdx (F : CSP Rel V) :
     F.occurrences =
       F.zipIdx.flatMap (fun ⟨⟨_, scope⟩, i⟩ =>
-        scope.zipIdx.map fun ⟨v, j⟩ => (i, j, v)) := by
+        scope.zipIdx.map fun ⟨v, j⟩ => ⟨i, j, v⟩) := by
   simp only [CSP.occurrences, Cslib.Logic.PL.occurrences, varCNF,
     List.zipIdx_map, List.flatMap_map, List.map_flatMap, List.map_map, Function.comp_def,
     Prod.map, id_eq]

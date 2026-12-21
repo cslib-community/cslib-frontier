@@ -99,12 +99,16 @@ theorem indistinguishableWithin_oneSidedYao_garbler {Fn : Type} {G : Scheme Fn}
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (setup : ℕ → PMF (Yao.Params G)) :
     Game.IndistinguishableWithin
-      (fun Z n => (oneSidedFamily G).realGame setup {0} Z n)
-      (fun Z n => (oneSidedFamily G).idealGame setup {0} (oneSidedGarblerSim G) Z n)
+      (fun Z n => (oneSidedFamily G).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool)) setup {0} Z n)
+      (fun Z n => (oneSidedFamily G).idealGame
+        (fun _ c => oneSidedFunctionality G c) setup {0} (oneSidedGarblerSim G) Z n)
       (fun n r Z => 0 < n ∧ Within n r Z) (fun _ _ => 0) := by
   rintro n r Z ⟨hn, _⟩
-  have heq : (oneSidedFamily G).realGame setup {0} Z n =
-      (oneSidedFamily G).idealGame setup {0} (oneSidedGarblerSim G) Z n := by
+  have heq : (oneSidedFamily G).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool)) setup {0} Z n =
+      (oneSidedFamily G).idealGame
+        (fun _ c => oneSidedFunctionality G c) setup {0} (oneSidedGarblerSim G) Z n := by
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame,
       idealJoint_oneSidedGarblerSim hproj hcorrect hn]
   dsimp only
@@ -120,12 +124,16 @@ theorem indistinguishableWithin_yao_garbler {Fn : Type} {G : Scheme Fn}
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (setup : ℕ → PMF (Yao.Params G)) :
     Game.IndistinguishableWithin
-      (fun Z n => (Yao.family G).realGame setup {0} Z n)
-      (fun Z n => (Yao.family G).idealGame setup {0} (garblerSim G) Z n)
+      (fun Z n => (Yao.family G).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool)) setup {0} Z n)
+      (fun Z n => (Yao.family G).idealGame
+        (fun _ c => Yao.functionality G c) setup {0} (garblerSim G) Z n)
       (fun n r Z => 0 < n ∧ Within n r Z) (fun _ _ => 0) := by
   rintro n r Z ⟨hn, _⟩
-  have heq : (Yao.family G).realGame setup {0} Z n =
-      (Yao.family G).idealGame setup {0} (garblerSim G) Z n := by
+  have heq : (Yao.family G).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool)) setup {0} Z n =
+      (Yao.family G).idealGame
+        (fun _ c => Yao.functionality G c) setup {0} (garblerSim G) Z n := by
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame,
       idealJoint_garblerSim hproj hcorrect hn]
   dsimp only
@@ -167,13 +175,16 @@ private theorem evaluator_hybrid_pointPermute_core
     {family : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))} {P : ℕ → ℕ}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (red : ℕ → PrvSimAdversary ValidCircuit (ReductionState (PointPermute.scheme family)))
     (realG idealG : ℕ → Game)
     (hadv : ∀ n, 0 < n → Game.advantage (realG n) (idealG n) =
-      Garbling.prvSimAdvantage (PointPermute.scheme family) Garbling.phiTopo n
-        (PointPermute.simWord family n) (red n))
+      Experiment.advantage
+        (Garbling.prvSimExperiment (PointPermute.scheme family) Garbling.phiTopo n
+          (PointPermute.simWord family n) (red n) false)
+        (Garbling.prvSimExperiment (PointPermute.scheme family) Garbling.phiTopo n
+          (PointPermute.simWord family n) (red n) true))
     (hsupp : ∀ {n query state}, (query, state) ∈ (ProbComp.eval ((red n).choose ())).support →
       ∃ c ∈ (ProbComp.eval (samp n)).support, query.fn = c.fn)
     (hprf : ∀ n r A, WithinSrc n r A →
@@ -211,7 +222,7 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_pointPermute_of_reduction
     {family : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))} {P : ℕ → ℕ}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (oneSidedFamily (PointPermute.scheme family)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -226,8 +237,10 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_pointPermute_of_reduction
       ∀ c ∈ (ProbComp.eval (samp n)).support, c.fn.val.n + c.fn.val.q ≤ P n) :
     Game.IndistinguishableWithin
       (fun Z n => (oneSidedFamily (PointPermute.scheme family)).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun k => ProbComp.eval (samp k)) {1} Z n)
       (fun Z n => (oneSidedFamily (PointPermute.scheme family)).idealGame
+        (fun _ c => oneSidedFunctionality (PointPermute.scheme family) c)
         (fun k => ProbComp.eval (samp k)) {1}
         (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord family)) Z n)
       (fun n r Z => 8 * P n ≤ 2 ^ n ∧ WithinTgt n r Z)
@@ -250,7 +263,7 @@ theorem indistinguishableWithin_yao_hybrid_pointPermute_of_reduction
     {family : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))} {P : ℕ → ℕ}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (Yao.family (PointPermute.scheme family)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -265,8 +278,10 @@ theorem indistinguishableWithin_yao_hybrid_pointPermute_of_reduction
       ∀ c ∈ (ProbComp.eval (samp n)).support, c.fn.val.n + c.fn.val.q ≤ P n) :
     Game.IndistinguishableWithin
       (fun Z n => (Yao.family (PointPermute.scheme family)).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun k => ProbComp.eval (samp k)) {1} Z n)
       (fun Z n => (Yao.family (PointPermute.scheme family)).idealGame
+        (fun _ c => Yao.functionality (PointPermute.scheme family) c)
         (fun k => ProbComp.eval (samp k)) {1}
         (evaluatorSim _ Garbling.phiTopo (PointPermute.simWord family)) Z n)
       (fun n r Z => 8 * P n ≤ 2 ^ n ∧ WithinTgt n r Z)
@@ -282,13 +297,16 @@ private theorem evaluator_hybrid_halfGates_core
     {hash : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (red : ℕ → PrvSimAdversary XorAndCircuit (ReductionState (HalfGates.scheme hash)))
     (realG idealG : ℕ → Game)
     (hadv : ∀ n, 0 < n → Game.advantage (realG n) (idealG n) =
-      Garbling.prvSimAdvantage (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash)) n
-        (HalfGates.simWord hash n) (red n))
+      Experiment.advantage
+        (Garbling.prvSimExperiment (HalfGates.scheme hash)
+          (SideInfo.circ (HalfGates.scheme hash)) n (HalfGates.simWord hash n) (red n) false)
+        (Garbling.prvSimExperiment (HalfGates.scheme hash)
+          (SideInfo.circ (HalfGates.scheme hash)) n (HalfGates.simWord hash n) (red n) true))
     (hsupp : ∀ {n query state}, (query, state) ∈ (ProbComp.eval ((red n).choose ())).support →
       ∃ c ∈ (ProbComp.eval (samp n)).support, query.fn = c.fn)
     (hccr : ∀ n r A, WithinSrc n r A →
@@ -328,7 +346,7 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_halfGates_of_reduction
     {hash : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (oneSidedFamily (HalfGates.scheme hash)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -343,8 +361,10 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_halfGates_of_reduction
         (HalfGates.prvSimReduction hash (oneSidedEvaluatorToPrvSim samp Z))) :
     Game.IndistinguishableWithin
       (fun Z n => (oneSidedFamily (HalfGates.scheme hash)).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun k => ProbComp.eval (samp k)) {1} Z n)
       (fun Z n => (oneSidedFamily (HalfGates.scheme hash)).idealGame
+        (fun _ c => oneSidedFunctionality (HalfGates.scheme hash) c)
         (fun k => ProbComp.eval (samp k)) {1}
         (oneSidedEvaluatorSim (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash))
           (HalfGates.simWord hash)) Z n)
@@ -368,7 +388,7 @@ theorem indistinguishableWithin_yao_hybrid_halfGates_of_reduction
     {hash : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (Yao.family (HalfGates.scheme hash)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -383,8 +403,10 @@ theorem indistinguishableWithin_yao_hybrid_halfGates_of_reduction
         (HalfGates.prvSimReduction hash (evaluatorToPrvSim samp Z))) :
     Game.IndistinguishableWithin
       (fun Z n => (Yao.family (HalfGates.scheme hash)).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun k => ProbComp.eval (samp k)) {1} Z n)
       (fun Z n => (Yao.family (HalfGates.scheme hash)).idealGame
+        (fun _ c => Yao.functionality (HalfGates.scheme hash) c)
         (fun k => ProbComp.eval (samp k)) {1}
         (evaluatorSim (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash))
           (HalfGates.simWord hash)) Z n)
@@ -496,10 +518,12 @@ private theorem gateZeroRowsEqual_real (k : ℕ) (coins : List Bool) :
 theorem succProbability_realGame_rowCollisionEnv_eq_one (k : ℕ) :
     Game.succProbability
       ((oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (rowCollisionEnv (fun _ _ => [])) k) = 1 := by
   have htrue :
       (oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (rowCollisionEnv (fun _ _ => [])) k = PMF.pure true := by
     simp only [ProtocolFamily.realGame, Yao.realJoint_oneSided_evaluator, rowCollisionEnv,
@@ -570,6 +594,7 @@ exactly `(2 ^ (k + 2))⁻¹` for every `k`. -/
 theorem succProbability_idealGame_rowCollisionEnv_eq (k : ℕ) :
     Game.succProbability
       ((oneSidedFamily (PointPermute.scheme (fun _ _ => []))).idealGame
+        (fun _ c => oneSidedFunctionality (PointPermute.scheme (fun _ _ => [])) c)
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => [])))
         (rowCollisionEnv (fun _ _ => [])) k) = (2 ^ (k + 2) : ℝ≥0)⁻¹ := by
@@ -642,8 +667,10 @@ theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource :
     (hlt : ε n r < 1 - (2 ^ (n + 2) : ℝ≥0)⁻¹) :
     ¬ Game.IndistinguishableWithin
         (fun Z k => (oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame
+          (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
           (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1} Z k)
         (fun Z k => (oneSidedFamily (PointPermute.scheme (fun _ _ => []))).idealGame
+          (fun _ c => oneSidedFunctionality (PointPermute.scheme (fun _ _ => [])) c)
           (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
           (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => []))) Z k)
         Within ε := by
@@ -652,9 +679,11 @@ theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource :
   have hideal := succProbability_idealGame_rowCollisionEnv_eq n
   have hadv : Game.advantage
       ((oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame
+        (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (rowCollisionEnv (fun _ _ => [])) n)
       ((oneSidedFamily (PointPermute.scheme (fun _ _ => []))).idealGame
+        (fun _ c => oneSidedFunctionality (PointPermute.scheme (fun _ _ => [])) c)
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => [])))
         (rowCollisionEnv (fun _ _ => [])) n) = 1 - (2 ^ (n + 2) : ℝ≥0)⁻¹ := by

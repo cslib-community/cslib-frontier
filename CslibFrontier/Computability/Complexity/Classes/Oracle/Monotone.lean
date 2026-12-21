@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 
 /-!
@@ -58,7 +59,7 @@ theorem ComputableInPolyTimeWithOracle.of_polyTimeReducible {A B : Set (List Boo
     List.take 1 <$> OracleComp.query ((), g q.2)
   refine ⟨fun a => OracleComp.interpret G (program a), ?_, fun a => ?_⟩
   · -- substitute the handler answering requests to `A` through `B`
-    exact hcert.interpret_bitQueries hg
+    exact (hcert.isOraclePPTOn.interpret_bitQueries hg).isOraclePolyTimeOn
   · rw [OracleComp.interpret_interpret, ← hprogram a]
     congr 1 with q : 1
     simp only [G, OracleComp.interpret_map, OracleComp.interpret_query, languageOracle_apply]
@@ -74,7 +75,8 @@ theorem PolyTimeReducible.PWithOracle_subset {A B : Set (List Bool)}
 /-- **`NP` relative to an oracle is monotone under polynomial-time reductions of the oracle.** -/
 theorem PolyTimeReducible.NPWithOracle_subset {A B : Set (List Bool)}
     (hAB : PolyTimeReducible encBits encBits A B) (enc : α ↪ List Bool) :
-    NPWithOracle A enc ⊆ NPWithOracle B enc := fun _ ⟨p, V, hV, hL⟩ =>
-  ⟨p, V, hV.of_polyTimeReducible hAB, hL⟩
+    NPWithOracle A enc ⊆ NPWithOracle B enc := fun _ hL =>
+  let ⟨p, V, hV, hL⟩ := Cslib.Complexity.mem_NPWithOracle.1 hL
+  Cslib.Complexity.mem_NPWithOracle.2 ⟨p, V, hV.of_polyTimeReducible hAB, hL⟩
 
 end Cslib.Complexity

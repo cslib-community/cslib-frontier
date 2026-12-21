@@ -20,9 +20,9 @@ Exercises:
   (`rothInstance`) and on an unequal-sided `IncompleteInstance 3 2`, checking both a stable
   matching (`InCore` / `InWeakCore`) and an unstable/non-IR partial matching (blocked by a
   singleton coalition violating IR).
-* **Roth impossibility for all `n ≥ 3` (`Roth1982`, Theorem 3) and sharp `n ≤ 2` boundary**:
-  explicit checks at `n = 0, 1, 2` (positive) and `n = 3, 4, 5` (impossibility), plus fixed dummy
-  pairs in `padInstance`.
+* **Roth impossibility for all `n ≥ 3` (`Roth1982`, Theorem 3, locator not verified) and sharp
+  `n ≤ 2` boundary**: explicit checks at `n = 2` (positive) and `n = 3, 4, 5` (impossibility), plus
+  fixed dummy pairs in `padInstance`.
 * **Incomplete-list Conway–Knuth distributive lattice**: unequal-sided `3 × 2` market where one
   proposer stays permanently unmatched, checking `propJoin` / `propMeet` `DistribLattice` ordering
   (`⊥ < ⊤`), and exact non-`Nodup` preference lists.
@@ -73,6 +73,10 @@ example :
   ⟨MatchingMechanism.isStable_deferredAcceptance,
    MatchingMechanism.isProposerStrategyProof_deferredAcceptance,
    MatchingMechanism.isReceiverStrategyProof_deferredAcceptance_of_le_two (by omega)⟩
+
+example (M : MatchingMechanism 3) :
+    ¬ (M.IsStable ∧ M.IsProposerStrategyProof ∧ M.IsReceiverStrategyProof) :=
+  MatchingMechanism.not_isStable_and_strategyProof_of_le le_rfl M
 
 example (M : MatchingMechanism 4) :
     ¬ (M.IsStable ∧ M.IsProposerStrategyProof ∧ M.IsReceiverStrategyProof) :=

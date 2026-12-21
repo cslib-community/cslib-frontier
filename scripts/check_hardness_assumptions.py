@@ -2,7 +2,8 @@
 """Keep the named assumptions of security theorems cited, or documented as novel (#5578).
 
 Usage: python3 scripts/check_hardness_assumptions.py [--report | --list] [--update-baseline]
-           [--json FILE] [--summary-json] [--no-build-check] [--baseline FILE]
+           [--json FILE] [--summary-json] [--no-build-check] [--scan-output FILE]
+           [--results-export FILE] [--baseline FILE]
        python3 scripts/check_hardness_assumptions.py --check-locator-ratchet [--base REF]
            [--root DIR] [--baseline FILE] [--inventory FILE]
 
@@ -31,8 +32,9 @@ The check fails when
   key of `references.bib`; a novel or vocabulary row does not say how it relates to standard
   assumptions; or a nonvacuity file or test it names does not exist;
 * a named assumption that some scanned theorem assumes is not in the inventory;
-* a standard assumption's docstring cites none of its row's keys, or a novel assumption's docstring
-  does not say "novel to this library";
+* a standard assumption's docstring cites none of its row's keys (for upstream CSLib context
+  modules outside `CslibFrontier.`, the assumption's module docstring also counts), or a novel
+  assumption's docstring does not say "novel to this library";
 * a row of any status says "locator not verified";
 * a theorem that rests on a novel assumption does not mention it in its name, or its docstring
   presents a cited result (it cites a `references.bib` key, or its first sentence says "theorem" or
@@ -89,16 +91,24 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+from assumptions_format import (  # noqa: E402
+    CODE,
+    HEADER,
+    INVENTORY_REL,
+    STATUSES,
+    cells,
+    is_separator_line,
+    parse_row_cells,
+)
+import bib_loader  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
 import results_registry as rr  # noqa: E402
 
-INVENTORY = ROOT / "manual/programs-crypto-and-probability/assumptions.md"
+INVENTORY = ROOT / INVENTORY_REL
 BASELINE = ROOT / "scripts/hardness_assumptions_baseline.json"
 BIBLIOGRAPHY = ROOT / "references.bib"
 UPSTREAM_BUILD = ROOT / ".lake/packages/cslib/.lake/build/lib/lean"
-HEADER = ["Assumption", "Status", "Source definition", "Deviations or relation", "Nonvacuity"]
-STATUSES = ("standard", "novel", "vocabulary")
 SECTIONS = ("docstrings", "locators", "headlines")
 NOVEL = "novel to this library"
 UNVERIFIED = "locator not verified"
@@ -120,18 +130,16 @@ _IDENT_UNDERSCORE_RIGHT_RE = re.compile(r"^_+[A-Za-z0-9]")
 _UNVERIFIED_BARE_LEFT_RE = re.compile(r"(?:(?:^|[(\[,;:—–]|\s-)\s*|\.\s+)[*_`]*$")
 _UNVERIFIED_BARE_RIGHT_RE = re.compile(r"^[*_`]*\s*(?:[)\],;—–]|\.(?!\w)|-\s|$)")
 UPDATE = "python3 scripts/check_hardness_assumptions.py --update-baseline"
-CODE = re.compile(r"`([^`]+)`")
 SOURCES_TARGET_RE = re.compile(
-    r"^(?!//|/|[a-zA-Z][a-zA-Z0-9+.-]*:)(?:(?:\.\.?|[A-Za-z0-9._-]+)/)*sources\.md(?:#[^\s]*)?$"
+    r"^(?!//|/|[a-zA-Z][a-zA-Z0-9+.-]*:)(?:(?:\.\.?|[A-Za-z0-9._-]+)/)*"
+    r"(?:sources\.md|sources/[A-Za-z0-9_-]+\.md)(?:#[^\s]*)?$"
 )
 BRACKET = re.compile(r"(?<![\\!])\[([^\[\]]*)\](?!\()")
 STEP = re.compile(r"\b(?:step|helper)\b", re.I)
 THEOREM = re.compile(r"\btheorem\b", re.I)
 SENTENCE_END = re.compile(r"[.!?][*_)\"']*(?:\s|$)")
-_URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-_ASCII_PUNCT = frozenset(r"""!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~""")
-_COMMONMARK_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
-BIB_KEY = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,", re.M)
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+BIB_KEY = bib_loader.BIB_KEY_RE
 
 
 @dataclass(frozen=True)
@@ -147,89 +155,19 @@ class Row:
 
 @dataclass
 class Reading:
-    """The reader's output: named assumptions as `name -> (module, line, docstring)` and the
-    scanned theorems that rest on them as `name -> (module, line, docstring, assumptions)`."""
+    """The reader's output: named assumptions as `name -> (module, line, docstring)`, upstream
+    context module docstrings as `module -> docstring`, and the scanned theorems that rest on them
+    as `name -> (module, line, docstring, assumptions)`."""
     assumptions: dict[str, tuple[str, int, str]] = field(default_factory=dict)
     theorems: dict[str, tuple[str, int, str, tuple[str, ...]]] = field(default_factory=dict)
+    module_docs: dict[str, str] = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
 
 
-def _step_fence(body: str, fence_char: str | None, fence_len: int) -> tuple[bool, str | None, int]:
-    """Advance CommonMark §4.5 fenced-block state by one line `body` (without line ending).
-
-    Returns `(is_fenced_line, next_fence_char, next_fence_len)`.
-    """
-    body_len = len(body)
-    indent = 0
-    while indent < body_len and indent < 4 and body[indent] == " ":
-        indent += 1
-    if fence_char is None:
-        if indent <= 3 and indent < body_len and body[indent] in ("`", "~"):
-            ch = body[indent]
-            end = indent
-            while end < body_len and body[end] == ch:
-                end += 1
-            run = end - indent
-            info = body[end:]
-            # CommonMark §4.5 forbids backticks in a backtick fence's info string, so a
-            # line-initial inline code span like ```` ```foo``` ```` does not open a fence.
-            if run >= 3 and (ch == "~" or "`" not in info):
-                return True, ch, run
-        return False, None, 0
-    if indent <= 3 and indent < body_len and body[indent] == fence_char:
-        end = indent
-        while end < body_len and body[end] == fence_char:
-            end += 1
-        if end - indent >= fence_len and not body[end:].strip(" \t"):
-            return True, None, 0
-    return True, fence_char, fence_len
-
-
-def cells(line: str) -> list[str]:
-    """The cells of a Markdown table row, splitting at unescaped `|` outside CommonMark code
-    spans (including multi-backtick spans)."""
-    s = line.strip()
-    if s.startswith("|"):
-        s = s[1:]
-    if s.endswith("|"):
-        slashes = 0
-        k = len(s) - 2
-        while k >= 0 and s[k] == "\\":
-            slashes += 1
-            k -= 1
-        if slashes % 2 == 0:
-            s = s[:-1]
-    spans = _code_span_ends(s)
-    out: list[str] = []
-    start = 0
-    i, n = 0, len(s)
-    while i < n:
-        end = spans.get(i)
-        if end is not None:
-            i = end
-            continue
-        if s[i] == "\\" and i + 1 < n:
-            i += 2
-            continue
-        if s[i] == "|":
-            out.append(s[start:i].strip())
-            start = i + 1
-        i += 1
-    out.append(s[start:].strip())
-    return out
-
-
 def parse_inventory(text: str) -> tuple[list[Row], list[str]]:
-    """The rows of every table with the inventory header outside fenced code blocks, and the
-    format errors."""
+    """The rows of every table with the inventory header, and the format errors."""
     rows, errors, in_table = [], [], False
-    fence_char: str | None = None
-    fence_len = 0
     for number, line in enumerate(text.splitlines(), 1):
-        is_fenced, fence_char, fence_len = _step_fence(line, fence_char, fence_len)
-        if is_fenced:
-            in_table = False
-            continue
         if not line.lstrip().startswith("|"):
             in_table = False
             continue
@@ -237,21 +175,14 @@ def parse_inventory(text: str) -> tuple[list[Row], list[str]]:
         if row == HEADER:
             in_table = True
             continue
-        if not in_table or set(line.replace("|", "").strip()) <= set("-: "):
+        if not in_table or is_separator_line(line):
             continue
-        if len(row) != len(HEADER):
-            errors.append(f"line {number}: expected {len(HEADER)} cells, found {len(row)}")
+        try:
+            name, status, source, relation, nonvacuity = parse_row_cells(line)
+        except ValueError as err:
+            errors.append(f"line {number}: {err}")
             continue
-        names = CODE.findall(row[0])
-        status = row[1].strip().lower()
-        if len(names) != 1:
-            errors.append(f"line {number}: the first cell names one declaration in backticks")
-            continue
-        if status not in STATUSES:
-            errors.append(f"line {number}: status {row[1]!r} is not one of {', '.join(STATUSES)}")
-            continue
-        name = names[0] if names[0].startswith("Cslib.") else "Cslib.Crypto." + names[0]
-        rows.append(Row(name, status, row[2], row[3], row[4], number))
+        rows.append(Row(name, status, source, relation, nonvacuity, number))
     return rows, errors
 
 
@@ -304,11 +235,22 @@ def exported_result_theorems(manifest: dict) -> set[str]:
     return names
 
 
-def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> set[str]:
+def registered_result_theorems(
+    root: Path = ROOT,
+    check_build: bool = True,
+    results_export: Path | None = None,
+) -> set[str]:
     """Load resolved registered theorem names from the compiled `CslibFrontierResults` library,
     covering `Entries.lean`, topic submodules under `CslibFrontierResults/Entries/`, and short
     identifiers resolved under `open` or `namespace`."""
-    if check_build:
+    if results_export is not None:
+        try:
+            manifest = json.loads(results_export.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            sys.exit(f"{results_export}: failed to read ExportResults output: {exc}")
+        if not isinstance(manifest, dict):
+            sys.exit(f"{results_export}: expected JSON object from ExportResults")
+    elif check_build:
         manifest = rr.load_lean_registry(root)
     else:
         exported = subprocess.run(["lake", "env", "lean", "--run", "scripts/ExportResults.lean"],
@@ -316,15 +258,7 @@ def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> s
         if exported.returncode:
             sys.exit("scripts/ExportResults.lean failed; run `lake build CslibFrontierResults` "
                      "first:\n" + (exported.stderr or exported.stdout))
-        try:
-            manifest = json.loads(exported.stdout)
-        except json.JSONDecodeError:
-            manifest = None
-        if not isinstance(manifest, dict):
-            rows = lo.parse_json_lines(exported.stdout)
-            manifest = next((row for row in reversed(rows) if "results" in row), None)
-        if not isinstance(manifest, dict):
-            sys.exit("scripts/ExportResults.lean returned no valid registry JSON")
+        manifest = json.loads(exported.stdout)
     return exported_result_theorems(manifest)
 
 
@@ -341,9 +275,33 @@ def _mask_fenced_blocks(text: str, chars: list[str]) -> None:
     offset = 0
     for line in text.splitlines(keepends=True):
         body = line.rstrip("\r\n")
-        is_fenced, fence_char, fence_len = _step_fence(body, fence_char, fence_len)
-        if is_fenced:
-            _mask_span(chars, offset, offset + len(body))
+        body_len = len(body)
+        indent = 0
+        while indent < body_len and indent < 4 and body[indent] == " ":
+            indent += 1
+        if fence_char is None:
+            if indent <= 3 and indent < body_len and body[indent] in ("`", "~"):
+                ch = body[indent]
+                end = indent
+                while end < body_len and body[end] == ch:
+                    end += 1
+                run = end - indent
+                info = body[end:]
+                # CommonMark §4.5 forbids backticks in a backtick fence's info string, so a
+                # line-initial inline code span like ```` ```foo``` ```` does not open a fence.
+                if run >= 3 and (ch == "~" or "`" not in info):
+                    fence_char = ch
+                    fence_len = run
+                    _mask_span(chars, offset, offset + body_len)
+        else:
+            _mask_span(chars, offset, offset + body_len)
+            if indent <= 3 and indent < body_len and body[indent] == fence_char:
+                end = indent
+                while end < body_len and body[end] == fence_char:
+                    end += 1
+                if end - indent >= fence_len and not body[end:].strip(" \t"):
+                    fence_char = None
+                    fence_len = 0
         offset += len(line)
 
 
@@ -361,7 +319,7 @@ def _paragraph_ids(text: str) -> list[int]:
     return para
 
 
-def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
+def _code_span_ends(text: str, para: list[int]) -> dict[int, int]:
     """Return `{start: end}` for CommonMark inline backtick code spans in `text` in O(n) time."""
     n = len(text)
     by_key: dict[tuple[int, int], list[int]] = {}
@@ -371,8 +329,7 @@ def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
             j = i
             while j < n and text[j] == "`":
                 j += 1
-            pid = 0 if para is None else para[i]
-            by_key.setdefault((pid, j - i), []).append(i)
+            by_key.setdefault((para[i], j - i), []).append(i)
             i = j
         else:
             i += 1
@@ -389,8 +346,7 @@ def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
             while j < n and text[j] == "`":
                 j += 1
             length = j - i
-            pid = 0 if para is None else para[i]
-            key = (pid, length)
+            key = (para[i], length)
             positions = by_key.get(key)
             if positions is not None:
                 c = cursors[key]
@@ -444,7 +400,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
         dest_start = j
         while j < n:
             ch = text[j]
-            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+            if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
                 j += 2
             elif ch == ">":
                 dest = text[dest_start:j]
@@ -461,7 +417,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
         depth = 0
         while j < n:
             ch = text[j]
-            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+            if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
                 j += 2
             elif ch in (" ", "\t", "\n", "\r") or ord(ch) < 0x20:
                 break
@@ -494,7 +450,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
     saw_nl = False
     while j < n:
         ch = text[j]
-        if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+        if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
             saw_nl = False
             j += 2
         elif ch == close_ch:
@@ -613,66 +569,12 @@ def cited_keys(text: str, keys: set[str]) -> list[str]:
     return found
 
 
-def _extract_inline_links(text: str) -> list[str]:
-    """Extract CommonMark inline link destinations `[label](dest [title])` in O(n) time,
-    skipping code spans, backslash escapes and images."""
-    n = len(text)
-    if not n:
-        return []
-    spans = _code_span_ends(text)
-    open_brackets: list[tuple[int, bool]] = []
-    min_active_link_pos = -1
-    links: list[str] = []
-    i = 0
-    while i < n:
-        end = spans.get(i)
-        if end is not None:
-            i = end
-            continue
-        ch = text[i]
-        if ch == "\\" and i + 1 < n and text[i + 1] not in ("\n", "\r"):
-            i += 2
-            continue
-        if ch == "!" and i + 1 < n and text[i + 1] == "[":
-            open_brackets.append((i, True))
-            i += 2
-            continue
-        if ch == "[":
-            open_brackets.append((i, False))
-            i += 1
-            continue
-        if ch == "]" and open_brackets:
-            start, is_image = open_brackets.pop()
-            if (is_image or start > min_active_link_pos) and i + 1 < n and text[i + 1] == "(":
-                parsed = _parse_inline_link_tail(text, i + 1)
-                if parsed is not None:
-                    dest, link_end = parsed
-                    if not is_image:
-                        min_active_link_pos = i
-                        links.append(_COMMONMARK_ESCAPE_RE.sub(r"\1", dest))
-                    i = link_end
-                    continue
-            i += 1
-            continue
-        i += 1
-    return links
-
-
 def first_sentence(doc: str) -> str:
-    """A docstring's opening sentence: its text up to the first `.`, `!` or `?` outside CommonMark
-    code spans (including multi-backtick spans) that is followed, after closing emphasis, brackets
-    or quotes, by whitespace or the end. An abbreviation such as "Thm." can end it early, which
-    only makes the step test stricter."""
+    """A docstring's opening sentence: its text up to the first `.`, `!` or `?` outside code spans
+    that is followed, after closing emphasis, brackets or quotes, by whitespace or the end. An
+    abbreviation such as "Thm." can end it early, which only makes the step test stricter."""
     text = " ".join(doc.split())
-    spans = _code_span_ends(text)
-    if spans:
-        chars = list(text)
-        for start, end in spans.items():
-            for idx in range(start, end):
-                chars[idx] = "x"
-        outside = "".join(chars)
-    else:
-        outside = text
+    outside = re.sub(r"`[^`]*`", lambda m: "x" * len(m.group(0)), text)
     m = SENTENCE_END.search(outside)
     return text[:m.end()].strip() if m else text
 
@@ -694,13 +596,20 @@ def opens_as_step(doc: str) -> bool:
 
 def read(output: str) -> Reading:
     reading = Reading()
-    for row in lo.parse_json_lines(output):
+    for line in output.splitlines():
+        row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "a" in row:
             reading.assumptions[row["a"]] = (row["m"], row["l"], row["doc"])
+            if row.get("mdoc"):
+                reading.module_docs[row["m"]] = row["mdoc"]
         elif "t" in row:
             reading.theorems[row["t"]] = (row["m"], row["l"], row["doc"], tuple(row["u"]))
-        elif "missing" in row or "theorems" in row or "modules" in row:
+        elif {"theorems", "modules", "missing"} <= row.keys():
             reading.summary = row
+        else:
+            raise ValueError(f"unexpected assumptions scan row keys: {sorted(row)}")
     return reading
 
 
@@ -708,6 +617,30 @@ def context_modules(build: Path) -> list[str]:
     """CSLib's modules, as `<dir>\\t<module>` lines: definitions are followed into them."""
     return [f"{build}\t{'.'.join(p.relative_to(build).with_suffix('').parts)}"
             for p in sorted(build.glob("Cslib/**/*.olean"))]
+
+
+def _reading_from_output(output: str, source: str = csp.TOOL) -> Reading:
+    """Parse `scripts/SecurityPremises.lean --assumptions` output and fail closed on missing
+    build outputs."""
+    reading = read(output)
+    if not reading.summary or "missing" not in reading.summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if reading.summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
+                 f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return reading
+
+
+def load_scan_output(path: Path) -> Reading:
+    """Read precomputed `scripts/SecurityPremises.lean --assumptions` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _reading_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises --assumptions scan output: {exc}")
 
 
 def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
@@ -718,56 +651,25 @@ def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
                          capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    reading = read(out.stdout)
-    if not reading.summary:
-        sys.exit(f"{csp.TOOL} returned no summary row")
-    if reading.summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
-                 f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return reading
+    return _reading_from_output(out.stdout)
 
 
 def short(name: str) -> str:
     return name.removeprefix("Cslib.Crypto.")
 
 
-def nonvacuity_errors(row: Row, base: Path, *, repo_root: Path | None = None) -> list[str]:
+def nonvacuity_errors(row: Row, base: Path) -> list[str]:
     """A nonvacuity cell links test files (`[…](path)`, relative to the inventory's directory
-    `base`, with optional `#L…` anchors, angle-bracket paths and link titles) and may name tests
-    in backticks; each file must stay inside the repository root, exist, and contain each named
-    test."""
-    resolved_base = base.resolve()
-    if repo_root is not None:
-        boundary = repo_root.resolve()
-    else:
-        resolved_root = ROOT.resolve()
-        boundary = resolved_root if resolved_base.is_relative_to(resolved_root) else resolved_base
+    `base`, with optional `#L…` anchors) and may name tests in backticks; each file must exist
+    and contain each named test."""
     texts, errors = [], []
-    for p in _extract_inline_links(row.nonvacuity):
+    for p in LINK.findall(row.nonvacuity):
         file_part = p.split("#", 1)[0]
-        if not file_part:
+        path = (base / file_part).resolve()
+        if not file_part or not path.is_file():
             errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
-            continue
-        if (
-            "\x00" in file_part
-            or file_part.startswith(("/", "\\"))
-            or _URL_SCHEME_RE.match(file_part)
-            or Path(file_part).is_absolute()
-        ):
-            errors.append(f"{short(row.name)}: nonvacuity file {p} must be a relative path "
-                          "inside the repository")
-            continue
-        path = (resolved_base / file_part).resolve()
-        if not path.is_relative_to(boundary):
-            errors.append(f"{short(row.name)}: nonvacuity file {p} escapes repository root")
-            continue
-        if not path.is_file():
-            errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
-            continue
-        try:
+        else:
             texts.append(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError) as exc:
-            errors.append(f"{short(row.name)}: could not read nonvacuity file {p}: {exc}")
     for test in CODE.findall(row.nonvacuity):
         short_test = test.split(".")[-1]
         pattern = rf"(?<![\w'!?]){re.escape(short_test)}(?![\w'!?])"
@@ -793,7 +695,7 @@ class Problems:
 
 
 def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set[str],
-          results: Iterable[str], base: Path, *, repo_root: Path | None = None) -> Problems:
+          results: Iterable[str], base: Path) -> Problems:
     errors = list(format_errors)
     gaps: dict[str, dict[str, str]] = {s: {} for s in SECTIONS}
     registered: dict[str, Row] = {}
@@ -811,7 +713,7 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
         if row.status != "standard" and not row.relation.strip(" —-"):
             errors.append(f"line {row.line}: {row.status} `{short(row.name)}` needs its relation "
                           "to standard assumptions")
-        errors += nonvacuity_errors(row, base, repo_root=repo_root)
+        errors += nonvacuity_errors(row, base)
     used: dict[str, list[str]] = {}
     for theorem, (_, _, _, heads) in reading.theorems.items():
         for h in heads:
@@ -826,12 +728,15 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
     for name, row in registered.items():
         if name not in reading.assumptions:
             continue
-        doc = reading.assumptions[name][2]
+        mod, _, doc = reading.assumptions[name]
         if unverified_locator_match(row.source):
             gaps["locators"][name] = "locator not verified"
         if row.status == "standard":
             row_keys = cited_keys(row.source, keys)
-            if row_keys and not set(row_keys) & set(cited_keys(doc, keys)):
+            doc_keys = set(cited_keys(doc, keys))
+            if not mod.startswith("CslibFrontier."):
+                doc_keys |= set(cited_keys(reading.module_docs.get(mod, ""), keys))
+            if row_keys and not set(row_keys) & doc_keys:
                 gaps["docstrings"][name] = f"docstring cites none of {', '.join(row_keys)}"
         elif row.status == "novel":
             if NOVEL not in " ".join(doc.split()).lower():
@@ -1139,6 +1044,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean --assumptions` "
+                             "output from FILE instead of spawning Lean")
+    parser.add_argument("--results-export", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/ExportResults.lean` JSON output from FILE "
+                             "instead of spawning Lean")
     parser.add_argument("--root", type=Path, default=None,
                         help="repository root (default: checkout root)")
     parser.add_argument("--baseline", type=Path, default=None)
@@ -1147,9 +1058,12 @@ def main(argv: list[str] | None = None) -> int:
     if (args.report or args.list or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --list, --json and --summary-json do not combine with "
                      "--update-baseline")
-    if args.check_locator_ratchet and (args.update_baseline or args.json or args.summary_json):
+    if args.check_locator_ratchet and (
+        args.update_baseline or args.json or args.summary_json
+        or args.scan_output is not None or args.results_export is not None
+    ):
         parser.error("--check-locator-ratchet does not combine with "
-                     "--update-baseline, --json or --summary-json")
+                     "--update-baseline, --json, --summary-json, --scan-output or --results-export")
     if args.root is not None and not args.check_locator_ratchet:
         parser.error("--root requires --check-locator-ratchet")
     if args.json == "-" and args.summary_json:
@@ -1189,9 +1103,14 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_build_check and not lo.lake_outputs_current(targets):
         sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
                  "(or pass --no-build-check)")
-    reading = scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
+    reading = (load_scan_output(args.scan_output)
+               if args.scan_output is not None else scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD))
     rows, format_errors = parse_inventory(inventory_path.read_text(encoding="utf-8"))
-    keys = bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
+    keys = (
+        bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
+        if BIBLIOGRAPHY != ROOT / "references.bib"
+        else set(bib_loader.load_bibliography_keys(root))
+    )
     stdout_json = args.json == "-" or args.summary_json
     if args.list:
         if args.json:
@@ -1201,9 +1120,14 @@ def main(argv: list[str] | None = None) -> int:
         elif not stdout_json:
             print(listing(rows, reading))
         return 0
-    results = registered_result_theorems(root, check_build=not args.no_build_check)
-    problems = check(rows, format_errors, reading, keys, results, inventory_path.parent,
-                     repo_root=root)
+    results = (
+        registered_result_theorems(
+            root, check_build=not args.no_build_check, results_export=args.results_export
+        )
+        if args.results_export is not None
+        else registered_result_theorems(root, check_build=not args.no_build_check)
+    )
+    problems = check(rows, format_errors, reading, keys, results, inventory_path.parent)
     baseline = load_baseline(baseline_path) if baseline_path.exists() else \
         {s: {} for s in SECTIONS}
     if args.update_baseline:

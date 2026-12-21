@@ -45,8 +45,9 @@ Abe–Okamoto scheme (`pbsWordROMScheme`) over a `PrimeOrderGroupFamily` `F`.
   `PbsForkPassInput`, `encPbsForkPassInput`: transcript, bank, and pass-input records with
   `enc_structure` encodings (reusing `SchnorrForkEntry` and `SchnorrForkState` from
   `SchnorrSignature.ForkPass`).
-* `pbsTranscriptWords`, `pbsSampledTranscript`, `pbsSampledSimulate`, `pbsForkPass`:
-  simulated-transcript sampler and single native strict-PPT forking pass.
+* `pbsTranscriptWords`, `pbsSampledTranscript`, `pbsSampledSimulate`, `pbsForkStep`,
+  `pbsForkRun`, `pbsForkFinish`, `pbsForkPass`: simulated-transcript sampler and single native
+  strict-PPT forking pass (mirroring `SchnorrSignature.ForkPass`).
 
 ## Main results
 
@@ -118,14 +119,14 @@ enc_structure encPbsForkPassInput : PbsForkPassInput where
 /-! ### Simulated transcripts -/
 
 /-- Canonical word encoding of a typed `pbsWordSigma` transcript. -/
-def pbsTranscriptWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ} :
+@[expose] def pbsTranscriptWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ} :
     ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord) →
       PbsForkTranscript
   | ((z, cm), chal, sig) =>
     ⟨F.toPbsCommitPairWord d cm, F.encode d z, List.ofFn chal, encPbsSignatureWord sig⟩
 
 /-- Strict-PPT sampler of simulated `PbsForkTranscript` on public `(pk, z)` word pair. -/
-noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (pkz : List Bool) (w : ℕ) : ProbComp PbsForkTranscript := do
   let sc ← F.pbsSampleSignerCoins n d
   let eps ← BitString.sampleList w
@@ -143,7 +144,7 @@ theorem isPPTOn_pbsSampledTranscript (F : PrimeOrderGroupFamily) :
   realize_ppt [pbsSampledTranscript]
 
 /-- Typed simulator law induced by `pbsSampleSignerCoins`. -/
-noncomputable def pbsSampledSimulate (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def pbsSampledSimulate (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {m : ℕ} (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (eps : BitString m) :
     PMF ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) :=
   (ProbComp.eval (F.pbsSampleSignerCoins n d)).map fun scW =>
@@ -241,7 +242,7 @@ theorem eval_pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.D
 /-- One step of the native forking pass. Signing calls program
 `encPbsHashInput (tr.cm, tr.tag, msg)` with `tr.challenge`, log `msg`, and return `tr.signature`.
 Hash calls delegate to `schnorrForkStep`. Every call increments `used`. -/
-private def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
+@[expose] def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
     (state : SchnorrForkState) : List Bool × SchnorrForkState :=
   if request.1 then
     schnorrForkStep ⟨[], banks.answers⟩ (true, request.2) state
@@ -251,7 +252,8 @@ private def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
       ⟨⟨encPbsHashInput (tr.cm, tr.tag, request.2), tr.challenge, 0⟩ :: state.table,
         request.2 :: state.log, state.count, state.used + 1⟩)
 
-private theorem computableInPolyTime_pbsForkStep :
+/-- Computability of `pbsForkStep` in polynomial time. -/
+theorem computableInPolyTime_pbsForkStep :
     ComputableInPolyTime
       (fun (banks, request, state) => pbsForkStep banks request state)
       (encProd encPbsForkBanks (encProd (encProd encBool encBits) encSchnorrForkState))
@@ -260,7 +262,7 @@ private theorem computableInPolyTime_pbsForkStep :
   realize_ppt [pbsForkStep]
 
 /-- Run the guarded saved-coin replay against `pbsForkStep` from the empty state. -/
-private noncomputable def pbsForkRun {k : ℕ} {Control : Type}
+@[expose] noncomputable def pbsForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (input : PbsForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
@@ -269,7 +271,8 @@ private noncomputable def pbsForkRun {k : ℕ} {Control : Type}
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
       (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩
 
-private def PbsForkInvariant (banks : PbsForkBanks) (state : SchnorrForkState) : Prop :=
+/-- Table-challenge length invariant maintained by `pbsForkStep`. -/
+@[expose] def PbsForkInvariant (banks : PbsForkBanks) (state : SchnorrForkState) : Prop :=
   ∀ entry ∈ state.table, entry.challenge.length ≤ (encPbsForkBanks banks).length
 
 private theorem forkInvariant_pbsForkStep_sign (banks : PbsForkBanks) (word : List Bool)
@@ -307,7 +310,8 @@ private theorem forkInvariant_pbsForkStep_sign (banks : PbsForkBanks) (word : Li
     · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply, encPbsForkTranscript_apply,
         encPbsCommitPairWord_apply] at hmem ⊢
 
-private theorem forkInvariant_pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
+/-- Step invariant and encoded state growth bound for `pbsForkStep`. -/
+theorem forkInvariant_pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
     (state : SchnorrForkState) (h : PbsForkInvariant banks state) :
     PbsForkInvariant banks (pbsForkStep banks request state).2 ∧
       (pbsForkStep banks request state).1.length ≤
@@ -375,7 +379,10 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
 
 /-! ### Final check and native pass -/
 
-private def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List Bool)
+/-- Final check of one Abe–Okamoto native forking pass: decode the output pair, reconstruct the
+commitment and hash point, look up or draw the challenge, verify the signature on a fresh message,
+and return the fork index code (`0` on failure), challenge, and signature word. -/
+@[expose] def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List Bool)
     (answers : List (List Bool)) (out : (List Bool × List Bool) × SchnorrForkState) :
     ℕ × List Bool × PbsSignatureWord :=
   let ((msg, rawSig), state) := out
@@ -392,7 +399,7 @@ private def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List B
     challenge, sigW)
 
 /-- One native pass of the Abe–Okamoto forking reduction. -/
-noncomputable def pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
+@[expose] noncomputable def pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (d : F.Desc) (input : PbsForkPassInput) : ProbComp (ℕ × List Bool × PbsSignatureWord) :=
   pbsForkFinish F d input.publicKey input.banks.answers <$>
@@ -413,7 +420,20 @@ section Agreement
 
 open OracleComp
 
-private abbrev TypedState (F : PrimeOrderGroupFamily) (m : ℕ) (d : F.Desc) :=
+/-- Every call to `pbsForkStep` advances the step counter `used` by `1`. -/
+theorem pbsForkStep_used (banks : PbsForkBanks) (req : Bool × List Bool)
+    (st : SchnorrForkState) :
+    (pbsForkStep banks req st).2.used = st.used + 1 := by
+  obtain ⟨hash, word⟩ := req
+  cases hash with
+  | false => rfl
+  | true =>
+    simp only [pbsForkStep, schnorrForkStep, ite_true]
+    cases st.table.find? (fun entry => entry.point == word) <;>
+      cases banks.answers[st.count]? <;> rfl
+
+/-- Typed forking state for `pbsWordSigma` and `pbsHashPointEmbedding`. -/
+abbrev PbsTypedState (F : PrimeOrderGroupFamily) (m : ℕ) (d : F.Desc) :=
   ForkingReduction.State (List Bool) (BitString m) (List Bool)
     ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord)
 
@@ -425,12 +445,13 @@ private def nativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → S
   | (x, c, position) => ⟨x, List.ofFn c, positionTag position⟩
 
 private def nativeState {m : ℕ} {F : PrimeOrderGroupFamily} {d : F.Desc}
-    (st : TypedState F m d) (used : ℕ) : SchnorrForkState :=
+    (st : PbsTypedState F m d) (used : ℕ) : SchnorrForkState :=
   ⟨st.table.map nativeEntry, st.log, st.count, used⟩
 
-private noncomputable def typedRawStep {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
+/-- Adapter executing raw `RawWordSpec` channel calls against `ForkingReduction.handler`. -/
+@[expose] noncomputable def pbsTypedRawStep {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
     (request : Bool × List Bool) :
-    StateT (TypedState F m d) (OracleComp (fun _ : List Bool => BitString m)) (List Bool) :=
+    StateT (PbsTypedState F m d) (OracleComp (fun _ : List Bool => BitString m)) (List Bool) :=
   interpret (ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d)))
     (interpret (sumHandler
       (fun msg => (fun s : (F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord =>
@@ -443,22 +464,22 @@ private noncomputable def typedRawStep {m : ℕ} (F : PrimeOrderGroupFamily) (d 
           (Sum.inr word)))
       (wordQuery (encBitString m) request.1 request.2))
 
-private theorem typedRawStep_false {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
+private theorem pbsTypedRawStep_false {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
     (word : List Bool) :
-    typedRawStep (m := m) F d (false, word) =
+    pbsTypedRawStep (m := m) F d (false, word) =
       (fun s : (F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord =>
           encPbsSignatureWord s.2) <$>
         ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d))
           (Sum.inl word) := by
-  simp only [typedRawStep, wordQuery, interp_norm]
+  simp only [pbsTypedRawStep, wordQuery, interp_norm]
 
-private theorem typedRawStep_true {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
+private theorem pbsTypedRawStep_true {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
     (word : List Bool) :
-    typedRawStep (m := m) F d (true, word) =
+    pbsTypedRawStep (m := m) F d (true, word) =
       List.ofFn <$>
         ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d))
           (Sum.inr word) := by
-  simp only [typedRawStep, wordQuery, interp_norm]
+  simp only [pbsTypedRawStep, wordQuery, interp_norm]
   rfl
 
 private theorem find?_nativeTable {m : ℕ} (table : List (List Bool × BitString m × Option ℕ))
@@ -477,10 +498,10 @@ private theorem find?_nativeTable {m : ℕ} (table : List (List Bool × BitStrin
 
 private theorem pbsForkStep_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
     (trs : List ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord))
-    (answers : List (BitString m)) (default : BitString m) (st : TypedState F m d) (used : ℕ)
+    (answers : List (BitString m)) (default : BitString m) (st : PbsTypedState F m d) (used : ℕ)
     (hsamples : st.samples = trs.drop used) (hused : used < trs.length)
     (hcount : st.count < answers.length) (request : Bool × List Bool) :
-    let run := runWithAnswers default ((typedRawStep F d request).run st)
+    let run := runWithAnswers default ((pbsTypedRawStep F d request).run st)
       (answers.drop st.count)
     pbsForkStep ⟨trs.map (pbsTranscriptWords F d), answers.map List.ofFn⟩ request
         (nativeState st used) =
@@ -502,7 +523,7 @@ private theorem pbsForkStep_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d
     have hget : (trs.map (pbsTranscriptWords F d)).getD used Inhabited.default =
         pbsTranscriptWords F d (t, c, sigW) := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]; rfl
-    simp only [typedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
+    simp only [pbsTypedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
     simp only [ForkingReduction.handler, StateT.run, runWithAnswers_pure, hhead]
     simp only [FiatShamir.signer, ForkingReduction.State.record]
     refine ⟨?_, htail, by simp, by simp⟩
@@ -510,7 +531,7 @@ private theorem pbsForkStep_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d
       List.map_cons, nativeEntry, positionTag, pbsTranscriptWords, pbsHashPointEmbedding]
     rfl
   | true =>
-    simp only [typedRawStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
+    simp only [pbsTypedRawStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
     have hfind := find?_nativeTable st.table word
     cases hlookup : @List.lookup _ _ instBEqOfDecidableEq word st.table with
     | some entry =>
@@ -537,7 +558,8 @@ private theorem pbsForkStep_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d
       simp only [pbsForkStep, schnorrForkStep, ite_true, nativeState, hfind, Option.map_none, hget,
         List.map_cons, nativeEntry, positionTag]
 
-private abbrev nativeHandler (banks : PbsForkBanks) (request : Bool × List Bool) :
+/-- Stateful native handler wrapping `pbsForkStep` for `OracleComp.interpret`. -/
+noncomputable abbrev pbsForkHandler (banks : PbsForkBanks) (request : Bool × List Bool) :
     StateT SchnorrForkState ProbComp (List Bool) :=
   fun state => pure (pbsForkStep banks request state)
 
@@ -545,11 +567,11 @@ private theorem run_nativeHandler {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.D
     (trs : List ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord))
     (answers : List (BitString m)) (default : BitString m) {α : Type}
     {program : OracleComp RawWordSpec α} {k : ℕ} (hk : IsQueryBounded program k)
-    (st : TypedState F m d) (used : ℕ) (hsamples : st.samples = trs.drop used)
+    (st : PbsTypedState F m d) (used : ℕ) (hsamples : st.samples = trs.drop used)
     (hused : used + k ≤ trs.length) (hcount : st.count + k ≤ answers.length) :
-    let run := runWithAnswers default ((interpret (typedRawStep F d) program).run st)
+    let run := runWithAnswers default ((interpret (pbsTypedRawStep F d) program).run st)
       (answers.drop st.count)
-    ∃ used', ProbComp.eval ((interpret (nativeHandler ⟨trs.map (pbsTranscriptWords F d),
+    ∃ used', ProbComp.eval ((interpret (pbsForkHandler ⟨trs.map (pbsTranscriptWords F d),
         answers.map List.ofFn⟩) program).run (nativeState st used)) =
         PMF.pure (run.1.1, nativeState run.1.2 used') ∧
       run.1.2.samples = trs.drop used' ∧ run.1.2.count = st.count + run.2.length ∧
@@ -561,14 +583,14 @@ private theorem run_nativeHandler {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.D
   | liftBind q cont n hcont ih =>
     obtain ⟨hstep, hsamples₁, hcount₁, hlen₁⟩ := pbsForkStep_nativeState F d trs answers default
       st used hsamples (by omega) (by omega) q
-    generalize hrun₁ : runWithAnswers default ((typedRawStep F d q).run st)
+    generalize hrun₁ : runWithAnswers default ((pbsTypedRawStep F d q).run st)
       (answers.drop st.count) = run₁ at hstep hsamples₁ hcount₁ hlen₁
     obtain ⟨⟨reply, st₁⟩, queries₁⟩ := run₁
     dsimp only at hstep hsamples₁ hcount₁ hlen₁
     obtain ⟨used', heval, hsamples', hcount', hlen'⟩ := ih reply st₁ (used + 1) hsamples₁
       (by omega) (by omega)
     refine ⟨used', ?_, ?_, ?_, ?_⟩
-    · have hq : (nativeHandler ⟨trs.map (pbsTranscriptWords F d), answers.map List.ofFn⟩ q).run
+    · have hq : (pbsForkHandler ⟨trs.map (pbsTranscriptWords F d), answers.map List.ofFn⟩ q).run
           (nativeState st used) = pure (reply, nativeState st₁ (used + 1)) := by
         rw [← hstep]; rfl
       simp only [interp_norm, pmf_norm, hq]
@@ -590,14 +612,14 @@ private abbrev rawReplay {k : ℕ} {Control : Type}
 private theorem run_interpret_handler_forge {m k : ℕ} {Control : Type}
     (F : PrimeOrderGroupFamily)
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ) (d : F.Desc)
-    (y : F.Carrier d × F.Carrier d) (coins : List Bool) (st : TypedState F m d) :
+    (y : F.Carrier d × F.Carrier d) (coins : List Bool) (st : PbsTypedState F m d) :
     (interpret (ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d)))
       ((F.pbsDecodedForger d (savedCoinForger machine (encBitString m)
         c e keyC keyD n)).forge y coins)).run st =
       Prod.map (Prod.map id (fun rawSig =>
         let sigW := decoderPbsSignatureWord.decode rawSig
         ((y.2, reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)), sigW))) id <$>
-        (interpret (typedRawStep F d)
+        (interpret (pbsTypedRawStep F d)
           (rawReplay machine c e keyC keyD (n, encPbsKeyPairWord (F.encode d y.1, F.encode d y.2),
             coins))).run st := by
   simp only [pbsDecodedForger, savedCoinForger, rawReplay]
@@ -605,23 +627,9 @@ private theorem run_interpret_handler_forge {m k : ℕ} {Control : Type}
     StateT.run_map]
   rfl
 
-private theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
-    forkIndexCode (OracleComp.validIndex q count (if won = true then some j else none)) =
-      if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) && decide (j + 1 ≤ count)) = true
-      then j + 1 else 0 := by
-  cases won
-  · simp [OracleComp.validIndex, forkIndexCode]
-  · by_cases h : j < q ∧ j < count
-    · simp [OracleComp.validIndex, forkIndexCode, h]
-    · simp only [OracleComp.validIndex, ↓reduceIte, Option.bind_some, h, ↓reduceDIte,
-        forkIndexCode, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
-      split_ifs with hcond
-      · exact False.elim (h ⟨by omega, by omega⟩)
-      · rfl
-
 private theorem pbsForkFinish_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
     (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (answers : List (BitString m))
-    (default : BitString m) (msg rawSig : List Bool) (st : TypedState F m d) (used : ℕ)
+    (default : BitString m) (msg rawSig : List Bool) (st : PbsTypedState F m d) (used : ℕ)
     (queries : List (List Bool)) (hcount : st.count = queries.length)
     (hlt : st.count < answers.length) :
     let sigW := decoderPbsSignatureWord.decode rawSig
@@ -692,6 +700,64 @@ private theorem pbsForkFinish_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) 
 
 end Agreement
 
+/-- Generic native-to-typed forking pass agreement for any query-bounded raw program `rawProg`
+whose typed-handler execution matches `A.forge y coins` modulo the signature word decoder. -/
+theorem eval_pbsForkPass_of_raw (F : PrimeOrderGroupFamily) {m B : ℕ} (d : F.Desc)
+    (hm : 2 ^ m ≤ F.order d)
+    (A : Forger (F.Carrier d × F.Carrier d) (List Bool)
+      ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) (List Bool) (BitString m))
+    (y : F.Carrier d × F.Carrier d) (coins : A.Coins)
+    (trs : List ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord))
+    (htrs : B ≤ trs.length)
+    (answers : Fin (B + 1) → BitString m) (default : BitString m)
+    (rawProg : OracleComp RawWordSpec (List Bool × List Bool))
+    (hR : OracleComp.IsQueryBounded rawProg B)
+    (hforge : ∀ st : PbsTypedState F m d,
+      (OracleComp.interpret
+          (ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d)))
+          (A.forge y coins)).run st =
+        Prod.map (Prod.map id (fun rawSig =>
+          let sigW := decoderPbsSignatureWord.decode rawSig
+          ((y.2, reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)), sigW))) id <$>
+          (OracleComp.interpret (pbsTypedRawStep F d) rawProg).run st) :
+    ProbComp.eval (pbsForkFinish F d (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2))
+        ((List.ofFn answers).map List.ofFn) <$>
+        (OracleComp.interpret (pbsForkHandler
+            ⟨trs.map (pbsTranscriptWords F d), (List.ofFn answers).map List.ofFn⟩)
+          rawProg).run ⟨[], [], 0, 0⟩) =
+      PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (B + 1)
+        (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) A)
+        (y, coins, trs) answers)) := by
+  let pkz := encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)
+  let st₀ : PbsTypedState F m d := ⟨[], [], 0, trs⟩
+  obtain ⟨used, heval, -, hcount, hlen⟩ := run_nativeHandler F d trs (List.ofFn answers) default hR
+    st₀ 0 (by simp [st₀]) (by simpa using htrs) (by simp [st₀])
+  generalize hrun : OracleComp.runWithAnswers default
+    ((OracleComp.interpret (pbsTypedRawStep F d) rawProg).run st₀)
+    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
+  obtain ⟨⟨⟨msg, rawSig⟩, st⟩, queries⟩ := run
+  dsimp only at heval hcount hlen
+  have hnative : ProbComp.eval (pbsForkFinish F d pkz ((List.ofFn answers).map List.ofFn) <$>
+      (OracleComp.interpret (pbsForkHandler
+          ⟨trs.map (pbsTranscriptWords F d), (List.ofFn answers).map List.ofFn⟩)
+        rawProg).run ⟨[], [], 0, 0⟩) =
+      PMF.pure (pbsForkFinish F d pkz ((List.ofFn answers).map List.ofFn)
+        ((msg, rawSig), nativeState st used)) := by
+    rw [ProbComp.eval_map, show (⟨[], [], 0, 0⟩ : SchnorrForkState) = nativeState st₀ 0 from rfl,
+      heval, PMF.pure_map]
+  rw [hnative]
+  simp only [OracleComp.forkingAlgorithm, FiatShamir.forkingProgram, ForkingReduction.program,
+    OracleComp.runWithAnswers_bind, hforge, OracleComp.runWithAnswers_map]
+  simp only [st₀, List.drop_zero] at hrun
+  rw [hrun]
+  simp only [st₀, Nat.zero_add] at hcount
+  have hfinish := pbsForkFinish_nativeState F d hm y (List.ofFn answers) default msg rawSig st
+    used queries hcount (by rw [List.length_ofFn]; omega)
+  rw [List.length_ofFn] at hfinish
+  rw [hfinish]
+  simp only [Prod.map, id, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput,
+    forkRunWords]
+
 /-- One native pass of `pbsForkPass` agrees exactly with `forkRunWords` of
 `OracleComp.forkingAlgorithm` on `FiatShamir.forkingProgram` for `pbsWordSigma` and
 `pbsDecodedForger`. -/
@@ -713,32 +779,10 @@ theorem eval_pbsForkPass (F : PrimeOrderGroupFamily) {m k : ℕ} {Control : Type
   have hR := isQueryBounded_savedWordReplay machine
     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
     (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n pkz coins
-  let st₀ : TypedState F m d := ⟨[], [], 0, trs⟩
-  obtain ⟨used, heval, -, hcount, hlen⟩ := run_nativeHandler F d trs (List.ofFn answers) default hR
-    st₀ 0 (by simp [st₀]) (by simpa using htrs) (by simp [st₀])
-  generalize hrun : OracleComp.runWithAnswers default
-    ((OracleComp.interpret (typedRawStep F d)
-      (rawReplay machine c e keyC keyD (n, pkz, coins))).run st₀)
-    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
-  obtain ⟨⟨⟨msg, rawSig⟩, st⟩, queries⟩ := run
-  dsimp only at heval hcount hlen
-  have hnative : ProbComp.eval (pbsForkPass F machine c e keyC keyD d
-      ⟨n, pkz, coins, ⟨trs.map (pbsTranscriptWords F d), (List.ofFn answers).map List.ofFn⟩⟩) =
-      PMF.pure (pbsForkFinish F d pkz ((List.ofFn answers).map List.ofFn)
-        ((msg, rawSig), nativeState st used)) := by
-    simp only [pbsForkPass, ProbComp.eval_map, pbsForkRun, interpret_sumHandler_savedWordReplay]
-    rw [show (⟨[], [], 0, 0⟩ : SchnorrForkState) = nativeState st₀ 0 from rfl, heval, PMF.pure_map]
-  rw [hnative]
-  simp only [OracleComp.forkingAlgorithm, FiatShamir.forkingProgram, ForkingReduction.program,
-    OracleComp.runWithAnswers_bind, run_interpret_handler_forge, OracleComp.runWithAnswers_map]
-  simp only [st₀, List.drop_zero] at hrun
-  rw [hrun]
-  simp only [st₀, Nat.zero_add] at hcount
-  have hfinish := pbsForkFinish_nativeState F d hm y (List.ofFn answers) default msg rawSig st
-    used queries hcount (by rw [List.length_ofFn]; omega)
-  rw [List.length_ofFn] at hfinish
-  rw [hfinish]
-  simp only [Prod.map, id, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput,
-    forkRunWords]
+  simpa only [pbsForkPass, pbsForkRun, interpret_sumHandler_savedWordReplay] using
+    eval_pbsForkPass_of_raw F d hm
+      (F.pbsDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n))
+      y coins trs htrs answers default (rawReplay machine c e keyC keyD (n, pkz, coins)) hR
+      (run_interpret_handler_forge F machine c e keyC keyD n d y coins)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

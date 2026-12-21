@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpace
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import Mathlib.Tactic.FinCases
 
 /-!
 # Clockwise dart colors for actual face boundaries

@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorJensen
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -26,8 +24,9 @@ import Mathlib.Tactic.Ring
 
 This module proves the master moment generating function bound and one-sided and two-sided
 Matrix Bernstein tail inequalities for sums of independent Hermitian random matrices under
-standard Lean axioms, building on Lieb's concavity theorem and operator monotonicity of
-`matLog` in `CslibFrontier.Probability.MatrixCalculus` ([Lieb1973]; [Tropp2012]).
+standard Lean axioms, building on Lieb's concavity theorem in
+`CslibFrontier.Probability.MatrixCalculus` and operator monotonicity of `Real.log` in
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorJensen` ([Lieb1973]; [Tropp2012]).
 
 ## Main results
 
@@ -317,10 +316,7 @@ private theorem exp_mul_prob_max_eig_ge_le_trace_matExp {Ω : Type*} [Fintype Ω
     rw [mul_comm (Real.exp (θ * t))]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     have htr_eq : (matExp (θ • S ω)).trace.re = ∑ i, Real.exp (θ * (hS ω).eigenvalues i) := by
-      have hcfc : matExp (θ • S ω) = cfc (fun x ↦ Real.exp (θ * x)) (S ω) := by
-        rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp (S ω)
-          Real.continuous_exp.continuousOn (hS ω)]
-      rw [hcfc]
+      rw [matExp_smul_eq_cfc (hS ω) θ]
       exact (hS ω).re_trace_cfc _
     rw [htr_eq]
     exact (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hi₀ hθ.le)).trans
@@ -344,16 +340,10 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
     have : 0 < 1 - θ * L / 3 := by linarith
     positivity
   have hw_sum : ∑ a : β, (q a).toReal = 1 := sum_toReal q
-  have hE_pd : (∑ a, (q a).toReal • matExp (θ • Y a)).PosDef := by
-    have hne : ∃ a₀, 0 < (q a₀).toReal := by
-      by_contra hall
-      push Not at hall
-      linarith [Finset.sum_nonpos fun a (_ : a ∈ Finset.univ) ↦ hall a]
-    rcases hne with ⟨a₀, ha₀⟩
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a₀)]
-    exact (posDef_real_smul ha₀ (posDef_matExp (isHermitian_real_smul θ (hY a₀)))).add_posSemidef
-      (posSemidef_sum _ fun a _ ↦
-        (posDef_matExp (isHermitian_real_smul θ (hY a))).posSemidef.smul ENNReal.toReal_nonneg)
+  have hE_pd : (∑ a, (q a).toReal • matExp (θ • Y a)).PosDef :=
+    posDef_finset_sum_smul (fun a ↦ (q a).toReal) (fun _ ↦ ENNReal.toReal_nonneg)
+      (by rw [hw_sum]; exact zero_lt_one) (fun a ↦ matExp (θ • Y a))
+      fun a ↦ posDef_matExp (isHermitian_real_smul θ (hY a))
   have hV_psd : (∑ a, (q a).toReal • (Y a * Y a)).PosSemidef := posSemidef_sum _ fun a _ ↦ by
     rw [show Y a * Y a = (Y a)ᴴ * Y a by rw [(hY a).eq]]
     exact (Matrix.posSemidef_conjTranspose_mul_self (Y a)).smul ENNReal.toReal_nonneg
@@ -381,18 +371,14 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
     have hpoly : (1 : Matrix ι ι ℂ) + θ • Y a + g • (Y a * Y a) =
         cfc (fun x : ℝ ↦ 1 + θ * x + g * x ^ 2) (Y a) := by
       simpa only [one_smul] using (cfc_quad_eq (hY a) 1 θ g).symm
-    have hexp_eq : matExp (θ • Y a) = cfc (fun x ↦ Real.exp (θ * x)) (Y a) := by
-      rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp (Y a)
-        Real.continuous_exp.continuousOn (hY a)]
-    rw [hpoly, hexp_eq]
+    rw [hpoly, matExp_smul_eq_cfc (hY a) θ]
     exact Matrix.le_iff.mp ((hY a).cfc_le_cfc_iff.mpr fun i ↦
       exp_le_one_add_add_bernstein hL hθ hθL (hbound a i))
   set V := g • ∑ a, (q a).toReal • (Y a * Y a)
   have hVh : V.IsHermitian := (hV_psd.smul hg_nonneg).isHermitian
   have hstepB : (matExp V - ((1 : Matrix ι ι ℂ) + V)).PosSemidef := by
     have h1V : (1 : Matrix ι ι ℂ) + V = cfc (fun x : ℝ ↦ (1 : ℝ) + x) V := by
-      simpa only [one_smul, one_mul, zero_smul, add_zero, zero_mul] using
-        (cfc_quad_eq hVh 1 1 0).symm
+      simpa only [one_smul, one_mul] using (hVh.cfc_affine 1 1).symm
     rw [matExp_eq_cfc, h1V]
     exact Matrix.le_iff.mp (hVh.cfc_le_cfc_iff.mpr fun i ↦ by
       linarith [Real.add_one_le_exp (hVh.eigenvalues i)])
@@ -401,8 +387,10 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
         (matExp V - ((1 : Matrix ι ι ℂ) + V)) +
         ((1 : Matrix ι ι ℂ) + V - ∑ a, (q a).toReal • matExp (θ • Y a)) by abel]
     exact hstepB.add hstepA
-  have hmono := matLog_mono hE_pd (posDef_matExp hVh) hle_exp
-  rwa [matLog_matExp hVh] at hmono
+  exact (open scoped MatrixOrder in by
+    have hmono := Cslib.ForMathlib.Matrix.loewnerHeinz_log hE_pd (Matrix.le_iff.mpr hle_exp)
+    rw [← matLog_eq_cfc, ← matLog_eq_cfc, matLog_matExp hVh] at hmono
+    exact Matrix.le_iff.mp hmono)
 
 /-- Tropp's Matrix Bernstein Inequality (upper tail for largest eigenvalue, [Tropp2012,
 Theorem 1.4]): for independent finite-support Hermitian matrices `X k` with zero mean, one-sided

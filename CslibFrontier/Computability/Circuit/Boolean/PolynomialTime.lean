@@ -8,6 +8,7 @@ module
 -- upstream: candidate (redo of the withdrawn cslib PR #1101); blocked on the definitions of
 -- `Complexity.P` (`ComputableInPolyTime`, built on the merged #1126)
 
+public import Cslib.Computability.Circuit.Full
 public import CslibFrontier.Computability.Circuit.Boolean.BoundedError
 public import CslibFrontier.Computability.Circuit.Boolean.MachineSimulation
 public import CslibFrontier.Computability.Complexity.Classes.BPP
@@ -30,9 +31,10 @@ of `x ++ r` of the same size up to two gates.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.frameWiring`, `Cslib.Circuits.Boolean.framedSlice`: the input-and-constant
-  substitution building `delimit x ++ r` from `x ++ r`, and the slice of a language pulled back
-  along that framing.
+* `Cslib.Circuits.Boolean.frameWiring`, `Cslib.Circuits.Boolean.paddingSubstitution`,
+  `Cslib.Circuits.Boolean.framedSlice`: the input-and-constant substitutions building
+  `delimit x ++ r` (resp. `delimit x ++ 1 ^ L`) from `x ++ r` (resp. `x`), and the slice of a
+  language pulled back along that framing.
 
 ## Main results
 
@@ -46,6 +48,9 @@ of `x ++ r` of the same size up to two gates.
 * `Cslib.Circuits.Boolean.BPP_subset_PPolyOn`, `Cslib.Circuits.Boolean.RP_subset_PPolyOn`,
   `Cslib.Circuits.Boolean.coRP_subset_PPolyOn`: `BPP, RP, coRP ⊆ P/poly`, for problems with any
   encoding of their instances.
+* `Cslib.Circuits.Boolean.exists_fullBinary_circuits_of_polyTime`: compiles any polynomial-time
+  two-word Boolean predicate into a polynomial-size full-binary circuit family reading a fixed
+  polynomial-length second input.
 
 ## References
 
@@ -128,6 +133,20 @@ theorem ofFn_substitute_frameWiring {n P : ℕ} (x : Fin n → Bool) (r : Fin P 
       show j ≠ 2 * n by omega, length_delimit, List.length_ofFn, List.getElem_ofFn, Sum.elim_inl]
     exact Fin.append_right x r ⟨j - (2 * n + 1), by omega⟩
 
+/-- The projection feeding the padded word `delimit x ++ 1 ^ L` from `x`: the markers and the
+terminator of the frame and the padding are constants, and the odd positions below `2 * n` read the
+bits of `x`. It is `frameWiring n L` followed by fixing the last `L` inputs to `true`. -/
+def paddingSubstitution (n L : ℕ) : Fin (2 * n + 1 + L) → Fin n ⊕ Bool := fun j =>
+  (frameWiring n L j).elim (appendInputs fun _ => true) .inr
+
+/-- Substituting `x` along `paddingSubstitution n L` produces the padded framed word
+`delimit (List.ofFn x) ++ List.replicate L true`. -/
+theorem ofFn_substitute_paddingSubstitution (n L : ℕ) (x : Fin n → Bool) :
+    List.ofFn (substitute (paddingSubstitution n L) x) =
+      delimit (List.ofFn x) ++ List.replicate L true := by
+  unfold paddingSubstitution
+  rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
+
 /-- The function of `x ++ r` that tests `delimit x ++ r ∈ L`. -/
 noncomputable def framedSlice (L : Language Bool) (n P : ℕ) : BooleanFunction (n + P) :=
   fun y => L.slice (2 * n + 1 + P) (substitute (frameWiring n P) y)
@@ -203,6 +222,34 @@ theorem RP_subset_PPolyOn : Complexity.RP enc ⊆ PPolyOn enc := by
 preimage under `enc` of a language in `P/poly`. -/
 theorem coRP_subset_PPolyOn : Complexity.coRP enc ⊆ PPolyOn enc :=
   fun _ hA => by simpa using PPolyOn.compl (RP_subset_PPolyOn hA)
+
+/-- Any polynomial-time two-word Boolean predicate compiles to a polynomial-size family of
+full-binary Boolean circuits on `n + p n` bits for any polynomially bounded second-word length
+`p`. -/
+theorem exists_fullBinary_circuits_of_polyTime {V : List Bool × List Bool → Bool}
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool)
+    {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
+    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∀ n,
+      ∃ C : Circuit (fullSignature 2 Bool) (n + p n) 1, C.size ≤ q n ∧ ∀ g,
+        C.eval fullInterpretation g 0 = V
+          (List.ofFn (g ∘ Fin.castAdd (p n)), List.ofFn (g ∘ Fin.natAdd n)) := by
+  obtain ⟨L, hL, hVL⟩ := PPoly.exists_of_polyTime hV
+  let q := fun N => complexity interpretation (single (L.slice N))
+  have hq : PolynomiallyBounded q := hL
+  refine ⟨fun n => q (2 * n + 1 + p n) + 2, by fun_prop, fun n => ?_⟩
+  let f := framedSlice L n (p n)
+  obtain ⟨c, hc, hs⟩ := exists_computes_size_eq_complexity (I := interpretation) (f := single f)
+  obtain ⟨d, hd, hds⟩ := c.exists_simulation_le (fullInterpretation_simulatesWithCost
+    interpretation (k := 2) (fun op => by cases op <;> simp))
+  refine ⟨d, (by simpa using hds : d.size ≤ c.size).trans
+    (hs.le.trans (complexity_substitute_le _ _)), fun g => ?_⟩
+  let x := g ∘ Fin.castAdd (p n)
+  let r := g ∘ Fin.natAdd n
+  have he : Fin.append x r = g := Fin.append_castAdd_natAdd (f := g)
+  have hh := verifier_eq_true_iff hVL (a := List.ofFn x) (x := x) rfl (List.ofFn r) r rfl
+  rw [hd, hc]
+  change f g = V (List.ofFn x, List.ofFn r)
+  exact Bool.eq_iff_iff.mpr (by simpa only [he, f] using hh.symm)
 
 end Encoded
 

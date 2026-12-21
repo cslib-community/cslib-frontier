@@ -220,7 +220,7 @@ theorem IsProjection.trans {P : MvPolynomial υ K} {Q : MvPolynomial σ K} {R : 
 /-- Projections do not raise the total degree. -/
 theorem totalDegree_projection_le (ρ : τ → σ ⊕ K) (P : MvPolynomial τ K) :
     (projection ρ P).totalDegree ≤ P.totalDegree :=
-  totalDegree_aeval_le
+  Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
     (fun i => by rcases ρ i with k | a <;> dsimp only [Sum.elim] <;> total_degree) P
 
 end Projection
@@ -329,20 +329,9 @@ noncomputable def powTwoPowFamily (K : Type u) [CommSemiring K] : PolynomialFami
 
 /-- Repeated squaring computes `X ^ 2 ^ n` with at most `n` gates. -/
 theorem exists_circuit_pow_two_pow (n : ℕ) : ∃ c : Circuit (arithSignature K) 1 1,
-    c.polynomial 0 = (powTwoPowFamily K).poly n ∧ c.size ≤ n := by
-  suffices ∀ t, Synthesis (arithInterpretationWith K C) (inputs 1)
-      {fun x : Fin 1 → MvPolynomial (Fin 1) K => x 0 ^ 2 ^ t} t from
-    (this n).exists_circuit_polynomial
-  intro t
-  induction t with
-  | zero =>
-    simpa using Synthesis.of_mem (I := arithInterpretationWith K C)
-      (⟨0, rfl⟩ : (fun x : Fin 1 → MvPolynomial (Fin 1) K => x 0) ∈ inputs 1)
-  | succ t ih =>
-    have hsq : (fun x : Fin 1 → MvPolynomial (Fin 1) K => x 0 ^ 2 ^ (t + 1)) =
-        fun x => x 0 ^ 2 ^ t * x 0 ^ 2 ^ t := funext fun x => by rw [pow_succ, pow_mul, sq]
-    exact hsq ▸ ih.trans
-      (Synthesis.arith_mul (Set.mem_union_right _ rfl) (Set.mem_union_right _ rfl))
+    c.polynomial 0 = (powTwoPowFamily K).poly n ∧ c.size ≤ n :=
+  (Synthesis.arith_pow_two_pow (constant := C) (s := inputs 1)
+    (f := fun x : Fin 1 → MvPolynomial (Fin 1) K => x 0) ⟨0, rfl⟩ n).exists_circuit_polynomial
 
 /-- **VP bounds the degree.** Over a nontrivial `K`, the family `X ^ 2 ^ n` has circuits with `n`
 gates (`exists_circuit_pow_two_pow`) but is not in `VP`: its degree `2 ^ n` is not polynomially

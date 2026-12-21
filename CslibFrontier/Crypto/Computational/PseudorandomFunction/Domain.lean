@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Product
 
@@ -50,7 +51,7 @@ noncomputable abbrev cachedRandomFunctionOracle (valid : List Bool → Bool) (ou
     List Bool → StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
   cachedSamplerOracle valid (BitString.sampleList outLen)
 
-/-- Keyed word oracle restricted to the message predicate `valid`: valid queries are evaluated
+/-- Keyed function oracle restricted to the message predicate `valid`: valid queries are evaluated
 under `key`, and invalid queries receive `[]`. -/
 @[expose]
 def prfOracleOn (valid : List Bool → Bool) (family : List Bool → List Bool → List Bool)
@@ -85,6 +86,17 @@ theorem eval_prfRealGameOn_length_eq (inLen : ℕ → ℕ)
       ProbComp.eval (prfRealGame inLen family adversary n) := by
   simp only [prfRealGameOn, prfRealGame, prfOracleOn, prfOracle, beq_iff_eq]
 
+/-- Real PRF games with the same family agree when their domain tests give the same answer
+on every reachable request. -/
+theorem eval_prfRealGameOn_congr {valid valid' : ℕ → List Bool → Bool}
+    {family : List Bool → List Bool → List Bool} {A : OracleDistinguisher} {n : ℕ}
+    (h : (A n []).QueriesSatisfy (fun q => valid n q.2 = valid' n q.2)) :
+    ProbComp.eval (prfRealGameOn valid family A n) =
+      ProbComp.eval (prfRealGameOn valid' family A n) := by
+  simp only [prfRealGameOn, ProbComp.eval_bind]
+  refine congrArg (PMF.bind _) (funext fun key => h.eval_run_congr fun q hq => ?_)
+  simp only [prfOracleOn, hq]
+
 /-- Ideal PRF games with the same reply schedule agree when their domain tests give the same
 answer on every reachable request. -/
 theorem eval_prfIdealGameOn_congr {valid valid' : ℕ → List Bool → Bool}
@@ -103,7 +115,7 @@ theorem eval_prfIdealGameOn_eq_eager_of_codec {Q : Type} [Fintype Q] [DecidableE
     {valid : List Bool → Bool} {w : ℕ} (codec : OracleCodec Unit Q (fun _ => BitString w))
     (hvalid : ∀ query : List Bool, valid query = (codec.decodeQuery ((), query)).isSome)
     (hreply : ∀ q : Q, codec.encodeReply q = ⟨List.ofFn, List.ofFn_injective⟩)
-    (program : WordOracleComp Unit Bool) :
+    (program : FunctionOracleComp Unit Bool) :
     ProbComp.eval (Prod.fst <$> (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (fun request => cachedRandomFunctionOracle valid w request.2))
@@ -142,9 +154,9 @@ theorem eval_prfIdealGameOn_eq_eager_of_codec {Q : Type} [Fintype Q] [DecidableE
   have heager (table : Q → BitString w) (request : Unit × List Bool) : OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifOracle (fun key => PMF.pure (List.ofFn (table key))))
         (adapter request.2) =
-      codec.wordOracle (fun q => PMF.pure (table q)) request := by
+      codec.functionOracle (fun q => PMF.pure (table q)) request := by
     rcases request with ⟨⟨⟩, query⟩
-    rw [OracleCodec.wordOracle]
+    rw [OracleCodec.functionOracle]
     cases hdec : codec.decodeQuery ((), query) with
     | none => simp [adapter, hdec]
     | some q =>
@@ -166,7 +178,7 @@ theorem eval_prfIdealGameOn_length_eq (inLen outLen : ℕ → ℕ) (adversary : 
     (fun _ => rfl) (adversary n [])]
   simp only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.eval_run,
     ProbComp.eval_pure, ← PMF.monad_pure_eq_pure, OracleCodec.interpret_adapt,
-    wordOracle_bitStrings]
+    functionOracle_bitStrings]
 
 /-- Uniform computational pseudorandom function over the parameter-indexed query domain `valid` with
 `n`-bit keys and `outLen n`-bit outputs ([BonehShoup2023], Attack Game 4.2 and Definitions 4.2 and

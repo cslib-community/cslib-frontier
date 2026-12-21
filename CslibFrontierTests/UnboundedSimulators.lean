@@ -71,10 +71,10 @@ noncomputable def honestLaw
     (x : StmtIn) (w : WitIn) : PMF (Transcript s) :=
   (plainLaw (R.prover x w >>= runStrategy s R.verifier.samplers)).map Prod.fst
 
-theorem map_fst_eval_run
+theorem map_transcript_eval_run
     (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
     (x : StmtIn) (w : WitIn) :
-    (World.plain.eval (R.run x w)).map Prod.fst = honestLaw R x w := by
+    (World.plain.eval (R.run x w)).map Execution.transcript = honestLaw R x w := by
   rw [Reduction.run, World.plain_eval_execute, PMF.map_comp]
   rfl
 
@@ -101,7 +101,7 @@ theorem hvzk_choiceSim [Nonempty WitIn]
     (h : ∀ x w w', relIn x w → relIn x w' → CloseTo (honestLaw R x w) (honestLaw R x w') ε) :
     R.HVZK relIn (choiceSim R relIn) ε := by
   intro x w hw
-  rw [map_fst_eval_run, eval_choiceSim]
+  rw [map_transcript_eval_run, eval_choiceSim]
   exact h x w _ hw (Classical.epsilon_spec ⟨w, hw⟩)
 
 /-- **HVZK gives honest-verifier witness indistinguishability**: with any simulator, `ε`-HVZK
@@ -113,7 +113,7 @@ theorem closeTo_of_hvzk
     CloseTo (honestLaw R x w) (honestLaw R x w') (ε + ε) := by
   have h₁ := h x w hw
   have h₂ := h x w' hw'
-  rw [map_fst_eval_run] at h₁ h₂
+  rw [map_transcript_eval_run] at h₁ h₂
   exact CloseTo.trans h₁ h₂.symm
 
 /-- **With unique witnesses, every plain reduction is perfectly HVZK**, for the choice

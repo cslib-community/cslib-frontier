@@ -23,24 +23,25 @@ import CslibFrontier.Tactic.TotalDegree
 Substituting polynomials of total degree at most `k` for the variables of a polynomial `P`
 multiplies the total degree by at most `k` (`MvPolynomial.totalDegree_aeval_le_mul`). In
 particular, an affine change of variables does not raise the total degree
-(`MvPolynomial.totalDegree_aeval_le`). The same bound holds for the degree of a substitution of
-univariate polynomials (`MvPolynomial.natDegree_aeval_le_mul`). Partial derivatives of a
-substitution follow the chain rule (`MvPolynomial.pderiv_aeval`).
+(`Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le`). The same bound holds for the degree of a
+substitution of univariate polynomials (`MvPolynomial.natDegree_aeval_le_mul`). Partial
+derivatives of a substitution follow the chain rule (`Cslib.ForMathlib.MvPolynomial.pderiv_aeval`).
 
 ## Main results
 
 * `MvPolynomial.totalDegree_aeval_le_mul`: substituting polynomials of degree at most `k`
   multiplies the degree by at most `k`.
-* `MvPolynomial.totalDegree_aeval_le`: substituting polynomials of degree at most `1` does not raise
-  the degree.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le`: substituting polynomials of degree at most
+  `1` does not raise the degree.
 * `MvPolynomial.totalDegree_sumRingEquiv_le`: viewing one variable block as coefficient
   parameters does not raise the degree in the other block.
 * `MvPolynomial.eval₂_sumRingEquiv`: evaluate the two blocks separately or together.
 * `MvPolynomial.natDegree_aeval_le_of_support`: bound the degree by weighted monomial degrees.
 * `MvPolynomial.natDegree_aeval_le_mul`: substituting univariate polynomials of degree at most
   `k`, over an algebra, gives a polynomial of degree at most `k` times the total degree.
-* `MvPolynomial.eval_polynomial_aeval`: evaluating a substitution of univariate polynomials.
-* `MvPolynomial.pderiv_aeval`: the chain rule for formal partial derivatives.
+* `Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval`: evaluating a substitution of univariate
+  polynomials.
+* `Cslib.ForMathlib.MvPolynomial.pderiv_aeval`: the chain rule for formal partial derivatives.
 -/
 
 public section
@@ -56,11 +57,25 @@ theorem totalDegree_aeval_le_mul {g : τ → MvPolynomial σ R} {k : ℕ}
     (aeval g P).totalDegree ≤ P.totalDegree * k :=
   Cslib.Tactic.TotalDegree.totalDegree_aeval_le_mul hg P
 
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+variable {σ τ R : Type*} [CommSemiring R]
+
 /-- Substituting polynomials of total degree at most `1` for the variables does not raise the total
 degree. -/
 theorem totalDegree_aeval_le {g : τ → MvPolynomial σ R} (hg : ∀ i, (g i).totalDegree ≤ 1)
     (P : MvPolynomial τ R) : (aeval g P).totalDegree ≤ P.totalDegree :=
   (totalDegree_aeval_le_mul hg P).trans_eq (Nat.mul_one _)
+
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+variable {σ τ R : Type*} [CommSemiring R]
 
 /-- Retaining one block of variables in the coefficient ring does not increase the
 total degree in the other block. -/
@@ -76,7 +91,8 @@ theorem totalDegree_sumRingEquiv_le (P : MvPolynomial (σ ⊕ τ) R) :
       cases i <;> simp [f, g]
   change ((sumRingEquiv R σ τ).toRingHom P).totalDegree ≤ _
   rw [hf]
-  refine (totalDegree_aeval_le (g := g) ?_ _).trans (totalDegree_map_le _ _)
+  refine (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (g := g) ?_ _).trans
+    (totalDegree_map_le _ _)
   intro i
   cases i with
   | inl i => exact totalDegree_X_le i
@@ -157,6 +173,14 @@ theorem natDegree_aeval_le_mul {A : Type*} [CommSemiring A] [Algebra R A]
   rw [Finsupp.sum, ← Finset.sum_mul]
   exact Nat.mul_le_mul_right _ (le_totalDegree hs)
 
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+variable {σ τ R : Type*} [CommSemiring R]
+
 /-- Evaluating a substitution of univariate polynomials at `x` evaluates the polynomial at the
 values of the substituted polynomials at `x`. -/
 theorem eval_polynomial_aeval (g : τ → Polynomial R) (P : MvPolynomial τ R) (x : R) :
@@ -179,4 +203,4 @@ theorem pderiv_aeval [Fintype τ] (L : τ → MvPolynomial σ R) (p : MvPolynomi
     rw [map_mul, aeval_X, pderiv_mul, hp, ← hk]
     sum_ring [pderiv_mul, map_add, map_mul, aeval_X]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

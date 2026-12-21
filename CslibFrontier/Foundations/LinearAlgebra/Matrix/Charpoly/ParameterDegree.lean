@@ -54,7 +54,7 @@ theorem natDegree_charpoly_coeff_le_of_trace_pow (M : Matrix ι ι (Polynomial R
     (ht : ∀ j, 1 ≤ j → j ≤ Fintype.card ι → ((M ^ j).trace).natDegree ≤ j * H)
     (k : ℕ) : (M.charpoly.coeff k).natDegree ≤ (Fintype.card ι - k) * H := by
   by_cases hk : k ≤ Fintype.card ι
-  · rw [← coeff_charpolyRev_card_sub M k hk]
+  · rw [← Cslib.ForMathlib.Matrix.coeff_charpolyRev_card_sub M k hk]
     exact natDegree_charpolyRev_coeff_le M H ht _ (Nat.sub_le _ k)
   · rw [coeff_eq_zero_of_natDegree_lt (by rw [charpoly_natDegree_eq_dim]; omega), natDegree_zero]
     exact Nat.zero_le _

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Exact incidence indices for uniform-width constraint bodies
@@ -31,11 +32,11 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 occurrences retain separate positions, including when their variable names coincide. -/
 theorem incidenceEdgeIndex_eq_mul_add (k : ℕ)
     (hw : ∀ row ∈ F, row.scope.length = k) (o : F.Occurrence) :
-    incidenceEdgeIndex o = k * o.1.val + o.2.val := by
+    incidenceEdgeIndex o = k * o.constraint.val + o.pos.val := by
   rw [incidenceEdgeIndex_eq_prefix, Cslib.Logic.PL.CSP.vars,
     List.length_flatMap_of_forall_length_eq (fun row hrow =>
       hw row (List.mem_of_mem_take hrow)), List.length_take,
-    Nat.min_eq_left o.1.isLt.le, Nat.mul_comm]
+    Nat.min_eq_left o.constraint.isLt.le, Nat.mul_comm]
 
 /-- The actual listed edge count is the width times the actual row count. No variable
 label or maximum variable index occurs in this bound. -/
@@ -43,10 +44,6 @@ theorem length_edges_incidenceGraph_eq_mul (k : ℕ)
     (hw : ∀ row ∈ F, row.scope.length = k) :
     (incidenceGraph F).edges.length = k * F.length := by
   rw [length_edges_incidenceGraph]
-  calc
-    _ = (F.map (fun _ => k)).sum := by
-      apply congrArg List.sum
-      exact List.map_congr_left hw
-    _ = k * F.length := by simp [List.map_const', List.sum_replicate, Nat.mul_comm]
+  exact (List.sum_map_eq_length_mul hw).trans (Nat.mul_comm _ _)
 
 end Cslib.Complexity.CSP

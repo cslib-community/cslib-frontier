@@ -23,18 +23,36 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto.PRG.NisanWigderson
 
 /-! ### Average-case hardness -/
 
-/-- Against circuits without gates, which compute coordinate projections, parity on two bits is
-average-case hard with the bound `1 / 2 + 1 / 0 = 1 / 2`: each projection agrees with parity on
-exactly half of the inputs. -/
-example : IsAverageCaseHard (parity 2) 0 := by
-  intro g hg
-  have hproj : ∃ i, g = fun x => x i := by
-    by_contra! h
-    exact absurd (one_le_complexity_single (I := interpretation) h) (by omega)
-  obtain ⟨i, rfl⟩ := hproj
-  have hcount : ∀ i : Fin 2, #{x : BitString 2 | x i = parity 2 x} = 2 := by decide
-  rw [hcount i]
-  norm_num
+/-- At size `0`, average-case hardness holds for every function, including the coordinate
+projection `fun x : BitString 1 => x 0` (which has circuit complexity `0` and agrees with itself
+on all inputs). -/
+example : IsAverageCaseHard (fun x : BitString 1 => x 0) 0 :=
+  isAverageCaseHard_zero _
+
+/-- At size `2`, the advantage bound `((agreement) - 1 / 2) * 2 ≤ 1` allows full agreement, so
+`fun x : BitString 1 => x 0` is average-case hard for size `2`. -/
+example : IsAverageCaseHard (fun x : BitString 1 => x 0) 2 := by
+  intro g _
+  have hle : (#{x : BitString 1 | g x = x 0} : ℝ) ≤ 2 ^ 1 := by
+    exact_mod_cast (card_le_univ _).trans_eq (by simp)
+  linarith
+
+/-- Monotonicity descends unconditionally to size `0` (no positivity guard required). -/
+example (hf : IsAverageCaseHard (fun x : BitString 1 => x 0) 2) :
+    IsAverageCaseHard (fun x : BitString 1 => x 0) 0 :=
+  hf.mono (Nat.zero_le 2)
+
+/-- At size `3`, `fun x : BitString 1 => x 0` fails average-case hardness: it has complexity
+`0 ≤ 3` and agrees with itself on all inputs, giving `(1 - 1 / 2) * 3 = 3 / 2 > 1`. -/
+example : ¬ IsAverageCaseHard (fun x : BitString 1 => x 0) 3 := by
+  intro hf
+  have hc : complexity interpretation (single (fun x : BitString 1 => x 0)) ≤ 3 := by
+    rw [complexity_single_proj]
+    omega
+  have h := hf _ hc
+  have hcard : #{x : BitString 1 | x 0 = x 0} = 2 := by decide
+  rw [hcard] at h
+  norm_num at h
 
 /-- No function on `n` bits is average-case hard for size `2 ^ n (2 n + 3) + 1`: it is computed
 within that size, and agrees with itself everywhere. So the hypothesis is not trivially true. -/
@@ -53,14 +71,12 @@ example {n : ℕ} (f : BooleanFunction n) :
     exact_mod_cast this
   rw [filter_true_of_mem fun _ _ => rfl, card_univ, BitString.card, Nat.cast_pow,
     Nat.cast_ofNat, div_self (by positivity)] at h
-  have : 1 / ((2 ^ n * (2 * n + 3) + 1 : ℕ) : ℝ) ≤ 1 / 3 := by
-    gcongr
   linarith
 
-/-- Hardness for a size gives hardness for every smaller positive size. -/
+/-- Hardness for a size gives hardness for every smaller size, including `0`. -/
 example {n s : ℕ} {f : BooleanFunction n} (hf : IsAverageCaseHard f (2 * s + 1)) :
-    IsAverageCaseHard f (s + 1) :=
-  hf.mono (by omega) (by omega)
+    IsAverageCaseHard f s :=
+  hf.mono (by omega)
 
 /-! ### Greedy designs -/
 

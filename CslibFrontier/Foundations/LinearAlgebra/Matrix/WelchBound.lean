@@ -46,7 +46,7 @@ For any finite family of unit vectors `v : ι → EuclideanSpace 𝕜 κ` (`[RCL
    Any family of unit vectors with constant off-diagonal overlap `α < 1` satisfies
    `N ≤ d * (d + 1) / 2` over `ℝ` ([LemmensSeidel1973], reusing `symLift 2` into `Sym κ 2`) and
    `N ≤ d ^ 2` over `ℂ` ([DelsarteGoethalsSeidel1975], mapping `v_i ↦ v_i v_iᴴ` into real
-   Hermitian coordinates), both via `Fintype.card_le_of_dotProduct_eq_ite`.
+   Hermitian coordinates), both via `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite`.
 
 ## Scope
 
@@ -57,15 +57,17 @@ scope of this module.
 
 ## Main results
 
-* `Matrix.welchBound_sq`, `Matrix.welchBound_sq_eq_iff_tightFrame`: first-order Welch bound
+* `Cslib.ForMathlib.Matrix.welchBound_sq`,
+  `Cslib.ForMathlib.Matrix.welchBound_sq_eq_iff_tightFrame`: first-order Welch bound
   ([Welch1974]) and modern tight-frame equality characterization.
-* `Matrix.welchBound_coherence`, `Matrix.welchBound_coherence_eq_iff_etf`: sharp coherence lower
-  bound ([Welch1974]) and modern equiangular tight frame equality characterization.
-* `Matrix.welchBound_pow`, `Matrix.welchBound_coherence_pow`: general `k`-th moment Welch bounds
-  with denominator `Nat.choose (d + k - 1) k` ([Welch1974]).
-* `Matrix.gerzon_card_le_real`: Gerzon's `d * (d + 1) / 2` real equiangular lines bound
-  ([LemmensSeidel1973]).
-* `Matrix.gerzon_card_le_complex`: the `d ^ 2` complex equiangular lines bound
+* `Cslib.ForMathlib.Matrix.welchBound_coherence`,
+  `Cslib.ForMathlib.Matrix.welchBound_coherence_eq_iff_etf`: sharp coherence lower bound
+  ([Welch1974]) and modern equiangular tight frame equality characterization.
+* `Cslib.ForMathlib.Matrix.welchBound_pow`, `Cslib.ForMathlib.Matrix.welchBound_coherence_pow`:
+  general `k`-th moment Welch bounds with denominator `Nat.choose (d + k - 1) k` ([Welch1974]).
+* `Cslib.ForMathlib.Matrix.gerzon_card_le_real`: Gerzon's `d * (d + 1) / 2` real equiangular lines
+  bound ([LemmensSeidel1973]).
+* `Cslib.ForMathlib.Matrix.gerzon_card_le_complex`: the `d ^ 2` complex equiangular lines bound
   ([DelsarteGoethalsSeidel1975]).
 
 ## References
@@ -78,10 +80,11 @@ scope of this module.
 
 public section
 
-namespace Matrix
-
-open Finset
+open Matrix Finset
+open Cslib.ForMathlib.Fintype (card_le_of_dotProduct_eq_ite)
 open scoped BigOperators
+
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### 1. First-order Welch bound and tight-frame equality -/
 
@@ -186,65 +189,54 @@ private theorem frameOperator_defect_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fint
   rw [hdiag]
 
 /-- **First-order Welch bound** ([Welch1974]): for any finite family of unit vectors
-`v : ι → EuclideanSpace 𝕜 κ`, `|ι| ^ 2 / |κ| ≤ ∑ i, ∑ j, ‖inner 𝕜 (v i) (v j)‖ ^ 2`. -/
-theorem welchBound_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ]
+`v : ι → EuclideanSpace 𝕜 κ` in a nonempty finite-dimensional space `κ`,
+`|ι| ^ 2 / |κ| ≤ ∑ i, ∑ j, ‖inner 𝕜 (v i) (v j)‖ ^ 2`. -/
+theorem welchBound_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ] [Nonempty κ]
     (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) :
     (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ) ≤
       ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 := by
   classical
-  rcases Nat.eq_zero_or_pos (Fintype.card κ) with hd0 | hd
-  · rw [hd0, Nat.cast_zero, div_zero]
-    exact Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-  · have hdef := frameOperator_defect_sq v hv hd
-    have hnonneg :
-        0 ≤ ∑ a : κ, ∑ b : κ,
-          ‖((∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
-            (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) •
-              (1 : Matrix κ κ 𝕜)) a b‖ ^ 2 :=
-      Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-    linarith
+  have hdef := frameOperator_defect_sq v hv Fintype.card_pos
+  have hnonneg :
+      0 ≤ ∑ a : κ, ∑ b : κ,
+        ‖((∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
+          (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) •
+            (1 : Matrix κ κ 𝕜)) a b‖ ^ 2 :=
+    Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
+  linarith
 
 /-- **Tight-frame equality characterization** (characterizing equality in the `k = 1` bound of
-[Welch1974] in modern frame terminology): equality holds in the first-order Welch bound iff the
-frame operator `∑ i, v_i v_iᴴ` equals `(|ι| / |κ|) • 1`. -/
+[Welch1974] in modern frame terminology): for a nonempty finite-dimensional space `κ`, equality
+holds in the first-order Welch bound iff the frame operator `∑ i, v_i v_iᴴ` equals
+`(|ι| / |κ|) • 1`. -/
 theorem welchBound_sq_eq_iff_tightFrame {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι]
-    [Fintype κ] [DecidableEq κ] (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) :
+    [Fintype κ] [Nonempty κ] [DecidableEq κ] (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) :
     ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 =
         (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ) ↔
       ∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp) =
         (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜) := by
-  rcases Nat.eq_zero_or_pos (Fintype.card κ) with hd0 | hd
-  · have hκ : IsEmpty κ := Fintype.card_eq_zero_iff.mp hd0
-    have hι : IsEmpty ι := ⟨fun i => by
-      have h0 : ‖v i‖ = 0 := by simp [EuclideanSpace.norm_eq]
-      linarith [hv i]⟩
-    have hcard : Fintype.card ι = 0 := Fintype.card_eq_zero_iff.mpr hι
-    simp only [hd0, hcard, Nat.cast_zero, div_zero, Finset.univ_eq_empty, Finset.sum_empty]
-    refine ⟨fun _ => ?_, fun _ => trivial⟩
-    ext a
-    exact (hκ.false a).elim
-  · have hdef := frameOperator_defect_sq v hv hd
-    let D : Matrix κ κ 𝕜 :=
-      (∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
-        (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜)
-    have hsub :
-        (∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 =
-          (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ)) ↔
-        ∑ a : κ, ∑ b : κ, ‖D a b‖ ^ 2 = 0 := by
-      constructor <;> intro h <;> linarith
-    rw [hsub, Finset.sum_eq_zero_iff_of_nonneg
-      (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)]
-    constructor
-    · intro h
-      have hD : D = 0 := by
-        ext a b
-        have hb := h a (mem_univ a)
-        rw [Finset.sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)] at hb
-        exact norm_eq_zero.mp (sq_eq_zero_iff.mp (hb b (mem_univ b)))
-      exact sub_eq_zero.mp hD
-    · intro h a _
-      have hD : D = 0 := sub_eq_zero.mpr h
-      simp [hD]
+  have hdef := frameOperator_defect_sq v hv Fintype.card_pos
+  let D : Matrix κ κ 𝕜 :=
+    (∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp)) -
+      (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜)
+  have hsub :
+      (∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 =
+        (Fintype.card ι : ℝ) ^ 2 / (Fintype.card κ : ℝ)) ↔
+      ∑ a : κ, ∑ b : κ, ‖D a b‖ ^ 2 = 0 := by
+    constructor <;> intro h <;> linarith
+  rw [hsub, Finset.sum_eq_zero_iff_of_nonneg
+    (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)]
+  constructor
+  · intro h
+    have hD : D = 0 := by
+      ext a b
+      have hb := h a (mem_univ a)
+      rw [Finset.sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)] at hb
+      exact norm_eq_zero.mp (sq_eq_zero_iff.mp (hb b (mem_univ b)))
+    exact sub_eq_zero.mp hD
+  · intro h a _
+    have hD : D = 0 := sub_eq_zero.mpr h
+    simp [hD]
 
 /-! ### 2. Welch coherence lower bound and equiangular tight frames -/
 
@@ -303,6 +295,7 @@ private theorem offDiag_welch_setup {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype 
   classical
   intro μ
   have hd : 0 < Fintype.card κ := card_pos_of_unit_exists v hv (Nat.zero_lt_of_lt hN)
+  have : Nonempty κ := Fintype.card_pos_iff.mp hd
   have hN2 : 2 ≤ Fintype.card ι := by omega
   have hd_pos : (0 : ℝ) < Fintype.card κ := Nat.cast_pos.mpr hd
   have hN1_pos : (0 : ℝ) < (Fintype.card ι : ℝ) - 1 := by cast_linarith
@@ -404,6 +397,8 @@ theorem welchBound_coherence_eq_iff_etf {𝕜 ι κ : Type*} [RCLike 𝕜] [Fint
     have htight :
         ∑ i : ι, vecMulVec (v i).ofLp (star (v i).ofLp) =
           (((Fintype.card ι : ℝ) / (Fintype.card κ : ℝ) : ℝ) : 𝕜) • (1 : Matrix κ κ 𝕜) := by
+      have : Nonempty κ :=
+        Fintype.card_pos_iff.mp (card_pos_of_unit_exists v hv (Nat.zero_lt_of_lt hN))
       rw [← welchBound_sq_eq_iff_tightFrame v hv, sum_inner_sq_eq_card_add_offDiag v hv, hsum_eq,
         hconst_val]
       ring
@@ -472,13 +467,14 @@ private theorem norm_symLift {𝕜 κ : Type*} [RCLike 𝕜] [Fintype κ] [Decid
   nlinarith [norm_nonneg (symLift k u)]
 
 /-- **General `k`-th moment Welch bound** ([Welch1974]): for every `k : ℕ` and finite family of
-unit vectors `v : ι → EuclideanSpace 𝕜 κ`,
+unit vectors `v : ι → EuclideanSpace 𝕜 κ` in a nonempty finite-dimensional space `κ`,
 `|ι| ^ 2 / Nat.choose (|κ| + k - 1) k ≤ ∑ i, ∑ j, ‖inner 𝕜 (v i) (v j)‖ ^ (2 * k)`. -/
-theorem welchBound_pow {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ]
+theorem welchBound_pow {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintype ι] [Fintype κ] [Nonempty κ]
     (v : ι → EuclideanSpace 𝕜 κ) (hv : ∀ i, ‖v i‖ = 1) (k : ℕ) :
     (Fintype.card ι : ℝ) ^ 2 / (Nat.choose (Fintype.card κ + k - 1) k : ℝ) ≤
       ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ (2 * k) := by
   classical
+  have : Nonempty (Sym κ k) := ⟨Sym.replicate k (Classical.arbitrary κ)⟩
   have h := welchBound_sq (fun i => symLift k (v i)) (fun i => norm_symLift k (hv i))
   rw [Sym.card_sym_eq_choose] at h
   refine h.trans_eq ?_
@@ -525,7 +521,7 @@ private theorem card_le_of_equiangular_gram {ι γ : Type*} [Fintype ι] [Decida
     have hcard_nonneg : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
     have hα_sq : α ^ 2 < 1 := by nlinarith
     nlinarith [mul_nonneg hcard_nonneg (sq_nonneg α)]
-  exact Fintype.card_le_of_dotProduct_eq_ite P 1 (α ^ 2) hdot hdc hm
+  exact card_le_of_dotProduct_eq_ite P 1 (α ^ 2) hdot hdc hm
 
 /-- **Gerzon's bound for real equiangular lines** ([LemmensSeidel1973]): any family of unit vectors
 in `ℝ^d` with constant off-diagonal inner-product magnitude `α < 1` has cardinality at most
@@ -698,4 +694,4 @@ theorem gerzon_card_le_complex {ι κ : Type*} [Fintype ι] [Fintype κ]
     have hle := card_le_of_equiangular_gram P hα0 hα hdot
     simpa only [Fintype.card_prod, Fintype.card_fin, sq] using hle
 
-end Matrix
+end Cslib.ForMathlib.Matrix

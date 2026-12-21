@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # The catalytic vertex-equality test on stored numbers
@@ -43,7 +42,7 @@ lists with a constant number of arithmetic operations per entry. The run follows
   `CslibFrontier.Computability.Catalytic.VertexEquality`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Catalytic
 
@@ -73,18 +72,18 @@ structure SweepState where
   rest : ℕ
 
 /-- One entry of a pass. -/
-def Sweep.step (w : Sweep) (s : SweepState) (r : ℕ) : SweepState :=
+@[expose] def Sweep.step (w : Sweep) (s : SweepState) (r : ℕ) : SweepState :=
   ⟨s.reg ++ [(r + w.mask * (s.rest % (w.digitTop + 1))) % (w.top + 1)],
     (s.acc + (w.norm * (s.rest % (w.digitTop + 1)) + w.dot * r) *
       (s.rest % (w.digitTop + 1))) % (w.top + 1),
     s.rest / (w.digitTop + 1)⟩
 
 /-- A pass over a register. -/
-def Sweep.run (w : Sweep) (reg : List ℕ) (acc v : ℕ) : SweepState :=
+@[expose] def Sweep.run (w : Sweep) (reg : List ℕ) (acc v : ℕ) : SweepState :=
   (reg.take w.len).foldl w.step ⟨[], acc, v⟩
 
 /-- The residues of a register. -/
-def residues {M ℓ : ℕ} (R : Fin ℓ → ZMod M) : List ℕ := List.ofFn fun i => (R i).val
+@[expose] def residues {M ℓ : ℕ} (R : Fin ℓ → ZMod M) : List ℕ := List.ofFn fun i => (R i).val
 
 private theorem Sweep.foldl_eq {M ℓ : ℕ} (w : Sweep) (hM : w.top + 1 = M) (R : Fin ℓ → ZMod M)
     (out : List ℕ) (z : ZMod M) (v : ℕ) :
@@ -125,7 +124,7 @@ private theorem Sweep.run_eq {M ℓ : ℕ} (w : Sweep) (hM : w.top + 1 = M) (h�
   rfl
 
 /-- The pass of the squared-distance test at a phase, with the sign of the test. -/
-def sqDistSweep (top digitTop len : ℕ) (neg : Bool) (p : Fin 4) : Sweep where
+@[expose] def sqDistSweep (top digitTop len : ℕ) (neg : Bool) (p : Fin 4) : Sweep where
   top := top
   digitTop := digitTop
   len := len
@@ -167,7 +166,7 @@ structure VertexWidths where
   len₂ : ℕ
 
 /-- The widths of the vertex test with key table of size `O(B)` on identifiers of `n` bits. -/
-def vertexWidths (B n : ℕ) : VertexWidths where
+@[expose] def vertexWidths (B n : ℕ) : VertexWidths where
   top₁ := 2 ^ outerAccBits B n - 1
   digitTop₁ := 2 ^ outerChunkBits B - 1
   len₁ := outerDigits B n
@@ -190,7 +189,7 @@ structure VertexMemory where
   table : List ℕ
 
 /-- The stored form of a catalytic state. -/
-def VertexMemory.ofState {B n : ℕ} (T : VertexCatState B n) : VertexMemory :=
+@[expose] def VertexMemory.ofState {B n : ℕ} (T : VertexCatState B n) : VertexMemory :=
   let (T₁, T₂, W) := T
   { reg₁ := residues (T₁.1 ())
     acc₁ := T₁.2.val
@@ -199,20 +198,20 @@ def VertexMemory.ofState {B n : ℕ} (T : VertexCatState B n) : VertexMemory :=
     table := List.ofFn fun i : Fin (2 ^ innerAccBits B n) => (W (i : ℕ)).val }
 
 /-- The visit of the key test at a phase. -/
-def VertexMemory.key (p : Fin 4) (s : VertexMemory × ZMod 2) : VertexMemory × ZMod 2 :=
+@[expose] def VertexMemory.key (p : Fin 4) (s : VertexMemory × ZMod 2) : VertexMemory × ZMod 2 :=
   if p.val % 2 = 0 then
     ({ s.1 with table := s.1.table.set s.1.acc₂ (1 - s.1.table.getD s.1.acc₂ 0) }, s.2)
   else (s.1, s.2 + s.1.table.getD s.1.acc₂ 0)
 
 /-- The visit of the second stage at a phase. -/
-def VertexMemory.inner (w : VertexWidths) (neg : Bool) (p : Fin 4) (s : VertexMemory) :
+@[expose] def VertexMemory.inner (w : VertexWidths) (neg : Bool) (p : Fin 4) (s : VertexMemory) :
     VertexMemory :=
   let r := (sqDistSweep w.top₂ w.digitTop₂ w.len₂ neg p).run s.reg₂ s.acc₂ s.acc₁
   { s with reg₂ := r.reg, acc₂ := r.acc }
 
 /-- The visit of the first stage at a phase. -/
-def VertexMemory.outer (w : VertexWidths) (neg : Bool) (p : Fin 4) (v : ℕ) (s : VertexMemory) :
-    VertexMemory :=
+@[expose] def VertexMemory.outer (w : VertexWidths) (neg : Bool) (p : Fin 4) (v : ℕ)
+    (s : VertexMemory) : VertexMemory :=
   let r := (sqDistSweep w.top₁ w.digitTop₁ w.len₁ neg p).run s.reg₁ s.acc₁ v
   { s with reg₁ := r.reg, acc₁ := r.acc }
 
@@ -226,28 +225,30 @@ structure VertexPhase where
   outer : Fin 4
 
 /-- The digits of a phase to the base four. -/
-def vertexPhase (p : Fin 64) : VertexPhase :=
+@[expose] def vertexPhase (p : Fin 64) : VertexPhase :=
   ⟨⟨p.val / 16, by omega⟩, ⟨p.val / 4 % 4, by omega⟩, ⟨p.val % 4, by omega⟩⟩
 
 /-- The key test at the start of a block of sixteen visits. -/
-def VertexMemory.keyStep (p : Fin 64) (s : VertexMemory × ZMod 2) : VertexMemory × ZMod 2 :=
+@[expose] def VertexMemory.keyStep (p : Fin 64) (s : VertexMemory × ZMod 2) :
+    VertexMemory × ZMod 2 :=
   if p.val % 16 = 0 then VertexMemory.key (vertexPhase p).key s else s
 
 /-- The second stage at the start of a block of four visits. -/
-def VertexMemory.innerStep (w : VertexWidths) (p : Fin 64) (s : VertexMemory) : VertexMemory :=
+@[expose] def VertexMemory.innerStep (w : VertexWidths) (p : Fin 64) (s : VertexMemory) :
+    VertexMemory :=
   if p.val % 4 = 0 then
     s.inner w (decide ((vertexPhase p).key.val % 2 = 1)) (vertexPhase p).inner
   else s
 
 /-- The visit of the vertex test at a phase, on stored numbers. -/
-def VertexMemory.step (w : VertexWidths) (p : Fin 64) (v : ℕ) (s : VertexMemory × ZMod 2) :
-    VertexMemory × ZMod 2 :=
+@[expose] def VertexMemory.step (w : VertexWidths) (p : Fin 64) (v : ℕ)
+    (s : VertexMemory × ZMod 2) : VertexMemory × ZMod 2 :=
   let s := VertexMemory.keyStep p s
   ((s.1.innerStep w p).outer w (decide ((vertexPhase p).inner.val % 2 = 1))
     (vertexPhase p).outer v, s.2)
 
 /-- The vertex test on stored numbers. -/
-def nativeVertexProc (w : VertexWidths) : ExcursionProc 64 ℕ (VertexMemory × ZMod 2) where
+@[expose] def nativeVertexProc (w : VertexWidths) : ExcursionProc 64 ℕ (VertexMemory × ZMod 2) where
   side p := decide (p.val % 2 = 1)
   step := VertexMemory.step w
 
@@ -328,21 +329,29 @@ private theorem ofState_key (p : Fin 64) (s : VertexCatState B n × ZMod 2) :
       rfl
   · rw [ite_eq_right h, ite_eq_right h]
 
+private theorem sqDistSweep_pow2_eq (accBits chunkBits len : ℕ) (neg : Bool) (p : Fin 4)
+    (R : Fin len → ZMod (2 ^ accBits)) (z : ZMod (2 ^ accBits)) (v : ℕ) :
+    let T := (sqDistProc (if neg then -1 else 1) () (fun v (i : Fin len) =>
+      ((Radix.digit (2 ^ chunkBits) v i : ℕ) : ZMod (2 ^ accBits)))).step p v (fun _ : Unit => R, z)
+    ((sqDistSweep (2 ^ accBits - 1) (2 ^ chunkBits - 1) len neg p).run (residues R) z.val v).reg =
+      residues (T.1 ()) ∧
+    ((sqDistSweep (2 ^ accBits - 1) (2 ^ chunkBits - 1) len neg p).run (residues R) z.val v).acc =
+      T.2.val := by
+  have h := sqDistSweep_eq (M := 2 ^ accBits) (top := 2 ^ accBits - 1)
+    (digitTop := 2 ^ chunkBits - 1) (len := len)
+    (Nat.sub_add_cancel Nat.one_le_two_pow) rfl neg p R z v
+  rw [Nat.sub_add_cancel Nat.one_le_two_pow, Prod.ext_iff] at h
+  exact h
+
 private theorem ofState_inner (p : Fin 64) (s : VertexCatState B n) :
     (VertexMemory.ofState s).innerStep (vertexWidths B n) p =
       .ofState (typedInner B n p s) := by
   unfold VertexMemory.innerStep typedInner
   by_cases h : p.val % 4 = 0
   · rw [ite_eq_left h, ite_eq_left h]
-    have hd : 2 ^ innerChunkBits B - 1 + 1 = 2 ^ innerChunkBits B :=
-      Nat.sub_add_cancel Nat.one_le_two_pow
-    have hs := sqDistSweep_eq (M := 2 ^ innerAccBits B n) (top := 2 ^ innerAccBits B n - 1)
-      (digitTop := 2 ^ innerChunkBits B - 1) (len := innerDigits B n)
-      (Nat.sub_add_cancel Nat.one_le_two_pow) rfl (decide ((vertexPhase p).key.val % 2 = 1))
-      (vertexPhase p).inner (s.2.1.1 ()) s.2.1.2 s.1.2.val
-    rw [hd, Prod.ext_iff] at hs
-    obtain ⟨h₁, h₂⟩ := hs
-    dsimp only at h₁ h₂
+    obtain ⟨h₁, h₂⟩ := sqDistSweep_pow2_eq (innerAccBits B n) (innerChunkBits B) (innerDigits B n)
+      (decide ((vertexPhase p).key.val % 2 = 1)) (vertexPhase p).inner
+      (s.2.1.1 ()) s.2.1.2 s.1.2.val
     simp only [VertexMemory.inner, VertexMemory.ofState, vertexWidths, h₁, h₂]
   · rw [ite_eq_right h, ite_eq_right h]
 
@@ -350,15 +359,8 @@ private theorem ofState_outer (p : Fin 64) (v : ℕ) (s : VertexCatState B n) :
     (VertexMemory.ofState s).outer (vertexWidths B n)
         (decide ((vertexPhase p).inner.val % 2 = 1)) (vertexPhase p).outer v =
       .ofState (typedOuter B n p v s) := by
-  have hd : 2 ^ outerChunkBits B - 1 + 1 = 2 ^ outerChunkBits B :=
-    Nat.sub_add_cancel Nat.one_le_two_pow
-  have hs := sqDistSweep_eq (M := 2 ^ outerAccBits B n) (top := 2 ^ outerAccBits B n - 1)
-    (digitTop := 2 ^ outerChunkBits B - 1) (len := outerDigits B n)
-    (Nat.sub_add_cancel Nat.one_le_two_pow) rfl (decide ((vertexPhase p).inner.val % 2 = 1))
-    (vertexPhase p).outer (s.1.1 ()) s.1.2 v
-  rw [hd, Prod.ext_iff] at hs
-  obtain ⟨h₁, h₂⟩ := hs
-  dsimp only at h₁ h₂
+  obtain ⟨h₁, h₂⟩ := sqDistSweep_pow2_eq (outerAccBits B n) (outerChunkBits B) (outerDigits B n)
+    (decide ((vertexPhase p).inner.val % 2 = 1)) (vertexPhase p).outer (s.1.1 ()) s.1.2 v
   simp only [VertexMemory.outer, VertexMemory.ofState, vertexWidths, h₁, h₂]
   rfl
 

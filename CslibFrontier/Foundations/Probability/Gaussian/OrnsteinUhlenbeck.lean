@@ -81,39 +81,40 @@ separate domain predicate, not an unbounded operator in the sense of Mathlib's
 
 ## Main definitions
 
-* `ProbabilityTheory.ornsteinUhlenbeck`: the Ornstein–Uhlenbeck operator
+* `Cslib.ForMathlib.ProbabilityTheory.ornsteinUhlenbeck`: the Ornstein–Uhlenbeck operator
   `L f = ∑ α, |α| f̂(α) h_α`.
-* `ProbabilityTheory.MemOrnsteinUhlenbeckDomain`: its domain, `f ∈ L²(γⁿ)` with
+* `Cslib.ForMathlib.ProbabilityTheory.MemOrnsteinUhlenbeckDomain`: its domain, `f ∈ L²(γⁿ)` with
   `∑ α, |α|² f̂(α)² < ∞`.
 
 ## Main results
 
-* `ProbabilityTheory.mul_deriv_normalizedHermite_sub`,
-  `ProbabilityTheory.sum_mul_deriv_multiHermite_update_sub`: Hermite polynomials are
-  eigenfunctions of `x · ∇ - Δ`.
-* `ProbabilityTheory.integral_mul_deriv_sub_deriv_deriv_mul_gaussianReal`: Proposition 11.28 in
-  one dimension.
-* `ProbabilityTheory.integral_sum_mul_deriv_update_sub_mul_pi_gaussianReal`: Proposition 11.28 in
-  `n` dimensions (Exercise 11.8); one coordinate is
-  `ProbabilityTheory.integral_mul_deriv_update_sub_mul_pi_gaussianReal`.
-* `ProbabilityTheory.hermiteBasis_repr_ornsteinUhlenbeck`,
-  `ProbabilityTheory.hermiteCoeff_ornsteinUhlenbeck`: `(L f)^(α) = |α| f̂(α)`
+* `Cslib.ForMathlib.ProbabilityTheory.mul_deriv_normalizedHermite_sub`,
+  `Cslib.ForMathlib.ProbabilityTheory.sum_mul_deriv_multiHermite_update_sub`: Hermite polynomials
+  are eigenfunctions of `x · ∇ - Δ`.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_mul_deriv_sub_deriv_deriv_mul_gaussianReal`:
+  Proposition 11.28 in one dimension.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_sum_mul_deriv_update_sub_mul_pi_gaussianReal`:
+  Proposition 11.28 in `n` dimensions (Exercise 11.8); one coordinate is
+  `Cslib.ForMathlib.ProbabilityTheory.integral_mul_deriv_update_sub_mul_pi_gaussianReal`.
+* `Cslib.ForMathlib.ProbabilityTheory.hermiteBasis_repr_ornsteinUhlenbeck`,
+  `Cslib.ForMathlib.ProbabilityTheory.hermiteCoeff_ornsteinUhlenbeck`: `(L f)^(α) = |α| f̂(α)`
   (Proposition 11.40).
-* `ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp`,
-  `ProbabilityTheory.eq_ornsteinUhlenbeck_of_hasDerivWithinAt`,
-  `ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp_exp_neg_zero`: `L f` is the derivative of
-  `ρ ↦ U_ρ f` at `ρ = 1` (Definition 11.24, Proposition 11.40).
-* `ProbabilityTheory.exists_hasDerivWithinAt_gaussianNoiseOp_iff`,
-  `ProbabilityTheory.memOrnsteinUhlenbeckDomain_of_hasDerivWithinAt`: Exercise 11.18, the domain
-  of `L`.
-* `ProbabilityTheory.memOrnsteinUhlenbeckDomain_gaussianNoiseOp`: Exercise 11.18(c);
-  `ProbabilityTheory.MemOrnsteinUhlenbeckDomain.gaussianNoiseOp`: `U_ρ` preserves the domain.
-* `ProbabilityTheory.ornsteinUhlenbeck_gaussianNoiseOp`: `L U_ρ f = U_ρ L f`.
-* `ProbabilityTheory.hasDerivWithinAt_Icc_gaussianNoiseOp`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_ornsteinUhlenbeck`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_gaussianNoiseOp`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp_exp_neg`: Proposition 11.27.
+* `Cslib.ForMathlib.ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.eq_ornsteinUhlenbeck_of_hasDerivWithinAt`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp_exp_neg_zero`: `L f` is the
+  derivative of `ρ ↦ U_ρ f` at `ρ = 1` (Definition 11.24, Proposition 11.40).
+* `Cslib.ForMathlib.ProbabilityTheory.exists_hasDerivWithinAt_gaussianNoiseOp_iff`,
+  `Cslib.ForMathlib.ProbabilityTheory.memOrnsteinUhlenbeckDomain_of_hasDerivWithinAt`: Exercise
+  11.18, the domain of `L`.
+* `Cslib.ForMathlib.ProbabilityTheory.memOrnsteinUhlenbeckDomain_gaussianNoiseOp`: Exercise
+  11.18(c); `Cslib.ForMathlib.ProbabilityTheory.MemOrnsteinUhlenbeckDomain.gaussianNoiseOp`: `U_ρ`
+  preserves the domain.
+* `Cslib.ForMathlib.ProbabilityTheory.ornsteinUhlenbeck_gaussianNoiseOp`: `L U_ρ f = U_ρ L f`.
+* `Cslib.ForMathlib.ProbabilityTheory.hasDerivWithinAt_Icc_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_ornsteinUhlenbeck`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp_exp_neg`: Proposition 11.27.
 
 ## References
 
@@ -122,10 +123,10 @@ separate domain predicate, not an unbounded operator in the sense of Mathlib's
 
 public section
 
-open MeasureTheory Real Polynomial Filter
+open MeasureTheory ProbabilityTheory Real Polynomial Filter
 open scoped Nat Topology
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### The Hermite polynomials in differential form -/
 
@@ -407,7 +408,7 @@ private theorem hermiteBasis_repr_slope {f : (ι → ℝ) → ℝ}
       slope (fun s : ℝ => s ^ (∑ i, α i)) ρ σ * hermiteCoeff f α := by
   rw [slope_def_module, eq_toLp_gaussianNoiseOp hf hu hσ, eq_toLp_gaussianNoiseOp hf hu hρ,
     map_smul, map_sub]
-  simp only [lp.coeFn_sub, lp.coeFn_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
+  simp only [FunLike.coe_sub, FunLike.coe_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
     hermiteBasis_repr, hermiteCoeff_gaussianNoiseOp hσ hf, hermiteCoeff_gaussianNoiseOp hρ hf,
     slope_def_field]
   ring
@@ -500,7 +501,7 @@ private theorem hasDerivWithinAt_Icc_of_summable {f : (ι → ℝ) → ℝ}
   rw [← Real.sqrt_sq (norm_nonneg _), norm_sq_eq_tsum_hermiteBasis_repr_sq]
   congr 1
   refine tsum_congr fun α => ?_
-  rw [map_sub, lp.coeFn_sub, Pi.sub_apply, hermiteBasis_repr_tsum_smul hc,
+  rw [map_sub, FunLike.coe_sub, Pi.sub_apply, hermiteBasis_repr_tsum_smul hc,
     hermiteBasis_repr_slope hf hu ((abs_le.2 hσ.1).trans hr1) (hρ.trans hr1)]
 
 /-- **The derivative of the Gaussian noise operators on `[-1, 1]`**
@@ -685,7 +686,7 @@ theorem hasDerivAt_gaussianNoiseOp_eq_inv_smul_ornsteinUhlenbeck {f : (ι → �
     HasDerivAt u (ρ⁻¹ • ornsteinUhlenbeck (gaussianNoiseOp ρ f)) ρ := by
   convert hasDerivAt_gaussianNoiseOp hf hu hρ using 1
   refine (hermiteBasis ι).repr.injective (lp.ext (funext fun α => ?_))
-  rw [map_smul, lp.coeFn_smul, Pi.smul_apply,
+  rw [map_smul, FunLike.coe_smul, Pi.smul_apply,
     hermiteBasis_repr_ornsteinUhlenbeck (memOrnsteinUhlenbeckDomain_gaussianNoiseOp hf hρ),
     hermiteBasis_repr_tsum_smul (memℓp_mul_pow_mul_hermiteCoeff hf hρ),
     hermiteCoeff_gaussianNoiseOp hρ.le hf, smul_eq_mul, inv_mul_mul_pow_mul hρ0]
@@ -724,4 +725,4 @@ theorem hasDerivAt_gaussianNoiseOp_exp_neg {f : (ι → ℝ) → ℝ}
   refine h.congr_deriv ?_
   rw [smul_smul, mul_neg_one, neg_mul, mul_inv_cancel₀ (Real.exp_pos _).ne', neg_one_smul]
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

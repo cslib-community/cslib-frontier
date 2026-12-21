@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Polynomial global preprocessing reservations
@@ -85,47 +86,34 @@ theorem arena_envelope_le (κ n : ℕ) (retained : ℕ → ℕ) :
   have hdelta : Traversal.allocationSize (n + 1) m N ≤ P ^ 2 := by
     dsimp only [Traversal.allocationSize]
     nlinarith
-  have powmono {i j : ℕ} (hij : i ≤ j) : P ^ i ≤ P ^ j :=
-    Nat.pow_le_pow_right hP1 hij
   have hstack : l.endpoint + m + 1 ≤ P ^ 5 := by
-    have hp := powmono (show 1 ≤ 4 by decide)
-    simp only [pow_one] at hp
-    exact le_pow_succ (c := 2) (by omega) (by omega)
+    have : m + 1 ≤ P ^ 1 := (pow_one P).symm ▸ by omega
+    rw [Nat.add_assoc]
+    nat_log
   have hcap : 7 * (2 * F + 1) ≤ P ^ 2 := by nlinarith
-  have htable : l.endpoint + m + 1 + 7 * (2 * F + 1) ≤ P ^ 6 := by
-    have hp := powmono (show 2 ≤ 5 by decide)
-    exact le_pow_succ (c := 2) (by omega) (by omega)
-  have houtcap : l.count * 3 ^ (F + 1) ≤ P ^ 10 := by
-    calc _ ≤ P ^ 3 * P ^ 7 := Nat.mul_le_mul hD hpower
-      _ = P ^ 10 := by ring
+  have htable : l.endpoint + m + 1 + 7 * (2 * F + 1) ≤ P ^ 6 := by nat_log
+  have houtcap : l.count * 3 ^ (F + 1) ≤ P ^ 10 := by nat_log
   have hfloor : (arena κ n retained).floor ≤ P ^ 11 := by
-    have hp := powmono (show 6 ≤ 10 by decide)
     change l.endpoint + m + 1 + 7 * (2 * F + 1) + l.count * 3 ^ (F + 1) ≤ _
-    exact le_pow_succ (c := 2) (by omega) (by omega)
+    nat_log
   have halloc : l.count * (Traversal.Math.work F *
-      Traversal.allocationSize (n + 1) m N) ≤ P ^ 11 := by
-    calc _ ≤ P ^ 3 * (P ^ 6 * P ^ 2) :=
-        Nat.mul_le_mul hD (Nat.mul_le_mul hwork hdelta)
-      _ = P ^ 11 := by ring
+      Traversal.allocationSize (n + 1) m N) ≤ P ^ 11 := by nat_log
   have hceil : (arena κ n retained).ceiling ≤ P ^ 12 := by
     change (arena κ n retained).floor + l.count *
       (Traversal.Math.work F * Traversal.allocationSize (n + 1) m N) ≤ _
-    exact le_pow_succ (c := 2) (by omega) (by omega)
+    nat_log
   have hsum : (arena κ n retained).ceiling + (n + 1) + m ^ 2 + l.digits + m +
       2 * U + N + 100 ≤ 2 * P ^ 12 := by
-    have hpow : P ^ 2 ≤ P ^ 12 := powmono (by decide)
-    have hsmall' : (n + 1) + m ^ 2 + l.digits + m + 2 * U + N + 100 ≤ P ^ 2 := by
-      nlinarith
+    have : P ^ 2 ≤ P ^ 12 := by nat_log
+    have hsmall' : (n + 1) + m ^ 2 + l.digits + m + 2 * U + N + 100 ≤ P ^ 2 := by nlinarith
     omega
+  have : 2 ^ 6 ≤ P := hP
+  have h104 : 1048576 ≤ P ^ 4 := by nat_log
   change 65536 * ((arena κ n retained).ceiling + (n + 1) + m ^ 2 + l.digits + m +
       2 * U + N + 100) ^ 4 ≤ P ^ 52
   calc _ ≤ 65536 * (2 * P ^ 12) ^ 4 :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsum 4)
     _ = 1048576 * P ^ 48 := by ring
-    _ ≤ P ^ 4 * P ^ 48 := Nat.mul_le_mul_right _ (by
-      have := Nat.pow_le_pow_left hP 4
-      norm_num at this
-      omega)
-    _ = P ^ 52 := by ring
+    _ ≤ P ^ 52 := by nat_log
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing

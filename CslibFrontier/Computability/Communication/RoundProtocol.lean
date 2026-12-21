@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
-public import Mathlib.Data.Finset.Defs
 
 /-!
 # Protocols with messages from an alphabet
@@ -69,7 +68,7 @@ solves, as a round protocol, the game of the negated function in Korten's conven
 * [O. Korten, *Top-Down Lower Bounds for All Depths*][Korten2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -91,7 +90,7 @@ namespace RoundProtocol
 variable {X Y X' Y' M Z : Type*}
 
 /-- The output of a protocol when Alice holds `x` and Bob holds `y`. -/
-def run {d : ℕ} : RoundProtocol X Y M Z d → X → Y → Z
+@[expose] def run {d : ℕ} : RoundProtocol X Y M Z d → X → Y → Z
   | .output z, _, _ => z
   | .alice send next, x, y => (next (send x)).run x y
   | .bob send next, x, y => (next (send y)).run x y
@@ -113,13 +112,13 @@ def run {d : ℕ} : RoundProtocol X Y M Z d → X → Y → Z
 /-- A protocol solves the relation `R` on `A × B` when its output does: its output on every pair
 of inputs from `A × B` is related to them. `Communication.Solves.mono` and
 `Communication.Solves.of_imp` apply to it. -/
-def Solves {d : ℕ} (P : RoundProtocol X Y M Z d) (R : X → Y → Z → Prop) (A : Set X)
+@[expose] def Solves {d : ℕ} (P : RoundProtocol X Y M Z d) (R : X → Y → Z → Prop) (A : Set X)
     (B : Set Y) : Prop :=
   Communication.Solves P.run R A B
 
 /-- One message, from players holding inputs of the same type, sent by Bob if `b` and by Alice
 otherwise. -/
-def speak {d : ℕ} (b : Bool) (msg : X → M) (next : M → RoundProtocol X X M Z d) :
+@[expose] def speak {d : ℕ} (b : Bool) (msg : X → M) (next : M → RoundProtocol X X M Z d) :
     RoundProtocol X X M Z (d + 1) :=
   if b then .bob msg next else .alice msg next
 
@@ -128,7 +127,7 @@ def speak {d : ℕ} (b : Bool) (msg : X → M) (next : M → RoundProtocol X X M
   cases b <;> rfl
 
 /-- Exchange the speakers throughout the protocol. -/
-def swapPlayers : {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol Y X M Z d
+@[expose] def swapPlayers : {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol Y X M Z d
   | _, .output z => .output z
   | _, .alice send next => .bob send fun a => (next a).swapPlayers
   | _, .bob send next => .alice send fun a => (next a).swapPlayers
@@ -152,7 +151,7 @@ theorem Solves.swapPlayers {d : ℕ} {P : RoundProtocol X Y M Z d} {R : X → Y 
   fun y hy x hx => by simpa using h x hx y hy
 
 /-- Apply `φ` to Alice's input and `ψ` to Bob's input before running the protocol. -/
-def comap (φ : X' → X) (ψ : Y' → Y) :
+@[expose] def comap (φ : X' → X) (ψ : Y' → Y) :
     {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol X' Y' M Z d
   | _, .output z => .output z
   | _, .alice send next => .alice (send ∘ φ) fun a => (next a).comap φ ψ
@@ -173,7 +172,7 @@ theorem Solves.comap {d : ℕ} {P : RoundProtocol X Y M Z d} {R : X → Y → Z 
   fun x hx y hy => by simpa using h (φ x) hx (ψ y) hy
 
 /-- Post-process the output of a round protocol by `f`. -/
-def mapOutput {Z' : Type*} (f : Z → Z') :
+@[expose] def mapOutput {Z' : Type*} (f : Z → Z') :
     {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol X Y M Z' d
   | _, .output z => .output (f z)
   | _, .alice send next => .alice send fun a => (next a).mapOutput f
@@ -188,7 +187,7 @@ def mapOutput {Z' : Type*} (f : Z → Z') :
   | _, .bob send next, x, y => run_mapOutput f (next (send y)) x y
 
 /-- Embed the message alphabet `M` into `M'` via `emb` with retraction `ret`. -/
-def embedAlphabet {M' : Type*} (emb : M → M') (ret : M' → M) :
+@[expose] def embedAlphabet {M' : Type*} (emb : M → M') (ret : M' → M) :
     {d : ℕ} → RoundProtocol X Y M Z d → RoundProtocol X Y M' Z d
   | _, .output z => .output z
   | _, .alice send next => .alice (emb ∘ send) fun a' => (next (ret a')).embedAlphabet emb ret
@@ -210,11 +209,10 @@ theorem run_embedAlphabet {M' : Type*} (emb : M → M') (ret : M' → M)
 /-- A bit protocol of depth at most `d` as a round protocol with `d` messages of one bit. -/
 def ofProtocol : (p : Protocol X Y Z) → (d : ℕ) → p.depth ≤ d → RoundProtocol X Y Bool Z d
   | .output z, _, _ => .output z
-  | .alice _ _ _, 0, h => absurd h (Nat.not_succ_le_zero _)
+  | .alice _ _ _, 0, h | .bob _ _ _, 0, h => absurd h (Nat.not_succ_le_zero _)
   | .alice send p₀ p₁, d + 1, h => .alice send fun b =>
     cond b (ofProtocol p₁ d (le_of_max_le_right (Nat.le_of_succ_le_succ h)))
       (ofProtocol p₀ d (le_of_max_le_left (Nat.le_of_succ_le_succ h)))
-  | .bob _ _ _, 0, h => absurd h (Nat.not_succ_le_zero _)
   | .bob send p₀ p₁, d + 1, h => .bob send fun b =>
     cond b (ofProtocol p₁ d (le_of_max_le_right (Nat.le_of_succ_le_succ h)))
       (ofProtocol p₀ d (le_of_max_le_left (Nat.le_of_succ_le_succ h)))
@@ -224,11 +222,10 @@ output. -/
 @[simp] theorem run_ofProtocol : ∀ (p : Protocol X Y Z) (d : ℕ) (h : p.depth ≤ d) (x : X) (y : Y),
     (ofProtocol p d h).run x y = p.run x y
   | .output _, _, _, _, _ => rfl
-  | .alice _ _ _, 0, h, _, _ => absurd h (Nat.not_succ_le_zero _)
+  | .alice _ _ _, 0, h, _, _ | .bob _ _ _, 0, h, _, _ => absurd h (Nat.not_succ_le_zero _)
   | .alice send _ _, d + 1, _, x, y => by
     simp only [ofProtocol, run_alice, Protocol.run]
     cases send x <;> exact run_ofProtocol _ d _ x y
-  | .bob _ _ _, 0, h, _, _ => absurd h (Nat.not_succ_le_zero _)
   | .bob send _ _, d + 1, _, x, y => by
     simp only [ofProtocol, run_bob, Protocol.run]
     cases send y <;> exact run_ofProtocol _ d _ x y
@@ -252,7 +249,7 @@ variable {ι M : Type*} {d : ℕ}
 
 /-- The protocol solves the Karchmer–Wigderson game of `f`: Alice holds an input with `f x = false`,
 Bob one with `f y = true`, and they differ at the named coordinate. -/
-def SolvesKW (P : KWRoundProtocol ι M d) (f : (ι → Bool) → Bool) : Prop :=
+@[expose] def SolvesKW (P : KWRoundProtocol ι M d) (f : (ι → Bool) → Bool) : Prop :=
   ∀ x y, f x = false → f y = true → DiffersAt x y (P.run x y)
 
 theorem solvesKW_iff_solves {P : KWRoundProtocol ι M d} {f : (ι → Bool) → Bool} :

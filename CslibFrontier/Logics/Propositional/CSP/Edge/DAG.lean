@@ -49,13 +49,23 @@ public section
 namespace Cslib.Logic.PL.CSP
 
 open BitString Finset
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 variable {Rel V : Type*} {F : CSP Rel V}
 
 namespace DAG
 
 /-- An original constraint position paired with its copy's timestamp. -/
-abbrev Copy (F : CSP Rel V) := Fin F.length × ℕ
+@[ext]
+structure Copy (F : CSP Rel V) where
+  /-- Original constraint position in `F`. -/
+  constraint : Fin F.length
+  /-- Timestamp identifying this copy. -/
+  time : ℕ
+
+instance : DecidableEq (Copy F) := fun ⟨c, t⟩ ⟨c', t'⟩ =>
+  decidable_of_iff (c = c' ∧ t = t') (by simp only [Copy.mk.injEq])
 
 /-- Variable nodes and timestamped copies of positional constraints. -/
 abbrev Node (F : CSP Rel V) := V ⊕ Copy F
@@ -75,7 +85,7 @@ instance : DecidableEq (Arc F) := fun ⟨o, t, i⟩ ⟨p, s, j⟩ =>
 namespace Arc
 
 /-- The constraint-copy endpoint of an arc. -/
-@[expose] def copy (a : Arc F) : Copy F := (a.occurrence.1, a.time)
+@[expose] def copy (a : Arc F) : Copy F := ⟨a.occurrence.constraint, a.time⟩
 
 /-- Source node of an oriented incidence. -/
 @[expose] def source (a : Arc F) : Node F :=
@@ -125,7 +135,7 @@ namespace DAG
 /-- Arcs together with all forward timestamp comparisons between supported constraint copies. -/
 @[expose] def orderRelation (T : DAG F) (x y : Node F) : Prop :=
   T.edge x y ∨ ∃ c ∈ T.copies, ∃ d ∈ T.copies,
-    c.2 < d.2 ∧ x = .inr c ∧ y = .inr d
+    c.time < d.time ∧ x = .inr c ∧ y = .inr d
 
 /-- Every arc has its actual variable and copy in the declared node supports. -/
 @[expose] def Supported (T : DAG F) : Prop :=
@@ -133,7 +143,7 @@ namespace DAG
 
 /-- Timestamp-compatible topological order, encoded by a finite rank witness. -/
 @[expose] def Ordered (T : DAG F) : Prop :=
-  (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.2 = d.2 → c = d) ∧
+  (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
   ∃ rank : Node F → ℕ, ∀ x y, T.orderRelation x y → rank x < rank y
 
 /-- All six invariant conditions in KKR Definition 32, with base validity explicit. -/
@@ -156,7 +166,7 @@ structure IsFDAG (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F Bo
   /-- Condition 6: an old incoming port cannot exchange with a later-used port of the same
   original constraint. -/
   noShortcut : ∀ a ∈ T.arcs, ∀ b ∈ T.arcs, a.incoming = true →
-    a.occurrence.1 = b.occurrence.1 → a.time < b.time →
+    a.occurrence.constraint = b.occurrence.constraint → a.time < b.time →
     ¬ ValidLabeling sem (pairFlip f a.occurrence b.occurrence)
 
 /-- Subgraph inclusion permits deletion of isolated nodes as well as arcs. -/
@@ -225,7 +235,7 @@ theorem isFDAG_empty {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling 
 theorem IsFDAG.acyclic {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling F Bool}
     {T : DAG F} (h : T.IsFDAG sem f) : Relation.Acyclic T.edge := by
   obtain ⟨rank, hr⟩ := h.ordered.2
-  exact Relation.acyclic_of_rank fun x y hxy => hr x y (Or.inl hxy)
+  exact acyclic_of_rank fun x y hxy => hr x y (Or.inl hxy)
 
 /-- Supported arcs and timestamp comparisons remain inside the finite node support. -/
 theorem Supported.orderRelation {T : DAG F} (h : T.Supported) {x y : Node F}
@@ -238,10 +248,10 @@ theorem Supported.orderRelation {T : DAG F} (h : T.Supported) {x y : Node F}
 /-- The rank formulation is equivalent to acyclicity after adding the timestamp order.
 This uses the existing finite topological-numbering theorem rather than a separate DAG API. -/
 theorem ordered_iff_acyclic {T : DAG F} (h : T.Supported) : T.Ordered ↔
-    (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.2 = d.2 → c = d) ∧
+    (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
       Relation.Acyclic T.orderRelation := by
-  refine ⟨fun ⟨ht, _, hr⟩ => ⟨ht, Relation.acyclic_of_rank hr⟩, fun ⟨ht, ha⟩ => ?_⟩
-  obtain ⟨rank, _, hr⟩ := ha.exists_rank T.nodes fun _ _ => h.orderRelation
+  refine ⟨fun ⟨ht, _, hr⟩ => ⟨ht, acyclic_of_rank hr⟩, fun ⟨ht, ha⟩ => ?_⟩
+  obtain ⟨rank, _, hr⟩ := exists_rank ha T.nodes fun _ _ => h.orderRelation
   exact ⟨ht, rank, hr⟩
 
 /-- Break rank ties on the finite support without changing any required strict comparison.

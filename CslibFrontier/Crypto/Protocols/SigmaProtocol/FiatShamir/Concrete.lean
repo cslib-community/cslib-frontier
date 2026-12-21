@@ -10,60 +10,58 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
-# Query-bounded concrete bounds for Fiat–Shamir NIZK and parallel repetition
+# Query-bounded concrete steps for Fiat–Shamir NIZK and parallel repetition
 
-Query-bounded `Game.IndistinguishableWithin` and universal `Game.Indistinguishable` bounds,
-parallel-repetition commitment unpredictability tightening, approximate-simulator zero-knowledge
-transfer, and parameter-selection bounds for Fiat–Shamir NIZK (`fiatShamirNIZKRealGame`,
-`fiatShamirNIZKSimGame`, `fiatShamirNIZKPokGame`, `fiatShamirNIZKRealExtGameOn`).
+Query-bounded `Game.IndistinguishableWithin` and polynomial-query-bounded `Game.Indistinguishable`
+steps, parallel-repetition commitment unpredictability tightening, approximate-simulator
+zero-knowledge transfer, and parameter-selection bounds for Fiat–Shamir NIZK
+(`fiatShamirNIZKRealGame`, `fiatShamirNIZKSimGame`, `fiatShamirNIZKPokGame`,
+`fiatShamirNIZKRealExtGameOn`).
 
 All bounds in this module are strictly **query-bounded** (`(Qp, Qro)` or `Qro` over abstract
-`OracleComp` specifications): no Turing-machine or Word-RAM running-time model (`ComputesInTime`,
-`ComputesOracleInTime`) is included, and nothing here certifies efficiency of the simulator
-`nizkSimProve` or the rewinding extractors. The zero-knowledge and soundness bounds are query-only
-steps toward [BonehShoup2023], Sections 19.6.1 and 20.3.4–20.3.5 (Theorems 20.2 and 20.3, not the
-cited results themselves); `#4088` machine-time bounds, `#11047` runtime-aware UC composition, and
-`#5293` simulator/extractor efficiency remain open.
+`OracleComp` specifications against computationally unbounded adversaries): no Turing-machine or
+Word-RAM running-time model (`ComputesInTime`, `ComputesOracleInTime`) is included, nothing here
+certifies efficiency of the simulator `nizkSimProve` or the rewinding extractors, and the soundness
+theorems assume `hfalse` (fixed or `admissible` false statements) rather than proving
+Proof-of-Knowledge witness extraction. These zero-knowledge and false-statement soundness results
+are query-only steps after [BonehShoup2023], Sections 19.6.1 and 20.3.4–20.3.5 (Theorems 20.2 and
+20.3, not the cited results themselves); `#4088` machine-time bounds, `#11047` runtime-aware UC
+composition, and `#5293` simulator/extractor efficiency remain open.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SigmaProtocol.WithinNIZKCalls`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.WithinNIZKPlainQueries`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.WithinNIZKSimProverCalls`: concrete prover/hash query
-  budget predicates for NIZK distinguishers and cheating provers.
-* `Cslib.Crypto.Protocols.SigmaProtocol.nizkZKError`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.nizkAdaptiveSoundnessError`: explicit non-asymptotic
-  Fiat–Shamir NIZK zero-knowledge and false-statement adaptive soundness errors.
+All declarations below live in `Cslib.Crypto.Protocols.SigmaProtocol`.
+
+* `WithinNIZKCalls`, `WithinNIZKPlainQueries`, `WithinNIZKSimProverCalls`: concrete prover/hash
+  query budget predicates for NIZK distinguishers and cheating provers.
+* `nizkZKError`, `nizkAdaptiveSoundnessError`: explicit non-asymptotic Fiat–Shamir NIZK
+  zero-knowledge and false-statement adaptive soundness errors.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SigmaProtocol.UnpredictableCommitments.parallelRepetition`: `k`-fold
-  parallel repetition exponentially tightens `δ`-unpredictable commitments to `δ ^ k` (a step
-  toward [BonehShoup2023], Exercise 19.6).
-* `Cslib.Crypto.Protocols.SigmaProtocol.closeTo_fiatShamirNIZKSimGame`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.advantage_fiatShamirNIZKRealGame_simGame_closeTo_le`:
+* `UnpredictableCommitments.parallelRepetition`: `k`-fold parallel repetition exponentially
+  tightens `δ`-unpredictable commitments to `δ ^ k` (a step toward [BonehShoup2023], Exercise 19.6).
+* `closeTo_fiatShamirNIZKSimGame`, `advantage_fiatShamirNIZKRealGame_simGame_closeTo_le`:
   approximate-simulator statistical distance transfer `(Qp * δsim)` for `fiatShamirNIZKSimGame`.
-* `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_zk_within`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_zk_closeTo_within`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_zk_parallelRepetition_within`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_zk_indistinguishable`: query-bounded
-  concrete zero-knowledge steps toward [BonehShoup2023], Section 20.3.5 (Theorem 20.3; no
-  simulator efficiency claim, `#5293`) and universal `Game.Indistinguishable` recovery.
-* `Cslib.Crypto.Protocols.SigmaProtocol.nizkAdaptiveSoundnessError_le_target`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_pokSoundness_within`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_pokSoundness_parallelRepetition_within`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_adaptiveSoundness_within`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_pokSoundness_indistinguishable`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZK_adaptiveSoundness_indistinguishable`:
-  query-bounded false-statement soundness steps toward [BonehShoup2023], Section 20.3.4 (Theorem
-  20.2; no extractor efficiency claim, `#5293`), parallel-repetition bounds without `[Inhabited W]`,
-  and universal `Game.Indistinguishable` recovery.
+* `fiatShamirNIZK_zk_withinQueries`, `fiatShamirNIZK_zk_closeTo_withinQueries`,
+  `fiatShamirNIZK_zk_parallelRepetition_withinQueries`, `fiatShamirNIZK_zk_queryBounded`:
+  query-bounded concrete and polynomial-query-bounded zero-knowledge steps after [BonehShoup2023],
+  Section 20.3.5 (Theorem 20.3, not the cited result; computationally unbounded distinguishers and
+  no simulator efficiency claim, `#5293`).
+* `nizkAdaptiveSoundnessError_le_target`,
+  `fiatShamirNIZK_falseStatementSoundness_withinQueries`,
+  `fiatShamirNIZK_falseStatementSoundness_parallelRepetition_withinQueries`,
+  `fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries`,
+  `fiatShamirNIZK_falseStatementSoundness_queryBounded`,
+  `fiatShamirNIZK_adaptiveFalseStatementSoundness_queryBounded`:
+  query-bounded fixed and adaptive false-statement soundness steps after [BonehShoup2023],
+  Section 20.3.4 (Theorem 20.2, not the cited result; false statements only—not Proof-of-Knowledge
+  extraction—and no simulator/extractor efficiency claim, `#5293`), including parallel-repetition
+  bounds without `[Inhabited W]`.
 
 ## References
 
@@ -130,21 +128,6 @@ theorem nizkZKError_mono {Qp₁ Qp₂ Qro₁ Qro₂ : ℕ} {δ₁ δ₂ : ℝ≥
   refine mul_le_mul ?_ hδ (by positivity) (by positivity)
   exact_mod_cast Nat.mul_le_mul hQp (Nat.add_le_add hQp hQro)
 
-private theorem closeTo_nizkSimProve {Y T C Z : Type} [Fintype C] [Nonempty C]
-    {simulate simulate' : Y → C → PMF (T × Z)} {δsim : ℝ≥0}
-    (y : Y)
-    (hclose : CloseTo (simulateConversation simulate y) (simulateConversation simulate' y)
-      (δsim : ℝ≥0∞))
-    (cache : List ((Y × T) × C)) :
-    CloseTo (nizkSimProve simulate y cache) (nizkSimProve simulate' y cache) (δsim : ℝ≥0∞) := by
-  have h : ∀ sim : Y → C → PMF (T × Z),
-      nizkSimProve sim y cache =
-        (simulateConversation sim y).map fun v => ((v.1, v.2.2), ((y, v.1), v.2.1) :: cache) := by
-    intro sim
-    simp [nizkSimProve, simulateConversation, PMF.map_bind]
-  rw [h simulate, h simulate']
-  exact hclose.map _
-
 /-- Statistical closeness between two `fiatShamirNIZKSimGame` instances whose simulators have
 conversations within `δsim` pays at most `Qp * δsim` across `Qp` prove queries. -/
 theorem closeTo_fiatShamirNIZKSimGame {X Y T C Z : Type} [DecidableEq Y] [DecidableEq T]
@@ -157,41 +140,16 @@ theorem closeTo_fiatShamirNIZKSimGame {X Y T C Z : Type} [DecidableEq Y] [Decida
     (hD : IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) D Qp) :
     CloseTo (fiatShamirNIZKSimGame simulate valid D) (fiatShamirNIZKSimGame simulate' valid D)
       ((Qp : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
-  have hstep : ∀ (q : (X × Y) ⊕ (Y × T)) (s : List ((Y × T) × C)),
-      CloseTo
-        ((nizkSimHandler simulate valid q s).bind fun x => (PMF.pure x.2).map (x.1, ·))
-        ((PMF.pure s).bind (nizkSimHandler simulate' valid q))
-        (((Sum.elim (fun _ => 1) (fun _ => 0) q : ℕ) : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
-    intro q s
-    rcases q with ⟨x, y⟩ | yt
-    · by_cases hv : valid x y = true
-      · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkSimHandler, hv, ↓reduceIte,
-          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_pure,
-          PMF.pure_bind, Function.comp_def, Prod.mk.eta]
-        exact (closeTo_nizkSimProve y (hclose x y hv) s).bind_left fun r =>
-          PMF.pure (some r.1, r.2)
-      · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkSimHandler, hv, Bool.false_eq_true,
-          ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_def]
-        exact (CloseTo.refl _).mono zero_le
-    · simp only [Sum.elim_inr, Nat.cast_zero, zero_mul, nizkSimHandler,
-        PMF.map, PMF.pure_bind, Function.comp_def, Prod.mk.eta, PMF.bind_pure]
-      exact (CloseTo.refl _).mono (le_refl 0)
-  have hsim := closeTo_run_interpret_simulation (Sum.elim (fun _ => 1) (fun _ => 0))
-    (nizkSimHandler simulate valid) (nizkSimHandler simulate' valid) PMF.pure
-    (δsim : ℝ≥0∞) hstep D hD []
-  simp only [PMF.pure_bind] at hsim
-  have hfin : (fiatShamirNIZKSimGame simulate valid D) =
-      ((interpret (nizkSimHandler simulate valid) D).run []).map Prod.fst := rfl
-  have hfin' : (fiatShamirNIZKSimGame simulate' valid D) =
-      ((interpret (nizkSimHandler simulate' valid) D).run []).map Prod.fst := rfl
-  rw [hfin, hfin']
-  have hleft :
-      (((interpret (nizkSimHandler simulate valid) D).run []).bind fun x =>
-          (PMF.pure x.2).map (x.1, ·)).map Prod.fst =
-        ((interpret (nizkSimHandler simulate valid) D).run []).map Prod.fst := by
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  have hbind := hsim.map Prod.fst
-  rwa [hleft] at hbind
+  have h₁ := run_interpret_map_state (nizkSimExtHandler simulate valid)
+    (nizkSimHandler simulate valid) Prod.fst (nizkSimExtHandler_map_cache simulate valid) D ([], [])
+  have h₂ := run_interpret_map_state (nizkSimExtHandler simulate' valid)
+    (nizkSimHandler simulate' valid) Prod.fst (nizkSimExtHandler_map_cache simulate' valid) D
+    ([], [])
+  have hf : ∀ s : Y → C → PMF (T × Z),
+      fiatShamirNIZKSimGame s valid D =
+        ((interpret (nizkSimHandler s valid) D).run []).map Prod.fst := fun _ => rfl
+  rw [hf simulate, hf simulate', ← h₁, ← h₂, PMF.map_comp, PMF.map_comp]
+  exact (closeTo_nizkSimExtHandler simulate simulate' valid hclose hD).map Prod.fst
 
 /-- Concrete query-only NIZK zero-knowledge step toward [BonehShoup2023], Section 20.3.5 (Theorem
 20.3, not the cited result; no simulator efficiency claim, `#5293`) against any approximate
@@ -220,10 +178,11 @@ theorem advantage_fiatShamirNIZKRealGame_simGame_closeTo_le {X Y T C Z : Type}
   simp only [nizkZKError, Nat.cast_mul, Nat.cast_add]
   game_trans [fiatShamirNIZKSimGame simulate valid D] using [h₁, h₂]
 
-/-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge step toward [BonehShoup2023],
-Section 20.3.5 (Theorem 20.3, not the cited result; query-only with no simulator efficiency claim,
-`#5293`) for `fiatShamirNIZKRealGame` vs `fiatShamirNIZKSimGame`. -/
-theorem fiatShamirNIZK_zk_within {X Y T C Z : ℕ → Type}
+/-- Query-bounded concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge step after
+[BonehShoup2023], Section 20.3.5 (Theorem 20.3, not the cited result): quantifies over
+computationally unbounded query-bounded distinguishers with no simulator efficiency claim (`#5293`)
+for `fiatShamirNIZKRealGame` vs `fiatShamirNIZKSimGame`. -/
+theorem fiatShamirNIZK_zk_withinQueries {X Y T C Z : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -242,9 +201,10 @@ theorem fiatShamirNIZK_zk_within {X Y T C Z : ℕ → Type}
   simpa only [nizkZKError, Nat.cast_mul, Nat.cast_add] using
     advantage_fiatShamirNIZKRealGame_simGame_le (hvalid n) (hHVZK n) (hUnpred n) hD
 
-/-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge step (query-only with no
-simulator efficiency claim, `#5293`) against an approximate simulator family `simulate'`. -/
-theorem fiatShamirNIZK_zk_closeTo_within {X Y T C Z : ℕ → Type}
+/-- Query-bounded concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge step against
+an approximate simulator family `simulate'` (computationally unbounded query-bounded distinguishers
+with no simulator efficiency claim; `#5293`). -/
+theorem fiatShamirNIZK_zk_closeTo_withinQueries {X Y T C Z : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -266,10 +226,11 @@ theorem fiatShamirNIZK_zk_closeTo_within {X Y T C Z : ℕ → Type}
   exact advantage_fiatShamirNIZKRealGame_simGame_closeTo_le (hvalid n) (hHVZK n) (hUnpred n)
     (hclose n) hD
 
-/-- `k`-fold parallel-repetition query-bounded Fiat–Shamir NIZK zero-knowledge step toward
-[BonehShoup2023], Section 20.3.5 (Theorem 20.3, not the cited result; no simulator efficiency
-claim, `#5293`), with exponentially tightened error `nizkZKError Qp Qro (δ n ^ k n)`. -/
-theorem fiatShamirNIZK_zk_parallelRepetition_within {X Y T C Z : ℕ → Type}
+/-- Query-bounded `k`-fold parallel-repetition Fiat–Shamir NIZK zero-knowledge step after
+[BonehShoup2023], Section 20.3.5 (Theorem 20.3, not the cited result; computationally unbounded
+query-bounded distinguishers with no simulator efficiency claim, `#5293`), with exponentially
+tightened error `nizkZKError Qp Qro (δ n ^ k n)`. -/
+theorem fiatShamirNIZK_zk_parallelRepetition_withinQueries {X Y T C Z : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -285,16 +246,16 @@ theorem fiatShamirNIZK_zk_parallelRepetition_within {X Y T C Z : ℕ → Type}
       (WithinNIZKCalls X Y (fun n => Fin (k n) → T n) (fun n => Fin (k n) → C n)
         (fun n => Fin (k n) → Z n))
       (fun n r => nizkZKError r.1 r.2 (δ n ^ k n)) :=
-  fiatShamirNIZK_zk_within (fun n => (P n).parallelRepetition (k n)) R
+  fiatShamirNIZK_zk_withinQueries (fun n => (P n).parallelRepetition (k n)) R
     (fun n => parallelSimulate (simulate n) (k n)) valid (fun n => δ n ^ k n) hvalid
     (fun n => parallelRepetition_specialHVZK (hHVZK n))
     (fun n => (hUnpred n).parallelRepetition (k n))
 
-/-- Universal asymptotic `Game.Indistinguishable` Fiat–Shamir NIZK zero-knowledge step toward
-[BonehShoup2023], Theorem 20.3 (not the cited result; query-only across all polynomially
-query-bounded distinguishers, no simulator efficiency claim, `#5293`) whenever `δ` is negligible.
--/
-theorem fiatShamirNIZK_zk_indistinguishable {X Y T C Z : ℕ → Type}
+/-- Query-bounded asymptotic `Game.Indistinguishable` Fiat–Shamir NIZK zero-knowledge step after
+[BonehShoup2023], Theorem 20.3 (not the cited result): quantifies over computationally unbounded
+polynomially query-bounded distinguishers with no PPT simulator efficiency certificate (`#5293`),
+whenever `δ` is negligible. -/
+theorem fiatShamirNIZK_zk_queryBounded {X Y T C Z : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -310,7 +271,7 @@ theorem fiatShamirNIZK_zk_indistinguishable {X Y T C Z : ℕ → Type}
       (fun D n => fiatShamirNIZKSimGame (simulate n) (valid n) (D n))
       (fun D => ∃ Qp Qro : ℕ → ℕ, PolynomiallyBounded Qp ∧ PolynomiallyBounded Qro ∧
         ∀ n, WithinNIZKCalls X Y T C Z n (Qp n, Qro n) D) :=
-  (fiatShamirNIZK_zk_within P R simulate valid δ hvalid hHVZK hUnpred).indistinguishable
+  (fiatShamirNIZK_zk_withinQueries P R simulate valid δ hvalid hHVZK hUnpred).indistinguishable
     (fun r : ℕ → ℕ × ℕ =>
       PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
     (fun _ ⟨Qp, Qro, hQp, hQro, hD⟩ =>
@@ -337,10 +298,12 @@ theorem nizkAdaptiveSoundnessError_le_target {Qp Qro cardC : ℕ} {δ target : �
   unfold nizkAdaptiveSoundnessError
   exact (add_le_add hzk hdiv).trans_eq (add_halves target)
 
-/-- Concrete `Qro` `Game.IndistinguishableWithin` false-statement soundness step toward
-[BonehShoup2023], Section 20.3.4 (Theorem 20.2, not the cited result; query-only with no
-extractor efficiency claim, `#5293`) in the plain random-oracle model (`fiatShamirNIZKPokGame`). -/
-theorem fiatShamirNIZK_pokSoundness_within {X Y T C Z W : ℕ → Type}
+/-- Query-bounded concrete `Qro` fixed false-statement soundness step after [BonehShoup2023],
+Section 20.3.4 (Theorem 20.2, not the cited result): assumes `hfalse : ∀ n w, ¬ R n w (y n)` and
+bounds acceptance of `fiatShamirNIZKPokGame` on a fixed false statement against computationally
+unbounded `Qro`-query provers (not Proof-of-Knowledge extraction; no extractor efficiency claim,
+`#5293`). -/
+theorem fiatShamirNIZK_falseStatementSoundness_withinQueries {X Y T C Z W : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -359,10 +322,12 @@ theorem fiatShamirNIZK_pokSoundness_within {X Y T C Z W : ℕ → Type}
   push_cast
   exact succProbability_fiatShamirNIZKPokGame_le_of_false (hsound n) (hfalse n) (A n) hQro
 
-/-- Concrete `Qro` `Game.IndistinguishableWithin` false-statement soundness step (query-only,
-no extractor efficiency claim, `#5293`) for `k`-fold `parallelRepetition`, shrinking the soundness
-error to `(Qro + 1) / |C n| ^ k n` without requiring `[Inhabited (W n)]`. -/
-theorem fiatShamirNIZK_pokSoundness_parallelRepetition_within {X Y T C Z W : ℕ → Type}
+/-- Query-bounded concrete `Qro` fixed false-statement soundness step for `k`-fold
+`parallelRepetition` (assumes `hfalse`, not Proof-of-Knowledge extraction; computationally
+unbounded provers with no extractor efficiency claim, `#5293`), shrinking the false-statement
+soundness error to `(Qro + 1) / |C n| ^ k n` without requiring `[Inhabited (W n)]`. -/
+theorem fiatShamirNIZK_falseStatementSoundness_parallelRepetition_withinQueries
+    {X Y T C Z W : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -394,10 +359,11 @@ theorem fiatShamirNIZK_pokSoundness_parallelRepetition_within {X Y T C Z W : ℕ
   push_cast at h ⊢
   exact h
 
-/-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` adaptive false-statement soundness step
-(derived query-only bound with no extractor efficiency claim, `#5293`) on `admissible` false
-statements after `Qp` adaptive prove queries and `Qro` direct hash queries. -/
-theorem fiatShamirNIZK_adaptiveSoundness_within {X Y T C Z W : ℕ → Type}
+/-- Query-bounded concrete `(Qp, Qro)` adaptive false-statement soundness step (assumes `hfalse` on
+all `admissible` statements, not Proof-of-Knowledge extraction; computationally unbounded provers
+with no simulator or extractor efficiency claim, `#5293`) after `Qp` adaptive prove queries and
+`Qro` direct hash queries. -/
+theorem fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries {X Y T C Z W : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -426,10 +392,11 @@ theorem fiatShamirNIZK_adaptiveSoundness_within {X Y T C Z W : ℕ → Type}
   push_cast
   exact h
 
-/-- Universal asymptotic `Game.Indistinguishable` plain Fiat–Shamir NIZK soundness step toward
-[BonehShoup2023], Theorem 20.2 (not the cited result; query-only across all polynomially
-query-bounded provers, no extractor efficiency claim, `#5293`). -/
-theorem fiatShamirNIZK_pokSoundness_indistinguishable {X Y T C Z W : ℕ → Type}
+/-- Query-bounded asymptotic fixed false-statement soundness step after [BonehShoup2023], Theorem
+20.2 (not the cited result): assumes `hfalse : ∀ n w, ¬ R n w (y n)` and quantifies over
+computationally unbounded polynomially query-bounded provers (not Proof-of-Knowledge extraction;
+no extractor efficiency claim, `#5293`). -/
+theorem fiatShamirNIZK_falseStatementSoundness_queryBounded {X Y T C Z W : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -443,15 +410,17 @@ theorem fiatShamirNIZK_pokSoundness_indistinguishable {X Y T C Z W : ℕ → Typ
       (fun _ _ => PMF.pure false)
       (fun A => ∃ Qro : ℕ → ℕ, PolynomiallyBounded Qro ∧
         ∀ n, WithinNIZKPlainQueries Y T C Z y n (Qro n) A) :=
-  (fiatShamirNIZK_pokSoundness_within P R extract hsound y hfalse).indistinguishable
+  (fiatShamirNIZK_falseStatementSoundness_withinQueries P R extract hsound y
+    hfalse).indistinguishable
     PolynomiallyBounded
     (fun _ ⟨Qro, hQ, hA⟩ => ⟨Qro, hQ, Filter.Eventually.of_forall hA⟩)
     (fun _ hQ' => by negligible)
 
-/-- Universal asymptotic `Game.Indistinguishable` adaptive Fiat–Shamir NIZK false-statement
-soundness step (derived query-only bound across all polynomially `(Qp, Qro)`-bounded adaptive
-provers, no extractor efficiency claim, `#5293`). -/
-theorem fiatShamirNIZK_adaptiveSoundness_indistinguishable {X Y T C Z W : ℕ → Type}
+/-- Query-bounded asymptotic adaptive false-statement soundness step (assumes `hfalse` on all
+`admissible` statements and quantifies over computationally unbounded polynomially
+`(Qp, Qro)`-bounded adaptive provers; not Proof-of-Knowledge extraction and no simulator or
+extractor efficiency claim, `#5293`). -/
+theorem fiatShamirNIZK_adaptiveFalseStatementSoundness_queryBounded {X Y T C Z W : ℕ → Type}
     [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
     [∀ n, Nonempty (C n)]
     (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
@@ -472,8 +441,8 @@ theorem fiatShamirNIZK_adaptiveSoundness_indistinguishable {X Y T C Z W : ℕ �
       (fun _ _ => PMF.pure false)
       (fun A => ∃ Qp Qro : ℕ → ℕ, PolynomiallyBounded Qp ∧ PolynomiallyBounded Qro ∧
         ∀ n, WithinNIZKSimProverCalls X Y T C Z n (Qp n, Qro n) A) :=
-  (fiatShamirNIZK_adaptiveSoundness_within P R_honest R simulate extract valid δ hvalid hsound
-      hHVZK hUnpred src admissible hfalse).indistinguishable
+  (fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries P R_honest R simulate extract valid
+      δ hvalid hsound hHVZK hUnpred src admissible hfalse).indistinguishable
     (fun r : ℕ → ℕ × ℕ =>
       PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
     (fun _ ⟨Qp, Qro, hQp, hQro, hA⟩ =>

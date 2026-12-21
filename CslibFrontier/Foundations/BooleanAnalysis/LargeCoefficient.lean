@@ -55,9 +55,7 @@ are not subsets of `J` is at most `ε`. With `sum_fourierCoeff_sq_le_of_totalInf
 turns its `J` into a `J`-junta at relative Hamming distance at most `ε / 2`; this is how
 `exists_dependsOn_hammingDist_div_le_of_totalInfluence_le` is proved. Remark 9.33 needs no
 separate lemma: combine `fourierCoeff_empty` with `expect_sub_expect_sq_signVal` (in
-`CslibFrontier.Foundations.BooleanAnalysis.Variance`). Checked instances, the spectral step on a
-constant and the corollary on the dictator on one bit, are in
-[`CslibFrontierTests/BooleanAnalysisLargeCoefficient.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisLargeCoefficient.lean).
+`CslibFrontier.Foundations.BooleanAnalysis.Variance`).
 
 ## References
 

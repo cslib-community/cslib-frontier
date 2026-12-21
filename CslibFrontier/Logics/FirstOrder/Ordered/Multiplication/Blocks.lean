@@ -7,8 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Columns
-public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.Multiplication
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Columns
+import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Tactic.Linarith
 
@@ -92,7 +96,9 @@ private theorem realize_localChecks (h e s x y z j : (language L).Term α)
           ((z.realize v).val.testBit ((j.realize v).val + t)).toNat + 2 * c (t + 1) ∧
         c t + BitString.mulColumn (x.realize v).val (y.realize v).val
           ((j.realize v).val + t) < n := by
-  fo_simp (disch := (fo_simp; exact hspace)) [localChecks, not_le, and_assoc]
+  fo_simp (disch := (
+    fo_simp
+    exact hspace)) [localChecks, not_le, and_assoc]
   constructor
   · intro hf t ht
     have ht1 : t + 1 < n := lt_of_le_of_lt (by lia) (s.realize v).isLt
@@ -101,12 +107,20 @@ private theorem realize_localChecks (h e s x y z j : (language L).Term α)
     have hta : t * (s.realize v).val < n := by nlinarith
     have hta' : (t + 1) * (s.realize v).val < n := by nlinarith
     let u : Fin 5 → Fin n := ![⟨t, htn⟩, ⟨t + 1, ht1⟩, ⟨_, hit⟩, ⟨_, hta⟩, ⟨_, hta'⟩]
-    obtain ⟨a, ha, hb, he, hn⟩ := hf u ⟨ht, rfl, rfl, by dsimp [u]; rw [hs],
-      by dsimp [u]; rw [hs]⟩
+    obtain ⟨a, ha, hb, he, hn⟩ := hf u ⟨ht, rfl, rfl, by
+        dsimp [u]
+        rw [hs],
+      by
+        dsimp [u]
+        rw [hs]⟩
     simpa [ha, hb, u] using And.intro he hn
   · intro hf u ⟨ht, ht1, hi, ha, hb⟩
-    have ha' : (u 3).val = (u 0).val * (s.realize v).val := by rw [hs]; exact ha.symm
-    have hb' : (u 4).val = ((u 0).val + 1) * (s.realize v).val := by rw [ht1, hs]; exact hb.symm
+    have ha' : (u 3).val = (u 0).val * (s.realize v).val := by
+      rw [hs]
+      exact ha.symm
+    have hb' : (u 4).val = ((u 0).val + 1) * (s.realize v).val := by
+      rw [ht1, hs]
+      exact hb.symm
     let a := BitString.readPackedField (h.realize v).val
       (fun r => ((w r).realize v).val) (u 3).val (s.realize v).val
     let b := BitString.readPackedField (h.realize v).val
@@ -137,7 +151,9 @@ public theorem realize_blockChecks (h e s x y z j : (language L).Term α)
           ((z.realize v).val.testBit ((j.realize v).val + t)).toNat + 2 * c (t + 1) ∧
         c t + BitString.mulColumn (x.realize v).val (y.realize v).val
           ((j.realize v).val + t) < n := by
-  fo_simp (disch := (fo_simp; first | assumption | lia))
+  fo_simp (disch := (
+    fo_simp
+    first | assumption | lia))
     [blockChecks, realize_localChecks, and_assoc]
   constructor
   · rintro ⟨u, hj', ht', ha, ha', hb, hb', hl⟩

@@ -11,9 +11,8 @@ public import CslibFrontier.Algorithms.Lean.Sort.AdjacentTrace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Plain native cost of stable adjacent trace generation
@@ -41,40 +40,31 @@ enc_structure encResult : Result where
 private theorem insert_polyTime :
     ComputableInPolyTime (fun p : Result × ℕ => insert p.2 p.1)
       (encProd encResult encNat) encResult := by
-  have ha := ComputableInPolyTime.snd encResult encNat
-  have hk : ComputableInPolyTime (fun p : Result × ℕ => p.1.sortedKeys)
-      (encProd encResult encNat) (encList encNat) := by fun_prop
-  have hp : ComputableInPolyTime
-      (fun p : (Result × ℕ) × ℕ => decide (p.2 < p.1.2))
-      (encProd (encProd encResult encNat) encNat) encBool := by fun_prop
-  have ht := ComputableInPolyTime.takeWhileWithInput (pred := fun p b => decide (b < p.2)) hk hp
-  have hd := ComputableInPolyTime.dropWhileWithInput (pred := fun p b => decide (b < p.2)) hk hp
-  have ho : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : Result × ℕ => List.orderedInsert (· ≤ ·) p.2 p.1.sortedKeys)
+      (encProd encResult encNat) (encList encNat) :=
+    (by polytime : ComputableInPolyTime
+      (fun p : Result × ℕ => p.1.sortedKeys.takeWhile (fun b => decide (b < p.2)) ++
+        p.2 :: p.1.sortedKeys.dropWhile (fun b => decide (b < p.2)))
+      (encProd encResult encNat) (encList encNat)).of_enc_eq fun p => by
+      simp [List.orderedInsert_eq_take_drop]
+  have _ : ComputableInPolyTime
+      (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b < p.2)).length)
       (encProd encResult encNat) (encList encNat) := by
-    convert ComputableInPolyTime.listAppend' ht (ComputableInPolyTime.cons' ha hd) using 1
-    funext p
-    simp [List.orderedInsert_eq_take_drop]
-  have hn : ComputableInPolyTime
-      (fun p : Result × ℕ => (p.1.sortedKeys.takeWhile (fun b => b<p.2)).length)
-      (encProd encResult encNat) encUnary := by fun_prop
-  have hru := ComputableInPolyTime.range.comp hn
-  have hnew : ComputableInPolyTime
-      (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b<p.2)).length)
-      (encProd encResult encNat) (encList encNat) := by
-    convert (ComputableInPolyTime.mapWithInput (f := fun (_ : Result × ℕ) (n : ℕ) => n) hru
-        (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.snd (encProd encResult encNat) encUnary))) using 1
-    funext p
-    simp
-  have hold : ComputableInPolyTime
+    simpa only [List.map_id'] using
+      ComputableInPolyTime.mapWithInput (f := fun (_ : Result × ℕ) (n : ℕ) => n)
+        (by polytime : ComputableInPolyTime
+          (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b < p.2)).length)
+          (encProd encResult encNat) (encList encUnary))
+        (by polytime)
+  have _ : ComputableInPolyTime
       (fun p : Result × ℕ => p.1.requests.map Nat.succ)
       (encProd encResult encNat) (encList encNat) := by
-    apply ComputableInPolyTime.mapWithInput (by fun_prop)
     simpa only [Nat.succ_eq_add_one] using
-      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.snd _ _)
-        (ComputableInPolyTime.const 1))
-  exact encResult_mk_polyTime ho (ComputableInPolyTime.listAppend' hold hnew)
+      (by polytime : ComputableInPolyTime
+        (fun p : Result × ℕ => p.1.requests.map (· + 1))
+        (encProd encResult encNat) (encList encNat))
+  polytime [insert]
 
 private def budget (keys : List ℕ) : ℕ :=
   16 * ((encList encNat keys).length+1)^3
@@ -123,10 +113,8 @@ The actual list length clocks the fold/scans/ranges; reachable key mass, quadrat
 count and linear index width prove the accumulator bound internally. -/
 theorem computableInPolyTime_compute :
     ComputableInPolyTime compute (encList encNat) encResult := by
-  have hr : ComputableInPolyTime (fun keys : List ℕ => keys.reverse)
-      (encList encNat) (encList encNat) :=
-    ComputableInPolyTime.listReverseWithInput ComputableInPolyTime.id'
-  exact (ComputableInPolyTime.foldl_spec hr (ComputableInPolyTime.const (⟨[], []⟩ : Result))
+  exact (ComputableInPolyTime.foldl_spec (by polytime)
+    (ComputableInPolyTime.const (⟨[], []⟩ : Result))
     insert_polyTime
     (fun _ consumed state => state=consumed.foldl (fun r a => insert a r) ⟨[], []⟩)
     (fun _ => rfl)

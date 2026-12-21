@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingEntr
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoop
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingSetup
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
 
 /-!
 # Composing every computed native preprocessing root

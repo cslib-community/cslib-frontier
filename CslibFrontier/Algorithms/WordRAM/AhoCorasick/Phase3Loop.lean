@@ -30,6 +30,36 @@ open Cslib.WordRAM
 open Cslib.Algorithms.Lean.AhoCorasick
 open Reg
 
+private theorem fits_outBase_le {inp : Input} {w : ℕ} (hw : Fits w inp.wordBound) :
+    Fits w inp.outBase ∧
+    inp.trieBase + inp.maxS * inp.alphabetSize ≤ inp.outBase ∧
+    inp.deltaBase + inp.maxS * inp.alphabetSize ≤ inp.outBase ∧
+    inp.failBase + inp.maxS ≤ inp.outBase ∧
+    inp.termBase + inp.maxS ≤ inp.outBase ∧
+    inp.outHeadBase + inp.maxS ≤ inp.outBase ∧
+    inp.outNextBase + inp.maxS ≤ inp.outBase ∧
+    inp.queueBase + inp.maxS ≤ inp.outBase ∧
+    inp.maxS ≤ inp.outBase ∧
+    inp.maxS * inp.alphabetSize ≤ inp.outBase := by
+  obtain ⟨_, _, _, h1, h2, h3, h4, h5, h6, h7, h8⟩ := layout_order inp
+  have hq : inp.queueBase + inp.maxS ≤ inp.outBase := h8.ge
+  have hon : inp.outNextBase + inp.maxS ≤ inp.outBase :=
+    h7.ge.trans ((Nat.le_add_right _ _).trans hq)
+  have hoh : inp.outHeadBase + inp.maxS ≤ inp.outBase :=
+    h6.ge.trans ((Nat.le_add_right _ _).trans hon)
+  have htm : inp.termBase + inp.maxS ≤ inp.outBase :=
+    h5.ge.trans ((Nat.le_add_right _ _).trans hoh)
+  have hdp : inp.depthBase + inp.maxS ≤ inp.outBase :=
+    h4.ge.trans ((Nat.le_add_right _ _).trans htm)
+  have hf : inp.failBase + inp.maxS ≤ inp.outBase :=
+    h3.ge.trans ((Nat.le_add_right _ _).trans hdp)
+  have hd : inp.deltaBase + inp.maxS * inp.alphabetSize ≤ inp.outBase :=
+    h2.ge.trans ((Nat.le_add_right _ _).trans hf)
+  have ht : inp.trieBase + inp.maxS * inp.alphabetSize ≤ inp.outBase :=
+    h1.ge.trans ((Nat.le_add_right _ _).trans hd)
+  exact ⟨fits_of_le_outBase hw le_rfl, ht, hd, hf, htm, hoh, hon, hq,
+    (Nat.le_add_left _ _).trans hq, (Nat.le_add_left _ _).trans hd⟩
+
 private theorem exec_bfsInnerStore (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound)
     {r a s df qt : ℕ} {x₀ : Data 26}
     (ha : a < inp.alphabetSize) (hr_maxS : r < inp.maxS)
@@ -44,10 +74,13 @@ private theorem exec_bfsInnerStore (inp : Input) (w : ℕ) (hw : Fits w inp.word
           (Function.update x₀.mem (inp.deltaBase + (r * inp.alphabetSize + a)) s)
           (inp.failBase + s) df)
         (inp.queueBase + qt) s := by
-  have hlo := layout_order inp
-  have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
-  have hrm_r := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hr_maxS ha
-  wram_exec * [bfsInnerStoreCode, hx₀_r3, hx₀_r5, hx₀_r6, hx₀_r7, hx₀_r2]
+  obtain ⟨hf_ob, _, hd_le, hf_le, _, _, _, hq_le, hm_le, _⟩ := fits_outBase_le hw
+  obtain ⟨hf_m1, hf_m2, hf_m3⟩ := fits_matrix_cell hw hr_maxS ha hd_le
+  have hf_f : Fits w (inp.failBase + s) := hf_ob.of_le (by omega)
+  have hf_q : Fits w (inp.queueBase + qt) := hf_ob.of_le (by omega)
+  have hf_qt1 : Fits w (qt + 1) := hf_ob.of_le (by omega)
+  wram_exec * (disch := first | assumption | decide)
+    [bfsInnerStoreCode, hx₀_r3, hx₀_r5, hx₀_r6, hx₀_r7, hx₀_r2]
   exact ⟨by wram_simp, by wram_simp⟩
 
 private theorem exec_bfsInnerLink (inp : Input) (w : ℕ) (hw : Fits w inp.wordBound)
@@ -60,10 +93,15 @@ private theorem exec_bfsInnerLink (inp : Input) (w : ℕ) (hw : Fits w inp.wordB
     ∃ x_m, ExecWithin w bfsInnerLinkCode x_s x_m 6 ∧
       x_m.regs rState = tms ∧ x_m.regs r7 = ohdf ∧
       x_m.mem = Function.update x_s.mem (inp.outNextBase + s) ohdf := by
-  have hlo := layout_order inp
-  have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
-  have hne_tm_on : inp.termBase + s ≠ inp.outNextBase + s := by omega
-  wram_exec * [bfsInnerLinkCode, hxs_r6, hxs_r7, hoh_xs, htm_xs, hne_tm_on]
+  obtain ⟨hf_ob, _, _, _, htm_le, hoh_le, hon_le, _, _, _⟩ := fits_outBase_le hw
+  have hne_tm_on : inp.termBase + s ≠ inp.outNextBase + s := by
+    have := layout_order inp
+    omega
+  have hf_oh : Fits w (inp.outHeadBase + df) := hf_ob.of_le (by omega)
+  have hf_on : Fits w (inp.outNextBase + s) := hf_ob.of_le (by omega)
+  have hf_tm : Fits w (inp.termBase + s) := hf_ob.of_le (by omega)
+  wram_exec * (disch := first | assumption | decide)
+    [bfsInnerLinkCode, hxs_r6, hxs_r7, hoh_xs, htm_xs, hne_tm_on]
   exact ⟨by wram_simp, by wram_simp, by wram_simp⟩
 
 private theorem exec_bfsInnerStep (inp : Input) (w : ℕ) (hvalid : inp.Valid)
@@ -77,8 +115,7 @@ private theorem exec_bfsInnerStep (inp : Input) (w : ℕ) (hvalid : inp.Valid)
       x₁.regs r2 = (PBFS.innerStep inp.trie r fr B a).qTail ∧
       x₁.regs r5 = a + 1 := by
   obtain ⟨hT, hT_maxS, _, _, _⟩ := inp.trie_spec hvalid
-  have hlo := layout_order inp
-  have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
+  obtain ⟨hf_ob, ht_le, hd_le, _, _, hoh_le, _, _, _, hma_le⟩ := fits_outBase_le hw
   have hqh_lt : qh < B.qTail := by linarith [hinv.qHead_eq, hinv.qHead_le]
   have hr_lt : r < inp.trie.numStates := hinv.r_eq ▸ (hinv.q_bounds qh hqh_lt).2
   have hr_maxS : r < inp.maxS := lt_of_lt_of_le hr_lt hT_maxS
@@ -96,18 +133,23 @@ private theorem exec_bfsInnerStep (inp : Input) (w : ℕ) (hvalid : inp.Valid)
   have hdf_lt : B.delta fr a < inp.trie.numStates :=
     mem_disc_lt hT.one_le hinv.q_bounds (hinv.delta_exp fr hinv.fr_mem a ha).1
   have hdf_maxS : B.delta fr a < inp.maxS := lt_of_lt_of_le hdf_lt hT_maxS
-  have hrm_r := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hr_maxS ha
-  have hrm_fr := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hfr_maxS ha
+  obtain ⟨hf_t1, hf_t2, hf_t3⟩ := fits_matrix_cell hw hr_maxS ha ht_le
+  obtain ⟨hf_d1, hf_d2, hf_d3⟩ := fits_matrix_cell hw hfr_maxS ha hd_le
+  obtain ⟨_, _, hf_rd3⟩ := fits_matrix_cell hw hr_maxS ha hd_le
+  have hf_a1 : Fits w (a + 1) := hf_ob.of_le <|
+    (Nat.le_mul_of_pos_left inp.alphabetSize (Nat.zero_lt_of_lt hr_maxS)).trans' ha |>.trans hma_le
   unfold bfsInnerStepCode
   set s := inp.trie.trie r a with hs
   set df := B.delta fr a with hdf
-  wram_exec * [hr3, hr4, hr5, ht_read, hd_read]
+  wram_exec * (disch := first | assumption | decide) [hr3, hr4, hr5, ht_read, hd_read]
   · have hs_maxS : s < inp.maxS := lt_of_lt_of_le (hT.trie_lt r hr_lt a ha) hT_maxS
     have hqt_maxS : B.qTail < inp.maxS :=
       lt_of_lt_of_le (qTail_lt_numStates hT.one_le hinv.q_bounds hinv.q_inj) hT_maxS
     wram_call (exec_bfsInnerStore (s := s) (df := df) inp w hw ha hr_maxS hs_maxS hqt_maxS
         (by regs_frame) (by wram_simp [hr2]) (by wram_simp [hr3]) (by wram_simp [hr5])
         (by wram_simp) (by wram_simp)) framed with v_s m_s ⟨hxs_r2, hxs_mem⟩
+    have hlo := layout_order inp
+    have hrm_r := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hr_maxS ha
     have hoh_xs : m_s (inp.outHeadBase + df) = B.outHead df := by
       simpa (disch := omega) only [hxs_mem, Function.update_of_ne] using
         hM.outHead_cell df hdf_maxS
@@ -118,11 +160,10 @@ private theorem exec_bfsInnerStep (inp : Input) (w : ℕ) (hvalid : inp.Valid)
         inp w hw hdf_maxS hs_maxS (by regs_frame)
         (by wram_simp) (by wram_simp) (by wram_simp [hoh_xs]) (by wram_simp [htm_xs]))
       framed with v_m m_m ⟨hxm_rS, hxm_r7, hxm_mem⟩
-    have h0_maxS : 0 < inp.maxS := by omega
-    have ha_rm := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h0_maxS ha
+    have hf_ohs : Fits w (inp.outHeadBase + s) := hf_ob.of_le (by omega)
     have hs_pos : 0 < s := hc
-    clear hc
-    wram_exec * [hxm_rS, hxm_r7, hr5]
+    clear hc hlo
+    wram_exec * (disch := first | assumption | decide) [hxm_rS, hxm_r7, hr5]
     all_goals
       have hM' := bfsMem_of_enqueue (fval := df) (onval := B.outHead df)
         (ohval := if 0 < inp.trie.isTerm s then s else B.outHead df) hr_maxS ha hs_maxS hM
@@ -188,8 +229,7 @@ private theorem exec_bfsOuterLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
   intro fuel
   obtain ⟨hT, hT_maxS, _, _, hterm⟩ := inp.trie_spec hvalid
   have hchar := inp.char_iff hvalid
-  have hlo := layout_order inp
-  have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
+  obtain ⟨hf_ob, _, _, hf_le, _, _, _, hq_le, hm_le, _⟩ := fits_outBase_le hw
   induction fuel with
   | zero =>
     intro B x hL hM hinv hfuel hr1 hr2
@@ -217,8 +257,12 @@ private theorem exec_bfsOuterLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
       obtain ⟨hinv₂, hqh₂⟩ := outerStep_spec hT hchar hterm hinv hlt
       refine WP.exists_execWithin ?_
       refine WP.loop_iter hc ?_
+      have hf_q : Fits w (inp.queueBase + qh) := hf_ob.of_le (by omega)
+      have hf_qh1 : Fits w (qh + 1) := hf_ob.of_le (by omega)
+      have hf_f : Fits w (inp.failBase + r) := hf_ob.of_le (by omega)
+      have hf_0 : Fits w 0 := hf_ob.of_le (Nat.zero_le _)
       unfold bfsOuterStepCode
-      wram_exec * [hr1, hq_read, hf_read]
+      wram_exec * (disch := first | assumption | decide) [hr1, hq_read, hf_read]
       set B₁ : PBFS := { B with qHead := qh + 1 }
       wram_call (exec_bfsInnerLoop inp w hvalid hw qh r fr inp.alphabetSize 0 B₁ _ (Nat.zero_add _)
           (by regs_frame) { hM with } hInner₀
@@ -245,11 +289,13 @@ theorem exec_bfsBuild (inp : Input) (w : ℕ) (hvalid : inp.Valid)
       BFSMem inp inp.trie inp.bfs y.mem := by
   obtain ⟨hT, hT_maxS, _, _, hterm⟩ := inp.trie_spec hvalid
   have hchar := inp.char_iff hvalid
-  have hlo := layout_order inp
-  have h1_maxS : 1 ≤ inp.maxS := by omega
+  have h1_maxS : 1 ≤ inp.maxS := by
+    have := (layout_order inp).1
+    omega
   obtain ⟨hBFS₀, hqh₀⟩ := bfsInv_rootLoop hT hchar hterm
+  have hf_0 : Fits w 0 := fits_of_le_outBase hw (Nat.zero_le _)
   unfold bfsBuildCode
-  wram_exec *
+  wram_exec * (disch := first | assumption | decide)
   wram_call (exec_bfsRootLoop inp w hvalid hw inp.alphabetSize 0 PBFS.init _ (Nat.zero_add _)
       (by regs_frame) (bfsMem_init hM) (rootLoopInv_init hT)
       (by wram_simp) (by wram_simp; rfl) (by wram_simp))

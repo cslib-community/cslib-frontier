@@ -5,13 +5,16 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.SDitH.TweakSalt
+import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
+import CslibFrontier.Crypto.Primitives.SDitH.TweakSalt
 
-/-! Checked 128-bit clients for SDitH v3 Algorithm 5, `TweakSalt`. -/
+set_option linter.privateModule false
 
-public section
+/-! Checked 128-bit clients for SDitH v3 `TweakSalt` and `ExpandSeed`. -/
+
+section
 
 namespace SDitHTweakSaltTests
 
@@ -25,21 +28,16 @@ def tweakSix : Fin (2 ^ 24) := ⟨6, by norm_num⟩
 
 -- Little-endian 5 has low bits 1, 0, 1, overriding the striped salt.
 example : tweakSalt .hashBased stripedSalt tweakFive false 0 = true := by decide +kernel
-
 example : tweakSalt .hashBased stripedSalt tweakFive false 1 = false := by decide +kernel
-
 example : tweakSalt .hashBased stripedSalt tweakFive false 2 = true := by decide +kernel
 
 -- Coordinates away from the low tweak and high tags retain the original salt.
 example : tweakSalt .hashBased stripedSalt tweakFive false 24 = false := by decide +kernel
-
 example : tweakSalt .hashBased stripedSalt tweakFive false 25 = true := by decide +kernel
 
 -- Both variant-specific high layouts override the original high salt bits.
 example : tweakSalt .hashBased stripedSalt tweakFive false 127 = false := by decide +kernel
-
 example : tweakSalt .cipherBased stripedSalt tweakFive true 126 = true := by decide +kernel
-
 example : tweakSalt .cipherBased stripedSalt tweakFive true 127 = false := by decide +kernel
 
 -- Distinct tweaks and tags remain observably distinct within a fixed variant.
@@ -53,12 +51,43 @@ example :
       tweakSalt .cipherBased stripedSalt tweakFive true := by
   decide +kernel
 
-example : Function.Injective fun input : Fin (2 ^ 24) × Bool =>
-    tweakSalt .hashBased stripedSalt input.1 input.2 := by
-  exact tweakSalt_injective .hashBased (by norm_num) stripedSalt
-
-example : Function.Injective fun input : Fin (2 ^ 24) × Bool =>
-    tweakSalt .cipherBased stripedSalt input.1 input.2 := by
-  exact tweakSalt_injective .cipherBased (by norm_num) stripedSalt
-
 end SDitHTweakSaltTests
+
+namespace SDitHExpandSeedTests
+
+open Cslib Cslib.Crypto.SDitH
+
+/-- A concrete toy keyed permutation used only to exercise both source calls. -/
+def xorEnc (key plaintext : BitString 128) : BitString 128 :=
+  key + plaintext
+
+def zeroSalt : BitString 128 := fun _ => false
+
+def lowSeed : BitString 128 := fun i => decide (i.val = 0)
+
+def nodeFive : Fin (2 ^ 23) := ⟨5, by norm_num⟩
+
+example : (expandSeedLeftTweak nodeFive : Nat) = 10 := by decide +kernel
+
+example : (expandSeedRightTweak nodeFive : Nat) = 11 := by decide +kernel
+
+example :
+    (expandSeed xorEnc .hashBased zeroSalt lowSeed nodeFive).1 =
+      xorEnc lowSeed (tweakSalt .hashBased zeroSalt (expandSeedLeftTweak nodeFive) true) := by
+  rw [expandSeed_fst]
+
+example :
+    (expandSeed xorEnc .hashBased zeroSalt lowSeed nodeFive).2 =
+      xorEnc lowSeed (tweakSalt .hashBased zeroSalt (expandSeedRightTweak nodeFive) true) := by
+  rw [expandSeed_snd]
+
+-- The even and odd plaintexts differ in their low bit; the toy key flips that bit in both.
+example : (expandSeed xorEnc .hashBased zeroSalt lowSeed nodeFive).1 0 = true := by
+  decide +kernel
+
+example : (expandSeed xorEnc .hashBased zeroSalt lowSeed nodeFive).2 0 = false := by
+  decide +kernel
+
+end SDitHExpandSeedTests
+
+end

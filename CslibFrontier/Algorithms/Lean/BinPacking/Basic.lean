@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Group.Nat
 public import Mathlib.Data.List.Chain
 public import Mathlib.Data.List.Perm.Basic
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Bin packing
@@ -42,6 +43,8 @@ many bins as any packing of the same items (`length_lt_two_mul_of_isChain`).
   weight bounded on every bin.
 * `Cslib.Algorithms.Lean.BinPacking.IsPacking.count_le_mul_length`: the counting bound for an item
   of which every bin holds a bounded number of copies.
+* `Cslib.Algorithms.Lean.BinPacking.IsPacking.of_replicate`: uniform replicated-bin packing
+  criterion.
 * `Cslib.Algorithms.Lean.BinPacking.exists_isPacking_iff`: a packing exists exactly when every
   item fits into a bin.
 * `Cslib.Algorithms.Lean.BinPacking.length_lt_two_mul_of_isChain`: a packing whose consecutive
@@ -82,7 +85,7 @@ theorem sum_eq (h : IsPacking C l bins) : l.sum = (bins.map List.sum).sum := by
 /-- **Volume bound**: the items' total size is at most `C` times the number of bins. -/
 theorem sum_le_mul_length (h : IsPacking C l bins) : l.sum ≤ C * bins.length := by
   rw [h.sum_eq, Nat.mul_comm]
-  simpa using List.sum_le_length_nsmul (bins.map List.sum) C (by simpa using h.sum_le)
+  exact List.sum_map_le_length_mul h.sum_le
 
 /-- **Weighted volume bound**: if every list of items of total size at most `C` has total weight
 at most `K` under a weight `f`, then the items of a packing have total weight at most `K` times
@@ -91,9 +94,7 @@ theorem sum_map_le_mul_length (h : IsPacking C l bins) (f : ℕ → ℕ) {K : �
     (hK : ∀ b : List ℕ, b.sum ≤ C → (b.map f).sum ≤ K) :
     (l.map f).sum ≤ K * bins.length := by
   rw [h.sum_map_eq f, Nat.mul_comm]
-  simpa using
-    List.sum_le_length_nsmul (bins.map fun b => (b.map f).sum) K
-      (List.forall_mem_map.mpr fun b hb => hK b (h.sum_le b hb))
+  exact List.sum_map_le_length_mul fun b hb => hK b (h.sum_le b hb)
 
 /-- **Counting bound**: if every list of items of total size at most `C` holds at most `k` copies
 of an item `x`, then a packing holds at most `k` copies of `x` per bin. -/
@@ -101,9 +102,7 @@ theorem count_le_mul_length (h : IsPacking C l bins) (x : ℕ) {k : ℕ}
     (hk : ∀ b : List ℕ, b.sum ≤ C → b.count x ≤ k) :
     l.count x ≤ k * bins.length := by
   rw [← h.perm.count_eq, List.count_flatten, Nat.mul_comm]
-  simpa using List.sum_le_length_nsmul (bins.map (List.count x)) k fun y hy => by
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hy
-    exact hk b (h.sum_le b hb)
+  exact List.sum_map_le_length_mul fun b hb => hk b (h.sum_le b hb)
 
 /-- Every packed item fits into a bin. -/
 theorem le_of_mem (h : IsPacking C l bins) {a : ℕ} (ha : a ∈ l) : a ≤ C := by
@@ -114,6 +113,14 @@ theorem le_of_mem (h : IsPacking C l bins) {a : ℕ} (ha : a ∈ l) : a ≤ C :=
 theorem ne_nil (h : IsPacking C l bins) (hl : l ≠ []) : bins ≠ [] := by
   rintro rfl
   exact hl (List.Perm.nil_eq h.perm).symm
+
+/-- Uniform replicated-bin packing criterion: `n` copies of a feasible bin `bin` pack `l` whenever
+every item's multiplicity in `l` equals `n` times its multiplicity in `bin`. -/
+theorem of_replicate {C n : ℕ} {l bin : List ℕ} (hsum : bin.sum ≤ C)
+    (hcnt : ∀ x, l.count x = n * bin.count x) : IsPacking C l (List.replicate n bin) :=
+  ⟨List.perm_iff_count.2 fun x => by
+    simp [List.count_flatten, List.map_replicate, List.sum_replicate, hcnt x],
+   fun _ hb => List.eq_of_mem_replicate hb ▸ hsum⟩
 
 end IsPacking
 

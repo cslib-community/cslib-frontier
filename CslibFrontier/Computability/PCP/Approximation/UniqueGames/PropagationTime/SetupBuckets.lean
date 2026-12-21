@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
@@ -31,6 +32,8 @@ incidence-list construction matching `buckets (slots g) g.edges = adj g`).
 * `Cslib.Complexity.UniqueGames.Propagation.bucketsLoop_spec`: `ExecWithin` specification for
   `bucketsLoop` establishing `BucketsAt g` while preserving zeroed workspace from `visBase g` up.
 -/
+
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
 
 public section
 
@@ -240,7 +243,7 @@ private theorem prepend_adjChain {L : ℕ} {g : Graph (Fin L → Fin L)} {mem : 
     update_simp [mem']
   by_cases hvu : v = u
   · subst hvu
-    rw [List.getD_set_self (hlen ▸ hu)]
+    rw [getD_set_self (hlen ▸ hu)]
     simp only [mem', Function.update_self]
     refine .cons hj htop_lo (le_refl _) ?_ ?_
     · update_simp
@@ -248,7 +251,7 @@ private theorem prepend_adjChain {L : ℕ} {g : Graph (Fin L → Fin L)} {mem : 
       exact (hbs v hv).frame (by omega) hfr
   · have hhd : mem' (headBase g + v) = mem (headBase g + v) := by
       update_simp [mem']
-    simpa only [List.getD_set_ne (Ne.symm hvu), hhd] using (hbs v hv).frame (by omega) hfr
+    simpa only [getD_set_ne (Ne.symm hvu), hhd] using (hbs v hv).frame (by omega) hfr
 
 private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (slotReg : Fin 34)
     (x : Data 34) (bs : List (List (Edge (Fin L → Fin L)))) (u j : ℕ)
@@ -338,7 +341,7 @@ theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
     wram_simp [hnf₁, hnf₂]
     refine ⟨by omega, hinp₂, by omega, by omega, fun u hu => ?_, hz₂⟩
     simp only [hbs_next, insertEdge, hc, ↓reduceIte]
-    simpa only [List.getD_set_ne hc, hnf₁, hnf₂] using hadj₂ u hu
+    simpa only [getD_set_ne hc, hnf₁, hnf₂] using hadj₂ u hu
   case post =>
     rintro v m ⟨hk, hinp', -, hhi, hadj, hz⟩
     refine ⟨by simp, by wram_simp [hC], hinp', fun u hu => ?_, hz⟩

@@ -46,7 +46,7 @@ Given `f : (ι → Bool) → [0, 1]`:
 2. Let `G` be the Fourier multilinear expansion `multilinearEval (fourierCoeff g)` evaluated on
    standard Gaussians `z ~ γⁿ`. Then `E[G] = 𝔼 f` and `gaussianNoiseStability ρ G = Stab_ρ[g]`.
 3. Clip `G` to `[0, 1]` via `H(z) = max 0 (min 1 (G z))`. Unconditional Gaussian Borell
-   (`ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`) gives
+   (`Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`) gives
    `gaussianNoiseStability ρ H ≤ Λ_ρ(E[H], E[H])`.
 4. By Cauchy–Schwarz on `correlatedGaussianPi ι ρ` and Lipschitzness of `α ↦ Λ_ρ(α, α)`, moving
    between `G` and `H` costs at most `4 √E[dist(G, [0, 1])²]`.
@@ -90,6 +90,7 @@ universe u
 namespace Cslib.BitString
 
 open Finset MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.ProbabilityTheory (gaussianNoiseStability_le_gaussianQuadrant)
 open scoped BigOperators NNReal
 
 /-! ### Explicit parameters -/
@@ -338,11 +339,6 @@ private theorem noiseOp_mem_Icc {ι : Type*} [Fintype ι] [DecidableEq ι] {σ :
     noiseOp_nonneg hσ hσ1 (fun y => sub_nonneg.2 (hf y).2) x
   rw [noiseOp_sub, noiseOp_const] at h1
   linarith
-
-private theorem expect_noiseOp {ι : Type*} [Fintype ι] [DecidableEq ι] (σ : ℝ)
-    (f : (ι → Bool) → ℝ) : 𝔼 x, noiseOp σ f x = 𝔼 x, f x := by
-  rw [← fourierCoeff_empty (f := noiseOp σ f), fourierCoeff_noiseOp, Finset.card_empty, pow_zero,
-    one_mul, fourierCoeff_empty]
 
 private theorem noiseStability_sub_noiseOp_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {ρ δ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)

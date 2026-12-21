@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 
-import CslibFrontier.Foundations.Combinatorics.Design.PolynomialInterpolation
+import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import Mathlib.Data.ZMod.Basic
 
 /-!

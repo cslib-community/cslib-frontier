@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.Lean.Query.Submodular.Queyranne
 import Mathlib.Basic.Real.Basic
+import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Tests for Queyranne's Symmetric Submodular Minimization Algorithm
@@ -116,7 +117,8 @@ example : (queyranne (cutWeight G4N) [0, 1, 2, 3]).val = 3 := by decide
 
 example : minCut G4N = 3 :=
   (queyranne_minCut_eq G4N_multigraph (vs := [0, 1, 2, 3]) (by decide)
-    (by decide)).symm.trans (by decide)
+    (by decide)).symm.trans
+    (congrArg Nat.cast (by decide : (queyranne (cutWeight G4N) [0, 1, 2, 3]).val = 3))
 
 /-- A signed integer symmetric submodular function `f S = (symConcave S : ℤ) - 6` taking negative
 values (`f ∅ = -6`, `f {0, 1} = 0`, global minimum over non-trivial cuts `= -1`). -/

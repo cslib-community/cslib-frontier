@@ -23,7 +23,9 @@ This coordinate argument is adapted from the multivariate evaluation calculus in
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 /-- The derivative when only coordinate `i` varies is given by `pderiv i`. -/
 theorem hasDerivAt_eval_update {ι K : Type*} [DecidableEq ι] [NontriviallyNormedField K]
@@ -44,4 +46,4 @@ theorem hasDerivAt_eval_update {ι K : Type*} [DecidableEq ι] [NontriviallyNorm
     · simpa only [map_mul, eval_X, Function.update_of_ne h, pderiv_mul, pderiv_X_of_ne h,
         map_add, map_zero, mul_zero, add_zero] using hp.fun_mul (hasDerivAt_const (x i) (x j))
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

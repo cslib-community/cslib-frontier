@@ -34,13 +34,16 @@ example : ∃ r : Fin 2 × Fin 2 → ℤ, (∀ e, r e ∈ ({0, 1, 2} : Finset �
     (edmondsEval (fun _ => true) r).det ≠ 0 :=
   exists_det_edmondsEval_ne_zero complete_hasPerfectMatching (by decide)
 
-/-- Over `{0, 1, 2}`, its Edmonds matrix is singular with probability at most `2 / 3`. -/
+/-- Over `{0, 1, 2}`, its Edmonds matrix is singular with probability at most `2 / 3 < 1`. -/
 example : #{r ∈ Fintype.piFinset fun _ : Fin 2 × Fin 2 => ({0, 1, 2} : Finset ℤ) |
-      (edmondsEval (fun _ => true) r).det = 0} / (3 ^ 4 : ℚ≥0) ≤ 2 / 3 := by
+      (edmondsEval (fun _ => true) r).det = 0} / (3 ^ 4 : ℚ≥0) ≤ 2 / 3 ∧
+    (2 / 3 : ℚ≥0) < 1 := by
   have h := card_det_edmondsEval_eq_zero_div_le complete_hasPerfectMatching
-    ({0, 1, 2} : Finset ℤ)
+    ({0, 1, 2} : Finset ℤ) (by decide)
   have h3 : #({0, 1, 2} : Finset ℤ) = 3 := by decide
-  simpa [h3] using h
+  exact ⟨by simpa [h3] using h, by
+    simpa using (div_lt_one (Nat.cast_pos (α := ℚ≥0).2 (by decide : 0 < 3))).2
+      (Nat.cast_lt (α := ℚ≥0).2 (by decide : 2 < 3))⟩
 
 /-! ### A graph without a perfect matching -/
 
@@ -76,5 +79,14 @@ example (r : Fin 1 × Fin 1 → ℤ) (hr : ∀ e, r e ∈ ({0} : Finset ℤ)) :
     (edmondsEval (fun _ => true) r).det = 0 := by
   rw [det_unique, edmondsEval_apply]
   simpa using hr _
+
+/-- Boundary witness: `S = ∅` is excluded by `hS : S.Nonempty` in
+`card_det_edmondsEval_eq_zero_div_le`, avoiding the `0 / 0 = 0 ≤ 0` junk-value degeneration. -/
+example : ¬ (∅ : Finset ℤ).Nonempty ∧
+    (#{r ∈ Fintype.piFinset fun _ : Fin 2 × Fin 2 => (∅ : Finset ℤ) |
+      (edmondsEval (fun _ => true) r).det = 0} /
+        (#(∅ : Finset ℤ) ^ Fintype.card (Fin 2 × Fin 2) : ℚ≥0) = 0) ∧
+    ((Fintype.card (Fin 2) : ℚ≥0) / #(∅ : Finset ℤ) = 0) := by
+  simp
 
 end CslibFrontierTests.EdmondsMatching

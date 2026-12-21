@@ -12,9 +12,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuad
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import Mathlib.Algebra.CharP.Defs
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.CharP.Two
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Round-3 UOV block public keys and signing linearization
@@ -31,7 +28,7 @@ Pᵢ = [[Pᵢ⁽¹⁾, Pᵢ⁽²⁾],
 
 with upper-triangular `Pᵢ⁽¹⁾` and `Pᵢ⁽³⁾ = Upper(-Oᵀ Pᵢ⁽¹⁾ O - Oᵀ Pᵢ⁽²⁾)`. Because
 `Upper(M) - M` induces an alternating bilinear form in every characteristic
-(`Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub`), the restricted matrix
+(`Cslib.ForMathlib.Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub`), the restricted matrix
 `[Oᵀ Iₘ] Pᵢ [O; Iₘ] = Oᵀ Pᵢ⁽¹⁾ O + Oᵀ Pᵢ⁽²⁾ + Pᵢ⁽³⁾` induces an alternating bilinear form and
 therefore vanishes identically on the embedded oil subspace, including in characteristic two.
 
@@ -184,13 +181,14 @@ and Figure 2, line 5, p. 16). -/
 @[expose] def oilBlock (O : Matrix (Fin v) (Fin m) R)
     (P1 : Matrix (Fin v) (Fin v) R) (P2 : Matrix (Fin v) (Fin m) R) :
     Matrix (Fin m) (Fin m) R :=
-  (-O.transpose * P1 * O - O.transpose * P2).upperQuadratic
+  Cslib.ForMathlib.Matrix.upperQuadratic (-O.transpose * P1 * O - O.transpose * P2)
 
 /-- In characteristic two, signs drop from `oilBlock`:
 `Pᵢ⁽³⁾ = Upper(Oᵀ Pᵢ⁽¹⁾ O + Oᵀ Pᵢ⁽²⁾)`. -/
 theorem oilBlock_eq_of_charTwo [CharP R 2] (O : Matrix (Fin v) (Fin m) R)
     (P1 : Matrix (Fin v) (Fin v) R) (P2 : Matrix (Fin v) (Fin m) R) :
-    oilBlock O P1 P2 = (O.transpose * P1 * O + O.transpose * P2).upperQuadratic := by
+    oilBlock O P1 P2 =
+      Cslib.ForMathlib.Matrix.upperQuadratic (O.transpose * P1 * O + O.transpose * P2) := by
   rw [oilBlock]
   congr 1
   ext i j
@@ -224,12 +222,12 @@ theorem isAlt_oilRestriction (O : Matrix (Fin v) (Fin m) R)
       (O.transpose * P1 * O + O.transpose * P2 + oilBlock O P1 P2)).IsAlt := by
   let M : Matrix (Fin m) (Fin m) R := -O.transpose * P1 * O - O.transpose * P2
   have hsub : O.transpose * P1 * O + O.transpose * P2 + oilBlock O P1 P2 =
-      M.upperQuadratic - M := by
+      Cslib.ForMathlib.Matrix.upperQuadratic M - M := by
     ext i j
     simp only [oilBlock, M, Matrix.add_apply, Matrix.sub_apply, Matrix.neg_mul, Matrix.neg_apply]
     ring
   rw [hsub]
-  exact Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub M
+  exact Cslib.ForMathlib.Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub M
 
 private theorem append_dotProduct_blockMatrix_mulVec (P1 : Matrix (Fin v) (Fin v) R)
     (P2 : Matrix (Fin v) (Fin m) R) (P3 : Matrix (Fin m) (Fin m) R)
@@ -255,7 +253,9 @@ private theorem toQuadraticForm'_blockMatrix_oilEmbed (O : Matrix (Fin v) (Fin m
       Matrix.dotProduct_transpose_mulVec, dotProduct_comm]
   have h2 : (O *ᵥ x) ⬝ᵥ (P2 *ᵥ x) = x ⬝ᵥ ((O.transpose * P2) *ᵥ x) := by
     rw [← Matrix.mulVec_mulVec, Matrix.dotProduct_transpose_mulVec, dotProduct_comm]
-  rw [Matrix.toQuadraticForm'_apply, Matrix.toQuadraticForm'_apply, Matrix.toQuadraticForm'_apply,
+  rw [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
+    Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
+    Cslib.ForMathlib.Matrix.toQuadraticForm'_apply,
     oilEmbed_apply, append_dotProduct_blockMatrix_mulVec, h1, h2]
   simp only [Matrix.sub_mulVec, Matrix.neg_mul, Matrix.neg_mulVec, dotProduct_sub, dotProduct_neg]
   ring
@@ -280,7 +280,7 @@ theorem eq_oilBlock_iff (O : Matrix (Fin v) (Fin m) R)
      fun h _ hz => by
       obtain ⟨x, rfl⟩ := mem_blockOilSubspace.mp hz
       rw [toQuadraticForm'_blockMatrix_oilEmbed, h, sub_self]⟩
-  rw [hvan, oilBlock, Matrix.eq_upperQuadratic_iff_toQuadraticForm'_eq]
+  rw [hvan, oilBlock, Cslib.ForMathlib.Matrix.eq_upperQuadratic_iff_toQuadraticForm'_eq]
 
 /-- `i`-th public polynomial matrix `Pᵢ` constructed from `key`. -/
 @[expose] def BlockKeyMaterial.publicMatrix (key : BlockKeyMaterial R v m) (i : Fin m) :
@@ -293,7 +293,7 @@ theorem eq_oilBlock_iff (O : Matrix (Fin v) (Fin m) R)
 theorem BlockKeyMaterial.isUpperTriangular_publicMatrix (key : BlockKeyMaterial R v m) (i : Fin m) :
     (key.publicMatrix i).IsUpperTriangular :=
   isUpperTriangular_blockMatrix _ (key.isUpperTriangular_vinegarBlock i)
-    (Matrix.isUpperTriangular_upperQuadratic _)
+    (Cslib.ForMathlib.Matrix.isUpperTriangular_upperQuadratic _)
 
 /-- The Round-3 UOV public quadratic map `P : R^{v + m} → R^m` assembled from
 `key.publicMatrix`. -/

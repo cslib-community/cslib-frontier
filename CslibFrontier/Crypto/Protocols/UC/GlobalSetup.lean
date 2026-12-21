@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
@@ -16,9 +17,10 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 This module formalizes Universally Composable (UC) execution, emulation, dummy-adversary
 completeness, and single-session composition in the presence of a shared **global setup**
-functionality `G : UC.GlobalSetup GSpec` (the externalized / global-setup UC paradigm introduced by
-[CanettiDPW2007], adapted here to this library's call-bounded, fixed-`n`-party, static-corruption
-port model; theorem and page locators in the TCC 2007 proceedings were not inspected directly).
+functionality `G : UC.GlobalSetup GSpec` (the externalized / global-setup UC paradigm of
+[CanettiDPW2007], ePrint 2006/432, October 3, 2007, §2.2.2–§2.2.4, pp. 15–22, adapted here to
+this library's call-bounded, fixed-`n`-party, static-corruption port model; published TCC 2007
+LNCS 4392 pagination was not inspected).
 
 ## Model and scope
 
@@ -36,7 +38,7 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
   leaving local computation unbounded (`#6043`). Single-session shared-setup EUC composition
   (`gCompose`) replaces one subroutine `π` with `φ` inside a hybrid protocol `ρ` that may also
   query `GSpec`, while dynamic-SID composition and computational PPT machines remain open
-  (`#6043`).
+  (`#11047`).
 
 ## Main definitions
 
@@ -86,9 +88,16 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
 ## References
 
 * [R. Canetti, Y. Dodis, R. Pass, S. Walfish, *Universally Composable Security with Global
-  Setup*][CanettiDPW2007], TCC 2007 (LNCS 4392, pp. 61–85; motivation only; exact section and
-  theorem locators not verified from the TCC proceedings): externalized/global-setup UC execution,
-  dummy-adversary completeness, shared-setup composition, and non-programmable-setup separation.
+  Setup*][CanettiDPW2007] (full version ePrint 2006/432, October 3, 2007; published TCC 2007
+  LNCS 4392 pagination not inspected): §2.2.3 (pp. 17–18, Externalized UC execution, Definition 2
+  EUC-Emulation, and `Ḡ`-EUC Secure Realization), §2.2.2 (pp. 15–16, Definition 1 GUC-Emulation
+  and shared functionalities), §2.1 Figure 2 (p. 12), §2.2.4 (pp. 19–20, unnumbered
+  dummy-adversary equivalence observations inside the proofs of Theorems 2.1 and 2.3), §2.1
+  Theorem 2.3 (p. 11; proof §2.2.4, pp. 20–22, Generalized Universal Composition) and Theorem 2.1
+  (p. 11; proof §2.2.4, pp. 18–20, EUC/GUC equivalence), and §1 (pp. 3–4) / §3.1 (Figure 3
+  `Ḡ_crs`, p. 23; Theorem 3.1, p. 24) motivating the non-programmable-setup separation. All
+  results in this module are adapted to the call-bounded, fixed-`n`-party, static-corruption,
+  single-session port model (the 1-party `coinSetup` separation is original, not Theorem 3.1).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: the underlying
   call-bounded UC execution model adapted by `CslibFrontier.Crypto.Protocols.UC.Execution`.
 -/
@@ -554,8 +563,8 @@ private theorem gLiftAdversary_comp
   rcases q with ⟨p | q⟩ | g
   · refine (gLiftAdversary_handle_inl_inl (A.comp (passRight S)) p (sA, sS)).trans (Eq.symm ?_)
     dsimp only [Machine.comp]
-    erw [gLiftAdversary_handle_inl_inl A p sA, Machine.runFrom_map, Machine.runFrom_query,
-      gLiftAdversary_handle_inl_inl S p sS, Functor.map_map, Functor.map_map]
+    erw [gLiftAdversary_handle_inl_inl A p sA]
+    uc_norm [gLiftAdversary_handle_inl_inl S p sS]
   · change liftNetWithG (Equiv.prodAssoc _ _ _ <$>
         (passRight S).runFrom ((A.handle q).run sA) sS) =
       Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
@@ -565,8 +574,8 @@ private theorem gLiftAdversary_comp
     rfl
   · refine (gLiftAdversary_handle_inr (A.comp (passRight S)) g (sA, sS)).trans (Eq.symm ?_)
     dsimp only [Machine.comp]
-    erw [gLiftAdversary_handle_inr A g sA, Machine.runFrom_map, Machine.runFrom_query,
-      gLiftAdversary_handle_inr S g sS, Functor.map_map, Functor.map_map]
+    erw [gLiftAdversary_handle_inr A g sA]
+    uc_norm [gLiftAdversary_handle_inr S g sS]
 
 /-- Running the black-box simulator `gCompSim S_D A` equals running `S_D` against the absorbed
 environment `gAbsorbAdversary C A Z`. -/
@@ -643,7 +652,8 @@ private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E :
     | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr i) s).mono
         (Nat.le_add_left 1 t)⟩
 
-private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+/-- Forwarding calls to the shared setup preserves an activation budget of at least one. -/
+theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
@@ -777,10 +787,10 @@ theorem GEmulatesBlackBoxWithin.gEmulatesWithin {pD : Polynomial ℕ}
 
 /-- Dummy-adversary completeness (sufficiency) for `GEmulatesDummyWithin`, in this library's
 call-bounded (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model
-(#6043), not the polynomial-time ITM GUC dummy-adversary completeness of [CanettiDPW2007]: a
-simulator for the dummy adversary with budget `pD` and error `ε` gives concrete global-setup
-emulation of every adversary with overhead `X * (pD + 2) + (pD + 1)` and error `ε` at the absorbed
-environment's budget. -/
+(#6043), not the polynomial-time ITM GUC/EUC dummy-adversary equivalence of [CanettiDPW2007]
+(ePrint 2006/432, §2.2.4, pp. 19–20, unnumbered observation): a simulator for the dummy adversary
+with budget `pD` and error `ε` gives concrete global-setup emulation of every adversary with
+overhead `X * (pD + 2) + (pD + 1)` and error `ε` at the absorbed environment's budget. -/
 theorem GEmulatesDummyWithin.gEmulatesWithin {pD : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
     (h : GEmulatesDummyWithin G π φ pD ε) :
     GEmulatesWithin G π φ (Polynomial.X * (pD + 2) + (pD + 1))
@@ -789,9 +799,9 @@ theorem GEmulatesDummyWithin.gEmulatesWithin {pD : Polynomial ℕ} {ε : Polynom
 
 /-- Dummy-adversary completeness (necessity) for `GEmulatesWithin`, in this library's call-bounded
 (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), not
-the polynomial-time ITM GUC dummy-adversary completeness of [CanettiDPW2007]: concrete global-setup
-emulation specializes to the dummy adversary, giving a dummy simulator whose budget `pD` is bounded
-by `g` at adversary budget `1`. -/
+the polynomial-time ITM GUC/EUC dummy-adversary equivalence of [CanettiDPW2007] (ePrint 2006/432,
+§2.2.4, pp. 19–20, unnumbered observation): concrete global-setup emulation specializes to the dummy
+adversary, giving a dummy simulator whose budget `pD` is bounded by `g` at adversary budget `1`. -/
 theorem GEmulatesWithin.gEmulatesDummyWithin {g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : GEmulatesWithin G π φ g ε) :
     ∃ pD, SimPolyBound g 1 pD ∧ GEmulatesDummyWithin G π φ pD (fun pZ => ε 1 pZ) := by
@@ -811,8 +821,9 @@ theorem GEmulatesBlackBoxWithin.gEmulatesDummyWithin {pD : Polynomial ℕ}
 
 /-- **Global-setup dummy-adversary completeness** for `GEmulates`, in this library's call-bounded
 (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), not
-the polynomial-time ITM GUC dummy-adversary completeness of [CanettiDPW2007]: asymptotic
-global-setup emulation is equivalent to simulating the dummy adversary while sharing `GSpec`. -/
+the polynomial-time ITM GUC/EUC dummy-adversary equivalence of [CanettiDPW2007] (ePrint 2006/432,
+§2.2.4, pp. 19–20, unnumbered observation): asymptotic global-setup emulation is equivalent to
+simulating the dummy adversary while sharing `GSpec`. -/
 theorem gEmulates_iff_gEmulatesDummy (G : GlobalSetup GSpec)
     (π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec)
     (φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec) :
@@ -890,7 +901,7 @@ the subroutine. -/
 
 /-- Lift a program calling the subroutine's routed network port and `GSpec` into a program calling
 the composed network port and `GSpec`. -/
-private def gLiftSubNet
+@[expose] def gLiftSubNet
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR) ⊕ₒ GSpec) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)) ⊕ₒ GSpec) α :=
@@ -912,7 +923,7 @@ private def gLiftSubNet
 /-- The composed simulator's machine: queries for `ρ` are forwarded, queries for the subroutine are
 answered by the subroutine simulator `S`, and `S`'s direct `GSpec` calls pass through to the shared
 global setup. -/
-def gHybridSimMachine
+@[expose] def gHybridSimMachine
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
       (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))) :
     Machine
@@ -1030,15 +1041,13 @@ private theorem handle_swap_g
       routeCorrupt_handle_inl, routeCorrupt_handle_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · rfl
-    · erw [runFrom_gLiftAdversary_liftPartyWithG S, Functor.map_map, Functor.map_map,
-        Functor.map_map]
-      rfl
+    · erw [runFrom_gLiftAdversary_liftPartyWithG S]
+      uc_norm
   · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
       Machine.runFrom_query, routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S, Functor.map_map,
-        Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
-      rfl
+    · erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
+      uc_norm
     · rfl
   · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
       Machine.runFrom_query, routeCorrupt_handle_inr_inr C, routeCorrupt_handle_inr_inr C,
@@ -1046,21 +1055,16 @@ private theorem handle_swap_g
         (OracleComp.interpret_map _ _ _),
       hybridWrapWith_handle_inr_inl (lift := liftPartyWithG) (splitNet := fun x => x) rfl sρ
         (OracleComp.interpret_map _ _ _),
-      Machine.runFrom_map, Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S,
-      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
-      Functor.map_map, Functor.map_map]
-    rfl
+      Machine.runFrom_map, Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
+    uc_norm
   · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inr, liftNetWithG_map,
       Machine.runFrom_map, runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C,
       routeCorrupt_handle_inr_inr C, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
-      Machine.runFrom_query, gLiftAdversary_handle_inl_inr, Functor.map_map, Functor.map_map,
-      Functor.map_map, Functor.map_map, Functor.map_map]
-    rfl
+      Machine.runFrom_query, gLiftAdversary_handle_inl_inr]
+    uc_norm
   · dsimp only [gLiftAdversary, gHybridSimMachine, passRight, StateT.run, StateT.lift,
       MonadLift.monadLift]
-    simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query, StateT.run,
-      StateT.lift, Functor.map_map]
-    rfl
+    uc_norm [bind_pure_comp, StateT.run, StateT.lift]
 
 end ComposeSwap
 
@@ -1221,11 +1225,12 @@ variable {G : GlobalSetup GSpec}
 
 /-- Shared-setup composition for `GEmulatesDummyWithin`, in this library's call-bounded
 (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), a
-step toward the polynomial-time ITM EUC composition theorem of [CanettiDPW2007] but not that
-theorem: if `S` simulates the dummy adversary of `π` in `φ` with budget `pD` and error `ε`, then
-`gHybridSim S` simulates the dummy adversary of `gCompose ρ π` in `gCompose ρ φ` with budget
-`pD + 1` and error `ε` evaluated at the absorbed environment's budget `absorbPoly pZ pρ`, all
-parties sharing the same global setup `G`. -/
+step toward the polynomial-time ITM EUC/GUC composition theorem of [CanettiDPW2007] (ePrint
+2006/432, §2.1 Theorem 2.3, p. 11; proof §2.2.4, pp. 20–22) but not that theorem: if `S` simulates
+the dummy adversary of `π` in `φ` with budget `pD` and error `ε`, then `gHybridSim S` simulates the
+dummy adversary of `gCompose ρ π` in `gCompose ρ φ` with budget `pD + 1` and error `ε` evaluated at
+the absorbed environment's budget `absorbPoly pZ pρ`, all parties sharing the same global setup `G`.
+-/
 theorem GEmulatesDummyWithin.compose {pρ pD : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
     (hρ : ρ.PolyBounded pρ) (h : GEmulatesDummyWithin G π φ pD ε) :
     GEmulatesDummyWithin G (gCompose ρ π) (gCompose ρ φ) (pD + 1)
@@ -1237,32 +1242,36 @@ theorem GEmulatesDummyWithin.compose {pρ pD : Polynomial ℕ} {ε : Polynomial 
 
 /-- Concrete shared-setup composition for `GEmulatesWithin`, in this library's call-bounded
 (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), a
-step toward the polynomial-time ITM EUC composition theorem of [CanettiDPW2007] but not that
-theorem: if `π` emulates `φ` with simulator overhead `g` and error `ε`, then `gCompose ρ π` emulates
-`gCompose ρ φ` with the overhead below and error `ε 1` evaluated at the environment budget that
-absorbs both the adversary and the hybrid protocol. -/
+step toward the polynomial-time ITM EUC/GUC composition theorem of [CanettiDPW2007] (ePrint
+2006/432, §2.1 Theorem 2.3, p. 11; proof §2.2.4, pp. 20–22) but not that theorem: if `π` emulates
+`φ` with simulator overhead `g` and error `ε`, then `gCompose ρ π` emulates `gCompose ρ φ` with the
+overhead below and error `ε 1` evaluated at the environment budget that absorbs both the adversary
+and the hybrid protocol. The extra call in `GEmulatesDummyWithin.compose` already covers forwarding
+to the setup, so the overhead matches `EmulatesWithin.compose`. -/
 theorem GEmulatesWithin.compose {pρ g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (hρ : ρ.PolyBounded pρ)
     (h : GEmulatesWithin G π φ g ε) :
     GEmulatesWithin G (gCompose ρ π) (gCompose ρ φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   obtain ⟨pD, hg, hD⟩ := h.gEmulatesDummyWithin
+  obtain ⟨S, hS, hadv⟩ := (hD.compose hρ).gEmulatesBlackBoxWithin
   intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hSg, hadv⟩ := (hD.compose hρ).gEmulatesWithin AdvQ AdvR A pA hA
-  refine ⟨S, pS, hS, fun κ => (hSg κ).trans ?_, hadv⟩
-  have hD' : pD.eval (κ + pA.eval κ) ≤ g.eval (κ + pA.eval κ + 1) := by
-    simpa only [Polynomial.eval_one] using hg (κ + pA.eval κ)
-  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-    Polynomial.eval_ofNat, Polynomial.eval_comp]
-  gcongr
+  let p := g.comp (Polynomial.X + 1) + 1
+  refine ⟨gCompSim S A, pA * (p + 1) + p, ?_, simPolyBound_compSim p pA, hadv AdvQ AdvR A pA hA⟩
+  intro κ C
+  have hs := hS κ C
+  simp only [Polynomial.eval_add, Polynomial.eval_one] at hs
+  simp only [p, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
+  exact (hA κ C).comp (isBounded_passRight (hs.mono (Nat.succ_le_succ (hg.le_eval_comp κ))))
 
 /-- **Single-session shared-setup composition** for `GEmulates`, in this library's call-bounded
 (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), a
-step toward the polynomial-time ITM EUC composition theorem of [CanettiDPW2007] but not that
-theorem: replacing subroutine `π` with `φ` inside a hybrid protocol `ρ` with a polynomial budget
-preserves `GEmulates` while `ρ`, `π`, `φ`, the adversary/simulator, and the environment all share
-the same live global setup `G`. -/
+step toward the polynomial-time ITM EUC/GUC composition theorem of [CanettiDPW2007] (ePrint
+2006/432, §2.1 Theorem 2.3, p. 11; proof §2.2.4, pp. 20–22) but not that theorem: replacing
+subroutine `π` with `φ` inside a hybrid protocol `ρ` with a polynomial budget preserves `GEmulates`
+while `ρ`, `π`, `φ`, the adversary/simulator, and the environment all share the same live global
+setup `G`. -/
 theorem GEmulates.compose {pρ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (h : GEmulates G π φ) :
     GEmulates G (gCompose ρ π) (gCompose ρ φ) := by
   rw [gEmulates_iff_gEmulatesDummy] at h ⊢
@@ -1275,9 +1284,9 @@ theorem GEmulates.compose {pρ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (h :
 
 /-- Replacing an ideal functionality by a protocol that realizes it with shared setup `G`, in this
 library's call-bounded (computationally unbounded), fixed-`n`-party, static-corruption shared-setup
-port model (#6043), not the polynomial-time ITM GUC result of [CanettiDPW2007]: if `π` realizes `F`,
-then `gCompose ρ π` emulates the `F`-hybrid protocol `gCompose ρ F.toGlobalProtocol` in the sense of
-`GEmulates`. -/
+port model (#6043), not the polynomial-time ITM GUC result of [CanettiDPW2007] (ePrint 2006/432,
+§2.1 Theorem 2.3, p. 11; proof §2.2.4, pp. 20–22): if `π` realizes `F`, then `gCompose ρ π` emulates
+the `F`-hybrid protocol `gCompose ρ F.toGlobalProtocol` in the sense of `GEmulates`. -/
 theorem GRealizes.compose {F : IdealFunctionality n SubIn SubOut BackQ BackR}
     {pρ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (h : GRealizes G π F) :
     GEmulates G (gCompose ρ π) (gCompose ρ F.toGlobalProtocol) :=
@@ -1285,8 +1294,9 @@ theorem GRealizes.compose {F : IdealFunctionality n SubIn SubOut BackQ BackR}
 
 /-- Modular protocol design with shared setup `G`, in this library's call-bounded (computationally
 unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), not the
-polynomial-time ITM GUC result of [CanettiDPW2007]: if `gCompose ρ F.toGlobalProtocol` realizes `I`
-and `π` realizes `F`, then `gCompose ρ π` realizes `I`. -/
+polynomial-time ITM GUC result of [CanettiDPW2007] (ePrint 2006/432, §2.1 Theorem 2.3, p. 11; proof
+§2.2.4, pp. 20–22): if `gCompose ρ F.toGlobalProtocol` realizes `I` and `π` realizes `F`, then
+`gCompose ρ π` realizes `I`. -/
 theorem GRealizes.compose_trans {GQ GR : Type}
     {F : IdealFunctionality n SubIn SubOut BackQ BackR}
     {I : IdealFunctionality n In Out GQ GR}
@@ -1408,7 +1418,8 @@ theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoi
     (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (Sum.inr ())
   return decide (pOut = some gBit)
 
-private theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
+/-- The coin distinguisher makes two calls, one to the party and one to the setup. -/
+theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
     (coinDistinguisherEnv : GlobalEnvironment 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)).PolyBounded
       2 := fun _ _ => by
   rw [Polynomial.eval_ofNat]
@@ -1453,29 +1464,24 @@ private theorem eval_gExec_indepCoin_any
         ((gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).handle
           (Sum.inl (Sum.inl ((0 : Fin 1), ())))).run ((sS, r), c) =
         pure (some r, ((sS, r), c)) := by
-      simp only [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
+      uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
         IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run, StateT.lift,
-        Machine.runFrom_map, Machine.runFrom_query, ProbOracleComp.sample_pure, bind_pure_comp,
-        Finset.notMem_empty, ↓reduceIte, Functor.map_map]
-      rfl
-    erw [hq1, pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
+        bind_pure_comp, Finset.notMem_empty, ↓reduceIte]
+    erw [hq1]
+    uc_norm
     have hq2 :
         ((gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).handle
           (Sum.inr ())).run ((sS, r), c) =
         pure (c, ((sS, r), c)) := by
-      simp only [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
+      uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
         IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run, StateT.lift,
-        Machine.runFrom_map, Machine.runFrom_query, bind_pure_comp, Functor.map_map]
-      rfl
-    erw [hq2, pure_bind, Machine.runFrom_pure]
-    simp only [Option.some.injEq]
-    rfl
+        bind_pure_comp]
+    erw [hq2]
+    uc_norm [Option.some.injEq]
   rw [GlobalExec, Machine.eval_run_eq_bind_closeEval]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, uniformCoinBool]
-  simp only [PMF.bind_map, Function.comp_def]
+  simp only [uniformCoinBool, pmf_norm]
   congr 1; funext rG
   have hrP :
       ((ProbComp.unifFin 1).eval.bind fun rP =>
@@ -1491,15 +1497,15 @@ private theorem eval_gExec_indepCoin_any
           (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
           ((sS, decide (rP.val = 1)), decide (rG.val = 1)))) =
         PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
-      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1)), Machine.closeEval_pure,
-        PMF.pure_map]
+      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1))]
+      uc_norm
     simp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
       IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hstep ⊢
     simp only [hstep, PMF.bind_const]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hrP ⊢
   rw [hrP]
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+  simp only [PMF.map, Function.comp_def]
 
 /-- In the global-setup model with shared `coinSetup`, every simulator `S` fails to make
 `indepCoinFunc` indistinguishable from `coinReaderProto`: `coinDistinguisherEnv` achieves
@@ -1525,7 +1531,8 @@ theorem gAdvantage_coinSetup_eq_half
 
 /-- **Local-vs-global separation (concrete):** when `coinSetup` is global (`Z` queries it directly),
 `coinReaderProto` does not GUC-realize `indepCoinFunc` for any concrete error `< 1 / 2` at `pA = 1`,
-`pZ = 2`. -/
+`pZ = 2`. Original 1-party library separation witness (motivated by [CanettiDPW2007] §1, pp. 3–4,
+and §3.1, pp. 23–24, not Theorem 3.1). -/
 theorem not_gRealizesWithin_coinSetup (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) (hε : ε 1 2 κ < 1 / 2) :
     ¬ GRealizesWithin coinSetup coinReaderProto indepCoinFunc g ε := by
@@ -1538,7 +1545,8 @@ theorem not_gRealizesWithin_coinSetup (g : Polynomial ℕ)
 
 /-- **Local-vs-global separation (asymptotic):** `coinReaderProto` does not GUC-realize
 `indepCoinFunc` with global setup `coinSetup`, even though `localCoinProto` UC-realizes
-`indepCoinFunc` with zero error. -/
+`indepCoinFunc` with zero error. Original 1-party library separation witness (motivated by
+[CanettiDPW2007] §1, pp. 3–4, and §3.1, pp. 23–24, not Theorem 3.1). -/
 theorem not_gRealizes_coinSetup :
     ¬ GRealizes coinSetup coinReaderProto indepCoinFunc := by
   intro h

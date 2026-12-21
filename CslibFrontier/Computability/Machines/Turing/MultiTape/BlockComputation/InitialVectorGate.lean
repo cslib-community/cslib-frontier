@@ -31,7 +31,7 @@ theorem values_gateExtension_zero {k s p q r m : ℕ} {Q : Type} [Fact p.Prime]
     (hcapacity : r ≤ limit.size) (hb : Encoding.width k s b ≤ r * m)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p))
     (x : Fin (k * 3 + 1) → Fin r → ZMod p) (j : Fin r) :
-    ((values M e (limit, m, r)).getD j.val 0 : ZMod p) =
+    ((values M e ⟨limit, m, r⟩).getD j.val 0 : ZMod p) =
       Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
         (codeGate (MultiTapePTM.ofDeterministic M) w b σ
           (Encoding.encode e) (Encoding.decode e) 0) x j := by

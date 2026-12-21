@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.List.Infix
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Nondeterministic multi-pass streaming algorithms give covers
@@ -164,12 +165,9 @@ theorem mem_passes_iff_exists_chain {s t : List α} {k : ℕ} {q : σ} :
       obtain ⟨r, hr, hq⟩ := A.mem_pass_append.1 hq
       obtain ⟨st, mid, h0, hk, hchain⟩ := ih.1 hq₀
       refine ⟨Function.update st (k + 1) q, Function.update mid k r, ?_, by simp, fun j hj => ?_⟩
-      · rw [Function.update_of_ne (by omega)]
-        exact h0
+      · update_simp using h0
       · rcases (Nat.lt_succ_iff.1 hj).lt_or_eq with hj | rfl
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]
-          exact hchain j hj
+        · update_simp using hchain j hj
         · rw [Function.update_of_ne (by omega), Function.update_self, Function.update_self, hk]
           exact ⟨hr, hq⟩
     · rintro ⟨st, mid, h0, rfl, hchain⟩
@@ -183,8 +181,8 @@ possible between items during each pass, from its start to its end (before `endP
   {q | ∃ s : List α, s.length ≤ m ∧
     ∃ k < p, ∃ t, t <+: s ∧ ∃ q₀ ∈ A.passes s k, q ∈ A.statesFrom q₀ t}
 
-/-- `A` **uses at most `b` bits of memory during `p` passes over streams of length at most `m`**:
-the memory states it can reach have an injective encoding by `b`-bit strings. -/
+/-- The states held between items and before each `endPass` fit into `b` bits. The final
+`endPass` can generate fresh states. A peak memory bound must charge those as well. -/
 @[expose] def SpaceLE (p m b : ℕ) : Prop :=
   ∃ enc : σ → BitString b, Set.InjOn enc (A.reachable p m)
 

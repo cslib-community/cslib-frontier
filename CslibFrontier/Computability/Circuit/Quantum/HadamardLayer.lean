@@ -55,7 +55,7 @@ open Finset GateCode Turing.MultiTapeTM
 variable {N : ℕ}
 
 /-- Hadamard gate codes on the qubits `o, …, o + p - 1`. -/
-def hadamardCodes (o p : ℕ) : List GateCode := (List.range p).map fun j => (true, o + j, [])
+def hadamardCodes (o p : ℕ) : List GateCode := (List.range p).map fun j => ⟨true, o + j, []⟩
 
 private theorem update_glue_blockEmb_snoc {W o p : ℕ} (h : o + (p + 1) ≤ W)
     (X : Fin W → Bool) (z : Fin p → Bool) (c : Bool) :
@@ -97,12 +97,12 @@ theorem eval_hadamardCodes_ket_signVal {W o p : ℕ} (h : o + p ≤ W) (X : Fin 
     have ht : o + p < W := by omega
     rw [hadamardCodes, List.range_succ, List.map_append, Circuit.ofCodes_append,
       Circuit.eval_append,
-      show (List.range p).map (fun j => ((true, o + j, []) : GateCode)) = hadamardCodes o p
+      show (List.range p).map (fun j => (⟨true, o + j, []⟩ : GateCode)) = hadamardCodes o p
         from rfl,
       ih h']
-    obtain ⟨g, hg⟩ : ∃ g, toPlacedGate? W (true, o + p, []) = some g :=
+    obtain ⟨g, hg⟩ : ∃ g, toPlacedGate? W ⟨true, o + p, []⟩ = some g :=
       Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr ⟨ht, rfl⟩)
-    have hC : Circuit.ofCodes W [(true, o + p, [])] = [g] := by simp [Circuit.ofCodes, hg]
+    have hC : Circuit.ofCodes W [⟨true, o + p, []⟩] = [g] := by simp [Circuit.ofCodes, hg]
     simp only [List.map_cons, List.map_nil, hC, map_sum, map_smul, Circuit.eval_cons,
       Circuit.eval_nil, eval_toPlacedGate_hadamard_ket hg ht]
     have hlast (z : Fin p → Bool) : glue (blockEmb o h') z X ⟨o + p, ht⟩ = X ⟨o + p, ht⟩ := by

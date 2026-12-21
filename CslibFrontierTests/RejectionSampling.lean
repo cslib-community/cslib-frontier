@@ -34,7 +34,8 @@ example : boxReject (Fin 1) 2 1 ![1] none ≤ 2 / 5 := by
 /-- The accepted value `1` has probability `1 / 5`, though `1 - 1 = 0` is the only draw that
 produces it. -/
 example : boxReject (Fin 1) 2 1 ![1] (some ![1]) = 5⁻¹ := by
-  rw [boxReject, shiftReject_apply_some (fun _ hz => sub_mem_intBox (by norm_num) hz
+  simp only [boxReject, show (1 : ℕ) ≤ 2 by decide, ↓reduceIte]
+  rw [shiftReject_apply_some (fun _ hz => sub_mem_intBox (by norm_num) hz
     (by decide)), card_intBox]
   simp only [Fintype.card_fin, pow_one]
   rw [ite_eq_left (by decide)]
@@ -49,5 +50,18 @@ example : boxReject (Fin 0) 0 0 0 none = 0 := by
 example : boxReject (Fin 1) 0 0 0 none = 0 := by
   rw [boxReject_apply_none (by omega) (by simp)]
   norm_num
+
+-- Boundary contrast: `β = γ = 1` accepts `0` with probability `1 / 3`, whereas `γ = 1 < 2 = β`
+-- makes the inner box empty and unconditionally aborts (instead of accepting `0` via `1 - 2 = 0`).
+example : boxReject (Fin 1) 1 1 0 (some 0) = 3⁻¹ := by
+  rw [boxReject_apply_some (by omega) (zero_mem_intBox 1), uniformOfFinset_apply,
+    ite_eq_left (by simp), card_intBox]
+  norm_num
+
+example : boxReject (Fin 1) 1 2 0 = PMF.pure none ∧
+    boxReject (Fin 1) 1 2 0 none = 1 ∧
+    boxReject (Fin 1) 1 2 0 (some 0) = 0 := by
+  have h := boxReject_of_lt (ι := Fin 1) (v := 0) (by decide : 1 < 2)
+  exact ⟨h, by simp [h], by simp [h]⟩
 
 end CslibFrontierTests.RejectionSampling

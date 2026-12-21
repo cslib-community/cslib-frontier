@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Reco
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRecut
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEmbedding
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
-import CslibFrontier.Foundations.Geometry.Polygonal.ComplexMul
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Fintype.Card
@@ -636,7 +636,7 @@ theorem query_eq_true_of_unfrozen_embedding {I : FixedRotationInput} (hI : Valid
     (subdivisionGraph_endpoints_declared hI)
     (referenceDrawing I).vertex (referenceDrawing_vertices_injective hI)
   refine query_eq_true_of_positioned_frozen_embedding hI E hE hV fun e he => False.elim ?_
-  simp only [frozenGraph, Segment.frozen] at hF he
+  simp only [frozenGraph] at hF
   exact List.not_mem_nil (hF ▸ List.mem_map_of_mem (List.mem_filter.mpr
     ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩))
 

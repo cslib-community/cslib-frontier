@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.RadixConstruction
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.BitString.Prefix
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Tightness benchmark: radix-`R` shifting circuits for `SHIFT_n^{one-hot}`
@@ -134,7 +132,7 @@ theorem buildRadixCircuit_evalDigit (n d R t : ℕ) (hn : 2 ≤ n) (hd : 2 ≤ d
     funext b
     exact buildRadixCircuit_evalM_selWire n d R t hn hd a s r hr b
   rw [hfn]
-  exact val_equivFin_testBit_eq (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hRt)
+  exact BitString.val_equivFin_testBit (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hRt)
 
 /-- Stage-`r` invariant on one-hot shift `Pi.single s true`: internal gate `(r, k)` computes
 the `a`-vector shifted by the partial residue `s % R ^ (r + 1)`. -/
@@ -295,13 +293,8 @@ theorem exists_radix_oneHotShift_circuit
   have hRt : R ≤ 2 ^ Nat.clog 2 R := Nat.le_pow_clog (by norm_num) R
   have hnRd : n ≤ R ^ d := by
     have h1 : (n : ℝ) ^ ((1 : ℝ) / d) ≤ (R : ℝ) := Nat.le_ceil _
-    have hpow : ((n : ℝ) ^ ((1 : ℝ) / d)) ^ d ≤ (R : ℝ) ^ d :=
-      pow_le_pow_left₀ (by positivity) h1 d
-    rw [← Real.rpow_natCast ((n : ℝ) ^ ((1 : ℝ) / d)) d,
-        ← Real.rpow_mul (le_of_lt hn_pos)] at hpow
-    have hexp : (1 : ℝ) / (d : ℝ) * (d : ℝ) = 1 := by field_simp
-    rw [hexp, Real.rpow_one] at hpow
-    exact_mod_cast hpow
+    have hRpos : (0 : ℝ) < R := by exact_mod_cast (by omega : 0 < R)
+    exact_mod_cast (by real_log [h1] : (n : ℝ) ≤ (R : ℝ) ^ d)
   refine ⟨buildRadixCircuit n d R (Nat.clog 2 R) hn hd,
     buildRadixCircuit_depth_le n d R (Nat.clog 2 R) hn hd,
     buildRadixCircuit_computes n d R (Nat.clog 2 R) hn hd hR2 hRt hnRd,

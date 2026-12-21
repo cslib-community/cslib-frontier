@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
 public import Mathlib.ModelTheory.Graph
 import CslibFrontier.Foundations.Relation.Transport
 import CslibFrontier.Tactic.FinIndex
+import Mathlib.Tactic.FinCases
 
 /-!
 # Canonical ordered directed reachability
@@ -34,8 +35,6 @@ between `Reach` and arbitrary marked `s`–`t` reachability `STReach` (including
 
 ## Main definitions
 
-* `Cslib.Logic.FO.Ordered.Structure.maxElem`: the greatest element `M.size - 1` of a canonically
-  ordered structure.
 * `Cslib.Logic.FO.Ordered.graphVocabulary`: canonical vocabulary for `FirstOrder.Language.graph`.
 * `Cslib.Logic.FO.Ordered.graphAdj`, `Cslib.Logic.FO.Ordered.Reach`: directed edge relation and
   canonical `0`-to-`max` reachability query on ordered graphs.
@@ -74,15 +73,12 @@ public section
 namespace Cslib.Logic.FO.Ordered
 
 open FirstOrder Language
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff reflTransGen_onFun_iff)
 
 /-- Every canonically ordered structure has positive universe size (`2 ≤ M.size`), so `0 : M` is
 available via `OfNat`. -/
 instance Structure.instNeZeroSize {L : Language} (M : Structure L) : NeZero M.size :=
   ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt M.size_ge_two)⟩
-
-/-- The greatest element `M.size - 1` (`max`) of a canonically ordered structure `M`. -/
-abbrev Structure.maxElem {L : Language} (M : Structure L) : M :=
-  ⟨M.size - 1, NumericFunction.index_lt M.size_ge_two .max⟩
 
 private theorem realize_zero_eq {L : Language} {M : Structure L} {α : Type} (v : α → Fin M.size) :
     (zero L).realize v = (0 : Fin M.size) := rfl
@@ -141,10 +137,11 @@ theorem realize_reachSentence (M : Structure Language.graph) :
           (Term.var (Sum.inr (1 : Fin (2 * 1)))))).Realize
         TC.interpretation ScopedEnv.empty (Sum.elim Empty.elim (TC.pair us vs)) ↔
       graphAdj M (us 0) (vs 0) := by
-    simp only [Operator.Formula.realize_ofFO, Formula.realize_rel₂]; rfl
+    simp only [Operator.Formula.realize_ofFO, Formula.realize_rel₂]
+    rfl
   rw [reachSentence, TC.realize_tc_pair, mem_Reach]
   simp only [Matrix.cons_val_fin_one]
-  exact (Relation.reflTransGen_equiv_iff (Equiv.funUnique (Fin 1) (Fin M.size)) hedge
+  exact (reflTransGen_equiv_iff (Equiv.funUnique (Fin 1) (Fin M.size)) hedge
     (fun _ => 0) (fun _ => M.maxElem)).symm
 
 /-- **`Reach` is definable in positive FO(TC).** -/
@@ -168,7 +165,7 @@ private theorem reflTransGen_subtype_iff {α : Type*} {P : α → Prop} {R : α 
       fun u w => R u.val w.val :=
     funext₂ fun u w => propext ⟨fun ⟨_, h⟩ => h, fun h => ⟨⟨u.property, w.property⟩, h⟩⟩
   rw [← hrel]
-  exact (Relation.reflTransGen_onFun_iff Subtype.val_injective hrange).symm
+  exact (reflTransGen_onFun_iff Subtype.val_injective hrange).symm
 
 /-- Pull `Reach` back along a certified ordered domain interpretation into one positive FO(TC)
 sentence over the source language. -/
@@ -236,7 +233,7 @@ theorem PosTCDefinable.of_reduces_Reach {L : Language} {K : Query L} (h : Reduce
       rw [reflTransGen_subtype_iff z₀ m₀]
       change _ ↔ Relation.ReflTransGen (graphAdj (I.map hI M)) zeroIdx maxIdx
       rw [← e.apply_symm_apply zeroIdx, ← e.apply_symm_apply maxIdx]
-      exact Relation.reflTransGen_equiv_iff e hedge z₀ m₀
+      exact reflTransGen_equiv_iff e hedge z₀ m₀
     rw [← hpath]
     simp only [pullbackReachSentence, Operator.Formula.realize_exs, Operator.Formula.realize_conj,
       Operator.Formula.realize_ofFO, TC.realize_tc, Formula.realize_inf, Formula.realize_relabel,
@@ -320,7 +317,8 @@ theorem mem_Reach_boundedReachInterpretation {L : Language} {d : ℕ}
   have heZ : e Z = 0 := Fin.ext (Ordered.lexRank_constantTuple .zero)
   have heT : e T = (I.toDomainInterpretation.map hI M).maxElem := Fin.ext <| by
     change lexRank T = (I.toDomainInterpretation.map hI M).size - 1
-    rw [hc]; exact Ordered.lexRank_constantTuple .max
+    rw [hc]
+    exact Ordered.lexRank_constantTuple .max
   let IsMid (u : Fin (d + 2) → Fin M.size) : Prop :=
     u (tagZeroIdx d) = 0 ∧ u (tagOneIdx d) = maxElem
   let Edge (u w : Fin (d + 2) → Fin M.size) : Prop :=
@@ -354,7 +352,7 @@ theorem mem_Reach_boundedReachInterpretation {L : Language} {d : ℕ}
       hzero_eq, hmax_eq, Edge, IsMid, or_assoc]
   change Relation.ReflTransGen (graphAdj (I.toDomainInterpretation.map hI M)) 0
       (I.toDomainInterpretation.map hI M).maxElem ↔ _
-  rw [← heZ, ← heT, ← Relation.reflTransGen_equiv_iff e hedge Z T]
+  rw [← heZ, ← heT, ← reflTransGen_equiv_iff e hedge Z T]
   have hZ_not_mid : ¬ IsMid Z := fun h => h0_ne_max h.2
   have hT_not_mid : ¬ IsMid T := fun h => h0_ne_max h.1.symm
   have hZ_ne_T : Z ≠ T := fun h => h0_ne_max (congrFun h (tagZeroIdx d))
@@ -497,12 +495,13 @@ theorem mem_Reach_stReachToReachInterpretation
         ((LHom.sumInl : stGraphLanguage →ᴸ language stGraphLanguage).onRelation (.inl .adj))
         (.var (.inl (0 : Fin 1))) (.var (.inr (0 : Fin 1)))).Realize (Sum.elim a b) ↔
       Language.Structure.RelMap (L := stGraphLanguage) (.inl .adj) ![a 0, b 0] := by
-    simp only [Formula.realize_rel₂, Term.realize_var, Sum.elim_inl, Sum.elim_inr]; rfl
+    simp only [Formula.realize_rel₂, Term.realize_var, Sum.elim_inl, Sum.elim_inr]
+    rfl
   refine (exists₂_congr fun x y => ?_).trans
     (uEquiv.exists_congr_right.trans (exists_congr fun _ => uEquiv.exists_congr_right))
   simp only [Formula.realize_rel₁, Term.realize_var]
-  exact ⟨fun ⟨hx, hxy, hy⟩ => ⟨hx, hy, (Relation.reflTransGen_equiv_iff uEquiv hstep x y).mp hxy⟩,
-    fun ⟨hx, hy, hxy⟩ => ⟨hx, (Relation.reflTransGen_equiv_iff uEquiv hstep x y).mpr hxy, hy⟩⟩
+  exact ⟨fun ⟨hx, hxy, hy⟩ => ⟨hx, hy, (reflTransGen_equiv_iff uEquiv hstep x y).mp hxy⟩,
+    fun ⟨hx, hy, hxy⟩ => ⟨hx, (reflTransGen_equiv_iff uEquiv hstep x y).mpr hxy, hy⟩⟩
 
 /-- **Endpoint normalization**: `STReach` first-order reduces to canonical `0`-to-`max` `Reach`
 (including when `s = t`). -/
@@ -553,10 +552,10 @@ theorem mem_STReach_reachToSTReachInterpretation
   rw [mem_STReach, mem_Reach]
   refine ⟨fun ⟨s', t', hs', ht', hpath⟩ => ?_, fun hpath =>
     ⟨e 0, e M.maxElem, (hsrc 0).mpr rfl, (htgt _).mpr rfl,
-      (Relation.reflTransGen_equiv_iff e hadj _ _).mp hpath⟩⟩
+      (reflTransGen_equiv_iff e hadj _ _).mp hpath⟩⟩
   obtain ⟨s, rfl⟩ := e.surjective s'
   obtain ⟨t, rfl⟩ := e.surjective t'
-  rwa [(hsrc s).mp hs', (htgt t).mp ht', ← Relation.reflTransGen_equiv_iff e hadj] at hpath
+  rwa [(hsrc s).mp hs', (htgt t).mp ht', ← reflTransGen_equiv_iff e hadj] at hpath
 
 /-- `Reach` first-order reduces to `STReach`. -/
 theorem reach_reduces_STReach : Reduces Reach STReach :=

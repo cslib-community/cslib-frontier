@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Exponent
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -92,13 +93,9 @@ private theorem width_bounds {w : ℕ} (hw : 2 ≤ w) :
     lia
   have hbits : listBits w ≤ (2 ^ w) ^ 2 := by
     simpa only [sq] using Nat.mul_le_mul_left (2 ^ w) h
-  refine ⟨?_, ?_, hbits⟩
-  · have hh := Nat.clog_mono_right 2
-      (show 2 ^ w ≤ listBits w from Nat.le_mul_of_pos_right _ (by lia))
-    rwa [Nat.clog_pow 2 w (by decide)] at hh
-  · apply le_trans (b := w + w) _ (by nlinarith)
-    apply Nat.clog_le_of_le_pow
-    simpa only [pow_add, sq] using hbits
+  have hlo : 2 ^ w ≤ listBits w := Nat.le_mul_of_pos_right _ (by lia)
+  have hhi : Nat.clog 2 (listBits w) ≤ w + w := by nat_log
+  exact ⟨by nat_log, hhi.trans (by nlinarith), hbits⟩
 
 private theorem large_width {b : ℝ} (hb : 0 < b) :
     ∀ᶠ w : ℕ in atTop, 128 ≤ w ∧ 6 ≤ (w : ℝ) ^ b ∧

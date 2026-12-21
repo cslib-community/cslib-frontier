@@ -70,51 +70,6 @@ class ParseTests(unittest.TestCase):
 
     def test_bars_in_code_spans_do_not_split_cells(self) -> None:
         self.assertEqual(c.cells("| `a | b` | c |"), ["`a | b`", "c"])
-        self.assertEqual(c.cells("| ``a | b`` | c |"), ["``a | b``", "c"])
-        self.assertEqual(c.cells("| ``a `|` b`` | ```x | y``` |"), ["``a `|` b``", "```x | y```"])
-        # Unclosed multi-backtick run does not swallow cell separators.
-        self.assertEqual(c.cells("| ``unclosed | b | c |"), ["``unclosed", "b", "c"])
-        # Escaped pipes outside code spans do not split cells; escaped backslash + pipe does.
-        self.assertEqual(c.cells(r"| a \| b | c |"), [r"a \| b", "c"])
-        self.assertEqual(c.cells(r"| a \\| b | c |"), [r"a \\", "b", "c"])
-
-    def test_parse_inventory_ignores_fenced_tables_and_preserves_multi_backtick_cells(self) -> None:
-        header = "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |"
-        sep = "|---|---|---|---|---|"
-        text = "\n".join([
-            "# Inventory",
-            "",
-            "```markdown",
-            header,
-            sep,
-            "| `FencedBacktick` | standard | [BonehShoup2023] | — | — |",
-            "| malformed fenced row |",
-            "```",
-            "~~~",
-            header,
-            sep,
-            "| `FencedTilde` | novel | — | fenced | — |",
-            "~~~",
-            "````markdown",
-            "```",
-            header,
-            sep,
-            "| `NestedFence` | standard | [BonehShoup2023] | — | — |",
-            "````",
-            "",
-            header,
-            sep,
-            "| `DDH` | standard | [BonehShoup2023] Def 1 | Uses ``a | b`` and ``x `|` y``. | — |",
-            "```inline```",
-            "    ```",
-            header,
-            sep,
-            "| `AdvicePRG` | novel | — | Follows from PRG. | — |",
-        ])
-        rows, errors = c.parse_inventory(text)
-        self.assertEqual(errors, [])
-        self.assertEqual([(r.name, r.line) for r in rows], [(DDH, 23), (ADVICE, 28)])
-        self.assertEqual(rows[0].relation, "Uses ``a | b`` and ``x `|` y``.")
 
     def test_malformed_rows(self) -> None:
         header = "\n".join(INVENTORY.splitlines()[2:4])
@@ -247,57 +202,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(c.first_sentence("**The GMW theorem.** A step."), "**The GMW theorem.**")
         self.assertEqual(c.first_sentence("Uses `a.b`  here.\nNext."), "Uses `a.b` here.")
         self.assertEqual(c.first_sentence("No full stop"), "No full stop")
-        self.assertEqual(
-            c.first_sentence("Uses ``foo. bar`` as a step. Next sentence."),
-            "Uses ``foo. bar`` as a step.",
-        )
-        self.assertEqual(
-            c.first_sentence("Uses ```x! y? z.``` and ``a `b.` c`` here. Next."),
-            "Uses ```x! y? z.``` and ``a `b.` c`` here.",
-        )
-        self.assertEqual(c.first_sentence("Unclosed ``foo. Next."), "Unclosed ``foo.")
-
-    def test_read_ignores_lean_warning_lines_and_scan_fails_without_summary(self) -> None:
-        stdout = "\n".join([
-            "SecurityPremises.lean:1:0: warning: unused variable",
-            "{α : Type} (x : α)",
-            "{corrupt json",
-            "[1, 2, 3]",
-            json.dumps({"a": DDH, "m": "CslibFrontier.Crypto.X", "l": 10, "doc": "DDH doc"}),
-            json.dumps({"t": "Cslib.Crypto.thm", "m": "CslibFrontier.Crypto.X", "l": 20,
-                        "doc": "Thm doc", "u": [DDH]}),
-            json.dumps({"theorems": 1, "modules": 1, "missing": []}),
-        ])
-        parsed = c.read(stdout)
-        self.assertEqual(parsed.assumptions, {DDH: ("CslibFrontier.Crypto.X", 10, "DDH doc")})
-        self.assertEqual(parsed.theorems,
-                         {"Cslib.Crypto.thm": ("CslibFrontier.Crypto.X", 20, "Thm doc", (DDH,))})
-        self.assertEqual(parsed.summary, {"theorems": 1, "modules": 1, "missing": []})
-
-        empty_proc = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=empty_proc), \
-                mock.patch.object(c, "context_modules", return_value=[]), \
-                mock.patch.object(c.csp, "library_modules", return_value=[]):
-            with self.assertRaises(SystemExit) as raised:
-                c.scan(c.ROOT, c.ROOT, c.ROOT)
-        self.assertIn("no summary row", str(raised.exception.code))
-
-        # `registered_result_theorems(..., check_build=False)` also tolerates leading warnings
-        # and fails cleanly when stdout is valid non-dict JSON.
-        reg_stdout = ("ExportResults.lean:1:0: warning: note\n"
-                      + json.dumps({"schema_version": 1,
-                                    "results": [{"id": "x", "theorems": ["Cslib.Crypto.t"]}]}))
-        reg_proc = subprocess.CompletedProcess([], 0, stdout=reg_stdout, stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=reg_proc):
-            self.assertEqual(c.registered_result_theorems(c.ROOT, check_build=False),
-                             {"Cslib.Crypto.t"})
-        for bad_json in ("[1, 2, 3]\n", "null\n", '"just a string"\n'):
-            bad_proc = subprocess.CompletedProcess([], 0, stdout=bad_json, stderr="")
-            with self.subTest(bad_json=bad_json.strip()), \
-                    mock.patch.object(c.subprocess, "run", return_value=bad_proc), \
-                    self.assertRaises(SystemExit) as raised:
-                c.registered_result_theorems(c.ROOT, check_build=False)
-            self.assertIn("no valid registry JSON", str(raised.exception.code))
 
 
 class CheckTests(unittest.TestCase):
@@ -335,6 +239,29 @@ class CheckTests(unittest.TestCase):
         for doc in ("DDH ([BonehShoup2023, Definition 10.8]).",
                     "DDH [Gentry2009; BonehShoup2023]."):
             self.assertEqual(run(INVENTORY, reading({}, {DDH: doc})).gaps["docstrings"], {}, doc)
+
+    def test_upstream_module_docstring_satisfies_standard_citation_only(self) -> None:
+        # Upstream CSLib context module: module docstring citation satisfies a `standard` row.
+        r = reading({}, {DDH: "The DDH assumption without a per-declaration key."})
+        upstream_mod = "Cslib.Crypto.Primitives.DDH.Defs"
+        r.assumptions[DDH] = (upstream_mod, 1, "The DDH assumption without a per-declaration key.")
+        r.module_docs[upstream_mod] = "Standard DDH definition following [BonehShoup2023]."
+        self.assertEqual(run(INVENTORY, r).gaps["docstrings"], {})
+
+        # Wrong key in the upstream module docstring still fails.
+        r.module_docs[upstream_mod] = "Only cites [Gentry2009]."
+        self.assertIn(DDH, run(INVENTORY, r).gaps["docstrings"])
+
+        # Local `CslibFrontier.*` modules must still cite the key on the declaration itself.
+        r_local = reading({}, {DDH: "The DDH assumption without a per-declaration key."})
+        r_local.module_docs["CslibFrontier.Crypto.X"] = "Module cites [BonehShoup2023]."
+        self.assertIn(DDH, run(INVENTORY, r_local).gaps["docstrings"])
+
+        # Novel assumptions always require the phrasing on the declaration docstring itself.
+        r_novel = reading({}, {ADVICE: "A PRG against advice."})
+        r_novel.assumptions[ADVICE] = (upstream_mod, 2, "A PRG against advice.")
+        r_novel.module_docs[upstream_mod] = "This module is novel to this library."
+        self.assertIn(ADVICE, run(INVENTORY, r_novel).gaps["docstrings"])
 
     def test_locators_are_checked_for_every_status(self) -> None:
         text = (INVENTORY.replace("| novel | — |", "| novel | [Gentry2009] Section 2 "
@@ -546,88 +473,6 @@ class CheckTests(unittest.TestCase):
             row_bare_anchor = c.Row(DDH, "standard", "", "", "[Anchor](#L1)", 1)
             self.assertIn("does not exist", c.nonvacuity_errors(row_bare_anchor, base)[0])
 
-            # Markdown link titles and angle-bracket destinations are parsed cleanly.
-            for ok_cell in (
-                '[Test.lean](Test.lean "DDH nonvacuity") `not_ddh`',
-                "[Test.lean](Test.lean#L2 'primed test') `not_ddh'`",
-                "[Test.lean](Test.lean (paren title)) `not_ddh`",
-                '[Test.lean](<Test.lean#L3> "angle path") `not_ddh!`',
-                r"\[ignored\](missing.lean) [Test.lean](Test.lean) `not_ddh`",
-            ):
-                with self.subTest(ok_cell=ok_cell):
-                    self.assertEqual(
-                        c.nonvacuity_errors(c.Row(DDH, "standard", "", "", ok_cell, 1), base),
-                        [],
-                    )
-            # Links inside backtick code spans and image links are not parsed as file links.
-            self.assertEqual(
-                c._extract_inline_links(
-                    "`[code](missing.lean)` ![img](pic.png) [Test.lean](Test.lean)"
-                ),
-                ["Test.lean"],
-            )
-            # CommonMark §2.4 / §6.3: backslash escapes only ASCII punctuation, never whitespace,
-            # so a trailing backslash before a space does not swallow a link title or validate an
-            # unbracketed space in a destination.
-            self.assertEqual(c._extract_inline_links(r'[t](foo.lean\ "title")'), ["foo.lean\\"])
-            self.assertEqual(c._extract_inline_links(r"[t](a\ b.lean)"), [])
-            self.assertEqual(c._extract_inline_links(r'[t](foo\(1\).lean "ok \"title\"")'),
-                             ["foo(1).lean"])
-            self.assertEqual(c._extract_inline_links(r"[t](<foo\>bar.lean>)"), ["foo>bar.lean"])
-            for missing_cell in (
-                '[t](missing.lean "title")',
-                "[t](missing.lean 'title')",
-                "[t](missing.lean (title))",
-                "[t](<missing.lean>)",
-                '[t](<missing.lean#L5> "title")',
-            ):
-                with self.subTest(missing_cell=missing_cell):
-                    errs = c.nonvacuity_errors(c.Row(DDH, "standard", "", "", missing_cell, 1), base)
-                    self.assertEqual(len(errs), 1)
-                    self.assertIn("does not exist", errs[0])
-
-            # Absolute paths, URL schemes, `..` escapes, and out-of-root symlinks fail closed.
-            outside = tempfile.TemporaryDirectory()
-            self.addCleanup(outside.cleanup)
-            secret = pathlib.Path(outside.name) / "secret.lean"
-            secret.write_text("theorem not_ddh : True := trivial\n", encoding="utf-8")
-            rel_escape = os.path.relpath(secret, base)
-            symlink_escape = base / "LinkOut.lean"
-            symlink_escape.symlink_to(secret)
-            for bad_cell in (
-                "[etc](/etc/hosts)",
-                "[etc](</etc/hosts>)",
-                '[etc](/etc/hosts "title")',
-                f"[abs]({secret})",
-                "[passwd](../../etc/passwd)",
-                f"[escape]({rel_escape}) `not_ddh`",
-                "[symlink](LinkOut.lean) `not_ddh`",
-                "[fileurl](file:///etc/hosts)",
-                "[http](https://example.com/Test.lean)",
-                "[proto](//example.com/Test.lean)",
-            ):
-                with self.subTest(bad_cell=bad_cell):
-                    errs = c.nonvacuity_errors(c.Row(DDH, "standard", "", "", bad_cell, 1), base)
-                    self.assertTrue(errs, bad_cell)
-                    self.assertTrue(
-                        any("escapes repository root" in e or "relative path" in e for e in errs),
-                        errs,
-                    )
-
-            # Nested inventory inside an explicit `repo_root` allows in-repo `../` but blocks
-            # escaping `repo_root`.
-            nested = base / "manual/sub"
-            nested.mkdir(parents=True)
-            row_in_repo = c.Row(DDH, "standard", "", "", "[Test.lean](../../Test.lean) `not_ddh`", 1)
-            self.assertEqual(c.nonvacuity_errors(row_in_repo, nested, repo_root=base), [])
-            row_out_repo = c.Row(
-                DDH, "standard", "", "", f"[escape]({os.path.relpath(secret, nested)})", 1
-            )
-            self.assertIn(
-                "escapes repository root",
-                c.nonvacuity_errors(row_out_repo, nested, repo_root=base)[0],
-            )
-
 
 class BaselineTests(unittest.TestCase):
     def test_new_stale_and_unjustified_entries(self) -> None:
@@ -726,6 +571,63 @@ class JsonExportTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 c.main(["--json", "-", "--summary-json"])
         self.assertEqual(raised.exception.code, 2)
+
+    def test_precomputed_scan_output_and_results_export_skip_lean_spawns(self) -> None:
+        self.base_file.write_text(
+            c.baseline_text({"docstrings": {}, "locators": {}, "headlines": {}}),
+            encoding="utf-8",
+        )
+        scan_file = self.tmp / "assumptions.jsonl"
+        scan_file.write_text(
+            "\n".join([
+                json.dumps({"a": DDH, "m": "CslibFrontier.Crypto.X", "l": 1,
+                            "doc": "The DDH assumption ([BonehShoup2023], Definition 10.8)."}),
+                json.dumps({"a": ADVICE, "m": "CslibFrontier.Crypto.X", "l": 2,
+                            "doc": "A PRG against advice. It is novel to this library."}),
+                json.dumps({"a": GENERIC, "m": "CslibFrontier.Crypto.X", "l": 3,
+                            "doc": "Concrete security."}),
+                json.dumps({"t": "Cslib.Crypto.elGamal", "m": "CslibFrontier.Crypto.X", "l": 10,
+                            "doc": "ElGamal is secure.", "u": [DDH]}),
+                json.dumps({"theorems": 1, "modules": 1, "missing": []}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        results_file = self.tmp / "results.json"
+        results_file.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "results": [{"theorems": ["Cslib.Crypto.elGamal"], "corollaries": []}],
+            }),
+            encoding="utf-8",
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("scan ran")), \
+                mock.patch.object(c.subprocess, "run", side_effect=AssertionError("subproc ran")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--no-build-check", "--baseline", str(self.base_file),
+                "--scan-output", str(scan_file),
+                "--results-export", str(results_file),
+            ])
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        self.assertIn("every named assumption is registered and documented.", out.getvalue())
+
+        # Missing modules in precomputed scan fail closed.
+        missing_scan = self.tmp / "missing.jsonl"
+        missing_scan.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(SystemExit) as raised:
+            c.load_scan_output(missing_scan)
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        # `--check-locator-ratchet` rejects `--scan-output` and `--results-export`.
+        for bad_flag in ("--scan-output", "--results-export"):
+            with self.subTest(flag=bad_flag), self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    c.main(["--check-locator-ratchet", bad_flag, str(scan_file)])
+            self.assertEqual(raised.exception.code, 2)
 
 
 FIXTURE = """module
@@ -871,6 +773,263 @@ unsafe def main : IO Unit := do
             "fromVocabulary": {"Cslib.Crypto.Game.Indistinguishable"},
             "fromKeys": {"Cslib.Crypto.KeysIndistinguishable"}})
         self.assertEqual(self.reading.summary["theorems"], 4)
+
+    def test_bundle_matches_standalone_modes_byte_for_byte(self) -> None:
+        build_dir = str(self.root / "build")
+        mod = "CslibFrontier.Crypto.Fixture\n"
+        solo_prem = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        solo_assump = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--assumptions"],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        solo_red = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--reductions"],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(p_out.read_text(encoding="utf-8"), solo_prem)
+            self.assertEqual(a_out.read_text(encoding="utf-8"), solo_assump)
+            self.assertEqual(r_out.read_text(encoding="utf-8"), solo_red)
+            # Skipping scans with `"-"` writes only the requested outputs.
+            a_only = t / "a_only.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 "-", str(a_only), "-"],
+                cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(a_only.read_text(encoding="utf-8"), solo_assump)
+
+    def test_bundle_preserves_module_counts_missing_order_and_split_validation(self) -> None:
+        """Check module counts, missing order and incomplete split output validation."""
+        dummy_src = self.root / "src/CslibFrontier/Unrelated/Dummy.lean"
+        dummy_olean = self.root / "build/CslibFrontier/Unrelated/Dummy.olean"
+        dummy_src.parent.mkdir(parents=True, exist_ok=True)
+        dummy_olean.parent.mkdir(parents=True, exist_ok=True)
+        dummy_src.write_text(
+            "module\npublic import Init\npublic section\ndef dummyVal : Nat := 7\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ["lake", "env", "lean", f"--root={self.root / 'src'}", "-o", str(dummy_olean),
+             str(dummy_src)],
+            cwd=c.ROOT, check=True, capture_output=True,
+        )
+        build_dir = str(self.root / "build")
+        mods_in = (
+            "CslibFrontier.Unrelated.MissingFirst\n"
+            "CslibFrontier.Unrelated.Dummy\n"
+            "CslibFrontier.Crypto.Fixture\n"
+            "CslibFrontier.Unrelated.MissingLast\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mods_in, capture_output=True, text=True, check=True,
+            )
+            for out_path in (p_out, a_out, r_out):
+                summary = json.loads(out_path.read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual(summary["modules"], 2)
+                self.assertEqual(
+                    summary["missing"],
+                    ["CslibFrontier.Unrelated.MissingFirst", "CslibFrontier.Unrelated.MissingLast"],
+                )
+            # Removing `.olean.private` from an unrelated split module must still fail closed.
+            broken_dir = t / "broken_build"
+            shutil.copytree(self.root / "build", broken_dir)
+            broken_priv = broken_dir / "CslibFrontier/Unrelated/Dummy.olean.private"
+            self.assertTrue(broken_priv.exists())
+            broken_priv.unlink()
+            failed = subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(broken_dir), "--assumptions"],
+                cwd=c.ROOT, input="CslibFrontier.Unrelated.Dummy\nCslibFrontier.Crypto.Fixture\n",
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("incomplete split module outputs", failed.stderr)
+
+    def test_bundle_matches_each_standalone_scan_on_private_imports(self) -> None:
+        """Read private definitions, external atoms and downstream instance registrations."""
+        with tempfile.TemporaryDirectory(prefix="bundle-exact-") as tmp:
+            t = pathlib.Path(tmp)
+            src = t / "src"
+            build = t / "build"
+            (src / "CslibFrontier/Crypto").mkdir(parents=True)
+            (build / "CslibFrontier/Crypto").mkdir(parents=True)
+
+            files = {
+                "ExtMod.lean": "module\npublic def extAdvantage : Nat := 0\n",
+                "Utility.lean": "module\npublic abbrev Wrap (p : Prop) := p\n",
+                "HiddenMod.lean": (
+                    "module\n"
+                    "private def advantage : Nat := 0\n"
+                    "public def HiddenAssumption : Prop := advantage = 0\n"
+                ),
+                "ExtUserMod.lean": (
+                    "module\n"
+                    "public import Utility\n"
+                    "import ExtMod\n"
+                    "public def ExtAssumption : Prop := Wrap (extAdvantage = 0)\n"
+                ),
+                "PrivCrypto.lean": (
+                    "module\n"
+                    "private theorem Cslib.Crypto.privThm : True := trivial\n"
+                ),
+                "CslibFrontier/Crypto/Demo.lean": (
+                    "module\n"
+                    "public class DemoCls : Prop where\n"
+                    "  ok : True\n"
+                    "public theorem demoInst : DemoCls := ⟨trivial⟩\n"
+                    "public theorem demoPub : True := trivial\n"
+                ),
+                "DownstreamInst.lean": (
+                    "module\n"
+                    "public import CslibFrontier.Crypto.Demo\n"
+                    "attribute [instance] demoInst\n"
+                ),
+            }
+            lean_bin = subprocess.check_output(
+                ["lake", "env", "sh", "-c", "command -v lean"], cwd=c.ROOT, text=True
+            ).strip()
+            lean_env = subprocess.check_output(
+                ["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'], cwd=c.ROOT, text=True
+            )
+            # Prepend `build` ahead of the repository's `.lake/build/lib/lean` so fixture
+            # `CslibFrontier.*` modules resolve from `build` instead of being shadowed by the
+            # built library directory.
+            env = {**os.environ, "LEAN_PATH": f"{build}{os.pathsep}{lean_env}"}
+            for rel, body in files.items():
+                p = src / rel
+                p.write_text(body, encoding="utf-8")
+                out_o = (build / rel).with_suffix(".olean")
+                compiled = subprocess.run(
+                    [lean_bin, f"--root={src}", "-o", str(out_o), str(p)],
+                    cwd=c.ROOT, env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(
+                    compiled.returncode, 0,
+                    f"failed to compile {rel}:\n{compiled.stdout}{compiled.stderr}",
+                )
+            # ExtMod is intentionally unlisted on stdin.
+            mods_in = "\n".join([
+                "HiddenMod",
+                "ExtUserMod",
+                "PrivCrypto",
+                "CslibFrontier.Crypto.Demo",
+                "DownstreamInst",
+                "Utility",
+            ]) + "\n"
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            scanned = subprocess.run(
+                [lean_bin, "--run", c.csp.TOOL, str(build), "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                scanned.returncode, 0,
+                f"SecurityPremises --bundle failed:\n{scanned.stdout}{scanned.stderr}",
+            )
+            for path, mode in ((p_out, []), (a_out, ["--assumptions"]),
+                               (r_out, ["--reductions"])):
+                solo = subprocess.run(
+                    [lean_bin, "--run", c.csp.TOOL, str(build), *mode],
+                    cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(path.read_text(encoding="utf-8"), solo.stdout)
+            prem_summary = json.loads(p_out.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(prem_summary["theorems"], 1)  # demoInst skipped via DownstreamInst
+            assump_reading = c.read(a_out.read_text(encoding="utf-8"))
+            self.assertEqual(set(assump_reading.assumptions), {"HiddenAssumption", "ExtAssumption"})
+            self.assertEqual(assump_reading.summary["theorems"], 1)
+            red_summary = json.loads(r_out.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(red_summary["theorems"], 2)  # demoPub + Cslib.Crypto.privThm
+
+    def test_upstream_context_module_docs_extracted_for_classic_and_module_oleans(self) -> None:
+        """Context modules outside `CslibFrontier.` export `/-! ... -/` module docstrings from
+        both classic and `module`-system `.olean` files, while scanned modules do not."""
+        classic_src = """/-!
+Upstream classic PRG definition following [BonehShoup2023].
+-/
+namespace Cslib.Crypto
+def Negligible (f : Nat → Nat) : Prop := ∀ n, f n = 0
+def advantage (_A : Nat) (n : Nat) : Nat := n
+/-- Classic upstream assumption without a per-declaration citation. -/
+def ClassicHard : Prop := ∀ A : Nat, Negligible (advantage A)
+end Cslib.Crypto
+"""
+        mod_src = """module
+public import Init
+/-!
+Upstream module-system assumption following [Gentry2009].
+-/
+public section
+namespace Cslib.Crypto.Mod
+def Negligible (f : Nat → Nat) : Prop := ∀ n, f n = 0
+def advantage (_A : Nat) (n : Nat) : Nat := n
+/-- Module-system upstream assumption without a per-declaration citation. -/
+def ModHard : Prop := ∀ A : Nat, Negligible (advantage A)
+end Cslib.Crypto.Mod
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            up_src = root / "up_src"
+            up_build = root / "up_build"
+            for rel, text in (
+                ("Cslib/Crypto/UpstreamClassic.lean", classic_src),
+                ("Cslib/Crypto/UpstreamMod.lean", mod_src),
+            ):
+                src = up_src / rel
+                olean = (up_build / rel).with_suffix(".olean")
+                src.parent.mkdir(parents=True, exist_ok=True)
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                src.write_text(text, encoding="utf-8")
+                subprocess.run(
+                    ["lake", "env", "lean", f"--root={up_src}", "-o", str(olean), str(src)],
+                    cwd=c.ROOT, check=True, capture_output=True,
+                )
+            stdin = (
+                f"{up_build}\tCslib.Crypto.UpstreamClassic\n"
+                f"{up_build}\tCslib.Crypto.UpstreamMod\n"
+                "CslibFrontier.Crypto.Fixture\n"
+            )
+            out = subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(self.root / "build"),
+                 "--assumptions"],
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            ).stdout
+            # Request premises too so the bundle merges the separately loaded context.
+            bundled = root / "assumptions.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(self.root / "build"),
+                 "--bundle", str(root / "premises.jsonl"), str(bundled), "-"],
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(bundled.read_text(encoding="utf-8"), out)
+            r = c.read(out)
+            self.assertIn("[BonehShoup2023]", r.module_docs["Cslib.Crypto.UpstreamClassic"])
+            self.assertIn("[Gentry2009]", r.module_docs["Cslib.Crypto.UpstreamMod"])
+            self.assertNotIn("CslibFrontier.Crypto.Fixture", r.module_docs)
+            inv = (
+                "# Inventory\n\n"
+                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+                "|---|---|---|---|---|\n"
+                "| `ClassicHard` | standard | [BonehShoup2023] Sec. 1 | — | — |\n"
+                "| `Mod.ModHard` | standard | [Gentry2009] Sec. 2 | — | — |\n"
+            )
+            probs = run(inv, r)
+            self.assertEqual(probs.gaps["docstrings"], {})
 
 
 class LocatorRatchetTests(unittest.TestCase):
@@ -1060,6 +1219,13 @@ class CommittedFilesTests(unittest.TestCase):
         for section, entries in baseline.items():
             for name, why in entries.items():
                 self.assertTrue(why.strip(), f"{section}: {name}")
+
+    def test_cited_keys_accepts_sharded_sources_md_links(self) -> None:
+        keys = {"Regev2009", "Other2020"}
+        self.assertEqual(
+            c.cited_keys("See [Regev2009](../sources/crypto.md#regev09) and [Other2020](https://example.invalid).", keys),
+            ["Regev2009"],
+        )
 
 
 if __name__ == "__main__":

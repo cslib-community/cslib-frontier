@@ -4,172 +4,164 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Native
+import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform
 
 /-!
-# Tests for Ring-LWE and Module-LWE Public-Key Encryption
+# Tests for Ring-LWE and Module-LWE Encryption, Native Codecs, and Secret Sampling
 
-Concrete evaluations and nonvacuity checks for:
-1. Commutativity and associativity of `negacyclicMul`, `rotMatrix_negacyclicMul`, and the
-   ring-bilinearity identities `innerPoly_moduleSISMap_eq` and `innerPoly_moduleSISMap_add_sub`.
-2. Polynomial message encoding `encodePolyMsg` and centered-lift rounding `decodePolyMsg`,
-   including bounded-error recovery `decodePolyMsg_encodePolyMsg_add_noise` and an explicit
-   decryption-failure witness when noise exceeds `q / 4`.
-3. End-to-end Ring-LWE and Module-LWE key generation, encryption and decryption
-   (`moduleLWEKeyGen`, `moduleLWEEncrypt`, `moduleLWEDecrypt`) and the bounded-noise correctness
-   theorem `moduleLWEDecrypt_moduleLWEEncrypt_eq`.
-4. Embedding of public keys and ciphertexts into `(k + 1) × k` Module-LWE instances
-   (`extendPublicKeyMatrix`, `extendCiphertext`, `extendCiphertext_moduleLWEEncrypt`) and the
-   two-hop security reduction bounds (`uniformKeyEncryptionLaw_eq_sampleLaw_map`,
-   `uniformSample_mask_eq_uniform`, `advantage_realEncryptionView_uniform_le`,
-   `advantage_realEncryptionView_msg_le`).
+Concrete boundary and failure witnesses for:
+1. Polynomial message encoding, threshold boundary, and RLWE/MLWE encryption round-trips and
+   `(k + 1) × k` ciphertext embedding.
+2. Certified native key generation and decryption edge dimensions (`k = 0`, `n = 0`, `q = 1`,
+   128-bit modulus, strict threshold `7` vs `8`, and malformed `decodeIntBin` fallbacks).
+3. Uniform-secret decryption failure rate (`7/16` over `ZMod 16`) vs small-secret CBD support.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ModuleEncryption
 
-open Cslib Cslib.Crypto Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Probability ProbComp Turing.MultiTapeTM
 open scoped _root_.Matrix ENNReal NNReal
 
-/-! ### 1. Negacyclic commutativity, associativity and ring bilinearity -/
+/-! ### 1. Encoding thresholds, RLWE/MLWE round-trip, and ciphertext embedding -/
 
-/-- Concrete check of `negacyclicMul_comm` in `ℤ[X] / (X⁴ + 1)`. -/
-example :
-    negacyclicMul (![1, 2, -1, 3] : Fin 4 → ℤ) ![2, 0, 1, -2] =
-      negacyclicMul (![2, 0, 1, -2] : Fin 4 → ℤ) ![1, 2, -1, 3] := by
-  decide
+-- Over `ZMod 17` (`q / 4 = 4`), error 3 decodes cleanly while error 5 flips `false` to `true`.
+example : encodePolyMsg 17 ![false, true, true, false] = (![0, 8, 8, 0] : Fin 4 → ZMod 17) ∧
+    decodePolyMsg (encodePolyMsg 17 ![false] + ![5]) = ![true] := by decide
 
-/-- Concrete check of `rotMatrix_negacyclicMul` and `negacyclicMul_assoc` in `ℤ[X] / (X³ + 1)`. -/
-example :
-    rotMatrix (negacyclicMul (![1, -2, 3] : Fin 3 → ℤ) ![2, 1, -1]) =
-      rotMatrix (![1, -2, 3] : Fin 3 → ℤ) * rotMatrix (![2, 1, -1] : Fin 3 → ℤ) := by
-  decide
-
-example :
-    negacyclicMul (negacyclicMul (![1, -2, 3] : Fin 3 → ℤ) ![2, 1, -1]) ![0, 1, 2] =
-      negacyclicMul (![1, -2, 3] : Fin 3 → ℤ)
-        (negacyclicMul (![2, 1, -1] : Fin 3 → ℤ) ![0, 1, 2]) := by
-  decide
-
-/-- Concrete check of the adjoint identity `innerPoly_moduleSISMap_eq` for a `2 × 2` module matrix
-over `ℤ_17[X] / (X² + 1)`. -/
-abbrev testMat : Matrix (Fin 2) (Fin 2) (Fin 2 → ZMod 17) :=
-  !![![3, 5], ![2, 11]; ![7, 1], ![4, 9]]
-
-abbrev testSecret : Fin 2 → Fin 2 → ZMod 17 :=
-  ![![1, -1], ![0, 1]]
-
-abbrev testRandom : Fin 2 → Fin 2 → ZMod 17 :=
-  ![![1, 1], ![-1, 0]]
-
-example :
-    innerPoly (moduleSISMap testMat testSecret) testRandom =
-      innerPoly (moduleSISMap testMat.transpose testRandom) testSecret := by
-  decide
-
-/-! ### 2. Polynomial message encoding and centered-lift rounding -/
-
-/-- Over `ZMod 17` (`q / 2 = 8`, `q / 4 = 4`), `encodePolyMsg 17 ![false, true, true, false]`
-is `![0, 8, 8, 0]`, and adding error `![3, -3, 3, -2]` (bounded by `B = 3`, with
-`4 * 3 + 2 = 14 < 17`) still decodes to `![false, true, true, false]`. -/
-example :
-    encodePolyMsg 17 ![false, true, true, false] = (![0, 8, 8, 0] : Fin 4 → ZMod 17) := by
-  decide
-
-example :
-    decodePolyMsg
-      (encodePolyMsg 17 ![false, true, true, false] +
-        fun i => ((![3, -3, 3, -2] : Fin 4 → ℤ) i : ZMod 17)) =
-      ![false, true, true, false] :=
-  decodePolyMsg_encodePolyMsg_add_noise (B := 3) (by decide)
-    ![false, true, true, false] (by decide)
-
-/-- Boundary failure witness: when the error reaches `5 > 17 / 4 = 4`, an encoded `false` bit (`0`)
-is perturbed to `5` and decodes to `true`. -/
-example :
-    decodePolyMsg (encodePolyMsg 17 ![false] + ![5]) = ![true] := by
-  decide
-
-/-! ### 3. End-to-end Ring-LWE / Module-LWE encryption and bounded-noise correctness -/
-
-/-- Concrete parameters with module rank `k = 1`, ring degree `n = 2`, modulus `q = 29`, and
-norm bounds `B_s = B_r = B_e = 1`, satisfying `4 * (2 * 1 * 2 * 1 * 1 + 1) + 2 = 22 < 29`. -/
-abbrev rlweA : Matrix (Fin 1) (Fin 1) (Fin 2 → ZMod 29) :=
-  !![![11, 7]]
-
-abbrev rlweS : Fin 1 → Fin 2 → ZMod 29 := ![![1, -1]]
-abbrev rlweE : Fin 1 → Fin 2 → ZMod 29 := ![![1, 0]]
-abbrev rlweR : Fin 1 → Fin 2 → ZMod 29 := ![![-1, 1]]
-abbrev rlweE₁ : Fin 1 → Fin 2 → ZMod 29 := ![![0, -1]]
-abbrev rlweE₂ : Fin 2 → ZMod 29 := ![1, -1]
-
-/-- Checked application of `moduleLWEDecrypt_moduleLWEEncrypt_eq` for all four `2`-bit messages
-over `ℤ_29[X] / (X² + 1)`. -/
-example (m : Fin 2 → Bool) :
-    moduleLWEDecrypt rlweS
-      (moduleLWEEncrypt (moduleLWEKeyGen rlweA rlweS rlweE) rlweR rlweE₁ rlweE₂ m) = m :=
-  moduleLWEDecrypt_moduleLWEEncrypt_eq (B_s := 1) (B_r := 1) (B_e := 1)
-    (le_refl 1) (by decide) rlweA (by decide) (by decide) (by decide) (by decide) (by decide) m
-
-/-- Concrete `k = 2, n = 2, q = 41` Module-LWE instance
-(`4 * (2 * 2 * 2 * 1 * 1 + 1) + 2 = 38 < 41`). -/
-abbrev mlweA : Matrix (Fin 2) (Fin 2) (Fin 2 → ZMod 41) :=
+private abbrev mlweA : Matrix (Fin 2) (Fin 2) (Fin 2 → ZMod 41) :=
   !![![13, 4], ![7, 22]; ![5, 19], ![31, 2]]
+private abbrev mlweS : Fin 2 → Fin 2 → ZMod 41 := ![![1, -1], ![1, 0]]
+private abbrev mlweE : Fin 2 → Fin 2 → ZMod 41 := ![![0, 1], ![-1, 1]]
+private abbrev mlweR : Fin 2 → Fin 2 → ZMod 41 := ![![1, 1], ![-1, 0]]
+private abbrev mlweE₁ : Fin 2 → Fin 2 → ZMod 41 := ![![1, 0], ![0, -1]]
+private abbrev mlweE₂ : Fin 2 → ZMod 41 := ![-1, 1]
 
-abbrev mlweS : Fin 2 → Fin 2 → ZMod 41 := ![![1, -1], ![1, 0]]
-abbrev mlweE : Fin 2 → Fin 2 → ZMod 41 := ![![0, 1], ![-1, 1]]
-abbrev mlweR : Fin 2 → Fin 2 → ZMod 41 := ![![1, 1], ![-1, 0]]
-abbrev mlweE₁ : Fin 2 → Fin 2 → ZMod 41 := ![![1, 0], ![0, -1]]
-abbrev mlweE₂ : Fin 2 → ZMod 41 := ![-1, 1]
-
-example :
-    moduleLWEDecrypt mlweS
-      (moduleLWEEncrypt (moduleLWEKeyGen mlweA mlweS mlweE)
-        mlweR mlweE₁ mlweE₂ ![true, false]) = ![true, false] :=
-  moduleLWEDecrypt_moduleLWEEncrypt_eq (B_s := 1) (B_r := 1) (B_e := 1)
-    (le_refl 1) (by decide) mlweA (by decide) (by decide) (by decide) (by decide) (by decide)
-    ![true, false]
-
-/-! ### 4. `(k + 1) × k` Module-LWE embedding and security reduction checks -/
-
-/-- Concrete check of `extendCiphertext_moduleLWEEncrypt` on the `k = 2, n = 2, q = 41` instance. -/
 example :
     let pk := moduleLWEKeyGen mlweA mlweS mlweE
-    extendCiphertext (moduleLWEEncrypt pk mlweR mlweE₁ mlweE₂ ![true, false]) =
-      ModuleLWE.sample (extendPublicKeyMatrix pk) mlweR (Fin.cons mlweE₂ mlweE₁) +
-        Fin.cons (encodePolyMsg 41 ![true, false]) 0 := by
-  decide
+    moduleLWEDecrypt mlweS (moduleLWEEncrypt pk mlweR mlweE₁ mlweE₂ ![true, false]) =
+        ![true, false] ∧
+      extendCiphertext (moduleLWEEncrypt pk mlweR mlweE₁ mlweE₂ ![true, false]) =
+        ModuleLWE.sample (extendPublicKeyMatrix pk) mlweR (Fin.cons mlweE₂ mlweE₁) +
+          Fin.cons (encodePolyMsg 41 ![true, false]) 0 := by decide
 
-/-- Checked instantiation of the public-key indistinguishability reduction
-`publicKey_indistinguishable_of_decisionModuleLWE`, the `(k + 1) × k` ciphertext embedding
-reduction `uniformKeyEncryptionLaw_eq_sampleLaw_map`, and the two-hop CPA security bounds
-`advantage_realEncryptionView_uniform_le` and `advantage_realEncryptionView_msg_le`. -/
-example (k n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (noise : (κ : ℕ) → PMF (Fin (n κ) → ZMod (q κ)))
-    (hMLWE : DecisionModuleLWE k k n q noise) :
-    ComputationallyIndistinguishable
-      (fun s => (moduleLWEPublicKeyLaw (k s) (n s) (q s) (noise s)).map ModuleLWE.encodeSample)
-      (ModuleLWE.uniformEnsemble k k n q) :=
-  publicKey_indistinguishable_of_decisionModuleLWE k n q noise hMLWE
+/-! ### 2. Native decryption and key-generation edge cases -/
 
-example {k n q : ℕ} [NeZero q] (noise : PMF (Fin n → ZMod q)) (m : Fin n → Bool) :
-    uniformKeyEncryptionLaw k n q noise m =
-      (ModuleLWE.sampleLaw (PMF.uniformOfFintype (Fin k → Fin n → ZMod q))
-        (PMF.pi fun _ : Fin (k + 1) => noise)).map (maskExtendedSampleEquiv m) :=
-  uniformKeyEncryptionLaw_eq_sampleLaw_map k n q noise m
+example :
+    ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) → List Bool,
+      ComputableInPolyTime run
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits encBits)) encBits ∧
+      run (((0, 2), 29), (ModuleSIS.encodeVec (0 : Fin 0 → Fin 2 → ℤ),
+        SIS.encodeMatrix (extendCiphertext ((0, ![7, 8]) : ModuleLWECiphertext 0 2 29)))) =
+        [false, true] ∧
+      run (((1, 0), 29), (ModuleSIS.encodeVec (0 : Fin 1 → Fin 0 → ℤ),
+        SIS.encodeMatrix (extendCiphertext ((0, 0) : ModuleLWECiphertext 1 0 29)))) = [] ∧
+      run (((1, 2), 1), (ModuleSIS.encodeVec (![![0, 0]]),
+        SIS.encodeMatrix (extendCiphertext ((0, 0) : ModuleLWECiphertext 1 2 1)))) =
+        [false, false] := by
+  obtain ⟨run, hnative, hrun⟩ := exists_computableInPolyTime_moduleLWEDecrypt
+  refine ⟨run, hnative, ?_, ?_, ?_⟩
+  · rw [hrun 0 2 29 (by decide)]; decide
+  · rw [hrun 1 0 29 (by decide)]; rfl
+  · rw [hrun 1 2 1 (by decide)]; decide
 
-example {k n q : ℕ} [NeZero q] (noise : PMF (Fin n → ZMod q))
-    (m₀ m₁ : Fin n → Bool)
-    (D : ModuleLWEPublicKey k n q × ModuleLWECiphertext k n q → Game) :
-    Game.advantage
-      ((realEncryptionView k n q noise m₀).bind D)
-      ((realEncryptionView k n q noise m₁).bind D) ≤
-    Game.advantage
-      ((realEncryptionView k n q noise m₀).bind D)
-      ((uniformEncryptionView k n q).bind D) +
-    Game.advantage
-      ((realEncryptionView k n q noise m₁).bind D)
-      ((uniformEncryptionView k n q).bind D) :=
-  advantage_realEncryptionView_msg_le noise m₀ m₁ D
+example : ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool,
+    ComputableInPolyTime run
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) encBits ∧
+    run (((2, 2), 6),
+      (ModuleSIS.encodeMatrix (!![![1, 2], ![3, 1]; ![2, 1], ![1, 1]] :
+        Matrix (Fin 2) (Fin 2) (Fin 2 → ZMod 6)),
+        (ModuleSIS.encodeVec (![![-1, 2], ![3, -2]]),
+          ModuleSIS.encodeVec (![![1, -1], ![-2, 3]])))) =
+      ModuleLWE.encodeSample
+        ((!![![1, 2], ![3, 1]; ![2, 1], ![1, 1]] : Matrix (Fin 2) (Fin 2) (Fin 2 → ZMod 6)),
+          ![![1, 2], ![5, 1]]) ∧
+    run (((1, 1), 2 ^ 128 + 1),
+      (ModuleSIS.encodeMatrix (0 : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod (2 ^ 128 + 1))),
+        (ModuleSIS.encodeVec (![![2 ^ 128]]), ModuleSIS.encodeVec (![![-1]])))) =
+      ModuleLWE.encodeSample
+        ((0 : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod (2 ^ 128 + 1))), ![![-1]]) := by
+  obtain ⟨run, hnative, hrun⟩ := exists_computableInPolyTime_moduleLWEKeyGen
+  refine ⟨run, hnative, ?_, ?_⟩
+  · rw [hrun 2 2 6 (by decide)]; congr 1; decide
+  · rw [hrun 1 1 (2 ^ 128 + 1) (by decide)]; congr 1; decide
+
+example : decodeIntBin [] = 0 ∧ decodeIntBin [true] = 0 ∧
+    decodeIntBin [true, false, false] = 0 := by decide
+
+/-! ### 3. Uniform-secret failure rate (`7/16`) vs small-secret CBD support -/
+
+example : (![![1, -1]] : Fin 1 → Fin 2 → ZMod 32) ∈
+    (PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin 2 => LWE.noiseLaw 5 1).support := by
+  rw [PMF.mem_support_pi_iff]; intro j
+  rw [PMF.mem_support_pi_iff]; intro i
+  fin_cases j; fin_cases i <;> apply (PMF.mem_support_map_iff _ _ _).mpr
+  · exact ⟨1, (mem_support_sampleCenteredBinomial_iff 1 1).mpr (by decide), rfl⟩
+  · exact ⟨-1, (mem_support_sampleCenteredBinomial_iff 1 (-1)).mpr (by decide), rfl⟩
+
+private def outcome (a s r : ZMod 16) : Bool :=
+  moduleLWEDecrypt (![![s]])
+    (moduleLWEEncrypt (moduleLWEKeyGen (!![![a]]) (![![s]]) (![![1]]))
+      (![![r]]) (![![1]]) (![1]) (![true])) 0
+
+private theorem outcome_eq (a s r : ZMod 16) :
+    outcome a s r = decide (4 < (9 + r - s).valMinAbs.natAbs) := by
+  have hphase :
+      (moduleLWEEncrypt (moduleLWEKeyGen (!![![a]]) (![![s]]) (![![1]]))
+        (![![r]]) (![![1]]) (![1]) (![true])).2 -
+        innerPoly (moduleLWEEncrypt (moduleLWEKeyGen (!![![a]]) (![![s]]) (![![1]]))
+          (![![r]]) (![![1]]) (![1]) (![true])).1 (![![s]]) = ![9 + r - s] := by
+    rw [moduleLWEDecrypt_phase_eq]
+    ext i; fin_cases i
+    simpa [encodePolyMsg, innerPoly, negacyclicMul, rotMatrix, Pi.smul_apply,
+      smul_eq_mul, Function.comp_def, Matrix.vecHead] using
+      (show (8 : ZMod 16) + (r - s + 1) = 9 + r - s by ring)
+  unfold outcome moduleLWEDecrypt
+  rw [hphase]
+  rfl
+
+-- With uniform secrets and errors 1 over `ZMod 16`, decryption of `true` succeeds only `7/16`.
+example (a : ZMod 16) : (do
+    let s ← PMF.uniformOfFintype (ZMod 16)
+    let r ← PMF.uniformOfFintype (ZMod 16)
+    pure (outcome a s r)) true = (7 / 16 : ℝ≥0∞) := by
+  have hunif (s : ZMod 16) :
+      (PMF.uniformOfFintype (ZMod 16)).map (outcome a s) =
+        (PMF.uniformOfFintype (ZMod 16)).map (fun x => decide (4 < x.valMinAbs.natAbs)) := by
+    calc
+      _ = ((PMF.uniformOfFintype (ZMod 16)).map (· + (9 - s))).map
+          (fun x => decide (4 < x.valMinAbs.natAbs)) := by
+        rw [PMF.map_comp]
+        congr 1 with r : 1
+        rw [outcome_eq]; congr 4; change 9 + r - s = r + (9 - s); ring
+      _ = _ := by rw [PMF.uniformOfFintype_map_add_right]
+  have hlaw : (do
+      let s ← PMF.uniformOfFintype (ZMod 16)
+      let r ← PMF.uniformOfFintype (ZMod 16)
+      pure (outcome a s r)) =
+        (PMF.uniformOfFintype (ZMod 16)).map (fun x => decide (4 < x.valMinAbs.natAbs)) := by
+    change (PMF.uniformOfFintype (ZMod 16)).bind
+      (fun s => (PMF.uniformOfFintype (ZMod 16)).map (outcome a s)) = _
+    simp only [hunif, PMF.bind_const]
+  rw [hlaw, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  change (PMF.uniformOfFintype (ZMod 16)).toOuterMeasure
+    {x | decide (4 < x.valMinAbs.natAbs) = true} = _
+  rw [PMF.toOuterMeasure_uniformOfFintype]
+  have hcard : (Finset.univ.filter (fun x : ZMod 16 =>
+      decide (4 < x.valMinAbs.natAbs) = true)).card = 7 := by decide
+  simp only [Set.mem_ofPred_eq] at *
+  rw [hcard]
+  norm_num [div_eq_mul_inv]
 
 end CslibFrontierTests.Crypto.ModuleEncryption

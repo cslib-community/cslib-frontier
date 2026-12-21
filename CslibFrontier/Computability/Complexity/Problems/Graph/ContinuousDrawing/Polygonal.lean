@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Topology.PathHomotopy
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Topology.Path
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -30,6 +30,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Cslib.Polygonal Set
+open Cslib.ForMathlib.Path.Homotopy (trans_mem)
 
 variable {G : Graph}
 
@@ -347,7 +348,7 @@ theorem DiskCuts.exists_polygonal_embedding_preserving_joins_on_closed
     have hattach : (L.trans ((p e).toPath.cast (ends e).1.symm (ends e).2.symm)).trans R =
         ((Path.segment x (p e).start).trans (p e).toPath).trans (Path.segment (p e).finish y) := by
       rw [← hL, ← hR, ← Path.cast_trans, ← Path.cast_trans, Path.cast_rfl_rfl]
-    refine ⟨_, Path.Homotopy.trans_mem (U := Kᶜ) (J.cast rfl hattach) T hJ ?_⟩
+    refine ⟨_, trans_mem (U := Kᶜ) (J.cast rfl hattach) T hJ ?_⟩
     intro st hk
     exact Set.disjoint_left.mp hd
       (Or.inr (mem_iUnion.mpr ⟨e, hT (mem_range_self st)⟩)) hk

@@ -42,7 +42,7 @@ steps on every supported execution against every stateful oracle. -/
 theorem exists_computesOracleInTimeOn_runOracle {Operation α : Type} [DecidableEq Operation]
     [Finite Operation] {k : ℕ} {Control : Type} [Finite Control]
     (machine : Turing.MultiTapePTM k Bool Control Operation) {input : α ↪ List Bool}
-    {clock t s : α → ℕ} (hclock : ComputableInO clock input encUnary t s) :
+    {clock t s : α → ℕ} (hclock : ComputableInOWithOutput clock input encUnary t s) :
     ∃ c, ComputesOracleInTimeOn input encBits (fun a => c * (t a + clock a + 1))
       (fun a => machine.runOracle (clock a) (input a)) := by
   obtain ⟨c, ⟨r, State, _, tm, htm⟩, -⟩ := Internal.NormalForm.inO hclock
@@ -77,7 +77,7 @@ theorem exists_computesOracleInTimeOn_runOracle {Operation α : Type} [Decidable
       _ padding s (hprepare a)
   refine ⟨?_, fun final hfinal => ?_⟩
   · simp only [MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map, hrun, PMF.map_comp,
-      encBits, Function.Embedding.coe_refl, Prod.map_comp_map, Function.id_comp, Function.comp_id]
+      coe_encBits, Prod.map_comp_map, Function.id_comp, Function.comp_id]
     rfl
   · rw [hrun] at hfinal
     obtain ⟨result, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.TreeEval.Basic
+public import CslibFrontier.Computability.TreeEval.Ary.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Computability.Language
 public import Mathlib.Data.Fin.VecNotation
@@ -34,7 +34,7 @@ string that is not the word of a formula is not a member. Formulas of depth `0`,
 included.
 
 The value of a formula is that of a Tree Evaluation instance with values of one bit
-(`Cslib.TreeEval.Tree`).
+(`Cslib.TreeEval.Ary.Tree`).
 
 ## Main definitions
 
@@ -63,6 +63,8 @@ The value of a formula is that of a Tree Evaluation instance with values of one 
 -/
 
 public section
+
+open Cslib.ForMathlib.List (flatMap_eq_flatMap_iff_of_forall_length_eq)
 
 namespace Cslib.Complexity
 
@@ -207,12 +209,13 @@ theorem length_labelOrder (d : ℕ) : (labelOrder d).length + 1 = 2 ^ d := by
 
 /-- The balanced formula of depth `d` with the connective `op p` at the internal node `p` and the
 bit `leaf p` at the leaf `p`, as a Tree Evaluation instance with values of one bit. -/
-@[expose] def tree : (d : ℕ) → (List Bool → Connective) → (List Bool → Bool) → TreeEval.Tree 1 d
+@[expose] def tree : (d : ℕ) → (List Bool → Connective) → (List Bool → Bool) →
+    TreeEval.Ary.Tree 2 1 d
   | 0, _, leaf => .leaf fun _ => leaf []
   | d + 1, op, leaf =>
-    .node (fun a b _ => (op []).eval (a 0) (b 0))
-      (tree d (fun p => op (false :: p)) fun p => leaf (false :: p))
-      (tree d (fun p => op (true :: p)) fun p => leaf (true :: p))
+    .node (fun v _ => (op []).eval (v 0 0) (v 1 0))
+      ![tree d (fun p => op (false :: p)) fun p => leaf (false :: p),
+        tree d (fun p => op (true :: p)) fun p => leaf (true :: p)]
 
 /-- The value of the balanced formula of depth `d` with the connectives `op` and the bits `leaf`. -/
 @[expose] def value (d : ℕ) (op : List Bool → Connective) (leaf : List Bool → Bool) : Bool :=
@@ -415,7 +418,7 @@ theorem BalancedFormula.word_mem_iff {d : ℕ} {op : List Bool → Connective}
     word d op leaf ∈ balancedFormulaEvaluation ↔ value d op leaf = true := by
   rw [mem_balancedFormulaEvaluation_iff (length_word ..)]
   refine ⟨fun ⟨op', leaf', h, hv⟩ => ?_, fun h => ⟨op, leaf, rfl, h⟩⟩
-  rw [word, word, List.flatMap_eq_flatMap_iff_of_forall_length_eq fun _ _ => by simp] at h
+  rw [word, word, flatMap_eq_flatMap_iff_of_forall_length_eq fun _ _ => by simp] at h
   rw [← hv]
   exact value_congr
     (fun p hp => Connective.code_injective (List.ofFn_injective (h _ (inl_mem_nodes.2 hp))))

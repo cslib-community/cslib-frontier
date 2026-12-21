@@ -4,19 +4,21 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
+import CslibFrontier.GameTheory.Cooperative.MulticastLowerBounds
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Multicast cost sharing: concrete witnesses, boundary cases, and mechanism separations
 
 Checked examples and non-vacuity witnesses for
-`CslibFrontier.GameTheory.Cooperative.MulticastCostSharing`:
+`CslibFrontier.GameTheory.Cooperative.MulticastCostSharing` and
+`CslibFrontier.GameTheory.Cooperative.MulticastLowerBounds`:
 
 1. **Concrete 4-node Y-shaped multicast tree (`yMulticast`)**:
    - Root `0`, trunk `(0, 1)` of cost `6`, left leaf `(1, 2)` of cost `2` housing receivers `0, 1`,
@@ -39,6 +41,8 @@ Checked examples and non-vacuity witnesses for
    - Injectivity of `pathBottomShare 3`, bottom-service characterization, and concrete `(4 : ℕ∞)`
      communication complexity lower bound.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.MulticastCostSharing
 
@@ -459,6 +463,107 @@ example :
   · rw [mem_pathMulticast_shMechanism_serviced_iff]
   · have h := le_ecomplexityFun_pathMulticast_shServiced (k := 3) (by omega)
     norm_num at h
-    exact h
+    simpa only [MulticastInstance.shMechanism_serviced] using h
+
+/-- Concrete disjoint vs. intersecting separation on `disjointnessMulticast 3 3`. -/
+example :
+    let x₀ : Cslib.BitString 3 := ![true, false, false]
+    let y₀ : Cslib.BitString 3 := ![false, true, false]
+    let x₁ : Cslib.BitString 3 := ![false, true, false]
+    let y₁ : Cslib.BitString 3 := ![false, true, false]
+    (disjointnessMulticast 3 3).shMechanism.serviced (disjointnessBidProfile 3 x₀ y₀) = ∅ ∧
+    disjointnessShBit 3 3 (by decide) x₀ y₀ = false ∧
+    Sum.inr (⟨0, by decide⟩, false) ∈
+      (disjointnessMulticast 3 3).shMechanism.serviced (disjointnessBidProfile 3 x₁ y₁) ∧
+    disjointnessShBit 3 3 (by decide) x₁ y₁ = true := by
+  intro x₀ y₀ x₁ y₁
+  have hdisj0 : Cslib.Communication.disjointness x₀ y₀ = true := by decide
+  have hdisj1 : Cslib.Communication.disjointness x₁ y₁ = false := by decide
+  refine ⟨(disjointnessMulticast_shMechanism_serviced_eq_empty_iff (by decide) x₀ y₀).mpr hdisj0,
+    ?_, (mem_disjointnessMulticast_shMechanism_serviced_iff (by decide) x₁ y₁).mpr hdisj1, ?_⟩
+  · rw [disjointnessShBit_eq_not_disjointness, hdisj0]; rfl
+  · rw [disjointnessShBit_eq_not_disjointness, hdisj1]; rfl
+
+/-! ## 4. Two-link, synchronous protocol, and two-branch lower-bound constructions -/
+
+private def msgNeighborProto (d : ℕ) :
+    SyncTreeProtocol (vBranchTree d) ℕ ℕ ℕ ℕ where
+  init _ x := x
+  send _ _ s := s
+  update _ s recv := s + (recv .root).getD 0 + (recv .trunk).getD 0
+  output _ s := s
+
+example :
+    disjointnessBidProfile 2 ![true, false] ![false, true] (Sum.inl ⟨0, by decide⟩) = 1 / 3 ∧
+    disjointnessBidProfile 2 ![true, false] ![false, true] (Sum.inl ⟨1, by decide⟩) = 1 / 7 ∧
+    disjointnessBidProfile 2 ![true, false] ![false, true]
+      (Sum.inr (⟨0, by decide⟩, false)) = 1 / 4 ∧
+    disjointnessBidProfile 2 ![true, false] ![false, true]
+      (Sum.inr (⟨1, by decide⟩, false)) = 1 / 6 ∧
+    twoLinkMC.edgeCost ⟨1, by decide⟩ = 1 ∧
+    twoLinkMC.tree.parent (twoLinkMC.loc true) = twoLinkMC.loc false ∧
+    twoLinkMC.tree.parent (twoLinkMC.loc false) = twoLinkMC.tree.root ∧
+    twoLinkMC.toCostSharingGame.cost {false} = 1 ∧
+    twoLinkMC.toCostSharingGame.cost ∅ = 0 ∧
+    (msgNeighborProto 1).runState
+      (fun v => match v with | .root => 10 | .trunk => 3 | .branch _ _ => 1) 0 .trunk = 3 ∧
+    (msgNeighborProto 1).runOutput
+      (fun v => match v with | .root => 10 | .trunk => 3 | .branch _ _ => 1) 0 .root = 10 ∧
+    (msgNeighborProto 1).runOutput
+      (fun v => match v with | .root => 10 | .trunk => 3 | .branch _ _ => 1) 0 .trunk = 3 ∧
+    (msgNeighborProto 1).runState
+      (fun v => match v with | .root => 10 | .trunk => 3 | .branch _ _ => 1) 1 .trunk = 13 ∧
+    (msgNeighborProto 1).runOutput
+      (fun v => match v with | .root => 10 | .trunk => 3 | .branch _ _ => 1)
+      1 (.branch false ⟨0, by decide⟩) = 4 ∧
+    vBranchParent (VBranchNode.branch (d := 1) true ⟨0, by decide⟩) = VBranchNode.trunk ∧
+    (vBranchTree 2).parent (VBranchNode.branch false ⟨1, by decide⟩) =
+      VBranchNode.branch false ⟨0, by decide⟩ ∧
+    (vBranchMulticast 2 (by decide : 1 ≤ 2)).edgeCost .trunk = 1 ∧
+    (vBranchMulticast 2 (by decide : 1 ≤ 2)).loc true = .branch true ⟨1, by decide⟩ ∧
+    (¬ (vBranchTree 2).ReachableWithin 3 (.branch false ⟨1, by decide⟩)
+        (.branch true ⟨1, by decide⟩) ∧
+      (vBranchTree 2).ReachableWithin 4 (.branch false ⟨1, by decide⟩)
+        (.branch true ⟨1, by decide⟩)) ∧
+    (vBranchMulticast 2 (by decide : 1 ≤ 2)).toCostSharingGame.cost {true} = 1 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · dsimp only [disjointnessBidProfile]; norm_num
+  · dsimp only [disjointnessBidProfile]; norm_num
+  · dsimp only [disjointnessBidProfile]; norm_num
+  · dsimp only [disjointnessBidProfile]; norm_num
+  · rw [twoLinkMC_edgeCost]; norm_num
+  · simp only [twoLinkMC_loc_true, twoLinkMC_loc_false, twoLinkMC_tree_parent]
+  · simp only [twoLinkMC_loc_false, twoLinkMC_tree_parent, twoLinkMC_tree_root]
+  · simp only [twoLinkMC_cost, Finset.singleton_nonempty, ↓reduceIte]
+  · simp only [twoLinkMC_cost, Finset.not_nonempty_empty, ↓reduceIte]
+  · rfl
+  · rfl
+  · rw [SyncTreeProtocol.runOutput_zero]; rfl
+  · rw [SyncTreeProtocol.runState_succ]
+    dsimp only [msgNeighborProto, SyncTreeProtocol.runState_zero]
+    have hadj : (vBranchTree 1).toSimpleGraph.Adj .trunk .root :=
+      Or.inl ⟨(fun h => by cases h), rfl⟩
+    have hself : ¬ (vBranchTree 1).toSimpleGraph.Adj .trunk .trunk :=
+      (vBranchTree 1).toSimpleGraph.loopless.irrefl _
+    simp only [hadj, hself, ↓reduceIte]
+    rfl
+  · dsimp only [SyncTreeProtocol.runOutput, msgNeighborProto]
+    rw [SyncTreeProtocol.runState_succ]
+    dsimp only [msgNeighborProto, SyncTreeProtocol.runState_zero]
+    have hna : ¬ (vBranchTree 1).toSimpleGraph.Adj (.branch false ⟨0, by decide⟩) .root := by
+      rintro (⟨_, h⟩ | ⟨h, _⟩)
+      · simp [vBranchTree, vBranchParent] at h
+      · exact h rfl
+    have hadj : (vBranchTree 1).toSimpleGraph.Adj (.branch false ⟨0, by decide⟩) .trunk :=
+      Or.inl ⟨(fun h => by cases h), rfl⟩
+    simp only [hna, hadj, ↓reduceIte]
+    rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · exact ⟨vBranchTree_not_reachableWithin_leaves (d := 2) (r := 3) (by decide),
+      vBranchTree_reachableWithin_two_mul (by decide : 1 ≤ 2) _ _⟩
+  · simp only [vBranchMulticast_cost, Finset.singleton_nonempty, ↓reduceIte]
 
 end CslibFrontierTests.GameTheory.MulticastCostSharing

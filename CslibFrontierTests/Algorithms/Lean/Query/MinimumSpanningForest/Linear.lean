@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Ties
 import Mathlib.Tactic.FinCases
 
@@ -35,9 +36,7 @@ private def multi : Fin 6 → Sym2 (Fin 5)
   | 4 => s(0, 2)
   | 5 => s(3, 4)
 
-private def weight : Fin 6 → ℕ := Fin.val
-
-private theorem weight_injective : Function.Injective weight := Fin.val_injective
+private abbrev weight : Fin 6 → ℕ := Fin.val
 
 /-- The lightest edge leaving the vertex set `P` is in the minimum spanning forest. -/
 private theorem mem_msf_of_cut {W : Type} [LinearOrder W] (w : Fin 6 → W)
@@ -82,7 +81,7 @@ private theorem msf_multi : msf multi weight univ = {1, 3, 5} :=
 /-- Algorithm 2, run against the comparison oracle of the weights, returns the minimum spanning
 forest `{1, 3, 5}`. -/
 example : (linearMsf linearMsfSteps multi univ).eval (LEQuery.keyOracle weight) = {1, 3, 5} := by
-  rw [eval_linearMsf _ weight_injective, msf_multi]
+  rw [eval_linearMsf _ Fin.val_injective, msf_multi]
 
 /-- **Theorem 4.1 on the instance**: some comparison program computes the minimum spanning forest
 of the multigraph for every assignment of distinct weights, with at most `6 C` comparisons; for
@@ -92,16 +91,31 @@ example : ∃ C : ℕ, ∃ p : FreeM (LEQuery (Fin 6)) (Finset (Fin 6)),
       p.countQueries (LEQuery.keyOracle weight) ≤ C * 6 := by
   obtain ⟨C, hC⟩ := exists_msf_program_countQueries_le
   obtain ⟨p, hp⟩ := hC multi univ
-  obtain ⟨heval, hcount⟩ := hp weight weight_injective
+  obtain ⟨heval, hcount⟩ := hp weight Fin.val_injective
   exact ⟨C, p, heval.trans msf_multi, by simpa using hcount⟩
 
 /-- On the empty edge set, Algorithm 2 makes no comparison: the Borůvka steps have nothing to
 scan, and no edge remains. -/
 example : (linearMsf linearMsfSteps multi ∅).countQueries (LEQuery.keyOracle weight) = 0 := by
   obtain ⟨D, hD⟩ := countQueries_linearMsf_le
-  have := hD multi ∅ weight weight_injective
+  have := hD multi ∅ weight Fin.val_injective
   simp only [card_empty, Nat.cast_zero, mul_zero] at this
   exact Nat.eq_zero_of_le_zero (by exact_mod_cast this)
+
+/-! ### Borůvka steps on self-loops and empty edge sets -/
+
+/-- A self-loop is never selected: on the self-loop alone, a Borůvka step selects nothing. -/
+example : (boruvkaStep multi {0}).eval (LEQuery.keyOracle weight) = ∅ := by
+  refine subset_empty.1 fun e he => ?_
+  have hmsf := boruvkaStep_subset_msf multi {0} weight he
+  have he0 : e = 0 := mem_singleton.1 (msf_subset weight hmsf)
+  subst he0
+  exact absurd hmsf (notMem_msf_of_isDiag weight (by decide))
+
+/-- On the empty edge set a Borůvka step makes zero comparisons against every oracle. -/
+example (oracle : {ι : Type} → LEQuery (Fin 6) ι → ι) :
+    (boruvkaStep multi ∅).countQueries oracle = 0 :=
+  Nat.le_zero.1 (countQueries_boruvkaStep_le multi ∅ oracle)
 
 /-! ### Tied weights -/
 

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth
+import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
 
 /-! # Tests for optimal fanout-bounded prefix circuits (Sergeev 2025) -/
 
@@ -42,59 +43,95 @@ example : 1 + maxCircuitWidthUpper 2 0 = 2 ∧
   rw [w2_star_zero, w2_star_one, w2_star_two, w2_star_three]
   decide
 
--- Exact optimal depths `D(N, 2)` for `N = 1 .. 8` matching `⌊log₂ N⌋ + ⌊log₂(2N / 3)⌋`.
-example : optimalPrefixDepth 1 2 = 0 :=
+-- Exact optimal depths `D(N, 2)` for `N = 1 .. 8` matching `⌊log₂ N⌋ + ⌊log₂(2N / 3)⌋`,
+-- and infeasible fanout boundaries `D(1, 0) = ⊤` and `D(2, 1) = ⊤` (with `D(1, 1) = 0`).
+example : optimalPrefixDepth 1 0 = ⊤ :=
+  (optimalPrefixDepth_eq_top_iff (by decide)).mpr (by decide)
+
+example : optimalPrefixDepth 2 1 = ⊤ :=
+  (optimalPrefixDepth_eq_top_iff (by decide)).mpr (by decide)
+
+example : optimalPrefixDepth 1 1 = 0 :=
   optimalPrefixDepth_one le_rfl
 
+example : optimalPrefixDepth 1 2 = 0 :=
+  optimalPrefixDepth_one (by decide)
+
 example : optimalPrefixDepth 2 2 = 1 := by
-  have hle : optimalPrefixDepth 2 2 ≤ 1 :=
-    (optimalPrefixDepth_two_le_iff (by decide) (by decide)).mpr (by rw [w2_star_zero])
+  have hle : optimalPrefixDepth 2 2 ≤ 1 := by
+    have h := (optimalPrefixDepth_two_le_iff (N := 2) (D := 1) (by decide) (by decide)).mpr (by
+      rw [Nat.sub_self, w2_star_zero])
+    exact_mod_cast h
   have hgt : ¬ optimalPrefixDepth 2 2 = 0 := by
     intro h0
     obtain ⟨c, hopt, hfan, hd⟩ := exists_optimalPrefixCircuit_depth_eq (N := 2) (k := 2)
-      le_rfl (by decide)
+      (by decide) (by decide)
+    have hcd0 : c.depth = 0 := Nat.cast_eq_zero.mp (hd.trans h0)
     have hw := width_le_maxCircuitWidthUpper_two (by decide) hopt hfan
-    rw [hd, h0, w2_star_zero] at hw
+    rw [hcd0, w2_star_zero] at hw
     omega
-  omega
+  exact le_antisymm hle (Order.one_le_iff_ne_zero.mpr hgt)
 
 example : optimalPrefixDepth 3 2 = 2 := by
   have hle : optimalPrefixDepth 3 2 ≤ 2 :=
-    (optimalPrefixDepth_two_le_iff (by decide) (by decide)).mpr (by rw [w2_star_one])
+    (optimalPrefixDepth_two_le_iff (N := 3) (D := 2) (by decide) (by decide)).mpr (by
+      rw [show 2 - 1 = 1 by rfl, w2_star_one])
   have hgt : ¬ optimalPrefixDepth 3 2 ≤ 1 := by
-    rw [optimalPrefixDepth_two_le_iff (by decide) (by decide), w2_star_zero]
-    decide
-  omega
+    intro h
+    have hle' := (optimalPrefixDepth_two_le_iff (N := 3) (D := 1) (by decide) (by decide)).mp
+      (by exact_mod_cast h)
+    rw [Nat.sub_self, w2_star_zero] at hle'
+    omega
+  exact le_antisymm hle (Order.add_one_le_of_lt (lt_of_not_ge hgt))
 
 example : optimalPrefixDepth 4 2 = 3 ∧ optimalPrefixDepth 5 2 = 3 := by
   have h4_le : optimalPrefixDepth 4 2 ≤ 3 :=
-    (optimalPrefixDepth_two_le_iff (by decide) (by decide)).mpr (by rw [w2_star_two]; decide)
+    (optimalPrefixDepth_two_le_iff (N := 4) (D := 3) (by decide) (by decide)).mpr (by
+      rw [show 3 - 1 = 2 by rfl, w2_star_two]
+      decide)
   have h4_gt : ¬ optimalPrefixDepth 4 2 ≤ 2 := by
-    rw [optimalPrefixDepth_two_le_iff (by decide) (by decide), w2_star_one]
-    decide
+    intro h
+    have hle' := (optimalPrefixDepth_two_le_iff (N := 4) (D := 2) (by decide) (by decide)).mp h
+    rw [show 2 - 1 = 1 by rfl, w2_star_one] at hle'
+    omega
   have h5_le : optimalPrefixDepth 5 2 ≤ 3 :=
-    (optimalPrefixDepth_two_le_iff (by decide) (by decide)).mpr (by rw [w2_star_two])
+    (optimalPrefixDepth_two_le_iff (N := 5) (D := 3) (by decide) (by decide)).mpr (by
+      rw [show 3 - 1 = 2 by rfl, w2_star_two])
   have h5_gt : ¬ optimalPrefixDepth 5 2 ≤ 2 := by
-    rw [optimalPrefixDepth_two_le_iff (by decide) (by decide), w2_star_one]
-    decide
-  omega
+    intro h
+    have hle' := (optimalPrefixDepth_two_le_iff (N := 5) (D := 2) (by decide) (by decide)).mp h
+    rw [show 2 - 1 = 1 by rfl, w2_star_one] at hle'
+    omega
+  exact ⟨le_antisymm h4_le (Order.add_one_le_of_lt (lt_of_not_ge h4_gt)),
+    le_antisymm h5_le (Order.add_one_le_of_lt (lt_of_not_ge h5_gt))⟩
 
 example : optimalPrefixDepth 6 2 = 4 ∧ optimalPrefixDepth 7 2 = 4 ∧
     optimalPrefixDepth 8 2 ≥ 5 := by
   have h6_le : optimalPrefixDepth 6 2 ≤ 4 :=
-    (optimalPrefixDepth_two_le_iff (by decide) (by decide)).mpr (by rw [w2_star_three]; decide)
+    (optimalPrefixDepth_two_le_iff (N := 6) (D := 4) (by decide) (by decide)).mpr (by
+      rw [show 4 - 1 = 3 by rfl, w2_star_three]
+      decide)
   have h6_gt : ¬ optimalPrefixDepth 6 2 ≤ 3 := by
-    rw [optimalPrefixDepth_two_le_iff (by decide) (by decide), w2_star_two]
-    decide
+    intro h
+    have hle' := (optimalPrefixDepth_two_le_iff (N := 6) (D := 3) (by decide) (by decide)).mp h
+    rw [show 3 - 1 = 2 by rfl, w2_star_two] at hle'
+    omega
   have h7_le : optimalPrefixDepth 7 2 ≤ 4 :=
-    (optimalPrefixDepth_two_le_iff (by decide) (by decide)).mpr (by rw [w2_star_three])
+    (optimalPrefixDepth_two_le_iff (N := 7) (D := 4) (by decide) (by decide)).mpr (by
+      rw [show 4 - 1 = 3 by rfl, w2_star_three])
   have h7_gt : ¬ optimalPrefixDepth 7 2 ≤ 3 := by
-    rw [optimalPrefixDepth_two_le_iff (by decide) (by decide), w2_star_two]
-    decide
+    intro h
+    have hle' := (optimalPrefixDepth_two_le_iff (N := 7) (D := 3) (by decide) (by decide)).mp h
+    rw [show 3 - 1 = 2 by rfl, w2_star_two] at hle'
+    omega
   have h8_gt : ¬ optimalPrefixDepth 8 2 ≤ 4 := by
-    rw [optimalPrefixDepth_two_le_iff (by decide) (by decide), w2_star_three]
-    decide
-  omega
+    intro h
+    have hle' := (optimalPrefixDepth_two_le_iff (N := 8) (D := 4) (by decide) (by decide)).mp h
+    rw [show 4 - 1 = 3 by rfl, w2_star_three] at hle'
+    omega
+  exact ⟨le_antisymm h6_le (Order.add_one_le_of_lt (lt_of_not_ge h6_gt)),
+    le_antisymm h7_le (Order.add_one_le_of_lt (lt_of_not_ge h7_gt)),
+    Order.add_one_le_of_lt (lt_of_not_ge h8_gt)⟩
 
 /-! ## Concrete `w_3(d, h)` and `w_3*(0..4)` values -/
 
@@ -243,5 +280,41 @@ example : alphaRoot 2 = Real.sqrt 2 ∧
 
 -- Concrete instantiation of Sergeev's main theorem at `k = 3`.
 example : ∃ C : ℝ, 0 ≤ C ∧ ∀ N : ℕ, 1 ≤ N →
-    |(optimalPrefixDepth N 3 : ℝ) - Real.logb (alphaRoot 3) N| ≤ C :=
+    optimalPrefixDepth N 3 ≠ ⊤ ∧
+      |((optimalPrefixDepth N 3).toNat : ℝ) - Real.logb (alphaRoot 3) N| ≤ C :=
   abs_optimalPrefixDepth_sub_logb_le (by decide)
+
+/-! ## Segment-tree characterization lemmas and two-way `range'_eq_range'_iff` checks -/
+
+-- Cross-module checks of `segActive_iff`, `mem_segChildren_iff`,
+-- `countWireInSeg_eq_one_of_reaches`, `countWireInSeg_eq_zero_of_not_reaches`,
+-- `ReachesInSeg.rank_le`, and `range'_eq_range'_iff`.
+example :
+    ∃ (g0 g3 g4 : Fin circuit5.size),
+      g0.val = 0 ∧ g3.val = 3 ∧ g4.val = 4 ∧
+      segActive circuit5 2 6 (.gate g0) (.gate g3) = true ∧
+      g4 ∈ segChildren circuit5 2 6 (.gate g0) (.gate g3) ∧
+      countWireInSeg circuit5 2 6 (.gate g0) (.gate g4) (.gate g0) = 1 ∧
+      countWireInSeg circuit5 2 6 (.gate g0) (.input 1) (.gate g0) = 0 ∧
+      ¬ List.range' 2 3 = List.range' 2 4 := by
+  let g0 : Fin circuit5.size := ⟨0, by decide⟩
+  let g3 : Fin circuit5.size := ⟨3, by decide⟩
+  let g4 : Fin circuit5.size := ⟨4, by decide⟩
+  have hact4 : segActive circuit5 2 6 (.gate g0) (.gate g4) = true :=
+    (segActive_iff circuit5 2 6 (.gate g0) (.gate g4)).mpr (Or.inl (by decide))
+  have hg4 : g4 ∈ segChildren circuit5 2 6 (.gate g0) (.gate g3) :=
+    (mem_segChildren_iff circuit5 2 6 (.gate g0) (.gate g3) g4).mpr ⟨by decide, by decide, hact4⟩
+  have hact3 : segActive circuit5 2 6 (.gate g0) (.gate g3) = true :=
+    (segActive_iff circuit5 2 6 (.gate g0) (.gate g3)).mpr (Or.inr ⟨g4, hg4⟩)
+  have hg3 : g3 ∈ segChildren circuit5 2 6 (.gate g0) (.gate g0) :=
+    (mem_segChildren_iff circuit5 2 6 (.gate g0) (.gate g0) g3).mpr ⟨by decide, by decide, hact3⟩
+  refine ⟨g0, g3, g4, rfl, rfl, rfl, hact3, hg4, countWireInSeg_eq_one_of_reaches ?_,
+    countWireInSeg_eq_zero_of_not_reaches ?_, ?_⟩
+  · exact ReachesInSeg.step hg4 (ReachesInSeg.step hg3 (ReachesInSeg.refl (.gate g0)))
+  · intro hreach
+    have hle := ReachesInSeg.rank_le hreach
+    have hrank0 : (Wire.gate g0 : Wire 5 circuit5.size).rank = 1 := by decide
+    have hrank1 : (Wire.input 1 : Wire 5 circuit5.size).rank = 0 := by decide
+    omega
+  · rw [range'_eq_range'_iff (by decide)]
+    decide

@@ -64,7 +64,7 @@ theorem verifyRotationCertificate_compileGadgets_iff
   · simp [compileGadgets,
       verifyRotationCertificate_compile_of_sourceGuard_false srcArity B _ _ _ p hg]
   · obtain ⟨hF, hc⟩ := (sourceGuard_eq_true_iff srcArity p).mp hg
-    simp [compileGadgets, compile, hg,
+    simp [compileGadgets, compile_of_sourceGuard_true _ _ _ _ _ p hg,
       verifyRotationCertificate_replacementCertificate gadgets witnesses B hB p.1 hF p.2 hc]
 
 /-- Complete guarded satisfiability equivalence on all raw inputs, including malformed
@@ -87,7 +87,7 @@ theorem wellFormed_certifiedSatisfiable_compileGadgets_iff
       rw [← sourceGuard_eq_true_iff, hg]; decide
     simp [← and_assoc, hn]
   · obtain ⟨hF, hc⟩ := (sourceGuard_eq_true_iff srcArity p).mp hg
-    simpa [compileGadgets, compile, hg, hF, hc] using
+    simpa [compileGadgets, compile_of_sourceGuard_true _ _ _ _ _ p hg, hF, hc] using
       satisfiable_replaceGadgets_iff gadgets B hB p.1 hF
 
 /-- Ordinary native polynomial time for the actual checked family on every binary/framed

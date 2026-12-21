@@ -21,19 +21,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from proof_lengths import masks  # noqa: E402
+from lean_source import masks  # noqa: E402
 
-ROOTS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
-# The test targets also import this root-package library. It is an inventory prerequisite,
-# not an additional declaration-analysis root. Keep library-only probes independent of it.
-ROOT_OUTPUT_DEPENDENCIES = {
-    "CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults", "CslibFrontierKiCadTests"),
-    "CslibFrontierKiCadTests": ("CslibFrontier", "CslibFrontierResults")}
+ROOTS = ("CslibFrontier", "CslibFrontierTests")
+# The test targets also import `CslibFrontier` and `CslibFrontierResults.Registry` (the only
+# `CslibFrontierResults` module imported by `CslibFrontierTests`). They are inventory
+# prerequisites, not additional declaration-analysis roots; keep library-only probes independent.
+ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults.Registry")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
-# The test libraries; `CslibFrontierKiCadTests` holds the tests that read files (`lakefile.toml`).
-TEST_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
+GLOB_ROOTS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierResults")
+# The test library.
+TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
 # The build outputs read here.
 OUTPUT_SUFFIXES = (".ilean", ".olean", ".olean.server", ".olean.private")
@@ -59,11 +58,12 @@ def glob_modules(root: str) -> list[str]:
                   for p in (ROOT / root).rglob("*.lean"))
 
 
-def root_modules(glob=glob_modules, roots: tuple[str, ...] | None = None) -> list[str]:
+def root_modules(glob=None, roots: tuple[str, ...] | None = None) -> list[str]:
     """Modules whose imports cover both libraries: the aggregator roots and every module of a
     glob-built library."""
+    glob_fn = glob_modules if glob is None else glob
     return [m for root in (ROOTS if roots is None else roots)
-            for m in (glob(root) if root in GLOB_ROOTS else [root])]
+            for m in (glob_fn(root) if root in GLOB_ROOTS else [root])]
 
 
 def module_role(module: str) -> str:
@@ -93,7 +93,9 @@ def module_outputs_present(build_dir: Path, module: str) -> bool:
     """Check physical artifacts using Lake's ModuleOutputDescrs trace format.
 
     An archive is not a substitute for an unpacked artifact. Lake's --no-build can unpack it,
-    or restore local cache entries, before reaching the compilation guard.
+    or restore local cache entries, before reaching the compilation guard. Publication `.ltar`
+    archives (`l`) are deliberately omitted from merge-group build handoffs (`scripts/cache_handoff.py`),
+    so their descriptor is format-checked without requiring `ir/<mod>.ltar` on disk.
     """
     base = build_dir / module.replace(".", "/")
     ir = build_dir.parent.parent / "ir" / module.replace(".", "/")
@@ -110,9 +112,13 @@ def module_outputs_present(build_dir: Path, module: str) -> bool:
         required = [(base, ext, desc) for ext, desc in
                     zip(("olean", "olean.server", "olean.private"), parts)]
         required.append((base, "ilean", outputs["i"]))
-        for key, ext in (("rs", "ir.sig"), ("r", "ir"), ("c", "c"), ("b", "bc"), ("l", "ltar")):
+        for key, ext in (("rs", "ir.sig"), ("r", "ir"), ("c", "c"), ("b", "bc")):
             if key in outputs:
                 required.append((base if key in {"rs", "r"} else ir, ext, outputs[key]))
+        if "l" in outputs:
+            desc = outputs["l"]
+            if not (isinstance(desc, str) and re.fullmatch(r"[0-9a-fA-F]{16}\.ltar", desc)):
+                return False
         return all(isinstance(desc, str)
                    and re.fullmatch(r"[0-9a-fA-F]{16}\." + re.escape(ext), desc)
                    and Path(str(path) + "." + ext).is_file()
@@ -133,7 +139,7 @@ def output_inventory_complete(build_dir: Path, roots: tuple[str, ...] | None = N
                          for dependency in ROOT_OUTPUT_DEPENDENCIES.get(root, ()))
     inventory_roots = tuple(dict.fromkeys((*roots, *dependencies)))
     modules = set(root_modules(glob_modules, inventory_roots))
-    modules.update(m for root in inventory_roots for m in glob_modules(root))
+    modules.update(m for root in inventory_roots if "." not in root for m in glob_modules(root))
     return all(module_outputs_present(build_dir, module) for module in sorted(modules))
 
 
@@ -210,62 +216,64 @@ def constant_references(ilean: dict):
 
 
 
-def load_ileans(build_dir: Path, glob=glob_modules,
-                roots: tuple[str, ...] = ROOTS) -> dict[str, dict]:
-    """The `.ilean` data of the modules the requested `roots` import, by module name.
+def _slim_definition_references(ilean: dict) -> dict:
+    """Drop non-definition references and usage spans, retaining only definition entries."""
+    refs = ilean.get("references")
+    if isinstance(refs, dict):
+        ilean["references"] = {
+            key: {"definition": info["definition"]}
+            for key, info in refs.items()
+            if isinstance(info, dict) and info.get("definition")
+        }
+    elif isinstance(refs, list):
+        slim: list = []
+        for ident, info in zip(refs[::2], refs[1::2]):
+            if ident[0] == 0 and isinstance(info, dict) and info.get("definition"):
+                slim.append(ident)
+                slim.append({"definition": info["definition"]})
+        ilean["references"] = slim
+    return ilean
+
+
+def iter_ileans(build_dir: Path, glob=None,
+                roots: tuple[str, ...] = ROOTS,
+                *, definitions_only: bool = False):
+    """Stream `(module, ilean_dict)` pairs reachable from `roots` without retaining all dicts.
 
     A long-lived build directory keeps the outputs of modules that were since deleted or moved,
     and `lake build --no-build` does not notice them, so modules are found by following imports
     from the roots rather than by listing files. A glob-built library (`GLOB_ROOTS`) has no root
     file, so its source files are the starting points instead. Every starting point and every
     module they import must have one; a missing file means the build is incomplete. The aggregator
-    roots themselves are left out."""
-    ileans, todo = {}, [(module, None) for module in root_modules(glob, roots)]
+    roots themselves are left out. When `definitions_only` is true, each module's `references`
+    payload is trimmed to definition entries before yielding to avoid retaining multi-gigabyte
+    usage spans.
+    """
+    seen: set[str] = set()
+    skip_roots = {root for root in roots if root not in GLOB_ROOTS}
+    todo = [(module, None) for module in root_modules(glob, roots)]
     while todo:
         module, importer = todo.pop()
-        if module in ileans:
+        if module in seen:
             continue
+        seen.add(module)
         path = build_dir / (module.replace(".", "/") + ".ilean")
         if not path.is_file():
             sys.exit(f"{path} is missing ({'imported by ' + importer if importer else 'a root'}); "
                      "run `lake build " + " ".join(roots) + "` first")
-        ileans[module] = json.loads(path.read_text())
-        todo.extend((i[0], module) for i in ileans[module]["directImports"]
+        data = json.loads(path.read_text())
+        todo.extend((i[0], module) for i in data["directImports"]
                     if i[0].split(".")[0] in roots)
-    for root in roots:
-        if root not in GLOB_ROOTS:
-            del ileans[root]
-    return ileans
+        if module not in skip_roots:
+            yield module, (_slim_definition_references(data) if definitions_only else data)
 
 
-def parse_json_lines(output: str) -> list[dict]:
-    """Parse JSON object rows from `lean --run` standard output, ignoring blank lines and
-    non-JSON diagnostic/warning lines emitted during script elaboration."""
-    rows: list[dict] = []
-    for line in output.split("\n"):
-        if line.endswith("\r"):
-            line = line[:-1]
-        if not line.startswith("{"):
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
-
-
-def parse_constants_output(output: str) -> tuple[dict[str, dict], list[dict]]:
-    """Parse constant and duplicate-group JSON rows from `scripts/LeanOutputs.lean` standard
-    output, ignoring non-JSON diagnostic/warning lines."""
-    constants, duplicates = {}, []
-    for row in parse_json_lines(output):
-        if "dup" in row:
-            duplicates.append(row)
-        elif "n" in row:
-            constants[row["n"]] = row
-    return constants, duplicates
+def load_ileans(build_dir: Path, glob=None,
+                roots: tuple[str, ...] = ROOTS,
+                *, definitions_only: bool = False) -> dict[str, dict]:
+    """The `.ilean` data of the modules the requested `roots` import, by module name."""
+    return dict(iter_ileans(build_dir, glob=glob, roots=roots,
+                            definitions_only=definitions_only))
 
 
 def load_constants(build_dir: Path, modules: list[str],
@@ -277,7 +285,14 @@ def load_constants(build_dir: Path, modules: list[str],
     flags = ["--exported-only"] if exported_only else []
     out = run(["lake", "env", "lean", "--run", "scripts/LeanOutputs.lean", *flags, str(build_dir)],
               input="\n".join(modules) + "\n", capture_output=True).stdout
-    return parse_constants_output(out)
+    constants, duplicates = {}, []
+    for line in out.splitlines():
+        row = json.loads(line)
+        if "dup" in row:
+            duplicates.append(row)
+        else:
+            constants[row["n"]] = row
+    return constants, duplicates
 
 
 class Source:
@@ -304,12 +319,17 @@ class Source:
 
 
 class Library:
-    """Build outputs and sources of `roots`, loaded lazily where possible."""
+    """Build outputs and sources of `roots`, loaded lazily where possible.
+
+    Unless explicitly overridden, `definitions_only` follows `exported_only`.
+    """
 
     def __init__(self, build_dir: Path, roots: tuple[str, ...] = ROOTS,
-                 exported_only: bool = False):
+                 exported_only: bool = False,
+                 definitions_only: bool | None = None):
         self.build_dir = build_dir
-        self.ileans = load_ileans(build_dir, roots=roots)
+        self.definitions_only = exported_only if definitions_only is None else definitions_only
+        self.ileans = load_ileans(build_dir, roots=roots, definitions_only=self.definitions_only)
         self.modules = sorted(m for m in self.ileans if m.startswith("CslibFrontier."))
         self.constants, self.duplicate_rows = load_constants(
             build_dir, self.modules, exported_only=exported_only)
@@ -321,7 +341,14 @@ class Library:
         return self.sources[module]
 
     def references(self, module: str, definitions_only: bool = False):
-        """`(name, defining module, info)` for each constant referenced in `module`."""
+        """`(name, defining module, info)` for each constant referenced in `module`.
+
+        Raises `ValueError` if `definitions_only=False` is requested on a `Library` loaded with
+        `definitions_only=True`, whose `.ilean` usage spans were stripped at load time."""
+        if not definitions_only and getattr(self, "definitions_only", False):
+            raise ValueError(
+                "Library was loaded with definitions_only=True; usage references are unavailable"
+            )
         for name, defined_in, info in constant_references(self.ileans[module]):
             if definitions_only and not info["definition"]:
                 continue

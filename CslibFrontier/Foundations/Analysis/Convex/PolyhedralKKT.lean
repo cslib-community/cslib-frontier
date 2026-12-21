@@ -13,7 +13,6 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
-import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
 # KKT multipliers on polyhedra
@@ -24,24 +23,27 @@ direction that stays in the polyhedron for small times, then `g` is a nonnegativ
 the constraints that are tight at `z`: some `μ ≥ 0` with complementary slackness has
 `μ ⬝ᵥ A d = g ⬝ᵥ d` for all `d`. These are the Karush–Kuhn–Tucker conditions for linear
 constraints, which need no constraint qualification; the proof is Farkas' lemma
-(`Matrix.exists_nonneg_mulVec_eq_iff`, [Schrijver1986], Corollary 7.1d) applied to the tight rows.
+(`Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`, [Schrijver1986], Corollary 7.1d) applied to
+the tight rows.
 
 Clients state the constraint families of a concrete problem as one linear map and read the
 multipliers off by testing the identity on chosen directions `d`, never on matrix entries.
 
 ## Main results
 
-* `LinearMap.exists_kkt_of_forall_tight_le`: KKT multipliers from the linearized cone of the
+* `Cslib.ForMathlib.LinearMap.exists_kkt_of_forall_tight_le`: KKT multipliers from the linearized
+  cone of the
   constraints tight at a point.
-* `LinearMap.exists_kkt_of_forall_eventually_le`: KKT multipliers at a point of a polyhedron.
+* `Cslib.ForMathlib.LinearMap.exists_kkt_of_forall_eventually_le`: KKT multipliers at a point of a
+  polyhedron.
 -/
 
 public section
 
-open Filter Matrix Set
+open Filter LinearMap Matrix Set
 open scoped Topology
 
-namespace LinearMap
+namespace Cslib.ForMathlib.LinearMap
 
 variable {ι κ : Type*} [Fintype ι] [Fintype κ]
 
@@ -59,7 +61,8 @@ theorem exists_kkt_of_forall_tight_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) 
     rw [← toMatrix'_mulVec A y]
     simp [N, hi, mulVec, dotProduct]
   -- Farkas: `g` is a nonnegative combination of the tight rows
-  obtain ⟨μ, hμ0, hμ⟩ := (exists_nonneg_mulVec_eq_iff Nᵀ g).2 fun y hy => by
+  obtain ⟨μ, hμ0, hμ⟩ :=
+      (Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff Nᵀ g).2 fun y hy => by
     have h' := h (-y) fun i hi => by simpa [vecMul_transpose, hN y i hi] using hy i
     rw [dotProduct_neg] at h'
     rw [dotProduct_comm]
@@ -83,8 +86,8 @@ slackness `μ i * (A z i - b i) = 0` and `μ ⬝ᵥ A d = g ⬝ᵥ d` for every 
 theorem exists_kkt_of_forall_eventually_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) {b : ι → ℝ} {z g : κ → ℝ}
     (hz : A z ≤ b) (h : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), A (z + t • d) ≤ b) → g ⬝ᵥ d ≤ 0) :
     ∃ μ : ι → ℝ, 0 ≤ μ ∧ (∀ i, μ i * (A z i - b i) = 0) ∧ ∀ d, μ ⬝ᵥ A d = g ⬝ᵥ d :=
-  A.exists_kkt_of_forall_tight_le fun d hd => h d <| (eventually_all.2 fun i =>
+  exists_kkt_of_forall_tight_le A fun d hd => h d <| (eventually_all.2 fun i =>
     eventually_add_mul_le_nhdsGE (hz i) (hd i)).mono fun t ht => Pi.le_def.2 fun i => by
       simpa only [map_add, map_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul] using ht i
 
-end LinearMap
+end Cslib.ForMathlib.LinearMap

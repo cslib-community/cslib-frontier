@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawing
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 
 /-!
 # Constant-factor coordinate bounds for the actual positive drawing compiler
@@ -31,7 +30,7 @@ not require geometric validity of the input drawing.
 The explicit coordinate and finite-output bounds are original.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne
 
@@ -53,7 +52,7 @@ private theorem zero_rect (W H : ℕ) : Rect W H (0, 0) := by simp [Rect]
 private theorem input_position_bounds {d : Graph.OrthogonalDrawing} {W H : ℕ}
     (hd : Graph.drawingFits d W H) (G : Graph) (v : ℕ) :
     Rect W H (Graph.drawingPosition G d v) :=
-  getD_property _ d.1 (0, 0) (zero_rect W H) hd.1 _
+  getD_property _ d.positions (0, 0) (zero_rect W H) hd.1 _
 
 private theorem collar_outer_bounds (side : Fin 4) :
     Rect 540000 540000 (collarOuterPort side) := by
@@ -97,7 +96,7 @@ private theorem local_route_bounds (p : ClauseProfile) (s : PortAssignment)
     (he : e ∈ (collaredPrefixGeometry (profilePrefixGeometry p) s).incidenceRoutes) :
     ∀ q ∈ e.route, Rect 540000 540000 q := by
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-  dsimp only [LocalIncidence.route]
+  dsimp only
   split_ifs
   · intro q hq
     rw [collarPrefixRoute, List.mem_append] at hq
@@ -123,7 +122,7 @@ theorem positiveExterior_points_fits {φ : CNF ℕ} {d : Graph.OrthogonalDrawing
       0 ≤ q.1 ∧ q.1 ≤ positiveScale * (W + 1) ∧
         0 ≤ q.2 ∧ q.2 ≤ positiveScale * (H + 1) := by
   have hr : ∀ q ∈ sourceRoute (SAT.incidenceGraph φ) d (sourceEdgeIndex φ i j), Rect W H q := by
-    have hin := getD_property _ d.2 [] (by simp) hd.2 (sourceEdgeIndex φ i j)
+    have hin := getD_property _ d.routes [] (by simp) hd.2 (sourceEdgeIndex φ i j)
     unfold sourceRoute
     split
     · exact hin

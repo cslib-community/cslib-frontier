@@ -48,8 +48,7 @@ experiment draws a uniform unstructured matrix.
   flattening.
 * `Cslib.Crypto.ModuleSIS.encodeMatrix`, `Cslib.Crypto.ModuleSIS.encodeVec`: module matrix and
   integer polynomial vector encodings.
-* `Cslib.Crypto.moduleSISExperiment`, `Cslib.Crypto.moduleSISAdvantage`: the fixed-instance
-  Module-SIS experiment and its success probability.
+* `Cslib.Crypto.moduleSISExperiment`: the fixed-instance Module-SIS experiment.
 * `Cslib.Crypto.ModuleSISParams.Input`, `Cslib.Crypto.ModuleSISParams.encInput`,
   `Cslib.Crypto.ModuleSISParams.Solver`, `Cslib.Crypto.ModuleSISParams.Solver.IsPPT`: solver
   inputs and their encoding, and efficient solvers.
@@ -82,7 +81,7 @@ experiment draws a uniform unstructured matrix.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped _root_.Matrix NNReal ENNReal
+open scoped _root_.Matrix ENNReal
 
 /-! ### Module-SIS, Ring-SIS and Structured-to-Unstructured Expansion -/
 
@@ -120,6 +119,25 @@ theorem moduleSISMap_add {d k n q : ℕ}
     moduleSISMap A (y + z) = moduleSISMap A y + moduleSISMap A z := by
   funext i
   simp only [moduleSISMap, Pi.add_apply, negacyclicMul_add, Finset.sum_add_distrib]
+
+/-- `moduleSISMap` distributes over subtraction of module vectors. -/
+theorem moduleSISMap_sub {d k n q : ℕ}
+    (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q))
+    (y z : Fin k → Fin n → ZMod q) :
+    moduleSISMap A (y - z) = moduleSISMap A y - moduleSISMap A z := by
+  funext i
+  simp only [moduleSISMap, Pi.sub_apply, negacyclicMul_sub, Finset.sum_sub_distrib]
+
+/-- `moduleSISMap` commutes with coordinatewise negacyclic scaling by a polynomial `f`. -/
+theorem moduleSISMap_negacyclicMul {d k n q : ℕ}
+    (A : Matrix (Fin d) (Fin k) (Fin n → ZMod q))
+    (f : Fin n → ZMod q) (r : Fin k → Fin n → ZMod q) :
+    moduleSISMap A (fun j => negacyclicMul f (r j)) =
+      fun i => negacyclicMul f (moduleSISMap A r i) := by
+  funext i
+  simp only [moduleSISMap, negacyclicMul_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [← negacyclicMul_assoc, negacyclicMul_comm (A i j) f, negacyclicMul_assoc]
 
 /-- The coefficient-level Module-SIS map is the matrix-vector product `A *ᵥ z` over
 `Negacyclic (ZMod q) n`. -/
@@ -392,11 +410,6 @@ noncomputable def moduleSISExperiment (β : ℕ)
   let z ← S A
   return decide (ModuleSIS.IsSolution A β z)
 
-/-- The Module-SIS advantage of `S`: its success probability in `moduleSISExperiment`. -/
-noncomputable def moduleSISAdvantage (β : ℕ)
-    (S : Matrix (Fin d) (Fin k) (Fin n → ZMod q) → ProbComp (Fin k → Fin n → ℤ)) : ℝ≥0 :=
-  Game.succProbability (ProbComp.eval (moduleSISExperiment q β S))
-
 end Experiment
 
 /-! #### Parameter families -/
@@ -438,7 +451,15 @@ def encInput : M.Input ↪ List Bool :=
 /-- The Module-SIS input layout. -/
 theorem encInput_apply (x : M.Input) :
     M.encInput x = delimit (encUnary x.secParam) ++ ModuleSIS.encodeMatrix x.matrix := by
-  simp [encInput, Input.words, encProd, encBits]
+  simp [encInput, Input.words, encProd, encBits_apply]
+
+variable {M} in
+/-- The security parameter of a Module-SIS input is computable in polynomial time from its
+encoding. -/
+theorem computableInPolyTime_secParam :
+    ComputableInPolyTime (fun x : M.Input => x.secParam) M.encInput encUnary :=
+  (ComputableInPolyTime.fst encUnary encBits).comp
+    (ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl)
 
 /-- A Module-SIS solver for the family `M`: given the security parameter `κ` and a module matrix
 of the shape, degree and modulus of `M` at `κ`, it returns an integer polynomial vector.
@@ -476,7 +497,9 @@ p. 249, states it over `R_q = ℤ_q[X]/(X^n + 1)` (Section 2.1, p. 242) with the
   Langlois and Stehlé's setting too. The solvers are uniform classical strict PPT programs, and
   their success probability must be negligible in `κ`. -/
 def ModuleSIS (M : ModuleSISParams) : Prop :=
-  ∀ S : M.Solver, S.IsPPT → Negligible fun κ => moduleSISAdvantage (M.q κ) (M.β κ) (S κ)
+  ∀ S : M.Solver, S.IsPPT →
+    Negligible fun κ =>
+      Game.succProbability (ProbComp.eval (moduleSISExperiment (M.q κ) (M.β κ) (S κ)))
 
 /-- The Ring-SIS hardness hypothesis is `ModuleSIS` at module rank `1`. This is the ring version of
 `ℓ₂-SIS` that [Lyubashevsky2012], Section 7, pp. 21–22 (ePrint full version 2011/537), uses, with

@@ -94,13 +94,15 @@ private theorem eval_map_beq_true {α : Type} [DecidableEq α] (program : ProbCo
   · intro b hba
     simp [beq_iff_eq, hba]
 
-private theorem countTrue_le_mean_sub (count : ℕ) (program : ProbComp Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+private theorem countTrue_le_mean_sub (count : ℕ) (hcount : 0 < count) (program : ProbComp Bool)
+    {ε : ℝ} (hε : 0 ≤ ε) :
     ((ProbComp.eval (OracleComp.countTrue count program)).toOuterMeasure {successes |
       (successes : ℝ) ≤ count * (ProbComp.eval program true).toReal - ε}).toReal ≤
         Real.exp (-2 * ε ^ 2 / count) := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   rw [ProbComp.eval_countTrue, PMF.toOuterMeasure_map_apply]
   have h := Cslib.Probability.PMF.pi_sum_le_mean_sub (fun _ : Fin count => ProbComp.eval program)
-    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) (by norm_num)
+    (fun _ bit => (bit.toNat : ℝ)) (bound := 1) zero_lt_one
     (by intro i bit _; cases bit <;> norm_num) hε
   simpa [Set.preimage_ofPred_eq, Nat.cast_sum, Fintype.sum_bool] using h
 
@@ -125,7 +127,7 @@ theorem toOuterMeasure_plurality_replicate_ne_toReal_le {α : Type} [DecidableEq
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · simp only [Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
     exact Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
-  have hcount := countTrue_le_mean_sub k ((· == a) <$> program) (ε := k * γ) (by positivity)
+  have hcount := countTrue_le_mean_sub k hk ((· == a) <$> program) (ε := k * γ) (by positivity)
   rw [eval_map_beq_true] at hcount
   have hexp : -2 * ((k : ℝ) * γ) ^ 2 / k = -2 * k * γ ^ 2 := by
     have hk0 : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk.ne'

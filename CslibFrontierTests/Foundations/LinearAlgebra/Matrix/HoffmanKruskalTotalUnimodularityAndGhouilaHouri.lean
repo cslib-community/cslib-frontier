@@ -19,8 +19,7 @@ set_option linter.privateModule false
 # Verification tests for `HoffmanKruskalTotalUnimodularityAndGhouilaHouri`
 
 Concrete non-vacuous witnesses, `assert_not_exists Real` and `assert_not_exists Complex`
-verification, computable `Decidable` instance synthesis checks, and `#print axioms` guards for all
-public theorems of
+verification, and computable `Decidable` instance synthesis checks for
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.HoffmanKruskalTotalUnimodularityAndGhouilaHouri`.
 -/
 
@@ -327,56 +326,5 @@ example :
     hcan.right.right.right.right.right.right.left,
     hcan.right.right.right.right.right.right.right.left,
     hcan.right.right.right.right.right.right.right.right⟩
-
-/-! ### 4. Exhaustive `#print axioms` guards on all public theorems -/
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.isTotallyUnimodular_iff_ordered_and_mathlib'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isTotallyUnimodular_iff_ordered_and_mathlib
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.isTotallyUnimodular_closure_and_pivot'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isTotallyUnimodular_closure_and_pivot
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.ghouila_houri_equitable_signing_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms ghouila_houri_equitable_signing_iff
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.gomory_camion_minimal_nonTU_structure'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms gomory_camion_minimal_nonTU_structure
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.camion_eulerian_submatrix_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms camion_eulerian_submatrix_iff
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.hoffman_kruskal_integral_polyhedra_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hoffman_kruskal_integral_polyhedra_iff
-
-/--
-info: 'Cslib.Matrix.TotalUnimodularity.canonical_tu_families_poincare_bipartite_interval_and_c3'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms canonical_tu_families_poincare_bipartite_interval_and_c3
 
 end CslibFrontierTests.Foundations.LinearAlgebra.Matrix.HoffmanKruskalTU

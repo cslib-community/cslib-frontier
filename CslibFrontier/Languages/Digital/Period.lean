@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Digital.Matrix
 public import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 public import Mathlib.Dynamics.PeriodicPts.Lemmas
+import CslibFrontier.Foundations.FieldTheory.Finite.PolynomialExponent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IterateMulVec
 import Mathlib.Algebra.Polynomial.AlgebraMap
 
@@ -74,6 +75,7 @@ product.
 namespace Cslib.Digital
 
 open Polynomial Matrix Function
+open Cslib.ForMathlib.Matrix (iterate_mulVec)
 
 /-- **The companion matrix in Fibonacci form** of `X ^ n + sum_{j < n} c_j X ^ j`: row `i < n - 1`
 is the unit row `i + 1`, and row `n - 1` is `c_0, ..., c_{n-1}`. -/
@@ -104,8 +106,10 @@ private theorem companion_mulVec_last (y : Fin n → Bool) (hn : 0 < n) :
 `C ^ n + sum_{j < n} c_j C ^ j = 0` for `C = companion n c`. In Fibonacci form the register holds
 consecutive terms of a sequence satisfying the recurrence, which gives the identity on every
 state. -/
-theorem aeval_companion_sum (hn : 0 < n) :
+theorem aeval_companion_sum :
     companion n c ^ n + ∑ j ∈ Finset.range n, (c j : Bool) • companion n c ^ j = 0 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · ext i; exact Fin.elim0 i
   set C := companion n c
   -- a matrix that kills every vector is zero
   suffices H : ∀ x : Fin n → Bool,
@@ -161,17 +165,19 @@ private theorem map_polyOfCode {p : ℕ} (hn : p.log2 = n) (hn0 : 0 < n) :
     rfl
 
 /-- **The Fibonacci companion matrix of a code `p` of degree `n` satisfies `p`** over the bits. -/
-theorem aeval_companion {p : ℕ} (hn : p.log2 = n) (hn0 : 0 < n) :
+theorem aeval_companion {p : ℕ} (hn : p.log2 = n) :
     aeval (companion n p.testBit) ((polyOfCode p).map BitString.bitEquiv.toRingHom) = 0 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn0
+  · ext i; exact Fin.elim0 i
   rw [map_polyOfCode hn hn0, map_add, map_pow, aeval_X, map_sum]
   simp only [map_mul, aeval_C, map_pow, aeval_X, Algebra.algebraMap_eq_smul_one, smul_mul_assoc,
     one_mul]
-  exact aeval_companion_sum hn0
+  exact aeval_companion_sum
 
 /-- **The Galois companion matrix**, the transpose, also satisfies `p`. -/
-theorem aeval_companion_transpose {p : ℕ} (hn : p.log2 = n) (hn0 : 0 < n) :
+theorem aeval_companion_transpose {p : ℕ} (hn : p.log2 = n) :
     aeval (companion n p.testBit)ᵀ ((polyOfCode p).map BitString.bitEquiv.toRingHom) = 0 := by
-  rw [aeval_eq_sum_range, ← transpose_zero, ← aeval_companion hn hn0, aeval_eq_sum_range,
+  rw [aeval_eq_sum_range, ← transpose_zero, ← aeval_companion hn, aeval_eq_sum_range,
     transpose_sum]
   exact Finset.sum_congr rfl fun j _ => by rw [transpose_smul, transpose_pow]
 
@@ -188,7 +194,7 @@ steps. No irreducibility is needed. -/
 theorem isPeriodicPt_mulVec_of_pow_eq_one (f : K[X] →+* Matrix ι ι S) {P : K[X]} (hfP : f P = 0)
     {t : ℕ} (ht : AdjoinRoot.root P ^ t = 1) (x : ι → S) : IsPeriodicPt (f X *ᵥ ·) t x := by
   rw [IsPeriodicPt, IsFixedPt, iterate_mulVec, ← map_pow]
-  rw [← AdjoinRoot.mk_X, ← map_pow, ← map_one (AdjoinRoot.mk P), AdjoinRoot.mk_eq_mk] at ht
+  rw [← orderOf_dvd_iff_pow_eq_one, ← dvd_X_pow_sub_one_iff_orderOf_root_dvd] at ht
   obtain ⟨k, hk⟩ := ht
   have h1 : f (X ^ t) = 1 := by
     rw [← sub_eq_zero, ← map_one f, ← map_sub, hk, map_mul, hfP, zero_mul]
@@ -203,8 +209,7 @@ theorem isPeriodicPt_mulVec_iff (f : K[X] →+* Matrix ι ι S) {P : K[X]} (hP :
   refine ⟨fun h => ?_, fun h =>
     isPeriodicPt_mulVec_of_pow_eq_one f hfP (orderOf_dvd_iff_pow_eq_one.1 h) x⟩
   rw [IsPeriodicPt, IsFixedPt, iterate_mulVec, ← map_pow] at h
-  rw [orderOf_dvd_iff_pow_eq_one, ← AdjoinRoot.mk_X, ← map_pow, ← map_one (AdjoinRoot.mk P),
-    AdjoinRoot.mk_eq_mk]
+  rw [← dvd_X_pow_sub_one_iff_orderOf_root_dvd]
   by_contra hdvd
   obtain ⟨u, v, huv⟩ := (hP.coprime_iff_not_dvd).2 hdvd
   have hz : f (X ^ t - 1) *ᵥ x = 0 := by

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Matthew Doty. All rights reserved.
+Copyright (c) 2026 Matthew Doty, viniciusdepadua. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Matthew Doty
+Authors: Matthew Doty, viniciusdepadua
 -/
 
 module
@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Computability.RecursiveInContinuous
+import CslibFrontier.Foundations.Computability.TuringJoin
 import Mathlib.Topology.LocallyConstant.Basic
 
 /-!
@@ -44,34 +45,51 @@ oracle.
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.ComputesStream`: a code computes a partial map relative to an oracle.
-* `Nat.RecursiveIn.Code.evalStream`: the partial map that a code computes relative to an oracle.
-* `Nat.RecursiveIn.Code.streamComp`: the code of a composite.
-* `Nat.RecursiveIn.StreamComputableIn`, `Nat.RecursiveIn.StreamComputable`: computability of a
-  partial map relative to an oracle, and without one.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.ComputesStream`: a code computes a partial map relative
+  to an oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.evalStream`: the partial map that a code computes
+  relative to an oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.streamComp`: the code of a composite.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputable`: computability of a partial map relative to
+  an oracle, and without one.
+* `Cslib.ForMathlib.Nat.RecursiveIn.limStream`: the limit operator on Baire space, with interface
+  lemma `Cslib.ForMathlib.Nat.RecursiveIn.mem_limStream`.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.ComputesStream.comp`, `Nat.RecursiveIn.Code.primrec₂_streamComp`,
-  `Nat.RecursiveIn.StreamComputableIn.comp`, `Nat.RecursiveIn.StreamComputable.comp`: closure
-  under composition, with the composite's code a primitive recursive function of the two codes.
-* `Nat.RecursiveIn.StreamComputableIn.of_turingReducible`: computability relative to `p` passes to
-  every oracle that computes `p`.
-* `Nat.RecursiveIn.streamComputable_iff_exists_computable`: computability without an oracle is
-  computability relative to a computable oracle.
-* `Nat.RecursiveIn.Code.continuous_get_iff_forall_exists_cylinder`: continuity of a partial map on
-  its domain as local constancy of each output entry on cylinders.
-* `Nat.RecursiveIn.Code.exists_code_continuous_get`: one fixed code computes every partial map
-  continuous on its domain relative to an oracle encoding it.
-* `Nat.RecursiveIn.StreamComputableIn.continuous_get`: a map computable relative to a total oracle
-  is continuous on its domain.
-* `Nat.RecursiveIn.Code.isGδ_dom_evalStream`: the domain of `evalStream` is a Gδ set.
-* `Nat.RecursiveIn.continuous_get_iff_streamComputableIn`: the continuity theorem for partial maps.
-* `Nat.RecursiveIn.exists_gδ_extension_of_continuous_get`: every continuous partial map extends to
-  a computable continuous partial map with a Gδ domain.
-* `Nat.RecursiveIn.continuous_iff_streamComputableIn`: the continuity theorem for total maps.
-* `Nat.RecursiveIn.streamComputable_iff_exists_isAssociate`: a total map is computable exactly when
-  it has a computable associate.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.ComputesStream.comp`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_streamComp`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.comp`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputable.comp`: closure under composition, with the
+  composite's code a primitive recursive function of the two codes.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.of_turingReducible`: computability relative
+  to `p` passes to every oracle that computes `p`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.streamComputable_iff_exists_computable`: computability without
+  an oracle is computability relative to a computable oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.continuous_get_iff_forall_exists_cylinder`: continuity of
+  a partial map on its domain as local constancy of each output entry on cylinders.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_code_continuous_get`: one fixed code computes every
+  partial map continuous on its domain relative to an oracle encoding it.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.continuous_get`: a map computable relative
+  to a total oracle is continuous on its domain.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.isGδ_dom_evalStream`: the domain of `evalStream` is a Gδ
+  set.
+* `Cslib.ForMathlib.Nat.RecursiveIn.continuous_get_iff_streamComputableIn`: the continuity theorem
+  for partial maps.
+* `Cslib.ForMathlib.Nat.RecursiveIn.exists_gδ_extension_of_continuous_get`: every continuous
+  partial map extends to a computable continuous partial map with a Gδ domain.
+* `Cslib.ForMathlib.Nat.RecursiveIn.continuous_iff_streamComputableIn`: the continuity theorem for
+  total maps.
+* `Cslib.ForMathlib.Nat.RecursiveIn.streamComputable_iff_exists_isAssociate`: a total map is
+  computable exactly when it has a computable associate.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.turingReducible_of_mem`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputable.computable_of_mem`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.streamComputableIn_const_iff`: Turing-degree bounds on outputs
+  and characterization of computable points as computable constant maps.
+* `Cslib.ForMathlib.Nat.RecursiveIn.not_continuous_get_limStream`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.not_streamComputableIn_limStream`: the limit operator is
+  discontinuous on its domain and not computable relative to any total oracle.
 
 ## Implementation notes
 
@@ -89,6 +107,8 @@ prefixes of each input, not monotonicity in the prefix.
 
 ## References
 
+* [V. Brattka, G. Gherardi and A. Pauly, *Weihrauch Complexity in Computable Analysis*
+  ][BrattkaGherardiPauly2018]: the limit map on Baire space (Section 6, p. 16).
 * [K. Weihrauch, *Computable Analysis: An Introduction*][Weihrauch2000]: background on type-2
   machines, composition, and the continuity of computable functions and their domains.
 * [S. C. Kleene and R. E. Vesley, *The Foundations of Intuitionistic
@@ -100,9 +120,11 @@ prefixes of each input, not monotonicity in the prefix.
 public section
 
 open Encodable Denumerable PiNat
-open scoped Partrec Computability
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec Computability
 
-namespace Nat.RecursiveIn
+namespace Cslib.ForMathlib.Nat.RecursiveIn
 
 namespace Code
 
@@ -151,7 +173,7 @@ theorem computesStream_coe_iff {p : ℕ →. ℕ} {c : Code} {F : (ℕ → ℕ) 
 /-- The code of the composite of two maps computed relative to the same oracle `p`: it runs `d`
 relative to `p ⊕ y`, where `y` is the output of `c` relative to `p ⊕ x`. -/
 noncomputable def streamComp (d c : Code) : Code :=
-  d.subst (join joinLeft c)
+  subst d (join joinLeft c)
 
 /-- The code of the composite is a primitive recursive function of the two codes. -/
 theorem primrec₂_streamComp : Primrec₂ streamComp :=
@@ -170,7 +192,7 @@ theorem ComputesStream.comp {p : ℕ →. ℕ} {c d : Code} {F G : (ℕ → ℕ)
 that computes `p` relative to `q`. -/
 theorem ComputesStream.subst {p q : ℕ →. ℕ} {a c : Code} {F : (ℕ → ℕ) →. (ℕ → ℕ)}
     (ha : eval q a = p) (hc : ComputesStream p c F) :
-    ComputesStream q (c.subst (join (a.subst joinLeft) joinRight)) F := by
+    ComputesStream q (Code.subst c (join (Code.subst a joinLeft) joinRight)) F := by
   intro x y hy
   rw [eval_subst, eval_join, eval_subst, eval_joinLeft, ha, eval_joinRight, hc x y hy]
 
@@ -286,7 +308,7 @@ oracle that is constantly `0`, that is, without oracle information
 /-- Computability relative to `p` passes to every oracle `q` that computes `p`. -/
 theorem StreamComputableIn.of_turingReducible {p q : ℕ →. ℕ} {F : (ℕ → ℕ) →. (ℕ → ℕ)}
     (hpq : p ≤ᵀ q) (hF : StreamComputableIn p F) : StreamComputableIn q F := by
-  obtain ⟨a, ha⟩ := Code.turingReducible_iff_exists_code.1 hpq
+  obtain ⟨a, ha⟩ := turingReducible_iff_exists_code.1 hpq
   obtain ⟨c, hc⟩ := hF
   exact ⟨_, hc.subst ha⟩
 
@@ -295,8 +317,8 @@ computable relative to `p ⊕ q`. -/
 theorem StreamComputableIn.comp {p q : ℕ →. ℕ} {F G : (ℕ → ℕ) →. (ℕ → ℕ)}
     (hG : StreamComputableIn q G) (hF : StreamComputableIn p F) :
     StreamComputableIn (p ⊕ q) (G.comp F) := by
-  obtain ⟨d, hd⟩ := hG.of_turingReducible (_root_.right_le_join p q)
-  obtain ⟨c, hc⟩ := hF.of_turingReducible (_root_.left_le_join p q)
+  obtain ⟨d, hd⟩ := hG.of_turingReducible (Cslib.ForMathlib.right_le_join p q)
+  obtain ⟨c, hc⟩ := hF.of_turingReducible (Cslib.ForMathlib.left_le_join p q)
   exact ⟨_, hd.comp hc⟩
 
 /-- **Closure under composition** of computable maps. -/
@@ -398,7 +420,7 @@ theorem streamComputable_iff_exists_isAssociate {F : (ℕ → ℕ) → ℕ → �
     StreamComputable F ↔ ∃ α : ℕ → ℕ, Computable α ∧ Code.IsAssociate α F := by
   refine ⟨fun ⟨c, hc⟩ => ?_, fun ⟨α, hα, hF⟩ => ?_⟩
   · -- Run `c` relative to the input alone, reading the constant oracle `0` from `Code.zero`.
-    refine ⟨_, Code.computable_associate (c.subst (Code.join Code.zero Code.oracle)),
+    refine ⟨_, Code.computable_associate (Code.subst c (Code.join zero oracle)),
       Code.isAssociate_associate fun x n => ?_⟩
     rw [Code.eval_subst, Code.eval_join]
     exact Code.computesStream_coe_iff.1 hc x n
@@ -406,4 +428,105 @@ theorem streamComputable_iff_exists_isAssociate {F : (ℕ → ℕ) → ℕ → �
     exact streamComputable_iff_exists_computable.2
       ⟨α, hα, e, Code.computesStream_coe_iff.2 (he F α hF)⟩
 
-end Nat.RecursiveIn
+end Cslib.ForMathlib.Nat.RecursiveIn
+
+namespace Cslib.ForMathlib.Nat.RecursiveIn
+
+/-! ### Turing degrees of outputs and constant maps -/
+
+/-- **Computable maps do not raise the Turing degree beyond the join of oracle and input.** If `F`
+is computable relative to `p` and `y ∈ F x`, then `y` is Turing reducible to `p ⊕ x`. -/
+theorem StreamComputableIn.turingReducible_of_mem {p : ℕ →. ℕ} {F : (ℕ → ℕ) →. (ℕ → ℕ)}
+    (hF : StreamComputableIn p F) {x y : ℕ → ℕ} (hy : y ∈ F x) :
+    (y : ℕ →. ℕ) ≤ᵀ (p ⊕ (x : ℕ →. ℕ)) := by
+  obtain ⟨c, hc⟩ := hF
+  exact turingReducible_iff_exists_code.2 ⟨c, hc x y hy⟩
+
+/-- If `F` is computable relative to `p`, the input `x` is Turing reducible to `p` and
+`y ∈ F x`, then `y` is Turing reducible to `p`. -/
+private theorem StreamComputableIn.turingReducible_of_mem_of_le {p : ℕ →. ℕ}
+    {F : (ℕ → ℕ) →. (ℕ → ℕ)} (hF : StreamComputableIn p F) {x y : ℕ → ℕ}
+    (hx : (x : ℕ →. ℕ) ≤ᵀ p) (hy : y ∈ F x) : (y : ℕ →. ℕ) ≤ᵀ p :=
+  (hF.turingReducible_of_mem hy).trans (Cslib.ForMathlib.join_le p x p .rfl hx)
+
+/-- **Computable maps send computable points to computable points.** -/
+theorem StreamComputable.computable_of_mem {F : (ℕ → ℕ) →. (ℕ → ℕ)} (hF : StreamComputable F)
+    {x y : ℕ → ℕ} (hx : Computable x) (hy : y ∈ F x) : Computable y :=
+  TuringReducible.partrec_of_const
+    (hF.turingReducible_of_mem_of_le (Partrec.turingReducible hx) hy)
+
+/-- **Computable points are the computable constant maps.** The constant map with value `y` is
+computable relative to `p` exactly when `y` is Turing reducible to `p`. For `p` constantly `0` this
+says that `y` is computable if and only if the constant map with value `y` is
+(`StreamComputable`). No totality of `p` is needed. -/
+theorem streamComputableIn_const_iff {p : ℕ →. ℕ} {y : ℕ → ℕ} :
+    StreamComputableIn p (fun _ => Part.some y) ↔ (y : ℕ →. ℕ) ≤ᵀ p := by
+  refine ⟨fun hF => hF.turingReducible_of_mem_of_le (x := fun _ => 0)
+    (Partrec.turingReducible (Computable.const 0)) (Part.mem_some y), fun h => ?_⟩
+  obtain ⟨a, ha⟩ := turingReducible_iff_exists_code.1 h
+  refine ⟨Code.subst a Code.joinLeft, fun x z hz => ?_⟩
+  rw [Code.eval_subst, Code.eval_joinLeft, ha, Part.mem_some_iff.1 hz]
+
+/-! ### The limit operator on Baire space -/
+
+section Limit
+
+open Filter
+
+/-- The *limit operator* on Baire space, as a partial map. An input `z : ℕ → ℕ` is read as the
+double sequence `s ↦ z (Nat.pair n s)` for each `n`. The input is in the domain when, for every
+`n`, this sequence is eventually constant, and the value at `n` is its eventual value. -/
+noncomputable def limStream : (ℕ → ℕ) →. (ℕ → ℕ) := fun z =>
+  ⟨∀ n, ∃ v, ∀ᶠ s in atTop, z (Nat.pair n s) = v, fun h n => (h n).choose⟩
+
+/-- `y` is the limit of `z` exactly when every row `s ↦ z (Nat.pair n s)` is eventually `y n`. -/
+theorem mem_limStream {z y : ℕ → ℕ} :
+    y ∈ limStream z ↔ ∀ n, ∀ᶠ s in atTop, z (Nat.pair n s) = y n := by
+  refine ⟨fun ⟨h, hy⟩ n => ?_, fun h => ⟨fun n => ⟨y n, h n⟩, funext fun n => ?_⟩⟩
+  · rw [← hy]
+    exact (h n).choose_spec
+  · have hc : ∃ v, ∀ᶠ s in atTop, z (Nat.pair n s) = v := ⟨y n, h n⟩
+    obtain ⟨s, hs, hs'⟩ := (hc.choose_spec.and (h n)).exists
+    exact hs.symm.trans hs'
+
+/-- The limit is defined on, and computes the expected value at, the sequences that do not depend
+on the stage: the limit of `fun m => y m.unpair.1` is `y`. -/
+private theorem limStream_const (y : ℕ → ℕ) : y ∈ limStream fun m => y m.unpair.1 :=
+  mem_limStream.2 fun n => Eventually.of_forall fun s => by simp only [Nat.unpair_pair]
+
+/-- The sequence whose row `0` is `0` before stage `k` and `1` from stage `k` on, and whose other
+rows are `0`. -/
+private def stepSeq (k m : ℕ) : ℕ := if m.unpair.1 = 0 ∧ k ≤ m.unpair.2 then 1 else 0
+
+private theorem stepSeq_mem_cylinder (k : ℕ) : stepSeq k ∈ cylinder (fun _ => 0) k := by
+  refine mem_cylinder_iff.2 fun i hi => ?_
+  have : ¬ k ≤ i.unpair.2 := fun h => absurd (h.trans (Nat.unpair_right_le i)) (by omega)
+  simp only [stepSeq, this, and_false, ite_false]
+
+private theorem stepSeq_mem_limStream (k : ℕ) :
+    (fun n => if n = 0 then 1 else 0) ∈ limStream (stepSeq k) := by
+  refine mem_limStream.2 fun n => ?_
+  rw [eventually_atTop]
+  exact ⟨k, fun s hs => by by_cases hn : n = 0 <;> simp [stepSeq, hn, hs]⟩
+
+/-- **The limit operator is discontinuous.** Restricted to its domain, `limStream` is not
+continuous: the inputs `stepSeq k` converge to the zero input, which has limit `0`, while their
+limits have entry `0` equal to `1`. -/
+theorem not_continuous_get_limStream :
+    ¬ Continuous fun x : limStream.Dom => (limStream x).get x.property := by
+  intro h
+  have h0 : (fun _ => 0 : ℕ → ℕ) ∈ limStream fun _ => 0 := limStream_const fun _ => 0
+  obtain ⟨k, hk⟩ := Code.continuous_get_iff_forall_exists_cylinder.1 h _ _ h0 0
+  exact one_ne_zero (hk _ (stepSeq_mem_cylinder k) _ (stepSeq_mem_limStream k))
+
+/-- **The limit operator is not computable relative to any total oracle.** For every total
+oracle `p`, the limit operator `limStream` is not computable relative to `p`: computable maps are
+continuous on its domain, and `limStream` is not. This is the type-2 analogue of the jump: the
+limit is not computable, however much total oracle information is supplied. -/
+theorem not_streamComputableIn_limStream (p : ℕ → ℕ) :
+    ¬ StreamComputableIn (p : ℕ →. ℕ) limStream :=
+  fun h => not_continuous_get_limStream h.continuous_get
+
+end Limit
+
+end Cslib.ForMathlib.Nat.RecursiveIn

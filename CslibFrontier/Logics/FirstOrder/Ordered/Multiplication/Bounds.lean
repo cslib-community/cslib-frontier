@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Data.Nat.Log
-import Batteries.Data.Nat.Lemmas
 
 /-!
 # Packing bounds for native multiplication
@@ -36,7 +35,9 @@ namespace Cslib.Logic.FO.Ordered.Multiplication
 private theorem sixteen_mul_le_pow {h : ℕ} (hh : 8 ≤ h) : 16 * h ≤ 2 ^ h := by
   induction h, hh using Nat.le_induction with
   | base => decide
-  | succ h hh ih => rw [Nat.pow_succ]; omega
+  | succ h hh ih =>
+    rw [Nat.pow_succ]
+    omega
 
 /-- Powers of two give a block size and terminal column whose packed carries fit in a fixed
 number of words. The first pair characterizes the actual highest bit of `n-1`. -/
@@ -65,11 +66,18 @@ theorem exists_parameters {n : ℕ} (hn : 257 ≤ n) :
     have := Nat.log2_self_le (by omega : d ≠ 0)
     rw [show e = d.log2 + 1 from rfl, Nat.pow_succ]
     omega
-  have hdh : 2 * d ≤ h := by have := Nat.mul_le_mul_right d hd4; omega
+  have hdh : 2 * d ≤ h := by
+    have := Nat.mul_le_mul_right d hd4
+    omega
   have he : e ≤ d + 1 := Nat.succ_le_succ ((Nat.log2_lt (by omega)).mpr Nat.lt_two_pow_self).le
   refine ⟨h, e, d + 1, hlo, hhi, hh, hspace, he, by omega,
     lt_of_le_of_lt (by omega : h + 1 ≤ 2 ^ d) (Nat.pow_lt_pow_right Nat.one_lt_two hds),
-    by rw [Nat.pow_succ]; omega, by rw [Nat.pow_succ]; omega, ?_⟩
+    by
+      rw [Nat.pow_succ]
+      omega,
+    by
+      rw [Nat.pow_succ]
+      omega, ?_⟩
   calc (2 ^ e + 1) * 2 ^ e ≤ (2 * d + 1) * (2 * d) :=
         Nat.mul_le_mul (Nat.add_le_add_right hsd 1) hsd
     _ = 4 * (d * d) + 2 * d := by

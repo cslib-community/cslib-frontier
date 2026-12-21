@@ -59,10 +59,13 @@ them.
   multi-session bounds sharing a global package `G` (using `isBounded_globalReduction` and
   `isQueryBounded_globalDistinguisher` from `CslibFrontier.Crypto.Protocols.SSP.Hybrid`).
 * `Cslib.Crypto.Protocols.SSP.advantage_parFinLazy_le_of_isQueryBounded`,
-  `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_indistinguishableWithin_queries`,
-  `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_fin_indistinguishableWithin_queries`: concrete lazy
+  `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_indistinguishableWithin_queries`: concrete lazy
   first-touch parallel composition scaling as `(b + 1) * ε` in query budget `b`, independent of
   `|SID|`.
+* `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_fin_indistinguishableWithin_queries`: finite-family
+  (`Fin m`) lazy parallel composition with summed error bound
+  `fun κ qA => ∑ j : Fin m, ε j κ (m * t κ + 1 + qA * (m * t κ + 2))`, scaling with the component
+  count `m` rather than `(b + 1) * ε` independent of `|SID|`.
 -/
 
 public section
@@ -260,10 +263,9 @@ theorem ssp_parFinLazy_fin_indistinguishableWithin_queries {m : ℕ}
       (fun _ q A => OracleComp.IsQueryBounded A q)
       (fun κ qA => ∑ j : Fin m, ε j κ (m * t κ + 1 + qA * (m * t κ + 2))) := by
   intro κ qA A hA
-  have hcongr := advantage_congr
-    (run_parFinLazy_eq_parFin (real κ) A) (run_parFinLazy_eq_parFin (ideal κ) A)
   rw [show Game.advantage ((parFinLazy (real κ)).run A).eval ((parFinLazy (ideal κ)).run A).eval =
-    advantage A (parFinLazy (real κ)) (parFinLazy (ideal κ)) from rfl, hcongr]
+      advantage A (parFin (real κ)) (parFin (ideal κ)) from
+    advantage_congr (run_parFinLazy_eq_parFin (real κ) A) (run_parFinLazy_eq_parFin (ideal κ) A)]
   exact advantage_parFin_le_sum_of_isQueryBounded (hreal κ) (hideal κ)
     (fun j D hD => hsec j κ _ D hD) hA
 

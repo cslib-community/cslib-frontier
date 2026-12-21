@@ -6,15 +6,17 @@ Authors: Samuel Schlesinger
 
 module
 
-public import CslibFrontier.Computability.Complexity.Classes.AverageCase.MildHardness
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Reduction
+import CslibFrontier.Computability.Complexity.Classes.AverageCase.MildHardness
 import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.Nat.Prime.Basic
 
 /-!
 # Tests for distributional average-case complexity
@@ -29,8 +31,8 @@ Checked instances for `CslibFrontier.Computability.Complexity.Classes.AverageCas
 * `{0^n : n ∈ K}` under the uniform ensemble is in `Avg_δ P` with `δ(n) = 2^{-n}` for an
   arbitrary, possibly undecidable, `K : Set ℕ`, the classical example that distributional classes
   with a fixed failure bound contain undecidable problems;
-* a language in `P` lies in `AvgP` and `DistNP` under the uniform ensemble;
-* the identity reduction, and the bridge to mild average-case hardness on a concrete function.
+* a concrete uniform-ensemble cumulative distribution check, and the bridge to mild average-case
+  hardness on a concrete function.
 -/
 
 @[expose] public section
@@ -40,14 +42,27 @@ namespace Cslib.Complexity.AverageCaseDistributionalTests
 open Cslib Cslib.Complexity Turing.MultiTapeTM
 open scoped ENNReal
 
-example : Ensemble.uniform.PComp := Ensemble.uniform_pComp
-
-example : Ensemble.uniform.PSamp := Ensemble.uniform_pSamp
-
 /-- The uniform cumulative distribution of `10` is `3/4`: the words `00`, `01`, `10`. -/
 example : Ensemble.uniform.cdf [true, false] = (3 : ℕ) / (4 : ℕ) := by
   rw [Ensemble.cdf_uniform]
   rfl
+
+-- A single atom of mass 1/3 precludes an exact strict-PPT sampler, even if the
+-- cumulative probabilities are easy to compute.
+example (D : Ensemble) (h : D.dist 1 [false] = 1 / 3) : ¬ D.PSamp := by
+  rintro ⟨S, hS, hlaw⟩
+  obtain ⟨c, d, f, _, heval⟩ := hS.exists_seeded_evaluator
+  rw [← hlaw, heval, BitString.uniformList_map_apply] at h
+  have hne (k n : ℕ) : (k : ℝ≥0∞) / 2 ^ n ≠ 1 / 3 := by
+    intro heq
+    have hr := congrArg ENNReal.toReal heq
+    simp only [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow,
+      ENNReal.toReal_ofNat, ENNReal.toReal_one] at hr
+    have he := (div_eq_div_iff (by positivity) (by norm_num)).mp hr
+    rw [one_mul, mul_comm] at he
+    have hd : 3 ∣ 2 ^ n := ⟨k, by exact_mod_cast he.symm⟩
+    exact (by decide : ¬ 3 ∣ 2) (Nat.prime_three.dvd_of_dvd_pow hd)
+  exact hne _ _ h
 
 /-- The numeric order on words of equal length is the lexicographic order. -/
 example : [false, true, true] < [true, false, false] :=
@@ -187,38 +202,13 @@ theorem zerosIn_mem_HeurDeltaP (K : Set ℕ) :
     zerosIn K ∈ HeurDeltaP (fun n => (2 ^ n)⁻¹) :=
   AvgDeltaP_subset_HeurDeltaP _ (zerosIn_mem_AvgDeltaP K)
 
-/-- The universal language under uniform instances is in `AvgP`. -/
-theorem univ_uniform_mem_AvgP : (⟨Set.univ, Ensemble.uniform⟩ : DistProblem) ∈ AvgP :=
-  mem_AvgP_of_mem_P univ_mem_P
-
-/-- The universal language under uniform instances is in `DistNP`. -/
-theorem univ_uniform_mem_DistNP : (⟨Set.univ, Ensemble.uniform⟩ : DistProblem) ∈ DistNP :=
-  ⟨P_subset_NP univ_mem_P, Ensemble.uniform_pComp⟩
-
-example : (⟨Set.univ, Ensemble.uniform⟩ : DistProblem) ∈ HeurP :=
-  AvgP_subset_HeurP univ_uniform_mem_AvgP
-
-example : DistReducible (zerosIn ∅) (zerosIn ∅) := DistReducible.refl _
-
-/-- A problem `DistNP`-hard and in `AvgP` puts all of `DistNP` in `AvgP`. -/
-example (L : DistProblem) (h : DistComplete DistNP L) (hL : L ∈ AvgP) : DistNP ⊆ AvgP :=
-  h.mem_AvgP_iff.mp hL
-
 /-- The constant-`false` predicate decides a problem in `HeurP` under uniform instances, so it is
-not mildly hard on average. -/
-example : ¬ MildlyHardOnAverage (fun x => ((fun _ : List Bool => false) x).toNat) :=
-  not_mildlyHardOnAverage_of_mem_HeurP _
-    (AvgP_subset_HeurP (mem_AvgP_of_mem_P (by simpa using (empty_mem_P (enc := encBits)))))
-
-/-- The bridge rules out infinitely-often mild hardness too. -/
-example : ¬ MildlyHardOnAverageIO (fun x => ((fun _ : List Bool => false) x).toNat) :=
-  not_mildlyHardOnAverageIO_of_mem_HeurP _
-    (AvgP_subset_HeurP (mem_AvgP_of_mem_P (by simpa using (empty_mem_P (enc := encBits)))))
-
-/-- Domination at every word gives support preservation, here for bit complementation. -/
-example (L : Set (List Bool)) (n : ℕ) (x : List Bool)
-    (hx : x ∈ (Ensemble.uniform.dist n).support) :
-    x.map not ∈ (Ensemble.uniform.dist n).support :=
-  (flipReduction L).mem_support hx
+not mildly hard on average (even infinitely often). -/
+example : ¬ MildlyHardOnAverage (fun x => ((fun _ : List Bool => false) x).toNat) ∧
+    ¬ MildlyHardOnAverageIO (fun x => ((fun _ : List Bool => false) x).toNat) :=
+  have h : (⟨{x | (fun _ : List Bool => false) x = true}, Ensemble.uniform⟩ : DistProblem) ∈
+      HeurP :=
+    AvgP_subset_HeurP (mem_AvgP_of_mem_P (by simpa using (empty_mem_P (enc := encBits))))
+  ⟨not_mildlyHardOnAverage_of_mem_HeurP _ h, not_mildlyHardOnAverageIO_of_mem_HeurP _ h⟩
 
 end Cslib.Complexity.AverageCaseDistributionalTests

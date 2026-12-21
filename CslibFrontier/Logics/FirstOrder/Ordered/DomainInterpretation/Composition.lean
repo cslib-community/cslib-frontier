@@ -46,7 +46,7 @@ the inner one certifies the composite. This is the substitution proof of
   Exercise 2.15(1).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 

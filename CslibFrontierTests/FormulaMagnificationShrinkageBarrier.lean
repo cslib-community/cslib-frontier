@@ -26,6 +26,8 @@ Non-vacuous finite witnesses exercising `ShrinkageBarrier.lean` via ordinary `im
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace CslibFrontierTests.FormulaMagnificationShrinkageBarrier
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
@@ -146,8 +148,8 @@ example : ∀ᶠ n : ℕ in atTop,
             (1 / 100 : ℝ) * ((2 ^ n : ℕ) : ℝ) < (formulaSize (h ∘ ρ.fill) : ℝ)) := by
   filter_upwards [exists_separator_approxMCSP_sublinear_collapse
     (s₁ := id) (s₂ := id) (k := fun _ => 3) (ε := 1 / 8) (δ := 1 / 8) (η := 1 / 100)
-    (by norm_num) (by norm_num) (Eventually.of_forall fun _ => by decide)
-    (Eventually.of_forall fun _ => le_rfl) approxMCSP_poly_le_rpow] with n hn hall
+    (by norm_num) (by norm_num) (Eventually.of_forall fun _ => le_rfl)
+    approxMCSP_poly_le_rpow] with n hn hall
   obtain ⟨hp0, hp1, hBsub, h, hyes, hno, hprob⟩ := hn
   have hmono : rpProb (((2 ^ n : ℕ) : ℝ) ^ (-(1 / 2 : ℝ) + (1 / 8 : ℝ)))
         (univ.filter fun ρ => (1 / 100 : ℝ) * ((2 ^ n : ℕ) : ℝ) < (formulaSize (h ∘ ρ.fill) : ℝ)) ≤
@@ -172,8 +174,8 @@ example : ∀ᶠ n : ℕ in atTop,
           (1 / 100 : ℝ) * ((2 ^ n : ℕ) : ℝ) < (formulaSize (h ∘ ρ.fill) : ℝ)) ≤ 1 / 100 := by
   filter_upwards [exists_separator_approxMCSP_sublinear_collapse
     (s₁ := id) (s₂ := id) (k := fun _ => 3) (ε := 1 / 8) (δ := 0) (η := 1 / 100)
-    (by norm_num) (by norm_num) (Eventually.of_forall fun _ => by decide)
-    (Eventually.of_forall fun _ => le_rfl) approxMCSP_poly_le_rpow] with n hn
+    (by norm_num) (by norm_num) (Eventually.of_forall fun _ => le_rfl)
+    approxMCSP_poly_le_rpow] with n hn
   obtain ⟨hp0, hp1, hBsub, h, hyes, hno, hprob⟩ := hn
   refine ⟨h, hyes, hno, ?_⟩
   exact (rpProb_mono hp0.le hp1 fun ρ hρ =>

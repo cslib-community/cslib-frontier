@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CS
 public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
 import CslibFrontier.Foundations.Data.List.Subperm
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Fredman–Tarjan Bounded-Heap Phase Layout, Workspace Invariants, and Cut/Shrinkage Lemmas
@@ -49,6 +48,8 @@ open Cslib.DataStructure.PriorityQueue Cslib.DataStructure.PriorityQueue.Fibonac
 open Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (cons_subperm_iff_subperm_erase subperm_map)
+open Cslib.ForMathlib.List.Subperm (append_of_disjoint exists_map)
 
 /-! ## Word-Encoded Structures -/
 
@@ -205,6 +206,38 @@ theorem framed_preserved {w n K base : ℕ} {hn : Fits w n} {hK : Fits w K} {s s
   have hpot := potential_local hn hK base hinv hmem hfr hroom
   exact ⟨hinv', habs', by simpa only [Nat.add_zero] using hpot⟩
 
+/-- Preserves framed Fibonacci heap invariant, abstraction, and potential when memory changes at
+most at a single address `a₀ ∉ footprint n base` and frontier is unchanged. -/
+theorem framed_preserved_ne {w n K base a₀ : ℕ} {hn : Fits w n} {hK : Fits w K}
+    {s s' : Memory.State} (hinv : (framed hn hK base).inv s) (hwf : Memory.WellFormed w s)
+    (ha₀ : a₀ ∉ footprint n base) (hfr : s'.frontier = s.frontier)
+    (hmem : ∀ a, a ≠ a₀ → s'.mem a = s.mem a) :
+    (framed hn hK base).inv s' ∧
+    (framed hn hK base).abs s' = (framed hn hK base).abs s ∧
+    potential n ((layout n base).abs s') = potential n ((layout n base).abs s) :=
+  framed_preserved hinv (fun _ ha => hmem _ (ne_of_mem_of_not_mem ha ha₀))
+    hfr.ge (hfr ▸ hwf.frontier_fits)
+
+/-- Preserves framed Fibonacci heap invariant, abstraction, and potential across a single-cell
+`Function.update` outside `footprint n base`. -/
+theorem framed_preserved_update {w n K base a₀ v : ℕ} {hn : Fits w n} {hK : Fits w K}
+    {s : Memory.State} (hinv : (framed hn hK base).inv s) (hwf : Memory.WellFormed w s)
+    (ha₀ : a₀ ∉ footprint n base) :
+    let s' : Memory.State := ⟨Function.update s.mem a₀ v, s.frontier⟩
+    (framed hn hK base).inv s' ∧
+    (framed hn hK base).abs s' = (framed hn hK base).abs s ∧
+    potential n ((layout n base).abs s') = potential n ((layout n base).abs s) :=
+  framed_preserved_ne hinv hwf ha₀ rfl fun _ h => Function.update_of_ne h _ _
+
+/-- Lifts an endpoint predicate on indexed edges selected by `idxs` to their weighted images. -/
+theorem mem_weighted_of_idxs {n : ℕ} {es : List (IndexedEdge n)} {idxs : List (Fin es.length)}
+    {P : Fin n → Prop} (h : ∀ idx ∈ idxs, P es[idx.val].u ∧ P es[idx.val].v) :
+    ∀ e ∈ (idxs.map fun i => es[i.val]).map IndexedEdge.toWeighted, P e.u ∧ P e.v := by
+  intro e he
+  obtain ⟨_, h1, rfl⟩ := List.mem_map.mp he
+  obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp h1
+  exact h idx hidx
+
 /-! ## List, Edge-Partition, and MSF Cut-Step Lemmas -/
 
 /-- Any duplicate-free list of indices into `es` yields a subpermutation of `es`. -/
@@ -212,7 +245,7 @@ theorem selIdxs_subperm_es {n : ℕ} {es : List (IndexedEdge n)} {selIdxs : List
     (hnd : selIdxs.Nodup) : (selIdxs.map fun i => es[i.val]).Subperm es := by
   have h1 : selIdxs.Subperm (List.finRange es.length) :=
     hnd.subperm fun x _ => List.mem_finRange x
-  have h2 := List.subperm_map (fun i : Fin es.length => es[i.val]) h1
+  have h2 := subperm_map (fun i : Fin es.length => es[i.val]) h1
   rwa [List.map_getElem_finRange] at h2
 
 /-- Relation characterization of `edgePartition (L ++ [e])` in terms of `edgePartition L`. -/
@@ -277,9 +310,9 @@ theorem exists_extend_isMinSpanningForest_cutStep {n : ℕ}
     have h1 : (eC :: F_c).Subperm (eC :: (es.erase e).map (contractEdge c)) := by
       obtain ⟨zs, hp, hsl⟩ := List.subperm_iff.mp hFc_msf.1.1
       exact List.subperm_iff.mpr ⟨zs, hp.trans hesC_perm.symm, hsl⟩
-    have h2 := (List.cons_subperm_iff_subperm_erase.mp h1).2
+    have h2 := (cons_subperm_iff_subperm_erase.mp h1).2
     rwa [List.erase_cons_head] at h2
-  obtain ⟨L, hL_sub, hL_map⟩ := hFc_sub_erase.exists_map
+  obtain ⟨L, hL_sub, hL_map⟩ := exists_map hFc_sub_erase
   have heL_sub : (e :: L).Subperm es := by
     obtain ⟨zs, hp, hsl⟩ := List.subperm_iff.mp hL_sub
     exact List.subperm_iff.mpr ⟨e :: zs, (List.Perm.cons e hp).trans hes_perm,
@@ -303,34 +336,10 @@ theorem exists_extend_isMinSpanningForest_cutStep {n : ℕ}
     rw [List.mem_singleton] at hx1
     subst hx1
     exact he_not_sel hx
-  refine ⟨hsel_sub.append_of_disjoint (List.singleton_sublist.mpr he).subperm hdisj_e, ?_, ⟨L, ?_⟩⟩
+  refine ⟨append_of_disjoint hsel_sub (List.singleton_sublist.mpr he).subperm hdisj_e, ?_, ⟨L, ?_⟩⟩
   · exact isAcyclic_subperm (List.sublist_append_left (sel ++ [e]) L).subperm
       (by simpa only [List.append_assoc, List.singleton_append] using hcomb_msf.1.2.1)
   · simpa only [List.append_assoc, List.singleton_append] using hcomb_msf
-
-private theorem holdsUndirCSR_sum_deg {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
-    {mem : ℕ → ℕ} (hcsr : HoldsUndirCSR offBase adjBase es mem) :
-    ∑ v : Fin n, (mem (offBase + v.val + 1) - mem (offBase + v.val)) = 2 * es.length := by
-  have hgen : ∀ k ≤ n, ∑ v : Fin k, (mem (offBase + v.val + 1) - mem (offBase + v.val)) =
-      mem (offBase + k) - mem offBase := by
-    intro k
-    induction k with
-    | zero => intro _; simp
-    | succ k ih =>
-      intro hk
-      rw [Fin.sum_univ_castSucc]
-      simp only [Fin.val_castSucc, Fin.val_last]
-      rw [ih (by omega)]
-      have hle0 : mem offBase ≤ mem (offBase + k) := by
-        have := hcsr.off_zero; omega
-      have hle1 : mem (offBase + k) ≤ mem (offBase + (k + 1)) := by
-        rw [← Nat.add_assoc]; exact hcsr.off_mono ⟨k, hk⟩
-      have hass : offBase + k + 1 = offBase + (k + 1) := Nat.add_assoc _ _ _
-      rw [hass]
-      omega
-  have h1 := hgen n le_rfl
-  rw [hcsr.off_zero, hcsr.off_end, Nat.sub_zero] at h1
-  exact h1
 
 /-- Extracts a large-neighborhood cut witness for any surviving non-isolated supervertex `lift y`
 using loop-freeness of `esDedup` and the Fredman–Tarjan degree alternative `hdeg`. -/
@@ -481,6 +490,13 @@ def phasePot (ctx : FTCtx) (n mRef sLim : ℕ) (mem : ℕ → ℕ) : ℕ :=
     v ∈ trSet auxBase n t mem ↔ mem (auxBase + v.val) = t.val := by
   simp only [trSet, Finset.mem_filter, Finset.mem_univ, true_and]
 
+/-- Congruence for `trSet` under pointwise agreement on `[auxBase, auxBase + n)`. -/
+theorem trSet_congr {auxBase n : ℕ} {t : Fin n} {m₁ m₂ : ℕ → ℕ}
+    (h : ∀ v : Fin n, m₁ (auxBase + v.val) = m₂ (auxBase + v.val)) :
+    trSet auxBase n t m₁ = trSet auxBase n t m₂ := by
+  ext z
+  simp only [mem_trSet, h z]
+
 /-- Membership characterization for `visitedSet`. -/
 @[simp] theorem mem_visitedSet {auxBase n sLim : ℕ} {v : Fin n} {mem : ℕ → ℕ} :
     v ∈ visitedSet auxBase n sLim mem ↔ mem (auxBase + v.val) < sLim := by
@@ -497,6 +513,19 @@ theorem touchedList_congr {auxBase n tl : ℕ} {m₁ m₂ : ℕ → ℕ}
     (h : ∀ i < tl, m₁ (auxBase + 4 * n + i) = m₂ (auxBase + 4 * n + i)) :
     touchedList auxBase n tl m₁ = touchedList auxBase n tl m₂ :=
   readMemSlice_congr h
+
+/-- A duplicate-free `touchedList` whose entries lie in `S` has length at most `S.card`. -/
+theorem touchedList_length_le_card {auxBase n tl : ℕ} {mem : ℕ → ℕ} {S : Finset ℕ}
+    (hnd : (touchedList auxBase n tl mem).Nodup)
+    (hmem : ∀ i < tl, mem (auxBase + 4 * n + i) ∈ S) : tl ≤ S.card := by
+  have hsub : (touchedList auxBase n tl mem).toFinset ⊆ S := by
+    intro a ha
+    rw [List.mem_toFinset, touchedList_eq] at ha
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ha
+    exact hmem i (List.mem_range.mp hi)
+  calc tl = (touchedList auxBase n tl mem).length := by simp [touchedList_eq]
+    _ = (touchedList auxBase n tl mem).toFinset.card := (List.toFinset_card_of_nodup hnd).symm
+    _ ≤ S.card := Finset.card_le_card hsub
 
 /-- Definitional equation for `vertexPot`. -/
 theorem vertexPot_eq (ctx : FTCtx) (n mRef : ℕ) (v : Fin n) (mem : ℕ → ℕ) :
@@ -671,6 +700,66 @@ theorem FTStatic.of_workMod {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
       · rcases hs.selDisjOff with h | h <;> [right; left] <;> omega
       · rcases hs.selDisjAdj with h | h <;> [right; left] <;> omega)
 
+/-- Memory addresses modified by `ftScanVertex`: heap footprint, `bestEdge`, and `touched`. -/
+@[expose] def scanMod (ctx : FTCtx) (n : ℕ) (a : ℕ) : Prop :=
+  a ∈ footprint n ctx.fhBase ∨
+  (ctx.auxBase + n ≤ a ∧ a < ctx.auxBase + 2 * n) ∨
+  (ctx.auxBase + 4 * n ≤ a ∧ a < ctx.auxBase + 5 * n)
+
+/-- Any address strictly below `ctx.fhBase` lies outside `scanMod`. -/
+theorem FTStatic.not_scanMod_lt_fh {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {s : Memory.State}
+    (hs : FTStatic w n K mRef selLen0 ctx es s) {a : ℕ} (ha : a < ctx.fhBase) :
+    ¬scanMod ctx n a := by
+  simp only [scanMod, footprint, Finset.mem_Ico, not_or, not_and]
+  have := hs.fhLtAux
+  omega
+
+/-- Every `tr[z]` slot lies outside `scanMod`. -/
+theorem FTStatic.not_scanMod_aux_tr {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {s : Memory.State}
+    (hs : FTStatic w n K mRef selLen0 ctx es s) (z : Fin n) :
+    ¬scanMod ctx n (ctx.auxBase + z.val) := by
+  simp only [scanMod, footprint, Finset.mem_Ico, not_or, not_and]
+  have := hs.fhLtAux
+  have := z.isLt
+  omega
+
+/-- Transports `FTStatic` across a step modifying only `scanMod`. -/
+theorem FTStatic.of_scanMod {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {s s' : Memory.State}
+    (hs : FTStatic w n K mRef selLen0 ctx es s) (hfr : s.frontier ≤ s'.frontier)
+    (hmod : ∀ a, ¬scanMod ctx n a → s'.mem a = s.mem a) :
+    FTStatic w n K mRef selLen0 ctx es s' :=
+  hs.of_step hfr fun a ha => hmod a (hs.not_scanMod_lt_fh (by
+    have := hs.edgeLtFh
+    have := hs.offLtFh
+    have := hs.adjLtFh
+    rcases ha with ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩ <;> omega))
+
+/-- Every address at or above `ctx.auxBase` lies outside `footprint n ctx.fhBase`. -/
+theorem FTStatic.aux_not_fp {w n K mRef selLen0 a : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
+    (h1 : ctx.auxBase ≤ a) : a ∉ footprint n ctx.fhBase := by
+  simp only [footprint, Finset.mem_Ico]
+  have := hs.fhLtAux
+  omega
+
+/-- Every reserved selection-buffer address lies outside `footprint n ctx.fhBase`. -/
+theorem FTStatic.sel_not_fp {w n K mRef selLen0 a : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
+    (h1 : ctx.selBufBase + selLen0 ≤ a) (h2 : a < ctx.selBufBase + selLen0 + n) :
+    a ∉ footprint n ctx.fhBase := by
+  simp only [footprint, Finset.mem_Ico]
+  rcases hs.selDisjFh with hd | hd <;> omega
+
+/-- Every address in the auxiliary block is disjoint from the reserved selection-buffer slice. -/
+theorem FTStatic.aux_ne_sel {w n K mRef selLen0 a b : ℕ} {ctx : FTCtx}
+    {es : List (IndexedEdge n)} {s : Memory.State} (hs : FTStatic w n K mRef selLen0 ctx es s)
+    (ha1 : ctx.auxBase ≤ a) (ha2 : a < ctx.auxBase + 5 * n)
+    (hb1 : ctx.selBufBase + selLen0 ≤ b) (hb2 : b < ctx.selBufBase + selLen0 + n) : a ≠ b := by
+  rcases hs.selDisjAux with hd | hd <;> omega
+
 /-- Cut invariant maintained across scanning edges leaving tree `t`. -/
 structure FTCutInv {w n K : ℕ} (hn : Fits w n) (hK : Fits w K)
     (ctx : FTCtx) (es : List (IndexedEdge n)) (t : Fin n) (scanned : Finset (Fin n))
@@ -705,6 +794,17 @@ structure FTCutInv {w n K : ℕ} (hn : Fits w n) (hK : Fits w K)
       ∃ kz, (framed hn hK ctx.fhBase).abs s e.v = some kz ∧ kz ≤ e.weight) ∧
     ((e.v = u ∧ e.u ∉ trSet ctx.auxBase n t s.mem) →
       ∃ kz, (framed hn hK ctx.fhBase).abs s e.u = some kz ∧ kz ≤ e.weight)
+
+/-- Any valid `FTCutInv` has strictly fewer than `n` touched entries, since root `t` is absent. -/
+theorem FTCutInv.touchedLen_lt {w n K tl : ℕ} {hn : Fits w n} {hK : Fits w K}
+    {ctx : FTCtx} {es : List (IndexedEdge n)} {t : Fin n} {scanned : Finset (Fin n)}
+    {s : Memory.State} (hcut : FTCutInv hn hK ctx es t scanned tl s) : tl < n := by
+  have hcard := touchedList_length_le_card hcut.htouched_nd (S := (Finset.range n).erase t.val)
+    fun i hi => Finset.mem_erase.mpr ⟨hcut.htouched_ne_t i hi,
+      Finset.mem_range.mpr (hcut.htouched_lt i hi)⟩
+  rw [Finset.card_erase_of_mem (Finset.mem_range.mpr t.isLt), Finset.card_range] at hcard
+  have := t.isLt
+  omega
 
 /-- Outer phase invariant across tree sweeps `0 .. sLim`. -/
 structure FTPhaseInv {n : ℕ} (ctx : FTCtx) (es : List (IndexedEdge n))
@@ -769,7 +869,7 @@ theorem phasePot_zero_le {n mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)
       234 * es.length + 138 * n + 92 * (n * ((2 * mRef) / n)) := by
   dsimp only [phasePot, vertexPot]
   have hsum_deg : ∑ v : Fin n, (mem (ctx.offBase + v.val + 1) - mem (ctx.offBase + v.val)) =
-      2 * es.length := holdsUndirCSR_sum_deg hcsr
+      2 * es.length := hcsr.sum_deg
   have hsplit : ∑ v : Fin n,
       (117 * (mem (ctx.offBase + v.val + 1) - mem (ctx.offBase + v.val)) +
         130 + 92 * ((2 * mRef) / n)) =

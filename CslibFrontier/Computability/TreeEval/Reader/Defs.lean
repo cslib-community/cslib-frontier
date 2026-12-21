@@ -86,19 +86,27 @@ def modifyAt (l : List ℕ) (i : ℕ) (g : ℕ → ℕ) : List ℕ := l.set i (g
 /-! ### Registers -/
 
 /-- Three registers of residues. -/
-abbrev Regs := List ℕ × List ℕ × List ℕ
+@[ext]
+structure Regs where
+  /-- Register `0` of residues. -/
+  r0 : List ℕ
+  /-- Register `1` of residues. -/
+  r1 : List ℕ
+  /-- Register `2` of residues. -/
+  r2 : List ℕ
+  deriving DecidableEq
 
 /-- Register `r`. -/
-def Regs.get : Regs → Fin 3 → List ℕ
-  | (r0, _, _), 0 => r0
-  | (_, r1, _), 1 => r1
-  | (_, _, r2), 2 => r2
+def Regs.get (R : Regs) : Fin 3 → List ℕ
+  | 0 => R.r0
+  | 1 => R.r1
+  | 2 => R.r2
 
 /-- Replace register `r`. -/
-def Regs.set : Regs → Fin 3 → List ℕ → Regs
-  | (_, r1, r2), 0, l => (l, r1, r2)
-  | (r0, _, r2), 1, l => (r0, l, r2)
-  | (r0, r1, _), 2, l => (r0, r1, l)
+def Regs.set (R : Regs) : Fin 3 → List ℕ → Regs
+  | 0, l => { R with r0 := l }
+  | 1, l => { R with r1 := l }
+  | 2, l => { R with r2 := l }
 
 /-- Multiply register `r` by `a` modulo `p`. -/
 def Regs.scale (p : ℕ) (r : Fin 3) (a : ℕ) (R : Regs) : Regs :=
@@ -198,7 +206,7 @@ def step (s : State) (b : Bool) : State × List Bool :=
     else
       ({ s with
           p := q
-          regs := (List.replicate s.ell 0, List.replicate s.ell 0, List.replicate s.ell 0)
+          regs := ⟨List.replicate s.ell 0, List.replicate s.ell 0, List.replicate s.ell 0⟩
           stack := []
           mode := .call false 2
           ctl := .run }, [])
@@ -241,7 +249,7 @@ def addr (s : State) : Option ℕ :=
   | _ => none
 
 /-- The initial state: reading the header. -/
-def init : State := ⟨0, 0, 0, ([], [], []), [], .ret, .hdrLength 0⟩
+def init : State := ⟨0, 0, 0, ⟨[], [], []⟩, [], .ret, .hdrLength 0⟩
 
 /-- **The Tree Evaluation read machine.** -/
 def machine : Turing.ReadMachine State where

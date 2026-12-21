@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -69,7 +67,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.Probability
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-- A Verifiable Random Function (VRF) scheme (Micali–Rabin–Vadhan, FOCS 1999; [BonehShoup2023],
 Exercise 13.20) with public keys `PK`, secret keys `SK`, domain `X`, range `Y`, and proofs
@@ -143,7 +141,8 @@ private theorem runGuard_pure [DecidableEq X] {R α : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R) (a : α) :
     runGuard forbid O (pure a) = pure (some a) := rfl
 
-private theorem runGuard_bind [DecidableEq X] {R α β : Type} (forbid : X)
+/-- Binding a continuation after a guarded oracle run short-circuits on `none`. -/
+theorem runGuard_bind [DecidableEq X] {R α β : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R)
     (prog : ProbOracleComp (fun _ : X => R) α)
     (next : α → ProbOracleComp (fun _ : X => R) β) :
@@ -156,7 +155,8 @@ private theorem runGuard_bind [DecidableEq X] {R α β : Type} (forbid : X)
   funext o
   cases o <;> rfl
 
-private theorem runGuard_sample_unifFin_bind [DecidableEq X] {R α : Type} (forbid : X)
+/-- A guarded oracle run commutes with uniform sampling steps. -/
+theorem runGuard_sample_unifFin_bind [DecidableEq X] {R α : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R) (n : ℕ)
     (cont : Fin (n + 1) → ProbOracleComp (fun _ : X => R) α) :
     runGuard forbid O (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) =
@@ -165,7 +165,8 @@ private theorem runGuard_sample_unifFin_bind [DecidableEq X] {R α : Type} (forb
   simp only [runGuard, ProbOracleComp.sample_unifFin, OracleComp.interpret_query,
     OptionT.run_lift, bind_assoc, pure_bind]
 
-private theorem runGuard_query_bind [DecidableEq X] {R α : Type} (forbid : X)
+/-- A guarded oracle run returns `none` if `x = forbid` and otherwise queries `O ⟨x, h⟩`. -/
+theorem runGuard_query_bind [DecidableEq X] {R α : Type} (forbid : X)
     (O : {x : X // x ≠ forbid} → ProbComp R) (x : X)
     (cont : R → ProbOracleComp (fun _ : X => R) α) :
     runGuard forbid O (ProbOracleComp.query x >>= cont) =
@@ -217,7 +218,8 @@ private theorem eval_runLogged_guard_eq_runGuard [DecidableEq X] {R α : Type} (
       · have hnotmem : forbid ∉ x :: qs := by simp [hqs, Ne.symm hx]
         simp [hx, hnotmem]
 
-private theorem eval_runLogged_filter_eq_runWithout [DecidableEq X] {R : Type} (forbid : X)
+/-- Post-filtering a query-logged run against `forbid ∉ log` agrees with `runWithout forbid`. -/
+theorem eval_runLogged_filter_eq_runWithout [DecidableEq X] {R : Type} (forbid : X)
     (O : X → R) (prog : ProbOracleComp (fun _ : X => R) Bool) (qs : List X) :
     (ProbComp.eval (runLogged O prog qs)).bind
         (fun ⟨b, log⟩ => PMF.pure (b && decide (forbid ∉ log))) =
@@ -312,7 +314,7 @@ queries `x*` in either `phase1` or `phase2`, the experiment returns `false`. -/
 
 /-! ### Exact adaptive-to-selective guessing reduction -/
 
-private theorem mul_bind_apply_eq {α β : Type} (c : ℝ≥0∞) (p : PMF α)
+private theorem mul_bind_apply_eq {α β : Type} (c : ENNReal) (p : PMF α)
     (f g : α → PMF β) (b : β) (h : ∀ a, c * f a b = g a b) :
     c * (p.bind f) b = (p.bind g) b := by
   simp only [PMF.bind_apply, ← ENNReal.tsum_mul_left, mul_left_comm c, h]
@@ -404,12 +406,16 @@ equals `|X|` times the acceptance probability of the uniform-target selective ga
 theorem adaptiveGame_eq_card_mul_avg_selectiveGame [DecidableEq X] [Fintype X] [Nonempty X]
     [Fintype Y] [Nonempty Y] (vrf : VRF PK SK X Y Proof) (isRandom : Bool)
     (A : AdaptiveAdversary PK X Y Proof) :
-    (vrf.adaptiveGame isRandom A) true =
-      (Fintype.card X : ℝ≥0∞) *
-        ((PMF.uniformOfFintype X).bind fun xStar =>
-          vrf.selectiveGame isRandom xStar (adaptiveToSelective xStar A)) true := by
-  have hcard_ne : (Fintype.card X : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hcard_top : (Fintype.card X : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+    Game.succProbability (vrf.adaptiveGame isRandom A) =
+      (Fintype.card X : ℝ≥0) *
+        Game.succProbability
+          ((PMF.uniformOfFintype X).bind fun xStar =>
+            vrf.selectiveGame isRandom xStar (adaptiveToSelective xStar A)) := by
+  apply ENNReal.coe_injective
+  simp only [Game.succProbability, ENNReal.coe_mul, ENNReal.coe_natCast,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  have hcard_ne : (Fintype.card X : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hcard_top : (Fintype.card X : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
   symm
   unfold selectiveGame selectiveExperiment adaptiveGame adaptiveExperiment
   simp only [ProbComp.eval_bind]
@@ -462,13 +468,10 @@ theorem adaptiveAdvantage_eq_card_mul_avg_selective [DecidableEq X] [Fintype X] 
           ((PMF.uniformOfFintype X).bind fun xStar =>
             vrf.selectiveGame true xStar (adaptiveToSelective xStar A)) := by
   apply NNReal.coe_injective
-  rw [NNReal.coe_mul, NNReal.coe_natCast, adaptiveAdvantage, Game.coe_advantage, Game.coe_advantage,
-    Game.coe_succProbability, Game.coe_succProbability, Game.coe_succProbability,
-    Game.coe_succProbability,
+  rw [NNReal.coe_mul, adaptiveAdvantage, Game.coe_advantage, Game.coe_advantage,
     adaptiveGame_eq_card_mul_avg_selectiveGame vrf false A,
-    adaptiveGame_eq_card_mul_avg_selectiveGame vrf true A]
-  ennreal_to_real
-  rw [← mul_sub, abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
+    adaptiveGame_eq_card_mul_avg_selectiveGame vrf true A,
+    NNReal.coe_mul, NNReal.coe_mul, ← mul_sub, abs_mul, abs_of_nonneg (NNReal.coe_nonneg _)]
 
 end VRF
 

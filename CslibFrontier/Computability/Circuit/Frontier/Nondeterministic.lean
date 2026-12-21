@@ -115,22 +115,32 @@ noncomputable def hiddenNetwork : Network U (Fin n) (Vertex c) (Edge c) :=
 @[simp] theorem hiddenNetwork_toMultigraph : (hiddenNetwork c I Acc).toMultigraph = graph c :=
   rfl
 
-/-- **Exactness of the hidden network.** It accepts an input `x` exactly when some values `y` of
-the last `k` inputs make every output `o` of the circuit on `(x, y)` lie in `Acc o`. -/
-theorem accepted_hiddenNetwork [Nonempty U] :
-    (hiddenNetwork c I Acc).accepted =
-      {x | ∃ y : Fin k → U, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o} := by
-  ext x
-  simp only [hiddenNetwork, Network.accepted_hide, Network.accepted_reindex,
-    accepted_network, mem_ofPred_eq]
+/-- A particular satisfying edge assignment of the hidden network comes from an accepting
+witness with that same edge assignment in the ordinary circuit network. -/
+theorem satisfies_hiddenNetwork_iff [Nonempty U] {x : Fin n → U} {α : Edge c → U} :
+    (hiddenNetwork c I Acc).Satisfies x α ↔
+      ∃ y : Fin k → U, (network c I Acc).Satisfies (Fin.append x y) α := by
+  simp only [hiddenNetwork, Network.satisfies_hide_iff, Network.satisfies_reindex_iff]
   refine exists_congr fun y => ?_
   have happend : Sum.elim x y ∘ finSumFinEquiv.symm = Fin.append x y := by
     rw [← Fin.append_comp_sumElim, Function.comp_assoc]
     exact congrArg (Fin.append x y ∘ ·) finSumFinEquiv.self_comp_symm
   rw [happend]
 
+/-- **Exactness of the hidden network.** It accepts an input `x` exactly when some values `y` of
+the last `k` inputs make every output `o` of the circuit on `(x, y)` lie in `Acc o`. -/
+theorem accepted_hiddenNetwork [Nonempty U] :
+    (hiddenNetwork c I Acc).accepted =
+      {x | ∃ y : Fin k → U, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o} := by
+  ext x
+  simp only [Network.accepted, mem_ofPred_eq, satisfies_hiddenNetwork_iff]
+  rw [exists_comm]
+  refine exists_congr fun y => ?_
+  change Fin.append x y ∈ (network c I Acc).accepted ↔ _
+  simp only [accepted_network, mem_ofPred_eq]
+
 /-- Each vertex of the hidden network reads at most one input. -/
-private theorem ncard_readAt_hiddenNetwork_le (v : Vertex c) :
+theorem ncard_readAt_hiddenNetwork_le (v : Vertex c) :
     ((hiddenNetwork c I Acc).readAt v).ncard ≤ 1 :=
   (Network.ncard_readAt_hide_le _ v).trans
     ((Network.ncard_readAt_reindex _ _ v).trans_le (ncard_readAt_le I Acc v))
@@ -143,7 +153,7 @@ private theorem ncard_read_hiddenNetwork_le :
 /-- **The cycle rank.** For fan-in at most `r`, if the graph of the circuit is connected, its
 cycle rank and the number of ordinary inputs read by the hidden network add up to at most
 `(r - 1) s + 1`, where `s` counts the inner gates. -/
-private theorem cycleRank_add_ncard_read_hiddenNetwork_le {r : ℕ} (hfan : c.FanInAtMost r)
+theorem cycleRank_add_ncard_read_hiddenNetwork_le {r : ℕ} (hfan : c.FanInAtMost r)
     (hconn : (graph c).toSimpleGraph.Connected) :
     (graph c).cycleRank + (hiddenNetwork c I Acc).read.ncard ≤ (r - 1) * c.innerSize + 1 :=
   (Nat.add_le_add_left (ncard_read_hiddenNetwork_le c I Acc) _).trans

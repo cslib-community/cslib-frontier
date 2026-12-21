@@ -24,7 +24,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.LexBFS
 
-open SimpleGraph Cslib.Algorithms.Lean.LexBFS
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.Algorithms.Lean.LexBFS
 
 /-- An earlier adjacency beats two later adjacencies: `[true, false, false]` beats
 `[false, true, true]`. The first of the tied maximizers `4` and `5` is selected. -/
@@ -51,13 +51,13 @@ then its neighbor `3`, then the hub `0`, the only vertex adjacent to both. -/
 example : lexBFS (adjOf fan) [4, 3, 2, 1, 0] = [4, 3, 0, 2, 1] := by decide
 
 /-- The fan is chordal, certified by its reversed LexBFS order. -/
-example : (fan.induce {v | v ∈ [0, 1, 2, 3, 4]}).IsChordal :=
+example : IsChordal (fan.induce {v | v ∈ [0, 1, 2, 3, 4]}) :=
   (isChordal_induce_iff (G := fan) (fun _ _ _ _ => decide_eq_true_iff) (by decide)).mpr
     (isPerfectEliminationOrder_iff_fin.mpr (by decide))
 
 /-- The four-cycle is not chordal: its reversed LexBFS order is not a perfect elimination
 order. -/
-example : ¬((cycleGraph 4).induce {v | v ∈ [0, 1, 2, 3]}).IsChordal := by
+example : ¬IsChordal ((cycleGraph 4).induce {v | v ∈ [0, 1, 2, 3]}) := by
   rw [isChordal_induce_iff (adj := adjOf (cycleGraph 4)) (fun _ _ _ _ => decide_eq_true_iff)
     (by decide), isPerfectEliminationOrder_iff_fin]
   decide
@@ -66,17 +66,18 @@ example : ¬((cycleGraph 4).induce {v | v ∈ [0, 1, 2, 3]}).IsChordal := by
 not to `2`, and no vertex comes before `0`. -/
 example : ¬IsLexBFSOrder (SimpleGraph.pathGraph 3) [0, 2, 1] := by
   intro h
-  obtain ⟨l, hl, -⟩ := h 0 1 2 (by simp) (by omega) (by omega) (by decide) (by decide)
+  obtain ⟨l, hl, -⟩ := h.2.2 0 1 2 (by simp) (by omega) (by omega) (by decide) (by decide)
   omega
 
 /-- LexBFS orders have the four-point property; here, the order of the fan from its hub. -/
 example : IsLexBFSOrder fan [0, 1, 2, 3, 4] := by
-  have := isLexBFSOrder_lexBFS (G := fan) [0, 1, 2, 3, 4] (fun _ _ _ _ => decide_eq_true_iff)
+  have := isLexBFSOrder_lexBFS (G := fan) (adj := adjOf fan) [0, 1, 2, 3, 4]
+    (fun _ _ _ _ => decide_eq_true_iff) (by decide) (by decide)
   rwa [show lexBFS (adjOf fan) [0, 1, 2, 3, 4] = [0, 1, 2, 3, 4] by decide] at this
 
 /-- The empty graph has an empty search order and elimination order. -/
 example : lexBFS (fun (_ _ : Fin 0) => false) [] = [] ∧
-    (⊥ : SimpleGraph (Fin 0)).IsPerfectEliminationOrder [] := by
+    IsPerfectEliminationOrder (⊥ : SimpleGraph (Fin 0)) [] := by
   constructor
   · decide
   · exact isPerfectEliminationOrder_iff_fin.mpr (by decide)
@@ -87,7 +88,7 @@ example : lexBFS (fun (_ _ : Fin 3) => false) [2, 0, 2, 1] = [2, 0, 2, 1] := by 
 
 /-- An induced path is recognized from a table that is false outside the input list, even
 though the ambient fan has edges to the omitted hub. -/
-example : (fan.induce {v | v ∈ [1, 2, 3]}).IsChordal := by
+example : IsChordal (fan.induce {v | v ∈ [1, 2, 3]}) := by
   let adj (u v : Fin 5) : Bool := decide (u ∈ [1, 2, 3] ∧ v ∈ [1, 2, 3] ∧ fan.Adj u v)
   have hadj : ∀ u ∈ [1, 2, 3], ∀ v ∈ [1, 2, 3], adj u v = true ↔ fan.Adj u v := by
     intro u hu v hv
@@ -96,7 +97,8 @@ example : (fan.induce {v | v ∈ [1, 2, 3]}).IsChordal := by
     (isPerfectEliminationOrder_iff_fin.mpr (by decide))
 
 /-- The four-point predicate alone imposes neither coverage nor distinctness. -/
-example : IsLexBFSOrder fan [] ∧ IsLexBFSOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
+example : HasLexBFSFourPointProperty fan [] ∧
+    HasLexBFSFourPointProperty (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
   constructor
   · intro i j k hk
     simp at hk
@@ -104,16 +106,24 @@ example : IsLexBFSOrder fan [] ∧ IsLexBFSOrder (⊥ : SimpleGraph (Fin 1)) [0,
     simp only [List.length_cons, List.length_nil] at hk
     omega
 
+/-- The full order predicate excludes the same incomplete and repeated inputs. -/
+example : ¬IsLexBFSOrder fan [] ∧ ¬IsLexBFSOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
+  constructor
+  · intro h
+    exact (by decide : (0 : Fin 5) ∉ ([] : List (Fin 5))) (h.2.1 0)
+  · intro h
+    exact (by decide : ¬ ([0, 0] : List (Fin 1)).Nodup) h.1
+
 /-- Repeated vertices cannot form a perfect elimination order, even when the graph has no edges. -/
-example : ¬(⊥ : SimpleGraph (Fin 1)).IsPerfectEliminationOrder [0, 0] := by
+example : ¬IsPerfectEliminationOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
   intro h
   have := h.nodup
   simp at this
 
 /-- A perfect elimination order listing every vertex proves chordality of the whole graph. -/
-example : fan.IsChordal :=
+example : IsChordal fan :=
   (isPerfectEliminationOrder_iff_fin.mpr (by decide) :
-    fan.IsPerfectEliminationOrder [4, 3, 2, 1, 0]).isChordal fun v => by
+    IsPerfectEliminationOrder fan [4, 3, 2, 1, 0]).isChordal fun v => by
       fin_cases v <;> simp
 
 end CslibFrontierTests.LexBFS

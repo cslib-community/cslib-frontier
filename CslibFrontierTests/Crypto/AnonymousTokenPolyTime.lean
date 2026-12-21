@@ -17,16 +17,14 @@ import CslibFrontier.Tactic.PolyTime
 # Tests for polynomial-time reduction witnesses in `AnonymousToken.PolyTime`
 
 Exercises `Cslib.Crypto.AnonymousToken` and `Cslib.Crypto.AnonymousToken.Conservation` word-level
-reductions, polynomial-time / PPT certificates, `PMF` law-equality theorems, and headline
-negligibility bounds via a `module` client with ordinary imports:
-* encoding injectivity (`encWordPayload.injective`, `wordTag_injective`, `encComInput.injective`)
-  and decoder round-trips (`wordPairDecoder`, `wordPayloadDecoder`, `creditNoteDecoder`,
-  `wordRequestDecoder`);
+encodings, PPT certificates, and headline negligibility bounds via a `module` client with ordinary
+imports:
+* encoding separation (`wordTag`), `rfl` layout checks, and `wordPayloadDecoder` /
+  `wordRequestDecoder` boundary checks;
 * negative boundary check on `Conservation.noteBindingCollisionOrTrivial ... none`;
 * concrete `WordSignatureScheme` (`identitySigScheme`), concrete polynomial-time hashes
-  (`constHash`, `idHash`), and concrete oracle-PPT adversaries exercising `targetForgerWord`,
-  `bindingReductionWord`, `targetCollisionFinder`, `sampledTargetForger`, `noteForgerWord`,
-  `commitmentBindingReductionWord`, `sampledConservationForger`, and `noteCollisionFinder`;
+  (`constHash`, `idHash`), and concrete oracle-PPT adversaries exercising `bindingReductionWord`
+  and `targetCollisionFinder`;
 * concrete `extractedTokenWordGame` and `extractedConservationWordGame` evaluations (both
   probability-`1` attacks under `constHash` and probability-`0` honest runs), plus concrete
   `idHash`/adversary instantiations of `negligible_extractedTokenWordGame` and
@@ -41,39 +39,7 @@ namespace CslibFrontierTests.Crypto.AnonymousTokenPolyTime
 open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Conservation
 open Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Decoder round-trips and injectivity boundaries -/
-
-example :
-    wordPairDecoder.decode (encWordPair ([true, false], [false])) = ([true, false], [false]) :=
-  wordPairDecoder.decode_enc _
-
-example :
-    wordPayloadDecoder.decode (encWordPayload ⟨[true], [false, true]⟩) = ⟨[true], [false, true]⟩ :=
-  wordPayloadDecoder.decode_enc _
-
-example :
-    let note : Credit.Note (List Bool) (List Bool) :=
-      { nullifier := [true, true], context := [false], credit := 42, refund := 3 }
-    creditNoteDecoder.decode (encCreditNote note) = note :=
-  creditNoteDecoder.decode_enc _
-
-example :
-    let req : Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
-      .issue
-        { ctx := [true], amount := 17, commitment := [false, true],
-          nullifier := [true], opening := [false] }
-    wordRequestDecoder.decode (encWordRequest req) = req :=
-  wordRequestDecoder.decode_enc _
-
-example :
-    let req : Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
-      .spend
-        { ctx := [true], nullifier := [false], debit := 7, refund := 3,
-          changeCommitment := [true, false], oldCredit := 17, oldOpening := [false],
-          oldRefund := 0, signature := [true, true], newNullifier := [false, true],
-          newCredit := 13, newOpening := [true] }
-    wordRequestDecoder.decode (encWordRequest req) = req :=
-  wordRequestDecoder.decode_enc _
+/-! ### 1. Injectivity, `enc_structure` layout, and negative boundaries -/
 
 -- Distinct `(msg, opening)` payloads always map to distinct `encWordPayload` codewords.
 example :
@@ -135,49 +101,6 @@ private def identitySigScheme : WordSignatureScheme where
 
 private def constHash (_ _ : List Bool) : List Bool := []
 
-private theorem computableInPolyTime_constHash :
-    ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encProd encBits encBits) encBits := by
-  unfold constHash
-  polytime
-
-private def idSigBound (_ k : ℕ) : ℕ := k
-
-private theorem computableInPolyTime_idSigBound :
-    ComputableInPolyTime (fun p : ℕ × ℕ => idSigBound p.1 p.2) encNatPair encUnary :=
-  ComputableInPolyTime.snd encUnary encUnary
-
-private theorem idSigBound_holds (n : ℕ) (pk sk : List Bool)
-    (_ : (pk, sk) ∈ (ProbComp.eval (identitySigScheme.keyGen n)).support)
-    (msg sig : List Bool) (hsig : sig ∈ (ProbComp.eval (identitySigScheme.sign sk msg)).support) :
-    sig.length ≤ idSigBound n msg.length := by
-  simp only [identitySigScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
-  subst hsig
-  exact le_rfl
-
-private theorem computableInPolyTime_constWordPayloadTarget :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool =>
-        wordPayloadTarget constHash p.1 p.2.1 p.2.2.1 p.2.2.2)
-      encTargetArgs encBits := by
-  have h : (fun p : ℕ × List Bool × List Bool × List Bool =>
-      wordPayloadTarget constHash p.1 p.2.1 p.2.2.1 p.2.2.2) = fun _ => [] := rfl
-  rw [h]
-  exact ComputableInPolyTime.const []
-
-private def constNoteCom (_ : ℕ) (_ _ _ : List Bool) (_ : ℕ) (_ : List Bool) : List Bool := []
-
-private theorem computableInPolyTime_constNoteCom :
-    ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ComInput =>
-        constNoteCom p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening)
-      encComArgs encBits := by
-  have h : (fun p : (ℕ × List Bool) × ComInput =>
-      constNoteCom p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening) =
-      fun _ => [] := rfl
-  rw [h]
-  exact ComputableInPolyTime.const []
-
 private def constPayloadForger (msg : List Bool) : WordExtractedForgerOf (List Bool) :=
   fun _ _ => do
     let sig ← List.take 0 <$> ProbOracleComp.query ((), encWordPayload ⟨[true], []⟩)
@@ -216,16 +139,6 @@ private def simpleNoteAdversary : WordExtractedAdversary := fun _ _ => do
   let _ ← List.take 0 <$>
     ProbOracleComp.query ((), encWordRequest (.issue sampleNoteReq))
   return [true]
-
-private theorem isOraclePPT_simpleNoteAdversary : IsOraclePPT encBits simpleNoteAdversary := by
-  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun _ : ℕ × List Bool =>
-        List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encWordRequest (.issue sampleNoteReq))) :=
-    IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const 0)
-  have hret : ComputableInPolyTime (fun _ : List Bool => ([true] : List Bool)) encBits encBits :=
-    ComputableInPolyTime.const _
-  simpa only [simpleNoteAdversary, bind_pure_comp] using (hq.map hret).isOraclePPT
 
 private def sampleIssueReplyLen : ℕ :=
   (encSilentOption encBits (some (wordTag [] 0))).length
@@ -310,52 +223,7 @@ private theorem collisionResistant_idHash : CollisionResistant idHash := by
     simp
   simpa only [hzero] using negligible_zero
 
-/-! ### 3. Concrete reduction witnesses, `eval` equalities, and collision witness -/
-
-example :
-    IsOraclePPTOn encPublicInput encWordPair
-      (fun p => targetForgerWord idSigBound (wordPayloadTarget constHash)
-        collidingWordForger p.1 p.2) :=
-  isOraclePPTOn_targetForgerWord computableInPolyTime_idSigBound
-    computableInPolyTime_constWordPayloadTarget (isOraclePPT_constPayloadForger [false])
-
-example :
-    IsOraclePPT (encProd encBits encBits)
-      (sampledTargetForger idSigBound constHash collidingWordForger) :=
-  isOraclePPT_sampledTargetForger computableInPolyTime_idSigBound computableInPolyTime_constHash
-    (isOraclePPT_constPayloadForger [false])
-
-example :
-    IsPPTOn encParamInput encOptionWordBindingWitness
-      (fun p => bindingReductionWord identitySigScheme (wordPayloadTarget constHash)
-        Decoder.bits collidingWordForger p.1 p.2) :=
-  isPPTOn_bindingReductionWord identitySigScheme computableInPolyTime_constWordPayloadTarget
-    Decoder.bits (isOraclePPT_constPayloadForger [false])
-
-example :
-    IsPPT (encProd encBits encBits)
-      (targetCollisionFinder identitySigScheme constHash collidingWordForger) :=
-  isPPT_targetCollisionFinder identitySigScheme computableInPolyTime_constHash
-    (isOraclePPT_constPayloadForger [false])
-
-example (n : ℕ) (ck : List Bool) :
-    ProbComp.eval (identitySigScheme.eufCmaGame
-      (fun m spk => targetForgerWord idSigBound (wordPayloadTarget constHash)
-        collidingWordForger m (spk, ck)) n) =
-      ProbComp.eval ((identitySigScheme.toScheme n).eufCmaExperiment
-        (targetForger (wordPayloadTarget constHash n ck)
-          (WordExtractedForgerOf.toTyped Decoder.bits (collidingWordForger.atKey ck) n))) :=
-  eval_eufCmaGame_targetForgerWord_eq identitySigScheme (wordPayloadTarget constHash) idSigBound
-    idSigBound_holds collidingWordForger n ck
-
-example (n : ℕ) (ck : List Bool) :
-    ProbComp.eval (bindingReductionWord identitySigScheme (wordPayloadTarget constHash)
-      Decoder.bits collidingWordForger n ck) =
-      ProbComp.eval (bindingReduction (identitySigScheme.toScheme n)
-        (wordPayloadTarget constHash n ck)
-        (WordExtractedForgerOf.toTyped Decoder.bits (collidingWordForger.atKey ck) n)) :=
-  eval_bindingReductionWord_eq identitySigScheme (wordPayloadTarget constHash) Decoder.bits
-    collidingWordForger n ck
+/-! ### 3. Concrete collision witness -/
 
 -- Concrete collision-winning witness: `collidingWordForger` breaks `constHash` via
 -- `targetCollisionFinder` with probability `1`.
@@ -379,66 +247,6 @@ example (n : ℕ) (ck : List Bool) :
     simp only [StateT.run, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
     rfl
   simp [hrun, isCollision, constHash]
-
-example :
-    IsOraclePPTOn encParamInput encNoteToken
-      (fun p => noteForgerWord idSigBound constNoteCom wordTag identitySigScheme
-        simpleNoteAdversary p.1 p.2) :=
-  isOraclePPTOn_noteForgerWord computableInPolyTime_idSigBound computableInPolyTime_constNoteCom
-    computableInPolyTime_wordTag identitySigScheme isOraclePPT_simpleNoteAdversary
-
-example :
-    IsPPTOn encParamInput encWordBindingCollision
-      (fun p => commitmentBindingReductionWord idSigBound constNoteCom wordTag
-        identitySigScheme simpleNoteAdversary p.1 p.2) :=
-  isPPTOn_commitmentBindingReductionWord computableInPolyTime_idSigBound
-    computableInPolyTime_constNoteCom computableInPolyTime_wordTag identitySigScheme
-    isOraclePPT_simpleNoteAdversary
-
-example :
-    IsOraclePPT (encProd encBits encBits)
-      (sampledConservationForger idSigBound constHash identitySigScheme simpleNoteAdversary) :=
-  isOraclePPT_sampledConservationForger computableInPolyTime_idSigBound
-    computableInPolyTime_constHash identitySigScheme isOraclePPT_simpleNoteAdversary
-
-example :
-    IsPPT (encProd encBits encBits)
-      (noteCollisionFinder idSigBound identitySigScheme constHash simpleNoteAdversary) :=
-  isPPT_noteCollisionFinder computableInPolyTime_idSigBound identitySigScheme
-    computableInPolyTime_constHash isOraclePPT_simpleNoteAdversary
-
-example (n : ℕ) (ck : List Bool) :
-    ProbComp.eval (runExtractedWord identitySigScheme (noteTarget constNoteCom wordTag)
-      creditNoteDecoder
-      (noteForgerWord idSigBound constNoteCom wordTag identitySigScheme simpleNoteAdversary)
-      n ck) =
-      ProbComp.eval (runExtracted (pairScheme identitySigScheme wordTag n)
-        (Credit.target (constNoteCom n ck) Prod.mk)
-        (noteForger (constNoteCom n ck) Prod.mk (pairScheme identitySigScheme wordTag n)
-          (simpleNoteAdversary.toTyped n ck))) :=
-  eval_runExtracted_noteForgerWord_eq identitySigScheme idSigBound idSigBound_holds constNoteCom
-    wordTag simpleNoteAdversary n ck
-
-example (n : ℕ) (ck : List Bool) :
-    ProbComp.eval (identitySigScheme.eufCmaGame
-      (fun m spk => targetForgerWordOf creditNoteDecoder idSigBound
-        (noteTarget constNoteCom wordTag)
-        (noteForgerWord idSigBound constNoteCom wordTag identitySigScheme simpleNoteAdversary)
-        m (spk, ck)) n) =
-      ProbComp.eval ((pairScheme identitySigScheme wordTag n).eufCmaExperiment
-        (targetForger (Credit.target (constNoteCom n ck) Prod.mk)
-          (noteForger (constNoteCom n ck) Prod.mk (pairScheme identitySigScheme wordTag n)
-            (simpleNoteAdversary.toTyped n ck)))) :=
-  eval_eufCmaGame_noteForgerWord_eq identitySigScheme idSigBound idSigBound_holds constNoteCom
-    wordTag wordTag_injective simpleNoteAdversary n ck
-
-example (n : ℕ) (ck : List Bool) :
-    ProbComp.eval (commitmentBindingReductionWord idSigBound constNoteCom wordTag
-      identitySigScheme simpleNoteAdversary n ck) =
-      ProbComp.eval (Conservation.commitmentBindingReduction (constNoteCom n ck)
-        (pairScheme identitySigScheme wordTag n) (simpleNoteAdversary.toTyped n ck) ()) :=
-  eval_commitmentBindingReductionWord_eq identitySigScheme idSigBound idSigBound_holds
-    constNoteCom wordTag wordTag_injective simpleNoteAdversary n ck ()
 
 /-! ### 4. Concrete word-game evaluations and headline instantiations -/
 

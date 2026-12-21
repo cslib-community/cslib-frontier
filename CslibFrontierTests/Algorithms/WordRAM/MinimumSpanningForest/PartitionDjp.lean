@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
 

@@ -29,8 +29,8 @@ abbrev code : Fin 1 ≃ Fin 1 := Equiv.refl _
 def raw : RawResult 1 (Fin 1) :=
   (some 0, fun _ => 0, .accept, fun _ => [0, 1, 2])
 
-def good := Encoding.NativeEncode.serialize code (1, true, raw)
-def fail := Encoding.NativeEncode.serialize code (1, false, raw)
+def good := Encoding.NativeEncode.serialize code ⟨1, true, raw⟩
+def fail := Encoding.NativeEncode.serialize code ⟨1, false, raw⟩
 
 example : good = [true, true, false, false, false, true, false,
     false, false, true, false, true, true] := by decide
@@ -38,7 +38,7 @@ example : good = [true, true, false, false, false, true, false,
 example : good.length = Encoding.width 1 1 1 := by decide
 example : fail = List.replicate (Encoding.width 1 1 1) false := by decide
 example : Encoding.NativeEncode.serialize code
-    (2, true, raw) = [] := by decide
+    ⟨2, true, raw⟩ = [] := by decide
 example : Encoding.NativeDecode.cells [false, true, true, false, true, true, true] =
     [0, 1, 2] := rfl
 example : Encoding.NativeDecode.readNat [true, false, true, true] 1 3 = 6 := by decide
@@ -53,7 +53,7 @@ example : Encoding.NativeDecode.parse code (1, good) = some raw := by decide
 def emptyRaw : RawResult 0 (Fin 1) := (none, fun _ => 123, .other, Fin.elim0)
 
 -- With no work tapes the actual payload grows with the binary width, not the block width.
-example : (Encoding.NativeEncode.serialize code (1000000000, true, emptyRaw)).length =
+example : (Encoding.NativeEncode.serialize code ⟨1000000000, true, emptyRaw⟩).length =
     Encoding.width 0 1 1000000000 := by decide
 
 /-- The lenient decoder supplies defaults; the gate-facing canonical decoder must reject them. -/

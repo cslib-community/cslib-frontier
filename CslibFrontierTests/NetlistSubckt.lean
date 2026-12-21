@@ -13,7 +13,7 @@ import all CslibFrontierTests.NetlistText
 /-! # Tests for hierarchical netlist text
 
 Every check below is evaluated by the kernel (`decide +kernel`). The regressions on KiCad exports,
-which read committed files with `include_str`, are in `CslibFrontierKiCadTests.NetlistSubckt`.
+which read committed files with `include_str`, are in `CslibFrontierTests.KiCad.NetlistSubckt`.
 
 * **ngspice's names**: the nested example of §13.8.3 of the ngspice manual flattens to the
   names ngspice 45 lists for it (`listing e`), up to case, in the same order.

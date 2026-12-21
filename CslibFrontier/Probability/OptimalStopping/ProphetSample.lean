@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.GroupTheory.Perm.Basic
-import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # The single-sample prophet inequality
@@ -176,56 +173,42 @@ every sample tag. -/
   let W := Finset.univ.filter fun i : Fin n => ∀ j : Fin n, sampleTag s π j < onlineTag (x i) π i
   if hW : W.Nonempty then (x (W.min' hW) : ℝ≥0∞) else 0
 
-private theorem payoff_singleSampleRule_aux {n : ℕ} (x s : Fin n → ℝ≥0)
-    (π : Equiv.Perm (Fin (2 * n))) :
-    ∀ (k : ℕ) (past : List ℝ≥0), past.length = k → k ≤ n →
-      payoff (singleSampleRule s π) reward past ((List.ofFn x).drop k) =
-        let W := Finset.univ.filter fun i : Fin n =>
-          k ≤ i.val ∧ ∀ j : Fin n, sampleTag s π j < onlineTag (x i) π i
-        if hW : W.Nonempty then (x (W.min' hW) : ℝ≥0∞) else 0 := by
-  intro k
-  induction hrem : n - k generalizing k with
-  | zero =>
-      intro past _ hkn
-      obtain rfl : k = n := by omega
-      have hdrop : (List.ofFn x).drop k = [] := by simp
-      have hempty : (Finset.univ.filter fun i : Fin k =>
-          k ≤ i.val ∧ ∀ j : Fin k, sampleTag s π j < onlineTag (x i) π i) = ∅ :=
-        Finset.filter_eq_empty_iff.mpr fun i _ => by omega
-      simp [hdrop, payoff_nil, hempty]
-  | succ m ih =>
-      intro past hpast hkn
-      have hlt : k < n := by omega
-      have hlen : k < (List.ofFn x).length := by simp [hlt]
-      have hdrop : (List.ofFn x).drop k = x ⟨k, hlt⟩ :: (List.ofFn x).drop (k + 1) := by
-        simpa using (List.cons_getElem_drop_succ (h := hlen)).symm
-      rw [hdrop, payoff_cons]
-      simp only [singleSampleRule, hpast, hlt, ↓reduceDIte]
-      set Wk := Finset.univ.filter fun i : Fin n =>
-        k ≤ i.val ∧ ∀ j : Fin n, sampleTag s π j < onlineTag (x i) π i
-      by_cases hbeat : ∀ j : Fin n, sampleTag s π j < onlineTag (x ⟨k, hlt⟩) π ⟨k, hlt⟩
-      · have hmem : (⟨k, hlt⟩ : Fin n) ∈ Wk := by simp [Wk, hbeat]
-        have hne : Wk.Nonempty := ⟨⟨k, hlt⟩, hmem⟩
-        have hmin : Wk.min' hne = ⟨k, hlt⟩ := by
-          obtain ⟨-, hle, -⟩ := Finset.mem_filter.mp (Finset.min'_mem Wk hne)
-          exact le_antisymm (Finset.min'_le Wk _ hmem) (Fin.le_def.mpr hle)
-        simp [hbeat, reward, hne, hmin]
-      · simp only [decide_eq_false hbeat, Bool.false_eq_true, ↓reduceIte]
-        rw [ih (k + 1) (by omega) (x ⟨k, hlt⟩ :: past) (by simp [hpast]) (by omega)]
-        have hW_eq : Wk = Finset.univ.filter fun i : Fin n =>
-            k + 1 ≤ i.val ∧ ∀ j : Fin n, sampleTag s π j < onlineTag (x i) π i := by
-          ext i
-          by_cases hi : i = ⟨k, hlt⟩
-          · simp [Wk, hi, hbeat]
-          · have : i.val ≠ k := fun h => hi (Fin.ext h)
-            simp [Wk, show k ≤ i.val ↔ k + 1 ≤ i.val by omega]
-        rw [hW_eq]
-
 /-- On `List.ofFn x`, `singleSampleRule s π` collects `firstBeatReward x s π`. -/
 theorem payoff_singleSampleRule_ofFn {n : ℕ} (x s : Fin n → ℝ≥0)
     (π : Equiv.Perm (Fin (2 * n))) :
     payoff (singleSampleRule s π) reward [] (List.ofFn x) = firstBeatReward x s π := by
-  simpa [firstBeatReward] using payoff_singleSampleRule_aux x s π 0 [] rfl (Nat.zero_le n)
+  let W := Finset.univ.filter fun i : Fin n => ∀ j : Fin n, sampleTag s π j < onlineTag (x i) π i
+  have htake (m : ℕ) (hm : m < n) :
+      ((List.ofFn x).take (m + 1)).reverse = x ⟨m, hm⟩ :: ((List.ofFn x).take m).reverse := by
+    rw [List.take_add_one, List.getElem?_eq_getElem (by simp [hm]), Option.toList_some,
+      List.reverse_append, List.reverse_singleton, List.singleton_append, List.getElem_ofFn]
+  have hrule (m : ℕ) (hm : m < n) :
+      singleSampleRule s π (((List.ofFn x).take (m + 1)).reverse ++ []) =
+        decide (⟨m, hm⟩ ∈ W) := by
+    rw [List.append_nil, htake m hm, singleSampleRule]
+    have hlen : ((List.ofFn x).take m).reverse.length = m := by simp [hm.le]
+    simp [W, hlen, hm]
+  rw [payoff_eq_stopIndex, firstBeatReward]
+  change _ = if hW : W.Nonempty then (x (W.min' hW) : ℝ≥0∞) else 0
+  by_cases hW : W.Nonempty
+  · have hstop : stopIndex (singleSampleRule s π) [] (List.ofFn x) = some (W.min' hW).val := by
+      rw [stopIndex_eq_some_iff _ _ _ _ (by simp)]
+      refine ⟨fun j hj => ?_, ?_⟩
+      · have hjn : j < n := hj.trans (W.min' hW).isLt
+        rw [hrule j hjn, decide_eq_false_iff_not]
+        exact fun hmem => not_le.mpr hj (Fin.le_def.mp (Finset.min'_le W ⟨j, hjn⟩ hmem))
+      · rw [hrule _ (W.min' hW).isLt, decide_eq_true_eq]
+        exact Finset.min'_mem W hW
+    simp [hW, hstop, htake _ (W.min' hW).isLt, reward]
+  · have hnone : stopIndex (singleSampleRule s π) [] (List.ofFn x) = none := by
+      cases hs : stopIndex (singleSampleRule s π) [] (List.ofFn x) with
+      | none => rfl
+      | some m =>
+          have hmn : m < n := by simpa using stopIndex_lt _ [] (List.ofFn x) hs
+          have hacc := ((stopIndex_eq_some_iff _ m [] (List.ofFn x) (by simp [hmn])).mp hs).2
+          rw [hrule m hmn, decide_eq_true_eq] at hacc
+          exact (hW ⟨⟨m, hmn⟩, hacc⟩).elim
+    simp [hW, hnone]
 
 /-! ### Combinatorial 2-to-1 coin pairing (Observation 3, Propositions 4–5, Theorem 1) -/
 
@@ -246,7 +229,7 @@ private def onlineChoice (Y Z : Fin n → TaggedValue n) (c : Fin n → Bool) (i
 
 private def sampleChoice (Y Z : Fin n → TaggedValue n) (c : Fin n → Bool) (i : Fin n) :
     TaggedValue n :=
-  if c i then Z i else Y i
+  onlineChoice Y Z (fun j => !c j) i
 
 private theorem onlineChoice_le_Y {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
     (c : Fin n → Bool) (i : Fin n) : onlineChoice Y Z c i ≤ Y i := by
@@ -254,17 +237,11 @@ private theorem onlineChoice_le_Y {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, 
   split_ifs
   exacts [le_rfl, (hZY i).le]
 
-private theorem sampleChoice_le_Y {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
-    (c : Fin n → Bool) (i : Fin n) : sampleChoice Y Z c i ≤ Y i := by
-  unfold sampleChoice
+private theorem Z_le_onlineChoice {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
+    (c : Fin n → Bool) (i : Fin n) : Z i ≤ onlineChoice Y Z c i := by
+  unfold onlineChoice
   split_ifs
   exacts [(hZY i).le, le_rfl]
-
-private theorem Z_le_sampleChoice {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
-    (c : Fin n → Bool) (i : Fin n) : Z i ≤ sampleChoice Y Z c i := by
-  unfold sampleChoice
-  split_ifs
-  exacts [le_rfl, (hZY i).le]
 
 /-- Enumerate a subset `K : Finset (Fin n)` in strictly decreasing order of an injective map `Y`. -/
 private theorem exists_decreasing_enum {α : Type*} [LinearOrder α]
@@ -309,19 +286,19 @@ private theorem shiftCoins_pair_injective {k : ℕ} (hk : 0 < k) (K : Finset (Fi
     (e : Fin k ≃ {i // i ∈ K}) :
     Function.Injective fun c => (shiftCoins K e c, c (e ⟨k - 1, Nat.sub_lt hk one_pos⟩)) := by
   intro c₁ c₂ heq
-  have hfst : shiftCoins K e c₁ = shiftCoins K e c₂ := congrArg Prod.fst heq
-  have hsnd : c₁ (e ⟨k - 1, Nat.sub_lt hk one_pos⟩) = c₂ (e ⟨k - 1, Nat.sub_lt hk one_pos⟩) :=
-    congrArg Prod.snd heq
   funext i
   by_cases hi : i ∈ K
   · obtain ⟨r, rfl⟩ : ∃ r : Fin k, (e r : Fin n) = i :=
       ⟨e.symm ⟨i, hi⟩, congrArg Subtype.val (e.apply_symm_apply ⟨i, hi⟩)⟩
     by_cases hr : r.val + 1 < k
-    · have h := congrFun hfst (e ⟨r.val + 1, hr⟩)
-      simpa only [shiftCoins_succ, Bool.not_inj_iff] using h
-    · obtain rfl : r = ⟨k - 1, Nat.sub_lt hk one_pos⟩ := Fin.ext (by dsimp; have := r.isLt; omega)
-      exact hsnd
-  · simpa only [shiftCoins_of_not_mem e _ hi] using congrFun hfst i
+    · simpa only [shiftCoins_succ, Bool.not_inj_iff] using
+        congrFun (congrArg Prod.fst heq) (e ⟨r.val + 1, hr⟩)
+    · obtain rfl : r = ⟨k - 1, Nat.sub_lt hk one_pos⟩ := Fin.ext <| by
+        dsimp
+        have := r.isLt
+        omega
+      exact congrArg Prod.snd heq
+  · simpa only [shiftCoins_of_not_mem e _ hi] using congrFun (congrArg Prod.fst heq) i
 
 variable [NeZero n]
 
@@ -349,9 +326,6 @@ private theorem prophetCoinVal_le_gamblerCoinVal {Y Z : Fin n → TaggedValue n}
     (hanti : StrictAnti fun r => Y (e r)) (c : Fin n → Bool) :
     prophetCoinVal Y Z c ≤ gamblerCoinVal Y Z (shiftCoins (candSet Y Z) e c) := by
   set zmax := Finset.univ.sup' Finset.univ_nonempty Z
-  have hZle (j : Fin n) : Z j ≤ zmax := Finset.le_sup' Z (Finset.mem_univ j)
-  have hnotK (j : Fin n) (hj : j ∉ candSet Y Z) : Y j ≤ zmax :=
-    not_lt.mp fun h => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
   have hKgt (r : Fin k) : zmax < Y (e r) := (Finset.mem_filter.mp (e r).property).2
   have hmem (j : Fin n) (hj : j ∈ candSet Y Z) : ∃ t : Fin k, (e t : Fin n) = j :=
     ⟨e.symm ⟨j, hj⟩, congrArg Subtype.val (e.apply_symm_apply ⟨j, hj⟩)⟩
@@ -360,8 +334,8 @@ private theorem prophetCoinVal_le_gamblerCoinVal {Y Z : Fin n → TaggedValue n}
   have hr_false (t : Fin k) (ht : t < r) : c (e t) = false := by
     by_contra h
     have htA : t ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, Bool.eq_true_of_not_eq_false h⟩
-    have hA : A.Nonempty := ⟨t, htA⟩
-    exact not_le.mpr (by simpa only [r, hA, ↓reduceDIte] using ht) (Finset.min'_le A t htA)
+    exact not_le.mpr (by simpa only [r, show A.Nonempty from ⟨t, htA⟩, ↓reduceDIte] using ht)
+      (Finset.min'_le A t htA)
   have hr_true (h : r.val + 1 < k) : c (e r) = true := by
     by_cases hA : A.Nonempty
     · simpa only [r, hA, ↓reduceDIte] using (Finset.mem_filter.mp (Finset.min'_mem A hA)).2
@@ -371,52 +345,47 @@ private theorem prophetCoinVal_le_gamblerCoinVal {Y Z : Fin n → TaggedValue n}
   have hc'_true : ∀ t : Fin k, t ≤ r → c' (e t) = true := by
     rintro ⟨_ | m, hm⟩ ht
     · exact shiftCoins_zero hk _ e c
-    · simp only [c', shiftCoins_succ,
-        hr_false ⟨m, Nat.lt_of_succ_lt hm⟩
-          (lt_of_lt_of_le (Fin.mk_lt_mk.mpr (Nat.lt_succ_self m)) ht),
-        Bool.not_false]
-  have hprophet : Finset.univ.sup' Finset.univ_nonempty (onlineChoice Y Z c) ≤ Y (e r) := by
-    refine Finset.sup'_le _ _ fun j _ => ?_
-    by_cases hj : j ∈ candSet Y Z
-    · obtain ⟨t, rfl⟩ := hmem j hj
-      rcases lt_or_ge t r with hlt | hge
-      · simp only [onlineChoice, hr_false t hlt, Bool.false_eq_true, ↓reduceIte]
-        exact (hZle _).trans (hKgt r).le
-      · exact (onlineChoice_le_Y hZY c _).trans (hanti.antitone hge)
-    · exact (onlineChoice_le_Y hZY c j).trans ((hnotK j hj).trans (hKgt r).le)
+    · simp only [c', shiftCoins_succ, hr_false ⟨m, Nat.lt_of_succ_lt hm⟩
+        (lt_of_lt_of_le (Fin.lt_def.mpr (Nat.lt_succ_self m)) ht), Bool.not_false]
+  have hchoice_lt (b : Fin n → Bool) (hb : ∀ t : Fin k, t < r → b (e t) = false)
+      (j : Fin n) (hj : j ≠ e r) : onlineChoice Y Z b j < Y (e r) := by
+    by_cases hK : j ∈ candSet Y Z
+    · obtain ⟨t, rfl⟩ := hmem j hK
+      rcases lt_or_gt_of_ne (fun ht => hj (congrArg Subtype.val (congrArg e ht))) with hlt | hgt
+      · simpa [onlineChoice, hb t hlt] using
+          (Finset.le_sup' Z (Finset.mem_univ _)).trans_lt (hKgt r)
+      · exact (onlineChoice_le_Y hZY b _).trans_lt (hanti hgt)
+    · exact (onlineChoice_le_Y hZY b j).trans_lt
+        ((not_lt.mp fun h => hK (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)).trans_lt (hKgt r))
+  have hprophet : Finset.univ.sup' Finset.univ_nonempty (onlineChoice Y Z c) ≤ Y (e r) :=
+    Finset.sup'_le _ _ fun j _ => if h : j = e r then h ▸ onlineChoice_le_Y hZY c _
+      else (hchoice_lt c hr_false j h).le
   set smax := Finset.univ.sup' Finset.univ_nonempty (sampleChoice Y Z c')
-  have hsmax_lt : smax < Y (e r) := by
-    refine (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ => ?_
-    by_cases hj : j ∈ candSet Y Z
-    · obtain ⟨t, rfl⟩ := hmem j hj
-      rcases le_or_gt t r with hle | hgt
-      · simp only [sampleChoice, hc'_true t hle, ↓reduceIte]
-        exact (hZle _).trans_lt (hKgt r)
-      · exact (sampleChoice_le_Y hZY c' _).trans_lt (hanti hgt)
-    · exact (sampleChoice_le_Y hZY c' j).trans_lt ((hnotK j hj).trans_lt (hKgt r))
-  have hz_smax : zmax ≤ smax :=
-    Finset.sup'_le _ _ fun j _ =>
-      (Z_le_sampleChoice hZY c' j).trans (Finset.le_sup' (sampleChoice Y Z c') (Finset.mem_univ j))
-  have hge_smax (t : Fin k) (ht : r < t) : Y (e t) ≤ smax := by
-    have h : r.val + 1 < k := lt_of_le_of_lt (Nat.succ_le_of_lt (Fin.lt_def.mp ht)) t.isLt
-    have hval : sampleChoice Y Z c' (e ⟨r.val + 1, h⟩) = Y (e ⟨r.val + 1, h⟩) := by
-      simp [sampleChoice, c', shiftCoins_succ, hr_true h]
-    exact (hanti.antitone (show (⟨r.val + 1, h⟩ : Fin k) ≤ t from
-      Fin.le_def.mpr (Fin.lt_def.mp ht))).trans
-      (hval ▸ Finset.le_sup' (sampleChoice Y Z c') (Finset.mem_univ _))
+  have hsmax_lt : smax < Y (e r) :=
+    (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ => if h : j = e r then by
+      subst h
+      simpa [sampleChoice, onlineChoice, hc'_true r le_rfl] using
+        (Finset.le_sup' Z (Finset.mem_univ _)).trans_lt (hKgt r)
+    else hchoice_lt (fun i => !c' i) (fun t ht => by simp [hc'_true t ht.le]) j h
   have hWne : (coinWinSet Y Z c').Nonempty :=
     ⟨e r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
       simpa only [onlineChoice, hc'_true r le_rfl, ↓reduceIte] using hsmax_lt⟩⟩
   set w := (coinWinSet Y Z c').min' hWne
   have hwY : smax < Y w :=
     (Finset.mem_filter.mp (Finset.min'_mem _ hWne)).2.trans_le (onlineChoice_le_Y hZY c' w)
+  have hz_smax : zmax ≤ smax := Finset.sup'_le _ _ fun j _ =>
+    (Z_le_onlineChoice hZY (fun i => !c' i) j).trans (Finset.le_sup' _ (Finset.mem_univ j))
   obtain ⟨t, hwt⟩ := hmem w (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hz_smax.trans_lt hwY⟩)
-  have htr : t ≤ r := not_lt.mp fun hgt => not_le.mpr (hwt ▸ hwY) (hge_smax t hgt)
-  have hwin : Y (e r) ≤ onlineChoice Y Z c' w := by
+  have htr : t ≤ r := not_lt.mp fun hgt => not_le.mpr (hwt ▸ hwY) <| by
+    have h : r.val + 1 < k := Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hgt) t.isLt
+    have hval : sampleChoice Y Z c' (e ⟨r.val + 1, h⟩) = Y (e ⟨r.val + 1, h⟩) := by
+      simp [sampleChoice, onlineChoice, c', shiftCoins_succ, hr_true h]
+    have hle : (⟨r.val + 1, h⟩ : Fin k) ≤ t := Fin.le_def.mpr (Nat.succ_le_of_lt hgt)
+    exact (hanti.antitone hle).trans (hval ▸ Finset.le_sup' _ (Finset.mem_univ _))
+  simp only [prophetCoinVal, gamblerCoinVal, hWne, ↓reduceDIte]
+  exact tagVal_mono <| hprophet.trans <| show Y (e r) ≤ onlineChoice Y Z c' w from by
     rw [← hwt]
     simpa only [onlineChoice, hc'_true t htr, ↓reduceIte] using hanti.antitone htr
-  simp only [prophetCoinVal, gamblerCoinVal, hWne, ↓reduceDIte]
-  exact tagVal_mono (hprophet.trans hwin)
 
 /-- Summing over all `2ⁿ` coin configurations: `∑_c prophet ≤ 2 * ∑_c gambler`. -/
 private theorem sum_prophetCoinVal_le_two_mul_sum_gamblerCoinVal {Y Z : Fin n → TaggedValue n}
@@ -502,9 +471,11 @@ private def coinSwap {n : ℕ} (c : Fin n → Bool) (F : SampleStat n) : SampleS
 private theorem sampleExp_eq_tsum_pair {n : ℕ} (μ : Fin n → PMF ℝ≥0) (F : SampleStat n) :
     sampleExp μ F = ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
       ∑' p : (Fin n → ℝ≥0) × (Fin n → ℝ≥0), piFin μ p.1 * piFin μ p.2 * F p.2 p.1 π := by
-  simp only [sampleExp, ← ENNReal.tsum_mul_left, tsum_prod', mul_assoc]
+  simp only [sampleExp, ← ENNReal.tsum_mul_left]
   rw [tsum_comm]
-  exact tsum_congr fun π => tsum_congr fun s => tsum_congr fun x => mul_left_comm _ _ _
+  refine tsum_congr fun π => ?_
+  rw [tsum_prod']
+  exact tsum_congr fun s => tsum_congr fun x => by ring
 
 /-- **Deferred-decisions invariance**: `coinSwap c` preserves every `sampleExp`. -/
 private theorem sampleExp_coinSwap {n : ℕ} (μ : Fin n → PMF ℝ≥0) (c : Fin n → Bool)
@@ -529,7 +500,8 @@ private theorem sampleExp_le_mul {n : ℕ} (μ : Fin n → PMF ℝ≥0) {F G : S
   simp only [sampleExp, ← ENNReal.tsum_mul_left]
   refine tsum_le_tsum fun s => tsum_le_tsum fun π => tsum_le_tsum fun x => ?_
   calc _ ≤ piFin μ s * (uniformOfFintype _ π * (piFin μ x * (a * G x s π))) := by
-        gcongr; exact h x s π
+        gcongr
+        exact h x s π
     _ = _ := by ring
 
 /-! ### Main theorem -/
@@ -539,7 +511,9 @@ private theorem listMax_eq_prophetCoinVal {n : ℕ} [NeZero n] {x : Fin n → �
     {π : Equiv.Perm (Fin (2 * n))} {Y Z : Fin n → TaggedValue n} {c : Fin n → Bool}
     (hX : ∀ i, onlineTag (x i) π i = onlineChoice Y Z c i) :
     (listMax (List.ofFn x) : ℝ≥0∞) = prophetCoinVal Y Z c := by
-  have hx : x = fun i => (ofLex (onlineChoice Y Z c i)).1 := funext fun i => by rw [← hX]; rfl
+  have hx : x = fun i => (ofLex (onlineChoice Y Z c i)).1 := funext fun i => by
+    rw [← hX]
+    rfl
   rw [prophetCoinVal, tagVal, listMax_ofFn_eq_sup', hx]
   exact congrArg _ (Finset.apply_sup'_eq_sup'_comp _ (fun t : TaggedValue n => (ofLex t).1)
     fun _ _ => Monotone.map_max fun _ _ => Prod.Lex.monotone_fst _ _).symm
@@ -550,7 +524,9 @@ private theorem firstBeatReward_eq_gamblerCoinVal {n : ℕ} [NeZero n] {x s : Fi
     (hX : ∀ i, onlineTag (x i) π i = onlineChoice Y Z c i)
     (hS : ∀ j, sampleTag s π j = sampleChoice Y Z c j) :
     firstBeatReward x s π = gamblerCoinVal Y Z c := by
-  have hx : ∀ i, (x i : ℝ≥0∞) = tagVal (onlineChoice Y Z c i) := fun i => by rw [← hX]; rfl
+  have hx : ∀ i, (x i : ℝ≥0∞) = tagVal (onlineChoice Y Z c i) := fun i => by
+    rw [← hX]
+    rfl
   simp only [firstBeatReward, gamblerCoinVal, coinWinSet, hX, hS, hx, Finset.sup'_lt_iff,
     Finset.mem_univ, forall_const]
 
@@ -567,7 +543,9 @@ private theorem sum_coinSwap_listMax_le {n : ℕ} [NeZero n] (x s : Fin n → �
   let Y : Fin n → TaggedValue n := fun i => if d i then p₀ i else p₁ i
   let Z : Fin n → TaggedValue n := fun i => if d i then p₁ i else p₀ i
   have hrank : ∀ i, (ofLex (Y i)).2 = π (if d i then onlineSlot i else sampleSlot i) :=
-    fun i => by simp only [Y]; split <;> rfl
+    fun i => by
+      simp only [Y]
+      split <;> rfl
   have hne : ∀ i, p₀ i ≠ p₁ i := fun i h => by
     have := π.injective (congrArg (fun t => (ofLex t).2) h)
     simp [onlineSlot, sampleSlot, Fin.ext_iff] at this
@@ -581,7 +559,9 @@ private theorem sum_coinSwap_listMax_le {n : ℕ} [NeZero n] (x s : Fin n → �
     split_ifs at this <;> simp [onlineSlot, sampleSlot, Fin.ext_iff] at this <;> omega
   -- Reindex the coins by `c ↦ (c == d)`, so that `c i = true` puts `Y i` online.
   let e : Equiv.Perm (Fin n → Bool) := Function.Involutive.toPerm (fun c i => c i == d i)
-    fun c => funext fun i => by dsimp only; cases c i <;> cases d i <;> rfl
+    fun c => funext fun i => by
+      dsimp only
+      cases c i <;> cases d i <;> rfl
   have htag : ∀ c i,
       onlineTag (if e c i then x i else s i) (π * slotSwapPerm (e c)) i = onlineChoice Y Z c i ∧
         sampleTag (fun j => if e c j then s j else x j) (π * slotSwapPerm (e c)) i =
@@ -663,19 +643,20 @@ theorem expectedReward_strictSampleRule_pure_eq_zero {n : ℕ} [NeZero n] (a : �
     by_cases hs : s = fun _ => a
     · simp [hs]
     · obtain ⟨i, hi⟩ := Function.ne_iff.mp hs
-      rw [Finset.prod_eq_zero (Finset.mem_univ i) (by simp [PMF.pure_apply, hi])]
-      simp [hs]
+      rw [ite_eq_right hs]
+      exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [PMF.pure_apply, hi])
   rw [strictSampleExpectedReward, hpi, tsum_pure_mul, expectedReward, tsum_jointLaw_ofFn_mul, hpi,
-    tsum_pure_mul]
-  have hfalse (past : List ℝ≥0) : strictSampleRule (fun _ : Fin n => a) (a :: past) = false := by
-    simp only [strictSampleRule, acceptRule, decide_eq_false_iff_not]
-    exact fun h => lt_irrefl a (h.1 0)
-  have hpay : ∀ (m : ℕ) (past : List ℝ≥0),
-      payoff (strictSampleRule (fun _ : Fin n => a)) reward past (List.replicate m a) = 0 := by
-    intro m
-    induction m with
-    | zero => intro; rfl
-    | succ m ih => intro past; simp [List.replicate_succ, payoff_cons, hfalse, ih]
-  simpa [List.ofFn_const] using hpay n []
+    tsum_pure_mul, List.ofFn_const]
+  suffices ∀ (m : ℕ) (past : List ℝ≥0),
+      payoff (strictSampleRule (fun _ : Fin n => a)) reward past (List.replicate m a) = 0 from
+    this n []
+  intro m
+  induction m with
+  | zero => exact fun _ => rfl
+  | succ m ih =>
+      intro past
+      have hf : strictSampleRule (fun _ : Fin n => a) (a :: past) = false := by
+        simp [strictSampleRule, acceptRule]
+      simp [List.replicate_succ, payoff_cons, hf, ih]
 
 end Cslib.Probability.OptimalStopping.Prophet

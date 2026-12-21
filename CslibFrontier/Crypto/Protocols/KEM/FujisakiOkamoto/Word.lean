@@ -37,14 +37,14 @@ encryption `WordPKE.encrypt` with challenge messages in the message space.
 
 At each parameter, `WordPKE.scheme P keyLen n` is the FO parameter bundle `Scheme` over words,
 with uniform messages, coins and `keyLen n`-bit keys. Its decryption reports only results of
-message length. The native algorithms query two word oracles `G` and `H` (`RO`), reading at most
+message length. The native algorithms query two function oracles `G` and `H` (`RO`), reading at most
 `coinLen n` bits of each `G` reply and `keyLen n` bits of each `H` reply:
 
 * `WordPKE.keyGenNotBot` is `Scheme.keyGenNotBot` of the bundle;
 * `WordPKE.encaps` draws `m`, queries `G(m)`, encrypts, and queries `H(m, c)`;
 * `WordPKE.decapsNotBot` and `WordPKE.decapsBot` reject words longer than `ctLen n` with `none`,
   and otherwise run the oracle-generic decapsulations `Scheme.decapsNotBotM` and
-  `Scheme.decapsBotM` of the bundle with the word oracles.
+  `Scheme.decapsBotM` of the bundle with the function oracles.
 
 The wire encoding of the pair `(m, c)` is `encHQuery (false, m, c)`. On rejection the same
 encoding carries the secret seed in place of the decrypted message.
@@ -222,7 +222,7 @@ abbrev encHQuery : Bool × List Bool × List Bool ↪ List Bool :=
 
 /-- Query `H` on the pair `(m, c)` and read at most `keyLen n` bits of the reply. -/
 def queryH (keyLen : ℕ → ℕ) (n : ℕ) (mc : List Bool × List Bool) :
-    WordOracleComp RO (List Bool) :=
+    FunctionOracleComp RO (List Bool) :=
   List.take (keyLen n) <$>
     ProbOracleComp.query (spec := fun _ : RO × List Bool => List Bool) (RO.H, encHQuery (false, mc))
 
@@ -246,7 +246,7 @@ namespace WordPKE
 variable (P : WordPKE) (keyLen : ℕ → ℕ)
 
 /-- Query `G` on `m` and read at most `coinLen n` bits of the reply. -/
-def queryG (n : ℕ) (m : List Bool) : WordOracleComp RO (List Bool) :=
+def queryG (n : ℕ) (m : List Bool) : FunctionOracleComp RO (List Bool) :=
   List.take (P.coinLen n) <$>
     ProbOracleComp.query (spec := fun _ : RO × List Bool => List Bool) (RO.G, m)
 
@@ -260,7 +260,8 @@ noncomputable def keyGenNotBot (n : ℕ) :
 2017/604 (2 Nov 2021), §3.2.1, Fig. 9 and §3.2.2, Fig. 12): draw a uniform message `m` of length
 `msgLen n`, query `r = G(m)`, encrypt `c = encDet n pk m r`, query `k = H(m, c)`, and output
 `(c, k)`. -/
-noncomputable def encaps (n : ℕ) (pk : List Bool) : WordOracleComp RO (List Bool × List Bool) := do
+noncomputable def encaps (n : ℕ) (pk : List Bool) : FunctionOracleComp RO
+    (List Bool × List Bool) := do
   let m ← ProbOracleComp.sample (BitString.sampleList (P.msgLen n))
   let r ← P.queryG n m
   let c := P.encDet n pk m r
@@ -269,9 +270,9 @@ noncomputable def encaps (n : ℕ) (pk : List Bool) : WordOracleComp RO (List Bo
 
 /-- Native implicit-rejection decapsulation of `FO-notbot` ([HofheinzHoevelmannsKiltz2017],
 ePrint 2017/604 (2 Nov 2021), §3.2.2, Fig. 12): reject a word longer than `ctLen n` with `none`,
-and otherwise run `Scheme.decapsNotBotM` of the bundle with the word oracles. -/
+and otherwise run `Scheme.decapsNotBotM` of the bundle with the function oracles. -/
 noncomputable def decapsNotBot (n : ℕ) (dk : ImplicitSK (List Bool) (List Bool) (List Bool))
-    (c : List Bool) : WordOracleComp RO (Option (List Bool)) :=
+    (c : List Bool) : FunctionOracleComp RO (Option (List Bool)) :=
   if c.length ≤ P.ctLen n then
     some <$> (P.scheme keyLen n).decapsNotBotM (P.queryG n) (queryH keyLen n) dk c
   else
@@ -279,9 +280,9 @@ noncomputable def decapsNotBot (n : ℕ) (dk : ImplicitSK (List Bool) (List Bool
 
 /-- Native explicit-rejection decapsulation of `FO^⊥` ([HofheinzHoevelmannsKiltz2017], ePrint
 2017/604 (2 Nov 2021), §3.2.1, Fig. 9): reject a word longer than `ctLen n` with `none`, and
-otherwise run `Scheme.decapsBotM` of the bundle with the word oracles. -/
+otherwise run `Scheme.decapsBotM` of the bundle with the function oracles. -/
 noncomputable def decapsBot (n : ℕ) (pk sk c : List Bool) :
-    WordOracleComp RO (Option (List Bool)) :=
+    FunctionOracleComp RO (Option (List Bool)) :=
   if c.length ≤ P.ctLen n then
     (P.scheme keyLen n).decapsBotM (P.queryG n) (queryH keyLen n) pk sk c
   else

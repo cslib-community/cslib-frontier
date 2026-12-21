@@ -78,6 +78,78 @@ open Cslib MultiTapeMachine
 variable {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State)
 
 open scoped Classical in
+/-- The number of coin strings of length `t` whose replay from an arbitrary configuration `c`
+ends halted with output `[true]`. -/
+noncomputable def acceptCoinsFrom {input : List Bool} (c : Cfg k Bool State input) (t : ℕ) : ℕ :=
+  (Finset.univ.filter fun w : Fin t → Bool =>
+    (machine.stepCoins (List.ofFn w) c).Halted ∧
+      (machine.stepCoins (List.ofFn w) c).output = [true]).card
+
+/-- At most all coin strings from `c` are accepted. -/
+theorem acceptCoinsFrom_le {input : List Bool} (c : Cfg k Bool State input) (t : ℕ) :
+    machine.acceptCoinsFrom c t ≤ 2 ^ t :=
+  (Finset.card_filter_le _ _).trans (by simp)
+
+/-- From a halted configuration `c`, either every coin string of length `t` accepts (`2 ^ t`) or
+none does (`0`). -/
+theorem acceptCoinsFrom_of_halted {input : List Bool} {c : Cfg k Bool State input}
+    (hh : c.Halted) (t : ℕ) :
+    machine.acceptCoinsFrom c t = if c.output = [true] then 2 ^ t else 0 := by
+  classical
+  simp only [acceptCoinsFrom, stepCoins_of_halted machine hh, Finset.filter_const]
+  split_ifs <;> simp_all
+
+/-- Splitting the first fair coin from an arbitrary configuration `c`. -/
+theorem acceptCoinsFrom_succ {input : List Bool} (c : Cfg k Bool State input) (t : ℕ) :
+    machine.acceptCoinsFrom c (t + 1) =
+      machine.acceptCoinsFrom ((machine.withCoin false).toTM.step c) t +
+        machine.acceptCoinsFrom ((machine.withCoin true).toTM.step c) t := by
+  classical
+  simp only [acceptCoinsFrom, Finset.card_filter]
+  rw [← (Fin.consEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
+  simp [Fin.consEquiv_apply, List.ofFn_succ, stepCoins_cons]
+
+/-- Once every coin replay of length `≥ t` from `c` halts, appending one more coin doubles
+`acceptCoinsFrom`. -/
+theorem acceptCoinsFrom_succ_of_halted {input : List Bool} {c : Cfg k Bool State input} {t : ℕ}
+    (ht : ∀ coins : List Bool, t ≤ coins.length → (machine.stepCoins coins c).Halted) :
+    machine.acceptCoinsFrom c (t + 1) = 2 * machine.acceptCoinsFrom c t := by
+  classical
+  have hstep (b : Bool) (w : Fin t → Bool) :
+      machine.stepCoins (List.ofFn (Fin.snoc w b : Fin (t + 1) → Bool)) c =
+        machine.stepCoins (List.ofFn w) c := by
+    rw [List.ofFn_succ', List.concat_eq_append, stepCoins_append,
+      stepCoins_of_halted machine (ht _ (by simp))]
+    simp [Fin.snoc_castSucc]
+  simp only [acceptCoinsFrom, Finset.card_filter]
+  rw [← (Fin.snocEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type, Fintype.sum_bool, two_mul]
+  simp only [Fin.snocEquiv_apply, hstep]
+
+/-- Scaling `acceptCoinsFrom` across `m` additional coins once every replay of length `≥ t` from
+`c` halts. -/
+theorem acceptCoinsFrom_add_of_halted {input : List Bool} {c : Cfg k Bool State input} {t : ℕ}
+    (ht : ∀ coins : List Bool, t ≤ coins.length → (machine.stepCoins coins c).Halted) (m : ℕ) :
+    machine.acceptCoinsFrom c (t + m) = 2 ^ m * machine.acceptCoinsFrom c t := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [← Nat.add_assoc, acceptCoinsFrom_succ_of_halted machine fun coins h => ht coins (by omega),
+      ih, pow_succ]
+    ring
+
+/-- Cross-multiplication invariance of `acceptCoinsFrom` between any two halting times `t` and
+`t'` from `c`. -/
+theorem acceptCoinsFrom_mul_two_pow {input : List Bool} {c : Cfg k Bool State input} {t t' : ℕ}
+    (ht : ∀ coins : List Bool, t ≤ coins.length → (machine.stepCoins coins c).Halted)
+    (ht' : ∀ coins : List Bool, t' ≤ coins.length → (machine.stepCoins coins c).Halted) :
+    machine.acceptCoinsFrom c t' * 2 ^ t = machine.acceptCoinsFrom c t * 2 ^ t' := by
+  wlog h : t ≤ t' generalizing t t'
+  · exact (this ht' ht (le_of_not_ge h)).symm
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le h
+  rw [acceptCoinsFrom_add_of_halted machine ht m, pow_add]
+  ring
+
+open scoped Classical in
 /-- The number of coin strings of length `t` whose replay from the initial configuration on
 `input` ends halted with output `[true]`. -/
 noncomputable def acceptCoins (input : List Bool) (t : ℕ) : ℕ :=
@@ -87,55 +159,27 @@ noncomputable def acceptCoins (input : List Bool) (t : ℕ) : ℕ :=
 
 /-- At most all coin strings are accepted. -/
 theorem acceptCoins_le (input : List Bool) (t : ℕ) : machine.acceptCoins input t ≤ 2 ^ t :=
-  (Finset.card_filter_le _ _).trans (by simp)
+  machine.acceptCoinsFrom_le (machine.toNTM.initCfg input) t
 
 /-- **One more coin doubles the count** once every branch halts within `t` steps: the last coin
 of a string of length `t + 1` is read by a halted configuration and ignored. -/
 theorem acceptCoins_succ {input : List Bool} {t : ℕ} (ht : machine.toNTM.RunsInTime input t) :
-    machine.acceptCoins input (t + 1) = 2 * machine.acceptCoins input t := by
-  classical
-  -- the replay of a string of length `t + 1` is the replay of its first `t` coins
-  have hreplay (w : Fin (t + 1) → Bool) :
-      machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input) =
-        machine.stepCoins (List.ofFn (Fin.init w)) (machine.toNTM.initCfg input) := by
-    rw [List.ofFn_succ', List.concat_eq_append, stepCoins_append,
-      stepCoins_of_halted machine (halted_stepCoins machine ht (by simp))]
-    rfl
-  unfold acceptCoins
-  rw [← Finset.card_map (Fin.snocEquiv fun _ => Bool).symm.toEmbedding]
-  have hset : (Finset.univ.filter fun w : Fin (t + 1) → Bool =>
-      (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).Halted ∧
-        (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).output = [true]).map
-      (Fin.snocEquiv fun _ => Bool).symm.toEmbedding =
-      (Finset.univ : Finset Bool) ×ˢ (Finset.univ.filter fun w : Fin t → Bool =>
-        (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).Halted ∧
-          (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).output = [true]) := by
-    ext ⟨b, w⟩
-    simp only [Finset.mem_map_equiv, Equiv.symm_symm, Finset.mem_filter, Finset.mem_univ,
-      true_and, Finset.mem_product]
-    rw [hreplay]
-    simp [Fin.snocEquiv, Fin.init_snoc]
-  rw [hset, Finset.card_product, Finset.card_univ, Fintype.card_bool]
+    machine.acceptCoins input (t + 1) = 2 * machine.acceptCoins input t :=
+  machine.acceptCoinsFrom_succ_of_halted fun _ hlen => halted_stepCoins machine ht hlen
 
 /-- Once every branch halts within `t` steps, the count scales with the number of extra coins. -/
 theorem acceptCoins_add {input : List Bool} {t : ℕ} (ht : machine.toNTM.RunsInTime input t)
-    (m : ℕ) : machine.acceptCoins input (t + m) = 2 ^ m * machine.acceptCoins input t := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [← Nat.add_assoc, acceptCoins_succ machine (ht.mono (Nat.le_add_right t m)), ih, pow_succ]
-    ring
+    (m : ℕ) : machine.acceptCoins input (t + m) = 2 ^ m * machine.acceptCoins input t :=
+  machine.acceptCoinsFrom_add_of_halted (fun _ hlen => halted_stepCoins machine ht hlen) m
 
 /-- **The acceptance probability does not depend on the clock**: for two halting times `t` and
 `t'`, `acceptCoins input t / 2 ^ t = acceptCoins input t' / 2 ^ t'`. -/
 theorem acceptCoins_mul_two_pow {input : List Bool} {t t' : ℕ}
     (ht : machine.toNTM.RunsInTime input t) (ht' : machine.toNTM.RunsInTime input t') :
-    machine.acceptCoins input t' * 2 ^ t = machine.acceptCoins input t * 2 ^ t' := by
-  wlog h : t ≤ t' generalizing t t'
-  · exact (this ht' ht (le_of_not_ge h)).symm
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [acceptCoins_add machine ht m, pow_add]
-  ring
+    machine.acceptCoins input t' * 2 ^ t = machine.acceptCoins input t * 2 ^ t' :=
+  machine.acceptCoinsFrom_mul_two_pow
+    (fun _ hlen => halted_stepCoins machine ht hlen)
+    (fun _ hlen => halted_stepCoins machine ht' hlen)
 
 /-- A lower bound `x / y` on the acceptance probability holds at one halting time exactly when it
 holds at another. -/
@@ -164,26 +208,20 @@ theorem accepts_toNTM_iff {input : List Bool} {t : ℕ} (ht : machine.toNTM.Runs
   classical
   constructor
   · rintro ⟨p, hhalt, hout⟩
-    obtain ⟨coins, hlen, hcoins⟩ := (machine.exists_runPath_toNTM_iff
+    obtain ⟨coins, -, hcoins⟩ := (machine.exists_runPath_toNTM_iff
       (c := machine.toNTM.initCfg input)).mp ⟨p.toRunPath, p.head_eq, rfl, rfl⟩
-    -- pad or truncate the coins to length `t`; the configuration stays the halted one
-    have hfinal : machine.stepCoins (coins ++ List.replicate t false)
-        (machine.toNTM.initCfg input) = p.last := by
-      rw [stepCoins_append, hcoins, stepCoins_of_halted machine hhalt]
-    have htake : machine.stepCoins ((coins ++ List.replicate t false).take t)
-        (machine.toNTM.initCfg input) = p.last := by
-      have hh := halted_stepCoins machine ht (coins := (coins ++ List.replicate t false).take t)
-        (by simp)
-      rw [← hfinal, ← List.take_append_drop t (coins ++ List.replicate t false),
-        stepCoins_append _ _ _ (c := machine.toNTM.initCfg input), stepCoins_of_halted machine hh,
-        List.take_append_drop]
-    let w : Fin t → Bool := fun i => ((coins ++ List.replicate t false).take t).getD i false
-    have hw : List.ofFn w = (coins ++ List.replicate t false).take t := by
-      apply List.ext_getElem (by simp)
-      intro i h₁ h₂
-      simp [w, List.getD_eq_getElem?_getD]
+    let l := (coins ++ List.replicate t false).take t
+    have hl : l.length = t := by simp [l]
+    have hh := halted_stepCoins machine ht (coins := l) hl.ge
+    have htake : machine.stepCoins l (machine.toNTM.initCfg input) = p.last := by
+      rw [← stepCoins_of_halted machine hh ((coins ++ List.replicate t false).drop t),
+        ← stepCoins_append, List.take_append_drop, stepCoins_append, hcoins,
+        stepCoins_of_halted machine hhalt]
+    let w : Fin t → Bool := fun i => l[i.val]'(by omega)
     refine Finset.card_pos.mpr ⟨w, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩
-    rw [hw, htake]
+    have hof : List.ofFn w = l :=
+      List.ext_getElem (by simp [hl]) fun _ _ _ => by simp [w]
+    rw [hof, htake]
     exact ⟨hhalt, hout⟩
   · intro hpos
     obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
@@ -201,17 +239,15 @@ theorem stepCoins_ofDeterministic (tm : MultiTapeTM k Bool State) (input : List 
     (ofDeterministic tm : MultiTapePTM k Bool State).stepCoins coins
       ((ofDeterministic tm : MultiTapePTM k Bool State).toNTM.initCfg input) =
       tm.runFrom (tm.initCfg input) coins.length := by
-  have key : ∀ N : MultiTapeNTM k Bool State, N = tm.toMultiTapeNTM →
-      ∀ p : N.RunPath input, p.head = N.initCfg input →
-        p.last = tm.runFrom (tm.initCfg input) p.length := by
-    rintro N rfl p hp
-    exact MultiTapeTM.computationPath_last_eq_runFrom (tm := tm) ⟨p, hp⟩
   obtain ⟨p, hhead, hlen, hlast⟩ := ((ofDeterministic tm : MultiTapePTM k Bool State)
     |>.exists_runPath_toNTM_iff
       (c := (ofDeterministic tm : MultiTapePTM k Bool State).toNTM.initCfg input)).mpr
     ⟨coins, rfl, rfl⟩
   rw [← hlast, ← hlen]
-  exact key _ (toNTM_ofDeterministic tm) p hhead
+  clear hlen hlast
+  revert p hhead
+  rw [toNTM_ofDeterministic]
+  exact fun p hp => MultiTapeTM.computationPath_last_eq_runFrom (tm := tm) ⟨p, hp⟩
 
 open scoped Classical in
 /-- A deterministic machine accepts all coin strings of length `t` or none. -/
@@ -219,13 +255,8 @@ theorem acceptCoins_ofDeterministic (tm : MultiTapeTM k Bool State) (input : Lis
     (t : ℕ) : (ofDeterministic tm : MultiTapePTM k Bool State).acceptCoins input t =
       if (tm.runFrom (tm.initCfg input) t).Halted ∧
         (tm.runFrom (tm.initCfg input) t).output = [true] then 2 ^ t else 0 := by
-  unfold acceptCoins
-  simp only [stepCoins_ofDeterministic, List.length_ofFn]
-  split_ifs with h
-  · rw [Finset.filter_true_of_mem fun _ _ => h]
-    simp
-  · rw [Finset.filter_false_of_mem fun _ _ => h]
-    simp
+  simp only [acceptCoins, stepCoins_ofDeterministic, List.length_ofFn, Finset.filter_const]
+  split_ifs <;> simp
 
 /-! ### The polynomial clock -/
 
@@ -281,20 +312,13 @@ def BPL (enc : α ↪ List Bool) : Set (Set α) :=
 non-members none. -/
 theorem RL_subset_NL : RL enc ⊆ NL enc := by
   rintro A ⟨k, State, hfin, M, c, h⟩
-  refine ⟨k, State, hfin, M.toNTM, c, fun a => ⟨(h a).1, ?_⟩, fun a => ?_⟩
-  · obtain ⟨t, ht, hmem, hnot⟩ := (h a).2
-    rw [M.accepts_toNTM_iff ht]
-    constructor
-    · intro ha
-      have := hmem ha
-      have : 0 < 2 ^ t := Nat.two_pow_pos t
-      omega
-    · intro hpos
-      by_contra ha
-      rw [hnot ha] at hpos
-      exact Nat.lt_irrefl 0 hpos
-  · obtain ⟨t, ht, -⟩ := (h a).2
-    exact ⟨t, ht⟩
+  refine ⟨k, State, hfin, M.toNTM, c, fun a => ⟨(h a).1, ?_⟩, fun a => (h a).2.imp fun _ ht => ht.1⟩
+  obtain ⟨t, ht, hmem, hnot⟩ := (h a).2
+  rw [M.accepts_toNTM_iff ht]
+  refine ⟨fun ha => ?_, fun hpos => by_contra fun ha => Nat.lt_irrefl 0 (hnot ha ▸ hpos)⟩
+  have := hmem ha
+  have := Nat.two_pow_pos t
+  omega
 
 /-- **`RL` has a polynomial clock**: an `RL` machine, which only promises to halt on every branch,
 halts within `polyClock d n` steps (`Turing.MultiTapePTM.RunsInLogSpace`), and the acceptance
@@ -310,10 +334,10 @@ theorem exists_polyClock_of_mem_RL (h : A ∈ RL enc) :
     (hM a).2.imp fun _ ht => ht.1
   refine ⟨k, State, hfin, M, c, d, hd, fun a => ?_⟩
   obtain ⟨-, t, ht, hmem, hnot⟩ := hM a
-  have hT := hd.runsInTime a
-  refine ⟨fun ha => ?_, fun ha => ?_⟩
-  · simpa using (M.two_pow_mul_le_iff ht hT 1 2).mp (by simpa using hmem ha)
-  · exact Nat.le_zero.mp (by simpa using (M.mul_le_two_pow_iff ht hT 0 1).mp (by simp [hnot ha]))
+  exact ⟨fun ha => by
+      simpa using (M.two_pow_mul_le_iff ht (hd.runsInTime a) 1 2).mp (by simpa using hmem ha),
+    fun ha => Nat.le_zero.mp (by
+      simpa using (M.mul_le_two_pow_iff ht (hd.runsInTime a) 0 1).mp (by simp [hnot ha]))⟩
 
 /-- **`BPL` has a polynomial clock**: a `BPL` machine, which only promises to halt on every
 branch, halts within `polyClock d n` steps (`Turing.MultiTapePTM.RunsInLogSpace`), and the
@@ -330,9 +354,9 @@ theorem exists_polyClock_of_mem_BPL (h : A ∈ BPL enc) :
     (hM a).2.imp fun _ ht => ht.1
   refine ⟨k, State, hfin, M, c, d, hd, fun a => ?_⟩
   obtain ⟨-, t, ht, hmem, hnot⟩ := hM a
-  have hT := hd.runsInTime a
-  exact ⟨fun ha => (M.two_pow_mul_le_iff ht hT 2 3).mp (hmem ha),
-    fun ha => (M.mul_le_two_pow_iff ht hT 1 3).mp (by simpa using hnot ha) |>.trans_eq (by simp)⟩
+  exact ⟨fun ha => (M.two_pow_mul_le_iff ht (hd.runsInTime a) 2 3).mp (hmem ha),
+    fun ha => (M.mul_le_two_pow_iff ht (hd.runsInTime a) 1 3).mp (by simpa using hnot ha)
+      |>.trans_eq (by simp)⟩
 
 /-- A deterministic machine embedded into `MultiTapePTM` accepts on all `2 ^ u` coin strings when
 it halts with `encBool true` in `u` steps, and on `0` coin strings when it halts with
@@ -343,12 +367,9 @@ theorem acceptCoins_ofDeterministic_of_halted {k : ℕ} {State : Type}
     (hout : (tm.runFrom (tm.initCfg w) u).output = MultiTapeTM.encBool b) :
     MultiTapePTM.acceptCoins (MultiTapePTM.ofDeterministic tm) w u =
       if b = true then 2 ^ u else 0 := by
-  rw [MultiTapePTM.acceptCoins_ofDeterministic, hout]
-  have hcond : ((tm.runFrom (tm.initCfg w) u).Halted ∧
-      MultiTapeTM.encBool b = [true]) ↔ b = true := by
-    simp only [MultiTapeTM.encBool_apply, List.cons.injEq, and_true]
-    exact and_iff_right hhalt
-  simp only [hcond]
+  simp only [MultiTapePTM.acceptCoins_ofDeterministic, hout, MultiTapeTM.encBool_apply,
+    List.cons.injEq, and_true]
+  exact if_congr (and_iff_right hhalt) rfl rfl
 
 /-- A logspace decider, run as a fair-coin machine that ignores its coins, accepts members on all
 coin strings and non-members on none. -/
@@ -372,9 +393,7 @@ theorem L_subset_RL : L enc ⊆ RL enc := by
   obtain ⟨k, State, hfin, M, c, hM⟩ := exists_ofDeterministic_of_mem_L h
   refine ⟨k, State, hfin, M, c, fun a => ⟨(hM a).1, ?_⟩⟩
   obtain ⟨t, ht, hmem, hnot⟩ := (hM a).2
-  refine ⟨t, ht, fun ha => ?_, hnot⟩
-  rw [hmem ha]
-  omega
+  exact ⟨t, ht, fun ha => (hmem ha).symm ▸ Nat.le_mul_of_pos_left _ two_pos, hnot⟩
 
 /-- **Deterministic logarithmic space is within `BPL`**: a logspace decider ignores its coins. -/
 theorem L_subset_BPL : L enc ⊆ BPL enc := by
@@ -382,11 +401,7 @@ theorem L_subset_BPL : L enc ⊆ BPL enc := by
   obtain ⟨k, State, hfin, M, c, hM⟩ := exists_ofDeterministic_of_mem_L h
   refine ⟨k, State, hfin, M, c, fun a => ⟨(hM a).1, ?_⟩⟩
   obtain ⟨t, ht, hmem, hnot⟩ := (hM a).2
-  have h2 := Nat.two_pow_pos t
-  refine ⟨t, ht, fun ha => ?_, fun ha => ?_⟩
-  · rw [hmem ha]
-    omega
-  · rw [hnot ha]
-    omega
+  exact ⟨t, ht, fun ha => (hmem ha).symm ▸ Nat.mul_le_mul_right _ (by decide),
+    fun ha => (hnot ha).symm ▸ Nat.zero_le _⟩
 
 end Cslib.Complexity

@@ -66,16 +66,16 @@ private def unmaskedSingleServerScheme (ι : Type) : Scheme ι Unit Unit ι Bool
 
 private theorem isCorrect_unmaskedSingleServerScheme (ι : Type) :
     (unmaskedSingleServerScheme ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff_eval_run]
+  rw [IndexedScheme.isCorrect_iff_eval_run]
   intro x i
-  rw [Scheme.eval_run]
+  rw [IndexedScheme.eval_run]
   simp only [unmaskedSingleServerScheme, ProbComp.eval_pure, PMF.map, Function.comp_def,
     PMF.pure_bind]
 
 private theorem support_serverQuery_unmasked (ι : Type) (i q : ι)
     (hq : q ∈ (ProbComp.eval ((unmaskedSingleServerScheme ι).serverQuery () i)).support) :
     q = i := by
-  rw [Scheme.eval_serverQuery] at hq
+  rw [IndexedScheme.eval_serverQuery] at hq
   simp only [unmaskedSingleServerScheme, ProbComp.eval_pure, PMF.map, Function.comp_def,
     PMF.pure_bind, PMF.support_pure, Set.mem_singleton_iff] at hq
   exact hq

@@ -46,11 +46,7 @@ write them as a vector such as `![1 / 2, -1 / 3]`. To evaluate a weight, rewrite
 `BitString.meanWeight_nonneg` needs `|μ i| ≤ 1`. A sum `∑ a, meanWeight μ a * f a` is then
 computed from the Fourier coefficients of `f`, or, through
 `BitString.sum_meanWeight_mul_eq_eval_multilinearExtension`, from its multilinear extension
-in the `{0, 1}` coordinates. The checked clients in
-[CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
-evaluate a weight at means `1/2, 0`, the point mass at signs, the Bernoulli mask at equal means,
-Exercise 1.4 for the parity of two bits, and the indicator polynomial and multilinear extension
-at the matching `{0, 1}` point.
+in the `{0, 1}` coordinates.
 
 ## Main definitions
 

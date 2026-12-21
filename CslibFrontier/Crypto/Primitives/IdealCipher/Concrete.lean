@@ -22,8 +22,8 @@ oracle-query budgets `IsQueryBounded q`, without runtime bounds.
 ## Main results
 
 * `Cslib.IdealCipher.succWithin_daviesMeyerCollisionGame`: query-bounded Davies–Meyer collision
-  upper bound `2 * ((q + 2).choose 2) / |Block n|` ([KatzLindell2020], Theorem 7.5;
-  [BonehShoup2023], Theorem 8.4).
+  upper bound `2 * ((q + 2).choose 2) / |Block n|` ([KatzLindell2020], Theorem 7.5, locator not
+  verified; [BonehShoup2023], Theorem 8.4).
 * `Cslib.IdealCipher.isQueryBounded_cipherOutputAdversary`: `2`-query bound for
   `cipherOutputAdversary`.
 * `Cslib.IdealCipher.not_succWithin_cipherOutputCollisionGame`,
@@ -35,7 +35,7 @@ oracle-query budgets `IsQueryBounded q`, without runtime bounds.
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 7.3.1,
-  Figure 7.11, Theorem 7.5, Exercises 7.23(a) and 7.23(c).
+  Figure 7.11, Theorem 7.5, Exercises 7.23(a) and 7.23(c) (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 8.5.2 (p. 301), Section 8.5.3, Theorem 8.4 (p. 302), Exercise 8.11 (p. 349).
 -/
@@ -50,10 +50,10 @@ open scoped ENNReal NNReal
 section DaviesMeyer
 
 /-- Query-bounded concrete Ideal-Cipher collision resistance for Davies–Meyer (`daviesMeyer`,
-[KatzLindell2020], Section 7.3.1, Theorem 7.5; [BonehShoup2023], Section 8.5.3, Theorem 8.4,
-p. 302): every adaptive `CollisionFinder` making at most `q` forward/inverse queries wins with
-probability at most `2 * ((q + 2).choose 2) / |Block n|`. No bound on local running time is
-required. -/
+[KatzLindell2020], Section 7.3.1, Theorem 7.5, locator not verified; [BonehShoup2023],
+Section 8.5.3, Theorem 8.4, p. 302): every adaptive `CollisionFinder` making at most `q`
+forward/inverse queries wins with probability at most `2 * ((q + 2).choose 2) / |Block n|`. No
+bound on local running time is required. -/
 theorem succWithin_daviesMeyerCollisionGame {Key Block : ℕ → Type}
     [∀ n, DecidableEq (Key n)] [∀ n, Fintype (Key n)]
     [∀ n, DecidableEq (Block n)] [∀ n, Fintype (Block n)] [∀ n, AddGroup (Block n)] :
@@ -105,9 +105,10 @@ private theorem not_succWithin_collisionGame_of_twoQuery {Key Block : ℕ → Ty
     simp [A, hwins, Game.succProbability]
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ q₀ A hQ')
 
-/-- **Exercise 7.23(a) refutation** ([KatzLindell2020], Section 7.3.1, Exercise 7.23(a)):
-over any nontrivial finite key space `Key n₀`, `cipherOutputAdversary` makes `2` queries (`2 ≤ q₀`)
-and wins `collisionGame cipherOutput` with probability `1`, refuting `Game.SuccWithin` at `< 1`. -/
+/-- **Exercise 7.23(a) refutation** ([KatzLindell2020], Section 7.3.1, Exercise 7.23(a), locator
+not verified): over any nontrivial finite key space `Key n₀`, `cipherOutputAdversary` makes `2`
+queries (`2 ≤ q₀`) and wins `collisionGame cipherOutput` with probability `1`, refuting
+`Game.SuccWithin` at `< 1`. -/
 theorem not_succWithin_cipherOutputCollisionGame {Key Block : ℕ → Type}
     [∀ n, DecidableEq (Key n)] [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
     [∀ n, DecidableEq (Block n)] [∀ n, Fintype (Block n)] [∀ n, Nonempty (Block n)]
@@ -122,10 +123,10 @@ theorem not_succWithin_cipherOutputCollisionGame {Key Block : ℕ → Type}
     (cipherOutputAdversary k1 k2 y) (isQueryBounded_cipherOutputAdversary k1 k2 y)
     (cipherOutputAdversary_wins hk y) hε
 
-/-- **Exercise 7.23(c) / `h₄` refutation** ([KatzLindell2020], Section 7.3.1, Exercise 7.23(c);
-[BonehShoup2023], Section 8.5.2, p. 301 and Exercise 8.11, p. 349): over any nontrivial finite
-additive group `Block n₀`, `keyMaskedAdversary` makes `2` queries (`2 ≤ q₀`) and wins
-`collisionGame keyMasked` with probability `1`, refuting `Game.SuccWithin` at `< 1`. -/
+/-- **Exercise 7.23(c) / `h₄` refutation** ([KatzLindell2020], Section 7.3.1, Exercise 7.23(c),
+locator not verified; [BonehShoup2023], Section 8.5.2, p. 301 and Exercise 8.11, p. 349): over any
+nontrivial finite additive group `Block n₀`, `keyMaskedAdversary` makes `2` queries (`2 ≤ q₀`) and
+wins `collisionGame keyMasked` with probability `1`, refuting `Game.SuccWithin` at `< 1`. -/
 theorem not_succWithin_keyMaskedCollisionGame {Block : ℕ → Type}
     [∀ n, DecidableEq (Block n)] [∀ n, Fintype (Block n)] [∀ n, AddGroup (Block n)]
     {ε : ℕ → ℕ → ℝ≥0} {n₀ q₀ : ℕ} [Nontrivial (Block n₀)] (hq : 2 ≤ q₀) (hε : ε n₀ q₀ < 1) :

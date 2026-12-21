@@ -1,0 +1,455 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsModules
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import Mathlib.Tactic.IntervalCases
+
+/-!
+# Counter programs with calls: a usability client
+
+No library module runs a counter program with calls yet, so these programs check the interface
+of `Turing.CounterProgram.WithCalls`: runs built rule by rule or by the rules of
+`Turing.CounterProgram.WithCalls.Triple` and `Turing.CounterProgram.WithCalls.Spec`, and space
+bounds from `Turing.CounterProgram.WithCalls.computableInSpace` and
+`Turing.CounterProgram.WithCalls.computableInLogSpace`.
+
+* `firstBit`: a procedure stores a global register and calls a second one, which reads the first
+  bit of the input.
+* `nested`: two nested calls, each caller keeping a nonzero local register across its call and
+  using it afterwards; the budget is exactly what the calls charge.
+* `length`: the length of the input, by a primitive.
+* A call of a procedure that the program does not have returns its first argument.
+* `log2Length`: `⌊log₂ n⌋` of the length `n` of the input by a recursion of depth `⌊log₂ n⌋`, with
+  one local register per frame, in logarithmic space. The width side conditions are closed by the
+  tactic `cp_fits`.
+* Two modules, proved separately and assembled into one program: `bit` returns the code of an
+  input bit, and `count` counts the ones of the input, saturated at `2`, by
+  `Turing.CounterProgram.WithCalls.Stmt.countSat` with a call of `bit` at a parameter index as the
+  test. Small tests of the other derived forms, of the frame rule and of the transfer of a
+  specification to a larger program follow.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.CounterProgramWithCalls
+
+open Turing CounterProgram WithCalls MultiTapeTM
+
+/-! ### Reading the first bit -/
+
+/-- Procedure `0` stores `1` in global register `0` and calls procedure `1` on the argument `0`;
+procedure `1` reads the input at the position in its local register `0`. -/
+private def firstBit : WithCalls where
+  procs := [.seq (.store 0 (.const 1)) (.call 0 1 [.const 0]), .read 0 (.reg 0)]
+
+private theorem width_readCode (b : Option Bool) : width [readCode b] ≤ 10 := by
+  rcases b with _ | _ | _ <;> decide
+
+/-- The specification of `firstBit`: procedure `0` starts without registers, procedure `1` with
+the global register `1` and the argument `0`; both end with the global register `1` and the first
+bit of the input. -/
+private def firstBitSpec (u : List Bool) : Spec where
+  pre p g args := (p = 0 ∧ g = [] ∧ args = []) ∨ (p = 1 ∧ g = [1] ∧ args = [0])
+  post _ _ _ g' v := g' = [1] ∧ v = readCode u[0]?
+  need p _ _ := if p = 0 then 1 else 0
+
+private theorem firstBit_holdsAt (u : List Bool) (p : ℕ) (g args : List ℕ) :
+    (firstBitSpec u).HoldsAt firstBit u 10 10 p g args := by
+  refine Spec.holdsAt wellFounded_lt (fun p _ _ => 1 - p) (fun p g args hpre hS => ?_) p g args
+  rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+  · refine .seq (mid := (· = ([1], [])))
+      (.store fun g r h => by cases h; exact ⟨by decide, by decide, rfl⟩)
+      (Spec.call hS fun g r h => ?_)
+    cases h
+    refine ⟨by decide, by decide, .inr ⟨rfl, rfl, rfl⟩, by simp [firstBitSpec], ?_⟩
+    rintro g' v ⟨rfl, rfl⟩
+    exact ⟨⟨(by decide : width [1] ≤ 10), width_readCode _⟩, rfl, rfl⟩
+  · exact .read fun g r h => by
+      cases h
+      exact ⟨⟨by decide, by decide⟩, ⟨(by decide : width [1] ≤ 10), width_readCode _⟩, rfl, rfl⟩
+
+example : ComputableInSpaceWithOutput (fun w : List Bool => readCode w[0]?) encBits encNat
+    fun w => 0 + 10 + 10 + 1 + Nat.log2 (encBits w).length := by
+  refine firstBit.computableInSpace 0 (glob := fun _ => []) (args := fun _ => [])
+    (S := fun _ => 0) (W := fun _ => 10) (G := fun _ => 10) (B := fun _ => 1)
+    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
+    fun w => ?_
+  obtain ⟨v, hv, _, -, rfl⟩ :=
+    (firstBit_holdsAt (encBits w) 0 [] []).returns (.inl ⟨rfl, rfl, rfl⟩)
+  exact hv
+
+/-- The specification of `firstBit` holds in a program that adds a procedure, since the procedures
+`0` and `1` reach only each other. -/
+example (u : List Bool) :
+    (firstBitSpec u).HoldsAt ⟨firstBit.procs ++ [.skip], []⟩ u 10 10 0 [] [] :=
+  (firstBit_holdsAt u 0 [] []).of_agreeOn (D := (· < 2)) (fun p hp => by
+    interval_cases p <;> exact ⟨rfl, by decide, by simp [firstBit, body, Stmt.prims]⟩) (by decide)
+
+/-! ### Registers kept across nested calls -/
+
+/-- Procedure `0` keeps `5` in its local register `1` across a call of procedure `1`, which keeps
+`2` in its local register `1` across a call of procedure `2`, which adds one to its argument. Each
+caller adds its kept register to the value of its call, so procedure `0` returns `1 + 2 + 5`. -/
+private def nested : WithCalls where
+  procs :=
+    [.seq (.assign 1 (.const 5)) (.seq (.call 0 1 [.const 0]) (.assign 0 (.add (.reg 0) (.reg 1)))),
+      .seq (.assign 1 (.const 2)) (.seq (.call 0 2 [.reg 0]) (.assign 0 (.add (.reg 0) (.reg 1)))),
+      .assign 0 (.add (.reg 0) (.const 1))]
+
+/-- The inner call charges the width `6` of the registers `[0, 2]` of procedure `1` plus one, and
+the outer call the width `8` of the registers `[0, 5]` of procedure `0` plus one plus the budget
+`7` of procedure `1`: the budget `16` is exactly enough. -/
+private theorem nested_returns (w : List Bool) : nested.Returns w 16 0 0 [] [] 16 8 := by
+  have h₂ : nested.Runs w 16 0 (nested.body 2) ([], [0]) 0 ([], [1]) :=
+    .assign ⟨by decide, by decide⟩ ⟨by decide, by decide⟩
+  have h₁ : nested.Runs w 16 0 (nested.body 1) ([], [0]) 7 ([], [3, 2]) :=
+    .seq (.assign ⟨by decide, by decide⟩ ⟨by decide, by decide⟩)
+      (.seq (.call ⟨by decide, by decide⟩ h₂ ⟨by decide, by decide⟩ (by decide))
+        (.assign ⟨by decide, by decide⟩ ⟨by decide, by decide⟩))
+  exact ⟨_, .seq (.assign ⟨by decide, by decide⟩ ⟨by decide, by decide⟩)
+    (.seq (.call ⟨by decide, by decide⟩ h₁ ⟨by decide, by decide⟩ (by decide))
+      (.assign ⟨by decide, by decide⟩ ⟨by decide, by decide⟩)), rfl⟩
+
+example : ComputableInSpaceWithOutput (fun _ : List Bool => 8) encBits encNat
+    fun w => 0 + 16 + 0 + 16 + Nat.log2 (encBits w).length :=
+  nested.computableInSpace 0 (glob := fun _ => []) (args := fun _ => []) (S := fun _ => 0)
+    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
+    fun w =>
+    nested_returns (encBits w)
+
+/-! ### The length of the input -/
+
+/-- The length of the input word, as a primitive. -/
+private def inputLength : Prim :=
+  ⟨fun x => x.2.length, ComputableInSpaceWithOutput.budget_inputLength (encA := encBits) (.refl _)⟩
+
+/-- Procedure `0` stores the length of the input in its local register `0`. -/
+private def length : WithCalls where
+  procs := [.prim 0 0 []]
+  prims := [inputLength]
+
+example : ComputableInSpaceWithOutput (fun w : List Bool => w.length) encBits encNat
+    fun w => 0 + width [w.length] + 0 + 0 + Nat.log2 (encBits w).length :=
+  length.computableInSpace 0 (glob := fun _ => []) (args := fun _ => []) (S := fun _ => 0)
+    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
+    fun w => by
+    obtain ⟨x, hx, hv⟩ := Triple.prim (P := length) (w := encBits w) (i := 0) (k := 0) (args := [])
+      (pre := (· = ([], [])))
+      (post := fun x => x.2.getD 0 0 = w.length) (fun g r h => by
+        cases h
+        exact ⟨⟨le_rfl, Nat.zero_le _⟩, ⟨le_rfl, le_rfl⟩, rfl⟩) _ rfl
+    exact ⟨x, hx, hv⟩
+
+/-! ### A call of a missing procedure -/
+
+/-- The program has no procedure `7`, so the call runs `skip` and returns its first argument. -/
+example (w : List Bool) :
+    (⟨[.call 0 7 [.const 3, .const 4]], []⟩ : WithCalls).Returns w 20 0 0 [] [] 1 3 :=
+  ⟨_, .call ⟨by decide, by decide⟩ (.skip (n := 0) ⟨by decide, by decide⟩) ⟨by decide, by decide⟩
+    (by decide), rfl⟩
+
+/-! ### `⌊log₂ n⌋` by recursion -/
+
+/-- Procedure `0` stores the length `n` of the input in global register `0` and calls procedure
+`1`. Procedure `1` returns `0` if global register `0` holds `m < 2`, and otherwise halves it and
+returns one more than its own value. Every frame keeps one local register, cleared before the
+call. -/
+private def log2Length : WithCalls where
+  procs :=
+    [.seq (.prim 0 0 []) (.seq (.store 0 (.reg 0)) (.seq (.assign 0 (.const 0)) (.call 0 1 []))),
+      .seq (.load 0 0) (.ite (.reg 0) (.const 2) (.assign 0 (.const 0))
+        (.seq (.store 0 (.div (.reg 0) (.const 2))) (.seq (.assign 0 (.const 0))
+          (.seq (.call 0 1 []) (.assign 0 (.add (.reg 0) (.const 1)))))))]
+  prims := [inputLength]
+
+/-- The specification of `log2Length` on an input of length `N`: procedure `1`, started with
+`m ≤ N` in global register `0`, returns `⌊log₂ m⌋` and leaves a number at most `N` there, within
+the budget `2 ⌊log₂ m⌋`. -/
+private def log2Spec (N : ℕ) : Spec where
+  pre p g args := args = [] ∧ (p = 0 ∧ g = [] ∨ p = 1 ∧ ∃ m ≤ N, g = [m])
+  post p g _ g' v := (∃ m ≤ N, g' = [m]) ∧ v = Nat.log2 (if p = 0 then N else g.getD 0 0)
+  need p g _ := 2 * Nat.log2 (if p = 0 then N else g.getD 0 0) + 2 * (1 - p)
+
+/-- The width of one register at most `N`. -/
+private abbrev log2Width (N : ℕ) : ℕ := 2 * (encNat N).length + 1
+
+/-- One halving step of `⌊log₂ m⌋`; Mathlib states it only through `Nat.log2_def`. -/
+private theorem log2_eq {m : ℕ} (h : 2 ≤ m) : Nat.log2 m = Nat.log2 (m / 2) + 1 := by
+  rw [Nat.log2_def]
+  simp [h]
+
+private theorem log2_holdsAt (u : List Bool) (p : ℕ) (g args : List ℕ) :
+    (log2Spec u.length).HoldsAt log2Length u (log2Width u.length) (log2Width u.length) p g
+      args := by
+  set N := u.length
+  refine Spec.holdsAt wellFounded_lt (fun p g _ => if p = 0 then N + 1 else g.getD 0 0)
+    (fun p g args hpre hS => ?_) p g args
+  obtain ⟨rfl, ⟨rfl, rfl⟩ | ⟨rfl, m, hm, rfl⟩⟩ := hpre
+  · -- procedure `0`
+    refine .seq (mid := (· = ([], [N]))) (.prim fun g r h => by
+        cases h
+        exact ⟨by cp_fits N [log2Width],
+          by cp_fits N [log2Width, log2Length, WithCalls.prim, inputLength], rfl⟩)
+      (.seq (mid := (· = ([N], [N]))) (.store fun g r h => by
+          cases h
+          exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl⟩)
+        (.seq (mid := (· = ([N], [0]))) (.assign fun g r h => by
+            cases h
+            exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl⟩)
+          (Spec.call hS fun g r h => ?_)))
+    cases h
+    refine ⟨by cp_fits N [log2Width], by simp, ⟨rfl, .inr ⟨rfl, N, le_rfl, rfl⟩⟩,
+      by simp [log2Spec]; omega, ?_⟩
+    rintro g' v ⟨⟨m', hm', rfl⟩, rfl⟩
+    have := Nat.log2_le_self N
+    exact ⟨by cp_fits N [log2Width, one_ne_zero, ↓reduceIte], ⟨m', hm', rfl⟩, by simp [write]⟩
+  · -- procedure `1`
+    refine .seq (mid := (· = ([m], [m]))) (.load fun g r h => by
+        cases h
+        exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl⟩) (.ite ?_ ?_)
+    · refine .assign fun g r ⟨h, hlt⟩ => ?_
+      cases h
+      refine ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], ⟨m, hm, rfl⟩, ?_⟩
+      simp only [Expr.eval_reg, Expr.eval_const, List.getD_cons_zero] at hlt
+      rw [Nat.log2_def]
+      simp [write, show ¬ 2 ≤ m by omega]
+    · refine .seq (mid := (· = ([m / 2], [m]) ∧ 2 ≤ m)) (.store fun g r ⟨h, hge⟩ => ?_)
+        (.seq (mid := (· = ([m / 2], [0]) ∧ 2 ≤ m)) (.assign fun g r ⟨h, hge⟩ => ?_)
+          (.seq (mid := fun x => ∃ m' ≤ N, x = ([m'], [Nat.log2 (m / 2)]) ∧ 2 ≤ m)
+            (Spec.call hS fun g r ⟨h, hge⟩ => ?_) (.assign fun g r ⟨m', hm', h, hge⟩ => ?_)))
+      · cases h
+        simp only [Expr.eval_reg, Expr.eval_const, List.getD_cons_zero] at hge
+        exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], by simp [write], hge⟩
+      · cases h
+        exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl, hge⟩
+      · cases h
+        refine ⟨by cp_fits N [log2Width], by simp; omega,
+          ⟨rfl, .inr ⟨rfl, m / 2, by omega, rfl⟩⟩, ?_, ?_⟩
+        · simp [log2Spec, log2_eq hge]
+          omega
+        · rintro g' v ⟨⟨m', hm', rfl⟩, rfl⟩
+          have := Nat.log2_le_self (m / 2)
+          exact ⟨by cp_fits N [log2Width, one_ne_zero, ↓reduceIte], m', hm', by simp [write], hge⟩
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+        have := log2_eq hge
+        have hle := Nat.log2_le_self m
+        refine ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], ⟨m', hm', rfl⟩, ?_⟩
+        · simp [write, this]
+
+/-- `⌊log₂ n⌋` of the length `n` of the input in logarithmic space, through the recursion of
+`log2Length`. -/
+example : ComputableInLogSpace (fun w : List Bool => Nat.log2 w.length) encBits encNat := by
+  refine log2Length.computableInLogSpace 0 (glob := fun _ => []) (args := fun _ => [])
+    (S := fun _ => 0) (W := fun w => log2Width w.length) (G := fun w => log2Width w.length)
+    (B := fun w => 2 * Nat.log2 w.length + 2)
+    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
+    (fun w => ?_)
+    (.const 0 _) ?_ ?_ ?_
+  · obtain ⟨v, hv, -, -, hval⟩ :=
+      (log2_holdsAt (encBits w) 0 [] []).returns ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+    subst hval
+    simpa [log2Spec] using hv
+  all_goals
+    refine .of_le_linear 4 3 fun w => ?_
+    have := length_encNat_le_log2 (le_refl (encBits w).length)
+    simp only [log2Width, encBits_apply] at this ⊢
+    omega
+
+/-! ### Modules: a saturated count over a test procedure -/
+
+/-- The width of four registers with values at most `n + 2`. -/
+private abbrev modW (n : ℕ) : ℕ := 4 * (2 * (encNat (n + 2)).length + 1)
+
+private theorem readCode_le (b : Option Bool) : readCode b ≤ 2 := by
+  rcases b with _ | _ | _ <;> decide
+
+private theorem readCode_pos {u : List Bool} {k : ℕ} (hk : k < u.length) :
+    0 < readCode u[k]? ↔ u.getD k false = true := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
+  cases u[k] <;> decide
+
+/-- Module `bit`: one procedure, which returns the code of the input bit at its argument. -/
+private def bitBody : Stmt := .read 0 (.reg 0)
+
+/-- The specification of `bit` on the input `u`: from no global registers and an argument
+`k < |u|`, it returns `readCode u[k]?` and keeps the global registers. -/
+private def bitSpec (u : List Bool) : Spec where
+  pre _ g args := g = [] ∧ ∃ k < u.length, args = [k]
+  post _ g args g' v := g' = g ∧ v = readCode u[args.getD 0 0]?
+  need _ _ _ := 0
+
+/-- `bit` meets its specification in every program that has its body at `p`. -/
+private theorem bit_holdsAt {P : WithCalls} {u : List Bool} {W G p : ℕ} (hb : P.body p = bitBody)
+    (hW : 2 * (encNat (u.length + 2)).length + 1 ≤ W) (g args : List ℕ) :
+    (bitSpec u).HoldsAt P u W G p g args := by
+  rintro ⟨rfl, k, hk, rfl⟩
+  rw [hb]
+  refine .read fun g r h => ?_
+  cases h
+  have := readCode_le u[k]?
+  exact ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2), rfl, by simp [write]⟩
+
+/-- The numbers that module `count` uses: its own procedure, the procedure it calls as the test,
+and the primitive of the length of the input. -/
+private structure CountIdx where
+  own : ℕ
+  bit : ℕ
+  len : ℕ
+
+/-- Module `count`: its procedure counts the ones of the input, saturated at `2`, calling `bit`
+as the test. Register `3` holds the length of the input, `1` the position and `2` the code of its
+bit. -/
+private def countBody (a : CountIdx) : Stmt :=
+  .seq (.prim 3 a.len []) (.countSat 0 1 2 (.reg 3) (.const 2) (.call 2 a.bit [.reg 1]))
+
+/-- The specification of `count` on the input `u` within the local width `W`. -/
+private def countSpec (u : List Bool) (W : ℕ) : Spec where
+  pre _ g args := g = [] ∧ args = []
+  post _ _ _ g' v := g' = [] ∧ v = min 2 ((List.range u.length).countP (u.getD · false))
+  need _ _ _ := W + 1
+
+/-- `count` meets its specification in every program that has its body at `a.own`, the length
+of the input at `a.len`, and a procedure that meets the specification of `bit` at `a.bit`. -/
+private theorem count_holdsAt {P : WithCalls} {u : List Bool} {W G : ℕ} (a : CountIdx)
+    (hb : P.body a.own = countBody a) (hlen : P.prim a.len = inputLength)
+    (hbit : ∀ g args, (bitSpec u).HoldsAt P u W G a.bit g args)
+    (hW : 4 * (2 * (encNat (u.length + 2)).length + 1) ≤ W) :
+    (countSpec u W).HoldsAt P u W G a.own [] [] := by
+  rintro -
+  rw [hb]
+  refine .seq (mid := (· = ([], [0, 0, 0, u.length]))) (.prim fun g r h => ?_)
+    ((Triple.countSat (m := u.length) (S := 2) (T := (u.getD · false))
+      (I := fun k x => k ≤ u.length ∧ ∃ c t, x = ([], [c, k, t, u.length]) ∧ c ≤ 2 ∧ t ≤ 2)
+      (by decide) (fun g r h => ?_) (fun k x h => ?_) fun k hk => ?_).conseq (fun _ h => h) ?_)
+  · cases h
+    exact ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2) [hlen, inputLength],
+      by simp [hlen, inputLength, write]⟩
+  · cases h
+    exact ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2), Nat.zero_le _, 0, 0,
+      by simp [write], by omega, by omega⟩
+  · obtain ⟨hk, c, t, rfl, hc, ht⟩ := h
+    exact ⟨rfl, by cp_fits (u.length + 2)⟩
+  · refine Spec.call_of_holdsAt (S := bitSpec u) fun g r ⟨⟨_, c, t, h, hc, ht⟩, _, hcnt⟩ => ?_
+    cases h
+    simp only [List.getD_cons_zero] at hcnt
+    have hr : width [c, k, t, u.length] ≤ W := by cp_fits (u.length + 2)
+    refine ⟨by cp_fits (u.length + 2), hbit _ _, ⟨rfl, k, hk, rfl⟩,
+      by simp only [bitSpec, countSpec]; omega, ?_⟩
+    rintro g' v ⟨rfl, rfl⟩
+    have h2 := readCode_le u[k]?
+    have hpos := readCode_pos hk
+    simp only [List.map_cons, List.map_nil, Expr.eval_reg, List.getD_cons_zero,
+      List.getD_cons_succ]
+    refine ⟨by cp_fits (u.length + 2), by simp [write], by simp [write, hcnt], rfl,
+      by simpa [write] using hpos, by cp_fits (u.length + 2), by omega,
+      min 2 ((List.range (k + 1)).countP (u.getD · false)), readCode u[k]?, by simp [write],
+      by omega, h2⟩
+  · rintro x ⟨⟨-, c, t, rfl, -, -⟩, h⟩
+    exact ⟨rfl, h⟩
+
+/-- The two modules assembled: `count` at procedure `0`, `bit` at procedure `1`, and the length
+of the input at primitive `0`. -/
+private def countProgram : WithCalls where
+  procs := [countBody ⟨0, 1, 0⟩, bitBody]
+  prims := [inputLength]
+
+private theorem countProgram_holdsAt (u : List Bool) :
+    (countSpec u (modW u.length)).HoldsAt countProgram u (modW u.length) 0 0 [] [] :=
+  count_holdsAt ⟨0, 1, 0⟩ rfl rfl (bit_holdsAt rfl (by simp only [modW]; omega)) le_rfl
+
+/-- The ones of the input, saturated at `2`, in logarithmic space, through the two modules. -/
+example : ComputableInLogSpace
+    (fun w => min 2 ((List.range (encBits w).length).countP ((encBits w).getD · false)))
+    encBits encNat := by
+  refine countProgram.computableInLogSpace 0 (glob := fun _ => []) (args := fun _ => [])
+    (S := fun _ => 0) (W := fun w => modW (encBits w).length) (G := fun _ => 0)
+    (B := fun w => modW (encBits w).length + 1)
+    (ComputableInSpaceWithOutput.budget_const []) (ComputableInSpaceWithOutput.budget_const [])
+    (fun w => ?_)
+    (.const 0 _) ?_ (.const 0 _) ?_
+  · obtain ⟨v, hv, -, -, rfl⟩ := (countProgram_holdsAt (encBits w)).returns ⟨rfl, rfl⟩
+    exact hv
+  all_goals
+    refine .of_le_linear 16 40 fun w => ?_
+    have := length_encNat_le_of_le_pow_add_two (r := (encBits w).length + 2)
+      (N := (encBits w).length) (d := 1) (by simp)
+    simp only [modW]
+    omega
+
+/-- `count` stores no global register, so by the frame rule it keeps every global register. -/
+example (u : List Bool) :
+    countProgram.Triple u (modW u.length) 0 (modW u.length + 1) (· = ([], []))
+      (countProgram.body 0) fun y => y.1.getD 7 0 = 0 := by
+  refine (Triple.frame (D := (· < 2)) (S := fun _ => False) (fun p hp => ?_) (by decide)
+    (by decide) (countProgram_holdsAt u ⟨rfl, rfl⟩)).conseq (fun _ h => h) fun y h => h.2 7 id
+  interval_cases p <;> decide
+
+/-! ### Derived forms -/
+
+/-- `forRange` adds `2` to register `0` four times. -/
+example (P : WithCalls) (w : List Bool) :
+    P.Triple w (2 * (2 * (encNat 8).length + 1)) 0 0 (· = ([], [0]))
+      (.forRange 1 (.const 4) (.assign 0 (.add (.reg 0) (.const 2)))) (· = ([], [8, 4])) := by
+  refine (Triple.forRange (m := 4) (I := fun k x => k ≤ 4 ∧ x = ([], [2 * k, k]))
+    (fun g r h => ?_) (fun k x h => ?_) fun k hk => ?_).conseq (fun _ h => h) fun x h => h.2
+  · cases h
+    exact ⟨by cp_fits 8, by omega, by simp [write]⟩
+  · obtain ⟨hk, rfl⟩ := h
+    exact ⟨rfl, by cp_fits 8⟩
+  · refine .assign fun g r ⟨⟨_, h⟩, _⟩ => ?_
+    cases h
+    exact ⟨by cp_fits 8, by cp_fits 8, by simp [write], by omega, by simp [write]; omega⟩
+
+private theorem getD_find_le (T : ℕ → Bool) {k n : ℕ} (hk : k ≤ n) :
+    ((List.range k).find? T).getD n ≤ n := by
+  cases h : (List.range k).find? T with
+  | none => simp
+  | some j => have := List.mem_range.mp (List.mem_of_find?_eq_some h); simp; omega
+
+/-- `search` finds the first one of the input, reading the input as the test. -/
+example (P : WithCalls) (u : List Bool) :
+    P.Triple u (4 * (2 * (encNat (u.length + 2)).length + 1)) 0 0
+      (· = ([], [0, 0, 0, u.length])) (.search 0 1 2 (.reg 3) (.read 2 (.reg 1)))
+      fun x => x.2.getD 0 0 = ((List.range u.length).find? (u.getD · false)).getD u.length := by
+  refine (Triple.search (m := u.length) (T := (u.getD · false))
+    (I := fun k x => k ≤ u.length ∧ ∃ a t, x = ([], [a, k, t, u.length]) ∧ a ≤ u.length ∧ t ≤ 2)
+    (by decide) (fun g r h => ?_) (fun k x h => ?_) fun k hk => ?_).conseq (fun _ h => h)
+    fun x h => h.2
+  · cases h
+    exact ⟨by simp, by cp_fits (u.length + 2), by cp_fits (u.length + 2), Nat.zero_le _, _, 0,
+      by simp [write], le_rfl, by omega⟩
+  · obtain ⟨hk, c, t, rfl, hc, ht⟩ := h
+    exact ⟨rfl, by cp_fits (u.length + 2)⟩
+  · refine .read fun g r ⟨⟨_, a, t, h, ha, ht⟩, _, hfind⟩ => ?_
+    cases h
+    simp only [List.getD_cons_zero] at hfind
+    have h2 := readCode_le u[k]?
+    have hpos := readCode_pos hk
+    have hle := getD_find_le (u.getD · false) (by omega : k + 1 ≤ u.length)
+    simp only [Expr.eval_reg, List.getD_cons_zero, List.getD_cons_succ]
+    refine ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2), by simp [write],
+      by simp [write, hfind], by simpa [write] using hpos, by cp_fits (u.length + 2), by omega,
+      ((List.range (k + 1)).find? (u.getD · false)).getD u.length, readCode u[k]?,
+      by simp [write], hle, h2⟩
+
+/-- `withMoved` adds `3` to global register `0` around a body that reads it; the global register
+is restored. -/
+example (P : WithCalls) (w : List Bool) :
+    P.Triple w (2 * (2 * (encNat 8).length + 1)) (2 * (2 * (encNat 8).length + 1)) 0
+      (· = ([5], [])) (.withMoved 0 1 (.const 3) (.load 0 0)) (· = ([5], [8, 8])) :=
+  Triple.withMoved (v := 3) (by simp) rfl (by cp_fits 8)
+    (.load fun g r h => by
+      cases h
+      exact ⟨by cp_fits 8, by cp_fits 8, rfl, rfl, by cp_fits 8, rfl⟩)
+
+end CslibFrontierTests.CounterProgramWithCalls

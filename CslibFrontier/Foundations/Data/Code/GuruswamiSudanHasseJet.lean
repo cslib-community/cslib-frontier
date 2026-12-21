@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 public import Mathlib.Algebra.Polynomial.HasseDeriv
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -84,10 +82,7 @@ theorem card_filter_hasseJet_eq_le_div {F : Type*} [Field F] [Fintype F] [Decida
     #{c : F | hasseJet u c P = hasseJet u c Q} ≤ d / u := by
   set S : Finset F := {c : F | hasseJet u c P = hasseJet u c Q}
   by_contra! hgt
-  have hmul : d < #S * u := by
-    have := Nat.div_add_mod d u
-    have := Nat.mod_lt d hu
-    nlinarith
+  have hmul : d < #S * u := (Nat.div_lt_iff_lt_mul hu).1 hgt
   have hsub_ne : P - Q ≠ 0 := sub_ne_zero.2 hne
   have hdeg_le : (P - Q).natDegree ≤ d :=
     (natDegree_sub_le P Q).trans (max_le hP hQ)
@@ -364,10 +359,9 @@ theorem exists_advice_card_gsHasseJetLineDecode_ne_le {F : Type*} [Field F] [Fin
           obtain ⟨hzx, hgt, hdec⟩ := hz
           have hc0 : firstNonzero (z - x) ≠ 0 :=
             firstNonzero_eq_zero_iff.not.2 (sub_ne_zero.2 hzx)
-          have hmul_gt : (D : ℝ) < (mult : ℝ) * (lineAgree A x (z - x) : ℝ) := by
-            have hm_pos : (0 : ℝ) < (mult : ℝ) := by exact_mod_cast hmult
-            have := (div_lt_iff₀ hm_pos).1 hgt
-            linarith
+          have hmul_gt : (D : ℝ) < (mult : ℝ) * (lineAgree A x (z - x) : ℝ) :=
+            mul_comm (lineAgree A x (z - x) : ℝ) mult ▸
+              (div_lt_iff₀ (by exact_mod_cast hmult : (0 : ℝ) < mult)).1 hgt
           have hD_lt : D < mult * lineAgree A x ((firstNonzero (z - x))⁻¹ • (z - x)) := by
             rw [lineAgree_smul A x (z - x) (inv_ne_zero hc0)]
             exact_mod_cast hmul_gt
@@ -410,18 +404,15 @@ theorem exists_advice_card_gsHasseJetLineDecode_ne_le {F : Type*} [Field F] [Fin
       smul_eq_mul]
   have hcheb := (le_div_iff₀ (pow_pos (sub_pos.2 hμ) 2)).2
     (card_filter_lineAgree_le_mul_sq_le A hμ)
-  have hqm1_pos : (0 : ℝ) < (q : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (q : ℝ) := by exact_mod_cast Fintype.one_lt_card (α := F)
-    linarith
+  have hqm1_pos : (0 : ℝ) < (q : ℝ) - 1 :=
+    sub_pos.2 (by exact_mod_cast Fintype.one_lt_card (α := F))
   have hdirs_eq : (#(unitFirstDirs N F) : ℝ) = ((q : ℝ) ^ N - 1) / ((q : ℝ) - 1) := by
     rw [eq_div_iff hqm1_pos.ne']
     have h := congrArg (Nat.cast (R := ℝ)) (card_unitFirstDirs_mul_eq (F := F) N)
     simpa only [q, Nat.cast_mul, Nat.cast_sub (Fintype.card_pos (α := F)),
       Nat.cast_sub (Nat.one_le_pow N (Fintype.card F) Fintype.card_pos),
       Nat.cast_pow, Nat.cast_one] using h
-  have hQ_pos : (0 : ℝ) < (q : ℝ) ^ N := by
-    have : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.2 Fintype.card_pos
-    positivity
+  have hQ_pos : (0 : ℝ) < (q : ℝ) ^ N := pow_pos (Nat.cast_pos.2 Fintype.card_pos) N
   have hsum_real : (∑ z : Fin N → F, (#{x : Fin N → F | decAt z x ≠ p x} : ℝ)) ≤
       ∑ _z : Fin N → F,
         (((q : ℝ) * #A * ((q : ℝ) ^ N - 1) /
@@ -439,7 +430,8 @@ theorem exists_advice_card_gsHasseJetLineDecode_ne_le {F : Type*} [Field F] [Fin
           ((q : ℝ) - 1) := by
       rw [hdirs_eq]
       ring
-    linarith
+    rw [h2]
+    exact add_le_add hcheb le_rfl
   obtain ⟨z, -, hz⟩ := exists_le_of_sum_le univ_nonempty hsum_real
   exact ⟨z, hz⟩
 
@@ -483,24 +475,22 @@ theorem exists_advice_gsHasseJetBoost_to_lipton {F : Type*} [Field F] [Fintype F
   set a : ℕ := #{y | g y = p y}
   have hq2 : 2 ≤ q := Fintype.one_lt_card
   have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.2 Fintype.card_pos
-  have hqm1_pos : (0 : ℝ) < (q : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq2
-    linarith
-  have hQ_pos : 0 < Q := by positivity
+  have hqm1_pos : (0 : ℝ) < (q : ℝ) - 1 := sub_pos.2 (by exact_mod_cast hq2)
+  have hQ_pos : 0 < Q := pow_pos hq_pos N
   have hm_pos : (0 : ℝ) < (mult : ℝ) := by exact_mod_cast hmult
-  have hQ1 : 1 ≤ Q := one_le_pow₀ (by exact_mod_cast Fintype.card_pos)
-  have hα_pos : 0 < α := by
-    have h0 : (0 : ℝ) ≤ (D : ℝ) := Nat.cast_nonneg D
-    nlinarith [mul_pos hm_pos hq_pos]
+  have hα_pos : 0 < α :=
+    pos_of_mul_pos_right ((Nat.cast_nonneg D).trans_lt hlist) (mul_pos hm_pos hq_pos).le
   have hα_le_a : α ≤ (a : ℝ) / Q := (le_div_iff₀ hQ_pos).2 hagree
   have hgap_α : 0 < α - (D : ℝ) / ((mult : ℝ) * (q : ℝ)) := by
-    rw [sub_pos, div_lt_iff₀ (mul_pos hm_pos hq_pos)]
-    linarith
+    rw [sub_pos, div_lt_iff₀ (mul_pos hm_pos hq_pos), mul_comm]
+    exact hlist
   have hμ_ge : (q : ℝ) * α ≤ (q : ℝ) * (a : ℝ) / Q := by
     rw [mul_div_assoc]
     exact mul_le_mul_of_nonneg_left hα_le_a hq_pos.le
   have hD_lt_qα : (D : ℝ) / (mult : ℝ) < (q : ℝ) * α :=
-    (div_lt_iff₀ hm_pos).2 (by linarith)
+    (div_lt_iff₀ hm_pos).2 (by
+      rw [mul_comm ((q : ℝ) * α), ← mul_assoc]
+      exact hlist)
   have hμ_gt : (D : ℝ) / (mult : ℝ) < (q : ℝ) * (a : ℝ) / Q := hD_lt_qα.trans_le hμ_ge
   have hp : p ∈ reedMuller F N d := mem_reedMuller.2 ⟨M, hM_deg, funext hM_eval⟩
   obtain ⟨z, hz⟩ :=
@@ -513,7 +503,8 @@ theorem exists_advice_gsHasseJetBoost_to_lipton {F : Type*} [Field F] [Fintype F
   have hβ_ge : α ≤ β := hβ ▸ hα_le_a
   have hβ_pos : 0 < β := hα_pos.trans_le hβ_ge
   obtain ⟨r₀, hr₀⟩ : ∃ r₀ : ℝ, r₀ = (D : ℝ) / ((mult : ℝ) * (q : ℝ)) := ⟨_, rfl⟩
-  have hr₀_nonneg : 0 ≤ r₀ := hr₀ ▸ by positivity
+  have hr₀_nonneg : 0 ≤ r₀ :=
+    hr₀ ▸ div_nonneg (Nat.cast_nonneg D) (mul_pos hm_pos hq_pos).le
   have hgap_α' : 0 < α - r₀ := hr₀ ▸ hgap_α
   have hterm1 :
       (q : ℝ) * (a : ℝ) * (Q - 1) / ((q : ℝ) * (a : ℝ) / Q - (D : ℝ) / (mult : ℝ)) ^ 2 ≤
@@ -526,20 +517,25 @@ theorem exists_advice_gsHasseJetBoost_to_lipton {F : Type*} [Field F] [Fintype F
         rw [hr₀, ← mul_div_assoc, mul_comm (q : ℝ), mul_div_mul_right _ _ hq_pos.ne']
       rw [h1, h2]
       ring
-    have hβ_r0 : 0 < β - r₀ := by linarith
+    have hβ_r0 : 0 < β - r₀ := sub_pos.2 ((sub_pos.1 hgap_α').trans_le hβ_ge)
     have hnum_le : (q : ℝ) * (a : ℝ) * (Q - 1) ≤ (q : ℝ) * β * Q ^ 2 := by
       rw [hqa]
       calc (q : ℝ) * (β * Q) * (Q - 1)
-          ≤ (q : ℝ) * (β * Q) * Q := mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+          ≤ (q : ℝ) * (β * Q) * Q :=
+            mul_le_mul_of_nonneg_left (sub_le_self Q zero_le_one)
+              (mul_nonneg hq_pos.le (mul_nonneg hβ_pos.le hQ_pos.le))
         _ = (q : ℝ) * β * Q ^ 2 := by ring
     have hmono_fn : β / (β - r₀) ^ 2 ≤ α / (α - r₀) ^ 2 := by
       rw [div_le_div_iff₀ (pow_pos hβ_r0 2) (pow_pos hgap_α' 2)]
-      have hr0_sq : r₀ ^ 2 ≤ α * β := by nlinarith
-      nlinarith
+      have hr0_sq : r₀ ^ 2 ≤ α * β :=
+        sq r₀ ▸ mul_le_mul (sub_pos.1 hgap_α').le ((sub_pos.1 hgap_α').le.trans hβ_ge)
+          hr₀_nonneg hα_pos.le
+      have hdiff : α * (β - r₀) ^ 2 - β * (α - r₀) ^ 2 = (β - α) * (α * β - r₀ ^ 2) := by ring
+      exact sub_nonneg.1 (hdiff ▸ mul_nonneg (sub_nonneg.2 hβ_ge) (sub_nonneg.2 hr0_sq))
     calc (q : ℝ) * (a : ℝ) * (Q - 1) / ((q : ℝ) * (a : ℝ) / Q - (D : ℝ) / (mult : ℝ)) ^ 2
         ≤ (q : ℝ) * β * Q ^ 2 / ((q : ℝ) * (β - r₀)) ^ 2 := by
             rw [hdenom_eq]
-            exact div_le_div_of_nonneg_right hnum_le (by positivity)
+            exact div_le_div_of_nonneg_right hnum_le (sq_nonneg _)
       _ = (β / (β - r₀) ^ 2) / (q : ℝ) * Q ^ 2 := by
             rw [mul_pow, show (q : ℝ) * β * Q ^ 2 = (q : ℝ) * (β * Q ^ 2) by ring,
               show (q : ℝ) ^ 2 * (β - r₀) ^ 2 = (q : ℝ) * ((q : ℝ) * (β - r₀) ^ 2) by ring,
@@ -553,11 +549,12 @@ theorem exists_advice_gsHasseJetBoost_to_lipton {F : Type*} [Field F] [Fintype F
       ((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ) / ((q : ℝ) - 1) * Q ^ 2 := by
     have hnum : Q * (Q - 1) * ((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ) ≤
         ((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ) * Q ^ 2 := by
-      have : Q * (Q - 1) ≤ Q ^ 2 := by nlinarith
+      have hQle : Q * (Q - 1) ≤ Q ^ 2 :=
+        sq Q ▸ mul_le_mul_of_nonneg_left (sub_le_self Q zero_le_one) hQ_pos.le
       calc Q * (Q - 1) * ((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ)
           = (Q * (Q - 1)) * (((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ)) := by ring
         _ ≤ Q ^ 2 * (((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ)) :=
-            mul_le_mul_of_nonneg_right this (by positivity)
+            mul_le_mul_of_nonneg_right hQle (mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
         _ = ((D / d : ℕ) : ℝ) * ((d / u : ℕ) : ℝ) * Q ^ 2 := by ring
     rw [div_mul_eq_mul_div]
     exact div_le_div_of_nonneg_right hnum hqm1_pos.le
@@ -586,13 +583,16 @@ theorem exists_advice_gsHasseJetBoost_to_lipton {F : Type*} [Field F] [Fintype F
     have hcast := congrArg (Nat.cast (R := ℝ)) hnat
     simpa only [Nat.cast_add, Nat.cast_pow] using hcast
   have h3ne : 3 * (#{v : Fin N → F | lagrangeDecode ν g' x v ≠ p x} : ℝ) ≤ Q := by
-    have hd1_pos : (0 : ℝ) < 3 * (d + 1 : ℝ) := by positivity
+    have hd1_pos : (0 : ℝ) < 3 * (d + 1 : ℝ) := mul_pos three_pos (Nat.cast_add_one_pos d)
     calc 3 * (#{v : Fin N → F | lagrangeDecode ν g' x v ≠ p x} : ℝ)
-        ≤ 3 * ((d + 1 : ℝ) * (#{y : Fin N → F | g' y ≠ p y} : ℝ)) := by linarith
+        ≤ 3 * ((d + 1 : ℝ) * (#{y : Fin N → F | g' y ≠ p y} : ℝ)) :=
+          mul_le_mul_of_nonneg_left hlipton zero_le_three
       _ = 3 * (d + 1 : ℝ) * (#{y : Fin N → F | g' y ≠ p y} : ℝ) := by ring
       _ ≤ 3 * (d + 1 : ℝ) * (Q / (3 * (d + 1 : ℝ))) :=
           mul_le_mul_of_nonneg_left herr_Q hd1_pos.le
       _ = Q := mul_div_cancel₀ Q hd1_pos.ne'
-  linarith
+  refine le_of_add_le_add_right (a := 3 * (#{v : Fin N → F | lagrangeDecode ν g' x v ≠ p x} : ℝ)) ?_
+  rw [← mul_add, hpart]
+  exact (add_le_add le_rfl h3ne).trans_eq (by ring)
 
 end Cslib.Code

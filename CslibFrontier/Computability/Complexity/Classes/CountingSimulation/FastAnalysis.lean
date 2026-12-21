@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSize
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -26,7 +25,7 @@ The rest of the analysis is proved here:
 
 * **the derivation** of the root over the reached calls (`FastContraction.reachInv`), with at most
   `m + 1` stack levels for every input (`FastContraction.exists_eval_reachInv`), and, from some size
-  on, with at most `2 ^ ((245760 C' + 37) m / √⌊log₂ m⌋)` nodes for `C' = ⌊p / m⌋ + 1`
+  on, with at most `2 ^ ((70218 C' + 37) m / √⌊log₂ m⌋)` nodes for `C' = ⌊p / m⌋ + 1`
   (`FastContraction.exists_eval_onSchedule`), which fit in the clock
   (`CountingSimulation.two_mul_sub_one_le_fuel`). The clock's fixed constant serves every precision
   because the call count's exponent is linear in `C'`;
@@ -75,11 +74,12 @@ open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.ContractionSchedule
 /-! ### The clock -/
 
 /-- **The call count fits in the clock.** For a root with `m ≥ D + 2` edges and precision
-`p ≤ D m`, a derivation with at most `2 ^ ((245760 C' + 37) m / √⌊log₂ m⌋)` nodes,
-`C' = ⌊p / m⌋ + 1`, has `2 N - 1` at most the clock `2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`: the
-exponent is at most `245797 (m + p) / √⌊log₂ m⌋`, and `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`. -/
-theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D * m)
-    (hN : N ≤ 2 ^ ((245760 * (p / m + 1) + 37) * m / Nat.sqrt (Nat.log 2 m))) :
+`p ≤ D m`, a derivation with at most `2 ^ ((a C' + b) m / √⌊log₂ m⌋)` nodes, `C' = ⌊p / m⌋ + 1`
+and `6 (a + b) + 3 ≤ K₀`, has `2 N - 1` at most the clock `2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`:
+the exponent is at most `(a + b) (m + p) / √⌊log₂ m⌋`, and `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`. -/
+theorem two_mul_sub_one_le_fuel {m p N D a b : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D * m)
+    (hab : 6 * (a + b) + 3 ≤ fuelConst)
+    (hN : N ≤ 2 ^ ((a * (p / m + 1) + b) * m / Nat.sqrt (Nat.log 2 m))) :
     2 * N - 1 ≤ 2 ^ (fuelConst * (m + p) / Nat.sqrt (Nat.log 2 (m + p))) := by
   set L := Nat.log 2 m with hLdef
   set σ := Nat.sqrt L with hσdef
@@ -89,7 +89,7 @@ theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D
   -- The exponent of the count.
   have hCm : (p / m + 1) * m ≤ Y := by
     rw [add_mul, one_mul]; linarith [Nat.div_mul_le_self p m]
-  have hX : (245760 * (p / m + 1) + 37) * m ≤ 245797 * Y := by nlinarith
+  have hX : (a * (p / m + 1) + b) * m ≤ (a + b) * Y := by nlinarith
   -- `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`.
   have hYm : Y ≤ m * m := by nlinarith
   have hL1 : 1 ≤ L := Nat.le_log_of_pow_le one_lt_two (by simpa using hm2)
@@ -112,20 +112,21 @@ theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D
   have hk : 1 ≤ k := (Nat.le_div_iff_mul_le hσ).mpr <| by
     simpa only [one_mul] using (Nat.sqrt_le_self L).trans
       ((Nat.log_lt_self 2 (by omega)).le.trans (Nat.le_add_right m p))
-  have hE1 : (245760 * (p / m + 1) + 37) * m / σ ≤ 245797 * k + 245797 :=
+  have hE1 : (a * (p / m + 1) + b) * m / σ ≤ (a + b) * k + (a + b) :=
     (Nat.div_le_div_right hX).trans (Nat.mul_div_le_mul_div_add _ _ _)
-  have hE2 : 1398101 * k ≤ fuelConst * Y / Nat.sqrt (Nat.log 2 Y) := by
-    have h4 : 1398101 * k ≤ fuelConst * k / 3 := by
-      rw [Nat.le_div_iff_mul_le (by norm_num), fuelConst]; omega
+  have hE2 : (2 * (a + b) + 1) * k ≤ fuelConst * Y / Nat.sqrt (Nat.log 2 Y) := by
+    have h4 : (2 * (a + b) + 1) * k ≤ fuelConst * k / 3 := by
+      rw [Nat.le_div_iff_mul_le (by norm_num)]
+      nlinarith
     refine (h4.trans (Nat.div_le_div_right ((Nat.le_div_iff_mul_le hσ).mpr
       ((Nat.mul_assoc ..).trans_le (Nat.mul_le_mul_left _ (Nat.div_mul_le_self Y σ)))))).trans ?_
     rw [Nat.div_div_eq_div_mul, Nat.mul_comm σ 3]
     gcongr
   have hpow : 2 * N ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) :=
-    calc 2 * N ≤ 2 * 2 ^ ((245760 * (p / m + 1) + 37) * m / σ) := Nat.mul_le_mul_left 2 hN
-      _ = 2 ^ ((245760 * (p / m + 1) + 37) * m / σ + 1) := by rw [pow_succ]; ring
+    calc 2 * N ≤ 2 * 2 ^ ((a * (p / m + 1) + b) * m / σ) := Nat.mul_le_mul_left 2 hN
+      _ = 2 ^ ((a * (p / m + 1) + b) * m / σ + 1) := by rw [pow_succ]; ring
       _ ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) :=
-          Nat.pow_le_pow_right (by norm_num) (by omega)
+          Nat.pow_le_pow_right (by norm_num) (by nlinarith)
   omega
 
 /-- The schedule's certificate for every constant up to `D + 1`, from some size on. -/
@@ -141,8 +142,8 @@ theorem exists_activeBounds_le (D : ℕ) :
 `C m`. -/
 theorem onSchedule_root_capPrecision {P C : ℕ} {G : ℕ × ExplicitTensorNetwork ℕ}
     (hg : fastGuard G = true) (hC : 1 ≤ C)
-    (hp : (ExplicitTensorNetwork.capPrecision (P, G)).1 ≤ C * G.2.numEdges) :
-    OnSchedule C G.2.numEdges (root (ExplicitTensorNetwork.capPrecision (P, G))) := by
+    (hp : (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩).precision ≤ C * G.2.numEdges) :
+    OnSchedule C G.2.numEdges (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) := by
   exact FastContraction.onSchedule_root hC rfl rfl rfl (wf_root P hg)
     (List.forall_mem_map.mpr (G.2.maxDegree_le_iff.mp (of_decide_eq_true hg).2.2)) rfl rfl hp
 
@@ -151,26 +152,29 @@ theorem onSchedule_root_capPrecision {P C : ℕ} {G : ℕ × ExplicitTensorNetwo
 schedule's certificate for all constants up to `D + 1` at scale `m` covers `C`. -/
 private theorem activeBounds_onSchedule_root {P D C : ℕ} {G : ℕ × ExplicitTensorNetwork ℕ}
     (hg : fastGuard G = true) (hm : D + 2 ≤ G.2.numEdges)
-    (hp : (ExplicitTensorNetwork.capPrecision (P, G)).1 ≤ D * G.2.numEdges)
-    (hC : C = (ExplicitTensorNetwork.capPrecision (P, G)).1 / G.2.numEdges + 1)
+    (hp : (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩).precision ≤ D * G.2.numEdges)
+    (hC : C = (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩).precision / G.2.numEdges + 1)
     (hA : ∀ C' ≤ D + 1, ∀ d M p, Active C' G.2.numEdges d M p →
       ActiveBounds C' G.2.numEdges d M p) :
     (∀ d M p, Active C G.2.numEdges d M p → ActiveBounds C G.2.numEdges d M p) ∧
-      OnSchedule C G.2.numEdges (root (ExplicitTensorNetwork.capPrecision (P, G))) := by
+      OnSchedule C G.2.numEdges (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) := by
   subst hC
-  set q := ExplicitTensorNetwork.capPrecision (P, G)
+  set q := ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩
   set m := G.2.numEdges
-  have hC1 : q.1 / m + 1 ≤ D + 1 :=
+  have hC1 : q.precision / m + 1 ≤ D + 1 :=
     Nat.add_le_add_right (Nat.div_le_of_le_mul (by rw [Nat.mul_comm]; exact hp)) 1
-  have hpC : q.1 ≤ (q.1 / m + 1) * m :=
-    (Nat.lt_div_mul_add (a := q.1) (b := m) (by omega)).le.trans (by rw [add_mul, one_mul])
+  have hpC : q.precision ≤ (q.precision / m + 1) * m :=
+    (Nat.lt_div_mul_add (a := q.precision) (b := m) (by omega)).le.trans
+      (by rw [add_mul, one_mul])
   exact ⟨hA _ hC1, onSchedule_root_capPrecision hg (Nat.le_add_left 1 _) hpC⟩
 
 /-- The number of edges of an explicit network is below the length of an encoded input. -/
 theorem numEdges_lt_length_encInput (P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) :
-    G.2.numEdges < (FastContraction.encInput (P, G)).length := by
-  simp only [FastContraction.encInput, length_encProd, ExplicitTensorNetwork.encExplicitNetwork,
-    encOfEquiv, Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+    G.2.numEdges < (ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length := by
+  simp only [ExplicitTensorNetwork.encBinaryInput_apply,
+    ExplicitTensorNetwork.encBinaryInputFields, length_encProd,
+    ExplicitTensorNetwork.encExplicitNetwork, encOfEquiv, Function.Embedding.trans_apply,
+    Equiv.coe_toEmbedding]
   enc_len [DescribedNetwork.equivProd, Equiv.coe_fn_mk]
 
 /-! ### The analysis from the sizes and the leaves -/
@@ -182,14 +186,15 @@ such that on every guarded input admissible at size `s ≥ 2` with constant `C` 
 @[expose] def FastSizes : Prop :=
   ∀ C D : ℕ, ∃ c d : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s → 1 ≤ P →
     P ≤ D * s → ExplicitAdmissible C s G → fastGuard G = true →
-    ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision (P, G))) x →
-      (encCall (encList encNat) x).length ≤ c * ((FastContraction.encInput (P, G)).length + 1) ^ d ∧
+    ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) x →
+      (encCall (encList encNat) x).length ≤
+        c * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ d ∧
       (∀ a, (reachInv tableEntry nativeMk
-          (root (ExplicitTensorNetwork.capPrecision (P, G)))).frame x a →
+          (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩))).frame x a →
         (encProd (encCall (encList encNat)) encFrame (x, a)).length ≤
-          c * ((FastContraction.encInput (P, G)).length + 1) ^ d) ∧
+          c * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ d) ∧
       (encValue (x.depth, value tableEntry nativeMk x)).length ≤
-        c * ((FastContraction.encInput (P, G)).length + 1) ^ d
+        c * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ d
 
 /-- **The leaf bounds**: for all constants `C` and `D` there is `K` such that on every guarded
 input admissible at size `s ≥ 2` with constant `C` and with precision `1 ≤ P ≤ D s`, direct
@@ -198,12 +203,13 @@ summation at every reached call that the machine treats as a leaf takes time at 
 @[expose] def FastLeaves : Prop :=
   ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s → 1 ≤ P →
     P ≤ D * s → ExplicitAdmissible C s G → fastGuard G = true →
-    ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision (P, G))) x → active x = false →
+    ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) x →
+      active x = false →
       (leafCertificate tableEntryCertificate nativeMk).time x ≤
-          K * ((FastContraction.encInput (P, G)).length + 1) ^ K *
+          K * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ K *
             2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
         (leafCertificate tableEntryCertificate nativeMk).space x ≤
-          K * ((FastContraction.encInput (P, G)).length + 1) ^ K
+          K * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ K
 
 /-- `a B ^ a ≤ a B ^ K` for `1 ≤ B` and `a ≤ K`. -/
 private theorem mul_pow_le_mul_pow {a B K : ℕ} (hB : 1 ≤ B) (ha : a ≤ K) :
@@ -219,13 +225,13 @@ theorem fastAnalysis_nativeMk_of (hS : FastSizes) (hL : FastLeaves) : FastAnalys
   obtain ⟨KL, hKL⟩ := hL C D
   obtain ⟨sA, hsA⟩ := exists_activeBounds_le D
   refine ⟨cS + dS + KL + 1, max sA (D + 2), fun s P G hs hP hPD hA hg => ?_⟩
-  set q := ExplicitTensorNetwork.capPrecision (P, G) with hq
+  set q := ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩ with hq
   set x₀ := root q with hx₀
   set m := G.2.numEdges with hm
-  set n := (FastContraction.encInput (P, G)).length with hn
+  set n := (ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length with hn
   have hsm : s ≤ m := hA.2.2.2.2.2
   have hmn : m < n := numEdges_lt_length_encInput P G
-  have hp₀ : q.1 ≤ D * m :=
+  have hp₀ : q.precision ≤ D * m :=
     (min_le_right _ _).trans (hPD.trans (Nat.mul_le_mul_left _ hsm))
   -- The derivation.
   obtain ⟨N, H, he, hN, hH⟩ : ∃ N H, (scheme tableEntry nativeMk).Eval
@@ -235,7 +241,7 @@ theorem fastAnalysis_nativeMk_of (hS : FastSizes) (hL : FastLeaves) : FastAnalys
     · have hm2 : D + 2 ≤ m := by omega
       obtain ⟨hB, hroot⟩ := activeBounds_onSchedule_root hg hm2 hp₀ rfl (hsA m (by omega))
       obtain ⟨N, H, he, hN, hH⟩ := exists_eval_onSchedule tableEntry hB hroot rfl (by omega)
-      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hp₀ hN,
+      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hp₀ (by decide) hN,
         hH.trans ((Nat.log_lt_self 2 (by omega)).le.trans (Nat.le_succ _))⟩
     · obtain ⟨N, H, he, hH⟩ := exists_eval_reachInv (mk := nativeMk) (x₀ := x₀) rfl
       exact ⟨N, H, he, fun h => absurd h hs₀, hH⟩
@@ -287,11 +293,6 @@ theorem le_one_of_mem_modulus {m z : ℕ} (hz : z ∈ modulus m) : z ≤ 1 := by
   obtain ⟨i, -, rfl⟩ := hz
   split_ifs <;> omega
 
-/-- The encoded network is at most the encoded input long. -/
-theorem length_encExplicitNetwork_le (P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) :
-    (ExplicitTensorNetwork.encExplicitNetwork G.2).length ≤
-      (FastContraction.encInput (P, G)).length := by enc_len [FastContraction.encInput]
-
 /-- The vertices of an explicit network, encoded, are at most the encoded network long. -/
 theorem length_vertices_le (G : ExplicitTensorNetwork ℕ) :
     G.vertices.length ≤ (ExplicitTensorNetwork.encExplicitNetwork G).length ∧
@@ -321,17 +322,16 @@ proof takes `c = 2 ^ 55` and `d = 24`. -/
 theorem fastSizes : FastSizes := by
   intro C D
   refine ⟨2 ^ 55, 24, fun s P G _ _ _ _ hg x hx => ?_⟩
-  set q := ExplicitTensorNetwork.capPrecision (P, G) with hq
+  set q := ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩ with hq
   set x₀ := root q with hx₀
   set m := G.2.numEdges with hm
-  set n := (FastContraction.encInput (P, G)).length with hn
+  set n := (ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length with hn
   have hmn : m < n := numEdges_lt_length_encInput P G
-  have hnet := length_encExplicitNetwork_le P G
+  have hnet := ExplicitTensorNetwork.encBinaryInput_network_length_le ⟨P, G.1, G.2⟩
   obtain ⟨hV, hdesc⟩ := length_vertices_le G.2
   have hp₀ : x₀.prec ≤ n := (min_le_left _ _).trans hnet
-  have hrows : (encNat x₀.rows).length ≤ n := by
-    change (encNat G.1).length ≤ n
-    enc_len [hn, FastContraction.encInput]
+  have hrows : (encNat x₀.rows).length ≤ n :=
+    ExplicitTensorNetwork.encBinaryInput_rows_length_le ⟨P, G.1, G.2⟩
   have hV₀ : x₀.net.vertices.length ≤ n := (List.length_map _).trans_le (hV.trans hnet)
   have hfl : x₀.fl.length ≤ 32 * (n + 1) ^ 2 := (length_modulus_le m).trans
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2))
@@ -357,16 +357,16 @@ precision `1 ≤ P ≤ D s`, every call reached from the root has scale `m` with
 machine treats it as a leaf. -/
 theorem reach_facts (C D : ℕ) : ∃ s₀, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s →
     1 ≤ P → P ≤ D * s → ExplicitAdmissible C s G → fastGuard G = true →
-    ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision (P, G))) x →
+    ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) x →
       s ≤ x.scale ∧ x.scale ≤ C * s ∧ x.edges ≤ 2 * x.scale ∧
         (s₀ ≤ s → x.prec ≤ x.scale ^ 4 ∧ (active x = false → x.edges ≤ leafSize x.scale)) := by
   obtain ⟨sA, hsA⟩ := exists_activeBounds_le D
   refine ⟨max sA (D + 81), fun s P G hs hP hPD hA hg x hx => ?_⟩
-  set q := ExplicitTensorNetwork.capPrecision (P, G) with hq
+  set q := ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩ with hq
   set m := G.2.numEdges with hm
   have hsm : s ≤ m := hA.2.2.2.2.2
   have hmC : m ≤ C * s := hA.2.1
-  have hp₀ : q.1 ≤ D * m :=
+  have hp₀ : q.precision ≤ D * m :=
     (min_le_right _ _).trans (hPD.trans (Nat.mul_le_mul_left _ hsm))
   have hsh := Reach.shape (x₀ := root q) rfl rfl (wf_root P hg) hx
   have hsc : x.scale = m := hsh.scale_eq

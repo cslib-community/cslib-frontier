@@ -17,8 +17,6 @@ import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSi
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardTable
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.MAVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.UniformSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -144,29 +142,16 @@ theorem frequently_small_of_hardWitnesses
   obtain ⟨c₁, hc₁⟩ := Derandomizer.exists_hardness_bound V p S cG
   obtain ⟨C', hC'⟩ := hc₀ _ (Derandomizer.language_mem_NE V q p S U hU)
   refine ⟨C' * 3 ^ c₀ + 2, fun N₀ => ?_⟩
-  obtain ⟨x, ⟨y₀, hy₀, hVy₀⟩, hxN, hxhard⟩ := exists_large_hard
-    (H := {x | ∃ y, y.length = V.witnessLen x ∧ V.verify (x, y) = true})
-    (E := fun x s => ∃ f : BooleanFunction (Nat.clog 2 (V.witnessLen x)),
-      complexity interpretation (single f) ≤ s ∧
-        V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) = true)
-    (fun x ⟨y, hy, hVy⟩ => by
-      obtain ⟨T, hT, hTy⟩ := exists_take_eq hy
-      refine ⟨_, MCSP.tableFunction _ T, le_rfl, ?_⟩
-      rw [MCSP.ofFn_truthTable_tableFunction hT, hTy]
-      exact hVy)
-    (fun _ _ _ hs ⟨f, hf, hfV⟩ => ⟨f, hf.trans hs, hfV⟩)
+  obtain ⟨x, ⟨y₀, hy₀, hVy₀⟩, hxN, hxhard⟩ := V.exists_large_hard
     (s := fun c x => c * (x.length + 1) ^ c) (fun c x => Nat.le_mul_of_pos_right _ (by positivity))
-    (fun c c' x hc => Nat.mul_le_mul hc (Nat.pow_le_pow_right (by omega) hc))
-    (fun c => by
-      obtain ⟨x, y, hy, hVy, hx⟩ := hfail c
-      exact ⟨x, ⟨y, hy, hVy⟩, fun ⟨f, hf, hfV⟩ => hx f hf hfV⟩) c₁ N₀
+    (fun c c' x hc => Nat.mul_le_mul hc (Nat.pow_le_pow_right (by omega) hc)) hfail c₁ N₀
   set m := x.length with hm
   set n := (m + 1) ^ 2 with hn
   have hmn : m + 1 ≤ n := Nat.le_self_pow (by norm_num) _
   refine ⟨n, by omega, ?_⟩
   have h := complexity_slice_le_of_prefix_of_le (L := K) (n := n) (a := 3) (K := 1) (delimit x)
     (fun z hz => (Derandomizer.mem_language_iff_of_hard V q p S hfool hMA hS hy₀ hVy₀ hz
-      fun f hf hfV => hxhard ⟨f, hf.trans (hc₁ x z hz), hfV⟩).symm) hC'
+      fun f hf => hxhard f (hf.trans (hc₁ x z hz))).symm) hC'
     (by rw [pow_one]; enc_len)
   rwa [one_mul] at h
 

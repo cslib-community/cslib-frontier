@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Moore
 public import Mathlib.RingTheory.Trace.Defs
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.FieldTheory.Finite.Polynomial
 import Mathlib.FieldTheory.Finite.Trace
-import Mathlib.LinearAlgebra.Matrix.Block
 
 /-!
 # Products of Moore determinants of independent subspaces
@@ -36,7 +34,7 @@ The proof follows [BenSassonKopparty2012]. Parametrize `Yᵢ` by its image-subsp
 nonzero diagonal while for every rotation `ρ ≠ 0` some `Mᵢ[τᵢ - ρ]` has a zero row
 [BenSassonKopparty2012, Claims 6.2 and 6.3]. That coefficient is then `μ ∏ᵢ per(Mᵢ[τᵢ]) ≠ 0`,
 and a reduced polynomial with a nonzero coefficient is a nonzero function
-(`FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`).
+(`Cslib.ForMathlib.FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero`).
 
 ## Main results
 
@@ -47,11 +45,14 @@ and a reduced polynomial with a nonzero coefficient is a nonzero function
 * [E. Ben-Sasson, S. Kopparty, *Affine dispersers from subspace polynomials*][BenSassonKopparty2012]
 -/
 
-@[expose] public section
+public section
+
+open Cslib.ForMathlib.FiniteField (eq_zero_of_forall_sum_mul_prod_pow_eq_zero)
 
 namespace Cslib.AffineDisperser
 
 open Module
+open Cslib.ForMathlib.Matrix (det_eq_permanent_of_charTwo)
 
 variable {F : Type*} [Field F]
 
@@ -135,24 +136,17 @@ private theorem exists_tau_window (hp : CoeffPattern n d a) (hk : 2 ≤ k) (hkd 
   push Not at hℓ0
   have hℓlt : ℓ < n - d := lt_of_le_of_ne hℓ fun h => hp.lead (h ▸ hℓ0)
   -- `jh`: the last nonzero coefficient below `ℓ`
-  set jh := Nat.findGreatest (fun j => a (j : ZMod n) ≠ 0) ℓ with hjh
-  have hjh_ne : a jh ≠ 0 :=
-    Nat.findGreatest_spec (P := fun j => a (j : ZMod n) ≠ 0) (Nat.zero_le ℓ)
+  obtain ⟨jh, -, hjh_le, hjh_ne, hjh_max⟩ :=
+    Nat.exists_greatest_between (P := fun j => a (j : ZMod n) ≠ 0) (Nat.zero_le ℓ)
       (by simpa using hp.zero_ne)
-  have hjh_lt : jh < ℓ := lt_of_le_of_ne (Nat.findGreatest_le ℓ) fun h => hjh_ne (h ▸ hℓ0)
-  have hjh_max : ∀ j, jh < j → j ≤ ℓ → a j = 0 := fun j h1 h2 => by
-    by_contra h
-    exact absurd (Nat.le_findGreatest h2 h) (not_le.2 h1)
+  have hjh_lt : jh < ℓ := lt_of_le_of_ne hjh_le fun h => hjh_ne (h ▸ hℓ0)
   -- `js`: the first nonzero coefficient above `ℓ`
-  have hex : ∃ j, ℓ < j ∧ a (j : ZMod n) ≠ 0 := ⟨n - d, hℓlt, hp.lead⟩
-  set js := Nat.find hex with hjs
-  have hjs_spec : ℓ < js ∧ a js ≠ 0 := Nat.find_spec hex
-  have hjs_le : js ≤ n - d := Nat.find_min' hex ⟨hℓlt, hp.lead⟩
-  have hgap : ∀ j, jh < j → j < js → a j = 0 := fun j h1 h2 => by
-    rcases le_or_gt j ℓ with h | h
-    · exact hjh_max j h1 h
-    · by_contra hne
-      exact Nat.find_min hex h2 ⟨h, hne⟩
+  obtain ⟨js, hjs_gt, hjs_le, hjs_ne, hjs_min⟩ :=
+    Nat.exists_least_between (P := fun j => a (j : ZMod n) ≠ 0) hℓlt hp.lead
+  have hjs_spec : ℓ < js ∧ a js ≠ 0 := ⟨hjs_gt, hjs_ne⟩
+  have hgap : ∀ j, jh < j → j < js → a j = 0 := fun j h1 h2 =>
+    (le_or_gt j ℓ).elim (fun h => not_not.mp (hjh_max j h1 h))
+      fun h => not_not.mp (hjs_min j h h2)
   -- the gap is shorter than `d - 1` [BenSassonKopparty2012, Lemma 3.10]
   have hjs_bound : js ≤ jh + d - 1 := by
     obtain ⟨c, hc, hne⟩ := hp.gap (jh + 1) (by omega) (by omega)
@@ -248,15 +242,12 @@ private theorem exists_tau {ι : Type*} [Fintype ι] (a : ι → ZMod n → F) (
   push Not at hr
   obtain ⟨hrδ, hrd⟩ := hr
   have hdn := (hp i₁).le
-  have hex : ∃ p, ρ.val ≤ ℓ (p + 1) := ⟨T, by rw [hℓsucc, hℓT]; simp only [δ] at hsum ⊢; omega⟩
-  set p := Nat.find hex
-  have hp1 : ρ.val ≤ ℓ (p + 1) := Nat.find_spec hex
-  have hp0 : ℓ p < ρ.val := by
-    rcases Nat.eq_zero_or_pos p with h | h
-    · simpa only [h, ℓ, Finset.range_zero, Finset.sum_empty, add_zero] using hrδ
-    · have := Nat.find_min hex (show p - 1 < p by omega)
-      rw [show p - 1 + 1 = p by omega] at this
-      omega
+  obtain ⟨p, -, -, hp0, hp1⟩ := Nat.exists_not_and_succ (P := fun p => ρ.val ≤ ℓ p)
+    (Nat.zero_le (T + 1)) (by simpa [ℓ] using Nat.not_le_of_gt hrδ)
+    (by
+      rw [hℓsucc, hℓT]
+      simp only [δ] at hsum ⊢
+      omega)
   have hδ' : 0 < δ' p := by
     rw [hℓsucc] at hp1
     omega
@@ -278,7 +269,7 @@ omit [NeZero n] in
 private theorem permanent_ne_zero_of_isTriangular [CharP F 2] {τ : Fin k → ZMod n}
     (h : IsTriangular a τ) :
     (Matrix.of fun l m : Fin k => a (τ l - (m : ℕ)) ^ 2 ^ (m : ℕ)).permanent ≠ 0 := by
-  rw [← Matrix.det_eq_permanent_of_charTwo, Matrix.det_of_isUpperTriangular]
+  rw [← det_eq_permanent_of_charTwo, Matrix.det_of_isUpperTriangular]
   · exact Finset.prod_ne_zero_iff.2 fun l _ => pow_ne_zero _ (h.1 l)
   · intro l m hml
     simp [h.2 l m hml]
@@ -334,7 +325,7 @@ theorem exists_trace_mul_prod_det_mooreMatrix_ne_zero {ι : Type*} [Fintype ι] 
       ∑ τ' : (i : ι) → Fin (k i) → ZMod n, C τ' * ∏ i, ∏ l, w i l ^ 2 ^ (τ' i l).val := by
     intro w
     rw [FiniteField.algebraMap_trace_eq_sum_pow, hn, Nat.card_zmod]
-    simp_rw [Matrix.det_eq_permanent_of_charTwo, permanent_mooreMatrix_linearizedEval hn]
+    simp_rw [det_eq_permanent_of_charTwo, permanent_mooreMatrix_linearizedEval hn]
     have hrot : ∀ (ρ : ℕ) (i : ι),
         (∑ σ : Fin (k i) → ZMod n, P i σ * ∏ l, w i l ^ 2 ^ (σ l).val) ^ 2 ^ ρ =
           ∑ σ : Fin (k i) → ZMod n,
@@ -358,7 +349,7 @@ theorem exists_trace_mul_prod_det_mooreMatrix_ne_zero {ι : Type*} [Fintype ι] 
   -- every coefficient vanishes, since reduced monomials are independent
   have hC : ∀ τ', C τ' = 0 := by
     intro τ'
-    refine FiniteField.eq_zero_of_forall_sum_mul_prod_pow_eq_zero (σ := Σ i, Fin (k i))
+    refine eq_zero_of_forall_sum_mul_prod_pow_eq_zero (σ := Σ i, Fin (k i))
       (fun τ' v => 2 ^ (τ' v.1 v.2).val) ?_ ?_ C (fun x => ?_) τ'
     · intro τ₁ τ₂ h
       funext i l

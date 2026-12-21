@@ -7,28 +7,27 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Algorithms.Lean.SetCover.Greedy
+import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.NormNum
 
 /-!
-# Set Cover approximation hardness tests
+# Set Cover greedy algorithm and approximation hardness tests
 
 Nonvacuous kernel-checked examples (using no `native_decide`) exercising:
 
-1. Concrete unweighted and weighted `SetSystem` instances (`SetCover`, `WeightedSetCover`,
-   `Coverable`, `coverableBool`, `isCoverList`, and the `Greedy` and `toWeighted` bridges).
+1. Concrete unweighted and weighted `SetSystem` instances (`encSetCover` / `encWeightedSetCover`
+   wire-layout preservation, `SetCover`, `WeightedSetCover`, `Coverable`, empty-ground boundaries).
 2. Explicit Boolean-cube separation on `boolCubeGadget Bool` and `exists_small_partitionGadget`.
 3. Concrete `toWeightedSetCoverOf` and `toSetCoverOf` reductions on satisfiable and unsatisfiable
-   two-edge `LabelCover` graphs, including non-uniform vertex degrees.
-4. Instantiations of `GapSetCover_npHard`, `GapWeightedSetCover_npHard`,
-   `P_eq_NP_of_setCover_approx_const`, `exists_weightedSetCover_log_gap`, and
-   `exists_setCover_log_gap` (including nonvacuous `t ^ 2 ≤ |γ|` soundness on `shiftGraph2048`).
+   two-edge `LabelCover` graphs, plus nonvacuous `t ^ 2 ≤ |γ|` soundness on `shiftGraph2048`.
+4. Worked `Cslib.Algorithms.Lean.SetCover.greedy` examples (weighted, unweighted, fractional
+   triangle gap `3/2 < 2`, tie-breaking, empty ground, and infeasible partial cover).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SetCoverHardness
 
@@ -226,26 +225,7 @@ example : wSysSample.Coverable :=
   (WeightedSetSystem.coverable_iff_toSetSystem _).2
     ((SetSystem.coverableBool_eq_true_iff _).1 (by decide))
 
-example : sysSample.toWeighted.optCoverWeight = sysSample.optCoverSize :=
-  optCoverWeight_toWeighted sysSample
-
-example : ApproxPreservingReducible minSetCover minWeightedSetCover
-    encSetSystem encWeightedSetSystem (encList encNat) (encList encNat) (fun _ ρ => ρ) :=
-  (ApproxPreservingReducible.refl minSetCover encSetSystem (encList encNat)).trans
-    approxPreservingReducible_setCover_weightedSetCover
-
-example {A : WeightedSetSystem → List ℕ}
-    (hA : ComputableInPolyTime A encWeightedSetSystem (encList encNat))
-    (happrox : minWeightedSetCover.IsApprox (fun _ => 2) A) :
-    ∃ A₁ : SetSystem → List ℕ,
-      ComputableInPolyTime A₁ encSetSystem (encList encNat) ∧
-        minSetCover.IsApprox (fun _ => 2) A₁ :=
-  approxPreservingReducible_setCover_weightedSetCover.comp_isApprox hA happrox
-
-example : PromiseProblem.PolyTimeReducible encSetCover encWeightedSetCover
-    (GapSetCover 3) (GapWeightedSetCover 3) ∧
-    (⟨sysSample.toWeighted, 2⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCover 2).yes := by
-  refine ⟨polyTimeReducible_GapSetCover_GapWeightedSetCover 3, ?_⟩
+example : (⟨sysSample.toWeighted, 2⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCover 2).yes := by
   rw [GapWeightedSetCover, mem_yes_GapWeightedSetCoverFn]
   refine ⟨(coverable_toWeighted_iff _).2
     ((SetSystem.coverableBool_eq_true_iff _).1 (by decide)), ?_⟩
@@ -265,18 +245,6 @@ example : PromiseProblem.PolyTimeReducible encSetCover encWeightedSetCover
           by simp [i₂, sysSample]⟩
     · exact (Finset.card_insert_le _ _).trans (by decide)
   exact_mod_cast hle
-
-example : sysSample.IsCover sysSample.greedyIndices.toFinset ∧
-    (sysSample.greedyIndices.length : ℝ) ≤
-      (1 + Real.log sysSample.ground.toFinset.card) * sysSample.optCoverSize :=
-  let hcov := (SetSystem.coverableBool_eq_true_iff sysSample).1 (by decide)
-  ⟨sysSample.greedyIndices_isCover hcov, sysSample.greedyIndices_length_le_one_add_log hcov⟩
-
-example : wSysSample.IsCover wSysSample.greedyIndices.toFinset ∧
-    (wSysSample.coverWeight wSysSample.greedyIndices.toFinset : ℝ) ≤
-      (1 + Real.log wSysSample.ground.toFinset.card) * wSysSample.optCoverWeight :=
-  let hcov := (WeightedSetSystem.coverableBool_eq_true_iff wSysSample).1 (by decide)
-  ⟨wSysSample.greedyIndices_isCover hcov, wSysSample.greedyWeight_le_one_add_log hcov⟩
 
 /-! ### 2. Partition gadgets -/
 
@@ -331,14 +299,6 @@ example : (setSystemOf [false, true] [false, true] false
   rw [hlen, hsz]
   norm_num
 
-example : (setSystemOf [false, true] [false, true] false
-    (boolCubeGadget Bool) satGraph).Coverable :=
-  setSystemOf_coverable (by decide) (by decide) (boolCubeGadget Bool) satGraph
-
-example : (weightedSetSystemOf [false, true] [false, true] false
-    (boolCubeGadget Bool) satGraph).Coverable :=
-  weightedSetSystemOf_coverable (by decide) (by decide) (boolCubeGadget Bool) satGraph
-
 example : (toSetCoverOf [false, true] [false, true] false
     (boolCubeGadget Bool) satGraph) ∈ (GapSetCover 2).yes := by
   rw [GapSetCover, mem_yes_GapSetCoverFn]
@@ -390,63 +350,7 @@ example : (weightedSetSystemOf [false, true] [false, true] false
     (by decide : ∀ b : Bool, b ∈ [false, true]) (by decide : 0 < 4)
     (boolCubeGadget_separates Bool 4) (by simp [unsatGraph]) (by exact_mod_cast hopt)
 
-/-! ### 4. Complexity-theoretic endpoints -/
-
-example (hpne : P encCNF ≠ NP encCNF) :
-    GapSetCover 3 ∉ PromiseP encSetCover ∧ GapWeightedSetCover 3 ∉ PromiseP encWeightedSetCover :=
-  ⟨GapSetCover_notMem_PromiseP (by norm_num) hpne,
-    GapWeightedSetCover_notMem_PromiseP (by norm_num) hpne⟩
-
-example {A : SetSystem → List ℕ}
-    (hA : ComputableInPolyTime A encSetSystem (encList encNat))
-    (happrox : minSetCover.IsApprox (fun _ => 2) A) :
-    P encCNF = NP encCNF :=
-  P_eq_NP_of_setCover_approx_const (by norm_num) hA happrox encCNF
-
-example {A : WeightedSetSystem → List ℕ}
-    (hA : ComputableInPolyTime A encWeightedSetSystem (encList encNat))
-    (happrox : minWeightedSetCover.IsApprox (fun _ => 2) A) :
-    P encCNF = NP encCNF :=
-  P_eq_NP_of_weightedSetCover_approx_const (by norm_num) hA happrox encCNF
-
-private theorem quarter_lt_inv_four_log_two : (1 / 4 : ℝ) < 1 / (4 * Real.log 2) := by
-  have hlog0 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hlog1 : Real.log 2 < 1 := Real.log_two_lt_one
-  exact div_lt_div_of_pos_left (by norm_num) (by positivity) (by linarith)
-
-example : let t := logGapThreshold (1 / 4 : ℝ) 3 satGraph.edges.length (Fintype.card Bool)
-    4 ≤ t ∧ ∃ G : PartitionGadget Bool, G.Separates t ∧
-    G.size = 2 ^ t * (t * Nat.clog 2 (2 * Fintype.card Bool + 1) + 1) ∧
-    let bs : List Bool := Finset.univ.toList
-    let gs : List Bool := Finset.univ.toList
-    let S := setSystemOf bs gs (Classical.arbitrary Bool) G satGraph
-    let k := 2 * List.length satGraph.edges
-    S.Coverable ∧
-    (1 ≤ 1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) →
-      (⟨S, k⟩ : SetCoverInstance) ∈
-        (GapSetCoverFn fun X => (1 / 4 : ℝ) * Real.log (List.length X.ground)).yes) ∧
-    (1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
-      (⟨S, k⟩ : SetCoverInstance) ∈
-        (GapSetCoverFn fun X => (1 / 4 : ℝ) * Real.log (List.length X.ground)).no) :=
-  exists_setCover_log_gap (c := (1 / 4 : ℝ)) (by norm_num) quarter_lt_inv_four_log_two
-    satGraph (by simp [satGraph]) le_rfl
-
-example : let t := logGapThreshold (1 / 4 : ℝ) 1 satGraph.edges.length (Fintype.card Bool)
-    4 ≤ t ∧ ∃ G : PartitionGadget Bool, G.Separates t ∧
-    G.size = 2 ^ t * (t * Nat.clog 2 (2 * Fintype.card Bool + 1) + 1) ∧
-    let bs : List Bool := Finset.univ.toList
-    let gs : List Bool := Finset.univ.toList
-    let W := weightedSetSystemOf bs gs (Classical.arbitrary Bool) G satGraph
-    let k := 2 * List.length satGraph.edges
-    W.Coverable ∧
-    (1 ≤ 1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) →
-      (⟨W, k⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCoverFn fun X =>
-        (1 / 4 : ℝ) * Real.log (List.length X.ground)).yes) ∧
-    (1 - ConstraintGraph.unsatVal (satGraph.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
-      (⟨W, k⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCoverFn fun X =>
-        (1 / 4 : ℝ) * Real.log (List.length X.ground)).no) :=
-  exists_weightedSetCover_log_gap (c := (1 / 4 : ℝ)) (by norm_num) quarter_lt_inv_four_log_two
-    satGraph (by simp [satGraph]) le_rfl
+/-! ### 4. Nonvacuous soundness witness (`shiftGraph2048`) -/
 
 private def shiftEdgesPow2 : ℕ → ℕ → List (Edge (Fin 2048 → Fin 2048))
   | 0, offset => [⟨0, 1, fun x => x + ⟨offset % 2048, Nat.mod_lt _ (by decide)⟩⟩]
@@ -647,3 +551,77 @@ example : let t := 41
   norm_num
 
 end CslibFrontierTests.SetCoverHardness
+
+namespace CslibFrontierTests.SetCoverGreedy
+
+open Cslib.Algorithms.Lean.SetCover
+
+/-! ### 5. Worked greedy set-cover examples -/
+
+/-- Three singletons and the whole ground set `Fin 3`. -/
+def T : Fin 4 → Finset (Fin 3)
+  | 0 => {0}
+  | 1 => {1}
+  | 2 => {2}
+  | 3 => {0, 1, 2}
+
+/-- The singletons cost `1/3`, `1/2`, `1`; the whole set costs `11/10`. -/
+def wT : Fin 4 → ℚ
+  | 0 => 1 / 3
+  | 1 => 1 / 2
+  | 2 => 1
+  | 3 => 11 / 10
+
+example : greedy T wT [0, 1, 2, 3] Finset.univ = [0, 1, 2] ∧
+    ((greedy T wT [0, 1, 2, 3] Finset.univ).map wT).sum = 11 / 6 ∧
+    ((greedy T wT [0, 1, 2, 3] Finset.univ).map wT).sum > ∑ j ∈ ({3} : Finset (Fin 4)), wT j ∧
+    (harmonic 3 : ℚ) * ∑ j ∈ ({3} : Finset (Fin 4)), wT j = 121 / 60 := by
+  decide +kernel
+
+example : ((greedy T wT [0, 1, 2, 3] Finset.univ).map wT).sum ≤
+    (harmonic 3 : ℚ) * ∑ j ∈ ({3} : Finset (Fin 4)), wT j :=
+  sum_greedy_le_harmonic_card_mul (by decide +kernel) (by decide) (by decide)
+
+/-- A set of size four and two sets of size three on `Fin 6`. -/
+def P : Fin 3 → Finset (Fin 6)
+  | 0 => {0, 1, 2, 3}
+  | 1 => {0, 2, 4}
+  | 2 => {1, 3, 5}
+
+example : greedy P (fun _ => (1 : ℚ)) [0, 1, 2] Finset.univ = [0, 1, 2] ∧
+    ∀ a : Fin 6, ∃ j ∈ ({1, 2} : Finset (Fin 3)), a ∈ P j := by
+  decide +kernel
+
+example : ((greedy P (fun _ => (1 : ℚ)) [0, 1, 2] Finset.univ).map fun _ => (1 : ℚ)).sum ≤
+    (harmonic 3 : ℚ) * ∑ _j ∈ ({1, 2} : Finset (Fin 3)), (1 : ℚ) :=
+  sum_greedy_le_harmonic_mul (by decide +kernel) (by decide) (fun a _ => by revert a; decide)
+    (by decide)
+
+/-- The three edges of a triangle on `Fin 3`. -/
+def E : Fin 3 → Finset (Fin 3)
+  | 0 => {0, 1}
+  | 1 => {1, 2}
+  | 2 => {0, 2}
+
+theorem half_cover (a : Fin 3) (_ : a ∈ Finset.univ) :
+    1 ≤ ∑ j ∈ (Finset.univ : Finset (Fin 3)) with a ∈ E j, (1 / 2 : ℚ) := by
+  revert a
+  decide +kernel
+
+example : greedy E (fun _ => (1 : ℚ)) [0, 1, 2] Finset.univ = [0, 1] ∧
+    (∀ C : Finset (Fin 3), (∀ a : Fin 3, ∃ j ∈ C, a ∈ E j) → 2 ≤ C.card) := by
+  decide +kernel
+
+example : ((greedy E (fun _ => (1 : ℚ)) [0, 1, 2] Finset.univ).map fun _ => (1 : ℚ)).sum ≤
+    (harmonic 2 : ℚ) * ∑ _j ∈ (Finset.univ : Finset (Fin 3)), (1 / 2 : ℚ) * 1 :=
+  sum_greedy_le_harmonic_mul_fractional (by decide +kernel) (by decide)
+    (fun _ _ => by norm_num) half_cover (by decide)
+
+-- Edge cases: tie-breaking, empty ground set, and infeasible partial cover.
+example : greedy E (fun _ => (1 : ℚ)) [2, 1, 0] Finset.univ = [2, 1] ∧
+    greedy T wT [0, 1, 2, 3] ∅ = [] ∧
+    greedy T wT [0, 1] Finset.univ = [0, 1] ∧
+    ¬ ∀ a ∈ (Finset.univ : Finset (Fin 3)), ∃ i ∈ greedy T wT [0, 1] Finset.univ, a ∈ T i := by
+  decide +kernel
+
+end CslibFrontierTests.SetCoverGreedy

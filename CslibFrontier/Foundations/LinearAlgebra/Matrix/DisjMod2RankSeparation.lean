@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -22,32 +21,36 @@ relevant to communication and circuit-locality rank barriers (cf.
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020]):
 
 * Submultiplicativity of matrix rank under entrywise (Hadamard) product
-  (`Matrix.rank_hadamard_le`): `(A ⊙ B).rank ≤ A.rank * B.rank`.
+  (`Cslib.ForMathlib.Matrix.rank_hadamard_le`): `(A ⊙ B).rank ≤ A.rank * B.rank`.
 * Every coordinate `NAND` matrix `nandCoord K k i` has exact rank `2` over every field `K`
-  (`Matrix.rank_nandCoord`).
+  (`Cslib.ForMathlib.Matrix.rank_nandCoord`).
 * The prefix disjointness wire `disjPrefix K k m` satisfies the exact binary-`AND` (Hadamard
   entrywise product) recurrence `disjPrefix K k (m + 1) = disjPrefix K k m ⊙ nandCoord K k m`
-  (`Matrix.disjPrefix_succ_eq_hadamard`) with exact rank `2 ^ m` (`Matrix.rank_disjPrefix`),
-  saturating `Matrix.rank_hadamard_le` (`Matrix.rank_disjPrefix_succ_eq_mul`) and strictly
-  breaking rank sum-subadditivity for all `m ≥ 2` (`Matrix.rank_disjPrefix_succ_gt_add`).
+  (`Cslib.ForMathlib.Matrix.disjPrefix_succ_eq_hadamard`) with exact rank `2 ^ m`
+  (`Cslib.ForMathlib.Matrix.rank_disjPrefix`), saturating `Cslib.ForMathlib.Matrix.rank_hadamard_le`
+  (`Cslib.ForMathlib.Matrix.rank_disjPrefix_succ_eq_mul`) and strictly breaking rank
+  sum-subadditivity for all `m ≥ 2` (`Cslib.ForMathlib.Matrix.rank_disjPrefix_succ_gt_add`).
 * Fan-in-`2k` `MOD_2` has constant `𝔽₂` truth-table rank `2` for all `k ≥ 1`
-  (`Matrix.rank_mod2Matrix_eq_two`) and signed `{±1}` rank `1` over every field `K`
-  (`Matrix.rank_mod2SignedMatrix`), strictly separated from inner product `IP_k` of `𝔽₂`-rank `k`
-  (`Matrix.rank_ipMatrix`), signed `{±1}` inner-product Sylvester–Hadamard matrix
-  `ipSignedMatrix K k` satisfying `H_kᵀ H_k = 2 ^ k • I`
-  (`Matrix.ipSignedMatrix_transpose_mul_self`, rank `2 ^ k` whenever `2 ≠ 0` vs rank `1` whenever
-  `2 = 0`), and full-rank `DISJ_k` (`2 < k < 2 ^ k` for `k ≥ 3`, `Matrix.rank_mod2_lt_ip_lt_disj`).
+  (`Cslib.ForMathlib.Matrix.rank_mod2Matrix_eq_two`) and signed `{±1}` rank `1` over every field `K`
+  (`Cslib.ForMathlib.Matrix.rank_mod2SignedMatrix`), strictly separated from inner product `IP_k` of
+  `𝔽₂`-rank `k` (`Cslib.ForMathlib.Matrix.rank_ipMatrix`), signed `{±1}` inner-product
+  Sylvester–Hadamard matrix `ipSignedMatrix K k` satisfying `H_kᵀ H_k = 2 ^ k • I`
+  (`Cslib.ForMathlib.Matrix.ipSignedMatrix_transpose_mul_self`, rank `2 ^ k` whenever `2 ≠ 0` vs
+  rank `1` whenever `2 = 0`), and full-rank `DISJ_k` (`2 < k < 2 ^ k` for `k ≥ 3`,
+  `Cslib.ForMathlib.Matrix.rank_mod2_lt_ip_lt_disj`).
 
 ## Main definitions
 
-* `Matrix.nandCoord`: coordinate `i` `NAND` gate truth-table matrix `¬(x_i ∧ y_i)`.
-* `Matrix.disjPrefix`: prefix disjointness wire matrix `⋀_{i < m} ¬(x_i ∧ y_i)` (`m = k` is
-  `DISJ_k`).
-* `Matrix.mod2Matrix`: `{0, 1}` fan-in-`2k` `MOD_2` truth-table matrix over `ZMod 2`.
-* `Matrix.mod2SignedMatrix`: signed `{±1}` fan-in-`2k` `MOD_2` matrix `(-1)^{|x| + |y|}`.
-* `Matrix.ipMatrix`: `{0, 1}` inner-product matrix `⟨x, y⟩ mod 2` over `ZMod 2`.
-* `Matrix.ipSignedMatrix`: signed `{±1}` inner-product (Sylvester–Hadamard) matrix `(-1)^{⟨x, y⟩}`
-  on `Fin k → Bool` (a `Fin k → Bool` Kronecker-power reindexing alongside
+* `Cslib.ForMathlib.Matrix.nandCoord`: coordinate `i` `NAND` gate truth-table matrix `¬(x_i ∧ y_i)`.
+* `Cslib.ForMathlib.Matrix.disjPrefix`: prefix disjointness wire matrix `⋀_{i < m} ¬(x_i ∧ y_i)`
+  (`m = k` is `DISJ_k`).
+* `Cslib.ForMathlib.Matrix.mod2Matrix`: `{0, 1}` fan-in-`2k` `MOD_2` truth-table matrix over
+  `ZMod 2`.
+* `Cslib.ForMathlib.Matrix.mod2SignedMatrix`: signed `{±1}` fan-in-`2k` `MOD_2` matrix
+  `(-1)^{|x| + |y|}`.
+* `Cslib.ForMathlib.Matrix.ipMatrix`: `{0, 1}` inner-product matrix `⟨x, y⟩ mod 2` over `ZMod 2`.
+* `Cslib.ForMathlib.Matrix.ipSignedMatrix`: signed `{±1}` inner-product (Sylvester–Hadamard) matrix
+  `(-1)^{⟨x, y⟩}` on `Fin k → Bool` (a `Fin k → Bool` Kronecker-power reindexing alongside
   `Matrix.sylvesterHadamard` in
   `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/Hadamard.lean` and
   `Cslib.Communication.signMatrix` in
@@ -55,16 +58,23 @@ relevant to communication and circuit-locality rank barriers (cf.
 
 ## Main results
 
-* `Matrix.rank_hadamard_le`: submultiplicativity of matrix rank under entrywise product.
-* `Matrix.rank_nandCoord`, `Matrix.rank_disjPrefix`, `Matrix.disjPrefix_succ_eq_hadamard`,
-  `Matrix.rank_disjPrefix_succ_eq_mul`, `Matrix.rank_disjPrefix_succ_gt_add`: exact rank `2 ^ m`
-  and Hadamard rank-doubling on `DISJ_k`.
-* `Matrix.rank_mod2Matrix_le_two`, `Matrix.rank_mod2Matrix_eq_two`,
-  `Matrix.rank_mod2SignedMatrix`, `Matrix.rank_ipMatrix`: exact `MOD_2` and `IP_k` ranks.
-* `Matrix.ipSignedMatrix_transpose_mul_self`, `Matrix.rank_ipSignedMatrix_of_two_ne_zero`,
-  `Matrix.rank_ipSignedMatrix_of_two_eq_zero`: signed `IP_k` orthogonality and characteristic-`2`
-  dichotomy.
-* `Matrix.rank_mod2_lt_ip_lt_disj`: strict `𝔽₂`-rank separation chain `2 < k < 2 ^ k` for `k ≥ 3`.
+* `Cslib.ForMathlib.Matrix.rank_hadamard_le`: submultiplicativity of matrix rank under entrywise
+  product.
+* `Cslib.ForMathlib.Matrix.rank_nandCoord`, `Cslib.ForMathlib.Matrix.rank_disjPrefix`,
+  `Cslib.ForMathlib.Matrix.disjPrefix_succ_eq_hadamard`,
+  `Cslib.ForMathlib.Matrix.rank_disjPrefix_succ_eq_mul`,
+  `Cslib.ForMathlib.Matrix.rank_disjPrefix_succ_gt_add`: exact rank `2 ^ m` and Hadamard
+  rank-doubling on `DISJ_k`.
+* `Cslib.ForMathlib.Matrix.rank_mod2Matrix_le_two`,
+  `Cslib.ForMathlib.Matrix.rank_mod2Matrix_eq_two`,
+  `Cslib.ForMathlib.Matrix.rank_mod2SignedMatrix`, `Cslib.ForMathlib.Matrix.rank_ipMatrix`: exact
+  `MOD_2` and `IP_k` ranks.
+* `Cslib.ForMathlib.Matrix.ipSignedMatrix_transpose_mul_self`,
+  `Cslib.ForMathlib.Matrix.rank_ipSignedMatrix_of_two_ne_zero`,
+  `Cslib.ForMathlib.Matrix.rank_ipSignedMatrix_of_two_eq_zero`: signed `IP_k` orthogonality and
+  characteristic-`2` dichotomy.
+* `Cslib.ForMathlib.Matrix.rank_mod2_lt_ip_lt_disj`: strict `𝔽₂`-rank separation chain
+  `2 < k < 2 ^ k` for `k ≥ 3`.
 
 ## References
 
@@ -75,9 +85,9 @@ relevant to communication and circuit-locality rank barriers (cf.
 
 @[expose] public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open Finset _root_.Matrix
 open scoped Kronecker
 
 /-! ### Hadamard-product rank submultiplicativity -/
@@ -201,7 +211,8 @@ theorem rank_disjPrefix (K : Type*) [Field K] {k m : ℕ} (hm : m ≤ k) :
   rw [← rank_disj1 K, ← rank_kroneckerPow]
   exact le_antisymm (h1 ▸ rank_submatrix_le _ _ _) (h2 ▸ rank_submatrix_le _ _ _)
 
-/-- Binary `AND` on `disjPrefix` saturates `Matrix.rank_hadamard_le` with exact rank doubling. -/
+/-- Binary `AND` on `disjPrefix` saturates `Cslib.ForMathlib.Matrix.rank_hadamard_le` with exact
+rank doubling. -/
 theorem rank_disjPrefix_succ_eq_mul (K : Type*) [Field K] {k m : ℕ} (hm : m < k) :
     (disjPrefix K k (m + 1)).rank = (disjPrefix K k m).rank * (nandCoord K k ⟨m, hm⟩).rank := by
   rw [rank_disjPrefix K hm, rank_disjPrefix K hm.le, rank_nandCoord, pow_succ]
@@ -222,7 +233,7 @@ theorem rank_mod2Matrix_le_two (k : ℕ) : (mod2Matrix k).rank ≤ 2 := by
   have hs : mod2Matrix k = vecMulVec p (fun _ => 1) + vecMulVec (fun _ => 1) p := by
     ext x y
     simp only [mod2Matrix, Matrix.add_apply, of_apply, vecMulVec_apply, mul_one, one_mul, p]
-  exact hs ▸ (rank_add_le _ _).trans
+  exact hs ▸ (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
     (Nat.add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
 
 /-- Tightness of `MOD_2` `𝔽₂`-rank: exact rank `2` for every `k ≥ 1`. -/
@@ -326,11 +337,8 @@ theorem ipSignedMatrix_transpose_mul_self (K : Type*) [Field K] (k : ℕ) :
     cases a <;> cases b <;> simp only [Bool.false_and, Bool.and_false, Bool.and_self,
       Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, mul_one, mul_neg, neg_neg,
       mul_zero] <;> ring
-  rw [ipSignedMatrix_eq_kroneckerPow, transpose_kroneckerPow, ← kroneckerPow_mul, h1]
-  refine Matrix.ext fun x y => ?_
-  simp only [kroneckerPow_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  rw [← kroneckerPow_apply (1 : Matrix Bool Bool K) k x y, kroneckerPow_one_matrix]
+  rw [ipSignedMatrix_eq_kroneckerPow, transpose_kroneckerPow, ← kroneckerPow_mul, h1,
+    kroneckerPow_smul, kroneckerPow_one_matrix]
 
 /-- Over any field `K` with `2 ≠ 0` (such as `ℚ` or `ZMod 3`), `ipSignedMatrix K k` has full
 rank `2 ^ k`. -/
@@ -385,4 +393,4 @@ theorem rank_mod2_lt_ip_lt_disj {k : ℕ} (hk : 3 ≤ k) :
   rw [rank_mod2Matrix_eq_two (by omega), rank_ipMatrix, rank_disjPrefix (ZMod 2) le_rfl]
   exact ⟨by omega, Nat.lt_two_pow_self⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

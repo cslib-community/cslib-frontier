@@ -42,10 +42,10 @@ and `[]`. -/
 @[expose] def singletonOracle : Set (List Bool) := {[true]}
 
 private def kickbackInstructions (ℓ : ℕ) : UnitaryOracleCircuit :=
-  [ .gate (false, (true, ℓ + 1, [])),
+  [ .gate ⟨false, ⟨true, ℓ + 1, []⟩⟩,
     .query ⟨false, some (ℓ + 1), List.range ℓ⟩,
-    .gate (false, (true, ℓ + 1, [])) ] ++
-    (GateCode.swapWireCodes 0 (ℓ + 1)).map fun g => .gate (false, g)
+    .gate ⟨false, ⟨true, ℓ + 1, []⟩⟩ ] ++
+    (GateCode.swapWireCodes 0 (ℓ + 1)).map fun g => .gate ⟨false, g⟩
 
 /-- Concrete 1-query polynomial-time uniform phase-kickback verifier family: for every classical
 oracle `A`, `phaseKickbackVerifier` decides `A` against `languagePhaseOracle A` with exact
@@ -57,13 +57,6 @@ def phaseKickbackVerifier : UniformUnitaryOracleVerifierFamily where
       instructions := kickbackInstructions ℓ }
   computableInPolyTime_description := by
     open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
     have hswap : ComputableInPolyTime (fun ℓ : ℕ => GateCode.swapWireCodes 0 (ℓ + 1))
         encUnary (encList encGateCode) := by
       unfold GateCode.swapWireCodes
@@ -101,7 +94,7 @@ theorem phaseKickbackVerifier_acceptProb (A : Set (List Bool)) (x : List Bool)
   have hwf_q : q.WellFormed (ℓ + 2) :=
     ⟨List.nodup_range, fun w hw => by rw [List.mem_range] at hw; omega,
       fun c hc => by cases hc; exact ⟨by omega, by rw [List.mem_range]; omega⟩⟩
-  have hwf_h : GateCode.WellFormed (ℓ + 2) (true, ℓ + 1, []) := ⟨by omega, rfl⟩
+  have hwf_h : GateCode.WellFormed (ℓ + 2) ⟨true, ℓ + 1, []⟩ := ⟨by omega, rfl⟩
   obtain ⟨pgH, hpgH⟩ := Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr hwf_h)
   have hswap_cl : GateCode.IsClassical (ℓ + 2) (GateCode.swapWireCodes 0 (ℓ + 1)) :=
     GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega)
@@ -195,13 +188,13 @@ theorem phaseKickbackVerifier_acceptProb (A : Set (List Bool)) (x : List Bool)
     have hq_pg : (UnitaryOracleGateCode.query q).toPlacedGate? (ℓ + 2) (languagePhaseOracle A) =
         some (q.toPlacedGate (languagePhaseOracle A) hwf_q) := by
       simp only [UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hwf_q]
-    have hH_pg : (UnitaryOracleGateCode.gate (false, (true, ℓ + 1, []))).toPlacedGate? (ℓ + 2)
+    have hH_pg : (UnitaryOracleGateCode.gate ⟨false, ⟨true, ℓ + 1, []⟩⟩).toPlacedGate? (ℓ + 2)
         (languagePhaseOracle A) = some pgH := by
       simp only [UnitaryOracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?, hpgH]
     change Circuit.eval (Circuit.ofCodes (ℓ + 2) (GateCode.swapWireCodes 0 (ℓ + 1)))
         (Circuit.eval
           (UnitaryOracleCircuit.toCircuit (ℓ + 2) (languagePhaseOracle A)
-            [.gate (false, (true, ℓ + 1, [])), .query q, .gate (false, (true, ℓ + 1, []))])
+            [.gate ⟨false, ⟨true, ℓ + 1, []⟩⟩, .query q, .gate ⟨false, ⟨true, ℓ + 1, []⟩⟩])
           (ket z₀)) = _
     rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, hH_pg, List.filterMap_cons, hq_pg,
       List.filterMap_cons, hH_pg, List.filterMap_nil, Circuit.eval_cons, Circuit.eval_cons,
@@ -386,11 +379,11 @@ example :
 /-! ### 4b. Concrete `witnessLength := 1` verifier exercising witness optimization -/
 
 private def witnessKickbackInstructions (ℓ : ℕ) : UnitaryOracleCircuit :=
-  [ .gate (false, (true, ℓ + 1, [])),
+  [ .gate ⟨false, ⟨true, ℓ + 1, []⟩⟩,
     .query ⟨false, some (ℓ + 1), List.range ℓ⟩,
-    .gate (false, (true, ℓ + 1, [])),
-    .gate (false, (false, ℓ + 2, [ℓ, ℓ + 1])) ] ++
-    (GateCode.swapWireCodes 0 (ℓ + 2)).map fun g => .gate (false, g)
+    .gate ⟨false, ⟨true, ℓ + 1, []⟩⟩,
+    .gate ⟨false, ⟨false, ℓ + 2, [ℓ, ℓ + 1]⟩⟩ ] ++
+    (GateCode.swapWireCodes 0 (ℓ + 2)).map fun g => .gate ⟨false, g⟩
 
 /-- Concrete 1-witness-qubit (`witnessLength := 1`) polynomial-time uniform phase-oracle verifier
 family: accepts basis witness `|b⟩` with probability `1` iff `b = true ∧ x ∈ A` and `0` otherwise,
@@ -402,13 +395,6 @@ def witnessPhaseVerifier : UniformUnitaryOracleVerifierFamily where
       instructions := witnessKickbackInstructions ℓ }
   computableInPolyTime_description := by
     open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
     have hswap : ComputableInPolyTime (fun ℓ : ℕ => GateCode.swapWireCodes 0 (ℓ + 2))
         encUnary (encList encGateCode) := by
       unfold GateCode.swapWireCodes
@@ -451,9 +437,9 @@ theorem witnessPhaseVerifier_acceptProb (A : Set (List Bool)) (x : List Bool)
   have hwf_q : q.WellFormed (ℓ + 3) :=
     ⟨List.nodup_range, fun w hw => by rw [List.mem_range] at hw; omega,
       fun c hc => by cases hc; exact ⟨by omega, by rw [List.mem_range]; omega⟩⟩
-  have hwf_h : GateCode.WellFormed (ℓ + 3) (true, ℓ + 1, []) := ⟨by omega, rfl⟩
+  have hwf_h : GateCode.WellFormed (ℓ + 3) ⟨true, ℓ + 1, []⟩ := ⟨by omega, rfl⟩
   obtain ⟨pgH, hpgH⟩ := Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr hwf_h)
-  have hwf_tof : GateCode.WellFormed (ℓ + 3) (false, ℓ + 2, [ℓ, ℓ + 1]) := by
+  have hwf_tof : GateCode.WellFormed (ℓ + 3) ⟨false, ℓ + 2, [ℓ, ℓ + 1]⟩ := by
     refine ⟨by simp, ?_, fun w hw => ?_⟩
     · simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
         not_false_eq_true, and_true, not_or]
@@ -594,18 +580,18 @@ theorem witnessPhaseVerifier_acceptProb (A : Set (List Bool)) (x : List Bool)
     have hq_pg : (UnitaryOracleGateCode.query q).toPlacedGate? (ℓ + 3) (languagePhaseOracle A) =
         some (q.toPlacedGate (languagePhaseOracle A) hwf_q) := by
       simp only [UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hwf_q]
-    have hH_pg : (UnitaryOracleGateCode.gate (false, (true, ℓ + 1, []))).toPlacedGate? (ℓ + 3)
+    have hH_pg : (UnitaryOracleGateCode.gate ⟨false, ⟨true, ℓ + 1, []⟩⟩).toPlacedGate? (ℓ + 3)
         (languagePhaseOracle A) = some pgH := by
       simp only [UnitaryOracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?, hpgH]
     have hT_pg :
-        (UnitaryOracleGateCode.gate (false, (false, ℓ + 2, [ℓ, ℓ + 1]))).toPlacedGate? (ℓ + 3)
+        (UnitaryOracleGateCode.gate ⟨false, ⟨false, ℓ + 2, [ℓ, ℓ + 1]⟩⟩).toPlacedGate? (ℓ + 3)
           (languagePhaseOracle A) = some pgT := by
       simp only [UnitaryOracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?, hpgT]
     change Circuit.eval (Circuit.ofCodes (ℓ + 3) (GateCode.swapWireCodes 0 (ℓ + 2)))
         (Circuit.eval
           (UnitaryOracleCircuit.toCircuit (ℓ + 3) (languagePhaseOracle A)
-            [.gate (false, (true, ℓ + 1, [])), .query q,
-             .gate (false, (true, ℓ + 1, [])), .gate (false, (false, ℓ + 2, [ℓ, ℓ + 1]))])
+            [.gate ⟨false, ⟨true, ℓ + 1, []⟩⟩, .query q,
+             .gate ⟨false, ⟨true, ℓ + 1, []⟩⟩, .gate ⟨false, ⟨false, ℓ + 2, [ℓ, ℓ + 1]⟩⟩])
           (ket (z0 b))) = _
     rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, hH_pg, List.filterMap_cons, hq_pg,
       List.filterMap_cons, hH_pg, List.filterMap_cons, hT_pg, List.filterMap_nil,

@@ -13,18 +13,12 @@ public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
-import CslibFrontier.Foundations.Data.Finset.Density
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -57,8 +51,8 @@ full-independence Chernoff bounds.
 
 ## Main definitions
 * `Cslib.DataStructure.BallsToSlots.KickTree.Params`, `State`, `Params.ValidState`,
-  `effectiveDepth`, `standardParams`, `standardInsert`, `standardRun`, `slotBinExpSum`,
-  `epochPreSet`.
+  `Params.snapshotProbeBound`, `effectiveDepth`, `standardParams`, `standardInsert`,
+  `standardRun`, `slotBinExpSum`, `epochPreSet`.
 
 ## Main results
 * `max_iterLog_two_le_logLogFactor`, `logLogFactor_le_two_mul_max_iterLog_two`.
@@ -82,7 +76,7 @@ full-independence Chernoff bounds.
 public section
 namespace Cslib.DataStructure.BallsToSlots
 open Cslib.Probability Finset Fintype
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 /-- Lower bound comparing `max (Nat.iterLog 2 n) 1` with `Dictionary.Dynamic.logLogFactor n`. -/
 theorem max_iterLog_two_le_logLogFactor (n : ℕ) :
@@ -576,8 +570,8 @@ theorem binSize_le_binLoad_of_binSaturated {α : Type*} [DecidableEq α] {P : Pa
     simp only [hy₁, hy₂, Option.getD_some] at heq; subst heq; exact st.assignment.injective hy₁ hy₂
 /-- Insertion-time active-set upper bound on `x`'s probe complexity: depends only on the hash
 values on `insert x S`, independent of slot layout and of later operations not deleting `x`. -/
-def snapshotProbeBound {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α)
-    (x : α) : ℕ :=
+@[expose] def snapshotProbeBound {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    (S : Finset α) (x : α) : ℕ :=
   min (1 + P.slotBits) (1 + P.binExp (Fin.last P.depth) + ∑ i : Fin P.depth,
     if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨ (P.depthCap (f x)).val < i.val + 1 then
       P.binExp i.castSucc else 0)
@@ -597,8 +591,9 @@ theorem ballProbeComplexity_le_snapshotProbeBound {α : Type*} [DecidableEq α] 
     (hst' : P.ValidState f st') {S : Finset α} (hS : st.assignment.present = S) {x : α}
     (hd : st'.assignedDepth x = some (min (P.greedyUnsatDepth st (f x)) (P.depthCap (f x)))) :
     ballProbeComplexity (P.probeSeq f) st'.assignment x ≤ P.snapshotProbeBound f S x := by
-  refine (hst'.ballProbeComplexity_le hd).trans (le_min (Nat.add_le_add_left
-    (P.binExp_le_slotBits _) 1) ?_)
+  refine (hst'.ballProbeComplexity_le hd).trans ?_
+  rw [← Nat.cast_one, ← Nat.cast_add, ENat.natCast_le_natCast]
+  refine le_min (Nat.add_le_add_left (P.binExp_le_slotBits _) 1) ?_
   set d := min (P.greedyUnsatDepth st (f x)) (P.depthCap (f x))
   by_cases hlast : d.val = P.depth
   · rw [show d = Fin.last P.depth from Fin.ext hlast]; exact Nat.le_add_right _ _
@@ -1013,15 +1008,33 @@ theorem expect_ballProbeComplexity_standardInsert_le {ι α : Type*} [Fintype ι
     {st : ι → State (standardParams m₀ k) α}
     (hst : ∀ θ, (standardParams m₀ k).ValidState (h θ) (st θ)) {S : Finset α}
     (hS : ∀ θ, (st θ).assignment.present = S) {x : α} (hx : x ∉ S) (hlt : #S < 2 ^ m₀) :
-    𝔼 θ, (ballProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
-      (standardInsert m₀ k (h θ) (st θ) x).assignment x : ℝ) ≤
-      96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) :=
-  (Finset.expect_le_expect (g := fun θ => ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ))
-    fun θ _ => by
-      exact_mod_cast (standardParams m₀ k).ballProbeComplexity_le_snapshotProbeBound (hst θ)
-        ((hst θ).insert x) (hS θ) ((Params.insert_spec (h θ) (hst θ) x).2.2.2.2.2
-          (hS θ ▸ hx) (hS θ ▸ hlt))).trans
-    (expect_snapshotProbeBound_standardParams_le m₀ k hh hk hlt.le hx)
+    (∑ θ : ι, (ballProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+      (standardInsert m₀ k (h θ) (st θ) x).assignment x : ℝ≥0∞)) / Fintype.card ι ≤
+      96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ≥0∞) := by
+  have : Nonempty ι := hh.nonempty
+  have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  have hpw (θ : ι) :
+      (ballProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+        (standardInsert m₀ k (h θ) (st θ) x).assignment x : ℝ≥0∞) ≤
+      ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ≥0∞) :=
+    (ENat.toENNReal_le.mpr ((standardParams m₀ k).ballProbeComplexity_le_snapshotProbeBound
+      (hst θ) ((hst θ).insert x) (hS θ)
+      ((Params.insert_spec (h θ) (hst θ) x).2.2.2.2.2 (hS θ ▸ hx) (hS θ ▸ hlt)))).trans_eq
+      (ENat.toENNReal_coe _)
+  calc (∑ θ : ι, (ballProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+          (standardInsert m₀ k (h θ) (st θ) x).assignment x : ℝ≥0∞)) / Fintype.card ι
+      ≤ (∑ θ : ι, ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ≥0∞)) /
+          Fintype.card ι :=
+        ENNReal.div_le_div_right (Finset.sum_le_sum fun θ _ => hpw θ) _
+    _ = ENNReal.ofReal (𝔼 θ, ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ)) := by
+        rw [Fintype.expect_eq_sum_div_card, ENNReal.ofReal_div_of_pos hcard_pos,
+          ENNReal.ofReal_sum_of_nonneg fun _ _ => Nat.cast_nonneg _, ENNReal.ofReal_natCast]
+        simp_rw [ENNReal.ofReal_natCast]
+    _ ≤ ENNReal.ofReal (96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ)) :=
+        ENNReal.ofReal_le_ofReal (expect_snapshotProbeBound_standardParams_le m₀ k hh hk hlt.le hx)
+    _ = 96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ≥0∞) := by
+        rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_max,
+          ENNReal.ofReal_natCast, ENNReal.ofReal_one]
 private theorem ballProbeComplexity_run_le_choose {α : Type*} [DecidableEq α] (P : Params)
     (f : α → Fin (2 ^ P.hashBits)) {ops : List (Op α)} (hval : ValidOpSeq P.slotCount ops)
     {x : α} (hx : x ∈ activeSet ops) :
@@ -1038,24 +1051,63 @@ theorem expect_totalProbeComplexity_standardRun_le {ι α : Type*} [Fintype ι] 
     {k_indep : ℕ} (m₀ k : ℕ) {h : ι → α → Fin (2 ^ (standardParams m₀ k).hashBits)}
     (hh : IsKWiseIndependentHash k_indep h) (hk : 3 ≤ k_indep) {ops : List (Op α)}
     (hval : ValidOpSeq (2 ^ m₀) ops) :
-    𝔼 θ, (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
-      (standardRun m₀ k (h θ) ops).assignment : ℝ) ≤
-      96 * (#(activeSet ops) : ℝ) * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) := by
+    (∑ θ : ι, (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+      (standardRun m₀ k (h θ) ops).assignment : ℝ≥0∞)) / Fintype.card ι ≤
+      96 * (#(activeSet ops) : ℝ≥0∞) * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ≥0∞) := by
+  have : Nonempty ι := hh.nonempty
+  have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   let P := standardParams m₀ k
-  have hsum_eq (θ : ι) : (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
-      (standardRun m₀ k (h θ) ops).assignment : ℝ) = ∑ x ∈ activeSet ops,
-      (ballProbeComplexity (P.probeSeq (h θ)) (P.run (h θ) ops).assignment x : ℝ) := by
-    unfold standardRun; change (totalProbeComplexity (P.probeSeq (h θ))
-      (P.run (h θ) ops).assignment : ℝ) = _
-    rw [totalProbeComplexity_eq_sum_present, P.present_run (h θ) hval]; push_cast; rfl
-  simp_rw [hsum_eq]; rw [Finset.expect_sum_comm]
-  refine (Finset.sum_le_sum (g := fun _ => 96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ))
-    fun x hx => ?_).trans_eq (by rw [Finset.sum_const, nsmul_eq_mul]; ring)
-  obtain ⟨_, _, _, hx_pre, hlt_pre, _⟩ :=
-    (exists_split_last_insert_of_mem_activeSet hval hx).choose_spec
-  exact (Finset.expect_le_expect (g := fun θ => (P.snapshotProbeBound (h θ) _ x : ℝ))
-    fun θ _ => by exact_mod_cast ballProbeComplexity_run_le_choose P (h θ) hval hx).trans
-    (expect_snapshotProbeBound_standardParams_le m₀ k hh hk hlt_pre.le hx_pre)
+  have hdom (θ : ι) :
+      (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+        (standardRun m₀ k (h θ) ops).assignment : ℝ≥0∞) ≤
+      ∑ x ∈ (activeSet ops).attach,
+        (P.snapshotProbeBound (h θ)
+          (activeSet (exists_split_last_insert_of_mem_activeSet hval x.property).choose)
+          x.val : ℝ≥0∞) := by
+    unfold standardRun
+    change (totalProbeComplexity (P.probeSeq (h θ)) (P.run (h θ) ops).assignment : ℝ≥0∞) ≤ _
+    rw [totalProbeComplexity_eq_sum_present, P.present_run (h θ) hval,
+      ← Finset.sum_attach (activeSet ops), ← Nat.cast_sum, ← ENat.toENNReal_coe]
+    refine ENat.toENNReal_le.mpr ?_
+    rw [Nat.cast_sum]
+    exact Finset.sum_le_sum fun x _ => ballProbeComplexity_run_le_choose P (h θ) hval x.property
+  have hexp_real :
+      𝔼 θ, (∑ x ∈ (activeSet ops).attach,
+        (P.snapshotProbeBound (h θ)
+          (activeSet (exists_split_last_insert_of_mem_activeSet hval x.property).choose)
+          x.val : ℝ)) ≤
+      96 * (#(activeSet ops) : ℝ) * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) := by
+    rw [Finset.expect_sum_comm]
+    refine (Finset.sum_le_sum
+      (g := fun _ => 96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ)) fun x _ => ?_).trans_eq
+      (by rw [Finset.sum_const, Finset.card_attach, nsmul_eq_mul]; ring)
+    obtain ⟨_, _, _, hx_pre, hlt_pre, _⟩ :=
+      (exists_split_last_insert_of_mem_activeSet hval x.property).choose_spec
+    exact expect_snapshotProbeBound_standardParams_le m₀ k hh hk hlt_pre.le hx_pre
+  calc (∑ θ : ι, (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+          (standardRun m₀ k (h θ) ops).assignment : ℝ≥0∞)) / Fintype.card ι
+      ≤ (∑ θ : ι, ∑ x ∈ (activeSet ops).attach,
+          (P.snapshotProbeBound (h θ)
+            (activeSet (exists_split_last_insert_of_mem_activeSet hval x.property).choose)
+            x.val : ℝ≥0∞)) / Fintype.card ι :=
+        ENNReal.div_le_div_right (Finset.sum_le_sum fun θ _ => hdom θ) _
+    _ = ENNReal.ofReal (𝔼 θ, ∑ x ∈ (activeSet ops).attach,
+          (P.snapshotProbeBound (h θ)
+            (activeSet (exists_split_last_insert_of_mem_activeSet hval x.property).choose)
+            x.val : ℝ)) := by
+        rw [Fintype.expect_eq_sum_div_card, ENNReal.ofReal_div_of_pos hcard_pos,
+          ENNReal.ofReal_sum_of_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _,
+          ENNReal.ofReal_natCast]
+        congr 1; refine Finset.sum_congr rfl fun θ _ => ?_
+        rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => Nat.cast_nonneg _]
+        simp_rw [ENNReal.ofReal_natCast]
+    _ ≤ ENNReal.ofReal (96 * (#(activeSet ops) : ℝ) *
+          (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ)) :=
+        ENNReal.ofReal_le_ofReal hexp_real
+    _ = 96 * (#(activeSet ops) : ℝ≥0∞) * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ≥0∞) := by
+        rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by norm_num),
+          ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast, ENNReal.ofReal_max,
+          ENNReal.ofReal_natCast, ENNReal.ofReal_one]
 /-- **`2m`-th moment concentration across partitioned `k`-kick trees** over arbitrary-length
 operation histories, adapting [BenderFarachColtonKuszmaulKuszmaulLiu2022] Theorem 3 (Section 3.1,
 printed p. 12 / PDF p. 13) with four explicit deviations: (a) the partition into disjoint-footprint
@@ -1071,8 +1123,9 @@ theorem dens_sum_totalProbeComplexity_standardRun_gt_le {ι α β : Type*} [Fint
     {μ Δ : ℝ} (hμ : 96 * (∑ b ∈ R, (#(activeSet (ops b)) : ℝ)) *
       (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) ≤ μ)
     (hmμ : 2 * (m : ℝ) * (2 ^ m₀ : ℝ) * (1 + m₀) ≤ 3 * μ) (hΔ : 0 < Δ) :
-    (dens {θ : ι | μ + Δ ≤ ∑ b ∈ R, (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
-      (standardRun m₀ k (h θ) (ops b)).assignment : ℝ)} : ℝ) ≤
+    (dens {θ : ι | ENNReal.ofReal (μ + Δ) ≤ ∑ b ∈ R,
+      (totalProbeComplexity ((standardParams m₀ k).probeSeq (h θ))
+        (standardRun m₀ k (h θ) (ops b)).assignment : ℝ≥0∞)} : ℝ) ≤
       2 * (3 * (m : ℝ) * (2 ^ m₀ : ℝ) * (1 + m₀) * μ / Δ ^ 2) ^ m := by
   have : Nonempty (Fin (2 ^ (standardParams m₀ k).hashBits)) := ⟨⟨0, by positivity⟩⟩
   have hk2 : 2 * m * ((standardParams m₀ k).slotCount * (standardParams m₀ k).slotCount) ≤
@@ -1106,9 +1159,9 @@ theorem dens_sum_totalProbeComplexity_standardRun_gt_le_of_whp {ι₁ ι₂ α �
     {μ Δ : ℝ} (hμ : 96 * (∑ b ∈ R, (#(activeSet (ops b)) : ℝ)) *
       (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) ≤ μ)
     (hmμ : 2 * (m : ℝ) * (2 ^ m₀ : ℝ) * (1 + m₀) ≤ 3 * μ) (hΔ : 0 < Δ) :
-    (dens {s : ι₁ × ι₂ | μ + Δ ≤ ∑ b ∈ R,
+    (dens {s : ι₁ × ι₂ | ENNReal.ofReal (μ + Δ) ≤ ∑ b ∈ R,
       (totalProbeComplexity ((standardParams m₀ k).probeSeq (h s))
-        (standardRun m₀ k (h s) (ops b)).assignment : ℝ)} : ℝ) ≤
+        (standardRun m₀ k (h s) (ops b)).assignment : ℝ≥0∞)} : ℝ) ≤
       δ + 2 * (3 * (m : ℝ) * (2 ^ m₀ : ℝ) * (1 + m₀) * μ / Δ ^ 2) ^ m := by
   have hμ0 : 0 ≤ μ := (mul_nonneg (mul_nonneg (by norm_num)
     (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _)) (by positivity)).trans hμ
@@ -1165,13 +1218,16 @@ theorem totalProbeComplexity_le_slotBinExpSum {α : Type*}
     {st : State P α} (hst : P.ValidState f st) :
     BallsToSlots.totalProbeComplexity (P.probeSeq f) st.assignment ≤ slotBinExpSum P st := by
   classical
-  rw [BallsToSlots.totalProbeComplexity_eq_sum_present, slotBinExpSum_eq_sum_present]
+  rw [BallsToSlots.totalProbeComplexity_eq_sum_present, slotBinExpSum_eq_sum_present,
+    Nat.cast_sum]
   refine Finset.sum_le_sum fun x hx => ?_
   obtain ⟨r, hr⟩ := (st.assignment.mem_present_iff x).mp hx
   have hsl := (st.assignment.slotOf_eq_some_iff x r).mpr hr
   have had : st.assignedDepth x = some (st.slotDepth r) := by
     simp [State.assignedDepth, hsl]
   rw [had]
+  dsimp only
+  rw [Nat.cast_add, Nat.cast_one]
   exact hst.ballProbeComplexity_le had
 
 /-- For any valid `KickTree` state `st` whose present set `S₀` is contained in `S`,
@@ -1298,7 +1354,7 @@ theorem slotBinExpSum_run_map_insert_le {α : Type*} [DecidableEq α]
 from initial present set `A₀`: equals `activeSetFrom A₀ pre` at `x`'s last absent-to-present
 insertion in `epochOps` if one occurs, and `A₀.erase x` otherwise. Depends only on `A₀`,
 `epochOps`, and `x` (independent of the initial insertion permutation of `A₀`). -/
-noncomputable def epochPreSet {α : Type*} [DecidableEq α]
+@[expose] noncomputable def epochPreSet {α : Type*} [DecidableEq α]
     (A₀ : Finset α) (epochOps : List (Op α)) (x : α) : Finset α :=
   @dite (Finset α)
     (∃ p : List (Op α) × List (Op α),
@@ -1307,6 +1363,79 @@ noncomputable def epochPreSet {α : Type*} [DecidableEq α]
     (Classical.propDecidable _)
     (fun h => activeSetFrom A₀ h.choose.1)
     (fun _ => A₀.erase x)
+
+/-- When `epochOps` splits at a last absent-to-present insertion `pre ++ Op.insert x :: suf`
+(with `x ∉ activeSetFrom A₀ pre` and no later `Op.delete x` in `suf`), that split is unique and
+`epochPreSet A₀ epochOps x` equals `activeSetFrom A₀ pre`. -/
+theorem epochPreSet_eq_of_split {α : Type*} [DecidableEq α]
+    {A₀ : Finset α} {epochOps pre suf : List (Op α)} {x : α}
+    (heq : epochOps = pre ++ Op.insert x :: suf)
+    (hnin : x ∉ activeSetFrom A₀ pre)
+    (hsuf : ∀ o ∈ suf, o ≠ Op.delete x) :
+    epochPreSet A₀ epochOps x = activeSetFrom A₀ pre := by
+  have hex : ∃ p : List (Op α) × List (Op α),
+      epochOps = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x :=
+    ⟨(pre, suf), heq, hnin, hsuf⟩
+  unfold epochPreSet
+  rw [dite_eq_left hex]
+  obtain ⟨heq', hnin', hsuf'⟩ := hex.choose_spec
+  have hmem_of_no_del : ∀ {S : Finset α} {ops : List (Op α)},
+      x ∈ S → (∀ o ∈ ops, o ≠ Op.delete x) → x ∈ activeSetFrom S ops := by
+    intro S ops hx hnd
+    induction ops generalizing S with
+    | nil => exact hx
+    | cons o tl ih =>
+      refine ih ?_ fun o' ho' => hnd o' (List.mem_cons_of_mem o ho')
+      cases o with
+      | insert _ => exact Finset.mem_insert_of_mem hx
+      | delete y =>
+        exact Finset.mem_erase.mpr
+          ⟨fun h => hnd (Op.delete y) List.mem_cons_self (congrArg Op.delete h.symm), hx⟩
+      | query _ => exact hx
+  have hnot_lt : ∀ {a₁ b₁ a₂ b₂ : List (Op α)},
+      a₁ ++ Op.insert x :: b₁ = a₂ ++ Op.insert x :: b₂ →
+      (∀ o ∈ b₁, o ≠ Op.delete x) → x ∉ activeSetFrom A₀ a₂ → a₁.length < a₂.length → False := by
+    intro a₁ b₁ a₂ b₂ hab hb₁ hna₂ hlt
+    rcases List.append_eq_append_iff.mp hab with ⟨t, ha₂, hrest⟩ | ⟨t, ha₁, _⟩
+    · cases t with
+      | nil => simp [ha₂] at hlt
+      | cons o mid =>
+        simp only [List.cons_append, List.cons.injEq] at hrest
+        rcases hrest with ⟨rfl, rfl⟩
+        exact hna₂ (by
+          rw [ha₂, activeSetFrom_append, activeSetFrom_cons, stepSet_insert]
+          exact hmem_of_no_del (Finset.mem_insert_self x _) fun o' ho' =>
+            hb₁ o' (List.mem_append_left _ ho'))
+    · have := congrArg List.length ha₁
+      simp only [List.length_append] at this
+      omega
+  have hab : hex.choose.1 ++ Op.insert x :: hex.choose.2 = pre ++ Op.insert x :: suf :=
+    heq'.symm.trans heq
+  rcases lt_trichotomy hex.choose.1.length pre.length with hlt | hlen | hgt
+  · exact (hnot_lt hab hsuf' hnin hlt).elim
+  · exact congrArg (activeSetFrom A₀) (List.append_inj hab hlen).1
+  · exact (hnot_lt hab.symm hsuf hnin' hgt).elim
+
+/-- When `epochOps` has no absent-to-present insertion of `x` persisting to the end of `epochOps`,
+`epochPreSet A₀ epochOps x` equals `A₀.erase x`. -/
+theorem epochPreSet_eq_erase_of_not_split {α : Type*} [DecidableEq α]
+    {A₀ : Finset α} {epochOps : List (Op α)} {x : α}
+    (hno : ¬ ∃ pre suf : List (Op α),
+      epochOps = pre ++ Op.insert x :: suf ∧
+        x ∉ activeSetFrom A₀ pre ∧ ∀ o ∈ suf, o ≠ Op.delete x) :
+    epochPreSet A₀ epochOps x = A₀.erase x := by
+  have hno' : ¬ ∃ p : List (Op α) × List (Op α),
+      epochOps = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x :=
+    fun ⟨p, hp⟩ => hno ⟨p.1, p.2, hp⟩
+  unfold epochPreSet
+  exact dite_eq_right hno'
+
+/-- On an empty epoch continuation, `epochPreSet A₀ [] x` reduces to `A₀.erase x`. -/
+@[simp] theorem epochPreSet_nil {α : Type*} [DecidableEq α] (A₀ : Finset α) (x : α) :
+    epochPreSet A₀ [] x = A₀.erase x :=
+  epochPreSet_eq_erase_of_not_split fun ⟨_, _, h, _, _⟩ => by simp at h
 
 private theorem not_split_of_append_singleton {α : Type*} [DecidableEq α]
     {A₀ : Finset α} {init : List (Op α)} {o : Op α} {x : α}

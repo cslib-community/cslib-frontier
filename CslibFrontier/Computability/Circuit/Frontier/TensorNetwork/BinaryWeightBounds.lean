@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -34,13 +35,7 @@ namespace Cslib.Circuits.Frontier
 `⌊log₂ s⌋ + 1`. -/
 theorem binaryWeight_size_le {B D d s : ℕ} (hB : B ≤ D * (s + 1) ^ d) :
     B.size ≤ (D.size + 2 * d + 1) * (Nat.log 2 s + 1) := by
-  have hs : s + 1 ≤ 2 ^ (Nat.log 2 s + 1) := Nat.lt_pow_succ_log_self one_lt_two s
-  have hsize : (s + 1).size ≤ Nat.log 2 s + 2 := by
-    simpa only [Nat.size_pow, Nat.add_assoc] using Nat.size_le_size hs
-  have h1 := Nat.size_mul_le D ((s + 1) ^ d)
-  have h2 := Nat.size_pow_le (s + 1) d
-  have h3 := Nat.size_le_size hB
-  have h4 := Nat.mul_le_mul_left d hsize
+  have : B.size ≤ D.size + (Nat.log 2 s + 1) * d := by nat_log
   nlinarith
 
 /-- For at most `C s` vertices, a polynomial bound on local bit-length gives logarithmic-linear

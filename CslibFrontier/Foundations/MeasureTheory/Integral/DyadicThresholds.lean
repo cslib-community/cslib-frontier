@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Vincent Liew, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Samuel Schlesinger
 -/
 
 module
@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 
@@ -34,6 +33,8 @@ exterior recovery formula [OpenAI2026HamiltonianPermanent, §10] over thresholds
 
 ## Main results
 
+* `MonotoneOn.intervalIntegral_bounds`, `AntitoneOn.intervalIntegral_bounds`: two-sided endpoint
+  rectangle bounds for interval integrals of monotone and antitone functions.
 * `MeasureTheory.integral_max_sub_zero_le`: `E (Z - v)₊ ≤ E Z² / (4 v)` for `v > 0`.
 * `AntitoneOn.intervalIntegral_zero_two_mul_le`: dyadic tests bound the integral over `[0, 2M]`.
 * `Fintype.expect_intervalIntegral_zero_two_mul_le`: the same for an average of antitone losses.
@@ -51,17 +52,19 @@ public section
 open MeasureTheory Set
 open scoped BigOperators
 
-namespace Real
+namespace Cslib.ForMathlib.Real
 
 /-- The positive part of `z - v` is at most `z² / (4 v)` for `v > 0`. -/
-private theorem max_sub_zero_le_sq_div (z : ℝ) {v : ℝ} (hv : 0 < v) :
+theorem max_sub_zero_le_sq_div (z : ℝ) {v : ℝ} (hv : 0 < v) :
     max (z - v) 0 ≤ z ^ 2 / (4 * v) := by
   rw [le_div_iff₀ (by positivity)]
   rcases le_total (z - v) 0 with h | h
   · rw [max_eq_right h, zero_mul]; positivity
   · rw [max_eq_left h]; nlinarith [sq_nonneg (z - 2 * v)]
 
-end Real
+end Cslib.ForMathlib.Real
+
+open Cslib.ForMathlib.Real (max_sub_zero_le_sq_div)
 
 namespace MeasureTheory
 
@@ -71,11 +74,38 @@ theorem integral_max_sub_zero_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure
     ∫ ω, max (Z ω - v) 0 ∂μ ≤ (∫ ω, Z ω ^ 2 ∂μ) / (4 * v) := by
   rw [← integral_div]
   exact integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => le_max_right _ _)
-    (hZ.div_const _) (Filter.Eventually.of_forall fun ω => Real.max_sub_zero_le_sq_div _ hv)
+    (hZ.div_const _) (Filter.Eventually.of_forall fun ω => max_sub_zero_le_sq_div _ hv)
 
 end MeasureTheory
 
-namespace AntitoneOn
+section MonotoneBounds
+
+open intervalIntegral
+
+/-- For `f` monotone on `[a, b]` with `a ≤ b`,
+`(b - a) * f a ≤ ∫ t in a..b, f t ≤ (b - a) * f b`. -/
+theorem MonotoneOn.intervalIntegral_bounds {f : ℝ → ℝ} {a b : ℝ} (hf : MonotoneOn f (Set.Icc a b))
+    (hab : a ≤ b) :
+    (b - a) * f a ≤ ∫ t in a..b, f t ∧ ∫ t in a..b, f t ≤ (b - a) * f b := by
+  have hint : IntervalIntegrable f volume a b := (Set.uIcc_of_le hab ▸ hf).intervalIntegrable
+  refine ⟨?_, ?_⟩
+  · simpa only [intervalIntegral.integral_const, smul_eq_mul] using
+      integral_mono_on hab intervalIntegrable_const hint fun _ ht => hf ⟨le_rfl, hab⟩ ht ht.1
+  · simpa only [intervalIntegral.integral_const, smul_eq_mul] using
+      integral_mono_on hab hint intervalIntegrable_const fun _ ht => hf ht ⟨hab, le_rfl⟩ ht.2
+
+/-- For `f` antitone on `[a, b]` with `a ≤ b`,
+`(b - a) * f b ≤ ∫ t in a..b, f t ≤ (b - a) * f a`. -/
+theorem AntitoneOn.intervalIntegral_bounds {f : ℝ → ℝ} {a b : ℝ} (hf : AntitoneOn f (Set.Icc a b))
+    (hab : a ≤ b) :
+    (b - a) * f b ≤ ∫ t in a..b, f t ∧ ∫ t in a..b, f t ≤ (b - a) * f a := by
+  have ⟨h1, h2⟩ := hf.neg.intervalIntegral_bounds hab
+  simp only [intervalIntegral.integral_neg, mul_neg, neg_le_neg_iff] at h1 h2
+  exact ⟨h2, h1⟩
+
+end MonotoneBounds
+
+section AntitoneBounds
 
 variable {K : ℝ → ℝ}
 
@@ -83,9 +113,15 @@ private theorem icc_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x
     AntitoneOn K (Icc x y) :=
   hK.mono fun _ ht => le_trans hx ht.1
 
-private theorem intervalIntegrable_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x)
-    (hxy : x ≤ y) : IntervalIntegrable K volume x y :=
+/-- An antitone function on the nonnegative ray is integrable on each finite subinterval. -/
+theorem Cslib.ForMathlib.AntitoneOn.intervalIntegrable_of_ici
+    (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x) (hxy : x ≤ y) :
+    IntervalIntegrable K volume x y :=
   AntitoneOn.intervalIntegrable (by rw [uIcc_of_le hxy]; exact icc_of_ici hK hx)
+
+open Cslib.ForMathlib.AntitoneOn (intervalIntegrable_of_ici)
+
+namespace AntitoneOn
 
 /-- The dyadic intervals between `M / 2^(n+1)` and `M / 2` cost `b M` each, plus `a M / 2^(j+1)`
 for the interval starting at `M / 2^(j+1)`. -/
@@ -143,6 +179,8 @@ theorem intervalIntegral_zero_two_mul_le {M a b c : ℝ} {J : ℕ} (hM : 0 ≤ M
 
 end AntitoneOn
 
+end AntitoneBounds
+
 namespace Fintype
 
 /-- **Dyadic integration of an average.** The bound of
@@ -154,7 +192,7 @@ theorem expect_intervalIntegral_zero_two_mul_le {Ω : Type*} [Fintype Ω]
     (htest : ∀ j, 1 ≤ j → j ≤ J → 𝔼 ω, K ω (M / 2 ^ j) ≤ a + b * 2 ^ j) :
     𝔼 ω, ∫ t in 0..2 * M, K ω t ≤ M * (c + 2 * a + (J + 2) * b) := by
   have hint (ω : Ω) : IntervalIntegrable (K ω) volume 0 (2 * M) :=
-    AntitoneOn.intervalIntegrable_of_ici (hK ω) le_rfl (by linarith)
+    Cslib.ForMathlib.AntitoneOn.intervalIntegrable_of_ici (hK ω) le_rfl (by linarith)
   have hcomm : 𝔼 ω, ∫ t in 0..2 * M, K ω t = ∫ t in 0..2 * M, 𝔼 ω, K ω t := by
     simp only [Finset.expect_eq_sum_div_card, intervalIntegral.integral_div]
     rw [intervalIntegral.integral_finsetSum fun ω _ => hint ω]

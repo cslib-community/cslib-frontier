@@ -22,18 +22,16 @@ import CslibFrontier.Computability.Complexity.RealAlgebraic.SparseDerivativeTest
 import CslibFrontier.Computability.Complexity.RealAlgebraic.SparseRootLabelEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.UnivariateDerivativeEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignApproximation
+import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.AlgebraicValueBounds
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ConjugateProduct
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootProduct
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ShiftedLabel
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseIntegerRootLabel
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDeterminant
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootProduct
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DerivativeFingerprint
-import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.FingerprintIntegerRootLabel
 import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomialBounds
 import CslibFrontier.Foundations.Analysis.Complex.ConjugateProduct
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
@@ -46,8 +44,7 @@ import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalInteg
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.InitialCriticalSeparability
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.ResidueCoeffNorm
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CharpolyCoeffNorm
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.SeparatedCriticalValues
 import CslibFrontier.Foundations.RingTheory.Polynomial.ValueResultant
 import Mathlib.Data.Nat.Size
@@ -161,7 +158,7 @@ example : (sparseRootLabelResidue 101 1 1 0 0 1 (fun j => if j = 1 then 1 else 0
         ((Polynomial.X : Polynomial ℤ).map (Int.castRingHom (ZMod 101))).coeff j := by
     by_cases hj : j = 1
     · simp [Polynomial.coeff_X, hj]
-    · simp [Polynomial.coeff_X, hj, Ne.symm hj]
+    · simp [Polynomial.coeff_X, hj]
   have h := sparseRootLabelResidue_cast (p := 101) (D := 1) (N := 1)
     Polynomial.X 1 0 0 1 (fun j => if j = 1 then 1 else 0) (fun _ => 1) L
     (by simp) (by decide) hc (by simp) (by intro i; simp [htests i])
@@ -653,7 +650,8 @@ example :
     let p : Polynomial ℝ := Polynomial.X ^ 2 - 1
     let S : Finset ℝ := {-1, 1}
     (∃ L : List (Fin 2 × SignType), L.length ≤ 1 ∧
-      ∃ x ∈ S, ∀ y ∈ S, (∀ c ∈ L, p.derivativeSign y (c.1.val + 1) = c.2) ↔ y = x) ∧
+      ∃ x ∈ S, ∀ y ∈ S,
+        (∀ c ∈ L, Cslib.ForMathlib.Polynomial.derivativeSign p y (c.1.val + 1) = c.2) ↔ y = x) ∧
     ∃ m t : ℕ, m.Prime ∧ 2 < m ∧ m ≤ 20 ∧ t < m ∧
       p.derivativeFingerprint 2 m t (-1) ≠ p.derivativeFingerprint 2 m t 1 := by
   intro p S

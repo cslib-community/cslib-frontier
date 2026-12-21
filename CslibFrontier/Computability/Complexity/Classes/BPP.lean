@@ -40,7 +40,7 @@ is `(ofSet A).SolvesWithBoundedError enc p V`, and `A ∈ BPP enc` is, by defini
 The probability is written as a count over the random strings, which are functions
 `Fin (p (enc a).length) → Bool`. The characterisation by probabilistic machines
 (`Cslib.Complexity.mem_BPP_iff_exists_mem_BPTIME`) is proved in
-`CslibFrontier.Computability.Complexity.Classes.Time`.
+`CslibFrontier.Computability.Complexity.Classes.Time.PolyTime`.
 
 ## Main definitions
 
@@ -79,7 +79,7 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- `V` gives the answer `b` with bounded error on the instance `a`, using random strings whose
 length is `p` evaluated at the length of the encoded instance: at least two thirds of the random
@@ -166,8 +166,7 @@ def PromiseBPP (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
 random strings, with respect to the encoding `enc` of instances [Gill][Gill1977],
 [Arora and Barak, Section 7.1][AroraBarak09]. -/
 def BPP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encProd enc encBits) encBool ∧ DecidesWithBoundedError enc p V A}
+  {A | ofSet A ∈ PromiseBPP enc}
 
 variable {enc : α ↪ List Bool} {Q : PromiseProblem α} {A : Set α}
 

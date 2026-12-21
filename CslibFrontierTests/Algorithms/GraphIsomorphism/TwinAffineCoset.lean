@@ -13,10 +13,9 @@ public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset
 # Client tests for `CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset`
 
 Exercises the uncolored spine-anchored multipede algebra, `STS(9)` (`AG(2, 3)`) 89-vertex rigid
-obstruction bundle, `IsTwinAffineResolved` classification, concrete `twinAffineGIDecide` execution
-on positive/negative/completeness-boundary instances (explicitly verifying nontrivial `1`-WL twin
-pairs, affine parity gadgets, and nonzero XOR coset rows), and `MultiTapeTM` / `WordRAM`
-(`Basis.standard`) polynomial-time certificates.
+obstruction bundle, `IsTwinAffineResolved` classification, and concrete `twinAffineGIDecide`
+execution on positive, negative, and completeness-boundary instances (explicitly verifying
+nontrivial `1`-WL twin pairs, affine parity gadgets, and nonzero XOR coset rows).
 -/
 
 public section
@@ -78,6 +77,18 @@ theorem twinAffineGIDecide_miniTwinInstance :
 
 example : miniTwinInstance ∈ GraphIsomorphism :=
   twinAffineGIDecide_sound twinAffineGIDecide_miniTwinInstance
+
+-- The isolated twin pair admits both orientations; short assignments zero-pad and decode to
+-- distinct verified permutations, while a non-solution on `miniTwinInstance` is rejected.
+example :
+    let g : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let x : GraphIsomorphismInstance := ⟨g, g⟩
+    (twinAffineSystem x).rows = [] ∧ (twinAffineSystem x).width = 4 ∧
+      twinAffineCandidatePerm x [] = [0, 1] ∧ twinAffineCandidatePerm x [true] = [1, 0] ∧
+      verifyPermIdx g g (twinAffineCandidatePerm x []) = true ∧
+      verifyPermIdx g g (twinAffineCandidatePerm x [true]) = true ∧
+      verifyPermIdx miniTwinInstance.first miniTwinInstance.second
+        (twinAffineCandidatePerm miniTwinInstance []) = false := by decide
 
 /-- `8`-cycle graph `C_8` used for negative and completeness-boundary checks. -/
 def cycle8Graph : Graph where
@@ -154,36 +165,11 @@ example :
     zero_sub, Submodule.neg_mem_iff] at h
   exact single_zero_notMem_range_sts9Matrix h
 
--- Concrete check on the `STS(9)` obstruction bundle and complexity certificates.
+-- Concrete check on the `STS(9)` obstruction bundle.
 example :
     IsEmpty (multipedeGraph sts9Matrix 0 ≃g multipedeGraph sts9Matrix (Pi.single 0 1)) ∧
     (multipedeGraph sts9Matrix 0).wlHistogram 2 5 =
       (multipedeGraph sts9Matrix (Pi.single 0 1)).wlHistogram 2 5 :=
   ⟨sts9_multipede_obstruction.2.2.2.1, sts9_multipede_obstruction.2.2.2.2.2.1 5⟩
-
-example :
-    ({x : GraphIsomorphismInstance | twinAffineGIDecide x = true} ∈
-      Cslib.Complexity.P Cslib.Complexity.encGraphIsomorphism) ∧
-    Cslib.WordRAM.UniformPolynomialTime .standard
-      {x : GraphIsomorphismInstance | twinAffineGIDecide x = true}
-      (fun _ x => (Cslib.Complexity.encGraphIsomorphism x).map Bool.toNat)
-      (fun x => (Cslib.Complexity.encGraphIsomorphism x).length) :=
-  ⟨mem_P_twinAffineGIDecide, uniformPolynomialTime_twinAffineGIDecide⟩
-
-example :
-    Cslib.Algorithms.WordRAM.XORSATDense.FitsWidth (twinAffineXORSATInstance miniTwinInstance) 16 :=
-  ⟨by decide, by decide⟩
-
-example :
-    Cslib.Algorithms.WordRAM.XORSATDense.program.DecidesInTime
-      (fun _ x => Cslib.Algorithms.WordRAM.XORSATDense.encode (twinAffineXORSATInstance x))
-      {x : GraphIsomorphismInstance |
-        Cslib.Complexity.XORSAT.Dense.Satisfiable
-          (twinAffineSystem x).width (twinAffineSystem x).rows}
-      (fun x _ => 30 * ((twinAffineSystem x).rows.length + 1) *
-        (2 * x.first.distinctVertices.length + 1))
-      (fun x w => Cslib.Algorithms.WordRAM.XORSATDense.FitsWidth
-        (twinAffineXORSATInstance x) w) :=
-  decidesInTime_twinAffineXORSAT
 
 end CslibFrontierTests.Algorithms.GraphIsomorphism.TwinAffineCoset

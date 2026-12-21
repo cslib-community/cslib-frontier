@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Tactic.Linarith
 
@@ -215,14 +216,9 @@ theorem commonHashHits_overlap_bounds (S T : Finset (BitString n)) :
     nlinarith [Nat.mul_le_mul_left (B ^ 2) hu']
   · let j := k - 2
     have hj : j ≤ n := by dsimp [j]; omega
-    have hjk : k = j + 2 := by dsimp [j]; omega
-    have hl : 4 * 2 ^ j ≤ a := by
-      have := Nat.pow_log_le_self 2 ha
-      change 2 ^ k ≤ a at this
-      simpa only [hjk, pow_add, Nat.reducePow, mul_comm] using this
-    have h8 : a ≤ 8 * 2 ^ j := by
-      rw [hjk, show j + 2 + 1 = j + 3 by omega, pow_add] at hu
-      linarith
+    have hjk : Nat.log 2 (min #S #T) = j + 2 := by dsimp only [j, k, a] at hk' ⊢; omega
+    have hl : 4 * 2 ^ j ≤ a := by nat_log
+    have h8 : a ≤ 8 * 2 ^ j := by nat_log
     have hb : B ≤ 2 * h j := le_two_mul_card_commonHashHits hj S T hl
     have hterm := single j hj
     dsimp only [f] at hterm ⊢

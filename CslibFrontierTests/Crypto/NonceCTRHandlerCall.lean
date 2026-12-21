@@ -7,15 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrowly scoped `import all` to verify the private `enc_structure` migration
--- `encHandlerCallNonceCTR` keeps encoded words unchanged while leaving the encoding private.
+-- Narrowly scoped `import all` to verify the private `enc_structure` encoding
+-- `encHandlerCallNonceCTR` while leaving the encoding private.
 import all CslibFrontier.Crypto.Computational.Encryption.NonceCTR
 
 /-!
 # Encoding word-equality tests for `NonceCTR` `HandlerCall`
 
-Checks that the private `enc_structure` migration of `HandlerCall` produces the exact
-encoded words of the former nested `encProd` tuple encoding.
+Checks that the private `enc_structure` definition `encHandlerCallNonceCTR` matches its
+right-nested `encProd` layout.
 -/
 
 namespace CslibFrontierTests.NonceCTRHandlerCall
@@ -24,7 +24,7 @@ open Cslib.Crypto Turing.MultiTapeTM
 
 example (x : HandlerCall) :
     encHandlerCallNonceCTR x =
-      encProd (encProd (encProd encUnary encBits) encBool)
+      encProd (encProd encUnary encBool)
         (encProd (encProd (encFinEnum Unit) encBits) (encProd encBool (encList encBits)))
         (x.caller, x.request, x.state) :=
   rfl

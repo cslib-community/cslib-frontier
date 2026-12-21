@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.RepeatedInversion
 public import CslibFrontier.Crypto.Game.Inversion
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.Bool
@@ -112,11 +113,9 @@ private theorem exists_slotHit {idx : Q → ℕ} {f : X → X} {n d : ℕ} (hd :
     simp only [chainConsistent, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq,
       Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hcons
     exact fun r hr hra => (hcons r hr).resolve_left (not_not.mpr hra)
-  have hP : ∃ m, m + 1 = d ∨ ∃ r ∈ log, idx r.1 / d = idx q / d ∧ idx r.1 % d = m + 1 :=
+  obtain ⟨p, hp, hmin⟩ := Nat.exists_least
+    (P := fun m => m + 1 = d ∨ ∃ r ∈ log, idx r.1 / d = idx q / d ∧ idx r.1 % d = m + 1)
     ⟨d - 1, Or.inl (by omega)⟩
-  have hp := Nat.find_spec hP
-  have hmin := fun m => Nat.find_min hP (m := m)
-  generalize Nat.find hP = p at hp hmin
   have ⟨hpd, hbp⟩ : p < d ∧ idx q % d ≤ p := by
     rcases hp with hp | ⟨r, hr, hra, hrp⟩
     · omega

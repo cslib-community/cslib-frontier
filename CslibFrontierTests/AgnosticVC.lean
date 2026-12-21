@@ -5,7 +5,10 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.MachineLearning.PACLearning.AgnosticVC
+import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
 import CslibFrontierTests.RealizablePAC
+import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Tactic.Linarith
 
 /-! Checks for agnostic PAC learning of an infinite class of finite VC dimension: a noisy
 distribution on `ℕ × Bool` that thresholds do not realize, under which their optimal error is
@@ -140,5 +143,25 @@ example (m : ℕ) :
     norm_num
   rw [hset, measure_univ, tenth] at key
   exact absurd key (by exact_mod_cast (by norm_num : ¬ (1 : ℝ≥0) ≤ 1 / 10))
+
+/-- The chaining sample size of thresholds at `ε = δ = 1 / 10` is
+`400 (16384 + 32 log 40) ≤ 6607000`, since `40 ≤ 2 ^ 6`. -/
+theorem chainingSampleSize_tenth_le :
+    chainingSampleSize 1 ((1 / 10 : ℝ) / 2) (1 / 10) ≤ 6607000 := by
+  have h40 : Real.log (4 / (1 / 10 : ℝ)) ≤ 6 * Real.log 2 := by
+    calc Real.log (4 / (1 / 10 : ℝ)) ≤ Real.log ((2 : ℝ) ^ 6) :=
+          Real.log_le_log (by norm_num) (by norm_num)
+      _ = 6 * Real.log 2 := by rw [Real.log_pow]; norm_num
+  rw [chainingSampleSize, div_le_iff₀ (by norm_num)]
+  push_cast
+  nlinarith [Real.log_two_lt_d9]
+
+/-- Explicit sharp agnostic sample size for thresholds on `ℕ` under every distribution. -/
+theorem isPACLearnerFor_thresholds_univ_chaining :
+    IsPACLearnerFor 6607000 tenth tenth thresholds Set.univ := by
+  refine isPACLearnerFor_univ_of_chainingSampleSize_le
+    (fun _ hW => card_le_one_of_setShatters_thresholds hW) ?_
+  simp only [tenth, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, Nat.cast_ofNat]
+  exact chainingSampleSize_tenth_le
 
 end CslibFrontierTests.AgnosticVC

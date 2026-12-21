@@ -34,3 +34,12 @@ example : freshBatchWordBlock 1 [[false], [false, false]] = some [true] := by
 example : freshBatchWordBlock 1 [[false], [true]] = none := by
   rw [freshBatchWordBlock_eq_map_freshBatchBlock]
   decide
+
+/-- A batch of two width-one words can use both symbols and still admit a delimiter. -/
+example :
+    let batch : List (List Bool) := [[false], [false, true]]
+    freshBatchWordBlock 1 batch = none ∧ (separatingBatchWordBlock 1 batch).isSome := by
+  constructor
+  · rw [freshBatchWordBlock_eq_map_freshBatchBlock]
+    decide
+  · exact separatingBatchWordBlock_isSome (Or.inl (by decide))

@@ -7,7 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import CslibFrontier.Probability.Coding.PrefixFreeEntropy
@@ -47,19 +46,6 @@ example : floorLogStar 15 = 2 ∧ logStar 15 = 3 := by decide
 example : floorLogStar 16 = 3 := by decide
 example : floorLogStar 65535 = 3 := by decide
 example : floorLogStar 65536 = 4 := by decide
-
-/-- Floor/ceiling comparison and base/step equations for `Nat.floorLogStar`. -/
-theorem floorLogStar_bridges (n : ℕ) :
-    floorLogStar n ≤ logStar n ∧ logStar n ≤ floorLogStar n + 1 :=
-  ⟨floorLogStar_le_logStar n, logStar_le_floorLogStar_add_one n⟩
-
-/-- Bridge between `iterLog 2 (max n 4)` and `Dynamic.logLogFactor n`. -/
-theorem iterLog_two_bridges_logLogFactor (n : ℕ) :
-    max (iterLog 2 (max n 4)) 1 = iterLog 2 (max n 4) ∧
-      iterLog 2 (max n 4) ≤ DataStructure.Dictionary.Dynamic.logLogFactor n ∧
-      DataStructure.Dictionary.Dynamic.logLogFactor n ≤ 2 * iterLog 2 (max n 4) :=
-  ⟨max_iterLog_two_max_four n, iterLog_two_max_four_le_clog n,
-    clog_clog_max_four_le_two_mul_iterLog n⟩
 
 /-! ### 2. `finIdxBits`, `eliasGamma`, and dependent prefix-free concatenation -/
 
@@ -181,7 +167,7 @@ theorem separator_code_nonvacuous_and_composable :
     rw [mem_support_uniformOfFinset_iff] at hab
     simp only [supp, Finset.mem_insert, Finset.mem_singleton] at hab
     rcases hab with rfl | rfl <;> decide
-  obtain ⟨enc, sep, hpf, hsep, hlen⟩ := exists_prefixFree_separator_code 20 μ hdisj
+  obtain ⟨enc, sep, hpf, hsep, hlen⟩ := exists_prefixFree_separator_code μ hdisj
   have hcard_le : ∀ ab : Finset (Fin 20) × Finset (Fin 20),
       (μ ab).toReal * ((ab.1.card + ab.2.card : ℕ) : ℝ) ≤ (μ ab).toReal * 4 := by
     intro ab

@@ -8,16 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Storage
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
-import CslibFrontier.Computability.PolyTime.CSP.Vars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
 # Native polynomial-time complete explicit-table edge solver
@@ -34,15 +27,6 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-
-/-- Complete internal guard for one improvement input, including its actual buffer width. -/
-@[expose] def inputGuard (input : EdgeForest.Input) : Bool :=
-  checkModel input.body && EdgeAugmenting.valid input.body input.labels &&
-    decide (input.labels.length = (CSP.occurrences input.body).length)
-
-/-- Total guarded one-improvement program. Every row/model/width check is internal. -/
-@[expose] def safeImprove (input : EdgeForest.Input) : Option (List Bool) :=
-  if inputGuard input then improve input else none
 
 /-- The internal guard supplies the actual model and valid exact-width occurrence labeling. -/
 theorem inputGuard_spec (input : EdgeForest.Input) (h : inputGuard input = true) :

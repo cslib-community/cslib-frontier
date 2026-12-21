@@ -7,10 +7,10 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Para
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Mathlib.LinearAlgebra.Matrix.Rank
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # The two cases: Definition D.1

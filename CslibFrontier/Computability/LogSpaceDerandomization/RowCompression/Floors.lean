@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Iteration
 public import CslibFrontier.Tactic.PositivityLemma
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Iteration
 import Mathlib.Algebra.Order.GroupWithZero.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Explicit small floors for a halving compression schedule
@@ -73,6 +74,10 @@ indices `i < m`; the total function is convenient as an argument to `iterate`. -
 theorem dyadicSlack_pos (m i : ℕ) : 0 < dyadicSlack m i := by
   unfold dyadicSlack
   positivity
+
+/-- The remaining group count `m - i` is at most the dyadic slack `2 ^ (m - (i + 1))`. -/
+theorem sub_le_dyadicSlack (m i : ℕ) : m - i ≤ dyadicSlack m i :=
+  (by omega : m - i ≤ m - (i + 1) + 1).trans Nat.lt_two_pow_self
 
 @[simp]
 theorem dyadicSlack_last (m : ℕ) : dyadicSlack (m + 1) m = 1 := by

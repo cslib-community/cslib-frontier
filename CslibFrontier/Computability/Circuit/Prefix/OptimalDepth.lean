@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.CharPoly
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.TreeBound
 import CslibFrontier.Tactic.LinarithCast
@@ -28,10 +29,12 @@ positive root `α_k` (`alphaRoot k`) of the characteristic polynomial
 Combining these upper bounds with the constructive lower bounds of
 `CslibFrontier.Computability.Circuit.Prefix.ConsistentTree`, we establish that for each fanout bound
 `k ≥ 2`, there exists a constant `C ≥ 0` (depending on `k`) such that for every input width
-`N ≥ 1`, the minimal depth `D(N, k)` (`optimalPrefixDepth N k`) of an optimal fanout-`k` universal
-prefix circuit on `N` inputs satisfies
-`|(optimalPrefixDepth N k : ℝ) - Real.logb (alphaRoot k) N| ≤ C`
-(`abs_optimalPrefixDepth_sub_logb_le`), together with the exact `k = 2` threshold characterization
+`N ≥ 1`, the minimal depth `D(N, k)` (`optimalPrefixDepth N k : ℕ∞`, taking value `⊤` on infeasible
+fanout bounds `k < min N 2`) of an optimal fanout-`k` universal prefix circuit on `N` inputs is
+finite and satisfies
+`|((optimalPrefixDepth N k).toNat : ℝ) - Real.logb (alphaRoot k) N| ≤ C`
+(`abs_optimalPrefixDepth_sub_logb_le`), together with the exact feasibility characterization
+(`optimalPrefixDepth_eq_top_iff`), the exact `k = 2` threshold characterization
 (`optimalPrefixDepth_two_le_iff`), strict monotonicity of `α_k` on `k ≥ 2`
 (`alphaRoot_strictMonoOn`), and convergence `α_k → φ` (`tendsto_alphaRoot_atTop`).
 
@@ -39,8 +42,8 @@ prefix circuit on `N` inputs satisfies
 
 * `Cslib.Circuits.Prefix.prefixCharPoly`, `Cslib.Circuits.Prefix.alphaRoot`: characteristic
   polynomial `P_k(x)` and its unique positive root `α_k`.
-* `Cslib.Circuits.Prefix.optimalPrefixDepth`: minimal depth `D(N, k)` of an optimal fanout-`k`
-  universal prefix circuit on `N` inputs.
+* `Cslib.Circuits.Prefix.optimalPrefixDepth`: minimal depth `D(N, k) : ℕ∞` of an optimal
+  fanout-`k` universal prefix circuit on `N` inputs (`⊤` when infeasible).
 
 ## Main results
 
@@ -57,12 +60,13 @@ prefix circuit on `N` inputs satisfies
   `Cslib.Circuits.Prefix.alphaRoot_strictMonoOn`,
   `Cslib.Circuits.Prefix.tendsto_alphaRoot_atTop`: existence, uniqueness, enclosure, `k = 2` value
   `√2`, strict monotonicity, and convergence `α_k → φ` of `α_k`.
-* `Cslib.Circuits.Prefix.exists_optimalPrefixCircuit_depth_eq`,
+* `Cslib.Circuits.Prefix.optimalPrefixDepth_eq_top_iff`,
+  `Cslib.Circuits.Prefix.exists_optimalPrefixCircuit_depth_eq`,
   `Cslib.Circuits.Prefix.optimalPrefixDepth_one`,
   `Cslib.Circuits.Prefix.optimalPrefixDepth_two_le_iff`,
-  `Cslib.Circuits.Prefix.abs_optimalPrefixDepth_sub_logb_le`: attainment of `D(N, k)`, `N = 1`
-  base case, exact `k = 2` threshold characterization, and main theorem
-  `D(N, k) = log_{α_k} N ± O(1)`.
+  `Cslib.Circuits.Prefix.abs_optimalPrefixDepth_sub_logb_le`: feasibility characterization
+  (`D(N, k) = ⊤ ↔ k < min N 2`), attainment of `D(N, k)`, `N = 1` base case, exact `k = 2`
+  threshold characterization, and main theorem `D(N, k) = log_{α_k} N ± O(1)`.
 
 ## References
 
@@ -292,25 +296,139 @@ theorem width_le_mul_alphaRoot_pow {k : ℕ} (hk : 2 ≤ k) :
       mul_nonneg hb_pos.le (pow_nonneg (by norm_num : (0 : ℝ) ≤ 3 / 2) c.depth)]
 
 /-- Minimal depth `D(N, k)` of an optimal (zero-deficiency) universal prefix circuit on `N` inputs
-with wire fanout bounded by `k` ([Sergeev2025PrefixDepth], p. 2). -/
-@[expose] noncomputable def optimalPrefixDepth (N k : ℕ) : ℕ :=
-  sInf {D : ℕ | ∃ c : PrefixCircuit N,
-    IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D}
+with wire fanout bounded by `k`, or `⊤` if no such circuit exists ([Sergeev2025PrefixDepth],
+p. 2). -/
+@[expose] noncomputable def optimalPrefixDepth (N k : ℕ) : ℕ∞ :=
+  ⨅ (c : PrefixCircuit N) (_ : IsOptimalPrefixCircuit c) (_ : FanoutAtMost c k), (c.depth : ℕ∞)
 
-/-- For every `k ≥ 2` and `N ≥ 1`, there exists an optimal fanout-`k` universal prefix circuit on
-`N` inputs attaining depth `optimalPrefixDepth N k`. -/
-theorem exists_optimalPrefixCircuit_depth_eq {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N) :
-    ∃ c : PrefixCircuit N,
-      IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = optimalPrefixDepth N k := by
-  obtain ⟨c₀, hopt₀, hfan₀, -⟩ := exists_rippleOptimalPrefixCircuit hk hN
-  exact Nat.sInf_mem (s := {D : ℕ | ∃ c : PrefixCircuit N,
-    IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D}) ⟨c₀.depth, c₀, hopt₀, hfan₀, rfl⟩
+/-- Every optimal fanout-`k` universal prefix circuit bounds `optimalPrefixDepth N k` above. -/
+theorem optimalPrefixDepth_le {N k : ℕ} {c : PrefixCircuit N}
+    (hopt : IsOptimalPrefixCircuit c) (hfan : FanoutAtMost c k) :
+    optimalPrefixDepth N k ≤ c.depth :=
+  iInf_le_of_le c <| iInf_le_of_le hopt <| iInf_le_of_le hfan le_rfl
 
-/-- On a single input `N = 1`, the minimal depth of an optimal fanout-`k` prefix circuit is `0`. -/
-theorem optimalPrefixDepth_one {k : ℕ} (hk : 2 ≤ k) : optimalPrefixDepth 1 k = 0 := by
-  obtain ⟨c₀, hopt₀, hfan₀, hd₀⟩ := exists_rippleOptimalPrefixCircuit hk (le_rfl : 1 ≤ 1)
-  have hle : optimalPrefixDepth 1 k ≤ c₀.depth := Nat.sInf_le ⟨c₀, hopt₀, hfan₀, rfl⟩
+/-- Lower bounds on `optimalPrefixDepth N k` are lower bounds on the depth of every optimal
+fanout-`k` universal prefix circuit, including when none exists. -/
+theorem le_optimalPrefixDepth_iff {N k : ℕ} {d : ℕ∞} :
+    d ≤ optimalPrefixDepth N k ↔
+      ∀ c : PrefixCircuit N, IsOptimalPrefixCircuit c → FanoutAtMost c k → d ≤ c.depth := by
+  simp only [optimalPrefixDepth, le_iInf_iff]
+
+/-- Every circuit with at least one output has a wire of fanout at least `1`. -/
+private theorem not_fanoutAtMost_zero {N : ℕ} (hN : 1 ≤ N) (c : PrefixCircuit N) :
+    ¬ FanoutAtMost c 0 := by
+  intro hfan
+  have h0 := hfan (c.outputs ⟨0, by omega⟩)
+  have hpos : 1 ≤ (Finset.univ.filter fun j : Fin N =>
+      c.outputs j = c.outputs ⟨0, by omega⟩).card :=
+    Finset.card_pos.mpr ⟨⟨0, by omega⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
+  rw [wireFanout] at h0
   omega
+
+/-- Every universal prefix circuit on `N ≥ 2` inputs has a wire of fanout at least `2`: summing
+`wireFanout` over all `N + c.size` wires counts all `N` output poles plus all gate input slots,
+which exceeds `N + c.size` once the circuit contains a binary `mul` gate. -/
+private theorem not_fanoutAtMost_one {N : ℕ} (hN : 2 ≤ N) {c : PrefixCircuit N}
+    (hc : IsUniversalPrefixCircuit c) : ¬ FanoutAtMost c 1 := by
+  intro hfan
+  obtain ⟨-, -, -, hF_sub, hF_card, -⟩ := universal_mul_sets (by omega : 1 ≤ N) hc
+  have hB_pos : 0 < (Finset.univ.filter fun g : Fin c.size => (c.program.lines g).op = .mul).card :=
+    Nat.lt_of_lt_of_le (by omega) (hF_card ▸ Finset.card_le_card hF_sub)
+  obtain ⟨g₀, hg₀⟩ := Finset.card_pos.mp hB_pos
+  have hg₀_mul : (c.program.lines g₀).op = .mul := (Finset.mem_filter.mp hg₀).2
+  have hsum_le : (∑ w : Wire N c.size, wireFanout c w) ≤ N + c.size := by
+    calc (∑ w : Wire N c.size, wireFanout c w)
+        ≤ ∑ _w : Wire N c.size, 1 := Finset.sum_le_sum fun w _ => hfan w
+      _ = N + c.size := by simp [Wire.card]
+  have hsum_out :
+      (∑ w : Wire N c.size, (Finset.univ.filter fun j : Fin N => c.outputs j = w).card) = N := by
+    simpa only [Finset.card_univ, Fintype.card_fin] using
+      (Finset.card_eq_sum_card_fiberwise (f := c.outputs) (s := Finset.univ) (t := Finset.univ)
+        (fun j _ => Finset.mem_univ (c.outputs j))).symm
+  have hsum_arity :
+      c.size + 1 ≤ ∑ k : Fin c.size, prefixSignature.Arity (c.program.lines k).op := by
+    have hge (k : Fin c.size) :
+        1 + (if k = g₀ then 1 else 0) ≤ prefixSignature.Arity (c.program.lines k).op := by
+      split_ifs with h
+      · subst h
+        simp [hg₀_mul, prefixSignature, PrefixOp.arity]
+      · cases (c.program.lines k).op <;> decide
+    calc c.size + 1
+        = ∑ k : Fin c.size, (1 + if k = g₀ then 1 else 0) := by
+          simp [Finset.sum_add_distrib]
+      _ ≤ ∑ k : Fin c.size, prefixSignature.Arity (c.program.lines k).op :=
+          Finset.sum_le_sum fun k _ => hge k
+  have hsum_eq : (∑ w : Wire N c.size, wireFanout c w) =
+      (∑ k : Fin c.size, prefixSignature.Arity (c.program.lines k).op) + N := by
+    simp only [wireFanout, Finset.sum_add_distrib, c.sum_outDeg, hsum_out]
+  omega
+
+/-- On a single input `N = 1`, the empty-program wire circuit is optimal of depth `0` and has
+fanout `1 ≤ k` whenever `k ≥ 1`. -/
+private theorem exists_optimalPrefixCircuit_one {k : ℕ} (hk : 1 ≤ k) :
+    ∃ c : PrefixCircuit 1, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = 0 := by
+  let c₀ : PrefixCircuit 1 := ⟨Program.empty, fun _ => .input 0⟩
+  have hopt₀ : IsOptimalPrefixCircuit c₀ := by
+    refine ⟨(isUniversalPrefixCircuit_iff_freeSemigroup c₀).mpr ?_, rfl⟩
+    funext j
+    fin_cases j
+    rfl
+  have hfan₀ : FanoutAtMost c₀ k := fun w => by
+    have hdeg0 : c₀.outDeg w = 0 := c₀.outDeg_eq_zero_iff.mpr fun ⟨g, _⟩ => Fin.elim0 g
+    have hcard : (Finset.univ.filter fun j : Fin 1 => c₀.outputs j = w).card ≤ 1 :=
+      (Finset.card_filter_le _ _).trans_eq (Fintype.card_fin 1)
+    rw [wireFanout, hdeg0]
+    omega
+  exact ⟨c₀, hopt₀, hfan₀, rfl⟩
+
+/-- On a single input `N = 1`, the minimal depth of an optimal fanout-`k` prefix circuit is `0`
+whenever `k ≥ 1`. -/
+theorem optimalPrefixDepth_one {k : ℕ} (hk : 1 ≤ k) : optimalPrefixDepth 1 k = 0 := by
+  obtain ⟨c₀, hopt₀, hfan₀, hd₀⟩ := exists_optimalPrefixCircuit_one hk
+  exact le_antisymm (by simpa [hd₀] using optimalPrefixDepth_le hopt₀ hfan₀) bot_le
+
+/-- For every `N ≥ 1` and feasible fanout bound `min N 2 ≤ k`, there exists an optimal fanout-`k`
+universal prefix circuit on `N` inputs attaining depth `optimalPrefixDepth N k`. -/
+theorem exists_optimalPrefixCircuit_depth_eq {N k : ℕ} (hN : 1 ≤ N) (hk : min N 2 ≤ k) :
+    ∃ c : PrefixCircuit N,
+      IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ (c.depth : ℕ∞) = optimalPrefixDepth N k := by
+  let S : Set ℕ := {D : ℕ | ∃ c : PrefixCircuit N,
+    IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D}
+  have hne : S.Nonempty := by
+    by_cases hN1 : N = 1
+    · subst hN1
+      have hk1 : 1 ≤ k := by omega
+      obtain ⟨c₀, hopt₀, hfan₀, -⟩ := exists_optimalPrefixCircuit_one hk1
+      exact ⟨c₀.depth, c₀, hopt₀, hfan₀, rfl⟩
+    · have hk2 : 2 ≤ k := by omega
+      obtain ⟨c₀, hopt₀, hfan₀, -⟩ := exists_rippleOptimalPrefixCircuit hk2 hN
+      exact ⟨c₀.depth, c₀, hopt₀, hfan₀, rfl⟩
+  obtain ⟨c, hopt, hfan, hc_eq⟩ := Nat.sInf_mem hne
+  refine ⟨c, hopt, hfan, le_antisymm ?_ (optimalPrefixDepth_le hopt hfan)⟩
+  rw [le_optimalPrefixDepth_iff]
+  intro c' hopt' hfan'
+  exact Nat.cast_le.mpr (hc_eq.symm ▸ Nat.sInf_le (s := S) ⟨c', hopt', hfan', rfl⟩)
+
+/-- Exact feasibility characterization of `optimalPrefixDepth N k` for `N ≥ 1`: no optimal
+fanout-`k` universal prefix circuit on `N` inputs exists if and only if `k < min N 2` (that is,
+`k = 0`, or `N ≥ 2` and `k ≤ 1`). -/
+theorem optimalPrefixDepth_eq_top_iff {N k : ℕ} (hN : 1 ≤ N) :
+    optimalPrefixDepth N k = ⊤ ↔ k < min N 2 := by
+  constructor
+  · intro htop
+    by_contra hge
+    push Not at hge
+    obtain ⟨c, -, -, hc⟩ := exists_optimalPrefixCircuit_depth_eq hN hge
+    exact ENat.natCast_ne_top c.depth (hc.trans htop)
+  · intro hlt
+    rw [eq_top_iff, le_optimalPrefixDepth_iff]
+    intro c hopt hfan
+    by_cases hk0 : k = 0
+    · subst hk0
+      exact absurd hfan (not_fanoutAtMost_zero hN c)
+    · have hk1 : k = 1 := by omega
+      subst hk1
+      exact absurd hfan (not_fanoutAtMost_one (by omega) hopt.1)
 
 /-- Exact threshold characterization of `optimalPrefixDepth N 2` for `D ≥ 1` and `N ≥ 1`:
 `optimalPrefixDepth N 2 ≤ D` if and only if `N ≤ 1 + maxCircuitWidthUpper 2 (D - 1)`
@@ -321,7 +439,8 @@ theorem optimalPrefixDepth_two_le_iff {N D : ℕ} (hN : 1 ≤ N) (hD : 1 ≤ D) 
   · intro hle
     by_cases hN1 : N = 1
     · omega
-    · obtain ⟨c, hopt, hfan, hd_eq⟩ := exists_optimalPrefixCircuit_depth_eq (k := 2) le_rfl hN
+    · obtain ⟨c, hopt, hfan, hd_eq⟩ := exists_optimalPrefixCircuit_depth_eq hN (min_le_right _ _)
+      have hcd_le : c.depth ≤ D := Nat.cast_le.mp (hd_eq.trans_le hle)
       have hcD_pos : 1 ≤ c.depth := Nat.pos_of_ne_zero fun h0 => by
         have hw := width_le_maxCircuitWidthUpper_two hN hopt hfan
         rw [h0, maxCircuitWidthUpper_zero le_rfl] at hw
@@ -338,17 +457,17 @@ theorem optimalPrefixDepth_two_le_iff {N D : ℕ} (hN : 1 ≤ N) (hD : 1 ≤ D) 
   · intro hN_ub
     obtain ⟨c, hopt, hfan, hd_le⟩ :=
       exists_optimalPrefixCircuit_of_le_maxCircuitWidthUpper le_rfl hD hN hN_ub
-    exact (Nat.sInf_le (s := {D' : ℕ | ∃ c : PrefixCircuit N,
-      IsOptimalPrefixCircuit c ∧ FanoutAtMost c 2 ∧ c.depth = D'}) ⟨c, hopt, hfan, rfl⟩).trans hd_le
+    exact (optimalPrefixDepth_le hopt hfan).trans (Nat.cast_le.mpr hd_le)
 
 /-- **Sergeev's Theorem** ([Sergeev2025PrefixDepth], p. 2): for every fanout bound `k ≥ 2`, there
 exists a constant `C ≥ 0` (depending only on `k`) such that for every input width `N ≥ 1`, the
 minimal depth `optimalPrefixDepth N k` of an optimal (zero-deficiency) fanout-`k` universal prefix
-circuit on `N` inputs satisfies
-`|(optimalPrefixDepth N k : ℝ) - Real.logb (alphaRoot k) N| ≤ C`. -/
+circuit on `N` inputs is finite and satisfies
+`|((optimalPrefixDepth N k).toNat : ℝ) - Real.logb (alphaRoot k) N| ≤ C`. -/
 theorem abs_optimalPrefixDepth_sub_logb_le {k : ℕ} (hk : 2 ≤ k) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ N : ℕ, 1 ≤ N →
-      |(optimalPrefixDepth N k : ℝ) - Real.logb (alphaRoot k) N| ≤ C := by
+      optimalPrefixDepth N k ≠ ⊤ ∧
+        |((optimalPrefixDepth N k).toNat : ℝ) - Real.logb (alphaRoot k) N| ≤ C := by
   set α := alphaRoot k
   have hα1 := one_lt_alphaRoot hk
   have hα_pos : 0 < α := zero_lt_one.trans hα1
@@ -357,13 +476,18 @@ theorem abs_optimalPrefixDepth_sub_logb_le {k : ℕ} (hk : 2 ≤ k) :
   set C : ℝ := Real.logb α A + ((k : ℝ) + 2)
   have hC_nn : 0 ≤ C := add_nonneg hlogA_nn (by positivity)
   refine ⟨C, hC_nn, fun N hN => ?_⟩
-  set D := optimalPrefixDepth N k
+  obtain ⟨c₀, hopt₀, hfan₀, hd₀⟩ := exists_optimalPrefixCircuit_depth_eq hN (min_le_of_right_le hk)
+  set D : ℕ := c₀.depth
+  have hne : optimalPrefixDepth N k ≠ ⊤ := hd₀ ▸ ENat.natCast_ne_top D
+  have htoNat : (optimalPrefixDepth N k).toNat = D := by
+    rw [← hd₀, ENat.toNat_natCast]
+  refine ⟨hne, ?_⟩
+  rw [htoNat]
   have hN_pos : (0 : ℝ) < (N : ℝ) := mod_cast (by omega : 0 < N)
   have hlogN_nn : 0 ≤ Real.logb α N := Real.logb_nonneg hα1 (mod_cast hN)
   have hlow : Real.logb α N - C ≤ (D : ℝ) := by
-    obtain ⟨c, hopt, hfan, hd_eq⟩ := exists_optimalPrefixCircuit_depth_eq hk hN
-    have hlog_ub := Real.logb_le_logb_of_le hα1 hN_pos (hA_bound hN hopt hfan)
-    rw [hd_eq, Real.logb_mul (by linarith) (pow_pos hα_pos D).ne', Real.logb_pow,
+    have hlog_ub := Real.logb_le_logb_of_le hα1 hN_pos (hA_bound hN hopt₀ hfan₀)
+    rw [Real.logb_mul (by linarith) (pow_pos hα_pos D).ne', Real.logb_pow,
       Real.logb_self_eq_one hα1, mul_one] at hlog_ub
     dsimp only [C]
     linarith [(Nat.cast_nonneg k : (0 : ℝ) ≤ k)]
@@ -376,8 +500,7 @@ theorem abs_optimalPrefixDepth_sub_logb_le {k : ℕ} (hk : 2 ≤ k) :
         by_contra hge
         obtain ⟨c, hopt, hfan, hd_le⟩ := exists_optimalPrefixCircuit_of_le_maxCircuitWidthUpper hk
           (by omega : 1 ≤ D - 1) hN (Nat.sub_sub D 1 1 ▸ not_lt.mp hge)
-        have : D ≤ c.depth := Nat.sInf_le (s := {D' : ℕ | ∃ c : PrefixCircuit N,
-          IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D'}) ⟨c, hopt, hfan, rfl⟩
+        have hD_le : D ≤ c.depth := Nat.cast_le.mp (hd₀.trans_le (optimalPrefixDepth_le hopt hfan))
         omega
       have hpow_lt : (α ^ k)⁻¹ * α ^ (D - 2) < (N : ℝ) :=
         (alphaRoot_pow_le_maxCircuitWidthUpper hk (D - 2)).trans_lt

@@ -1,24 +1,35 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRow
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Listing
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.RowFunction
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete compression updates
+# Row-compression boundary tests
 
-These examples exercise a preserved large entry, actual partial clipping between the two size
-thresholds, negative inputs, dummy padding with a positive default, and the exception capacity.
+Concrete boundary checks for `RowCompression` updates (preserved large entries, transition-band
+clipping, signed entries, empty real rows), representative deduplication in `CandidateRow`,
+tied-value `firstRank` from shorter lists, and `RowFunction` / `clippedError` negative witnesses.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.RowCompression
 
-open Finset Cslib.RowCompression
+open Finset Cslib Cslib.RowCompression
+
+namespace Update
 
 private def largeRow : Fin 2 → Fin 2 → ℝ := ![![10, 0], ![0, 0]]
 
@@ -31,7 +42,6 @@ private theorem large_default : newDefault univ 2 1 1 0 largeRow = 3 := by
   rw [large_threshold]
   norm_num [kthLargest, largeRow, Fin.univ_succ, filter_insert, filter_singleton]
 
--- A large entry survives and the small entry becomes the new default.
 example : update univ 2 1 1 0 largeRow = ![![10, 0], ![3, 0]] := by
   unfold update
   rw [large_threshold, large_default]
@@ -39,7 +49,6 @@ example : update univ 2 1 1 0 largeRow = ![![10, 0], ![3, 0]] := by
   fin_cases y <;> fin_cases ν <;>
     norm_num [updateEntry, defaultEntry, radius, entrySize, largeRow]
 
--- The list really has one exception, strictly fewer than the capacity two.
 example : candidates univ 2 1 0 largeRow = {0} := by
   unfold candidates
   rw [large_threshold]
@@ -76,27 +85,116 @@ example : update univ 2 1 1 0 transitionRow = ![![3 / 10, 7 / 10], ![1, 0]] := b
 example : updateEntry 1 3 (![(-10), -4] : Fin 2 → ℝ) = ![-10, -4] := by
   apply updateEntry_eq_self_of_three_mul_le <;> norm_num [entrySize]
 
--- The old default exceeds the floor, and K exceeds the number of real positions.
--- The dummy padding still gives default two, with no candidate IDs.
-example : newDefault (univ : Finset (Fin 1)) 2 3 1 2 (fun _ => defaultEntry 2) = 2 ∧
-    candidates (univ : Finset (Fin 1)) 2 1 2 (fun _ => defaultEntry 2) = ∅ := by
-  norm_num [newDefault, candidates, threshold, kthLargest, entrySize, defaultEntry,
-    Fin.univ_succ]
-
--- The empty real row also has a well-defined default; dummies are not counted as real IDs.
+-- The empty real row has a well-defined default; dummies are not counted as real IDs.
 example : newDefault (∅ : Finset (Fin 2)) 1 1 1 2 largeRow = 2 ∧
     candidates (∅ : Finset (Fin 2)) 1 1 2 largeRow = ∅ := by
   norm_num [newDefault, candidates, threshold, kthLargest]
 
--- A concrete perturbation invokes the width-independent stability theorem.
-example (y : Fin 2) (ν : Fin 2) :
-    |update univ 2 1 1 0 largeRow y ν -
-      update univ 2 1 1 (1 / 10) (fun y ν => largeRow y ν + 1 / 10) y ν| ≤ 14 / 5 := by
-  have h := abs_update_sub_update_le (s := univ) (n := 2) (K := 1) (ρ := 1)
-    (z := 0) (z' := 1 / 10) (δ := 1 / 10) (w := largeRow)
-    (w' := fun y ν => largeRow y ν + 1 / 10) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (fun y _ ν => by norm_num) (mem_univ y) ν
-  norm_num at h ⊢
-  exact h
+-- Negative witnesses: negative outputs fail `RowFunction`, and unclipping needs error `< 1`.
+example (e g η₀ T R₀ L : ℝ) : ¬ RowFunction (fun _ _ _ => -1) e g η₀ T R₀ L :=
+  fun h => by linarith [h.nonneg 0 0 0]
+
+example : clippedError 0 0 ![2, 0] = 1 ∧ ¬ |(2 : ℝ) - 0| ≤ (1 + 0) * 1 := by
+  norm_num [clippedError]
+
+end Update
+
+namespace Candidates
+
+example :
+    let old (_ : ℕ) : Option ℕ := some 0
+    let fresh (i : ℕ) : Option ℕ := if i = 2 then some 1 else some 0
+    let position := candPos 1 old fresh
+    IsRep position 0 ∧ ¬ IsRep position 1 ∧ ¬ IsRep position 2 ∧ IsRep position 3 := by
+  dsimp only
+  refine ⟨by simp [IsRep, candPos], ?_, ?_, ?_⟩
+  · intro h
+    exact h.2 0 (by decide) (by simp [candPos])
+  · intro h
+    exact h.2 0 (by decide) (by simp [candPos])
+  · refine ⟨by simp [candPos], ?_⟩
+    intro i hi
+    have h : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    rcases h with rfl | rfl | rfl <;> simp [candPos]
+
+private def zeroRow : CandidateRow (Finset.univ : Finset Unit) (fun _ _ _ => 0) where
+  terms _ := 1
+  term _ _ := some ()
+  keep _ _ := false
+  mem _ _ _ _ _ := Finset.mem_univ _
+  cover _ _ _ := rfl
+
+example :
+    let one : ℕ → ℕ := fun _ => 1
+    let floor : ℕ → ℝ := fun _ => 1
+    let prev := CandidateRow.state Finset.univ one one floor floor (fun _ _ _ => 0) 1
+    0 < zeroRow.count one 0 ∧ zeroRow.repPos one 0 0 = some () ∧
+      zeroRow.keep 0 0 = false ∧
+      PosList Finset.univ prev.defaultValue prev.row 1 (zeroRow.pos one 1) := by
+  dsimp only
+  have hcount : 0 < zeroRow.count (fun _ => 1) 0 := by decide
+  have hrep : zeroRow.repPos (fun _ => 1) 0 0 = some () := by
+    simp [CandidateRow.repPos, CandidateRow.cand, CandidateRow.oldLen, candPos, IsRep, zeroRow]
+  refine ⟨hcount, hrep, rfl, ?_⟩
+  apply zeroRow.posList (fun _ => by decide) (fun _ => zero_le_one) 1
+  intro j hj
+  have hj0 : j = 0 := by omega
+  subst j
+  constructor
+  · intro _ _ hk
+    cases hk
+  · intro _ _ y _ hlarge
+    have hfloor : (1 : ℝ) ≤ CandidateRow.thresholdAt (Finset.univ : Finset Unit)
+        (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ _ _ => 0) 0 :=
+      floor_le_threshold
+    have hsize : entrySize (CandidateRow.input (Finset.univ : Finset Unit)
+        (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ _ _ => 0) 0 y) = 0 := by
+      simp [clampedIterate, entrySize]
+    rw [hsize] at hlarge
+    linarith
+
+end Candidates
+
+namespace Listing
+
+private def listed : Finset ℕ := {0, 1}
+
+private noncomputable def tiedRow (y : ℕ) : Fin 2 → ℝ :=
+  if y ∈ listed then defaultEntry 5 else defaultEntry 1
+
+-- The two equal values both count, and the next rank is the positive default.
+example :
+    firstRank ({0, 1, 2} : Finset ℕ) 2 1 tiedRow = 5 ∧
+      firstRank ({0, 1, 2} : Finset ℕ) 3 1 tiedRow = 1 := by
+  classical
+  have hl : Lists ({0, 1, 2} : Finset ℕ) 1 tiedRow listed id := by
+    refine ⟨fun _ _ _ _ h => h, ?_, ?_⟩
+    · intro c hc
+      simp only [listed, mem_insert, mem_singleton] at hc ⊢
+      tauto
+    · intro y hy
+      have h : y ∉ listed := fun hm => hy y hm rfl
+      simp [tiedRow, h]
+  have hv c (hc : c ∈ listed) : tiedRow c 0 = 5 := by
+    simp [tiedRow, hc, defaultEntry]
+  have hcard : #listed = 2 := by decide
+  rw [hl.firstRank_eq (K := 2) (by norm_num) (by decide),
+    hl.firstRank_eq (K := 3) (by norm_num) (by decide)]
+  have h₂ : kthLargest 2 listed (fun c => tiedRow c 0) = 5 := by
+    refine le_antisymm (kthLargest_le (by norm_num) fun c hc => (hv c hc).le) ?_
+    apply (le_kthLargest_iff (by decide) (by norm_num)).mpr
+    have hf : (listed.filter fun c => (5 : ℝ) ≤ tiedRow c 0) = listed :=
+      filter_eq_self.mpr fun c hc => (hv c hc).ge
+    rw [hf, hcard]
+  have h₃ : kthLargest 3 listed (fun c => tiedRow c 0) ≤ 1 := by
+    by_contra! h
+    have hcount := (lt_kthLargest_iff (by decide) (by norm_num : (0 : ℝ) ≤ 1)).mp h
+    have hle := hcount.trans (card_filter_le _ _)
+    rw [hcard] at hle
+    omega
+  simpa only [id_eq, h₂, max_eq_left h₃] using
+    (show max (1 : ℝ) 5 = 5 ∧ (1 : ℝ) = 1 by norm_num)
+
+end Listing
 
 end CslibFrontierTests.RowCompression

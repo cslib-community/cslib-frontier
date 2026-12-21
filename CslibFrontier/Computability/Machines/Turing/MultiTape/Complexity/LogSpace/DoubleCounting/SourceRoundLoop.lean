@@ -40,9 +40,9 @@ public section
 
 namespace Turing.DoubleCounting.SourceRoundLoop
 
-open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
+open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
 open NondeterministicQueryMachine (encReadChoice HaltsFrom.mono haltsFrom_call readReply
-  successful_call_iff)
+  replay_call successful_call_iff)
 variable {κ ρ μ : Type}
 
 /-- Scalar round registers and data needed to initialize either callback. -/
@@ -84,22 +84,21 @@ def encVerdict : ControllerVerdict ↪ List Bool :=
 The missing, bad-radius, and decided branches supply their linear-space certificates. -/
 theorem verdictElimSnd_inSpace {π ε : Type} {encP : π ↪ List Bool} {encE : ε ↪ List Bool}
     {missing : π → ε} {bad : π × ℕ → ε} {decided : π × Bool → ε}
-    (hmissing : ComputableInSpace missing encP encE (fun p => (encP p).length))
-    (hbad : ComputableInSpace bad (encProd encP encNat) encE
+    (hmissing : ComputableInSpaceWithOutput missing encP encE (fun p => (encP p).length))
+    (hbad : ComputableInSpaceWithOutput bad (encProd encP encNat) encE
       (fun p => (encProd encP encNat p).length))
-    (hdecided : ComputableInSpace decided (encProd encP encBool) encE
+    (hdecided : ComputableInSpaceWithOutput decided (encProd encP encBool) encE
       (fun p => (encProd encP encBool p).length)) :
     let E := encProd encP (encSilentOption encVerdict)
-    ComputableInSpace (fun p : π × Option ControllerVerdict =>
+    ComputableInSpaceWithOutput (fun p : π × Option ControllerVerdict =>
       match p.2 with
       | none => missing p.1
       | some (.bad radius) => bad (p.1, radius)
       | some (.decided answer) => decided (p.1, answer))
       E encE (fun p => (E p).length) := by
-  have hsome := (sumElimSnd hbad hdecided).of_encIn_eq
+  exact (optionElimSnd hmissing ((sumElimSnd hbad hdecided).of_encIn_eq
     (encIn' := encProd encP encVerdict)
-    (fun p : π × ControllerVerdict => (p.1, verdictView p.2)) (fun _ => rfl)
-  exact (optionElimSnd hmissing hsome).of_enc_eq fun
+    (fun p : π × ControllerVerdict => (p.1, verdictView p.2)) (fun _ => rfl))).of_enc_eq fun
     | (_, none) | (_, some (.bad _)) | (_, some (.decided _)) => rfl
 
 /-- A pending round, a pending final membership query, or the terminal verdict. -/
@@ -165,8 +164,7 @@ theorem machine_withInit {κ ρ μ : Type} (r r' : Registers κ)
     (memberReply : μ → Option Bool) :
     (machine r round roundStart roundReply member memberStart memberReply).withInit
       (machine r' round roundStart roundReply member memberStart memberReply).init =
-      machine r' round roundStart roundReply member memberStart memberReply := by
-  unfold machine NondeterministicQueryMachine.withInit
+      machine r' round roundStart roundReply member memberStart memberReply :=
   rfl
 
 section Replay
@@ -185,33 +183,9 @@ theorem machine_accept_iff (s : State κ ρ μ) :
     (M).accept s = true ↔ ∃ verdict, s = .inr (some verdict) := by
   rcases s with _ | (_ | verdict) <;> simp [machine, reply]
 
-private def roundState (r : Registers κ) (s : ρ) : State κ ρ μ := .inl (.inl (r, s))
+private abbrev roundState (r : Registers κ) (s : ρ) : State κ ρ μ := .inl (.inl (r, s))
 
-private def memberState (r : Registers κ) (s : μ) : State κ ρ μ := .inl (.inr (r, s))
-
-private theorem round_step (r : Registers κ) (s : ρ) (bit : Bool)
-    (h : round.halted s = false) :
-    (M).step input (roundState r s) bit = roundState r (round.step input s bit) := by
-  simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-    machine, roundState, h]
-
-private theorem member_step (r : Registers κ) (s : μ) (bit : Bool)
-    (h : member.halted s = false) :
-    (M).step input (memberState r s) bit = memberState r (member.step input s bit) := by
-  simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-    machine, memberState, h]
-
-private theorem round_return (r : Registers κ) (s : ρ) (bit : Bool)
-    (h : round.halted s = true) :
-    (M).step input (roundState r s) bit =
-      if bit then .inr none else returnRound roundStart memberStart r (roundReply s) := by
-  simp [NondeterministicQueryMachine.step, machine, roundState, h]
-
-private theorem member_return (r : Registers κ) (s : μ) (bit : Bool)
-    (h : member.halted s = true) :
-    (M).step input (memberState r s) bit =
-      .inr (if bit then none else (memberReply s).map ControllerVerdict.decided) := by
-  simp [NondeterministicQueryMachine.step, machine, memberState, h]
+private abbrev memberState (r : Registers κ) (s : μ) : State κ ρ μ := .inl (.inr (r, s))
 
 /-- Replay the existing round loop using the supplied callbacks and a stream of selectors.
 On success the result records the verdict and the selector suffix still unused. -/
@@ -223,8 +197,65 @@ On success the result records the verdict and the selector suffix still unused. 
     (fun fuel radius tally => readReply member memberReply input
       (memberStart ⟨r.context, fuel, radius, tally⟩)) r.fuel r.radius r.tally).run bits
 
-private theorem replayRounds_step (r : Registers κ) (bits : List Bool) (hf : r.fuel ≠ 0) :
-    replayRounds round roundStart roundReply member memberStart memberReply input r bits =
+local notation "R" => replayRounds round roundStart roundReply member memberStart memberReply input
+
+section
+
+variable {initial round roundStart roundReply member memberStart memberReply input}
+
+private theorem round_step {r : Registers κ} (s : ρ) (bit : Bool) (h : round.halted s = false) :
+    (M).step input (roundState r s) bit = roundState r (round.step input s bit) := by
+  simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
+    machine, roundState, h]
+
+private theorem member_step {r : Registers κ} (s : μ) (bit : Bool) (h : member.halted s = false) :
+    (M).step input (memberState r s) bit = memberState r (member.step input s bit) := by
+  simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
+    machine, memberState, h]
+
+private theorem round_return {r : Registers κ} {s : ρ} (bit : Bool) (h : round.halted s = true) :
+    (M).step input (roundState r s) bit =
+      if bit then .inr none else
+        (roundReply s).elim (.inr none) fun a => returnRound roundStart memberStart r (some a) := by
+  cases bit <;> cases hr : roundReply s <;>
+    simp [NondeterministicQueryMachine.step, machine, returnRound, h, hr]
+
+private theorem member_return {r : Registers κ} {s : μ} (bit : Bool) (h : member.halted s = true) :
+    (M).step input (memberState r s) bit =
+      .inr (if bit then none else (memberReply s).map ControllerVerdict.decided) := by
+  simp [NondeterministicQueryMachine.step, machine, memberState, h]
+
+private theorem enterRound_zero {r : Registers κ} (hf : r.fuel = 0) :
+    enterRound (μ := μ) roundStart r = .inr none :=
+  ite_eq_left hf
+
+private theorem enterRound_pos {r : Registers κ} (hf : r.fuel ≠ 0) :
+    enterRound (μ := μ) roundStart r = roundState r (roundStart r) :=
+  ite_eq_right hf
+
+private theorem step_round_return_elim {r : Registers κ} {callBits : List Bool} {bit : Bool}
+    (hfirst : round.FirstHalting input callBits (roundStart r))
+    {T : State κ ρ μ → Prop} (hnone : T (.inr none))
+    (hbad : T (.inr (some (.bad (r.radius + 1)))))
+    (hmember : T (memberState r (memberStart r)))
+    (hnext : ∀ a, roundReply (round.replay input callBits (roundStart r)) = some a →
+      a.bad = false → a.tally.count ≠ r.tally.count →
+      T (enterRound roundStart (r.advance a.tally))) :
+    T ((M).step input (roundState r (round.replay input callBits (roundStart r))) bit) := by
+  rw [round_return bit hfirst.1]
+  cases bit
+  · cases ha : roundReply (round.replay input callBits (roundStart r)) with
+    | none => exact hnone
+    | some a =>
+      simp only [Bool.false_eq_true, ite_false, Option.elim_some, returnRound]
+      split_ifs with hb hc
+      · exact hbad
+      · exact hmember
+      · exact hnext a ha (Bool.eq_false_iff.mpr hb) (by simpa only [beq_iff_eq] using hc)
+  · exact hnone
+
+private theorem replayRounds_step {r : Registers κ} {bits : List Bool} (hf : r.fuel ≠ 0) :
+    R r bits =
       match readReply round roundReply input (roundStart r) bits with
       | none => none
       | some (a, rest) =>
@@ -232,8 +263,7 @@ private theorem replayRounds_step (r : Registers κ) (bits : List Bool) (hf : r.
         else if a.tally.count == r.tally.count then
           (readReply member memberReply input (memberStart r) rest).map fun (hit, suffix) =>
             (some (.decided hit), suffix)
-        else replayRounds round roundStart roundReply member memberStart memberReply input
-          (r.advance a.tally) rest := by
+        else R (r.advance a.tally) rest := by
   rcases r with ⟨context, _ | fuel, radius, tally⟩
   · exact (hf rfl).elim
   · simp only [replayRounds, runRoundsWith, StateT.run, bind, StateT.bind]
@@ -241,20 +271,17 @@ private theorem replayRounds_step (r : Registers κ) (bits : List Bool) (hf : r.
       with _ | ⟨a, rest⟩
     · rfl
     · dsimp only [Option.bind_some]
-      split_ifs
-      · rfl
-      · dsimp only [StateT.bind]
-        cases readReply member memberReply input
-            (memberStart ⟨context, fuel + 1, radius, tally⟩) rest <;> rfl
-      · rfl
+      split_ifs <;> try rfl
+      dsimp only [StateT.bind]
+      cases readReply member memberReply input (memberStart ⟨context, fuel + 1, radius, tally⟩) rest
+        <;> rfl
 
 private theorem finish_iff (terminal : Option ControllerVerdict) (verdict : ControllerVerdict)
     (bits : List Bool) :
     (M).FirstHalting input bits (.inr terminal) ∧
         (M).replay input bits (.inr terminal) = .inr (some verdict) ↔
       bits = [] ∧ terminal = some verdict := by
-  have hh : (M).halted (.inr terminal) = true := rfl
-  rw [(M).firstHalting_iff_nil_of_halted input bits _ hh, (M).replay_of_halted input hh]
+  rw [(M).firstHalting_iff_nil_of_halted input bits _ rfl, (M).replay_of_halted input rfl]
   simp only [Sum.inr.injEq]
 
 private theorem member_success_iff (r : Registers κ) (bits : List Bool)
@@ -265,12 +292,13 @@ private theorem member_success_iff (r : Registers κ) (bits : List Bool)
         ControllerVerdict.decided hit = verdict := by
   rw [successful_call_iff (M) member input (memberState r) memberReply
     (fun hit => .inr (some (.decided hit))) (.inr none) (.inr (some verdict))
-    rfl (by simp) rfl (fun _ => rfl)
-    (member_step initial round roundStart roundReply member memberStart memberReply input r) ?_]
-  · simp only [finish_iff, Option.some.injEq, ← and_assoc, exists_and_right, exists_eq_right]
-  · intro t bit hh
-    rw [member_return _ _ _ _ _ _ _ _ _ _ _ hh]
-    cases bit <;> cases memberReply t <;> rfl
+    rfl (by simp) (fun _ => rfl) member_step
+    (fun t bit hh => by
+      rw [member_return bit hh]
+      cases bit <;> cases memberReply t <;> rfl)]
+  simp only [finish_iff, Option.some.injEq, ← and_assoc, exists_and_right, exists_eq_right]
+
+end
 
 /-- Successful first-halting selectors are exactly the complete selector streams consumed by
 the existing round loop. The selector list is kept intact, so equal verdicts from distinct
@@ -280,40 +308,31 @@ theorem firstHalting_iff_replayRounds (bits : List Bool) (verdict : ControllerVe
         (M).run input bits = .inr (some verdict) ↔
       replayRounds round roundStart roundReply member memberStart memberReply input initial bits =
         some (some verdict, []) := by
-  have aux (r : Registers κ) (bits : List Bool) :
+  have aux (fuel : ℕ) (r : Registers κ) (bits : List Bool) (hf : r.fuel = fuel) :
       (M).FirstHalting input bits (enterRound roundStart r) ∧
           (M).replay input bits (enterRound roundStart r) = .inr (some verdict) ↔
-        replayRounds round roundStart roundReply member memberStart memberReply input r bits =
-          some (some verdict, []) := by
-    induction hf : r.fuel using Nat.strongRecOn generalizing r bits with
-    | ind fuel ih =>
-      by_cases hz : r.fuel = 0
-      · rw [enterRound, ite_eq_left hz, finish_iff, replayRounds, hz, runRoundsWith]
-        simp [StateT.run, pure, StateT.pure]
-      · have hentry : enterRound (μ := μ) roundStart r = roundState r (roundStart r) := by
-          simp only [enterRound, ite_eq_right hz, roundState]
-        rw [hentry, successful_call_iff (M) round input (roundState r) roundReply
-          (fun a => returnRound roundStart memberStart r (some a))
-          (.inr none) (.inr (some verdict)) rfl (by simp) rfl (fun _ => rfl)
-          (round_step initial round roundStart roundReply member memberStart memberReply input r)
-          ?_, replayRounds_step _ _ _ _ _ _ _ r bits hz]
-        · rcases readReply round roundReply input (roundStart r) bits with _ | ⟨a, rest⟩
-          · simp
-          · simp only [Option.some.injEq, Prod.mk.injEq, and_assoc, exists_and_left,
-              exists_eq_left', returnRound]
-            split_ifs with hbad hcount
-            · rw [finish_iff]
-              simp [and_comm]
-            · rw [show Sum.inl (Sum.inr (r, memberStart r)) =
-                memberState (ρ := ρ) r (memberStart r) from rfl, member_success_iff]
-              rcases readReply member memberReply input (memberStart r) rest with _ | ⟨hit, suffix⟩
-              · simp
-              · cases hit <;> simp [and_comm]
-            · exact ih _ (by simp only [Registers.advance]; omega) (r.advance a.tally) rest rfl
-        · intro t bit hh
-          rw [round_return _ _ _ _ _ _ _ _ _ _ _ hh]
-          cases bit <;> cases roundReply t <;> rfl
-  exact aux initial bits
+        R r bits = some (some verdict, []) := by
+    induction fuel generalizing r bits with
+    | zero =>
+      rw [enterRound_zero hf, finish_iff, replayRounds, hf, runRoundsWith]
+      simp [StateT.run, pure, StateT.pure]
+    | succ fuel ih =>
+      rw [enterRound_pos (by omega), successful_call_iff (M) round input (roundState r) roundReply
+        (fun a => returnRound roundStart memberStart r (some a)) (.inr none) (.inr (some verdict))
+        rfl (by simp) (fun _ => rfl) round_step (fun _ bit hh => round_return bit hh),
+        replayRounds_step (by omega)]
+      rcases readReply round roundReply input (roundStart r) bits with _ | ⟨a, rest⟩
+      · simp
+      · simp only [Option.some.injEq, Prod.mk.injEq, and_assoc, exists_and_left, exists_eq_left',
+          returnRound]
+        split_ifs with hbad hcount
+        · simp only [finish_iff, Option.some.injEq, Prod.mk.injEq, and_comm]
+        · rw [member_success_iff]
+          rcases readReply member memberReply input (memberStart r) rest with
+            _ | ⟨_ | _, suffix⟩ <;>
+            simp [and_comm]
+        · exact ih (r.advance a.tally) rest (by simp [Registers.advance, hf])
+  exact aux initial.fuel initial bits rfl
 
 /-- A register invariant preserved when a completed round with fuel grows without tying. -/
 @[expose] def Closed (P : Registers κ → Prop) : Prop :=
@@ -333,45 +352,31 @@ theorem exists_successful_firstHalting (P : Registers κ → Prop) (hp : P initi
       memberReply (member.replay input bits (memberStart r)) = some hit) :
     ∃ bits verdict, (M).FirstHalting input bits (M).init ∧
       (M).run input bits = .inr (some verdict) := by
-  have aux (r : Registers κ) (hr : P r) :
-      ∃ bits verdict,
-        replayRounds round roundStart roundReply member memberStart memberReply input r bits =
-          some (some verdict, []) := by
-    induction r using (measure (fun r : Registers κ => r.fuel)).wf.induction with
-    | h r ih =>
-      have hfuel := hpositive r hr
-      have hne := Nat.ne_of_gt hfuel
-      obtain ⟨roundBits, a, hfirst, hreply⟩ := hround r hr
-      have hread (rest : List Bool) :
-          readReply round roundReply input (roundStart r) (roundBits ++ false :: rest) =
-            some (a, rest) :=
-        (round.readReply_iff roundReply input _ _ a rest).mpr ⟨roundBits, rfl, hfirst, hreply⟩
-      by_cases hbad : a.bad = true
-      · refine ⟨roundBits ++ [false], .bad (r.radius + 1), ?_⟩
-        rw [replayRounds_step _ _ _ _ _ _ _ _ _ hne, hread []]
-        simp only [hbad, ite_true]
-      · by_cases hcount : a.tally.count = r.tally.count
-        · obtain ⟨memberBits, hit, hmfirst, hmreply⟩ := hmember r hr
-          have hmread :
-              readReply member memberReply input (memberStart r) (memberBits ++ [false]) =
-                some (hit, []) :=
-            (member.readReply_iff memberReply input _ _ hit []).mpr
-              ⟨memberBits, rfl, hmfirst, hmreply⟩
-          refine ⟨roundBits ++ false :: (memberBits ++ [false]), .decided hit, ?_⟩
-          rw [replayRounds_step _ _ _ _ _ _ _ _ _ hne, hread]
-          simp [hbad, hcount, hmread]
-        · have hlt : (r.advance a.tally).fuel < r.fuel := by
-            simp only [Registers.advance]
-            omega
-          obtain ⟨rest, verdict, hrest⟩ := ih _ hlt (hclosed r hr hfuel roundBits a hfirst hreply
-            (Bool.eq_false_iff.mpr hbad) hcount)
-          refine ⟨roundBits ++ false :: rest, verdict, ?_⟩
-          rw [replayRounds_step _ _ _ _ _ _ _ _ _ hne, hread]
-          simpa [hbad, hcount] using hrest
-  obtain ⟨bits, verdict, h⟩ := aux initial hp
-  exact ⟨bits, verdict,
-    (firstHalting_iff_replayRounds initial round roundStart roundReply member memberStart
-      memberReply input bits verdict).mpr h⟩
+  have aux (fuel : ℕ) (r : Registers κ) (hr : P r) (hf : r.fuel = fuel) :
+      ∃ bits verdict, R r bits = some (some verdict, []) := by
+    induction fuel generalizing r with
+    | zero => exact absurd hf (Nat.ne_of_gt (hpositive r hr))
+    | succ fuel ih =>
+      obtain ⟨rb, a, hfirst, hreply⟩ := hround r hr
+      have hread rest := (round.readReply_iff roundReply input (rb ++ false :: rest) _ a rest).mpr
+        ⟨rb, rfl, hfirst, hreply⟩
+      cases hbad : a.bad
+      · by_cases hc : a.tally.count = r.tally.count
+        · obtain ⟨mb, hit, hmf, hmr⟩ := hmember r hr
+          exact ⟨rb ++ false :: (mb ++ [false]), .decided hit, by
+            rw [replayRounds_step (by omega), hread]
+            simp [hbad, hc,
+              (member.readReply_iff memberReply input _ _ hit []).mpr ⟨mb, rfl, hmf, hmr⟩]⟩
+        · obtain ⟨rest, verdict, hrest⟩ := ih _
+            (hclosed r hr (by omega) rb a hfirst hreply hbad hc) (by simp [Registers.advance, hf])
+          exact ⟨rb ++ false :: rest, verdict, by
+            rw [replayRounds_step (by omega), hread]
+            simpa [hbad, hc] using hrest⟩
+      · exact ⟨rb ++ [false], .bad (r.radius + 1), by
+          rw [replayRounds_step (by omega), hread []]
+          simp only [hbad, ite_true]⟩
+  obtain ⟨bits, verdict, h⟩ := aux initial.fuel initial hp rfl
+  exact ⟨bits, verdict, (firstHalting_iff_replayRounds ..).mpr h⟩
 
 /-- The source loop has at most one successful first-halting selector list if each round and
 final membership invocation at an admissible register state has at most one successful list.
@@ -386,54 +391,37 @@ theorem subsingleton_successful_firstHalting (P : Registers κ → Prop) (hp : P
         (memberReply (member.replay input bits (memberStart r))).isSome}.Subsingleton) :
     {bits : List Bool | (M).FirstHalting input bits (M).init ∧
       (M).accept ((M).run input bits) = true}.Subsingleton := by
-  have aux (r : Registers κ) (hr : P r) (left right : List Bool)
-      (v v' : ControllerVerdict) :
-      replayRounds round roundStart roundReply member memberStart memberReply input r left =
-        some (some v, []) →
-      replayRounds round roundStart roundReply member memberStart memberReply input r right =
-        some (some v', []) → left = right := by
-    induction hf : r.fuel using Nat.strongRecOn generalizing r left right v v' with
-    | ind fuel ih =>
-      intro hleft hright
-      by_cases hz : r.fuel = 0
-      · rw [replayRounds, hz, runRoundsWith] at hleft
-        cases hleft
-      · have hpos : 0 < r.fuel := Nat.pos_of_ne_zero hz
-        rw [replayRounds_step _ _ _ _ _ _ _ _ _ hz] at hleft hright
-        rcases hl : readReply round roundReply input (roundStart r) left with _ | ⟨a, suffix⟩
-        · simp [hl] at hleft
-        · rcases hr' : readReply round roundReply input (roundStart r) right with _ | ⟨a', suffix'⟩
-          · simp [hr'] at hright
-          · obtain ⟨callBits, hlBits, hrBits, hfirst, hret, rfl⟩ :=
-              round.readReply_commonPrefix roundReply input (roundStart r) (hround r hr hpos) hl hr'
-            simp only [hl] at hleft
-            simp only [hr'] at hright
-            rw [hlBits, hrBits]
-            suffices suffix = suffix' by rw [this]
-            split_ifs at hleft hright with hb hc
-            · exact (Prod.mk.inj (Option.some.inj hleft)).2.trans
-                (Prod.mk.inj (Option.some.inj hright)).2.symm
-            · obtain ⟨⟨_, _⟩, hread, hout⟩ := Option.map_eq_some_iff.mp hleft
-              obtain ⟨⟨_, _⟩, hread', hout'⟩ := Option.map_eq_some_iff.mp hright
-              rcases Prod.mk.inj hout with ⟨-, rfl⟩
-              rcases Prod.mk.inj hout' with ⟨-, rfl⟩
-              obtain ⟨_, hl', hr', _, _, _⟩ :=
-                member.readReply_commonPrefix memberReply input (memberStart r)
-                  (hmember r hr hpos) hread hread'
-              rw [hl', hr']
-            · exact ih _ (by simp only [Registers.advance]; omega) (r.advance a.tally)
-                (hclosed r hr hpos callBits a hfirst hret (Bool.eq_false_iff.mpr hb)
-                  (fun he => hc (beq_iff_eq.mpr he))) suffix suffix' v v' rfl hleft hright
+  have aux (fuel : ℕ) (r : Registers κ) (hr : P r) (hf : r.fuel = fuel) (left right : List Bool)
+      (v v' : ControllerVerdict) (hl : R r left = some (some v, []))
+      (hr' : R r right = some (some v', [])) : left = right := by
+    induction fuel generalizing r left right v v' with
+    | zero => simp [replayRounds, hf, runRoundsWith, StateT.run, pure, StateT.pure] at hl
+    | succ fuel ih =>
+      rw [replayRounds_step (by omega)] at hl hr'
+      rcases h1 : readReply round roundReply input (roundStart r) left with _ | ⟨a, s1⟩
+      · simp [h1] at hl
+      rcases h2 : readReply round roundReply input (roundStart r) right with _ | ⟨a', s2⟩
+      · simp [h2] at hr'
+      obtain ⟨cb, rfl, rfl, hfirst, hret, rfl⟩ :=
+        round.readReply_commonPrefix roundReply input _ (hround r hr (by omega)) h1 h2
+      simp only [h1] at hl
+      simp only [h2] at hr'
+      congr 2
+      split_ifs at hl hr' with hb hc
+      · grind
+      · obtain ⟨⟨_, _⟩, hread, hout⟩ := Option.map_eq_some_iff.mp hl
+        obtain ⟨⟨_, _⟩, hread', hout'⟩ := Option.map_eq_some_iff.mp hr'
+        have ⟨_, h1', h2', _, _, _⟩ := member.readReply_commonPrefix memberReply input _
+          (hmember r hr (by omega)) hread hread'
+        grind
+      · exact ih _ (hclosed r hr (by omega) cb a hfirst hret (by grind) (by grind))
+          (by simp [Registers.advance, hf]) _ _ _ _ hl hr'
   intro left hl right hr
-  have haccept := machine_accept_iff initial round roundStart roundReply
-    member memberStart memberReply
-  obtain ⟨v, hv⟩ := (haccept _).mp hl.2
-  obtain ⟨v', hv'⟩ := (haccept _).mp hr.2
-  exact aux initial hp left right v v'
-    ((firstHalting_iff_replayRounds initial round roundStart roundReply member memberStart
-      memberReply input left v).mp ⟨hl.1, hv⟩)
-    ((firstHalting_iff_replayRounds initial round roundStart roundReply member memberStart
-      memberReply input right v').mp ⟨hr.1, hv'⟩)
+  obtain ⟨v, hv⟩ := (machine_accept_iff ..).mp hl.2
+  obtain ⟨v', hv'⟩ := (machine_accept_iff ..).mp hr.2
+  exact aux initial.fuel initial hp rfl left right v v'
+    ((firstHalting_iff_replayRounds ..).mp ⟨hl.1, hv⟩)
+    ((firstHalting_iff_replayRounds ..).mp ⟨hr.1, hv'⟩)
 
 section Verdict
 
@@ -450,52 +438,6 @@ variable {n : ℕ} {r : Fin n → Fin n → Prop} {source target : Fin n} (conte
       bits = some (hit, rest) → (hit = true ↔ target ∈ Cslib.DoubleCounting.round r source k))
 
 include hround hmember in
-private theorem replayRounds_eq_runRounds {edge : Fin n → Fin n → Id Bool}
-    {membership : MembershipScan Id n}
-    (he : ∀ u v, edge u v = pure (by classical exact decide (r u v)))
-    (hm : ∀ k, (∃! w, Passes r source k w) → ∀ v,
-      membership k (expected r source k) v =
-        pure (by classical exact decide (v ∈ Cslib.DoubleCounting.round r source k)))
-    (fuel k : ℕ) (hpass : ∃! w, Passes r source k w)
-    (bits rest : List Bool) (out : Option ControllerVerdict)
-    (h : replayRounds round roundStart roundReply member memberStart memberReply input
-      ⟨context, fuel, k, expected r source k⟩ bits = some (out, rest)) :
-    runRounds edge membership target fuel k (expected r source k) = out := by
-  classical
-  induction fuel generalizing k bits with
-  | zero =>
-    change some (none, bits) = some (out, rest) at h
-    exact congrArg Prod.fst (Option.some.inj h)
-  | succ fuel ih =>
-    rw [replayRounds_step round roundStart roundReply member memberStart memberReply
-      input _ bits (Nat.succ_ne_zero fuel)] at h
-    rcases hread : readReply round roundReply input
-        (roundStart ⟨context, fuel + 1, k, expected r source k⟩) bits with _ | ⟨a, suffix⟩
-    · simp [hread] at h
-    · have ⟨ha, hab⟩ := hround (fuel + 1) k hpass bits a suffix hread
-      obtain ⟨reference, href, ht, hb⟩ := scanNextRound_correct he (hm k hpass) hpass
-      have heq : reference = a := by
-        cases reference
-        cases a
-        congr 1
-        · exact ht.trans ha.symm
-        · exact Bool.not_inj (Bool.eq_iff_iff.mpr
-            (by simpa only [Bool.not_eq_true_eq_eq_false] using hb.trans hab.symm))
-      simp only [hread] at h
-      simp only [runRounds, runRoundsWith, href, heq, pure_bind]
-      split_ifs at h ⊢ with hbad hstable
-      · exact congrArg Prod.fst (Option.some.inj h)
-      · obtain ⟨⟨hit, tail⟩, hhit, hout⟩ := Option.map_eq_some_iff.mp h
-        have hbit := hmember (fuel + 1) k hpass suffix hit tail hhit
-        have hm' : membership k (expected r source k) target = pure hit := by
-          rw [hm k hpass]
-          exact congrArg pure (Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans hbit.symm))
-        rw [hm']
-        exact congrArg Prod.fst hout
-      · rw [ha] at h ⊢
-        exact ih (k + 1) (hab.mp (Bool.eq_false_iff.mpr hbad)) suffix h
-
-include hround hmember in
 /-- With full vertex-count fuel, a successful replay reports the first tied round, or
 correctly decides reachability when every round is unique. The callback contracts only
 concern successful replies at exact totals and a unique current round. -/
@@ -507,19 +449,39 @@ theorem replayRounds_correct {bits rest : List Bool} {verdict : ControllerVerdic
   let edge (u v : Fin n) : Id Bool := decide (r u v)
   let membership : MembershipScan Id n :=
     fun k _ v => decide (v ∈ Cslib.DoubleCounting.round r source k)
-  have he (u v : Fin n) : edge u v = pure (decide (r u v)) := rfl
-  have hm k (_ : ∃! w, Passes r source k w) (v : Fin n) :
-      membership k (expected r source k) v =
-        pure (decide (v ∈ Cslib.DoubleCounting.round r source k)) := rfl
-  obtain ⟨reference, href, hspec⟩ := runController_correct (target := target) he hm
-  have hzero := expected_zero r source
-  have hrun := replayRounds_eq_runRounds round roundStart roundReply member memberStart
-    memberReply input context hround hmember he hm n 0 (existsUnique_passes_zero r source)
-    bits rest (some verdict) (by simpa only [hzero, start] using h)
-  rw [hzero, ← runController, href] at hrun
-  have heq := Option.some.inj hrun
-  subst reference
-  exact hspec
+  have aux (fuel k : ℕ) (hpass : ∃! w, Passes r source k w) (bits : List Bool)
+      (h : R ⟨context, fuel, k, expected r source k⟩ bits = some (some verdict, rest)) :
+      runRounds edge membership target fuel k (expected r source k) = some verdict := by
+    induction fuel generalizing k bits with
+    | zero => simp [replayRounds, runRoundsWith, StateT.run, pure, StateT.pure] at h
+    | succ fuel ih =>
+      rw [replayRounds_step (Nat.succ_ne_zero fuel)] at h
+      rcases hread : readReply round roundReply input
+          (roundStart ⟨context, fuel + 1, k, expected r source k⟩) bits with _ | ⟨a, suffix⟩
+      · simp [hread] at h
+      · obtain ⟨ha, hab⟩ := hround (fuel + 1) k hpass bits a suffix hread
+        obtain ⟨ref, href, ht, hb⟩ := scanNextRound_correct (m := Id) (edge := edge)
+          (member := membership) (fun _ _ => rfl) (fun _ => rfl) hpass
+        have heq : ref = a := by
+          cases ref
+          cases a
+          grind
+        simp only [hread] at h
+        simp only [runRounds, runRoundsWith, href, heq, pure_bind]
+        split_ifs at h ⊢ with hbad hstable
+        · exact congrArg Prod.fst (Option.some.inj h)
+        · obtain ⟨⟨hit, tail⟩, hhit, hout⟩ := Option.map_eq_some_iff.mp h
+          rw [show membership k (expected r source k) target = pure hit from
+            Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans (hmember _ _ hpass _ _ _ hhit).symm)]
+          exact congrArg Prod.fst hout
+        · rw [ha] at h ⊢
+          exact ih (k + 1) (by grind) suffix h
+  obtain ⟨reference, href, hspec⟩ := runController_correct (edge := edge) (member := membership)
+    (target := target) (fun _ _ => rfl) (fun _ _ _ => rfl)
+  have hrun := aux n 0 (existsUnique_passes_zero r source) bits
+    (by simpa only [expected_zero, start] using h)
+  rw [expected_zero, ← runController, href] at hrun
+  exact Option.some.inj hrun ▸ hspec
 
 end Verdict
 
@@ -532,99 +494,25 @@ theorem haltsWithin (P : Registers κ → Prop) (hp : P initial)
     (M).HaltsWithin input (initial.fuel * (roundClock + 1) + memberClock + 1) := by
   have terminal (v : Option ControllerVerdict) (t : ℕ) : (M).HaltsFrom input (.inr v) t :=
     (M).haltsFrom_of_halted input rfl t
-  have memberHalts (r : Registers κ) (hr : P r) :
-      (M).HaltsFrom input (memberState r (memberStart r)) (memberClock + 1) :=
-    haltsFrom_call (M) member input (memberState r)
-      (member_step initial round roundStart roundReply member memberStart memberReply input r)
-      _ (rest := 0) (hmember r hr) fun _ _ hfirst => by
-        rw [member_return _ _ _ _ _ _ _ _ _ _ _ hfirst.1]
-        exact terminal _ _
-  have roundHalts (fuel : ℕ) (r : Registers κ) (hr : P r) (hf : r.fuel = fuel) :
+  have aux (fuel : ℕ) (r : Registers κ) (hr : P r) (hf : r.fuel = fuel) :
       (M).HaltsFrom input (enterRound roundStart r)
         (fuel * (roundClock + 1) + memberClock + 1) := by
     induction fuel generalizing r with
-    | zero =>
-      rw [enterRound, ite_eq_left hf]
-      exact terminal _ _
+    | zero => exact (enterRound_zero hf).symm ▸ terminal _ _
     | succ fuel ih =>
-      rw [enterRound, ite_eq_right (by omega)]
-      refine HaltsFrom.mono (haltsFrom_call (M) round input (roundState r)
-        (round_step initial round roundStart roundReply member memberStart memberReply input r)
-        _ (rest := fuel * (roundClock + 1) + memberClock + 1) (hround r hr)
-        fun bits bit hfirst => ?_) (by rw [Nat.succ_mul]; omega)
-      rw [round_return _ _ _ _ _ _ _ _ _ _ _ hfirst.1]
-      cases bit
-      · cases hret : roundReply (round.replay input bits (roundStart r)) with
-        | none => exact terminal _ _
-        | some a =>
-          simp only [Bool.false_eq_true, ite_false, returnRound]
-          split_ifs with hbad hstable
-          · exact terminal _ _
-          · exact (memberHalts r hr).mono (by omega)
-          · exact ih _ (hclosed r hr (by omega) bits a hfirst hret (Bool.eq_false_iff.mpr hbad)
-              (by simpa only [beq_iff_eq] using hstable)) (by simp [Registers.advance, hf])
-      · exact terminal _ _
-  exact roundHalts _ initial hp rfl
-
-private def Invariant (P : Registers κ → Prop) : State κ ρ μ → Prop
-  | .inl (.inl (r, s)) => P r ∧ 0 < r.fuel ∧ r.fuel + r.radius = initial.fuel + initial.radius ∧
-      ∃ bits, round.replay input bits (roundStart r) = s
-  | .inl (.inr (r, s)) => P r ∧
-      ∃ bits, member.replay input bits (memberStart r) = s
-  | .inr (some (.bad k)) => k ≤ initial.fuel + initial.radius
-  | .inr _ => True
-
-private theorem invariant_enter {P : Registers κ → Prop} (r : Registers κ)
-    (hp : P r) (hr : r.fuel + r.radius = initial.fuel + initial.radius) :
-    Invariant initial round roundStart member memberStart input P (enterRound roundStart r) := by
-  by_cases hz : r.fuel = 0
-  · simp [enterRound, hz, Invariant]
-  · rw [enterRound, ite_eq_right hz]
-    exact ⟨hp, Nat.pos_of_ne_zero hz, hr, [], rfl⟩
-
-private theorem invariant_step {P : Registers κ → Prop}
-    (hclosed : Closed round roundStart roundReply input P)
-    (s : State κ ρ μ) (bit : Bool)
-    (hs : Invariant initial round roundStart member memberStart input P s) :
-    Invariant initial round roundStart member memberStart input P ((M).step input s bit) := by
-  rcases s with (⟨r, t⟩ | ⟨r, t⟩) | verdict
-  · obtain ⟨hp, hfuel, hr, bits, ht⟩ := hs
-    change Invariant initial round roundStart member memberStart input P
-      ((M).step input (roundState r t) bit)
-    cases hlive : round.halted t
-    · rw [round_step initial round roundStart roundReply member memberStart memberReply
-        input r t bit hlive]
-      exact ⟨hp, hfuel, hr, bits ++ [bit], by
-        rw [round.replay_append, ht, round.replay_cons, round.replay_nil]⟩
-    · rw [round_return _ _ _ _ _ _ _ _ _ _ _ hlive]
-      cases bit
-      · cases ha : roundReply t with
-        | none => trivial
-        | some a =>
-          simp only [Bool.false_eq_true, ite_false, returnRound]
-          split_ifs with hbad heq
-          · change r.radius + 1 ≤ initial.fuel + initial.radius
-            omega
-          · exact ⟨hp, [], rfl⟩
-          · apply invariant_enter
-            · obtain ⟨first, ⟨_, hfirst, hstate⟩, _⟩ :=
-                round.existsUnique_firstHalting_prefix input (ht.symm ▸ hlive)
-              exact hclosed r hp hfuel first a hfirst ((hstate.trans ht).symm ▸ ha)
-                (Bool.eq_false_iff.mpr hbad) (by simpa only [beq_iff_eq] using heq)
-            · simp only [Registers.advance]
-              omega
-      · trivial
-  · obtain ⟨hp, bits, ht⟩ := hs
-    change Invariant initial round roundStart member memberStart input P
-      ((M).step input (memberState r t) bit)
-    cases hlive : member.halted t
-    · rw [member_step initial round roundStart roundReply member memberStart memberReply
-        input r t bit hlive]
-      exact ⟨hp, bits ++ [bit], by
-        rw [member.replay_append, ht, member.replay_cons, member.replay_nil]⟩
-    · rw [member_return _ _ _ _ _ _ _ _ _ _ _ hlive]
-      cases bit <;> cases memberReply t <;> trivial
-  · rwa [(M).step_of_halted input (s := .inr verdict) rfl]
+      rw [enterRound_pos (by omega), Nat.succ_mul]
+      refine HaltsFrom.mono (haltsFrom_call (M) round input (roundState r) round_step _
+        (rest := fuel * (roundClock + 1) + memberClock + 1) (hround r hr)
+        fun bits bit hfirst => step_round_return_elim
+          (T := fun s => (M).HaltsFrom input s (fuel * (roundClock + 1) + memberClock + 1))
+          hfirst (terminal _ _) (terminal _ _)
+          ((haltsFrom_call (M) member input (memberState r) member_step _ (rest := 0)
+            (hmember r hr) fun _ mbit hmf => (member_return mbit hmf.1).symm ▸ terminal _ _).mono
+            (by omega))
+          fun a ha hb hc =>
+            ih _ (hclosed r hr (by omega) bits a hfirst ha hb hc) (by simp [Registers.advance, hf]))
+        (by omega)
+  exact aux _ initial hp rfl
 
 /-- The entire controller fits the suspended registers and one live callback state.
 The register invariant may be taken from the verified round bounds. -/
@@ -641,35 +529,45 @@ theorem length_run_le (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bo
     (encState encContext encRound encMember ((M).run input choices)).length ≤
       2 * registerBound + max roundBound memberBound +
         (encNat (initial.fuel + initial.radius)).length + 4 := by
-  have hreach (bits : List Bool) :
-      Invariant initial round roundStart member memberStart input P ((M).run input bits) := by
-    induction bits using List.reverseRecOn with
-    | nil => exact invariant_enter initial round roundStart member memberStart input initial hp rfl
-    | append_singleton bits bit ih =>
-      rw [(M).run_append, (M).replay_cons, (M).replay_nil]
-      exact invariant_step initial round roundStart roundReply member memberStart memberReply
-        input hclosed _ bit ih
-  have h := hreach choices
-  generalize (M).run input choices = state at h ⊢
-  rcases state with (⟨r, t⟩ | ⟨r, t⟩) | (_ | verdict)
-  · obtain ⟨hr, _, _, bits, rfl⟩ := h
-    have hc := hround r hr bits
-    have hg := hreg r hr
-    enc_len [encState]
-  · obtain ⟨hr, bits, rfl⟩ := h
-    have hc := hmember r hr bits
-    have hg := hreg r hr
-    enc_len [encState]
-  · simp [encState, encSilentOption]
-  · cases verdict with
-    | bad k =>
-      change k ≤ initial.fuel + initial.radius at h
-      have hk := length_encNat_mono h
-      change (encNat k).length + 3 ≤ _
-      omega
-    | decided answer =>
-      change 4 ≤ _
-      omega
+  let Q (st : State κ ρ μ) : Prop :=
+    (encState encContext encRound encMember st).length ≤
+      2 * registerBound + max roundBound memberBound +
+        (encNat (initial.fuel + initial.radius)).length + 4
+  have hterm (v : Option ControllerVerdict) (bits : List Bool)
+      (hbad : ∀ k, v = some (.bad k) → k ≤ initial.fuel + initial.radius) :
+      Q ((M).replay input bits (.inr v)) := by
+    rw [(M).replay_of_halted input rfl]
+    rcases v with _ | (k | _)
+    · simp [Q, encState, encSilentOption]
+    · have := length_encNat_mono (hbad k rfl)
+      exact Nat.le_trans (show _ ≤ (encNat k).length + 3 from le_rfl) (by omega)
+    · exact Nat.le_trans (show _ ≤ 4 from le_rfl) (by omega)
+  have aux (fuel : ℕ) (r : Registers κ) (hr : P r) (hf : r.fuel = fuel)
+      (hsum : r.fuel + r.radius = initial.fuel + initial.radius) (bits : List Bool) :
+      Q ((M).replay input bits (enterRound roundStart r)) := by
+    induction fuel generalizing r bits with
+    | zero => exact (enterRound_zero hf).symm ▸ hterm none bits (by simp)
+    | succ fuel ih =>
+      rw [enterRound_pos (by omega)]
+      refine replay_call (M) round input (roundState r) Q round_step _ bits ?_
+        fun callBits bit rest _ hfirst =>
+          step_round_return_elim (T := fun s => Q ((M).replay input rest s)) hfirst
+            (hterm none rest (by simp))
+            (hterm _ rest fun _ hk => ControllerVerdict.bad.inj (Option.some.inj hk) ▸ by omega)
+            (replay_call (M) member input (memberState r) Q member_step _ rest ?_
+              fun _ mbit mrest _ hmfirst =>
+                (member_return mbit hmfirst.1).symm ▸ hterm _ mrest
+                  (by cases mbit <;> cases memberReply _ <;> simp))
+            fun a ha hb hc => ih _ (hclosed r hr (by omega) callBits a hfirst ha hb hc)
+              (show r.fuel - 1 = fuel by omega)
+              (show r.fuel - 1 + (r.radius + 1) = initial.fuel + initial.radius by omega) rest
+      · have := hround r hr bits
+        have := hreg r hr
+        enc_len [Q, encState]
+      · have := hmember r hr rest
+        have := hreg r hr
+        enc_len [Q, encState]
+  exact aux _ initial hp rfl rfl choices
 
 end Replay
 
@@ -679,32 +577,33 @@ variable (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bool) (encMembe
 
 /-- Load a round-loop entry from encoded caller registers, rejecting exhausted fuel. -/
 theorem enterRound_inSpace (roundStart : Registers κ → ρ)
-    (hstart : ComputableInSpace roundStart (encRegisters encContext) encRound
+    (hstart : ComputableInSpaceWithOutput roundStart (encRegisters encContext) encRound
       (fun r => (encRegisters encContext r).length)) :
-    ComputableInSpace (enterRound roundStart) (encRegisters encContext)
+    ComputableInSpaceWithOutput (enterRound roundStart) (encRegisters encContext)
       (encState encContext encRound encMember)
       (fun r => (encRegisters encContext r).length) := by
   space [enterRound, encState]
 
 /-- Decode the optional source verdict in linear workspace. -/
 theorem reply_inSpace :
-    ComputableInSpace reply (encState encContext encRound encMember) (encSilentOption encVerdict)
+    ComputableInSpaceWithOutput reply (encState encContext encRound encMember)
+      (encSilentOption encVerdict)
       (fun s => (encState encContext encRound encMember s).length) := by
   space [reply, encState]
 
 private theorem returnRound_inSpace (roundStart : Registers κ → ρ)
     (memberStart : Registers κ → μ)
-    (hr : ComputableInSpace roundStart (encRegisters encContext) encRound
+    (hr : ComputableInSpaceWithOutput roundStart (encRegisters encContext) encRound
       (fun r => (encRegisters encContext r).length))
-    (hm : ComputableInSpace memberStart (encRegisters encContext) encMember
+    (hm : ComputableInSpaceWithOutput memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length)) :
-    ComputableInSpace (fun p : Registers κ × Option RoundUpdate =>
+    ComputableInSpaceWithOutput (fun p : Registers κ × Option RoundUpdate =>
       returnRound roundStart memberStart p.1 p.2)
       (encProd (encRegisters encContext) (encSilentOption encRoundUpdate))
       (encState encContext encRound encMember)
       (fun p => (encProd (encRegisters encContext) (encSilentOption encRoundUpdate) p).length) := by
   have := enterRound_inSpace encContext encRound encMember roundStart hr
-  have hbad : ComputableInSpace ControllerVerdict.bad encNat encVerdict
+  have hbad : ComputableInSpaceWithOutput ControllerVerdict.bad encNat encVerdict
       (fun v => (encNat v).length) :=
     (budget_sumInl (encC := encBool) (budget_id (enc := encNat) (.refl _))).of_enc_eq fun _ => rfl
   simp only [returnRound, Registers.advance, beq_eq_decide]
@@ -720,40 +619,44 @@ local notation "M" => machine initial round roundStart roundReply member memberS
 
 /-- Query the active callback's read position on the unchanged input. -/
 theorem query_inSpace
-    (hr : ComputableInSpace round.query encRound encNat (fun r => (encRound r).length))
-    (hm : ComputableInSpace member.query encMember encNat (fun t => (encMember t).length)) :
-    ComputableInSpace (M).query (encState encContext encRound encMember) encNat
+    (hr : ComputableInSpaceWithOutput round.query encRound encNat (fun r => (encRound r).length))
+    (hm : ComputableInSpaceWithOutput member.query encMember encNat (fun t => (encMember t).length))
+      :
+    ComputableInSpaceWithOutput (M).query (encState encContext encRound encMember) encNat
       (fun s => (encState encContext encRound encMember s).length) := by
   space [machine, encState]
 
 /-- The phase tag distinguishes terminal from active rounds and membership calls. -/
 theorem halted_inSpace :
-    ComputableInSpace (M).halted (encState encContext encRound encMember) encBool
+    ComputableInSpaceWithOutput (M).halted (encState encContext encRound encMember) encBool
       (fun s => (encState encContext encRound encMember s).length) := by
   space [machine, encState]
 
 /-- Advance one selector, preserving the suspended controller registers across a live call. -/
 theorem next_inSpace
-    (hroundStart : ComputableInSpace roundStart (encRegisters encContext) encRound
+    (hroundStart : ComputableInSpaceWithOutput roundStart (encRegisters encContext) encRound
       (fun r => (encRegisters encContext r).length))
-    (hmemberStart : ComputableInSpace memberStart (encRegisters encContext) encMember
+    (hmemberStart : ComputableInSpaceWithOutput memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length))
-    (hroundReply : ComputableInSpace roundReply encRound (encSilentOption encRoundUpdate)
+    (hroundReply : ComputableInSpaceWithOutput roundReply encRound (encSilentOption encRoundUpdate)
       (fun s => (encRound s).length))
-    (hmemberReply : ComputableInSpace memberReply encMember (encSilentOption encBool)
+    (hmemberReply : ComputableInSpaceWithOutput memberReply encMember (encSilentOption encBool)
       (fun s => (encMember s).length))
-    (hroundHalt : ComputableInSpace round.halted encRound encBool (fun s => (encRound s).length))
-    (hmemberHalt : ComputableInSpace member.halted encMember encBool
+    (hroundHalt :
+      ComputableInSpaceWithOutput round.halted encRound encBool (fun s => (encRound s).length))
+    (hmemberHalt : ComputableInSpaceWithOutput member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hroundNext : ComputableInSpace round.next (encProd encRound encReadChoice) encRound
+    (hroundNext : ComputableInSpaceWithOutput round.next (encProd encRound encReadChoice) encRound
       (fun p => (encProd encRound encReadChoice p).length))
-    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+    (hmemberNext :
+      ComputableInSpaceWithOutput member.next (encProd encMember encReadChoice) encMember
       (fun p => (encProd encMember encReadChoice p).length)) :
-    ComputableInSpace (M).next (encProd (encState encContext encRound encMember) encReadChoice)
+    ComputableInSpaceWithOutput (M).next
+      (encProd (encState encContext encRound encMember) encReadChoice)
       (encState encContext encRound encMember)
       (fun p => (encProd (encState encContext encRound encMember) encReadChoice p).length) := by
   have := returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart
-  have hdecide : ComputableInSpace ControllerVerdict.decided encBool encVerdict
+  have hdecide : ComputableInSpaceWithOutput ControllerVerdict.decided encBool encVerdict
       (fun v => (encBool v).length) :=
     (budget_sumInr (encB := encNat) (budget_id (enc := encBool) (.refl _))).of_enc_eq fun _ => rfl
   space [machine, Option.map, encState]
@@ -761,86 +664,80 @@ theorem next_inSpace
 /-- Compose the callback certificates for query, transition, halt and optional verdict
 decoding in workspace linear in the encoded arguments. -/
 theorem parts_inSpace
-    (hroundStart : ComputableInSpace roundStart (encRegisters encContext) encRound
+    (hroundStart : ComputableInSpaceWithOutput roundStart (encRegisters encContext) encRound
       (fun r => (encRegisters encContext r).length))
-    (hmemberStart : ComputableInSpace memberStart (encRegisters encContext) encMember
+    (hmemberStart : ComputableInSpaceWithOutput memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length))
-    (hroundReply : ComputableInSpace roundReply encRound (encSilentOption encRoundUpdate)
+    (hroundReply : ComputableInSpaceWithOutput roundReply encRound (encSilentOption encRoundUpdate)
       (fun s => (encRound s).length))
-    (hmemberReply : ComputableInSpace memberReply encMember (encSilentOption encBool)
+    (hmemberReply : ComputableInSpaceWithOutput memberReply encMember (encSilentOption encBool)
       (fun s => (encMember s).length))
-    (hroundQuery : ComputableInSpace round.query encRound encNat (fun s => (encRound s).length))
-    (hmemberQuery : ComputableInSpace member.query encMember encNat (fun s => (encMember s).length))
-    (hroundHalt : ComputableInSpace round.halted encRound encBool (fun s => (encRound s).length))
-    (hmemberHalt : ComputableInSpace member.halted encMember encBool
+    (hroundQuery :
+      ComputableInSpaceWithOutput round.query encRound encNat (fun s => (encRound s).length))
+    (hmemberQuery :
+      ComputableInSpaceWithOutput member.query encMember encNat (fun s => (encMember s).length))
+    (hroundHalt :
+      ComputableInSpaceWithOutput round.halted encRound encBool (fun s => (encRound s).length))
+    (hmemberHalt : ComputableInSpaceWithOutput member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hroundNext : ComputableInSpace round.next (encProd encRound encReadChoice) encRound
+    (hroundNext : ComputableInSpaceWithOutput round.next (encProd encRound encReadChoice) encRound
       (fun p => (encProd encRound encReadChoice p).length))
-    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+    (hmemberNext :
+      ComputableInSpaceWithOutput member.next (encProd encMember encReadChoice) encMember
       (fun p => (encProd encMember encReadChoice p).length)) :
     let encStep := encProd (encState encContext encRound encMember) encReadChoice
-    ComputableInSpace (M).query (encState encContext encRound encMember) encNat
+    ComputableInSpaceWithOutput (M).query (encState encContext encRound encMember) encNat
       (fun s => (encState encContext encRound encMember s).length) ∧
-      ComputableInSpace (M).next encStep (encState encContext encRound encMember)
+      ComputableInSpaceWithOutput (M).next encStep (encState encContext encRound encMember)
         (fun p => (encStep p).length) ∧
-      ComputableInSpace (M).halted (encState encContext encRound encMember) encBool
+      ComputableInSpaceWithOutput (M).halted (encState encContext encRound encMember) encBool
         (fun s => (encState encContext encRound encMember s).length) ∧
-      ComputableInSpace reply (encState encContext encRound encMember) (encSilentOption encVerdict)
+      ComputableInSpaceWithOutput reply (encState encContext encRound encMember)
+        (encSilentOption encVerdict)
         (fun s => (encState encContext encRound encMember s).length) :=
-  ⟨query_inSpace encContext encRound encMember initial round roundStart roundReply
-      member memberStart memberReply hroundQuery hmemberQuery,
-    next_inSpace encContext encRound encMember initial round roundStart roundReply
-      member memberStart memberReply hroundStart hmemberStart hroundReply hmemberReply
+  ⟨query_inSpace _ _ _ _ _ _ _ _ _ _ hroundQuery hmemberQuery,
+    next_inSpace _ _ _ _ _ _ _ _ _ _ hroundStart hmemberStart hroundReply hmemberReply
       hroundHalt hmemberHalt hroundNext hmemberNext,
-    halted_inSpace encContext encRound encMember initial round roundStart roundReply
-      member memberStart memberReply,
-    reply_inSpace encContext encRound encMember⟩
+    halted_inSpace .., reply_inSpace ..⟩
 
 open NondeterministicQueryMachine in
 /-- Compile the source loop from native callbacks and an input-dependent register initializer.
 The caller supplies a common encoded-state budget for the complete runs. -/
 theorem exists_routines {α : Type} (enc : α ↪ List Bool) (S : α → ℕ)
     (registers : α → Registers κ)
-    (hregisters : ComputableInSpace registers enc (encRegisters encContext) S)
+    (hregisters : ComputableInSpaceWithOutput registers enc (encRegisters encContext) S)
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hroundStart : ComputableInSpace roundStart (encRegisters encContext) encRound
+    (hroundStart : ComputableInSpaceWithOutput roundStart (encRegisters encContext) encRound
       (fun r => (encRegisters encContext r).length))
-    (hmemberStart : ComputableInSpace memberStart (encRegisters encContext) encMember
+    (hmemberStart : ComputableInSpaceWithOutput memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length))
-    (hroundReply : ComputableInSpace roundReply encRound (encSilentOption encRoundUpdate)
+    (hroundReply : ComputableInSpaceWithOutput roundReply encRound (encSilentOption encRoundUpdate)
       (fun s => (encRound s).length))
-    (hmemberReply : ComputableInSpace memberReply encMember (encSilentOption encBool)
+    (hmemberReply : ComputableInSpaceWithOutput memberReply encMember (encSilentOption encBool)
       (fun s => (encMember s).length))
-    (hroundQuery : ComputableInSpace round.query encRound encNat (fun s => (encRound s).length))
-    (hmemberQuery : ComputableInSpace member.query encMember encNat (fun s => (encMember s).length))
-    (hroundHalt : ComputableInSpace round.halted encRound encBool (fun s => (encRound s).length))
-    (hmemberHalt : ComputableInSpace member.halted encMember encBool
+    (hroundQuery :
+      ComputableInSpaceWithOutput round.query encRound encNat (fun s => (encRound s).length))
+    (hmemberQuery :
+      ComputableInSpaceWithOutput member.query encMember encNat (fun s => (encMember s).length))
+    (hroundHalt :
+      ComputableInSpaceWithOutput round.halted encRound encBool (fun s => (encRound s).length))
+    (hmemberHalt : ComputableInSpaceWithOutput member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hroundNext : ComputableInSpace round.next (encProd encRound encReadChoice) encRound
+    (hroundNext : ComputableInSpaceWithOutput round.next (encProd encRound encReadChoice) encRound
       (fun p => (encProd encRound encReadChoice p).length))
-    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+    (hmemberNext :
+      ComputableInSpaceWithOutput member.next (encProd encMember encReadChoice) encMember
       (fun p => (encProd encMember encReadChoice p).length))
     (hstates : ∃ c, ∀ a bits,
       (encState encContext encRound encMember
         ((machine (registers a) round roundStart roundReply
           member memberStart memberReply).run (enc a) bits)).length ≤ c * S a) :
     Nonempty (Routines (M) (fun a => enterRound roundStart (registers a)) enc S) := by
-  obtain ⟨hq, hn, hh, hreply⟩ := parts_inSpace encContext encRound encMember
-    initial round roundStart roundReply member memberStart memberReply hroundStart
-    hmemberStart hroundReply hmemberReply hroundQuery hmemberQuery hroundHalt
-    hmemberHalt hroundNext hmemberNext
-  have ha : ComputableInSpace (M).accept (encState encContext encRound encMember) encBool
-      (fun s => (encState encContext encRound encMember s).length) :=
-    budget_optionIsSome hreply
-  have hinit := budget_comp_linear
-    (enterRound_inSpace encContext encRound encMember roundStart hroundStart) hregisters
-  obtain ⟨c, hstates⟩ := hstates
-  refine (M).exists_routines hq hn hh ha _ S hlog hinit ⟨c, fun a bits => ?_⟩
-  change (encState encContext encRound encMember (((M).withInit (machine (registers a) round
-    roundStart roundReply member memberStart memberReply).init).run (enc a) bits)).length ≤
-    c * S a
-  rw [machine_withInit]
-  exact hstates a bits
+  obtain ⟨hq, hn, hh, hreply⟩ := parts_inSpace _ _ _ _ _ _ _ _ _ _ hroundStart hmemberStart
+    hroundReply hmemberReply hroundQuery hmemberQuery hroundHalt hmemberHalt hroundNext hmemberNext
+  exact (M).exists_routines hq hn hh (budget_optionIsSome hreply) _ S hlog
+    (budget_comp_linear (enterRound_inSpace encContext encRound encMember roundStart hroundStart)
+      hregisters) hstates
 
 open NondeterministicQueryMachine in
 /-- Each successful selector list of the round loop determines exactly one accepting native
@@ -855,22 +752,12 @@ theorem native_firstHalting_accept_iff {α : Type} {enc : α ↪ List Bool} {S :
         final.Halted ∧ final.output = [true]) ↔
       ∃ verdict, replayRounds round roundStart roundReply member memberStart memberReply (enc a)
         (registers a) bits = some (some verdict, []) := by
-  have hinit := machine_withInit initial (registers a) round roundStart roundReply
-    member memberStart memberReply
-  have hspec (verdict : ControllerVerdict) :
-      (M).FirstHalting (enc a) bits (enterRound roundStart (registers a)) ∧
-          (M).replay (enc a) bits (enterRound roundStart (registers a)) =
-            .inr (some verdict) ↔
-        replayRounds round roundStart roundReply member memberStart memberReply (enc a)
-          (registers a) bits = some (some verdict, []) := by
-    have h := firstHalting_iff_replayRounds (registers a) round roundStart roundReply
-      member memberStart memberReply (enc a) bits verdict
-    rw [← hinit, init_withInit, firstHalting_withInit, run_withInit] at h
-    exact h
-  have haccept := machine_accept_iff initial round roundStart roundReply
-    member memberStart memberReply
-  rw [routines.existsUnique_accepting_replay_iff, haccept, ← exists_and_left]
-  exact exists_congr hspec
+  rw [routines.existsUnique_accepting_replay_iff, machine_accept_iff, ← exists_and_left]
+  refine exists_congr fun verdict => ?_
+  have h := firstHalting_iff_replayRounds (registers a) round roundStart roundReply
+    member memberStart memberReply (enc a) bits verdict
+  rwa [← machine_withInit initial (registers a), init_withInit, firstHalting_withInit,
+    run_withInit] at h
 
 end Native
 

@@ -18,7 +18,9 @@ When `M ≤ q`, taking the first `M` bits of a `q`-bit word `v : BitString q` ag
 `Cslib.BitString.zeroExtend (d' := M) v`, forms a surjective additive group homomorphism
 `Cslib.BitString.restrictBitsAddHom hM : BitString q →+ BitString M`, and reduces the unsigned
 integer value `Cslib.BitString.equivFin q v` modulo `2 ^ M`
-(`Cslib.BitString.val_equivFin_restrictBitsAddHom`).
+(`Cslib.BitString.val_equivFin_restrictBitsAddHom`). Restricted to the `q`-bit strings that
+vanish from position `M` on, the projection inverts zero extension
+(`Cslib.BitString.zeroExtendEquiv`).
 
 Placing these declarations in a dedicated topic module avoids expanding the public interface of the
 widely imported `CslibFrontier/Foundations/Data/BitString/Basic.lean`.
@@ -27,6 +29,8 @@ widely imported `CslibFrontier/Foundations/Data/BitString/Basic.lean`.
 
 * `Cslib.BitString.restrictBitsAddHom`: projecting `BitString q` to its first `M ≤ q` bits as an
   additive group homomorphism `BitString q →+ BitString M`.
+* `Cslib.BitString.zeroExtendEquiv`: for `M ≤ q`, zero extension as an equivalence between
+  `BitString M` and the `q`-bit strings that vanish from position `M` on.
 
 ## Main results
 
@@ -38,6 +42,7 @@ widely imported `CslibFrontier/Foundations/Data/BitString/Basic.lean`.
   is `(equivFin q v).val % 2 ^ M`.
 * `Cslib.BitString.val_equivFin_eq_div_mod_of_testBit`: a bit string read off the binary digits
   `s, …, s + d - 1` of a number `N` has value `N / 2 ^ s % 2 ^ d`.
+* `Cslib.BitString.val_equivFin_testBit`: reading the low `d` bits of `m < 2 ^ d` recovers `m`.
 * `Cslib.BitString.val_equivFin_zeroExtend_of_ge`: widening by zeros preserves the unsigned value.
 -/
 
@@ -70,6 +75,19 @@ theorem restrictBitsAddHom_surjective {q M : ℕ} (hM : M ≤ q) :
     Function.Surjective (restrictBitsAddHom hM) :=
   fun w => ⟨zeroExtend w, restrictBitsAddHom_zeroExtend hM w⟩
 
+/-- When `M ≤ q`, zero extension identifies the `M`-bit strings with the `q`-bit strings whose
+bits from position `M` on are all `false`; the inverse keeps the first `M` bits. -/
+@[expose] def zeroExtendEquiv {q M : ℕ} (hM : M ≤ q) :
+    BitString M ≃ {v : BitString q // ∀ j : Fin q, M ≤ j.val → v j = false} where
+  toFun w := ⟨zeroExtend w, fun _ hj => dite_eq_right (Nat.not_lt_of_ge hj)⟩
+  invFun v := restrictBitsAddHom hM v.val
+  left_inv := restrictBitsAddHom_zeroExtend hM
+  right_inv v := by
+    refine Subtype.ext (funext fun j => ?_)
+    by_cases hj : j.val < M
+    · exact dite_eq_left hj
+    · exact (dite_eq_right hj).trans (v.property j (Nat.le_of_not_gt hj)).symm
+
 /-- **A window of binary digits.** If the bits of `z : BitString d` are the binary digits
 `s, …, s + d - 1` of `N`, then the number of `z` is `N / 2 ^ s % 2 ^ d`. -/
 theorem val_equivFin_eq_div_mod_of_testBit {d s N : ℕ} {z : BitString d}
@@ -81,6 +99,13 @@ theorem val_equivFin_eq_div_mod_of_testBit {d s N : ℕ} {z : BitString d}
   · simpa [hi, Nat.add_comm s i] using (testBit_equivFin z ⟨i, hi⟩).trans (hz ⟨i, hi⟩)
   · simpa [hi] using Nat.testBit_lt_two_pow
       ((equivFin d z).isLt.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
+
+/-- Reading the low `d` bits of `m < 2 ^ d` into a `BitString d` recovers `m`. -/
+theorem val_equivFin_testBit {d m : ℕ} (hm : m < 2 ^ d) :
+    (equivFin d (fun i : Fin d => m.testBit i.val) : ℕ) = m := by
+  simpa [Nat.mod_eq_of_lt hm] using
+    val_equivFin_eq_div_mod_of_testBit (d := d) (s := 0) (N := m) (z := fun i => m.testBit i.val)
+      (fun i => by simp)
 
 /-- Taking the first `M ≤ q` bits of `v : BitString q` corresponds to taking its unsigned integer
 value modulo `2 ^ M`. -/

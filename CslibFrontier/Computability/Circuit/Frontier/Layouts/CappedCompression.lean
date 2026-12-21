@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.SetTheory.Cardinal.NatCard
@@ -54,6 +55,8 @@ counts on connected blocks, this bounds the number of degree-three quotient bloc
   number of degree-`1` and degree-`2` blocks is `O((∑ v, w v) / M)`.
 * `Cslib.Circuits.Frontier.Multigraph.CappedCompression.card_deg_three_le_of_connected`: in a
   connected subcubic multigraph, `#Q₃ ≤ 2 β₁ + #Q₁`.
+* `Cslib.Circuits.Frontier.Multigraph.CappedCompression.exists_unit_quotient` bounds the order
+  of a connected quotient by the cycle rank and the number of marked vertices.
 * `Cslib.Circuits.Frontier.Multigraph.CappedCompression.card_deg_three_add_le_of_two_le_deg`: in a
   loopless multigraph of minimum degree at least `2` with `2 |E| + b = 3 |V|`,
   `#Q₃ + b ≤ |V| + #Q₁`.
@@ -110,46 +113,30 @@ private theorem connected_union_of_edgeCut_inter {S T : Set V}
     (hjoin : (G.edgeCut S ∩ G.edgeCut T).Nonempty) :
     (G.induce (S ∪ T)).toSimpleGraph.Connected := by
   obtain ⟨e, heS, heT⟩ := hjoin
-  obtain ⟨u₀, hu₀⟩ := hS.nonempty
   let inL : (G.induce S).toSimpleGraph →g (G.induce (S ∪ T)).toSimpleGraph :=
-    { toFun := fun x => ⟨x.val, Or.inl x.property⟩
-      map_rel' := fun hab => by
-        rw [toSimpleGraph_induce] at hab ⊢
-        exact hab }
+    ⟨fun x => ⟨x.val, Or.inl x.property⟩, fun hab => by
+      rw [toSimpleGraph_induce] at hab ⊢
+      exact hab⟩
   let inR : (G.induce T).toSimpleGraph →g (G.induce (S ∪ T)).toSimpleGraph :=
-    { toFun := fun x => ⟨x.val, Or.inr x.property⟩
-      map_rel' := fun hab => by
-        rw [toSimpleGraph_induce] at hab ⊢
-        exact hab }
-  have bridge : ∃ (a : S) (b : T),
+    ⟨fun x => ⟨x.val, Or.inr x.property⟩, fun hab => by
+      rw [toSimpleGraph_induce] at hab ⊢
+      exact hab⟩
+  obtain ⟨a₀, b₀, hab₀⟩ : ∃ (a : S) (b : T),
       (G.induce (S ∪ T)).toSimpleGraph.Reachable (inL a) (inR b) := by
-    by_cases hsS : G.src e ∈ S
-    · have htS : G.tgt e ∉ S := fun ht => heS (iff_of_true hsS ht)
-      by_cases hsT : G.src e ∈ T
-      · exact ⟨⟨G.src e, hsS⟩, ⟨G.src e, hsT⟩, .refl _⟩
-      · have htT : G.tgt e ∈ T := by
-          by_contra htT
-          exact heT (iff_of_false hsT htT)
-        let e' : {f // G.src f ∈ S ∪ T ∧ G.tgt f ∈ S ∪ T} := ⟨e, Or.inl hsS, Or.inr htT⟩
-        exact ⟨⟨G.src e, hsS⟩, ⟨G.tgt e, htT⟩, (G.induce (S ∪ T)).reachable_src_tgt e'⟩
-    · have htS : G.tgt e ∈ S := by
-        by_contra htS
-        exact heS (iff_of_false hsS htS)
-      by_cases htT : G.tgt e ∈ T
-      · exact ⟨⟨G.tgt e, htS⟩, ⟨G.tgt e, htT⟩, .refl _⟩
-      · have hsT : G.src e ∈ T := by
-          by_contra hsT
-          exact heT (iff_of_false hsT htT)
-        let e' : {f // G.src f ∈ S ∪ T ∧ G.tgt f ∈ S ∪ T} := ⟨e, Or.inr hsT, Or.inl htS⟩
-        exact ⟨⟨G.tgt e, htS⟩, ⟨G.src e, hsT⟩, ((G.induce (S ∪ T)).reachable_src_tgt e').symm⟩
-  obtain ⟨a₀, b₀, hab₀⟩ := bridge
-  have reach_a₀ : ∀ z : {v // v ∈ S ∪ T},
-      (G.induce (S ∪ T)).toSimpleGraph.Reachable (inL a₀) z := by
-    rintro ⟨v, hvS | hvT⟩
-    · exact (hS.preconnected a₀ ⟨v, hvS⟩).map inL
-    · exact hab₀.trans ((hT.preconnected b₀ ⟨v, hvT⟩).map inR)
-  exact { preconnected := fun x y => (reach_a₀ x).symm.trans (reach_a₀ y)
-          nonempty := ⟨⟨u₀, Or.inl hu₀⟩⟩ }
+    by_cases hsS : G.src e ∈ S <;> by_cases hsT : G.src e ∈ T
+    · exact ⟨⟨G.src e, hsS⟩, ⟨G.src e, hsT⟩, .refl _⟩
+    · have htT : G.tgt e ∈ T := by_contra fun ht => heT (iff_of_false hsT ht)
+      exact ⟨⟨G.src e, hsS⟩, ⟨G.tgt e, htT⟩,
+        (G.induce (S ∪ T)).reachable_src_tgt ⟨e, Or.inl hsS, Or.inr htT⟩⟩
+    · have htS : G.tgt e ∈ S := by_contra fun ht => heS (iff_of_false hsS ht)
+      exact ⟨⟨G.tgt e, htS⟩, ⟨G.src e, hsT⟩,
+        ((G.induce (S ∪ T)).reachable_src_tgt ⟨e, Or.inr hsT, Or.inl htS⟩).symm⟩
+    · exact ⟨⟨G.tgt e, by_contra fun ht => heS (iff_of_false hsS ht)⟩,
+        ⟨G.tgt e, by_contra fun ht => heT (iff_of_false hsT ht)⟩, .refl _⟩
+  have reach_a₀ (z : {v // v ∈ S ∪ T}) : (G.induce (S ∪ T)).toSimpleGraph.Reachable (inL a₀) z :=
+    z.property.elim (fun h => (hS.preconnected a₀ ⟨z.val, h⟩).map inL)
+      fun h => hab₀.trans ((hT.preconnected b₀ ⟨z.val, h⟩).map inR)
+  exact { preconnected := fun x y => (reach_a₀ x).symm.trans (reach_a₀ y), nonempty := ⟨inL a₀⟩ }
 
 variable (c : CappedCompression G w d M)
 
@@ -167,14 +154,12 @@ private theorem exists_merge {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈
     simp only [merged, CompressionBlocks.blocks_merge, Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)
     exacts [h₁, h₂ C hC]
-  have hconnected : (G.induce {v | v ∈ B ++ B'}).toSimpleGraph.Connected := by
-    rw [show {v | v ∈ B ++ B'} = {v | v ∈ B} ∪ {v | v ∈ B'} by
-      simp only [List.mem_append, Set.ofPred_or]]
-    exact connected_union_of_edgeCut_inter (c.connected B hB) (c.connected B' hB') hjoin
-  refine ⟨{ toCompressionBlocks := merged
-            connected := hall hconnected c.connected
-            weight_le := hall (by simpa [List.map_append, List.sum_append] using hwt) c.weight_le },
-    ?_⟩
+  have hconnected : (G.induce {v | v ∈ B ++ B'}).toSimpleGraph.Connected :=
+    (show {v | v ∈ B ++ B'} = {v | v ∈ B} ∪ {v | v ∈ B'} by
+      simp only [List.mem_append, Set.ofPred_or]) ▸
+      connected_union_of_edgeCut_inter (c.connected B hB) (c.connected B' hB') hjoin
+  refine ⟨⟨merged, hall hconnected c.connected,
+    hall (by simpa [List.map_append, List.sum_append] using hwt) c.weight_le⟩, ?_⟩
   change merged.blocks.card < c.blocks.card
   rw [show merged.blocks = _ from c.toCompressionBlocks.blocks_merge hB hB' hne hcut]
   exact Nat.lt_of_succ_le (c.card_insert_append_erase_add_one hB hB' hne).le
@@ -216,20 +201,13 @@ theorem sum_blockWeight_eq [Fintype V] [DecidableEq V] (S : Finset c.blocks) :
     ∑ B ∈ S, c.blockWeight B = ∑ v ∈ Finset.univ.filter (fun v => c.blockOf v ∈ S), w v := by
   classical
   have hB (B : c.blocks) : c.blockWeight B =
-      ∑ v ∈ Finset.univ.filter (fun v => c.blockOf v = B), w v := by
-    have hfin : B.val.toFinset = Finset.univ.filter (fun v => c.blockOf v = B) := by
-      ext v
+      ∑ v ∈ Finset.univ.filter (fun v => c.blockOf v = B), w v :=
+    (c.nodup B.val B.property).sum_map_eq_sum_of_mem_iff fun v => by
       simp [c.mem_iff_blockOf_eq]
-    rw [blockWeight, ← List.sum_toFinset _ (c.nodup B.val B.property), hfin]
   simp_rw [hB]
-  rw [← Finset.sum_biUnion]
-  · congr 1
-    ext v
-    simp
-  · intro B _ B' _ hne
-    refine Finset.disjoint_left.mpr fun v hv hv' => hne ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv hv'
-    exact hv.symm.trans hv'
+  rw [← Finset.sum_biUnion fun B _ B' _ hne => Finset.disjoint_left.mpr fun v hv hv' =>
+    hne ((Finset.mem_filter.mp hv).2.symm.trans (Finset.mem_filter.mp hv').2)]
+  exact congrArg (Finset.sum · w) (Finset.ext fun _ => by simp)
 
 /-- The block weights sum to the total vertex weight. -/
 theorem sum_blockWeight_univ [Fintype V] :
@@ -262,59 +240,47 @@ theorem Saturated.card_deg_one_two_mul_le [Fintype V] [Finite E] (hc : c.Saturat
           ∃ B' ∈ H, e ∈ c.quotient.incidenceSet B' := by
       simp only [L, H, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and,
         not_lt] at hB
-      obtain ⟨⟨h1, h2⟩, hle⟩ := hB
       obtain ⟨e, he⟩ := nonempty_of_ncard_ne_zero (by omega : (c.quotient.incidenceSet B).ncard ≠ 0)
       set B' : c.blocks := if c.quotient.src e = B then c.quotient.tgt e else c.quotient.src e
-      have hloop := c.quotient_loopless e
       obtain ⟨hne, heB'⟩ : B' ≠ B ∧ e ∈ c.quotient.incidenceSet B' := by
         dsimp only [B']
         split_ifs with hs
-        exacts [⟨fun h => hloop (hs.trans h.symm), Or.inr rfl⟩, ⟨hs, Or.inl rfl⟩]
-      refine ⟨e, he, B', ?_, heB'⟩
-      simp only [H, Finset.mem_filter, Finset.mem_univ, true_and]
-      have hmemCut (B₀ : c.blocks) (h : e ∈ c.quotient.incidenceSet B₀) :
-          e.val ∈ G.edgeCut {v | v ∈ B₀.val} :=
-        (c.edgeCut_block B₀).symm ▸ mem_image_of_mem Subtype.val h
+        exacts [⟨fun h => c.quotient_loopless e (hs.trans h.symm), Or.inr rfl⟩, ⟨hs, Or.inl rfl⟩]
       have hjoin : (G.edgeCut {v | v ∈ B.val} ∩ G.edgeCut {v | v ∈ B'.val}).Nonempty :=
-        ⟨e.val, hmemCut B he, hmemCut B' heB'⟩
-      rcases hc B.val B.property B'.val B'.property
-        (fun h => hne (Subtype.ext h.symm)) hjoin with hcut | hwt
-      · exfalso
-        have hu := G.ncard_edgeCut_union_add (c.disjoint_of_ne hne.symm) (toFinite _) (toFinite _)
-        have hdB : (G.edgeCut {v | v ∈ B.val}).ncard ≤ 2 :=
-          (c.ncard_incidenceSet_quotient B).symm.trans_le h2
-        have hdB' : (G.edgeCut {v | v ∈ B'.val}).ncard ≤ 3 := c.ncard_edgeCut_le B'.val B'.property
+        ⟨e.val, (c.edgeCut_block B).symm ▸ mem_image_of_mem Subtype.val he,
+          (c.edgeCut_block B').symm ▸ mem_image_of_mem Subtype.val heB'⟩
+      refine ⟨e, he, B', Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, heB'⟩
+      rcases hc B.val B.property B'.val B'.property (fun h => hne (Subtype.ext h.symm)) hjoin with
+        hcut | hwt
+      · have hu := G.ncard_edgeCut_union_add (c.disjoint_of_ne hne.symm) (toFinite _) (toFinite _)
+        have hdB := (c.ncard_incidenceSet_quotient B).symm.trans_le hB.1.2
+        have hdB' := c.ncard_edgeCut_le B'.val B'.property
         have hjpos := hjoin.ncard_pos
         omega
       · change M < c.blockWeight B + c.blockWeight B' at hwt
         omega
     choose f hfB hfH using hex
-    let incH : Finset c.external :=
-      H.biUnion fun B' => (c.quotient.incidenceSet B').toFinset
+    let incH : Finset c.external := H.biUnion fun B' => (c.quotient.incidenceSet B').toFinset
     have hmaps (B) (hB : B ∈ L \ H) : f B hB ∈ incH :=
       let ⟨B', hB'H, heB'⟩ := hfH B hB
       Finset.mem_biUnion.mpr ⟨B', hB'H, Set.mem_toFinset.mpr heB'⟩
     have hinj' (B₁) (h₁ : B₁ ∈ L \ H) (B₂) (h₂ : B₂ ∈ L \ H) (heq : f B₁ h₁ = f B₂ h₂) :
         B₁ = B₂ := by
       obtain ⟨B', hB'H, heB'⟩ := hfH B₁ h₁
-      have he₁ := hfB B₁ h₁
-      have he₂ := heq ▸ hfB B₂ h₂
       have hB'1 : B' ≠ B₁ := fun h => (Finset.mem_sdiff.mp h₁).2 (h ▸ hB'H)
       have hB'2 : B' ≠ B₂ := fun h => (Finset.mem_sdiff.mp h₂).2 (h ▸ hB'H)
       rcases heB' with hs' | ht'
-      · exact (he₁.resolve_left fun h => hB'1 (hs'.symm.trans h)).symm.trans
-          (he₂.resolve_left fun h => hB'2 (hs'.symm.trans h))
-      · exact (he₁.resolve_right fun h => hB'1 (ht'.symm.trans h)).symm.trans
-          (he₂.resolve_right fun h => hB'2 (ht'.symm.trans h))
+      · exact ((hfB B₁ h₁).resolve_left fun h => hB'1 (hs'.symm.trans h)).symm.trans
+          ((heq ▸ hfB B₂ h₂).resolve_left fun h => hB'2 (hs'.symm.trans h))
+      · exact ((hfB B₁ h₁).resolve_right fun h => hB'1 (ht'.symm.trans h)).symm.trans
+          ((heq ▸ hfB B₂ h₂).resolve_right fun h => hB'2 (ht'.symm.trans h))
     have hcard_le : (L \ H).card ≤ incH.card := by
-      have hc := Fintype.card_le_of_injective (fun x : {B // B ∈ L \ H} =>
-        (⟨f x.val x.property, hmaps x.val x.property⟩ : incH)) fun x y h =>
-          Subtype.ext (hinj' x.val x.property y.val y.property (congrArg Subtype.val h))
-      rwa [Fintype.card_coe, Fintype.card_coe] at hc
-    refine hcard_le.trans ((Finset.card_biUnion_le_card_mul _ _ 3 fun B' _ => ?_).trans_eq
-      (Nat.mul_comm _ _))
-    rw [← Set.ncard_eq_toFinset_card']
-    exact c.quotient_maxDegreeLE B'
+      simpa only [Fintype.card_coe] using Fintype.card_le_of_injective
+        (fun x : {B // B ∈ L \ H} => (⟨f x.val x.property, hmaps x.val x.property⟩ : incH))
+        fun x y h => Subtype.ext (hinj' x.val x.property y.val y.property (congrArg Subtype.val h))
+    refine hcard_le.trans ((Finset.card_biUnion_le_card_mul _ _ 3 fun B' _ => by
+      rw [← Set.ncard_eq_toFinset_card']
+      exact c.quotient_maxDegreeLE B').trans_eq (Nat.mul_comm _ _))
   have hL_le : L.card ≤ 4 * H.card := by finset_card
   have hH_wt : (M / 2 + 1) * H.card ≤ ∑ v : V, w v := by
     rw [← c.sum_blockWeight_univ, mul_comm, ← smul_eq_mul]
@@ -335,26 +301,22 @@ theorem Saturated.mul_card_deg_one_two_le [Fintype V] [Finite E] (hc : c.Saturat
     (show M ≤ 2 * (M / 2 + 1) by omega)
   linarith
 
-/-- Sum of block sizes is `|V|`, and each connected block `B` absorbs at least `|B| - 1` internal
-edges (and at least `|B|` internal edges if `G.edgeCut B = ∅` and all vertices in `B` have degree
-at least `2`). -/
-private theorem sum_internal_edges_ge [Finite V] [Finite E] (hloop : G.Loopless) :
-    Nat.card V ≤ (Finset.univ.filter fun B : c.blocks =>
-        0 < (c.quotient.incidenceSet B).ncard).card +
-      (Finset.univ.filter fun B : c.blocks =>
-        (c.quotient.incidenceSet B).ncard = 0 ∧
-          ∃ v ∈ B.val, (G.incidenceSet v).ncard < 2).card +
-      (Nat.card E - Nat.card c.external) := by
+/-- Sum a bound on the number of vertices minus internal edges of each block. -/
+private theorem external_bound [Finite V] [Finite E] {d : ℕ} (c : CappedCompression G w d M)
+    (cost : c.blocks → ℕ)
+    (hcost : ∀ B : c.blocks, {v | v ∈ B.val}.ncard ≤
+      Nat.card {e // G.src e ∈ ({v | v ∈ B.val} : Set V) ∧ G.tgt e ∈ ({v | v ∈ B.val} : Set V)} +
+        cost B) :
+    Nat.card c.external + Nat.card V ≤ Nat.card E + ∑ B, cost B := by
   classical
   have := Fintype.ofFinite V
   have := Fintype.ofFinite E
   let intEdges (B : c.blocks) : Finset E :=
     Finset.univ.filter fun e => G.src e ∈ B.val ∧ G.tgt e ∈ B.val
-  have hdisj : (↑(Finset.univ : Finset c.blocks) : Set c.blocks).PairwiseDisjoint intEdges := by
-    intro B₁ _ B₂ _ hne
-    refine Finset.disjoint_left.mpr fun e he₁ he₂ => ?_
-    simp only [intEdges, Finset.mem_filter, Finset.mem_univ, true_and] at he₁ he₂
-    exact hne ((c.mem_iff_blockOf_eq.mp he₁.1).symm.trans (c.mem_iff_blockOf_eq.mp he₂.1))
+  have hdisj : (↑(Finset.univ : Finset c.blocks) : Set c.blocks).PairwiseDisjoint intEdges :=
+    fun B₁ _ B₂ _ hne => Finset.disjoint_left.mpr fun _ he₁ he₂ =>
+      hne ((c.mem_iff_blockOf_eq.mp (Finset.mem_filter.mp he₁).2.1).symm.trans
+        (c.mem_iff_blockOf_eq.mp (Finset.mem_filter.mp he₂).2.1))
   have hunion : (Finset.univ.biUnion intEdges : Set E) = c.externalᶜ := by
     rw [c.compl_external]
     ext e
@@ -373,65 +335,42 @@ private theorem sum_internal_edges_ge [Finite V] [Finite E] (hloop : G.Loopless)
         Finset.mem_coe.2 (Finset.mem_univ _)]
     refine Finset.sum_congr rfl fun B _ => ?_
     rw [← c.preimage_blockOf_singleton, ← ncard_coe_finset]
-    congr 1
-    ext
-    simp
-  have hB_le (B : c.blocks) :
-      {v | v ∈ B.val}.ncard ≤ (intEdges B).card +
-        (if 0 < (c.quotient.incidenceSet B).ncard then 1 else 0) +
-        (if (c.quotient.incidenceSet B).ncard = 0 ∧
-            ∃ v ∈ B.val, (G.incidenceSet v).ncard < 2 then 1 else 0) := by
-    have he_eq : Nat.card {e // G.src e ∈ {v | v ∈ B.val} ∧ G.tgt e ∈ {v | v ∈ B.val}} =
-        (intEdges B).card := by
-      change Nat.card ↑{e : E | G.src e ∈ B.val ∧ G.tgt e ∈ B.val} = (intEdges B).card
-      rw [Nat.card_coe_set_eq, ← ncard_coe_finset]
-      congr 1
-      ext e
-      simp [intEdges]
-    have hconn_le : {v | v ∈ B.val}.ncard ≤ (intEdges B).card + 1 := by
-      have hcB := (G.induce {v | v ∈ B.val}).card_le_card_add_one_of_connected
-        (c.connected B.val B.property)
-      rw [Nat.card_coe_set_eq] at hcB
-      omega
-    by_cases hpos : 0 < (c.quotient.incidenceSet B).ncard
-    · simp only [hpos, ite_true]
-      omega
-    · have h0 : (c.quotient.incidenceSet B).ncard = 0 := by omega
-      by_cases hlow : ∃ v ∈ B.val, (G.incidenceSet v).ncard < 2
-      · simp only [h0, lt_self_iff_false, ite_false, hlow, and_self, ite_true]
-        omega
-      · simp only [h0, lt_self_iff_false, ite_false, hlow, and_false, add_zero]
-        push Not at hlow
-        have hcut0 : G.edgeCut {v | v ∈ B.val} = ∅ := by
-          rw [← ncard_eq_zero (hs := toFinite _), ← c.ncard_incidenceSet_quotient]
-          exact h0
-        have hclosed := G.edgeCut_eq_empty_iff.mp hcut0
-        -- On the closed block, `G` and `G.induce B` have the same degrees; apply the handshake.
-        have hdeg (v : {v | v ∈ B.val}) :
-            (G.incidenceSet v.val).ncard = ((G.induce {v | v ∈ B.val}).incidenceSet v).ncard := by
-          rw [← ncard_image_of_injective _ Subtype.val_injective]
-          congr 1
-          ext e
-          constructor
-          · intro he
-            have hW : G.src e ∈ B.val ∧ G.tgt e ∈ B.val := by
-              rcases he with h | h
-              · exact ⟨h ▸ v.property, (hclosed e).mp (h ▸ v.property)⟩
-              · exact ⟨(hclosed e).mpr (h ▸ v.property), h ▸ v.property⟩
-            exact ⟨⟨e, hW⟩, he.imp Subtype.ext Subtype.ext, rfl⟩
-          · rintro ⟨e', he', rfl⟩
-            exact he'.imp (congrArg Subtype.val) (congrArg Subtype.val)
-        have hhs := (G.induce {v | v ∈ B.val}).sum_ncard_incidenceSet (hloop.induce _)
-        simp only [← hdeg, he_eq] at hhs
-        have h2 : 2 * {v | v ∈ B.val}.ncard ≤
-            ∑ v : {v | v ∈ B.val}, (G.incidenceSet v.val).ncard := by
-          rw [← Nat.card_coe_set_eq, Nat.card_eq_fintype_card, ← Finset.card_univ, mul_comm,
-            ← smul_eq_mul]
-          exact Finset.card_nsmul_le_sum _ _ _ fun v _ => hlow v.val v.property
-        omega
-  have hsum := Finset.sum_le_sum fun B (_ : B ∈ Finset.univ) => hB_le B
-  rw [hv_sum, Finset.sum_add_distrib, Finset.sum_add_distrib, hint_card,
-    ← Finset.card_filter, ← Finset.card_filter] at hsum
+    exact congrArg Set.ncard (Set.ext fun _ => by simp)
+  have hsum := Finset.sum_le_sum fun (B : c.blocks) (_ : B ∈ Finset.univ) =>
+    (show Nat.card {e // G.src e ∈ {v | v ∈ B.val} ∧ G.tgt e ∈ {v | v ∈ B.val}} =
+        (intEdges B).card by
+      rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
+      refine congrArg Finset.card (Finset.ext fun _ => ?_)
+      simp [intEdges]) ▸ hcost B
+  rw [hv_sum, Finset.sum_add_distrib, hint_card] at hsum
+  have hle : Nat.card c.external ≤ Nat.card E := Finite.card_subtype_le _
+  omega
+
+private theorem quotient_connected (c : CompressionBlocks G d)
+    (hconn : G.toSimpleGraph.Connected) : c.quotient.toSimpleGraph.Connected := by
+  obtain ⟨v⟩ := hconn.nonempty
+  have : Nonempty c.blocks := ⟨c.blockOf v⟩
+  refine ⟨fun A B => SimpleGraph.ConnectedComponent.exact <| by_contra fun ha => ?_⟩
+  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ A.property)
+  obtain ⟨z, hz⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ B.property)
+  have h := Multigraph.edgeCut_nonempty hconn
+    (S := c.blockOf ⁻¹' c.quotient.component B) (u := z) (v := u)
+    (by rw [mem_preimage, c.mem_iff_blockOf_eq.mp hz]; exact c.quotient.mem_component_self B)
+    (by rwa [mem_preimage, c.mem_iff_blockOf_eq.mp hu])
+  rw [c.edgeCut_preimage, c.quotient.edgeCut_component, image_empty] at h
+  exact not_nonempty_empty h
+
+/-- Contracting connected blocks never increases the cycle rank, even with loops. -/
+private theorem quotient_cycleRank_le [Finite V] [Finite E] {d : ℕ}
+    (c : CappedCompression G w d M) (hconn : G.toSimpleGraph.Connected) :
+    c.quotient.cycleRank ≤ G.cycleRank := by
+  have h := c.external_bound (fun _ => 1) fun B => by
+    simpa only [Nat.card_coe_set_eq] using
+      (G.induce {v | v ∈ B.val}).card_le_card_add_one_of_connected (c.connected B.val B.property)
+  simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
+    ← Nat.card_eq_fintype_card] at h
+  rw [c.quotient.cycleRank_eq_card_add_one_sub
+    (quotient_connected c.toCompressionBlocks hconn), G.cycleRank_eq_card_add_one_sub hconn]
   omega
 
 /-- Partition `c.blocks` by quotient degree `0, 1, 2, 3`, and relate `2 * |c.external|` to the
@@ -449,9 +388,7 @@ private theorem degree_partition_identities [Finite V] [Finite E] :
   have := Fintype.ofFinite V
   have := Fintype.ofFinite E
   dsimp only
-  have hle3 (B : c.blocks) : (c.quotient.incidenceSet B).ncard ≤ 3 := c.quotient_maxDegreeLE B
   have hsum_deg := c.quotient.sum_ncard_incidenceSet c.quotient_loopless
-  -- Pointwise identities for a degree `k ≤ 3`, summed over the blocks below.
   have hpt : ∀ k ≤ 3,
       ((if 0 < k then 1 else 0) =
         (if k = 1 then 1 else 0) + (if k = 2 then 1 else 0) + (if k = 3 then 1 else 0)) ∧
@@ -461,41 +398,57 @@ private theorem degree_partition_identities [Finite V] [Finite E] :
         3 * (if k = 3 then 1 else 0) := by
     decide
   refine ⟨?_, ?_, ?_⟩
+  · simpa only [Finset.sum_add_distrib, ← Finset.card_filter] using
+      Finset.sum_congr (s₁ := (Finset.univ : Finset c.blocks)) rfl fun B _ =>
+        (hpt _ (c.quotient_maxDegreeLE B)).1
+  · simpa only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
+      Finset.sum_add_distrib, ← Finset.card_filter, ← Nat.card_eq_fintype_card] using
+      Finset.sum_congr (s₁ := (Finset.univ : Finset c.blocks)) rfl fun B _ =>
+        (hpt _ (c.quotient_maxDegreeLE B)).2.1
   · have h := Finset.sum_congr (s₁ := (Finset.univ : Finset c.blocks)) rfl fun B _ =>
-      (hpt _ (hle3 B)).1
-    simp only [Finset.sum_add_distrib, ← Finset.card_filter] at h
-    exact h
-  · have h := Finset.sum_congr (s₁ := (Finset.univ : Finset c.blocks)) rfl fun B _ =>
-      (hpt _ (hle3 B)).2.1
-    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
-      Finset.sum_add_distrib, ← Finset.card_filter] at h
-    rwa [Nat.card_eq_fintype_card]
-  · have h := Finset.sum_congr (s₁ := (Finset.univ : Finset c.blocks)) rfl fun B _ =>
-      (hpt _ (hle3 B)).2.2
-    rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-      ← Finset.card_filter, ← Finset.card_filter, ← Finset.card_filter] at h
+      (hpt _ (c.quotient_maxDegreeLE B)).2.2
+    simp only [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.card_filter] at h
     omega
 
-/-- **Degree-three count for connected subcubic multigraphs.** When `G` is loopless, connected, and
-compressed into at least two blocks, `#Q₃ ≤ 2 * G.cycleRank + #Q₁`. -/
-theorem card_deg_three_le_of_connected [Finite V] [Finite E] (hloop : G.Loopless)
-    (hconn : G.toSimpleGraph.Connected) (two : 1 < Nat.card c.blocks) :
+/-- In a connected subcubic graph, the number of degree-three blocks is at most
+twice the cycle rank plus the number of leaves. -/
+theorem card_deg_three_le_of_connected [Finite V] [Finite E]
+    (hconn : G.toSimpleGraph.Connected) :
     (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 3).card ≤
       2 * G.cycleRank +
         (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 1).card := by
   classical
-  have hq0 : (Finset.univ.filter fun B : c.blocks =>
-      (c.quotient.incidenceSet B).ncard = 0 ∧
-        ∃ v ∈ B.val, (G.incidenceSet v).ncard < 2).card = 0 := by
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro B _ ⟨h0, _⟩
-    exact absurd h0 (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos.ne'
-  have hint := c.sum_internal_edges_ge hloop
-  rw [hq0, add_zero] at hint
-  obtain ⟨hpos, _, hdeg⟩ := c.degree_partition_identities
-  have hle_ext : Nat.card c.external ≤ Nat.card E := Finite.card_subtype_le _
-  have hconnE := G.card_le_card_add_one_of_connected hconn
-  rw [cycleRank]
+  have hint := c.quotient_cycleRank_le hconn
+  unfold cycleRank at hint ⊢
+  obtain ⟨hcard, htotal, hdeg⟩ := c.degree_partition_identities
+  by_cases two : 1 < Nat.card c.blocks
+  case neg => omega
+  have hpos (B : c.blocks) := (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos
+  simp only [hpos, Finset.filter_true, Finset.card_univ, ← Nat.card_eq_fintype_card] at hcard
+  omega
+
+/-- **Compression preserving individual marks.** A connected subcubic graph admits a
+connected quotient of order at most twice the cycle rank plus eight times the mark count,
+allowing one vertex even for an unmarked tree. The cycle rank does not increase.
+Each block contains at most one mark, so a layout of the quotient can separate any exact
+number of marks without expanding a block. -/
+theorem exists_unit_quotient [Fintype V] [Finite E] (hconn : G.toSimpleGraph.Connected)
+    (hdeg : G.MaxDegreeLE 3) (hw : ∀ v, w v ≤ 1) :
+    ∃ c : CappedCompression G w 3 1, c.quotient.toSimpleGraph.Connected ∧
+      c.quotient.cycleRank ≤ G.cycleRank ∧
+      Nat.card c.blocks ≤ max 1 (2 * G.cycleRank + 8 * ∑ v, w v) := by
+  classical
+  obtain ⟨c, hc⟩ := exists_saturated hdeg hw
+  refine ⟨c, quotient_connected c.toCompressionBlocks hconn, c.quotient_cycleRank_le hconn, ?_⟩
+  by_cases two : 1 < Nat.card c.blocks
+  case neg => omega
+  have hpos (B : c.blocks) := (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos
+  have hcard := c.degree_partition_identities.1
+  simp only [hpos, Finset.filter_true, Finset.card_univ, ← Nat.card_eq_fintype_card] at hcard
+  have hlow := hc.card_deg_one_two_mul_le
+  simp only [show ∀ k : ℕ, (1 ≤ k ∧ k ≤ 2) ↔ k = 1 ∨ k = 2 by omega, Finset.filter_or] at hlow
+  rw [Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr (by intros; omega))] at hlow
+  have hhigh := c.card_deg_three_le_of_connected hconn
   omega
 
 /-- **Degree-three count under minimum degree two.** When `G` is loopless with minimum degree at
@@ -509,16 +462,33 @@ theorem card_deg_three_add_le_of_two_le_deg [Finite V] [Finite E] (hloop : G.Loo
       Nat.card V +
         (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 1).card := by
   classical
-  have hq0 : (Finset.univ.filter fun B : c.blocks =>
-      (c.quotient.incidenceSet B).ncard = 0 ∧
-        ∃ v ∈ B.val, (G.incidenceSet v).ncard < 2).card = 0 := by
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    rintro B _ ⟨_, v, _, hv⟩
-    exact absurd hv (not_lt.mpr (hmin v))
-  have hint := c.sum_internal_edges_ge hloop
-  rw [hq0, add_zero] at hint
+  have := Fintype.ofFinite V
+  have hint := c.external_bound
+      (fun B => if 0 < (c.quotient.incidenceSet B).ncard then 1 else 0) fun B => by
+    split
+    · simpa only [Nat.card_coe_set_eq] using
+        (G.induce {v | v ∈ B.val}).card_le_card_add_one_of_connected (c.connected B.val B.property)
+    rename_i h
+    have hclosed := G.edgeCut_eq_empty_iff.mp <| (ncard_eq_zero (hs := toFinite _)).mp <|
+      (c.ncard_incidenceSet_quotient B).symm.trans (by omega)
+    have hdeg (v : {v | v ∈ B.val}) :
+        (G.incidenceSet v.val).ncard = ((G.induce {v | v ∈ B.val}).incidenceSet v).ncard := by
+      rw [← ncard_image_of_injective _ Subtype.val_injective]
+      refine congrArg Set.ncard (Set.ext fun e => ⟨fun he => ?_, fun ⟨e', he', h⟩ =>
+        h ▸ he'.imp (congrArg Subtype.val) (congrArg Subtype.val)⟩)
+      exact ⟨⟨e, he.elim (fun h => ⟨h ▸ v.property, (hclosed e).mp (h ▸ v.property)⟩)
+        fun h => ⟨(hclosed e).mpr (h ▸ v.property), h ▸ v.property⟩⟩,
+        he.imp Subtype.ext Subtype.ext, rfl⟩
+    have hhs := (G.induce {v | v ∈ B.val}).sum_ncard_incidenceSet (hloop.induce _)
+    simp only [← hdeg] at hhs
+    have h2 : 2 * {v | v ∈ B.val}.ncard ≤ ∑ v : {v | v ∈ B.val}, (G.incidenceSet v.val).ncard := by
+      rw [← Nat.card_coe_set_eq, Nat.card_eq_fintype_card, ← Finset.card_univ, mul_comm,
+        ← smul_eq_mul]
+      exact Finset.card_nsmul_le_sum _ _ _ fun v _ => hmin v.val
+    rw [Nat.add_zero]
+    omega
+  rw [← Finset.card_filter] at hint
   obtain ⟨hpos, _, hdeg⟩ := c.degree_partition_identities
-  have hle_ext : Nat.card c.external ≤ Nat.card E := Finite.card_subtype_le _
   omega
 
 end DegreeThree

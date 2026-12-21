@@ -110,7 +110,7 @@ section CommonMatrixWordStrongAttack
 /-- Shared `1`-query word-level oracle program for `commonMatrixFuzzyExtractor`: submits the
 zero-shift codeword `List.replicate (m κ * w κ) false` and pairs `(view, leak)`. -/
 @[expose] def commonMatrixWordQuery (m k w : ℕ → ℕ) :
-    ℕ → List Bool → WordOracleComp Unit (List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Unit (List Bool) :=
   fun κ view => do
     let leak ← List.take (2 * (m κ * w κ) + 1 + k κ * w κ) <$>
       ProbOracleComp.query ((), List.replicate (m κ * w κ) false)
@@ -122,7 +122,7 @@ theorem isQueryBounded_commonMatrixWordQuery (m k w : ℕ → ℕ) (κ : ℕ) (v
   unfold commonMatrixWordQuery
   rw [show (List.take (2 * (m κ * w κ) + 1 + k κ * w κ) <$>
       ProbOracleComp.query ((), List.replicate (m κ * w κ) false) :
-      WordOracleComp Unit (List Bool)) =
+      FunctionOracleComp Unit (List Bool)) =
     ProbOracleComp.query ((), List.replicate (m κ * w κ) false) >>= fun leak =>
       pure (List.take (2 * (m κ * w κ) + 1 + k κ * w κ) leak) from rfl]
   rw [bind_assoc]
@@ -188,7 +188,7 @@ private theorem run_commonMatrixWordQuery_strongReuse
     rfl
   rw [OracleCodec.run_adapt]
   simp only [commonMatrixWordQuery, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, ProbOracleComp.run_pure, OracleCodec.wordOracle]
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, OracleCodec.functionOracle]
   rw [hdec]
   simp only [strongReuseOracle, clampShift_zero, add_zero, commonMatrixFuzzyExtractor,
     map_bind, bind_assoc, pure_bind]

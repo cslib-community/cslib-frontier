@@ -25,8 +25,11 @@ a function `V : α × List Bool → Option Bool`, computable in polynomial time 
 right, `b = true` exactly when `a ∈ A`, and at least half of the random strings `r` of length
 `p (enc a).length` give an answer (`Cslib.Complexity.DecidesWithZeroError`). These are the
 algorithms that never err and say "don't know" with probability at most `1 / 2`
-[Arora and Barak, Section 7.3][AroraBarak09]; the definition through expected polynomial running
-time defines the same class, but expected running time is not modelled here.
+[Arora and Barak, Section 7.3][AroraBarak09]. The equivalent expected-polynomial-time definition
+(`Cslib.Complexity.ZTIME`) is formalized in
+`CslibFrontier.Computability.Complexity.Classes.Time.ZeroError`, and its equality with `ZPP` and
+`RP ∩ coRP` is proved in `CslibFrontier.Computability.Complexity.Classes.Time.LasVegas`
+(`Cslib.Complexity.iUnion_ZTIME_pow_eq_ZPP`, `Cslib.Complexity.iUnion_ZTIME_pow_eq_RP_inter_coRP`).
 
 `ZPP = RP ∩ coRP` [Arora and Barak, Section 7.3][AroraBarak09]
 (`Cslib.Complexity.ZPP_eq_RP_inter_coRP`). Answering `true` only on the answer `some true` decides

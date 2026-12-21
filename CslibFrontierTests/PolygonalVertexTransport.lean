@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Bouquet
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import Mathlib.Tactic.NormNum
 
 /-!

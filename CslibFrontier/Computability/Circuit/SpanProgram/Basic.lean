@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Span.Defs
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
@@ -25,6 +26,7 @@ accepted iff `target = e₁` lies in the `F`-linear span of all rows of `{matrix
 ## Main definitions
 
 * `Cslib.Circuits.MonotoneSpanProgram`: a monotone span program over field `F` and `Party`.
+* `Cslib.Circuits.MonotoneSpanProgram.size`: total row count `∑ i, P.rowDim i`.
 * `Cslib.Circuits.MonotoneSpanProgram.target`: the unit row vector `e₁ = Pi.single 0 1`.
 * `Cslib.Circuits.MonotoneSpanProgram.rowSpan`: the row span of `{P.matrix i}_{i ∈ s}`.
 * `Cslib.Circuits.MonotoneSpanProgram.Accepts`: acceptance predicate `P.target ∈ P.rowSpan s`.
@@ -64,6 +66,11 @@ structure MonotoneSpanProgram (F Party : Type*) where
   matrix : (i : Party) → Matrix (Fin (rowDim i)) (Fin (tailDim + 1)) F
 
 namespace MonotoneSpanProgram
+
+/-- The size of a monotone span program `P` over a finite party set: the total number of matrix
+rows `∑ i, P.rowDim i`. -/
+@[expose] def size {F Party : Type*} [Fintype Party] (P : MonotoneSpanProgram F Party) : ℕ :=
+  ∑ i : Party, P.rowDim i
 
 section Span
 
@@ -120,11 +127,11 @@ theorem not_accepts_of_exists_nullVector (P : MonotoneSpanProgram F Party) {s : 
     (v : Fin (P.tailDim + 1) → F) (hv0 : v 0 = 1)
     (hv_null : ∀ i ∈ s, Matrix.mulVec (P.matrix i) v = 0) : ¬ P.Accepts s := by
   intro hs
-  obtain ⟨w, hw⟩ := (P.accepts_iff_exists_vecMul s).mp hs
-  have h0 : dotProduct P.target v = 0 := by
-    rw [← hw, sum_dotProduct]
-    refine Finset.sum_eq_zero fun i _ => ?_
-    rw [← Matrix.dotProduct_mulVec, hv_null i.val i.property, dotProduct_zero]
+  have h0 : dotProduct P.target v = 0 :=
+    ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_range.2 fun p : (i : s) × Fin (P.rowDim i.val) =>
+        show dotProduct (P.matrix p.1.val p.2) v = 0 from
+          congrFun (hv_null p.1.val p.1.property) p.2) hs
   rw [target, single_one_dotProduct, hv0] at h0
   exact one_ne_zero h0
 

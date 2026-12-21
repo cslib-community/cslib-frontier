@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Tactic.Ring
 
 /-!
@@ -77,14 +77,11 @@ instance [Fintype Y] (h : ι → X → Y) (S : Finset X) {p : ℕ} (seeds : Fin 
 /-- **Covered targets are few**: if `p` seeds cover `Y` from `S`, then `|Y| ≤ p #S`. -/
 theorem Covers.card_le_mul [Fintype Y] {h : ι → X → Y} {S : Finset X} {p : ℕ}
     {seeds : Fin p → ι} (hc : Covers h S seeds) : Fintype.card Y ≤ p * #S :=
-  calc Fintype.card Y = #(univ : Finset Y) := card_univ.symm
-    _ ≤ #(univ.biUnion fun i : Fin p => S.image (h (seeds i))) :=
-      card_le_card fun y _ => by
-        obtain ⟨i, hi⟩ := hc y
-        exact mem_biUnion.2 ⟨i, mem_univ i, hi⟩
-    _ ≤ ∑ i : Fin p, #(S.image (h (seeds i))) := card_biUnion_le
-    _ ≤ ∑ _i : Fin p, #S := sum_le_sum fun i _ => card_image_le
-    _ = p * #S := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  card_univ.symm.trans_le <|
+    (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin p)))
+      (fun i => S.image (h (seeds i)))
+      (fun y _ => (hc y).imp fun i hi => ⟨mem_univ i, hi⟩) fun _ _ => card_image_le).trans_eq
+      (by rw [card_univ, Fintype.card_fin])
 
 /-- **A one-point target is covered exactly by a nonempty set**, with at least one seed. -/
 theorem covers_iff_nonempty [Unique Y] {h : ι → X → Y} {S : Finset X} {p : ℕ}

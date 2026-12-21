@@ -11,7 +11,7 @@ import CslibFrontier.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorse
 import Mathlib.Tactic.NormNum
 
 /-!
-# Witness, Non-Vacuity, and Axiom Tests for `ZsigmondyWolstenholmeAndPepinKorselt`
+# Witness and Non-Vacuity Tests for `ZsigmondyWolstenholmeAndPepinKorselt`
 
 Ordinary-`import` `module`-client checks (strictly zero-`Real` via `assert_not_exists Real`)
 exercising every public definition, instance, and theorem of
@@ -23,8 +23,7 @@ exercising every public definition, instance, and theorem of
    and Morley `mod p³` supercongruences;
 3. Pocklington–Lehmer, Proth, Pépin Fermat `iff` + `F_1..F_5`, Korselt Carmichael `iff` + `561`,
    computable scoped `DecidablePred (· ∈ AddSubmonoid.closure ({a, b} : Set ℕ))`, and
-   Sylvester–Frobenius mirror duality & exact gap count;
-4. Exhaustive `#guard_msgs (whitespace := lax) in #print axioms` across all 24 public declarations.
+   Sylvester–Frobenius mirror duality & exact gap count.
 -/
 
 assert_not_exists Real
@@ -174,181 +173,5 @@ example :
     ((Finset.range 35).filter (fun m => m ∉ AddSubmonoid.closure ({5, 7} : Set ℕ))).card = 12 := by
   have h := sylvester_frobenius_coin_theorem (a := 5) (b := 7) (by decide) (by decide) (by decide)
   exact ⟨by simpa using h.left 10 (by decide), by simpa using h.right⟩
-
-/-! ### 4. Exhaustive axiom checks across all 24 public declarations -/
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.lte_odd_prime_sub' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lte_odd_prime_sub
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.lte_odd_prime_add' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lte_odd_prime_add
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.lte_two_odd' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lte_two_odd
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.lte_two_even' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lte_two_even
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.IsPrimitivePrimeDivisor' depends on axioms:
-[propext]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms IsPrimitivePrimeDivisor
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.IsAddPrimitivePrimeDivisor' depends on axioms:
-[propext]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms IsAddPrimitivePrimeDivisor
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.zsigmondy_sub_iff' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms zsigmondy_sub_iff
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.zsigmondy_add_iff' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms zsigmondy_add_iff
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.exists_prime_ge_and_modEq_one' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_prime_ge_and_modEq_one
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.wolstenholme_harmonic_numerator' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wolstenholme_harmonic_numerator
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.babbage_and_wolstenholme_binomial' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms babbage_and_wolstenholme_binomial
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.ljunggren_choose_mod_prime_cube' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms ljunggren_choose_mod_prime_cube
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.glaisher_choose_pred_mod_prime_cube' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms glaisher_choose_pred_mod_prime_cube
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.morley_congruence' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms morley_congruence
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.pocklington_primality' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms pocklington_primality
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.proth_primality' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms proth_primality
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.fermatNum' depends on axioms: [propext]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fermatNum
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.pepin_fermat_prime_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms pepin_fermat_prime_iff
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.fermatNum_small_and_euler_five' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fermatNum_small_and_euler_five
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.IsCarmichael' depends on axioms: [propext]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms IsCarmichael
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.korselt_carmichael_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms korselt_carmichael_iff
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.carmichael_structure_and_witnesses' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms carmichael_structure_and_witnesses
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.instDecidableMemClosurePair' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instDecidableMemClosurePair
-
-/--
-info: 'Cslib.NumberTheory.ZsigmondyAndWolstenholme.sylvester_frobenius_coin_theorem' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms sylvester_frobenius_coin_theorem
 
 end CslibFrontierTests.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorselt

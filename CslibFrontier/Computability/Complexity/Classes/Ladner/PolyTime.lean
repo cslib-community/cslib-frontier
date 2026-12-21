@@ -15,9 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Po
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.Min
 
 /-!
 # Ladner's language in polynomial time and in NP
@@ -77,6 +76,8 @@ namespace Cslib.Complexity.Ladner
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal ComputableInPolyTime
 open Cslib.Logic.PL
+open Cslib.ForMathlib.List (courseOfValues)
+open Cslib.ForMathlib.List renaming courseOfValuesVal → covVal
 
 /-! ### Decoding formulas -/
 
@@ -94,21 +95,13 @@ theorem computableInPolyTime_decodeCNF :
 
 /-! ### Capped powers -/
 
-private theorem min_min_mul (a b c : ℕ) : min (min a c * b) c = min (a * b) c := by
-  rcases le_total a c with h | h
-  · rw [min_eq_left h]
-  · rw [min_eq_right h]
-    rcases Nat.eq_zero_or_pos b with rfl | hb
-    · simp
-    · rw [min_eq_right (Nat.le_mul_of_pos_right c hb),
-        min_eq_right (h.trans (Nat.le_mul_of_pos_right a hb))]
-
 private theorem iterate_min_mul (b c e a : ℕ) :
     (fun x => min (x * b) c)^[e] (min a c) = min (a * b ^ e) c := by
   induction e generalizing a with
   | zero => simp
   | succ e ih =>
-    rw [Function.iterate_succ_apply, min_min_mul, ih, pow_succ', mul_assoc]
+    rw [Function.iterate_succ_apply, min_comm (min a c * b) c, min_comm a c,
+      Cslib.ForMathlib.Nat.min_min_mul, min_comm, ih, pow_succ', mul_assoc]
 
 /-- The power `b ^ e`, capped at `c`. -/
 def capPow (b e c : ℕ) : ℕ := min (b ^ e) c
@@ -341,10 +334,10 @@ private theorem computableInPolyTime_hstepB :
 theorem computableInPolyTime_Htable :
     ComputableInPolyTime Htable encUnary (encList encUnary) := by
   have hstep : hstepB = Hstep := funext hstepB_eq
-  change ComputableInPolyTime (List.courseOfValues Hstep) encUnary (encList encUnary)
+  change ComputableInPolyTime (courseOfValues Hstep) encUnary (encList encUnary)
   rw [← hstep]
   exact .courseOfValues computableInPolyTime_hstepB .id fun n i hi => by
-    simpa only [encUnary_apply, List.length_replicate, List.courseOfValuesVal, hstep, H, Htable]
+    simpa only [encUnary_apply, List.length_replicate, covVal, hstep, H, Htable]
       using (H_le_self i).trans hi.le
 
 /-- **`H` is polynomial-time** on unary numbers. -/
@@ -379,7 +372,8 @@ theorem assignment_append_replicate (φ : CNF ℕ) (w : List Bool) (k : ℕ) :
 
 /-- `Cslib.Complexity.Ladner.verifier` verifies Ladner's language with certificates as long as the
 word. -/
-theorem isVerifier : IsVerifier encBits Polynomial.X verifier SATH := by
+theorem isVerifier : ∀ a, a ∈ SATH ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encBits a).length ∧ verifier (a, w) = true := by
   intro y
   simp only [Polynomial.eval_X, encBits_apply, verifier]
   constructor
@@ -402,7 +396,7 @@ theorem isVerifier : IsVerifier encBits Polynomial.X verifier SATH := by
 
 /-- **Ladner's language is in `NP`**, with the verifier evaluating the padded formula. -/
 theorem SATH_mem_NP : SATH ∈ NP encBits :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### Machines deciding problems in `P` -/
 

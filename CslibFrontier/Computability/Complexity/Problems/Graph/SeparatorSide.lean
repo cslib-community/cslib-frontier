@@ -30,6 +30,8 @@ public section
 
 namespace Cslib.Complexity.Graph
 
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
+
 /-- The listed edge occurrences within the side that touch an interior vertex. -/
 @[expose] def separatorSideEdges (G : Graph) (u v : ℕ) (S : Finset ℕ) :
     Finset (Fin G.edges.length) :=
@@ -198,7 +200,7 @@ theorem separatorSideEdges_partition {G : Graph} (u v : ℕ)
 /-- Two-connectivity on declared vertices provides paths between surviving declared
 vertices in the ambient graph with one label deleted. -/
 theorem reachable_delete_of_isVertexConnected {G : Graph}
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u v x : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) (hx : x ∈ G.vertices)
     (hu' : u ≠ x) (hv' : v ≠ x) :
     (G.toSimpleGraph.induce {w | w ≠ x}).Reachable ⟨u, hu'⟩ ⟨v, hv'⟩ := by
@@ -217,7 +219,7 @@ theorem reachable_delete_of_isVertexConnected {G : Graph}
 /-- Every component of the graph with two declared terminals removed that contains a
 declared vertex receives an actual indexed dart from each terminal. -/
 theorem Dart.exists_into_separating_component {G : Graph}
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u v : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) (huv : u ≠ v)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v}).ConnectedComponent)
     (hC : ∃ x ∈ C.supp, x.val ∈ G.vertices) :
@@ -379,7 +381,7 @@ The inverse records that unique piece and keeps the original end tag. -/
 at each terminal. The representatives enter the component or are the two ends of the edge. -/
 theorem exists_darts_separatorPiece {G : Graph} {u : ℕ} (v : {w : ℕ // w ≠ u})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     (hloop : ∀ d : Dart G, d.reverse.vertex ≠ d.vertex) (hu : u ∈ G.vertices)
     (hv : v.val ∈ G.vertices) (p : G.SeparatorPiece u v) (hp : p ∈ G.separatorPieces u v) :
     ∃ a b : Dart G, a.vertex = u ∧ b.vertex = v.val ∧

@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -125,19 +126,13 @@ private theorem exists_scale (hx : 0 < x) (hx1 : x ≤ 1) :
 
 private theorem negMulLogb_le (hx : 0 < x) {m : ℕ} (hm : 1 ≤ (2 : ℝ) ^ m * x) :
     x * -Real.logb 2 x ≤ m * x := by
-  have hlog : -(m : ℝ) ≤ Real.logb 2 x := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) hx, Real.rpow_neg (by norm_num),
-      Real.rpow_natCast, inv_le_iff_one_le_mul₀ (by positivity)]
-    linarith [mul_comm x ((2 : ℝ) ^ m)]
+  have hlog : -(m : ℝ) ≤ Real.logb 2 x := by real_log [Real.logb, hm]
   rw [mul_comm (m : ℝ)]
   exact mul_le_mul_of_nonneg_left (by linarith) hx.le
 
 private theorem negMulLogb_gt (hx : 0 < x) {m : ℕ} (hm : (2 : ℝ) ^ m * x < 2) :
     ((m : ℝ) - 1) * x < x * -Real.logb 2 x := by
-  have hlog : Real.logb 2 x < 1 - (m : ℝ) := by
-    rw [Real.logb_lt_iff_lt_rpow (by norm_num) hx, Real.rpow_sub (by norm_num),
-      Real.rpow_one, Real.rpow_natCast, lt_div_iff₀ (by positivity)]
-    linarith [mul_comm x ((2 : ℝ) ^ m)]
+  have hlog : Real.logb 2 x < 1 - (m : ℝ) := by real_log [Real.logb, hm]
   rw [mul_comm _ x]
   exact mul_lt_mul_of_pos_left (by linarith) hx
 
@@ -221,8 +216,7 @@ theorem knuthYaoCost_eq_negMulLogb_iff (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
     have h3 : x * -Real.logb 2 x = x * m :=
       (le_antisymm (negMulLogb_le hx hm1) (h ▸ mul_le_knuthYaoCost hx hm2)).trans (mul_comm _ x)
     have hlog : Real.logb 2 x = -m := by linarith [mul_left_cancel₀ hx.ne' h3]
-    exact ⟨m, by rw [← Real.rpow_logb zero_lt_two one_lt_two.ne' hx, hlog,
-      Real.rpow_neg zero_le_two, Real.rpow_natCast, inv_pow]⟩
+    exact ⟨m, by real_log [Real.logb, hlog]⟩
   · rintro (rfl | ⟨m, rfl⟩)
     · simp
     · rw [knuthYaoCost_inv_two_pow, inv_pow, Real.logb_inv, Real.logb_two_pow]

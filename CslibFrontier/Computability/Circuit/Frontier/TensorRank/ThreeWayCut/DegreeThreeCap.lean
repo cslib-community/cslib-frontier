@@ -11,9 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
-import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
-import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
@@ -38,6 +35,7 @@ open scoped RealInnerProductSpace Interval
 namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
+open Cslib.ForMathlib.InnerProductGeometry (two_mul_sq_sub_one_le_inner le_sum_offDiag_inner)
 
 section DegreeThreeCap
 
@@ -102,7 +100,8 @@ private theorem measureReal_rayCross_le {Q : Multigraph W F} (hloop : Q.Loopless
       _ = (Measure.pi fun _ : W => gaussianReal 0 1).real U :=
           hmp_n.measureReal_preimage hUm.nullMeasurableSet
       _ ≤ arccos ⟪edgeVector Q q R e₁, edgeVector Q q R e₂⟫ / π := by
-          rw [← InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hunit e₁) (hunit e₂)]
+          rw [← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+            (hunit e₁) (hunit e₂)]
           exact measureReal_mem_uIoc_le ((hunit e₁).trans (hunit e₂).symm) 0
   rw [le_div_iff₀ (by positivity)]
   linarith [(le_div_iff₀ pi_pos).mp h2A]
@@ -110,12 +109,15 @@ private theorem measureReal_rayCross_le {Q : Multigraph W F} (hloop : Q.Loopless
 /-- **Expected `badCount` at a degree-`3` block.** At any block `B` with
 `(Q.incidenceSet B).ncard = 3`, `E[badCount Q q R · B] ≤ capAt ρ₀`. -/
 theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
-    (hdeg : Q.MaxDegreeLE 3) {q : ℝ} (hq : 0 ≤ q) {R : ℕ} {ρ₀ : ℝ}
-    (hρ₀ : 0 ≤ ρ₀) (hρ_lt : ρ₀ < 1)
+    (hdeg : Q.MaxDegreeLE 3) {q : ℝ} {R : ℕ} {ρ₀ : ℝ}
+    (hρ₀ : 0 ≤ ρ₀)
     (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R)
     {B : W} (h3 : (Q.incidenceSet B).ncard = 3) :
     ∫ ω, (badCount Q q R ω B : ℝ) ∂(Measure.pi fun _ : W => blockMeasure) ≤ capAt ρ₀ := by
   classical
+  have hq : 0 ≤ q := by_contra fun hq => by
+    have : 2 * q / (1 + q ^ 2) < 0 := div_neg_of_neg_of_pos (by linarith) (by positivity)
+    linarith [show 0 ≤ 3 * (2 * q ^ 2) ^ R by positivity]
   have := Fintype.ofFinite F
   set P := Measure.pi fun _ : W => blockMeasure
   obtain ⟨e₀, e₁, e₂, h01, h02, h12, hinc_set⟩ := ncard_eq_three.mp h3
@@ -133,7 +135,7 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
       ⟪edgeVector Q q R p.1, edgeVector Q q R p.2⟫ ∈ Icc 0 1 := by
     obtain ⟨h1, h2, -⟩ := Finset.mem_offDiag.mp hp
     refine ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hunit, hunit, one_mul])⟩
-    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner (norm_unitKernelRow q R B)
+    have h := two_mul_sq_sub_one_le_inner (norm_unitKernelRow q R B)
       (hunit p.1) (hunit p.2) (sqrt_nonneg _) (hcap_vec _ h1) (hcap_vec _ h2)
     rw [sq_sqrt (by linarith)] at h; linarith
   let proj2 (ω : W → BlockSample) : (W → ℝ) × (W → ℝ) :=
@@ -196,9 +198,8 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
   let rhsFn (ω : W → BlockSample) : ℝ :=
     (∑ p ∈ s.offDiag, ∑ c : Fin 3, (RC p c).indicator (1 : (W → BlockSample) → ℝ) ω) +
       2 * Conv.indicator (1 : (W → BlockSample) → ℝ) ω
-  have hint_sum : Integrable (fun ω => ∑ p ∈ s.offDiag, ∑ c : Fin 3,
-      (RC p c).indicator (1 : (W → BlockSample) → ℝ) ω) P :=
-    integrable_finsetSum _ fun p _ => integrable_finsetSum _ fun c _ => hint1 (hRC_m p c)
+  have hint_p (p : F × F) := integrable_finsetSum Finset.univ fun c _ => hint1 (hRC_m p c)
+  have hint_sum := integrable_finsetSum s.offDiag fun p _ => hint_p p
   have hint_rhs : Integrable rhsFn P := hint_sum.add ((hint1 hConv_m).const_mul 2)
   have hae_le : (fun ω => 4 * (badCount Q q R ω B : ℝ)) ≤ᵐ[P] rhsFn := by
     filter_upwards [compl_mem_ae_iff.mpr hNullB_null] with ω hω
@@ -222,15 +223,14 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
   have hint_rhs_eq : ∫ ω, rhsFn ω ∂P =
       (∑ p ∈ s.offDiag, ∑ c : Fin 3, P.real (RC p c)) + 2 * P.real Conv := by
     rw [integral_add hint_sum ((hint1 hConv_m).const_mul 2), integral_const_mul,
-      integral_indicator_one hConv_m,
-      integral_finsetSum _ fun p _ => integrable_finsetSum _ fun c _ => hint1 (hRC_m p c)]
+      integral_indicator_one hConv_m, integral_finsetSum _ fun p _ => hint_p p]
     exact congrArg (· + _) (Finset.sum_congr rfl fun p _ =>
       (integral_finsetSum _ fun c _ => hint1 (hRC_m p c)).trans
         (Finset.sum_congr rfl fun c _ => integral_indicator_one (hRC_m p c)))
   have hpart1 : (∑ p ∈ s.offDiag, ∑ c : Fin 3, P.real (RC p c)) ≤ 6 * straddleBound ρ₀ := by
     have hinner_sum : 6 * ((1 + 3 * ρ₀) / 4) ≤
         ∑ p ∈ s.offDiag, ⟪edgeVector Q q R p.1, edgeVector Q q R p.2⟫ := by
-      have h := InnerProductGeometry.le_sum_offDiag_inner (norm_unitKernelRow q R B)
+      have h := le_sum_offDiag_inner (norm_unitKernelRow q R B)
         (s := s) (y := edgeVector Q q R) (fun e _ => hunit e) (sqrt_nonneg _) hcap_vec
       rw [hs_card, sq_sqrt (by linarith)] at h; linarith
     have hjensen :=
@@ -249,12 +249,11 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
       _ = 6 * straddleBound ρ₀ := by unfold straddleBound; ring
   have hpart2 : P.real Conv ≤ 1 - √((1 + ρ₀) / 2) := by
     rw [hmp_proj2.measureReal_preimage hSconv_m.nullMeasurableSet]
-    exact measureReal_pi_prod_convex_zero_le (norm_unitKernelRow q R B)
-      (sqrt_pos.mpr (by linarith)) (sqrt_le_one.mpr (by linarith))
+    exact measureReal_pi_prod_convex_zero_le (norm_unitKernelRow q R B).le
       (hcap_vec e₀ (by simp [s])) (hcap_vec e₁ (by simp [s])) (hcap_vec e₂ (by simp [s]))
       (hunit e₀).le (hunit e₁).le (hunit e₂).le
-  rw [hint_rhs_eq] at hint_ineq
-  rw [capAt]; linarith only [hint_ineq, hpart1, hpart2]
+  rw [capAt]
+  linarith only [hint_rhs_eq, hint_ineq, hpart1, hpart2]
 
 end DegreeThreeCap
 

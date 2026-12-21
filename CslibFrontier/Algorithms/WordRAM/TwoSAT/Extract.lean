@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.EquivDFS
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Layout
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Witness extraction and scratch-register setup (`extractAssignmentCode`, `setupWorkRegsCode`)
@@ -122,14 +123,11 @@ theorem extractVarLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound)
           rw [Function.update_of_ne (by
             simp only [compBase, kCompAddr, Instance.workBase]; omega)]
           exact hcomp u
-        · mem_upd
-          by_cases hqi : q = v
+        · by_cases hqi : q = v
           · subst hqi
-            rw [hv_val, Function.update_self]
+            update_simp [hv_val]
             by_cases h : compIdx (q, false) < compIdx (q, true) <;> simp [h]; omega
-          · have hqv : q.val ≠ idx := fun h => hqi (Fin.ext (h.trans hv_val.symm))
-            rw [Function.update_of_ne (by omega)]
-            exact hout_prev q (by omega) hne_q
+          · update_simp using hout_prev q (by omega) hne_q
         · wram_simp
           have hne_v : compIdx (v, true) ≠ compIdx (v, false) := by omega
           simp [hne_v, hok]

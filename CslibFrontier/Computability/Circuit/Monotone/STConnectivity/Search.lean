@@ -16,9 +16,8 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Computability.Communication.Discrepancy
 import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Binary-search query lower bound and inner-product discrepancy lifting
@@ -160,10 +159,7 @@ private theorem interval_le_two_pow_depth {l : ℕ} :
               have hzi : z i = true := (hz i).2 le_rfl
               simpa [DecisionTree.eval_node, hzi] using ht z hz'
           have hsub := interval_le_two_pow_depth t₁ lo (i.val + 1) (by omega) (by omega) ht₁
-          have hpow : 2 * 2 ^ t₁.depth ≤ 2 ^ (max t₀.depth t₁.depth + 1) := by
-            rw [pow_succ']
-            exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by decide) (le_max_right _ _))
-          omega
+          nat_log
         · have ht₀ : ∀ z, AgreeInterval (i.val + 1) hi z → FindChange l z (t₀.eval z) :=
             fun z hz => by
               have hz' : AgreeInterval lo hi z := fun k =>
@@ -171,10 +167,7 @@ private theorem interval_le_two_pow_depth {l : ℕ} :
               have hzi : z i = false := (hz i).1 le_rfl
               simpa [DecisionTree.eval_node, hzi] using ht z hz'
           have hsub := interval_le_two_pow_depth t₀ (i.val + 1) hi (by omega) hhi ht₀
-          have hpow : 2 * 2 ^ t₀.depth ≤ 2 ^ (max t₀.depth t₁.depth + 1) := by
-            rw [pow_succ']
-            exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by decide) (le_max_left _ _))
-          omega
+          nat_log
 
 /-- Any decision tree solving `FindChange l` has depth at least `⌈log₂ (l + 1)⌉`. -/
 theorem clog_le_depth_of_solves_findChange (l : ℕ)
@@ -195,9 +188,7 @@ private theorem discrepancy_dotProduct_le_rpow (b : ℕ) :
       (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
       (fun x y : BitString b => x ⬝ᵥ y) := discrepancy_nonneg
   have hrhs0 : 0 ≤ ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by positivity
-  have hrhs_sq : (((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ))) ^ 2 = ((2 : ℝ) ^ b)⁻¹ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-    norm_num [Real.rpow_neg_one]
+  have hrhs_sq : (((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ))) ^ 2 = ((2 : ℝ) ^ b)⁻¹ := by real_log
   refine (sq_le_sq₀ hd0 hrhs0).1 ?_
   rw [hrhs_sq, ← one_div, le_div_iff₀ (by positivity)]
   exact hsq

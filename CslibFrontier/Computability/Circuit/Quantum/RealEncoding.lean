@@ -55,8 +55,9 @@ controlled phase gates by four of them.
 * `Cslib.Quantum.Circuit.realSimulates_of_matrix`: a circuit whose unitary consists of the real
   blocks of another's simulates it.
 * `Cslib.Quantum.Circuit.RealSimulates.append`,
-  `Cslib.Quantum.Circuit.RealSimulates.run_snoc_false`: simulation of sequences, and of runs from
-  basis states.
+  `Cslib.Quantum.Circuit.RealSimulates.run_snoc_false`,
+  `Cslib.Quantum.Circuit.realSimulates_filterMap_flatMap`: simulation of sequences, runs from
+  basis states, and instruction-wise expansions.
 * `Cslib.Quantum.PlacedGate.realSimulates_mapWires_castSuccEmb`: a gate with real entries
   simulates itself.
 
@@ -213,6 +214,23 @@ simulated circuits in sequence. -/
 theorem RealSimulates.append {C' D' : Circuit (m + 1)} {C D : Circuit m}
     (hC : C'.RealSimulates C) (hD : D'.RealSimulates D) : (C' ++ D').RealSimulates (C ++ D) :=
   fun ψ => by rw [eval_append, eval_append, hC, hD]
+
+/-- **Simulation of instruction-wise expansions**: if each instruction in `xs` expands to a real
+circuit simulating its decoded gate, then expanding and decoding the whole list simulates the
+decoded circuit. -/
+theorem realSimulates_filterMap_flatMap {α β : Type*}
+    {f : α → Option (PlacedGate m)} {g : α → List β} {f' : β → Option (PlacedGate (m + 1))}
+    {xs : List α}
+    (hstep : ∀ a ∈ xs, RealSimulates ((g a).filterMap f') ([a].filterMap f)) :
+    RealSimulates ((xs.flatMap g).filterMap f') (xs.filterMap f) := by
+  induction xs with
+  | nil => exact RealSimulates.nil
+  | cons a rest ih =>
+    rw [List.flatMap_cons, List.filterMap_append,
+      show (a :: rest).filterMap f = [a].filterMap f ++ rest.filterMap f from
+        List.filterMap_append (l := [a]) (l' := rest)]
+    exact (hstep a List.mem_cons_self).append
+      (ih fun b hb => hstep b (List.mem_cons_of_mem _ hb))
 
 /-- **Simulation of runs**: a simulating circuit started in `|x 0⟩` ends in the encoding of the
 final state of the simulated circuit started in `|x⟩`. -/

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BPlusTree.Basic
-public import CslibFrontier.Foundations.Data.List.SortedAssoc.Scan
+public import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
 # Search in B+-trees

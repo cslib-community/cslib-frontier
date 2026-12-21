@@ -50,7 +50,7 @@ theorem exists_language_mem_NP :
   have hV : ComputableInPolyTime V (encProd encBits encBits) encBool := by polytime [V]
   refine ⟨{w | ∃ c : List Bool,
     c.length = MCSP.certPolynomial.eval w.length ∧ V (w, c) = true},
-    ⟨MCSP.certPolynomial, V, hV, fun _ => Iff.rfl⟩, fun x => ?_⟩
+    Complexity.mem_NP.2 ⟨MCSP.certPolynomial, V, hV, fun _ => Iff.rfl⟩, fun x => ?_⟩
   change x ∈ SuccinctMCSP ↔ ∃ c : List Bool,
     c.length = MCSP.certPolynomial.eval (enc x).length ∧
       rawVerifier (decode (enc x), c) = true

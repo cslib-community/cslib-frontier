@@ -46,7 +46,7 @@ server emulates `m` distinct neighbours and no word is produced twice. The count
 `k + (2 ^ d + (d - 1) k) ℓ` of Theorem 1. Balance is a property of the cover; the source's
 "balancing" (end of Section 3.2, Section 3.4) refers instead to the split of communication between
 the user and the servers. Variable-length per-server answers and radius-`r` covers are formalized
-in `PIR.Indexed` and `PIR.GeneralCover` (`PIR.hasIndexedScheme_of_hammingDist` proves Theorem 1 for
+in `PIR.Basic` and `PIR.GeneralCover` (`PIR.hasIndexedScheme_of_hammingDist` proves Theorem 1 for
 arbitrary injective radius-`1` covering codes); in the uniform fixed-length model here, Theorem 1 is
 covered for balanced covers only. Every radius-`1` covering code gives a cover with `M = D`,
 emulating all neighbours (`PIR.RadiusOneCover.ofHammingDist`), with `k (2 d ℓ + 1)` bits; this is
@@ -188,7 +188,8 @@ theorem reconstruct_scheme (i : D → ι) (r : Unit) (a : S → Bool × (M → �
 theorem eval_serverQuery_scheme (s : S) (i : D → ι) :
     ProbComp.eval ((K.scheme ι).serverQuery s i) =
       ProbComp.eval ((cube D ι).serverQuery (K.code s) i) := by
-  rw [Scheme.eval_serverQuery, Scheme.eval_serverQuery, query_scheme, ProbComp.eval_map,
+  rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery, query_scheme,
+    ProbComp.eval_map,
     PMF.map_comp]
   rfl
 
@@ -202,7 +203,7 @@ theorem isPrivate_scheme : (K.scheme ι).IsPrivate :=
 /-- **The covering-code scheme is correct** [CGKS, Section 3.3][ChorGoldreichKushilevitzSudan1998]:
 the user reads the answer of every server of `PIR.cube`. -/
 theorem isCorrect_scheme : (K.scheme ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r q hrq
   rw [query_scheme, ProbComp.eval_map] at hrq
   obtain ⟨⟨r₀, q₀⟩, h₀, hrq⟩ := (PMF.mem_support_map_iff _ _ _).1 hrq

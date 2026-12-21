@@ -1,21 +1,19 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Formula
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Palindrome
 
 /-!
-# Non-commutative ABPs and Nisan's theorem
+# Non-commutative ABPs, palindromes, and formulas
 
-A concrete width-one ABP of degree `1` computing `x₀ + x₁` (nonvacuity of `NoncommABP`), its size,
-homogeneity holding and failing, and two entries of Nisan's matrix `M_1(x₀ x₁)` showing that the
-order of the variables matters. A width-one ABP of degree `2` computes `x₀ x₁`. With
-`one_le_rank_nisanMatrix` this gives `rank M_k(x₀ x₁) = 1` for `k ≤ 2`, so the least ABP size for
-`x₀ x₁` is exactly `3`: Nisan's theorem with the bound attained. For `x₀ x₀ + x₁ x₁` the middle
-matrix `M_1` is the `2 × 2` identity, so the least ABP size is exactly `1 + 2 + 1 = 4`, attained
-by the construction with a middle layer of width `2`.
+Concrete witnesses for Nisan's theorem on `NoncommABP`, the palindrome and doubled polynomials
+(`Pal_2`, `Pal_4`, `Doub_4`, `palCircuit`), and non-commutative formulas (Nisan's Lemma 1.1 and
+`leafCount` vs. `leafSize`).
 -/
 
 namespace CslibFrontierTests.ArithmeticNoncommutativeABP
@@ -158,5 +156,96 @@ example : ∃ A : NoncommABP ℚ (Fin 2) 2, A.polynomial = f01 ∧
 example (A : NoncommABP ℚ (Fin 2) 2) (hA : A.polynomial = f01) :
     (nisanMatrix 1 1 f01).rank ≤ A.width 1 :=
   hA ▸ A.rank_nisanMatrix_le_width 1 1 rfl
+
+section Palindrome
+
+open Cslib.Circuits
+
+/-- `Pal_2 = x₀ x₀ + x₁ x₁`. -/
+example : palindrome ℚ (Fin 2) 1 = ι ℚ 0 * ι ℚ 0 + ι ℚ 1 * ι ℚ 1 := by
+  rw [palindrome_succ, palindrome_zero, Fin.sum_univ_two, mul_one, mul_one]
+
+/-- `x₀ x₁ x₁ x₀` occurs in `Pal_4` ... -/
+example : coeff (FreeMonoid.ofFn ![0, 1] * FreeMonoid.ofFn ![1, 0])
+    (palindrome ℚ (Fin 2) 2) = 1 := by
+  rw [coeff_palindrome, ite_eq_left_iff.mpr]
+  intro h
+  exact absurd (funext fun i => by fin_cases i <;> rfl) h
+
+/-- ... but not in `Doub_4`. -/
+example : coeff (FreeMonoid.ofFn ![0, 1] * FreeMonoid.ofFn ![1, 0])
+    (doubled ℚ (Fin 2) 2) = 0 := by
+  rw [coeff_doubled, ite_eq_right_iff.mpr]
+  intro h
+  have := congrFun h 0
+  simp at this
+
+/-- `rank M_2(Pal_4) = 3 ^ 2` over three variables. -/
+example : (nisanMatrix 2 2 (palindrome ℚ (Fin 3) 2)).rank = 9 := by
+  rw [rank_nisanMatrix_palindrome, Fintype.card_fin]
+  norm_num
+
+/-- The least ABP size for `Pal_2` over two variables is `1 + 2 + 1 = 4`. -/
+example : IsLeast {s | ∃ A : NoncommABP ℚ (Fin 2) (1 + 1),
+    A.polynomial = palindrome ℚ (Fin 2) 1 ∧ A.size = s} 4 := by
+  have hf := isHomogeneous_palindrome (K := ℚ) (X := Fin 2) (m := 1)
+  have hf0 := palindrome_ne_zero (K := ℚ) (X := Fin 2) (m := 1)
+  have h := NoncommABP.isLeast_size hf hf0 two_ne_zero
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero] at h
+  rw [rank_nisanMatrix_zero_left hf hf0, rank_nisanMatrix_zero_right hf hf0] at h
+  have h1 := rank_nisanMatrix_palindrome (K := ℚ) (X := Fin 2) (m := 1)
+  rw [Fintype.card_fin] at h1
+  rwa [show 1 + 1 - 1 = 1 from rfl, h1] at h
+
+/-- Evaluated over `ℤ` at `(2, 3)`, the palindrome circuit for `m = 1` gives `2² + 3² = 13`. -/
+example : (palCircuit ℤ 2 1).eval (arithInterpretationWith ℤ (algebraMap ℤ ℤ)) ![2, 3] 0 = 13 := by
+  rw [eval_palCircuit, palindrome_succ, palindrome_zero]
+  simp [Fin.sum_univ_two]
+
+end Palindrome
+
+section Formula
+
+open Cslib.Automata.Weighted Cslib.Circuits Cslib.Circuits.Formula
+
+private abbrev F2 := Formula (arithSignature ℚ) 2
+private def addF (a b : F2) : F2 := .gate ArithOp.add ![a, b]
+private def mulF (a b : F2) : F2 := .gate ArithOp.mul ![a, b]
+private def xF (i : Fin 2) : F2 := .input i
+
+private theorem noncommPolynomial_addF (a b : F2) :
+    (addF a b).noncommPolynomial = a.noncommPolynomial + b.noncommPolynomial := by
+  simp [addF]
+
+private theorem noncommPolynomial_mulF (a b : F2) :
+    (mulF a b).noncommPolynomial = a.noncommPolynomial * b.noncommPolynomial := by
+  simp [mulF]
+
+private theorem noncommPolynomial_xF (i : Fin 2) : (xF i).noncommPolynomial = ι ℚ i := by
+  simp [xF]
+
+private def pal2 : F2 := addF (mulF (xF 0) (xF 0)) (mulF (xF 1) (xF 1))
+private def pal4 : F2 :=
+  addF (mulF (mulF (xF 0) pal2) (xF 0)) (mulF (mulF (xF 1) pal2) (xF 1))
+
+private theorem noncommPolynomial_pal2 : pal2.noncommPolynomial = palindrome ℚ (Fin 2) 1 := by
+  rw [palindrome_succ, palindrome_zero, Fin.sum_univ_two]
+  simp [pal2, noncommPolynomial_addF, noncommPolynomial_mulF, noncommPolynomial_xF]
+
+example : pal2.leafCount = 4 ∧ pal2.size = 3 ∧ pal4.leafCount = 12 := by decide +kernel
+
+private def const2 : F2 := .gate (ArithOp.const (2 : ℚ)) Fin.elim0
+
+example : (mulF (xF 0) const2).leafCount = 2 ∧ (mulF (xF 0) const2).leafSize = 1 := by
+  simp [mulF, xF, const2, ArithOp.arity, Fin.sum_univ_two]
+
+example : ∃ A : NoncommABP ℚ (Fin 2) 2,
+    A.polynomial = palindrome ℚ (Fin 2) 1 ∧ A.size ≤ 2 * (pal2.leafCount + 1) := by
+  have h : pal2.noncommPolynomial.IsHomogeneous 2 := by
+    rw [noncommPolynomial_pal2]
+    exact isHomogeneous_palindrome
+  simpa [noncommPolynomial_pal2] using exists_noncommABP_size_le pal2 h (by norm_num)
+
+end Formula
 
 end CslibFrontierTests.ArithmeticNoncommutativeABP

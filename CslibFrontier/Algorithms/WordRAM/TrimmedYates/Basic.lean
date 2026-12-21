@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.MinMax
 import Mathlib.Order.Nat
 
@@ -41,8 +42,8 @@ of covering product and ranked subset convolution ([ChanItakuraMaYu2026], Theore
 * `Cslib.Algorithms.WordRAM.TrimmedYates.HoldsTrie.mono_bound`, `HoldsTrie.congr_below`,
   `HoldsTrie.zero_root`: address-bound monotonicity, memory framing, and empty-root rules.
 * `Cslib.Algorithms.WordRAM.TrimmedYates.lowCount_pos`, `sum_range_sub_eq_highCount`,
-  `highCount_pos`, `le_highPeak_of_mem`, `highPeak_le_of_forall_card_eq`: combinatorial bounds on
-  low and high subset domains.
+  `highCount_pos`, `highCount_mono`, `le_highPeak_of_mem`, `highPeak_le_of_forall_card_le`:
+  combinatorial bounds on low and high subset domains.
 
 ## References
 
@@ -130,12 +131,12 @@ theorem HoldsTrie.mono_bound {mem : ℕ → ℕ} {b b' d root : ℕ} {fn : ℕ �
   obtain ⟨S, hS, ht⟩ := h
   exact ⟨S, fun a ha => ⟨(hS ha).1, (hS ha).2.trans_le hbb⟩, ht⟩
 
-/-- Memory writes strictly at or above `bound` preserve `HoldsTrie`. -/
+/-- Memory writes at address `0` or at or above `bound` preserve `HoldsTrie`. -/
 theorem HoldsTrie.congr_below {mem mem' : ℕ → ℕ} {bound d root : ℕ} {fn : ℕ → ℕ}
-    (h : HoldsTrie mem bound d root fn) (heq : ∀ a < bound, mem' a = mem a) :
+    (h : HoldsTrie mem bound d root fn) (heq : ∀ a, 1 ≤ a → a < bound → mem' a = mem a) :
     HoldsTrie mem' bound d root fn := by
   obtain ⟨S, hS, ht⟩ := h
-  exact ⟨S, hS, ht.congr_mem fun a ha => heq a (hS ha).2⟩
+  exact ⟨S, hS, ht.congr_mem fun a ha => heq a (hS ha).1 (hS ha).2⟩
 
 /-- Address `0` represents the identically zero depth-`d` table without allocating nodes. -/
 theorem HoldsTrie.zero_root (mem : ℕ → ℕ) (bound d : ℕ) :
@@ -226,9 +227,14 @@ theorem le_highPeak_of_mem {d : ℕ} (s : ℕ) {Cs : List (Finset (Fin d))} {C :
   simpa only [highPeak, List.foldr_map] using
     List.le_max_of_le' 0 (List.mem_map_of_mem (f := fun D => highCount #D s) hC) le_rfl
 
-theorem highPeak_le_of_forall_card_eq {d : ℕ} (s m : ℕ) {Cs : List (Finset (Fin d))}
-    (hCs : ∀ C ∈ Cs, #C = m) : highPeak s Cs ≤ highCount m s := by
+theorem highCount_mono (s : ℕ) : Monotone fun m => highCount m s := fun _ _ hab =>
+  (Finset.sum_le_sum fun j _ => Nat.choose_le_choose j hab).trans
+    (Finset.sum_le_sum_of_subset (Finset.Icc_subset_Icc_right hab))
+
+theorem highPeak_le_of_forall_card_le {d : ℕ} (s m : ℕ) {Cs : List (Finset (Fin d))}
+    (hCs : ∀ C ∈ Cs, #C ≤ m) : highPeak s Cs ≤ highCount m s := by
   rw [highPeak, ← List.foldr_map (f := fun C => highCount #C s) (g := max)]
-  exact List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr fun C hC => by rw [hCs C hC])
+  exact List.max_le_of_forall_le _ _
+    (List.forall_mem_map.mpr fun C hC => highCount_mono s (hCs C hC))
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

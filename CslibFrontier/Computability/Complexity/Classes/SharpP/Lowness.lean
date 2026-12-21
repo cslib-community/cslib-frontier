@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.SBP
 public import CslibFrontier.Computability.Complexity.Classes.US
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -64,7 +64,7 @@ This module completes the unsigned and signed counting oracle-lowness characteri
   for `ModPWithOracle k`, `coModPWithOracle k`, and `ParityPWithOracle` via
   `GapPWithOracle_eq_GapP_of_mem_SPP` and `mem_ModP_iff_exists_GapP`.
 
-All results use the library's strict polynomial-time adaptive word-oracle verifier model; no
+All results use the library's strict polynomial-time adaptive function-oracle verifier model; no
 nondeterministic oracle-machine counting characterization or `FP^A`-threshold `SBP` relativization
 is claimed.
 
@@ -396,7 +396,7 @@ theorem UPWithOracle_subset_FewPWithOracle (A : Set (List Bool)) (enc : α ↪ L
 theorem FewPWithOracle_subset_NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     FewPWithOracle A enc ⊆ NPWithOracle A enc := by
   rintro L ⟨f, ⟨p, V, hV, hf⟩, -, -, hL⟩
-  refine ⟨p, V, hV, fun a => ?_⟩
+  refine mem_NPWithOracle.2 ⟨p, V, hV, fun a => ?_⟩
   rw [hL a, hf a, acceptCount_pos_iff]
 
 /-- `UPWithOracle` is contained in `NPWithOracle`. -/
@@ -670,19 +670,8 @@ theorem SharpPWithOracle.natCast_mem (n : ℕ) : (n : α → ℕ) ∈ SharpPWith
 `SharpPWithOracle` constant multiplication. -/
 theorem GapPWithOracle.exists_SharpPWithOracle_emod {g : α → ℤ}
     (hg : g ∈ GapPWithOracle A enc) (hk : 0 < k) :
-    ∃ f ∈ SharpPWithOracle A enc, ∀ a, (f a : ℤ) % k = g a % k := by
-  obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
-  refine ⟨f₁ + (fun _ => k - 1) * f₂,
-    SharpPWithOracle.add_mem h₁
-      (SharpPWithOracle.mul_mem (SharpPWithOracle.natCast_mem (k - 1)) h₂),
-    fun a => ?_⟩
-  have heq : ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) =
-      (f₁ a : ℤ) - f₂ a + k * f₂ a := by
-    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub (by lia : 1 ≤ k)]
-    push_cast
-    ring
-  change ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) % k = g a % k
-  rw [heq, hg a, Int.add_mul_emod_self_left]
+    ∃ f ∈ SharpPWithOracle A enc, ∀ a, (f a : ℤ) % k = g a % k :=
+  exists_emod_of_mem_gapSet (SharpPWithOracle.subsemiring A enc) hg hk
 
 /-- For a positive fixed modulus, nonzero residues of `GapPWithOracle` functions define
 `ModPWithOracle`. -/

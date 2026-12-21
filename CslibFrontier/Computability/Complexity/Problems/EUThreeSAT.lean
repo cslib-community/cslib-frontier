@@ -72,14 +72,15 @@ theorem computableInPolyTime_syntaxCheck :
 def verifier (x : CNF ℕ × List Bool) : Bool := syntaxCheck x.1 && SAT.verifier x
 
 /-- The syntax guard preserves the usual first-occurrence certificate convention. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier EUThreeSAT := by
+theorem isVerifier : ∀ a, a ∈ EUThreeSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
   have h : EUThreeSAT = {φ | syntaxCheck φ = true ∧ φ ∈ SAT} :=
     Set.ext fun φ => by simp [EUThreeSAT, syntaxCheck_iff, SAT]
-  exact h ▸ SAT.isVerifier.guard
+  exact h ▸ mem_iff_exists_certificate_guard _ SAT.isVerifier
 
 /-- EU3SAT belongs to NP under the ordinary binary formula encoding. -/
 theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
 
 /-- Read a literal position, supplying a fixed value outside the clause. -/
 theorem computableInPolyTime_literalAt (i : ℕ) :

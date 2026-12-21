@@ -39,7 +39,8 @@ coefficient of the middle sums. The circuit has `r * n ^ (t + 1)` lower product 
 ## Main results
 
 * `Cslib.Circuits.DepthFive.exists_circuit_imm_of_le_mul`: the circuit for any block length.
-* `Cslib.Circuits.DepthFive.exists_circuit_size_le_rpow`: size at most `n ^ (√n + 4)`.
+* `Cslib.Circuits.DepthFive.exists_circuit_size_le_rpow`: inner-layer gate count (`Circuit.size`)
+  at most `n ^ (√n + 4)`.
 
 ## References
 
@@ -52,6 +53,7 @@ public section
 namespace Cslib.Circuits.DepthFive
 
 open MvPolynomial Cslib.Circuits.Arithmetic
+open Cslib.ForMathlib.List (prod_ofFn_dite_lt)
 
 variable {K : Type*} [CommSemiring K] {n : ℕ} [NeZero n]
 
@@ -81,7 +83,7 @@ private theorem prod_block_apply (t j : ℕ) (Q : Fin (t + 1) → Fin n) :
       simp [hi, hi', Matrix.one_apply]
   simp_rw [key]
   rw [Finset.prod_mul_distrib, ← List.prod_ofFn,
-    List.prod_ofFn_dite_lt (Nat.min_le_left _ _) (fun k : Fin (min t (n - j * t)) =>
+    prod_ofFn_dite_lt (Nat.min_le_left _ _) (fun k : Fin (min t (n - j * t)) =>
       (X ((⟨j * t + k, by have := k.isLt; omega⟩ : Fin n),
         Q ⟨k, by have := k.isLt; omega⟩, Q ⟨k + 1, by have := k.isLt; omega⟩) : MvPolynomial _ K)),
     List.prod_ofFn, ← map_prod, Finset.prod_ite_zero, mul_comm]
@@ -102,7 +104,7 @@ theorem exists_circuit_imm_of_le_mul (K : Type*) [CommSemiring K] {n : ℕ} [NeZ
     (fun j Q k => ((⟨j * t + k, by have := k.isLt; omega⟩ : Fin n),
       Q ⟨k, by have := k.isLt; omega⟩, Q ⟨k + 1, by have := k.isLt; omega⟩))
   refine ⟨d, hd.trans ?_, by simpa using hs⟩
-  rw [imm, ← List.prod_ofFn_dite_lt h (immMatrix K n n), List.ofFn_mul, List.prod_flatten,
+  rw [imm, ← prod_ofFn_dite_lt h (immMatrix K n n), List.ofFn_mul, List.prod_flatten,
     List.map_ofFn]
   refine congrArg (fun L : List (Matrix (Fin n) (Fin n) _) => L.prod 0 0)
     (congrArg List.ofFn (funext fun j => Matrix.ext fun a b => ?_))
@@ -146,8 +148,10 @@ private theorem count_le {n : ℕ} (hn : 2 ≤ n) :
     _ = n ^ (s + 4) := by ring
 
 /-- **Homogeneous depth-five upper bound for `IMM`.** Over every commutative semiring and for
-every `n ≥ 2`, some syntactically homogeneous `ΣΠΣΠΣ` circuit computing `IMM_{n,n}` has size at
-most `n ^ (√n + 4)`. -/
+every `n ≥ 2`, some syntactically homogeneous `ΣΠΣΠΣ` circuit computing `IMM_{n,n}` has
+`d.size ≤ n ^ (√n + 4)`, where `Circuit.size` (`c.lower + c.middle + c.upper`) counts only the
+three inner layers (lower product, middle sum, and upper product gates), excluding variable
+leaves, bottom sum gates, and the output gate. -/
 theorem exists_circuit_size_le_rpow (K : Type*) [CommSemiring K] {n : ℕ} [NeZero n]
     (hn : 2 ≤ n) :
     ∃ d : Circuit K (Fin n × Fin n × Fin n),

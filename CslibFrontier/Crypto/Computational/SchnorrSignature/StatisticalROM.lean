@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
-public import CslibFrontier.Computability.Interactive.Security.Oracle
+public import CslibFrontier.Computability.Interactive.Security.Oracle -- shake: keep
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 
@@ -87,14 +87,14 @@ theorem closeTo_runWith_schnorrEncodedROMScheme
 one error per signing call. The final verification uses the same cache; repeated signing requests
 remain allowed. The right side is the existing canonical word game, with total outer signature
 decoding. -/
-theorem closeTo_eufCmaGame_schnorrNativeROMScheme (hm : 2 ^ m ≤ F.order d)
+theorem closeTo_eufCmaGame_schnorrNativeROMScheme
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
     CloseTo (eufCmaGame (F.schnorrNativeROMScheme n d m) A)
-      (eufCmaGame (F.schnorrWordROMScheme d hm) (F.schnorrDecodedForger d A))
+      (eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A))
       ((Qs + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   unfold schnorrNativeROMScheme
-  rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d hm A]
+  rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d A]
   have hhandler (sk : List Bool) :
       handler (F.schnorrEncodedROMScheme d m (ProbComp.eval (F.schnorrSigKeyGen n d))
         ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk =
@@ -127,8 +127,8 @@ and nonce laws of the native scheme before statistical transport. -/
 theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
-    (width : ℕ → ℕ) (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    (width : ℕ → ℕ)
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
@@ -142,23 +142,25 @@ theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
         CloseTo
           (wordEufCmaGame (encBitString (width n))
             (F.schnorrNativeROMScheme n (description n) (width n)) (program n))
-          (eufCmaGame (F.schnorrWordROMScheme (description n) (hwq n))
+          (eufCmaGame (F.schnorrWordROMScheme (description n) (width n))
             (F.schnorrDecodedForger (description n) A))
           ((budget + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   obtain ⟨genC, genD, hgenLength⟩ := F.isPPTOn_schnorrSigKeyGen.length_le
   obtain ⟨keyC, keyD, hinputBound⟩ := polynomiallyBounded_iff_le.mp
     (show PolynomiallyBounded fun n =>
         genC * ((encProd encUnary F.encDesc (n, description n)).length + 1) ^ genD by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]; fun_prop)
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
+      fun_prop)
   obtain ⟨k, Control, hfinite, machine, c, e, hefficient, hgame⟩ :=
     exists_eufCmaGame_savedCoinForger (gen := fun n => F.schnorrSigKeyGen n (description n))
       (program := program)
       (fun n keys hkeys => (length_le_encProd_left encBits encBits keys).trans
-        ((hgenLength (n, description n) keys hkeys).trans (hinputBound n))) hprogram
-  refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, hefficient, fun n => ?_⟩
-  obtain ⟨hbudget, heq⟩ := hgame n (BitString (width n)) (encBitString (width n))
-    (F.schnorrNativeROMScheme n (description n) (width n)) rfl
-  exact ⟨hbudget, heq ▸ F.closeTo_eufCmaGame_schnorrNativeROMScheme (description n) n (width n)
-    (hwq n) _ hbudget⟩
+        ((hgenLength (n, description n) keys hkeys).trans (hinputBound n)))
+      hprogram
+  exact ⟨k, Control, hfinite, machine, c, e, keyC, keyD, hefficient, fun n =>
+    let ⟨hbudget, heq⟩ := hgame n (BitString (width n)) (encBitString (width n))
+      (F.schnorrNativeROMScheme n (description n) (width n)) rfl
+    ⟨hbudget, heq ▸ F.closeTo_eufCmaGame_schnorrNativeROMScheme (description n) n (width n)
+      _ hbudget⟩⟩
 
 end Cslib.Crypto.PrimeOrderGroupFamily

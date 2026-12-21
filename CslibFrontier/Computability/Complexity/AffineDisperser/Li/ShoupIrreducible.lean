@@ -21,13 +21,13 @@ public import Mathlib.RingTheory.Polynomial.Cyclotomic.Basic
 import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Data.Nat.ModEq
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
 import Mathlib.FieldTheory.Minpoly.Field
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.RingTheory.AdjoinRoot
@@ -580,9 +580,8 @@ private theorem evalL_shoupLAdd {K L : Type*} [Field K] [Field L]
     [Algebra (ZMod 2) K] [Algebra K L] (ζ : K) (y : L) (q : ℕ)
     (a b : List (List Bool)) :
     evalL ζ y q (shoupLAdd q a b) = evalL ζ y q a + evalL ζ y q b := by
-  simp only [evalL, shoupLAdd, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [List.getD_map_range _ _ i.isLt, polyOfBits_polyAdd, map_add, map_add, add_mul]
+  sum_ring [evalL, shoupLAdd, List.getD_map_range _ _ (Fin.isLt _), polyOfBits_polyAdd, map_add,
+    add_mul]
 
 private theorem evalL_shoupLMul {K L : Type*} [Field K] [Field L]
     [Algebra (ZMod 2) K] [Algebra K L] {ζ : K} {y : L} {q : ℕ} (hq0 : 0 < q)
@@ -605,9 +604,7 @@ private theorem evalL_shoupLMul {K L : Type*} [Field K] [Field L]
   let T : ℕ → ℕ → L := fun i j =>
     algebraMap K L ((polyOfBits (polyMul (a.getD i []) (b.getD j []))).aeval ζ) * y ^ (i + j)
   have hprod : evalL ζ y q a * evalL ζ y q b = ∑ p : Fin q × Fin q, T p.1.val p.2.val := by
-    rw [evalL, evalL, Finset.sum_mul_sum, Fintype.sum_prod_type]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
-      simp only [T, polyOfBits_polyMul, map_mul, pow_add]; ring
+    sum_ring [evalL, Fintype.sum_prod_type, T, polyOfBits_polyMul, map_mul, pow_add]
   let e : Fin q × Fin q ≃ Fin q × Fin q :=
     ⟨fun p => (p.1, p.2 - p.1), fun p => (p.1, p.1 + p.2),
       fun p => by ext <;> simp, fun p => by ext <;> simp⟩
@@ -783,11 +780,7 @@ private theorem shoupMinPolyMatrix_mulVec_zero_iff {K L : Type*} [Field K] [Fiel
           rw [List.getD_eq_default _ _ (not_lt.mp (Finset.mem_range.not.mp hj)),
             bitEquiv_symm_false, mul_zero, zero_smul]
       · simp_rw [hbK]; exact (Fin.sum_univ_eq_sum_range _ m).symm
-    simp_rw [hterm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_smul, Finset.sum_comm]
-    exact congrArg (· • bL i) (Finset.sum_congr rfl fun j _ => (Finset.sum_smul ..).symm)
+    sum_ring [hterm, d, Algebra.smul_def, map_sum, map_mul]
   have hmul : ∀ idx : Fin (q * m),
       (rowsToZModMatrix (q * m) (q + 1) (shoupMinPolyMatrix q m pows) *ᵥ v) idx =
         d ⟨idx.val / m, Nat.div_lt_of_lt_mul (mul_comm q m ▸ idx.isLt)⟩
@@ -846,7 +839,7 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
     let bL : Basis (Fin q) K L := pbL.basis.reindex (finCongr hpbL_dim)
     have hbL : ∀ i : Fin q, bL i = y ^ i.val := fun i => by rw [Basis.reindex_apply, hpbL_coe]; rfl
     have hLHS : bL.repr βL ⟨1, by omega⟩ = 1 := by
-      rw [hβL_eq, map_sum, Finsupp.finsetSum_apply, Finset.sum_eq_single 0]
+      rw [hβL_eq, map_sum, sum_apply, Finset.sum_eq_single 0]
       · rw [zero_mul, pow_zero, pow_one, ← (hbL ⟨1, by omega⟩).trans (pow_one y),
           Basis.repr_self, Finsupp.single_eq_same]
       · intro s hs hs0
@@ -854,58 +847,23 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
             (ζ ^ (2 ^ (s * q) / q)) • bL ⟨2 ^ (s * q) % q, Nat.mod_lt _ (by omega)⟩ := by
           nth_rw 1 [← Nat.div_add_mod (2 ^ (s * q)) q]
           rw [pow_add, pow_mul, hy_pow, ← map_pow, ← Algebra.smul_def, hbL]
-        rw [hy_s, map_smul, Finsupp.smul_apply, Basis.repr_self, Finsupp.single_apply,
+        rw [hy_s, map_smul, smul_apply, Basis.repr_self, Finsupp.single_apply,
           ite_eq_right fun hfin => hm_min s (Nat.pos_of_ne_zero hs0) (Finset.mem_range.mp hs)
-            (two_pow_mod_pow_eq hq s ▸ congrArg Fin.val hfin), smul_zero]
+            (two_pow_mod_pow_eq hq s ▸ congrArg Fin.val hfin.symm), smul_zero]
       · exact fun hm0 => absurd (Finset.mem_range.mpr (by omega : 0 < m)) hm0
     have hRHS : bL.repr (algebraMap (ZMod 2) L a) ⟨1, by omega⟩ = 0 := by
       have ha : algebraMap (ZMod 2) L a = algebraMap (ZMod 2) K a • bL ⟨0, by omega⟩ := by
         rw [Algebra.smul_def, hbL, pow_zero, mul_one, IsScalarTower.algebraMap_apply (ZMod 2) K L]
-      rw [ha, map_smul, Finsupp.smul_apply, Basis.repr_self, Finsupp.single_apply,
-        ite_eq_right fun h => absurd (congrArg Fin.val h) Nat.zero_ne_one, smul_zero]
+      rw [ha, map_smul, smul_apply, Basis.repr_self, Finsupp.single_apply,
+        ite_eq_right fun h => absurd (congrArg Fin.val h.symm) Nat.zero_ne_one, smul_zero]
     exact one_ne_zero (hLHS.symm.trans (heq ▸ hRHS))
   have hβ_int := IsIntegral.of_finite (ZMod 2) βL
   refine ⟨hβ_notin, ?_⟩
-  let E := IntermediateField.adjoin (ZMod 2) ({βL} : Set L)
   set d := (minpoly (ZMod 2) βL).natDegree
-  have : Module.Finite (ZMod 2) E :=
-    FiniteDimensional.of_finrank_pos (IntermediateField.adjoin.finrank hβ_int ▸
-      minpoly.natDegree_pos hβ_int)
-  have : Finite E := Module.finite_of_finite (ZMod 2)
-  classical
-  let : Fintype E := Fintype.ofFinite E
-  let S_if : IntermediateField (ZMod 2) L :=
-    { carrier := {x : L | x ^ (2 ^ q) = x}
-      mul_mem' := fun hx hy => by
-        dsimp at hx hy ⊢
-        rw [mul_pow, hx, hy]
-      one_mem' := one_pow _
-      add_mem' := fun hx hy => by
-        dsimp at hx hy ⊢
-        rw [add_pow_char_pow, hx, hy]
-      zero_mem' := zero_pow (by positivity)
-      algebraMap_mem' := fun c => by
-        dsimp
-        rw [← map_pow]
-        congr 1
-        fin_cases c <;> [exact zero_pow (by positivity); exact one_pow _]
-      inv_mem' := fun {x} hx => by
-        dsimp at hx ⊢
-        rw [inv_pow, hx] }
-  have hE_le : E ≤ S_if :=
-    IntermediateField.adjoin_le_iff.mpr (Set.singleton_subset_iff.mpr hβ_frob)
-  obtain ⟨w, hw⟩ := IsCyclic.exists_generator (α := Eˣ)
-  have hw_ord : orderOf w = 2 ^ d - 1 := by
-    rw [orderOf_eq_card_of_forall_mem_zpowers hw, Nat.card_eq_fintype_card, Fintype.card_units,
-      Module.card_eq_pow_finrank (K := ZMod 2) (V := E), ZMod.card,
-      IntermediateField.adjoin.finrank hβ_int]
-  have hw_pow : w ^ (2 ^ q - 1) = 1 := by
-    rw [← mul_left_inj w, ← pow_succ, Nat.sub_add_cancel Nat.one_le_two_pow, one_mul]
-    exact Units.ext (Subtype.ext (by
-      simpa only [Units.val_pow_eq_pow_val, IntermediateField.coe_pow] using
-        show ((w : E) : L) ^ (2 ^ q) = ((w : E) : L) from hE_le (w : E).property))
-  rcases hq.eq_one_or_self_of_dvd d ((Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mp
-      (hw_ord ▸ orderOf_dvd_iff_pow_eq_one.mpr hw_pow)) with h1 | hq_eq
+  have hd_dvd : d ∣ q :=
+    (Cslib.pow_card_pow_eq_self_iff (minpoly.irreducible hβ_int) (minpoly.aeval (ZMod 2) βL)).mp
+      (by rwa [ZMod.card])
+  rcases hq.eq_one_or_self_of_dvd d hd_dvd with h1 | hq_eq
   · obtain ⟨c, hc⟩ := minpoly.natDegree_eq_one_iff.mp h1; exact absurd hc.symm (hβ_notin c)
   · exact hq_eq
 

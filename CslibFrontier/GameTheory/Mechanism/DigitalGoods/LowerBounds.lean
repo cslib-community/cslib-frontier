@@ -108,6 +108,8 @@ remains open under issue `#7789`. No running-time claim is made.
 -/
 
 open Finset
+open Cslib.ForMathlib.Fintype (IsOrderStatistic orderStatistic
+  orderStatistic_eq_of_isOrderStatistic)
 open scoped BigOperators
 
 public section
@@ -1447,12 +1449,13 @@ variable {ι : Type*} [Fintype ι]
 
 /-- **Limited-supply single-price benchmark `ℱ⁽²˒ᵏ⁾`** ([HartlineKarlin2007], Exercise 13.9,
 p. 361): `max_{2 ≤ m ≤ min k |ι|} m · v_(m)`, where `v_(m)` is the `m`-th largest valuation
-(`Fintype.orderStatistic b (|ι| - m)`), or `0` when fewer than `2` items or bidders exist. -/
+(`Cslib.ForMathlib.Fintype.orderStatistic b (|ι| - m)`), or `0` when fewer than `2` items or
+bidders exist. -/
 @[expose] noncomputable def optimalProfitTwoLimited (k : ℕ) (b : ι → ℝ) : ℝ :=
   if h : 2 ≤ min k (Fintype.card ι) then
     haveI : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
     (Finset.Icc 2 (min k (Fintype.card ι))).sup' (nonempty_Icc.2 h) fun m =>
-      (m : ℝ) * Fintype.orderStatistic b (Fintype.card ι - m)
+      (m : ℝ) * orderStatistic b (Fintype.card ι - m)
   else 0
 
 variable [LinearOrder ι]
@@ -1487,12 +1490,12 @@ private theorem topKSet_update_eq {k : ℕ} {b : ι → ℝ} {i : ι} {z : ℝ}
   classical
   have hchar : ∀ (c : ι → ℝ), MultiUnit.Wins k c i → ∀ j : ι, j ≠ i →
       (MultiUnit.Wins k c j ↔
-        ((univ.erase i).filter fun m => MultiUnit.Beats c m j).card < k - 1) := by
+        ((univ.erase i).filter fun m => PriorityOrder.Beats c m j).card < k - 1) := by
     intro c hci j hji
-    have hsplit : MultiUnit.rank c j =
-        ((univ.erase i).filter fun m => MultiUnit.Beats c m j).card +
-          if MultiUnit.Beats c i j then 1 else 0 := by
-      rw [MultiUnit.rank_def]
+    have hsplit : PriorityOrder.rank c j =
+        ((univ.erase i).filter fun m => PriorityOrder.Beats c m j).card +
+          if PriorityOrder.Beats c i j then 1 else 0 := by
+      rw [PriorityOrder.rank, PriorityOrder.rankIn]
       have huniv : (univ : Finset ι) = insert i (univ.erase i) := (insert_erase (mem_univ i)).symm
       conv_lhs => rw [huniv]
       rw [filter_insert]
@@ -1500,25 +1503,26 @@ private theorem topKSet_update_eq {k : ℕ} {b : ι → ℝ} {i : ι} {z : ℝ}
       · rw [card_insert_of_notMem (fun hm => (mem_erase.1 (mem_filter.1 hm).1).1 rfl)]
       · rw [add_zero]
     have hk1 : 1 ≤ k := Nat.one_le_iff_ne_zero.2 fun h0 => Nat.not_lt_zero _ (h0 ▸ hci)
-    by_cases hbeat : MultiUnit.Beats c i j
+    by_cases hbeat : PriorityOrder.Beats c i j
     · simp only [MultiUnit.Wins, hsplit, hbeat, ↓reduceIte]
       omega
-    · have hji_beat : MultiUnit.Beats c j i :=
-        (MultiUnit.beats_trichotomous hji).resolve_right hbeat
-      have hrank_lt : MultiUnit.rank c j < MultiUnit.rank c i := MultiUnit.rank_lt_of_beats hji_beat
+    · have hji_beat : PriorityOrder.Beats c j i :=
+        (PriorityOrder.beats_trichotomous hji).resolve_right hbeat
+      have hrank_lt : PriorityOrder.rank c j < PriorityOrder.rank c i :=
+        PriorityOrder.rank_lt_of_beats hji_beat
       simp only [MultiUnit.Wins, hsplit, hbeat, ↓reduceIte, add_zero] at hrank_lt ⊢
-      have hci' : MultiUnit.rank c i < k := hci
+      have hci' : PriorityOrder.rank c i < k := hci
       constructor <;> intro _ <;> omega
   ext j
   simp only [topKSet, mem_filter, mem_univ, true_and]
   by_cases hji : j = i
   · subst hji; exact ⟨fun _ => h1, fun _ => h2⟩
   · rw [hchar (Function.update b i z) h2 j hji, hchar b h1 j hji]
-    have hfilt : ((univ.erase i).filter fun m => MultiUnit.Beats (Function.update b i z) m j) =
-        (univ.erase i).filter fun m => MultiUnit.Beats b m j :=
+    have hfilt : ((univ.erase i).filter fun m => PriorityOrder.Beats (Function.update b i z) m j) =
+        (univ.erase i).filter fun m => PriorityOrder.Beats b m j :=
       filter_congr fun m hm => by
         have hmi : m ≠ i := (mem_erase.1 hm).1
-        simp only [MultiUnit.Beats, Function.update_of_ne hji, Function.update_of_ne hmi]
+        simp only [PriorityOrder.Beats, Function.update_of_ne hji, Function.update_of_ne hmi]
     rw [hfilt]
 
 /-- On `topKBids k b`, every order statistic matches the corresponding top order statistic of `b`,
@@ -1540,9 +1544,9 @@ private theorem optimalProfitTwo_topKBids (k : ℕ) {b : ι → ℝ} (hb : 0 ≤
     refine Finset.sup'_congr (nonempty_Icc.2 hm2) rfl fun t ht => ?_
     obtain ⟨ht2, htm⟩ := mem_Icc.1 ht
     congr 1
-    -- Both order statistics equal `b i*` where `i*` has `MultiUnit.rank b i* = t - 1`.
+    -- Both order statistics equal `b i*` where `i*` has `PriorityOrder.rank b i* = t - 1`.
     have ht1_lt_n : t - 1 < n := by omega
-    obtain ⟨istar, histar⟩ := MultiUnit.exists_rank_eq (b := b) ht1_lt_n
+    obtain ⟨istar, histar⟩ := PriorityOrder.exists_rank_eq (s := b) ht1_lt_n
     have histar_top : istar ∈ topKSet k b :=
       mem_filter.2 ⟨mem_univ _, by rw [MultiUnit.Wins, histar]; omega⟩
     let rstar : Fin m := (topKOrderIso k b).symm ⟨istar, histar_top⟩
@@ -1550,90 +1554,91 @@ private theorem optimalProfitTwo_topKBids (k : ℕ) {b : ι → ℝ} (hb : 0 ≤
       dsimp only [topKBids, rstar]
       rw [(topKOrderIso k b).apply_symm_apply]
     have hcard_full : ∀ c : ℕ, c ≤ n →
-        (univ.filter fun j : ι => c ≤ MultiUnit.rank b j).card = n - c := by
+        (univ.filter fun j : ι => c ≤ PriorityOrder.rank b j).card = n - c := by
       intro c hc
-      have hinj : Set.InjOn (MultiUnit.rank b)
-          ↑(univ.filter fun j : ι => c ≤ MultiUnit.rank b j) :=
-        (MultiUnit.rank_injective b).injOn
+      have hinj : Set.InjOn (PriorityOrder.rank b)
+          ↑(univ.filter fun j : ι => c ≤ PriorityOrder.rank b j) :=
+        (PriorityOrder.rank_injective b).injOn
       rw [← Finset.card_image_of_injOn hinj]
       have himg :
-          (univ.filter fun j : ι => c ≤ MultiUnit.rank b j).image (MultiUnit.rank b) =
+          (univ.filter fun j : ι => c ≤ PriorityOrder.rank b j).image (PriorityOrder.rank b) =
             Finset.Ico c n := by
         ext r
         simp only [mem_image, mem_filter, mem_univ, true_and, mem_Ico]
         constructor
-        · rintro ⟨j, hj, rfl⟩; exact ⟨hj, MultiUnit.rank_lt_card b j⟩
+        · rintro ⟨j, hj, rfl⟩; exact ⟨hj, PriorityOrder.rank_lt_card b j⟩
         · rintro ⟨hrc, hrn⟩
-          obtain ⟨j, hj⟩ := MultiUnit.exists_rank_eq (b := b) hrn
+          obtain ⟨j, hj⟩ := PriorityOrder.exists_rank_eq (s := b) hrn
           exact ⟨j, by omega, hj⟩
       rw [himg, Nat.card_Ico]
     have hcard_top : ∀ c : ℕ, c ≤ m →
-        (univ.filter fun r : Fin m => c ≤ MultiUnit.rank b (topKOrderIso k b r).val).card =
+        (univ.filter fun r : Fin m => c ≤ PriorityOrder.rank b (topKOrderIso k b r).val).card =
           m - c := by
       intro c hc
-      have hinj : Set.InjOn (fun r : Fin m => MultiUnit.rank b (topKOrderIso k b r).val)
-          ↑(univ.filter fun r : Fin m => c ≤ MultiUnit.rank b (topKOrderIso k b r).val) :=
-        fun _ _ _ _ h => (topKOrderIso k b).injective (Subtype.ext (MultiUnit.rank_injective b h))
+      have hinj : Set.InjOn (fun r : Fin m => PriorityOrder.rank b (topKOrderIso k b r).val)
+          ↑(univ.filter fun r : Fin m => c ≤ PriorityOrder.rank b (topKOrderIso k b r).val) :=
+        fun _ _ _ _ h =>
+          (topKOrderIso k b).injective (Subtype.ext (PriorityOrder.rank_injective b h))
       rw [← Finset.card_image_of_injOn hinj]
       have himg :
-          (univ.filter fun r : Fin m => c ≤ MultiUnit.rank b (topKOrderIso k b r).val).image
-            (fun r : Fin m => MultiUnit.rank b (topKOrderIso k b r).val) = Finset.Ico c m := by
+          (univ.filter fun r : Fin m => c ≤ PriorityOrder.rank b (topKOrderIso k b r).val).image
+            (fun r : Fin m => PriorityOrder.rank b (topKOrderIso k b r).val) = Finset.Ico c m := by
         ext s
         simp only [mem_image, mem_filter, mem_univ, true_and, mem_Ico]
         constructor
         · rintro ⟨r, hr, rfl⟩
-          have hlt_k : MultiUnit.rank b (topKOrderIso k b r).val < k :=
+          have hlt_k : PriorityOrder.rank b (topKOrderIso k b r).val < k :=
             (mem_filter.1 (topKOrderIso k b r).property).2
-          exact ⟨hr, lt_min hlt_k (MultiUnit.rank_lt_card b _)⟩
+          exact ⟨hr, lt_min hlt_k (PriorityOrder.rank_lt_card b _)⟩
         · rintro ⟨hsc, hsm⟩
           obtain ⟨j, hj⟩ :=
-            MultiUnit.exists_rank_eq (b := b) (lt_of_lt_of_le hsm (min_le_right _ _))
+            PriorityOrder.exists_rank_eq (s := b) (lt_of_lt_of_le hsm (min_le_right _ _))
           have hj_top : j ∈ topKSet k b := mem_filter.2
             ⟨mem_univ _, by rw [MultiUnit.Wins, hj]; exact lt_of_lt_of_le hsm (min_le_left _ _)⟩
           refine ⟨(topKOrderIso k b).symm ⟨j, hj_top⟩, ?_, ?_⟩
           · rw [(topKOrderIso k b).apply_symm_apply]; dsimp only; omega
           · rw [(topKOrderIso k b).apply_symm_apply]; exact hj
       rw [himg, Nat.card_Ico]
-    have hos_full : Fintype.IsOrderStatistic b (n - t) (b istar) := by
+    have hos_full : IsOrderStatistic b (n - t) (b istar) := by
       refine ⟨⟨istar, rfl⟩, ?_, ?_⟩
       · have hsub : (univ.filter fun j : ι => b j < b istar) ⊆
-            univ.filter fun j : ι => t ≤ MultiUnit.rank b j := fun j hj =>
+            univ.filter fun j : ι => t ≤ PriorityOrder.rank b j := fun j hj =>
           mem_filter.2 ⟨mem_univ _, by
-            have := MultiUnit.rank_lt_of_beats (Or.inl (mem_filter.1 hj).2)
+            have := PriorityOrder.rank_lt_of_beats (Or.inl (mem_filter.1 hj).2)
             omega⟩
         exact (card_le_card hsub).trans_eq (hcard_full t (by omega))
-      · have hsup : (univ.filter fun j : ι => t - 1 ≤ MultiUnit.rank b j) ⊆
+      · have hsup : (univ.filter fun j : ι => t - 1 ≤ PriorityOrder.rank b j) ⊆
             univ.filter fun j : ι => b j ≤ b istar := fun j hj =>
           mem_filter.2 ⟨mem_univ _, by
             by_contra hlt; push Not at hlt
-            have := MultiUnit.rank_lt_of_beats (Or.inl hlt)
+            have := PriorityOrder.rank_lt_of_beats (Or.inl hlt)
             have := (mem_filter.1 hj).2
             omega⟩
         have hlt_card : n - t < n - (t - 1) := by omega
         exact hlt_card.trans_le (hcard_full (t - 1) (by omega) ▸ card_le_card hsup)
-    have hos_top : Fintype.IsOrderStatistic (topKBids k b) (m - t) (b istar) := by
+    have hos_top : IsOrderStatistic (topKBids k b) (m - t) (b istar) := by
       refine ⟨⟨rstar, hrstar_bid⟩, ?_, ?_⟩
       · have hsub : (univ.filter fun r : Fin m => topKBids k b r < b istar) ⊆
-            univ.filter fun r : Fin m => t ≤ MultiUnit.rank b (topKOrderIso k b r).val :=
+            univ.filter fun r : Fin m => t ≤ PriorityOrder.rank b (topKOrderIso k b r).val :=
           fun r hr => mem_filter.2 ⟨mem_univ _, by
             have hlt : b (topKOrderIso k b r).val < b istar := (mem_filter.1 hr).2
-            have := MultiUnit.rank_lt_of_beats (Or.inl hlt)
+            have := PriorityOrder.rank_lt_of_beats (Or.inl hlt)
             omega⟩
         exact (card_le_card hsub).trans_eq (hcard_top t (by omega))
       · have hsup :
-            (univ.filter fun r : Fin m => t - 1 ≤ MultiUnit.rank b (topKOrderIso k b r).val) ⊆
+            (univ.filter fun r : Fin m => t - 1 ≤ PriorityOrder.rank b (topKOrderIso k b r).val) ⊆
               univ.filter fun r : Fin m => topKBids k b r ≤ b istar := fun r hr =>
           mem_filter.2 ⟨mem_univ _, by
             by_contra hlt; push Not at hlt
-            have := MultiUnit.rank_lt_of_beats (Or.inl hlt)
+            have := PriorityOrder.rank_lt_of_beats (Or.inl hlt)
             have := (mem_filter.1 hr).2
             omega⟩
         have hlt_card : m - t < m - (t - 1) := by omega
         exact hlt_card.trans_le (hcard_top (t - 1) (by omega) ▸ card_le_card hsup)
     have hmt : m - t < Fintype.card (Fin m) := by
       simpa only [Fintype.card_fin] using (by omega : m - t < m)
-    rw [Fintype.orderStatistic_eq_of_isOrderStatistic hmt hos_top,
-      Fintype.orderStatistic_eq_of_isOrderStatistic (by omega : n - t < n) hos_full]
+    rw [orderStatistic_eq_of_isOrderStatistic hmt hos_top,
+      orderStatistic_eq_of_isOrderStatistic (by omega : n - t < n) hos_full]
   · rw [dite_eq_right hm2]
     dsimp only [optimalProfitTwo]
     exact singlePriceProfitOn_eq_zero_of_card_lt _ (by rw [card_univ, Fintype.card_fin]; omega)

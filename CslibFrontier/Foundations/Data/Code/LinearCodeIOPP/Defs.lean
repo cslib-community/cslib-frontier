@@ -7,20 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Foundations.Data.Code.Interleaved
-public import CslibFrontier.Foundations.Data.Code.Linear
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Algebra.Field.Defs
-public import Mathlib.Algebra.Module.LinearMap.Defs
-public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Data.Fin.Basic
-public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Core definitions for linear-code proximity gaps and foldable-code IOPPs
@@ -130,12 +119,10 @@ columns lie in `C₁`. -/
     (C₁ : Submodule F (ι₁ → F)) (C₂ : Submodule F (ι₂ → F)) : Submodule F (ι₁ → ι₂ → F) where
   carrier := {W : ι₁ → ι₂ → F | (∀ i₁, W i₁ ∈ C₂) ∧ (∀ i₂, (fun i₁ => W i₁ i₂) ∈ C₁)}
   zero_mem' := ⟨fun _ => C₂.zero_mem, fun _ => C₁.zero_mem⟩
-  add_mem' := by
-    rintro W₁ W₂ ⟨h₁r, h₁c⟩ ⟨h₂r, h₂c⟩
-    exact ⟨fun i₁ => C₂.add_mem (h₁r i₁) (h₂r i₁), fun i₂ => C₁.add_mem (h₁c i₂) (h₂c i₂)⟩
-  smul_mem' := by
-    rintro a W ⟨hr, hc⟩
-    exact ⟨fun i₁ => C₂.smul_mem a (hr i₁), fun i₂ => C₁.smul_mem a (hc i₂)⟩
+  add_mem' := fun ⟨h₁r, h₁c⟩ ⟨h₂r, h₂c⟩ =>
+    ⟨fun i₁ => C₂.add_mem (h₁r i₁) (h₂r i₁), fun i₂ => C₁.add_mem (h₁c i₂) (h₂c i₂)⟩
+  smul_mem' := fun a _ ⟨hr, hc⟩ =>
+    ⟨fun i₁ => C₂.smul_mem a (hr i₁), fun i₂ => C₁.smul_mem a (hc i₂)⟩
 
 /-- Row-batched vector `rᵀ W : ι₂ → F` for a matrix `W : ι₁ → ι₂ → F` and challenge `r : ι₁ → F`. -/
 @[expose] def rowBatch {F ι₁ ι₂ : Type*} [Field F] [Fintype ι₁]

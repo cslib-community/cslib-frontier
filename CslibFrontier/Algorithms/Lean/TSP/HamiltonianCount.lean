@@ -24,7 +24,7 @@ vector at a time.
 A sequence `w : Fin n → Fin n` of `n` vertices is a Hamiltonian path of `adj` when consecutive
 vertices are joined by arcs (`IsWalk adj w`) and `w` is injective. Specializing the general
 inclusion–exclusion identity for injective self-maps
-(`Finset.card_filter_injective_eq_sum_powerset` in
+(`Cslib.ForMathlib.Finset.card_filter_injective_eq_sum_powerset` in
 `CslibFrontier.Foundations.Combinatorics.InclusionExclusion`; cf. [FominKratsch2010], Section 4.1,
 Theorem 4.2) to `IsWalk adj` expresses the number of Hamiltonian paths as the alternating sum
 `(#(hamPaths adj) : ℤ) = ∑ S : Finset (Fin n), (-1 : ℤ) ^ (n - #S) * #(walksIn adj S n)`,
@@ -44,9 +44,9 @@ Subsets `S ⊆ Fin n` are enumerated by their bitmasks `k : Fin (2 ^ n)` via `Fi
 (`walkCountFrom`, `rounds`), summed across starting vertices, and accumulated with sign
 `(-1) ^ (n - #(maskSet n k))` (`countHamPaths`).
 
-For the checked `O((n³ + 1) · 2 ^ n)` instruction-count realization on a width-blind
-standard-basis word RAM (reading `n² + 1` flat input words and allocating `3 * n` working words
-for an in-place binary odometer at word widths fitting the `n^n`-scale walk counts), see
+For the checked `O((n³ + 1) · 2 ^ n)` instruction-count implementation on a width-blind
+standard-basis word RAM (reading `n² + 1` flat input words and using `2 * n` working words
+at word widths fitting the `n^n`-scale walk counts), see
 `CslibFrontier.Algorithms.WordRAM.HamiltonianCount`.
 
 ## Main definitions
@@ -137,7 +137,7 @@ theorem card_hamPaths_eq_sum_walksIn (adj : Fin n → Fin n → Bool) :
     (#(hamPaths adj) : ℤ) =
       ∑ S : Finset (Fin n), (-1 : ℤ) ^ (n - #S) * #(walksIn adj S n) := by
   unfold hamPaths walksIn
-  convert Finset.card_filter_injective_eq_sum_powerset (V := Fin n) (IsWalk adj)
+  convert Cslib.ForMathlib.Finset.card_filter_injective_eq_sum_powerset (V := Fin n) (IsWalk adj)
   exact (Fintype.card_fin n).symm
 
 end Walks

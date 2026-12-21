@@ -36,8 +36,11 @@ edge vertices `edge e`.
 * `exists_isVertexCover_iff_exists_isSteinerSubgraph`: `G` has a vertex cover of cardinality at
   most `k` if and only if `vcReductionGraph G` has a Steiner subgraph connecting `R` with at most
   `|E(G)| + k` edges.
+* `graphSteinerOpt_vcReductionGraph`: exact `ℕ∞` optimum identity
+  `graphSteinerOpt (fun _ => 1) (vcReductionGraph G) R = G.edgeFinset.card + G.vertexCoverNum`.
 * `vertexCoverNum_le_iff_graphSteinerOpt_le`: equivalence phrased directly in terms of Mathlib's
-  `SimpleGraph.vertexCoverNum` and `SteinerTree.graphSteinerOpt` with unit edge weights.
+  `SimpleGraph.vertexCoverNum` and `SteinerTree.graphSteinerOpt` with unit edge weights, for all
+  `k : ℕ∞`.
 
 ## Scope and limitations
 
@@ -318,37 +321,41 @@ theorem exists_isVertexCover_iff_exists_isSteinerSubgraph {G : SimpleGraph V} [D
     obtain ⟨S, hS, hScard⟩ := exists_isVertexCover_of_isSteinerSubgraph hR hF
     exact ⟨S, hS, by omega⟩
 
-/-- **Optimum equivalence**: `G.vertexCoverNum ≤ k` if and only if the unit-weight graph Steiner
-optimum of `vcReductionGraph G` on `R = {root} ∪ E(G)` is at most `|E(G)| + k`. -/
-theorem vertexCoverNum_le_iff_graphSteinerOpt_le {G : SimpleGraph V} [DecidableRel G.Adj]
-    {R : List (VCVertex G)} (hR : IsVCTerminalList G R) (k : ℕ) :
-    G.vertexCoverNum ≤ k ↔
-      graphSteinerOpt (fun _ => 1) (vcReductionGraph G) R ≤ G.edgeFinset.card + k := by
+/-- **Exact optimum identity**: the unit-weight graph Steiner optimum of `vcReductionGraph G` on
+`R = {root} ∪ E(G)` equals `|E(G)| + G.vertexCoverNum` in `ℕ∞`. -/
+theorem graphSteinerOpt_vcReductionGraph {G : SimpleGraph V} [DecidableRel G.Adj]
+    {R : List (VCVertex G)} (hR : IsVCTerminalList G R) :
+    graphSteinerOpt (fun _ => 1) (vcReductionGraph G) R =
+      G.edgeFinset.card + G.vertexCoverNum := by
   classical
-  have hunit : ∀ F : Finset (Sym2 (VCVertex G)), F.sum (fun _ => (1 : ℕ)) = F.card := by
-    intro F; simp
-  constructor
-  · intro hvc
-    obtain ⟨s, hscard, hs⟩ := G.vertexCoverNum_exists
-    have hs_le : s.encard ≤ (k : ℕ∞) := hscard ▸ hvc
+  have hunit : ∀ F : Finset (Sym2 (VCVertex G)), F.sum (fun _ => (1 : ℕ)) = F.card := fun F => by
+    simp
+  refine le_antisymm ?_ (le_graphSteinerOpt_iff.mpr fun F hF => ?_)
+  · obtain ⟨s, hscard, hs⟩ := G.vertexCoverNum_exists
     let S : Finset V := s.toFinset
     have hS_coe : (↑S : Set V) = s := Set.coe_toFinset s
-    have hScard : S.card ≤ k := by
-      have : (S.card : ℕ∞) ≤ k := by rwa [← Set.encard_coe_eq_coe_finsetCard, hS_coe]
-      exact_mod_cast this
-    obtain ⟨F, hF, hFcard⟩ :=
-      (exists_isVertexCover_iff_exists_isSteinerSubgraph hR k).mp ⟨S, hS_coe.symm ▸ hs, hScard⟩
-    exact (graphSteinerOpt_le (w := fun _ => 1) hF).trans (by rw [hunit]; exact hFcard)
-  · intro hopt
-    obtain ⟨F, hF, hFsum⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-      (fun u v => (vcReductionGraph_preconnected G u v).some) R
-    have hFcard : F.card ≤ G.edgeFinset.card + k := by
-      rw [← hunit F, hFsum]; exact hopt
-    obtain ⟨S, hS, hScard⟩ :=
-      (exists_isVertexCover_iff_exists_isSteinerSubgraph hR k).mpr ⟨F, hF, hFcard⟩
-    calc G.vertexCoverNum ≤ (↑S : Set V).encard := hS.vertexCoverNum_le
-      _ = S.card := Set.encard_coe_eq_coe_finsetCard S
-      _ ≤ k := by exact_mod_cast hScard
+    obtain ⟨F, hF, hFcard⟩ := exists_isSteinerSubgraph_of_isVertexCover hR (hS_coe.symm ▸ hs)
+    calc graphSteinerOpt (fun _ => 1) (vcReductionGraph G) R
+        ≤ ↑(F.sum (fun _ => (1 : ℕ))) := graphSteinerOpt_le (w := fun _ => 1) hF
+      _ = F.card := by rw [hunit]
+      _ ≤ (G.edgeFinset.card : ℕ∞) + S.card := by exact_mod_cast hFcard
+      _ = G.edgeFinset.card + G.vertexCoverNum := by
+        rw [← Set.encard_coe_eq_coe_finsetCard S, hS_coe, hscard]
+  · obtain ⟨S, hS, hScard⟩ := exists_isVertexCover_of_isSteinerSubgraph hR hF
+    calc (G.edgeFinset.card : ℕ∞) + G.vertexCoverNum
+        ≤ G.edgeFinset.card + (↑S : Set V).encard := add_le_add_right hS.vertexCoverNum_le _
+      _ = (G.edgeFinset.card : ℕ∞) + S.card := by rw [Set.encard_coe_eq_coe_finsetCard]
+      _ ≤ F.card := by exact_mod_cast hScard
+      _ = ↑(F.sum (fun _ => (1 : ℕ))) := by rw [hunit]
+
+/-- **Optimum equivalence**: `G.vertexCoverNum ≤ k` if and only if the unit-weight graph Steiner
+optimum of `vcReductionGraph G` on `R = {root} ∪ E(G)` is at most `|E(G)| + k`, for all
+`k : ℕ∞`. -/
+theorem vertexCoverNum_le_iff_graphSteinerOpt_le {G : SimpleGraph V} [DecidableRel G.Adj]
+    {R : List (VCVertex G)} (hR : IsVCTerminalList G R) (k : ℕ∞) :
+    G.vertexCoverNum ≤ k ↔
+      graphSteinerOpt (fun _ => 1) (vcReductionGraph G) R ≤ G.edgeFinset.card + k := by
+  rw [graphSteinerOpt_vcReductionGraph hR, ENat.add_le_add_iff_left (ENat.natCast_ne_top _)]
 
 end Reduction
 

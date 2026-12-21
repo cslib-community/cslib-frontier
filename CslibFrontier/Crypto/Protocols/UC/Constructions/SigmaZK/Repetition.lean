@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -56,14 +57,54 @@ private theorem eval_mapM_map_eq {α β γ : Type} (f : α → ProbComp β) (g :
     rw [← hfg a, ← ih]
     simp only [pmf_norm]
 
+/-- Private structured view of the parallel-repetition simulator word input
+`(secParam, stmt, chals)`. -/
+private structure RepSimIn where
+  /-- Security parameter `κ` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Encoded statement word (`encBits`). -/
+  stmt : List Bool
+  /-- Encoded challenge list word (`encBits`). -/
+  chals : List Bool
+
+/-- Bit-for-bit encoding of `RepSimIn` matching `SigmaProtocol.encSimulatorWordInput encUnary`:
+framed unary `secParam`, framed `encBits` `stmt`, then `encBits` `chals`. -/
+private enc_structure encRepSimIn : RepSimIn where
+  secParam : encUnary,
+  stmt : encBits,
+  chals : encBits
+
+/-- Private structured view of the parallel-repetition verifier word input
+`(secParam, stmt, commits, chals, resps)`. -/
+private structure RepVerIn where
+  /-- Security parameter `κ` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Encoded statement word (`encBits`). -/
+  stmt : List Bool
+  /-- Encoded commitment list word (`encBits`). -/
+  commits : List Bool
+  /-- Encoded challenge list word (`encBits`). -/
+  chals : List Bool
+  /-- Encoded response list word (`encBits`). -/
+  resps : List Bool
+
+/-- Bit-for-bit encoding of `RepVerIn` matching the 5-slot nested `encProd` verifier word input:
+framed unary `secParam`, then framed `encBits` `stmt`, `commits`, `chals`, and unframed `resps`. -/
+private enc_structure encRepVerIn : RepVerIn where
+  secParam : encUnary,
+  stmt : encBits,
+  commits : encBits,
+  chals : encBits,
+  resps : encBits
+
 private def listRepSimWord (e₀Word : List Bool)
     (prog : ℕ × List Bool × List Bool → ProbComp (List Bool × List Bool))
-    (input : ℕ × List Bool × List Bool) : ProbComp (List Bool × List Bool) :=
-  let es := frames input.2.2
+    (input : RepSimIn) : ProbComp (List Bool × List Bool) :=
+  let es := frames input.chals
   (fun tzs =>
     (encList encBits (tzs.map Prod.fst), encList encBits ((tzs.take es.length).map Prod.snd))) <$>
-    ((es ++ List.replicate (input.1 + 1 - es.length) e₀Word).take
-      (input.1 + 1)).mapM fun eWord => prog (input.1, input.2.1, eWord)
+    ((es ++ List.replicate (input.secParam + 1 - es.length) e₀Word).take
+      (input.secParam + 1)).mapM fun eWord => prog (input.secParam, input.stmt, eWord)
 
 private theorem listRepetition_efficientVerifier {W X T E Z : Type} (P : SigmaProtocol W X T E Z)
     {encX : X ↪ List Bool} {encT : T ↪ List Bool}
@@ -74,26 +115,32 @@ private theorem listRepetition_efficientVerifier {W X T E Z : Type} (P : SigmaPr
       (sigmaZKEncoding encX (encList encT) (encList encE) (encList encZ)) := by
   obtain ⟨f, hf, hreal⟩ := hver
   simp only [SigmaProtocol.VerifierRealizedBy] at hreal
-  let eV := encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
-  let fList : ℕ × List Bool × List Bool × List Bool × List Bool → Bool := fun p =>
-    let ts := frames p.2.2.1
-    let es := frames p.2.2.2.1
-    let zs := frames p.2.2.2.2
-    decide (ts.length = p.1 + 1 ∧ es.length = p.1 + 1 ∧ zs.length = p.1 + 1) &&
-      ((ts.zip (es.zip zs)).all fun (t, e, z) => f (p.1, p.2.1, t, e, z))
-  have hall := ComputableInPolyTime.allWith
-    (hf.comp (by realize_ppt : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool × List Bool × List Bool) ×
-          (List Bool × List Bool × List Bool) =>
-        (q.1.1, q.1.2.1, q.2.1, q.2.2.1, q.2.2.2))
-      (encProd eV (encProd encBits (encProd encBits encBits))) eV))
-    .id' (by realize_ppt : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool × List Bool =>
-        (frames p.2.2.1).zip ((frames p.2.2.2.1).zip (frames p.2.2.2.2)))
-      eV (encList (encProd encBits (encProd encBits encBits))))
-  refine ⟨fList, by realize_ppt [fList], fun κ x ts es zs => ?_⟩
-  simp only [fList, listRepetition, frames_encList, List.length_map, List.zip_map, List.all_map,
-    Function.comp_def, Prod.map_fst, Prod.map_snd, hreal]
+  let fStruct : RepVerIn → Bool := fun p =>
+    let ts := frames p.commits
+    let es := frames p.chals
+    let zs := frames p.resps
+    decide (ts.length = p.secParam + 1 ∧ es.length = p.secParam + 1 ∧ zs.length = p.secParam + 1) &&
+      ((ts.zip (es.zip zs)).all fun (t, e, z) => f (p.secParam, p.stmt, t, e, z))
+  have hcheck : ComputableInPolyTime
+      (fun q : RepVerIn × (List Bool × List Bool × List Bool) =>
+        let (p, t, e, z) := q
+        f (p.secParam, p.stmt, t, e, z))
+      (encProd encRepVerIn (encProd encBits (encProd encBits encBits))) encBool :=
+    (hf.comp (encIn := encProd encRepVerIn (encProd encBits (encProd encBits encBits)))
+      (g := fun (p, t, e, z) => (p.secParam, p.stmt, t, e, z))
+      (by realize_ppt)).of_enc_eq fun ⟨_, _, _, _⟩ => rfl
+  have hall : ComputableInPolyTime
+      (fun p : RepVerIn =>
+        ((frames p.commits).zip ((frames p.chals).zip (frames p.resps))).all
+          fun (t, e, z) => f (p.secParam, p.stmt, t, e, z))
+      encRepVerIn encBool :=
+    ComputableInPolyTime.allWith hcheck .id' (by realize_ppt)
+  have hfStruct : ComputableInPolyTime fStruct encRepVerIn encBool := by realize_ppt [fStruct]
+  refine ⟨fun (κ, x, ts, es, zs) => fStruct ⟨κ, x, ts, es, zs⟩,
+    hfStruct.comp (.of_eq (encOut := encRepVerIn) fun (_, _, _, _, _) => rfl),
+    fun κ x ts es zs => ?_⟩
+  simp only [fStruct, listRepetition, frames_encList, List.length_map, List.zip_map,
+    List.all_map, Function.comp_def, Prod.map_fst, Prod.map_snd, hreal]
 
 private theorem listRepetition_simulator_isPPT {X T E Z : Type} (e₀ : E)
     (simComp : X → E → ProbComp (T × Z))
@@ -105,21 +152,18 @@ private theorem listRepetition_simulator_isPPT {X T E Z : Type} (e₀ : E)
       (sigmaZKEncoding encX (encList encT) (encList encE) (encList encZ))
       (listRepetitionSim e₀ simComp) := by
   obtain ⟨prog, hprog, hword⟩ := hsim.exists_word
-  have hprog' :
-      IsPPTOn (SigmaProtocol.encSimulatorWordInput encUnary) (encProd encBits encBits) prog :=
-    hprog
   refine SigmaProtocol.Simulator.IsPPT.of_word
-    (program := listRepSimWord (encE e₀) prog) ?_ fun κ x es => ?_
-  · have _ := IsPPTOn.mapMWith
-      (input := SigmaProtocol.encSimulatorWordInput encUnary)
-      (element := encBits) (output := encProd encBits encBits)
-      (program := fun p eWord => prog (p.1, p.2.1, eWord))
-      (by realize_ppt)
-      (list := fun p : ℕ × List Bool × List Bool =>
-        (frames p.2.2 ++ List.replicate (p.1 + 1 - (frames p.2.2).length) (encE e₀)).take
-          (p.1 + 1))
-      (by realize_ppt)
-    realize_ppt [listRepSimWord]
+    (program := fun (κ, x, es) => listRepSimWord (encE e₀) prog ⟨κ, x, es⟩) ?_ fun κ x es => ?_
+  · have hstruct : IsPPTOn encRepSimIn (encProd encBits encBits)
+        (listRepSimWord (encE e₀) prog) := by
+      have _ := IsPPTOn.mapMWith
+        (input := encRepSimIn) (element := encBits) (output := encProd encBits encBits)
+        (program := fun p eWord => prog (p.secParam, p.stmt, eWord)) (by realize_ppt)
+        (list := fun p : RepSimIn =>
+          (frames p.chals ++ List.replicate (p.secParam + 1 - (frames p.chals).length) (encE e₀))
+            |>.take (p.secParam + 1)) (by realize_ppt)
+      realize_ppt [listRepSimWord]
+    exact hstruct.preprocess (.of_eq (encOut := encRepSimIn) fun (_, _, _) => rfl)
   · unfold listRepetitionSim listRepSimWord
     simp only [frames_encList, List.length_map, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_map, PMF.map_bind, PMF.pure_map]

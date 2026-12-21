@@ -141,13 +141,15 @@ theorem addressTest_law (C : QuantumSigningForger) (accept : Option (Address C) 
   decide (G.queryTable C.addressBits C.responseBytes addr ≠
     H.queryTable C.addressBits C.responseBytes addr)
 
-private noncomputable def detector (C : QuantumSigningForger) (G H : Xofs)
+/-- Coherent readout test detecting whether a query hits a changed table entry
+    between `G` and `H`. -/
+@[expose] noncomputable def detector (C : QuantumSigningForger) (G H : Xofs)
     (found : Bool) : ReadoutTest C :=
   addressTest C (fun a => a.any (changed C G H)) found
 
 /-- Probability law of detecting a query-table difference between `G` and `H` at coherent query `j`
 of the background run under `H`. -/
-noncomputable def hit {C : QuantumSigningForger} {α V : Type} [Zero V]
+@[expose] noncomputable def hit {C : QuantumSigningForger} {α V : Type} [Zero V]
     (prog : Program C α)
     (G H : Xofs) (sign : V → SigningQuery → Option (List Byte)) (d : Device C)
     (log : List Forgery) (tape : List V) (j : ℕ) : PMF Bool :=
@@ -532,10 +534,10 @@ private theorem setup_gap_le (C : QuantumSigningForger) (s : Level) (seed : Fixe
 Each summand measures the actual address before the corresponding call in the background
 execution. Both sides retain the signing transcript and evaluate the same final event. -/
 theorem maskSeedGame_sq_sqrt_sub_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
-    {a b n m : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (hn : C.SigningCallsLe n)
+    {a b n m : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b)
     (hsize : n ≤ 2 ^ 256) (hm : C.XofCallsLe m) (score : SignedMatrixTrial s → Bool) :
-    (√(Game.succProbability (C.maskSeedGame s base ha hb hn hsize true score) : ℝ) -
-      √(Game.succProbability (C.maskSeedGame s base ha hb hn hsize false score) : ℝ)) ^ 2 ≤
+    (√(Game.succProbability (C.maskSeedGame s base ha hb hsize true score) : ℝ) -
+      √(Game.succProbability (C.maskSeedGame s base ha hb hsize false score) : ℝ)) ^ 2 ≤
       4 * m * ∑ j ∈ Finset.range m,
         (Game.succProbability (C.maskSeedQueryHit s base ha hb hsize j) : ℝ) := by
   classical

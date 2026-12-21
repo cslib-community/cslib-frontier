@@ -160,18 +160,207 @@ def key0 : BitString 2 := fun _ => false
 /-- The zero state. -/
 def zero : BitString delayBlock.regs := fun _ => false
 
+/-- Advance `evalCode` by one gate using a free output variable so `whnf` never duplicates
+the 23-gate DAG. -/
+private theorem evalCode_step {vals res : List Bool} {op : Op} {args : List ℕ}
+    {gs : List (Op × List ℕ)} {out : Bool}
+    (hout : interpretation op (fun a => args[a.val]?.elim false (vals.getD · false)) = out)
+    (hrest : Cslib.Circuits.evalCode interpretation false (vals ++ [out]) gs = res) :
+    Cslib.Circuits.evalCode interpretation false vals ((op, args) :: gs) = res := by
+  change Cslib.Circuits.evalCode interpretation false
+    (vals ++ [interpretation op (fun a => args[a.val]?.elim false (vals.getD · false))]) gs = res
+  rw [hout, hrest]
+
+/-- Linear gate-by-gate evaluation of `delayBlock.signalsList` with free wire variables so
+every gate step is O(1) with zero expression blowup. -/
+private theorem signalsList_delayBlock_aux
+    (r0 r1 r2 k0 k1 c0 c1 c2 q0 q1
+     n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20
+     n21 n22 n23 n24 n25 n26 n27 n28 n29 n30 n31 n32 : Bool)
+    (h10 : (!c0) = n10) (h11 : (!c1) = n11) (h12 : (c1 || c2) = n12)
+    (h13 : (n10 && n11) = n13) (h14 : (c0 || c1) = n14) (h15 : (c2 || n14) = n15)
+    (h16 : (!n15) = n16) (h17 : (r0 || n12) = n17) (h18 : (n10 && n17) = n18)
+    (h19 : (c0 && c1) = n19) (h20 : (c2 || r1) = n20) (h21 : (n13 && n20) = n21)
+    (h22 : (n19 || n21) = n22) (h23 : (c2 && n14) = n23) (h24 : (r2 && n16) = n24)
+    (h25 : (n23 || n24) = n25) (h26 : (!(k0 ^^ q1)) = n26) (h27 : (n15 || n26) = n27)
+    (h28 : (!(q0 ^^ n27)) = n28) (h29 : (q0 ^^ k1) = n29) (h30 : (n16 && n29) = n30)
+    (h31 : (q1 && n15) = n31) (h32 : (n30 || n31) = n32) :
+    delayBlock.signalsList [r0, r1, r2, k0, k1] [c0, c1, c2, q0, q1] =
+      [r0, r1, r2, k0, k1, c0, c1, c2, q0, q1,
+       n10, n11, n12, n13, n14, n15, n16, n17, n18, n19, n20,
+       n21, n22, n23, n24, n25, n26, n27, n28, n29, n30, n31, n32] := by
+  unfold Netlist.signalsList delayBlock
+  dsimp only [List.cons_append, List.nil_append]
+  repeat
+    refine evalCode_step (by assumption) ?_
+    dsimp only [List.cons_append, List.nil_append]
+  rfl
+
+/-- Symbolic one-cycle evaluation of `delayBlock` on an arbitrary 5-bit input and 5-bit state:
+the enable `en` and next-state register tuple reduce directly to closed-form Boolean expressions
+without kernel-enumerating all `32` input vectors per cycle. -/
+private theorem signalsList_delayBlock (r0 r1 r2 k0 k1 c0 c1 c2 q0 q1 : Bool) :
+    (delayBlock.signalsList [r0, r1, r2, k0, k1] [c0, c1, c2, q0, q1]).getD en false =
+      !(c2 || (c0 || c1)) ∧
+    delayBlock.nextList (delayBlock.signalsList [r0, r1, r2, k0, k1] [c0, c1, c2, q0, q1]) =
+      [!c0 && (r0 || (c1 || c2)),
+       (c0 && c1) || ((!c0 && !c1) && (c2 || r1)),
+       (c2 && (c0 || c1)) || (r2 && !(c2 || (c0 || c1))),
+       !(q0 ^^ ((c2 || (c0 || c1)) || !(k0 ^^ q1))),
+       (!(c2 || (c0 || c1)) && (q0 ^^ k1)) || (q1 && (c2 || (c0 || c1)))] := by
+  have hs := signalsList_delayBlock_aux r0 r1 r2 k0 k1 c0 c1 c2 q0 q1
+    _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  rw [hs]
+  exact ⟨rfl, rfl⟩
+
+/-- Every `5`-bit word in `BitString.enumList 5` has length `5`, hence is a 5-element list. -/
+private theorem mem_enumList_five {u : List Bool} (hu : u ∈ BitString.enumList 5) :
+    ∃ u0 u1 u2 u3 u4, u = [u0, u1, u2, u3, u4] := by
+  have hlen : u.length = 5 := (BitString.mem_enumList (count := 5) (word := u)).mp hu
+  rcases u with _ | ⟨u0, _ | ⟨u1, _ | ⟨u2, _ | ⟨u3, _ | ⟨u4, _ | _⟩⟩⟩⟩⟩ <;> simp at hlen
+  exact ⟨u0, u1, u2, u3, u4, rfl⟩
+
+/-- Along any cycle from any 5-bit state, `delayBlock` either asserts `en` (independent of inputs)
+or holds `en = false` with a next state independent of all 5 inputs. -/
+private theorem ignoresAux_delayBlock (r0 r1 r2 k0 k1 : Bool) :
+    ∀ (n : ℕ) (c0 c1 c2 q0 q1 : Bool),
+      delayBlock.ignoresAux en [r0, r1, r2, k0, k1] (BitString.enumList 5) n
+        [c0, c1, c2, q0, q1] = true
+  | 0, _, _, _, _, _ => rfl
+  | n + 1, c0, c1, c2, q0, q1 => by
+    simp only [Netlist.ignoresAux, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, beq_iff_eq]
+    refine ⟨fun u hu => ?_, ?_⟩
+    · rcases mem_enumList_five hu with ⟨u0, u1, u2, u3, u4, rfl⟩
+      rcases signalsList_delayBlock u0 u1 u2 u3 u4 c0 c1 c2 q0 q1 with ⟨heu, hnu⟩
+      rcases signalsList_delayBlock r0 r1 r2 k0 k1 c0 c1 c2 q0 q1 with ⟨her, hnr⟩
+      rw [heu, her, hnu, hnr]
+      cases c0 <;> cases c1 <;> cases c2 <;> simp
+    · rcases signalsList_delayBlock r0 r1 r2 k0 k1 c0 c1 c2 q0 q1 with ⟨her, hnr⟩
+      rw [her, hnr]
+      cases c0 <;> cases c1 <;> cases c2 <;> simp [ignoresAux_delayBlock]
+
 /-- **The counter ignores its inputs while counting**, for each of the `8` decisions from the
 zero state. -/
 theorem ignoresInputs_all :
     (BitString.enum 3).all (fun s => delayBlock.ignoresInputs en 8 (decision s key0) zero) =
       true := by
-  decide +kernel
+  rw [List.all_eq_true]
+  intro s _
+  unfold Netlist.ignoresInputs
+  have hlen_r : (List.ofFn (decision s key0)).length = 5 := List.length_ofFn
+  have hlen_y : (List.ofFn (delayBlock.step (decision s key0) zero)).length = 5 := List.length_ofFn
+  rcases h1 : List.ofFn (decision s key0) with
+      _ | ⟨r0, _ | ⟨r1, _ | ⟨r2, _ | ⟨k0, _ | ⟨k1, _ | _⟩⟩⟩⟩⟩ <;> simp [h1] at hlen_r
+  rcases h2 : List.ofFn (delayBlock.step (decision s key0) zero) with
+      _ | ⟨c0, _ | ⟨c1, _ | ⟨c2, _ | ⟨q0, _ | ⟨q1, _ | _⟩⟩⟩⟩⟩ <;> simp [h2] at hlen_y
+  exact ignoresAux_delayBlock r0 r1 r2 k0 k1 8 c0 c1 c2 q0 q1
+
+/-- `List.ofFn (decision s key0)` expands directly to the 3 seed bits and 2 zero key bits. -/
+private theorem ofFn_decision_key0 (s : BitString 3) :
+    List.ofFn (decision s key0) = [s 0, s 1, s 2, false, false] := by
+  change List.ofFn (Fin.append s key0 : Fin 5 → Bool) = _
+  simp only [List.ofFn_succ, List.ofFn_zero]
+  rfl
+
+/-- One-cycle state transition of `delayBlock` in `List.ofFn` form. -/
+private theorem ofFn_step_delayBlock (u : BitString delayBlock.inputs)
+    (y : BitString delayBlock.regs) (r0 r1 r2 k0 k1 c0 c1 c2 q0 q1 : Bool)
+    (hu : List.ofFn u = [r0, r1, r2, k0, k1]) (hy : List.ofFn y = [c0, c1, c2, q0, q1]) :
+    ∃ q0' q1', List.ofFn (delayBlock.step u y) =
+      [!c0 && (r0 || (c1 || c2)),
+       (c0 && c1) || ((!c0 && !c1) && (c2 || r1)),
+       (c2 && (c0 || c1)) || (r2 && !(c2 || (c0 || c1))), q0', q1'] := by
+  have hs : List.ofFn (delayBlock.step u y) =
+      delayBlock.nextList (delayBlock.signalsList (List.ofFn u) (List.ofFn y)) := by
+    apply List.ext_getElem (by simp [Netlist.nextList, delayBlock])
+    intro i hi _
+    have hi' : i < delayBlock.next.length := by simpa [Netlist.regs] using hi
+    simp only [List.getElem_ofFn, Netlist.step, Netlist.signals, Netlist.signalsList,
+      Netlist.nextList, List.getElem_map, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hi', Option.getD_some]
+  rw [hs, hu, hy, (signalsList_delayBlock r0 r1 r2 k0 k1 c0 c1 c2 q0 q1).2]
+  exact ⟨_, _, rfl⟩
+
+/-- The counter bits after `t + 1` cycles (for `t ≤ m`) equal the 3-bit binary representation of
+`m - t`, where `m` is the numerical value of the 3-bit seed `s`. -/
+private theorem counter_bits_run (s : BitString 3) (t : ℕ)
+    (ht : t ≤ (BitString.equivFin 3 s : ℕ)) :
+    ∃ q0 q1, List.ofFn (delayBlock.run (fun _ => decision s key0) zero (t + 1)) =
+      [decide (((BitString.equivFin 3 s : ℕ) - t) % 2 = 1),
+       decide ((((BitString.equivFin 3 s : ℕ) - t) / 2) % 2 = 1),
+       decide ((((BitString.equivFin 3 s : ℕ) - t) / 4) % 2 = 1), q0, q1] := by
+  induction t with
+  | zero =>
+    have h0 : List.ofFn zero = [false, false, false, false, false] := by
+      change List.ofFn (fun _ : Fin 5 => false) = _
+      simp only [List.ofFn_succ, List.ofFn_zero]
+    rcases ofFn_step_delayBlock (decision s key0) zero (s 0) (s 1) (s 2) false false
+      false false false false false (ofFn_decision_key0 s) h0 with ⟨q0, q1, hq⟩
+    refine ⟨q0, q1, ?_⟩
+    change List.ofFn (delayBlock.step (decision s key0) zero) = _
+    rw [hq]
+    have hfin : (BitString.equivFin 3 s : ℕ) =
+        (if s 0 then 1 else 0) + 2 * (if s 1 then 1 else 0) + 4 * (if s 2 then 1 else 0) := by
+      have hs : s = ![s 0, s 1, s 2] := by
+        funext i
+        fin_cases i <;> rfl
+      rw [hs]
+      cases s 0 <;> cases s 1 <;> cases s 2 <;> decide
+    rw [hfin]
+    cases s 0 <;> cases s 1 <;> cases s 2 <;> rfl
+  | succ t ih =>
+    rcases ih (Nat.le_of_succ_le ht) with ⟨q0, q1, hq⟩
+    rcases ofFn_step_delayBlock (decision s key0) _ (s 0) (s 1) (s 2) false false
+      _ _ _ q0 q1 (ofFn_decision_key0 s) hq with ⟨q0', q1', hq'⟩
+    refine ⟨q0', q1', ?_⟩
+    change List.ofFn (delayBlock.step (decision s key0) _) = _
+    rw [hq']
+    have hlt : (BitString.equivFin 3 s : ℕ) - t < 8 := by
+      have := (BitString.equivFin 3 s).isLt
+      omega
+    have hpos : 0 < (BitString.equivFin 3 s : ℕ) - t := by omega
+    have hsub : (BitString.equivFin 3 s : ℕ) - (t + 1) =
+        ((BitString.equivFin 3 s : ℕ) - t) - 1 := by omega
+    rw [hsub]
+    generalize (BitString.equivFin 3 s : ℕ) - t = k at hlt hpos ⊢
+    match k, hpos, hlt with
+    | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ => simp
+
+/-- Every 3-bit seed `s` has exact delay `BitString.equivFin 3 s`. -/
+private theorem delay_of_seed (s : BitString 3) :
+    delayBlock.delay (fun _ => decision s key0) zero en 8 =
+      some (BitString.equivFin 3 s : ℕ) := by
+  have hval : ∀ t ≤ (BitString.equivFin 3 s : ℕ),
+      delayBlock.value (fun _ => decision s key0) zero (t + 1) en =
+        decide ((BitString.equivFin 3 s : ℕ) - t = 0) := by
+    intro t ht
+    rcases counter_bits_run s t ht with ⟨q0, q1, hq⟩
+    change (delayBlock.signalsList (List.ofFn (decision s key0))
+      (List.ofFn (delayBlock.run (fun _ => decision s key0) zero (t + 1)))).getD en false = _
+    rw [ofFn_decision_key0 s, hq, (signalsList_delayBlock _ _ _ _ _ _ _ _ _ _).1]
+    have hlt : (BitString.equivFin 3 s : ℕ) - t < 8 := by
+      have := (BitString.equivFin 3 s).isLt
+      omega
+    generalize (BitString.equivFin 3 s : ℕ) - t = k at hlt ⊢
+    match k, hlt with
+    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+  refine Netlist.delay_eq_some_iff.2 ⟨(BitString.equivFin 3 s).isLt, ?_, ?_⟩
+  · simpa using hval _ le_rfl
+  · intro i hi
+    have h := hval i (Nat.le_of_lt hi)
+    have hne : (BitString.equivFin 3 s : ℕ) - i ≠ 0 := by omega
+    simpa [hne] using h
 
 /-- **The delays of the `8` seeds** are `0, ..., 7`, in the order of `Cslib.BitString.enum`. -/
 theorem delays :
     (BitString.enum 3).map (fun s => delayBlock.delay (fun _ => decision s key0) zero en 8) =
       (List.range (2 ^ 3)).map some := by
-  decide +kernel
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  have hi' : i < 2 ^ 3 := by simpa using hi
+  simp only [List.getElem_map, List.getElem_range, BitString.enum_eq_ofFn, List.getElem_ofFn,
+    delay_of_seed, Equiv.apply_symm_apply]
 
 /-- The delay of a decision, for any key, later inputs and datapath state, is that of the
 decision with the zero key, the inputs held and the zero state. -/
@@ -244,7 +433,14 @@ def seven : BitString 3 := fun _ => true
 
 /-- **The seed `7` has the delay `7`**: the enable is high again at cycle `8`. -/
 theorem delay_seven : delayBlock.delay (fun _ => decision seven key0) zero en 8 = some 7 := by
-  decide +kernel
+  have h := congrArg (·[7]?) delays
+  have h7 : (BitString.enum 3)[7]? = some seven := by
+    rw [BitString.enum_eq_ofFn, List.getElem?_ofFn]
+    simp only [show 7 < 2 ^ 3 by decide, ↓reduceDIte, Option.some.injEq]
+    funext i
+    fin_cases i <;> rfl
+  simpa only [List.getElem?_map, h7, Option.map_some, List.getElem?_range (by decide : 7 < 2 ^ 3),
+    Option.some.injEq] using h
 
 /-- The enable is high at cycle `8` after the decision with the seed `7`. -/
 theorem en_eight : delayBlock.value (fun _ => decision seven key0) zero 8 en = true :=
@@ -252,8 +448,8 @@ theorem en_eight : delayBlock.value (fun _ => decision seven key0) zero 8 en = t
 
 /-- **A timeout is not a delay**: at the bound `7`, the seed `7` times out. -/
 theorem delay_seven_bound_seven :
-    delayBlock.delay (fun _ => decision seven key0) zero en 7 = none := by
-  decide +kernel
+    delayBlock.delay (fun _ => decision seven key0) zero en 7 = none :=
+  Netlist.delay_eq_none_iff.2 (Netlist.delay_eq_some_iff.1 delay_seven).2.2
 
 /-- The enable stays low at the cycles `1` to `7` after the decision with the seed `7`. -/
 theorem en_low (i : ℕ) (hi : i < 7) :
@@ -265,6 +461,11 @@ theorem en_low (i : ℕ) (hi : i < 7) :
 theorem delays_bound_seven :
     (BitString.enum 3).map (fun s => delayBlock.delay (fun _ => decision s key0) zero en 7) ≠
       (List.range (2 ^ 3)).map some := by
-  decide +kernel
+  intro h
+  have hmem : none ∈ (List.range (2 ^ 3)).map some := by
+    rw [← h]
+    exact List.mem_map.2 ⟨seven, BitString.mem_enum 3 seven, delay_seven_bound_seven⟩
+  rcases List.mem_map.1 hmem with ⟨_, _, hne⟩
+  cases hne
 
 end CslibFrontierTests.DigitalDelayLaw

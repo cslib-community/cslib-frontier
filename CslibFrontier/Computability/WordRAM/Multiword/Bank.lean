@@ -7,8 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Multiword.Mul
-import CslibFrontier.Tactic.WramOmega
+public import CslibFrontier.Computability.WordRAM.Multiword.Workspace
+import CslibFrontier.Computability.WordRAM.Multiword.Mul
 
 /-!
 # Fixed banks of multiword registers
@@ -32,36 +32,39 @@ are part of the code, so even width two requires no address large enough to name
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bank
 
 open Workspace
-open Schoolbook (registers registers_bounds nodup_registers)
+open Schoolbook (registers nodup_registers)
 
 variable {n : ℕ}
 
 /-- Number of non-workspace registers in a bank with `n` entries. -/
-def capacity (n : ℕ) : ℕ := 18 * n + 40
+@[expose] def capacity (n : ℕ) : ℕ := 18 * n + 40
 
 /-- The fixed eighteen-digit register list for entry `j`. -/
 def regs (j : Fin n) : List (Fin (capacity n + 4)) :=
   registers (40 + 18 * j.val) 18 (by dsimp [capacity]; omega)
 
 /-- Every bank entry has exactly 18 physical registers. -/
-theorem length_regs (j : Fin n) : (regs j).length = 18 := by
-  simp [regs, registers]
+@[simp, scoped grind =] theorem length_regs (j : Fin n) : (regs j).length = 18 := by
+  simp [regs]
+
+/-- Exact membership characterization for bank entry `regs j`. -/
+@[scoped grind =] theorem mem_regs_iff {j : Fin n} {i : Fin (capacity n + 4)} :
+    i ∈ regs j ↔ 44 + 18 * j.val ≤ i.val ∧ i.val < 44 + 18 * j.val + 18 := by
+  simp only [regs, Schoolbook.mem_registers_iff]
+  omega
 
 /-- Physical register indices in `regs j` lie in `[44 + 18 * j, 44 + 18 * j + 18)`. -/
 theorem mem_regs {j : Fin n} {i : Fin (capacity n + 4)} (hi : i ∈ regs j) :
-    44 + 18 * j.val ≤ i.val ∧ i.val < 44 + 18 * j.val + 18 := by
-  have := registers_bounds hi
-  omega
+    44 + 18 * j.val ≤ i.val ∧ i.val < 44 + 18 * j.val + 18 :=
+  mem_regs_iff.mp hi
 
 /-- Every register of `regs j` is a non-scratch digit register (`IsDigit`). -/
-theorem digit_regs (j : Fin n) : ∀ i ∈ regs j, IsDigit i := fun _ hi => by
-  have := mem_regs hi
-  wram_omega
+theorem digit_regs (j : Fin n) : ∀ i ∈ regs j, IsDigit i := fun _ _ => by grind
 
 /-- The register list `regs j` of a bank entry has no duplicates. -/
 theorem nodup_regs (j : Fin n) : (regs j).Nodup :=
@@ -69,13 +72,10 @@ theorem nodup_regs (j : Fin n) : (regs j).Nodup :=
 
 /-- Distinct bank entries occupy disjoint lists of physical registers. -/
 theorem disjoint_regs {j k : Fin n} (hjk : j ≠ k) : List.Disjoint (regs j) (regs k) :=
-  List.disjoint_left.mpr fun _ hi hj => by
-    have := mem_regs hi
-    have := mem_regs hj
-    exact absurd (Fin.ext (by omega)) hjk
+  List.disjoint_left.mpr fun _ _ _ => by grind
 
 /-- Bounded half-word digits and the values of all virtual registers. -/
-def Encodes (w : ℕ) (x : Data (capacity n + 4)) (v : Fin n → ℕ) : Prop :=
+@[expose] def Encodes (w : ℕ) (x : Data (capacity n + 4)) (v : Fin n → ℕ) : Prop :=
   ∀ j, Bounded (radix w) x (regs j) ∧ value (radix w) x (regs j) = v j
 
 /-- Updating one entry preserves the encodings of every other entry. Workspace registers

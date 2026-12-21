@@ -21,35 +21,33 @@ import CslibFrontier.Foundations.Data.List.Counting
 
 This module establishes the equivalence of four conditions characterizing unavoidable word patterns
 ([BeanEhrenfeuchtMcNulty1979, Theorem 3.22, pp. 284–285]; [Zimin1984, Theorem 1];
-[Sapir2014, Theorem 2.5.14]): a finite pattern `w : List A` is unavoidable if and only if some
-canonical Zimin word `ziminWord k` reflects `w`, if and only if `w` reduces to `[]` by iteratively
+[Sapir2014, Theorem 2.5.14]): a finite pattern `w : List A` with `k = w.toFinset.card` distinct
+occurring letters is unavoidable if and only if the `k`-th canonical Zimin word
+`ziminWord w.toFinset.card` reflects `w`, if and only if `w` reduces to `[]` by iteratively
 deleting free sets (`Cslib.Word.IsFreeSetReducible`), if and only if `w` reduces to `[]` by
 iteratively deleting free letters and identifying distinct occurring letters
 (`Cslib.Word.IsBEMReducible`).
 
 Note the formalization conventions relative to the classical literature:
 * Both `IsFreeSetReducible` and `IsBEMReducible` stop at the empty word `[]` (including the empty
-  pattern) rather than at a 1-letter word (equivalent on nonempty words via one final free
-  deletion of the remaining singleton).
-* `exists_reflects_ziminWord` and `isUnavoidable_iff_exists_reflects_ziminWord` state the
-  existential-index characterization (`∃ k, Reflects (ziminWord k) w`) rather than fixing `k` to
-  the number of distinct letters occurring in `w` (as in [Sapir2014, Theorem 2.5.14]).
+  pattern, where `w.toFinset.card = 0` and `ziminWord 0 = []`) rather than at a 1-letter word
+  (equivalent on nonempty words via one final free deletion of the remaining singleton).
 * Pattern reflection (`Reflects`) uses a non-erasing substitution on letters occurring in the
   pattern together with contiguous factor containment (`<:+:`).
 
-To establish necessity (`IsUnavoidable w → ∃ k, Reflects (ziminWord k) w`) constructively under
-standard Lean axioms, we iterate a `q`-uniform affine-line block morphism over `Fin q × Fin q` for
-`q = w.length + 2`, project along a boundary-safe coordinate slot found by pigeonhole, and lift
+To establish necessity (`IsUnavoidable w → Reflects (ziminWord w.toFinset.card) w`) constructively
+under standard Lean axioms, we iterate a `q`-uniform affine-line block morphism over `Fin q × Fin q`
+for `q = w.length + 2`, project along a boundary-safe coordinate slot found by pigeonhole, lift
 reflection in `ziminWord k₀` across deleted non-occurring-slot letters via rainbow-padded Zimin
-words. As corollaries we deduce that every nonempty unavoidable pattern admits a free letter and
-that every unavoidable pattern over `r` letters has length at most `2 ^ r - 1`.
+words to obtain free-set reducibility, and then tighten the Zimin-word index to `w.toFinset.card`
+by induction along free-set deletion steps. As corollaries we deduce that every nonempty
+unavoidable pattern admits a free letter and that every unavoidable pattern over `r` letters has
+length at most `2 ^ r - 1`.
 
 ## Main results
 
-* `Cslib.Word.IsUnavoidable.exists_reflects_ziminWord`: every unavoidable pattern is reflected by
-  some canonical Zimin word `ziminWord k`.
-* `Cslib.Word.isUnavoidable_iff_exists_reflects_ziminWord`: **Zimin's Theorem** — `w` is
-  unavoidable iff some `ziminWord k` reflects `w`.
+* `Cslib.Word.isUnavoidable_iff_reflects_ziminWord`: **Zimin's Theorem** — `w` is unavoidable iff
+  `ziminWord w.toFinset.card` reflects `w`.
 * `Cslib.Word.isUnavoidable_iff_isFreeSetReducible`: **Zimin–Sapir Theorem** — `w` is unavoidable
   iff `w` reduces to `[]` by iteratively deleting free sets.
 * `Cslib.Word.IsFreeSet.isUnavoidable_of_deleteLetters` /
@@ -452,11 +450,9 @@ private theorem length_affineWord {q : ℕ} (hq : 0 < q) (m : ℕ) :
     rw [affineWord, List.length_flatMap_of_forall_length_eq (fun p _ ↦ length_affineBlock hq p),
       ih, Nat.pow_succ]
 
-/-- Every unavoidable pattern is reflected by some canonical Zimin word `ziminWord k`
-([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]). This gives the existential-index
-form (`∃ k, Reflects (ziminWord k) w`) using non-erasing substitutions on occurring letters and
-contiguous factor containment. -/
-theorem IsUnavoidable.exists_reflects_ziminWord {w : List A} (hw : IsUnavoidable w) :
+/-- Intermediate necessity step via affine desubstitution: every unavoidable pattern is reflected
+by some canonical Zimin word `ziminWord k`. -/
+private theorem exists_reflects_ziminWord_of_isUnavoidable {w : List A} (hw : IsUnavoidable w) :
     ∃ k : ℕ, Reflects (ziminWord k) w := by
   let q := w.length + 2
   have hq2 : 2 ≤ q := by omega
@@ -486,18 +482,6 @@ theorem IsUnavoidable.exists_reflects_ziminWord {w : List A} (hw : IsUnavoidable
         (fun γ hγ ↦ ihm γ (Nat.le_trans hγ hβ))
   exact hind N w (Nat.le_refl _) href_N
 
-/-- **Zimin's Theorem** ([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]): a pattern
-`w : List A` is unavoidable if and only if some canonical Zimin word `ziminWord k` reflects `w`.
-
-This states the existential-index characterization (`∃ k, Reflects (ziminWord k) w`), whereas
-[Sapir2014, Theorem 2.5.14] fixes `k` to the number of distinct letters occurring in `w`;
-reflection (`Reflects`) uses a non-erasing substitution on letters occurring in `w` and contiguous
-factor containment. -/
-theorem isUnavoidable_iff_exists_reflects_ziminWord {w : List A} :
-    IsUnavoidable w ↔ ∃ k : ℕ, Reflects (ziminWord k) w :=
-  ⟨IsUnavoidable.exists_reflects_ziminWord,
-    fun ⟨k, hk⟩ ↦ hk.isUnavoidable (isUnavoidable_ziminWord k)⟩
-
 /-- **Zimin–Sapir Theorem** ([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]): a pattern
 `w : List A` is unavoidable if and only if `w` reduces to `[]` by iteratively deleting free sets.
 
@@ -506,8 +490,24 @@ than at a single-letter word as in [Sapir2014, Theorem 2.5.14]; for nonempty wor
 stopping conventions are equivalent by one final deletion of the remaining singleton. -/
 theorem isUnavoidable_iff_isFreeSetReducible {w : List A} :
     IsUnavoidable w ↔ IsFreeSetReducible w :=
-  isUnavoidable_iff_exists_reflects_ziminWord.trans
-    isFreeSetReducible_iff_exists_reflects_ziminWord.symm
+  ⟨fun hw ↦
+    let ⟨_, hk⟩ := exists_reflects_ziminWord_of_isUnavoidable hw
+    hk.isFreeSetReducible_of_ziminWord,
+  fun hfs ↦ by
+    classical
+    exact (hfs.reflects_ziminWord_of_subset w.toFinset
+      (fun _ ↦ List.mem_toFinset.mpr)).isUnavoidable (isUnavoidable_ziminWord _)⟩
+
+/-- **Zimin's Theorem** ([Zimin1984, Theorem 1]; [Sapir2014, Theorem 2.5.14]): a pattern
+`w : List A` with `k = w.toFinset.card` distinct occurring letters is unavoidable if and only if
+the `k`-th canonical Zimin word `ziminWord w.toFinset.card` reflects `w`.
+
+For the empty pattern `w = []`, `w.toFinset.card = 0` and `ziminWord 0 = []`, so both sides hold
+trivially; reflection (`Reflects`) uses a non-erasing substitution on letters occurring in `w` and
+contiguous factor containment. -/
+theorem isUnavoidable_iff_reflects_ziminWord [DecidableEq A] {w : List A} :
+    IsUnavoidable w ↔ Reflects (ziminWord w.toFinset.card) w :=
+  isUnavoidable_iff_isFreeSetReducible.trans isFreeSetReducible_iff_reflects_ziminWord
 
 /-- Deleting a free set reflects unavoidability backwards: if `X` is a free set for `w` and
 `deleteLetters X w` is unavoidable, then `w` is unavoidable. -/
@@ -716,64 +716,12 @@ theorem IsUnavoidable.exists_isFreeLetter {w : List A} (hw : IsUnavoidable w) (h
       rw [heq] at ih
       exact ih hne
 
-private theorem length_le_two_mul_deleteLetters_succ :
-    ∀ (w : List A) {X : Set A}, (∀ x ∈ X, ∀ y ∈ X, ¬ ([x, y] <:+: w)) →
-      w.length ≤ 2 * (deleteLetters X w).length + 1
-  | [], _, _ => by simp
-  | a :: ws, X, hno => by
-    by_cases haX : a ∈ X
-    · cases ws with
-      | nil => simp
-      | cons b ws' =>
-        have hbX : b ∉ X := fun hb ↦ hno a haX b hb ⟨[], ws', rfl⟩
-        rw [deleteLetters_cons_of_mem haX, deleteLetters_cons_of_not_mem hbX]
-        have hih := length_le_two_mul_deleteLetters_succ ws' (X := X)
-          (fun x hx y hy hxy ↦ hno x hx y hy (hxy.trans ⟨[a, b], [], by simp⟩))
-        simp only [List.length_cons]
-        omega
-    · rw [deleteLetters_cons_of_not_mem haX]
-      have hih := length_le_two_mul_deleteLetters_succ ws (X := X)
-        (fun x hx y hy hxy ↦ hno x hx y hy (hxy.trans ⟨[a], [], by simp⟩))
-      simp only [List.length_cons]
-      omega
-
 /-- Every unavoidable pattern `w : List A` whose letters belong to a finite set `s : Finset A` has
 length at most `2 ^ s.card - 1` (matching [BeanEhrenfeuchtMcNulty1979, Theorem 3.13, p. 280]). -/
 theorem IsUnavoidable.length_le_two_pow_card_sub_one {w : List A} (hw : IsUnavoidable w)
     (s : Finset A) (hs : ∀ a ∈ w, a ∈ s) : w.length ≤ 2 ^ s.card - 1 := by
-  classical
-  have hfs := isUnavoidable_iff_isFreeSetReducible.mp hw
-  clear hw
-  induction hfs generalizing s with
-  | nil => simp
-  | @delete_freeSet u X hX _ ih =>
-    by_cases hex : ∃ x ∈ u, x ∈ X
-    · rcases hex with ⟨x₀, hx₀u, hx₀X⟩
-      let s' := s.filter (fun a ↦ ¬ decide (a ∈ X))
-      have hs'_sub : ∀ a ∈ deleteLetters X u, a ∈ s' := by
-        intro a ha
-        rcases mem_deleteLetters.mp ha with ⟨hau, haX⟩
-        simp [s', hs a hau, haX]
-      have hcard_lt : s'.card < s.card := by
-        refine Finset.card_lt_card ⟨Finset.filter_subset _ s, ?_⟩
-        intro hsub
-        have hx₀s : x₀ ∈ s := hs x₀ hx₀u
-        have hx₀s' := hsub hx₀s
-        simp [s', hx₀X] at hx₀s'
-      have hpow_le : 2 * 2 ^ s'.card ≤ 2 ^ s.card := by
-        have h1 : 2 ^ (s'.card + 1) ≤ 2 ^ s.card :=
-          Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)
-        rwa [Nat.pow_succ, Nat.mul_comm] at h1
-      have hih := ih s' hs'_sub
-      have hlen_step := length_le_two_mul_deleteLetters_succ u
-        (fun x hx y hy ↦ hX.not_pair_infix hx hy)
-      have hpos' : 1 ≤ 2 ^ s'.card := Nat.one_le_pow _ 2 (by decide)
-      have hpos : 1 ≤ 2 ^ s.card := Nat.one_le_pow _ 2 (by decide)
-      omega
-    · push Not at hex
-      have heq : deleteLetters X u = u := deleteLetters_eq_self hex
-      rw [heq] at ih
-      exact ih s hs
+  simpa only [length_ziminWord] using
+    ((isUnavoidable_iff_isFreeSetReducible.mp hw).reflects_ziminWord_of_subset s hs).length_le
 
 /-- Over a `[Fintype A]` alphabet, every unavoidable pattern `w : List A` has length at most
 `2 ^ Fintype.card A - 1`. -/

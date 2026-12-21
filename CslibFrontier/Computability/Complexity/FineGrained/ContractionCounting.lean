@@ -39,11 +39,12 @@ size `s` and the contraction takes `2 ^ O(s / √log s)` steps; since `n + 2 ≤
 exponent is `O_k(m / √log n)`. Formulas that are empty, have an empty clause or have a clause
 longer than `k` are answered directly.
 
-This does not prove the arbitrary-density bound `2 ^ O_k(n log log n / √log n)` of Theorem 1.1,
-which Appendix D.3 obtains from Theorem D.1 with truncation order `ℓ = n + 1`; the contraction
-algorithm here has `ℓ = 1`. For dense formulas the exponent above exceeds `n`; the
-interpolation-scale counter `CountingNativeEndpoint.exists_modelCounter` remains the bound for
-them.
+This module is the contraction at truncation `ℓ = 1`, not Theorem 1.1. Appendix D.3 obtains
+the arbitrary-density bound from Theorem D.1 at truncation `ℓ = n + 1`. The declared-variable
+statement of Theorem 1.1 (both the arbitrary- and bounded-density bounds) is
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`. For dense formulas the
+exponent above exceeds `n`; the interpolation-scale counter
+`CountingNativeEndpoint.exists_modelCounter` remains a bound for occurring variables.
 
 ## Main results
 
@@ -217,7 +218,7 @@ space, where `m` is the number of clauses and `n` the number of variables. -/
 theorem exists_modelCounter (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => 2 ^ (A * (φ.length + 1) / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -236,7 +237,7 @@ so it stays `O(N / √log N)` for formulas with many clauses on few variables. -
 theorem exists_modelCounter_occurrences (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -255,7 +256,7 @@ depends on `D`. -/
 theorem exists_modelCounter_fixedDensity (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (T S : CNF ℕ → ℕ) (e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat T S ∧
+      ComputableInOWithOutput count encCNF encNat T S ∧
       (∀ φ, S φ = ((encCNF φ).length + 1) ^ b) ∧
       ∀ D : ℕ, ∃ A : ℕ, ∀ φ : CNF ℕ, φ.length ≤ D * φ.numVars →
         T φ ≤ 2 ^ (A * (φ.numVars + 1) / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *

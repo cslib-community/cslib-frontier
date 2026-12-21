@@ -20,36 +20,36 @@ import Mathlib.Tactic.FinCases
 # Multicolor Ramsey Numbers of Complete Graphs
 
 For a finite palette of `c` colors and target clique sizes `t : Fin c → ℕ`, the off-diagonal
-multicolor Ramsey number `SimpleGraph.offDiagRamsey t` is the least `N : ℕ` such
+multicolor Ramsey number `Cslib.ForMathlib.SimpleGraph.offDiagRamsey t` is the least `N : ℕ` such
 that every `Fin c`-edge-labeling of the complete graph on `Fin N` admits some color `i : Fin c`
 and a subset `S : Finset (Fin N)` forming a monochromatic `(t i)`-clique in `C.labelGraph i`.
 Specializing to constant target size `t = fun _ ↦ n` gives the symmetric `c`-color Ramsey number
-`SimpleGraph.multicolorRamsey c n` ($R^c(n)$), which agrees with the two-color
-Ramsey number `SimpleGraph.ramseyNumber n n` when `c = 2`.
+`Cslib.ForMathlib.SimpleGraph.multicolorRamsey c n` ($R^c(n)$), which agrees with the two-color
+Ramsey number `Cslib.ForMathlib.SimpleGraph.ramseyNumber n n` when `c = 2`.
 
 ## Main definitions
 
-* `SimpleGraph.offDiagRamsey`: off-diagonal multicolor Ramsey number
+* `Cslib.ForMathlib.SimpleGraph.offDiagRamsey`: off-diagonal multicolor Ramsey number
   $R(t_0, \dots, t_{c-1})$.
-* `SimpleGraph.multicolorRamsey`: symmetric `c`-color Ramsey number $R^c(n)$.
+* `Cslib.ForMathlib.SimpleGraph.multicolorRamsey`: symmetric `c`-color Ramsey number $R^c(n)$.
 
 ## Main results
 
-* `SimpleGraph.exists_isNClique_labelGraph_of_pow_le`: multicolor pigeonhole
+* `Cslib.ForMathlib.SimpleGraph.exists_isNClique_labelGraph_of_pow_le`: multicolor pigeonhole
   Erdős–Szekeres bound guaranteeing a monochromatic `(t i)`-clique in any subset of cardinality at
   least $c^{\sum_i (t_i - 1)}$ for $c \ge 2$.
-* `SimpleGraph.offDiagRamsey_le_card_iff`,
-  `SimpleGraph.multicolorRamsey_le_card_iff`: finite-type characterizations via
+* `Cslib.ForMathlib.SimpleGraph.offDiagRamsey_le_card_iff`,
+  `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_le_card_iff`: finite-type characterizations via
   `TopEdgeLabeling V (Fin c)`.
-* `SimpleGraph.multicolorRamsey_two_eq_ramseyNumber`: agreement $R^2(n) = R(n, n)$
-  with `SimpleGraph.ramseyNumber`.
-* `SimpleGraph.multicolorRamsey_le_pow_mul_pred`: exponential upper bound
+* `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_two_eq_ramseyNumber`: agreement $R^2(n) = R(n, n)$
+  with `Cslib.ForMathlib.SimpleGraph.ramseyNumber`.
+* `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_le_pow_mul_pred`: exponential upper bound
   $R^c(n) \le c^{c(n - 1)}$ for $c \ge 2$.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 open Finset _root_.SimpleGraph
 
@@ -246,6 +246,29 @@ theorem exists_monochromatic_isNClique {c n : ℕ} [Fintype V]
     ∃ (i : Fin c) (S : Finset V), (C.labelGraph i).IsNClique n S :=
   multicolorRamsey_le_card_iff.mp h C
 
+/-- **Ramsey's theorem for ordered pairs**: if a linearly ordered finite set has at least the
+`|C|`-colour Ramsey number of `n` elements, every colouring of its ordered pairs by `C` is constant
+on the pairs of some `n`-subset. -/
+theorem exists_monochromatic_ordered_pairs [Fintype V] [LinearOrder V] {C : Type*}
+    [Fintype C] {n : ℕ} (h : multicolorRamsey (Fintype.card C) n ≤ Fintype.card V)
+    (χ : V → V → C) :
+    ∃ (k : C) (S : Finset V), S.card = n ∧ ∀ x ∈ S, ∀ y ∈ S, x < y → χ x y = k := by
+  set e := Fintype.equivFin C
+  let L : TopEdgeLabeling V (Fin (Fintype.card C)) :=
+    EdgeLabeling.mk (fun x y _ => e (if x < y then χ x y else χ y x)) fun x y H => by
+      have hxy : x ≠ y := H
+      rcases lt_or_gt_of_ne hxy with h | h
+      · simp [h, not_lt.2 h.le]
+      · simp [h, not_lt.2 h.le]
+  obtain ⟨i, S, hS⟩ := exists_monochromatic_isNClique h L
+  refine ⟨e.symm i, S, hS.card_eq, fun x hx y hy hxy => ?_⟩
+  have hadj := hS.isClique hx hy (ne_of_lt hxy)
+  rw [TopEdgeLabeling.labelGraph_adj] at hadj
+  obtain ⟨H, hH⟩ := hadj
+  rw [EdgeLabeling.get_mk] at hH
+  simp only [hxy, ↓reduceIte] at hH
+  rw [← hH, Equiv.symm_apply_apply]
+
 /-- Negated characterization `Fintype.card V < multicolorRamsey c n`. -/
 theorem card_lt_multicolorRamsey_iff {c n : ℕ} [Fintype V] :
     Fintype.card V < multicolorRamsey c n ↔
@@ -253,7 +276,7 @@ theorem card_lt_multicolorRamsey_iff {c n : ℕ} [Fintype V] :
   simp only [← not_le, multicolorRamsey_le_card_iff, not_forall, not_exists, CliqueFree]
 
 /-- Agreement of the two-color symmetric multicolor Ramsey number with
-`SimpleGraph.ramseyNumber n n`. -/
+`Cslib.ForMathlib.SimpleGraph.ramseyNumber n n`. -/
 theorem multicolorRamsey_two_eq_ramseyNumber (n : ℕ) :
     multicolorRamsey 2 n = ramseyNumber n n := by
   refine le_antisymm ?_ ?_
@@ -396,4 +419,4 @@ theorem multicolorRamsey_le_pow_mul_pred {c : ℕ} (hc : 2 ≤ c) (n : ℕ) :
 
 end Symmetric
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

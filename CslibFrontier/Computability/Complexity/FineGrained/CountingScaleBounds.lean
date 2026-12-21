@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingScale
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Monotonicity and linear-scaling bounds for `interpolationScale`
@@ -94,16 +95,11 @@ theorem interpolationScale_two_mul_le (n : ℕ) :
   have hy_sq : y ≤ x ^ 2 := show ((2 * n : ℕ) : ℝ) + 16 ≤ ((n : ℝ) + 16) ^ 2 by cast_nlinarith
   have hlogx : 0 < Real.log x := log_add_sixteen_pos n
   have hlogy : 0 < Real.log y := log_add_sixteen_pos (2 * n)
-  have hlogy_le : Real.log y ≤ 2 * Real.log x :=
-    calc Real.log y ≤ Real.log (x ^ 2) := Real.log_le_log hy hy_sq
-      _ = 2 * Real.log x := by rw [Real.log_pow]; norm_num
+  have hlogy_le : Real.log y ≤ 2 * Real.log x := by real_log [hy_sq]
   have hlly_le : Real.log (Real.log y) ≤ 2 * Real.log (Real.log x) := by
     have h1 := one_lt_log_log_add_sixteen n
     have hlog2 : Real.log 2 < 1 := Real.log_two_lt_one
-    calc Real.log (Real.log y)
-        ≤ Real.log (2 * Real.log x) := Real.log_le_log hlogy hlogy_le
-      _ = Real.log 2 + Real.log (Real.log x) := Real.log_mul (by norm_num) hlogx.ne'
-      _ ≤ 2 * Real.log (Real.log x) := by linarith
+    real_log [hlogy_le]
   have hll_sq : Real.log (Real.log y) ^ 2 ≤ 4 * Real.log (Real.log x) ^ 2 := by
     nlinarith only [hlly_le, one_lt_log_log_add_sixteen (2 * n)]
   have hsqrt_le : Real.sqrt (Real.log x) ≤ Real.sqrt (Real.log y) :=
@@ -161,14 +157,10 @@ theorem ceil_two_pow_interpolationScale_le_of_linear (A C D : ℕ) :
     cast_nlinarith [interpolationScale_le_of_linear hab]
   refine Nat.ceil_le.mpr ?_
   rw [Nat.cast_mul]
-  calc (2 : ℝ) ^ ((A : ℝ) * interpolationScale a)
-      ≤ (2 : ℝ) ^ ((A : ℝ) * (8 * interpolationScale D) +
-          ((A * 8 ^ (2 * C) : ℕ) : ℝ) * interpolationScale b) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
-    _ = (2 : ℝ) ^ ((A : ℝ) * (8 * interpolationScale D)) *
-          (2 : ℝ) ^ (((A * 8 ^ (2 * C) : ℕ) : ℝ) * interpolationScale b) :=
-        Real.rpow_add (by norm_num) _ _
-    _ ≤ (K : ℝ) * ⌈(2 : ℝ) ^ (((A * 8 ^ (2 * C) : ℕ) : ℝ) * interpolationScale b)⌉₊ :=
-        mul_le_mul (Nat.le_ceil _) (Nat.le_ceil _) (by positivity) (by positivity)
+  have hK : (2 : ℝ) ^ ((A : ℝ) * (8 * interpolationScale D)) ≤ K := Nat.le_ceil _
+  have hR : (2 : ℝ) ^ (((A * 8 ^ (2 * C) : ℕ) : ℝ) * interpolationScale b) ≤
+      ⌈(2 : ℝ) ^ (((A * 8 ^ (2 * C) : ℕ) : ℝ) * interpolationScale b)⌉₊ := Nat.le_ceil _
+  push_cast at hexp
+  real_log [hK, hR]
 
 end Cslib.Complexity.SubexponentialSAT

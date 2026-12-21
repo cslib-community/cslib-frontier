@@ -66,6 +66,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 namespace UCPKEInternal
 
@@ -119,7 +120,7 @@ def decPKESavedState : Decoder encPKESavedState :=
 @[expose] noncomputable def p1StepBody (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk : List Bool) (split : ℕ)
     (req : pkeExecWire.Channel × List Bool) (st : PKEP1State) :
-    WordOracleComp Unit (List Bool × PKEP1State) :=
+    FunctionOracleComp Unit (List Bool × PKEP1State) :=
   match st.challenge with
   | some _ => pure ([], st)
   | none => match coreTrigger pk split req st.core with
@@ -133,7 +134,7 @@ post-injection steps without dummy substitution. -/
 @[expose] noncomputable def p2StepBody (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk ct : List Bool)
     (req : pkeExecWire.Channel × List Bool) (st : PKEP2State) :
-    WordOracleComp Unit (List Bool × PKEP2State) :=
+    FunctionOracleComp Unit (List Bool × PKEP2State) :=
   match st.replay with
   | r :: rest => pure (r, { st with replay := rest })
   | [] => if st.injected then
@@ -151,7 +152,7 @@ post-injection steps without dummy substitution. -/
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (κ : ℕ) (pk : List Bool) (split : ℕ) :
-    WordOracleComp Unit ((List Bool × List Bool) × List Bool) := do
+    FunctionOracleComp Unit (Encryption.ChoiceOut (List Bool)) := do
   let aux ← ProbOracleComp.sample (draw κ)
   let coins ← ProbOracleComp.sample (BitString.sampleList (clk κ aux))
   let inp := encProd encUnary encBits (κ, aux)
@@ -160,15 +161,18 @@ post-injection steps without dummy substitution. -/
       (p1StepBody E C decBound κ pk split))
     (machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins inp)).run ⟨none, [], {}⟩
   match res.2.challenge with
-  | some m => pure ((m, E.dummy κ m), encPKESavedState (some
-      { pk := pk, aux := aux, coins := coins, core := res.2.core, replay := res.2.revLog.reverse }))
-  | none => pure (([], []), encPKESavedState none)
+  | some m => pure ({
+      msg₀ := m, msg₁ := E.dummy κ m,
+      state := encPKESavedState (some {
+        pk := pk, aux := aux, coins := coins,
+        core := res.2.core, replay := res.2.revLog.reverse }) })
+  | none => pure { msg₀ := [], msg₁ := [], state := encPKESavedState none }
 
 /-- Phase-2 (`guess`) program of the saved-coin 1CCA reduction adversary. -/
 @[expose] noncomputable def p2Guess (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
-    (κ : ℕ) (savedWord ct : List Bool) : WordOracleComp Unit Bool :=
+    (κ : ℕ) (savedWord ct : List Bool) : FunctionOracleComp Unit Bool :=
   match decPKESavedState.decode savedWord with
   | none => pure false
   | some saved => do
@@ -205,7 +209,7 @@ open UCPKEInternal
     let split ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (hops κ))
     if split < hops κ then
       (pkeCCA2AdversaryAt E C draw clk decBound machine split).choose κ pk
-    else pure (([], []), encPKESavedState none)
+    else pure { msg₀ := [], msg₁ := [], state := encPKESavedState none }
   guess := (pkeCCA2AdversaryAt E C draw clk decBound machine 0).guess
 
 /-! ### Strict oracle-PPT certificates -/
@@ -221,7 +225,7 @@ private enc_structure encPKEP2State : SplitP2State CorePKEState where
   core : encCorePKEState
 
 attribute [local fun_prop] encCoreStepCall_mk_polyTime computable_pkeCiphertext
-  computable_insertTable
+  computableInPolyTime_insertTableIfAbsent
 
 /-- Fixed-split Phase-1 challenge input: security parameter, public key, and target split index. -/
 private structure P1SplitInput where
@@ -268,7 +272,7 @@ private enc_structure encP2Caller : P2Caller where
   secParam : encUnary, saved : encPKESavedActive, ciphertext : encBits
 
 private theorem query_budget_of_prep {A Op : Type} [DecidableEq Op] {eA : A ↪ List Bool}
-    {m : List Bool × List Bool → WordOracleComp Op (List Bool)}
+    {m : List Bool × List Bool → FunctionOracleComp Op (List Bool)}
     (hm : IsOraclePPTOn (encProd encBits encBits) encBits m) {prep : A → List Bool × List Bool}
     (hprep : ComputableInPolyTime prep eA (encProd encBits encBits)) :
     ∃ budget : A → ℕ, ComputableInPolyTime budget eA encUnary ∧

@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
-import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -37,14 +35,6 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 
 variable {Rel : Type}
 
-private theorem nonempty_of_eval {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
-    {c : Constraint Rel ℕ} (hc : c.scope.length = arity c.rel) {σ : ℕ → Bool}
-    (hσ : c.eval sem σ = true) : (CSP.booleanRelation arity sem c.rel).Nonempty := by
-  refine ⟨fun i => σ (c.scope.getD i 0), ?_⟩
-  change sem c.rel (List.ofFn fun i : Fin (arity c.rel) => σ (c.scope.getD i 0)) = true
-  change sem c.rel (c.scope.map σ) = true at hσ
-  rwa [List.ofFn_getD_eq_map_of_length σ 0 hc]
-
 /-- A common unary constant gives native polynomial-time satisfiability for a fixed finite
 Boolean constraint language. Empty relations are rejected before applying the constant model. -/
 theorem mem_P_of_constant [Finite Rel] (encRel : Rel ↪ List Bool) (arity : Rel → ℕ)
@@ -62,7 +52,7 @@ theorem mem_P_of_constant [Finite Rel] (encRel : Rel ↪ List Bool) (arity : Rel
   change F.WellFormed arity ∧ F.Satisfiable sem ↔ solver F = true
   simp only [solver, Bool.and_eq_true, CSP.validArity_eq_true_iff, List.all_eq_true]
   refine ⟨fun ⟨hF, _, hσ⟩ => ⟨hF, fun c hc =>
-    decide_eq_true (nonempty_of_eval (hF c hc) ((List.all_eq_true.mp hσ) c hc))⟩, ?_⟩
+    decide_eq_true (CSP.relation_nonempty_of_eval (hF c hc) ((List.all_eq_true.mp hσ) c hc))⟩, ?_⟩
   rintro ⟨hF, hpossible⟩
   refine ⟨hF, fun _ => b, List.all_eq_true.mpr fun c hc => ?_⟩
   have hconst := (CSP.hasPolymorphism_const_iff arity sem b).mp hb c.rel

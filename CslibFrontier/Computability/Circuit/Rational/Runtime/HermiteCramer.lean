@@ -28,14 +28,15 @@ for recovering the integer constant term `H(0) = (H_zero : ℚ)` of a rational p
 `nodes = [t_0, …, t_{Q-1}]` (`nodes.Nodup`).
 
 Following Appendix B.3, equation (B.1), of [OpenAI2026ETH], `hermiteRows nodes J` tabulates the
-`N × N` integer confluent Vandermonde matrix `V` (`Polynomial.hermiteMatrix`), `cramerColZeroRows`
+`N × N` integer confluent Vandermonde matrix `V` (`Cslib.ForMathlib.Polynomial.hermiteMatrix`),
+`cramerColZeroRows`
 replaces column `0` with the flattened scaled jet vector `b = Ω y` to form `V_{(0)}`, and
 `hermiteRecoverZero` evaluates `N_H = detRows V_{(0)}` and `D_H = detRows V` via the division-free
 staged determinant of `CslibFrontier/Computability/Circuit/Rational/Runtime/Determinant.lean`
 before performing the single total integer
 division `N_H / (Ω · D_H)` (`Int.ediv`, exact when `nodes.Nodup` and `Ω ≠ 0`, and returning `0`
-when `Ω = 0` or `D_H = 0`). `hermiteRecoverModPowTwo` composes this recovery with `Int.modPowTwo`
-to extract bounded counts modulo `2 ^ ℓ`.
+when `Ω = 0` or `D_H = 0`). `hermiteRecoverModPowTwo` composes this recovery with
+`Cslib.ForMathlib.Int.modPowTwo` to extract bounded counts modulo `2 ^ ℓ`.
 
 ## Main definitions
 
@@ -58,7 +59,7 @@ to extract bounded counts modulo `2 ^ ℓ`.
 * `Cslib.Circuits.Rational.ofRows_hermiteRows`,
   `Cslib.Circuits.Rational.detRows_hermiteRows`,
   `Cslib.Circuits.Rational.detRows_hermiteRows_ne_zero`: `ofRows` and `detRows` agreement with
-  `Polynomial.hermiteMatrix` and nonsingularity for `nodes.Nodup`.
+  `Cslib.ForMathlib.Polynomial.hermiteMatrix` and nonsingularity for `nodes.Nodup`.
 * `Cslib.Circuits.Rational.detRows_cramerColZeroRows_eq_mul_eval_zero`,
   `Cslib.Circuits.Rational.hermiteRecoverZero_eq_of_rowEntry`,
   `Cslib.Circuits.Rational.hermiteRecoverZero_eq`,
@@ -93,6 +94,10 @@ to extract bounded counts modulo `2 ^ ℓ`.
 
 namespace Cslib.Circuits.Rational
 
+open Cslib.ForMathlib.Polynomial (hermiteMatrix hermiteMatrix_apply)
+open Cslib.ForMathlib.Int (ediv_mul_left_exact modPowTwo modPowTwo_eq_of_dvd_sub
+  natAbs_modPowTwo_lt size_natAbs_ediv_le size_natAbs_emod_le_of_ne_zero size_natAbs_tdiv_le)
+
 /-! ### Executable list-of-rows builders -/
 
 /-- The `(nodes.length * J) × (nodes.length * J)` integer confluent Vandermonde (Hermite) matrix
@@ -123,7 +128,7 @@ order-`J` Taylor jets `jets` under the hypotheses of `hermiteRecoverZero_eq` (`n
 `Ω ≠ 0`, `H.natDegree < nodes.length * J`, integer `H(0)`, and `nodes.length × J` jet shape; see
 `hermiteRecoverModPowTwo_eq`). -/
 def hermiteRecoverModPowTwo (nodes : List ℤ) (J ℓ : ℕ) (Ω : ℤ) (jets : List (List ℤ)) : ℤ :=
-  (hermiteRecoverZero nodes J Ω jets).modPowTwo ℓ
+  modPowTwo (hermiteRecoverZero nodes J Ω jets) ℓ
 
 /-! ### Shape and well-formedness -/
 
@@ -163,7 +168,7 @@ theorem length_of_mem_cramerColZeroRows_hermiteRows {nodes : List ℤ} {J : ℕ}
   simpa only [length_hermiteRows] using length_of_mem_cramerColZeroRows
     (fun _ hr => by rw [length_of_mem_hermiteRows hr, length_hermiteRows]) hrow
 
-/-! ### Agreement with `Polynomial.hermiteMatrix` and `Matrix.updateCol` -/
+/-! ### Agreement with `Cslib.ForMathlib.Polynomial.hermiteMatrix` and `Matrix.updateCol` -/
 
 private lemma getD_flatMap_uniform {α β : Type*} (l : List α) (J : ℕ) (f : α → List β)
     (hf : ∀ a ∈ l, (f a).length = J) (d : β) (i : Fin l.length) (j : Fin J) :
@@ -183,25 +188,25 @@ private lemma getD_flatMap_uniform {α β : Type*} (l : List α) (J : ℕ) (f : 
       exact ih (fun b hb => hf b (List.mem_cons_of_mem _ hb)) i'
 
 /-- Entry `(finProdFinEquiv r, finProdFinEquiv c)` of `hermiteRows nodes J` equals entry `(r, c)`
-of `Polynomial.hermiteMatrix`. -/
+of `Cslib.ForMathlib.Polynomial.hermiteMatrix`. -/
 theorem rowEntry_hermiteRows (nodes : List ℤ) (J : ℕ)
     (r c : Fin nodes.length × Fin J) :
     rowEntry (hermiteRows nodes J) (finProdFinEquiv r) (finProdFinEquiv c) =
-      Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J r c := by
+      hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J r c := by
   obtain ⟨i, j⟩ := r
   have hr_eq : (finProdFinEquiv (i, j) : ℕ) = j.val + J * i.val := rfl
   rw [rowEntry, hermiteRows, hr_eq,
     getD_flatMap_uniform nodes J _ (fun _ _ => by simp) [] i j]
   simp only [List.getD_eq_getElem?_getD, j.isLt, (finProdFinEquiv c).isLt, List.getElem?_map,
-    List.getElem?_range, Option.map_some, Option.getD_some, Polynomial.hermiteMatrix_apply]
+    List.getElem?_range, Option.map_some, Option.getD_some, hermiteMatrix_apply]
 
-/-- `ofRows (hermiteRows nodes J)` is `Polynomial.hermiteMatrix` reindexed along
+/-- `ofRows (hermiteRows nodes J)` is `Cslib.ForMathlib.Polynomial.hermiteMatrix` reindexed along
 `finProdFinEquiv`. -/
 theorem ofRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
     ofRows (hermiteRows nodes J) =
       Matrix.reindex (finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm))
         (finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm))
-        (Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J) := by
+        (hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J) := by
   set e := finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm)
   ext k m
   obtain ⟨r, rfl⟩ := e.surjective k
@@ -210,10 +215,11 @@ theorem ofRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
     e.symm_apply_apply, e.symm_apply_apply]
   simp only [e, Equiv.trans_apply, finCongr_apply, Fin.val_cast, rowEntry_hermiteRows]
 
-/-- `detRows (hermiteRows nodes J)` equals the determinant of `Polynomial.hermiteMatrix`. -/
+/-- `detRows (hermiteRows nodes J)` equals the determinant of
+`Cslib.ForMathlib.Polynomial.hermiteMatrix`. -/
 theorem detRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
     detRows (hermiteRows nodes J) =
-      (Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).det := by
+      (hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).det := by
   rw [detRows_eq_det_ofRows, ofRows_hermiteRows, Matrix.det_reindex_self]
 
 /-- At distinct integer nodes (`nodes.Nodup`), `detRows (hermiteRows nodes J)` is nonzero. -/
@@ -264,11 +270,12 @@ private lemma getD_flatten_eq_rowEntry {jets : List (List ℤ)} {J : ℕ}
   rfl
 
 /-- `detRows` of `cramerColZeroRows (hermiteRows nodes J) jets.flatten` equals the determinant of
-`Polynomial.hermiteMatrix` with column `(0, 0)` replaced by `(i, j) ↦ rowEntry jets i j`. -/
+`Cslib.ForMathlib.Polynomial.hermiteMatrix` with column `(0, 0)` replaced by
+`(i, j) ↦ rowEntry jets i j`. -/
 theorem detRows_cramerColZeroRows_hermiteRows (nodes : List ℤ) (J : ℕ) (jets : List (List ℤ))
     (hQ : 0 < nodes.length) (hJ : 0 < J) (hjets_row : ∀ row ∈ jets, row.length = J) :
     detRows (cramerColZeroRows (hermiteRows nodes J) jets.flatten) =
-      ((Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).updateCol
+      ((hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).updateCol
         (⟨0, hQ⟩, ⟨0, hJ⟩) fun r => rowEntry jets r.1 r.2).det := by
   have hpos : 0 < (hermiteRows nodes J).length :=
     (length_hermiteRows nodes J).symm ▸ Nat.mul_pos hQ hJ
@@ -341,7 +348,7 @@ theorem hermiteRecoverZero_eq_of_rowEntry {nodes : List ℤ} {J : ℕ} {Ω H_zer
     hermiteRecoverZero nodes J Ω jets = H_zero := by
   rw [hermiteRecoverZero,
     detRows_cramerColZeroRows_eq_mul_eval_zero hdeg hH0 hjets_row hjets]
-  exact Int.ediv_mul_left_exact H_zero (mul_ne_zero hΩ (detRows_hermiteRows_ne_zero hnodup J))
+  exact ediv_mul_left_exact H_zero (mul_ne_zero hΩ (detRows_hermiteRows_ne_zero hnodup J))
 
 /-- **Exact confluent Hermite Cramer recovery (`getElem` form, [OpenAI2026ETH] eq. (B.1)).** -/
 theorem hermiteRecoverZero_eq {nodes : List ℤ} {J : ℕ} {Ω H_zero : ℤ}
@@ -377,7 +384,7 @@ theorem hermiteRecoverModPowTwo_eq {nodes : List ℤ} {J ℓ : ℕ} {Ω H_zero c
     hermiteRecoverModPowTwo nodes J ℓ Ω jets = count := by
   rw [hermiteRecoverModPowTwo,
     hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjets_row hjets]
-  exact Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
+  exact modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
 
 /-- Multi-coordinate count recovery modulo `2 ^ ℓ` ([OpenAI2026ETH], Appendix B.3): summing the
 recovered integer constant terms `H_s(0)` across coordinates and reducing modulo `2 ^ ℓ` yields
@@ -398,29 +405,29 @@ theorem modPowTwo_sum_hermiteRecoverZero_eq {nodes : List ℤ} {J ℓ : ℕ} {Ω
           (Ω : ℚ) * (Polynomial.taylor (nodes[i] : ℚ) (Hs[s.val]'hsH)).coeff j))
     (hcount₀ : 0 ≤ count) (hcount₁ : count < (2 : ℤ) ^ ℓ)
     (hdvd : (2 : ℤ) ^ ℓ ∣ H_zeros.sum - count) :
-    ((coordJets.map (hermiteRecoverZero nodes J Ω)).sum).modPowTwo ℓ = count := by
+    modPowTwo (coordJets.map (hermiteRecoverZero nodes J Ω)).sum ℓ = count := by
   have hmap : coordJets.map (hermiteRecoverZero nodes J Ω) = H_zeros :=
     List.ext_getElem (by simp [hlen_Z])
       fun s hs _ => by
         obtain ⟨hdeg, hH0, hjrow, hj⟩ := hcoord ⟨s, by simpa using hs⟩
         simpa using hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjrow hj
-  exact hmap ▸ Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
+  exact hmap ▸ modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
 
 /-! ### Entry magnitude and bit-length bounds -/
 
 /-- Truncated integer division never increases the sign-magnitude bit length of the dividend. -/
 theorem intBits_tdiv_le (a b : ℤ) : intBits (a.tdiv b) ≤ intBits a :=
-  Nat.add_le_add_right (Int.size_natAbs_tdiv_le a b) 1
+  Nat.add_le_add_right (size_natAbs_tdiv_le a b) 1
 
 /-- Euclidean integer division never increases the sign-magnitude bit length of the dividend. -/
 theorem intBits_ediv_le (a b : ℤ) : intBits (a.ediv b) ≤ intBits a :=
-  Nat.add_le_add_right (Int.size_natAbs_ediv_le a b) 1
+  Nat.add_le_add_right (size_natAbs_ediv_le a b) 1
 
 /-- For a nonzero divisor `b`, the Euclidean remainder `a.emod b` has sign-magnitude bit length at
 most `intBits b`. -/
 theorem intBits_emod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
     intBits (a.emod b) ≤ intBits b :=
-  Nat.add_le_add_right (Int.size_natAbs_emod_le_of_ne_zero a hb) 1
+  Nat.add_le_add_right (size_natAbs_emod_le_of_ne_zero a hb) 1
 
 /-- For a nonzero divisor `b`, `intBits (a.emod b) ≤ intBits b + 1`. -/
 theorem intBits_emod_le_add_one_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
@@ -435,8 +442,8 @@ theorem intBits_emod_le_max (a b : ℤ) : intBits (a.emod b) ≤ max (intBits a)
   · exact (intBits_emod_le_of_ne_zero a hb).trans (le_max_right _ _)
 
 /-- Reducing modulo `2 ^ ℓ` produces an integer of sign-magnitude bit length at most `ℓ + 1`. -/
-theorem intBits_modPowTwo_le (x : ℤ) (ℓ : ℕ) : intBits (x.modPowTwo ℓ) ≤ ℓ + 1 :=
-  (intBits_le_iff _ _).mpr (Int.natAbs_modPowTwo_lt x ℓ)
+theorem intBits_modPowTwo_le (x : ℤ) (ℓ : ℕ) : intBits (modPowTwo x ℓ) ≤ ℓ + 1 :=
+  (intBits_le_iff _ _).mpr (natAbs_modPowTwo_lt x ℓ)
 
 /-- If every node in `nodes` has magnitude below `2 ^ b`, then every entry of
 `hermiteRows nodes J` has magnitude strictly below `2 ^ ((nodes.length * J) * (b + 1))`. -/
@@ -605,7 +612,7 @@ theorem computableInPolyTime_modPowTwo_sum_hermiteRecoverZero
     (hΩ : ComputableInPolyTime Ω encIn encIntBin)
     (hcoordJets : ComputableInPolyTime coordJets encIn (encList encIntTable)) :
     ComputableInPolyTime
-      (fun x => ((coordJets x).map (hermiteRecoverZero (nodes x) (J x) (Ω x))).sum.modPowTwo (ℓ x))
+      (fun x => modPowTwo ((coordJets x).map (hermiteRecoverZero (nodes x) (J x) (Ω x))).sum (ℓ x))
       encIn encIntBin := by
   fun_prop
 

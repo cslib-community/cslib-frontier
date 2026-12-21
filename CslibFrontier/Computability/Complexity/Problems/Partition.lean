@@ -82,7 +82,9 @@ def verifier : List ℕ × List Bool → Bool :=
   maskVerifier id fun x => decide (2 * x.2.sum = x.1.sum)
 
 /-- `Partition.verifier` verifies `Partition` with certificates as long as the encoded list. -/
-theorem isVerifier : IsVerifier (encList encNat) Polynomial.X verifier Partition := by
+theorem isVerifier : ∀ a, a ∈ Partition ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval ((encList encNat) a).length ∧
+    verifier (a, w) = true := by
   rw [show Partition = {l : List ℕ | ∃ s ≤ (l : Multiset ℕ), 2 * s.sum = l.sum} from
     Set.ext fun _ => mem_Partition_iff]
   exact isVerifier_maskVerifier (items := id)
@@ -97,7 +99,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `Partition` belongs to `NP`. -/
 theorem mem_NP : Partition ∈ NP (encList encNat) :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Partition
 

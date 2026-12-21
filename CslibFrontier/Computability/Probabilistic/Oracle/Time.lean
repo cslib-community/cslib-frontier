@@ -56,8 +56,9 @@ step schedules (`isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn`,
   `Cslib.Probability.ComputesOracleInTimeOn.computesInTimeOn`: exact step-preserving lifts between
   closed and channel-free oracle realizations.
 * `Cslib.Probability.ComputesOracleInTimeOn.uniform_bool`, `.query_take_pair`, `.query_take`,
-  `.bind_sample_left`, `.bind_sample_right`, `.preprocess`, `.map`: quantitative primitives and
-  buffered compositions with explicit machine-independent step bounds.
+  `.bind_sample_left`, `.bind_sample_right`, `.preprocess`, `.map`, `.condFalse`: quantitative
+  primitives, guarded branching, and buffered compositions with explicit machine-independent step
+  bounds.
 * `Cslib.Probability.isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn`,
   `Cslib.Probability.isOraclePPT_iff_exists_polyBounded_computesOracleInTime`: equivalence with
   `IsOraclePPTOn` and `IsOraclePPT`.

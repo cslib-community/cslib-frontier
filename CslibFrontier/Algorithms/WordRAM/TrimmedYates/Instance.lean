@@ -164,39 +164,36 @@ rightEntries..., queryMasks...]`. -/
 private theorem signedEncode_le_valueEnvelope {d W : ℕ} {z : ℤ} (hz : z.natAbs ≤ W) :
     Signed.encode z ≤ valueEnvelope d W := by
   dsimp only [valueEnvelope, Signed.encode]
-  have h1 : 1 ≤ 8 ^ d := Nat.one_le_pow _ _ (by decide)
-  have hW : W + 1 ≤ (W + 1) ^ 2 := by rw [sq]; exact Nat.le_mul_self _
-  have hmul : W + 1 ≤ 8 ^ d * (W + 1) ^ 2 := hW.trans (Nat.le_mul_of_pos_left _ h1)
+  have hmul : W + 1 ≤ 8 ^ d * (W + 1) ^ 2 :=
+    (Nat.le_self_pow (by decide) _).trans
+      (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide)))
   split_ifs <;> omega
 
 /-- Any word width satisfying `inst.FitsWidth w` also fits every word of `inst.encode`. -/
 theorem Instance.FitsWidth.inputFits {inst : Instance} {w : ℕ} (h : inst.FitsWidth w) :
     InputFits w inst.encode := by
   obtain ⟨hsp, hval⟩ := h
+  dsimp only [Instance.spaceBound, solveSpace] at hsp
+  have hne : inst.numEntries = inst.leftEntries.length + inst.rightEntries.length := rfl
   have hmask : Fits w (2 ^ inst.d) := mask_fits_of_valueEnvelope hval
   have hnum_le : 2 * inst.numEntries ≤ 2 * (inst.d + 1) * inst.numEntries :=
     Nat.mul_le_mul_right _ (by omega)
-  have hsp_le {k : ℕ} (hk : k ≤ 5 + 2 * inst.numEntries + inst.queries.length + inst.s) :
-      Fits w k :=
-    hsp.of_le (by dsimp only [Instance.spaceBound, solveSpace]; omega)
   have hentry {es : List (Finset (Fin inst.d) × ℤ)} (hes : entryAbsSum es ≤ inst.weightSum)
       {p : Finset (Fin inst.d) × ℤ} (hp : p ∈ es) {v : ℕ}
       (hv : v = setMask p.1 ∨ v = Signed.encode p.2) : Fits w v := by
     rcases hv with rfl | rfl
-    · exact hmask.of_le (setMask_lt p.1).le
-    · exact hval.of_le (signedEncode_le_valueEnvelope
-        ((List.le_sum_of_mem (List.mem_map_of_mem (f := fun x => x.2.natAbs) hp)).trans hes))
-  refine ⟨by rw [inst.length_encode]; exact hsp_le (by omega), fun v hv => ?_⟩
+    · fits [setMask_lt p.1]
+    · fits [signedEncode_le_valueEnvelope (d := inst.d)
+        ((List.le_sum_of_mem (List.mem_map_of_mem (f := fun x => x.2.natAbs) hp)).trans hes)]
+  refine ⟨by fits [inst.length_encode], fun v hv => ?_⟩
   simp only [Instance.encode, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
     encodeEntries, List.mem_flatMap, List.mem_map] at hv
-  rcases hv with (((rfl | rfl | rfl | rfl | rfl) | ⟨p, hp, hv⟩) | ⟨p, hp, hv⟩) | ⟨C, _, rfl⟩
-  · exact hmask.of_le Nat.lt_two_pow_self.le
-  · exact hsp_le (by omega)
-  · exact hsp_le (by dsimp only [Instance.numEntries]; omega)
-  · exact hsp_le (by dsimp only [Instance.numEntries]; omega)
-  · exact hsp_le (by omega)
-  · exact hentry (Nat.le_add_right _ _) hp hv
-  · exact hentry (Nat.le_add_left _ _) hp hv
-  · exact hmask.of_le (setMask_lt C).le
+  rcases hv with (((rfl | rfl | rfl | rfl | rfl) | ⟨p, hp, hv⟩) | ⟨p, hp, hv⟩) | ⟨C, _, rfl⟩ <;>
+    first
+    | fits [Nat.lt_two_pow_self (n := inst.d)]
+    | fits [setMask_lt C]
+    | fits
+    | exact hentry (Nat.le_add_right _ _) hp hv
+    | exact hentry (Nat.le_add_left _ _) hp hv
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

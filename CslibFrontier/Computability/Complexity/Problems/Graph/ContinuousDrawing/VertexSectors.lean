@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
+import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Data.Finset.Max
 

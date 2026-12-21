@@ -38,6 +38,8 @@ Razborov–Smolensky's lower bounds for parity and `MOD_p`, `AC0 ⊂ AC0Mod 2 �
 * `Cslib.Circuits.Boolean.ACC0`: the class ACC⁰ = `⋃ q ≥ 2, AC0Mod q`.
 * `Cslib.Circuits.Boolean.modZeroCircuit`, `Cslib.Circuits.Boolean.modOneCircuit`,
   `Cslib.Circuits.Boolean.modMulCircuit`: gate simulations for `q = 0`, `q = 1`, and `q ∣ q * k`.
+* `Cslib.Circuits.Boolean.modZeroToExt`: signature homomorphism replacing `MOD_0` gates by
+  unbounded `OR` gates without changing circuit size or depth.
 
 ## Main results
 
@@ -73,6 +75,24 @@ unbounded disjunction `.or m`. -/
 theorem modGate_zero (m : ℕ) (x : Fin m → Bool) :
     modGate 0 m x = Unbounded.interpretation (.or m) x := by
   simp [modGate, Nat.mod_zero, card_eq_zero, filter_eq_empty_iff]
+
+/-- Translating `MOD_0` gates to unbounded `OR` gates embeds `AC⁰[0]` into `AC⁰[m]` for any
+modulus `m` without changing circuit size or depth. -/
+def modZeroToExt : Unbounded.extSignature.Hom Unbounded.extSignature where
+  toFun
+    | .ac op => .ac op
+    | .gate k => .ac (.or k)
+  arity_eq
+    | .ac _ => rfl
+    | .gate _ => rfl
+
+/-- `modZeroToExt` preserves semantics from `MOD_0` to `MOD_m` for every modulus `m`. -/
+instance preserves_modZeroToExt (m : ℕ) :
+    modZeroToExt.Preserves (Unbounded.extInterpretation (modGate 0))
+      (Unbounded.extInterpretation (modGate m)) where
+  interpret_eq
+    | .ac _, _ => rfl
+    | .gate k, x => (modGate_zero k x).symm
 
 /-- For `q = 1`, `modGate 1 m` is the constant `false`. -/
 @[simp] theorem modGate_one (m : ℕ) (x : Fin m → Bool) :

@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.LinearSigmaProtocol
 public import CslibFrontier.Crypto.Computational.SchnorrIdentification
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
@@ -32,9 +28,9 @@ Two protocol families share the same response function, verifier (`encodeSchnorr
 
 * `schnorrFamily` draws its commitment nonce `αₜ` from the exact uniform distribution on `ZMod q`
   at the `PMF` level (`SigmaProtocol.linear`), an ideal sampler that no strict-PPT fair-coin
-  machine realizes with zero error when `q` is not a power of two. The zero-knowledge theorems for
-  `schnorrFamily` (`efficientSpecialHVZK_schnorr_ideal`, `computationalSpecialHVZK_schnorr_ideal`)
-  are therefore ideal-sampling steps toward Example 19.3, consumed by the fair-coin theorems below.
+  machine realizes with zero error when `q` is not a power of two. The zero-knowledge theorem for
+  `schnorrFamily` (`efficientSpecialHVZK_schnorr_ideal`) is therefore an ideal-sampling step toward
+  Example 19.3, consumed by the fair-coin theorems below.
 * `schnorrProbFamily` specializes `linearProbFamily` (`SigmaProtocol.linear` with its commitment
   nonce drawn from fair coins by `sampleExp`, within `1 / 2 ^ n` of uniform on `ZMod q`). On
   encodings, its commitment and state `(r • g, r)` are sampled in uniform strict PPT by
@@ -128,12 +124,10 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeSchnorrVerify`: strict-PPT and
   polynomial-time certificates for the shared bit-encoded Schnorr operations.
 
-## Ideal-sampling steps toward Example 19.3
+## Ideal-sampling step toward Example 19.3
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialHVZK_schnorr_ideal`: efficient special HVZK
   with statistical error `1 / 2 ^ n`, against the ideal-sampling prover.
-* `Cslib.Crypto.PrimeOrderGroupFamily.computationalSpecialHVZK_schnorr_ideal`: computational
-  special HVZK (Definition 20.6) with zero acceptance error, against the ideal-sampling prover.
 
 ## References
 
@@ -253,28 +247,14 @@ noncomputable def schnorrSimulateWord :
 theorem computableInPolyTime_schnorrExtractWord :
     ComputableInPolyTime F.schnorrExtractWord (encProd (encProd encUnary F.encDesc)
       (encProd encBits (encProd encBits (encProd encBits (encProd encBits
-        (encProd encBits encBits)))))) encBits := by
-  let encIn := encProd (encProd encUnary F.encDesc) (encProd encBits (encProd encBits
-    (encProd encBits (encProd encBits (encProd encBits encBits)))))
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool × List Bool ×
-        List Bool => p.1.2) encIn F.encDesc := by fun_prop
-  have hword {k : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool × List Bool ×
-      List Bool → List Bool} (hk : ComputableInPolyTime k encIn encBits) :
-      ComputableInPolyTime (fun p => ofBits (k p)) encIn encNat :=
-    (ComputableInPolyTime.bitsToNat.comp hk)
-  have hext := computableInPolyTime_extractNat hd
-    (hword (k := fun p => p.2.2.2.1) (by fun_prop))
-    (hword (k := fun p => p.2.2.2.2.1) (by fun_prop))
-    (hword (k := fun p => p.2.2.2.2.2.1) (by fun_prop))
-    (hword (k := fun p => p.2.2.2.2.2.2) (by fun_prop))
-  exact hext.encoding_comp
+        (encProd encBits encBits)))))) encBits :=
+  (computableInPolyTime_extractNat (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop)).encoding_comp
 
 /-- `schnorrExtractWord` computes Schnorr's extractor `schnorrExtract` on encodings. -/
 theorem extractorRealizedBy_schnorrExtractWord :
     ExtractorRealizedBy F.schnorrEncoding (fun i => F.encScalar i.2) F.schnorrExtract
-      F.schnorrExtractWord := by
-  intro i u t c z c' z'
+      F.schnorrExtractWord := fun _ _ _ _ _ _ _ => by
   simp only [schnorrExtractWord, schnorrEncoding, encScalar, encodeEmbedding,
     Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, schnorrExtract, ZMod.val_natCast,
     extractNat, Nat.mod_mod]
@@ -284,9 +264,9 @@ theorem efficientSpecialSoundness_schnorr :
     EfficientSpecialSoundness F.schnorrFamily (fun i α u => α • F.generator i.2 = u)
       F.schnorrEncoding (fun i => F.encScalar i.2) F.schnorrExtract where
   specialSoundness i u t c z c' z' hc hz hz' := by
-    have h := schnorr_specialSoundness (ι := Function.Embedding.refl _) u t c z c' z' hc hz hz'
-    simp only [linearExtract, Function.Embedding.refl_apply, smul_eq_mul] at h
-    simpa only [schnorrExtract, extractNat_zmod_val hc] using h
+    simpa only [linearExtract, Function.Embedding.refl_apply, smul_eq_mul, schnorrExtract,
+      extractNat_zmod_val hc] using
+      schnorr_specialSoundness (ι := Function.Embedding.refl _) u t c z c' z' hc hz hz'
   polyTime := ⟨F.schnorrExtractWord, F.computableInPolyTime_schnorrExtractWord,
     F.extractorRealizedBy_schnorrExtractWord⟩
 
@@ -314,25 +294,18 @@ it samples `s` with `sampleExp n d` and writes the binary encoding of `s mod q`.
 theorem isPPTOn_schnorrSampleChallenge :
     IsPPTOn (encProd encUnary F.encDesc) encBits
       fun i => F.schnorrEncoding.challenge i <$> F.schnorrSampleChallenge i := by
-  have hword : IsPPTOn (encProd encUnary F.encDesc) encBits fun i =>
-      F.sampleExp i.1 i.2 >>= fun s => pure (s % F.order i.2).bits := by
-    ppt
-  refine hword.congr fun i => ?_
-  rw [schnorrSampleChallenge, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_map,
-    PMF.map_comp]
-  simp only [ProbComp.eval_pure]
-  rw [← PMF.bind_pure_comp]
-  congr 1 with s : 1
-  simp only [Function.comp_apply, schnorrEncoding, encScalar, Function.Embedding.coeFn_mk,
-    encNat_apply, ZMod.val_natCast]
+  refine (show IsPPTOn (encProd encUnary F.encDesc) encBits fun i =>
+      F.sampleExp i.1 i.2 >>= fun s => pure (s % F.order i.2).bits by ppt).congr fun i => ?_
+  simp only [schnorrSampleChallenge, schnorrEncoding, encScalar, Function.Embedding.coeFn_mk,
+    encNat_apply, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_def, ZMod.val_natCast]
 
 /-- `schnorrSampleChallenge` is within statistical distance `1 / 2 ^ n` of uniform on
 `ZMod q`. -/
 theorem closeTo_schnorrSampleChallenge (i : ℕ × F.Desc) :
     CloseTo (PMF.uniformOfFintype (ZMod (F.order i.2)))
-      (ProbComp.eval (F.schnorrSampleChallenge i)) (1 / 2 ^ i.1 : ℝ≥0) := by
-  rw [schnorrSampleChallenge, ProbComp.eval_map]
-  exact F.closeTo_uniform_sampleExp i.1 i.2
+      (ProbComp.eval (F.schnorrSampleChallenge i)) (1 / 2 ^ i.1 : ℝ≥0) :=
+  (ProbComp.eval_map ..).symm ▸ F.closeTo_uniform_sampleExp i.1 i.2
 
 /-- On an encoded statement and challenge, `schnorrSimulateWord` computes the encoded output of
 `schnorrSimulator`. -/
@@ -342,16 +315,11 @@ theorem eval_schnorrSimulateWord (i : ℕ × F.Desc) (u : F.Carrier i.2) (c : ZM
       (ProbComp.eval (F.schnorrSimulator i u c)).map
         (Prod.map (F.schnorrEncoding.commitment i) (F.schnorrEncoding.response i)) := by
   obtain ⟨n, d⟩ := i
-  rw [show (F.schnorrEncoding.statement (n, d)) u = F.encode d u from rfl,
-    show (F.schnorrEncoding.challenge (n, d)) c = encNat c.val from rfl,
-    schnorrSimulateWord, ProbComp.eval_bind, schnorrSimulator, ProbComp.eval_map,
-    ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-  simp only [ProbComp.eval_pure, encNat_apply, ofBits_bits, F.smul_encode, F.add_encode,
-    ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val, neg_smul, ← sub_eq_add_neg]
-  rw [← PMF.bind_pure_comp]
-  congr 1 with a : 1
-  simp only [Function.comp_apply, Prod.map, schnorrEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
+  simp only [schnorrSimulateWord, schnorrSimulator, schnorrEncoding, encodeEmbedding, encScalar,
+    Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, F.smul_encode, F.add_encode,
+    ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val, neg_smul, ← sub_eq_add_neg,
+    Prod.map, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_def, ZMod.val_natCast]
 
 /-- A word-level commitment step `k • b + (q - c % q) • x` computed with the family's word
 operations is computable in polynomial time from polynomial-time components. -/
@@ -366,14 +334,13 @@ theorem computableInPolyTime_add_smul_sub_mod {α : Type} {encIn : α ↪ List B
     ComputableInPolyTime
       (fun p => F.add (d p, F.smul (d p, k p, b p),
         F.smul (d p, F.order (d p) - ofBits (c p) % F.order (d p), x p)))
-      encIn encBits := by
-  have hq := F.computableInPolyTime_order.comp hd
-  have hneg : ComputableInPolyTime
-      (fun p => F.order (d p) - ofBits (c p) % F.order (d p)) encIn encNat :=
-    .binary_sub' hq (.binary_mod' (ComputableInPolyTime.bitsToNat.comp hc) hq)
-  exact F.computableInPolyTime_add.comp
+      encIn encBits :=
+  let hq := F.computableInPolyTime_order.comp hd
+  F.computableInPolyTime_add.comp
     (hd.prod ((F.computableInPolyTime_smul.comp (hd.prod (hk.prod hb))).prod
-      (F.computableInPolyTime_smul.comp (hd.prod (hneg.prod hx)))))
+      (F.computableInPolyTime_smul.comp
+        (hd.prod ((ComputableInPolyTime.binary_sub' hq
+          (.binary_mod' (ComputableInPolyTime.bitsToNat.comp hc) hq)).prod hx)))))
 
 /-- `schnorrSimulateWord` is uniform strict PPT in the security parameter, the description and the
 encoded statement and challenge. -/
@@ -416,26 +383,9 @@ theorem accepts_schnorrSimulator (i : ℕ × F.Desc) (u : F.Carrier i.2) (c : ZM
     (ProbComp.eval (F.schnorrSimulator i u c)).toOuterMeasure
       {tz | (F.schnorrFamily i).Accepts u tz.1 c tz.2} = 1 := by
   simp only [schnorrSimulator, ProbComp.eval_map, PMF.toOuterMeasure_map_apply,
-    PMF.toOuterMeasure_apply_eq_one_iff]
-  intro z _
-  simp only [Set.mem_preimage, Set.mem_ofPred_eq, schnorrFamily, schnorr_accepts_iff,
-    Function.Embedding.refl_apply, sub_add_cancel]
-
-/-- Ideal-sampling step toward [BonehShoup2023], Example 19.3 with Definition 20.6 (special
-computational HVZK), not the cited result: Experiment 0 of Attack Game 20.4 runs the honest prover
-of `schnorrFamily`, which draws its commitment nonce exactly uniformly on `ZMod q` at the `PMF`
-level, and against it the strict PPT simulator `schnorrSimulator` satisfies Definition 20.6 with
-zero acceptance error (`δ = fun _ => 0`) over any group-description setup
-`setup : ℕ → PMF F.Desc` paired with the security parameter. Consumed by
-`computationalSpecialHVZK_schnorr` for the fair-coin prover `schnorrProbFamily`. -/
-theorem computationalSpecialHVZK_schnorr_ideal (setup : ℕ → PMF F.Desc) :
-    ComputationalSpecialHVZK F.schnorrFamily (fun i α u => α • F.generator i.2 = u)
-      F.schnorrEncoding (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))
-      F.schnorrSimulator (fun _ => 0) :=
-  F.simulatorRealizedBy_schnorrSimulator.computationalSpecialHVZK_of_accepts
-    (fun _ => schnorr_specialHVZK) F.isPPT_schnorrSimulator
-    (fun i u c => by rw [F.accepts_schnorrSimulator i u c, tsub_zero])
-    (exists_negligible_inv_two_pow_map setup)
+    PMF.toOuterMeasure_apply_eq_one_iff, Set.subset_def, Set.mem_preimage, Set.mem_ofPred_eq,
+    schnorrFamily, schnorr_accepts_iff, Function.Embedding.refl_apply, sub_add_cancel,
+    implies_true]
 
 /-! ### Fair-coin `schnorrProbFamily` completeness, special soundness, and special HVZK -/
 
@@ -498,13 +448,17 @@ when `q` is not a power of two, so Definition 19.5(ii) is relaxed here to the `2
 statistical form (`closeTo_transcript_schnorrProbFamily_simulator`) and Definition 20.6. Against
 the fair-coin honest prover of `schnorrProbFamily`, the strict PPT simulator `schnorrSimulator`
 satisfies Definition 20.6 with exact zero acceptance error (`δ = fun _ => 0`) over any
-group-description setup `setup : ℕ → PMF F.Desc` paired with the security parameter. Derived from
-`computationalSpecialHVZK_schnorr_ideal` via `computationalSpecialHVZK_linearProbFamily`. -/
+group-description setup `setup : ℕ → PMF F.Desc` paired with the security parameter. Derived via
+`computationalSpecialHVZK_linearProbFamily`. -/
 theorem computationalSpecialHVZK_schnorr (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.schnorrProbFamily (fun i α u => α • F.generator i.2 = u)
       F.schnorrEncoding (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))
       F.schnorrSimulator (fun _ => 0) :=
-  F.computationalSpecialHVZK_linearProbFamily (F.computationalSpecialHVZK_schnorr_ideal setup)
+  F.computationalSpecialHVZK_linearProbFamily <|
+    F.simulatorRealizedBy_schnorrSimulator.computationalSpecialHVZK_of_accepts
+      (fun _ => schnorr_specialHVZK) F.isPPT_schnorrSimulator
+      (fun i u c => (tsub_zero (1 : ℝ≥0∞) ▸ (F.accepts_schnorrSimulator i u c).symm).le)
+      (exists_negligible_inv_two_pow_map setup)
 
 /-! ### Shared bit-encoded Schnorr key generation, commitment, response, and verification -/
 
@@ -530,20 +484,16 @@ theorem eval_schnorrSigKeyGen (n : ℕ) (d : F.Desc) :
     ProbComp.eval (F.schnorrSigKeyGen n d) =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
         fun α => (F.encode d (α • F.generator d), F.encScalar d α) := by
-  rw [schnorrSigKeyGen, ProbComp.eval_bind, PMF.map_comp]
-  simp only [ProbComp.eval_pure, F.smul_encode, encScalar, Function.Embedding.coeFn_mk,
-    encNat_apply]
-  rw [← PMF.bind_pure_comp]
-  congr 1 with s : 1
-  simp only [Function.comp_apply, ZMod.val_natCast]
+  simp only [schnorrSigKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
+    PMF.pure_bind, Function.comp_def, F.smul_encode, encScalar, Function.Embedding.coeFn_mk,
+    encNat_apply, ZMod.val_natCast]
 
 /-- `schnorrSigKeyGen n d` is within statistical distance `1 / 2 ^ n` of the ideal encoded Schnorr
 key generator `schnorrIdealKeyGen d`. -/
 theorem closeTo_schnorrSigKeyGen (n : ℕ) (d : F.Desc) :
     CloseTo (F.schnorrIdealKeyGen d) (ProbComp.eval (F.schnorrSigKeyGen n d))
-      (1 / 2 ^ n : ℝ≥0) := by
-  rw [schnorrIdealKeyGen, eval_schnorrSigKeyGen]
-  exact (F.closeTo_uniform_sampleExp n d).map _
+      (1 / 2 ^ n : ℝ≥0) :=
+  F.eval_schnorrSigKeyGen n d ▸ (F.closeTo_uniform_sampleExp n d).map _
 
 /-- Replacing `schnorrSigKeyGen n d` with an exact uniform secret key
 `α ← PMF.uniformOfFintype (ZMod (F.order d))` changes any Boolean continuation on the encoded
@@ -580,6 +530,12 @@ def schnorrCommitBits (input : F.Desc × List Bool) : List Bool :=
   simp only [schnorrCommitBits, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     F.smul_encode, ZMod.natCast_zmod_val]
 
+/-- On any witness word `wit`, `schnorrCommitBits (d, wit)` encodes `(ofBits wit : ZMod q) • g`. -/
+theorem schnorrCommitBits_eq_encode (d : F.Desc) (wit : List Bool) :
+    F.schnorrCommitBits (d, wit) =
+      F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d) := by
+  simp only [schnorrCommitBits, F.smul_encode]
+
 /-- **Bit-level Schnorr commitment is computable in polynomial time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrCommitBits :
@@ -604,10 +560,8 @@ def schnorrRespondBits (input : F.Desc × List Bool × List Bool × List Bool) :
     (roOut : List Bool) :
     F.schnorrRespondBits (d, F.encScalar d α, F.encScalar d r, roOut) =
       F.encScalar d (r + (ofBits roOut : ZMod (F.order d)) * α) := by
-  simp only [schnorrRespondBits, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits]
-  congr 1
-  rw [← ZMod.val_natCast (F.order d), Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val,
-    ZMod.natCast_zmod_val]
+  simp only [schnorrRespondBits, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
+    ← ZMod.val_natCast (F.order d), Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val]
 
 /-- **Bit-level Schnorr response is computable in polynomial time**. -/
 @[fun_prop]
@@ -654,7 +608,7 @@ theorem eval_schnorrSigKeyGen_eq_schnorrProbCommit (i : ℕ × F.Desc) (α : ZMo
       (ProbComp.eval (F.schnorrProbCommit i α u)).map
         (Prod.map (F.schnorrEncoding.commitment i) (F.encScalar i.2)) := by
   simp only [eval_schnorrSigKeyGen, schnorrProbCommit, linearProbCommit, ProbComp.eval_map,
-    PMF.map_comp]
+    PMF.map_comp, Function.comp_def, Prod.map]
   rfl
 
 /-- `schnorrRespondBits` (`computableInPolyTime_schnorrRespondBits`) computes the response step of
@@ -676,11 +630,10 @@ theorem verifierRealizedBy_encodeSchnorrVerify :
   rintro ⟨n, d⟩ u t c z
   rw [Bool.eq_iff_iff]
   change _ ↔ (F.schnorrFamily (n, d)).Accepts u t c z
-  rw [schnorrFamily, schnorr_accepts_iff]
-  simp only [schnorrEncoding, encodeEmbedding, encScalar, Function.Embedding.coeFn_mk,
-    encNat_apply, encodeSchnorrVerify_encode, ofBits_bits, ZMod.natCast_zmod_val,
-    decide_eq_true_eq, (F.encode_injective d).eq_iff, Function.Embedding.refl_apply,
-    eq_sub_iff_add_eq]
+  simp only [schnorrEncoding, encodeEmbedding, encScalar, Function.Embedding.coeFn_mk, encNat_apply,
+    encodeSchnorrVerify_encode, ofBits_bits, ZMod.natCast_zmod_val, decide_eq_true_eq,
+    (F.encode_injective d).eq_iff, schnorrFamily, schnorr_accepts_iff,
+    Function.Embedding.refl_apply, eq_sub_iff_add_eq]
   exact eq_comm
 
 /-- **Schnorr's Sigma protocol has a deterministic polynomial-time verifier.** -/

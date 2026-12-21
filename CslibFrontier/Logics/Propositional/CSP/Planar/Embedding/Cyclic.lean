@@ -51,14 +51,15 @@ private noncomputable def reindexOfFn {F : CSP Rel V} {n : ℕ} {v : Fin n → V
   let scope : Fin n → V := fun j => v j.rev
   let hs : verifyRotationCertificate (B ++ [Constraint.mk none (List.ofFn scope)])
       w.certificate = true := by
-    simpa only [B, scope, probeBody, List.reverse_ofFn] using w.probe_accepted
+    simpa only [B, scope, probeBody, Cslib.ForMathlib.List.reverse_ofFn] using w.probe_accepted
   let hrot := ((verifyRotationCertificate_eq_true_iff _ _).mp hs).choose
   let certificate := reindexLastScopeCertificate B none scope q w.certificate hrot
   Witness.ofProbe (List.nodup_ofFn.mpr ((List.nodup_ofFn.mp hn).comp p.injective)) certificate <| by
     have ht := verifyRotationCertificate_reindexLastScopeCertificate B none scope q hq
       w.certificate hrot hs
     have hscope : scope ∘ q = fun j => v (p j.rev) := funext fun j => congrArg v (hrev j)
-    simpa only [B, hscope, probeBody, List.reverse_ofFn, Function.comp_apply] using ht
+    simpa only [B, hscope, probeBody, Cslib.ForMathlib.List.reverse_ofFn,
+      Function.comp_apply] using ht
 
 /-- Cyclically shift a distinct named boundary one step forwards, retaining the literal
 body. The probe uses the opposite directed shift, not a reflected argument rotation. -/
@@ -98,13 +99,6 @@ private theorem window_coordinates (M N : ℕ) (shift : ℕ → ℕ) :
   have hd : (2 * (M + j.val) + b.toNat) / 2 - M = j.val := by omega
   have hb : (2 * (M + j.val) + b.toNat) % 2 = b.toNat := by omega
   rw [ite_eq_left hw, hd, hb]
-
-private theorem rotate_mod (n : ℕ) (j : Fin n) :
-    (j.val + 1) % n = (finRotate n j).val := by
-  rw [val_finRotate]
-  split_ifs with h
-  · rw [h, Nat.mod_self]
-  · exact Nat.mod_eq_of_lt (by have := j.isLt; omega)
 
 private theorem unrotate_mod (n : ℕ) (j : Fin n) :
     (j.val + n - 1) % n = ((finRotate n).symm j).val := by
@@ -211,7 +205,7 @@ private theorem reindexOfFn_certificate {F : CSP Rel V} {n : ℕ} {v : Fin n →
     congrArg List.length (CSP.occurrences_mapRelation F some)
   have hs : verifyRotationCertificate (B ++ [Constraint.mk none (List.ofFn x)])
       w.certificate = true := by
-    simpa only [B, x, probeBody, List.reverse_ofFn] using w.probe_accepted
+    simpa only [B, x, probeBody, Cslib.ForMathlib.List.reverse_ofFn] using w.probe_accepted
   let hr := ((verifyRotationCertificate_eq_true_iff _ _).mp hs).choose
   have hcount : 2 * (incidenceGraph
       (B ++ [Constraint.mk none (List.ofFn (x ∘ q))])).edges.length =
@@ -269,7 +263,8 @@ theorem Witness.rotateOfFn_certificate {F : CSP Rel V} {n : ℕ} {v : Fin n → 
     (w.rotateOfFn hn).certificate =
       rotateBoundaryCertificate F.occurrences.length n w.certificate := by
   unfold Witness.rotateOfFn rotateBoundaryCertificate
-  exact reindexOfFn_boundary_certificate w hn _ _ (rotate_mod n) (unrotate_mod n)
+  exact reindexOfFn_boundary_certificate w hn _ _ (fun j => (val_finRotate_eq_mod j).symm)
+    (unrotate_mod n)
 
 /-- The existing static RIGHT constructor emits the complete raw table.
 Only its original witness and boundary-distinctness premise are needed; short tables retain
@@ -280,7 +275,8 @@ theorem Witness.unrotateOfFn_certificate {F : CSP Rel V} {n : ℕ} {v : Fin n �
       rotateBoundaryCertificateRight F.occurrences.length n w.certificate := by
   unfold Witness.unrotateOfFn
   rw [rotateBoundaryCertificateRight_eq_reindex_mod]
-  exact reindexOfFn_boundary_certificate w hn _ _ (unrotate_mod n) (rotate_mod n)
+  exact reindexOfFn_boundary_certificate w hn _ _ (unrotate_mod n)
+    (fun j => (val_finRotate_eq_mod j).symm)
 
 
 end

@@ -9,16 +9,14 @@ module
 
 public import CslibFrontier.Computability.PointerMachine.Assemble
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Registers
-import CslibFrontier.DataStructure.SearchTree.PointerMachine.InsertLeaf
 import Mathlib.Tactic.FinCases
 
 /-!
 # Allocating and attaching tree nodes as structured pointer-machine programs
 
-`Structured.allocate` and `Structured.insertLeaf` are the programs of `Allocation` and
-`InsertLeaf` written as structured programs. `allocate` creates a leaf with its parent from
-pointer register two and its scalar fields from supplied data registers. `insertLeaf` also fills
-a vacant child link of that parent, or initializes root register one when the parent is null.
+`Structured.allocate` creates a leaf with its parent from pointer register two and its scalar
+fields from supplied data registers. `Structured.insertLeaf` also fills a vacant child link of
+that parent, or initializes root register one when the parent is null.
 
 ## Main definitions
 
@@ -170,13 +168,28 @@ theorem insertLeaf_correct (source : Fin (extra + 1) → Fin (regs + 2)) (side :
       (∀ a par, x.ptr 2 = some a → x.heap[a]? = some par →
         y.heap[a]? = some
           { par with ptr := Function.update par.ptr side.castSucc (some x.heap.length) }) := by
-  intro label heap0
+  intro label heap
   obtain ⟨a, alloc, ah, ap, ad, _⟩ := allocate_correct source x
   obtain ⟨y, attach, bh, bp, bd⟩ := attach_correct side a
-  exact ⟨y, (ExecWithin.seq alloc attach).mono (by omega),
-    insertLeaf_post
-      (fun hp => (hp ▸ vacant).elim fun _ h => (List.getElem?_eq_some_iff.mp h.1).1.ne rfl)
-      ah ap ad bh bp bd⟩
+  have fresh : x.ptr 2 ≠ some x.heap.length := fun hp =>
+    (hp ▸ vacant).elim fun _ h => (List.getElem?_eq_some_iff.mp h.1).1.ne rfl
+  have hheap : y.heap = match x.ptr 2 with
+      | none => heap
+      | some p => heap.modify p fun n =>
+          { n with ptr := Function.update n.ptr side.castSucc (some x.heap.length) } := by
+    cases hp : x.ptr 2 <;> simpa [heap, label, State.modify, ap, ah, hp] using bh
+  refine ⟨y, (ExecWithin.seq alloc attach).mono (by omega), hheap, ?_,
+    by cases hp : x.ptr 2 <;> simp [hheap, heap, hp],
+    by simp [bp, ap], by simp [bp, ap], bd.trans ad,
+    by simp [bp], fun i h0 h1 h5 => by simp [bp, ap, h0, h1, h5], fun p par hp get => ?_⟩
+  · rw [hheap]
+    cases hp : x.ptr 2 with
+    | none => simp [Represents, root, heap, label, hp]
+    | some p =>
+      have ne : p ≠ x.heap.length := fun h => fresh (h ▸ hp)
+      rw [Represents, List.getElem?_modify_ne _ _ ne]
+      simp [Represents, root, heap, label, hp]
+  · simp [hheap, heap, hp, List.getElem?_append_left (List.getElem?_eq_some_iff.mp get).1, get]
 
 /-! Frames of the allocation programs. The text of `storeFields` depends on the number of
 fields, so its frames are proved by induction and those of the programs that call it follow by

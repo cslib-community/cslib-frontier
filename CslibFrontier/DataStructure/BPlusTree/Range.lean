@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BPlusTree.Lookup
-public import CslibFrontier.Foundations.Data.List.SortedAssoc.Flatten
+public import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
 # Range queries in B+-trees

@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 import CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -95,6 +96,9 @@ complementary slackness (`CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow`):
 public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
+
+open Cslib.ForMathlib (exists_antichain_coloring_iff)
+open Cslib.ForMathlib.IsAntichain (card_le_of_isChain_fibre)
 
 variable {α : Type*}
 
@@ -241,13 +245,10 @@ omit [PartialOrder α] in
 private theorem card_le_sum_min_of_cover [DecidableEq α] {k : ℕ} {S : Finset α}
     {parts : Finset (Finset α)} (hcover : ∀ x ∈ S, ∃ C ∈ parts, x ∈ C)
     (hcap : ∀ C ∈ parts, (S ∩ C).card ≤ k) :
-    S.card ≤ ∑ C ∈ parts, min C.card k := by
-  have hsub : S ⊆ parts.biUnion (fun C => S ∩ C) := fun x hx => by
-    obtain ⟨C, hC, hxC⟩ := hcover x hx
-    exact Finset.mem_biUnion.mpr ⟨C, hC, Finset.mem_inter.mpr ⟨hx, hxC⟩⟩
-  exact (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans
-    (Finset.sum_le_sum fun C hC => le_min (Finset.card_le_card Finset.inter_subset_right)
-      (hcap C hC)))
+    S.card ≤ ∑ C ∈ parts, min C.card k :=
+  Finset.card_le_sum_of_forall_exists (fun C => S ∩ C)
+    (fun x hx => (hcover x hx).imp fun _ ⟨hC, hxC⟩ => ⟨hC, Finset.mem_inter.mpr ⟨hx, hxC⟩⟩)
+    fun C hC => le_min (Finset.card_le_card Finset.inter_subset_right) (hcap C hC)
 
 /-- **Weak duality for `k`-antichain families**: any `k`-antichain family `S` covered by a family
 `𝒞` of chains has size at most `∑ C ∈ 𝒞, min |C| k`. -/
@@ -673,8 +674,8 @@ comparability graph of any partial order `α` (the *incomparability* or *cocompa
 perfect. Together with `SimpleGraph.isPerfect_comparabilityGraph`, both comparability graphs and
 their complements are perfect. -/
 theorem isPerfect_compl_comparabilityGraph [PartialOrder α] :
-    (SimpleGraph.comparabilityGraph α)ᶜ.IsPerfect := by
-  rw [SimpleGraph.isPerfect_iff_forall_colorable]
+    Cslib.ForMathlib.SimpleGraph.IsPerfect (SimpleGraph.comparabilityGraph α)ᶜ := by
+  rw [Cslib.ForMathlib.SimpleGraph.isPerfect_iff_forall_colorable]
   intro S
   rw [SimpleGraph.induce_compl_comparabilityGraph,
     SimpleGraph.colorable_compl_comparabilityGraph_iff, exists_chain_coloring_iff]
@@ -697,7 +698,7 @@ theorem exists_chain_coloring_iff_forall_isAntichain_card_le [PartialOrder α] {
   classical
   constructor
   · rintro ⟨f, hf⟩ A hA
-    simpa only [Fintype.card_fin] using hA.card_le_of_isChain_fibre hf
+    simpa only [Fintype.card_fin] using card_le_of_isChain_fibre hA hf
   · intro hw
     rcases Nat.eq_zero_or_pos w with rfl | hwpos
     · have : IsEmpty α := ⟨fun x => by

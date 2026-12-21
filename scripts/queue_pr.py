@@ -49,10 +49,12 @@ separators also accepted, or `Supersedes: <reason>` when the `**REQUEST_CHANGES*
 ` by <id>`).
 `--reviewer ID` exempts your own claim.
 A record or verdict counts only when the GitHub account that posted it has write access to the
-repository (one permission lookup for each non-bot account in the discussion; GitHub Bot accounts
-with `type == "Bot"` are marked without write access directly, and any lookup that cannot be read,
-a 404 included, stops the run). An id in a record is a label that anyone can type, so other
-accounts' lines hold, release, claim, approve and block nothing; they are printed as an advisory.
+repository or is an allowlisted review bot for that repository (`TRUSTED_REVIEWER_BOTS`; one
+permission lookup for each non-bot account in the discussion, GitHub Bot accounts with
+`type == "Bot"` skip the permission lookup and count only when allowlisted, and any lookup that
+cannot be read, a 404 included, stops the run). An id in a record is a label that anyone can type,
+so other accounts' lines hold, release, claim, approve and block nothing; they are printed as an
+advisory.
 While the only `**APPROVE**` at the head is one of them, it refuses, since whoever is queueing
 may be relying on it.
 When the PR changes modules under `CslibFrontier/`, it also refuses unless an `**APPROVE**` at the
@@ -523,6 +525,15 @@ RECORD_LINES = (("HOLD", HOLD_LINE), ("HOLD-RELEASED", RELEASE_LINE), ("CLAIM", 
 # only in a post from his own account: any account can type the word.
 MAINTAINER_LOGIN = "SamuelSchlesinger"
 MAINTAINER_IDS = frozenset({"maintainer", MAINTAINER_LOGIN})
+# Repo-installed review GitHub Apps whose CLAIM/HOLD/verdict records count
+# on cslib-community/cslib-frontier (GitHub's collaborators/permission API
+# returns 404 for Bot accounts, so trusted review bots are allowlisted
+# explicitly per repository rather than treating all bots as writers).
+TRUSTED_REVIEWER_BOTS: dict[tuple[str, str], frozenset[str]] = {
+    ("cslib-community", "cslib-frontier"): frozenset({
+        "cslib-frontier-auto-reviewer[bot]",
+    }),
+}
 # GitHub's base roles for an account on a repository (it reports `maintain` as `write` and
 # `triage` as `read`), and those that can push.
 PERMISSIONS = frozenset({"admin", "write", "read", "none"})
@@ -541,7 +552,7 @@ class ReviewPost(NamedTuple):
     posted: str  # GitHub's `YYYY-MM-DDTHH:MM:SSZ`; equal-width strings sort chronologically
     body: str
     author: str  # the posting account's GitHub login; empty when GitHub names no account
-    writer: bool  # whether that account has write access; only then do its records count
+    writer: bool  # write-access account or allowlisted review bot; only then do its records count
 
 
 def gh_rest_items(endpoint: str) -> list:
@@ -594,13 +605,25 @@ def has_write_access(owner: str, name: str, login: str) -> bool:
     return permission in WRITE_PERMISSIONS
 
 
+def _trusted_reviewer_bots(owner: str, name: str) -> frozenset[str]:
+    """Lowercased logins of allowlisted review bots for `owner/name`."""
+    repo_key = (owner.lower(), name.lower())
+    return frozenset(
+        bot.lower()
+        for (trusted_owner, trusted_name), bots in TRUSTED_REVIEWER_BOTS.items()
+        if (trusted_owner.lower(), trusted_name.lower()) == repo_key
+        for bot in bots
+    )
+
+
 def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
     """The PR's comments and submitted reviews, oldest first, read over REST.
 
-    Each is marked with whether its account has write access, looked up once per non-bot account.
-    GitHub Bot accounts (`user["type"] == "Bot"`) are marked without write access directly, since
-    bots are not repository collaborators and some (such as `Copilot`) answer 404 on the permission
-    endpoint.
+    Each is marked with whether its records count (`ReviewPost.writer`): write access looked up
+    once per non-bot account, or membership in `TRUSTED_REVIEWER_BOTS` for `(owner, name)` for
+    GitHub Bot accounts (`user["type"] == "Bot"`). Bot accounts always skip the collaborator
+    permission endpoint, since bots are not repository collaborators and some (such as `Copilot`)
+    answer 404 there.
     """
     found = []
     for kind, endpoint, time_key in (
@@ -622,10 +645,12 @@ def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
             is_bot = isinstance(user, dict) and user.get("type") == "Bot"
             found.append((str(item.get("html_url") or f"{kind} {item.get('id')}"), posted, body,
                           login if isinstance(login, str) else "", is_bot))
+    trusted_bots = _trusted_reviewer_bots(owner, name)
     writers = {login: has_write_access(owner, name, login)
                for login in sorted({login for *_, login, is_bot in found if login and not is_bot})}
     return sorted((ReviewPost(url, posted, body, login,
-                              False if is_bot else writers.get(login, False))
+                              (bool(login) and login.lower() in trusted_bots) if is_bot
+                              else writers.get(login, False))
                    for url, posted, body, login, is_bot in found), key=lambda post: post.posted)
 
 
@@ -663,6 +688,14 @@ def _record(raw: str) -> tuple[str, re.Match[str]] | None:
     return None
 
 
+def _hold_expires(owner: str, until: str, post: ReviewPost) -> datetime.datetime:
+    """Effective expiry of a `HOLD` line, capping `ci-wait` holds at `CI_WAIT_HOLD_LEASE`."""
+    parsed = _record_time(until)
+    if gh_records.is_ci_wait_owner(owner):
+        return min(parsed, _posted_time(post) + gh_records.CI_WAIT_HOLD_LEASE)
+    return parsed
+
+
 def _releases(owner: str, by: str, author: str) -> bool:
     """Whether `HOLD-RELEASED by=<by>`, posted from the account `author`, releases the hold of
     `owner`."""
@@ -690,7 +723,7 @@ def _has_reason(text: str) -> bool:
 
 def supersedes(body: str, req_by: str | None) -> bool:
     """Whether an unfenced `Supersedes:` line in `body` clears `req_by` with a non-empty reason."""
-    token = (re.compile(rf"(?<![\w.-]){re.escape(req_by)}(?![\w-]|\.\w)")
+    token = (re.compile(rf"(?<![\w.\[\]-]){re.escape(req_by)}(?![\w\[\]-]|\.\w)")
              if req_by is not None else None)
     for line in _unfenced_lines(body):
         match = SUPERSEDES_LINE.match(line)
@@ -722,10 +755,10 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     be parsed: posts since the newest approval at `sha` (else since `since`) whose other lines
     mention a hold are listed as advisories.
 
-    Records and verdicts count only in posts from accounts with write access (`ReviewPost.writer`);
-    `ignored_records` lists the others. The maintainer's hold is released only from the
-    maintainer's own account. Refuses when the only `**APPROVE**` at `sha` is one that does not
-    count.
+    Records and verdicts count only in posts from write-access accounts or allowlisted review bots
+    (`ReviewPost.writer`); `ignored_records` lists the others. The maintainer's hold is released
+    only from the maintainer's own account. Refuses when the only `**APPROVE**` at `sha` is one
+    that does not count.
     """
     def at_head(prefix: str) -> bool:
         return sha.startswith(prefix)
@@ -767,7 +800,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                     "by a later **APPROVE** with `Supersedes: <reason>`")
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
-    releases: list[tuple[tuple[int, int], str, str]] = []
+    released_holds: set[tuple[int, int]] = set()
     claims: list[tuple[tuple[int, int], str, str, ReviewPost]] = []
     claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
@@ -785,7 +818,18 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             if kind == "HOLD":
                 holds.append(((index, number), match[1], match[2], match[3].strip(), post))
             elif kind == "HOLD-RELEASED":
-                releases.append(((index, number), match[1], post.author))
+                rel_by = match[1]
+                rel_reason = gh_records.clean_reason(match[2])
+                open_holds = [h for h in holds if h[0] not in released_holds]
+                exact_match = any(_releases(h[1], rel_by, post.author) for h in open_holds)
+                for h_pos, h_owner, h_until, _, h_post in open_holds:
+                    if (_releases(h_owner, rel_by, post.author)
+                            or (rel_reason.startswith("expired")
+                                and _hold_expires(h_owner, h_until, h_post) <= _posted_time(post))
+                            or (not exact_match and bool(rel_by) and bool(rel_reason)
+                                and not rel_reason.startswith("expired")
+                                and gh_records.is_ci_wait_owner(h_owner))):
+                        released_holds.add(h_pos)
             elif match[1] == sha:
                 if kind == "CLAIM":
                     claims.append(((index, number), match[2], match[3], post))
@@ -796,14 +840,23 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             advisories.append(f"{post.url}: {_excerpt(free_text[0])}")
 
     for position, owner, until, reason, post in holds:
-        released = any(_releases(owner, by, author) and later > position
-                       for later, by, author in releases)
-        if not released and _record_time(until) > now:
-            where = (f", posted from the `{MAINTAINER_LOGIN}` account"
-                     if owner in MAINTAINER_IDS else "")
-            refusals.append(f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
-                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
-                            f"{where}")
+        if position in released_holds:
+            continue
+        expires = _hold_expires(owner, until, post)
+        if expires > now:
+            if gh_records.is_ci_wait_owner(owner):
+                shown = expires.strftime("%Y-%m-%dT%H:%MZ")
+                refusals.append(
+                    f"HOLD owner={owner} until={shown} is in force ({post.url}): {reason}; "
+                    "any write-access reviewer or coordinator releases it with "
+                    "`HOLD-RELEASED by=<id> reason=...` once CI and advisory notices are checked")
+            else:
+                where = (f", posted from the `{MAINTAINER_LOGIN}` account"
+                         if owner in MAINTAINER_IDS else "")
+                refusals.append(
+                    f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
+                    f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
+                    f"{where}")
 
     for position, by, until, post in claims:
         if by == reviewer:
@@ -814,7 +867,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
         if expires <= now:
             continue
         index = position[0]
-        mention = re.compile(rf"(?<![\w-]){re.escape(by)}(?![\w-])")
+        mention = re.compile(rf"(?<![\w\[\]-]){re.escape(by)}(?![\w\[\]-])")
         if any(later >= index and (verdict[2] == by if verdict[2] else
                                    bool(mention.search(verdict_post.body)))
                for later, verdict_post, verdict in verdicts):
@@ -898,7 +951,7 @@ def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str
 
     The answers are `None` if a chain ends in a verdict that need not name the long proofs. Only the
     verdicts of a chain contribute to its answers, not others at the same heads. Only verdicts from
-    accounts with write access (`ReviewPost.writer`) are read."""
+    write-access accounts or allowlisted review bots (`ReviewPost.writer`) are read."""
     verdicts = [(post, verdict) for post in posts
                 if post.writer and (verdict := _verdict(post)) is not None]
 
@@ -1410,8 +1463,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("SHA must be the full 40-character commit hash")
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
         parser.error("--repo must be OWNER/NAME")
-    if args.reviewer is not None and not re.fullmatch(r"[A-Za-z0-9_.-]+", args.reviewer):
-        parser.error("--reviewer must be an ID of letters, digits, '.', '_' or '-'")
+    if args.reviewer is not None and not re.fullmatch(r"[A-Za-z0-9_.-]+(?:\[bot\])?",
+                                                      args.reviewer):
+        parser.error(
+            "--reviewer must be an ID of letters, digits, '.', '_' or '-' (with optional `[bot]`)"
+        )
     owner, name = args.repo.split("/", 1)
     deadline = time.monotonic() + 60 * args.wait
     retries = MERGEABLE_RETRIES

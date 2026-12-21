@@ -30,11 +30,11 @@ visits.
 This file proves what the tests compute and that they restore the borrowed memory. It has no
 machine model, and no theorem bounds the number of visits or the storage.
 
-The registers are those of the Cook–Mertz procedure (`Cslib.TreeEval.proc`): a register file
+The registers are those of the Cook–Mertz procedure (`Cslib.TreeEval.Ary.proc`): a register file
 `S : ι → Fin ℓ → R`, whose registers hold `ℓ` ring elements and are updated with `Function.update`.
-A test borrows one register `r` of the file, for instance a register of `Cslib.TreeEval.State`
-(the case `ι = Fin 3` over a field). As there, a call carries a coefficient `c`, and the call with
-`-c` undoes it.
+A test borrows one register `r` of the file, for instance a register of `Cslib.TreeEval.Ary.State`
+(the case `d = 2`, `ι = Fin 3` over a field). As there, a call carries a coefficient `c`, and the
+call with `-c` undoes it.
 
 **The sum-of-squares test.** `addSqDist c r x y` adds `c · ⟨x - y, x - y⟩ = c · ∑ᵢ (xᵢ - yᵢ)²`
 to an accumulator `z`, whatever the contents of `S` and `z`, and leaves `S` unchanged
@@ -113,7 +113,7 @@ otherwise (`keyTest_eq`). Over `ZMod 2` with `c = 1` this is the exclusive-or te
   Lean file `CatalyticComparison.lean` (revision `7ef5c0cc`) for the sum-of-squares test.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Catalytic
 
@@ -123,7 +123,7 @@ variable {R ι : Type*} [CommRing R] [DecidableEq ι] {ℓ : ℕ}
 
 /-- Add `c · ⟨x - y, x - y⟩` to the accumulator, borrowing register `r` of the register file. The
 four visits see `x`, `y`, `x`, `y` in turn. -/
-def addSqDist (c : R) (r : ι) (x y : Fin ℓ → R) (T : (ι → Fin ℓ → R) × R) :
+@[expose] def addSqDist (c : R) (r : ι) (x y : Fin ℓ → R) (T : (ι → Fin ℓ → R) × R) :
     (ι → Fin ℓ → R) × R :=
   -- visit `x`: mask the borrowed register with `x`
   let S := Function.update T.1 r (T.1 r + x)
@@ -155,7 +155,7 @@ variable [DecidableEq R]
 /-- **The restoring equality test.** Add the squared distance of `x` and `y` to the accumulator,
 observe whether the accumulator changed, and subtract the squared distance again. The result is
 the flag together with the registers and the accumulator. -/
-def eqTest (r : ι) (x y : Fin ℓ → R) (T : (ι → Fin ℓ → R) × R) :
+@[expose] def eqTest (r : ι) (x y : Fin ℓ → R) (T : (ι → Fin ℓ → R) × R) :
     Bool × ((ι → Fin ℓ → R) × R) :=
   let T' := addSqDist 1 r x y T
   (decide (T'.2 = T.2), addSqDist (-1) r x y T')
@@ -257,7 +257,7 @@ variable {κ M : Type*} [DecidableEq κ] [AddCommGroup M]
 /-- **The key test.** Add `c` to the entry of the borrowed table at `a`, add the entry at `b` to
 the result, subtract `c` from the entry at `a`, and subtract the entry at `b` from the result. The
 four visits see `a`, `b`, `a`, `b` in turn. -/
-def keyTest (c : M) (a b : κ) (V : κ → M) (s : M) : (κ → M) × M :=
+@[expose] def keyTest (c : M) (a b : κ) (V : κ → M) (s : M) : (κ → M) × M :=
   -- visit `a`
   let V := Function.update V a (V a + c)
   -- visit `b`

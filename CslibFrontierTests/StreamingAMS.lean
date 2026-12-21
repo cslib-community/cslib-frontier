@@ -1,143 +1,64 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, András Z. Salamon. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, András Z. Salamon
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Streaming.AMS
-public import CslibFrontier.Computability.Streaming.Distinctness
-public import CslibFrontier.Probability.KWiseIndependent.Trinomial
-public import CslibFrontier.Probability.KWiseIndependent.TugOfWar
+import CslibFrontier.Computability.Streaming.AMS
+import CslibFrontier.Computability.Streaming.CountSketch
+import CslibFrontier.Computability.Streaming.DistinctElements
+import CslibFrontier.Computability.Streaming.Distinctness
+import CslibFrontier.Computability.Streaming.FkEstimator
+import CslibFrontier.Computability.Streaming.JoinSize
+import CslibFrontier.Computability.Streaming.MisraGries
+import CslibFrontier.Computability.Streaming.MomentLowerBound
+import CslibFrontier.Computability.Streaming.MultiPass
+import CslibFrontier.Computability.Streaming.Nondeterministic
+import CslibFrontier.Foundations.Data.Code.HammingBound
 
 /-!
-# Unit tests for streaming algorithms and the AMS sketch
+# Tests for streaming algorithms, sketches, equijoin sizes, and memory lower bounds
 
-Verifies non-vacuity and concrete behavior of:
-1. `Cslib.Streaming.freqMoment` and `Cslib.Streaming.maxFreq` on a concrete stream;
-2. the deterministic streaming model: an algorithm storing the set of items seen and a flag decides
-   distinctness with `n + 1` bits, so `Cslib.Streaming.Algorithm.le_of_run_eq_decide_nodup` is
-   within one bit of optimal, and the randomized lower bound
-   `Cslib.Streaming.le_of_solves_nodup_one_third` applies to it through
-   `Cslib.Streaming.Randomized.solves_pure`;
-3. the AMS sketch: the hypotheses of `Cslib.Streaming.solves_ams`, `Cslib.Streaming.spaceLE_ams`
-   (seeds not charged) and `Cslib.Streaming.exists_injOn_iUnion_reachable_amsSketch` (seeds
-   stored) hold for the four-wise independent trinomial hash family with explicit parameters, while
-   without independence (a constant sign) the sketch reports `F₁²` instead of `F₂`.
+Concrete `decide` runs, tight-bound witnesses, and failure/boundary controls across:
+- `AMS`, `Distinctness`, `DistinctElements`, `Frequency` (equijoin), `FkEstimator`,
+  `MisraGries`, `CountSketch`, `JoinSize`, `MomentLowerBound`, `MultiPass`, and `Nondeterministic`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.StreamingAMS
 
-open Cslib Cslib.Probability Cslib.Streaming
+open Cslib Cslib.Probability Cslib.Streaming Finset
+open scoped BigOperators
 
-/-! ## 1. Frequency moments -/
+section AMSAndDistinctness
 
-example : freqMoment 2 [(0 : Fin 3), 0, 1] = 5 := by decide
-example : freqMoment 1 [(0 : Fin 3), 0, 1] = 3 := by decide
-example : maxFreq [(0 : Fin 3), 0, 1] = 2 := by decide
-example : maxFreq ([] : List (Fin 3)) = 0 := by decide
+private def sgnBit (y : Fin (2 ^ 1)) : ℤ :=
+  if y = 0 then 1 else -1
 
-/-! ## 2. Deciding distinctness with `n + 1` bits -/
+example :
+    freqMoment 2 [(0 : Fin 3), 0, 1] = 5 ∧
+    freqMoment 1 [(0 : Fin 3), 0, 1] = 3 ∧
+    maxFreq [(0 : Fin 3), 0, 1] = 2 ∧
+    maxFreq ([] : List (Fin 3)) = 0 := by
+  decide
 
-/-- Store the set of items seen and whether all items so far were distinct. -/
-def distinctAlg (n : ℕ) : Algorithm (Finset (Fin n) × Bool) (Fin n) Bool where
+/-- Store-everything distinctness algorithm (`n + 1` bits, within 1 bit of the lower bound). -/
+private def distinctAlg (n : ℕ) : Algorithm (Finset (Fin n) × Bool) (Fin n) Bool where
   init := (∅, true)
   update q a := (insert a q.1, q.2 && decide (a ∉ q.1))
   output q := q.2
 
-theorem stateFrom_distinctAlg {n : ℕ} (q : Finset (Fin n) × Bool) (s : List (Fin n)) :
-    (distinctAlg n).stateFrom q s =
-      (q.1 ∪ s.toFinset, q.2 && decide (s.Nodup ∧ ∀ a ∈ s, a ∉ q.1)) := by
-  induction s generalizing q with
-  | nil => simp
-  | cons a s ih =>
-    rw [Algorithm.stateFrom_cons, ih]
-    refine Prod.ext ?_ ?_
-    · change insert a q.1 ∪ s.toFinset = q.1 ∪ (a :: s).toFinset
-      rw [List.toFinset_cons, Finset.union_insert, Finset.insert_union]
-    · change ((q.2 && decide (a ∉ q.1)) && decide (s.Nodup ∧ ∀ b ∈ s, b ∉ insert a q.1)) =
-        (q.2 && decide ((a :: s).Nodup ∧ ∀ b ∈ a :: s, b ∉ q.1))
-      rw [Bool.and_assoc, ← Bool.decide_and]
-      congr 1
-      refine decide_eq_decide.2 ?_
-      simp only [List.nodup_cons, List.forall_mem_cons, Finset.mem_insert, not_or]
-      constructor
-      · rintro ⟨h1, h2, h3⟩
-        exact ⟨⟨fun h => (h3 a h).1 rfl, h2⟩, h1, fun b hb => (h3 b hb).2⟩
-      · rintro ⟨⟨ha, h2⟩, h1, h4⟩
-        exact ⟨h1, h2, fun b hb => ⟨fun e => ha (e ▸ hb), h4 b hb⟩⟩
+example :
+    (distinctAlg 3).run [0, 1, 2] = true ∧
+    (distinctAlg 3).run [0, 1, 0] = false ∧
+    (distinctAlg 3).run [] = true := by
+  decide
 
-theorem run_distinctAlg {n : ℕ} (s : List (Fin n)) : (distinctAlg n).run s = decide s.Nodup := by
-  rw [Algorithm.run, Algorithm.state, stateFrom_distinctAlg]
-  simp [distinctAlg]
-
-theorem spaceLE_distinctAlg (n m : ℕ) : (distinctAlg n).SpaceLE m (n + 1) :=
-  Algorithm.spaceLE_of_card_le (by
-    rw [Fintype.card_prod, Fintype.card_finset, Fintype.card_fin, Fintype.card_bool, pow_succ])
-
-/-- The deterministic lower bound `n ≤ b` is within one bit of the store-everything algorithm. -/
-example (n : ℕ) : n ≤ n + 1 :=
-  (distinctAlg n).le_of_run_eq_decide_nodup (fun s _ => run_distinctAlg s)
-    (spaceLE_distinctAlg n n)
-
-/-- The hypotheses of the randomized lower bound are satisfiable. -/
-example (n : ℕ) : n ≤ 36864 * (n + 1 + 1) + 2 ^ 12 :=
-  le_of_solves_nodup_one_third (PMF.pure (distinctAlg n))
-    ((Randomized.solves_pure _ fun s _ => run_distinctAlg s).mono (by norm_num) le_rfl)
-    (Randomized.spaceLE_pure (spaceLE_distinctAlg n n))
-
-/-! ## 3. The AMS sketch -/
-
-/-- The sign of a bit: `0 ↦ 1`, `1 ↦ -1`. -/
-def sgnBit (y : Fin (2 ^ 1)) : ℤ :=
-  if y = 0 then 1 else -1
-
-theorem sq_sgnBit : ∀ y, sgnBit y ^ 2 = 1 := by decide
-
-theorem sum_sgnBit : ∑ y, sgnBit y = 0 := by decide
-
-theorem abs_sgnBit_le : ∀ y, |sgnBit y| ≤ 1 := by decide
-
-/-- With the four-wise independent trinomial hash family on a universe of `64` items, `40` groups
-of `6` counters estimate `F₂` within a factor of two except with probability `1 / 10`. -/
-theorem solves_ams_trinomial (m : ℕ) :
-    (ams (trinomialPolyHash 1 4 64 1) sgnBit 20 6).Solves (1 / 10)
-      (fun s Y => |Y - freqMoment 2 s| ≤ 1 * freqMoment 2 s) m :=
-  solves_ams (isKWiseIndependentHash_trinomialPolyHash (by norm_num) (by norm_num)) sq_sgnBit
-    sum_sgnBit one_pos (by norm_num) (by norm_num) m
-
-/-- Every sketch drawn uses `2640` bits of memory on streams of at most `1023` items: under the
-public-coin convention only its `240` counters in `[-1023, 1023]` are charged. -/
-theorem spaceLE_ams_trinomial :
-    (ams (trinomialPolyHash 1 4 64 1) sgnBit 20 6).SpaceLE 1023 2640 := by
-  refine spaceLE_ams abs_sgnBit_le ?_
-  calc (2 * 1023 + 1) ^ (2 * 20 * 6) ≤ (2 ^ 11) ^ (2 * 20 * 6) :=
-        Nat.pow_le_pow_left (by norm_num) _
-    _ = 2 ^ 2640 := by rw [← pow_mul]
-
-/-- With its seeds stored as well, the sketch fits in `8400` bits on streams of at most `1023`
-items: one encoding works for the states reachable from all seeds. -/
-theorem exists_injOn_iUnion_reachable_amsSketch_trinomial :
-    ∃ enc : AMSState (Fin 4 → Fin (2 ^ (2 * 3 ^ 1))) 20 6 → BitString 8400,
-      Set.InjOn enc
-        (⋃ ω, (amsSketch (trinomialPolyHash 1 4 64 1) sgnBit 20 6 ω).reachable 1023) := by
-  refine exists_injOn_iUnion_reachable_amsSketch abs_sgnBit_le ?_
-  have hc : Fintype.card (Fin 4 → Fin (2 ^ (2 * 3 ^ 1))) = 2 ^ 24 := by
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ← pow_mul]
-    norm_num
-  rw [hc]
-  calc (2 ^ 24 * (2 * 1023 + 1)) ^ (2 * 20 * 6) ≤ (2 ^ 24 * 2 ^ 11) ^ (2 * 20 * 6) := by
-        gcongr
-        norm_num
-    _ = 2 ^ 8400 := by rw [← pow_add, ← pow_mul]
-
-/-- Without independence the sketch fails: with a constant sign every counter holds the stream
-length, so on `[0, 0, 1]` it reports `F₁² = 9` instead of `F₂ = 5`. -/
+/-- Without independence AMS fails: a constant sign reports `F₁² = 9` instead of `F₂ = 5`. -/
 example : (amsSketch (fun (_ : Unit) (_ : Fin 2) => (0 : Fin (2 ^ 1))) sgnBit 1 1
     (fun _ _ => ())).run [0, 0, 1] = 9 := by
   rw [run_amsSketch]
@@ -150,5 +71,197 @@ example : (amsSketch (fun (_ : Unit) (_ : Fin 2) => (0 : Fin (2 ^ 1))) sgnBit 1 
     norm_num [sgnBit]
   have : Nonempty (Fin (2 * 1)) := ⟨⟨0, by norm_num⟩⟩
   simp only [medianOfMeans, hc, Fintype.expect_const, median_const]
+
+end AMSAndDistinctness
+
+section DistinctElements
+
+private def fixedHash : Unit → Fin 4 → Fin 4 := fun _ a => 3 * a + 1
+
+private theorem lowest_fixedHash :
+    lowest 2 ([(0 : Fin 4), 1, 0, 2].toFinset.image (kmvKey fixedHash ())) =
+      {toLex (0, 1), toLex (1, 0)} := by
+  decide
+
+/-- Concrete KMV run (`t = 2` estimates `4` vs `F₀ = 3`; `t = 4` is exact `3`). -/
+example : freqMoment 0 [(0 : Fin 4), 1, 0, 2] = 3 := by decide
+
+example : (kmvSketch fixedHash 2 1 fun _ => ()).run [0, 1, 0, 2] = 4 := by
+  have hcard : (({toLex (0, 1), toLex (1, 0)} : Finset (Fin 4 ×ₗ Fin 4))).card = 2 := by decide
+  have hmax : kmvMaxHash (({toLex (0, 1), toLex (1, 0)} : Finset (Fin 4 ×ₗ Fin 4))) = 1 := by
+    decide
+  rw [run_kmvSketch]
+  simp only [lowest_fixedHash, kmvEstimate_of_le_card hcard.ge, hmax, median_const]
+  norm_num
+
+example (ω : Fin 3 → Unit) : (kmvSketch fixedHash 4 3 ω).run [0, 1, 0, 2] = 3 := by
+  have h3 : [(0 : Fin 4), 1, 0, 2].toFinset.card = 3 := by decide
+  rw [run_kmvSketch_of_card_lt (t := 4) (s := [(0 : Fin 4), 1, 0, 2]) ω (by omega), h3,
+    Nat.cast_ofNat]
+
+/-- Constant-hash KMV failure: overestimates `F₀ = 8` by a factor of `2` (`16`). -/
+example : (kmvSketch (fun (_ : Unit) (_ : Fin 8) => (0 : Fin 8)) 2 1 fun _ => ()).run
+    (List.finRange 8) = 16 := by
+  have hlow : lowest 2 ((List.finRange 8).toFinset.image
+      (kmvKey (fun (_ : Unit) (_ : Fin 8) => (0 : Fin 8)) ())) =
+      {toLex (0, 0), toLex (0, 1)} := by decide
+  have hcard : (({toLex (0, 0), toLex (0, 1)} : Finset (Fin 8 ×ₗ Fin 8))).card = 2 := by decide
+  have hmax : kmvMaxHash (({toLex (0, 0), toLex (0, 1)} : Finset (Fin 8 ×ₗ Fin 8))) = 0 := by
+    decide
+  rw [run_kmvSketch]
+  simp only [hlow, kmvEstimate_of_le_card hcard.ge, hmax, median_const]
+  norm_num
+
+/-- Boundary `t = 0`: KMV always answers `0`. -/
+example (ω : Fin 1 → Unit) : (kmvSketch fixedHash 0 1 ω).run [0, 1, 0, 2] = 0 := by
+  rw [run_kmvSketch]
+  simp only [kmvEstimate_of_le_card (Nat.zero_le _), CharP.cast_eq_zero, zero_mul, zero_div,
+    median_const]
+
+end DistinctElements
+
+section EquijoinAndJoinSize
+
+private def leftRel : List (ℕ × ℕ) := [(1, 0), (1, 1), (1, 2), (2, 3)]
+private def rightRel : List (ℕ × ℕ) := [(1, 4), (1, 5), (3, 6)]
+private def leftOpt : List (Option ℕ × ℕ) := [(some 1, 0), (none, 1), (some 1, 2), (none, 3)]
+private def rightOpt : List (Option ℕ × ℕ) := [(none, 4), (some 1, 5), (some 2, 6), (none, 7)]
+
+/-- Equijoin counts on total keys, empty/disjoint relations, and SQL-`NULL` vs `=` on optional keys
+(`2` vs `6` pairs). -/
+example :
+    ((leftRel ×ˢ rightRel).filter fun (a, b) => a.1 = b.1).length = 6 ∧
+    joinSize [1, 1, 1, 2] [1, 1, 3] = 6 ∧
+    ((([] : List (ℕ × ℕ)) ×ˢ rightRel).filter fun (a, b) => a.1 = b.1).length = 0 ∧
+    ((leftRel ×ˢ [(3, 7)]).filter fun (a, b) => a.1 = b.1).length = 0 ∧
+    ((leftOpt ×ˢ rightOpt).filter fun (a, b) => ∃ c, a.1 = some c ∧ b.1 = some c).length = 2 ∧
+    ((leftOpt ×ˢ rightOpt).filter fun (a, b) => a.1 = b.1).length = 6 ∧
+    joinSize [(0 : Fin 3), 1, 1] [1, 1, 2] = 4 ∧
+    joinSize ([Sum.inl 0, Sum.inr 0, Sum.inl 1, Sum.inr 0].filterMap (Sum.getLeft? (α := Fin 3)))
+      ([Sum.inl 0, Sum.inr 0, Sum.inl 1, Sum.inr 0].filterMap
+        (Sum.getRight? (β := Fin 3))) = 2 := by
+  decide
+
+/-- Without independence, the join sketch fails: constant sign reports `1 · 1 = 1` on disjoint
+relations `[0]` and `[1]` (`joinSize = 0`). -/
+example : (joinSketch (fun (_ : Unit) (_ : Fin 2) => ()) (fun _ => (1 : ℤ)) 1 1
+    (fun _ _ => ())).run [Sum.inl 0, Sum.inr 1] = 1 ∧
+    joinSize ([Sum.inl 0, Sum.inr 1].filterMap (Sum.getLeft? (α := Fin 2)))
+      ([Sum.inl 0, Sum.inr 1].filterMap (Sum.getRight? (β := Fin 2))) = 0 := by
+  refine ⟨?_, by decide⟩
+  have hl : [Sum.inl 0, Sum.inr 1].filterMap (Sum.getLeft? (α := Fin 2) (β := Fin 2)) = [0] := rfl
+  have hr : [Sum.inl 0, Sum.inr 1].filterMap (Sum.getRight? (α := Fin 2) (β := Fin 2)) = [1] := rfl
+  rw [run_joinSketch, hl, hr]
+  have : Nonempty (Fin (2 * 1)) := ⟨⟨0, by norm_num⟩⟩
+  simp [medianOfMeans, median_const]
+
+end EquijoinAndJoinSize
+
+section FkEstimator
+
+example :
+    suffixCount [(0 : Fin 2), 1, 0] 0 = 2 ∧
+    suffixCount [(0 : Fin 2), 1, 0] 1 = 1 ∧
+    suffixCount [(0 : Fin 2), 1, 0] 3 = 0 := by
+  decide
+
+example : fkBasicEstimate 2 [(0 : Fin 2), 1, 0] 0 = 9 ∧
+    fkBasicEstimate 2 [(0 : Fin 2), 1, 0] 1 = 3 := by
+  have h0 : suffixCount [(0 : Fin 2), 1, 0] 0 = 2 := by decide
+  have h1 : suffixCount [(0 : Fin 2), 1, 0] 1 = 1 := by decide
+  simp only [fkBasicEstimate, h0, h1]
+  norm_num
+
+/-- `k = 0` boundary: `fkBasicEstimate 0` vanishes while `F₀ = 1`. -/
+example : 𝔼 p : Fin 1, fkBasicEstimate 0 [(0 : Fin 2)] p ≠ freqMoment 0 [(0 : Fin 2)] := by
+  have hF : freqMoment 0 [(0 : Fin 2)] = 1 := by decide
+  simp [fkBasicEstimate, hF]
+
+example : (fkSketch (α := Fin 2) 2 3 1 1 fun _ _ => 0).run [0, 1, 0] = 9 ∧
+    let q := (fkSketch (α := Fin 2) 2 3 1 1 fun _ _ => 0).state [0, 1, 0]
+    q.positions 0 0 = 0 ∧ q.step = 3 ∧ q.cells 0 0 = (some 0, 2) := by
+  have h : suffixCount [(0 : Fin 2), 1, 0] 0 = 2 := by decide
+  refine ⟨?_, ?_⟩
+  · rw [run_fkSketch]; simp only [Fin.val_zero, h]; norm_num
+  · dsimp only; rw [state_fkSketch]; exact ⟨rfl, rfl, by decide⟩
+
+end FkEstimator
+
+section HeavyHitters
+
+private def sgnBit2 (y : Fin (2 ^ 1)) : ℤ :=
+  if y = 0 then 1 else -1
+
+/-- Misra–Gries concrete runs, including tight `m / (k + 1)` bound where `[0, 1, 2, 0, 1, 2]`
+leaves both counters empty. -/
+example :
+    (misraGries 1).state [1, 2, 1, 3, 1] = ({1} : Multiset ℕ) ∧
+    (misraGries 2).state [0, 1, 2, 0, 1, 2, 0] = ({0} : Multiset ℕ) ∧
+    (misraGries 2).state [0, 1, 2, 0, 1, 2] = (0 : Multiset ℕ) := by
+  decide
+
+/-- Without independence, Count-Sketch fails: single bucket + constant sign reports `3` vs `2`. -/
+example : (countSketch (fun (_ : Unit) (_ : Fin 2) => (0 : Fin 1))
+    (fun (_ : Unit) (_ : Fin 2) => (0 : Fin (2 ^ 1))) sgnBit2 1 fun _ => ((), ())).run
+      [0, 0, 1] 0 = 3 := by
+  have : Nonempty (Fin (2 * 1)) := ⟨⟨0, by norm_num⟩⟩
+  rw [Algorithm.run, state_countSketch, output_countSketch]
+  simp only [median_const]
+  norm_num [sgnBit2]
+
+end HeavyHitters
+
+section MomentLowerBoundAndMultiPass
+
+/-- `k = 1` fails `freqMoment_graphStream_append_eq_two_mul_iff` (`= 2 * 2` even when words agree),
+contrasting `k = 2` (`≠ 2 * 2`). -/
+example :
+    freqMoment 2 (graphStream ![(0 : Fin 3), 2] ++ graphStream ![0, 1]) = 6 ∧
+    freqMoment 0 (graphStream ![(0 : Fin 3), 2] ++ graphStream ![0, 1]) = 3 ∧
+    freqMoment 1 (graphStream ![(0 : Fin 3), 2] ++ graphStream ![0, 2]) = 4 ∧
+    freqMoment 2 (graphStream ![(0 : Fin 3), 2] ++ graphStream ![0, 1]) ≠ 4 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [freqMoment_graphStream_append_eq]; decide
+  · rw [freqMoment_graphStream_append_eq]; decide
+  · rw [freqMoment_graphStream_append_eq]; decide
+  · rw [Ne, show (4 : ℕ) = 2 * 2 by rfl, freqMoment_graphStream_append_eq_two_mul_iff (by norm_num)]
+    decide
+
+/-- Zero-length Hamming bound boundary. -/
+example : ∃ C : Finset (Fin 0 → Fin 16), 1 ≤ #C :=
+  let ⟨C, hC, _⟩ := Code.exists_two_pow_le_card_and_le_two_mul_hammingDist 0
+  ⟨C, hC⟩
+
+private def counter : MultiPass ℕ (Fin 3) ℕ where
+  init := 0
+  update q _ := q + 1
+  output := id
+  endPass := id
+
+private def counter₁ : Algorithm ℕ (Fin 3) ℕ where
+  init := 0
+  update q _ := q + 1
+  output := id
+
+example : counter.run 2 [0, 1, 2] = 6 ∧ counter.run 0 [0, 1, 2] = 0 := by decide
+
+example : counter₁.toMultiPass.run 1 [0, 1, 2] = counter₁.run [0, 1, 2] := by simp
+
+private def acceptAll : Nondeterministic.Algorithm Unit (Fin 3) Bool where
+  init := ()
+  update _ _ := Set.univ
+  endPass _ := Set.univ
+  output _ := true
+
+example : Cslib.Communication.Nondeterministic.ecomplexityFun true (fun (_ _ : Unit) => true)
+    Set.univ Set.univ ≤ ((2 * 1 - 1) * 0 : ℕ) := by
+  refine acceptAll.ecomplexityFun_le_of_spaceLE (m := 0) one_pos
+    ⟨fun _ => Fin.elim0, fun _ _ _ _ _ => rfl⟩ (fun _ => []) (fun _ => []) (fun _ _ => le_rfl) id
+    true _ fun _ _ => ?_
+  simp only [id, true_iff]
+  exact ⟨true, ⟨(), acceptAll.mem_passes_succ.2 ⟨(), rfl, acceptAll.mem_pass.2 ⟨(), rfl, trivial⟩⟩,
+    rfl⟩, rfl⟩
+
+end MomentLowerBoundAndMultiPass
 
 end CslibFrontierTests.StreamingAMS

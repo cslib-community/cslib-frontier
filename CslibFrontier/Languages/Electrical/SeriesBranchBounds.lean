@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Languages.Electrical.PortImmittance
 public import CslibFrontier.Languages.Electrical.SeriesBranch
 import CslibFrontier.Tactic.LinarithCast
@@ -28,8 +29,8 @@ its values at the two corners `(lo, L₁, C₁)` and `(hi, L₂, C₂)`, and `|Z
 `R₁²` plus the squared distance of that interval from `0` and `R₂²` plus the larger squared end
 point. `RLBox.impedanceBounds` and `RLCBox.impedanceBounds` are these bounds as a
 `Cslib.Electrical.ImmittanceBounds`, with the modulus bounds rounded outward to rationals
-(`sqrtBelow`, `sqrtAbove`). They hold by a proof, for real element values, with no band check
-(`RLBox.impedance_holds`, `RLCBox.impedance_holds`); the admittance bounds follow by
+(`Cslib.sqrtBelow`, `Cslib.sqrtAbove`). They hold by a proof, for real element values, with no band
+check (`RLBox.impedance_holds`, `RLCBox.impedance_holds`); the admittance bounds follow by
 `ImmittanceBounds.inv`. The reactance bounds are attained at the corners, and a sign of the
 upper or lower reactance bound is the statement "capacitive on this band" or "inductive on this
 band" for every element value of the box.
@@ -46,7 +47,7 @@ a computed enclosure can be stated with rounded, readable bounds (`ImmittanceBou
 * `Cslib.Electrical.seriesRLImpedance`, `Cslib.Electrical.seriesRLCImpedance`.
 * `Cslib.Electrical.RLBox`, `Cslib.Electrical.RLCBox`, their `Mem`, `valid` and
   `impedanceBounds`.
-* `Cslib.Electrical.sqrtBelow`, `Cslib.Electrical.sqrtAbove`, `ImmittanceBounds.covers`.
+* `ImmittanceBounds.covers`.
 
 ## Main results
 
@@ -64,53 +65,6 @@ public section
 open Complex Set Cslib.LinearAlgebra
 
 namespace Cslib.Electrical
-
-/-! ### Rational bounds on square roots -/
-
-/-- A rational lower bound on `√q`, within `2⁻⁴⁰`: `⌊√⌊4⁴⁰ q⌋⌋ / 2⁴⁰`. -/
-@[expose] def sqrtBelow (q : ℚ) : ℚ := (Nat.sqrt ⌊q * 4 ^ 40⌋₊ : ℚ) / 2 ^ 40
-
-/-- A rational upper bound on `√q`, within `2⁻³⁹` for `q ≥ 0`: `(⌊√⌈4⁴⁰ q⌉⌋ + 1) / 2⁴⁰`. -/
-@[expose] def sqrtAbove (q : ℚ) : ℚ := ((Nat.sqrt ⌈q * 4 ^ 40⌉₊ + 1 : ℕ) : ℚ) / 2 ^ 40
-
-/-- `sqrtBelow q` is at most every real `x ≥ 0` with `q ≤ x²`; in particular
-`sqrtBelow q ≤ √q`. -/
-theorem sqrtBelow_le {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : (q : ℝ) ≤ x ^ 2) :
-    (sqrtBelow q : ℝ) ≤ x := by
-  rcases lt_or_ge q 0 with hq | hq
-  · have h4 : (0 : ℚ) < 4 ^ 40 := by positivity
-    rw [sqrtBelow, Nat.floor_eq_zero.2 (by nlinarith)]
-    simpa using hx
-  set m := ⌊q * 4 ^ 40⌋₊
-  have h1 : ((Nat.sqrt m : ℚ)) ^ 2 ≤ m := by exact_mod_cast Nat.sqrt_le' m
-  have h2 : (m : ℚ) ≤ q * 4 ^ 40 := Nat.floor_le (by positivity)
-  have hsq : sqrtBelow q ^ 2 ≤ q := by
-    rw [sqrtBelow, div_pow, div_le_iff₀ (by positivity)]
-    calc (Nat.sqrt m : ℚ) ^ 2 ≤ q * 4 ^ 40 := h1.trans h2
-      _ = q * (2 ^ 40) ^ 2 := by norm_num
-  have h0 : (0 : ℝ) ≤ sqrtBelow q := by rw [sqrtBelow]; positivity
-  have : ((sqrtBelow q : ℝ)) ^ 2 ≤ x ^ 2 := by
-    calc ((sqrtBelow q : ℝ)) ^ 2 = ((sqrtBelow q ^ 2 : ℚ) : ℝ) := by push_cast; ring
-      _ ≤ q := by exact_mod_cast hsq
-      _ ≤ x ^ 2 := h
-  exact (pow_le_pow_iff_left₀ h0 hx two_ne_zero).1 this
-
-/-- `sqrtAbove q` is at least every real `x ≥ 0` with `x² ≤ q`; in particular
-`√q ≤ sqrtAbove q` for `q ≥ 0`. -/
-theorem le_sqrtAbove {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : x ^ 2 ≤ q) : x ≤ sqrtAbove q := by
-  set m := ⌈q * 4 ^ 40⌉₊
-  have h1 : (m : ℚ) < ((Nat.sqrt m + 1 : ℕ) : ℚ) ^ 2 := by exact_mod_cast Nat.lt_succ_sqrt' m
-  have h2 : q * 4 ^ 40 ≤ m := Nat.le_ceil _
-  have hsq : q ≤ sqrtAbove q ^ 2 := by
-    rw [sqrtAbove, div_pow, le_div_iff₀ (by positivity)]
-    calc q * (2 ^ 40) ^ 2 = q * 4 ^ 40 := by norm_num
-      _ ≤ _ := (h2.trans h1.le)
-  have h0 : (0 : ℝ) ≤ sqrtAbove q := by rw [sqrtAbove]; positivity
-  have : x ^ 2 ≤ ((sqrtAbove q : ℝ)) ^ 2 := by
-    calc x ^ 2 ≤ q := h
-      _ ≤ ((sqrtAbove q ^ 2 : ℚ) : ℝ) := by exact_mod_cast hsq
-      _ = ((sqrtAbove q : ℝ)) ^ 2 := by push_cast; ring
-  exact (pow_le_pow_iff_left₀ hx h0 two_ne_zero).1 this
 
 /-! ### Weaker bounds -/
 
@@ -132,15 +86,13 @@ so every value satisfying `E` satisfies `E'` (`Holds.mono`). -/
     hiCovers E.imHi E'.imHi && loCovers E.absLo E'.absLo && hiCovers E.absHi E'.absHi
 
 private theorem lo_of_loCovers {a a' : Option ℚ} (h : loCovers a a' = true) {t : ℝ}
-    (ha : ∀ x ∈ a, (x : ℝ) ≤ t) : ∀ y ∈ a', (y : ℝ) ≤ t := by
-  intro y hy
+    (ha : ∀ x ∈ a, (x : ℝ) ≤ t) : ∀ y ∈ a', (y : ℝ) ≤ t := fun y hy => by
   simp only [loCovers, Option.all_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
   obtain ⟨x, hx, hyx⟩ := h y hy
   exact (by exact_mod_cast hyx : (y : ℝ) ≤ x).trans (ha x hx)
 
 private theorem hi_of_hiCovers {b b' : Option ℚ} (h : hiCovers b b' = true) {t : ℝ}
-    (hb : ∀ x ∈ b, t ≤ (x : ℝ)) : ∀ y ∈ b', t ≤ (y : ℝ) := by
-  intro y hy
+    (hb : ∀ x ∈ b, t ≤ (x : ℝ)) : ∀ y ∈ b', t ≤ (y : ℝ) := fun y hy => by
   simp only [hiCovers, Option.all_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
   obtain ⟨x, hx, hxy⟩ := h y hy
   exact (hb x hx).trans (by exact_mod_cast hxy)
@@ -169,48 +121,48 @@ theorem seriesRLImpedance_mul_I (R L ω : ℝ) :
     seriesRLImpedance R L (ω * I) = ⟨R, L * ω⟩ := by
   apply Complex.ext <;> simp [seriesRLImpedance]
 
-/-- At `s = i ω` the R–L–C impedance has resistance `R` and reactance `ω L - 1 / (ω C)`. -/
-theorem seriesRLCImpedance_mul_I (R L C ω : ℝ) :
+/-- At `s = i ω` (with `C ≠ 0` and `ω ≠ 0`) the R–L–C impedance has resistance `R` and reactance
+`ω L - 1 / (ω C)`. -/
+theorem seriesRLCImpedance_mul_I (R L : ℝ) {C ω : ℝ} (hC : C ≠ 0) (hω : ω ≠ 0) :
     seriesRLCImpedance R L C (ω * I) = ⟨R, L * ω - 1 / (C * ω)⟩ := by
-  have h : (1 : ℂ) / (C * (ω * I)) = ((-(1 / (C * ω)) : ℝ) : ℂ) * I := by
-    rw [one_div, show (C : ℂ) * (ω * I) = ((C * ω : ℝ) : ℂ) * I by push_cast; ring, mul_inv,
-      Complex.inv_I]
-    push_cast
-    ring
-  rw [seriesRLCImpedance, h]
-  apply Complex.ext <;> simp [sub_eq_add_neg]
+  have _ := mul_ne_zero hC hω
+  apply Complex.ext <;> simp [seriesRLCImpedance, one_div, inv_I, sub_eq_add_neg]
 
-/-- **The impedance of the realization `seriesRL R L`** is `R + L s`, at every `s`. -/
-theorem drivingPointImpedance_seriesRL (R L : ℚ) (hL : L ≠ 0) (s : ℂ) :
+/-- **The impedance of the realization `seriesRL R L`** is `R + L s`, wherever `L s + R ≠ 0`
+(off the branch pole). -/
+theorem drivingPointImpedance_seriesRL (R L : ℚ) (hL : L ≠ 0) {s : ℂ}
+    (h : (L : ℂ) * s + R ≠ 0) :
     drivingPointImpedance (seriesRL R L).toSystem s = seriesRLImpedance R L s := by
-  rw [drivingPointImpedance, seriesRL_transferFunction R L hL, seriesRLImpedance, neg_div, inv_neg,
-    neg_neg, inv_div, div_one]
+  rw [drivingPointImpedance, seriesRL_transferFunction R L hL h, seriesRLImpedance, neg_div,
+    inv_neg, neg_neg, inv_div, div_one]
   push_cast
   ring
 
 /-- **The impedance of the realization `seriesRLC R L C`** is `R + L s + 1 / (C s)`, at every
-`s ≠ 0`. -/
+`s ≠ 0` away from the branch poles (`L C s² + R C s + 1 ≠ 0`). -/
 theorem drivingPointImpedance_seriesRLC (R L C : ℚ) (hL : L ≠ 0) (hC : C ≠ 0) {s : ℂ}
-    (hs : s ≠ 0) :
+    (hs : s ≠ 0) (h : (L : ℂ) * C * s ^ 2 + R * C * s + 1 ≠ 0) :
     drivingPointImpedance (seriesRLC R L C).toSystem s = seriesRLCImpedance R L C s := by
   have hC' : (C : ℂ) ≠ 0 := by exact_mod_cast hC
-  rw [drivingPointImpedance, seriesRLC_transferFunction R L C hL hC, seriesRLCImpedance, neg_div,
+  rw [drivingPointImpedance, seriesRLC_transferFunction R L C hL hC h, seriesRLCImpedance, neg_div,
     inv_neg, neg_neg, inv_div]
   push_cast
   field_simp
   ring
 
 /-- **The admittance of the realization `seriesRLC R L C`** is `1 / (R + L s + 1 / (C s))`, at
-every `s ≠ 0`. -/
+every `s ≠ 0` away from the branch poles (`L C s² + R C s + 1 ≠ 0`). -/
 theorem drivingPointAdmittance_seriesRLC (R L C : ℚ) (hL : L ≠ 0) (hC : C ≠ 0) {s : ℂ}
-    (hs : s ≠ 0) :
+    (hs : s ≠ 0) (h : (L : ℂ) * C * s ^ 2 + R * C * s + 1 ≠ 0) :
     drivingPointAdmittance (seriesRLC R L C).toSystem s = (seriesRLCImpedance R L C s)⁻¹ := by
-  rw [← drivingPointImpedance_seriesRLC R L C hL hC hs, drivingPointImpedance_eq_inv, inv_inv]
+  rw [← drivingPointImpedance_seriesRLC R L C hL hC hs h, drivingPointImpedance_eq_inv, inv_inv]
 
-/-- **The admittance of the realization `seriesRL R L`** is `1 / (R + L s)`, at every `s`. -/
-theorem drivingPointAdmittance_seriesRL (R L : ℚ) (hL : L ≠ 0) (s : ℂ) :
+/-- **The admittance of the realization `seriesRL R L`** is `1 / (R + L s)`, wherever
+`L s + R ≠ 0` (off the branch pole). -/
+theorem drivingPointAdmittance_seriesRL (R L : ℚ) (hL : L ≠ 0) {s : ℂ}
+    (h : (L : ℂ) * s + R ≠ 0) :
     drivingPointAdmittance (seriesRL R L).toSystem s = (seriesRLImpedance R L s)⁻¹ := by
-  rw [← drivingPointImpedance_seriesRL R L hL s, drivingPointImpedance_eq_inv, inv_inv]
+  rw [← drivingPointImpedance_seriesRL R L hL h, drivingPointImpedance_eq_inv, inv_inv]
 
 /-! ### Boxes of element values and their bounds -/
 
@@ -235,11 +187,8 @@ structure RLCBox extends RLBox where
   C₂ : ℚ
   deriving DecidableEq, Repr
 
-private theorem sq_le_sq_of_le {a x : ℝ} (ha : 0 ≤ a) (h : a ≤ x) : a ^ 2 ≤ x ^ 2 :=
-  pow_le_pow_left₀ ha h 2
-
 private theorem normSq_eq (a b : ℝ) : ‖(⟨a, b⟩ : ℂ)‖ ^ 2 = a ^ 2 + b ^ 2 := by
-  rw [Complex.sq_norm, Complex.normSq_mk]; ring
+  rw [Complex.sq_norm, Complex.normSq_mk, sq, sq]
 
 namespace RLBox
 
@@ -267,43 +216,29 @@ theorem impedance_holds {P : RLBox} (hP : P.valid = true) {B : FreqBand} (hB : 0
     {R L : ℝ} (hm : P.Mem R L) {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
     (P.impedanceBounds B).Holds (seriesRLImpedance R L (ω * I)) := by
   simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at hP
-  obtain ⟨hR0, hL0⟩ := hP
   obtain ⟨⟨hR1, hR2⟩, ⟨hL1, hL2⟩⟩ := hm
-  have hR0' : (0 : ℝ) ≤ P.R₁ := by exact_mod_cast hR0
-  have hL0' : (0 : ℝ) ≤ P.L₁ := by exact_mod_cast hL0
-  have hB' : (0 : ℝ) ≤ B.lo := by exact_mod_cast hB
   obtain ⟨hlo, hhi⟩ := hω
   rw [abs_of_nonneg h0] at hlo hhi
-  have hX1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by
-    rw [mul_comm L]; exact mul_le_mul hlo hL1 hL0' h0
-  have hX0 : (0 : ℝ) ≤ B.lo * P.L₁ := mul_nonneg hB' hL0'
+  have hX0 : (0 : ℝ) ≤ B.lo * P.L₁ := by cast_nlinarith [hB, hP.2]
+  have hX1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by cast_nlinarith [hP.2, hB]
+  have hX2 : ∀ h ∈ B.hi, L * ω ≤ (h : ℝ) * P.L₂ := fun h hh => by
+    have := hhi h hh
+    cast_nlinarith [hP.2, hB]
   rw [seriesRLImpedance_mul_I]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rintro _ ⟨⟩; exact hR1
-  · rintro _ ⟨⟩; exact hR2
-  · rintro _ ⟨⟩; push_cast; exact hX1
-  · intro a ha
-    simp only [impedanceBounds, Option.mem_def, Option.map_eq_some_iff] at ha
-    obtain ⟨h, hh, rfl⟩ := ha
-    push_cast
-    rw [mul_comm L]
-    exact mul_le_mul (hhi h hh) hL2 (hL0'.trans hL1) ((hB'.trans hlo).trans (hhi h hh))
-  · rintro _ ⟨⟩
-    refine sqrtBelow_le (norm_nonneg _) ?_
+  refine ⟨fun _ ha => Option.mem_some_iff.1 ha ▸ hR1,
+    fun _ ha => Option.mem_some_iff.1 ha ▸ hR2,
+    fun _ ha => Option.mem_some_iff.1 ha ▸ by cast_linarith only [hX1], ?_,
+    fun _ ha => Option.mem_some_iff.1 ha ▸ sqrtBelow_le (norm_nonneg _) ?_, ?_⟩
+  · intro _ ha
+    obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 ha
+    cast_linarith only [hX2 h hh]
+  · rw [normSq_eq]
+    cast_nlinarith [hP.1, hX0, hX1]
+  · intro _ ha
+    obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 ha
+    refine le_sqrtAbove ?_
     rw [normSq_eq]
-    push_cast
-    exact add_le_add (sq_le_sq_of_le hR0' hR1) (sq_le_sq_of_le hX0 hX1)
-  · intro a ha
-    simp only [impedanceBounds, Option.mem_def, Option.map_eq_some_iff] at ha
-    obtain ⟨h, hh, rfl⟩ := ha
-    refine le_sqrtAbove (norm_nonneg _) ?_
-    rw [normSq_eq]
-    push_cast
-    have hX2 : L * ω ≤ h * P.L₂ := by
-      rw [mul_comm L]
-      exact mul_le_mul (hhi h hh) hL2 (hL0'.trans hL1) ((hB'.trans hlo).trans (hhi h hh))
-    exact add_le_add (sq_le_sq_of_le (hR0'.trans hR1) hR2)
-      (sq_le_sq_of_le (hX0.trans hX1) hX2)
+    cast_nlinarith [hP.1, hX0, hX1, hX2 h hh]
 
 end RLBox
 
@@ -344,30 +279,24 @@ of `R₁² + reactanceGap²` and of `R₂²` plus the larger squared reactance b
 /-- The lower reactance bound is at most the reactance, for `ω > 0` above the band's lower edge. -/
 private theorem reactanceLo_le {P : RLCBox} {B : FreqBand} (hL0 : (0 : ℝ) ≤ P.L₁)
     (hC0 : (0 : ℝ) < P.C₁) {L C ω : ℝ} (hL1 : (P.L₁ : ℝ) ≤ L) (hC1 : (P.C₁ : ℝ) ≤ C) (h0 : 0 < ω)
-    (hlo : (B.lo : ℝ) ≤ ω) : ∀ a ∈ P.reactanceLo B, (a : ℝ) ≤ L * ω - 1 / (C * ω) := by
-  intro a ha
+    (hlo : (B.lo : ℝ) ≤ ω) : ∀ a ∈ P.reactanceLo B, (a : ℝ) ≤ L * ω - 1 / (C * ω) := fun a ha => by
   simp only [reactanceLo] at ha
   split_ifs at ha with hpos
   · cases ha
-    have h1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by nlinarith
-    have h2 : 1 / (C * ω) ≤ 1 / ((B.lo : ℝ) * P.C₁) :=
-      one_div_le_one_div_of_le (mul_pos (by cast_linarith) hC0) (by nlinarith)
-    cast_linarith
+    have h2 := one_div_le_one_div_of_le (mul_pos (by cast_linarith) hC0)
+      (by nlinarith : (B.lo : ℝ) * P.C₁ ≤ C * ω)
+    cast_nlinarith
   · cases ha
 
 /-- The upper reactance bound is at least the reactance, for `ω > 0` below the band's upper edge.
 -/
 private theorem le_reactanceHi {P : RLCBox} {B : FreqBand} {L C ω : ℝ} (hL : 0 ≤ L) (hC : 0 < C)
     (hL2 : L ≤ P.L₂) (hC2 : C ≤ P.C₂) (h0 : 0 < ω) (hhi : ∀ h ∈ B.hi, ω ≤ (h : ℝ)) :
-    ∀ b ∈ P.reactanceHi B, L * ω - 1 / (C * ω) ≤ (b : ℝ) := by
-  intro b hb
-  simp only [reactanceHi, Option.mem_def, Option.map_eq_some_iff] at hb
-  obtain ⟨h, hh, rfl⟩ := hb
+    ∀ b ∈ P.reactanceHi B, L * ω - 1 / (C * ω) ≤ (b : ℝ) := fun b hb => by
+  obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 hb
   have hωh := hhi h hh
-  have h1 : L * ω ≤ h * (P.L₂ : ℝ) := by nlinarith
-  have h2 : 1 / ((h : ℝ) * P.C₂) ≤ 1 / (C * ω) :=
-    one_div_le_one_div_of_le (mul_pos hC h0) (by nlinarith)
-  cast_linarith
+  have h2 := one_div_le_one_div_of_le (mul_pos hC h0) (by nlinarith : C * ω ≤ (h : ℝ) * P.C₂)
+  cast_nlinarith
 
 /-- The positive part `max (f a) 0` of a bound `a`, if any, lies in `[0, |X|]` when `f a ≤ |X|`. -/
 private theorem part_le_abs {o : Option ℚ} {f : ℚ → ℚ} {X : ℝ} (h : ∀ a ∈ o, (f a : ℝ) ≤ |X|) :
@@ -375,9 +304,7 @@ private theorem part_le_abs {o : Option ℚ} {f : ℚ → ℚ} {X : ℝ} (h : �
       ((o.elim 0 fun a => max (f a) 0 : ℚ) : ℝ) ≤ |X| := by
   cases o with
   | none => simp
-  | some a =>
-    simp only [Option.elim_some, Rat.cast_max, Rat.cast_zero]
-    exact ⟨le_max_right _ _, max_le (h a rfl) (abs_nonneg X)⟩
+  | some a => exact ⟨by simp, by simp [h a rfl]⟩
 
 /-- `reactanceGap` is at most the distance from `0` of every reactance between the bounds. -/
 private theorem reactanceGap_sq_le {P : RLCBox} {B : FreqBand} {X : ℝ}
@@ -388,7 +315,7 @@ private theorem reactanceGap_sq_le {P : RLCBox} {B : FreqBand} {X : ℝ}
   obtain ⟨-, v1⟩ := part_le_abs (o := P.reactanceHi B) (f := fun b => -b) fun b hb => by
     cast_linarith [hXhi b hb, neg_abs_le X]
   rw [reactanceGap, Rat.cast_max, ← sq_abs X]
-  exact sq_le_sq_of_le (le_max_of_le_left u0) (max_le u1 v1)
+  exact pow_le_pow_left₀ (le_max_of_le_left u0) (max_le u1 v1) 2
 
 /-- **The R–L–C bounds hold**: for every element value of a valid box and every `ω > 0` of the
 band `B`, the impedance `R + i (ω L - 1 / (ω C))` satisfies `P.impedanceBounds B`. -/
@@ -396,39 +323,29 @@ theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand}
     {R L C : ℝ} (hm : P.Mem R L C) {ω : ℝ} (h0 : 0 < ω) (hω : B.Mem ω) :
     (P.impedanceBounds B).Holds (seriesRLCImpedance R L C (ω * I)) := by
   simp only [valid, RLBox.valid, Bool.and_eq_true, decide_eq_true_eq] at hP
-  obtain ⟨⟨hR0, hL0⟩, hC0⟩ := hP
   obtain ⟨⟨⟨hR1, hR2⟩, ⟨hL1, hL2⟩⟩, ⟨hC1, hC2⟩⟩ := hm
-  have hR0' : (0 : ℝ) ≤ P.R₁ := by exact_mod_cast hR0
-  have hL0' : (0 : ℝ) ≤ P.L₁ := by exact_mod_cast hL0
-  have hC0' : (0 : ℝ) < P.C₁ := by exact_mod_cast hC0
   obtain ⟨hlo, hhi⟩ := hω
   rw [abs_of_pos h0] at hlo hhi
-  have hXlo := reactanceLo_le hL0' hC0' hL1 hC1 h0 hlo
-  have hXhi := le_reactanceHi (P := P) (hL0'.trans hL1) (hC0'.trans_le hC1) hL2 hC2 h0 hhi
-  rw [seriesRLCImpedance_mul_I]
-  refine ⟨?_, ?_, hXlo, hXhi, ?_, ?_⟩
-  · rintro _ ⟨⟩; exact hR1
-  · rintro _ ⟨⟩; exact hR2
-  · rintro _ ⟨⟩
-    refine sqrtBelow_le (norm_nonneg _) ?_
-    rw [normSq_eq]
-    push_cast
-    exact add_le_add (sq_le_sq_of_le hR0' hR1) (reactanceGap_sq_le hXlo hXhi)
+  have hXlo := reactanceLo_le (by exact_mod_cast hP.1.2) (by exact_mod_cast hP.2) hL1 hC1 h0 hlo
+  have hXhi := le_reactanceHi (P := P) (by cast_linarith [hP.1.2]) (by cast_linarith [hP.2])
+    hL2 hC2 h0 hhi
+  rw [seriesRLCImpedance_mul_I _ _ (by cast_linarith [hP.2] : 0 < C).ne' h0.ne']
+  refine ⟨fun _ ha => Option.mem_some_iff.1 ha ▸ hR1,
+    fun _ ha => Option.mem_some_iff.1 ha ▸ hR2, hXlo, hXhi,
+    fun _ ha => Option.mem_some_iff.1 ha ▸ sqrtBelow_le (norm_nonneg _) ?_, ?_⟩
+  · rw [normSq_eq]
+    cast_nlinarith [hP.1.1, reactanceGap_sq_le hXlo hXhi]
   · intro c hc
-    simp only [impedanceBounds, Option.mem_def] at hc
     rcases hlo' : P.reactanceLo B with _ | a <;> rcases hhi' : P.reactanceHi B with _ | b <;>
-      simp only [hlo', hhi', Option.map₂_none_left, Option.map₂_none_right, Option.map₂_some_some,
-        reduceCtorEq, Option.some.injEq] at hc
+      simp only [impedanceBounds, hlo', hhi', Option.map₂_none_left, Option.map₂_none_right,
+        Option.map₂_some_some, Option.mem_def, reduceCtorEq, Option.some.injEq] at hc
     subst hc
-    refine le_sqrtAbove (norm_nonneg _) ?_
+    refine le_sqrtAbove ?_
     rw [normSq_eq]
-    push_cast
-    have hx := abs_le_max_abs_abs (hXlo a hlo') (hXhi b hhi')
-    have hX2 : (L * ω - 1 / (C * ω)) ^ 2 ≤ max ((a : ℝ) ^ 2) ((b : ℝ) ^ 2) := by
-      rw [← sq_abs (L * ω - 1 / (C * ω)), ← sq_abs (a : ℝ), ← sq_abs (b : ℝ), le_max_iff]
-      exact (le_max_iff.1 hx).imp (sq_le_sq_of_le (abs_nonneg _))
-        (sq_le_sq_of_le (abs_nonneg _))
-    exact add_le_add (sq_le_sq_of_le (hR0'.trans hR1) hR2) hX2
+    have hX2 : (L * ω - 1 / (C * ω)) ^ 2 ≤ max ((a : ℝ) ^ 2) ((b : ℝ) ^ 2) :=
+      le_max_iff.2 ((le_max_iff.1 (abs_le_max_abs_abs (hXlo a hlo') (hXhi b hhi'))).imp
+        sq_le_sq.2 sq_le_sq.2)
+    cast_nlinarith [hP.1.1, hX2]
 
 end RLCBox
 

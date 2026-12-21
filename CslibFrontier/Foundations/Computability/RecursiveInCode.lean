@@ -496,10 +496,12 @@ theorem exists_use {f : ℕ → ℕ} {c n x} (h : x ∈ eval (f : ℕ →. ℕ) 
 
 end Code
 
-open Code
+end Nat.RecursiveIn
+
+namespace Cslib.ForMathlib.Nat.RecursiveIn
 
 /-- `Nat.RecursiveIn O` is closed under the unbounded search with offset used by
-`Code.rfind'`. -/
+`Nat.RecursiveIn.Code.rfind'`. -/
 theorem rfind' {O : Set (ℕ →. ℕ)} {f : ℕ →. ℕ} (hf : Nat.RecursiveIn O f) :
     Nat.RecursiveIn O
       (Nat.unpaired fun a m =>
@@ -516,6 +518,12 @@ theorem rfind' {O : Set (ℕ →. ℕ)} {f : ℕ →. ℕ} (hf : Nat.RecursiveIn
     (Nat.Primrec.id.recursiveIn (O := O)))).of_eq fun n => ?_
   simp [Seq.seq, Nat.unpaired, Part.map_eq_map, Part.bind_eq_bind, hb,
     Part.bind_some_eq_map, Part.map_map, Function.comp_def]
+
+end Cslib.ForMathlib.Nat.RecursiveIn
+
+namespace Nat.RecursiveIn
+
+open Code
 
 namespace Code
 
@@ -544,7 +552,7 @@ theorem exists_code {g f : ℕ →. ℕ} : Nat.RecursiveIn {g} f ↔ ∃ c : Cod
     | pair cf cg pf pg => exact pf.pair pg
     | comp cf cg pf pg => exact pf.comp pg
     | prec cf cg pf pg => exact pf.prec pg
-    | rfind' cf pf => exact Nat.RecursiveIn.rfind' pf
+    | rfind' cf pf => exact Cslib.ForMathlib.Nat.RecursiveIn.rfind' pf
 
 open scoped Computability in
 /-- `f ≤ᵀ g` holds if and only if `f` is the evaluation of some oracle code relative to `g`. -/

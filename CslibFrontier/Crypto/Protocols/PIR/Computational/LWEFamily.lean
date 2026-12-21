@@ -12,10 +12,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWE
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -42,6 +39,8 @@ centered-binomial noise parameter `η κ`.
 
 * `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_lweBlockFamily`: zero-error correctness
   whenever `B κ < w κ` and `2 ^ (B κ + 1) * (s κ * (2 ^ B κ - 1) * η κ) < 2 ^ w κ` for every `κ`.
+* `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIRFamily.decisionLWE_chosenIndexPrivate`:
+  generic two-hop `DecisionLWE` lift to adaptive chosen-index family privacy.
 * `Cslib.Crypto.Protocols.PIR.Computational.isChosenIndexPrivate_lweBlockFamily`: adaptive
   chosen-index (hence uniform query-level via `.isCompPrivate`) computational privacy via a two-hop
   reduction to `DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ))`.
@@ -124,13 +123,54 @@ theorem isCorrect_lweBlockFamily {n w η s B : ℕ → ℕ}
 
 /-! ### 2. Two-Hop `DecisionLWE` Privacy -/
 
-private theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i : Fin (s κ ^ 2)) :
+/-- The server query of `lweBlockFamily` at a flat index `i` is the encoded real LWE matrix with a
+scaled unit added to column `0` of row `i.val % s κ`. -/
+theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i : Fin (s κ ^ 2)) :
     ProbComp.eval ((lweBlockFamily n w η s B).serverQuery κ i) =
       (LWE.realEnsemble n s w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
-        (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (ofBits (encFinNat (s κ ^ 2) i) % s κ)) := by
+        (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (i.val % s κ)) := by
   rw [lweBlockFamily, SingleServerCPIRFamily.serverQuery_ofSeq, SingleServerCPIR.serverQuery_comap,
-    eval_serverQuery_lweBlockMatrixCPIR, val_flatToMatrixIdx_snd, encFinNat_apply, ofBits_encNat]
+    eval_serverQuery_lweBlockMatrixCPIR, val_flatToMatrixIdx_snd]
   rfl
+
+namespace SingleServerCPIRFamily
+
+/-- **`DecisionLWE` implies adaptive chosen-index family privacy**: if a `SingleServerCPIRFamily`'s
+server query at `i : ι κ` is the encoded real LWE matrix (with centered-binomial noise
+`LWE.noiseLaw (w κ) (η κ)`) shifted in column `0` at a polynomial-time row `colOf κ (encIdx κ i)`,
+and `n, m, w, B` are computable in unary polynomial time, then `DecisionLWE` implies
+`P.IsChosenIndexPrivate encIdx`. -/
+theorem decisionLWE_chosenIndexPrivate {ι β : ℕ → Type} {P : SingleServerCPIRFamily ι β}
+    {encIdx : ∀ κ, ι κ ↪ List Bool} {n m w η B : ℕ → ℕ}
+    {colOf : ℕ → List Bool → ℕ}
+    (hLWE : DecisionLWE n m w (fun κ => LWE.noiseLaw (w κ) (η κ)))
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hcol : ComputableInPolyTime (fun p : ℕ × List Bool => colOf p.1 p.2)
+      (encProd encUnary encBits) encNat)
+    (hquery : ∀ κ i, ProbComp.eval (P.serverQuery κ i) =
+      (LWE.realEnsemble n m w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
+        (addScaleToCol0 (n κ) (m κ) (w κ) (B κ) (colOf κ (encIdx κ i)))) :
+    P.IsChosenIndexPrivate encIdx := by
+  let Q : SingleServerCPIR (List Bool) Unit :=
+    { query := fun κ word => lweQuerySerialized (n κ) (m κ) (w κ) (η κ) (B κ) (colOf κ word)
+      answer := fun _ _ _ => []
+      reconstruct := fun _ _ _ _ => () }
+  have hQq : ∀ κ word, ProbComp.eval (Q.serverQuery κ word) =
+      (LWE.realEnsemble n m w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
+        (addScaleToCol0 (n κ) (m κ) (w κ) (B κ) (colOf κ word)) := fun κ word => by
+    rw [← LWE.eval_keyGenSerialized_publicWord n m w η κ]
+    simp only [Q, SingleServerCPIR.serverQuery_eq, lweQuerySerialized, pmf_norm, Function.comp_def]
+    rfl
+  have hQ : Q.IsChosenIndexPrivate encBits :=
+    Computational.decisionLWE_chosenIndexPrivate (P := Q) (B := B) (colOf := colOf)
+      hLWE hn hm hw hB hcol hQq
+  exact isChosenIndexPrivate_of_serverQuery hQ fun κ i =>
+    (hquery κ i).trans (hQq κ (encIdx κ i)).symm
+
+end SingleServerCPIRFamily
 
 /-- **Adaptive chosen-index computational privacy of `lweBlockFamily`**: two-hop reduction to
 `DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ))` for binary-encoded flat indices
@@ -141,26 +181,12 @@ theorem isChosenIndexPrivate_lweBlockFamily {n w η s B : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary)
     (hB : ComputableInPolyTime B encUnary encUnary) :
-    (lweBlockFamily n w η s B).IsChosenIndexPrivate fun κ => encFinNat (s κ ^ 2) := by
-  let Q : SingleServerCPIR (List Bool) Unit :=
-    { query := fun κ word => lweQuerySerialized (n κ) (s κ) (w κ) (η κ) (B κ) (ofBits word % s κ)
-      answer := fun _ _ _ => []
-      reconstruct := fun _ _ _ _ => () }
-  have hQq : ∀ κ word, ProbComp.eval (Q.serverQuery κ word) =
-      (LWE.realEnsemble n s w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
-        (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (ofBits word % s κ)) := by
-    intro κ word
-    rw [← LWE.eval_keyGenSerialized_publicWord n s w η κ]
-    simp only [Q, SingleServerCPIR.serverQuery_eq, lweQuerySerialized, pmf_norm, Function.comp_def]
-    rfl
-  have hcol : ComputableInPolyTime (fun p : ℕ × List Bool => ofBits p.2 % s p.1)
-      (encProd encUnary encBits) encNat := by
-    realize_ppt
-  have hQ : Q.IsChosenIndexPrivate encBits :=
-    decisionLWE_chosenIndexPrivate (P := Q) (B := B) (colOf := fun κ word => ofBits word % s κ)
-      hLWE hn hs hw hB hcol hQq
-  exact SingleServerCPIRFamily.isChosenIndexPrivate_of_serverQuery hQ fun κ i =>
-    (eval_serverQuery_lweBlockFamily n w η s B κ i).trans (hQq κ _).symm
+    (lweBlockFamily n w η s B).IsChosenIndexPrivate fun κ => encFinNat (s κ ^ 2) :=
+  SingleServerCPIRFamily.decisionLWE_chosenIndexPrivate
+    (colOf := fun κ word => ofBits word % s κ)
+    hLWE hn hs hw hB (by realize_ppt) fun κ i => by
+      simpa only [encFinNat_apply, ofBits_encNat] using
+        eval_serverQuery_lweBlockFamily n w η s B κ i
 
 /-! ### 3. Communication Bounds and Sublinearity -/
 
@@ -286,36 +312,7 @@ theorem computableInPolyTime_answer_lweBlockFamily {n w s : ℕ → ℕ} (η B :
       (by realize_ppt) (by realize_ppt)
   have hG : ComputableInPolyTime
       (fun ⟨κ, dbs, q⟩ => lweAnswerWord (n κ) (s κ) (w κ) (dbs.map ofBits) q) E encBits := by
-    unfold lweAnswerWord
-    apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-    apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-    let E2 := encProd (encProd E encUnary) encUnary
-    have hget : ComputableInPolyTime
-        (fun (((⟨κ, dbs, _⟩, a), _), k) => (dbs.map ofBits).getD (a * s κ + k) 0)
-        (encProd E2 encUnary) encNat :=
-      (ComputableInPolyTime.listGetD (encA := encNat) 0).comp
-        ((hvals.comp (by realize_ppt)).prod (by realize_ppt))
-    have hmat : ComputableInPolyTime
-        (fun (((⟨κ, _, q⟩, _), col), k) => Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col)
-        (encProd E2 encUnary) encNat :=
-      ComputableInPolyTime.matrixBinaryEntry (by realize_ppt) (by realize_ppt) (by realize_ppt)
-        (by realize_ppt) (by realize_ppt)
-    have hterm : ComputableInPolyTime
-        (fun (((⟨κ, dbs, q⟩, a), col), k) =>
-          (dbs.map ofBits).getD (a * s κ + k) 0 *
-            Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col) (encProd E2 encUnary) encNat := by
-      realize_ppt
-    have hrange : ComputableInPolyTime (fun ((⟨κ, _, _⟩, _), _) => List.range (s κ))
-        E2 (encList encUnary) := by realize_ppt
-    have hsum : ComputableInPolyTime
-        (fun ((⟨κ, dbs, q⟩, a), col) =>
-          ((List.range (s κ)).map fun k => (dbs.map ofBits).getD (a * s κ + k) 0 *
-            Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col).sum) E2 encNat :=
-      ComputableInPolyTime.binary_sum.comp
-        (ComputableInPolyTime.mapWithInput (f := fun ((⟨κ, dbs, q⟩, a), col) k =>
-          (dbs.map ofBits).getD (a * s κ + k) 0 *
-            Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col) hrange hterm)
-    exact ComputableInPolyTime.bitsLow (by realize_ppt) (by realize_ppt)
+    realize_ppt [lweAnswerWord]
   convert hG.comp' hview using 1
   funext ⟨κ, x, q⟩
   dsimp only
@@ -371,25 +368,15 @@ theorem computableInPolyTime_reconstruct_lweBlockFamily {n w s B : ℕ → ℕ} 
       fun x => (Nat.div_lt_of_lt_mul (by simpa [sq] using x.2.1.isLt)).le
   have hview' : ComputableInPolyTime
       (fun (x : Σ κ, Fin (s κ ^ 2) × List Bool × List Bool) => (x.1, x.2.1.val / s x.1, x.2.2))
-      S E' :=
-    ((by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool => p.1)
-      E encUnary).comp hview).prod (hrow.prod
-      ((by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool => p.2.2)
-        E (encProd encBits encBits)).comp hview))
-  have hres : ComputableInPolyTime
-      (fun ⟨κ, row, sk, ans⟩ => LWE.secretProductResidue (n κ) (w κ) row sk ans) E' encNat :=
-    LWE.computableInPolyTime_secretProductResidue (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hdec : ComputableInPolyTime
-      (fun ⟨κ, row, sk, ans⟩ => lweDecodeBlock (w κ) (B κ)
-        (LWE.secretProductResidue (n κ) (w κ) row sk ans)) E' encNat := by
-    realize_ppt
-  have hbit : ComputableInPolyTime (fun (p : ℕ × ℕ) => decide (p.1 / 2 ^ p.2 % 2 = 1))
-      (encProd encNat encUnary) encBool := by
-    realize_ppt
+      S E' := by
+    have _ : ComputableInPolyTime (fun x : Σ κ, Fin (s κ ^ 2) × List Bool × List Bool => x.2.2)
+        S (encProd encBits encBits) :=
+      (by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool => p.2.2)
+        E (encProd encBits encBits)).comp hview
+    realize_ppt [E']
   have hword : ComputableInPolyTime
-      (fun ⟨κ, row, sk, ans⟩ => lweReconstructWord (n κ) (w κ) (B κ) row sk ans) E' encBits :=
-    (ComputableInPolyTime.mapWith hbit hdec (by realize_ppt)).encoding_comp
+      (fun ⟨κ, row, sk, ans⟩ => lweReconstructWord (n κ) (w κ) (B κ) row sk ans) E' encBits := by
+    realize_ppt [lweReconstructWord]
   convert hword.comp' hview' using 1
   funext ⟨κ, i, sk, ans⟩
   exact reconstruct_lweBlockFamily_eq n w η s B κ i sk ans

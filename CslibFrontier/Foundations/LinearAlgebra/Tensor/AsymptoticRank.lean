@@ -7,16 +7,15 @@ Authors: Aviv Bar Natan, Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, finite tensor rank and its asymptotic growth)
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Rank
 public import Mathlib.Analysis.Subadditive
 
 /-!
-# Rank and asymptotic rank of a tensor
+# Asymptotic rank of a tensor
 
-The rank is the least number of rank-one terms in a decomposition. Finite input index sets
-suffice, since one can use one term for each pair of inputs. The asymptotic rank is the limit
-of the roots of the ranks of tensor powers. The limit exists by submultiplicativity, including
-for a zero tensor and over a commutative semiring.
+The asymptotic rank is the limit of the roots of the ranks of tensor powers (building on the
+zero-`Real` tensor rank `Cslib.Tensor.rank` from `Foundations.LinearAlgebra.Tensor.Rank`). The limit
+exists by submultiplicativity, including for a zero tensor and over a commutative semiring.
 -/
 
 public section
@@ -24,43 +23,6 @@ public section
 namespace Cslib.Tensor
 
 variable {R X Y Z : Type*} [CommSemiring R] [Finite X] [Finite Y]
-
-private theorem exists_rank (T : Tensor R X Y Z) : ∃ r, Rank r T := by
-  classical
-  let _ := Fintype.ofFinite X
-  let _ := Fintype.ofFinite Y
-  let e := Fintype.equivFin (X × Y)
-  refine ⟨_, Matrix.of fun k x => if (e.symm k).1 = x then 1 else 0,
-    Matrix.of fun k y => if (e.symm k).2 = y then 1 else 0,
-    Matrix.of fun z k => T (e.symm k).1 (e.symm k).2 z, ?_⟩
-  funext x y z
-  rw [restrict_unit]
-  refine (Fintype.sum_equiv e.symm _ (fun i : X × Y =>
-    (if i.1 = x then 1 else 0) * (if i.2 = y then 1 else 0) * T i.1 i.2 z)
-    fun _ => rfl).trans ?_
-  simp [Fintype.sum_prod_type, ite_mul, mul_ite]
-
-open scoped Classical in
-/-- The least number of simple terms in a rank decomposition of a tensor with finite inputs. -/
-noncomputable def rank (T : Tensor R X Y Z) : ℕ := Nat.find (exists_rank T)
-
-/-- A tensor admits a rank decomposition with the minimum number of terms. -/
-theorem rank_spec (T : Tensor R X Y Z) : Rank (rank T) T := by
-  classical
-  exact Nat.find_spec (exists_rank T)
-
-/-- The numerical rank is at most `r` exactly when the tensor has an `r`-term decomposition. -/
-theorem rank_le_iff {T : Tensor R X Y Z} {r : ℕ} : rank T ≤ r ↔ Rank r T := by
-  classical
-  exact ⟨(rank_spec T).mono, Nat.find_min' (exists_rank T)⟩
-
-@[simp] theorem rank_reindex {X' Y' Z' : Type*} [Finite X'] [Finite Y']
-    (e₁ : X ≃ X') (e₂ : Y ≃ Y') (e₃ : Z ≃ Z') (T : Tensor R X Y Z) :
-    rank (reindex e₁ e₂ e₃ T) = rank T := by
-  apply le_antisymm
-  · exact rank_le_iff.mpr ((rank_spec T).reindex e₁ e₂ e₃)
-  · have h := (rank_spec (reindex e₁ e₂ e₃ T)).reindex e₁.symm e₂.symm e₃.symm
-    exact rank_le_iff.mpr (by simpa only [reindex_symm_reindex] using h)
 
 private theorem submultiplicative_rank_tpow (T : Tensor R X Y Z) :
     Submultiplicative (fun m : ℕ => (rank (tpow m T) : ℝ)) := by

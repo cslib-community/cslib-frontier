@@ -38,7 +38,7 @@ These are the two moment computations in the proof of [AlonMatiasSzegedy1999, Th
 first is an instance of the additivity of second moments under pairwise independence
 (`Cslib.Probability.IsKWiseIndependentHash.expect_sq_sum`, in
 `CslibFrontier.Probability.KWiseIndependent.SecondMoment`); both expand squares of sums with
-`Finset.sq_sum_eq_sum_sq_add_sum_offDiag`.
+`Cslib.ForMathlib.Finset.sq_sum_eq_sum_sq_add_sum_offDiag`.
 
 ## Main results
 
@@ -205,10 +205,12 @@ theorem expect_sq_sum_mul_sign_sub_sq (hh : IsKWiseIndependentHash 4 h) (hε : �
   classical
   have hW (i : ι) : (∑ x ∈ S, f x * ε (h i x)) ^ 2 - ∑ x ∈ S, f x ^ 2 =
       ∑ p ∈ S.offDiag, f p.1 * f p.2 * (ε (h i p.1) * ε (h i p.2)) := by
-    sum_ring [sq_sum_eq_sum_sq_add_sum_offDiag, mul_pow, hε, mul_one, add_sub_cancel_left]
+    sum_ring [Cslib.ForMathlib.Finset.sq_sum_eq_sum_sq_add_sum_offDiag, mul_pow, hε, mul_one,
+      add_sub_cancel_left]
   simp only [hW]
   rw [hh.expect_sq_sum_offDiag_mul_sign_mul_sign hε hε₀ S f f]
-  sum_ring [sq_sum_eq_sum_sq_add_sum_offDiag S fun x => f x ^ 2, ← pow_mul, add_sub_cancel_left]
+  sum_ring [Cslib.ForMathlib.Finset.sq_sum_eq_sum_sq_add_sum_offDiag S fun x => f x ^ 2,
+    ← pow_mul, add_sub_cancel_left]
 
 /-- **The fourth moment of the tug-of-war sum** [AlonMatiasSzegedy1999, Theorem 2.2]: for a
 four-wise independent family of signs, `𝔼 Z⁴ = 3 (∑ f²)² - 2 ∑ f⁴`, that is

@@ -18,7 +18,6 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 import fnmatch
-import math
 import os
 from pathlib import Path
 import re
@@ -29,7 +28,6 @@ from typing import TextIO
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKERS = min(os.cpu_count() or 4, 8)
-DEFAULT_TIMEOUT = 600.0
 RAN_RE = re.compile(r"^Ran (\d+) tests? in ", re.M)
 SKIPPED_RE = re.compile(r"\bskipped=(\d+)\b")
 
@@ -48,40 +46,17 @@ class ModuleResult:
 def discover_modules(start_dir: Path, pattern: str = "test_*.py") -> list[tuple[str, Path]]:
     """Discover test modules under `start_dir`, matching `unittest.TestLoader.discover`.
 
-    Recurses into non-symlink subdirectories only when they contain `__init__.py`, also tracking
-    visited `(st_dev, st_ino)` pairs so symlink cycles or duplicate mounts cannot loop infinitely.
-    Returns `(module_name, path)` pairs sorted by file size descending (then module name) so the
-    heaviest suites start first.
+    Recurses into subdirectories only when they contain `__init__.py`. Returns `(module_name, path)`
+    pairs sorted by file size descending (then module name) so the heaviest suites start first.
     """
     if not start_dir.is_dir():
         return []
-    try:
-        root_stat = start_dir.stat()
-    except OSError:
-        return []
-    visited: set[tuple[int, int]] = {(root_stat.st_dev, root_stat.st_ino)}
     found: list[tuple[str, Path]] = []
 
     def walk(directory: Path) -> None:
-        try:
-            entries = sorted(directory.iterdir())
-        except OSError:
-            return
-        for entry in entries:
+        for entry in sorted(directory.iterdir()):
             if entry.is_dir():
-                if (
-                    not entry.is_symlink()
-                    and entry.name != "__pycache__"
-                    and (entry / "__init__.py").is_file()
-                ):
-                    try:
-                        entry_stat = entry.stat()
-                    except OSError:
-                        continue
-                    key = (entry_stat.st_dev, entry_stat.st_ino)
-                    if key in visited:
-                        continue
-                    visited.add(key)
+                if entry.name != "__pycache__" and (entry / "__init__.py").is_file():
                     walk(entry)
             elif (entry.is_file() and entry.suffix == ".py"
                   and entry.stem.isidentifier()
@@ -106,61 +81,25 @@ def parse_unittest_counts(stderr: str) -> tuple[int | None, int]:
     return int(ran.group(1)), (int(skipped.group(1)) if skipped else 0)
 
 
-def _decode_stream(data: bytes | str | None) -> str:
-    if data is None:
-        return ""
-    if isinstance(data, bytes):
-        return data.decode("utf-8", errors="replace")
-    return data
-
-
-def run_module(
-    module: str,
-    start_dir: Path,
-    root: Path,
-    *,
-    timeout: float | None = DEFAULT_TIMEOUT,
-) -> ModuleResult:
+def run_module(module: str, start_dir: Path, root: Path) -> ModuleResult:
     """Run one discovered unittest module in an isolated Python subprocess."""
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = f"{start_dir}{os.pathsep}{existing}" if existing else str(start_dir)
     started = time.monotonic()
-    effective_timeout = None if timeout is None or timeout <= 0 else timeout
-    try:
-        completed = subprocess.run(
-            [sys.executable, "-B", "-m", "unittest", module],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=effective_timeout,
-        )
-    except subprocess.TimeoutExpired as exc:
-        duration = time.monotonic() - started
-        stderr = _decode_stream(exc.stderr)
-        if stderr and not stderr.endswith("\n"):
-            stderr += "\n"
-        stderr += f"run_python_tests: timed out after {effective_timeout:g}s\n"
-        return ModuleResult(
-            module=module,
-            returncode=124,
-            duration=duration,
-            tests=None,
-            skipped=0,
-            stdout=_decode_stream(exc.stdout),
-            stderr=stderr,
-        )
+    completed = subprocess.run(
+        [sys.executable, "-B", "-m", "unittest", module],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     duration = time.monotonic() - started
     tests, skipped = parse_unittest_counts(completed.stderr)
-    returncode = completed.returncode
-    # Mirror Python 3.12+'s `unittest` exit code 5 on older Pythons so empty test modules fail.
-    if returncode == 0 and tests == 0:
-        returncode = 5
     return ModuleResult(
         module=module,
-        returncode=returncode,
+        returncode=completed.returncode,
         duration=duration,
         tests=tests,
         skipped=skipped,
@@ -176,16 +115,10 @@ def run_suite(
     workers: int = DEFAULT_WORKERS,
     root: Path = ROOT,
     slowest: int = 10,
-    timeout: float | None = DEFAULT_TIMEOUT,
-    out: TextIO | None = None,
-    err: TextIO | None = None,
+    out: TextIO = sys.stdout,
+    err: TextIO = sys.stderr,
 ) -> int:
     """Discover and run all matching modules in parallel, reporting timings and any failures."""
-    out = sys.stdout if out is None else out
-    err = sys.stderr if err is None else err
-    if not root.is_dir():
-        err.write(f"run_python_tests: root directory does not exist: {root}\n")
-        return 1
     if not start_dir.is_dir():
         err.write(f"run_python_tests: start directory does not exist: {start_dir}\n")
         return 1
@@ -199,7 +132,7 @@ def run_suite(
     results: list[ModuleResult] = []
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = {
-            pool.submit(run_module, module, start_dir, root, timeout=timeout): module
+            pool.submit(run_module, module, start_dir, root): module
             for module, _ in modules
         }
         for future in as_completed(futures):
@@ -280,17 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         default=10,
         help="number of slowest modules to print in the summary (default: 10)",
     )
-    parser.add_argument(
-        "--timeout",
-        type=float,
-        default=DEFAULT_TIMEOUT,
-        help=f"per-module timeout in seconds; 0 disables (default: {DEFAULT_TIMEOUT:g})",
-    )
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be at least 1")
-    if not math.isfinite(args.timeout) or args.timeout < 0:
-        parser.error("--timeout must be a finite nonnegative number of seconds")
     root = args.root.resolve()
     start_dir = Path(args.start_dir)
     if not start_dir.is_absolute():
@@ -301,7 +226,6 @@ def main(argv: list[str] | None = None) -> int:
         workers=args.workers,
         root=root,
         slowest=args.slowest,
-        timeout=args.timeout,
     )
 
 

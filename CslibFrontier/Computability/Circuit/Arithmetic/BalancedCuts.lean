@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 import CslibFrontier.Foundations.Data.Finset.BiUnionFinTwo
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Balanced products in a syntactically multilinear circuit
@@ -50,6 +51,8 @@ or the smaller argument of their multiplication.
 -/
 
 public section
+
+open Cslib.ForMathlib.Finset (biUnion_univ_fin_two)
 
 namespace Cslib.Circuits
 
@@ -343,11 +346,11 @@ private theorem Program.exists_coeff_large (hVb : ∀ i, (V i).card ≤ b) (hab 
       cases op with
       | const c => simp at hw
       | add =>
-        rw [Finset.biUnion_univ_fin_two] at hw
+        rw [biUnion_univ_fin_two] at hw
         change b < (p.scope V (args 0) ∪ p.scope V (args 1)).card at hw
         have hS (c : Fin 2) : p.scope V (args c) ⊆
             (p.gate ⟨.add, args⟩).scope V (Wire.gate (Fin.last g)) := by
-          rw [scope_gate_last, Finset.biUnion_univ_fin_two]
+          rw [scope_gate_last, biUnion_univ_fin_two]
           fin_cases c
           · exact Finset.subset_union_left
           · exact Finset.subset_union_right
@@ -369,7 +372,7 @@ private theorem Program.exists_coeff_large (hVb : ∀ i, (V i).card ≤ b) (hab 
             · by_cases hec : e = (g, c)
               · subst hec
                 refine ⟨by simp, fun _ => ?_⟩
-                rw [exitCut_gate_self, scope_gate_last, Finset.biUnion_univ_fin_two]
+                rw [exitCut_gate_self, scope_gate_last, biUnion_univ_fin_two]
                 have hsub : p.scope V (args c) ⊆ p.scope V (args 0) ∪ p.scope V (args 1) := by
                   fin_cases c
                   · exact Finset.subset_union_left
@@ -390,7 +393,7 @@ private theorem Program.exists_coeff_large (hVb : ∀ i, (V i).card ≤ b) (hab 
           rw [h₀, h₁, ← Finset.sum_add_distrib]
           exact Finset.sum_congr rfl fun e _ => (add_mul _ _ _).symm
       | mul =>
-        rw [Finset.biUnion_univ_fin_two] at hw
+        rw [biUnion_univ_fin_two] at hw
         change b < (p.scope V (args 0) ∪ p.scope V (args 1)).card at hw
         have hdisj : Disjoint (p.scope V (args 0)) (p.scope V (args 1)) := by
           have h : Disjoint (p.wireSupport (args 0)) (p.wireSupport (args 1)) :=
@@ -433,8 +436,7 @@ private theorem Program.exists_coeff_large (hVb : ∀ i, (V i).card ≤ b) (hab 
                 (Finset.disjoint_union_left.mpr ⟨(hM e he).1, ?_⟩)
               exact Finset.disjoint_of_subset_left ho
                 (Finset.disjoint_of_subset_right ((hM e he).2 h0) hdo.symm)
-          · rw [hsum, Finset.sum_mul]
-            exact Finset.sum_congr rfl fun e _ => by ring
+          · sum_ring [hsum]
         · have hcx : big ∈ p.lineExits V b ⟨.mul, args⟩ := by
             have hcond : b < (p.scope V (args 0) ∪ p.scope V (args 1)).card ∧
                 (p.scope V (args big)).card ≤ b := ⟨hw, not_lt.mp hb⟩
@@ -523,8 +525,7 @@ theorem Circuit.exists_balanced_cuts [Fintype τ] (c : Circuit (arithSignature F
           exact (hM _ (e j).property).1
       · change p.trace _ ρ (c.outputs 0) = _
         rw [hsum, Fin.sum_univ_castSucc, hsumE]
-        simp only [Fin.lastCases_castSucc, Fin.lastCases_last, mul_zero, add_zero]
-        exact Finset.sum_congr rfl fun j _ => mul_comm _ _
+        sum_ring [Fin.lastCases_castSucc, Fin.lastCases_last]
     · have hS'eq : S' = S := by simp [hS', not_lt.mp hlarge]
       refine ⟨Fin.lastCases (p.trace (arithInterpretationWith F (C ∘ φ)) ρ (c.outputs 0)) 0,
         Fin.lastCases 1 0, fun j => ?_, fun j => ?_, ?_⟩

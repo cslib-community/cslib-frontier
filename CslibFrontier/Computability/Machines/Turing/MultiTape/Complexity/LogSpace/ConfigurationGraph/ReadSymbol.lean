@@ -60,8 +60,8 @@ theorem reachesOut_readSymbolCode {P : CounterProgram} {b dst exit S : ℕ}
     {len query : Expr} {regs : List ℕ} {w : List Bool}
     (hcode : P.CodeAt b (readSymbolCode b dst exit len query))
     (hlen : len.eval regs = w.length) (hS : ∀ r ∈ regs, r ≤ S) :
-    P.ReachesOut (delimit w) (P.Active S) (b, regs)
-      (exit, regs.set dst (symbolCode w[query.eval regs]?)) [] := by
+    P.ReachesOut (delimit w) (P.Active S) ⟨b, regs⟩
+      ⟨exit, regs.set dst (symbolCode w[query.eval regs]?)⟩ [] := by
   simp only [readSymbolCode, codeAt_cons] at hcode
   obtain ⟨h₀, h₁, h₂, h₃, h₄, -⟩ := hcode
   simp only [Nat.add_assoc] at h₂ h₃ h₄

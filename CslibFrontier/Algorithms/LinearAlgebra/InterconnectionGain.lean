@@ -69,6 +69,8 @@ two-port cascade (`CslibFrontier.Languages.Electrical.TwoPort`). The TIDA-060021
 public section
 
 open Matrix Complex
+open Cslib.ForMathlib.LTISystem (transferFunction_reindexState transferFunction_series
+  transferFunction_parallel)
 
 namespace Cslib.LinearAlgebra.RatLTI
 
@@ -84,8 +86,8 @@ theorem transferFunction_series_apply (G₁ : RatLTI n₁ m 1) (G₂ : RatLTI n�
     (i : Fin q) (j : Fin m) :
     (G₁.series G₂).toSystem.transferFunction s i j =
       G₂.toSystem.transferFunction s i 0 * G₁.toSystem.transferFunction s 0 j := by
-  rw [toSystem_series, LTISystem.transferFunction_reindexState,
-    LTISystem.transferFunction_series _ _ h₁ h₂, Matrix.mul_apply, Fin.sum_univ_one]
+  rw [toSystem_series, transferFunction_reindexState, transferFunction_series _ _ h₁ h₂,
+    Matrix.mul_apply, Fin.sum_univ_one]
 
 /-- **The transfer function of a parallel connection is the sum**, off the poles of both
 branches. -/
@@ -95,8 +97,8 @@ theorem transferFunction_parallel_apply (G₁ : RatLTI n₁ m p) (G₂ : RatLTI 
     (i : Fin p) (j : Fin m) :
     (G₁.parallel G₂).toSystem.transferFunction s i j =
       G₁.toSystem.transferFunction s i j + G₂.toSystem.transferFunction s i j := by
-  rw [toSystem_parallel, LTISystem.transferFunction_reindexState,
-    LTISystem.transferFunction_parallel _ _ h₁ h₂, Matrix.add_apply]
+  rw [toSystem_parallel, transferFunction_reindexState, transferFunction_parallel _ _ h₁ h₂,
+    Matrix.add_apply]
 
 /-! ### Series -/
 
@@ -183,10 +185,6 @@ theorem sub_le_norm_parallel_of_gainGe_of_gainLe {γ₁ γ₂ : ℚ} (hγ₂ : 0
   have h := norm_sub_norm_le (H₁.toSystem.transferFunction ((ω : ℂ) * I) k j)
     (-H₂.toSystem.transferFunction ((ω : ℂ) * I) k j)
   rw [norm_neg, sub_neg_eq_add] at h
-  have h₁' : ((γ₁ : ℚ) : ℝ) ≤ ‖H₁.toSystem.transferFunction ((ω : ℂ) * I) k j‖ := by
-    rcases le_or_gt 0 γ₁ with hγ₁ | hγ₁
-    · exact H₁.le_norm_of_gainGe hγ₁ h₁ hω₁
-    · exact (Rat.cast_lt_zero.2 hγ₁).le.trans (norm_nonneg _)
-  cast_linarith only [h, h₁', H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
+  cast_linarith only [h, H₁.le_norm_of_gainGe h₁ hω₁, H₂.norm_le_of_gainLe hγ₂ h₂ hω₂]
 
 end Cslib.LinearAlgebra.RatLTI

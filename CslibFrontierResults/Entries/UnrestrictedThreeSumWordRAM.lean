@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
@@ -38,7 +39,7 @@ register_result "chan-unrestricted-zero-triangle-wordram" where
     arbitrary signed integer weights with no polynomial magnitude bound, admissible at every \
     word width W ≥ 6 * ⌈log₂(I.t + 2)⌉ with z.natAbs < 2^(W - 4). Partitions the middle layer \
     into length-only slabs of size chanSlabSize t and runs explicit-stack dominance search with \
-    in-place heapsort and bisection in O(t³ (log log t)² / log t) instructions \
+    key-indexed merge sort and bisection in O(t³ (log log t)² / log t) instructions \
     (chanDomZeroTriangleSteps_le_div_log, uniformDecidableInO_chanDomZeroTriangle). Compared \
     with Chan2008's O(n³ / log n) real-RAM APSP bound, this formalization targets exact \
     Zero-Weight Triangle on the standard integer Word RAM with an extra (log log t)² factor; \

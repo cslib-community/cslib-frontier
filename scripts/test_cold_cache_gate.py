@@ -229,6 +229,49 @@ class HardeningTests(unittest.TestCase):
                     mock.patch("builtins.print"):
                 self.assertEqual(gate.deadline("owner/repo", "merge_group", bad_run_id), 1000)
 
+    def test_should_wait_skips_redundant_gate_when_warm_or_no_main_build(self):
+        env = {"GITHUB_REPOSITORY": "owner/repo", "LAKE_KEY_PREFIX": "lake-packages-0"}
+        for snapshot, pins, building, expected in (
+            (True, False, True, "needed=false\n"),
+            (False, True, True, "needed=false\n"),
+            (False, False, False, "needed=false\n"),
+            (False, False, True, "needed=true\n"),
+            (API_ERROR, False, True, "needed=true\n"),
+            (False, API_ERROR, True, "needed=true\n"),
+            (False, False, API_ERROR, "needed=true\n"),
+        ):
+            def call_or_raise(val):
+                if isinstance(val, Exception):
+                    raise val
+                return val
+
+            with self.subTest(snapshot=snapshot, pins=pins, building=building):
+                lines = []
+                with mock.patch.dict(gate.os.environ, env, clear=True), \
+                        mock.patch.object(gate, "snapshot_exists",
+                                          lambda *_, v=snapshot: call_or_raise(v)), \
+                        mock.patch.object(gate, "changes_pins",
+                                          lambda v=pins: call_or_raise(v)), \
+                        mock.patch.object(gate, "main_is_building",
+                                          lambda *_, v=building: call_or_raise(v)), \
+                        mock.patch("builtins.print",
+                                   side_effect=lambda *a, file=None, **kw:
+                                   lines.append(a[0]) if file is None else None):
+                    self.assertEqual(gate.main(["--should-wait"]), 0)
+                self.assertEqual("".join(f"{x}\n" for x in lines), expected)
+        for missing_env in ({}, {"GITHUB_REPOSITORY": "owner/repo"}, {"LAKE_KEY_PREFIX": "lake-packages-0"}):
+            with self.subTest(env=missing_env), \
+                    mock.patch.dict(gate.os.environ, missing_env, clear=True), \
+                    mock.patch.object(gate, "snapshot_exists", side_effect=AssertionError("must not probe")):
+                lines = []
+                with mock.patch("builtins.print",
+                                side_effect=lambda *a, file=None, **kw:
+                                lines.append(a[0]) if file is None else None):
+                    self.assertEqual(gate.main(["--should-wait"]), 0)
+                self.assertEqual("".join(f"{x}\n" for x in lines), "needed=true\n")
+        with self.assertRaises(SystemExit):
+            gate.main(["--bad"])
+
 
 if __name__ == "__main__":
     unittest.main()

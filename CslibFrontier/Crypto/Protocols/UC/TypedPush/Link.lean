@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Core
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -29,16 +30,12 @@ budgets, fuel monotonicity and decision stability (via
 multi-step token-wiring reachability and wire-routing isolation, and invariance under
 per-component state re-encoding (`StateSim`).
 
-`UC.TypedPush` **supersedes** the untyped single-token push runtime `UC.Push` (`PushSystem`,
-`TokenState`, `Push.step`, `pushRun`, `pushExec`, `eval_pushRun_*` in
-`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`, `PushExecution.lean`, and
-`PushProperties.lean`) rather than compiling into `PushSystem` (which forces `κ`-indexed
-`Machine` / `closeProgram` wrapping, `Fin m` global addressing with runtime `Msg` casts, and
-`ControlFunction` bounce-to-`Z` fallback). Retirement of `UC.Push` and migration of its clients
-(`ucPushSystem`, `eval_pushExec_ucPushSystem*`) onto `TypedSystem` is tracked in `#8377`
-(deferral record:
-https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7416720452,
-alongside `#10521`, owner `@karnseth`).
+`UC.TypedPush` replaces the legacy untyped single-token push runtime `UC.Push` (retired under
+`#8377`, alongside `#10521`), avoiding `κ`-indexed `Machine` / `closeProgram` wrapping, `Fin m`
+global addressing with runtime `Msg` casts, and dynamic control-function bounce-to-`Z` fallbacks.
+The three-role pull-to-push bridge built on `TypedSystem` lives in
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean` and
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridgeConcrete.lean`.
 
 ```
 +-----------------------------------------------------------------------------+
@@ -136,6 +133,26 @@ structure SystemState (S : TypedSystem envSig nodeSig) : Type where
     (st : SystemState S) (i : Node) (s' : (S.comp i).State) : SystemState S :=
   { st with node := Function.update st.node i s' }
 
+/-- Updating a component's state preserves the environment's private state. -/
+@[simp, scoped grind =, typed_push_simps]
+theorem SystemState.updateNode_env [DecidableEq Node] {S : TypedSystem envSig nodeSig}
+    (st : SystemState S) (i : Node) (s' : (S.comp i).State) :
+    (st.updateNode i s').env = st.env := rfl
+
+/-- Reading component `i`'s state right after updating `i` returns the new state `s'`. -/
+@[simp, scoped grind =, typed_push_simps]
+theorem SystemState.updateNode_node_self [DecidableEq Node] {S : TypedSystem envSig nodeSig}
+    (st : SystemState S) (i : Node) (s' : (S.comp i).State) :
+    (st.updateNode i s').node i = s' := by
+  simp only [SystemState.updateNode, Function.update_self]
+
+/-- Reading another component `j ≠ i`'s state after updating `i` returns its prior state. -/
+@[simp, scoped grind =, typed_push_simps]
+theorem SystemState.updateNode_node_ne [DecidableEq Node] {S : TypedSystem envSig nodeSig}
+    (st : SystemState S) {i j : Node} (h : j ≠ i) (s' : (S.comp i).State) :
+    (st.updateNode i s').node j = st.node j := by
+  simp only [SystemState.updateNode, Function.update_of_ne h]
+
 /-- Eagerly initialize the environment and all components in the order given by `FinEnum Node`. -/
 @[expose] def initSystem [FinEnum Node] (S : TypedSystem envSig nodeSig) :
     ProbComp (SystemState S) :=
@@ -203,13 +220,15 @@ section Operational
 
 variable {Node : Type} [DecidableEq Node] {envSig : PortSig} {nodeSig : Node → PortSig}
 
-@[simp] theorem step_of_output_isSome (S : TypedSystem envSig nodeSig)
+@[simp, scoped grind =, typed_push_simps]
+theorem step_of_output_isSome (S : TypedSystem envSig nodeSig)
     {ts : SchedulerState envSig nodeSig} (h : ts.output.isSome) (st : SystemState S) :
     step S ts st = pure (ts, st) := by
   obtain ⟨_, hb⟩ := Option.isSome_iff_exists.mp h
   simp only [step, hb]
 
-@[simp] theorem step_env (S : TypedSystem envSig nodeSig) {ts : SchedulerState envSig nodeSig}
+@[simp, typed_push_simps]
+theorem step_env (S : TypedSystem envSig nodeSig) {ts : SchedulerState envSig nodeSig}
     {d : EnvDelivery envSig} (ho : ts.output = none) (ht : ts.token = .env d) (st : SystemState S) :
     step S ts st =
       (S.env.handle d st.env >>= fun x =>
@@ -238,7 +257,8 @@ theorem runFull_eq [FinEnum Node] (S : TypedSystem envSig nodeSig) (aux : List B
       (initSystem S >>= fun st₀ => runFrom S fuel (SchedulerState.initial aux) st₀) :=
   rfl
 
-@[simp] theorem runFrom_zero (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig)
+@[simp, scoped grind =, typed_push_simps]
+theorem runFrom_zero (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig)
     (st : SystemState S) : runFrom S 0 ts st = pure (ts, st) := by
   rw [runFrom, OracleComp.iterate_zero]
 
@@ -255,6 +275,7 @@ theorem runFrom_add (S : TypedSystem envSig nodeSig) (fuel₁ fuel₂ : ℕ)
   OracleComp.iterate_add fuel₁ fuel₂ (fun x => step S x.1 x.2) (ts, st)
 
 /-- Once `ts.output.isSome`, any remaining steps are no-ops. -/
+@[typed_push_simps]
 theorem runFrom_of_output_isSome (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     {ts : SchedulerState envSig nodeSig} (h : ts.output.isSome) (st : SystemState S) :
     runFrom S fuel ts st = pure (ts, st) :=
@@ -268,8 +289,7 @@ theorem runFrom_succ_env (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     runFrom S (fuel + 1) ts st =
       (S.env.handle d st.env >>= fun x =>
         runFrom S fuel (ts.stepEnv S.wiring x.1) { st with env := x.2 }) := by
-  rw [runFrom_succ, step_env S ho ht, bind_assoc]
-  exact bind_congr fun _ => pure_bind _ _
+  uc_norm [runFrom_succ, step_env S ho ht]
 
 /-- General live-component activation step inside `runFrom` (supports probabilistic handlers). -/
 theorem runFrom_succ_node (S : TypedSystem envSig nodeSig) (fuel : ℕ)
@@ -279,8 +299,7 @@ theorem runFrom_succ_node (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     runFrom S (fuel + 1) ts st =
       ((S.comp i).handle input (st.node i) >>= fun x =>
         runFrom S fuel (ts.stepNode S.wiring i x.1) (st.updateNode i x.2)) := by
-  rw [runFrom_succ, step_node_of_not_mem_halted S ho ht hh, bind_assoc]
-  exact bind_congr fun _ => pure_bind _ _
+  uc_norm [runFrom_succ, step_node_of_not_mem_halted S ho ht hh]
 
 /-- Deterministic environment activation step inside `runFrom`. -/
 theorem runFrom_succ_env_of_pure (S : TypedSystem envSig nodeSig) (fuel : ℕ)
@@ -320,12 +339,14 @@ variable {Node : Type} [FinEnum Node] {envSig : PortSig} {nodeSig : Node → Por
 
 private theorem cast_dep_apply {α : Type} {β : α → Type} (f : (a : α) → β a)
     {a b : α} (h : a = b) : cast (congrArg β h) (f a) = f b := by
-  cases h; rfl
+  cases h
+  rfl
 
 private theorem cast_dep_comm {α : Type} {β₁ β₂ : α → Type}
     (f : (a : α) → β₁ a → β₂ a) {a b : α} (h : a = b) (x : β₁ a) :
     cast (congrArg β₂ h) (f a x) = f b (cast (congrArg β₁ h) x) := by
-  cases h; rfl
+  cases h
+  rfl
 
 /-- Distributional unfolding of `initSystem`: sample `S.env.init` and then each component's
 initializer in `FinEnum Node` order. -/
@@ -390,9 +411,7 @@ theorem eval_runFull_of_pure_init (S : TypedSystem envSig nodeSig)
 /-- A zero-fuel run evaluates to `PMF.pure none`. -/
 theorem eval_run_zero (S : TypedSystem envSig nodeSig) (aux : List Bool) :
     (run S aux 0).eval = PMF.pure none := by
-  simp only [run, runFull, runFrom_zero, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, SchedulerState.initial]
-  exact PMF.bind_const _ _
+  uc_norm [run, runFull, runFrom_zero, SchedulerState.initial, PMF.bind_const]
 
 end PureInit
 
@@ -545,17 +564,15 @@ private theorem support_step_cases (S : TypedSystem envSig nodeSig)
     supp_cases hmem [ho] with ⟨hts, hst⟩
     exact Or.inl ⟨hts, hst⟩
   | none =>
-    rw [ho] at hmem
     cases ht : ts.token with
     | env d =>
-      supp_cases hmem [ht] with ⟨⟨out, e'⟩, hsup, hts, hst⟩
+      supp_cases hmem [ho, ht] with ⟨⟨out, e'⟩, hsup, hts, hst⟩
       exact Or.inr (Or.inl ⟨d, out, e', rfl, rfl, hsup, hts, hst⟩)
     | node i input =>
-      rw [ht] at hmem
       by_cases hh : i ∈ ts.halted
-      · supp_cases hmem [hh] with ⟨hts, hst⟩
+      · supp_cases hmem [ho, ht, hh] with ⟨hts, hst⟩
         exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hts, hst⟩))
-      · supp_cases hmem [hh] with ⟨⟨out, s'⟩, hsup, hts, hst⟩
+      · supp_cases hmem [ho, ht, hh] with ⟨⟨out, s'⟩, hsup, hts, hst⟩
         exact Or.inr (Or.inr (Or.inr ⟨i, input, out, s', rfl, rfl, hh, hsup, hts, hst⟩))
 
 /-- Multi-step monotonicity: over any `fuel` steps, `halted` only grows while `trace` and
@@ -600,19 +617,14 @@ theorem support_runFull_tokenWired [FinEnum Node] (S : TypedSystem envSig nodeSi
   · exact hInv
   · cases out with
     | emit p msg =>
-      refine Or.inr (Or.inr ⟨.fromEnv p msg, ?_, rfl⟩)
-      simp only [SchedulerState.stepEnv_emit,
-        List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ []), List.getLast?_singleton]
+      exact Or.inr (Or.inr ⟨.fromEnv p msg, by simp [typed_push_simps], rfl⟩)
     | decide _ =>
       simpa only [SchedulerState.TokenWired, SchedulerState.stepEnv_decide] using hInv
   · exact Or.inr (Or.inl rfl)
   · cases out with
     | emit p msg =>
-      refine Or.inr (Or.inr ⟨.fromNode i p msg, ?_, rfl⟩)
-      simp only [SchedulerState.stepNode_emit,
-        List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ []), List.getLast?_singleton]
-    | yield => exact Or.inr (Or.inl rfl)
-    | halt => exact Or.inr (Or.inl rfl)
+      exact Or.inr (Or.inr ⟨.fromNode i p msg, by simp [typed_push_simps], rfl⟩)
+    | yield | halt => exact Or.inr (Or.inl rfl)
 
 /-- **Multi-step wire-routing isolation**: whenever the active token at a reachable state of
 `runFull` is a wire delivery (neither `.env (.start aux)` nor `.env .resume`), the most recent
@@ -665,10 +677,12 @@ structure StateSim (S₁ S₂ : TypedSystem envSig nodeSig) : Type where
   env := sim.mapEnv st.env
   node i := sim.mapNode i (st.node i)
 
-@[simp] theorem StateSim.mapState_env {S₁ S₂ : TypedSystem envSig nodeSig} (sim : StateSim S₁ S₂)
+@[simp, scoped grind =, typed_push_simps]
+theorem StateSim.mapState_env {S₁ S₂ : TypedSystem envSig nodeSig} (sim : StateSim S₁ S₂)
     (st : SystemState S₁) : (sim.mapState st).env = sim.mapEnv st.env := rfl
 
-@[simp] theorem StateSim.mapState_node {S₁ S₂ : TypedSystem envSig nodeSig} (sim : StateSim S₁ S₂)
+@[simp, scoped grind =, typed_push_simps]
+theorem StateSim.mapState_node {S₁ S₂ : TypedSystem envSig nodeSig} (sim : StateSim S₁ S₂)
     (st : SystemState S₁) (i : Node) : (sim.mapState st).node i = sim.mapNode i (st.node i) := rfl
 
 variable [DecidableEq Node]
@@ -730,7 +744,8 @@ def StateSim.replaceNode (S : TypedSystem envSig nodeSig) (target : Node)
     · simp only [h, ↓reduceDIte]
       exact comp_handle_eval_congr (TypedSystem.replaceNode_ne S h replacement) input s
 
-@[simp] theorem StateSim.replaceNode_mapEnv (S : TypedSystem envSig nodeSig) (target : Node)
+@[simp, scoped grind =, typed_push_simps]
+theorem StateSim.replaceNode_mapEnv (S : TypedSystem envSig nodeSig) (target : Node)
     (replacement : PushComponent (nodeSig target))
     (f : (S.comp target).State → replacement.State)
     (hInit : replacement.init.eval = (S.comp target).init.eval.map f)
@@ -739,7 +754,8 @@ def StateSim.replaceNode (S : TypedSystem envSig nodeSig) (target : Node)
     (StateSim.replaceNode S target replacement f hInit hHandle).mapEnv = id := by
   dsimp only [StateSim.replaceNode]
 
-@[simp] theorem StateSim.replaceNode_mapNode_self (S : TypedSystem envSig nodeSig) (target : Node)
+@[simp, scoped grind =, typed_push_simps]
+theorem StateSim.replaceNode_mapNode_self (S : TypedSystem envSig nodeSig) (target : Node)
     (replacement : PushComponent (nodeSig target))
     (f : (S.comp target).State → replacement.State)
     (hInit : replacement.init.eval = (S.comp target).init.eval.map f)
@@ -751,7 +767,8 @@ def StateSim.replaceNode (S : TypedSystem envSig nodeSig) (target : Node)
         (f s) := by
   simp only [StateSim.replaceNode, ↓reduceDIte, cast_eq]
 
-@[simp] theorem StateSim.replaceNode_mapNode_ne (S : TypedSystem envSig nodeSig) {target : Node}
+@[simp, scoped grind =, typed_push_simps]
+theorem StateSim.replaceNode_mapNode_ne (S : TypedSystem envSig nodeSig) {target : Node}
     (replacement : PushComponent (nodeSig target))
     (f : (S.comp target).State → replacement.State)
     (hInit : replacement.init.eval = (S.comp target).init.eval.map f)
@@ -766,13 +783,11 @@ def StateSim.replaceNode (S : TypedSystem envSig nodeSig) (target : Node)
 private theorem updateNode_mapState {S₁ S₂ : TypedSystem envSig nodeSig} (sim : StateSim S₁ S₂)
     (st : SystemState S₁) (i : Node) (s' : (S₁.comp i).State) :
     (sim.mapState st).updateNode i (sim.mapNode i s') = sim.mapState (st.updateNode i s') := by
-  cases st with
-  | mk e n =>
-    refine congrArg (SystemState.mk (sim.mapEnv e)) (funext fun j => ?_)
-    by_cases hji : j = i
-    · subst hji; simp only [SystemState.updateNode, Function.update_self]
-    · simp only [SystemState.updateNode, Function.update_of_ne hji]
-      rfl
+  refine congrArg (SystemState.mk (sim.mapEnv st.env)) (funext fun j => ?_)
+  by_cases hji : j = i
+  · subst hji
+    simp only [Function.update_self, typed_push_simps]
+  · simp only [Function.update_of_ne hji, SystemState.updateNode_node_ne _ hji, typed_push_simps]
 
 omit [DecidableEq Node] in
 private theorem eval_initSystem_mapState [FinEnum Node] {S₁ S₂ : TypedSystem envSig nodeSig}
@@ -787,8 +802,7 @@ private theorem eval_initSystem_mapState [FinEnum Node] {S₁ S₂ : TypedSystem
       (ProbComp.eval_pi_map (fun k => (S₁.comp ((FinEnum.equiv (α := Node)).symm k)).init)
         (fun k => sim.mapNode ((FinEnum.equiv (α := Node)).symm k)))
     rw [sim.node_init ((FinEnum.equiv (α := Node)).symm k), ProbComp.eval_map]
-  simp only [initSystem, ProbComp.eval_bind, ProbComp.eval_pure, sim.env_init, hpi, PMF.bind_map,
-    PMF.map_bind, PMF.pure_map, Function.comp_def]
+  uc_norm [initSystem, sim.env_init, hpi]
   refine congrArg S₁.env.init.eval.bind (funext fun e₁ => ?_)
   refine congrArg (ProbComp.eval _).bind (funext fun vec₁ => ?_)
   exact congrArg PMF.pure (congrArg (SystemState.mk (sim.mapEnv e₁)) (funext fun i =>
@@ -800,37 +814,27 @@ private theorem eval_step_mapState {S₁ S₂ : TypedSystem envSig nodeSig} (sim
     (step S₂ ts (sim.mapState st)).eval = (step S₁ ts st).eval.map (Prod.map id sim.mapState) := by
   unfold step
   cases ts.output with
-  | some _ => simp only [ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+  | some _ => uc_norm
   | none =>
     cases ts.token with
-    | env d =>
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-      have hst : (sim.mapState st).env = sim.mapEnv st.env := rfl
-      rw [hst, sim.env_handle d st.env, sim.wiring_eq]
-      simp only [PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def, Prod.map_fst,
-        Prod.map_snd, id_eq]
-      rfl
+    | env d => uc_norm [typed_push_simps, sim.env_handle d st.env, sim.wiring_eq]
     | node i input =>
       by_cases hh : i ∈ ts.halted
-      · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
-      · simp only [hh, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-        have hst : (sim.mapState st).node i = sim.mapNode i (st.node i) := rfl
-        rw [hst, sim.node_handle i input (st.node i), sim.wiring_eq]
-        simp only [PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def, Prod.map_fst,
-          Prod.map_snd, id_eq]
-        refine congrArg ((S₁.comp i).handle input (st.node i)).eval.bind (funext fun x => ?_)
-        exact congrArg PMF.pure (congrArg (ts.stepNode S₂.wiring i x.1, ·)
-          (updateNode_mapState sim st i x.2))
+      · uc_norm [hh, ↓reduceIte]
+      · uc_norm [hh, ↓reduceIte, typed_push_simps, sim.node_handle i input (st.node i),
+          sim.wiring_eq]
+        exact congrArg ((S₁.comp i).handle input (st.node i)).eval.bind (funext fun x =>
+          congrArg PMF.pure (congrArg (ts.stepNode S₂.wiring i x.1, ·)
+            (updateNode_mapState sim st i x.2)))
 
 private theorem eval_runFrom_mapState {S₁ S₂ : TypedSystem envSig nodeSig} (sim : StateSim S₁ S₂)
     (fuel : ℕ) (ts : SchedulerState envSig nodeSig) (st : SystemState S₁) :
     (runFrom S₂ fuel ts (sim.mapState st)).eval =
       (runFrom S₁ fuel ts st).eval.map (Prod.map id sim.mapState) := by
   induction fuel generalizing ts st with
-  | zero => simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+  | zero => uc_norm [runFrom_zero]
   | succ fuel ih =>
-    simp only [runFrom_succ, ProbComp.eval_bind, eval_step_mapState sim, PMF.bind_map,
-      PMF.map_bind, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq]
+    uc_norm [runFrom_succ, eval_step_mapState sim]
     exact congrArg (step S₁ ts st).eval.bind (funext fun x => ih x.1 x.2)
 
 /-- **State re-encoding invariance for `runFull`**: a `StateSim S₁ S₂` induces the exact mapped
@@ -839,8 +843,7 @@ theorem eval_runFull_eq_of_stateSim [FinEnum Node] {S₁ S₂ : TypedSystem envS
     (sim : StateSim S₁ S₂) (aux : List Bool) (fuel : ℕ) :
     (runFull S₂ aux fuel).eval =
       (runFull S₁ aux fuel).eval.map (Prod.map id sim.mapState) := by
-  simp only [runFull, ProbComp.eval_bind, eval_initSystem_mapState sim, PMF.bind_map,
-    PMF.map_bind, Function.comp_def]
+  uc_norm [runFull, eval_initSystem_mapState sim]
   exact congrArg (initSystem S₁).eval.bind (funext fun st₀ =>
     eval_runFrom_mapState sim fuel (SchedulerState.initial aux) st₀)
 

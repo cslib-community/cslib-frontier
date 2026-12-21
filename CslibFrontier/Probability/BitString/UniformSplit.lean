@@ -28,12 +28,15 @@ Saved-coin evaluators parse one flat uniform tape into sequential segments with 
 
 ## Main results
 
-* `Cslib.BitString.uniformList_map_split`, `Cslib.BitString.uniformList_map_split3`: two- and
-  three-segment `PMF.map` splitting laws for `uniformList`.
+* `Cslib.BitString.uniformList_map_split`, `Cslib.BitString.uniformList_map_split3`,
+  `Cslib.BitString.uniformList_bind_split3`: two- and three-segment `PMF.map` and `PMF.bind`
+  splitting laws for `uniformList`.
 * `Cslib.BitString.uniformList_drop`: dropping a `k`-bit prefix from `uniformList (k + n)` gives
   `uniformList n`.
 * `Cslib.BitString.uniformList_map_listRows`: mapping an evaluator over `listRows count width`
   gives `(PMF.iid ((uniformList width).map f) count).map List.ofFn`.
+* `Cslib.BitString.mem_support_of_uniformList_map`: any image of a length-`k` bit list lies in
+  the support of a distribution realized by mapping over `uniformList k`.
 -/
 
 public section
@@ -58,6 +61,18 @@ theorem uniformList_drop (k n : ℕ) :
   have h := uniformList_map_split k n fun _ => id
   simpa only [id_eq, PMF.bind_const, PMF.map_id] using h
 
+/-- Binding a three-argument continuation across sequential `take`/`drop` slices of widths `n₁`,
+`n₂`, and `n₃` of a uniform `(n₁ + (n₂ + n₃))`-bit word gives three independent uniform segments. -/
+theorem uniformList_bind_split3 {β : Type*} (n₁ n₂ n₃ : ℕ)
+    (f : List Bool → List Bool → List Bool → PMF β) :
+    (uniformList (n₁ + (n₂ + n₃))).bind
+        (fun tape => f (tape.take n₁) ((tape.drop n₁).take n₂) ((tape.drop n₁).drop n₂)) =
+      (uniformList n₁).bind fun s₁ =>
+        (uniformList n₂).bind fun s₂ => (uniformList n₃).bind (f s₁ s₂) := by
+  rw [uniformList_bind_split n₁ (n₂ + n₃) fun s₁ rest => f s₁ (rest.take n₂) (rest.drop n₂)]
+  congr 1 with s₁ : 1
+  exact uniformList_bind_split n₂ n₃ (f s₁)
+
 /-- Mapping a three-argument evaluator across sequential `take`/`drop` slices of widths `n₁`, `n₂`,
 and `n₃` gives three independent uniform segments. -/
 theorem uniformList_map_split3 {α : Type*} (n₁ n₂ n₃ : ℕ)
@@ -80,5 +95,14 @@ theorem uniformList_map_listRows {α : Type*} (count width : ℕ) (f : List Bool
     ← PMF.map_comp, uniformList_listRows, PMF.map_comp, uniformList, PMF.map_comp,
     PMF.iid_map, PMF.iid_uniformOfFintype, PMF.map_comp]
   congr 1; funext rows; simp [Function.comp_def]
+
+/-- Any image of a length-`k` bit list lies in the support of a distribution realized by mapping
+`f` over `uniformList k`. -/
+theorem mem_support_of_uniformList_map {α : Type*} {p : PMF α} {k : ℕ}
+    {f : List Bool → α} {s : List Bool}
+    (hlaw : p = (uniformList k).map f) (hs : s.length = k) :
+    f s ∈ p.support := by
+  rw [hlaw, PMF.mem_support_map_iff]
+  exact ⟨s, mem_support_uniformList_iff.mpr hs, rfl⟩
 
 end Cslib.BitString

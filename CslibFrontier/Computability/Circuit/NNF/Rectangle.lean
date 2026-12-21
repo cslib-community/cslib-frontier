@@ -267,6 +267,20 @@ theorem IsDecomposable.size_toDecomposableDAG_le [DecidableEq N] [Fintype N]
           exact Finset.card_le_two
     _ = 2 * C.size := by simp [size, mul_comm]
 
+/-- Every union gate of `hC.toDecomposableDAG` has at most two children and its scope is the union
+of their scopes. -/
+theorem IsDecomposable.union_toDecomposableDAG [DecidableEq N] (hC : C.IsDecomposable)
+    (v : N) (c : Finset N) (hg : hC.toDecomposableDAG.gate v = .union c) :
+    c.card ≤ 2 ∧ hC.toDecomposableDAG.scope v = ⋃ u ∈ c, hC.toDecomposableDAG.scope u := by
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | and _ _ => simp [toDecomposableDAG, hgv] at hg
+  | or l r =>
+    simp only [toDecomposableDAG, hgv, DecomposableDAG.Gate.union.injEq] at hg
+    subst hg
+    refine ⟨Finset.card_le_two, ?_⟩
+    ext i
+    simp [toDecomposableDAG, C.vars_or hgv]
+
 /-- **DNNF size bounds the cover number**, in the form of an explicit cover: a DNNF with `s`
 nodes over at least two variables gives a cover of the inputs it accepts by `s` balanced
 rectangles. -/
@@ -275,15 +289,7 @@ theorem exists_isCover [Fintype ι] [Fintype N] (hC : C.IsDecomposable)
     ∃ R : Fin C.size → Set (ι → Bool), IsCover (C.toFun ⁻¹' {true}) R := by
   classical
   rw [← hC.accepted_toDecomposableDAG]
-  refine hC.toDecomposableDAG.exists_isCover_card hn fun v c hg => ?_
-  cases hgv : C.gate v with
-  | lit _ _ | const _ | and _ _ => simp [IsDecomposable.toDecomposableDAG, hgv] at hg
-  | or l r =>
-    simp only [IsDecomposable.toDecomposableDAG, hgv, DecomposableDAG.Gate.union.injEq] at hg
-    subst hg
-    refine ⟨Finset.card_le_two, ?_⟩
-    ext i
-    simp [IsDecomposable.toDecomposableDAG, C.vars_or hgv]
+  exact hC.toDecomposableDAG.exists_isCover_card hn hC.union_toDecomposableDAG
 
 /-- **[BovaCapelliMengelSlivovsky2016], [ArenasBroadrickLiewVanDenBroeck2026, Theorem 3.1].**
 Every DNNF computing `f` over at least two variables has at least `Cov^m_1(f)` nodes. -/

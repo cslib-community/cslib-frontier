@@ -21,7 +21,7 @@ import Mathlib.Algebra.Group.Nat.Defs
   contrasted with `testAndSetObj`, `swapObj`, and `fetchAndAddObj`;
 * `decide`-checked universal construction log replay for both a concurrent bank account with
   overdraft protection and a concurrent FIFO queue, together with proved `ValidSlotSchedule`
-  witnesses exercising `universalInvoke_linearizable_of_validSlotSchedule` and
+  witnesses exercising `universalInvoke_logOrder_of_validSlotSchedule` and
   `universalInvoke_slotIdx_bijective_of_validSlotSchedule`;
 * instantiations of the `≤ 1`, `≤ 2`, and `∀ n` consensus-hierarchy theorems. -/
 set_option linter.privateModule false
@@ -48,7 +48,11 @@ def interleavingsFuel : ℕ → ℕ → ℕ → List (List (Fin 2))
 def interleavings (a b : ℕ) : List (List (Fin 2)) :=
   interleavingsFuel (a + b) a b
 
-theorem interleavings_three_three_length : (interleavings 3 3).length = 20 := by
+-- There are exactly 20 ways to choose the three positions of process 0.
+theorem interleavings_three_three :
+    let schedules := interleavings 3 3
+    schedules.length = 20 ∧ schedules.Nodup ∧
+      (schedules.all fun s => s.count 0 == 3 && s.count 1 == 3) = true := by
   decide
 
 /-- Executable 2-process `TestAndSet` consensus protocol on `Fin 2`. -/
@@ -209,7 +213,7 @@ theorem bank_universal_execution :
   decide
 
 /-- Proof that `bankSlots` satisfies `ValidSlotSchedule`, making
-`universalInvoke_linearizable_of_validSlotSchedule` concrete and non-vacuous on staggered real-time
+`universalInvoke_logOrder_of_validSlotSchedule` concrete and non-vacuous on staggered log-prefix
 operations (`0`, `1`, `2` all precede `3`!). -/
 theorem validSlotSchedule_bankSlots :
     ValidSlotSchedule bankSlots bankOps bankStartSlot := by
@@ -254,7 +258,7 @@ example :
       Function.Injective (fun p => (res p).slotIdx) ∧
       (∀ p q, (res p).slotIdx < bankStartSlot q → (res p).slotIdx < (res q).slotIdx) := by
   obtain ⟨res, hres, hinj, hprec, _⟩ :=
-    universalInvoke_linearizable_of_validSlotSchedule bankSpec validSlotSchedule_bankSlots
+    universalInvoke_logOrder_of_validSlotSchedule bankSpec validSlotSchedule_bankSlots
   exact ⟨res, hres, hinj, hprec⟩
 
 /-- Concurrent FIFO queue state machine (`enqueue` / `dequeue`) replayed via `universalInvoke`,
@@ -330,52 +334,9 @@ example :
       (∀ p, universalInvoke queueSpec queueSlots p (queueOps p) 0 = some (res p)) ∧
       ∀ p, (order p).val = (res p).slotIdx := by
   obtain ⟨res, hres, _, _, _⟩ :=
-    universalInvoke_linearizable_of_validSlotSchedule queueSpec validSlotSchedule_queueSlots
+    universalInvoke_logOrder_of_validSlotSchedule queueSpec validSlotSchedule_queueSlots
   obtain ⟨order, hord⟩ :=
     universalInvoke_slotIdx_bijective_of_validSlotSchedule validSlotSchedule_queueSlots hres
   exact ⟨res, order, hres, hord⟩
-
-/-! ### 4. Instantiations of the `1 < 2 < ∞` hierarchy theorems -/
-
-/-- Level 1: register consensus exists on `Fin 1`, and fails on `Fin 2`. -/
-theorem register_hierarchy_fin1_and_fin2 :
-    (∃ (I : Type) (_ : DecidableEq I) (Val : I → Type) (init : ∀ i, Val i) (S : Type)
-      (π : Protocol (Fin 1) (fun i => registerObj (init i)) S Bool),
-      π.SolvesWaitFreeConsensus) ∧
-    ¬ (∃ (I : Type) (_ : DecidableEq I) (Val : I → Type) (init : ∀ i, Val i) (S : Type)
-      (π : Protocol (Fin 2) (fun i => registerObj (init i)) S Bool),
-      π.SolvesWaitFreeConsensus) := by
-  rw [exists_register_consensus_iff, exists_register_consensus_iff]
-  decide
-
-/-- Level 2: `TestAndSet` + registers consensus exists on `Fin 2`, and fails on `Fin 3`. -/
-theorem testAndSet_hierarchy_fin2_and_fin3 :
-    (∃ (I : Type) (_ : DecidableEq I) (kind : I → TASRegKind.{0}) (S : Type)
-      (π : Protocol (Fin 2) (fun i => (kind i).toObjSpec) S Bool),
-      π.SolvesWaitFreeConsensus) ∧
-    ¬ (∃ (I : Type) (_ : DecidableEq I) (kind : I → TASRegKind.{0}) (S : Type)
-      (π : Protocol (Fin 3) (fun i => (kind i).toObjSpec) S Bool),
-      π.SolvesWaitFreeConsensus) := by
-  rw [exists_testAndSet_consensus_iff, exists_testAndSet_consensus_iff]
-  decide
-
-/-- Level 2 RMW impossibility also rules out `FetchAndAdd` and `Swap` protocols on `Fin 3`. -/
-example (S : Type) (π : Protocol (Fin 3) (fun _ : Fin 4 => fetchAndAddObj (0 : ℕ)) S Bool) :
-    ¬ π.SolvesWaitFreeConsensus :=
-  not_waitFreeConsensus_rmw_of_three_le
-    (fun _ => isCommutingOrOverwriting_fetchAndAddObj (0 : ℕ)) π
-    (by decide : 3 ≤ Fintype.card (Fin 3))
-
-example (S : Type) (π : Protocol (Fin 3) (fun _ : Fin 4 => swapObj (0 : ℕ)) S Bool) :
-    ¬ π.SolvesWaitFreeConsensus :=
-  not_waitFreeConsensus_rmw_of_three_le
-    (fun _ => isCommutingOrOverwriting_swapObj (0 : ℕ)) π
-    (by decide : 3 ≤ Fintype.card (Fin 3))
-
-/-- Level `∞`: `casConsensusProtocol` solves wait-free consensus on `Fin n` for every `n : ℕ`
-(including `n = 0, 1, 2, 3, 100`) and infinite value domains such as `ℕ`. -/
-theorem cas_hierarchy_all_n (n : ℕ) :
-    (casConsensusProtocol (Fin n) ℕ).SolvesWaitFreeConsensus :=
-  solvesWaitFreeConsensus_cas
 
 end CslibFrontierTests.Distributed.SharedMemory

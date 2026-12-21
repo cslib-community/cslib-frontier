@@ -188,7 +188,7 @@ theorem localOptRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     (hC : ComputableInPolyTime C (encProd enc encBits) encNat) :
     localOptRel n N C ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) && decide (C x ≤ C (x.1, N x)), ?_, fun a u => ?_⟩
   · fun_prop
   · simp [localOptRel]
@@ -234,7 +234,7 @@ theorem endOfLineRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     (hS : ComputableInPolyTime S (encProd enc encBits) encBits) :
     endOfLineRel n P S ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) &&
       ((hasIn n P S x.1 x.2 != hasOut n P S x.1 x.2) == decide (x.2 ≠ zeroVertex (n x.1))),
     ?_, fun a u => ?_⟩
@@ -258,7 +258,7 @@ theorem leafRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits) :
     leafRel n N₁ N₂ ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) &&
       (hasOddDegree N₁ N₂ x.1 x.2 == decide (x.2 ≠ zeroVertex (n x.1))),
     ?_, fun a u => ?_⟩

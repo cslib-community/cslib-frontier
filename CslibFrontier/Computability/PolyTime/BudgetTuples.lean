@@ -12,10 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -70,19 +66,18 @@ theorem computableInPolyTime_scanStep :
       (encProd encScanState (encProd encNat encNat)) encScanState := by
   let Q := ScanState × (ℕ × ℕ)
   let enc : Q ↪ List Bool := encProd encScanState (encProd encNat encNat)
-  have hrep := ComputableInPolyTime.replicate (encA := encNat)
-    (by polytime : ComputableInPolyTime (fun q : Q => q.1.remaining - 1) enc encUnary) (.const 0)
-  have hnew : ComputableInPolyTime (fun q : Q =>
-      some (q.1.read ++ (q.2.2 + 1) :: List.replicate (q.1.remaining - 1) 0))
-      enc (encSilentOption (encList encNat)) :=
-    (ComputableInPolyTime.optionSome (encList encNat)).comp
-      (ComputableInPolyTime.listAppend' (by polytime)
-        (ComputableInPolyTime.cons' (by polytime) hrep))
-  have hbest := ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.binary_lt'
-      (by polytime : ComputableInPolyTime (fun q : Q => q.2.1 * (q.2.2 + 1)) enc encNat)
-      (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget) enc encNat))
-    hnew (by polytime : ComputableInPolyTime (fun q : Q => q.1.best) enc _)
+  have _ : ComputableInPolyTime (fun q : Q => List.replicate (q.1.remaining - 1) 0)
+      enc (encList encNat) :=
+    ComputableInPolyTime.replicate (by polytime) (.const 0)
+  have hbest : ComputableInPolyTime (fun q : Q =>
+      if q.2.1 * (q.2.2 + 1) < q.1.budget then
+        some (q.1.read ++ (q.2.2 + 1) :: List.replicate (q.1.remaining - 1) 0)
+      else q.1.best) enc (encSilentOption (encList encNat)) :=
+    ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.binary_lt'
+        (by polytime : ComputableInPolyTime (fun q : Q => q.2.1 * (q.2.2 + 1)) enc encNat)
+        (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget) enc encNat))
+      ((ComputableInPolyTime.optionSome (encList encNat)).comp (by polytime)) (by polytime)
   exact (encScanState_mk_polyTime
     (by polytime : ComputableInPolyTime (fun q : Q => q.1.budget - q.2.1 * q.2.2) enc encNat)
     (by polytime : ComputableInPolyTime (fun q : Q => q.1.remaining - 1) enc encUnary)
@@ -103,15 +98,6 @@ private theorem length_encList_le_of_prefix {l₁ l₂ : List ℕ} (h : l₁ <+:
     (encList encNat l₁).length ≤ (encList encNat l₂).length := by
   rw [length_encList, length_encList]
   exact (h.sublist.map _).sum_le_sum fun _ _ => Nat.zero_le _
-
-/-- A successor has at most one more bit. -/
-private theorem length_encNat_succ_le (b : ℕ) :
-    (encNat (b + 1)).length ≤ (encNat b).length + 1 := by
-  rw [length_encNat_eq_size, length_encNat_eq_size]
-  refine Nat.size_le.mpr ?_
-  have := Nat.lt_size_self b
-  rw [pow_succ]
-  omega
 
 /-- **The successor is polynomial-time**, with the weights, the budget and the tuple in binary:
 the enumeration of the tuples of bounded weight has polynomial delay. -/
@@ -142,7 +128,7 @@ theorem computableInPolyTime_budgetNext :
     split_ifs at hl with hcond
     · cases hl
       have hle := length_encList_le_of_prefix hprefix
-      have hsucc := length_encNat_succ_le b
+      have hsucc := length_encNat_add_le b 1
       simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.sum_cons,
         List.map_replicate, List.sum_replicate, List.map_nil, List.sum_nil, smul_eq_mul] at hle ⊢
       rw [show (encNat 0).length = 0 from rfl]
@@ -161,12 +147,7 @@ theorem computableInPolyTime_budgetNext :
       cases best with
       | none => simp [encSilentOption_none]
       | some l => simp only [encSilentOption_some, List.length_cons]; have := hbest l rfl; omega
-    have hlen : ws.length ≤ (encList encNat ws).length := by
-      clear hpre hrest hbest hbl
-      rw [length_encList]
-      induction ws with
-      | nil => simp
-      | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
+    have hlen : ws.length ≤ (encList encNat ws).length := length_le_length_encList encNat ws
     enc_len [encScanState_apply, encBudgetInput]
   · rw [← budgetNextScan_eq]
     rfl

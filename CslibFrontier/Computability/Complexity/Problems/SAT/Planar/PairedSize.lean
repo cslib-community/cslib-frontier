@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -171,8 +172,7 @@ private theorem crossing_literal_count (p : Point) :
 
 private theorem links_literal_count (sites : List Point) (r : Route) :
     ((links sites r).map fun c => c.clause.length).sum = 4 * (r.length - 2) := by
-  rw [List.map_congr_left (width_links sites r)]
-  simp only [List.map_const', List.sum_replicate, smul_eq_mul, length_links]
+  rw [List.sum_map_eq_length_mul (width_links sites r), Nat.cast_id, length_links]
   omega
 
 /-- Exact literal count, including repetitions and all ordinary ring ports. -/

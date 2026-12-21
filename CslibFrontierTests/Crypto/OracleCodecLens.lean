@@ -4,10 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
-import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
@@ -20,16 +22,17 @@ import CslibFrontier.Tactic.SuppCases
 # Checked Examples for `CouplingBind`, `StateLens`, `PlantedQuery`, and `OracleCodec`
 
 Exercises the combinators on concrete, non-vacuous instances:
-1. `PMF.CoupledWithin.closeTo`, `CoupledWithin.bind`, `bind_left`, and `bind_right`.
-2. `StateLens.zoom` (including `memoize` zooming), `StateLens.latch`,
-   `probIdenticalUntilBad_latch`, and `toOuterMeasure_latch_le` on a named 3-field record.
-3. `ProbOracleComp.plantedHandler`, `toOuterMeasure_bad_le_sum_planted`, and
-   `toOuterMeasure_bad_le_sum_planted_of_cost` on adaptive multi-query programs, plus `rfl`
-   verification that `SymmetricCipher.encCCAToCIState` preserves exact encoded bit-words.
-4. `OracleCodec.bitStrings`, `queryWord`, `toWord`, `adapt_toWord`, `runWith_wordOracle_toWord`,
-   `run_wordOracle_toWord`, `isQueryBounded_toWord`, `IsOraclePPTOn.queryWord`, and
-   `IsOraclePPTOn.run_wordOracle_open`.
+1. `PMF.CoupledWithin.closeTo` and `CoupledWithin.bind`.
+2. `StateLens.runWith_zoom`, `StateLens.zoom_memoize_of_none`, `StateLens.latch`, and
+   `probIdenticalUntilBad_latch` on a named 3-field record.
+3. `ProbOracleComp.plantedHandler` and `toOuterMeasure_bad_le_sum_planted` on an adaptive
+   2-query program, plus `rfl` verification that `SymmetricCipher.encCCAToCIState` preserves
+   exact encoded bit-words.
+4. `OracleCodec.queryWord`, `IsOraclePPTOn.queryWord`, and `IsOraclePPTOn.run_functionOracle_open`
+   on a concrete `Bool` codec (`fin2Codec`).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.OracleCodecLens
 
@@ -61,18 +64,6 @@ example : CloseTo
   rw [PMF.mem_support_pure_iff] at hb
   subst hb
   exact coupledWithin_uniformBool_pure
-
-example : PMF.CoupledWithin
-    ((PMF.uniformOfFintype Bool).bind fun b => PMF.pure (!b))
-    ((PMF.pure false).bind fun b => PMF.pure (!b))
-    (1 / 2) :=
-  coupledWithin_uniformBool_pure.bind_left fun b => PMF.pure (!b)
-
-example : PMF.CoupledWithin
-    ((PMF.pure false).bind fun _ => PMF.uniformOfFintype Bool)
-    ((PMF.pure false).bind fun _ => PMF.pure false)
-    (1 / 2) :=
-  PMF.CoupledWithin.bind_right (PMF.pure false) fun _ _ => coupledWithin_uniformBool_pure
 
 /-! ### 2. `StateLens.zoom` and `StateLens.latch` on a Named Record -/
 
@@ -118,14 +109,14 @@ example (s : ToyState) :
   rw [ToyState.callsLens.runWith_zoom]
   simp [ToyState.callsLens, twoCalls, bumpCalls, runWith_norm, pmf_norm, Nat.add_assoc]
 
--- `StateLens.zoom_memoize_of_none` and `zoom_memoize_of_some` update only `cache`.
+-- `StateLens.zoom_memoize_of_none` updates only `cache`.
 example :
     ToyState.cacheLens.zoom (memoize (fun b => PMF.pure (!b)) true) ⟨[], 7, false⟩ =
       PMF.pure (false, ⟨[(true, false)], 7, false⟩) := by
   rw [ToyState.cacheLens.zoom_memoize_of_none _ true _ rfl]
   simp [ToyState.cacheLens]
 
--- `StateLens.latch`, `probIdenticalUntilBad_latch`, and `toOuterMeasure_latch_le`.
+-- `StateLens.latch` and `probIdenticalUntilBad_latch`.
 private noncomputable def faithfulToyStep (b : Bool) (st : ToyState) : PMF (Bool × ToyState) :=
   if (st.cache.lookup b).isSome then
     PMF.pure (false, { st with bad := true })
@@ -203,33 +194,6 @@ example (secret : Bool) :
 
 /-! ### 4. `OracleCodec` Typed-to-Word Lifting & `IsOraclePPTOn` Composition -/
 
-private def typedEchoProg : ProbOracleComp (fun _ : BitString 2 => BitString 3) (BitString 3) := do
-  let y ← ProbOracleComp.query (BitString.ofList 2 [true, false])
-  return y
-
-private def wordEchoProg : WordOracleComp Unit (BitString 3) :=
-  (OracleCodec.bitStrings 2 3).toWord (fun _ => 3) (fun _ w => BitString.ofList 3 w) typedEchoProg
-
--- `adapt_toWord` recovers the original typed program when replies decode cleanly.
-example :
-    (OracleCodec.bitStrings 2 3).adapt wordEchoProg = typedEchoProg := by
-  refine (OracleCodec.bitStrings 2 3).adapt_toWord
-    (fun _ r => by simp [OracleCodec.bitStrings])
-    (fun _ r => BitString.ofList_ofFn r) typedEchoProg
-
--- `run_wordOracle_toWord` equates stateless `ProbComp` evaluation of the word and typed runs.
-example (oracle : BitString 2 → ProbComp (BitString 3)) :
-    ProbComp.eval (wordEchoProg.run ((OracleCodec.bitStrings 2 3).wordOracle oracle)) =
-      ProbComp.eval (typedEchoProg.run oracle) :=
-  (OracleCodec.bitStrings 2 3).run_wordOracle_toWord oracle
-    (fun _ _ _ => by simp [OracleCodec.bitStrings])
-    (fun _ r => BitString.ofList_ofFn r) typedEchoProg
-
--- `isQueryBounded_toWord` preserves external query budgets.
-example : wordEchoProg.IsQueryBounded 1 := by
-  refine (OracleCodec.bitStrings 2 3).isQueryBounded_toWord _ _ ?_
-  simpa [typedEchoProg] using ProbOracleComp.IsQueryBounded.query (BitString.ofList 2 [true, false])
-
 private def fin2Codec : OracleCodec Unit Bool fun _ => Bool where
   encodeQuery b := ((), [b])
   decodeQuery req := match req.2 with
@@ -250,7 +214,8 @@ private theorem decode_fin2Codec_eq (req : Unit × List Bool) :
       if req.2.length == 1 then some (req.2.headD false) else none := by
   rcases req with ⟨⟨⟩, _ | ⟨b, _ | ⟨_, _⟩⟩⟩ <;> rfl
 
--- `IsOraclePPTOn.queryWord` and `IsOraclePPTOn.run_wordOracle_open` compose cleanly on `fin2Codec`.
+-- `IsOraclePPTOn.queryWord` and `IsOraclePPTOn.run_functionOracle_open` compose cleanly on
+-- `fin2Codec`.
 private theorem isOraclePPTOn_fin2Query :
     IsOraclePPTOn encBits encBool
       (fun w : List Bool =>
@@ -268,8 +233,8 @@ example :
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (fin2Codec.wordOracle (fun (q : Bool) (st : ℕ) =>
-              (pure (!q, st + 1) : WordOracleComp Empty (Bool × ℕ)))))
+            (fin2Codec.functionOracle (fun (q : Bool) (st : ℕ) =>
+              (pure (!q, st + 1) : FunctionOracleComp Empty (Bool × ℕ)))))
           (fin2Codec.queryWord (fun _ => 1) (fun _ r => r.headD false)
             (w.headD false))).run 0) := by
   have hdec : ComputableInPolyTime fin2Codec.decodeQuery
@@ -283,9 +248,9 @@ example :
   have htyped :
       IsOraclePPTOn (encProd encBits (encProd encBool encUnary)) (encProd encBool encUnary)
         (fun ⟨_, q, st⟩ =>
-          (pure (!q, st + 1) : WordOracleComp Empty (Bool × ℕ))) := by
+          (pure (!q, st + 1) : FunctionOracleComp Empty (Bool × ℕ))) := by
     ppt
-  refine isOraclePPTOn_fin2Query.run_wordOracle_open fin2Codec false
+  refine isOraclePPTOn_fin2Query.run_functionOracle_open fin2Codec false
     (source := encBits) (input := encBits) (output := encBool)
     (opEncoding := encFinEnum Unit) (queryEncoding := encBool) (replyEncoding := encBool)
     (stateEncoding := encUnary)

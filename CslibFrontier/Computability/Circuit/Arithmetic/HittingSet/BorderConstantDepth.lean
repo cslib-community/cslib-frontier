@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepth
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import Mathlib.Algebra.CharZero.Infinite
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Unconditional `2^{n^ε}` black-box PIT for unrestricted-pole-order border constant-depth circuits
@@ -109,11 +108,14 @@ private theorem nodeCount_ofSparse_X_or_C_le_two {R : Type*} [CommSemiring R] [N
   · have hsup : #(X x : MvPolynomial (Fin m) R).support ≤ 1 := by
       rw [support_X, card_singleton]
     have hdeg : (X x : MvPolynomial (Fin m) R).totalDegree ≤ 1 := totalDegree_X_le x
-    exact (SPFormula.nodeCount_ofSparse_le _).trans (by nlinarith)
+    exact (SPFormula.nodeCount_ofSparse_le _).trans (by
+      exact Nat.add_le_add_right (Nat.mul_le_mul hsup (Nat.add_le_add_right hdeg 1)) 1)
   · have hsup : #(C c : MvPolynomial (Fin m) R).support ≤ 1 :=
       (card_le_card (support_monomial_subset (s := 0) (a := c))).trans_eq (card_singleton _)
     have hdeg : (C c : MvPolynomial (Fin m) R).totalDegree = 0 := totalDegree_C c
-    exact (SPFormula.nodeCount_ofSparse_le _).trans (by nlinarith)
+    exact (SPFormula.nodeCount_ofSparse_le _).trans (by
+      rw [hdeg]
+      exact Nat.add_le_add_right (by omega) 1)
 
 private theorem approximates_of_powerSeries {σ : Type*} (Qps : MvPolynomial σ K⟦X⟧) :
     Approximates (MvPolynomial.map (HahnSeries.ofPowerSeries ℤ K) Qps)
@@ -137,31 +139,6 @@ private theorem lt_two_mul_dim_pow {t : ℕ} (ht : 1 ≤ t) (n : ℕ) :
     _ ≤ 2 ^ ((Nat.log 2 n / (8 * t) + 1) * (8 * t)) :=
         Nat.pow_le_pow_right two_pos (by rw [mul_comm]; omega)
     _ = (2 * dim t n) ^ (8 * t) := by rw [pow_mul, dim, pow_succ, mul_comm]
-
-private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (a : σ → R) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (shift a p) = shift (φ ∘ a) (MvPolynomial.map φ p) := by
-  have h : (MvPolynomial.map φ).comp (shift a : _ →ₐ[R] _).toRingHom =
-      (shift (φ ∘ a) : _ →ₐ[S] _).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp [shift]) fun i => by simp [shift_X]
-  exact RingHom.congr_fun h p
-
-private theorem map_truncateTotalDegree {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (D : ℕ) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (truncateTotalDegree D p) =
-      truncateTotalDegree D (MvPolynomial.map φ p) := by
-  ext m
-  simp only [coeff_map, coeff_truncateTotalDegree, apply_ite φ, map_zero]
-
-private theorem map_lastVariableEquiv {R S : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (N : ℕ) (p : MvPolynomial (Fin (N + 1)) R) :
-    (lastVariableEquiv R N p).map (MvPolynomial.map φ) =
-      lastVariableEquiv S N (MvPolynomial.map φ p) := by
-  have h : (Polynomial.mapRingHom (MvPolynomial.map φ)).comp (lastVariableEquiv R N).toRingHom =
-      (lastVariableEquiv S N).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp) fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp
-  exact RingHom.congr_fun h p
 
 private theorem map_iterate_derivative {A B : Type*} [CommSemiring A] [CommSemiring B]
     (φ : A →+* B) (j : ℕ) (p : Polynomial A) :
@@ -243,15 +220,6 @@ private theorem exists_lagrangeRootEval_eq {F : Type*} [Field F] [CharZero F] {N
   simp only [← smul_eq_C_mul]
   rw [add_comm, ← hD, shift_neg_shift]
 
-private theorem polynomial_coeffLast_nodeCount {R : Type*} [Field R] [CharZero R] {n : ℕ}
-    (i : ℕ) (F : SPFormula R (n + 1)) :
-    (SPFormula.coeffLast i F.nodeCount F).polynomial =
-      (lastVariableEquiv R n F.polynomial).coeff i :=
-  SPFormula.polynomial_coeffLast (fun α => (eval_lastVariableEquiv (C α) F.polynomial).symm)
-    (by rw [natDegree_lastVariableEquiv]
-        exact (degreeOf_le_totalDegree _ _).trans (SPFormula.totalDegree_polynomial_le_nodeCount F))
-    i
-
 private theorem polynomial_substFormula_shift {R : Type*} [Field R] {n : ℕ}
     (a : Fin n → R) (F : SPFormula R n) :
     (SPFormula.substFormula (SPFormula.affineInput id (fun _ => 1) a) F).polynomial =
@@ -259,54 +227,10 @@ private theorem polynomial_substFormula_shift {R : Type*} [Field R] {n : ℕ}
   simp only [SPFormula.polynomial_substFormula, SPFormula.polynomial_affineInput, id, C_1, one_mul]
   rfl
 
-private def addLastInput {R : Type*} [CommSemiring R] {n : ℕ} :
-    Fin (n + 1) → SPFormula R (n + 2) :=
-  Fin.lastCases (SPFormula.add ![1, 1] ![.input (Fin.last n).castSucc, .input (Fin.last (n + 1))])
-    fun k => .input k.castSucc.castSucc
-
-private noncomputable def derivLast {R : Type*} [Field R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) : SPFormula R (n + 1) :=
-  SPFormula.add ![(j.factorial : R)]
-    ![SPFormula.coeffLast j (SPFormula.substFormula addLastInput F).nodeCount
-      (SPFormula.substFormula addLastInput F)]
-
-private theorem lastVariableEquiv_derivLast {R : Type*} [Field R] [CharZero R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) :
-    lastVariableEquiv R n (derivLast j F).polynomial =
-      Polynomial.derivative^[j] (lastVariableEquiv R n F.polynomial) := by
-  rw [derivLast, SPFormula.polynomial_add, Fin.sum_univ_one, Matrix.cons_val_zero,
-    Matrix.cons_val_zero, polynomial_coeffLast_nodeCount, SPFormula.polynomial_substFormula,
-    ← smul_eq_C_mul]
-  exact lastVariableEquiv_factorial_smul_coeff_of_addLast
-    (by simp [addLastInput, Fin.sum_univ_two]) (fun k => by simp [addLastInput]) j F.polynomial
-
-private theorem productDepth_derivLast_le {R : Type*} [Field R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) :
-    (derivLast j F).productDepth ≤ F.productDepth := by
-  rw [derivLast, SPFormula.productDepth_add]
-  refine Finset.sup_le fun i _ => ?_
-  fin_cases i
-  refine (SPFormula.productDepth_coeffLast_le _ _ _).trans <|
-    (SPFormula.productDepth_substFormula_le (B := 0) (fun k => ?_) F).trans_eq (add_zero _)
-  refine Fin.lastCases ?_ (fun k => by simp [addLastInput]) k
-  simp [addLastInput, SPFormula.productDepth_add, Fin.forall_fin_two]
-
-private theorem nodeCount_derivLast_le {R : Type*} [Field R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) :
-    (derivLast j F).nodeCount ≤ (3 * F.nodeCount + 1) * (3 * F.nodeCount) + 2 := by
-  have hH : (SPFormula.substFormula addLastInput F).nodeCount ≤ 3 * F.nodeCount :=
-    (SPFormula.nodeCount_substFormula_le (S := 3)
-      (Fin.lastCases (by simp [addLastInput, Fin.sum_univ_two]) fun _ => by simp [addLastInput])
-      (by norm_num) F).trans_eq (mul_comm _ _)
-  rw [derivLast, Formula.nodeCount_gate, Fin.sum_univ_one, Matrix.cons_val_zero]
-  have := SPFormula.nodeCount_coeffLast_le j (SPFormula.substFormula addLastInput F).nodeCount
-    (SPFormula.substFormula addLastInput F)
-  nlinarith
-
-private noncomputable def lagrangeRootFormula {R : Type*} [Field R] {N : ℕ}
+private noncomputable def lagrangeRootFormula {R : Type*} [Field R] [CharZero R] {N : ℕ}
     (j D : ℕ) (x₀ : Fin N → R) (α c : R) (F : SPFormula R (N + 1)) : SPFormula R N :=
   let QF := SPFormula.substFormula (SPFormula.affineInput id (fun _ => 1) (Fin.lastCases α x₀))
-    (derivLast j F)
+    (SPFormula.derivLast j F)
   let G₀ : SPFormula R (N + 1) := SPFormula.add ![1, -c⁻¹] ![.input (Fin.last N), QF]
   let Pm : ℕ → SPFormula R (N + 1) := fun m => SPFormula.prodOn (range (m + 1)) fun _ => G₀
   let S : SPFormula R N := SPFormula.sumOn (range (2 * (D + 1))) (fun m => ((m : R) + 1)⁻¹)
@@ -324,7 +248,7 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
   classical
   dsimp only [lagrangeRootFormula]
   set QF := SPFormula.substFormula (SPFormula.affineInput id (fun _ => 1) (Fin.lastCases α x₀))
-    (derivLast j F) with hQF
+    (SPFormula.derivLast j F) with hQF
   set G₀ : SPFormula R (N + 1) := SPFormula.add ![1, -c⁻¹] ![.input (Fin.last N), QF] with hG₀
   set Pm : ℕ → SPFormula R (N + 1) := fun m => SPFormula.prodOn (range (m + 1)) fun _ => G₀ with hPm
   set S : SPFormula R N := SPFormula.sumOn (range (2 * (D + 1))) (fun m => ((m : R) + 1)⁻¹)
@@ -336,15 +260,17 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
       ((Polynomial.derivative^[j] (lastVariableEquiv R N F.polynomial)).map
         (shift x₀ : _ →ₐ[R] _).toRingHom)
     have hQFp : lastVariableEquiv R N QF.polynomial = Q := by
-      rw [hQF, polynomial_substFormula_shift, lastVariableEquiv_shift, lastVariableEquiv_derivLast]
+      rw [hQF, polynomial_substFormula_shift, lastVariableEquiv_shift,
+        SPFormula.lastVariableEquiv_derivLast]
     have hG₀p : lastVariableEquiv R N G₀.polynomial = Polynomial.X - Polynomial.C (C c⁻¹) * Q := by
       simp [hG₀, Fin.sum_univ_two, lastVariableEquiv_X_last, hQFp]; ring
     have hSp : S.polynomial = ∑ m ∈ range (2 * (D + 1)), C (((m : R) + 1)⁻¹) *
         ((Polynomial.X - Polynomial.C (C c⁻¹) * Q) ^ (m + 1)).coeff m := by
       rw [hS, SPFormula.polynomial_sumOn]
       refine sum_congr rfl fun m _ => ?_
-      rw [polynomial_coeffLast_nodeCount, hPm, SPFormula.polynomial_prodOn, map_prod, prod_const,
-        card_range, hG₀p]
+      rw [SPFormula.coeffLast, SPFormula.polynomial_coeffLastNodes _
+          ((degreeOf_le_totalDegree _ _).trans (SPFormula.totalDegree_polynomial_le_nodeCount _)),
+        hPm, SPFormula.polynomial_prodOn, map_prod, prod_const, card_range, hG₀p]
     have hTp : T.polynomial = truncateTotalDegree D S.polynomial + C α := by
       simp only [hT, SPFormula.polynomial_add, Fin.sum_univ_two, Matrix.cons_val_zero,
         Matrix.cons_val_one, C_1, one_mul, SPFormula.polynomial_const, hL,
@@ -355,7 +281,7 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
   · have hQFd : QF.productDepth ≤ F.productDepth :=
       (SPFormula.productDepth_substFormula_le (B := 0)
         (fun k => (SPFormula.productDepth_affineInput _ _ _ k).le) _).trans
-        ((add_zero _).trans_le (productDepth_derivLast_le j F))
+        ((add_zero _).trans_le (SPFormula.productDepth_derivLast_le j F))
     have hG₀d : G₀.productDepth ≤ F.productDepth := by
       simp [hG₀, SPFormula.productDepth_add, Fin.forall_fin_two, hQFd]
     have hSd : S.productDepth ≤ F.productDepth + 1 := SPFormula.productDepth_sumOn_le _ fun m _ =>
@@ -368,15 +294,17 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
     exact ((SPFormula.productDepth_substFormula_le (B := 0)
       (fun k => (SPFormula.productDepth_affineInput _ _ _ k).le) _).trans_eq (add_zero _)).trans hTd
   · set s := F.nodeCount
-    have hpos : 0 < (D + 1) * (s + 1) ^ 2 := by positivity
-    have hDer : _ ≤ (3 * s + 1) * (3 * s) + 2 := nodeCount_derivLast_le j F
-    have hQFn : QF.nodeCount ≤ (derivLast j F).nodeCount * 3 :=
+    have hpos : 0 < (D + 1) * (s + 1) ^ 2 :=
+      Nat.mul_pos (Nat.succ_pos D) (Nat.pow_pos (Nat.succ_pos s))
+    have hDer : (SPFormula.derivLast j F).nodeCount ≤ 3 * (s + 1) * s + 2 :=
+      SPFormula.nodeCount_derivLast_le j F
+    have hQFn : QF.nodeCount ≤ (SPFormula.derivLast j F).nodeCount * 3 :=
       SPFormula.nodeCount_substFormula_le (fun k => (SPFormula.nodeCount_affineInput _ _ _ k).le)
-        (by norm_num) _
+        (by decide) _
     have hG₀b : G₀.nodeCount ≤ 44 * (s + 1) ^ 2 := by
       simp only [hG₀, Formula.nodeCount_gate, Fin.sum_univ_two, Matrix.cons_val_zero,
         Matrix.cons_val_one, Formula.nodeCount_input]
-      nlinarith
+      nlinarith only [hDer, hQFn]
     have hcL : ∀ m ∈ range (2 * (D + 1)),
         (SPFormula.coeffLast m (Pm m).nodeCount (Pm m)).nodeCount ≤
           3 * (89 * ((D + 1) * (s + 1) ^ 2)) ^ 2 := by
@@ -385,14 +313,15 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
       have hP : (Pm m).nodeCount ≤ 89 * ((D + 1) * (s + 1) ^ 2) := by
         rw [hPm, SPFormula.nodeCount_prodOn, sum_const, card_range, smul_eq_mul]
         calc (m + 1) * G₀.nodeCount + 1 ≤ 2 * (D + 1) * (44 * (s + 1) ^ 2) + 1 := by gcongr
-          _ ≤ 89 * ((D + 1) * (s + 1) ^ 2) := by nlinarith
+          _ ≤ 89 * ((D + 1) * (s + 1) ^ 2) := by nlinarith only [hpos]
       calc (SPFormula.coeffLast m (Pm m).nodeCount (Pm m)).nodeCount
           ≤ ((Pm m).nodeCount + 1) * (Pm m).nodeCount + 1 := SPFormula.nodeCount_coeffLast_le _ _ _
         _ ≤ (89 * ((D + 1) * (s + 1) ^ 2) + 1) * (89 * ((D + 1) * (s + 1) ^ 2)) + 1 := by
           gcongr
-        _ ≤ 3 * (89 * ((D + 1) * (s + 1) ^ 2)) ^ 2 := by nlinarith
+        _ ≤ 3 * (89 * ((D + 1) * (s + 1) ^ 2)) ^ 2 := by nlinarith only [hpos]
     have hSb : S.nodeCount ≤ 47527 * ((D + 1) ^ 3 * (s + 1) ^ 4) := by
-      have hpos' : 0 < (D + 1) ^ 3 * (s + 1) ^ 4 := by positivity
+      have hpos' : 0 < (D + 1) ^ 3 * (s + 1) ^ 4 :=
+        Nat.mul_pos (Nat.pow_pos (Nat.succ_pos D)) (Nat.pow_pos (Nat.succ_pos s))
       rw [hS, SPFormula.nodeCount_sumOn]
       calc _ ≤ #(range (2 * (D + 1))) • (3 * (89 * ((D + 1) * (s + 1) ^ 2)) ^ 2) + 1 :=
             Nat.add_le_add_right (sum_le_card_nsmul _ _ _ hcL) 1
@@ -405,12 +334,12 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
       SPFormula.nodeCount_lowPartFormula_le _ _ _
     calc _ ≤ T.nodeCount * 3 :=
           SPFormula.nodeCount_substFormula_le
-            (fun k => (SPFormula.nodeCount_affineInput _ _ _ k).le) (by norm_num) _
+            (fun k => (SPFormula.nodeCount_affineInput _ _ _ k).le) (by decide) _
       _ ≤ ((S.nodeCount + 1) * (3 * S.nodeCount) + 1 + 2) * 3 := by omega
-      _ ≤ 27 * S.nodeCount ^ 2 := by nlinarith
+      _ ≤ 27 * S.nodeCount ^ 2 := by nlinarith only [hS1]
       _ ≤ 27 * (47527 * ((D + 1) ^ 3 * (s + 1) ^ 4)) ^ 2 := by gcongr
       _ = (27 * 47527 ^ 2) * ((s + 1) ^ 8 * (D + 1) ^ 6) := by ring
-      _ ≤ 2 ^ 36 * ((s + 1) ^ 8 * (D + 1) ^ 6) := Nat.mul_le_mul_right _ (by norm_num)
+      _ ≤ 2 ^ 36 * ((s + 1) ^ 8 * (D + 1) ^ 6) := Nat.mul_le_mul_right _ (by decide)
       _ = SPFormula.rootCost s D := by simp only [SPFormula.rootCost]; ring
 
 end Helpers
@@ -453,7 +382,8 @@ theorem exists_border_root_formula_of_generator_vanishing {K L : Type*} [Field K
       have hpos : 1 ≤ 2 ^ a * (a + 1) := Nat.mul_pos (Nat.two_pow_pos a) (Nat.succ_pos a)
       exact (nodeCount_ofSparse_X_or_C_le_two hXCL).trans (by omega)
   · rw [SPFormula.polynomial_substFormula]
-    simpa only [Fs, SPFormula.polynomial_ofSparse, G_L] using happrox.aeval_map_C G
+    simpa only [Fs, SPFormula.polynomial_ofSparse, G_L] using
+      happrox.aeval fun j => approximates_map_C (G j)
 
 /-! ### Characteristic-zero constant-depth border root extraction -/
 
@@ -535,15 +465,17 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
   set ν := dim t n
   set δ := depth t n
   have hlt_n : n < (2 * ν) ^ (8 * t) := lt_two_mul_dim_pow ht n
-  have hprime : max (numVars t n) 2 ≤ prime t n :=
-    (Nat.find_spec (Nat.exists_infinite_primes (max (numVars t n) 2))).left
+  have hprime : max (numVars t n) 2 ≤ prime t n := le_prime t n
   have hle_prime : n ≤ prime t n ^ (8 * t + 2) := by
     have hν4 : 4 ≤ ν := (le_max_left _ _).trans hν_big
     have hδ1 : 1 ≤ δ := Nat.le_log_of_pow_le one_lt_two (Nat.le_log_of_pow_le one_lt_two hν4)
-    have hq : ν * ν ≤ prime t n := le_trans (by nlinarith) ((le_max_left _ _).trans hprime)
+    have hq : ν * ν ≤ prime t n :=
+      le_trans (Nat.le_mul_of_pos_left _ hδ1)
+        (le_trans (le_max_left (numVars t n) 2) hprime)
     calc n ≤ (2 * ν) ^ (8 * t) := hlt_n.le
       _ ≤ (ν * ν) ^ (8 * t) := by gcongr; omega
-      _ ≤ (ν * ν) ^ (8 * t + 2) := Nat.pow_le_pow_right (by nlinarith) (by omega)
+      _ ≤ (ν * ν) ^ (8 * t + 2) :=
+        Nat.pow_le_pow_right (Nat.mul_pos (by omega) (by omega)) (by omega)
       _ ≤ prime t n ^ (8 * t + 2) := by gcongr
   have hmul : ∀ v : Fin (numVars t n), (immFormula K ν δ).polynomial.degreeOf v ≤ 1 := fun v =>
     (isSetMultilinear_immFormula (K := K) ν).isSetMultilinear_polynomial.degreeOf_le_one v
@@ -551,23 +483,15 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
     simpa only [card_univ, Fintype.card_fin] using
       (isSetMultilinear_immFormula (K := K) (d := δ) ν).isSetMultilinear_polynomial.totalDegree_le
   have hS : ∀ i j : Fin n, i ≠ j →
-      #(univ.map (block t n i) ∩ univ.map (block t n j)) ≤ 8 * t + 1 := by
-    intro i j hij
-    refine (isDesign_rsDesign (k := 8 * t + 2) ((le_max_left _ _).trans hprime)).right _ _ ?_
-    intro heq
-    apply hij
-    have hval := congrArg Fin.val ((Fintype.equivFin _).symm.injective heq)
-    simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card] at hval
-    rw [Nat.mod_eq_of_lt (i.isLt.trans_le hle_prime),
-      Nat.mod_eq_of_lt (j.isLt.trans_le hle_prime)] at hval
-    exact Fin.ext hval
+      #(univ.map (block t n i) ∩ univ.map (block t n j)) ≤ 8 * t + 1 :=
+    fun _ _ hij => card_inter_block_le hle_prime hij
   refine isHittingSet_generatorHittingSet_of_border_hard hmul hdeg hS fun G hG hGΔ => ?_
   have hrc : SPFormula.rootCost (n ^ c * B) δ ≤ ν ^ (64 * t * c + 7) := by
     have hs : n ^ c * B + 1 ≤ (B + 1) * (2 ^ (8 * t * c) * ν ^ (8 * t * c)) := by
       have hnc : n ^ c ≤ 2 ^ (8 * t * c) * ν ^ (8 * t * c) :=
         (Nat.pow_le_pow_left hlt_n.le c).trans_eq (by rw [← pow_mul, mul_pow])
       have h1 : 1 ≤ n ^ c := Nat.one_le_pow _ _ hn1
-      nlinarith
+      nlinarith only [hnc, h1]
     have hδν : δ + 1 ≤ ν :=
       Nat.succ_le_of_lt ((Nat.log_le_self 2 _).trans_lt (Nat.log_lt_self 2 (NeZero.ne _)))
     calc SPFormula.rootCost (n ^ c * B) δ
@@ -581,15 +505,16 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
   change Approximates (rename (immVarEquiv ν δ) G.polynomial) (imm K ν δ)
   rw [← rename_polynomial_immFormula (K := K) ν, MvPolynomial.rename_eq_aeval,
     MvPolynomial.rename_eq_aeval]
-  simpa only [map_X, Function.comp_def] using hG.aeval_map_C (fun v => X (immVarEquiv ν δ v))
+  simpa only [map_X, Function.comp_def] using
+    hG.aeval fun v => approximates_map_C (X (immVarEquiv ν δ v))
 
 private theorem unfold_poly_le {n c Δ B : ℕ} (hn : 2 ≤ n) (hB : B ≤ n ^ c) {δ : ℕ}
     (hδ : δ ≤ Δ) : (B + n + 1) ^ (2 * δ + 1) ≤ n ^ ((c + 2) * (2 * Δ + 1)) := by
   have h1 : 1 ≤ n ^ c := Nat.one_le_pow _ _ (by omega)
   have hbase : B + n + 1 ≤ n ^ (c + 2) := by
-    have hsq := Nat.mul_le_mul_left (n ^ c) (by nlinarith : n + 2 ≤ n ^ 2)
+    have hsq := Nat.mul_le_mul_left (n ^ c) (by nlinarith only [hn] : n + 2 ≤ n ^ 2)
     have hn_le := Nat.mul_le_mul_right n h1
-    rw [pow_add]; nlinarith
+    rw [pow_add]; nlinarith only [hB, h1, hsq, hn_le]
   rw [pow_mul]
   exact (Nat.pow_le_pow_left hbase _).trans
     (Nat.pow_le_pow_right (Nat.one_le_pow _ _ (by omega)) (by omega))
@@ -632,10 +557,7 @@ private theorem border_rpow_wrap {K : Type*} [Field K] (c : ℕ) {ε : ℝ} (hε
     {P : ℕ → ℕ → Prop} (hP : ∀ t, 1 ≤ t → ∀ᶠ n in atTop, P t n) :
     ∀ᶠ n in atTop, P ⌈ε⁻¹⌉₊ n ∧
       ((constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ ε) := by
-  have hpos : (0 : ℝ) < ⌈ε⁻¹⌉₊ := (inv_pos.mpr hε).trans_le (Nat.le_ceil _)
-  have ht : 1 ≤ ⌈ε⁻¹⌉₊ := by exact_mod_cast hpos
-  have htε : 1 / (⌈ε⁻¹⌉₊ : ℝ) ≤ ε := by
-    rw [one_div, inv_le_comm₀ hpos hε]; exact Nat.le_ceil _
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [hP _ ht, eventually_card_constantDepthHittingSet_le K c _ ht,
     eventually_ge_atTop 1] with n hp hc hn
   exact ⟨hp, hc.trans (Real.rpow_le_rpow_of_exponent_le one_le_two

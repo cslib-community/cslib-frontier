@@ -162,29 +162,12 @@ enc_structure encLHSWordForgery : LHSWordForgery where
 
 /-! ### Canonical element guards and word-level linear combinations -/
 
-/-- Guard a candidate `P.G₀` word by `P.isElem₀`, falling back to `P.G₀.encode desc 0`. -/
-@[expose] def elem₀OrZero (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (w : List Bool) : List Bool :=
-  if P.isElem₀ (desc, w) then w else P.G₀.encode desc 0
-
-theorem elem₀OrZero_eq_encode (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (w : List Bool) :
-    elem₀OrZero P desc w = P.G₀.encode desc ((P.decode₀ desc w).getD 0) := by
-  exact (P.toDecodableG₀.encode_decode_getD desc w (0 : P.G₀.Carrier desc)).symm
-
-theorem elem₀OrZero_encode (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (x : P.G₀.Carrier desc) :
-    elem₀OrZero P desc (P.G₀.encode desc x) = P.G₀.encode desc x := by
-  have he : P.isElem₀ (desc, P.G₀.encode desc x) = true :=
-    P.toDecodableG₀.isElem_encode desc x
-  simp [elem₀OrZero, he]
-
 /-- Word-level `P.G₀` linear combination `∑ i, scalars[i] • elems[i]`, guarding malformed inputs
 to `0`. -/
-@[expose] def wordLinearComb₀ (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+def wordLinearComb₀ (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (scalars : List ℕ) (elems : List (List Bool)) : List Bool :=
   (scalars.zip elems).foldl
-    (fun acc p => P.G₀.add (desc, acc, P.G₀.smul (desc, p.1, elem₀OrZero P desc p.2)))
+    (fun acc p => P.G₀.add (desc, acc, P.G₀.smul (desc, p.1, P.elem₀OrZero desc p.2)))
     (P.G₀.encode desc 0)
 
 theorem wordLinearComb₀_eq_fold (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
@@ -194,18 +177,20 @@ theorem wordLinearComb₀_eq_fold (P : DecodablePairingGroupFamily) (desc : P.G�
         (fun acc p => acc + (p.1 : ZMod (P.G₀.order desc)) •
           (P.decode₀ desc p.2).getD (0 : P.G₀.Carrier desc)) (0 : P.G₀.Carrier desc)) := by
   let stepW (ac : List Bool) (p : ℕ × List Bool) :=
-    P.G₀.add (desc, ac, P.G₀.smul (desc, p.1, elem₀OrZero P desc p.2))
+    P.G₀.add (desc, ac, P.G₀.smul (desc, p.1, P.elem₀OrZero desc p.2))
   let stepA (ac : P.G₀.Carrier desc) (p : ℕ × List Bool) :=
     ac + (p.1 : ZMod (P.G₀.order desc)) • (P.decode₀ desc p.2).getD (0 : P.G₀.Carrier desc)
   have hgen : ∀ (pairs : List (ℕ × List Bool)) (acc : P.G₀.Carrier desc),
       pairs.foldl stepW (P.G₀.encode desc acc) = P.G₀.encode desc (pairs.foldl stepA acc) := by
     intro pairs
     induction pairs with
-    | nil => intro acc; rfl
+    | nil =>
+      intro acc
+      rfl
     | cons hd tl ih =>
       intro acc
       simp only [List.foldl_cons, stepW]
-      rw [elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.add_encode]
+      rw [DecodablePairingGroupFamily.elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.add_encode]
       exact ih (stepA acc hd)
   exact hgen (scalars.zip elems) 0
 
@@ -218,7 +203,9 @@ private theorem foldl_add_zip_eq_sum {M : Type*} [AddCommMonoid M]
       l.foldl (fun acc p => acc + f p.1 p.2) a = a + (l.map fun p => f p.1 p.2).sum := by
     intro l
     induction l with
-    | nil => intro a; simp
+    | nil =>
+      intro a
+      simp
     | cons hd tl ih =>
       intro a
       simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih, add_assoc]
@@ -226,7 +213,7 @@ private theorem foldl_add_zip_eq_sum {M : Type*} [AddCommMonoid M]
   exact List.sum_map_zip_eq_sum_fin 0 [] hs he _
 
 theorem wordLinearComb₀_eq (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) {k : ℕ}
-    (scalars : List ℕ) (elems : List (List Bool)) (hs : scalars.length = k)
+    {scalars : List ℕ} {elems : List (List Bool)} (hs : scalars.length = k)
     (he : elems.length = k) :
     wordLinearComb₀ P desc scalars elems =
       P.G₀.encode desc (∑ i : Fin k, (scalars.getD i.val 0 : ZMod (P.G₀.order desc)) •
@@ -247,7 +234,7 @@ private def wordVecStep (q : ℕ) (acc : List ℕ) (p : ℕ × List ℕ) : List 
 def wordVecLinComb (q d : ℕ) (coeffs : List ℕ) (vecs : List (List ℕ)) : List ℕ :=
   (coeffs.zip vecs).foldl (wordVecStep q) (List.replicate d 0)
 
-theorem length_wordVecLinComb_eq (q d : ℕ) (coeffs : List ℕ) (vecs : List (List ℕ))
+theorem length_wordVecLinComb (q : ℕ) {d : ℕ} (coeffs : List ℕ) {vecs : List (List ℕ)}
     (hvecs : ∀ v ∈ vecs, v.length = d) :
     (wordVecLinComb q d coeffs vecs).length = d := by
   have hgen : ∀ (pairs : List (ℕ × List ℕ)) (acc : List ℕ),
@@ -255,7 +242,9 @@ theorem length_wordVecLinComb_eq (q d : ℕ) (coeffs : List ℕ) (vecs : List (L
       (pairs.foldl (wordVecStep q) acc).length = d := by
     intro pairs
     induction pairs with
-    | nil => intro acc _ h; exact h
+    | nil =>
+      intro acc _ h
+      exact h
     | cons hd tl ih =>
       intro acc hp ha
       refine ih _ (fun p mp => hp p (List.mem_cons_of_mem _ mp)) ?_
@@ -263,7 +252,7 @@ theorem length_wordVecLinComb_eq (q d : ℕ) (coeffs : List ℕ) (vecs : List (L
   exact hgen (coeffs.zip vecs) (List.replicate d 0)
     (fun p hp => hvecs p.2 (List.of_mem_zip hp).2) (by simp)
 
-theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ)
+theorem natCast_getD_wordVecLinComb {q d k : ℕ} (hq : q ≠ 0) {coeffs : List ℕ}
     (vecs : List (List ℕ)) (hc : coeffs.length = k) (hv : vecs.length = k)
     (hdim : ∀ v ∈ vecs, v.length = d) {i : ℕ} (hi : i < d) :
     ((wordVecLinComb q d coeffs vecs).getD i 0 : ZMod q) =
@@ -287,7 +276,9 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
           (pairs.map fun p => (p.1 : ZMod q) * ((p.2.getD i 0 : ℕ) : ZMod q)).sum := by
     intro pairs
     induction pairs with
-    | nil => intro acc _ _; simp
+    | nil =>
+      intro acc _ _
+      simp
     | cons hd tl ih =>
       intro acc hp ha
       have hdlen : hd.2.length = d := hp hd List.mem_cons_self
@@ -305,14 +296,6 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
 
 /-! ### Polynomial-time certificates for word operations -/
 
-@[fun_prop] theorem computableInPolyTime_elem₀OrZero (P : DecodablePairingGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {desc : α → P.G₀.Desc} {w : α → List Bool}
-    (hd : ComputableInPolyTime desc enc P.G₀.encDesc)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => elem₀OrZero P (desc a) (w a)) enc encBits :=
-  ComputableInPolyTime.ite' (P.computableInPolyTime_isElem₀_app hd hw) hw
-    (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
-
 @[fun_prop] theorem computableInPolyTime_wordLinearComb₀ (P : DecodablePairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {desc : α → P.G₀.Desc} {scalars : α → List ℕ}
     {elems : α → List (List Bool)}
@@ -325,30 +308,24 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
   let inv (a : α) (acc : List Bool) : Prop := acc ∈ Set.range (P.G₀.encode (desc a))
   have hbase : ∀ a, inv a (P.G₀.encode (desc a) 0) := fun a => ⟨0, rfl⟩
   have hstep_inv : ∀ a acc (p : ℕ × List Bool), p ∈ (scalars a).zip (elems a) → inv a acc →
-      inv a (P.G₀.add (desc a, acc, P.G₀.smul (desc a, p.1, elem₀OrZero P (desc a) p.2))) := by
+      inv a (P.G₀.add (desc a, acc, P.G₀.smul (desc a, p.1, P.elem₀OrZero (desc a) p.2))) := by
     rintro a acc p _ ⟨x, rfl⟩
-    rw [elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.add_encode]
+    rw [DecodablePairingGroupFamily.elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.add_encode]
     exact ⟨_, rfl⟩
   have hstep : ComputableInPolyTime
       (fun q : (P.G₀.Desc × List Bool) × (ℕ × List Bool) =>
-        P.G₀.add (q.1.1, q.1.2, P.G₀.smul (q.1.1, q.2.1, elem₀OrZero P q.1.1 q.2.2)))
+        P.G₀.add (q.1.1, q.1.2, P.G₀.smul (q.1.1, q.2.1, P.elem₀OrZero q.1.1 q.2.2)))
       (encProd (encProd P.G₀.encDesc encBits) (encProd encNat encBits)) encBits := by
     have := P.G₀.computableInPolyTime_add
     have := P.G₀.computableInPolyTime_smul
     realize_ppt
   refine ComputableInPolyTime.foldlWith_inv (par := desc)
     (list := fun a => (scalars a).zip (elems a)) (init := fun a => P.G₀.encode (desc a) 0)
-    (step := fun d acc p => P.G₀.add (d, acc, P.G₀.smul (d, p.1, elem₀OrZero P d p.2)))
+    (step := fun d acc p => P.G₀.add (d, acc, P.G₀.smul (d, p.1, P.elem₀OrZero d p.2)))
     hd (by realize_ppt) (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd) hstep inv hbase
     hstep_inv (size := fun a => c * ((P.G₀.encDesc (desc a)).length + 1) ^ k) (by growth_poly) ?_
   rintro a acc ⟨x, rfl⟩
   simpa only [encBits_apply] using hlen (desc a) x
-
-private theorem computableInPolyTime_wordVecStep :
-    ComputableInPolyTime (fun z : (ℕ × List ℕ) × (ℕ × List ℕ) => wordVecStep z.1.1 z.1.2 z.2)
-      (encProd (encProd encNat (encList encNat)) (encProd encNat (encList encNat)))
-      (encList encNat) := by
-  realize_ppt [wordVecStep]
 
 @[fun_prop] theorem computableInPolyTime_wordVecLinComb {α : Type} {enc : α ↪ List Bool}
     {q d : α → ℕ} {coeffs : α → List ℕ} {vecs : α → List (List ℕ)}
@@ -376,9 +353,10 @@ private theorem computableInPolyTime_wordVecStep :
       split_ifs with hq0
       · exact Nat.zero_le _
       · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hq0)).le
-  exact ComputableInPolyTime.foldlWith_inv (step := wordVecStep) hq (by realize_ppt)
-    (ComputableInPolyTime.replicate hd (.const 0)) computableInPolyTime_wordVecStep
-    inv hbase hstep_inv (size := fun a => d a * (2 * (encNat (q a)).length + 1)) (by growth_poly)
+  exact ComputableInPolyTime.foldlWith_inv (encA := encProd encNat (encList encNat))
+    (step := wordVecStep) hq (by realize_ppt) (ComputableInPolyTime.replicate hd (.const 0))
+    (by realize_ppt [wordVecStep]) inv hbase hstep_inv
+    (size := fun a => d a * (2 * (encNat (q a)).length + 1)) (by growth_poly)
     fun a acc ⟨hlen, hle⟩ =>
       length_encList_le_mul encNat hlen fun y hy => length_encNat_mono (hle y hy)
 
@@ -395,24 +373,28 @@ private theorem computableInPolyTime_wordVecStep :
   let pkElem := P.G₁.toFamily.smul (desc, sk, P.G₁.encode desc (P.G₁.generator desc))
   return ⟨⟨desc, gs, pkElem⟩, sk⟩
 
+attribute [local fun_prop] PrimeOrderGroupFamily.computableInPolyTime_smul
+  PrimeOrderGroupFamily.computableInPolyTime_add
+  PrimeOrderGroupFamily.computableInPolyTime_order
+  PairingGroupFamily.computableInPolyTime_pairEncoded
+  DecodablePairingGroupFamily.computableInPolyTime_isElem₀
+
 theorem isPPTOn_lhsWordKeyGen (P : DecodablePairingGroupFamily) {dataDim : ℕ → ℕ}
     (hd : ComputableInPolyTime dataDim encUnary encUnary) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encLHSWordKeyPair P.G₀)
       (fun p => lhsWordKeyGen P dataDim p.1 p.2) := by
-  have hsk : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+  have _ : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
     P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
-  have := P.G₀.computableInPolyTime_smul
-  have := P.G₁.toFamily.computableInPolyTime_smul
-  have := P.G₀.computableInPolyTime_encode_generator
+  have _ := P.G₀.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
-  have := P.G₁.computableInPolyTime_encode_generator
+  have _ := P.G₁.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsWordKeyGen]
 
 /-- Query the tag random oracle on `(fid, 0), ..., (fid, m - 1)` via channel `true` with word
 requests `encProd encBits encUnary (fid, j)`, truncating each reply to `limit` bits. -/
 private def lhsQueryTags (fid : List Bool) (m limit : ℕ) :
-    WordOracleComp Bool (List (List Bool)) :=
+    FunctionOracleComp Bool (List (List Bool)) :=
   ((List.range m).map fun j => encProd encBits encUnary (fid, j)).mapM fun q =>
     List.take limit <$> ProbOracleComp.query (true, q)
 
@@ -425,12 +407,12 @@ private theorem isOraclePPTOn_lhsQueryTags :
 basis vector `⟨basis[j], e_j⟩` with `sk`. -/
 def lhsWordSignBasis (P : DecodablePairingGroupFamily) (tagDim limit sk : ℕ)
     (pk : LHSWordPublicKey P.G₀) (fid : List Bool) (basis : List (List ℕ)) :
-    WordOracleComp Bool LHSWordBasisSig :=
+    FunctionOracleComp Bool LHSWordBasisSig :=
   (fun hElems =>
     let desc := pk.groupParameters
     let sigs := basis.zipIdx.map fun rowIdx =>
       let hRow := wordLinearComb₀ P desc rowIdx.1 pk.dataGenerators
-      let hTag := elem₀OrZero P desc (hElems.getD rowIdx.2 [])
+      let hTag := P.elem₀OrZero desc (hElems.getD rowIdx.2 [])
       P.G₀.smul (desc, sk, P.G₀.add (desc, hRow, hTag))
     ⟨fid, sigs⟩) <$> lhsQueryTags fid tagDim limit
 
@@ -443,8 +425,6 @@ theorem isOraclePPTOn_lhsWordSignBasis (P : DecodablePairingGroupFamily) :
         lhsWordSignBasis P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   have := isOraclePPTOn_lhsQueryTags
   have := ComputableInPolyTime.zipIdx (encList encNat)
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   realize_ppt [lhsWordSignBasis]
 
 /-- Pure polynomial-time homomorphic combination of tagged vectors and `P.G₀` signatures. -/
@@ -463,14 +443,13 @@ def lhsWordCombine (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) (d m :
       (encProd P.G₀.encDesc (encProd encUnary (encProd encUnary
         (encProd (encList encNat) (encProd (encList encLHSTaggedWord) (encList encBits))))))
       (encProd encLHSTaggedWord encBits) := by
-  have := P.G₀.computableInPolyTime_order
   realize_ppt [lhsWordCombine]
 
 /-- Word-level verification algorithm: checks well-formedness of generators, vector dimensions, and
 candidate signature word, queries `H(id, 0), ..., H(id, tagDim - 1)`, and checks the pairing
 equation `e(σ, g₁) = e(hashVec id vec, pk)`. -/
 def lhsWordVerify (P : DecodablePairingGroupFamily) (dataDim tagDim limit : ℕ)
-    (pk : LHSWordPublicKey P.G₀) (forgery : LHSWordForgery) : WordOracleComp Bool Bool :=
+    (pk : LHSWordPublicKey P.G₀) (forgery : LHSWordForgery) : FunctionOracleComp Bool Bool :=
   (fun hElems =>
     let desc := pk.groupParameters
     let wellFormed := (pk.dataGenerators.length == dataDim) &&
@@ -493,9 +472,6 @@ theorem isOraclePPTOn_lhsWordVerify (P : DecodablePairingGroupFamily) :
       (fun p : ℕ × ℕ × ℕ × LHSWordPublicKey P.G₀ × LHSWordForgery =>
         lhsWordVerify P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   have := isOraclePPTOn_lhsQueryTags
-  have := P.computableInPolyTime_isElem₀
-  have := P.computableInPolyTime_pairEncoded
-  have := P.G₀.computableInPolyTime_add
   have := P.G₁.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsWordVerify, LHSTaggedWord.isValid]
@@ -542,7 +518,7 @@ theorem leftNondegenerate_lhsParams (P : DecodablePairingGroupFamily) (desc : P.
         pk.pkElement))
 
 theorem lhsVerifyPred_eq_true_iff (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (d m : ℕ) (gs : Fin d → P.G₀.Carrier desc) (pkElem : P.G₁.Carrier desc)
+    {d m : ℕ} (gs : Fin d → P.G₀.Carrier desc) (pkElem : P.G₁.Carrier desc)
     (H : List Bool → Fin m → P.G₀.Carrier desc) (forgery : LHSWordForgery) :
     lhsVerifyPred P desc d m ⟨desc, List.ofFn (fun i => P.G₀.encode desc (gs i)),
         P.G₁.encode desc pkElem⟩ H forgery = true ↔
@@ -648,7 +624,7 @@ private theorem runWith_lhsQueryTags_det (P : DecodablePairingGroupFamily) (desc
 /-- Exact evaluation of `lhsWordVerify` against a deterministic tag map `H` agrees with
 `lhsVerifyPred`. -/
 theorem runWith_lhsWordVerify_det (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (d m limit : ℕ) (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
+    (d : ℕ) {m limit : ℕ} (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
     (H : List Bool → Fin m → P.G₀.Carrier desc) (pk : LHSWordPublicKey P.G₀)
     (hpk : pk.groupParameters = desc) (forgery : LHSWordForgery) :
     ProbOracleComp.runWith (lhsTagOracleWordHandler P desc
@@ -667,21 +643,24 @@ theorem runWith_lhsWordVerify_det (P : DecodablePairingGroupFamily) (desc : P.G�
       pk.dataGenerators.all (fun w => P.isElem₀ (desc, w)) &&
       forgery.vec.isValid d m && P.isElem₀ (desc, forgery.signature)) = true
   · have hpkLen : pk.dataGenerators.length = d := by
-      simp only [Bool.and_eq_true, beq_iff_eq] at hwf; exact hwf.1.1.1
+      simp only [Bool.and_eq_true, beq_iff_eq] at hwf
+      exact hwf.1.1.1
     have hvd : forgery.vec.data.length = d := by
-      simp only [Bool.and_eq_true, LHSTaggedWord.isValid, beq_iff_eq] at hwf; exact hwf.1.2.1
+      simp only [Bool.and_eq_true, LHSTaggedWord.isValid, beq_iff_eq] at hwf
+      exact hwf.1.2.1
     have hvc : forgery.vec.coeff.length = m := by
-      simp only [Bool.and_eq_true, LHSTaggedWord.isValid, beq_iff_eq] at hwf; exact hwf.1.2.2
+      simp only [Bool.and_eq_true, LHSTaggedWord.isValid, beq_iff_eq] at hwf
+      exact hwf.1.2.2
     have hdComb : wordLinearComb₀ P desc forgery.vec.data pk.dataGenerators =
         P.G₀.encode desc (∑ i : Fin d,
           (forgery.vec.toTaggedVec (P.G₀.order desc) d m).data i •
             decode₀Fin P desc pk.dataGenerators d i) :=
-      wordLinearComb₀_eq P desc forgery.vec.data pk.dataGenerators hvd hpkLen
+      wordLinearComb₀_eq P desc hvd hpkLen
     have hcComb : wordLinearComb₀ P desc forgery.vec.coeff
           ((List.range m).map fun j => P.G₀.encode desc (H' forgery.id j)) =
         P.G₀.encode desc (∑ j : Fin m,
           (forgery.vec.toTaggedVec (P.G₀.order desc) d m).coeff j • H forgery.id j) := by
-      rw [wordLinearComb₀_eq P desc forgery.vec.coeff _ hvc hlen]
+      rw [wordLinearComb₀_eq P desc hvc hlen]
       refine congrArg (P.G₀.encode desc) (Finset.sum_congr rfl fun j _ => ?_)
       simp [H', j.isLt, List.getD_eq_getElem?_getD, P.decode₀_encode,
         LHSTaggedWord.toTaggedVec]
@@ -704,9 +683,10 @@ theorem runWith_lhsWordVerify_det (P : DecodablePairingGroupFamily) (desc : P.G�
 /-- Exact evaluation of `lhsWordSignBasis` against a deterministic tag map `H` agrees with
 `LinearHomomorphicSig.signBasis`. -/
 theorem runWith_lhsWordSignBasis_det (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (d m limit sk : ℕ) (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
+    {d m limit : ℕ} (sk : ℕ)
+    (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
     (gs : Fin d → P.G₀.Carrier desc) (pkElem : P.G₁.Carrier desc)
-    (H : List Bool → Fin m → P.G₀.Carrier desc) (fid : List Bool) (basis : List (List ℕ))
+    (H : List Bool → Fin m → P.G₀.Carrier desc) (fid : List Bool) {basis : List (List ℕ)}
     (hbasis : isValidBasis d m basis = true) :
     ProbOracleComp.runWith (lhsTagOracleWordHandler P desc
         (fun p (_ : Unit) => pure (if hj : p.2 < m then H p.1 ⟨p.2, hj⟩ else 0, ())))
@@ -721,10 +701,12 @@ theorem runWith_lhsWordSignBasis_det (P : DecodablePairingGroupFamily) (desc : P
   have hq := runWith_lhsQueryTags_det P desc m limit hlim H' fid
   rw [lhsWordSignBasis, ProbOracleComp.runWith_map, hq, PMF.pure_map]
   have hblen : basis.length = m := by
-    simp only [isValidBasis, Bool.and_eq_true, beq_iff_eq] at hbasis; exact hbasis.1
+    simp only [isValidBasis, Bool.and_eq_true, beq_iff_eq] at hbasis
+    exact hbasis.1
   have hbrow : ∀ j (hj : j < basis.length), basis[j].length = d := by
     simp only [isValidBasis, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hbasis
-    intro j hj; exact hbasis.2 basis[j] (List.getElem_mem hj)
+    intro j hj
+    exact hbasis.2 basis[j] (List.getElem_mem hj)
   refine congrArg (fun l => PMF.pure ((⟨fid, l⟩ : LHSWordBasisSig), ())) ?_
   apply List.ext_getElem (by simp [hblen])
   intro j hj1 _
@@ -735,13 +717,13 @@ theorem runWith_lhsWordSignBasis_det (P : DecodablePairingGroupFamily) (desc : P
   have hrow :
       wordLinearComb₀ P desc basis[j] (List.ofFn fun i : Fin d => P.G₀.encode desc (gs i)) =
       P.G₀.encode desc (∑ i : Fin d, (basis[j].getD i.val 0 : ZMod (P.G₀.order desc)) • gs i) := by
-    rw [wordLinearComb₀_eq P desc _ _ hrowLen hgsLen]
+    rw [wordLinearComb₀_eq P desc hrowLen hgsLen]
     refine congrArg (P.G₀.encode desc) (Finset.sum_congr rfl fun i _ => ?_)
     simp [List.getD_eq_getElem?_getD, P.decode₀_encode]
-  have htag : elem₀OrZero P desc
+  have htag : P.elem₀OrZero desc
         (((List.range m).map fun r => P.G₀.encode desc (H' fid r)).getD j []) =
       P.G₀.encode desc (H fid ⟨j, hjm⟩) := by
-    simp [H', hjm, List.getD_eq_getElem?_getD, elem₀OrZero_encode]
+    simp [H', hjm, List.getD_eq_getElem?_getD, DecodablePairingGroupFamily.elem₀OrZero_encode]
   simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, List.getElem_ofFn]
   have hrow' : wordLinearComb₀ P desc basis[j]
       (List.ofFn fun i : Fin d => P.G₀.encode desc (gs i)) =
@@ -749,7 +731,7 @@ theorem runWith_lhsWordSignBasis_det (P : DecodablePairingGroupFamily) (desc : P
         (((basis[j].getD i.val 0 : ℕ) : ZMod (P.G₀.order desc))) • gs i) := hrow
   change P.G₀.smul (desc, sk, P.G₀.add (desc,
       wordLinearComb₀ P desc basis[j] (List.ofFn fun i : Fin d => P.G₀.encode desc (gs i)),
-      elem₀OrZero P desc (((List.range m).map fun r => P.G₀.encode desc (H' fid r)).getD j []))) =
+      P.elem₀OrZero desc (((List.range m).map fun r => P.G₀.encode desc (H' fid r)).getD j []))) =
     P.G₀.encode desc (signBasis (lhsParams P desc gs H) (sk : ZMod (P.G₀.order desc)) fid
       (toBasis d m basis) ⟨j, hjm⟩)
   rw [hrow', htag, P.G₀.add_encode, P.G₀.smul_encode]
@@ -760,10 +742,10 @@ theorem runWith_lhsWordSignBasis_det (P : DecodablePairingGroupFamily) (desc : P
 /-- **Completeness of `lhsWordSignBasis` under `lhsWordVerify`**: every signature produced by
 `lhsWordSignBasis` for a valid basis verifies under `lhsWordVerify` against `⟨basis[j], e_j⟩`. -/
 theorem lhsWordSignBasis_verifies (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (d m limit sk : ℕ) (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
+    {d m limit sk : ℕ} (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
     (gs : Fin d → P.G₀.Carrier desc) (H : List Bool → Fin m → P.G₀.Carrier desc)
-    (fid : List Bool) (basis : List (List ℕ)) (hbasis : isValidBasis d m basis = true)
-    (res : LHSWordBasisSig)
+    {fid : List Bool} {basis : List (List ℕ)} (hbasis : isValidBasis d m basis = true)
+    {res : LHSWordBasisSig}
     (hres : (res, ()) ∈ (ProbOracleComp.runWith (lhsTagOracleWordHandler P desc
         (fun p (_ : Unit) => pure (if hj : p.2 < m then H p.1 ⟨p.2, hj⟩ else 0, ())))
         (lhsWordSignBasis P m limit sk
@@ -779,13 +761,14 @@ theorem lhsWordSignBasis_verifies (P : DecodablePairingGroupFamily) (desc : P.G�
             ⟨desc, List.ofFn (fun i => P.G₀.encode desc (gs i)),
               P.G₁.encode desc ((sk : ZMod (P.G₀.order desc)) • P.G₁.generator desc)⟩
             ⟨res.id, vec, res.sigs.getD j.val []⟩) ()).support := by
-  have hsign := runWith_lhsWordSignBasis_det P desc d m limit sk hlim gs
-    ((sk : ZMod (P.G₀.order desc)) • P.G₁.generator desc) H fid basis hbasis
+  have hsign := runWith_lhsWordSignBasis_det P desc sk hlim gs
+    ((sk : ZMod (P.G₀.order desc)) • P.G₁.generator desc) H fid hbasis
   simp only [hsign, PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hres
   obtain ⟨rfl, -⟩ := hres
   intro j
   have hblen : basis.length = m := by
-    simp only [isValidBasis, Bool.and_eq_true, beq_iff_eq] at hbasis; exact hbasis.1
+    simp only [isValidBasis, Bool.and_eq_true, beq_iff_eq] at hbasis
+    exact hbasis.1
   have hbrow : (basis.getD j.val []).length = d := by
     simp only [isValidBasis, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hbasis
     have hj : j.val < basis.length := hblen ▸ j.isLt
@@ -807,7 +790,7 @@ theorem lhsWordSignBasis_verifies (P : DecodablePairingGroupFamily) (desc : P.G�
     ⟨basis.getD j.val [], List.ofFn fun r : Fin m => if r = j then 1 else 0⟩
   let sigsList := List.ofFn fun r : Fin m => P.G₀.encode desc (signBasis (lhsParams P desc gs H)
     (sk : ZMod (P.G₀.order desc)) fid (toBasis d m basis) r)
-  have hver := runWith_lhsWordVerify_det P desc d m limit hlim H pk rfl
+  have hver := runWith_lhsWordVerify_det P desc d hlim H pk rfl
     ⟨fid, vec, sigsList.getD j.val []⟩
   change (true, ()) ∈ (ProbOracleComp.runWith (lhsTagOracleWordHandler P desc
     (fun p (_ : Unit) => pure (if hj : p.2 < m then H p.1 ⟨p.2, hj⟩ else 0, ())))
@@ -831,8 +814,8 @@ theorem lhsWordSignBasis_verifies (P : DecodablePairingGroupFamily) (desc : P.G�
 verifying `(vec, sig)` pairs with arbitrary natural-number weights produces a pair that passes
 `lhsVerifyPred` (and hence `lhsWordVerify`). -/
 theorem lhsWordCombine_verifies (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (d m k : ℕ) (gs : Fin d → P.G₀.Carrier desc) (pkElem : P.G₁.Carrier desc)
-    (H : List Bool → Fin m → P.G₀.Carrier desc) (fid : List Bool) (coeffs : List ℕ)
+    {d m k : ℕ} (gs : Fin d → P.G₀.Carrier desc) (pkElem : P.G₁.Carrier desc)
+    {H : List Bool → Fin m → P.G₀.Carrier desc} {fid : List Bool} (coeffs : List ℕ)
     (vecs : List LHSTaggedWord) (sigs : List (List Bool))
     (hc : coeffs.length = k) (hv : vecs.length = k) (hs : sigs.length = k)
     (hver : ∀ j : Fin k,
@@ -846,18 +829,16 @@ theorem lhsWordCombine_verifies (P : DecodablePairingGroupFamily) (desc : P.G₀
   have hord : P.G₀.order desc ≠ 0 := (P.G₀.prime_order desc).ne_zero
   have hvalid : ∀ j : Fin k, (vecs.getD j.val ⟨[], []⟩).data.length = d ∧
       (vecs.getD j.val ⟨[], []⟩).coeff.length = m := fun j => by
-    have hvj := (lhsVerifyPred_eq_true_iff P desc d m gs pkElem H _).mp (hver j) |>.1
+    have hvj := (lhsVerifyPred_eq_true_iff P desc gs pkElem H _).mp (hver j) |>.1
     simpa only [LHSTaggedWord.isValid, Bool.and_eq_true, beq_iff_eq] using hvj
-  have hvd : ∀ v ∈ vecs.map LHSTaggedWord.data, v.length = d := by
-    rintro v hmv
-    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hmv
+  have hfieldLen {dim : ℕ} (f : LHSTaggedWord → List ℕ)
+      (hf : ∀ j : Fin k, (f (vecs.getD j.val ⟨[], []⟩)).length = dim) :
+      ∀ v ∈ vecs.map f, v.length = dim := fun _ hmv => by
+    obtain ⟨_, hw, rfl⟩ := List.mem_map.mp hmv
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hw
-    simpa [List.getD_eq_getElem?_getD, hj] using (hvalid ⟨j, hv ▸ hj⟩).1
-  have hvc : ∀ v ∈ vecs.map LHSTaggedWord.coeff, v.length = m := by
-    rintro v hmv
-    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hmv
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hw
-    simpa [List.getD_eq_getElem?_getD, hj] using (hvalid ⟨j, hv ▸ hj⟩).2
+    simpa [List.getD_eq_getElem?_getD, hj] using hf ⟨j, hv ▸ hj⟩
+  have hvd := hfieldLen LHSTaggedWord.data fun j => (hvalid j).1
+  have hvc := hfieldLen LHSTaggedWord.coeff fun j => (hvalid j).2
   rw [lhsVerifyPred_eq_true_iff]
   let αFin : Fin k → ZMod (P.G₀.order desc) := fun j => (coeffs.getD j.val 0 : ZMod _)
   let vecsFin : Fin k → TaggedVec (P.G₀.order desc) d m :=
@@ -866,9 +847,9 @@ theorem lhsWordCombine_verifies (P : DecodablePairingGroupFamily) (desc : P.G₀
     fun j => (P.decode₀ desc (sigs.getD j.val [])).getD 0
   refine ⟨?_, combine αFin sigsFin, ?_, ?_⟩
   · simp [lhsWordCombine, LHSTaggedWord.isValid,
-      length_wordVecLinComb_eq _ d coeffs _ hvd,
-      length_wordVecLinComb_eq _ m coeffs _ hvc]
-  · simp only [lhsWordCombine, wordLinearComb₀_eq P desc coeffs sigs hc hs, P.decode₀_encode]
+      length_wordVecLinComb _ coeffs hvd,
+      length_wordVecLinComb _ coeffs hvc]
+  · simp only [lhsWordCombine, wordLinearComb₀_eq P desc hc hs, P.decode₀_encode]
     rfl
   · have htvComb : ((lhsWordCombine P desc d m coeffs vecs sigs).1.toTaggedVec
         (P.G₀.order desc) d m) = combineVec αFin vecsFin := by
@@ -878,8 +859,7 @@ theorem lhsWordCombine_verifies (P : DecodablePairingGroupFamily) (desc : P.G₀
             ZMod (P.G₀.order desc)) =
           ∑ j : Fin k, αFin j * (f (vecs.getD j.val ⟨[], []⟩) |>.getD r.val 0 :
             ZMod (P.G₀.order desc)) := by
-        rw [wordVecLinComb_getD_cast (d := dim) hord coeffs (vecs.map f) hc (by simp [hv]) hf
-          r.isLt]
+        rw [natCast_getD_wordVecLinComb hord (vecs.map f) hc (by simp [hv]) hf r.isLt]
         refine Finset.sum_congr rfl fun j _ => ?_
         have hm : (vecs.map f).getD j.val [] = f (vecs.getD j.val ⟨[], []⟩) := by
           simp [List.getD_eq_getElem?_getD, show j.val < vecs.length from hv ▸ j.isLt]
@@ -891,8 +871,7 @@ theorem lhsWordCombine_verifies (P : DecodablePairingGroupFamily) (desc : P.G₀
           hcoord m LHSTaggedWord.coeff hvc r
     rw [htvComb]
     refine verify_combine αFin vecsFin sigsFin fun j => ?_
-    obtain ⟨_, σj, hdecj, hverj⟩ := (lhsVerifyPred_eq_true_iff P desc d m gs pkElem H _).mp
-      (hver j)
+    obtain ⟨_, σj, hdecj, hverj⟩ := (lhsVerifyPred_eq_true_iff P desc gs pkElem H _).mp (hver j)
     dsimp only [sigsFin, vecsFin]
     rw [hdecj]
     exact hverj

@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -67,6 +67,8 @@ original to this library.
 * `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.nonnegRank_le`,
   `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.rank_le`: nonnegative-rank and rank
   bounds on `Cslib.Communication.communicationMatrix` from unambiguous rectangle partitions.
+* `Cslib.Circuits.Frontier.Basis.HasUnambiguousRectangles.mixedCut`: multiplicative rectangle
+  budget across a matched cut with unmatched-wire alphabet `α` and local factors `M i` (original).
 * `Cslib.Circuits.Frontier.Basis.hasUnambiguousRectangles_copy_copy`,
   `Cslib.Circuits.Frontier.Basis.hasUnambiguousRectangles_xor_xor`: `2`-rectangle bounds.
 * `Cslib.Circuits.Frontier.Basis.hasUnambiguousRectangles_copy_andType`,
@@ -191,6 +193,46 @@ theorem HasUnambiguousRectangles.rank_le (R : Type*) [CommRing R] [StrongRankCon
   rw [← hcov.mul_eq_communicationMatrix R]
   exact (Matrix.rank_mul_le_right _ _).trans
     ((Matrix.rank_le_card_height _).trans_eq (Fintype.card_fin k))
+
+open Finset in
+/-- **Mixed-cut rectangle product** (original). If every local transfer matrix `M i` admits an
+unambiguous `k i`-rectangle partition, then the joint cut requiring matching values `a x = b y`
+on a finite unmatched-wire alphabet `α` and `M i (L i x) (R i y) = true` on every local factor `i`
+admits an unambiguous `Fintype.card α * ∏ i, k i`-rectangle partition. Local projections `L i` and
+`R i` may reuse coordinates; in particular, `u` unmatched Boolean wires (`α = Fin u → Bool`) and
+matched pairs with budgets `2, 3, 4` yield a budget of `2 ^ u * ∏ i, k i`. -/
+theorem HasUnambiguousRectangles.mixedCut {ι α : Type*} [Fintype ι] [Fintype α] [DecidableEq α]
+    {m n : ι → Type*} {M : ∀ i, Matrix (m i) (n i) Bool} {k : ι → ℕ}
+    (h : ∀ i, HasUnambiguousRectangles (M i) (k i))
+    (a : m' → α) (b : n' → α) (L : ∀ i, m' → m i) (R : ∀ i, n' → n i) :
+    HasUnambiguousRectangles (Matrix.of fun x y =>
+      decide (a x = b y ∧ ∀ i, M i (L i x) (R i y) = true))
+      (Fintype.card α * ∏ i, k i) := by
+  classical
+  choose row col cover using h
+  let e : Fin (Fintype.card α * ∏ i, k i) ≃ (α × (∀ i, Fin (k i))) :=
+    (Fintype.equivFinOfCardEq (by
+      simp only [Fintype.card_prod, Fintype.card_pi, Fintype.card_fin])).symm
+  refine ⟨fun r x => decide ((e r).1 = a x ∧ ∀ i, row i ((e r).2 i) (L i x) = true),
+    fun r y => decide ((e r).1 = b y ∧ ∀ i, col i ((e r).2 i) (R i y) = true),
+    fun x y => ?_⟩
+  let T (i : ι) := univ.filter fun r : Fin (k i) => row i r (L i x) && col i r (R i y)
+  let U : Finset α := if a x = b y then {a x} else ∅
+  refine (Finset.card_equiv (t := U ×ˢ Fintype.piFinset T) e fun r => ?_).trans ?_
+  · simp only [U, T, mem_product, mem_filter, Fintype.mem_piFinset, mem_univ, true_and,
+      Bool.and_eq_true, decide_eq_true_eq, forall_and]
+    split_ifs with hab
+    · simp only [mem_singleton]
+      exact ⟨fun ⟨⟨h1, h2⟩, _, h4⟩ => ⟨h1, h2, h4⟩,
+        fun ⟨h1, h2, h4⟩ => ⟨⟨h1, h2⟩, h1.trans hab, h4⟩⟩
+    · simp only [notMem_empty, false_and, iff_false]
+      rintro ⟨⟨h1, _⟩, h3, _⟩
+      exact hab (h1.symm.trans h3)
+  · rw [card_product, Fintype.card_piFinset]
+    simp_rw [show ∀ i, (T i).card = if M i (L i x) (R i y) then 1 else 0 from
+      fun i => cover i (L i x) (R i y)]
+    rw [Fintype.prod_boole]
+    by_cases hab : a x = b y <;> simp [U, hab]
 
 end Rectangles
 
@@ -656,19 +698,16 @@ theorem nonnegRank_andXorMatrix_real :
           ⟨k, (Finset.mem_filter.mp hi).2, (Finset.mem_filter.mp hj).2⟩
         by_contra hf
         simp [Communication.communicationMatrix, hf] at hne
-    have hsub : supp ⊆ Finset.univ.biUnion rect := fun ⟨i, j⟩ hp => by
-      have hne : (T * U) i j ≠ 0 := by
-        simp [hTU, Communication.communicationMatrix, (Finset.mem_filter.mp hp).2]
-      obtain ⟨k, hik, hkj⟩ := (Matrix.mul_apply_ne_zero_iff_of_nonneg hT hU i j).1 hne
-      exact Finset.mem_biUnion.2 ⟨k, Finset.mem_univ k,
-        Finset.mem_product.2 ⟨Finset.mem_filter.2 ⟨Finset.mem_univ i, hik⟩,
-          Finset.mem_filter.2 ⟨Finset.mem_univ j, hkj⟩⟩⟩
     have h8 : 8 ≤ 2 * r :=
-      calc 8 = supp.card := by decide
-        _ ≤ (Finset.univ.biUnion rect).card := Finset.card_le_card hsub
-        _ ≤ ∑ k : Fin r, (rect k).card := Finset.card_biUnion_le
-        _ ≤ ∑ _k : Fin r, 2 := Finset.sum_le_sum fun k _ => hrect_le k
-        _ = 2 * r := by simp [mul_comm]
+      (by decide : 8 = supp.card).trans_le <|
+        (Finset.card_le_card_mul_of_forall_exists (t := Finset.univ) rect (fun ⟨i, j⟩ hp => by
+          have hne : (T * U) i j ≠ 0 := by
+            simp [hTU, Communication.communicationMatrix, (Finset.mem_filter.mp hp).2]
+          obtain ⟨k, hik, hkj⟩ := (Matrix.mul_apply_ne_zero_iff_of_nonneg hT hU i j).1 hne
+          exact ⟨k, Finset.mem_univ k, Finset.mem_product.2
+            ⟨Finset.mem_filter.2 ⟨Finset.mem_univ i, hik⟩,
+              Finset.mem_filter.2 ⟨Finset.mem_univ j, hkj⟩⟩⟩)
+          fun k _ => hrect_le k).trans_eq (by simp [mul_comm])
     exact_mod_cast (by omega : 4 ≤ r)
 
 end Cslib.Circuits.Frontier.Basis

@@ -6,11 +6,13 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Combinatorics.DepthReduction
+import CslibFrontier.Foundations.Combinatorics.DualPolar.SymplecticTwoTwo
 import CslibFrontier.Foundations.Combinatorics.Expander.AffinePlane
 import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Combinatorics.PowersetTail
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
@@ -24,8 +26,10 @@ Each headline theorem of the combinatorics area is applied to a small explicit o
 hypotheses are checked, and where possible the conclusion is compared with a direct computation:
 the sunflower lemma and plucking on the edges of `K₅` and on three singletons, Valiant's depth
 reduction on a path, the ball bound on the 5-cycle, the central binomial and tail bounds at
-explicit sizes, and the expander mixing lemma, simple rotation maps, homomorphisms and connected
-components on small rotation maps. This shows that the hypotheses are satisfiable and pins down
+explicit sizes, the Stein–Lovász covering and transversal bounds on small non-uniform incidence
+systems, the expander mixing lemma, simple rotation maps, homomorphisms and connected
+components on small rotation maps, and the dual polar arrays at `C_2(2)`, `²A_3(2)`, `D_3(2)` and
+the `4`-cube. This shows that the hypotheses are satisfiable and pins down
 the counting conventions (for instance that `interedges` counts darts).
 -/
 
@@ -259,5 +263,211 @@ example : ¬ twoEdges.toSimpleGraph.Preconnected ∧
     rintro v (rfl | rfl) i <;> simp [twoEdges]
   have := twoEdges.mem_of_reachable hS (by simp) (h 0 2)
   simp at this
+
+/-! ### Stein–Lovász covering and transversal bounds -/
+
+-- Separating the primary Stein–Lovász bound `N / a + (M / v) ln a` (and its harmonic form
+-- `N / a + (M / v) (H_a - 1)`) from `H_a / p` on a non-degenerate `2 × 4` incidence matrix with no
+-- zero rows or columns (`N = 2`, `M = 4`, `v = 1`, `a = 2`, `p = 1 / 4`): column `0` hits both
+-- rows and columns `1, 2, 3` hit row `0`, giving `N / a + (H_2 - 1) / p = 3` and
+-- `N / a + (ln 2) / p = 1 + 4 ln 2 < 6 = H_2 / p`.
+example :
+    let hit : Fin 4 → Fin 2 → Prop := fun s w => s = 0 ∨ w = 0
+    (∃ G : Finset (Fin 4),
+      (∀ w ∈ (univ : Finset (Fin 2)), ∃ s ∈ G, hit s w) ∧
+        (G.card : ℝ) ≤ 3 ∧ (3 : ℝ) < (harmonic 2 : ℝ) / (1 / 4 : ℝ)) ∧
+    ∃ G : Finset (Fin 4),
+      (∀ w ∈ (univ : Finset (Fin 2)), ∃ s ∈ G, hit s w) ∧
+        (G.card : ℝ) ≤ 1 + 4 * Real.log 2 ∧
+          1 + 4 * Real.log 2 < (harmonic 2 : ℝ) / (1 / 4 : ℝ) := by
+  let hit : Fin 4 → Fin 2 → Prop := fun s w => s = 0 ∨ w = 0
+  have hdeg : ∀ w ∈ (univ : Finset (Fin 2)),
+      (1 / 4 : ℝ) * Fintype.card (Fin 4) ≤ ((univ.filter (hit · w)).card : ℝ) := by
+    intro w _
+    have h1 : 1 ≤ (univ.filter (hit · w)).card := by
+      revert w
+      decide
+    have h1R : (1 : ℝ) ≤ ((univ.filter (hit · w)).card : ℝ) := by exact_mod_cast h1
+    simp only [Fintype.card_fin]
+    linarith
+  have hH2 : (harmonic 2 : ℝ) = 3 / 2 := by
+    have h2 : harmonic 2 = 3 / 2 := by
+      change harmonic (1 + 1) = 3 / 2
+      rw [harmonic_succ, show (1 : ℕ) = 0 + 1 from rfl, harmonic_succ, harmonic_zero]
+      norm_num
+    rw [h2]
+    norm_num
+  have hcardW : (univ : Finset (Fin 2)).card = 2 := by decide
+  refine ⟨?_, ?_⟩
+  · obtain ⟨G, hGcov, hGharm⟩ := exists_cover_card_le_card_div_add_harmonic_sub_one_div hit
+      (p := 1 / 4) (a := 2) (by norm_num) (by decide) hdeg
+    refine ⟨G, hGcov, ?_, ?_⟩
+    · rw [hcardW, hH2] at hGharm
+      norm_num at hGharm
+      exact_mod_cast hGharm
+    · rw [hH2]
+      norm_num
+  · obtain ⟨G, hGcov, hGlog⟩ := exists_cover_card_le_card_div_add_log_div hit
+      (p := 1 / 4) (a := 2) (by norm_num) (by decide) hdeg
+    have hlog2 : Real.log 2 ≤ 1 := by
+      have := Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)
+      linarith
+    refine ⟨G, hGcov, ?_, ?_⟩
+    · rw [hcardW] at hGlog
+      norm_num at hGlog
+      linarith
+    · rw [hH2]
+      linarith
+
+-- Sharpness at `a = 1`: on `N = 1, M = 4, v = 1` (`p = 1 / 4`),
+-- `exists_cover_card_le_card_div_add_log_div` yields `|G| ≤ 1`, strictly beating `H_1 / p = 4`; on
+-- two disjoint pairs `{{0, 1}, {2, 3}}` in `Fin 4` (`v = 2`, `a = 1`),
+-- `exists_transversal_card_le_one_add_log` yields the exact bound `|T| ≤ 2`, strictly beating
+-- `2 * (1 + ln 2)`.
+example :
+    (∃ G : Finset (Fin 4),
+      (∀ w ∈ ({0} : Finset (Fin 1)), ∃ s ∈ G, s = 0 ∧ w = 0) ∧
+        (G.card : ℝ) ≤ 1 ∧ (1 : ℝ) < (harmonic 1 : ℝ) / (1 / 4 : ℝ)) ∧
+    ∃ T ⊆ (univ : Finset (Fin 4)),
+      (∀ A ∈ ({{0, 1}, {2, 3}} : Finset (Finset (Fin 4))), (T ∩ A).Nonempty) ∧
+        (T.card : ℝ) ≤ 2 ∧ (2 : ℝ) < 2 * (1 + Real.log 2) := by
+  refine ⟨?_, ?_⟩
+  · let hit : Fin 4 → Fin 1 → Prop := fun s w => s = 0 ∧ w = 0
+    have hdeg : ∀ w ∈ ({0} : Finset (Fin 1)),
+        (1 / 4 : ℝ) * Fintype.card (Fin 4) ≤ ((univ.filter (hit · w)).card : ℝ) := by
+      intro w hw
+      rw [mem_singleton.1 hw, show (univ.filter (hit · (0 : Fin 1))).card = 1 by decide]
+      simp only [Fintype.card_fin]
+      norm_num
+    obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_card_div_add_log_div hit
+      (p := 1 / 4) (a := 1) (by norm_num) le_rfl hdeg
+    have hH1 : (harmonic 1 : ℝ) = 1 := by
+      rw [show (1 : ℕ) = 0 + 1 from rfl, harmonic_succ, harmonic_zero]
+      norm_num
+    refine ⟨G, hGcov, ?_, ?_⟩
+    · simp only [card_singleton, Nat.cast_one, Real.log_one, zero_div, add_zero, div_one] at hGcard
+      exact hGcard
+    · rw [hH1]
+      norm_num
+  · let F : Finset (Finset (Fin 4)) := {{0, 1}, {2, 3}}
+    obtain ⟨T, hTX, hTcov, hTcard⟩ := exists_transversal_card_le_one_add_log
+      (X := (univ : Finset (Fin 4))) (F := F) (by decide) (v := 2) (a := 1)
+      (by decide) (by decide) (by decide)
+    have hcard : (univ : Finset (Fin 4)).card = 4 := by decide
+    rw [hcard] at hTcard
+    have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+    exact ⟨T, hTX, hTcov, hTcard.trans_eq (by norm_num), by linarith⟩
+
+-- Non-uniform witness: on `F = {{0, 1}, {0, 1, 2}}` in `Fin 3` (`v = 2`, `a = 2`), vertex degrees
+-- are non-constant (`deg(0) = 2 ≠ 1 = deg(2)`), so uniformity fails, yet
+-- `exists_transversal_card_le_one_add_log` applies directly.
+example :
+    (¬ ∃ d : ℕ, ∀ x ∈ (univ : Finset (Fin 3)),
+        (({{0, 1}, {0, 1, 2}} : Finset (Finset (Fin 3))).filter (x ∈ ·)).card = d) ∧
+      ∃ T ⊆ (univ : Finset (Fin 3)),
+        (∀ A ∈ ({{0, 1}, {0, 1, 2}} : Finset (Finset (Fin 3))), (T ∩ A).Nonempty) ∧
+          (T.card : ℝ) ≤ (3 : ℝ) / 2 * (1 + Real.log 2) := by
+  let F : Finset (Finset (Fin 3)) := {{0, 1}, {0, 1, 2}}
+  refine ⟨?_, ?_⟩
+  · rintro ⟨d, hd⟩
+    have h0 : d = 2 := (hd 0 (mem_univ 0)).symm.trans (by decide)
+    have h2 : d = 1 := (hd 2 (mem_univ 2)).symm.trans (by decide)
+    omega
+  · obtain ⟨T, hTX, hTcov, hTcard⟩ := exists_transversal_card_le_one_add_log
+      (X := (univ : Finset (Fin 3))) (F := F) (by decide) (v := 2) (a := 2)
+      (by decide) (by decide) (by decide)
+    have hcard : (univ : Finset (Fin 3)).card = 3 := by decide
+    rw [hcard] at hTcard
+    exact ⟨T, hTX, hTcov, by simpa using hTcard⟩
+
+-- Arbitrary threshold `a < max_s deg(s)`: on `W = univ : Finset (Fin 3)` and `S = Fin 4` with
+-- `hit s w ↔ s = 0` (`p = 1 / 4`), test `0` hits `3 > 1` elements so `hmax` fails at `a = 1`, yet
+-- `exists_cover_card_le_card_div_add_log_div` applies directly and gives `|G| ≤ 3`.
+example :
+    let hit : Fin 4 → Fin 3 → Prop := fun s _ => s = 0
+    (¬ ∀ s : Fin 4, ((univ : Finset (Fin 3)).filter (hit s ·)).card ≤ 1) ∧
+      ∃ G : Finset (Fin 4),
+        (∀ w ∈ (univ : Finset (Fin 3)), ∃ s ∈ G, hit s w) ∧ (G.card : ℝ) ≤ 3 := by
+  let hit : Fin 4 → Fin 3 → Prop := fun s _ => s = 0
+  refine ⟨fun h => absurd (h 0) (by decide), ?_⟩
+  have hdeg : ∀ w ∈ (univ : Finset (Fin 3)),
+      (1 / 4 : ℝ) * Fintype.card (Fin 4) ≤ ((univ.filter (hit · w)).card : ℝ) := fun _ _ => by
+    rw [show (univ.filter (fun s : Fin 4 => s = 0)).card = 1 by decide]
+    norm_num
+  obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_card_div_add_log_div hit
+    (p := 1 / 4) (a := 1) (by norm_num) le_rfl hdeg
+  exact ⟨G, hGcov, by simpa using hGcard⟩
+
+/-! ### Dual polar arrays and the graph `C_2(2)` -/
+
+-- The array of `C_2(2)` (`m = 2`, `q = 2`, `s = q ^ e = 2`): `15` vertices in shells of sizes
+-- `1, 6, 8`, with `b = (6, 4, 0)` and `c = (0, 1, 3)`.
+example : DualPolar.vertexCount 2 (2 : ℕ) 2 = 15 ∧
+    (List.range 3).map (DualPolar.shellSize 2 (2 : ℕ) 2) = [1, 6, 8] ∧
+    (List.range 3).map (DualPolar.b 2 (2 : ℕ) 2) = [6, 4, 0] ∧
+    (List.range 3).map (DualPolar.c (2 : ℕ)) = [0, 1, 3] := by decide
+
+-- Its eigenvalues are `6, 1, -3`, the numbers `a_j` are `0, 1, 3`, and the spectral gap is
+-- `5 / 6 = 1 - 1 / 2 + (2 + 2) / (2 * 2 * 3)`.
+example : (List.range 3).map (DualPolar.eigenvalue 2 (2 : ℤ) 2) = [6, 1, -3] ∧
+    (List.range 3).map (DualPolar.a 2 (2 : ℤ) 2) = [0, 1, 3] := by decide
+
+example : DualPolar.spectralGap 2 (2 : ℚ) 2 = 5 / 6 ∧
+    1 - (2 : ℚ)⁻¹ < DualPolar.spectralGap 2 2 2 := by
+  refine ⟨?_, DualPolar.one_sub_inv_lt_spectralGap 2 (by norm_num) (by norm_num) (by decide)⟩
+  rw [DualPolar.spectralGap_eq 2 (by norm_num) (by norm_num) (by decide)]
+  norm_num [Finset.sum_range_succ]
+
+-- The eigenvectors are `(1, 1, 1)`, `(-12, -2, 3)` and `(4, -2, 1)`, multiples of the standard
+-- sequences `(1, θ / 6, …)`; they are orthogonal for the weights `1, 6, 8` of the shells.
+example : (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 0) = [1, 1, 1] ∧
+    (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 1) = [-12, -2, 3] ∧
+    (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 2) = [4, -2, 1] := by decide
+
+example : ∀ j l : Fin 3, j ≠ l → ∑ i ∈ range 3, DualPolar.shellSize 2 (2 : ℤ) 2 i *
+    DualPolar.eigenvector 2 2 2 j i * DualPolar.eigenvector 2 2 2 l i = 0 := by decide
+
+-- Over `ℤ` (no field needed), `hasEigenvector_intersectionMatrix` verifies that `![-12, -2, 3]`
+-- is a `1`-eigenvector of `C_2(2)`'s intersection matrix, `eigenvalue_strictAntiOn` orders its
+-- spectrum, and `eigenvalue_self_eq_neg_eigenvalue_zero_iff` distinguishes `D_3(2)` (`s = 1`)
+-- from `C_2(2)` (`s = 2`).
+example :
+    (DualPolar.intersectionMatrix 2 (2 : ℤ) 2).mulVec ![-12, -2, 3] = ![-12, -2, 3] ∧
+    DualPolar.eigenvalue 2 (2 : ℤ) 2 2 < DualPolar.eigenvalue 2 (2 : ℤ) 2 0 ∧
+    DualPolar.eigenvalue 3 (2 : ℤ) 1 3 = -DualPolar.eigenvalue 3 (2 : ℤ) 1 0 ∧
+    DualPolar.eigenvalue 2 (2 : ℤ) 2 2 ≠ -DualPolar.eigenvalue 2 (2 : ℤ) 2 0 := by
+  have hev := DualPolar.hasEigenvector_intersectionMatrix 2 (q := (2 : ℤ)) (s := 2)
+    (by decide) (by decide : 1 ≤ 2)
+  have hmem := Module.End.mem_eigenspace_iff.mp hev.1
+  have h1 : DualPolar.eigenvalue 2 (2 : ℤ) 2 1 = 1 := by decide
+  have hvec : (fun i : Fin 3 => DualPolar.eigenvector 2 (2 : ℤ) 2 1 i) = ![-12, -2, 3] := by
+    decide
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa [Matrix.mulVecLin_apply, h1, hvec] using hmem
+  · exact DualPolar.eigenvalue_strictAntiOn 2 (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  · exact (DualPolar.eigenvalue_self_eq_neg_eigenvalue_zero_iff 3 (q := (2 : ℤ)) (s := 1)
+      (by decide) (by decide)).mpr rfl
+  · intro h
+    have h21 : (2 : ℤ) = 1 :=
+      (DualPolar.eigenvalue_self_eq_neg_eigenvalue_zero_iff 2 (q := (2 : ℤ)) (s := 2)
+        (by decide) (by decide)).mp h
+    omega
+
+-- The Hermitian graph `²A_3(2)` (`m = 2`, `q = 4`, `s = q ^ (1 / 2) = 2`) has the parameters of
+-- a strongly regular graph `(27, 10, 1, 5)`.
+example : DualPolar.vertexCount 2 (4 : ℕ) 2 = 27 ∧ DualPolar.b 2 (4 : ℕ) 2 0 = 10 ∧
+    DualPolar.a 2 (4 : ℤ) 2 1 = 1 ∧ DualPolar.c (4 : ℕ) 2 = 5 := by decide
+
+-- `D_3(2)` (`s = 1`) is bipartite: `30` vertices and the symmetric spectrum `7, 2, -2, -7`.
+example : DualPolar.vertexCount 3 (2 : ℕ) 1 = 30 ∧
+    (List.range 4).map (DualPolar.eigenvalue 3 (2 : ℤ) 1) = [7, 2, -2, -7] := by decide
+
+-- At `q = 1` and `s = 1` nothing divides by `q - 1`, and the array is that of the `4`-cube:
+-- `2 ^ 4` vertices, `b_j = 4 - j`, `c_j = j` and eigenvalues `4 - 2 j`.
+example : DualPolar.vertexCount 4 (1 : ℕ) 1 = 16 ∧
+    (List.range 5).map (DualPolar.b 4 (1 : ℕ) 1) = [4, 3, 2, 1, 0] ∧
+    (List.range 5).map (DualPolar.c (1 : ℕ)) = [0, 1, 2, 3, 4] ∧
+    (List.range 5).map (DualPolar.eigenvalue 4 (1 : ℤ) 1) = [4, 2, 0, -2, -4] := by decide
 
 end CslibFrontierTests.CombinatoricsExamples

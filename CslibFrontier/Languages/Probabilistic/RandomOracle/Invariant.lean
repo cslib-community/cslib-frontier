@@ -8,9 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -29,7 +33,10 @@ For the association-list implementation `memoize dist`, `RandomOracle.mem_suppor
 `RandomOracle.nodup_fst_of_mem_support_memoize`, and `RandomOracle.mem_support_run_memoize_lookup`
 provide the analogous single-step key-distinctness preservation, first-occurrence `List.lookup`
 monotonicity, entry retention, pure-evaluation, and deterministic replay invariants on arbitrary
-initial association lists without requiring `Nodup` keys or support invariants.
+initial association lists without requiring `Nodup` keys or support invariants. For
+`ProbOracleComp.runWith`, `RandomOracle.runWith_memoize_map_fst_eq_answer` and
+`RandomOracle.runWith_memoize_bind_answer` provide direct left-to-right rewrite bridges from
+`memoize dist` to `answer dist` via `ofList`.
 
 ## Main definitions
 
@@ -41,16 +48,44 @@ initial association lists without requiring `Nodup` keys or support invariants.
 * `Cslib.OracleComp.mem_support_runWith_answer_invariant`: the cache invariant of supported runs.
 * `Cslib.OracleComp.map_fst_runWith_answer_eq_pure`: oracle programs that are constant on the
   support of `dist` are deterministic under the lazy random oracle.
+* `Cslib.OracleComp.map_fst_runWith_answer_eq_of_evalPure`: two oracle programs with equal
+  `evalPure` on the pointwise support of `dist` have the same output marginal under
+  `RandomOracle.answer dist` from any support-valid cache.
 * `Cslib.RandomOracle.mem_support_memoize_lookup`,
   `Cslib.RandomOracle.nodup_fst_of_mem_support_memoize`,
   `Cslib.RandomOracle.mem_support_run_memoize_lookup`: single-step key-distinctness preservation
   and single-step / multi-step `List.lookup` monotonicity, entry retention, pure simulation, and
   deterministic replay for `memoize` on arbitrary initial traces.
+* `Cslib.RandomOracle.mem_support_runWith_memoize_lookup_of_some`,
+  `Cslib.RandomOracle.mem_support_runWith_memoize_mapM_query`,
+  `Cslib.RandomOracle.runWith_memoize_bind_query_of_none`,
+  `Cslib.RandomOracle.runWith_memoize_lookup_congr_gen`,
+  `Cslib.RandomOracle.runWith_memoize_lookup_congr`,
+  `Cslib.RandomOracle.answer_none_of_ne`,
+  `Cslib.RandomOracle.answer_cache_none_of_not_mem_transcript`,
+  `Cslib.RandomOracle.answer_decide_eq_true`,
+  `Cslib.RandomOracle.runWith_answer_discard_prefix_withTranscript`,
+  `Cslib.RandomOracle.runWith_memoize_discard_prog`: lookup preservation, list-query support
+  implication, post-run query marginal, cache lookup-equivalence congruence, unqueried-key
+  freshness and single-guess probability, and discarding unused prefix programs under
+  `ProbOracleComp.runWith`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
+
+/-- Commutation step for dropping a single unused lazy-RO query `q` past a subsequent query `q'`. -/
+private theorem answer_drop_query_step.{u} {ι : Type u} {spec : ι → Type u} {β : Type u}
+    [DecidableEq ι] (dist : (q : ι) → PMF (spec q)) (q q' : ι)
+    (cache : RandomOracle.Cache spec) (k : spec q' → RandomOracle.Cache spec → PMF β)
+    (ih : ∀ v c, ((RandomOracle.answer dist q c).bind fun p => k v p.2) = k v c) :
+    ((RandomOracle.answer dist q cache).bind fun p =>
+        (RandomOracle.answer dist q' p.2).bind fun p' => k p'.1 p'.2) =
+      (RandomOracle.answer dist q' cache).bind fun p' => k p'.1 p'.2 := by
+  simpa only [pmf_norm, ih] using congrArg
+    (PMF.bind · fun z : (spec q × spec q') × RandomOracle.Cache spec => k z.1.2 z.2)
+    (RandomOracle.answer_comm dist q q' cache)
 
 namespace OracleComp
 
@@ -85,23 +120,23 @@ private theorem mem_support_runWith_answer_ext [DecidableEq ι] (dist : (q : ι)
     supp_cases hmem [runWith_pure] with ⟨rfl, rfl⟩
     exact ⟨fun _ _ h => h, fun _ _ => rfl, fun _ _ _ => rfl⟩
   | query_bind q cont ih =>
-    rw [runWith_freeMBind, runWith_query] at hmem
-    supp_cases hmem with ⟨⟨ans, cache₁⟩, hans, hcont⟩
+    supp_cases hmem [runWith_freeMBind, runWith_query] with ⟨⟨ans, cache₁⟩, hans, hcont⟩
     obtain ⟨hq_ans, hsub₁⟩ :
         cache₁ q = some ans ∧ ∀ q' v', cache q' = some v' → cache₁ q' = some v' := by
       rcases (mem_support_answer_iff dist q).mp hans with ⟨hq, rfl⟩ | ⟨hq, -, rfl⟩
       · exact ⟨hq, fun _ _ h => h⟩
-      · refine ⟨Function.update_self q (some ans) cache, fun q' v' hq' => ?_⟩
-        rw [Function.update_of_ne (by rintro rfl; simp [hq] at hq'), hq']
+      · exact ⟨Function.update_self ..,
+          fun q' v' hq' => by rcases eq_or_ne q' q with rfl | hne <;> simp_all⟩
     obtain ⟨hsub₂, heval, hreplay⟩ := ih ans hcont
-    refine ⟨fun q' v' h => hsub₂ q' v' (hsub₁ q' v' h), fun h hh => ?_,
-      fun handler s hrep => ?_⟩
-    · simp only [PFunctor.FreeM.bind_eq_bind, evalPure_bind, evalPure_query,
-        hh q ans (hsub₂ q ans hq_ans)]
-      exact heval h hh
-    · rw [← runWith_eq_run_interpret, runWith_freeMBind, runWith_query,
-        hrep q ans (hsub₂ q ans hq_ans), PMF.pure_bind, runWith_eq_run_interpret]
-      exact hreplay handler s hrep
+    exact ⟨fun q' v' h => hsub₂ q' v' (hsub₁ q' v' h),
+      fun h hh => by
+        simp only [PFunctor.FreeM.bind_eq_bind, evalPure_bind, evalPure_query,
+          hh q ans (hsub₂ q ans hq_ans)]
+        exact heval h hh,
+      fun handler s hrep => by
+        rw [← runWith_eq_run_interpret, runWith_freeMBind, runWith_query,
+          hrep q ans (hsub₂ q ans hq_ans), PMF.pure_bind, runWith_eq_run_interpret]
+        exact hreplay handler s hrep⟩
 
 /-- Multi-step invariant of `runWith (RandomOracle.answer dist)`: any outcome `(res, cache')` in
 the support of a run from `cache` produces a final cache `cache'` extending `cache` whose entries
@@ -116,20 +151,13 @@ theorem mem_support_runWith_answer_invariant [DecidableEq ι] (dist : (q : ι) �
       (∀ h : (q : ι) → spec q,
         (∀ q' v', cache' q' = some v' → h q' = v') → res = evalPure h prog) := by
   obtain ⟨hsub, heval, -⟩ := mem_support_runWith_answer_ext dist prog hmem
-  refine ⟨hsub, ?_, heval⟩
-  refine run_interpret_invariant (RandomOracle.answer dist)
+  refine ⟨hsub, run_interpret_invariant (RandomOracle.answer dist)
     (fun c => ∀ q' v', c q' = some v' → v' ∈ (dist q').support)
     (fun q c hc _ _ hstep q' v' hq' => ?_) prog cache hsupp res cache'
-    (runWith_eq_run_interpret (RandomOracle.answer dist) prog cache ▸ hmem)
+    (runWith_eq_run_interpret _ prog cache ▸ hmem), heval⟩
   rcases (mem_support_answer_iff dist q).mp hstep with ⟨-, rfl⟩ | ⟨-, hv, rfl⟩
   · exact hc q' v' hq'
-  · by_cases hne : q' = q
-    · subst hne
-      rw [Function.update_self] at hq'
-      cases hq'
-      exact hv
-    · rw [Function.update_of_ne hne] at hq'
-      exact hc q' v' hq'
+  · rcases eq_or_ne q' q with rfl | hne <;> simp_all
 
 /-- Extend a partial cache `cache` to a total deterministic oracle by returning `v` when
 `cache q = some v` and otherwise choosing an element in `(dist q).support`. -/
@@ -146,10 +174,10 @@ theorem cacheOracle_mem_support (dist : (q : ι) → PMF (spec q))
     {cache : RandomOracle.Cache spec}
     (hsupp : ∀ q' v', cache q' = some v' → v' ∈ (dist q').support) (q : ι) :
     cacheOracle dist cache q ∈ (dist q).support := by
-  unfold cacheOracle
   cases h : cache q with
-  | none => exact Classical.choose_spec (dist q).support_nonempty
-  | some v => exact hsupp q v h
+  | none => simpa only [cacheOracle, h, Option.getD_none] using
+      Classical.choose_spec (dist q).support_nonempty
+  | some v => simpa only [cacheOracle, h, Option.getD_some] using hsupp q v h
 
 /-- If an oracle program evaluates to `a` under every deterministic oracle drawn from the
 point-wise support of `dist`, then running it under the lazy random oracle
@@ -158,17 +186,70 @@ theorem map_fst_runWith_answer_eq_pure [DecidableEq ι] (dist : (q : ι) → PMF
     (prog : OracleComp spec α) (a : α)
     (hprog : ∀ h : (q : ι) → spec q, (∀ q, h q ∈ (dist q).support) → evalPure h prog = a) :
     (runWith (RandomOracle.answer dist) prog (fun _ => none)).map Prod.fst = PMF.pure a := by
-  refine (Probability.PMF.map_congr_on_support _ Prod.fst (Function.const _ a) ?_).trans
-    (PMF.map_const _ a)
-  rintro ⟨res, cache'⟩ hmem
+  refine (Probability.PMF.map_congr_on_support _ Prod.fst (Function.const _ a)
+    fun ⟨res, cache'⟩ hmem => ?_).trans (PMF.map_const _ a)
   obtain ⟨-, hsupp', heval⟩ := mem_support_runWith_answer_invariant dist prog (by simp) hmem
-  have heq := heval (cacheOracle dist cache')
-    (fun _ _ h => cacheOracle_eq_of_eq_some dist cache' h)
-  exact heq.trans (hprog (cacheOracle dist cache') (cacheOracle_mem_support dist hsupp'))
+  exact (heval _ fun _ _ h => cacheOracle_eq_of_eq_some dist cache' h).trans
+    (hprog _ (cacheOracle_mem_support dist hsupp'))
+
+/-- Dropping a single unused lazy-RO query leaves the output marginal of `prog` unchanged. -/
+private theorem runWith_answer_drop_query {β : Type u} [DecidableEq ι]
+    (dist : (q : ι) → PMF (spec q)) (q : ι) (prog : OracleComp spec β)
+    (cache : RandomOracle.Cache spec) :
+    ((RandomOracle.answer dist q cache).bind fun p =>
+        (runWith (RandomOracle.answer dist) prog p.2).map Prod.fst) =
+      (runWith (RandomOracle.answer dist) prog cache).map Prod.fst := by
+  induction prog using OracleComp.induction generalizing cache with
+  | pure _ => simp only [runWith_pure, PMF.pure_map, PMF.bind_const]
+  | query_bind q' cont ih =>
+    simp only [runWith_freeMBind, runWith_query, PMF.map_bind]
+    exact answer_drop_query_step dist q q' cache
+      (fun v c => (runWith (RandomOracle.answer dist) (cont v) c).map Prod.fst) ih
+
+/-- Dropping an unused preceding lazy-RO program leaves the output marginal of `prog₂` unchanged. -/
+private theorem runWith_answer_drop_left {β : Type u} [DecidableEq ι]
+    (dist : (q : ι) → PMF (spec q)) (prog₁ : OracleComp spec α) (prog₂ : OracleComp spec β)
+    (cache : RandomOracle.Cache spec) :
+    ((runWith (RandomOracle.answer dist) prog₁ cache).bind fun p =>
+        (runWith (RandomOracle.answer dist) prog₂ p.2).map Prod.fst) =
+      (runWith (RandomOracle.answer dist) prog₂ cache).map Prod.fst := by
+  induction prog₁ using OracleComp.induction generalizing cache with
+  | pure _ => simp only [runWith_pure, PMF.pure_bind]
+  | query_bind q cont ih =>
+    simp only [runWith_freeMBind, runWith_query, PMF.bind_bind, ih]
+    exact runWith_answer_drop_query dist q prog₂ cache
+
+/-- Lazy-RO extensionality: two oracle programs with equal `evalPure` on every deterministic oracle
+drawn from the pointwise support of `dist` induce the same output marginal under
+`RandomOracle.answer dist` from any support-valid initial cache. -/
+theorem map_fst_runWith_answer_eq_of_evalPure [DecidableEq ι]
+    (dist : (q : ι) → PMF (spec q)) {prog₁ prog₂ : OracleComp spec α}
+    (cache : RandomOracle.Cache spec)
+    (hsupp : ∀ q v, cache q = some v → v ∈ (dist q).support)
+    (heq : ∀ h : (q : ι) → spec q, (∀ q, h q ∈ (dist q).support) →
+      evalPure h prog₁ = evalPure h prog₂) :
+    (runWith (RandomOracle.answer dist) prog₁ cache).map Prod.fst =
+      (runWith (RandomOracle.answer dist) prog₂ cache).map Prod.fst := by
+  refine (show (runWith (RandomOracle.answer dist) prog₁ cache).map Prod.fst =
+      (runWith (RandomOracle.answer dist) prog₁ cache).bind fun p₁ =>
+        (runWith (RandomOracle.answer dist) prog₂ p₁.2).map (Function.const _ p₁.1) from by
+      simp only [PMF.map_const]
+      rfl).trans <|
+    (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, c₁⟩ hm₁ => by
+      rcases mem_support_runWith_answer_invariant dist prog₁ hsupp hm₁ with ⟨_, hs₁, hv₁⟩
+      refine Probability.PMF.map_congr_on_support _ _ _ fun ⟨b, c₂⟩ hm₂ => ?_
+      rcases mem_support_runWith_answer_invariant dist prog₂ hs₁ hm₂ with ⟨hext, hs₂, hv₂⟩
+      exact (hv₁ (cacheOracle dist c₂) fun q v hv =>
+          cacheOracle_eq_of_eq_some dist c₂ (hext q v hv)).trans
+        ((heq _ (cacheOracle_mem_support dist hs₂)).trans
+          (hv₂ _ fun q v hv => cacheOracle_eq_of_eq_some dist c₂ hv).symm)).trans
+      (runWith_answer_drop_left dist prog₁ prog₂ cache)
 
 end OracleComp
 
 namespace RandomOracle
+
+open scoped ENNReal
 
 universe u
 
@@ -182,9 +263,9 @@ theorem mem_support_memoize_lookup {Query Value : Type u} [BEq Query] [LawfulBEq
       (∀ e ∈ tr, e ∈ tr₁) := by
   supp_cases hmem [mem_support_memoize_iff] with ⟨hlk, rfl⟩ | ⟨hlk, -, rfl⟩
   · exact ⟨hlk, fun _ _ h => h, fun _ h => h⟩
-  · refine ⟨by simp, fun k v hk => ?_, fun _ h => List.mem_cons_of_mem _ h⟩
-    have hne : k ≠ q := fun h => by subst h; simp [hlk] at hk
-    simpa [List.lookup_cons_of_ne hne] using hk
+  · exact ⟨by simp, fun k v hk => by rw [List.lookup_cons, beq_eq_false_iff_ne.mpr
+        fun h : k = q => Option.some_ne_none v (hk.symm.trans (h ▸ hlk)), hk],
+      fun _ h => List.mem_cons_of_mem _ h⟩
 
 /-- A single `memoize` call preserves distinctness of cache keys `(tr.map Prod.fst).Nodup`,
 since hits leave the trace unchanged and misses prepend an uncached key. -/
@@ -195,9 +276,9 @@ theorem nodup_fst_of_mem_support_memoize {Query Value : Type u} [BEq Query] [Law
     (tr₁.map Prod.fst).Nodup := by
   supp_cases hmem [mem_support_memoize_iff] with ⟨-, rfl⟩ | ⟨hlk, -, rfl⟩
   · exact hnodup
-  · refine List.nodup_cons.mpr ⟨fun hq => ?_, hnodup⟩
-    obtain ⟨e, he, heq⟩ := List.mem_map.mp hq
-    exact absurd (List.lookup_isSome_iff.mpr ⟨e, he, beq_iff_eq.mpr heq.symm⟩) (by simp [hlk])
+  · exact List.nodup_cons.mpr ⟨fun hq =>
+      let ⟨e, he, heq⟩ := List.mem_map.mp hq
+      absurd (List.lookup_isSome_iff.mpr ⟨e, he, beq_iff_eq.mpr heq.symm⟩) (by simp [hlk]), hnodup⟩
 
 /-- Multi-step lookup monotonicity, entry retention, pure simulation, and deterministic replay for
 `memoize` on arbitrary initial association lists (without requiring `Nodup` keys or support
@@ -214,17 +295,240 @@ theorem mem_support_run_memoize_lookup {Query Value α : Type u} [BEq Query] [La
         (∀ k v, tr'.lookup k = some v → trFinal.lookup k = some v) →
         (OracleComp.interpret (memoize dist) prog).run trFinal = PMF.pure (res, trFinal)) := by
   classical
-  have hmap : (res, ofList tr') ∈
-      (OracleComp.runWith (answer dist) prog (ofList tr)).support := by
-    rw [OracleComp.runWith_eq_run_interpret, ← run_interpret_memoize dist prog tr]
-    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨(res, tr'), hmem, rfl⟩
-  obtain ⟨hlk, heval, hreplay⟩ := OracleComp.mem_support_runWith_answer_ext dist prog hmap
-  have hsub : ∀ e ∈ tr, e ∈ tr' :=
+  obtain ⟨hlk, heval, hreplay⟩ := OracleComp.mem_support_runWith_answer_ext dist prog
+    ((OracleComp.runWith_eq_run_interpret _ prog _).symm ▸ run_interpret_memoize dist prog tr ▸
+      (PMF.mem_support_map_iff ..).mpr ⟨(res, tr'), hmem, rfl⟩)
+  exact ⟨hlk,
     OracleComp.run_interpret_invariant (memoize dist) (fun s => ∀ e ∈ tr, e ∈ s)
       (fun q _ hs _ _ hstep e he => (mem_support_memoize_lookup dist q hstep).2.2 e (hs e he))
-      prog tr (fun _ h => h) res tr' hmem
-  exact ⟨hlk, hsub, heval, fun trFinal hfinal =>
-    hreplay (memoize dist) trFinal fun q v hv => memoize_of_some dist q trFinal v (hfinal q v hv)⟩
+      prog tr (fun _ h => h) res tr' hmem,
+    heval, fun trFinal hfinal =>
+      hreplay (memoize dist) trFinal fun q v hv => memoize_of_some dist q trFinal v (hfinal q v hv)⟩
+
+/-- Any key already mapped to `some v` by `c.lookup` keeps the same `List.lookup` value after any
+supported `ProbOracleComp.runWith (memoize dist)` run. -/
+theorem mem_support_runWith_memoize_lookup_of_some {Q G α : Type} [BEq Q] [LawfulBEq Q]
+    (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α)
+    {c c' : List (Q × G)} {a : α} {q₀ : Q} {v : G}
+    (hc : c.lookup q₀ = some v)
+    (hmem : (a, c') ∈ (ProbOracleComp.runWith (memoize dist) prog c).support) :
+    c'.lookup q₀ = some v :=
+  ProbOracleComp.runWith_invariant (memoize dist) (fun s => s.lookup q₀ = some v)
+    (fun q _ hs _ _ hstep => (mem_support_memoize_lookup dist q hstep).2.1 q₀ v hs)
+    prog c hc a c' hmem
+
+/-- Running a `ProbOracleComp` against `memoize dist` from two initial caches with identical
+first-match `List.lookup` maps produces identical distributions under any continuation `k`
+invariant under `List.lookup` equivalence. -/
+theorem runWith_memoize_lookup_congr_gen {Q G α γ : Type} [BEq Q]
+    (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α)
+    (k : α → List (Q × G) → PMF γ)
+    (hk : ∀ a c₁ c₂, (∀ q, c₁.lookup q = c₂.lookup q) → k a c₁ = k a c₂)
+    {c₁ c₂ : List (Q × G)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
+    ((ProbOracleComp.runWith (memoize dist) prog c₁).bind fun r => k r.1 r.2) =
+      ((ProbOracleComp.runWith (memoize dist) prog c₂).bind fun r => k r.1 r.2) := by
+  induction prog using ProbOracleComp.induction generalizing c₁ c₂ with
+  | pure a => simpa only [ProbOracleComp.runWith_pure, PMF.pure_bind] using hk a c₁ c₂ h
+  | sample_bind _ _ ih => simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind, ih _ h]
+  | query_bind q cont ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
+    rcases hq : c₁.lookup q with _ | v
+    · simp only [memoize_of_none dist q c₁ hq, memoize_of_none dist q c₂ (h q ▸ hq), pmf_norm]
+      exact congrArg (PMF.bind (dist q)) (funext fun v => ih v fun z => by
+        simp only [List.lookup_cons, h z])
+    · simp only [memoize_of_some dist q c₁ v hq, memoize_of_some dist q c₂ v (h q ▸ hq), pmf_norm,
+        ih v h]
+
+/-- Running a `ProbOracleComp` against `memoize dist` from two initial caches with identical
+first-match `List.lookup` maps yields the same output marginal. -/
+theorem runWith_memoize_lookup_congr {Q G α : Type} [BEq Q]
+    (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α)
+    {c₁ c₂ : List (Q × G)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
+    (ProbOracleComp.runWith (memoize dist) prog c₁).map Prod.fst =
+      (ProbOracleComp.runWith (memoize dist) prog c₂).map Prod.fst := by
+  simpa only [PMF.map, Function.comp_def] using
+    runWith_memoize_lookup_congr_gen dist prog (fun a _ => PMF.pure a) (fun _ _ _ _ => rfl) h
+
+/-- The output marginal of `ProbOracleComp.runWith (memoize dist)` equals that of
+`ProbOracleComp.runWith (answer dist)` from `ofList c`. -/
+theorem runWith_memoize_map_fst_eq_answer {Q G α : Type} [BEq Q] [LawfulBEq Q] [DecidableEq Q]
+    (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α) (c : List (Q × G)) :
+    (ProbOracleComp.runWith (memoize dist) prog c).map Prod.fst =
+      (ProbOracleComp.runWith (answer dist) prog (ofList c)).map Prod.fst := by
+  simpa only [PMF.map_comp, Function.comp_def] using
+    congrArg (PMF.map Prod.fst) (run_interpret_memoize_prob dist prog c)
+
+/-- Continuing after `ProbOracleComp.runWith (memoize dist)` through `ofList` equals continuing
+after `ProbOracleComp.runWith (answer dist)`. -/
+theorem runWith_memoize_bind_answer {Q G α β : Type} [BEq Q] [LawfulBEq Q] [DecidableEq Q]
+    (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α) (c : List (Q × G))
+    (k : α → Cache (fun _ : Q => G) → PMF β) :
+    ((ProbOracleComp.runWith (memoize dist) prog c).bind fun r => k r.1 (ofList r.2)) =
+      ((ProbOracleComp.runWith (answer dist) prog (ofList c)).bind fun r => k r.1 r.2) := by
+  simp only [← run_interpret_memoize_prob dist prog c, PMF.bind_map, Function.comp_def]
+
+/-- Support implication for batch `List.mapM ProbOracleComp.query` under `memoize dist`: any
+supported output list has length `qs.length`, matches `c'.lookup` on queried keys, and only
+populates keys already in `c` or listed in `qs`. -/
+theorem mem_support_runWith_memoize_mapM_query {Q G : Type} [BEq Q] [LawfulBEq Q]
+    (dist : Q → PMF G) (qs : List Q) (c : List (Q × G)) {ts : List G} {c' : List (Q × G)}
+    (hmem : (ts, c') ∈ (ProbOracleComp.runWith (memoize dist)
+      (qs.mapM fun q => ProbOracleComp.query (spec := fun _ : Q => G) q) c).support) :
+    ∃ hlen : ts.length = qs.length,
+      (∀ i (hi : i < qs.length), c'.lookup qs[i] = some (ts[i]'(hlen.symm ▸ hi))) ∧
+      (∀ q, c'.lookup q ≠ none → c.lookup q ≠ none ∨ q ∈ qs) := by
+  induction qs generalizing c ts with
+  | nil =>
+    supp_cases hmem [List.mapM_nil, ProbOracleComp.runWith_pure] with ⟨rfl, rfl⟩
+    exact ⟨rfl, fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ h => Or.inl h⟩
+  | cons q qs ih =>
+    supp_cases hmem [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure] with ⟨⟨v, c₁⟩, hstep, ⟨ts', c₂⟩, hmap, rfl, rfl⟩
+    obtain ⟨hlen, hlk, hkeys⟩ := ih c₁ hmap
+    refine ⟨by simp [hlen],
+      fun | 0, _ => mem_support_runWith_memoize_lookup_of_some dist _
+              (mem_support_memoize_lookup dist q hstep).1 hmap
+          | j + 1, hi => hlk j (Nat.lt_of_succ_lt_succ hi),
+      fun k hk => (hkeys k hk).elim (fun hc1 => by
+        by_cases hkq : k = q
+        · exact Or.inr (hkq ▸ List.mem_cons_self)
+        · supp_cases hstep [mem_support_memoize_iff] with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ <;>
+            simp_all [List.lookup_cons, beq_false_of_ne hkq])
+        (fun h => Or.inr (List.mem_cons_of_mem _ h))⟩
+
+/-- A single `RandomOracle.answer` step at `q` preserves `none` at any distinct key `q' ≠ q`. -/
+theorem answer_none_of_ne {Query : Type u} {Response : Query → Type u} [DecidableEq Query]
+    (dist : (q : Query) → PMF (Response q)) {c c₁ : Cache Response} {q q' : Query}
+    {v : Response q} (hmem : (v, c₁) ∈ (answer dist q c).support) (hne : q' ≠ q)
+    (hc : c q' = none) :
+    c₁ q' = none := by
+  rcases (OracleComp.mem_support_answer_iff dist q).mp hmem with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ <;>
+    simp [Function.update_of_ne hne, hc]
+
+/-- Lazy random-oracle freshness invariant: if query `q` is uncached before running `prog` under
+`withTranscript (RandomOracle.answer dist)` and never appears in the recorded transcript `tr`,
+then `q` remains uncached (`c' q = none`) in the resulting cache `c'`. -/
+theorem answer_cache_none_of_not_mem_transcript {Q R α : Type} [DecidableEq Q]
+    (dist : Q → PMF R) (prog : ProbOracleComp (fun _ : Q => R) α)
+    {c c' : Cache (fun _ : Q => R)} {res : α} {tr : OracleComp.Transcript (fun _ : Q => R)}
+    (hmem : (res, (c', tr)) ∈
+      (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (c, [])).support)
+    (q : Q) (hc : c q = none) (hnot : ∀ e ∈ tr, e.1 ≠ q) :
+    c' q = none := by
+  refine ProbOracleComp.runWith_invariant (OracleComp.withTranscript (answer dist))
+    (fun st => (∀ e ∈ st.2, e.1 ≠ q) → st.1 q = none)
+    (fun q' ⟨cur, seen⟩ h0 _ ⟨cur', seen'⟩ hp hnot' => ?_) prog (c, []) (fun _ => hc)
+    res (c', tr) hmem hnot
+  supp_cases hp [OracleComp.withTranscript] with ⟨⟨v, cur₁⟩, hv, rfl, rfl, rfl⟩
+  exact answer_none_of_ne dist hv (Ne.symm (hnot' ⟨q', v⟩ (by simp)))
+    (h0 fun e he => hnot' e (by simp [he]))
+
+/-- Answering an uncached query `q` from a lazy random oracle matches a fixed target value `target`
+with probability `dist q target`. -/
+theorem answer_decide_eq_true {Query : Type u} {Response : Query → Type u}
+    [DecidableEq Query] (dist : (q : Query) → PMF (Response q))
+    (c : Cache Response) (q : Query) [DecidableEq (Response q)]
+    (target : Response q) (hc : c q = none) :
+    ((answer dist q c).map fun y => decide (target = y.1)) true = dist q target := by
+  rw [answer_of_none _ _ _ hc, PMF.map_comp, PMF.map_apply,
+    tsum_eq_single target fun v hv => by simp [Ne.symm hv]]
+  simp
+
+/-- Unpredictability of an uncached lazy random-oracle point: running `prog` against `answer dist`
+from a cache with `c q = none` and then guessing the value of `answer dist q` succeeds with
+probability at most the probability that `prog` queried `q` plus `ε` (any upper bound on `dist q`).
+-/
+theorem runWith_answer_predict_le {Q R α : Type} [DecidableEq Q] [DecidableEq R]
+    (dist : Q → PMF R) (prog : ProbOracleComp (fun _ : Q => R) α) (guess : α → R)
+    (c : Cache (fun _ : Q => R)) (q : Q) (ε : ℝ≥0∞)
+    (hdist : ∀ r, dist q r ≤ ε) (hc : c q = none) :
+    ((ProbOracleComp.runWith (answer dist) prog c).bind fun (a, c') =>
+      (answer dist q c').map fun y => decide (guess a = y.1)) true ≤
+    ((ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (c, [])).map
+      fun (_, (_, tr)) => tr.any fun e => decide (e.1 = q)) true + ε := by
+  rw [← ProbOracleComp.run_interpret_withTranscript (answer dist) prog c [], PMF.bind_map]
+  refine Probability.PMF.bind_apply_le_add_const_on_support
+    (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (c, []))
+    (g := fun (_, (_, tr)) => PMF.pure (tr.any fun e => decide (e.1 = q))) true
+    fun ⟨a, c', tr⟩ hm => ?_
+  cases hhit : tr.any fun e => decide (e.1 = q) with
+  | true => exact (PMF.coe_le_one _ _).trans (by simp [hhit])
+  | false =>
+    simp only [Function.comp_def, answer_decide_eq_true dist c' q (guess a)
+      (answer_cache_none_of_not_mem_transcript dist prog hm q hc (by simpa using hhit))]
+    exact (hdist (guess a)).trans le_add_self
+
+/-- Dropping a single unused lazy-RO query leaves the joint `(output, transcript)` marginal of any
+subsequent `ProbOracleComp` unchanged under `withTranscript (answer dist)`. -/
+private theorem runWith_answer_drop_query_withTranscript {Q R β : Type} [DecidableEq Q]
+    (dist : Q → PMF R) (q : Q) (prog : ProbOracleComp (fun _ : Q => R) β)
+    (cache : Cache (fun _ : Q => R)) (tr₀ : OracleComp.Transcript (fun _ : Q => R)) :
+    ((answer dist q cache).bind fun p =>
+        (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (p.2, tr₀)).map
+          fun (b, (_, tr)) => (b, tr)) =
+      (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (cache, tr₀)).map
+        fun (b, (_, tr)) => (b, tr) := by
+  induction prog using ProbOracleComp.induction generalizing cache tr₀ with
+  | pure _ => simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.bind_const]
+  | sample_bind _ cont ih =>
+    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
+    pmf_swap with i
+    exact ih i cache tr₀
+  | query_bind q' cont ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      OracleComp.withTranscript, PMF.bind_map, PMF.map_bind]
+    exact answer_drop_query_step dist q q' cache
+      (fun v c => (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist))
+        (cont v) (c, ⟨q', v⟩ :: tr₀)).map fun (b, (_, tr)) => (b, tr))
+      (fun v c => ih v c (⟨q', v⟩ :: tr₀))
+
+/-- Running an unused prefix `ProbOracleComp` against `answer dist` and discarding its output leaves
+the joint `(output, transcript)` marginal of any subsequent `ProbOracleComp` unchanged under
+`withTranscript (answer dist)`. -/
+theorem runWith_answer_discard_prefix_withTranscript {Q R α β : Type} [DecidableEq Q]
+    (dist : Q → PMF R) (prefixProg : ProbOracleComp (fun _ : Q => R) α)
+    (prog : ProbOracleComp (fun _ : Q => R) β)
+    (cache : Cache (fun _ : Q => R)) (tr₀ : OracleComp.Transcript (fun _ : Q => R)) :
+    ((ProbOracleComp.runWith (answer dist) prefixProg cache).bind fun p =>
+        (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (p.2, tr₀)).map
+          fun (b, (_, tr)) => (b, tr)) =
+      (ProbOracleComp.runWith (OracleComp.withTranscript (answer dist)) prog (cache, tr₀)).map
+        fun (b, (_, tr)) => (b, tr) := by
+  induction prefixProg using ProbOracleComp.induction generalizing cache with
+  | pure _ => simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
+  | sample_bind _ _ ih =>
+    simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind, ih, PMF.bind_const]
+  | query_bind q _ ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind, ih]
+    exact runWith_answer_drop_query_withTranscript dist q prog cache tr₀
+
+/-- Running an unused prefix `ProbOracleComp` against `memoize dist` and discarding its output
+leaves the output marginal of any subsequent `ProbOracleComp` unchanged. -/
+theorem runWith_memoize_discard_prog {Q G α β : Type} [BEq Q] [LawfulBEq Q]
+    (dist : Q → PMF G) (prefixProg : ProbOracleComp (fun _ : Q => G) α)
+    (prog : ProbOracleComp (fun _ : Q => G) β) (c : List (Q × G)) :
+    ((ProbOracleComp.runWith (memoize dist) prefixProg c).bind fun r =>
+        (ProbOracleComp.runWith (memoize dist) prog r.2).map Prod.fst) =
+      (ProbOracleComp.runWith (memoize dist) prog c).map Prod.fst := by
+  classical
+  simp_rw [runWith_memoize_map_fst_eq_answer dist prog]
+  rw [runWith_memoize_bind_answer dist prefixProg c
+    (fun _ c' => (ProbOracleComp.runWith (answer dist) prog c').map Prod.fst)]
+  simpa only [← ProbOracleComp.run_interpret_withTranscript (answer dist) prog _ [],
+    PMF.map_bind, PMF.map_comp, Function.comp_def] using
+    congrArg (PMF.map Prod.fst)
+      (runWith_answer_discard_prefix_withTranscript dist prefixProg prog (ofList c) [])
+
+/-- Querying `q₀` after any adaptive `ProbOracleComp` run against `memoize dist` has marginal
+`dist q₀` whenever `c.lookup q₀ = none` at the start (regardless of whether `prog` queried `q₀`). -/
+theorem runWith_memoize_bind_query_of_none {Q G α : Type} [BEq Q] [LawfulBEq Q]
+    (dist : Q → PMF G) (q₀ : Q) (prog : ProbOracleComp (fun _ : Q => G) α)
+    {c : List (Q × G)} (hc : c.lookup q₀ = none) :
+    ((ProbOracleComp.runWith (memoize dist) prog c).bind fun (_, c') =>
+        (memoize dist q₀ c').map Prod.fst) = dist q₀ := by
+  simpa only [ProbOracleComp.runWith_query, memoize_of_none dist q₀ c hc, pmf_norm,
+    PMF.bind_pure] using
+    runWith_memoize_discard_prog dist prog (ProbOracleComp.query (spec := fun _ : Q => G) q₀) c
 
 end RandomOracle
 

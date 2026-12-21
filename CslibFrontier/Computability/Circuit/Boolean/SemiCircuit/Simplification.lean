@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
@@ -121,8 +122,7 @@ theorem WellFormed.restrict (hC : C.WellFormed) {x : ℕ} {ℓ : Lit} (hx : x �
         · simpa only [Function.update_self] using hℓeval _ _ hagree
         · simpa only [Function.update_of_ne hjx] using hagree j (Finset.mem_erase.2 ⟨hjx, hj⟩))
       (hold val heq) (hold val' heq') v hv
-    have hvx : v ≠ x := fun he => hC.notMem_aux_of_mem_params hx (he ▸ hv)
-    rwa [Function.update_of_ne hvx, Function.update_of_ne hvx] at this
+    update_simp [fun he : v = x => hC.notMem_aux_of_mem_params hx (he ▸ hv)] using this
 
 /-- A consistent assignment of a restriction, with the restricted parameter given the value of
 its literal, is consistent for the original semi-circuit. -/
@@ -337,9 +337,8 @@ theorem DeleteEqnOK.liftsTo (hC : C.WellFormed) {e v : ℕ} {ℓ : Lit} (h : C.D
     fun j hj => Function.update_of_ne
       (fun he : j = v => hC.notMem_params_of_mem_aux h.aux (he ▸ hj)) _ _,
     Lit.eval_subst_update hℓv val⟩
-  rw [Function.update_of_ne (fun he : K = v => hC.notMem_gates_of_mem_aux h.aux (he ▸ hK)),
-    hval.2 K hK]
-  exact Gate.eval_subst_update hℓv val
+  update_simp [fun he : K = v => hC.notMem_gates_of_mem_aux h.aux (he ▸ hK)] using
+    (hval.2 K hK).trans (Gate.eval_subst_update hℓv val)
 
 /-! ### Dropping an equation -/
 

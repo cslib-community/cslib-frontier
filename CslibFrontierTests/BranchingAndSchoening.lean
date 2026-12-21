@@ -8,7 +8,6 @@ import CslibFrontier.Foundations.Data.BranchingVector
 import CslibFrontier.Logics.Propositional.CNF.Branching
 import CslibFrontier.Computability.Complexity.FineGrained.SchoeningMachine
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Linarith
 
 /-!
 # Tests for branching-vector recurrences, SAT branching rules, and multitape Schöning
@@ -82,6 +81,14 @@ theorem skippedRec_le_pow (n : ℕ) :
 
 theorem prefixBranchFactor_three_eq : prefixBranchFactor 3 = (15 / 8 : ℝ) := by
   unfold prefixBranchFactor
+  norm_num
+
+/-- At `r = 0`, Lean's `0 ^ (-d) = 0` junk convention evaluates `charSum [1, 2] 0 = 0`, breaking
+antitonicity (`charSum [1, 2] 1 = 2`); the positive-base helpers require `0 < r`. -/
+example : charSum [1, 2] 0 = 0 ∧ charSum [1, 2] 1 = 2 ∧
+    charSum [1] (2 : ℝ) ≤ charSum [1, 2] (2 : ℝ) := by
+  refine ⟨by norm_num [charSum], ?_, charSum_sublist (by decide) (by norm_num)⟩
+  rw [charSum_eq_sum_inv_pow [1, 2] zero_lt_one]
   norm_num
 
 /-! ### 2. Covering vs partitioning SAT branching and `2`-CNF golden-ratio tree bound -/

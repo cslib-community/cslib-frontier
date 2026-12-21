@@ -16,34 +16,36 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 /-!
 # Odd supports of exponent vectors
 
-The *odd support* `Finsupp.oddSupport m` of an exponent vector `m : σ →₀ ℕ` is the set of
-coordinates at which `m` is odd. A monomial `x ^ m` in variables `xᵢ` ranging over `{1, -1}`
+The *odd support* `Cslib.ForMathlib.Finsupp.oddSupport m` of an exponent vector `m : σ →₀ ℕ` is the
+set of coordinates at which `m` is odd. A monomial `x ^ m` in variables `xᵢ` ranging over `{1, -1}`
 equals the product of the variables in its odd support, because `xᵢ ^ 2 = 1`. Odd supports add
-by symmetric difference (`Finsupp.oddSupport_add`), so they turn products of monomials into
-symmetric differences of sets. The odd support of `∑ i ∈ S, single i 1`, the exponent vector of
-`∏ i ∈ S, xᵢ`, is `S` (`Finsupp.oddSupport_sum_single`). These facts are how the multilinear
-reduction modulo `xᵢ ^ 2 = 1` enters the sum-of-squares degree lower bound for parity systems
-(`Cslib.Logic.PL.ParitySystem.pseudoExpectation`) and the polynomial calculus degree lower bound
-for Tseitin formulas (`Cslib.Logic.PL.Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree`).
+by symmetric difference (`Cslib.ForMathlib.Finsupp.oddSupport_add`), so they turn products of
+monomials into symmetric differences of sets. The odd support of `∑ i ∈ S, single i 1`, the exponent
+vector of `∏ i ∈ S, xᵢ`, is `S` (`Cslib.ForMathlib.Finsupp.oddSupport_sum_single`). These facts are
+how the multilinear reduction modulo `xᵢ ^ 2 = 1` enters the sum-of-squares degree lower bound for
+parity systems (`Cslib.Logic.PL.ParitySystem.pseudoExpectation`) and the polynomial calculus degree
+lower bound for Tseitin formulas
+(`Cslib.Logic.PL.Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree`).
 
 ## Main definitions
 
-* `Finsupp.oddSupport`: the coordinates at which an exponent vector is odd.
+* `Cslib.ForMathlib.Finsupp.oddSupport`: the coordinates at which an exponent vector is odd.
 
 ## Main results
 
-* `Finsupp.mem_oddSupport`: `i ∈ oddSupport m ↔ m i % 2 = 1`.
-* `Finsupp.oddSupport_add`: odd supports add by symmetric difference.
-* `Finsupp.oddSupport_sum_single`: the odd support of the exponent vector of `∏ i ∈ S, xᵢ` is
-  `S`.
-* `Finsupp.card_oddSupport_le_degree`: the odd support has at most `degree m` elements.
+* `Cslib.ForMathlib.Finsupp.mem_oddSupport`: `i ∈ oddSupport m ↔ m i % 2 = 1`.
+* `Cslib.ForMathlib.Finsupp.oddSupport_add`: odd supports add by symmetric difference.
+* `Cslib.ForMathlib.Finsupp.oddSupport_sum_single`: the odd support of the exponent vector of
+  `∏ i ∈ S, xᵢ` is `S`.
+* `Cslib.ForMathlib.Finsupp.card_oddSupport_le_degree`: the odd support has at most `degree m`
+  elements.
 -/
 
 public section
 
-namespace Finsupp
+namespace Cslib.ForMathlib.Finsupp
 
-open Finset
+open Finset _root_.Finsupp
 open scoped symmDiff
 
 variable {σ : Type*}
@@ -75,7 +77,7 @@ theorem oddSupport_add [DecidableEq σ] (m n : σ →₀ ℕ) :
   classical
   ext j
   rw [mem_oddSupport, single_apply, mem_singleton]
-  split_ifs with h <;> simp [h, eq_comm]
+  split_ifs with h <;> simp [h]
 
 /-- The exponent vector of `xᵢ ^ 2` has empty odd support. -/
 @[simp] theorem oddSupport_single_two (i : σ) : oddSupport (single i 2) = ∅ := by
@@ -96,7 +98,7 @@ theorem oddSupport_add [DecidableEq σ] (m n : σ →₀ ℕ) :
     rw [mem_symmDiff, mem_oddSupport, single_apply, mem_insert]
     rcases eq_or_ne j i with rfl | hj
     · simp [hi]
-    · simp [hj, Ne.symm hj]
+    · simp [hj]
 
 /-- The odd support of `m` has at most `degree m` elements. -/
 theorem card_oddSupport_le_degree (m : σ →₀ ℕ) : #(oddSupport m) ≤ m.degree := by
@@ -106,4 +108,4 @@ theorem card_oddSupport_le_degree (m : σ →₀ ℕ) : #(oddSupport m) ≤ m.de
   have := mem_oddSupport.1 hi
   omega
 
-end Finsupp
+end Cslib.ForMathlib.Finsupp

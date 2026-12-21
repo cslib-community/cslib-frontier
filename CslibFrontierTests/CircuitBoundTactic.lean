@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+meta import Lean.Elab.Tactic.Basic
 
 /-! # Bounding depth, size and cost with `circuit_bound` and `circuit_simps` -/
 
@@ -332,5 +333,74 @@ error: `circuit_bound` expects a theorem `m ≤ b` or `m = b` between natural nu
 -/
 #guard_msgs in
 attribute [local circuit_bound] trivial
+
+/-! ### Regression guards for canonical instances, annotations and open metavariables -/
+
+-- A non-canonical local `Max ℕ` instance does not interfere with `ite` (which uses canonical
+-- `max`), and non-canonical `HAdd ℕ ℕ ℕ` / `Max ℕ` instances fall back to local hypotheses.
+example (c d : Circuit σ n m) (p : Prop) [Decidable p] (hc : c.depth ≤ 2) (hd : d.depth ≤ 5) :
+    (if p then c.depth else d.depth) ≤ 5 := by
+  have : Max ℕ := ⟨fun x y => min x y⟩
+  circuit_bound
+
+example (c : Circuit σ n m) (_hc : c.depth ≤ 2) (inst : HAdd ℕ ℕ ℕ)
+    (h : @HAdd.hAdd ℕ ℕ ℕ inst c.depth 1 ≤ 10) :
+    @HAdd.hAdd ℕ ℕ ℕ inst c.depth 1 ≤ 10 := by
+  circuit_bound
+
+example (c : Circuit σ n m) (_hc : c.depth ≤ 2) (inst : Max ℕ)
+    (h : @Max.max ℕ inst c.depth 1 ≤ 10) :
+    @Max.max ℕ inst c.depth 1 ≤ 10 := by
+  circuit_bound
+
+/-- Wrap the left-hand side of a `≤` goal in `Expr.mdata` to test annotation stripping. -/
+local syntax (name := wrapMdataLhs) "wrap_mdata_lhs" : tactic
+
+/-- Implementation of `wrap_mdata_lhs` for annotation-wrapped arithmetic regression tests. -/
+@[local tactic wrapMdataLhs] private meta def evalWrapMdataLhs : Lean.Elab.Tactic.Tactic :=
+  fun _ => do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let ty ← Lean.instantiateMVars (← g.getType)
+    let some (lhs, rhs, false) := Cslib.Tactic.CircuitBound.boundSides? ty
+      | Lean.throwError "expected ≤"
+    let newTy := Lean.mkApp4 (Lean.mkConst ``LE.le [.zero]) (Lean.mkConst ``Nat)
+      (Lean.mkConst ``instLENat) (Lean.Expr.mdata {} lhs) rhs
+    Lean.Elab.Tactic.replaceMainGoal [← g.change newTy]
+
+-- `Expr.mdata`-wrapped arithmetic heads (`+`, `*`, `^`, `max`, `Finset.sum`) do not panic.
+example (c d : Circuit σ n m) (hc : c.depth ≤ 2) (hd : d.depth ≤ 5) :
+    c.depth + d.depth ≤ 7 := by
+  wrap_mdata_lhs
+  circuit_bound
+
+example (c d : Circuit σ n m) (hc : c.depth ≤ 2) (hd : d.depth ≤ 5) :
+    c.depth * d.depth ≤ 10 := by
+  wrap_mdata_lhs
+  circuit_bound
+
+example (c : Circuit σ n m) (hc : c.depth ≤ 2) : c.depth ^ 2 ≤ 4 := by
+  wrap_mdata_lhs
+  circuit_bound
+
+example (c d : Circuit σ n m) (hc : c.depth ≤ 2) (hd : d.depth ≤ 5) :
+    max c.depth d.depth ≤ 5 := by
+  wrap_mdata_lhs
+  circuit_bound
+
+example (s : Finset (Circuit σ n m)) (D : ℕ) (h : ∀ c : Circuit σ n m, c.depth ≤ D) :
+    (∑ c ∈ s, c.depth) ≤ s.card * D := by
+  wrap_mdata_lhs
+  circuit_bound
+
+-- An open metavariable in a sibling goal is not assigned when `circuit_bound` falls back to
+-- `grind` on an unfocused nonlinear goal.
+set_option linter.style.multiGoal false in
+example (cs : Fin m → Circuit σ n 1) (S : ℕ) (hcs : ∀ j, (cs j).size ≤ S) (hS : S ≤ k) :
+    ∃ x : ℕ, (1 ≤ x + 1 → (Circuit.pi cs).size ≤ m * k) ∧ x = 7 := by
+  constructor
+  constructor
+  intro _
+  circuit_bound
+  rfl
 
 end CslibFrontierTests.CircuitBoundTactic

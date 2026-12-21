@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.TracePower
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.RankOnePerturbation
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Module
@@ -25,6 +24,10 @@ estimate bounds the third ordered eigenvalue from a quadratic-form bound on the 
 orthogonal complement of two vectors. For a small perturbation of two nearly orthogonal
 rank-one signals, the second eigenvalue is isolated around the weaker signal strength and
 its eigenvector approximates that signal. These are deterministic ingredients of spectral recovery.
+
+For a positive rank-one signal, a direct Rayleigh-quotient argument bounds the leading
+eigenvector's squared error by eight times the squared relative perturbation. This estimate
+is used for community detection and does not require a separate eigenvalue-gap hypothesis.
 -/
 
 public section
@@ -32,7 +35,9 @@ public section
 open Finset Module
 open scoped RealInnerProductSpace
 
-namespace LinearMap
+namespace Cslib.ForMathlib.LinearMap
+
+open _root_.LinearMap
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
@@ -71,9 +76,11 @@ theorem norm_sub_inner_smul_residual_le_of_rank_two {T : E →ₗ[ℝ] E}
         (mul_le_mul_of_nonneg_left hwu (mul_nonneg hb (abs_nonneg _)))
     _ = _ := by ring
 
-end LinearMap
+end Cslib.ForMathlib.LinearMap
 
-namespace LinearMap.IsSymmetric
+namespace Cslib.ForMathlib.LinearMap.IsSymmetric
+
+open _root_.LinearMap
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] {T : E →ₗ[ℝ] E} (hT : T.IsSymmetric)
@@ -141,6 +148,66 @@ theorem inner_apply_le_first_eigenvalue_mul_sq (hnpos : 0 < n) (x : E) :
   exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right
     (hT.eigenvalues_antitone hn (show (⟨0, hnpos⟩ : Fin n) ≤ i from Nat.zero_le _))
     (sq_nonneg _)
+
+/-- The first ordered eigenvector of a symmetric perturbation of a positive rank-one signal
+has squared error at most eight times the squared relative perturbation, up to sign. The
+operator error bound itself supplies the required positive leading eigenvalue. -/
+theorem exists_sign_first_eigenvector_sub_sq_le_of_rank_one
+    (hnpos : 0 < n) {v : E} (hv : ‖v‖ = 1) {k r : ℝ} (hk : 0 < k)
+    (herror : ∀ y, ‖T y - (k * inner ℝ v y) • v‖ ≤ r * ‖y‖) :
+    ∃ s : ℝ, (s = 1 ∨ s = -1) ∧
+      ‖hT.eigenvectorBasis hn ⟨0, hnpos⟩ - s • v‖ ^ 2 ≤ 8 * (r / k) ^ 2 := by
+  let j : Fin n := ⟨0, hnpos⟩
+  let e := hT.eigenvectorBasis hn j
+  let μ := hT.eigenvalues hn j
+  have he : ‖e‖ = 1 := (hT.eigenvectorBasis hn).norm_eq_one j
+  have hr : 0 ≤ r := by simpa only [hv, mul_one] using (norm_nonneg _).trans (herror v)
+  by_cases hsmall : 2 * r ≤ k
+  · have hvv : inner ℝ v v = 1 := by rw [real_inner_self_eq_norm_sq, hv]; norm_num
+    have hμ : k - r ≤ μ := by
+      have herr := herror v
+      have hinner := abs_real_inner_le_norm v (T v - (k * inner ℝ v v) • v)
+      rw [hv, hvv, mul_one, mul_one] at herr
+      rw [hv, one_mul, inner_sub_right, real_inner_smul_right, hvv, mul_one, mul_one]
+        at hinner
+      have hlower := (abs_le.mp (hinner.trans herr)).1
+      have hupper := inner_apply_le_first_eigenvalue_mul_sq hT hn hnpos v
+      rw [hv, one_pow, mul_one] at hupper
+      change inner ℝ v (T v) ≤ μ at hupper
+      linarith
+    have hμpos : 0 < μ := by linarith
+    have heigen : T e = μ • e := hT.apply_eigenvectorBasis hn j
+    let a := k * inner ℝ v e / μ
+    have ha : μ * a = k * inner ℝ v e := by
+      rw [mul_comm]
+      exact div_mul_cancel₀ _ hμpos.ne'
+    have hline : μ • (e - a • v) = T e - (k * inner ℝ v e) • v := by
+      rw [smul_sub, smul_smul, ha, ← heigen]
+    have hscaled : μ * ‖e - a • v‖ ≤ r := by
+      calc
+        μ * ‖e - a • v‖ = ‖μ • (e - a • v)‖ :=
+          (norm_smul_of_nonneg hμpos.le _).symm
+        _ = ‖T e - (k * inner ℝ v e) • v‖ := congrArg norm hline
+        _ ≤ r := by simpa only [he, mul_one] using herror e
+    have hnear : ‖e - a • v‖ ≤ 2 * r / k := by
+      apply (le_div_iff₀ hk).mpr
+      calc
+        ‖e - a • v‖ * k ≤ ‖e - a • v‖ * (2 * μ) :=
+          mul_le_mul_of_nonneg_left (by linarith) (norm_nonneg _)
+        _ = 2 * (μ * ‖e - a • v‖) := by ring
+        _ ≤ 2 * r := mul_le_mul_of_nonneg_left hscaled (by norm_num)
+    obtain ⟨s, hs, hsign⟩ := exists_sign_norm_sub_sq_le he hv a
+    refine ⟨s, hs, hsign.trans ?_⟩
+    calc
+      2 * ‖e - a • v‖ ^ 2 ≤ 2 * (2 * r / k) ^ 2 :=
+        mul_le_mul_of_nonneg_left
+          ((sq_le_sq₀ (norm_nonneg _) (by positivity)).mpr hnear) (by norm_num)
+      _ = 8 * (r / k) ^ 2 := by ring
+  · obtain ⟨s, hs, hsign⟩ := exists_sign_norm_sub_sq_le he hv 0
+    simp only [zero_smul, sub_zero, he, one_pow, mul_one] at hsign
+    have hratio : 1 / 2 ≤ r / k := (le_div_iff₀ hk).mpr (by linarith)
+    have hsq := (sq_le_sq₀ (by norm_num : (0 : ℝ) ≤ 1 / 2) (by positivity)).mpr hratio
+    exact ⟨s, hs, by nlinarith only [hsign, hsq]⟩
 
 /-- A quadratic-form bound on the common orthogonal complement of two vectors bounds every
 ordered eigenvalue from the third onward. This is the rank-two min-max argument. -/
@@ -225,11 +292,11 @@ theorem second_eigenvalue_separation_of_rank_two
       ring
     rw [heq] at hi
     have hlow := (abs_le.mp (hi.trans hr)).1
-    have hquad := hT.inner_apply_le_first_eigenvalue_mul_sq hn (by omega) w
+    have hquad := inner_apply_le_first_eigenvalue_mul_sq hT hn (by omega) w
     rw [hw] at hquad
     nlinarith [mul_nonneg hb (sq_nonneg (inner ℝ w u))]
   have hthird : hT.eigenvalues hn ⟨2, by omega⟩ ≤ ε := by
-    apply hT.third_eigenvalue_le_of_orthogonal_complement hn hnthree w u
+    apply third_eigenvalue_le_of_orthogonal_complement hT hn hnthree w u
     intro y hwy huy
     have hr := herror y
     simp only [hwy, huy, mul_zero, zero_smul, add_zero, sub_zero] at hr
@@ -266,21 +333,21 @@ private theorem rank_two_spectral_data
   have hww : inner ℝ w w = 1 := by rw [real_inner_self_eq_norm_sq, hw]; norm_num
   have huu : inner ℝ u u = 1 := by rw [real_inner_self_eq_norm_sq, hu]; norm_num
   have huw : inner ℝ u w = t := real_inner_comm _ _
-  have hsep := hT.second_eigenvalue_separation_of_rank_two hn hnthree hw hb.le
+  have hsep := second_eigenvalue_separation_of_rank_two hT hn hnthree hw hb.le
     (gap := b / 2) (by linarith) (by linarith) herror
   have hRw : ‖T w - (a • w + (b * t) • u)‖ ≤ b / 128 := by
     simpa only [R, hww, huw, mul_one, hw] using hR w
   have hRu : ‖T u - ((a * t) • w + b • u)‖ ≤ b / 128 := by
     simpa only [R, huu, mul_one, hu] using hR u
   have hres : ‖T x - b • x‖ ≤ 3 * b / 64 := by
-    have hr := LinearMap.norm_sub_inner_smul_residual_le_of_rank_two hw hu hb.le hRw hRu
+    have hr := norm_sub_inner_smul_residual_le_of_rank_two hw hu hb.le hRw hRu
     change ‖T x - b • x‖ ≤ b / 128 + |t| * (b / 128) + b * |t| at hr
     have h₁ := mul_le_mul_of_nonneg_left ht (by positivity : 0 ≤ b / 128)
     have h₂ := mul_le_mul_of_nonneg_left ht hb.le
     nlinarith only [hr, h₁, h₂, hb]
   let v := hT.eigenvectorBasis hn ⟨1, by omega⟩
   let c := (hT.eigenvectorBasis hn).repr x ⟨1, by omega⟩
-  have hgap := hT.gap_mul_sq_norm_sub_projection_le hn ⟨1, by omega⟩ x b (b / 2)
+  have hgap := gap_mul_sq_norm_sub_projection_le hT hn ⟨1, by omega⟩ x b (b / 2)
     (by positivity) hsep
   have hdist : ‖x - c • v‖ ≤ 3 / 32 := by
     have hres_sq := (sq_le_sq₀ (norm_nonneg _) (by positivity : 0 ≤ 3 * b / 64)).mpr hres
@@ -314,14 +381,14 @@ theorem second_eigenvalue_bounds_of_rank_two
   let v := hT.eigenvectorBasis hn j
   let c := (hT.eigenvectorBasis hn).repr x j
   obtain ⟨hsep, hres, hnear⟩ :=
-    hT.rank_two_spectral_data hn hnthree hw hu hb hab hinner herror
+    rank_two_spectral_data hT hn hnthree hw hu hb hab hinner herror
   refine ⟨?_, hsep⟩
   have hv : ‖v‖ = 1 := (hT.eigenvectorBasis hn).norm_eq_one _
   have hnear' : ‖u - c • v‖ ≤ 7 / 64 := hnear
   have hnorm := norm_sub_norm_le u (c • v)
   rw [hu, norm_smul, hv, Real.norm_eq_abs, mul_one] at hnorm
   have hc : 1 / 2 ≤ |c| := by linarith
-  have hcoord := (hT.abs_eigenvalue_sub_mul_abs_repr_le_norm_residual hn j x b).trans hres
+  have hcoord := (abs_eigenvalue_sub_mul_abs_repr_le_norm_residual hT hn j x b).trans hres
   change |hT.eigenvalues hn j - b| * |c| ≤ 3 * b / 64 at hcoord
   have hcprod := mul_le_mul_of_nonneg_left hc (abs_nonneg (hT.eigenvalues hn j - b))
   change |hT.eigenvalues hn j - b| ≤ b / 4
@@ -340,7 +407,7 @@ theorem exists_sign_second_eigenvector_sub_sq_le_of_rank_two
   let v := hT.eigenvectorBasis hn ⟨1, by omega⟩
   let c := (hT.eigenvectorBasis hn).repr (u - inner ℝ w u • w) ⟨1, by omega⟩
   have hnear : ‖u - c • v‖ ≤ 7 / 64 :=
-    (hT.rank_two_spectral_data hn hnthree hw hu hb hab hinner herror).2.2
+    (rank_two_spectral_data hT hn hnthree hw hu hb hab hinner herror).2.2
   have hv : ‖v‖ = 1 := (hT.eigenvectorBasis hn).norm_eq_one _
   obtain ⟨s, hs, hsign⟩ := exists_sign_norm_sub_sq_le hu hv c
   refine ⟨s, hs, ?_⟩
@@ -353,4 +420,4 @@ theorem exists_sign_second_eigenvector_sub_sq_le_of_rank_two
   have hsq := (sq_le_sq₀ (norm_nonneg _) (by norm_num : (0 : ℝ) ≤ 7 / 64)).mpr hnear
   nlinarith only [hsign, hsq]
 
-end LinearMap.IsSymmetric
+end Cslib.ForMathlib.LinearMap.IsSymmetric

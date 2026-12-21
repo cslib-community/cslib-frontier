@@ -34,9 +34,11 @@ import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Languages.Probabilistic.Traverse
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -97,12 +99,19 @@ list samplers directly to `idealGridSample` on `GridRep B q × intLattice B` (vi
   `Cslib.Crypto.SIS.MR07.gridReduceInt_spec`,
   `Cslib.Crypto.SIS.MR07.quotientReduceInt_spec`: exact `IntTable` / `WellFormed`
   specifications connecting executable list reductions to `MR07Core` lattice geometry.
+* `Cslib.Crypto.SIS.MR07.gridPairToLists_fst`,
+  `Cslib.Crypto.SIS.MR07.gridPairToLists_fst_getD_div`,
+  `Cslib.Crypto.SIS.MR07.gridPairToLists_snd_getD`: coordinate specifications of
+  `gridPairToLists`.
 * `Cslib.Crypto.SIS.MR07.piFin_discreteGaussianInt_map_gridEmbed`,
   `Cslib.Crypto.SIS.MR07.map_gridReduceInt_piFin_eq_map_idealGridSample`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_idealGridSample`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le`,
-  `Cslib.Crypto.SIS.MR07.mem_support_sampleGridGaussian_exists_gridRep`: typed-law bridge and
-  lossless support recovery from `sampleGridGaussian` to `idealGridSample`.
+  `Cslib.Crypto.SIS.MR07.sampleGridGaussian_hprec_ok`,
+  `Cslib.Crypto.SIS.MR07.sampleGridGaussian_threeTermErr_le`,
+  `Cslib.Crypto.SIS.MR07.mem_support_sampleGridGaussian_exists_gridRep`: typed-law bridge,
+  parameter-schedule error bounds, and lossless support recovery from `sampleGridGaussian` to
+  `idealGridSample`.
 * `Cslib.Crypto.SIS.MR07.quotientReduceInt_eq_quotientHom`,
   `Cslib.Crypto.SIS.MR07.map_quotientReduceInt_piFin_eq_map_uniform`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleQuotientModS_uniform`,
@@ -270,7 +279,9 @@ theorem closeTo_eval_sampleGridGaussian_pi
       rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (Nat.cast_nonneg _)]
     have hcenter_eq : ((gridCoordInput inp i.val).center : ℝ) =
         (inp.modulus : ℝ) * (inp.target.getD i.val 0 : ℝ) := by
-      dsimp only [gridCoordInput]; push_cast; rfl
+      dsimp only [gridCoordInput]
+      push_cast
+      rfl
     have h := closeTo_eval_sampleZ_discreteGaussian (gridCoordInput inp i.val) hsSq'
       (by rwa [hsqrt_eq]) ht hε0 hε (by rwa [hsqrt_eq]) hprec
     have hdgInt_eq :
@@ -416,7 +427,9 @@ theorem closeTo_eval_sampleModNat_clog_add_zmod (extraBits D : ℕ) [NeZero D] :
         (2 ^ Nat.clog 2 D) / (2 ^ Nat.clog 2 D * 2 ^ extraBits) :=
       ENNReal.div_le_div_right hDle _
     _ = 1 / 2 ^ extraBits := by
-      conv_lhs => arg 1; rw [← mul_one ((2 : ℝ≥0∞) ^ Nat.clog 2 D)]
+      conv_lhs =>
+        arg 1
+        rw [← mul_one ((2 : ℝ≥0∞) ^ Nat.clog 2 D)]
       rw [ENNReal.mul_div_mul_left 1 (2 ^ extraBits) (by positivity) (by simp)]
 
 /-- `CloseTo` bound for `sampleQuotientModS` against `PMF.piFin` of `uniformOfFintype (ZMod D)`
@@ -499,8 +512,10 @@ theorem mem_support_sampleQuotientModS (inp : QuotientSampleInput) {v : List ℤ
   rw [bind_pure_comp, ProbComp.eval_map, ProbComp.eval_mapM_range, PMF.map_comp] at hv
   obtain ⟨r, _, hr⟩ := (PMF.mem_support_map_iff _ _ _).mp hv
   by_cases hD : quotientIndex inp.basis inp.sublattice = 0
-  · left; simpa [hD] using hr.symm
-  · right; exact ⟨List.ofFn r, List.length_ofFn, by simpa [hD] using hr.symm⟩
+  · left
+    simpa [hD] using hr.symm
+  · right
+    exact ⟨List.ofFn r, List.length_ofFn, by simpa [hD] using hr.symm⟩
 
 /-! ### 4. Exact `IntTable.toMatrix` / `WellFormed` specifications -/
 
@@ -634,6 +649,26 @@ theorem quotientIndex_eq_natAbs_div_det {n : ℕ} (TB TS : IntTable)
     Nat.mul_div_cancel_left _ (Int.natAbs_pos.mpr hB),
     Int.mul_ediv_cancel_left _ hB]
 
+private theorem sub_solveFloorMul_eq_modParallelepiped {n : ℕ} (T : IntTable)
+    (B : Matrix (Fin n) (Fin n) ℤ) (hrows : T.numRows = n) (hcols : T.numCols = n)
+    (hmat : ∀ (i j : Fin n), T.entry i.val j.val = B i j) (hB : B.det ≠ 0)
+    (rhs : List ℚ) (xVec : EuclideanSpace ℝ (Fin n))
+    (hrhs : ∀ k : Fin n, (rhs.getD k.val 0 : ℝ) = xVec k) (i : Fin n) :
+    xVec i - ((solveFloorMul n T rhs).getD i.val 0 : ℝ) = modParallelepiped B xVec i := by
+  let BR : Matrix (Fin n) (Fin n) ℝ := B.map Int.cast
+  have hrhs_fun : (fun k : Fin n => (rhs.getD k.val 0 : ℝ)) = WithLp.ofLp xVec := funext hrhs
+  have hbk_real : ((solveFloorMul n T rhs).getD i.val 0 : ℝ) =
+      (BR *ᵥ fun j : Fin n => (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp xVec) j) : ℝ)) i := by
+    rw [solveFloorMul_spec T B hrows hcols hmat hB rhs i, hrhs_fun]
+    simp [BR, Matrix.mulVec, dotProduct]
+  have hx : xVec i = (BR *ᵥ (BR⁻¹ *ᵥ WithLp.ofLp xVec)) i := by
+    rw [Matrix.mulVec_mulVec, matR_mul_inv hB, Matrix.one_mulVec]
+  rw [hbk_real]
+  conv_lhs =>
+    rw [hx]
+  rw [← Pi.sub_apply, ← Matrix.mulVec_sub]
+  rfl
+
 /-- Exact geometric specification of `gridReduceInt` against `modParallelepiped` and
 `intLattice`: for invertible `B` and `0 < q`, `(u, y)` from `gridReduceInt n q T r'` satisfies
 `u / q = (-r' / q) mod P(B)` and `y = r' / q + u / q ∈ intLattice B`. -/
@@ -660,58 +695,33 @@ theorem gridReduceInt_spec {n q : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n
     have hk : k.val < rhs.length := by simp [rhs, k.isLt]
     rw [List.getD_eq_getElem _ _ hk]
     dsimp only [rhs]
-    rw [List.getElem_map, List.getElem_range]
-    have hdiv : (Rat.divInt (-(r'.getD k.val 0)) (q : ℤ) : ℝ) =
-        (-(r'.getD k.val 0 : ℝ)) / (q : ℝ) := by
-      rw [Rat.divInt_eq_div]
-      push_cast
-      rfl
-    rw [hdiv]
+    rw [List.getElem_map, List.getElem_range, Rat.divInt_eq_div]
+    push_cast
     change -(r'.getD k.val 0 : ℝ) / (q : ℝ) = -((q : ℝ)⁻¹ * (r'.getD k.val 0 : ℝ))
     ring
-  have hbk := fun i : Fin n => solveFloorMul_spec T B hrows hcols hmat hB rhs i
   have hp1_len : p.1.length = n := by simp [p, gridReduceInt]
   have hp2_len : p.2.length = n := by simp [p, gridReduceInt]
   have hu_coord : ∀ i : Fin n, p.1.getD i.val 0 =
       -(r'.getD i.val 0) - (q : ℤ) * (solveFloorMul n T rhs).getD i.val 0 := by
     intro i
-    have hi : i.val < p.1.length := by rw [hp1_len]; exact i.isLt
+    have hi : i.val < p.1.length := by
+      rw [hp1_len]
+      exact i.isLt
     rw [List.getD_eq_getElem _ _ hi]
     simp [p, gridReduceInt, rhs]
   have hy_coord : ∀ i : Fin n, p.2.getD i.val 0 = -((solveFloorMul n T rhs).getD i.val 0) := by
     intro i
-    have hi : i.val < p.2.length := by rw [hp2_len]; exact i.isLt
+    have hi : i.val < p.2.length := by
+      rw [hp2_len]
+      exact i.isLt
     rw [List.getD_eq_getElem _ _ hi]
     simp [p, gridReduceInt, rhs]
-  let BR : Matrix (Fin n) (Fin n) ℝ := B.map Int.cast
-  have hBR_mul : BR * BR⁻¹ = 1 := matR_mul_inv hB
   have hu_eq : uVec = modParallelepiped B (-rVec) := by
     ext i
-    have hbi := hbk i
-    have hrhs_fun : (fun k : Fin n => (rhs.getD k.val 0 : ℝ)) = WithLp.ofLp (-rVec) :=
-      funext hrhs_real
-    have hbk_real : ((solveFloorMul n T rhs).getD i.val 0 : ℝ) =
-        (BR *ᵥ fun j : Fin n =>
-          (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j) : ℝ)) i := by
-      rw [hbi, hrhs_fun]
-      simp [BR, Matrix.mulVec, dotProduct]
-    have hneg_r : (-rVec) i = (BR *ᵥ (BR⁻¹ *ᵥ WithLp.ofLp (-rVec))) i := by
-      rw [Matrix.mulVec_mulVec, hBR_mul, Matrix.one_mulVec]
-    change (q : ℝ)⁻¹ * (p.1.getD i.val 0 : ℝ) =
-      (BR *ᵥ fun j => (BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j -
-        (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j) : ℝ)) i
+    rw [← sub_solveFloorMul_eq_modParallelepiped T B hrows hcols hmat hB rhs (-rVec) hrhs_real i]
+    change (q : ℝ)⁻¹ * (p.1.getD i.val 0 : ℝ) = -((q : ℝ)⁻¹ * (r'.getD i.val 0 : ℝ)) - _
     rw [hu_coord i]
     push_cast
-    rw [hbk_real]
-    have hsub : (BR *ᵥ fun j => (BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j -
-        (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j) : ℝ)) i =
-        (-rVec) i - (BR *ᵥ fun j => (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j) : ℝ)) i := by
-      change (BR *ᵥ ((BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) -
-        fun j => (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp (-rVec)) j) : ℝ))) i = _
-      rw [Matrix.mulVec_sub, Pi.sub_apply, ← hneg_r]
-    rw [hsub]
-    change (q : ℝ)⁻¹ * (-(r'.getD i.val 0 : ℝ) - (q : ℝ) * _) =
-      -((q : ℝ)⁻¹ * (r'.getD i.val 0 : ℝ)) - _
     field_simp [hq0]
   have hy_eq : yVec = rVec + uVec := by
     ext i
@@ -722,11 +732,12 @@ theorem gridReduceInt_spec {n q : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n
     field_simp [hq0]
     ring
   have hy_mem : yVec ∈ intLattice B := by
+    let BR : Matrix (Fin n) (Fin n) ℝ := B.map Int.cast
     rw [mem_intLattice_iff]
     refine ⟨fun j => -(Int.floor ((BR⁻¹ *ᵥ fun k : Fin n => (rhs.getD k.val 0 : ℝ)) j)), ?_⟩
     ext i
     change (p.2.getD i.val 0 : ℝ) = _
-    rw [hy_coord i, hbk i]
+    rw [hy_coord i, solveFloorMul_spec T B hrows hcols hmat hB rhs i]
     simp [BR, Matrix.mulVec, dotProduct, Finset.sum_neg_distrib]
   exact ⟨hp1_len, hp2_len, hu_eq, hy_eq, hy_mem⟩
 
@@ -769,27 +780,17 @@ theorem quotientReduceInt_spec {n : ℕ} (TB TS : IntTable) (B S : Matrix (Fin n
     dsimp only [rhs, xVec]
     rw [List.getElem_map, List.getElem_range]
     simpa only [Rat.cast_intCast] using congrArg (Int.cast : ℤ → ℝ) (hv0_coord k)
-  let SR : Matrix (Fin n) (Fin n) ℝ := S.map Int.cast
-  have hSR_mul : SR * SR⁻¹ = 1 := matR_mul_inv hS
   refine ⟨hv_len, ?_⟩
   ext i
-  have hi : i.val < v.length := by rw [hv_len]; exact i.isLt
+  have hi : i.val < v.length := by
+    rw [hv_len]
+    exact i.isLt
   have hv_i : v.getD i.val 0 = v0.getD i.val 0 - (solveFloorMul n TS rhs).getD i.val 0 := by
     rw [List.getD_eq_getElem _ _ hi]
     simp [v, quotientReduceInt, v0, rhs]
-  have hsk := solveFloorMul_spec TS S hSrows hScols hSmat hS rhs i
-  have hrhs_fun : (fun k : Fin n => (rhs.getD k.val 0 : ℝ)) = WithLp.ofLp xVec :=
-    funext hrhs_real
-  have hsk_real : ((solveFloorMul n TS rhs).getD i.val 0 : ℝ) =
-      (SR *ᵥ fun j : Fin n => (Int.floor ((SR⁻¹ *ᵥ WithLp.ofLp xVec) j) : ℝ)) i := by
-    rw [hsk, hrhs_fun]
-    simp [SR, Matrix.mulVec, dotProduct]
-  have hx_eq : xVec i = (SR *ᵥ (SR⁻¹ *ᵥ WithLp.ofLp xVec)) i := by
-    rw [Matrix.mulVec_mulVec, hSR_mul, Matrix.one_mulVec]
-  change (v.getD i.val 0 : ℝ) =
-    (SR *ᵥ ((SR⁻¹ *ᵥ WithLp.ofLp xVec) -
-      fun j => (Int.floor ((SR⁻¹ *ᵥ WithLp.ofLp xVec) j) : ℝ))) i
-  rw [hv_i, Int.cast_sub, hv0_coord i, hsk_real, Matrix.mulVec_sub, Pi.sub_apply, ← hx_eq]
+  rw [← sub_solveFloorMul_eq_modParallelepiped TS S hSrows hScols hSmat hS rhs xVec hrhs_real i]
+  change (v.getD i.val 0 : ℝ) = ((B *ᵥ fun j : Fin n => (x.getD j.val 0 : ℤ)) i : ℝ) - _
+  rw [hv_i, Int.cast_sub, hv0_coord i]
 
 /-! ### 5. Typed-law bridges to `MR07Core.idealGridSample` and `SublatticeQuot` -/
 
@@ -832,19 +833,42 @@ noncomputable def gridPairToLists {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} {q 
     GridRep B q × intLattice B → List ℤ × List ℤ
   | (g, y) => (List.ofFn g.val, List.ofFn fun i => Int.floor ((y : EuclideanSpace ℝ (Fin n)) i))
 
+/-- The first list of `gridPairToLists gy` is the integer coordinate list of `gy.1`. -/
+theorem gridPairToLists_fst {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) :
+    (gridPairToLists gy).1 = List.ofFn gy.1.val := by
+  rfl
+
+/-- The `i`-th entry of `(gridPairToLists gy).1` divided by `q` equals `gy.1.toVec i`. -/
+theorem gridPairToLists_fst_getD_div {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) (i : Fin n) :
+    ((gridPairToLists gy).1.getD i.val 0 : ℝ) / (q : ℝ) = gy.1.toVec i := by
+  simp only [gridPairToLists, getD_ofFn_eq, GridRep.toVec, PiLp.smul_apply, smul_eq_mul,
+    div_eq_inv_mul]
+
+/-- The `i`-th entry of `(gridPairToLists gy).2` casts to the `i`-th real coordinate of `gy.2`. -/
+theorem gridPairToLists_snd_getD {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) (i : Fin n) :
+    ((gridPairToLists gy).2.getD i.val 0 : ℝ) = (gy.2 : EuclideanSpace ℝ (Fin n)) i := by
+  obtain ⟨m, hm⟩ := (mem_intLattice_iff B gy.2.val).1 gy.2.property
+  have hi : gy.2.val i = ((B *ᵥ m) i : ℝ) := congrArg (fun v : EuclideanSpace ℝ (Fin n) => v i) hm
+  simp only [gridPairToLists, getD_ofFn_eq, hi, Int.floor_intCast]
+
 /-- `gridPairToLists` is injective on `GridRep B q × intLattice B`. -/
 theorem gridPairToLists_injective {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} {q : ℕ} :
     Function.Injective (gridPairToLists (B := B) (q := q)) := by
   intro ⟨c₁, y₁⟩ ⟨c₂, y₂⟩ h
   simp only [gridPairToLists, Prod.mk.injEq] at h
   have hc : c₁ = c₂ := by
-    apply Subtype.ext; funext i
+    apply Subtype.ext
+    funext i
     have hi := congrArg (fun l : List ℤ => l.getD i.val 0) h.1
     simpa [getD_ofFn_eq] using hi
   have hy : y₁ = y₂ := by
     obtain ⟨m₁, hm₁⟩ := (mem_intLattice_iff B y₁.val).1 y₁.property
     obtain ⟨m₂, hm₂⟩ := (mem_intLattice_iff B y₂.val).1 y₂.property
-    apply Subtype.ext; ext i
+    apply Subtype.ext
+    ext i
     have hi := congrArg (fun l : List ℤ => l.getD i.val 0) h.2
     have hfl : Int.floor (y₁.val i) = Int.floor (y₂.val i) := by
       simpa [getD_ofFn_eq] using hi
@@ -904,16 +928,8 @@ theorem piFin_discreteGaussianInt_map_gridEmbed {n q : ℕ} (hq : 0 < q)
     rw [PMF.map_apply, tsum_eq_single r']
     · have hxr : x = gridEmbed n q hq r' := ((gridEmbed n q hq).apply_symm_apply x).symm
       simp only [hxr, ↓reduceIte, PMF.piFin_apply]
-      simp_rw [discreteGaussianInt_apply]
-      have hdiv : ∀ i : Fin n,
-          ENNReal.ofReal (ProbabilityTheory.gaussianWeight ((q : ℝ) * s)
-              ((r' i : ℝ) - (q : ℝ) * t i)) /
-            ENNReal.ofReal (ZLattice.gaussianMass intLatticeReal ((q : ℝ) * s) ((q : ℝ) * t i)) =
-          ENNReal.ofReal (ProbabilityTheory.gaussianWeight ((q : ℝ) * s)
-              ((r' i : ℝ) - (q : ℝ) * t i) /
-            ZLattice.gaussianMass intLatticeReal ((q : ℝ) * s) ((q : ℝ) * t i)) :=
-        fun i => (ENNReal.ofReal_div_of_pos (ZLattice.gaussianMass_pos _ _ hqs _)).symm
-      simp_rw [hdiv]
+      simp_rw [discreteGaussianInt_apply,
+        ← ENNReal.ofReal_div_of_pos (ZLattice.gaussianMass_pos _ _ hqs _)]
       rw [← ENNReal.ofReal_prod_of_nonneg (fun i _ =>
         div_nonneg (ProbabilityTheory.gaussianWeight_pos _ _).le
           (ZLattice.gaussianMass_pos _ _ hqs _).le),
@@ -922,31 +938,20 @@ theorem piFin_discreteGaussianInt_map_gridEmbed {n q : ℕ} (hq : 0 < q)
       have hne : x ≠ gridEmbed n q hq r'' := fun heq =>
         hr'' ((gridEmbed n q hq).symm_apply_eq.mpr heq).symm
       simp [hne]
-  have hZ_eq : ENNReal.ofReal Zprod = ENNReal.ofReal Zgrid := by
-    have hsum1 : ∑' x : gridLattice n q,
-        ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t)) /
-          ENNReal.ofReal Zprod = 1 := by
-      simp_rw [← hLHS_apply]; exact PMF.tsum_coe _
-    have hsum2 : ∑' x : gridLattice n q,
-        ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t)) /
-          ENNReal.ofReal Zgrid = 1 := by
-      have : ∀ x : gridLattice n q,
-          ZLattice.discreteGaussian (gridLattice n q) s hs t x =
-            ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t)) /
-              ENNReal.ofReal Zgrid :=
-        fun x => ZLattice.discreteGaussian_apply _ s hs t x
-      simp_rw [← this]; exact PMF.tsum_coe _
-    simp_rw [div_eq_mul_inv] at hsum1 hsum2
-    rw [ENNReal.tsum_mul_right] at hsum1 hsum2
-    have hcancel : ∀ {Z : ℝ}, 0 < Z →
-        (∑' x : gridLattice n q, ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t))) *
-          (ENNReal.ofReal Z)⁻¹ = 1 →
-        ∑' x : gridLattice n q, ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t)) =
-          ENNReal.ofReal Z := fun {Z} hZ h => by
-      have h' := congrArg (· * ENNReal.ofReal Z) h
-      rwa [mul_assoc, ENNReal.inv_mul_cancel (ENNReal.ofReal_pos.mpr hZ).ne'
-        ENNReal.ofReal_ne_top, mul_one, one_mul] at h'
-    exact (hcancel hZprod_pos hsum1).symm.trans (hcancel hZgrid_pos hsum2)
+  have hZ_of_pmf : ∀ (p : PMF (gridLattice n q)) (Z : ℝ), 0 < Z →
+      (∀ x, p x = ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t)) /
+        ENNReal.ofReal Z) →
+      ∑' x : gridLattice n q,
+        ENNReal.ofReal (ProbabilityTheory.gaussianWeight s (x.val - t)) = ENNReal.ofReal Z := by
+    intro p Z hZ hp
+    have hsum := PMF.tsum_coe p
+    simp_rw [hp, div_eq_mul_inv, ENNReal.tsum_mul_right] at hsum
+    have h' := congrArg (· * ENNReal.ofReal Z) hsum
+    rwa [mul_assoc, ENNReal.inv_mul_cancel (ENNReal.ofReal_pos.mpr hZ).ne'
+      ENNReal.ofReal_ne_top, mul_one, one_mul] at h'
+  have hZ_eq : ENNReal.ofReal Zprod = ENNReal.ofReal Zgrid :=
+    (hZ_of_pmf _ Zprod hZprod_pos hLHS_apply).symm.trans
+      (hZ_of_pmf _ Zgrid hZgrid_pos (ZLattice.discreteGaussian_apply _ s hs t))
   ext x
   rw [hLHS_apply x, hZ_eq, ZLattice.discreteGaussian_apply]
 
@@ -972,20 +977,24 @@ theorem gridReduceInt_exists_gridRep {n q : ℕ} (T : IntTable) (B : Matrix (Fin
     intro i
     have h1 := modParallelepiped_abs_le B (-rVec) i
     have h2 : modParallelepiped B (-rVec) i = (q : ℝ)⁻¹ * (u i : ℝ) := by
-      rw [← hu_eq]; rfl
+      rw [← hu_eq]
+      rfl
     rw [h2, abs_mul, abs_inv, abs_of_pos hqR, inv_mul_le_iff₀ hqR] at h1
     exact_mod_cast (by simpa [Int.cast_abs, Int.cast_sum, Int.cast_mul] using h1 :
       (|u i| : ℝ) ≤ ((q : ℤ) * ∑ j : Fin n, |B i j| : ℤ))
   have hu_idemp : modParallelepiped B (((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 (fun i => (u i : ℝ))) =
       ((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 (fun i => (u i : ℝ)) := by
-    rw [hu_eq]; exact modParallelepiped_idemp hB (-rVec)
+    rw [hu_eq]
+    exact modParallelepiped_idemp hB (-rVec)
   let g : GridRep B q := ⟨u, hu_bound, hu_idemp⟩
   let y : intLattice B := ⟨WithLp.toLp 2 (fun i : Fin n => (p.2.getD i.val 0 : ℝ)), hy_mem⟩
   refine ⟨(g, y), ?_, hu_eq, hy_eq⟩
   refine Prod.ext (list_ofFn_getD_eq hp1_len 0).symm ?_
   have hy_list : List.ofFn (fun i : Fin n => Int.floor ((y : EuclideanSpace ℝ (Fin n)) i)) =
       List.ofFn (fun i : Fin n => p.2.getD i.val 0) := by
-    congr 1; funext i; exact Int.floor_intCast (p.2.getD i.val 0)
+    congr 1
+    funext i
+    exact Int.floor_intCast (p.2.getD i.val 0)
   exact (hy_list.trans (list_ofFn_getD_eq hp2_len 0)).symm
 
 /-- Every output pair in the support of `sampleGridGaussian inp` encodes a valid
@@ -1028,7 +1037,8 @@ theorem map_gridReduceInt_piFin_eq_map_idealGridSample {n q : ℕ}
           (fun i : Fin n => (((gridEmbed n q hq).symm r) i : ℝ)) = r.val :=
         congrArg Subtype.val h
       convert h1 using 3
-      ext i; exact congrArg Int.cast (getD_ofFn_eq _ 0 i)
+      ext i
+      exact congrArg Int.cast (getD_ofFn_eq _ 0 i)
     obtain ⟨gy, hlist, hfst, hsnd⟩ := gridReduceInt_exists_gridRep T B hrows hcols hmat hB hq
       (List.ofFn ((gridEmbed n q hq).symm r))
     rw [hr_eq] at hfst hsnd
@@ -1036,7 +1046,8 @@ theorem map_gridReduceInt_piFin_eq_map_idealGridSample {n q : ℕ}
   choose f hf_list hf_fst hf_snd using hEx
   rw [idealGridSample_eq_map B hB q hq s hs t f hf_fst hf_snd,
     ← piFin_discreteGaussianInt_map_gridEmbed hq s hs t, PMF.map_comp, PMF.map_comp]
-  congr 1; funext r'
+  congr 1
+  funext r'
   simpa [Equiv.symm_apply_apply] using hf_list (gridEmbed n q hq r')
 
 private theorem closeTo_decodeGridPair_idealGridSample {n q : ℕ}
@@ -1105,6 +1116,87 @@ theorem closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le
   closeTo_eval_sampleGridGaussian_idealGridSample inp B hrows hcols hmat hB hsSq hq hqs1 ht
     hε.le hε_le ((ZLattice.smoothingParameter_le_iff intLatticeReal (by positivity) hε).mp hη) hprec
 
+/-- Dyadic-precision side condition `8 * (2 * tail + 6) ≤ 2 ^ prec` for the standard
+`sampleGridGaussian` parameter schedule keyed by a positive weight `W ≥ 1`. -/
+theorem sampleGridGaussian_hprec_ok {W : ℕ} (hW : 1 ≤ W) :
+    let t := Nat.clog 2 (W + 1) + 2
+    8 * (2 * t + 6) ≤ 2 ^ (Nat.clog 2 (W * (8 * t + 24) + 1) + 4) := by
+  intro t
+  have hclog : W * (8 * t + 24) + 1 ≤ 2 ^ Nat.clog 2 (W * (8 * t + 24) + 1) :=
+    Nat.le_pow_clog (by decide : 1 < 2) _
+  have hmul : 8 * t + 24 ≤ W * (8 * t + 24) := Nat.le_mul_of_pos_left _ hW
+  rw [pow_add]
+  omega
+
+/-- Standard per-coordinate 3-term `sampleGridGaussian` error bound: with `t = ⌈log₂(W + 1)⌉ + 2`,
+`prec = ⌈log₂(W * (8 t + 24) + 1)⌉ + 4`, `maxTrials = 16 * (2 t + 6) * t`, and
+`ε ≤ 1 / 400`, the per-coordinate 3-term error in
+`closeTo_eval_sampleGridGaussian_idealGridSample` is at most `3 / (4 * W)`. -/
+theorem sampleGridGaussian_threeTermErr_le {W : ℕ} (hW : 1 ≤ W) {ε : ℝ}
+    (hε : ε ≤ 1 / 400) :
+    let t := Nat.clog 2 (W + 1) + 2
+    let prec := Nat.clog 2 (W * (8 * t + 24) + 1) + 4
+    let maxTrials := 16 * (2 * t + 6) * t
+    (1 - 1 / (16 * (2 * (t : ℝ) + 6))) ^ maxTrials
+      + (8 * (t : ℝ) + 24) / (2 : ℝ) ^ prec
+      + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2))
+    ≤ 3 / (4 * (W : ℝ)) := by
+  intro t prec maxTrials
+  have hWR : (0 : ℝ) < (W : ℝ) := Nat.cast_pos.mpr hW
+  have ht2 : 2 ≤ t := Nat.le_add_left 2 _
+  have h2t_ge : 4 * (W : ℝ) ≤ (2 : ℝ) ^ t := by
+    have hclog := Nat.le_pow_clog (by decide : 1 < 2) (W + 1)
+    have hpow : (2 : ℝ) ^ t = 4 * (2 : ℝ) ^ Nat.clog 2 (W + 1) := by
+      dsimp only [t]
+      rw [pow_add]
+      ring
+    rw [hpow]
+    cast_linarith only [hclog]
+  have h1t : 1 / (2 : ℝ) ^ t ≤ 1 / (4 * (W : ℝ)) :=
+    one_div_le_one_div_of_le (by positivity) h2t_ge
+  have ht1 : (1 - 1 / (16 * (2 * (t : ℝ) + 6))) ^ maxTrials ≤ 1 / (4 * (W : ℝ)) := by
+    have hpow : (1 - 1 / (16 * (2 * (t : ℝ) + 6))) ^ maxTrials ≤ 1 / (2 : ℝ) ^ t :=
+      (Real.one_sub_pow_le_exp
+        (div_le_one_of_le₀ (by cast_linarith only [ht2]) (by positivity))
+        (le_of_eq <| by
+          dsimp only [maxTrials]
+          push_cast
+          field_simp)).trans
+        ((Real.exp_le_half_pow t le_rfl).trans_eq (by rw [one_div_pow]))
+    exact hpow.trans h1t
+  have ht2_le : (8 * (t : ℝ) + 24) / (2 : ℝ) ^ prec ≤ 1 / (4 * (W : ℝ)) := by
+    have hclog : (W : ℝ) * (8 * (t : ℝ) + 24) + 1 ≤
+        (2 : ℝ) ^ Nat.clog 2 (W * (8 * t + 24) + 1) := by
+      exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (W * (8 * t + 24) + 1)
+    have hpow : (2 : ℝ) ^ prec = 16 * (2 : ℝ) ^ Nat.clog 2 (W * (8 * t + 24) + 1) := by
+      dsimp only [prec]
+      rw [pow_add]
+      ring
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    have hmul : (8 * (t : ℝ) + 24) * (4 * (W : ℝ)) = 4 * ((W : ℝ) * (8 * (t : ℝ) + 24)) := by ring
+    nlinarith only [hclog, hpow, hmul, hWR, show (0 : ℝ) < 8 * (t : ℝ) + 24 by positivity]
+  have ht3 : (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2)) ≤ 1 / (4 * (W : ℝ)) := by
+    have hfrac : (1 + ε) / (1 - ε) ≤ 3 / 2 := by
+      rw [div_le_iff₀ (by linarith only [hε])]
+      linarith only [hε]
+    have hsq : 2 * (t : ℝ) ≤ (t : ℝ) ^ 2 := by cast_nlinarith only [ht2]
+    have harg : -Real.pi * (t : ℝ) ^ 2 ≤ -2 + -(t : ℝ) := by
+      cast_nlinarith only [Real.pi_gt_three, ht2, hsq]
+    have hexp : Real.exp (-Real.pi * (t : ℝ) ^ 2) ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ t) :=
+      ((Real.exp_le_exp.mpr harg).trans_eq (Real.exp_add _ _)).trans <|
+        mul_le_mul Real.exp_neg_two_le_one_third
+          ((Real.exp_le_half_pow t le_rfl).trans_eq (by rw [one_div_pow]))
+          (Real.exp_pos _).le (by norm_num)
+    have hmul : (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2)) ≤ 1 / (2 : ℝ) ^ t := by
+      calc
+        (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2))
+            ≤ (3 / 2 : ℝ) * (2 * ((1 / 3 : ℝ) * (1 / (2 : ℝ) ^ t))) :=
+              mul_le_mul hfrac (mul_le_mul_of_nonneg_left hexp (by norm_num))
+                (by positivity) (by norm_num)
+        _ = 1 / (2 : ℝ) ^ t := by ring
+    exact hmul.trans h1t
+  exact (add_le_add (add_le_add ht1 ht2_le) ht3).trans_eq (by ring)
+
 /-! #### 5.2 HNF-free quotient sampler ↔ `PMF.uniformOfFintype (SublatticeQuot B S)` -/
 
 /-- Canonical injective encoding of a typed `SublatticeQuot B S` element into `List ℤ`. -/
@@ -1116,7 +1208,8 @@ def sublatticeQuotToList {n : ℕ} {B S : Matrix (Fin n) (Fin n) ℤ}
 theorem sublatticeQuotToList_injective {n : ℕ} {B S : Matrix (Fin n) (Fin n) ℤ} :
     Function.Injective (sublatticeQuotToList (B := B) (S := S)) := by
   intro q₁ q₂ h
-  apply Subtype.ext; funext i
+  apply Subtype.ext
+  funext i
   have hi := congrArg (fun l : List ℤ => l.getD i.val 0) h
   simpa [sublatticeQuotToList, getD_ofFn_eq] using hi
 
@@ -1144,7 +1237,7 @@ theorem quotientIndex_pos {n : ℕ} (TB TS : IntTable) (B S : Matrix (Fin n) (Fi
 
 /-- Every `quotientReduceInt n TB TS x` output is the exact `sublatticeQuotToList` image of a
 typed `SublatticeQuot B S` representative (zero decoding loss). -/
-theorem quotientReduceInt_exists_sublatticeQuot {n : ℕ} (TB TS : IntTable)
+private theorem quotientReduceInt_exists_sublatticeQuot {n : ℕ} (TB TS : IntTable)
     (B S : Matrix (Fin n) (Fin n) ℤ)
     (hBrows : TB.numRows = n) (hBcols : TB.numCols = n)
     (hBmat : ∀ (i j : Fin n), TB.entry i.val j.val = B i j)
@@ -1171,7 +1264,8 @@ theorem quotientReduceInt_exists_sublatticeQuot {n : ℕ} (TB TS : IntTable)
     exact modParallelepiped_mem_of_le hS hSB ((mem_intLattice_iff B xE).2 ⟨xZ, rfl⟩)
   have hv_idemp : modParallelepiped S (WithLp.toLp 2 (fun i => (c i : ℝ))) =
       WithLp.toLp 2 (fun i => (c i : ℝ)) := by
-    rw [hv_vec]; exact modParallelepiped_idemp hS xE
+    rw [hv_vec]
+    exact modParallelepiped_idemp hS xE
   exact ⟨⟨c, hv_bound, hv_mem, hv_idemp⟩, (list_ofFn_getD_eq hv_len 0).symm⟩
 
 /-- Every output in the support of `sampleQuotientModS inp` encodes a valid `SublatticeQuot B S`
@@ -1190,7 +1284,8 @@ theorem mem_support_sampleQuotientModS_exists_sublatticeQuot (inp : QuotientSamp
   · have hlist : List.replicate inp.dim (0 : ℤ) =
         sublatticeQuotToList (SublatticeQuot.zero B S) := by
       apply List.ext_getElem (by simp [sublatticeQuotToList])
-      intro i hi _; simp [sublatticeQuotToList]
+      intro i hi _
+      simp [sublatticeQuotToList]
     exact ⟨SublatticeQuot.zero B S, hlist,
       hlist ▸ decodeSublatticeQuot_sublatticeQuotToList (SublatticeQuot.zero B S)⟩
   · obtain ⟨qv, hqv⟩ :=
@@ -1214,7 +1309,8 @@ theorem quotientReduceInt_eq_quotientHom {n : ℕ} (TB TS : IntTable)
   obtain ⟨hv_len, hv_vec⟩ :=
     quotientReduceInt_spec TB TS B S hBrows hBcols hBmat hSrows hScols hSmat hS xNat
   have hx_fun : (fun j : Fin n => (xNat.getD j.val 0 : ℤ)) = fun j => ((z j).val : ℤ) := by
-    funext j; exact congrArg Nat.cast (getD_ofFn_eq (fun i => (z i).val) 0 j)
+    funext j
+    exact congrArg Nat.cast (getD_ofFn_eq (fun i => (z i).val) 0 j)
   have hvec_eq :
       WithLp.toLp 2 (fun i : Fin n => ((quotientReduceInt n TB TS xNat).getD i.val 0 : ℝ)) =
         (quotientHom B S hS hSB z).toVec := by
@@ -1244,7 +1340,8 @@ private theorem map_quotientReduceInt_piFin_eq_map_uniform_aux {n : ℕ}
   subst hD
   rw [(PMF.piFin_const _ n).trans (PMF.iid_uniformOfFintype n),
     ← map_quotientHom_uniform_eq_uniform_sublatticeQuot B S hB hS hSB, PMF.map_comp]
-  congr 1; funext z
+  congr 1
+  funext z
   exact quotientReduceInt_eq_quotientHom TB TS B S hBrows hBcols hBmat hSrows hScols hSmat
     hS hSB z
 

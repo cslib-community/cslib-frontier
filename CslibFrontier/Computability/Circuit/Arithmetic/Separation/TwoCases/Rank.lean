@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
-import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import CslibFrontier.Foundations.Data.Finset.DisjointCard
+import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Outside the contracting case, the square root of the rank is a price
@@ -42,6 +42,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.TwoCases
 
 open Finset Filter Topology Matrix Cslib.PartyTensor Cslib.CAT0
 open Cslib.Circuits.Arithmetic.Separation.Flag
+open Cslib.ForMathlib.Finset (exists_disjoint_card_eq)
 
 variable {K : Type} [Field K] {μ : ℕ} {w : Mt μ → Mt μ → ℝ}
 

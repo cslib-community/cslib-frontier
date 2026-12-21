@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 import CslibFrontier.Foundations.Combinatorics.CompositionMomentLinear
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # The first trace moment of iterated matrix multiplication
@@ -43,6 +44,7 @@ is the corresponding moment of independent geometric variables
 @[expose] public section
 
 open MvPolynomial Finsupp
+open Cslib.ForMathlib.Finset (le_sum_finsuppAntidiag_prod_linear)
 open scoped Matrix
 
 namespace Cslib.Circuits.DepthFive
@@ -103,7 +105,7 @@ private theorem le_sum_prod_edge (P : Path p.n) (q : Fin p.n → Prop) [Decidabl
     rw [Finset.card_filter, Finset.card_eq_sum_ones,
       ← sum_ite_section q P.edge (fun _ => rfl) fun _ _ => 1]
     exact Finset.sum_congr rfl fun c _ => by split_ifs <;> first | rfl | omega
-  have key := Finset.le_sum_finsuppAntidiag_prod_linear hS t
+  have key := le_sum_finsuppAntidiag_prod_linear hS t
     (fun c => if c = P.edge c.1 then 1 else 0) (fun c => if c = P.edge c.1 then ε else 1)
     (by rw [hcard]; exact h)
   rw [hcard] at key
@@ -171,9 +173,7 @@ theorem first_trace_ge (hp : p.Good)
       ((pathMatrix p)ᵀ * pathMatrix p).trace := by
   have hkm := p.hkm
   have hm : (Finset.univ.filter fun t => ¬ p.isV t).card = p.m := by
-    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin p.n)))
-      (fun t => p.isV t)
-    rw [hcard, Finset.card_univ, Fintype.card_fin] at h
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hcard]
     omega
   have hSV : p.varV.Nonempty := Finset.card_pos.1 (card_varV hcard ▸ hp.v_pos)
   have hSU : p.varU.Nonempty := Finset.card_pos.1 (card_varU hcard ▸ hp.u_pos)

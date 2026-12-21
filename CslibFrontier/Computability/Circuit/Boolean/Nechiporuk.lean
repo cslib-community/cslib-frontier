@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Function.Const
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.NAry
-import Mathlib.Tactic.NormNum
 
 /-!
 # Nechiporuk's bound
@@ -46,7 +46,7 @@ bound, it holds for the full binary basis.
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 
@@ -136,8 +136,7 @@ private theorem four_mul_card_le_of_binary (φ : Bool → Bool → Bool) {F G H 
     obtain ⟨z, rfl⟩ := mem_subfunctions.1 hg
     exact mem_image₂.2 ⟨_, mem_subfunctions.2 ⟨z, rfl⟩, _, mem_subfunctions.2 ⟨z, rfl⟩,
       funext fun x => (hF _).symm⟩
-  have h16 {l : ℕ} (hl : l ≠ 0) : 8 ≤ 16 ^ l :=
-    (Nat.pow_le_pow_right (by decide) (Nat.one_le_iff_ne_zero.2 hl)).trans' (by decide)
+  have h16 {l : ℕ} (hl : l ≠ 0) : 8 ≤ 16 ^ l := by nat_log
   rw [max_eq_right (h16 ha)] at ihG
   rw [max_eq_right (h16 hb)] at ihH
   have hcard := (card_le_card hsub).trans (card_image₂_le _ _ _)
@@ -210,9 +209,7 @@ theorem four_mul_card_subfunctions_le (harity : ∀ op, σ.Arity op ≤ 2) (I : 
     (F : Formula σ n) {Y : Finset (Fin n)} (hl : F.leafSizeIn Y ≠ 0) :
     4 * #(subfunctions (F.eval I) Y) ≤ 16 ^ F.leafSizeIn Y :=
   (Nat.mul_le_mul_left 4 (card_le_card (subset_unaryClosure _))).trans <|
-    (four_mul_card_unaryClosure_le (I := I) harity F Y).trans_eq <|
-      max_eq_right ((Nat.pow_le_pow_right (by decide) (Nat.one_le_iff_ne_zero.2 hl)).trans'
-        (by decide))
+    (four_mul_card_unaryClosure_le (I := I) harity F Y).trans_eq <| max_eq_right (by nat_log)
 
 /-- **Nechiporuk's lemma.** A formula over a basis of fan-in at most two with `l` leaves labelled by
 bits of `Y` has at most `2 · 16 ^ l` subfunctions on `Y`. -/
@@ -224,9 +221,6 @@ theorem card_subfunctions_le (harity : ∀ op, σ.Arity op ≤ 2) (I : Interpret
   have : 1 ≤ 16 ^ F.leafSizeIn Y := Nat.one_le_pow _ _ (by decide)
   omega
 
-private theorem two_mul_sixteen_pow (l : ℕ) : 2 * 16 ^ l = 2 ^ (4 * l + 1) := by
-  rw [pow_succ, pow_mul, mul_comm]; norm_num
-
 /-- **Nechiporuk's bound.** If a formula of leaf size `L` over a basis of fan-in at most two
 computes `f`, then for disjoint blocks `Y i` of bits, `i ∈ s`, the numbers of subfunctions of `f`
 on the blocks have product at most `2 ^ (4 L + |s|)`. -/
@@ -237,8 +231,7 @@ theorem prod_card_subfunctions_le (harity : ∀ op, σ.Arity op ≤ 2) {f : Bool
   rw [← Formula.computes_iff.1 hF]
   calc ∏ i ∈ s, #(subfunctions (F.eval I) (Y i))
       ≤ ∏ i ∈ s, 2 ^ (4 * F.leafSizeIn (Y i) + 1) :=
-        prod_le_prod fun i _ =>
-          (card_subfunctions_le harity I F (Y i)).trans_eq (two_mul_sixteen_pow _)
+        prod_le_prod fun i _ => (card_subfunctions_le harity I F (Y i)).trans (by nat_log)
     _ = 2 ^ (4 * ∑ i ∈ s, F.leafSizeIn (Y i) + #s) := by
         rw [prod_pow_eq_pow_sum, sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one]
     _ ≤ 2 ^ (4 * F.leafSize + #s) := Nat.pow_le_pow_right (by decide)
@@ -252,8 +245,8 @@ theorem sum_clog_card_subfunctions_le (harity : ∀ op, σ.Arity op ≤ 2) {f : 
     ∑ i ∈ s, Nat.clog 2 #(subfunctions f (Y i)) ≤ 4 * F.leafSize + #s := by
   rw [← Formula.computes_iff.1 hF]
   calc ∑ i ∈ s, Nat.clog 2 #(subfunctions (F.eval I) (Y i))
-      ≤ ∑ i ∈ s, (4 * F.leafSizeIn (Y i) + 1) := sum_le_sum fun i _ => Nat.clog_le_of_le_pow
-        ((card_subfunctions_le harity I F (Y i)).trans_eq (two_mul_sixteen_pow _))
+      ≤ ∑ i ∈ s, (4 * F.leafSizeIn (Y i) + 1) := sum_le_sum fun i _ =>
+        Nat.clog_le_of_le_pow ((card_subfunctions_le harity I F (Y i)).trans (by nat_log))
     _ = 4 * ∑ i ∈ s, F.leafSizeIn (Y i) + #s := by
         rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one]
     _ ≤ 4 * F.leafSize + #s :=

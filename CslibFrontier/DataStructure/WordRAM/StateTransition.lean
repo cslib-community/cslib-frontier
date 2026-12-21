@@ -596,3 +596,22 @@ theorem run_ops_exact_reusable_ofFn
 end StateTransitionImpl
 
 end Cslib.DataStructure.WordRAM
+
+namespace Cslib.WordRAM.ResultType
+
+/-- Decoding a `ResultType` depends only on the `f.words` bank entries starting at `start`. -/
+theorem decode_congr {f : ResultType} {b₁ b₂ : ℕ → ℕ} {start : ℕ}
+    (h : ∀ t, start ≤ t → t < start + f.words → b₁ t = b₂ t) :
+    f.decode b₁ start = f.decode b₂ start := by
+  induction f generalizing start with
+  | nat | bool | fin _ => simp only [decode, h start le_rfl (by simp [words])]
+  | unit => rfl
+  | option a ih =>
+    simp only [decode, h start le_rfl (by simp [words]),
+      ih (start := start + 1) fun t h1 h2 => h t (by omega) (by simp only [words]; omega)]
+  | prod a b iha ihb =>
+    simp only [decode,
+      iha (start := start) fun t h1 h2 => h t h1 (by simp only [words]; omega),
+      ihb (start := start + a.words) fun t h1 h2 => h t (by omega) (by simp only [words]; omega)]
+
+end Cslib.WordRAM.ResultType

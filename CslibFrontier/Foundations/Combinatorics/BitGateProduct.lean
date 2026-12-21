@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.BitGate
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Products of single-target bit gates
@@ -95,7 +96,8 @@ theorem isBitGate_of_forall_ne (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
         exact h
       · rw [hπ j hj (flipBit i w), hπ j hj w, flipBit_apply_of_ne hj]
     have h1 : π (flipBit i w) i = π w i + 1 :=
-      sub_eq_iff_eq_add'.mp (ZMod.ne_zero_iff_eq_one.mp (sub_ne_zero.mpr hne))
+      sub_eq_iff_eq_add'.mp
+        (Cslib.ForMathlib.ZMod.ne_zero_iff_eq_one.mp (sub_ne_zero.mpr hne))
     change flipBit i w i + π (flipBit i w) i = w i + π w i
     rw [flipBit_apply_self, h1]
     linear_combination CharTwo.add_self_eq_zero (1 : ZMod 2)

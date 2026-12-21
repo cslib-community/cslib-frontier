@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Geometry
+public import Mathlib.Data.Fintype.Basic
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Finite collars for every ordered three-port assignment
@@ -34,26 +36,34 @@ namespace Cslib.Complexity.SAT.ExactOne
 
 open Orthogonal
 
-/-- Three ordered outer sides; the geometry certificate assumes they are distinct. -/
-abbrev PortAssignment := Fin 4 × Fin 4 × Fin 4
+/-- Three ordered outer sides (left/right/bottom/top as `0`/`1`/`2`/`3`); the geometry
+certificate assumes they are distinct. -/
+structure PortAssignment where
+  /-- Outer side assigned to terminal `0`. -/
+  side0 : Fin 4
+  /-- Outer side assigned to terminal `1`. -/
+  side1 : Fin 4
+  /-- Outer side assigned to terminal `2`. -/
+  side2 : Fin 4
+  deriving DecidableEq, Fintype
 
 /-- The three designated sides are distinct. -/
-def PortAssignment.Distinct : PortAssignment → Prop
-  | (s₀, s₁, s₂) => s₀ ≠ s₁ ∧ s₀ ≠ s₂ ∧ s₁ ≠ s₂
+def PortAssignment.Distinct (s : PortAssignment) : Prop :=
+  s.side0 ≠ s.side1 ∧ s.side0 ≠ s.side2 ∧ s.side1 ≠ s.side2
 
-instance : ∀ s : PortAssignment, Decidable s.Distinct
-  | (_, _, _) => inferInstanceAs (Decidable (_ ∧ _))
+instance (s : PortAssignment) : Decidable s.Distinct :=
+  inferInstanceAs (Decidable (_ ∧ _))
 
 /-- Side assigned to an indexed terminal. -/
-def PortAssignment.side : PortAssignment → Fin 3 → Fin 4
-  | (s₀, s₁, s₂), i => if i = 0 then s₀ else if i = 1 then s₁ else s₂
+def PortAssignment.side (s : PortAssignment) (i : Fin 3) : Fin 4 :=
+  if i = 0 then s.side0 else if i = 1 then s.side1 else s.side2
 
 /-- All 24 ordered injections into the four outer sides. -/
 def collarAssignments : List PortAssignment :=
-  [(0, 1, 2), (0, 1, 3), (0, 2, 1), (0, 2, 3), (0, 3, 1), (0, 3, 2),
-    (1, 0, 2), (1, 0, 3), (1, 2, 0), (1, 2, 3), (1, 3, 0), (1, 3, 2),
-    (2, 0, 1), (2, 0, 3), (2, 1, 0), (2, 1, 3), (2, 3, 0), (2, 3, 1),
-    (3, 0, 1), (3, 0, 2), (3, 1, 0), (3, 1, 2), (3, 2, 0), (3, 2, 1)]
+  [⟨0, 1, 2⟩, ⟨0, 1, 3⟩, ⟨0, 2, 1⟩, ⟨0, 2, 3⟩, ⟨0, 3, 1⟩, ⟨0, 3, 2⟩,
+    ⟨1, 0, 2⟩, ⟨1, 0, 3⟩, ⟨1, 2, 0⟩, ⟨1, 2, 3⟩, ⟨1, 3, 0⟩, ⟨1, 3, 2⟩,
+    ⟨2, 0, 1⟩, ⟨2, 0, 3⟩, ⟨2, 1, 0⟩, ⟨2, 1, 3⟩, ⟨2, 3, 0⟩, ⟨2, 3, 1⟩,
+    ⟨3, 0, 1⟩, ⟨3, 0, 2⟩, ⟨3, 1, 0⟩, ⟨3, 1, 2⟩, ⟨3, 2, 0⟩, ⟨3, 2, 1⟩]
 
 /-- Finite reflection choices, in `collarAssignments` order. -/
 def collarReflections : List Bool :=

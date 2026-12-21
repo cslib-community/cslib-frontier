@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Lautemann's covering lemma
@@ -46,9 +45,12 @@ The bound `m ≥ 2` is needed: at `m = 1`, an error of `1 / 2` carries no inform
 * `Cslib.BitString.exists_forall_exists_add_mem_of_two_pow_mul_card_compl_le`,
   `Cslib.BitString.exists_forall_add_notMem_of_two_pow_mul_card_le`,
   `Cslib.BitString.two_mul_card_filter_exists_add_mem_le`,
-  `Cslib.BitString.two_mul_card_filter_exists_forall_add_mem_le`: the two claims in Arora and
-  Barak's proof of the Sipser–Gács theorem and their half-density soundness bounds, for sets of
-  strings of density `1 - 2 ^ (-n)` and `2 ^ (-n)`.
+  `Cslib.BitString.two_mul_card_filter_exists_forall_add_mem_le`,
+  `Cslib.BitString.exists_forall_forall_exists_add_mem`,
+  `Cslib.BitString.exists_forall_exists_forall_add_notMem`: the two claims in Arora and
+  Barak's proof of the Sipser–Gács theorem, their half-density soundness bounds, and their
+  simultaneous family shift-cover and refutation forms for sets of strings of density
+  `1 - 2 ^ (-n)` and `2 ^ (-n)`.
 * `Cslib.BitString.mem_iff_exists_forall_exists`, `Cslib.BitString.mem_iff_forall_exists_forall`:
   the `∃ ∀ ∃` and `∀ ∃ ∀` forms of a language decided with error at most `1 / (2 m)`.
 
@@ -58,7 +60,7 @@ The bound `m ≥ 2` is needed: at `m = 1`, an error of `1 / 2` carries no inform
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.5.2][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -76,10 +78,6 @@ have some `g : G` with `g + u i ∈ S` for every `i`. -/]
 theorem card_filter_exists_forall_mul_mem_le [DecidableEq G] (S : Finset G) (k : ℕ) :
     #{u : Fin k → G | ∃ g : G, ∀ i, g * u i ∈ S} ≤ Fintype.card G * #S ^ k := by
   let bad (g : G) : Finset (Fin k → G) := univ.filter fun u => ∀ i, g * u i ∈ S
-  have hsub : (univ.filter fun u : Fin k → G => ∃ g : G, ∀ i, g * u i ∈ S) ⊆
-      univ.biUnion bad := fun u hu => by
-    obtain ⟨g, hg⟩ := (mem_filter.1 hu).2
-    exact mem_biUnion.2 ⟨g, mem_univ _, mem_filter.2 ⟨mem_univ _, hg⟩⟩
   have hbad (g : G) : #(bad g) = #S ^ k := by
     have hg : Fintype.card {x : G // g * x ∈ S} = #S := by
       rw [Fintype.card_subtype]
@@ -90,8 +88,9 @@ theorem card_filter_exists_forall_mul_mem_le [DecidableEq G] (S : Finset G) (k :
       _ = Fintype.card (Fin k → {x : G // g * x ∈ S}) :=
           Fintype.card_congr (Equiv.subtypePiEquivPi (p := fun (_ : Fin k) (x : G) => g * x ∈ S))
       _ = #S ^ k := by simp [hg]
-  refine (card_le_card hsub).trans (card_biUnion_le.trans ?_)
-  rw [sum_const_nat fun g _ => hbad g, card_univ]
+  exact (card_le_card_mul_of_forall_exists (t := (univ : Finset G)) bad
+    (fun _ hu => (mem_filter.1 hu).2.imp fun _ hg => ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, hg⟩⟩)
+    fun g _ => (hbad g).le).trans_eq (by rw [card_univ])
 
 /-- **Lautemann's covering lemma**, union-bound form: if `S` is a subset of a finite group `G`
 with `|G| |G \ S| ^ k < |G| ^ k`, then some `k` shifts `u i` carry every `g : G` into `S` by right
@@ -131,15 +130,12 @@ satisfy `g * u i ∈ S` for some `i`. -/
 /-- For any `k` shifts `u i` of a subset `S` of a finite additive group `G`, at most `k |S|`
 elements `g : G` satisfy `g + u i ∈ S` for some `i`. -/]
 theorem card_filter_exists_mul_mem_le [DecidableEq G] (S : Finset G) {k : ℕ} (u : Fin k → G) :
-    #{g : G | ∃ i, g * u i ∈ S} ≤ k * #S := by
-  have hsub : (univ.filter fun g : G => ∃ i, g * u i ∈ S) ⊆
-      univ.biUnion fun i => {g | g * u i ∈ S} := fun _ hg =>
-    let ⟨i, hi⟩ := (mem_filter.1 hg).2
-    mem_biUnion.2 ⟨i, mem_univ _, mem_filter.2 ⟨mem_univ _, hi⟩⟩
-  have hcard (i : Fin k) : #{g | g * u i ∈ S} = #S :=
-    card_nbij' (· * u i) (· * (u i)⁻¹) (fun _ => by simp) (fun _ => by simp)
-      (fun _ _ => by simp) (fun _ _ => by simp)
-  simpa [sum_const_nat fun i _ => hcard i] using (card_le_card hsub).trans card_biUnion_le
+    #{g : G | ∃ i, g * u i ∈ S} ≤ k * #S :=
+  (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin k))) (n := #S)
+    (fun i => {g | g * u i ∈ S})
+    (fun _ hg => (mem_filter.1 hg).2.imp fun _ hi => ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, hi⟩⟩)
+    fun i _ => (card_nbij' (· * u i) (· * (u i)⁻¹) (fun _ => by simp) (fun _ => by simp)
+      (fun _ _ => by simp) (fun _ _ => by simp)).le).trans_eq (by simp)
 
 /-- **The converse of Lautemann's covering lemma**: if `k |S| < |G|`, then for any `k` shifts
 `u i` of the finite group `G`, some `g : G` has `g * u i ∉ S` for every `i`. -/
@@ -226,6 +222,55 @@ theorem BitString.two_mul_card_filter_exists_forall_add_mem_le {n k : ℕ} (S : 
         ring
     _ ≤ (2 ^ n) ^ k * (2 ^ m) ^ k := by gcongr
     _ = (2 ^ n) ^ k * 2 ^ (k * m) := by rw [← pow_mul 2 m k, Nat.mul_comm m k]
+
+/-- Simultaneous **Lautemann covering lemma** for a finite family of large subsets of
+`BitString m`: if each `S x` (`x : ι`) misses at most a `2 ^ (-e)` fraction of `BitString m`,
+that is `2 ^ e * #(S x)ᶜ ≤ 2 ^ m`, and `|ι| * 2 ^ m < 2 ^ (e * s)`, then a single `s`-tuple of
+shifts `u : Fin s → BitString m` covers `BitString m` for every `x : ι` simultaneously. -/
+theorem BitString.exists_forall_forall_exists_add_mem {ι : Type*} [Fintype ι] {e s : ℕ}
+    (S : ι → Finset (BitString m)) (hS : ∀ x, 2 ^ e * #(S x)ᶜ ≤ 2 ^ m)
+    (hs : Fintype.card ι * 2 ^ m < 2 ^ (e * s)) :
+    ∃ u : Fin s → BitString m, ∀ (x : ι) (r : BitString m), ∃ i : Fin s, r + u i ∈ S x := by
+  classical
+  obtain ⟨tests, htests⟩ := exists_cover_of_scaled_card_lt
+    (S := Fin s → BitString m) (W := ι)
+    (hit := fun u x => ∀ r : BitString m, ∃ i : Fin s, r + u i ∈ S x)
+    (p := 2 ^ m) (q := 2 ^ (e * s)) (t := 1)
+    (fun x => by
+      have hcard : Fintype.card {u : Fin s → BitString m // ¬ ∀ r, ∃ i, r + u i ∈ S x} =
+          #{u : Fin s → BitString m | ∃ r, ∀ i, r + u i ∈ (S x)ᶜ} := by
+        simp [Fintype.card_subtype]
+      rw [hcard, Fintype.card_fun, Fintype.card_fin, BitString.card]
+      calc 2 ^ (e * s) * #{u : Fin s → BitString m | ∃ r, ∀ i, r + u i ∈ (S x)ᶜ}
+          ≤ (2 ^ e) ^ s * (2 ^ m * #(S x)ᶜ ^ s) := pow_mul 2 e s ▸ Nat.mul_le_mul_left _
+            (by simpa [BitString.card] using card_filter_exists_forall_add_mem_le (S x)ᶜ s)
+        _ = 2 ^ m * (2 ^ e * #(S x)ᶜ) ^ s := by ring
+        _ ≤ 2 ^ m * (2 ^ m) ^ s := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hS x) s))
+    (by simpa using hs)
+  exact ⟨tests 0, fun x => let ⟨j, hj⟩ := htests x; Fin.eq_zero j ▸ hj⟩
+
+/-- Simultaneous refutation for a finite family of small subsets of `BitString m`: if each `S x`
+(`x : ι`) has density at most `2 ^ (-e)`, that is `2 ^ e * #(S x) ≤ 2 ^ m`, with
+`2 * s ≤ 2 ^ e` and `|ι| * 2 ^ (s * m) < 2 ^ k`, then some `k` strings `z : Fin k → BitString m`
+simultaneously refute every pair `(x, u)` of an index `x : ι` and `s` shifts
+`u : Fin s → BitString m`. -/
+theorem BitString.exists_forall_exists_forall_add_notMem {ι : Type*} [Fintype ι] {e s k : ℕ}
+    (S : ι → Finset (BitString m)) (hS : ∀ x, 2 ^ e * #(S x) ≤ 2 ^ m)
+    (h2s : 2 * s ≤ 2 ^ e) (hk : Fintype.card ι * 2 ^ (s * m) < 2 ^ k) :
+    ∃ z : Fin k → BitString m, ∀ (x : ι) (u : Fin s → BitString m),
+      ∃ j : Fin k, ∀ i : Fin s, z j + u i ∉ S x := by
+  classical
+  obtain ⟨z, hz⟩ := exists_cover_of_scaled_card_lt
+    (S := BitString m) (W := ι × (Fin s → BitString m))
+    (hit := fun r (x, u) => ∀ i : Fin s, r + u i ∉ S x)
+    (p := 1) (q := 2) (t := k)
+    (fun ⟨x, u⟩ => by
+      simpa [Fintype.card_subtype, BitString.card] using
+        BitString.two_mul_card_filter_exists_add_mem_le (S x) (hS x) h2s u)
+    (by
+      simpa [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, BitString.card, ← pow_mul,
+        Nat.mul_comm m s] using hk)
+  exact ⟨z, fun x u => hz (x, u)⟩
 
 private theorem two_pow_lt_two_mul_pow (hm : 2 ≤ m) : 2 ^ m < (2 * m) ^ m := by
   rw [mul_pow]

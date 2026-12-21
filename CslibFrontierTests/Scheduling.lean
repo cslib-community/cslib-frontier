@@ -142,21 +142,43 @@ theorem span_chain3 : span chain3 (fun _ => 1) = 3 := by
   refine le_antisymm ?_ ?_
   · obtain ⟨c, hc, h⟩ := exists_chain_sum_eq_span wf_chain3 (fun _ => 1)
     rw [← h]
-    simpa using sum_chain_le_sum wf_chain3 (fun _ => 1) hc
+    have hle : (c.map fun _ => 1).sum ≤ 3 := by
+      simpa using sum_chain_le_sum wf_chain3 (fun _ => 1) hc
+    exact_mod_cast hle
   · have hc : [(0 : Fin 3), 1, 2].IsChain chain3 := by
       simp [List.isChain_cons_cons, chain3]
-    simpa using sum_chain_le_span wf_chain3 (fun _ => 1) hc
+    simpa using sum_chain_le_span (fun _ => 1) hc
 
 /-- Greedy schedules exist (`exists_isGreedy`), and Brent's bound `2 · T ≤ W + (2 - 1) · D`
 gives `T ≤ 3` for the chain on two machines; the span law gives `T ≥ 3`. -/
 example : ∃ s, IsGreedy 2 chain3 (fun _ => 1) s ∧ makespan (fun _ => 1) s = 3 := by
   obtain ⟨s, hs⟩ := exists_isGreedy 2 (by norm_num) chain3 wf_chain3 (fun _ => 1) fun _ => one_pos
   refine ⟨s, hs, le_antisymm ?_ ?_⟩
-  · have h := hs.mul_makespan_le_card_add_span wf_chain3
+  · have h := hs.mul_makespan_le_card_add_span
     rw [span_chain3, Fintype.card_fin] at h
+    have hnat : 2 * makespan (fun _ => 1) s ≤ 3 + 1 * 3 := by exact_mod_cast h
     omega
   · have h := hs.span_le_makespan
-    rwa [span_chain3] at h
+    rw [span_chain3] at h
+    exact_mod_cast h
+
+/-- Cyclic-precedence boundary witness (#12393): a positive-weight self-loop has arbitrarily long
+chains, so `span` evaluates to `⊤` rather than returning `0`. -/
+example : span (fun _ _ : Fin 1 => True) (fun _ => 1) = ⊤ := by
+  by_contra hne
+  obtain ⟨n, hn⟩ := ENat.ne_top_iff_exists.mp hne
+  have hc : (List.replicate (n + 1) (0 : Fin 1)).IsChain (fun _ _ => True) := by
+    induction n + 1 with
+    | zero => simp
+    | succ k ih =>
+      cases k with
+      | zero => simp
+      | succ m =>
+        simpa [List.replicate_succ, List.isChain_cons_cons] using ih
+  have hle : ((n + 1 : ℕ) : ℕ∞) ≤ span (fun _ _ : Fin 1 => True) (fun _ => 1) := by
+    simpa using sum_chain_le_span (prec := fun _ _ : Fin 1 => True) (fun _ => 1) hc
+  rw [← hn] at hle
+  exact absurd (ENat.natCast_le_natCast.mp hle) (by omega)
 
 end Precedence
 

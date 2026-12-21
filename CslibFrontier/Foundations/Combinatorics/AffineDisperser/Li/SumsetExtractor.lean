@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import CslibFrontier.Probability.SmallBias
+import CslibFrontier.Probability.StatisticalDistance.BoolBias
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.MinEntropy.Flat
@@ -46,8 +47,9 @@ frontier circuit bounds (#7793):
    Instantiating this with the explicit inner-product bent function `splitDotProduct n` yields an
    unconditional `(k₁, k₂, 2 ^ ((n + n % 2 - k₁ - k₂) / 2) / 2)` sumset extractor for every length
    `n` (`isSumsetExtractor_splitDotProduct`), extracting whenever `k₁ + k₂ > n + n % 2` (so
-   `k₁ + k₂ > n` for every even `n`). On even length `n = 2 * r`, this threshold is exact:
-   `splitDotProduct (2 * r)` fails to extract at `k₁ = k₂ = r`
+   `k₁ + k₂ > n` for every even `n`), hence is an affine disperser for dimension `m + 1` on even
+   length `2 * m` (`isAffineDisperser_splitDotProduct_even`). On even length `n = 2 * r`, this
+   threshold is exact: `splitDotProduct (2 * r)` fails to extract at `k₁ = k₂ = r`
    (`not_isSumsetExtractor_splitDotProduct_half`).
 
 This module does **not** formalize [Li2023], ECCC TR23-023 revision 1, Theorem 7.13 (which achieves
@@ -73,8 +75,10 @@ logarithmic min-entropy `c(ε) log n`); that explicit low-entropy construction r
   extraction bound.
 * `Cslib.AffineDisperser.Li.abs_fourierCoeff_splitDotProduct_le`,
   `Cslib.AffineDisperser.Li.isSumsetExtractor_splitDotProduct`,
-  `Cslib.AffineDisperser.Li.not_isSumsetExtractor_splitDotProduct_half`: unconditional explicit
-  high-entropy sumset extractor and exactness of its `k₁ + k₂ > n` threshold.
+  `Cslib.AffineDisperser.Li.not_isSumsetExtractor_splitDotProduct_half`,
+  `Cslib.AffineDisperser.Li.isAffineDisperser_splitDotProduct_even`: unconditional explicit
+  high-entropy sumset extractor, exactness of its `k₁ + k₂ > n` threshold, and its `(2 * m, m + 1)`
+  affine-disperser corollary.
 
 ## References
 
@@ -584,6 +588,22 @@ theorem not_isSumsetExtractor_splitDotProduct_half (r : ℕ) {ε : ℝ} (hε : �
   rw [hfalse] at h1
   norm_num at h1
   linarith
+
+/-- `splitDotProduct (2 * m)` is an affine disperser for dimension `m + 1`. -/
+theorem isAffineDisperser_splitDotProduct_even (m : ℕ) :
+    IsAffineDisperser (splitDotProduct (2 * m)) (m + 1) := by
+  have hε :
+      (2 : ℝ) ^ (((2 * m + (2 * m) % 2 : ℕ) - ((m + 1 : ℕ) : ℝ) - ((m + 1 : ℕ) : ℝ)) / 2) / 2 <
+        1 / 2 := by
+    have hexp :
+        (((2 * m + (2 * m) % 2 : ℕ) - ((m + 1 : ℕ) : ℝ) - ((m + 1 : ℕ) : ℝ)) / 2) = (-1 : ℝ) := by
+      rw [Nat.mul_mod_right, add_zero]
+      push_cast
+      ring
+    rw [hexp, Real.rpow_neg_one]
+    norm_num
+  exact isAffineDisperser_of_isSumsetExtractor one_pos hε le_rfl le_rfl
+    (isSumsetExtractor_splitDotProduct (2 * m) (m + 1) (m + 1))
 
 end SplitDotProduct
 

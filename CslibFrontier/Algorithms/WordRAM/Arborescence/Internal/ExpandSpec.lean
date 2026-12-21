@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreProg
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -25,11 +26,6 @@ open Cslib.Algorithms.Lean.Arborescence
 open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-attribute [local client_simps] StateTransitionSpec.clientState
-  StateTransitionSpec.runClient_pure'
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-  prog_clientState_ite
 
 attribute [local wram_arith] curParentBase nextParentBase frameBase frameParentBase
   frameMaskBase frameBEntryBase frameBExitBase frameRepAddr wsSize WsFits
@@ -119,26 +115,19 @@ private theorem fillExpandRowProg_spec {w n ws k : ℕ} (x0 : Fin n)
         simp only [client_simps]
         refine ⟨trivial, hfr_r, ?_, ?_, ?_, ?_, ?_⟩
         · intro v
-          rw [Function.update_of_ne (by wram_omega [v.isLt])]
-          exact hcur_r v
+          update_simp [v.isLt] using hcur_r v
         · intro v
-          rw [Function.update_of_ne (by wram_omega [v.isLt])]
-          exact hfp_r v
+          update_simp [v.isLt] using hfp_r v
         · intro v
-          rw [Function.update_of_ne (by wram_omega [v.isLt])]
-          exact hm_r v
+          update_simp [v.isLt] using hm_r v
         · intro v
-          rw [Function.update_of_ne (by wram_omega [v.isLt])]
-          exact hbe_r v
+          update_simp [v.isLt] using hbe_r v
         · intro j hj
           by_cases hjm : j.val = m
           · have hj_eq : j = ⟨m, hm⟩ := Fin.ext hjm
             subst hj_eq
-            dsimp only
-            rw [Function.update_self]
-            exact hout_eq
-          · rw [Function.update_of_ne (by omega)]
-            exact hdone_r j (by omega))
+            update_simp using hout_eq
+          · update_simp using hdone_r j (by omega))
     0 s₀ ⟨rfl, rfl, hcur, hfp, hm, hbe, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, _, _, hdone_end⟩ := hrow
   unfold fillExpandRowProg

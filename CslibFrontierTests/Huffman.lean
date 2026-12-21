@@ -160,6 +160,36 @@ private meta def kraftDemoLen : Fin 4 → ℕ
   treeOfCodebook [(0, [false, false]), (1, [false, true])] ==
     some (.branch (.leaf 0) (.leaf 1))
 
+-- External-`module` transparency and kernel reduction checks (ordinary public imports, no
+-- `import all`): `bitsOfNat`, `natOfBits`, `kraftAssign`, and `treeOfCodebook` reduce
+-- definitionally in the kernel, distinguishing left/right branch orientation.
+example :
+    bitsOfNat 3 5 = [true, false, true] ∧
+    natOfBits [true, false, true] = 5 ∧
+    (kraftAssign 3 (fun i : Fin 4 => match i with | 0 => 1 | 1 => 2 | 2 => 3 | 3 => 3) 0
+      [0, 1, 2, 3]).map Prod.snd =
+      [[false], [true, false], [true, true, false], [true, true, true]] ∧
+    treeOfCodebook ([] : List (ℕ × List Bool)) = none ∧
+    treeOfCodebook [(0, [false, false]), (1, [false, true])] =
+      some (.branch (.leaf 0) (.leaf 1)) ∧
+    treeOfCodebook [(0, [false]), (1, [true])] = some (.branch (.leaf 0) (.leaf 1)) ∧
+    treeOfCodebook [(0, [true]), (1, [false])] = some (.branch (.leaf 1) (.leaf 0)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+-- External-`module` elimination/refutation and public `kraftAssign_spec` instantiation:
+-- `kraftAssign_spec` certifies pairwise prefix-incomparability on `[0, 1]` with `ℓ = fun _ => 1`
+-- (ruling out an all-`false` stub), and `treeOfCodebook_nil` / `treeOfCodebook_eq_none_iff`
+-- separate empty and nonempty codebooks.
+example :
+    ((kraftAssign 1 (fun _ : Fin 2 => 1) 0 [0, 1]).map Prod.snd).Pairwise
+      (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) ∧
+    (kraftAssign 1 (fun _ : Fin 2 => 1) 0 [0, 1]).map Prod.snd ≠ [[false], [false]] ∧
+    treeOfCodebook ([] : List (ℕ × List Bool)) ≠ some (.leaf 0) ∧
+    treeOfCodebook [(0, [false]), (1, [true])] ≠ none :=
+  ⟨(kraftAssign_spec (L := 1) (ℓ := fun _ : Fin 2 => 1) [0, 1] 0
+      (by decide) (by decide) (by decide) (by decide)).2,
+    by decide, by simp, mt treeOfCodebook_eq_none_iff.mp (by decide)⟩
+
 -- Kraft theorem negative direction: lengths `(1, 1, 2)` on `Fin 3` have Kraft sum `5/4 > 1`, so no
 -- injective prefix-free binary code exists.
 example : ¬ ∃ code : Fin 3 → List Bool,

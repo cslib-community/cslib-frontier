@@ -16,6 +16,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Uniform polynomial-time evaluation of encrypted layers
@@ -136,21 +137,12 @@ theorem isPPTOn_evaluateLayers
       (encList (encList Boolean.Layered.encNode))) :
     IsPPTOn input (encList encBits)
       (fun a => evaluateLayers D (n a) (publicKeys a) (encryptedKeys a) (inputs a) (layers a)) := by
-  have hcap := (computableInPolyTime_decryptionArity D hD).comp hn
-  have hencoded : ComputableInPolyTime
-      (fun a => (encList (encList Boolean.Layered.encNode) (layers a)).length) input encUnary :=
-    ComputableInPolyTime.length_bits.comp hlayers.encoding_comp
-  have hgrowth_poly : PolyBounded (fun a => (input a).length)
-      (fun a => 2 + (encList (encList Boolean.Layered.encNode) (layers a)).length *
-        (2 * (secretWidth (n a) + ciphertextWidth (n a)) + 1)) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by fun_prop : ComputableInPolyTime (fun a =>
-        2 + (encList (encList Boolean.Layered.encNode) (layers a)).length *
-          (2 * (secretWidth (n a) + ciphertextWidth (n a)) + 1))
-        input encUnary).polyBounded_length
+  have _ := (computableInPolyTime_decryptionArity D hD).comp hn
   refine (IsPPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd encUnary (encList encBits))
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) hgrowth_poly
+    (growth := fun a => 2 + (encList (encList Boolean.Layered.encNode) (layers a)).length *
+      (2 * (secretWidth (n a) + ciphertextWidth (n a)) + 1))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by growth_poly)
     fun a state next hnext => ?_).map (by realize_ppt)
   supp_cases hnext [evaluateLayerStep] with ⟨outputs, houtputs, rfl⟩
   have hbounds := evaluateLayer_bounds D (n a) ((publicKeys a).getD state.1 [])

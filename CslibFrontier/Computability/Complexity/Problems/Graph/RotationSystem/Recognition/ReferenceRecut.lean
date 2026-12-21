@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Ve
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionContraction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEmbedding
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
 import Mathlib.Order.Filter.Finite
 
 

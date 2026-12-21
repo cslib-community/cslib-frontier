@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.ApproximateMembership.Spec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing.FiveWise
 public import Mathlib.Data.Multiset.Sort
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # Canonical Quotient Filter Model and Cluster Invariants
@@ -643,10 +644,8 @@ private theorem runOffset_eq_card_filter_image {U b f : ℕ} (S : Finset (Fin U)
       rw [Finset.mem_range] at hj
       have := probeSlot_injOn_range o hm (by simp; omega) (by simp) heq
       omega
-    rw [add_comm]
-    simp only [Finset.mem_insert, Finset.filter_or]
-    rw [Finset.card_union_of_disjoint]
-    exact Finset.disjoint_filter.mpr fun x _ h => h ▸ hnotMem
+    exact (add_comm _ _).trans (Finset.card_filter_eq_add S (fun _ _ => Finset.mem_insert)
+      fun _ _ h => h ▸ hnotMem).symm
 
 /-- **Exact cluster occupancy identity**: the number of keys in `S` whose quotient lies in the
 maximal full cluster `cyclicInterval b q (backLen q) (clusterLen q)` around `q` equals

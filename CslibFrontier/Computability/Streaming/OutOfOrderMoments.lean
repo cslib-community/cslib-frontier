@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Streaming.Basic
 public import CslibFrontier.Foundations.Data.BitString.OrderedMoments
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Pi
 
@@ -160,11 +161,7 @@ theorem outOfOrderMoments_spaceLE (n d m : ℕ) :
   apply Algorithm.spaceLE_of_card_le
   simp only [MomentState, Fintype.card_pi, Fintype.card_fin]
   rw [Finset.prod_pow_eq_pow_sum]
-  calc
-    (n + 1) ^ (∑ j : Fin (d + 1), (j.val + 1)) ≤
-        (2 ^ (Nat.log 2 (n + 1) + 1)) ^ (∑ j : Fin (d + 1), (j.val + 1)) :=
-      Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 1)).le _
-    _ = 2 ^ ((∑ j : Fin (d + 1), (j.val + 1)) * (Nat.log 2 (n + 1) + 1)) := by
-      rw [← pow_mul, Nat.mul_comm]
+  have : n + 1 ≤ 2 ^ (Nat.log 2 (n + 1) + 1) := by nat_log
+  nat_log
 
 end Cslib.Streaming

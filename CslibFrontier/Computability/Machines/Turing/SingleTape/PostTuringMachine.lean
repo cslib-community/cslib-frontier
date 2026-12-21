@@ -12,7 +12,6 @@ public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
 public import CslibFrontier.Foundations.Data.BiTape
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
 import CslibFrontier.Foundations.Computability.StateTransition
-import CslibFrontier.Foundations.Computability.StateTransition.Steps
 
 /-!
 # Equivalence between `SingleTapeTM` and Mathlib's `TM0` and `TM1`
@@ -52,7 +51,7 @@ well as `StateTransition.eval` and `StateTransition.EvalsToInTime`.
 
 @[expose] public section
 
-open Relation StateTransition
+open Relation StateTransition Cslib.ForMathlib.StateTransition
 
 namespace Cslib.Turing.SingleTapeTM
 

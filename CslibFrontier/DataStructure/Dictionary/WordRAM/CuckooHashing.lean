@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -740,7 +741,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
     have hrep₀ := (hsupp p₀ hp₀).2
     have hcard := (survivingSeeds_card_and_nonempty hfam.rehash_prob_le_half
       hrep₀.2.2.2.2.1.1 hrep₀.2.2.2.2.1.2.1).1
-    exact ⟨ν, 0, Randomized.StateTransitionImpl.ExecStepsOfFn.nil (C := C) s ν,
+    exact ⟨ν, 0, .nil (D := Dictionary.spec U V n_max) s ν,
       fun θ => hseed ▸ uniformOfFinset_le_two_mul_uniformOfFintype hE hcard θ,
       fun p hp => (hsupp p hp).2.toRep, by simp⟩
   | cons o os ih =>
@@ -839,7 +840,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
     obtain ⟨ν_final, T_rest, hex_rest, hseed_final, hrep_final, hamort_rest⟩ :=
       ih ν₁ hvos hE' hseed₁ hsupp₁
     have hex_cons : C.ExecStepsOfFn s (o :: os) ν ν_final ((∑' p, ν p * T_step p) + T_rest) :=
-      Randomized.StateTransitionImpl.ExecStepsOfFn.cons (C := C) (μ_step := μ_step)
+      .cons (μ_step := μ_step)
         (T_step := T_step) (fun p hp =>
           let ⟨hex, _, hpost⟩ := hstep_spec p hp
           ⟨hex, fun q hq =>

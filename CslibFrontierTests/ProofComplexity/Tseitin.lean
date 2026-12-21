@@ -40,14 +40,16 @@ example : (CNF.tseitinFormula triangle fun v => decide (v ≠ 0)).Satisfiable :=
 
 /-- Every set of one or two vertices of the triangle has two edges leaving it, so `2 ≤ e(G)`. -/
 private theorem two_le_minBalancedCut_triangle : 2 ≤ Multigraph.minBalancedCut triangle :=
-  (Multigraph.le_minBalancedCut_iff triangle (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff triangle).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 /-- Resolution refutations of the unsatisfiable Tseitin formula on the triangle have width at least
 `2`. -/
 example : ¬ (CNF.tseitinFormula triangle fun v => decide (v = 0)).RefutableInWidth 1 := fun h => by
-  have := Tseitin.minBalancedCut_le_of_refutableInWidth connected_triangle h
-  have := two_le_minBalancedCut_triangle
-  omega
+  have hle := Tseitin.minBalancedCut_le_of_refutableInWidth connected_triangle (by decide) h
+  exact absurd (two_le_minBalancedCut_triangle.trans hle) (by decide)
 
 /-- The clauses of the Tseitin formula on the triangle have two literals, and there are at most
 `3 * 2 ^ 2` of them. -/
@@ -91,10 +93,10 @@ example : ∃ m, ∃ φ : CNF (Fin m), ¬ φ.Satisfiable ∧ ∀ w, φ.Refutable
   obtain ⟨m, -, ends, χ, -, hG, he, -, -, -, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula 4392000 (by norm_num)
   refine ⟨m, CNF.tseitinFormula ends χ, hunsat, fun w h => ?_⟩
-  have hw := Tseitin.minBalancedCut_le_of_refutableInWidth hG h
-  have : 244 ≤ Multigraph.minBalancedCut ends := by
-    have : (244 : ℝ) ≤ Multigraph.minBalancedCut ends := by linarith
-    exact_mod_cast this
+  have hw := Tseitin.minBalancedCut_le_of_refutableInWidth hG (by simp) h
+  have hle : (4392000 : ℕ∞) ≤ ((18000 * w : ℕ) : ℕ∞) := by
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using he.trans (by gcongr)
+  have hnat : 4392000 ≤ 18000 * w := Nat.cast_le.1 hle
   omega
 
 end CslibFrontierTests.ProofComplexity.Tseitin

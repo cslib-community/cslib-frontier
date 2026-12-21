@@ -24,7 +24,7 @@ sending each of its requests to the prover (`OracleComp.interpret ProbOracleComp
 efficiency is the strict oracle PPT certificate of `IP`, `Cslib.Probability.IsOraclePPTOn`: one
 finite machine and one polynomial clock `c * (n + 1) ^ d` realize the verifier against every
 stateful prover, charging the writing of messages and the reading of replies. So the verifier runs
-in polynomial time, and it exchanges polynomially many messages of polynomial length and reads only
+in polynomial time, and it sends polynomially many requests of polynomial length and reads only
 a polynomial prefix of every reply (`Cslib.Complexity.exists_queryBounds_of_mem_dIP`). The number of
 rounds is therefore polynomial, as Arora and Barak require of `dIP`. Completeness is `1` and the
 soundness error is `0`, against the randomized stateful provers of `IP`. Without coins, a verifier
@@ -50,7 +50,7 @@ The two inclusions:
 
 ## Main results
 
-* `Cslib.Complexity.exists_queryBounds_of_mem_dIP`: polynomially many messages of polynomial
+* `Cslib.Complexity.exists_queryBounds_of_mem_dIP`: polynomially many requests of polynomial
   length.
 * `Cslib.Complexity.dIP_subset_IP`: deterministic interactive proofs are interactive proofs.
 * `Cslib.Complexity.NP_subset_dIP`, `Cslib.Complexity.dIP_subset_NP`,
@@ -87,8 +87,8 @@ theorem mem_dIP {A : Set α} : A ∈ dIP enc ↔ ∃ verifier : α → WordQuery
       IsInteractiveProof (fun a => OracleComp.interpret ProbOracleComp.query (verifier a)) A 1 0 :=
   Iff.rfl
 
-/-- A `dIP` verifier exchanges polynomially many messages of polynomial length: one polynomial in
-the instance length bounds the number of messages and the length of each, against every prover.
+/-- A `dIP` verifier sends polynomially many requests of polynomial length. A common polynomial
+bounds their count and individual lengths against every prover. Prover replies may be arbitrary.
 It also reads only a polynomial prefix of every reply, since its clock charges every bit read. -/
 theorem exists_queryBounds_of_mem_dIP {A : Set α} (h : A ∈ dIP enc) :
     ∃ verifier : α → WordQueryComp Unit Bool,
@@ -96,9 +96,9 @@ theorem exists_queryBounds_of_mem_dIP {A : Set α} (h : A ∈ dIP enc) :
       IsInteractiveProof (fun a => OracleComp.interpret ProbOracleComp.query (verifier a)) A 1 0 ∧
       ∃ c d : ℕ, ∀ a,
         (OracleComp.interpret ProbOracleComp.query (verifier a) :
-          WordOracleComp Unit Bool).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
+          FunctionOracleComp Unit Bool).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
         (OracleComp.interpret ProbOracleComp.query (verifier a) :
-          WordOracleComp Unit Bool).QueriesSatisfy fun message =>
+          FunctionOracleComp Unit Bool).QueriesSatisfy fun message =>
             message.2.length ≤ c * ((enc a).length + 1) ^ d := by
   obtain ⟨verifier, hV, hproof⟩ := h
   exact ⟨verifier, hV, hproof, hV.query_bounds⟩
@@ -122,7 +122,8 @@ theorem interpret_npQueryVerifier (p : Polynomial ℕ) (V : α × List Bool → 
 /-- **`NP ⊆ dIP`** [Arora and Barak, Theorem 8.3][AroraBarak07]: with one message, the prover
 sending a certificate. -/
 theorem NP_subset_dIP (enc : α ↪ List Bool) : NP enc ⊆ dIP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   refine ⟨npQueryVerifier enc p V, ?_, ?_⟩ <;> simp only [interpret_npQueryVerifier]
   · exact isOraclePPTOn_npVerifier hV
   · exact isInteractiveProof_npVerifier hA

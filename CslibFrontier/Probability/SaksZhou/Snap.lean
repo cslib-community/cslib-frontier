@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Matrix.Basic
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.Floor.BigOperators
 import Mathlib.Algebra.Order.Floor.Semifield
@@ -238,17 +239,12 @@ theorem card_snapMatrix_ne_le {ι κ : Type*} [Fintype ι] [Fintype κ] (d : ℕ
     (#{y : Fin (2 ^ d) | snapMatrix d A y ≠ snapMatrix d B y} : ℝ) ≤
       Fintype.card ι * Fintype.card κ * (4 ^ d * ε + 1) := by
   classical
-  have hsub : ({y : Fin (2 ^ d) | snapMatrix d A y ≠ snapMatrix d B y} : Finset _) ⊆
-      (univ : Finset (ι × κ)).biUnion fun p =>
-        {y : Fin (2 ^ d) | snap d (A p.1 p.2) y ≠ snap d (B p.1 p.2) y} := by
-    intro y hy
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion] at hy ⊢
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp hy
-    obtain ⟨j, hij⟩ := Function.ne_iff.mp hi
-    exact ⟨(i, j), hij⟩
   calc (#{y : Fin (2 ^ d) | snapMatrix d A y ≠ snapMatrix d B y} : ℝ)
       ≤ ∑ p : ι × κ, (#{y : Fin (2 ^ d) | snap d (A p.1 p.2) y ≠ snap d (B p.1 p.2) y} : ℝ) := by
-        exact_mod_cast (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+        exact_mod_cast Finset.card_le_sum_card fun y hy => by
+          obtain ⟨i, hi⟩ := Function.ne_iff.mp (Finset.mem_filter.mp hy).2
+          obtain ⟨j, hij⟩ := Function.ne_iff.mp hi
+          exact ⟨(i, j), Finset.mem_univ _, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hij⟩⟩
     _ ≤ ∑ _p : ι × κ, (4 ^ d * ε + 1) :=
         Finset.sum_le_sum fun p _ => card_snap_ne_le d (hAB p.1 p.2)
     _ = Fintype.card ι * Fintype.card κ * (4 ^ d * ε + 1) := by

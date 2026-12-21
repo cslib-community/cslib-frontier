@@ -19,7 +19,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformVertexSeparato
 
 Umbrella module re-exporting the dense Edmonds–Karp solver (`Core`, `Spec`) and the three uniform
 `Basis.exact` reductions (`UniformFlow`, `UniformBipartite`, `UniformVertexSeparator`); internal
-helpers (`Internal`, `BfsSemantics`, `Bounds`) stay out of the public surface. Clients such as
+helpers (`Internal`, `Bounds`) stay out of the public surface. Clients such as
 `CslibFrontier.Algorithms.WordRAM.GomoryHu` that only call `ekProg` directly may import
 `CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core` publicly and
 `CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec` privately.

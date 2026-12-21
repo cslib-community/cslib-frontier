@@ -11,11 +11,15 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
+public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Degrees
@@ -71,6 +75,11 @@ satisfies `n ≤ 76800 * T ^ 3` (`Cslib.Quantum.collision_query_lower_bound`), a
 ## Main results
 
 * `Cslib.Quantum.isTwoToOne_card_image`: twice the image size of a `2`-to-`1` function equals `n`.
+* `Cslib.Quantum.IsTwoToOne.card_injective_comp`: exact birthday-paradox count of embeddings
+  `e : Fin k ↪ Fin N` making `g ∘ e` injective.
+* `Cslib.Quantum.IsIndPolyMap.{const,smul,add,sum,expect,comp}`: closure of `IsIndPolyMap d` under
+  constants, linear combinations, uniform finite expectations, and arbitrary pre- and
+  post-composition.
 * `Cslib.Quantum.collision_isIndPoly_lower_bound`: `n ≤ 9600 * d ^ 3` for any `[0, 1]`-bounded
   degree-`d` indicator-product polynomial separating `1`-to-`1` from `2`-to-`1` functions with
   gap at least `1 / 3` [AaronsonShi2004], [Kutin2005].
@@ -107,7 +116,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset
-open scoped Cslib.Probability.PMF
+open scoped BigOperators Cslib.Probability.PMF
 
 /-! ### `1`-to-`1` (`Function.Injective`) and `2`-to-`1` functions on `Fin n` -/
 
@@ -136,6 +145,13 @@ private theorem injective_iff_card_fiber_eq_one {n : ℕ} (f : Fin n → Fin n) 
     rw [ha, mem_singleton] at hmem₁ hmem₂
     exact hmem₁.trans hmem₂.symm
 
+private theorem isTwoToOne_card_fiber {n : ℕ} {f : Fin n → Fin n} (hf : IsTwoToOne f)
+    (x : Fin n) : (Finset.univ.filter fun x' : Fin n => f x' = f x).card = 2 := by
+  rcases hf (f x) with h0 | h2
+  · have : 0 < (Finset.univ.filter fun x' : Fin n => f x' = f x).card := card_pos.2 ⟨x, by simp⟩
+    omega
+  · exact h2
+
 /-- For any `2`-to-`1` function `f : Fin n → Fin n`, twice the image size equals `n`. -/
 theorem isTwoToOne_card_image {n : ℕ} {f : Fin n → Fin n} (hf : IsTwoToOne f) :
     2 * (Finset.univ.image f).card = n := by
@@ -148,12 +164,7 @@ theorem isTwoToOne_card_image {n : ℕ} {f : Fin n → Fin n} (hf : IsTwoToOne f
       (Finset.univ.filter fun x : Fin n => f x = y).card = 2 := by
     intro y hy
     obtain ⟨x, -, rfl⟩ := mem_image.1 hy
-    rcases hf (f x) with h0 | h2
-    · exfalso
-      have hpos : 0 < (Finset.univ.filter fun x' : Fin n => f x' = f x).card :=
-        card_pos.2 ⟨x, by simp⟩
-      omega
-    · exact h2
+    exact isTwoToOne_card_fiber hf x
   rw [Finset.sum_congr rfl hconst, Finset.sum_const, smul_eq_mul, mul_comm] at hsum
   exact hsum
 
@@ -174,6 +185,92 @@ private theorem isTwoToOne_comp_perm {n : ℕ} {f : Fin n → Fin n} (hf : IsTwo
   rw [hbij]
   exact hf (σ.symm y)
 
+/-- For a `2`-to-`1` map `g : Fin N → Fin N` and an embedding `e₀ : Fin k ↪ Fin N` with `g ∘ e₀`
+injective, the preimage of `g (range e₀)` has cardinality `2 * k`. -/
+private theorem card_preimage_image_twoToOne {N k : ℕ} {g : Fin N → Fin N}
+    (hg : IsTwoToOne g) {e₀ : Fin k ↪ Fin N} (he₀ : Function.Injective (g ∘ e₀)) :
+    (Finset.univ.filter fun x : Fin N => g x ∈ Finset.univ.image (g ∘ e₀)).card = 2 * k := by
+  classical
+  let forbImg : Finset (Fin N) := Finset.univ.image (g ∘ e₀)
+  let forbDom : Finset (Fin N) := Finset.univ.filter fun x : Fin N => g x ∈ forbImg
+  rw [Finset.card_eq_sum_card_fiberwise (s := forbDom) (t := forbImg) (f := g)
+    (fun _ hx => (mem_filter.1 hx).2)]
+  have h2 : ∀ y ∈ forbImg, (forbDom.filter fun x => g x = y).card = 2 := fun y hy => by
+    obtain ⟨i, -, rfl⟩ := mem_image.1 hy
+    have hfilt : forbDom.filter (fun x => g x = g (e₀ i)) =
+        Finset.univ.filter (fun x => g x = g (e₀ i)) :=
+      Finset.ext fun x => by
+        simp only [forbDom, mem_filter, mem_univ, true_and, and_iff_right_iff_imp]
+        exact fun hgx => hgx ▸ mem_image_of_mem (g ∘ e₀) (mem_univ i)
+    dsimp only [Function.comp_apply]
+    rw [hfilt]
+    exact isTwoToOne_card_fiber hg (e₀ i)
+  rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul,
+    Finset.card_image_of_injective _ he₀, Finset.card_fin, mul_comm]
+
+/-- Exact birthday-paradox embedding count for a `2`-to-`1` function `g : Fin N → Fin N`: the
+number of embeddings `e : Fin k ↪ Fin N` for which `g ∘ e` is injective equals
+`∏ j ∈ range k, (N - 2 * j)` (both sides vanish when `2 * k > N`). -/
+theorem IsTwoToOne.card_injective_comp {N k : ℕ} {g : Fin N → Fin N}
+    (hg : IsTwoToOne g) :
+    (Finset.univ.filter fun e : Fin k ↪ Fin N => Function.Injective (g ∘ e)).card =
+      ∏ j ∈ range k, (N - 2 * j) := by
+  classical
+  induction k with
+  | zero =>
+    have h1 : (Finset.univ.filter fun e : Fin 0 ↪ Fin N => Function.Injective (g ∘ e)) = univ :=
+      Finset.ext fun _ => by simp [Function.Injective]
+    rw [h1, card_univ, Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin,
+      Nat.descFactorial_zero, prod_range_zero]
+  | succ k ih =>
+    rw [prod_range_succ, ← ih]
+    let S₁ : Finset (Fin (k + 1) ↪ Fin N) := univ.filter fun e => Function.Injective (g ∘ e)
+    let S₀ : Finset (Fin k ↪ Fin N) := univ.filter fun e => Function.Injective (g ∘ e)
+    let proj (e : Fin (k + 1) ↪ Fin N) : Fin k ↪ Fin N :=
+      ⟨fun i => e i.castSucc, fun _ _ h => Fin.castSucc_injective k (e.injective h)⟩
+    have hmaps : ∀ e ∈ S₁, proj e ∈ S₀ := fun e he =>
+      mem_filter.2 ⟨mem_univ _, fun _ _ h => Fin.castSucc_injective k ((mem_filter.1 he).2 h)⟩
+    rw [Finset.card_eq_sum_card_fiberwise (f := proj) hmaps]
+    have hfiber : ∀ e₀ ∈ S₀, (S₁.filter fun e => proj e = e₀).card = N - 2 * k := fun e₀ he₀ => by
+      have he₀_inj : Function.Injective (g ∘ e₀) := (mem_filter.1 he₀).2
+      let forbDom : Finset (Fin N) := univ.filter fun x => g x ∈ univ.image (g ∘ e₀)
+      have hgood_card : (univ.filter fun x : Fin N => x ∉ forbDom).card = N - 2 * k := by
+        have hpart := card_filter_add_card_filter_not (s := (univ : Finset (Fin N))) (· ∈ forbDom)
+        have hdom : (univ.filter fun x : Fin N => x ∈ forbDom) = forbDom :=
+          Finset.ext fun _ => by simp
+        rw [hdom, card_preimage_image_twoToOne hg he₀_inj, card_univ, Fintype.card_fin] at hpart
+        omega
+      rw [← hgood_card]
+      refine Finset.card_bij (fun e _ => e (Fin.last k))
+        (fun e he => mem_filter.2 ⟨mem_univ _, fun hmem => by
+          obtain ⟨i, -, hi⟩ := mem_image.1 (mem_filter.1 hmem).2
+          have heq_proj : e i.castSucc = e₀ i := congrArg (fun f => f i) (mem_filter.1 he).2
+          exact Fin.castSucc_ne_last i
+            ((mem_filter.1 (mem_filter.1 he).1).2
+              (by simp only [Function.comp_apply, heq_proj]; exact hi))⟩)
+        (fun e₁ he₁ e₂ he₂ hlast => Function.Embedding.ext fun i => Fin.lastCases hlast (fun j =>
+          (congrArg (fun f => f j) (mem_filter.1 he₁).2).trans
+            (congrArg (fun f => f j) (mem_filter.1 he₂).2).symm) i)
+        (fun x hx => by
+          have hgx_not : g x ∉ univ.image (g ∘ e₀) := fun h =>
+            (mem_filter.1 hx).2 (mem_filter.2 ⟨mem_univ _, h⟩)
+          let eFun : Fin (k + 1) → Fin N := Fin.snoc e₀ x
+          have hge_inj : Function.Injective (g ∘ eFun) := fun a b => by
+            refine Fin.lastCases ?_ (fun a' => ?_) a <;>
+              refine Fin.lastCases ?_ (fun b' => ?_) b <;>
+              intro hab <;>
+              simp only [Function.comp_apply, eFun, Fin.snoc_last, Fin.snoc_castSucc] at hab
+            · rfl
+            · exact absurd (hab ▸ mem_image_of_mem (g ∘ e₀) (mem_univ b')) hgx_not
+            · exact absurd (hab.symm ▸ mem_image_of_mem (g ∘ e₀) (mem_univ a')) hgx_not
+            · exact congrArg Fin.castSucc (he₀_inj hab)
+          exact ⟨⟨eFun, fun _ _ h => hge_inj (congrArg g h)⟩,
+            mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, hge_inj⟩,
+              Function.Embedding.ext fun j => by
+                change eFun j.castSucc = e₀ j; simp [eFun]⟩,
+            by change eFun (Fin.last k) = x; simp [eFun]⟩)
+    rw [Finset.sum_congr rfl hfiber, Finset.sum_const, smul_eq_mul]
+
 /-! ### Value-query indicator polynomiality -/
 
 /-- A function `P : (Fin K → Fin N) → ℝ` has indicator-product degree at most `d` if it is a real
@@ -182,6 +279,92 @@ linear combination of `d`-fold point-evaluation indicator products. -/
   ∃ c : ((Fin d → Fin K) × (Fin d → Fin N)) → ℝ,
     ∀ f : Fin K → Fin N,
       P f = ∑ u, c u * ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0
+
+/-- Any constant function on `Fin K → Fin N` (`0 < K`) is a degree-`d` indicator-product
+polynomial. -/
+theorem IsIndPolyMap.const {K N d : ℕ} (hK : 0 < K) (a : ℝ) :
+    IsIndPolyMap d (fun _ : Fin K → Fin N => a) := by
+  classical
+  let xs₀ : Fin d → Fin K := fun _ => ⟨0, hK⟩
+  refine ⟨fun u => if u.1 = xs₀ then a else 0, fun f => ?_⟩
+  rw [Fintype.sum_prod_type, Finset.sum_eq_single xs₀]
+  · simp only [↓reduceIte, ← Finset.mul_sum]
+    rw [← Fintype.prod_sum (fun (j : Fin d) (y : Fin N) =>
+        if f (xs₀ j) = y then (1 : ℝ) else 0),
+      Finset.prod_eq_one fun j _ => by simp, mul_one]
+  · intro _ _ hx; simp [hx]
+  · intro h; exact (h (mem_univ _)).elim
+
+/-- Scalar multiplication preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.smul {K N d : ℕ} {P : (Fin K → Fin N) → ℝ} (a : ℝ)
+    (hP : IsIndPolyMap d P) : IsIndPolyMap d (fun f => a * P f) := by
+  obtain ⟨c, hc⟩ := hP
+  refine ⟨fun u => a * c u, fun f => ?_⟩
+  simp only [hc f, Finset.mul_sum, mul_assoc]
+
+/-- Pointwise addition preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.add {K N d : ℕ} {P Q : (Fin K → Fin N) → ℝ}
+    (hP : IsIndPolyMap d P) (hQ : IsIndPolyMap d Q) :
+    IsIndPolyMap d (fun f => P f + Q f) := by
+  obtain ⟨c₁, hc₁⟩ := hP
+  obtain ⟨c₂, hc₂⟩ := hQ
+  refine ⟨fun u => c₁ u + c₂ u, fun f => ?_⟩
+  simp only [hc₁ f, hc₂ f, ← sum_add_distrib, add_mul]
+
+/-- Finite sums preserve `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.sum {K N d : ℕ} {ι : Type*} (s : Finset ι)
+    (P : ι → (Fin K → Fin N) → ℝ) (hP : ∀ i ∈ s, IsIndPolyMap d (P i)) :
+    IsIndPolyMap d (fun f => ∑ i ∈ s, P i f) := by
+  classical
+  induction s using Finset.cons_induction with
+  | empty => exact ⟨0, fun _ => by simp⟩
+  | cons a s _ ih =>
+    simpa only [Finset.sum_cons] using
+      (hP a (mem_cons_self a s)).add (ih fun i hi => hP i (mem_cons_of_mem hi))
+
+/-- Uniform expectations over finite index types preserve `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.expect {K N d : ℕ} {ι : Type*} [Fintype ι]
+    (P : ι → (Fin K → Fin N) → ℝ) (hP : ∀ i : ι, IsIndPolyMap d (P i)) :
+    IsIndPolyMap d (fun f => 𝔼 i : ι, P i f) := by
+  simpa only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul] using
+    (IsIndPolyMap.sum Finset.univ P fun i _ => hP i).smul (Fintype.card ι : ℝ)⁻¹
+
+/-- Pre-composition with `h : Fin K → Fin K'` and post-composition with `r : Fin N' → Fin N`
+preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.comp {K K' N N' d : ℕ} {P : (Fin K → Fin N) → ℝ}
+    (hP : IsIndPolyMap d P) (r : Fin N' → Fin N) (h : Fin K → Fin K') :
+    IsIndPolyMap d (fun g : Fin K' → Fin N' => P (r ∘ g ∘ h)) := by
+  classical
+  obtain ⟨c, hc⟩ := hP
+  have hterm : ∀ u : (Fin d → Fin K) × (Fin d → Fin N),
+      IsIndPolyMap d (fun g : Fin K' → Fin N' =>
+        c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0) := fun u => by
+    have hsum := IsIndPolyMap.sum (Finset.univ : Finset (Fin d → Fin N'))
+      (fun zs (g : Fin K' → Fin N') =>
+        (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0) *
+          ∏ j : Fin d, if g (h (u.1 j)) = zs j then (1 : ℝ) else 0)
+      fun zs _ => ⟨Pi.single (h ∘ u.1, zs)
+        (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0),
+        fun g => by simp [Pi.single_apply, ite_mul]⟩
+    have heq : (fun g : Fin K' → Fin N' =>
+        ∑ zs : Fin d → Fin N',
+          (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0) *
+            ∏ j : Fin d, if g (h (u.1 j)) = zs j then (1 : ℝ) else 0) =
+        fun g => c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0 := by
+      funext g
+      simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.prod_mul_distrib]
+      congr 1
+      rw [← Fintype.prod_sum (fun (j : Fin d) (z : Fin N') =>
+        (if r z = u.2 j then (1 : ℝ) else 0) * if g (h (u.1 j)) = z then 1 else 0)]
+      refine Finset.prod_congr rfl fun j _ => ?_
+      simp [mul_ite, mul_one, mul_zero]
+    rwa [heq] at hsum
+  have htot := IsIndPolyMap.sum Finset.univ _ fun u _ => hterm u
+  have heq : (fun g : Fin K' → Fin N' =>
+      ∑ u : (Fin d → Fin K) × (Fin d → Fin N),
+        c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0) =
+      fun g => P (r ∘ g ∘ h) := funext fun g => (hc (r ∘ g ∘ h)).symm
+  rwa [heq] at htot
 
 private noncomputable def indProd {n k : ℕ} (xs ys : Fin k → Fin n) (f : Fin n → Fin n) : ℂ :=
   ∏ j : Fin k, if f (xs j) = ys j then (1 : ℂ) else 0
@@ -193,41 +376,6 @@ private def finSuccPairEquiv (n t : ℕ) :
   invFun := fun ⟨xs, ys⟩ => ((xs 0, ys 0), (Fin.tail xs, Fin.tail ys))
   left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by simp
   right_inv := fun ⟨_, _⟩ => by simp
-
-private theorem amplitude_step_sum_eq {n t : ℕ} {V W : Type*} [Fintype V] [Fintype W]
-    (uCoeff : Fin n × V × W → ℂ) (sCoeff : Fin n → V → V → ℂ)
-    (c : Fin n × V × W → ((Fin t → Fin n) × (Fin t → Fin n)) → ℂ)
-    (f : Fin n → Fin n) (i : Fin n) :
-    (∑ v : V, ∑ w : W, ∑ y : Fin n, ∑ v' : V, ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        uCoeff (i, v, w) *
-          ((if f i = y then (1 : ℂ) else 0) *
-            (sCoeff y v' v * (c (i, v', w) (xs, ys) * indProd xs ys f)))) =
-      ∑ y : Fin n, ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        ∑ v : V, ∑ w : W, ∑ v' : V,
-          uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-            ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f) := by
-  trans ∑ y : Fin n, ∑ v : V, ∑ w : W, ∑ v' : V,
-      ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-      uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-        ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f)
-  · rw [Finset.sum_comm]
-    trans ∑ v : V, ∑ y : Fin n, ∑ w : W, ∑ v' : V,
-        ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-          ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f)
-    · rw [Finset.sum_comm]
-      refine sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun y _ => sum_congr rfl fun w _ => sum_congr rfl fun v' _ =>
-        sum_congr rfl fun xs _ => sum_congr rfl fun ys _ => by ring
-    · rw [Finset.sum_comm]
-  · refine sum_congr rfl fun y _ => ?_
-    trans ∑ p : (V × W × V) × ((Fin t → Fin n) × (Fin t → Fin n)),
-        uCoeff (i, p.1.1, p.1.2.1) * sCoeff y p.1.2.2 p.1.1 * c (i, p.1.2.2, p.1.2.1) p.2 *
-          ((if f i = y then (1 : ℂ) else 0) * indProd p.2.1 p.2.2 f)
-    · simp [Fintype.sum_prod_type]
-    · rw [← Equiv.sum_comp (Equiv.prodComm ((Fin t → Fin n) × (Fin t → Fin n)) (V × W × V))]
-      simp [Fintype.sum_prod_type]
 
 private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
     (step : Fin n → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -273,29 +421,13 @@ private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Finty
           (if f i = y then (1 : ℂ) else 0) * indProd xs ys f := by
       intro i y xs ys
       simp [indProd, Fin.prod_univ_succ]
-    simp_rw [hind, Fintype.sum_prod_type, Finset.mul_sum, Finset.sum_mul]
-    exact sum_congr rfl fun i _ => amplitude_step_sum_eq uCoeff sCoeff c f i
+    sum_ring [hind, Fintype.sum_prod_type]
 
 private def finTwoMulFunEquiv (n T : ℕ) :
     (Fin (2 * T) → Fin n) ≃ (Fin T → Fin n) × (Fin T → Fin n) :=
-  (Equiv.arrowCongr (finCongr (two_mul T)) (Equiv.refl _)).trans
-    { toFun := fun g => (fun i => g (Fin.castAdd T i), fun j => g (Fin.natAdd T j))
-      invFun := fun ⟨g₁, g₂⟩ i =>
-        if h : (i : ℕ) < T then g₁ ⟨(i : ℕ), h⟩ else g₂ ⟨(i : ℕ) - T, by omega⟩
-      left_inv := fun g => by
-        funext i
-        by_cases h : (i : ℕ) < T
-        · simp only [h, ↓reduceDIte]
-          congr 1
-        · simp only [h, ↓reduceDIte]
-          congr 1
-          ext
-          simp only [Fin.val_natAdd]
-          omega
-      right_inv := fun ⟨_, _⟩ => by
-        apply Prod.ext <;> funext i
-        · simp [Fin.is_lt]
-        · simp }
+  ((Equiv.arrowCongr (finCongr (two_mul T)) (Equiv.refl _)).trans
+    (Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl _))).trans
+    (Equiv.sumArrowEquivProdArrow (Fin T) (Fin T) (Fin n))
 
 private theorem indProd_mul_star_eq {n T : ℕ} (f : Fin n → Fin n)
     (u : (Fin (2 * T) → Fin n) × (Fin (2 * T) → Fin n)) :
@@ -304,21 +436,17 @@ private theorem indProd_mul_star_eq {n T : ℕ} (f : Fin n → Fin n)
       ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ) := by
   rcases u with ⟨xs, ys⟩
   dsimp only
-  set e := finTwoMulFunEquiv n T
-  have hstar : star (indProd (e xs).2 (e ys).2 f) = indProd (e xs).2 (e ys).2 f := by
+  have hstar : star (indProd (finTwoMulFunEquiv n T xs).2 (finTwoMulFunEquiv n T ys).2 f) =
+      indProd (finTwoMulFunEquiv n T xs).2 (finTwoMulFunEquiv n T ys).2 f := by
     simp only [indProd, star_prod]
-    refine prod_congr rfl fun j _ => by split_ifs <;> simp
-  rw [hstar]
-  simp only [indProd, Complex.ofReal_prod]
-  have hsplit : (∏ j : Fin (2 * T),
-        (((if f (xs j) = ys j then (1 : ℝ) else 0 : ℝ) : ℂ))) =
-      (∏ j : Fin (T + T),
-        if f (xs (finCongr (two_mul T).symm j)) = ys (finCongr (two_mul T).symm j)
-        then (1 : ℂ) else 0) := by
-    rw [← Equiv.prod_comp (finCongr (two_mul T).symm)]
-    refine prod_congr rfl fun j _ => by split_ifs <;> simp
-  rw [hsplit, Fin.prod_univ_add]
-  rfl
+    exact prod_congr rfl fun _ _ => by split_ifs <;> simp
+  rw [hstar, Complex.ofReal_prod,
+    ← Equiv.prod_comp (finSumFinEquiv.trans (finCongr (two_mul T)).symm), Fintype.prod_sum_type]
+  simp only [indProd, finTwoMulFunEquiv, Equiv.trans_apply, Equiv.arrowCongr_apply,
+    Equiv.refl_apply, Equiv.symm_symm, Equiv.sumArrowEquivProdArrow_apply_fst,
+    Equiv.sumArrowEquivProdArrow_apply_snd, Function.comp_apply,
+    finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, finCongr_symm, finCongr_apply]
+  congr 1 <;> exact prod_congr rfl fun _ _ => by split_ifs <;> simp
 
 private theorem norm_sq_sum_indProd_eq {n T : ℕ}
     (a : ((Fin T → Fin n) × (Fin T → Fin n)) → ℂ) (f : Fin n → Fin n) (z : ℂ)
@@ -348,7 +476,8 @@ private theorem norm_sq_sum_indProd_eq {n T : ℕ}
     (indProd (e u.1).1 (e u.2).1 f * (starRingEnd ℂ) (indProd (e u.1).2 (e u.2).2 f))
   ring
 
-private theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
+/-- Measuring a `T`-query value-query algorithm yields a degree-`2 * T` indicator-product map. -/
+theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
     (step : Fin n → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState (Fin n) V W →ₗᵢ[ℂ] ValueState (Fin n) V W)
     (ψ₀ : ValueState (Fin n) V W) (T : ℕ) (S : Finset (Fin n × V × W)) :
@@ -366,18 +495,7 @@ private theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fin
           (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2))) *
             ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ)).re :=
     fun p => norm_sq_sum_indProd_eq (a p) f _ (ha p f)
-  simp_rw [hterm, Complex.re_sum]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun u _ => ?_
-  have hL : (∑ p ∈ S,
-        (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2)) *
-          ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ)).re) =
-      (∑ p ∈ S, (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2))).re) *
-        (∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0) := by
-    rw [Finset.sum_mul]
-    refine sum_congr rfl fun p _ => ?_
-    simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero]
-  rw [hL, ← Complex.re_sum]
+  sum_ring [hterm, Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im]
 
 /-! ### Permutation-orbit averaging and embedding counts -/
 
@@ -507,44 +625,23 @@ private theorem sum_perm_range_agree {n k b : ℕ} (x : Fin k ↪ Fin n) (v : Fi
       ∑ g : Fin b ↪ Fin n,
         if ∀ j : Fin k, f₀ (π (x j)) = g (idx j) then ((n - b).factorial : ℝ) else 0 := by
   classical
-  have hsplit : ∀ σ : Equiv.Perm (Fin n),
+  have hsplit (σ : Equiv.Perm (Fin n)) :
       (if ∀ j : Fin k, σ (f₀ (π (x j))) = v (idx j) then (1 : ℝ) else 0) =
       ∑ g : Fin b ↪ Fin n,
         if (∀ j : Fin k, f₀ (π (x j)) = g (idx j)) ∧ (∀ i : Fin b, σ (g i) = v i)
         then (1 : ℝ) else 0 := by
-    intro σ
-    let g₀ : Fin b ↪ Fin n := v.trans σ.symm.toEmbedding
-    have huniq : ∀ g : Fin b ↪ Fin n,
-        ((∀ j : Fin k, f₀ (π (x j)) = g (idx j)) ∧ (∀ i : Fin b, σ (g i) = v i)) ↔
-        ((∀ j : Fin k, σ (f₀ (π (x j))) = v (idx j)) ∧ g = g₀) := by
-      intro g
-      constructor
-      · rintro ⟨h1, h2⟩
-        refine ⟨fun j => by rw [h1 j, h2 (idx j)], Function.Embedding.ext fun i => ?_⟩
-        apply σ.injective
-        rw [h2 i]
-        change v i = σ (σ.symm (v i))
-        rw [σ.apply_symm_apply]
-      · rintro ⟨h1, rfl⟩
-        exact ⟨fun j => σ.injective (by simpa [g₀] using h1 j), fun i => by simp [g₀]⟩
-    simp_rw [huniq]
-    by_cases h : ∀ j : Fin k, σ (f₀ (π (x j))) = v (idx j) <;> simp [h]
+    rw [Finset.sum_eq_single (v.trans σ.symm.toEmbedding)]
+    · simp [Equiv.eq_symm_apply]
+    · intro g _ hne
+      exact ite_eq_right fun h =>
+        hne (Function.Embedding.ext fun i => (Equiv.eq_symm_apply σ).mpr (h.2 i))
+    · simp
   simp_rw [hsplit]
   rw [Finset.sum_comm]
   refine sum_congr rfl fun g _ => ?_
   by_cases hg : ∀ j : Fin k, f₀ (π (x j)) = g (idx j)
-  · have hlhs : (∑ σ : Equiv.Perm (Fin n),
-          if (∀ j : Fin k, f₀ (π (x j)) = g (idx j)) ∧ (∀ i : Fin b, σ (g i) = v i)
-          then (1 : ℝ) else 0) =
-        ((Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-          ∀ i : Fin b, σ (g i) = v i).card : ℝ) := by
-      trans ∑ σ : Equiv.Perm (Fin n), if ∀ i : Fin b, σ (g i) = v i then (1 : ℝ) else 0
-      · refine sum_congr rfl fun σ _ => ?_
-        by_cases h2 : ∀ i : Fin b, σ (g i) = v i <;> simp [hg, h2]
-      · simp [Finset.sum_boole]
-    rw [hlhs, card_perm_agree_on_embedding g v, ite_eq_left hg]
-  · rw [ite_eq_right hg]
-    exact Finset.sum_eq_zero fun _ _ => ite_eq_right fun h => hg h.1
+  · simp [hg, Finset.sum_boole, card_perm_agree_on_embedding]
+  · simp [hg]
 
 private theorem sum_perm_domain_agree {n k b : ℕ} (x : Fin k ↪ Fin n) (idx : Fin k → Fin b)
     (f₀ : Fin n → Fin n) (g : Fin b ↪ Fin n) :
@@ -555,46 +652,26 @@ private theorem sum_perm_domain_agree {n k b : ℕ} (x : Fin k ↪ Fin n) (idx :
           (((Finset.univ.filter fun z : Fin n => f₀ z = g i).card).descFactorial
             (Finset.univ.filter fun j : Fin k => idx j = i).card : ℝ) := by
   classical
-  have hsplitπ : ∀ π : Equiv.Perm (Fin n),
+  have hsplitπ (π : Equiv.Perm (Fin n)) :
       (if ∀ j : Fin k, f₀ (π (x j)) = g (idx j) then ((n - b).factorial : ℝ) else 0) =
       ∑ h : Fin k ↪ Fin n,
         if (∀ j : Fin k, f₀ (h j) = g (idx j)) ∧ (∀ j : Fin k, π (x j) = h j)
         then ((n - b).factorial : ℝ) else 0 := by
-    intro π
-    let h₀ : Fin k ↪ Fin n := x.trans π.toEmbedding
-    have huniq : ∀ h : Fin k ↪ Fin n,
-        ((∀ j : Fin k, f₀ (h j) = g (idx j)) ∧ (∀ j : Fin k, π (x j) = h j)) ↔
-        ((∀ j : Fin k, f₀ (π (x j)) = g (idx j)) ∧ h = h₀) := by
-      intro h
-      constructor
-      · rintro ⟨h1, h2⟩
-        exact ⟨fun j => by rw [h2 j, h1 j], Function.Embedding.ext fun j => (h2 j).symm⟩
-      · rintro ⟨h1, rfl⟩
-        exact ⟨h1, fun _ => rfl⟩
-    simp_rw [huniq]
-    by_cases h : ∀ j : Fin k, f₀ (π (x j)) = g (idx j) <;> simp [h]
+    rw [Finset.sum_eq_single (x.trans π.toEmbedding)]
+    · simp
+    · intro h _ hne
+      exact ite_eq_right fun hh => hne (Function.Embedding.ext fun j => (hh.2 j).symm)
+    · simp
   simp_rw [hsplitπ]
   rw [Finset.sum_comm]
-  have hsum_h : (∑ h : Fin k ↪ Fin n, ∑ π : Equiv.Perm (Fin n),
-        if (∀ j : Fin k, f₀ (h j) = g (idx j)) ∧ (∀ j : Fin k, π (x j) = h j)
-        then ((n - b).factorial : ℝ) else 0) =
-      ∑ h : Fin k ↪ Fin n,
-        if ∀ j : Fin k, f₀ (h j) = g (idx j)
-        then ((n - k).factorial : ℝ) * ((n - b).factorial : ℝ) else 0 := by
-    refine sum_congr rfl fun h _ => ?_
+  trans ∑ h : Fin k ↪ Fin n,
+      if ∀ j : Fin k, f₀ (h j) = g (idx j)
+      then ((n - k).factorial : ℝ) * ((n - b).factorial : ℝ) else 0
+  · refine sum_congr rfl fun h _ => ?_
     by_cases hh : ∀ j : Fin k, f₀ (h j) = g (idx j)
-    · rw [ite_eq_left hh]
-      trans ∑ π : Equiv.Perm (Fin n),
-          if ∀ j : Fin k, π (x j) = h j then ((n - b).factorial : ℝ) else 0
-      · refine sum_congr rfl fun π _ => ?_
-        by_cases h2 : ∀ j : Fin k, π (x j) = h j <;> simp [hh, h2]
-      · rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-          card_perm_agree_on_embedding x h]
-    · rw [ite_eq_right hh]
-      exact Finset.sum_eq_zero fun _ _ => ite_eq_right fun h' => hh h'.1
-  rw [hsum_h, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-    card_embed_into_fibers idx g f₀, Nat.cast_prod]
-  ring
+    · simp [hh, Finset.sum_ite, card_perm_agree_on_embedding]
+    · simp [hh]
+  · simp [Finset.sum_ite, card_embed_into_fibers, mul_comm]
 
 private theorem orbitAvg_indicator_embedding {n k b : ℕ} (hk : k ≤ n) (hb : b ≤ n)
     (x : Fin k ↪ Fin n) (v : Fin b ↪ Fin n) (idx : Fin k → Fin b)
@@ -606,19 +683,8 @@ private theorem orbitAvg_indicator_embedding {n k b : ℕ} (hk : k ≤ n) (hb : 
             (((Finset.univ.filter fun z : Fin n => f₀ z = g i).card).descFactorial
               (Finset.univ.filter fun j : Fin k => idx j = i).card : ℝ) := by
   classical
-  have hprod_ite : ∀ f : Fin n → Fin n,
-      (∏ j : Fin k, if f (x j) = v (idx j) then (1 : ℝ) else 0) =
-        if ∀ j : Fin k, f (x j) = v (idx j) then 1 else 0 := by
-    intro f
-    by_cases h : ∀ j : Fin k, f (x j) = v (idx j)
-    · rw [ite_eq_left h]
-      exact Finset.prod_eq_one fun j _ => by simp [h j]
-    · rw [ite_eq_right h]
-      push Not at h
-      obtain ⟨j, hj⟩ := h
-      exact Finset.prod_eq_zero (mem_univ j) (by simp [hj])
   unfold orbitAvg
-  simp_rw [hprod_ite, Function.comp_apply, sum_perm_range_agree]
+  simp_rw [Finset.prod_boole, mem_univ, true_implies, Function.comp_apply, sum_perm_range_agree]
   rw [Finset.sum_comm]
   simp_rw [sum_perm_domain_agree, ← Finset.mul_sum]
   have hfb : ((n - b).factorial : ℝ) * (n.descFactorial b : ℝ) = (n.factorial : ℝ) := by
@@ -630,12 +696,9 @@ private theorem orbitAvg_indicator_embedding {n k b : ℕ} (hk : k ≤ n) (hb : 
     exact_mod_cast Nat.descFactorial_pos.mpr hb
   have hdk_pos : (0 : ℝ) < (n.descFactorial k : ℝ) := by
     exact_mod_cast Nat.descFactorial_pos.mpr hk
-  have hcancel : (1 / ((n.factorial : ℝ) ^ 2)) *
+  rw [← mul_assoc, show (1 / ((n.factorial : ℝ) ^ 2)) *
       (((n - b).factorial : ℝ) * ((n - k).factorial : ℝ)) =
-      1 / ((n.descFactorial b : ℝ) * (n.descFactorial k : ℝ)) := by
-    field_simp
-    nlinarith
-  rw [← mul_assoc, hcancel]
+      1 / ((n.descFactorial b : ℝ) * (n.descFactorial k : ℝ)) by field_simp; nlinarith]
 
 /-! ### Canonical two-block functions and exact bivariate polynomiality -/
 
@@ -653,115 +716,62 @@ private theorem card_fiber_twoBlockFun_fst {n m r₁ r₂ : ℕ} (hr₁ : 0 < r�
     (hmn : m ≤ n) (hd₁ : r₁ ∣ m) {y : Fin n} (hy₁ : (y : ℕ) < m / r₁) :
     (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hmn x = y).card = r₁ := by
   have hm_eq : (m / r₁) * r₁ = m := Nat.div_mul_cancel hd₁
-  have hlt_m : ∀ x : Fin n, twoBlockFun n m r₁ r₂ hmn x = y → (x : ℕ) < m := by
-    intro x heq
-    by_contra hnot
-    simp only [twoBlockFun, hnot, ↓reduceDIte, Fin.ext_iff] at heq
-    have : m / r₁ ≤ (y : ℕ) := by
-      rw [← heq]
-      exact Nat.le_add_right _ _
-    omega
-  have hbij : (Finset.univ.filter fun x : Fin n =>
-      twoBlockFun n m r₁ r₂ hmn x = y).card = (Finset.range r₁).card := by
-    refine Finset.card_bij (fun x _ => (x : ℕ) - (y : ℕ) * r₁)
-      (fun x hx => by
-        have heq := (mem_filter.1 hx).2
-        have hxm := hlt_m x heq
-        simp only [twoBlockFun, hxm, ↓reduceDIte, Fin.ext_iff] at heq
-        have h1 : (y : ℕ) * r₁ ≤ (x : ℕ) := by
-          rw [← heq]
-          exact Nat.div_mul_le_self _ _
-        have h2 : (x : ℕ) < (y : ℕ) * r₁ + r₁ := by
-          rw [← heq]
-          exact Nat.lt_div_mul_add hr₁
-        exact mem_range.2 (by omega))
-      (fun x₁ hx₁ x₂ hx₂ h => by
-        have heq₁ := (mem_filter.1 hx₁).2
-        have heq₂ := (mem_filter.1 hx₂).2
-        have hxm₁ := hlt_m x₁ heq₁
-        have hxm₂ := hlt_m x₂ heq₂
-        simp only [twoBlockFun, hxm₁, hxm₂, ↓reduceDIte, Fin.ext_iff] at heq₁ heq₂
-        have h1 : (y : ℕ) * r₁ ≤ (x₁ : ℕ) := by
-          rw [← heq₁]
-          exact Nat.div_mul_le_self _ _
-        have h2 : (y : ℕ) * r₁ ≤ (x₂ : ℕ) := by
-          rw [← heq₂]
-          exact Nat.div_mul_le_self _ _
-        exact Fin.ext (by omega))
-      (fun t ht => by
-        have htr : t < r₁ := mem_range.1 ht
-        have hltm : (y : ℕ) * r₁ + t < m := by
-          have hle : ((y : ℕ) + 1) * r₁ ≤ (m / r₁) * r₁ := Nat.mul_le_mul_right r₁ hy₁
-          nlinarith
-        refine ⟨⟨(y : ℕ) * r₁ + t, lt_of_lt_of_le hltm hmn⟩, mem_filter.2 ⟨mem_univ _, ?_⟩,
-          Nat.add_sub_cancel_left _ _⟩
-        simp only [twoBlockFun, hltm, ↓reduceDIte, Fin.ext_iff]
-        rw [mul_comm (y : ℕ) r₁, Nat.mul_add_div hr₁, Nat.div_eq_of_lt htr, add_zero])
-  rw [hbij, card_range]
+  have hltm : ∀ t < r₁, (y : ℕ) * r₁ + t < m := fun t htr => by
+    have := Nat.mul_le_mul_right r₁ hy₁
+    nlinarith
+  conv_rhs => rw [← Finset.card_range r₁]
+  refine (Finset.card_bij
+    (fun t ht => ⟨(y : ℕ) * r₁ + t, (hltm t (mem_range.1 ht)).trans_le hmn⟩)
+    (fun t ht => mem_filter.2 ⟨mem_univ _, by
+      have htr := mem_range.1 ht
+      simp only [twoBlockFun, hltm t htr, ↓reduceDIte, Fin.ext_iff]
+      rw [mul_comm (y : ℕ) r₁, Nat.mul_add_div hr₁, Nat.div_eq_of_lt htr, add_zero]⟩)
+    (fun _ _ _ _ h => by simp only [Fin.mk.injEq] at h; omega)
+    (fun x hx => by
+      have heq := (mem_filter.1 hx).2
+      have hxm : (x : ℕ) < m := by
+        by_contra hnot
+        simp only [twoBlockFun, hnot, ↓reduceDIte, Fin.ext_iff] at heq
+        have : m / r₁ ≤ (y : ℕ) := heq ▸ Nat.le_add_right _ _
+        omega
+      simp only [twoBlockFun, hxm, ↓reduceDIte, Fin.ext_iff] at heq
+      exact ⟨(x : ℕ) % r₁, mem_range.2 (Nat.mod_lt _ hr₁),
+        Fin.ext (by dsimp only; rw [← heq, Nat.div_add_mod'])⟩)).symm
 
 private theorem card_fiber_twoBlockFun_snd {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂)
     (hmn : m ≤ n) (hd₁ : r₁ ∣ m) (hd₂ : r₂ ∣ (n - m)) {y : Fin n}
     (hy₁ : m / r₁ ≤ (y : ℕ)) (hy₂ : (y : ℕ) < m / r₁ + (n - m) / r₂) :
     (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hmn x = y).card = r₂ := by
-  set a₁ := m / r₁
-  set q := (y : ℕ) - a₁
-  have hm_eq : a₁ * r₁ = m := Nat.div_mul_cancel hd₁
+  set q := (y : ℕ) - m / r₁
   have hnm_eq : ((n - m) / r₂) * r₂ = n - m := Nat.div_mul_cancel hd₂
-  have hge_m : ∀ x : Fin n, twoBlockFun n m r₁ r₂ hmn x = y → ¬ ((x : ℕ) < m) := by
-    intro x heq hlt
-    simp only [twoBlockFun, hlt, ↓reduceDIte, Fin.ext_iff] at heq
-    have : (x : ℕ) / r₁ < a₁ := by
-      rw [Nat.div_lt_iff_lt_mul hr₁, hm_eq]
-      exact hlt
-    omega
-  have hbij : (Finset.univ.filter fun x : Fin n =>
-      twoBlockFun n m r₁ r₂ hmn x = y).card = (Finset.range r₂).card := by
-    refine Finset.card_bij (fun x _ => (x : ℕ) - (m + q * r₂))
-      (fun x hx => by
-        have heq := (mem_filter.1 hx).2
-        have hxm := hge_m x heq
-        simp only [twoBlockFun, hxm, ↓reduceDIte, Fin.ext_iff] at heq
-        have hqeq : ((x : ℕ) - m) / r₂ = q := by omega
-        have h1 : q * r₂ ≤ (x : ℕ) - m := by
-          rw [← hqeq]
-          exact Nat.div_mul_le_self _ _
-        have h2 : (x : ℕ) - m < q * r₂ + r₂ := by
-          rw [← hqeq]
-          exact Nat.lt_div_mul_add hr₂
-        exact mem_range.2 (by omega))
-      (fun x₁ hx₁ x₂ hx₂ h => by
-        have heq₁ := (mem_filter.1 hx₁).2
-        have heq₂ := (mem_filter.1 hx₂).2
-        have hxm₁ := hge_m x₁ heq₁
-        have hxm₂ := hge_m x₂ heq₂
-        simp only [twoBlockFun, hxm₁, hxm₂, ↓reduceDIte, Fin.ext_iff] at heq₁ heq₂
-        have hq₁ : ((x₁ : ℕ) - m) / r₂ = q := by omega
-        have hq₂ : ((x₂ : ℕ) - m) / r₂ = q := by omega
-        have h1 : q * r₂ ≤ (x₁ : ℕ) - m := by
-          rw [← hq₁]
-          exact Nat.div_mul_le_self _ _
-        have h2 : q * r₂ ≤ (x₂ : ℕ) - m := by
-          rw [← hq₂]
-          exact Nat.div_mul_le_self _ _
-        exact Fin.ext (by omega))
-      (fun t ht => by
-        have htr : t < r₂ := mem_range.1 ht
-        have hq : q < (n - m) / r₂ := by omega
-        have hlt : m + q * r₂ + t < n := by
-          have hle : (q + 1) * r₂ ≤ ((n - m) / r₂) * r₂ := Nat.mul_le_mul_right r₂ hq
-          have hmul : (q + 1) * r₂ = q * r₂ + r₂ := by ring
-          omega
-        have hnotm : ¬ (m + q * r₂ + t < m) := by omega
-        refine ⟨⟨m + q * r₂ + t, hlt⟩, mem_filter.2 ⟨mem_univ _, ?_⟩,
-          Nat.add_sub_cancel_left _ _⟩
-        simp only [twoBlockFun, hnotm, ↓reduceDIte, Fin.ext_iff]
-        have hsub : m + q * r₂ + t - m = r₂ * q + t := by
-          have : q * r₂ = r₂ * q := mul_comm q r₂
-          omega
-        rw [hsub, Nat.mul_add_div hr₂, Nat.div_eq_of_lt htr, add_zero]
-        change a₁ + q = (y : ℕ)
-        omega)
-  rw [hbij, card_range]
+  have hltn : ∀ t < r₂, m + q * r₂ + t < n := fun t htr => by
+    have := Nat.mul_le_mul_right r₂ (show q + 1 ≤ (n - m) / r₂ by omega)
+    have : m + (n - m) = n := by omega
+    nlinarith
+  conv_rhs => rw [← Finset.card_range r₂]
+  refine (Finset.card_bij (fun t ht => ⟨m + q * r₂ + t, hltn t (mem_range.1 ht)⟩)
+    (fun t ht => mem_filter.2 ⟨mem_univ _, by
+      have htr := mem_range.1 ht
+      have hnotm : ¬ (m + q * r₂ + t < m) := by omega
+      simp only [twoBlockFun, hnotm, ↓reduceDIte, Fin.ext_iff]
+      rw [show m + q * r₂ + t - m = r₂ * q + t by rw [mul_comm q r₂]; omega,
+        Nat.mul_add_div hr₂, Nat.div_eq_of_lt htr, add_zero]
+      omega⟩)
+    (fun _ _ _ _ h => by simp only [Fin.mk.injEq] at h; omega)
+    (fun x hx => by
+      have heq := (mem_filter.1 hx).2
+      have hxm : ¬ ((x : ℕ) < m) := fun hlt => by
+        simp only [twoBlockFun, hlt, ↓reduceDIte, Fin.ext_iff] at heq
+        have : (x : ℕ) / r₁ < m / r₁ := by
+          rwa [Nat.div_lt_iff_lt_mul hr₁, Nat.div_mul_cancel hd₁]
+        omega
+      simp only [twoBlockFun, hxm, ↓reduceDIte, Fin.ext_iff] at heq
+      refine ⟨((x : ℕ) - m) % r₂, mem_range.2 (Nat.mod_lt _ hr₂), Fin.ext ?_⟩
+      have hq : ((x : ℕ) - m) / r₂ = q := by omega
+      have hdm := Nat.div_add_mod' ((x : ℕ) - m) r₂
+      rw [hq] at hdm
+      dsimp only
+      omega)).symm
 
 private theorem card_fiber_twoBlockFun {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂)
     (hmn : m ≤ n) (hd₁ : r₁ ∣ m) (hd₂ : r₂ ∣ (n - m)) (y : Fin n) :
@@ -808,21 +818,10 @@ private def blockSwapFun (n a b : ℕ) (hab : a + b ≤ n) (x : Fin n) : Fin n :
 private theorem blockSwapFun_comp (n a b : ℕ) (hab : a + b ≤ n) (x : Fin n) :
     blockSwapFun n b a (by omega) (blockSwapFun n a b hab x) = x := by
   by_cases h1 : (x : ℕ) < a
-  · have hnot : ¬ ((x : ℕ) + b < b) := by omega
-    have h2 : (x : ℕ) + b < b + a := by omega
-    simp only [blockSwapFun, h1, ↓reduceDIte, hnot, h2]
-    apply Fin.ext
-    dsimp only
-    omega
-  · by_cases h2 : (x : ℕ) < a + b
-    · have hlt : (x : ℕ) - a < b := by omega
-      simp only [blockSwapFun, h1, h2, ↓reduceDIte, hlt]
-      apply Fin.ext
-      dsimp only
-      omega
-    · have hnot1 : ¬ ((x : ℕ) < b) := by omega
-      have hnot2 : ¬ ((x : ℕ) < b + a) := by omega
-      simp only [blockSwapFun, h1, h2, hnot1, hnot2, ↓reduceDIte]
+  · simp only [blockSwapFun, h1, ↓reduceDIte]
+    split_ifs <;> exact Fin.ext (by dsimp; omega)
+  · by_cases h2 : (x : ℕ) < a + b <;> simp only [blockSwapFun, h1, h2, ↓reduceDIte] <;>
+      split_ifs <;> first | rfl | exact Fin.ext (by dsimp; omega)
 
 private def blockSwapPerm (n a b : ℕ) (hab : a + b ≤ n) : Equiv.Perm (Fin n) where
   toFun := blockSwapFun n a b hab
@@ -916,48 +915,9 @@ private theorem totalDegree_twoBlockMonoPoly_le {n k b r₂ : ℕ} {c : Fin b �
     (hc : ∀ i, 1 ≤ c i) (hsum : ∑ i : Fin b, c i = k) :
     (twoBlockMonoPoly n k b r₂ c).totalDegree ≤ k := by
   unfold twoBlockMonoPoly
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
-  refine MvPolynomial.totalDegree_finsetSum_le fun B₁ _ => ?_
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  have h1 : (∏ j ∈ range B₁.card,
-      (MvPolynomial.X (0 : Fin 2) - MvPolynomial.C (j : ℝ) * MvPolynomial.X 1)).totalDegree ≤
-      B₁.card := by
-    simpa only [card_range, mul_one] using
-      MvPolynomial.totalDegree_finsetProd_le_card_mul (s := range B₁.card) (d := 1) fun j _ =>
-        (MvPolynomial.totalDegree_sub _ _).trans (max_le
-          (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (0 : Fin 2)))
-          ((MvPolynomial.totalDegree_mul _ _).trans (by
-            rw [MvPolynomial.totalDegree_C, zero_add]
-            exact le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (1 : Fin 2)))))
-  have h2 : (∏ i ∈ B₁, ∏ t ∈ Ico 1 (c i),
-      (MvPolynomial.X (1 : Fin 2) - MvPolynomial.C (t : ℝ))).totalDegree ≤
-      ∑ i ∈ B₁, (c i - 1) := by
-    refine (MvPolynomial.totalDegree_finsetProd B₁ _).trans (Finset.sum_le_sum fun i _ => ?_)
-    simpa only [Nat.card_Ico, mul_one] using
-      MvPolynomial.totalDegree_finsetProd_le_card_mul (s := Ico 1 (c i)) (d := 1) fun t _ =>
-        (MvPolynomial.totalDegree_sub _ _).trans (max_le
-          (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (1 : Fin 2)))
-          (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))
-  have h3 : (∏ j ∈ range B₁ᶜ.card,
-      (MvPolynomial.C (n : ℝ) - MvPolynomial.X (0 : Fin 2) -
-        MvPolynomial.C ((j * r₂ : ℕ) : ℝ))).totalDegree ≤ B₁ᶜ.card := by
-    simpa only [card_range, mul_one] using
-      MvPolynomial.totalDegree_finsetProd_le_card_mul (s := range B₁ᶜ.card) (d := 1) fun j _ =>
-        (MvPolynomial.totalDegree_sub _ _).trans (max_le
-          ((MvPolynomial.totalDegree_sub _ _).trans (max_le
-            (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1)
-            (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (0 : Fin 2)))))
-          (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))
-  have hpart1 := (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add h1 h2)
-  have hpart2 : ((∏ j ∈ range B₁ᶜ.card,
-        (MvPolynomial.C (n : ℝ) - MvPolynomial.X (0 : Fin 2) -
-          MvPolynomial.C ((j * r₂ : ℕ) : ℝ))) *
-      MvPolynomial.C (∏ i ∈ B₁ᶜ, ∏ t ∈ Ico 1 (c i), ((r₂ : ℝ) - (t : ℝ)))).totalDegree ≤
-      B₁ᶜ.card := by
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    rw [MvPolynomial.totalDegree_C, add_zero]
-    exact h3
+  total_degree
+  rename_i B₁ _
+  simp only [card_range, Nat.card_Ico]
   have hsumB₁ : B₁.card + ∑ i ∈ B₁, (c i - 1) = ∑ i ∈ B₁, c i := by
     rw [show B₁.card = ∑ _i ∈ B₁, 1 by simp, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun i _ => by have := hc i; omega
@@ -967,127 +927,6 @@ private theorem totalDegree_twoBlockMonoPoly_le {n k b r₂ : ℕ} {c : Fin b �
   have htot : ∑ i ∈ B₁, c i + ∑ i ∈ B₁ᶜ, c i = k := by
     rw [Finset.sum_add_sum_compl, hsum]
   omega
-
-private def joinBlockEmbed {n b a₁ a₂ : ℕ} (ha₁₂ : a₁ + a₂ ≤ n) (B₁ : Finset (Fin b))
-    (e₁ : {i : Fin b // i ∈ B₁} ↪ Fin a₁) (e₂ : {i : Fin b // i ∈ B₁ᶜ} ↪ Fin a₂) :
-    Fin b ↪ Fin n where
-  toFun i :=
-    if hi : i ∈ B₁ then
-      ⟨(e₁ ⟨i, hi⟩ : ℕ),
-        lt_of_lt_of_le (e₁ ⟨i, hi⟩).isLt (le_trans (Nat.le_add_right a₁ a₂) ha₁₂)⟩
-    else
-      ⟨a₁ + (e₂ ⟨i, mem_compl.2 hi⟩ : ℕ),
-        lt_of_lt_of_le (Nat.add_lt_add_left (e₂ ⟨i, mem_compl.2 hi⟩).isLt a₁) ha₁₂⟩
-  inj' i₁ i₂ h := by
-    by_cases h1 : i₁ ∈ B₁ <;> by_cases h2 : i₂ ∈ B₁
-    · simp only [h1, h2, ↓reduceDIte, Fin.ext_iff] at h
-      exact Subtype.ext_iff.1 (e₁.injective (Fin.ext h))
-    · simp only [h1, h2, ↓reduceDIte, Fin.ext_iff] at h
-      have := (e₁ ⟨i₁, h1⟩).isLt
-      omega
-    · simp only [h1, h2, ↓reduceDIte, Fin.ext_iff] at h
-      have := (e₁ ⟨i₂, h2⟩).isLt
-      omega
-    · simp only [h1, h2, ↓reduceDIte, Fin.ext_iff] at h
-      have heq : (e₂ ⟨i₁, mem_compl.2 h1⟩ : ℕ) = (e₂ ⟨i₂, mem_compl.2 h2⟩ : ℕ) := by omega
-      exact Subtype.ext_iff.1 (e₂.injective (Fin.ext heq))
-
-private theorem joinBlockEmbed_val_of_mem {n b a₁ a₂ : ℕ} (ha₁₂ : a₁ + a₂ ≤ n)
-    (B₁ : Finset (Fin b)) (e₁ : {i : Fin b // i ∈ B₁} ↪ Fin a₁)
-    (e₂ : {i : Fin b // i ∈ B₁ᶜ} ↪ Fin a₂) {i : Fin b} (hi : i ∈ B₁) :
-    (joinBlockEmbed ha₁₂ B₁ e₁ e₂ i : ℕ) = (e₁ ⟨i, hi⟩ : ℕ) := by
-  change ((if h : i ∈ B₁ then
-      ⟨(e₁ ⟨i, h⟩ : ℕ), lt_of_lt_of_le (e₁ ⟨i, h⟩).isLt (le_trans (Nat.le_add_right a₁ a₂) ha₁₂)⟩
-    else ⟨a₁ + (e₂ ⟨i, mem_compl.2 h⟩ : ℕ),
-      lt_of_lt_of_le (Nat.add_lt_add_left (e₂ ⟨i, mem_compl.2 h⟩).isLt a₁) ha₁₂⟩ : Fin n) : ℕ) = _
-  simp [hi]
-
-private theorem joinBlockEmbed_val_of_not_mem {n b a₁ a₂ : ℕ} (ha₁₂ : a₁ + a₂ ≤ n)
-    (B₁ : Finset (Fin b)) (e₁ : {i : Fin b // i ∈ B₁} ↪ Fin a₁)
-    (e₂ : {i : Fin b // i ∈ B₁ᶜ} ↪ Fin a₂) {i : Fin b} (hi : i ∉ B₁) :
-    (joinBlockEmbed ha₁₂ B₁ e₁ e₂ i : ℕ) = a₁ + (e₂ ⟨i, mem_compl.2 hi⟩ : ℕ) := by
-  change ((if h : i ∈ B₁ then
-      ⟨(e₁ ⟨i, h⟩ : ℕ), lt_of_lt_of_le (e₁ ⟨i, h⟩).isLt (le_trans (Nat.le_add_right a₁ a₂) ha₁₂)⟩
-    else ⟨a₁ + (e₂ ⟨i, mem_compl.2 h⟩ : ℕ),
-      lt_of_lt_of_le (Nat.add_lt_add_left (e₂ ⟨i, mem_compl.2 h⟩).isLt a₁) ha₁₂⟩ : Fin n) : ℕ) = _
-  simp [hi]
-
-private def splitBlockEmbedEquiv {n b a₁ a₂ : ℕ} (ha₁₂ : a₁ + a₂ ≤ n) (B₁ : Finset (Fin b)) :
-    {g : Fin b ↪ Fin n //
-      g ∈ (Finset.univ.filter fun g : Fin b ↪ Fin n => ∀ i : Fin b, (g i : ℕ) < a₁ + a₂).filter
-        (fun g => (Finset.univ.filter fun i : Fin b => (g i : ℕ) < a₁) = B₁)} ≃
-      ({i : Fin b // i ∈ B₁} ↪ Fin a₁) × ({i : Fin b // i ∈ B₁ᶜ} ↪ Fin a₂) where
-  toFun := fun ⟨g, hg⟩ =>
-    have hgood := (mem_filter.1 (mem_filter.1 hg).1).2
-    have hpart := (mem_filter.1 hg).2
-    ( { toFun := fun p =>
-          ⟨(g p.val : ℕ), by
-            have hp : p.val ∈ Finset.univ.filter fun i : Fin b => (g i : ℕ) < a₁ := by
-              rw [hpart]
-              exact p.property
-            exact (mem_filter.1 hp).2⟩
-        inj' := fun ⟨_, _⟩ ⟨_, _⟩ h =>
-          Subtype.ext (g.injective (Fin.ext (by simpa using congrArg Fin.val h))) },
-      { toFun := fun p =>
-          ⟨(g p.val : ℕ) - a₁, by
-            have hlt := hgood p.val
-            have hnot : p.val ∉ Finset.univ.filter fun i : Fin b => (g i : ℕ) < a₁ := by
-              rw [hpart]
-              exact mem_compl.1 p.property
-            have hge : a₁ ≤ (g p.val : ℕ) :=
-              Nat.le_of_not_lt fun h => hnot (mem_filter.2 ⟨mem_univ _, h⟩)
-            omega⟩
-        inj' := fun ⟨i₁, hi₁⟩ ⟨i₂, hi₂⟩ h => by
-          have heq : (g i₁ : ℕ) - a₁ = (g i₂ : ℕ) - a₁ := by simpa using congrArg Fin.val h
-          have hge : ∀ i ∈ B₁ᶜ, a₁ ≤ (g i : ℕ) := fun i hi =>
-            Nat.le_of_not_lt fun h' => by
-              have hnot : i ∉ Finset.univ.filter fun j : Fin b => (g j : ℕ) < a₁ := by
-                rw [hpart]
-                exact mem_compl.1 hi
-              exact hnot (mem_filter.2 ⟨mem_univ _, h'⟩)
-          have hge₁ := hge i₁ hi₁
-          have hge₂ := hge i₂ hi₂
-          have hval : (g i₁ : ℕ) = (g i₂ : ℕ) := by omega
-          exact Subtype.ext (g.injective (Fin.ext hval)) } )
-  invFun := fun ⟨e₁, e₂⟩ =>
-    ⟨joinBlockEmbed ha₁₂ B₁ e₁ e₂, mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, fun i => by
-      by_cases hi : i ∈ B₁
-      · rw [joinBlockEmbed_val_of_mem ha₁₂ B₁ e₁ e₂ hi]
-        exact lt_of_lt_of_le (e₁ ⟨i, hi⟩).isLt (Nat.le_add_right _ _)
-      · rw [joinBlockEmbed_val_of_not_mem ha₁₂ B₁ e₁ e₂ hi]
-        exact Nat.add_lt_add_left (e₂ ⟨i, mem_compl.2 hi⟩).isLt a₁⟩, by
-      ext i
-      simp only [mem_filter, mem_univ, true_and]
-      by_cases hi : i ∈ B₁
-      · rw [joinBlockEmbed_val_of_mem ha₁₂ B₁ e₁ e₂ hi]
-        exact iff_of_true (e₁ ⟨i, hi⟩).isLt hi
-      · rw [joinBlockEmbed_val_of_not_mem ha₁₂ B₁ e₁ e₂ hi]
-        exact iff_of_false (Nat.not_lt.2 (Nat.le_add_right a₁ _)) hi⟩⟩
-  left_inv := fun ⟨g, hg⟩ => by
-    apply Subtype.ext
-    apply Function.Embedding.ext
-    intro i
-    have hpart := (mem_filter.1 hg).2
-    apply Fin.ext
-    by_cases hi : i ∈ B₁
-    · exact joinBlockEmbed_val_of_mem ha₁₂ B₁ _ _ hi
-    · rw [joinBlockEmbed_val_of_not_mem ha₁₂ B₁ _ _ hi]
-      have hnot : i ∉ Finset.univ.filter fun j : Fin b => (g j : ℕ) < a₁ := by
-        rw [hpart]
-        exact hi
-      have hge : a₁ ≤ (g i : ℕ) :=
-        Nat.le_of_not_lt fun h => hnot (mem_filter.2 ⟨mem_univ _, h⟩)
-      change a₁ + ((g i : ℕ) - a₁) = (g i : ℕ)
-      omega
-  right_inv := fun ⟨e₁, e₂⟩ => by
-    apply Prod.ext
-    · exact Function.Embedding.ext fun ⟨i, hi⟩ =>
-        Fin.ext (joinBlockEmbed_val_of_mem ha₁₂ B₁ e₁ e₂ hi)
-    · exact Function.Embedding.ext fun ⟨i, hi⟩ =>
-        Fin.ext (by
-          change (joinBlockEmbed ha₁₂ B₁ e₁ e₂ i : ℕ) - a₁ = (e₂ ⟨i, hi⟩ : ℕ)
-          rw [joinBlockEmbed_val_of_not_mem ha₁₂ B₁ e₁ e₂ (mem_compl.1 hi),
-            Nat.add_sub_cancel_left])
 
 private theorem sum_embed_twoBlock_eq {n b a₁ a₂ r₁ r₂ : ℕ} (ha₁₂ : a₁ + a₂ ≤ n)
     (c : Fin b → ℕ) :
@@ -1109,14 +948,11 @@ private theorem sum_embed_twoBlock_eq {n b a₁ a₂ r₁ r₂ : ℕ} (ha₁₂ 
     rw [← Finset.sum_subset (Finset.subset_univ goodG)]
     · refine sum_congr rfl fun g hg => prod_congr rfl fun i _ => ?_
       have hlt : (g i : ℕ) < a₁ + a₂ := (mem_filter.1 hg).2 i
-      by_cases h1 : (g i : ℕ) < a₁
-      · rw [ite_eq_left h1, ite_eq_left h1]
-      · rw [ite_eq_right h1, ite_eq_right h1, ite_eq_left hlt]
+      simp only [hlt, ↓reduceIte]
     · intro g _ hnot
       obtain ⟨i, hi⟩ : ∃ i : Fin b, ¬ ((g i : ℕ) < a₁ + a₂) := by simpa [goodG] using hnot
       refine Finset.prod_eq_zero (mem_univ i) ?_
-      have h1 : ¬ ((g i : ℕ) < a₁) := fun h => hi (lt_of_lt_of_le h (Nat.le_add_right _ _))
-      rw [ite_eq_right h1, ite_eq_right hi]
+      split_ifs <;> first | rfl | omega
   rw [hdrop]
   let part (g : Fin b ↪ Fin n) : Finset (Fin b) :=
     Finset.univ.filter fun i : Fin b => (g i : ℕ) < a₁
@@ -1131,19 +967,68 @@ private theorem sum_embed_twoBlock_eq {n b a₁ a₂ r₁ r₂ : ℕ} (ha₁₂ 
     have hB : part g = B₁ := (mem_filter.1 hg).2
     rw [← Finset.prod_mul_prod_compl B₁]
     congr 1
-    · refine prod_congr rfl fun i hi => ?_
-      rw [← hB] at hi
-      simp [(mem_filter.1 hi).2]
-    · refine prod_congr rfl fun i hi => ?_
-      rw [mem_compl, ← hB, mem_filter] at hi
-      have hnot : ¬ ((g i : ℕ) < a₁) := fun h => hi ⟨mem_univ _, h⟩
-      simp [hnot]
+    · exact prod_congr rfl fun i hi => by
+        have hp : i ∈ part g := by rwa [hB]
+        exact ite_eq_left (mem_filter.1 hp).2
+    · exact prod_congr rfl fun i hi =>
+        ite_eq_right fun hlt => mem_compl.1 hi (hB ▸ mem_filter.2 ⟨mem_univ _, hlt⟩)
   rw [Finset.sum_congr rfl hconst, Finset.sum_const, nsmul_eq_mul]
   have hcnt : (goodG.filter (fun g => part g = B₁)).card =
       a₁.descFactorial B₁.card * a₂.descFactorial B₁ᶜ.card := by
-    rw [← Fintype.card_coe, Fintype.card_congr (splitBlockEmbedEquiv ha₁₂ B₁), Fintype.card_prod,
-      Fintype.card_embedding_eq, Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin,
-      Fintype.card_coe, Fintype.card_coe]
+    rw [← Fintype.card_coe B₁, ← Fintype.card_coe B₁ᶜ, ← Fintype.card_fin a₁,
+      ← Fintype.card_fin a₂, ← Fintype.card_embedding_eq, ← Fintype.card_embedding_eq,
+      ← Fintype.card_prod, ← Finset.card_univ]
+    let mkG : (({i : Fin b // i ∈ B₁} ↪ Fin a₁) × ({i : Fin b // i ∈ B₁ᶜ} ↪ Fin a₂)) →
+        (Fin b ↪ Fin n) := fun ⟨e₁, e₂⟩ =>
+      ((Equiv.sumCompl (· ∈ B₁)).symm.toEmbedding.trans
+        (Function.Embedding.sumMap e₁
+          ((Equiv.subtypeEquivRight fun _ => mem_compl.symm).toEmbedding.trans e₂))).trans
+        (finSumFinEquiv.toEmbedding.trans (Fin.castLEOrderEmb ha₁₂).toEmbedding)
+    have hmk_mem (e) (i : Fin b) (hi : i ∈ B₁) : (mkG e i : ℕ) = (e.1 ⟨i, hi⟩ : ℕ) := by
+      simp [mkG, Equiv.sumCompl_symm_apply_of_pos hi]
+    have hmk_nmem (e) (i : Fin b) (hi : i ∉ B₁) :
+        (mkG e i : ℕ) = a₁ + (e.2 ⟨i, mem_compl.2 hi⟩ : ℕ) := by
+      simp [mkG, Equiv.sumCompl_symm_apply_of_neg hi, Equiv.subtypeEquivRight_apply]
+    refine (Finset.card_bij (fun e _ => mkG e)
+      (fun e _ => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, fun i => by
+        by_cases hi : i ∈ B₁
+        · exact (hmk_mem e i hi).trans_lt ((e.1 ⟨i, hi⟩).isLt.trans_le (Nat.le_add_right _ _))
+        · exact (hmk_nmem e i hi).trans_lt
+            (Nat.add_lt_add_left (e.2 ⟨i, mem_compl.2 hi⟩).isLt a₁)⟩,
+        Finset.ext fun i => by
+          simp only [part, mem_filter, mem_univ, true_and]
+          by_cases hi : i ∈ B₁
+          · exact iff_of_true ((hmk_mem e i hi).trans_lt (e.1 ⟨i, hi⟩).isLt) hi
+          · exact iff_of_false
+              (Nat.not_lt.2 ((Nat.le_add_right a₁ _).trans_eq (hmk_nmem e i hi).symm)) hi⟩)
+      (fun e _ e' _ h => Prod.ext
+        (Function.Embedding.ext fun ⟨i, hi⟩ => Fin.ext <| by
+          rw [← hmk_mem e i hi, ← hmk_mem e' i hi, h])
+        (Function.Embedding.ext fun ⟨i, hi⟩ => Fin.ext <| by
+          have h1 := congrArg (fun f : Fin b ↪ Fin n => (f i : ℕ)) h
+          rw [hmk_nmem e i (mem_compl.1 hi), hmk_nmem e' i (mem_compl.1 hi)] at h1
+          omega))
+      (fun g hg => by
+        have hgood := (mem_filter.1 (mem_filter.1 hg).1).2
+        have hpart := (mem_filter.1 hg).2
+        have hlt {i : Fin b} (hi : i ∈ B₁) : (g i : ℕ) < a₁ :=
+          (mem_filter.1 (show i ∈ part g from hpart.symm ▸ hi)).2
+        have hge {i : Fin b} (hi : i ∈ B₁ᶜ) : a₁ ≤ (g i : ℕ) :=
+          Nat.le_of_not_lt fun h => mem_compl.1 hi (hpart ▸ mem_filter.2 ⟨mem_univ _, h⟩)
+        let e₁ : {i : Fin b // i ∈ B₁} ↪ Fin a₁ :=
+          ⟨fun p => ⟨(g p.val : ℕ), hlt p.property⟩,
+            fun _ _ h => Subtype.ext (g.injective (Fin.ext (congrArg (Fin.val (n := a₁)) h)))⟩
+        let e₂ : {i : Fin b // i ∈ B₁ᶜ} ↪ Fin a₂ :=
+          ⟨fun p => ⟨(g p.val : ℕ) - a₁,
+              Nat.sub_lt_left_of_lt_add (hge p.property) (hgood p.val)⟩,
+            fun p₁ p₂ h => Subtype.ext (g.injective (Fin.ext <|
+              ((Nat.sub_eq_iff_eq_add (hge p₁.property)).1 (congrArg (Fin.val (n := a₂)) h)).trans
+                (Nat.sub_add_cancel (hge p₂.property))))⟩
+        refine ⟨(e₁, e₂), mem_univ _, Function.Embedding.ext fun i => Fin.ext ?_⟩
+        by_cases hi : i ∈ B₁
+        · exact hmk_mem (e₁, e₂) i hi
+        · exact (hmk_nmem (e₁, e₂) i hi).trans
+            (Nat.add_sub_of_le (hge (mem_compl.2 hi))))).symm
   rw [hcnt, Nat.cast_mul]
   ring
 
@@ -1242,15 +1127,7 @@ private theorem exists_bivariate_poly_compat {n d r₂ : ℕ} (hdn : d ≤ n) (h
       have hj := h j
       rw [hxj, hidx_eq j] at hj
       exact hj.trans (hcompat (preX j) j₀ ((hpreX j).trans hxj))
-    by_cases h : ∀ j : Fin d, f (xs j) = ys j
-    · rw [Finset.prod_eq_one fun j _ => by simp [h j],
-        Finset.prod_eq_one fun j _ => by simp [hiff.1 h j]]
-    · have h' : ¬ ∀ j : Fin k, f (x j) = v (idx j) := fun h1 => h (hiff.2 h1)
-      push Not at h h'
-      obtain ⟨j₁, hj₁⟩ := h
-      obtain ⟨j₂, hj₂⟩ := h'
-      rw [Finset.prod_eq_zero (mem_univ j₁) (by simp [hj₁]),
-        Finset.prod_eq_zero (mem_univ j₂) (by simp [hj₂])]
+    simp_rw [Finset.prod_boole, mem_univ, true_implies, hiff]
   let c : Fin b → ℕ := fun i => (Finset.univ.filter fun j : Fin k => idx j = i).card
   have hc : ∀ i, 1 ≤ c i := fun i => by
     obtain ⟨j, rfl⟩ := hsurj i
@@ -1308,16 +1185,7 @@ private theorem exists_bivariate_poly_isIndPoly {n d r₂ : ℕ}
         orbitAvg (twoBlockFun n m r₁ r₂ hmn)
           (fun f => ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0) :=
       fun u => hq_eval u m r₁ hr₁ hmn hd₁ hd₂
-    simp_rw [hq_ev]
-    unfold orbitAvg
-    simp_rw [hP, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun π _ => ?_
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun σ _ => ?_
-    simp_rw [← Finset.mul_sum]
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun u _ => by ring
+    sum_ring [hq_ev, orbitAvg, hP]
 
 /-! ### Univariate slices of bivariate polynomials and unified `n ≤ 9600 d³` bound -/
 
@@ -1331,10 +1199,7 @@ private theorem natDegree_aeval_linear_le {d : ℕ} (Q : MvPolynomial (Fin 2) �
       (![Polynomial.C a₀ * Polynomial.X + Polynomial.C b₀,
          Polynomial.C a₁ * Polynomial.X + Polynomial.C b₁] i).natDegree ≤ 1 := by
     intro i
-    fin_cases i <;>
-    · dsimp
-      refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ (by simp))
-      exact (Polynomial.natDegree_C_mul_le _ _).trans (by simp)
+    fin_cases i <;> (dsimp; rw [← pow_one Polynomial.X]; compute_degree!)
   rw [MvPolynomial.as_sum Q, map_sum]
   refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun s hs => ?_)
   dsimp only [Function.comp]
@@ -1639,20 +1504,13 @@ theorem collision_query_lower_bound_measureOut {n : ℕ} (hn_even : Even n)
         measureOut (runValue step U ψ₀ f T) (by rw [norm_runValue, hψ₀]) out true) :
     n ≤ 76800 * T ^ 3 := by
   let S : Finset (Fin n × V × W) := Finset.univ.filter fun p => out p = true
+  have hS : ({a | out a = true} : Finset _) = S := by ext; simp [S]
   refine collision_query_lower_bound hn_even step U hψ₀ T S (fun f hf => ?_) (fun f hf => ?_)
   · have hm := h1 f hf
-    rw [measureOut_eq_ofReal_measureProb] at hm
-    have hS : ({a | out a = true} : Finset _) = S := by
-      ext a
-      simp [S]
-    rw [hS] at hm
+    rw [measureOut_eq_ofReal_measureProb, hS] at hm
     exact (ENNReal.ofReal_le_ofReal_iff (by norm_num)).1 hm
   · have hm := h2 f hf
-    rw [measureOut_eq_ofReal_measureProb] at hm
-    have hS : ({a | out a = true} : Finset _) = S := by
-      ext a
-      simp [S]
-    rw [hS] at hm
+    rw [measureOut_eq_ofReal_measureProb, hS] at hm
     exact (ENNReal.ofReal_le_ofReal_iff (measureProb_nonneg _ S)).1 hm
 
 /-! ### Exact `SZK` (`StatisticalDifference`) statistical distance witness for Collision -/
@@ -1685,12 +1543,7 @@ private theorem isTwoToOne_card_fiber_prod {n : ℕ} {f : Fin n → Fin n} (hf :
     intro z
     split_ifs with hz
     · obtain ⟨x, -, rfl⟩ := mem_image.1 hz
-      rcases hf (f x) with h0 | h2
-      · exfalso
-        have hpos : 0 < (Finset.univ.filter fun x' : Fin n => f x' = f x).card :=
-          card_pos.2 ⟨x, by simp⟩
-        omega
-      · exact h2
+      exact isTwoToOne_card_fiber hf x
     · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
       intro x _ hfx
       exact hz (mem_image.2 ⟨x, mem_univ x, hfx⟩)
@@ -1731,7 +1584,7 @@ private theorem uniformOfFintype_map_prod_toReal {n : ℕ} [NeZero n] (f : Fin n
   · congr 1
     refine (Finset.sum_congr rfl fun x _ => ?_).trans hsum
     by_cases h : y = Prod.map f f x <;> simp [h]
-  · rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast]
+  · ennreal_to_real
     push_cast
     ring
 

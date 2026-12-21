@@ -121,6 +121,7 @@ def Op.kind (k : ℕ → Kind) : Op → Kind
   | .and | .or => .general
   | .xor => (k 0).join (k 1)
   | .xnor => ((k 0).join (k 1)).join .affine
+  | .lut4 _ => .general
 
 namespace Netlist
 
@@ -170,6 +171,7 @@ private theorem sound_kindGates {Z : Type*} [Add Z] (gs : List (Op × List ℕ))
       | or => trivial
       | xor => exact (hA 0).add (hA 1)
       | xnor => exact ((hA 0).add (hA 1)).not
+      | lut4 _ => trivial
     · intro z z'
       rfl
 

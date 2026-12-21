@@ -189,6 +189,14 @@ theorem eval_eq_prod (P : MonoidProgram ι α M) (x : ι → α) :
     (P * Q).eval x = P.eval x * Q.eval x :=
   map_mul _ P Q
 
+/-- Two inputs that agree on every position read by `P` produce the same value. -/
+theorem eval_congr {P : MonoidProgram ι α M} {x y : ι → α}
+    (h : ∀ I ∈ P.toList, x I.var = y I.var) : P.eval x = P.eval y := by
+  rw [eval_eq_prod, eval_eq_prod]
+  congr 1
+  refine List.map_congr_left fun I hI => ?_
+  simp only [Instruction.eval, h I hI]
+
 /-- A program `σ`-computes a Boolean-valued function `f` of its input when its value is `σ` on the
 inputs where `f` is true and `1` elsewhere. -/
 def Computes (P : MonoidProgram ι α M) (σ : M) (f : (ι → α) → Bool) : Prop :=

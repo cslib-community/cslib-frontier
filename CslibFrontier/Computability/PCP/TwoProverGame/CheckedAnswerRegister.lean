@@ -56,7 +56,7 @@ local notation "Space" => (ι × (L × Answer))
 
 /-- The joint law obtained by sampling a label and then running the independently
 averaged checked-answer experiment at that label. -/
-noncomputable def checkedAnswersWithLabel (p : L → PMF X) (r : PMF L) (q : L → PMF Y) :
+@[expose] noncomputable def checkedAnswersWithLabel (p : L → PMF X) (r : PMF L) (q : L → PMF Y) :
     PMF (L × Answer) :=
   r.bind fun y => ((p y).bind fun x => (q y).bind fun t => S.checkedAnswers C x t).map (y, ·)
 
@@ -180,7 +180,6 @@ log probability. Keeping the checked answers in the state costs at most the loga
 their alphabet size. Bob's classical question label remains present in both states. -/
 theorem relativeEntropy_normalize_checkedAnswerRegister_le
     [Fintype L] [DecidableEq L] [DecidableEq A] [DecidableEq B]
-    [Nonempty (C → A)] [Nonempty (C → B)]
     (p : L → PMF X) (r : PMF L) (q : L → PMF Y) (W : L → Set Answer)
     (hW : 0 < ((S.checkedAnswersWithLabel C p r q).toOuterMeasure {z | z.2 ∈ W z.1}).toReal) :
     relativeEntropy (normalizeDensity (S.checkedAnswerRegister C p r q W))
@@ -188,6 +187,9 @@ theorem relativeEntropy_normalize_checkedAnswerRegister_le
         ((Real.log (Fintype.card Answer) -
           Real.log ((S.checkedAnswersWithLabel C p r q).toOuterMeasure {z | z.2 ∈ W z.1}).toReal :
             ℝ) : WithTop ℝ) := by
+  obtain ⟨⟨_, ab⟩, _⟩ := (S.checkedAnswersWithLabel C p r q).support_nonempty
+  have : Nonempty (C → A) := ⟨ab.1⟩
+  have : Nonempty (C → B) := ⟨ab.2⟩
   let R := S.checkedAnswerRegister C p r q W
   let T := S.checkedAnswerProductReference C p r
   let ρ := normalizeDensity R

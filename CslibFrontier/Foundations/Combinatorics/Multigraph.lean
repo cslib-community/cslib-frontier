@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Graph.Connected.EdgeCut
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Order.Lattice.Nat
 
 /-!
 # Finite multigraphs given by their ends
@@ -37,7 +37,8 @@ of resolution refutations of Tseitin formulas.
 * `Cslib.Multigraph.toSimpleGraph`: the simple graph underlying a multigraph.
 * `Cslib.Multigraph.incidence`: the edges at a vertex other than self-loops.
 * `Cslib.Multigraph.edgeCut`: the edges between a set of vertices and its complement.
-* `Cslib.Multigraph.minBalancedCut`: the expansion `e(G)` of Ben-Sasson and Wigderson.
+* `Cslib.Multigraph.minBalancedCut`: the expansion `e(G)` of Ben-Sasson and Wigderson in `ℕ∞`
+  (`⊤` when `Fintype.card V ≤ 1`).
 
 ## Main results
 
@@ -47,6 +48,7 @@ of resolution refutations of Tseitin formulas.
   self-loops are the non-loop incident edges of `toGraph ends`.
 * `Cslib.Multigraph.edgeSet_toSimpleGraph`: the edges of the underlying simple graph.
 * `Cslib.Multigraph.connected_toSimpleGraph_iff`: connectivity as a cut condition.
+* `Cslib.Multigraph.minBalancedCut_eq_top_iff`: `minBalancedCut ends = ⊤` iff `Fintype.card V ≤ 1`.
 * `Cslib.Multigraph.le_minBalancedCut_iff`: the characterization of `e(G)`.
 
 ## References
@@ -195,48 +197,58 @@ theorem card_edgeCut_comp [Fintype E'] (f : E' ≃ E) (S : Finset V) :
   card_equiv f fun _ => by simp [mem_edgeCut]
 
 /-- The **expansion** `e(G)` of the multigraph `ends`
-[Ben-Sasson and Wigderson][BenSassonWigderson2001]: the least number of edges between a set `S`
-of vertices with `|V| / 3 ≤ |S| ≤ 2 |V| / 3` and its complement, that is the least edge cut of a
-balanced partition of the vertices. With one vertex there is no such set; then `e(G) = 0` by
-convention. -/
-noncomputable def minBalancedCut : ℕ :=
-  sInf {k | ∃ S : Finset V, Fintype.card V ≤ 3 * #S ∧ 3 * #S ≤ 2 * Fintype.card V ∧
-    #(edgeCut ends S) = k}
+[Ben-Sasson and Wigderson][BenSassonWigderson2001]: the infimum in `ℕ∞` of the number of edges
+between a nonempty set `S` of vertices with `|V| / 3 ≤ |S| ≤ 2 |V| / 3` and its complement, that is
+the least edge cut of a balanced partition of the vertices. When `Fintype.card V ≤ 1` there is no
+such set and `minBalancedCut ends = ⊤`. -/
+noncomputable def minBalancedCut : ℕ∞ :=
+  ⨅ (S : Finset V) (_ : S.Nonempty) (_ : Fintype.card V ≤ 3 * #S)
+    (_ : 3 * #S ≤ 2 * Fintype.card V), ((#(edgeCut ends S) : ℕ) : ℕ∞)
 
-/-- `e(G)` is at most the number of edges leaving any set of between a third and two thirds of
-the vertices. -/
-theorem minBalancedCut_le_card_edgeCut {S : Finset V} (h₁ : Fintype.card V ≤ 3 * #S)
-    (h₂ : 3 * #S ≤ 2 * Fintype.card V) : minBalancedCut ends ≤ #(edgeCut ends S) :=
-  Nat.sInf_le ⟨S, h₁, h₂, rfl⟩
+/-- `e(G)` is at most the number of edges leaving any nonempty set of between a third and two thirds
+of the vertices. -/
+theorem minBalancedCut_le_card_edgeCut {S : Finset V} (hS : S.Nonempty)
+    (h₁ : Fintype.card V ≤ 3 * #S) (h₂ : 3 * #S ≤ 2 * Fintype.card V) :
+    minBalancedCut ends ≤ #(edgeCut ends S) :=
+  iInf_le_of_le S (iInf_le_of_le hS (iInf_le_of_le h₁ (iInf_le _ h₂)))
 
-/-- With at least two vertices, `e(G)` is the number of edges leaving some set of between a third
-and two thirds of the vertices. -/
+/-- With at least two vertices, `e(G)` is attained by the number of edges leaving some set of
+between a third and two thirds of the vertices. -/
 theorem exists_card_edgeCut_eq_minBalancedCut (hV : 2 ≤ Fintype.card V) :
     ∃ S : Finset V, Fintype.card V ≤ 3 * #S ∧ 3 * #S ≤ 2 * Fintype.card V ∧
-      #(edgeCut ends S) = minBalancedCut ends := by
-  obtain ⟨S, -, hS⟩ := exists_subset_card_eq (s := (univ : Finset V))
-    (n := (Fintype.card V + 2) / 3) (by rw [card_univ]; omega)
-  exact Nat.sInf_mem (s := {k | ∃ S : Finset V, Fintype.card V ≤ 3 * #S ∧
-    3 * #S ≤ 2 * Fintype.card V ∧ #(edgeCut ends S) = k}) ⟨_, S, by omega, by omega, rfl⟩
+      (#(edgeCut ends S) : ℕ∞) = minBalancedCut ends := by
+  obtain ⟨S₀, -, hS₀⟩ := exists_subset_card_eq (s := (univ : Finset V))
+    (n := (Fintype.card V + 2) / 3) (by
+      rw [card_univ]
+      omega)
+  obtain ⟨S, h₁, h₂, hEq⟩ := Nat.sInf_mem
+    (s := {k | ∃ S : Finset V, Fintype.card V ≤ 3 * #S ∧ 3 * #S ≤ 2 * Fintype.card V ∧
+      #(edgeCut ends S) = k}) ⟨_, S₀, by omega, by omega, rfl⟩
+  have hS : S.Nonempty := card_pos.mp (by omega)
+  refine ⟨S, h₁, h₂, le_antisymm ?_ (minBalancedCut_le_card_edgeCut ends hS h₁ h₂)⟩
+  simp only [minBalancedCut, le_iInf_iff]
+  exact fun B _ hB₁ hB₂ => ENat.natCast_le_natCast.mpr (hEq ▸ Nat.sInf_le ⟨B, hB₁, hB₂, rfl⟩)
 
-/-- With at least two vertices, `k ≤ e(G)` exactly when at least `k` edges leave every set of
-between a third and two thirds of the vertices. -/
-theorem le_minBalancedCut_iff (hV : 2 ≤ Fintype.card V) {k : ℕ} :
-    k ≤ minBalancedCut ends ↔ ∀ S : Finset V, Fintype.card V ≤ 3 * #S →
-      3 * #S ≤ 2 * Fintype.card V → k ≤ #(edgeCut ends S) := by
-  refine ⟨fun h S h₁ h₂ => h.trans (minBalancedCut_le_card_edgeCut ends h₁ h₂), fun h => ?_⟩
-  obtain ⟨S, h₁, h₂, hS⟩ := exists_card_edgeCut_eq_minBalancedCut ends hV
-  exact hS ▸ h S h₁ h₂
-
-/-- With at most one vertex, `e(G) = 0` by convention. -/
-theorem minBalancedCut_eq_zero_of_subsingleton [Subsingleton V] : minBalancedCut ends = 0 := by
-  have hV : Fintype.card V ≤ 1 := Fintype.card_le_one_iff_subsingleton.2 ‹_›
-  rw [minBalancedCut, Nat.sInf_eq_zero]
-  rcases Nat.lt_or_ge (Fintype.card V) 1 with h0 | h1
-  · exact Or.inl ⟨∅, by omega, by simp, by simp [edgeCut]⟩
-  · refine Or.inr (Set.eq_empty_of_forall_notMem fun k ⟨S, h₁, h₂, _⟩ => ?_)
-    have := (card_le_univ S).trans hV
+/-- `minBalancedCut ends` is `⊤` if and only if `Fintype.card V ≤ 1` (no balanced cut exists). -/
+theorem minBalancedCut_eq_top_iff : minBalancedCut ends = ⊤ ↔ Fintype.card V ≤ 1 := by
+  constructor
+  · intro h
+    by_contra hlt
+    obtain ⟨S, -, -, hS⟩ := exists_card_edgeCut_eq_minBalancedCut ends (by omega)
+    exact ENat.natCast_ne_top _ (hS.trans h)
+  · intro hle
+    simp only [minBalancedCut, iInf_eq_top]
+    intro S hS h₁ h₂
+    have hcard := (card_le_univ S).trans hle
+    have hpos := hS.card_pos
     omega
+
+/-- `k ≤ e(G)` exactly when at least `k` edges leave every nonempty set of between a third and two
+thirds of the vertices. -/
+theorem le_minBalancedCut_iff {k : ℕ∞} :
+    k ≤ minBalancedCut ends ↔ ∀ S : Finset V, S.Nonempty → Fintype.card V ≤ 3 * #S →
+      3 * #S ≤ 2 * Fintype.card V → k ≤ #(edgeCut ends S) := by
+  simp only [minBalancedCut, le_iInf_iff]
 
 /-- Relabelling the edges does not change `e(G)`. -/
 theorem minBalancedCut_comp [Fintype E'] (f : E' ≃ E) :

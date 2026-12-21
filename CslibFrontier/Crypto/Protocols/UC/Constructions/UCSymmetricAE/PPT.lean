@@ -144,7 +144,7 @@ private abbrev encAEOut : (RoutedNetR AEOutput AENetR × List Bool) ↪ List Boo
 
 private abbrev aeStep (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (x : PPTParam 2 × List Bool) (q : RoutedNetQ 2 AEInput AENetQ) :
-    WordOracleComp Unit (RoutedNetR AEOutput AENetR × List Bool) :=
+    FunctionOracleComp Unit (RoutedNetR AEOutput AENetR × List Bool) :=
   ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) x.1.replyBound
     (((aeSimOf E keyBound x.1.secParam x.1.corrupted).handle q).run x.2)
 

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -130,16 +131,8 @@ theorem stages_bound {n : ℕ} (A : Table n) (B : ℕ)
 theorem stages_power_bound {n : ℕ} (A : Table n) (b : ℕ)
     (hA : ∀ i j, |denote A i j| ≤ (2 : ℤ) ^ b) (k : ℕ) (i j : Fin n) :
     |denote (stages A k) i j| ≤ (2 : ℤ) ^ (b + k * (1 + n + b)) := by
-  have hf : 2 * n * 2 ^ b ≤ 2 ^ (1 + n + b) := by
-    calc _ ≤ 2 * 2 ^ n * 2 ^ b :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le)
-         _ = _ := by rw [pow_add, pow_add]; norm_num
-  calc _ ≤ ((2 ^ b * (2 * n * 2 ^ b) ^ k : ℕ) : ℤ) :=
-          stages_bound A (2 ^ b) (by simpa using hA) k i j
-       _ ≤ ((2 ^ b * (2 ^ (1 + n + b)) ^ k : ℕ) : ℤ) := by
-          exact_mod_cast Nat.mul_le_mul_left (2 ^ b) (Nat.pow_le_pow_left hf k)
-       _ = (2 : ℤ) ^ (b + k * (1 + n + b)) := by
-          simp only [Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, ← pow_add, Nat.mul_comm]
+  refine (stages_bound A (2 ^ b) (by simpa using hA) k i j).trans ?_
+  exact_mod_cast (show 2 ^ b * (2 * n * 2 ^ b) ^ k ≤ 2 ^ (b + k * (1 + n + b)) by nat_log)
 
 end DeterminantAlgorithm
 
@@ -297,9 +290,7 @@ variable {A F : List (List ℤ)} {b e : ℕ}
 
 /-- The common bound on all values computed in one stage, before the final addition. -/
 private lemma length_mul_lt (A : List (List ℤ)) (b e : ℕ) :
-    A.length * (2 ^ e * 2 ^ b) < 2 ^ (e + b + A.length) := by
-  rw [pow_add (2 : ℕ) (e + b), pow_add, Nat.mul_comm]
-  exact Nat.mul_lt_mul_of_pos_left Nat.lt_two_pow_self (by positivity)
+    A.length * (2 ^ e * 2 ^ b) < 2 ^ (e + b + A.length) := by nat_log
 
 private lemma half_le_bound (A : List (List ℤ)) (b e : ℕ) :
     2 ^ (e + b + A.length) ≤ 2 ^ (e + (1 + A.length + b)) :=

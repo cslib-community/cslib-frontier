@@ -50,13 +50,17 @@ theorem soundnessSeparation_witness :
     linarith
 
 /-- Soundness-free Markov concentration and ABN22 clustering (`β = 2`, `r = 1`, `γ = 1`) on
-`soundnessSeparationCSSCode 4` and `|0^8⟩⟨0^8|`. -/
+`soundnessSeparationCSSCode 4`, evaluated on a zero-energy CSS ground state `ρ` where the Markov
+lower bound equals `1 > 0` in both the `Z`- and `X`-bases. -/
 theorem smallSet_clustering_and_markov_witness :
     let C := soundnessSeparationCSSCode 4
-    let ρ := pureState (ket (0 : Fin (2 * 4) → Bool))
-    (1 - ((4 + 4 : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ / (1 / 2 : ℝ) ≤
-        ∑ z ∈ C.lowSyndromeSetZ (1 / 2), diagProbZ ρ z) ∧
-      (1 - ((4 + 4 : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ / (1 / 2 : ℝ) ≤
+    (∃ ρ : Matrix (Fin (2 * 4) → Bool) (Fin (2 * 4) → Bool) ℂ,
+      IsDensityMatrix ρ ∧
+      C.toCheckHamiltonian.energy ρ = 0 ∧
+      1 - ((4 + 4 : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ / (1 / 2 : ℝ) = 1 ∧
+      1 - ((4 + 4 : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ / (1 / 2 : ℝ) ≤
+        ∑ z ∈ C.lowSyndromeSetZ (1 / 2), diagProbZ ρ z ∧
+      1 - ((4 + 4 : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ / (1 / 2 : ℝ) ≤
         ∑ x ∈ C.lowSyndromeSetX (1 / 2), diagProbX ρ x) ∧
       (∃ (T : ℕ) (K : Fin T → Finset (Fin (2 * 4) → Bool)),
         0 < T ∧
@@ -72,18 +76,21 @@ theorem smallSet_clustering_and_markov_witness :
         (∀ i j : Fin T, i ≠ j → ∀ x ∈ K i, ∀ y ∈ K j, 2 < hammingDist x y) ∧
         (∀ i : Fin T,
           #(K i) ≤ Nat.card C.stabZ * #{e : Fin (2 * 4) → Bool | hammingNorm e ≤ 1})) := by
-  intro C ρ
-  have hρ : IsDensityMatrix ρ := isDensityMatrix_pureState (norm_ket _)
+  intro C
+  obtain ⟨ρ, hρ, hE⟩ := C.toCheckHamiltonian_frustrationFree.exists_zero_energy_densityMatrix
   have hExpZ : C.HasSmallSetBoundaryExpansionZ 2 1 :=
     soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ (k := 4)
   have hExpX : C.HasSmallSetBoundaryExpansionX 2 1 :=
     soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX (k := 4)
-  exact ⟨C.one_sub_le_sum_diagProbZ_lowSyndromeSetZ hρ (by norm_num),
-    C.one_sub_le_sum_diagProbX_lowSyndromeSetX hρ (by norm_num),
+  refine ⟨⟨ρ, hρ, hE, ?_,
+      C.one_sub_le_sum_diagProbZ_lowSyndromeSetZ hρ (by norm_num),
+      C.one_sub_le_sum_diagProbX_lowSyndromeSetX hρ (by norm_num)⟩,
     by simpa only [Nat.cast_one] using
       C.exists_smallSet_clustersZ (r := 1) hExpZ zero_lt_one (by omega),
     by simpa only [Nat.cast_one] using
       C.exists_smallSet_clustersX (r := 1) hExpX zero_lt_one (by omega)⟩
+  rw [hE]
+  norm_num
 
 /-- Tight `2 * β = dZ` / `2 * β = dX` boundary witness for
 `hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ` and

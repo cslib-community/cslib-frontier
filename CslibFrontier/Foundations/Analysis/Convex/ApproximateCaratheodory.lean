@@ -15,11 +15,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Analysis.Convex.Combination
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -128,7 +124,7 @@ theorem approx_caratheodory_linf_uniform {ι : Type*} [Fintype ι]
     {ω | δ ≤ |(∑ j : Fin k, (ω j).val i) / (k : ℝ) - x i|}
   have hbad (i : ι) : (P.toOuterMeasure (bad i)).toReal ≤ 2 * Real.exp (-(k * δ ^ 2) / 2) := by
     have hhoeff := Cslib.Probability.PMF.pi_abs_sum_div_sub_sum_mul_ge_le
-      (m := k) p (fun v : t => v.val i) (hval i) hδ.le
+      (m := k) hk p (fun v : t => v.val i) (hval i) hδ.le
     simp only [hmean i] at hhoeff
     exact ENNReal.toReal_le_of_le_ofReal (by positivity) hhoeff
   have hunion : (P.toOuterMeasure (⋃ i ∈ (Finset.univ : Finset ι), bad i)).toReal < 1 :=

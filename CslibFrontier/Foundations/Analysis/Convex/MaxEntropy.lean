@@ -12,12 +12,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.LinearAlgebra.Dual.Defs
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.StdBasis
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Maximum-entropy distributions on finite standard simplices
@@ -25,25 +23,27 @@ import Mathlib.Tactic.Ring
 On a finite standard simplex `Convexity.StdSimplex ℝ X`, Shannon entropy
 `τ ↦ ∑ s : X, Real.negMulLog (τ.weights s)` has infinite right derivative at `0⁺`, so any
 maximizer over a segment-closed set puts strictly positive mass on every coordinate charged by a
-feasible witness (`Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`). On the linear fiber
-`{τ | A τ.weights = A τStar.weights}` of any linear map `A : (X → ℝ) →ₗ[ℝ] E`, every strictly
-positive Shannon-entropy maximizer admits an exponential-family (Gibbs) factorization
+feasible witness (`Cslib.ForMathlib.Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`). On the
+linear fiber `{τ | A τ.weights = A τStar.weights}` of any linear map `A : (X → ℝ) →ₗ[ℝ] E`, every
+strictly positive Shannon-entropy maximizer admits an exponential-family (Gibbs) factorization
 `τStar.weights s = Real.exp (η (A (Pi.single s 1))) / Z`
-(`Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`).
+(`Cslib.ForMathlib.Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`).
 
 ## Main results
 
-* `Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`: coordinate-wise strict positivity of a
-  Shannon-entropy maximizer on a segment-closed subset of the finite standard simplex.
-* `Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`: exponential-family /
-  Gibbs factorization of a strictly positive Shannon-entropy maximizer on a linear fiber.
+* `Cslib.ForMathlib.Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`: coordinate-wise strict
+  positivity of a Shannon-entropy maximizer on a segment-closed subset of the finite standard
+  simplex.
+* `Cslib.ForMathlib.Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`:
+  exponential-family / Gibbs factorization of a strictly positive Shannon-entropy maximizer on a
+  linear fiber.
 -/
 
 public section
 
-namespace Convexity.StdSimplex
+namespace Cslib.ForMathlib.Convexity.StdSimplex
 
-open Finset
+open Finset _root_.Convexity _root_.Convexity.StdSimplex
 open scoped Topology
 
 /-- **Interiority of Shannon-entropy maximizers on convex simplex sets**: if `τStar` maximizes
@@ -53,7 +53,7 @@ positive mass under `τStar` (by the infinite right derivative of `Real.negMulLo
 theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
     {K : Set (StdSimplex ℝ X)} {τStar τ₀ : StdSimplex ℝ X}
     (hseg : ∀ (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1),
-      Convexity.convexCombPair a b ha hb hab τStar τ₀ ∈ K)
+      _root_.Convexity.convexCombPair a b ha hb hab τStar τ₀ ∈ K)
     (hmax : IsMaxOn (fun τ : StdSimplex ℝ X =>
       ∑ s : X, Real.negMulLog (τ.weights s)) K τStar)
     {s₀ : X} (hs₀ : 0 < τ₀.weights s₀) :
@@ -70,7 +70,7 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
     Real.exp_lt_one_iff.mpr (div_neg_of_neg_of_pos (by linarith) hs₀)
   have ht_lt_one : t < 1 := by dsimp [t]; linarith
   let τt : StdSimplex ℝ X :=
-    Convexity.convexCombPair (1 - t) t (by linarith) ht_pos.le (by ring) τStar τ₀
+    _root_.Convexity.convexCombPair (1 - t) t (by linarith) ht_pos.le (by ring) τStar τ₀
   have hrest_ge : (1 - t) * HStar ≤ ∑ s ∈ univ.erase s₀, Real.negMulLog (τt.weights s) := by
     have hH_erase : HStar = ∑ s ∈ univ.erase s₀, Real.negMulLog (τStar.weights s) := by
       dsimp only [HStar]
@@ -81,19 +81,11 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
       (Set.mem_Ici.mpr (τ₀.weights_nonneg s)) (by linarith : 0 ≤ 1 - t) ht_pos.le (by ring)
     have hnn : 0 ≤ t * Real.negMulLog (τ₀.weights s) :=
       mul_nonneg ht_pos.le (Real.negMulLog_nonneg (τ₀.weights_nonneg s) (τ₀.weights_apply_le_one s))
-    simp only [τt, weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+    simp only [τt, weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hconc ⊢
     linarith
   have hlog_lt : Real.log (t * τ₀.weights s₀) < -(HStar + 1) / τ₀.weights s₀ := by
-    have hprod_lt : t * τ₀.weights s₀ < Real.exp (-(HStar + 1) / τ₀.weights s₀) := by
-      have h1 : t * τ₀.weights s₀ ≤ t * 1 :=
-        mul_le_mul_of_nonneg_left (τ₀.weights_apply_le_one s₀) ht_pos.le
-      have h2 : 0 < Real.exp (-(HStar + 1) / τ₀.weights s₀) := Real.exp_pos _
-      dsimp only [t] at h1 ⊢; linarith
-    calc Real.log (t * τ₀.weights s₀)
-        < Real.log (Real.exp (-(HStar + 1) / τ₀.weights s₀)) :=
-          Real.log_lt_log (mul_pos ht_pos hs₀) hprod_lt
-      _ = -(HStar + 1) / τ₀.weights s₀ := Real.log_exp _
+    real_log [t, τ₀.weights_apply_le_one s₀]
   have hmul : τ₀.weights s₀ * Real.log (t * τ₀.weights s₀) < -(HStar + 1) := by
     have := mul_lt_mul_of_pos_left hlog_lt hs₀
     rwa [mul_div_cancel₀ _ hs₀.ne'] at this
@@ -104,7 +96,7 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
   rw [← add_sum_erase univ _ (mem_univ s₀)] at hle_max
   have hs₀_val : Real.negMulLog (τt.weights s₀) =
       -(t * (τ₀.weights s₀ * Real.log (t * τ₀.weights s₀))) := by
-    simp only [τt, weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+    simp only [τt, weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, h0, mul_zero, zero_add, Real.negMulLog]
     ring
   linarith
@@ -176,11 +168,8 @@ theorem exists_dual_exp_of_isMaxOn_shannonEntropy_fiber
       Pi.basisFun_apply] at hev
   have hsplit : ψ (A (Pi.single s 1), 1) = ψ (A (Pi.single s 1), 0) + ψ (0, 1) := by
     rw [← map_add]; simp
-  rw [← Real.exp_sub]
-  have hlog : Real.log (τStar.weights s) =
-      (-(ψ.comp (LinearMap.inl ℝ E ℝ))) (A (Pi.single s 1)) - (ψ (0, 1) + 1) := by
-    simp only [LinearMap.neg_apply, LinearMap.coe_comp, Function.comp_apply, LinearMap.inl_apply]
-    linarith
-  rw [← hlog, Real.exp_log (hτStar_pos s)]
+  have hpos := hτStar_pos s
+  simp only [LinearMap.neg_apply, LinearMap.coe_comp, Function.comp_apply, LinearMap.inl_apply]
+  real_log [hdual, hsplit]
 
-end Convexity.StdSimplex
+end Cslib.ForMathlib.Convexity.StdSimplex

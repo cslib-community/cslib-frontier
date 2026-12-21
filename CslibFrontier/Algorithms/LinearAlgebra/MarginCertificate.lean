@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import CslibFrontier.Tactic.LinarithCast
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
-import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Kernel-checked phase sectors, crossover bands and phase margins
@@ -297,14 +295,13 @@ private theorem lt_sq_norm_of_crossoverIn {i : Fin p} {j : Fin m} {ω₁ ω₂ �
     rw [← eval_map_algebraMap]
     exact eval_ne_zero_of_rootFreeOn hQ ⟨by push_cast; positivity, fun b hb => by
       rw [Option.mem_def, Option.some.injEq] at hb; subst hb; exact hω2.le⟩
-  have hq : 0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) :=
-    lt_of_le_of_ne (by rw [gainDen, ← normSq_aeval]; exact normSq_nonneg _) hQ0.symm
   have hP' := eval_pos_of_nonnegOn hP (x := ω ^ 2) (by push_cast; positivity)
     (fun b hb => by rw [Option.mem_def, Option.some.injEq] at hb; subst hb; exact hω2)
   rw [eval_map_algebraMap] at hP'
   simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
     eq_ratCast, sub_pos] at hP'
-  rw [G.sq_norm_transferFunction hc i j ((G.gainDen_ne_zero_iff hc ω).1 hQ0), lt_div_iff₀ hq]
+  rw [G.sq_norm_transferFunction hc i j ((G.gainDen_ne_zero_iff hc ω).1 hQ0),
+    lt_div_iff₀ (G.gainDen_pos hQ0)]
   exact hP'
 
 /-- Above the band: `‖H (i ω) i j‖² < γ₂²` for `ω > ω₂`. -/

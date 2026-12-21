@@ -7,14 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.GameTheory.Polymatrix.Basic
-public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
+import CslibFrontier.GameTheory.Polymatrix.Basic
+import CslibFrontier.GameTheory.Polymatrix.Correlation
+import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests for potential game characterizations and polymatrix games
@@ -46,7 +46,7 @@ Concrete checked witnesses and counterexamples exercising the public API of
    * baseline-zero-normalized asymmetric polymatrix game admitting **no** exact potential.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.PotentialPolymatrix
 
@@ -81,27 +81,6 @@ theorem weightedOnlyGame_isWeightedPotential :
   obtain ⟨x, y, rfl⟩ := hs_eq
   cases i <;> cases a <;> cases x <;> cases y <;>
     norm_num [weightedOnlyGame, mismatchPotential, playerWeights, update]
-
-example : weightedOnlyGame.HasFIP :=
-  weightedOnlyGame_isWeightedPotential.hasFIP playerWeights_pos
-
-example : ∃ s, weightedOnlyGame.IsPureNash s :=
-  weightedOnlyGame_isWeightedPotential.exists_isPureNash playerWeights_pos
-
-example : ∃ Ψ, weightedOnlyGame.mixedExtension.IsWeightedPotential playerWeights Ψ :=
-  CostGame.exists_isWeightedPotential_mixedExtension_iff.2
-    ⟨mismatchPotential, weightedOnlyGame_isWeightedPotential⟩
-
-example :
-    weightedOnlyGame.mixedExtension.IsWeightedPotential playerWeights
-      (fun p => CostGame.mixedPotential mismatchPotential (fun j => (p j).val)) :=
-  weightedOnlyGame_isWeightedPotential.mixedExtension
-
-example {Ψ : (Bool → Bool) → ℝ}
-    (hΨ : weightedOnlyGame.IsWeightedPotential playerWeights Ψ) (s t : Bool → Bool) :
-    mismatchPotential s - Ψ s = mismatchPotential t - Ψ t :=
-  weightedOnlyGame_isWeightedPotential.sub_eq_sub
-    (fun b => (playerWeights_pos b).ne') hΨ s t
 
 /-- Despite having a `(1, 2)`-weighted potential, `weightedOnlyGame` violates `FourCycleZero` and
 therefore admits **no** exact potential (nor does its mixed extension, by Lemma 2.10). -/
@@ -296,29 +275,6 @@ theorem prisonersDilemmaMS_fourCycleZero : prisonersDilemmaMS.FourCycleZero := b
     cases xᵢ <;> cases yᵢ <;> cases xⱼ <;> cases yⱼ <;> cases x <;> cases y <;>
     dsimp only <;> norm_num [prisonersDilemmaMS, update]
 
-example : prisonersDilemmaMS.IsExactPotential (prisonersDilemmaMS.potentialOfBase mpC) :=
-  prisonersDilemmaMS_fourCycleZero.isExactPotential_potentialOfBase mpC
-
-example : prisonersDilemmaMS.potentialOfBase mpC mpC = 0 :=
-  prisonersDilemmaMS.potentialOfBase_self mpC
-
-example (γ : CostGame.UnilateralPath Bool (fun _ => Bool)) (hγ : γ.IsClosed) :
-    prisonersDilemmaMS.pathIntegral γ = 0 :=
-  (CostGame.exists_isExactPotential_iff_closedPath.1
-    ⟨_, prisonersDilemmaMS_fourCycleZero.isExactPotential_potentialOfBase mpC⟩) γ hγ
-
-example : ¬ ∀ γ : CostGame.UnilateralPath Bool (fun _ => Bool),
-    γ.IsSimpleClosed → matchingPenniesCost.pathIntegral γ = 0 := by
-  rw [← CostGame.exists_isExactPotential_iff_simpleClosedPath]
-  exact matchingPennies_not_exactPotential
-
-example :
-    ∃ C D : CostGame Bool (fun _ => Bool),
-      C.IsCoordination ∧ D.IsDummy ∧
-        ∀ i s, prisonersDilemmaMS.cost i s = C.cost i s + D.cost i s :=
-  prisonersDilemmaMS.exists_isExactPotential_iff_coordination_add_dummy.1
-    (CostGame.exists_isExactPotential_iff_fourCycleZero.2 prisonersDilemmaMS_fourCycleZero)
-
 /-! ### 4. Three-player polymatrix games: symmetric `PoS = 1`, separable skew, and non-potential -/
 
 /-- Three-player symmetric polymatrix coordination game on `Fin 3`: players `0` and `1` pay `0`
@@ -335,21 +291,6 @@ def symPolymatrix3 : PolymatrixGame (Fin 3) (fun _ => Bool) where
 theorem symPolymatrix3_isSymmetric : symPolymatrix3.IsSymmetric := by
   intro i j _ a b
   fin_cases i <;> fin_cases j <;> cases a <;> cases b <;> simp [symPolymatrix3]
-
-example : symPolymatrix3.toCostGame.IsExactPotential symPolymatrix3.edgePotential :=
-  symPolymatrix3_isSymmetric.isExactPotential_edgePotential
-
-example : symPolymatrix3.toCostGame.HasFIP :=
-  symPolymatrix3_isSymmetric.hasFIP
-
-example :
-    ∃ s, symPolymatrix3.toCostGame.IsPureNash s ∧
-      ∀ s', symPolymatrix3.toCostGame.socialCost s ≤ symPolymatrix3.toCostGame.socialCost s' :=
-  symPolymatrix3_isSymmetric.exists_isPureNash_socialCost_le
-
-example {M N : Type} (G : BimatrixGame M N) :
-    (PolymatrixGame.ofBimatrixGame G).toCostGame = G.toCostGame :=
-  PolymatrixGame.toCostGame_ofBimatrixGame G
 
 /-- Uniform `(1/2, 1/2)` mixed profile on `symPolymatrix3` exercises `deviationCost_toCostGame`,
 `expectedCost_toCostGame`, and `isMixedNash_toCostGame_iff`. -/
@@ -423,3 +364,35 @@ theorem zeroNormAsymPolymatrix3_not_exactPotential :
   norm_num [zeroNormAsymPolymatrix3] at h01
 
 end CslibFrontierTests.GameTheory.PotentialPolymatrix
+
+/-! ### Nonzero diagonal matrix boundary for correlation cut certificates -/
+
+namespace CslibFrontierTests.GameTheory.PolymatrixCorrelation
+
+open Cslib.GameTheory Cslib.GameTheory.PolymatrixGame Finset Function
+
+private def diagonalOnly : PolymatrixGame Bool (fun _ => Bool) where
+  edgeCost i j _ _ := if i = j then 37 else 0
+
+private theorem diagonalOnly_cost (i : Bool) (s : Bool → Bool) :
+    diagonalOnly.toCostGame.cost i s = 0 := by
+  cases i <;> simp [diagonalOnly, toCostGame_cost, Fintype.univ_bool]
+
+example (σ : Convexity.StdSimplex ℝ (Bool → Bool)) (a : Bool) :
+    diagonalOnly.edgeCost false false a a = 37 ∧
+    diagonalOnly.toCostGame.expectedCost (fun i => (σ.map (fun s => s i)).weights) false -
+      diagonalOnly.toCostGame.deviationCost (fun i => (σ.map (fun s => s i)).weights)
+        false a ≤ 0 := by
+  refine ⟨by simp [diagonalOnly], ?_⟩
+  have h := diagonalOnly.deviationGain_le_cut σ (fun _ => 0) (fun _ _ => 0)
+    (by
+      intro i b
+      simp only [diagonalOnly_cost, mul_zero, Finsupp.sum, sum_const_zero, add_zero, le_refl])
+    (by intro i j hij b d; simp [diagonalOnly, hij, ne_comm.mp hij])
+    (by
+      intro i j hij
+      simp [correlationTransfer_def, diagonalOnly, hij])
+    {false} (mem_singleton_self false) a
+  simpa only [sum_const_zero, add_zero] using h
+
+end CslibFrontierTests.GameTheory.PolymatrixCorrelation

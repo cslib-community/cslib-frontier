@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.MCSP.PartialHardness.Construction
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.ListParity
 import CslibFrontier.Foundations.Data.BitString.Prefix
 
 /-!
@@ -180,16 +181,6 @@ private theorem evalVar_seed_eq {f : VarFunctions I lam} {T : List (List Bool)} 
 
 /-! ### Correctness -/
 
-/-- `xor`-folding `g` over `0, …, n - 1` from `b` is `b` plus the sum of `g`. -/
-private theorem foldl_xor_range (g : ℕ → Bool) (b : Bool) (n : ℕ) :
-    (List.range n).foldl (fun acc i => acc ^^ g i) b = b + ∑ i : Fin n, g i := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.foldl_append, ih, Fin.sum_univ_castSucc, List.foldl_cons,
-      List.foldl_nil, ← Bool.add_eq_xor, add_assoc]
-    rfl
-
 /-- **Local correctness of a slot.** If `T[v]` is the table of `f v` for the variable `v` of slot
 `(t, q)`, then `slotBitN` computes the slot bit. -/
 theorem slotBitN_eq {f : VarFunctions I lam} {T : List (List Bool)}
@@ -197,7 +188,7 @@ theorem slotBitN_eq {f : VarFunctions I lam} {T : List (List Bool)}
     (hT : IsVarTable I lam f T (var I ((x : ℕ) % 2 ^ indexWidth I) t q)) :
     slotBitN I Δ k lam T x t q = slotBit f ((BitString.equivFin _).symm x) t q := by
   rw [slotBitN, slotBit, formulaIndex_equivFin_symm, BitString.equivFin_symm_apply, maskPos_val,
-    foldl_xor_range]
+    BitString.foldl_xor_range]
   exact congrArg _ (Finset.sum_congr rfl fun i _ => (evalVar_seed_eq hT x t q i).symm)
 
 /-- **Local correctness of a term.** If `T[v]` is the table of `f v` for every variable `v` of
@@ -207,8 +198,8 @@ theorem termParityN_eq {f : VarFunctions I lam} {T : List (List Bool)}
     (hT : ∀ q : Fin Δ, (q : ℕ) < (term I ((x : ℕ) % 2 ^ indexWidth I) t).length →
       IsVarTable I lam f T (var I ((x : ℕ) % 2 ^ indexWidth I) t q)) :
     termParityN I Δ k lam T x t = termParity f ((BitString.equivFin _).symm x) t := by
-  rw [termParityN, termParity, formulaIndex_equivFin_symm, foldl_xor_range, Bool.add_eq_xor,
-    Bool.false_xor]
+  rw [termParityN, termParity, formulaIndex_equivFin_symm, BitString.foldl_xor_range,
+    Bool.add_eq_xor, Bool.false_xor]
   refine Finset.sum_congr rfl fun q _ => ?_
   by_cases hq : (q : ℕ) < (term I ((x : ℕ) % 2 ^ indexWidth I) t).length
   · simp [hq, slotBitN_eq x t q (hT q hq)]

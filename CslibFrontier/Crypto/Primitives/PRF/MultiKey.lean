@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
+public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -48,19 +48,22 @@ averaging step.
 ## Main definitions
 
 * `Cslib.Crypto.PRF.MultiKeyAdversary`: an adaptive test with private coins and `t` channels.
-* `Cslib.Crypto.PRF.multiKeyRealExperiment`, `Cslib.Crypto.PRF.multiKeyIdealExperiment`,
-  `Cslib.Crypto.PRF.multiKeyAdvantage`: the multi-key experiments and their advantage.
+* `Cslib.Crypto.PRF.multiKeyRealExperiment`, `Cslib.Crypto.PRF.multiKeyIdealExperiment`:
+  the real and ideal multi-key experiments.
 * `Cslib.Crypto.PRF.MultiKeyCache`, `Cslib.Crypto.PRF.multiKeyHandler`,
   `Cslib.Crypto.PRF.multiKeyReduction`: the hybrid reductions and their lazily sampled channels.
 
 ## Main results
 
-* `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction`: a reduction makes at most as many queries
-  as the multi-key adversary.
+* `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction`,
+  `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction_of_channel`: a reduction makes at most as many
+  queries as the adversary (and in fact at most as many as the adversary makes to channel `j`).
 * `Cslib.Crypto.PRF.interpret_multiKeyReduction_eq_bind`: against a fixed function, a reduction
   runs the adversary with eager uniform tables in place of its lazily sampled channels.
 * `Cslib.Crypto.PRF.multiKeyAdvantage_le_sum`: the multi-key advantage is at most the sum of the
   PRF advantages of the `t` hybrid reductions.
+* `Cslib.Crypto.PRF.succProbability_multiKey_sub_eq`: exact signed telescoping identity for a
+  uniformly sampled hybrid index in a padded range `Fin capacity` (`t ≤ capacity`).
 
 ## References
 
@@ -73,7 +76,6 @@ public section
 namespace Cslib.Crypto.PRF
 
 open Probability
-open scoped NNReal
 
 variable {Key D R : Type} {t : ℕ}
 
@@ -95,12 +97,6 @@ query `(i, x)` with `tables i x`. -/
   let tables ← ProbComp.uniform (Fin t → D → R)
   A.run fun (i, x) => pure (tables i x)
 
-/-- The multi-key distinguishing advantage of `A` against `F`. -/
-noncomputable abbrev multiKeyAdvantage [Fintype Key] [Nonempty Key] [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (F : Key → D → R) (A : MultiKeyAdversary t D R) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (multiKeyRealExperiment F A))
-    (ProbComp.eval (multiKeyIdealExperiment A))
-
 /-- The cache of a hybrid reduction: the replies of its lazily sampled channels so far. -/
 abbrev MultiKeyCache (t : ℕ) (D R : Type) := List ((Fin t × D) × R)
 
@@ -108,6 +104,7 @@ abbrev MultiKeyCache (t : ℕ) (D R : Type) := List ((Fin t × D) × R)
 sampled uniform random functions: a cached request returns its cached reply, and a new one
 samples a uniform reply and caches it. Channel `j` is forwarded to the external PRF oracle.
 Channels above `j` are evaluated with their keys. -/
+@[expose]
 noncomputable def multiKeyHandler [DecidableEq D] [Fintype R] [Nonempty R] (F : Key → D → R)
     (j : ℕ) (keys : Fin t → Key) :
     Fin t × D → StateT (MultiKeyCache t D R) (ProbOracleComp (fun _ : D => R)) R
@@ -118,6 +115,7 @@ noncomputable def multiKeyHandler [DecidableEq D] [Fintype R] [Nonempty R] (F : 
 
 /-- The `j`-th hybrid reduction: sample `t` uniform keys, then run the multi-key adversary with
 `multiKeyHandler` from the empty cache. It is a PRF adversary for a single channel. -/
+@[expose]
 noncomputable def multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D] [Fintype R]
     [Nonempty R] (F : Key → D → R) (j : ℕ) (A : MultiKeyAdversary t D R) :
     ProbOracleComp (fun _ : D => R) Bool := do
@@ -125,6 +123,27 @@ noncomputable def multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D]
   Prod.fst <$> (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (multiKeyHandler F j keys)) A).run []
+
+/-- A hybrid reduction forwards only channel `j` to the external PRF oracle: if `A` makes at most
+`Q` queries to channel `j` (with arbitrary queries to other channels), then
+`multiKeyReduction F j A` makes at most `Q` external PRF queries. -/
+theorem isQueryBounded_multiKeyReduction_of_channel [Fintype Key] [Nonempty Key] [DecidableEq D]
+    [Fintype R] [Nonempty R] (F : Key → D → R) (j : ℕ) {A : MultiKeyAdversary t D R} {Q : ℕ}
+    (hQ : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun q : Fin t × D => if q.1.val = j then 1 else 0) A Q) :
+    (multiKeyReduction F j A).IsQueryBounded Q := by
+  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨i, x⟩ cache => ?_) hQ []
+  simp only [StateT.run, multiKeyHandler]
+  by_cases hlt : i.val < j
+  · simp only [hlt, ↓reduceIte, Nat.ne_of_lt hlt]
+    exact ProbOracleComp.IsQueryBounded.sample _
+  · by_cases heq : i.val = j
+    · simp only [heq, Nat.lt_irrefl, ↓reduceIte]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
+    · simp only [hlt, heq, ↓reduceIte]
+      exact OracleComp.IsCostBounded.pure _ 0
 
 /-- A hybrid reduction makes at most as many queries as the multi-key adversary: each request
 makes at most one query, and private samples make none. -/
@@ -298,12 +317,43 @@ multi-key advantage of `A` is at most the sum of the PRF advantages of the `t` h
 modeled. The asymptotic word-level statement, for a constant number of keys, is
 `Cslib.Crypto.PseudorandomFunction.multiKey_constantCount`. -/
 theorem multiKeyAdvantage_le_sum (F : Key → D → R) (A : MultiKeyAdversary t D R) :
-    multiKeyAdvantage F A ≤ ∑ j ∈ Finset.range t, advantage F (multiKeyReduction F j A) := by
-  rw [multiKeyAdvantage, eval_multiKeyRealExperiment F A, eval_multiKeyIdealExperiment F A]
+    Game.advantage (ProbComp.eval (multiKeyRealExperiment F A))
+        (ProbComp.eval (multiKeyIdealExperiment A)) ≤
+      ∑ j ∈ Finset.range t, advantage F (multiKeyReduction F j A) := by
+  rw [eval_multiKeyRealExperiment F A, eval_multiKeyIdealExperiment F A]
   exact (Game.advantage_hybrid_le_sum (fun j => hybrid F j A) t).trans <| Finset.sum_le_sum fun j
     hj => le_of_eq <| by
       rw [advantage, eval_realExperiment_multiKeyReduction F (Finset.mem_range.mp hj),
         eval_idealExperiment_multiKeyReduction F (Finset.mem_range.mp hj)]
+
+/-- Signed telescoping identity for a uniformly sampled hybrid index in `Fin capacity` with
+`t ≤ capacity`. Padding indices at or above `t` return `false` on both sides, so the signed gap
+between the real and ideal multi-key experiments equals `capacity` times the signed gap of the
+averaged `multiKeyReduction` experiments. -/
+theorem succProbability_multiKey_sub_eq (F : Key → D → R) (A : MultiKeyAdversary t D R)
+    (capacity : ℕ) [NeZero capacity] (hcap : t ≤ capacity) :
+    (Game.succProbability (ProbComp.eval (multiKeyRealExperiment F A)) : ℝ) -
+        Game.succProbability (ProbComp.eval (multiKeyIdealExperiment A)) =
+      (capacity : ℝ) *
+        ((Game.succProbability
+            ((PMF.uniformOfFintype (Fin capacity)).bind fun i =>
+              if i.val < t then ProbComp.eval (realExperiment F (multiKeyReduction F i.val A))
+              else PMF.pure false) : ℝ) -
+          Game.succProbability
+            ((PMF.uniformOfFintype (Fin capacity)).bind fun i =>
+              if i.val < t then ProbComp.eval (idealExperiment (multiKeyReduction F i.val A))
+              else PMF.pure false)) := by
+  rw [eval_multiKeyRealExperiment F A, eval_multiKeyIdealExperiment F A,
+    Game.succProbability_hybrid_average (fun j => hybrid F j A) t capacity hcap]
+  congr 4
+  · congr 1 with i : 1
+    split_ifs with hi
+    · exact (eval_realExperiment_multiKeyReduction F hi A).symm
+    · rfl
+  · congr 1 with i : 1
+    split_ifs with hi
+    · exact (eval_idealExperiment_multiKeyReduction F hi A).symm
+    · rfl
 
 end Correctness
 

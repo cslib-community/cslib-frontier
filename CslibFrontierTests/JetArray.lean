@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anton Kovsharov
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.PolyTime.JetArray
+meta import CslibFrontier.Computability.PolyTime.JetArray
 
 /-!
 # Regression tests for rectangular integer tables and truncated bivariate jet arrays
@@ -20,12 +24,31 @@ Concrete kernel-checked evaluations and theorem instantiations for
 - plain `ComputableInPolyTime` composition via `fun_prop`.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.JetArray
 
 open Cslib
 open Turing MultiTapeTM
 
 /-! ### Shared rectangular table lookup and tabulation (`PolyTime.Int.Table`) -/
+
+-- Bidirectional polynomial-time transport between the pre-migration left-grouped tuple encoding
+-- `encProd (encProd encCtx encUnary) encUnary` and `encTableIndex encCtx` (`#4385`, Rule 5).
+example {α : Type} (encCtx : α ↪ List Bool) :
+    ComputableInPolyTime
+      (fun p : (α × ℕ) × ℕ => (⟨p.1.1, p.1.2, p.2⟩ : TableIndex α))
+      (encProd (encProd encCtx encUnary) encUnary) (encTableIndex encCtx) ∧
+    ComputableInPolyTime
+      (fun p : TableIndex α => ((p.ctx, p.row), p.col))
+      (encTableIndex encCtx) (encProd (encProd encCtx encUnary) encUnary) :=
+  ⟨by fun_prop, by fun_prop⟩
+
+-- Executable `DecidableEq` on `TableIndex ℕ` distinguishes distinct row/column indices.
+example :
+    (⟨1, 2, 3⟩ : TableIndex ℕ) = { ctx := 1, row := 2, col := 3 } ∧
+    (⟨1, 2, 3⟩ : TableIndex ℕ) ≠ ⟨1, 3, 2⟩ := by
+  decide +kernel
 
 example :
     (let T := tabulateTable 2 3 fun i j => (10 * i + j : ℤ) - 5

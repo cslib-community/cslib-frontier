@@ -102,7 +102,7 @@ challenge public key, it makes signing queries and outputs a candidate forgery `
 -/
 abbrev ASIGForger : Type :=
   (ℕ × List Bool) × List Bool →
-    WordOracleComp Unit (List (List Bool) × List (List Bool) × List Bool)
+    FunctionOracleComp Unit (List (List Bool) × List (List Bool) × List Bool)
 
 /-- An adversary of Attack Game 15.3: on the security parameter and the system parameter, it
 outputs `(pks, ms, pks', ms', sigAg)`. -/

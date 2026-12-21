@@ -491,12 +491,20 @@ example (a₀ b₀ a₁ b₁ c₀ : Bool) :
 /-- Locality of pairwise oracle rounds: in the 3-party setting, party `2` receives a subsingleton
 record during the `(0, 1)` pairwise shared-multiplication round. -/
 example :
-    Subsingleton ((pairRound (m := 3) ⟨(0, 1), by decide⟩).Received 2) :=
-  subsingleton_received_pairRound ⟨(0, 1), by decide⟩ (by decide) (by decide)
+    Subsingleton ((pairRound (m := 3) ⟨0, 1, by decide⟩).Received 2) :=
+  subsingleton_received_pairRound ⟨0, 1, by decide⟩ (by decide) (by decide)
 
 example : orderedPairs 1 = [] := by decide
 
 example : (orderedPairs 3).length = 3 := by decide
+
+example :
+    Fintype.card (OrderedPair 4) = 6 ∧
+    (orderedPairs 4).map (fun p => (p.first.val, p.second.val)) =
+      [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)] ∧
+    pairEmbedding (⟨1, 3, by decide⟩ : OrderedPair 4) 0 = 1 ∧
+    pairEmbedding (⟨1, 3, by decide⟩ : OrderedPair 4) 1 = 3 := by
+  decide
 
 example (I : Finset (Fin 1)) (x : Fin 1 → Bool × Bool) :
     ProbComp.eval (idealJoint (sharedMulFunctionality 1) I (multiPartyMulSim 1 I) x) =

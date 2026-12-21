@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
-public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
+import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
 import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -27,6 +27,7 @@ public section
 namespace Cslib.Communication.Lifting
 
 open Finset BitString Probability
+open Cslib.ForMathlib.Finset (card_filter_card_lt_add_one_le_pow_of_card_le)
 
 variable {n m : ℕ}
 

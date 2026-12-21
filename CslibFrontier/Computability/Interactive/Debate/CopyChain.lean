@@ -14,9 +14,8 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Positivity
 
 /-!
 # The grid implementation of Figure 1 is not sound for a machine with steps that make no query
@@ -217,7 +216,7 @@ private theorem two_fifths_lt_one_sub_pow {δ : ℝ≥0∞} {δ₀ : ℝ} {n n�
     (h1 : δ₀ ≤ 1) (hδ : ENNReal.ofReal δ₀ ≤ δ) (hn : n₀ ≤ n) (hpow : (1 - δ₀) ^ n₀ < 3 / 5) :
     2 / 5 < 1 - (1 - δ) ^ n := by
   have hq : (1 - δ) ^ n ≤ ENNReal.ofReal ((1 - δ₀) ^ n₀) := by
-    calc (1 - δ) ^ n ≤ (1 - ENNReal.ofReal δ₀) ^ n := pow_le_pow_left' (tsub_le_tsub_left hδ 1) n
+    calc (1 - δ) ^ n ≤ (1 - ENNReal.ofReal δ₀) ^ n := pow_le_pow_left (tsub_le_tsub_left hδ 1) n
       _ = ENNReal.ofReal ((1 - δ₀) ^ n) := by
         rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ h0, ENNReal.ofReal_pow (by linarith)]
       _ ≤ ENNReal.ofReal ((1 - δ₀) ^ n₀) :=
@@ -272,14 +271,9 @@ theorem not_sound_default_of_lipschitzAt_run (T : ℕ) (hT : 51 ≤ T) (O : Quer
   refine ⟨lipschitzAt_run_copyChain 1 O (T + 1), by simp [evalWith_run_copyChain], ?_⟩
   -- The grid is large.
   have hgrid : (5000 : ℝ) ≤ ((Params.default 1 T).grid : ℝ) := by
-    have hfail : (1 : ℝ) / (100 * (T + 1)) / 2 ≤ 1 / 200 := by
-      rw [div_div, div_le_div_iff₀ (by positivity) (by norm_num)]
-      linarith
-    have hexp : (1 : ℝ) / 200 ≤ Real.exp (-1) := by
-      rw [Real.exp_neg, one_div, inv_le_inv₀ (by norm_num) (Real.exp_pos 1)]
-      linarith [Real.exp_one_lt_d9]
-    have hlog : Real.log (1 / (100 * (T + 1)) / 2) ≤ -1 :=
-      (Real.log_le_iff_le_exp (by positivity)).2 (hfail.trans hexp)
+    have hle : Real.exp 1 ≤ 200 * ((T : ℝ) + 1) := by
+      cast_linarith [Real.exp_one_lt_d9]
+    have hlog : Real.log (1 / (100 * ((T : ℝ) + 1)) / 2) ≤ -1 := by real_log [hle]
     calc (5000 : ℝ)
         ≤ -Real.log (1 / (100 * (T + 1)) / 2) / (2 * (1 / (100 * ((1 : ℝ≥0) : ℝ))) ^ 2) := by
           rw [NNReal.coe_one, mul_one, le_div_iff₀ (by norm_num)]

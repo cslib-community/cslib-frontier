@@ -28,7 +28,7 @@ error `ε_joint` (no `m` factor) evaluated at the absorbed call budget.
 All theorems are steps toward Theorem 1 of [CanettiRabin2003] in the **statistical, call-bounded
 port model** (#6043, #11047):
 * Participants have unbounded local computation; computational polynomial-time execution and runtime
-  UC bounds remain open in #6043 and #11047.
+  UC bounds remain open in #11047.
 * Corruptions are static (`C : Finset (Fin n)`), protocols have a fixed party count `n` and fixed
   session count `m`, and communication is pull-only without automatic session-ID adversary
   notifications (`JointState` module documentation).
@@ -70,7 +70,7 @@ theorem jointDemux_hybridSim_isBounded_at {κ qD : ℕ}
     ∀ C,
       ((jointDemux (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         (hybridSim S_D)) κ C).IsBounded (qD + 1) :=
-  jointDemux_isBounded_at (hybridSim_isBounded_at hSD)
+  jointDemux_isBounded_at fun C => hybridSim_isBounded_at (hSD C)
 
 /-- **Factor-`1` concrete JUC composition (dummy adversary, `multiSessionProtocol`):** in the
 statistical, call-bounded, fixed-`n`-party, fixed-`m`-session, static-corruption, pull-only UC

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializerBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteEvaluatorCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchCorrect
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -41,15 +40,8 @@ variable {k s : ℕ} {Q : Type}
 theorem runFrom_inr (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
     (state : ConcreteEvaluator.State k Q) (t : ℕ) :
     (machine M e).runFrom w (.inr state) t =
-      .inr ((ConcreteEvaluator.machine M e).runFrom w state t) := by
-  have hstep (q : ConcreteEvaluator.State k Q) :
-      (machine M e).step w (.inr q) = .inr ((ConcreteEvaluator.machine M e).step w q) := by
-    simp only [QueryMachine.step, QueryMachine.read, machine, Sum.elim_inr]
-    by_cases h : (ConcreteEvaluator.machine M e).halted q = true <;>
-      simp only [h, Bool.false_eq_true, ↓reduceIte]
-  induction t with
-  | zero => rfl
-  | succ t ih => rw [QueryMachine.runFrom_succ, ih, hstep, QueryMachine.runFrom_succ]
+      .inr ((ConcreteEvaluator.machine M e).runFrom w state t) :=
+  QueryMachine.runFrom_map Sum.inr w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) state t
 
 /-- Initialization is reproduced clock for clock through the last allocation. -/
 theorem runFrom_initializer_prefix (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
@@ -96,7 +88,7 @@ theorem runFrom_entry (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
   let r := chunkCount d B
   let p := fieldModulus d B
   let limit := (2 ^ m) ^ (d * r)
-  let ctx : ConcreteSupplier.Context := (N, b, σ, q, m, 2 ^ m, limit)
+  let ctx : ConcreteSupplier.Context := ⟨N, b, σ, q, m, 2 ^ m, limit⟩
   Initializer.space k (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata +
     RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length p d r q
       (ConcreteSupplier.replySpace k s Q N b σ q m (2 ^ m) limit p d r) + 2
@@ -132,10 +124,10 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
     let m := chunkWidth d B
     let r := chunkCount d B
     let p := fieldModulus d B
-    let ctx : ConcreteSupplier.Context := (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ (d * r))
+    let ctx : ConcreteSupplier.Context := ⟨w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ (d * r)⟩
     ∃ clock bank,
       (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) clock =
-        .inr (.inl (ctx, (p, d, r), bank, [], none)) ∧
+        .inr (.inl ⟨ctx, ⟨p, d, r⟩, ⟨bank, [], none⟩⟩) ∧
       RawController.Output.decode ⟨⟨B, m, p, r, 0⟩, bank⟩ =
         List.ofFn (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).eval ∧
@@ -151,7 +143,7 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
   let r := chunkCount d B
   let p := fieldModulus d B
   let limit := (2 ^ m) ^ (d * r)
-  let ctx : ConcreteSupplier.Context := (w.length, b, σ, q, m, 2 ^ m, limit)
+  let ctx : ConcreteSupplier.Context := ⟨w.length, b, σ, q, m, 2 ^ m, limit⟩
   let cells := (d + 1) * r
   have hd : 0 < d := by dsimp only [d]; omega
   have hB : 0 < B := Encoding.width_pos k s b
@@ -168,20 +160,20 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
     (q := q) M e w b σ hcapacity hb hm hsp (alphabetEmbedding hd hB) (fun _ => rfl)
     (gateDegree_lt d B) (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 0 rfl
   have hentry : (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) (cells + 1) =
-      .inr (.inl (ctx, (p, d, r), RawController.ofCfg
-        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1))))) := by
+      .inr (.inl ⟨ctx, ⟨p, d, r⟩, RawController.ofCfg
+        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1)))⟩) := by
     simp only [cells, d, r, B, m, p, limit, ctx, runFrom_entry, resume,
       Initializer.result_runFrom_prepare]
   have hfin : (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) (cells + 1 + T) =
-      .inr (.inl (ctx, (p, d, r), bank, [], none)) := by
+      .inr (.inl ⟨ctx, ⟨p, d, r⟩, ⟨bank, [], none⟩⟩) := by
     rw [QueryMachine.runFrom_add, hentry, runFrom_inr, hrun]
   refine ⟨cells + 1 + T, bank, hfin, hdecode, ?_, ?_⟩
   · rw [hfin]
     change !RawController.validBank p d r bank || (true && true) = true
     simp
   · exact length_runFrom_entry_le M e ⟨w.length, b, σ, q⟩ w
-      (.inl (ctx, (p, d, r), RawController.ofCfg
-        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 0))) T
+      (.inl ⟨ctx, ⟨p, d, r⟩, RawController.ofCfg
+        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 0)⟩) T
       (RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length
         p d r q (ConcreteSupplier.replySpace k s Q w.length b σ q m (2 ^ m)
           limit p d r)) hentry hspace
@@ -195,7 +187,8 @@ theorem allowance_schedule_mono (k s : ℕ) (Q : Type) (N b q σ τ : ℕ) (hσ�
     Initializer.bankCells, parameters, Initializer.encMetadata_apply,
     Initializer.encMetadataFields, ScheduleSearch.encStartArgs_apply,
     ScheduleSearch.encStartArgsFields, encParameters, RawController.Query.queryStateBound,
-    ConcreteSupplier.encContext, ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace,
+    ConcreteSupplier.encContext_apply, ConcreteSupplier.encContextFields,
+    ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace,
     ConcreteSupplier.metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
     Interpolation.encContext_apply, Interpolation.encContextFields]
@@ -215,7 +208,7 @@ theorem scheduleEvaluator_correct [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q �
     (hsize t ht).trans (allowance_schedule_mono k s Q w.length b q σ _ hσ.le)⟩
   change outcome e (⟨w.length, b, q⟩, (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) U) = _
   rw [hrun]
-  change RootDecision.classify k e (b, _) = _
+  change RootDecision.classify k e ⟨b, _⟩ = _
   rw [hdecode, RootDecision.classify_ofFn_eq_decision_decode]
   exact RootDecision.decision_eval_eq_boundary M e w b σ
 

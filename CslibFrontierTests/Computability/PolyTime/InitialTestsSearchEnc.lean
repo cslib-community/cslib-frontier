@@ -7,19 +7,26 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings match the former
--- nested-pair tuple encodings bit-for-bit.
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encAllIdxState`, `encSearchPay`, `encSearchState`, `encBiasHdr`, `encBiasQ`, `encLocalHdr`,
+-- and `encLocalQ` (on private structures `AllIdxState`, `SearchPay`, `SearchState`, `BiasHdr`,
+-- `BiasQ`, `LocalHdr`, and `LocalQ`) match the former nested-pair tuple encodings bit-for-bit.
 import all CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch
 
 /-!
 # Encoding-preservation tests for `Computability.PolyTime.BitString.InitialTestsSearch`
 
-Checked equalities confirming that `encSearchPay`, `encSearchState`, `encBiasHdr`, `encBiasQ`,
-`encLocalHdr`, and `encLocalQ` produce the exact same bitstrings as the former nested-pair tuple
-encodings.
+Checked equalities confirming that `encAllIdxState` (`AllIdxState`), `encSearchPay` (`SearchPay`),
+`encSearchState` (`SearchState`), `encBiasHdr` (`BiasHdr`), `encBiasQ` (`BiasQ`), `encLocalHdr`
+(`LocalHdr`), and `encLocalQ` (`LocalQ`) produce the exact same bitstrings as the former
+nested-pair tuple encodings.
 -/
 
 open Cslib.Complexity.InitialTestsSearch Turing.MultiTapeTM
+
+example {γ : Type} (encCtx : γ ↪ List Bool) (ctx : γ) (ok : Bool) :
+    encAllIdxState encCtx ⟨ctx, ok⟩ = encProd encCtx encBool (ctx, ok) :=
+  rfl
 
 example (found : Bool) (best : List (List Bool)) :
     encSearchPay ⟨found, best⟩ = encProd encBool (encList encBits) (found, best) :=

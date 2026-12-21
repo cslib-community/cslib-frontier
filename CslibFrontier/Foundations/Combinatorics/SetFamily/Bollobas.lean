@@ -16,17 +16,12 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Defs.LinearOrder
 
+import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.ExteriorAlgebra.OfAlternating
 import Mathlib.LinearAlgebra.ExteriorPower.Basis
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -56,9 +51,12 @@ equally to the number of distinct pairs. Exact theorem numbers and page locators
 
 ## Main results
 
-* `Finset.sum_inv_choose_le_one_of_disjoint`: Bollobás's LYM-type two-families inequality.
-* `Finset.card_le_choose_of_disjoint`: bounded-size corollary `#s ≤ (r + t).choose r`.
-* `Fintype.card_le_choose_of_lt_not_disjoint`: Frankl's skew two-families inequality.
+* `Cslib.ForMathlib.Finset.sum_inv_choose_le_one_of_disjoint`: Bollobás's LYM-type two-families
+  inequality.
+* `Cslib.ForMathlib.Finset.card_le_choose_of_disjoint`: bounded-size corollary
+  `#s ≤ (r + t).choose r`.
+* `Cslib.ForMathlib.Fintype.card_le_choose_of_lt_not_disjoint`: Frankl's skew two-families
+  inequality.
 
 ## References
 
@@ -183,10 +181,12 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
           simp_rw [Finset.sum_filter]
       _ ≤ (#U : K) := hsum
 
+namespace Cslib.ForMathlib.Finset
+
 /-- **Bollobás's two-families inequality** [Bollobas1965] (LYM unequal-size form):
 if `(A i, B i)` for `i ∈ s` are disjoint pairs of finite sets satisfying `¬ Disjoint (A i) (B j)`
 for all `i ≠ j` in `s`, then `∑ i ∈ s, ((#(A i) + #(B i)).choose #(A i) : K)⁻¹ ≤ 1`. -/
-theorem Finset.sum_inv_choose_le_one_of_disjoint {ι α K : Type*}
+theorem sum_inv_choose_le_one_of_disjoint {ι α K : Type*}
     [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     {s : Finset ι} {A B : ι → Finset α}
     (hdiag : ∀ i ∈ s, Disjoint (A i) (B i))
@@ -202,7 +202,7 @@ theorem Finset.sum_inv_choose_le_one_of_disjoint {ι α K : Type*}
 /-- **Bollobás's two-families inequality** [Bollobas1965] (bounded-size form):
 if `(A i, B i)` for `i ∈ s` satisfy `#(A i) ≤ r`, `#(B i) ≤ t`, `Disjoint (A i) (B i)`, and
 `¬ Disjoint (A i) (B j)` for all `i ≠ j` in `s`, then `#s ≤ (r + t).choose r`. -/
-theorem Finset.card_le_choose_of_disjoint {ι α : Type*}
+theorem card_le_choose_of_disjoint {ι α : Type*}
     {s : Finset ι} {A B : ι → Finset α} {r t : ℕ}
     (hA : ∀ i ∈ s, #(A i) ≤ r) (hB : ∀ i ∈ s, #(B i) ≤ t)
     (hdiag : ∀ i ∈ s, Disjoint (A i) (B i))
@@ -221,9 +221,11 @@ theorem Finset.card_le_choose_of_disjoint {ι α : Type*}
       (#s : ℚ) * (((r + t).choose r : ℕ) : ℚ)⁻¹
         = ∑ _i ∈ s, (((r + t).choose r : ℕ) : ℚ)⁻¹ := by simp
       _ ≤ ∑ i ∈ s, ((#(A i) + #(B i)).choose #(A i) : ℚ)⁻¹ := Finset.sum_le_sum hterm
-      _ ≤ 1 := Finset.sum_inv_choose_le_one_of_disjoint hdiag hoff
+      _ ≤ 1 := sum_inv_choose_le_one_of_disjoint hdiag hoff
   exact_mod_cast (div_le_one (Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_add_right r t)))).mp
     (div_eq_mul_inv (#s : ℚ) _ ▸ hsum)
+
+end Cslib.ForMathlib.Finset
 
 end Symmetric
 
@@ -290,11 +292,13 @@ private theorem fin_append_injective {α : Type*} {r s : ℕ}
   · exact False.elim (hdisj ⟨⟨p', rfl⟩, ⟨q, by simpa using hp⟩⟩)
   · exact congrArg (Fin.natAdd r) (hg (by simpa using hq))
 
+namespace Cslib.ForMathlib.Fintype
+
 /-- **Frankl's skew Bollobás theorem** [Frankl1982] (see also [Jukna2011, Section 8.4]):
 if `ι` is a linearly ordered finite type and `(A i, B i)` satisfy `#(A i) ≤ r`, `#(B i) ≤ s`,
 `Disjoint (A i) (B i)` for all `i`, and the one-sided condition `i < j → ¬ Disjoint (A i) (B j)`,
 then `Fintype.card ι ≤ (r + s).choose r`. -/
-theorem Fintype.card_le_choose_of_lt_not_disjoint {ι α : Type*}
+theorem card_le_choose_of_lt_not_disjoint {ι α : Type*}
     [Fintype ι] [LinearOrder ι] (A B : ι → Finset α) {r s : ℕ}
     (hA : ∀ i, #(A i) ≤ r) (hB : ∀ i, #(B i) ≤ s)
     (hdiag : ∀ i, Disjoint (A i) (B i))
@@ -355,27 +359,16 @@ theorem Fintype.card_le_choose_of_lt_not_disjoint {ι α : Type*}
     exact ⟨Fin.castAdd s p, Fin.natAdd r q,
       by simp only [Function.comp_apply, Fin.append_left, Fin.append_right, enumA, enumB, hp, hq],
       fun h => by rw [Fin.ext_iff, Fin.val_castAdd, Fin.val_natAdd] at h; omega⟩
-  have hlin : LinearIndependent ℚ b := Fintype.linearIndependent_iff.mpr fun c hc i => by
-    by_contra hci
-    let S : Finset ι := Finset.univ.filter fun j => c j ≠ 0
-    have hS_ne : S.Nonempty := ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hci⟩⟩
-    let i₀ : ι := S.min' hS_ne
-    have hzero : ∑ j : ι, c j * Φ i₀ (b j) = 0 := by
-      simpa [map_sum, smul_eq_mul] using congrArg (Φ i₀) hc
-    rw [Finset.sum_eq_single i₀ (fun j _ hj => ?_) (fun h => absurd (Finset.mem_univ _) h)] at hzero
-    · exact (mul_eq_zero.mp hzero).elim
-        (Finset.mem_filter.mp (Finset.min'_mem S hS_ne)).2 (hΦ_diag i₀)
-    · rcases lt_trichotomy j i₀ with hlt | rfl | hgt
-      · exact mul_eq_zero_of_left (by_contra fun hcj => not_lt_of_ge
-          (Finset.min'_le S j (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hcj⟩)) hlt) _
-      · exact absurd rfl hj
-      · exact mul_eq_zero_of_right _ (hΦ_upper hgt)
+  have hlin : LinearIndependent ℚ b :=
+    Cslib.LinearAlgebra.linearIndependent_of_upperTriangular b Φ hΦ_diag (fun _ _ => hΦ_upper)
   calc
     Fintype.card ι
       ≤ Module.finrank ℚ (⋀[ℚ]^s M) := hlin.fintype_card_le_finrank
     _ = (Module.finrank ℚ M).choose s := exteriorPower.finrank_eq ℚ M (n := s)
     _ = (r + s).choose s := by simp [M]
     _ = (r + s).choose r := Nat.choose_symm_add.symm
+
+end Cslib.ForMathlib.Fintype
 
 end Skew
 

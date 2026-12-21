@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 public import CslibFrontier.Probability.IID.CrossCollisionCount
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Chebyshev
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Cast
 
@@ -419,27 +417,24 @@ theorem acceptProb₂_closenessTester_le {p q : PMF α} {k : ℕ} {ε δ b : ℝ
   · exact (variance_le_mul_sq (E := D) (r := 1) (c := 1 / 2) hK hb hδ hδ1.le
       (hk.trans (by gcongr)) hD0.le (one_mul D).ge (by norm_num)).trans_eq (by ring)
 
-/-- **A closeness tester in statistical distance**: on a domain of size `n`, the collision tester
-with `ℓ₂` proximity `2 ε / √n` is a closeness tester with proximity `ε` whenever
+/-- **A closeness tester in statistical distance**: on a nonempty domain of size `n`, the collision
+tester with `ℓ₂` proximity `2 ε / √n` is a closeness tester with proximity `ε` whenever
 `27 n ≤ (k - 1) ε²`. -/
-theorem isClosenessTester_closenessTester {k : ℕ} {ε : ℝ} (hε : 0 < ε)
+theorem isClosenessTester_closenessTester [Nonempty α] {k : ℕ} {ε : ℝ} (hε : 0 < ε)
     (hk : 27 * (Fintype.card α : ℝ) ≤ (k - 1) * ε ^ 2) :
     IsClosenessTester (closenessTester (α := α) k (2 * ε / Real.sqrt (Fintype.card α))) ε := by
-  have card_pos (p : PMF α) : (0 : ℝ) < Fintype.card α :=
-    have : Nonempty α := ⟨p.support_nonempty.some⟩; Nat.cast_pos.mpr Fintype.card_pos
-  have key (p : PMF α) : 36 * Real.sqrt 1 ≤
+  have hn : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
+  have key : 36 * Real.sqrt 1 ≤
       (k - 1) * (2 * ε / Real.sqrt (Fintype.card α)) ^ 2 * (1 / 3) := by
-    have hn := card_pos p
     rw [Real.sqrt_one, div_pow, Real.sq_sqrt hn.le, mul_div_assoc' _ ((2 * ε) ^ 2),
       div_mul_div_comm, le_div_iff₀ (mul_pos hn zero_lt_three)]
     linarith
   refine ⟨fun p => ?_, fun p q hpq => ?_⟩
   · linarith [le_acceptProb₂_closenessTester (by norm_num : (0 : ℝ) < 1 / 3)
-      (collisionProbability_le_one p) (collisionProbability_le_one p) (key p)
+      (collisionProbability_le_one p) (collisionProbability_le_one p) key
       (by simp; nlinarith)]
-  · have hn := card_pos p
-    refine acceptProb₂_closenessTester_le (by norm_num) (collisionProbability_le_one p)
-      (collisionProbability_le_one q) (key p) ?_
+  · refine acceptProb₂_closenessTester_le (by norm_num) (collisionProbability_le_one p)
+      (collisionProbability_le_one q) key ?_
     -- Cauchy–Schwarz: `4 dist(p, q)² ≤ n ‖p - q‖₂²`.
     rw [div_pow, Real.sq_sqrt hn.le, div_le_iff₀ hn]
     nlinarith [four_mul_dist_sq_le_card_mul_sum_sq p q]

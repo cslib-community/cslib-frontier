@@ -26,6 +26,7 @@ proof of [Bogdanov and Trevisan, Claim 20][BogdanovTrevisan2006].
 * `Nat.div_two_pow_eq_iff_xor_lt`: two naturals have the same quotient by `2 ^ k` exactly when
   their exclusive or is below `2 ^ k`.
 * `Nat.lt_commonPrefix_mid_le`: the split of `A < B` at their highest differing bit.
+* `Nat.mod_two_pow_succ_testBit`: one LSB-first binary suffix step `v % 2 ^ (k + 1)`.
 
 ## References
 
@@ -76,5 +77,10 @@ theorem lt_commonPrefix_mid_le {A B : ℕ} (hAB : A < B) :
       Nat.lt_mul_div_succ A (by positivity : 0 < 2 ^ (s - 1))
   · simpa only [show B / 2 ^ (s - 1) = 2 * (A / 2 ^ s) + 1 by omega] using
       Nat.div_mul_le_self B (2 ^ (s - 1))
+
+/-- Extending an LSB-first binary suffix by one bit adds `(v.testBit k).toNat * 2 ^ k`. -/
+theorem mod_two_pow_succ_testBit (v k : ℕ) :
+    v % 2 ^ (k + 1) = v % 2 ^ k + (v.testBit k).toNat * 2 ^ k := by
+  rw [Nat.mod_pow_succ, Nat.toNat_testBit, Nat.mul_comm (2 ^ k), Nat.add_comm]
 
 end Nat

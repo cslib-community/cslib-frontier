@@ -156,14 +156,14 @@ private theorem toggleEdge_involutive {n : ℕ} (u v : Fin n) :
 theorem randomGraphProb_adj {n : ℕ} {u v : Fin n} (huv : u ≠ v) :
     randomGraphProb n (fun G => G.Adj u v) = 1 / 2 :=
   randomGraphProb_eq_half_of_involutive (toggleEdge u v) (toggleEdge_involutive u v) fun _ => by
-    simp [toggleEdge, SimpleGraph.symmDiff_adj, SimpleGraph.edge_adj, huv]
+    simp [toggleEdge, Cslib.ForMathlib.SimpleGraph.symmDiff_adj, SimpleGraph.edge_adj, huv]
 
 /-- For `n ≥ 2`, `G(n, 1/2)` has an even number of edges with probability exactly `1/2`. -/
 theorem randomGraphProb_evenEdges {n : ℕ} (hn : 2 ≤ n) :
-    randomGraphProb n SimpleGraph.EvenEdges = 1 / 2 :=
+    randomGraphProb n Cslib.ForMathlib.SimpleGraph.EvenEdges = 1 / 2 :=
   randomGraphProb_eq_half_of_involutive (toggleEdge ⟨0, by omega⟩ ⟨1, by omega⟩)
     (toggleEdge_involutive _ _)
-    (SimpleGraph.evenEdges_symmDiff_edge_iff (Fin.ne_of_val_ne zero_ne_one))
+    (Cslib.ForMathlib.SimpleGraph.evenEdges_symmDiff_edge_iff (Fin.ne_of_val_ne zero_ne_one))
 
 /-! ### `G(n, 1/2)` is the uniform random graph -/
 

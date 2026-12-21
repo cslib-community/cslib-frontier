@@ -12,6 +12,7 @@ public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.MeasureTheory.Measure.Tilted
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Probability.Divergence.Product
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Kullback–Leibler divergence between Gaussians of equal variance
@@ -54,11 +55,9 @@ theorem gaussianReal_tilted_mul (m t : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
   simp only [Pi.mul_apply, gaussianPDF, gaussianPDFReal]
   rw [← ENNReal.ofReal_mul (by positivity)]
   congr 1
-  have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
-  rw [mul_div_assoc, ← exp_sub, mul_assoc, ← exp_add]
-  congr 2
-  field_simp
-  ring
+  have hv' : (0 : ℝ) < v := by positivity
+  have hpi : 0 < Real.pi := Real.pi_pos
+  real_log
 
 /-- The **Kullback–Leibler divergence between real Gaussians of equal variance** `v ≠ 0` is
 `(m₀ - m₁)² / (2 v)`, in nats. -/

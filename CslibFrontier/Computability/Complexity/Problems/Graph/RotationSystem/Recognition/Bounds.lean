@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Tactic.Linarith
 
 /-!
 # Explicit sparse-query size bounds
@@ -37,13 +36,13 @@ theorem boundedEndpoints_frame {I : FixedRotationInput} (hI : Valid I) :
   obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
   obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
   obtain ⟨hu, hw⟩ := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
-  change segment ∈ [((entry.1.1, I.graph.vertices.length + 2 * entry.2), _),
-    ((I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false),
-    ((I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _)] at hs
+  change segment ∈ [⟨(entry.1.1, I.graph.vertices.length + 2 * entry.2), _⟩,
+    ⟨(I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false⟩,
+    ⟨(I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _⟩] at hs
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl <;> change _ < subdivisionSize I ∧ _ < subdivisionSize I <;>
     unfold subdivisionSize <;> constructor <;>
-    dsimp only [Segment.source, Segment.target, Segment.endpoints] <;> omega
+    dsimp only [Segment.source, Segment.target] <;> omega
 
 /-- Every variable in a literal row lies in the finite rectangular move frame. -/
 theorem label_lt_row {F : Frame} (hF : BoundedEndpoints F)

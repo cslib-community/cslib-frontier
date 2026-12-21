@@ -17,8 +17,8 @@ import CslibFrontier.Tactic.UniformRelabel
 
 A two-server scheme is of *linear-summation type* when each query is a set `q : ι → Bool`, each
 server answers with the parity `x ⬝ᵥ q = ⊕_{j ∈ q} x j` of the database on its set, and the user
-outputs the sum `b₀ + b₁` of the two answer bits (`Scheme.IsLinearSummation`). The basic scheme
-`PIR.twoServer` is of this type (`PIR.isLinearSummation_twoServer`). For such schemes,
+outputs the sum `b₀ + b₁` of the two answer bits (`IndexedScheme.IsLinearSummation`). The basic
+scheme `PIR.twoServer` is of this type (`PIR.isLinearSummation_twoServer`). For such schemes,
 [Chor, Goldreich, Kushilevitz and Sudan, Section 5.2][ChorGoldreichKushilevitzSudan1998] shows that
 privacy forces long queries: each server can receive at least `2 ^ (n - 1)` different sets.
 
@@ -44,16 +44,17 @@ the source and are not formalized here.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PIR.Scheme.IsLinearSummation`: two-server schemes of linear-summation
-  type.
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsLinearSummation`: two-server schemes of
+  linear-summation type.
 * `Cslib.Crypto.Protocols.PIR.evenTwoServer`: the even-set variant of the basic two-server scheme.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Scheme.IsLinearSummation.mem_support_add`: the Claim of Section 5.2.
-* `Cslib.Crypto.Protocols.PIR.Scheme.IsLinearSummation.two_pow_le_ncard_support`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsLinearSummation.card_sub_one_le`: at least `2 ^ (n - 1)`
-  queries, so `n - 1` bits, for each server.
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsLinearSummation.mem_support_add`: the Claim of
+  Section 5.2.
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsLinearSummation.two_pow_le_ncard_support`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsLinearSummation.card_sub_one_le`: at least
+  `2 ^ (n - 1)` queries, so `n - 1` bits, for each server.
 * `Cslib.Crypto.Protocols.PIR.isCorrect_evenTwoServer`,
   `Cslib.Crypto.Protocols.PIR.isPrivate_evenTwoServer`,
   `Cslib.Crypto.Protocols.PIR.ncard_support_evenTwoServer`,
@@ -72,7 +73,7 @@ namespace Cslib.Crypto.Protocols.PIR
 
 open Probability BitString Finset
 
-namespace Scheme
+namespace IndexedScheme
 
 variable {ι R : Type} [Fintype ι] [DecidableEq ι]
 
@@ -211,7 +212,7 @@ theorem card_sub_one_le (hP : P.IsLinearSummation) (hcorrect : P.IsCorrect)
 
 end IsLinearSummation
 
-end Scheme
+end IndexedScheme
 
 section TwoServer
 
@@ -255,7 +256,7 @@ noncomputable def evenTwoServer : Scheme ι Bool Unit (ι → Bool) Bool where
 private theorem eval_serverQuery_evenTwoServer (σ : Bool) (i : ι) :
     ProbComp.eval ((evenTwoServer h₀).serverQuery σ i) =
       (PMF.uniformOfFintype (ι → Bool)).map fun u => makeEven h₀ u + Pi.single i σ := by
-  rw [Scheme.eval_serverQuery, evenTwoServer]
+  rw [IndexedScheme.eval_serverQuery, evenTwoServer]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
     PMF.pure_map]
   rfl
@@ -276,7 +277,7 @@ theorem isCorrect_evenTwoServer : (evenTwoServer h₀).IsCorrect := by
 /-- **The even-set scheme is private**: the server `σ` receives the uniform even set made odd at
 `h₀` if `σ = true`, whatever the index. -/
 theorem isPrivate_evenTwoServer : (evenTwoServer h₀).IsPrivate := by
-  rw [Scheme.isPrivate_iff]
+  rw [IndexedScheme.isPrivate_iff]
   -- Substituting `u + eᵢ • σ` for `u` removes the index.
   have key (σ : Bool) (i : ι) : ProbComp.eval ((evenTwoServer h₀).serverQuery σ i) =
       (PMF.uniformOfFintype (ι → Bool)).map fun u => makeEven h₀ u + Pi.single h₀ σ := by

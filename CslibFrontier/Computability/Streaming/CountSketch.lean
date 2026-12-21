@@ -77,6 +77,8 @@ reachable from all seeds exists when `(|ι| |κ|) ^ (2 r) (2 m + 1) ^ (2 r w) �
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_piFinset_Icc)
+
 namespace Cslib.Streaming
 
 open Finset Probability
@@ -102,7 +104,7 @@ noncomputable def countSketch (h : ι → α → Fin w) (g : κ → α → Y) (s
   output := fun (ω', C) a => median fun i => ((C i (h (ω' i).1 a) * sgn (g (ω' i).2 a) : ℤ) : ℝ)
 
 /-- The randomized **Count-Sketch**: the sketch with independent uniform seeds for its rows. -/
-noncomputable def countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonempty κ]
+@[expose] noncomputable def countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonempty κ]
     (h : ι → α → Fin w) (g : κ → α → Y) (sgn : Y → ℤ) (r : ℕ) :
     Randomized (CountSketchState ι κ r w) α (α → ℝ) :=
   (PMF.uniformOfFintype (Fin (2 * r) → ι × κ)).map (countSketch h g sgn r)
@@ -271,7 +273,7 @@ theorem mem_Icc_state_countSketch_snd (hsgn : ∀ y, |sgn y| ≤ 1) (ω : Fin (2
     split_ifs
     · exact hsgn _
     · simp only [abs_zero, zero_le_one]
-  exact abs_le.1 ((List.abs_sum_map_le hle s).trans
+  exact abs_le.1 ((Cslib.ForMathlib.List.abs_sum_map_le hle s).trans
     (by exact_mod_cast hs : ((s.length : ℕ) : ℤ) ≤ m))
 
 /-- **The memory of the randomized Count-Sketch** [Chakrabarti2025, Section 5.3.2]: every sketch it
@@ -283,17 +285,15 @@ theorem spaceLE_countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonem
     (hsgn : ∀ y, |sgn y| ≤ 1) {m b : ℕ} (hb : (2 * m + 1) ^ (2 * r * w) ≤ 2 ^ b) :
     (countSketchRandom h g sgn r).SpaceLE m b := by
   classical
-  intro A hA
-  rw [countSketchRandom, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  refine Algorithm.spaceLE_of_subset_finset (T := {ω} ×ˢ
-    Fintype.piFinset fun _ => Fintype.piFinset fun _ => Icc (-(m : ℤ)) m) ?_ ?_
+  refine Randomized.spaceLE_map fun ω _ =>
+    Algorithm.spaceLE_of_subset_finset (T := {ω} ×ˢ
+      Fintype.piFinset fun _ => Fintype.piFinset fun _ => Icc (-(m : ℤ)) m) ?_ ?_
   · rintro _ ⟨s, hs, rfl⟩
     rw [mem_coe, mem_product, Fintype.mem_piFinset]
     refine ⟨?_, fun i => Fintype.mem_piFinset.2 fun j =>
       mem_Icc_state_countSketch_snd hsgn ω hs i j⟩
     rw [state_countSketch, mem_singleton]
-  · rw [card_product, card_singleton, one_mul, Fintype.card_piFinset_Icc, Fintype.card_fin,
+  · rw [card_product, card_singleton, one_mul, card_piFinset_Icc, Fintype.card_fin,
       Fintype.card_fin]
     exact hb
 
@@ -316,7 +316,7 @@ theorem exists_injOn_iUnion_reachable_countSketch [Fintype ι] [Fintype κ]
     rw [mem_coe, mem_product, Fintype.mem_piFinset]
     exact ⟨mem_univ _, fun i => Fintype.mem_piFinset.2 fun j =>
       mem_Icc_state_countSketch_snd hsgn ω hs i j⟩
-  · rw [card_product, Fintype.card_piFinset_Icc, Fintype.card_fin, Fintype.card_fin, card_univ,
+  · rw [card_product, card_piFinset_Icc, Fintype.card_fin, Fintype.card_fin, card_univ,
       Fintype.card_fun, Fintype.card_prod, Fintype.card_fin]
     exact hb
 

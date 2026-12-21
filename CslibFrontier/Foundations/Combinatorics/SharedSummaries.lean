@@ -24,11 +24,15 @@ depends only on its own coordinate. We enumerate a supplied finite measurement b
 unrealizable tuples. Representatives come from unrestricted fibers, not from the local
 restrictions. Empty restricted fibers contribute zero; unrealizable tuples also contribute zero.
 
-These are mathematical finite sums. A representative-selection function is explicit data, not
-an efficient oracle or a machine certificate. Weights may lie in any commutative semiring.
-The kernel-shift lemma works over any scalar semiring, with the paper's rational locality
-implication as a specialization. Integer box bounds and scan/runtime analysis remain separate
-obligations.
+These are mathematical finite sums over any commutative semiring, with representative selection
+passed as explicit data. The kernel-shift lemma works over any scalar semiring, with the paper's
+rational locality implication as a specialization. Integer measurement-box bounds and
+domain-examination counts live in `CslibFrontier.Foundations.Combinatorics.ReplacementCounting`
+and `CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge`, and the executable
+measurement-fiber scan with native multi-tape Turing machine time/workspace certificates lives in
+`CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness`,
+`CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert`, and
+`CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter`.
 
 ## Main definitions
 

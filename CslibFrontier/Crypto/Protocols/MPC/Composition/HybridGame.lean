@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
+import CslibFrontier.Tactic.GameHop.HybridStep
 
 /-!
 # The round hybrids of a composed protocol as games of one environment
@@ -93,21 +94,25 @@ open scoped NNReal
   | .message _ _ _ :: rest => Schedule.oracleRounds rest
   | .oracle _ _ :: rest => Schedule.oracleRounds rest + 1
 
+/-- `Schedule.oracleRounds` is the unit-cost special case of `Schedule.oracleCost`. -/
+theorem Schedule.oracleRounds_eq_oracleCost {m : ℕ} {spec : MultiOracleSpec}
+    (sc : Schedule m spec) :
+    sc.oracleRounds = sc.oracleCost (fun _ => 1) := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [Schedule.oracleRounds, ih]
+
 /-- `Schedule.oracleRounds` distributes over schedule concatenation. -/
 theorem Schedule.oracleRounds_append {m : ℕ} {spec : MultiOracleSpec}
     (sc₁ sc₂ : Schedule m spec) :
     Schedule.oracleRounds (sc₁ ++ sc₂) = sc₁.oracleRounds + sc₂.oracleRounds := by
-  induction sc₁ with
-  | nil => simp [Schedule.oracleRounds]
-  | cons r _ ih => cases r <;> simp [Schedule.oracleRounds, ih, Nat.add_right_comm]
+  simp [Schedule.oracleRounds_eq_oracleCost, Schedule.oracleCost_append]
 
 /-- Lifting a schedule via `Round.embed parties` preserves `Schedule.oracleRounds`. -/
 theorem Schedule.oracleRounds_map_embed {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (sc : Schedule k spec) :
     Schedule.oracleRounds (sc.map (Round.embed parties)) = sc.oracleRounds := by
-  induction sc with
-  | nil => rfl
-  | cons r _ ih => cases r <;> simp [Round.embed, Schedule.oracleRounds, ih]
+  simp [Schedule.oracleRounds_eq_oracleCost]
 
 /-- Composing a schedule `sc₁` with subschedules `sc₂` each having `c` oracle rounds multiplies
 the oracle round count by `c`. -/
@@ -405,11 +410,9 @@ theorem semiHonestAdvantage_compose_le_sum_roundGame (f : Functionality m In Out
   rw [← composeRoundEnv_zero_bind_roundGame P W₁ W₂ Sub S₂ I x D,
     ← composeRoundEnv_bind_roundGame_of_oracleRounds_le P W₁ W₂ Sub S₂ I x D
       (fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) le_rfl]
-  refine (Game.advantage_hybrid_le_sum
-    (fun j => (composeRoundEnv P W₁ W₂ Sub S₂ I x D j).bind
-      (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)))
-    sc₁.oracleRounds).trans_eq ?_
-  exact Finset.sum_congr rfl fun j _ => by rw [composeRoundEnv_succ_bind_roundGame]
+  hybrid_step
+  intro j _
+  rw [composeRoundEnv_succ_bind_roundGame]
 
 end ComposeRoundEnv
 
@@ -487,12 +490,9 @@ theorem advantage_bind_compose_le_add_sum_roundGame (p : PMF (Bool ⊕ α))
     ← fun a => composeRoundEnv_bind_roundGame_of_oracleRounds_le (P a) (W₁ a) (W₂ a) (Sub a)
       (S₂ a) (I a) (x a) (D a)
       (fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q)) (hN a)]
-  refine (Game.advantage_hybrid_le_sum
-    (fun j => p.bind (Sum.elim PMF.pure fun a =>
-      (composeRoundEnv (P a) (W₁ a) (W₂ a) (Sub a) (S₂ a) (I a) (x a) (D a) j).bind
-        (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q))))
-    N).trans_eq ?_
-  exact Finset.sum_congr rfl fun j _ => by simp only [composeRoundEnv_succ_bind_roundGame]
+  hybrid_step
+  intro j _
+  simp only [composeRoundEnv_succ_bind_roundGame, le_rfl]
 
 end Mixture
 

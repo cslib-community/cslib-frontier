@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.Pebbling.Pyramid
-import Mathlib.Data.Finset.SDiff
 
 /-!
 # Pebbling search problems and black pebbling lower bounds
@@ -206,8 +205,8 @@ theorem blackPebblable_of_solves_pebblingSearch {V : Type*} [DecidableEq V]
 theorem blackPebblingPrice_le_of_solves_pebblingSearch {V : Type*} [DecidableEq V]
     {G : Digraph V} {t : V} {T : DecisionTree V V}
     (hT : ∀ z : V → Bool, PebblingSearch G t z (T.eval z)) :
-    blackPebblingPrice G t ≤ T.depth + 1 :=
-  blackPebblingPrice_le (blackPebblable_of_solves_pebblingSearch hT)
+    blackPebblingPrice G t ≤ T.depth + 1 := by
+  exact_mod_cast blackPebblingPrice_le (blackPebblable_of_solves_pebblingSearch hT)
 
 /-- **Pyramid pebbling search query lower bound**: for every `h ≠ 0`, every deterministic decision
 tree solving `PebblingSearch (pyramid h) (PyramidVertex.top h)` has depth at least `h + 1`

@@ -16,6 +16,7 @@ import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Replicable bounded-mean and coin bias estimation
@@ -116,6 +117,10 @@ theorem boundedMean_concentrates {X : Type*} (D : PMF X) (f : X → ℝ) {a b : 
           obtain ⟨hlo, hhi⟩ := hf x hx
           rw [hsnoc]
           exact ⟨by linarith, by linarith⟩⟩)
+    (by
+      have hbound : 0 < bound := lt_of_lt_of_le zero_lt_one (le_max_right _ _)
+      simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+      exact mul_pos hm (sq_pos_of_pos hbound))
     (mul_nonneg hm.le hδ)
   have hsub : {S : Fin m → X | δ < |empiricalMean f S - distExpectation D f|} ⊆
       {S : Fin m → X | (m : ℝ) * δ ≤ |Xproc m S - Xproc 0 Fin.elim0|} := by
@@ -184,11 +189,7 @@ theorem exists_replicableMeanProg (f : X → ℝ) {a b ε ρ β : ℝ}
     have harg : Real.log (2 / errTarget) < 2 * (m : ℝ) * δ ^ 2 / width ^ 2 := by
       rw [lt_div_iff₀ (by positivity)]
       linarith [(div_lt_iff₀ (by positivity : (0 : ℝ) < 2 * δ ^ 2)).1 hmt]
-    have := Real.exp_le_exp.2 (show -2 * (m : ℝ) * δ ^ 2 / width ^ 2 ≤ Real.log (errTarget / 2) by
-      rw [neg_mul, neg_mul, neg_div, ← inv_div 2 errTarget, Real.log_inv, neg_le_neg_iff]
-      exact harg.le)
-    rw [Real.exp_log (by positivity)] at this
-    linarith
+    real_log [harg]
   refine ⟨ε, N, m, hN_inst, hm_inst, hε, ?_, ?_⟩
   · refine (isReplicable_replicableMeanProg f hf hε hδ.le N m).mono ?_
     have hle : δ ≤ ρ / 8 * ε := min_le_right _ _

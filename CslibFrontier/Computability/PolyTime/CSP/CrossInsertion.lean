@@ -7,17 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendAcceptance
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
-import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Operations
-import CslibFrontier.Computability.PolyTime.CSP.Vars
+import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.Sum.Basic
-import Mathlib.Logic.Function.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Native disjoint insertion of an ordered CROSS
@@ -74,6 +67,25 @@ enc_structure encState (encRel : Rel ↪ List Bool) : State Rel where
   body : (encCSP encRel encNat),
   ports : (encList encNat),
   rotation : Graph.encRotationCertificate
+
+/-- Counting body occurrences in unary from an encoded state is polynomial-time. -/
+@[fun_prop]
+theorem encState_body_occurrences_length_polyTime (encRel : Rel ↪ List Bool)
+    {γ : Type} {encIn : γ ↪ List Bool} {f : γ → State Rel}
+    (hf : ComputableInPolyTime f encIn (encState encRel)) :
+    ComputableInPolyTime (fun a => (f a).body.occurrences.length) encIn encUnary := by
+  simpa only [Function.comp_def, CSP.vars_length_eq_occurrences] using
+    (computableInPolyTime_length_vars encRel encNat).comp (encState_body_polyTime encRel hf)
+
+/-- Split a state's port list around an adjacent valid pair `(j, j + 1)`. -/
+theorem State.exists_split_ports (I : State Rel) {j : ℕ} (h : j + 1 < I.ports.length) :
+    ∃ L x y R, L.length = j ∧ I.ports = L ++ [x, y] ++ R ∧
+      I = ⟨I.body, L ++ [x, y] ++ R, I.rotation⟩ := by
+  have hj : j < I.ports.length := by omega
+  have hp : I.ports = I.ports.take j ++ [I.ports[j], I.ports[j + 1]] ++ I.ports.drop (j + 2) := by
+    simp [List.append_assoc]
+  exact ⟨I.ports.take j, I.ports[j], I.ports[j + 1], I.ports.drop (j + 2),
+    List.length_take_of_le hj.le, hp, by cases I; exact congrArg (State.mk _ · _) hp⟩
 
 variable {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
 
@@ -251,10 +263,8 @@ theorem computableInPolyTime_insert (encRel : Rel ↪ List Bool) :
       (encState encRel) (encCSP encRel encNat) := by
     unfold CSP.relabel Constraint.relabel
     fun_prop
-  have hM : ComputableInPolyTime (fun I : State Rel => I.body.occurrences.length)
-      (encState encRel) encUnary := by
-    simpa only [Function.comp_def, CSP.vars_length_eq_occurrences] using
-      (computableInPolyTime_length_vars encRel encNat).comp (by fun_prop)
+  have hM := encState_body_occurrences_length_polyTime encRel
+    (ComputableInPolyTime.id' (encIn := encState encRel))
   have htable := computableInPolyTime_appendRawCertificate
     (leftBody := fun I : State Rel => I.body.occurrences.length)
     (leftPorts := fun I : State Rel => I.ports.length)

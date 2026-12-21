@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.Module
 import CslibFrontier.Tactic.LRATTauto
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Mignon–Ressayre Hessian of the permanent
@@ -149,11 +150,8 @@ private theorem rank_of_ite_sandwich (o : ι) {p s : K} (hN : (Fintype.card ι :
       (p • ((J - 1) * Matrix.of (fun r c => u (r, c)) * (J - 1)) +
         s • ((D * (J - 1) * D) * Matrix.of (fun r c => u (r, c)) * (D * (J - 1) * D))) r c := by
     intro u r c
-    simp only [hH, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.add_apply,
-      Matrix.smul_apply, Matrix.mul_apply, Matrix.of_apply, smul_eq_mul, hA, hB,
-      Finset.sum_mul, Finset.mul_sum, add_mul, Finset.sum_add_distrib]
-    refine congrArg₂ (· + ·) ?_ ?_ <;> rw [Finset.sum_comm] <;>
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [hH, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.add_apply,
+      Matrix.smul_apply, Matrix.mul_apply, Matrix.of_apply, smul_eq_mul, hA, hB]
   have hinj : Function.Injective H.mulVec := fun u w huw => by
     have hX := sandwich_eq_zero hJJ hJDJ hDD hN hp hps (X := Matrix.of fun r c => (u - w) (r, c))
       (Matrix.ext fun r c => (hmul (u - w) r c).symm.trans (by simp [Matrix.mulVec_sub, huw]))

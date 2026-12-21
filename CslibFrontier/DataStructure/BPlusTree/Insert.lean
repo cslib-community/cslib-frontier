@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BPlusTree.Lookup
-public import CslibFrontier.Foundations.Data.List.SortedAssoc.Update
+public import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
 # Insertion into B+-trees

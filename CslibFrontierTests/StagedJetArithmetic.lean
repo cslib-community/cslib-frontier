@@ -18,6 +18,7 @@ recovery (`CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic`). -/
 namespace CslibFrontierTests.StagedJetArithmetic
 
 open Cslib Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 
 /-! ### 1. Concrete `2 × 2` and `3 × 3` `JetTable` convolution and `ℓ₁` norms -/
 

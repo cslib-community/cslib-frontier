@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Windowed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.ZipSum
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -46,8 +47,9 @@ namespace Turing.MultiTapeTM.Universal.Windowed
 
 /-! ### Encodings -/
 
-/-- Windowed configurations: the state and the windows. -/
-abbrev eWin : Win ↪ List Bool := encProd eSym (encList eTape)
+/-- Framing encoding of windowed configurations: the state and the windows. -/
+enc_structure eWin : Win where
+  state : eSym, tapes : (encList eTape)
 
 /-- Problems of the divide-and-conquer simulation: the description, the number of steps in unary
 and the windows. -/
@@ -63,11 +65,9 @@ structure Prob where
 enc_structure eProb : Prob where
   desc : eDesc, steps : encUnary, win : eWin
 
-/-- Solutions: the windows after the steps and the emitted symbols. -/
-abbrev Sol := Win × List ℕ
-
-/-- The encoding of solutions. -/
-abbrev eSol : Sol ↪ List Bool := encProd eWin (encList encUnary)
+/-- Framing encoding of solutions: the windows and the unary-encoded emitted symbols. -/
+enc_structure eSol : Sol where
+  win : eWin, out : (encList encUnary)
 
 /-- Saved data: the number of steps of the second half, the windows after the first half and the
 symbols it emitted. -/
@@ -92,11 +92,11 @@ enc_structure eSaved : Saved where
 windows, their heads are within `h` of `0`, they hold at most `L` cells each, and every cell is at
 most `B`. -/
 structure WInv (D B h L : ℕ) (w : Win) : Prop where
-  state : w.1.getD 0 ≤ D
-  tapes : w.2.length ≤ D + 1
-  head : ∀ t ∈ w.2, t.head.natAbs ≤ h
-  cells : ∀ t ∈ w.2, cells t ≤ L
-  val : ∀ t ∈ w.2, ∀ o ∈ t.left ++ t.right, o.getD 0 ≤ B
+  state : w.state.getD 0 ≤ D
+  tapes : w.tapes.length ≤ D + 1
+  head : ∀ t ∈ w.tapes, t.head.natAbs ≤ h
+  cells : ∀ t ∈ w.tapes, cells t ≤ L
+  val : ∀ t ∈ w.tapes, ∀ o ∈ t.left ++ t.right, o.getD 0 ≤ B
 
 /-- The bound on the encoded length of a windowed configuration satisfying `WInv D B h L`. -/
 @[expose] def winBound (D B h L : ℕ) : ℕ :=
@@ -112,7 +112,7 @@ theorem length_eWin_le {D B h L : ℕ} {w : Win} (hw : WInv D B h L w) :
     nlinarith [length_encIntUnary_le t.head, hw.head t ht,
       length_cells_le fun o ho => hw.val t ht o (List.mem_append_left t.right ho),
       length_cells_le fun o ho => hw.val t ht o (List.mem_append_right t.left ho)]
-  simp only [length_encProd, winBound]
+  simp only [eWin_apply, eWinFields, length_encProd, winBound]
   nlinarith [length_eSym_le hw.state,
     Nat.mul_le_mul_right (2 * (2 * h + 4 + 2 * L * (2 * B + 3)) + 1) hw.tapes]
 
@@ -121,6 +121,11 @@ theorem WInv.mono {D B h L h' L' : ℕ} {w : Win} (hw : WInv D B h L w) (hh : h 
     (hL : L ≤ L') : WInv D B h' L' w :=
   ⟨hw.state, hw.tapes, fun t ht => (hw.head t ht).trans hh, fun t ht => (hw.cells t ht).trans hL,
     hw.val⟩
+
+/-- Weakening the cell-value bound. -/
+theorem WInv.mono_val {D B B' h L : ℕ} {w : Win} (hw : WInv D B h L w) (hB : B ≤ B') :
+    WInv D B' h L w :=
+  ⟨hw.state, hw.tapes, hw.head, hw.cells, fun t ht o ho => (hw.val t ht o ho).trans hB⟩
 
 /-- Cutting windows of radius `r`: the heads are at `0` and every window holds at most `2 * r + 1`
 cells, and at most as many as before. -/
@@ -256,11 +261,11 @@ private lemma stepWith_cases (d : Desc) (c : SCfg) (a : Option ℕ) :
 
 /-- The outcomes of a windowed step. -/
 private lemma wstep_cases (d : Desc) (w : Win) :
-    wstep d w = (w, none) ∨ ∃ i ts p p', w.2 = i :: ts ∧
-      (wstep d w = ((w.1, moveIn i p p' :: ts), none) ∨
-        wstep d w = ((none, moveIn i p p' :: ts), none) ∨
+    wstep d w = (w, none) ∨ ∃ i ts p p', w.tapes = i :: ts ∧
+      (wstep d w = (⟨w.state, moveIn i p p' :: ts⟩, none) ∨
+        wstep d w = (⟨none, moveIn i p p' :: ts⟩, none) ∨
         ∃ e ∈ d.table,
-          wstep d w = ((e.2.state, moveIn i p p' :: applyTapes ts e.2.workTapes), e.2.output)) := by
+          wstep d w = (⟨e.2.state, moveIn i p p' :: applyTapes ts e.2.workTapes⟩, e.2.output)) := by
   obtain ⟨q, _ | ⟨i, ts⟩⟩ := w
   · exact Or.inl rfl
   · refine Or.inr ⟨i, ts, inPos i.read,
@@ -305,23 +310,10 @@ private lemma forall₂_trans {α β γ : Type} {R : α → β → Prop} {S : β
     cases h₂ with
     | cons h' h₂ => exact .cons (H _ _ _ h h') (ih h₂)
 
-private lemma exists_of_mem_zipWith {α β γ : Type} {f : α → β → γ} {l₁ : List α} {l₂ : List β}
-    {c : γ} (h : c ∈ List.zipWith f l₁ l₂) : ∃ a ∈ l₁, ∃ b ∈ l₂, c = f a b := by
-  induction l₁ generalizing l₂ with
-  | nil => simp at h
-  | cons a l₁ ih =>
-    cases l₂ with
-    | nil => simp at h
-    | cons b l₂ =>
-      exact (List.mem_cons.mp h).elim
-        (fun hc => ⟨a, List.mem_cons_self .., b, List.mem_cons_self .., hc⟩)
-        fun hm => let ⟨a', ha', b', hb', hc⟩ := ih hm
-          ⟨a', List.mem_cons_of_mem _ ha', b', List.mem_cons_of_mem _ hb', hc⟩
-
-private lemma valLe_restore {B r : ℕ} {outer inner : Win} (ho : ∀ t ∈ outer.2, ValLe B t)
-    (hi : ∀ t ∈ inner.2, ValLe B t) : ∀ t ∈ (restore r outer inner).2, ValLe B t := by
+private lemma valLe_restore {B r : ℕ} {outer inner : Win} (ho : ∀ t ∈ outer.tapes, ValLe B t)
+    (hi : ∀ t ∈ inner.tapes, ValLe B t) : ∀ t ∈ (restore r outer inner).tapes, ValLe B t := by
   intro t ht v hv
-  obtain ⟨o, hmo, i, hmi, rfl⟩ := exists_of_mem_zipWith ht
+  obtain ⟨o, hmo, i, hmi, rfl⟩ := List.exists_of_mem_zipWith ht
   simp only [paste, List.mem_append] at hv
   exact hv.elim
     (·.elim (fun h => hi i hmi v (List.mem_append_left _ h))
@@ -329,8 +321,8 @@ private lemma valLe_restore {B r : ℕ} {outer inner : Win} (ho : ∀ t ∈ oute
     (·.elim (fun h => hi i hmi v (List.mem_append_right _ h))
       fun h => ho o hmo v (List.mem_append_right _ (List.mem_of_mem_drop h)))
 
-private lemma valLe_extract {B r : ℕ} {w : Win} (h : ∀ t ∈ w.2, ValLe B t) :
-    ∀ t ∈ (extract r w).2, ValLe B t := by
+private lemma valLe_extract {B r : ℕ} {w : Win} (h : ∀ t ∈ w.tapes, ValLe B t) :
+    ∀ t ∈ (extract r w).tapes, ValLe B t := by
   simp only [extract, List.mem_map]
   rintro _ ⟨t, ht, rfl⟩ o ho
   simp only [cut, List.mem_append] at ho
@@ -343,15 +335,15 @@ private lemma firstHalf_add_half (n : ℕ) : firstHalf n + n / 2 = n := by
 
 /-- Paste the windows, simulated for `m` steps after cutting with radius `r`, back. -/
 private lemma forall₂_restore {r m : ℕ} {w inner : Win}
-    (h : List.Forall₂ (Grow m) (extract r w).2 inner.2) :
-    List.Forall₂ (fun t t' => t'.head = 0 ∧ cells t' ≤ cells t + 2 * m) w.2
-      (restore r w inner).2 :=
+    (h : List.Forall₂ (Grow m) (extract r w).tapes inner.tapes) :
+    List.Forall₂ (fun t t' => t'.head = 0 ∧ cells t' ≤ cells t + 2 * m) w.tapes
+      (restore r w inner).tapes :=
   forall₂_zipWith_paste (List.forall₂_map_left_iff.mp h |>.imp fun _ _ h => h.2)
 
 /-- Window by window, the windowed simulation of `n` steps moves the heads by at most one and
 adds at most `2 * n` cells. -/
 private lemma forall₂_sim (d : Desc) (n : ℕ) (w : Win) :
-    List.Forall₂ (Grow n) w.2 (sim d n w).1.2 := by
+    List.Forall₂ (Grow n) w.tapes (sim d n w).win.tapes := by
   fun_induction sim d n w with
   | case1 => exact forall₂_grow_refl 0 _ -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -367,7 +359,7 @@ private lemma forall₂_sim (d : Desc) (n : ℕ) (w : Win) :
 
 /-- The windowed simulation keeps a bound on the state above the length of the description. -/
 private lemma state_sim {d : Desc} {D : ℕ} (hD : descLen d ≤ D) (n : ℕ) {w : Win}
-    (hw : w.1.getD 0 ≤ D) : (sim d n w).1.1.getD 0 ≤ D := by
+    (hw : w.state.getD 0 ≤ D) : (sim d n w).win.state.getD 0 ≤ D := by
   fun_induction sim d n w with
   | case1 => exact hw -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -377,7 +369,7 @@ private lemma state_sim {d : Desc} {D : ℕ} (hD : descLen d ≤ D) (n : ℕ) {w
 
 /-- The windowed simulation keeps a bound on the cells above the length of the description. -/
 private lemma valLe_sim {d : Desc} {B : ℕ} (hB : descLen d ≤ B) (n : ℕ) {w : Win}
-    (hw : ∀ t ∈ w.2, ValLe B t) : ∀ t ∈ (sim d n w).1.2, ValLe B t := by
+    (hw : ∀ t ∈ w.tapes, ValLe B t) : ∀ t ∈ (sim d n w).win.tapes, ValLe B t := by
   fun_induction sim d n w with
   | case1 => exact hw -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -390,14 +382,14 @@ private lemma valLe_sim {d : Desc} {B : ℕ} (hB : descLen d ≤ B) (n : ℕ) {w
     all_goals first | exact hw.2 |
       exact valLe_applyTapes hw.2 fun ta hta => (write_le he hta).trans hB
   | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    have h₁ : ∀ t ∈ w₁.2, ValLe B t := valLe_restore hw (ih₁ (valLe_extract hw))
+    have h₁ : ∀ t ∈ w₁.tapes, ValLe B t := valLe_restore hw (ih₁ (valLe_extract hw))
     exact valLe_restore h₁ (ih₂ (valLe_extract h₁))
 
 /-- **The bounds after the windowed simulation** of `n` steps, for a description of length at most
 `B`: the heads move by at most one and every window gains at most `2 * n` cells. -/
 theorem WInv.sim {d : Desc} {B h L : ℕ} (hDB : descLen d ≤ B) {w : Win}
     (hw : WInv (descLen d) B h L w) (n : ℕ) :
-    WInv (descLen d) B (h + 1) (L + 2 * n) (Windowed.sim d n w).1 := by
+    WInv (descLen d) B (h + 1) (L + 2 * n) (Windowed.sim d n w).win := by
   have hf := forall₂_sim d n w
   refine ⟨state_sim le_rfl n hw.state, by simpa only [length_sim] using hw.tapes,
     fun t' ht' => ?_, fun t' ht' => ?_, valLe_sim hDB n hw.val⟩ <;>
@@ -410,7 +402,8 @@ the windows of radius `r` and pasting the result back adds at most `2 * m` cells
 and puts the heads at `0`. -/
 theorem WInv.restore_sim {d : Desc} {B h L : ℕ} (hDB : descLen d ≤ B) {w : Win}
     (hw : WInv (descLen d) B h L w) (r m : ℕ) :
-    WInv (descLen d) B 0 (L + 2 * m) (restore r w (Windowed.sim d m (Windowed.extract r w)).1) := by
+    WInv (descLen d) B 0 (L + 2 * m)
+      (restore r w (Windowed.sim d m (Windowed.extract r w)).win) := by
   have hf := forall₂_restore (forall₂_sim d m (Windowed.extract r w))
   refine ⟨state_sim le_rfl m hw.state, hf.length_eq ▸ hw.tapes,
     fun t' ht' => ?_, fun t' ht' => ?_,
@@ -422,7 +415,7 @@ theorem WInv.restore_sim {d : Desc} {B h L : ℕ} (hDB : descLen d ≤ B) {w : W
 /-- The windowed simulation of `n` steps emits at most `n` symbols, each at most the length of the
 description. -/
 private lemma sim_out (d : Desc) (n : ℕ) (w : Win) :
-    (sim d n w).2.length ≤ n ∧ ∀ o ∈ (sim d n w).2, o ≤ descLen d := by
+    (sim d n w).out.length ≤ n ∧ ∀ o ∈ (sim d n w).out, o ≤ descLen d := by
   fun_induction sim d n w with
   | case1 => simp -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -435,19 +428,45 @@ private lemma sim_out (d : Desc) (n : ℕ) (w : Win) :
     linarith [ih₁.1, ih₂.1, firstHalf_add_half (n + 2)]
 
 /-- The windowed simulation of `n` steps emits at most `n` symbols. -/
-theorem length_sim_out (d : Desc) (n : ℕ) (w : Win) : (sim d n w).2.length ≤ n :=
+theorem length_sim_out (d : Desc) (n : ℕ) (w : Win) : (sim d n w).out.length ≤ n :=
   (sim_out d n w).1
 
 /-- The symbols emitted by the windowed simulation are at most the length of the description. -/
-theorem le_of_mem_sim_out {d : Desc} {n : ℕ} {w : Win} {o : ℕ} (ho : o ∈ (sim d n w).2) :
+theorem le_of_mem_sim_out {d : Desc} {n : ℕ} {w : Win} {o : ℕ} (ho : o ∈ (sim d n w).out) :
     o ≤ descLen d :=
   (sim_out d n w).2 o ho
 
 /-- The size of the emitted symbols. -/
 theorem length_encList_sim_out_le (d : Desc) (n : ℕ) (w : Win) :
-    (encList encUnary (sim d n w).2).length ≤ n * (2 * descLen d + 1) :=
+    (encList encUnary (sim d n w).out).length ≤ n * (2 * descLen d + 1) :=
   (length_encList_le encUnary _ (b := descLen d) fun o ho => by
     simpa [encUnary_apply] using le_of_mem_sim_out ho).trans
     (Nat.mul_le_mul_right _ (length_sim_out d n w))
+
+/-- **The size of a windowed simulation solution** after `n` steps from a radius-`n` `WInv`-bounded
+configuration. -/
+theorem length_eSol_sim_le {d : Desc} {B n : ℕ} {w : Win}
+    (hw : WInv (descLen d) B 0 (2 * n + 1) w) :
+    (eSol (sim d n w)).length ≤
+      200 * ((descLen d + 1) * (max (descLen d) B + 1) * (n + 1)) := by
+  have hwin := length_eWin_le ((hw.mono_val (le_max_right _ _)).sim (le_max_left _ _) n)
+  have hout := length_encList_sim_out_le d n w
+  set M := max (descLen d) B
+  have h1 : 4 * (0 + 1) + 4 * (2 * n + 1 + 2 * n) * (2 * M + 3) + 9 ≤ 64 * ((M + 1) * (n + 1)) := by
+    nlinarith
+  have h2 : (descLen d + 1) * (4 * (0 + 1) + 4 * (2 * n + 1 + 2 * n) * (2 * M + 3) + 9) ≤
+      64 * ((descLen d + 1) * (M + 1) * (n + 1)) := by
+    nlinarith [Nat.mul_le_mul_left (descLen d + 1) h1]
+  have h3 : (descLen d + 1) * (n + 1) ≤ (descLen d + 1) * (M + 1) * (n + 1) :=
+    Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos M))
+  have h4 : descLen d + 1 ≤ (descLen d + 1) * (M + 1) * (n + 1) :=
+    (Nat.le_mul_of_pos_right _ (Nat.succ_pos n)).trans h3
+  have hwb : 2 * winBound (descLen d) M (0 + 1) (2 * n + 1 + 2 * n) + 1 +
+      n * (2 * descLen d + 1) ≤ 200 * ((descLen d + 1) * (M + 1) * (n + 1)) := by
+    unfold winBound
+    nlinarith
+  rw [eSol_apply, eSolFields, length_encProd (enc₁ := eWin)]
+  dsimp only
+  omega
 
 end Turing.MultiTapeTM.Universal.Windowed

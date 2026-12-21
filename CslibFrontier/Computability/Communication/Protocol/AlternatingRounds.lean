@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Basic
 
 /-!
 # Variable-length alternating round protocols and bit-preserving normalization
@@ -55,7 +54,7 @@ For round-elimination arguments, `Cslib.Communication.AlternatingProtocol.firstN
   `P.comm + k`, paying only an additive `k` term rather than doubling `P.comm`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -72,7 +71,7 @@ namespace BitTree
 variable {X α : Type*}
 
 /-- Evaluate a message tree on local input `x : X`. -/
-def eval : BitTree X α → X → α
+@[expose] def eval : BitTree X α → X → α
   | .leaf a, _ => a
   | .branch bit t₀ t₁, x => cond (bit x) (t₁.eval x) (t₀.eval x)
 
@@ -84,7 +83,7 @@ theorem eval_branch (bit : X → Bool) (t₀ t₁ : BitTree X α) (x : X) :
     (branch bit t₀ t₁).eval x = cond (bit x) (t₁.eval x) (t₀.eval x) := rfl
 
 /-- Maximum of `f` over all leaves of the tree. -/
-def maxWith (f : α → ℕ) : BitTree X α → ℕ
+@[expose] def maxWith (f : α → ℕ) : BitTree X α → ℕ
   | .leaf a => f a
   | .branch _ t₀ t₁ => max (t₀.maxWith f) (t₁.maxWith f)
 
@@ -96,7 +95,7 @@ theorem maxWith_branch (f : α → ℕ) (bit : X → Bool) (t₀ t₁ : BitTree 
     (branch bit t₀ t₁).maxWith f = max (t₀.maxWith f) (t₁.maxWith f) := rfl
 
 /-- Maximum of `depth(leaf) + f(leaf)` over all leaves of the tree. -/
-def maxDepthAdd (f : α → ℕ) : BitTree X α → ℕ
+@[expose] def maxDepthAdd (f : α → ℕ) : BitTree X α → ℕ
   | .leaf a => f a
   | .branch _ t₀ t₁ => max (t₀.maxDepthAdd f) (t₁.maxDepthAdd f) + 1
 
@@ -108,12 +107,12 @@ theorem maxDepthAdd_branch (f : α → ℕ) (bit : X → Bool) (t₀ t₁ : BitT
     (branch bit t₀ t₁).maxDepthAdd f = max (t₀.maxDepthAdd f) (t₁.maxDepthAdd f) + 1 := rfl
 
 /-- Whether the root sends at least one bit (not a zero-bit `leaf`). -/
-def IsBranch : BitTree X α → Prop
+@[expose] def IsBranch : BitTree X α → Prop
   | .leaf _ => False
   | .branch _ _ _ => True
 
 /-- Universal predicate over all leaves of a message tree. -/
-def All (P : α → Prop) : BitTree X α → Prop
+@[expose] def All (P : α → Prop) : BitTree X α → Prop
   | .leaf a => P a
   | .branch _ t₀ t₁ => t₀.All P ∧ t₁.All P
 
@@ -243,7 +242,7 @@ universe u w
 at `k = 0` the current first speaker outputs a function of their local input `X`; at `k + 1` they
 send a variable-length prefix-free binary message (`BitTree`) and the two players swap roles for
 the remaining `k` rounds. -/
-def AlternatingProtocol : (X Y : Type u) → (Z : Type w) → ℕ → Type (max u w)
+@[expose] def AlternatingProtocol : (X Y : Type u) → (Z : Type w) → ℕ → Type (max u w)
   | X, _, Z, 0 => X → Z
   | X, Y, Z, k + 1 => BitTree X (AlternatingProtocol Y X Z k)
 
@@ -252,7 +251,7 @@ namespace AlternatingProtocol
 variable {X Y : Type u} {Z : Type w}
 
 /-- Run a `k`-round protocol when the first speaker holds `x : X` and the second holds `y : Y`. -/
-def run : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → X → Y → Z
+@[expose] def run : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → X → Y → Z
   | _, _, 0, out, x, _ => out x
   | _, _, _ + 1, msg, x, y => run (msg.eval x) y x
 
@@ -262,23 +261,23 @@ theorem run_succ {k : ℕ} (P : AlternatingProtocol X Y Z (k + 1)) (x : X) (y : 
     P.run x y = (BitTree.eval P x).run y x := rfl
 
 /-- Worst-case total number of bits communicated across all `k` rounds. -/
-def comm : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
+@[expose] def comm : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
   | _, _, 0, _ => 0
   | _, _, _ + 1, msg => msg.maxDepthAdd comm
 
 /-- Every round transmits at least one bit (no zero-bit `BitTree.leaf` rounds). -/
-def NonEmptyRounds : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → Prop
+@[expose] def NonEmptyRounds : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → Prop
   | _, _, 0, _ => True
   | _, _, _ + 1, msg => msg.IsBranch ∧ msg.All NonEmptyRounds
 
 mutual
   /-- Round-elimination log-density budget charged to the first speaker's input set. -/
-  def firstNeed : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
+  @[expose] def firstNeed : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
     | _, _, 0, _ => 0
     | _, _, _ + 1, msg => msg.maxDepthAdd secondNeed
 
   /-- Round-elimination log-density budget charged to the second player's input set. -/
-  def secondNeed : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
+  @[expose] def secondNeed : {X Y : Type u} → {k : ℕ} → AlternatingProtocol X Y Z k → ℕ
     | _, _, 0, _ => 0
     | _, _, 1, _ => 0
     | _, _, _ + 2, msg => msg.maxWith fun q ↦ 2 + firstNeed q

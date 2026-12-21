@@ -36,8 +36,8 @@ example : (fun z : Fin 2 → ℝ => ![1 / 2, -1 / 2] ⬝ᵥ z) ∈ l1LinearPredi
 theorem empiricalRademacherComplexity_square_lt (S : Fin 100 → Fin 2 → ℝ)
     (hS : ∀ i j, |S i j| ≤ 1) :
     empiricalRademacherComplexity (l1LinearPredictors id 1) S < 1 / 5 := by
-  refine lt_of_le_of_lt (empiricalRademacherComplexity_l1LinearPredictors_le id zero_le_one S hS)
-    ?_
+  refine lt_of_le_of_lt (empiricalRademacherComplexity_l1LinearPredictors_le (by decide) id
+    zero_le_one (by decide) S hS) ?_
   rw [one_mul, one_mul, Real.sqrt_lt' (by norm_num), show ((2 : ℕ) : ℝ) = 2 by norm_num,
     show (2 : ℝ) * 2 = 2 ^ 2 by norm_num, Real.log_pow]
   have := Real.log_two_lt_one
@@ -51,8 +51,8 @@ def signFeature (b : Bool) : Fin 1 → ℝ := fun _ => signVal b
 theorem rademacherComplexity_signFeature_le (D : PMF Bool) :
     rademacherComplexity D (l1LinearPredictors signFeature 2) 10000 ≤
       2 * 1 * √(2 * Real.log (2 * (1 : ℕ)) / (10000 : ℕ)) :=
-  rademacherComplexity_l1LinearPredictors_le D signFeature zero_le_two
-    (fun b _ => by simp [signFeature]) 10000
+  rademacherComplexity_l1LinearPredictors_le D (by decide) signFeature zero_le_two
+    (fun b _ => by simp [signFeature]) (m := 10000) (by decide)
 
 theorem signFeature_bound_lt :
     2 * 1 * √(2 * Real.log (2 * (1 : ℕ)) / (10000 : ℕ)) < (1 / 25 : ℝ) := by

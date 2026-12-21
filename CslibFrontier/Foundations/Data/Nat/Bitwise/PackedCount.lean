@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Counting packed Boolean fields by multiplication
@@ -28,7 +29,7 @@ This is an arithmetic identity; a RAM client must separately justify product ove
   with fusion trees*][FredmanWillard1993].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.BitString
 
@@ -83,7 +84,7 @@ The product itself can occupy twice the original packed width. -/
 theorem countPackedFlags {base n : ℕ} (f : ℕ → Bool) (hn : 0 < n) (hb : n < base) :
     (packRadix base n (fun i => (f i).toNat) * packRadix base n (fun _ => 1)) /
       base ^ (n - 1) % base = ∑ i ∈ range n, (f i).toNat := by
-  rw [packRadix_mul_ones, packRadix_field (by omega)
+  rw [packRadix_mul_ones, packRadix_field
     _ (fun k _ => (flagConvolution_le n f k).trans_lt hb) (by omega)]
   unfold flagConvolution
   apply sum_congr rfl

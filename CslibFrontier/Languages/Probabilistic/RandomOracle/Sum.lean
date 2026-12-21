@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Languages.Probabilistic.Sum
-import CslibFrontier.Languages.Probabilistic.Simulation
 
 /-!
 # Random-oracle caches on a sum of interfaces
@@ -39,6 +38,8 @@ calls hold after every run (`mem_support_run_interpret_memoizeSum`).
 
 * `Cslib.RandomOracle.answer_sum_inl`, `Cslib.RandomOracle.answer_sum_inr`: a lazy call on one side
   of a joined cache is a lazy call on that side's cache.
+* `Cslib.RandomOracle.runWith_answer_sum_liftLeft`: a left-lifted program runs on the left cache and
+  leaves the right cache unchanged.
 * `Cslib.RandomOracle.Cache.update_sum_inl`, `Cslib.RandomOracle.Cache.update_sum_inr`: recording
   an answer in a joined cache records it on its side.
 * `Cslib.RandomOracle.mem_support_memoizeSum_inl`, `Cslib.RandomOracle.mem_support_memoizeSum_inr`:
@@ -103,35 +104,54 @@ theorem Cache.update_sum_inr (c₁ : Cache spec₁) (c₂ : Cache spec₂) (q : 
     · subst h; simp
     · simp [Function.update_of_ne h, Function.update_of_ne (Sum.inr_injective.ne h)]
 
+private theorem answer_sum_side {ι ι' : Type u} [DecidableEq ι] [DecidableEq ι']
+    {spec' : OracleSpec.{u, u} ι'} (d' : (q : ι') → PMF (spec' q))
+    (inj : ι → ι') (mapCache : Cache (fun q => spec' (inj q)) → Cache spec')
+    (c : Cache (fun q => spec' (inj q))) (q : ι)
+    (hc : mapCache c (inj q) = c q)
+    (hupd : ∀ v, Function.update (mapCache c) (inj q) (some v) =
+      mapCache (Function.update c q (some v))) :
+    answer d' (inj q) (mapCache c) =
+      (answer (fun q => d' (inj q)) q c).map fun z => (z.1, mapCache z.2) := by
+  cases h : c q with
+  | none =>
+    rw [answer_of_none _ c q h, answer_of_none d' (mapCache c) (inj q) (hc.trans h), PMF.map_comp]
+    exact congrArg (PMF.map · (d' (inj q))) (funext fun v => Prod.ext rfl (hupd v))
+  | some v =>
+    rw [answer_of_some _ c q v h, answer_of_some d' (mapCache c) (inj q) v (hc.trans h),
+      PMF.pure_map]
+
 /-- A lazy call on the left side of a joined cache is a lazy call on the left cache. -/
 theorem answer_sum_inl (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι₂) → PMF (spec₂ q))
     (c₁ : Cache spec₁) (c₂ : Cache spec₂) (q : ι₁) :
     answer (OracleComp.sumHandler d₁ d₂) (.inl q) (Cache.sum c₁ c₂) =
-      (answer d₁ q c₁).map fun z => (z.1, Cache.sum z.2 c₂) := by
-  cases h : c₁ q with
-  | none =>
-    rw [answer_of_none d₁ c₁ q h,
-      answer_of_none (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inl q) h, PMF.map_comp]
-    exact congrArg (PMF.map · (d₁ q))
-      (funext fun v => Prod.ext rfl (Cache.update_sum_inl c₁ c₂ q v))
-  | some v =>
-    rw [answer_of_some d₁ c₁ q v h,
-      answer_of_some (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inl q) v h, PMF.pure_map]
+      (answer d₁ q c₁).map fun z => (z.1, Cache.sum z.2 c₂) :=
+  answer_sum_side (OracleComp.sumHandler d₁ d₂) Sum.inl (Cache.sum · c₂) c₁ q rfl
+    (Cache.update_sum_inl c₁ c₂ q)
 
 /-- A lazy call on the right side of a joined cache is a lazy call on the right cache. -/
 theorem answer_sum_inr (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι₂) → PMF (spec₂ q))
     (c₁ : Cache spec₁) (c₂ : Cache spec₂) (q : ι₂) :
     answer (OracleComp.sumHandler d₁ d₂) (.inr q) (Cache.sum c₁ c₂) =
-      (answer d₂ q c₂).map fun z => (z.1, Cache.sum c₁ z.2) := by
-  cases h : c₂ q with
-  | none =>
-    rw [answer_of_none d₂ c₂ q h,
-      answer_of_none (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inr q) h, PMF.map_comp]
-    exact congrArg (PMF.map · (d₂ q))
-      (funext fun v => Prod.ext rfl (Cache.update_sum_inr c₁ c₂ q v))
-  | some v =>
-    rw [answer_of_some d₂ c₂ q v h,
-      answer_of_some (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inr q) v h, PMF.pure_map]
+      (answer d₂ q c₂).map fun z => (z.1, Cache.sum c₁ z.2) :=
+  answer_sum_side (OracleComp.sumHandler d₁ d₂) Sum.inr (Cache.sum c₁) c₂ q rfl
+    (Cache.update_sum_inr c₁ c₂ q)
+
+/-- Running a left-lifted program under `answer (sumHandler d₁ d₂)` runs it under `answer d₁` on
+the left cache and leaves the right cache unchanged. -/
+theorem runWith_answer_sum_liftLeft {α : Type u}
+    (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι₂) → PMF (spec₂ q))
+    (prog : OracleComp spec₁ α) (c₁ : Cache spec₁) (c₂ : Cache spec₂) :
+    OracleComp.runWith (answer (OracleComp.sumHandler d₁ d₂))
+        (OracleComp.liftLeft (spec₂ := spec₂) prog) (Cache.sum c₁ c₂) =
+      (OracleComp.runWith (answer d₁) prog c₁).map fun p => (p.1, Cache.sum p.2 c₂) := by
+  induction prog using OracleComp.induction generalizing c₁ with
+  | pure _ => simp only [OracleComp.liftLeft_pure, OracleComp.runWith_pure, PMF.pure_map]
+  | query_bind q cont ih =>
+    rw [OracleComp.liftLeft_freeMBind, OracleComp.liftLeft_query, OracleComp.runWith_freeMBind,
+      OracleComp.runWith_query, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
+      answer_sum_inl, PMF.bind_map, PMF.map_bind]
+    exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
 
 end Cache
 
@@ -168,9 +188,7 @@ theorem memoizeSum_inr (dist₁ : ι₁ → PMF R₁) (dist₂ : ι₂ → PMF R
 private theorem mem_support_map_prod {α β γ : Type} (p : PMF (α × β)) (f : β → γ)
     {a : α} {c : γ} :
     (a, c) ∈ (p.map fun (x, y) => (x, f y)).support ↔ ∃ b, (a, b) ∈ p.support ∧ c = f b := by
-  rw [PMF.mem_support_map_iff]
-  exact ⟨fun ⟨⟨_, b⟩, h, he⟩ => by cases he; exact ⟨b, h, rfl⟩,
-    fun ⟨b, h, hc⟩ => ⟨(a, b), h, by rw [hc]⟩⟩
+  simp [Prod.ext_iff, eq_comm]
 
 /-- The supported outcomes of a left call are those of `memoize dist₁` on the first list, with the
 second list unchanged. -/
@@ -200,9 +218,9 @@ theorem run_interpret_memoizeSum_liftLeft (dist₁ : ι₁ → PMF R₁) (dist�
   induction prog using OracleComp.induction generalizing tr₁ with
   | pure a => simp [PMF.monad_pure_eq_pure]
   | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    simp only [liftLeft_bind, liftLeft_query, run_interpret_bind, run_interpret_query,
-      memoizeSum_inl, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
+    simp only [PFunctor.FreeM.bind_eq_bind, liftLeft_bind, liftLeft_query, run_interpret_bind,
+      run_interpret_query, memoizeSum_inl, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind,
+      Function.comp_def]
     exact congrArg (PMF.bind _) (funext fun ⟨ans, tr₁'⟩ => ih ans tr₁')
 
 /-- Running a right program under `memoizeSum` runs it under `memoize dist₂` on the second list
@@ -215,9 +233,9 @@ theorem run_interpret_memoizeSum_liftRight (dist₁ : ι₁ → PMF R₁) (dist�
   induction prog using OracleComp.induction generalizing tr₂ with
   | pure a => simp [PMF.monad_pure_eq_pure]
   | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    simp only [liftRight_bind, liftRight_query, run_interpret_bind, run_interpret_query,
-      memoizeSum_inr, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
+    simp only [PFunctor.FreeM.bind_eq_bind, liftRight_bind, liftRight_query, run_interpret_bind,
+      run_interpret_query, memoizeSum_inr, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind,
+      Function.comp_def]
     exact congrArg (PMF.bind _) (funext fun ⟨ans, tr₂'⟩ => ih ans tr₂')
 
 /-- If single memoized calls preserve a property `P₁` of the first list and a property `P₂` of the
@@ -249,13 +267,12 @@ theorem run_interpret_memoizeSum (dist₁ : ι₁ → PMF R₁) (dist₂ : ι₂
         (fun (res, st') => (res, Cache.sum (ofList st'.1) (ofList st'.2))) =
       runWith (answer (sumHandler (spec₁ := fun _ : ι₁ => R₁) (spec₂ := fun _ : ι₂ => R₂)
         dist₁ dist₂)) prog (Cache.sum (ofList st.1) (ofList st.2)) := by
-  rw [runWith_eq_run_interpret]
-  refine run_interpret_map_state _ _ (fun st => Cache.sum (ofList st.1) (ofList st.2)) ?_ prog st
-  rintro (q | q) ⟨tr₁, tr₂⟩
-  · rw [memoizeSum_inl, PMF.map_comp, answer_sum_inl, ← memoize_map_ofList, PMF.map_comp]
-    rfl
-  · rw [memoizeSum_inr, PMF.map_comp, answer_sum_inr, ← memoize_map_ofList, PMF.map_comp]
-    rfl
+  simpa only [runWith_eq_run_interpret] using
+    run_interpret_map_state _ _ (fun st => Cache.sum (ofList st.1) (ofList st.2))
+      (fun q ⟨_, _⟩ => by
+        rcases q with q | q <;>
+          simp only [memoizeSum_inl, memoizeSum_inr, answer_sum_inl, answer_sum_inr,
+            ← memoize_map_ofList, PMF.map_comp, Function.comp_def]) prog st
 
 /-- From two empty lists, `memoizeSum dist₁ dist₂` has the output distribution of the lazy random
 oracle `answer (sumHandler dist₁ dist₂)` started from the empty cache. -/
@@ -265,11 +282,9 @@ theorem map_fst_run_interpret_memoizeSum_nil (dist₁ : ι₁ → PMF R₁) (dis
       (runWith (answer (sumHandler (spec₁ := fun _ : ι₁ => R₁) (spec₂ := fun _ : ι₂ => R₂)
         dist₁ dist₂)) prog (fun _ => none)).map Prod.fst := by
   have hnil : Cache.sum (ofList ([] : List (ι₁ × R₁))) (ofList ([] : List (ι₂ × R₂))) =
-      fun _ => none := by
-    funext q
-    cases q <;> rfl
-  have h := congrArg (PMF.map Prod.fst) (run_interpret_memoizeSum dist₁ dist₂ prog ([], []))
-  simpa only [PMF.map_comp, Function.comp_def, hnil] using h
+      fun _ => none := funext fun | .inl _ => rfl | .inr _ => rfl
+  simpa only [PMF.map_comp, Function.comp_def, hnil] using
+    congrArg (PMF.map Prod.fst) (run_interpret_memoizeSum dist₁ dist₂ prog ([], []))
 
 end MemoizeSum
 

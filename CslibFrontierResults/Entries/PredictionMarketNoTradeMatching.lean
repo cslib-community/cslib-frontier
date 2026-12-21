@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.PredictionMarket.LMSR
@@ -29,14 +30,16 @@ register_result "nrtv-prediction-market-no-trade-agreement" where
     Cslib.GameTheory.PredictionMarket.isREE_commonValue_iff_omniscient_of_isFullyRevealing,
     Cslib.GameTheory.PredictionMarket.milgrom_stokey_no_trade
   ]
-  scope := "Finite state space Ω with nonnegative common prior P : Ω → ℝ and information \
-    partitions modeled as Setoid Ω. Section 26.2.2.3 of Pennock–Sami (2007) presents fully \
-    revealing rational expectations equilibria and no-trade results in prose and cites Aumann \
-    (1976) and Milgrom–Stokey (1982) in §26.7; here Aumann's agreement theorem, the omniscient-\
-    forecast characterization of fully revealing REE, and the finite-agent Milgrom–Stokey \
-    no-trade theorem (for risk-neutral zero-sum interim individually rational trades on a \
-    common-knowledge event) are formalized in full, with posterior conditions quantified over \
-    positive-probability states 0 < P ω to avoid null-cell division artifacts."
+  scope := "Finite state space Ω with information partitions modeled as Setoid Ω. Aumann's \
+    agreement and Milgrom–Stokey no-trade use a nonnegative common prior together with their \
+    stated positive-probability events or states. The fully revealing conditioning lemma leaves \
+    P unconstrained. IsREE and its common-value characterization additionally require \
+    IsMixedStrategy P, full state-space support ∀ ω, 0 < P ω, and a clearing operator that clears \
+    every unanimous valuation at its agreed price. Pennock–Sami (2007) describe \
+    quantity-dependent supply and demand, whereas the Lean iff starts with an already fully \
+    revealing price in a common-value model and an abstract clearing operator satisfying that \
+    unanimity condition. The finite-agent no-trade theorem covers risk-neutral zero-sum interim \
+    individually rational trades on a common-knowledge event."
 
 register_result "nrtv-divisible-order-matching-conp-complete" where
   title := "Divisible compound order matching with unlimited base events is coNP-complete"
@@ -55,14 +58,19 @@ register_result "nrtv-divisible-order-matching-conp-complete" where
     Cslib.GameTheory.PredictionMarket.DivisibleOrderMatching_mem_coNP,
     Cslib.GameTheory.PredictionMarket.DivisibleOrderMatching_coNPComplete
   ]
-  scope := "Compound conditional orders CompoundOrder with rational quantities/prices and CNF \
-    event/conditioning formulas over ℕ (encoded by encOrderList = encList encCompoundOrder). \
-    Proves full native multi-tape Turing-machine coNP-completeness (both UNSAT ≤ₚ \
-    DivisibleOrderMatching and a polynomial-time integer Farkas certificate verifier on at most \
-    O.length states via Farkas' lemma and Matrix.exists_int_nonneg_mulVec_eq), plus the LP \
-    objective equivalence of Theorem 26.6(i). Polynomial-time LP solving on Turing machines for \
-    Theorem 26.6(i) (O(log n) base securities) and Theorem 26.7 (indivisible matching) remain \
-    open under #7789."
+  scope := "Compound conditional orders CompoundOrder with signed rational quantities/prices and \
+    CNF event/conditioning formulas over ℕ (encoded by encOrderList = encList encCompoundOrder). \
+    Non-triviality in HasIndivisibleMatch, HasDivisibleMatch, and HasDivisibleMatchOn requires \
+    ∃ i, 0 < α i * |O[i].quantity|, ruling out vacuous matches that only accept zero-quantity \
+    orders. Prices p : ℚ are left unconstrained (generalizing the economic [0, 1] range while \
+    keeping the payoff formula, LP/Farkas dual characterizations, and coNP upper bound strictly \
+    more general; the UNSAT reduction emits only valid orders with quantity = 1 and \
+    price = 1 / 2 ∈ [0, 1]). Proves full native multi-tape Turing-machine coNP-completeness \
+    (both UNSAT ≤ₚ DivisibleOrderMatching and a polynomial-time integer Farkas certificate \
+    verifier on at most O.length states via Farkas' lemma and \
+    Matrix.exists_int_nonneg_mulVec_eq), plus the LP objective equivalence of Theorem 26.6(i). \
+    Polynomial-time LP solving on Turing machines for Theorem 26.6(i) (O(log n) base securities) \
+    and Theorem 26.7 (indivisible matching) remain open under #7789."
 
 register_result "nrtv-lmsr-conditional-securities" where
   title := "Conditional LMSR cost function, integral pricing, and post-trade share update"

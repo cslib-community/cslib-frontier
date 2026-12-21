@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyOracle
 public import CslibFrontier.Computability.Communication.Lifting.DensityCompiler
-public import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
+import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
 
 /-!
 # Discrepancy lifting with an adjustable polynomial exponent

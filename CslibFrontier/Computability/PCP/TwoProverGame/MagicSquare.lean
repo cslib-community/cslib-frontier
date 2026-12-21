@@ -202,13 +202,14 @@ theorem signProj₃_eq_zero {O₀ O₁ O₂ : 𝒜} (h₀ : O₀ * O₀ = 1) (h�
     fin_cases i <;> fin_cases j <;>
       first | exact Commute.refl _ | exact c₀₁ | exact c₀₂ | exact c₁₂ |
         exact c₀₁.symm | exact c₀₂.symm | exact c₁₂.symm
-  change signProj₃ (O 0) (O 1) (O 2) a = 0
-  rw [← jointProj_fin3 O hO a]
+  rw [show signProj₃ O₀ O₁ O₂ a = jointProj O hO (entry₃ a) from (jointProj_fin3 O hO a).symm]
   refine jointProj_eq_zero O hO (fun i => by fin_cases i <;> assumption)
-    (by rw [jointProd_fin3]; exact hprod) ?_
+    (by rw [jointProd_fin3]; exact hprod) fun h => ?_
   obtain ⟨a₀, a₁, a₂⟩ := a
-  cases t <;> cases a₀ <;> cases a₁ <;> cases a₂ <;>
-    simp_all [xor₃, entry₃, Fin.prod_univ_three] <;> norm_num
+  simp only [Fin.prod_univ_three, entry₃, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val, ← Complex.ofReal_mul, ← BitString.signVal_xor] at h
+  cases h1 : (a₀ ^^ a₁) ^^ a₂ <;> cases t <;>
+    simp [xor₃, signVal, h1] at ha h <;> norm_num at h
 
 end Operator
 
@@ -440,11 +441,15 @@ noncomputable def pauliSolution : MagicSquareSolution (Matrix (Bool × Bool) (Bo
     fin_cases r <;> fin_cases c <;> simp [hX, hZ]
   mul_self r c := by fin_cases r <;> fin_cases c <;> simp [← mul_kronecker_mul]
   commute_row r c c' := by
+    wlog hlt : c < c' generalizing c c'
+    · exact (eq_or_lt_of_le (not_lt.mp hlt)).elim (· ▸ Commute.refl _) fun h => (this c' c h).symm
     fin_cases r <;> fin_cases c <;> fin_cases c' <;>
-      simp [Commute, SemiconjBy, ← mul_kronecker_mul]
+      first | exact absurd hlt (by decide) | simp [Commute, SemiconjBy, ← mul_kronecker_mul]
   commute_col r r' c := by
+    wlog hlt : r < r' generalizing r r'
+    · exact (eq_or_lt_of_le (not_lt.mp hlt)).elim (· ▸ Commute.refl _) fun h => (this r' r h).symm
     fin_cases r <;> fin_cases r' <;> fin_cases c <;>
-      simp [Commute, SemiconjBy, ← mul_kronecker_mul]
+      first | exact absurd hlt (by decide) | simp [Commute, SemiconjBy, ← mul_kronecker_mul]
   row_mul r := by fin_cases r <;> simp [← mul_kronecker_mul]
   col_mul c := by fin_cases c <;> simp [← mul_kronecker_mul]
 
@@ -461,10 +466,11 @@ noncomputable def magicSquareStrategy :
 /-- The perfect strategy is the strategy of the Mermin–Peres square, embedded in Alice's and Bob's
 halves, and its transpose. -/
 theorem toCommuting_magicSquareStrategy :
-    magicSquareStrategy.toCommuting = (pauliSolution.map kroneckerOne).strategy
-      (pauliSolution.transpose.map oneKronecker)
-      (AlgState.vector (maxEntangled (Bool × Bool)) norm_maxEntangled)
-      (fun _ _ _ _ => commute_kroneckerOne_oneKronecker _ _) := by
+    magicSquareStrategy.toCommuting =
+      (pauliSolution.map (kroneckerOne (ι := Bool × Bool) (κ := Bool × Bool))).strategy
+        (pauliSolution.transpose.map (oneKronecker (ι := Bool × Bool) (κ := Bool × Bool)))
+        (AlgState.vector (maxEntangled (Bool × Bool)) norm_maxEntangled)
+        (fun _ _ _ _ => commute_kroneckerOne_oneKronecker _ _) := by
   refine CommutingStrategy.ext rfl
     (funext fun r => Measurement.ext fun (a₀, a₁, a₂) => ?_)
     (funext fun c => Measurement.ext fun (b₀, b₁, b₂) => ?_)

@@ -443,19 +443,19 @@ theorem rsd_isEqualTreatmentOfEquals {n : ℕ} (p : Profile n) :
 
 /-- `rsd` is strongly `sd`-strategy-proof. -/
 theorem rsd_isSDStrategyProof {n : ℕ} : IsSDStrategyProof (rsd (n := n)) := by
-  intro p i π' k
+  intro p i π' a
   have heval : ∀ (q : Profile n),
-      upperContourSum (p i) (rsd q i) k =
+      SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (rsd q i) a =
         (Nat.factorial n : ℝ)⁻¹ *
           ∑ σ : Equiv.Perm (Fin n),
-            if (p i).symm (serialDictatorship q σ i) ≤ k then (1 : ℝ) else 0 := by
+            if (p i).symm (serialDictatorship q σ i) ≤ (p i).symm a then (1 : ℝ) else 0 := by
     intro q
-    rw [upperContourSum_eq_sum_filter]
+    rw [SocialChoice.upperMass_ofPerm]
     simp_rw [rsd_apply, ← Finset.mul_sum]
     congr 1
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun σ _ => ?_
-    by_cases hk : (p i).symm (serialDictatorship q σ i) ≤ k
+    by_cases hk : (p i).symm (serialDictatorship q σ i) ≤ (p i).symm a
     · simp only [hk, ↓reduceIte]
       rw [Finset.sum_eq_single (serialDictatorship q σ i)]
       · simp
@@ -471,7 +471,7 @@ theorem rsd_isSDStrategyProof {n : ℕ} : IsSDStrategyProof (rsd (n := n)) := by
   refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun σ _ => ?_)
     (inv_nonneg.mpr (Nat.cast_nonneg _))
   have hle := serialDictatorship_strategyProof p σ i π'
-  by_cases h : (p i).symm (serialDictatorship (Function.update p i π') σ i) ≤ k
+  by_cases h : (p i).symm (serialDictatorship (Function.update p i π') σ i) ≤ (p i).symm a
   · simp [h, hle.trans h]
   · simp only [h, ↓reduceIte]; split_ifs <;> norm_num
 
@@ -763,9 +763,11 @@ theorem not_isSDEnvyFree_rsd_three :
   obtain ⟨r00, r01, _⟩ := rsd_profileThree_row0
   obtain ⟨r20, r21, _⟩ := rsd_profileThree_row2
   have hs : ∀ x : Fin 3 → ℝ,
-      upperContourSum (profileThree 0) x 1 = x 0 + x 1 := by
+      SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (profileThree 0)) x 1 = x 0 + x 1 := by
     intro x
-    simp only [upperContourSum, profileThree, Matrix.cons_val_zero, Equiv.refl_apply]
+    have h1 : (1 : Fin 3) = profileThree 0 1 := rfl
+    rw [h1, SocialChoice.upperMass_ofPerm_apply]
+    simp only [profileThree, Matrix.cons_val_zero, Equiv.refl_apply]
     have hiic : Finset.Iic (1 : Fin 3) = {0, 1} := by decide
     rw [hiic, Finset.sum_pair (by decide)]
   rw [hs, hs, r00, r01, r20, r21] at h02
@@ -809,19 +811,22 @@ theorem rsd_ineffProfileFour_strictly_dominated :
     · fin_cases i <;> simp [Q, Fin.sum_univ_four] <;> norm_num
     · fin_cases o <;> simp [Q, Fin.sum_univ_four] <;> norm_num
   · intro i
-    have hsum0 : ∀ (π : Equiv.Perm (Fin 4)) (x : Fin 4 → ℝ),
-        upperContourSum π x 0 = x (π 0) := fun π x => by
-      simp [upperContourSum, show Finset.Iic (0 : Fin 4) = {0} by decide]
+    have hQ : ∀ j o : Fin 4, Q j o =
+        if j.val < 2 then (if o.val = 0 ∨ o.val = 2 then 1 / 2 else 0)
+        else (if o.val = 1 ∨ o.val = 3 then 1 / 2 else 0) := fun _ _ => rfl
     have hdom_row : ∀ (i k : Fin 4),
-        upperContourSum (rsdIneffProfileFour i) (rsd rsdIneffProfileFour i) k ≤
-          upperContourSum (rsdIneffProfileFour i) (Q i) k := by
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (rsd rsdIneffProfileFour i) (rsdIneffProfileFour i k) ≤
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (Q i) (rsdIneffProfileFour i k) := by
       intro i k
       have hval : ∀ (j k : Fin 4),
           (rsdIneffProfileFour j k).val =
             (if j.val < 2 then k.val
              else ![1, 0, 3, 2] k) := by decide
       have heval : ∀ (x : Fin 4 → ℝ),
-          upperContourSum (rsdIneffProfileFour i) x k =
+          SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i)) x
+              (rsdIneffProfileFour i k) =
             (if (0 : Fin 4) ≤ k then x (rsdIneffProfileFour i 0) else 0) +
             (if (1 : Fin 4) ≤ k then x (rsdIneffProfileFour i 1) else 0) +
             (if (2 : Fin 4) ≤ k then x (rsdIneffProfileFour i 2) else 0) +
@@ -829,25 +834,23 @@ theorem rsd_ineffProfileFour_strictly_dominated :
         intro x
         have hf : Finset.Iic k = Finset.univ.filter fun r : Fin 4 => r ≤ k := by
           ext r; simp
-        rw [upperContourSum, hf, Finset.sum_filter, Fin.sum_univ_four]
-      have hQ : ∀ j o : Fin 4, Q j o =
-          if j.val < 2 then (if o.val = 0 ∨ o.val = 2 then 1 / 2 else 0)
-          else (if o.val = 1 ∨ o.val = 3 then 1 / 2 else 0) := fun _ _ => rfl
+        rw [SocialChoice.upperMass_ofPerm_apply, hf, Finset.sum_filter, Fin.sum_univ_four]
       rw [heval, heval]
       simp_rw [hQ, rsd_ineffProfileFour_apply, hval]
       fin_cases i <;> fin_cases k <;> norm_num
-    have hstrict_row : ∀ i : Fin 4,
-        upperContourSum (rsdIneffProfileFour i) (rsd rsdIneffProfileFour i) 0 <
-          upperContourSum (rsdIneffProfileFour i) (Q i) 0 := by
-      intro i
-      rw [hsum0, hsum0]
-      have hQ : ∀ j o : Fin 4, Q j o =
-          if j.val < 2 then (if o.val = 0 ∨ o.val = 2 then 1 / 2 else 0)
-          else (if o.val = 1 ∨ o.val = 3 then 1 / 2 else 0) := fun _ _ => rfl
+    have hstrict_row :
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (rsd rsdIneffProfileFour i) (rsdIneffProfileFour i 0) <
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (rsdIneffProfileFour i))
+          (Q i) (rsdIneffProfileFour i 0) := by
+      rw [SocialChoice.upperMass_ofPerm_apply, SocialChoice.upperMass_ofPerm_apply,
+        show Finset.Iic (0 : Fin 4) = {0} by decide, Finset.sum_singleton, Finset.sum_singleton]
       have hval0 : ∀ j : Fin 4, (rsdIneffProfileFour j 0).val = if j.val < 2 then 0 else 1 := by
         decide
       rw [hQ, rsd_ineffProfileFour_apply, hval0]
       fin_cases i <;> norm_num
-    exact ⟨hdom_row i, 0, hstrict_row i⟩
+    refine ⟨fun a => ?_, rsdIneffProfileFour i 0, hstrict_row⟩
+    obtain ⟨k, rfl⟩ := (rsdIneffProfileFour i).surjective a
+    exact hdom_row i k
 
 end Cslib.GameTheory.RandomAssignment

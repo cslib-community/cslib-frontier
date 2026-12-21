@@ -8,9 +8,9 @@ module
 
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
+import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Probability.PMF.Uniform
@@ -24,7 +24,7 @@ import Mathlib.Tactic.NormNum
 
 Exercises `CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck` across:
 - Completeness, full honest-receiver view simulation, and adaptive-receiver simulation at
-  `d = 1`, `d = 2` (parity with `MaskedMulCheck`, `AdaptiveMulCheck`, `MulCheck`, and
+  `d = 1`, `d = 2` (parity with `MaskedMulCheck`, `MulCheck`, and
   `Circuit`), and `d = actSpendDegree = 9` over prime fields (`ZMod 5`, `ZMod 11`), binary
   fields (`BinaryField 2`, `BinaryField 4`), and a non-field ring with zero divisors
   (`ZMod 4`).
@@ -283,14 +283,14 @@ private theorem coeff1_spendPoly_eq (w v : Fin 2 → ZMod 5) :
     simp [m0, m1] at h0
   have hsub_supp : (spendPoly (R := ZMod 5)).support ⊆ ({m0, m1} : Finset (Fin 2 →₀ ℕ)) := by
     intro m hm
-    rw [hsp, MvPolynomial.mem_support_iff, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+    rw [hsp, MvPolynomial.mem_support_iff, AddMonoidAlgebra.coeff_sub, sub_apply,
       MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial] at hm
     rw [Finset.mem_insert, Finset.mem_singleton]
     by_cases h0 : m0 = m
     · exact Or.inl h0.symm
     · by_cases h1 : m1 = m
       · exact Or.inr h1.symm
-      · simp [h0, h1] at hm
+      · simp [Ne.symm h0, Ne.symm h1] at hm
   rw [qsHomogPoly]
   have hrewrite : (spendPoly (R := ZMod 5)).support.sum (fun m =>
       Polynomial.C ((spendPoly (R := ZMod 5)).coeff m) *
@@ -302,11 +302,11 @@ private theorem coeff1_spendPoly_eq (w v : Fin 2 → ZMod 5) :
     simp [MvPolynomial.notMem_support_iff.mp hm]
   rw [hrewrite, Finset.sum_pair hm_ne, Polynomial.coeff_add]
   have hc0 : (spendPoly (R := ZMod 5)).coeff m0 = 1 := by
-    rw [hsp, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_monomial,
-      MvPolynomial.coeff_monomial, ite_eq_left rfl, ite_eq_right hm_ne.symm, sub_zero]
+    rw [hsp, AddMonoidAlgebra.coeff_sub, sub_apply, MvPolynomial.coeff_monomial,
+      MvPolynomial.coeff_monomial, ite_eq_left rfl, ite_eq_right hm_ne, sub_zero]
   have hc1 : (spendPoly (R := ZMod 5)).coeff m1 = -1 := by
-    rw [hsp, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_monomial,
-      MvPolynomial.coeff_monomial, ite_eq_right hm_ne, ite_eq_left rfl, zero_sub]
+    rw [hsp, AddMonoidAlgebra.coeff_sub, sub_apply, MvPolynomial.coeff_monomial,
+      MvPolynomial.coeff_monomial, ite_eq_right hm_ne.symm, ite_eq_left rfl, zero_sub]
   have hs0 : (m0.sum fun _ e => e) = 9 := Finsupp.sum_single_index rfl
   have hs1 : (m1.sum fun _ e => e) = 1 := Finsupp.sum_single_index rfl
   have hp0 : (∏ i : Fin 2, qsWirePoly w v i ^ m0 i) = qsWirePoly w v 0 ^ 9 := by
@@ -1248,7 +1248,7 @@ example (w : Fin 1 → ZMod 4) :
       (voleWorld (ZMod 4) 2).eval do
         let receiver ← ProbOracleComp.query (.inr ())
         let result ← (maskedMulCheck deg2SharedWire deg2SharedWire deg2SharedWire).run () w
-        return (receiver, result.1) :=
+        return (receiver, result.transcript) :=
   maskedMulCheckView_eq_run _ _ _ w
 
 private def deg2AdaptiveReceiver (z : ZMod 4) :

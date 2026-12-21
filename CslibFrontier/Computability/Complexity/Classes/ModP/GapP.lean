@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.Complexity.Classes.SPP.FewP
+import CslibFrontier.Computability.Complexity.Classes.Counting.GapSubring
 
 /-!
 # GapP and modular counting
@@ -42,17 +43,8 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α} {k : ℕ}
 /-- A positive fixed modulus admits a #P count with the same residue as any GapP function.
 The modulus is fixed before the input, so scaling by `k - 1` uses #P constant multiplication. -/
 theorem GapP.exists_SharpP_emod {g : α → ℤ} (hg : g ∈ GapP enc) (hk : 0 < k) :
-    ∃ f ∈ SharpP enc, ∀ a, (f a : ℤ) % k = g a % k := by
-  obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
-  refine ⟨f₁ + (fun _ => k - 1) * f₂,
-    SharpP.add_mem h₁ (SharpP.mul_mem (SharpP.natCast_mem (k - 1)) h₂), fun a => ?_⟩
-  have heq : ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) =
-      (f₁ a : ℤ) - f₂ a + k * f₂ a := by
-    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub (by lia : 1 ≤ k)]
-    push_cast
-    ring
-  change ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) % k = g a % k
-  rw [heq, hg a, Int.add_mul_emod_self_left]
+    ∃ f ∈ SharpP enc, ∀ a, (f a : ℤ) % k = g a % k :=
+  exists_emod_of_mem_gapSet (SharpP.subsemiring enc) hg hk
 
 /-- For a positive fixed modulus, nonzero residues of GapP functions define `ModP`. -/
 theorem mem_ModP_iff_exists_GapP (hk : 0 < k) :

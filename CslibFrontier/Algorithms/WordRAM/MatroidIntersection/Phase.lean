@@ -137,12 +137,9 @@ theorem exists_phase_code :
   let T := exchTables indep₁ indep₂ (List.finRange n) I
   let N := searchNetwork T
   let f := Network.Flow.zero N
-  have sep := hc.1
   have below : b.base + n ≤ sb := hlo.trans ((Nat.le_add_right _ _).trans hc.1)
-  have hs : mb + (2 + n) ^ 2 ≤ sb + ekScratch (2 + n) := by
-    change mb + (2 + n) * (2 + n) ≤ sb at sep
-    rw [Nat.pow_two]
-    omega
+  have hs : mb + (2 + n) ^ 2 ≤ sb + ekScratch (2 + n) :=
+    Nat.pow_two _ ▸ hc.1.trans (Nat.le_add_right _ _)
   obtain ⟨y, e₁, bits, _, hd, hbfs, hp⟩ := searchRun b indep₁ indep₂ I mb sb (d.comap S)
     (hb.comap S) hm p.oracle p.search hr₁ hr₂ hw hc hlo (p.cursor ▸ hs) (p.cursor ▸ hlim)
   let u := y.extend S d
@@ -175,12 +172,12 @@ theorem exists_phase_code :
     have B := (aa 6).trans bit
     have O := (aa 7).trans path
     have predEnd : predAddr c 0 + n + 2 = sb + ekScratch (2 + n) := by dsimp [c, ekScratch]; omega
-    have pathEnd : Fits w (sb + ekScratch (2 + n) + n) := hw.of_le (by omega)
+    have pathEnd : Fits w (sb + ekScratch (2 + n) + n) := by fits
     have pos : f.resDist N.t < 2 + n := hd N.t ▸ hbfs.mpr reached
     obtain ⟨walk, z, _, hlen, _, _, e₃, zbits, zcommon, zcard, _⟩ :=
       tracebackAugment_exec_of_predecessors b h₁ h₂ I (a.comap A) B (mem ▸ bits)
-        (by change Fits w (a.regs (A 7) + n); rw [O]; exact pathEnd)
-        (fun i => hw.of_le (by omega))
+        (show Fits w (a.regs (A 7) + n) from O.symm ▸ pathEnd)
+        (fun i => by fits)
         (by change a.regs (A 0) + n + 2 ≤ a.regs (A 7); rw [P, O, predEnd])
         (fun j hj _ owned => by
           change a.regs (A 7) ≤ j at hj

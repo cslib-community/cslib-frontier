@@ -161,20 +161,18 @@ theorem stepChar_spec {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) {u a : ℕ}
       fun v hv => ⟨Function.update_of_ne (by omega) _ _, rfl⟩⟩
     refine
       { one_le := by dsimp only; omega
-        str_zero := by update_simp; exact hT.str_zero
-        depth_zero := by update_simp; exact hT.depth_zero
+        str_zero := by update_simp using hT.str_zero
+        depth_zero := by update_simp using hT.depth_zero
         term_zero := hT.term_zero
         str_ne_nil := fun w hw0 hws => by
           dsimp only at hws
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hws) with hlt | rfl
-          · update_simp; exact hT.str_ne_nil w hw0 hlt
-          · update_simp
-            exact List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil a [])
+          · update_simp using hT.str_ne_nil w hw0 hlt
+          · update_simp using List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil a [])
         depth_eq := fun w hws => by
           dsimp only at hws
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hws) with hlt | rfl
-          · update_simp
-            exact hT.depth_eq w hlt
+          · update_simp using hT.depth_eq w hlt
           · update_simp
             rw [hT.depth_eq u hu, List.length_append, List.length_singleton]
         str_inj := fun x hx y hy hxy => by
@@ -201,7 +199,7 @@ theorem stepChar_spec {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) {u a : ℕ}
           · rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx) with hxl | rfl
             · have hlt_s := hT.trie_lt x hxl c hc
               refine (hT.trie_spec x hxl c hc).imp_right fun ⟨hpos, hstr⟩ => ⟨hpos, ?_⟩
-              update_simp; exact hstr
+              update_simp using hstr
             · exact Or.inl (hT.trie_oob s (Nat.le_refl s) c)
         parent_exists := fun w hw0 hws => by
           dsimp only at hws ⊢
@@ -209,14 +207,14 @@ theorem stepChar_spec {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) {u a : ℕ}
           · obtain ⟨u₀, hu₀w, a₀, ha₀, ht₀, hs₀⟩ := hT.parent_exists w hw0 hwl
             have hne_ua : ¬(u₀ = u ∧ a₀ = a) := fun ⟨rfl, rfl⟩ => by omega
             refine ⟨u₀, hu₀w, a₀, ha₀, by simpa only [hne_ua, ↓reduceIte] using ht₀, ?_⟩
-            update_simp; exact hs₀
+            update_simp using hs₀
           · exact ⟨u, hu, a, ha, by simp, by update_simp⟩
         trie_oob := fun x hx c => by
           dsimp only at hx ⊢
           rw [ite_eq_right (by omega), hT.trie_oob x (by omega) c]
         depth_oob := fun x hx => by
           dsimp only at hx
-          update_simp; exact hT.depth_oob x (by omega)
+          update_simp using hT.depth_oob x (by omega)
         term_oob := fun x hx => hT.term_oob x (by dsimp only at hx; omega) }
   · rcases hT.trie_spec u hu a ha with hnil | ⟨hpos, hstr⟩
     · exact absurd hnil h0
@@ -334,11 +332,10 @@ theorem build_trie_spec (P : List (List ℕ)) (σ : ℕ)
       dsimp only [T₂, PTrie.insertPat]
       split_ifs with hpos
       · exact { hT₁ with
-          term_zero := by update_simp; exact hT₁.term_zero
+          term_zero := by update_simp using hT₁.term_zero
           term_oob := fun x hx => by
             dsimp only [T₁, u] at hu_lt hx
-            update_simp
-            exact hT₁.term_oob x hx }
+            update_simp using hT₁.term_oob x hx }
       · exact hT₁
     have hnum₂ : T₂.numStates ≤ totalPatternLen (Q ++ [p]) + 1 := by
       have : totalPatternLen (Q ++ [p]) = totalPatternLen Q + p.length := by

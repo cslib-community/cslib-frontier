@@ -28,13 +28,10 @@ weights are constant in the input sum and have cost `1`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.ofWeightedThresholdOp`,
   `Cslib.Circuits.Boolean.WeightedThreshold.ofWeightedThreshold`: embedding of the weighted
   threshold signature into the activation signature.
-* `Cslib.Circuits.Boolean.WeightedThreshold.activationLineWeight`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.activationInputWeight`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.activationGateWeight`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.activationInputGates`: aggregated wire coefficients
-  and input-reading gates.
+* `Cslib.Circuits.Boolean.WeightedThreshold.activationInputGates`: gates with a nonzero
+  aggregated direct-input coefficient.
 * `Cslib.Circuits.Boolean.WeightedThreshold.activationBlockDecomposition`: gate-by-gate scalar
-  block decomposition.
+  block decomposition, specializing `weightedBlockDecomposition`.
 
 ## Main results
 
@@ -87,157 +84,32 @@ instance preserves_ofWeightedThreshold :
     ofWeightedThreshold.Preserves interpretation activationInterpretation :=
   ⟨fun _ _ => rfl⟩
 
-/-- The combined coefficient of an actual wire in an activation line, summing all slots that
-read it. -/
-def activationLineWeight (line : Line activationSignature n g) (wire : Wire n g) : ℝ :=
-  ∑ a with line.wires a = wire, line.op.weight a
-
-/-- Regrouping argument slots by actual wire preserves their weighted sum. -/
-private theorem sum_activationLineWeight_mul (line : Line activationSignature n g)
-    (values : Wire n g → ℝ) :
-    ∑ a, line.op.weight a * values (line.wires a) =
-      ∑ wire, activationLineWeight line wire * values wire := by
-  rw [← sum_fiberwise univ line.wires (fun a => line.op.weight a * values (line.wires a))]
-  apply sum_congr rfl
-  intro wire _
-  rw [activationLineWeight, sum_mul]
-  apply sum_congr rfl
-  intro a ha
-  rw [(mem_filter.mp ha).2]
-
-/-- An activation line's value splits into its aggregated input and gate contributions. -/
-theorem activationLine_eval_eq (line : Line activationSignature n g)
-    (x : Fin n → Bool) (z : Fin g → Bool) :
-    line.eval activationInterpretation x z = line.op.activate
-      ((∑ i, activationLineWeight line (.input i) * (x i).toNat) +
-      ∑ j, activationLineWeight line (.gate j) * (z j).toNat) := by
-  unfold Line.eval activationInterpretation
-  dsimp only [Function.comp_apply]
-  congr 1
-  rw [sum_activationLineWeight_mul line (fun wire => (Wire.elim x z wire).toNat)]
-  rw [← (Wire.equiv n g).symm.sum_comp (fun wire =>
-    activationLineWeight line wire * ((Wire.elim x z wire).toNat : ℝ)), Fintype.sum_sum_type]
-  rfl
-
-/-- The direct coefficient of an original input in an activation-program gate. -/
-def activationInputWeight (p : Program activationSignature n g)
-    (gate : Fin g) (input : Fin n) : ℝ :=
-  activationLineWeight (p.lines gate) (.input input)
-
-/-- The coefficient of an internal gate in another gate of an activation program. -/
-def activationGateWeight (p : Program activationSignature n g) (gate prior : Fin g) : ℝ :=
-  activationLineWeight (p.lines gate) (.gate prior)
-
-/-- A native activation-program gate applies its activation to the sum of its aggregated
-input and gate contributions. -/
-theorem eval_activationGate_eq (p : Program activationSignature n g)
-    (x : Fin n → Bool) (gate : Fin g) :
-    p.eval activationInterpretation x gate = (p.lines gate).op.activate
-      ((∑ i, activationInputWeight p gate i * (x i).toNat) +
-      ∑ j, activationGateWeight p gate j * (p.eval activationInterpretation x j).toNat) := by
-  rw [← p.lines_eval activationInterpretation x gate, activationLine_eval_eq]
-  rfl
-
-/-- A gate has zero coefficient on its own output and on later gate outputs. -/
-private theorem activationGateWeight_eq_zero_of_le (p : Program activationSignature n g)
-    (gate prior : Fin g) (h : gate ≤ prior) : activationGateWeight p gate prior = 0 := by
-  unfold activationGateWeight activationLineWeight
-  apply sum_eq_zero
-  intro a ha
-  exact (not_lt_of_ge h (p.lt_of_lines_wires_eq_gate gate a prior (mem_filter.mp ha).2)).elim
-
 /-- The gates of an activation program with a nonzero aggregated direct-input coefficient. -/
 noncomputable def activationInputGates (p : Program activationSignature n g) : Finset (Fin g) :=
-  univ.filter fun gate => ∃ i, activationInputWeight p gate i ≠ 0
-
-/-- A gate belongs to `activationInputGates p` if and only if it has a nonzero direct-input
-weight. -/
-@[simp]
-theorem mem_activationInputGates (p : Program activationSignature n g) (gate : Fin g) :
-    gate ∈ activationInputGates p ↔ ∃ i, activationInputWeight p gate i ≠ 0 := by
-  classical
-  simp [activationInputGates]
-
-/-- Every input coefficient vanishes at a gate outside `activationInputGates p`. -/
-theorem activationInputWeight_eq_zero_of_not_mem (p : Program activationSignature n g)
-    {gate : Fin g} (h : gate ∉ activationInputGates p) (i : Fin n) :
-    activationInputWeight p gate i = 0 := by
-  by_contra hi
-  exact h ((mem_activationInputGates p gate).mpr ⟨i, hi⟩)
-
-private theorem masked_activation_succ (p : Program activationSignature n g)
-    (gate : Fin g) (x : Fin n → Bool) :
-    (fun j : Fin g => if j.val < gate.val + 1 then
-        p.eval activationInterpretation x j else false) =
-      Function.update
-        (fun j => if j.val < gate.val then p.eval activationInterpretation x j else false)
-        gate ((p.lines gate).op.activate
-          ((∑ i, activationInputWeight p gate i * (x i).toNat) +
-          ∑ j, activationGateWeight p gate j *
-            (if j.val < gate.val then
-              p.eval activationInterpretation x j else false).toNat)) := by
-  rw [ite_val_lt_succ_eq_update, eval_activationGate_eq p x gate,
-    sum_mul_toNat_congr_of_lt (activationGateWeight_eq_zero_of_le p gate)
-      (v := fun j => if j.val < gate.val then p.eval activationInterpretation x j else false)
-      fun j hj => by simp [hj]]
-
-private theorem masked_activation_step (p : Program activationSignature n g)
-    (T : Fin g → ℕ)
-    (hT : ∀ j ∈ activationInputGates p, ChangesAtMost (p.lines j).op.activate (T j))
-    (gate : Fin g) :
-    (BlockKind.oneDim (if gate ∈ activationInputGates p then T gate else 0)).Step
-      (fun x j => if j.val < gate.val then p.eval activationInterpretation x j else false)
-      (fun x j => if j.val < gate.val + 1 then
-        p.eval activationInterpretation x j else false) := by
-  classical
-  by_cases hgate : gate ∈ activationInputGates p
-  · simp only [hgate, ite_true, BlockKind.Step]
-    exact ⟨activationInputWeight p gate,
-      fun z t => Function.update z gate ((p.lines gate).op.activate
-        (t + ∑ j, activationGateWeight p gate j * (z j).toNat)),
-      fun z => ((hT gate hgate).comp_monotone (monotone_id.add_const _)).comp
-        (Function.update z gate),
-      masked_activation_succ p gate⟩
-  · simp only [hgate, ite_false, BlockKind.Step]
-    exact ⟨fun _ => 0,
-      fun z _ => Function.update z gate ((p.lines gate).op.activate
-        (∑ j, activationGateWeight p gate j * (z j).toNat)),
-      fun _ => ChangesAtMost.const _, fun x => by
-        simpa only [activationInputWeight_eq_zero_of_not_mem p hgate, zero_mul, sum_const_zero,
-          zero_add] using masked_activation_succ p gate x⟩
+  univ.filter fun gate => ∃ i, wireWeight (p.lines gate) ActivationOp.weight (.input i) ≠ 0
 
 /-- Revealing the gate evaluation of an activation program one gate at a time gives a scalar
 block decomposition with per-gate change bounds `T`. -/
-noncomputable def activationBlockDecomposition (p : Program activationSignature n g)
+noncomputable abbrev activationBlockDecomposition (p : Program activationSignature n g)
     (readout : (Fin g → Bool) → Bool) (T : Fin g → ℕ)
     (hT : ∀ j ∈ activationInputGates p, ChangesAtMost (p.lines j).op.activate (T j)) :
     BlockDecomposition
-      (fun x => readout (p.eval activationInterpretation x)) (Fin g → Bool) where
-  length := g
-  kind := fun i => .oneDim
-    (if h : i < g then if ⟨i, h⟩ ∈ activationInputGates p then T ⟨i, h⟩ else 0 else 0)
-  history := fun i x j => if j.val < i then p.eval activationInterpretation x j else false
-  output := readout
-  history_zero := by simp
-  step := fun i hi => by
-    simpa only [dite_eq_left hi] using masked_activation_step p T hT ⟨i, hi⟩
-  output_history := fun x => by simp
+      (fun x => readout (p.eval activationInterpretation x)) (Fin g → Bool) :=
+  weightedBlockDecomposition p ActivationOp.weight ActivationOp.activate readout
+    (activationInputGates p) T
+    (fun _ hj i => by
+      classical
+      by_contra hi
+      exact hj (mem_filter.mpr ⟨mem_univ _, i, hi⟩))
+    hT
 
 /-- Each input-reading gate `j` costs `max 1 (4 * T j)`, and every other gate costs `1`. -/
 theorem cost_activationBlockDecomposition (p : Program activationSignature n g)
     (readout : (Fin g → Bool) → Bool) (T : Fin g → ℕ)
     (hT : ∀ j ∈ activationInputGates p, ChangesAtMost (p.lines j).op.activate (T j)) :
     (activationBlockDecomposition p readout T hT).cost =
-      ∏ j ∈ activationInputGates p, max 1 (4 * T j) := by
-  classical
-  simp only [BlockDecomposition.cost, activationBlockDecomposition,
-    ← Fin.prod_univ_eq_prod_range, dite_eq_left, Fin.isLt]
-  have hcost (j : Fin g) :
-      (BlockKind.oneDim (if j ∈ activationInputGates p then T j else 0)).cost =
-        if j ∈ activationInputGates p then max 1 (4 * T j) else 1 := by
-    rw [cost_oneDim_eq_max]
-    split_ifs <;> simp
-  simp only [hcost, Finset.prod_ite_mem, Finset.univ_inter]
+      ∏ j ∈ activationInputGates p, max 1 (4 * T j) :=
+  cost_weightedBlockDecomposition ..
 
 /-- **C4: mixed activation gate costs.** If an activation program computes `f` through a Boolean
 readout of its gate values, and each input-reading gate `j` has activation changing at most `T j`

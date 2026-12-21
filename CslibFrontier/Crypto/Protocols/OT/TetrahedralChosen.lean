@@ -49,7 +49,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.OT.Tetrahedral
 
-open Cslib.Crypto.Protocols.OT (otSelect)
+open Cslib.Crypto.Protocols.OT (otSelect pair_eq_of_otSelect_eq)
 
 /-- Bob's one-bit announcement aligns his random selection with his chosen input. -/
 @[expose] def choiceOffset (k : Fin 24) (choice : Bool) : Bool :=
@@ -95,13 +95,6 @@ private theorem select_masks (pads bits : Bool × Bool) (offset choice : Bool) :
     otSelect (chosenMasks pads bits offset) choice =
       (otSelect bits choice ^^ otSelect pads (offset ^^ choice)) := by
   cases offset <;> cases choice <;> rfl
-
-private theorem pair_eq_of_select (a b : Bool × Bool) (c : Bool)
-    (h : otSelect a c = otSelect b c) (h' : otSelect a (!c) = otSelect b (!c)) :
-    a = b := by
-  cases c
-  · exact Prod.ext h h'
-  · exact Prod.ext h' h
 
 /-- Correctness for every input pair, desired selection and actual shuffle. -/
 theorem chosen_correctness : ∀ (bits : Bool × Bool) (choice : Bool) (k : Fin 24),
@@ -179,7 +172,7 @@ private theorem bob_fiber (bits : Bool × Bool) (choice : Bool) (v : ChosenView 
     have hs : (receiverOutput k).1 = v.forward.selection := congrArg BobView.selection hf
     have hr : (receiverOutput k).2 = v.forward.received := congrArg BobView.received hf
     have ho : choiceOffset k choice = v.offset := by rw [choiceOffset, hs, ← hOffset]
-    have hm := pair_eq_of_select _ _ choice (selected.trans (by rw [hr, ← hSelected]))
+    have hm := pair_eq_of_otSelect_eq choice (selected.trans (by rw [hr, ← hSelected]))
       (other.trans ((xor_eq_right _ _ _).mpr hOther))
     cases v
     exact (ChosenView.mk.injEq ..).mpr ⟨hf, ho, hm⟩

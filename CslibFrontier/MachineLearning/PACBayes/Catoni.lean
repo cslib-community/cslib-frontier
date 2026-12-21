@@ -10,11 +10,9 @@ module
 public import CslibFrontier.MachineLearning.PACBayes.Basic
 import CslibFrontier.Probability.DonskerVaradhan
 import CslibFrontier.Probability.SubGaussian
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.Integral
 import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # PAC-Bayes bounds for general measurable spaces: Catoni, Hoeffding, and Gibbs oracle bounds
@@ -163,17 +161,13 @@ theorem catoniPhi_mem_Icc {c p : ℝ} (hc : 0 < c) (hp : p ∈ Icc (0 : ℝ) 1) 
   rw [catoniPhi]
   constructor
   · refine div_nonneg (neg_nonneg.mpr (log_nonpos hpos.le hmem.2)) hc.le
-  · have hlog : -c ≤ log (1 - p * (1 - exp (-c))) :=
-      (log_exp (-c)).symm.trans_le (log_le_log (exp_pos _) hmem.1)
-    exact (div_le_one hc).mpr (by linarith)
+  · real_log [hmem.1]
 
 /-- `catoniPhi c` lies below the identity on `[0, 1]` (via convexity of `exp`). -/
 theorem catoniPhi_le_self {c p : ℝ} (hc : 0 < c) (hp : p ∈ Icc (0 : ℝ) 1) :
     catoniPhi c p ≤ p := by
-  have h : -c * p ≤ -c * catoniPhi c p := by
-    rw [← exp_le_exp, exp_neg_mul_catoniPhi hc hp]
-    exact exp_neg_mul_le_catoniArg hp
-  exact le_of_mul_le_mul_left (by linarith) hc
+  have := catoniArg_pos hc hp
+  real_log [catoniPhi, exp_neg_mul_le_catoniArg (c := c) hp]
 
 /-- Left inverse relation: `catoniInv c (catoniPhi c p) = p` for `p ∈ [0, 1]` and `c > 0`. -/
 theorem catoniInv_catoniPhi {c p : ℝ} (hc : 0 < c) (hp : p ∈ Icc (0 : ℝ) 1) :
@@ -589,9 +583,8 @@ private theorem measure_pi_hoeffding_core
     (f := fun θ => t * (trueRisk ℓ D θ - empiricalRisk ℓ S θ))
     (measurable_const.mul (htr_meas.sub (measurable_empiricalRisk_arg hℓ S))) (hbd S) hB'
   rw [integral_const_mul, integral_sub (integrable_trueRisk_of_measurable hℓ hℓ01 Q)
-    (integrable_empiricalRisk_of_measurable hℓ hℓ01 S Q), show B / δ = B * (1 / δ) by ring,
-    log_mul hB_pos.ne' (one_div_pos.mpr hδ).ne', log_exp] at hcov
-  linarith
+    (integrable_empiricalRisk_of_measurable hℓ hℓ01 S Q)] at hcov
+  exact hlt.not_ge (by real_log [hcov, B])
 
 /-- **Linear PAC-Bayes–Hoeffding bound (`PAC-Bayes-λ`, upper tail)** [Catoni2007]
 [Alquier2024, Theorem 2.1] (locators unverified): for any measurable `Θ`, inverse temperature

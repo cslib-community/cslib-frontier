@@ -109,9 +109,10 @@ from each city of `p` to the next one, the last city returning to the first. A t
 
 end TSP
 
-/-- The traveling salesman problem: the instances `x : TSPInstance` such that some closed tour
-visiting each city `0, …, x.dist.length - 1` exactly once has length at most `x.bound`
-[Papadimitriou, Section 9.3][Papadimitriou94]. -/
+/-- The traveling salesman problem with zero padding. An instance `x : TSPInstance` belongs
+when some closed tour visiting each city `0, …, x.dist.length - 1` exactly once has length
+at most `x.bound` [Papadimitriou, Section 9.3][Papadimitriou94]. The extension to ragged
+matrices charges zero for missing entries. An absent entry permits a free trip. -/
 @[expose] def TSP : Set TSPInstance :=
   {x | ∃ p : List ℕ, p.Perm (List.range x.dist.length) ∧ TSP.tourLength x.dist p ≤ x.bound}
 
@@ -179,7 +180,9 @@ closed tour visiting the cities in this order has length at most the budget. -/
 
 /-- `TSP.verifier` verifies `TSP` with certificates of length `n ^ 2` for instances of encoded
 length `n`. -/
-theorem isVerifier : IsVerifier encTSP (Polynomial.X ^ 2) verifier TSP := by
+theorem isVerifier : ∀ a, a ∈ TSP ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encTSP a).length ∧
+    verifier (a, w) = true := by
   rintro ⟨D, b⟩
   have hmem : (⟨D, b⟩ : TSPInstance) ∈ TSP ↔
       ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ List.range D.length) ∧ tourLength D p ≤ b :=
@@ -205,7 +208,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `TSP` belongs to `NP`. -/
 theorem mem_NP : TSP ∈ NP encTSP :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end TSP
 

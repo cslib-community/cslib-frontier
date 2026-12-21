@@ -9,21 +9,19 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.PSPACE.FirstOrder
+public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 import CslibFrontier.Computability.Complexity.ImmermanVardi
-import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.FixedPoint
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
-import CslibFrontier.Logics.FirstOrder.Operator.Definability
-import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
-import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
-import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
-import CslibFrontier.Tactic.FOOperator
-import CslibFrontier.Tactic.FirstOrder.Simp
-import Mathlib.Tactic.FinCases
+public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Ordered `FO(PFP) = PSPACE` and the Ordered `FO(LFP) = FO(PFP) ↔ P = PSPACE` Equivalence
@@ -51,6 +49,8 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
 
 ## Main results
 
+* `Cslib.Logic.FO.PFP.exists_finite_sublanguage`: every `FO(PFP)` sentence over a relational
+  language factors through a finite relational sublanguage with an explicit vocabulary.
 * `Cslib.Logic.FO.Ordered.PFPDefinable.of_encodedLanguage_mem_PSPACE`: every native
   polynomial-space ordered query is definable by one FO(PFP) sentence.
 * `Cslib.Logic.FO.Ordered.pfpDefinable_iff_encodedLanguage_mem_PSPACE`: **`FO(PFP) = PSPACE`**
@@ -59,6 +59,9 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
   equivalence **`FO(LFP) = FO(PFP) ↔ P = PSPACE`** on canonically ordered relational structures
   (corollary of Immerman–Vardi and ordered `FO(PFP) = PSPACE`, prerequisite to the unordered
   Abiteboul–Vianu theorem [AbiteboulVianu1995]).
+* `Cslib.Logic.FO.Ordered.exists_pfpDefinable_not_tcDefinable`: unconditional separation
+  **`FO(PFP) ⊄ FO(TC)`** on canonically ordered finite structures over a finite relational
+  vocabulary, transferring `NL ⊂ PSPACE` (`Cslib.Complexity.NL_ssubset_PSPACE`).
 
 ## References
 
@@ -69,78 +72,11 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
 
 public section
 
-universe u₁ v₁ u₂ v₂ w z t
+universe u₁ v₁ u₂ v₂ u₃ v₃ w z t
 
 open FirstOrder Language Turing Turing.MultiTapeTM
 
 namespace Cslib.Logic.FO.PFP
-
-/-- Push a `PFP.Formula` forward along a language homomorphism `g : L₁ →ᴸ L₂`. -/
-private def mapLHom {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}} (g : L₁ →ᴸ L₂) :
-    {Γ : List ℕ} → {α : Type w} → Formula L₁ Γ α → Formula L₂ Γ α
-  | _, _, .ofFO φ => .ofFO (g.onFormula φ)
-  | _, _, .rel r ts => .rel r fun i => g.onTerm (ts i)
-  | _, _, .neg φ => .neg (mapLHom g φ)
-  | _, _, .conj φ ψ => .conj (mapLHom g φ) (mapLHom g ψ)
-  | _, _, .ex φ => .ex (mapLHom g φ)
-  | _, _, .op k body ts => .op k (fun i => mapLHom g (body i)) fun i => g.onTerm (ts i)
-
-private theorem checkPolarity_mapLHom {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
-    (g : L₁ →ᴸ L₂) (variance : Operator.Variances LFP.shape)
-    {Γ : List ℕ} {α : Type w} (φ : Formula L₁ Γ α) (sign : Bool) (mark : Operator.Marking Γ) :
-    (mapLHom g φ).checkPolarity variance sign mark = φ.checkPolarity variance sign mark := by
-  induction φ generalizing sign with
-  | ofFO _ => rfl
-  | rel _ _ => rfl
-  | neg _ ih => exact ih _ _
-  | conj _ _ ih₁ ih₂ => simp only [mapLHom, Operator.Formula.checkPolarity, ih₁, ih₂]
-  | ex _ ih => exact ih _ _
-  | op _ _ _ ih => simp only [mapLHom, Operator.Formula.checkPolarity, ih]
-
-/-- Pushing a formula forward along a language homomorphism preserves `LFP.policy`
-well-formedness. -/
-private theorem wellFormed_lfp_mapLHom {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
-    (g : L₁ →ᴸ L₂) {Γ : List ℕ} {α : Type w} (φ : Formula L₁ Γ α) :
-    (mapLHom g φ).wellFormed LFP.policy = φ.wellFormed LFP.policy := by
-  induction φ with
-  | ofFO _ => rfl
-  | rel _ _ => rfl
-  | neg _ ih => exact ih
-  | conj _ _ ih₁ ih₂ => simp only [mapLHom, Operator.Formula.wellFormed, ih₁, ih₂]
-  | ex _ ih => exact ih
-  | op _ _ _ ih =>
-    simp only [mapLHom, Operator.Formula.wellFormed, ih, checkPolarity_mapLHom]
-
-/-- Realization of `mapLHom g φ` in an `L₂`-structure `M` agrees with realization of `φ` in the
-reduct `L₁`-structure `g.reduct (M := M)`. -/
-private theorem realize_mapLHom {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}} (g : L₁ →ᴸ L₂)
-    {M : Type z} [L₂.Structure M] (I : Operator.Interpretation LFP.shape M)
-    {Γ : List ℕ} {α : Type w} (φ : Formula L₁ Γ α) (ρ : Operator.RelEnv Γ M) (v : α → M) :
-    (mapLHom g φ).Realize I ρ v ↔
-      letI := g.reduct (M := M)
-      φ.Realize I ρ v := by
-  let _ := g.reduct (M := M)
-  induction φ with
-  | ofFO φ => exact g.realize_onFormula φ
-  | rel r ts =>
-    simp only [mapLHom, Operator.Formula.Realize]
-    have hts : (fun i => (g.onTerm (ts i)).realize v) = (fun i => (ts i).realize v) := by
-      funext i; exact g.realize_onTerm (ts i) v
-    rw [hts]
-  | neg _ ih => exact not_congr (ih ρ v)
-  | conj _ _ ih₁ ih₂ => exact and_congr (ih₁ ρ v) (ih₂ ρ v)
-  | ex _ ih => exact exists_congr fun x => ih ρ _
-  | op k body ts ih =>
-    simp only [mapLHom, Operator.Formula.Realize]
-    have hts : (fun i => (g.onTerm (ts i)).realize v) = (fun i => (ts i).realize v) := by
-      funext i; exact g.realize_onTerm (ts i) v
-    have hbody : (fun i (δ : Operator.RelEnv [k] M) xs =>
-        (mapLHom g (body i)).Realize I (δ.append ρ) (Sum.elim v xs)) =
-        (fun i (δ : Operator.RelEnv [k] M) xs =>
-          (body i).Realize I (δ.append ρ) (Sum.elim v xs)) := by
-      funext i δ xs
-      exact propext (ih i (δ.append ρ) (Sum.elim v xs))
-    rw [hts, hbody]
 
 /-- A body definability certificate synthesizes a PFP formula defining the partial fixed point of
 an arbitrary (possibly non-monotone) family of relation transformers. -/
@@ -167,23 +103,23 @@ namespace Cslib.Logic.FO
 /-! ### Shared finite relational sublanguage lifting -/
 
 /-- Finite relational language indexed by a list of `(arity, relation)` symbols from `L`. -/
-private def SubLang {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private def SubLang {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     Language.{0, 0} where
   Functions _ := PEmpty
   Relations r := {i : Fin syms.length // syms[i].1 = r}
 
 /-- `SubLang syms` has no function symbols. -/
-private instance {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private instance {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     (SubLang syms).IsRelational := fun _ => ⟨PEmpty.elim⟩
 
 /-- Canonical language homomorphism injecting `SubLang syms` back into `L`. -/
-private def subLangHom {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private def subLangHom {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     SubLang syms →ᴸ L where
   onFunction {_} f := PEmpty.elim f
   onRelation {_} i := i.property ▸ syms[i.val].2
 
 /-- Finite enumeration of the relation symbols of `SubLang syms`. -/
-private def subLangVocab {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private def subLangVocab {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     Vocabulary (SubLang syms) where
   count := syms.length
   symbol :=
@@ -197,13 +133,13 @@ private theorem exists_fin_getElem {α : Type*} {l : List α} {x : α} (h : x �
   obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp h
   exact ⟨⟨i, hi⟩, hget⟩
 
-private noncomputable def subLangLookup {L : Language.{0, 0}}
+private noncomputable def subLangLookup {L : Language.{u₁, v₁}}
     {syms : List (Σ n, L.Relations n)} {r : ℕ} (R : L.Relations r)
     (h : (⟨r, R⟩ : Σ k, L.Relations k) ∈ syms) : (SubLang syms).Relations r :=
   ⟨Classical.choose (exists_fin_getElem h),
    congrArg Sigma.fst (Classical.choose_spec (exists_fin_getElem h))⟩
 
-private theorem onRelation_subLangLookup {L : Language.{0, 0}}
+private theorem onRelation_subLangLookup {L : Language.{u₁, v₁}}
     {syms : List (Σ n, L.Relations n)} {r : ℕ} (R : L.Relations r)
     (h : (⟨r, R⟩ : Σ k, L.Relations k) ∈ syms) :
     (subLangHom syms).onRelation (subLangLookup R h) = R := by
@@ -213,7 +149,7 @@ private theorem onRelation_subLangLookup {L : Language.{0, 0}}
   exact eq_of_heq ((eqRec_heq _ _).trans (by rw [hget]))
 
 /-- Collect `(arity, relation)` symbols of `L` occurring in a `BoundedFormula` over `L₂`. -/
-private def bFormRels {L L₂ : Language.{0, 0}}
+private def bFormRels {L : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r)) {α : Type} :
     {n : ℕ} → L₂.BoundedFormula α n → List (Σ r, L.Relations r)
   | _, .falsum => []
@@ -223,7 +159,7 @@ private def bFormRels {L L₂ : Language.{0, 0}}
   | _, .all φ => bFormRels relOf φ
 
 /-- Collect `(arity, relation)` symbols of `L` occurring in a `PFP.Formula` over `L₂`. -/
-private def pfpFormRels {L L₂ : Language.{0, 0}}
+private def pfpFormRels {L : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r)) :
     {Γ : List ℕ} → {α : Type} → PFP.Formula L₂ Γ α → List (Σ r, L.Relations r)
   | _, _, .ofFO φ => bFormRels relOf φ
@@ -233,12 +169,12 @@ private def pfpFormRels {L L₂ : Language.{0, 0}}
   | _, _, .ex φ => pfpFormRels relOf φ
   | _, _, .op _ body _ => pfpFormRels relOf (body 0)
 
-private def liftTerm {L₁ L₂ : Language.{0, 0}}
+private def liftTerm {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n) {α : Type} : L₂.Term α → L₁.Term α
   | .var x => .var x
   | .func f ts => .func (invF f) fun i => liftTerm invF (ts i)
 
-private theorem onTerm_liftTerm {L₁ L₂ : Language.{0, 0}} (g : L₁ →ᴸ L₂)
+private theorem onTerm_liftTerm {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}} (g : L₁ →ᴸ L₂)
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (hF : ∀ {n} (f : L₂.Functions n), g.onFunction (invF f) = f) {α : Type} (t : L₂.Term α) :
     g.onTerm (liftTerm invF t) = t := by
@@ -248,8 +184,8 @@ private theorem onTerm_liftTerm {L₁ L₂ : Language.{0, 0}} (g : L₁ →ᴸ L
     simp only [liftTerm, LHom.onTerm, hF]
     congr 1; funext i; exact ih i
 
-private noncomputable def liftBForm {L L₁ L₂ : Language.{0, 0}}
-    {syms : List (Σ r, L.Relations r)}
+private noncomputable def liftBForm {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)}
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
     (relSplit : ∀ {r}, L₂.Relations r → L.Relations r ⊕ L₁.Relations r)
@@ -273,8 +209,8 @@ private noncomputable def liftBForm {L L₁ L₂ : Language.{0, 0}}
          (liftBForm invF relOf relSplit hSplit injR ψ fun s hs => h s (List.mem_append_right _ hs))
   | _, .all φ, h => .all (liftBForm invF relOf relSplit hSplit injR φ h)
 
-private theorem onBoundedFormula_liftBForm {L L₁ L₂ : Language.{0, 0}}
-    {syms : List (Σ r, L.Relations r)} (g : L₁ →ᴸ L₂)
+private theorem onBoundedFormula_liftBForm {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)} (g : L₁ →ᴸ L₂)
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
     (relSplit : ∀ {r}, L₂.Relations r → L.Relations r ⊕ L₁.Relations r)
@@ -311,7 +247,8 @@ private theorem onBoundedFormula_liftBForm {L L₁ L₂ : Language.{0, 0}}
 
 /-- Lift a `PFP.Formula L₂ Γ α` into `L₁` when all `L`-relations extracted by `relOf` belong
 to `syms`. -/
-private noncomputable def liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (Σ r, L.Relations r)}
+private noncomputable def liftPFP {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)}
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
     (relSplit : ∀ {r}, L₂.Relations r → L.Relations r ⊕ L₁.Relations r)
@@ -332,9 +269,10 @@ private noncomputable def liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (
       liftPFP invF relOf relSplit hSplit injR (body i) (by rw [Subsingleton.elim i 0]; exact h))
       fun i => liftTerm invF (ts i)
 
-/-- `PFP.mapLHom g` inverts `liftPFP` whenever `g` inverts `invF`, extends `subLangHom syms`
-along `injR`, and fixes the right branch of `relSplit`. -/
-private theorem mapLHom_liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (Σ r, L.Relations r)}
+/-- `Operator.Formula.mapLHom g` inverts `liftPFP` whenever `g` inverts `invF`, extends
+`subLangHom syms` along `injR`, and fixes the right branch of `relSplit`. -/
+private theorem mapLHom_liftPFP {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)}
     (g : L₁ →ᴸ L₂)
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
@@ -349,26 +287,45 @@ private theorem mapLHom_liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (Σ
       relSplit R = .inr r₁ → g.onRelation r₁ = R) :
     ∀ {Γ : List ℕ} {α : Type} (φ : PFP.Formula L₂ Γ α)
       (h : ∀ s ∈ pfpFormRels relOf φ, s ∈ syms),
-      PFP.mapLHom g (liftPFP invF relOf relSplit hSplit injR φ h) = φ
+      (liftPFP invF relOf relSplit hSplit injR φ h).mapLHom g = φ
   | _, _, .ofFO φ, h =>
     congrArg Operator.Formula.ofFO
       (onBoundedFormula_liftBForm g invF relOf relSplit hSplit injR hF hInl hInr φ h)
   | _, _, .rel _ ts, _ => by
-    simp only [liftPFP, PFP.mapLHom]; congr 1; funext i; exact onTerm_liftTerm g invF hF (ts i)
+    simp only [liftPFP, Operator.Formula.mapLHom]
+    congr 1; funext i; exact onTerm_liftTerm g invF hF (ts i)
   | _, _, .neg φ, h =>
     congrArg Operator.Formula.neg
       (mapLHom_liftPFP g invF relOf relSplit hSplit injR hF hInl hInr φ h)
   | _, _, .conj _ _, _ => by
-    simp only [liftPFP, PFP.mapLHom,
+    simp only [liftPFP, Operator.Formula.mapLHom,
       mapLHom_liftPFP g invF relOf relSplit hSplit injR hF hInl hInr]
   | _, _, .ex φ, h =>
     congrArg Operator.Formula.ex
       (mapLHom_liftPFP g invF relOf relSplit hSplit injR hF hInl hInr φ h)
   | _, _, .op _ body ts, _ => by
-    simp only [liftPFP, PFP.mapLHom]
+    simp only [liftPFP, Operator.Formula.mapLHom]
     congr 1
     · funext i; exact mapLHom_liftPFP g invF relOf relSplit hSplit injR hF hInl hInr (body i) _
     · funext i; exact onTerm_liftTerm g invF hF (ts i)
+
+/-- Every `FO(PFP)` sentence over a relational language `L` factors through a finite relational
+sublanguage `L₀ : Language.{0, 0}` equipped with an explicit vocabulary `v : Vocabulary L₀` and a
+language homomorphism `g : L₀ →ᴸ L`. -/
+theorem PFP.exists_finite_sublanguage {L : Language.{u₁, v₁}} [L.IsRelational]
+    (φ : PFP.Formula L [] Empty) :
+    ∃ (L₀ : Language.{0, 0}) (_ : L₀.IsRelational) (_ : Vocabulary L₀)
+      (g : L₀ →ᴸ L) (φ₀ : PFP.Formula L₀ [] Empty),
+      φ₀.mapLHom g = φ := by
+  let syms := pfpFormRels (fun {_} R => some R) φ
+  let φ₀ : PFP.Formula (SubLang syms) [] Empty :=
+    liftPFP (fun {_} f => isEmptyElim f) (fun {_} R => some R) (fun {_} R => .inl R)
+      (fun _ _ h => by cases h; rfl) (fun {_} R => R) φ fun _ hs => hs
+  refine ⟨SubLang syms, inferInstance, subLangVocab syms, subLangHom syms, φ₀, ?_⟩
+  exact mapLHom_liftPFP (subLangHom syms) (fun {_} f => isEmptyElim f)
+    (fun {_} R => some R) (fun {_} R => .inl R) (fun _ _ h => by cases h; rfl) (fun {_} R => R)
+    (fun {_} f => isEmptyElim f) (fun _ _ _ h1 h2 => by cases h1; exact h2)
+    (fun _ _ h => by cases h) φ fun _ hs => hs
 
 end Cslib.Logic.FO
 
@@ -389,8 +346,8 @@ private theorem abs_workTapePos_lt_of_runsInSpace {m : ℕ} {State : Type}
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans hsp
   have hhead : p.toRunPath.head = tm.initCfg w := rfl
   have hlast : p.toRunPath.last = tm.runFrom (tm.initCfg w) j := rfl
-  have hnat := (MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath
-    (fun i' z => by rw [hhead]; rfl) (fun i' => by rw [hhead]; rfl) i).1
+  have hnat := (MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath i
+    (fun z => by rw [hhead]; rfl) (by rw [hhead]; rfl)).1
   rw [hlast] at hnat
   have hlt : ((tm.runFrom (tm.initCfg w) j).workTapePos i).natAbs < s := hnat.trans_le hle
   rw [← Int.natCast_natAbs]
@@ -407,8 +364,8 @@ private theorem exists_tm_of_encodedLanguage_mem_PSPACE {L : Language} [L.IsRela
     (v : Vocabulary L) {K : Query L} (hK : K.encodedLanguage v ∈ PSPACE encStructure) :
     ∃ (m : ℕ) (State : Type) (_ : Fintype State) (tm : MultiTapeTM m Bool State),
       ∀ tags : ℕ, ∃ k : ℕ, 1 ≤ k ∧ (∀ i : Fin v.count, v.arity i ≤ k) ∧
-        (∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.1 →
-          SpaceBoundedRun tm (encStructure a) (a.1 ^ k) tags) ∧
+        (∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.card →
+          SpaceBoundedRun tm (encStructure a) (a.card ^ k) tags) ∧
         ∀ M : Structure L, ∀ T : ℕ,
           (tm.runFrom (tm.initCfg (encStructure (encode v M))) T).Halted →
           (M ∈ K ↔ (tm.runFrom (tm.initCfg (encStructure (encode v M))) T).output = [true]) := by
@@ -417,12 +374,12 @@ private theorem exists_tm_of_encodedLanguage_mem_PSPACE {L : Language} [L.IsRela
   obtain ⟨k, hk, har, hpow⟩ := v.exists_pow_bound (fun n => n + 1 + s n + tags + 2) (by fun_prop)
   refine ⟨k, hk, har, fun a ha h2 => ?_, fun M T hT => ?_⟩
   · let w := encStructure a
-    have hb : w.length + 1 + s w.length + tags + 2 < a.1 ^ k := hpow a ha h2
+    have hb : w.length + 1 + s w.length + tags + 2 < a.card ^ k := hpow a ha h2
     obtain ⟨⟨u, hu, -⟩, -, hsp⟩ := htm a
     refine ⟨by dsimp only [w] at hb; omega, by omega, fun j i => ?_, ⟨u, hu⟩⟩
     have hpos : |(tm.runFrom (tm.initCfg w) j).workTapePos i| < (s w.length : ℤ) :=
       abs_workTapePos_lt_of_runsInSpace tm hsp j i
-    change |(tm.runFrom (tm.initCfg w) j).workTapePos i| + 1 < (a.1 ^ k : ℕ)
+    change |(tm.runFrom (tm.initCfg w) j).workTapePos i| + 1 < (a.card ^ k : ℕ)
     omega
   · let a := encode v M
     obtain ⟨⟨u, hu, hout⟩, -⟩ := htm a
@@ -672,225 +629,69 @@ variable {L : Language} {ι : Type} (size : ι → ℕ)
 
 private abbrev CfgCand := (i : ι) × Set (Fin 2 → Fin (size i))
 
-private abbrev CfgBodyDef {α : Type}
+private abbrev CfgPolDef {α : Type} (sign : Bool)
     (P : ∀ j : CfgCand size, (α → Fin (size j.1)) → Prop) : Prop :=
-  Operator.Definable (L := Ordered.language L) PFP.policy
+  PolarityDefinable (L := Ordered.language L) PFP.policy (fun _ => false) sign
     (fun j : CfgCand size => Fin (size j.1)) (fun _ => PFP.interpretation)
     (fun j => ScopedEnv.cons j.2 ScopedEnv.empty) P
 
 variable {size}
 
-private theorem pfp_const_def {α : Type} (p : Prop) :
-    CfgBodyDef (L := L) size (fun _ (_ : α → _) => p) := by
-  classical
-  by_cases hp : p
-  · exact Operator.Definable.truth.congr fun _ _ => iff_of_true trivial hp
-  · exact Operator.Definable.falsity.congr fun _ _ => iff_of_false not_false hp
+private theorem pfp_atom_def {α : Type} (sign : Bool) (a b : α) :
+    CfgPolDef (L := L) size sign (fun j v => ![v a, v b] ∈ j.2) :=
+  (PolarityDefinable.rel_vars_unmarked (mark := fun _ => false) .here rfl ![a, b]).congr
+    fun _ v => by
+      rw [show v ∘ ![a, b] = ![v a, v b] from funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)]
+      rfl
 
-private theorem pfp_iAll_def {α β : Type} [Finite β]
-    {P : β → ∀ j : CfgCand size, (α → Fin (size j.1)) → Prop}
-    (hP : ∀ b, CfgBodyDef (L := L) size (P b)) :
-    CfgBodyDef (L := L) size (fun j v => ∀ b, P b j v) := by
-  classical
-  let _ := Fintype.ofFinite β
-  exact (Operator.Definable.forall_mem (Finset.univ : Finset β).toList fun b _ => hP b).congr
-    fun _ _ => by simp only [Finset.mem_toList, Finset.mem_univ, forall_const]
-
-private theorem pfp_iEx_def {α β : Type} [Finite β]
-    {P : β → ∀ j : CfgCand size, (α → Fin (size j.1)) → Prop}
-    (hP : ∀ b, CfgBodyDef (L := L) size (P b)) :
-    CfgBodyDef (L := L) size (fun j v => ∃ b, P b j v) :=
-  (pfp_iAll_def fun b => (hP b).neg).neg.congr fun _ _ => by simp only [not_forall, not_not]
-
-private theorem pfp_numeral_def {α : Type} (n : ℕ) (a : α) :
-    CfgBodyDef (L := L) size (fun _ v => (v a).val = n) :=
-  (Operator.Definable.ofFO (Ordered.natEq L n (.var a))).congr fun _ _ =>
-    Ordered.realize_natEq _ _ _
-
-private theorem pfp_succ_def {α : Type} (a b : α) :
-    CfgBodyDef (L := L) size (fun _ v => (v a).val + 1 = (v b).val) :=
-  (Operator.Definable.ofFO (Ordered.addEq L (.var a) (Ordered.one L) (.var b))).congr
-    fun _ _ => by fo_simp [Ordered.realize_one_val]
-
-private theorem pfp_atom_def {α : Type} (a b : α) :
-    CfgBodyDef (L := L) size (fun j v => ![v a, v b] ∈ j.2) :=
-  ⟨.rel .here ![.var a, .var b], rfl, fun _ v => by
-    have hv : (fun k : Fin 2 =>
-        ((![Term.var a, Term.var b] : Fin 2 → (Ordered.language L).Term α) k).realize v) =
-        ![v a, v b] := by
-      ext k; fin_cases k <;> rfl
-    change (fun k : Fin 2 =>
-        ((![Term.var a, Term.var b] : Fin 2 → (Ordered.language L).Term α) k).realize v) ∈ _ ↔ _
-    rw [hv]; rfl⟩
-
-private theorem pfp_input_def (input : ι → List Bool)
-    (inputFormula : Option Bool → (Ordered.language L).Formula (Fin 1))
-    (hinput : ∀ i s (a : Fin (size i)),
-      (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s)
-    {α : Type} (s : Option Bool) (a : α) :
-    CfgBodyDef (L := L) size (fun j v => inputAt (input j.1) (v a).val = s) :=
-  (Operator.Definable.ofFO ((inputFormula s).relabel (fun _ => a))).congr fun j v => by
-    have hv : v ∘ (fun _ : Fin 1 => a) = ![v a] := by funext k; fin_cases k; rfl
-    rw [Language.Formula.realize_relabel, hv]
-    exact hinput j.1 s (v a)
-
-private theorem pfp_cfgRow_def {α : Type} (q : Tag m State) (a : α) :
-    CfgBodyDef (L := L) size (fun j v => cfgRow j.2 q (v a)) :=
-  Operator.Definable.ex <| (pfp_numeral_def (tagIndex q) none).conj (pfp_atom_def none (some a))
-
-private theorem pfp_read_def {α : Type} (i : Fin m) (s : Option Bool) :
-    CfgBodyDef (L := L) size (fun j (_ : α → Fin (size j.1)) =>
-      read (cfgRow (State := State) j.2) i s) :=
-  Operator.Definable.ex <|
-    ((pfp_cfgRow_def (.head i true) none).conj (pfp_cfgRow_def (.cell i true s) none)).disj
-      ((pfp_cfgRow_def (.head i false) none).conj (pfp_cfgRow_def (.cell i false s) none))
-
-private theorem pfp_situation_def (input : ι → List Bool)
-    (inputFormula : Option Bool → (Ordered.language L).Formula (Fin 1))
-    (hinput : ∀ i s (a : Fin (size i)),
-      (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s)
-    {α : Type} (y : Situation m State) (a : α) :
-    CfgBodyDef (L := L) size
-      (fun j v => situation (input j.1) (cfgRow j.2) y (v a)) := by
-  rcases y with ⟨q, inSym, tapeSyms⟩
-  exact (pfp_cfgRow_def (.state (some q)) a).conj <|
-    (Operator.Definable.ex <| (pfp_cfgRow_def .inPos none).conj
-      (pfp_input_def input inputFormula hinput inSym none)).conj
-      (pfp_iAll_def fun i => pfp_read_def i (tapeSyms i))
-
-private theorem pfp_elsewhere_def {α : Type} (i : Fin m) (sign : Bool) (a : α) :
-    CfgBodyDef (L := L) size
-      (fun j v => elsewhere (cfgRow (State := State) j.2) i sign (v a)) :=
-  Operator.Definable.ex <|
-    ((pfp_cfgRow_def (.head i sign) none).conj
-      ((Operator.Definable.equal (.var none) (.var (some a))).neg)).disj
-      ((pfp_cfgRow_def (.head i (!sign)) none).conj
-        (((pfp_numeral_def 0 none).conj (pfp_numeral_def 0 (some a))).neg))
-
-private theorem pfp_inputPrev_def (input : ι → List Bool)
-    (inputFormula : Option Bool → (Ordered.language L).Formula (Fin 1))
-    (hinput : ∀ i s (a : Fin (size i)),
-      (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s)
-    {α : Type} (d : SignType) (a : α) :
-    CfgBodyDef (L := L) size
-      (fun j v => inputPrev (m := m) (State := State) (input j.1) (cfgRow j.2) d (v a)) := by
-  cases d with
-  | zero => exact pfp_cfgRow_def .inPos a
-  | neg =>
-    exact ((pfp_numeral_def 0 a).conj (pfp_cfgRow_def .inPos a)).disj <|
-      Operator.Definable.ex <| (pfp_succ_def (some a) none).conj (pfp_cfgRow_def .inPos none)
-  | pos =>
-    exact (((pfp_numeral_def 0 a).neg).conj
-      ((pfp_input_def input inputFormula hinput none a).conj (pfp_cfgRow_def .inPos a))).disj <|
-      Operator.Definable.ex <| (pfp_succ_def none (some a)).conj
-        ((pfp_cfgRow_def .inPos none).conj
-          ((pfp_numeral_def 0 none).disj (pfp_input_def input inputFormula hinput none none).neg))
-
-private theorem pfp_headPrev_def {α : Type} (i : Fin m) (sign : Bool) (d : SignType) (a : α) :
-    CfgBodyDef (L := L) size
-      (fun j v => headPrev (State := State) (cfgRow j.2) i sign d (v a)) := by
-  unfold headPrev
-  generalize (if sign then d else -d) = e
-  cases e with
-  | zero => exact pfp_cfgRow_def (.head i sign) a
-  | neg =>
-    exact Operator.Definable.ex <|
-      (pfp_succ_def (some a) none).conj (pfp_cfgRow_def (.head i sign) none)
-  | pos =>
-    exact ((pfp_numeral_def 0 a).conj
-      (Operator.Definable.ex <|
-        (pfp_numeral_def 1 none).conj (pfp_cfgRow_def (.head i (!sign)) none))).disj
-      (Operator.Definable.ex <|
-        (pfp_succ_def none (some a)).conj (pfp_cfgRow_def (.head i sign) none))
-
-omit [Fintype State] in
-private theorem pfp_initial_def (tm : MultiTapeTM m Bool State) {α : Type}
-    (q : Tag m State) (a : α) :
-    CfgBodyDef (L := L) size (fun _ v => initial tm q (v a)) := by
-  cases q with
-  | state q => exact pfp_const_def (q = some tm.q₀)
-  | out o => exact pfp_const_def (o = .empty)
-  | inPos => exact pfp_numeral_def 1 a
-  | head _ _ => exact pfp_numeral_def 0 a
-  | cell _ _ s => exact pfp_const_def (s = none)
-
-private theorem pfp_rowStep_def (tm : MultiTapeTM m Bool State) (input : ι → List Bool)
-    (inputFormula : Option Bool → (Ordered.language L).Formula (Fin 1))
-    (hinput : ∀ i s (a : Fin (size i)),
-      (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s)
-    {α : Type} (q : Tag m State) (a : α) :
-    CfgBodyDef (L := L) size
-      (fun j v => rowStep tm (input j.1) (cfgRow j.2) q (v a)) := by
-  have hs (y : Situation m State) := pfp_situation_def (size := size) input inputFormula hinput y a
-  have hi (d : SignType) :=
-    pfp_inputPrev_def (size := size) (m := m) (State := State) input inputFormula hinput d a
-  have hh (i : Fin m) (s : Bool) (d : SignType) :=
-    pfp_headPrev_def (L := L) (size := size) (State := State) i s d a
-  have he (i : Fin m) (s : Bool) :=
-    pfp_elsewhere_def (L := L) (size := size) (State := State) i s a
-  have hdone := pfp_cfgRow_def (L := L) (size := size) (m := m) (State := State) (.state none) a
-  cases q with
-  | state q =>
-    exact (hdone.conj (pfp_const_def (q = none))).disj
-      (pfp_iEx_def fun y => (pfp_const_def ((tm.actionOf y).state = q)).conj (hs y))
-  | out o =>
-    exact (hdone.conj (pfp_cfgRow_def (.out o) a)).disj
-      (pfp_iEx_def fun y => pfp_iEx_def fun o' =>
-        (pfp_const_def (o'.push (tm.actionOf y).output = o)).conj
-          ((hs y).conj (pfp_cfgRow_def (.out o') a)))
-  | inPos =>
-    exact (hdone.conj (pfp_cfgRow_def .inPos a)).disj
-      (pfp_iEx_def fun y => (hs y).conj (hi (tm.actionOf y).inputTape))
-  | head i sign =>
-    exact (hdone.conj (pfp_cfgRow_def (.head i sign) a)).disj
-      (pfp_iEx_def fun y => (hs y).conj (hh i sign ((tm.actionOf y).workTapes i).2))
-  | cell i sign s =>
-    exact ((pfp_cfgRow_def (.cell i sign s) a).conj (hdone.disj (he i sign))).disj
-      (pfp_iEx_def fun y => pfp_iEx_def fun s' =>
-        (pfp_const_def (((tm.actionOf y).workTapes i).1.getD s' = s)).conj
-          ((hs y).conj ((pfp_cfgRow_def (.head i sign) a).conj
-            (pfp_cfgRow_def (.cell i sign s') a))))
+private theorem pfp_cfgRow_def {α : Type} (sign : Bool) (q : Tag m State) (a : α) :
+    CfgPolDef (L := L) size sign (fun j v => cfgRow j.2 q (v a)) :=
+  PolarityDefinable.ex <|
+    (numeral_definable sign (tagIndex q) none).conj (pfp_atom_def sign none (some a))
 
 private theorem pfpCfgStep_definable (tm : MultiTapeTM m Bool State) (input : ι → List Bool)
     (inputFormula : Option Bool → (Ordered.language L).Formula (Fin 1))
     (hinput : ∀ i s (a : Fin (size i)),
       (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s) :
-    CfgBodyDef (L := L) size
+    Operator.Definable (L := Ordered.language L) PFP.policy
+      (fun j : CfgCand size => Fin (size j.1)) (fun _ => PFP.interpretation)
+      (fun j => ScopedEnv.cons j.2 ScopedEnv.empty)
       (fun j (v : Empty ⊕ Fin 2 → Fin (size j.1)) =>
         (v ∘ Sum.inr) ∈ pfpCfgStep tm (input j.1) j.2) := by
-  have hempty : CfgBodyDef (L := L) size
+  have hempty (s : Bool) : CfgPolDef (L := L) size s
       (fun j (_ : Empty ⊕ Fin 2 → Fin (size j.1)) => isEmptyRel j.2) :=
-    (Operator.Definable.ex <| Operator.Definable.ex <| pfp_atom_def (some none) none).neg
-  have hhalted : CfgBodyDef (L := L) size
+    (PolarityDefinable.ex <| PolarityDefinable.ex <| pfp_atom_def (!s) (some none) none).neg
+  have hhalted (s : Bool) : CfgPolDef (L := L) size s
       (fun j (_ : Empty ⊕ Fin 2 → Fin (size j.1)) => isHaltedRel (m := m) (State := State) j.2) :=
-    Operator.Definable.ex <| (pfp_numeral_def 0 none).conj (pfp_cfgRow_def (.state none) none)
-  have hacc : CfgBodyDef (L := L) size
+    PolarityDefinable.ex <| (numeral_definable s 0 none).conj (pfp_cfgRow_def s (.state none) none)
+  have hacc (s : Bool) : CfgPolDef (L := L) size s
       (fun j (_ : Empty ⊕ Fin 2 → Fin (size j.1)) =>
         isAcceptingRel (m := m) (State := State) j.2) :=
-    Operator.Definable.ex <| (pfp_numeral_def 0 none).conj (pfp_cfgRow_def (.out (.one true)) none)
-  have htog : CfgBodyDef (L := L) size
+    PolarityDefinable.ex <|
+      (numeral_definable s 0 none).conj (pfp_cfgRow_def s (.out (.one true)) none)
+  have htog : CfgPolDef (L := L) size false
       (fun j (_ : Empty ⊕ Fin 2 → Fin (size j.1)) => hasToggle (m := m) (State := State) j.2) :=
-    Operator.Definable.ex <| Operator.Definable.ex <|
-      (pfp_numeral_def (toggleIdx m State) (some none)).conj <|
-        (pfp_numeral_def 0 none).conj (pfp_atom_def (some none) none)
-  have hmem : CfgBodyDef (L := L) size
+    PolarityDefinable.ex <| PolarityDefinable.ex <|
+      (numeral_definable false (toggleIdx m State) (some none)).conj <|
+        (numeral_definable false 0 none).conj (pfp_atom_def false (some none) none)
+  have hmem : CfgPolDef (L := L) size true
       (fun j (v : Empty ⊕ Fin 2 → Fin (size j.1)) => (v ∘ Sum.inr) ∈ j.2) :=
-    (pfp_atom_def (Sum.inr 0) (Sum.inr 1)).congr fun _ v => by
-      have hv : ![v (Sum.inr 0), v (Sum.inr 1)] = v ∘ Sum.inr := by
-        ext k; fin_cases k <;> rfl
-      rw [hv]
-  have hb1 := hempty.conj <| pfp_iEx_def fun q : Tag m State =>
-    (pfp_numeral_def (tagIndex q) (Sum.inr 0)).conj (pfp_initial_def tm q (Sum.inr 1))
-  have hb2 := hempty.neg.conj (hhalted.conj (hacc.conj hmem))
-  have hb3 := hempty.neg.conj (hhalted.conj (hacc.neg.conj
-    ((pfp_iEx_def fun q : Tag m State =>
-        (pfp_numeral_def (tagIndex q) (Sum.inr 0)).conj hmem).disj
-      ((pfp_numeral_def (toggleIdx m State) (Sum.inr 0)).conj
-        ((pfp_numeral_def 0 (Sum.inr 1)).conj htog.neg)))))
-  have hb4 := hempty.neg.conj (hhalted.neg.conj <| pfp_iEx_def fun q : Tag m State =>
-    (pfp_numeral_def (tagIndex q) (Sum.inr 0)).conj
-      (pfp_rowStep_def tm input inputFormula hinput q (Sum.inr 1)))
-  exact (hb1.disj (hb2.disj (hb3.disj hb4))).congr fun _ _ => Iff.rfl
+    PolarityDefinable.head_vars (fun _ => false) (fun j : CfgCand size => j.2) Sum.inr
+  have hb1 := (hempty true).conj <| PolarityDefinable.iEx fun q : Tag m State =>
+    (numeral_definable true (tagIndex q) (Sum.inr 0)).conj (initial_definable tm true q (Sum.inr 1))
+  have hb2 := (hempty false).neg.conj ((hhalted true).conj ((hacc true).conj hmem))
+  have hb3 := (hempty false).neg.conj ((hhalted true).conj ((hacc false).neg.conj
+    ((PolarityDefinable.iEx fun q : Tag m State =>
+        (numeral_definable true (tagIndex q) (Sum.inr 0)).conj hmem).disj
+      ((numeral_definable true (toggleIdx m State) (Sum.inr 0)).conj
+        ((numeral_definable true 0 (Sum.inr 1)).conj htog.neg)))))
+  have hb4 := (hempty false).neg.conj ((hhalted false).neg.conj <|
+    PolarityDefinable.iEx fun q : Tag m State =>
+      (numeral_definable true (tagIndex q) (Sum.inr 0)).conj
+        (rowStep_definable (size := fun j : CfgCand size => size j.1) tm (fun j => input j.1)
+          inputFormula (fun j => hinput j.1) (fun j _ => cfgRow j.2)
+          (fun _ q b => pfp_cfgRow_def true q b) q (Sum.inr 1)))
+  exact (hb1.disj (hb2.disj (hb3.disj hb4))).toDefinable.congr fun _ _ => Iff.rfl
 
 /-- A single FO(PFP) sentence expresses acceptance of a space-bounded native deterministic machine
 on `Fin (size i)` whenever the input tape is FO-interpreted and `size i` bounds both the input and
@@ -917,8 +718,8 @@ private theorem exists_pfp_acceptance_sentence (tm : MultiTapeTM m Bool State)
         ∃ z : Fin (size i), z.val = tagIndex (.out (.one true) : Tag m State) ∧
           ![z, zeroFin i] ∈ PFP.pfpVal (pfpCfgStep (B := size i) tm (input i))) := by
     apply Operator.Definable.ex
-    refine ((Operator.Definable.ofFO (Ordered.natEq L (tagIndex (.out (.one true) : Tag m State))
-      (.var none))).congr fun _ _ => Ordered.realize_natEq _ _ _).conj ?_
+    refine (numeral_definable (policy := PFP.policy) (mark := fun _ => false)
+      true _ none).toDefinable.conj ?_
     refine (PFP.definable_pfp (L := Ordered.language L) (N := fun i => Fin (size i))
       (ρ := fun _ => ScopedEnv.empty) (α := Option Empty)
       (fun i _ => pfpCfgStep (B := size i) tm (input i))
@@ -927,11 +728,8 @@ private theorem exists_pfp_acceptance_sentence (tm : MultiTapeTM m Bool State)
         (Sum.map (fun x => x.elim) id))).congr fun i v => ?_
     have hargs : (fun j : Fin 2 =>
         ((![Term.var none, Ordered.zero L] : Fin 2 → (Ordered.language L).Term (Option Empty))
-          j).realize v) = ![v none, zeroFin i] := by
-      ext j
-      fin_cases j
-      · rfl
-      · exact Ordered.realize_zero_val (L := L) v
+          j).realize v) = ![v none, zeroFin i] :=
+      funext (Fin.forall_fin_two.2 ⟨rfl, Fin.ext (Ordered.realize_zero_val (L := L) v)⟩)
     rw [hargs]
   obtain ⟨φ, -, hφ⟩ := hdef
   refine ⟨φ, fun i => (hφ i Empty.elim).trans ?_⟩
@@ -960,8 +758,8 @@ theorem PFPDefinable.of_encodedLanguage_mem_PSPACE {L : Language} [L.IsRelationa
   classical
   obtain ⟨m, State, _, tm, htm⟩ := exists_tm_of_encodedLanguage_mem_PSPACE v hK
   obtain ⟨k, hk, har, hb, hdec⟩ := htm (Fintype.card (Tag m State) + 1)
-  let A := {a : EncodedStructure // v.WellFormed a ∧ 2 ≤ a.1}
-  let size (a : A) := a.val.1 ^ k
+  let A := {a : EncodedStructure // v.WellFormed a ∧ 2 ≤ a.card}
+  let size (a : A) := a.val.card ^ k
   let inst (a : A) : v.powerLanguage.Structure (Fin (size a)) :=
     v.powerStructure a.val (size a)
   let _ (a : A) : v.powerLanguage.Structure (Fin (size a)) := inst a
@@ -1001,7 +799,9 @@ private theorem P_eq_PSPACE_encStructure_of_bits (hEq : P encBits = PSPACE encBi
     P encStructure = PSPACE encStructure := by
   refine Set.Subset.antisymm P_subset_PSPACE fun A hA => ?_
   obtain ⟨f, hf, hAf⟩ := hA
-  let D : Decoder encStructure := Decoder.pair Decoder.unary (Decoder.list Decoder.bits)
+  let D : Decoder encStructure :=
+    (Decoder.pair Decoder.unary (Decoder.list Decoder.bits)).map
+      (fun p => ⟨p.1, p.2⟩) (fun a => (a.card, a.tables)) (fun _ => rfl) (fun _ => rfl)
   have hg_ps : ComputableInPolySpace (fun w : List Bool => f (D.decode w)) encBits encBool :=
     hf.comp (ComputableInPolySpace.of_polyTime D.computableInPolyTime)
   have hmem_ps : {w : List Bool | f (D.decode w) = true} ∈ PSPACE encBits :=
@@ -1061,7 +861,7 @@ private noncomputable def bitVocab : Vocabulary bitLang where
           | succ r => exact PEmpty.elim rel }
 
 private theorem bitVocab_wellFormed_iff (a : EncodedStructure) :
-    bitVocab.WellFormed a ↔ a.2.length = 1 ∧ (a.2.getD 0 []).length = a.1 := by
+    bitVocab.WellFormed a ↔ a.tables.length = 1 ∧ (a.tables.getD 0 []).length = a.card := by
   have har0 : bitVocab.arity ⟨0, Nat.zero_lt_one⟩ = 1 := rfl
   constructor
   · rintro ⟨hlen, h0⟩
@@ -1082,29 +882,29 @@ private noncomputable def bitQuery (A : Set (List Bool)) : Query bitLang :=
     ∈ A}
 
 private theorem bitQuery_word_eq {a : EncodedStructure} (hwf : bitVocab.WellFormed a)
-    (hn : 2 ≤ a.1) :
+    (hn : 2 ≤ a.card) :
     List.ofFn (fun i : Fin (decoded bitVocab a hn).size =>
         @decide (Structure.RelMap (L := bitLang) (M := decoded bitVocab a hn) (n := 1)
           (() : bitLang.Relations 1) ![i]) (Classical.propDecidable _)) =
-      a.2.getD 0 [] := by
-  have hlen0 : (a.2.getD 0 []).length = a.1 := ((bitVocab_wellFormed_iff a).mp hwf).2
+      a.tables.getD 0 [] := by
+  have hlen0 : (a.tables.getD 0 []).length = a.card := ((bitVocab_wellFormed_iff a).mp hwf).2
   refine List.ext_getElem (by rw [List.length_ofFn]; exact hlen0.symm) fun j hj₁ hj₂ => ?_
   rw [List.getElem_ofFn]
-  have hj : j < a.1 := by rw [List.length_ofFn] at hj₁; exact hj₁
+  have hj : j < a.card := by rw [List.length_ofFn] at hj₁; exact hj₁
   have hrel : Structure.RelMap (L := bitLang) (M := decoded bitVocab a hn) (n := 1)
-      (() : bitLang.Relations 1) ![⟨j, hj⟩] ↔ (a.2.getD 0 [])[j] = true := by
-    change (bitVocab.table a ⟨1, ()⟩).getD (tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.1)) false =
+      (() : bitLang.Relations 1) ![⟨j, hj⟩] ↔ (a.tables.getD 0 [])[j] = true := by
+    change (bitVocab.table a ⟨1, ()⟩).getD (tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.card)) false =
       true ↔ _
-    have ht : bitVocab.table a ⟨1, ()⟩ = a.2.getD 0 [] := rfl
-    have hi : tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.1) = j := by
+    have ht : bitVocab.table a ⟨1, ()⟩ = a.tables.getD 0 [] := rfl
+    have hi : tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.card) = j := by
       simp [tupleIndex]
     rw [ht, hi, List.getD_eq_getElem _ _ hj₂]
-  cases h : (a.2.getD 0 [])[j] <;>
+  cases h : (a.tables.getD 0 [])[j] <;>
     simp only [hrel, h, decide_true, decide_false, Bool.false_eq_true]
 
 private theorem mem_encodedLanguage_bitQuery (A : Set (List Bool)) (a : EncodedStructure) :
     a ∈ (bitQuery A).encodedLanguage bitVocab ↔
-      bitVocab.WellFormed a ∧ 2 ≤ a.1 ∧ a.2.getD 0 [] ∈ A := by
+      bitVocab.WellFormed a ∧ 2 ≤ a.card ∧ a.tables.getD 0 [] ∈ A := by
   simp only [Query.encodedLanguage, Set.mem_ofPred_eq, bitQuery]
   refine and_congr_right fun hwf => ?_
   constructor
@@ -1117,21 +917,17 @@ private theorem encodedLanguage_bitQuery_mem_PSPACE {A : Set (List Bool)}
     (hA : A ∈ PSPACE encBits) :
     (bitQuery A).encodedLanguage bitVocab ∈ PSPACE encStructure := by
   obtain ⟨f, hf, hAf⟩ := hA
-  have htab : ComputableInPolyTime (fun a : EncodedStructure => a.2.getD 0 [])
-      encStructure encBits :=
-    (ComputableInPolyTime.listGetD []).comp
-      ((ComputableInPolyTime.snd encUnary (encList encBits)).prod (ComputableInPolyTime.const 0))
+  have htab : ComputableInPolyTime (fun a : EncodedStructure => a.tables.getD 0 [])
+      encStructure encBits := by polytime
+  have _ := bitVocab.computableInPolyTime_checkShape
   have hguard : ComputableInPolySpace
-      (fun a : EncodedStructure => bitVocab.checkShape a && decide (2 ≤ a.1))
+      (fun a : EncodedStructure => bitVocab.checkShape a && decide (2 ≤ a.card))
       encStructure encBool :=
-    ComputableInPolySpace.of_polyTime <|
-      ComputableInPolyTime.bool_and' bitVocab.computableInPolyTime_checkShape
-        (ComputableInPolyTime.unary_le' (ComputableInPolyTime.const 2)
-          (ComputableInPolyTime.fst encUnary (encList encBits)))
-  have hf' : ComputableInPolySpace (fun a : EncodedStructure => f (a.2.getD 0 []))
+    ComputableInPolySpace.of_polyTime (by polytime)
+  have hf' : ComputableInPolySpace (fun a : EncodedStructure => f (a.tables.getD 0 []))
       encStructure encBool :=
     hf.comp (ComputableInPolySpace.of_polyTime htab)
-  refine ⟨fun a => (bitVocab.checkShape a && decide (2 ≤ a.1)) && f (a.2.getD 0 []),
+  refine ⟨fun a => (bitVocab.checkShape a && decide (2 ≤ a.card)) && f (a.tables.getD 0 []),
     (ComputableInPolySpace.of_polyTime ComputableInPolyTime.bool_and).comp (hguard.prod hf'),
     fun a => ?_⟩
   rw [mem_encodedLanguage_bitQuery]
@@ -1149,25 +945,17 @@ private theorem mem_P_of_encodedLanguage_bitQuery_mem_P {A : Set (List Bool)}
     if w == [] then c0
     else if w == [false] then c1
     else if w == [true] then c2
-    else g (w.length, [w])
-  have hpair : ComputableInPolyTime (fun w : List Bool => (w.length, [w]))
-      encBits encStructure :=
-    ComputableInPolyTime.length_bits.prod
-      (ComputableInPolyTime.cons' ComputableInPolyTime.id' (ComputableInPolyTime.const []))
-  have hdec_pt : ComputableInPolyTime dec encBits encBool :=
-    ComputableInPolyTime.ite (ComputableInPolyTime.beq .id' (.const [])) (.const c0) <|
-      ComputableInPolyTime.ite (ComputableInPolyTime.beq .id' (.const [false])) (.const c1) <|
-        ComputableInPolyTime.ite (ComputableInPolyTime.beq .id' (.const [true])) (.const c2)
-          (hg.comp hpair)
+    else g ⟨w.length, [w]⟩
+  have hdec_pt : ComputableInPolyTime dec encBits encBool := by polytime [dec]
   refine ⟨dec, hdec_pt, fun w => ?_⟩
   match w with
   | [] => simp [dec, c0]
   | [false] => simp [dec, c1]
   | [true] => simp [dec, c2]
   | a :: b :: t =>
-    have hdec_eq : dec (a :: b :: t) = g ((a :: b :: t).length, [a :: b :: t]) := by
+    have hdec_eq : dec (a :: b :: t) = g ⟨(a :: b :: t).length, [a :: b :: t]⟩ := by
       simp [dec]
-    rw [hdec_eq, ← hAg ((a :: b :: t).length, [a :: b :: t]), mem_encodedLanguage_bitQuery,
+    rw [hdec_eq, ← hAg ⟨(a :: b :: t).length, [a :: b :: t]⟩, mem_encodedLanguage_bitQuery,
       bitVocab_wellFormed_iff]
     simp
 
@@ -1210,21 +998,21 @@ theorem forall_lfpDefinable_iff_pfpDefinable_iff_P_eq_PSPACE :
       rwa [← P_eq_PSPACE_encStructure_of_bits hEq] at hPS₀
     obtain ⟨ψ₀, hψ₀⟩ := LFPDefinable.of_encodedLanguage_mem_P (subLangVocab syms) hP₀
     let ψ : LFP.Formula (Ordered.language L) [] Empty :=
-      ⟨PFP.mapLHom (orderedLHom (subLangHom syms)) ψ₀.val, by
-        rw [PFP.wellFormed_lfp_mapLHom]
+      ⟨ψ₀.val.mapLHom (orderedLHom (subLangHom syms)), by
+        rw [Operator.Formula.wellFormed_mapLHom]
         exact ψ₀.property⟩
     refine ⟨ψ, fun M => ?_⟩
-    have hinv : PFP.mapLHom (orderedLHom (subLangHom syms)) φ₀ = φ :=
+    have hinv : φ₀.mapLHom (orderedLHom (subLangHom syms)) = φ :=
       mapLHom_liftPFP (orderedLHom (subLangHom syms)) _ relOf relSplit hSplit Sum.inl
         (fun | .inl f => isEmptyElim f | .inr _ => rfl)
         (fun | .inl _, _, _, rfl, h2 => congrArg Sum.inl h2)
         (fun | .inr _, _, rfl => rfl) φ _
     rw [hφ M, ← hinv]
-    have hrealPFP := PFP.realize_mapLHom (orderedLHom (subLangHom syms)) PFP.interpretation φ₀
-      ScopedEnv.empty Empty.elim (M := M)
-    have hrealLFP := PFP.realize_mapLHom (orderedLHom (subLangHom syms)) LFP.interpretation ψ₀.val
-      ScopedEnv.empty Empty.elim (M := M)
-    change _ ↔ (PFP.mapLHom (orderedLHom (subLangHom syms)) ψ₀.val).Realize
+    have hrealPFP := Operator.Formula.realize_mapLHom_reduct PFP.interpretation φ₀
+      (orderedLHom (subLangHom syms)) ScopedEnv.empty Empty.elim (M := M)
+    have hrealLFP := Operator.Formula.realize_mapLHom_reduct LFP.interpretation ψ₀.val
+      (orderedLHom (subLangHom syms)) ScopedEnv.empty Empty.elim (M := M)
+    change _ ↔ (ψ₀.val.mapLHom (orderedLHom (subLangHom syms))).Realize
       LFP.interpretation ScopedEnv.empty Empty.elim
     rw [hrealPFP, hrealLFP]
     have hred := reduct_orderedLHom (subLangHom syms) M
@@ -1233,6 +1021,68 @@ theorem forall_lfpDefinable_iff_pfpDefinable_iff_P_eq_PSPACE :
     generalize hs : (orderedLHom (subLangHom syms)).reduct (M := M) = s at hred ⊢
     subst hred
     exact hM₀
+
+private theorem mem_NL_of_encodedLanguage_bitQuery_mem_NL {A : Set (List Bool)}
+    (hK : (bitQuery A).encodedLanguage bitVocab ∈ NL encStructure) :
+    A ∈ NL encBits := by
+  classical
+  have hlong_red : LogSpaceReducible encBits encStructure
+      (A ∩ {w : List Bool | 2 ≤ w.length}) ((bitQuery A).encodedLanguage bitVocab) := by
+    refine ⟨fun w => ⟨w.length, [w]⟩, by fun_prop, fun w => ?_⟩
+    rw [mem_encodedLanguage_bitQuery, bitVocab_wellFormed_iff]
+    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, List.length_singleton, List.getD_cons_zero,
+      true_and]
+    tauto
+  have hlong_NL : A ∩ {w : List Bool | 2 ≤ w.length} ∈ NL encBits :=
+    hlong_red.mem_NL hK
+  let c0 : Bool := decide ([] ∈ A)
+  let c1 : Bool := decide ([false] ∈ A)
+  let c2 : Bool := decide ([true] ∈ A)
+  have hEmpty : ComputableInLogSpace (fun w : List Bool => w.isEmpty) encBits encBool :=
+    ComputableInLogSpace.of_isEmpty fun _ => rfl
+  have hTailEmpty : ComputableInLogSpace (fun w : List Bool => w.tail.isEmpty) encBits encBool :=
+    hEmpty.comp (ComputableInLogSpace.of_tail fun _ => rfl)
+  have hHead : ComputableInLogSpace (fun w : List Bool => w.headD false) encBits encBool :=
+    ComputableInLogSpace.bitsHeadD false
+  let shortDec (w : List Bool) : Bool :=
+    if w.isEmpty then c0
+    else if w.tail.isEmpty then (if w.headD false then c2 else c1)
+    else false
+  have hshort_L : A ∩ {w : List Bool | w.length < 2} ∈ Complexity.L encBits := by
+    refine ⟨shortDec, ComputableInLogSpace.ite hEmpty (.const c0)
+      (ComputableInLogSpace.ite hTailEmpty
+        (ComputableInLogSpace.ite hHead (.const c2) (.const c1))
+        (.const false)), fun w => ?_⟩
+    match w with
+    | [] => simp [shortDec, c0]
+    | [false] => simp [shortDec, c1]
+    | [true] => simp [shortDec, c2]
+    | a :: b :: t => simp [shortDec]
+  have hunion :
+      A = (A ∩ {w : List Bool | 2 ≤ w.length}) ∪ (A ∩ {w : List Bool | w.length < 2}) := by
+    ext w
+    simp only [Set.mem_union, Set.mem_inter_iff, Set.mem_ofPred_eq]
+    by_cases h : 2 ≤ w.length
+    · have hlt : ¬ w.length < 2 := by omega
+      tauto
+    · have hlt : w.length < 2 := by omega
+      tauto
+  rw [hunion]
+  exact union_mem_NL hlong_NL (L_subset_NL hshort_L)
+
+/-- **Unconditional ordered `FO(PFP) ⊄ FO(TC)` separation**: there exist a finite relational
+language `L` (equipped with an explicit vocabulary `Vocabulary L`) and an ordered query `K` that
+is definable in `FO(PFP)` yet not definable in `FO(TC)`. This transfers `NL ⊂ PSPACE`
+(`Cslib.Complexity.NL_ssubset_PSPACE`) via `FO(PFP) = PSPACE` and `FO(TC) = NL`
+[Vardi1982], [Immerman1999]. -/
+theorem exists_pfpDefinable_not_tcDefinable :
+    ∃ (L : Language.{0, 0}) (_ : L.IsRelational) (_ : Vocabulary L) (K : Query L),
+      PFPDefinable K ∧ ¬ TCDefinable K := by
+  obtain ⟨A, hA_PSPACE, hA_notNL⟩ := Set.exists_of_ssubset NL_ssubset_PSPACE
+  refine ⟨bitLang, inferInstance, bitVocab, bitQuery A,
+    PFPDefinable.of_encodedLanguage_mem_PSPACE bitVocab
+      (encodedLanguage_bitQuery_mem_PSPACE hA_PSPACE), fun hTC => ?_⟩
+  exact hA_notNL (mem_NL_of_encodedLanguage_bitQuery_mem_NL (hTC.encodedLanguage_mem_NL bitVocab))
 
 end AbiteboulVianuEquiv
 

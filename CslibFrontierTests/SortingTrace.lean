@@ -21,19 +21,6 @@ namespace CslibFrontierTests.SortingTrace
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 open bitonicSortTraceCircuit
 
-example {k r v : ℕ} (key : Fin k → Fin r) (d : ℕ) (ascending : Bool)
-    (f : BitString r → BitString v) (x : BitString (BitonicSort.arity d * r)) :
-    let output := (bitonicSortTraceCircuit key d ascending).eval interpretation x
-    BitString.block ((bitonicUnsortCircuit v d).eval interpretation
-      (pack (controls output) (f ∘ records output))) = f ∘ BitString.block x :=
-  eval_bitonicUnsortCircuit_sort key d ascending f x
-
-example {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) (ascending : Bool)
-    (hr : r ≠ 0) (cost : signature.Op → ℕ) :
-    (bitonicSortTraceCircuit key d ascending).program.cost cost =
-      (bitonicSortCircuit key d ascending).program.cost cost :=
-  cost_program_bitonicSortTraceCircuit_eq key d ascending hr cost
-
 example : (bitonicSortTraceCircuit (![0] : Fin 1 → Fin 2) 2 true).size = 120 := by
   rw [size_bitonicSortTraceCircuit]
   rfl

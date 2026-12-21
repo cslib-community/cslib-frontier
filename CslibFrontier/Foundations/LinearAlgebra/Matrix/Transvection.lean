@@ -22,16 +22,16 @@ by the elementary moves.
 
 ## Main results
 
-* `Matrix.SpecialLinearGroup.map_transvection`: a ring homomorphism maps transvections to
-  transvections.
+* `Cslib.ForMathlib.Matrix.SpecialLinearGroup.map_transvection`: a ring homomorphism maps
+  transvections to transvections.
 * `Matrix.SpecialLinearGroup.transvection_mulVec`: a transvection adds `c v j` to `v i`.
 -/
 
 public section
 
-namespace Matrix.SpecialLinearGroup
+namespace Cslib.ForMathlib.Matrix.SpecialLinearGroup
 
-open Function
+open _root_.Matrix.SpecialLinearGroup
 
 variable {n R : Type*} [Fintype n] [DecidableEq n] [CommRing R]
 
@@ -43,6 +43,14 @@ theorem map_transvection {S : Type*} [CommRing S] (f : R →+* S) {i j : n} (h :
   simp only [map_apply_coe, Matrix.map_apply, transvection_coe, Matrix.add_apply,
     Matrix.one_apply, Matrix.single_apply]
   split_ifs <;> simp
+
+end Cslib.ForMathlib.Matrix.SpecialLinearGroup
+
+namespace Matrix.SpecialLinearGroup
+
+open Function
+
+variable {n R : Type*} [Fintype n] [DecidableEq n] [CommRing R]
 
 /-- The transvection `1 + c E_ij` adds `c v j` to the coordinate `i` of `v`. -/
 @[simp]

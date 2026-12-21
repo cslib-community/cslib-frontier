@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger, Mayank Rathee
 
 import CslibFrontier.Crypto.Protocols.PIR.Block
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.Uniform
 import Mathlib.Tactic.NormNum
 
@@ -72,7 +73,7 @@ private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 /-- Proposition 4 preserves `2`-privacy when lifting linear Shamir PIR over `ZMod 5` (`|A| = 5`,
 non-power-of-two) to `8`-bit blocks, with `communication_toBlock_le` giving `≤ 108` bits. -/
 example :
-    let params := zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
+    let params := Shamir.zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
     ((shamir (Fin 4) params).toBlock (Fin 8)).IsCorrect ∧
       ((shamir (Fin 4) params).toBlock (Fin 8)).IsTPrivate 2 ∧
       HasTPrivateScheme (Fin 4) 2 3 108 (Fin 8 → Bool) := by
@@ -85,7 +86,7 @@ example :
     rfl
   have hclogQ : Nat.clog 2 625 = 10 := by decide
   have hclogA : Nat.clog 2 5 = 3 := by decide
-  rw [threshold_zmodShamirParams] at hP
+  rw [Shamir.threshold_zmodShamirParams] at hP
   refine ⟨hC, hP, ?_⟩
   have hB := hC.hasTPrivateScheme hP
   rw [Fintype.card_fin] at hB
@@ -110,7 +111,7 @@ private noncomputable def pairedTwoServer :
   reconstruct _ _ a := xorPairHom (∑ σ : Bool, a σ)
 
 private theorem isCorrect_pairedTwoServer : pairedTwoServer.IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x o r q hrq
   have hbase := (isCorrect_twoServer (ι := Option (Fin 3))).reconstruct_eq x o hrq
   rw [reconstruct_twoServer] at hbase
@@ -141,8 +142,9 @@ example :
   have hP₁ : P₁.IsPrivate :=
     isPrivate_pairedTwoServer.mapAnswerHom (fun _ p => p) xorPairHom
   have hX₁ : P₁.HasXorReconstruct :=
-    Scheme.hasXorReconstruct_mapAnswerHom pairedTwoServer (fun _ p => p) xorPairHom
-  refine ⟨hC₁.sumChunks 3 hX₁, hP₁.sumChunks 3, Scheme.hasXorReconstruct_sumChunks 3 P₁, ?_⟩
+    IndexedScheme.hasXorReconstruct_mapAnswerHom pairedTwoServer (fun _ p => p) xorPairHom
+  refine ⟨hC₁.sumChunks 3 hX₁, hP₁.sumChunks 3, IndexedScheme.hasXorReconstruct_sumChunks 3 P₁,
+    ?_⟩
   have hcomm := communication_sumChunks_le Bool (Option (Fin 3) → Bool) 3
   have hcard : Fintype.card (Option (Fin 3) → Bool) = 16 := by decide
   have hclog : Nat.clog 2 16 = 4 := by decide
@@ -174,7 +176,7 @@ private theorem hasXorReconstruct_threeServerXor (ι : Type) [Fintype ι] [Decid
 
 private theorem isCorrect_threeServerXor (ι : Type) [Fintype ι] [DecidableEq ι] :
     (threeServerXor ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i _ q hrq
   simp only [threeServerXor, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrq
@@ -194,7 +196,7 @@ private theorem eval_coalitionQuery_threeServerXor {ι : Type} [Fintype ι] [Dec
     (T : Finset (Fin 3)) (hT : T.card ≤ 2) (i : ι) :
     ProbComp.eval ((threeServerXor ι).coalitionQuery T i) =
       PMF.uniformOfFintype (T → ι → Bool) := by
-  rw [Scheme.eval_coalitionQuery, threeServerXor, ProbComp.eval_bind]
+  rw [IndexedScheme.eval_coalitionQuery, threeServerXor, ProbComp.eval_bind]
   simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map]
   change (PMF.uniformOfFintype ((ι → Bool) × (ι → Bool))).map
     (fun u (s : T) => threeServerQuery u (Pi.single i true) s.val) = _
@@ -258,7 +260,7 @@ private theorem eval_coalitionQuery_threeServerXor {ι : Type} [Fintype ι] [Dec
 
 private theorem isTPrivate_threeServerXor (ι : Type) [Fintype ι] [DecidableEq ι] :
     (threeServerXor ι).IsTPrivate 2 := by
-  rw [Scheme.isTPrivate_iff]
+  rw [IndexedScheme.isTPrivate_iff]
   intro T hT i i'
   rw [eval_coalitionQuery_threeServerXor T hT i, eval_coalitionQuery_threeServerXor T hT i']
 
@@ -270,7 +272,7 @@ example : HasScheme (Fin 12) 2 50 (Fin 10 → Bool) := by
   have h := hasBlockScheme_of_xorReconstruct (N := 12) (m := 3) (n := 4) (ℓ := 10)
     (isCorrect_twoServer (ι := Option (Fin 4)))
     (isPrivate_twoServer (ι := Option (Fin 4)))
-    (Scheme.hasXorReconstruct_twoServer (Option (Fin 4)))
+    (IndexedScheme.hasXorReconstruct_twoServer (Option (Fin 4)))
     (by decide)
   have hcard : Fintype.card (Option (Fin 4) → Bool) = 32 := by decide
   have hclog : Nat.clog 2 32 = 5 := by decide

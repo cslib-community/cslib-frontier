@@ -62,7 +62,7 @@ private noncomputable def sumGeOne : Ineq ℕ := ⟨Finsupp.single 0 1 + Finsupp
 example : DerivableInSize {⟨2 • sumGeOne.coeff, 1⟩} sumGeOne 2 := by
   have h := (DerivableInSize.hyp (Set.mem_singleton (⟨2 • sumGeOne.coeff, 1⟩ : Ineq ℕ))).div 2
     Nat.two_pos fun v => ⟨sumGeOne.coeff v, by simp⟩
-  rwa [div_eq_of (J := sumGeOne) Nat.two_pos (by ext; simp) (by simp [sumGeOne])
+  rwa [div_eq_of (J := sumGeOne) (by ext; simp) (by simp [sumGeOne])
     (by simp [sumGeOne])] at h
 
 /-- The rounded bound is the ceiling: `-x ≥ -3` divided by `2` is `-x/2 ≥ -1`. -/

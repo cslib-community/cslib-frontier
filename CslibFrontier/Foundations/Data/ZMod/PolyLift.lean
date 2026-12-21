@@ -1,11 +1,11 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: OpenAI, Samuel Schlesinger, Karn Seth
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib, `Mathlib/Data/ZMod/Basic.lean`)
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.CommRing
@@ -19,16 +19,35 @@ import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 
 /-!
-# Ring-generic `ZMod.val` coefficient lifts for univariate and multivariate polynomials
+# Coefficientwise lifting of polynomials over `ZMod m`
 
-Provides `ZMod.liftPoly R` (univariate `(ZMod m)[X] → R[X]`) and `ZMod.liftMvPoly R` (multivariate
-`MvPolynomial σ (ZMod m) → MvPolynomial σ R`), lifting each coefficient `c : ZMod m` to
-`(c.val : R)`, together with coefficient, degree, reduction, and evaluation compatibility lemmas.
+Provides `Cslib.ForMathlib.ZMod.liftPoly R` (univariate `(ZMod m)[X] → R[X]`) and
+`Cslib.ForMathlib.ZMod.liftMvPoly R` (multivariate `MvPolynomial σ (ZMod m) → MvPolynomial σ R`),
+lifting each coefficient `c : ZMod m` to `(c.val : R)`, together with coefficient, degree,
+reduction, and evaluation compatibility lemmas.
+
+## Main definitions
+
+* `Cslib.ForMathlib.ZMod.liftPoly`: coefficientwise lift of a univariate polynomial over `ZMod m`
+  into `R[X]`.
+* `Cslib.ForMathlib.ZMod.liftMvPoly`: coefficientwise lift of a multivariate polynomial over
+  `ZMod m` into `MvPolynomial σ R`.
+
+## Main results
+
+* `Cslib.ForMathlib.ZMod.coeff_liftPoly`, `Cslib.ForMathlib.ZMod.natDegree_liftPoly_le`,
+  `Cslib.ForMathlib.ZMod.map_liftPoly`, `Cslib.ForMathlib.ZMod.eval_liftPoly`: coefficient,
+  degree, reduction, and evaluation compatibility for `Cslib.ForMathlib.ZMod.liftPoly`.
+* `Cslib.ForMathlib.ZMod.coeff_liftMvPoly`, `Cslib.ForMathlib.ZMod.totalDegree_liftMvPoly_le`,
+  `Cslib.ForMathlib.ZMod.map_liftMvPoly_eq_map`, `Cslib.ForMathlib.ZMod.map_liftMvPoly`:
+  coefficient, total-degree, and reduction compatibility for `Cslib.ForMathlib.ZMod.liftMvPoly`.
 -/
+
+assert_not_exists Real
 
 public section
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
 
 open Finset
 
@@ -77,7 +96,7 @@ theorem coeff_liftMvPoly (R : Type*) [CommSemiring R] {σ : Type*} {m : ℕ}
     (p : MvPolynomial σ (ZMod m)) (d : σ →₀ ℕ) :
     (liftMvPoly R p).coeff d = ((p.coeff d).val : R) := by
   classical
-  simp only [liftMvPoly, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq']
+  simp only [liftMvPoly, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq]
   split_ifs with hd
   · rfl
   · rw [MvPolynomial.notMem_support_iff.mp hd, ZMod.val_zero, Nat.cast_zero]
@@ -94,11 +113,8 @@ for any `m ≠ 0`. -/
 theorem map_liftMvPoly_eq_map {R S : Type*} [CommSemiring R] [CommSemiring S] {σ : Type*} {m : ℕ}
     [NeZero m] (φ : R →+* S) (ψ : ZMod m →+* S) (p : MvPolynomial σ (ZMod m)) :
     MvPolynomial.map φ (liftMvPoly R p) = MvPolynomial.map ψ p := by
-  rw [liftMvPoly, map_sum]
-  conv_rhs => rw [p.as_sum, map_sum]
-  refine Finset.sum_congr rfl fun d _ => ?_
-  rw [MvPolynomial.map_monomial, MvPolynomial.map_monomial, map_natCast]
-  congr 1
+  ext d
+  rw [MvPolynomial.coeff_map, MvPolynomial.coeff_map, coeff_liftMvPoly, map_natCast]
   conv_rhs => rw [← ZMod.natCast_zmod_val (p.coeff d), map_natCast]
 
 /-- Any ring homomorphism `φ : R →+* ZMod m` (`m ≠ 0`) reduces `liftMvPoly R p` back to `p`. -/
@@ -107,4 +123,4 @@ theorem map_liftMvPoly {R : Type*} [CommSemiring R] {σ : Type*} {m : ℕ} [NeZe
     MvPolynomial.map φ (liftMvPoly R p) = p :=
   (map_liftMvPoly_eq_map φ (.id _) p).trans (MvPolynomial.map_id p)
 
-end ZMod
+end Cslib.ForMathlib.ZMod

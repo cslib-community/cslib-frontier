@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Foundations.Data.Finset.CountSum
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Double-counting transcripts for a circuit layer
@@ -21,8 +20,11 @@ true gates to be represented, and matching the sum then forces every selected tr
 minimum. If the layer is min-isolated, exactly one transcript passes.
 
 This is the transcript argument for PromiseWeightEval in Algorithm 2 of van Melkebeek and
-Prakriya [VanMelkebeekPrakriya2019], March 20, 2017 preprint, Appendix A.
-The stack implementation and its resource bounds are tracked in #7920.
+Prakriya [VanMelkebeekPrakriya2019], March 20, 2017 preprint, Appendix A. The uniform stack
+implementation, its resource bounds, and the `LogCFL = UAuxPDA = coUAuxPDA` endpoint (via
+`SemiUnbounded.DoubleCounting`) are proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan` and
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`.
 
 ## Main result
 
@@ -32,6 +34,7 @@ The stack implementation and its resource bounds are tracked in #7920.
 public section
 
 open Finset
+open Cslib.ForMathlib.Finset (eq_and_eqOn_of_card_eq_of_sum_eq)
 
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
@@ -79,7 +82,7 @@ private theorem LayerTranscript.eq_of_matching_tally [Fintype G] {w : G → ℕ}
     obtain ⟨q, hq, hqmin⟩ := hmin g ((C.eval_iff_nonempty_proofTree _).mpr ⟨p⟩)
     simpa only [LayerTranscript.weightAt, hp, hq, Option.map_some, Option.getD_some] using
       isMinOn_univ_iff.mp hqmin p
-  obtain ⟨hsame, heq⟩ := Finset.eq_and_eqOn_of_card_eq_of_sum_eq hsubset hle hcount hsum
+  obtain ⟨hsame, heq⟩ := eq_and_eqOn_of_card_eq_of_sum_eq hsubset hle hcount hsum
   funext g
   by_cases hg : g ∈ candidate.selected
   · obtain ⟨p, hp⟩ := (mem_selected candidate g).mp hg

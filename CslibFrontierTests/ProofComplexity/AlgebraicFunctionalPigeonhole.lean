@@ -162,13 +162,47 @@ example :
     not_pc_refutableInDegree_algFPHP le_rfl,
     exists_commonZero_algFPHP_iff.2 (Nat.zero_le 1)⟩
 
-/-! ### Roundtrip check on `boolSolutionEquivEmbedding` and `commonZeroEquivEmbedding` -/
+/-! ### Concrete checks on `boolSolutionEquivEmbedding` and `commonZeroEquivEmbedding` -/
 
 example :
     let e : Fin 2 ↪ Fin 2 := (Equiv.swap (0 : Fin 2) 1).toEmbedding
-    boolSolutionEquivEmbedding 2 2 ℚ ((boolSolutionEquivEmbedding 2 2 ℚ).symm e) = e ∧
-    commonZeroEquivEmbedding 2 2 ℚ ((commonZeroEquivEmbedding 2 2 ℚ).symm e) = e := by
-  intro e
-  exact ⟨Equiv.apply_symm_apply _ e, Equiv.apply_symm_apply _ e⟩
+    let b := ((boolSolutionEquivEmbedding 2 2 ℚ).symm e).val
+    let z := ((commonZeroEquivEmbedding 2 2 ℚ).symm e).val
+    b (0, 0) = false ∧ b (0, 1) = true ∧ b (1, 0) = true ∧ b (1, 1) = false ∧
+    z (0, 0) = 0 ∧ z (0, 1) = 1 ∧ z (1, 0) = 1 ∧ z (1, 1) = 0 := by
+  intro e b z
+  simp [b, z, e, boolSolutionEquivEmbedding_symm_val, commonZeroEquivEmbedding_symm_val,
+    pigeonIndicator, Cslib.BitString.bitPoint]
+
+example :
+    let e : Fin 2 ↪ Fin 2 := (Equiv.swap (0 : Fin 2) 1).toEmbedding
+    let x : Fin 2 × Fin 2 → Bool := fun p => decide (p.1 ≠ p.2)
+    let a : Fin 2 × Fin 2 → ℚ := fun p => if p.1 ≠ p.2 then 1 else 0
+    ∃ (hx : IsBoolSolution (algFPHP 2 2 ℚ) x) (ha : ∀ p ∈ algFPHP 2 2 ℚ, eval a p = 0),
+      boolSolutionEquivEmbedding 2 2 ℚ ⟨x, hx⟩ = e ∧
+      boolSolutionEquivEmbedding 2 2 ℚ ⟨x, hx⟩ 0 = 1 ∧
+      boolSolutionEquivEmbedding 2 2 ℚ ⟨x, hx⟩ 1 = 0 ∧
+      commonZeroEquivEmbedding 2 2 ℚ ⟨a, ha⟩ = e ∧
+      commonZeroEquivEmbedding 2 2 ℚ ⟨a, ha⟩ 0 = 1 ∧
+      commonZeroEquivEmbedding 2 2 ℚ ⟨a, ha⟩ 1 = 0 := by
+  intro e x a
+  have hx_eq : x = pigeonIndicator e := by
+    funext ⟨i, j⟩
+    fin_cases i <;> fin_cases j <;> simp [x, e, pigeonIndicator]
+  have ha_eq : a = Cslib.BitString.bitPoint (pigeonIndicator e) := by
+    funext ⟨i, j⟩
+    fin_cases i <;> fin_cases j <;> simp [a, e, pigeonIndicator, Cslib.BitString.bitPoint]
+  have hx : IsBoolSolution (algFPHP 2 2 ℚ) x :=
+    hx_eq ▸ isBoolSolution_algFPHP_pigeonIndicator e.injective
+  have ha : ∀ p ∈ algFPHP 2 2 ℚ, eval a p = 0 :=
+    (eval_algFPHP_eq_zero_iff a).2 ⟨e, e.injective, ha_eq⟩
+  have hbool : boolSolutionEquivEmbedding 2 2 ℚ ⟨x, hx⟩ = e :=
+    (boolSolutionEquivEmbedding 2 2 ℚ).eq_symm_apply.1
+      (Subtype.ext (hx_eq.trans (boolSolutionEquivEmbedding_symm_val e).symm))
+  have hzero : commonZeroEquivEmbedding 2 2 ℚ ⟨a, ha⟩ = e :=
+    (commonZeroEquivEmbedding 2 2 ℚ).eq_symm_apply.1
+      (Subtype.ext (ha_eq.trans (commonZeroEquivEmbedding_symm_val e).symm))
+  exact ⟨hx, ha, hbool, by simp [hbool, e], by simp [hbool, e],
+    hzero, by simp [hzero, e], by simp [hzero, e]⟩
 
 end CslibFrontierTests.ProofComplexity.AlgebraicFunctionalPigeonhole

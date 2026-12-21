@@ -250,7 +250,7 @@ theorem half_le_dens_exists_mem_goodTrials (hm : 0 < m) {ε : ℝ} (hε₀ : 0 �
       ∃ j, ts j ∈ goodTrials D f test (1 / 2 + ε / (2 * m))} : ℝ) := by
   have : NeZero m := ⟨hm.ne'⟩
   have hm' : (0 : ℝ) < 2 * m := by positivity
-  refine Fintype.half_le_dens_filter_exists_apply_mem (ι := Fin k) (by positivity)
+  refine Fintype.half_le_dens_filter_exists_apply_mem (ι := Fin k)
     (div_two_mul_le_dens_goodTrials D f test hm hε₀ hε) ?_
   rw [Fintype.card_fin, ← mul_div_assoc, le_div_iff₀ hm', one_mul]
   exact hk

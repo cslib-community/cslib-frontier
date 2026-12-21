@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 public import CslibFrontier.Foundations.Data.Finset.KthLargest
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -34,6 +32,7 @@ times per terminal. The weight of the source changes from `u` to the weight `f` 
 public section
 
 open Finset
+open Cslib.ForMathlib.Finset (abs_kthLargest_sub_le_kthLargest_one)
 open scoped BigOperators
 
 namespace Cslib

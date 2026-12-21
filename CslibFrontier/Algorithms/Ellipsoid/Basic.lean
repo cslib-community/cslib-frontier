@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.Ellipsoid
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The central-cut ellipsoid method with a strong separation oracle
@@ -274,10 +275,8 @@ theorem center_mem_or_volume_lt (hsep : IsStrongSeparationOracle P sep) {A₀ : 
   have hV0 : 0 < V := ENNReal.toReal_pos (volume_ellipsoid_pos hA₀ c₀).ne'
     (volume_ellipsoid_lt_top hA₀ c₀).ne
   rw [← ENNReal.ofReal_toReal (volume_ellipsoid_lt_top hA₀ c₀).ne, ← hV,
-    ← ENNReal.ofReal_mul (Real.exp_pos _).le, ENNReal.ofReal_lt_ofReal_iff hv,
-    ← lt_div_iff₀ hV0, ← Real.lt_log_iff_exp_lt (div_pos hv hV0), Real.log_div hv.ne' hV0.ne',
-    neg_div, neg_lt, neg_sub, lt_div_iff₀ (by positivity), ← Real.log_div hV0.ne' hv.ne']
-  linarith
+    ← ENNReal.ofReal_mul (Real.exp_pos _).le, ENNReal.ofReal_lt_ofReal_iff hv]
+  real_log [hN]
 
 /-- **Ball sandwich for asymmetric target/inner-set separation oracles**: if `sep z = none`
 certifies `z ∈ Target`, while on every `z ∉ Target` with `sep z = some a`, `a` strictly separates
@@ -300,14 +299,12 @@ theorem exists_center_mem_of_inner_ball_subset
   have h1 := (measure_mono hz).trans h
   rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le] at h1
-  have h2 := Real.log_le_log (by positivity) <| (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
+  have h2 := (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
     (ENNReal.mul_le_mul_iff_left volume_ellipsoid_one_zero_pos.ne'
       volume_ellipsoid_one_zero_lt_top.ne).mp h1
-  rw [Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow, Real.log_pow,
-    neg_div, ← sub_eq_neg_add, le_sub_iff_add_le, ← le_sub_iff_add_le',
-    div_le_iff₀ (by positivity)] at h2
-  rw [Real.log_div hR.ne' hr.ne'] at hN
-  linarith
+  exact not_le_of_gt (by real_log [hN] :
+    Real.exp (-(N : ℝ) / (2 * ((Fintype.card ι : ℝ) + 1))) * R ^ Fintype.card ι <
+      r ^ Fintype.card ι) h2
 
 /-- **Ball sandwich**: if `P` contains a ball of radius `r > 0` and lies in the ball of radius `R`
 about `c₀`, the method started from that ball finds a point of `P` within any

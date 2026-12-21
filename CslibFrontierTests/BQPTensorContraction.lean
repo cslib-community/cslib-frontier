@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContraction
 
 /-! Quantum circuits by tensor contraction: the bipartition and admissibility of the network of a
@@ -19,33 +20,33 @@ open Cslib Cslib.Quantum Cslib.Quantum.PathNetwork Cslib.Complexity
 
 -- A Hadamard gate copied by a CNOT: every edge joins a row to a column.
 example :
-    (network (-1 : ℤ) [0] [false, false] [(true, 1, []), (false, 0, [1])]).2.IsRowsFirstBipartite
-      (network (-1 : ℤ) [0] [false, false] [(true, 1, []), (false, 0, [1])]).1 := by decide
+    (network (-1 : ℤ) [0] [false, false] [⟨true, 1, []⟩, ⟨false, 0, [1]⟩]).2.IsRowsFirstBipartite
+      (network (-1 : ℤ) [0] [false, false] [⟨true, 1, []⟩, ⟨false, 0, [1]⟩]).1 := by decide
 
 example :
-    (network (-1 : ℤ) [0] [false, false] [(true, 1, []), (false, 0, [1])]).2.IsRowsFirstBipartite
-      (network (-1 : ℤ) [0] [false, false] [(true, 1, []), (false, 0, [1])]).1 :=
+    (network (-1 : ℤ) [0] [false, false] [⟨true, 1, []⟩, ⟨false, 0, [1]⟩]).2.IsRowsFirstBipartite
+      (network (-1 : ℤ) [0] [false, false] [⟨true, 1, []⟩, ⟨false, 0, [1]⟩]).1 :=
   isRowsFirstBipartite_network _ _ _ (by decide)
 
 -- The hypothesis that the qubits of a gate are distinct is needed: a CNOT whose control is its
 -- target reads the same link edge twice.
 example :
-    ¬(network (-1 : ℤ) [0] [false, false] [(true, 0, []), (false, 0, [0])]).2.IsRowsFirstBipartite
-      (network (-1 : ℤ) [0] [false, false] [(true, 0, []), (false, 0, [0])]).1 := by decide
+    ¬(network (-1 : ℤ) [0] [false, false] [⟨true, 0, []⟩, ⟨false, 0, [0]⟩]).2.IsRowsFirstBipartite
+      (network (-1 : ℤ) [0] [false, false] [⟨true, 0, []⟩, ⟨false, 0, [0]⟩]).1 := by decide
 
 -- A Toffoli gate: three occurrences, so twelve edges, admissible at size twelve.
 example : CountingSimulation.ExplicitAdmissible 6 12
-    (network 7 [0] [false, false, false] [(false, 2, [0, 1])]) :=
+    (network 7 [0] [false, false, false] [⟨false, 2, [0, 1]⟩]) :=
   explicitAdmissible_network 7 [0] [false, false, false] (by decide) (by decide)
 
 /-! ### The simulator -/
 
 -- One Hadamard gate on `|0⟩`: the gap is `1`, so the acceptance probability is `1 / 2`.
-example : gapValue [0] [(true, 0, [])] [false] = 1 := by decide
+example : gapValue [0] [⟨true, 0, []⟩] [false] = 1 := by decide
 
-example : acceptProb 1 [(true, 0, [])] [false] = 1 / 2 := by
+example : acceptProb 1 [⟨true, 0, []⟩] [false] = 1 / 2 := by
   rw [acceptProb_eq_onesProb, onesProb_eq_gapValue (by decide) [0] (by decide)]
-  rw [show gapValue [0] [(true, 0, [])] ([false] ++ List.replicate (1 - [false].length) false) = 1
+  rw [show gapValue [0] [⟨true, 0, []⟩] ([false] ++ List.replicate (1 - [false].length) false) = 1
     by decide]
   norm_num [hadamardCount]
 
@@ -55,12 +56,12 @@ example : gapValue [0] [] [false, true] = 0 := by decide
 example : gapValue [0, 1] [] [true, true] = 1 := by decide
 
 -- Two Hadamard gates on `|1⟩` interfere: the gap is `2 ^ 2`.
-example : gapValue [0] [(true, 0, []), (true, 0, [])] [true] = 4 := by
+example : gapValue [0] [⟨true, 0, []⟩, ⟨true, 0, []⟩] [true] = 4 := by
   rw [gapValue_eq _ (by decide)]
   decide
 
 -- Measuring no qubit gives `2 ^ h`, the denominator of the bounded-error rule.
-example : gapValue [] [(true, 0, []), (true, 0, [])] [true] = 4 := by
+example : gapValue [] [⟨true, 0, []⟩, ⟨true, 0, []⟩] [true] = 4 := by
   rw [gapValue_eq _ (by decide)]
   decide
 
@@ -87,9 +88,22 @@ theorem acceptProb_readFirst (x : List Bool) :
 /-- The words whose first bit is one. -/
 def FirstBit : Set (List Bool) := {x | x.headD false = true}
 
+/-- Constant functions on unary inputs lie in `FTIME` for every time bound. -/
+theorem const_mem_FTIME {β : Type} {encOut : β ↪ List Bool} (b : β) (t : ℕ → ℕ) :
+    (fun _ : ℕ => b) ∈ FTIME encUnary encOut t :=
+  let ⟨c, h⟩ := computableInTimeAndSpace_of_const (α := ℕ) (encIn := encUnary) (encOut := encOut) b
+  ⟨0, c, fun _ => 0, h.mono (fun _ => by simp) fun _ => le_rfl⟩
+
+/-- `readFirst` is `t`-time uniform for every `t`: both its single ancilla and its empty gate list
+are constant. -/
+theorem isTimeUniform_readFirst (t : ℕ → ℕ) : readFirst.IsTimeUniform t :=
+  ⟨by simpa only [readFirst, Nat.add_sub_cancel_left] using
+      const_mem_FTIME (encOut := encUnary) 1 t,
+    const_mem_FTIME (encOut := encList encGateCode) [] t⟩
+
 /-- Deciding the first bit takes no gates. -/
 theorem firstBit_mem_BQTIME (t : ℕ → ℕ) : FirstBit ∈ BQTIME encBits t := by
-  refine ⟨readFirst, 0, 0, fun n => by simp [readFirst], fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
+  refine ⟨readFirst, isTimeUniform_readFirst t, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
   · rw [encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = true from hx, ite_true]
     norm_num

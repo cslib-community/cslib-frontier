@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Sort.Merge.Lemmas
--- `import all` only for the functional induction principles `List.mergeM.induct` and
--- `List.mergeSortM.induct`; CSLib does not expose the bodies of these definitions.
-import all Cslib.Algorithms.Lean.Sort.Merge
+import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
+import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 
 /-!
 # A sharper comparison bound for merge sort and arbitrary comparators
@@ -78,6 +77,46 @@ oracle's comparison answer. -/
   Id.pure_injective <| by
     simp [(FreeM.isMonadHom_pure_eval oracle).map_listMergeSortM xs]
 
+/-- Interpret `LEQuery α` into `FreeM F` via a custom monadic comparator. -/
+private def interpLE {F : Type → Type*} (le : α → α → FreeM F Bool) :
+    {ι : Type} → LEQuery α ι → FreeM F ι
+  | _, .le a b => le a b
+
+/-- Interpreting comparison queries through a comparator that makes at most one query per call
+never increases the query count relative to the oracle induced by evaluating the comparator. -/
+private theorem countQueries_liftM_le {F : Type → Type*} (oracle : {ι : Type} → F ι → ι)
+    (le : α → α → FreeM F Bool) (hle : ∀ x y, (le x y).countQueries oracle ≤ 1)
+    {β : Type} (p : FreeM (LEQuery α) β) :
+    (p.liftM (m := FreeM F) (interpLE le)).countQueries oracle ≤
+      p.countQueries fun q => (interpLE le q).eval oracle := by
+  rw [countQueries_eq_cost_one, cost_liftM]
+  simpa only [one_mul] using
+    cost_le_mul_countQueries (c := 1) (fun q => (interpLE le q).eval oracle)
+      (fun q => (interpLE le q).cost oracle (fun _ => 1))
+      (fun | .le a b => hle a b) p
+
+/-- Merging two lists makes at most `xs.length + ys.length - 1` comparisons. -/
+theorem merge_countQueries_le_sub_one (oracle : {ι : Type} → LEQuery α ι → ι)
+    (xs ys : List α) :
+    (merge xs ys).countQueries oracle ≤ xs.length + ys.length - 1 := by
+  induction xs generalizing ys with
+  | nil => simp
+  | cons x xs' ihx =>
+    induction ys with
+    | nil => simp
+    | cons y ys' ihy =>
+      simp only [countQueries_merge_cons_cons, List.length_cons]
+      split
+      · rcases xs' with _ | ⟨x', xs''⟩
+        · simp
+        · have := ihx (y :: ys')
+          simp only [List.length_cons] at this ⊢
+          omega
+      · rcases ys' with _ | ⟨y', ys''⟩
+        · simp
+        · simp only [List.length_cons] at ihy ⊢
+          omega
+
 /-- Merging two lists with a comparator that makes at most one query per call makes at most
 `xs.length + ys.length - 1` queries: when one list is empty no queries are made, and otherwise the
 last element is placed without a query. -/
@@ -85,25 +124,12 @@ theorem mergeM_countQueries_le_sub_one {F : Type → Type*} (oracle : {ι : Type
     (xs ys : List α) (le : α → α → FreeM F Bool)
     (hle : ∀ x y, (le x y).countQueries oracle ≤ 1) :
     (List.mergeM xs ys le).countQueries oracle ≤ xs.length + ys.length - 1 := by
-  induction xs, ys using List.mergeM.induct (α := α) with
-  | case1 _ | case2 _ => simp
-  | case3 x xs' y ys' ih_true ih_false =>
-    simp only [List.mergeM, countQueries_bind, countQueries_ite, countQueries_pure, add_zero,
-      List.length_cons]
-    have hxy := hle x y
-    split
-    · rcases xs' with _ | ⟨x', xs''⟩
-      · simp; omega
-      · simp only [List.length_cons] at ih_true ⊢; omega
-    · rcases ys' with _ | ⟨y', ys''⟩
-      · simp; omega
-      · simp only [List.length_cons] at ih_false ⊢; omega
-
-/-- Merging two lists makes at most `xs.length + ys.length - 1` comparisons. -/
-theorem merge_countQueries_le_sub_one (oracle : {ι : Type} → LEQuery α ι → ι)
-    (xs ys : List α) :
-    (merge xs ys).countQueries oracle ≤ xs.length + ys.length - 1 :=
-  mergeM_countQueries_le_sub_one oracle xs ys LEQuery.ask fun _ _ => le_rfl
+  have hlift : (merge xs ys).liftM (m := FreeM F) (interpLE le) = List.mergeM xs ys le := by
+    simpa [merge, LEQuery.ask, interpLE] using
+      (FreeM.isMonadHom_liftM (m := FreeM F) (interpLE le)).map_listMergeM xs ys LEQuery.ask
+  rw [← hlift]
+  exact (countQueries_liftM_le oracle le hle (merge xs ys)).trans
+    (merge_countQueries_le_sub_one _ xs ys)
 
 /-- The comparison bound of merge sort with the sharper merge bound: `0` for at most one element,
 and otherwise the bounds for the two halves plus `n - 1` for the merge. -/
@@ -149,33 +175,41 @@ theorem mergeSortCountBound_le_mul_clog (n : ℕ) :
     change _ ≤ (k + 2) * Nat.clog 2 (k + 2)
     omega
 
+/-- Merge sort takes at most `mergeSortCountBound n` comparisons on a list of length `n`. -/
+theorem mergeSort_countQueries_le_countBound (oracle : {ι : Type} → LEQuery α ι → ι)
+    (xs : List α) :
+    (mergeSort xs).countQueries oracle ≤ mergeSortCountBound xs.length := by
+  induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+  | _ n ih =>
+    match xs with
+    | [] | [_] => simp
+    | x :: y :: zs =>
+      simp only [countQueries_mergeSort_cons_cons]
+      have h1 := ih _ (by simp [← hn]; omega) (x :: y :: zs).split.1 rfl
+      have h2 := ih _ (by simp [← hn]; omega) (x :: y :: zs).split.2 rfl
+      have hml := merge_countQueries_le_sub_one oracle
+        ((x :: y :: zs).split.1.mergeSort fun a b => oracle (.le a b))
+        ((x :: y :: zs).split.2.mergeSort fun a b => oracle (.le a b))
+      rw [← hn]
+      simp only [List.length_mergeSort, List.split_fst_length_eq, List.split_snd_length_eq,
+        List.length_cons] at h1 h2 hml ⊢
+      rw [show zs.length + 1 + 1 + 1 = zs.length + 3 by omega] at h1 hml
+      rw [show zs.length + 1 + 1 = zs.length + 2 by omega] at h2 hml ⊢
+      rw [mergeSortCountBound]
+      omega
+
 /-- Merge sort with a comparator that makes at most one query per call takes at most
 `mergeSortCountBound xs.length` queries. -/
 theorem mergeSortM_countQueries_le_countBound {F : Type → Type*}
     (oracle : {ι : Type} → F ι → ι) (xs : List α) (le : α → α → FreeM F Bool)
     (hle : ∀ x y, (le x y).countQueries oracle ≤ 1) :
     (List.mergeSortM xs le).countQueries oracle ≤ mergeSortCountBound xs.length := by
-  induction xs using List.mergeSortM.induct (α := α) with
-  | case1 | case2 _ => simp
-  | case3 x y zs halves ih_l ih_r =>
-    subst halves
-    simp only [List.mergeSortM, List.splitInTwo_fst, List.splitInTwo_snd, countQueries_bind,
-      eval_mergeSortM] at ih_l ih_r ⊢
-    have hml := mergeM_countQueries_le_sub_one oracle
-      ((x :: y :: zs).split.1.mergeSort fun a b => (le a b).eval oracle)
-      ((x :: y :: zs).split.2.mergeSort fun a b => (le a b).eval oracle) le hle
-    simp only [List.length_mergeSort, List.split_fst_length_eq, List.split_snd_length_eq,
-      List.length_cons] at ih_l ih_r hml ⊢
-    rw [show zs.length + 1 + 1 + 1 = zs.length + 3 by omega] at ih_l hml
-    rw [show zs.length + 1 + 1 = zs.length + 2 by omega] at ih_r hml ⊢
-    rw [mergeSortCountBound]
-    omega
-
-/-- Merge sort takes at most `mergeSortCountBound n` comparisons on a list of length `n`. -/
-theorem mergeSort_countQueries_le_countBound (oracle : {ι : Type} → LEQuery α ι → ι)
-    (xs : List α) :
-    (mergeSort xs).countQueries oracle ≤ mergeSortCountBound xs.length :=
-  mergeSortM_countQueries_le_countBound oracle xs LEQuery.ask fun _ _ => le_rfl
+  have hlift : (mergeSort xs).liftM (m := FreeM F) (interpLE le) = List.mergeSortM xs le := by
+    simpa [mergeSort, LEQuery.ask, interpLE] using
+      (FreeM.isMonadHom_liftM (m := FreeM F) (interpLE le)).map_listMergeSortM xs LEQuery.ask
+  rw [← hlift]
+  exact (countQueries_liftM_le oracle le hle (mergeSort xs)).trans
+    (mergeSort_countQueries_le_countBound _ xs)
 
 /-- Merge sort with a comparator that makes at most one query per call makes at most
 `n * ⌈log₂ n⌉` queries on a list of length `n`. -/

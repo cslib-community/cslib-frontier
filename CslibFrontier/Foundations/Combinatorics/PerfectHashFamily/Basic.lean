@@ -7,7 +7,8 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Defs
+public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
 import Mathlib.Data.Finset.Sort
 import Mathlib.NumberTheory.Bertrand
@@ -38,10 +39,12 @@ induction, using `2 * s ^ 2 ≤ 9 * ((s / 2) * (s - s / 2))`.
 
 ## Main definitions
 
+* `Cslib.IsPerfectHashFamily`: the perfect hash family predicate.
 * `Cslib.perfectHashFamily`: the family of maps `Fin n → Fin r`.
 
 ## Main results
 
+* `Cslib.IsPerfectHashFamily.mono`: a family containing a perfect hash family is one.
 * `Cslib.isPerfectHashFamily_perfectHashFamily`: it is a perfect hash family for `r`-element
   sets when `0 < r`.
 * `Cslib.card_perfectHashFamily_le`: it has at most `n * 2 ^ (25 * r)` members.
@@ -52,6 +55,17 @@ public section
 namespace Cslib
 
 open Finset
+
+/-- `P` is a perfect hash family for `s`-element sets: every `s`-element subset of the domain is
+mapped injectively by some member of `P`. -/
+@[expose] def IsPerfectHashFamily {α β : Type*} (P : Finset (α → β)) (s : ℕ) : Prop :=
+  ∀ S : Finset α, S.card = s → ∃ h ∈ P, Set.InjOn h S
+
+/-- A family containing a perfect hash family is a perfect hash family. -/
+theorem IsPerfectHashFamily.mono {α β : Type*} {P Q : Finset (α → β)} {s : ℕ}
+    (hP : IsPerfectHashFamily P s) (hPQ : P ⊆ Q) : IsPerfectHashFamily Q s := fun S hS =>
+  let ⟨h, hh, hinj⟩ := hP S hS
+  ⟨h, hPQ hh, hinj⟩
 
 /-- A prime `p` with `s ^ 2 + 1 < p ≤ 2 * (s ^ 2 + 1)`, by Bertrand's postulate. -/
 private noncomputable def hashPrime (s : ℕ) : ℕ :=

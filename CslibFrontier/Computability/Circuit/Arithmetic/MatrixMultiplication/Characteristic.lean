@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.Analysis.SpecificLimits.Basic

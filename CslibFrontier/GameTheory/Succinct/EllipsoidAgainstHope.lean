@@ -14,14 +14,9 @@ public import Mathlib.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -516,7 +511,7 @@ private theorem derandomizeStep_spec [∀ i, Nonempty (S i)] (G : CostGame ι S)
       obtain ⟨ih_mix, ih_eq, ih_le⟩ := derandomizeStep_spec G y e hp k (Nat.le_of_succ_le hk)
       refine ⟨fun j => ?_, fun j hj => ?_, (chooseBestPure_le G y ih_mix _).trans ih_le⟩
       · rcases eq_or_ne j (e ⟨k, hk⟩) with rfl | hji
-        · simpa [derandomizeStep] using isMixedStrategy_single _
+        · simp [derandomizeStep]
         · simpa [derandomizeStep, update_of_ne hji] using ih_mix j
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
         · have hne : e j ≠ e ⟨k, hk⟩ := fun h => by
@@ -679,41 +674,6 @@ private theorem neg_single_cut {α : Type*} [Fintype α] [DecidableEq α] {c : �
   rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff]
   simpa [dotProduct, Pi.single_apply] using hc.le.trans (hy d₀)
 
-/-- Every nonempty line-free polyhedron `{y | M *ᵥ y ≤ b}` (`ker M = 0`) admits a vertex. -/
-private theorem exists_vertex_of_mulVec_eq_zero {ρ α : Type*} [Fintype ρ] [Fintype α]
-    {M : Matrix ρ α ℝ} {b : ρ → ℝ} (hker : ∀ v, M *ᵥ v = 0 → v = 0)
-    {y : α → ℝ} (hy : M *ᵥ y ≤ b) :
-    ∃ yStar : α → ℝ, Matrix.IsVertex M b yStar := by
-  classical
-  let tightKer (z : α → ℝ) : Submodule ℝ (α → ℝ) :=
-    LinearMap.ker (M.submatrix (Subtype.val : Matrix.tightRows M b z → ρ) id).mulVecLin
-  have hmem (z v : α → ℝ) : v ∈ tightKer z ↔ ∀ r ∈ Matrix.tightRows M b z, (M *ᵥ v) r = 0 := by
-    simp only [tightKer, LinearMap.mem_ker, mulVecLin_apply, funext_iff, Pi.zero_apply,
-      Subtype.forall]
-    rfl
-  by_cases hbot : tightKer y = ⊥
-  · exact ⟨y, Matrix.isVertex_iff.2 ⟨hy, fun v hv => by simpa [hbot] using (hmem y v).2 hv⟩⟩
-  · obtain ⟨v₀, hv₀, hv₀_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hbot
-    obtain ⟨r₀, hr₀⟩ := Function.ne_iff.1 (mt (hker v₀) hv₀_ne)
-    obtain ⟨v, hv, hr⟩ : ∃ v ∈ tightKer y, 0 < (M *ᵥ v) r₀ :=
-      (lt_or_gt_of_ne hr₀).elim
-        (fun h => ⟨-v₀, (tightKer y).neg_mem hv₀, by simpa [mulVec_neg] using h⟩)
-        (fun h => ⟨v₀, hv₀, h⟩)
-    obtain ⟨t, r₁, hr₁_pos, hy', hr₁_tight⟩ := Matrix.exists_tight_add_smul hy hr
-    have hlt : tightKer (y + t • v) < tightKer y := by
-      refine lt_of_le_of_ne
-        (fun w hw => (hmem _ _).2 fun r hrt => (hmem _ _).1 hw r ?_) fun heq => ?_
-      · simp [Matrix.mem_tightRows, mulVec_add, mulVec_smul, (hmem y v).1 hv r hrt,
-          Matrix.mem_tightRows.1 hrt]
-      · linarith [(hmem _ _).1 (heq.symm ▸ hv) r₁ (Matrix.mem_tightRows.2 hr₁_tight)]
-    exact exists_vertex_of_mulVec_eq_zero hker hy'
-termination_by
-  open Classical in
-  Module.finrank ℝ
-    (LinearMap.ker (M.submatrix (Subtype.val : Matrix.tightRows M b y → ρ) id).mulVecLin)
-decreasing_by
-  exact Submodule.finrank_lt_finrank_of_lt hlt
-
 /-- **Cramer bound for integer-coefficient dual polyhedra**: if `U : Matrix κ α ℤ` has entries
 bounded by `H ≥ 1` and `{y ≥ 0 | U *ᵥ y ≥ 1}` is nonempty, then it contains a point `y*` with
 `∀ d, y* d ≤ (Fintype.card α)! * H ^ (Fintype.card α)` (independent of `Fintype.card κ`). -/
@@ -733,7 +693,8 @@ private theorem exists_bounded_solution_of_int_ge_one {κ α : Type*} [Finite κ
     simp [Mℝ, M, mulVec, dotProduct, Matrix.one_apply]
   have hMℝ_inr (v : α → ℝ) (j : κ) : (Mℝ *ᵥ v) (.inr j) = -(U.map (Int.cast : ℤ → ℝ) *ᵥ v) j := by
     simp [Mℝ, M, mulVec, dotProduct]
-  obtain ⟨y, hy_vert⟩ := exists_vertex_of_mulVec_eq_zero (M := Mℝ) (b := bℝ)
+  obtain ⟨y, hy_vert⟩ := Cslib.ForMathlib.Matrix.exists_isVertex_of_mulVec_eq_zero
+    (A := Mℝ) (b := bℝ)
     (fun v hv => funext fun d => by simpa [hMℝ_inl] using congrFun hv (.inl d))
     (fun | .inl d => by simpa [hMℝ_inl, bℝ, b] using hy₀_nn d
          | .inr j => by
@@ -929,8 +890,7 @@ theorem ellipsoidAgainstHope_approx (G : CostGame ι S) {B ε : ℝ}
       have hdev (c) := G.abs_deviationCost_le (fun j => (hp j).nonneg)
         (fun j => (hp j).sum_eq_one) (hcost i) c
       rw [productDeviationVec_apply, abs_mul, abs_of_nonneg ((hp i).nonneg a)]
-      exact (mul_le_mul ((single_le_sum (fun c _ => (hp i).nonneg c) (mem_univ a)).trans_eq
-        (hp i).sum_eq_one) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
+      exact (mul_le_mul ((hp i).le_one a) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
         (by linarith [hdev a, hdev b])
     · have h := mul_le_mul_of_nonneg_left (le_max_right a₁ a₂) hr_pos.le
       rw [hr_max, mul_div_assoc', div_le_one hε] at h

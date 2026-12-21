@@ -556,7 +556,7 @@ theorem Reduction.Complete.append {R₁ : Reduction OracleSpec.empty OracleSpec.
   refine le_trans (Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ _
     fun ⟨τ₁, x₂, w₂⟩ _ hr₁ => ?_) (add_le_add hl₁ le_rfl)
   obtain ⟨hout, hrel⟩ : R₁.verifier.outputOn x τ₁ = some x₂ ∧ rel₂ x₂ w₂ := by
-    simpa [Execution.output, Execution.result] using hr₁
+    simpa using hr₁
   have hl₂ := h₂ x₂ w₂ hrel
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hl₂
   rw [PMF.toOuterMeasure_map_apply]
@@ -605,7 +605,8 @@ theorem Verifier.Sound.append {V₁ : Verifier OracleSpec.empty s₁ S₁ S₂}
 
 /-- **Straight-line extractors compose**, with the sum of the knowledge errors. The first
 verifier's knowledge soundness is applied to a prover that simulates the second phase with the
-public samplers. -/
+public samplers. Both supplied extractors are total even on rejection. The intermediate
+statement `y₀` makes the second extractor callable on that branch. -/
 theorem Verifier.KnowledgeSound.append {V₁ : Verifier OracleSpec.empty s₁ S₁ S₂}
     {V₂ : Verifier OracleSpec.empty s₂ S₂ S₃}
     {rel₁ : S₁ → W₁ → Prop} {rel₂ : S₂ → W₂ → Prop} {rel₃ : S₃ → W₃ → Prop} {ε₁ ε₂ : ℝ≥0∞}
@@ -624,9 +625,9 @@ theorem Verifier.KnowledgeSound.append {V₁ : Verifier OracleSpec.empty s₁ S�
     V₁.outputOn x (Transcript.split s₁ s₂ r.1).1 = some y ∧
       (∃ x'', V₂.outputOn y (Transcript.split s₁ s₂ r.1).2 = some x'' ∧ rel₃ x'' r.2) ∧
       ¬ rel₂ y (E₂ y (Transcript.split s₁ s₂ r.1).2 r.2)}
-  have hsub : (fun r : Transcript (s₁ ++ s₂) × W₃ => (r.1, (V₁.append V₂).outputOn x r.1, r.2)) ⁻¹'
-      {r | (∃ x', r.2.1 = some x' ∧ rel₃ x' r.2.2) ∧
-        ¬ rel₁ x (V₁.extractAppend E₁ E₂ y₀ x r.1 r.2.2)} ⊆ T₁ ∪ T₂ := by
+  have hsub : (fun r : Transcript (s₁ ++ s₂) × W₃ => ⟨r.1, (V₁.append V₂).outputOn x r.1, r.2⟩) ⁻¹'
+      {r : Execution _ _ _ | (∃ x', r.output = some x' ∧ rel₃ x' r.result) ∧
+        ¬ rel₁ x (V₁.extractAppend E₁ E₂ y₀ x r.transcript r.result)} ⊆ T₁ ∪ T₂ := by
     rintro ⟨τ, w₃⟩ ⟨⟨x'', hout, hrel⟩, hnot⟩
     simp only [outputOn_append] at hout
     obtain ⟨y, hy, hy₂⟩ := Option.bind_eq_some_iff.mp hout

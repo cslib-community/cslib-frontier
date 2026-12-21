@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Output-marginal and handler-projection combinators for stateful simulation
@@ -21,6 +24,9 @@ reassociations (`((a, s), e) ↦ (a, s, e)`):
   `runWith_map_fst_simulation`) complementing `runWith_map_fst_of_invariant` and
   `runWith_map_fst_simulation_of_invariant`, plus `runWith_map_fst_of_reply` for stateful oracles
   whose per-query reply marginal is independent of state.
+* **Query-restricted simulation:** `runWith_simulation_of_queries` and
+  `runWith_map_fst_simulation_of_queries`, extending a stateful simulation guarded by a query
+  predicate (`ProbOracleComp.QueriesSatisfy`) and a state invariant.
 * **Downward handler projection:** `runWith_run_interpret_map_state` and
   `runWith_run_interpret_map_state_of_invariant`, projecting a stateful handler run against an
   outer oracle directly onto a target stateful oracle via `represent : Hidden → External → State'`
@@ -35,10 +41,19 @@ reassociations (`((a, s), e) ↦ (a, s, e)`):
   `runWith_simulation`.
 * `Cslib.ProbOracleComp.runWith_map_fst_of_reply`: output marginal of a stateful oracle whose reply
   distribution does not depend on state.
+* `Cslib.ProbOracleComp.runWith_simulation_of_queries`: stateful simulation guarded by a query
+  predicate `ProbOracleComp.QueriesSatisfy` and a state invariant.
+* `Cslib.ProbOracleComp.runWith_map_fst_simulation_of_queries`: output marginal of
+  `runWith_simulation_of_queries`.
+* `Cslib.ProbOracleComp.runWith_map_fst_eq_of_rel_of_queries`: output-marginal
+  indistinguishability under a query-guarded state relation preserved with identical replies across
+  step supports.
 * `Cslib.ProbOracleComp.runWith_run_interpret_map_state_of_invariant`: invariant-guarded downward
   state representation of a stateful handler run against an outer oracle.
 * `Cslib.ProbOracleComp.runWith_run_interpret_map_state`: invariant-free downward state
   representation of a stateful handler run against an outer oracle.
+* `Cslib.ProbOracleComp.runWith_mask_eq_map_of_invariant`: masked involution equivariance for
+  `runWith` up to a `done` stopping predicate.
 -/
 
 public section
@@ -117,10 +132,9 @@ theorem runWith_run_interpret_map_state_of_invariant {Query' Hidden External : T
       runWith oTarget program (represent hidden external) := by
   rw [runWith_run_interpret, PMF.map_comp]
   refine runWith_map_state_of_invariant _ oTarget (fun st => represent st.1 st.2)
-    (fun st => invariant st.1 st.2) (fun q st hs a st' hmem => ?_)
-    (fun q st hs => ?_) program (hidden, external) hinv
-  · rcases (PMF.mem_support_map_iff _ _ _).mp hmem with ⟨⟨⟨a', s'⟩, e'⟩, hsupp, heq⟩
-    cases heq
+    (fun st => invariant st.1 st.2) (fun q st hs a st' hmem => ?_) (fun q st hs => ?_)
+    program (hidden, external) hinv
+  · rcases (PMF.mem_support_map_iff _ _ _).mp hmem with ⟨⟨⟨_, s'⟩, e'⟩, hsupp, ⟨rfl, rfl⟩⟩
     exact preserve q st.1 st.2 hs a s' e' hsupp
   · rw [PMF.map_comp]
     exact step q st.1 st.2 hs
@@ -146,5 +160,152 @@ theorem runWith_run_interpret_map_state {Query' Hidden External : Type}
   runWith_run_interpret_map_state_of_invariant inner oOuter oTarget represent
     (fun _ _ => True) (fun _ _ _ _ _ _ _ _ => trivial) (fun q s e _ => step q s e)
     program hidden external trivial
+
+/-- Masked involution equivariance for `runWith`: if `flip` is an involution on `State` that
+preserves `done`, transforms `obs` by involution `flipObs`, preserves `Inv` while `done = false`,
+equates each masked step of `oracle` at `Inv` states with `done = false`, and satisfies
+`= PMF.pure none` once `done = true`, then the masked `runWith` distribution satisfies
+equivariance from any `Inv` state with `done = false`. -/
+theorem runWith_mask_eq_map_of_invariant {β : Type}
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (done : State → Bool) (Inv : State → Prop) (obs : State → β)
+    (flip : State → State) (flipObs : β → β)
+    (hflip : ∀ s, flip (flip s) = s)
+    (hdone : ∀ s, done (flip s) = done s)
+    (hobs : ∀ s, obs (flip s) = flipObs (obs s))
+    (hflipObs : ∀ b, flipObs (flipObs b) = b)
+    (hinv_step : ∀ q s r s', done s = false → Inv s → (r, s') ∈ (oracle q s).support →
+      done s' = false → Inv s')
+    (hmask_done : ∀ {γ : Type} (p : ProbOracleComp spec γ) (s : State), done s = true →
+      (runWith oracle p s).map (fun res => if done res.2 then none else some (res.1, obs res.2)) =
+        PMF.pure none)
+    (hstep : ∀ q s, done s = false → Inv s →
+      (oracle q s).map (fun p => if done p.2 then none else some p) =
+        (oracle q (flip s)).map (fun p => if done p.2 then none else some (p.1, flip p.2)))
+    (prog : ProbOracleComp spec α) (s : State) (hd : done s = false) (hs : Inv s) :
+    (runWith oracle prog s).map
+        (fun res => if done res.2 then none else some (res.1, obs res.2)) =
+      ((runWith oracle prog (flip s)).map
+        (fun res => if done res.2 then none else some (res.1, obs res.2))).map
+        (Option.map (Prod.map _root_.id flipObs)) := by
+  let mask : α × State → Option (α × β) := fun res =>
+    if done res.2 then none else some (res.1, obs res.2)
+  have hwrap (q : Query) (cont : spec q → ProbOracleComp spec α) (t : State) (g : State → State)
+      (hgg : ∀ u, g (g u) = u) :
+      (runWith oracle (query (spec := spec) q >>= cont) t).map mask =
+        ((oracle q t).map fun p => if done p.2 then none else some (p.1, g p.2)).bind fun
+          | none => PMF.pure none
+          | some (r, s') => (runWith oracle (cont r) (g s')).map mask := by
+    rw [runWith_bind, runWith_query, PMF.map_bind, PMF.bind_map]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ _ => by
+      cases hds' : done s' <;> simp [hds', mask, hmask_done, hgg]
+  induction prog using ProbOracleComp.induction generalizing s with
+  | pure a => simp [runWith_pure, hd, hdone, hobs, hflipObs]
+  | sample_bind n next ih =>
+    simp only [runWith_sample_bind, PMF.map_bind]
+    exact congrArg _ (funext fun r => ih r s hd hs)
+  | query_bind q next ih =>
+    rw [hwrap q next s _root_.id (fun _ => rfl), hwrap q next (flip s) flip hflip,
+      ← hstep q s hd hs, PMF.map_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun
+      | none, _ => by simp
+      | some ⟨r, s'⟩, hx => by
+        obtain ⟨⟨r', s''⟩, hsupp, hmk⟩ := (PMF.mem_support_map_iff ..).mp hx
+        cases hds'' : done s''
+        · rcases (by simpa [hds''] using hmk : r' = r ∧ s'' = s') with ⟨rfl, rfl⟩
+          exact ih r' s'' hds'' (hinv_step q s r' s'' hd hs hsupp hds'')
+        · simp [hds''] at hmk
+
+/-- A probabilistic state simulation that holds on invariant states for every query satisfying
+`queryInv` extends to `runWith` for programs whose external queries all satisfy `queryInv`. -/
+theorem runWith_simulation_of_queries
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (oracle' : (q : Query) → StateT State' PMF (spec q))
+    (relate : State → PMF State')
+    (queryInv : Query → Prop) (invariant : State → Prop)
+    (preserve : ∀ q s, queryInv q → invariant s → ∀ a s',
+      (a, s') ∈ (oracle q s).support → invariant s')
+    (step : ∀ q s, queryInv q → invariant s →
+      (oracle q s).bind (fun (a, s') => (relate s').map (a, ·)) =
+        (relate s).bind (oracle' q))
+    (program : ProbOracleComp spec α) (s : State)
+    (hprog : program.QueriesSatisfy queryInv)
+    (hs : invariant s) :
+    (runWith oracle program s).bind (fun (a, s') => (relate s').map (a, ·)) =
+      (relate s).bind (runWith oracle' program) := by
+  induction program using ProbOracleComp.induction generalizing s with
+  | pure a =>
+    simp only [runWith_pure, PMF.pure_bind]
+    rfl
+  | sample_bind n cont ih =>
+    rw [sample_unifFin] at hprog
+    change _ = (relate s).bind fun s' => runWith oracle' _ s'
+    simp only [runWith_sample_bind, PMF.bind_bind]
+    pmf_swap
+    exact ih _ s ((OracleComp.QueriesSatisfy.liftBind_iff.mp hprog).2 _) hs
+  | query_bind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    change _ = (relate s).bind fun s' => runWith oracle' _ s'
+    simp only [runWith_bind, runWith_query, PMF.bind_bind]
+    rw [← PMF.bind_bind (relate s), ← step q s hq hs, PMF.bind_bind]
+    refine Probability.PMF.bind_congr_on_support (oracle q s) _ _ fun ⟨r, s'⟩ hmem => ?_
+    rw [PMF.bind_map]
+    exact ih r s' (hcont r) (preserve q s hq hs r s' hmem)
+
+/-- Output-marginal corollary of `runWith_simulation_of_queries`. -/
+theorem runWith_map_fst_simulation_of_queries
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (oracle' : (q : Query) → StateT State' PMF (spec q))
+    (relate : State → PMF State')
+    (queryInv : Query → Prop) (invariant : State → Prop)
+    (preserve : ∀ q s, queryInv q → invariant s → ∀ a s',
+      (a, s') ∈ (oracle q s).support → invariant s')
+    (step : ∀ q s, queryInv q → invariant s →
+      (oracle q s).bind (fun (a, s') => (relate s').map (a, ·)) =
+        (relate s).bind (oracle' q))
+    (program : ProbOracleComp spec α) (s : State)
+    (hprog : program.QueriesSatisfy queryInv)
+    (hs : invariant s) :
+    (runWith oracle program s).map Prod.fst =
+      (relate s).bind fun s' => (runWith oracle' program s').map Prod.fst := by
+  simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
+    congrArg (·.map Prod.fst) (runWith_simulation_of_queries oracle oracle' relate queryInv
+      invariant preserve step program s hprog hs)
+
+/-- Output-marginal indistinguishability for `runWith` under a query-guarded state relation `R`:
+if every `queryInv`-admitted external call maps `R`-related states to distributions whose supports
+agree on the reply and preserve `R`, then any program whose external calls all satisfy `queryInv`
+produces identical output distributions from `R`-related states. -/
+theorem runWith_map_fst_eq_of_rel_of_queries
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (queryInv : Query → Prop) (R : State → State → Prop)
+    (hstep : ∀ q, queryInv q → ∀ {s₁ s₂}, R s₁ s₂ →
+      ∀ res₁ ∈ (oracle q s₁).support, ∀ res₂ ∈ (oracle q s₂).support,
+        res₁.1 = res₂.1 ∧ R res₁.2 res₂.2)
+    (program : ProbOracleComp spec α)
+    (hprog : program.QueriesSatisfy queryInv)
+    {s₁ s₂ : State} (hR : R s₁ s₂) :
+    (runWith oracle program s₁).map Prod.fst =
+      (runWith oracle program s₂).map Prod.fst := by
+  induction program using ProbOracleComp.induction generalizing s₁ s₂ with
+  | pure a => simp only [runWith_pure, PMF.pure_map]
+  | sample_bind n cont ih =>
+    rw [sample_unifFin] at hprog
+    simp only [runWith_sample_bind, PMF.map_bind]
+    exact congrArg _ (funext fun a =>
+      ih a ((OracleComp.QueriesSatisfy.liftBind_iff.mp hprog).2 a) hR)
+  | query_bind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    simp only [runWith_bind, runWith_query, PMF.map_bind]
+    obtain ⟨x₀, hx₀⟩ := (oracle q s₁).support_nonempty
+    obtain ⟨y₀, hy₀⟩ := (oracle q s₂).support_nonempty
+    have hconst (x) (hx : x ∈ (oracle q s₁).support) (y) (hy : y ∈ (oracle q s₂).support) :
+        (runWith oracle (cont x.1) x.2).map Prod.fst =
+          (runWith oracle (cont y.1) y.2).map Prod.fst := by
+      obtain ⟨hr, hR'⟩ := hstep q hq hR x hx y hy
+      exact hr ▸ ih y.1 (hcont y.1) hR'
+    rw [Probability.PMF.bind_congr_on_support _ _ _ fun x hx => hconst x hx y₀ hy₀,
+      Probability.PMF.bind_congr_on_support _ _ _ fun y hy => (hconst x₀ hx₀ y hy).symm,
+      PMF.bind_const, PMF.bind_const, hconst x₀ hx₀ y₀ hy₀]
 
 end Cslib.ProbOracleComp

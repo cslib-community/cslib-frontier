@@ -87,6 +87,7 @@ public section
 namespace Cslib.ReplacementCounting
 
 open Finset
+open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 open scoped BigOperators
 
 /-! ### 1. Subset-pair count and weighted binomial bound (equations (3.14)–(3.15)) -/
@@ -658,8 +659,8 @@ theorem targetSum_eq_of_taylorJet {ι F : Type*} [Fintype ι] [DecidableEq ι] (
     (hzero : ∀ f ∈ s, ∀ v i, (P f v i).eval 0 = if i = scope f v then 1 else 0)
     {N J : ℕ} {nodes : Fin N → ℤ} (hnodes : Function.Injective nodes) (hN : 0 < N) (hJ : 0 < J)
     (hdeg : (targetPolynomial s Φ P).natDegree < N * J) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
+    targetSum s scope Φ = ((hermiteMatrix nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (nodes i : A)) J (targetPolynomial s Φ P))).det := by
   rw [← eval_zero_targetPolynomial s scope Φ P hzero]
   exact Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ (by nat_degree)
@@ -823,8 +824,8 @@ determinant expression in the order-`J` Taylor jets of `M.targetPoly Φ` at `M.n
 theorem targetSum_eq_of_taylorJet (A : Type*) [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) {d J : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d)
     (hJ : 0 < J) (hQJ : d * R < Q * J) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
+    targetSum s scope Φ = ((hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
         (⟨0, M.Q_pos⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (M.nodes i : A)) J (M.targetPoly Φ))).det := by
   rw [← M.eval_zero_targetPoly Φ]
@@ -837,8 +838,8 @@ theorem targetSum_eq_of_taylorJet (A : Type*) [CommRing A] [Algebra ℚ A]
 theorem targetSum_eq_of_taylorJet_jetOrder (A : Type*) [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) {d : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d) :
     targetSum s scope Φ =
-      ((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
-        (((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).map (Int.cast : ℤ → A)).updateCol
+      ((hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
+        (((hermiteMatrix M.nodes (jetOrder (d * R) Q)).map (Int.cast : ℤ → A)).updateCol
           (⟨0, M.Q_pos⟩, ⟨0, jetOrder_pos _ _⟩)
           (Polynomial.taylorJet (fun i => (M.nodes i : A)) (jetOrder (d * R) Q)
             (M.targetPoly Φ))).det :=

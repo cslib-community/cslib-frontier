@@ -171,10 +171,17 @@ example : 𝔼 π : Fin 3 → Fin 4, (if decide (π 1 = 0) then (1 : ℝ) else 0
     (fun P : Fin 3 → Bool => if P 1 then (1 : ℝ) else 0), bernoulliAverage_coordinate]
   simp [filter_eq', dens_singleton]
 
+-- The exact identity at the minimal positive boundary `m = 1` on `majority 3`.
+example : noiseSensitivity 1 (majority 3) =
+    𝔼 z : Fin 3 → Bool, 𝔼 π : Fin 3 → Fin 1,
+      totalInfluence fun w : Fin 1 → Bool => signVal (majority 3 (z + fun i => w (π i))) := by
+  have h := noiseSensitivity_inv_eq_expect_totalInfluence (majority 3) 1 one_pos
+  simpa only [Nat.cast_one, inv_one, one_mul] using h
+
 -- The exact identity at `m = 2`, with `I[g] ≤ √2` for every `g` obtained by negating and
 -- identifying inputs: `NS_{1/2}[Maj₃] ≤ √2 / 2`.
 example : noiseSensitivity (1 / 2) (majority 3) ≤ √2 / 2 := by
-  have h := noiseSensitivity_inv_eq_expect_totalInfluence (majority 3) 2
+  have h := noiseSensitivity_inv_eq_expect_totalInfluence (majority 3) 2 two_pos
   have hle : 𝔼 z : Fin 3 → Bool, 𝔼 π : Fin 3 → Fin 2,
       totalInfluence (fun w : Fin 2 → Bool => signVal (majority 3 (z + fun i => w (π i)))) ≤
         √2 :=

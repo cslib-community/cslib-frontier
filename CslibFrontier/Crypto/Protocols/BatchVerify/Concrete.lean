@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
@@ -233,14 +234,9 @@ theorem batchAddSoundness_succWithin (q : ℕ → ℕ) (G : ℕ → Type*) (m : 
   · rw [Game.succProbability_le_iff_apply_true_le,
       ENNReal.coe_inv (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero), ENNReal.coe_natCast]
     simpa [hbad] using eval_batchCheckAdd_le_inv_q (q := q n) hbad
-  · have hfalse : ((PMF.uniformOfFintype (Fin (m n) → ZMod (q n))).map fun s =>
-        decide (∃ i, lhs i ≠ rhs i) && decide (batchCheckAdd s lhs rhs)) =
-        PMF.pure false := by
-      simp only [hbad, decide_false, Bool.false_and]
-      exact PMF.map_const _ false
-    dsimp only
-    rw [hfalse, Game.succProbability, PMF.pure_apply]
-    simp
+  · refine (Game.succProbability_eq_zero_iff.mpr ?_).le.trans bot_le
+    simp only [hbad, decide_false, Bool.false_and]
+    exact PMF.map_const _ false
 
 /-- Randomized single-batch small-exponent Schnorr soundness experiment (weights uniform in
 `Fin L`, as in the Bellare–Garay–Rabin weighting step). -/
@@ -268,13 +264,9 @@ theorem batchSchnorrSmallSoundness_succWithin (q L : ℕ → ℕ) (G : ℕ → T
   · rw [Game.succProbability_le_iff_apply_true_le,
       ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (L n))), ENNReal.coe_natCast]
     simpa [hbad] using eval_batchVerifySchnorrSmall_le_inv (hL n) (g n) hbad
-  · have hfalse : ((PMF.uniformOfFintype (Fin (m n) → Fin (L n))).map fun s =>
-        decide (∃ i, ¬ (entries i).valid (g n)) &&
-          decide (batchVerifySchnorrSmall (g n) s entries)) = PMF.pure false := by
-      simp only [hbad, decide_false, Bool.false_and]
-      exact PMF.map_const _ false
-    rw [hfalse, Game.succProbability, PMF.pure_apply]
-    simp
+  · refine (Game.succProbability_eq_zero_iff.mpr ?_).le.trans bot_le
+    simp only [hbad, decide_false, Bool.false_and]
+    exact PMF.map_const _ false
 
 end SingleBatch
 

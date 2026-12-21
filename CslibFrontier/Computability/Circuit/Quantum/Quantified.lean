@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
+public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 import CslibFrontier.Tactic.PolyTime
 
@@ -77,11 +77,13 @@ private def splitProofs (n : ℕ) :
   (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl Bool)).trans (Equiv.curry _ _ _)
 
 /-- Prepare the independent proof registers, the encoded input, and zero workspace. -/
-noncomputable def inputDensity (x : List Bool)
+@[expose] noncomputable def inputDensity (x : List Bool)
     (states : Fin k → MixedProof (V.proofWidth x.length)) :
     Matrix (Fin (V.width x.length) → Bool) (Fin (V.width x.length) → Bool) ℂ :=
-  let e := V.proofWires x.length
-  let proofBasis := V.splitProofs x.length
+  let e := blockEmb x.length (V.add_proofWidth_le x.length)
+  let proofBasis :
+      (Fin (k * V.proofWidth x.length) → Bool) ≃ (Fin k → Fin (V.proofWidth x.length) → Bool) :=
+    (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl Bool)).trans (Equiv.curry _ _ _)
   let jointProof := (productDensity fun i => (states i).val).submatrix proofBasis proofBasis
   let fixedBits := fun j : {j // ¬∃ i, e i = j} => inputState (V.width x.length) x j.val
   (jointProof ⊗ₖ pureState (ket fixedBits)).submatrix (splitEquiv e) (splitEquiv e)
@@ -109,9 +111,12 @@ private theorem isDensityMatrix_finalDensity (x : List Bool)
     (Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length)).matrix.property
 
 /-- Evolve the joint density matrix and sum the basis probabilities on accepting outcomes. -/
-noncomputable def acceptProb (x : List Bool) (states : Fin k → MixedProof (V.proofWidth x.length)) :
-    ℝ :=
-  ∑ y ∈ accepting (V.width x.length), POVM.basis.densityProb (V.finalDensity x states) y
+@[expose] noncomputable def acceptProb (x : List Bool)
+    (states : Fin k → MixedProof (V.proofWidth x.length)) : ℝ :=
+  ∑ y ∈ accepting (V.width x.length),
+    POVM.basis.densityProb
+      (densityConj (Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length)).matrix.val
+        (V.inputDensity x states)) y
 
 /-- The sum of the accepting basis probabilities is at most one. -/
 theorem acceptProb_le_one (x : List Bool) (states : Fin k → MixedProof (V.proofWidth x.length)) :
@@ -155,9 +160,11 @@ private theorem inputDensity_of_mul_eq_zero (x : List Bool) (hk : k * V.proofWid
     · rintro rfl
       rfl
   ext y z
+  dsimp only [proofWires] at hfixed
   simp only [inputDensity, Matrix.submatrix_apply, Matrix.kroneckerMap_apply, hprod, one_mul,
     pureState_apply, ket_apply]
-  rw [if_congr (hfixed y) rfl rfl, if_congr (hfixed z) rfl rfl]
+  exact congrArg₂ (· * ·) (if_congr (hfixed y) rfl rfl)
+    (congrArg star (if_congr (hfixed z) rfl rfl))
 
 /-- When the combined proof block has zero width, the verifier's acceptance probability agrees
 with running its underlying phase-gate circuit on the classical input. -/
@@ -173,7 +180,7 @@ theorem acceptProb_of_mul_eq_zero (x : List Bool) (hk : k * V.proofWidth x.lengt
         (inputState (V.width x.length) x) := by
     ext y
     rfl
-  simp only [acceptProb, finalDensity]
+  simp only [acceptProb]
   rw [V.inputDensity_of_mul_eq_zero x hk states, densityConj_pureState, hrun]
   simp only [POVM.densityProb_pureState, POVM.prob_basis, measureProb]
 
@@ -189,7 +196,7 @@ registers. -/
 /-- The verifier with a final NOT gate on qubit `0`, complementing its acceptance probability. -/
 @[expose] def appendNot : UniformQuantifiedVerifier k where
   width := V.width
-  gates n := V.gates n ++ [(false, false, 0, [])]
+  gates n := V.gates n ++ [⟨false, ⟨false, 0, []⟩⟩]
   computableInPolyTime_width := V.computableInPolyTime_width
   computableInPolyTime_gates := by
     have _ := V.computableInPolyTime_gates
@@ -210,7 +217,7 @@ registers. -/
     (states : Fin k → MixedProof (V.proofWidth x.length)) :
     V.appendNot.acceptProb x states = 1 - V.acceptProb x states := by
   have hm : 0 < V.width x.length := V.width_pos x.length
-  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? (V.width x.length) (false, 0, []) = some g :=
+  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? (V.width x.length) ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr
       (by simp [GateCode.WellFormed, hm]))
   let U := (Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length)).matrix
@@ -218,9 +225,9 @@ registers. -/
   have hfinal : IsDensityMatrix final := V.isDensityMatrix_finalDensity x states
   have hmat :
       (Circuit.ofPhaseCodes (V.width x.length)
-        (V.gates x.length ++ [(false, false, 0, [])])).matrix.val = g.matrix.val * U.val := by
+        (V.gates x.length ++ [⟨false, ⟨false, 0, []⟩⟩])).matrix.val = g.matrix.val * U.val := by
     have hcodes :
-        Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length ++ [(false, false, 0, [])]) =
+        Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length ++ [⟨false, ⟨false, 0, []⟩⟩]) =
           Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length) ++ [g] := by
       simp [Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?, hg]
     rw [hcodes, Circuit.matrix_append]
@@ -265,7 +272,7 @@ registers. -/
   have haccept : V.appendNot.acceptProb x states =
       ∑ y ∈ accepting (V.width x.length),
         POVM.basis.densityProb (densityConj g.matrix.val final) y := by
-    dsimp only [acceptProb, finalDensity, appendNot]
+    dsimp only [acceptProb, appendNot]
     rw [hmat, densityConj_mul]
     rfl
   rw [haccept, hsum_compl]
@@ -392,10 +399,10 @@ private theorem wellFormed_relabel_insertGap {m cut shift : ℕ} {c : PhaseGateC
     · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hmem
       exact hflt (h.2.2 w (List.mem_cons_of_mem _ hw))
   match c, hc with
-  | (false, true, t, []), ⟨ht, rfl⟩ => exact ⟨hflt ht, rfl⟩
-  | (false, true, _, _ :: _), ⟨_, hnil⟩ => exact absurd hnil (List.cons_ne_nil _ _)
-  | (false, false, _, _), h => exact hlist h
-  | (true, _, _, _), h => exact hlist h
+  | ⟨false, ⟨true, t, []⟩⟩, ⟨ht, rfl⟩ => exact ⟨hflt ht, rfl⟩
+  | ⟨false, ⟨true, _, _ :: _⟩⟩, ⟨_, hnil⟩ => exact absurd hnil (List.cons_ne_nil _ _)
+  | ⟨false, ⟨false, _, _⟩⟩, h => exact hlist h
+  | ⟨true, ⟨_, _, _⟩⟩, h => exact hlist h
 
 private theorem computableInPolyTime_relabel_insertGap {cut shift : ℕ → ℕ}
     {gates : ℕ → List PhaseGateCode}
@@ -405,7 +412,7 @@ private theorem computableInPolyTime_relabel_insertGap {cut shift : ℕ → ℕ}
     ComputableInPolyTime
       (fun n => (gates n).map (PhaseGateCode.relabel (insertGap (cut n) (shift n))))
       encUnary (encList encPhaseGateCode) := by
-  polytime [PhaseGateCode.relabel, insertGap]
+  polytime [PhaseGateCode.relabel, GateCode.relabel, insertGap]
 
 /-- Append one unused proof register after the existing `k + 1` proof registers, shifting the
 workspace wires above the new block while preserving acceptance probabilities. -/
@@ -446,8 +453,11 @@ private theorem inputDensity_apply {k : ℕ} (V : UniformQuantifiedVerifier k) (
           fun j => inputState (V.width x.length) x j.val then 1 else 0) *
         star (if (splitEquiv (V.proofWires x.length) z).2 =
           fun j => inputState (V.width x.length) x j.val then 1 else 0)) := by
-  simp only [inputDensity, Matrix.submatrix_apply, Matrix.kroneckerMap_apply,
-    productDensity_apply, splitEquiv_apply_fst, pureState_apply, ket_apply]
+  simp only [inputDensity, proofWires, splitProofs, Matrix.submatrix_apply,
+    Matrix.kroneckerMap_apply, productDensity_apply, splitEquiv_apply_fst, pureState_apply,
+    ket_apply]
+  exact congrArg₂ (· * ·) rfl
+    (congrArg₂ (· * ·) (if_congr Iff.rfl rfl rfl) (congrArg star (if_congr Iff.rfl rfl rfl)))
 
 private theorem inputDensity_appendUnused {k : ℕ} (V : UniformQuantifiedVerifier (k + 1))
     (x : List Bool) (states : Fin (k + 2) → MixedProof (V.proofWidth x.length)) :

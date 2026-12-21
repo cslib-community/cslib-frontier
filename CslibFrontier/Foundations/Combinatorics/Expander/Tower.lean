@@ -7,9 +7,14 @@ Authors: Bolton Bailey, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Expander.Zigzag
-public import CslibFrontier.Foundations.Combinatorics.Expander.Power
+public import CslibFrontier.Foundations.Combinatorics.Expander.Contraction
 public import CslibFrontier.Foundations.Combinatorics.Expander.IteratedProd
+public import CslibFrontier.Foundations.Combinatorics.Expander.Power
+public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
+public import CslibFrontier.Foundations.Combinatorics.Expander.Zigzag
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The zig-zag tower
@@ -50,6 +55,8 @@ Wigderson interleave tensor products to make it fully explicit
 
 * `Cslib.RotationMap.ZigzagTowerVertex`: the vertices of the graphs of the tower.
 * `Cslib.RotationMap.zigzagTower`: the zig-zag tower `G₁, G₂, …` over a base graph `H`.
+* `Cslib.RotationMap.ZigzagTowerVertex.equivFin`: recursive numbering from a numbered base.
+* `Cslib.RotationMap.zigzagTowerFamily`: the contracted lazy tower on every `Fin n`.
 
 ## Main results
 
@@ -62,6 +69,9 @@ Wigderson interleave tensor products to make it fully explicit
 * `Cslib.RotationMap.spectralExpansion_zigzagTower_le_two_div_five`: if `λ(H) ≤ 1 / 5`, then
   every graph of the tower has spectral expansion at most `2 / 5`
   [Reingold, Vadhan and Wigderson, Theorem 1.4][ReingoldVadhanWigderson2002].
+* `Cslib.RotationMap.zigzagTower_size_bounds`: the selected tower has size between `n` and `b * n`.
+* `Cslib.RotationMap.spectralExpansion_zigzagTowerFamily_le`: uniform spectral bound on every
+  vertex count after bounded-fiber contraction and laziness.
 
 ## References
 
@@ -74,6 +84,8 @@ Wigderson interleave tensor products to make it fully explicit
 @[expose] public section
 
 namespace Cslib.RotationMap
+
+section Tower
 
 universe u
 
@@ -165,5 +177,67 @@ theorem spectralExpansion_zigzagTower_le_two_div_five (hH : H.spectralExpansion 
   refine spectralExpansion_zigzagTower_le H e ?_ n
   have := H.spectralExpansion_nonneg
   nlinarith
+
+end Tower
+
+/-! ### Zig-zag expanders on every vertex count -/
+
+section TowerFamily
+
+variable {B D : Type*} {b : ℕ}
+
+/-- Number a tower vertex by recursively pairing the explicit base indices. -/
+def ZigzagTowerVertex.equivFin (numbering : B ≃ Fin b) (n : ℕ) :
+    ZigzagTowerVertex B n ≃ Fin (b ^ (n + 1)) :=
+  (IteratedProd.equivFin numbering numbering n).trans (finCongr (pow_succ' b n).symm)
+
+/-- The first tower size at least `n` is bounded by `b*n`, independently of its depth. -/
+theorem zigzagTower_size_bounds (hb : 1 < b) {n : ℕ} (hn : 2 ≤ n) :
+    n ≤ b ^ (Nat.clog b n - 1 + 1) ∧ b ^ (Nat.clog b n - 1 + 1) ≤ b * n := by
+  have hp := Nat.clog_pos hb hn
+  have he : Nat.clog b n - 1 + 1 = Nat.clog b n := by lia
+  rw [he]
+  exact ⟨Nat.le_pow_clog hb n, Nat.pow_clog_le_mul hb (by lia)⟩
+
+/-- A constant-degree graph on every vertex count, from a numbered zig-zag base. -/
+def zigzagTowerFamily (H : RotationMap B D) (e : B ≃ (Fin 2 → D × D))
+    (numbering : B ≃ Fin b) (hb : 1 < b) (n : ℕ) :
+    RotationMap (Fin n) ((Fin b × (D × D)) ⊕ (Fin b × (D × D))) :=
+  if hn : 2 ≤ n then
+    (((zigzagTower H e (Nat.clog b n - 1)).reindex
+      (ZigzagTowerVertex.equivFin numbering (Nat.clog b n - 1))).contractFin
+      (zigzagTower_size_bounds hb hn).2).lazy
+  else loops (Fin n) _
+
+variable [Fintype B] [Fintype D] [Nonempty D]
+
+/-- A tower with expansion at most `c` gives expansion at most
+`1 - (1-c)/(2*b)` on every vertex count after contraction and laziness. -/
+theorem spectralExpansion_zigzagTowerFamily_le (H : RotationMap B D)
+    (e : B ≃ (Fin 2 → D × D)) (numbering : B ≃ Fin b) (hb : 1 < b)
+    {c : ℝ} (hc : c ^ 2 + H.spectralExpansion + H.spectralExpansion ^ 2 ≤ c)
+    (n : ℕ) :
+    (zigzagTowerFamily H e numbering hb n).spectralExpansion ≤
+      1 - (1 - c) / (2 * b) := by
+  have hc0 : 0 ≤ c := by nlinarith [H.spectralExpansion_nonneg, sq_nonneg c]
+  unfold zigzagTowerFamily
+  split
+  · rename_i hn
+    have h := spectralExpansion_contractFin_lazy_le
+      ((zigzagTower H e (Nat.clog b n - 1)).reindex
+        (ZigzagTowerVertex.equivFin numbering (Nat.clog b n - 1)))
+      (zigzagTower_size_bounds hb hn).2 (zigzagTower_size_bounds hb hn).1 hn
+    rw [spectralExpansion_reindex] at h
+    have hG := spectralExpansion_zigzagTower_le H e hc (Nat.clog b n - 1)
+    refine h.trans ?_
+    gcongr
+  · rename_i hn
+    have : Subsingleton (Fin n) := Fin.subsingleton_iff_le_one.mpr (by lia)
+    rw [spectralExpansion_eq_zero_of_subsingleton]
+    apply sub_nonneg.mpr
+    apply (div_le_iff₀ (by positivity : 0 < (2 : ℝ) * b)).mpr
+    cast_nlinarith [hb]
+
+end TowerFamily
 
 end Cslib.RotationMap

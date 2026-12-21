@@ -23,12 +23,12 @@ The classes are the library's native ones, as for directed connectivity
 (`Cslib.Complexity.STCON.logSpaceComplete`).
 
 * **Membership** (`Cslib.Complexity.TwoSAT.mem_NL`): the complement of `TwoSAT` is in `NL`
-  (`Cslib.Complexity.TwoSAT.compl_mem_NL`), by a nondeterministic counter program looking for a
-  clause that is empty or too wide, or for a variable `x` with a path from `x` to `¬x` and one
-  back in the implication graph (`Cslib.Complexity.TwoSAT.accepts_decider_iff`). Then `TwoSAT`
-  is in `NL` by the Immerman–Szelepcsényi theorem `Cslib.Complexity.NL_eq_coNL`
-  [Sipser, Section 8.6][Sipser2013], proved for these native classes by Erik Demaine's
-  inductive-counting construction.
+  (`Cslib.Complexity.TwoSAT.compl_mem_NL`), by a logspace disjunctive truth-table reduction to
+  `STCON` (`Cslib.Complexity.TwoSAT.exists_decidesInLogSpace_compl`) checking for an empty or
+  over-wide clause or a variable `x` with a path from `x` to `¬x` and one back in the implication
+  graph. Then `TwoSAT` is in `NL` by the Immerman–Szelepcsényi theorem
+  `Cslib.Complexity.NL_eq_coNL` [Sipser, Section 8.6][Sipser2013], proved for these native classes
+  by Erik Demaine's inductive-counting construction.
 * **Hardness** (`Cslib.Complexity.TwoSAT.logSpaceHard`): the complement of directed connectivity
   reduces to `TwoSAT` (`Cslib.Complexity.TwoSAT.logSpaceReducible_compl_STCON`) by a formula
   whose variables are the vertices (`Cslib.Complexity.TwoSAT.reachabilityFormula`), and the

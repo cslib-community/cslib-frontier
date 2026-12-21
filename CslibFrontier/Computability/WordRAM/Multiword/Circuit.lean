@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Multiword.BankOps
+public import CslibFrontier.Computability.WordRAM.Defs
 
 /-!
 # Arithmetic instruction graphs for multiword RAM execution
@@ -28,7 +28,7 @@ than by enlarging the RAM's operation basis or physical width.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Circuit
 
@@ -42,19 +42,19 @@ inductive Operation (n : ℕ) where
 namespace Operation
 
 /-- Natural-number specification of a virtual instruction. -/
-def eval {n : ℕ} (v : Fin n → ℕ) : Operation n → ℕ
+@[expose] def eval {n : ℕ} (v : Fin n → ℕ) : Operation n → ℕ
   | .constant z => z
   | .binary f a b => f.eval (v a) (v b)
 
 /-- Sources are earlier nodes in the instruction graph. -/
-def Earlier {n : ℕ} (d : Fin n) : Operation n → Prop
+@[expose] def Earlier {n : ℕ} (d : Fin n) : Operation n → Prop
   | .constant _ => True
   | .binary _ a b => a.val < d.val ∧ b.val < d.val
 
 /-- Bounds needed by the concrete compiler. Multiplication, subtraction and Boolean
 operations use digit routines. A right-shift count is reconstructed as a physical scalar;
 the remaining operations use fitting physical operands and a fitting physical result. -/
-def Admissible {n : ℕ} (w : ℕ) (v : Fin n → ℕ) (o : Operation n) : Prop :=
+@[expose] def Admissible {n : ℕ} (w : ℕ) (v : Fin n → ℕ) (o : Operation n) : Prop :=
   o.eval v < 2 ^ (6 * w) ∧ match o with
   | .constant _ => True
   | .binary f a b => match f with

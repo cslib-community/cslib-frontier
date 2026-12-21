@@ -186,8 +186,8 @@ theorem exec_preprocessCode {w d s baseFree rootF rootG qPtr W : ℕ}
         (by wram_simp) (by omega) hlow_spec.1 hs₃_dom (by omega)
         (fun X hX _ _ => ⟨fun _ => (hlow_mem_iff _).2 (card_erase_le.trans ((hlow_mem_iff X).1 hX)),
           fun h => (Nat.not_lt_zero _ h).elim⟩)
-        ((htrieF.congr_below hbelow₄).mono_bound (by omega))
-        ((htrieG.congr_below hbelow₄).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
+        ((htrieF.congr_below fun _ _ => hbelow₄ _).mono_bound (by omega))
+        ((htrieG.congr_below fun _ _ => hbelow₄ _).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
         (fun hpos => by omega) hfit_val (by rw [hlow_len]; fits)) ?_
   rintro s₅ he_pre ⟨preFs, hs₅_qFs, preGs, hs₅_qGs, preHs, hs₅_ro, outBase, hs₅_fr,
     hpf_lo, hpf_hi, hpFs_lt, hpGs_lt, hpHs_lt, hpreF_st, hpreG_st, hpreH_st,

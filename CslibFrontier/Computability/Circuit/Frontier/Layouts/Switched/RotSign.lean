@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotForm
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The sign of the rotation derivative
@@ -83,18 +84,13 @@ private theorem phi3_eq (u v w : ℝ) :
     phi u * phi v * phi w =
       (Real.sqrt (2 * π))⁻¹ ^ 3 * Real.exp (-(u ^ 2 + v ^ 2 + w ^ 2) / 2) := by
   rw [phi_eq, phi_eq, phi_eq]
-  have : Real.exp (-(u ^ 2 + v ^ 2 + w ^ 2) / 2) =
-      Real.exp (-u ^ 2 / 2) * Real.exp (-v ^ 2 / 2) * Real.exp (-w ^ 2 / 2) := by
-    rw [← Real.exp_add, ← Real.exp_add]; ring_nf
-  rw [this]; ring
+  real_log
 
 private theorem phi3_le_of {u v w u' v' w' : ℝ}
     (h : u ^ 2 + v ^ 2 + w ^ 2 ≤ u' ^ 2 + v' ^ 2 + w' ^ 2) :
     phi u' * phi v' * phi w' ≤ phi u * phi v * phi w := by
   rw [phi3_eq, phi3_eq]
-  apply mul_le_mul_of_nonneg_left _ (by positivity)
-  apply Real.exp_le_exp.mpr
-  linarith
+  real_log
 
 /-- **The reflection inequality.** For affine `a, b` with
 `D = h + a(h) a₁ + b(h) b₁ ≥ 0`, the weighted integral is nonnegative. -/

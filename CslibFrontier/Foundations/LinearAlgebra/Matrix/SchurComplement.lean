@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
 # Invertibility and Schur complements for 2×2 block matrices over general rings
@@ -35,6 +36,8 @@ entries themselves are matrices (e.g. in rational circuit evaluations).
   its Schur complement.
 * `Matrix.inv_smul_mul_smul`, `Matrix.inv_smul_mul_smul_of_ne_zero`: rescaling two matrices by the
   same invertible scalar cancels in `(c • A)⁻¹ * (c • B) = A⁻¹ * B`.
+* `Matrix.det_eq_pivot_mul_schur`, `Matrix.isUnit_and_inv_pivot_schur`: top-left pivot
+  Schur-complement determinant and block-entry inverse factorizations on `Fin (n + 1)` over a field.
 
 ## References
 
@@ -114,5 +117,122 @@ theorem inv_smul_mul_smul_of_ne_zero {K : Type*} [Field K] {m : Type*} (A : Matr
     (c • A)⁻¹ * (c • B) = A⁻¹ * B := by
   let : Invertible c := invertibleOfNonzero hc
   exact inv_smul_mul_smul A B (isUnit_iff_ne_zero.mpr hA) c
+
+private def pivotEquiv (n : ℕ) : Fin 1 ⊕ Fin n ≃ Fin (n + 1) where
+  toFun := Sum.elim (fun _ => 0) Fin.succ
+  invFun := Fin.cases (Sum.inl 0) Sum.inr
+  left_inv x := x.casesOn (fun a => congrArg Sum.inl (Subsingleton.elim 0 a)) (fun _ => rfl)
+  right_inv := Fin.cases rfl (fun _ => rfl)
+
+@[instance_reducible]
+private def pivotB₁₁Invertible {K : Type*} [Field K] {a : K} (ha : a ≠ 0) :
+    Invertible (Matrix.of (fun _ _ : Fin 1 => a)) where
+  invOf := Matrix.of fun _ _ => a⁻¹
+  invOf_mul_self := Matrix.ext fun i j => by
+    rw [Subsingleton.elim i j]
+    simp only [Matrix.mul_apply, Fin.sum_univ_one, Matrix.of_apply, Matrix.one_apply_eq,
+      inv_mul_cancel₀ ha]
+  mul_invOf_self := Matrix.ext fun i j => by
+    rw [Subsingleton.elim i j]
+    simp only [Matrix.mul_apply, Fin.sum_univ_one, Matrix.of_apply, Matrix.one_apply_eq,
+      mul_inv_cancel₀ ha]
+
+private theorem submatrix_pivotEquiv_eq_fromBlocks {K : Type*} {n : ℕ}
+    (A : Matrix (Fin (n + 1)) (Fin (n + 1)) K) :
+    A.submatrix (pivotEquiv n) (pivotEquiv n) =
+      Matrix.fromBlocks (Matrix.of fun _ _ : Fin 1 => A 0 0)
+        (Matrix.of fun (_ : Fin 1) (j : Fin n) => A 0 j.succ)
+        (Matrix.of fun (i : Fin n) (_ : Fin 1) => A i.succ 0)
+        (Matrix.of fun (i j : Fin n) => A i.succ j.succ) :=
+  Matrix.ext fun x y => by cases x <;> cases y <;> rfl
+
+/-- Top-left pivot Schur-complement determinant factorization for an `(n + 1) × (n + 1)` matrix
+over a field with `A 0 0 ≠ 0`. -/
+theorem det_eq_pivot_mul_schur {K : Type*} [Field K] {n : ℕ}
+    (A : Matrix (Fin (n + 1)) (Fin (n + 1)) K) (h00 : A 0 0 ≠ 0) :
+    A.det = A 0 0 * (Matrix.of fun (a b : Fin n) =>
+      A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ).det := by
+  let _ : Invertible (Matrix.of (fun _ _ : Fin 1 => A 0 0)) := pivotB₁₁Invertible h00
+  have hsub : (Matrix.of fun (i j : Fin n) => A i.succ j.succ) -
+      (Matrix.of fun (i : Fin n) (_ : Fin 1) => A i.succ 0) *
+        ⅟(Matrix.of fun _ _ : Fin 1 => A 0 0) *
+      (Matrix.of fun (_ : Fin 1) (j : Fin n) => A 0 j.succ) =
+      Matrix.of fun a b : Fin n => A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ := by
+    ext a b
+    simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_one, Matrix.of_apply]
+    rfl
+  rw [← Matrix.det_submatrix_equiv_self (pivotEquiv n) A, submatrix_pivotEquiv_eq_fromBlocks,
+    Matrix.det_fromBlocks₁₁, Matrix.det_fin_one, hsub]
+  rfl
+
+/-- Top-left pivot Schur-complement invertibility and explicit block-entry inverse formulas for an
+`(n + 1) × (n + 1)` matrix over a field with `A 0 0 ≠ 0` and invertible Schur complement `S`. -/
+theorem isUnit_and_inv_pivot_schur {K : Type*} [Field K] {n : ℕ}
+    (A : Matrix (Fin (n + 1)) (Fin (n + 1)) K) (h00 : A 0 0 ≠ 0)
+    (hS : IsUnit (Matrix.of fun (a b : Fin n) =>
+      A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ)) :
+    let S : Matrix (Fin n) (Fin n) K :=
+      Matrix.of fun a b => A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ
+    IsUnit A ∧
+      A⁻¹ 0 0 = (A 0 0)⁻¹ +
+        (A 0 0)⁻¹ * (∑ a : Fin n, ∑ b : Fin n, A 0 a.succ * S⁻¹ a b * A b.succ 0) * (A 0 0)⁻¹ ∧
+      (∀ j : Fin n, A⁻¹ 0 j.succ = -((A 0 0)⁻¹ * ∑ a : Fin n, A 0 a.succ * S⁻¹ a j)) ∧
+      (∀ i : Fin n, A⁻¹ i.succ 0 = -((∑ b : Fin n, S⁻¹ i b * A b.succ 0) * (A 0 0)⁻¹)) ∧
+      (∀ i j : Fin n, A⁻¹ i.succ j.succ = S⁻¹ i j) := by
+  let B₁₁ : Matrix (Fin 1) (Fin 1) K := Matrix.of fun _ _ => A 0 0
+  let B₁₂ : Matrix (Fin 1) (Fin n) K := Matrix.of fun _ j => A 0 j.succ
+  let B₂₁ : Matrix (Fin n) (Fin 1) K := Matrix.of fun i _ => A i.succ 0
+  let B₂₂ : Matrix (Fin n) (Fin n) K := Matrix.of fun i j => A i.succ j.succ
+  let _ : Invertible B₁₁ := pivotB₁₁Invertible h00
+  let S : Matrix (Fin n) (Fin n) K := B₂₂ - B₂₁ * ⅟B₁₁ * B₁₂
+  have hSeq : S = Matrix.of fun a b : Fin n =>
+      A a.succ b.succ - A a.succ 0 * (A 0 0)⁻¹ * A 0 b.succ := Matrix.ext fun a b => by
+    simp only [S, B₂₂, B₂₁, B₁₂, Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_one,
+      Matrix.of_apply]
+    rfl
+  let _ : Invertible S := (hSeq ▸ hS).invertible
+  let _ : Invertible (Matrix.fromBlocks B₁₁ B₁₂ B₂₁ B₂₂) :=
+    Matrix.fromBlocks₁₁Invertible B₁₁ B₁₂ B₂₁ B₂₂
+  have hblocks : A.submatrix (pivotEquiv n) (pivotEquiv n) = Matrix.fromBlocks B₁₁ B₁₂ B₂₁ B₂₂ :=
+    submatrix_pivotEquiv_eq_fromBlocks A
+  have hAunit : IsUnit A := by
+    have hAe : IsUnit (A.submatrix (pivotEquiv n) (pivotEquiv n)) :=
+      hblocks ▸ isUnit_of_invertible _
+    rw [Matrix.isUnit_iff_isUnit_det] at hAe ⊢
+    rwa [Matrix.det_submatrix_equiv_self] at hAe
+  have hMinv : A⁻¹ = (⅟(Matrix.fromBlocks B₁₁ B₁₂ B₂₁ B₂₂)).submatrix
+      (pivotEquiv n).symm (pivotEquiv n).symm := by
+    rw [Matrix.invOf_eq_nonsing_inv, ← hblocks, Matrix.inv_submatrix_equiv,
+      Matrix.submatrix_submatrix, Equiv.self_comp_symm, Matrix.submatrix_id_id]
+  have hSinv : ⅟S = S⁻¹ := Matrix.invOf_eq_nonsing_inv S
+  have hinv_eq := Matrix.invOf_fromBlocks₁₁_eq B₁₁ B₁₂ B₂₁ B₂₂
+  refine ⟨hAunit, ?_, ?_, ?_, ?_⟩
+  · rw [hMinv, Matrix.submatrix_apply, hinv_eq]
+    change (⅟B₁₁ + ⅟B₁₁ * B₁₂ * ⅟S * B₂₁ * ⅟B₁₁) 0 0 = _
+    simp only [Matrix.add_apply, Matrix.mul_apply, Fin.sum_univ_one, hSinv, ← hSeq,
+      Finset.mul_sum, Finset.sum_mul]
+    have hB11_0 : (⅟B₁₁) 0 0 = (A 0 0)⁻¹ := rfl
+    rw [hB11_0, Finset.sum_comm]
+    congr 1
+    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
+    simp only [B₁₂, B₂₁, Matrix.of_apply, mul_assoc]
+  · intro j
+    rw [hMinv, Matrix.submatrix_apply, hinv_eq]
+    change (-(⅟B₁₁ * B₁₂ * ⅟S)) 0 j = _
+    simp only [Matrix.neg_apply, Matrix.mul_apply, Fin.sum_univ_one, hSinv, ← hSeq,
+      B₁₂, Matrix.of_apply, Finset.mul_sum]
+    have hB11_0 : (⅟B₁₁) 0 0 = (A 0 0)⁻¹ := rfl
+    rw [hB11_0]
+    exact congrArg Neg.neg (Finset.sum_congr rfl fun a _ => mul_assoc _ _ _)
+  · intro i
+    rw [hMinv, Matrix.submatrix_apply, hinv_eq]
+    change (-(⅟S * B₂₁ * ⅟B₁₁)) i 0 = _
+    simp only [Matrix.neg_apply, Matrix.mul_apply, Fin.sum_univ_one, hSinv, ← hSeq,
+      B₂₁, Matrix.of_apply]
+    rfl
+  · intro i j
+    rw [hMinv, Matrix.submatrix_apply, hinv_eq]
+    change (⅟S) i j = _
+    rw [hSinv, ← hSeq]
 
 end Matrix

@@ -8,43 +8,50 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Data/List/Palindrome.lean`)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.List.Factors
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.List.Infix
 public import Mathlib.Data.List.Palindrome
 
 /-!
 # Palindromic factors of lists
 
 Index characterizations of Mathlib's `List.Palindrome`, for whole lists
-(`List.Palindrome.iff_getElem?`) and for factors `l.extract a b` (`List.palindrome_extract_iff`),
-and the three facts about palindromic factors that center-based palindrome algorithms use:
-shrinking a palindromic factor symmetrically keeps it a palindrome
-(`List.Palindrome.extract_of_le`), a palindromic factor extends by one letter on each side iff those
-two letters agree (`List.palindrome_extract_sub_one_add_one_iff`), and palindromic factors inside a
-palindromic factor reflect to palindromic factors (`List.Palindrome.extract_reflect`).
+(`Cslib.ForMathlib.List.Palindrome.iff_getElem?`) and for factors `l.extract a b`
+(`Cslib.ForMathlib.List.palindrome_extract_iff`), and the three facts about palindromic factors
+that center-based palindrome algorithms use: shrinking a palindromic factor symmetrically keeps it
+a palindrome (`Cslib.ForMathlib.List.Palindrome.extract_of_le`), a palindromic factor extends by
+one letter on each side iff those two letters agree
+(`Cslib.ForMathlib.List.palindrome_extract_sub_one_add_one_iff`), and palindromic factors inside a
+palindromic factor reflect to palindromic factors
+(`Cslib.ForMathlib.List.Palindrome.extract_reflect`).
 
-`List.palindromicFactors` collects distinct palindromic words occurring as contiguous factors,
-including the empty word. Prepending a letter introduces at most one new palindrome.
+`Cslib.ForMathlib.List.palindromicFactors` collects distinct palindromic words occurring as
+contiguous factors, including the empty word. Prepending a letter introduces at most one new
+palindrome.
 
 ## Main results
 
-* `List.Palindrome.iff_getElem?`: `l` is a palindrome iff `l[i]? = l[l.length - 1 - i]?` for
-  every `i < l.length`.
-* `List.palindrome_extract_iff`: for `b ≤ l.length`, the factor `l.extract a b` is a palindrome iff
-  `l[i]? = l[a + b - 1 - i]?` for every `a ≤ i < b`.
-* `List.Palindrome.extract_of_le`: shrinking a palindromic factor symmetrically about its center
-  keeps it a palindrome.
-* `List.palindrome_extract_sub_one_add_one_iff`: `l.extract (a - 1) (b + 1)` is a palindrome iff
-  `l.extract a b` is and `l[a - 1]? = l[b]?`.
-* `List.Palindrome.extract_reflect`: if `l.extract L R` and `l.extract a b` are palindromes with
-  `L ≤ a ≤ b ≤ R`, then so is the mirror image `l.extract (L + R - b) (L + R - a)`.
-* `List.card_palindromicFactors_le`: a word of length `n` has at most `n + 1` distinct palindromic
-  factors [Glen, Justin, Widmer and Zamboni][GlenJustinWidmerZamboni2009], Proposition 2.1.
+* `Cslib.ForMathlib.List.Palindrome.iff_getElem?`: `l` is a palindrome iff
+  `l[i]? = l[l.length - 1 - i]?` for every `i < l.length`.
+* `Cslib.ForMathlib.List.palindrome_extract_iff`: for `b ≤ l.length`, the factor `l.extract a b`
+  is a palindrome iff `l[i]? = l[a + b - 1 - i]?` for every `a ≤ i < b`.
+* `Cslib.ForMathlib.List.Palindrome.extract_of_le`: shrinking a palindromic factor symmetrically
+  about its center keeps it a palindrome.
+* `Cslib.ForMathlib.List.palindrome_extract_sub_one_add_one_iff`: `l.extract (a - 1) (b + 1)` is a
+  palindrome iff `l.extract a b` is and `l[a - 1]? = l[b]?`.
+* `Cslib.ForMathlib.List.Palindrome.extract_reflect`: if `l.extract L R` and `l.extract a b` are
+  palindromes with `L ≤ a` and `b ≤ R`, then so is the mirror image
+  `l.extract (L + R - b) (L + R - a)`.
+* `Cslib.ForMathlib.List.card_palindromicFactors_le`: a word of length `n` has at most `n + 1`
+  distinct palindromic factors [Glen, Justin, Widmer and Zamboni][GlenJustinWidmerZamboni2009],
+  Proposition 2.1.
 -/
 
 public section
 
-namespace List
+open List
+
+namespace Cslib.ForMathlib.List
 
 variable {α : Type*}
 
@@ -97,11 +104,11 @@ theorem palindrome_extract_sub_one_add_one_iff {l : List α} {a b : ℕ} (ha : 0
   exact (h i (by omega) (by omega)).trans (congrArg (l[·]?) (by omega))
 
 /-- Palindromes reflect inside a palindrome: if `l.extract L R` is a palindrome and
-`L ≤ a ≤ b ≤ R`, then the factor `l.extract a b` is a palindrome iff its mirror image
+`L ≤ a`, `b ≤ R`, then the factor `l.extract a b` is a palindrome iff its mirror image
 `l.extract (L + R - b) (L + R - a)` is; this is the forward direction. -/
 theorem Palindrome.extract_reflect {l : List α} {L R a b : ℕ}
     (hbig : (l.extract L R).Palindrome) (h : (l.extract a b).Palindrome) (hR : R ≤ l.length)
-    (hL : L ≤ a) (hab : a ≤ b) (hbR : b ≤ R) :
+    (hL : L ≤ a) (hbR : b ≤ R) :
     (l.extract (L + R - b) (L + R - a)).Palindrome := by
   rw [palindrome_extract_iff hR] at hbig
   rw [palindrome_extract_iff (by omega)] at h
@@ -118,18 +125,18 @@ variable [DecidableEq α]
 
 /-- The distinct palindromic factors of a finite word, including the empty word. -/
 @[expose] def palindromicFactors (w : List α) : Finset (List α) :=
-  (w.tails.flatMap inits).toFinset.filter Palindrome
+  w.factors.filter Palindrome
 
 @[simp] theorem mem_palindromicFactors {p w : List α} :
-    p ∈ w.palindromicFactors ↔ p <:+: w ∧ p.Palindrome := by
-  simp [palindromicFactors, mem_tails, mem_inits, infix_iff_prefix_suffix, and_comm]
+    p ∈ palindromicFactors w ↔ p <:+: w ∧ p.Palindrome := by
+  simp [palindromicFactors]
 
 /-- Prepending a letter introduces at most one distinct palindrome. Any new factor is a prefix.
 If two palindromic prefixes have different lengths, reflection in the longer one places the
 shorter one in the old word. -/
 theorem card_sdiff_palindromicFactors_cons_le_one (a : α) (w : List α) :
-    ((a :: w).palindromicFactors \ w.palindromicFactors).card ≤ 1 := by
-  have new_prefix {p : List α} (h : p ∈ (a :: w).palindromicFactors \ w.palindromicFactors) :
+    (palindromicFactors (a :: w) \ palindromicFactors w).card ≤ 1 := by
+  have new_prefix {p : List α} (h : p ∈ palindromicFactors (a :: w) \ palindromicFactors w) :
       p <+: a :: w ∧ p.Palindrome ∧ ¬ p <:+: w := by
     obtain ⟨hp, hn⟩ := Finset.mem_sdiff.mp h
     obtain ⟨hi, hpal⟩ := mem_palindromicFactors.mp hp
@@ -152,16 +159,16 @@ theorem card_sdiff_palindromicFactors_cons_le_one (a : α) (w : List α) :
 word. This is the Droubay–Justin–Pirillo bound as restated in [Glen, Justin, Widmer and
 Zamboni][GlenJustinWidmerZamboni2009], Proposition 2.1. The alphabet need not be finite. -/
 theorem card_palindromicFactors_le (w : List α) :
-    w.palindromicFactors.card ≤ w.length + 1 := by
+    (palindromicFactors w).card ≤ w.length + 1 := by
   induction w with
   | nil =>
-    simpa [palindromicFactors, tails, inits] using
+    simpa [palindromicFactors, factors, factorList, tails, inits] using
       Finset.card_filter_le ({[]} : Finset (List α)) Palindrome
   | cons a w ih =>
-    have h := Finset.card_le_card_sdiff_add_card (s := (a :: w).palindromicFactors)
-      (t := w.palindromicFactors)
+    have h := Finset.card_le_card_sdiff_add_card (s := palindromicFactors (a :: w))
+      (t := palindromicFactors w)
     have := card_sdiff_palindromicFactors_cons_le_one a w
     simp only [length_cons]
     omega
 
-end List
+end Cslib.ForMathlib.List

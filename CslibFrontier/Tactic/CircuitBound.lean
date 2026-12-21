@@ -11,6 +11,8 @@ public import CslibFrontier.Tactic.CircuitBound.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Tactic.Linarith
 public meta import Lean.Elab.Tactic.Simp
+public meta import Lean.Elab.Tactic.Omega.Frontend
+public meta import Lean.Meta.Tactic.Grind.Main
 
 /-!
 # Bounding a quantity by the structure of a term
@@ -120,6 +122,17 @@ private structure Context where
   simprocs : Simp.SimprocsArray
   /-- The right-hand side of the goal: its subterms are not bounded. -/
   target : Expr
+  /-- Cached `@[circuit_bound]` discrimination tree for the current environment. -/
+  bounds : DiscrTree Name
+  /-- Size of `LCtx.decls` when `localBounds` was collected. -/
+  lctxSize : Nat
+  /-- Bound-typed local hypotheses from the initial context, in reverse order. -/
+  localBounds : Array LocalDecl
+  /-- Lazily cached `Nat` typeclass instances reused across AST nodes. -/
+  natLinearOrder : IO.Ref (Option Expr)
+  natSemilatticeSup : IO.Ref (Option Expr)
+  natAddCommMonoid : IO.Ref (Option Expr)
+  natPreorder : IO.Ref (Option Expr)
 
 /-- What the traversal could not bound, for the error message. -/
 private structure State where
@@ -139,13 +152,50 @@ private structure Bound where
   /-- The proof that the number is at most `val`. -/
   proof? : Option Expr
 
+/-- The constant `Nat` expression. -/
+private def natExpr : Expr := mkConst ``Nat
+
+/-- Canonical `HAdd ℕ ℕ ℕ` instance (`instHAdd ℕ instAddNat`). -/
+private def canonHAddNat : Expr :=
+  mkApp2 (mkConst ``instHAdd [Level.zero]) natExpr (mkConst ``instAddNat)
+
+/-- Canonical `HMul ℕ ℕ ℕ` instance (`instHMul ℕ instMulNat`). -/
+private def canonHMulNat : Expr :=
+  mkApp2 (mkConst ``instHMul [Level.zero]) natExpr (mkConst ``instMulNat)
+
+/-- Canonical `HPow ℕ ℕ ℕ` instance (`instHPow ℕ ℕ (instPowNat ℕ instNatPowNat)`). -/
+private def canonHPowNat : Expr :=
+  mkApp3 (mkConst ``instHPow [Level.zero, Level.zero]) natExpr natExpr
+    (mkApp2 (mkConst ``instPowNat [Level.zero]) natExpr (mkConst ``instNatPowNat))
+
+/-- Canonical `Max ℕ` instance (`Nat.instMax`). -/
+private def canonMaxNat : Expr := mkConst ``Nat.instMax
+
+/-- Whether `inst` matches the canonical `Nat` instance `expected` (fast syntactic equality with a
+reducible-and-instances definitional equality fallback). -/
+private def isCanonicalNatInst (inst expected : Expr) : MetaM Bool := do
+  if inst == expected then return true
+  withNewMCtxDepth (withReducibleAndInstances (isDefEq inst expected))
+
 /-- The proposition `a ≤ b` between natural numbers. -/
 private def natLE (a b : Expr) : Expr :=
-  mkApp4 (mkConst ``LE.le [Level.zero]) (mkConst ``Nat) (mkConst ``instLENat) a b
+  mkApp4 (mkConst ``LE.le [Level.zero]) natExpr (mkConst ``instLENat) a b
 
-/-- The instance of the class `cls` on the natural numbers. -/
-private def natInst (cls : Name) : MetaM Expr :=
-  synthInstance (mkApp (mkConst cls [Level.zero]) (mkConst ``Nat))
+/-- Direct `Nat.le_trans` proof term without `mkAppM`/`inferType`. -/
+private def mkNatLeTrans (a b c hab hbc : Expr) : Expr :=
+  mkApp5 (mkConst ``Nat.le_trans) a b c hab hbc
+
+/-- Direct `Nat.le_of_eq` proof term without `mkAppM`/`inferType`. -/
+private def mkNatLeOfEq (a b h : Expr) : Expr :=
+  mkApp3 (mkConst ``Nat.le_of_eq) a b h
+
+/-- Lazily synthesize and cache a canonical instance of `cls Nat` in an empty local context so
+binder-local instances introduced inside `boundUnder` cannot leak into the cache. -/
+private def cachedNatInst (ref : IO.Ref (Option Expr)) (cls : Name) : MetaM Expr := do
+  if let some inst ← ref.get then return inst
+  let inst ← withLCtx {} {} (synthInstance (mkApp (mkConst cls [Level.zero]) natExpr))
+  ref.set (some inst)
+  return inst
 
 /-- The proof of a bound. -/
 private def Bound.proof (b : Bound) : Expr :=
@@ -160,9 +210,10 @@ private def Bound.ofProof (proof : Expr) : MetaM Bound := do
 
 /-- The bound `b` of `e'`, as a bound of `e`, given a proof `eq? : e = e'` or that the two are
 definitionally equal. -/
-private def Bound.ofEq (e : Expr) (eq? : Option Expr) (b : Bound) : MetaM Bound := do
+private def Bound.ofEq (e e' : Expr) (eq? : Option Expr) (b : Bound) : MetaM Bound := do
   match eq? with
-  | some eq => return ⟨b.val, ← mkAppM ``Nat.le_trans #[← mkAppM ``Nat.le_of_eq #[eq], b.proof]⟩
+  | some eq =>
+    return ⟨b.val, some (mkNatLeTrans e e' b.val (mkNatLeOfEq e e' eq) b.proof)⟩
   | none => return ⟨b.val, ← mkExpectedTypeHint b.proof (natLE e b.val)⟩
 
 /-- Run `x`, undoing its effects other than its notes if it fails. -/
@@ -193,31 +244,52 @@ mutual
 private partial def bound (e : Expr) : BoundM Bound := do
   let e ← instantiateMVars e
   match_expr e with
-  | HAdd.hAdd α _ _ _ a b =>
-    if α.isConstOf ``Nat then combine ``Nat.add_le_add e a b else boundTerm e
-  | HMul.hMul α _ _ _ a b =>
-    if α.isConstOf ``Nat then combine ``Nat.mul_le_mul e a b else boundTerm e
-  | HPow.hPow α β γ _ a b =>
-    if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat then
+  | fn@HAdd.hAdd α β γ inst a b =>
+    if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat &&
+        (← isCanonicalNatInst inst canonHAddNat) then
+      let A ← bound a
+      let B ← bound b
+      if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
+      let val := mkApp6 fn α β γ inst A.val B.val
+      return ⟨val, some (mkApp6 (mkConst ``Nat.add_le_add) a A.val b B.val A.proof B.proof)⟩
+    else boundTerm e
+  | fn@HMul.hMul α β γ inst a b =>
+    if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat &&
+        (← isCanonicalNatInst inst canonHMulNat) then
+      let A ← bound a
+      let B ← bound b
+      if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
+      let val := mkApp6 fn α β γ inst A.val B.val
+      return ⟨val, some (mkApp6 (mkConst ``Nat.mul_le_mul) a b A.val B.val A.proof B.proof)⟩
+    else boundTerm e
+  | fn@HPow.hPow α β γ inst a b =>
+    if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat &&
+        (← isCanonicalNatInst inst canonHPowNat) then
       let A ← bound a
       if A.proof?.isNone then boundTerm e
-      else Bound.ofProof (← mkAppM ``Nat.pow_le_pow_left #[A.proof, b])
+      else
+        let val := mkApp6 fn α β γ inst A.val b
+        return ⟨val, some (mkApp4 (mkConst ``Nat.pow_le_pow_left) a A.val A.proof b)⟩
     else boundTerm e
-  | Max.max _ _ a b =>
-    let A ← bound a
-    let B ← bound b
-    if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
-    let val := mkApp2 e.appFn!.appFn! A.val B.val
-    let proof ← mkAppOptM ``max_le_max
-      #[mkConst ``Nat, ← natInst ``LinearOrder, a, b, A.val, B.val, A.proof, B.proof]
-    return ⟨val, some (← mkExpectedTypeHint proof (natLE e val))⟩
+  | fn@Max.max α inst a b =>
+    if α.isConstOf ``Nat && (← isCanonicalNatInst inst canonMaxNat) then
+      let A ← bound a
+      let B ← bound b
+      if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
+      let val := mkApp4 fn α inst A.val B.val
+      let linOrd ← cachedNatInst (← read).natLinearOrder ``LinearOrder
+      let proof ← mkAppOptM ``max_le_max
+        #[natExpr, linOrd, a, b, A.val, B.val, A.proof, B.proof]
+      return ⟨val, some (← mkExpectedTypeHint proof (natLE e val))⟩
+    else boundTerm e
   | ite _ p inst a b =>
     -- a conditional is at most the maximum of its branches
-    let m ← mkAppM ``Max.max #[a, b]
-    let proof ← mkAppOptM ``ite_le_sup #[mkConst ``Nat, ← natInst ``SemilatticeSup, a, b, p, inst]
+    let m := mkApp4 (mkConst ``Max.max [Level.zero]) natExpr canonMaxNat a b
+    let semilat ← cachedNatInst (← read).natSemilatticeSup ``SemilatticeSup
+    let proof ← mkAppOptM ``ite_le_sup #[natExpr, semilat, a, b, p, inst]
     let proof ← mkExpectedTypeHint proof (natLE e m)
     let B ← bound m
-    return ⟨B.val, some (← mkAppM ``Nat.le_trans #[proof, B.proof])⟩
+    return ⟨B.val, some (mkNatLeTrans e m B.val proof B.proof)⟩
   | dite _ p inst a b =>
     let branches ← attempt do
       let (A, hA) ← boundUnder `h p fun h => a.beta #[h]
@@ -226,20 +298,28 @@ private partial def bound (e : Expr) : BoundM Bound := do
     match branches with
     | some proof => Bound.ofProof proof
     | none => boundTerm e
-  | Finset.sum ι _ _ s f =>
-    withLocalDeclD `j ι fun j => do
-      let b ← bound (f.beta #[j])
-      if b.proof?.isNone then return ⟨e, none⟩
-      let g ← mkLambdaFVars #[j] b.val
-      let val := mkApp2 e.appFn!.appFn! s g
-      let h ← withLocalDeclD `hj (← mkAppM ``Membership.mem #[s, j]) fun hj =>
-        mkLambdaFVars #[j, hj] b.proof
-      let proof ← mkAppOptM ``Finset.sum_le_sum #[ι, mkConst ``Nat, ← natInst ``AddCommMonoid,
-        ← natInst ``Preorder, f, g, s, none, h]
-      return ⟨val, some (← mkExpectedTypeHint proof (natLE e val))⟩
+  | fn@Finset.sum ι β instAddCM s f =>
+    if β.isConstOf ``Nat then
+      let addCM ← cachedNatInst (← read).natAddCommMonoid ``AddCommMonoid
+      if ← isCanonicalNatInst instAddCM addCM then
+        withLocalDeclD `j ι fun j => do
+          let b ← bound (f.beta #[j])
+          if b.proof?.isNone then return ⟨e, none⟩
+          let g ← mkLambdaFVars #[j] b.val
+          let val := mkApp5 fn ι β instAddCM s g
+          let h ← withLocalDeclD `hj (← mkAppM ``Membership.mem #[s, j]) fun hj =>
+            mkLambdaFVars #[j, hj] b.proof
+          let preOrd ← cachedNatInst (← read).natPreorder ``Preorder
+          let proof ← mkAppOptM ``Finset.sum_le_sum #[ι, natExpr, addCM,
+            preOrd, f, g, s, none, h]
+          return ⟨val, some (← mkExpectedTypeHint proof (natLE e val))⟩
+      else boundTerm e
+    else boundTerm e
   | Finset.sup α ι instSup instBot s f =>
     let b ← boundTerm e
     if b.proof?.isSome || !α.isConstOf ``Nat || e.occurs (← read).target then return b
+    let semilat ← cachedNatInst (← read).natSemilatticeSup ``SemilatticeSup
+    unless ← isCanonicalNatInst instSup semilat do return b
     let supBound ← attempt do
       let (val, h) ← boundUnder `j ι fun j => f.beta #[j]
       let hmem ← withLocalDeclD `j ι fun j => do
@@ -250,10 +330,13 @@ private partial def bound (e : Expr) : BoundM Bound := do
     return match supBound with
       | some (val, proof) => ⟨val, some proof⟩
       | none => b
-  | List.sum α _ _ xs =>
+  | List.sum α instAdd instZero xs =>
     let b ← boundTerm e
     if b.proof?.isSome || !α.isConstOf ``Nat || e.occurs (← read).target then return b
     let_expr List.map β _ f l := xs | return b
+    unless ← isCanonicalNatInst instAdd (mkConst ``instAddNat) do return b
+    let zeroNat ← withLCtx {} {} (synthInstance (mkApp (mkConst ``Zero [Level.zero]) natExpr))
+    unless ← isCanonicalNatInst instZero zeroNat do return b
     let listBound ← attempt do
       withLocalDeclD `a β fun a => do
         withLocalDeclD `ha (← mkAppM ``Membership.mem #[l, a]) fun ha => do
@@ -265,14 +348,6 @@ private partial def bound (e : Expr) : BoundM Bound := do
           Bound.ofProof (← mkAppOptM ``sum_map_le_length_mul #[β, l, f, ba.val, h])
     return listBound.getD b
   | _ => boundTerm e
-
-/-- Bound an operation by the same operation on bounds of its arguments `a` and `b`, by the
-monotonicity lemma `rule`. -/
-private partial def combine (rule : Name) (e a b : Expr) : BoundM Bound := do
-  let A ← bound a
-  let B ← bound b
-  if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
-  Bound.ofProof (← mkAppM rule #[A.proof, B.proof])
 
 /-- A bound of `body x` that does not depend on `x : type`, proved for all `x`. -/
 private partial def boundUnder (n : Name) (type : Expr) (body : Expr → Expr) :
@@ -287,23 +362,34 @@ private partial def boundUnder (n : Name) (type : Expr) (body : Expr → Expr) :
 bound, by normalizing it with the simp set, or by itself. -/
 private partial def boundTerm (e : Expr) : BoundM Bound := do
   unless e.isApp do return ⟨e, none⟩
-  if e.isAppOf ``OfNat.ofNat || e.occurs (← read).target then return ⟨e, none⟩
+  let ctx ← read
+  if e.isAppOf ``OfNat.ofNat || e.occurs ctx.target then return ⟨e, none⟩
   if let some b ← pushConditional? e then return b
-  for decl in (← getLCtx).decls.toArray.reverse.filterMap id do
-    if decl.isImplementationDetail then continue
-    unless (boundSides? (← instantiateMVars decl.type).getForallBody).isSome do continue
+  let lctx ← getLCtx
+  -- Check any hypotheses added inside binders above the cached initial context first.
+  if lctx.decls.size > ctx.lctxSize then
+    let mut i := lctx.decls.size
+    while i > ctx.lctxSize do
+      i := i - 1
+      if let some decl := lctx.decls[i]! then
+        if decl.isImplementationDetail then continue
+        unless (boundSides? (← instantiateMVars decl.type).getForallBody).isSome do continue
+        if let some (rhs, proof) ← attempt (applyBound decl.toExpr e) then
+          trace[circuit_bound] "{decl.toExpr}: {e} ≤ {rhs}"
+          return ⟨rhs, some proof⟩
+  for decl in ctx.localBounds do
     if let some (rhs, proof) ← attempt (applyBound decl.toExpr e) then
       trace[circuit_bound] "{decl.toExpr}: {e} ≤ {rhs}"
       return ⟨rhs, some proof⟩
-  let bounds := boundExt.getState (← getEnv)
+  let bounds := ctx.bounds
   for rule in (← bounds.getMatch e).reverse do
     if let some (rhs, proof) ← attempt (do applyBound (← mkConstWithFreshMVarLevels rule) e) then
       trace[circuit_bound] "{.ofConstName rule}: {e} ≤ {rhs}"
       let b ← bound rhs
       if b.proof?.isNone then return ⟨rhs, some proof⟩
-      return ⟨b.val, some (← mkAppM ``Nat.le_trans #[proof, b.proof])⟩
-  let (r, _) ← simp e (← read).simpCtx (← read).simprocs
-  if r.expr != e then return ← Bound.ofEq e r.proof? (← bound r.expr)
+      return ⟨b.val, some (mkNatLeTrans e rhs b.val proof b.proof)⟩
+  let (r, _) ← simp e ctx.simpCtx ctx.simprocs
+  if r.expr != e then return ← Bound.ofEq e r.expr r.proof? (← bound r.expr)
   if let .const f _ := e.getAppFn then
     if bounds.root.contains (.const f e.getAppNumArgs) then
       unless (← get).unbounded.any (·.1 == e) do
@@ -332,7 +418,7 @@ private partial def pushConditional? (e : Expr) : BoundM (Option Bound) := do
         let e' ← mkAppOptM ``dite #[mkConst ``Nat, p, inst, ← branch p x, ← branch (mkNot p) y]
         return some (e', ← mkAppOptM ``apply_dite #[none, none, motive, p, inst, x, y])
       | _ => return none : BoundM (Option (Expr × Expr))) | continue
-    return some (← Bound.ofEq e (← mkExpectedTypeHint eq (← mkEq e e')) (← bound e'))
+    return some (← Bound.ofEq e e' (← mkExpectedTypeHint eq (← mkEq e e')) (← bound e'))
   return none
 
 /-- Use `proof` of `∀ xs, lhs ≤ rhs` or `∀ xs, lhs = rhs` on `e` if `lhs` matches it. A hypothesis
@@ -386,7 +472,7 @@ private partial def applyBound (proof e : Expr) : BoundM (Expr × Expr) := do
   let proof ← instantiateMVars (mkAppN proof xs)
   let rhs ← instantiateMVars rhs
   if proof.hasExprMVar || rhs.hasExprMVar then throwError "undetermined arguments"
-  return (rhs, ← if isEq then mkAppM ``Nat.le_of_eq #[proof] else pure proof)
+  return (rhs, if isEq then mkNatLeOfEq e rhs proof else proof)
 
 end
 
@@ -415,42 +501,202 @@ when the goal is not of the form `m ≤ b`, or when the arithmetic that remains 
 serves the last case. For an equation `m = b` use `simp only [circuit_simps, …]`. -/
 syntax (name := circuitBound) "circuit_bound" (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
+/-- Build the `circuit_simps` simp context directly from the simp/simproc extensions, elaborating
+user-supplied lemmas only when brackets are present. -/
+private def buildCircuitSimpCtx (argsStx : Syntax) :
+    TacticM (Simp.Context × Simp.SimprocsArray) := do
+  let some ext ← getSimpExtension? `circuit_simps
+    | throwError "circuit_bound: `circuit_simps` simp extension not found"
+  let mut baseThms ← ext.getTheorems
+  baseThms ← baseThms.addConst ``eq_self
+  baseThms ← baseThms.addConst ``iff_self
+  let baseSimprocs : Simp.SimprocsArray ← match ← Simp.getSimprocExtension? `circuit_simps with
+    | some spExt => pure #[← spExt.getSimprocs]
+    | none => pure #[{}]
+  let mut ctx ← Simp.mkContext (config := {}) (simpTheorems := #[baseThms])
+    (congrTheorems := ← getSimpCongrTheorems)
+  let mut simprocs := baseSimprocs
+  if !argsStx.isNone then
+    let res ← elabSimpArgs argsStx ctx simprocs (eraseLocal := false) (kind := .simp)
+    ctx := res.ctx
+    simprocs := res.simprocs
+  return (ctx, simprocs)
+
+/-- Run `x` under a `saveState` guard that catches normal exceptions and recursion-depth
+overflows (`maxRecDepth`) while rethrowing interrupts and heartbeat timeouts (`maxHeartbeats`) so
+arithmetic fallbacks can proceed cleanly without masking timeouts. -/
+private def tryGuard (x : MetaM Bool) : MetaM Bool := do
+  let s ← saveState
+  tryCatchRuntimeEx
+    (do
+      if ← x then return true
+      s.restore
+      return false)
+    (fun e => do
+      s.restore
+      if e.isInterrupt || e.isMaxHeartbeat then throw e
+      return false)
+
+/-- Try closing `g` via reducible-and-instances assumption or direct `Omega.omega`. -/
+private def tryOmega (g : MVarId) : MetaM Bool :=
+  tryGuard do
+    let assumed ← try
+      withReducibleAndInstances g.assumption
+      pure true
+    catch _ => pure false
+    unless assumed do
+      Lean.recordExtraModUse `Init.Omega false
+      if let some g' ← g.falseOrByContra then
+        g'.withContext do
+          Lean.Elab.Tactic.Omega.omega (← getLocalHyps).toList g' {}
+    return true
+
+/-- Recursively split top-level `max a b ≤ c` goals (including reducible `max` aliases) using
+`max_le` directly in `MetaM`. -/
+private partial def splitMaxLe (g : MVarId) : MetaM (List MVarId) := do
+  let ty ← instantiateMVars (← g.getType)
+  let some (lhs, _, false) ← (match boundSides? ty with
+    | some s => pure (some s)
+    | none => g.withContext do return boundSides? (← whnfR ty)) | return [g]
+  let isMax ← if lhs.isAppOf ``Max.max then pure true else
+    g.withContext do return (← whnfR lhs).isAppOf ``Max.max
+  if isMax then
+    let gs ← try g.applyConst ``max_le catch _ => return [g]
+    let mut out := []
+    for sub in gs do
+      out := out ++ (← splitMaxLe sub)
+    return out
+  return [g]
+
+/-- Whether `e` is visibly an arithmetic comparison, equality, or conjunction hypothesis. -/
+private def isArithHypHead (e : Expr) : Bool :=
+  let t := e.consumeMData
+  t.isAppOf ``LE.le || t.isAppOf ``LT.lt || t.isAppOf ``GE.ge || t.isAppOf ``GT.gt ||
+    t.isAppOf ``Eq || t.isAppOf ``And || t.isAppOf ``Not || t.isAppOf ``Ne
+
+/-- Collect local arithmetic comparison hypotheses whose free variables intersect `g`'s target
+(up to 2 hops), avoiding `O(|LCtx|²)` product blowup in `nlinarith`. -/
+private def collectRelevantArithHyps (g : MVarId) : MetaM (List Expr) := g.withContext do
+  let target ← instantiateMVars (← g.getType)
+  let mut fvars := (collectFVars {} target).fvarSet
+  let mut arithDecls : Array (LocalDecl × FVarIdSet) := #[]
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail || decl.isLet then continue
+    let ty ← instantiateMVars decl.type
+    if isArithHypHead ty then
+      arithDecls := arithDecls.push (decl, (collectFVars {} ty).fvarSet)
+  let mut picked : FVarIdSet := {}
+  let mut out : Array Expr := #[]
+  for _ in [:2] do
+    let mut grew := false
+    for (decl, dfvs) in arithDecls do
+      if picked.contains decl.fvarId then continue
+      if dfvs.any fvars.contains then
+        picked := picked.insert decl.fvarId
+        out := out.push decl.toExpr
+        for fv in dfvs do
+          if !fvars.contains fv then
+            fvars := fvars.insert fv
+            grew := true
+    unless grew do break
+  return out.toList
+
+/-- Run `Mathlib.Tactic.Linarith.linarith` inside a runtime-exception-safe guard. -/
+private def tryNLinarith (onlyOn : Bool) (hyps : List Expr)
+    (cfg : Mathlib.Tactic.Linarith.LinarithConfig) (g : MVarId) : MetaM Bool :=
+  tryGuard do
+    Mathlib.Tactic.Linarith.linarith onlyOn hyps cfg g
+    return true
+
+/-- Run `Lean.Meta.Grind.main` directly in `MetaM` inside `withProtectedMCtx` and a
+runtime-exception-safe guard so `grind` cannot assign metavariables in sibling goals. -/
+private def tryGrindParams (params : Lean.Meta.Grind.Params) (g : MVarId) : MetaM Bool :=
+  tryGuard do
+    g.withContext do
+      Lean.Meta.Grind.withProtectedMCtx params.config g fun g' => do
+        let res ← Lean.Meta.Grind.main g' params
+        if res.failure?.isSome then
+          throwError "grind failed"
+    return true
+
+/-- Close a single post-`max_le` arithmetic leaf, escalating from fast `omega` and `grind` to
+relevant-hypothesis `nlinarith` and finally unfiltered `nlinarith`. Running `grind` before
+`nlinarith` avoids multi-second `O(|LCtx|²)` product generation on goals `grind` closes directly,
+and filtering `nlinarith` to goal-relevant arithmetic hypotheses avoids squaring unrelated context
+facts when `nlinarith` is needed. -/
+private def closeArithLeaf (tryOmegaFirst : Bool)
+    (nlCfg : Mathlib.Tactic.Linarith.LinarithConfig) (grindParams : Lean.Meta.Grind.Params)
+    (g : MVarId) : MetaM Bool := do
+  if tryOmegaFirst then
+    if ← tryOmega g then return true
+  if ← tryGrindParams grindParams g then return true
+  let relevant ← collectRelevantArithHyps g
+  if ← tryNLinarith true relevant nlCfg g then return true
+  tryNLinarith false [] nlCfg g
+
 /-- Elaborate `circuit_bound`: bound the left-hand side, then compare with `omega` (falling back to
 splitting top-level `max`s and `nlinarith` / `grind`). -/
 @[tactic circuitBound] def evalCircuitBound : Tactic := fun stx => do
-  let args : Syntax.TSepArray ``Parser.Tactic.simpLemma "," := ⟨stx[1][1].getArgs⟩
-  let simpStx ← `(tactic| simp only [circuit_simps, $args,*])
   withMainContext do
-  let { ctx, simprocs, .. } ← mkSimpContext simpStx (eraseLocal := false)
+  let (ctx, simprocs) ← buildCircuitSimpCtx stx[1]
   let goal ← getMainGoal
   let target ← instantiateMVars (← goal.getType)
   let some (lhs, rhs, false) := boundSides? target
     | throwError "circuit_bound expects a goal `m ≤ b` between natural numbers, got\
         {indentExpr target}"
-  let (b, state) ← ((bound lhs).run { simpCtx := ctx, simprocs, target := rhs }).run {}
+  let lctx ← getLCtx
+  let mut localBounds : Array LocalDecl := #[]
+  let mut i := lctx.decls.size
+  while i > 0 do
+    i := i - 1
+    if let some decl := lctx.decls[i]! then
+      if decl.isImplementationDetail then continue
+      if (boundSides? (← instantiateMVars decl.type).getForallBody).isSome then
+        localBounds := localBounds.push decl
+  let boundCtx : Context := {
+    simpCtx := ctx
+    simprocs
+    target := rhs
+    bounds := boundExt.getState (← getEnv)
+    lctxSize := lctx.decls.size
+    localBounds
+    natLinearOrder := ← IO.mkRef none
+    natSemilatticeSup := ← IO.mkRef none
+    natAddCommMonoid := ← IO.mkRef none
+    natPreorder := ← IO.mkRef none
+  }
+  let (b, state) ← ((bound lhs).run boundCtx).run {}
   let rest ← mkFreshExprSyntheticOpaqueMVar (natLE b.val rhs)
-  goal.assign (← mkAppM ``Nat.le_trans #[b.proof, rest])
+  goal.assign (mkNatLeTrans lhs b.val rhs b.proof rest)
   let (rest?, _) ← simpTarget rest.mvarId! ctx simprocs
   let some rest := rest? | replaceMainGoal []
   -- Close only `rest` so any other open goals stay untouched.
   replaceMainGoal [rest]
-  try
-    evalTactic (← `(tactic| omega))
-  catch _ =>
-    let saved ← saveState
-    try
-      let remaining ← evalTacticAt (← `(tactic|
-        (repeat apply max_le) <;> (first | omega | nlinarith | grind))) rest
-      unless remaining.isEmpty do throwError "unsolved goals"
-      replaceMainGoal []
-    catch _ =>
-      saved.restore
-      let mut msg := m!"circuit_bound could not prove{indentExpr (← rest.getType)}"
-      unless state.unbounded.isEmpty do
-        msg := msg ++ m!"\nNo bound is registered or assumed for{indentD (MessageData.joinSep
-          (state.unbounded.toList.map (·.2)) Format.line)}"
-      for note in state.notes do
-        msg := msg ++ m!"\n{note}"
-      throwError msg
+  if ← tryOmega rest then
+    replaceMainGoal []
+    return
+  let saved ← saveState
+  let baseCfg : Mathlib.Tactic.Linarith.LinarithConfig := {}
+  let nlCfg := { baseCfg with
+    preprocessors := baseCfg.preprocessors.concat Mathlib.Tactic.Linarith.nlinarithExtras }
+  let grindParams ← Lean.Meta.Grind.mkDefaultParams { useSorry := false }
+  let leaves ← splitMaxLe rest
+  let didSplit := leaves.length != 1
+  let mut allClosed := true
+  for leaf in leaves do
+    unless ← closeArithLeaf didSplit nlCfg grindParams leaf do
+      allClosed := false
+      break
+  if allClosed then
+    replaceMainGoal []
+    return
+  saved.restore
+  let mut msg := m!"circuit_bound could not prove{indentExpr (← rest.getType)}"
+  unless state.unbounded.isEmpty do
+    msg := msg ++ m!"\nNo bound is registered or assumed for{indentD (MessageData.joinSep
+      (state.unbounded.toList.map (·.2)) Format.line)}"
+  for note in state.notes do
+    msg := msg ++ m!"\n{note}"
+  throwError msg
 
 end Cslib.Tactic.CircuitBound

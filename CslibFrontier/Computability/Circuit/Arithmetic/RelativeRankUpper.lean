@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinear
 public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.NumberTheory.Real.Irrational
 
 /-!
@@ -147,8 +148,7 @@ section Word
 /-- `√(2 ^ p / 2 ^ q) = 2 ^ ((p - q) / 2)`. -/
 private theorem sqrt_two_pow_div_two_pow (p q : ℕ) :
     √((2 : ℝ) ^ p / 2 ^ q) = 2 ^ (((p : ℝ) - q) / 2) := by
-  rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_sub two_pos, Real.sqrt_eq_rpow,
-    ← Real.rpow_mul zero_le_two, ← div_eq_mul_one_div]
+  real_log
 
 variable [Fintype σ] [Field K] {blk : σ → Fin d}
 
@@ -490,18 +490,13 @@ theorem IsSetMultilinear.relRank_polynomial_le {k : ℕ} {w : Fin d → ℤ}
       refine mul_le_mul (by exact_mod_cast nodeCount_le_nodeCount_mul G j)
         (Real.rpow_le_rpow_of_exponent_le one_le_two ?_) (by positivity) (by positivity)
       have h : M ^ (1 / v) ≤ ((T j).card : ℝ) ^ (1 / u) := by
-        have huv : u / v * (1 / u) = 1 / v := by field_simp
-        simpa only [← hu, hτ, ← Real.rpow_mul hM0.le, huv] using
-          Real.rpow_le_rpow (by positivity) hj.le (one_div_two_pow_sub_one_pos hΔ).le
+        have hu_pos : 0 < u := by linarith
+        real_log [τ, hj.le]
       exact neg_le_neg (div_le_div_of_nonneg_right
         (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg k)) (by norm_num))
     · -- Type 2: every factor lives on at most `τ` blocks; the word makes each of them small.
       push Not at htype
-      have hτ2 : τ ^ 2 ≤ M := by
-        rw [hτ, ← Real.rpow_natCast, ← Real.rpow_mul hM0.le]
-        refine (Real.rpow_le_rpow_of_exponent_le hM1 ?_).trans_eq (Real.rpow_one M)
-        rw [Nat.cast_two, div_mul_eq_mul_div, div_le_one hv0]
-        linarith
+      have hτ2 : τ ^ 2 ≤ M := by real_log [τ]
       have hk' : 10 * τ ^ 2 ≤ k := by cast_linarith [hcard U, hk]
       refine (relRank_prod_le_two_rpow _ _ Finset.univ T _ hdisj hGp ((k : ℝ) / (20 * τ ^ 2))
         fun j _ => relRank_le_two_rpow_of_card_le hblk hw (htype j) (by positivity) hk' _).trans ?_

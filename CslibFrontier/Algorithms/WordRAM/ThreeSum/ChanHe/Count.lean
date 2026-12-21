@@ -7,36 +7,85 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Collisions
+public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Collisions
+public import CslibFrontier.Algorithms.WordRAM.Histogram
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Residues
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
-# Native Chan–He collision counting
+# Native Chan–He collision counting and charged counting calls
 
-This fixed native program first decodes signed Euclidean residue keys, then builds a
-histogram and counts ordered collisions. Register setup between the two loops is charged.
-For injective input arrays its counter is exactly the existing Chan–He `coll`.
+The native histogram counts ordered pairs of different input positions. For an injective
+array of integers and its Euclidean residue keys, this equals the existing Chan–He collision
+count (`coll_eq_histogramPairs`). `Count.program` decodes signed Euclidean residue keys, builds
+a histogram, and counts ordered collisions while charging inter-loop register setup.
+`CountCall.program` wraps `Count.program` inside a 64-register caller frame with charged
+argument setup and result delivery for each of the three input arrays.
 
 ## Main definitions
 
 * `Count.program`: the composed native residue/histogram program.
 * `Count.memory`: the complete output memory, including the residue scratch array.
+* `CountCall.program`: a charged counting call on one of the three input arrays.
 
 ## Main results
 
-* `Count.exec`: execution in at most `34n + 5M + 18` native instructions.
+* `coll_eq_histogramPairs`: the existing `coll` is the counter computed by the histogram.
+* `Count.exec`: execution in at most `34 * n + 5 * M + 18` native instructions.
 * `Count.exec_coll`: the counter equals the existing mathematical collision count.
 * `Count.memory_before`: cells below the two workspace blocks retain their contents.
+* `CountCall.exec`: exact collision count, memory frame, and preserved caller registers.
 
 ## References
 
 * [T. M. Chan and Q. He, *Reducing 3SUM to Convolution-3SUM*][ChanHe2020]
 -/
+
+public section
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe
+
+open Finset
+open Cslib.Algorithms.ThreeSum.ChanHe
+
+/-- For distinct array values, histogramming Euclidean residues computes exactly the
+ordered distinct-element collision count of the existing Chan–He reduction. -/
+theorem coll_eq_histogramPairs (values : ℕ → ℤ) (n M : ℕ) (hM : 0 < M)
+    (hinj : Set.InjOn values (↑(range n) : Set ℕ)) :
+    coll ((range n).image values) M =
+      Histogram.pairs (fun i => (values i % (M : ℤ)).toNat) n := by
+  rw [Histogram.pairs_eq_card]
+  symm
+  refine card_bij (fun p _ => (values p.1, values p.2)) ?_ ?_ ?_
+  · intro p hp
+    obtain ⟨hp, heq⟩ := mem_filter.mp hp
+    obtain ⟨hp₁, hp₂, hne⟩ := mem_offDiag.mp hp
+    refine mem_filter.mpr ⟨mem_offDiag.mpr ⟨mem_image.mpr ⟨p.1, hp₁, rfl⟩,
+      mem_image.mpr ⟨p.2, hp₂, rfl⟩, fun h => hne (hinj hp₁ hp₂ h)⟩, ?_⟩
+    apply (natCast_dvd_sub_iff_emod_eq M _ _).mpr
+    change values p.1 % (M : ℤ) = values p.2 % (M : ℤ)
+    have hpos : (0 : ℤ) < M := by exact_mod_cast hM
+    have h₁ := Int.emod_nonneg (values p.1) (ne_of_gt hpos)
+    have h₂ := Int.emod_nonneg (values p.2) (ne_of_gt hpos)
+    omega
+  · intro p hp q hq heq
+    have hp' := mem_offDiag.mp (mem_filter.mp hp).1
+    have hq' := mem_offDiag.mp (mem_filter.mp hq).1
+    exact Prod.ext (hinj hp'.1 hq'.1 (congrArg Prod.fst heq))
+      (hinj hp'.2.1 hq'.2.1 (congrArg Prod.snd heq))
+  · intro p hp
+    obtain ⟨hp, hdvd⟩ := mem_filter.mp hp
+    obtain ⟨hp₁, hp₂, hne⟩ := mem_offDiag.mp hp
+    obtain ⟨i, hi, hival⟩ := mem_image.mp hp₁
+    obtain ⟨j, hj, hjval⟩ := mem_image.mp hp₂
+    refine ⟨(i, j), mem_filter.mpr ⟨mem_offDiag.mpr ⟨hi, hj, fun hij => ?_⟩, ?_⟩,
+      Prod.ext hival hjval⟩
+    · exact hne (hival ▸ hjval ▸ congrArg values hij)
+    · simp [hival, hjval, (natCast_dvd_sub_iff_emod_eq M _ _).mp hdvd]
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe
+
+end
 
 @[expose] public section
 
@@ -191,3 +240,102 @@ theorem exec_coll {w M : ℕ} (x : Data 28) (values : ℕ → ℤ) (hM : 0 < M)
   exact ⟨y, hy, hm, ht.trans (coll_eq_histogramPairs values _ M hM hinj).symm, hr⟩
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Count
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.CountCall
+
+open Cslib.WordRAM Cslib.WordRAM.Signed
+
+/-- Counting workspace in a larger, fixed register file. -/
+def registers (i : Fin 28) : Fin 64 := i.castAdd 36
+
+private theorem registers_injective : Function.Injective registers :=
+  Fin.castAdd_injective _ _
+
+/-- Length register for the selected set. -/
+def length (j : Fin 3) : Fin 64 := ⟨28 + 2 * j.val, by omega⟩
+/-- Base register for the selected set. -/
+def source (j : Fin 3) : Fin 64 := ⟨29 + 2 * j.val, by omega⟩
+/-- Residue scratch base. -/
+abbrev scratch : Fin 64 := 34
+/-- Histogram base. -/
+abbrev histogram : Fin 64 := 35
+/-- Encoded positive modulus. -/
+abbrev modulus : Fin 64 := 36
+/-- Collision-count output register for the selected set. -/
+def result (j : Fin 3) : Fin 64 := ⟨37 + j.val, by omega⟩
+
+/-- Counting input base register. -/
+abbrev countSource : Fin 64 := registers Count.src
+/-- Counting scratch base register. -/
+abbrev countScratch : Fin 64 := registers Count.scratch
+/-- Counting input length register. -/
+abbrev countLength : Fin 64 := registers Count.len
+/-- Counting encoded-modulus register. -/
+abbrev countModulus : Fin 64 := registers Count.modulus
+/-- Counting histogram base register. -/
+abbrev countHistogram : Fin 64 := registers Count.dst
+/-- Counting result register. -/
+abbrev countTotal : Fin 64 := registers Count.total
+
+/-- Five runtime register copies deliver the counting arguments. -/
+def prepare (j : Fin 3) : Code .standard 64 :=
+  let input := source j
+  let n := length j
+  ram[ countSource ← input; countScratch ← scratch; countLength ← n;
+    countModulus ← modulus; countHistogram ← histogram ]
+
+/-- A complete native count call, including argument and result copies. -/
+def program (j : Fin 3) : Code .standard 64 :=
+  .seq (prepare j) (.seq (Count.program.rename registers) (.op (.copy (result j) countTotal)))
+
+/-- A native count call costs `34n+5M+24`, including five argument copies and one result copy.
+The mathematical input is an injective array enumeration, as required by the existing set-based
+Chan–He collision count. All registers outside the workspace, except its chosen result, survive. -/
+theorem exec {w M : ℕ} (j : Fin 3) (x : Data 64) (values : ℕ → ℤ) (hM : 0 < M)
+    (hmod : GenericRAM.Signed.Fits w (M : ℤ))
+    (hmodreg : x.regs modulus = encode (M : ℤ))
+    (hfit : ∀ i < x.regs (length j), GenericRAM.Signed.Fits w (values i))
+    (hs : Fits (w + 2) (x.regs (source j) + x.regs (length j)))
+    (hk : Fits (w + 2) (x.regs scratch + x.regs (length j)))
+    (hd : Fits (w + 2) (x.regs histogram + M))
+    (ht : Fits (w + 2) (x.regs (length j) * x.regs (length j) + x.regs (length j) + 1))
+    (hsk : x.regs (source j) + x.regs (length j) ≤ x.regs scratch)
+    (hkd : x.regs scratch + x.regs (length j) ≤ x.regs histogram)
+    (hinput : ∀ i < x.regs (length j),
+      x.mem (x.regs (source j) + i) = encode (values i))
+    (hinj : Set.InjOn values (↑(Finset.range (x.regs (length j))) : Set ℕ)) :
+    ∃ y, ExecWithin (w + 2) (program j) x y (34 * x.regs (length j) + 5 * M + 24) ∧
+      y.mem = Count.memory x.mem values (x.regs (length j)) M
+        (x.regs scratch) (x.regs histogram) ∧
+      y.regs (result j) = Cslib.Algorithms.ThreeSum.ChanHe.coll
+        ((Finset.range (x.regs (length j))).image values) M ∧
+      ∀ i, 28 ≤ i.val → i ≠ result j → y.regs i = x.regs i := by
+  unfold program prepare
+  fin_cases j
+  all_goals
+    wram_exec
+    wram_call (Count.exec_coll _ values hM hmod
+      (by wram_simp [Data.comap_regs, registers, Count.modulus, hmodreg])
+      (by wram_simp [Data.comap_regs, registers, Count.len]; exact hfit)
+      (by wram_simp [Data.comap_regs, registers, Count.src, Count.len]; exact hs)
+      (by wram_simp [Data.comap_regs, registers, Count.scratch, Count.len]; exact hk)
+      (by wram_simp [Data.comap_regs, registers, Count.dst]; exact hd)
+      (by wram_simp [Data.comap_regs, registers, Count.len]; exact ht)
+      (by wram_simp [Data.comap_regs, registers, Count.src, Count.len, Count.scratch]; exact hsk)
+      (by wram_simp [Data.comap_regs, registers, Count.scratch, Count.len, Count.dst]; exact hkd)
+      (by
+        wram_simp [Data.comap_regs, Data.comap_mem, registers, Count.src, Count.len]
+        exact hinput)
+      (by wram_simp [Data.comap_regs, registers, Count.len]; exact hinj))
+      renamed registers_injective with y ⟨⟨ham, hav, _⟩, hframe⟩
+    wram_exec
+    wram_simp [Data.comap_regs, Data.comap_mem, registers, Count.len, Count.scratch,
+      Count.dst, Count.total] at ham hav ⊢
+    refine ⟨ham, hav, fun i hi hres => ?_⟩
+    have hbank (k : Fin 28) : registers k ≠ i :=
+      Fin.ne_of_val_ne (by simp only [registers, Fin.val_castAdd]; omega)
+    wram_simp [hres]
+    rw [hframe i hbank]
+    wram_simp [countSource, countScratch, countLength, countModulus, countHistogram, hbank]
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.CountCall

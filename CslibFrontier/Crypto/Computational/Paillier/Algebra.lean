@@ -20,7 +20,8 @@ import Mathlib.FieldTheory.Finite.Basic
 # The group structure behind Paillier encryption
 
 Paillier encryption works in the unit group of `ZMod (N ^ 2)` for a modulus `N = p * q`. These
-are the three facts that make up [KatzLindell2020], Proposition 15.6:
+are the three facts that make up [KatzLindell2020], Proposition 15.6 (locators in this module
+not verified):
 
 * for distinct odd primes `p` and `q` of the same bit length, `gcd(N, φ(N)) = 1` (Claim 15.7);
 * for every positive `N`, `(1 + N) ^ a = 1 + a * N` in `ZMod (N ^ 2)`, so `1 + N` has order
@@ -32,7 +33,7 @@ are the three facts that make up [KatzLindell2020], Proposition 15.6:
 This file proves Claims 15.7 and 15.9. It also proves the identity behind Paillier decryption:
 raising `(1 + N) ^ m * r ^ N` to the power `φ(N)` removes the randomness `r` and leaves
 `1 + m * φ(N) * N`. The function `logOneAdd` reads the exponent back off: it is the function `L`
-of [KatzLindell2020], Construction 15.11.
+of [KatzLindell2020], Construction 15.11 (locator not verified).
 
 ## Main definitions
 
@@ -52,7 +53,7 @@ of [KatzLindell2020], Construction 15.11.
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Proposition 15.6 and Claims 15.7, 15.8 and 15.9.
+  Proposition 15.6 and Claims 15.7, 15.8 and 15.9 (locators not verified).
 -/
 
 @[expose] public section
@@ -84,8 +85,9 @@ private theorem coprime_sub_one {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hp2 :
   · have : 2 * p ≤ p * (k + 1 + 1) := by nlinarith
     lia
 
-/-- **Claim 15.7** ([KatzLindell2020]): for distinct odd primes `p` and `q` of the same bit
-length, `p * q` is coprime to `φ(p * q) = (p - 1) * (q - 1)`. -/
+/-- Claim 15.7 ([KatzLindell2020], locator not verified; source audit tracked in #6060): for
+distinct odd primes `p` and `q` of the same bit length, `p * q` is coprime to
+`φ(p * q) = (p - 1) * (q - 1)`. -/
 theorem coprime_totient {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hne : p ≠ q) (hp2 : 2 < p)
     (hq2 : 2 < q) (hsize : p.size = q.size) : (p * q).Coprime (p * q).totient := by
   rw [Nat.totient_mul ((Nat.coprime_primes hp hq).mpr hne), Nat.totient_prime hp,
@@ -126,6 +128,15 @@ def oneAddPowHom (N : ℕ) [NeZero N] : Multiplicative (ZMod N) →* (ZMod (N ^ 
 @[simp]
 theorem oneAddPowHom_apply (N : ℕ) [NeZero N] (a : Multiplicative (ZMod N)) :
     oneAddPowHom N a = oneAddUnit N ^ (Multiplicative.toAdd a).val := rfl
+
+/-- Raising `oneAddPowHom N (.ofAdd a)` to the `v`-th power scales the exponent by `v` in
+`ZMod N`. -/
+theorem oneAddPowHom_pow (N : ℕ) [NeZero N] (a : ZMod N) (v : ℕ) :
+    oneAddPowHom N (.ofAdd a) ^ v = oneAddPowHom N (.ofAdd ((v : ZMod N) * a)) := by
+  rw [← map_pow]
+  congr 1
+  change Multiplicative.ofAdd (v • a) = Multiplicative.ofAdd ((v : ZMod N) * a)
+  rw [nsmul_eq_mul]
 
 /-- A unit modulo `N`, read through its least representative, is a unit modulo `N ^ 2`. -/
 def liftUnit (N : ℕ) (b : (ZMod N)ˣ) : (ZMod (N ^ 2))ˣ :=
@@ -196,24 +207,47 @@ theorem bijective_coprod (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) :
   · rw [Fintype.card_prod, ZMod.card_units_eq_totient, ZMod.card_units_eq_totient, Nat.totient_sq,
       Fintype.card_congr Multiplicative.toAdd, ZMod.card]
 
-/-- **Claim 15.9** ([KatzLindell2020]): when `gcd(N, φ(N)) = 1`, the map
-`(a, b) ↦ (1 + N) ^ a * b ^ N` is a group isomorphism
+/-- Claim 15.9 ([KatzLindell2020], locator not verified; source audit tracked in #6060): when
+`gcd(N, φ(N)) = 1`, the map `(a, b) ↦ (1 + N) ^ a * b ^ N` is a group isomorphism
 `Multiplicative (ZMod N) × (ZMod N)ˣ ≃* (ZMod (N ^ 2))ˣ`. -/
 noncomputable def unitsEquiv (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) :
     Multiplicative (ZMod N) × (ZMod N)ˣ ≃* (ZMod (N ^ 2))ˣ :=
   MulEquiv.ofBijective ((oneAddPowHom N).coprod (powSelfHom N)) (bijective_coprod N hcop)
 
-/-- **Claim 15.9** ([KatzLindell2020]): `unitsEquiv` sends `(a, b)` to `(1 + N) ^ a * b ^ N`. -/
+/-- Claim 15.9 ([KatzLindell2020], locator not verified; source audit tracked in #6060):
+`unitsEquiv` sends `(a, b)` to `(1 + N) ^ a * b ^ N`. -/
 theorem coe_unitsEquiv_ofAdd (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) (a : ZMod N)
     (b : (ZMod N)ˣ) :
     ((unitsEquiv N hcop (Multiplicative.ofAdd a, b) : (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)) =
       (1 + N) ^ a.val * ((b : ZMod N).val : ZMod (N ^ 2)) ^ N :=
   coe_coprod_ofAdd N a b
 
+/-- Every prime `p` is coprime to `φ(p) = p - 1`. -/
+theorem prime_coprime_totient {p : ℕ} (hp : p.Prime) : p.Coprime p.totient := by
+  rw [Nat.totient_prime hp]
+  exact (Nat.coprime_self_sub_right hp.pos).mpr (Nat.coprime_one_right p)
+
+/-- Raising `unitsEquiv p _ (a, b)` to the `(p - 1)`-th power kills the `(ZMod p)ˣ` factor and
+negates the order-`p` additive component. -/
+theorem unitsEquiv_pow_prime_sub_one {p : ℕ} [NeZero p] (hp : p.Prime)
+    (a : Multiplicative (ZMod p)) (b : (ZMod p)ˣ) :
+    (unitsEquiv p (prime_coprime_totient hp) (a, b)) ^ (p - 1) =
+      oneAddPowHom p (Multiplicative.ofAdd (-Multiplicative.toAdd a)) := by
+  have hb : b ^ (p - 1) = 1 := by
+    rw [← Nat.totient_prime hp, ZMod.pow_totient]
+  have ha : (p - 1 : ℕ) • Multiplicative.toAdd a = -Multiplicative.toAdd a := by
+    rw [nsmul_eq_mul, Nat.cast_sub hp.pos, CharP.cast_eq_zero, Nat.cast_one, zero_sub,
+      neg_one_mul]
+  change (oneAddPowHom p a * powSelfHom p b) ^ (p - 1) = _
+  rw [mul_pow, ← map_pow, ← map_pow, hb, map_one, mul_one]
+  exact congrArg (oneAddPowHom p)
+    (Multiplicative.toAdd.injective (by simp [toAdd_pow, ha]))
+
 /-! ### The decryption identity -/
 
-/-- **Decryption identity** ([KatzLindell2020], Construction 15.11): for `r` coprime to `N`,
-raising `(1 + N) ^ m * r ^ N` to the power `φ(N)` gives `1 + m * φ(N) * N` in `ZMod (N ^ 2)`. -/
+/-- Decryption identity ([KatzLindell2020], Construction 15.11, locator not verified; source audit
+tracked in #6060): for `r` coprime to `N`, raising `(1 + N) ^ m * r ^ N` to the power `φ(N)` gives
+`1 + m * φ(N) * N` in `ZMod (N ^ 2)`. -/
 theorem one_add_pow_mul_pow_pow_totient {N r : ℕ} (m : ℕ) (hr : r.Coprime N) :
     ((1 + (N : ZMod (N ^ 2))) ^ m * (r : ZMod (N ^ 2)) ^ N) ^ N.totient =
       1 + ((m * N.totient : ℕ) : ZMod (N ^ 2)) * N := by
@@ -221,8 +255,8 @@ theorem one_add_pow_mul_pow_pow_totient {N r : ℕ} (m : ℕ) (hr : r.Coprime N)
     ZMod.one_add_natCast_pow]
 
 /-- The discrete logarithm to the base `1 + N` on the subgroup it generates
-([KatzLindell2020], the function `L` of Construction 15.11): `x ↦ (x - 1) / N`, computed on the
-least representative of `x` and read modulo `N`. -/
+([KatzLindell2020], the function `L` of Construction 15.11, locator not verified):
+`x ↦ (x - 1) / N`, computed on the least representative of `x` and read modulo `N`. -/
 def logOneAdd (N : ℕ) (x : ZMod (N ^ 2)) : ZMod N := ((x.val - 1) / N : ℕ)
 
 /-- `logOneAdd` reads `k` modulo `N` off `1 + k * N`. -/

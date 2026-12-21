@@ -29,6 +29,7 @@ in row-major order to block pairs. This specifies a deterministic instance of th
 ## Main results
 
 * `MaskTable.card_validMasks`: exactly `L.choose m` valid masks exist.
+* `MaskTable.exists_of_lt_prefixCount`: every rank below `prefixCount L m M` is realized below `M`.
 -/
 
 @[expose] public section
@@ -129,6 +130,22 @@ theorem prefixCount_lt {L m a b : ℕ} (ha : population L a = m) (hab : a < b) :
   have h := prefixCount_mono L m (Nat.succ_le_of_lt hab)
   rw [prefixCount_succ, ite_eq_left ha] at h; omega
 
+/-- Every rank strictly below `prefixCount L m M` is realized by some valid mask below `M`. -/
+theorem exists_of_lt_prefixCount {L m M c : ℕ} (hc : c < prefixCount L m M) :
+    ∃ a < M, population L a = m ∧ prefixCount L m a = c := by
+  induction M with
+  | zero =>
+    rw [prefixCount_zero] at hc
+    omega
+  | succ M ih =>
+    rw [prefixCount_succ] at hc
+    by_cases hlt : c < prefixCount L m M
+    · obtain ⟨a, ha, hp, hr⟩ := ih hlt
+      exact ⟨a, by omega, hp, hr⟩
+    · split_ifs at hc with hp
+      · exact ⟨M, by omega, hp, by omega⟩
+      · omega
+
 /-- The finite complete scan has exactly the binomial count. -/
 theorem prefixCount_full (L m : ℕ) : prefixCount L m (2 ^ L) = K L m := by
   rw [← card_validMasks]
@@ -159,7 +176,8 @@ def selectedMask {L m : ℕ} (gh : Fin (K0 L m) × Fin (K0 L m)) : Fin (2 ^ L) :
 theorem prefixCount_selectedMask {L m : ℕ} (gh : Fin (K0 L m) × Fin (K0 L m)) :
     prefixCount L m (selectedMask gh).val = (pairRank gh).val := by
   rw [prefixCount_eq_bounded _ _ _ (selectedMask gh).isLt.le]
-  exact card_filter_lt_orderEmbOfFin (validMasks L m) (card_validMasks L m) (pairRank gh)
+  exact Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin
+    (validMasks L m) (card_validMasks L m) (pairRank gh)
 
 /-- The dense inverse-table word: zero for an unselected mask, otherwise rank plus one. -/
 def lookup (L m a : ℕ) : ℕ :=
@@ -198,7 +216,8 @@ theorem exists_selectedMask_of_lookup {L m a : ℕ} (h : lookup L m a ≠ 0) :
       (((validMasks L m).orderIsoOfFin (card_validMasks L m)).apply_symm_apply _)
   have hjrank : j.val = prefixCount L m a := by
     rw [prefixCount_eq_bounded L m a ha.le]
-    simpa only [hj, Fin.lt_def] using (card_filter_lt_orderEmbOfFin _ (card_validMasks L m) j).symm
+    simpa only [hj, Fin.lt_def] using
+      (Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin _ (card_validMasks L m) j).symm
   let gh := (@finProdFinEquiv (K0 L m) (K0 L m)).symm ⟨prefixCount L m a, hr⟩
   have hpr : pairRank gh = j := Fin.ext <|
     (congrArg Fin.val ((@finProdFinEquiv (K0 L m) (K0 L m)).apply_symm_apply _)).trans hjrank.symm

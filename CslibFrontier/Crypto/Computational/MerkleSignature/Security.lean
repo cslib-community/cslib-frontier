@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
 public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Crypto.Computational.OneWay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -149,7 +148,7 @@ leaf `i` is signed by an external query to the one-time signing oracle, whose re
 to `bound` bits. -/
 def plantedHandler (n : ℕ) (k : List Bool) (keys : List (List Bool × List Bool)) (i bound : ℕ)
     (request : Unit × List Bool) :
-    StateT (List (ℕ × List Bool)) (WordOracleComp Unit) (List Bool) := fun signed =>
+    StateT (List (ℕ × List Bool)) (FunctionOracleComp Unit) (List Bool) := fun signed =>
   let r := IndexedSignatureScheme.requestDecoder.decode request.2
   if r.1 < 2 ^ depth n ∧ r.1 ∉ signed.map Prod.fst then
     if r.1 = i then
@@ -199,7 +198,7 @@ private theorem eval_run_plantedHandler
     {x : List Bool × List Bool} (hk : k.length = n)
     (hbound : ∀ msg, msg.length = n → ∀ σ ∈ (ProbComp.eval (S.sign x.2 msg)).support,
       σ.length ≤ b)
-    {α : Type} (program : WordOracleComp Unit α) :
+    {α : Type} (program : FunctionOracleComp Unit α) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (S.oneTimeSigningOracle n x.2 q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler
@@ -668,13 +667,11 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
           exact Or.inr ⟨_, rfl, hdecLen⟩
         · supp_cases hres
           exact Or.inl rfl
-  have hrun := hrunStruct.preprocess (ComputableInPolyTime.of_eq
-    (encIn := encProd (encProd (encProd encUnary encBits) encUnary)
+  have hrun := hrunStruct.preprocess
+    (input := encProd (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits (encList (encProd encBits encBits))))
-    (f := fun (((n, vk), i), k, keys) => PlantedCaller.mk ⟨⟨n, vk⟩, i⟩ k keys)
-    fun (((n, vk), i), k, keys) => by
-      simp only [encPlantedCaller_apply, encPlantedCallerFields, encPlantedTarget_apply,
-        encPlantedTargetFields, encPlantedHeader_apply, encPlantedHeaderFields, encProd_apply])
+    (prepare := fun (((n, vk), i), k, keys) => PlantedCaller.mk ⟨⟨n, vk⟩, i⟩ k keys)
+    (by realize_ppt)
   realize_ppt [oneTimeForger, oneTimeForgerAt]
 
 end Efficiency

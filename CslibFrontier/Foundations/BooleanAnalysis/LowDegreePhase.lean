@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 public import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.LinearAlgebra.Interpolation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.Ring
 
 /-!
 # Low-degree agreement with multiplicative bit characters
@@ -135,8 +135,7 @@ private theorem monomial_mem_span_phaseChar {ω : F} (hω1 : ω ≠ 1) (S : Fins
         ∏ i ∈ S, ((ω - 1)⁻¹ * (ω ^ (x i).toNat + (-1 : F))) :=
       prod_congr rfl fun i _ => by
         cases x i <;> simp [bitVal, ← sub_eq_add_neg, inv_mul_cancel₀ (sub_ne_zero.2 hω1)]
-    rw [hsplit, prod_mul_distrib, prod_const, prod_add, mul_sum]
-    exact sum_congr rfl fun T _ => by rw [prod_const]; ring
+    sum_ring [hsplit, prod_mul_distrib, prod_const, prod_add]
   exact hfun ▸ Submodule.sum_mem _ fun T _ =>
     Submodule.smul_mem _ _ (Submodule.subset_span ⟨T, rfl⟩)
 

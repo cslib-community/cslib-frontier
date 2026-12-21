@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word interfaces of the signature functionality and the signature protocol
@@ -32,9 +29,11 @@ the constructor is the last), followed by the fields, all but the last one frame
 are total: every word decodes to some value.
 
 This is a presentation layer only. It is used by the polynomial-time certificate of the simulator
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Certificates.lean`. The statement
-that `sigProtocol` realizes `fsig` for an unforgeable scheme and its converse are not proved here;
-they are tracked in #6043, #5293 and #8377.
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Certificates.lean`. The
+computational realization (`sig_emulatesOn`, `sig_dummy_witness`) and EUF-CMA converse
+(`eufCma_of_emulatesOn`) are proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean` and
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean`.
 
 ## Main definitions
 
@@ -151,6 +150,60 @@ abbrev sigIdealNetPort :
     WordPort (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum sigPartyPort sigBackPort
 
+/-! ### Port word-length equations -/
+
+/-- Party-port reply length on `none` is `0`. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigPartyPort_reply_none : (sigPartyPort.reply none).length = 0 := rfl
+
+/-- Party-port reply length on `some out` adds one option-tag bit. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigPartyPort_reply_some (out : SigOutput) :
+    (sigPartyPort.reply (some out)).length = (sigIOPort.reply out).length + 1 := rfl
+
+/-- IO-port reply length on `.key pk` is `pk.length + 1`. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigIOPort_reply_key (pk : List Bool) :
+    (sigIOPort.reply (.key pk)).length = pk.length + 1 := rfl
+
+/-- IO-port reply length on `.signature sig` is `sig.length + 2`. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigIOPort_reply_signature (sig : List Bool) :
+    (sigIOPort.reply (.signature sig)).length = sig.length + 2 := rfl
+
+/-- IO-port reply length on `.verified ok` is `3`. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigIOPort_reply_verified (ok : Bool) :
+    (sigIOPort.reply (.verified ok)).length = 3 := by
+  cases ok <;> rfl
+
+/-- Party replies on `sigRealNetPort` add a 1-bit routing tag. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigRealNetPort_reply_inl (o : Option SigOutput) :
+    (sigRealNetPort.reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
+
+/-- Real network tick reply length on `sigRealNetPort` is `1`. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigRealNetPort_reply_inr : (sigRealNetPort.reply (.inr ())).length = 1 := rfl
+
+/-- Party replies on `sigIdealNetPort` add a 1-bit routing tag. -/
+@[scoped grind =, uc_sig_simps]
+theorem length_sigIdealNetPort_reply_inl (o : Option SigOutput) :
+    (sigIdealNetPort.reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
+
+/-- Backdoor replies on `sigIdealNetPort` add a 1-bit routing tag. -/
+@[uc_sig_simps]
+theorem length_sigIdealNetPort_reply_inr (r : SigBackR) :
+    (sigIdealNetPort.reply (.inr r)).length = (sigBackPort.reply r).length + 1 := rfl
+
+/-- Encoded per-party input length is at most the encoded two-party query length. -/
+theorem length_sigIOPort_query_le_party (q : Fin 2 × SigInput) :
+    (sigIOPort.query q.2).length ≤ (sigPartyPort.query q).length := by
+  have h : (sigPartyPort.query q).length =
+      2 * (encFinEnum (Fin 2) q.1).length + 1 + (sigIOPort.query q.2).length :=
+    length_encProd _ _ q
+  omega
+
 /-! ### Slot state encoding and decoder -/
 
 /-- The framed tuple encoding of the protocol slots `SigSlots` in declaration order:
@@ -174,12 +227,12 @@ theorem computable_sigBackREquiv :
 /-! ### Backdoor reply extractors and slot transitions -/
 
 /-- The message that a routed backdoor reply reports as waiting for a signature, if any. -/
-def signRequest : RoutedNetR SigOutput SigBackR → Option (List Bool)
+@[uc_sig_simps] def signRequest : RoutedNetR SigOutput SigBackR → Option (List Bool)
   | .inr (.signPending msg) => msg
   | _ => none
 
 /-- The verification request that a routed backdoor reply reports as unanswered, if any. -/
-def verifyRequest :
+@[uc_sig_simps] def verifyRequest :
     RoutedNetR SigOutput SigBackR → Option (List Bool × List Bool × List Bool)
   | .inr (.verifyPending req) => req
   | _ => none
@@ -187,20 +240,20 @@ def verifyRequest :
 /-- Extracting a pending signing request from a routed backdoor reply is polynomial time. -/
 theorem computable_signRequest :
     ComputableInPolyTime signRequest sigIdealNetPort.reply (encSilentOption encBits) :=
-  (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-    ((ComputableInPolyTime.optionGetD _).comp
-      (encSigBackR_signPending_payload?_polyTime.prod
-        (ComputableInPolyTime.const none)))).of_enc_eq
+  (by realize_ppt [sigIdealNetPort, WordPort.sum, sigBackPort, WordPort.ofDecoder] :
+    ComputableInPolyTime
+      (Sum.elim (fun _ => none) fun r => (encSigBackR_signPending_payload? r).getD none)
+      sigIdealNetPort.reply (encSilentOption encBits)).of_enc_eq
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 /-- Extracting a pending verification request from a routed backdoor reply is polynomial time. -/
 theorem computable_verifyRequest :
     ComputableInPolyTime verifyRequest sigIdealNetPort.reply
       (encSilentOption encSigVerifyTriple) :=
-  (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-    ((ComputableInPolyTime.optionGetD _).comp
-      (encSigBackR_verifyPending_payload?_polyTime.prod
-        (ComputableInPolyTime.const none)))).of_enc_eq
+  (by realize_ppt [sigIdealNetPort, WordPort.sum, sigBackPort, WordPort.ofDecoder] :
+    ComputableInPolyTime
+      (Sum.elim (fun _ => none) fun r => (encSigBackR_verifyPending_payload? r).getD none)
+      sigIdealNetPort.reply (encSilentOption encSigVerifyTriple)).of_enc_eq
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 /-- The signer's slot transition `SigSlots.onSigner` is polynomial time on `encSigSlots`. -/
@@ -220,12 +273,7 @@ theorem computable_sigSlots_onSigner :
     (g4 := fun p => p.1.1.onSigner p.1.2 (.verify p.2.1 p.2.2.1 p.2.2.2))
     (g5 := fun p => p.1.1.onSigner p.1.2 .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  · simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner]; polytime
-  · simp only [SigSlots.onSigner]; polytime
+  all_goals realize_ppt [SigSlots.onSigner]
 
 /-- The verifier's slot transition `SigSlots.onVerifier` is polynomial time on `encSigSlots`. -/
 theorem computable_sigSlots_onVerifier :
@@ -242,11 +290,6 @@ theorem computable_sigSlots_onVerifier :
     (g4 := fun p => p.1.onVerifier (.verify p.2.1 p.2.2.1 p.2.2.2))
     (g5 := fun p => p.1.onVerifier .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
-  · simp only [SigSlots.onVerifier, ← Option.not_isSome]; polytime
-  · simp only [SigSlots.onVerifier]; polytime
+  all_goals realize_ppt [SigSlots.onVerifier]
 
 end Cslib.Crypto.Protocols.UC

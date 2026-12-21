@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram
 public import CslibFrontier.Computability.Probabilistic.Fold
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
@@ -86,9 +85,7 @@ theorem senderViewProgram_isPPT (stateEncoding : State ↪ List Bool)
   let accEncoding := encProd encUnary (encProd stateEncoding (encList tableEncoding))
   have hstep : IsPPTOn (encProd accEncoding (encFinite Unit)) accEncoding
       (Function.uncurry (senderLoopStep choose receive)) := by
-    unfold senderLoopStep Function.uncurry
-    dsimp only [accEncoding, tableEncoding]
-    ppt
+    realize_ppt [senderLoopStep, Function.uncurry, accEncoding, tableEncoding]
   have hbound : ∀ acc item, ∀ next ∈
       (ProbComp.eval (senderLoopStep choose receive acc item)).support,
       (accEncoding next).length ≤ (accEncoding acc).length + (2 * growth + 31) := by
@@ -102,14 +99,12 @@ theorem senderViewProgram_isPPT (stateEncoding : State ↪ List Bool)
   have hloop : IsPPTOn (encProd encUnary stateEncoding) accEncoding
       (fun p : ℕ × State => (List.replicate p.1 ()).foldlM
         (senderLoopStep choose receive) (p.1, p.2, [])) :=
-    IsPPTOn.foldlM_of_bounded_growth () (by fun_prop) (by fun_prop) hstep hbound
-  have hresult := hloop.map
-    (show ComputableInPolyTime
-      (fun p : ℕ × State × List (Fin 4 → Bool) => (p.2.2.reverse, p.2.1))
-      accEncoding (encProd (encList tableEncoding) stateEncoding) by
-        dsimp only [accEncoding, tableEncoding]
-        fun_prop)
-  simpa [senderLoop_eq, Function.comp_def] using hresult
+    IsPPTOn.foldlM_of_bounded_growth () (by realize_ppt) (by realize_ppt [accEncoding])
+      hstep hbound
+  simpa [senderLoop_eq, Function.comp_def] using
+    hloop.map (by realize_ppt [accEncoding, tableEncoding] :
+      ComputableInPolyTime (fun p : ℕ × State × List (Fin 4 → Bool) => (p.2.2.reverse, p.2.1))
+        accEncoding (encProd (encList tableEncoding) stateEncoding))
 
 /-- Selected OT answers from explicitly encoded fixed-size tables and raw choice bits. -/
 theorem selectedBits_polyTime :

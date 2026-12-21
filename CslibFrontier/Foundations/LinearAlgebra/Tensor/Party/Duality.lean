@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.Covering.Duality
 import CslibFrontier.Foundations.Algebra.Covering.Gauge
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Spectral points below upper functionals, and duality for tensors
@@ -41,12 +42,12 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} {I : Type} [Fintype I] [DecidableEq I]
 
 /-- **Paper: Proposition A.5 (prop:gauge).** Every upper functional `P` dominates a spectral point
 that respects every triple which `P` respects. `P` respects `(x, y, c)` if
 `P (t * x) ≤ c * P (t * y)` for all `t`. -/
-theorem UpperFunctional.exists_spectralPoint_le (P : UpperFunctional K I) :
+theorem UpperFunctional.exists_spectralPoint_le [CommSemiring K] (P : UpperFunctional K I) :
     ∃ F : SpectralPoint K I, (∀ t, F t ≤ P t) ∧
       ∀ (x y : PartyTensor K I) (c : ℝ), 0 ≤ c → (∀ t, P (t * x) ≤ c * P (t * y)) →
         ∀ t, F (t * x) ≤ c * F (t * y) := by
@@ -61,11 +62,14 @@ theorem UpperFunctional.exists_spectralPoint_le (P : UpperFunctional K I) :
   have h1 := hk _ _ c hc (UpperFunctional.respects_lift h) (toAntisymmetrization (· ≤ ·) t)
   rwa [← toAntisymmetrization_mul, ← toAntisymmetrization_mul] at h1
 
+variable [Field K]
+
 /-- Copies of a tensor `s` with `1 ≤ s` cover every tensor, in the monoid of classes. -/
 private theorem exists_coveredBy_copies [Nonempty I] (t : PartyTensor K I) {s : PartyTensor K I}
     (hs : 1 ≤ s) : ∃ r : ℕ, (tensorCovering K I).CoveredBy (toAntisymmetrization (· ≤ ·) t)
       (fun _ : Fin r => toAntisymmetrization (· ≤ ·) s) :=
-  ⟨_, tensorCovering_coveredBy.2 ((coveredBy_one_of_le_unit (le_unit_card t)).mono fun _ => hs)⟩
+  ⟨_, tensorCovering_coveredBy.2
+    ((coveredBy_one_iff_le_unit.mpr (le_unit_card t)).mono fun _ => hs)⟩
 
 /-- **Paper: Theorem A.6 (thm:duality).** Let `C ≠ 0` and `A β` be tensors on `I`, not all zero,
 such that every spectral point satisfies `F C ≤ max_β F (A β)`. Then for every `ε > 0` and all
@@ -80,12 +84,9 @@ theorem exists_coveredBy_pow_of_forall_le [Nonempty I] {B : Type} [Fintype B] [D
   -- η = 2^(-ε/2)
   have hη : (0 : ℝ) < 2 ^ (-(ε / 2)) := by positivity
   have hη1 : (2 : ℝ) ^ (-(ε / 2)) < 1 := Real.rpow_lt_one_of_one_lt_of_neg one_lt_two (by linarith)
-  have hinv : ((2 : ℝ) ^ (-(ε / 2)))⁻¹ = 2 ^ (ε / 2) :=
-      by rw [← Real.rpow_neg (by norm_num), neg_neg]
-  have hsq : ∀ N : ℕ, ((2 : ℝ) ^ (ε / 2)) ^ N * ((2 : ℝ) ^ (ε / 2)) ^ N = 2 ^ (ε * N) := by
-    intro N
-    rw [← mul_pow, ← Real.rpow_add (by norm_num), add_halves, Real.rpow_mul (by norm_num),
-      Real.rpow_natCast]
+  have hinv : ((2 : ℝ) ^ (-(ε / 2)))⁻¹ = 2 ^ (ε / 2) := by real_log
+  have hsq : ∀ N : ℕ, ((2 : ℝ) ^ (ε / 2)) ^ N * ((2 : ℝ) ^ (ε / 2)) ^ N = 2 ^ (ε * N) :=
+    fun N => by real_log
   have hone (t : Antisymmetrization (PartyTensor K I) (· ≤ ·)) :
       ∃ r : ℕ, (tensorCovering K I).CoveredBy t (fun _ : Fin r => 1) :=
     toAntisymmetrization_ofAntisymmetrization (· ≤ ·) t ▸

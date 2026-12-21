@@ -124,7 +124,7 @@ private theorem permanent_rootedAdd (M₁ : Matrix (Unit ⊕ m) (Unit ⊕ m) R)
     (M₂ : Matrix (Unit ⊕ n) (Unit ⊕ n) R)
     (h₁ : M₁.toBlocks₂₂.permanent = 1) (h₂ : M₂.toBlocks₂₂.permanent = 1) :
     (rootedAdd M₁ M₂).permanent = M₁.permanent + M₂.permanent := by
-  rw [rootedAdd, permanent_submatrix_equiv]
+  rw [rootedAdd, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv]
   let r : (Unit ⊕ m) ⊕ (Unit ⊕ n) := .inr (.inl ())
   let B₁ : Matrix ((Unit ⊕ m) ⊕ (Unit ⊕ n)) ((Unit ⊕ m) ⊕ (Unit ⊕ n)) R :=
     fromBlocks M₁ (fromBlocks M₂.toBlocks₁₁ M₂.toBlocks₁₂ 0 0) 0

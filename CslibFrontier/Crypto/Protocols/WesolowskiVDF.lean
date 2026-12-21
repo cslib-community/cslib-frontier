@@ -80,12 +80,12 @@ Deterministic algebraic steps and finite-`PMF` acceptance bounds in a fixed comm
   is required).
 ## References
 
-[Wesolowski2019], §4 (printed pp. 388–390), gives the public-coin proof exponent, the
-verification equation, and the discrepancy-root identity formalized by `prove`, `verify`, and
-`verify_iff`. The paper draws a prime challenge from an interval. Here the algebraic identities
-hold for any natural challenge, including zero. Remark 4 describes the order-two case. The
-two-challenge Bézout identity and the conditional counting bound for a supplied finite set are
-derived here from the discrepancy-root identity.
+[Wesolowski2019], §4 (printed pp. 388–390; locator not verified), gives the public-coin proof
+exponent, the verification equation, and the discrepancy-root identity formalized by `prove`,
+`verify`, and `verify_iff`. The paper draws a prime challenge from an interval. Here the algebraic
+identities hold for any natural challenge, including zero. Remark 4 (locator not verified)
+describes the order-two case. The two-challenge Bézout identity and the conditional counting bound
+for a supplied finite set are derived here from the discrepancy-root identity.
 -/
 
 public section

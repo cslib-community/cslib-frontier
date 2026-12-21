@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -182,10 +183,7 @@ theorem isQueryBounded_cbcChainQueries (c : BitString n) (ms : List (BitString n
     ProbOracleComp.IsQueryBounded (cbcChainQueries c ms) ms.length := by
   induction ms generalizing c with
   | nil => exact .pure _ _
-  | cons m ms ih =>
-    refine OracleComp.IsCostBounded.mono (.bind (.query (Sum.inr (c + m))) fun c' =>
-      .bind (ih c') fun cs => .pure (c' :: cs) 0) ?_
-    simp only [Sum.elim_inr, List.length_cons]; omega
+  | cons m ms ih => exact ProbOracleComp.isCostBounded_query_bind fun c' => (ih c').bind_pure
 
 /-- If the queries of `adversary` ask at most `K` blocks in total, the reduction makes at most
 `K` oracle calls. -/
@@ -193,9 +191,8 @@ theorem isQueryBounded_cbcReduction (ℓ : ℕ) (b : Bool) {adversary : BlockMod
     (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
     ProbOracleComp.IsQueryBounded (cbcReduction ℓ b adversary) K :=
   ProbOracleComp.isCostBounded_simulate (cost := blockModeBlocks ℓ) (fun q =>
-    ((ProbOracleComp.isCostBounded_sample (fun _ => 1) _).bind fun iv =>
-      (isQueryBounded_cbcChainQueries iv (blockModeSelect ℓ b q)).bind fun cs =>
-        .pure (iv, cs) 0).mono (by simp)) h
+    ProbOracleComp.isCostBounded_sample_bind fun iv =>
+      (isQueryBounded_cbcChainQueries iv (blockModeSelect ℓ b q)).bind_pure.mono (by simp)) h
 
 /-! ### Fresh sampling -/
 

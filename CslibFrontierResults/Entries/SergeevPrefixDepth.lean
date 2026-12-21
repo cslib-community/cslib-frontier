@@ -20,6 +20,8 @@ register_result "sergeev-consistent-tree-width-recurrence" where
     }
   ]
   theorems := [
+    Cslib.Circuits.Prefix.maxConsistentWidth_zero_left,
+    Cslib.Circuits.Prefix.maxConsistentWidth_zero_right,
     Cslib.Circuits.Prefix.maxConsistentWidth_eq,
     Cslib.Circuits.Prefix.maxCircuitWidthUpper_recurrence,
     Cslib.Circuits.Prefix.exists_optimalPrefixCircuit_of_le_maxCircuitWidthUpper
@@ -43,8 +45,17 @@ register_result "sergeev-optimal-fanout-prefix-depth" where
       locator := "pp. 2–5, Main theorem (p. 2) and proof via root dominance |x| ≤ α_k (pp. 3–5)" }
   ]
   theorems := [
+    Cslib.Circuits.Prefix.optimalPrefixDepth_eq_top_iff,
     Cslib.Circuits.Prefix.abs_optimalPrefixDepth_sub_logb_le,
     Cslib.Circuits.Prefix.width_le_mul_alphaRoot_pow
+  ]
+  corollaries := [
+    Cslib.Circuits.Prefix.prefixCharPoly_alphaRoot,
+    Cslib.Circuits.Prefix.eq_alphaRoot_of_pos_of_prefixCharPoly_eq_zero,
+    Cslib.Circuits.Prefix.one_lt_alphaRoot,
+    Cslib.Circuits.Prefix.alphaRoot_lt_goldenRatio,
+    Cslib.Circuits.Prefix.alphaRoot_strictMonoOn,
+    Cslib.Circuits.Prefix.tendsto_alphaRoot_atTop
   ]
   scope := "Covers arbitrary universal prefix circuits over the signature {mul, id} computing all \
     prefix products in every semigroup (S, *), characterized equivalently via FreeSemigroup \
@@ -55,5 +66,6 @@ register_result "sergeev-optimal-fanout-prefix-depth" where
     x^(k-2) - x^k (with α_k strictly increasing on k ≥ 2 and α_k → φ) that for each k ≥ 2, there \
     is a constant A ≥ 1 (depending on k) such that (N : ℝ) ≤ A * (alphaRoot k) ^ c.depth holds \
     for every N ≥ 1 and every optimal fanout-k universal prefix circuit c, and that for each \
-    k ≥ 2, there is a constant C ≥ 0 (depending on k) such that the inequality \
-    |(optimalPrefixDepth N k : ℝ) - Real.logb (alphaRoot k) N| ≤ C holds for every N ≥ 1."
+    k ≥ 2, there is a constant C ≥ 0 (depending on k) such that for every N ≥ 1, \
+    optimalPrefixDepth N k ≠ ⊤ (taking value ⊤ in ℕ∞ on infeasible fanout bounds k < min N 2) and \
+    |((optimalPrefixDepth N k).toNat : ℝ) - Real.logb (alphaRoot k) N| ≤ C."

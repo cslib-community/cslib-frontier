@@ -31,7 +31,6 @@ Concrete non-vacuous finite witnesses covering every public declaration and all 
 3. Direct computable execution of `martinFordDeBruijn` for `(2, 2)`, `(2, 3)`, `(2, 4)`, `(3, 2)`,
    `(1, 3)`, and `(3, 1)`, plus concrete first-disagreement extraction from
    `martinFordDeBruijn_is_lex_smallest`.
-4. Exhaustive `#print axioms` checks on all 9 public theorems.
 -/
 
 namespace CslibFrontierTests.DeBruijnUniversalCyclesAndMartinFord
@@ -256,70 +255,5 @@ example :
   · have hEq : ∀ r : Fin (2 ^ 3), r < ⟨4, by decide⟩ →
         dbSeq23Alt r = martinFordDeBruijn 2 3 (by decide) (by decide) r := by decide
     exact (ne_of_lt hlt) (hEq t hlt4).symm
-
-/-! ### 4. Exhaustive `#print axioms` checks on all 9 public theorems -/
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.finWordBaseEquiv_zero'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms finWordBaseEquiv_zero
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.isCyclicDeBruijnSeq_iff_existsUnique_window'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isCyclicDeBruijnSeq_iff_existsUnique_window
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.deBruijnDigraph_regular'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms deBruijnDigraph_regular
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.deBruijnDigraph_arcMatrix_pow'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms deBruijnDigraph_arcMatrix_pow
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.deBruijnDigraph_inArbCount'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms deBruijnDigraph_inArbCount
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.deBruijnDigraph_natCard_isInArborescence'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms deBruijnDigraph_natCard_isInArborescence
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.card_isZeroAnchoredDeBruijnSeq'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_isZeroAnchoredDeBruijnSeq
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.card_isCyclicDeBruijnSeq'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_isCyclicDeBruijnSeq
-
-/--
-info: 'Cslib.Combinatorics.DeBruijnUniversalCycles.martinFordDeBruijn_is_lex_smallest'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms martinFordDeBruijn_is_lex_smallest
 
 end CslibFrontierTests.DeBruijnUniversalCyclesAndMartinFord

@@ -35,37 +35,17 @@ PPT.
 
 public section
 
-namespace Cslib.Crypto.GGM
+namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM BitString
-
-variable {α : Type} {input : α ↪ List Bool}
+open Probability Turing.MultiTapeTM BitString GGM
 
 -- The library does not tag the `binaryWord` certificate for `fun_prop`.
 attribute [local fun_prop] Cslib.Complexity.binaryWord_polyTime
-
-/-- The offset that puts a computed leaf in a computed bin is polynomial time in a unary number of
-bin bits. -/
-private theorem computableInPolyTime_offsetFor {binBits target : α → ℕ} {leaf : α → List Bool}
-    (hbinBits : ComputableInPolyTime binBits input encUnary)
-    (htarget : ComputableInPolyTime target input encNat)
-    (hleaf : ComputableInPolyTime leaf input encBits) :
-    ComputableInPolyTime (fun a => offsetFor (binBits a) (target a) (leaf a)) input encBits := by
-  unfold offsetFor
-  realize_ppt
 
 /-- `deficitCount` as the sum of a list over the bins. -/
 private theorem deficitCount_eq_sum (b a : ℕ) (bins : List ℕ) :
     deficitCount b a bins = ((List.range (2 ^ b)).map fun c => 2 ^ a - 2 ^ b * bins.count c).sum :=
   rfl
-
-end Cslib.Crypto.GGM
-
-namespace Cslib.Crypto
-
-open Probability Turing.MultiTapeTM GGM
-
-attribute [local fun_prop] GGM.computableInPolyTime_offsetFor
 
 /-- **Efficiency certificate** of `deficitDistinguisher`: it samples
 `binBits n + statBallBits ballBits n` bits, reads the bins of `2 ^ statBallBits ballBits n` rows,
@@ -76,10 +56,10 @@ theorem isPPT_deficitDistinguisher {binBits ballBits : ℕ → ℕ}
     (hbins : PolynomiallyBounded fun n => 2 ^ binBits n)
     (hballs : PolynomiallyBounded fun n => 2 ^ ballBits n) :
     IsPPT encBool (deficitDistinguisher binBits ballBits) := by
-  have hbinCount := computableInPolyTime_two_pow_unary hbinBits hbins
+  have _ := computableInPolyTime_two_pow_unary hbinBits hbins
   have hrows := computableInPolyTime_two_pow_statBallBits hballBits hballs
   simp only [statBallBits] at hrows
-  unfold IsPPT deficitDistinguisher statBallBits
+  unfold deficitDistinguisher statBallBits
   simp only [deficitCount_eq_sum]
   realize_ppt
 
@@ -95,7 +75,7 @@ theorem isPPT_binPunctureSelective {binBits ballBits : ℕ → ℕ}
       adversary) :
     TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool (encProd encσ encBits)
       (binPunctureSelective binBits ballBits adversary) where
-  choose := by ppt [binPunctureSelective]
-  guess := by realize_ppt [binPunctureSelective]
+  choose := by realize_ppt [binPunctureSelective]
+  guess := by realize_ppt [binPunctureSelective, offsetFor]
 
 end Cslib.Crypto

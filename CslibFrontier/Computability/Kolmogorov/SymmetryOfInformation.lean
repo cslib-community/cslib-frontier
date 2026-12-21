@@ -16,7 +16,7 @@ import CslibFrontier.Foundations.Computability.DistinctValues
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Set.Card
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Symmetry of information
@@ -48,7 +48,8 @@ by `k` and its index in an enumeration of `S_x`, which is below `2 ^ (l + 1)`. T
 `2 ^ (k + 1)` pairs of complexity at most `k`. So `x` is described by `k` and its index in that
 enumeration, written with exactly `k + 1 - l` digits, from which `l` can be recovered. The two
 descriptions together cost `k + 2` bits besides two self-delimiting codes of `k`. The enumerations
-are `Nat.nthDistinctValue` of primitive recursive sequences of clocked runs of `universal`.
+are `Cslib.ForMathlib.Nat.nthDistinctValue` of primitive recursive sequences of clocked runs of
+`universal`.
 
 With the chain rule this gives the two-sided form (`exists_abs_complexity_universal_pair_sub_le`),
 the comparison of `I(x : y) = C(y) - C(y | x)` with `C(x) + C(y) - C(x, y)`
@@ -94,6 +95,8 @@ public section
 namespace Cslib.Kolmogorov
 
 open Encodable Denumerable Nat.Partrec
+open Cslib.ForMathlib.Nat (exists_length_distinctValues_eq_ncard
+  exists_mem_nthDistinctValue_of_finite length_distinctValues_le_ncard nthDistinctValue)
 
 namespace DescriptionMethod
 
@@ -232,20 +235,20 @@ private theorem exists_heavyEvent_eq_some_iff {k l u : ℕ} :
   · rintro ⟨s, hs⟩
     obtain ⟨h, rfl⟩ : 2 ^ l ≤ _ ∧ s.unpair.1 = u := by simpa [heavyEvent] using hs
     exact setOf_exists_sectionEvent_eq k s.unpair.1 ▸
-      h.trans (Nat.length_distinctValues_le_ncard hfin _)
+      h.trans (length_distinctValues_le_ncard hfin _)
   · intro h
-    obtain ⟨N, hN⟩ := Nat.exists_length_distinctValues_eq_ncard hfin
+    obtain ⟨N, hN⟩ := exists_length_distinctValues_eq_ncard hfin
     exact ⟨Nat.pair u N, by simp [heavyEvent, setOf_exists_sectionEvent_eq k u ▸ hN, h]⟩
 
 /-- Decode, given `x`, a program `selfDelimitingCode k.bits ++ j.bits` as the `j`-th element of
 `{v | C(x, v) ≤ k}`. -/
 private def sectionDecoder (x : ℕ) (q : List Bool) : Part ℕ :=
-  Nat.nthDistinctValue (sectionEvent ((decodeSelfDelimiting q).1.foldr Nat.bit 0, x))
+  nthDistinctValue (sectionEvent ((decodeSelfDelimiting q).1.foldr Nat.bit 0, x))
     ((decodeSelfDelimiting q).2.foldr Nat.bit 0)
 
 private theorem partrec₂_sectionDecoder : Partrec₂ sectionDecoder := by
   have hd := primrec_decodeSelfDelimiting
-  exact (Partrec.nthDistinctValue primrec₂_sectionEvent).comp
+  exact (Cslib.ForMathlib.Partrec.nthDistinctValue primrec₂_sectionEvent).comp
     (Primrec.pair (Primrec.list_foldr_nat_bit.comp (Primrec.fst.comp (hd.comp Primrec.snd)))
       Primrec.fst).to_comp
     (Primrec.list_foldr_nat_bit.comp (Primrec.snd.comp (hd.comp Primrec.snd))).to_comp
@@ -253,14 +256,14 @@ private theorem partrec₂_sectionDecoder : Partrec₂ sectionDecoder := by
 /-- Decode a program `selfDelimitingCode k.bits ++ w`, with `w` of length `k + 1 - l`, as the
 element of index `w.foldr Nat.bit 0` of `{u | 2 ^ l ≤ |{v | C(u, v) ≤ k}|}`. -/
 private def heavyDecoder (q : List Bool) : Part ℕ :=
-  Nat.nthDistinctValue (heavyEvent ((decodeSelfDelimiting q).1.foldr Nat.bit 0,
+  nthDistinctValue (heavyEvent ((decodeSelfDelimiting q).1.foldr Nat.bit 0,
     (decodeSelfDelimiting q).1.foldr Nat.bit 0 + 1 - (decodeSelfDelimiting q).2.length))
     ((decodeSelfDelimiting q).2.foldr Nat.bit 0)
 
 private theorem partrec_heavyDecoder : Partrec heavyDecoder := by
   have hd := primrec_decodeSelfDelimiting
   have hk := Primrec.list_foldr_nat_bit.comp (Primrec.fst.comp hd)
-  exact (Partrec.nthDistinctValue primrec₂_heavyEvent).comp
+  exact (Cslib.ForMathlib.Partrec.nthDistinctValue primrec₂_heavyEvent).comp
     (Primrec.pair hk (Primrec.nat_sub.comp (Primrec.succ.comp hk)
       (Primrec.list_length.comp (Primrec.snd.comp hd)))).to_comp
     (Primrec.list_foldr_nat_bit.comp (Primrec.snd.comp hd)).to_comp
@@ -286,14 +289,13 @@ theorem exists_complexity_universal_add_condUniversal_le :
   have hSlt : S.ncard < 2 ^ (k + 1) := universal.ncard_setOf_ecomplexity_pair_le_lt k x
   have hm0 : S.ncard ≠ 0 := ((Set.ncard_pos hSfin).mpr ⟨y, hxy⟩).ne'
   set l := Nat.log 2 S.ncard with hl
-  have hlm : 2 ^ l ≤ S.ncard := Nat.pow_log_le_self 2 hm0
+  have hlm : 2 ^ l ≤ S.ncard := by nat_log
   have hml : S.ncard < 2 ^ (l + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two _
-  have hlk : l ≤ k :=
-    Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (hlm.trans_lt hSlt))
+  have hlk : l ≤ k := by nat_log
   -- describing `y` given `x`, by its index `j` among the partners of `x`
   obtain ⟨n, hn⟩ := exists_sectionEvent_eq_some_iff.mpr hxy
   obtain ⟨j, hj, hjy⟩ :=
-    Nat.exists_mem_nthDistinctValue_of_finite (setOf_exists_sectionEvent_eq k x ▸ hSfin) hn
+    exists_mem_nthDistinctValue_of_finite (setOf_exists_sectionEvent_eq k x ▸ hSfin) hn
   rw [setOf_exists_sectionEvent_eq] at hj
   have hY : (condUniversal x).ecomplexity y ≤
       ((selfDelimitingCode k.bits ++ j.bits).length : ℕ) + cY :=
@@ -306,14 +308,13 @@ theorem exists_complexity_universal_add_condUniversal_le :
   have hrangeB : {u | ∃ s, heavyEvent (k, l) s = some u} = B :=
     Set.ext fun u => exists_heavyEvent_eq_some_iff
   obtain ⟨s, hs⟩ := exists_heavyEvent_eq_some_iff.mpr hlm
-  obtain ⟨i, hi, hix⟩ := Nat.exists_mem_nthDistinctValue_of_finite (hrangeB ▸ hBfin) hs
+  obtain ⟨i, hi, hix⟩ := exists_mem_nthDistinctValue_of_finite (hrangeB ▸ hBfin) hs
   rw [hrangeB] at hi
-  have hiB : i < 2 ^ (k + 1 - l) := by
-    refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ l) ?_
-    calc 2 ^ l * i < 2 ^ l * B.ncard := Nat.mul_lt_mul_of_pos_left hi (pow_pos Nat.two_pos l)
-      _ < 2 ^ (k + 1) := hBlt
-      _ = 2 ^ l * 2 ^ (k + 1 - l) := by rw [← pow_add, Nat.add_sub_cancel' (by omega)]
-  have hisize : i.size ≤ k + 1 - l := Nat.size_le.mpr hiB
+  have hiB : i < 2 ^ (k + 1 - l) := Nat.lt_of_mul_lt_mul_left (a := 2 ^ l) (by
+    rw [← pow_add]
+    have := Nat.mul_lt_mul_of_pos_left hi (pow_pos Nat.two_pos l)
+    nat_log)
+  have hisize : i.size ≤ k + 1 - l := by nat_log
   have hjsize : j.size ≤ l + 1 := Nat.size_le.mpr (hj.trans hml)
   -- `i` is written with exactly `k + 1 - l` digits, so that `l` can be recovered
   have hrest : (i.bits ++ List.replicate (k + 1 - l - i.size) false).length = k + 1 - l := by

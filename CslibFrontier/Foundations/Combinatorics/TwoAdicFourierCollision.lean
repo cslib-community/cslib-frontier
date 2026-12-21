@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.TwoAdicFourierInversion
 public import Mathlib.Data.Nat.Factorization.Basic
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Algebra.Order.Round
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -383,13 +384,9 @@ section MainLowerBound
 theorem twoAdicM_size_bounds {W : ℕ} (hW : 1 ≤ W) :
     2400 ≤ twoAdicM W ∧ (twoAdicM W : ℝ) ≤ 601 * (W : ℝ) ^ 3 * Real.log (100 * (W : ℝ)) := by
   have hW_r : (1 : ℝ) ≤ W := Nat.one_le_cast.mpr hW
-  have hexp4 : Real.exp 4 < 100 := by
-    calc Real.exp 4 = Real.exp 1 ^ 4 := by rw [← Real.exp_natCast_mul]; norm_num
-      _ < (3 : ℝ) ^ 4 := pow_lt_pow_left₀ (by linarith [Real.exp_one_lt_d9])
-          (Real.exp_pos 1).le (by norm_num)
-      _ < 100 := by norm_num
   have hlog4 : 4 < Real.log (100 * (W : ℝ)) := by
-    rw [← Real.log_exp 4]; exact Real.log_lt_log (Real.exp_pos 4) (hexp4.trans_le (by nlinarith))
+    real_log [hW_r, show Real.exp 1 < 3 by linarith [Real.exp_one_lt_d9],
+      show (3 : ℝ) ^ 4 < 100 by norm_num]
   have hM_ge : (2400 : ℝ) ≤ 600 * (W : ℝ) ^ 3 * Real.log (100 * (W : ℝ)) := by
     nlinarith [show (1 : ℝ) ≤ (W : ℝ) ^ 3 from one_le_pow₀ hW_r]
   have hM2400 : 2400 ≤ twoAdicM W := by
@@ -422,15 +419,7 @@ private theorem twoAdicM_tail_lt {W : ℕ} (hW : 1 ≤ W) :
       _ ≤ 601 * (W : ℝ) ^ 3 * (100 * (W : ℝ)) := by gcongr
       _ = 60100 * (W : ℝ) ^ 4 := by ring
   have hsq : 12 * Real.pi * (W : ℝ) * Real.sqrt M < (100 * (W : ℝ)) ^ 3 := by
-    have hpi4 := Real.pi_lt_four
-    have hsq_lt : (12 * Real.pi * (W : ℝ) * Real.sqrt M) ^ 2 < ((100 * (W : ℝ)) ^ 3) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg M)]
-      calc (12 * Real.pi * (W : ℝ)) ^ 2 * (M : ℝ)
-          ≤ (48 * (W : ℝ)) ^ 2 * (60100 * (W : ℝ) ^ 4) := by gcongr; nlinarith [Real.pi_pos]
-        _ = 138470400 * (W : ℝ) ^ 6 := by ring
-        _ < 1000000000000 * (W : ℝ) ^ 6 := by gcongr; norm_num
-        _ = ((100 * (W : ℝ)) ^ 3) ^ 2 := by ring
-    exact (sq_lt_sq₀ (by positivity) (by positivity)).mp hsq_lt
+    real_log [hM_poly, Real.pi_lt_four, show (48 : ℝ) ^ 2 * 60100 < (100 : ℝ) ^ 6 by norm_num]
   have hδ_lb : 1 / (24 * (W : ℝ)) ≤ twoAdicDelta W := by
     rw [twoAdicDelta, one_div_le_one_div (by positivity) (by positivity)]; linarith
   have hexp_ge : 3 * Real.log (100 * (W : ℝ)) ≤
@@ -442,14 +431,7 @@ private theorem twoAdicM_tail_lt {W : ℕ} (hW : 1 ≤ W) :
       _ = 2 * (600 * (W : ℝ) ^ 3 * Real.log (100 * (W : ℝ))) *
             (1 / (24 * (W : ℝ)) / (4 * (W : ℝ) ^ 2)) := by field_simp [hW_pos.ne']; ring
       _ ≤ 2 * (M : ℝ) * (twoAdicDelta W / (4 * (W : ℝ) ^ 2)) := by gcongr
-  have hlog_inv : Real.exp (-2 * (M : ℝ) * (twoAdicDelta W / (4 * (W : ℝ) ^ 2))) ≤
-      1 / (100 * (W : ℝ)) ^ 3 := by
-    rw [show -2 * (M : ℝ) * (twoAdicDelta W / (4 * (W : ℝ) ^ 2)) =
-        -(2 * (M : ℝ) * (twoAdicDelta W / (4 * (W : ℝ) ^ 2))) by ring,
-      one_div, ← Real.exp_log (pow_pos (by positivity : 0 < 100 * (W : ℝ)) 3),
-      ← Real.exp_neg, Real.exp_le_exp, Real.log_pow]
-    linarith
-  exact hlog_inv.trans_lt (one_div_lt_one_div_of_lt (by positivity) hsq)
+  real_log [hexp_ge, hsq]
 
 private theorem bernoulli_central_lower {M : ℕ} (hM : 2 ≤ M) :
     (1 / 3 : ℝ) ≤ (1 - 1 / (8 * (M : ℝ))) ^ (4 * M + 2) := by

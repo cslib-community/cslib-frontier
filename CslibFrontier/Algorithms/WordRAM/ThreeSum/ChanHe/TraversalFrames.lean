@@ -7,40 +7,280 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalModel
-import CslibFrontier.Computability.WordRAM.MemoryView
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalChildren
-public import Mathlib.Data.List.Nodup
+public import CslibFrontier.Algorithms.ThreeSum.ChanHe.FromNumbers
+public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Recursion
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
+import Mathlib.Data.List.Nodup
 
 /-!
-# Semantic entries of the native Chan–He work stack
+# Worklist model, child records, and semantic entries of the Chan–He work stack
 
-An entry pairs the seven unsigned stack words with the three signed integer lists stored at
-their bases. Memory readback reuses `Block.Realizes`; set contents use `List.toFinset`; and the
-mathematical task is the existing Chan–He recursion. This is a proof invariant for native code,
-not an additional machine or execution semantics.
+This module connects the mathematical Chan–He recursion worklist (`Math`) to the seven-word
+native stack records (`Entry`), including native child-record preparation (`pushChildren_exec`),
+block readback around the reserved stack gap (`Entry.Around`, `pop_entry`), and direct packed
+value bounds (`Entry.Valid.abs_oneArray_le`).
 
 ## Main definitions
 
-* `Entry`: fuel, three native bases and their represented integer lists.
-* `Entry.words`, `Entry.task`: native serialization and the existing mathematical task.
-* `Entry.Stored`, `Entry.Loaded`: block readback and the current record's register ABI.
+* `Math.Task`, `Math.step`, `Math.potential`, `Math.Bounded`: bounded mathematical worklist
+  and stack-depth invariant for the exact Chan–He recursion.
+* `thirdState`, `secondState`, `firstState`, `childWords`: native child-record preparation.
+* `Entry`, `Entry.words`, `Entry.task`, `Entry.Stored`, `Entry.Loaded`, `Entry.Around`:
+  semantic stack entries, signed-array readback, register ABI, and stack-gap avoidance.
 
 ## Main results
 
-* `Entry.image_read`: the injective-array API represents exactly the listed finite set.
-* `Entry.read_injOn`: duplicate-free lists meet the actual modulus/node call premise.
-* `Entry.Stored.input`: exact signed-encoded native array readback.
-* `Entry.loaded_words`: the seven register words match the pending entry's serialization.
+* `Math.output_step`, `Math.potential_step`, `Math.bounded_step`, `Math.Bounded.length_le`:
+  preorder preservation, transition decrease, and linear stack capacity in root fuel.
+* `prepareThird_exec`, `prepareSecond_exec`, `prepareFirst_exec`, `pushChildren_exec`:
+  charged native child-record preparation and reverse-order stack pushes.
+* `Entry.image_read`, `Entry.read_injOn`, `Entry.Stored.input`, `Entry.loaded_words`:
+  signed array readback and stack serialization for duplicate-free entries.
+* `Entry.Stored.of_stack_frame`, `pop_entry`: stack-frame preservation and semantic pop.
+* `Entry.Valid.abs_oneArray_le`: finite packing value bound for any admitted pending entry.
 
-The native worklist invariants and composition proofs are original.
+These worklist invariants, memory-layout proofs, and child-push proofs are original. They reuse
+the finite recursion of [ChanHe2020].
 -/
 
 @[expose] public section
 
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
 
+namespace Math
+
+open Cslib.Algorithms.ThreeSum.ChanHe
+
+/-- One pending call of the existing finite recursion. -/
+structure Task where
+  /-- Remaining recursion levels. -/
+  fuel : ℕ
+  /-- The three mathematical sets represented by the native descriptor. -/
+  sets : Fin 3 → Finset ℤ
+
+/-- The exact existing preorder associated with one pending call. -/
+def Task.output (Q : Finset ℕ) (Λ : ℕ) (t : Task) : List Node :=
+  nodes Q Λ t.fuel (t.sets 0) (t.sets 1) (t.sets 2)
+
+/-- The exact existing modulus and three sets of a nonempty call. -/
+def Task.node (Q : Finset ℕ) (Λ : ℕ) (t : Task) : Node :=
+  ⟨t.sets 0, t.sets 1, t.sets 2, modulus Q Λ (t.sets 0) (t.sets 1) (t.sets 2)⟩
+
+/-- Whether a call is skipped because one of its sets is empty. -/
+abbrev Task.empty (t : Task) : Prop := t.sets 0 = ∅ ∨ t.sets 1 = ∅ ∨ t.sets 2 = ∅
+
+/-- The three children, with exactly the mathematical reduction's order and heavy sets. -/
+def Task.children (Q : Finset ℕ) (Λ f : ℕ) (t : Task) : List Task :=
+  let M := (t.node Q Λ).M
+  [⟨f, ![heavy (t.sets 0) M, t.sets 1, t.sets 2]⟩,
+    ⟨f, ![t.sets 0, heavy (t.sets 1) M, t.sets 2]⟩,
+    ⟨f, ![t.sets 0, t.sets 1, heavy (t.sets 2) M]⟩]
+
+/-- The sequence still to be emitted from a top-first worklist. -/
+def output (Q : Finset ℕ) (Λ : ℕ) (ts : List Task) : List Node :=
+  ts.flatMap (Task.output Q Λ)
+
+/-- One pop, followed either by a skip or by one emission and three children. -/
+def step (Q : Finset ℕ) (Λ : ℕ) (t : Task) (ts : List Task) : List Task × Option Node :=
+  match t.fuel with
+  | 0 => (ts, none)
+  | f + 1 => if t.empty then (ts, none) else (t.children Q Λ f ++ ts, some (t.node Q Λ))
+
+/-- One worklist transition preserves the exact output list, including order and skipped calls. -/
+theorem output_step (Q : Finset ℕ) (Λ : ℕ) (t : Task) (ts : List Task) :
+    output Q Λ (t :: ts) =
+      (step Q Λ t ts).2.toList ++ output Q Λ (step Q Λ t ts).1 := by
+  rcases t with ⟨_ | f, S⟩
+  · simp [output, step, Task.output, nodes]
+  · by_cases he : S 0 = ∅ ∨ S 1 = ∅ ∨ S 2 = ∅ <;>
+      simp [output, step, Task.empty, he, Task.output, nodes, Task.children, Task.node,
+        List.append_assoc]
+
+/-- Number of transitions for the full ternary tree, counting its zero-fuel leaves. -/
+def work : ℕ → ℕ
+  | 0 => 1
+  | f + 1 => 1 + 3 * work f
+
+/-- Every pending entry costs at least one pop/skip transition. -/
+theorem work_pos (f : ℕ) : 1 ≤ work f := by
+  cases f <;> simp [work]
+
+/-- Closed form without a truncated quotient. -/
+theorem work_eq (f : ℕ) : 2 * work f + 1 = 3 ^ (f + 1) := by
+  induction f with
+  | zero => decide
+  | succ f ih => simp only [work, pow_succ] at *; omega
+
+/-- The sum of the transition budgets of all pending entries. -/
+def potential (ts : List Task) : ℕ := (ts.map fun t => work t.fuel).sum
+
+/-- One transition spends at least one unit, including the empty and zero-fuel cases. -/
+theorem potential_step (Q : Finset ℕ) (Λ : ℕ) (t : Task) (ts : List Task) :
+    potential (step Q Λ t ts).1 + 1 ≤ potential (t :: ts) := by
+  rcases t with ⟨_ | f, S⟩
+  · simp [step, potential, work]
+  · by_cases he : Task.empty ⟨f + 1, S⟩
+    · simp only [step, he, ↓reduceIte, potential, List.map_cons, List.sum_cons]
+      have := work_pos (f + 1)
+      omega
+    · simp only [step, he, ↓reduceIte, potential, Task.children, List.map_append,
+        List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil, work]
+      omega
+
+/-- Each entry's fuel plus the pending suffix gives a bound measured from the stack bottom. -/
+def Bounded (f : ℕ) : List Task → Prop
+  | [] => True
+  | t :: ts => 2 * t.fuel + ts.length ≤ 2 * f ∧ Bounded f ts
+
+/-- A single root of fuel `f` satisfies the stack invariant. -/
+theorem bounded_singleton (t : Task) : Bounded t.fuel [t] := by
+  simp [Bounded]
+
+/-- The explicit stack requires at most `2f+1` entries, even with zero-fuel entries present. -/
+theorem Bounded.length_le {f : ℕ} {ts : List Task} (h : Bounded f ts) :
+    ts.length ≤ 2 * f + 1 := by
+  rcases ts with _ | ⟨t, ts⟩
+  · simp
+  · simp only [Bounded, List.length_cons] at h ⊢; omega
+
+/-- A native pop/skip or three-child push preserves the same fixed stack capacity. -/
+theorem bounded_step {f : ℕ} (Q : Finset ℕ) (Λ : ℕ) (t : Task) (ts : List Task)
+    (h : Bounded f (t :: ts)) : Bounded f (step Q Λ t ts).1 := by
+  obtain ⟨hf, hts⟩ := h
+  rcases ht : t.fuel with _ | g
+  · simpa only [step, ht] using hts
+  · by_cases he : t.empty
+    · simpa only [step, ht, he, ↓reduceIte] using hts
+    · simp only [step, ht, he, ↓reduceIte, Task.children, List.cons_append,
+        List.nil_append, Bounded, List.length_cons] at *
+      exact ⟨by omega, by omega, by omega, hts⟩
+
+end Math
+
+section NativeFrames
+
 open Cslib.WordRAM
+
+/-! ### Native preparation of the three Chan–He child records -/
+
+/-- Save both descriptors needed for restoration and prepare the third child. -/
+def thirdState (x : Data 128) : Data 128 :=
+  ((((((x.set (slot 0) (x.regs (slot 0) - 1)).set (original 0) (x.regs (slot 3))).set
+    (original 1) (x.regs (slot 4))).set (original 2) (x.regs (slot 5))).set
+    (original 3) (x.regs (slot 6))).set (slot 5) (x.regs (heavyBase 2))).set
+    (slot 6) (x.regs (heavyLength 2))
+
+/-- Restore the third original column and prepare the second child. -/
+def secondState (x : Data 128) : Data 128 :=
+  (((x.set (slot 5) (x.regs (original 2))).set (slot 6) (x.regs (original 3))).set
+    (slot 3) (x.regs (heavyBase 1))).set (slot 4) (x.regs (heavyLength 1))
+
+/-- Restore the second original column and prepare the first child. -/
+def firstState (x : Data 128) : Data 128 :=
+  (((x.set (slot 3) (x.regs (original 0))).set (slot 4) (x.regs (original 1))).set
+    (slot 1) (x.regs (heavyBase 0))).set (slot 2) (x.regs (heavyLength 0))
+
+/-- Exact child-record serialization. Only the selected column is replaced by its heavy output. -/
+def childWords (x : Data 128) (j : Fin 3) : List ℕ :=
+  [x.regs (slot 0) - 1,
+    if j = 0 then x.regs (heavyBase 0) else x.regs (slot 1),
+    if j = 0 then x.regs (heavyLength 0) else x.regs (slot 2),
+    if j = 1 then x.regs (heavyBase 1) else x.regs (slot 3),
+    if j = 1 then x.regs (heavyLength 1) else x.regs (slot 4),
+    if j = 2 then x.regs (heavyBase 2) else x.regs (slot 5),
+    if j = 2 then x.regs (heavyLength 2) else x.regs (slot 6)]
+
+/-- Every child occupies exactly one seven-word native record. -/
+theorem length_childWords (x : Data 128) (j : Fin 3) : (childWords x j).length = 7 := rfl
+
+/-- The fuel subtraction and all six descriptor copies cost seven native instructions. -/
+theorem prepareThird_exec {w : ℕ} (x : Data 128) (hx : x.Bounded w) (hone : x.regs one = 1) :
+    Exec w prepareThird x (thirdState x) 7 := by
+  have hfit : Fits w (x.regs (slot 0) - 1) := (hx.1 (slot 0)).of_le (Nat.sub_le _ _)
+  unfold prepareThird thirdState
+  wram_exec [hone]
+
+/-- Restoring the third column and replacing the second costs four native copies. -/
+theorem prepareSecond_exec {w : ℕ} (x : Data 128) :
+    Exec w prepareSecond x (secondState x) 4 := by
+  unfold prepareSecond secondState
+  wram_exec
+
+/-- Restoring the second column and replacing the first costs four native copies. -/
+theorem prepareFirst_exec {w : ℕ} (x : Data 128) :
+    Exec w prepareFirst x (firstState x) 4 := by
+  unfold prepareFirst firstState
+  wram_exec
+
+/-- Register updates outside the stack bank `registers` (96 to 104) leave its view unchanged. -/
+private theorem comap_set_outside (x : Data 128) {i : Fin 128} (v : ℕ)
+    (hi : i.val < 96 ∨ 105 ≤ i.val) : (x.set i v).comap registers = x.comap registers :=
+  Data.ext (Function.update_comp_eq_of_forall_ne _ v fun j h => by
+    have := congrArg Fin.val h; simp only [registers] at this; omega) rfl
+
+/-- Child pushes preserve every persistent controller parameter outside the record and stack. -/
+theorem pushChildren_preserves : ∀ i : Fin 128,
+    ((71 ≤ i.val ∧ i.val < 96) ∨ 109 ≤ i.val) → pushChildren.Preserves i := by decide +kernel
+
+private def words (x : Data 128) : List ℕ :=
+  [x.regs (slot 0), x.regs (slot 1), x.regs (slot 2), x.regs (slot 3),
+    x.regs (slot 4), x.regs (slot 5), x.regs (slot 6)]
+
+/-- All three child records are pushed by native instructions in reverse order. The resulting
+top-first stack contains first, second, third, followed by the original pending suffix. -/
+theorem pushChildren_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
+    (hx : x.Bounded w) (hone : x.regs one = 1)
+    (hcap : Fits w (base + capacity))
+    (hr : WordStack.Rep w base capacity vs (x.comap registers))
+    (hcapacity : 21 + vs.length ≤ capacity) :
+    ∃ y, Exec w pushChildren x y 66 ∧
+      WordStack.Rep w base capacity (childWords x 0 ++ childWords x 1 ++ childWords x 2 ++ vs)
+        (y.comap registers) ∧
+      Modifies (WordStack.footprint base capacity) x.mem y.mem ∧
+      ∀ i, ((71 ≤ i.val ∧ i.val < 96) ∨ 109 ≤ i.val) → y.regs i = x.regs i := by
+  let a := thirdState x
+  have ha := prepareThird_exec x hx hone
+  have hra : WordStack.Rep w base capacity vs (a.comap registers) := by
+    simpa (disch := decide) only [a, thirdState, comap_set_outside] using hr
+  obtain ⟨b, hb, hrb : WordStack.Rep w base capacity (words a ++ vs) (b.comap registers),
+      hfb, hpb⟩ := pushFrame_exec a vs hcap hra
+    (fun i => (ha.bounded hx).1 (slot i)) (by omega)
+  have hwa : words a = childWords x 2 := by
+    simp +decide [words, a, thirdState, childWords, Data.set, slot, original,
+      heavyBase, heavyLength]
+  let c := secondState b
+  have hc := prepareSecond_exec (w := w) b
+  have hrc : WordStack.Rep w base capacity (childWords x 2 ++ vs) (c.comap registers) := by
+    simpa (disch := decide) only [c, secondState, comap_set_outside, ← hwa] using hrb
+  obtain ⟨d, hd, hrd : WordStack.Rep w base capacity (words c ++ (childWords x 2 ++ vs))
+      (d.comap registers), hfd, hpd⟩ :=
+    pushFrame_exec c (childWords x 2 ++ vs) hcap hrc
+    (fun i => (hc.bounded (hb.bounded (ha.bounded hx))).1 (slot i))
+    (by simp only [List.length_append, length_childWords]; omega)
+  have hwc : words c = childWords x 1 := by
+    simp +decide [words, c, secondState, hpb, Outside, a, thirdState, childWords, Data.set,
+      slot, original, heavyBase, heavyLength]
+  let e := firstState d
+  have he := prepareFirst_exec (w := w) d
+  have hre : WordStack.Rep w base capacity (childWords x 1 ++ (childWords x 2 ++ vs))
+      (e.comap registers) := by
+    simpa (disch := decide) only [e, firstState, comap_set_outside, ← hwc] using hrd
+  obtain ⟨z, hz, hrz : WordStack.Rep w base capacity
+      (words e ++ (childWords x 1 ++ (childWords x 2 ++ vs))) (z.comap registers),
+      hfz, _⟩ := pushFrame_exec e (childWords x 1 ++ (childWords x 2 ++ vs))
+    hcap hre
+    (fun i => (he.bounded (hd.bounded (hc.bounded (hb.bounded (ha.bounded hx))))).1 (slot i))
+    (by simp only [List.length_append, length_childWords]; omega)
+  have hwe : words e = childWords x 0 := by
+    simp +decide [words, e, firstState, hpd, Outside, c, secondState, hpb, a, thirdState,
+      childWords, Data.set, slot, original, heavyBase, heavyLength]
+  have hrun : Exec w pushChildren x z 66 := ha.seq (hb.seq (hc.seq (hd.seq (he.seq hz))))
+  refine ⟨z, hrun, ?_, ?_, fun i hi => hrun.regs_eq (pushChildren_preserves i hi)⟩
+  · simpa only [← hwe, List.append_assoc] using hrz
+  · intro p hp
+    exact (hfz p hp).trans ((hfd p hp).trans (hfb p hp))
+
+/-! ### Semantic entries of the native Chan–He work stack -/
 
 /-- One pending native record and the integer arrays represented by its pointers and lengths. -/
 structure Entry where
@@ -266,4 +506,75 @@ theorem length_serialized (es : List Entry) : (es.flatMap Entry.words).length = 
     simp only [List.flatMap_cons, List.length_append, Entry.length_words, ih, List.length_cons]
     omega
 
+/-! ### Live arrays around the native traversal stack -/
+
+/-- Every column lies entirely on one side of the reserved stack interval. -/
+def Entry.Around (e : Entry) (base capacity : ℕ) : Prop :=
+  ∀ j, e.source j + (e.data j).length ≤ base ∨ base + capacity ≤ e.source j
+
+/-- Avoiding a larger reserved gap also avoids each smaller gap with the same base. -/
+theorem Entry.Around.mono_capacity {e : Entry} {base small large : ℕ}
+    (h : e.Around base large) (hle : small ≤ large) : e.Around base small :=
+  fun j => (h j).imp_right fun hj => by omega
+
+/-- A concrete stack frame cannot alter any live column around its reserved interval. -/
+theorem Entry.Stored.of_stack_frame {e : Entry} {before after : ℕ → ℕ}
+    {base capacity : ℕ} (h : e.Stored before) (hg : e.Around base capacity)
+    (hf : Modifies (WordStack.footprint base capacity) before after) : e.Stored after := by
+  apply h.congr
+  intro j i hi
+  apply hf
+  simp only [WordStack.footprint, Block.mem_footprint, Block.Owns]
+  rcases hg j with hj | hj <;> omega
+
+/-- A newly allocated heavy block remains above the stack; untouched columns retain their gap. -/
+theorem Entry.Around.child {e : Entry} {base capacity p : ℕ} (h : e.Around base capacity)
+    (j : Fin 3) (zs : List ℤ) (hp : base + capacity ≤ p) :
+    (e.child j p zs).Around base capacity := by
+  intro k
+  by_cases he : k = j
+  · subst k
+    exact Or.inr (by simpa only [Entry.child, Function.update_self] using hp)
+  · simpa only [Entry.child, Function.update_of_ne he] using h k
+
+/-- Actual native popping restores the semantic entry, preserves the remaining stack and
+changes memory only inside the reserved stack interval. -/
+theorem pop_entry {w base capacity : ℕ} (x : Data 128) (e : Entry) (es : List Entry)
+    (hcap : Fits w (base + capacity))
+    (hr : WordStack.Rep w base capacity ((e :: es).flatMap Entry.words) (x.comap registers)) :
+    ∃ y, Exec w popFrame x y 17 ∧
+      WordStack.Rep w base capacity (es.flatMap Entry.words) (y.comap registers) ∧
+      e.Loaded y ∧ Modifies (WordStack.footprint base capacity) x.mem y.mem ∧
+      ∀ j, Outside j → (j.val < 64 ∨ 71 ≤ j.val) → y.regs j = x.regs j := by
+  let a : Fin 7 → ℕ := ![e.fuel, e.source 0, (e.data 0).length, e.source 1,
+    (e.data 1).length, e.source 2, (e.data 2).length]
+  have hrep : WordStack.Rep w base capacity
+      ([a 0, a 1, a 2, a 3, a 4, a 5, a 6] ++ es.flatMap Entry.words)
+      (x.comap registers) := by
+    simpa +decide [a, List.flatMap_cons, Entry.words] using hr
+  obtain ⟨y, hy, hry, hslots, hframe, hp⟩ := popFrame_exec x _ a hcap hrep
+  refine ⟨y, hy, hry, ⟨hslots 0, fun j => ?_, fun j => ?_⟩, hframe, hp⟩
+  · fin_cases j <;> first | exact hslots 1 | exact hslots 3 | exact hslots 5
+  · fin_cases j <;> first | exact hslots 2 | exact hslots 4 | exact hslots 6
+
+end NativeFrames
+
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
+
+end
+
+public section
+
+namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
+
+/-! ### Direct value bounds for a reached Chan–He traversal node -/
+
+/-- Every packed value has the finite construction's bound at the current admitted entry. -/
+theorem Entry.Valid.abs_oneArray_le {e : Entry} {n U : ℕ} (h : e.Valid n U)
+    (Q : Finset ℕ) (Λ i : ℕ) :
+    |(e.task.node Q Λ).oneArray U i| ≤ 60 * (U : ℤ) + 40 :=
+  Cslib.Algorithms.ThreeSum.ChanHe.Node.abs_oneArray_le h.2.bdd₁ h.2.bdd₂ h.2.bdd₃ i
+
+end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
+
+end

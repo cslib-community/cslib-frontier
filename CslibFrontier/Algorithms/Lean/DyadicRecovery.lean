@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Foundations.Data.Rat.Reconstruction
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Rat.Floor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -51,24 +52,26 @@ also charges construction of the candidate list and the denominator and endpoint
 
 ## Main definitions
 
-* `Rat.recoverDyadicLogSq`: recovery using the ceiling of twice the base-two logarithm.
-* `Rat.recoverDyadic`: recovery using twice the ceiling of the base-two logarithm.
+* `Cslib.ForMathlib.Rat.recoverDyadicLogSq`: recovery using the ceiling of twice the base-two
+  logarithm.
+* `Cslib.ForMathlib.Rat.recoverDyadic`: recovery using twice the ceiling of the base-two logarithm.
 
 ## Main results
 
-* `Rat.recoverDyadic_mem_cell`: every returned rational satisfies the cell and denominator tests.
-* `Rat.recoverDyadic_eq_some`: recovery of any promised rational in the cell.
-* `Rat.recoverDyadicLogSq_eq_some` and `Rat.recoverDyadicLogSq_mem_cell`: correctness for
-  `recoverDyadicLogSq`.
-* `Rat.recoverDyadic_polyTime` and `Rat.recoverDyadicLogSq_polyTime`: native polynomial-time
-  certificates on binary inputs.
+* `Cslib.ForMathlib.Rat.recoverDyadic_mem_cell`: every returned rational satisfies the cell and
+  denominator tests.
+* `Cslib.ForMathlib.Rat.recoverDyadic_eq_some`: recovery of any promised rational in the cell.
+* `Rat.recoverDyadicLogSq_eq_some` and `Cslib.ForMathlib.Rat.recoverDyadicLogSq_mem_cell`:
+  correctness for `recoverDyadicLogSq`.
+* `Cslib.ForMathlib.Rat.recoverDyadic_polyTime` and `Rat.recoverDyadicLogSq_polyTime`: native
+  polynomial-time certificates on binary inputs.
 -/
 
 public section
 
-namespace Rat
+namespace Cslib.ForMathlib.Rat
 
-open Turing.MultiTapeTM.BinaryGcd
+open _root_.Rat Turing.MultiTapeTM.BinaryGcd
 
 private def euclidConvergent : ℕ → ℕ × ℕ → ℚ
   | 0, p => (p.1 / p.2 : ℕ)
@@ -142,16 +145,13 @@ private theorem euclidConvergent_height_size (i : ℕ) (p : ℕ × ℕ) :
         (Nat.mul_le_mul_left (i + 1) (Nat.add_le_add_right
           (Nat.size_le_size (max_gcdStep_le p)) 3))
     change (((p.1 / p.2 : ℕ) : ℚ) + q⁻¹).height.size ≤ _
-    calc
-      _ ≤ (2 * ((p.1 / p.2 : ℕ) : ℚ).height * (q⁻¹).height).size :=
-        Nat.size_le_size (height_add_le _ _)
-      _ ≤ 2 + ((p.1 / p.2 : ℕ) : ℚ).height.size + q.height.size := by
-        rw [hinv]
-        simpa only [show (2 : ℕ).size = 2 from rfl] using
-          (Nat.size_mul_le _ _).trans (Nat.add_le_add_right (Nat.size_mul_le 2 _) _)
-      _ ≤ (i + 1 + 1) * ((max p.1 p.2).size + 3) := by
-        rw [Nat.add_mul, one_mul]
-        omega
+    have hadd : (((p.1 / p.2 : ℕ) : ℚ) + q⁻¹).height.size ≤
+        2 + ((p.1 / p.2 : ℕ) : ℚ).height.size + q.height.size := by
+      have := height_add_le ((p.1 / p.2 : ℕ) : ℚ) q⁻¹
+      rw [hinv] at this
+      nat_log
+    rw [Nat.add_mul, one_mul]
+    omega
 
 private def inCell (N M k : ℕ) (q : ℚ) : Bool :=
   decide (q.den ≤ N ∧ (k : ℚ) / M ≤ q ∧ q < (k + 1 : ℚ) / M)
@@ -251,9 +251,7 @@ theorem recoverDyadic_eq_some {N k : ℕ} {q : ℚ} (hq : q.den ≤ N)
     (hlo : (k : ℚ) / (2 : ℚ) ^ (2 * Nat.clog 2 N) ≤ q)
     (hhi : q < (k + 1 : ℚ) / (2 : ℚ) ^ (2 * Nat.clog 2 N)) :
     recoverDyadic N k = some q := by
-  have hscale : N ^ 2 ≤ 2 ^ (2 * Nat.clog 2 N) := by
-    rw [mul_comm 2, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) N) 2
+  have hscale : N ^ 2 ≤ 2 ^ (2 * Nat.clog 2 N) := by nat_log
   apply recoverInCell_eq_some (by positivity) hscale hq
   · simpa only [Nat.cast_pow, Nat.cast_ofNat] using hlo
   · simpa only [Nat.cast_pow, Nat.cast_ofNat] using hhi
@@ -267,7 +265,7 @@ theorem recoverDyadicLogSq_mem_cell {N k : ℕ} {q : ℚ} (h : recoverDyadicLogS
 
 /-- The decoder recovers any reduced rational of denominator at most `N` in the half-open
 cell specified by the prefix. `Rat.num` and `Rat.den` give its reduced numerator and denominator. -/
-theorem recoverDyadicLogSq_eq_some {N k : ℕ} {q : ℚ} (hq : q.den ≤ N)
+theorem _root_.Rat.recoverDyadicLogSq_eq_some {N k : ℕ} {q : ℚ} (hq : q.den ≤ N)
     (hlo : (k : ℚ) / (2 : ℚ) ^ Nat.clog 2 (N ^ 2) ≤ q)
     (hhi : q < (k + 1 : ℚ) / (2 : ℚ) ^ Nat.clog 2 (N ^ 2)) :
     recoverDyadicLogSq N k = some q := by
@@ -383,11 +381,11 @@ theorem recoverDyadic_polyTime :
 /-- Polynomial-time recovery at the precision rounded after doubling, from the binary bound
 and cell index to an optional reduced rational encoded as in `recoverDyadic_polyTime`. -/
 @[fun_prop]
-theorem recoverDyadicLogSq_polyTime :
+theorem _root_.Rat.recoverDyadicLogSq_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverDyadicLogSq p.1 p.2)
       (encProd encNat encNat) (encSilentOption encRat) :=
   recoverInCell_polyTime (scale := fun N => 2 ^ Nat.clog 2 (N ^ 2)) (by fun_prop)
 
 end
 
-end Rat
+end Cslib.ForMathlib.Rat

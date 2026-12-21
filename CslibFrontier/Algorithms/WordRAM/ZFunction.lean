@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.List.Sort
 
 /-!
 # The Z-Algorithm and Exact Pattern Matching on the Word RAM
@@ -84,6 +83,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.ZFunction
 
+open Cslib.ForMathlib.List
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.ZFunction
@@ -253,34 +253,33 @@ private theorem extCode_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (x : Data 16
     (hr : ZBuildRegs sb zb s.length x)
     (hi_pos : 0 < x.regs regi)
     (hi_le : x.regs regi ≤ s.length)
-    (hk_lcp : x.regs regk ≤ List.lcpLen s (s.drop (x.regs regi)))
+    (hk_lcp : x.regs regk ≤ lcpLen s (s.drop (x.regs regi)))
     (hf_sb : Fits w (sb + s.length))
     (hs : Block.HoldsList sb s x.mem) :
     ∃ y, ExecWithin w extCode x y
-        (10 * (List.lcpLen s (s.drop (x.regs regi)) - x.regs regk) + 14) ∧
-      y.regs regk = List.lcpLen s (s.drop (x.regs regi)) ∧
+        (10 * (lcpLen s (s.drop (x.regs regi)) - x.regs regk) + 14) ∧
+      y.regs regk = lcpLen s (s.drop (x.regs regi)) ∧
       y.mem = x.mem := by
-  let L := List.lcpLen s (s.drop (x.regs regi))
+  let L := lcpLen s (s.drop (x.regs regi))
   have hL_le : x.regs regi + L ≤ s.length := by
-    have h := List.lcpLen_le_length_right s (s.drop (x.regs regi))
+    have h := lcpLen_le_length_right s (s.drop (x.regs regi))
     simp only [List.length_drop] at h
     omega
   let I (st : Data 16) : Prop :=
     st.regs regk ≤ L ∧ (st.regs go = 0 → st.regs regk = L) ∧ st.regs go ≤ 1 ∧ st.mem = x.mem
   let Φ (st : Data 16) : ℕ := 10 * (L - st.regs regk) + 11 * st.regs go
-  refine WP.exists_execWithin ?_
   wram_exec * [extCode]
   wram_loop_potential I potential Φ [hr.zero_eq]
   · intro v m ⟨hk_le, _, hgo_le, hmem⟩ hc_go
     have hgo_eq : v go = 1 := by omega
-    have hsplit : L = v regk + List.lcpLen (s.drop (v regk)) (s.drop (x.regs regi + v regk)) := by
+    have hsplit : L = v regk + lcpLen (s.drop (v regk)) (s.drop (x.regs regi + v regk)) := by
       dsimp only [L]
-      rw [List.lcpLen_eq_add_lcpLen_drop hk_le, List.drop_drop, Nat.add_comm (x.regs regi) (v regk)]
+      rw [lcpLen_eq_add_lcpLen_drop hk_le, List.drop_drop, Nat.add_comm (x.regs regi) (v regk)]
     by_cases hik_lt : x.regs regi + v regk < s.length
     · have hk_lt : v regk < s.length := by omega
       wram_exec * [extBody, hmem, hgo_eq, hik_lt, hs.get _ hk_lt, hs.get _ hik_lt]
       · rw [List.drop_eq_getElem_cons hk_lt, List.drop_eq_getElem_cons hik_lt, hc,
-          List.lcpLen_cons_cons_self] at hsplit
+          lcpLen_cons_cons_self] at hsplit
         refine ⟨⟨?_, ?_, by wram_simp [hgo_eq], by wram_simp [hmem]⟩, ?_⟩
         · wram_simp
           omega
@@ -290,14 +289,14 @@ private theorem extCode_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (x : Data 16
           wram_simp [hgo_eq]
           omega
       · rw [List.drop_eq_getElem_cons hk_lt, List.drop_eq_getElem_cons hik_lt,
-          List.lcpLen_cons_cons] at hsplit
+          lcpLen_cons_cons] at hsplit
         simp only [hc, ↓reduceIte, Nat.add_zero] at hsplit
         refine ⟨⟨by wram_simp [hk_le], fun _ => by wram_simp [hsplit], by wram_simp,
           by wram_simp [hmem]⟩, ?_⟩
         dsimp only [Φ]
         wram_simp [hgo_eq, hsplit]
     · have hik_eq : x.regs regi + v regk = s.length := by omega
-      rw [hik_eq, List.drop_length, List.lcpLen_nil_right, Nat.add_zero] at hsplit
+      rw [hik_eq, List.drop_length, lcpLen_nil_right, Nat.add_zero] at hsplit
       wram_exec * [extBody, hmem, hgo_eq, hik_lt]
       refine ⟨⟨by wram_simp [hk_le], fun _ => by wram_simp [hsplit], by wram_simp,
         by wram_simp [hmem]⟩, ?_⟩
@@ -320,26 +319,26 @@ private structure ZInv (s : List ℕ) (zb : ℕ) (m₀ : ℕ → ℕ) (x : Data 
   l_lt_i : x.regs regl < x.regs regi
   r_le : x.regs regr ≤ s.length
   r_zero_or_l_pos : x.regs regr = 0 ∨ 0 < x.regs regl
-  box_lcp : x.regs regr ≤ x.regs regl + List.lcpLen s (s.drop (x.regs regl))
-  z_holds : ∀ j < x.regs regi, x.mem (zb + j) = List.lcpLen s (s.drop j)
+  box_lcp : x.regs regr ≤ x.regs regl + lcpLen s (s.drop (x.regs regl))
+  z_holds : ∀ j < x.regs regi, x.mem (zb + j) = lcpLen s (s.drop j)
   mem_frame : ∀ a, (a < zb ∨ zb + s.length ≤ a) → x.mem a = m₀ a
 
 private theorem zExtendTail_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : ℕ → ℕ) (s₁ : Data 16)
     (hr₁ : ZBuildRegs sb zb s.length s₁)
     (hi_ge : 1 ≤ s₁.regs regi) (hi_lt : s₁.regs regi < s.length)
-    (hk_lcp : s₁.regs regk ≤ List.lcpLen s (s.drop (s₁.regs regi)))
+    (hk_lcp : s₁.regs regk ≤ lcpLen s (s.drop (s₁.regs regi)))
     (hf_sb : Fits w (sb + s.length))
     (hf_zb : Fits w (zb + (s.length - 1)))
     (hs_holds : Block.HoldsList sb s s₁.mem)
-    (hz_prev : ∀ j < s₁.regs regi, s₁.mem (zb + j) = List.lcpLen s (s.drop j))
+    (hz_prev : ∀ j < s₁.regs regi, s₁.mem (zb + j) = lcpLen s (s.drop j))
     (hm_fr : ∀ a, (a < zb ∨ zb + s.length ≤ a) → s₁.mem a = m₀ a) :
     ∃ z, ExecWithin w zExtendTail s₁ z
-        (10 * (List.lcpLen s (s.drop (s₁.regs regi)) - s₁.regs regk) + 19) ∧
+        (10 * (lcpLen s (s.drop (s₁.regs regi)) - s₁.regs regk) + 19) ∧
       ZInv s zb m₀ z ∧
       z.regs regi = s₁.regs regi + 1 ∧
-      z.regs regr = s₁.regs regi + List.lcpLen s (s.drop (s₁.regs regi)) := by
-  have hL_le : s₁.regs regi + List.lcpLen s (s.drop (s₁.regs regi)) ≤ s.length := by
-    have h := List.lcpLen_le_length_right s (s.drop (s₁.regs regi))
+      z.regs regr = s₁.regs regi + lcpLen s (s.drop (s₁.regs regi)) := by
+  have hL_le : s₁.regs regi + lcpLen s (s.drop (s₁.regs regi)) ≤ s.length := by
+    have h := lcpLen_le_length_right s (s.drop (s₁.regs regi))
     simp only [List.length_drop] at h
     omega
   refine WP.exists_execWithin ?_
@@ -384,12 +383,12 @@ private theorem zBody_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : ℕ �
   · have hl_pos : 0 < x.regs regl := hr0_l.resolve_left (by omega)
     have hil_lt : x.regs regi - x.regs regl < x.regs regi := Nat.sub_lt hi_ge hl_pos
     have hread_zil : x.mem (zb + (x.regs regi - x.regs regl)) =
-        List.lcpLen s (s.drop (x.regs regi - x.regs regl)) :=
+        lcpLen s (s.drop (x.regs regi - x.regs regl)) :=
       hz_prev (x.regs regi - x.regs regl) hil_lt
     have hbox_min := min_lcpLen_zBox s (Nat.le_of_lt hl_lt) (Nat.le_of_lt hir) hbox_lcp
     wram_exec * [zBody, hir, hread_zil]
-    · have hzil_eq : List.lcpLen s (s.drop (x.regs regi - x.regs regl)) =
-          List.lcpLen s (s.drop (x.regs regi)) := by
+    · have hzil_eq : lcpLen s (s.drop (x.regs regi - x.regs regl)) =
+          lcpLen s (s.drop (x.regs regi)) := by
         clear hbox_lcp hz_prev hread_zil
         omega
       refine ⟨⟨by wram_simp, ?_, ?_,
@@ -410,7 +409,7 @@ private theorem zBody_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : ℕ �
         wram_simp
         clear hbox_lcp hz_prev hread_zil hbox_min hzil_eq
         omega
-    · have hrem_le_lcp : x.regs regr - x.regs regi ≤ List.lcpLen s (s.drop (x.regs regi)) := by
+    · have hrem_le_lcp : x.regs regr - x.regs regi ≤ lcpLen s (s.drop (x.regs regi)) := by
         clear hbox_lcp hz_prev hread_zil
         omega
       wram_call (zExtendTail_spec s sb zb m₀) [hrem_le_lcp] with z ⟨hz_inv, hz_i, hz_r⟩
@@ -445,7 +444,6 @@ private theorem buildZNonempty_spec {w : ℕ} (s : List ℕ) (hs_pos : 0 < s.len
       (∀ a, (a < x.regs zBase ∨ x.regs zBase + s.length ≤ a) → y.mem a = x.mem a) := by
   let sb := x.regs sBase
   let zb := x.regs zBase
-  refine WP.exists_execWithin ?_
   wram_exec * [buildZNonempty]
   wram_loop_potential (ZInv s zb x.mem) potential (zPotential s.length) [hrx.len_eq]
   · refine ⟨by wram_simp, ?_, by wram_simp, by wram_simp [Nat.zero_le],
@@ -455,7 +453,7 @@ private theorem buildZNonempty_spec {w : ℕ} (s : List ℕ) (hs_pos : 0 < s.len
     · intro j hj
       wram_simp at hj
       obtain rfl : j = 0 := by omega
-      update_simp [zb] using (List.lcpLen_self s).symm
+      update_simp [zb] using (lcpLen_self s).symm
     · intro a ha
       update_simp
   · intro v m hinv hc
@@ -488,7 +486,6 @@ theorem zCode_exec {w : ℕ} (s : List ℕ) (hw : Fits w (2 * s.length + 1)) :
       Block.HoldsList 1 s y.mem := by
   have hs_init : Block.HoldsList 1 s (Data.init s : Data 16).mem :=
     (outputList_eq_iff.mp (outputList_init s)).2
-  refine WP.exists_execWithin ?_
   wram_exec * [zCode, Data.init_regs, Data.init_mem_zero]
   · have hs₁ : Block.HoldsList 1 s
         (Function.update (Data.init s : Data 16).mem (s.length + 1) s.length) := by
@@ -543,7 +540,6 @@ private theorem emptyMatchCode_spec {w : ℕ} (txt : List ℕ)
     s.mem outAddr = txt.length + 1 ∧
       (∀ i < j, s.mem (outAddr + 1 + i) = i) ∧
       Block.HoldsList 3 txt s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [emptyMatchCode]
   wram_loop_count P limit (txt.length + 1) cost 4 [hout]
   · ram_keep htxt
@@ -584,7 +580,7 @@ private theorem filterBody_spec {w : ℕ} (I : PatternTextInput)
     WP w filterBody s fun z t => t ≤ 9 ∧ z.regs regi = k + 1 ∧ FilterInv I (k + 1) z := by
   obtain ⟨hoc_le, spat, stxt, sz, ⟨ms, soc_ms, sms_holds, sms_pw, sms_mem⟩⟩ := hs
   have hread_z : s.mem (3 + I.pat.length + I.txt.length + (I.pat.length + k)) =
-      List.lcpLen (I.pat ++ I.txt) (I.txt.drop k) := by
+      lcpLen (I.pat ++ I.txt) (I.txt.drop k) := by
     have h1 := sz.get (I.pat.length + k) (by
       rw [length_zFunction, List.length_append]
       omega)
@@ -594,7 +590,7 @@ private theorem filterBody_spec {w : ℕ} (I : PatternTextInput)
     exact h1
   wram_exec * [filterBody, hidx, hread_z]
   · have hnot_pref : ¬(I.pat <+: I.txt.drop k) := fun hp =>
-      Nat.not_le.mpr hc (List.length_le_lcpLen_append_iff.mpr hp)
+      Nat.not_le.mpr hc (length_le_lcpLen_append_iff.mpr hp)
     refine ⟨by wram_simp, ?_, spat, stxt, sz,
       ms, by wram_simp [soc_ms], sms_holds, sms_pw, fun sh => ?_⟩
     · wram_simp
@@ -604,7 +600,7 @@ private theorem filterBody_spec {w : ℕ} (I : PatternTextInput)
       exact ⟨(Nat.lt_or_eq_of_le (Nat.le_of_lt_succ h1)).resolve_right
         (fun he => hnot_pref (he ▸ h2)), h2⟩
   · have hpref_here : I.pat <+: I.txt.drop k :=
-      List.length_le_lcpLen_append_iff.mp (Nat.not_lt.mp hc)
+      length_le_lcpLen_append_iff.mp (Nat.not_lt.mp hc)
     have haddr : 3 + 2 * (I.pat.length + I.txt.length) + (ms.length + 1) =
         3 + 2 * (I.pat.length + I.txt.length) + 1 + ms.length := by
       clear sms_mem hpref_here hread_z hc
@@ -698,7 +694,6 @@ theorem matchCode_exec {w : ℕ} (I : PatternTextInput)
       Block.HoldsList 3 I.pat y.mem ∧
       Block.HoldsList (3 + I.pat.length) I.txt y.mem := by
   obtain ⟨hm1, hm2, hall, hpat, htxt⟩ := I.init_blocks (r := 16)
-  refine WP.exists_execWithin ?_
   wram_exec * [matchCode, matchSetup, Data.init_regs, hm1, hm2]
   · wram_call (nonemptyMatchCode_spec I hc hw _
       ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,

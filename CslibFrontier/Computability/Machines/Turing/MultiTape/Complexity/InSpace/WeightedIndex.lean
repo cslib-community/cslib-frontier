@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Foundations.Data.Nat.WeightedIndex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Space for scanning a row of integer weights
@@ -23,13 +23,14 @@ stops at that column. Exhausting all columns returns the width.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.scanWeightedRow_inSpace` proves the common space bound
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.scanWeightedRow_inSpace` proves the common space
+  bound
   for selection from an implicitly given row.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 open Cslib Finset
 
@@ -47,39 +48,37 @@ private def consume (p : RowCursor × ℕ) : Option RowCursor :=
   else some ⟨p.1.width, p.1.column + 1, p.1.remaining - p.2⟩
 
 private theorem consume_inSpace :
-    ComputableInSpace consume (encProd encRowCursor encNat) (encSilentOption encRowCursor)
+    ComputableInSpaceWithOutput consume (encProd encRowCursor encNat) (encSilentOption encRowCursor)
       (fun p => (encProd encRowCursor encNat p).length) := by
-  have hc := fst encRowCursor encNat
-  have hw := snd encRowCursor encNat
-  have hr := encRowCursor_remaining_budget hc
-  exact budget_ite (budget_natLt hr hw) (budget_const none)
-    (budget_optionSome (encRowCursor_mk_budget (encRowCursor_width_budget hc)
-      (budget_natSucc (encRowCursor_column_budget hc)) (budget_natSub hr hw)))
+  space [consume]
 
 /-- Selecting a column from binary weights computed on demand fits the common workspace
 of the row width, the label, and the column-weight reader. The reader receives a binary column
 counter and the original read-only input. The budget covers the logarithm of the input length. -/
 theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
     {width label : α → ℕ} {weight : ℕ × α → ℕ} {S : α → ℕ}
-    (hn : ComputableInSpace width enc encNat S) (hx : ComputableInSpace label enc encNat S)
-    (hw : ComputableInSpace weight (encProd encNat enc) encNat
+    (hn : ComputableInSpaceWithOutput width enc encNat S)
+      (hx : ComputableInSpaceWithOutput label enc encNat S)
+    (hw : ComputableInSpaceWithOutput weight (encProd encNat enc) encNat
       fun p => (encNat p.1).length + S p.2)
     (hlog : ∀ a, Nat.log2 (enc a).length ≤ S a) :
-    ComputableInSpace (fun a => scanWeightedRow (width a) (fun i => weight (i, a)) (label a))
+    ComputableInSpaceWithOutput
+      (fun a => scanWeightedRow (width a) (fun i => weight (i, a)) (label a))
       enc encNat S := by
   let T (q : RowCursor × α) := (encRowCursor q.1).length + S q.2
   let step (q : RowCursor × α) : Option RowCursor :=
     if decide (q.1.column < q.1.width) then consume (q.1, weight (q.1.column, q.2)) else none
-  have hreg : ComputableInSpace (fun q : RowCursor × α => q.1) (encProd encRowCursor enc)
+  have hreg : ComputableInSpaceWithOutput (fun q : RowCursor × α => q.1) (encProd encRowCursor enc)
       encRowCursor T :=
     ((ComputableInLogSpace.fst encRowCursor enc).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun q => Nat.add_le_add_left (hlog q.2) _
-  have hweight : ComputableInSpace (fun q : RowCursor × α => weight (q.1.column, q.2))
+  have hweight : ComputableInSpaceWithOutput (fun q : RowCursor × α => weight (q.1.column, q.2))
       (encProd encRowCursor enc) encNat T :=
     hw.comp_logSpace_context (f := fun q : RowCursor × α => (q.1.column, q.2))
     (by fun_prop) (.of_le fun q => by
       simp only [encRowCursor_apply, encRowCursorFields, length_encProd]; omega) hlog
-  have hstep : ComputableInSpace step (encProd encRowCursor enc) (encSilentOption encRowCursor) T :=
+  have hstep :
+    ComputableInSpaceWithOutput step (encProd encRowCursor enc) (encSilentOption encRowCursor) T :=
     budget_ite (budget_natLt (encRowCursor_column_budget hreg) (encRowCursor_width_budget hreg))
       (budget_comp_linear consume_inSpace (budget_prod hreg hweight)) (budget_const none)
   let before (a : α) (j : ℕ) := ∑ i ∈ range j, weight (i, a)
@@ -118,4 +117,4 @@ theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
     simp only [T, cursor, encRowCursor_apply, encRowCursorFields, length_encProd]
     nlinarith [hcn a]
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

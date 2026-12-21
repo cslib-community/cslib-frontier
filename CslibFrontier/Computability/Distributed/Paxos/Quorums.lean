@@ -79,9 +79,9 @@ theorem acceptQuorum_nonempty {Q : Finset P} (hQ : Q ∈ qs.acceptQuorums) : Q.N
   (∃ Q₁ ∈ qs.prepareQuorums, Q₁ ⊆ Q) ∧ (∃ Q₂ ∈ qs.acceptQuorums, Q₂ ⊆ Q)
 
 /-- Supporting both phases is decidable by checking the two finite quorum families. -/
-instance instDecidableSupports (Q : Finset P) : Decidable (qs.Supports Q) := by
-  unfold Supports
-  infer_instance
+instance instDecidableSupports (Q : Finset P) : Decidable (qs.Supports Q) :=
+  inferInstanceAs (Decidable ((∃ Q₁ ∈ qs.prepareQuorums, Q₁ ⊆ Q) ∧
+    (∃ Q₂ ∈ qs.acceptQuorums, Q₂ ⊆ Q)))
 
 /-- A cohort supporting both phases contains at least one acceptor. -/
 theorem Supports.nonempty {qs : QuorumSystem P} {Q : Finset P}

@@ -95,7 +95,7 @@ proofs.
   Proofs*][GochtNordstrom2021]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL
 
@@ -106,22 +106,23 @@ open PBConstr
 /-! ### Unit propagation -/
 
 /-- The trail falsifies a term when the negation of its literal is on the trail. -/
-def falsified (ρ : List (Literal ℕ)) (t : ℕ × Literal ℕ) : Bool :=
+@[expose] def falsified (ρ : List (Literal ℕ)) (t : ℕ × Literal ℕ) : Bool :=
   ρ.contains (Std.Sat.Literal.negate t.2)
 
 /-- The coefficients of the terms the trail does not falsify, minus the degree. -/
-def slack (ρ : List (Literal ℕ)) (c : PBConstr) : ℤ :=
+@[expose] def slack (ρ : List (Literal ℕ)) (c : PBConstr) : ℤ :=
   (coeffSum (c.terms.filter fun t => !falsified ρ t) : ℤ) - c.degree
 
 /-- **Unit propagation** of `c` on the trail `ρ`: `none` on a conflict, and otherwise the trail
 extended by the literals `c` forces. -/
-def propagate (ρ : List (Literal ℕ)) (c : PBConstr) : Option (List (Literal ℕ)) :=
+@[expose] def propagate (ρ : List (Literal ℕ)) (c : PBConstr) : Option (List (Literal ℕ)) :=
   if slack ρ c < 0 then none
   else some ((c.terms.filter fun t =>
     !falsified ρ t && !ρ.contains t.2 && decide (slack ρ c < t.1)).map (·.2) ++ ρ)
 
 /-- `σ` makes every literal of the trail true. -/
-def Consistent (σ : ℕ → Bool) (ρ : List (Literal ℕ)) : Prop := ∀ l ∈ ρ, Literal.eval σ l = true
+@[expose] def Consistent (σ : ℕ → Bool) (ρ : List (Literal ℕ)) : Prop :=
+  ∀ l ∈ ρ, Literal.eval σ l = true
 
 theorem coeffSum_filter_add (ts : List (ℕ × Literal ℕ)) (p q : ℕ × Literal ℕ → Bool) :
     coeffSum (ts.filter p) =
@@ -161,7 +162,9 @@ theorem propagate_sound {σ : ℕ → Bool} {ρ : List (Literal ℕ)} {c : PBCon
     List.filter_congr fun t ht => by grind
   rw [htrue, ← lhs_eq_coeffSum_filter] at hsplit
   unfold Holds at hc
-  have hs : 0 ≤ slack ρ c := by unfold slack; omega
+  have hs : 0 ≤ slack ρ c := by
+    unfold slack
+    omega
   refine ⟨_, by rw [propagate, ite_eq_right (not_lt.mpr hs)], fun l hl => ?_⟩
   rcases List.mem_append.mp hl with hl | hl
   · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hl
@@ -185,11 +188,36 @@ theorem not_holds_of_propagate_eq_none {σ : ℕ → Bool} {ρ : List (Literal �
 /-! ### The database -/
 
 /-- The constraint numbered `n`. -/
-def lookup (db : List (ℕ × PBConstr)) (n : ℕ) : Option PBConstr :=
+@[expose] def lookup (db : List (ℕ × PBConstr)) (n : ℕ) : Option PBConstr :=
   (db.find? (·.1 == n)).map (·.2)
 
+theorem lookup_cons (n m : ℕ) (c : PBConstr) (l : List (ℕ × PBConstr)) :
+    lookup ((m, c) :: l) n = if m = n then some c else lookup l n := by
+  by_cases h : m = n <;> simp [lookup, h]
+
+theorem lookup_cons_self {m : ℕ} {c : PBConstr} {l : List (ℕ × PBConstr)} :
+    lookup ((m, c) :: l) m = some c := by
+  simp [lookup_cons]
+
+theorem lookup_filter_ne (l : List (ℕ × PBConstr)) (i n : ℕ) :
+    lookup (l.filter (·.1 != i)) n = if n = i then none else lookup l n := by
+  induction l with
+  | nil => simp [lookup]
+  | cons e l ih =>
+    obtain ⟨m, c⟩ := e
+    by_cases hm : m = i
+    · subst hm
+      rw [List.filter_cons_of_neg (by simp), ih, lookup_cons]
+      by_cases hn : n = m <;> simp [hn, eq_comm]
+    · rw [List.filter_cons_of_pos (by simpa using hm), lookup_cons, lookup_cons, ih]
+      by_cases hn : n = i <;> simp [hn, hm]
+
+theorem isSome_lookup_iff (l : List (ℕ × PBConstr)) (n : ℕ) :
+    (lookup l n).isSome ↔ ∃ e ∈ l, e.1 = n := by
+  simp [lookup, List.find?_isSome]
+
 /-- `σ` satisfies every constraint of the database. -/
-def AllHold (σ : ℕ → Bool) (db : List (ℕ × PBConstr)) : Prop := ∀ e ∈ db, e.2.Holds σ
+@[expose] def AllHold (σ : ℕ → Bool) (db : List (ℕ × PBConstr)) : Prop := ∀ e ∈ db, e.2.Holds σ
 
 theorem AllHold.lookup {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (h : AllHold σ db) {n : ℕ}
     {c : PBConstr} (hc : VeriPB.lookup db n = some c) : c.Holds σ := by
@@ -199,7 +227,7 @@ theorem AllHold.lookup {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (h : Al
 
 /-- The constraint numbered `n` is a contradiction, as `conclusion UNSAT : n` and the end of a
 `pbc` subproof require. -/
-def namesContra (db : List (ℕ × PBConstr)) (n : ℕ) : Bool :=
+@[expose] def namesContra (db : List (ℕ × PBConstr)) (n : ℕ) : Bool :=
   (lookup db n).any fun c => decide c.IsContradiction
 
 /-- A database naming a contradiction has no solution. -/
@@ -217,15 +245,15 @@ inductive Hint where
   | neg
   /-- The constraint with this number. -/
   | id (n : ℕ)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- The constraint a hint names. -/
-def resolve (db : List (ℕ × PBConstr)) (neg : PBConstr) : Hint → Option PBConstr
+@[expose] def resolve (db : List (ℕ × PBConstr)) (neg : PBConstr) : Hint → Option PBConstr
   | .neg => some neg
   | .id n => lookup db n
 
 /-- Propagate the hinted constraints in order; `true` at the first conflict. -/
-def rupHints (db : List (ℕ × PBConstr)) (neg : PBConstr) :
+@[expose] def rupHints (db : List (ℕ × PBConstr)) (neg : PBConstr) :
     List Hint → List (Literal ℕ) → Bool
   | [], _ => false
   | h :: hs, ρ =>
@@ -237,13 +265,13 @@ def rupHints (db : List (ℕ × PBConstr)) (neg : PBConstr) :
       | some ρ' => rupHints db neg hs ρ'
 
 /-- One round of propagation over a list of constraints: `none` on a conflict. -/
-def propRound : List PBConstr → List (Literal ℕ) → Option (List (Literal ℕ))
+@[expose] def propRound : List PBConstr → List (Literal ℕ) → Option (List (Literal ℕ))
   | [], ρ => some ρ
   | c :: cs, ρ => (propagate ρ c).bind (propRound cs)
 
 /-- Propagate all constraints, round after round, until a conflict (`true`) or a round that adds
 nothing (`false`); `fuel` bounds the number of rounds. -/
-def rupFix (cs : List PBConstr) : ℕ → List (Literal ℕ) → Bool
+@[expose] def rupFix (cs : List PBConstr) : ℕ → List (Literal ℕ) → Bool
   | 0, _ => false
   | fuel + 1, ρ =>
     match propRound cs ρ with
@@ -252,12 +280,12 @@ def rupFix (cs : List PBConstr) : ℕ → List (Literal ℕ) → Bool
 
 /-- **RUP**: `c` follows from the database by unit propagation from its negation, along the
 hints. -/
-def rup (db : List (ℕ × PBConstr)) (c : PBConstr) (hs : List Hint) : Bool :=
+@[expose] def rup (db : List (ℕ × PBConstr)) (c : PBConstr) (hs : List Hint) : Bool :=
   rupHints db c.negate hs []
 
 /-- **RUP without hints**, an extension of the kernel format: propagate the negation of `c` and
 every constraint of the database until a conflict or a fixpoint. -/
-def rupSearch (db : List (ℕ × PBConstr)) (c : PBConstr) : Bool :=
+@[expose] def rupSearch (db : List (ℕ × PBConstr)) (c : PBConstr) : Bool :=
   let cs := c.negate :: db.map (·.2)
   rupFix cs ((cs.map (·.terms.length)).sum + 1) []
 
@@ -328,11 +356,12 @@ inductive PolOp where
   | sat
   /-- `x w`: weaken the top constraint on the variable `x`. -/
   | weaken (v : ℕ)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- Run the operations of a `pol` step on a stack of constraints, top first. A missing operand,
 an unknown constraint number, or a multiplication or division by `0` fails. -/
-def polEval (db : List (ℕ × PBConstr)) : List PolOp → List PBConstr → Option (List PBConstr)
+@[expose] def polEval (db : List (ℕ × PBConstr)) :
+    List PolOp → List PBConstr → Option (List PBConstr)
   | [], st => some st
   | .id n :: ops, st => (lookup db n).bind fun c => polEval db ops (c :: st)
   | .lit l :: ops, st => polEval db ops (litAxiom l :: st)
@@ -348,7 +377,9 @@ theorem polEval_sound {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (hdb : A
       polEval db ops st = some st' → ∀ c ∈ st', c.Holds σ := by
   intro ops st st'
   fun_induction polEval db ops st with
-  | case1 => rintro hst ⟨⟩; exact hst
+  | case1 =>
+    rintro hst ⟨⟩
+    exact hst
   | case2 n ops st ih =>
     intro hst h
     obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
@@ -377,7 +408,7 @@ theorem polEval_sound {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (hdb : A
 negation of `G` takes the number `n`, the subproof runs from the database extended by it, and its
 result must name a contradiction `q`. Returns the next number after the subproof; the subproof's
 constraints are dropped. Used by `pbc` and by the `proofgoal` blocks of `red`. -/
-def subproofRefutes (run : List (ℕ × PBConstr) → ℕ → Option (List (ℕ × PBConstr) × ℕ))
+@[expose] def subproofRefutes (run : List (ℕ × PBConstr) → ℕ → Option (List (ℕ × PBConstr) × ℕ))
     (db : List (ℕ × PBConstr)) (n : ℕ) (G : PBConstr) (q : ℕ) : Option ℕ :=
   match run ((n, G.negate) :: db) (n + 1) with
   | some (db', n') => if namesContra db' q then some n' else none
@@ -421,7 +452,7 @@ inductive Step where
 mutual
 
 /-- Run one step on the database `db`, whose next number is `n`. -/
-def runStep (db : List (ℕ × PBConstr)) (n : ℕ) : Step → Option (List (ℕ × PBConstr) × ℕ)
+@[expose] def runStep (db : List (ℕ × PBConstr)) (n : ℕ) : Step → Option (List (ℕ × PBConstr) × ℕ)
   | .pol ops =>
     match polEval db ops [] with
     | some [c] => some ((n, c) :: db, n + 1)
@@ -437,7 +468,7 @@ def runStep (db : List (ℕ × PBConstr)) (n : ℕ) : Step → Option (List (ℕ
     else none
 
 /-- Run the steps in order. -/
-def runSteps (db : List (ℕ × PBConstr)) (n : ℕ) :
+@[expose] def runSteps (db : List (ℕ × PBConstr)) (n : ℕ) :
     List Step → Option (List (ℕ × PBConstr) × ℕ)
   | [] => some (db, n)
   | s :: ss =>
@@ -457,12 +488,12 @@ structure Proof where
   deriving Repr
 
 /-- The database of a formula: its constraints numbered from `1`, normalized. -/
-def initDb (F : List PBConstr) : List (ℕ × PBConstr) :=
+@[expose] def initDb (F : List PBConstr) : List (ℕ × PBConstr) :=
   F.zipIdx.map fun e => (e.2 + 1, e.1.normalize)
 
 /-- **The checker**: run the steps from the formula and check that the conclusion names a
 contradiction. -/
-def check (F : List PBConstr) (P : Proof) : Bool :=
+@[expose] def check (F : List PBConstr) (P : Proof) : Bool :=
   match runSteps (initDb F) (F.length + 1) P.steps with
   | some (db, _) => namesContra db P.conclusion
   | none => false

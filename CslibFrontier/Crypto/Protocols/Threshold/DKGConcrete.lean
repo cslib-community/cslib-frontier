@@ -29,7 +29,7 @@ This module packages the simulation-based DKG security results and non-rushing, 
 
 Boundary non-vacuity refutations (`Q = ∅` on `sdkgStaticRealExec` and `g = 0` on
 `sdkgNonRushingDisqualRealExec`) and downstream `Game.IndistinguishableWithin.of_reduction`
-composition are checked directly in `CslibFrontierTests.Crypto.ConcreteDkgBlindSig`.
+composition are checked directly in `CslibFrontierTests.Crypto.AdaptiveSigAndBatchTests`.
 
 ## Main definitions
 

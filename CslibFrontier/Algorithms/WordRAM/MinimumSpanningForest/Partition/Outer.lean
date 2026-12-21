@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterRound
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Perm
 
@@ -44,6 +43,7 @@ open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 open PartitionRoundWitness (prevVerts mem_prevVerts)
 open PartLayout (deadVerts)
+open scoped PartLayout
 
 private theorem list_take_sum_add_le {α : Type*} (f : α → ℕ) (xs : List α) (i : ℕ)
     (hi : i < xs.length) :
@@ -80,13 +80,10 @@ private theorem mem_prevVerts_length {n : ℕ} {rounds : List (PartitionRoundWit
   exact ⟨fun ⟨j, _, hx⟩ => ⟨_, ⟨j, j.isLt, rfl⟩, hx⟩,
     fun ⟨_, ⟨j, hj, h⟩, hx⟩ => ⟨⟨j, hj⟩, hj, h ▸ hx⟩⟩
 
-/-- Memory region modified by the outer loop: the Soft-Heap pool and workspace buffer. -/
 private abbrev outerModSet {w n : ℕ} (L : PartLayout w n) : Set ℕ :=
-  {x | InSHPool 0 0 (2 * L.es.length) (4 * L.es.length)
-      ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩ x ∨
+  {x | InSHPool 0 0 (2 * L.es.length) (4 * L.es.length) (L.emptySH 0 0) x ∨
     (L.bufBase ≤ x ∧ x < L.bufBase + (14 * n + 14 * L.es.length))}
 
-/-- Input edges whose workspace `edgeState` flag equals `v`, in input order. -/
 private abbrev edgeSlice {w n : ℕ} (L : PartLayout w n) (mem : ℕ → ℕ) (v : ℕ) :
     List (IndexedEdge n) :=
   ((List.finRange L.es.length).filter fun i =>
@@ -96,10 +93,8 @@ private abbrev edgeSlice {w n : ℕ} (L : PartLayout w n) (mem : ℕ → ℕ) (v
 private theorem outerModSet_agree_below_itemBase {w n : ℕ} {L : PartLayout w n}
     {s₀ s : Memory.State} (hfr₀ : s₀.frontier = L.bufBase + (14 * n + 14 * L.es.length))
     (hmod : Memory.Modifies (outerModSet L) s₀ s) :
-    ∀ x < L.itemBase, s.mem x = s₀.mem x := fun x hx =>
-  have := L.hit_nd; have := L.hnd_buf
-  hmod.mem_eq_of_not_mem (by omega) fun hm => hm.elim
-    (fun hp => by have := L.inSHPool_lt_bufBase rfl rfl hp; omega) (by omega)
+    ∀ x < L.itemBase, s.mem x = s₀.mem x := fun x _ =>
+  hmod.mem_eq_of_not_mem (by grind) (by grind)
 
 /-- Extending the set of edges carrying flag `v` by a disjoint duplicate-free index list appends
 those edges up to permutation. -/
@@ -114,17 +109,15 @@ private theorem edgeSlice_perm_append {w n : ℕ} {L : PartLayout w n} {m₁ m�
     hnd, fun x hx _ hy h => by subst h; simp [hdisj x hy] at hx⟩)
     ((List.nodup_finRange _).filter _)).mpr fun i => by simp [hiff]).map _
 
-/-- An edge `e` is not internal to round `q` and respects every DJP pop weight along `q`'s tree. -/
 private abbrev RoundBorder {n : ℕ} (q : PartitionRoundWitness n) (e : WeightedEdge n ℕ) : Prop :=
   ¬(e.u ∈ q.verts ∧ e.v ∈ q.verts) ∧
   ∀ s_step : Fin q.tree.numSteps,
     (e.u ∈ q.tree.treeVerts s_step.val ↔ e.v ∉ q.tree.treeVerts s_step.val) →
     q.tree.wPop s_step ≤ e.weight
 
-private structure OuterInvWitness {w n : ℕ} (L : PartLayout w n)
-    (t : ℕ) (a : PartOuterState) (s : Memory.State) where
-  rounds : List (PartitionRoundWitness n)
-  treeIndexedAll : List (IndexedEdge n)
+private structure OuterInvData {w n : ℕ} (L : PartLayout w n)
+    (t : ℕ) (a : PartOuterState) (s : Memory.State)
+    (rounds : List (PartitionRoundWitness n)) (treeIndexedAll : List (IndexedEdge n)) : Prop where
   ha_u : a.u = t
   hrounds_len : rounds.length = a.numComps
   hfr : s.frontier = L.bufBase + (14 * n + 14 * L.es.length)
@@ -172,250 +165,191 @@ private structure OuterInvWitness {w n : ℕ} (L : PartLayout w n)
     RoundBorder q (L.es[eIdx.val]'eIdx.isLt).toWeighted
   huncorr_tree : rounds.Pairwise fun q r => ∀ e ∈ r.tree.treeEdges, RoundBorder q e
 
+private def OuterInv {w n : ℕ} (L : PartLayout w n)
+    (t : ℕ) (a : PartOuterState) (s : Memory.State) : Prop :=
+  ∃ rounds treeIndexedAll, OuterInvData L t a s rounds treeIndexedAll
+
 private def outerPotFn {w n : ℕ} (L : PartLayout w n) (_k : ℕ) (a : PartOuterState)
     (s : Memory.State) : ℕ :=
   2465 * remDeg n L.offBase s.mem (deadVerts L s.mem) +
     295 * (2 * L.es.length - a.sh.itemCount) +
     6 * (2 * n - a.cLiftLen)
 
-/-- The edge and lift blocks of round `i` end within the prefixes `cEdgeLen` and `cLiftLen`. -/
 private theorem outerInv_take_sum_le {w n : ℕ} {L : PartLayout w n} {t : ℕ}
-    {a : PartOuterState} {s : Memory.State} (W : OuterInvWitness L t a s)
-    (i : Fin W.rounds.length) :
-    ((W.rounds.take i.val).map fun q => q.compLocal.length).sum +
-        (W.rounds[i.val]'i.isLt).compLocal.length ≤ a.cEdgeLen ∧
-      ((W.rounds.take i.val).map PartitionRoundWitness.numVerts).sum +
-        (W.rounds[i.val]'i.isLt).numVerts ≤ a.cLiftLen :=
+    {a : PartOuterState} {s : Memory.State} {rounds : List (PartitionRoundWitness n)}
+    {treeIndexedAll : List (IndexedEdge n)} (W : OuterInvData L t a s rounds treeIndexedAll)
+    (i : Fin rounds.length) :
+    ((rounds.take i.val).map fun q => q.compLocal.length).sum +
+        (rounds[i.val]'i.isLt).compLocal.length ≤ a.cEdgeLen ∧
+      ((rounds.take i.val).map PartitionRoundWitness.numVerts).sum +
+        (rounds[i.val]'i.isLt).numVerts ≤ a.cLiftLen :=
   ⟨W.hcEdgeLen ▸ list_take_sum_add_le _ _ i.val i.isLt,
     W.hcLiftLen ▸ list_take_sum_add_le _ _ i.val i.isLt⟩
 
-private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (ht : t < n)
-    (a : PartOuterState) (s : Memory.State) (W : OuterInvWitness L t a s)
-    (hcsr : HoldsUndirCSR L.offBase L.adjBase L.es s.mem)
-    (hin : HoldsIndexedEdges L.edgeBase L.es s.mem)
-    (hsimp_g : IsSimple (edgeEnds (L.es.map IndexedEdge.toWeighted))) :
-    partOuterStepSafe w (L.toEnv, a) s ∧
-    ∃ c, FramedTriple w s (partOuterStep (L.toEnv, a)) c (outerModSet L) fun a' s' =>
-      Nonempty (OuterInvWitness L (t + 1) a' s') ∧
-      c + outerPotFn L (t + 1) a' s' ≤ outerPotFn L t a s + 20 := by
-  let m := L.es.length
-  obtain rfl : a.u = t := W.ha_u
-  have hdead_lt : L.bufBase + a.u < s.frontier := by rw [W.hfr]; omega
-  have ha1_fit : Fits w (a.u + 1) := L.hfit_end.of_le (by omega)
-  by_cases hd0 : s.mem (L.bufBase + a.u) ≠ 0
-  · refine ⟨by rw [partOuterStepSafe_def]; exact ⟨L.h16, ha1_fit, hdead_lt, (absurd · hd0)⟩, 1, ?_⟩
-    rw [partOuterStep_def]; dsimp only [PartLayout.toEnv]
-    refine FramedTriple.read_bind hdead_lt ?_
-    rw [ite_eq_left hd0]
-    exact FramedTriple.pure (c := 0) ⟨⟨{ W with
-      ha_u := rfl
-      hdead_cov := fun x hx => (Nat.lt_succ_iff_lt_or_eq.mp hx).elim (W.hdead_cov x) (· ▸ hd0) }⟩,
-      by dsimp only [outerPotFn]; omega⟩
-  have hd0' : s.mem (L.bufBase + a.u) = 0 := not_ne_iff.mp hd0
-  have hrun := partRunRound_spec L s (fun x => s.mem (L.bufBase + x))
-    (fun x => s.mem (L.bufBase + n + x)) (fun i => s.mem (L.bufBase + 14 * n + i)) a.numComps
-    a.cEdgeLen a.cLiftLen a.mcLen a.tLen ⟨a.u, ht⟩ a.sh W.hfr W.hhib W.hhnb W.hhrt W.hhnc W.hsh
-    hcsr hin (fun _ _ => rfl) (fun _ _ => rfl) W.hincur_le hd0' (fun _ _ => rfl) hsimp_g
-    W.hnc_dead W.htLen_dead W.hcl_dead W.hclaim_card W.hcap_rem
-  dsimp only at hrun
-  rw [show (⟨a.u, a.numComps, a.cEdgeLen, a.cLiftLen, a.mcLen, a.tLen, a.sh⟩ : PartOuterState) = a
-    from rfl] at hrun
-  generalize h_a' : (Memory.spec 0).clientResult s (partRunRound (L.toEnv, a)) = a' at hrun
-  generalize h_s' : (Memory.spec 0).clientState s (partRunRound (L.toEnv, a)) = s' at hrun
-  obtain ⟨R⟩ := hrun
-  have := R.cEdgeLen_mono
-  have := R.mcLen_mono
-  have := R.liftLen_eq
-  have := R.treeLen_eq
+private abbrev partModBuf (buf n m cl₁ cl₂ nc t₁ t₂ ce₁ ce₂ mc₁ mc₂ x : ℕ) : Prop :=
+  (buf ≤ x ∧ x < buf + 4 * n) ∨ (buf + 4 * n + cl₁ ≤ x ∧ x < buf + 4 * n + cl₂) ∨
+  (buf + 6 * n + 3 * nc ≤ x ∧ x < buf + 6 * n + 3 * (nc + 1)) ∨ x = buf + 9 * n + nc ∨
+  (buf + 10 * n + 4 * t₁ ≤ x ∧ x < buf + 10 * n + 4 * t₂) ∨
+  (buf + 14 * n ≤ x ∧ x < buf + 14 * n + 2 * m) ∨
+  (buf + 14 * n + 2 * m + 4 * ce₁ ≤ x ∧ x < buf + 14 * n + 2 * m + 4 * ce₂) ∨
+  (buf + 14 * n + 6 * m + 4 * mc₁ ≤ x ∧ x < buf + 14 * n + 6 * m + 4 * mc₂)
+
+private abbrev partPrefix (buf n m cl nc t ce mc x : ℕ) : Prop :=
+  (buf + 4 * n ≤ x ∧ x < buf + 4 * n + cl) ∨ (buf + 6 * n ≤ x ∧ x < buf + 6 * n + 3 * nc) ∨
+  (buf + 9 * n ≤ x ∧ x < buf + 9 * n + nc) ∨ (buf + 10 * n ≤ x ∧ x < buf + 10 * n + 4 * t) ∨
+  (buf + 14 * n + 2 * m ≤ x ∧ x < buf + 14 * n + 2 * m + 4 * ce) ∨
+  (buf + 14 * n + 6 * m ≤ x ∧ x < buf + 14 * n + 6 * m + 4 * mc)
+
+private theorem partRound_mod_in_buf {buf n m cl₁ cl₂ nc t₁ t₂ ce₁ ce₂ mc₁ mc₂ x : ℕ}
+    (hcl : cl₂ ≤ 2 * n) (hnc : nc + 1 ≤ n) (ht : t₂ ≤ n) (hm : ce₂ + mc₂ ≤ m)
+    (h : partModBuf buf n m cl₁ cl₂ nc t₁ t₂ ce₁ ce₂ mc₁ mc₂ x) :
+    buf ≤ x ∧ x < buf + (14 * n + 14 * m) := by omega
+
+private theorem partRound_prefix_disjoint {buf n m cl₁ cl₂ nc t₁ t₂ ce₁ ce₂ mc₁ mc₂ x : ℕ}
+    (hcl : cl₂ ≤ 2 * n) (hnc : nc + 1 ≤ n) (ht : t₂ ≤ n) (hm : ce₂ + mc₂ ≤ m)
+    (hclm : cl₁ ≤ cl₂) (htm : t₁ ≤ t₂) (hcem : ce₁ ≤ ce₂) (hmcm : mc₁ ≤ mc₂)
+    (hpre : partPrefix buf n m cl₁ nc t₁ ce₁ mc₁ x) :
+    buf ≤ x ∧ ¬partModBuf buf n m cl₁ cl₂ nc t₁ t₂ ce₁ ce₂ mc₁ mc₂ x := by omega
+
+private theorem outerPot_step_le {n a₁ a₂ b cl cl' cost rnv : ℕ}
+    (hcost : cost + a₁ + a₂ ≤ b + 6 * rnv + 19) (hcleq : cl' = cl + rnv) (hcl1 : cl' ≤ 2 * n) :
+    cost + 1 + (a₁ + a₂ + 6 * (2 * n - cl')) ≤ b + 6 * (2 * n - cl) + 20 := by omega
+
+private theorem prefix_agree_of_round {w n : ℕ} {L : PartLayout w n}
+    {a a' : PartOuterState} {s s' : Memory.State} {u : Fin n}
+    (R : PartitionRoundExecution L s (fun x => s.mem (L.bufBase + x))
+      (fun x => s.mem (L.bufBase + n + x)) (fun i => s.mem (L.bufBase + 14 * n + i))
+      u a a' s') :
+    a'.cLiftLen ≤ 2 * n ∧
+    (∀ x, s'.mem x ≠ s.mem x → x ∈ outerModSet L) ∧
+    (∀ x, partPrefix L.bufBase n L.es.length a.cLiftLen a.numComps a.tLen a.cEdgeLen a.mcLen x →
+      s'.mem x = s.mem x) := by
   have hdead_le := (Finset.card_le_univ (L.deadVerts s'.mem)).trans_eq (Finset.card_fin n)
   have hcl_bound : a'.cLiftLen ≤ 2 * n := by
     linarith only [R.liftLen_le, R.numComps_le_dead, hdead_le]
   have hnc_bound : a.numComps + 1 ≤ n := R.numComps_le_dead.trans hdead_le
   have ht_bound : a'.tLen ≤ n := R.treeLen_le_dead.trans hdead_le
-  have hm_bound := (R.claimedCount.trans (Finset.card_filter_le _ _)).trans_eq (Finset.card_fin m)
-  have hmod_step : ∀ x, s'.mem x ≠ s.mem x → x ∈ outerModSet L := fun x hne => by
-    rcases R.modified x hne with h | h | h | h | h | h | h | h | h
-    · exact .inl h
-    all_goals right; omega
-  -- Earlier rounds' prefix slots lie outside every interval in `R.modified`.
-  have h_s'_agree : ∀ x,
-      (L.bufBase + 4 * n ≤ x ∧
-        (L.bufBase + 4 * n + a.cLiftLen ≤ x → L.bufBase + 6 * n ≤ x) ∧
-        (L.bufBase + 6 * n + 3 * a.numComps ≤ x → L.bufBase + 9 * n ≤ x) ∧
-        x ≠ L.bufBase + 9 * n + a.numComps ∧
-        (L.bufBase + 10 * n + 4 * a.tLen ≤ x → L.bufBase + 14 * n ≤ x) ∧
-        (L.bufBase + 14 * n ≤ x → L.bufBase + 14 * n + 2 * m ≤ x) ∧
-        (L.bufBase + 14 * n + 2 * m + 4 * a.cEdgeLen ≤ x → L.bufBase + 14 * n + 6 * m ≤ x) ∧
-        x < L.bufBase + 14 * n + 6 * m + 4 * a.mcLen) →
-      s'.mem x = s.mem x := fun x ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ => by
-    by_contra hne
-    rcases R.modified x hne with hp | hm | hm | hm | hm | hm | hm | hm | hm
-    · linarith only [L.inSHPool_lt_bufBase rfl rfl hp, h0]
-    · linarith only [hm.2, h0]
-    · linarith only [h1 hm.1, hm.2, hcl_bound]
-    · linarith only [h2 hm.1, hm.2, hnc_bound]
-    · exact h3 hm
-    · linarith only [h4 hm.1, hm.2, ht_bound]
-    · linarith only [h5 hm.1, hm.2]
-    · linarith only [h6 hm.1, hm.2, hm_bound]
-    · linarith only [hm.1, h7]
-  have hed_eq (i : Fin m) :
-      (s'.mem (L.bufBase + 14 * n + i.val) = 1 ↔
-        s.mem (L.bufBase + 14 * n + i.val) = 1 ∨ i ∈ R.emitted) ∧
-      (s'.mem (L.bufBase + 14 * n + i.val) = 2 ↔
-        s.mem (L.bufBase + 14 * n + i.val) = 2 ∨ i ∈ R.corrupt) ∧
-      (s'.mem (L.bufBase + 14 * n + i.val) = 0 →
-        s.mem (L.bufBase + 14 * n + i.val) = 0 ∧ i ∉ R.emitted ∧ i ∉ R.corrupt) ∧
-      s'.mem (L.bufBase + 14 * n + i.val) ≤ 2 := by
-    rw [R.edgeState_update i]; split_ifs with h1 h2
-    · have := ((R.mem_emitted_iff i).mp h1).1; simp [h1, R.emitted_not_corrupt i h1]; omega
-    · have := R.corrupt_unclaimed i h2; simp [h1, h2]; omega
-    · exact ⟨by simp [h1], by simp [h2], fun h0 => ⟨h0, h1, h2⟩, W.hedge_le i⟩
-  have hprev_dead : prevVerts W.rounds W.rounds.length = deadVerts L s.mem := by
-    ext x; simp [mem_prevVerts_length, deadVerts, W.hdead_iff]
-  have hmem_dead {j : ℕ} (hj : j < W.rounds.length) {x : Fin n} (hx : x ∈ (W.rounds[j]'hj).verts) :
-      x ∈ deadVerts L s.mem :=
+  have hm_bound :=
+    (R.claimedCount.trans (Finset.card_filter_le _ _)).trans_eq (Finset.card_fin L.es.length)
+  refine ⟨hcl_bound, fun x hne => (R.modified x hne).imp_right
+      (partRound_mod_in_buf hcl_bound hnc_bound ht_bound hm_bound),
+    fun x hreg => by_contra fun hne => ?_⟩
+  obtain ⟨h0, hnot⟩ := partRound_prefix_disjoint hcl_bound hnc_bound ht_bound hm_bound
+    (R.liftLen_eq ▸ Nat.le_add_right _ _) (R.treeLen_eq ▸ Nat.le_add_right _ _)
+    R.cEdgeLen_mono R.mcLen_mono hreg
+  exact (R.modified x hne).elim
+    (fun hp => absurd (L.inSHPool_lt_bufBase rfl rfl hp).2 (Nat.not_lt.mpr h0)) hnot
+
+private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (ht : t < n)
+    (a : PartOuterState) (s : Memory.State) {rounds : List (PartitionRoundWitness n)}
+    {treeIndexedAll : List (IndexedEdge n)} (W : OuterInvData L t a s rounds treeIndexedAll)
+    (hcsr : HoldsUndirCSR L.offBase L.adjBase L.es s.mem)
+    (hin : HoldsIndexedEdges L.edgeBase L.es s.mem)
+    (hsimp_g : IsSimple (edgeEnds (L.es.map IndexedEdge.toWeighted))) :
+    partOuterStepSafe w (L.toEnv, a) s ∧
+    ∃ c, FramedTriple w s (partOuterStep (L.toEnv, a)) c (outerModSet L) fun a' s' =>
+      OuterInv L (t + 1) a' s' ∧
+      c + outerPotFn L (t + 1) a' s' ≤ outerPotFn L t a s + 20 := by
+  obtain rfl : a.u = t := W.ha_u
+  have hdead_lt : L.bufBase + a.u < s.frontier := by grind [W.hfr]
+  have ha1_fit : Fits w (a.u + 1) := by fits [L.hfit_end]
+  by_cases hd0 : s.mem (L.bufBase + a.u) ≠ 0
+  · refine ⟨(partOuterStepSafe_def ..).mpr ⟨L.h16, ha1_fit, hdead_lt, (absurd · hd0)⟩, 1, ?_⟩
+    simp only [partOuterStep_def, PartLayout.toEnv]
+    framed_triple [ite_eq_left hd0]
+    exact ⟨⟨rounds, treeIndexedAll, { W with
+      ha_u := rfl
+      hdead_cov := fun x hx => (Nat.lt_succ_iff_lt_or_eq.mp hx).elim (W.hdead_cov x) (· ▸ hd0) }⟩,
+      by grind [outerPotFn]⟩
+  obtain ⟨R⟩ := partRunRound_spec L s (fun x => s.mem (L.bufBase + x))
+    (fun x => s.mem (L.bufBase + n + x)) (fun i => s.mem (L.bufBase + 14 * n + i)) a.numComps
+    a.cEdgeLen a.cLiftLen a.mcLen a.tLen ⟨a.u, ht⟩ a.sh W.hfr W.hhib W.hhnb W.hhrt W.hhnc W.hsh
+    hcsr hin (fun _ _ => rfl) (fun _ _ => rfl) W.hincur_le (not_ne_iff.mp hd0) (fun _ _ => rfl)
+    hsimp_g W.hnc_dead W.htLen_dead W.hcl_dead W.hclaim_card W.hcap_rem
+  obtain ⟨hcl_bound, hmod_step, h_s'_agree⟩ := prefix_agree_of_round R
+  obtain ⟨a', s', h_a', h_s', hft_r, -⟩ := (FramedTriple.of_realization (S := outerModSet L)
+    R.validHistory R.frontier_eq hmod_step).exists_eq
+  simp only [h_a', h_s'] at R hcl_bound h_s'_agree
+  have hed_eq := R.edgeState_cases W.hedge_le
+  have hprev_dead : prevVerts rounds rounds.length = deadVerts L s.mem :=
+    Finset.ext fun x => by simp [mem_prevVerts_length, deadVerts, W.hdead_iff]
+  have hd {j} (hj : j < rounds.length) {x} (hx : x ∈ rounds[j].verts) : x ∈ deadVerts L s.mem :=
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, (W.hdead_iff x).mpr ⟨_, List.getElem_mem hj, hx⟩⟩
-  have W' : OuterInvWitness L (a.u + 1) a' s' :=
-    { rounds := W.rounds ++ [R.round]
-      treeIndexedAll := W.treeIndexedAll ++ R.treeIndexed
-      ha_u := R.vertex_succ
-      hrounds_len := by simp [W.hrounds_len, R.numComps_succ]
-      hfr := R.frontier_eq.trans W.hfr
-      hhib := R.itemBase_eq
-      hhnb := R.nodeBase_eq
-      hhrt := R.rankThreshold_eq
-      hhnc := R.nodeCount_le
-      hsh := R.heap
-      hdead_cov := fun x hx => by
-        rw [R.dead_update ⟨x, by omega⟩]; split_ifs with hr
-        · exact one_ne_zero
-        · exact (Nat.lt_succ_iff_lt_or_eq.mp hx).elim (W.hdead_cov x)
-            fun h => absurd (h ▸ R.vertex_mem) hr
-      hdead_iff := fun x => by
-        rw [R.dead_update x]; by_cases hx : x ∈ R.round.verts <;> simp [hx, W.hdead_iff]
-      hincur_le := fun x hx => by
-        by_cases hr : (⟨x, hx⟩ : Fin n) ∈ R.round.verts
-        · rw [R.inCur_of_mem ⟨x, hx⟩ hr, R.numComps_succ]
-        · rw [R.inCur_of_notMem ⟨x, hx⟩ hr, R.numComps_succ]
-          exact (W.hincur_le x hx).trans (Nat.le_succ _)
-      hedge_le := fun i => (hed_eq i).2.2.2
-      hem_perm := by
-        simp only [List.flatMap_append, List.flatMap_singleton, R.compGlobal_eq]
-        exact (W.hem_perm.append_right _).trans <| edgeSlice_perm_append R.emitted_nodup
-          (fun i hi => by have := ((R.mem_emitted_iff i).mp hi).1; omega) fun i => (hed_eq i).1
-      hcr_perm := by
-        simp only [List.flatMap_append, List.flatMap_singleton, R.corrEdges_eq]
-        exact (W.hcr_perm.append_right _).trans <| edgeSlice_perm_append R.corrupt_nodup
-          (fun i hi => by have := R.corrupt_unclaimed i hi; omega) fun i => (hed_eq i).2.1
-      hcEdgeLen := by simp [← W.hcEdgeLen, R.compLocal_length]; omega
-      hcLiftLen := by simp [← W.hcLiftLen, R.liftLen_eq]
-      hcl_dead := R.numComps_succ ▸ R.liftLen_le
-      hnc_dead := R.numComps_succ ▸ R.numComps_le_dead
-      hmcLen := by simp [← W.hmcLen, R.corrEdges_eq, R.corrupt_length]; omega
-      hmc_bound := by
-        linarith only [W.hmc_bound, R.corruptCharge, Nat.sub_add_cancel R.mcLen_mono,
-          Nat.sub_add_cancel R.itemCount_mono]
-      hmc_mem := by
-        simp only [List.flatMap_append, List.flatMap_singleton]
-        exact holdsIndexedEdges_append
-          (W.hmc_mem.congr fun x hx1 hx2 => h_s'_agree x (by rw [← W.hmcLen] at hx2; omega))
-          (W.hmcLen ▸ R.corr_mem)
-      htLen := by simp [← W.htLen, R.treeLen_eq]
-      htLen_dead := R.treeLen_le_dead
-      htree_w := by simp [W.htree_w, R.treeIndexed_map]
-      htree_mem := holdsIndexedEdges_append
-        (W.htree_mem.congr fun x hx1 hx2 => h_s'_agree x (by rw [← W.htLen] at hx2; omega))
-        (W.htLen ▸ R.tree_mem)
-      hcap_rem := R.remainingCapacity
-      hclaim_card := R.claimedCount
-      hmeta := fun i => by
-        rcases getElem_append_singleton_cases i.isLt with ⟨hi_old, hget⟩ | ⟨hi_eq, hget⟩
-        · have old := W.hmeta ⟨i.val, hi_old⟩
-          obtain ⟨hce, hcl⟩ := outerInv_take_sum_le W ⟨i.val, hi_old⟩
-          have hi : i.val < a.numComps := W.hrounds_len ▸ hi_old
-          dsimp only at hce hcl old
-          rw [hget, List.take_append_of_le_length hi_old.le, prevVerts_append_singleton hi_old.le]
-          exact { old with
-            meta_numVerts := (h_s'_agree _ (by omega)).trans old.meta_numVerts
-            meta_numEdges := (h_s'_agree _ (by omega)).trans old.meta_numEdges
-            meta_edgeBase := (h_s'_agree _ (by omega)).trans old.meta_edgeBase
-            meta_liftBase := (h_s'_agree _ (by omega)).trans old.meta_liftBase
-            comp_mem := old.comp_mem.congr fun x hx₁ hx₂ => h_s'_agree x (by omega)
-            lift_mem := fun k => (h_s'_agree _ (by have := k.isLt; omega)).trans (old.lift_mem k) }
-        · rw [hget, hi_eq, List.take_append_of_le_length le_rfl, List.take_length,
-            prevVerts_append_singleton le_rfl, hprev_dead, W.hrounds_len,
-            ← W.hcEdgeLen, ← W.hcLiftLen]
-          exact R.stored
-      hstop := fun i => by
-        rcases getElem_append_singleton_cases i.isLt with ⟨hi_old, hget⟩ | ⟨hi_eq, hget⟩
-        · rcases W.hstop ⟨i.val, hi_old⟩ with h1 | h2 | ⟨hisol, hed⟩
-          · exact .inl (by rwa [hget])
-          · exact .inr (.inl (by rwa [hget, prevVerts_append_singleton hi_old.le]))
-          · refine .inr (.inr ⟨fun j hne => ?_, fun eIdx he1 =>
-              hget.symm ▸ hed eIdx ((hed_eq eIdx).2.2.1 he1).1⟩)
-            rw [hget]
-            rcases getElem_append_singleton_cases j.isLt with ⟨hj_old, hget_j⟩ | ⟨-, hget_j⟩
-            · rw [hget_j]
-              exact hisol ⟨j.val, hj_old⟩ fun h => hne (Fin.ext (Fin.mk.inj_iff.mp h))
-            · rw [hget_j]
-              rintro ⟨x, hx⟩
-              obtain ⟨hx1, hx2⟩ := Finset.mem_inter.mp hx
-              obtain ⟨hp, hlast⟩ := R.stored.last_of_dead x hx2 (hmem_dead hi_old hx1)
-              let k : Fin R.round.tree.numSteps := ⟨_, Nat.sub_lt hp Nat.one_pos⟩
-              obtain ⟨eIdx, he_eq, he0⟩ :=
-                R.treeEdge_source (List.mem_map.mpr ⟨k, List.mem_finRange _, rfl⟩)
-              obtain ⟨hu, hv⟩ := hed eIdx he0
-              rcases R.round.tree.ends_match k with ⟨_, h⟩ | ⟨_, h⟩
-              · exact hv ((show x = L.es[eIdx.val].v from
-                  hlast.trans (h.symm.trans (congrArg WeightedEdge.v he_eq).symm)) ▸ hx1)
-              · exact hu ((show x = L.es[eIdx.val].u from
-                  hlast.trans (h.symm.trans (congrArg WeightedEdge.u he_eq).symm)) ▸ hx1)
-        · rw [hget]
-          by_cases hnon : (R.round.verts ∩ deadVerts L s.mem).Nonempty
-          · exact .inr (.inl (by rwa [hi_eq, prevVerts_append_singleton le_rfl, hprev_dead]))
-          rcases R.stop with hsz | hnon2 | hem
-          · exact .inl hsz
-          · exact absurd hnon2 hnon
-          refine .inr (.inr ⟨fun j hne ⟨x, hx⟩ => ?_, fun eIdx he1 => ?_⟩)
-          · have hj_lt : j.val < W.rounds.length :=
-              lt_of_le_of_ne (Nat.lt_succ_iff.mp (by simpa using j.isLt))
-                fun h => hne (Fin.ext (h.trans hi_eq.symm))
-            rw [Finset.mem_inter, List.getElem_append_left hj_lt] at hx
-            exact hnon ⟨x, Finset.mem_inter.mpr ⟨hx.1, hmem_dead hj_lt hx.2⟩⟩
-          · obtain ⟨he0, hne_em, -⟩ := (hed_eq eIdx).2.2.1 he1
-            have hnot := fun hu hv => hne_em ((R.mem_emitted_iff eIdx).mpr ⟨he0, hu, hv⟩)
-            exact ⟨fun hu => hem eIdx he0 (iff_of_true hu (hnot hu)),
-              fun hv => hem eIdx he0 (iff_of_false (hnot · hv) (not_not.mpr hv))⟩
-      huncorr := fun q hq eIdx he1 =>
-        let ⟨he0, hne_em, hne_cr⟩ := (hed_eq eIdx).2.2.1 he1
-        (List.mem_append.mp hq).elim (W.huncorr q · eIdx he0) fun hq =>
-          List.mem_singleton.mp hq ▸
+  have hdeadSet' : deadVerts L s'.mem = deadVerts L s.mem ∪ R.round.verts :=
+    Finset.ext fun x => by by_cases hx : x ∈ R.round.verts <;> simp [R.dead_update x, hx, deadVerts]
+  refine ⟨(partOuterStepSafe_def ..).mpr ⟨L.h16, ha1_fit, hdead_lt, fun _ => R.safe⟩,
+    memoryCost (partRunRound (L.toEnv, a)) s + 1, ?_⟩
+  simp only [partOuterStep_def, PartLayout.toEnv]
+  framed_triple [ite_eq_right hd0]
+  refine ⟨⟨rounds ++ [R.round], treeIndexedAll ++ R.treeIndexed,
+      { ha_u := R.vertex_succ, hrounds_len := by simp [W.hrounds_len, R.numComps_succ]
+        hfr := R.frontier_eq.trans W.hfr, hhib := R.itemBase_eq, hhnb := R.nodeBase_eq
+        hhrt := R.rankThreshold_eq, hhnc := R.nodeCount_le, hsh := R.heap
+        hdead_cov := fun x hx => by grind [R.dead_update ⟨x, by omega⟩, R.vertex_mem, W.hdead_cov x]
+        hdead_iff := fun x => by grind [R.dead_update x, W.hdead_iff x]
+        hincur_le := fun x hx => by grind [R.inCur_of_mem ⟨x, hx⟩, R.inCur_of_notMem ⟨x, hx⟩,
+          R.numComps_succ, W.hincur_le x hx]
+        hedge_le := fun i => (hed_eq i).2.2.2
+        hem_perm := List.flatMap_append .. ▸ List.flatMap_singleton .. ▸ R.compGlobal_eq ▸
+          (W.hem_perm.append_right _).trans (edgeSlice_perm_append R.emitted_nodup
+            (fun i hi => by grind [(R.mem_emitted_iff i).mp hi]) fun i => (hed_eq i).1)
+        hcr_perm := List.flatMap_append .. ▸ List.flatMap_singleton .. ▸ R.corrEdges_eq ▸
+          (W.hcr_perm.append_right _).trans (edgeSlice_perm_append R.corrupt_nodup
+            (fun i hi => by grind [R.corrupt_unclaimed i hi]) fun i => (hed_eq i).2.1)
+        hcEdgeLen := by simp [← W.hcEdgeLen, R.compLocal_length, Nat.add_sub_of_le R.cEdgeLen_mono]
+        hcLiftLen := by simp [← W.hcLiftLen, R.liftLen_eq]
+        hcl_dead := R.numComps_succ ▸ R.liftLen_le, hnc_dead := R.numComps_succ ▸ R.numComps_le_dead
+        hmcLen := by
+          simp [← W.hmcLen, R.corrEdges_eq, R.corrupt_length, Nat.add_sub_of_le R.mcLen_mono]
+        hmc_bound := by grind [W.hmc_bound, R.corruptCharge, R.mcLen_mono, R.itemCount_mono]
+        hmc_mem := List.flatMap_append .. ▸ List.flatMap_singleton .. ▸ holdsIndexedEdges_append
+          (W.hmc_mem.congr fun x _ _ => h_s'_agree x (by grind [W.hmcLen])) (W.hmcLen ▸ R.corr_mem)
+        htLen := by simp [← W.htLen, R.treeLen_eq], htLen_dead := R.treeLen_le_dead
+        htree_w := by simp [W.htree_w, R.treeIndexed_map], hcap_rem := R.remainingCapacity
+        htree_mem := holdsIndexedEdges_append (W.htree_mem.congr fun x _ _ =>
+          h_s'_agree x (by grind [W.htLen])) (W.htLen ▸ R.tree_mem)
+        hclaim_card := R.claimedCount, hmeta := fun i => ?_, hstop := fun i => ?_
+        huncorr := fun q hq eIdx he1 => let ⟨he0, hne_em, hne_cr⟩ := (hed_eq eIdx).2.2.1 he1
+          (List.mem_append.mp hq).elim (W.huncorr q · eIdx he0) fun hq => List.mem_singleton.mp hq ▸
             ⟨fun ⟨hu, hv⟩ => hne_em ((R.mem_emitted_iff eIdx).mpr ⟨he0, hu, hv⟩),
               R.uncorrupted_weight eIdx he0 hne_em hne_cr⟩
-      huncorr_tree := List.pairwise_append.mpr ⟨W.huncorr_tree, List.pairwise_singleton _ _,
-        fun q hq _ hr' e he =>
-          let ⟨eIdx, h1, he0⟩ := R.treeEdge_source (List.mem_singleton.mp hr' ▸ he)
-          h1 ▸ W.huncorr q hq eIdx he0⟩ }
-  -- Amortized cost: the round is paid by the drop of `remDeg` and of the free Soft-Heap items.
-  have hdeadSet' : deadVerts L s'.mem = deadVerts L s.mem ∪ R.round.verts := by
-    ext x; by_cases hx : x ∈ R.round.verts <;> simp [R.dead_update x, hx, deadVerts]
-  have hft_r := FramedTriple.of_realization (S := outerModSet L) R.validHistory
-    (h_s' ▸ R.frontier_eq) (fun x hx => hmod_step x (h_s' ▸ hx))
-  refine ⟨by rw [partOuterStepSafe_def]; exact ⟨L.h16, ha1_fit, hdead_lt, fun _ => R.safe⟩,
-    memoryCost (partRunRound (L.toEnv, a)) s + 1, ?_⟩
-  rw [partOuterStep_def]; dsimp only [PartLayout.toEnv]
-  refine FramedTriple.read_bind hdead_lt ?_
-  rw [ite_eq_right hd0]
-  refine hft_r.mono le_rfl fun _ _ ⟨hr, hs⟩ => ?_
-  rw [hr, hs, h_a', h_s']
-  refine ⟨⟨W'⟩, ?_⟩
-  have hcost_r := R.cost; have := R.liftLen_eq
-  have := (Finset.card_le_univ (deadVerts L s.mem)).trans_eq (Finset.card_fin n)
-  have := W.hcl_dead; have := W.hnc_dead; have := W.hsh.ic_max; have := R.heap.ic_max
-  dsimp only [outerPotFn, PartLayout.toEnv, deadVerts] at hdeadSet' hcost_r ⊢
-  rw [hdeadSet'] at hcost_r ⊢
-  omega
+        huncorr_tree := List.pairwise_append.mpr ⟨W.huncorr_tree, List.pairwise_singleton _ _,
+          fun q hq _ hr' e he =>
+            let ⟨eIdx, h1, he0⟩ := R.treeEdge_source (List.mem_singleton.mp hr' ▸ he)
+            h1 ▸ W.huncorr q hq eIdx he0⟩ }⟩,
+    outerPot_step_le (by simpa only [outerPotFn, PartLayout.toEnv, hdeadSet'] using R.cost)
+      R.liftLen_eq hcl_bound⟩
+  · rcases getElem_append_singleton_cases i.isLt with ⟨hi_old, hget⟩ | ⟨hi_eq, hget⟩
+    · obtain ⟨hce, hcl⟩ := outerInv_take_sum_le W ⟨i.val, hi_old⟩
+      rw [hget, List.take_append_of_le_length hi_old.le, prevVerts_append_singleton hi_old.le]
+      refine (W.hmeta ⟨i.val, hi_old⟩).congr ?_ ?_ ?_ ?_ (fun x _ _ => ?_) (fun k => ?_) <;>
+        exact h_s'_agree _ (by grind [W.hrounds_len, Fin.isLt])
+    · rw [hget, hi_eq, List.take_append_of_le_length le_rfl, List.take_length,
+        prevVerts_append_singleton le_rfl, hprev_dead, W.hrounds_len, ← W.hcEdgeLen, ← W.hcLiftLen]
+      exact R.stored
+  · rcases getElem_append_singleton_cases i.isLt with ⟨hi_old, hget⟩ | ⟨hi_eq, hget⟩
+    · exact (W.hstop ⟨i.val, hi_old⟩).elim (fun h1 => .inl (hget.symm ▸ h1)) fun h =>
+        h.elim (fun h2 => .inr (.inl (by rwa [hget, prevVerts_append_singleton hi_old.le])))
+          fun ⟨hisol, hed⟩ => .inr (.inr ⟨fun j hne => hget.symm ▸
+            (getElem_append_singleton_cases j.isLt).elim
+              (fun ⟨hj, hg⟩ => hg.symm ▸ hisol ⟨j.val, hj⟩ (by grind [Fin.ext_iff]))
+              fun ⟨_, hg⟩ ⟨x, hx⟩ => by
+                obtain ⟨hx1, hx2⟩ := Finset.mem_inter.mp (hg ▸ hx)
+                obtain ⟨hp, hlast⟩ := R.stored.last_of_dead x hx2 (hd hi_old hx1)
+                let k : Fin R.round.tree.numSteps := ⟨_, Nat.sub_lt hp Nat.one_pos⟩
+                obtain ⟨eIdx, he_eq, he0⟩ :=
+                  R.treeEdge_source (List.mem_map.mpr ⟨k, List.mem_finRange _, rfl⟩)
+                grind [hed eIdx he0, R.round.tree.ends_match k,
+                  congrArg WeightedEdge.u he_eq, congrArg WeightedEdge.v he_eq],
+            fun eIdx he1 => hget.symm ▸ hed eIdx ((hed_eq eIdx).2.2.1 he1).1⟩)
+    · by_cases hnon : (R.round.verts ∩ deadVerts L s.mem).Nonempty
+      · exact .inr (.inl (by rwa [hget, hi_eq, prevVerts_append_singleton le_rfl, hprev_dead]))
+      exact hget.symm ▸ R.stop.elim .inl fun h => h.elim (absurd · hnon) fun hem => .inr (.inr ⟨
+        fun j hne ⟨x, hx⟩ =>
+          have hj : j.val < rounds.length := by grind [Fin.ext_iff, j.isLt]
+          have hx := Finset.mem_inter.mp (List.getElem_append_left hj ▸ hx)
+          hnon ⟨x, Finset.mem_inter.mpr ⟨hx.1, hd hj hx.2⟩⟩,
+        fun eIdx he1 => by grind [(hed_eq eIdx).2.2.1 he1, R.mem_emitted_iff eIdx, hem eIdx]⟩)
 
 private theorem partRunOuterLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     (hfr₀ : s₀.frontier = L.bufBase + (14 * n + 14 * L.es.length))
@@ -429,52 +363,31 @@ private theorem partRunOuterLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : M
     let d : PartSetupResult := ⟨L.toEnv, ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩⟩
     partRunOuterLoopSafe w d s₀ ∧
     FramedTriple w s₀ (partRunOuterLoop d) (5520 * L.es.length + 32 * n) (outerModSet L)
-      fun res s' => Nonempty (OuterInvWitness L n res s') := by
+      (OuterInv L n) := by
   let h₀ : SHHandle := ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩
   let st₀ : PartOuterState := ⟨0, 0, 0, 0, 0, 0, h₀⟩
   have hrem0 : remDeg n L.offBase s₀.mem (deadVerts L s₀.mem) = 2 * L.es.length := by
     have h0 : deadVerts L s₀.mem = ∅ := by ext x; simp [deadVerts, hz1 x.val (by omega)]
     rw [h0]; exact remDeg_empty hcsr₀
-  let W₀ : OuterInvWitness L 0 st₀ s₀ :=
-    { rounds := []
-      treeIndexedAll := []
-      ha_u := rfl
-      hrounds_len := rfl
-      hfr := hfr₀
-      hhib := rfl
-      hhnb := rfl
-      hhrt := rfl
-      hhnc := le_rfl
-      hsh := hsh₀
-      hdead_cov := fun _ hx => absurd hx (Nat.not_lt_zero _)
+  have hW₀ : OuterInv L 0 st₀ s₀ := ⟨[], [],
+    { ha_u := rfl, hrounds_len := rfl, hfr := hfr₀, hhib := rfl, hhnb := rfl, hhrt := rfl
+      hhnc := le_rfl, hsh := hsh₀, hdead_cov := fun _ hx => absurd hx (Nat.not_lt_zero _)
       hdead_iff := fun x => by simp [hz1 x.val (by omega)]
       hincur_le := fun x hx => (show s₀.mem (L.bufBase + n + x) = 0 by
         rw [Nat.add_assoc]; exact hz1 _ (by omega)).le
       hedge_le := fun i => by simp [hz2 i i.isLt]
-      hem_perm := by simp [edgeSlice, hz2]
-      hcr_perm := by simp [edgeSlice, hz2]
-      hcEdgeLen := rfl
-      hcLiftLen := rfl
-      hcl_dead := Nat.zero_le _
-      hnc_dead := Nat.zero_le _
-      hmcLen := rfl
-      hmc_bound := le_rfl
-      hmc_mem := fun _ hi => by simp at hi
-      htLen := rfl
-      htLen_dead := Nat.zero_le _
-      htree_w := rfl
+      hem_perm := by simp [edgeSlice, hz2], hcr_perm := by simp [edgeSlice, hz2]
+      hcEdgeLen := rfl, hcLiftLen := rfl, hcl_dead := Nat.zero_le _, hnc_dead := Nat.zero_le _
+      hmcLen := rfl, hmc_bound := le_rfl, hmc_mem := fun _ hi => by simp at hi
+      htLen := rfl, htLen_dead := Nat.zero_le _, htree_w := rfl
       htree_mem := fun _ hi => by simp at hi
       hcap_rem := by dsimp only [st₀, h₀]; rw [zero_add, hrem0]
-      hclaim_card := Nat.zero_le _
-      hmeta := fun i => i.elim0
-      hstop := fun i => i.elim0
-      huncorr := fun _ h => absurd h List.not_mem_nil
-      huncorr_tree := List.Pairwise.nil }
+      hclaim_card := Nat.zero_le _, hmeta := fun i => i.elim0, hstop := fun i => i.elim0
+      huncorr := fun _ h => absurd h List.not_mem_nil, huncorr_tree := List.Pairwise.nil }⟩
   obtain ⟨hsafe, hft⟩ := Memory.FramedTriple.iterate_state_potential (w := w) (s := s₀)
     (body := partOuterStep) (safe := partOuterStepSafe) (d := L.toEnv) (n := n) (B := 20)
-    (a₀ := st₀) (S := outerModSet L) (outerPotFn L)
-    (fun k a s => Nonempty (OuterInvWitness L k a s)) ⟨W₀⟩
-    (fun k hk a s ⟨W⟩ hmod =>
+    (a₀ := st₀) (S := outerModSet L) (outerPotFn L) (OuterInv L) hW₀
+    (fun k hk a s ⟨_, _, W⟩ hmod =>
       have hcongr := L.congr_below_itemBase (outerModSet_agree_below_itemBase hfr₀ hmod)
       partOuterStep_spec L k hk a s W (hcongr.2 hcsr₀) (hcongr.1 hin₀) hsimp_g)
     fun _ _ h _ => h
@@ -497,11 +410,11 @@ private theorem partRunRemLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Mem
         res.count = (edgeSlice L s₀.mem 0).length ∧ s'.frontier = s₀.frontier ∧
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges (L.bufBase + 14 * n + 10 * m) (edgeSlice L s₀.mem 0) s'.mem := by
-  have h16 := L.h16; have hn_pos := L.hn_pos
   let m := L.es.length
   let slice (k : ℕ) : List (IndexedEdge n) :=
     (((List.finRange m).take k).filter fun i =>
       decide (s₀.mem (L.bufBase + 14 * n + i.val) = 0)).map fun i => L.es[i.val]'i.isLt
+  have h16 := L.h16
   dsimp only
   rw [partRunRemLoopSafe_def, partRunRemLoop_def]
   exact (Memory.FramedTriple.iterate (w := w) (s := s₀) (body := partEmitRemStep)
@@ -512,42 +425,93 @@ private theorem partRunRemLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Mem
     ⟨rfl, rfl, rfl, hwf₀, fun _ hi => by simp [slice] at hi⟩
     (fun k hk a t ⟨ha1, hlen, hfr, hwf, hhold⟩ ⟨_, hframe⟩ => by
       subst ha1
-      have hcnt_le : a.count ≤ a.idx := by
-        rw [hlen, List.length_map]
-        exact (List.length_filter_le _ _).trans (List.length_take_le a.idx _)
+      have hcnt_le : a.count ≤ a.idx := hlen ▸ (List.length_map _).trans_le
+        ((List.length_filter_le _ _).trans (List.length_take_le a.idx _))
       have hst := hframe (L.bufBase + 14 * n + a.idx) (by omega) (by region_omega)
-      have := L.edge_lt_itemBase; have := L.hit_nd; have := L.hnd_buf
-      obtain ⟨hsafe_cp, hvh_cp, _, hfr_cp, hwf_cp, hmod_cp, hval_cp⟩ :=
-        partCopyIndexedEdge_spec (srcBase := L.edgeBase) (dstBase := L.bufBase + 14 * n + 10 * m)
-          (srcIdx := a.idx) (dstIdx := a.count) h16 hwf
-          (by rw [hfr, hfr₀]; omega) (by rw [hfr, hfr₀]; omega)
-      have hft_cp := FramedTriple.of_realization
-        (S := Set.Ico (L.bufBase + 14 * n + 10 * m + 4 * a.count)
-          (L.bufBase + 14 * n + 10 * m + 4 * a.count + 4))
-        hvh_cp hfr_cp fun x hx => by_contra fun h => hx (hmod_cp x h)
+      have := L.edge_lt_bufBase
+      have hft_cp := partCopyIndexedEdge_framed L (t := t) (e := ⟨a.idx, hk⟩)
+        (dst := L.bufBase + 14 * n + 10 * m) (c := a.count)
+        (hin₀.congr fun x _ _ => hframe x (by omega) (by region_omega))
+        (fun x _ => hwf.mem_fits x) (by grind) (by grind)
+      obtain ⟨_, t', -, h_t', hft_cp_eq, hm_cp, hfr_cp, hhold_cp⟩ := hft_cp.exists_eq
       refine ⟨by
-        rw [partEmitRemStepSafe_def]; dsimp only
-        exact ⟨h16, L.hfit_end.of_le (by omega), L.hfit_end.of_le (by omega),
-          L.hfit_end.of_le (by omega), by omega, fun _ => hsafe_cp⟩, ?_⟩
-      rw [partEmitRemStep_def]; framed_triple
-      · rename_i hed0; rw [hst] at hed0
+        rw [partEmitRemStepSafe_def]
+        dsimp only [m]
+        exact ⟨h16, by fits [L.hfit_end], by fits [L.hfit_end], by fits [L.hfit_end], by omega,
+          fun _ => by rw [partCopyIndexedEdgeSafe_def]; exact ⟨h16, by grind, by grind⟩⟩, ?_⟩
+      rw [partEmitRemStep_def]
+      framed_triple
+      · rename_i hed0
         have hsucc : slice (a.idx + 1) = slice a.idx ++ [L.es[a.idx]'hk] := by
-          simp [slice, List.take_add_one, hk, hed0]
-        refine ⟨rfl, by rw [hsucc]; simp [hlen], hfr_cp.trans hfr, hwf_cp, ?_⟩
-        rw [hsucc]
-        refine holdsIndexedEdges_append (hhold.congr fun x hx1 hx2 => hmod_cp x (by omega))
-          fun i hi => ?_
-        obtain rfl : i = 0 := by simpa using hi
-        have he_s := (hin₀.congr fun x _ _ => hframe x (by omega) (by region_omega)) a.idx hk
-        rw [← hlen]
-        simpa [hval_cp.1, hval_cp.2.1, hval_cp.2.2.1, hval_cp.2.2.2] using he_s
-      · rename_i hed0; rw [hst] at hed0
-        have hsucc : slice (a.idx + 1) = slice a.idx := by simp [slice, List.take_add_one, hk, hed0]
-        exact ⟨rfl, by rw [hsucc, hlen], hfr, hwf, hsucc.symm ▸ hhold⟩)
-    fun _ _ ⟨_, hlen, hfr, hwf, hhold⟩ _ => by
+          simp [slice, List.take_add_one, hk, hst ▸ hed0]
+        refine ⟨rfl, by simp [hsucc, hlen], hfr_cp.trans hfr,
+          h_t' ▸ wellFormed_clientState hwf (framedTriple_iff_realization.mp hft_cp).1,
+          hsucc ▸ holdsIndexedEdges_append (hhold.congr fun x _ _ =>
+            hm_cp.mem_eq_of_not_mem (by grind) (by region_omega)) (hlen ▸ hhold_cp)⟩
+      · rename_i hed0
+        have hsucc : slice (a.idx + 1) = slice a.idx := by
+          simp [slice, List.take_add_one, hk, hst ▸ hed0]
+        exact ⟨rfl, hsucc ▸ hlen, hfr, hwf, hsucc.symm ▸ hhold⟩)
+    fun _ _ ⟨_, hlen, hfr, hwf, hhold⟩ _ =>
       have hm_eq : slice m = edgeSlice L s₀.mem 0 := by
         simp [slice, edgeSlice, m, List.take_of_length_le]
-      exact ⟨hm_eq ▸ hlen, hfr, hwf, hm_eq ▸ hhold⟩).imp_left (⟨h16, ·⟩)
+      ⟨hm_eq ▸ hlen, hfr, hwf, hm_eq ▸ hhold⟩).imp_left (⟨h16, ·⟩)
+
+private theorem part_final_bounds {w n tl nc ic rd mc hrem ce cl ccBase fr : ℕ}
+    (L : PartLayout w n) (hinit : L.initFrontier = fr)
+    (hbb : L.bufBase = fr + (2 * n + 4 * L.es.length + 1) +
+      (3 * (2 * L.es.length + 1) + 12 * (4 * L.es.length + 1)))
+    (htl : tl ≤ n) (hnc : nc ≤ n) (hmc_ic : 16 * mc ≤ ic) (hcap : ic + rd ≤ 2 * L.es.length)
+    (hhrem : hrem ≤ L.es.length) (hce : ce + mc ≤ L.es.length) (hcl : cl ≤ 2 * n)
+    (hcc1 : ccBase = L.bufBase + (14 * n + 14 * L.es.length) + (2 * n + 4 * tl + 1)) :
+    let m := L.es.length
+    let buf := L.bufBase
+    let fr' := buf + (14 * n + 14 * m) + (4 * n + 4 * tl + 1)
+    let b10 := buf + 14 * n + 10 * m
+    fr ≤ fr' ∧ fr' ≤ fr + 72 * (m + n + 1) ∧ nc ≤ n ∧ mc ≤ m / 8 ∧
+    ccBase + n ≤ fr' ∧ b10 ≤ buf + (14 * n + 14 * m) ∧ buf + (14 * n + 14 * m) ≤ fr' ∧
+    (fr ≤ buf + 6 * n ∧ fr ≤ buf + 9 * n ∧ fr ≤ buf + 14 * n + 6 * m ∧
+      fr ≤ b10 ∧ fr ≤ ccBase) ∧
+    buf + 14 * n + 6 * m + 4 * mc ≤ b10 ∧
+    buf + 14 * n + 10 * m + 4 * hrem ≤ buf + (14 * n + 14 * m) ∧
+    buf + 6 * n + 3 * nc ≤ b10 ∧ buf + 9 * n + nc ≤ b10 ∧
+    buf + 14 * n + 2 * m + 4 * ce ≤ b10 ∧ buf + 4 * n + cl ≤ b10 ∧
+    fr ≤ L.itemBase ∧ fr ≤ buf + 14 * n + 2 * m ∧ fr ≤ buf + 4 * n := by
+  have := L.hoff_ge; have := L.hoff_adj; have := L.hadj_it; omega
+
+private theorem OuterInvData.edge_perm_all {w n t : ℕ} {L : PartLayout w n} {a : PartOuterState}
+    {s : Memory.State} {rounds : List (PartitionRoundWitness n)}
+    {treeIndexedAll : List (IndexedEdge n)} (W : OuterInvData L t a s rounds treeIndexedAll) :
+    ((rounds.flatMap PartitionRoundWitness.compGlobal) ++ edgeSlice L s.mem 0 ++
+      (rounds.flatMap PartitionRoundWitness.corrEdges)).Perm L.es := by
+  have hperm_fin := List.flatMap_filter_key_perm (keys := [1, 0, 2])
+    (xs := List.finRange L.es.length) (fun i => s.mem (L.bufBase + 14 * n + i.val))
+    (by decide) fun i _ => by have := W.hedge_le i; simp; omega
+  exact ((W.hem_perm.append_right (edgeSlice L s.mem 0)).append W.hcr_perm).trans <| by
+    simpa [edgeSlice, ← List.map_append, List.append_assoc, ← List.ofFn_eq_map,
+      List.ofFn_getElem] using hperm_fin.map fun i => L.es[i.val]'i.isLt
+
+private theorem OuterInvData.stop_to_exists {w n t : ℕ} {L : PartLayout w n} {a : PartOuterState}
+    {s : Memory.State} {rounds : List (PartitionRoundWitness n)}
+    {treeIndexedAll : List (IndexedEdge n)} (W : OuterInvData L t a s rounds treeIndexedAll)
+    (i : Fin rounds.length) :
+    L.maxsize ≤ (rounds[i.val]'i.isLt).verts.card ∨
+    (∃ j : Fin rounds.length, j.val < i.val ∧
+      ((rounds[i.val]'i.isLt).verts ∩ (rounds[j.val]'j.isLt).verts).Nonempty) ∨
+    ((∀ j : Fin rounds.length, j ≠ i →
+      ¬((rounds[i.val]'i.isLt).verts ∩ (rounds[j.val]'j.isLt).verts).Nonempty) ∧
+      ∀ e ∈ edgeSlice L s.mem 0, e.u ∉ (rounds[i.val]'i.isLt).verts ∧
+        e.v ∉ (rounds[i.val]'i.isLt).verts) := by
+  rcases W.hstop i with h1 | ⟨x, hx⟩ | ⟨h3a, h3b⟩
+  · exact .inl h1
+  · rw [Finset.mem_inter, mem_prevVerts] at hx
+    obtain ⟨hxi, j, hji, hxj⟩ := hx
+    exact .inr (.inl ⟨j, hji, x, Finset.mem_inter.mpr ⟨hxi, hxj⟩⟩)
+  · refine .inr (.inr ⟨h3a, fun e he => ?_⟩)
+    obtain ⟨eIdx, he0, rfl⟩ : ∃ eIdx : Fin L.es.length,
+        s.mem (L.bufBase + 14 * n + eIdx.val) = 0 ∧ L.es[eIdx.val]'eIdx.isLt = e := by
+      simpa [edgeSlice] using he
+    exact h3b eIdx he0
 
 /-- Full specification of `partitionProg` (step toward Theorem 5.8 of [PettieRamachandran2002]
 #8624), specializing [PettieRamachandran2002] §3.2 (Fig. 2, p. 21) `Partition(G, t, ε)` with
@@ -638,147 +602,101 @@ theorem partitionProg_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge 
   by_cases hn0 : n = 0
   · subst hn0
     obtain rfl : es = [] := List.eq_nil_iff_forall_not_mem.mpr fun e _ => Fin.elim0 e.u
-    have hprog : ∀ m, partitionProg ⟨0, m, edgeBase, maxsize⟩ = pure ⟨0, 0, 0, 0, 0, 0, 0, 0, 0⟩ :=
-      fun _ => by rw [partitionProg_def]; simp only [↓reduceIte]
-    dsimp only
-    rw [hprog, StateTransitionSpec.clientResult_pure, StateTransitionSpec.clientState_pure,
-      memoryCost_pure, partitionProgSafe_def]
-    refine ⟨⟨h16, fun h => absurd rfl h⟩, validHistory_pure w s _, hwf, fun _ _ => rfl, le_rfl,
-      Nat.le_add_right _ _, Nat.zero_le _, le_rfl, le_rfl, le_rfl, le_rfl, Nat.zero_le _,
-      Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, fun h => absurd rfl h,
-      [], [], Fin.elim0, rfl, rfl, List.Subperm.refl _, List.Perm.refl _, rfl,
-      fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ hi => absurd hi (Nat.not_lt_zero _),
-      fun u => u.elim0, fun b => b.elim0, fun x => x.elim0, fun x => x.elim0,
-      by constructor <;> exact fun i => i.elim0, fun i => i.elim0, fun i => i.elim0,
-      fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
-  have hn_pos : 1 ≤ n := Nat.pos_of_ne_zero hn0
-  -- Stage 1: `partSetup` builds the CSR, the Soft-Heap pool and the zeroed workspace.
-  have hsetup := partSetup_spec h16 hwf hn_pos hmax_pos hin hin_lt hfit
-  dsimp only at hsetup
-  generalize h_setup : (Memory.spec 0).clientResult s
-    (partSetup ⟨n, es.length, edgeBase, maxsize⟩) = setup at hsetup
-  generalize h_s1 : (Memory.spec 0).clientState s
-    (partSetup ⟨n, es.length, edgeBase, maxsize⟩) = s₁ at hsetup
-  obtain ⟨env, sh⟩ := setup
-  dsimp only at hsetup
-  obtain ⟨hsafe1, hvh1, hcost1, -, -, -, -, hs_bb, hs_h, hs1_fr, -, hfr1_mem, hin1, hcsr1,
-    hsh1, hz1, hz2, L, hL_env, rfl, rfl, rfl, -, -, hL_it, hL_nd, -, hL_init⟩ := hsetup
+    simp only [List.length_nil]
+    rw [show partitionProg ⟨0, 0, edgeBase, maxsize⟩ = pure ⟨0, 0, 0, 0, 0, 0, 0, 0, 0⟩ from by
+        simp [partitionProg_def], StateTransitionSpec.clientResult_pure,
+      StateTransitionSpec.clientState_pure, memoryCost_pure, partitionProgSafe_def]
+    simp [h16, hwf, validHistory_pure w s _, HoldsIndexedEdges, Function.Surjective,
+      show PartitionRoundMeta maxsize 0 0 [] s.mem from by constructor <;> exact fun i => i.elim0]
+  have hsetup := partSetup_spec h16 hwf (Nat.pos_of_ne_zero hn0) hmax_pos hin hin_lt hfit
+  obtain ⟨⟨env, sh⟩, s₁, h_setup, h_s1, hft1, -⟩ :=
+    (FramedTriple.univ_of_realization hsetup.2.1 le_rfl rfl rfl).exists_eq
+  obtain ⟨hsafe1, -, hcost1, -, -, -, -, hs_bb, hs_h, hs1_fr, -, hfr1_mem, hin1, hcsr1,
+    hsh1, hz1, hz2, L, hL_env, rfl, rfl, rfl, -, -, hL_it, hL_nd, -, hL_init⟩ :=
+    by simpa only [h_setup, h_s1] using hsetup
   subst hL_env
-  obtain rfl : sh = ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩ := by
-    rw [hs_h, hL_it, hL_nd]
+  obtain rfl : sh = L.emptySH 0 0 := by rw [PartLayout.emptySH, hs_h, hL_it, hL_nd]
   dsimp only [PartLayout.toEnv] at hs_bb hs1_fr
-  have hft1 := FramedTriple.univ_of_realization hvh1 hcost1 h_setup h_s1
-  -- Stage 2: the outer vertex scan runs the rounds.
   obtain ⟨hsafe2, houter⟩ := partRunOuterLoop_spec L s₁ hs1_fr hsh1 hcsr1 hin1 hz1 hz2 hsimp
-  obtain ⟨res, s₂, h_res, h_s2, hft2, hmod2, ⟨W⟩⟩ := houter.exists_eq
-  -- Stage 3: the remaining (unclaimed) edges are collected.
+  obtain ⟨res, s₂, h_res, h_s2, hft2, hmod2, rounds, treeIndexedAll, W⟩ := houter.exists_eq
   have hs2_agree := outerModSet_agree_below_itemBase hs1_fr hmod2
   obtain ⟨hsafe3, hrem⟩ :=
     partRunRemLoop_spec L s₂ W.hsh.wf W.hfr ((L.congr_below_itemBase hs2_agree).1 hin1)
   obtain ⟨hRem, s₃, h_hRem, h_s3, hft3, hmod3, hhRem_len, hs3_fr, hwf3, hhold_rem⟩ := hrem.exists_eq
   have hdead_le_n := (Finset.card_le_univ (deadVerts L s₂.mem)).trans_eq (Finset.card_fin n)
-  have htl := W.htLen; have hfr2 := W.hfr
+  have hs3_fr' := hs3_fr.trans W.hfr
   have htl_le_n : res.tLen ≤ n := W.htLen_dead.trans hdead_le_n
   have hs3_agree_pre : ∀ a < L.bufBase + 14 * n + 10 * L.es.length, s₃.mem a = s₂.mem a :=
     fun a ha => hmod3.mem_eq_of_not_mem (by omega) (by region_omega)
-  have htree_s3 : HoldsIndexedEdges (L.bufBase + 10 * n) W.treeIndexedAll s₃.mem :=
-    W.htree_mem.congr fun x _ _ => hs3_agree_pre x (by omega)
-  -- Stage 4: `connectedComponentsProg` labels the conglomerates of the round trees.
-  have hcc := connectedComponentsProg_spec h16 hwf3 htree_s3 (by omega)
-    (L.hfit_end.of_le (by omega))
+  have htree_s3 : HoldsIndexedEdges (L.bufBase + 10 * n) treeIndexedAll s₃.mem :=
+    W.htree_mem.congr fun x _ _ => hs3_agree_pre x (by linarith only [W.htLen, htl_le_n, ‹_›])
+  have hcc := connectedComponentsProg_spec h16 hwf3 htree_s3
+    (by linarith only [W.htLen, htl_le_n, hs3_fr'])
+    (by fits [L.hfit_end, W.htLen, htl_le_n, hs3_fr'])
   rw [← W.htLen] at hcc
   obtain ⟨cc, s₄, h_cc, h_s4, hft4, hmod4,
     hcc1, hcc2, hs4_fr, hwf4, hcc_lt, hcc_surj, hcc_rel, -⟩ := hcc.exists_eq
-  -- The four stages compose into `partitionProg`.
-  have hrun : FramedTriple w s (partitionProg ⟨n, L.es.length, L.edgeBase, L.maxsize⟩)
-      (6000 * (L.es.length + n)) Set.univ fun r t =>
-        r = ⟨res.numComps, L.bufBase + 6 * n, L.bufBase + 9 * n,
-          L.bufBase + 14 * n + 6 * L.es.length, res.mcLen, L.bufBase + 14 * n + 10 * L.es.length,
-          hRem.count, cc.compBase, cc.numComps⟩ ∧ t = s₄ := by
+  obtain ⟨hvh, hcost, -, hres_eq, hst_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
+    (p := partitionProg ⟨n, L.es.length, L.edgeBase, L.maxsize⟩) (c := 6000 * (L.es.length + n))
+    (S := Set.univ) (Q := fun r t => r = ⟨res.numComps, L.bufBase + 6 * n, L.bufBase + 9 * n,
+      L.bufBase + 14 * n + 6 * L.es.length, res.mcLen, L.bufBase + 14 * n + 10 * L.es.length,
+      hRem.count, cc.compBase, cc.numComps⟩ ∧ t = s₄)).mp (by
     rw [partitionProg_def, ite_eq_right hn0]
     dsimp only [PartLayout.toEnv] at hft2 ⊢
-    framed_triple
-  obtain ⟨hvh, hcost, -, hres_eq, hst_eq⟩ := framedTriple_iff_realization.mp hrun
-  have hsafe : partitionProgSafe w ⟨n, L.es.length, L.edgeBase, L.maxsize⟩ s := by
-    rw [partitionProgSafe_def]
-    refine ⟨h16, fun _ => ?_⟩
-    dsimp only; rw [h_setup, h_s1, h_res, h_s2]
-    dsimp only [PartLayout.toEnv]; rw [h_s3]
-    refine ⟨L.hfit_end.of_le (by omega), hsafe1, hsafe2, hsafe3,
-      by omega, L.hfit_end.of_le (by omega), fun j hj => ?_⟩
-    have hj_t : j < W.treeIndexedAll.length := htl ▸ hj
-    have hej := htree_s3 j hj_t
-    exact ⟨hej.1 ▸ (W.treeIndexedAll[j]'hj_t).u.isLt, hej.2.1 ▸ (W.treeIndexedAll[j]'hj_t).v.isLt⟩
-  let conglomFn : Fin n → Fin cc.numComps := fun u => ⟨s₄.mem (cc.compBase + u.val), hcc_lt u⟩
-  have hs_le_it : s.frontier ≤ L.itemBase := by
-    have := L.hoff_ge; have := L.hoff_adj; have := L.hadj_it; omega
+    framed_triple)
+  have hhRem_le : hRem.count ≤ L.es.length := hhRem_len ▸ (List.length_map _).trans_le
+    ((List.length_filter_le _ _).trans_eq List.length_finRange)
+  obtain ⟨hb1, hb2, hb3, hb4, hb9, hb10_14, h14_fr, hb10, hmc_ub, hrem_ub,
+      hmeta_ub, hlm_ub, hce_ub, hcl_ub, hs_le_it, hce_ge, hcl_ge⟩ :=
+    part_final_bounds (cl := res.cLiftLen) L hL_init hs_bb htl_le_n
+      (W.hnc_dead.trans hdead_le_n) W.hmc_bound W.hcap_rem hhRem_le
+      ((W.hclaim_card.trans (Finset.card_filter_le _ _)).trans_eq (Finset.card_fin _))
+      (by linarith only [W.hcl_dead, W.hnc_dead, hdead_le_n])
+      (hcc1.trans (congrArg (· + _) hs3_fr'))
   have hs4_agree_buf : ∀ a < L.bufBase + (14 * n + 14 * L.es.length), s₄.mem a = s₃.mem a :=
     fun a ha => hmod4.mem_eq_of_not_mem (by omega) (Set.notMem_empty a)
   have hs42 : ∀ a < L.bufBase + 14 * n + 10 * L.es.length, s₄.mem a = s₂.mem a :=
-    fun a ha => (hs4_agree_buf a (by omega)).trans (hs3_agree_pre a ha)
-  have hframe_s4 : ∀ a < s.frontier, s₄.mem a = s.mem a := fun a ha =>
-    (hs42 a (by have := L.hit_nd; have := L.hnd_buf; omega)).trans
-      ((hs2_agree a (by omega)).trans (hfr1_mem a ha))
-  let H_rem : List (IndexedEdge n) := edgeSlice L s₂.mem 0
-  have hH_rem_mem : ∀ e ∈ H_rem,
-      ∃ eIdx : Fin L.es.length, s₂.mem (L.bufBase + 14 * n + eIdx.val) = 0 ∧
-        L.es[eIdx.val]'eIdx.isLt = e := fun e he => by
-    simpa [H_rem, edgeSlice] using he
-  have hperm_fin := List.flatMap_filter_key_perm (keys := [1, 0, 2])
-    (xs := List.finRange L.es.length) (fun i => s₂.mem (L.bufBase + 14 * n + i.val))
-    (by decide) fun i _ => by have := W.hedge_le i; simp; omega
-  have hperm_es : ((W.rounds.flatMap PartitionRoundWitness.compGlobal) ++ H_rem ++
-      (W.rounds.flatMap PartitionRoundWitness.corrEdges)).Perm L.es := by
-    refine ((W.hem_perm.append_right H_rem).append W.hcr_perm).trans ?_
-    simpa [H_rem, edgeSlice, ← List.map_append, List.append_assoc, ← List.ofFn_eq_map,
-      List.ofFn_getElem] using hperm_fin.map fun i => L.es[i.val]'i.isLt
-  have hhRem_le : hRem.count ≤ L.es.length := by
-    rw [hhRem_len, edgeSlice, List.length_map]
-    exact (List.length_filter_le _ _).trans_eq List.length_finRange
-  have hmc_le := W.hmc_bound; have hcap := W.hcap_rem; have hnc := W.hnc_dead
-  have hce_le := (W.hclaim_card.trans (Finset.card_filter_le _ _)).trans_eq (Finset.card_fin _)
-  have hcl := W.hcl_dead; have hrl := W.hrounds_len; have hmc_len := W.hmcLen
+    fun a ha => (hs4_agree_buf a (ha.trans_le hb10_14)).trans (hs3_agree_pre a ha)
+  let conglomFn : Fin n → Fin cc.numComps := fun u => ⟨s₄.mem (cc.compBase + u.val), hcc_lt u⟩
   dsimp only
-  rw [hres_eq, hst_eq, hs4_fr, hs3_fr, W.hfr]
+  rw [hres_eq, hst_eq, hs4_fr, hs3_fr']
   dsimp only
-  refine ⟨hsafe, hvh, hwf4, hframe_s4, by omega, by omega, hcost, by omega, by omega, hhRem_le,
-    hcc2, by omega, by omega, by omega, by omega, by omega, fun _ => by omega,
-    W.rounds, H_rem, conglomFn, W.hrounds_len, hhRem_len.symm,
-    hperm_es.subperm_left.mp (List.infix_append _ _ _).sublist.subperm, hperm_es, hmc_len.symm,
-    W.hmc_mem.congr fun x hx1 hx2 => hs42 x (by omega),
-    hhold_rem.congr fun x _ hx2 => hs4_agree_buf x (by rw [← hhRem_len] at hx2; omega),
+  exact ⟨(partitionProgSafe_def ..).mpr ⟨h16, fun _ => by
+      simp only [h_setup, h_s1, PartLayout.emptySH, h_res, h_s2]
+      simp only [PartLayout.toEnv, h_s3]
+      exact ⟨by fits [L.hfit_end], hsafe1, hsafe2, hsafe3, by linarith only [htl_le_n, hs3_fr'],
+        L.hfit_end.of_le (by linarith only [htl_le_n, hs3_fr']),
+        fun j hj => htree_s3.endpoints_lt j (W.htLen ▸ hj)⟩⟩,
+    hvh, hwf4, fun a ha => (hs42 a (ha.trans_le hb10.2.2.2.1)).trans
+      ((hs2_agree a (ha.trans_le hs_le_it)).trans (hfr1_mem a ha)),
+    hb1, hb2, hcost, hb3, hb4, hhRem_le, hcc2,
+    hmeta_ub.trans (hb10_14.trans h14_fr), hlm_ub.trans (hb10_14.trans h14_fr),
+    hmc_ub.trans (hb10_14.trans h14_fr), hrem_ub.trans h14_fr, hb9, fun _ => hb10,
+    rounds, edgeSlice L s₂.mem 0, conglomFn, W.hrounds_len, hhRem_len.symm,
+    W.edge_perm_all.subperm_left.mp (List.infix_append _ _ _).sublist.subperm, W.edge_perm_all,
+    W.hmcLen.symm, W.hmc_mem.congr fun x _ hx2 => hs42 x ((W.hmcLen ▸ hx2).trans_le hmc_ub),
+    hhold_rem.congr fun x _ hx2 => hs4_agree_buf x ((hhRem_len ▸ hx2).trans_le hrem_ub),
     fun _ => rfl, fun c => (hcc_surj c).imp fun _ hu => Fin.ext hu,
     fun x y => by simpa [conglomFn, Fin.ext_iff, W.htree_w] using hcc_rel x y,
-    fun x => (W.hdead_iff x).mp (W.hdead_cov x.val x.isLt), ?_, fun i => ?_, fun i => ?_,
+    fun x => (W.hdead_iff x).mp (W.hdead_cov x.val x.isLt),
+    (StoredPartitionRound.toRoundMeta W.hmeta).congr hs42 (W.hrounds_len ▸ hmeta_ub)
+      (W.hrounds_len ▸ hlm_ub) fun i =>
+        let ⟨hce, hcl'⟩ := outerInv_take_sum_le W i
+        ⟨(W.hmeta i).meta_edgeBase ▸ by omega,
+         (W.hmeta i).meta_liftBase ▸ by linarith only [hcl', hcl_ub]⟩,
+    fun i => by
+      obtain ⟨hce, hcl'⟩ := outerInv_take_sum_le W i
+      rw [hs42 _ (by linarith only [W.hrounds_len, i.isLt, hmeta_ub]),
+        hs42 _ (by linarith only [W.hrounds_len, i.isLt, hlm_ub]),
+        (W.hmeta i).meta_edgeBase, (W.hmeta i).meta_liftBase]
+      exact ⟨by omega, by linarith only [hcl', hcl_ub, hb10_14, h14_fr], ⟨by omega, by omega⟩,
+        (W.hmeta i).card_verts, (W.hmeta i).numVerts_pos, (W.hmeta i).tree_subperm⟩,
+    W.stop_to_exists,
     fun i e he =>
-      let ⟨eIdx, he0, h⟩ := hH_rem_mem e he; h ▸ W.huncorr _ (List.getElem_mem _) eIdx he0,
-    (fun i => (W.hmeta i).last_of_dead),
+      let ⟨eIdx, hmem, h⟩ := List.mem_map.mp he
+      h ▸ W.huncorr _ (List.getElem_mem _) eIdx (of_decide_eq_true (List.mem_filter.mp hmem).2),
+    fun i => (W.hmeta i).last_of_dead,
     fun i j hij e he =>
       (List.pairwise_iff_getElem.mp W.huncorr_tree i j i.isLt j.isLt hij e he).2⟩
-  · refine (show PartitionRoundMeta L.maxsize (L.bufBase + 6 * n) (L.bufBase + 9 * n)
-        W.rounds s₂.mem from
-      { numVerts_eq := fun i => (W.hmeta i).meta_numVerts
-        numEdges_eq := fun i => (W.hmeta i).meta_numEdges
-        holdsEdges := fun i => (W.hmeta i).meta_edgeBase ▸ (W.hmeta i).comp_mem
-        lift_eq := fun i => (W.hmeta i).meta_liftBase ▸ (W.hmeta i).lift_mem
-        numVerts_le := fun i => (W.hmeta i).numVerts_le
-        numVerts_le_two_mul := fun i => (W.hmeta i).numVerts_le_two_mul
-        lift_injective := fun i => (W.hmeta i).lift_injective
-        isSimple := fun i => (W.hmeta i).isSimple
-        compGlobal_verts := fun i => (W.hmeta i).compGlobal_verts
-        inter_prev_card_le_one := fun i => (W.hmeta i).inter_dead_card_le_one }).congr
-        hs42 (by omega) (by omega) fun i => by
-      obtain ⟨hce, hcl⟩ := outerInv_take_sum_le W i
-      rw [(W.hmeta i).meta_edgeBase, (W.hmeta i).meta_liftBase]; exact ⟨by omega, by omega⟩
-  · have stored := W.hmeta i
-    obtain ⟨hce, hcl⟩ := outerInv_take_sum_le W i
-    have hi_n : i.val < n := by have := i.isLt; omega
-    rw [hs42 _ (by omega), hs42 _ (by omega), stored.meta_edgeBase, stored.meta_liftBase]
-    exact ⟨by omega, by omega, ⟨by omega, by omega⟩, stored.card_verts, stored.numVerts_pos,
-      stored.tree_subperm⟩
-  · refine (W.hstop i).imp_right (Or.imp (fun ⟨x, hx⟩ => ?_)
-      (.imp_right fun h3b e he => let ⟨eIdx, he0, h⟩ := hH_rem_mem e he; h ▸ h3b eIdx he0))
-    obtain ⟨hxi, j, hji, hxj⟩ := by rwa [Finset.mem_inter, mem_prevVerts] at hx
-    exact ⟨j, hji, x, Finset.mem_inter.mpr ⟨hxi, hxj⟩⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.UniformCapacity
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Union
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Combinatorics.UniformCapacity
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -69,6 +72,7 @@ public section
 namespace Cslib.Distributed.ByzantineQuorum
 
 open Finset
+open Cslib.ForMathlib.Finset (exists_card_eq_load_le_iff)
 open scoped BigOperators
 
 /-- The released votes of one identity, grouped by incarnations. Each entry of `recoveredVotes`

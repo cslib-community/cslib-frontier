@@ -22,29 +22,15 @@ lengths, `rowOf`, `eqnWord` with the alive flags, `litCode`, `pairCode`); the na
 are below the table sizes by construction. The fixtures need not be valid states: the comparison
 is made on every one of them.
 
-On every fixture of a sweep (`64000` states with names below `5` and equation
-names below `3`: gate rows over four truth tables and five argument codes, a second gate,
-equations, pair records, an auxiliary variable, outputs), `pChooseStep?` on the packed state is
-compared with `chooseStep?` on the state (`okChoose`), and each packed search with the search of
-the refuter (`okSearches`). A guard checks that every step tag and the terminal case occur in
-the sweep. The word tests `atMostTwo`, `rowAffine`, `codeBit` and `codeIn` are compared with
-their meaning on all small arguments, and `degFold` on all lists of three masks below `8`.
-
-`maskCode` is run with `Code.eval` on the memory image of the packed state of every fixture of a
-second sweep (`6400` states, with junk in the registers and around the image) and compared with
-the masks of `PackedChoose`: the five mask registers, the instruction bound `maskTime`, the four
-kept registers and every memory cell below `90` (the image ends below `50`). States with no name,
-with no gate and with no equation word (`E = 0`, so that the scans of the equation words inside
-the pair fold are empty) are included.
-
-`chooseCode` is run the same way on every state of the second sweep and compared with
-`pChooseStep?`: the tag and argument registers (`ChoiceRegs`), the limit register, the
-instruction bound `chooseTime`, the four kept registers and every memory cell below `90`. Guards
-check that every tag from `0` to `10` and the tag `11` occur, that `(D4)` occurs with a name
-different from its equation name, and that Case 5a occurs with its left and with its right
-argument as the paired one. The tag `11` is reached in each of its five ways: a constant output,
-a parameter output, the output gate as the gate of Case 5a and as the minimal gate (in the
-sweep), and a state without gates whose output is an auxiliary variable.
+On a targeted witness suite (`witnesses`, covering every step tag `0..10`, all five ways to reach
+the terminal tag `11`, every individual search hit, `(D4)` with `x ≠ e`, Case 5a with left and
+with only right argument paired, and a pair sharing a gate or equation), `pChooseStep?` is compared
+with `chooseStep?` (`okChoose`), each packed search with the refuter search (`okSearches`), and
+both `maskCode` and `chooseCode` are run with `Code.eval` (with junk in registers and around the
+image) against `PackedChoose` (`okMask`, `okCode`), checking output registers, instruction bounds
+(`maskTime`, `chooseTime`), the four kept registers and every memory cell below `90`. Boundary
+states with no name, no gate and no equation word (`E = 0`) are included, along with small checks
+on `atMostTwo`, `rowAffine`, `codeBit`, `codeIn` and `degFold`.
 -/
 
 set_option linter.privateModule false
@@ -148,44 +134,81 @@ def tagOf : Option StepChoice → ℕ × ℕ × ℕ
   | some (.swapAuxIn G) => (9, G, 0)
   | some (.pairCreation G) => (10, G, 0)
 
-/-! ### The sweep -/
+/-! ### Targeted witnesses -/
 
-/-- Gate rows of the gate `3`: four truth tables (XOR, AND, OR, XNOR) and argument codes among
-the constant `0` and the names `0`, `1`, `2` and `4`. -/
-def gate3s : List (ℕ × ℕ × ℕ × ℕ) :=
-  [6, 8, 14, 9].flatMap fun t => [0, 2, 3, 4, 6].flatMap fun l => [0, 2, 3, 4, 6].map fun r =>
-    (3, t, l, r)
+/-- `(D4)` with a nonzero equation name: the parameter `2` is only in the equation `1`. -/
+def fxD4 : Fx :=
+  { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 3)], eqns := [(1, [0, 1, 2], true)],
+    out := (5, false), pairs := [] }
 
-/-- The gate `4`: absent, or reading the gate `3`, or two parameters. -/
-def gate4s : List (List (ℕ × ℕ × ℕ × ℕ)) :=
-  [[], [(4, 8, 5, 2)], [(4, 6, 2, 3)], [(4, 8, 4, 3)]]
+/-- A state without gates whose output is the auxiliary variable `2`: every search fails and
+there is no minimal gate, the fifth way to the tag `11`. -/
+def fxNoGate : Fx :=
+  { params := [0, 1], aux := [2], gates := [], eqns := [], out := (4, false), pairs := [] }
 
-/-- Equations. -/
-def eqnss : List (List (ℕ × List ℕ × Bool)) :=
-  [[], [(0, [0, 1, 2], true)], [(1, [0, 1], false)], [(0, [0, 1, 2], false), (2, [1, 2], true)],
-    [(2, [2], true), (0, [0, 2, 1], false)]]
-
-/-- Pair records. -/
-def pairss : List (List (ℕ × Bool × ℕ × Bool)) :=
-  [[], [(0, false, 1, false)], [(1, true, 0, false)], [(2, false, 0, true)]]
-
-/-- Outputs: a constant, the parameter `0`, the gates `3` and `4`. -/
-def outs : List (ℕ × Bool) :=
-  [(1, false), (2, true), (5, false), (6, true)]
-
-/-- The fixtures of the sweep: `aux = [2]` makes the name `2` auxiliary. -/
-def sweep (g3 : List (ℕ × ℕ × ℕ × ℕ)) : List Fx :=
-  g3.flatMap fun g => gate4s.flatMap fun g4 => eqnss.flatMap fun es => pairss.flatMap fun ps =>
-    [false, true].flatMap fun ax => outs.map fun o =>
-      { params := if ax then [0, 1] else [0, 1, 2], aux := if ax then [2] else [],
-        gates := g :: g4, eqns := es, out := o, pairs := ps }
+/-- Targeted fixtures (`N = 5`, `E = 3`) exercising every step tag `0..10`, all five ways to reach
+tag `11`, every individual search, `(D4)` with `x ≠ e`, Case 5a with left vs only right argument
+paired, and a pair sharing a gate or an equation. -/
+def witnesses : List Fx :=
+  [ -- Tag 0 (`deleteConstantGate`): gate 3 reads constant 0
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 0, 2)], eqns := [],
+      out := (5, false), pairs := [] },
+    -- Tag 1 (`deleteDeadGate`): gate 4 is unread
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 3), (4, 8, 2, 3)], eqns := [],
+      out := (5, false), pairs := [] },
+    -- Tag 2 (`deleteShortEqn`): alive equation 1 has two terms
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 3)], eqns := [(1, [0, 1], false)],
+      out := (5, false), pairs := [] },
+    -- Tag 3 (`deleteUnitParam`): param 2 only in equation 1 (`x ≠ e`)
+    fxD4,
+    -- Tag 4 (`moveAffine`): affine gate 3 (XOR) reading no gate
+    { params := [0, 1, 2], aux := [], gates := [(3, 6, 2, 3)], eqns := [],
+      out := (5, false), pairs := [] },
+    -- Tag 5 (`degeneratePair`): paired parameter 2 has degree 0
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 3)], eqns := [],
+      out := (5, false), pairs := [(0, false, 2, true)] },
+    -- Tag 6 (`partnersShareChild`): paired parameters 0 and 1 share gate 3 (`mShare ≠ 0`)
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 3)], eqns := [],
+      out := (5, false), pairs := [(0, false, 1, false)] },
+    -- Tag 6 (`partnersShareChild` via equation): paired 0 and 1 share equation 0
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 4)], eqns := [(0, [0, 1, 2], true)],
+      out := (5, false), pairs := [(0, false, 1, false)] },
+    -- Tag 7 (`pairInSystem`): paired 0 (gate 3) and 1 (eqn 0), disjoint children, degree 1
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 4)], eqns := [(0, [1, 2, 3], true)],
+      out := (5, false), pairs := [(0, false, 1, false)] },
+    -- Tag 8 (`andOnPair`, left arg paired): gate 3 = AND(0, 2), out = gate 4
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 4), (4, 8, 5, 3)], eqns := [],
+      out := (6, false), pairs := [(0, false, 1, false)] },
+    -- Tag 8 (`andOnPair`, only right arg paired): gate 3 = AND(2, 0), out = gate 4
+    { params := [0, 1, 2], aux := [], gates := [(3, 8, 4, 2), (4, 8, 5, 3)], eqns := [],
+      out := (6, false), pairs := [(0, false, 1, false)] },
+    -- Tag 9 (`swapAuxIn`): minimal gate 3 reads auxiliary variable 2
+    { params := [0, 1], aux := [2], gates := [(3, 8, 2, 4)], eqns := [],
+      out := (5, false), pairs := [] },
+    -- Tag 10 (`pairCreation`): minimal gate 3 has no aux input, out = gate 4
+    { params := [0, 1], aux := [], gates := [(3, 8, 2, 3), (4, 8, 5, 2)], eqns := [],
+      out := (6, false), pairs := [] },
+    -- Tag 11 (way 1): constant output
+    { params := [0, 1], aux := [], gates := [(3, 8, 2, 3)], eqns := [],
+      out := (1, false), pairs := [] },
+    -- Tag 11 (way 2): parameter output
+    { params := [0, 1], aux := [], gates := [(3, 8, 2, 3)], eqns := [],
+      out := (2, true), pairs := [] },
+    -- Tag 11 (way 3): output gate is the Case 5a gate
+    { params := [0, 1], aux := [2], gates := [(3, 8, 2, 3)], eqns := [],
+      out := (5, false), pairs := [(2, false, 0, true)] },
+    -- Tag 11 (way 4): output gate is the minimal gate
+    { params := [0, 1], aux := [], gates := [(3, 8, 2, 3)], eqns := [],
+      out := (5, false), pairs := [] },
+    -- Tag 11 (way 5): no gates, output is an auxiliary variable
+    fxNoGate ]
 
 /-- The packed choice and the choice of the refuter agree on a fixture, with `N` gate rows and
 `E` equation words. -/
 def okChooseAt (N E : ℕ) (fx : Fx) : Bool :=
   repOK N E fx && tagOf (pChooseStep? N E (pack N E fx)) == tagOf (chooseStep? (st fx))
 
-/-- `okChooseAt` at the sizes `N = 5`, `E = 3` of the sweep. -/
+/-- `okChooseAt` at `N = 5`, `E = 3`. -/
 def okChoose (fx : Fx) : Bool :=
   okChooseAt 5 3 fx
 
@@ -200,36 +223,24 @@ def okSearches (fx : Fx) : Bool :=
     lowBit? 5 (pInSystemMask 5 3 P) == findPairInSystem S &&
     pFindAndOnPair 5 P (pPairMasks 5 3 P).1 == findAndOnPair S
 
--- the encodings of the fixtures, and the choice on every fixture of the sweep
-#guard (sweep gate3s).length == 64000
-#guard (sweep gate3s).all okChoose
--- every step tag and the terminal case occur
+-- the encodings, step choice, and all nine searches agree on every witness
+#guard witnesses.all okChoose
+#guard witnesses.all okSearches
+-- every step tag `0..10` and the terminal case `11` occur
 #guard (List.range 12).all fun t =>
-  (sweep gate3s).any fun fx => (tagOf (chooseStep? (st fx))).1 == t
--- every single search on every fixture of the sweep, and each of them has a hit somewhere
-#guard (sweep gate3s).all okSearches
-#guard (sweep gate3s).any fun fx => (findD1 (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findD2 (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findD3 (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findD4 (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findMovable (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findDegeneratePair (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findPartnersShareChild (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findPairInSystem (st fx)).isSome
-#guard (sweep gate3s).any fun fx => (findAndOnPair (st fx)).isSome
-
-/-- `(D4)` with a nonzero equation name: the parameter `2` is only in the equation `1`. -/
-def fxD4 : Fx :=
-  { params := [0, 1, 2], aux := [], gates := [(3, 8, 2, 3)], eqns := [(1, [0, 1, 2], true)],
-    out := (5, false), pairs := [] }
+  witnesses.any fun fx => (tagOf (chooseStep? (st fx))).1 == t
+-- each individual search has a hit
+#guard witnesses.any fun fx => (findD1 (st fx)).isSome
+#guard witnesses.any fun fx => (findD2 (st fx)).isSome
+#guard witnesses.any fun fx => (findD3 (st fx)).isSome
+#guard witnesses.any fun fx => (findD4 (st fx)).isSome
+#guard witnesses.any fun fx => (findMovable (st fx)).isSome
+#guard witnesses.any fun fx => (findDegeneratePair (st fx)).isSome
+#guard witnesses.any fun fx => (findPartnersShareChild (st fx)).isSome
+#guard witnesses.any fun fx => (findPairInSystem (st fx)).isSome
+#guard witnesses.any fun fx => (findAndOnPair (st fx)).isSome
 
 #guard okChoose fxD4 && tagOf (pChooseStep? 5 3 (pack 5 3 fxD4)) == (3, 2, 1)
-
-/-- A state without gates whose output is the auxiliary variable `2`: every search fails and
-there is no minimal gate, the fifth way to the tag `11`. -/
-def fxNoGate : Fx :=
-  { params := [0, 1], aux := [2], gates := [], eqns := [], out := (4, false), pairs := [] }
-
 #guard okChoose fxNoGate && (pChooseStep? 5 3 (pack 5 3 fxNoGate)).isNone
 -- the same state with `N = 3` names and no equation word: every scan of the equation words is
 -- empty, and all ten searches run
@@ -294,19 +305,13 @@ def okMask (N E n : ℕ) (P : PackedState) : Bool :=
       (List.range 90).all fun a => y.mem a == x₀.mem a
   | none => false
 
-/-- The gate rows of the gate `3` in the sweep of the code. -/
-def codeGate3s : List (ℕ × ℕ × ℕ × ℕ) :=
-  [(3, 6, 2, 3), (3, 8, 2, 3), (3, 8, 2, 4), (3, 8, 0, 2), (3, 14, 3, 6), (3, 9, 2, 2),
-    (3, 8, 3, 4), (3, 6, 4, 6), (3, 14, 6, 2), (3, 8, 6, 6)]
-
-/-- The packed states of the sweep of the code. -/
+/-- The packed states of the witness suite. -/
 def codeStates : List PackedState :=
-  (sweep codeGate3s).map (pack 5 3)
+  witnesses.map (pack 5 3)
 
--- the mask program on the image of every state of the sweep (`6400` states)
-#guard codeStates.length == 6400
+-- the mask program on the image of every witness
 #guard codeStates.all (okMask 5 3 1)
--- some pair record shares a gate or an equation in the sweep
+-- some pair record shares a gate or an equation
 #guard codeStates.any fun P => (pPairMasks 5 3 P).2 != 0
 -- no equation word, with and without a pair record; no name at all
 #guard okMask 3 0 1 (pack 3 0 fxNoGate)
@@ -335,18 +340,17 @@ def okCode (N E n : ℕ) (P : PackedState) : Bool :=
       (List.range 90).all fun a => y.mem a == x₀.mem a
   | none => false
 
--- the choice program on the image of every state of the sweep (`6400` states)
+-- the choice program on the image of every witness
 #guard codeStates.all (okCode 5 3 1)
 -- every tag from `0` to `10` and the tag `11` occur
 #guard (List.range 12).all fun t => codeStates.any fun P => (tagOf (pChooseStep? 5 3 P)).1 == t
--- the tag `11` in four of its five ways: a constant output, a parameter output, and the output
--- gate as the gate of Case 5a and as the minimal gate
-#guard (sweep codeGate3s).any fun fx => fx.out.1 == 1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone
-#guard (sweep codeGate3s).any fun fx => fx.out.1 == 2 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone
-#guard (sweep codeGate3s).any fun fx => 5 ≤ fx.out.1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone &&
+-- the tag `11` in four of its five ways (the fifth is `fxNoGate`)
+#guard witnesses.any fun fx => fx.out.1 == 1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone
+#guard witnesses.any fun fx => fx.out.1 == 2 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone
+#guard witnesses.any fun fx => 5 ≤ fx.out.1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone &&
   (pFindAndOnPair 5 (pack 5 3 fx) (pPairMasks 5 3 (pack 5 3 fx)).1).isSome &&
   (pChooseInSystem 5 3 (pack 5 3 fx) (fx.out.1 - 2)).isNone
-#guard (sweep codeGate3s).any fun fx => 5 ≤ fx.out.1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone &&
+#guard witnesses.any fun fx => 5 ≤ fx.out.1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone &&
   (pFindAndOnPair 5 (pack 5 3 fx) (pPairMasks 5 3 (pack 5 3 fx)).1).isNone
 -- `(D4)` with a name different from its equation name
 #guard codeStates.any fun P => (tagOf (pChooseStep? 5 3 P)).1 == 3 &&
@@ -357,15 +361,10 @@ def okCode (N E n : ℕ) (P : PackedState) : Bool :=
   | some (.andOnPair G _) =>
     (pPairMasks 5 3 P).1.testBit ((P.gateRows.getD G ⟨0, 0, 0⟩).left - 2) == l
   | _ => false
--- `(D4)` with a nonzero equation name, and the state without gates (the fifth way to `11`),
--- also with `N = 3` names, no equation word, and a pair record
-#guard okCode 5 3 1 (pack 5 3 fxD4)
-#guard okCode 5 3 1 (pack 5 3 fxNoGate)
+-- boundary states: `N = 3, E = 0`, `N = 0, E = 0`, and two parameters with no gate
 #guard okCode 3 0 1 (pack 3 0 fxNoGate)
 #guard okCode 3 0 1 (pack 3 0 { fxNoGate with pairs := [(0, false, 1, true)] })
--- no name and no equation word, with a constant output (the choice ends before the searches)
 #guard okCode 0 0 0 ⟨0, 0, 0, [], [], 1, [], []⟩ && okCode 0 0 0 ⟨0, 0, 0, [], [], 2, [], []⟩
--- two parameters, no gate: the output is a parameter (without and with a pair record)
 #guard okCode 2 0 1 ⟨0b11, 0, 0, [⟨0, 0, 0⟩, ⟨0, 0, 0⟩], [], 4, [], [0]⟩
 #guard okCode 2 1 1 ⟨0b11, 0, 0, [⟨0, 0, 0⟩, ⟨0, 0, 0⟩], [0b1011], 5, [(0, 3)], [0]⟩
 

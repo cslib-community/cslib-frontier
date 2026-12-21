@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -282,20 +283,25 @@ theorem allocSpanCode_exec {base d w₀ M w : ℕ} (hd_pos : 0 < d)
   exact ⟨rfl, by wram_simp, by wram_simp [sketchSpace, Nat.add_comm (2 ^ M) 1],
     by wram_simp [hd], by wram_simp [hw0], by wram_simp [hM_reg]⟩
 
-/-- `initSetupCode` stores `[d, w₀, M]` at `base + 0..2` in `6` instructions, preserving registers
-`rBase, rFrontier, rKey, rVal, rAns` and all memory outside `[base, base + 3)`. -/
-theorem initSetupCode_exec {base d w₀ M w : ℕ} (hfit : Fits w (base + sketchSpace d M))
-    {x : Data rCM} (hb : x.regs rBase = base) (hfr : x.regs rFrontier = base + sketchSpace d M)
+/-- `initSetupCode` stores `[d, w₀, M]` at `base + 0..2` in `6` instructions from any `w`-bounded
+state `x`, preserving `y.Bounded w`, registers `rBase, rFrontier, rKey, rVal, rAns`, and all memory
+outside `[base, base + 3)`. -/
+theorem initSetupCode_exec {base d w₀ M w : ℕ}
+    {x : Data rCM} (hbdd : x.Bounded w) (hb : x.regs rBase = base)
+    (hfr : x.regs rFrontier = base + sketchSpace d M)
     (hd : x.regs rKey = d) (hw0 : x.regs rVal = w₀) (hM_reg : x.regs rAns = M) :
-    ∃ y, Exec w initSetupCode x y 6 ∧
+    ∃ y, Exec w initSetupCode x y 6 ∧ y.Bounded w ∧
       y.regs rBase = base ∧ y.regs rFrontier = base + sketchSpace d M ∧
       y.regs rKey = d ∧ y.regs rVal = w₀ ∧ y.regs rAns = M ∧
       y.mem base = d ∧ y.mem (base + 1) = w₀ ∧ y.mem (base + 2) = M ∧
       (∀ a, base + 3 ≤ a → y.mem a = x.mem a) ∧
       Modifies (Block.mk base (sketchSpace d M)).footprint x.mem y.mem := by
-  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfr ▸ hbdd.1 rFrontier
+  apply WP.Exact.exists_exec
+  refine WP.Exact.bounded hbdd ?_
   wram_exec * [initSetupCode]
-  refine ⟨by wram_simp [hb], by wram_simp [hfr], by wram_simp [hd], by wram_simp [hw0],
+  intro hybdd
+  refine ⟨rfl, hybdd, by wram_simp [hb], by wram_simp [hfr], by wram_simp [hd], by wram_simp [hw0],
     by wram_simp [hM_reg], by wram_simp, by wram_simp, by wram_simp,
     fun a ha => by wram_simp, fun a ha => ?_⟩
   simp only [Block.mem_footprint, Block.Owns, sketchSpace] at ha
@@ -490,7 +496,7 @@ private theorem queryBodyCode_exec {base d w₀ M w k : ℕ}
   have hv_f : v = f k := by simp [f, v, j₀, hk]
   apply WP.exists_execWithin
   rw [queryBodyCode]
-  refine WP.seq (WP.of_execWithin hhash.within ?_)
+  wram_call hhash.within
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
   · wram_exec * []
     struct_frame hinv
@@ -523,18 +529,14 @@ private theorem queryLoopCode_exec {base d w₀ M w k : ℕ}
     (hinv : QueryInv base d w₀ M w hM s u x₀.mem k x) :
     ∃ y, ExecWithin w queryLoopCode x y (20 * (d - k) + 2) ∧
       QueryInv base d w₀ M w hM s u x₀.mem d y := by
-  generalize hn : d - k = n
-  induction n generalizing k x with
-  | zero =>
-    have hkd : k = d := by have := hinv.k_le; omega
-    subst hkd
-    exact ⟨x, .loop_exit (by simp [Cond.Holds, hinv.cur_eq, hinv.d_eq]), hinv⟩
-  | succ n ih =>
-    have hk : k < d := by omega
-    obtain ⟨y₁, hbody, hinv₁⟩ := queryBodyCode_exec hw₀ hM hw hfit hrep₀ hinv hk
-    obtain ⟨y₂, hrest, hinv₂⟩ := ih hinv₁ (by omega)
-    have hcond : (Cond.lt rCur rD).Holds x := by simp [Cond.Holds, hinv.cur_eq, hinv.d_eq, hk]
-    exact ⟨y₂, (ExecWithin.loop_iter hcond hbody hrest).mono (by omega), hinv₂⟩
+  have hle := hinv.k_le
+  unfold queryLoopCode
+  wram_loop_count (QueryInv base d w₀ M w hM s u x₀.mem) limit d cost 18 [hinv.cur_eq, hinv.d_eq]
+  · intro k hk v m _ hI
+    wram_call (queryBodyCode_exec hw₀ hM hw hfit hrep₀ hI hk) with z hIz
+    exact ⟨le_rfl, hIz.cur_eq, hIz⟩
+  · intro v m _ hI
+    exact ⟨by omega, hI⟩
 
 /-! ## Unified operation theorem (`opCode_spec`) -/
 

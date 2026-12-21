@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -122,20 +123,10 @@ private theorem eventually_log_rpow_mul_lt {c : ℝ} (hc : 0 < c) :
         (by norm_num : (0 : ℝ) < 1 / 6)),
     eventually_ge_atTop 1] with d hd hd1
   have hpos : (0 : ℝ) < d := by positivity
-  have hl : 0 ≤ log (2 * d) ^ (5 / 4 : ℝ) := rpow_nonneg (log_nonneg (by cast_linarith [hd1])) _
-  have hbd : log (2 * d) ^ (5 / 4 : ℝ) ≤ c / 2 * (d : ℝ) ^ (1 / 6 : ℝ) := by
-    rw [mul_rpow zero_le_two hpos.le, div_mul_eq_mul_div, div_le_iff₀ hc] at hd
-    have h2 : (0 : ℝ) < 2 * (2 : ℝ) ^ (1 / 6 : ℝ) := by positivity
-    nlinarith [show 2 * (2 : ℝ) ^ (1 / 6 : ℝ) * (c / 2 * (d : ℝ) ^ (1 / 6 : ℝ)) =
-      (2 : ℝ) ^ (1 / 6 : ℝ) * (d : ℝ) ^ (1 / 6 : ℝ) * c by ring]
-  have hlog2 : log 2 < 1 := by
-    linarith [log_lt_sub_one_of_pos two_pos (by norm_num : (2 : ℝ) ≠ 1)]
-  calc log (2 * d) ^ (5 / 4 : ℝ) * ((d : ℝ) ^ (1 / 3 : ℝ) * log 2)
-      ≤ log (2 * d) ^ (5 / 4 : ℝ) * (d : ℝ) ^ (1 / 3 : ℝ) := by
-        rw [← mul_assoc]; exact mul_le_of_le_one_right (by positivity) hlog2.le
-    _ ≤ c / 2 * (d : ℝ) ^ (1 / 6 : ℝ) * (d : ℝ) ^ (1 / 3 : ℝ) := by gcongr
-    _ = c / 2 * √(d : ℝ) := by rw [mul_assoc, ← rpow_add hpos, sqrt_eq_rpow]; norm_num
-    _ < c * √(d : ℝ) := by nlinarith [sqrt_pos.mpr hpos]
+  have hl : 0 < log (2 * d) := log_pos (by cast_linarith [hd1])
+  have hll : log (log 2) < log 2 := by
+    linarith [log_le_sub_one_of_pos (log_pos one_lt_two)]
+  real_log [hd]
 
 /-- The inputs of the 2-CNF are at most `n²`. -/
 theorem add_choose_two_le_sq (n : ℕ) : n + n.choose 2 ≤ n ^ 2 := by
@@ -163,20 +154,14 @@ theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ : 0 < δ)
       (Real.eventually_mul_log_add_le_rpow 2 (log 2 + log 27) (by positivity : 0 < 2 * δ)),
     eventually_ge_atTop 1]
     with n hC hlog hn1 s hs
-  have hN : ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ (2 * δ) :=
-    (rpow_le_rpow (Nat.cast_nonneg _)
-      (by exact_mod_cast add_choose_two_le_sq n : ((n + n.choose 2 : ℕ) : ℝ) ≤ (n : ℝ) ^ 2)
-      hδ.le).trans_eq <| by
-      rw [← rpow_natCast, ← rpow_mul (Nat.cast_nonneg n)]; norm_num
-  rw [log_mul (by positivity) (by positivity), log_mul (by norm_num) (by positivity), log_pow] at hs
-  push_cast at hs
+  have hN_le : ((n + n.choose 2 : ℕ) : ℝ) ≤ (n : ℝ) ^ 2 := by exact_mod_cast add_choose_two_le_sq n
+  have hN_pos : (0 : ℝ) < ((n + n.choose 2 : ℕ) : ℝ) := by cast_linarith [hn1]
+  have hN : ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ (2 * δ) := by real_log [hN_le]
   rw [add_zero, div_mul_eq_mul_div, div_le_iff₀ (mul_pos hκ hl)] at hC
   set X := ((n + n.choose 2 : ℕ) : ℝ) ^ δ
   have hX : (1 : ℝ) ≤ (2 : ℝ) ^ X := one_le_rpow (by norm_num) (by positivity)
-  have h2 : (2 : ℝ) ^ (X + 1) ≤ s + 1 :=
-    (log_le_log_iff (by positivity) (by positivity)).mp <| by
-      rw [log_rpow (by norm_num)]; nlinarith
-  rw [rpow_add (by norm_num), rpow_one] at h2
+  have hXlog : X * log 2 ≤ (n : ℝ) ^ (2 * δ) * log 2 := mul_le_mul_of_nonneg_right hN hl.le
+  have h2 : 2 * (2 : ℝ) ^ X ≤ s + 1 := by real_log [hs, hlog]
   linarith
 
 /-! ### The two cases -/
@@ -211,18 +196,9 @@ theorem rpow_le_size_of_hcBound [Infinite K] {ε : ℝ} (hε : 0 < ε)
   have hlt : (2 : ℝ) ^ ((m : ℝ) ^ ε) < ((25 * (n + n.choose 2 + A.size) + 2 : ℕ) : ℝ) :=
     hm₀ m hmm₀ _ (computedWithin_hc_of_P hm2 g hK)
   push_cast at hlt
-  -- `(1 / 16) ^ ε n ^ (ε / 2) ≤ m ^ ε`.
-  have hpow : (1 / 16 : ℝ) ^ ε * (n : ℝ) ^ (ε / 2) ≤ (m : ℝ) ^ ε := by
-    calc (1 / 16 : ℝ) ^ ε * (n : ℝ) ^ (ε / 2) = ((n : ℝ) ^ (1 / 2 : ℝ) / 16) ^ ε := by
-          rw [div_eq_mul_one_div ((n : ℝ) ^ (1 / 2 : ℝ)), mul_rpow (by positivity) (by norm_num),
-            ← rpow_mul (Nat.cast_nonneg n)]
-          ring_nf
-      _ ≤ (m : ℝ) ^ ε := rpow_le_rpow (by positivity) hmn hε.le
-  have hle := (rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hpow).trans_lt
-    (hlt.trans_le (size_le_mul n A.size hn1))
-  have := log_lt_log (by positivity) hle
-  rw [log_rpow (by norm_num)] at this
-  exact this.le
+  have hpow : (1 / 16 : ℝ) ^ ε * (n : ℝ) ^ (ε / 2) ≤ (m : ℝ) ^ ε := by real_log [hmn]
+  have hsz := size_le_mul n A.size hn1
+  real_log [hlt, hsz]
 
 /-- **The no-ports bound for the incidence-graph 2-CNF**, from the cut bound over an infinite field
 `K` (adapted from [Anonymous, Proposition 13][Anonymous2026MonotoneCNF]): for some `c > 0` and every

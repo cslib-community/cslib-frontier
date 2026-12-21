@@ -72,9 +72,8 @@ theorem parallel_cancels :
       (1/2 : ℝ) ≤ ‖negLag.toSystem.transferFunction (ω * I) 0 0‖) ∧
     ‖(lag.parallel negLag).toSystem.transferFunction (((0 : ℝ) : ℂ) * I) 0 0‖ = 0 := by
   refine ⟨fun ω hω => ?_, ?_⟩
-  · have h1 := lag.le_norm_of_gainGe (γ := 1/2) (by norm_num) (by norm_num; exact lag_checks.1) hω
-    have h2 := negLag.le_norm_of_gainGe (γ := 1/2) (by norm_num)
-      (by norm_num; exact lag_checks.2.2.1) hω
+  · have h1 := lag.le_norm_of_gainGe (γ := 1/2) (by norm_num; exact lag_checks.1) hω
+    have h2 := negLag.le_norm_of_gainGe (γ := 1/2) (by norm_num; exact lag_checks.2.2.1) hω
     push_cast at h1 h2
     exact ⟨h1, h2⟩
   · have h := ((lag.parallel negLag).sq_norm_eq_sqGainAt parallel_point.1 0 0).2.2

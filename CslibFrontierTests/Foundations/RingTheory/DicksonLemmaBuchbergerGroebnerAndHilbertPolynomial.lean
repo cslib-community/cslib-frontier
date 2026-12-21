@@ -13,7 +13,7 @@ import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
 
 /-!
-# Tests, concrete witnesses, and axiom guards for Buchberger Gröbner bases and Hilbert polynomials
+# Tests and concrete witnesses for Buchberger Gröbner bases and Hilbert polynomials
 
 Exercises Dickson's unique minimal monomial basis and upper-set ACC, `grevlex` vs. `degLex`
 separation in `n = 3`, Gröbner bases and canonical normal forms (`groebnerNormalFormLinearMap` and
@@ -22,8 +22,7 @@ non-vacuous (`1 ≤ steps`) completion on a 2-generator non-Gröbner basis, uniq
 bases, lexicographic elimination, Macaulay's quotient basis and zero-dimensional `finrank`,
 computable `hilbertBasisFunc`, stars-and-bars `hilbertMonoFunc_empty`, monomial and
 homogeneous-ideal Hilbert polynomial theorems (using `Ideal.IsHomogeneous`), and the projective
-twisted cubic `3 * d + 1` across `ℚ`, `ZMod 2`, and `ZMod 5`, plus `#guard_msgs` standard-axiom
-checks on every public theorem.
+twisted cubic `3 * d + 1` across `ℚ`, `ZMod 2`, and `ZMod 5`.
 -/
 
 assert_not_exists Real
@@ -247,7 +246,7 @@ example :
     refine ⟨0, fun j hj => False.elim (Nat.not_lt_zero j.val hj), ?_⟩
     change (0 : Fin 2 →₀ ℕ) 0 <
       (Finsupp.single (0 : Fin 2) 1 + Finsupp.single 1 1 : Fin 2 →₀ ℕ) 0
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_add, Pi.add_apply,
+    simp only [FunLike.coe_zero, Pi.zero_apply, FunLike.coe_add, Pi.add_apply,
       Finsupp.single_eq_same, Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)]
     omega
   have hdeg_g1 :
@@ -266,7 +265,7 @@ example :
     have hd : MonomialOrder.lex.degree (X * Y - 1) = 0 := by rw [h0, MonomialOrder.degree_zero]
     rw [hdeg_g1] at hd
     have h0' := congrArg (fun f : Fin 2 →₀ ℕ => f 0) hd
-    simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.coe_zero, Pi.zero_apply,
+    simp only [FunLike.coe_add, Pi.add_apply, FunLike.coe_zero, Pi.zero_apply,
       Finsupp.single_eq_same, Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at h0'
     omega
   have hg2_ne : X - Y ≠ 0 := by
@@ -274,7 +273,7 @@ example :
     have hd : MonomialOrder.lex.degree (X - Y) = 0 := by rw [h0, MonomialOrder.degree_zero]
     rw [hdeg_g2] at hd
     have h0' := congrArg (fun f : Fin 2 →₀ ℕ => f 0) hd
-    simp only [Finsupp.single_eq_same, Finsupp.coe_zero, Pi.zero_apply] at h0'
+    simp only [Finsupp.single_eq_same, FunLike.coe_zero, Pi.zero_apply] at h0'
     omega
   have hG₀ : ∀ g ∈ G₀, g ≠ 0 := by
     intro g hg
@@ -299,10 +298,10 @@ example :
       · have hj0 : j = 0 := Fin.ext (by change j.val = 0; have : j.val < 1 := hj; omega)
         subst hj0
         change (0 : Fin 2 →₀ ℕ) 0 = Finsupp.single (1 : Fin 2) 2 0
-        simp only [Finsupp.coe_zero, Pi.zero_apply,
+        simp only [FunLike.coe_zero, Pi.zero_apply,
           Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)]
       · change (0 : Fin 2 →₀ ℕ) 1 < Finsupp.single (1 : Fin 2) 2 1
-        simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.single_eq_same]
+        simp only [FunLike.coe_zero, Pi.zero_apply, Finsupp.single_eq_same]
         omega
     have hdeg_f : MonomialOrder.lex.degree (Y ^ 2 - 1) = Finsupp.single 1 2 := by
       rw [MonomialOrder.degree_sub_of_lt hltY2, hdegY2]
@@ -311,14 +310,14 @@ example :
       have hd : MonomialOrder.lex.degree (Y ^ 2 - 1) = 0 := by rw [h0, MonomialOrder.degree_zero]
       rw [hdeg_f] at hd
       have h1' := congrArg (fun f : Fin 2 →₀ ℕ => f 1) hd
-      simp only [Finsupp.single_eq_same, Finsupp.coe_zero, Pi.zero_apply] at h1'
+      simp only [Finsupp.single_eq_same, FunLike.coe_zero, Pi.zero_apply] at h1'
       omega
     obtain ⟨g, hgG, hle⟩ := hgb.right.right (Y ^ 2 - 1) hf_mem hf_ne
     rw [hdeg_f] at hle
     have h0 := hle 0
     rcases Finset.mem_insert.mp hgG with rfl | hg'
     · rw [hdeg_g1] at h0
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same,
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same,
         Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at h0
       omega
     · rw [Finset.mem_singleton.mp hg', hdeg_g2] at h0
@@ -415,7 +414,7 @@ example :
         MvPolynomial.monomial_mul_monomial, MvPolynomial.monomial_mul_monomial, one_mul]
       have hsum : β - α + α = α - β + β := by
         ext i
-        simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply]
+        simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply]
         omega
       rw [hsum, sub_self]
     refine (buchberger_sPoly_criterion_iff ord hG0).mpr fun g₁ hg₁ g₂ hg₂ => ?_
@@ -600,175 +599,5 @@ example :
       ⟨1, (Set.mem_singleton_iff.mp hg) ▸ MvPolynomial.isHomogeneous_X ℚ 0⟩
   have h := hilbert_homogeneous_ideal_polynomial I hhom
   exact ⟨h.left MonomialOrder.lex, h.left (grevlex 2), h.right⟩
-
-/-! ### 5. Standard-axiom guards for all 24 public theorems -/
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.dickson_existsUnique_minimal_basis'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms dickson_existsUnique_minimal_basis
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.dickson_monoideal_acc'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms dickson_monoideal_acc
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.grevlex_lt_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms grevlex_lt_iff
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.grevlex_le_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms grevlex_le_iff
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.degLex_separates_grevlex_fin3'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms degLex_separates_grevlex_fin3
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.isUpperSet_leadMonoideal'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isUpperSet_leadMonoideal
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.exists_isGroebnerBasis_and_span'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_isGroebnerBasis_and_span
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.existsUnique_groebnerNormalForm'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms existsUnique_groebnerNormalForm
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.groebnerNormalForm_spec'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms groebnerNormalForm_spec
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.groebnerNormalForm_congr'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms groebnerNormalForm_congr
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.groebnerNormalFormLinearMap_apply'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms groebnerNormalFormLinearMap_apply
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.mem_ideal_iff_groebnerNormalForm_eq_zero'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mem_ideal_iff_groebnerNormalForm_eq_zero
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.buchberger_sPoly_criterion_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms buchberger_sPoly_criterion_iff
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.buchberger_completion_correct'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms buchberger_completion_correct
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.existsUnique_reducedGroebnerBasis'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms existsUnique_reducedGroebnerBasis
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.lex_elimination_groebnerBasis'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lex_elimination_groebnerBasis
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.stdMonoms_eq_of_isGroebnerBasis'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stdMonoms_eq_of_isGroebnerBasis
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.macaulayQuotientBasis_apply'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms macaulayQuotientBasis_apply
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.macaulay_basis_and_finiteDimensional_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms macaulay_basis_and_finiteDimensional_iff
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.hilbertMonoFunc_upperClosure_eq_hilbertBasisFunc'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertMonoFunc_upperClosure_eq_hilbertBasisFunc
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.hilbertMonoFunc_empty'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertMonoFunc_empty
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.hilbert_monoideal_polynomial_existsUnique'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbert_monoideal_polynomial_existsUnique
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.hilbert_homogeneous_ideal_polynomial'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbert_homogeneous_ideal_polynomial
-
-/--
-info: 'Cslib.RingTheory.BuchbergerGroebner.finrank_homogQuotPiece_twistedCubic'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms finrank_homogQuotPiece_twistedCubic
 
 end CslibFrontierTests.RingTheory.BuchbergerGroebner

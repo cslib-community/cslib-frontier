@@ -12,10 +12,8 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Languages.Probabilistic.UntilBad
+import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 
 /-!
 # Gap-CDH and the random-oracle Diffie–Hellman KEM
@@ -221,6 +219,92 @@ def extractDH (challenge : F.Carrier d) :
   | (.inl z, _) :: rest => do
     if ← ProbOracleComp.query (challenge, z) then return z else extractDH challenge rest
   | (.inr _, _) :: rest => extractDH challenge rest
+
+private theorem findEntry_eq_findSomeM? {L : Type}
+    (test : L → ProbOracleComp (F.DDHSpec d) Bool) (table : List (L × K)) :
+    F.findEntry d test table =
+      table.findSomeM? fun e => (fun b => if b then some e.2 else none) <$> test e.1 := by
+  induction table with
+  | nil => simp [findEntry, List.findSomeM?_nil]
+  | cons e rest ih =>
+    simp only [findEntry, List.findSomeM?_cons, bind_map_left]
+    refine congrArg (Bind.bind (test e.1)) (funext fun b => ?_)
+    cases b <;> simp [ih]
+
+/-- Program-level unfolding of `simHandler` on `.hash z` in terms of `List.findSomeM?`. -/
+theorem simHandler_hash_eq (sampleKey : ProbComp K) (challenge z : F.Carrier d)
+    (table : F.SimTable d K) :
+    (F.simHandler d sampleKey challenge (.hash z)).run table = do
+      match ← table.findSomeM? fun e =>
+        Sum.elim (fun z' => pure (if z' = z then some e.2 else none))
+          (fun c => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z))
+          e.1 with
+      | some key => return (key, table)
+      | none =>
+        let key ← ProbOracleComp.sample sampleKey
+        return (key, (.inl z, key) :: table) := by
+  simp only [simHandler, simLookup, StateT.run, F.findEntry_eq_findSomeM?]
+  have hfind : (table.findSomeM? fun e => (fun b => if b then some e.2 else none) <$>
+        F.hashTest d z e.1) =
+      table.findSomeM? fun e =>
+        Sum.elim (fun z' => pure (if z' = z then some e.2 else none))
+          (fun c => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z))
+          e.1 := by
+    congr 1
+    funext e
+    cases e.1 with
+    | inl z' => simp [hashTest]
+    | inr c => rfl
+  rw [hfind]
+  congr 1
+  funext r
+  cases r <;> rfl
+
+/-- Program-level unfolding of `simHandler` on `.decaps c` in terms of `List.findSomeM?`. -/
+theorem simHandler_decaps_eq (sampleKey : ProbComp K) (challenge c : F.Carrier d)
+    (table : F.SimTable d K) :
+    (F.simHandler d sampleKey challenge (.decaps c)).run table =
+      if c = challenge then pure (none, table)
+      else do
+        match ← table.findSomeM? fun e =>
+          Sum.elim
+            (fun z => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z))
+            (fun c' => pure (if c' = c then some e.2 else none)) e.1 with
+        | some key => return (some key, table)
+        | none =>
+          let key ← ProbOracleComp.sample sampleKey
+          return (some key, (.inr c, key) :: table) := by
+  by_cases hc : c = challenge
+  · simp [simHandler, hc]
+  · simp only [simHandler, hc, ↓reduceIte, StateT.run, Functor.map, StateT.map, simLookup,
+      F.findEntry_eq_findSomeM?, bind_assoc]
+    congr 1
+    · congr 1
+      funext e
+      cases e.1 with
+      | inl z => rfl
+      | inr c' => simp [decapsTest]
+    · funext r
+      cases r <;> simp
+
+/-- Program-level unfolding of `extractDH` in terms of `List.findSomeM?`. -/
+theorem extractDH_eq_findSomeM? (challenge : F.Carrier d) (table : F.SimTable d K) :
+    F.extractDH d challenge table =
+      (fun r => r.getD 0) <$> table.findSomeM? fun e =>
+        Sum.elim
+          (fun z => (fun b => if b then some z else none) <$> ProbOracleComp.query (challenge, z))
+          (fun _ => pure none) e.1 := by
+  induction table with
+  | nil => simp [extractDH, List.findSomeM?_nil]
+  | cons e rest ih =>
+    obtain ⟨l, k⟩ := e
+    cases l with
+    | inl z =>
+      simp only [extractDH, List.findSomeM?_cons, Sum.elim_inl, map_bind, bind_map_left]
+      refine congrArg (Bind.bind (ProbOracleComp.query (challenge, z))) (funext fun b => ?_)
+      cases b <;> simp [ih]
+    | inr c =>
+      simpa [extractDH, List.findSomeM?_cons] using ih
 
 /-- The gap-CDH adversary of the concrete per-group step of [KatzLindell2020], Theorem 12.22: on
 `(c⋆, h)` it runs the KEM adversary on public key `h`, challenge ciphertext `c⋆` and a fresh key,
@@ -580,133 +664,6 @@ theorem runDDH_simHandler_decaps (y : ZMod (F.order d)) (sampleKey : ProbComp K)
 
 end Simulation
 
-/-! ### Programming the random oracle at one point -/
-
-section Programming
-
-private theorem answer_support {Q : Type} [DecidableEq Q] {law : Q → PMF K} {q : Q}
-    {s : RandomOracle.Cache (fun _ : Q => K)} {r : K × RandomOracle.Cache (fun _ : Q => K)}
-    (hr : r ∈ (RandomOracle.answer law q s).support) :
-    r.2 q = some r.1 ∧ ∀ z, s z ≠ none → r.2 z ≠ none := by
-  cases hs : s q with
-  | some v =>
-    rw [RandomOracle.answer_of_some law s q v hs, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ ⟨hs, fun _ hz => hz⟩
-  | none =>
-    rw [RandomOracle.answer_of_none law s q hs, PMF.support_map] at hr
-    obtain ⟨v, -, rfl⟩ := hr
-    refine ⟨by simp, fun z hz => ?_⟩
-    rcases eq_or_ne z q with rfl | hzq
-    · simp
-    · simpa [Function.update_of_ne hzq] using hz
-
-/-- The key distribution with the point `point` programmed to `key`. -/
-private def programmedLaw (law : PMF K) (point : F.Carrier d) (key : K) (z : F.Carrier d) :
-    PMF K :=
-  if z = point then PMF.pure key else law
-
-/-- Record `key` at `point` unless the cache already answers `point`. -/
-private def programCache (point : F.Carrier d) (key : K)
-    (cache : RandomOracle.Cache (fun _ : F.Carrier d => K)) :
-    RandomOracle.Cache (fun _ : F.Carrier d => K) :=
-  if cache point = none then Function.update cache point (some key) else cache
-
-private theorem answer_programmedLaw_of_ne (law : PMF K) (point : F.Carrier d) (key : K)
-    (q : F.Carrier d) (hq : q ≠ point) :
-    RandomOracle.answer (F.programmedLaw d law point key) q =
-      RandomOracle.answer (fun _ => law) q := by
-  unfold RandomOracle.answer
-  simp only [programmedLaw, ite_eq_right hq]
-
-private theorem programCache_step_of_none (law : PMF K) (point : F.Carrier d) (key : K)
-    (q : F.Carrier d) (s : RandomOracle.Cache (fun _ : F.Carrier d => K)) (hs : s point = none) :
-    (RandomOracle.answer (F.programmedLaw d law point key) q s).map
-        (fun (a, s') => (a, F.programCache d point key s')) =
-      RandomOracle.answer (fun _ => law) q (F.programCache d point key s) := by
-  rw [show F.programCache d point key s = Function.update s point (some key) from ite_eq_left hs]
-  by_cases hq : q = point
-  · subst hq
-    rw [RandomOracle.answer_of_none _ s q hs, RandomOracle.answer_of_some (fun _ => law) _ q key
-      (by simp)]
-    simp [programmedLaw, programCache]
-  · rw [F.answer_programmedLaw_of_ne d law point key q hq]
-    cases hsq : s q with
-    | some v =>
-      rw [RandomOracle.answer_of_some _ s q v hsq, RandomOracle.answer_of_some (fun _ => law) _ q v
-        (by rwa [Function.update_of_ne hq]), PMF.pure_map]
-      simp [programCache, hs]
-    | none =>
-      rw [RandomOracle.answer_of_none _ s q hsq, RandomOracle.answer_of_none (fun _ => law) _ q
-        (by rwa [Function.update_of_ne hq]), PMF.map_comp]
-      congr 1
-      funext v
-      simp [programCache, Function.update_of_ne (Ne.symm hq), hs, Function.update_comm hq]
-
-private theorem programCache_step (law : PMF K) (point : F.Carrier d) (key : K)
-    (q : F.Carrier d) (s : RandomOracle.Cache (fun _ : F.Carrier d => K)) :
-    (RandomOracle.answer (F.programmedLaw d law point key) q s).map
-        (fun (a, s') => (a, F.programCache d point key s')) =
-      RandomOracle.answer (fun _ => law) q (F.programCache d point key s) := by
-  by_cases hs : s point = none
-  · exact F.programCache_step_of_none d law point key q s hs
-  have hans : RandomOracle.answer (F.programmedLaw d law point key) q s =
-      RandomOracle.answer (fun _ => law) q s := by
-    by_cases hq : q = point
-    · subst hq
-      obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hs
-      rw [RandomOracle.answer_of_some _ _ _ v hv, RandomOracle.answer_of_some _ _ _ v hv]
-    · rw [F.answer_programmedLaw_of_ne d law point key q hq]
-  rw [hans, show F.programCache d point key s = s from ite_eq_right hs]
-  calc _ = (RandomOracle.answer (fun _ => law) q s).map id :=
-        Probability.PMF.bind_congr_on_support _ _ _ fun r hr => by
-          simp [programCache, (answer_support hr).2 point hs]
-    _ = _ := PMF.map_id _
-
-/-- Programming `point` agrees with the lazy random oracle until `point` is evaluated. -/
-private theorem identicalUntilBad_programmedLaw (law : PMF K) (point : F.Carrier d) (key : K) :
-    OracleComp.IdenticalUntilBad (RandomOracle.answer (F.programmedLaw d law point key))
-      (RandomOracle.answer fun _ => law) (fun s => s point ≠ none) where
-  agree q s _ a s' hs' := by
-    by_cases hq : q = point
-    · subst hq
-      have hzero (law' : F.Carrier d → PMF K) :
-          RandomOracle.answer law' q s (a, s') = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr fun h =>
-          hs' (by rw [show s' q = some a from (answer_support h).1]; simp)
-      rw [hzero, hzero]
-    · rw [F.answer_programmedLaw_of_ne d law point key q hq]
-  absorb_first _ _ hs _ hr := (answer_support hr).2 _ hs
-  absorb_second _ _ hs _ hr := (answer_support hr).2 _ hs
-
-/-- The real run, with `key` stored at `point`, and the ideal run differ by at most the
-probability that the ideal run evaluates the random oracle at `point`. -/
-private theorem programmed_bounds (law : PMF K)
-    (program : OracleComp (fun _ : F.Carrier d => K) Bool) (point : F.Carrier d) (key : K) :
-    let bad := ((OracleComp.interpret (RandomOracle.answer fun _ => law) program).run
-      fun _ => none).toOuterMeasure {r | r.2 point ≠ none}
-    let real := ((OracleComp.interpret (RandomOracle.answer fun _ => law) program).run
-      (Function.update (fun _ => none) point (some key))).map Prod.fst
-    let ideal := ((OracleComp.interpret (RandomOracle.answer fun _ => law) program).run
-      fun _ => none).map Prod.fst
-    real true ≤ ideal true + bad ∧ ideal true ≤ real true + bad := by
-  intro bad real ideal
-  have hrep := OracleComp.run_interpret_map_state _ _ (F.programCache d point key)
-    (F.programCache_step d law point key) program fun _ => none
-  rw [show F.programCache d point key (fun _ => none) =
-    Function.update (fun _ => none) point (some key) from ite_eq_left rfl] at hrep
-  have hreal : real = ((OracleComp.interpret (RandomOracle.answer (F.programmedLaw d law point key))
-      program).run fun _ => none).map Prod.fst := by
-    simp only [real, ← hrep, PMF.map_comp]
-    rfl
-  have hU := F.identicalUntilBad_programmedLaw d law point key
-  refine ⟨?_, hreal ▸ hU.symm.bind_apply_le program (fun _ => none) (PMF.pure ∘ Prod.fst) true⟩
-  rw [hreal]
-  dsimp only [bad]
-  rw [← hU.bad_eq program (fun _ => none)]
-  exact hU.bind_apply_le program (fun _ => none) (PMF.pure ∘ Prod.fst) true
-
-end Programming
-
 /-! ### The CCA experiment with a lazily sampled random oracle -/
 
 section Lazy
@@ -866,8 +823,8 @@ private theorem ccaAt_bound (sampleKey : ProbComp K) (adversary : F.DHKEMAdversa
     Probability.PMF.monad_bind_eq_bind, PMF.bind_const]
   rw [F.real_eq_lazy, F.ideal_eq_lazy, F.gapCDHAt_of_ne_zero d sampleKey adversary x hx y]
   refine Game.bind_apply_le_add_bind_apply _ _ _ _ true fun key => ?_
-  obtain ⟨h1, h2⟩ := F.programmed_bounds d (ProbComp.eval sampleKey)
-    (F.roAdversary d x (y • F.generator d) adversary key) (x • y • F.generator d) key
+  obtain ⟨h1, h2⟩ := RandomOracle.programmed_bounds (ProbComp.eval sampleKey)
+    (F.roAdversary d x (y • F.generator d) adversary key) (x • y • F.generator d) key true
   have hbad := F.bad_le_extract d x hx sampleKey adversary y key
   exact ⟨h1.trans (add_le_add le_rfl hbad), h2.trans (add_le_add le_rfl hbad)⟩
 

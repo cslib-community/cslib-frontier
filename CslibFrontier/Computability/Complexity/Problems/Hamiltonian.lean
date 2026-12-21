@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 public import Mathlib.Data.List.Cycle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -296,7 +295,7 @@ theorem mem_HamCycle_iff {G : Graph} :
 namespace Graph
 
 /-- A cycle through a vertex can be rotated to start at it. -/
-private theorem exists_rotated_cons {q : List ℕ} {s : ℕ} (hs : s ∈ q) :
+theorem exists_rotated_cons {q : List ℕ} {s : ℕ} (hs : s ∈ q) :
     ∃ rest : List ℕ, (q : Cycle ℕ) = (s :: rest : List ℕ) ∧ (s :: rest).Nodup = q.Nodup ∧
       ∀ v, v ∈ s :: rest ↔ v ∈ q := by
   have hlt : q.idxOf s < q.length := List.idxOf_lt_length_iff.2 hs
@@ -505,7 +504,9 @@ def verifier : PathInstance × List Bool → Bool :=
 /-- `DirHamPath.verifier` verifies `DirHamPath` with certificates of length `n ^ 2` for instances
 of encoded length `n`. -/
 theorem isVerifier :
-    IsVerifier encPathInstance (Polynomial.X ^ 2) verifier DirHamPath :=
+    ∀ a, a ∈ DirHamPath ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encPathInstance a).length ∧
+      verifier (a, w) = true :=
   Graph.isVerifier_verifyOrdering
     (P := fun (x : PathInstance) p => p.head? = some x.source ∧ p.getLast? = some x.target ∧
       p.IsChain fun u v => (u, v) ∈ x.graph.edges)
@@ -523,7 +524,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `DirHamPath` belongs to `NP`. -/
 theorem mem_NP : DirHamPath ∈ NP encPathInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamPath
 
@@ -538,7 +539,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `DirHamCycle.verifier` verifies `DirHamCycle` with certificates of length `n ^ 2` for graphs
 of encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamCycle :=
+theorem isVerifier : ∀ a, a ∈ DirHamCycle ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true :=
   Graph.isVerifier_verifyOrdering
     (P := fun (G : Graph) p => p ≠ [] ∧ (p : Cycle ℕ).Chain fun u v => (u, v) ∈ G.edges)
     Graph.length_vertices_le_encGraph fun G p => by
@@ -554,7 +557,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `DirHamCycle` belongs to `NP`. -/
 theorem mem_NP : DirHamCycle ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamCycle
 
@@ -571,7 +574,9 @@ def verifier : PathInstance × List Bool → Bool :=
 /-- `HamPath.verifier` verifies `HamPath` with certificates of length `n ^ 2` for instances of
 encoded length `n`. -/
 theorem isVerifier :
-    IsVerifier encPathInstance (Polynomial.X ^ 2) verifier HamPath := by
+    ∀ a, a ∈ HamPath ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encPathInstance a).length ∧
+      verifier (a, w) = true := by
   rintro ⟨G, s, t⟩
   rw [mem_HamPath_iff]
   refine Graph.isVerifier_verifyOrdering
@@ -591,7 +596,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `HamPath` belongs to `NP`. -/
 theorem mem_NP : HamPath ∈ NP encPathInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamPath
 
@@ -606,7 +611,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `HamCycle.verifier` verifies `HamCycle` with certificates of length `n ^ 2` for graphs of
 encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamCycle := by
+theorem isVerifier : ∀ a, a ∈ HamCycle ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true := by
   intro G
   rw [mem_HamCycle_iff]
   refine Graph.isVerifier_verifyOrdering
@@ -623,7 +630,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `HamCycle` belongs to `NP`. -/
 theorem mem_NP : HamCycle ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamCycle
 

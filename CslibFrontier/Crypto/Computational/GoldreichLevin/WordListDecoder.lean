@@ -693,7 +693,7 @@ theorem wordListDecodePruned_lookupReply_map (predictor : List Bool → Bool)
 /-- One step of batch oracle querying: query `queries.getD replies.length []` on channel `()` and
 append the first reply bit (defaulting to `false` if the reply is empty) to `replies`. -/
 noncomputable def queryBatchStep (queries : List (List Bool)) (replies : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   (fun reply => replies ++ [reply.getD 0 false]) <$>
     (List.take 1 <$> ProbOracleComp.query ((), queries.getD replies.length []))
 
@@ -706,7 +706,7 @@ theorem isOraclePPTOn_queryBatchStep :
 
 /-- Query every word in `queries` in order on channel `()`, returning the list of first reply
 bits. -/
-noncomputable def queryBatch (queries : List (List Bool)) : WordOracleComp Unit (List Bool) :=
+noncomputable def queryBatch (queries : List (List Bool)) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.iterate queries.length (queryBatchStep queries) []
 
 /-- `queryBatch` is strict oracle-PPT on framed query lists. -/
@@ -788,7 +788,7 @@ theorem runWith_queryBatch_predictorOracle (predictor : List Bool → Bool)
 random masks, batch-query the oracle on `listDecodeQueries`, and return the duplicate-free
 candidate list `wordListDecode`. -/
 noncomputable def oracleListDecode (p : ListDecodeParams) :
-    WordOracleComp Unit (List (List Bool)) := do
+    FunctionOracleComp Unit (List (List Bool)) := do
   let masks ← ProbOracleComp.sample
     (BitString.sampleList (listMaskCount p.dimension p.precision * p.dimension))
   (fun replies => wordListDecode
@@ -850,7 +850,7 @@ masks and `pruneSampleCount` random estimation points, batch-query the oracle on
 `listDecodePrunedQueries`, and return the pruned duplicate-free candidate list
 `wordListDecodePruned`. -/
 noncomputable def oracleListDecodePruned (p : ListDecodeParams) :
-    WordOracleComp Unit (List (List Bool)) := do
+    FunctionOracleComp Unit (List (List Bool)) := do
   let masks ← ProbOracleComp.sample
     (BitString.sampleList (listMaskCount p.dimension p.precision * p.dimension))
   let samples ← ProbOracleComp.sample

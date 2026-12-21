@@ -22,7 +22,8 @@ finite-key Definition 2.1 of [Aggarwal2026] in two orthogonal directions:
    (`AccessStructure.threshold`), all-party sharing (`AccessStructure.all`), upward closures
    (`AccessStructure.ofSets`), preimages under share assignments (`AccessStructure.pullback`),
    lattice operations (`AccessStructure.inter`, `AccessStructure.union`), duals
-   (`AccessStructure.dual`), and minimal authorized sets (`AccessStructure.IsMinimalAuthorized`).
+   (`AccessStructure.dual`), minimal authorized sets (`AccessStructure.IsMinimalAuthorized`),
+   and relevant parties (`AccessStructure.IsRelevant`).
 2. **Source-class secret sharing (`SourceClass`, `AccessScheme`):** deterministic sharing and
    reconstruction maps paired with a class `SourceClass Key := Set (PMF Key)` of allowed key
    distributions, generalizing [Aggarwal2026], Definition 2.1 (stated there for threshold
@@ -38,7 +39,11 @@ Bridges to and from upstream `Cslib.Crypto.Protocols.SecretSharing.Scheme` are p
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.WithSource`: a scheme paired with an
+  admitted source; its information-theoretic consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure`: monotone access structure on `Party`.
+* `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.IsRelevant`: relevant (essential) party
+  predicate.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold`,
   `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.all`,
   `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.ofSets`,
@@ -58,6 +63,8 @@ Bridges to and from upstream `Cslib.Crypto.Protocols.SecretSharing.Scheme` are p
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.WithSource.private_view`: privacy for
+  the selected admitted source; downstream consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.exists_minimalAuthorized_subset`: every
   authorized coalition contains a minimal authorized sub-coalition.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.reconstruct_view_eq_secret`: authorized
@@ -108,6 +115,11 @@ theorem not_authorized_of_subset (A : AccessStructure Party) {s t : Finset Party
 party set is authorized. -/
 @[expose] def IsNontrivial (A : AccessStructure Party) [Fintype Party] : Prop :=
   ¬ A.authorized ∅ ∧ A.authorized Finset.univ
+
+/-- A participant `i` is *relevant* (essential) in `A` if adding `i` turns some unauthorized
+coalition `s` into an authorized coalition `insert i s`. -/
+@[expose] def IsRelevant [DecidableEq Party] (A : AccessStructure Party) (i : Party) : Prop :=
+  ∃ s : Finset Party, ¬ A.authorized s ∧ A.authorized (insert i s)
 
 /-- Every authorized coalition contains a minimally authorized sub-coalition. -/
 theorem exists_minimalAuthorized_subset (A : AccessStructure Party) {s : Finset Party}
@@ -302,6 +314,20 @@ theorem view_apply (scheme : AccessScheme Secret Key Party Share) (s : Finset Pa
 @[expose] noncomputable def viewDist (scheme : AccessScheme Secret Key Party Share)
     (P : PMF Key) (s : Finset Party) (secret : Secret) : PMF ((i : s) → Share i.val) :=
   AccessStructure.viewDistOf P scheme.share s secret
+
+/-- A scheme with an actual admitted key distribution. Use this interface to claim a private
+sampling procedure even when the algebraic source class could be empty. -/
+structure WithSource (scheme : AccessScheme Secret Key Party Share) where
+  /-- Key law used to share secrets. -/
+  law : PMF Key
+  /-- Privacy applies to this law. -/
+  allowed : law ∈ scheme.sources
+
+/-- Unauthorized coalitions see identical distributions under the selected source. -/
+theorem WithSource.private_view {scheme : AccessScheme Secret Key Party Share}
+    (src : scheme.WithSource) (s : Finset Party) (hs : ¬ scheme.access.authorized s)
+    (x y : Secret) : scheme.viewDist src.law s x = scheme.viewDist src.law s y :=
+  scheme.view_indist _ src.allowed s hs x y
 
 /-- The view distribution of a coalition `s` is the share distribution restricted to `s`. -/
 theorem viewDist_eq_map_shareDist (scheme : AccessScheme Secret Key Party Share)

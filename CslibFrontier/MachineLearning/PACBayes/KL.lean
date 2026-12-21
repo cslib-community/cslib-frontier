@@ -121,9 +121,10 @@ end Boundary
 /-- Maurer's exponential moment for one hypothesis:
 `𝔼_S exp (m kl(L_S(i) ‖ L_D(i))) ≤ m + 1`. -/
 private theorem lintegral_exp_mul_binaryKL_risk_le {i : ι} (hℓ : Measurable (ℓ i))
-    (hℓ01 : ∀ z, ℓ i z ∈ Set.Icc (0 : ℝ) 1) (m : ℕ) :
+    (hℓ01 : ∀ z, ℓ i z ∈ Set.Icc (0 : ℝ) 1) {m : ℕ} (hm : 0 < m) :
     ∫⁻ S, ENNReal.ofReal (Real.exp (m * binaryKL (empiricalRisk ℓ S i) (trueRisk ℓ D i)))
       ∂Measure.pi (fun _ : Fin m => D) ≤ ENNReal.ofReal (m + 1) := by
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.1 hm
   have h := lintegral_exp_mul_binaryKL_sum_div_le (ι := Fin m) (μ := D) hℓ hℓ01
   simp only [Fintype.card_fin] at h
   simpa only [empiricalRisk_eq_sum_div, trueRisk_def] using h
@@ -150,7 +151,7 @@ theorem measure_pi_exists_binaryKL_integral_risk_gt (hℓ : ∀ i, Measurable (�
     (measurable_const.mul ((continuous_binaryKL_left _).measurable.comp
       (measurable_empiricalRisk m (hℓ i)))).exp.ennreal_ofReal
   have hmarkov := measure_ofReal_div_le_lintegral_le (Measure.pi fun _ : Fin m => D) P hF
-    (fun i => lintegral_exp_mul_binaryKL_risk_le (hℓ i) (hℓ01 i) m) (by positivity) hδ
+    (fun i => lintegral_exp_mul_binaryKL_risk_le (hℓ i) (hℓ01 i) hm) (by positivity) hδ
   refine le_trans (measure_mono_ae ?_) hmarkov
   filter_upwards [ae_forall_empiricalRisk_eq hℓ hℓ01 hm] with S hS hbad
   obtain ⟨Q, hQ, hQP, hlt⟩ := hbad

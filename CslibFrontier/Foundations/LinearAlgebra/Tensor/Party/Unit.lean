@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -34,6 +32,7 @@ point, is between `1` and `n` at a unit tensor of size `n ≥ 1`. The *wire expo
 ## Main results
 
 * `Cslib.PartyTensor.unit_le_unit`, `Cslib.PartyTensor.antisymmRel_unit_mul`,
+  `Cslib.PartyTensor.push_unit_le_unit`,
   `Cslib.PartyTensor.antisymmRel_push_unit_congr`: unit tensors.
 * `Cslib.PartyTensor.antisymmRel_wire_comm`, `Cslib.PartyTensor.antisymmRel_wire_mul`,
   `Cslib.PartyTensor.wire_self_le_one`, `Cslib.PartyTensor.wire_le_mul_wire`,
@@ -69,6 +68,12 @@ theorem unit_entry_of_not {r : ℕ} {x : J → Fin r} (h : ¬ ∀ i j, x i = x j
     (unit K J r).entry x = 0 :=
   ite_eq_right h
 
+/-- The entries of the unit tensor with two legs (a wire before it is placed). -/
+theorem unit_two_entry {n : ℕ} (y : Fin 2 → Fin n) :
+    (unit K (Fin 2) n).entry y = if y 0 = y 1 then 1 else 0 := by
+  rw [unit_entry]
+  simp [Fin.forall_fin_two, eq_comm]
+
 omit [DecidableEq J] in
 /-- Entries of unit tensors at index tuples that are constant together are equal. -/
 theorem unit_entry_congr {L : Type} [Fintype L] {r r' : ℕ} {x : J → Fin r}
@@ -100,40 +105,27 @@ theorem antisymmRel_unit_one : AntisymmRel (· ≤ ·) (unit K J 1) 1 :=
   antisymmRel_of_equiv (fun _ => show Fin 1 ≃ Unit from Equiv.ofUnique _ _) fun x => by
     exact unit_entry_of fun i j => Subsingleton.elim (α := Fin 1) _ _
 
+/-- Pushing the legs of a unit tensor along any map from a nonempty set of parties
+gives a restriction of the unit tensor of the same size. At each target party, multiply
+the factors indexed by its fiber. An empty fiber contributes one. -/
+theorem push_unit_le_unit [Nonempty J] (π : J → I) (r : ℕ) :
+    push π (unit K J r) ≤ unit K I r := by
+  have : Nonempty I := ⟨π (Classical.arbitrary J)⟩
+  have h := (coveredBy_one_iff_le_unit.mpr (le_refl (unit K J r))).push π
+  exact coveredBy_one_iff_le_unit.mp (h.mono fun _ => (antisymmRel_push_one π).le)
+
 /-- Several legs of a unit tensor at one party are as good as one leg. -/
 theorem antisymmRel_push_unit {L : Type} [Fintype L] [DecidableEq L] (ρ : L → J)
     (hρ : ρ.Surjective) (n : ℕ) : AntisymmRel (· ≤ ·) (push ρ (unit K L n)) (unit K J n) := by
   classical
   constructor
-  · let w : ∀ q, ({l : L // ρ l = q} → Fin n) → K := fun q a =>
-      if ∀ l l', a l = a l' then 1 else 0
-    refine le_of_map w (fun q a => a ⟨(hρ q).choose, (hρ q).choose_spec⟩) fun x => ?_
-    change ∀ q, {l : L // ρ l = q} → Fin n at x
-    change (unit K L n).entry (fun l => x (ρ l) ⟨l, rfl⟩) =
-      (∏ q, w q (x q)) *
-        (unit K J n).entry fun q => x q ⟨(hρ q).choose, (hρ q).choose_spec⟩
-    have cast : ∀ l q (h' : ρ l = q), x (ρ l) ⟨l, rfl⟩ = x q ⟨l, h'⟩ := by rintro l _ rfl; rfl
-    by_cases h : ∀ l l', x (ρ l) ⟨l, rfl⟩ = x (ρ l') ⟨l', rfl⟩
-    · rw [unit_entry_of h, unit_entry_of, Finset.prod_eq_one, _root_.mul_one]
-      · rintro q -
-        refine ite_eq_left (show ∀ l l', x q l = x q l' from fun l l' => ?_)
-        rw [← cast l.val q l.property, ← cast l'.val q l'.property]
-        exact h _ _
-      · intro q q'
-        rw [← cast _ _ (hρ q).choose_spec, ← cast _ _ (hρ q').choose_spec]
-        exact h _ _
-    · rw [unit_entry_of_not h]
-      by_cases h1 : ∀ q l l', x q l = x q l'
-      · rw [unit_entry_of_not, mul_zero]
-        intro h2
-        refine h fun i j => ?_
-        rw [h1 (ρ i) ⟨i, rfl⟩ ⟨_, (hρ (ρ i)).choose_spec⟩,
-          h1 (ρ j) ⟨j, rfl⟩ ⟨_, (hρ (ρ j)).choose_spec⟩]
-        exact h2 _ _
-      · push Not at h1
-        obtain ⟨q, l, l', hq⟩ := h1
-        rw [Finset.prod_eq_zero (Finset.mem_univ q), zero_mul]
-        exact ite_eq_right (show ¬ ∀ l l', x q l = x q l' from fun h => hq (h l l'))
+  · rcases isEmpty_or_nonempty L with hL | hL
+    · have : IsEmpty J := ⟨fun q => isEmptyElim (hρ q).choose⟩
+      refine le_of_entry_eq (fun q _ => isEmptyElim q) fun x => ?_
+      exact unit_entry_congr (x := fun l : L => x (ρ l) ⟨l, rfl⟩)
+        (y := fun q : J => (isEmptyElim q : Fin n))
+        ⟨fun _ i => isEmptyElim i, fun _ i => isEmptyElim i⟩
+    · exact push_unit_le_unit ρ n
   · refine le_of_entry_eq (fun q a _ => a) fun x => ?_
     refine unit_entry_congr (x := x) (y := fun l => x (ρ l)) ⟨fun h i j => h _ _, fun h i j => ?_⟩
     obtain ⟨i, rfl⟩ := hρ i
@@ -273,17 +265,14 @@ namespace UpperFunctional
 variable (P : UpperFunctional K I)
 
 /-- An upper functional at a pushed unit tensor of size at least `1` is at least `1`. -/
-theorem one_le_unit {K : Type*} [Field K] (P : UpperFunctional K I) [Nonempty I] (π : J → I) {n : ℕ}
-    (hn : 1 ≤ n) : 1 ≤ P (push π (unit K J n)) :=
-  P.one_le (y := fun _ _ => ⟨0, hn⟩) <| by
-    change (unit K J n).entry (fun _ => ⟨0, hn⟩) ≠ 0
-    rw [unit_entry_of fun _ _ => rfl]
-    exact one_ne_zero
+theorem one_le_unit (π : J → I) {n : ℕ} (hn : 1 ≤ n) : 1 ≤ P (push π (unit K J n)) :=
+  P.map_one ▸ P.monotone ((antisymmRel_push_one π).ge.trans
+    (push_le_push π (antisymmRel_unit_one.ge.trans (unit_le_unit hn))))
 
 /-- An upper functional at a unit tensor that has a leg is at most its size. -/
-theorem unit_le [Nonempty J] (π : J → I) (n : ℕ) : P (push π (unit K J n)) ≤ n := by
-  have h := (coveredBy_one_of_le_unit (le_refl (unit K J n))).push π
-  simpa [P.congr (antisymmRel_push_one π), P.map_one] using P.le_sum _ _ h
+theorem unit_le [Nonempty J] (π : J → I) (n : ℕ) : P (push π (unit K J n)) ≤ n :=
+  have : Nonempty I := Nonempty.map π ‹Nonempty J›
+  P.le_of_le_unit (push_unit_le_unit π n)
 
 end UpperFunctional
 

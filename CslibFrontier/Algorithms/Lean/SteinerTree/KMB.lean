@@ -13,7 +13,6 @@ import CslibFrontier.Algorithms.Lean.Euler.Circuit
 import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 import Mathlib.Data.List.TakeWhile
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Kou–Markowsky–Berman leaf bound and non-terminal leaf pruning for Steiner tree
@@ -97,6 +96,7 @@ namespace Cslib.Algorithms.Lean.SteinerTree
 
 open Cslib.DataStructure.DisjointSet Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.Lean.TSP
   Cslib.Algorithms.Lean.Euler SimpleGraph
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 /-! ### Open-walk shortcutting and block splitting (decidability-free helpers) -/
 
@@ -107,15 +107,6 @@ variable {α : Type*}
 /-- The cost of an open walk along its consecutive pairs. -/
 private def pathCost (δ : α → α → ℕ) (w : List α) : ℕ :=
   (w.consecutivePairs.map fun e => δ e.1 e.2).sum
-
-private theorem consecutivePairs_map {β : Type*} (f : α → β) :
-    ∀ l : List α, (l.map f).consecutivePairs = l.consecutivePairs.map fun e => (f e.1, f e.2)
-  | [] => rfl
-  | [_] => rfl
-  | a :: b :: l => by
-    rw [List.map_cons, List.map_cons, List.consecutivePairs_cons_cons,
-      List.consecutivePairs_cons_cons, List.map_cons, ← consecutivePairs_map f (b :: l),
-      List.map_cons]
 
 private theorem pathCost_cons_le_of_sublist (δ : α → α → ℕ)
     (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {l₁ l₂ : List α} (h : l₁.Sublist l₂) (a : α) :
@@ -128,12 +119,12 @@ private theorem pathCost_cons_le_of_sublist (δ : α → α → ℕ)
     | nil => exact Nat.zero_le _
     | cons y l₁' =>
       have h1 := ih x
-      simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
+      simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
       have ht := htri a x y
       omega
   | cons_cons x h ih =>
     have h1 := ih x
-    simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
+    simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
     omega
 
 /-- Under the triangle inequality, skipping vertices of an open walk does not increase its cost. -/
@@ -147,7 +138,7 @@ private theorem pathCost_le_of_sublist (δ : α → α → ℕ) (htri : ∀ x y 
     cases l₂ with
     | nil => exact le_rfl
     | cons y l₂' =>
-      simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
+      simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
       omega
   | cons_cons x h _ => exact pathCost_cons_le_of_sublist δ htri h x
 
@@ -916,7 +907,7 @@ theorem leafCount_mul_edgeCost_steinerMST_le {δ : α → α → ℕ} (hsymm : �
     exact Fin.ext ((List.Nodup.getElem_inj_iff hR).mp hji) ▸ hj
   have hpath_eq :
       (q.consecutivePairs.map fun e => terminalCost δ R e.1 e.2).sum = pathCost δ p := by
-    rw [← hqp, pathCost, consecutivePairs_map, List.map_map]
+    rw [← hqp, pathCost, List.consecutivePairs_map, List.map_map]
     rfl
   have hmst : totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) ≤ pathCost δ w :=
     calc totalWeight (kruskalEdges (completeEdges (terminalCost δ R)))

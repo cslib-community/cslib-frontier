@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Anthropic, PBC. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Anthropic, PBC
+Authors: Anthropic, PBC, Erik Demaine
 -/
 module
 -- upstream: candidate
@@ -42,6 +42,9 @@ Directly adapted from [Collisions.lean](https://github.com/anthropics/formal-mat
 ## Main results
 
 * `modulus_spec`, `card_heavy_modulus_le`: successful searches and quadratic shrinking.
+* `minOrOne_filter_bounds`, `modulus_bounds_of_candidates`, `modulus_bounds`: size bounds
+  `[1, m²]` for the filtered selectors and their product, with and without successful-search
+  hypotheses.
 
 ## References
 
@@ -202,13 +205,6 @@ theorem modulus_spec (hQ : Q.Nonempty) (hP : ∀ p ∈ Q, p.Prime) (h₁ : Bdd U
   · exact hmul p₂ q₂
   · exact hmul p₃ q₃
 
-/-- The modulus lies between 1 and `m²` when all primes in `Q` are at most `m`. -/
-theorem modulus_bounds (hQ : Q.Nonempty) (hP : ∀ p ∈ Q, p.Prime) {m : ℕ} (hm : ∀ p ∈ Q, p ≤ m)
-    (h₁ : Bdd U S₁) (h₂ : Bdd U S₂) (h₃ : Bdd U S₃) :
-    1 ≤ modulus Q (labelBits U) S₁ S₂ S₃ ∧ modulus Q (labelBits U) S₁ S₂ S₃ ≤ m ^ 2 := by
-  obtain ⟨hp, hq, -⟩ := modulus_spec hQ hP h₁ h₂ h₃
-  exact ⟨Nat.mul_pos (hP _ hp).pos (hP _ hq).pos, sq m ▸ Nat.mul_le_mul (hm _ hp) (hm _ hq)⟩
-
 /-- The hypothesis of `card_heavy_modulus_le` on the number of candidates implies that there is
 one. -/
 theorem nonempty_of_le_card_sq {n : ℕ} (hbig : 18 * labelBits U ^ 2 * n ≤ #Q ^ 2) (hn : 1 ≤ n) :
@@ -235,6 +231,47 @@ theorem card_heavy_modulus_le (hP : ∀ p ∈ Q, p.Prime) {n : ℕ}
     _ ≤ 9 * labelBits U ^ 2 * #S ^ 2 := hcoll S hS
 
 end searches
+
+/-! ## Selector and modulus size bounds -/
+
+/-- Filtering positive candidates bounded by `m` keeps the default-one selector in `[1, m]`.
+The candidate set and the filtered set may both be empty. -/
+theorem minOrOne_filter_bounds {Q : Finset ℕ} {m : ℕ} (hm : 1 ≤ m)
+    (hpos : ∀ q ∈ Q, 1 ≤ q) (hle : ∀ q ∈ Q, q ≤ m)
+    (A : ℕ → Prop) [DecidablePred A] :
+    1 ≤ minOrOne {q ∈ Q | A q} ∧ minOrOne {q ∈ Q | A q} ≤ m := by
+  let S := {q ∈ Q | A q}
+  by_cases h : S.Nonempty
+  · have hmem : S.min' h ∈ Q := (mem_filter.mp (min'_mem S h)).1
+    change 1 ≤ minOrOne S ∧ minOrOne S ≤ m
+    rw [minOrOne, dite_eq_left h]
+    exact ⟨hpos _ hmem, hle _ hmem⟩
+  · change 1 ≤ minOrOne S ∧ minOrOne S ≤ m
+    rw [minOrOne, dite_eq_right h]
+    exact ⟨le_rfl, hm⟩
+
+/-- Positive bounded candidates bound the modulus regardless of whether either filter succeeds.
+This is a size bound only; no magnitude or successful-search premise is needed. -/
+theorem modulus_bounds_of_candidates {Q : Finset ℕ} {m : ℕ} (hm : 1 ≤ m)
+    (hpos : ∀ q ∈ Q, 1 ≤ q) (hle : ∀ q ∈ Q, q ≤ m)
+    (Λ : ℕ) (S₁ S₂ S₃ : Finset ℤ) :
+    1 ≤ modulus Q Λ S₁ S₂ S₃ ∧ modulus Q Λ S₁ S₂ S₃ ≤ m ^ 2 := by
+  have hp : 1 ≤ firstP Q Λ S₁ S₂ S₃ ∧ firstP Q Λ S₁ S₂ S₃ ≤ m :=
+    minOrOne_filter_bounds hm hpos hle _
+  have hq : 1 ≤ secondP Q Λ S₁ S₂ S₃ (firstP Q Λ S₁ S₂ S₃) ∧
+      secondP Q Λ S₁ S₂ S₃ (firstP Q Λ S₁ S₂ S₃) ≤ m :=
+    minOrOne_filter_bounds hm hpos hle _
+  exact ⟨Nat.mul_le_mul hp.1 hq.1,
+    (Nat.mul_le_mul hp.2 hq.2).trans_eq (pow_two m).symm⟩
+
+/-- The modulus lies between 1 and `m²` when all primes in `Q` are at most `m`.
+Derived from `modulus_bounds_of_candidates` without magnitude bounds or successful searches. -/
+theorem modulus_bounds {Q : Finset ℕ} (hQ : Q.Nonempty) (hP : ∀ p ∈ Q, p.Prime) {m : ℕ}
+    (hm : ∀ p ∈ Q, p ≤ m) (Λ : ℕ) (S₁ S₂ S₃ : Finset ℤ) :
+    1 ≤ modulus Q Λ S₁ S₂ S₃ ∧ modulus Q Λ S₁ S₂ S₃ ≤ m ^ 2 :=
+  let ⟨p₀, hp₀⟩ := hQ
+  modulus_bounds_of_candidates ((hP p₀ hp₀).one_lt.le.trans (hm p₀ hp₀))
+    (fun q hq => (hP q hq).pos) hm Λ S₁ S₂ S₃
 
 /-! ## Enough primes -/
 

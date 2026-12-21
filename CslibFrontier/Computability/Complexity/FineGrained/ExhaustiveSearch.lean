@@ -9,21 +9,17 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exhaustive-search reductions
 
 Exponential, subexponential, and fixed-power time bounds transfer along reductions that branch over
 $2^{\nu(a)}$ polynomial-time subinstances $f(a, r)$ (`r < 2 ^ ν a`), implemented by iterating a
-polynomial-time step with a binary counter (`Turing.MultiTapeTM.ComputableInO.iterate`):
+polynomial-time step with a binary counter (`Turing.MultiTapeTM.ComputableInOWithOutput.iterate`):
 * `Cslib.Complexity.DecidableInExpTime.of_computableInPolyTime`: a set decided in polynomial time is
   decidable within exponential time with exponent `0`.
 * `Cslib.Complexity.DecidableInExpTime.of_exhaustiveSearch`: if
@@ -116,8 +112,8 @@ open ComputableInPolyTime in
 private theorem exists_computableInO_step {f : α × ℕ → β}
     (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     {g : β → Bool} {t : β → ℕ}
-    (hg : ComputableInO g encB encBool t t) :
-    ∃ d, ComputableInO (step f g) (encState encA) (encState encA)
+    (hg : ComputableInOWithOutput g encB encBool t t) :
+    ∃ d, ComputableInOWithOutput (step f g) (encState encA) (encState encA)
       (fun s => ((encState encA s).length + 1) ^ d + t (f s.1))
       (fun s => ((encState encA s).length + 1) ^ d + t (f s.1)) := by
   obtain ⟨dN, eN, hN⟩ := (show ComputableInPolyTime (fun s : State α => (s.1.1, s.1.2 + 1))
@@ -188,14 +184,13 @@ private theorem add_mul_add_le {A B R ℓ X Y P a r b b' : ℝ} (hA : A ≤ a * 
     (hb' : 0 ≤ b') (hX : 1 ≤ X) (hY : 1 ≤ Y) (hP : 1 ≤ P) :
     A + R * (B + ℓ) ≤ (a + r * (a + b + b')) * (X * Y * P) := by
   have hP₀ : 0 ≤ P := zero_le_one.trans hP
-  -- Each round costs at most `(a + b + b') * (Y * P)`.
   have hBℓ : B + ℓ ≤ (a + b + b') * (Y * P) := by
-    have := mul_le_mul_of_nonneg_left (le_mul_of_one_le_left hP₀ hY) ha
-    have := le_mul_of_one_le_right hb' (one_le_mul_of_one_le_of_one_le hY hP)
-    linarith
-  have := (mul_le_mul_of_nonneg_left hBℓ hR₀).trans (mul_le_mul_of_nonneg_right hR (by positivity))
-  linarith [mul_le_mul_of_nonneg_left
-    (le_mul_of_one_le_left hP₀ (one_le_mul_of_one_le_of_one_le hX hY)) ha]
+    nlinarith [mul_le_mul_of_nonneg_left (le_mul_of_one_le_left hP₀ hY) ha,
+      le_mul_of_one_le_right hb' (one_le_mul_of_one_le_of_one_le hY hP)]
+  nlinarith [(mul_le_mul_of_nonneg_left hBℓ hR₀).trans
+      (mul_le_mul_of_nonneg_right hR (by positivity)),
+    mul_le_mul_of_nonneg_left
+      (le_mul_of_one_le_left hP₀ (one_le_mul_of_one_le_of_one_le hX hY)) ha]
 
 /-- Certify the search once for arbitrary bounds on the branch and leaf exponents. -/
 private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
@@ -230,7 +225,7 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
       rw [iterate_step_init]
       exact le_leafTime (rate := rate) (ht _) (hquery a j) (hnd_bound a j hj))
   have hsearch := ha.inO.comp
-    (ComputableInO.iterate hn.inO hi.inO hstep hround hround (hstate g))
+    (ComputableInOWithOutput.iterate hn.inO hi.inO hstep hround hround (hstate g))
   -- Apart from the number of rounds and the leaves, the running time is polynomial.
   have hpoly : PolyBounded (fun a => (encA a).length) fun a =>
       ((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di + (st a + 1) ^ da +
@@ -247,7 +242,7 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
   -- The polynomial overheads, the number of rounds and the leaves, bounded separately.
   have hP := hCp a
   have hbr₁ : (1 : ℝ) ≤ 2 ^ branchExponent a :=
-    Real.one_le_rpow (by norm_num) ((Nat.cast_nonneg _).trans (hbranch a))
+    Real.one_le_rpow one_le_two ((Nat.cast_nonneg _).trans (hbranch a))
   have hA : (((encA a).length : ℝ) + 1) ^ dn + ((encA a).length + 1) ^ di +
       ((encState encA ((step f g)^[rounds ν a] (init a))).length + 1) ^ da ≤
       Cp * ((encA a).length + 1) ^ E := by
@@ -258,24 +253,20 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
     have := Nat.pow_le_pow_left (Nat.add_le_add_right (hrounds_len a) 1) 2
     norm_cast; omega
   have hR : (rounds ν a : ℝ) + 1 ≤ 2 * (2 : ℝ) ^ branchExponent a := by
-    have h₁ := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (hbranch a)
     rw [rounds, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    linarith
+    linarith [Real.rpow_le_rpow_of_exponent_le one_le_two (hbranch a)]
   have hleaf : (leafTime nd queryExponent k e a : ℝ) ≤
       k * Cp * 2 ^ queryExponent a * ((encA a).length + 1) ^ E + (k + 1) := by
     have hnd : ((nd a : ℝ) + 1) ^ e ≤ Cp * ((encA a).length + 1) ^ E := by norm_cast; omega
     have hceil := Nat.ceil_lt_add_one
       (by positivity : (0 : ℝ) ≤ k * (2 ^ queryExponent a * ((nd a : ℝ) + 1) ^ e) + k)
-    have hmul : (0 : ℝ) ≤ k * 2 ^ queryExponent a := by positivity
     unfold leafTime
-    linarith [mul_le_mul_of_nonneg_left hnd hmul]
+    linarith [mul_le_mul_of_nonneg_left hnd (by positivity : (0 : ℝ) ≤ k * 2 ^ queryExponent a)]
   have key := add_mul_add_le hA hB hR hleaf (by positivity) (by positivity) (by positivity)
-    (by positivity) hbr₁ (Real.one_le_rpow (by norm_num) (hquery₀ a))
+    (by positivity) hbr₁ (Real.one_le_rpow one_le_two (hquery₀ a))
     (one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)))
-  rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-  push_cast
-  refine (?_ : _ ≤ _).trans (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity))
-  linarith
+  rw [Real.rpow_add two_pos]; push_cast
+  exact (by linarith : _ ≤ _).trans (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity))
 
 end ExhaustiveSearch
 
@@ -303,12 +294,8 @@ theorem DecidableInExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν : α �
   obtain ⟨E, hsearch⟩ := ExhaustiveSearch.exists_decidableInTimeO hf hν hfA hbranch hquery
     (fun _ => by positivity) h
   refine ⟨E, hsearch.mono ⌈(2 : ℝ) ^ (K + c * δ)⌉₊ (fun a => ?_) (fun _ => by positivity)⟩
-  have hsum : (1 / M : ℝ) * μA a + K + (c * δ * μA a + c * δ) =
-      (1 / M + c * δ) * μA a + (K + c * δ) := by ring
-  rw [hsum, Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-    mul_comm ((2 : ℝ) ^ ((1 / M + c * δ) * μA a)), mul_assoc]
-  exact (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity)).trans
-    (le_add_of_nonneg_right (by positivity))
+  refine (?_ : _ ≤ _).trans (le_add_of_nonneg_right (by positivity))
+  real_log [Nat.le_ceil ((2 : ℝ) ^ (K + c * δ))]
 
 /-- Exhaustive search with a branch exponent of power `q` and query parameter blowup of power
 `b` transfers a power-`p` decider to a power-`max q (b * p)` decider. Query generation and
@@ -334,22 +321,16 @@ theorem DecidableInPowerExpTime.of_exhaustiveSearch {f : α × ℕ → β} {ν :
     (fun _ => mul_nonneg hR (by positivity)) h
   refine ⟨C + ⌈R⌉₊, E, hsearch.mono 1 (fun a => ?_) (fun _ => by positivity)⟩
   have hx : 1 ≤ (μA a + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg _)
-  have hq := Real.rpow_le_rpow_of_exponent_le hx (le_max_left q (b * p))
-  have hp' := Real.rpow_le_rpow_of_exponent_le hx (le_max_right q (b * p))
   have hexponent : C * (μA a + 1 : ℝ) ^ q + R * (μA a + 1 : ℝ) ^ (b * p) ≤
       ((C + ⌈R⌉₊ : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ max q (b * p) := by
+    have hq := Real.rpow_le_rpow_of_exponent_le hx (le_max_left q (b * p))
+    have hp' := Real.rpow_le_rpow_of_exponent_le hx (le_max_right q (b * p))
     push_cast
-    calc
-      _ ≤ (C : ℝ) * (μA a + 1 : ℝ) ^ max q (b * p) +
-          R * (μA a + 1 : ℝ) ^ max q (b * p) :=
-        add_le_add (mul_le_mul_of_nonneg_left hq (Nat.cast_nonneg C))
-          (mul_le_mul_of_nonneg_left hp' hR)
-      _ ≤ _ := by
-        rw [← add_mul]
-        exact mul_le_mul_of_nonneg_right (add_le_add le_rfl (Nat.le_ceil R)) (by positivity)
+    nlinarith [Nat.cast_nonneg (α := ℝ) C, Nat.le_ceil R,
+      show (0 : ℝ) ≤ (μA a + 1 : ℝ) ^ max q (b * p) by positivity]
   simp only [Nat.cast_one, one_mul]
   exact (mul_le_mul_of_nonneg_right
-    (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexponent) (by positivity)).trans
+    (Real.rpow_le_rpow_of_exponent_le one_le_two hexponent) (by positivity)).trans
     (le_add_of_nonneg_right zero_le_one)
 
 /-- **Subexponential-time transfer along an exhaustive search with sublinear branch exponent.** If

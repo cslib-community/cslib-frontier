@@ -8,11 +8,10 @@ module
 -- upstream: candidate (Mathlib, real multivariate polynomial fibers)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.RelativeValueSection
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DegreePieceSeparation
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalMinimumValue
 import Mathlib.Topology.Algebra.MvPolynomial
 

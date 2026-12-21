@@ -1,0 +1,795 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
+public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
+public import CslibFrontier.Logics.Propositional.CNF.XorCNF
+public import CslibFrontier.Logics.Propositional.Tseitin
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.Nat.SubPow
+import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.MultilinearRestriction
+import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.ThreeXORSeparation
+import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
+import CslibFrontier.Tactic.TotalDegree
+
+/-!
+# Single-variable affine Positivstellensatz size–degree tradeoff and exponential size lower bounds
+
+This module proves a primal, Hahn–Banach-free size–degree tradeoff for Positivstellensatz
+refutations of affine inequalities over single `0/1` variables, after
+[Atserias and Hakoniemi, Theorem 1 (p. 24:6) and Corollary 2 (p. 24:7)][AtseriasHakoniemi2019],
+over **every** strictly ordered field `R` (including `ℚ` and `ℝ`), and derives unconditional
+`2 ^ Ω(n)` single-variable SoS/Psatz monomial-size lower bounds on sparse `3-XOR` `3-CNFs` and
+expander Tseitin CNFs (after [Atserias and Hakoniemi, Corollaries 11 & 14,
+pp. 24:12–24:13][AtseriasHakoniemi2019]).
+
+## Scope relative to Atserias–Hakoniemi (CCC 2019)
+
+Three material scope differences separate the formalized tradeoff from the full statement of
+[Atserias and Hakoniemi, Theorem 1 (p. 24:6) and Corollaries 2, 11, 14][AtseriasHakoniemi2019]:
+
+1. **Single `0/1` variables rather than twin variables:** Atserias–Hakoniemi use twin variables
+   `{xᵢ, x̄ᵢ}` modulo `{xᵢ² - xᵢ, x̄ᵢ² - x̄ᵢ, xᵢ + x̄ᵢ - 1}` (needed in §2.4 so SoS monomial size
+   simulates Resolution). Here refutations use single `0/1` variables `V` (`X v ^ 2 - X v` and
+   `boxIneqs V R`), making the monomial-size lower bounds strictly weaker than twin-variable bounds
+   (a twin monomial `∏_{i ∈ S} x̄ᵢ` expands to `2 ^ |S|` single-variable monomials).
+2. **Affine inequalities only, no non-Boolean equations:** Theorem 1 handles arbitrary degree-`k`
+   polynomial inequalities and equations; `exists_refutableInDegree_le_of_refutableInMonomialSize`
+   requires `∀ f ∈ I₀, f.totalDegree ≤ 1` and allows only `booleanAxioms V R` as equations.
+3. **Output does not preserve factor-product degree bound:** Theorem 1 maps a product-width-`w`
+   Positivstellensatz refutation to a product-width-`w` refutation (keeping `w = 1` SoS inside
+   SoS); `exists_refutableInDegree_le_of_refutableInMonomialSize` outputs an unrestricted-width
+   `SOS.Psatz.RefutableInDegree`, so `exp_le_of_refutableInMonomialSize` requires a degree lower
+   bound against all `Psatz` refutations.
+
+## Proof outline
+
+1. **Multilinear reduction (`SumOfSquares.MultilinearRestriction`):** any polynomial supported on
+   an active variable set `S` whose multilinear normal form `mlPoly` vanishes lies in
+   `eqIdeal (boolAxiomsOn S R) p.totalDegree ⊆ SOS.Psatz.cone`. Thus, once every squared polynomial
+   has multilinear degree at most `b`, multilinearizing all bases yields a refutation of degree at
+   most `2 b + k`.
+2. **Box order-unit cone absorption:** by `exists_nonneg_const_sub_mem_cone_of_box` from
+   `SumOfSquares.Positivstellensatz`, any polynomial `P` of degree at most `d` supported on `S`
+   satisfies `C M - P ∈ SOS.Psatz.cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) d` for some
+   `M ≥ 0`; multiplying by `1 - X v` via `mul_mem_cone_of_mem_I` absorbs `(1 - X v) * P` within
+   degree `d + 1`.
+3. **Asymmetric `(d, d + 2) ↦ d + 2` degree lifting:** multiplying a degree-`d` refutation at
+   `X v = 0` by `(1 - X v)²` derives `-(1 - X v)` in `SOS.Psatz.cone` of degree `d + 2`, while
+   lifting a degree-`(d + 2)` refutation at `X v = 1` incurs zero degree increase by absorbing the
+   `(1 - X v) * P` remainder (`deg P ≤ d + 1`) via step 2.
+4. **Greedy hit-tree induction (`wideMonoms_hitTree_induction`):** double-counting wide multilinear
+   monomials (`degree > b`) selects a variable `v ∈ S` killed in at least a `b / N` fraction under
+   `X v = 0` (cost `+2` degree) while `X v = 1` preserves the count over `N - 1` variables (cost
+   `+0` degree).
+
+Composing with Schoenebeck's linear `0/1` `SOS.Psatz` degree lower bound on 3-uniform
+boundary-expander `3-XOR` formulas (`SumOfSquares.ThreeXORSeparation`) yields
+`exists_threeXOR_psatz_exp_size_and_pc_separation`, and composing with the `0/1` `SOS.Psatz`
+Tseitin degree lower bound (`SOS.Psatz.minBalancedCut_le_of_tseitinFormula` in
+`SumOfSquares.Tseitin`) yields `Tseitin.exp_edgeExpansion_le_of_psatz_refutableInMonomialSize` and
+`CNF.exists_forall_psatz_refutableInMonomialSize_exp_le`. Because the explicit exponents carry
+large constant denominators (`n / 2 ^ 102` for `3-XOR` and `n / (1920 * 10 ^ 14)` for Tseitin),
+these bounds exceed `2` once `n ≥ 2 ^ 102 * ln 2` and `n ≥ 1920 * 10 ^ 14 * ln 2`, respectively.
+
+## Main definitions
+
+* `Cslib.Logic.PL.SOS.Psatz.Refutation.monomialSize`: total monomial count across the equation
+  multipliers and squared polynomials of a Positivstellensatz refutation.
+* `Cslib.Logic.PL.SOS.Psatz.RefutableInMonomialSize`: existence of a Positivstellensatz refutation
+  with factor-product degree `∑ f ∈ t.factors, f.totalDegree ≤ k` and bounded monomial size.
+
+## Main results
+
+* `Cslib.Logic.PL.SOS.Psatz.exists_refutableInDegree_le_of_refutableInMonomialSize`,
+  `Cslib.Logic.PL.SOS.Psatz.exp_le_of_refutableInMonomialSize`: single-variable affine
+  Positivstellensatz size–degree tradeoff over every strictly ordered field (after
+  [Atserias and Hakoniemi, Theorem 1 (p. 24:6) & Corollary 2 (p. 24:7)][AtseriasHakoniemi2019]).
+* `Cslib.Logic.PL.SOS.Psatz.exists_cnf_refutableInDegree_le_of_refutableInMonomialSize`,
+  `Cslib.Logic.PL.SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize`: CNF specialization.
+* `Cslib.Logic.PL.exists_threeXOR_psatz_exp_size_and_pc_separation`: unconditional `2 ^ Ω(n)`
+  single-variable SoS/Psatz monomial-size lower bound on sparse `3-CNFs` vs `O(n)`
+  `NS(char = 2)` and `O(n²)` `PC(char = 2)` size (after [Atserias and Hakoniemi, Corollary 11,
+  p. 24:12][AtseriasHakoniemi2019]; [Schoenebeck][Schoenebeck2008]).
+* `Cslib.Logic.PL.Tseitin.exp_edgeExpansion_le_of_psatz_refutableInMonomialSize`,
+  `Cslib.Logic.PL.CNF.exists_forall_psatz_refutableInMonomialSize_exp_le`: unconditional
+  `2 ^ Ω(n)` single-variable `0/1` SoS/Psatz monomial-size lower bounds on expander Tseitin
+  CNFs (after [Atserias and Hakoniemi, Corollary 14, p. 24:13][AtseriasHakoniemi2019];
+  [Grigoriev][Grigoriev2001]).
+
+## References
+
+* [A. Atserias, T. Hakoniemi, *Size-Degree Trade-Offs for Sums-of-Squares and Positivstellensatz
+  Proofs*, CCC 2019, LIPIcs vol. 137, pp. 24:1–24:20][AtseriasHakoniemi2019]
+* [G. Schoenebeck, *Linear level Lasserre lower bounds for certain k-CSPs*, FOCS 2008]
+  [Schoenebeck2008]
+* [D. Grigoriev, *Linear lower bound on degrees of Positivstellensatz calculus proofs for the
+  parity*][Grigoriev2001]
+* [D. Grigoriev, E. A. Hirsch, D. V. Pasechnik, *Complexity of semialgebraic proofs*]
+  [GrigorievHirschPasechnik2002]
+-/
+
+public section
+
+namespace Cslib.Logic.PL
+
+universe u
+
+open Finset MvPolynomial Cslib.Logic.PL.Algebraic
+
+namespace SOS.Psatz
+
+/-! ### 1. Monomial size definitions -/
+
+section SizeDefs
+
+variable {σ R : Type*} [CommRing R] [LinearOrder R]
+
+/-- The **total monomial size** of a Positivstellensatz refutation: the sum of the numbers of
+nonzero monomials across all equation multipliers `p.1` in `r.eqTerms` and all squared polynomials
+`t.base` in `r.summands`. -/
+@[expose] noncomputable def Refutation.monomialSize {I E : Set (MvPolynomial σ R)} {d : ℕ}
+    (r : Refutation I E d) : ℕ :=
+  (r.eqTerms.map fun p => p.1.support.card).sum +
+    (r.summands.map fun t => t.base.support.card).sum
+
+/-- The constraints `(I, E)` have a **Positivstellensatz refutation of factor-product degree at
+most `k` and monomial size at most `s`**: a `Psatz.Refutation I E d` (of arbitrary degree `d`)
+whose summands each satisfy `∑ f ∈ t.factors, f.totalDegree ≤ k` (agreeing with a `k`-factor bound
+`#t.factors ≤ k` when every inequality has degree `1`) and whose equation multipliers and squared
+polynomials have total monomial size at most `s`. Taking `k = 1` on `cnfIneqs φ` recovers standard
+single-variable `0/1` Sum-of-Squares refutations `∑ hᵢ gᵢ + ∑ cⱼ sⱼ² fⱼ + ∑ c'ₗ tₗ² = -1`. -/
+@[expose] def RefutableInMonomialSize (I E : Set (MvPolynomial σ R)) (k s : ℕ) : Prop :=
+  ∃ d, ∃ r : Refutation I E d,
+    (∀ t ∈ r.summands, ∑ f ∈ t.factors, f.totalDegree ≤ k) ∧ r.monomialSize ≤ s
+
+/-- Every Positivstellensatz refutation over a nontrivial ring has monomial size at least `1`,
+since vanishing equation multipliers and squared bases would give `0 = -1`. -/
+theorem Refutation.one_le_monomialSize [Nontrivial R] {I E : Set (MvPolynomial σ R)} {d : ℕ}
+    (r : Refutation I E d) : 1 ≤ r.monomialSize := by
+  by_contra h0
+  obtain ⟨heq0, hsum0⟩ := Nat.add_eq_zero_iff.1 (by omega : r.monomialSize = 0)
+  simpa [show (r.eqTerms.map fun p => p.1 * p.2).sum = 0 from List.sum_eq_zero <|
+      List.forall_mem_map.2 fun _ hp => by
+        simp [support_eq_empty.1 (Finset.card_eq_zero.1
+          (List.sum_eq_zero_iff.1 heq0 _ (List.mem_map_of_mem hp)))],
+    show (r.summands.map Summand.toPoly).sum = 0 from List.sum_eq_zero <|
+      List.forall_mem_map.2 fun _ ht => by
+        simp [Summand.toPoly_def, support_eq_empty.1 (Finset.card_eq_zero.1
+          (List.sum_eq_zero_iff.1 hsum0 _ (List.mem_map_of_mem ht)))]] using r.eq
+
+theorem RefutableInMonomialSize.mono {I I' E E' : Set (MvPolynomial σ R)} {k k' s s' : ℕ}
+    (h : RefutableInMonomialSize I E k s) (hI : I ⊆ I') (hE : E ⊆ E') (hk : k ≤ k') (hs : s ≤ s') :
+    RefutableInMonomialSize I' E' k' s' :=
+  let ⟨d, r, hrk, hrs⟩ := h
+  ⟨d, { r with
+    eqTerm_mem := fun p hp => hE (r.eqTerm_mem p hp)
+    factors_subset := fun t ht => (r.factors_subset t ht).trans hI },
+    fun t ht => (hrk t ht).trans hk, hrs.trans hs⟩
+
+example :
+    RefutableInMonomialSize (∅ : Set (MvPolynomial (Fin 1) ℤ)) {1} 0 1 ∧
+      ¬ RefutableInMonomialSize (∅ : Set (MvPolynomial (Fin 1) ℤ)) {1} 0 0 :=
+  ⟨⟨0, ⟨[(-1, 1)], [], by simp, by simp, by simp, by simp, by simp, by simp⟩, by simp, by
+      simp [Refutation.monomialSize]⟩,
+    fun ⟨_, r, _, hrs⟩ => absurd (r.one_le_monomialSize.trans hrs) (by omega)⟩
+
+end SizeDefs
+
+/-! ### 2. Box cone absorption and asymmetric `(d, d + 2) ↦ d + 2` degree lifting -/
+
+section PrimalLiftField
+
+variable {V R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+
+omit [LinearOrder R] [IsStrictOrderedRing R] in
+private lemma affine_sub_restrict_bool [DecidableEq V] {f : MvPolynomial V R}
+    (hf : f.totalDegree ≤ 1) (v : V) (γ : Bool) :
+    ∃ c : R, f - restrictPoly v γ f = (if γ then 1 - X v else X v) * C c :=
+  ⟨if γ then -f.coeff (Finsupp.single v 1) else f.coeff (Finsupp.single v 1), by
+    cases γ <;> simp only [Bool.false_eq_true, ↓reduceIte, map_neg]
+    · linear_combination affine_sub_restrict_false hf v
+    · linear_combination affine_sub_restrict_true hf v⟩
+
+private lemma exists_restrict_prod_diff [DecidableEq V] {I₀ : Set (MvPolynomial V R)}
+    {S : Finset V} {v : V} {γ : Bool} (hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1)
+    (hnonneg : ∀ f ∈ I₀, (restrictPoly v γ f).totalDegree = 0 → 0 ≤ (restrictPoly v γ f).coeff 0)
+    {F : Finset (MvPolynomial V R)} (hF : ↑F ⊆ (restrictPoly v γ '' I₀) ∪ boxIneqsOn (S.erase v) R)
+    {w : R} (hw : 0 ≤ w) (s : MvPolynomial V R) :
+    ∃ Q : MvPolynomial V R,
+      (Q = 0 ∨ Q.totalDegree + 1 ≤ 2 * s.totalDegree + ∑ g ∈ F, g.totalDegree) ∧
+      C w * s ^ 2 * ∏ g ∈ F, g + (if γ then 1 - X v else X v) * Q ∈
+        cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R)
+          (2 * s.totalDegree + ∑ g ∈ F, g.totalDegree) := by
+  classical
+  induction F using Finset.induction_on with
+  | empty => exact ⟨0, Or.inl rfl, by simpa using nonneg_mul_sq_mem_cone hw le_rfl⟩
+  | insert g F hgF ih =>
+    obtain ⟨Q, hQd, hQcone⟩ := ih fun _ hg => hF (Finset.mem_insert_of_mem hg)
+    set d := 2 * s.totalDegree + ∑ h ∈ F, h.totalDegree
+    set p := C w * s ^ 2 * ∏ h ∈ F, h
+    have hmul : g * Q = 0 ∨ (g * Q).totalDegree + 1 ≤ g.totalDegree + d :=
+      hQd.imp (fun h => by simp [h]) fun h =>
+        (Nat.add_le_add_right (totalDegree_mul g Q) 1).trans (by omega)
+    rw [Finset.sum_insert hgF, Finset.prod_insert hgF, mul_left_comm _ g, ← add_left_comm]
+    rcases hF (Finset.mem_insert_self g F) with ⟨f, hf, rfl⟩ | ⟨u, hu, hgu⟩
+    · by_cases hg0 : (restrictPoly v γ f).totalDegree = 0
+      · exact ⟨_, hmul, hg0.symm ▸ zero_add d ▸ by
+          simpa [p, smul_eq_C_mul, ← totalDegree_eq_zero_iff_eq_C.1 hg0, mul_add, mul_left_comm]
+            using smul_mem_cone (hnonneg f hf hg0) hQcone⟩
+      · obtain ⟨c, hc⟩ := affine_sub_restrict_bool (hI₀ f hf) v γ
+        have hft := hI₀ f hf
+        have hQdeg : (C c * p + f * Q).totalDegree ≤ d := by
+          total_degree [(hQd.elim (fun h => by simp [h]) fun h =>
+            (totalDegree_mul f Q).trans (by omega) : (f * Q).totalDegree ≤ d)]
+        refine ⟨C c * p + f * Q, Or.inr (by omega), ?_⟩
+        convert cone_mono (d' := (restrictPoly v γ f).totalDegree + d) le_rfl le_rfl (by omega)
+          (mul_mem_cone_of_mem_I (Or.inl hf) hQcone) using 1
+        linear_combination -p * hc
+    · exact ⟨g * Q, hmul, by
+        simpa [p, mul_add, mul_left_comm] using
+          mul_mem_cone_of_mem_I (Or.inr ⟨u, Finset.mem_of_mem_erase hu, hgu⟩) hQcone⟩
+
+private lemma exists_cone_add_lin_of_restrict
+    [DecidableEq V] {I₀ : Set (MvPolynomial V R)} {S : Finset V} {v : V} {γ : Bool} {D : ℕ}
+    (hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1)
+    (href : RefutableInDegree ((restrictPoly v γ '' I₀) ∪ boxIneqsOn (S.erase v) R)
+      (boolAxiomsOn (S.erase v) R) D) :
+    ∃ P : MvPolynomial V R, P.totalDegree ≤ D - 1 ∧
+      -1 + (if γ then 1 - X v else X v) * P ∈
+        cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (max D 1) := by
+  let I := I₀ ∪ boxIneqsOn S R
+  let E := boolAxiomsOn S R
+  by_cases hneg : ∃ f ∈ I₀, (restrictPoly v γ f).totalDegree = 0 ∧
+      (restrictPoly v γ f).coeff 0 < 0
+  · obtain ⟨f, hfI₀, hf0, hfneg⟩ := hneg
+    obtain ⟨c, hc⟩ := affine_sub_restrict_bool (hI₀ f hfI₀) v γ
+    set c₀ := (restrictPoly v γ f).coeff 0
+    rw [totalDegree_eq_zero_iff_eq_C.mp hf0] at hc
+    refine ⟨C (c * (-c₀)⁻¹), by simp only [totalDegree_C, Nat.zero_le], ?_⟩
+    convert smul_mem_cone (inv_nonneg.2 (by linarith : 0 ≤ -c₀)) (mem_cone_of_mem_I (I := I)
+      (E := E) (Or.inl hfI₀) ((hI₀ f hfI₀).trans (le_max_right D 1))) using 1
+    rw [smul_eq_C_mul, map_mul]
+    linear_combination -C (-c₀)⁻¹ * hc -
+      (by rw [← map_mul, inv_neg, neg_mul, inv_mul_cancel₀ (by linarith), map_neg, map_one] :
+        (C (-c₀)⁻¹ : MvPolynomial V R) * C c₀ = -1)
+  · push Not at hneg
+    exact cone_induction (E := boolAxiomsOn (S.erase v) R)
+      (P := fun p => ∃ Q : MvPolynomial V R, Q.totalDegree ≤ D - 1 ∧
+        p + (if γ then 1 - X v else X v) * Q ∈ cone I E (max D 1))
+      (fun ⟨Q₁, h1, hc1⟩ ⟨Q₂, h2, hc2⟩ => ⟨Q₁ + Q₂, totalDegree_add_le h1 h2, by
+        simpa [mul_add, add_add_add_comm] using add_mem_cone hc1 hc2⟩)
+      (fun ⟨u, hu, hgu⟩ hdeg => ⟨0, by simp, by
+        simpa only [mul_zero, add_zero] using mul_mem_cone_of_mem_E (I := I) (E := E)
+          ⟨u, Finset.mem_of_mem_erase hu, hgu⟩ (hdeg.trans (le_max_left D 1))⟩)
+      (fun t ht hw hdeg => by
+        rw [Summand.degree_def] at hdeg
+        obtain ⟨Q, hQd, hQcone⟩ := exists_restrict_prod_diff hI₀ hneg ht hw t.base
+        exact ⟨Q, hQd.elim (fun h => by simp [h]) (fun h => by omega),
+          Summand.toPoly_def t ▸ cone_mono le_rfl le_rfl (hdeg.trans (le_max_left D 1)) hQcone⟩)
+      (neg_one_mem_cone_iff.2 href)
+
+private theorem refutableInDegree_of_restrict_bool
+    [DecidableEq V] {I₀ : Set (MvPolynomial V R)} {S : Finset V} {v : V} (hv : v ∈ S) {d : ℕ}
+    (hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1 ∧ f.vars ⊆ S)
+    (h0 : RefutableInDegree ((restrictPoly v false '' I₀) ∪ boxIneqsOn (S.erase v) R)
+      (boolAxiomsOn (S.erase v) R) d)
+    (h1 : RefutableInDegree ((restrictPoly v true '' I₀) ∪ boxIneqsOn (S.erase v) R)
+      (boolAxiomsOn (S.erase v) R) (d + 2)) :
+    RefutableInDegree (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (d + 2) := by
+  let I := I₀ ∪ boxIneqsOn S R
+  let E := boolAxiomsOn S R
+  obtain ⟨P₀, hP₀deg, hP₀⟩ := exists_cone_add_lin_of_restrict (fun f hf => (hI₀ f hf).1) h0
+  obtain ⟨P₁, hP₁deg, hP₁⟩ := exists_cone_add_lin_of_restrict (fun f hf => (hI₀ f hf).1) h1
+  simp only [Bool.false_eq_true, ↓reduceIte] at hP₀ hP₁
+  have hv1 : 1 - X v ∈ I := Or.inr ⟨v, hv, Or.inr rfl⟩
+  have hdeg1 := totalDegree_one_sub_X_le (R := R) v
+  have hc0 : -(1 - X v) ∈ cone I E (d + 2) := by
+    convert add_mem_cone
+      (cone_mono (d' := d + 2) le_rfl le_rfl (by omega) (mul_mem_cone_of_mem_I hv1 hP₀))
+      (mul_mem_cone_of_mem_E (h := P₀) (d := d + 2) ⟨v, hv, rfl⟩ (by total_degree)) using 1
+    ring
+  let projS : MvPolynomial V R →ₐ[R] MvPolynomial V R :=
+    MvPolynomial.aeval fun u => if u ∈ S then X u else 0
+  have hproj_deg (p : MvPolynomial V R) : (projS p).totalDegree ≤ p.totalDegree :=
+    Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by split_ifs <;> total_degree) p
+  have hP₁' : -1 + (1 - X v) * projS P₁ ∈ cone I E (d + 2) := by
+    simpa [projS, hv] using map_mem_cone (I := I) (E := E) (I' := I) (E' := E) (d := d + 2) projS
+      hproj_deg
+      (fun f hf => (aeval_ite_mem_eq_self _ <| Finset.coe_subset.2 <|
+        hf.elim (fun h => (hI₀ f h).2) vars_subset_of_mem_boxIneqsOn).symm ▸ hf)
+      (fun {h g} ⟨u, hu, hgu⟩ hdeg => by
+        have hg : projS g = g := by simp [projS, hgu, hu]
+        simpa only [map_mul, hg] using mul_mem_cone_of_mem_E (I := I) (E := E) ⟨u, hu, hgu⟩
+          (hg ▸ (map_mul projS h g).symm ▸ (hproj_deg _).trans hdeg))
+      (cone_mono le_rfl le_rfl (by omega) hP₁)
+  obtain ⟨M, hM, hbox⟩ := exists_nonneg_const_sub_mem_cone_of_box (I := I) (E := E) (p := projS P₁)
+    fun _ hm u hu =>
+      have huS : u ∈ S := (vars_aeval _ P₁).trans (Finset.biUnion_subset.2 fun _ _ => by
+        split_ifs with h
+        · exact vars_X_subset.trans (Finset.singleton_subset_iff.2 h)
+        · simp [vars_0]) ((support_subset_vars_of_mem_support hm) hu)
+      ⟨Or.inr ⟨u, huS, Or.inl rfl⟩, Or.inr ⟨u, huS, Or.inr rfl⟩⟩
+  refine neg_one_mem_cone_iff.1 ?_
+  have := hproj_deg P₁
+  convert add_mem_cone
+    (add_mem_cone hP₁' (cone_mono le_rfl le_rfl (by omega) (mul_mem_cone_of_mem_I hv1 hbox)))
+    (smul_mem_cone hM hc0) using 1
+  rw [smul_eq_C_mul]
+  ring
+
+/-! ### 3. Greedy hit-tree induction and single-variable affine size–degree tradeoff -/
+
+private structure ListSummand (V R : Type*) [CommRing R] where
+  factors : List (MvPolynomial V R)
+  weight : R
+  base : MvPolynomial V R
+
+private noncomputable def ListSummand.toPoly (t : ListSummand V R) : MvPolynomial V R :=
+  C t.weight * t.base ^ 2 * t.factors.prod
+
+private structure ValidState
+    (S : Finset V) (I₀ : Set (MvPolynomial V R)) (sums : List (ListSummand V R)) (k : ℕ) :
+    Prop where
+  hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1 ∧ f.vars ⊆ S
+  hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn S R ∨ f = 0 ∨ f = 1
+  hw : ∀ t ∈ sums, 0 ≤ t.weight
+  hsupp : ∀ t ∈ sums, t.base.vars ⊆ S
+  hk : ∀ t ∈ sums, (t.factors.map totalDegree).sum ≤ k
+  hml : mlPoly (sums.map ListSummand.toPoly).sum = -1
+
+omit [IsStrictOrderedRing R] in
+private lemma refutableInDegree_of_wideMonoms_empty [DecidableEq V]
+    {I₀ : Set (MvPolynomial V R)} {S : Finset V} {k b : ℕ} {sums : List (ListSummand V R)}
+    (hv : ValidState S I₀ sums k)
+    (hempty : wideMonoms b (sums.map ListSummand.base) = ∅) :
+    RefutableInDegree (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k) := by
+  classical
+  let polyOf (t : ListSummand V R) : MvPolynomial V R :=
+    C t.weight * (mlPoly t.base) ^ 2 * t.factors.prod
+  have hout_cone : (sums.map polyOf).sum ∈
+      cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k) :=
+    list_sum_mem_cone <| List.forall_mem_map.2 fun t ht => by
+      have hbase_deg : (mlPoly t.base).totalDegree ≤ b := Finset.sup_le fun m hm =>
+        not_lt.1 fun hgt => Finset.notMem_empty m <|
+          hempty ▸ mem_wideMonoms.2 ⟨⟨t.base, List.mem_map_of_mem ht, hm⟩, hgt⟩
+      have hL : ∀ L : List (MvPolynomial V R), (∀ f ∈ L, f ∈ I₀ ∪ boxIneqsOn S R ∨ f = 0 ∨ f = 1) →
+          L.prod * (C t.weight * (mlPoly t.base) ^ 2) ∈
+            cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) ((L.map totalDegree).sum + 2 * b) :=
+        List.rec (fun _ => by
+            simpa using nonneg_mul_sq_mem_cone (I := I₀ ∪ boxIneqsOn S R) (E := boolAxiomsOn S R)
+              (hv.hw t ht) (by omega : 2 * (mlPoly t.base).totalDegree ≤ 0 + 2 * b))
+          fun f L ih hfac =>
+            let hih := ih fun g hg => hfac g (List.mem_cons_of_mem f hg)
+            (hfac f List.mem_cons_self).elim
+              (fun hf => by
+                simpa only [List.map_cons, List.sum_cons, List.prod_cons, add_assoc,
+                  mul_assoc] using
+                  mul_mem_cone_of_mem_I hf hih)
+              (fun h01 => h01.elim (fun h0 => by simp [h0, zero_mem_cone])
+                (fun h1 => by simpa [h1] using hih))
+      simpa only [polyOf, mul_comm _ t.factors.prod] using
+        cone_mono le_rfl le_rfl (by linarith [hv.hk t ht]) (hL t.factors (hv.hfac t ht))
+  have hout_ml : mlPoly (sums.map polyOf).sum = -1 := by
+    rw [mlPoly_list_sum, List.map_map, ← hv.hml, mlPoly_list_sum, List.map_map]
+    exact congrArg List.sum (List.map_congr_left fun t _ =>
+      mlPoly_mul_mlPoly_sq (C t.weight) t.base t.factors.prod)
+  have hΔ_supp : ((sums.map polyOf).sum + 1).vars ⊆ S := (vars_add_subset _ _).trans <|
+    Finset.union_subset (Fin.sum_univ_fun_getElem sums polyOf ▸ (vars_sum_subset _ _).trans <|
+      Finset.biUnion_subset.2 fun i _ =>
+        have ht := List.getElem_mem i.isLt
+        (vars_mul _ _).trans <| Finset.union_subset
+          ((vars_mul _ _).trans <| Finset.union_subset (by simp [vars_C]) <|
+            (vars_pow _ _).trans ((vars_mlPoly_subset _).trans (hv.hsupp _ ht))) <|
+          Fin.prod_univ_getElem sums[i.val].factors ▸ (vars_prod _).trans <|
+            Finset.biUnion_subset.2 fun j _ =>
+              (hv.hfac _ ht _ (List.getElem_mem j.isLt)).elim
+                (fun h => h.elim (fun h => (hv.hI₀ _ h).2) vars_subset_of_mem_boxIneqsOn)
+                (fun h => h.elim (fun h => by simp [h, vars_0]) (fun h => by simp [h, vars_one])))
+      (by simp [vars_one])
+  refine neg_one_mem_cone_iff.1 ?_
+  convert add_mem_cone hout_cone (eqIdeal_le_cone <| neg_mem <| eqIdeal_mono Set.Subset.rfl
+    (totalDegree_add_le (totalDegree_le_of_mem_cone hout_cone) (by simp)) <|
+    mem_eqIdeal_of_mlPoly_eq_zero hΔ_supp (by simp [mlPoly_add, hout_ml, mlPoly_one])) using 1
+  ring
+
+private noncomputable def restrictSums [DecidableEq V] (v : V) (γ : Bool)
+    (sums : List (ListSummand V R)) : List (ListSummand V R) :=
+  sums.map fun t => ⟨t.factors.map (restrictPoly v γ), t.weight, restrictPoly v γ t.base⟩
+
+omit [IsStrictOrderedRing R] in
+private lemma restrictSums_valid [DecidableEq V]
+    {I₀ : Set (MvPolynomial V R)} {S : Finset V} {v : V} {k : ℕ} (γ : Bool)
+    {sums : List (ListSummand V R)} (hv : ValidState S I₀ sums k) :
+    ValidState (S.erase v) (restrictPoly v γ '' I₀) (restrictSums v γ sums) k ∧
+    ∀ q ∈ (restrictSums v γ sums).map ListSummand.base,
+      ∃ p ∈ sums.map ListSummand.base, q = restrictPoly v γ p := by
+  have hsum_eq : ((restrictSums v γ sums).map ListSummand.toPoly).sum =
+      restrictPoly v γ (sums.map ListSummand.toPoly).sum := by
+    simp only [restrictSums, List.map_map, map_list_sum]
+    exact congrArg List.sum
+      (List.map_congr_left fun t _ => by simp [ListSummand.toPoly, map_list_prod])
+  refine ⟨⟨fun _ ⟨f, hf, hEq⟩ => hEq ▸
+      ⟨(totalDegree_restrictPoly_le v γ f).trans (hv.hI₀ f hf).1,
+        (vars_restrictPoly_subset v γ f).trans (Finset.erase_subset_erase v (hv.hI₀ f hf).2)⟩,
+    List.forall_mem_map.2 fun s hs => List.forall_mem_map.2 fun f hf => ?_,
+    List.forall_mem_map.2 fun s hs => hv.hw s hs,
+    List.forall_mem_map.2 fun s hs => (vars_restrictPoly_subset v γ _).trans
+      (Finset.erase_subset_erase v (hv.hsupp s hs)),
+    List.forall_mem_map.2 fun s hs => (List.map_map ..).symm ▸
+      (List.sum_le_sum fun f _ => totalDegree_restrictPoly_le v γ f).trans (hv.hk s hs),
+    hsum_eq.symm ▸ by
+      cases γ <;> simp [mlPoly_restrictPoly_false, mlPoly_restrictPoly_true, hv.hml]⟩,
+    (List.map_map ..).symm ▸
+      List.forall_mem_map.2 fun s hs => ⟨s.base, List.mem_map_of_mem hs, rfl⟩⟩
+  rcases hv.hfac s hs f hf with (hfI₀ | ⟨u, huS, hfu⟩) | h01
+  · exact Or.inl (Or.inl ⟨f, hfI₀, rfl⟩)
+  · by_cases huv : u = v
+    · subst huv
+      rcases hfu with rfl | rfl <;> cases γ <;> simp [restrictPoly_X_eq]
+    · exact Or.inl (Or.inr ⟨u, Finset.mem_erase.2 ⟨huv, huS⟩,
+        hfu.imp (fun (h : f = X u) => by rw [h, restrictPoly_X_ne huv γ])
+          (fun (h : f = 1 - X u) => by rw [h, map_sub, map_one, restrictPoly_X_ne huv γ])⟩)
+  · rcases h01 with rfl | rfl <;> simp
+
+private theorem refutableInDegree_of_wideMonoms_mul_pow_lt [DecidableEq V]
+    {N₀ b k h : ℕ} {S : Finset V} {I₀ : Set (MvPolynomial V R)}
+    {sums : List (ListSummand V R)} (hSN₀ : S.card ≤ N₀) (hv : ValidState S I₀ sums k)
+    (hlt : (wideMonoms b (sums.map ListSummand.base)).card * (N₀ - b) ^ h < N₀ ^ h) :
+    RefutableInDegree (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k + 2 * h) :=
+  wideMonoms_hitTree_induction
+    (Valid := fun S' x => ValidState S' x.1 x.2 k)
+    (polys := fun x => x.2.map ListSummand.base)
+    (Goal := fun S' x h' =>
+      RefutableInDegree (x.1 ∪ boxIneqsOn S' R) (boolAxiomsOn S' R) (2 * b + k + 2 * h'))
+    (d := b) (h := h) (x := (I₀, sums))
+    (fun hx _ hp => (List.mem_map.1 hp).elim fun t ⟨ht, h⟩ => h ▸ hx.hsupp t ht)
+    (fun hx he => (refutableInDegree_of_wideMonoms_empty hx he).mono le_rfl le_rfl (by omega))
+    (fun hx hvS =>
+      let h0 := restrictSums_valid false hx
+      let h1 := restrictSums_valid true hx
+      ⟨(_, _), (_, _), h0.1, h0.2, h1.1, h1.2, refutableInDegree_of_restrict_bool hvS hx.hI₀⟩)
+    hSN₀ hv hlt
+
+omit [IsStrictOrderedRing R] in
+private lemma mlPoly_toListSummands_eq_neg_one
+    {I₀ : Set (MvPolynomial V R)} {d₀ : ℕ}
+    (r : Refutation (I₀ ∪ boxIneqs V R) (booleanAxioms V R) d₀) :
+    mlPoly ((r.summands.map fun t =>
+      (⟨t.factors.toList, t.weight, t.base⟩ : ListSummand V R)).map ListSummand.toPoly).sum =
+      -1 := by
+  have h1 := congrArg mlPoly r.eq
+  rw [mlPoly_add, mlPoly_list_sum, List.map_map, mlPoly_neg, mlPoly_one,
+    List.sum_eq_zero (List.forall_mem_map.2 fun p hp => by
+      obtain ⟨v, hv⟩ := mem_booleanAxioms.1 (r.eqTerm_mem p hp)
+      simp only [Function.comp_apply, ← hv, mlPoly_mul_boolAxiom]), zero_add] at h1
+  simpa only [mlPoly_list_sum, List.map_map, Function.comp_def, ListSummand.toPoly,
+    Summand.toPoly_def, Finset.prod_toList] using h1
+
+/-- **Single-variable affine Positivstellensatz size–degree tradeoff** (after [Atserias and
+Hakoniemi, Theorem 1, p. 24:6][AtseriasHakoniemi2019]): over every strictly ordered field `R`, if
+affine inequalities `I₀` together with `boxIneqs V R` and `booleanAxioms V R` have a
+Positivstellensatz refutation of factor-product degree at most `k` and monomial size `s`, then they
+have an unrestricted-width Positivstellensatz refutation of degree at most
+`k + 4 √(|V| log s) + 4`.
+
+Scope relative to Theorem 1 of [AtseriasHakoniemi2019]: single `0/1` variables `V` rather than
+twin variables `{xᵢ, x̄ᵢ}`, affine inequalities only with no non-Boolean equations, and output
+`RefutableInDegree` without preserving the factor-product degree bound. -/
+theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
+    {I₀ : Set (MvPolynomial V R)} {k s : ℕ}
+    (hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1)
+    (hs : RefutableInMonomialSize (I₀ ∪ boxIneqs V R) (booleanAxioms V R) k s) :
+    ∃ d : ℕ, RefutableInDegree (I₀ ∪ boxIneqs V R) (booleanAxioms V R) d ∧
+      (d : ℝ) ≤ k + 4 * √((Fintype.card V : ℝ) * Real.log s) + 4 := by
+  classical
+  obtain ⟨d₀, r, hrk, hrs⟩ := hs
+  let sums : List (ListSummand V R) := r.summands.map fun t => ⟨t.factors.toList, t.weight, t.base⟩
+  have hvalid : ValidState Finset.univ I₀ sums k :=
+    ⟨fun f hf => ⟨hI₀ f hf, Finset.subset_univ _⟩,
+      List.forall_mem_map.2 fun t₀ ht₀ f hf =>
+        Or.inl (boxIneqsOn_univ (V := V) (R := R).symm ▸
+          r.factors_subset t₀ ht₀ (Finset.mem_toList.1 hf)),
+      List.forall_mem_map.2 fun t₀ ht₀ => r.weight_nonneg t₀ ht₀,
+      fun _ _ => Finset.subset_univ _,
+      List.forall_mem_map.2 fun t₀ ht₀ => (Finset.sum_map_toList _ _).trans_le (hrk t₀ ht₀),
+      mlPoly_toListSummands_eq_neg_one r⟩
+  rcases Nat.eq_zero_or_pos (Fintype.card V) with hV0 | hVpos
+  · exact ⟨k, by
+        simpa only [boxIneqsOn_univ, boolAxiomsOn_univ, mul_zero, zero_add] using
+          refutableInDegree_of_wideMonoms_empty (b := 0) hvalid
+            (wideMonoms_eq_empty_of_card_le (fun _ _ => Finset.subset_univ _) (by simp [hV0])),
+      by linarith [Real.sqrt_nonneg ((Fintype.card V : ℝ) * Real.log s)]⟩
+  set N := Fintype.card V
+  set L : ℝ := (N : ℝ) * Real.log s
+  set b := max ⌈√L⌉₊ 1
+  set h := ⌊L / b⌋₊ + 1
+  have hbpos : (0 : ℝ) < b := by exact_mod_cast (le_max_right ⌈√L⌉₊ 1 : 1 ≤ b)
+  have hsbh : s * (N - b) ^ h < N ^ h := (le_or_gt N b).elim
+    (fun hbN => by
+      simpa [Nat.sub_eq_zero_of_le hbN, zero_pow (Nat.succ_ne_zero _)] using Nat.pow_pos hVpos)
+    fun hbN => Nat.mul_sub_pow_lt_pow_of_mul_log_lt hbN.le <|
+      (div_lt_iff₀' hbpos).1 (by exact_mod_cast Nat.lt_floor_add_one (L / b))
+  refine ⟨2 * b + k + 2 * h,
+    boxIneqsOn_univ (V := V) (R := R) ▸ boolAxiomsOn_univ (V := V) (R := R) ▸
+      refutableInDegree_of_wideMonoms_mul_pow_lt (S := Finset.univ) le_rfl hvalid
+        (lt_of_le_of_lt (Nat.mul_le_mul_right _ <| (card_wideMonoms_le_sum_support b _).trans <|
+          by simpa only [sums, List.map_map, Function.comp_def] using
+            (Nat.le_add_left _ _).trans hrs)
+          hsbh), ?_⟩
+  have hLnn : 0 ≤ L := mul_nonneg (Nat.cast_nonneg _) (Real.log_natCast_nonneg s)
+  have hb_le : (b : ℝ) ≤ √L + 1 := by
+    simpa only [b, Nat.cast_max, Nat.cast_one, max_le_iff] using
+      ⟨(Nat.ceil_lt_add_one (Real.sqrt_nonneg L)).le, by linarith [Real.sqrt_nonneg L]⟩
+  have hh' : (⌊L / b⌋₊ : ℝ) ≤ √L := (Nat.floor_le (div_nonneg hLnn hbpos.le)).trans <|
+    (div_le_iff₀ hbpos).2 <| (Real.mul_self_sqrt hLnn).symm.trans_le <|
+      mul_le_mul_of_nonneg_left ((Nat.le_ceil _).trans (by exact_mod_cast le_max_left ⌈√L⌉₊ 1))
+        (Real.sqrt_nonneg L)
+  push_cast [h]
+  linarith
+
+/-- **Single-variable affine degree lower bounds imply exponential SoS/Psatz monomial-size lower
+bounds** (after [Atserias and Hakoniemi, Corollary 2, p. 24:7][AtseriasHakoniemi2019]): over every
+strictly ordered field `R`, if every unrestricted-width Positivstellensatz refutation of
+`(I₀ ∪ boxIneqs V R, booleanAxioms V R)` has degree at least `D ≥ k + 4`, then every
+single-variable refutation of factor-product degree at most `k` has monomial size at least
+`exp ((D - k - 4)² / (16 |V|))`. -/
+theorem exp_le_of_refutableInMonomialSize [Fintype V]
+    {I₀ : Set (MvPolynomial V R)} {k D s : ℕ}
+    (hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1)
+    (hD : ∀ d, RefutableInDegree (I₀ ∪ boxIneqs V R) (booleanAxioms V R) d → D ≤ d)
+    (hkD : k + 4 ≤ D)
+    (hs : RefutableInMonomialSize (I₀ ∪ boxIneqs V R) (booleanAxioms V R) k s) :
+    Real.exp (((D : ℝ) - k - 4) ^ 2 / (16 * Fintype.card V)) ≤ s := by
+  obtain ⟨d, hd, hdle⟩ := exists_refutableInDegree_le_of_refutableInMonomialSize hI₀ hs
+  have hDd : (D : ℝ) ≤ d := by exact_mod_cast hD d hd
+  have hs1 : (1 : ℝ) ≤ s :=
+    hs.elim fun _ ⟨r, _, hrs⟩ => by exact_mod_cast r.one_le_monomialSize.trans hrs
+  have hkD' : (k : ℝ) + 4 ≤ D := by exact_mod_cast hkD
+  rcases Nat.eq_zero_or_pos (Fintype.card V) with hV0 | hVpos
+  · simp only [hV0, Nat.cast_zero, zero_mul, Real.sqrt_zero, mul_zero, add_zero] at hdle
+    simpa [hV0, show (D : ℝ) - k - 4 = 0 by linarith] using hs1
+  rw [← Real.exp_log (by linarith : (0 : ℝ) < s), Real.exp_le_exp, div_le_iff₀ (by positivity)]
+  have hsq := pow_le_pow_left₀ (by linarith)
+    (by linarith : (D : ℝ) - k - 4 ≤ 4 * √((Fintype.card V : ℝ) * Real.log s)) 2
+  rw [mul_pow, Real.sq_sqrt (mul_nonneg (Nat.cast_nonneg _) (Real.log_nonneg hs1))] at hsq
+  nlinarith
+
+omit [LinearOrder R] [IsStrictOrderedRing R] in
+private lemma cnfIneqs_eq_clauseIneqs_union_boxIneqs [DecidableEq V] (φ : CNF V) :
+    (cnfIneqs φ : Set (MvPolynomial V R)) =
+      ((fun c : Clause V => (c.toIneq.toPoly : MvPolynomial V R)) '' {c | c ∈ φ}) ∪
+        boxIneqs V R :=
+  Set.Subset.antisymm
+    (forall_mem_cnfIneqs_iff.2 ⟨fun c hc => Or.inl ⟨c, hc, rfl⟩,
+      fun v => Or.inr (X_mem_boxIneqs v), fun v => Or.inr (one_sub_X_mem_boxIneqs v)⟩)
+    (fun _ hp => hp.elim (fun ⟨_, hc, h⟩ => h ▸ toPoly_mem_cnfIneqs hc)
+      (fun hp => boxIneqs_subset_cnfIneqs (R := R) φ hp))
+
+/-- **CNF specialization of the single-variable affine Positivstellensatz size–degree tradeoff**
+(after [Atserias and Hakoniemi, Theorem 1, p. 24:6][AtseriasHakoniemi2019]): over every strictly
+ordered field `R`, any single-variable refutation of `(cnfIneqs φ, booleanAxioms)` of
+factor-product degree at most `k` and monomial size `s` implies an unrestricted-width refutation of
+degree at most `k + 4 √(|V| log s) + 4`. -/
+theorem exists_cnf_refutableInDegree_le_of_refutableInMonomialSize [Fintype V] [DecidableEq V]
+    {φ : CNF V} {k s : ℕ}
+    (hs : RefutableInMonomialSize (cnfIneqs φ) (booleanAxioms V R) k s) :
+    ∃ d : ℕ, RefutableInDegree (cnfIneqs φ) (booleanAxioms V R) d ∧
+      (d : ℝ) ≤ k + 4 * √((Fintype.card V : ℝ) * Real.log s) + 4 := by
+  rw [cnfIneqs_eq_clauseIneqs_union_boxIneqs] at hs ⊢
+  exact exists_refutableInDegree_le_of_refutableInMonomialSize
+    (by rintro _ ⟨c, _, rfl⟩; exact c.toIneq.totalDegree_toPoly_le) hs
+
+/-- **CNF exponential single-variable SoS/Psatz monomial-size lower bound from degree** (after
+[Atserias and Hakoniemi, Corollary 2, p. 24:7][AtseriasHakoniemi2019]): if every Positivstellensatz
+refutation of `φ` needs degree `D ≥ k + 4`, then every single-variable refutation of `φ` of
+factor-product degree at most `k` needs monomial size at least `exp ((D - k - 4)² / (16 |V|))`. -/
+theorem exp_le_of_cnf_refutableInMonomialSize [Fintype V] [DecidableEq V]
+    {φ : CNF V} {k D s : ℕ}
+    (hD : ∀ d, RefutableInDegree (cnfIneqs φ) (booleanAxioms V R) d → D ≤ d)
+    (hkD : k + 4 ≤ D)
+    (hs : RefutableInMonomialSize (cnfIneqs φ) (booleanAxioms V R) k s) :
+    Real.exp (((D : ℝ) - k - 4) ^ 2 / (16 * Fintype.card V)) ≤ s := by
+  rw [cnfIneqs_eq_clauseIneqs_union_boxIneqs] at hs
+  exact exp_le_of_refutableInMonomialSize
+    (I₀ := (fun c : Clause V => (c.toIneq.toPoly : MvPolynomial V R)) '' {c | c ∈ φ})
+    (by rintro _ ⟨c, _, rfl⟩; exact c.toIneq.totalDegree_toPoly_le)
+    (fun d hd => hD d (by rwa [cnfIneqs_eq_clauseIneqs_union_boxIneqs])) hkD hs
+
+end PrimalLiftField
+
+end SOS.Psatz
+
+/-! ### 4. Unconditional `2 ^ Ω(n)` sparse `3-CNF` SoS size LBs & `NS/PC(𝔽₂)` separation -/
+
+private lemma exp_div_le_of_nat_mul_le {n m A B D k : ℕ}
+    (hm : 0 < m) (hA : 0 < A) (hB : 0 < B)
+    (hmB : m ≤ B * n) (hx : n + A * (k + 4) ≤ A * D) :
+    Real.exp ((n : ℝ) / (16 * (B : ℝ) * (A : ℝ) ^ 2)) ≤
+      Real.exp (((D : ℝ) - k - 4) ^ 2 / (16 * (m : ℝ))) := by
+  have hmB' : (m : ℝ) ≤ (B : ℝ) * n := by exact_mod_cast hmB
+  have hx' : (n : ℝ) + (A : ℝ) * ((k : ℝ) + 4) ≤ (A : ℝ) * D := by exact_mod_cast hx
+  rw [Real.exp_le_exp, div_le_div_iff₀ (by positivity) (by positivity)]
+  calc (n : ℝ) * (16 * m) ≤ 16 * B * (n : ℝ) ^ 2 := by nlinarith
+    _ ≤ 16 * B * ((A : ℝ) * ((D : ℝ) - k - 4)) ^ 2 := by
+        gcongr
+        linarith
+    _ = ((D : ℝ) - k - 4) ^ 2 * (16 * B * (A : ℝ) ^ 2) := by ring
+
+/-- **Unconditional `2 ^ Ω(n)` single-variable `0/1` SoS/Psatz monomial-size lower bound on sparse
+`3-CNFs` and exponential separation from `NS(𝔽₂)` and `PC(𝔽₂)`** (after [Atserias and Hakoniemi,
+Corollary 11, p. 24:12][AtseriasHakoniemi2019]; [Schoenebeck][Schoenebeck2008]): for every
+`n ≥ 2 ^ 53`, there is an unsatisfiable 3-uniform `3-XOR` `3-CNF` formula `xorCNF H b` of
+`4 * (n + 1)` clauses on `Fin n` such that:
+1. Over every commutative ring `R` of characteristic `2`, `xorCNF H b` has a single Nullstellensatz
+   refutation of degree `≤ 3` and linear monomial size `≤ 32 * (n + 1)` (and over every nontrivial
+   `[CharP R 2]` ring, a single Polynomial Calculus refutation of degree `≤ 3` and quadratic
+   monomial size `≤ (32 * (n + 1))² + 4 * (32 * (n + 1))`).
+2. Over every strictly ordered field `R`, every single-variable `0/1` Positivstellensatz refutation
+   of `(cnfIneqs (xorCNF H b), booleanAxioms (Fin n) R)` of factor-product degree `k ≤ n / 2 ^ 50`
+   (in particular, every standard `k = 1` single-variable Sum-of-Squares refutation) requires
+   monomial size at least `exp (n / 2 ^ 102)`. Note that this bound uses single `0/1` variables
+   rather than the twin variables of [AtseriasHakoniemi2019, Corollary 11]. -/
+theorem exists_threeXOR_psatz_exp_size_and_pc_separation (n : ℕ) (hn : 2 ^ 53 ≤ n) :
+    ∃ (H : Fin (n + 1) → Finset (Fin n)) (b : Fin (n + 1) → Bool),
+      (∀ e, #(H e) = 3) ∧
+      (xorCNF H b).length = 4 * (n + 1) ∧
+      (∀ c ∈ xorCNF H b, c.length = 3) ∧
+      ¬ (xorCNF H b).Satisfiable ∧
+      (∀ (R : Type u) [CommRing R] [CharP R 2],
+        ∃ P, NS.IsProof ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P 1 ∧
+          NS.degree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 3 ∧
+          NS.size ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 32 * (n + 1)) ∧
+      (∀ (R : Type u) [CommRing R] [Nontrivial R] [CharP R 2],
+        ∃ ls, PC.IsProof ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) ls ∧
+          1 ∈ ls ∧
+          PC.degree ls ≤ 3 ∧
+          PC.size ls ≤ (32 * (n + 1)) ^ 2 + 4 * (32 * (n + 1))) ∧
+      (∀ (R : Type u) [Field R] [LinearOrder R] [IsStrictOrderedRing R] (k s : ℕ),
+        k ≤ n / 2 ^ 50 →
+        SOS.Psatz.RefutableInMonomialSize
+          (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R))
+          (SOS.Psatz.booleanAxioms (Fin n) R) k s →
+        Real.exp ((n : ℝ) / (2 ^ 102 : ℝ)) ≤ s) := by
+  obtain ⟨H, b, hk3, hlen, hcl, hunsat, -, hns, hpc, -, hpsatz⟩ :=
+    exists_threeXOR_ns_pc_vs_sos_separation.{u} n (by omega)
+  refine ⟨H, b, hk3, hlen, hcl, hunsat, hns, hpc, fun R _ _ _ k sz hk hs => ?_⟩
+  set D : ℕ := n / 2 ^ 48 + 1
+  have hsz := Fintype.card_fin n ▸ SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize (D := D)
+    (fun d hd => by_contra fun hlt => hpsatz R (hd.mono Set.Subset.rfl Set.Subset.rfl (by omega)))
+    (by omega) hs
+  exact le_trans (by
+    convert exp_div_le_of_nat_mul_le (n := n) (m := n) (A := 2 ^ 49) (B := 1) (D := D) (k := k)
+      (by omega) (by positivity) one_pos (by omega) (by
+        dsimp only [D]
+        linarith [Nat.lt_div_mul_add (a := n) (b := 2 ^ 48) (by decide),
+          (Nat.mul_le_mul_right _ hk).trans (Nat.div_mul_le_self n _)]) using 3
+    norm_num) hsz
+
+/-! ### 5. Bounded-degree Tseitin single-variable `0/1` `SOS.Psatz` exponential size lower bounds -/
+
+private lemma card_pos_of_minBalancedCut_ne_zero {V E : Type*} [Fintype V] [DecidableEq V]
+    [Fintype E] {ends : E → Sym2 V} (hV2 : 2 ≤ Fintype.card V)
+    (hcut : Multigraph.minBalancedCut ends ≠ 0) : 0 < Fintype.card E := by
+  by_contra h0
+  have : IsEmpty E := Fintype.card_eq_zero_iff.mp (by omega)
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV2
+  exact hcut (hS ▸ by simp [Finset.eq_empty_of_isEmpty])
+
+namespace Tseitin
+
+/-- **Exponential single-variable `0/1` SoS/Psatz monomial-size lower bound for Tseitin CNF
+formulas on rotation maps** (after [Atserias and Hakoniemi, Corollary 14,
+p. 24:13][AtseriasHakoniemi2019]; [Grigoriev][Grigoriev2001]): over every strictly ordered field
+`R`, for a rotation map `G` on `(V, D)` with `1 ≤ |D|` and
+`(k : ℝ) + 4 ≤ h(G) * |V| / (6 * |D|)`, every single-variable Positivstellensatz refutation of
+`CNF.tseitinFormula G.edgeEnds χ` of factor-product degree at most `k` has monomial size at least
+`exp ((h(G) * |V| / (6 * |D|) - k - 4)² / (16 * |V| * |D|))`. Note that this uses single `0/1`
+variables rather than the twin variables of [AtseriasHakoniemi2019, Corollary 14]. -/
+theorem exp_edgeExpansion_le_of_psatz_refutableInMonomialSize {V D : Type*} [Fintype V]
+    [DecidableEq V] [Fintype D] [DecidableEq D] (G : RotationMap V D)
+    {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+    (hD1 : 1 ≤ Fintype.card D) {χ : V → Bool} {k s : ℕ}
+    (hG : (k : ℝ) + 4 ≤ G.edgeExpansion * Fintype.card V / (6 * Fintype.card D))
+    (hs : SOS.Psatz.RefutableInMonomialSize
+      (SOS.Psatz.cnfIneqs (CNF.tseitinFormula G.edgeEnds χ) : Set (MvPolynomial G.edges R))
+      (SOS.Psatz.booleanAxioms G.edges R) k s) :
+    Real.exp ((G.edgeExpansion * Fintype.card V / (6 * Fintype.card D) - k - 4) ^ 2 /
+      (16 * Fintype.card V * Fintype.card D)) ≤ s := by
+  have hh : 0 < G.edgeExpansion := lt_of_le_of_ne G.edgeExpansion_nonneg fun h => by
+    rw [← h, zero_mul, zero_div] at hG
+    linarith [Nat.cast_nonneg (α := ℝ) k]
+  have hV2 : 2 ≤ Fintype.card V := G.two_le_card_of_edgeExpansion_pos hh
+  let Δ := Fintype.card D
+  let D₀ : ℕ := ⌈G.edgeExpansion * Fintype.card V / (6 * Δ)⌉₊
+  have hD₀ : ∀ d, SOS.Psatz.RefutableInDegree
+      (SOS.Psatz.cnfIneqs (CNF.tseitinFormula G.edgeEnds χ) : Set (MvPolynomial G.edges R))
+      (SOS.Psatz.booleanAxioms G.edges R) d → D₀ ≤ d := fun d hd => by
+    have hcut := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le <|
+      SOS.Psatz.minBalancedCut_le_of_tseitinFormula
+        (G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hh)
+        hV2 G.card_incidence_edgeEnds_le hd
+    rw [Nat.ceil_le, div_le_iff₀ (by positivity)]
+    rw [div_le_iff₀ (by norm_num)] at hcut
+    push_cast at hcut
+    linarith
+  have hD₀_ge : G.edgeExpansion * Fintype.card V / (6 * Δ) ≤ D₀ := Nat.le_ceil _
+  refine le_trans (Real.exp_le_exp.mpr ?_)
+    (SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize hD₀ (by exact_mod_cast hG.trans hD₀_ge) hs)
+  have hEpos : 0 < Fintype.card G.edges := card_pos_of_minBalancedCut_ne_zero hV2 fun h0 => by
+    linarith [G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le (k := 0) h0.le,
+      show (0 : ℝ) < G.edgeExpansion * Fintype.card V / 3 by positivity]
+  rw [mul_assoc (16 : ℝ)]
+  gcongr
+  · linarith
+  · exact_mod_cast (Fintype.card_coe G.edges).trans_le G.card_edges_le
+
+end Tseitin
+
+namespace CNF
+
+/-- **Unconditional `2 ^ Ω(n)` single-variable `0/1` SoS/Psatz monomial-size lower bound on
+constant-degree expander Tseitin CNF formulas** (after [Atserias and Hakoniemi, Corollary 14,
+p. 24:13][AtseriasHakoniemi2019]; [Grigoriev][Grigoriev2001]): for every `n ≥ 5 * 10 ^ 8`, there is
+an unsatisfiable formula with at most `120 * n` variables and at most `2 ^ 120 * n` clauses of
+length at most `120` whose single-variable `0/1` Positivstellensatz refutations of factor-product
+degree `k ≤ n / 10 ^ 7` (including standard `k = 1` single-variable Sum-of-Squares) over every
+strictly ordered field `R` require monomial size at least `exp (n / (1920 * 10 ^ 14))`. Note that
+this uses single `0/1` variables rather than the twin variables of
+[AtseriasHakoniemi2019, Corollary 14]. -/
+theorem exists_forall_psatz_refutableInMonomialSize_exp_le :
+    ∀ n ≥ 5 * 10 ^ 8, ∃ m ≤ 120 * n, ∃ φ : CNF (Fin m),
+      φ.length ≤ 2 ^ 120 * n ∧ (∀ c ∈ φ, c.length ≤ 120) ∧ ¬ φ.Satisfiable ∧
+      ∀ (R : Type u) [Field R] [LinearOrder R] [IsStrictOrderedRing R] (k s : ℕ),
+        k ≤ n / 10 ^ 7 →
+        SOS.Psatz.RefutableInMonomialSize
+          (SOS.Psatz.cnfIneqs φ : Set (MvPolynomial (Fin m) R))
+          (SOS.Psatz.booleanAxioms (Fin m) R) k s →
+        Real.exp ((n : ℝ) / (1920 * (10 ^ 7 : ℝ) ^ 2)) ≤ s := by
+  intro n hn
+  have : NeZero n := ⟨by omega⟩
+  obtain ⟨m, hm, ends, hdeg, hG, hcut⟩ := Multigraph.exists_expander n (by omega)
+  let χ : Fin n → Bool := fun v => decide (v = 0)
+  let φ : CNF (Fin m) := tseitinFormula ends χ
+  refine ⟨m, hm, φ,
+    by simpa only [Fintype.card_fin, mul_comm] using length_tseitinFormula_le (χ := χ) hdeg,
+    fun _ hc => length_le_of_mem_tseitinFormula hdeg hc,
+    not_satisfiable_tseitinFormula (by simp [χ, parityOn, Finset.filter_eq']),
+    fun R _ _ _ k s hk hs => ?_⟩
+  set D₀ : ℕ := n / 4320000
+  have hD₀ : ∀ d, SOS.Psatz.RefutableInDegree
+      (SOS.Psatz.cnfIneqs φ : Set (MvPolynomial (Fin m) R))
+      (SOS.Psatz.booleanAxioms (Fin m) R) d → D₀ ≤ d := fun d hd =>
+    Nat.div_le_of_le_mul <| Nat.cast_le (α := ℕ∞).1 <| hcut.trans <|
+      (mul_le_mul_of_nonneg_left (SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG
+        (by simpa using (by omega : 2 ≤ n)) hdeg hd) (zero_le (a := (18000 : ℕ∞)))).trans_eq
+        (by exact_mod_cast (by ring : 18000 * (2 * 120 * d) = 4320000 * d))
+  have hsz := Fintype.card_fin m ▸ SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize hD₀ (by omega) hs
+  have hm_pos : 0 < m := Fintype.card_fin m ▸ card_pos_of_minBalancedCut_ne_zero (ends := ends)
+    (by simpa using (by omega : 2 ≤ n)) fun h0 => by
+      simp only [h0, mul_zero, nonpos_iff_eq_zero, Nat.cast_eq_zero] at hcut
+      omega
+  exact le_trans (by
+    convert exp_div_le_of_nat_mul_le (n := n) (m := m) (A := 10 ^ 7) (B := 120) (D := D₀) (k := k)
+      hm_pos (by positivity) (by positivity) hm (by
+        dsimp only [D₀]
+        linarith [Nat.lt_div_mul_add (a := n) (b := 4320000) (by decide),
+          (Nat.mul_le_mul_right _ hk).trans (Nat.div_mul_le_self n _)]) using 3
+    norm_num) hsz
+
+end CNF
+end Cslib.Logic.PL

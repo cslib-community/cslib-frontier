@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Ring.GeomSum
 
@@ -23,7 +24,7 @@ nearest-integer bound of [OpenAI, §3][OpenAI2026DepthFive].
 
 ## Main results
 
-* `Real.sum_range_rpow_abs_sub_le`: the bound by the two terms nearest to `x`.
+* `Cslib.ForMathlib.Real.sum_range_rpow_abs_sub_le`: the bound by the two terms nearest to `x`.
 
 ## References
 
@@ -33,9 +34,9 @@ nearest-integer bound of [OpenAI, §3][OpenAI2026DepthFive].
 
 public section
 
-namespace Real
+namespace Cslib.ForMathlib.Real
 
-open Finset
+open _root_.Real Finset
 
 /-- The sum of `q ^ |i - x|` over `i < N` is at most `1 + 2 q` times the sum of the two terms
 on either side of `x`. -/
@@ -53,16 +54,13 @@ theorem sum_range_rpow_abs_sub_le {q x : ℝ} (hq : 0 < q) (hq' : q ≤ 1 / 2) (
         rw [sum_range_add, ← sum_range_reflect (fun i : ℕ => q ^ |(i : ℝ) - x|), mul_sum, mul_sum]
         congr 1 <;> refine sum_congr rfl fun t ht => ?_
         · have ht : t ≤ i₀ := Nat.lt_succ_iff.1 (mem_range.1 ht)
-          rw [← rpow_natCast, ← rpow_add hq, show i₀ + 1 - 1 - t = i₀ - t by lia,
-            Nat.cast_sub ht, abs_of_nonpos (by cast_linarith)]
-          congr 1
-          ring
-        · rw [← rpow_natCast, ← rpow_add hq, abs_of_nonneg (by cast_linarith)]
-          congr 1
-          push_cast
-          ring
+          rw [show i₀ + 1 - 1 - t = i₀ - t by lia, Nat.cast_sub ht,
+            abs_of_nonpos (by cast_linarith)]
+          real_log
+        · rw [abs_of_nonneg (by cast_linarith)]
+          real_log
     _ ≤ q ^ (x - i₀) * (1 + 2 * q) + q ^ (i₀ + 1 - x) * (1 + 2 * q) := by
         gcongr <;> exact hgeom _
     _ = _ := by ring
 
-end Real
+end Cslib.ForMathlib.Real

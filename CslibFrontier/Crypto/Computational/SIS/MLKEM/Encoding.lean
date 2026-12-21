@@ -140,7 +140,7 @@ theorem rawCoefficient_byteEncode (d : CodecWidth) (F : Coefficients d) (i : Fin
     lt_of_lt_of_le (ZMod.val_lt _) (codecModulus_le_two_pow d)
   have hfield := BitString.readPackedField_fields
     (fun q => (F ⟨q % 256, Nat.mod_lt _ (by decide)⟩).val)
-    (h := 8) (B := 32 * d.val) (q := i.val) (s := d.val) d.pos hcapacity hvalue
+    (h := 8) (B := 32 * d.val) (q := i.val) (s := d.val) hcapacity hvalue
   have hindex : (⟨i.val % 256, Nat.mod_lt _ (by decide)⟩ : Fin 256) = i :=
     Fin.ext (Nat.mod_eq_of_lt i.isLt)
   simpa only [rawCoefficient, byteEncode, hindex] using hfield
@@ -178,7 +178,7 @@ theorem byteEncode_byteDecode_of_raw_lt (d : CodecWidth) (B : EncodedBytes d)
   have hval (i : Fin 256) : (byteDecode d B i).val = rawCoefficient d B i :=
     ZMod.val_natCast_of_lt (hraw i)
   have hrepack := BitString.packWords_readPackedField (h := 8) (B := 32 * d.val)
-    (s := d.val) (by decide) d.pos (fun r => (B r).val) fun r => (B r).isLt
+    (s := d.val) d.pos (fun r => (B r).val) fun r => (B r).isLt
   have hstreams :
       BitString.packWords
           (fun a => ((byteDecode d B)

@@ -20,10 +20,12 @@ import Mathlib.Tactic.NormNum.Prime
 * The near-pencil on four points (one triple and the three pairs through the remaining point),
   pairwise meeting in one point, is a nonuniform instance of the bound `∑_{i ≤ 1} C(4, i) = 5`.
 * The Frankl–Wilson graph for `p = 2`: `56 < R(9, 9)`; adjacency and recognition on names, and the
-  strict-sortedness test `List.isSortedLT`.
+  strict-sortedness test `Cslib.ForMathlib.List.isSortedLT`.
 -/
 
-open Finset SimpleGraph Cslib.ExplicitRamsey
+open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.Fintype
+  Cslib.ExplicitRamsey Turing.MultiTapeTM
+open Cslib.ForMathlib.List (isSortedLT)
 
 /-! ### The intersection bounds -/
 
@@ -32,13 +34,13 @@ def pairs : Fin 6 → Finset (Fin 4) := ![{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}
 
 /-- Ray-Chaudhuri–Wilson is tight: six `2`-sets pairwise meeting in `0` or `1` points. -/
 example : Fintype.card (Fin 6) ≤ (Fintype.card (Fin 4)).choose #({0, 1} : Finset ℕ) :=
-  Fintype.card_le_choose_of_card_inter_mem_of_lt pairs (d := 2) {0, 1} (by decide) (by decide)
+  card_le_choose_of_card_inter_mem_of_lt pairs (d := 2) {0, 1} (by decide) (by decide)
     (by decide)
 
 /-- Modular Frankl–Wilson is tight at `p = 3`, `d = 2`, `L = {0, 1}`. -/
 example : Fintype.card (Fin 6) ≤ (Fintype.card (Fin 4)).choose #({0, 1} : Finset (ZMod 3)) := by
   have : Fact (Nat.Prime 3) := ⟨by norm_num⟩
-  exact Fintype.card_le_choose_of_card_inter_mem_zmod pairs (d := 2) {0, 1} (by decide)
+  exact card_le_choose_of_card_inter_mem_zmod pairs (d := 2) {0, 1} (by decide)
     (by decide) (by decide) (by decide)
 
 /-- Without `|L| ≤ d` the bound fails: at `p = 5`, `L = {0, 1, 3, 4}` contains every
@@ -57,7 +59,7 @@ def nearPencil : Fin 4 → Finset (Fin 4) := ![{1, 2, 3}, {0, 1}, {0, 2}, {0, 3}
 /-- The nonuniform bound over `ZMod 5` with `L = {1}`: at most `1 + 4 = 5` sets. -/
 example : Fintype.card (Fin 4) ≤
     ∑ i ∈ range (#({1} : Finset (ZMod 5)) + 1), (Fintype.card (Fin 4)).choose i :=
-  Fintype.card_le_sum_choose_of_card_inter_mem nearPencil {1} (by decide) (by decide)
+  card_le_sum_choose_of_card_inter_mem nearPencil {1} (by decide) (by decide)
 
 /-! ### The Frankl–Wilson graph -/
 
@@ -82,16 +84,20 @@ example : ((17 ^ 3 : ℕ).choose (17 - 1) + 1) ^ 2 <
 
 /-- For `p = 2`, `d = 3`: `{0, 1, 2}` and `{0, 3, 4}` meet in one point, which is `≡ d`, so they
 are not adjacent. -/
-example : franklWilsonAdj (2, [0, 1, 2], [0, 3, 4]) = false := by decide
+example : franklWilsonAdj { prime := 2, first := [0, 1, 2], second := [0, 3, 4] } = false := by
+  decide
 
 /-- `{0, 1, 2}` and `{0, 1, 3}` meet in two points, `≢ d (mod 2)`: adjacent. -/
-example : franklWilsonAdj (2, [0, 1, 2], [0, 1, 3]) = true := by decide
+example : franklWilsonAdj { prime := 2, first := [0, 1, 2], second := [0, 1, 3] } = true := by
+  decide
 
 /-- Disjoint sets meet in zero points: adjacent for `p = 2`. -/
-example : franklWilsonAdj (2, [0, 1, 2], [3, 4, 5]) = true := by decide
+example : franklWilsonAdj { prime := 2, first := [0, 1, 2], second := [3, 4, 5] } = true := by
+  decide
 
 /-- A vertex is not adjacent to itself. -/
-example : franklWilsonAdj (2, [0, 1, 2], [0, 1, 2]) = false := by decide
+example : franklWilsonAdj { prime := 2, first := [0, 1, 2], second := [0, 1, 2] } = false := by
+  decide
 
 example : franklWilsonIsLabel (2, [0, 5, 7]) = true := by decide
 
@@ -104,18 +110,62 @@ example : franklWilsonIsLabel (2, [0, 5, 5]) = false := by decide
 /-- Names must have `p ^ 2 - 1 = 3` entries. -/
 example : franklWilsonIsLabel (2, [0, 5]) = false := by decide
 
-example : isSubsetLabel (10, 2, [3, 9]) = true := by decide
+example : isSubsetLabel { bound := 10, size := 2, entries := [3, 9] } = true := by decide
 
-example : [1, 4, 6].isSortedLT = true := by decide
+example : isSortedLT [1, 4, 6] = true := by decide
 
-example : [1, 4, 4].isSortedLT = false := by decide
+example : isSortedLT [1, 4, 4] = false := by decide
 
-example : ([] : List ℕ).isSortedLT = true := by decide
+example : isSortedLT ([] : List ℕ) = true := by decide
 
-example : subsetAdj (3, 2, [1, 2], [2, 4]) = true := by decide
+example : subsetAdj { modulus := 3, residue := 2, first := [1, 2], second := [2, 4] } = true := by
+  decide
 
 /-- Adjacency in the Frankl–Wilson graph on `Fin 8` with `p = 2`, `d = 3` is `franklWilsonAdj`. -/
 example (s t : {s : Finset (Fin (2 ^ 3)) // #s = 2 ^ 2 - 1}) :
     (franklWilsonGraph (Fin (2 ^ 3)) 2 (2 ^ 2 - 1)).Adj s t ↔
-      franklWilsonAdj (2, subsetLabel s, subsetLabel t) = true :=
+      franklWilsonAdj { prime := 2, first := subsetLabel s, second := subsetLabel t } = true :=
   franklWilsonGraph_adj_iff_franklWilsonAdj s t
+
+/-! ### Query structure encodings and decidable equality -/
+
+-- Encoded words unchanged from the former right-nested binary-natural tuple encodings.
+example (q : SubsetLabelQuery) :
+    encSubsetLabelQuery q =
+      encProd encNat (encProd encNat (encList encNat)) (q.bound, q.size, q.entries) := rfl
+
+example (q : SubsetAdjQuery) :
+    encSubsetAdjQuery q =
+      encProd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))
+        (q.modulus, q.residue, q.first, q.second) := rfl
+
+example (q : FranklWilsonAdjQuery) :
+    encFranklWilsonAdjQuery q =
+      encProd encNat (encProd (encList encNat) (encList encNat))
+        (q.prime, q.first, q.second) := rfl
+
+-- Computable `DecidableEq` distinguishes every field of each query structure.
+example :
+    let q : SubsetLabelQuery := { bound := 10, size := 2, entries := [3, 9] }
+    q = ⟨10, 2, [3, 9]⟩ ∧
+      q ≠ { q with bound := 11 } ∧
+      q ≠ { q with size := 3 } ∧
+      q ≠ { q with entries := [3, 8] } := by
+  decide
+
+example :
+    let q : SubsetAdjQuery := { modulus := 3, residue := 2, first := [1, 2], second := [2, 4] }
+    q = ⟨3, 2, [1, 2], [2, 4]⟩ ∧
+      q ≠ { q with modulus := 5 } ∧
+      q ≠ { q with residue := 1 } ∧
+      q ≠ { q with first := [1, 3] } ∧
+      q ≠ { q with second := [2, 5] } := by
+  decide
+
+example :
+    let q : FranklWilsonAdjQuery := { prime := 2, first := [0, 1, 2], second := [0, 1, 3] }
+    q = ⟨2, [0, 1, 2], [0, 1, 3]⟩ ∧
+      q ≠ { q with prime := 3 } ∧
+      q ≠ { q with first := [0, 1, 4] } ∧
+      q ≠ { q with second := [0, 1, 2] } := by
+  decide

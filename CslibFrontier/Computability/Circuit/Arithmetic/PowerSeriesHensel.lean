@@ -21,8 +21,8 @@ lower bounds from exact determinantal representations to approximative (border) 
 representations over any field `K` (characteristic-free) [Burgisser2000]:
 
 1. **Matrix-rank lower-semicontinuity
-   (`Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`):** Specializing the general
-   specialization-vs.-embedding inequality `Matrix.rank_map_le_rank_map_of_injective` (from
+   (`Cslib.ForMathlib.Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`):** Specializing the
+   general specialization-vs.-embedding inequality `Matrix.rank_map_le_rank_map_of_injective` (from
    `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank`), evaluating any finite matrix `M` of
    formal power series over `K` at `X = 0` (`PowerSeries.constantCoeff`) does not exceed its rank
    over the formal Laurent series field `K⸨X⸩` (`HahnSeries.ofPowerSeries ℤ K`).
@@ -37,8 +37,8 @@ representations over any field `K` (characteristic-free) [Burgisser2000]:
 
 ## Main results
 
-* `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`: power-series to Laurent-series
-  matrix-rank lower-semicontinuity.
+* `Cslib.ForMathlib.Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`: power-series to
+  Laurent-series matrix-rank lower-semicontinuity.
 * `Cslib.Circuits.Arithmetic.Approximates.exists_powerSeries_eq`: every `Q` approximating `f`
   comes from a power-series polynomial `Qps` reducing to `f` at `X = 0`.
 * `Cslib.Circuits.Arithmetic.exists_powerSeries_root_of_smooth_univariate`: characteristic-free
@@ -59,7 +59,9 @@ open scoped PowerSeries LaurentSeries
 
 /-! ### Part 1: Matrix-rank lower-semicontinuity -/
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section RankLowerSemicontinuity
 
@@ -76,13 +78,14 @@ theorem rank_map_constantCoeff_le_rank_map_ofPowerSeries {m n K : Type*}
 
 end RankLowerSemicontinuity
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 /-! ### Part 2: Power-series lifting of `Approximates` and characteristic-free Hensel lifting -/
 
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.Matrix (rank_map_constantCoeff_le_rank_map_ofPowerSeries)
 
 section ApproximatesPowerSeries
 
@@ -125,7 +128,7 @@ theorem Approximates.exists_powerSeries_eq {Q : MvPolynomial σ K⸨X⸩} {f : M
     ∑ d ∈ Q.support, MvPolynomial.monomial d (powerSeriesOfLaurent (Q.coeff d))
   have hQps_coeff : ∀ d, Qps.coeff d = powerSeriesOfLaurent (Q.coeff d) := by
     intro d
-    simp only [Qps, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq']
+    simp only [Qps, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq]
     by_cases hd : d ∈ Q.support
     · simp only [hd, ite_true]
     · simp only [hd, ite_false, MvPolynomial.notMem_support_iff.mp hd, powerSeriesOfLaurent_zero]
@@ -328,7 +331,7 @@ private noncomputable def slicePoly {R σ : Type*} [CommSemiring R] [DecidableEq
 private theorem eval_slicePoly {R σ : Type*} [CommRing R] [DecidableEq σ]
     (x₀ : σ → R) (i₀ : σ) (f : MvPolynomial σ R) (t : R) :
     (slicePoly x₀ i₀ f).eval t = MvPolynomial.eval (Function.update x₀ i₀ t) f := by
-  rw [slicePoly, MvPolynomial.eval_polynomial_aeval]
+  rw [slicePoly, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
   congr 2
   funext j
   by_cases hj : j = i₀ <;> simp [hj]
@@ -441,7 +444,7 @@ theorem rank_hessian_le_rank_hessian_of_approximates {K : Type*} [Field K]
     rw [hessian_map_eq, hQps_L]
     rfl
   rw [← hH0, ← hHL]
-  exact Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries (MvPolynomial.hessian xtilde Qps)
+  exact rank_map_constantCoeff_le_rank_map_ofPowerSeries (MvPolynomial.hessian xtilde Qps)
 
 end MultivariateSmoothLift
 

@@ -11,7 +11,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 # Tests for `runWith_norm`
 
 Verifies that `simp only [runWith_norm, pmf_norm]` (`runWith_norm` is priority-ordered) reduces:
-1. black-box `WordOracleComp` adversaries inside closed
+1. black-box `FunctionOracleComp` adversaries inside closed
    `ProbComp.eval ((OracleComp.interpret …).run s)` and `ProbComp.eval (·.run oracle)` experiments
    (including nested stateful reduction handlers) to `ProbOracleComp.runWith` or
    `OracleComp.evalWith`, without getting stuck inside `StateT.run` or `ProbOracleComp.run`;
@@ -32,9 +32,9 @@ open Cslib Cslib.Probability
 
 section BlackBoxAdversary
 
--- Direct closed run of a black-box `WordOracleComp Op Bool` adversary folds to `runWith`.
+-- Direct closed run of a black-box `FunctionOracleComp Op Bool` adversary folds to `runWith`.
 example {Op State : Type} (oracle : Op × List Bool → StateT State ProbComp (List Bool))
-    (adversary : ℕ → WordOracleComp Op Bool) (n : ℕ) (s₀ : State) :
+    (adversary : ℕ → FunctionOracleComp Op Bool) (n : ℕ) (s₀ : State) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) oracle)
       (adversary n)).run s₀) =
@@ -46,9 +46,9 @@ example {Op State : Type} (oracle : Op × List Bool → StateT State ProbComp (L
 -- and collapses the inner `run` via `runWith_run_interpret` without `OracleComp.interpret_bind`
 -- breaking the outer `.run`.
 private def reduction {Op HState : Type} (keyGen : ℕ → ProbComp (List Bool))
-    (inner : List Bool → Op × List Bool → StateT HState (WordOracleComp Op) (List Bool))
-    (h₀ : HState) (adversary : ℕ → WordOracleComp Op Bool) (n : ℕ) :
-    WordOracleComp Op Bool := do
+    (inner : List Bool → Op × List Bool → StateT HState (FunctionOracleComp Op) (List Bool))
+    (h₀ : HState) (adversary : ℕ → FunctionOracleComp Op Bool) (n : ℕ) :
+    FunctionOracleComp Op Bool := do
   let aux ← ProbOracleComp.sample (keyGen n)
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler
@@ -58,9 +58,9 @@ private def reduction {Op HState : Type} (keyGen : ℕ → ProbComp (List Bool))
   return !out.1
 
 example {Op HState EState : Type} (keyGen : ℕ → ProbComp (List Bool))
-    (inner : List Bool → Op × List Bool → StateT HState (WordOracleComp Op) (List Bool))
+    (inner : List Bool → Op × List Bool → StateT HState (FunctionOracleComp Op) (List Bool))
     (extOracle : Op × List Bool → StateT EState ProbComp (List Bool))
-    (adversary : ℕ → WordOracleComp Op Bool) (n : ℕ) (h₀ : HState) (e₀ : EState) :
+    (adversary : ℕ → FunctionOracleComp Op Bool) (n : ℕ) (h₀ : HState) (e₀ : EState) :
     ProbComp.eval (do
       let seed ← keyGen n
       let out ← (OracleComp.interpret
@@ -79,7 +79,7 @@ example {Op HState EState : Type} (keyGen : ℕ → ProbComp (List Bool))
 
 -- Spelled-out `ProbComp.unifOracle` sum-handler run folds directly to `ProbOracleComp.runWith`.
 example {Op State : Type} (oracle : Op × List Bool → StateT State PMF (List Bool))
-    (adversary : ℕ → WordOracleComp Op Bool) (n : ℕ) (s₀ : State) :
+    (adversary : ℕ → FunctionOracleComp Op Bool) (n : ℕ) (s₀ : State) :
     (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) oracle)
       (adversary n)).run s₀ =
@@ -167,10 +167,10 @@ example {State : Type} (oracle : Bool → StateT State PMF Nat)
 -- Nested `ProbOracleComp.simulate` over a stateful inner `(OracleComp.interpret …).run h₀` folds
 -- via `runWith_simulate_eta` and `runWith_run_interpret` without `simulate_bind` breaking `.run`.
 example {Op HState EState : Type}
-    (outer : Op × List Bool → WordOracleComp Op (List Bool))
-    (inner : Op × List Bool → StateT HState (WordOracleComp Op) (List Bool))
+    (outer : Op × List Bool → FunctionOracleComp Op (List Bool))
+    (inner : Op × List Bool → StateT HState (FunctionOracleComp Op) (List Bool))
     (extOracle : Op × List Bool → StateT EState PMF (List Bool))
-    (adversary : ℕ → WordOracleComp Op Bool) (n : ℕ) (h₀ : HState) (e₀ : EState) :
+    (adversary : ℕ → FunctionOracleComp Op Bool) (n : ℕ) (h₀ : HState) (e₀ : EState) :
     ProbOracleComp.runWith extOracle
       (ProbOracleComp.simulate outer
         ((OracleComp.interpret
@@ -221,9 +221,9 @@ example (h : Bool → PMF Nat) :
 -- Closed stateless experiment wrapping a stateful reduction around a black-box adversary (as in
 -- reductions from stateful CPA/CCA games to stateless PRF/ROM games) folds directly to `runWith`.
 example {HState : Type} (keyGen : ℕ → ProbComp (List Bool))
-    (inner : List Bool → Unit × List Bool → StateT HState (WordOracleComp Unit) (List Bool))
+    (inner : List Bool → Unit × List Bool → StateT HState (FunctionOracleComp Unit) (List Bool))
     (extOracle : Unit × List Bool → ProbComp (List Bool))
-    (adversary : ℕ → WordOracleComp Unit Bool) (n : ℕ) (h₀ : HState) :
+    (adversary : ℕ → FunctionOracleComp Unit Bool) (n : ℕ) (h₀ : HState) :
     ProbComp.eval (OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifFin extOracle)
       (reduction keyGen inner h₀ adversary n)) =
@@ -241,9 +241,9 @@ example {HState : Type} (keyGen : ℕ → ProbComp (List Bool))
 -- `evalWith_run_interpret`) folds a stateful reduction around a black-box adversary directly to
 -- `ProbOracleComp.runWith` without `ProbOracleComp.run_bind` breaking the inner `.run`.
 example {Op HState : Type} (keyGen : ℕ → ProbComp (List Bool))
-    (inner : List Bool → Op × List Bool → StateT HState (WordOracleComp Op) (List Bool))
+    (inner : List Bool → Op × List Bool → StateT HState (FunctionOracleComp Op) (List Bool))
     (extOracle : Op × List Bool → ProbComp (List Bool))
-    (adversary : ℕ → WordOracleComp Op Bool) (n : ℕ) (h₀ : HState) :
+    (adversary : ℕ → FunctionOracleComp Op Bool) (n : ℕ) (h₀ : HState) :
     ProbComp.eval ((reduction keyGen inner h₀ adversary n).run extOracle) =
     (ProbComp.eval (keyGen n)).bind fun aux =>
       (ProbOracleComp.runWith

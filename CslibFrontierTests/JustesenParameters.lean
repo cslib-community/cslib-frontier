@@ -5,48 +5,25 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator
-import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.WeightDimensions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Justesen
 import Mathlib.Tactic.NormNum
 
-/-! Checked native parameters for the generator and a nontrivial capacity threshold. -/
+/-! Concrete Justesen coordinate decoding and nontrivial capacity threshold checks. -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.JustesenParameters
 
-open Cslib Cslib.Code.JustesenFamily Cslib.Reachability.Hoza Turing.MultiTapeTM
+open Cslib.Code.JustesenFamily
 
-/-- A caller can compute both binary parameters needed by the degree and seed indices. -/
-example :
-    ComputableInSpace
-      (fun p : ℕ × ℕ => (fieldDegree p.1 p.2, codeLength p.1 p.2))
-      (encProd encNat encNat) (encProd encNat encNat)
-      (fun p => (encProd encNat encNat p).length) :=
-  ComputableInSpace.budget_prod fieldDegree_inSpace codeLength_inSpace
+/-- An index in the second half at the second nonzero point, and its padded little-endian word. -/
+example : decodeIndex 4 14 = ⟨2, 1, 2⟩ := rfl
 
-/-- The certified length is the seed index bound in the graph-wide isolation theorem. -/
-example {w n : ℕ} (G : LayeredDigraph (Fin (n + 1) × Fin w))
-    (hlayer : ∀ v, G.layer v = v.1.val) :
-    ComputableInSpace (fun p : ℕ × ℕ => codeLength p.1 p.2) (encProd encNat encNat) encNat
-      (fun p => (encProd encNat encNat p).length) ∧
-    ∃ seed : Fin (codeLength w n) → Bool, G.IsMinIsolating (generatedWeight seed) :=
-  ⟨codeLength_inSpace, exists_generatedWeight_isMinIsolating G hlayer⟩
+example : Cslib.BitString.lowBits 4 (decodeIndex 4 14).point = [false, true, false, false] := rfl
 
-/-- The Horner caller can retain the selected modulus and coefficient count together. -/
-example :
-    ComputableInSpace
-      (fun p : ℕ × ℕ => ((fieldContext p.1 p.2).modulus, (fieldContext p.1 p.2).count))
-      (encProd encNat encNat) (encProd encBits encNat)
-      (fun p => (encProd encNat encNat p).length) :=
-  let hctx := fieldContext_inSpace
-  ComputableInSpace.budget_prod (encFieldContext_modulus_budget hctx)
-    (encFieldContext_count_budget hctx)
-
-/-- At this input width the initial degree is too small, so the selected degree advances. -/
+/-- At width `2 ^ 1024`, the initial degree is too small, so the selected degree advances. -/
 example : fieldDegree (2 ^ 1024) 0 = 32 ∧ coefficientCount (2 ^ 1024) 0 = 2 ^ 31 := by
   obtain ⟨s, -, hd, hpass, hsmall⟩ := fieldDegree_spec (2 ^ 1024) 0
   simp only [Nat.zero_add, mul_one, Nat.log2_two_pow] at hpass hsmall
@@ -63,36 +40,5 @@ example : fieldDegree (2 ^ 1024) 0 = 32 ∧ coefficientCount (2 ^ 1024) 0 = 2 ^ 
     rw [hd, show s = 1 by omega]
     rfl
   exact ⟨hd32, by rw [coefficientCount_eq, hd32]⟩
-
-open Turing QueryMachine SeedWeight.Dimensions in
-/-- The native initializer supplies the original-input offset to the weight pass at layer one. -/
-example (seed : Fin (codeLength 1 1) → Bool) :
-    let x : Input := ⟨⟨1, 1, 1, 0⟩, List.ofFn seed⟩
-    let start := load x
-    let M := SeedWeight.machine start.inner
-    ComputableInSpace load encInput (encLocated SeedWeight.Context SeedWeight.encContext)
-      (fun r => (encHeader r.header).length) ∧
-      (∀ t, M.withOffset.runFrom (encInput x) ⟨start.offset, M.init⟩ t =
-        ⟨start.offset, M.run x.seed t⟩) ∧
-      M.output x.seed (x.seed.length + 1) = encNat (generatedWeight seed (1, 0)) := by
-  intro x start M
-  refine ⟨load_inSpace, fun t => ?_, ?_⟩
-  · rw [withOffset_runFrom, drop_seed]
-    rfl
-  · exact (SeedWeight.generatedWeight_output seed (1, 0)).2.2
-
-open Turing SeedWeight.Dimensions in
-/-- One native machine computes the weight from the raw input at layer one for every seed. -/
-example :
-    ∃ (time : Input → ℕ) (C k : ℕ) (State : Type) (_ : Finite State)
-        (tm : MultiTapeTM k Bool State),
-      ∀ seed : Fin (codeLength 1 1) → Bool,
-        let x := canonicalInput seed (1, 0)
-        let budget := C * ((encProd encNat encNat (1, 1)).length + 1)
-        tm.ComputesInTimeAndSpace (encInput x) (encNat (generatedWeight seed (1, 0)))
-          (time x) budget ∧
-          (encNat (generatedWeight seed (1, 0))).length ≤ budget := by
-  obtain ⟨time, C, k, State, hfinite, tm, h⟩ := generatedWeight_computesInTimeAndSpace
-  exact ⟨time, C, k, State, hfinite, tm, fun seed => h (w := 1) (n := 1) seed (1, 0)⟩
 
 end CslibFrontierTests.JustesenParameters

@@ -52,6 +52,8 @@ the original input universe.
   `Cslib.Logic.FO.Ordered.tcDefinable_iff_encodedLanguage_mem_NL`: FO(positive TC) and FO(TC)
   capture native `NL`.
 * `Cslib.Logic.FO.Ordered.tcDefinable_iff_posTCDefinable`: negated closures add nothing.
+* `Cslib.Logic.FO.Ordered.PosTCDefinable.compl`: FO(positive TC) definability is closed under
+  complement.
 
 ## References
 
@@ -69,6 +71,7 @@ public section
 
 open FirstOrder Language Turing Cslib.Turing Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered
 open Turing.MultiTapeNTM.ConfigurationGraph
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 namespace Cslib.Complexity.ConfigurationGraph
 
@@ -140,7 +143,7 @@ theorem realize_acceptanceSentence_closureBy
   -- closure tuples are register tuples, read through the enumeration of the registers
   have hpath : ∀ a b, Relation.ReflTransGen (T fun x y => S (E x) (E y)) a b ↔
       Relation.ReflTransGen S (E a) (E b) :=
-    Relation.reflTransGen_equiv_iff E fun a b =>
+    reflTransGen_equiv_iff E fun a b =>
       (hT E (s := S) (fun _ _ => Iff.rfl) a b).trans (iff_of_eq (congrFun (congrFun hstep _) _))
   rw [accepts_iff_registerStep_fin hfit]
   simp only [acceptanceSentence, Operator.Formula.realize_exs, Operator.Formula.realize_conj,
@@ -178,18 +181,18 @@ open Cslib.Complexity
 
 /-- **Logarithmic-space configurations fit a power universe**: for a vocabulary and a space
 constant there is a power `K ≥ 1` bounding all relation arities such that on every well-formed
-input of cardinality at least two, the power universe `a.1 ^ K` is longer than the encoding and
+input of cardinality at least two, the power universe `a.card ^ K` is longer than the encoding and
 contains every register of every view reachable by a machine with states `State` that runs within
 space `c * (log₂ n + 1)`. -/
 theorem exists_pow_fits {L : Language} (v : Vocabulary L) (State : Type) [Fintype State]
     (c : ℕ) :
     ∃ K : ℕ, 1 ≤ K ∧ (∀ i : Fin v.count, v.arity i ≤ K) ∧
-      ∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.1 →
+      ∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.card →
         ∀ {k : ℕ} {ntm : MultiTapeNTM k Bool State},
           ntm.RunsInSpace (encStructure a) (c * (Nat.log2 (encStructure a).length + 1)) →
-          (encStructure a).length < a.1 ^ K ∧
+          (encStructure a).length < a.card ^ K ∧
             ∀ u, Relation.ReflTransGen ntm.ViewStep (ntm.initView (encStructure a)) u →
-              Fits (a.1 ^ K) (registers u) := by
+              Fits (a.card ^ K) (registers u) := by
   obtain ⟨K, hK, har, hpow⟩ := v.exists_pow_bound
     (fun n => n + radix (radixExponent State c) n) (by unfold radix; fun_prop)
   refine ⟨K, hK, har, fun a ha h2 k ntm hs => ?_⟩
@@ -271,5 +274,11 @@ theorem tcDefinable_iff_posTCDefinable {L : Language} [L.IsRelational] (v : Voca
     (K : Query L) : TCDefinable K ↔ PosTCDefinable K :=
   (tcDefinable_iff_encodedLanguage_mem_NL v K).trans
     (posTCDefinable_iff_encodedLanguage_mem_NL v K).symm
+
+/-- **FO(positive TC) is closed under complement** on canonically ordered structures over a finite
+relational vocabulary, via `FO(TC) = FO(positive TC)` ([Immerman1988], Corollary 3). -/
+theorem PosTCDefinable.compl {L : Language} [L.IsRelational] (v : Vocabulary L) {K : Query L}
+    (hK : PosTCDefinable K) : PosTCDefinable Kᶜ :=
+  (tcDefinable_iff_posTCDefinable v Kᶜ).mp hK.tcDefinable.compl
 
 end Cslib.Logic.FO.Ordered

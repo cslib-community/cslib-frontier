@@ -145,15 +145,16 @@ theorem IsTwoUniversal.leftover_hash_joint_of_heavy_probability [Nonempty Output
   rw [hbad] at h
   simpa only [pmf_norm] using h
 
-/-- Independent joint samples supply almost their total conditional Shannon entropy to a
-two-universal extractor. The error separates the concentration loss from the leftover-hash loss;
-all observations and the complete hash seed remain public. -/
+/-- Independent joint samples over a nonempty index type supply almost their total conditional
+Shannon entropy to a two-universal extractor (with `0 < bound`). The error separates the
+concentration loss from the leftover-hash loss; all observations and the complete hash seed remain
+public. -/
 theorem IsTwoUniversal.leftover_hash_pi_conditional [Nonempty Output]
-    {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {ι : Type*} [Fintype ι] [Nonempty ι] [DecidableEq ι]
     {α β : ι → Type*} [∀ i, Fintype (α i)] [∀ i, Finite (β i)]
     {seed : PMF Seed} {hash : Seed → (∀ i, β i) → Output}
     (hhash : IsTwoUniversal seed hash) (joint : ∀ i, PMF (α i × β i))
-    {bound ε : ℝ} (hbound : 0 ≤ bound)
+    {bound ε : ℝ} (hbound : 0 < bound)
     (hmass : ∀ i pair, pair ∈ (joint i).support →
       (2 : ℝ) ^ (-bound) ≤ (joint i pair).toReal) (hε : 0 ≤ ε) :
     dist ((PMF.pi joint).bind (fun outcome => seed.map

@@ -17,6 +17,7 @@ public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 import Cslib.Foundations.Data.Fin.Tuple
 import Cslib.Foundations.Relation.RelatesInSteps
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Embeddings of `FO(DTC)`, `FO(TC)`, `FO(LFP)`, and `FO(PFP)` into `L^k_{∞ω}`
@@ -526,8 +527,7 @@ private theorem realize_compileFO {L : Language.{u, v}} [L.IsRelational] {α : T
     rw [realize_compileFO base fv hfv φ]
     have hfv_eq : (fun x => Function.update a ⟨base + n, hbn⟩ c (fv x)) =
         fun x => a (fv x) := funext fun x => by
-      have := hfv x
-      exact Function.update_of_ne (by fin_index : fv x ≠ ⟨base + n, hbn⟩) c a
+      update_simp [hfv x]
     have hxs_eq : (fun j : Fin (n + 1) =>
         Function.update a ⟨base + n, hbn⟩ c ⟨base + j.val, by omega⟩) =
         Fin.snoc (fun j : Fin n => a ⟨base + j.val, by omega⟩) c := by
@@ -535,8 +535,7 @@ private theorem realize_compileFO {L : Language.{u, v}} [L.IsRelational] {α : T
       refine Fin.lastCases ?_ (fun i => ?_) j
       · simp only [Fin.val_last, Function.update_self, Fin.snoc_last]
       · simp only [Fin.val_castSucc, Fin.snoc_castSucc]
-        have hne : (⟨base + i.val, by omega⟩ : Fin k) ≠ ⟨base + n, hbn⟩ := by fin_index
-        exact Function.update_of_ne hne c a
+        update_simp
     rw [hfv_eq, hxs_eq]
 
 end Helpers
@@ -781,8 +780,7 @@ private theorem realize_compile_ex [L.IsRelational] {M : Type z} [L.Structure M]
     · subst hip
       simp only [a', a₀', Function.update_self]
     · have hne : i.val ≠ base := fun h => hip (Fin.ext h)
-      simp only [a', a₀', Function.update_of_ne hip]
-      exact ha i (by omega)
+      update_simp [a', a₀'] using ha i (by omega)
   have hmρ' : ∀ {l} (r : Operator.RelVar _ l) (args : Fin l → Fin k),
       (∀ j, (args j).val < infinitaryWidth ψ (base + 1)) →
       ∀ b : Fin k → M, (∀ i : Fin k, i.val < base + 1 → b i = a₀' i) →

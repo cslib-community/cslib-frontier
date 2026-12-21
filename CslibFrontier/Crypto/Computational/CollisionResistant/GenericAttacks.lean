@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
@@ -242,17 +243,15 @@ theorem succProbability_bruteForceCollisionFinder {H : List Bool → List Bool �
     (hvalid : ∀ m ∈ msgs n, valid n m = true) :
     Game.succProbability
       (ProbComp.eval (collisionGame H valid (bruteForceCollisionFinder H msgs) n)) = 1 := by
-  have h1 : (1 : ℝ≥0∞) ≤ ProbComp.eval (collisionGame H valid (bruteForceCollisionFinder H msgs) n)
-      true := by
-    refine le_collisionGame_apply_true fun k hk => ?_
-    obtain ⟨⟨a, b⟩, hab⟩ := Option.isSome_iff_exists.mp
-      (isSome_collidingPairList?_of_two_pow_lt (hlen k hk) hnd hlt)
-    obtain ⟨ha, hb, hne, heq⟩ := collidingPairList?_eq_some hab
-    have hc : isCollision H valid n k a b = true := by
-      rw [isCollision_eq_true_iff]; exact ⟨hvalid _ ha, hvalid _ hb, hne, heq⟩
-    simp only [bruteForceCollisionFinder, ProbComp.eval_pure, hab, Option.getD_some,
-      PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hc, ite_true, le_refl]
-  rw [Game.succProbability, le_antisymm (PMF.coe_le_one _ _) h1, ENNReal.toNNReal_one]
+  rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_one]
+  refine le_antisymm (PMF.coe_le_one _ _) (le_collisionGame_apply_true fun k hk => ?_)
+  obtain ⟨⟨a, b⟩, hab⟩ := Option.isSome_iff_exists.mp
+    (isSome_collidingPairList?_of_two_pow_lt (hlen k hk) hnd hlt)
+  obtain ⟨ha, hb, hne, heq⟩ := collidingPairList?_eq_some hab
+  have hc : isCollision H valid n k a b = true :=
+    isCollision_eq_true_iff.mpr ⟨hvalid _ ha, hvalid _ hb, hne, heq⟩
+  simp only [bruteForceCollisionFinder, ProbComp.eval_pure, hab, Option.getD_some,
+    PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hc, ite_true, le_refl]
 
 /-- **Lemma 8.2 for the birthday finder** ([BonehShoup2023], §8.3, printed p. 294): with
 `⌈2 √N⌉ + 1` uniform `msgLen(n)`-bit messages, `N = 2 ^ ℓ(n)` and `100 N ≤ 2 ^ msgLen(n)`, the

@@ -124,7 +124,7 @@ class MirrorFixture(unittest.TestCase):
                 if "/forbidden/" in self.path:
                     self.send_error(403)
                     return
-                if "/server-error/" in self.path:
+                if "/server-error/" in self.path and not fixture.release.is_set():
                     self.send_error(501)
                     return
                 if self.path.endswith(".jsonl"):
@@ -159,6 +159,8 @@ class MirrorFixture(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
+                if "/truncated/" in self.path and not fixture.release.is_set():
+                    data = data[:10]  # Drop the connection before the promised Content-Length.
                 try:
                     self.wfile.write(data)
                 except BrokenPipeError:
@@ -195,6 +197,51 @@ class MirrorFixture(unittest.TestCase):
 @unittest.skipUnless(os.name == "posix" and shutil.which("curl") and shutil.which("git"),
                      "mirror integration requires POSIX, curl and git")
 class MirrorTests(MirrorFixture):
+    def test_cold_hosted_pr_retries_one_transient_origin_after_fallback(self):
+        self.check_cold_retry("server-error")
+
+    def test_cold_hosted_pr_retries_truncated_mapping_after_fallback(self):
+        self.check_cold_retry("truncated")
+
+    def check_cold_retry(self, origin):
+        urls = f"{self.base}/{origin} {self.base}/forbidden"
+        env = dict(self.env, COMPLEXITYLIB_CACHE_URLS=urls, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT="15")
+
+        def recover(delay):
+            self.assertTrue(10 <= delay <= 30)
+            self.assertEqual([r.split("/")[1] for r in self.requests], [origin, "forbidden"])
+            self.release.set()
+
+        with patch.object(restore, "time", wraps=time) as clock:
+            clock.sleep.side_effect = recover
+            self.assertTrue(restore.restore(self.root, env, missing=True))
+            clock.sleep.assert_called_once()
+        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(self.events()[0]["endpoint"], f"{self.base}/{origin}/a0")
+
+    def test_retry_preserves_budget_and_skips_warm_or_non_pr_builds(self):
+        env = dict(self.env, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_URLS=self.base + "/a " + self.base + "/b")
+
+        def run(changes, code, elapsed):
+            with patch.object(restore, "run", return_value=subprocess.CompletedProcess(
+                    [], code, stdout="false")) as invoke, patch.object(restore, "time") as clock:
+                clock.monotonic.side_effect = [0] + [elapsed] * 10
+                self.assertFalse(restore.restore(self.root, {**env, **changes}, missing=True))
+                return clock.sleep.call_count, invoke.call_count
+
+        for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"COMPLEXITYLIB_CACHE_BASE_FIRST": "false"}):
+            self.assertEqual(run(changes, 124, 0), (0, 3))
+        self.assertEqual(run({}, 124, 535), (0, 3))
+        self.assertEqual(run({}, 1, 0), (0, 3))
+        self.assertEqual(run({}, 124, 0), (1, 4))
+        (self.root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+        self.assertEqual(run({}, 124, 0), (0, 3))
+
     def test_primary_success_does_not_contact_secondary(self):
         result = self.fetch("/primary", "/fallback")
         self.assertRegex(result.stdout, r"cache origin 1/2: completed in \d+\.\ds:")
@@ -252,6 +299,24 @@ class MirrorTests(MirrorFixture):
         self.assertEqual([event["endpoint"] for event in self.events()],
                          [self.base + "/partial/a0", self.base + "/fallback/a0"])
         self.assertEqual(len(list(self.artifacts.iterdir())), 2)
+
+    def test_only_a_missed_pr_top_up_signals_the_publication_fallback(self):
+        output = self.root / "outputs"
+        for path, missing, base_first in (("/primary", True, "true"), ("/miss", False, "true"),
+                                          ("/miss", True, "false"), ("/miss", True, "true")):
+            output.write_text("")
+            self.fetch(path, missing=missing, GITHUB_OUTPUT=str(output),
+                       COMPLEXITYLIB_CACHE_BASE_FIRST=base_first)
+            signal = missing and base_first == "true" and path == "/miss"
+            self.assertEqual(output.read_text(), "miss=true\n" if signal else "")
+
+        with patch.object(sys, "argv", ["restore.py", "--missing"]), \
+                patch.dict(os.environ, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                           GITHUB_OUTPUT=str(output)), \
+                patch.object(restore, "restore", side_effect=OSError("network")):
+            output.write_text("")
+            self.assertEqual(restore.main(), 0)
+            self.assertEqual(output.read_text(), "miss=true\n")
 
     def test_all_misses_report_source_fallback(self):
         result = self.fetch("/miss", "/other/miss")
@@ -511,6 +576,67 @@ class MirrorTests(MirrorFixture):
                                      ["0000000000000002.art"])
                     self.assertFalse(any(old_base in req for req in self.requests))
 
+    def test_pull_request_base_chain_precedes_a_branch_cut_off_by_a_shallow_fetch(self):
+        # #13693. `main` is O - F - six commits - N - U1 - U2 - T with O and N published, the
+        # branch is one commit on F, and HEAD merges it into T as a pull request build does. A
+        # clone of depth 5 holds O on the branch's side and N on the base's side, but not the
+        # commits that connect them, and it has no remote to deepen from.
+        self.git("checkout", "-qb", "main")
+        clock = iter(range(1_700_001_000, 1_700_002_000, 10))
+
+        def commit(name):
+            (self.root / "step.txt").write_text(name)
+            self.git("add", "step.txt")
+            self.git("commit", "-qm", name, timestamp=next(clock))
+            return self.git("rev-parse", "HEAD")
+
+        old = commit("O")
+        commit("F")
+        self.git("checkout", "-qb", "feature")
+        (self.root / "feat.txt").write_text("feature\n")
+        self.git("add", "feat.txt")
+        self.git("commit", "-qm", "feature", timestamp=next(clock))
+        self.git("checkout", "-q", "main")
+        for index in range(6):
+            commit(f"M{index}")
+        new = commit("N")
+        commit("U1")
+        commit("U2")
+        commit("T")
+        self.git("checkout", "-qb", "pr-merge")
+        self.git("merge", "-q", "--no-ff", "-m", "merge feature", "feature", timestamp=next(clock))
+        temporary = tempfile.TemporaryDirectory(prefix="cache shallow ")
+        self.addCleanup(temporary.cleanup)
+        clone = Path(temporary.name) / "clone"
+        self.git("clone", "-q", "--no-local", "--depth=5", "--branch", "pr-merge",
+                 str(self.root), str(clone))
+        run_git(clone, self.env, "remote", "remove", "origin")
+        self.assertEqual(run_git(clone, self.env, "rev-list", "--count", "HEAD"), "9")
+        self.revision_mappings = {
+            old: b'"2026-03-17"\n["0000000000000001","0000000000000001.ltar"]\n',
+            new: b'"2026-03-17"\n["0000000000000002","0000000000000002.ltar"]\n',
+        }
+        # O is the base that a stale event would record: it is in the clone through the branch's
+        # parent, and it must not come before the base parent's chain. Without the setting, as
+        # for a pull request into a branch that does not publish, the order is unchanged.
+        for base_first, restored in (("true", new), ("", old), ("false", old)):
+            with self.subTest(base_first=base_first):
+                self.requests.clear()
+                env = {**self.env, "COMPLEXITYLIB_CACHE_URLS": self.base + "/by-rev",
+                       "COMPLEXITYLIB_CACHE_BASE_FIRST": base_first}
+                result = subprocess.run(
+                    [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+                     "--checkout", str(clone)],
+                    cwd=clone, env=env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"Remote cache: {restored}", result.stdout)
+                self.assertEqual(any(old in request for request in self.requests),
+                                 restored == old)
+        self.assertEqual(restore.base_revisions(clone)[3], new)
+        self.assertEqual(restore.base_revisions(self.root, limit=0), [])
+        self.git("checkout", "-q", "main")
+        self.assertEqual(restore.base_revisions(self.root), [])
+
     def pin_mathlib(self, revision, message, timestamp):
         manifest = {"version": "1.1.0", "packages": [
             {"name": "cslib", "rev": "c" * 40}, {"name": "mathlib", "rev": revision}]}
@@ -676,9 +802,12 @@ class OtherBranchTests(MirrorFixture):
         self.git("branch", "-q", "-D", "bump/next")
         return older, newer
 
-    def from_branch(self, *suffixes, branch="bump/next", expect=0, **changes):
+    def from_branch(self, *suffixes, branch="bump/next", require_pin_change=None,
+                    expect=0, **changes):
         args = [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"), "--missing",
                 "--checkout", str(self.root), "--from-branch", branch]
+        if require_pin_change is not None:
+            args.append(f"--require-pin-change={require_pin_change}")
         for suffix in suffixes:
             args += ["--origin", self.base + suffix]
         # The configured origins must never be asked for another branch's outputs.
@@ -688,6 +817,80 @@ class OtherBranchTests(MirrorFixture):
                                 timeout=30)
         self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
         return result
+
+    def test_require_pin_change_skips_unchanged_and_restores_changed_pins(self):
+        _, head = self.branches(branch_mathlib="b" * 40, main_mathlib="a" * 40)
+        old_base = self.git("rev-parse", "HEAD")
+        bumped = self.commit_pins("b" * 40, "bump pins", 1_700_004_000)
+        (self.root / "extra.txt").write_text("touch\n")
+        self.git("add", "extra.txt")
+        self.git("commit", "-qm", "non-pin change", timestamp=1_700_005_000)
+        self.revision_mappings = {head: self.MAPPING}
+
+        # Unchanged pins relative to `bumped`: skip without contacting the bump origin.
+        unchanged = self.from_branch("/by-rev", require_pin_change=bumped)
+        self.assertIn("pins unchanged relative to", unchanged.stdout)
+        self.assertEqual(self.requests, [])
+
+        # Confirmed pin change relative to `old_base`: restore from the bump origin.
+        changed = self.from_branch("/by-rev", require_pin_change=old_base)
+        self.assertIn(f"Remote cache: {head} (candidate 1/2)", changed.stdout)
+        self.assertEqual([p.name for p in self.artifacts.iterdir()], ["0000000000000001.art"])
+        self.assertTrue(self.requests)
+
+    def test_require_pin_change_fails_closed_on_missing_base_and_diff_error(self):
+        _, head = self.branches(branch_mathlib="b" * 40, main_mathlib="a" * 40)
+        old_base = self.git("rev-parse", "HEAD")
+        self.commit_pins("b" * 40, "bump pins", 1_700_004_000)
+        self.revision_mappings = {head: self.MAPPING}
+
+        # Missing, malformed, or unfetchable base commits must fail closed without restoring.
+        for bad_base, expected in (
+            ("", "invalid or missing base commit"),
+            ("not-a-sha", "invalid or missing base commit"),
+            ("--all", "invalid or missing base commit"),
+            ("0" * 40, "could not fetch base commit"),
+        ):
+            with self.subTest(bad_base=bad_base):
+                result = self.from_branch("/by-rev", require_pin_change=bad_base)
+                self.assertIn(expected, result.stdout)
+                self.assertIn("pin change could not be verified", result.stdout)
+                self.assertEqual(self.requests, [])
+
+        # A `git diff` error (exit status other than 0 or 1) must also fail closed end-to-end.
+        shim_dir = self.root.parent / (self.root.name + "-git-shim")
+        shim_dir.mkdir()
+        self.addCleanup(shutil.rmtree, shim_dir, True)
+        real_git = shutil.which("git")
+        shim = shim_dir / "git"
+        shim.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = "diff" ]; then exit 128; fi\n'
+            f'exec "{real_git}" "$@"\n'
+        )
+        shim.chmod(0o755)
+        diff_err = self.from_branch(
+            "/by-rev",
+            require_pin_change=old_base,
+            PATH=f"{shim_dir}{os.pathsep}{self.env['PATH']}",
+        )
+        self.assertIn("git diff against", diff_err.stdout)
+        self.assertIn("exited 128", diff_err.stdout)
+        self.assertIn("pin change could not be verified", diff_err.stdout)
+        self.assertEqual(self.requests, [])
+
+        # Non-0/non-1 diff exits (e.g., timeout 124 or git error 2) return False directly too,
+        # while UnsafeShutdown propagates so `main()` still returns exit 125.
+        for code in (2, 124, 128):
+            with self.subTest(diff_code=code):
+                with patch.object(restore, "run", side_effect=[
+                    subprocess.CompletedProcess(["git"], 0, "", ""),
+                    subprocess.CompletedProcess(["git"], code, "", ""),
+                ]):
+                    self.assertFalse(restore.pins_changed_from(self.root, old_base, self.env))
+        with patch.object(restore, "run", side_effect=bounded.UnsafeShutdown("alive")):
+            with self.assertRaises(bounded.UnsafeShutdown):
+                restore.pins_changed_from(self.root, old_base, self.env)
 
     def test_restores_the_branch_head_from_the_named_origin_only(self):
         _, head = self.branches()
@@ -808,6 +1011,9 @@ class CandidateRevisionsTests(unittest.TestCase):
                         GIT_AUTHOR_EMAIL="fixture@example.invalid",
                         GIT_COMMITTER_EMAIL="fixture@example.invalid")
         self.git("init", "-q", "-b", "main")
+        # No background writers during the long commit sequences or fixture teardown.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
 
     def git(self, *args, timestamp=None):
         return run_git(self.root, self.env, *args, timestamp=timestamp)
@@ -1096,14 +1302,29 @@ class PublicationPermissionTests(unittest.TestCase):
                          "BUMP_CACHE_WIF_PROVIDER", "bump-publication"):
             self.assertNotIn(variable, jobs["publish-gcs-cache"])
             self.assertNotIn(variable, jobs["publish-mit-cache"])
-        # `main` reads the bump bucket in one switchable step, and only without a snapshot.
+        # `main`, same-repo pin-changing main PRs, and pin-changing merge groups read the bump
+        # bucket in one switchable step when normal caches miss; non-push runs fail closed unless
+        # `restore.py --require-pin-change` verifies a pin diff.
         lean_job = jobs["lean-checks"]
         step = lean_job.split("- name: Restore build outputs published by bump/next\n", 1)[1]
         step = step.split("\n      - name:", 1)[0]
         for condition in ("github.event_name == 'push' && github.ref == 'refs/heads/main'",
-                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "github.event_name == 'pull_request' && github.base_ref == 'main'",
+                          "github.event.pull_request.head.repo.full_name == github.repository",
+                          "github.event_name == 'merge_group'",
+                          "steps.packages-cache.outputs.cache-hit != 'true'",
                           "steps.lake-cache.outputs.cache-matched-key == ''",
+                          "steps.lake-cache-fallback.outputs.cache-matched-key == ''",
                           "steps.main-handoff.outputs.restored != 'true'",
+                          "steps.pr-handoff.outputs.restored != 'true'",
+                          "steps.ancestor-handoff.outputs.restored != 'true'",
+                          "steps.lake-volume.outputs.hit != 'true'",
+                          "vars.BUMP_CACHE_BUCKET != ''",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != '1'",
+                          "vars.DISABLE_CACHE_RESTORE != 'true'",
+                          "vars.DISABLE_CACHE_RESTORE != '1'",
+                          'args+=(--require-pin-change="$BASE")',
                           "continue-on-error: true", "--from-branch bump/next",
                           'echo "exit-status=$status" >> "$GITHUB_OUTPUT"'):
             self.assertIn(condition, step)
