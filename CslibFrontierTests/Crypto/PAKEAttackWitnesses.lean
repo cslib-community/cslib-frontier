@@ -14,7 +14,9 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
-import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInvBack
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimConfirm
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -47,7 +49,8 @@ non-negligible distinguishing advantage against **every** simulator:
   for exposed prefix-free `PAKEtoAPAKEHashQuery.encode` evaluation/distinctness and concrete
   `(1 / 2 : ℝ≥0) < ...` distinguishing-advantage witnesses at `κ = 128` (`Polynomial.C 10`,
   128-bit schedules) for `UC.gRO`, `ObservableRO.obsResource`, and local stolen-verifier
-  impersonation.
+  impersonation, plus concrete local programmable-RO realization and honest-run completeness
+  witnesses (`PAKEtoAPAKE.Realize`).
 -/
 
 public section
@@ -1198,5 +1201,285 @@ example :
   exact ⟨hEq.trans hEag, hEag⟩
 
 end LocalIdealEagerWitnesses
+
+/-! ### 6. External-`module` `LocalIdealGhost` (`GhostState` / Hop 2a) witnesses -/
+
+section LocalIdealGhostWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+
+/-- Exposed `GhostState` predicates and `buildMidState` reduce cleanly on a populated fresh-match
+session pair from an external `module` without `import all`, and `GhostInv` is non-vacuously
+satisfiable on a non-empty state with active server and client bundles. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let salt : List Bool := [false]
+    let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
+    let b0 : PAKEKeyBundle := { key := [true], kcS := [false, true], kcC := [true, false] }
+    let b1 : PAKEKeyBundle := { key := [false], kcS := [true, true], kcC := [false, false] }
+    let sv : SimServerRec := { uid := uid, salt := salt, pakeBundle := some b0 }
+    let cl : SimClientRec := { uid := uid, salt := salt, pakeBundle := some b1 }
+    let g : GhostState :=
+      { ghostInit with
+        e :=
+          { eagerIdealInit with
+            files := Function.update eagerIdealInit.files uid
+              (some (pw, { salt := salt, rw := [true] }))
+            fSessions :=
+              Function.update
+                (Function.update eagerIdealInit.fSessions { party := 0, sid := sid }
+                  (some { uid := uid, password := none }))
+                { party := 1, sid := sid }
+                (some { uid := uid, password := some pw })
+            simServers := Function.update eagerIdealInit.simServers sid (some sv)
+            simClients := Function.update eagerIdealInit.simClients sid (some cl) }
+        honestKeys := [hq]
+        activeSids := [sid] }
+    g.isFreshMatch ∅ sid = true ∧
+      g.idealAcceptServerConfirm ∅ sid cl b1 b0.kcS = true ∧
+      g.idealAcceptClientConfirm ∅ sid sv b0 b1.kcC = true ∧
+      ((buildMidState ∅ g (fun _ => none) (fun _ => (b0, b1))).servers sid).map MidServerRec.salt =
+        some salt ∧
+      GhostInv ∅ g := by
+  intro uid sid pw salt hq b0 b1 sv cl g
+  have hf_ne (p : Fin 2) (s : PAKESessionId) (hs : s ≠ sid) : g.e.fSessions ⟨p, s⟩ = none := by
+    simp [g, eagerIdealInit, PAKESessionKey.mk.injEq, hs]
+  have hno_out (p : Fin 2) (s : PAKESessionId) (r : APAKESessionRecord (List Bool))
+      (hr : g.e.fSessions ⟨p, s⟩ = some r) : r.outcome = none := by
+    rcases eq_or_ne s sid with rfl | hs
+    · rcases (show p = 0 ∨ p = 1 by omega) with rfl | rfl <;>
+        exact (Option.some.inj (by simpa [g] using hr)) ▸ rfl
+    · simp [hf_ne p s hs] at hr
+  refine ⟨by simp [g, GhostState.isFreshMatch, GhostState.regPw, GhostState.clientPw, sv, cl],
+    by simp [g, GhostState.idealAcceptServerConfirm, GhostState.regPw, GhostState.clientPw, sv, cl],
+    by simp [g, GhostState.idealAcceptClientConfirm, GhostState.regPw, GhostState.clientPw, sv, cl],
+    by simp [g, buildMidState, sv],
+      { nodupCache := by simp [g, eagerIdealInit]
+        nodupHonest := by simp [g]
+        disjRO := by simp [g, eagerIdealInit]
+        fixedSub := by simp [g, ghostInit]
+        fixedFile := by simp [g, ghostInit]
+        fileRO := fun u p sf hf => by
+          rcases eq_or_ne u uid with rfl | hu
+          · obtain ⟨rfl, rfl⟩ : pw = p ∧ { salt := salt, rw := [true] } = sf := by
+              simpa [g] using hf
+            exact Or.inr (by simp [g, hq])
+          · simp [g, eagerIdealInit, Function.update_of_ne hu] at hf
+        fileFixed := fun _ _ _ h0 => by simp at h0
+        simSvr := fun s r hr => by
+          rcases eq_or_ne s sid with rfl | hs
+          · obtain rfl : sv = r := by simpa [g] using hr
+            exact ⟨by simp, ⟨pw, { salt := salt, rw := [true] }, by simp [g, sv], rfl⟩,
+              ⟨{ uid := uid, password := none }, by simp [g], rfl, rfl, fun _ => rfl,
+                fun h => by simp [sv] at h, by simp [sv], fun h => by simp [sv] at h⟩,
+              fun _ => by simp [g]⟩
+          · simp [g, eagerIdealInit, Function.update_of_ne hs] at hr
+        fSvr := fun s _ hr => by
+          rcases eq_or_ne s sid with rfl | hs
+          · simp [g]
+          · simp [hf_ne 0 s hs] at hr
+        fCl := fun s r hr => by
+          rcases eq_or_ne s sid with rfl | hs
+          · obtain rfl : ({ uid := uid, password := some pw } : APAKESessionRecord _) = r := by
+              simpa [g] using hr
+            exact ⟨by simp, rfl, fun h => by simp [g] at h⟩
+          · simp [hf_ne 1 s hs] at hr
+        simCl := fun s r hr => by
+          rcases eq_or_ne s sid with rfl | hs
+          · obtain rfl : cl = r := by simpa [g] using hr
+            exact ⟨by simp, ⟨{ uid := uid, password := some pw }, pw, by simp [g], rfl, rfl,
+              Or.inr (by simp [g, hq, cl]), fun _ => rfl, fun h => by simp [cl] at h, by simp [cl],
+              fun h => by simp [cl] at h⟩, fun _ => by simp [g]⟩
+          · simp [g, eagerIdealInit, Function.update_of_ne hs] at hr
+        nodupActive := by simp [g]
+        freshKeyAgree := fun s r0 _ _ _ _ h0 _ hk => by simp [hno_out 0 s r0 h0] at hk
+        freshSvrKey := fun s _ r0 _ _ _ h0 hk => by simp [hno_out 0 s r0 h0] at hk
+        freshClKey := fun s _ r1 _ _ _ h1 hk => by simp [hno_out 1 s r1 h1] at hk
+        pakeOrderMem := by simp [g, eagerIdealInit]
+        knownNodup := by simp [g, GhostState.knownROOutputs, ghostInit, eagerIdealInit]
+        blindGuessesInv := by simp [g, ghostInit]
+        blindTagSInv := by simp [g, ghostInit]
+        blindTagCInv := by simp [g, ghostInit] }⟩
+
+/-- Concrete 2-query non-vacuity check under `C = {0}` at `κ = 128` for `G₂` (`ghostStep`):
+honest client `1` registers a password file for `uid` and the network reads it via
+`readPwdFile uid`. `eval_ghost_eq_idealEager` equates `ghostStep` with `idealEagerStep`, both
+evaluate to `PMF.pure true`, `ghostStep_preserves_ghostInv` preserves `GhostInv {0}` across
+registration (with `saltBad = false`), and `g2Relate_comm_outer` commutes `readPwdFile uid` with
+`midStep false`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
+        (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+        (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
+      fun _ _ => do
+        let _ : Option (APAKEOutput (List Bool)) ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inl (1, .storePwdFile uid [false]))
+        let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inr (.inr (.outer (.readPwdFile uid))))
+        pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
+    (ProbOracleComp.runWith (ghostStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 {0}) (Z 128 []) ghostInit).map Prod.fst = PMF.pure true ∧
+      (∀ a g', (a, g') ∈ (ghostStep (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128)
+          128 {0} (.inl (1, .storePwdFile uid [false])) ghostInit).support →
+        g'.saltBad = false → GhostInv {0} g') ∧
+      (ghostStep (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
+          (.inr (.inr (.outer (.readPwdFile uid)))) ghostInit).bind
+          (fun (a, g') => (g2Relate (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0} g').map
+            (a, ·)) =
+        (g2Relate (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0} ghostInit).bind
+          (midStep false (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
+            (.inr (.inr (.outer (.readPwdFile uid))))) := by
+  intro uid Z
+  have hEq := eval_ghost_eq_idealEager (fun _ => 128) (fun _ => 128) (fun _ => 128)
+    (fun _ => 128) {0} Z 128 []
+  have hEag : (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+    simp [Z, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealEagerStep,
+      eagerIdealInit, PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_const]
+  refine ⟨hEq.trans hEag,
+    ghostStep_preserves_ghostInv (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128
+      {0} (.inl (1, .storePwdFile uid [false])) ghostInit (ghostInv_init {0}),
+    g2Relate_comm_outer (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
+      (.readPwdFile uid) ghostInit (ghostInv_init {0})⟩
+
+end LocalIdealGhostWitnesses
+
+/-! ### 7. External-`module` `PAKEtoAPAKE.Realize` witnesses -/
+
+section PAKEtoAPAKERealizeWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+open scoped NNReal
+
+/-- Concrete honest-run completeness witness at `κ = 128` for both `pakeToApakeLocalProtocol`
+(`allowEnvCompromise = true`) and `pakeToApakeStaticProtocol` (`allowEnvCompromise = false`). -/
+example :
+    (exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+          (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+        ∅ (pakeToApakeHonestCompleteEnv ⟨[true]⟩ ⟨[false, true]⟩ [true, false]) 128 []).eval =
+        PMF.pure true ∧
+      (exec (pakeToApakeStaticProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+          (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+        ∅ (pakeToApakeHonestCompleteEnv ⟨[true]⟩ ⟨[false, true]⟩ [true, false]) 128 []).eval =
+        PMF.pure true :=
+  ⟨eval_exec_pakeToApakeLocal_honest_complete true _ _ _ _ _ _ _ 128 [],
+   eval_exec_pakeToApakeLocal_honest_complete false _ _ _ _ _ _ _ 128 []⟩
+
+private def realizeWitnessEnv :
+    Environment 2 APAKEInput (APAKEOutput (List Bool))
+      (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+      (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
+  fun _ _ => do
+    let _ : Option (APAKEOutput (List Bool)) ←
+      ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+        (.inl (1, .storePwdFile ⟨[true]⟩ [false]))
+    let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+      ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+        (.inr (.inr (.outer (.readPwdFile ⟨[true]⟩))))
+    pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
+
+/-- Concrete 2-query non-compromise interactive witness at `κ = 128` (128-bit schedules) exercising
+all headline `PAKEtoAPAKE.Realize` theorems from an external `module`: concrete `< 1 / 2 ^ 120`
+`Adv[...]` bounds under static server compromise (`C = {0}`, dummy and general adversary), exact
+`0` advantage under `C = {0, 1}`, concrete `< 1 / 2 ^ 120` bound under `NoCompromiseLocalEnv` on
+`C = {1}`, and asymptotic `Realizes` for linear parameter schedules. -/
+example :
+    Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+          (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+            (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+          {0} realizeWitnessEnv 128 [],
+        exec (fapakeUniform (fun _ => 128)).toProtocol
+          (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+          {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+      Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
+            (fun _ => 128))
+            (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+              (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+            {0} realizeWitnessEnv 128 [],
+          exec (fapakeUniform (fun _ => 128)).toProtocol
+            (compSim (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+              (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+                (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)))
+            {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+      Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
+            (fun _ => 128))
+            (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+              (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+            {0, 1} realizeWitnessEnv 128 [],
+          exec (fapakeUniform (fun _ => 128)).toProtocol
+            (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+            {0, 1} realizeWitnessEnv 128 []] = 0 ∧
+      Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
+            (fun _ => 128))
+            (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+              (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+            {1} realizeWitnessEnv 128 [],
+          exec (fapakeUniform (fun _ => 128)).toProtocol
+            (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+            {1} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+      Realizes (pakeToApakeStaticProtocol id id id id) (fapakeStaticUniform id) ∧
+      EmulatesDummyWithin (pakeToApakeStaticProtocol id id id id)
+        (fapakeStaticUniform id).toProtocol (Polynomial.C 7)
+        (fun pZ κ => pakeToApakeLocalDummyError id id id (pZ.eval κ) κ) := by
+  have hpolyZ : realizeWitnessEnv.PolyBounded (Polynomial.C 2) := fun κ z => by
+    rw [Polynomial.eval_C]
+    change (realizeWitnessEnv κ z).IsCostBounded (fun _ => 1) (1 + (1 + 0))
+    refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (Sum.inr (Sum.inl ((1 : Fin 2), APAKEInput.storePwdFile ⟨[true]⟩ [false])))).bind
+      fun _ => ?_
+    refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (Sum.inr (Sum.inr (Sum.inr
+        (HetMultiNetQ.outer (PAKEtoAPAKENetQ.readPwdFile ⟨[true]⟩)))))).bind fun _ => ?_
+    exact OracleComp.IsCostBounded.pure _ 0
+  have hqb : ∀ κ z, (realizeWitnessEnv κ z).IsQueryBounded 2 := fun κ z => by
+    simpa only [Polynomial.eval_C] using (hpolyZ κ z).of_le fun q => by cases q <;> simp
+  have hnc : NoCompromiseLocalEnv realizeWitnessEnv := fun _ _ =>
+    OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
+      OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
+        OracleComp.QueriesSatisfy.pure _
+  have hdiv : ∀ (q : ℕ), 7 * (q * (q - 1) / 2) + 3 * q < 256 →
+      pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) q 128 <
+        (1 : ℝ≥0) / 2 ^ 120 := fun q hq => by
+    rw [← NNReal.coe_lt_coe]
+    dsimp only [pakeToApakeLocalDummyError]
+    rw [Nat.choose_two_right]
+    push_cast
+    rw [← add_div, ← add_div, show (128 : ℕ) = 8 + 120 by norm_num, pow_add, ← div_div]
+    refine div_lt_div_of_pos_right ?_ (by positivity)
+    rw [div_lt_one (by norm_num)]
+    have hqR : ((7 * (q * (q - 1) / 2) + 3 * q : ℕ) : ℝ) < 256 := by exact_mod_cast hq
+    push_cast at hqR
+    linarith
+  have herr2 :
+      pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) 2 128 <
+        (1 : ℝ≥0) / 2 ^ 120 := hdiv 2 (by norm_num)
+  have herrAdv :
+      pakeToApakeLocalError (fun _ => 128) (fun _ => 128) (fun _ => 128) 1 (Polynomial.C 2) 128 <
+        (1 : ℝ≥0) / 2 ^ 120 := by
+    dsimp only [pakeToApakeLocalError]
+    rw [show (absorbPoly (Polynomial.C 2) 1).eval 128 = 8 by simp [eval_absorbPoly]]
+    exact hdiv 8 (by norm_num)
+  refine ⟨(advantage_pakeToApakeLocal_fapake_corruptServer (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) (fun _ => 128) realizeWitnessEnv 128 [] (hqb 128 [])).trans_lt herr2,
+    (advantage_pakeToApakeLocal_fapake_corruptServer_adv (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) (fun _ => 128) (dummyAdversary 2 _ _)
+      (dummyAdversary_polyBounded 2 _ _) realizeWitnessEnv hpolyZ 128 []).trans_lt herrAdv,
+    advantage_pakeToApakeLocal_fapake_corruptBoth (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) realizeWitnessEnv 128 [],
+    (advantage_pakeToApakeLocal_fapake_noCompromise (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) {1} hnc 128 [] (hqb 128 [])).trans_lt herr2,
+    realizes_pakeToApakeStatic (Filter.Eventually.of_forall fun _ => le_rfl)
+      (Filter.Eventually.of_forall fun _ => le_rfl)
+      (Filter.Eventually.of_forall fun _ => le_rfl),
+    emulatesDummyWithin_pakeToApakeStatic id id id id⟩
+
+end PAKEtoAPAKERealizeWitnesses
 
 end CslibFrontierTests.Crypto.PAKEAttackWitnesses
