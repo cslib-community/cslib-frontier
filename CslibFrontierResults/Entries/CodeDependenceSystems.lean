@@ -54,6 +54,11 @@ register_result "code-dependence-systems-maximal-extension" where
     pp. 516, 522, 525, 546–549 and 555; scan SHA-256 10c9ada5…a83bab) by the independent agent \
     codex-source-19465 at commit ee8ee156ef, \
     https://github.com/cslib-community/cslib-frontier/pull/19465#pullrequestreview-6431101376; \
+    agent review, not human review. The p. 546 claim for codes \
+    (setOf_notMem_ne_setOf_isUniquelyDecodable, with Theorem 7.4, p. 563) was checked against \
+    the same scan (printed pp. 516, 522, 546–549 and 561–567) by the independent agent \
+    claude-source-20200 at commit 2f30938b9c, \
+    https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
     agent review, not human review. The rest of this entry, including §10, pp. 584–585, has \
     no recorded independent source check."
   scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
