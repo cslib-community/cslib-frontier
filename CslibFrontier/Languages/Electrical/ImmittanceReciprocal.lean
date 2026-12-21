@@ -23,17 +23,20 @@ satisfying the bounds (`ImmittanceBounds.Holds.mem_of_box?`).
 `ImmittanceBounds.inv` bounds `1 / ‖z‖²` separately from `Re z` and `Im z`, which cubes the
 relative width of a reactance's range. For a rectangle with `0 ≤ Re z` whose reactance has one
 sign and at least the largest resistance in modulus, `Re z⁻¹ = x / (x² + y²)` and
-`|Im z⁻¹| = |y| / (x² + y²)` are monotone in `x` and in `|y|`, so the exact ranges are read off
-the corners: `ImmittanceBounds.invReactive`, sound by `ImmittanceBounds.Holds.invReactive`. This
-covers a capacitor or an inductor away from its self-resonance.
+`|Im z⁻¹| = |y| / (x² + y²)` are monotone in `x` and in `|y|`, so their ranges over the rectangle
+are read off its corners: `ImmittanceBounds.invReactive`, sound by
+`ImmittanceBounds.Holds.invReactive`. This covers a capacitor or an inductor away from its
+self-resonance.
 
 A **resistance-dominated** rectangle, whose resistance is positive and at least the largest
 reactance in modulus and whose reactance has one sign, is turned into a reactance-dominated one by
 a quarter turn: `i z` (when `Im z ≤ 0`) or `-i z` (when `Im z ≥ 0`) has the roles of `Re` and `Im`
-exchanged, and `z⁻¹ = i (i z)⁻¹ = -i (-i z)⁻¹`. The rotations act exactly on the bounds
-(`ImmittanceBounds.mulI`, `ImmittanceBounds.mulNegI`), so `ImmittanceBounds.invResistive` has the
-exact corner ranges too (`ImmittanceBounds.Holds.invResistive`). This covers a lossy branch near
-its series resonance, or a resistor with a small parasitic reactance.
+exchanged, and `z⁻¹ = i (i z)⁻¹ = -i (-i z)⁻¹`. The turn carries the bounds of `z` over to bounds
+of `± i z`, so `ImmittanceBounds.invResistive` encloses `z⁻¹`
+(`ImmittanceBounds.Holds.invResistive`) by the corner values of the turned rectangle. This is an
+enclosure, not the exact range: the modulus bounds are not used, and when they cut the rectangle
+the values of `z⁻¹` fill less of it. This covers a lossy branch near its series resonance, or a
+resistor with a small parasitic reactance.
 
 `ImmittanceBounds.recip` chooses: the reactance-dominated reciprocal when it gives a rectangle,
 else the resistance-dominated one, else `ImmittanceBounds.inv`
@@ -44,8 +47,7 @@ rungs of `CslibFrontier.Languages.Electrical.ImmittanceLadder`, can use it in pl
 ## Main definitions
 
 * `Cslib.Electrical.ImmittanceBounds.box?`, `Cslib.Electrical.ImmittanceBounds.invReactive`.
-* `Cslib.Electrical.ImmittanceBounds.mulI`, `Cslib.Electrical.ImmittanceBounds.mulNegI`,
-  `Cslib.Electrical.ImmittanceBounds.invResistive`, `Cslib.Electrical.ImmittanceBounds.recip`.
+* `Cslib.Electrical.ImmittanceBounds.invResistive`, `Cslib.Electrical.ImmittanceBounds.recip`.
 
 ## Main results
 
@@ -187,38 +189,29 @@ modulus. -/
 @[expose] def mulNegI (E : ImmittanceBounds) : ImmittanceBounds :=
   ⟨E.imLo, E.imHi, E.reHi.map Neg.neg, E.reLo.map Neg.neg, E.absLo, E.absHi⟩
 
-private theorem forall_map_neg_le {o : Option ℚ} {t : ℝ} (h : ∀ b ∈ o, t ≤ (b : ℝ)) :
-    ∀ a ∈ o.map Neg.neg, (a : ℝ) ≤ -t := by
-  intro a ha
-  obtain ⟨b, hb, rfl⟩ := Option.mem_map.1 ha
-  push_cast
-  linarith [h b hb]
-
-private theorem forall_map_neg_ge {o : Option ℚ} {t : ℝ} (h : ∀ b ∈ o, (b : ℝ) ≤ t) :
-    ∀ a ∈ o.map Neg.neg, -t ≤ (a : ℝ) := by
-  intro a ha
-  obtain ⟨b, hb, rfl⟩ := Option.mem_map.1 ha
-  push_cast
-  linarith [h b hb]
-
 /-- The bounds of `i z`. -/
-theorem Holds.mulI {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.mulI.Holds (I * z) := by
+private theorem Holds.mulI {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) :
+    E.mulI.Holds (I * z) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   have hre : (I * z).re = -z.im := by simp
   have him : (I * z).im = z.re := by simp
   have hn : ‖I * z‖ = ‖z‖ := by simp
-  exact ⟨by rw [hre]; exact forall_map_neg_le h4, by rw [hre]; exact forall_map_neg_ge h3,
-    by rw [him]; exact h1, by rw [him]; exact h2, by rw [hn]; exact h5, by rw [hn]; exact h6⟩
+  refine ⟨?_, ?_, by rw [him]; exact h1, by rw [him]; exact h2, by rw [hn]; exact h5,
+    by rw [hn]; exact h6⟩ <;> rw [hre] <;> refine Option.forall_mem_map.2 fun b hb => ?_ <;>
+    rw [Rat.cast_neg]
+  exacts [neg_le_neg (h4 b hb), neg_le_neg (h3 b hb)]
 
 /-- The bounds of `-i z`. -/
-theorem Holds.mulNegI {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) :
+private theorem Holds.mulNegI {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) :
     E.mulNegI.Holds (-I * z) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   have hre : (-I * z).re = z.im := by simp
   have him : (-I * z).im = -z.re := by simp
   have hn : ‖-I * z‖ = ‖z‖ := by simp
-  exact ⟨by rw [hre]; exact h3, by rw [hre]; exact h4, by rw [him]; exact forall_map_neg_le h2,
-    by rw [him]; exact forall_map_neg_ge h1, by rw [hn]; exact h5, by rw [hn]; exact h6⟩
+  refine ⟨by rw [hre]; exact h3, by rw [hre]; exact h4, ?_, ?_, by rw [hn]; exact h5,
+    by rw [hn]; exact h6⟩ <;> rw [him] <;> refine Option.forall_mem_map.2 fun b hb => ?_ <;>
+    rw [Rat.cast_neg]
+  exacts [neg_le_neg (h2 b hb), neg_le_neg (h1 b hb)]
 
 /-- **The reciprocal of a resistance-dominated rectangle**: `z⁻¹ = i (i z)⁻¹` when the
 reactance-dominated reciprocal of `i z` gives a rectangle (`Im z ≤ 0`, `Re z > 0` at least
