@@ -744,7 +744,8 @@ theorem negligible_corruptSenderAdvantage_of_levelSumOTRecvInd_prg {F : SPVOLEFa
     rw [spvoleExec_eval_sender_real_eq,
       ← spvoleToPPRFDist_ideal_eq_sim (F.fixedGen n) (F.leafEquiv n) (F.otFam.simOTR n)
         (rfl : F.typedWBase .. = _)]
-    refine (Game.advantage_triangle _ ((pprfRealDist (F.fixedGen n) (F.typedAlpha α n)).bind fun p =>
+    refine (Game.advantage_triangle _
+      ((pprfRealDist (F.fixedGen n) (F.typedAlpha α n)).bind fun p =>
         ProbComp.eval (spvoleToPPRFDist (F.fixedGen n) (F.leafEquiv n) (F.otFam.simOTR n)
           (F.typedWBase delta uBase vBase n) (F.typedAlpha α n) (F.typedElem uBase n)
           (F.typedElem vBase n) (F.typedSenderDist D n) p)) _).trans (add_le_add ?_ ?_)
