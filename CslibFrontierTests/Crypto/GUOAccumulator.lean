@@ -12,6 +12,7 @@ import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Primitives.Accumulator.Concrete
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # GUO Accumulator and Strong-RSA Security Tests
@@ -308,7 +309,7 @@ namespace CslibFrontierTests.Crypto.AccumulatorConcrete
 
 open Cslib Cslib.Crypto Cslib.Crypto.Primitives.Accumulator Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.CatalanoFioreVC Cslib.Crypto.Protocols.KZG
-open scoped NNReal
+open scoped NNReal ENNReal
 
 private theorem three_pow_mod_four (m : ℕ) : 3 ^ m % 4 = 1 ∨ 3 ^ m % 4 = 3 := by
   induction m with
@@ -489,17 +490,16 @@ example :
   intro setup H
   let u : GUOParams → ℕ := fun _ => 4
   have hord : ∀ p ∈ (setup 0).support,
-      1 < p.modulus ∧ Nat.Coprime p.base p.modulus ∧ 0 < u p ∧
-        p.base ^ u p ≡ 1 [MOD p.modulus] ∧ Nat.Coprime (H 0 ()) (u p) := by
+      1 < p.modulus ∧ 0 < u p ∧ p.base ^ u p ≡ 1 [MOD p.modulus] ∧
+        Nat.Coprime (H 0 ()) (u p) := by
     intro p hp
     rw [PMF.mem_support_pure_iff] at hp
     subst hp
-    refine ⟨by decide, by decide, by decide, ?_, by decide⟩
+    refine ⟨by decide, by decide, ?_, by decide⟩
     decide
   refine ⟨?_, ?_⟩
   · exact not_succWithin_guoUniversalAccumulator_universalSoundness_of_knownOrder
-      setup H (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2) (n₀ := 0) (r₀ := ()) () u
-      (fun p hp => let ⟨h1, _, h3, h4, h5⟩ := hord p hp; ⟨h1, h3, h4, h5⟩)
+      setup H (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2) (n₀ := 0) (r₀ := ()) () u hord
       (fun _ p => pure ⟨1, (), 1, ⟨knownOrderRoot p.modulus (u p) (H 0 ()) p.base, 0⟩⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
   · exact not_succWithin_guoUniversalAccumulator_nonMemSoundness_of_knownOrder
@@ -529,11 +529,10 @@ example :
       (fun (adv : ℕ → Unit → ProbComp (UniversalForgery ℕ (Finset ℕ) Unit Unit)) n =>
         exactFinsetAcc.universalSoundnessGame (adv n))
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-    UniversalAccumulator.succWithin_universalSoundnessGame_of_perfect (fun _ => exactFinsetAcc)
-      (fun _ _ _ f ⟨hm, hn⟩ => by
+    fun n _ adv _ => (UniversalAccumulator.succProbability_universalSoundnessGame_eq_zero
+      (A := exactFinsetAcc) (fun _ _ f ⟨hm, hn⟩ => by
         simp only [exactFinsetAcc, decide_eq_true_eq] at hm hn
-        exact hn hm)
-      _
+        exact hn hm) (adv n)).le
   refine ⟨huniv, ?_, ?_, ?_⟩
   · exact UniversalAccumulator.succWithin_memSoundnessGame_of_universalSoundness
       (fun _ => exactFinsetAcc)
@@ -541,9 +540,9 @@ example :
   · exact UniversalAccumulator.succWithin_nonMemSoundnessGame_of_universalSoundness
       (fun _ => exactFinsetAcc)
       (fun _ _ _ _ _ _ hx => by simp [exactFinsetAcc, hx]) huniv
-  · exact not_succWithin_memSoundnessGame_of_acceptEmpty (fun _ => trivialAcc.toDynamicAccumulator)
+  · exact not_succWithin_memSoundnessGame_of_forger (fun _ => trivialAcc.toDynamicAccumulator)
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
-      (n₀ := 0) (r₀ := ()) 0 () (fun _ _ => rfl)
+      (n₀ := 0) (r₀ := ()) (fun _ => ⟨∅, 0, ()⟩) (fun _ _ => ⟨Finset.notMem_empty 0, rfl⟩)
       (fun _ _ => pure ⟨∅, 0, ()⟩) (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
 
 example :
@@ -571,29 +570,26 @@ example :
       (fun (adv : ℕ → Unit → ProbComp (SubvectorEquivocation 2 Bool (Fin 2 → Bool) Unit)) n =>
         exactSubVC.subvectorBindingGame (adv n))
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-    SubvectorCommitment.succWithin_subvectorBindingGame_of_perfect (fun _ => exactSubVC)
-      (fun _ _ _ eqv ⟨⟨i, hi, hne⟩, hv₁, hv₂⟩ => by
+    fun n _ adv _ => (SubvectorCommitment.succProbability_subvectorBindingGame_eq_zero
+      (svc := exactSubVC) (fun _ _ eqv ⟨⟨i, hi, hne⟩, hv₁, hv₂⟩ => by
         simp only [exactSubVC, exactVecTopVC, decide_eq_true_eq] at hv₁ hv₂
-        exact hne ((hv₁ i hi).symm.trans (hv₂ i hi)))
-      _
+        exact hne ((hv₁ i hi).symm.trans (hv₂ i hi))) (adv n)).le
   have hhomog : Game.SuccWithin
       (fun (adv : ℕ → Unit → ProbComp (PositionEquivocation 1 Bool Bool Unit)) n =>
         exactHomogVC.positionBindingGame (adv n))
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-    VectorCommitment.succWithin_positionBindingGame_of_perfect (fun _ => exactHomogVC)
-      (fun _ _ _ eqv ⟨hne, hv₁, hv₂⟩ => by
+    fun n _ adv _ => (VectorCommitment.succProbability_positionBindingGame_eq_zero
+      (vc := exactHomogVC) (fun _ _ eqv ⟨hne, hv₁, hv₂⟩ => by
         simp only [exactHomogVC, decide_eq_true_eq] at hv₁ hv₂
-        exact hne (hv₁.symm.trans hv₂))
-      _
+        exact hne (hv₁.symm.trans hv₂)) (adv n)).le
   have htop : Game.SuccWithin
       (fun (adv : ℕ → Unit → ProbComp (PositionEquivocation 2 Bool (Fin 2 → Bool) Unit)) n =>
         exactVecTopVC.positionBindingGame (adv n))
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-    VectorCommitment.succWithin_positionBindingGame_of_perfect (fun _ => exactVecTopVC)
-      (fun _ _ _ eqv ⟨hne, hv₁, hv₂⟩ => by
+    fun n _ adv _ => (VectorCommitment.succProbability_positionBindingGame_eq_zero
+      (vc := exactVecTopVC) (fun _ _ eqv ⟨hne, hv₁, hv₂⟩ => by
         simp only [exactVecTopVC, decide_eq_true_eq] at hv₁ hv₂
-        exact hne (hv₁.symm.trans hv₂))
-      _
+        exact hne (hv₁.symm.trans hv₂)) (adv n)).le
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact SubvectorCommitment.succWithin_positionBindingGame_of_subvectorBinding
       (fun _ => exactSubVC)
@@ -604,10 +600,10 @@ example :
   · exact VerkleTree.succWithin_positionBindingGame_homogeneous (fun _ => exactHomogVC) hhomog
   · have hv := VerkleTree.succWithin_positionBindingGame (fun _ => vtHet) htop hhomog
     exact fun n _ adv _ => by simpa using hv n ((), ()) adv ⟨trivial, trivial⟩
-  · exact not_succWithin_positionBindingGame_of_acceptPair (fun _ => trivialBitVC)
+  · exact not_succWithin_positionBindingGame_of_equivocator (fun _ => trivialBitVC)
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
-      (n₀ := 0) (r₀ := ()) () 0 (by decide : false ≠ true) () ()
-      (fun _ _ => rfl) (fun _ _ => rfl)
+      (n₀ := 0) (r₀ := ()) (fun _ => ⟨(), 0, false, true, (), ()⟩)
+      (fun _ _ => ⟨by decide, rfl, rfl⟩)
       (fun _ _ => pure ⟨(), 0, false, true, (), ()⟩) (fun _ _ => ProbComp.eval_pure _)
       trivial (by norm_num)
 
@@ -638,69 +634,143 @@ example :
       (fun _ k => pure ⟨Hconst k [], 0, [], [true], [], []⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
 
--- External-module check of Merkle, Catalano-Fiore, and KZG concrete `Game.SuccWithin` transfers.
-example {Elem : ℕ → Type} {Resource : Type*} [∀ n, LinearOrder (Elem n)]
-    (keyDist : ℕ → PMF (List Bool)) (H : List Bool → List Bool → List Bool)
-    (enc : ∀ n, Elem n ↪ List Bool) (q : ℕ → ℕ) {ε : ℕ → Resource → ℝ≥0}
-    (hCR : Game.SuccWithin (collisionGameFor keyDist H (fun _ _ _ => true))
-      (fun _ _ _ => True) ε) :
+-- Non-vacuous Merkle concrete `Game.SuccWithin` with injective `H k x = x`.
+example :
+    let keyDist : ℕ → PMF (List Bool) := fun _ => PMF.pure []
+    let Hinj : List Bool → List Bool → List Bool := fun _ x => x
+    let enc : ∀ _ : ℕ, Bool ↪ List Bool := fun _ => ⟨fun b => [b], fun _ _ h => by simpa using h⟩
     Game.SuccWithin
-        (fun (adv : ∀ n, List Bool → ProbComp (MemForgery (Elem n) MerkleMemWitness)) n =>
-          (merkleDynamicAccumulator (keyDist n) H (enc n)).memSoundnessGame (adv n))
-        (fun (_ : ℕ) (_ : Resource) _ => True) ε ∧
+        (fun (adv : ℕ → List Bool → ProbComp (MemForgery Bool MerkleMemWitness)) n =>
+          (merkleDynamicAccumulator (keyDist n) Hinj (enc n)).memSoundnessGame (adv n))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) ∧
       Game.SuccWithin
-        (fun (adv : ∀ n, List Bool →
-            ProbComp (PositionEquivocation (q n) (List Bool) (List Bool) (List (List Bool)))) n =>
-          (merkleVC (keyDist n) H (q n)).positionBindingGame (adv n))
-        (fun (_ : ℕ) (_ : Resource) _ => True) ε :=
-  ⟨succWithin_merkleDynamicAccumulator_memSoundness_of_collision keyDist H enc hCR,
-   succWithin_merkleVC_positionBinding_of_collision keyDist H q hCR⟩
+        (fun (adv : ℕ → List Bool →
+            ProbComp (PositionEquivocation 2 (List Bool) (List Bool) (List (List Bool)))) n =>
+          (merkleVC (keyDist n) Hinj 2).positionBindingGame (adv n))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
+  intro keyDist Hinj enc
+  have hCR : Game.SuccWithin (collisionGameFor keyDist Hinj (fun _ _ _ => true))
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
+    intro n _ adv _
+    have h0 :
+        Game.succProbability (collisionGameFor keyDist Hinj (fun _ _ _ => true) adv n) = 0 := by
+      simp only [collisionGameFor, Game.withSetup, collisionExperiment]
+      exact Game.succProbability_witnessSearch_eq_zero
+        (fun k _ pair => Bool.eq_false_iff.mpr fun h => by
+          simp [isCollisionFor, Hinj] at h)
+        (adv n)
+    exact h0.le
+  exact ⟨succWithin_merkleDynamicAccumulator_memSoundness_of_collision keyDist Hinj enc hCR,
+    succWithin_merkleVC_positionBinding_of_collision keyDist Hinj (fun _ => 2) hCR⟩
 
-example {G : ℕ → Type} {q : ℕ → ℕ} {Resource : Type*} [∀ n, CommGroup (G n)]
-    [∀ n, DecidableEq (G n)] (setup : ∀ n, PMF (CFParams (G n) (q n)))
-    (hvalid : ∀ n, ∀ pp ∈ (setup n).support, pp.Valid) {ε : ℕ → Resource → ℝ≥0}
-    (hroot : Game.SuccWithin
-      (fun (solver : ∀ n, CFParams (G n) (q n) → ProbComp (CFRootWitness (G n) (q n))) n =>
-        Game.witnessSearch (setup n) id
-          (fun pp w => decide (w.root ^ pp.exponents w.index = pp.base)) (solver n))
-      (fun _ _ _ => True) ε) :
+-- Non-vacuous Catalano–Fiore concrete `Game.SuccWithin` over `ℤˣ` (`-1` has no square root).
+example :
+    let pp₀ : CFParams ℤˣ 1 := ⟨-1, fun _ => 2⟩
+    let setup : ℕ → PMF (CFParams ℤˣ 1) := fun _ => PMF.pure pp₀
     Game.SuccWithin
-      (fun (adv : ∀ n, CFParams (G n) (q n) → ProbComp (PositionEquivocation (q n) ℤ (G n) (G n)))
-          n =>
+      (fun (adv : ℕ → CFParams ℤˣ 1 → ProbComp (PositionEquivocation 1 ℤ ℤˣ ℤˣ)) n =>
         (catalanoFioreVC (setup n)).positionBindingGame (adv n))
-      (fun (_ : ℕ) (_ : Resource) _ => True) ε :=
-  succWithin_catalanoFioreVC_positionBinding_of_rootExtraction setup hvalid hroot
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
+  intro pp₀ setup
+  refine succWithin_catalanoFioreVC_positionBinding_of_rootExtraction setup
+    (Within := fun (_ : ℕ) (_ : Unit) _ => True) (ε := fun _ _ => 0)
+    (fun _ pp hp => by
+      rw [PMF.mem_support_pure_iff] at hp
+      subst hp
+      exact ⟨fun i j hij => absurd (Subsingleton.elim i j) hij, fun _ => by norm_num⟩)
+    fun n _ solver _ => ?_
+  have h0 : Game.succProbability
+      (Game.witnessSearch (setup n) id
+        (fun pp w => decide (w.root ^ pp.exponents w.index = pp.base)) (solver n)) = 0 :=
+    Game.succProbability_witnessSearch_eq_zero
+      (fun pp hp w => by
+        rw [PMF.mem_support_pure_iff] at hp
+        subst hp
+        rcases Int.units_eq_one_or w.root with h | h <;> simp [pp₀, h])
+      (solver n)
+  exact h0.le
 
-example {P : PairingGroupFamily} {desc : ℕ → P.G₀.Desc} {d q : ℕ → ℕ} {Resource : Type*}
-    (τDist : ∀ n, PMF (ZMod (P.G₀.order (desc n))))
-    (ω : ∀ n, Fin (q n) → ZMod (P.G₀.order (desc n)))
-    (hd : ∀ n, 1 ≤ d n) (hω : ∀ n, Function.Injective (ω n)) {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
-    (hsdh : Game.SuccWithin (kzgTrapdoorGame P desc d τDist) (fun _ _ _ => True) ε₁)
-    (hsub : Game.SuccWithin
-      (fun (sadv : ∀ n, KZGSRS P (desc n) (d n) →
-          ProbComp (SubvectorEquivocation (q n) (ZMod (P.G₀.order (desc n)))
-            (P.G₀.Carrier (desc n)) (P.G₀.Carrier (desc n)))) n =>
-        (kzgSubvectorVC P (desc n) (d n) (τDist n) (ω n)).subvectorBindingGame (sadv n))
-      (fun _ _ _ => True) ε₂) :
-    Game.SuccWithin
-        (fun (adv : ∀ n, KZGSRS P (desc n) (d n) →
-            ProbComp (PositionEquivocation (q n) (ZMod (P.G₀.order (desc n)))
-              (P.G₀.Carrier (desc n)) (P.G₀.Carrier (desc n)))) n =>
-          (kzgSubvectorVC P (desc n) (d n) (τDist n) (ω n)).toVectorCommitment.positionBindingGame
-            (adv n))
-        (fun (_ : ℕ) (_ : Resource) _ => True) ε₁ ∧
+-- Non-vacuous `kzgTrapdoorGame` break (fixed `τ = 2`) and `SuccWithin` transfer (`kzgSubvectorVC`).
+example :
+    let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
+    let d : ℕ → ℕ := fun _ => 1
+    let τPure : ℕ → PMF (ZMod (Pairing.primePairing.G₀.order desc5)) := fun _ => PMF.pure 2
+    let τUnif : ℕ → PMF (ZMod (Pairing.primePairing.G₀.order desc5)) :=
+      fun _ => PMF.uniformOfFintype (ZMod 5)
+    let ω : ∀ _ : ℕ, Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) :=
+      fun _ i => (i : ZMod 5)
+    ¬ Game.SuccWithin (kzgTrapdoorGame Pairing.primePairing (fun _ => desc5) d τPure)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) ∧
       Game.SuccWithin
-        (fun (adv : ∀ n, KZGSRS P (desc n) (d n) →
-            ProbComp (PositionEquivocation (q n) (ZMod (P.G₀.order (desc n)))
-              (P.G₀.Carrier (desc n)) (P.G₀.Carrier (desc n)))) n =>
-          (kzgSubvectorVC P (desc n) (d n) (τDist n) (ω n)).toVectorCommitment.positionBindingGame
-            (adv n))
-        (fun (_ : ℕ) (_ : Resource) _ => True) ε₂ :=
-  ⟨succWithin_kzgSubvectorVC_positionBinding_of_trapdoorSearch τDist ω hsdh,
-   SubvectorCommitment.succWithin_positionBindingGame_of_subvectorBinding
-     (fun n => kzgSubvectorVC P (desc n) (d n) (τDist n) (ω n))
-     (fun n => kzgSubvectorVC_verifySubvector_singleton_on_support (τDist n) (hd n) (hω n))
-     hsub⟩
+        (fun (adv : ℕ → KZGSRS Pairing.primePairing desc5 1 →
+            ProbComp (PositionEquivocation 2 (ZMod (Pairing.primePairing.G₀.order desc5))
+              (Pairing.primePairing.G₀.Carrier desc5)
+              (Pairing.primePairing.G₀.Carrier desc5))) n =>
+          (kzgSubvectorVC Pairing.primePairing desc5 1 (τUnif n)
+            (ω n)).toVectorCommitment.positionBindingGame (adv n))
+        (fun n (_ : Unit) adv => ∃ w, ∀ srs,
+          ProbComp.eval (kzgVCExtractTrapdoor (ω n) <$> adv n srs) = PMF.pure w)
+        (fun _ _ => (1 : ℝ≥0) / 5) := by
+  intro desc5 d τPure τUnif ω
+  have hbreak :
+      ¬ Game.SuccWithin (kzgTrapdoorGame Pairing.primePairing (fun _ => desc5) d τPure)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
+    let solver : ∀ _ : ℕ, KZGSRS Pairing.primePairing desc5 1 →
+        ProbComp (KZGTrapdoorWitness Pairing.primePairing desc5) :=
+      fun _ _ => pure ⟨1, (1 : ZMod 5)⟩
+    have hg : kzgTrapdoorGame Pairing.primePairing (fun _ => desc5) d τPure solver 0 =
+        PMF.pure true :=
+      Game.witnessSearch_eq_pure_true (fun _ => ⟨1, (1 : ZMod 5)⟩)
+        (fun τ hτ => by
+          rw [PMF.mem_support_pure_iff] at hτ
+          subst hτ
+          have hgen : Pairing.primePairing.G₀.generator desc5 = (1 : ZMod 5) := rfl
+          simp only [decide_eq_true_eq]
+          refine ⟨by decide, ?_⟩
+          change (1 : ZMod 5) = ((2 : ZMod 5) - 1)⁻¹ • Pairing.primePairing.G₀.generator desc5
+          rw [hgen, show (2 : ZMod 5) - 1 = 1 by decide]
+          simp)
+        (fun _ _ => ProbComp.eval_pure _)
+    exact Game.SuccWithin.not_of_lt 0 () solver trivial
+      (by simpa [hg, Game.succProbability] using (by norm_num : (1 : ℝ≥0) / 2 < 1))
+  refine ⟨hbreak, ?_⟩
+  refine succWithin_kzgSubvectorVC_positionBinding_of_trapdoorSearch (d := d)
+    (Within := fun n (_ : Unit) solver => ∃ w, ∀ srs, ProbComp.eval (solver n srs) = PMF.pure w)
+    (ε := fun _ _ => (1 : ℝ≥0) / 5) τUnif ω ?_
+  intro n _ solver ⟨w, hw⟩
+  rw [kzgTrapdoorGame, Game.witnessSearch, Game.withSetup, Game.succProbability]
+  simp_rw [ProbComp.eval_bind, ProbComp.eval_pure, hw, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  classical
+  simp only [PMF.pure_apply, mul_ite, mul_one, mul_zero, eq_comm (a := true), decide_eq_true_eq]
+  have : Fact (Nat.Prime 5) := ⟨desc5.property⟩
+  have hle :
+      ∑' τ : ZMod 5, (if τ ≠ w.point ∧
+          w.witness = (τ - w.point)⁻¹ • Pairing.primePairing.G₀.generator desc5
+        then τUnif n τ else 0) ≤ (((1 : ℝ≥0) / 5 : ℝ≥0) : ℝ≥0∞) := by
+    have huniq : ∀ τ : ZMod 5,
+        τ ≠ w.point ∧ w.witness = (τ - w.point)⁻¹ • Pairing.primePairing.G₀.generator desc5 →
+        τ = w.point + w.witness⁻¹ := by
+      intro τ h
+      have hgen : Pairing.primePairing.G₀.generator desc5 = (1 : ZMod 5) := rfl
+      have hw' : w.witness = (τ - w.point)⁻¹ := by simpa [hgen] using h.2
+      calc τ = w.point + (τ - w.point) := by ring
+        _ = w.point + ((τ - w.point)⁻¹)⁻¹ := by rw [inv_inv]
+        _ = w.point + w.witness⁻¹ := by rw [hw']
+    calc ∑' τ : ZMod 5, (if τ ≠ w.point ∧
+            w.witness = (τ - w.point)⁻¹ • Pairing.primePairing.G₀.generator desc5
+          then τUnif n τ else 0)
+        ≤ ∑' τ : ZMod 5, (if τ = w.point + w.witness⁻¹ then (5 : ℝ≥0∞)⁻¹ else 0) := by
+          refine tsum_le_tsum fun τ => ?_
+          split_ifs with h1 h2 h2
+          · dsimp only [τUnif]
+            rw [PMF.uniformOfFintype_apply, ZMod.card]
+            norm_num
+          · exact absurd (huniq τ h1) h2
+          · exact zero_le
+          · rfl
+      _ = (((1 : ℝ≥0) / 5 : ℝ≥0) : ℝ≥0∞) := by simp
+  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
 
 end CslibFrontierTests.Crypto.AccumulatorConcrete
 

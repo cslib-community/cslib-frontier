@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.Accumulator.Basic
 public import CslibFrontier.Crypto.Primitives.Accumulator.VectorCommitment
-import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete Security Games, Transfers, and Separations for Accumulators and Vector Commitments
@@ -22,12 +21,12 @@ position-binding reductions from `CslibFrontier/Crypto/Primitives/Accumulator/Ba
 
 * **Non-membership soundness:** `NonMemForgery`, `UniversalAccumulator.nonMemSoundnessGame`,
   `PerfectNonMemSound`, and `succProbability_nonMemSoundnessGame_le_universalSoundnessGame`.
-* **Concrete `Game.SuccWithin` bounds and transfers:** zero-error bounds from `Perfect*`
-  predicates, universal-to-membership and universal-to-non-membership transfers, subvector-to-point
-  transfers, and 2-level / homogeneous Verkle-tree position-binding transfers.
+* **Concrete `Game.SuccWithin` bounds and transfers:** universal-to-membership and
+  universal-to-non-membership transfers, subvector-to-point transfers, and 2-level / homogeneous
+  Verkle-tree position-binding transfers.
 * **Concrete schemes:** `guoUniversalAccumulator` under `strongRSAGame`, `merkleDynamicAccumulator`
   and `merkleVC` under `collisionGameFor`, `catalanoFioreVC` under root extraction, and
-  `kzgSubvectorVC` under `1`-SDH trapdoor search and subvector binding.
+  `kzgSubvectorVC` under bilateral degree-`d` `KZGSRS` trapdoor search (`kzgTrapdoorGame`).
 * **Sharpness separations:** generic explicit-forger/equivocator and always-accepting refutations,
   `H x₀ = 1`, hash collisions, and known-order breaks on `guoUniversalAccumulator`, and colliding
   hashes on `merkleDynamicAccumulator` and `merkleVC`.
@@ -45,11 +44,6 @@ position-binding reductions from `CslibFrontier/Crypto/Primitives/Accumulator/Ba
 ## Main results
 
 * `UniversalAccumulator.succProbability_nonMemSoundnessGame_le_universalSoundnessGame`
-* `DynamicAccumulator.succWithin_memSoundnessGame_of_perfect`,
-  `UniversalAccumulator.succWithin_nonMemSoundnessGame_of_perfect`,
-  `UniversalAccumulator.succWithin_universalSoundnessGame_of_perfect`,
-  `VectorCommitment.succWithin_positionBindingGame_of_perfect`,
-  `SubvectorCommitment.succWithin_subvectorBindingGame_of_perfect`
 * `UniversalAccumulator.succWithin_memSoundnessGame_of_universalSoundness`,
   `UniversalAccumulator.succWithin_nonMemSoundnessGame_of_universalSoundness`,
   `SubvectorCommitment.succWithin_positionBindingGame_of_subvectorBinding`,
@@ -61,8 +55,7 @@ position-binding reductions from `CslibFrontier/Crypto/Primitives/Accumulator/Ba
   `succWithin_merkleDynamicAccumulator_memSoundness_of_collision`,
   `succWithin_merkleVC_positionBinding_of_collision`,
   `succWithin_catalanoFioreVC_positionBinding_of_rootExtraction`,
-  `succWithin_kzgSubvectorVC_positionBinding_of_trapdoorSearch`,
-  `kzgSubvectorVC_verifySubvector_singleton_on_support`
+  `succWithin_kzgSubvectorVC_positionBinding_of_trapdoorSearch`
 * `not_succWithin_guoUniversalAccumulator_universalSoundness_of_hash_one`,
   `not_succWithin_guoUniversalAccumulator_memSoundness_of_hash_collision`,
   `not_succWithin_guoUniversalAccumulator_universalSoundness_of_knownOrder`,
@@ -183,68 +176,6 @@ end UniversalAccumulator
 /-! ### Concrete `Game.SuccWithin` bounds and structural transfers -/
 
 section AccumulatorAndVCConcrete
-
-/-- Perfect membership soundness yields `0`-error concrete `Game.SuccWithin`. -/
-theorem DynamicAccumulator.succWithin_memSoundnessGame_of_perfect
-    {Params Elem Acc MemWit : ℕ → Type} {Resource : Type*} [∀ n, DecidableEq (Elem n)]
-    (A : ∀ n, DynamicAccumulator (Params n) (Elem n) (Acc n) (MemWit n))
-    (hsound : ∀ n, (A n).PerfectMemSound)
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (MemForgery (Elem n) (MemWit n))) → Prop) :
-    Game.SuccWithin (fun adv n => (A n).memSoundnessGame (adv n)) Within (fun _ _ => 0) :=
-  fun n _ adv _ =>
-    (DynamicAccumulator.succProbability_memSoundnessGame_eq_zero (hsound n) (adv n)).le
-
-/-- Perfect non-membership soundness yields `0`-error concrete `Game.SuccWithin`. -/
-theorem UniversalAccumulator.succWithin_nonMemSoundnessGame_of_perfect
-    {Params Elem Acc MemWit NonMemWit : ℕ → Type} {Resource : Type*}
-    [∀ n, DecidableEq (Elem n)]
-    (A : ∀ n, UniversalAccumulator (Params n) (Elem n) (Acc n) (MemWit n) (NonMemWit n))
-    (hsound : ∀ n, (A n).PerfectNonMemSound)
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (NonMemForgery (Elem n) (NonMemWit n))) → Prop) :
-    Game.SuccWithin (fun adv n => (A n).nonMemSoundnessGame (adv n)) Within (fun _ _ => 0) :=
-  fun n _ adv _ =>
-    (UniversalAccumulator.succProbability_nonMemSoundnessGame_eq_zero (hsound n) (adv n)).le
-
-/-- Perfect universal soundness yields `0`-error concrete `Game.SuccWithin`. -/
-theorem UniversalAccumulator.succWithin_universalSoundnessGame_of_perfect
-    {Params Elem Acc MemWit NonMemWit : ℕ → Type} {Resource : Type*}
-    (A : ∀ n, UniversalAccumulator (Params n) (Elem n) (Acc n) (MemWit n) (NonMemWit n))
-    (hsound : ∀ n, (A n).PerfectUniversalSound)
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (UniversalForgery (Elem n) (Acc n) (MemWit n) (NonMemWit n))) →
-        Prop) :
-    Game.SuccWithin (fun adv n => (A n).universalSoundnessGame (adv n)) Within (fun _ _ => 0) :=
-  fun n _ adv _ =>
-    (UniversalAccumulator.succProbability_universalSoundnessGame_eq_zero (hsound n) (adv n)).le
-
-/-- Perfect position binding yields `0`-error concrete `Game.SuccWithin`. -/
-theorem VectorCommitment.succWithin_positionBindingGame_of_perfect
-    {Params Msg Commit Proof Hint : ℕ → Type} {q : ℕ → ℕ} {Resource : Type*}
-    [∀ n, DecidableEq (Msg n)]
-    (vc : ∀ n, VectorCommitment (Params n) (q n) (Msg n) (Commit n) (Proof n) (Hint n))
-    (hbind : ∀ n, (vc n).PerfectPositionBinding)
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (PositionEquivocation (q n) (Msg n) (Commit n) (Proof n))) →
-        Prop) :
-    Game.SuccWithin (fun adv n => (vc n).positionBindingGame (adv n)) Within (fun _ _ => 0) :=
-  fun n _ adv _ =>
-    (VectorCommitment.succProbability_positionBindingGame_eq_zero (hbind n) (adv n)).le
-
-/-- Perfect subvector binding yields `0`-error concrete `Game.SuccWithin`. -/
-theorem SubvectorCommitment.succWithin_subvectorBindingGame_of_perfect
-    {Params Msg Commit Proof Hint SubProof : ℕ → Type} {q : ℕ → ℕ} {Resource : Type*}
-    [∀ n, DecidableEq (Msg n)]
-    (svc : ∀ n, SubvectorCommitment (Params n) (q n) (Msg n) (Commit n) (Proof n) (Hint n)
-      (SubProof n))
-    (hbind : ∀ n, (svc n).PerfectSubvectorBinding)
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (SubvectorEquivocation (q n) (Msg n) (Commit n) (SubProof n))) →
-        Prop) :
-    Game.SuccWithin (fun adv n => (svc n).subvectorBindingGame (adv n)) Within (fun _ _ => 0) :=
-  fun n _ adv _ =>
-    (SubvectorCommitment.succProbability_subvectorBindingGame_eq_zero (hbind n) (adv n)).le
 
 /-- Structural `Game.SuccWithin` transfer from `universalSoundnessGame` to `memSoundnessGame`
 under non-membership completeness on `(A n).setup.support`. -/
@@ -499,7 +430,17 @@ theorem succWithin_catalanoFioreVC_positionBinding_of_rootExtraction
     (succProbability_catalanoFioreVC_positionBindingGame_le (setup n) (hvalid n) (adv n)).trans
       (hroot n r _ hadv)
 
-/-- Trapdoor-extraction (`1`-SDH) witness-search game relative to `KZGSRS.setup`. -/
+/-- Bilateral degree-`d n` `KZGSRS` trapdoor-extraction witness-search game: draws `τ ← τDist n`,
+gives the solver the full structured reference string `KZGSRS.setup P (desc n) (d n) τ`
+(`τ ^ i • g₀` and `τ ^ i • g₁` for all `i ≤ d n`), and accepts `(w.point, w.witness)` when
+`τ ≠ w.point` and `w.witness = (τ - w.point)⁻¹ • P.G₀.generator (desc n)`.
+
+Unlike unilateral `BonehBoyenSig.qsdhGame` (used for single-point KZG binding in
+`CslibFrontier.Crypto.Protocols.KZG.Concrete`), which draws uniform `τ` over `setup n` and exposes
+only `[τ ^ i]₀` (`i ≤ d n`) and `[τ]₁` without higher `G₁` powers `g1Pow` (checking word-encoded
+`(c, σWord)` for `c = -w.point`), `kzgTrapdoorGame` exposes the full bilateral `KZGSRS` (`g1Pow`
+included, strictly stronger than unilateral `d`-SDH and much stronger than `1`-SDH) and allows
+arbitrary `τDist`. -/
 @[expose] noncomputable def kzgTrapdoorGame (P : PairingGroupFamily) (desc : ℕ → P.G₀.Desc)
     (d : ℕ → ℕ) (τDist : ∀ n, PMF (ZMod (P.G₀.order (desc n))))
     (solver : ∀ n, KZGSRS P (desc n) (d n) → ProbComp (KZGTrapdoorWitness P (desc n)))
@@ -509,8 +450,8 @@ theorem succWithin_catalanoFioreVC_positionBinding_of_rootExtraction
       decide (τ ≠ w.point ∧ w.witness = (τ - w.point)⁻¹ • P.G₀.generator (desc n)))
     (solver n)
 
-/-- Concrete `Game.SuccWithin` position-binding bound for `kzgSubvectorVC` from `1`-SDH trapdoor
-extraction search under `KZGSRS.setup`. -/
+/-- Concrete `Game.SuccWithin` position-binding bound for `kzgSubvectorVC` from bilateral
+degree-`d` `KZGSRS` trapdoor extraction search (`kzgTrapdoorGame`). -/
 theorem succWithin_kzgSubvectorVC_positionBinding_of_trapdoorSearch
     {P : PairingGroupFamily} {desc : ℕ → P.G₀.Desc} {d q : ℕ → ℕ} {Resource : Type*}
     (τDist : ∀ n, PMF (ZMod (P.G₀.order (desc n))))
@@ -530,43 +471,11 @@ theorem succWithin_kzgSubvectorVC_positionBinding_of_trapdoorSearch
     (succProbability_kzgSubvectorVC_positionBindingGame_le (τDist n) (ω n) (adv n)).trans
       (hsdh n r _ hadv)
 
-/-- Every SRS in `(kzgSubvectorVC P desc d τDist ω).setup.support` satisfies singleton
-subvector-verification equivalence whenever `1 ≤ d` and `ω` is injective. -/
-theorem kzgSubvectorVC_verifySubvector_singleton_on_support
-    {P : PairingGroupFamily} {desc : P.G₀.Desc} {d q : ℕ}
-    (τDist : PMF (ZMod (P.G₀.order desc))) {ω : Fin q → ZMod (P.G₀.order desc)}
-    (hd : 1 ≤ d) (hω : Function.Injective ω) :
-    ∀ srs ∈ (kzgSubvectorVC P desc d τDist ω).setup.support, ∀ C i vals π,
-      (kzgSubvectorVC P desc d τDist ω).verifySubvector srs C {i} vals π =
-        (kzgSubvectorVC P desc d τDist ω).verify srs C i (vals i) π := by
-  intro srs hsrs C i vals π
-  rw [kzgSubvectorVC_setup, PMF.mem_support_map_iff] at hsrs
-  obtain ⟨τ, -, rfl⟩ := hsrs
-  exact kzgSubvectorVC_verifySubvector_singleton τDist hω hd τ C i vals π
-
 end ConcreteSchemes
 
 /-! ### Explicit witness refutations and probability-`1` sharpness separations -/
 
 section SharpnessSeparations
-
-private theorem not_succWithin_witnessSearch_of_pure {Params Witness Adversary : ℕ → Type}
-    {Resource : Type*} {setup : ∀ n, PMF (Params n)}
-    {Hard : ∀ n, Params n → Witness n → Bool} {game : (∀ n, Adversary n) → ℕ → Game}
-    {n₀ : ℕ} {r₀ : Resource} {Within : ℕ → Resource → (∀ n, Adversary n) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (adv : ∀ n, Adversary n) (solver : Params n₀ → ProbComp (Witness n₀))
-    (hgame : game adv n₀ = Game.witnessSearch (setup n₀) id (Hard n₀) solver)
-    (w : Params n₀ → Witness n₀) (hhard : ∀ pp ∈ (setup n₀).support, Hard n₀ pp (w pp) = true)
-    (hsolver : ∀ pp ∈ (setup n₀).support, ProbComp.eval (solver pp) = PMF.pure (w pp))
-    (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin game Within ε := by
-  have h1 : Game.succProbability (game adv n₀) = 1 := by
-    have hg : Game.witnessSearch (setup n₀) id (Hard n₀) solver = PMF.pure true := by
-      simp only [Game.witnessSearch, Game.withSetup, id_eq]
-      exact Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun pp hpp => by
-        simp [hsolver pp hpp, hhard pp hpp]
-    simp [hgame, hg, Game.succProbability]
-  exact Game.SuccWithin.not_of_lt n₀ r₀ adv hw (h1 ▸ hε)
 
 /-- Refute `Game.SuccWithin` for `memSoundnessGame` from an explicit valid membership forgery. -/
 theorem not_succWithin_memSoundnessGame_of_forger {Params Elem Acc MemWit : ℕ → Type}
@@ -580,11 +489,11 @@ theorem not_succWithin_memSoundnessGame_of_forger {Params Elem Acc MemWit : ℕ 
     (adv : ∀ n, Params n → ProbComp (MemForgery (Elem n) (MemWit n)))
     (hadv : ∀ pp ∈ (A n₀).setup.support, ProbComp.eval (adv n₀ pp) = PMF.pure (f₀ pp))
     (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (A n).memSoundnessGame (a n)) Within ε :=
-  not_succWithin_witnessSearch_of_pure (setup := fun n => (A n).setup)
-    (Hard := fun n => (A n).isMemForgery) (game := fun a n => (A n).memSoundnessGame (a n))
-    adv (adv n₀) rfl f₀
-    (fun pp hpp => ((A n₀).isMemForgery_eq_true_iff pp (f₀ pp)).mpr (hf pp hpp)) hadv hw hε
+    ¬ Game.SuccWithin (fun a n => (A n).memSoundnessGame (a n)) Within ε := by
+  have hg : (A n₀).memSoundnessGame (adv n₀) = PMF.pure true :=
+    Game.witnessSearch_eq_pure_true f₀
+      (fun pp hpp => ((A n₀).isMemForgery_eq_true_iff pp (f₀ pp)).mpr (hf pp hpp)) hadv
+  exact Game.SuccWithin.not_of_lt n₀ r₀ adv hw (by simpa [hg, Game.succProbability] using hε)
 
 /-- Refute `Game.SuccWithin` for `nonMemSoundnessGame` from an explicit valid non-membership
 forgery. -/
@@ -600,11 +509,11 @@ theorem not_succWithin_nonMemSoundnessGame_of_forger
     (adv : ∀ n, Params n → ProbComp (NonMemForgery (Elem n) (NonMemWit n)))
     (hadv : ∀ pp ∈ (A n₀).setup.support, ProbComp.eval (adv n₀ pp) = PMF.pure (f₀ pp))
     (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (A n).nonMemSoundnessGame (a n)) Within ε :=
-  not_succWithin_witnessSearch_of_pure (setup := fun n => (A n).setup)
-    (Hard := fun n => (A n).isNonMemForgery) (game := fun a n => (A n).nonMemSoundnessGame (a n))
-    adv (adv n₀) rfl f₀
-    (fun pp hpp => ((A n₀).isNonMemForgery_eq_true_iff pp (f₀ pp)).mpr (hf pp hpp)) hadv hw hε
+    ¬ Game.SuccWithin (fun a n => (A n).nonMemSoundnessGame (a n)) Within ε := by
+  have hg : (A n₀).nonMemSoundnessGame (adv n₀) = PMF.pure true :=
+    Game.witnessSearch_eq_pure_true f₀
+      (fun pp hpp => ((A n₀).isNonMemForgery_eq_true_iff pp (f₀ pp)).mpr (hf pp hpp)) hadv
+  exact Game.SuccWithin.not_of_lt n₀ r₀ adv hw (by simpa [hg, Game.succProbability] using hε)
 
 /-- Refute `Game.SuccWithin` for `universalSoundnessGame` from an explicit valid universal
 forgery. -/
@@ -621,11 +530,11 @@ theorem not_succWithin_universalSoundnessGame_of_forger
       ProbComp (UniversalForgery (Elem n) (Acc n) (MemWit n) (NonMemWit n)))
     (hadv : ∀ pp ∈ (A n₀).setup.support, ProbComp.eval (adv n₀ pp) = PMF.pure (f₀ pp))
     (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (A n).universalSoundnessGame (a n)) Within ε :=
-  not_succWithin_witnessSearch_of_pure (setup := fun n => (A n).setup)
-    (Hard := fun n => (A n).isUniversalForgery)
-    (game := fun a n => (A n).universalSoundnessGame (a n)) adv (adv n₀) rfl f₀
-    (fun pp hpp => ((A n₀).isUniversalForgery_eq_true_iff pp (f₀ pp)).mpr (hf pp hpp)) hadv hw hε
+    ¬ Game.SuccWithin (fun a n => (A n).universalSoundnessGame (a n)) Within ε := by
+  have hg : (A n₀).universalSoundnessGame (adv n₀) = PMF.pure true :=
+    Game.witnessSearch_eq_pure_true f₀
+      (fun pp hpp => ((A n₀).isUniversalForgery_eq_true_iff pp (f₀ pp)).mpr (hf pp hpp)) hadv
+  exact Game.SuccWithin.not_of_lt n₀ r₀ adv hw (by simpa [hg, Game.succProbability] using hε)
 
 /-- Refute `Game.SuccWithin` for `positionBindingGame` from an explicit position equivocation. -/
 theorem not_succWithin_positionBindingGame_of_equivocator
@@ -641,79 +550,16 @@ theorem not_succWithin_positionBindingGame_of_equivocator
     (adv : ∀ n, Params n → ProbComp (PositionEquivocation (q n) (Msg n) (Commit n) (Proof n)))
     (hadv : ∀ pp ∈ (vc n₀).setup.support, ProbComp.eval (adv n₀ pp) = PMF.pure (eqv₀ pp))
     (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (vc n).positionBindingGame (a n)) Within ε :=
-  not_succWithin_witnessSearch_of_pure (setup := fun n => (vc n).setup)
-    (Hard := fun n => (vc n).isPositionEquivocation)
-    (game := fun a n => (vc n).positionBindingGame (a n)) adv (adv n₀) rfl eqv₀
-    (fun pp hpp => ((vc n₀).isPositionEquivocation_eq_true_iff pp (eqv₀ pp)).mpr (heqv pp hpp))
-    hadv hw hε
-
-/-- Refute `Game.SuccWithin` for `subvectorBindingGame` from an explicit subvector equivocation.
--/
-theorem not_succWithin_subvectorBindingGame_of_equivocator
-    {Params Msg Commit Proof Hint SubProof : ℕ → Type} {q : ℕ → ℕ} {Resource : Type*}
-    [∀ n, DecidableEq (Msg n)]
-    (svc : ∀ n, SubvectorCommitment (Params n) (q n) (Msg n) (Commit n) (Proof n) (Hint n)
-      (SubProof n))
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (SubvectorEquivocation (q n) (Msg n) (Commit n) (SubProof n))) →
-        Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
-    (eqv₀ : Params n₀ → SubvectorEquivocation (q n₀) (Msg n₀) (Commit n₀) (SubProof n₀))
-    (heqv : ∀ pp ∈ (svc n₀).setup.support, (svc n₀).IsSubvectorEquivocation pp (eqv₀ pp))
-    (adv : ∀ n, Params n →
-      ProbComp (SubvectorEquivocation (q n) (Msg n) (Commit n) (SubProof n)))
-    (hadv : ∀ pp ∈ (svc n₀).setup.support, ProbComp.eval (adv n₀ pp) = PMF.pure (eqv₀ pp))
-    (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (svc n).subvectorBindingGame (a n)) Within ε :=
-  not_succWithin_witnessSearch_of_pure (setup := fun n => (svc n).setup)
-    (Hard := fun n => (svc n).isSubvectorEquivocation)
-    (game := fun a n => (svc n).subvectorBindingGame (a n)) adv (adv n₀) rfl eqv₀
-    (fun pp hpp => ((svc n₀).isSubvectorEquivocation_eq_true_iff pp (eqv₀ pp)).mpr (heqv pp hpp))
-    hadv hw hε
-
-/-- **Degenerate accumulator sharpness**: whenever `verifyMem` accepts an empty-set forgery at
-`x₀` with witness `w₀` on `(A n₀).setup.support`, `memSoundnessGame` is broken with probability
-`1`. -/
-theorem not_succWithin_memSoundnessGame_of_acceptEmpty {Params Elem Acc MemWit : ℕ → Type}
-    {Resource : Type*} [∀ n, DecidableEq (Elem n)]
-    (A : ∀ n, DynamicAccumulator (Params n) (Elem n) (Acc n) (MemWit n))
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (MemForgery (Elem n) (MemWit n))) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource} (x₀ : Elem n₀) (w₀ : MemWit n₀)
-    (hacc : ∀ pp ∈ (A n₀).setup.support, (A n₀).verifyMem pp ((A n₀).eval pp ∅) x₀ w₀ = true)
-    (adv : ∀ n, Params n → ProbComp (MemForgery (Elem n) (MemWit n)))
-    (hadv : ∀ pp ∈ (A n₀).setup.support, ProbComp.eval (adv n₀ pp) = PMF.pure ⟨∅, x₀, w₀⟩)
-    (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (A n).memSoundnessGame (a n)) Within ε :=
-  not_succWithin_memSoundnessGame_of_forger A Within ε (fun _ => ⟨∅, x₀, w₀⟩)
-    (fun pp hpp => ⟨Finset.notMem_empty x₀, hacc pp hpp⟩) adv hadv hw hε
-
-/-- **Degenerate VC sharpness**: whenever `verify` accepts two distinct messages `m₀ ≠ m₁` at index
-`i₀` against `C₀` on `(vc n₀).setup.support`, `positionBindingGame` fails with probability `1`. -/
-theorem not_succWithin_positionBindingGame_of_acceptPair
-    {Params Msg Commit Proof Hint : ℕ → Type} {q : ℕ → ℕ} {Resource : Type*}
-    [∀ n, DecidableEq (Msg n)]
-    (vc : ∀ n, VectorCommitment (Params n) (q n) (Msg n) (Commit n) (Proof n) (Hint n))
-    (Within : ℕ → Resource →
-      (∀ n, Params n → ProbComp (PositionEquivocation (q n) (Msg n) (Commit n) (Proof n))) →
-        Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
-    (C₀ : Commit n₀) (i₀ : Fin (q n₀)) {m₀ m₁ : Msg n₀} (hm : m₀ ≠ m₁) (π₀ π₁ : Proof n₀)
-    (h₀ : ∀ pp ∈ (vc n₀).setup.support, (vc n₀).verify pp C₀ i₀ m₀ π₀ = true)
-    (h₁ : ∀ pp ∈ (vc n₀).setup.support, (vc n₀).verify pp C₀ i₀ m₁ π₁ = true)
-    (adv : ∀ n, Params n → ProbComp (PositionEquivocation (q n) (Msg n) (Commit n) (Proof n)))
-    (hadv : ∀ pp ∈ (vc n₀).setup.support,
-      ProbComp.eval (adv n₀ pp) = PMF.pure ⟨C₀, i₀, m₀, m₁, π₀, π₁⟩)
-    (hw : Within n₀ r₀ adv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun a n => (vc n).positionBindingGame (a n)) Within ε :=
-  not_succWithin_positionBindingGame_of_equivocator vc Within ε
-    (fun _ => ⟨C₀, i₀, m₀, m₁, π₀, π₁⟩)
-    (fun pp hpp => ⟨hm, h₀ pp hpp, h₁ pp hpp⟩) adv hadv hw hε
+    ¬ Game.SuccWithin (fun a n => (vc n).positionBindingGame (a n)) Within ε := by
+  have hg : (vc n₀).positionBindingGame (adv n₀) = PMF.pure true :=
+    Game.witnessSearch_eq_pure_true eqv₀
+      (fun pp hpp => ((vc n₀).isPositionEquivocation_eq_true_iff pp (eqv₀ pp)).mpr (heqv pp hpp))
+      hadv
+  exact Game.SuccWithin.not_of_lt n₀ r₀ adv hw (by simpa [hg, Game.succProbability] using hε)
 
 /-- **Sharpness of `H x ≠ 1` in `guoUniversalAccumulator`**: whenever `H n₀ x₀ = 1` and
 `1 < p.modulus` on `(setup n₀).support`, `(1, x₀, 1, (g % N, 0))` breaks `universalSoundnessGame`
-with probability `1` (even when `StrongRSA setup` holds). -/
+with probability `1`. -/
 theorem not_succWithin_guoUniversalAccumulator_universalSoundness_of_hash_one
     {Elem : ℕ → Type} {Resource : Type*} [∀ n, DecidableEq (Elem n)]
     (setup : ℕ → PMF GUOParams) (H : ∀ n, Elem n → ℕ)
@@ -796,9 +642,10 @@ theorem not_succWithin_guoUniversalAccumulator_universalSoundness_of_knownOrder
   · simp [guoUniversalAccumulator, guoVerifyNonMem, hpow,
       powMod_of_ne_zero (by omega : p.modulus ≠ 0), hmod1]
 
-/-- **Known-order sharpness on `guoUniversalAccumulator.nonMemSoundnessGame`**: under unit base and
-known order multiple `u p` coprime to `H n₀ x₀`, forging a non-membership proof for `x₀ ∈ {x₀}`
-breaks `nonMemSoundnessGame` with probability `1`. -/
+/-- **Known-order sharpness on `guoUniversalAccumulator.nonMemSoundnessGame`**: given a known order
+multiple `u p` coprime to `H n₀ x₀` (`p.base ^ u p ≡ 1 [MOD p.modulus]` with `0 < u p` and
+`1 < p.modulus`), forging a non-membership proof for `x₀ ∈ {x₀}` breaks `nonMemSoundnessGame`
+with probability `1`. -/
 theorem not_succWithin_guoUniversalAccumulator_nonMemSoundness_of_knownOrder
     {Elem : ℕ → Type} {Resource : Type*} [∀ n, DecidableEq (Elem n)]
     (setup : ℕ → PMF GUOParams) (H : ∀ n, Elem n → ℕ)
@@ -807,8 +654,8 @@ theorem not_succWithin_guoUniversalAccumulator_nonMemSoundness_of_knownOrder
     (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
     (x₀ : Elem n₀) (u : GUOParams → ℕ)
     (hord : ∀ p ∈ (setup n₀).support,
-      1 < p.modulus ∧ Nat.Coprime p.base p.modulus ∧ 0 < u p ∧
-        p.base ^ u p ≡ 1 [MOD p.modulus] ∧ Nat.Coprime (H n₀ x₀) (u p))
+      1 < p.modulus ∧ 0 < u p ∧ p.base ^ u p ≡ 1 [MOD p.modulus] ∧
+        Nat.Coprime (H n₀ x₀) (u p))
     (adv : ∀ n, GUOParams → ProbComp (NonMemForgery (Elem n) GUONonMemProof))
     (hadv : ∀ p ∈ (setup n₀).support,
       ProbComp.eval (adv n₀ p) =
@@ -821,7 +668,11 @@ theorem not_succWithin_guoUniversalAccumulator_nonMemSoundness_of_knownOrder
     (fun n => guoUniversalAccumulator (setup n) (H n)) Within ε
     (fun p => ⟨{x₀}, x₀, ⟨knownOrderRoot p.modulus (u p) (H n₀ x₀) p.base, 0⟩⟩)
     (fun p hp => ?_) adv hadv hw hε
-  obtain ⟨hNp, hbase, hu, hg, hcop⟩ := hord p hp
+  obtain ⟨hNp, hu, hg, hcop⟩ := hord p hp
+  have hbase : Nat.Coprime p.base p.modulus := by
+    have hpowCop : Nat.Coprime (p.base ^ u p) p.modulus := by
+      rw [Nat.Coprime, hg.gcd_eq, Nat.gcd_one_left]
+    exact (Nat.coprime_pow_left_iff hu p.base p.modulus).mp hpowCop
   have hpow := powMod_knownOrderRoot hu hg hcop
   have hunit : Nat.Coprime (guoCommit p.modulus p.base (H n₀) {x₀}) p.modulus := by
     rw [guoCommit, powMod_of_ne_zero (by omega : p.modulus ≠ 0), Nat.Coprime,
