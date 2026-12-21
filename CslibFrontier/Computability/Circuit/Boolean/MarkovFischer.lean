@@ -94,7 +94,8 @@ open Cslib.Circuits.Boolean
 
 /-! ### Cost and wiring helpers for `Monotone.dualRail` -/
 
-private theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.signature n g) :
+/-- Embedding a monotone program into the De Morgan basis introduces no NOT gates. -/
+theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.signature n g) :
     (p.mapOp Monotone.toDeMorgan).cost notCost = 0 := by
   induction p with
   | empty => rfl
@@ -102,12 +103,14 @@ private theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.
     rw [Program.mapOp_gate, Program.cost_gate, ih, Nat.zero_add, Line.mapOp_op]
     cases line.op <;> rfl
 
-private def mkRailWiring (n : ℕ) : Fin (2 * n + 1) → Fin (n + n + 1) := fun j =>
+/-- Interleave positive and negative signals after a leading true wire. -/
+def mkRailWiring (n : ℕ) : Fin (2 * n + 1) → Fin (n + n + 1) := fun j =>
   if hj0 : j.val = 0 then ⟨n + n, by omega⟩
   else if j.val % 2 = 1 then ⟨(j.val - 1) / 2, by omega⟩
   else ⟨n + (j.val - 1) / 2, by omega⟩
 
-private theorem eval_mkRailWiring {n : ℕ} (x inv : BitString n)
+/-- With exact complements this wiring produces the canonical dual-rail input. -/
+theorem eval_mkRailWiring {n : ℕ} (x inv : BitString n)
     (hinv : ∀ i : Fin n, inv i = !(x i)) :
     Fin.append (Fin.append x inv) (fun _ : Fin 1 => true) ∘ mkRailWiring n =
       Monotone.railBitString x := by
@@ -525,8 +528,10 @@ private theorem compileBand_eval {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
   -- Reduce `compileBand` evaluation to the 5-input combiner fed with `vOut`
   have hstep : (compileBand cLo cHi t₁ t₂ cH).eval interpretation x 0 =
       (bandCombiner needLo needHi).eval interpretation vOut 0 := by
-    simp only [compileBand, Circuit.id, circuit_simps, Function.comp_id]
-    erw [hcv]
+    dsimp only [compileBand]
+    simp only [Circuit.eval_comp, Circuit.eval_append, Circuit.id, Circuit.eval_wiring,
+      Function.comp_id]
+    rw [hcv]
     congr 1
     funext k
     cases k using Fin.addCases with
@@ -621,7 +626,10 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
         linarith [hbin, hmono_bin]
       size_le := by
         simp only [compileBand, Circuit.id, circuit_simps]
-        erw [hcsz, hmono_sz, hsz]
+        change 0 + (windowedInverterBundle n t₁' t₂').size + (0 + 1 + (0 + 1)) +
+            (0 + (0 + ((Monotone.dualRail cH).mapOp Monotone.toDeMorgan).size)) +
+            (bandCombiner needLo needHi).size ≤ _
+        rw [hcsz, hmono_sz, hsz]
         linarith [hbin]
       depth_le := by circuit_bound [compileBand, Circuit.id, hmono_d]
       eval_eq := fun x => compileBand_eval cLo cHi ht₁ ht₂ cH x }

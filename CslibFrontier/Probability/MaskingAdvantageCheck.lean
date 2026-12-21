@@ -34,7 +34,7 @@ kernel-decidable check on rational inputs.
   (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk`).
 * `Cslib.Probability.advantageBoundVarOk D r R V ε σsq N t` is the same check for
   `residualCostVariance R V ε σsq`, whose Jensen factor uses a bound `V` on the variance of every
-  trace instead of `R²`
+  trace under the reference secret instead of `R²`
   (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundVarOk`).
 
 With `n` components, each within `a` of a fixed centre, and total variations `τ i` summing to `T`,
@@ -134,7 +134,7 @@ theorem residualCost_le_residualCostUpper {D : ℕ} (hD : 0 < D) (r : ℕ) {R ε
     div_le_div_of_nonneg_left (sq_nonneg R) hσ (by linarith)
   have h := residualCostVariance_le_residualCostVarianceUpper hD r hσ hR hε hr
     (hle'.trans_lt (hle.trans_lt hr))
-  rwa [Rat.cast_pow, residualCostVariance_sq] at h
+  rwa [Rat.cast_pow] at h
 
 /-- **The advantage check.** It accepts when `0 < D`, `0 < σsq`, `0 ≤ R`, `0 ≤ ε`, `0 ≤ t`, the
 arguments `(R + ε)² / σsq` and `N · residualCostUpper D r R ε σsq` of `Real.expUpper` are below
@@ -227,9 +227,9 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundVa
     (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
     (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
-    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε)
-    (hV : ∀ s j, ∑ x, (μ s).real {x} *
-      ∑ k, (∑ i, ℓ j i (x i) k - ∑ i, ∑ u, ν s i u * ℓ j i u k) ^ 2 ≤ V) (s s' : S)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
+    (hV : ∀ j, ∑ x, (μ s').real {x} *
+      ∑ k, (∑ i, ℓ j i (x i) k - ∑ i, ∑ u, ν s' i u * ℓ j i u k) ^ 2 ≤ V)
     (B : Set (Fin N → Fin d → ℝ)) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
@@ -238,7 +238,7 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundVa
     simp only [advantageBoundVarOk, Bool.and_eq_true, decide_eq_true_eq] at hok
     exact_mod_cast hok.1.1.1.1.1.1.1.2
   exact (abs_measureReal_pi_gaussianMixture_components_sub_le_variance μ ν hμ hσ hv hA hZ hτ hR hε
-    hV s s' B).trans (sqrt_exp_mul_residualCostVariance_le_of_advantageBoundVarOk hok)
+    s s' hV B).trans (sqrt_exp_mul_residualCostVariance_le_of_advantageBoundVarOk hok)
 
 /-! ### Synthetic checks -/
 
