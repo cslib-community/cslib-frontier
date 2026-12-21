@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Digital.Netlist
 import CslibFrontier.Foundations.Data.List.GetD
-import Mathlib.Data.List.GetD
 
 /-!
 # Signals whose combinational cone lies in a set of stable signals
@@ -28,9 +27,13 @@ kernel reductions.
 
 **Soundness** (`Cslib.Digital.Netlist.getD_signals_eq_of_coneMask`): in one cycle, a signal of
 `coneMask N C` has the same value for any two inputs and states that agree on `C`, so anything
-that reads it in that cycle sees a function of the values of `C`. For a flip-flop in `C` whose
-input `D` is in `coneMask N C`, its next value is a function of the values of `C`
-(`Cslib.Digital.Netlist.step_eq_of_coneMask`).
+that reads it in that cycle sees a function of the values of `C`; the next value of a flip-flop
+whose input `D` is in `coneMask N C` is one too (`Cslib.Digital.Netlist.step` reads that signal).
+Dually (`Cslib.Digital.Netlist.getD_signals_eq_of_reachMask`), a signal outside `reachMask N K`
+has the same value for any two inputs and states that agree outside `K`: it does not depend on
+the signals of `K`. Neither needs the netlist to be well formed: an operand that is not yet
+evaluated reads `false` in both cycles. On a netlist that is not well formed the two masks need
+not be complements, since the reach pass does not follow such forward reads.
 
 ## Main definitions
 
@@ -39,7 +42,8 @@ input `D` is in `coneMask N C`, its next value is a function of the values of `C
 
 ## Main results
 
-* `Cslib.Digital.Netlist.getD_signals_eq_of_coneMask`, `Cslib.Digital.Netlist.step_eq_of_coneMask`.
+* `Cslib.Digital.Netlist.getD_signals_eq_of_coneMask`,
+  `Cslib.Digital.Netlist.getD_signals_eq_of_reachMask`.
 * `Cslib.Digital.Netlist.maskConeEval_append`, `Cslib.Digital.Netlist.maskReachEval_append`.
 -/
 
@@ -47,7 +51,7 @@ input `D` is in `coneMask N C`, its next value is a function of the values of `C
 
 namespace Cslib.Digital.Netlist
 
-open Cslib.Circuits (evalCode evalCodeStep)
+open Cslib.Circuits (evalCode)
 
 /-- **The cone pass** over the gates `gs`, the first being signal `n`: a gate is added to the
 mask `E` when all its operands are in it. Defined with the recursor of lists, for kernel
@@ -106,59 +110,76 @@ def coneMask (C : ℕ) : ℕ := maskConeEval N.gates (N.inputs + N.regs) (C % 2 
 /-- **The signals whose combinational cone meets the stable signals `K`** (a bit mask). -/
 def reachMask (K : ℕ) : ℕ := maskReachEval N.gates (N.inputs + N.regs) (K % 2 ^ (N.inputs + N.regs))
 
+/-- A pass step adds bit `n` exactly when its test `b` holds. -/
+private theorem testBit_cond_or (b : Bool) (m n i : ℕ) :
+    (cond b (m ||| 2 ^ n) m).testBit i = (m.testBit i || (b && decide (i = n))) := by
+  cases b <;> simp [Nat.testBit_or, Nat.testBit_two_pow, eq_comm]
+
+/-- The gate value at signal `E.length` is the same for two value lists of the same length that
+agree on its operands. -/
+private theorem interpretation_congr {op : Op} {args : List ℕ} {E E' : List Bool}
+    (hE : ∀ w ∈ args, E.getD w false = E'.getD w false) :
+    interpretation op (fun a => args[a.val]?.elim false (E.getD · false)) =
+      interpretation op (fun a => args[a.val]?.elim false (E'.getD · false)) := by
+  congr 1
+  funext a
+  rcases ha : args[a.val]? with _ | w
+  · rfl
+  · exact hE w (List.mem_of_getElem? ha)
+
 /-- The cone pass keeps agreement: if two value lists agree on the mask and the mask has no bit
 at or beyond the list length, they still agree on the mask after the gates. -/
 private theorem getD_evalCode_coneEval :
     ∀ (gs : List (Op × List ℕ)) (E E' : List Bool) (m : ℕ), E.length = E'.length →
-      (∀ j, m.testBit j = true → j < E.length) →
+      (∀ j, E.length ≤ j → m.testBit j = false) →
       (∀ j, m.testBit j = true → E.getD j false = E'.getD j false) →
       ∀ j, (maskConeEval gs E.length m).testBit j = true →
         (evalCode interpretation false E gs).getD j false =
           (evalCode interpretation false E' gs).getD j false
   | [], _, _, _, _, _, hE, j, hj => hE j hj
   | (op, args) :: gs, E, E', m, hlen, hlt, hE, j, hj => by
-    let v := interpretation op fun a => args[a.val]?.elim false (E.getD · false)
-    let v' := interpretation op fun a => args[a.val]?.elim false (E'.getD · false)
-    let m' := cond (args.all fun a => m.testBit a) (m ||| 2 ^ E.length) m
-    have hstep :
-        maskConeEval ((op, args) :: gs) E.length m = maskConeEval gs (E ++ [v]).length m' := by
-      rw [maskConeEval_cons]; simp [m']
-    rw [hstep] at hj
-    have hE1 : evalCode interpretation false E ((op, args) :: gs) =
-        evalCode interpretation false (E ++ [v]) gs := rfl
-    have hE1' : evalCode interpretation false E' ((op, args) :: gs) =
-        evalCode interpretation false (E' ++ [v']) gs := rfl
-    rw [hE1, hE1']
-    refine getD_evalCode_coneEval gs _ _ m' (by simp [hlen]) (fun i hi => ?_) (fun i hi => ?_) j hj
-    · simp only [m'] at hi
-      cases hall : args.all (fun a => m.testBit a) <;>
-        simp only [hall, Bool.cond_true, Bool.cond_false] at hi
-      · have := hlt i hi; simp; omega
-      · rw [Nat.testBit_or, Nat.testBit_two_pow] at hi
-        rcases Bool.or_eq_true_iff.1 hi with h | h
-        · have := hlt i h; simp; omega
-        · simp at h; simp; omega
-    · simp only [m'] at hi
-      by_cases hall : args.all (fun a => m.testBit a) = true
-      · simp only [hall, Bool.cond_true, Nat.testBit_or, Nat.testBit_two_pow] at hi
-        rcases Bool.or_eq_true_iff.1 hi with h | h
-        · have := hlt i h
-          rw [List.getD_append _ _ _ _ this, List.getD_append _ _ _ _ (hlen ▸ this)]
-          exact hE i h
-        · simp only [decide_eq_true_eq] at h
-          subst h
-          rw [List.getD_append_right _ _ _ _ le_rfl, hlen, List.getD_append_right _ _ _ _ le_rfl]
-          simp only [Nat.sub_self, List.getD_cons_zero, v, v']
-          congr 1
-          funext a
-          rcases ha : args[a.val]? with _ | w
-          · rfl
-          · exact hE w (List.all_eq_true.1 hall w (List.mem_of_getElem? ha))
-      · simp only [Bool.not_eq_true] at hall
-        simp only [hall, Bool.cond_false] at hi
-        have := hlt i hi
-        rw [List.getD_append _ _ _ _ this, List.getD_append _ _ _ _ (hlen ▸ this)]
-        exact hE i hi
+    rw [maskConeEval_cons] at hj
+    refine getD_evalCode_coneEval gs (E ++ [_]) (E' ++ [_])
+      (cond (args.all fun a => m.testBit a) (m ||| 2 ^ E.length) m) (by simp [hlen])
+      (fun i hi => ?_) (fun i hi => ?_) j
+      (by simpa only [List.length_append, List.length_singleton] using hj)
+    · simp only [List.length_append, List.length_singleton] at hi
+      rw [testBit_cond_or, hlt i (by omega)]
+      simp only [Bool.false_or, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      omega
+    · rw [testBit_cond_or, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hi
+      rw [List.getD_append_singleton, List.getD_append_singleton, ← hlen]
+      split_ifs with h1 h2
+      · exact hE i (hi.resolve_right fun h => by omega)
+      · subst h2
+        have hall := (hi.resolve_left (by rw [hlt _ le_rfl]; simp)).1
+        exact interpretation_congr fun w hw => hE w (List.all_eq_true.1 hall w hw)
+      · rfl
+
+/-- The reach pass keeps agreement off the mask: if two value lists of the same length agree
+outside the mask, they still agree outside the mask after the gates. An operand beyond the
+signals evaluated so far reads `false` in both. -/
+private theorem getD_evalCode_reachEval :
+    ∀ (gs : List (Op × List ℕ)) (E E' : List Bool) (m : ℕ), E.length = E'.length →
+      (∀ j, m.testBit j = false → E.getD j false = E'.getD j false) →
+      ∀ j, (maskReachEval gs E.length m).testBit j = false →
+        (evalCode interpretation false E gs).getD j false =
+          (evalCode interpretation false E' gs).getD j false
+  | [], _, _, _, _, hE, j, hj => hE j hj
+  | (op, args) :: gs, E, E', m, hlen, hE, j, hj => by
+    rw [maskReachEval_cons] at hj
+    refine getD_evalCode_reachEval gs (E ++ [_]) (E' ++ [_])
+      (cond (args.any fun a => m.testBit a) (m ||| 2 ^ E.length) m) (by simp [hlen])
+      (fun i hi => ?_) j (by simpa only [List.length_append, List.length_singleton] using hj)
+    rw [testBit_cond_or, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      at hi
+    rw [List.getD_append_singleton, List.getD_append_singleton, ← hlen]
+    split_ifs with h1 h2
+    · exact hE i hi.1
+    · have hany := hi.2.resolve_right (not_not.2 h2)
+      exact interpretation_congr fun w hw =>
+        hE w (by simpa using List.any_eq_false.1 hany w hw)
+    · rfl
 
 variable {N}
 
@@ -171,9 +192,9 @@ theorem getD_signals_eq_of_coneMask {C j : ℕ} (hj : (N.coneMask C).testBit j =
     (N.signals u x).getD j false = (N.signals u' x').getD j false := by
   refine getD_evalCode_coneEval N.gates _ _ _ (by simp) (fun i hi => ?_) (fun i hi => ?_) j
     (by simpa [coneMask] using hj)
-  · rw [Nat.testBit_mod_two_pow] at hi
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
-    simpa using hi.1
+  · rw [Nat.testBit_mod_two_pow]
+    simp only [List.length_append, List.length_ofFn] at hi
+    simp [show ¬ i < N.inputs + N.regs by omega]
   · rw [Nat.testBit_mod_two_pow] at hi
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
     simp only [List.getD_ofFn_append]
@@ -182,15 +203,23 @@ theorem getD_signals_eq_of_coneMask {C j : ℕ} (hj : (N.coneMask C).testBit j =
     · exact hx ⟨i - N.inputs, h2⟩ (by rw [Nat.add_sub_cancel' (not_lt.1 h1)]; exact hi.2)
     · omega
 
-/-- **A flip-flop transition in the cone**: if flip-flop `r` is in `C` and its input `D` is in
-`coneMask N C`, its output and next value are the same in two cycles that agree on `C`. -/
-theorem step_eq_of_coneMask {C : ℕ} {r : Fin N.regs} (hr : C.testBit (N.inputs + r) = true)
-    (hD : (N.coneMask C).testBit (N.next.getD r 0) = true)
+/-- **Soundness of the reach mask**: a signal outside `reachMask N K` has the same value in two
+cycles whose inputs and states agree outside `K`. No well-formedness is needed. -/
+theorem getD_signals_eq_of_reachMask {K j : ℕ} (hj : (N.reachMask K).testBit j = false)
     {u u' : BitString N.inputs} {x x' : BitString N.regs}
-    (hu : ∀ i : Fin N.inputs, C.testBit i = true → u i = u' i)
-    (hx : ∀ i : Fin N.regs, C.testBit (N.inputs + i) = true → x i = x' i) :
-    x r = x' r ∧ N.step u x r = N.step u' x' r :=
-  ⟨hx r hr, getD_signals_eq_of_coneMask hD hu hx⟩
+    (hu : ∀ i : Fin N.inputs, K.testBit i = false → u i = u' i)
+    (hx : ∀ i : Fin N.regs, K.testBit (N.inputs + i) = false → x i = x' i) :
+    (N.signals u x).getD j false = (N.signals u' x').getD j false := by
+  refine getD_evalCode_reachEval N.gates _ _ _ (by simp) (fun i hi => ?_) j
+    (by simpa [reachMask] using hj)
+  rw [Nat.testBit_mod_two_pow] at hi
+  simp only [List.getD_ofFn_append]
+  split_ifs with h1 h2
+  · exact hu ⟨i, h1⟩ (by simpa [show i < N.inputs + N.regs by omega] using hi)
+  · refine hx ⟨i - N.inputs, h2⟩ ?_
+    rw [Nat.add_sub_cancel' (not_lt.1 h1)]
+    simpa [show i < N.inputs + N.regs by omega] using hi
+  · rfl
 
 /-! ### A client -/
 
@@ -211,5 +240,14 @@ private example (u : BitString 2) (x x' : BitString 1) :
       obtain ⟨k, hk⟩ := i
       obtain rfl : k = 0 := by change k < 1 at hk; omega
       exact absurd h (by change ¬ Nat.testBit 3 (2 + 0) = true; decide))
+
+/-- Nor, by the reach mask, does it: it is outside what the flip-flop output reaches. -/
+private example (u : BitString 2) (x x' : BitString 1) :
+    (demo.signals u x).getD 3 false = (demo.signals u x').getD 3 false :=
+  getD_signals_eq_of_reachMask (K := 0b100) (by decide +kernel) (fun _ _ => rfl)
+    (fun i h => by
+      obtain ⟨k, hk⟩ := i
+      obtain rfl : k = 0 := by change k < 1 at hk; omega
+      exact absurd h (by change ¬ Nat.testBit 4 (2 + 0) = false; decide))
 
 end Cslib.Digital.Netlist
