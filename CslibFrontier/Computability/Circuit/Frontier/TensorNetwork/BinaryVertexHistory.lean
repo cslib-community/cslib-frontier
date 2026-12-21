@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefreshNumbering
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRouting
+import CslibFrontier.Foundations.Data.Nat.Card
 
 /-!
 # Composing numbered vertex placements within a block
@@ -29,43 +30,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
-namespace VertexPlacement
-
-open Finset
-
-/-- Composing two uniform vertex placements multiplies their exact multiplicities. -/
-theorem card_comp {X Y Z : Type*} [Finite X] [Finite Y] {f : X → Y} {g : Y → Z}
-    {a b : ℕ} (hf : ∀ y, Nat.card {x // f x = y} = a)
-    (hg : ∀ z, Nat.card {y // g y = z} = b) (z : Z) :
-    Nat.card {x // (g ∘ f) x = z} = a * b := by
-  classical
-  let := Fintype.ofFinite {y // g y = z}
-  rw [← Nat.card_congr (Equiv.sigmaSubtypeFiberEquivSubtype f (q := fun y => g y = z)
-    (p := fun x => (g ∘ f) x = z) fun _ => Iff.rfl), Nat.card_sigma]
-  rw [← hg z]
-  simp only [hf, sum_const, card_univ, Nat.nsmul_eq_mul, Nat.card_eq_fintype_card, Nat.mul_comm]
-
-/-- An equivalence places exactly one original tensor at each target position. -/
-theorem card_equiv {X Y : Type*} (e : X ≃ Y) (v : Y) : Nat.card {u // e u = v} = 1 := by
-  exact Nat.card_eq_one_iff_exists.mpr ⟨⟨e.symm v, e.apply_symm_apply v⟩,
-    fun u => Subtype.ext (e.eq_symm_apply.mpr u.property)⟩
-
-end VertexPlacement
-
+open Cslib.ForMathlib.Nat
 open PortRefresh RotationMap
-
-/-- Move the reserved port into the base index without changing the suffix. -/
-@[expose] def RefreshNumbering.vertices (n p r : ℕ) :
-    Fin n × BitString (p + r) ≃ Fin (n * 2 ^ p) × BitString r :=
-  ((Equiv.refl (Fin n)).prodCongr (portSplit p r)).trans
-    ((Equiv.prodAssoc _ _ _).symm.trans (finProdFinEquiv.prodCongr (Equiv.refl _)))
-
-/-- The physical input and output numberings induce exactly this position map. -/
-theorem RefreshNumbering.nodes_trans {n p r d₀ pad : ℕ} {D : Type}
-    (A : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
-    (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀) :
-    (input A).nodes.trans (output A ports hn nl slots).nodes = vertices n p r := by
-  ext x <;> rfl
 
 /-- Number of base vertices after the shrinking prefix and before the port bits are moved. -/
 @[expose] def beforeRefresh : List ℕ → ℕ → ℕ
@@ -129,10 +95,11 @@ theorem card_fiber : ∀ v, Nat.card {u // history.place u = v} = divisor js := 
   induction history with
   | nil A =>
     intro v
-    exact VertexPlacement.card_equiv (Equiv.refl _) v
+    exact card_fiber_equiv (Equiv.refl _) v
   | cons step rest ih =>
     intro v
-    exact VertexPlacement.card_comp step.card_fiber ih v
+    exact (card_fiber_comp rest.place v (fun y _ => step.card_fiber y)).trans
+      (congrArg (_ * ·) (ih v))
 
 end ShrinkVertexHistory
 
@@ -168,9 +135,8 @@ variable {D : Type} {port d₀ pad suffix n : ℕ}
 theorem card_fiber (v : Fin (beforeRefresh js n * 2 ^ port) × BitString suffix) :
     Nat.card {u // history.place u = v} = divisor js := by
   let refresh := RefreshNumbering.vertices (beforeRefresh js n) port suffix
-  have h := VertexPlacement.card_comp history.shrinking.card_fiber
-    (fun w => VertexPlacement.card_equiv refresh w) v
-  exact h.trans (Nat.mul_one _)
+  exact (card_fiber_comp refresh v (fun y _ => history.shrinking.card_fiber y)).trans
+    (by rw [card_fiber_equiv, Nat.mul_one])
 
 end BlockVertexHistory
 
