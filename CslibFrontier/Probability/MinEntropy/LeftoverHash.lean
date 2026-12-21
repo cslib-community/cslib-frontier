@@ -27,7 +27,7 @@ information it suffices that every possible conditional source is a `(k, ε)`-so
 
 These are corollaries of the pointwise-mass form `IsTwoUniversal.leftover_hash_of_mass_le` and of
 `dist_seededHash_le`. Sources with rare heavy outcomes are `(k, ε)`-sources by
-`Cslib.Probability.PMF.isSource_of_heavy_le`; `IsTwoUniversal.leftover_hash_of_heavy_probability`
+`Cslib.Probability.PMF.isSource_of_heavy_le`; `IsTwoUniversal.leftover_hash_of_heavy_le`
 states the resulting extraction bound directly.
 
 ## Main results
@@ -44,8 +44,6 @@ states the resulting extraction bound directly.
 * `Cslib.Probability.bind_conditionalSnd_seededHash`,
   `Cslib.Probability.IsTwoUniversal.leftover_hash_joint`: joint-source conditional leftover hashing.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_isSource`,
-  `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_avg_le`,
-  `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_collisionProbability_le`,
   `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_uniform_fiber`: conditional and
   uniform-on-fiber extraction with side information.
 
@@ -223,37 +221,6 @@ theorem IsTwoUniversal.leftover_hash_joint {Side Seed Input Output : Type*}
   rw [← bind_conditionalSnd_seededHash]
   exact hhash.leftover_hash_conditional (joint.map Prod.fst) (conditionalSnd joint)
 
-/-- **Conditional leftover hash lemma under an average collision-probability bound.** If the
-average collision probability of `source info` over `info ← side` is at most `c`, hashing with an
-independent public two-universal seed gives statistical distance at most `√(|Output| · c) / 2`
-from uniform even with `info` and the seed revealed. -/
-theorem IsTwoUniversal.leftover_hash_conditional_of_avg_le {Side Seed Input Output : Type*}
-    [Fintype Side] [Fintype Seed] [Finite Input] [Fintype Output] [Nonempty Output]
-    {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
-    (side : PMF Side) (source : Side → PMF Input) {c : ℝ}
-    (hc : ∑ info, (side info).toReal * collisionProbability (source info) ≤ c) :
-    dist (side.bind fun info => (seededHash seed (source info) hash).map (info, ·))
-        (side.bind fun info => (seed.bind
-          fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (info, ·)) ≤
-      Real.sqrt (Fintype.card Output * c) / 2 :=
-  (hhash.leftover_hash_conditional side source).trans (by gcongr)
-
-/-- **Conditional leftover hash lemma under a support-wise collision-probability bound.** If every
-possible conditional source `source info` (`info ∈ side.support`) has collision probability at most
-`c`, hashing with an independent public two-universal seed is within `√(|Output| · c) / 2` of
-uniform. -/
-theorem IsTwoUniversal.leftover_hash_conditional_of_collisionProbability_le
-    {Side Seed Input Output : Type*} [Fintype Side] [Fintype Seed] [Finite Input]
-    [Fintype Output] [Nonempty Output]
-    {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
-    (side : PMF Side) (source : Side → PMF Input) {c : ℝ}
-    (hc : ∀ info ∈ side.support, collisionProbability (source info) ≤ c) :
-    dist (side.bind fun info => (seededHash seed (source info) hash).map (info, ·))
-        (side.bind fun info => (seed.bind
-          fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (info, ·)) ≤
-      Real.sqrt (Fintype.card Output * c) / 2 :=
-  hhash.leftover_hash_conditional_of_avg_le side source (sum_toReal_mul_le_of_support side hc)
-
 /-- **Uniform-on-fiber conditional leftover hash lemma.** If every `x₀ ∈ side.support` has
 `f`-fiber of size at least `D > 0`, drawing `x` uniformly from `{x // f x = f x₀}` and hashing
 with an independent public two-universal seed is within `√(|Output| / D) / 2` of uniform, even with
@@ -271,8 +238,10 @@ theorem IsTwoUniversal.leftover_hash_conditional_uniform_fiber
         fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (x₀, ·)) ≤
       Real.sqrt ((Fintype.card Output : ℝ) / D) / 2 := by
   have (x₀ : Input) : Nonempty {x : Input // f x = f x₀} := ⟨⟨x₀, rfl⟩⟩
-  rw [div_eq_mul_inv]
-  refine hhash.leftover_hash_conditional_of_collisionProbability_le side _ fun x₀ hx₀ => ?_
+  refine (hhash.leftover_hash_conditional side _).trans ?_
+  rw [div_eq_mul_inv (Fintype.card Output : ℝ) D]
+  gcongr
+  refine sum_toReal_mul_le_of_support side fun x₀ hx₀ => ?_
   rw [collisionProbability_map_of_injective _ _ Subtype.val_injective,
     collisionProbability_uniform, ← Nat.card_eq_fintype_card, inv_eq_one_div, inv_eq_one_div]
   exact one_div_le_one_div_of_le hD (hcard x₀ hx₀)

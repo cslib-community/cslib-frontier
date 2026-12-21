@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.BitString.LinearHash
 public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Tactic.PMFSwap

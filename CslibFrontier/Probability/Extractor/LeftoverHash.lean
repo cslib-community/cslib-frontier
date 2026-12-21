@@ -41,8 +41,6 @@ Lemma 16.42 (printed page 308 / PDF page 324), Exercise 16.12 (319 / 335).
   extractor.
 * `Cslib.Probability.IsTwoUniversal.isStrongExtractor_of_logb_le`: its entropy-loss form.
 * `Cslib.Probability.IsUniversalHash.isStrongExtractor`: the same for `ε`-universal families.
-* `Cslib.BitString.LinearHash.isTwoUniversal_block_prefix`: prefixes of a flat uniform Boolean
-  matrix are two-universal.
 * `Cslib.BitString.LinearHash.isStrongExtractor`: Boolean matrix multiplication is a strong
   extractor.
 
@@ -177,16 +175,6 @@ end Cslib.Probability
 namespace Cslib.BitString.LinearHash
 
 open Cslib.Probability
-
-/-- Prefixes of a uniformly sampled flat Boolean matrix form a two-universal hash family at every
-shorter output length. -/
-theorem isTwoUniversal_block_prefix {n m count : ℕ} (h : m ≤ count) :
-    IsTwoUniversal (PMF.uniformOfFintype (BitString (count * n)))
-      (fun matrix => hash (block matrix ∘ Fin.castLE h)) := by
-  refine IsUniversalHash.precompose_seed _ (blocksEquiv (m := count) (k := n))
-    (hash := fun rows => hash (rows ∘ Fin.castLE h)) ?_
-  rw [PMF.uniformOfFintype_map_equiv]
-  exact isTwoUniversal_prefix h
 
 /-- **Boolean matrix multiplication is a strong extractor.** Multiplying an `n`-bit source of
 min-entropy at least `m + 2 log₂ (1 / δ)` by a uniformly random Boolean `m × n` matrix gives `m`
