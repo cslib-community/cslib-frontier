@@ -1240,7 +1240,10 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
   have hlen_q : (BooleanFold.encCallbackInput encBranchAcc q).length ≤ 6 * L + 4 := by
     have := BooleanFold.length_callback_input (encB := encBranchAcc) inp.vars.length j acc
     dsimp only [q]; omega
-  obtain ⟨idx', hidx'_lt, hlow_eq⟩ := BooleanFold.lowBits_eq_of_le_two_pow hj
+  let idx' := j % 2 ^ inp.vars.length
+  have hidx'_lt : idx' < 2 ^ inp.vars.length := Nat.mod_lt j (Nat.two_pow_pos _)
+  have hlow_eq : lowBits inp.vars.length j = lowBits inp.vars.length idx' :=
+    (lowBits_mod_two_pow inp.vars.length j).symm
   let o :=
     prepareBranch acc.input.numVars acc.input.vars (lowBits inp.vars.length j) acc.input.system
   have ho_eq :

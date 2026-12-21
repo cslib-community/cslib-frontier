@@ -90,14 +90,6 @@ theorem decoder_coverage (n : ℕ) (word : List Bool) (hw : word.length = n) :
   intro k hk
   exact decoder_injective n (hk.trans heq.symm)
 
-/-- Any prefix index `j ≤ 2 ^ n` decodes to the same bit word as some valid index `idx < 2 ^ n`
-(wrapping `j = 2 ^ n` back to `0`). -/
-theorem lowBits_eq_of_le_two_pow {n j : ℕ} (hj : j ≤ 2 ^ n) :
-    ∃ idx < 2 ^ n, lowBits n j = lowBits n idx := by
-  by_cases hlt : j < 2 ^ n
-  · exact ⟨j, hlt, rfl⟩
-  · exact ⟨0, Nat.two_pow_pos n, by rw [show j = 2 ^ n by omega, lowBits_two_pow]⟩
-
 /-- Construct the exponential visit count in binary, in linear time in the unary dimension.
 Only `n + 1` output bits are produced; no unary representation of `2 ^ n` is constructed. -/
 def clock : NativeCertificate (fun n : ℕ => 2 ^ n) encUnary encNat where

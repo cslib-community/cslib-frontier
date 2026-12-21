@@ -22,9 +22,9 @@ uses the existing binary-counted iterator, not a unary clock or a materialized r
 
 This is an enumeration building block for the local-assignment and measurement loops of
 [OpenAI2026ETH], Lemma 3.2 and Proposition 3.4 (pp. 22–26). Alongside the raw binary-indexed
-iteration `IndexFold.run` and its resource bounds (`computableInO`, `computableInO_simplified`,
-`certificate_bounds`, `certificate_factorTimePolySpace`, `exists_computableInO`,
-`computableInO_snd_indexFold`, and `computableInO_snd_indexFold_polyOverhead`), this module lifts
+iteration `IndexFold.run` and its resource bounds (`computableInO`, `certificate_bounds`,
+`certificate_factorTimePolySpace`, `exists_computableInO`, `computableInO_snd_indexFold`, and
+`computableInO_snd_indexFold_polyOverhead`), this module lifts
 the shared decoded-index / parameter-retaining fold compiler (`run_proj_eq_of_step`,
 `run_acc_eq_foldl_range`, `run_acc_eq_foldl_map`, `run_acc_eq_sum_range`, `length_run_le_of_proj`,
 `computableInO_decoded`, and `Cslib.GenericRAM.polyEnvelope`) consumed by `BooleanFold`,
@@ -258,7 +258,7 @@ theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial :
 multipliers into the `O(·)` factor: given an upper bound `L` on `(encNat (count a)).length` and
 prefix bounds `B`, `R`, `Q`, runs in time `O(cn.time + |encIn| + ci.time + (count + 1) *
 ((L + 1) ^ 2 + B + R))` and workspace `O(cn.space + |encIn| + ci.space + (L + 1) + B + Q)`. -/
-theorem computableInO_simplified {encIn : α ↪ List Bool} {count : α → ℕ} {initial : α → β}
+private theorem computableInO_simplified {encIn : α ↪ List Bool} {count : α → ℕ} {initial : α → β}
     {body : ℕ × β → β} (cn : NativeCertificate count encIn encNat)
     (ci : NativeCertificate initial encIn encB)
     (cb : NativeCertificate body (encProd encNat encB) encB)
