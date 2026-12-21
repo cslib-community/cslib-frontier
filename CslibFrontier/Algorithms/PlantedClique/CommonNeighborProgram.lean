@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.Program
 public import CslibFrontier.Algorithms.PlantedClique.Representation
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CommonNeighborhood
+public import CslibFrontier.Foundations.Data.List.AllDistinctPairs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.AllDistinctPairs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
@@ -42,7 +42,7 @@ public section
 
 namespace Cslib.Algorithms.PlantedClique
 
-open Turing.MultiTapeTM
+open Turing.MultiTapeTM Cslib.ForMathlib.SimpleGraph
 
 namespace RecoveryInput
 
@@ -64,7 +64,7 @@ and that each pair of distinct identifiers is adjacent. -/
 @[expose] def validatesClique (x : RecoveryInput) (candidate : List ℕ) : Bool :=
   decide (candidate.length = x.cliqueSize) && decide candidate.Nodup &&
     candidate.all (fun i => decide (i < x.vertexCount)) &&
-      candidate.all (fun i => candidate.all fun j => decide (i = j) || x.adjacent i j)
+      candidate.allDistinctPairs x.adjacent
 
 /-- Common-neighbor restriction computes only declared vertex identifiers. -/
 theorem mem_commonVertices_lt (x : RecoveryInput) (seed : List ℕ) {v : ℕ}
@@ -101,7 +101,7 @@ theorem image_commonVertexEmbedding (x : RecoveryInput) (seed : List ℕ) :
 theorem vertexSet_commonVertices (x : RecoveryInput) (seed : List ℕ)
     (hbound : ∀ i ∈ seed, i < x.vertexCount) :
     vertexSet x.vertexCount (x.commonVertices seed) =
-      x.graph.commonNeighborhood (vertexSet x.vertexCount seed) := by
+      commonNeighborhood x.graph (vertexSet x.vertexCount seed) := by
   ext v
   have hleft : v ∈ vertexSet x.vertexCount (x.commonVertices seed) ↔
       v.val ∉ seed ∧ ∀ t ∈ seed, x.adjacent t v = true := by
@@ -111,7 +111,7 @@ theorem vertexSet_commonVertices (x : RecoveryInput) (seed : List ℕ)
       · intro h t ht heq
         exact h (heq.symm ▸ ht)
     simp [vertexSet, commonVertices, List.all_eq_true, hnot]
-  rw [hleft, SimpleGraph.mem_commonNeighborhood]
+  rw [hleft, mem_commonNeighborhood]
   simp only [vertexSet, Finset.mem_filter, Finset.mem_univ, true_and]
   constructor
   · rintro ⟨hv, hall⟩
@@ -156,8 +156,8 @@ theorem validatesClique_eq_true_iff (x : RecoveryInput) (candidate : List ℕ) :
   have hraw : x.validatesClique candidate = true ↔
       candidate.length = x.cliqueSize ∧ candidate.Nodup ∧
         (∀ i ∈ candidate, i < x.vertexCount) ∧
-        ∀ i ∈ candidate, ∀ j ∈ candidate, i = j ∨ x.adjacent i j = true := by
-    simp [validatesClique, List.all_eq_true, and_assoc]
+        {i | i ∈ candidate}.Pairwise (fun i j => x.adjacent i j = true) := by
+    simp [validatesClique, List.allDistinctPairs_eq_true_iff, List.all_eq_true, and_assoc]
   rw [hraw]
   constructor
   · rintro ⟨hlen, hnodup, hbound, hpairs⟩
@@ -167,19 +167,14 @@ theorem validatesClique_eq_true_iff (x : RecoveryInput) (candidate : List ℕ) :
       Finset.mem_filter, Finset.mem_univ, true_and] using hi
     have hj' : j.val ∈ candidate := by simpa only [vertexSet, Finset.mem_coe,
       Finset.mem_filter, Finset.mem_univ, true_and] using hj
-    rcases hpairs i hi' j hj' with heq | hAdj
-    · exact (hij (Fin.ext heq)).elim
-    · exact hAdj
+    exact hpairs hi' hj' (fun heq => hij (Fin.ext heq))
   · rintro ⟨hnodup, hbound, hclique, hcard⟩
     refine ⟨(card_vertexSet_of_nodup candidate hnodup hbound).symm.trans hcard,
       hnodup, hbound, ?_⟩
-    intro i hi j hj
-    by_cases hij : i = j
-    · exact Or.inl hij
-    · right
-      exact hclique (by simpa [vertexSet] using hi) (by simpa [vertexSet] using hj)
-        (show (⟨i, hbound i hi⟩ : Fin x.vertexCount) ≠ ⟨j, hbound j hj⟩ from
-          fun h => hij (congrArg Fin.val h))
+    intro i hi j hj hij
+    exact hclique (by simpa [vertexSet] using hi) (by simpa [vertexSet] using hj)
+      (show (⟨i, hbound i hi⟩ : Fin x.vertexCount) ≠ ⟨j, hbound j hj⟩ from
+        fun h => hij (congrArg Fin.val h))
 
 /-- Common-neighbor restriction is native polynomial-time for arbitrary encoded seed lists. -/
 @[fun_prop] theorem computableInPolyTime_commonVertices {α : Type} {encIn : α ↪ List Bool}
@@ -298,7 +293,7 @@ theorem commonNeighborCandidate_eq_of_recovery (solve : RecoveryInput → List �
   rw [vertexSet_commonNeighborCandidate, hrec, ← Finset.filter_image (p := fun v => v ∈ S),
     x.image_commonVertexEmbedding seed, x.vertexSet_commonVertices seed hbound,
     Finset.filter_mem_eq_inter, Finset.inter_comm,
-    x.graph.inter_commonNeighborhood_eq_sdiff hseed hclique,
+    inter_commonNeighborhood_eq_sdiff x.graph hseed hclique,
     Finset.union_sdiff_of_subset hseed]
 
 open scoped Classical in
@@ -310,14 +305,14 @@ theorem commonNeighborCandidate_recoverInput_eq_of_recover
     (hcard : S.card = x.cliqueSize) (hnodup : seed.Nodup)
     (hbound : ∀ i ∈ seed, i < x.vertexCount) (hseed : vertexSet x.vertexCount seed ⊆ S)
     (hclique : x.graph.IsClique (S : Set (Fin x.vertexCount)))
-    (hrec : let U := x.graph.commonNeighborhood (vertexSet x.vertexCount seed)
+    (hrec : let U := commonNeighborhood x.graph (vertexSet x.vertexCount seed)
       let e := U.orderEmbOfFin rfl
       recover (x.graph.comap e) (S.card - (vertexSet x.vertexCount seed).card) =
         Finset.univ.filter fun i => e i ∈ S) :
     vertexSet x.vertexCount (commonNeighborCandidate recoverInput x seed) = S := by
   classical
   apply commonNeighborCandidate_eq_of_recovery recoverInput x seed S hbound hseed hclique
-  let U := x.graph.commonNeighborhood (vertexSet x.vertexCount seed)
+  let U := commonNeighborhood x.graph (vertexSet x.vertexCount seed)
   have hlen : U.card = (x.commonVertices seed).length := by
     dsimp only [U]
     rw [← x.vertexSet_commonVertices seed hbound]
@@ -387,7 +382,7 @@ theorem commonNeighborRecover_eq_of_successful_seed
 
 private def canonicalReducedSuccess {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (S T : Finset (Fin n)) : Prop :=
-  let U := G.commonNeighborhood T
+  let U := commonNeighborhood G T
   let e := U.orderEmbOfFin rfl
   @recover U.card (G.comap e) (fun _ _ => Classical.propDecidable _) (S.card - T.card) =
     Finset.univ.filter fun i => e i ∈ S
@@ -407,7 +402,7 @@ theorem commonNeighborRecover_ofGraph_eq_of_recover {n : ℕ} (G : SimpleGraph (
     [DecidableRel G.Adj]
     (S T : Finset (Fin n)) (hT : T ⊆ S) (hclique : G.IsClique (S : Set (Fin n)))
     (hunique : ∀ Q : Finset (Fin n), G.IsClique (Q : Set (Fin n)) → Q.card = S.card → Q = S)
-    (hrec : let U := G.commonNeighborhood T
+    (hrec : let U := commonNeighborhood G T
       let e := U.orderEmbOfFin rfl
       recover (G.comap e) (S.card - T.card) = Finset.univ.filter fun i => e i ∈ S) :
     vertexSet n

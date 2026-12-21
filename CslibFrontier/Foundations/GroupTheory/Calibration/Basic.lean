@@ -36,12 +36,13 @@ identifies `g` from the readings `g • s`, and corrects a reading by `g⁻¹`.
 * **Sharply transitive actions.** If `G` is `n`-transitive and one `n`-tuple of distinct points
   identifies, every one does: move the first tuple onto the second and conjugate the joint
   stabilizer (Mathlib's `SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj`; for the
-  Möbius instance, `OnePoint.fixingSubgroup_range_eq_bot`). For such an action, any `n` distinct
-  standards identify, and any distinct true and assumed standards are related by some `k`.
+  Möbius instance, `Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot`). For such an action,
+  any `n` distinct standards identify, and any distinct true and assumed standards are related by
+  some `k`.
 
 The Möbius instance (`PGL(2, K)` on `OnePoint K`, three standards) is
 `CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine`; it is used by the
-one-port VNA calibration. The affine instance (gain and offset, two standards) is
+one-port reflectometer calibration. The affine instance (gain and offset, two standards) is
 `CslibFrontier.Foundations.GroupTheory.Calibration.Affine`.
 
 ## Main definitions
@@ -58,7 +59,7 @@ one-port VNA calibration. The affine instance (gain and offset, two standards) i
 ## References
 
 The framework is original to this library, following issue #10574. It abstracts the one-port
-VNA results of `CslibFrontier.Languages.Electrical.VNACalibration`.
+reflectometer results of `CslibFrontier.Languages.Electrical.ReflectometerCalibration`.
 -/
 
 public section

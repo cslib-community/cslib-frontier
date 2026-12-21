@@ -40,9 +40,9 @@ maps are polynomial and the field need not be algebraically closed.
 
 ## Main results
 
-* `MvPolynomial.exists_bounded_image_separator` replaces any separating relation
+* `Cslib.ForMathlib.MvPolynomial.exists_bounded_image_separator` replaces any separating relation
   by one of bounded degree.
-* `MvPolynomial.mem_imageClosure_iff_bounded_relations` characterizes membership
+* `Cslib.ForMathlib.MvPolynomial.mem_imageClosure_iff_bounded_relations` characterizes membership
   in the affine closure over an infinite field using only those bounded relations.
 
 ## References
@@ -53,9 +53,9 @@ maps are polynomial and the field need not be algebraically closed.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set
+open _root_.MvPolynomial Algebra Set
 
 variable {K : Type*} [Field K]
 
@@ -176,7 +176,7 @@ private theorem descend_separator {L σ ι : Type*} [Field L] [Algebra K L]
     have h := congrArg (fun p : MvPolynomial σ L => g (p.coeff m)) hr
     simpa only [map_sum, coeff_sum, aeval_monomial, algebraMap_eq, coeff_C_mul, Finsupp.prod,
       ← map_pow, ← map_prod, coeff_map, hmul,
-      AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, map_zero] using h
+      AddMonoidAlgebra.coeff_zero, zero_apply, map_zero] using h
   · rw [Q.as_sum] at hg
     simpa only [map_sum, eval_monomial, Function.comp_apply, Finsupp.prod,
       ← map_pow, ← map_prod, hmul] using hg
@@ -221,4 +221,4 @@ theorem mem_imageClosure_iff_bounded_relations [Infinite K] {σ ι : Type*} [Fin
     obtain ⟨Q, hQ, hr, hc⟩ := exists_bounded_image_separator hd Y hY c F hF hn
     exact hc (hb Q hQ hr)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

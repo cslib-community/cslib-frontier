@@ -76,7 +76,7 @@ theorem multivariateGaussian_eq_map_pi_conv (μ : EuclideanSpace ℝ ι) {K : Ma
       (Measure.pi fun i => gaussianReal (μ i) v).map (toLp 2) ∗
         multivariateGaussian 0 (K - (v : ℝ) • 1) := by
   have hK' : K.PosSemidef := by
-    simpa using hK.add (PosSemidef.one.smul v.property)
+    simpa using hK.add (PosSemidef.one.smul v.coe_nonneg)
   refine Measure.ext_of_charFun (funext fun t => ?_)
   rw [charFun_conv, charFun_multivariateGaussian hK', charFun_multivariateGaussian hK, charFun_pi]
   simp_rw [charFun_gaussianReal, ← Complex.exp_sum, ← Complex.exp_add]

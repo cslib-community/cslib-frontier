@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CS
 public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
 import CslibFrontier.Foundations.Data.List.Subperm
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Fredman–Tarjan Bounded-Heap Phase Layout, Workspace Invariants, and Cut/Shrinkage Lemmas
@@ -49,6 +48,8 @@ open Cslib.DataStructure.PriorityQueue Cslib.DataStructure.PriorityQueue.Fibonac
 open Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (cons_subperm_iff_subperm_erase subperm_map)
+open Cslib.ForMathlib.List.Subperm (append_of_disjoint exists_map)
 
 /-! ## Word-Encoded Structures -/
 
@@ -244,7 +245,7 @@ theorem selIdxs_subperm_es {n : ℕ} {es : List (IndexedEdge n)} {selIdxs : List
     (hnd : selIdxs.Nodup) : (selIdxs.map fun i => es[i.val]).Subperm es := by
   have h1 : selIdxs.Subperm (List.finRange es.length) :=
     hnd.subperm fun x _ => List.mem_finRange x
-  have h2 := List.subperm_map (fun i : Fin es.length => es[i.val]) h1
+  have h2 := subperm_map (fun i : Fin es.length => es[i.val]) h1
   rwa [List.map_getElem_finRange] at h2
 
 /-- Relation characterization of `edgePartition (L ++ [e])` in terms of `edgePartition L`. -/
@@ -309,9 +310,9 @@ theorem exists_extend_isMinSpanningForest_cutStep {n : ℕ}
     have h1 : (eC :: F_c).Subperm (eC :: (es.erase e).map (contractEdge c)) := by
       obtain ⟨zs, hp, hsl⟩ := List.subperm_iff.mp hFc_msf.1.1
       exact List.subperm_iff.mpr ⟨zs, hp.trans hesC_perm.symm, hsl⟩
-    have h2 := (List.cons_subperm_iff_subperm_erase.mp h1).2
+    have h2 := (cons_subperm_iff_subperm_erase.mp h1).2
     rwa [List.erase_cons_head] at h2
-  obtain ⟨L, hL_sub, hL_map⟩ := hFc_sub_erase.exists_map
+  obtain ⟨L, hL_sub, hL_map⟩ := exists_map hFc_sub_erase
   have heL_sub : (e :: L).Subperm es := by
     obtain ⟨zs, hp, hsl⟩ := List.subperm_iff.mp hL_sub
     exact List.subperm_iff.mpr ⟨e :: zs, (List.Perm.cons e hp).trans hes_perm,
@@ -335,34 +336,10 @@ theorem exists_extend_isMinSpanningForest_cutStep {n : ℕ}
     rw [List.mem_singleton] at hx1
     subst hx1
     exact he_not_sel hx
-  refine ⟨hsel_sub.append_of_disjoint (List.singleton_sublist.mpr he).subperm hdisj_e, ?_, ⟨L, ?_⟩⟩
+  refine ⟨append_of_disjoint hsel_sub (List.singleton_sublist.mpr he).subperm hdisj_e, ?_, ⟨L, ?_⟩⟩
   · exact isAcyclic_subperm (List.sublist_append_left (sel ++ [e]) L).subperm
       (by simpa only [List.append_assoc, List.singleton_append] using hcomb_msf.1.2.1)
   · simpa only [List.append_assoc, List.singleton_append] using hcomb_msf
-
-private theorem holdsUndirCSR_sum_deg {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
-    {mem : ℕ → ℕ} (hcsr : HoldsUndirCSR offBase adjBase es mem) :
-    ∑ v : Fin n, (mem (offBase + v.val + 1) - mem (offBase + v.val)) = 2 * es.length := by
-  have hgen : ∀ k ≤ n, ∑ v : Fin k, (mem (offBase + v.val + 1) - mem (offBase + v.val)) =
-      mem (offBase + k) - mem offBase := by
-    intro k
-    induction k with
-    | zero => intro _; simp
-    | succ k ih =>
-      intro hk
-      rw [Fin.sum_univ_castSucc]
-      simp only [Fin.val_castSucc, Fin.val_last]
-      rw [ih (by omega)]
-      have hle0 : mem offBase ≤ mem (offBase + k) := by
-        have := hcsr.off_zero; omega
-      have hle1 : mem (offBase + k) ≤ mem (offBase + (k + 1)) := by
-        rw [← Nat.add_assoc]; exact hcsr.off_mono ⟨k, hk⟩
-      have hass : offBase + k + 1 = offBase + (k + 1) := Nat.add_assoc _ _ _
-      rw [hass]
-      omega
-  have h1 := hgen n le_rfl
-  rw [hcsr.off_zero, hcsr.off_end, Nat.sub_zero] at h1
-  exact h1
 
 /-- Extracts a large-neighborhood cut witness for any surviving non-isolated supervertex `lift y`
 using loop-freeness of `esDedup` and the Fredman–Tarjan degree alternative `hdeg`. -/
@@ -892,7 +869,7 @@ theorem phasePot_zero_le {n mRef : ℕ} {ctx : FTCtx} {es : List (IndexedEdge n)
       234 * es.length + 138 * n + 92 * (n * ((2 * mRef) / n)) := by
   dsimp only [phasePot, vertexPot]
   have hsum_deg : ∑ v : Fin n, (mem (ctx.offBase + v.val + 1) - mem (ctx.offBase + v.val)) =
-      2 * es.length := holdsUndirCSR_sum_deg hcsr
+      2 * es.length := hcsr.sum_deg
   have hsplit : ∑ v : Fin n,
       (117 * (mem (ctx.offBase + v.val + 1) - mem (ctx.offBase + v.val)) +
         130 + 92 * ((2 * mRef) / n)) =

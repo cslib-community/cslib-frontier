@@ -36,8 +36,9 @@ This module formalizes the dynamical-systems layer of the continuous-time comput
   (`nonempty_entersAndStays_of_convergesExponentially`), attained when `H` is closed
   (`entersAndStays_haltingTime_of_closed`), and scales inversely under constant time rescaling
   (`haltingTime_rescale`).
-* The Jacobian matrix `jacobianMatrix F x` obtained from `fderiv ℝ F x`, reusing `Matrix.IsHurwitz`
-  from `CslibFrontier.Foundations.Analysis.ODE.Hurwitz`, dominant spectral decay rate
+* The Jacobian matrix `jacobianMatrix F x` obtained from `fderiv ℝ F x`, reusing
+  `Cslib.ForMathlib.Matrix.IsHurwitz` from `CslibFrontier.Foundations.Analysis.ODE.Hurwitz`,
+  dominant spectral decay rate
   `spectralDecayRate`, and characteristic time
   `characteristicTime J hd = (spectralDecayRate J hd)⁻¹` (strictly positive for Hurwitz Jacobians
   via `characteristicTime_pos`).
@@ -106,12 +107,16 @@ theorem eqOn_Ici_of_contDiff {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
     (fun s hs => (hγ₁ s hs.1).mono (Set.Ici_subset_Ici.2 hs.1)) hmem₁ hc₂
     (fun s hs => (hγ₂ s hs.1).mono (Set.Ici_subset_Ici.2 hs.1)) hmem₂ h0 ⟨ht, le_rfl⟩
 
-/-- A region `R ⊆ ℝ^d` is forward-invariant under `F` when every forward integral curve of `F`
-starting in `R` remains in `R` for all `t ≥ 0`. -/
+/-- Forward invariance with a complete flow. From every initial point in the region a solution
+exists for all nonnegative times and stays in the region. Any two such forward solutions agree
+on that half-line. Requiring existence excludes points whose only solution blows up in finite
+time. Values at negative times are immaterial. -/
 @[expose] def IsForwardInvariant {d : ℕ} (F : (Fin d → ℝ) → (Fin d → ℝ))
     (R : Set (Fin d → ℝ)) : Prop :=
-  ∀ x₀ ∈ R, ∀ γ, γ 0 = x₀ → IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) →
-    ∀ t : ℝ, 0 ≤ t → γ t ∈ R
+  ∀ x₀ ∈ R, ∃ γ : ℝ → Fin d → ℝ, γ 0 = x₀ ∧ IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) ∧
+    (∀ t : ℝ, 0 ≤ t → γ t ∈ R) ∧
+    ∀ η : ℝ → Fin d → ℝ, η 0 = x₀ → IsIntegralCurveOn η (fun _ => F) (Set.Ici 0) →
+      Set.EqOn η γ (Set.Ici 0)
 
 /-- Exponential convergence of a trajectory `γ` to `xStar`: `‖γ t - xStar‖ ≤ C * exp (-α * t)`
 for all `t ≥ 0` with `C ≥ 0` and `α > 0`. -/
@@ -142,7 +147,7 @@ structure AttractsExponentiallyOn {d : ℕ} (F : (Fin d → ℝ) → (Fin d → 
   region_mem_nhds : R ∈ nhds xStar
   /-- The attractor is an equilibrium point of the vector field. -/
   fixedPoint : F xStar = 0
-  /-- Every forward integral curve starting in `R` remains in `R`. -/
+  /-- Every point in `R` has a unique global forward solution, which stays in `R`. -/
   forwardInvariant : IsForwardInvariant F R
   /-- Every forward integral curve starting in `R` converges exponentially to `xStar`. -/
   exponential : ∀ x₀ ∈ R, ∀ γ, γ 0 = x₀ → IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) →
@@ -353,7 +358,7 @@ theorem spectralDecayRate_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 0 
 
 /-- For a Hurwitz matrix `J` with `0 < d`, `0 < spectralDecayRate J hd`. -/
 theorem spectralDecayRate_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ} (hd : 0 < d)
-    (hH : J.IsHurwitz) : 0 < spectralDecayRate J hd := by
+    (hH : Cslib.ForMathlib.Matrix.IsHurwitz J) : 0 < spectralDecayRate J hd := by
   unfold spectralDecayRate
   rw [Finset.lt_min'_iff]
   intro r hr
@@ -419,8 +424,9 @@ theorem spectralDecayRate_smul {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 
     rwa [mul_inv_cancel_left₀ hc.ne'] at hmul
 
 /-- The **characteristic time** `τ(J) = 1 / λ(J)` of a Jacobian matrix `J` on `Fin d` with
-`0 < d` ([BenHurSiegelmannFishman2002], §4). When `J.IsHurwitz`, `0 < spectralDecayRate J hd` so
-`0 < characteristicTime J hd` (`characteristicTime_pos`), excluding `div_zero`. -/
+`0 < d` ([BenHurSiegelmannFishman2002], §4). When `Cslib.ForMathlib.Matrix.IsHurwitz J`,
+`0 < spectralDecayRate J hd` so `0 < characteristicTime J hd` (`characteristicTime_pos`), excluding
+`div_zero`. -/
 noncomputable def characteristicTime {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ)
     (hd : 0 < d) : ℝ :=
   (spectralDecayRate J hd)⁻¹
@@ -432,7 +438,7 @@ theorem characteristicTime_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 0
 
 /-- The characteristic time of a Hurwitz Jacobian is strictly positive. -/
 theorem characteristicTime_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
-    (hd : 0 < d) (hH : J.IsHurwitz) :
+    (hd : 0 < d) (hH : Cslib.ForMathlib.Matrix.IsHurwitz J) :
     0 < characteristicTime J hd :=
   inv_pos.mpr (spectralDecayRate_pos hd hH)
 
@@ -460,7 +466,7 @@ theorem mem_spectrum_diagonal_iff {d : ℕ} (v : Fin d → ℝ) (μ : ℂ) :
 
 /-- A diagonal matrix `Matrix.diagonal v` with `∀ i, v i < 0` is Hurwitz. -/
 theorem isHurwitz_diagonal {d : ℕ} {v : Fin d → ℝ} (hv : ∀ i, v i < 0) :
-    (Matrix.diagonal v).IsHurwitz := by
+    Cslib.ForMathlib.Matrix.IsHurwitz (Matrix.diagonal v) := by
   intro μ hμ
   obtain ⟨i, rfl⟩ := (mem_spectrum_diagonal_iff v μ).mp hμ
   simpa only [Complex.ofReal_re] using hv i

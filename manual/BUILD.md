@@ -42,7 +42,7 @@ blank line before the list, or rewrap a prose line that merely starts with `-`, 
 number and a period. Items of an open list, nested ones included, need no blank line. Lists
 inside block quotes are not checked.
 
-It also reports a locator inside the label of a link into `sources.md`, such as
+It also reports a locator inside the label of a link into `sources.md` or `sources/*.md`, such as
 `[Boneh and Shoup, Section 5.6][bs23]`. The PDF prints such a link as a citation number and drops
 its label, so the locator is lost. Write the locator after the link:
 `[Boneh and Shoup][bs23], Section 5.6`. Section, chapter, page, statement, figure, table and
@@ -94,7 +94,7 @@ changed input text or converters, stale bibliography contents, missing or altere
 or altered generated TeX/PDF. A build that produces only TeX does not certify
 an older PDF left in the output directory. Rebuild after such changes and inspect the
 affected pages. A passing live link/excerpt check alone does not validate an older PDF.
-Bibliography bodies are read directly from canonical `sources.md`.
+Bibliography bodies are read directly from canonical `sources.md` and any flat `sources/*.md` shards.
 
 Without local publishing tools, use the **Operator's Manual PDFs** workflow. It runs on pull
 requests that change `manual/` or the manual scripts, and can also be started by hand. It builds
@@ -113,8 +113,9 @@ removed automatically. For repeated independent TeX compilation, run XeLaTeX thr
 from the output directory so the contents and citations stabilize. Generated links to repository
 files outside the selected book point to GitHub at the rendered commit; the PDF can be moved
 without retaining the checkout. Push that commit before sharing the PDF. Links within the book
-remain internal anchors, and source Markdown keeps its checkout-relative links. The builder
-rejects links to uncommitted or locally modified repository targets: commit those targets first
+remain internal anchors. Archived reference chapters already link to Lean sources at specific
+revisions. These external links retain their original targets in the PDF. For checkout-relative
+links, the builder rejects uncommitted or locally modified repository targets. Commit those first
 so the linked content matches the source being reviewed. Uncommitted book prose can still be
 rendered when its external source targets are committed. A successful builder exits
 zero; the full build also prints the PDF metadata. The full build fails when XeTeX reports a
@@ -203,7 +204,8 @@ modules is regenerated, which can take substantial time even with warm library b
 
 In hosted builds, `python3 scripts/check_docs.py --trim-only` rewrites external dependency links to
 published Mathlib documentation, prunes the declaration index to `CslibFrontier` and `Cslib`, and
-applies lossless HTML compaction to the remaining API pages. After copying `guide/`, `stats/` and
+compacts the remaining API pages. The browser rebuilds the declaration sidebar from the
+heading links when the two lists match exactly. After copying `guide/`, `stats/` and
 `viz/`, building [complexity-class inclusion tables](https://www.cslib.io/cslib-frontier/class-inclusions/)
 with [build.py](../tools/class_inclusions/build.py) (plus `tools/maps/` and `tools/playground/`
 when present), and copying [404.html](../docbuild/404.html), [site_shell.py](../scripts/site_shell.py)
@@ -211,8 +213,18 @@ moves the stock `doc-gen4` index to `api.html`, generates the project landing pa
 renders the maintained [workflow and registry pages](https://www.cslib.io/cslib-frontier/workflows/)
 under `workflows/`, writes the unified search index `site-search.json` (absorbing any
 `<subsite>/search-index.json` files), and injects the shared navigation bar and Command/Control-K
-search palette. A final `python3 scripts/check_docs.py --guide` verifies every internal link
-across the assembled site and logs a per-directory size breakdown before uploading. Setting the
+search palette. A final `python3 scripts/check_docs.py --guide --pack-api-pages --pack-search-index`
+packs the generated declaration HTML, checks internal links including anchors inside the packed
+HTML, and gzip-compresses `declarations/declaration-data.bmp` once the generators have read it.
+The module shell and the introduction before the first declaration remain in static HTML; module
+docstrings between declarations are packed with them. The browser decompresses the declaration
+content in place at the existing module URL and decompresses the index for API search. Viewing
+packed declarations and searching require JavaScript, top-level `await` in modules and
+`DecompressionStream` (Chrome and Edge 89, Firefox 113, Safari 16.4 or later). Trimming and
+compaction refuse an already packed tree: regenerate the documentation before running them again.
+[test_packed_api_browser.py](../scripts/test_packed_api_browser.py) checks a packed page, with
+stand-ins for doc-gen4's scripts, in headless Chromium in the site browser smoke workflow. The workflow logs a per-directory size
+breakdown before publishing. Setting the
 repository variables `DOCS_DEPLOY_TARGET=s3` and `DOCS_S3_BUCKET` (with optional
 `DOCS_S3_ENDPOINT_URL`, `DOCS_AWS_REGION` and `DOCS_AWS_*` secrets) syncs the assembled site to
 object storage, and `DOCS_PAGES_DISABLE=true` turns off GitHub Pages deployment once the site

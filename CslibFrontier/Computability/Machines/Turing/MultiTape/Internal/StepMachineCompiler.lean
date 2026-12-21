@@ -33,7 +33,7 @@ realizing machines are normalized only within this internal compiler proof. The 
 where the step machine has it between rounds, so each round pays for its callbacks and state,
 not a new traversal of the whole input.
 
-Whole-run conclusions use independent, uncharged `ComputableInBigO` bounds. An emitter may write
+Whole-run conclusions use independent, uncharged `ComputableInO` bounds. An emitter may write
 an unbounded output with constant workspace; no bound on the whole output is added.
 
 ## Main definitions
@@ -44,9 +44,9 @@ an unbounded output with constant workspace; no bound on the whole output is add
 
 ## Main results
 
-* `Turing.StepMachine.ResourceCertificate.computableInBigO_of_init`: compile a computed initial
+* `Turing.StepMachine.ResourceCertificate.computableInO_of_init`: compile a computed initial
   state, retaining the original time/workspace formulas and halting/output hypotheses.
-* `Turing.StepMachine.ResourceCertificate.computableInBigO`: the fixed-initial-state case.
+* `Turing.StepMachine.ResourceCertificate.computableInO`: the fixed-initial-state case.
 -/
 
 namespace Turing.StepMachine
@@ -122,25 +122,26 @@ lemma slotT_run_some (c : Bool) (w : List Bool) : slotT.run (some c) w = c :: w 
   | nil => rfl
   | cons b w ih => simp [ih]
 
-open ComputableInO
+open ComputableInOWithOutput
 
 variable {τ : Type} {enc : τ ↪ List Bool}
 
 /-- The value behind the recorded symbol. -/
-public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
+public lemma peek_snd : ComputableInOWithOutput Prod.snd (encPeek enc) enc
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer (Transducer.dropPrefix 2) fun p => by
     rw [Transducer.run_dropPrefix]
     obtain ⟨_ | b, t⟩ := p <;> rfl)
 
 /-- The recorded symbol. -/
-public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)
+public lemma peek_fst : ComputableInOWithOutput Prod.fst (encPeek enc) (encSilentOption encBool)
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer peekSymT fun p => by
     obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, peekSymT_run_three])
 
 /-- No symbol recorded in front of a value. -/
-public lemma peek_none : ComputableInO (fun t => ((none : Option Bool), t)) enc (encPeek enc)
+public lemma peek_none :
+    ComputableInOWithOutput (fun t => ((none : Option Bool), t)) enc (encPeek enc)
     (fun t => (enc t).length) fun t => (enc t).length :=
   of_linear (ComputableInDegree.of_transducer slotT fun t => by
     cases h : enc t with
@@ -160,9 +161,9 @@ public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool :=
 
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
-    (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
+    (hstep : ComputableInOWithOutput (fun p : σ × Option Bool => step p.1 p.2)
       (encProd encS (encSilentOption encBool)) (encAction encS) TS SS) :
-    ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
+    ComputableInOWithOutput (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
       (encPeek (encAug encS)) (encAction encS)
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
         TS (p.2.1, p.1))
@@ -221,6 +222,101 @@ lemma step_space_le (cI D SI Sm L K P P₂ sR : ℕ) (hcI : cI ≤ D) (hD : 100 
 
 /-! ### The theorem -/
 
+/-- The step machine on words: write the initial state with `I` and the flag with `Cm`, run rounds
+while the flag is not blank, then clear tape `V` and rewind the input. -/
+private noncomputable def stepTM {K : ℕ} {SI SE SN SM SC : Type*} (I : MultiTapeTM K Bool SI)
+    (E : MultiTapeTM K Bool SE) (Nm : MultiTapeTM K Bool SN) (Mm : MultiTapeTM K Bool SM)
+    (Cm : MultiTapeTM K Bool SC) (V N F C M : Fin K) (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F) :=
+  (I.seq Cm).seq ((whileCond (fun _ w => (w C).isSome) (stepRound E Nm Mm Cm V N F C M hVN hVF
+    hNF)).seq (((clearWork Bool).extendTapes (tapeEmb V)).freezeInput.seq (rewindInputOn K Bool)))
+
+/-- **The step machine on words.** If `I` writes the initial state `ws 0` and, for every round
+`n`, from the state `ws n` behind the symbol under the input head at `ps n`, `E` emits `es n` and
+`Nm` computes the next state, from which `Mm` writes the move `ms n` that takes the input head to
+`ps (n + 1)`, and `Cm` writes from every state `ws n` a flag `cs n` that is blank exactly after the
+last round `rounds`, then `stepTM` emits the words `es n`, tidily. -/
+private theorem computesTidily_stepTM {K : ℕ} {SI SE SN SM SC : Type*} {I : MultiTapeTM K Bool SI}
+    {E : MultiTapeTM K Bool SE} {Nm : MultiTapeTM K Bool SN} {Mm : MultiTapeTM K Bool SM}
+    {Cm : MultiTapeTM K Bool SC} {V N F C M : Fin K}
+    (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F) (hVC : V ≠ C)
+    (hVM : V ≠ M) (x : List Bool) (rounds : ℕ) (ws es ms cs : ℕ → List Bool)
+    (ps : ℕ → Fin (x.length + 2)) (hp₀ : ps 0 = 1)
+    (hps : ∀ n < rounds, ps (n + 1) = moveInputPos (ps n) (moveOfCell (ms n).head?))
+    (hcs : ∀ n < rounds, cs n ≠ []) (hlast : cs rounds = [])
+    {tI sI sR : ℕ} {tE sE tN sN tM sM tC sC : ℕ → ℕ}
+    (hI : TransformsTapes I (fun inp ws => inp = x ∧ ws = fun _ => [])
+      (fun _ _ ws' em => ws' = Function.update (fun _ => []) V (slot ++ ws 0) ∧ em = []) tI sI)
+    (hE : ∀ n < rounds, TransformsTapes E (fun _ v => v = Function.update (fun _ => []) V
+        (peekWord (inputSymbolAt x (ps n)) ++ ws n))
+      (fun _ v v' em => v' = v ∧ em = es n) (tE n) (sE n))
+    (hN : ∀ n < rounds, TransformsTapes Nm (fun _ v => v = Function.update (fun _ => []) V
+        (peekWord (inputSymbolAt x (ps n)) ++ ws n))
+      (fun _ v v' em => v' = Function.update v N (slot ++ ws (n + 1)) ∧ em = []) (tN n) (sN n))
+    (hM : ∀ n < rounds, TransformsTapes Mm
+      (fun _ v => v = Function.update (fun _ => []) V (slot ++ ws (n + 1)))
+      (fun _ v v' em => v' = Function.update v M (ms n) ∧ em = []) (tM n) (sM n))
+    (hC : ∀ n ≤ rounds, TransformsTapes Cm
+      (fun _ v => v = Function.update (fun _ => []) V (slot ++ ws n))
+      (fun _ v v' em => v' = Function.update v C (cs n) ∧ em = []) (tC n) (sC n))
+    (hsR : ∀ n < rounds, stepRoundSpace K (cs n).length
+      (peekWord (inputSymbolAt x (ps n)) ++ ws n).length (slot ++ ws (n + 1)).length
+        (ms n).length (sE n) (sN n) (sM n) (sC (n + 1)) ≤ sR) :
+    (stepTM I E Nm Mm Cm V N F C M hVN hVF hNF).ComputesTidilyInTimeAndSpace x
+      ((List.range rounds).map es).flatten
+      ((tI + tC 0) + ((∑ n ∈ Finset.range rounds, (stepRoundTime (cs n).length
+        (peekWord (inputSymbolAt x (ps n)) ++ ws n).length (slot ++ ws (n + 1)).length
+          (ms n).length (tE n) (tN n) (tM n) (tC (n + 1)) + 1) + 1) +
+        (3 * ((slot ++ ws rounds).length + 1) + (x.length + 2))))
+      ((sI + sC 0) + ((2 * K * sR + K) + ((slot ++ ws rounds).length + 1 + K + K))) := by
+  -- the rounds
+  let P (n : ℕ) (inp : List Bool) (p : Fin (inp.length + 2)) (v : Fin K → List Bool)
+      (em : List Bool) : Prop :=
+    inp = x ∧ p.val = (ps n).val ∧ v = stepTapes V C (ws n) (cs n) ∧
+      em = ((List.range n).map es).flatten
+  have hround : ∀ n < rounds, ∀ acc, TransformsTapesAt (stepRound E Nm Mm Cm V N F C M hVN hVF hNF)
+      (fun inp p v => P n inp p v acc) (fun inp _ _ p' v' e => P (n + 1) inp p' v' (acc ++ e))
+      (stepRoundTime (cs n).length (peekWord (inputSymbolAt x (ps n)) ++ ws n).length
+        (slot ++ ws (n + 1)).length (ms n).length (tE n) (tN n) (tM n) (tC (n + 1))) sR := by
+    intro n hn acc
+    refine (transformsTapesAt_stepRound hVN hVF hNF hVC hVM x (ps n) (c := cs n) (hE n hn)
+      (hN n hn) (hM n hn) (hC (n + 1) hn)).imp (fun _ _ _ ⟨hin, hp, hv, _⟩ => ⟨hin, hp, hv⟩) ?_
+      le_rfl (hsR n hn)
+    rintro _ _ _ _ _ _ ⟨-, -, -, rfl⟩ ⟨hin, hp, hv, rfl⟩
+    exact ⟨hin, by rw [hp, hps n hn], hv, by simp [List.range_succ]⟩
+  have hmore : ∀ n < rounds, ∀ inp p v em, P n inp p v em →
+      condAt (fun _ w => (w C).isSome) inp p v := by
+    rintro n hn inp p v em ⟨-, -, rfl, -⟩
+    obtain ⟨b, l, hbl⟩ := List.exists_cons_of_ne_nil (hcs n hn)
+    simp [condAt, stepTapes, hbl]
+  have hloop := transformsTapesAt_whileCond hround hmore
+    (R := fun inp _ v em => inp = x ∧ v = Function.update (fun _ => []) V (slot ++ ws rounds) ∧
+      em = ((List.range rounds).map es).flatten)
+    (fun _ _ _ _ ⟨hin, _, hv, he⟩ => ⟨by simp [condAt, hv, stepTapes, hlast], hin,
+      by simp [hv, stepTapes, hlast, hVC.symm], he⟩)
+  -- clear the state and rewind the input
+  have hclear := ((transformsTapes_clearWork_tapeEmb V (slot ++ ws rounds)).imp
+    (P' := fun _ v => v = Function.update (fun _ => []) V (slot ++ ws rounds))
+    (Q' := fun _ _ v' em => v' = (fun _ => []) ∧ em = []) (fun _ _ h => by simp [h])
+    (fun _ _ _ _ hv ⟨h, he⟩ => ⟨by rw [h, hv]; simp, he⟩) le_rfl le_rfl).freezeInput.imp
+    (P' := fun inp _ v => inp = x ∧ v = Function.update (fun _ => []) V (slot ++ ws rounds))
+    (fun _ _ _ h => h.2) (fun _ _ _ _ _ _ _ h => h) le_rfl le_rfl
+  have hend := transformsTapesAt_seq hclear (transformsTapesAt_rewindInput (k := K) x)
+    fun _ _ _ _ _ _ h _ => h.1
+  have hmain := transformsTapesAt_seq hloop hend fun _ _ _ _ _ _ _ ⟨hin, hv, _⟩ => ⟨hin, hv⟩
+  -- the initial state and flag
+  have hstart := transformsTapes_seq hI (hC 0 (Nat.zero_le _)) fun _ _ _ _ _ ⟨h, _⟩ => h
+  have hall := transformsTapesAt_seq hstart.transformsTapesAt hmain
+    fun _ _ _ p' _ _ ⟨_, hin, _⟩ ⟨hp', _, _, _, ⟨hv₁, _⟩, ⟨hv₂, _⟩, _⟩ =>
+      ⟨hin, by simp [hp', hp₀], by rw [hv₂, hv₁]; rfl, by simp⟩
+  refine (hall.transformsTapes ?_).imp (fun _ _ ⟨hin, hv⟩ => ⟨rfl, hin, hv⟩) ?_ ?_ ?_
+  · rintro _ _ _ _ _ _ ⟨_, _, _, _, -, ⟨_, _, _, _, -, ⟨_, _, _, _, -, ⟨hp, -⟩, -⟩, -⟩, -⟩
+    exact hp
+  · rintro _ _ _ _ _ ⟨_, _, _, _, ⟨-, -, _, _, ⟨-, rfl⟩, ⟨-, rfl⟩, rfl⟩, ⟨_, _, _, _, ⟨-, -, rfl⟩,
+      ⟨_, _, _, _, ⟨-, hv, rfl⟩, ⟨-, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+    exact ⟨hv, by simp⟩
+  · omega
+  · omega
+
 /-- **Compile step machines with plain resource-certified components.** Let the step machine
 `⟨init x, halt, step⟩` halt on the input `encIn x` after `rounds x` steps with the output
 `encOut (g x)`. If `init`, `halt` and `step` have plain resource certificates, then `g` has a tidy
@@ -232,9 +328,9 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} (init : γ → σ) (halt : σ → Bool)
     (step : σ → Option Bool → StepMachine.Action σ Bool) (g : γ → ω) (rounds : γ → ℕ)
     {TI SI : γ → ℕ} {TH SH : σ → ℕ} {TS SS : σ × Option Bool → ℕ}
-    (hinit : ComputableInO init encIn encS TI SI)
-    (hhalt : ComputableInO halt encS encBool TH SH)
-    (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
+    (hinit : ComputableInOWithOutput init encIn encS TI SI)
+    (hhalt : ComputableInOWithOutput halt encS encBool TH SH)
+    (hstep : ComputableInOWithOutput (fun p : σ × Option Bool => step p.1 p.2)
       (encProd encS (encSilentOption encBool)) (encAction encS) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
@@ -265,7 +361,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
       (encIn := encBool) (encMid := encBool) fun b : Bool => !b)).comp_linear
       (hhalt.comp (peek_snd (enc := encAug encS)).fst'))
   have fI := (peek_none (enc := encAug encS)).comp_linear
-    (hinit.prod (ComputableInO.constZero (0 : SignType)))
+    (hinit.prod (ComputableInOWithOutput.constZero (0 : SignType)))
   obtain ⟨cE, ⟨kE, SE, _, tmE, htmE⟩, -⟩ := Internal.NormalForm.inO fE
   obtain ⟨cN, ⟨kN, SN, _, tmN, htmN⟩, -⟩ := Internal.NormalForm.inO fN
   obtain ⟨cM, ⟨kM, SM, _, tmM, htmM⟩, -⟩ := Internal.NormalForm.inO fM
@@ -437,8 +533,8 @@ open MultiTapeTM
 to `S`; the whole-run output is not charged to workspace. -/
 public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) (encS : σ ↪ List Bool)
     (T S : σ → ℕ) : Prop where
-  computable_halt : ComputableInO m.halt encS encBool T S
-  computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
+  computable_halt : ComputableInOWithOutput m.halt encS encBool T S
+  computable_step : ComputableInOWithOutput (fun p : σ × Option Bool => m.step p.1 p.2)
     (encProd encS (encSilentOption encBool)) (encAction encS)
     (fun p => T p.1) fun p => S p.1
 
@@ -453,16 +549,16 @@ output `encOut (g x)`, and its steps along the run take time `tMax x` and space 
 is computable in time `O(TI x + (rounds x + 1) * (tMax x + sMax x + SI x + 1) + n)` and
 space `O(SI x + sMax x)`: the initial state bounds the states along the run, besides the steps.
 -/
-public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {encS : σ ↪ List Bool}
+public theorem ResourceCertificate.computableInO_of_init {σ γ ω : Type} {encS : σ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} {m : StepMachine σ Bool Bool} {T S : σ → ℕ}
     (hm : m.ResourceCertificate encS T S) {init : γ → σ} {TI SI : γ → ℕ}
-    (hinit : ComputableInO init encIn encS TI SI) (g : γ → ω) (rounds : γ → ℕ)
+    (hinit : ComputableInOWithOutput init encIn encS TI SI) (g : γ → ω) (rounds : γ → ℕ)
     (hrounds : ∀ x, (m.withInit (init x)).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) = ((m.withInit (init x)).run (encIn x) (rounds x)).out)
     {tMax sMax : γ → ℕ}
     (hmax : ∀ x, ∀ i ≤ rounds x, T ((m.withInit (init x)).run (encIn x) i).state ≤ tMax x ∧
       S ((m.withInit (init x)).run (encIn x) i).state ≤ sMax x) :
-    ComputableInBigO g encIn encOut
+    ComputableInO g encIn encOut
       (fun x => TI x + (rounds x + 1) * (tMax x + sMax x + SI x + 1) + (encIn x).length)
       fun x => SI x + sMax x := by
   obtain ⟨cS, hcS⟩ := hm.computable_step.length_le
@@ -507,18 +603,19 @@ public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {e
   bigO
 
 /-- **Compile a resource-certified step machine**, from its initial state: as
-`Turing.StepMachine.ResourceCertificate.computableInBigO_of_init`, in time
+`Turing.StepMachine.ResourceCertificate.computableInO_of_init`, in time
 `O((rounds x + 1) * (tMax x + sMax x + 1) + n)` and space `O(sMax x)`. -/
-public theorem ResourceCertificate.computableInBigO {σ γ ω : Type} {encS : σ ↪ List Bool}
+public theorem ResourceCertificate.computableInO {σ γ ω : Type} {encS : σ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} {m : StepMachine σ Bool Bool} {T S : σ → ℕ}
     (hm : m.ResourceCertificate encS T S) (g : γ → ω) (rounds : γ → ℕ)
     (hrounds : ∀ x, m.HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) = (m.run (encIn x) (rounds x)).out) {tMax sMax : γ → ℕ}
     (hmax : ∀ x, ∀ i ≤ rounds x,
       T (m.run (encIn x) i).state ≤ tMax x ∧ S (m.run (encIn x) i).state ≤ sMax x) :
-    ComputableInBigO g encIn encOut
+    ComputableInO g encIn encOut
       (fun x => (rounds x + 1) * (tMax x + sMax x + 1) + (encIn x).length) sMax :=
-  (hm.computableInBigO_of_init (ComputableInO.constZero m.init) g rounds hrounds hg hmax).weaken
+  (hm.computableInO_of_init
+    (ComputableInOWithOutput.constZero m.init) g rounds hrounds hg hmax).weaken
     (.of_le_linear 2 0 fun x => by simp only [Nat.add_zero]; omega) (.of_le fun x => by omega)
 
 end Turing.StepMachine

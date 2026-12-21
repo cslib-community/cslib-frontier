@@ -215,14 +215,14 @@ theorem sisEll2Advantage_mono {β β' : ℝ} (hβ : β ≤ β')
 advantage, because `‖z‖_∞ ≤ ‖z‖₂`. -/
 theorem sisEll2Advantage_le_sisAdvantage (β : ℕ)
     (S : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) :
-    sisEll2Advantage q (β : ℝ) S ≤ sisAdvantage q β S :=
+    sisEll2Advantage q (β : ℝ) S ≤ Game.succProbability (ProbComp.eval (sisExperiment q β S)) :=
   sisAdvantage_le_of_imp q _ _ S fun _ _ h => by simpa [Nat.floor_natCast] using h.isSolution
 
 /-- Whenever `√m · β ≤ β₂`, every solver's `ℓ_∞`-SIS advantage at bound `β` is at most its
 `ℓ₂`-SIS advantage at bound `β₂`, because `‖z‖₂ ≤ √m · ‖z‖_∞`. -/
 theorem sisAdvantage_le_sisEll2Advantage {β : ℕ} {β₂ : ℝ} (hβ : Real.sqrt m * β ≤ β₂)
     (S : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) :
-    sisAdvantage q β S ≤ sisEll2Advantage q β₂ S :=
+    Game.succProbability (ProbComp.eval (sisExperiment q β S)) ≤ sisEll2Advantage q β₂ S :=
   sisAdvantage_le_of_imp q _ _ S fun _ _ h =>
     h.isEll2Solution.mono (by simpa [Fintype.card_fin] using hβ)
 
@@ -267,8 +267,9 @@ such as `SIS.collisionResistantForOn_ajtaiWordHash`. -/
 theorem SISEll2.toSIS {P : SISParams} {β₁ : ℕ → ℕ} (h : SISEll2 P)
     (hβ : ∀ κ, Real.sqrt (P.m κ) * β₁ κ ≤ P.β κ) :
     SIS { P with β := β₁ } :=
-  fun S ⟨k, State, hfin, machine, c, d, hrun⟩ =>
-    negligible_of_le (h S ⟨k, State, hfin, machine, c, d, fun x => hrun ⟨x.secParam, x.matrix⟩⟩)
+  fun S hS =>
+    negligible_of_le
+      (h S (hS.congr_enc (fun x => ⟨x.secParam, x.matrix⟩) (fun _ => rfl) fun _ => rfl))
       fun κ => sisAdvantage_le_sisEll2Advantage (P.q κ) (hβ κ) (S κ)
 
 end Cslib.Crypto

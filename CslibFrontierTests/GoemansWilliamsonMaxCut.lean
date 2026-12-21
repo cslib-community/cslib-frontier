@@ -187,11 +187,12 @@ private theorem maxCutOpt_singleEdge : maxCutOpt singleEdgeEnds singleEdgeW = 1 
   refine le_antisymm ?_ ?_
   · refine csSup_le ⟨cutFraction singleEdgeEnds singleEdgeW ![true, false], ⟨_, rfl⟩⟩ ?_
     rintro _ ⟨s, rfl⟩
-    exact cutFraction_le_one singleEdgeEnds (fun _ => by norm_num [singleEdgeW]) s
+    exact cutFraction_le_one singleEdgeEnds (fun _ => by norm_num [singleEdgeW])
+      (by norm_num [singleEdgeW]) s
   · have h1 : cutFraction singleEdgeEnds singleEdgeW ![true, false] = 1 :=
       cutFraction_eq_one_of_forall_ne singleEdgeEnds (by norm_num [singleEdgeW])
         (by intro e; simp [singleEdgeEnds])
-    exact h1 ▸ cutFraction_le_maxCutOpt singleEdgeEnds (fun _ => by norm_num [singleEdgeW])
+    exact h1 ▸ cutFraction_le_maxCutOpt singleEdgeEnds (by norm_num [singleEdgeW])
       ![true, false]
 
 /-- At the endpoint `θ = π` (where `sin θ = 0` and the tangent formula's denominator vanishes),
@@ -291,6 +292,9 @@ open MeasureTheory ProbabilityTheory Real Cslib.Logic.PL
 open Cslib.Algorithms.Lean.MaxCut
 open Cslib.Algorithms.Lean.MaxTwoSAT
 open Cslib.Algorithms.Lean.MaxDicut
+open Cslib.ForMathlib.Real (DicutAngleSet mem_dicutAngleSet_iff goemansWilliamsonDicutConstant
+  goemansWilliamsonDicutConstant_lt lt_goemansWilliamsonDicutConstant
+  goemansWilliamsonDicutConstant_mul_add_cos_le)
 open scoped RealInnerProductSpace
 
 private abbrev Vec2 := EuclideanSpace ℝ (Fin 2)

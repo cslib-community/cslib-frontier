@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
-import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedKernel
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Tactic.LinarithCast
@@ -68,7 +68,8 @@ are original to this library.
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.robustBijectiveMatrix`: nonconstructively chosen family of invertible
-  submatrix-robust `n × n` matrices over `𝔽₂` (via `Matrix.exists_bijective_submatrixRobust`).
+  submatrix-robust `n × n` matrices over `𝔽₂`
+  (via `Cslib.ForMathlib.Matrix.exists_bijective_submatrixRobust`).
 
 ## Main results
 
@@ -108,22 +109,23 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Real Matrix
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Real Matrix
+open Cslib.ForMathlib.Matrix (exists_bijective_submatrixRobust)
 open scoped Finset
 
 /-! ### Chosen family of invertible submatrix-robust linear maps over `𝔽₂` -/
 
 /-- Nonconstructively chosen family of invertible submatrix-robust `n × n` matrices over `𝔽₂`. -/
 noncomputable def robustBijectiveMatrix (n : ℕ) : Matrix (Fin n) (Fin n) (ZMod 2) :=
-  Classical.choose (Matrix.exists_bijective_submatrixRobust n)
+  Classical.choose (exists_bijective_submatrixRobust n)
 
 theorem robustBijectiveMatrix_bijective (n : ℕ) :
     Function.Bijective (robustBijectiveMatrix n).mulVec :=
-  (Classical.choose_spec (Matrix.exists_bijective_submatrixRobust n)).1
+  (Classical.choose_spec (exists_bijective_submatrixRobust n)).1
 
 theorem robustBijectiveMatrix_submatrixRobust (n : ℕ) :
     (robustBijectiveMatrix n).SubmatrixRobust (Nat.sqrt (2 * n + 3)) :=
-  (Classical.choose_spec (Matrix.exists_bijective_submatrixRobust n)).2
+  (Classical.choose_spec (exists_bijective_submatrixRobust n)).2
 
 /-- `boolMulVec (robustBijectiveMatrix n)` is a bijection of `Fin n → Bool` (hence a genuine
 classical reversible `n`-qubit gate via `Quantum.Gate.ofPerm`). -/
@@ -152,16 +154,12 @@ private theorem exists_bisection_step {V_fin : Type}
     {n : ℕ} (hn : 1 ≤ n) (leaf : Fin n ↪ V_fin) (lay : Layout V_fin) :
     ∃ t < Nat.card V_fin, {i : Fin n | leaf i ∈ lay.initial t}.ncard = n / 2 := by
   let f (t : ℕ) : ℕ := {i : Fin n | leaf i ∈ lay.initial t}.ncard
-  have hf0 : f 0 = 0 := by simp only [f, Layout.initial_zero, mem_empty_iff_false, ofPred_false,
-    ncard_empty]
-  have hfV : f (Nat.card V_fin) = n := by
-    simp only [f, lay.initial_of_card_le le_rfl, mem_univ, ofPred_true, ncard_univ,
-      Nat.card_eq_fintype_card, Fintype.card_fin]
+  have hf0 : f 0 = 0 := by simp [f]
+  have hfV : f (Nat.card V_fin) = n := by simp [f, lay.initial_of_card_le le_rfl]
   have hstep (t : ℕ) (ht : t < Nat.card V_fin) : f (t + 1) ≤ f t + 1 := by
     simp only [f, lay.initial_succ ht]
     have hle1 : {i : Fin n | leaf i = lay.symm ⟨t, ht⟩}.ncard ≤ 1 :=
-      (ncard_le_one (toFinite _)).mpr fun a (ha : leaf a = _) b (hb : leaf b = _) =>
-        leaf.injective (ha.trans hb.symm)
+      (ncard_le_one (toFinite _)).mpr fun _ ha _ hb => leaf.injective (ha.trans hb.symm)
     have h1 := (ncard_le_ncard (s := {i : Fin n | leaf i ∈ insert (lay.symm ⟨t, ht⟩)
         (lay.initial t)}) (t := {i | leaf i = lay.symm ⟨t, ht⟩} ∪ {i | leaf i ∈ lay.initial t})
       (fun _ hi => hi) (toFinite _)).trans (ncard_union_le _ _)
@@ -170,28 +168,30 @@ private theorem exists_bisection_step {V_fin : Type}
   have hP : ∃ t, n / 2 ≤ f t := ⟨_, hgoal_le⟩
   have hfeq : f (Nat.find hP) = n / 2 := by
     have hspec := Nat.find_spec hP
-    rcases eq_or_lt_of_le (Nat.zero_le (Nat.find hP)) with h0 | hpos
-    · rw [← h0, hf0] at hspec ⊢; omega
+    rcases Nat.eq_zero_or_pos (Nat.find hP) with h0 | hpos
+    · rw [h0, hf0] at hspec ⊢
+      omega
     · have := Nat.find_min hP (Nat.sub_lt hpos one_pos)
       have h1 := Nat.sub_add_cancel hpos ▸
         hstep (Nat.find hP - 1) ((Nat.sub_lt hpos one_pos).trans_le (Nat.find_min' hP hgoal_le))
       omega
   refine ⟨Nat.find hP, (Nat.find_min' hP hgoal_le).lt_of_ne fun h => ?_, hfeq⟩
-  rw [h, hfV] at hfeq; omega
+  rw [h, hfV] at hfeq
+  omega
 
 /-- **Shared finite closed-set bisection supply-demand inequality** on a compiled multigraph `G`
 with embedded leaves `leaf : Fin m ↪ V_fin`. Every closed set (`edgeCut = ∅`) takes either at most
 `slack + e_defic` or at least `m - (slack + e_defic)` leaves; at the bisection step `t` where
 `lay.initial t` contains `m / 2` leaves, `lay.initial t \ W` cannot have intermediate size, forcing
-component `W` to contain at least `m - (slack + e_defic)` leaves and bounding `cycleRankOn W`. -/
+component `W` to contain at least `m - (slack + e_defic)` leaves, bounding `connectedRankOn W`. -/
 private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
-    [Finite E_fin]
+    [Finite V_fin] [Finite E_fin]
     (G : Multigraph V_fin E_fin) (lay : Layout V_fin)
     {A η C_lay : ℝ} (hAη : 0 ≤ A + η)
     (hlay : ∀ t (ht : t < Nat.card V_fin),
       G.frontier lay t ⊆ G.touching (G.component (lay.symm ⟨t, ht⟩)) ∧
       ((G.frontier lay t).ncard : ℝ) ≤
-        (A + η) * G.cycleRankOn (G.component (lay.symm ⟨t, ht⟩)) + η * Nat.card V_fin + C_lay)
+        (A + η) * G.connectedRankOn (G.component (lay.symm ⟨t, ht⟩)) + η * Nat.card V_fin + C_lay)
     {m s : ℕ} {w_r : ℝ} (hm : 1 ≤ m) (hw : 0 < w_r) (leaf : Fin m ↪ V_fin)
     {M_pol : Matrix (Fin m) (Fin m) (ZMod 2)} {e_defic c_edge slack : ℝ}
     (hc_edge : 0 < c_edge)
@@ -199,22 +199,22 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
     (hcr_le : ∀ P : Set V_fin,
       (M_pol.cutRank {j | leaf j ∈ P} : ℝ) ≤ c_edge * (G.edgeCut P).ncard + slack)
     (hρ_comp : ∀ Comp : Set V_fin, G.edgeCut Comp = ∅ → Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-      w_r * (G.cycleRankOn Comp : ℝ) + ({j : Fin m | leaf j ∈ Comp}.ncard : ℝ) ≤
+      w_r * (G.connectedRankOn Comp : ℝ) + ({j : Fin m | leaf j ∈ Comp}.ncard : ℝ) ≤
         w_r * ((s : ℝ) + 1))
     (hsmall_slack : 4 * (slack + e_defic) + 4 ≤ (m : ℝ)) :
     w_r * ((m : ℝ) / 2 - 1 - (slack + e_defic)) ≤
       c_edge * ((A + η) * (w_r * ((s : ℝ) + 1) - m + (slack + e_defic)) +
         w_r * η * Nat.card V_fin + w_r * C_lay) := by
   obtain ⟨t, ht_lt, hXt⟩ := exists_bisection_step hm leaf lay
+  have hsmall_side (Pset : Set V_fin) (hP : G.edgeCut Pset = ∅)
+      (hPhalf : {j | leaf j ∈ Pset}.ncard ≤ m / 2) :
+      ({j | leaf j ∈ Pset}.ncard : ℝ) ≤ slack + e_defic := by
+    have hcrP := hcr_le Pset
+    rw [hP, ncard_empty, Nat.cast_zero, mul_zero, zero_add] at hcrP
+    linarith [ncard_le_cutRank_add_of_bisection hbis_M hPhalf]
   have hclosed_dich (Qset : Set V_fin) (hQ : G.edgeCut Qset = ∅) :
       ({j | leaf j ∈ Qset}.ncard : ℝ) ≤ slack + e_defic ∨
         (m : ℝ) - (slack + e_defic) ≤ ({j | leaf j ∈ Qset}.ncard : ℝ) := by
-    have hsmall_side (Pset : Set V_fin) (hP : G.edgeCut Pset = ∅)
-        (hPhalf : {j | leaf j ∈ Pset}.ncard ≤ m / 2) :
-        ({j | leaf j ∈ Pset}.ncard : ℝ) ≤ slack + e_defic := by
-      have hcrP := hcr_le Pset
-      rw [hP, ncard_empty, Nat.cast_zero, mul_zero, zero_add] at hcrP
-      linarith [ncard_le_cutRank_add_of_bisection hbis_M hPhalf]
     by_cases hh : {j | leaf j ∈ Qset}.ncard ≤ m / 2
     · exact Or.inl (hsmall_side Qset hQ hh)
     · refine Or.inr ?_
@@ -235,29 +235,27 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
     have hB_cut : G.edgeCut Bset = ∅ := Multigraph.edgeCut_sdiff_eq_empty hW_cut hfront_W
     have hB_sub : {j | leaf j ∈ Bset} ⊆ {j | leaf j ∈ lay.initial t} := fun _ hj => hj.1
     have hinit_sub : {j | leaf j ∈ lay.initial t} ⊆ {j | leaf j ∈ Bset} ∪ {j | leaf j ∈ W} :=
-      fun j hj => (em (leaf j ∈ W)).elim Or.inr fun hjW => Or.inl ⟨hj, hjW⟩
+      fun _ hj => (em _).elim Or.inr fun hjW => Or.inl ⟨hj, hjW⟩
     rcases hclosed_dich Bset hB_cut with hBs | hBl <;>
       cast_linarith [(ncard_le_ncard hB_sub (toFinite _)).trans_eq hXt,
         hXt ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)]
-  have hw_ρ_le : w_r * (G.cycleRankOn W : ℝ) ≤ w_r * ((s : ℝ) + 1) - m + (slack + e_defic) := by
+  have hw_ρ_le : w_r * (G.connectedRankOn W : ℝ) ≤ w_r * ((s : ℝ) + 1) - m + (slack + e_defic) := by
     linarith [hρ_comp W hW_cut (G.ncard_component_le_ncard_touching_add_one _)]
   have hw_front_le : w_r * ((G.frontier lay t).ncard : ℝ) ≤
       (A + η) * (w_r * ((s : ℝ) + 1) - m + (slack + e_defic)) +
         w_r * η * Nat.card V_fin + w_r * C_lay := by
-    linarith [mul_le_mul_of_nonneg_left hfront_le hw.le,
-      mul_le_mul_of_nonneg_left hw_ρ_le hAη]
+    linarith [mul_le_mul_of_nonneg_left hfront_le hw.le, mul_le_mul_of_nonneg_left hw_ρ_le hAη]
   have hcr_t : _ ≤ c_edge * ((G.frontier lay t).ncard : ℝ) + slack := hcr_le (lay.initial t)
   have hdem : (m : ℝ) / 2 - 1 - (slack + e_defic) ≤ c_edge * ((G.frontier lay t).ncard : ℝ) := by
     linarith [hbis_M {j | leaf j ∈ lay.initial t} hXt]
-  linarith [mul_le_mul_of_nonneg_left hdem hw.le,
-    mul_le_mul_of_nonneg_left hw_front_le hc_edge.le]
+  linarith [mul_le_mul_of_nonneg_left hdem hw.le, mul_le_mul_of_nonneg_left hw_front_le hc_edge.le]
 
 /-- Pure real arithmetic contradiction combining `finite_bisection_supply_demand` with sublinear
 error and slack bounds when `s ≤ (1 + w_r / (2 * c_edge * A) - ε₀) * n`. -/
 private theorem step_contradiction_of_supply_demand {A η C_lay w_r c_edge ε₀ n_r s_r V_r
     γ_coeff sub_err : ℝ}
-    (hA : 0 < A) (_hη_pos : 0 < η) (hη_le_A : η ≤ A) (hw : 1 ≤ w_r) (hc_edge : 0 < c_edge)
-    (hε₀ : 0 < ε₀) (hn : 24 ≤ n_r) (_hs_nn : 0 ≤ s_r) (hγ_nn : 0 ≤ γ_coeff) (hsub_nn : 0 ≤ sub_err)
+    (hA : 0 < A) (hη_nn : 0 ≤ η) (hη_le_A : η ≤ A) (hw : 1 ≤ w_r) (hc_edge : 0 < c_edge)
+    (hε₀ : 0 < ε₀) (hn : 1 ≤ n_r) (hγ_nn : 0 ≤ γ_coeff) (hsub_nn : 0 ≤ sub_err)
     (hsize : s_r ≤ (1 + w_r / (2 * c_edge * A) - ε₀) * n_r)
     (hV : V_r ≤ 2 * n_r + 6 * s_r + 2)
     (hη_bound : η * (7 * (1 + w_r / (2 * c_edge * A)) + 3) ≤ A * ε₀ / 4)
@@ -268,7 +266,6 @@ private theorem step_contradiction_of_supply_demand {A η C_lay w_r c_edge ε₀
       c_edge * ((A + η) * (w_r * (s_r + 1) - w_r * n_r + (γ_coeff * n_r + sub_err)) +
         w_r * η * V_r + w_r * C_lay)) : False := by
   set c_star := 1 + w_r / (2 * c_edge * A)
-  have hc_star_pos : 1 < c_star := lt_add_of_pos_right 1 (by positivity)
   have hs_ub : s_r ≤ c_star * n_r :=
     hsize.trans (mul_le_mul_of_nonneg_right (by linarith) (by linarith))
   have hmain : c_edge * A * (w_r * (s_r - n_r)) ≤
@@ -282,19 +279,19 @@ private theorem step_contradiction_of_supply_demand {A η C_lay w_r c_edge ε₀
     have hsum_ub : s_r - n_r + V_r ≤ (7 * c_star + 3) * n_r := by linarith
     have h1 := mul_le_mul_of_nonneg_left hsum_ub (by positivity : 0 ≤ c_edge * w_r * η)
     have h2 := mul_le_mul_of_nonneg_left hη_bound (by positivity : 0 ≤ c_edge * w_r * n_r)
-    nlinarith
-  have hslack_coef : w_r + c_edge * (A + η) ≤ w_r + 2 * c_edge * A := by
+    linarith [show c_edge * w_r * η * ((7 * c_star + 3) * n_r) =
+        c_edge * w_r * n_r * (η * (7 * c_star + 3)) by ring]
+  have hslack : w_r + c_edge * (A + η) ≤ w_r + 2 * c_edge * A := by
     linarith [mul_le_mul_of_nonneg_left hη_le_A hc_edge.le]
   have hγ_term : (w_r + c_edge * (A + η)) * (γ_coeff * n_r) ≤
       w_r * c_edge * A * ε₀ / 4 * n_r := by
-    have hn0 : 0 ≤ n_r := by linarith
-    linarith [mul_le_mul_of_nonneg_right hslack_coef (mul_nonneg hγ_nn hn0),
-      mul_le_mul_of_nonneg_right hγ_bound hn0]
+    linarith [mul_le_mul_of_nonneg_right hslack (by positivity : 0 ≤ γ_coeff * n_r),
+      mul_le_mul_of_nonneg_right hγ_bound (by positivity : 0 ≤ n_r)]
   have hsub_term : (w_r + c_edge * (A + η)) * sub_err +
       w_r + c_edge * ((A + η) * w_r + w_r * C_lay) ≤
       w_r * c_edge * A * ε₀ / 4 * n_r := by
     have hcw : 0 ≤ c_edge * w_r := by positivity
-    linarith [mul_le_mul_of_nonneg_right hslack_coef hsub_nn,
+    linarith [mul_le_mul_of_nonneg_right hslack hsub_nn,
       mul_le_mul_of_nonneg_left hη_le_A hcw, mul_le_mul_of_nonneg_left (le_abs_self C_lay) hcw]
   have hpos : 0 < w_r * c_edge * A * ε₀ / 4 * n_r := by positivity
   linarith
@@ -328,12 +325,11 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
           c_edge * (net.G.edgeCut P).ncard + (γ_coeff * n + c_slack)) →
       (∀ Comp : Set net.V, net.G.edgeCut Comp = ∅ →
         Comp.ncard ≤ (net.G.touching Comp).ncard + 1 →
-        w_nat * net.G.cycleRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤
+        w_nat * net.G.connectedRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤
           w_nat * (twoQubitCount C + 1)) →
       False := by
   set w_r : ℝ := (w_nat : ℝ)
   have hw_ge_one : 1 ≤ w_r := by dsimp only [w_r]; exact_mod_cast hw_pos
-  have hw_pos_r : 0 < w_r := by linarith
   set ε₀ : ℝ := min ε (w_r / (2 * c_edge * A))
   have hε₀ : 0 < ε₀ := lt_min hε (by positivity)
   set Bcoef : ℝ := 7 * (1 + w_r / (2 * c_edge * A)) + 3
@@ -353,29 +349,32 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
   have hn24_r : (24 : ℝ) ≤ n := mod_cast hn24
   refine ⟨hn24, fun {_ _ _ C} net leaf hsize_orig hcr_bound hρ_comp => ?_⟩
   have hsize : (twoQubitCount C : ℝ) ≤ (1 + w_r / (2 * c_edge * A) - ε₀) * n :=
-    hsize_orig.trans (mul_le_mul_of_nonneg_right
-      (by linarith [min_le_left ε (w_r / (2 * c_edge * A))]) (Nat.cast_nonneg n))
+    hsize_orig.trans (by gcongr; exact min_le_left _ _)
   have hρ_r (Comp : Set net.V) (hcut : net.G.edgeCut Comp = ∅)
-      (hconn : Comp.ncard ≤ (net.G.touching Comp).ncard + 1) :
-      w_r * (net.G.cycleRankOn Comp : ℝ) + ({j | leaf j ∈ Comp}.ncard : ℝ) ≤
+      (hcard : Comp.ncard ≤ (net.G.touching Comp).ncard + 1) :
+      w_r * (net.G.connectedRankOn Comp : ℝ) + ({j | leaf j ∈ Comp}.ncard : ℝ) ≤
         w_r * ((twoQubitCount C : ℝ) + 1) := by
-    dsimp only [w_r]; exact_mod_cast hρ_comp Comp hcut hconn
+    dsimp only [w_r]
+    exact_mod_cast hρ_comp Comp hcut hcard
   obtain ⟨lay, hlay⟩ := hC_lay net.V net.E net.G net.loopless net.maxDeg
-  have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  have hm_pos : 1 ≤ m_fn n := mod_cast
-    (one_le_mul_of_one_le_of_one_le hw_ge_one (by linarith)).trans_eq (hm_eq n).symm
+  have hm_pos : 1 ≤ m_fn n := by
+    exact_mod_cast (one_le_mul_of_one_le_of_one_le hw_ge_one (by linarith)).trans_eq (hm_eq n).symm
+  have hsub_le : (c_slack : ℝ) + (e_fn n : ℝ) ≤ ((4 * (2 * Nat.sqrt n + 1) + 6 : ℕ) : ℝ) := by
+    exact_mod_cast he_le n
   have hfin := finite_bisection_supply_demand (w_r := w_r) (e_defic := (e_fn n : ℝ)) net.G lay
-    (by positivity) (fun t ht => hlay t ht t le_rfl (by omega)) hm_pos hw_pos_r leaf hc_edge
+    (by positivity) (fun t ht => hlay t ht t le_rfl (by omega)) hm_pos (by positivity) leaf hc_edge
     (hbis_M n) hcr_bound hρ_r
-    (by rw [hm_eq n]; cast_linarith [he_le n, mul_le_mul_of_nonneg_right hw_ge_one hn_nn,
-      mul_le_mul_of_nonneg_right hγ_le hn_nn])
+    (by
+      rw [hm_eq n]
+      nlinarith [mul_le_mul_of_nonneg_right hw_ge_one (Nat.cast_nonneg n),
+        mul_le_mul_of_nonneg_right hγ_le (Nat.cast_nonneg n)])
   have h4B : 0 < 4 * Bcoef := by positivity
   exact step_contradiction_of_supply_demand (C_lay := C_lay) (w_r := w_r) (c_edge := c_edge)
     (γ_coeff := γ_coeff) (sub_err := (c_slack : ℝ) + (e_fn n : ℝ))
-    hA hη (min_le_left _ _) hw_ge_one hc_edge hε₀ hn24_r (Nat.cast_nonneg _)
-    hγ_nn (by positivity) hsize net.card_V_le
+    hA hη.le (min_le_left _ _) hw_ge_one hc_edge hε₀ (by linarith) hγ_nn (by positivity)
+    hsize net.card_V_le
     (by linarith [(le_div_iff₀ h4B).mp (min_le_right A (A * ε₀ / (4 * Bcoef)))]) hγ_bound
-    (by cast_nlinarith [he_le n, herrn, mul_pos hc_edge hA])
+    (by rw [add_assoc]; exact (by gcongr : _ ≤ (w_r + 2 * c_edge * A) * _ + _).trans herrn)
     (by rw [hm_eq n] at hfin; linarith)
 
 private theorem switched_coeff_eq (k c_sw : ℝ) (hk : k ≠ 0)
@@ -390,10 +389,9 @@ private theorem rat_sub_mul_le_switched {k c_sw c_rat ε : ℝ} (hk : 0 < k) (n 
     (hsw : 1 + 2 * π / (3 * k * arccos (5 / 6)) = c_sw)
     (hrat : c_rat ≤ 1 + (457597 / 100000 - 1) / k) :
     (c_rat - ε) * (n : ℝ) ≤ (c_sw - ε) * (n : ℝ) := by
-  refine mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg n)
-  have hnum : 457597 / 100000 - 1 ≤ 2 * π / (3 * arccos (5 / 6)) := by
-    linarith [Switched.circuitCoefficient_ge_457597]
-  have hdiv := div_le_div_of_nonneg_right hnum hk.le
+  gcongr
+  have hdiv : (457597 / 100000 - 1) / k ≤ 2 * π / (3 * arccos (5 / 6)) / k :=
+    div_le_div_of_nonneg_right (by linarith [Switched.circuitCoefficient_ge_457597]) hk.le
   rw [div_div, mul_right_comm 3 _ k] at hdiv
   linarith
 
@@ -411,7 +409,7 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
           c_edge * (net.G.edgeCut P).ncard + (γ_coeff * n + c_slack)) →
       (∀ Comp : Set net.V, net.G.edgeCut Comp = ∅ →
         Comp.ncard ≤ (net.G.touching Comp).ncard + 1 →
-        net.G.cycleRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
+        net.G.connectedRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
       False := by
   have hev := eventually_compiledQuantumNet_contradiction hA hlayout (w_nat := 1)
     (c_slack := c_slack) le_rfl (c_edge := c_edge) (ε := ε) (γ_coeff := γ_coeff)
@@ -424,10 +422,10 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
   filter_upwards [hev] with n ⟨hn24, hcontra⟩
   exact ⟨hn24, fun net leaf hsize hcr hρ =>
     hcontra net leaf (by simpa only [Nat.cast_one] using hsize) hcr
-      fun Comp hcut hconn => by simpa only [one_mul] using hρ Comp hcut hconn⟩
+      fun Comp hcut hcard => by simpa only [one_mul] using hρ Comp hcut hcard⟩
 
 /-- Shared exponential-decay driver on `hardMatrix n`: converts a single-cut inequality
-`val_sq * 2 ^ cutRank ≤ 4 * 2 ^ (c_edge * edgeCut)` and component cycle-rank bound into
+`val_sq * 2 ^ cutRank ≤ 4 * 2 ^ (c_edge * edgeCut)` and a bound on `connectedRankOn` into
 `val_sq ≤ 2 ^ (-γ_sq * n)` below `(1 + 1 / (2 * c_edge * A) - ε) * n` two-qubit gates. -/
 private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
     {A : ℝ} (hA : 0 < A) (hlayout : LayoutBound d A) {c_edge ε : ℝ}
@@ -441,7 +439,7 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
             4 * (2 : ℝ) ^ (c_edge * ((net.G.edgeCut P).ncard : ℝ))) →
         (∀ Comp : Set net.V, net.G.edgeCut Comp = ∅ →
           Comp.ncard ≤ (net.G.touching Comp).ncard + 1 →
-          net.G.cycleRankOn Comp + {i | leaf i ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
+          net.G.connectedRankOn Comp + {i | leaf i ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
         val_sq ≤ (2 : ℝ) ^ (-γ_sq * n) := by
   set ε₀ := min ε (1 / (2 * c_edge * A))
   have hε₀ : 0 < ε₀ := lt_min hε (by positivity)
@@ -449,18 +447,16 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
   have hγ : 0 < γ_sq := by positivity
   have hγ_le : γ_sq ≤ 1 / 8 := by
     have hAε : c_edge * A * ε₀ ≤ 1 / 2 :=
-      calc c_edge * A * ε₀ ≤ c_edge * A * (1 / (2 * c_edge * A)) := by
-            gcongr; exact min_le_right _ _
-        _ = 1 / 2 := by field_simp
+      (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity) :
+        c_edge * A * ε₀ ≤ c_edge * A * (1 / (2 * c_edge * A))).trans_eq
+        (by field_simp)
     dsimp only [γ_sq]
     rw [div_le_iff₀ (by positivity)]
     linarith [mul_pos hc_edge hA]
   refine ⟨γ_sq, hγ, ?_⟩
   have hev := eventually_hardMatrix_contradiction hA hlayout (c_slack := 2) (by norm_num)
-    hc_edge hε hγ.le (by linarith)
-    (le_of_eq (by dsimp only [γ_sq, ε₀]; field_simp))
-  filter_upwards [hev] with n ⟨hn24, hcontra⟩
-  refine ⟨hn24, fun net leaf val_sq hsize hcut_le hρ_le => ?_⟩
+    hc_edge hε hγ.le (by linarith) (le_of_eq (by dsimp only [γ_sq, ε₀]; field_simp))
+  refine hev.mono fun n ⟨hn24, hcontra⟩ => ⟨hn24, fun net leaf val_sq hsize hcut_le hρ_le => ?_⟩
   by_contra! hgt
   refine hcontra net leaf hsize (fun P => ?_) hρ_le
   have hlt : (2 : ℝ) ^ (-γ_sq * n +
@@ -496,7 +492,7 @@ theorem eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound {d : ℕ} (
     (fun P => by
       rw [Real.rpow_mul two_pos.le, show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num, Real.rpow_natCast]
       exact net.sq_quantumCorrelation_mul_le x₀ (hardMatrix n) P)
-    net.cycleRank_leafIn_le
+    net.connectedRankOn_leafIn_le
   have hrhs_sq : (2 : ℝ) ^ (-γ_sq * n) = ((2 : ℝ) ^ (-(γ_sq / 2) * n)) ^ 2 := by real_log
   exact (sq_le_sq.mp (hsq.trans_eq hrhs_sq)).trans_eq (abs_of_pos (by positivity))
 
@@ -544,24 +540,18 @@ private theorem eventually_lt_twoQubitCount_bqp_hardForm_of_decay {a : ℝ}
   by_contra! hsize
   have hlt : (2 : ℝ) ^ (-γ * n) < 1 / 3 := by real_log [h2, show (3 : ℝ) < 4 by norm_num]
   have hub := hn N e q_out x₀ C hbond hsize
-  have hpt (y : Fin n → Bool) :
-      (1 / 3 : ℝ) ≤ (if y ∈ {x | hardForm n x} then (1 : ℝ) else -1) *
-        (2 * quantumAcceptProb C q_out e x₀ y - 1) := by
-    have hy := hbqp y
-    simp only [mem_ofPred_eq]
-    split_ifs at hy ⊢ <;> linarith
   have hcorr_ge :
       1 / 3 ≤ quantumCorrelation {x | hardForm n x} (quantumAcceptProb C q_out e x₀) := by
     rw [quantumCorrelation, le_div_iff₀ (by positivity)]
-    calc (1 / 3 : ℝ) * (2 : ℝ) ^ n
-        = ∑ _y : Fin n → Bool, (1 / 3 : ℝ) := by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-              Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-            ring
+    calc (1 / 3 : ℝ) * (2 : ℝ) ^ n = ∑ _y : Fin n → Bool, (1 / 3 : ℝ) := by
+            simp [Finset.sum_const, mul_comm]
       _ ≤ ∑ y : Fin n → Bool,
             (if y ∈ {x | hardForm n x} then (1 : ℝ) else -1) *
               (2 * quantumAcceptProb C q_out e x₀ y - 1) :=
-          Finset.sum_le_sum fun y _ => hpt y
+          Finset.sum_le_sum fun y _ => by
+            have hy := hbqp y
+            simp only [mem_ofPred_eq]
+            split_ifs at hy ⊢ <;> linarith
       _ = _ := Finset.sum_congr rfl fun y _ => by split_ifs <;> rfl
   linarith [le_abs_self (quantumCorrelation {x | hardForm n x} (quantumAcceptProb C q_out e x₀))]
 
@@ -641,7 +631,7 @@ theorem eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound {d : ℕ} (hd : 
   classical
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e q_out hmodel
   refine hcontra net net.leafIn (by convert hsize using 3; ring) (fun P => ?_)
-    net.cycleRank_leafIn_le
+    net.connectedRankOn_leafIn_le
   have hsr_up := net.signRank_uqp_le x₀ huqp P
   change Communication.signRank
     (fun a b => BitString.quadForm (hardMatrix n)
@@ -650,7 +640,7 @@ theorem eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound {d : ℕ} (hd : 
   have hsr_lo := Communication.two_pow_cutRank_le_signRank_quadForm_sq
     (hardMatrix n) {i | net.leafIn i ∈ P}
   have hpow : 2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank {i | net.leafIn i ∈ P} ≤
-      2 ^ (4 * (net.G.edgeCut P).ncard + 4) := by
+      2 ^ (4 * (net.G.edgeCut P).ncard + 4) :=
     calc 2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank {i | net.leafIn i ∈ P}
         ≤ (3 * 4 ^ (net.G.edgeCut P).ncard) ^ 2 := hsr_lo.trans (Nat.pow_le_pow_left hsr_up 2)
       _ = 9 * 2 ^ (4 * (net.G.edgeCut P).ncard) := by
@@ -730,7 +720,7 @@ theorem eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound {d : ℕ} (h
     (fun P => by
       simpa only [one_mul, Real.rpow_natCast] using
         net.sq_fidelity_phaseState_mul_le x₀ (hardMatrix n) P)
-    net.cycleRank_leafOut_le
+    net.connectedRankOn_leafOut_le
 
 /-- **Median-switched quadratic phase-state preparation fidelity decay (`2.787986 n`).** -/
 theorem eventually_fidelity_phaseState_hardMatrix_le_switched {ε : ℝ} (hε : 0 < ε) :
@@ -797,12 +787,8 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
     (fun n => 2 * n) (fun n => by push_cast; rfl)
     (fun n => 2 * Nat.sqrt (2 * n + 3) + 1)
     (fun n => by
-      have hsq : Nat.sqrt (2 * n + 3) ≤ 2 * Nat.sqrt n + 1 := by
-        apply Nat.le_of_lt_succ
-        rw [Nat.sqrt_lt]
-        have h := Nat.lt_succ_sqrt' n
-        rw [Nat.succ_eq_add_one] at h
-        nlinarith
+      have : Nat.sqrt (2 * n + 3) ≤ 2 * Nat.sqrt n + 1 :=
+        Nat.le_of_lt_succ (Nat.sqrt_lt.mpr (by have := Nat.lt_succ_sqrt n; nlinarith))
       omega)
     (fun n => linBlockMatrix n (robustBijectiveMatrix n) +
       (linBlockMatrix n (robustBijectiveMatrix n))ᵀ)
@@ -812,7 +798,7 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
   by_contra! hsize
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e (e ⟨0, by omega⟩) hmodel
   refine hcontra net net.leaf2n (by convert hsize using 3; push_cast; field_simp) (fun P => ?_)
-    net.cycleRank_leaf2n_le
+    net.connectedRankOn_leaf2n_le
   simp only [one_mul, zero_mul, Nat.cast_zero, add_zero]
   exact_mod_cast net.cutRank_linBlockMatrix_le x₀ hlin P
 

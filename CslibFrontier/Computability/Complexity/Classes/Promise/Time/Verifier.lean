@@ -51,6 +51,8 @@ itself is open.
 
 public section
 
+open Cslib.ForMathlib.ENNReal (two_div_three_le_natCast_div_two_pow_iff)
+
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM
@@ -74,8 +76,8 @@ least two thirds of the strings of length `ℓ a` together with each yes-instanc
 least two thirds of them together with each no-instance. -/
 theorem mem_PromiseBPTIME_of_verifier {Q : PromiseProblem α} {V : α × List Bool → Bool}
     {ℓ : α → ℕ} {t : ℕ → ℕ} {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encProd enc encBits) encBool T S)
+    (hℓ : ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C)
     (hyes : ∀ a ∈ Q.yes, 2 * 2 ^ ℓ a ≤ 3 * acceptCount V a (ℓ a))
     (hno : ∀ a ∈ Q.no, 2 * 2 ^ ℓ a ≤ 3 * acceptCount (fun p => !V p) a (ℓ a)) :
@@ -83,10 +85,10 @@ theorem mem_PromiseBPTIME_of_verifier {Q : PromiseProblem α} {V : α × List Bo
   obtain ⟨c₁, c₂, k, State, hfinite, machine, hmachine⟩ := exists_machine_sampleVerify hℓ hV ht
   refine ⟨c₁, c₂, k, State, hfinite, machine, fun a => ⟨(hmachine a).1, fun ha => ?_, fun ha => ?_⟩⟩
   · rw [(hmachine a).2, uniformList_map_verdict_apply,
-      ENNReal.two_div_three_le_natCast_div_two_pow_iff]
+      two_div_three_le_natCast_div_two_pow_iff]
     simpa only [beq_true] using hyes a ha
   · rw [(hmachine a).2, uniformList_map_verdict_apply,
-      ENNReal.two_div_three_le_natCast_div_two_pow_iff]
+      two_div_three_le_natCast_div_two_pow_iff]
     simpa only [beq_false] using hno a ha
 
 /-- **A linear-time verifier for promise-problem probabilistic time.** A promise problem in
@@ -98,7 +100,8 @@ tests whether the output is `[true]`. -/
 theorem exists_verifier_of_mem_PromiseBPTIME {Q : PromiseProblem α} {t : ℕ → ℕ}
     (hQ : Q ∈ PromiseBPTIME enc t) :
     ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
+      ComputableInOWithOutput V (encProd enc encBits) encBool
+        (fun p => (encProd enc encBits p).length)
         (fun p => (encProd enc encBits p).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ Q.yes → 2 * 2 ^ L ≤ 3 * acceptCount V a L) ∧
@@ -114,7 +117,7 @@ theorem exists_verifier_of_mem_PromiseBPTIME {Q : PromiseProblem α} {t : ℕ �
       le_trans (by nlinarith) hL
     rw [← machine.eval_runClosed_eq_of_halted _ hT hhalt,
       MultiTapePTM.eval_runClosed_eq_map_coins,
-      BitString.uniformList_map_apply, ENNReal.two_div_three_le_natCast_div_two_pow_iff] at hyes hno
+      BitString.uniformList_map_apply, two_div_three_le_natCast_div_two_pow_iff] at hyes hno
     refine ⟨fun ha => ?_, fun ha => ?_⟩
     · simpa only [acceptCount, V, decide_eq_true_eq] using hyes ha
     · refine (hno ha).trans (Nat.mul_le_mul_left 3 (Finset.card_le_card fun w hw => ?_))

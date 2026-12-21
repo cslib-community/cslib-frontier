@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Fixed exponential time has measure zero in `E`
@@ -23,7 +24,7 @@ For each `k`, the class `DTIME (2 ^ (k * n))` has p-measure zero, hence measure 
 With the Measure Conservation Theorem this separates every such class from `E`
 (`Cslib.Complexity.Measure.DTIME_ssubset_E`). Every finite set of languages in `E`, in particular
 every singleton, has p-measure zero (`Cslib.Complexity.Measure.hasPMeasureZero_singleton`,
-`Set.Finite.hasPMeasureZero`) [Lutz, Lemma 3.12(a)][Lutz1992], and so does
+`Cslib.Complexity.Measure.hasPMeasureZero_of_finite`) [Lutz, Lemma 3.12(a)][Lutz1992], and so does
 `P` (`Cslib.Complexity.Measure.hasPMeasureZero_P`).
 
 The martingale (`Cslib.Complexity.Measure.TimeMartingale.martingale`) is the weighted sum, over
@@ -64,7 +65,7 @@ specialized to the clocked machines.
   and measure zero in `E`.
 * `Cslib.Complexity.Measure.DTIME_ssubset_E`: `DTIME (2 ^ (k * n)) ⊂ E`.
 * `Cslib.Complexity.Measure.hasPMeasureZero_singleton`,
-  `Set.Finite.hasPMeasureZero`: finite sets of languages in `E` have
+  `Cslib.Complexity.Measure.hasPMeasureZero_of_finite`: finite sets of languages in `E` have
   p-measure zero.
 * `Cslib.Complexity.Measure.hasPMeasureZero_P`: `P` has p-measure zero.
 
@@ -217,7 +218,7 @@ bit `i` on. -/
 theorem exists_predicts_iff {k : ℕ} {A : Set (List Bool)}
     (hA : A ∈ DTIME encBits fun n => 2 ^ (k * n)) :
     ∃ i, ∀ j, i ≤ j → (predicts k i j = true ↔ stdWord j ∈ A) := by
-  obtain ⟨c₁, c₂, s, hdec⟩ := hA
+  obtain ⟨c₁, c₂, hdec⟩ := hA
   obtain ⟨g, ⟨kt, State, hfinite, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hdec
   obtain ⟨i, hi, hrun⟩ := exists_index_runIndexed_eq tm
     (t := fun x => c₁ * 2 ^ (k * x.length) + c₂) (fun x => (htm x).runFrom_of_le le_rfl) (c₁ + c₂)
@@ -288,7 +289,7 @@ theorem hasPMeasureZero_singleton {A : Set (List Bool)} (hA : A ∈ E encBits) :
 
 /-- **Every finite set of languages in `E` has p-measure zero** [Lutz, Lemma 3.12(a)][Lutz1992].
 -/
-theorem _root_.Set.Finite.hasPMeasureZero {X : Set (Set (List Bool))} (hX : X.Finite)
+theorem hasPMeasureZero_of_finite {X : Set (Set (List Bool))} (hX : X.Finite)
     (hXE : X ⊆ E encBits) : HasPMeasureZero X :=
   Set.biUnion_of_singleton X ▸
     hasPMeasureZero_biUnion hX fun _ hA => hasPMeasureZero_singleton (hXE hA)

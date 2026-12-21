@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
+import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 
@@ -41,6 +41,9 @@ public section
 namespace Cslib.PCP
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (interpolateLast specializeLast_interpolateLast
+  degreeOf_last_interpolateLast_le degreeOf_castSucc_interpolateLast_le
+  degreeOf_toMvPolynomial_le)
 
 variable {F A V : Type*} [Field F] [Fintype A] [Fintype V] {k : ℕ}
 

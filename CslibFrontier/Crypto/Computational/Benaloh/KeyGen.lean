@@ -86,7 +86,7 @@ public section
 
 namespace Cslib.Crypto.Benaloh
 
-open Probability Turing.MultiTapeTM Encryption
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Prime-residuosity parameter descriptors -/
@@ -212,9 +212,9 @@ theorem exists_nonRthResidue (d : PrimeResiduosityDesc) :
   have hord : orderOf g = d.p - 1 := by
     rw [orderOf_eq_card_of_forall_mem_zpowers hg, Nat.card_eq_fintype_card,
       ZMod.card_units_eq_totient, Nat.totient_prime d.prime_p]
-  let y : (ZMod d.modulus)ˣ := (ZMod.unitsChineseRemainder d.coprime_pq).symm (g, 1)
+  let y : (ZMod d.modulus)ˣ := (unitsChineseRemainder d.coprime_pq).symm (g, 1)
   refine ⟨y, fun hy => ?_⟩
-  have hy1 : ((ZMod.unitsChineseRemainder d.coprime_pq) (y ^ d.decExp)).1 = 1 := by
+  have hy1 : ((unitsChineseRemainder d.coprime_pq) (y ^ d.decExp)).1 = 1 := by
     rw [hy, map_one, Prod.fst_one]
   rw [map_pow, MulEquiv.apply_symm_apply] at hy1
   change g ^ d.decExp = 1 at hy1
@@ -487,9 +487,9 @@ private theorem rejectProb_pow_four_mul_le (d : PrimeResiduosityDesc) (n : ℕ) 
     exact ENNReal.coe_le_coe.mpr (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)
   calc (hrRejectionSpec d.modulus d.decExp).rejectProb ^ (4 * (n + 1))
       ≤ ((17 / 21 : ℝ≥0) : ℝ≥0∞) ^ (4 * (n + 1)) :=
-        pow_le_pow_left' (rejectProb_hrRejectionSpec_le d) _
+        pow_le_pow_left (rejectProb_hrRejectionSpec_le d) _
     _ = (((17 / 21 : ℝ≥0) : ℝ≥0∞) ^ 4) ^ (n + 1) := pow_mul _ 4 (n + 1)
-    _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' hfour (n + 1)
+    _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left hfour (n + 1)
     _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_pow, one_div_pow]
 
 private theorem closeTo_sampleNonRthResidue (d : PrimeResiduosityDesc) (n : ℕ) :

@@ -51,6 +51,8 @@ The predicate `Unifiable` uses arbitrary substitutions into finite terms.
 public section
 
 open Cslib.TermRewriting FirstOrder FirstOrder.Language
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 namespace Cslib.Complexity.Unification
 
@@ -58,10 +60,11 @@ variable {L : Language} {α : Type*}
 
 /-- A correspondence that is also an equivalence (c-e relation,
 [DworkKanellakisMitchell1984], p. 39). On a list closed under `children`,
-all four conditions concern only pairs of nodes. -/
-structure CorrespondenceEquivalence (nodes : List (L.Term α))
-    (same : L.Term α → L.Term α → Prop) : Prop where
-  /-- Identical subterms coincide. -/
+all four conditions concern only pairs of nodes. The vertices can be
+subterms or indices into a table of shared terms. -/
+structure CorrespondenceEquivalence {V : Type*} (nodes : List V) (children : V → List V)
+    (same : V → V → Prop) : Prop where
+  /-- Every node is related to itself. -/
   refl : ∀ x ∈ nodes, same x x
   /-- Equality is symmetric. -/
   symm : ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → same y x
@@ -85,7 +88,7 @@ and makes a topological numbering visit children before parents. -/
 /-- A valid equivalence in the sense of [DworkKanellakisMitchell1984], p. 39.
 Acyclicity excludes a nonempty path from any class to itself. -/
 structure ValidEquivalence (nodes : List (L.Term α)) (same : L.Term α → L.Term α → Prop)
-    : Prop extends CorrespondenceEquivalence nodes same where
+    : Prop extends CorrespondenceEquivalence nodes children same where
   /-- A class contains at most one function symbol. -/
   homogeneous : Homogeneous nodes same
   /-- Identifying nodes creates no cycle. -/
@@ -113,7 +116,7 @@ theorem of_subst {β : Type*} (nodes : List (L.Term α)) (σ : α → L.Term β)
       true_or, false_or]
     simpa only [Term.subst, root_func, Sum.inr.injEq] using congrArg root h
   acyclic := by
-    apply Relation.acyclic_of_rank (f := fun x => termSize (x.subst σ))
+    apply acyclic_of_rank (f := fun x => termSize (x.subst σ))
     rintro x y ⟨_, _, t, _, u, hu, hx, hy⟩
     rw [hx, ← hy]
     obtain ⟨i, hi⟩ := mem_children_iff_atPos?.mp hu
@@ -127,7 +130,7 @@ private theorem exists_level (h : ValidEquivalence nodes same) :
       (∀ x ∈ nodes, ∀ y ∈ nodes, same x y → level x = level y) ∧
       ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes → level y < level x := by
   classical
-  obtain ⟨rank, bound, strict⟩ := h.acyclic.exists_rank nodes.toFinset fun x y e =>
+  obtain ⟨rank, bound, strict⟩ := exists_rank h.acyclic nodes.toFinset fun x y e =>
     ⟨List.mem_toFinset.mpr e.1, List.mem_toFinset.mpr e.2.1⟩
   let cls (x : L.Term α) := {t | t ∈ nodes ∧ same x t}
   let rep x := if hc : (cls x).Nonempty then hc.some else x
@@ -256,7 +259,7 @@ theorem mem_unifiable_iff_of_isLeast (p : UnificationInstance L α)
     (nodes : List (L.Term α)) (hl : p.lhs ∈ nodes) (hr : p.rhs ∈ nodes)
     (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes)
     {same : L.Term α → L.Term α → Prop}
-    (least : IsLeast {r | CorrespondenceEquivalence nodes r ∧ r p.lhs p.rhs} same) :
+    (least : IsLeast {r | CorrespondenceEquivalence nodes children r ∧ r p.lhs p.rhs} same) :
     p ∈ Unifiable L α ↔ Homogeneous nodes same ∧ Relation.Acyclic (QuotientChild nodes same) := by
   rw [mem_unifiable_iff_validEquivalence p nodes hl hr closed]
   constructor

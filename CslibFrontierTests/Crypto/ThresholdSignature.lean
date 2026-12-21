@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Init
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.Threshold.Signature
 import CslibFrontier.Probability.PMF.Bind
@@ -22,6 +23,8 @@ Concrete executable witnesses, boundary checks, separations, and negative counte
   correctness, exact consistency, accurate blaming, robustness, executable culprit elimination,
   and explicit `StaticEUFCMA` and `ThresholdStaticEUFCMA` key-leakage breaks.
 * `unverifiedCombineScheme`: refutes `ExactConsistent`, `Consistent`, and `Robust`.
+* `emptyAtZeroScheme`: refutes `Consistent` and `Robust` although its message type is empty at
+  index `0`, where an adversary can only abstain.
 * `emptyBlameScheme` and `blameHonestScheme`: refute `AccurateBlaming` and `Robust`.
 * `twoOfTwoScheme`: demonstrates why `robustCombine_eq_signature` requires `threshold ≤ H.card`
   even when only one party withholds.
@@ -35,6 +38,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.ThresholdSignature
 
 open Cslib Cslib.Crypto Cslib.Probability
+open Cslib.Crypto.Protocols.Threshold
 open Cslib.Crypto.Protocols.Threshold.Signature
 
 private def honestShares {Party Share : Type} [DecidableEq Party] (J : Finset Party)
@@ -59,6 +63,8 @@ combining checks shares against `xor pkc m`, accurately blames invalid submitted
 combines once at least `2` valid shares remain. -/
 def taggedThresholdScheme : Scheme (Fin 3) Bool Bool Bool Bool Bool Bool where
   threshold := 2
+  threshold_pos := by decide
+  threshold_attainable := ⟨Finset.univ, by decide⟩
   keyGen := do
     let b ← ProbComp.unifFin 1
     let bit := decide (b = 1)
@@ -171,10 +177,16 @@ theorem eval_eufCmaExperiment_leakForger :
     fun _ h => by cases h
   simp [taggedThresholdScheme, hfresh]
 
+/-- Excluding all forgers at just one index is enough to invalidate both notions. -/
+theorem empty_class_rejected :
+    ¬ StaticEUFCMA (fun _ => taggedThresholdScheme) (fun {_} _ => False) ∧
+    ¬ ThresholdStaticEUFCMA (fun _ => taggedThresholdScheme) (fun {_} _ => False) := by
+  constructor <;> intro h <;> obtain ⟨_, _, hfalse⟩ := h.1 <;> exact hfalse
+
 theorem not_staticEUFCMA_taggedThresholdScheme :
     ¬ StaticEUFCMA (fun _ => taggedThresholdScheme) (fun {_} _ => True) := by
   intro hsec
-  have hnegl := hsec (fun _ => leakForger) trivial
+  have hnegl := hsec.2 (fun _ => leakForger) trivial
   simp only [Game.advantage_pure_false] at hnegl
   have heq :
       (fun (_ : ℕ) => Game.succProbability
@@ -195,6 +207,8 @@ theorem not_thresholdStaticEUFCMA_taggedThresholdScheme :
 `ExactConsistent`, `Consistent`, and `Robust`. -/
 def unverifiedCombineScheme : Scheme (Fin 2) Bool Bool Bool Bool Bool Bool where
   threshold := 2
+  threshold_pos := by decide
+  threshold_attainable := ⟨Finset.univ, by decide⟩
   keyGen := pure (true, true, fun _ => true)
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
@@ -217,7 +231,7 @@ theorem not_consistent_unverifiedCombineScheme :
     ¬ Scheme.Consistent (fun _ => unverifiedCombineScheme) (fun _ => True) := by
   intro hcon
   let A : ConsistencyAdversary (Fin 2) Bool Bool Bool Bool Bool :=
-    fun _ _ _ => pure (true, honestShares Finset.univ (fun _ => true))
+    fun _ _ _ => pure (some (true, honestShares Finset.univ (fun _ => true)))
   have hnegl := hcon (fun _ => A) trivial
   simp only [Game.advantage_pure_false] at hnegl
   have heval : ProbComp.eval (unverifiedCombineScheme.consistencyExperiment A) = PMF.pure true := by
@@ -237,11 +251,62 @@ theorem not_robust_unverifiedCombineScheme :
     ¬ Scheme.Robust (fun _ => unverifiedCombineScheme) (fun _ => True) :=
   fun hrob => not_consistent_unverifiedCombineScheme hrob.right
 
+/-- A message family with no messages at index `0` and one message at every later index. -/
+abbrev EmptyAtZero : ℕ → Type
+  | 0 => Empty
+  | _ + 1 => Unit
+
+/-- Scheme family over `EmptyAtZero` whose combiner always returns a signature that `verify`
+rejects. -/
+def emptyAtZeroScheme (κ : ℕ) : Scheme (Fin 2) Bool Bool Bool (EmptyAtZero κ) Bool Bool :=
+  { unverifiedCombineScheme with
+    signShare := fun _ _ => pure true
+    verify := fun _ _ _ => false
+    combine := fun _ _ _ => .signature true }
+
+/-- The empty message type at index `0` does not hide the break at every later index. -/
+theorem not_consistent_emptyAtZeroScheme :
+    ¬ Scheme.Consistent emptyAtZeroScheme (fun _ => True) := by
+  intro hcon
+  let A : (κ : ℕ) → ConsistencyAdversary (Fin 2) Bool Bool Bool (EmptyAtZero κ) Bool
+    | 0 => fun _ _ _ => pure none
+    | _ + 1 => fun _ _ _ => pure (some ((), fun _ => some true))
+  have hnegl := hcon A trivial
+  simp only [Game.advantage_pure_false] at hnegl
+  have heval (κ : ℕ) :
+      ProbComp.eval ((emptyAtZeroScheme (κ + 1)).consistencyExperiment (A (κ + 1))) =
+        PMF.pure true := by
+    simp only [Scheme.consistencyExperiment, emptyAtZeroScheme, unverifiedCombineScheme, A,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    rfl
+  refine not_negligible_const one_ne_zero ((hnegl.shift 1).congr fun κ => ?_)
+  simp [Game.succProbability, heval]
+
+theorem not_robust_emptyAtZeroScheme :
+    ¬ Scheme.Robust emptyAtZeroScheme (fun _ => True) :=
+  fun hrob => not_consistent_emptyAtZeroScheme hrob.right
+
+-- Abstention adds no power where messages exist: replacing `none` by a fixed output `d` never
+-- lowers the success probability, so the game agrees with Attack Game 22.2 on such types.
+example {Party VK PKC SK M Share Sig : Type} [Fintype Party]
+    (S : Scheme Party VK PKC SK M Share Sig)
+    (A : ConsistencyAdversary Party VK PKC SK M Share) (d : M × (Party → Option Share)) :
+    (S.consistencyExperiment A).succProbability ≤
+      (S.consistencyExperiment fun vk pkc sk => do
+        return some ((← A vk pkc sk).getD d)).succProbability := by
+  simp only [Scheme.consistencyExperiment, Experiment.succProbability, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨vk, pkc, sk⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun out _ => ?_
+  cases out <;> simp [Game.succProbability]
+
 /-! ### 3. Blaming and robustness counterexamples -/
 
 /-- `(1, 2)` scheme whose combiner always returns `.blame ∅`. -/
 def emptyBlameScheme : Scheme (Fin 2) Unit Unit Unit Bool Bool Bool where
   threshold := 1
+  threshold_pos := by decide
+  threshold_attainable := ⟨Finset.univ, by decide⟩
   keyGen := pure ((), (), fun _ => ())
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
@@ -267,6 +332,8 @@ theorem not_robust_emptyBlameScheme :
 falsely accusing honest party `1` and leaving only party `2` (`< 2` shares). -/
 def blameHonestScheme : Scheme (Fin 3) Unit Unit Unit Unit Bool Unit where
   threshold := 2
+  threshold_pos := by decide
+  threshold_attainable := ⟨Finset.univ, by decide⟩
   keyGen := pure ((), (), fun _ => ())
   signShare _ _ := pure true
   verify _ _ _ := true
@@ -304,6 +371,8 @@ theorem not_robust_blameHonestScheme :
 share remains so `robustCombine` returns `.blame ∅`. -/
 def twoOfTwoScheme : Scheme (Fin 2) Unit Unit Unit Bool Bool Bool where
   threshold := 2
+  threshold_pos := by decide
+  threshold_attainable := ⟨Finset.univ, by decide⟩
   keyGen := pure ((), (), fun _ => ())
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)
@@ -325,6 +394,8 @@ example :
 query suffices to pass `eufCmaExperiment = 0` vs `thresholdEufCmaExperiment = 1`). -/
 def singleShareBreakScheme : Scheme (Fin 2) Unit Unit Unit Bool Bool Bool where
   threshold := 2
+  threshold_pos := by decide
+  threshold_attainable := ⟨Finset.univ, by decide⟩
   keyGen := pure ((), (), fun _ => ())
   signShare _ m := pure m
   verify _ m sig := decide (sig = m)

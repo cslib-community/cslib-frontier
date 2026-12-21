@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasu
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasureMap
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # The matrix of the operator of iterated matrix multiplication
@@ -49,7 +48,7 @@ characteristic zero [OpenAI, §6][OpenAI2026DepthFive].
 
 @[expose] public section
 
-open MvPolynomial Finsupp Cslib.Circuits.Arithmetic
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Finsupp Cslib.Circuits.Arithmetic
 
 namespace Cslib.Circuits.DepthFive
 
@@ -185,7 +184,7 @@ private theorem fact_add_part (P : Path p.n) (T : Finset (Fin p.n))
     have hmem : x ∈ T.image P.edge ↔ x.1 ∈ T ∧ P.edge x.1 = x :=
       ⟨fun h => by obtain ⟨t, ht, rfl⟩ := Finset.mem_image.1 h; exact ⟨ht, rfl⟩,
         fun h => Finset.mem_image.2 ⟨_, h⟩⟩
-    rw [Finsupp.add_apply, Path.part_apply]
+    rw [add_apply, Path.part_apply]
     by_cases hx : x ∈ T.image P.edge
     · rw [ite_eq_left (hmem.1 hx), ite_eq_left hx, Nat.factorial_succ, mul_comm]
     · rw [ite_eq_right (mt hmem.2 hx), ite_eq_right hx, add_zero, mul_one]
@@ -201,7 +200,7 @@ private theorem sqrt_fact_mul (P : Path p.n) (N M : Fin p.n × Fin p.n × Fin p.
   rw [coeff_monomial]
   by_cases h0 : ∏ t with p.isV t, M (P.edge t) = 0
   · simp [hc, h0]
-  rw [if_congr (by rw [eq_comm, ← add_left_inj (P.vPart p), add_right_comm,
+  rw [if_congr (by rw [← add_left_inj (P.vPart p), add_right_comm,
     tsub_add_cancel_of_le (P.vPart_le h0)]) rfl rfl]
   split_ifs with h
   swap

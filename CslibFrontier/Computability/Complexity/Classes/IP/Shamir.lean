@@ -52,7 +52,8 @@ the instances.
 
 ## Main results
 
-* `Cslib.Complexity.PSPACE_subset_IP`, `Cslib.Complexity.IP_eq_PSPACE`.
+* `Cslib.Complexity.PSPACE_subset_IP`, `Cslib.Complexity.IP_eq_PSPACE`,
+  `Cslib.Complexity.compl_mem_IP`.
 * `Cslib.Complexity.PH_subset_IP`, `Cslib.Complexity.coNP_subset_IP`.
 * `Cslib.Complexity.SharpSATExact_mem_IP`: `#SAT_D ∈ IP`.
 * `Cslib.Complexity.PolyTimeTuringReducible.mem_IP`: `IP` is closed under polynomial-time Turing
@@ -91,6 +92,11 @@ theorem PSPACE_subset_IP : PSPACE enc ⊆ IP enc :=
 [Shamir][Shamir1992], [Shen][Shen1992]. -/
 theorem IP_eq_PSPACE : IP enc = PSPACE enc :=
   (IP_subset_PSPACE enc).antisymm (PSPACE_subset_IP enc)
+
+/-- **`IP` is closed under complement**, via `IP = PSPACE` and complement closure of `PSPACE`. -/
+theorem compl_mem_IP {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ IP enc) : Aᶜ ∈ IP enc := by
+  rw [IP_eq_PSPACE] at hA ⊢
+  exact compl_mem_PSPACE hA
 
 /-- **Every class of the polynomial hierarchy has interactive proofs.** -/
 theorem PH_subset_IP : PH enc ⊆ IP enc :=
@@ -216,7 +222,7 @@ theorem IP_eq_setOf_isInteractiveProof_one :
 private theorem one_div_three_pow_le_two_pow_inv (n : ℕ) :
     (1 / 3 : ENNReal) ^ n ≤ (2 ^ n : ENNReal)⁻¹ := by
   rw [ENNReal.inv_pow]
-  refine pow_le_pow_left' ?_ n
+  refine pow_le_pow_left ?_ n
   rw [one_div, ENNReal.inv_le_inv]
   norm_num
 
@@ -224,7 +230,7 @@ private theorem two_pow_inv_le_one_div_three {n : ℕ} (hn : 2 ≤ n) :
     (2 ^ n : ENNReal)⁻¹ ≤ 1 / 3 := by
   rw [one_div, ENNReal.inv_le_inv]
   calc (3 : ENNReal) ≤ 2 ^ 2 := by norm_num
-    _ ≤ 2 ^ n := pow_le_pow_right' (by norm_num) hn
+    _ ≤ 2 ^ n := pow_le_pow_right (by norm_num) hn
 
 private theorem two_div_three_le_one_sub_two_pow_inv {n : ℕ} (hn : 2 ≤ n) :
     (2 / 3 : ENNReal) ≤ 1 - (2 ^ n : ENNReal)⁻¹ := by

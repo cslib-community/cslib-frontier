@@ -25,20 +25,21 @@ Defines:
 * `Cslib.Circuits.LinearSize`, `Cslib.Circuits.BoundedTreewidthLinearSize`, and
   `Cslib.Circuits.DuffinSeriesParallelLinearSize`: linear-size circuit classes (the last using
   Duffin two-terminal series-parallel gate graphs `SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`,
-  distinct from Valiant's level-labeled series-parallel VSP class tracked in #15901).
+  distinct from Valiant's level-labeled series-parallel VSP class in
+  `CslibFrontier.Computability.Circuit.ValiantSeriesParallel`).
 * `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`: embedding of De Morgan linear-size
   circuits into the full binary basis `fullSignature 2 Bool` via
   `fullInterpretation_simulatesWithCost`.
 * `Cslib.Circuits.backwardCone`, `Cslib.Circuits.residualWireDep`,
   `Cslib.Circuits.gateCheckWireDep`, and `Cslib.Circuits.exists_circuit_treewidth_separator`:
-  lifting `SimpleGraph.exists_treewidth_separator_cut` to fan-in-`≤ 2` circuits.
+  lifting `Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut` to fan-in-`≤ 2` circuits.
 
 **Model note:** `gateGraph` contains gates only (inputs excluded). Excluding inputs can only reduce
 undirected `SimpleGraph.treewidth` and preserves `SimpleGraph.IsSeriesParallel`, so lower bounds
 against `gateGraph`-based classes are at least as strong as lower bounds against the full
 input+gate undirected graph. Moreover, `DuffinSeriesParallelLinearSize` uses Duffin-TTSP graphs
-(`treewidth ≤ 2`), which is strictly narrower than Valiant's level-labeled series-parallel (VSP)
-circuit class (#15901).
+(`treewidth ≤ 2`), which is incomparable with Valiant's level-labeled series-parallel (VSP)
+circuit class (`Cslib.Circuits.ValiantSPLinearSize`).
 
 ## Main definitions
 
@@ -60,6 +61,7 @@ public section
 namespace Cslib.Circuits
 
 open SimpleGraph
+open Cslib.ForMathlib.SimpleGraph (exists_treewidth_separator_cut)
 
 /-! ### Circuit gate graph, treewidth, and linear-size circuit classes -/
 
@@ -99,8 +101,8 @@ that every slice `L.slice n` is computed by a circuit of size at most `c * (n + 
 
 /-- Languages decidable by linear-size `σ`-circuits whose gate-dependency graph `gateGraph C`
 (gates only, inputs excluded) is a Duffin two-terminal series-parallel (TTSP) subgraph
-(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; strictly narrower than Valiant's level-labeled
-VSP circuit class tracked in #15901). -/
+(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; distinct from Valiant's level-labeled VSP
+circuit class `ValiantSPLinearSize`). -/
 @[expose] def DuffinSeriesParallelLinearSize {σ : Signature} (I : Interpretation σ Bool) :
     Set (Language Bool) :=
   {L | ∃ c : ℕ, ∀ n, ∃ C : Circuit σ n 1,
@@ -271,9 +273,9 @@ private theorem card_residualWireDep_gate_le (C : Circuit σ n 1) (hfan : C.FanI
     _ = 2 * (backwardCone C Cut (.gate j)).card := by simp [mul_comm]
 
 /-- **Bounded-treewidth circuit separator lemma** (proved directly from
-`SimpleGraph.exists_treewidth_separator_cut`): every fan-in-`≤ 2` circuit `C` of canonical
-gate-graph treewidth at most `tw` and threshold `L` admits a gate cut `Cut` of size at most
-`(C.size / (L + 1)) * (tw + 1)` such that:
+`Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut`): every fan-in-`≤ 2` circuit `C` of
+canonical gate-graph treewidth at most `tw` and threshold `L` admits a gate cut `Cut` of size at
+most `(C.size / (L + 1)) * (tw + 1)` such that:
 1. every non-cut gate `v` has backward cone of size at most `2 * L`,
 2. every wire `w` has at most `4 * L + 1` cut-bounded boundary dependencies,
 3. every gate `j` has at most `8 * L + 2` cut-bounded check dependencies. -/

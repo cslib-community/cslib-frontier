@@ -54,7 +54,8 @@ countdown take logarithmic space, so the native compiler of query machines turns
 
 namespace Turing.NondeterministicQueryMachine
 
-open MultiTapeTM MultiTapeTM.Universal ComputableInSpace
+open MultiTapeTM MultiTapeTM.Universal ComputableInSpaceWithOutput
+open Cslib.ForMathlib.List (foldl_countdown)
 
 /-- The state of a nondeterministic query machine reading the output of a deterministic machine,
 recomputed on demand. -/
@@ -175,7 +176,7 @@ private theorem step_recomputeAt_halt
   have hans : (recomputeAt M d x m u).answer = M.read y m := by
     simp only [RecomputeState.answer, recomputeAt, hy]
     unfold tick
-    rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
+    rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     simp only [show 0 < M.query m + 1 by omega, true_and,
       List.length_map, NondeterministicQueryMachine.read, Nat.add_sub_cancel]
     by_cases hq : M.query m < y.length
@@ -273,50 +274,54 @@ private theorem tickOpt_eq (p : ℕ × Bool) (o : Option ℕ) : tickOpt p o =
 
 @[local fun_prop]
 private theorem tickOpt_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {p : γ → ℕ × Bool}
-    {o : γ → Option ℕ} (hp : ComputableInSpace p encIn (encProd encNat encBool) Bs)
-    (ho : ComputableInSpace o encIn eSym Bs) :
-    ComputableInSpace (fun x => tickOpt (p x) (o x)) encIn (encProd encNat encBool) Bs :=
-  (by space : ComputableInSpace (fun x =>
+    {o : γ → Option ℕ} (hp : ComputableInSpaceWithOutput p encIn (encProd encNat encBool) Bs)
+    (ho : ComputableInSpaceWithOutput o encIn eSym Bs) :
+    ComputableInSpaceWithOutput (fun x => tickOpt (p x) (o x)) encIn (encProd encNat encBool) Bs :=
+  (by space : ComputableInSpaceWithOutput (fun x =>
     if (o x).isSome then ((p x).1 - 1, if decide ((p x).1 = 1) then decide (o x ≠ some 0)
       else (p x).2) else p x) encIn (encProd encNat encBool) Bs).of_enc_eq
     fun x => by rw [tickOpt_eq]
 
-variable (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-  (hnext : ComputableInSpace M.next
+variable (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+  (hnext : ComputableInSpaceWithOutput M.next
     (encProd encS (encProd (encSilentOption encBool) encBool)) encS
     fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
-  (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-  (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+  (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+  (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
 
-theorem recompute_query_inSpace : ComputableInSpace (recompute M d).query (eRecompute σ encS)
+theorem recompute_query_inSpace :
+    ComputableInSpaceWithOutput (recompute M d).query (eRecompute σ encS)
     encNat fun s => (eRecompute σ encS s).length := by
   space [recompute]
 
 include hhalted in
-theorem recompute_halted_inSpace : ComputableInSpace (recompute M d).halted (eRecompute σ encS)
+theorem recompute_halted_inSpace :
+    ComputableInSpaceWithOutput (recompute M d).halted (eRecompute σ encS)
     encBool fun s => (eRecompute σ encS s).length := by
   space [recompute]
 
 include haccept in
-theorem recompute_accept_inSpace : ComputableInSpace (recompute M d).accept (eRecompute σ encS)
+theorem recompute_accept_inSpace :
+    ComputableInSpaceWithOutput (recompute M d).accept (eRecompute σ encS)
     encBool fun s => (eRecompute σ encS s).length := by
   space [recompute]
 
 include hquery in
 private theorem recomputeStart_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {m : γ → σ}
-    (hm : ComputableInSpace m encIn encS Bs) :
-    ComputableInSpace (fun x => recomputeStart M d (m x)) encIn (eRecompute σ encS) Bs := by
+    (hm : ComputableInSpaceWithOutput m encIn encS Bs) :
+    ComputableInSpaceWithOutput (fun x => recomputeStart M d (m x)) encIn (eRecompute σ encS) Bs :=
+      by
   space [recomputeStart]
 
 attribute [local fun_prop] nuSym_budget
 
 include hquery hnext in
-theorem recompute_next_inSpace : ComputableInSpace (recompute M d).next
+theorem recompute_next_inSpace : ComputableInSpaceWithOutput (recompute M d).next
     (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)) (eRecompute σ encS)
     fun p =>
       (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool) p).length := by
   let E := encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
-  have : ComputableInSpace (fun q : RecomputeState σ × Option Bool × Bool =>
+  have : ComputableInSpaceWithOutput (fun q : RecomputeState σ × Option Bool × Bool =>
       stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.1)) E (encProd eCfg eSym)
       fun q => (E q).length :=
     budget_comp_linear (f := fun q : RecomputeState σ × Option Bool × Bool =>
@@ -336,7 +341,7 @@ private theorem length_eRecompute_recomputeAt_le {encS : σ ↪ List Bool} (x : 
         2 * (encNat (M.query m + 1)).length + 8 := by
   have hc : ((emitted d x r).foldl tick (M.query m + 1, false)).1 ≤ M.query m + 1 := by
     unfold tick
-    rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
+    rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     omega
   have := length_encNat_mono hc
   simp only [eRecompute_apply, recomputeAt, length_encProd, encBool_apply, List.length_singleton]
@@ -351,15 +356,15 @@ recognizes, within space `O(S)` on the inputs `enc a`, the inputs `a` on which `
 `encB (f a)`: it recomputes each bit of `encB (f a)` that `M` queries. -/
 theorem exists_recognizesInSpace_recompute {α β : Type} {enc : α ↪ List Bool}
     {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     {f : α → β} (hf : ComputableInLogSpace f enc encB) (start : α → σ)
     (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a choices,
       (encS ((M.withInit (start a)).run (encB (f a)) choices)).length ≤ c * S a) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),

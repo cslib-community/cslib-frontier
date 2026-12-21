@@ -59,7 +59,11 @@ shift `markovShift T` whenever a nonempty subshift `X` satisfies
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
+
 namespace Cslib.SymbolicDynamics
+
+open Cslib.Combinatorics.Words (IsPrimitive)
 
 section RepeatAndWalks
 
@@ -462,7 +466,7 @@ private theorem ofFn_flatten_inj {d q : ℕ} (hd : 0 < d) {S : Finset (List V)}
     rfl
   rw [hflat f₁, hflat f₂] at heq
   have hlist : List.ofFn f₁ = List.ofFn f₂ :=
-    List.flatMap_injective_of_forall_length_eq hd
+    flatMap_injective_of_forall_length_eq hd
       (fun w : S => hlen w.val w.property) Subtype.val_injective heq
   funext i
   have := congrArg (fun l => l[i.val]?) hlist
@@ -847,7 +851,7 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
 
 /-- Bundled marker word, mixing bridge, codeword family, and high-period safe sets for a mixing
 Markov shift `markovShift T` of strictly higher entropy than `X`. -/
-structure MarkerCodeData {A V : Type*} (X : Subshift A) (T : V → V → Prop) where
+structure MarkerCodeData {A V : Type*} [Finite A] (X : Subshift A) (T : V → V → Prop) where
   /-- Uniform mixing gap `N ≥ 1`. -/
   N : ℕ
   /-- `1 ≤ N`. -/

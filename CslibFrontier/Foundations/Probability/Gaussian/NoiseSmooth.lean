@@ -37,11 +37,11 @@ need one factor to have compact support, and neither `f` nor the Gaussian does.
 
 ## Main results
 
-* `ProbabilityTheory.gaussianNoiseOp_eq_integral_prod_div_mul`: `U_ρ f z` as an integral of `f`
-  against the Mehler kernel, the density of the noisy point (kernel form).
-* `ProbabilityTheory.gaussianNoiseOp_congr_ae_of_abs_lt_one`: for `|ρ| < 1`, `U_ρ f` depends only
-  on the `γⁿ`-class of `f`, everywhere.
-* `ProbabilityTheory.contDiff_gaussianNoiseOp`: `U_ρ f` is smooth for `|ρ| < 1`
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseOp_eq_integral_prod_div_mul`: `U_ρ f z` as an
+  integral of `f` against the Mehler kernel, the density of the noisy point (kernel form).
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianNoiseOp_congr_ae_of_abs_lt_one`: for `|ρ| < 1`,
+  `U_ρ f` depends only on the `γⁿ`-class of `f`, everywhere.
+* `Cslib.ForMathlib.ProbabilityTheory.contDiff_gaussianNoiseOp`: `U_ρ f` is smooth for `|ρ| < 1`
   (Proposition 11.16).
 
 ## References
@@ -51,10 +51,10 @@ need one factor to have compact support, and neither `f` nor the Gaussian does.
 
 public section
 
-open MeasureTheory Real
+open MeasureTheory ProbabilityTheory Real
 open scoped NNReal ContDiff
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 variable {ι : Type*} [Fintype ι]
 
@@ -67,7 +67,7 @@ private theorem gaussianReal_map_noisy (a : ℝ) {ρ : ℝ} (hρ : |ρ| < 1) :
   rw [show (fun t => a + √(1 - ρ ^ 2) * t) = (fun s => a + s) ∘ fun t => √(1 - ρ ^ 2) * t
       from rfl, ← Measure.map_map (measurable_const_add a) (measurable_const_mul _),
     gaussianReal_map_const_mul, gaussianReal_map_const_add]
-  exact congrArg₂ _ (by ring) (Subtype.ext (by simp [Real.sq_sqrt hv, Real.coe_toNNReal _ hv]))
+  exact congrArg₂ _ (by ring) (NNReal.eq (by simp [Real.sq_sqrt hv, Real.coe_toNNReal _ hv]))
 
 /-- The law of the noisy point `ρ z + √(1 - ρ²) g` has density
 `∏ i, φ_{ρ zᵢ, 1 - ρ²} (yᵢ) / φ_{0,1} (yᵢ)` with respect to `γⁿ`. -/
@@ -236,4 +236,4 @@ theorem contDiff_gaussianNoiseOp {ρ : ℝ} (hρ : |ρ| < 1) {f : (ι → ℝ) �
     (contDiff_integral_exp_smul (continuous_noiseDual ρ).aestronglyMeasurable hh
       (integrable_exp_mul_norm_noiseDual hρ hρ0 hf))
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory
