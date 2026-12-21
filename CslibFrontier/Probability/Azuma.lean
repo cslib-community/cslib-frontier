@@ -97,23 +97,6 @@ private theorem seqProcess_snoc (step : ∀ t : ℕ, (Fin t → α) → PMF α)
       seqProcess step n h₀ * step n h₀ a := by
   exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Fin.snoc_injective2 (α := fun _ => α) h
 
-/-- A one-step expectation bound along every supported history gives the corresponding
-finite-horizon bound by the initial value. -/
-theorem tsum_seqProcess_le_initial (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (Z : ∀ k : ℕ, (Fin k → α) → ℝ≥0∞) (n : ℕ)
-    (hstep : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
-      ∑' x : α, step k h x * Z (k + 1) (Fin.snoc h x) ≤ Z k h) :
-    ∑' h : Fin n → α, seqProcess step n h * Z n h ≤ Z 0 Fin.elim0 := by
-  induction n with
-  | zero =>
-    rw [seqProcess, tsum_pure_mul]
-  | succ n ih =>
-    rw [seqProcess, tsum_bind_mul]
-    refine (tsum_mul_mono_support _ (g := Z n) fun h hh => ?_).trans
-      (ih fun k hk => hstep k (Nat.lt_succ_of_lt hk))
-    rw [tsum_map_mul]
-    exact hstep n (Nat.lt_succ_self n) h hh
-
 /-- If each transition of `seqProcess step` multiplies the conditional expectation of `Z` by at
 most `M k`, then the `n`-step expectation of `Z n` is at most
 `Z 0 Fin.elim0 * ∏ k ∈ Finset.range n, M k`. -/
@@ -140,6 +123,16 @@ theorem tsum_seqProcess_le_mul_prod (step : ∀ t : ℕ, (Fin t → α) → PMF 
           mul_le_mul_left (ih fun k hk => hstep k (Nat.lt_succ_of_lt hk)) _
       _ = Z 0 Fin.elim0 * ∏ k ∈ Finset.range (n + 1), M k := by
           rw [Finset.prod_range_succ, mul_assoc]
+
+/-- A one-step expectation bound along every supported history gives the corresponding
+finite-horizon bound by the initial value. -/
+theorem tsum_seqProcess_le_initial (step : ∀ t : ℕ, (Fin t → α) → PMF α)
+    (Z : ∀ k : ℕ, (Fin k → α) → ℝ≥0∞) (n : ℕ)
+    (hstep : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
+      ∑' x : α, step k h x * Z (k + 1) (Fin.snoc h x) ≤ Z k h) :
+    ∑' h : Fin n → α, seqProcess step n h * Z n h ≤ Z 0 Fin.elim0 := by
+  simpa only [Finset.prod_const_one, mul_one] using
+    tsum_seqProcess_le_mul_prod step Z (fun _ => 1) n (by simpa only [mul_one] using hstep)
 
 /-- **Exponential Markov (Chernoff) tail bound on arbitrary `PMF`s**: if `0 ≤ s` and
 `∑' x, p x * ofReal (exp (s * f x)) ≤ ofReal (exp C)`, then `Pr[t ≤ f] ≤ exp (C - s * t)`. -/

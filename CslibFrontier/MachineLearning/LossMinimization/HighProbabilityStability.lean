@@ -35,7 +35,7 @@ generalization gap `L_D(A S) - L_S(A S)` has bounded differences `2 β + (b - a)
 (`IsUniformlyStable.hasBoundedDifferences_trueRisk_sub_empiricalRisk`). Its expectation is at most
 `β` via `integral_trueRisk_sub_empiricalRisk` and `IsUniformlyStable.isReplaceOneStable`. Applying
 McDiarmid's bounded-differences inequality [McDiarmid1989, Lemma 1.2]
-(`Cslib.Probability.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi`) yields the
+(`Cslib.Probability.measureReal_gt_integral_add_sqrt_of_const_boundedDifferences_pi`) yields the
 replace-one form of [BousquetElisseeff2002, Theorem 12]: for `m > 0` and `δ ∈ (0, 1]`, with
 probability at least `1 - δ` over an i.i.d. sample `S`,
 
@@ -238,11 +238,9 @@ theorem IsUniformlyStable.measureReal_trueRisk_gt_le {ℓ : W → Z → ℝ} {m 
     (hint : ∀ S, Integrable (ℓ (A S)) D) {δ : ℝ} (hδ : 0 < δ) (_hδ1 : δ ≤ 1) :
     (Measure.pi fun _ : Fin m => D).real
       {S | (∫ S', trueRisk ℓ D (A S') ∂Measure.pi fun _ : Fin m => D) +
-        (m * β) * √(log (1 / δ) / (2 * m)) < trueRisk ℓ D (A S)} ≤ δ := by
-  obtain ⟨z₀⟩ := nonempty_of_isProbabilityMeasure D
-  have hβ : 0 ≤ β := (abs_nonneg _).trans (hA (fun _ => z₀) ⟨0, hm⟩ z₀ z₀)
-  exact measureReal_gt_integral_add_sqrt_of_const_boundedDifferences_pi hm
-    (measurable_trueRisk_comp D hmeas) hβ (hA.hasBoundedDifferences_trueRisk D hint) hδ
+        (m * β) * √(log (1 / δ) / (2 * m)) < trueRisk ℓ D (A S)} ≤ δ :=
+  measureReal_gt_integral_add_sqrt_of_const_boundedDifferences_pi hm
+    (measurable_trueRisk_comp D hmeas) (hA.hasBoundedDifferences_trueRisk D hint) hδ
 
 /-- **High-probability uniform stability generalization bound** (replace-one form of
 [BousquetElisseeff2002, Theorem 12]): if `A` is uniformly stable at rate `β` and
@@ -264,7 +262,6 @@ theorem IsUniformlyStable.measureReal_trueRisk_sub_empiricalRisk_gt_le {ℓ : W 
   set μ := Measure.pi fun _ : Fin m => D
   obtain ⟨z₀⟩ := nonempty_of_isProbabilityMeasure D
   have hβ : 0 ≤ β := (abs_nonneg _).trans (hA (fun _ => z₀) ⟨0, hm⟩ z₀ z₀)
-  have hab_le : a ≤ b := (hab (fun _ => z₀) z₀).1.trans (hab (fun _ => z₀) z₀).2
   have hmR : (0 : ℝ) < m := by exact_mod_cast hm
   have hintD : ∀ S, Integrable (ℓ (A S)) D := fun S =>
     Integrable.of_mem_Icc a b (hmeas.comp (measurable_const.prodMk measurable_id)).aemeasurable
@@ -285,8 +282,7 @@ theorem IsUniformlyStable.measureReal_trueRisk_sub_empiricalRisk_gt_le {ℓ : W 
     rw [integral_trueRisk_sub_empiricalRisk ℓ D hm A hint_prod hint_coord]
     exact (isReplaceOneStable_iff _ _ _).mp (hA.isReplaceOneStable hβ) D
   have htail := measureReal_gt_integral_add_sqrt_of_const_boundedDifferences_pi (μ := fun _ => D)
-    hm hf (add_nonneg (by positivity) (div_nonneg (sub_nonneg.2 hab_le) hmR.le))
-    (hA.hasBoundedDifferences_trueRisk_sub_empiricalRisk D hm hintD hab) hδ
+    hm hf (hA.hasBoundedDifferences_trueRisk_sub_empiricalRisk D hm hintD hab) hδ
   have hmul : (m : ℝ) * (2 * β + (b - a) / m) = 2 * m * β + (b - a) := by
     field_simp [hmR.ne']
   refine le_trans (measureReal_mono fun S hS => ?_) htail
