@@ -30,10 +30,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicWiring
 open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency
 open Turing.MultiTapeTM ComputableInPolyTime
 
-/-- Interpret the PC and register lanes of a guessed row as running inputs to the datapath. -/
-@[expose] def candidate {r k : ℕ} (y : Row r k) : Registers r :=
-  ⟨(y .value).val, fun i => (y (.reg i)).val⟩
-
 /-- Address selection, one shared instruction table, and the complete running datapath. -/
 @[expose] def fetchActions (addr : AddressFamily) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) {r : ℕ} (w k t : ℕ) (p : List (Instruction .exact r)) :
