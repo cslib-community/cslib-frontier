@@ -19,21 +19,22 @@ import CslibFrontier.Tactic.FinIndex
 This module formalizes Steps (i) and (ii) of [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 11],
 encoding the correlation equations `C_{ij} = C_{ii} ∧ C_{jj}` for `i < j` as a `3`-SAT formula
 and realizing its satisfying assignments via Sipser's diamond–clause directed graph `CorrDigraph`
-on `O(p²)` vertices (`card_corrDigraphV_le`).
+on `O(p²)` vertices (`Cslib.ForMathlib.card_corrDigraphV_le`).
 
 ## Main definitions
 
-* `CorrVar`, `CorrDigraphV`, `corrDigraphAdj`: Sipser's directed Hamiltonian-cycle gadget graph
-  for the correlation equations on `Fin p`.
-* `slotClause`: maps each variable-chain slot `(v, ℓ)` to at most one `(clause, polarity)`.
+* `Cslib.ForMathlib.CorrVar`, `Cslib.ForMathlib.CorrDigraphV`, `Cslib.ForMathlib.corrDigraphAdj`:
+  Sipser's directed Hamiltonian-cycle gadget graph for the correlation equations on `Fin p`.
+* `Cslib.ForMathlib.slotClause`: maps each variable-chain slot `(v, ℓ)` to at most one
+  `(clause, polarity)`.
 
 ## Main results
 
-* `card_corrDigraphV_le`: `Fintype.card (CorrDigraphV p) ≤ 23 * p ^ 2` for `1 ≤ p`.
-* `exists_dirTour_of_assignment`: every `b : Finset (Fin p)` yields a directed Hamiltonian tour
-  whose `(chain v 1, chain v 0)` arcs encode `b bᵀ`.
-* `exists_assignment_of_dirTour`: every directed Hamiltonian tour of `corrDigraphAdj p`
-  encodes `b bᵀ` for some `b : Finset (Fin p)`.
+* `Cslib.ForMathlib.card_corrDigraphV_le`: `Fintype.card (CorrDigraphV p) ≤ 23 * p ^ 2` for `1 ≤ p`.
+* `Cslib.ForMathlib.exists_dirTour_of_assignment`: every `b : Finset (Fin p)` yields a directed
+  Hamiltonian tour whose `(chain v 1, chain v 0)` arcs encode `b bᵀ`.
+* `Cslib.ForMathlib.exists_assignment_of_dirTour`: every directed Hamiltonian tour of
+  `corrDigraphAdj p` encodes `b bᵀ` for some `b : Finset (Fin p)`.
 
 ## References
 
@@ -42,6 +43,10 @@ on `O(p²)` vertices (`card_corrDigraphV_le`).
 
 
 public section
+
+namespace Cslib.ForMathlib
+
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 /-- Variables of the correlation `3`-SAT formula on `Fin p`: diagonal `C_{ii}` and
 upper-triangular off-diagonal `C_{ij}` (`i < j`). -/
@@ -400,7 +405,7 @@ private theorem List.consecutivePairs_slotVisit_mem {p : ℕ} (hp : 1 ≤ p) (b 
     try split_ifs at hmem with ho
   all_goals
     simp only [List.append_nil, List.cons_append, List.nil_append,
-      List.consecutivePairs_cons_cons, List.consecutivePairs_singleton, List.mem_cons,
+      consecutivePairs_cons_cons, List.consecutivePairs_singleton, List.mem_cons,
       Prod.mk.injEq, List.not_mem_nil, or_false] at hmem
     casesm* _ ∨ _ <;> obtain ⟨rfl, rfl⟩ := hmem <;>
     first
@@ -477,7 +482,7 @@ private theorem List.consecutivePairs_varBlock_mem {p : ℕ} (hp : 1 ≤ p) (b :
       omega
   · -- gate, last chain vertex, slots downwards
     rw [List.consecutivePairs_append (List.cons_ne_nil _ _) (List.flatMap_ne_nil hrev hsv)] at hmem
-    simp only [List.consecutivePairs_cons_cons, List.consecutivePairs_singleton,
+    simp only [consecutivePairs_cons_cons, List.consecutivePairs_singleton,
       List.nil_append, List.cons_append, List.getLast_cons (List.cons_ne_nil _ _),
       List.getLast_singleton, List.mem_cons, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | h
@@ -914,3 +919,7 @@ theorem exists_assignment_of_dirTour {p : ℕ} [NeZero p] (hp : 1 ≤ p)
     fun i => ?_, fun e => ?_⟩
   · simp only [tour_exists_iff, Finset.mem_filter, Finset.mem_univ, true_and]
   · simp only [tour_exists_iff, Finset.mem_filter, Finset.mem_univ, true_and, tour_off_iff hτ e]
+
+end TourAssignment
+
+end Cslib.ForMathlib
