@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOrderedBundleTable
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
 
 /-!
 # From physical bundle descriptors to numbered motif rows
