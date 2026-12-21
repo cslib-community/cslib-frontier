@@ -14,7 +14,8 @@ public import CslibFrontier.Languages.Digital.TruthTable
 # Boolean expressions over numbered variables, evaluated per lane
 
 `Cslib.Digital.BoolExpr` is the expression language of a model of a circuit: variables (numbered
-signals), constants, `xor`, `and` and `not`. An expression is evaluated on Booleans
+signals), constants, `xor`, `and` and `not` (disjunction, `Cslib.Digital.BoolExpr.or`, is written
+with them). An expression is evaluated on Booleans
 (`Cslib.Digital.BoolExpr.eval`) and, bit-parallel, on words of `L` lanes
 (`Cslib.Digital.BoolExpr.evalWord`), where a variable's word holds its value in each lane. Lane `ℓ`
 of the word evaluation is the Boolean evaluation on lane `ℓ` of the variables
@@ -25,12 +26,13 @@ netlist signal over all `2 ^ n` assignments of `n` variables (truth tables,
 ## Main definitions
 
 * `Cslib.Digital.BoolExpr`, `Cslib.Digital.BoolExpr.eval`, `Cslib.Digital.BoolExpr.evalWord`.
-* `Cslib.Digital.BoolExpr.or` (disjunction, with `Cslib.Digital.BoolExpr.eval_or`),
-  `Cslib.Digital.BoolExpr.varsLt`.
+* `Cslib.Digital.BoolExpr.varsLt`: every variable of an expression is below a bound.
 
 ## Main results
 
 * `Cslib.Digital.BoolExpr.testBit_evalWord`.
+* `Cslib.Digital.BoolExpr.eval_congr_of_varsLt`: an expression with every variable below `n`
+  reads only the variables below `n`.
 * `Cslib.Digital.Netlist.getD_signals_eq_eval_of_truthTable_eq`: a signal whose truth table is an
   expression's word has the expression's value under every assignment of the variables.
 -/
@@ -80,14 +82,6 @@ def or (a b : BoolExpr) : BoolExpr := .not (.and (.not a) (.not b))
   simp only [or, eval]
   cases a.eval v <;> cases b.eval v <;> rfl
 
-/-- Every variable of the expression is below `n`. -/
-def varsLt (n : ℕ) : BoolExpr → Bool
-  | var k => decide (k < n)
-  | const _ => true
-  | xor a b => a.varsLt n && b.varsLt n
-  | and a b => a.varsLt n && b.varsLt n
-  | not a => a.varsLt n
-
 /-- **Lane `ℓ` of the word is the value on lane `ℓ` of the variables**, for `ℓ < L`. -/
 theorem testBit_evalWord {L ℓ : ℕ} (hℓ : ℓ < L) (w : ℕ → ℕ) (e : BoolExpr) :
     (e.evalWord L w).testBit ℓ = e.eval (fun k => (w k).testBit ℓ) := by
@@ -98,6 +92,29 @@ theorem testBit_evalWord {L ℓ : ℕ} (hℓ : ℓ < L) (w : ℕ → ℕ) (e : B
   | xor a b iha ihb => simp [evalWord, eval, Nat.testBit_xor, iha, ihb]
   | and a b iha ihb => simp [evalWord, eval, Nat.testBit_and, iha, ihb]
   | not a iha => simp [evalWord, eval, Nat.testBit_xor, hm, iha]
+
+/-- Every variable of the expression is below `n`. -/
+def varsLt (n : ℕ) : BoolExpr → Bool
+  | var k => decide (k < n)
+  | const _ => true
+  | xor a b => a.varsLt n && b.varsLt n
+  | and a b => a.varsLt n && b.varsLt n
+  | not a => a.varsLt n
+
+/-- **An expression with every variable below `n` reads only the variables below `n`**: two
+valuations that agree below `n` give it the same value. -/
+theorem eval_congr_of_varsLt {n : ℕ} {e : BoolExpr} (he : e.varsLt n = true) {v v' : ℕ → Bool}
+    (h : ∀ k < n, v k = v' k) : e.eval v = e.eval v' := by
+  induction e with
+  | var k => exact h k (by simpa [varsLt] using he)
+  | const b => rfl
+  | xor a b iha ihb =>
+    simp only [varsLt, Bool.and_eq_true] at he
+    simp only [eval, iha he.1, ihb he.2]
+  | and a b iha ihb =>
+    simp only [varsLt, Bool.and_eq_true] at he
+    simp only [eval, iha he.1, ihb he.2]
+  | not a iha => simp only [eval, iha (by simpa only [varsLt] using he)]
 
 end BoolExpr
 
