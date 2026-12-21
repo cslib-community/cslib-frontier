@@ -81,9 +81,6 @@ open scoped BigOperators
 /-- The empty memory state with all cells zeroed and `frontier = 0`. -/
 def emptyState : State := ⟨fun _ => 0, 0⟩
 
-/-- Every address at or above `s.frontier` holds `0`. -/
-abbrev ZeroAbove (s : State) : Prop := Memory.ZeroAbove s
-
 @[simp] theorem emptyState_frontier : emptyState.frontier = 0 := rfl
 
 @[simp] theorem emptyState_mem (a : ℕ) : emptyState.mem a = 0 := rfl

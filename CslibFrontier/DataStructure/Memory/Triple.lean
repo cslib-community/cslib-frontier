@@ -242,11 +242,12 @@ theorem wellFormed {p : Prog α} (hwf : WellFormed w s) (h : Triple w s p c Q) :
     Triple w s p c fun a s' => Q a s' ∧ WellFormed w s' :=
   h.invariant WellFormed.step hwf
 
+end Triple
+
 /-- Any `Triple` run preserves `ZeroAbove`. -/
-theorem zeroAbove {p : Prog α} (hz : ZeroAbove s) (h : Triple w s p c Q) :
+theorem Triple.zeroAbove {s : State} {p : Prog α} {c : ℕ} {Q : α → State → Prop}
+    (hz : ZeroAbove s) (h : Triple w s p c Q) :
     Triple w s p c fun a s' => Q a s' ∧ ZeroAbove s' :=
   h.invariant ZeroAbove.step hz
-
-end Triple
 
 end Cslib.DataStructure.Memory
