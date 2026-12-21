@@ -42,7 +42,7 @@ open CartierRow Cslib.BitString
 
 variable {p b : ℕ}
 
-/-- The low-order prime residue words of a value in the basis used by the circuit. -/
+/-- The `ZMod.val` values of the coordinates in the given basis, in basis order. -/
 @[expose] noncomputable def torusCoordinates {E : Type*} [AddCommMonoid E]
     [Module (ZMod p) E]
     (V : Module.Basis (Fin b) (ZMod p) E) (z : E) : List ℕ :=
