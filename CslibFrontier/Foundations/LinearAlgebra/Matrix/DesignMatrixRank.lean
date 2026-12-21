@@ -23,7 +23,7 @@ together with the `(3, k, 3)` specialization cited as Lemma 2.10 in
 
 A `(q, k, t)`-design matrix `A` has row supports `≤ q`, column supports `≥ k`, and pairwise column
 overlaps `≤ t` (`IsDesignMatrix`). Combining `MatrixScaling` and
-`Matrix.sq_trace_le_rank_mul_trace_sq` from `TraceRank`, we prove Lemmas 3.1, 3.3, 3.4, and 3.5,
+`Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq` from `TraceRank`, we prove Lemmas 3.1, 3.3, 3.4, and 3.5,
 Theorem 1.3, Corollary 1.4, and the `(3, k, 3)` bound `|n| - 18 * |n| / k ≤ A.rank`.
 
 ## Main definitions
@@ -381,7 +381,7 @@ theorem sum_offDiag_gram_sq_le_of_row_support_le {m n : Type*} [Fintype m] [Fint
 
 /-- **Lemma 3.5 of [DvirSarafWigderson2014] for real Gram matrices**: if `A : Matrix m n ℝ` has
 Gram diagonal entries `(Aᵀ * A) j j ≥ L > 0`, then normalizing the columns of `A` and applying
-`Matrix.sq_trace_le_rank_mul_trace_sq` yields
+`Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq` yields
 `(|n| * L)^2 ≤ A.rank * (|n| * L^2 + ∑_{j₁ ≠ j₂} ((Aᵀ * A) j₁ j₂)^2)`. -/
 theorem rank_ge_of_gram_diag_ge {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
     (A : Matrix m n ℝ) {L : ℝ} (hL : 0 < L)
@@ -429,7 +429,7 @@ theorem rank_ge_of_gram_diag_ge {m n : Type*} [Fintype m] [Fintype n] [Decidable
         (d j₁ ^ 2 * d j₂ ^ 2) * (Aᵀ * A) j₁ j₂ ^ 2 by ring]
       have := mul_le_mul (hd_le j₁) (hd_le j₂) (sq_nonneg _) zero_le_one
       nlinarith [sq_nonneg ((Aᵀ * A) j₁ j₂)]
-  have htrace := Matrix.sq_trace_le_rank_mul_trace_sq B
+  have htrace := Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq B
   rw [htr, htr_sq, rank_scaleMatrix A (fun _ => one_ne_zero)
     (fun j => (Real.sqrt_pos.mpr (div_pos hL (hdiag_pos j))).ne')] at htrace
   exact htrace.trans (mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg _))
