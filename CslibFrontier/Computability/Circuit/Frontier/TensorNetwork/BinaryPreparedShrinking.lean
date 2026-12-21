@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryAddressedShrinking
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedContraction
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
 
 /-!
@@ -55,8 +55,7 @@ def prepareWord (h : step.PreparedHidden N term v)
     (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
       BitString ((step.outputNumbering.network term.network).width e)) :
     step.Records v → Option PreparedWord
-  | .inl (.inl slot) => some ⟨_, bits ((v.1, slot), v.2)⟩
-  | .inl (.inr slot) => some ⟨_, bits (B.route.symm ((v.1, slot), v.2))⟩
+  | .inl slot => some ⟨_, bits (B.halfArc v slot)⟩
   | .inr (.inl (u, .inl slot)) => some ⟨_, (h.1 (step.fiberEquiv v u)).1 slot⟩
   | .inr (.inl (u, .inr slot)) => some ⟨_, (h.1 (step.fiberEquiv v u)).2 slot⟩
   | .inr (.inr ⟨⟨_, _, .inl ()⟩, _⟩) => none
