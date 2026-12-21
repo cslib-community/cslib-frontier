@@ -93,6 +93,7 @@ public section
 namespace Cslib.Algorithms.Lean.SteinerTree
 
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.Lean.TSP Cslib.Algorithms.Lean.Euler
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 /-! ### Open-walk shortcutting and block splitting (decidability-free helpers) -/
 
@@ -112,10 +113,10 @@ private theorem pathCost_cons_le_of_sublist (δ : α → α → ℕ)
   | y :: _, _, .cons x h, a => by
     have h1 := pathCost_cons_le_of_sublist δ htri h x
     have ht := htri a x y
-    simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
+    simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
     omega
   | _, _, .cons_cons x h, a => by
-    simpa only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons,
+    simpa only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons,
       Nat.add_le_add_iff_left] using pathCost_cons_le_of_sublist δ htri h x
 
 /-- Under the triangle inequality, skipping vertices of an open walk does not increase its cost. -/
@@ -125,7 +126,7 @@ private theorem pathCost_le_of_sublist (δ : α → α → ℕ) (htri : ∀ x y 
   | _, [_], .cons _ h => show pathCost δ _ ≤ pathCost δ [] from pathCost_le_of_sublist δ htri h
   | _, _ :: _ :: _, .cons _ h => by
     have ih := pathCost_le_of_sublist δ htri h
-    simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at ih ⊢
+    simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at ih ⊢
     omega
   | _, _, .cons_cons x h => pathCost_cons_le_of_sublist δ htri h x
 
@@ -137,7 +138,7 @@ private theorem pathCost_replicate_cons {δ : α → α → ℕ} {x : α} {L : L
   | 1, _, _ => rfl
   | k + 2, _, h => by
     have hd : δ x x = 0 := h.resolve_left (by omega)
-    simp only [List.replicate_succ, List.cons_append, pathCost, List.consecutivePairs_cons_cons,
+    simp only [List.replicate_succ, List.cons_append, pathCost, consecutivePairs_cons_cons,
       List.map_cons, List.sum_cons, hd, zero_add]
     exact pathCost_replicate_cons (Nat.succ_pos k) (.inr hd)
 
@@ -153,7 +154,7 @@ private theorem pathCost_flatMap_replicate {δ : α → α → ℕ} (f : α → 
     have ih := pathCost_flatMap_replicate f (p := y :: rest) fun z hz => h z (.tail _ hz)
     rw [List.flatMap_cons, pathCost_replicate_cons (h x (by simp)).1 (h x (by simp)).2]
     simp only [List.flatMap_cons, hm, List.replicate_succ, List.cons_append, pathCost,
-      List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at ih ⊢
+      consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at ih ⊢
     omega
 
 /-- Split a list into a `P`-false prefix followed by blocks each starting with a `P`-true element

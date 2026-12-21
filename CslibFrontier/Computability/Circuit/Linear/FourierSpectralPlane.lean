@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.AffineSiteCone
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.LabelCopying
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
@@ -76,16 +77,8 @@ open scoped Pointwise
 
 /-- Canonical dilation and affine-segment `SiteCone` structure on `EuclideanSpace ℝ (Fin k)`. -/
 @[expose] noncomputable def euclideanSiteCone (k : ℕ) :
-    SubspaceExpr.SiteCone (EuclideanSpace ℝ (Fin k)) where
-  tip := 0
-  dil c x := c • x
-  dil_one x := one_smul ℝ x
-  dil_zero x := zero_smul ℝ x
-  dil_mul c c' x := smul_smul c c' x
-  continuous_dil x := continuous_id.smul continuous_const
-  geo x y t := (1 - t) • x + t • y
-  geo_self x t := by module
-  geo_tip y t := by simp
+    SubspaceExpr.SiteCone (EuclideanSpace ℝ (Fin k)) :=
+  SubspaceExpr.SiteCone.affine _
 
 /-- The Euclidean plane `ℝ²` used for planar spectral placements. -/
 abbrev Plane := EuclideanSpace ℝ (Fin 2)
@@ -98,12 +91,9 @@ private theorem isPointAt_euclidean {k : ℕ} (x y : EuclideanSpace ℝ (Fin k))
   intro z
   have hz : z - ((1 - t) • x + t • y) = (1 - t) • (z - x) + t • (z - y) := by module
   have hxy : x - y = (z - y) - (z - x) := by abel
-  have h1 := norm_add_sq_real ((1 - t) • (z - x)) (t • (z - y))
-  have h2 := norm_sub_sq_real (z - y) (z - x)
-  rw [norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs, mul_pow, mul_pow,
-    sq_abs, sq_abs, inner_smul_left, inner_smul_right, RCLike.conj_to_real] at h1
-  rw [real_inner_comm (z - x) (z - y)] at h2
-  rw [dist_eq_norm, dist_eq_norm, dist_eq_norm, dist_eq_norm, hz, hxy, h1, h2]
+  simp only [dist_eq_norm, hz, hxy, norm_add_sq_real, norm_sub_sq_real, norm_smul,
+    Real.norm_eq_abs, mul_pow, sq_abs, real_inner_smul_left, real_inner_smul_right,
+    real_inner_comm (z - y) (z - x)]
   exact le_of_eq (by ring)
 
 /-- Under `TwoCases.FlatCase K`, `EuclideanSpace ℝ (Fin k)` admits a `SpectralSpace` whose
@@ -111,12 +101,13 @@ tensor prices are positively `1`-homogeneous and jointly convex. -/
 theorem exists_spectralEuclidean_of_flatCase {K : Type} [Field K] (k : ℕ)
     (hflat : Arithmetic.Separation.TwoCases.FlatCase K) :
     ∃ S : SpectralSpace K (EuclideanSpace ℝ (Fin k)),
-      S.HasHomogeneousPrice (euclideanSiteCone k) ∧ S.HasConvexPrice (euclideanSiteCone k) := by
-  have hisPrice : IsPrice K (dist : EuclideanSpace ℝ (Fin k) → EuclideanSpace ℝ (Fin k) → ℝ) :=
-    isPrice_of_finset fun A => hflat k A (fun x => x.val)
-  refine SpectralSpace.exists_homogeneous_convex_of_isPrice (euclideanSiteCone k) hisPrice
-    (fun c hc x y => ?_) (fun x y t _ => isPointAt_euclidean x y t)
-  simp only [euclideanSiteCone, dist_smul₀, Real.norm_of_nonneg hc.le]
+      S.HasHomogeneousPrice (euclideanSiteCone k) ∧ S.HasConvexPrice (euclideanSiteCone k) :=
+  SpectralSpace.exists_homogeneous_convex_of_isPrice (euclideanSiteCone k)
+    (isPrice_of_finset fun A => hflat k A Subtype.val)
+    (fun c hc x y => by
+      simp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine, dist_smul₀,
+        Real.norm_of_nonneg hc.le])
+    (fun x y t _ => isPointAt_euclidean x y t)
 
 /-- Under `TwoCases.FlatCase K`, the Euclidean plane admits a `SpectralSpace K Plane` whose
 tensor prices are positively `1`-homogeneous and jointly convex. -/
@@ -139,13 +130,12 @@ theorem price_add_le_of_homogeneous_convex
     S.toPricedSpace.price (fun i => x i + y i) t ≤
       S.toPricedSpace.price x t + S.toPricedSpace.price y t := by
   have hhalf : (fun i => x i + y i) =
-      fun i => (euclideanSiteCone k).dil 2 ((euclideanSiteCone k).geo (x i) (y i) (1 / 2)) := by
-    funext i
-    simp only [euclideanSiteCone]
-    module
-  rw [hhalf, hhom _ t v hv 2 (by norm_num)]
-  have hc := hconv x y t v hv (1 / 2) (by norm_num) (by norm_num)
-  linarith
+      fun i => (euclideanSiteCone k).dil 2 ((euclideanSiteCone k).geo (x i) (y i) (1 / 2)) :=
+    funext fun i => by
+      dsimp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine]
+      module
+  rw [hhalf, hhom _ t v hv 2 two_pos]
+  linarith [hconv x y t v hv (1 / 2) (by norm_num) (by norm_num)]
 
 /-- Homogeneous and jointly convex Euclidean tensor prices are invariant under translating all
 sites by a common vector `w`. -/
@@ -157,9 +147,8 @@ theorem price_add_const_of_homogeneous_convex
     {v : ∀ i, t.Index i} (hv : t.entry v ≠ 0) :
     S.toPricedSpace.price (fun i => x i + w) t = S.toPricedSpace.price x t := by
   have h1 := price_add_le_of_homogeneous_convex S hhom hconv x (fun _ => w) t hv
-  rw [S.toPricedSpace.price_const w hv, add_zero] at h1
   have h2 := price_add_le_of_homogeneous_convex S hhom hconv (fun i => x i + w) (fun _ => -w) t hv
-  simp only [add_neg_cancel_right, S.toPricedSpace.price_const (-w) hv, add_zero] at h2
+  simp only [add_neg_cancel_right, S.toPricedSpace.price_const _ hv, add_zero] at h1 h2
   exact le_antisymm h1 h2
 
 end SublinearityAndTranslation
@@ -176,7 +165,9 @@ theorem delta_add_le_of_homogeneous_convex
     (A B : Finset (EuclideanSpace ℝ (Fin k))) :
     S.delta (A + B) ≤ S.delta A + S.delta B := by
   simpa only [image_id] using S.delta_image_add_le id (euclideanSiteCone k) hhom hconv
-    (fun _ => rfl) (fun x y => by simp only [euclideanSiteCone, id_eq]; module) A B
+    (fun _ => rfl) (fun x y => by
+      simp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine, id_eq]
+      module) A B
 
 /-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is
 translation-invariant. -/
@@ -216,7 +207,7 @@ theorem price_unit_triangle [Infinite K]
     (a b c : EuclideanSpace ℝ (Fin k)) {q : ℕ} (hq : 1 ≤ q) :
     S.toPricedSpace.price ![a, b, c] (unit K (Fin 3) q) =
       ((dist a b + dist b c + dist c a) / 2) * Real.log q := by
-  change S.delta (univ.image ![a, b, c]) * Real.log (S.point ![a, b, c] (unit K (Fin 3) q)) = _
+  dsimp only [SpectralSpace.toPricedSpace, PricedSpace.price]
   rw [S.delta_mul_log_unit ![a, b, c] q hq, image_fin3,
     delta_triangle_eq_half_perimeter S hhom hconv a b c]
 

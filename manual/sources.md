@@ -286,6 +286,16 @@ Cryptology ePrint Archive, Paper 2026/3025, 2026 (bibliography key `AkhavanMahda
 Bibliographic metadata only; the primary PDF was not locally inspected for internal theorem, lemma, or section locators.
 Cited as a background reference by [EpochPIR.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR.lean), [EpochPIR/Hints.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Hints.lean), [EpochPIR/Core.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Core.lean), and [EpochPIR/Security.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Security.lean) without primary-source theorem registration.
 
+<a id="akhtarivaaler2022"></a>
+## akhtarivaaler2022
+
+Shabnam Akhtari and Jeffrey D. Vaaler.
+"Lower Bounds for Regulators of Number Fields in Terms of Their Discriminants."
+Preprint `arXiv:2112.15268v2`, 2022 (bibliography key `AkhtariVaaler2022`), https://arxiv.org/abs/2112.15268v2.
+Checked firsthand on 2026-12-20 UTC against the rendered 20-page arXiv preprint (`arXiv:2112.15268v2`; Sections 1–7, Acknowledgements, and References on pp. 19–20, with no appendix).
+Section 6 quotes Voutier's height lower bound as eqs. `(6.12)` and `(6.14)` (pp. 15–16) with a non-strict inequality.
+Cited in [DobrowolskiVoutier.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutier.lean) and [DobrowolskiVoutierFinite.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutierFinite.lean) for the form of `absLogHeight₁_ge_voutier` and `voutierExpr`.
+
 <a id="akiangaubertvannucci2023"></a>
 ## akiangaubertvannucci2023
 
@@ -3021,6 +3031,14 @@ Clément L. Canonne.
 *Topics and Techniques in Distribution Testing: A Biased but Representative Sample*.
 Foundations and Trends in Communications and Information Theory 19(6), 1032–1198, 2022. https://doi.org/10.1561/0100000114 . Checked on 2026-11-10 against the author-hosted draft dated March 10, 2024 at https://ccanonne.github.io/files/misc/main-survey-fnt.pdf (journal pagination not inspected; locators follow that March 10, 2024 draft): Appendix B (pp. 149–152: Definition B.1, `(B.1)`–`(B.3)`, `(B.5)`–`(B.6)`, Lemmas B.1, B.2, and B.5) for Hellinger/`χ²`/KL definitions, tensorization, and comparison inequalities, and Section 3.1 (pp. 99–103: `(3.3)`, Lemma 3.1, and `(3.10)`) for the `√(2n)` Hellinger i.i.d. bound and Ingster's mixture second-moment identity (`CslibFrontier/Probability/{Hellinger,ChiSquare}.lean`).
 
+<a id="cantorstraus1982"></a>
+## cantorstraus1982
+
+David C. Cantor and Ernst G. Straus.
+"On a Conjecture of D. H. Lehmer."
+*Acta Arithmetica* 42(1), 97–100, 1982 (bibliography key `CantorStraus1982`). https://doi.org/10.4064/aa-42-1-97-100 . Checked firsthand on 2026-12-20 UTC against the IMPAN open-access scan: Section 2 (pp. 98–99) builds the confluent Vandermonde determinant from the conjugates of `α` and of `α ^ p`, bounds it above by Hadamard's inequality, and shows it is nonzero and divisible by the corresponding prime powers.
+Formalized in [CantorStraus.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/CantorStraus.lean) (`cantorStraus_ineq`).
+
 <a id="carmosinoimpagliazzokabanetskolokolova2016"></a>
 ## carmosinoimpagliazzokabanetskolokolova2016
 
@@ -3120,8 +3138,10 @@ The manual reports the original Fisher–Nemhauser–Wolsey and Jenkyns attribut
 
 Ran Canetti, Yevgeniy Dodis, Rafael Pass and Shabsi Walfish.
 *Universally Composable Security with Global Setup*.
-TCC 2007, Lecture Notes in Computer Science 4392, 61–85; full version Cryptology ePrint Archive 2006/432. https://doi.org/10.1007/978-3-540-70936-7_4 . The primary text was not inspected, and no theorem number is claimed.
-The manual attributes to this paper only the setting of sessions that share a global functionality which the environment also queries directly.
+TCC 2007, Lecture Notes in Computer Science 4392, 61–85 (bibliography key `CanettiDPW2007`). https://doi.org/10.1007/978-3-540-70936-7_4 ; full version Cryptology ePrint Archive 2006/432 (October 3, 2007), https://eprint.iacr.org/2006/432 (55 pp., numbered 1–54 plus unnumbered title page, SHA-256 `687f267bdd90d4e2231df2aacd588e2735236c2a4ae355bd2fd4d4ea90e637fd`).
+Checked firsthand on 2026-12-18 against the October 3, 2007 ePrint 2006/432 full version: §1 (pp. 3–4, global-setup paradigm and non-programmability motivation), §2.1 Theorem 2.1 (p. 11; proof §2.2.4, pp. 18–20, equivalence of GUC and `Ḡ`-EUC for `Ḡ`-subroutine-respecting protocols), Corollary 2.2 (p. 11; discussion §2.2.4, p. 20, collapse to basic UC under a null shared functionality), Theorem 2.3 (p. 11; proof §2.2.4, pp. 20–22, Generalized Universal Composition), Figure 2 (p. 12), §2.2.2 Definition 1 (p. 15, GUC-Emulation) and shared functionalities (pp. 15–16), §2.2.3 (pp. 17–18, `Ḡ`-subroutine-respecting protocols, Externalized UC execution `EXEC^{Ḡ}`, Definition 2 EUC-Emulation, and `Ḡ`-EUC Secure Realization), §2.2.4 (pp. 19–20, unnumbered dummy-adversary equivalence observations inside the proofs of Theorems 2.1 and 2.3), and §3.1 (Figure 3 `Ḡ_crs`, p. 23; Theorem 3.1, p. 24, impossibility of GUC-realizing `F_com` in `Ḡ_crs` and extension remark for public global setups including the public random oracle); published TCC 2007 LNCS 4392 pagination was not checked locally.
+`CslibFrontier/Crypto/Protocols/UC/GlobalSetup.lean` adapts the single-session externalized (EUC) paradigm to this library's call-bounded, fixed-`n`-party, static-corruption port model (leaving PPT ITMs, dynamic SIDs, Theorem 2.1, and multi-session Theorem 2.3 open), and its `not_gRealizes_coinSetup` is an original 1-party non-programmability separation witness rather than Theorem 3.1's two-party `F_com` impossibility.
+`CslibFrontier/Crypto/Protocols/UC/PPT/GlobalSetup.lean` and `CslibFrontier/Crypto/Protocols/UC/Constructions/UCGlobalSetup/GlobalRO.lean` are original library infrastructure motivated by this global-setup model.
 
 <a id="cf01"></a>
 ## cf01
@@ -8631,7 +8651,7 @@ Cited (`LiptonMarkakisMosselSaberi2004`) for envy-graph cycle elimination and th
 Satyanarayana V. Lokam.
 "Quadratic Lower Bounds on Matrix Rigidity."
 *Theory and Applications of Models of Computation (TAMC 2006)*, Lecture Notes in Computer Science 3959, 295–307, Springer, 2006 (bibliography key `Lokam2006`). https://doi.org/10.1007/11750321_28 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the proceedings PDF was not inspected on disk, so no internal theorem or page locator is claimed in `Lokam2006` (Section 2.4 of [lokam09](#lokam09) gives the monograph exposition).
-Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Matrix.sqrtPrimeMatrix`, `Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`, `Cslib.ForMathlib.Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
 
 <a id="lokam09"></a>
 ## lokam09
@@ -8675,8 +8695,9 @@ László Lovász and Santosh Vempala.
 "The Geometry of Logconcave Functions and Sampling Algorithms."
 *Random Structures & Algorithms* 30(3), 307–358, 2007 (bibliography key `LovaszVempala2007`). https://doi.org/10.1002/rsa.20135 . Inspected firsthand on 2026-12-18 UTC via the author-hosted full-version PDF dated "April 2003, revised March 2005" at https://faculty.cc.gatech.edu/~vempala/papers/logcon.pdf (56 pages, 442,246 bytes, SHA-256 `8431f0d965c2c63b320caab6532a177826b6e1c26fceafd0287debcc48e18a4f`; printed and PDF page numbers agree).
 The published journal-typeset copy was not inspected, and its pagination and numbering may differ; all locators below refer to that author-hosted March 2005 PDF.
-Verified locators: §2.1 Preliminaries (pp. 3–4: definition of logconcave functions `f(αx + (1 - α)y) ≥ f(x)^α f(y)^(1 - α)` for `f : ℝⁿ → ℝ₊` and `0 ≤ α ≤ 1`, equivalence with convex support and concave `log f` on the support, densities, centroids, level sets `L_f(t) = {x : f(x) ≥ t}`, and restrictions `f_t`), §5.1 Marginals (pp. 13–14: product and minimum closure; Theorem 5.1, p. 14, log-concavity of marginals, the distribution function `F(t₁, ..., tₙ) = ∫_{x₁ ≤ t₁, ..., xₙ ≤ tₙ} f(x) dx`, and convolutions), §5.2 One-dimensional functions (Lemma 5.4, p. 16: `P(X ≥ E X) ≥ 1 / e`, proved via the log-concavity of the CDF `G`), and §5.4 Higher dimensional functions (Lemma 5.12, p. 24: `∫_H f(x) dx ≥ 1 / e` for any halfspace `H` containing the centroid `z`).
+Verified locators: §2.1 Preliminaries (pp. 3–4: definition of logconcave functions `f(αx + (1 - α)y) ≥ f(x)^α f(y)^(1 - α)` for `f : ℝⁿ → ℝ₊` and `0 ≤ α ≤ 1`, equivalence with convex support and concave `log f` on the support, densities, centroids, level sets `L_f(t) = {x : f(x) ≥ t}`, and restrictions `f_t`), §5.1 Marginals (pp. 13–14: product and minimum closure; Theorem 5.1, p. 14, log-concavity of marginals, the distribution function `F(t₁, ..., tₙ) = ∫_{x₁ ≤ t₁, ..., xₙ ≤ tₙ} f(x) dx`, and convolutions), §5.2 One-dimensional functions (pp. 14–19: Lemma 5.3, pp. 14–16, halfline moment inequalities `M_{n+1}(g)^2 ≤ M_n(g) M_{n+2}(g)`, shifted antitone sequence `M'_n(g)`, log-concavity of `M_n(g) / n!`, and `g(0) M_1(g) ≤ M_0(g)^2`; Lemma 5.4, p. 16, `P(X ≥ E X) ≥ 1 / e`, proved via the log-concavity of the CDF `G`; Lemma 5.5, p. 17, 1D isotropic bounds `g(x) ≤ 1` and `g(0) ≥ 1 / 8`; Lemma 5.6(a), pp. 18–19, `P(g(X) ≤ c) ≤ c / M_g`), and §5.4 Higher dimensional functions (pp. 24–33: Lemma 5.12, p. 24, `∫_H f(x) dx ≥ 1 / e` for any halfspace `H` containing the centroid `z`; Lemma 5.16, pp. 27–28, `P(f(X) ≤ e^{-β(n - 1)} M_f) ≤ (e^{1 - β} β)^{n - 1}` for `β ≥ 2`; Lemma 5.19, p. 30, `vol(L_f(s)) / vol(L_f(t)) ≤ (ln(M_f / s) / ln(M_f / t))^n` for `0 < s < t < M_f`).
 Cited by [Foundations/Analysis/Convex/Logconcave.lean](../CslibFrontier/Foundations/Analysis/Convex/Logconcave.lean) as unregistered Mathlib-candidate foundational steps for `IsLogconcave`, `isLogconcave_iff_convex_support_concaveOn_log`, `IsLogconcave.convex_superlevel`, `IsLogconcave.mul`, `IsLogconcave.min`, `IsLogconcave.marginal` (Theorem 5.1, p. 14), `IsLogconcave.convolution` (Theorem 5.1, p. 14), `IsLogconcave.setIntegral_Iic` (Theorem 5.1, p. 14 within §5.1, pp. 13–14), `IsLogconcave.integrable_smul_id` (centroid definition in §2.1, p. 4; first-moment integrability proved here), `IsLogconcave.exp_neg_one_le_setIntegral_Iic_mean` (reflected lower-tail form of Lemma 5.4, p. 16, which states `P(X ≥ E X) ≥ 1 / e`), `IsLogconcave.exp_neg_one_le_setIntegral_Ici_mean` (Lemma 5.4, p. 16), and `IsLogconcave.exp_neg_one_le_setIntegral_halfspace` (Lemma 5.12, p. 24).
+Also cited by [Foundations/Analysis/Convex/LogconcaveMoments.lean](../CslibFrontier/Foundations/Analysis/Convex/LogconcaveMoments.lean) and [Foundations/Analysis/Convex/LogconcaveConcentration.lean](../CslibFrontier/Foundations/Analysis/Convex/LogconcaveConcentration.lean) (registered under `lovasz-vempala-logconcave-moments` and `lovasz-vempala-logconcave-concentration` in [Entries/LogconcaveConcentration.lean](../CslibFrontierResults/Entries/LogconcaveConcentration.lean)) for `moment`, `moment_sq_le` (Lemma 5.3(a), pp. 14–15), `moment_antitone_sq_le` (Lemma 5.3(b), pp. 14–15), `moment_factorial_logconcave` (Lemma 5.3(c), pp. 15–16), `zero_mul_moment_one_le` (Lemma 5.3(d), pp. 15–16), `le_one_of_isotropic` (Lemma 5.5(a), p. 17), `one_div_eight_le_of_isotropic` (Lemma 5.5(b), p. 17), `setIntegral_le_div_sSup_mul` (Lemma 5.6(a), pp. 18–19; Lemma 5.6(b) is omitted), `measure_superlevel_le` (Lemma 5.19, p. 30), and `setIntegral_sublevel_exp_le` (Lemma 5.16, pp. 27–28).
 
 <a id="lp09"></a>
 ## lp09
@@ -10964,9 +10985,21 @@ The journal version was not inspected.
 Iosif Pinelis.
 "Optimum bounds for the distributions of martingales in Banach spaces."
 *The Annals of Probability* 22(4), 1679–1706, 1994 (bibliography key `Pinelis1994`). https://doi.org/10.1214/aop/1176988477 (28-page published journal scan, SHA-256 `37599d9c7dfe135319aac7f8af4d46e85241a80b2e43a8e34f4bddfb6e363ec9`; also cross-checked against author copy `arXiv:1208.2200v2`, https://arxiv.org/abs/1208.2200, 44-page PDF SHA-256 `7fa2aea5a6e5172629a3a75106b50fce4d3f7230130e1e113037c3e1ddf29245`).
-Checked against the published journal text on 2026-12-18 UTC: Section 2, p. 1680 (`(2.1)`, definition of `(2, D)`-smooth Banach space `‖x + y‖² + ‖x - y‖² ≤ 2‖x‖² + 2D²‖y‖²`, and `(2.2)`, second directional derivative sufficiency `(‖x‖²)''(v, v) ≤ 2D²‖v‖²`); Proposition 2.1, p. 1680, and proof equation `(2.3)`, p. 1681 (`L^p(T, A, ν)` is `(2, √(p - 1))`-smooth for any `p ≥ 2` via differentiating `‖x‖²` and Hölder's inequality, followed by the sharpness Remark on two disjoint positive-finite-measure sets `T₁, T₂` showing `L^p` is not `(2, D)`-smooth for `0 < D < √(p - 1)`); and Proposition 2.5, p. 1683 (one-step martingale increment expansion `E‖f_j‖² - E‖f_{j-1}‖² = ∫₀¹ g''(t)(1 - t) dt ≤ D²‖d_j‖₂²` via `g(t) = E‖f_{j-1} + t d_j‖²` and `g'(0) = 0`, yielding `‖f_n‖₂ ≤ D‖s_2‖₂ = D‖S_2‖₂`).
-The corresponding locations in `arXiv:1208.2200v2` (Section 2, pp. 3–4 and p. 7) agree up to minor wording edits; the 1999 correction (*The Annals of Probability* 27(4), p. 2119) addresses Theorems 3.3 and 8.6 and does not affect Section 2.
+Checked against the published journal text on 2026-12-18 UTC: Section 2, pp. 1680–1683 (`(2.1)`, definition of `(2, D)`-smooth Banach space `‖x + y‖² + ‖x - y‖² ≤ 2‖x‖² + 2D²‖y‖²`; `(2.2)`, second directional derivative sufficiency `(‖x‖²)''(v, v) ≤ 2D²‖v‖²`; Proposition 2.1, p. 1680, and proof equation `(2.3)`, p. 1681, showing `L^p(T, A, ν)` is `(2, √(p - 1))`-smooth for `p ≥ 2` and sharp; Proposition 2.5, pp. 1682–1683, yielding `‖f_n‖₂ ≤ D‖s_2‖₂ = D‖S_2‖₂`); Section 3, pp. 1684–1687 (Theorem 3.1, p. 1684; Theorem 3.2 `(3.1)–(3.3)`, pp. 1684–1685; Theorem 3.3, p. 1686 unnumbered; Theorem 3.4 `(3.4)–(3.5)`, pp. 1686–1687; Theorem 3.5, p. 1687 unnumbered); Section 5, pp. 1690–1691; and Section 8, pp. 1703–1704 (Theorems 8.5–8.7).
+The corresponding locations in `arXiv:1208.2200v2` (Section 2, pp. 3–7; Section 3, pp. 8–12; Lemma 5.2, pp. 16–17; Section 8, pp. 32–36, with Theorems 8.5–8.7 on pp. 34–36) agree up to minor wording edits; the 1999 correction (`Pinelis1999`, *The Annals of Probability* 27(4), p. 2119) addresses Theorems 3.3 and 8.6 and does not affect Section 2.
 Cited by [PinelisTwoSmooth.lean](../CslibFrontier/Foundations/Probability/PinelisTwoSmooth.lean) (`eLpNorm_add_sq_le_pinelis_of_integral_eq_zero`, `eLpNorm_const_add_sq_le_pinelis`, `eLpNorm_add_sq_le_pinelis_of_condExp_eq_zero`, `eLpNorm_add_sq_le_pinelis`, `eLpNorm_sum_sq_le_pinelis`), formalizing the `L^q` (`q ≥ 2`) `(2, √(q - 1))`-smoothness bound under first-order orthogonality (combining Proposition 2.1 and the one-step Proposition 2.5 argument) and its conditional-expectation and independence corollaries.
+Also cited by [PinelisTwoSmooth.lean](../CslibFrontier/Foundations/Probability/PinelisTwoSmooth.lean) (`eLpNorm_add_sq_add_sub_sq_le_pinelis`) for the symmetric `(2.1)` / Proposition 2.1 `L^q` inequality, and by [PinelisMartingale.lean](../CslibFrontier/Foundations/Probability/PinelisMartingale.lean) (`IsTwoSmooth`, `isTwoSmooth_lp`, `IsTwoSmooth.integral_norm_sq_le`, `IsTwoSmooth.measureReal_sup_norm_ge_le_exp_prod`, `IsTwoSmooth.measureReal_sup_norm_ge_le_exp`, `IsTwoSmooth.measureReal_sup_norm_ge_le_bernstein`, `IsTwoSmooth.measureReal_sup_norm_ge_le_bennett`, `IsTwoSmooth.measureReal_sup_norm_ge_le_bennett_pow`, `IsTwoSmooth.measureReal_sup_norm_ge_le_hoeffding`, formalizing finite-horizon `k ≤ n` versions of Sections 2–3, pp. 1680–1687, and summed conditional moments in Theorem 3.3; plus `yurinskii_integral_exp_sub_mean_le`, `yurinskii_measureReal_abs_sub_ge_le_exp`, `yurinskii_measureReal_abs_sub_ge_le_bernstein`, `yurinskii_measureReal_abs_sub_ge_le_bennett`, `yurinskii_measureReal_abs_sub_ge_le_bennett_pow`, formalizing the non-maximal `x = 0` independent-sum two-sided bounds combining Section 5 / `arXiv:1208.2200v2` Lemma 5.2 with Section 8 pp. 1703–1704; and the McDiarmid/Hoeffding corollary `yurinskii_measureReal_abs_sub_ge_le_hoeffding` outside Section 8).
+For Theorems 3.3 and 8.6, [PinelisMartingale.lean](../CslibFrontier/Foundations/Probability/PinelisMartingale.lean) proves the variational Bernstein denominator `B² + Γ r + B √(B² + 2 Γ r)` and [MartingaleBounds.lean](../CslibFrontier/Foundations/Probability/PinelisMartingale/MartingaleBounds.lean) exhibits a concrete discrete martingale counterexample showing that the printed 1994 denominator `B² + B √(B² + 2 Γ r)` fails.
+
+<a id="pinelis1999"></a>
+## pinelis1999
+
+Iosif Pinelis.
+"Correction: \"Optimum bounds for the distributions of martingales in Banach spaces\"."
+*The Annals of Probability* 27(4), 2119, 1999 (bibliography key `Pinelis1999`). https://doi.org/10.1214/aop/1022874833.
+Bibliographic DOI metadata record consulted for the 1999 correction to Theorems 3.3 and 8.6 of `Pinelis1994` (the 1-page journal PDF itself was not inspected).
+Author `arXiv:1208.2200v2` cites the 1999 correction in its arXiv `Journal-ref` metadata, while its Section 3 (p. 11) proof stops at the variational bound `2 exp{-λ r + B² λ² / (2 (1 - λ Γ))}` whose exact minimization yields `B² + Γ r + B √(B² + 2 Γ r)` (equivalently `(B + √(B² + 2 Γ r))² / 2`).
+Cited by [PinelisMartingale.lean](../CslibFrontier/Foundations/Probability/PinelisMartingale.lean) (`IsTwoSmooth.measureReal_sup_norm_ge_le_bernstein`, `yurinskii_measureReal_abs_sub_ge_le_bernstein`) and [MartingaleBounds.lean](../CslibFrontier/Foundations/Probability/PinelisMartingale/MartingaleBounds.lean) (private 3-point discrete martingale counterexample falsifying the printed 1994 denominator).
 
 <a id="pinsker1973"></a>
 ## pinsker1973
@@ -12119,7 +12152,7 @@ Yakov Shalunov.
 Yakov Shalunov.
 "Improved Bounds on the Space Complexity of Circuit Evaluation."
 *41st Computational Complexity Conference (CCC 2026)*, Leibniz International Proceedings in Informatics (LIPIcs) 383, 3:1–3:13, 2026. https://doi.org/10.4230/LIPIcs.CCC.2026.3 . Checked on 2026-12-01 against the published Dagstuhl LIPIcs HTML version https://drops.dagstuhl.de/storage/00lipics/lipics-vol383-ccc2026/html/LIPIcs.CCC.2026.3/LIPIcs.CCC.2026.3.html (SHA-256 `f3ff8c4cec12b7fc50a0008e1fbe0ca44cdecf93df11c04fc5abceee0614b616`).
-§§3.1–3.2 (cable construction with `b₀ = ⌊(d' - 1) b / d⌋` and `t = ⌈s / b₀⌉ - 1`, alongside §1 Lemma 5 for `d' = 2` and §3 Lemma 15): [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) formalizes the combinatorial rounded cable-construction bounds of §§3.1–3.2 (`Digraph.exists_lowDegree_dag_partition` for general `d' ≤ d + 1` and `Digraph.exists_lowDegree_dag_partition_two` for `d' = 2`) with exact rounded layer / path-length bound `< ⌈s / b₀⌉` (bridged to `(d / (d' - 1)) * (s / b)` under divisibility by `Digraph.cableNumLayers_sub_one_lt` and `Digraph.cableNumLayers_eq`, and unconditionally to `2 * d * s / ((d' - 1) * b) + 1` by `Digraph.cableNumLayers_le`).
+§§3.1–3.2 (cable construction with `b₀ = ⌊(d' - 1) b / d⌋` and `t = ⌈s / b₀⌉ - 1`, alongside §1 Lemma 5 for `d' = 2` and §3 Lemma 15): [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) formalizes the combinatorial rounded cable-construction bounds of §§3.1–3.2 (`Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition` for general `d' ≤ d + 1` and `Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition_two` for `d' = 2`) with exact rounded layer / path-length bound `< ⌈s / b₀⌉` (bridged to `(d / (d' - 1)) * (s / b)` under divisibility by `Cslib.ForMathlib.Digraph.cableNumLayers_sub_one_lt` and `Cslib.ForMathlib.Digraph.cableNumLayers_eq`, and unconditionally to `2 * d * s / ((d' - 1) * b) + 1` by `Cslib.ForMathlib.Digraph.cableNumLayers_le`).
 The unrounded bounds of §1 Lemma 5 (`< d * s / b`) and §3 Lemma 15(3) (`≤ (d / (d' - 1)) * (s / b)`) on non-divisible parameters and the `O(log s)`-space computability clause of §3 Lemma 15 remain open.
 Shalunov's separate companion Lean repository `Yakov-Shalunov/space-complexity-circuiteval-formalization` likewise formalizes only the combinatorial clauses with the rounded layer count `⌈s / b₀⌉` using a custom predecessor-finset DAG type assumed topologically sorted; [LowDegreePartition.lean](../CslibFrontier/Foundations/Combinatorics/Digraph/LowDegreePartition.lean) is an independent formalization over Mathlib's `Digraph` and `Cslib.LayeredDigraph`.
 
@@ -12541,6 +12574,14 @@ Dennis Stanton.
 "Some `q`-Krawtchouk polynomials on Chevalley groups."
 *American Journal of Mathematics* 102(4), 625–662, 1980 (bibliography key `Stanton1980`). https://doi.org/10.2307/2374091 . Bibliographic metadata as reported by search indexes on 2026-12-16 UTC; the paper's text was not read, and no internal locator is asserted.
 Cited at paper level in [IntersectionArray.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/IntersectionArray.lean) as the origin of the eigenvalues of the dual polar graphs.
+
+<a id="stark1974"></a>
+## stark1974
+
+H. M. Stark.
+"Some Effective Cases of the Brauer-Siegel Theorem."
+*Inventiones mathematicae* 23(2), 135–152, 1974 (bibliography key `Stark1974`). https://doi.org/10.1007/BF01405166 . Checked firsthand on 2026-12-20 UTC against rendered PNGs of the 18-page published PDF (SHA-256 `ae8d3fdf71206fb5fb63d8d5bab5903da0f80dc2514efb8e7d593391ad74851b`; rendered pages 1–7 at 150 DPI have SHA-256 hashes `1fd42716934d9c83c3e4fea0306037063da51131b09ec470fa7999e1451cc12d`, `e316f109a49530265775e07f673ca25ce43094b5e61a890b33eb1aef04a0d114`, `fd52ef0723cc1da906c13451c988ade8e165178eca4e7f490c652cd68fdc59dc`, `17b4ea4e2639c4b41dccb61f5f9b75f8f64a993787fa02a74395349c888cadb4`, `c25dbe6edddfb67496cdc12e1c1ca3183a0b83377f61a09e2da30c79702a8621`, `66643df02360b9ed5ad83e164156afead92615cef650a424f5731142f8cd45f7`, and `76921382773b7f4005de9ac58f179e40521d5d0ad9d790affbb8745c6b1e3c52`): Section 2 Lemma 1, Eq. (5) (printed p. 137, PDF p. 3), Section 2 Lemma 2, Eqs. (6)–(7) (printed pp. 137–139, PDF pp. 3–5), and Section 2 Lemmas 3–4 (printed pp. 139–141, PDF pp. 5–7) and Lemma 5 statement (printed p. 141, PDF p. 7).
+Cited by [Lemmas.lean](../CslibFrontier/Foundations/NumberTheory/StarkSiegelZero/Lemmas.lean) and [RiemannZeta.lean](../CslibFrontier/Foundations/NumberTheory/StarkSiegelZero/RiemannZeta.lean) for `stark_lemma_one` (Eq. (5)), `stark_exceptional_zero_is_real`, and `stark_lemma_two` (Eqs. (6)–(7)), including the explicit constant `c₃ = exp(21/8 + c₁/2 - (c₂/8) * (Γ'(1/2)/Γ(1/2)))` and the strict `>` derivation on printed p. 139.
 
 <a id="steane1996"></a>
 ## steane1996
@@ -13475,6 +13516,14 @@ Marc Voorhoeve.
 "A Lower Bound for the Permanents of Certain (0,1)-Matrices."
 *Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
 Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
+
+<a id="voutier1996"></a>
+## voutier1996
+
+Paul M. Voutier.
+"An Effective Lower Bound for the Height of Algebraic Numbers."
+*Acta Arithmetica* 74(1), 81–95, 1996 (bibliography key `Voutier1996`). https://doi.org/10.4064/aa-74-1-81-95 . Checked firsthand on 2026-12-20 UTC against the IMPAN open-access scan: the unnumbered `THEOREM` (p. 83) states `(1/4) (log log d / log d) ^ 3 < log M(α)` for nonzero non-torsion `α` of degree `d ≥ 2`, Lemmas 5–8 (pp. 88–90) give the Cantor–Straus determinant bounds, and Section 3 (pp. 90–91) carries out the degree-collapse induction and the parameter choice.
+Formalized in [CantorStraus.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/CantorStraus.lean) (`cantorStraus_ineq`, `degree_collapse_of_adjoin_ne`), [DobrowolskiVoutierFinite.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutierFinite.lean) (`finite_voutier_of_cantorStraus`), and [DobrowolskiVoutier.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutier.lean) (`absLogHeight₁_ge_voutier`, stated with the non-strict inequality).
 
 <a id="vrana-zuiddam26"></a>
 ## vrana-zuiddam26
