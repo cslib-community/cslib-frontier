@@ -151,19 +151,6 @@ private def signDecoded (H : Xofs) (s : Level) (m : List Bool) (r : MaskSeedRow)
   let μ := H.representativeFromTr v.tr m
   H.signingRetries s v A μ (H.expandMask s (r (BitString.ofList 512 μ)).toList)
 
-private theorem firstAccepted_congr {stride fuel start : ℕ}
-    {f g : ℕ → Option (Option (List Byte))} (h : ∀ κ, f κ = g κ) :
-    firstAccepted stride f fuel start = firstAccepted stride g fuel start := by
-  rw [funext h]
-
-private theorem signingRetries_congr {H G : Xofs} {s : Level} {sk₁ sk₂ : PrivateKey s}
-    {A : PublicMatrix s} {μ : List Bool}
-    {mask₁ mask₂ : ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ}
-    (h : ∀ κ, H.attemptWithMask s sk₁ A μ (ringVectorCoeffs (mask₁ κ)) =
-      G.attemptWithMask s sk₂ A μ (ringVectorCoeffs (mask₂ κ))) :
-    H.signingRetries s sk₁ A μ mask₁ = G.signingRetries s sk₂ A μ mask₂ :=
-  firstAccepted_congr h
-
 private theorem signDecoded_plant (H : Xofs) (s : Level) (seed : FixedBytes 32)
     (out : FixedBytes 128) (K : FixedBytes 32) (v : PrivateKey s) (ht : v.tr.length = 64)
     (m : List Bool) (r : MaskSeedRow) :
@@ -182,13 +169,13 @@ private theorem signDecoded_plant (H : Xofs) (s : Level) (seed : FixedBytes 32)
   | none => simp only [Option.bind_eq_bind, Option.bind_none]
   | some A =>
     simp only [Option.bind_eq_bind, Option.bind_some]
-    exact signingRetries_congr fun κ =>
+    exact congrArg (fun f => firstAccepted _ f _ _) (funext fun κ =>
       Xofs.attempt_congr_of_agreeOffLength (s := s) (sk := v) (r := r (BitString.ofList 512 μ))
         (fun _ h => Xofs.read_withKeySeedExpansion_of_length_ne H s seed out h) (by decide)
         (fun w => by
           rw [commitmentInput_length s w hμ]
           cases s <;> decide)
-        (by cases s <;> decide)
+        (by cases s <;> decide))
 
 private theorem row_eq_decoded (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
     (r : MaskSeedRow) (hc : q.context.length ≤ 255) :

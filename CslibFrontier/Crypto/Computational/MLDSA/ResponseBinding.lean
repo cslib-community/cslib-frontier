@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 
@@ -289,9 +290,8 @@ private theorem decodePolyVec_polyVecResidues {k n q : ℕ} [NeZero q]
   rcases p with ⟨t, ⟨z₁, h₁, c₁⟩, ⟨z₂, h₂, c₂⟩⟩
   have hhint {k n : ℕ} (h : Fin k → Fin n → Bool) :
       (fun i j => ((List.ofFn fun i' : Fin k => List.ofFn fun j' : Fin n => h i' j').getD i.val
-        []).getD j.val false) = h := funext fun i => funext fun j => by
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, j.isLt, ↓reduceDIte,
-      Option.getD_some]
+        []).getD j.val false) = h :=
+    funext fun i => funext fun j => by simp only [List.getD_ofFn]
   simp only [ResponsePair.decode, ResponsePair.encode, ResponsePair.wordDecoder.decode_enc,
     ResponsePair.mk.injEq]
   exact ⟨decodePolyVec_polyVecResidues t,
@@ -456,23 +456,19 @@ private theorem hintResidualCentered_eq {q γ₂ : ℕ} [NeZero q] (hγ : 0 < γ
     rw [← ZMod.val_intCast, Int.toNat_natCast, ZMod.natCast_zmod_val]
   rw [hcast, hintResidual, Int.cast_sub, Int.cast_natCast, ZMod.natCast_mod]
 
-private theorem map_range_eq_ofFn {α : Type*} (n : ℕ) (f : ℕ → α) :
-    (List.range n).map f = List.ofFn fun i : Fin n => f i.val :=
-  List.ext_getElem (by simp only [List.length_map, List.length_range, List.length_ofFn])
-    fun _ _ _ => by simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-
 private theorem padPoly_eq_polyResidues {n q : ℕ} (p : List ℕ) :
     padPoly n q p = polyResidues (decodePoly n q p) := by
-  simp only [padPoly, polyResidues, decodePoly, map_range_eq_ofFn, ZMod.val_natCast]
+  simp only [padPoly, polyResidues, decodePoly, List.map_range_eq_ofFn, ZMod.val_natCast]
 
 private theorem padPolyVec_eq_polyVecResidues {k n q : ℕ} (v : List (List ℕ)) :
     padPolyVec k n q v = polyVecResidues (decodePolyVec k n q v) := by
-  simp only [padPolyVec, polyVecResidues, decodePolyVec, map_range_eq_ofFn, padPoly_eq_polyResidues]
+  simp only [padPolyVec, polyVecResidues, decodePolyVec, List.map_range_eq_ofFn,
+    padPoly_eq_polyResidues]
 
 private theorem padBoolVec_eq_ofFn (k n : ℕ) (v : HintWord) :
     padBoolVec k n v = List.ofFn fun i : Fin k => List.ofFn fun j : Fin n =>
       (v.getD i.val []).getD j.val false := by
-  simp only [padBoolVec, map_range_eq_ofFn]
+  simp only [padBoolVec, List.map_range_eq_ofFn]
 
 private theorem normalizePairWord_eq {P : Params} (w : List Bool) :
     normalizePairWord P.n P.q P.k P.ℓ w = ResponsePair.encode (ResponsePair.decode P w) := by
@@ -504,7 +500,7 @@ private theorem sigResiduals_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ₂ 
   let : NeZero P.q := ⟨by have := hP.one_lt_q; omega⟩
   let pk : PublicKey P := ⟨A, decodePolyVec P.k P.n P.q t⟩
   rcases s with ⟨z, h, c⟩
-  simp only [sigResiduals, map_range_eq_ofFn]
+  simp only [sigResiduals, List.map_range_eq_ofFn]
   refine congrArg List.ofFn (funext fun i => ?_)
   have hr : subResidues P.q
       (negacyclicInnerResidues P.n P.q ((List.ofFn fun i' => polyVecResidues (A i')).getD i.val [])
@@ -546,7 +542,7 @@ private theorem responseDifferenceWord_eq {P : Params} (hP : P.Valid) (hγq : 4 
   dsimp only [responseDifferenceFlat]
   rw [hu, hv]
   clear hu hv
-  simp only [map_range_eq_ofFn, ← List.ofFn_fin_append]
+  simp only [List.map_range_eq_ofFn, ← List.ofFn_fin_append]
   refine congrArg List.ofFn (funext fun i => ?_)
   refine Fin.addCases (fun a => ?_) (fun b => ?_) i
   · simp only [Fin.append_left, responseDifference, difference, List.getD_eq_getElem?_getD,
