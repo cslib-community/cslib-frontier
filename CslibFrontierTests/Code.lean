@@ -5,7 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
+import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
+import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -20,6 +22,8 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
+import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
+import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
@@ -89,41 +93,45 @@ example : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
   rw [ofFn_encodeTransmission _ _ (by decide)]
   decide +kernel
 
-open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
+open Cslib.Code.BerlekampMasseyBCHForney in
 /-- Three parity symbols protect two data symbols and a leading zero.
 The first data symbol is corrupted. The decoder uses only the first two roots. -/
 example :
     bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
       (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
-  let g : (ZMod 7)[X] := (X - C 3) * (X - C 2) * (X - C 6)
-  have mon : g.Monic := ((monic_X_sub_C _).mul (monic_X_sub_C _)).mul (monic_X_sub_C _)
-  have deg : g.degree = ↑(3 : ℕ) := by
-    unfold g
-    rw [degree_mul, degree_mul, degree_X_sub_C, degree_X_sub_C, degree_X_sub_C]
-    norm_num
-  have roots : ∀ j < 3, eval ((3 : ZMod 7) ^ (1 + j)) g = 0 := by
-    intro j hj
-    simp only [g, eval_mul, eval_sub, eval_X, eval_C]
-    interval_cases j <;> decide
   have ord : orderOf (3 : ZMod 7) = 6 :=
     (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
-  refine bmForneyDecode_message mon deg roots (by decide : 2 * 1 ≤ 3)
-    ![1, 2] (by decide) ord.ge ?_
-  have taps : (fun i : Fin 3 => g.coeff i) = ![6, 1, 3] := by
-    funext i
-    fin_cases i <;>
-      simp only [g, mul_sub, coeff_sub, coeff_X, coeff_C, coeff_mul_X, coeff_mul_X_zero,
-        coeff_mul_C] <;> decide
-  rw [taps]
-  have enc : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
+  refine SystematicReedSolomon.bmForneyDecode_message ord.ge ![1, 2]
+    (by decide : 2 * 1 ≤ 3) (by decide) ?_
+  have enc : SystematicReedSolomon.encode 6 (3 : ZMod 7) 3 ![1, 2] =
       ![0, 1, 2, 5, 5, 1] := by
-    rw [← taps, encodeTransmission_eq_iff ord mon deg roots _ (by decide)]
+    rw [SystematicReedSolomon.encode_eq_iff (Or.inr ord) _ (by decide)]
     refine ⟨?_, by decide, by decide⟩
     apply (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := 3)
       (by decide +kernel) (by decide +kernel) _).mpr
     decide +kernel
   rw [enc]
   decide +kernel
+
+-- The empty word imposes no order condition, even for the element of order one.
+example : SystematicReedSolomon.encode 0 (1 : ZMod 7) 0 ![] = ![] := by
+  rw [SystematicReedSolomon.encode_eq_iff (Or.inl rfl) _ le_rfl]
+  refine ⟨?_, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
+  rw [Subsingleton.elim (![] : Fin 0 → ZMod 7) 0]
+  exact Submodule.zero_mem _
+
+-- Seven positions exceed the period six. One erasure leaves an allowance of one
+-- error for the first candidate when the second matches all remaining positions.
+example (a b : Fin 1 → ZMod 7) (w : Fin 7 → ZMod 7)
+    (ha : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 a)).card ≤ 1)
+    (hb : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 b)).card = 0) :
+    a = b := by
+  have ord : orderOf (3 : ZMod 7) = 6 :=
+    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
+  apply SystematicReedSolomon.eq_of_errors_and_erasures (α := 3) (r := 2)
+    (by rw [ord]; decide) (by decide) (w := w) (E := {5})
+  rw [Finset.card_singleton, hb, Nat.add_zero]
+  exact Nat.add_le_add_left ha 1
 
 /-! ### Minimum distance -/
 
@@ -310,6 +318,19 @@ example :
 
 /-! ### The binary Hamming code -/
 
+open Cslib.Code.SystematicBinary in
+/-- A systematic `[5, 2, 3]` code. The first basis message shows both the parity order
+and that the lower bound is attained. -/
+example :
+    let P : Matrix (Fin 3) (Fin 2) Bool := !![true, true; true, false; false, true]
+    encode P ![true, false] = ![true, true, false, true, false] ∧
+      hammingDist (encode P 0) (encode P ![true, false]) = 3 ∧
+      ∀ a b, a ≠ b → 3 ≤ hammingDist (encode P a) (encode P b) := by
+  intro P
+  refine ⟨by decide +kernel, by decide +kernel, fun _ _ h => ?_⟩
+  exact three_le_hammingDist_encode P (by decide +kernel)
+    (by unfold Function.Injective; decide +kernel) h
+
 /-- The `[7, 4, 3]` binary Hamming code has `16` words, minimum distance `3`, and is perfect: every
 word of length `7` is within distance `1` of a codeword. -/
 example :
@@ -485,6 +506,22 @@ example :
     by decide +kernel,
     by rw [(bchSyndromePrefix_eq_zero_iff hn hi hc (w := loc) (by simp)).mpr rfl]
        simp [bchSyndromePrefix]⟩
+
+section BinaryRoots
+
+open Cslib Cslib.BitString Cslib.Code.BinaryCyclic
+
+-- One root and its square cover both required exponents of the length-seven code.
+example (m : BitVec 4) (hm : m ≠ 0#4) :
+    3 ≤ weight (equivBitVec.symm (encode (by decide : 11 ≠ 0) m)) :=
+  bch_bound_of_coset_cover (k := 4) (q := 11) (factors := [7]) (by decide : 11 ≠ 0)
+    1 1 3 (by decide) (by decide +kernel) (by decide) (by decide +kernel)
+    [1] 2 (by decide +kernel) (by decide +kernel) hm
+
+-- A single representative without its square misses the second exponent.
+example : ¬ (∀ i : Fin 2, ∃ j : Fin 1, 1 + i.val ≡ 2 ^ j.val [MOD 7]) := by decide
+
+end BinaryRoots
 
 /-! ### A ternary BCH code -/
 
@@ -717,5 +754,67 @@ example :
   have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
     (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
   simp [hC, Finset.sum_range_succ] at h
+
+section BinaryPolynomial
+
+open Cslib.Code.BinaryCyclic Cslib.BitString
+
+-- Generator X² + X + 1 repeats a single bit three times. One error is correctable.
+example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 7) (by decide) 1) :=
+  isPerfectCode_of_weight _ (by decide +kernel) (by decide +kernel)
+
+-- With only two repetitions, the word 01 is one flip from both encodings.
+example : ∀ m : BitVec 1, weight (equivBitVec.symm
+    (1#(1 + Nat.log2 3) ^^^ encode (by decide : 3 ≠ 0) m)) = 1 := by decide +kernel
+
+-- In the repetition code, removing 001 from 110 recovers the all-ones word.
+example :
+    let w := 6#(1 + Nat.log2 7) ^^^ 1#(1 + Nat.log2 7)
+    encode (by decide : 7 ≠ 0) (w.extractLsb' (Nat.log2 7) 1) = w :=
+  (syndrome_eq_iff_encode_extract (k := 1) (by decide : 7 ≠ 0) 6 1).mp (by decide +kernel)
+
+-- With generator 1 every word is systematic, including at message width zero.
+example : encode (by decide : 1 ≠ 0) ((0#0 ^^^ 0#0).extractLsb' 0 0) = 0#0 ^^^ 0#0 :=
+  (syndrome_eq_iff_encode_extract (k := 0) (by decide : 1 ≠ 0) 0 0).mp rfl
+
+end BinaryPolynomial
+
+namespace Viterbi
+
+open Cslib.Code.Trellis
+
+-- Following the cheapest first edge would cost nine. The optimum depends on the endpoint.
+private def fork : List (Layer ℕ ℕ ℤ) :=
+  [[⟨0, 0, 10, 0⟩, ⟨0, 1, 11, 2⟩],
+   [⟨0, 0, 20, 9⟩, ⟨1, 0, 21, 1⟩, ⟨1, 1, 22, -4⟩]]
+
+example : IsOptimal (· == 0) 0 fork ⟨[⟨0, 1, 11, 2⟩, ⟨1, 0, 21, 1⟩], 3⟩ :=
+  viterbi_optimal (by decide +kernel)
+
+example : (viterbi (fun _ => true) fork 0).map Path.cost = some (-2) := by decide +kernel
+
+example : ¬ ∃ es, Valid (· == 2) 0 fork es :=
+  viterbi_eq_none_iff.mp (by decide +kernel)
+
+-- Skip an unreachable endpoint and choose the first of two tied parallel transitions.
+example : (viterbi (· == 1) ([[⟨0, 2, 0, 0⟩, ⟨0, 1, 7, 1⟩, ⟨0, 1, 4, 1⟩]] :
+    List (Layer ℕ ℕ ℕ)) 0).map Path.labels = some [7] := by decide +kernel
+
+-- A unit delay emits the previous tag. Requiring a final false tag breaks the last tie.
+private def delay : Encoder Bool Bool Bool where
+  tr _ a := a
+  label s _ := s
+
+private def observe := encoderLayer [false, true] [true, false] delay
+  (fun x y => if x = y then (0 : ℕ) else 1)
+
+example : (viterbi (!·) ([true, true].map observe) false).map (fun p => (p.labels, p.cost)) =
+    some ([true, false], 1) := by decide +kernel
+
+-- Omitting the only allowed terminal tag leaves no path.
+example : viterbi (!·) [encoderLayer [false, true] [true] delay (fun _ _ => (0 : ℕ)) false]
+    false = none := by decide +kernel
+
+end Viterbi
 
 end CslibFrontierTests.Code
