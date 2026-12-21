@@ -29,9 +29,9 @@ moment-generating-function bounds used for random sign projections.
   hypercube moment identities in `CslibFrontier.Foundations.Data.BitString.Sign.BigOperators`. The
   second moment also holds for vector coefficients in a real inner product space:
   `𝔼 ‖∑ i, signVal (x i) • v i‖² = ∑ i, ‖v i‖²`.
-* **Littlewood `(1, 2, 4)` interpolation and elementary Khintchine `L¹`–`L²` bound.** Two
-  applications of Cauchy–Schwarz give `(∑ f²)³ ≤ (∑ |f|)² (∑ f⁴)` (and the same for `𝔼`). Combined
-  with `𝔼 Y² = ∑ a²` and `𝔼 Y⁴ ≤ 3 (∑ a²)²`, this yields `√((∑ a²) / 3) ≤ 𝔼 |Y|`.
+* **Elementary Khintchine `L¹`–`L²` bound.** Two applications of Cauchy–Schwarz give
+  `(∑ f²)³ ≤ (∑ |f|)² (∑ f⁴)` (and the same for `𝔼`). Combined with `𝔼 Y² = ∑ a²` and
+  `𝔼 Y⁴ ≤ 3 (∑ a²)²`, this yields `√((∑ a²) / 3) ≤ 𝔼 |Y|`.
 * **Exponential moments.** The coordinates factor, so `𝔼 exp (s Y) = ∏ i, cosh (s a i)`. Since
   `cosh u ≤ exp (u² / 2)`, `Y` is sub-Gaussian: `𝔼 exp (s Y) ≤ exp (s² ∑ a² / 2)`.
 * **Gaussian comparison.** For `0 ≤ t` and `t ∑ a² < 1 / 2`,
@@ -51,9 +51,6 @@ moment-generating-function bounds used for random sign projections.
 
 * `Cslib.BitString.expect_sq_sum_mul_signVal`, `Cslib.BitString.expect_sum_mul_signVal_pow_four`,
   `Cslib.BitString.expect_sum_mul_signVal_pow_four_le`: the second and fourth moments.
-* `Cslib.BitString.sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four`,
-  `Cslib.BitString.expect_sq_cube_le_sq_expect_abs_mul_expect_pow_four`: Littlewood `(1, 2, 4)`
-  moment interpolation for finite sums and uniform averages.
 * `Cslib.BitString.sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal`,
   `Cslib.BitString.two_pow_mul_sqrt_sum_sq_div_three_le_sum_abs`: elementary Khintchine `L¹`–`L²`
   lower bound for arbitrary real weights, in average and hypercube-sum forms.
@@ -145,10 +142,9 @@ theorem expect_sum_mul_signVal_pow_four_le (a : ι → ℝ) :
   linarith
 
 omit [Fintype ι] [DecidableEq ι] in
-/-- **Littlewood `(1, 2, 4)` moment interpolation** for finite sums:
-`(∑ x ∈ s, f x ^ 2) ^ 3 ≤ (∑ x ∈ s, |f x|) ^ 2 * ∑ x ∈ s, f x ^ 4`, proved by two applications of
-Cauchy–Schwarz. -/
-theorem sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four {α : Type*} (s : Finset α) (f : α → ℝ) :
+-- Littlewood `(1, 2, 4)` moment interpolation for finite sums:
+-- `(∑ x ∈ s, f x ^ 2) ^ 3 ≤ (∑ x ∈ s, |f x|) ^ 2 * ∑ x ∈ s, f x ^ 4`.
+private theorem sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four {α : Type*} (s : Finset α) (f : α → ℝ) :
     (∑ x ∈ s, f x ^ 2) ^ 3 ≤ (∑ x ∈ s, |f x|) ^ 2 * ∑ x ∈ s, f x ^ 4 := by
   set S1 := ∑ x ∈ s, |f x|
   set S2 := ∑ x ∈ s, f x ^ 2
@@ -176,13 +172,11 @@ theorem sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four {α : Type*} (s : Finset α) 
     _ = S2 * (S1 ^ 2 * S4) := by ring
 
 omit [Fintype ι] [DecidableEq ι] in
-/-- **Littlewood `(1, 2, 4)` moment interpolation** for uniform averages:
-`(𝔼 x ∈ s, f x ^ 2) ^ 3 ≤ (𝔼 x ∈ s, |f x|) ^ 2 * 𝔼 x ∈ s, f x ^ 4`. -/
-theorem expect_sq_cube_le_sq_expect_abs_mul_expect_pow_four {α : Type*} (s : Finset α)
+-- Littlewood `(1, 2, 4)` moment interpolation for uniform averages:
+-- `(𝔼 x ∈ s, f x ^ 2) ^ 3 ≤ (𝔼 x ∈ s, |f x|) ^ 2 * 𝔼 x ∈ s, f x ^ 4`.
+private theorem expect_sq_cube_le_sq_expect_abs_mul_expect_pow_four {α : Type*} (s : Finset α)
     (f : α → ℝ) :
     (𝔼 x ∈ s, f x ^ 2) ^ 3 ≤ (𝔼 x ∈ s, |f x|) ^ 2 * 𝔼 x ∈ s, f x ^ 4 := by
-  rcases s.eq_empty_or_nonempty with rfl | hs
-  · simp
   simp only [expect_eq_sum_div_card]
   rw [div_pow, div_pow, div_mul_div_comm, ← pow_succ]
   exact div_le_div_of_nonneg_right (sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four s f)

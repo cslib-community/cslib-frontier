@@ -14,11 +14,9 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
-# Signs of sums of bits and sign correlations
+# Signs of sums of bits, sign correlations, and Rademacher hypercube moments
 
 In the two-element Boolean ring, where `a + b = (a ^^ b)`, the sign of a sum of bits is the product
 of their signs (`BitString.signVal_sum`), and the value of a product of bits is the product of
@@ -31,6 +29,14 @@ the positions where they agree minus those where they differ. It is
 [O'Donnell, Section 1.4][ODonnell2014]. So `f` agrees with `g` on at least a `1 / 2 + ε` fraction
 of the positions exactly when their correlation is at least `2 ε |X|`. Its exact integer counterpart
 is `BitString.signInner`.
+
+Over the Boolean hypercube `ι → Bool`, weighted Rademacher sums satisfy exact 2nd, 4th, and 6th
+moment identities (`BitString.sum_signVal_mul_pow_two`, `BitString.sum_signVal_mul_pow_four`,
+`BitString.sum_signVal_mul_pow_six`), alternating-parity vanishing and even-weight subcube reduction
+for powers below the dimension (`BitString.sum_prod_signVal_mul_pow_eq_zero`,
+`BitString.sum_evenSign_signVal_mul_pow_eq`), and Rademacher symmetrization over Cartesian powers
+of finite sets (`BitString.sum_piFinset_rademacher_symmetrization`,
+`BitString.sum_piFinset_rademacher_symmetrization_pow`).
 
 ## Main definitions
 
