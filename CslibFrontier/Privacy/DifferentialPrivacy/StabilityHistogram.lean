@@ -533,14 +533,8 @@ theorem stabilityHistogram_accuracy {X : Type*} [Fintype X]
             {a : X → ℤ | ∃ y : X, r < |(a y : ℝ) - (h y : ℝ)|}
         = (stabilityHistogram t ht τ h).toOuterMeasure
             ({a : X → ℤ | ∃ y : X, r < |(a y : ℝ) - (h y : ℝ)|} ∩
-              (stabilityHistogram t ht τ h).support) := by
-          rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-          refine tsum_congr fun a => ?_
-          by_cases ha : a ∈ (stabilityHistogram t ht τ h).support
-          · simp [Set.indicator, ha]
-          · have h0 : stabilityHistogram t ht τ h a = 0 := by
-              rwa [PMF.mem_support_iff, not_not] at ha
-            simp [Set.indicator, h0]
+              (stabilityHistogram t ht τ h).support) :=
+          (PMF.toOuterMeasure_apply_inter_support _ _).symm
       _ ≤ (stabilityHistogram t ht τ h).toOuterMeasure
             (⋃ y ∈ S, {a : X → ℤ | r < |(a y : ℝ) - (h y : ℝ)|}) :=
           (stabilityHistogram t ht τ h).toOuterMeasure.mono hsub
