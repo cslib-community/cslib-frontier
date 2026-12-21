@@ -23,16 +23,17 @@ and CD motifs separately by this key fixes both enumerations in the expansion.
   invariance under simultaneous translation of the lane and dart.
 * `relativeHeavy_strict` and `relativeMotif_strict` certify the two enumerations of
   `relativeBundleOrder`.
+* `PlacementTable.Tables.arcNumber_coordinates` recovers the source, slot and lane.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
 open Geometry
 
 /-- Old arc number, with the original outgoing slot and complete binary lane. -/
-def arcNumber (n d bits : ℕ) : Arc n d bits ≃ Fin (n * d * 2 ^ bits) :=
+@[expose] def arcNumber (n d bits : ℕ) : Arc n d bits ≃ Fin (n * d * 2 ^ bits) :=
   (finProdFinEquiv.prodCongr (BitString.equivFin bits)).trans finProdFinEquiv
 
 /-- Translate the residual lane, reassemble the old lane, and number the old dart. -/
@@ -43,6 +44,14 @@ def relativeArcNumber (n j r : ℕ) (lane : BitString r) :
     ((Equiv.refl _).prodCongr (Equiv.addRight lane)))
   ((Equiv.refl _).prodCongr (move.trans (readShrinkLane j r).symm)).trans (arcNumber _ _ _)
 
+/-- A zero reference lane recovers the original numbered arc. -/
+theorem relativeArcNumber_zero {n j r : ℕ}
+    (e : Dart (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)) :
+    relativeArcNumber n j r 0 e = arcNumber n _ _ (e.1, (readShrinkLane j r).symm e.2) := by
+  obtain ⟨a, mask, slot, tag, rest⟩ := e
+  change arcNumber n _ _ (a, (readShrinkLane j r).symm (mask, slot, tag, rest + 0)) = _
+  rw [add_zero]
+
 private theorem appendValue {a b : ℕ} (u : BitString a) (v : BitString b) :
     (BitString.equivFin _ (Fin.append u v)).val =
       (BitString.equivFin _ u).val + 2 ^ a * (BitString.equivFin _ v).val := by
@@ -50,7 +59,7 @@ private theorem appendValue {a b : ℕ} (u : BitString a) (v : BitString b) :
     List.length_ofFn, BitString.lsbValue_ofFn, BitString.lsbValue_ofFn]
 
 /-- Numeric comparison key for a class sublist, with XOR on the residual lane. -/
-def relativeWord (j r arc mask slot tag rest lane : ℕ) : ℕ :=
+@[expose] def relativeWord (j r arc mask slot tag rest lane : ℕ) : ℕ :=
   let d := 2 ^ j
   mask + 2 ^ (2 * d + 1) * (slot + d * (tag + 2 ^ tagBits d * (rest ^^^ lane))) +
     2 ^ shrinkBits j r * arc
@@ -79,10 +88,10 @@ theorem relativeArcNumber_shift {n j r : ℕ} (lane t : BitString r) (e) :
   rfl
 
 /-- Increasing enumeration of a finite type through an injective numeric key. -/
-def sortedBy {α : Type} [Fintype α] {m size : ℕ} (key : α ↪ Fin m)
-    (card : Fintype.card α = size) : Fin size ≃ α := by
+private def sortedBy {α : Type} [Fintype α] {m size : ℕ} (key : α ↪ Fin m)
+    (card : Fintype.card α = size) : Fin size ≃ α :=
   letI := LinearOrder.lift' key key.injective
-  exact (Fintype.orderIsoFinOfCardEq α card).toEquiv
+  (Fintype.orderIsoFinOfCardEq α card).toEquiv
 
 private theorem sortedBy_strict {α : Type} [Fintype α] {m size : ℕ} (key : α ↪ Fin m)
     (card : Fintype.card α = size) : StrictMono (fun i => key (sortedBy key card i)) := by
@@ -93,17 +102,17 @@ variable {n j r : ℕ} (G : Geometry (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
   (BitString r) (2 ^ j))
 
 /-- Surviving source lane of a physical bundle. -/
-def bundleLane {X T L : Type} {d : ℕ} : Bundle X T L d → L
+@[expose] def bundleLane {X T L : Type*} {d : ℕ} : Bundle X T L d → L
   | (_, _, lane) => lane
 
 /-- Source-relative numeric key of a thick arc in the specified bundle. -/
-def heavyKey (b) : {a : G.Heavy // G.heavyBundle a = b} ↪
+private def heavyKey (b) : {a : G.Heavy // G.heavyBundle a = b} ↪
     Fin (n * 2 ^ j * 2 ^ shrinkBits j r) :=
   ⟨fun a => relativeArcNumber n j r (bundleLane b) a.val.val,
     fun _ _ h => Subtype.ext (Subtype.ext ((relativeArcNumber ..).injective h))⟩
 
 /-- Source-relative numeric key of a CD occurrence in the specified bundle. -/
-def motifKey (b) : {a : G.Motif // G.assignedBundle a = b} ↪
+private def motifKey (b) : {a : G.Motif // G.assignedBundle a = b} ↪
     Fin (n * 2 ^ j * 2 ^ shrinkBits j r) :=
   ⟨fun a => relativeArcNumber n j r (bundleLane b) a.val.val,
     fun _ _ h => Subtype.ext (Subtype.ext ((relativeArcNumber ..).injective h))⟩
@@ -118,13 +127,13 @@ def relativeBundleOrder : G.BundleOrder where
 /-- Every thick-wire sublist is strictly increasing in relative ID. -/
 theorem relativeHeavy_strict (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
     (BitString r) (2 ^ j)) : StrictMono (fun i =>
-    relativeArcNumber n j r (bundleLane b) (((relativeBundleOrder G).heavy b i).val.val)) :=
+    relativeArcNumber n j r (bundleLane b) ((relativeBundleOrder G).abArc b i)) :=
   sortedBy_strict (heavyKey G b) _
 
 /-- Every CD sublist is strictly increasing in relative ID. -/
 theorem relativeMotif_strict (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
     (BitString r) (2 ^ j)) : StrictMono (fun i =>
-    relativeArcNumber n j r (bundleLane b) (((relativeBundleOrder G).motif b i).val.val)) :=
+    relativeArcNumber n j r (bundleLane b) ((relativeBundleOrder G).cdArc b i)) :=
   sortedBy_strict (motifKey G b) _
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
