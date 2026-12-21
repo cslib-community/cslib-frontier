@@ -125,6 +125,8 @@ public section
 namespace Cslib.GameTheory
 
 open Finset Function
+open Cslib.ForMathlib.Convexity.StdSimplex (pos_of_isMaxOn_shannonEntropy
+  exists_dual_exp_of_isMaxOn_shannonEntropy_fiber)
 
 /-! ### Private utilities on finite standard simplices -/
 
@@ -206,7 +208,7 @@ private theorem neighborhoodMarginal_convexCombPair {ι : Type*} {S : ι → Typ
   have := Fintype.ofFinite ι
   have := fun k => Fintype.ofFinite (S k)
   sum_ring [neighborhoodMarginal_eq_sum, Convexity.StdSimplex.weights_convexCombPair,
-    Finsupp.coe_add, Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← sum_filter]
+    FunLike.coe_add, FunLike.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← sum_filter]
 
 /-! ### 1. Local Markov networks ([Kearns2007], Definition 7.11, p. 172) -/
 
@@ -614,13 +616,13 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
     (isClosed_eq hA_cont continuous_const).isCompact.exists_isMaxOn
       ⟨τ₀, (hmem_iff τ₀).mpr hτ₀_ln⟩ hH_cont.continuousOn
   have hτStar_pos : ∀ s : X, 0 < τStar.weights s := fun s =>
-    Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy (fun a b ha hb hab => by
+    pos_of_isMaxOn_shannonEntropy (fun a b ha hb hab => by
       change A (Convexity.convexCombPair a b ha hb hab τStar τ₀).weights = A σ.weights
-      rw [Convexity.StdSimplex.weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
-        Finsupp.coe_smul, map_add, map_smul, map_smul, hτStar_mem, (hmem_iff τ₀).mpr hτ₀_ln,
+      rw [Convexity.StdSimplex.weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
+        FunLike.coe_smul, map_add, map_smul, map_smul, hτStar_mem, (hmem_iff τ₀).mpr hτ₀_ln,
         ← add_smul, hab, one_smul]) hτStar_max (hτ₀_pos s)
   obtain ⟨η, Z, hZ, hfac⟩ :=
-    Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber A hτStar_pos
+    exists_dual_exp_of_isMaxOn_shannonEntropy_fiber A hτStar_pos
       (hτStar_mem ▸ hτStar_max)
   refine ⟨τStar, (hmem_iff τStar).mp hτStar_mem,
     fun i u => Real.exp (η (Pi.single ⟨i, u⟩ 1)), Z, fun _ _ => Real.exp_pos _, hZ, fun s => ?_⟩
@@ -679,8 +681,8 @@ private theorem exists_posMarkov_mixUniform (G : SimpleGraph ι)
   let σδ : Convexity.StdSimplex ℝ (∀ i, S i) :=
     Convexity.convexCombPair (1 - δ) δ (by linarith) hδ_pos.le (by ring) σ uniform
   have hσδ_pos : ∀ s, 0 < σδ.weights s := fun s => by
-    simp only [σδ, Convexity.StdSimplex.weights_convexCombPair, Finsupp.coe_add,
-      Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    simp only [σδ, Convexity.StdSimplex.weights_convexCombPair, FunLike.coe_add,
+      FunLike.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
     have h1 : 0 ≤ (1 - δ) * σ.weights s := mul_nonneg (by linarith) (σ.weights_nonneg s)
     have h2 : 0 < δ * uniform.weights s := by
       simp only [uniform, Convexity.StdSimplex.weights_barycenter_apply]

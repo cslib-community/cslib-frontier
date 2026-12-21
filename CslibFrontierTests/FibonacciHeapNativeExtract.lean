@@ -17,6 +17,7 @@ import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.ScatterLis
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Backend
 import CslibFrontierTests.FibonacciHeapNativeCore
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native Fibonacci heap extraction and backend tests
@@ -43,6 +44,7 @@ example {n : ℕ} (L : Record.Layout (Cell.ok n)) (handlerWidth w : ℕ) (mem : 
         (Cslib.DataStructure.link (E := Memory.spec handlerWidth) (L.methods handlerWidth)
           (extractMin n))).2 := by
   rw [runClient_extractRaw]
+  rfl
 
 /-- The original allocator admits zero capacity at width three, retaining the maximum input. -/
 def emptyZero : Memory.State :=

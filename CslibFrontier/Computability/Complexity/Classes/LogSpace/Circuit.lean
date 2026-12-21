@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.Space
+import Mathlib.Tactic.FinCases
 
 /-!
 # Circuits for nondeterministic logarithmic space
@@ -67,10 +68,13 @@ private theorem eval_symbolWire (w : List Bool) (i : ℕ) (f : Option Bool → B
     (symbolWire i f).elim (AltFormula.literals w.get) id = f w[i]? := by
   by_cases hi : i < w.length
   · rw [List.getElem?_eq_getElem hi]
-    cases hf : f (some false) <;> cases ht : f (some true) <;> cases hx : w[i] <;>
+    cases hf : f (some false) <;> cases ht : f (some true) <;>
       simp only [symbolWire, dite_eq_left hi, hf, ht, Sum.elim_inl, Sum.elim_inr, id_eq,
-        AltFormula.literals, Fin.append_left, Fin.append_right, List.get_eq_getElem, hx,
-        Bool.not_false, Bool.not_true]
+        AltFormula.literals, Fin.append_left, Fin.append_right]
+    · cases w[i] <;> simp [hf, ht]
+    · cases hx : w[i] <;> exact hx.trans (by simp [hf, ht])
+    · cases hx : w[i] <;> exact (congrArg Bool.not hx).trans (by simp [hf, ht])
+    · cases w[i] <;> simp [hf, ht]
   · simp [symbolWire, hi]
 
 private theorem symbolWire_address (n i : ℕ) (f : Option Bool → Bool) :
@@ -97,15 +101,16 @@ noncomputable def STCON.matrixWire (D n u v : ℕ) : Fin (n + n) ⊕ Bool :=
     symbolWire (queryIndex (k := k) (radix D n) u) (edgeWithSymbol ntm (radix D n) n u v)
   else .inr (bad (k := k) (State := State) (radix D n) n u)
 
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace in
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput in
 /-- A deterministic machine computes the binary wire address of a matrix entry within the common
 space budget of its binary parameters. Wire addresses `2n` and `2n + 1` are the shared constants
 false and true. The machine uses only the input length and two vertex addresses. -/
 @[local fun_prop]
 theorem STCON.matrixWire_address_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    (D : ℕ) {n u v : α → ℕ} (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) (hv : ComputableInSpace v enc encNat S) :
-    ComputableInSpace (fun a => (matrixWire ntm D (n a) (u a) (v a)).elim Fin.val
+    (D : ℕ) {n u v : α → ℕ} (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+      (hv : ComputableInSpaceWithOutput v enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => (matrixWire ntm D (n a) (u a) (v a)).elim Fin.val
       (fun b => n a + n a + b.toNat)) enc encNat S := by
   have hB := radix_budget D hn
   have hi := queryIndex_budget (k := k) hB hu
@@ -142,33 +147,21 @@ private theorem code_literalsCircuit (n : ℕ) :
   rw [AltFormula.literalsCircuit, Circuit.code_append, Circuit.code_pi_oneGate,
     Circuit.code_wiring_id]
   simp only [Circuit.appendCode, List.length_nil, List.nil_append, List.map_ofFn,
-    Function.comp_def, List.ofFn_const, Unbounded.Op.arity, List.replicate_one]
-  have hshift (i : ℕ) : Circuit.shiftCodeWire n 0 i = i := by simp [Circuit.shiftCodeWire]
-  simp only [hshift, List.map_singleton]
-  congr 1
+    Function.comp_def, List.ofFn_const, Unbounded.Op.arity, List.replicate_one,
+    show ∀ i, Circuit.shiftCodeWire n 0 i = i from fun i => by simp [Circuit.shiftCodeWire],
+    List.map_singleton]
   rw [List.range_add]
-  congr 1
-  exact List.ext_getElem (by simp) fun i _ _ => by simp
+  exact congrArg _ (congrArg _ (List.ext_getElem (by simp) fun _ _ _ => by simp))
 
 private theorem code_substitution {n N : ℕ} (ρ : Fin N → Fin n ⊕ Bool) :
     ((substituteCircuit ρ).mapOp Unbounded.deMorganToUnbounded).code =
       ([(Unbounded.Op.or 0, []), (.and 0, [])], List.ofFn fun i =>
         (ρ i).elim Fin.val (fun b => n + b.toNat)) := by
   rw [Circuit.code_mapOp]
-  apply Prod.ext
-  · rfl
-  · change List.ofFn _ = _
-    congr 1
-    funext i
-    cases h : ρ i with
-    | inl j =>
-      simp [substituteCircuit, projectionCircuit, constIndex, Circuit.comp, Circuit.wiring,
-        Circuit.append, Circuit.id, Function.comp_def, h, Wire.toNat, Program.appendedWire]
-      rfl
-    | inr b =>
-      cases b <;> simp [substituteCircuit, projectionCircuit, constIndex, Circuit.comp,
-        Circuit.wiring, Circuit.append, Circuit.id, Function.comp_def, h, Wire.toNat,
-        Program.appendedWire] <;> rfl
+  refine Prod.ext rfl (congrArg List.ofFn (funext fun i => ?_))
+  rcases h : ρ i with j | (_ | _) <;>
+    simp [substituteCircuit, projectionCircuit, constIndex, Circuit.comp, Circuit.wiring,
+      Circuit.append, Circuit.id, Function.comp_def, h, Wire.toNat, Program.appendedWire] <;> rfl
 
 private noncomputable def inputCircuit (D n : ℕ) :
     Circuit Unbounded.signature n (vertices k D n * vertices k D n) :=
@@ -220,11 +213,11 @@ private theorem compCodeWire_inputCircuit (D n : ℕ) :
       List.length_append, constantLines, List.length_cons, List.length_nil]
     omega
 
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace in
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput in
 private theorem routedWire_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    (D : ℕ) {n i : α → ℕ} (hn : ComputableInSpace n enc encNat S)
-    (hi : ComputableInSpace i enc encNat S) :
-    ComputableInSpace (fun a => routedWire ntm D (n a) (i a)) enc encNat S := by
+    (D : ℕ) {n i : α → ℕ} (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hi : ComputableInSpaceWithOutput i enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => routedWire ntm D (n a) (i a)) enc encNat S := by
   have := vertexBound_budget (k := k) (radix_budget D hn)
   space [routedWire]
 
@@ -258,7 +251,7 @@ private theorem code_acceptanceCircuit (n : ℕ) :
     simp [List.getD_eq_getElem?_getD]
   rw [hget]
 
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.MultiTapeTM.ComputableInLogSpace
 
 private theorem vertices_logspace (D : ℕ) :
@@ -286,7 +279,7 @@ private theorem finalWire_logspace (nD : ℕ) :
   have hbound := vertexBound_budget (k := k) hB
   have hstart := startID_budget ntm hB
   have ht := unaryToBinary_inSpace (rounds_logspace (k := k) nD)
-  have hsq : ComputableInSpace (fun n =>
+  have hsq : ComputableInSpaceWithOutput (fun n =>
       let B := radix nD n
       let N := vertices k nD n
       squareOutputWire N (Nat.clog 2 N) (vertexBound (k := k) B + N * startID ntm B))

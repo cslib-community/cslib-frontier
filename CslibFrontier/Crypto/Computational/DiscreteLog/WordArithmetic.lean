@@ -53,7 +53,7 @@ open Turing.MultiTapeTM
 theorem invModNat_cast {q : ℕ} [Fact q.Prime] {x : ℕ} (hx : (x : ZMod q) ≠ 0) :
     (invModNat q x : ZMod q) = (x : ZMod q)⁻¹ := by
   simp only [invModNat, ZMod.natCast_mod, Nat.cast_pow]
-  exact ZMod.pow_card_sub_two_eq_inv hx
+  exact Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv hx
 
 /-- Modulo a prime `q`, `invModNat q a.val` equals the canonical `a⁻¹.val` for nonzero `a`. -/
 theorem invModNat_zmod_val {q : ℕ} (hq : q.Prime) {a : ZMod q} (ha : a ≠ 0) :
@@ -102,6 +102,14 @@ theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
   have hv := congrArg ZMod.val hcast
   exact (ZMod.val_natCast_of_lt
     (show subModNat q a.val b.val < q from Nat.mod_lt _ (NeZero.pos q))).symm.trans hv
+
+/-- On an arbitrary natural `a` and canonical `b : ZMod q`, `subModNat q a b.val` computes
+`((a : ZMod q) - b).val`. -/
+theorem subModNat_natCast {q : ℕ} [NeZero q] (a : ℕ) (b : ZMod q) :
+    subModNat q a b.val = ((a : ZMod q) - b).val := by
+  have heq : subModNat q a b.val = subModNat q (a : ZMod q).val b.val := by
+    simp [subModNat, ZMod.val_natCast]
+  rw [heq, subModNat_cast]
 
 /-- Entrywise modular subtraction of natural-number lists. -/
 @[expose] def vecSubMod (q : ℕ) (u v : List ℕ) : List ℕ :=

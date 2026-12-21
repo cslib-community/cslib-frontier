@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
-import Mathlib.Data.Nat.Log
 
 /-!
 # Gate and output lookup in balanced circuit codes
@@ -90,11 +89,6 @@ private theorem dag_sum_range_add (f : ℕ → ℕ) (lo len : ℕ) :
       ((List.range lo).map f).sum + ((List.range' lo len).map f).sum := by
   rw [List.range_add, List.map_append, List.sum_append, List.range'_eq_map_range, List.map_map]
 
-private theorem dagPrefix_succ (q : List (Op × List ℕ) × List ℕ → ℕ)
-    (B : ℕ → List (Op × List ℕ) × List ℕ) (t : ℕ) :
-    dagPrefix q B (t + 1) = dagPrefix q B t + q (B t) := by
-  simp [dagPrefix, List.range_succ]
-
 section Intervals
 
 /-- The balanced code of members `lo, …, lo + len - 1`. -/
@@ -105,11 +99,11 @@ section Intervals
 variable (n : ℕ) (op unit : List (Op × List ℕ) × List ℕ) (B : ℕ → List (Op × List ℕ) × List ℕ)
 
 /-- A one-member interval has the member's code. -/
-private theorem dagBalancedRange_one (lo : ℕ) : dagBalancedRange n op unit B lo 1 = B lo := by
+theorem dagBalancedRange_one (lo : ℕ) : dagBalancedRange n op unit B lo 1 = B lo := by
   simp [dagBalancedRange, balancedCode_eq_balancedFold]
 
 /-- An interval of length at least two combines its halves by `op`. -/
-private theorem dagBalancedRange_split {lo len : ℕ} (h : 2 ≤ len) :
+theorem dagBalancedRange_split {lo len : ℕ} (h : 2 ≤ len) :
     dagBalancedRange n op unit B lo len = compCode n op (appendCode n
       (dagBalancedRange n op unit B lo (len / 2))
       (dagBalancedRange n op unit B (lo + len / 2) (len - len / 2))) := by
@@ -149,7 +143,7 @@ theorem two_mul_le_two_pow_dagBalFuel (k : ℕ) : 2 * k ≤ 2 ^ dagBalFuel k := 
 
 /-- Both halves of an interval of length `len ≥ 2` with `2 len ≤ 2 ^ (f + 1)` satisfy the
 bound for fuel `f`. -/
-private theorem dag_halves_le {fuel len : ℕ} (h₁ : 2 ≤ len) (h₂ : 2 * len ≤ 2 ^ (fuel + 1)) :
+theorem two_mul_halves_le_two_pow {fuel len : ℕ} (h₁ : 2 ≤ len) (h₂ : 2 * len ≤ 2 ^ (fuel + 1)) :
     2 * (len / 2) ≤ 2 ^ fuel ∧ 2 * (len - len / 2) ≤ 2 ^ fuel := by
   rw [pow_succ] at h₂
   cases fuel with
@@ -256,9 +250,9 @@ theorem dagBalOut_eq : ∀ fuel lo len, 0 < len → 2 * len ≤ 2 ^ fuel → ∀
             omega)])
         (dagAppendOut_of _ _ (dagBalSize_eq n fam opc unit (by omega))
           (dagBalOutputs_eq n fam opc unit (by omega))
-          (dagBalOut_eq fuel lo (len / 2) (by omega) (dag_halves_le (by omega) h₂).1)
+          (dagBalOut_eq fuel lo (len / 2) (by omega) (two_mul_halves_le_two_pow (by omega) h₂).1)
           (dagBalOut_eq fuel (lo + len / 2) (len - len / 2) (by omega)
-            (dag_halves_le (by omega) h₂).2))
+            (two_mul_halves_le_two_pow (by omega) h₂).2))
 
 /-- For an interval of length at least two, `dagBalWire` is the renaming of `op`'s arguments. -/
 theorem dagBalWire_eq {fuel lo len : ℕ} (h₁ : 2 ≤ len) (h₂ : 2 * len ≤ 2 ^ (fuel + 1)) :
@@ -273,9 +267,10 @@ theorem dagBalWire_eq {fuel lo len : ℕ} (h₁ : 2 ≤ len) (h₂ : 2 * len ≤
         omega)])
     (dagAppendOut_of _ _ (dagBalSize_eq n fam opc unit (by omega))
       (dagBalOutputs_eq n fam opc unit (by omega))
-      (dagBalOut_eq n fam opc unit hop fuel lo (len / 2) (by omega) (dag_halves_le h₁ h₂).1)
+      (dagBalOut_eq n fam opc unit hop fuel lo (len / 2) (by omega)
+        (two_mul_halves_le_two_pow h₁ h₂).1)
       (dagBalOut_eq n fam opc unit hop fuel (lo + len / 2) (len - len / 2) (by omega)
-        (dag_halves_le h₁ h₂).2))
+        (two_mul_halves_le_two_pow h₁ h₂).2))
 
 omit hop in
 /-- Interval gate descent reads the interval's code. -/
@@ -294,9 +289,10 @@ theorem dagBalGate_eq {opGate : ℕ → Option (Op × List ℕ)} (hgate : ∀ g,
           (show 0 < len / 2 by omega), dagBalSize_eq n fam opc unit (show 0 < len - len / 2 by
             omega)])
         (dagAppendGate_of _ _ (dagBalSize_eq n fam opc unit (by omega))
-          (dagBalGate_eq hgate hop fuel lo (len / 2) (by omega) (dag_halves_le (by omega) h₂).1)
+          (dagBalGate_eq hgate hop fuel lo (len / 2) (by omega)
+            (two_mul_halves_le_two_pow (by omega) h₂).1)
           (dagBalGate_eq hgate hop fuel (lo + len / 2) (len - len / 2) (by omega)
-            (dag_halves_le (by omega) h₂).2))
+            (two_mul_halves_le_two_pow (by omega) h₂).2))
         hgate (dagBalWire_eq n fam opc unit hop (by omega) h₂) g
 
 end Balanced

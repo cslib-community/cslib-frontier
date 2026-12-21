@@ -82,11 +82,12 @@ boundaries:
   scope). The escape-probability bound fixes the trapdoor `τ` and bounds only the event that the
   extractor fails; it is not a computational reduction to `q`-SDH.
 * The soundness experiment (`plookupKZG_cheat_prob_le_add_extractWin_prob`) is a game-level bound
-  over a uniform trapdoor in the same known-polynomial model. A `PlookupKZGProver` is an arbitrary
-  function of the structured reference string, with no efficiency requirement, and the theorem
-  bounds the cheating probability by the probability of the extraction event
-  `plookupKZGExtractWin`; it does not bound that event by a `q`-SDH advantage, which needs a
-  word-level strict-PPT realization of the extractor (#13158).
+  over a uniform trapdoor in the same known-polynomial model: `PlookupKZGProver` is an unbounded
+  deterministic function of the full bilateral `KZGSRS` (no efficiency requirement), bounding the
+  cheating probability by `plookupKZGExtractWin` rather than a `q`-SDH advantage. See
+  `CslibFrontier.Crypto.Protocols.Plookup.AGM` for the distinct interactive uniform strict-PPT
+  reduction to `BonehBoyenSig.QSDHHard` over asymmetric single-point `PlookupKZGPublicInput`
+  against `PlookupKZGAlgebraicProver` (#13158).
 * The computational reduction (`negligible_plookupKZGTranscriptBindGame_of_qsdhHard`) proves
   evaluation binding for the ten-slot KZG opening transcript on `QSDHInput P` (powers `[τ^i]₀` and
   `[τ]₁`); interactive Fiat–Shamir compilation and zero-knowledge blinding are out of scope.
@@ -368,6 +369,39 @@ theorem plookupKZG_complete_of_subgroupCheck (τ : ZMod (P.G₀.order desc))
   have hmul := congrArg (Polynomial.eval ζ) (plookupQuotPoly_mul_vanishing (v := v) hchk)
   simpa [eval_mul, eval_sub, eval_pow, eval_X, eval_one] using hmul.symm
 
+/-- Completeness of `plookupKZGVerify` for an explicit merged vector `s` satisfying
+`plookupLHS f t = plookupRHS s`. -/
+theorem plookupKZG_complete_of_polyIdentity (τ : ZMod (P.G₀.order desc)) {d : ℕ}
+    {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : 2 * d + 2 ≤ tSrs)
+    {f : Fin (d + 1) → ZMod (P.G₀.order desc)} {t : Fin (d + 2) → ZMod (P.G₀.order desc)}
+    {s : Fin ((d + 1) + d + 2) → ZMod (P.G₀.order desc)} (hs : plookupLHS f t = plookupRHS s)
+    (β γ v ζ : ZMod (P.G₀.order desc))
+    (hden : ∀ k : Fin (d + 1), plookupDen (plookupSplitH₁ s) (plookupSplitH₂ s) β γ k ≠ 0) :
+    let srs := KZGSRS.setup P desc tSrs τ
+    let fPoly := plookupInterp d ω (Fin.snoc f 0)
+    let tPoly := plookupInterp d ω t
+    let h₁Poly := plookupInterp d ω (plookupSplitH₁ s)
+    let h₂Poly := plookupInterp d ω (plookupSplitH₂ s)
+    let zPoly := plookupInterp d ω
+      (plookupGrandProd f t (plookupSplitH₁ s) (plookupSplitH₂ s) β γ)
+    let qPoly := plookupQuotPoly d ω β γ v fPoly tPoly h₁Poly h₂Poly zPoly
+    plookupKZGVerify srs d ω β γ v ζ
+      (plookupKZGCommit srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
+      (plookupKZGEvals ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
+      (plookupKZGOpen srs ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly) = true := by
+  intro srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly
+  have hd1 : d + 1 ≤ tSrs := by omega
+  have hfD : fPoly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
+  have htD : tPoly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
+  have hh₁D : h₁Poly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
+  have hh₂D : h₂Poly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
+  have hzD : zPoly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
+  have hqD : qPoly.natDegree ≤ tSrs :=
+    (natDegree_plookupQuotPoly_le β γ v hfD htD hh₁D hh₂D hzD).trans htSrs
+  exact plookupKZG_complete_of_subgroupCheck τ d ω β γ v ζ
+    (hfD.trans hd1) (htD.trans hd1) (hh₁D.trans hd1) (hh₂D.trans hd1) (hzD.trans hd1) hqD
+    (plookupIOP_complete_of_polyIdentity hω hs β γ v hden).1
+
 /-- **KZG-Compiled Plookup Completeness**: whenever every entry of `f : Fin (d + 1) → ZMod q` lies
 in `Set.range t` (for `t : Fin (d + 2) → ZMod q`), `ω` is a primitive `(d + 2)`-th root of unity,
 and `2 * d + 2 ≤ tSrs`, there exists a merged vector `s` whose honest KZG commitments, evaluations,
@@ -392,20 +426,8 @@ theorem plookupKZG_complete (τ : ZMod (P.G₀.order desc)) {d : ℕ}
           (plookupKZGCommit srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
           (plookupKZGEvals ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
           (plookupKZGOpen srs ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly) = true := by
-  obtain ⟨s, hs⟩ := plookupIOP_complete hω hf
-  refine ⟨s, fun β γ v ζ hden => ?_⟩
-  intro srs fPoly tPoly h₁Poly h₂Poly zPoly qPoly
-  have hd1 : d + 1 ≤ tSrs := by omega
-  have hfD : fPoly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
-  have htD : tPoly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
-  have hh₁D : h₁Poly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
-  have hh₂D : h₂Poly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
-  have hzD : zPoly.natDegree ≤ d + 1 := natDegree_plookupInterp_le _
-  have hqD : qPoly.natDegree ≤ tSrs :=
-    (natDegree_plookupQuotPoly_le β γ v hfD htD hh₁D hh₂D hzD).trans htSrs
-  exact plookupKZG_complete_of_subgroupCheck τ d ω β γ v ζ
-    (hfD.trans hd1) (htD.trans hd1) (hh₁D.trans hd1) (hh₂D.trans hd1) (hzD.trans hd1) hqD
-    (hs β γ v hden).1
+  obtain ⟨s, hs⟩ := exists_plookup_polyIdentity_of_subset hf
+  exact ⟨s, plookupKZG_complete_of_polyIdentity τ hω htSrs hs⟩
 
 /-- **Forged-Evaluation Shifted-Trapdoor Extraction**: if a prover supplies a verifying KZG opening
 `(z, y', π')` with `y' ≠ p.eval z` against an honest commitment `kzgCommit srs p` (`p.natDegree ≤

@@ -26,6 +26,8 @@ The countdown runs from a represented counter configuration, not from a length-e
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib.Nat (flatten_map_range_halfBit halfBit)
+
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.HeadCounter
 
 private def countdown (_ : Unit) (_ : Option Bool) (zero : Fin 1 → Bool) : Instruction 1 Unit :=
@@ -78,9 +80,9 @@ namespace CslibFrontierTests.HierarchyTheorems
 
 open Cslib Cslib.Complexity Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
-example : ((List.range 13).map fun i => Nat.halfBit ((· / 2)^[i] 13)).flatten =
+example : ((List.range 13).map fun i => halfBit ((· / 2)^[i] 13)).flatten =
     [true, false, true, true] := by
-  rw [Nat.flatten_map_range_halfBit le_rfl]
+  rw [flatten_map_range_halfBit le_rfl]
   decide
 
 example (J : ℕ → ℕ) : timeDiagonal J [] = false := rfl
@@ -189,7 +191,7 @@ example : ∃ A : Set (List Bool), A ∉ EXP encBits ∧
       _ ≤ 2 ^ (c + 1) * 2 ^ n ^ d := Nat.mul_le_mul_right _ hc
       _ = 2 ^ (n ^ d + c + 1) := by rw [← pow_add]; ring_nf
       _ ≤ 2 ^ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn.le
-  · obtain ⟨c₁, c₂, s, k, State, hfin, tm, htm⟩ :=
+  · obtain ⟨c₁, c₂, k, State, hfin, tm, htm⟩ :=
       setOf_timeDiagonal_mem_DTIME timeConstructible_two_pow_two_pow
     obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
     exact ⟨_, State', hfin', tm', fun x => hcomp _ _ (htm x).1, hsupp⟩

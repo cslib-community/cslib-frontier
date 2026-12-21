@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -132,7 +131,7 @@ uniformity.
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Matrix Real
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Matrix Real
 
 universe v
 

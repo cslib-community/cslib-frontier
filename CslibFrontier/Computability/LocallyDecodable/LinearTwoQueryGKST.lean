@@ -12,14 +12,11 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.Combinatorics.Additive.MatchingCut
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Sym.Sym2
-import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.Tactic.FinCases
 
 /-!
 # Exponential Lower Bound for 2-Query `𝔽₂`-Linear Locally Decodable Codes (GKST)
@@ -88,7 +85,8 @@ private theorem boolToZMod2_xor (a b : Bool) :
 
 private theorem zmod2ToBool_add (a b : ZMod 2) :
     zmod2ToBool (a + b) = xor (zmod2ToBool a) (zmod2ToBool b) := by
-  fin_cases a <;> fin_cases b <;> decide
+  revert a b
+  decide
 
 /-- Codeword coordinate `p` lifted to a `ZMod 2`-linear functional on `ι → ZMod 2`. -/
 private def coordLinearMap {C : (ι → Bool) → P → Bool} (hC : IsXorLinear C) (p : P) :
@@ -98,7 +96,7 @@ private def coordLinearMap {C : (ι → Bool) → P → Bool} (hC : IsXorLinear 
     simp_rw [Pi.add_apply, zmod2ToBool_add]
     rw [hC, boolToZMod2_xor]
   map_smul' r v := by
-    fin_cases r
+    rcases eq_or_ne r 0 with rfl | hr
     · have h0 := hC (fun _ => false) (fun _ => false) p
       have hf : C (fun _ => false) p = false := by
         cases h : C (fun _ => false) p <;> simp [h] at h0
@@ -109,7 +107,8 @@ private def coordLinearMap {C : (ι → Bool) → P → Bool} (hC : IsXorLinear 
       change boolToZMod2 (C (fun i => zmod2ToBool (((0 : ZMod 2) • v) i)) p) = 0 * _
       rw [harg, hf, zero_mul]
       rfl
-    · change boolToZMod2 (C (fun i => zmod2ToBool (((1 : ZMod 2) • v) i)) p) =
+    · obtain rfl := ZMod.eq_one_of_ne_zero hr
+      change boolToZMod2 (C (fun i => zmod2ToBool (((1 : ZMod 2) • v) i)) p) =
         1 * boolToZMod2 (C (fun i => zmod2ToBool (v i)) p)
       simp
 
@@ -156,10 +155,11 @@ private theorem predict_prob_eq_half_of_kernel_shift [Fintype ι] [DecidableEq �
       _ _ fun _ => rfl
   simp_rw [hflip] at hbij
   rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] at hbij
-  have hcard_ne : (Fintype.card (ι → Bool) : ℝ) ≠ 0 := by positivity
+  have hcard_ne : (Fintype.card (ι → Bool) : ℝ) ≠ 0 :=
+    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   rw [PMF.toOuterMeasure_toReal_eq_sum_ite, PMF.sum_uniformOfFintype_toReal_mul_eq_div]
   change (∑ x : ι → Bool, (if x ∈ ev then (1 : ℝ) else 0)) / Fintype.card (ι → Bool) = 1 / 2
-  field_simp [hcard_ne]
+  rw [div_eq_iff hcard_ne]
   linarith
 
 /-- Factorization over `ZMod 2`: if `ker L ≤ ker f`, then `f` factors linearly through `L`. -/
@@ -195,7 +195,7 @@ private theorem edge_singleton_or_pair_of_isXorLinear [Fintype ι] [DecidableEq 
     intro v hv
     by_contra hvi
     have hvi1 : v i = 1 :=
-      ((by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) (v i)).resolve_left hvi
+      ZMod.eq_one_of_ne_zero hvi
     let d : ι → Bool := fun k => zmod2ToBool (v k)
     have hde : ∀ p ∈ e, C d p = false := fun p hp => by
       have h0 : boolToZMod2 (C d p) = 0 := congr_fun hv ⟨p, hp⟩
@@ -223,10 +223,9 @@ private theorem edge_singleton_or_pair_of_isXorLinear [Fintype ι] [DecidableEq 
     simp_rw [map_smul, smul_eq_mul] at hgj
     have hsum_eq : ∑ p ∈ S, coordCoeff C j p =
         ∑ p : e, coordCoeff C j p.val * g (Pi.single p 1) := by
-      simp only [S, Finset.sum_map, Function.Embedding.coeFn_mk, Finset.sum_filter,
-        Finset.univ_eq_attach]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rcases (by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) (g (Pi.single p 1)) with h | h <;> simp [h]
+      simp only [S, Finset.sum_map, Function.Embedding.coeFn_mk, Finset.univ_eq_attach,
+        mul_comm (coordCoeff C j _), ← smul_eq_mul, ForMathlib.sum_zmodTwo_smul_eq_sum_filter,
+        ForMathlib.ZMod.ne_zero_iff_eq_one]
     rw [hsum_eq, hgj]
     by_cases hij : i = j <;> simp [projI, hij]
   have hScard : S.card ≤ 2 := (Finset.card_le_card hSe).trans (M.card_le_of_mem e he)
@@ -368,8 +367,7 @@ theorem DecodingMatching.two_rpow_le_card_of_isXorLinear [Fintype ι] [Decidable
   have hup := DecodingMatching.sum_card_le_of_isXorLinear hC hη M
   have hmul : 2 * (α * Fintype.card ι - 1) ≤ Real.logb 2 (Fintype.card P : ℝ) :=
     le_of_mul_le_mul_left (by linarith) hP
-  rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)] at hmul
-  real_log
+  exact (Real.le_logb_iff_rpow_le one_lt_two hP).mp hmul
 
 /-- **Exponential lower bound for `(2, c, ε)` smooth decoders of `𝔽₂`-linear codes**
 ([GoldreichKarloffSchulmanTrevisan2006]): `2 ^ (ε / c · |ι| - 2) ≤ |P|`. -/
@@ -380,13 +378,11 @@ theorem IsSmoothDecoder.two_rpow_le_card_of_isXorLinear [Fintype ι] [Fintype P]
   classical
   choose M hM using hA.exists_decodingMatching hε
   have hbound : ∀ i, ε / (2 * c) * Fintype.card P ≤ (M i).edges.card := fun i => by
-    rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-    have hi := hM i
-    simp only [Nat.cast_ofNat] at hi
-    linarith
-  convert DecodingMatching.two_rpow_le_card_of_isXorLinear hC (fun _ => half_pos hε) M hbound
-    using 2
-  field_simp [hc.ne']
+    rw [div_mul_eq_mul_div, div_le_iff₀' (mul_pos two_pos hc)]
+    simpa only [Nat.cast_ofNat] using hM i
+  have hexp : 2 * (ε / (2 * c) * Fintype.card ι - 1) = ε / c * Fintype.card ι - 2 := by
+    rw [mul_sub, mul_one, ← mul_assoc, ← mul_div_assoc, mul_div_mul_left _ _ two_ne_zero]
+  exact hexp ▸ DecodingMatching.two_rpow_le_card_of_isXorLinear hC (fun _ => half_pos hε) M hbound
 
 /-- **Exponential lower bound for `(2, c, ε)` smooth `𝔽₂`-linear codes**
 ([GoldreichKarloffSchulmanTrevisan2006]): `2 ^ (ε / c · |ι| - 2) ≤ |P|`. -/
@@ -408,12 +404,9 @@ theorem IsLocalDecoder.two_rpow_le_card_of_nonadaptivePlan_isXorLinear [Fintype 
   classical
   choose M hM using hA.exists_decodingMatching_of_nonadaptivePlan hδ hε
   have hbound : ∀ i, δ * ε / 4 * Fintype.card P ≤ (M i).edges.card := fun i => by
-    have hi := hM i
-    norm_num at hi
-    linarith
-  convert DecodingMatching.two_rpow_le_card_of_isXorLinear hC (fun _ => half_pos hε) M hbound
-    using 2
-  ring
+    have hi := hM i; norm_num at hi; linarith
+  have hexp : 2 * (δ * ε / 4 * Fintype.card ι - 1) = δ * ε / 2 * Fintype.card ι - 2 := by ring
+  exact hexp ▸ DecodingMatching.two_rpow_le_card_of_isXorLinear hC (fun _ => half_pos hε) M hbound
 
 /-- **Exponential lower bound for arbitrary (possibly adaptive) 2-query `𝔽₂`-linear local
 decoders** ([GoldreichKarloffSchulmanTrevisan2006]): `2 ^ (δ ε / 4 · |ι| - 2) ≤ |P|`. -/
@@ -423,14 +416,14 @@ theorem IsLocalDecoder.two_rpow_le_card_of_isXorLinear [Fintype ι] [Fintype P] 
     (2 : ℝ) ^ (δ * ε / 4 * Fintype.card ι - 2) ≤ Fintype.card P := by
   classical
   choose M hM using hA.exists_decodingMatching hδ hε
-  have hη : 0 < ε / (2 * (Fintype.card Bool : ℝ) ^ (2 - 1)) := by positivity
+  have hη : 0 < ε / (2 * (Fintype.card Bool : ℝ) ^ (2 - 1)) :=
+    div_pos hε (mul_pos two_pos (pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _))
   have hbound : ∀ i, δ * ε / 8 * Fintype.card P ≤ (M i).edges.card := fun i => by
     have hi := hM i
-    simp only [Fintype.card_bool] at hi
-    norm_num at hi
+    norm_num [Fintype.card_bool] at hi
     linarith
-  convert DecodingMatching.two_rpow_le_card_of_isXorLinear hC (fun _ => hη) M hbound using 2
-  ring
+  have hexp : 2 * (δ * ε / 8 * Fintype.card ι - 1) = δ * ε / 4 * Fintype.card ι - 2 := by ring
+  exact hexp ▸ DecodingMatching.two_rpow_le_card_of_isXorLinear hC (fun _ => hη) M hbound
 
 /-- **Goldreich–Karloff–Schulman–Trevisan exponential lower bound for 2-query `𝔽₂`-linear LDCs**
 ([GoldreichKarloffSchulmanTrevisan2006]): every (possibly adaptive) `(2, δ, ε)` `𝔽₂`-linear binary

@@ -17,7 +17,6 @@ public import Mathlib.Data.Finset.NAry
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -174,7 +173,7 @@ theorem evalMonomial_charVal_lt_of_ne [DecidableEq Var] {m m' : TropMonomial Var
 theorem finsetMonomial_apply [DecidableEq Var] (S : Finset Var) (x : Var) :
     finsetMonomial S x = if x ∈ S then 1 else 0 := by
   classical
-  rw [finsetMonomial, Finset.sum_apply']
+  rw [finsetMonomial, sum_apply]
   split_ifs with hx
   · rw [Finset.sum_eq_single x]
     · simp
@@ -601,7 +600,7 @@ theorem monomialFinsetSup_mul_subset [DecidableEq Var] (S₁ S₂ : Finset (Trop
   intro x hx
   rcases Finset.mem_biUnion.mp hx with ⟨m, hm, hxm⟩
   rcases mem_monomialFinsetMul.mp hm with ⟨m₁, hm₁, m₂, hm₂, rfl⟩
-  simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxm
+  simp only [Finsupp.mem_support_iff, FunLike.coe_add, Pi.add_apply] at hxm
   rw [Finset.mem_union]
   by_cases h1 : m₁ x = 0
   · right
@@ -666,7 +665,7 @@ termination_by t.val
 decreasing_by all_goals simp_wf; assumption
 
 theorem TropCircuit.belowMask_split [DecidableEq Var] (Γ : TropCircuit Var)
-    (dead : Finset (Fin Γ.size)) (u₀ t : Fin Γ.size) (_hu₀ : u₀ ∉ dead) :
+    (dead : Finset (Fin Γ.size)) (u₀ t : Fin Γ.size) :
     Γ.belowMask dead t =
       monomialFinsetMul (Γ.relAbove dead u₀ t) (Γ.belowMask dead u₀) ∪
         Γ.belowMask (insert u₀ dead) t := by
@@ -821,7 +820,7 @@ private theorem TropCircuit.rect_mask_decomp_aux [DecidableEq Var] {Γ : TropCir
     · refine ⟨1, by omega, fun _ => Γ.belowMask dead Γ.output, fun _ => {0}, ?_, fun _ => hbase⟩
       ext m
       simp [mem_monomialFinsetMul]
-    · have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
+    · have hsplit := Γ.belowMask_split dead u₀ Γ.output
       let dead' := insert u₀ dead
       have hcard' : (Finset.univ \ dead').card = n := by
         have hsub : Finset.univ \ dead' = (Finset.univ \ dead).erase u₀ := by
@@ -912,7 +911,7 @@ theorem TropCircuit.balanced_rect_decomp [DecidableEq Var] {Γ : TropCircuit Var
       obtain ⟨u₀, hu₀_ndead, _, hu₀_le, hu₀_gt⟩ :=
         TropCircuit.exists_threshold_gate (Γ := Γ) (dead := dead) (μ := μ) (B := 2 * X.card / 3)
           (by simp [μ, monomialFinsetSup]) (by simp [μ]) hμ_var hμ_union hμ_mul (by omega)
-      have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
+      have hsplit := Γ.belowMask_split dead u₀ Γ.output
       have habove_bound : μ (Γ.relAbove dead u₀ Γ.output) ≤ 2 * X.card / 3 := by
         have hdisj : Disjoint (monomialFinsetSup (Γ.relAbove dead u₀ Γ.output) ∩ X)
             (monomialFinsetSup (Γ.belowMask dead u₀) ∩ X) := by
@@ -923,7 +922,7 @@ theorem TropCircuit.balanced_rect_decomp [DecidableEq Var] {Γ : TropCircuit Var
           have hab_mem : a + b ∈ Γ.belowMask dead Γ.output :=
             hsplit ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩)
           have hmult_ab := hmult_d (a + b) hab_mem x
-          simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxa hxb hmult_ab
+          simp only [Finsupp.mem_support_iff, FunLike.coe_add, Pi.add_apply] at hxa hxb hmult_ab
           omega
         dsimp only [μ] at hu₀_gt ⊢
         finset_card
@@ -1029,7 +1028,7 @@ theorem TropCircuit.degreeBalanced_rect_decomp [DecidableEq Var] {Γ : TropCircu
         maxMonomialDeg_mul_le (by rw [hmax_out]; omega)
     obtain ⟨b₀, hb₀, hb₀_deg⟩ := Finset.exists_mem_eq_sup (Γ.belowMask dead u₀) hu₀_ne monomialDeg
     change maxMonomialDeg (Γ.belowMask dead u₀) = monomialDeg b₀ at hb₀_deg
-    have hsplit := Γ.belowMask_split dead u₀ Γ.output hu₀_ndead
+    have hsplit := Γ.belowMask_split dead u₀ Γ.output
     let g₀ := Γ.relAbove dead u₀ Γ.output
     let h₀ := if (Γ.relAbove dead u₀ Γ.output).Nonempty then Γ.belowMask dead u₀ else ∅
     have hrect_eq : monomialFinsetMul g₀ h₀ =

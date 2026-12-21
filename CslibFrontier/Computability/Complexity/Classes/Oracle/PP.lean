@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Complexity.Classes.Toda
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
@@ -73,6 +74,7 @@ gives **Toda's theorem `PH ⊆ P^PP`** [Toda][Toda1991]
 * `Cslib.Complexity.PWithOracle_subset_PWithPPOracle`,
   `Cslib.Complexity.exists_mem_PP_mem_PWithOracle_image`: `P^A ⊆ P^PP` for `A ∈ PP`, and `P^PP`
   lies in `P` relative to the codes of a `PP` problem.
+* `Cslib.Complexity.compl_mem_PWithPPOracle`: closure under complement.
 * `Cslib.Complexity.setOf_le_mem_PP`: comparing with a `#P` value is in `PP`.
 * `Cslib.Complexity.BinarySearch.interpret_id_search`,
   `Cslib.Complexity.BinarySearch.isOraclePPTOn_search`: binary search with an oracle is correct
@@ -141,6 +143,17 @@ theorem exists_mem_PP_mem_PWithOracle_image (hL : L ∈ PWithPPOracle enc) :
   obtain ⟨β, encβ, B, hB, hL⟩ := hL
   exact ⟨β, encβ, B, hB,
     hL.exists_computableInPolyTimeWithOracle fun _ => encβ.injective.mem_set_image⟩
+
+/-- **`P^PP` is closed under complement**: negate the deterministic oracle decider's output bit. -/
+theorem compl_mem_PWithPPOracle {A : Set α} (hA : A ∈ PWithPPOracle enc) :
+    Aᶜ ∈ PWithPPOracle enc := by
+  obtain ⟨β, encβ, B, hB, program, hcert, hprog⟩ := hA
+  refine ⟨β, encβ, B, hB, fun a => Bool.not <$> program a, hcert.map .bool_not, fun O hO a => ?_⟩
+  have ha := hprog O hO a
+  dsimp only at ha ⊢
+  rw [OracleComp.interpret_map]
+  change a ∉ A ↔ Bool.not (OracleComp.interpret (m := Id) (languageOracle O) (program a)) = true
+  rw [ha, Bool.not_eq_true', Bool.eq_false_iff]
 
 /-! ### Comparing with a `#P` value -/
 
@@ -217,9 +230,10 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
         (by realize_ppt) (by realize_ppt)
       simp only [bitQuery, OracleComp.interpret_map]
       realize_ppt
-    have h := hcert.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    have h := hcert.isOraclePPTOn.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
       (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (bitQuery r q))
       (prepare := id) ComputableInPolyTime.id' (by realize_ppt)
+    refine IsOraclePPTOn.isOraclePolyTimeOn ?_
     convert h using 2 with a
     simp only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query]
   · -- the bits answered by the handler

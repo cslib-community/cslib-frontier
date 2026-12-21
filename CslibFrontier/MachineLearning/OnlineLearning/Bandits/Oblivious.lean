@@ -19,7 +19,19 @@ An oblivious adversary fixes a feedback table `env : ℕ → ι → ℝ` (losses
 `[0, 1]`) before interaction begins. Running a `RandomizedPolicy ι` for `T` rounds induces the
 sequential arm-trajectory distribution `trajectoryPMF pol env T : PMF (Fin T → ι)` and expected
 cumulative feedback `expectedTotal pol env T` ([AuerCesaBianchiFreundSchapire2002, §2];
-[BubeckCesaBianchi2012, §1.1, §3]).
+[BubeckCesaBianchi2012, §1.1, §3]). Deterministic policies embed via
+`DeterministicPolicy.toRandomized` (`trajectoryPMF_toRandomized`, `expectedTotal_toRandomized`),
+and arbitrary mixtures of randomized policies realize as single causal policies via
+`RandomizedPolicy.mix` (`trajectoryPMF_mix`, `expectedTotal_mix`).
+
+**Loss vs. reward convention:** `ObliviousBandit` uses `[0, 1]`-bounded **losses**, so
+`ObliviousBandit.pseudoRegret` measures excess expected loss `𝔼[∑ ℓ_t(I_t)] - min_i ∑ ℓ_t(i)`
+(contrast `StochasticBandit.pseudoRegret` in `Bandits.Stochastic`, which uses `[0, 1]`-bounded
+**rewards**). `ObliviousBandit.toReward` and `ObliviousBandit.ofReward` convert between `[0, 1]`
+losses and `[0, 1]` rewards via `v ↦ 1 - v`, and
+`ObliviousBandit.pseudoRegret_flipFeedback_eq_obliviousRewardRegret` identifies loss-convention
+`ObliviousBandit.pseudoRegret` with reward-convention `obliviousRewardRegret` under
+`RandomizedPolicy.flipFeedback`.
 
 Since the best single-arm comparator is deterministic against an oblivious environment, expected
 regret coincides with pseudo-regret (`ObliviousBandit.pseudoRegret_eq_expectedRegret`,
@@ -32,17 +44,26 @@ helper `prefixHistory` and reward-table regret definitions `bestCumReward` /
 * `Cslib.MachineLearning.OnlineLearning.Bandits.historyOfArms`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.prefixHistory`: transcript reconstruction along an
   oblivious feedback table.
+* `Cslib.MachineLearning.OnlineLearning.Bandits.DeterministicPolicy.runOblivious`: deterministic
+  execution against an oblivious feedback table.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.trajectoryPMF`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.expectedTotal`: sequential arm-trajectory `PMF` and
   expected cumulative feedback on an oblivious table.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.ObliviousBandit`: `[0, 1]`-loss oblivious
-  adversarial bandit environment and its regret / pseudo-regret.
+  adversarial bandit environment, its loss-convention regret / pseudo-regret, and loss-to-reward
+  conversions (`ObliviousBandit.toReward`, `ObliviousBandit.ofReward`).
 * `Cslib.MachineLearning.OnlineLearning.Bandits.bestCumReward`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.obliviousRewardRegret`: hindsight maximum cumulative
   reward and expected weak regret on oblivious reward tables.
 
 ## Main results
 
+* `Cslib.MachineLearning.OnlineLearning.Bandits.trajectoryPMF_toRandomized`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.expectedTotal_toRandomized`: deterministic-policy
+  collapse of `trajectoryPMF` and `expectedTotal`.
+* `Cslib.MachineLearning.OnlineLearning.Bandits.trajectoryPMF_mix`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.expectedTotal_mix`: Kuhn behavioral-mixture
+  equivalence for `RandomizedPolicy.mix`.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.expectedTotal_succ`: one-step conditional
   expectation recursion for `expectedTotal`.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.expectedTotal_eq_sum_of_subsingleton`: single-arm
@@ -50,6 +71,8 @@ helper `prefixHistory` and reward-table regret definitions `bestCumReward` /
 * `Cslib.MachineLearning.OnlineLearning.Bandits.ObliviousBandit.pseudoRegret_eq_expectedRegret`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.ObliviousBandit.pseudoRegret_eq_sup_regretAt`:
   equivalence of oblivious expected regret, pseudo-regret, and worst-comparator regret.
+* `ObliviousBandit.pseudoRegret_flipFeedback_eq_obliviousRewardRegret`: exact loss-vs-reward
+  duality between `ObliviousBandit.pseudoRegret` and `obliviousRewardRegret`.
 
 ## References
 
@@ -125,22 +148,21 @@ theorem prefixHistory_succ {ι : Type*} (env : ℕ → ι → ℝ) {T s : ℕ} (
 
 theorem prefixHistory_snoc_of_le {ι : Type*} (env : ℕ → ι → ℝ) {T s : ℕ} (traj : Fin T → ι)
     (a : ι) {hs : s ≤ T} (hs' : s ≤ T + 1) :
-    prefixHistory env (Fin.snoc (α := fun _ => ι) traj a) s hs' = prefixHistory env traj s hs := by
-  unfold prefixHistory
-  congr 1
-  funext r
-  have hcast : (⟨r.val, r.isLt.trans_le hs'⟩ : Fin (T + 1)) =
-      (⟨r.val, r.isLt.trans_le hs⟩ : Fin T).castSucc := rfl
-  rw [hcast, Fin.snoc_castSucc]
+    prefixHistory env (Fin.snoc (α := fun _ => ι) traj a) s hs' = prefixHistory env traj s hs :=
+  congrArg List.ofFn <| funext fun r => by
+    change BanditStep.mk (Fin.snoc (α := fun _ => ι) traj a
+      (Fin.castSucc ⟨r.val, r.isLt.trans_le hs⟩))
+      (env r.val (Fin.snoc (α := fun _ => ι) traj a
+        (Fin.castSucc ⟨r.val, r.isLt.trans_le hs⟩))) = _
+    simp only [Fin.snoc_castSucc]
 
 theorem prefixHistory_snoc_last {ι : Type*} (env : ℕ → ι → ℝ) {T : ℕ} (traj : Fin T → ι) (a : ι)
     (hT : T ≤ T + 1) :
-    prefixHistory env (Fin.snoc (α := fun _ => ι) traj a) T hT = historyOfArms env traj := by
-  rw [prefixHistory, historyOfArms_def]
-  congr 1
-  funext r
-  have hcast : (⟨r.val, r.isLt.trans_le hT⟩ : Fin (T + 1)) = r.castSucc := rfl
-  rw [hcast, Fin.snoc_castSucc]
+    prefixHistory env (Fin.snoc (α := fun _ => ι) traj a) T hT = historyOfArms env traj :=
+  congrArg List.ofFn <| funext fun r => by
+    change BanditStep.mk (Fin.snoc (α := fun _ => ι) traj a r.castSucc)
+      (env r.val (Fin.snoc (α := fun _ => ι) traj a r.castSucc)) = _
+    simp only [Fin.snoc_castSucc]
 
 /-- Sequential arm-trajectory distribution induced by `pol : RandomizedPolicy ι` over `T` rounds
 against an oblivious feedback table `env : ℕ → ι → ℝ`, defined via
@@ -187,17 +209,10 @@ theorem expectedTotal_succ {ι : Type*} [Fintype ι] (pol : RandomizedPolicy ι)
           ∑ a : ι, (pol.play (historyOfArms env prev) a).toReal * env T a := by
   unfold expectedTotal
   rw [trajectoryPMF_succ, Cslib.Probability.PMF.sum_bind_mul]
-  have hstep (prev : Fin T → ι) :
-      (∑ b : Fin (T + 1) → ι,
-          (((pol.play (historyOfArms env prev)).map (Fin.snoc (α := fun _ => ι) prev)) b).toReal *
-            ∑ t : Fin (T + 1), env t (b t)) =
-        (∑ t : Fin T, env t (prev t)) +
-          ∑ a : ι, (pol.play (historyOfArms env prev) a).toReal * env T a := by
-    rw [Cslib.Probability.PMF.sum_map_mul]
-    simp_rw [Fin.sum_univ_castSucc]
-    simp only [Fin.snoc_castSucc, Fin.snoc_last, Fin.val_castSucc, Fin.val_last, mul_add,
-      sum_add_distrib, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-  simp only [hstep, mul_add, sum_add_distrib]
+  simp_rw [Cslib.Probability.PMF.sum_map_mul, Fin.sum_univ_castSucc, Fin.snoc_castSucc,
+    Fin.snoc_last, Fin.val_castSucc, Fin.val_last, mul_add, sum_add_distrib, ← sum_mul,
+    Cslib.Probability.PMF.sum_toReal, one_mul]
+  simp only [mul_add, sum_add_distrib]
 
 theorem expectedTotal_nonneg {ι : Type*} [Fintype ι] (pol : RandomizedPolicy ι)
     {env : ℕ → ι → ℝ} {T : ℕ} (h0 : ∀ t < T, ∀ i, 0 ≤ env t i) :
@@ -210,14 +225,145 @@ equals the arm's cumulative feedback. -/
 theorem expectedTotal_eq_sum_of_subsingleton {ι : Type*} [Fintype ι] [Subsingleton ι]
     (pol : RandomizedPolicy ι) (env : ℕ → ι → ℝ) (T : ℕ) (i : ι) :
     expectedTotal pol env T = ∑ t ∈ range T, env t i := by
-  have htraj : ∀ traj : Fin T → ι,
-      (∑ t : Fin T, env t (traj t)) = ∑ t ∈ range T, env t i := fun traj => by
-    rw [← Fin.sum_univ_eq_sum_range]
-    exact sum_congr rfl fun t _ => by rw [Subsingleton.elim (traj t) i]
-  simp only [expectedTotal_def, htraj, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  rw [expectedTotal_def, ← Fin.sum_univ_eq_sum_range,
+    sum_congr rfl fun traj _ => congrArg _ (sum_congr rfl fun t _ =>
+      congrArg (env t.val) (Subsingleton.elim (traj t) i)),
+    ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
 
-/-- An oblivious adversarial `K`-armed bandit environment with `[0, 1]`-bounded losses
-([BubeckCesaBianchi2012, §1.1, §3], locator not re-verified against primary PDF). -/
+/-- Execute deterministic policy `pol` for `T` rounds against an oblivious feedback table
+`env : ℕ → ι → ℝ`, returning the resulting `T`-round arm sequence. -/
+def DeterministicPolicy.runOblivious {ι : Type*} (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) : (T : ℕ) → Fin T → ι
+  | 0 => Fin.elim0
+  | T + 1 =>
+      let prev := pol.runOblivious env T
+      Fin.snoc (α := fun _ => ι) prev (pol.choose (historyOfArms env prev))
+
+@[simp, scoped grind =]
+theorem DeterministicPolicy.runOblivious_zero {ι : Type*} (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) :
+    pol.runOblivious env 0 = Fin.elim0 := by
+  rw [runOblivious]
+
+theorem DeterministicPolicy.runOblivious_succ {ι : Type*} (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    pol.runOblivious env (T + 1) =
+      Fin.snoc (α := fun _ => ι) (pol.runOblivious env T)
+        (pol.choose (historyOfArms env (pol.runOblivious env T))) := by
+  rw [runOblivious]
+
+@[simp, scoped grind =]
+theorem DeterministicPolicy.runOblivious_castSucc {ι : Type*} (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) {T : ℕ} (t : Fin T) :
+    pol.runOblivious env (T + 1) t.castSucc = pol.runOblivious env T t := by
+  simp only [runOblivious_succ, Fin.snoc_castSucc]
+
+@[simp, scoped grind =]
+theorem DeterministicPolicy.runOblivious_last {ι : Type*} (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    pol.runOblivious env (T + 1) (Fin.last T) =
+      pol.choose (historyOfArms env (pol.runOblivious env T)) := by
+  simp only [runOblivious_succ, Fin.snoc_last]
+
+@[simp, scoped grind =]
+theorem trajectoryPMF_toRandomized {ι : Type*} (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    trajectoryPMF pol.toRandomized env T = PMF.pure (pol.runOblivious env T) := by
+  induction T with
+  | zero => simp only [trajectoryPMF_zero, DeterministicPolicy.runOblivious_zero]
+  | succ T ih =>
+    simp only [trajectoryPMF_succ, ih, DeterministicPolicy.toRandomized_play,
+      DeterministicPolicy.runOblivious_succ, PMF.pure_bind, PMF.pure_map]
+
+@[simp, scoped grind =]
+theorem expectedTotal_toRandomized {ι : Type*} [Fintype ι] (pol : DeterministicPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    expectedTotal pol.toRandomized env T = ∑ t : Fin T, env t (pol.runOblivious env T t) := by
+  rw [expectedTotal_def, trajectoryPMF_toRandomized]
+  exact Cslib.Probability.PMF.sum_pure_toReal_mul (mem_univ _) _
+
+/-- One-step factorization of `trajectoryPMF` at an extended trajectory `Fin.snoc prev a`. -/
+theorem trajectoryPMF_apply_snoc {ι : Type*} (pol : RandomizedPolicy ι) (env : ℕ → ι → ℝ)
+    {T : ℕ} (prev : Fin T → ι) (a : ι) :
+    trajectoryPMF pol env (T + 1) (Fin.snoc (α := fun _ => ι) prev a) =
+      trajectoryPMF pol env T prev * pol.play (historyOfArms env prev) a := by
+  rw [trajectoryPMF_succ, PMF.bind_apply, tsum_eq_single prev, PMF.map_apply, tsum_eq_single a]
+  · simp only [↓reduceIte]
+  · exact fun a' ha' => ite_eq_right fun h =>
+      ha' (by simpa only [Fin.snoc_last] using congrFun h.symm (Fin.last T))
+  · exact fun prev' hprev' => by
+      rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun a' => ite_eq_right fun h =>
+        hprev' <| funext fun t =>
+          by simpa only [Fin.snoc_castSucc] using congrFun h.symm t.castSucc, mul_zero]
+
+/-- Along any oblivious feedback table `env`, the probability mass of trajectory `traj` equals
+`pol.historyLikelihood (historyOfArms env traj)`. -/
+theorem trajectoryPMF_apply_eq_historyLikelihood {ι : Type*} (pol : RandomizedPolicy ι)
+    (env : ℕ → ι → ℝ) {T : ℕ} (traj : Fin T → ι) :
+    trajectoryPMF pol env T traj = pol.historyLikelihood (historyOfArms env traj) := by
+  induction T with
+  | zero =>
+    simp only [Subsingleton.elim traj Fin.elim0, trajectoryPMF_zero, PMF.pure_apply_self,
+      historyOfArms_zero, RandomizedPolicy.historyLikelihood_nil]
+  | succ T ih =>
+    rw [← Fin.snoc_init_self traj, trajectoryPMF_apply_snoc, ih, historyOfArms_snoc,
+      RandomizedPolicy.historyLikelihood_append_singleton]
+
+/-- **Kuhn behavioral-mixture equivalence for oblivious bandits**: running the behavioral mixture
+`RandomizedPolicy.mix μ pol` induces the exact mixture trajectory distribution
+`μ.bind fun ω => trajectoryPMF (pol ω) env T`. -/
+theorem trajectoryPMF_mix {ι Ω : Type*} (μ : PMF Ω) (pol : Ω → RandomizedPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    trajectoryPMF (RandomizedPolicy.mix μ pol) env T =
+      μ.bind fun ω => trajectoryPMF (pol ω) env T := by
+  induction T with
+  | zero =>
+    exact PMF.ext fun traj => by
+      simp only [Subsingleton.elim traj Fin.elim0, trajectoryPMF_zero, PMF.bind_const]
+  | succ T ih =>
+    refine PMF.ext fun traj => ?_
+    rw [← Fin.snoc_init_self traj, trajectoryPMF_apply_snoc, ih, PMF.bind_apply, PMF.bind_apply]
+    simp_rw [trajectoryPMF_apply_eq_historyLikelihood]
+    rw [RandomizedPolicy.mul_mix_play]
+    exact tsum_congr fun ω => by
+      rw [historyOfArms_snoc, RandomizedPolicy.historyLikelihood_append_singleton, mul_assoc]
+
+/-- Expected cumulative feedback of `RandomizedPolicy.mix μ pol` equals the `μ`-average of the
+component policies' expected cumulative feedbacks. -/
+theorem expectedTotal_mix {ι Ω : Type*} [Fintype ι] [Fintype Ω] (μ : PMF Ω)
+    (pol : Ω → RandomizedPolicy ι) (env : ℕ → ι → ℝ) (T : ℕ) :
+    expectedTotal (RandomizedPolicy.mix μ pol) env T =
+      ∑ ω : Ω, (μ ω).toReal * expectedTotal (pol ω) env T := by
+  simp only [expectedTotal_def, trajectoryPMF_mix, Cslib.Probability.PMF.sum_bind_mul]
+
+theorem historyOfArms_one_sub {ι : Type*} (env : ℕ → ι → ℝ) {T : ℕ} (traj : Fin T → ι) :
+    historyOfArms (fun t i => 1 - env t i) traj =
+      (historyOfArms env traj).map BanditStep.flipFeedback := by
+  simp [historyOfArms, List.map_ofFn, Function.comp_def, BanditStep.flipFeedback_mk]
+
+theorem trajectoryPMF_flipFeedback {ι : Type*} (pol : RandomizedPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    trajectoryPMF pol.flipFeedback env T = trajectoryPMF pol (fun t i => 1 - env t i) T := by
+  induction T with
+  | zero => simp only [trajectoryPMF_zero]
+  | succ T ih =>
+    simp only [trajectoryPMF_succ, ih, RandomizedPolicy.flipFeedback_play, historyOfArms_one_sub]
+
+theorem expectedTotal_flipFeedback {ι : Type*} [Fintype ι] (pol : RandomizedPolicy ι)
+    (env : ℕ → ι → ℝ) (T : ℕ) :
+    expectedTotal pol.flipFeedback env T =
+      (T : ℝ) - expectedTotal pol (fun t i => 1 - env t i) T := by
+  rw [expectedTotal_def, expectedTotal_def, trajectoryPMF_flipFeedback,
+    sum_congr rfl fun traj _ => by
+      rw [show (∑ t : Fin T, env t (traj t)) = (T : ℝ) - ∑ t : Fin T, (1 - env t (traj t)) by
+        simp only [sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+          mul_one, sub_sub_cancel], mul_sub],
+    sum_sub_distrib, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+
+/-- An oblivious adversarial `K`-armed bandit environment with `[0, 1]`-bounded **losses**
+([BubeckCesaBianchi2012, §1.1, §3], locator not re-verified against primary PDF). Use
+`ObliviousBandit.toReward` and `ObliviousBandit.ofReward` to convert between `[0, 1]`-loss and
+`[0, 1]`-reward conventions. -/
 structure ObliviousBandit (ι : Type*) where
   /-- Round-by-round loss assignment fixed before interaction begins. -/
   loss : ℕ → ι → ℝ
@@ -228,17 +374,63 @@ namespace ObliviousBandit
 
 variable {ι : Type*} (E : ObliviousBandit ι)
 
+/-- Dual `[0, 1]`-valued reward table `g_t(i) = 1 - E.loss t i` associated with a `[0, 1]`-loss
+oblivious bandit `E`. -/
+def toReward (t : ℕ) (i : ι) : ℝ :=
+  1 - E.loss t i
+
+@[simp, scoped grind =]
+theorem toReward_apply (t : ℕ) (i : ι) : E.toReward t i = 1 - E.loss t i := by
+  rw [toReward]
+
+theorem toReward_mem_unitInterval (t : ℕ) (i : ι) : E.toReward t i ∈ Set.Icc (0 : ℝ) 1 :=
+  ⟨by linarith [(E.mem_unitInterval t i).2, E.toReward_apply t i],
+   by linarith [(E.mem_unitInterval t i).1, E.toReward_apply t i]⟩
+
+/-- Construct a `[0, 1]`-loss `ObliviousBandit` from a `[0, 1]`-valued reward table
+`g : ℕ → ι → ℝ` via `loss t i = 1 - g t i`. -/
+def ofReward (g : ℕ → ι → ℝ) (hg : ∀ t i, g t i ∈ Set.Icc (0 : ℝ) 1) : ObliviousBandit ι where
+  loss t i := 1 - g t i
+  mem_unitInterval t i := ⟨by linarith [(hg t i).2], by linarith [(hg t i).1]⟩
+
+@[simp, scoped grind =]
+theorem ofReward_loss (g : ℕ → ι → ℝ) (hg : ∀ t i, g t i ∈ Set.Icc (0 : ℝ) 1) (t : ℕ) (i : ι) :
+    (ofReward g hg).loss t i = 1 - g t i := by
+  rw [ofReward]
+
+@[simp, scoped grind =]
+theorem toReward_ofReward (g : ℕ → ι → ℝ) (hg : ∀ t i, g t i ∈ Set.Icc (0 : ℝ) 1) :
+    (ofReward g hg).toReward = g := by
+  funext t i
+  simp only [toReward_apply, ofReward_loss, sub_sub_cancel]
+
+@[simp, scoped grind =]
+theorem ofReward_toReward : ofReward E.toReward E.toReward_mem_unitInterval = E := by
+  cases E
+  simp only [ofReward, toReward, sub_sub_cancel]
+
 /-- Cumulative loss of fixed arm `i` over the first `T` rounds. -/
 def cumLoss (T : ℕ) (i : ι) : ℝ :=
   ∑ t ∈ range T, E.loss t i
+
+theorem cumLoss_def (T : ℕ) (i : ι) : E.cumLoss T i = ∑ t ∈ range T, E.loss t i := by
+  rw [cumLoss]
 
 /-- Minimum cumulative loss of any single fixed arm in hindsight over `T` rounds. -/
 noncomputable def bestCumLoss [Fintype ι] [Nonempty ι] (T : ℕ) : ℝ :=
   univ.inf' univ_nonempty (E.cumLoss T)
 
+theorem bestCumLoss_def [Fintype ι] [Nonempty ι] (T : ℕ) :
+    E.bestCumLoss T = univ.inf' univ_nonempty (E.cumLoss T) := by
+  rw [bestCumLoss]
+
 /-- Expected cumulative loss of policy `pol` on `E` over `T` rounds. -/
 noncomputable def expectedLoss [Fintype ι] (pol : RandomizedPolicy ι) (T : ℕ) : ℝ :=
   expectedTotal pol E.loss T
+
+theorem expectedLoss_def [Fintype ι] (pol : RandomizedPolicy ι) (T : ℕ) :
+    E.expectedLoss pol T = expectedTotal pol E.loss T := by
+  rw [expectedLoss]
 
 /-- Expected regret of `pol` against comparator arm `i` over `T` rounds. -/
 noncomputable def regretAt [Fintype ι] (pol : RandomizedPolicy ι) (T : ℕ) (i : ι) : ℝ :=
@@ -248,10 +440,28 @@ theorem regretAt_def [Fintype ι] (pol : RandomizedPolicy ι) (T : ℕ) (i : ι)
     E.regretAt pol T i = expectedTotal pol E.loss T - ∑ t ∈ range T, E.loss t i := by
   rw [regretAt, expectedLoss, cumLoss]
 
-/-- Pseudo-regret `𝔼[∑_{t < T} ℓ_t(I_t)] - min_{i} ∑_{t < T} ℓ_t(i)` of `pol` over `T` rounds
-([BubeckCesaBianchi2012, (1.1), §3], locator not re-verified against primary PDF). -/
+/-- **Loss-convention** pseudo-regret `𝔼[∑_{t < T} ℓ_t(I_t)] - min_{i} ∑_{t < T} ℓ_t(i)` of `pol`
+over `T` rounds on the `[0, 1]`-loss environment `E` ([BubeckCesaBianchi2012, (1.1), §3], locator
+not re-verified against primary PDF).
+
+Contrast `StochasticBandit.pseudoRegret` (which uses `[0, 1]`-bounded **rewards**); see
+`ObliviousBandit.pseudoRegret_flipFeedback_eq_obliviousRewardRegret` for the exact correspondence
+with reward-convention `obliviousRewardRegret`. -/
 noncomputable def pseudoRegret [Fintype ι] [Nonempty ι] (pol : RandomizedPolicy ι) (T : ℕ) : ℝ :=
   E.expectedLoss pol T - E.bestCumLoss T
+
+theorem pseudoRegret_def [Fintype ι] [Nonempty ι] (pol : RandomizedPolicy ι) (T : ℕ) :
+    E.pseudoRegret pol T = E.expectedLoss pol T - E.bestCumLoss T := by
+  rw [pseudoRegret]
+
+/-- Pseudo-regret of a behavioral mixture `RandomizedPolicy.mix μ pol` equals the `μ`-average of
+its component pseudo-regrets. -/
+theorem pseudoRegret_mix [Fintype ι] [Nonempty ι] {Ω : Type*} [Fintype Ω] (μ : PMF Ω)
+    (pol : Ω → RandomizedPolicy ι) (T : ℕ) :
+    E.pseudoRegret (RandomizedPolicy.mix μ pol) T =
+      ∑ ω : Ω, (μ ω).toReal * E.pseudoRegret (pol ω) T := by
+  simp only [pseudoRegret, expectedLoss, expectedTotal_mix, mul_sub, sum_sub_distrib, ← sum_mul,
+    Cslib.Probability.PMF.sum_toReal, one_mul]
 
 /-- Expected regret `𝔼[∑_{t < T} ℓ_t(I_t) - min_i ∑_{t < T} ℓ_t(i)]` against an oblivious
 environment equals `pseudoRegret` because the hindsight comparator `bestCumLoss` is
@@ -267,16 +477,13 @@ theorem pseudoRegret_eq_expectedRegret [Fintype ι] [Nonempty ι] (pol : Randomi
 /-- `pseudoRegret` equals the maximum of `regretAt pol T i` across all comparator arms `i : ι`. -/
 theorem pseudoRegret_eq_sup_regretAt [Fintype ι] [Nonempty ι] (pol : RandomizedPolicy ι)
     (T : ℕ) :
-    E.pseudoRegret pol T = univ.sup' univ_nonempty (E.regretAt pol T) := by
-  apply le_antisymm
-  · obtain ⟨i, _, hi⟩ := exists_mem_eq_inf' univ_nonempty (E.cumLoss T)
-    have hle := le_sup' (E.regretAt pol T) (mem_univ i)
-    unfold pseudoRegret bestCumLoss regretAt at *
-    linarith
-  · refine (Finset.sup'_le_iff _ _).mpr fun i _ => ?_
-    have hle := inf'_le (E.cumLoss T) (mem_univ i)
-    unfold pseudoRegret bestCumLoss regretAt at *
-    linarith
+    E.pseudoRegret pol T = univ.sup' univ_nonempty (E.regretAt pol T) :=
+  le_antisymm
+    (let ⟨i, _, hi⟩ := exists_mem_eq_inf' univ_nonempty (E.cumLoss T)
+    (show E.pseudoRegret pol T = E.regretAt pol T i by
+      rw [pseudoRegret, bestCumLoss, hi, regretAt]).trans_le
+      (le_sup' (E.regretAt pol T) (mem_univ i)))
+    ((Finset.sup'_le_iff _ _).mpr fun i _ => sub_le_sub_left (inf'_le (E.cumLoss T) (mem_univ i)) _)
 
 /-- Bounding `regretAt` uniformly by `B` against every arm `i` bounds `pseudoRegret` by `B`. -/
 theorem pseudoRegret_le_of_forall [Fintype ι] [Nonempty ι] {pol : RandomizedPolicy ι} {T : ℕ}
@@ -317,6 +524,38 @@ theorem obliviousRewardRegret_zero {ι : Type*} [Fintype ι] [Nonempty ι]
     (pol : RandomizedPolicy ι) (g : ℕ → ι → ℝ) :
     obliviousRewardRegret pol g 0 = 0 := by
   simp [obliviousRewardRegret, bestCumReward_zero]
+
+/-- Maximum cumulative reward on `E.toReward` equals `T - E.bestCumLoss T`. -/
+theorem ObliviousBandit.bestCumReward_toReward {ι : Type*} [Fintype ι] [Nonempty ι]
+    (E : ObliviousBandit ι) (T : ℕ) :
+    bestCumReward E.toReward T = (T : ℝ) - E.bestCumLoss T := by
+  have hcum (i : ι) : ∑ t ∈ range T, E.toReward t i = (T : ℝ) - E.cumLoss T i := by
+    simp only [ObliviousBandit.toReward_apply, sum_sub_distrib, sum_const, card_range,
+      nsmul_eq_mul, mul_one, ObliviousBandit.cumLoss]
+  apply le_antisymm
+  · exact (Finset.sup'_le_iff _ _).mpr fun i _ =>
+      (hcum i).trans_le (sub_le_sub_left (inf'_le (E.cumLoss T) (mem_univ i)) _)
+  · obtain ⟨i₀, _, hi₀⟩ := exists_mem_eq_inf' univ_nonempty (E.cumLoss T)
+    simpa only [E.bestCumLoss_def, hcum i₀, ← hi₀] using le_bestCumReward E.toReward T i₀
+
+/-- **Loss-vs-reward duality for oblivious bandits**: running a reward-convention policy `pol` on
+`E.toReward` incurs the exact same regret as running `pol.flipFeedback` on `E`'s `[0, 1]`-loss
+table. -/
+theorem ObliviousBandit.pseudoRegret_flipFeedback_eq_obliviousRewardRegret {ι : Type*}
+    [Fintype ι] [Nonempty ι] (E : ObliviousBandit ι) (pol : RandomizedPolicy ι) (T : ℕ) :
+    E.pseudoRegret pol.flipFeedback T = obliviousRewardRegret pol E.toReward T := by
+  rw [ObliviousBandit.pseudoRegret, ObliviousBandit.expectedLoss, obliviousRewardRegret_def,
+    E.bestCumReward_toReward, expectedTotal_flipFeedback,
+    show (fun t i => 1 - E.loss t i) = E.toReward from rfl]
+  linarith
+
+/-- Dual form of loss-vs-reward duality: running a loss-convention policy `pol` on `E` incurs the
+exact same regret as running `pol.flipFeedback` on `E.toReward`. -/
+theorem ObliviousBandit.obliviousRewardRegret_flipFeedback_eq_pseudoRegret {ι : Type*}
+    [Fintype ι] [Nonempty ι] (E : ObliviousBandit ι) (pol : RandomizedPolicy ι) (T : ℕ) :
+    obliviousRewardRegret pol.flipFeedback E.toReward T = E.pseudoRegret pol T := by
+  rw [← E.pseudoRegret_flipFeedback_eq_obliviousRewardRegret,
+    RandomizedPolicy.flipFeedback_flipFeedback]
 
 end Oblivious
 

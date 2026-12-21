@@ -170,10 +170,10 @@ coalition `{1}`. -/
 noncomputable def ddhSims (F : PrimeOrderGroupFamily)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (n : ℕ) (d : F.Desc) : (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
   Function.update (S₂ n d) {1} (F.ddhOTReceiverSimProb n d)
 
 /-- The number of fair coins that index the transfers at the parameter `n`: the least `L` with
@@ -220,7 +220,7 @@ example {Λ : Type} (family : List Bool → List Bool → List Bool) (F : PrimeO
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     {n : ℕ} (hn : 0 < n)
     (Z : Environment (Yao.kdfDDHProbFamily (PointPermute.scheme family) F (constKey F (n + 2)) c)
       {1}) :
@@ -232,9 +232,13 @@ example {Λ : Type} (family : List Bool → List Bool → List Bool) (F : PrimeO
             (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) {1}) Z n)
         ((Yao.kdfDDHProbFamily (PointPermute.scheme family) F (constKey F (n + 2)) c).realGame
           (fun _ _ => noOracleWorld) (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
-      prvSimAdvantage (PointPermute.scheme family) Φ n (S n)
-          (Yao.kdfDDHProbEnvToPrvSim F setup (constKey F (n + 2)) c
-            (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z n) +
+      Experiment.advantage
+          (prvSimExperiment (PointPermute.scheme family) Φ n (S n)
+            (Yao.kdfDDHProbEnvToPrvSim F setup (constKey F (n + 2)) c
+              (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z n) false)
+          (prvSimExperiment (PointPermute.scheme family) Φ n (S n)
+            (Yao.kdfDDHProbEnvToPrvSim F setup (constKey F (n + 2)) c
+              (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z n) true) +
         2 ^ Nat.clog 2 (c n).evaluatorLen *
           (Game.advantage
               (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) (fun n => n + 2)

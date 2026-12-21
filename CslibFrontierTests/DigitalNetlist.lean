@@ -288,6 +288,11 @@ theorem undriven_rejected :
     parse ".title\nFF1 dff q z\n.end" = .error "net without a driver: z" := by
   decide_parse
 
+/-- Resolution checks flip-flop inputs before gate operands even when the gate is earlier. -/
+theorem flipFlop_undriven_first :
+    parse ".title\ng not y z\nff dff q w\n.end" = .error "net without a driver: w" := by
+  decide_parse
+
 /-- Two instances with one name are rejected. -/
 theorem twoInstances_rejected :
     parse ".title\nFF1 dff q r\nFF1 dff r q\n.end" = .error "two instances named FF1" := by
@@ -400,8 +405,8 @@ theorem fibonacci_galois (x : BitString 7) (t : ℕ) :
       ∀ w : BitString 7, w ⬝ᵥ (lfsr.step 0)^[t] x =
         (w ᵥ* simT') ⬝ᵥ (galois.step 0)^[t] (simT *ᵥ x) := by
   rw [lfsr.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
-    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), Matrix.iterate_mulVec,
-    Matrix.iterate_mulVec]
+    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
+    Cslib.ForMathlib.Matrix.iterate_mulVec, Cslib.ForMathlib.Matrix.iterate_mulVec]
   exact ⟨minimalPeriod_mulVec_of_similar sim_check.1 sim_check.2 x,
     fun w => (readout_of_similar sim_check.1 sim_check.2 t).1 w x⟩
 
