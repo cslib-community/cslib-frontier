@@ -18,14 +18,21 @@ register_result "tseitin-pc-pcr-size-char-ne-two" where
   topic := "proof complexity"
   sources := [
     { paper := BussGrigorievImpagliazzoPitassi2001,
-      theorem := "Theorem 10, Corollary 21, and Lemmas 1–2 (linear PC degree lower bound on \
-        Tseitin expanders in char ≠ 2; the graph-level form used here is the \
-        Ben-Sasson–Wigderson minBalancedCut form e(G) ≤ 2 d)",
-      locator := "Author JCSS final manuscript (journalfinal.pdf), §2 pp. 5–6, §3 p. 7, §6 p. 14, \
-        §7 p. 19" },
+      theorem := "Theorem 10 and Corollary 21, with Lemmas 1–2 (linear PC degree lower bound on \
+        Tseitin expanders; Theorem 10 assumes vertex expansion for the sign-variable formula, \
+        Corollary 21 gives the Boolean Tseitin bound in positive characteristic prime to the \
+        modulus 2; §1 already derives exponential PC size on constant-degree Tseitin expanders \
+        from the degree bound and the size–degree tradeoff; the graph-level form used here is \
+        the Ben-Sasson–Wigderson minBalancedCut form e(G) ≤ 2 d)",
+      locator := "Author JCSS final manuscript (journalfinal.pdf), §1 p. 4, §2 pp. 5–6, §3 p. 7, \
+        §6 p. 15 (Theorem 10), §7 p. 19 (Corollary 21)" },
+    { paper := ImpagliazzoPudlakSgall1999,
+      theorem := "Theorem 5.2 and Corollary 5.3 (the size–degree tradeoff for polynomial \
+        calculus)",
+      locator := "ECCC TR97-042 (preprint numbering), §5, pp. 9–10" },
     { paper := MiksaNordstrom2024,
-      theorem := "Theorem 2.3 (polynomial calculus size–degree tradeoff, generalized to \
-        commutative rings)",
+      theorem := "Theorem 2.3 (the size–degree tradeoff for PC and PCR, credited there to \
+        Impagliazzo–Pudlák–Sgall, generalized to commutative rings)",
       locator := "J. ACM 71(6), Article 37, author PDF GeneralizedMethodPCdegree_JACM.pdf \
         (SHA-256 b9b0468a), §2.2, printed p. 37:8 / PDF p. 8" },
     { paper := AlekhnovichBenSassonRazborovWigderson2002,
@@ -41,32 +48,45 @@ register_result "tseitin-pc-pcr-size-char-ne-two" where
     Cslib.Logic.PL.CNF.exists_tseitin_pcr_charTwo_vs_ne_two_exp_separation
   ]
   review := .recorded
-  reviewNote := "Not yet checked against the sources by a non-author. This entry registers \
-    theorems that were already on main (TseitinSeparations.lean) and adds no Lean declaration. \
-    Its author compared the Lean statements with the source locators recorded in the registry \
-    entries pcr-tseitin-linear-degree and polynomial-calculus-size-degree, which an independent \
-    agent checked against the papers; this author did not read the papers. The sources state the \
-    degree bound (Buss–Grigoriev–Impagliazzo–Pitassi) and the size–degree tradeoff separately; \
-    the combination into a size bound, with the constants stated in the scope, is this \
-    library's corollary."
+  reviewNote := "Not yet checked in its present form. An outside-authoring-fleet agent source \
+    check at b4701a057e, \
+    https://github.com/cslib-community/cslib-frontier/pull/20512#pullrequestreview-6450371661, \
+    returned SOURCE BLOCKED with six points about the registry mapping and the credit; this \
+    revision addresses them and a new check is pending. This entry registers theorems that were \
+    already on main (TseitinSeparations.lean) and adds no Lean declaration. The sources state \
+    the degree bound (Buss–Grigoriev–Impagliazzo–Pitassi) and the size–degree tradeoff \
+    (Impagliazzo–Pudlák–Sgall) separately, and Buss–Grigoriev–Impagliazzo–Pitassi §1 (p. 4) \
+    already derives exponential PC size on constant-degree Tseitin expanders from them. The \
+    particular formalized results are the quantitative balanced-cut form of the degree bound \
+    (in the Ben-Sasson–Wigderson expansion measure), the explicit constants 4N and 8N and the \
+    threshold, the PCR application, and the family-level constants. The entry's author did not \
+    read the papers: the locators come from the entries pcr-tseitin-linear-degree and \
+    polynomial-calculus-size-degree, corrected and extended by that source check. Agent review \
+    is not human review."
   scope := "Tseitin formulas CNF.tseitinFormula ends χ on a connected multigraph (ends : E → \
     Sym2 V) with at least two vertices, over a field K with 2 ≠ 0. Hypotheses: every vertex has \
-    at most k incident edges, card E ≤ N, a bound (b : ℕ∞) ≤ minBalancedCut ends, and \
-    max k 2 + 2 ≤ (b + 1) / 2. Conclusion: a PC refutation (PC.RefutableInSize) of size s from \
-    the clause polynomials and the Boolean axioms (toBoolPolys ++ boolAxioms E K) satisfies \
-    exp((((b + 1) / 2) - max k 2 - 2)² / (4N)) ≤ s, and a PCR refutation from toPCRPolys K \
-    satisfies the same with 8N in place of 4N (twice as many literal variables). Size is \
-    PC.size, the sum over the proof lines of the numbers of monomials. Proof: every refutation \
-    has degree at least (b + 1) / 2 by minBalancedCut ≤ 2 d \
+    at most k incident edges, card E ≤ N, a natural number b with (b : ℕ∞) ≤ minBalancedCut \
+    ends, and max k 2 + 2 ≤ (b + 1) / 2. Conclusion: a PC refutation (PC.RefutableInSize) of \
+    size s from the clause polynomials and the Boolean axioms (toBoolPolys ++ boolAxioms E K) \
+    satisfies exp((((b + 1) / 2) - max k 2 - 2)² / (4N)) ≤ s, and a PCR refutation from \
+    toPCRPolys K satisfies the same with 8N in place of 4N (twice as many literal variables). \
+    Size is PC.size, the sum over the proof lines of the numbers of monomials. Proof: every \
+    refutation has degree at least (b + 1) / 2 by minBalancedCut ≤ 2 d \
     (Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree and its PCR form), then the \
     size–degree tradeoff PC.IsProof.exp_sq_div_le_size applies. The corollaries give the \
-    instance on the explicit expander family of Multigraph.exists_expander: for every \
-    n ≥ 8784000, an unsatisfiable CNF on m ≤ 120n variables with at most 2^120 n clauses of at \
-    most 120 literals, all of whose PC refutations over any field with 2 ≠ 0 have size at least \
-    exp(n / (480 · 72000²)) and all of whose PCR refutations have size at least \
-    exp(n / (960 · 72000²)). Those two statements also assert a quadratic-size refutation in \
-    characteristic 2 (PC, resp. PCR); that upper bound is not part of this entry's claim. The \
-    constants are those of this formalization and are large, so the bound exp(Ω(n)) says \
-    nothing for small n. The size bound bounds the size of refutations from below; it does not \
-    assert that refutations exist. Not claimed: Nullstellensatz, characteristic 2, or any size \
-    bound for Tseitin formulas on graphs without a balanced-cut lower bound."
+    instance on expanders that exist at each size (Multigraph.exists_expander, a \
+    nonconstructive existence): for every n ≥ 8784000, an unsatisfiable CNF on m ≤ 120n \
+    variables with at most 2^120 n clauses, each of length at most 120 (PC) or with at most 120 \
+    distinct literals (PCR), all of whose PC refutations over any field with 2 ≠ 0 have size at \
+    least exp(n / (480 · 72000²)) and all of whose PCR refutations have size at least exp(n / \
+    (960 · 72000²)). Those two statements also assert a quadratic-size refutation in \
+    characteristic 2 (PC, resp. PCR); that upper bound is not part of this entry's claim. \
+    Buss–Grigoriev–Impagliazzo–Pitassi Theorem 10 assumes vertex expansion; the Lean statements \
+    are stated directly through a lower bound on the balanced edge cut, with a natural-division \
+    degree threshold, over every field with 2 ≠ 0 (this includes characteristic 0). The \
+    size–degree theorem PC.IsProof.exp_sq_div_le_size holds over commutative rings, but the \
+    registered lower bounds are for fields. The constants are those of this formalization and \
+    are large, so the bound exp(Ω(n)) says nothing for small n. The size bound bounds the size \
+    of refutations from below; it does not assert that refutations exist. Not claimed: \
+    Nullstellensatz, characteristic 2, or any size bound for Tseitin formulas on graphs without \
+    a balanced-cut lower bound."
