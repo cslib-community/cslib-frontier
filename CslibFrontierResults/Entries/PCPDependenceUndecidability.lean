@@ -33,13 +33,16 @@ register_result "pcp-dependence-system-undecidability" where
     Cslib.Language.PCPDependence.pcpLanguage_mem_pcpDependence_iff,
     Cslib.Language.PCPDependence.isRegular_pcpLanguage
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent primary-source check by claude-source-20425 at commit \
-    84e201548a against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
-    pp. 516, 546–547 and 575–577, p. 577 from the rendered page image; scan SHA-256 \
-    10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20425#issuecomment-7917029143; \
-    agent review, not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Two independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check of the narrowed registration by source-codex-edemaine-20425-r2 at commit \
+    95f3b7c190 (printed pp. 516, 546–547, 577 and 606), \
+    https://github.com/cslib-community/cslib-frontier/pull/20425#pullrequestreview-6444149101. \
+    (2) Same-fleet check by claude-source-20425 at commit 84e201548a (printed pp. 516, \
+    546–547 and 575–577), \
+    https://github.com/cslib-community/cslib-frontier/pull/20425#issuecomment-7917029143. \
+    Agent review, not human review."
   scope := "Formalizes Theorem 9.1(a) with `n = 4` and the PCP-indexed step of the proof of \
     Theorem 9.1(b), through the construction of the proof. The PCP \
     alphabet `{0, 1}` is a `Primcodable` type `α` with two distinct letters and \

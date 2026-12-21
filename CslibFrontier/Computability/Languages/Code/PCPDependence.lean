@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Languages.Code.Dependence
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.PostCorrespondence.Undecidable
 import CslibFrontier.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Languages.Code.DependenceLattice
 
 /-!
 # A dependence system with decidable support and undecidable independence
@@ -155,13 +156,14 @@ private theorem encard_insert_lt_four (a b c : List (α ⊕ Mark)) :
 [JurgensenKonstantinidis1997, proof of Theorem 9.1]. -/
 theorem isLeast_pcpDependence :
     IsLeast {D | IsNDependenceSystem 4 D ∧ pcpGenerators ⊆ D} (pcpDependence (α := α)) := by
-  refine ⟨⟨fun L => ⟨fun ⟨G, hG, hGL⟩ => ⟨G, hGL, ?_, ?_, G, hG, subset_rfl⟩,
-    fun ⟨_, hL', _, _, G, hG, hGL'⟩ => ⟨G, hG, hGL'.trans hL'⟩⟩,
-    fun G hG => ⟨G, hG, subset_rfl⟩⟩, fun D ⟨hD, hgen⟩ L ⟨G, hG, hGL⟩ =>
-      hD.isDependenceSystem.mem_of_subset (hgen hG) hGL⟩ <;>
+  have h : (pcpDependence (α := α)) =
+      ((upperClosure (pcpGenerators (α := α)) : UpperSet _) : Set (Set (List (α ⊕ Mark)))) := by
+    ext L
+    simp [pcpDependence, mem_upperClosure]
+  refine ⟨⟨h ▸ isNDependenceSystem_upperClosure fun G hG => ?_, fun G hG => ⟨G, hG, subset_rfl⟩⟩,
+    fun D ⟨hD, hgen⟩ L ⟨G, hG, hGL⟩ => hD.isDependenceSystem.mem_of_subset (hgen hG) hGL⟩
   obtain ⟨P, ds, -, -, -, rfl⟩ := hG
-  · exact encard_insert_lt_four _ _ _
-  · exact Set.insert_nonempty _ _
+  exact ⟨Set.insert_nonempty _ _, encard_insert_lt_four _ _ _⟩
 
 /-! ### Parsing -/
 
