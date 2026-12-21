@@ -206,7 +206,7 @@ private theorem slice_dvd {d : ℕ} {p : R} (hp : p * x ^ d ∈ equations k d) :
   rw [he, coeff_mul_X_pow', ite_eq_left le_rfl, Nat.sub_self, ← constantCoeff_apply] at hd
   exact hd
 
-private theorem boundary_coeffs (d i : ℕ) (hi : i ≤ d) :
+private theorem boundary_coeffs {d i : ℕ} (hi : i ≤ d) :
     ∃ q r : R, q * y ^ d + r * (a * x - b * y) = a ^ i * y ^ (d - i) * x ^ d ∧
       (2 ≤ d → MvPolynomial.constantCoeff q = 0 ∧ MvPolynomial.constantCoeff r = 0) := by
   let c := ∑ j ∈ Finset.range i, (a * x) ^ j * (b * y) ^ (i - 1 - j)
@@ -231,9 +231,9 @@ private theorem boundary_coeffs (d i : ℕ) (hi : i ≤ d) :
       simp [h0, zero_pow (by omega : i ≠ 0)]
     · simp [zero_pow (Nat.sub_pos_of_lt h).ne']
 
-private theorem boundary_mem (d i : ℕ) (hi : i ≤ d) :
+private theorem boundary_mem {d i : ℕ} (hi : i ≤ d) :
     a ^ i * y ^ (d - i) * x ^ d ∈ equations k d :=
-  let ⟨q, r, h, _⟩ := boundary_coeffs (k := k) d i hi
+  let ⟨q, r, h, _⟩ := boundary_coeffs (k := k) hi
   Ideal.mem_span_pair.mpr ⟨q, r, h⟩
 
 private def readout (d : ℕ) : R →+ (Fin (d + 1) → k) where
@@ -254,7 +254,7 @@ private theorem readout_mul {d : ℕ} {p : R} (hp : p * x ^ d ∈ equations k d)
     Nat.sub_self, ite_eq_left le_rfl, ite_eq_left le_rfl, mul_coeff_zero, ← constantCoeff_apply,
     slice_origin, coeff_C_mul]
 
-private theorem readout_boundary (d : ℕ) (i : Fin (d + 1)) :
+private theorem readout_boundary {d : ℕ} (i : Fin (d + 1)) :
     readout d (a ^ i.val * y ^ (d - i.val)) = Pi.basisFun k (Fin (d + 1)) i := by
   refine funext fun j => ?_
   rw [Pi.basisFun_apply, Pi.single_apply, readout_apply, map_mul, map_pow, map_pow, sliceMap_X 2,
@@ -351,8 +351,8 @@ private theorem powerMap_zero_iff (d : ℕ) (p : R) :
 kernel has at least `d + 1` members. For `d = 0` the image vanishes. -/
 public theorem le_card_of_image_presentation {d : ℕ} (hd : 0 < d)
     {F : Type*} [AddCommGroup F] [Module R F] [Module.Projective R F]
-    (π : F →ₗ[R] ↥(powerMap k d).range) (hπ : Function.Surjective π)
-    {ι : Type*} [Fintype ι] (g : ι → F) (hg : Submodule.span R (Set.range g) = LinearMap.ker π) :
+    {π : F →ₗ[R] ↥(powerMap k d).range} (hπ : Function.Surjective π)
+    {ι : Type*} [Fintype ι] {g : ι → F} (hg : Submodule.span R (Set.range g) = LinearMap.ker π) :
     d + 1 ≤ Fintype.card ι := by
   let f := powerMap k d
   obtain ⟨s, hs⟩ := Module.projective_lifting_property f.rangeRestrict π f.surjective_rangeRestrict
@@ -369,12 +369,12 @@ public theorem le_card_of_image_presentation {d : ℕ} (hd : 0 < d)
   · obtain ⟨w, hw, rfl⟩ := hmap ▸ hp
     exact (powerMap_zero_iff d _).mp ((lift w).trans hw)
   · let z := a ^ i.val * y ^ (d - i.val)
-    have hz : z * x ^ d ∈ equations k d := boundary_mem d i.val (Nat.le_of_lt_succ i.isLt)
+    have hz : z * x ^ d ∈ equations k d := boundary_mem (Nat.le_of_lt_succ i.isLt)
     refine ⟨s v * z, hmap ▸ ⟨z • v, ?_, by rw [map_smul, smul_eq_mul, mul_comm]⟩, ?_⟩
     · rw [SetLike.mem_coe, LinearMap.mem_ker, map_smul, hv, ← map_smul, smul_eq_mul, mul_one]
       exact (powerMap_zero_iff d z).mpr hz
     · rw [readout_mul hz, hunit, one_smul]
-      exact readout_boundary d i
+      exact readout_boundary i
 
 variable (k) in
 /-- The three-entry row defining the module `R / (x^d, y^d, ax - by)`. -/
@@ -393,7 +393,7 @@ public theorem exact_row_cokernel (d : ℕ) :
     Matrix.range_cons_cons_empty, Submodule.span_union]
   rfl
 
-private theorem first_relation {d : ℕ} (w : Fin 3 → R) (hw : w ∈ LinearMap.ker (row k d)) :
+private theorem first_relation {d : ℕ} {w : Fin 3 → R} (hw : w ∈ LinearMap.ker (row k d)) :
     w 0 * x ^ d ∈ equations k d := by
   simp only [LinearMap.mem_ker, row, Fintype.linearCombination_apply, Fin.sum_univ_three,
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.head_cons, Matrix.cons_val_two,
@@ -409,9 +409,9 @@ private theorem boundary_syzygy {d : ℕ} (i : Fin (d + 1)) :
     ∃ w ∈ LinearMap.ker (row k d),
       (2 ≤ d → ∀ j, MvPolynomial.constantCoeff (w j) = 0) ∧
       readout d (w 0) = Pi.basisFun k (Fin (d + 1)) i := by
-  obtain ⟨q, r, h, hr⟩ := boundary_coeffs (k := k) d i.val (Nat.le_of_lt_succ i.isLt)
+  obtain ⟨q, r, h, hr⟩ := boundary_coeffs (k := k) (Nat.le_of_lt_succ i.isLt)
   let z := a ^ i.val * y ^ (d - i.val)
-  refine ⟨![z, -q, -r], ?_, ?_, readout_boundary d i⟩
+  refine ⟨![z, -q, -r], ?_, ?_, readout_boundary i⟩
   · simp only [LinearMap.mem_ker, row, Fintype.linearCombination_apply, Fin.sum_univ_three,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.head_cons, Matrix.cons_val_two,
       Matrix.tail_cons, smul_eq_mul]
@@ -426,7 +426,7 @@ private theorem boundary_syzygy {d : ℕ} (i : Fin (d + 1)) :
     · simp [hq]
     · simp [hr']
 
-private theorem readout_correction {d : ℕ} (u : (Fin 3 → R) →ₗ[R] (Fin 3 → R))
+private theorem readout_correction {d : ℕ} {u : (Fin 3 → R) →ₗ[R] (Fin 3 → R)}
     (hu : ∀ w, u w ∈ LinearMap.ker (row k d)) {w : Fin 3 → R}
     (hw : ∀ j, MvPolynomial.constantCoeff (w j) = 0) :
     readout d ((w - u w) 0) = readout d (w 0) := by
@@ -435,7 +435,7 @@ private theorem readout_correction {d : ℕ} (u : (Fin 3 → R) →ₗ[R] (Fin 3
   have hz : readout d (u w 0) = 0 := by
     rw [← he, map_sum, Finset.sum_apply, map_sum]
     refine Finset.sum_eq_zero fun i _ => ?_
-    simp only [map_smul, Pi.smul_apply, smul_eq_mul, readout_mul (first_relation _ (hu _)),
+    simp only [map_smul, Pi.smul_apply, smul_eq_mul, readout_mul (first_relation (hu _)),
       hw, zero_smul]
   rw [Pi.sub_apply, map_sub, hz, sub_zero]
 
@@ -444,9 +444,9 @@ module needs at least `d + 1` generators for `d ≥ 2`. The two projectives can 
 public theorem le_card_of_cokernel_presentation {d : ℕ} (hd : 2 ≤ d)
     {F G : Type*} [AddCommGroup F] [AddCommGroup G] [Module R F] [Module R G]
     [Module.Projective R F] [Module.Projective R G]
-    (f : F →ₗ[R] G) (π : G →ₗ[R] (R ⧸ equations k d) ⧸ (powerMap k d).range)
+    {f : F →ₗ[R] G} {π : G →ₗ[R] (R ⧸ equations k d) ⧸ (powerMap k d).range}
     (ex : Function.Exact f π) (hπ : Function.Surjective π)
-    {ι : Type*} [Fintype ι] (g : ι → F)
+    {ι : Type*} [Fintype ι] {g : ι → F}
     (hg : Submodule.span R (Set.range g) = LinearMap.ker f) : d + 1 ≤ Fintype.card ι := by
   have hx := (powerMap k d).range.mkQ_surjective.comp (equations k d).mkQ_surjective
   obtain ⟨s, u, hs, hu, ht⟩ := compare_presentations (exact_row_cokernel k d) hx ex hπ
@@ -456,12 +456,12 @@ public theorem le_card_of_cokernel_presentation {d : ℕ} (hd : 2 ≤ d)
     rw [← hg, Set.range_comp, ← Submodule.map_span, Submodule.map_comp]
   refine card_bound (d := d) ((p.comp s) ∘ g) (fun z hz => ?_) (fun i => ?_)
   · obtain ⟨w, hw, rfl⟩ := hmap ▸ hz
-    exact first_relation _ (hs hw)
+    exact first_relation (hs hw)
   · obtain ⟨w, hw, h0, hread⟩ := boundary_syzygy (k := k) i
-    exact ⟨_, hmap ▸ ⟨w - u w, ht w hw, rfl⟩, (readout_correction u hu (h0 hd)).trans hread⟩
+    exact ⟨_, hmap ▸ ⟨w - u w, ht w hw, rfl⟩, (readout_correction hu (h0 hd)).trans hread⟩
 
 private theorem le_card_of_span_eq_syzygies {ι : Type*} [Fintype ι] {d : ℕ}
-    (g : ι → Fin 3 → R)
+    {g : ι → Fin 3 → R}
     (hg : Submodule.span R (Set.range g) = LinearMap.ker (row k d)) :
     d + 1 ≤ Fintype.card ι := by
   let p : (Fin 3 → R) →ₗ[R] R := LinearMap.proj 0
@@ -470,7 +470,7 @@ private theorem le_card_of_span_eq_syzygies {ι : Type*} [Fintype ι] {d : ℕ}
     rw [← hg, Submodule.map_span, Set.range_comp]
   refine card_bound (d := d) (p ∘ g) (fun z hz => ?_) (fun i => ?_)
   · obtain ⟨w, hw, rfl⟩ := hmap ▸ hz
-    exact first_relation w hw
+    exact first_relation hw
   · obtain ⟨w, hw, _, hread⟩ := boundary_syzygy (k := k) i
     exact ⟨w 0, hmap ▸ ⟨w, hw, rfl⟩, hread⟩
 
@@ -487,8 +487,8 @@ public theorem prime_and_le_spanFinrank (d : ℕ) :
   have hg : Ideal.span (Set.range (Subtype.val : ↥s → _)) = P := by
     rw [Subtype.range_coe]
     exact hspan
-  have h := ReesEquations.span_linearParts_eq_ker _ _ hg
-  simpa only [Fintype.card_coe, hs] using le_card_of_span_eq_syzygies (d := d) _ h
+  have h := ReesEquations.span_linearParts_eq_ker hg
+  simpa only [Fintype.card_coe, hs] using le_card_of_span_eq_syzygies (d := d) h
 
 -- The positivity hypothesis for the image is necessary.
 variable (k) in

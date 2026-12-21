@@ -143,7 +143,7 @@ private theorem hilbertBurch_border_adjugate_zero {R : Type u} [CommRing R] {n :
     simp only [Matrix.updateRow_self, Pi.single_eq_of_ne hj0, mul_zero, zero_mul]
 
 private theorem ufd_dvd_of_dvd_mul_forall {R : Type u} [CommRing R] [IsDomain R]
-    [UniqueFactorizationMonoid R] {n : ℕ} (d : Fin (n + 1) → R)
+    [UniqueFactorizationMonoid R] {n : ℕ} {d : Fin (n + 1) → R}
     (hcop : ∀ p : R, Irreducible p → ¬ ∀ i : Fin (n + 1), p ∣ d i) :
     ∀ (x : R), x ≠ 0 → ∀ (w : R), (∀ i : Fin (n + 1), x ∣ d i * w) → x ∣ w := by
   intro x
@@ -163,7 +163,7 @@ private theorem ufd_dvd_of_dvd_mul_forall {R : Type u} [CommRing R] [IsDomain R]
       exact (mul_dvd_mul_iff_left hp.ne_zero).mp (by simpa only [mul_left_comm] using hdiv j)
 
 private theorem submatrix_det_smul_eq_zero_of_mulVec_eq_zero {R : Type u} [CommRing R] {n : ℕ}
-    (M : Matrix (Fin (n + 1)) (Fin n) R) (v : Fin n → R) (hMv : M.mulVec v = 0)
+    {M : Matrix (Fin (n + 1)) (Fin n) R} {v : Fin n → R} (hMv : M.mulVec v = 0)
     (i : Fin (n + 1)) : (M.submatrix i.succAbove id).det • v = 0 := by
   let B := M.submatrix i.succAbove id
   have hBv : B.mulVec v = 0 := funext fun k => congrFun hMv (i.succAbove k)
@@ -209,7 +209,7 @@ private theorem field_inj_iff_exists_minor_ne_zero {K : Type u} [Field K] {n : �
   · rintro ⟨i, hi⟩
     rw [injective_iff_map_eq_zero]
     intro v hv
-    have hdetv := submatrix_det_smul_eq_zero_of_mulVec_eq_zero A v hv i
+    have hdetv := submatrix_det_smul_eq_zero_of_mulVec_eq_zero hv i
     exact funext fun j => (mul_eq_zero.mp (congrFun hdetv j)).resolve_left hi
 
 private theorem hb_syzygy {R : Type u} [CommRing R] {n : ℕ}
@@ -255,7 +255,7 @@ private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
     exact ⟨u, by rw [hilbertBurchMap_eq_mul, hu, smul_eq_mul]⟩
 
 private theorem hb_adjugate {R : Type u} [CommRing R] {n : ℕ}
-    (M : Matrix (Fin (n + 1)) (Fin n) R) (u : Fin (n + 1) → R)
+    {M : Matrix (Fin (n + 1)) (Fin n) R} {u : Fin (n + 1) → R}
     (hu : u ∈ LinearMap.ker (hilbertBurchMap M 1)) (i : Fin (n + 1)) :
     ∃ w : Fin n → R, hilbertBurchMinor M i • u = M.mulVec w := by
   let N : Matrix (Fin (n + 1)) (Fin (n + 1)) R := Matrix.of fun r => Fin.cons (u r) (M r)
@@ -283,7 +283,7 @@ private theorem hb_injective {R : Type u} [CommRing R] {n : ℕ}
     rw [hilbertBurchIdeal, Submodule.span_le]
     rintro _ ⟨i, rfl⟩
     simp only [SetLike.mem_coe, LinearMap.mem_ker, LinearMap.toSpanSingleton_apply,
-      hilbertBurchMinor, mul_smul, submatrix_det_smul_eq_zero_of_mulVec_eq_zero M v hMv i,
+      hilbertBurchMinor, mul_smul, submatrix_det_smul_eq_zero_of_mulVec_eq_zero hMv i,
       smul_zero]
   exact funext fun j => mem_nonZeroDivisors_iff_left.mp hcNzd _ (congrFun (hle hcMem) j)
 
@@ -304,7 +304,7 @@ theorem hilbertBurch_syzygy_adjugate_and_injective {R : Type u} [CommRing R] {n 
       ∀ i : Fin (n + 1), ∃ w : Fin n → R, hilbertBurchMinor M i • u = M.mulVec w) ∧
     ((∃ c : R, c ∈ hilbertBurchIdeal M ∧ c ∈ nonZeroDivisors R) →
       Function.Injective (Matrix.mulVecLin M)) :=
-  ⟨fun _ _ => rfl, hb_syzygy M, hb_comp_zero M, hb_range M, hb_adjugate M, hb_injective M⟩
+  ⟨fun _ _ => rfl, hb_syzygy M, hb_comp_zero M, hb_range M, fun _ => hb_adjugate, hb_injective M⟩
 
 section ExactAndConversePrivate
 
@@ -333,7 +333,7 @@ private theorem hb_exact_regSeq {R : Type u} [CommRing R] {n : ℕ}
       (LinearMap.range (Matrix.mulVecLin M)).comap (LinearMap.toSpanSingleton R _ u) := by
     rw [hilbertBurchIdeal, Submodule.span_le]
     rintro _ ⟨i, rfl⟩
-    obtain ⟨w, hw⟩ := hb_adjugate M u hu i
+    obtain ⟨w, hw⟩ := hb_adjugate hu i
     exact ⟨w, hw.symm⟩
   obtain ⟨v₁, hv₁⟩ := hJ hc₁
   obtain ⟨v₂, hv₂⟩ := hJ hc₂
@@ -357,7 +357,7 @@ private theorem hb_exact_regSeq {R : Type u} [CommRing R] {n : ℕ}
   exact congrFun hcu r
 
 private theorem hb_exact_ufd {R : Type u} [CommRing R] [IsDomain R] [UniqueFactorizationMonoid R]
-    {n : ℕ} (M : Matrix (Fin (n + 1)) (Fin n) R) {a : R} (ha : a ∈ nonZeroDivisors R)
+    {n : ℕ} {M : Matrix (Fin (n + 1)) (Fin n) R} {a : R} (ha : a ∈ nonZeroDivisors R)
     (hex : ∃ i : Fin (n + 1), hilbertBurchMinor M i ≠ 0)
     (hcop : ∀ p : R, Irreducible p → ¬ ∀ i : Fin (n + 1), p ∣ hilbertBurchMinor M i) :
     Function.Injective (Matrix.mulVecLin M) ∧
@@ -370,9 +370,9 @@ private theorem hb_exact_ufd {R : Type u} [CommRing R] [IsDomain R] [UniqueFacto
     hb_range M a⟩
   intro u hu
   rw [hb_ker_eq_of_nzd M ha] at hu
-  choose w hw using hb_adjugate M u hu
+  choose w hw using hb_adjugate hu
   have hdiv : ∀ j : Fin n, hilbertBurchMinor M i₀ ∣ w i₀ j := fun j =>
-    ufd_dvd_of_dvd_mul_forall (hilbertBurchMinor M) hcop (hilbertBurchMinor M i₀) hi₀ (w i₀ j)
+    ufd_dvd_of_dvd_mul_forall hcop (hilbertBurchMinor M i₀) hi₀ (w i₀ j)
       fun i => by
         have hvec : hilbertBurchMinor M i • w i₀ = hilbertBurchMinor M i₀ • w i := hinj <| by
           rw [Matrix.mulVecLin_apply, Matrix.mulVecLin_apply, Matrix.mulVec_smul,
@@ -387,7 +387,7 @@ private theorem hb_exact_ufd {R : Type u} [CommRing R] [IsDomain R] [UniqueFacto
   exact congrFun hcu r
 
 private theorem hb_cross_eq {R : Type u} [CommRing R] {n : ℕ}
-    (M : Matrix (Fin (n + 1)) (Fin n) R) (φ : (Fin (n + 1) → R) →ₗ[R] R)
+    {M : Matrix (Fin (n + 1)) (Fin n) R} {φ : (Fin (n + 1) → R) →ₗ[R] R}
     (hexact : LinearMap.range (Matrix.mulVecLin M) = LinearMap.ker φ)
     (i j : Fin (n + 1)) :
     hilbertBurchMinor M i * φ (Pi.single j 1) = hilbertBurchMinor M j * φ (Pi.single i 1) := by
@@ -450,7 +450,7 @@ private theorem exists_mulVec_eq_zero_of_fractionRing {A : Type u} [CommRing A] 
     _ = 0 := by rw [hMv, Pi.zero_apply, smul_zero]
 
 private theorem hb_exists_minor_ne_zero {R : Type u} [CommRing R] [IsDomain R] {n : ℕ}
-    (M : Matrix (Fin (n + 1)) (Fin n) R) (hinj : Function.Injective (Matrix.mulVecLin M)) :
+    {M : Matrix (Fin (n + 1)) (Fin n) R} (hinj : Function.Injective (Matrix.mulVecLin M)) :
     ∃ i : Fin (n + 1), hilbertBurchMinor M i ≠ 0 := by
   let MK := M.map (algebraMap R (FractionRing R))
   have hMKinj : Function.Injective (Matrix.mulVecLin MK) := by
@@ -468,8 +468,8 @@ private theorem hb_exists_minor_ne_zero {R : Type u} [CommRing R] [IsDomain R] {
     ← RingHom.map_det, hdet0, map_zero]
 
 private theorem hb_minors_coprime_of_exact {R : Type u} [CommRing R] [IsDomain R]
-    [UniqueFactorizationMonoid R] {n : ℕ} (M : Matrix (Fin (n + 1)) (Fin n) R)
-    (φ : (Fin (n + 1) → R) →ₗ[R] R) (hinj : Function.Injective (Matrix.mulVecLin M))
+    [UniqueFactorizationMonoid R] {n : ℕ} {M : Matrix (Fin (n + 1)) (Fin n) R}
+    {φ : (Fin (n + 1) → R) →ₗ[R] R} (hinj : Function.Injective (Matrix.mulVecLin M))
     (hexact : LinearMap.range (Matrix.mulVecLin M) = LinearMap.ker φ) :
     ∀ p : R, Irreducible p → ¬ ∀ i : Fin (n + 1), p ∣ hilbertBurchMinor M i := by
   intro p hp hall
@@ -516,8 +516,8 @@ private theorem hb_minors_coprime_of_exact {R : Type u} [CommRing R] [IsDomain R
   exact ⟨w j, congrFun hv_eq j⟩
 
 private theorem hb_converse_ufd {R : Type u} [CommRing R] [IsDomain R]
-    [UniqueFactorizationMonoid R] {n : ℕ} (M : Matrix (Fin (n + 1)) (Fin n) R)
-    (I : Ideal R) (φ : (Fin (n + 1) → R) →ₗ[R] R)
+    [UniqueFactorizationMonoid R] {n : ℕ} {M : Matrix (Fin (n + 1)) (Fin n) R}
+    {I : Ideal R} {φ : (Fin (n + 1) → R) →ₗ[R] R}
     (hI : ∃ c : R, c ∈ I ∧ c ∈ nonZeroDivisors R)
     (hinj : Function.Injective (Matrix.mulVecLin M))
     (hexact : LinearMap.range (Matrix.mulVecLin M) = LinearMap.ker φ)
@@ -527,14 +527,14 @@ private theorem hb_converse_ufd {R : Type u} [CommRing R] [IsDomain R]
     (∃! a : R, a ∈ nonZeroDivisors R ∧ φ = hilbertBurchMap M a) ∧
     (∃ a : R, a ∈ nonZeroDivisors R ∧ I = a • hilbertBurchIdeal M ∧
       ∀ b : R, I = b • hilbertBurchIdeal M → Associated a b) := by
-  obtain ⟨i₀, hi₀⟩ := hb_exists_minor_ne_zero M hinj
-  have hcop := hb_minors_coprime_of_exact M φ hinj hexact
-  obtain ⟨a, haEq⟩ := ufd_dvd_of_dvd_mul_forall (hilbertBurchMinor M) hcop
+  obtain ⟨i₀, hi₀⟩ := hb_exists_minor_ne_zero hinj
+  have hcop := hb_minors_coprime_of_exact hinj hexact
+  obtain ⟨a, haEq⟩ := ufd_dvd_of_dvd_mul_forall hcop
     (hilbertBurchMinor M i₀) hi₀ (φ (Pi.single i₀ 1)) fun i =>
-      ⟨φ (Pi.single i 1), hb_cross_eq M φ hexact i i₀⟩
+      ⟨φ (Pi.single i 1), hb_cross_eq hexact i i₀⟩
   have hf_eq : ∀ i, φ (Pi.single i 1) = a * hilbertBurchMinor M i := fun i =>
     mul_left_cancel₀ hi₀ <| by
-      rw [hb_cross_eq M φ hexact i₀ i, haEq]
+      rw [hb_cross_eq hexact i₀ i, haEq]
       ring
   have hφ_hb : φ = hilbertBurchMap M a := LinearMap.ext fun u => by
     rw [hb_phi_eq_sum φ u, hilbertBurchMap_apply]
@@ -563,12 +563,12 @@ private theorem hb_converse_ufd {R : Type u} [CommRing R] [IsDomain R]
       rw [hbzero, zero_mul] at hy
       exact mul_ne_zero hi₀ ha0 hy
     exact associated_of_dvd_dvd
-      (ufd_dvd_of_dvd_mul_forall (hilbertBurchMinor M) hcop a ha0 b (hdvd_of a b hba.symm))
-      (ufd_dvd_of_dvd_mul_forall (hilbertBurchMinor M) hcop b hb0 a hbdvd)
+      (ufd_dvd_of_dvd_mul_forall hcop a ha0 b (hdvd_of a b hba.symm))
+      (ufd_dvd_of_dvd_mul_forall hcop b hb0 a hbdvd)
   exact ⟨⟨i₀, hi₀⟩, hcop, huniq, ⟨a, haNzd, hI_eq, hassoc⟩⟩
 
 private theorem hb_converse_unitMinor {R : Type u} [CommRing R] {n : ℕ}
-    (M : Matrix (Fin (n + 1)) (Fin n) R) (I : Ideal R) (φ : (Fin (n + 1) → R) →ₗ[R] R)
+    {M : Matrix (Fin (n + 1)) (Fin n) R} {I : Ideal R} {φ : (Fin (n + 1) → R) →ₗ[R] R}
     (hI : ∃ c : R, c ∈ I ∧ c ∈ nonZeroDivisors R)
     (hexact : LinearMap.range (Matrix.mulVecLin M) = LinearMap.ker φ)
     (hsurj : LinearMap.range φ = I) (hTop : hilbertBurchIdeal M = ⊤) :
@@ -589,7 +589,7 @@ private theorem hb_converse_unitMinor {R : Type u} [CommRing R] {n : ℕ}
         rw [Finset.sum_mul]
         exact Finset.sum_congr rfl fun _ _ => by ac_rfl
       _ = ∑ i, r i * (hilbertBurchMinor M i * φ (Pi.single j 1)) :=
-        Finset.sum_congr rfl fun i _ => by rw [← hb_cross_eq M φ hexact i j]
+        Finset.sum_congr rfl fun i _ => by rw [← hb_cross_eq hexact i j]
       _ = (∑ i, hilbertBurchMinor M i * r i) * φ (Pi.single j 1) := by
         rw [Finset.sum_mul]
         exact Finset.sum_congr rfl fun _ _ => by ac_rfl
@@ -652,7 +652,7 @@ theorem hilbertBurch_resolution_exact {R : Type u} [CommRing R] {n : ℕ}
       Function.Injective (Matrix.mulVecLin M) ∧
         LinearMap.range (Matrix.mulVecLin M) = LinearMap.ker (hilbertBurchMap M a) ∧
         LinearMap.range (hilbertBurchMap M a) = a • hilbertBurchIdeal M) :=
-  ⟨hb_exact_regSeq M ha, fun {_ _} hex hcop => hb_exact_ufd M ha hex hcop⟩
+  ⟨hb_exact_regSeq M ha, fun {_ _} hex hcop => hb_exact_ufd ha hex hcop⟩
 
 /-- **Hilbert–Burch Part 3 — Converse Structure Theorem for Length-`1` Free Resolutions (`∃!` up
 to Unit):** over any UFD `R`, and over any commutative ring when `hilbertBurchIdeal M = ⊤`
@@ -660,7 +660,7 @@ to Unit):** over any UFD `R`, and over any commutative ring when `hilbertBurchId
 resolution `0 → R^n →^M R^{n+1} →^φ I → 0` satisfies `φ = hilbertBurchMap M a` and
 `I = a • hilbertBurchIdeal M` for a unique-up-to-unit `a ∈ nonZeroDivisors R`. -/
 theorem hilbertBurch_converse_ufd_and_unitMinor {R : Type u} [CommRing R] {n : ℕ}
-    (M : Matrix (Fin (n + 1)) (Fin n) R) (I : Ideal R) (φ : (Fin (n + 1) → R) →ₗ[R] R)
+    {M : Matrix (Fin (n + 1)) (Fin n) R} {I : Ideal R} {φ : (Fin (n + 1) → R) →ₗ[R] R}
     (hI : ∃ c : R, c ∈ I ∧ c ∈ nonZeroDivisors R)
     (hinj : Function.Injective (Matrix.mulVecLin M))
     (hexact : LinearMap.range (Matrix.mulVecLin M) = LinearMap.ker φ)
@@ -675,8 +675,8 @@ theorem hilbertBurch_converse_ufd_and_unitMinor {R : Type u} [CommRing R] {n : �
       (∃! a : R, a ∈ nonZeroDivisors R ∧ φ = hilbertBurchMap M a) ∧
       (∃ a : R, a ∈ nonZeroDivisors R ∧ I = a • hilbertBurchIdeal M ∧
         ∀ b : R, I = b • hilbertBurchIdeal M → Associated a b)) :=
-  ⟨fun {_ _} => hb_converse_ufd M I φ hI hinj hexact hsurj,
-   hb_converse_unitMinor M I φ hI hexact hsurj⟩
+  ⟨fun {_ _} => hb_converse_ufd hI hinj hexact hsurj,
+   hb_converse_unitMinor hI hexact hsurj⟩
 
 section TwistedCubicPrivate
 
@@ -742,7 +742,7 @@ private theorem tc_regSeq (R : Type u) [CommRing R] :
       MvPolynomial (Fin 2) R) = -(MvPolynomial.X 1 - MvPolynomial.X 0 ^ 3) by ring,
     neg_mul, neg_eq_zero] at hq
 
-private theorem hilbertBurch_twistedCubic_part (R : Type u) [CommRing R] :
+private theorem hilbertBurch_twistedCubic (R : Type u) [CommRing R] :
     let S := MvPolynomial (Fin 3) R
     let x : S := MvPolynomial.X 0
     let y : S := MvPolynomial.X 1
@@ -811,7 +811,7 @@ private theorem hilbertBurch_twistedCubic_part (R : Type u) [CommRing R] :
     exact Ideal.Quotient.eq_zero_iff_mem.mp h
   exact ⟨hd0, hd1, hd2, hreg2, hexactAll, le_antisymm hle hge⟩
 
-private theorem hilbertBurch_depthOne_sharpness_part :
+private theorem hilbertBurch_depthOne_sharpness :
     let T := MvPolynomial (Fin 2) ℤ
     let Mbad : Matrix (Fin 2) (Fin 1) T :=
       !![MvPolynomial.X 0 ^ 2; MvPolynomial.X 0 * MvPolynomial.X 1]
@@ -879,6 +879,6 @@ theorem hilbertBurch_twistedCubic_and_sharpness (R : Type u) [CommRing R] :
        Function.Injective (Matrix.mulVecLin Mbad) ∧
        ![MvPolynomial.X 0, MvPolynomial.X 1] ∈ LinearMap.ker (hilbertBurchMap Mbad 1) ∧
        ![MvPolynomial.X 0, MvPolynomial.X 1] ∉ LinearMap.range (Matrix.mulVecLin Mbad)) :=
-  ⟨hilbertBurch_twistedCubic_part R, hilbertBurch_depthOne_sharpness_part⟩
+  ⟨hilbertBurch_twistedCubic R, hilbertBurch_depthOne_sharpness⟩
 
 end Cslib.Algebra.Homological.HilbertBurch
