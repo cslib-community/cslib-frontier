@@ -23,18 +23,18 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.RowAdjacency
 
 open Circuits Circuits.Boolean BinaryChoice Jobs PublicControl
 
-/-- An inactive row uses a constant action and zero register and arithmetic lanes. -/
-@[expose] def paddingSignals {r : ℕ} (mode value : ℕ) : Signals r :=
-  ⟨⟨mode, value, 0, 0⟩, ⟨0, fun _ => 0⟩, fun _ => 0, false⟩
-
 /-- Select the combined instruction outputs on running rows and canonical padding on terminal
 rows. A nonzero terminal slot or an earlier rejection propagates the rejection flag. -/
 @[expose] def clockSignals (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r : ℕ}
-    (w : ℕ) (p : List (Instruction .exact r)) : Option (Result r) → Slot w → Signals r
+    (w : ℕ) (p : List (Instruction .exact r)) (cur : Option (Result r))
+    (slot : Slot w) : Signals r :=
+  let pad (mode value : ℕ) : Signals r :=
+    ⟨⟨mode, value, 0, 0⟩, ⟨0, fun _ => 0⟩, fun _ => 0, false⟩
+  match cur, slot with
   | some (.next s), x => signals family alu w p s x
-  | some (.halt v), x => if x = (false, 0) then paddingSignals 4 v else paddingSignals 0 0
-  | some .fault, x => if x = (false, 0) then paddingSignals 2 0 else paddingSignals 0 0
-  | none, _ => paddingSignals 0 0
+  | some (.halt v), x => if x = (false, 0) then pad 4 v else pad 0 0
+  | some .fault, x => if x = (false, 0) then pad 2 0 else pad 0 0
+  | none, _ => pad 0 0
 
 /-- Each physical signal record supplies the compiled successor, including forced terminal
 padding and the absorbing rejection flag. -/
@@ -50,7 +50,7 @@ theorem clockSignals_successor (family : PublicControl.Family) (alu : ExactArith
     | next s => exact signals_successor family alu w p s x
     | halt v | fault =>
       by_cases hx : x = (false, 0) <;>
-        simp [clockSignals, hx, paddingSignals, Signals.successor, Packet.event]
+        simp [clockSignals, hx, Signals.successor, Packet.event]
 
 private def Within {r : ℕ} (cur : Option (Result r)) (B : ℕ) : Prop :=
   ∀ c : Column r, c.observe cur ≤ B
@@ -94,14 +94,14 @@ private theorem small_clock (family : PublicControl.Family) (alu : ExactArithmet
     Small (clockSignals family alu w p cur x) B := by
   have hpos := Nat.two_pow_pos w
   cases cur with
-  | none => simp [clockSignals, paddingSignals, Small]
+  | none => simp [clockSignals, Small]
   | some u =>
     cases u with
     | halt v =>
       have hv : v ≤ B := h .value
-      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, paddingSignals, Small, hv]; omega
+      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, Small, hv]; omega
     | fault =>
-      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, paddingSignals, Small]; omega
+      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, Small]; omega
     | next s =>
       dsimp only [clockSignals, signals, tap, Small]
       obtain ⟨hm, ha', hb', hc'⟩ := unpack_bounds w (fun i => (joint family alu r w).eval
