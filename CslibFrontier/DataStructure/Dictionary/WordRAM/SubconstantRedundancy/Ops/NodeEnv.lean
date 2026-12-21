@@ -83,8 +83,8 @@ open Finset
 private theorem canonical_workTmpHdr_bounds {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
-    workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P ∧ forestBitOffOf P < layoutTotalBits h ∧
-    sub3BaseOffOf P < workTmpHdrOffOf P ∧ metaRegionOffOf P < workTmpHdrOffOf P := by
+    workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P ∧
+    forestBitOffOf P < layoutTotalBits h := by
   intro P
   have hrk_pos : 0 < P.numNodes 1 * (2 * descFieldBits P + 1) :=
     Nat.mul_pos (P.numNodes_pos 1) (Nat.succ_pos _)
@@ -93,11 +93,7 @@ private theorem canonical_workTmpHdr_bounds {U V n R p_min q_min p_max q_max : �
       workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
       workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
     omega
-  have h2 := forestBitOff_lt_layoutTotalBits h
-  have hsp_pos : 1 ≤ P.numNodes P.depth * leafSpillHdrBitsOf P :=
-    Nat.mul_pos (P.numNodes_pos _) (le_max_left 1 _)
-  dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf] at h1 h2 ⊢
-  exact ⟨h1, h2, by omega, by omega⟩
+  exact ⟨h1, forestBitOff_lt_layoutTotalBits h⟩
 
 private theorem canonical_desc_bounds {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
@@ -253,56 +249,6 @@ theorem buildNodeInnerEnvGenProg_framedTriple {w totalBits : ℕ} {ip : InnerEnv
     (loc := ⟨ip.streamBase, ip.descBaseOff, ip.descFieldBits, ip.w, ℓ⟩) rfl hfb_pos hbd hw_pos hfr
   framed_triple
 
-private theorem canonical_inner_bounds {U V n R p_min q_min p_max q_max w base ℓ : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (h2 : 2 ≤ ℓ) (hlt : ℓ < (canonicalSchedule h).depth)
-    (u : Fin ((canonicalSchedule h).numNodes ℓ)) :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val).metaBitOff +
-      innerMetaBits (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val) < workTmpHdrOffOf P ∧
-    (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val).payloadBitOff +
-      innerPayloadBits (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val) < layoutTotalBits h := by
-  intro P tl
-  have hm := StrideOmega.mul_add_le_of_lt (s := nodeInnerMetaBits P ℓ) u.isLt
-  have hmeta_sum : (∑ j ∈ Finset.range ℓ, levelInnerMetaSliceBits P j) +
-      levelInnerMetaSliceBits P ℓ ≤ ∑ j ∈ Finset.range P.depth, levelInnerMetaSliceBits P j :=
-    Finset.sum_range_succ (levelInnerMetaSliceBits P) ℓ ▸
-      Finset.sum_le_sum_of_subset (Finset.range_mono hlt)
-  rw [levelInnerMetaSliceBits, ite_eq_left ⟨h2, hlt⟩] at hmeta_sum
-  have hs3 := (canonical_workTmpHdr_bounds h).2.2.1
-  have hmbd : (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val).metaBitOff +
-      innerMetaBits (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val) < workTmpHdrOffOf P := by
-    dsimp only [nodeInnerTableEnv, innerMetaBits, nodeInnerMetaBits, metaBaseOffOf, sub3BaseOffOf,
-      P] at hm hmeta_sum hs3 ⊢
-    omega
-  let fq := fun j => if 2 ≤ j ∧ j < P.depth then
-    P.numNodes j * P.tableCap j * Nat.clog 2 (P.quotUniv j) else 0
-  let fs := fun j => if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j else 0
-  have hp_q : (∑ j ∈ Finset.range ℓ, fq j) + fq ℓ ≤ ∑ j ∈ Finset.range P.depth, fq j :=
-    Finset.sum_range_succ fq ℓ ▸ Finset.sum_le_sum_of_subset (Finset.range_mono hlt)
-  have hp_s : (∑ j ∈ Finset.range ℓ, fs j) + fs ℓ ≤ ∑ j ∈ Finset.range P.depth, fs j :=
-    Finset.sum_range_succ fs ℓ ▸ Finset.sum_le_sum_of_subset (Finset.range_mono hlt)
-  dsimp only [fq, fs] at hp_q hp_s
-  rw [ite_eq_left ⟨h2, hlt⟩] at hp_q hp_s
-  have hms := Nat.mul_le_mul_right (Nat.clog 2 P.valBound) hp_s
-  rw [Nat.add_mul] at hms
-  have hu_p := StrideOmega.mul_add_le_of_lt
-    (s := P.tableCap ℓ * (Nat.clog 2 (P.quotUniv ℓ) + Nat.clog 2 P.valBound)) u.isLt
-  have hu_p' : u.val * (P.tableCap ℓ * (Nat.clog 2 (P.quotUniv ℓ) + Nat.clog 2 P.valBound)) +
-      P.tableCap ℓ * (Nat.clog 2 (P.quotUniv ℓ) + Nat.clog 2 P.valBound) ≤
-      P.numNodes ℓ * P.tableCap ℓ * Nat.clog 2 (P.quotUniv ℓ) +
-      P.numNodes ℓ * P.tableCap ℓ * Nat.clog 2 P.valBound := by
-    refine hu_p.trans_eq ?_
-    rw [Nat.mul_add, Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc]
-  have hpbd : (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val).payloadBitOff +
-      innerPayloadBits (nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val) < layoutTotalBits h := by
-    dsimp only [nodeInnerTableEnv, innerPayloadBits, innerSlotBits, layoutTotalBits,
-      leafSlotsBaseOffOf, payloadBaseOffOf, cumPayloadQuotBitsOf, cumPayloadSlotsOf,
-      P] at hp_q hms hu_p' ⊢
-    omega
-  exact ⟨hmbd, hpbd⟩
-
 /-- Canonical specialization of `buildNodeInnerEnvGenProg` over `canonicalTreeLayout h w base` for
 every inner node `(ℓ, u)` (`2 ≤ ℓ < depth`). -/
 theorem buildNodeInnerEnv_canonical_spec {U V n R p_min q_min p_max q_max w base padCard ℓ : ℕ}
@@ -331,10 +277,10 @@ theorem buildNodeInnerEnv_canonical_spec {U V n R p_min q_min p_max q_max w base
   have hrdy := canonical_seedEvalReady h hU hV hfr hrep.clmulRep
   obtain ⟨hfb_pos, _, _⟩ := canonical_desc_bounds h hU
   have hrd_pre := canonical_levelDescAccessPre h hU hfr hrep.clmulRep hlt.le
-  have hwth_tb := (canonical_workTmpHdr_bounds h).1.le.trans (canonical_workTmpHdr_bounds h).2.1.le
+  have hwth_tb := (canonical_workTmpHdr_bounds h).1.le.trans (canonical_workTmpHdr_bounds h).2.le
   have hw_pos : 0 < w := lt_of_le_of_lt (Nat.zero_le _) hrdy.h2bTri_lt
   have hft := buildNodeInnerEnvGenProg_framedTriple (ip := innerParamsOf tl) (u := u.val)
-    rfl hfb_pos ((canonical_desc_bd_le h hU hlt.le).trans (canonical_workTmpHdr_bounds h).2.1.le)
+    rfl hfb_pos ((canonical_desc_bd_le h hU hlt.le).trans (canonical_workTmpHdr_bounds h).2.le)
     hw_pos hrdy.hfr_st
   have hsc := buildNodeInnerEnv_state_and_cost (innerParamsOf tl) ℓ u.val s
   have hd_res := (readLevelDesc_state_and_cost
@@ -342,7 +288,8 @@ theorem buildNodeInnerEnv_canonical_spec {U V n R p_min q_min p_max q_max w base
   have hd_eq : readLevelDescPure
       ⟨tl.mm.streamBase, tl.dfs.descBaseOff, tl.dfs.descFieldBits, w, ℓ⟩ s.mem =
       mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap ℓ := hrep.descRep ℓ hlt.le
-  obtain ⟨hmbd, hpbd⟩ := canonical_inner_bounds (w := w) (base := base) h h2 hlt u
+  obtain ⟨hmbd, _, hpbd⟩ :=
+    canonical_nodeInner_bounds (w := w) (streamBase := tl.mm.streamBase) h h2 hlt u
   have hir := hrep.innerRep ℓ h2 hlt u
   have h2m : P.tableCap ℓ * (P.idBits ℓ + 4) ≤ w := by
     have := hir.metaRep.two_cap_le_w
@@ -707,18 +654,8 @@ private theorem canonical_wait_bounds {U V n R p_min q_min p_max q_max w base pa
       rw [hm2_eq]
       dsimp only [waitBaseOffOf, metaRegionOffOf, levelWaitSliceBits]
       rw [Finset.sum_range_succ, ite_eq_left ⟨h2, le_rfl⟩, Nat.add_assoc]
-  have hm := StrideOmega.mul_add_le_of_lt (s := nodeWaitSliceBits P ℓ) u.isLt
-  have hw_sum : (∑ j ∈ Finset.range ℓ, levelWaitSliceBits P j) + levelWaitSliceBits P ℓ ≤
-      ∑ j ∈ Finset.range (P.depth + 1), levelWaitSliceBits P j :=
-    Finset.sum_range_succ (levelWaitSliceBits P) ℓ ▸
-      Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.lt_succ_of_le hℓ))
-  rw [levelWaitSliceBits, ite_eq_left ⟨h2, hℓ⟩] at hw_sum
-  have hm_wth := (canonical_workTmpHdr_bounds h).2.2.2
-  have hwbd : (nodeWaitEnv P w tl.mm.streamBase ℓ u.val).waitBitOff +
-      waitSliceBits (nodeWaitEnv P w tl.mm.streamBase ℓ u.val) < workTmpHdrOffOf P := by
-    dsimp only [nodeWaitEnv, waitSliceBits, nodeWaitSliceBits, waitBaseOffOf, metaRegionOffOf,
-      P] at hm hw_sum hm_wth ⊢
-    omega
+  obtain ⟨hwbd, hw_wth⟩ :=
+    canonical_waitLevel_bounds (w := w) (streamBase := tl.mm.streamBase) h h2 hℓ u
   have hcbb_w : P.cumBranchBits ℓ < w :=
     (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
       ((Nat.pow_le_pow_right Nat.two_pos (P.cumBranchBits_mono hℓ)).trans_lt
@@ -729,9 +666,6 @@ private theorem canonical_wait_bounds {U V n R p_min q_min p_max q_max w base pa
   have hsh_eq : (P.numNodes ℓ * nodeWaitSliceBits P ℓ) >>> P.cumBranchBits ℓ =
       nodeWaitSliceBits P ℓ :=
     (Nat.shiftRight_eq_div_pow _ _).trans (Nat.mul_div_right _ (Nat.two_pow_pos _))
-  have hw_wth : waitBaseOffOf P ℓ + P.numNodes ℓ * nodeWaitSliceBits P ℓ < workTmpHdrOffOf P := by
-    dsimp only [waitBaseOffOf, metaRegionOffOf, P] at hw_sum hm_wth ⊢
-    omega
   exact ⟨hend_val, hwbd, hcbb_w, hib4_w, hsh_eq, hw_wth⟩
 
 /-- Canonical specialization of `buildNodeWaitEnvGenProg` over `canonicalTreeLayout h w base` for
@@ -812,50 +746,6 @@ theorem buildNodeWaitEnv_canonical_spec {U V n R p_min q_min p_max q_max w base 
 
 /-! ## Section 3: Canonical Split-Leaf Header Staging (`stageLeaf_canonical_spec`) -/
 
-private theorem canonical_leaf_sub_wth {U V n R p_min q_min p_max q_max w base : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth)) :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    leafSubBitOff tl u.val + tl.mmRep.subBits ≤ workTmpHdrOffOf P := by
-  intro P tl
-  have h1d : P.depth ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le (by decide) P.two_le_depth)
-  dsimp only [leafSubBitOff]
-  split_ifs with hlt3
-  · have hm := StrideOmega.mul_add_le_of_lt (s := leafSubBitsOf P) u.isLt
-    dsimp only [tl, canonicalTreeLayout, canonicalMinimapEnv, canonicalMinimapReplaceLayout,
-      mkCanonicalDfsEnv, workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BitsOf, P] at hm hlt3 ⊢
-    rw [ite_eq_left hlt3]
-    omega
-  · dsimp only [tl, canonicalTreeLayout, mkCanonicalDfsEnv] at hlt3
-    have h3 : 3 ≤ P.depth := by
-      dsimp only [P]
-      omega
-    let cb3d := P.cumBranchBits P.depth - P.cumBranchBits 3
-    have hu3_lt : u.val >>> cb3d < P.numNodes 3 := by
-      rw [Nat.shiftRight_eq_div_pow]
-      refine Nat.div_lt_of_lt_mul ?_
-      dsimp only [TreeSchedule.numNodes, cb3d]
-      rw [← Nat.pow_add, Nat.sub_add_cancel (P.cumBranchBits_mono h3)]
-      exact u.isLt
-    have hv_lt : (u.val &&& (2 ^ cb3d - 1)) < P.numNodes P.depth / P.numNodes 3 := by
-      rw [Nat.and_two_pow_sub_one_eq_mod, numNodes_div_eq_two_pow_cumBranchFrom P h3]
-      exact Nat.mod_lt _ (Nat.two_pow_pos _)
-    have hrel := sub3RelOff_add_level_le_total P (leafSubBitsOf P) h3 le_rfl
-    have hsn : sub3NodeBits P (leafSubBitsOf P) P.depth =
-        FeistelPerm.idCompressorSeedBits (P.idBits P.depth) (P.idCompRightUniv P.depth) +
-          leafSubBitsOf P := by
-      simp only [sub3NodeBits, TreeSchedule.nodeHashSeedBits, ite_eq_right h1d,
-        ite_eq_right (Nat.lt_irrefl _), Nat.zero_add]
-    have hmv := StrideOmega.mul_add_le_of_lt (s := sub3NodeBits P (leafSubBitsOf P) P.depth) hv_lt
-    have hmu3 := StrideOmega.mul_add_le_of_lt (s := sub3TotalBits P (leafSubBitsOf P)) hu3_lt
-    rw [hsn] at hmv hrel
-    dsimp only [tl, canonicalTreeLayout, canonicalMinimapEnv, canonicalMinimapReplaceLayout,
-      mkCanonicalDfsEnv, workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf,
-      sub3RegionBitsOf, leafSub2BitsOf, cb3d, P] at hmv hrel hmu3 h3 ⊢
-    simp only [h3, ↓reduceIte, show ¬ (canonicalSchedule h).depth < 3 from by omega]
-    omega
-
 private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     {s : Memory.State} (hfr : base + totalSpaceWords h w ≤ s.frontier)
@@ -871,7 +761,7 @@ private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base :
   have hfit_fbo := hrdy.hfit_tb
   have hsub_fbo : leafSubBitOff tl u.val ≤ forestBitOffOf P :=
     (Nat.le_add_right _ _).trans
-      ((canonical_leaf_sub_wth h u).trans
+      ((canonical_leafSub_bounds (w := w) (base := base) h u).trans
         ((Nat.le_add_right _ _).trans (canonical_workTmpHdr_bounds h).1.le))
   refine ⟨h2w, fun hlt3 => ?_, fun hge3 => ?_⟩
   · dsimp only [leafSubBitOff] at hsub_fbo
@@ -883,11 +773,9 @@ private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base :
         ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hrdy.hnumNodes_fit)
     have hnode_le_w : tl.wl.idSeedBitsDepth + tl.mmRep.subBits ≤ w := by
       have h_tot := canonical_sub3TotalBits_add_idBits3_le h h3
-      have hL_le : Nat.log 2 n ≤ w :=
-        (Nat.log_lt_of_lt_pow (Nat.ne_of_gt (lt_of_lt_of_le (by decide) h.two_le_n)) (by
-          have := h.two_le_n
-          have := h.two_mul_n_le_univ
-          omega)).le
+      have hn2 := h.two_le_n
+      have h2nU := h.two_mul_n_le_univ
+      have hL_le : Nat.log 2 n ≤ w := (Nat.log_lt_of_lt_pow (by omega) (by omega)).le
       have hrel := sub3RelOff_add_level_le_total P (leafSubBitsOf P) h3 le_rfl
       have h1m := Nat.mul_le_mul_right (sub3NodeBits P (leafSubBitsOf P) P.depth)
         (numNodes_div_eq_two_pow_cumBranchFrom P h3 ▸ Nat.one_le_two_pow :
@@ -945,7 +833,8 @@ private theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w b
     omega
   have hwth_lt : workTmpHdrOffOf P < forestBitOffOf P :=
     (Nat.le_add_right _ _).trans_lt (canonical_workTmpHdr_bounds h).1
-  exact ⟨hsp_le.trans htab.hdrBits_le_w, (canonical_leaf_sub_wth h u).trans_lt hwth_lt,
+  exact ⟨hsp_le.trans htab.hdrBits_le_w,
+    (canonical_leafSub_bounds (w := w) (base := base) h u).trans_lt hwth_lt,
     hsp_wth.trans_lt hwth_lt, htab_wth.trans_lt hwth_lt,
     canonical_leaf_sub_pre h hU hfr hcl u⟩
 
@@ -975,25 +864,24 @@ theorem stageLeaf_canonical_spec {U V n R p_min q_min p_max q_max w base padCard
   intro P tl prog s'
   have hrdy := canonical_seedEvalReady_forest h hU hfr hrep.clmulRep
   have hw_pos : 0 < w := lt_of_le_of_lt (Nat.zero_le _) hrdy.h2bTri_lt
-  have htab := hrep.mmTabRep
-  have hl := hrep.leavesRep u
   have hwth_fbo : tl.wl.workTmpHdrOff + tl.mm.hdrBits < forestBitOffOf P :=
     (canonical_workTmpHdr_bounds h).1
   obtain ⟨hsp_w, hsub_end, hsp_end, htab_end, hl_pre⟩ :=
-    canonical_leaf_stage_bounds h hU hfr htab hrep.clmulRep u
+    canonical_leaf_stage_bounds h hU hfr hrep.mmTabRep hrep.clmulRep u
   have hpre : StageLeafHdrPre w (tl, u.val) s :=
     ⟨forestBitOffOf P, rfl,
       (canonicalMinimapReplaceLayout_valid h hU tl.mm.streamBase).subBits_le_w,
-      hsp_w, htab.hdrBits_le_w, hl_pre, hsub_end, hsp_end, htab_end, hwth_fbo, by
+      hsp_w, hrep.mmTabRep.hdrBits_le_w, hl_pre, hsub_end, hsp_end, htab_end, hwth_fbo, by
         have hsp : readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl u.val)
-            tl.dl.leafSpillHdrBits w s.mem = _ := hl.spill_eq
+            tl.dl.leafSpillHdrBits w s.mem = _ := (hrep.leavesRep u).spill_eq
         have hsub : readBitsAt tl.mm.streamBase (leafSubBitOff tl u.val)
-            tl.mmRep.subBits w s.mem = _ := hl.sub_eq
+            tl.mmRep.subBits w s.mem = _ := (hrep.leavesRep u).sub_eq
         have hpk : readBitsAt tl.mm.streamBase (tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits)
-            tl.mm.hdrBits w s.mem = _ := htab.powK_eq tl.mm.nLeaf le_rfl
+            tl.mm.hdrBits w s.mem = _ := hrep.mmTabRep.powK_eq tl.mm.nLeaf le_rfl
         rw [hsp, hsub, hpk, Nat.mod_add_div]
-        exact ((st.leaves u).toFixedEncoded.header.isLt.trans_le htab.hdrUniv_le_pow).trans_le
-          (Nat.pow_le_pow_right Nat.two_pos htab.hdrBits_le_w),
+        exact ((st.leaves u).toFixedEncoded.header.isLt.trans_le
+          hrep.mmTabRep.hdrUniv_le_pow).trans_le
+          (Nat.pow_le_pow_right Nat.two_pos hrep.mmTabRep.hdrBits_le_w),
       hrdy.hfit_tb, hrdy.hfr_st⟩
   have hsub_bd := (Nat.le_add_right _ _).trans_lt hsub_end
   have hsp_bd := (Nat.le_add_right _ _).trans_lt hsp_end
@@ -1004,30 +892,29 @@ theorem stageLeaf_canonical_spec {U V n R p_min q_min p_max q_max w base padCard
     dsimp only [leafSlotsBitOff, tl, canonicalTreeLayout, leafSlotsBaseOffOf, payloadBaseOffOf, P]
       at hwth_fbo ⊢
     omega
-  have hft_mm := stageLeafHdrGenProg_splitToMinimap_framedTriple
-    (w := w) (totalBits := forestBitOffOf P) rfl hwf htab hl
-    hsub_bd hsp_bd htab_bd htmp_bd (Or.inl hdisj_slots) hrdy.hfr_st
-  obtain ⟨hvh, hcost, hmod, hfr', hleaf_mm, hread_disj⟩ := framedTriple_iff_realization.mp hft_mm
+  obtain ⟨hvh, hcost, hmod, hfr', hleaf_mm, hread_disj⟩ := framedTriple_iff_realization.mp
+    (stageLeafHdrGenProg_splitToMinimap_framedTriple (w := w) (totalBits := forestBitOffOf P) rfl
+      hwf hrep.mmTabRep (hrep.leavesRep u) hsub_bd hsp_bd htab_bd htmp_bd (Or.inl hdisj_slots)
+      hrdy.hfr_st)
   have hwf' : Memory.WellFormed w s' := by
     rw [show s' = _ from (framedTriple_iff_realization.mp (stageLeafHdrGenProg_framedTriple
-      (w := w) (totalBits := forestBitOffOf P) rfl hwf htab.hdrBits_le_w
+      (w := w) (totalBits := forestBitOffOf P) rfl hwf hrep.mmTabRep.hdrBits_le_w
       hsub_bd hsp_bd htab_bd htmp_bd hrdy.hfr_st)).2.2.2]
-    exact hwf.writeBitsAt htab.hdrBits_le_w _
+    exact hwf.writeBitsAt hrep.mmTabRep.hdrBits_le_w _
   have hbelow : ∀ a, a < tl.mm.streamBase → s'.mem a = s.mem a := fun a ha =>
     hmod.2 a (ha.trans_le ((Nat.le_add_right _ _).trans hrdy.hfr_st)) fun hc =>
       (Nat.not_le.mpr ha) (Set.mem_Ico.mp hc).1
-  have hrep' : TreeMemRep h w base scheme st padCard s'.mem :=
+  have hrf := rootOff_le tl.fe
+  exact ⟨hpre, hvh, hcost, hfr', hwf',
     congrTreeMemRep_nonwork hU hrep (hrep.clmulRep.congr hw_pos fun a _ ha2 => hbelow a ha2)
       (fun _ _ hhi => hread_disj _ _ (Or.inl hhi))
-      (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans hlo)))
-  have hrf := rootOff_le tl.fe
-  have hpot' : rootForestPot tl.fe s'.mem = rootForestPot tl.fe s.mem :=
+      (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans hlo))),
+    hleaf_mm,
     rootForestPot_eq_of_hdr_dir
       (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans hlo)))
       (fun _ _ hlo _ => hread_disj _ _ (Or.inr (hwth_fbo.le.trans
-        (hrf.1.trans (hrf.2.1.trans (hrf.2.2.1.trans (hrf.2.2.2.1.trans hlo)))))))
-  exact ⟨hpre, hvh, hcost, hfr', hwf', hrep', hleaf_mm, hpot', fun a ha =>
-    hbelow a (ha.trans_le ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))⟩
+        (hrf.1.trans (hrf.2.1.trans (hrf.2.2.1.trans (hrf.2.2.2.1.trans hlo))))))),
+    fun a ha => hbelow a (ha.trans_le ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))⟩
 
 /-! ## Section 4: Closed Non-Vacuity Check -/
 
