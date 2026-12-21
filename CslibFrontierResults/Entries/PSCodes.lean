@@ -86,7 +86,12 @@ register_result "n-ps-codes-and-n-codes" where
     Cslib.Language.zero_zeroOneZero_isNCode_two_not_isNPSCode,
     Cslib.Language.isNPSCode_three_incomparable_isUniquelyDecodable
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19936 at commit \
+    9f89c4d05b against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522 and 549–551; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19936#pullrequestreview-6433351090; \
+    agent review, not human review."
   scope := "Over nonempty words (`[] ∉ L`, the source's standing `L ⊆ X⁺`), every `n`-ps-code \
     is an `n`-code (`IsNPSCode.isNCode`; the cases `n = 2` and `n = 3` are the source's 'every \
     2-ps-code is a 2-code' and `𝓛_{3-ps} ⊆ 𝓛_{3-code}`). `{0, 010}` is a `2`-code but not a \
