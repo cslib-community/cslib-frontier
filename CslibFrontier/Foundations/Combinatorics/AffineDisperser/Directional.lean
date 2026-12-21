@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.ZModTwoSubspace
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
 import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
+import CslibFrontier.Foundations.LinearAlgebra.SubmoduleFinrank
 
 /-!
 # Directional affine dispersers and two-point quadratic affine restrictions over `𝔽₂`
@@ -23,13 +26,15 @@ A function `f : (Fin n → ZMod 2) → ZMod 2` has *directional derivative*
 Section 2, p. 4) if for every nonempty affine subspace `V` of `Fin n → ZMod 2` of dimension at
 least `k` and every nonzero direction `h ∈ V.direction`, `D_h f` is nonconstant on `V`.
 
-This module develops the general `𝔽₂`-affine machinery underlying the multiplicative complexity
-lower bounds of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026] (Sections 2–3, pp. 4–7):
+This module develops the general `𝔽₂`-affine and `CausalQuadraticSystem` algebraic machinery
+underlying the multiplicative complexity lower bounds of
+[BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026] (Sections 2–3, pp. 4–7), prior to bridging
+to `{⊕, ∧, 1}` circuits in `Cslib.Circuits.Boolean.Zhegalkin`:
 
-* **Directional derivatives and Boolean bridge:** `directionalDerivative`, `IsAffineOn`,
-  `IsAffineScalarOn`, `IsDirectionalAffineDisperser`, and a function-level round-trip bridge
+* **Directional derivatives and Boolean bridge:** `directionalDerivative`, codomain-polymorphic
+  `IsAffineOn`, `IsDirectionalAffineDisperser`, and a function-level round-trip bridge
   (`boolFnToZMod2`, `zmod2FnToBool`, `IsBoolDirectionalAffineDisperser`) built directly on
-  `Cslib.BitString.bitEquiv`.
+  `Cslib.BitString.bitEquiv` and `Cslib.BitString.bitStringEquivZMod2`.
 * **Structural and invariance theorems:** monotonicity in `k`
   (`isDirectionalAffineDisperser_mono`), impossibility at `k = 1`
   (`not_isDirectionalAffineDisperser_one`), non-affinity on subspaces of dimension at least `k`
@@ -45,8 +50,7 @@ lower bounds of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026] (Section
   (`exists_isDirectionalAffineDisperser_log`, `kLog_le`, `kLog_lt_half`).
 * **Two-point-preserving `𝔽₂`-quadratic affine restrictions:** the 4-case single-product
   hyperplane linearization lemma (`exists_affineHyperplane_mem_pair_mul_eq_affine`, Lemma 3.4
-  core), the 1-point restriction step (`exists_affineHyperplane_mul_eq_affine`, [BoyarPeralta2008]
-  / Lemma 3.1 core), exact-dimension subspace trimming preserving a pair of points
+  core), exact-dimension subspace trimming preserving a pair of points
   (`exists_affineSubspace_le_finrank_eq_mem_pair`), abstract and causal `s`-gate quadratic
   elimination (`CausalQuadraticSystem`, `exists_affineSubspace_mem_pair_of_quadSteps`,
   `exists_affineSubspace_mem_pair_of_mulSteps`, `exists_affineSubspace_of_mulSteps`), and the
@@ -56,13 +60,13 @@ lower bounds of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026] (Section
 ## Main definitions
 
 * `Cslib.AffineDisperser.directionalDerivative`: directional derivative `x ↦ f x + f (x + h)`.
-* `Cslib.AffineDisperser.IsAffineOn`, `Cslib.AffineDisperser.IsAffineScalarOn`: vector-valued and
-  scalar affinity on an `𝔽₂`-affine subspace.
+* `Cslib.AffineDisperser.IsAffineOn`: affinity of a map `(Fin n → ZMod 2) → E` into any
+  `ZMod 2`-module `E` on an `𝔽₂`-affine subspace.
 * `Cslib.AffineDisperser.IsDirectionalAffineDisperser`: `k`-directional affine dispersers over
   `ZMod 2`.
 * `Cslib.AffineDisperser.boolFnToZMod2`, `Cslib.AffineDisperser.zmod2FnToBool`,
   `Cslib.AffineDisperser.IsBoolDirectionalAffineDisperser`: function-level `Bool` / `ZMod 2`
-  bridge built on `Cslib.BitString.bitEquiv`.
+  bridge built on `Cslib.BitString.bitEquiv` and `Cslib.BitString.bitStringEquivZMod2`.
 * `Cslib.AffineDisperser.hyperplaneEmbed`, `Cslib.AffineDisperser.hyperplaneEmbedAffine`:
   affine embedding of `Fin (n - 1) → ZMod 2` onto `{x | dotProduct lam x = 1}`.
 * `Cslib.AffineDisperser.kLog`: explicit `O(log n)` dimension parameter for counting existence.
@@ -81,7 +85,6 @@ lower bounds of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026] (Section
   `Cslib.AffineDisperser.exists_isDirectionalAffineDisperser_log`,
   `Cslib.AffineDisperser.exists_isBoolDirectionalAffineDisperser_log`.
 * `Cslib.AffineDisperser.exists_affineHyperplane_mem_pair_mul_eq_affine`,
-  `Cslib.AffineDisperser.exists_affineHyperplane_mul_eq_affine`,
   `Cslib.AffineDisperser.exists_affineSubspace_mem_pair_of_quadSteps`,
   `Cslib.AffineDisperser.exists_affineSubspace_mem_pair_of_mulSteps`,
   `Cslib.AffineDisperser.exists_affineSubspace_of_mulSteps`,
@@ -98,20 +101,11 @@ lower bounds of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026] (Section
   [BoyarPeralta2008]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.AffineDisperser
 
 open Module
-
-/-! ### Characteristic-2 vector helpers -/
-
-private theorem vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 := by
-  funext i
-  exact CharTwo.add_self_eq_zero (v i)
-
-private theorem vec_add_cancel_right {n : ℕ} (u v : Fin n → ZMod 2) : u + v + v = u := by
-  rw [add_assoc, vec_add_self, add_zero]
 
 /-! ### Directional derivatives and affinity on `𝔽₂`-affine subspaces -/
 
@@ -120,14 +114,9 @@ section DirectionalDefs
 /-- The directional derivative `D_h f(x) = f(x) + f(x + h)` of a function
 `f : (Fin n → ZMod 2) → ZMod 2` in direction `h : Fin n → ZMod 2`
 ([BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026], Section 2, p. 4). -/
-def directionalDerivative {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
+@[expose] def directionalDerivative {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (h : Fin n → ZMod 2) (x : Fin n → ZMod 2) : ZMod 2 :=
   f x + f (x + h)
-
-/-- Unfolding equation for `directionalDerivative`. -/
-theorem directionalDerivative_apply {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
-    (h x : Fin n → ZMod 2) : directionalDerivative f h x = f x + f (x + h) :=
-  rfl
 
 /-- The directional derivative in direction `0` vanishes identically over `𝔽₂`. -/
 @[simp, scoped grind =]
@@ -156,7 +145,8 @@ theorem directionalDerivative_add {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2
 theorem directionalDerivative_shift {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
     (h x : Fin n → ZMod 2) :
     directionalDerivative f h (x + h) = directionalDerivative f h x := by
-  rw [directionalDerivative, vec_add_cancel_right, add_comm, directionalDerivative]
+  have hxh : x + h + h = x := funext fun i => CharTwo.add_cancel_right (x i) (h i)
+  rw [directionalDerivative, hxh, add_comm, directionalDerivative]
 
 /-- The directional derivative of an affine functional `y ↦ L y + c` in direction `h` is the
 constant `L h`. -/
@@ -183,24 +173,16 @@ theorem add_mem_of_mem_direction {n : ℕ} {V : AffineSubspace (ZMod 2) (Fin n �
   have hv := AffineSubspace.vadd_mem_of_mem_direction hh hx
   rwa [vadd_eq_add, add_comm] at hv
 
-/-- A map `T : (Fin n → ZMod 2) → (Fin m → ZMod 2)` is affine on an affine subspace `V` if it
-agrees on `V` with `x ↦ M x + u` for some linear map `M` and offset `u`. -/
-def IsAffineOn {n m : ℕ} (T : (Fin n → ZMod 2) → (Fin m → ZMod 2))
-    (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) : Prop :=
-  ∃ (M : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2)) (u : Fin m → ZMod 2),
-    ∀ x ∈ V, T x = M x + u
+/-- A map `T : (Fin n → ZMod 2) → E` into a `ZMod 2`-module `E` is affine on an affine subspace
+`V` if it agrees on `V` with `x ↦ M x + u` for some linear map `M` and offset `u`. -/
+@[expose] def IsAffineOn {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    (T : (Fin n → ZMod 2) → E) (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) : Prop :=
+  ∃ (M : (Fin n → ZMod 2) →ₗ[ZMod 2] E) (u : E), ∀ x ∈ V, T x = M x + u
 
-/-- A scalar function `f : (Fin n → ZMod 2) → ZMod 2` is affine on an affine subspace `V` if it
-agrees on `V` with `x ↦ L x + c` for some linear functional `L` and constant `c`. -/
-def IsAffineScalarOn {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
-    (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) : Prop :=
-  ∃ (L : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2) (c : ZMod 2), ∀ x ∈ V, f x = L x + c
-
-/-- A vector-valued map is affine on `V` if and only if each coordinate function is affine on `V`.
--/
-theorem isAffineOn_iff_forall_coord {n m : ℕ} (T : (Fin n → ZMod 2) → (Fin m → ZMod 2))
-    (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
-    IsAffineOn T V ↔ ∀ j : Fin m, IsAffineScalarOn (fun x => T x j) V := by
+/-- A Pi-valued map is affine on `V` if and only if each coordinate function is affine on `V`. -/
+theorem isAffineOn_iff_forall_coord {n : ℕ} {ι E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    (T : (Fin n → ZMod 2) → (ι → E)) (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
+    IsAffineOn T V ↔ ∀ j : ι, IsAffineOn (fun x => T x j) V := by
   constructor
   · rintro ⟨M, u, hMu⟩ j
     exact ⟨(LinearMap.proj j).comp M, u j, fun x hx => by
@@ -211,100 +193,95 @@ theorem isAffineOn_iff_forall_coord {n m : ℕ} (T : (Fin n → ZMod 2) → (Fin
     funext j
     simp only [LinearMap.pi_apply, Pi.add_apply, hLc j x hx]
 
-/-- Vector affinity restricts to any smaller affine subspace. -/
-theorem IsAffineOn.mono {n m : ℕ} {T : (Fin n → ZMod 2) → (Fin m → ZMod 2)}
-    {V W : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hWV : W ≤ V) (hT : IsAffineOn T V) :
-    IsAffineOn T W := by
+/-- Affinity restricts to any smaller affine subspace. -/
+theorem IsAffineOn.mono {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    {T : (Fin n → ZMod 2) → E} {V W : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
+    (hWV : W ≤ V) (hT : IsAffineOn T V) : IsAffineOn T W := by
   obtain ⟨M, u, hMu⟩ := hT
   exact ⟨M, u, fun x hx => hMu x (hWV hx)⟩
 
-/-- Scalar affinity restricts to any smaller affine subspace. -/
-theorem IsAffineScalarOn.mono {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
-    {V W : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hWV : W ≤ V) (hf : IsAffineScalarOn f V) :
-    IsAffineScalarOn f W := by
-  obtain ⟨L, c, hLc⟩ := hf
-  exact ⟨L, c, fun x hx => hLc x (hWV hx)⟩
-
-/-- Constant scalar functions are affine on every affine subspace. -/
-theorem IsAffineScalarOn.const {n : ℕ} (c : ZMod 2)
-    (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
-    IsAffineScalarOn (fun _ => c) V :=
+/-- Constant functions are affine on every affine subspace. -/
+theorem IsAffineOn.const {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    (c : E) (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
+    IsAffineOn (fun _ => c) V :=
   ⟨0, c, fun _ _ => by simp only [LinearMap.zero_apply, zero_add]⟩
 
-/-- Any linear functional is affine on every affine subspace. -/
-theorem IsAffineScalarOn.linear {n : ℕ} (L : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2)
-    (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
-    IsAffineScalarOn (fun x => L x) V :=
+/-- Any linear map is affine on every affine subspace. -/
+theorem IsAffineOn.linear {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    (L : (Fin n → ZMod 2) →ₗ[ZMod 2] E) (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
+    IsAffineOn (fun x => L x) V :=
   ⟨L, 0, fun _ _ => by simp only [add_zero]⟩
 
 /-- The dot product with a fixed vector is affine on every affine subspace. -/
-theorem IsAffineScalarOn.dotProduct {n : ℕ} (w : Fin n → ZMod 2)
+theorem IsAffineOn.dotProduct {n : ℕ} (w : Fin n → ZMod 2)
     (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
-    IsAffineScalarOn (fun x => _root_.dotProduct w x) V := by
-  refine ⟨{ toFun := fun x => _root_.dotProduct w x
-            map_add' := fun x y => dotProduct_add w x y
-            map_smul' := fun r x => by simp only [dotProduct_smul, smul_eq_mul, RingHom.id_apply] },
-    0, fun _ _ => by simp only [LinearMap.coe_mk, AddHom.coe_mk, add_zero]⟩
+    IsAffineOn (fun x => _root_.dotProduct w x) V :=
+  IsAffineOn.linear
+    { toFun := fun x => _root_.dotProduct w x
+      map_add' := fun x y => dotProduct_add w x y
+      map_smul' := fun r x => by simp only [dotProduct_smul, smul_eq_mul, RingHom.id_apply] }
+    V
 
-/-- Pointwise sums of scalar functions affine on `V` are affine on `V`. -/
-theorem IsAffineScalarOn.add {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
-    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
-    (hf : IsAffineScalarOn f V) (hg : IsAffineScalarOn g V) :
-    IsAffineScalarOn (fun x => f x + g x) V := by
+/-- Pointwise sums of functions affine on `V` are affine on `V`. -/
+theorem IsAffineOn.add {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    {f g : (Fin n → ZMod 2) → E} {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
+    (hf : IsAffineOn f V) (hg : IsAffineOn g V) :
+    IsAffineOn (fun x => f x + g x) V := by
   obtain ⟨L₁, c₁, h₁⟩ := hf
   obtain ⟨L₂, c₂, h₂⟩ := hg
   refine ⟨L₁ + L₂, c₁ + c₂, fun x hx => ?_⟩
   simp only [h₁ x hx, h₂ x hx, LinearMap.add_apply]
-  ring
+  abel
 
-/-- Scalar multiples of scalar functions affine on `V` are affine on `V`. -/
-theorem IsAffineScalarOn.smul {n : ℕ} (r : ZMod 2) {f : (Fin n → ZMod 2) → ZMod 2}
-    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hf : IsAffineScalarOn f V) :
-    IsAffineScalarOn (fun x => r * f x) V := by
+/-- Scalar multiples of functions affine on `V` are affine on `V`. -/
+theorem IsAffineOn.smul {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    (r : ZMod 2) {f : (Fin n → ZMod 2) → E}
+    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hf : IsAffineOn f V) :
+    IsAffineOn (fun x => r • f x) V := by
   obtain ⟨L, c, hLc⟩ := hf
-  refine ⟨r • L, r * c, fun x hx => ?_⟩
-  simp only [hLc x hx, LinearMap.smul_apply, smul_eq_mul]
-  ring
+  exact ⟨r • L, r • c, fun x hx => by simp only [hLc x hx, LinearMap.smul_apply, smul_add]⟩
 
-/-- Finite sums of scalar functions affine on `V` are affine on `V`. -/
-theorem IsAffineScalarOn.sum {n : ℕ} {ι : Type*} (s : Finset ι)
-    (F : ι → (Fin n → ZMod 2) → ZMod 2) {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
-    (hF : ∀ i ∈ s, IsAffineScalarOn (F i) V) :
-    IsAffineScalarOn (fun x => ∑ i ∈ s, F i x) V := by
+/-- Finite sums of functions affine on `V` are affine on `V`. -/
+theorem IsAffineOn.sum {n : ℕ} {ι E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    (s : Finset ι) (F : ι → (Fin n → ZMod 2) → E)
+    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
+    (hF : ∀ i ∈ s, IsAffineOn (F i) V) :
+    IsAffineOn (fun x => ∑ i ∈ s, F i x) V := by
   classical
   induction s using Finset.induction_on with
-  | empty => simpa only [Finset.sum_empty] using IsAffineScalarOn.const 0 V
+  | empty => simpa only [Finset.sum_empty] using IsAffineOn.const (0 : E) V
   | @insert j t hjt ih =>
-    have h1 : IsAffineScalarOn (F j) V := hF j (Finset.mem_insert_self j t)
-    have h2 : IsAffineScalarOn (fun x => ∑ i ∈ t, F i x) V :=
+    have h1 : IsAffineOn (F j) V := hF j (Finset.mem_insert_self j t)
+    have h2 : IsAffineOn (fun x => ∑ i ∈ t, F i x) V :=
       ih fun i hi => hF i (Finset.mem_insert_of_mem hi)
     simpa only [Finset.sum_insert hjt] using h1.add h2
 
 /-- If `T` is affine on `V` and agrees at `a, b ∈ V`, then shifting any point of `V` by `a + b`
 leaves `T` invariant. -/
-theorem IsAffineOn.apply_add_eq_of_eq {n m : ℕ} {T : (Fin n → ZMod 2) → (Fin m → ZMod 2)}
-    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hT : IsAffineOn T V)
-    {a b x : Fin n → ZMod 2} (ha : a ∈ V) (hb : b ∈ V) (hx : x ∈ V) (hab : T a = T b) :
+theorem IsAffineOn.apply_add_eq_of_eq {n : ℕ} {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    {T : (Fin n → ZMod 2) → E} {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
+    (hT : IsAffineOn T V) {a b x : Fin n → ZMod 2}
+    (ha : a ∈ V) (hb : b ∈ V) (hx : x ∈ V) (hab : T a = T b) :
     T (x + (a + b)) = T x := by
   obtain ⟨M, u, hMu⟩ := hT
   have hxh : x + (a + b) ∈ V := add_mem_of_mem_direction hx (add_mem_direction_of_mem ha hb)
   have hMab : M (a + b) = 0 := by
     have hEq : M a + u = M b + u := by rw [← hMu a ha, ← hMu b hb, hab]
     have hMaMb : M a = M b := add_right_cancel hEq
-    rw [map_add, hMaMb, vec_add_self]
+    rw [map_add, hMaMb, ← one_smul (ZMod 2) (M b), ← add_smul, CharTwo.add_self_eq_zero, zero_smul]
   rw [hMu _ hxh, map_add, hMab, add_zero, hMu x hx]
 
 /-- If a scalar function `f` is affine on `V`, its directional derivative along any
 `h ∈ V.direction` is constant on `V`. -/
-theorem IsAffineScalarOn.directionalDerivative_eq {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
-    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hf : IsAffineScalarOn f V)
+theorem IsAffineOn.directionalDerivative_eq {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
+    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)} (hf : IsAffineOn f V)
     {h x y : Fin n → ZMod 2} (hh : h ∈ V.direction) (hx : x ∈ V) (hy : y ∈ V) :
     directionalDerivative f h x = directionalDerivative f h y := by
   obtain ⟨L, c, hLc⟩ := hf
   have hxh : x + h ∈ V := add_mem_of_mem_direction hx hh
   have hyh : y + h ∈ V := add_mem_of_mem_direction hy hh
   have hd : ∀ z ∈ V, z + h ∈ V → directionalDerivative f h z = L h := fun z hz hzh => by
-    rw [directionalDerivative_apply, hLc z hz, hLc (z + h) hzh]
+    rw [directionalDerivative, hLc z hz, hLc (z + h) hzh]
     exact directionalDerivative_linear_add_const L c h z
   rw [hd x hx hxh, hd y hy hyh]
 
@@ -312,7 +289,8 @@ theorem IsAffineScalarOn.directionalDerivative_eq {n : ℕ} {f : (Fin n → ZMod
 ([GryaznovPudlakTalebanfard2022]; [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026],
 Section 2, p. 4) if for every nonempty affine subspace `V` of dimension at least `k` and every
 nonzero direction `h ∈ V.direction`, `directionalDerivative f h` is nonconstant on `V`. -/
-def IsDirectionalAffineDisperser {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (k : ℕ) : Prop :=
+@[expose] def IsDirectionalAffineDisperser {n : ℕ}
+    (f : (Fin n → ZMod 2) → ZMod 2) (k : ℕ) : Prop :=
   ∀ (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)),
     (V : Set (Fin n → ZMod 2)).Nonempty →
     k ≤ Module.finrank (ZMod 2) V.direction →
@@ -322,28 +300,32 @@ def IsDirectionalAffineDisperser {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (
 /-! ### Boolean bridge (`Bool ↔ ZMod 2`) -/
 
 /-- Converts a Boolean function `(Fin n → Bool) → Bool` into a function
-`(Fin n → ZMod 2) → ZMod 2` via `Cslib.BitString.bitEquiv`. -/
-def boolFnToZMod2 {n : ℕ} (f : (Fin n → Bool) → Bool) (x : Fin n → ZMod 2) : ZMod 2 :=
-  Cslib.BitString.bitEquiv.symm (f fun i => Cslib.BitString.bitEquiv (x i))
+`(Fin n → ZMod 2) → ZMod 2` via `Cslib.BitString.bitEquiv` and
+`Cslib.BitString.bitStringEquivZMod2`. -/
+@[expose] def boolFnToZMod2 {n : ℕ} (f : (Fin n → Bool) → Bool)
+    (x : Fin n → ZMod 2) : ZMod 2 :=
+  Cslib.BitString.bitEquiv.symm (f ((Cslib.BitString.bitStringEquivZMod2 n).symm x))
 
 /-- Converts a function `(Fin n → ZMod 2) → ZMod 2` into a Boolean function
-`(Fin n → Bool) → Bool` via `Cslib.BitString.bitEquiv`. -/
-def zmod2FnToBool {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (x : Fin n → Bool) : Bool :=
-  Cslib.BitString.bitEquiv (f fun i => Cslib.BitString.bitEquiv.symm (x i))
+`(Fin n → Bool) → Bool` via `Cslib.BitString.bitEquiv` and
+`Cslib.BitString.bitStringEquivZMod2`. -/
+@[expose] def zmod2FnToBool {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
+    (x : Fin n → Bool) : Bool :=
+  Cslib.BitString.bitEquiv (f (Cslib.BitString.bitStringEquivZMod2 n x))
 
 /-- Round-trip identity `boolFnToZMod2 (zmod2FnToBool f) = f`. -/
 @[simp, scoped grind =]
 theorem boolFnToZMod2_zmod2FnToBool {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     boolFnToZMod2 (zmod2FnToBool f) = f := by
   funext x
-  simp only [boolFnToZMod2, zmod2FnToBool, RingEquiv.symm_apply_apply]
+  simp only [boolFnToZMod2, zmod2FnToBool, RingEquiv.apply_symm_apply, RingEquiv.symm_apply_apply]
 
 /-- Round-trip identity `zmod2FnToBool (boolFnToZMod2 f) = f`. -/
 @[simp, scoped grind =]
 theorem zmod2FnToBool_boolFnToZMod2 {n : ℕ} (f : (Fin n → Bool) → Bool) :
     zmod2FnToBool (boolFnToZMod2 f) = f := by
   funext x
-  simp only [boolFnToZMod2, zmod2FnToBool, RingEquiv.apply_symm_apply]
+  simp only [boolFnToZMod2, zmod2FnToBool, RingEquiv.symm_apply_apply, RingEquiv.apply_symm_apply]
 
 /-- `boolFnToZMod2` lifts a coordinate projection `y ↦ y i` to `x ↦ x i`. -/
 @[simp]
@@ -365,7 +347,8 @@ theorem boolFnToZMod2_and {n : ℕ} (f g : (Fin n → Bool) → Bool) (x : Fin n
 
 /-- A Boolean function `f : (Fin n → Bool) → Bool` is a `k`-directional affine disperser if its
 `ZMod 2` lift `boolFnToZMod2 f` is a `k`-directional affine disperser. -/
-def IsBoolDirectionalAffineDisperser {n : ℕ} (f : (Fin n → Bool) → Bool) (k : ℕ) : Prop :=
+@[expose] def IsBoolDirectionalAffineDisperser {n : ℕ}
+    (f : (Fin n → Bool) → Bool) (k : ℕ) : Prop :=
   IsDirectionalAffineDisperser (boolFnToZMod2 f) k
 
 end DirectionalDefs
@@ -396,12 +379,15 @@ theorem not_isDirectionalAffineDisperser_one {n : ℕ} (hn : 1 ≤ n)
   have hdim : Module.finrank (ZMod 2) V.direction = 1 := by
     rw [AffineSubspace.direction_mk']
     exact finrank_span_singleton hh0
+  have hhV : h ∈ V.direction := by
+    rw [AffineSubspace.direction_mk']
+    exact Submodule.subset_span rfl
   obtain ⟨x, hx, y, hy, hne⟩ := hf V ⟨0, AffineSubspace.self_mem_mk' 0 W⟩ (le_of_eq hdim.symm)
-    h (by rw [AffineSubspace.direction_mk']; exact Submodule.subset_span rfl) hh0
+    h hhV hh0
   have hmem : ∀ z ∈ V, z = 0 ∨ z = h := fun z hz => by
     rw [AffineSubspace.mem_mk', vsub_eq_sub, sub_zero, Submodule.mem_span_singleton] at hz
     obtain ⟨a, rfl⟩ := hz
-    fin_cases a
+    rcases ZMod.eq_zero_or_one a with rfl | rfl
     · exact Or.inl (zero_smul (ZMod 2) h)
     · exact Or.inr (one_smul (ZMod 2) h)
   have hdh : directionalDerivative f h h = directionalDerivative f h 0 := by
@@ -418,7 +404,7 @@ dimension at least `k` (core step of Corollary 3.2, p. 5 of
 theorem not_isAffineOn_of_isDirectionalAffineDisperser {n k : ℕ}
     {f : (Fin n → ZMod 2) → ZMod 2} (hf : IsDirectionalAffineDisperser f k) (hk : 1 ≤ k)
     {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
-    (hdim : k ≤ Module.finrank (ZMod 2) V.direction) : ¬ IsAffineScalarOn f V := by
+    (hdim : k ≤ Module.finrank (ZMod 2) V.direction) : ¬ IsAffineOn f V := by
   intro haff
   have hpos : 0 < Module.finrank (ZMod 2) V.direction := lt_of_lt_of_le hk hdim
   have hVne : (V : Set (Fin n → ZMod 2)).Nonempty := by
@@ -465,7 +451,9 @@ theorem isDirectionalAffineDisperser_comp_injective_affineMap {m n k : ℕ}
     have hstep : φ (z + h) = φ z + φ.linear h := by
       simpa only [vadd_eq_add, add_comm] using φ.map_vadd z h
     simp only [directionalDerivative, Function.comp_apply, hstep]
-  exact ⟨x, hx, y, hy, by rw [hcomp x, hcomp y]; exact hne⟩
+  exact ⟨x, hx, y, hy, by
+    rw [hcomp x, hcomp y]
+    exact hne⟩
 
 /-- Directional affine dispersers are invariant under invertible affine transformations. -/
 theorem isDirectionalAffineDisperser_comp_affineEquiv {n k : ℕ}
@@ -479,7 +467,7 @@ theorem isDirectionalAffineDisperser_comp_affineEquiv {n k : ℕ}
 
 /-- The coordinate index equivalence `Fin n ≃ Fin (n - 1 + 1)` available whenever `Fin n` is
 inhabited by a pivot coordinate `i : Fin n`. -/
-def pivotCongr {n : ℕ} (i : Fin n) : Fin n ≃ Fin (n - 1 + 1) :=
+private def pivotCongr {n : ℕ} (i : Fin n) : Fin n ≃ Fin (n - 1 + 1) :=
   finCongr (Nat.sub_add_cancel (Fin.pos i)).symm
 
 /-- Affine hyperplane embedding substituting `x i = 1 + ∑_{j ≠ i} lam j * x j` for a coordinate
@@ -494,14 +482,14 @@ def hyperplaneEmbed {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
   fun k => Fin.insertNth (α := fun _ => ZMod 2) i' pivotVal y (e k)
 
 /-- Value of `hyperplaneEmbed lam i y` at the pivot coordinate `i`. -/
-theorem hyperplaneEmbed_apply_self {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
+private theorem hyperplaneEmbed_apply_self {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
     (y : Fin (n - 1) → ZMod 2) :
     hyperplaneEmbed lam i y i =
       1 + ∑ j : Fin (n - 1), lam ((pivotCongr i).symm ((pivotCongr i i).succAbove j)) * y j := by
   simp only [hyperplaneEmbed, Fin.insertNth_apply_same]
 
 /-- Value of `hyperplaneEmbed lam i y` at each non-pivot coordinate. -/
-theorem hyperplaneEmbed_apply_succAbove {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
+private theorem hyperplaneEmbed_apply_succAbove {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
     (y : Fin (n - 1) → ZMod 2) (j : Fin (n - 1)) :
     hyperplaneEmbed lam i y ((pivotCongr i).symm ((pivotCongr i i).succAbove j)) = y j := by
   simp only [hyperplaneEmbed, Equiv.apply_symm_apply, Fin.insertNth_apply_succAbove]
@@ -516,7 +504,7 @@ theorem hyperplaneEmbed_injective {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
 
 /-- Linear part of `hyperplaneEmbed lam i`, setting the pivot coordinate `i` to
 `∑_{j ≠ i} lam j * y j`. -/
-def hyperplaneEmbedLinear {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n) :
+private def hyperplaneEmbedLinear {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n) :
     (Fin (n - 1) → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) where
   toFun y k :=
     Fin.insertNth (α := fun _ => ZMod 2) (pivotCongr i i)
@@ -557,7 +545,7 @@ def hyperplaneEmbedAffine {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n) :
 @[simp, scoped grind =]
 theorem hyperplaneEmbedAffine_apply {n : ℕ} (lam : Fin n → ZMod 2) (i : Fin n)
     (y : Fin (n - 1) → ZMod 2) :
-    hyperplaneEmbedAffine lam i y = hyperplaneEmbed lam i y :=
+    hyperplaneEmbedAffine lam i y = hyperplaneEmbed lam i y := by
   rfl
 
 /-- Every point in the image of `hyperplaneEmbed lam i` lies on `{x | dotProduct lam x = 1}`
@@ -640,46 +628,6 @@ end Structural
 
 section SubspaceGeometry
 
-/-- Relative complement inside a submodule `W` of a finite-dimensional `ZMod 2`-vector space. -/
-private theorem exists_submodule_compl_in {n : ℕ}
-    {L W : Submodule (ZMod 2) (Fin n → ZMod 2)} (hLW : L ≤ W) :
-    ∃ U : Submodule (ZMod 2) (Fin n → ZMod 2), U ≤ W ∧ U ⊓ L = ⊥ ∧ U ⊔ L = W := by
-  obtain ⟨U', hU'⟩ := Submodule.exists_isCompl (L.comap W.subtype)
-  refine ⟨U'.map W.subtype, Submodule.map_subtype_le W U', ?_, ?_⟩
-  · rw [eq_bot_iff]
-    rintro y ⟨hyU, hyL⟩
-    obtain ⟨⟨w, hwW⟩, hwU, rfl⟩ := Submodule.mem_map.mp hyU
-    have hmem : (⟨w, hwW⟩ : W) ∈ L.comap W.subtype ⊓ U' := ⟨hyL, hwU⟩
-    rw [hU'.inf_eq_bot, Submodule.mem_bot] at hmem
-    exact congrArg Subtype.val hmem
-  · refine le_antisymm (sup_le (Submodule.map_subtype_le W U') hLW) fun w hw => ?_
-    have htop : (⟨w, hw⟩ : W) ∈ L.comap W.subtype ⊔ U' := by
-      rw [hU'.sup_eq_top]
-      trivial
-    obtain ⟨l, hl, u, hu, hlu⟩ := Submodule.mem_sup.mp htop
-    rw [sup_comm]
-    exact Submodule.mem_sup.mpr
-      ⟨l.val, hl, u.val, Submodule.mem_map.mpr ⟨u, hu, rfl⟩, congrArg Subtype.val hlu⟩
-
-/-- Every submodule `U` of `Fin n → ZMod 2` of dimension at least `r` contains a submodule of exact
-dimension `r`. -/
-theorem exists_submodule_le_finrank_eq {n r : ℕ}
-    {U : Submodule (ZMod 2) (Fin n → ZMod 2)} (hr : r ≤ Module.finrank (ZMod 2) U) :
-    ∃ U₀ : Submodule (ZMod 2) (Fin n → ZMod 2), U₀ ≤ U ∧ Module.finrank (ZMod 2) U₀ = r := by
-  let b := Module.finBasis (ZMod 2) U
-  let emb : Fin r → Fin (Module.finrank (ZMod 2) U) := Fin.castLE hr
-  have hemb : Function.Injective emb := Fin.castLE_injective hr
-  let v : Fin r → Fin n → ZMod 2 := fun j => (b (emb j)).val
-  have hv_lin : LinearIndependent (ZMod 2) v := by
-    have h1 : LinearIndependent (ZMod 2) (fun j : Fin r => b (emb j)) :=
-      b.linearIndependent.comp emb hemb
-    exact h1.map' U.subtype U.ker_subtype
-  refine ⟨Submodule.span (ZMod 2) (Set.range v), ?_, ?_⟩
-  · rw [Submodule.span_le]
-    rintro _ ⟨j, rfl⟩
-    exact (b (emb j)).property
-  · rw [finrank_span_eq_card hv_lin, Fintype.card_fin]
-
 /-- Any affine subspace `V` containing a point `v₀` and a direction vector `h ∈ V.direction` with
 `1 ≤ k ≤ dim V` contains a `k`-dimensional affine subspace `W ≤ V` still containing `v₀` and
 having `h ∈ W.direction`. -/
@@ -689,25 +637,24 @@ theorem exists_affineSubspace_le_finrank_eq_mem_direction {n k : ℕ}
     (hdim : k ≤ Module.finrank (ZMod 2) V.direction) :
     ∃ W : AffineSubspace (ZMod 2) (Fin n → ZMod 2),
       W ≤ V ∧ v₀ ∈ W ∧ h ∈ W.direction ∧ Module.finrank (ZMod 2) W.direction = k := by
+  have hmk_le : ∀ {D : Submodule (ZMod 2) (Fin n → ZMod 2)}, D ≤ V.direction →
+      AffineSubspace.mk' v₀ D ≤ V := fun {D} hDV x hx => by
+    rw [AffineSubspace.mem_mk'] at hx
+    have := AffineSubspace.vadd_mem_of_mem_direction (hDV hx) hv₀
+    rwa [vsub_vadd] at this
   by_cases hh0 : h = 0
-  · obtain ⟨D, hDV, hDdim⟩ := exists_submodule_le_finrank_eq hdim
-    refine ⟨AffineSubspace.mk' v₀ D, ?_, AffineSubspace.self_mem_mk' v₀ D, ?_, ?_⟩
-    · intro x hx
-      rw [AffineSubspace.mem_mk'] at hx
-      have := AffineSubspace.vadd_mem_of_mem_direction (hDV hx) hv₀
-      rwa [vsub_vadd] at this
+  · obtain ⟨D, hDV, hDdim⟩ := Cslib.ForMathlib.Submodule.exists_submodule_le_finrank_eq hdim
+    refine ⟨AffineSubspace.mk' v₀ D, hmk_le hDV, AffineSubspace.self_mem_mk' v₀ D, ?_, ?_⟩
     · rw [AffineSubspace.direction_mk', hh0]
       exact Submodule.zero_mem D
     · rwa [AffineSubspace.direction_mk']
-  · let L : Submodule (ZMod 2) (Fin n → ZMod 2) := Submodule.span (ZMod 2) {h}
+  · obtain ⟨U, hUV, hUL, _, hUdim⟩ :=
+      Cslib.ForMathlib.Submodule.exists_submodule_compl_span_singleton hh hh0
+    let L : Submodule (ZMod 2) (Fin n → ZMod 2) := Submodule.span (ZMod 2) {h}
     have hLV : L ≤ V.direction := Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hh)
     have hLdim : Module.finrank (ZMod 2) L = 1 := finrank_span_singleton hh0
-    obtain ⟨U, hUV, hUL, hUsup⟩ := exists_submodule_compl_in hLV
-    have hUdim : Module.finrank (ZMod 2) U + 1 = Module.finrank (ZMod 2) V.direction := by
-      have hmod := Submodule.finrank_sup_add_finrank_inf_eq U L
-      rw [hUsup, hUL, finrank_bot, add_zero, hLdim] at hmod
-      exact hmod.symm
-    obtain ⟨U₀, hU₀U, hU₀dim⟩ := exists_submodule_le_finrank_eq (U := U) (r := k - 1) (by omega)
+    obtain ⟨U₀, hU₀U, hU₀dim⟩ := Cslib.ForMathlib.Submodule.exists_submodule_le_finrank_eq
+      (U := U) (r := k - 1) (by omega)
     let D : Submodule (ZMod 2) (Fin n → ZMod 2) := U₀ ⊔ L
     have hDV : D ≤ V.direction := sup_le (hU₀U.trans hUV) hLV
     have hU₀L : U₀ ⊓ L = ⊥ := eq_bot_iff.mpr ((inf_le_inf_right L hU₀U).trans hUL.le)
@@ -716,11 +663,7 @@ theorem exists_affineSubspace_le_finrank_eq_mem_direction {n k : ℕ}
       rw [hU₀L, finrank_bot, add_zero, hU₀dim, hLdim] at hmod
       change Module.finrank (ZMod 2) ↥(U₀ ⊔ L) = k
       omega
-    refine ⟨AffineSubspace.mk' v₀ D, ?_, AffineSubspace.self_mem_mk' v₀ D, ?_, ?_⟩
-    · intro x hx
-      rw [AffineSubspace.mem_mk'] at hx
-      have := AffineSubspace.vadd_mem_of_mem_direction (hDV hx) hv₀
-      rwa [vsub_vadd] at this
+    refine ⟨AffineSubspace.mk' v₀ D, hmk_le hDV, AffineSubspace.self_mem_mk' v₀ D, ?_, ?_⟩
     · rw [AffineSubspace.direction_mk']
       exact Submodule.mem_sup_right (Submodule.subset_span rfl)
     · rwa [AffineSubspace.direction_mk']
@@ -737,7 +680,9 @@ theorem exists_affineSubspace_le_finrank_eq_mem_pair {n k : ℕ}
     exists_affineSubspace_le_finrank_eq_mem_direction ha (add_mem_direction_of_mem ha hb) hk hdim
   have hbW : b ∈ W := by
     have := add_mem_of_mem_direction haW habW
-    rwa [← add_assoc, vec_add_self, zero_add] at this
+    have hab : a + (a + b) = b := funext fun i => by
+      rw [Pi.add_apply, Pi.add_apply, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+    rwa [hab] at this
   exact ⟨W, hWV, haW, hbW, hWdim⟩
 
 /-- The affine subspace `{x : Fin n → ZMod 2 | φ x = γ}` cut out by a single affine equation. -/
@@ -785,26 +730,27 @@ end SubspaceGeometry
 section CountingExistence
 
 open Classical in
-/-- For any nonempty `k`-dimensional affine subspace `V` (`1 ≤ k`) and nonzero direction
-`h ∈ V.direction`, at most `2 * 2 ^ (2 ^ n - 2 ^ (k - 1))` functions on `Fin n → ZMod 2` have
-constant directional derivative `D_h f` on `V`. -/
+/-- For any `k`-dimensional affine subspace `V` and nonzero direction `h ∈ V.direction`, at most
+`2 * 2 ^ (2 ^ n - 2 ^ (k - 1))` functions on `Fin n → ZMod 2` have constant directional derivative
+`D_h f` on `V`. -/
 theorem card_directionalDerivative_const_on_le {n k : ℕ}
     {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
-    (hVne : (V : Set (Fin n → ZMod 2)).Nonempty)
     (hdim : Module.finrank (ZMod 2) V.direction = k)
     {h : Fin n → ZMod 2} (hh : h ∈ V.direction) (hh0 : h ≠ 0) :
     (Finset.univ.filter fun f : (Fin n → ZMod 2) → ZMod 2 =>
       ∀ x ∈ V, ∀ y ∈ V, directionalDerivative f h x = directionalDerivative f h y).card ≤
         2 * 2 ^ (2 ^ n - 2 ^ (k - 1)) := by
+  have hVne : (V : Set (Fin n → ZMod 2)).Nonempty := by
+    rw [AffineSubspace.nonempty_iff_ne_bot]
+    rintro rfl
+    rw [AffineSubspace.direction_bot, Submodule.mem_bot] at hh
+    exact hh0 hh
   obtain ⟨v₀, hv₀⟩ := hVne
-  let L : Submodule (ZMod 2) (Fin n → ZMod 2) := Submodule.span (ZMod 2) {h}
-  have hLV : L ≤ V.direction := Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hh)
-  have hLdim : Module.finrank (ZMod 2) L = 1 := finrank_span_singleton hh0
-  obtain ⟨U, hUV, hUL, hUsup⟩ := exists_submodule_compl_in hLV
-  have hUdim : Module.finrank (ZMod 2) U = k - 1 := by
-    have hmod := Submodule.finrank_sup_add_finrank_inf_eq U L
-    rw [hUsup, hUL, finrank_bot, add_zero, hdim, hLdim] at hmod
-    omega
+  have hcancel : ∀ u v : Fin n → ZMod 2, u + v + v = u := fun u v =>
+    funext fun i => CharTwo.add_cancel_right (u i) (v i)
+  obtain ⟨U, hUV, hUL, _, hUdim'⟩ :=
+    Cslib.ForMathlib.Submodule.exists_submodule_compl_span_singleton hh hh0
+  have hUdim : Module.finrank (ZMod 2) U = k - 1 := by omega
   let B : Set (Fin n → ZMod 2) := Set.range fun u : U => v₀ + u.val + h
   have hB_card : Fintype.card B = 2 ^ (k - 1) := by
     have hinj : Function.Injective (fun u : U => v₀ + u.val + h) := fun u₁ u₂ hEq =>
@@ -813,15 +759,16 @@ theorem card_directionalDerivative_const_on_le {n k : ℕ}
       ZMod.card, hUdim]
   have hshift_notMem : ∀ z ∈ B, z + h ∉ B ∧ z + h ∈ V := by
     rintro _ ⟨u, rfl⟩
-    rw [vec_add_cancel_right]
+    rw [hcancel]
     refine ⟨?_, add_mem_of_mem_direction hv₀ (hUV u.property)⟩
     rintro ⟨u', hu'⟩
     have h1 : u'.val + h = u.val := add_left_cancel (by simpa only [add_assoc] using hu')
     have hhu : h = u.val + u'.val := by
       have h2 := congrArg (· + u'.val) h1
-      rw [add_comm u'.val h, vec_add_cancel_right] at h2
+      rw [add_comm u'.val h, hcancel] at h2
       exact h2
-    have hmem : h ∈ U ⊓ L := ⟨hhu ▸ U.add_mem u.property u'.property, Submodule.subset_span rfl⟩
+    have hmem : h ∈ U ⊓ Submodule.span (ZMod 2) {h} :=
+      ⟨hhu ▸ U.add_mem u.property u'.property, Submodule.subset_span rfl⟩
     rw [hUL, Submodule.mem_bot] at hmem
     exact hh0 hmem
   let enc : ((Fin n → ZMod 2) → ZMod 2) →
@@ -840,7 +787,7 @@ theorem card_directionalDerivative_const_on_le {n k : ℕ}
           have hdg : directionalDerivative g h (z + h) = directionalDerivative g h v₀ :=
             (Finset.mem_filter.mp hg).2 (z + h) hmemV v₀ hv₀
           have hsum : f (z + h) + f z = g (z + h) + g z := by
-            simpa only [directionalDerivative, vec_add_cancel_right] using
+            simpa only [directionalDerivative, hcancel] using
               hdf.trans (hEq.1.trans hdg.symm)
           rw [hzh_eq] at hsum
           exact add_left_cancel hsum
@@ -886,7 +833,8 @@ theorem exists_isDirectionalAffineDisperser_of_pow_gt {n k : ℕ}
         let p : Param := (v₀, fun j => (b j).val, hdir)
         have hspan : Submodule.span (ZMod 2) (Set.range p.2.1) = W.direction := by
           have h1 : Set.range p.2.1 = W.direction.subtype '' Set.range b := by
-            ext z; simp [p]
+            ext z
+            simp [p]
           rw [h1, ← Submodule.map_span, b.span_eq, Submodule.map_top, Submodule.range_subtype]
         have hsub : subOf p = W := by
           ext x
@@ -899,11 +847,11 @@ theorem exists_isDirectionalAffineDisperser_of_pow_gt {n k : ℕ}
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun x hx y hy =>
             hconst x (hWV (hsub ▸ hx)) y (hWV (hsub ▸ hy))⟩⟩
         · rw [hsub, hWdim]
-        · rw [hsub]; exact hhW
+        · rw [hsub]
+          exact hhW
       · intro p hp
         obtain ⟨_, hdim, hh, hh0⟩ := Finset.mem_filter.mp hp
-        exact card_directionalDerivative_const_on_le ⟨p.1, AffineSubspace.self_mem_mk' _ _⟩
-          hdim hh hh0
+        exact card_directionalDerivative_const_on_le hdim hh hh0
     have hGood_le : Good.card ≤ 2 ^ ((k + 2) * n) := by
       calc Good.card ≤ Fintype.card Param := Finset.card_le_univ Good
         _ = 2 ^ ((k + 2) * n) := by
@@ -917,7 +865,8 @@ theorem exists_isDirectionalAffineDisperser_of_pow_gt {n k : ℕ}
           ≤ 2 ^ ((k + 2) * n) * (2 * 2 ^ (2 ^ n - 2 ^ (k - 1))) :=
             Nat.mul_le_mul_right _ hGood_le
         _ = 2 ^ ((k + 2) * n + 1 + (2 ^ n - 2 ^ (k - 1))) := by
-            rw [pow_add, pow_add, pow_one]; ring
+            rw [pow_add, pow_add, pow_one]
+            ring
         _ < 2 ^ 2 ^ n := Nat.pow_lt_pow_right (by norm_num) (by omega)
     rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fun, ZMod.card, Fintype.card_fin] at hcard
     omega
@@ -927,12 +876,14 @@ theorem exists_isDirectionalAffineDisperser_of_pow_gt {n k : ℕ}
     omega
 
 /-- Explicit `O(log n)` dimension parameter guaranteeing existence of a `kLog n`-directional
-affine disperser on `n` bits for every `n ≥ 1`. -/
-def kLog (n : ℕ) : ℕ :=
+affine disperser on `n` bits for every `n : ℕ`. -/
+@[expose] def kLog (n : ℕ) : ℕ :=
   Nat.log 2 ((2 * Nat.log 2 n + 10) * n) + 2
 
-/-- Upper bound `kLog n ≤ 2 * Nat.log 2 n + 6` for every `n ≥ 1`. -/
-theorem kLog_le (n : ℕ) (hn : 1 ≤ n) : kLog n ≤ 2 * Nat.log 2 n + 6 := by
+/-- Upper bound `kLog n ≤ 2 * Nat.log 2 n + 6` for every `n : ℕ`. -/
+theorem kLog_le (n : ℕ) : kLog n ≤ 2 * Nat.log 2 n + 6 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [kLog]
   have hlin : ∀ L : ℕ, 2 * L + 10 < 2 ^ (L + 4) := by
     intro L
     induction L with
@@ -945,7 +896,10 @@ theorem kLog_le (n : ℕ) (hn : 1 ≤ n) : kLog n ≤ 2 * Nat.log 2 n + 6 := by
     calc (2 * Nat.log 2 n + 10) * n
         < 2 ^ (Nat.log 2 n + 4) * 2 ^ (Nat.log 2 n + 1) :=
           Nat.mul_lt_mul_of_lt_of_lt (hlin (Nat.log 2 n)) hn_lt
-      _ = 2 ^ (2 * Nat.log 2 n + 5) := by rw [← pow_add]; congr 1; omega
+      _ = 2 ^ (2 * Nat.log 2 n + 5) := by
+          rw [← pow_add]
+          congr 1
+          omega
   have hlog : Nat.log 2 ((2 * Nat.log 2 n + 10) * n) < 2 * Nat.log 2 n + 5 :=
     Nat.log_lt_of_lt_pow (by positivity) hprod
   unfold kLog
@@ -953,9 +907,11 @@ theorem kLog_le (n : ℕ) (hn : 1 ≤ n) : kLog n ≤ 2 * Nat.log 2 n + 6 := by
 
 scoped grind_pattern kLog_le => kLog n
 
-/-- The explicit parameter `kLog n` satisfies the counting threshold for every `n ≥ 1`. -/
-theorem pow_gt_of_kLog (n : ℕ) (hn : 1 ≤ n) : (kLog n + 2) * n + 1 < 2 ^ (kLog n - 1) := by
-  have hle : kLog n ≤ 2 * Nat.log 2 n + 6 := kLog_le n hn
+/-- The explicit parameter `kLog n` satisfies the counting threshold for every `n : ℕ`. -/
+theorem pow_gt_of_kLog (n : ℕ) : (kLog n + 2) * n + 1 < 2 ^ (kLog n - 1) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [kLog]
+  have hle : kLog n ≤ 2 * Nat.log 2 n + 6 := kLog_le n
   have hmul : (kLog n + 2) * n + 1 ≤ (2 * Nat.log 2 n + 10) * n := by
     have h1 : (kLog n + 2) * n ≤ (2 * Nat.log 2 n + 8) * n :=
       Nat.mul_le_mul_right n (by omega)
@@ -963,7 +919,8 @@ theorem pow_gt_of_kLog (n : ℕ) (hn : 1 ≤ n) : (kLog n + 2) * n + 1 < 2 ^ (kL
   have hlt : (2 * Nat.log 2 n + 10) * n < 2 ^ (Nat.log 2 ((2 * Nat.log 2 n + 10) * n) + 1) :=
     Nat.lt_pow_succ_log_self (by norm_num) _
   have hexp : kLog n - 1 = Nat.log 2 ((2 * Nat.log 2 n + 10) * n) + 1 := by
-    unfold kLog; omega
+    unfold kLog
+    omega
   rw [hexp]
   exact lt_of_le_of_lt hmul hlt
 
@@ -983,23 +940,23 @@ theorem kLog_lt_half (n : ℕ) (hn : 64 ≤ n) : 2 * kLog n < n := by
         subst this
         norm_num
   have hpow : 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 (by omega)
-  have hle : kLog n ≤ 2 * Nat.log 2 n + 6 := kLog_le n (by omega)
+  have hle : kLog n ≤ 2 * Nat.log 2 n + 6 := kLog_le n
   have := hbase (Nat.log 2 n) hlog6
   omega
 
 scoped grind_pattern kLog_lt_half => kLog n
 
 /-- Unconditional existence of an `O(log n)`-directional affine disperser over `ZMod 2` for every
-`n ≥ 1`. -/
-theorem exists_isDirectionalAffineDisperser_log (n : ℕ) (hn : 1 ≤ n) :
+`n : ℕ`. -/
+theorem exists_isDirectionalAffineDisperser_log (n : ℕ) :
     ∃ f : (Fin n → ZMod 2) → ZMod 2, IsDirectionalAffineDisperser f (kLog n) :=
-  exists_isDirectionalAffineDisperser_of_pow_gt (pow_gt_of_kLog n hn)
+  exists_isDirectionalAffineDisperser_of_pow_gt (pow_gt_of_kLog n)
 
 /-- Unconditional existence of an `O(log n)`-directional affine disperser as a Boolean function for
-every `n ≥ 1`. -/
-theorem exists_isBoolDirectionalAffineDisperser_log (n : ℕ) (hn : 1 ≤ n) :
+every `n : ℕ`. -/
+theorem exists_isBoolDirectionalAffineDisperser_log (n : ℕ) :
     ∃ f : (Fin n → Bool) → Bool, IsBoolDirectionalAffineDisperser f (kLog n) := by
-  obtain ⟨f, hf⟩ := exists_isDirectionalAffineDisperser_log n hn
+  obtain ⟨f, hf⟩ := exists_isDirectionalAffineDisperser_log n
   exact ⟨zmod2FnToBool f, by simpa only [IsBoolDirectionalAffineDisperser,
     boolFnToZMod2_zmod2FnToBool] using hf⟩
 
@@ -1050,38 +1007,6 @@ theorem exists_affineHyperplane_mem_pair_mul_eq_affine {n : ℕ}
         rw [LinearMap.zero_apply, add_zero]
         exact hmul _ _ _ _ hx
 
-/-- **Standard single-step quadratic elimination** ([BoyarPeralta2008]; Lemma 3.1 core, p. 5 of
-[BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026]): on any nonempty affine subspace `V`,
-intersecting with a single affine equation `φ x = γ` (reducing dimension by at most `1`) turns the
-product `(L_A x + c_A) * (L_B x + c_B)` into an affine function on `V ⊓ affineEqSubspace φ γ`. -/
-theorem exists_affineHyperplane_mul_eq_affine {n : ℕ}
-    (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) (hVne : (V : Set (Fin n → ZMod 2)).Nonempty)
-    (L_A L_B : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2) (c_A c_B : ZMod 2) :
-    ∃ (φ L : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2) (γ c : ZMod 2),
-      ((V ⊓ affineEqSubspace φ γ : AffineSubspace (ZMod 2) (Fin n → ZMod 2)) :
-          Set (Fin n → ZMod 2)).Nonempty ∧
-      Module.finrank (ZMod 2) V.direction ≤
-        Module.finrank (ZMod 2) (V ⊓ affineEqSubspace φ γ).direction + 1 ∧
-      ∀ x ∈ V ⊓ affineEqSubspace φ γ, (L_A x + c_A) * (L_B x + c_B) = L x + c := by
-  by_cases h0 : ∃ v₀ ∈ V, L_A v₀ + c_A = 0
-  · obtain ⟨v₀, hv₀, hv₀A⟩ := h0
-    have hL : L_A v₀ = c_A := by
-      have := congrArg (· + c_A) hv₀A
-      simpa only [add_assoc, CharTwo.add_self_eq_zero, add_zero, zero_add] using this
-    refine ⟨L_A, 0, c_A, 0, ⟨v₀, hv₀, hL⟩,
-      finrank_direction_inf_affineEqSubspace_ge V L_A c_A hv₀ hL, fun x hx => ?_⟩
-    have hxA : L_A x = c_A := hx.2
-    rw [hxA, CharTwo.add_self_eq_zero, zero_mul, LinearMap.zero_apply, add_zero]
-  · push Not at h0
-    obtain ⟨v₀, hv₀⟩ := hVne
-    refine ⟨0, L_B, 0, c_B, ⟨v₀, hv₀, rfl⟩,
-      finrank_direction_inf_affineEqSubspace_ge V 0 0 hv₀ rfl, fun x hx => ?_⟩
-    have hx1 : L_A x + c_A = 1 := by
-      have hne := h0 x hx.1
-      have h2 : ∀ u : ZMod 2, u ≠ 0 → u = 1 := by decide
-      exact h2 _ hne
-    rw [hx1, one_mul]
-
 /-- Abstract forward-induction two-point quadratic elimination: if `g 0, ..., g (s - 1)` is a
 sequence of functions on `𝔽₂ⁿ` such that on any affine subspace where all earlier `g j` (`j < i`)
 are affine, `g i` agrees with a product of two affine functions, then for any
@@ -1090,16 +1015,16 @@ dimension at least `n - s` on which every `g i` is affine. -/
 theorem exists_affineSubspace_mem_pair_of_quadSteps {n s : ℕ}
     (g : Fin s → (Fin n → ZMod 2) → ZMod 2)
     (hstep : ∀ (i : Fin s) (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)),
-      (∀ j : Fin s, j < i → IsAffineScalarOn (g j) V) →
+      (∀ j : Fin s, j < i → IsAffineOn (g j) V) →
       ∃ A B : (Fin n → ZMod 2) → ZMod 2,
-        IsAffineScalarOn A V ∧ IsAffineScalarOn B V ∧ ∀ x ∈ V, g i x = A x * B x)
+        IsAffineOn A V ∧ IsAffineOn B V ∧ ∀ x ∈ V, g i x = A x * B x)
     (a b : Fin n → ZMod 2) :
     ∃ V : AffineSubspace (ZMod 2) (Fin n → ZMod 2),
       a ∈ V ∧ b ∈ V ∧ n - s ≤ Module.finrank (ZMod 2) V.direction ∧
-      ∀ i : Fin s, IsAffineScalarOn (g i) V := by
+      ∀ i : Fin s, IsAffineOn (g i) V := by
   have hpref : ∀ m ≤ s, ∃ V : AffineSubspace (ZMod 2) (Fin n → ZMod 2),
       a ∈ V ∧ b ∈ V ∧ n - m ≤ Module.finrank (ZMod 2) V.direction ∧
-      ∀ j : Fin s, j.val < m → IsAffineScalarOn (g j) V := by
+      ∀ j : Fin s, j.val < m → IsAffineOn (g j) V := by
     intro m
     induction m with
     | zero =>
@@ -1158,7 +1083,7 @@ structure CausalQuadraticSystem (n d s : ℕ) where
 namespace CausalQuadraticSystem
 
 /-- Prefix evaluation of the first `m` gates of a `CausalQuadraticSystem`. -/
-def evalGateAux {n d s : ℕ} (S : CausalQuadraticSystem n d s) (x : Fin n → ZMod 2) :
+private def evalGateAux {n d s : ℕ} (S : CausalQuadraticSystem n d s) (x : Fin n → ZMod 2) :
     (m : ℕ) → Fin m → ZMod 2
   | 0 => Fin.elim0
   | m + 1 =>
@@ -1174,7 +1099,7 @@ def evalGateAux {n d s : ℕ} (S : CausalQuadraticSystem n d s) (x : Fin n → Z
 
 /-- Prefix consistency of `evalGateAux`: extending the gate prefix leaves earlier gate values
 unchanged. -/
-theorem evalGateAux_castLE {n d s : ℕ} (S : CausalQuadraticSystem n d s)
+private theorem evalGateAux_castLE {n d s : ℕ} (S : CausalQuadraticSystem n d s)
     (x : Fin n → ZMod 2) {m m' : ℕ} (hm : m ≤ m') (j : Fin m) :
     S.evalGateAux x m' (Fin.castLE hm j) = S.evalGateAux x m j := by
   induction m' with
@@ -1237,19 +1162,19 @@ def eval {n d s : ℕ} (S : CausalQuadraticSystem n d s)
 theorem eval_apply {n d s : ℕ} (S : CausalQuadraticSystem n d s)
     (x : Fin n → ZMod 2) (o : Fin d) :
     S.eval x o =
-      S.outConst o + dotProduct (S.outIn o) x + ∑ j : Fin s, S.outGate o j * S.evalGate x j :=
+      S.outConst o + dotProduct (S.outIn o) x + ∑ j : Fin s, S.outGate o j * S.evalGate x j := by
   rfl
 
 /-- If every multiplication gate of `S` is affine on `V`, then `S.eval` is affine on `V`. -/
 theorem isAffineOn_eval_of_forall_evalGate {n d s : ℕ} (S : CausalQuadraticSystem n d s)
     {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
-    (hg : ∀ j : Fin s, IsAffineScalarOn (fun x => S.evalGate x j) V) :
+    (hg : ∀ j : Fin s, IsAffineOn (fun x => S.evalGate x j) V) :
     IsAffineOn S.eval V := by
   rw [isAffineOn_iff_forall_coord]
   intro o
   have h1 :=
-    (IsAffineScalarOn.const (S.outConst o) V).add (IsAffineScalarOn.dotProduct (S.outIn o) V)
-  have h2 := IsAffineScalarOn.sum Finset.univ (fun j x => S.outGate o j * S.evalGate x j)
+    (IsAffineOn.const (S.outConst o) V).add (IsAffineOn.dotProduct (S.outIn o) V)
+  have h2 := IsAffineOn.sum Finset.univ (fun j x => S.outGate o j * S.evalGate x j)
     fun j _ => (hg j).smul (S.outGate o j)
   exact h1.add h2
 
@@ -1257,19 +1182,20 @@ end CausalQuadraticSystem
 
 attribute [scoped grind =] CausalQuadraticSystem.eval_apply
 
-/-- **Two-point-preserving quadratic elimination** (Lemma 3.4, p. 6 of
-[BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026]): for any causal `s`-gate quadratic system
-`S` on `n` inputs, any `1 ≤ k` with `k + s ≤ n`, and any pair of points `a, b : Fin n → ZMod 2`,
-there exists a `k`-dimensional affine subspace `V` containing both `a` and `b` on which `S.eval` is
-affine. -/
+/-- **Two-point-preserving quadratic elimination** (`CausalQuadraticSystem` algebraic step of
+Lemma 3.4, p. 6 of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026], prior to bridging to
+`{⊕, ∧, 1}` circuits in `Cslib.Circuits.Boolean.Zhegalkin`): for any causal `s`-gate quadratic
+system `S` on `n` inputs, any `1 ≤ k` with `k + s ≤ n`, and any pair of points
+`a, b : Fin n → ZMod 2`, there exists a `k`-dimensional affine subspace `V` containing both `a` and
+`b` on which `S.eval` is affine. -/
 theorem exists_affineSubspace_mem_pair_of_mulSteps {n d s k : ℕ}
     (S : CausalQuadraticSystem n d s) (hk : 1 ≤ k) (hks : k + s ≤ n) (a b : Fin n → ZMod 2) :
     ∃ V : AffineSubspace (ZMod 2) (Fin n → ZMod 2),
       a ∈ V ∧ b ∈ V ∧ Module.finrank (ZMod 2) V.direction = k ∧ IsAffineOn S.eval V := by
   have hstep : ∀ (i : Fin s) (V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)),
-      (∀ j : Fin s, j < i → IsAffineScalarOn (fun x => S.evalGate x j) V) →
+      (∀ j : Fin s, j < i → IsAffineOn (fun x => S.evalGate x j) V) →
       ∃ A B : (Fin n → ZMod 2) → ZMod 2,
-        IsAffineScalarOn A V ∧ IsAffineScalarOn B V ∧ ∀ x ∈ V, S.evalGate x i = A x * B x := by
+        IsAffineOn A V ∧ IsAffineOn B V ∧ ∀ x ∈ V, S.evalGate x i = A x * B x := by
     intro i V hprev
     let A : (Fin n → ZMod 2) → ZMod 2 := fun x =>
       S.leftConst i + dotProduct (S.leftIn i) x +
@@ -1278,20 +1204,20 @@ theorem exists_affineSubspace_mem_pair_of_mulSteps {n d s k : ℕ}
       S.rightConst i + dotProduct (S.rightIn i) x +
         ∑ j : Fin s, S.rightGate i j * S.evalGate x j
     have hterm : ∀ (w : Fin s → ZMod 2), (∀ j, i ≤ j → w j = 0) →
-        IsAffineScalarOn (fun x => ∑ j : Fin s, w j * S.evalGate x j) V := by
+        IsAffineOn (fun x => ∑ j : Fin s, w j * S.evalGate x j) V := by
       intro w hw
-      refine IsAffineScalarOn.sum Finset.univ (fun j x => w j * S.evalGate x j) fun j _ => ?_
+      refine IsAffineOn.sum Finset.univ (fun j x => w j * S.evalGate x j) fun j _ => ?_
       by_cases hji : j < i
       · exact (hprev j hji).smul (w j)
       · have hwj : w j = 0 := hw j (not_lt.mp hji)
-        simpa only [hwj, zero_mul] using IsAffineScalarOn.const 0 V
-    have hA : IsAffineScalarOn A V :=
-      ((IsAffineScalarOn.const (S.leftConst i) V).add
-        (IsAffineScalarOn.dotProduct (S.leftIn i) V)).add
+        simpa only [hwj, zero_mul] using IsAffineOn.const (0 : ZMod 2) V
+    have hA : IsAffineOn A V :=
+      ((IsAffineOn.const (S.leftConst i) V).add
+        (IsAffineOn.dotProduct (S.leftIn i) V)).add
         (hterm (S.leftGate i) (S.leftCausal i))
-    have hB : IsAffineScalarOn B V :=
-      ((IsAffineScalarOn.const (S.rightConst i) V).add
-        (IsAffineScalarOn.dotProduct (S.rightIn i) V)).add
+    have hB : IsAffineOn B V :=
+      ((IsAffineOn.const (S.rightConst i) V).add
+        (IsAffineOn.dotProduct (S.rightIn i) V)).add
         (hterm (S.rightGate i) (S.rightCausal i))
     exact ⟨A, B, hA, hB, fun x _ => S.evalGate_eq x i⟩
   obtain ⟨V₀, haV₀, hbV₀, hV₀dim, hV₀gates⟩ :=
@@ -1301,12 +1227,12 @@ theorem exists_affineSubspace_mem_pair_of_mulSteps {n d s k : ℕ}
   exact ⟨V, haV, hbV, hVdim,
     (S.isAffineOn_eval_of_forall_evalGate hV₀gates).mono hVV₀⟩
 
-/-- **Standard quadratic affine restriction** ([BoyarPeralta2008]; Lemma 3.1, p. 5 of
-[BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026]): for any causal `s`-gate quadratic system
-`S` on `n` inputs with `s ≤ n`, there exists a nonempty `(n - s)`-dimensional affine subspace on
-which `S.eval` is affine. -/
-theorem exists_affineSubspace_of_mulSteps {n d s : ℕ}
-    (S : CausalQuadraticSystem n d s) (hs : s ≤ n) :
+/-- **Standard quadratic affine restriction** (`CausalQuadraticSystem` algebraic step of
+[BoyarPeralta2008] / Lemma 3.1, p. 5 of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026],
+prior to bridging to `{⊕, ∧, 1}` circuits in `Cslib.Circuits.Boolean.Zhegalkin`): for any causal
+`s`-gate quadratic system `S` on `n` inputs, there exists a nonempty `(n - s)`-dimensional affine
+subspace on which `S.eval` is affine. -/
+theorem exists_affineSubspace_of_mulSteps {n d s : ℕ} (S : CausalQuadraticSystem n d s) :
     ∃ V : AffineSubspace (ZMod 2) (Fin n → ZMod 2),
       (V : Set (Fin n → ZMod 2)).Nonempty ∧
       Module.finrank (ZMod 2) V.direction = n - s ∧ IsAffineOn S.eval V := by
@@ -1314,29 +1240,32 @@ theorem exists_affineSubspace_of_mulSteps {n d s : ℕ}
   · obtain ⟨V, haV, _, hVdim, hVaff⟩ :=
       exists_affineSubspace_mem_pair_of_mulSteps S (k := n - s) (by omega) (by omega) 0 0
     exact ⟨V, ⟨0, haV⟩, hVdim, hVaff⟩
-  · have hEq : s = n := by omega
-    subst hEq
-    refine ⟨AffineSubspace.mk' 0 ⊥, ⟨0, AffineSubspace.self_mem_mk' 0 ⊥⟩, ?_, ?_⟩
-    · rw [AffineSubspace.direction_mk', finrank_bot, Nat.sub_self]
+  · refine ⟨AffineSubspace.mk' 0 ⊥, ⟨0, AffineSubspace.self_mem_mk' 0 ⊥⟩, ?_, ?_⟩
+    · rw [AffineSubspace.direction_mk', finrank_bot, Nat.sub_eq_zero_of_le (not_lt.mp hsn)]
     · refine ⟨0, S.eval 0, fun x hx => ?_⟩
       rw [AffineSubspace.mem_mk', vsub_eq_sub, sub_zero, Submodule.mem_bot] at hx
       simp only [hx, LinearMap.zero_apply, zero_add]
 
-/-- **Pigeonhole bottleneck for decomposed directional affine dispersers** (algebraic core of
-Section 3.1, Theorem 1.1, pp. 6–7 of [BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026]): if
-`f` is a `k`-directional affine disperser (`1 ≤ k`) decomposed as `f x = c x + g (T x)` where the
-combined `(m + 1)`-output map `(T, c)` is computed by a causal `s`-gate quadratic system with
-`k + s ≤ n`, then `n ≤ m`. -/
+/-- **Pigeonhole bottleneck for decomposed directional affine dispersers** (`CausalQuadraticSystem`
+algebraic core of Section 3.1, Theorem 1.1, pp. 6–7 of
+[BraulovChukhinKulikovLevitskiiLevtsovMihajlinSmal2026], prior to bridging to `{⊕, ∧, 1}` circuits
+in `Cslib.Circuits.Boolean.Zhegalkin`): if `f` is a `k`-directional affine disperser decomposed as
+`f x = c x + g (T x)` where the combined `(m + 1)`-output map `(T, c)` is computed by a causal
+`s`-gate quadratic system with `k + s ≤ n`, then `n ≤ m`. -/
 theorem le_of_isDirectionalAffineDisperser_decomp {n m s k : ℕ}
     {f c : (Fin n → ZMod 2) → ZMod 2} {T : (Fin n → ZMod 2) → (Fin m → ZMod 2)}
     {g : (Fin m → ZMod 2) → ZMod 2}
-    (hf : IsDirectionalAffineDisperser f k) (hk : 1 ≤ k) (hks : k + s ≤ n)
+    (hf : IsDirectionalAffineDisperser f k) (hks : k + s ≤ n)
     (hdecomp : ∀ x, f x = c x + g (T x))
     (S : CausalQuadraticSystem n (m + 1) s)
     (hT : ∀ x (j : Fin m), S.eval x j.castSucc = T x j)
     (hc : ∀ x, S.eval x (Fin.last m) = c x) :
     n ≤ m := by
   by_contra hmn
+  have hk : 1 ≤ k := by
+    by_contra hk0
+    exact not_isDirectionalAffineDisperser_one (by omega) f
+      (isDirectionalAffineDisperser_mono (by omega) hf)
   have hcard : Fintype.card (Fin m → ZMod 2) < Fintype.card (Fin n → ZMod 2) := by
     simp only [Fintype.card_fun, ZMod.card, Fintype.card_fin]
     exact Nat.pow_lt_pow_right (by norm_num) (by omega)
@@ -1348,14 +1277,15 @@ theorem le_of_isDirectionalAffineDisperser_decomp {n m s k : ℕ}
     intro j
     have hj := (isAffineOn_iff_forall_coord S.eval V).mp hVaff j.castSucc
     simpa only [hT] using hj
-  have hcaff : IsAffineScalarOn c V := by
+  have hcaff : IsAffineOn c V := by
     have hlast := (isAffineOn_iff_forall_coord S.eval V).mp hVaff (Fin.last m)
     simpa only [hc] using hlast
   let h := a + b
   have hhV : h ∈ V.direction := add_mem_direction_of_mem haV hbV
   have hh0 : h ≠ 0 := fun h0 => hab_ne <| by
     have h1 := congrArg (· + b) h0
-    simpa only [h, vec_add_cancel_right, zero_add] using h1
+    have hbb : a + b + b = a := funext fun i => CharTwo.add_cancel_right (a i) (b i)
+    simpa only [h, hbb, zero_add] using h1
   obtain ⟨x, hx, y, hy, hne⟩ := hf V ⟨a, haV⟩ (le_of_eq hVdim.symm) h hhV hh0
   have hDf : ∀ z ∈ V, directionalDerivative f h z = directionalDerivative c h z := fun z hz => by
     have hTz : T (z + h) = T z := hTaff.apply_add_eq_of_eq haV hbV hz hTab
@@ -1367,5 +1297,253 @@ theorem le_of_isDirectionalAffineDisperser_decomp {n m s k : ℕ}
   exact hne (hcaff.directionalDerivative_eq hhV hx hy)
 
 end QuadraticRestriction
+
+/-! ### Non-vacuity and boundary witnesses -/
+
+section Witnesses
+
+private theorem eq_top_of_finrank_ge {n : ℕ}
+    {V : AffineSubspace (ZMod 2) (Fin n → ZMod 2)}
+    (hVne : (V : Set (Fin n → ZMod 2)).Nonempty)
+    (hdim : n ≤ Module.finrank (ZMod 2) V.direction) : V = ⊤ := by
+  have htop_dir : V.direction = ⊤ := Submodule.eq_top_of_finrank_eq <|
+    le_antisymm (by simpa only [Module.finrank_fin_fun] using Submodule.finrank_le V.direction)
+      (by simpa only [Module.finrank_fin_fun] using hdim)
+  obtain ⟨v₀, hv₀⟩ := hVne
+  ext x
+  simp only [AffineSubspace.mem_top, iff_true]
+  have hmem : x -ᵥ v₀ ∈ V.direction := by
+    rw [htop_dir]
+    trivial
+  have := AffineSubspace.vadd_mem_of_mem_direction hmem hv₀
+  rwa [vsub_vadd] at this
+
+private def prod2 (x : Fin 2 → ZMod 2) : ZMod 2 := x 0 * x 1
+
+private def prod3 (x : Fin 3 → ZMod 2) : ZMod 2 := x 0 * x 1 * x 2
+
+private theorem isDirectionalAffineDisperser_prod3 : IsDirectionalAffineDisperser prod3 3 := by
+  intro V hVne hdim h _ hh0
+  have htop : V = ⊤ := eq_top_of_finrank_ge hVne hdim
+  subst htop
+  have hfin : ∀ d : Fin 3 → ZMod 2, d ≠ 0 →
+      ∃ x y : Fin 3 → ZMod 2,
+        directionalDerivative prod3 d x ≠ directionalDerivative prod3 d y := by
+    decide
+  obtain ⟨x, y, hxy⟩ := hfin h hh0
+  exact ⟨x, trivial, y, trivial, hxy⟩
+
+-- `n = 0` boundary witnesses for `kLog`, counting existence, and `decomp` at `k = 0`.
+private example :
+    kLog 0 = 2 ∧
+    (kLog 0 + 2) * 0 + 1 < 2 ^ (kLog 0 - 1) ∧
+    (∃ f : (Fin 0 → ZMod 2) → ZMod 2, IsDirectionalAffineDisperser f (kLog 0)) ∧
+    (∃ g : (Fin 0 → Bool) → Bool, IsBoolDirectionalAffineDisperser g (kLog 0)) ∧
+    0 ≤ 0 := by
+  let S0 : CausalQuadraticSystem 0 1 0 :=
+    { leftConst := Fin.elim0
+      leftIn := Fin.elim0
+      leftGate := Fin.elim0
+      rightConst := Fin.elim0
+      rightIn := Fin.elim0
+      rightGate := Fin.elim0
+      leftCausal := fun i => i.elim0
+      rightCausal := fun i => i.elim0
+      outConst := ![0]
+      outIn := ![Fin.elim0]
+      outGate := fun _ j => j.elim0 }
+  have hdisp0 : IsDirectionalAffineDisperser (fun _ : Fin 0 → ZMod 2 => (0 : ZMod 2)) 0 :=
+    fun _ _ _ h _ hh0 => (hh0 (funext fun i => i.elim0)).elim
+  have hc0 : ∀ x : Fin 0 → ZMod 2, S0.eval x (Fin.last 0) = 0 := fun x => by
+    simp [S0, CausalQuadraticSystem.eval_apply]
+  exact ⟨rfl, pow_gt_of_kLog 0, exists_isDirectionalAffineDisperser_log 0,
+    exists_isBoolDirectionalAffineDisperser_log 0,
+    le_of_isDirectionalAffineDisperser_decomp (T := id) (c := fun _ => 0) (g := fun _ => 0)
+      hdisp0 le_rfl (fun _ => rfl) S0 (fun _ j => j.elim0) hc0⟩
+
+-- Concrete small-dimension dispersers (`prod2` at `k = 2`, `prod3` at `k = 3`), Boolean bridge,
+-- `k = 1` impossibility, non-affinity, and affine-equivalence invariance.
+private example :
+    IsDirectionalAffineDisperser prod2 2 ∧
+    IsBoolDirectionalAffineDisperser (fun x : Fin 3 → Bool => x 0 && x 1 && x 2) 3 ∧
+    ¬ IsDirectionalAffineDisperser prod3 1 ∧
+    ¬ IsAffineOn prod3 ⊤ ∧
+    IsDirectionalAffineDisperser
+      (prod3 ∘ AffineEquiv.constVAdd (ZMod 2) (Fin 3 → ZMod 2) ![1, 0, 1]) 3 := by
+  have h2 : IsDirectionalAffineDisperser prod2 2 := by
+    intro V hVne hdim h _ hh0
+    have htop : V = ⊤ := eq_top_of_finrank_ge hVne hdim
+    subst htop
+    have hfin : ∀ d : Fin 2 → ZMod 2, d ≠ 0 →
+        ∃ x y : Fin 2 → ZMod 2,
+          directionalDerivative prod2 d x ≠ directionalDerivative prod2 d y := by
+      decide
+    obtain ⟨x, y, hxy⟩ := hfin h hh0
+    exact ⟨x, trivial, y, trivial, hxy⟩
+  have hbool : IsBoolDirectionalAffineDisperser (fun x : Fin 3 → Bool => x 0 && x 1 && x 2) 3 := by
+    have heq : boolFnToZMod2 (fun x : Fin 3 → Bool => x 0 && x 1 && x 2) = prod3 := by
+      funext x
+      simp only [boolFnToZMod2_and, boolFnToZMod2_coord, prod3]
+    rw [IsBoolDirectionalAffineDisperser, heq]
+    exact isDirectionalAffineDisperser_prod3
+  refine ⟨h2, hbool, not_isDirectionalAffineDisperser_one (by norm_num) prod3,
+    not_isAffineOn_of_isDirectionalAffineDisperser isDirectionalAffineDisperser_prod3 (by norm_num)
+      (by rw [AffineSubspace.direction_top, finrank_top, Module.finrank_fin_fun]),
+    isDirectionalAffineDisperser_comp_affineEquiv
+      (AffineEquiv.constVAdd (ZMod 2) (Fin 3 → ZMod 2) ![1, 0, 1])
+      isDirectionalAffineDisperser_prod3⟩
+
+-- Logarithmic counting existence at `n = 32, 64` and hyperplane restriction `64 → 63`.
+private example :
+    kLog 32 = 11 ∧ kLog 64 = 12 ∧ 2 * kLog 64 < 64 ∧
+    (∃ f : (Fin 64 → ZMod 2) → ZMod 2, IsDirectionalAffineDisperser f 12 ∧
+      IsDirectionalAffineDisperser f 13 ∧
+      IsDirectionalAffineDisperser (f ∘ hyperplaneEmbed (fun _ => 1) ⟨0, by norm_num⟩) 12) ∧
+    (∃ g : (Fin 64 → Bool) → Bool, IsBoolDirectionalAffineDisperser g 12) ∧
+    Set.range (hyperplaneEmbed (![1, 1, 0] : Fin 3 → ZMod 2) 0) =
+      {x : Fin 3 → ZMod 2 | dotProduct ![1, 1, 0] x = 1} ∧
+    Module.finrank (ZMod 2)
+      ((⊤ : AffineSubspace (ZMod 2) (Fin 2 → ZMod 2)).map
+        (hyperplaneEmbedAffine (![1, 1, 0] : Fin 3 → ZMod 2) 0)).direction = 2 := by
+  have hk : kLog 64 = 12 := by decide
+  obtain ⟨f, hf⟩ := exists_isDirectionalAffineDisperser_log 64
+  rw [hk] at hf
+  obtain ⟨g, hg⟩ := exists_isBoolDirectionalAffineDisperser_log 64
+  rw [hk] at hg
+  exact ⟨by decide, hk, kLog_lt_half 64 (by norm_num),
+    ⟨f, hf, isDirectionalAffineDisperser_mono (by decide : 12 ≤ 13) hf,
+      isDirectionalAffineDisperser_restrictHyperplane _ _ hf⟩,
+    ⟨g, hg⟩, range_hyperplaneEmbed ![1, 1, 0] 0 rfl,
+    finrank_direction_map_hyperplaneEmbed ![1, 1, 0] 0⟩
+
+-- Exhaustive 4-case witness of `exists_affineHyperplane_mem_pair_mul_eq_affine` on `x 0 * x 1`.
+private example :
+    ∀ p ∈ ([((![0, 0] : Fin 2 → ZMod 2), ![0, 1]), (![0, 1], ![1, 1]),
+        (![0, 0], ![1, 1]), (![0, 1], ![1, 0])] : List _),
+      ∃ (φ L : (Fin 2 → ZMod 2) →ₗ[ZMod 2] ZMod 2) (γ c : ZMod 2),
+        p.1 ∈ affineEqSubspace φ γ ∧ p.2 ∈ affineEqSubspace φ γ ∧
+        ∀ x ∈ affineEqSubspace φ γ, x 0 * x 1 = L x + c := by
+  intro p _
+  obtain ⟨φ, L, γ, c, ha, hb, hmul⟩ := exists_affineHyperplane_mem_pair_mul_eq_affine
+    (LinearMap.proj (R := ZMod 2) (0 : Fin 2))
+    (LinearMap.proj (R := ZMod 2) (1 : Fin 2)) 0 0 p.1 p.2
+  refine ⟨φ, L, γ, c, ha, hb, fun x hx => ?_⟩
+  simpa only [LinearMap.proj_apply, add_zero] using hmul x hx
+
+-- Concrete 2-gate `CausalQuadraticSystem` computing `prod3`, exercising two-point and standard
+-- quadratic elimination (including the `s > n` boundary).
+private example :
+    (∃ V : AffineSubspace (ZMod 2) (Fin 3 → ZMod 2),
+      ![0, 0, 0] ∈ V ∧ ![1, 1, 1] ∈ V ∧
+      Module.finrank (ZMod 2) V.direction = 1 ∧ IsAffineOn prod3 V) ∧
+    (∃ V : AffineSubspace (ZMod 2) (Fin 3 → ZMod 2),
+      (V : Set (Fin 3 → ZMod 2)).Nonempty ∧
+      Module.finrank (ZMod 2) V.direction = 1) := by
+  let S : CausalQuadraticSystem 3 1 2 :=
+    { leftConst := ![0, 0]
+      leftIn := ![![1, 0, 0], ![0, 0, 0]]
+      leftGate := ![![0, 0], ![1, 0]]
+      rightConst := ![0, 0]
+      rightIn := ![![0, 1, 0], ![0, 0, 1]]
+      rightGate := ![![0, 0], ![0, 0]]
+      leftCausal := by decide
+      rightCausal := by decide
+      outConst := ![0]
+      outIn := ![![0, 0, 0]]
+      outGate := ![![0, 1]] }
+  have hSeval : ∀ x : Fin 3 → ZMod 2, S.eval x 0 = prod3 x := fun x => by
+    have hg0 : S.evalGate x 0 = x 0 * x 1 := by
+      rw [S.evalGate_eq x 0]
+      simp only [S, dotProduct, Fin.sum_univ_three, Fin.sum_univ_two, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, zero_mul,
+        one_mul, zero_add, add_zero]
+    have hg1 : S.evalGate x 1 = x 0 * x 1 * x 2 := by
+      rw [S.evalGate_eq x 1, Fin.sum_univ_two, hg0]
+      simp only [S, dotProduct, Fin.sum_univ_three, Fin.sum_univ_two, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, zero_mul,
+        one_mul, zero_add, add_zero]
+    rw [CausalQuadraticSystem.eval_apply, Fin.sum_univ_two, hg1]
+    simp only [S, prod3, dotProduct, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, zero_mul, one_mul, zero_add,
+      add_zero]
+  obtain ⟨V₁, ha₁, hb₁, hdim₁, haff₁⟩ :=
+    exists_affineSubspace_mem_pair_of_mulSteps S (k := 1) (by norm_num) (by norm_num)
+      ![0, 0, 0] ![1, 1, 1]
+  obtain ⟨V₂, hne₂, hdim₂, _⟩ := exists_affineSubspace_of_mulSteps S
+  exact ⟨⟨V₁, ha₁, hb₁, hdim₁,
+      (funext hSeval ▸ (isAffineOn_iff_forall_coord S.eval V₁).mp haff₁ 0)⟩,
+    ⟨V₂, hne₂, hdim₂⟩⟩
+
+-- Concrete 0-gate bottleneck instantiation of `le_of_isDirectionalAffineDisperser_decomp`
+-- (without `1 ≤ k`) and `s > n` boundary of `exists_affineSubspace_of_mulSteps`.
+private example :
+    3 ≤ 3 ∧
+    (∃ V : AffineSubspace (ZMod 2) (Fin 0 → ZMod 2),
+      (V : Set (Fin 0 → ZMod 2)).Nonempty ∧ Module.finrank (ZMod 2) V.direction = 0) := by
+  let S₀ : CausalQuadraticSystem 3 4 0 :=
+    { leftConst := Fin.elim0
+      leftIn := Fin.elim0
+      leftGate := Fin.elim0
+      rightConst := Fin.elim0
+      rightIn := Fin.elim0
+      rightGate := Fin.elim0
+      leftCausal := fun i => i.elim0
+      rightCausal := fun i => i.elim0
+      outConst := ![0, 0, 0, 0]
+      outIn := ![![1, 0, 0], ![0, 1, 0], ![0, 0, 1], ![0, 0, 0]]
+      outGate := fun _ j => j.elim0 }
+  have hT : ∀ (x : Fin 3 → ZMod 2) (j : Fin 3), S₀.eval x j.castSucc = id x j := fun x j => by
+    fin_cases j <;>
+      simp [S₀, CausalQuadraticSystem.eval_apply, dotProduct, Fin.sum_univ_three]
+  have hc : ∀ x : Fin 3 → ZMod 2, S₀.eval x (Fin.last 3) = 0 := fun x => by
+    simp [S₀, CausalQuadraticSystem.eval_apply, dotProduct, Fin.sum_univ_three]
+  let Sover : CausalQuadraticSystem 0 1 2 :=
+    { leftConst := ![0, 0]
+      leftIn := fun _ => Fin.elim0
+      leftGate := ![![0, 0], ![0, 0]]
+      rightConst := ![0, 0]
+      rightIn := fun _ => Fin.elim0
+      rightGate := ![![0, 0], ![0, 0]]
+      leftCausal := by decide
+      rightCausal := by decide
+      outConst := ![0]
+      outIn := ![Fin.elim0]
+      outGate := ![![0, 0]] }
+  obtain ⟨V₀, hne₀, hdim₀, _⟩ := exists_affineSubspace_of_mulSteps Sover
+  exact ⟨le_of_isDirectionalAffineDisperser_decomp (T := id) (c := fun _ => 0) (g := prod3)
+      isDirectionalAffineDisperser_prod3 (by norm_num) (fun x => (zero_add (prod3 x)).symm)
+      S₀ hT hc,
+    ⟨V₀, hne₀, hdim₀⟩⟩
+
+-- Automation API checks (`scoped grind`, including unconditional `kLog_le` and `kLog_lt_half`).
+open scoped Cslib.AffineDisperser in
+private example (n m d s : ℕ) (hm : 64 ≤ m) (f : (Fin n → ZMod 2) → ZMod 2)
+    (g : (Fin n → Bool) → Bool) (lam h x : Fin n → ZMod 2) (i : Fin n) (hi : lam i = 1)
+    (y : Fin (n - 1) → ZMod 2) (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2) (γ : ZMod 2)
+    (hx : φ x = γ) (S : CausalQuadraticSystem n d s) (o : Fin d)
+    (h0 : ∑ j : Fin s, S.outGate o j * S.evalGate x j = 0) :
+    directionalDerivative f 0 x = 0 ∧
+    directionalDerivative f h (x + h) = directionalDerivative f h x ∧
+    boolFnToZMod2 (zmod2FnToBool f) = f ∧
+    zmod2FnToBool (boolFnToZMod2 g) = g ∧
+    dotProduct lam (hyperplaneEmbedAffine lam i y) = 1 ∧
+    x ∈ affineEqSubspace φ γ ∧
+    kLog n ≤ 2 * Nat.log 2 n + 6 ∧
+    2 * kLog m < m ∧
+    S.eval x o = S.outConst o + dotProduct (S.outIn o) x := by
+  grind
+
+-- `@[simp]` API checks for directional derivatives and the Boolean bridge.
+private example (f g : (Fin 3 → ZMod 2) → ZMod 2) (p q : (Fin 3 → Bool) → Bool)
+    (c : ZMod 2) (h x : Fin 3 → ZMod 2) :
+    directionalDerivative (fun y => f y + g y) h x =
+      directionalDerivative f h x + directionalDerivative g h x ∧
+    directionalDerivative (fun _ => c) h x = 0 ∧
+    boolFnToZMod2 (fun y => p y ^^ q y) x = boolFnToZMod2 p x + boolFnToZMod2 q x ∧
+    boolFnToZMod2 (fun y => p y && q y) x = boolFnToZMod2 p x * boolFnToZMod2 q x ∧
+    boolFnToZMod2 (fun y => y 0) x = x 0 := by
+  simp
+
+end Witnesses
 
 end Cslib.AffineDisperser
