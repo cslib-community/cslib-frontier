@@ -11,15 +11,17 @@ public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.NumberTheory.LegendreSymbol.AddCharacter
 
 /-!
 # Explicit Nisan–Wigderson Designs with Linear-Algebraic Expansion
 
-This module formalizes the linear-algebraic design engine of Cavalar, Fabris, Mukhopadhyay,
-Srinivasan, and Yehudayoff (*Derandomized Sunflowers and Radical Lower Bounds*,
-`arXiv:2611.23109v1`, Nov. 2026, Def. 3.6 p. 20, Lem. 3.16 pp. 23–24, Sec. 4 pp. 24–29),
-building on Nisan–Wigderson polynomial-graph designs [Nisan1991, NisanWigderson1994].
+This module formalizes the algebraic and combinatorial linear-algebraic design construction of
+Cavalar, Fabris, Mukhopadhyay, Srinivasan, and Yehudayoff
+[CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026] (`arXiv:2611.23109v1`, Nov. 2026, Def. 3.6
+p. 20, Lem. 3.16 pp. 23–24, Sec. 4 pp. 24–29), building on Nisan–Wigderson polynomial-graph designs
+(Nisan 1991, *Combinatorica*; [NisanWigderson1994]).
 
 For prime `q`, `1 ≤ d < s ≤ q`, and `1 ≤ t ≤ q ^ (d - 1)`, `explicitDesignMatrix q s d t hs` is a
 computable `{0, 1}`-matrix of dimensions `(q * s) × (t * ((q - 1) * s + 1) + s)` with full row
@@ -32,14 +34,18 @@ affine graphs `A` (all `q` constant lines plus the `(s - 1) * (q - 1)` nonzero-i
 slopes `1, ..., s - 1`), prove linear independence via additive characters on `ZMod q` and
 Vandermonde invertibility, and shift by base-`q`-indexed `F_α`.
 
-*Faithfulness and scope notes:* Theorem 4.1 of `arXiv:2611.23109v1` states `d < q`, but distinct
-degree-`≤ d` polynomials over `ZMod q` can agree on `Fin s` when `s ≤ d`. Pairwise disjointness of
-`B_α` (`shiftedAffineBasis_pairwiseDisjoint`) and column injectivity
-(`explicitDesignMatrix_col_injOn`) use the sharp hypothesis `d < s` (automatic in Lemma 3.16,
-where `d = 2` and `s = 2 * r ≥ 4`); `explicitDesignMatrix_isWellBehaved` already holds for all
-`1 ≤ d`, `1 ≤ s ≤ q`, and `1 ≤ t ≤ q ^ (d - 1)`. Formal deterministic `poly(q, s, t, d)` /
-`poly(m)` TM/WordRAM runtime bounds and Lemma 3.16's asymptotic prime selection (`m = Θ(n^{3/2})`,
-`s = Θ(√n)`) are deferred to downstream modules outside `Foundations/`.
+*Faithfulness and scope notes:* Theorem 4.1 of
+[CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026] (`arXiv:2611.23109v1`) states `d < q`, but
+distinct degree-`≤ d` polynomials over `ZMod q` can agree on `Fin s` when `s ≤ d`. Pairwise
+disjointness of `B_α` (`shiftedAffineBasis_pairwiseDisjoint`) and column injectivity
+(`explicitDesignMatrix_col_injOn`) use the sharp hypothesis `d < s` (automatic for the `d = 2`
+specialization `exists_wellBehavedMatrix_quadratic`, where `s = 2 * r ≥ 4`);
+`explicitDesignMatrix_isWellBehaved` already holds for all `1 ≤ d`, `1 ≤ s ≤ q`, and
+`1 ≤ t ≤ q ^ (d - 1)`. This module provides the algebraic and combinatorial construction steps
+(`explicitDesignMatrix_isWellBehaved`, `exists_wellBehavedMatrix_quadratic`) rather than full
+uniform complexity or asymptotic headlines; formal deterministic `poly(q, s, t, d)` / `poly(m)`
+TM/WordRAM runtime bounds and Lemma 3.16's asymptotic prime selection (`m = Θ(n^{3/2})`,
+`s = Θ(√n)`) are deferred downstream (Part of #20319).
 
 ## Main definitions
 
@@ -48,26 +54,29 @@ where `d = 2` and `s = 2 * r ≥ 4`); `explicitDesignMatrix_isWellBehaved` alrea
   `polyGraphSubspace`, `colShiftLinearEquiv`: polynomial-graph matrices, `V`, and column shifts.
 * `Cslib.Combinatorics.Design.baseAffineMatrix`, `baseAffineBasis`, `shiftedAffineBasis`:
   computable basis vectors `B₀ ⊆ A` and `noncomputable` `Module.Basis` wrappers (proof-only).
-* `Cslib.Combinatorics.Design.explicitDesignMatrix`, `designColSet`: Theorem 4.1 matrix and `C`.
+* `Cslib.Combinatorics.Design.explicitDesignMatrix`, `designColSet`: explicit matrix `G` and `C`.
 
 ## Main results
 
+* `Cslib.Combinatorics.Design.IsWellBehavedMatrix.col_injOn`: distinctness of `C`-indexed columns
+  whenever `d < s`.
 * `Cslib.Combinatorics.Design.linear_algebraic_expansion_family_of_bases`,
   `linear_algebraic_expansion_biUnion_bases`: Lemma 4.8 expansion from families/unions of bases.
 * `Cslib.Combinatorics.Design.card_inter_polyGraphSupport_polyEval_le` (Lemma 4.3),
   `finrank_polyGraphSubspace` (Lemma 4.4), `span_affine_union_colOnes_eq_top` (Lemma 4.5),
   `span_affine_eq_polyGraphSubspace` (Lemma 4.6), `span_shiftedAffine_eq_polyGraphSubspace` (4.7).
 * `Cslib.Combinatorics.Design.explicitDesignMatrix_isWellBehaved`,
-  `explicitDesignMatrix_col_injOn`, `shiftedAffineBasis_pairwiseDisjoint`: Theorem 4.1.
-* `Cslib.Combinatorics.Design.explicitDesignMatrix_quadratic_isWellBehaved`,
-  `exists_wellBehavedMatrix_quadratic`: Lemma 3.16 (`d = 2`) specialization.
+  `explicitDesignMatrix_col_injOn`, `shiftedAffineBasis_pairwiseDisjoint`: algebraic/combinatorial
+  construction step for Theorem 4.1 (Part of #20319).
+* `Cslib.Combinatorics.Design.exists_wellBehavedMatrix_quadratic`: `d = 2`, even-weight
+  `Fin`-indexed algebraic construction step toward Lemma 3.16 (Part of #20319).
 
 ## References
 
-* B. Cavalar, T. B. Fabris, P. Mukhopadhyay, S. Srinivasan, and A. Yehudayoff, *Derandomized
-  Sunflowers and Radical Lower Bounds*, `arXiv:2611.23109v1` (Nov. 2026), Def. 3.6 (p. 20),
-  Lem. 3.16 (pp. 23–24), and Sec. 4 (Thm. 4.1, Def. 4.2, Lemmas 4.3–4.8, pp. 24–29).
-* [N. Nisan, *Pseudorandom bits for constant depth circuits*][Nisan1991].
+* [B. Cavalar, T. B. Fabris, P. Mukhopadhyay, S. Srinivasan, A. Yehudayoff,
+  *Derandomized Sunflowers and Radical Lower Bounds*, arXiv:2611.23109v1,
+  Def. 3.6, Lem. 3.16, and Sec. 4][CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026].
+* N. Nisan, *Pseudorandom bits for constant depth circuits*, Combinatorica 11(1) (1991), 63–70.
 * [N. Nisan, A. Wigderson, *Hardness vs Randomness*][NisanWigderson1994].
 -/
 
@@ -91,11 +100,6 @@ theorem mem_colSupport {ι κ : Type*} [Fintype ι] (M : Matrix ι κ ℝ) (j : 
     i ∈ colSupport M j ↔ M i j ≠ 0 := by
   classical
   simp only [colSupport, Finset.mem_filter, Finset.mem_univ, true_and]
-
-/-- For a `{0, 1}`-valued column, membership in `colSupport` is equivalent to equaling `1`. -/
-theorem mem_colSupport_iff_eq_one {ι κ : Type*} [Fintype ι] {M : Matrix ι κ ℝ} {j : κ}
-    (h01 : ∀ i, M i j = 0 ∨ M i j = 1) (i : ι) : i ∈ colSupport M j ↔ M i j = 1 := by
-  rcases h01 i with h | h <;> grind
 
 /-- The real vector subspace of `ι → ℝ` spanned by the columns of `M` indexed by `C`. -/
 @[expose] def colSubspace {ι κ : Type*} (M : Matrix ι κ ℝ) (C : Finset κ) : Submodule ℝ (ι → ℝ) :=
@@ -160,6 +164,17 @@ theorem IsWellBehavedMatrix.isDesign_colSupport (hM : IsWellBehavedMatrix M C s 
     Cslib.IsDesign (fun j : C => colSupport M j.val) s d :=
   ⟨fun j => hM.card_colSupport j.val j.property, fun j₁ j₂ hne =>
     hM.card_inter_colSupport_le j₁.val j₁.property j₂.val j₂.property (hne ∘ Subtype.ext)⟩
+
+/-- When `d < s`, the `C`-indexed columns of a `(C, s, d)`-well-behaved matrix are pairwise
+distinct, since distinct columns have support cardinality `s` and pairwise intersection `≤ d`. -/
+theorem IsWellBehavedMatrix.col_injOn (hM : IsWellBehavedMatrix M C s d) (hds : d < s) :
+    Set.InjOn M.col (C : Set κ) := fun j₁ hj₁ j₂ hj₂ hcol => by
+  by_contra hne
+  have hsupp : colSupport M j₁ = colSupport M j₂ :=
+    Finset.ext fun i => by simp only [mem_colSupport, ← Matrix.col_apply, hcol]
+  have hle := hM.card_inter_colSupport_le j₁ hj₁ j₂ hj₂ hne
+  rw [hsupp, Finset.inter_self, hM.card_colSupport j₂ hj₂] at hle
+  omega
 
 /-- Decidability-agnostic form of the linear-algebraic expansion inequality. -/
 theorem IsWellBehavedMatrix.expansion_le (hM : IsWellBehavedMatrix M C s d)
@@ -244,13 +259,13 @@ end WellBehaved
 
 section BasisExpansion
 
-variable {K V ι β : Type*} [Field K] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
-  [Fintype β]
+variable {K V ι β : Type*} [Field K] [AddCommGroup V] [Module K V] [Fintype β]
 
-/-- Any basis `B` of a finite-dimensional space `V` has at most `dim(U)` elements in `U ≤ V`. -/
+/-- Any finite basis `B` of a `K`-vector space `V` has at most `dim(U)` elements in `U ≤ V`. -/
 theorem card_filter_basis_mem_le (B : Module.Basis β K V) (U : Submodule K V)
     [DecidablePred (· ∈ U)] :
     (Finset.univ.filter fun i : β => B i ∈ U).card ≤ Module.finrank K U := by
+  have : Module.Finite K V := Module.Finite.of_basis B
   let S : Finset β := Finset.univ.filter fun i : β => B i ∈ U
   have hli : LinearIndependent K fun i : S =>
       (⟨B i.val, (Finset.mem_filter.mp i.property).2⟩ : U) :=
@@ -259,7 +274,7 @@ theorem card_filter_basis_mem_le (B : Module.Basis β K V) (U : Submodule K V)
   simpa only [Fintype.card_coe] using hli.fintype_card_le_finrank
 
 /-- Indexed-family form of Lemma 4.8 (`arXiv:2611.23109v1`, p. 28): for any finite nonempty family
-`b : ι → Module.Basis β K V` of bases of a nonzero finite-dimensional space `V`, the fraction of
+`b : ι → Module.Basis β K V` of finite bases of a nonzero space `V`, the fraction of
 basis elements falling in `U ≤ V` is at most `dim(U) / dim(V)`. -/
 theorem linear_algebraic_expansion_family_of_bases [Fintype ι] [Nonempty ι]
     (hV : 0 < Module.finrank K V) (b : ι → Module.Basis β K V) (U : Submodule K V)
@@ -958,23 +973,10 @@ end ExplicitBasis
 
 private theorem radixTuple_injOn {q m : ℕ} (hq : 0 < q) {j₁ j₂ : ℕ}
     (h₁ : j₁ < q ^ m) (h₂ : j₂ < q ^ m) (h : radixTuple q m j₁ = radixTuple q m j₂) :
-    j₁ = j₂ := by
-  induction m generalizing j₁ j₂ with
-  | zero =>
-    rw [pow_zero] at h₁ h₂
-    omega
-  | succ m ih =>
-    have h0 : j₁ % q = j₂ % q := by
-      have hk := congrFun h ⟨0, Nat.succ_pos m⟩
-      simp only [radixTuple, pow_zero, Nat.div_one] at hk
-      have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).mp hk
-      rwa [Nat.mod_eq_of_lt (Nat.mod_lt j₁ hq), Nat.mod_eq_of_lt (Nat.mod_lt j₂ hq)] at hmod
-    have htail : radixTuple q m (j₁ / q) = radixTuple q m (j₂ / q) := funext fun k => by
-      simpa only [radixTuple, Fin.val_succ, pow_succ', ← Nat.div_div_eq_div_mul] using
-        congrFun h k.succ
-    rw [← Nat.div_add_mod j₁ q, ← Nat.div_add_mod j₂ q,
-      ih ((Nat.div_lt_iff_lt_mul hq).mpr (by rwa [← pow_succ]))
-        ((Nat.div_lt_iff_lt_mul hq).mpr (by rwa [← pow_succ])) htail, h0]
+    j₁ = j₂ :=
+  Nat.eq_of_div_pow_mod_eq h₁ h₂ fun i hi => by
+    have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).mp (congrFun h ⟨i, hi⟩)
+    rwa [Nat.mod_eq_of_lt (Nat.mod_lt _ hq), Nat.mod_eq_of_lt (Nat.mod_lt _ hq)] at hmod
 
 /-- Higher-degree polynomial `F_α(b) = ∑_{k < m} α_k * b ^ (k + 2)` (Section 4, p. 27). -/
 @[expose] def higherPolyFun {q s m : ℕ} (α : Fin m → ZMod q) (b : Fin s) : ZMod q :=
@@ -1067,25 +1069,20 @@ private theorem polyEval_designCoeffVec (hs : 1 ≤ s) (hd : 1 ≤ d)
 
 private theorem designCoeffVec_injective [Fact q.Prime] (hs : 1 ≤ s) (hsq : s ≤ q)
     (hd : 1 ≤ d) (ht : t ≤ q ^ (d - 1)) :
-    Function.Injective (designCoeffVec q s d t hs hd) := by
-  intro idx₁ idx₂ heq
-  have hint : baseAffineIntercept q s idx₁.modNat = baseAffineIntercept q s idx₂.modNat := by
-    simpa only [designCoeffVec, ↓reduceDIte] using congrFun heq ⟨0, Nat.succ_pos d⟩
-  have hsl : baseAffineSlope q s hs idx₁.modNat = baseAffineSlope q s hs idx₂.modNat := by
-    have h1 := congrFun heq ⟨1, by omega⟩
-    simp only [designCoeffVec, show (1 : ℕ) ≠ 0 by omega, ↓reduceDIte] at h1
-    have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).mp h1
-    rw [Nat.mod_eq_of_lt ((baseAffineSlope q s hs idx₁.modNat).isLt.trans_le hsq),
-      Nat.mod_eq_of_lt ((baseAffineSlope q s hs idx₂.modNat).isLt.trans_le hsq)] at hmod
-    exact Fin.ext hmod
-  have hrad : radixTuple q (d - 1) idx₁.divNat.val = radixTuple q (d - 1) idx₂.divNat.val :=
-    funext fun k => by
-      simpa only [designCoeffVec, show k.val + 2 ≠ 0 by omega, show k.val + 2 ≠ 1 by omega,
-        ↓reduceDIte, Nat.add_sub_cancel] using congrFun heq ⟨k.val + 2, by omega⟩
-  exact finProdFinEquiv.symm.injective (Prod.ext
-    (Fin.ext (radixTuple_injOn (Fact.out : q.Prime).pos
-      (idx₁.divNat.isLt.trans_le ht) (idx₂.divNat.isLt.trans_le ht) hrad))
-    (baseAffineParams_injective hs (Prod.ext hsl hint)))
+    Function.Injective (designCoeffVec q s d t hs hd) := fun idx₁ idx₂ heq => by
+  refine finProdFinEquiv.symm.injective ?_
+  rw [finProdFinEquiv_symm_apply, finProdFinEquiv_symm_apply]
+  refine Prod.ext (Fin.ext (radixTuple_injOn (Fact.out : q.Prime).pos
+      (idx₁.divNat.isLt.trans_le ht) (idx₂.divNat.isLt.trans_le ht) (funext fun k => by
+        simpa only [designCoeffVec, show k.val + 2 ≠ 0 by omega, show k.val + 2 ≠ 1 by omega,
+          ↓reduceDIte, Nat.add_sub_cancel, Fin.eta] using congrFun heq ⟨k.val + 2, by omega⟩)))
+    (baseAffineParams_injective hs (Prod.ext (Fin.ext ?_) ?_))
+  · have h1 : ((baseAffineSlope q s hs idx₁.modNat : ℕ) : ZMod q) =
+        ((baseAffineSlope q s hs idx₂.modNat : ℕ) : ZMod q) := by
+      simpa only [designCoeffVec, one_ne_zero, ↓reduceDIte] using congrFun heq ⟨1, by omega⟩
+    simpa only [ZMod.val_natCast_of_lt ((baseAffineSlope q s hs _).isLt.trans_le hsq)] using
+      congrArg ZMod.val h1
+  · simpa only [designCoeffVec, ↓reduceDIte] using congrFun heq ⟨0, Nat.succ_pos d⟩
 
 private theorem colSupport_explicitDesignMatrix_inl [NeZero q] (hs : 1 ≤ s)
     (idx : Fin (t * ((q - 1) * s + 1))) :
@@ -1093,51 +1090,6 @@ private theorem colSupport_explicitDesignMatrix_inl [NeZero q] (hs : 1 ≤ s)
       polyGraphSupport (designColFun q s d t hs idx) := by
   ext p
   grind
-
-/-- Under the sharp condition `d < s ≤ q`, all `t * ((q - 1) * s + 1)` design columns of
-`explicitDesignMatrix` are pairwise distinct. -/
-theorem explicitDesignMatrix_col_injOn [Fact q.Prime]
-    (hs : 1 ≤ s) (hsq : s ≤ q) (hd : 1 ≤ d) (hds : d < s) (htq : t ≤ q ^ (d - 1)) :
-    Set.InjOn (explicitDesignMatrix q s d t hs).col (designColSet q s t : Set _) := by
-  intro j₁ hj₁ j₂ hj₂ hcol
-  rcases mem_designColSet.mp hj₁ with ⟨idx₁, rfl⟩
-  rcases mem_designColSet.mp hj₂ with ⟨idx₂, rfl⟩
-  congr 1
-  have hfun : designColFun q s d t hs idx₁ = designColFun q s d t hs idx₂ := funext fun b => by
-    have he := congrFun hcol (designColFun q s d t hs idx₁ b, b)
-    simp only [Matrix.col_apply, explicitDesignMatrix_inl, polyGraphMatrix_apply, ↓reduceIte] at he
-    by_contra hne
-    rw [ite_eq_right_iff.mpr fun h => (hne h.symm).elim] at he
-    exact one_ne_zero he
-  rw [← polyEval_designCoeffVec hs hd idx₁, ← polyEval_designCoeffVec hs hd idx₂] at hfun
-  exact designCoeffVec_injective hs hsq hd htq (polyEval_injective hds hsq hfun)
-
-/-- Under `d < s ≤ q`, the `t` shifted affine basis sets `B_α` (`u : Fin t`) in
-`polyGraphSubspace q s` are pairwise disjoint (Section 4 of `arXiv:2611.23109v1`, p. 28). -/
-theorem shiftedAffineBasis_pairwiseDisjoint [Fact q.Prime]
-    (hs : 1 ≤ s) (hsq : s ≤ q) (hd : 1 ≤ d) (hds : d < s) (htq : t ≤ q ^ (d - 1)) :
-    Set.PairwiseDisjoint ((Finset.univ : Finset (Fin t)) : Set (Fin t)) fun u =>
-      Finset.univ.image
-        (shiftedAffineBasis hs hsq (higherPolyFun (radixTuple q (d - 1) u.val))) := by
-  intro u₁ _ u₂ _ hne
-  dsimp only [Function.onFun]
-  rw [Finset.disjoint_left]
-  intro x hx₁ hx₂
-  rcases Finset.mem_image.mp hx₁ with ⟨v₁, -, rfl⟩
-  rcases Finset.mem_image.mp hx₂ with ⟨v₂, -, heq⟩
-  have hcol : (explicitDesignMatrix q s d t hs).col (Sum.inl (finProdFinEquiv (u₁, v₁))) =
-      (explicitDesignMatrix q s d t hs).col (Sum.inl (finProdFinEquiv (u₂, v₂))) := by
-    funext p
-    have h1 := congrFun (congrFun (congrArg Subtype.val heq) p.1) p.2
-    have hdm₁ := finProdFinEquiv.symm_apply_apply (u₁, v₁)
-    have hdm₂ := finProdFinEquiv.symm_apply_apply (u₂, v₂)
-    simp only [finProdFinEquiv_symm_apply, Prod.mk.injEq] at hdm₁ hdm₂
-    simp only [Matrix.col_apply, explicitDesignMatrix_inl, designColFun, hdm₁.1, hdm₁.2, hdm₂.1,
-      hdm₂.2]
-    simpa only [coe_shiftedAffineBasis] using h1.symm
-  have hinj := explicitDesignMatrix_col_injOn hs hsq hd hds htq
-    (mem_designColSet.mpr ⟨_, rfl⟩) (mem_designColSet.mpr ⟨_, rfl⟩) hcol
-  exact hne (Prod.ext_iff.mp (finProdFinEquiv.injective (Sum.inl.inj hinj))).1
 
 /-- The design column subspace equals the image of `polyGraphSubspace q s` under
 `uncurryMatrixEquiv q s`. -/
@@ -1198,12 +1150,15 @@ theorem explicitDesignMatrix_rank [Fact q.Prime] (hs : 1 ≤ s) (hsq : s ≤ q) 
   rw [htop, finrank_top, Module.finrank_fintype_fun_eq_card, Fintype.card_prod, ZMod.card,
     Fintype.card_fin]
 
-/-- **Theorem 4.1** (`arXiv:2611.23109v1`, pp. 24, 28–29): for any prime `q` and parameters
-`1 ≤ s ≤ q`, `1 ≤ d`, and `1 ≤ t ≤ q ^ (d - 1)`, the computable `{0, 1}`-matrix
-`explicitDesignMatrix q s d t hs` of dimensions `(q * s) × (t * ((q - 1) * s + 1) + s)` is
-`(designColSet q s t, s, d)`-well-behaved (Definition 3.6) with full row rank `q * s` and
-`|designColSet q s t| = t * ((q - 1) * s + 1)`. When `d < s`, all design columns are pairwise
-distinct (`explicitDesignMatrix_col_injOn`); formal TM/WordRAM runtime bounds live downstream. -/
+/-- Algebraic and combinatorial construction step for Theorem 4.1 of
+[CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026] (`arXiv:2611.23109v1`, pp. 24, 28–29): for
+any prime `q` and parameters `1 ≤ s ≤ q`, `1 ≤ d`, and `1 ≤ t ≤ q ^ (d - 1)`, the computable
+`{0, 1}`-matrix `explicitDesignMatrix q s d t hs` of dimensions
+`(q * s) × (t * ((q - 1) * s + 1) + s)` is `(designColSet q s t, s, d)`-well-behaved
+(Definition 3.6) with full row rank `q * s` and `|designColSet q s t| = t * ((q - 1) * s + 1)`.
+When `d < s`, all design columns are pairwise distinct (`explicitDesignMatrix_col_injOn`).
+This theorem establishes the algebraic/combinatorial construction only; formal deterministic
+`poly(q, s, t, d)` uniform runtime bounds are deferred downstream (Part of #20319). -/
 theorem explicitDesignMatrix_isWellBehaved [Fact q.Prime]
     (hs : 1 ≤ s) (hsq : s ≤ q) (hd : 1 ≤ d) (ht1 : 1 ≤ t) (htq : t ≤ q ^ (d - 1)) :
     IsWellBehavedMatrix (explicitDesignMatrix q s d t hs) (designColSet q s t) s d := by
@@ -1268,22 +1223,53 @@ theorem explicitDesignMatrix_isWellBehaved [Fact q.Prime]
           hV_fin, ← hfinU]
         exact linear_algebraic_expansion_family_of_bases hV_pos b U₀ }
 
-/-- **Lemma 3.16 specialization (explicit matrix form):** instantiating Theorem 4.1 at `d = 2`
-for prime `q`, `3 ≤ s ≤ q`, and `1 ≤ t ≤ q` yields a computable `(C, s, 2)`-well-behaved matrix
-with distinct design columns. -/
-theorem explicitDesignMatrix_quadratic_isWellBehaved [Fact q.Prime]
-    (hs : 3 ≤ s) (hsq : s ≤ q) (ht1 : 1 ≤ t) (htq : t ≤ q) :
-    IsWellBehavedMatrix (explicitDesignMatrix q s 2 t (by omega)) (designColSet q s t) s 2 ∧
-      Set.InjOn (explicitDesignMatrix q s 2 t (by omega)).col (designColSet q s t : Set _) :=
-  ⟨explicitDesignMatrix_isWellBehaved (by omega) hsq (by omega) ht1 (by simpa using htq),
-    explicitDesignMatrix_col_injOn (by omega) hsq (by omega) (by omega) (by simpa using htq)⟩
+/-- Under the sharp condition `d < s ≤ q`, all `t * ((q - 1) * s + 1)` design columns of
+`explicitDesignMatrix` are pairwise distinct. -/
+theorem explicitDesignMatrix_col_injOn [Fact q.Prime]
+    (hsq : s ≤ q) (hd : 1 ≤ d) (hds : d < s) (htq : t ≤ q ^ (d - 1)) :
+    Set.InjOn (explicitDesignMatrix q s d t (by omega)).col (designColSet q s t : Set _) := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht1
+  · intro j hj
+    rcases mem_designColSet.mp hj with ⟨idx, -⟩
+    exact (Nat.not_lt_zero _ (by simpa only [Nat.zero_mul] using idx.isLt)).elim
+  · exact (explicitDesignMatrix_isWellBehaved (by omega) hsq hd ht1 htq).col_injOn hds
 
-/-- **Lemma 3.16 specialization (`Fin`-indexed even-weight form, `arXiv:2611.23109v1`, pp. 23–24):**
-for prime `q`, `r ≥ 2` with `2 * r ≤ q`, and `1 ≤ t ≤ q`, there exists a `{0, 1}`-matrix
-`M ∈ ℝ^{(q * (2 * r)) × (t * ((q - 1) * (2 * r) + 1) + 2 * r)}` and `C` of size
-`t * ((q - 1) * (2 * r) + 1)` such that `M` is `(C, 2 * r, 2)`-well-behaved with distinct
-`C`-columns and even weight `s = 2 * r ≥ 4` (asymptotic prime selection `m = Θ(n^{3/2})`,
-`s = Θ(√n)` and `poly(m)` TM/WordRAM runtime bounds are deferred downstream). -/
+/-- Under `d < s ≤ q`, the `t` shifted affine basis sets `B_α` (`u : Fin t`) in
+`polyGraphSubspace q s` are pairwise disjoint (Section 4 of `arXiv:2611.23109v1`, p. 28). -/
+theorem shiftedAffineBasis_pairwiseDisjoint [Fact q.Prime]
+    (hsq : s ≤ q) (hd : 1 ≤ d) (hds : d < s) (htq : t ≤ q ^ (d - 1)) :
+    Set.PairwiseDisjoint ((Finset.univ : Finset (Fin t)) : Set (Fin t)) fun u =>
+      Finset.univ.image
+        (shiftedAffineBasis (by omega) hsq (higherPolyFun (radixTuple q (d - 1) u.val))) := by
+  have hs : 1 ≤ s := by omega
+  intro u₁ _ u₂ _ hne
+  dsimp only [Function.onFun]
+  rw [Finset.disjoint_left]
+  intro x hx₁ hx₂
+  rcases Finset.mem_image.mp hx₁ with ⟨v₁, -, rfl⟩
+  rcases Finset.mem_image.mp hx₂ with ⟨v₂, -, heq⟩
+  have hcol : (explicitDesignMatrix q s d t hs).col (Sum.inl (finProdFinEquiv (u₁, v₁))) =
+      (explicitDesignMatrix q s d t hs).col (Sum.inl (finProdFinEquiv (u₂, v₂))) := by
+    funext p
+    have h1 := congrFun (congrFun (congrArg Subtype.val heq) p.1) p.2
+    have hdm₁ := finProdFinEquiv.symm_apply_apply (u₁, v₁)
+    have hdm₂ := finProdFinEquiv.symm_apply_apply (u₂, v₂)
+    simp only [finProdFinEquiv_symm_apply, Prod.mk.injEq] at hdm₁ hdm₂
+    simp only [Matrix.col_apply, explicitDesignMatrix_inl, designColFun, hdm₁.1, hdm₁.2, hdm₂.1,
+      hdm₂.2]
+    simpa only [coe_shiftedAffineBasis] using h1.symm
+  have hinj := explicitDesignMatrix_col_injOn hsq hd hds htq
+    (mem_designColSet.mpr ⟨_, rfl⟩) (mem_designColSet.mpr ⟨_, rfl⟩) hcol
+  exact hne (Prod.ext_iff.mp (finProdFinEquiv.injective (Sum.inl.inj hinj))).1
+
+/-- Algebraic and combinatorial `d = 2`, even-weight (`s = 2 * r ≥ 4`), `Fin`-indexed
+construction step toward Lemma 3.16 of [CavalarFabrisMukhopadhyaySrinivasanYehudayoff2026]
+(`arXiv:2611.23109v1`, pp. 23–24): for prime `q`, `r ≥ 2` with `2 * r ≤ q`, and `1 ≤ t ≤ q`,
+there exists a `{0, 1}`-matrix `M ∈ ℝ^{(q * (2 * r)) × (t * ((q - 1) * (2 * r) + 1) + 2 * r)}`
+and column set `C` of size `t * ((q - 1) * (2 * r) + 1)` such that `M` is
+`(C, 2 * r, 2)`-well-behaved with distinct `C`-columns. This theorem establishes the fixed-prime
+combinatorial construction only; asymptotic prime selection (`m = Θ(n^{3/2})`, `s = Θ(√n)`) and
+formal `poly(m)` uniform runtime bounds are deferred downstream (Part of #20319). -/
 theorem exists_wellBehavedMatrix_quadratic {r : ℕ} [Fact q.Prime]
     (hr : 2 ≤ r) (hrq : 2 * r ≤ q) (ht1 : 1 ≤ t) (htq : t ≤ q) :
     ∃ (M : Matrix (Fin (q * (2 * r))) (Fin (t * ((q - 1) * (2 * r) + 1) + 2 * r)) ℝ)
@@ -1292,22 +1278,14 @@ theorem exists_wellBehavedMatrix_quadratic {r : ℕ} [Fact q.Prime]
       C.card = t * ((q - 1) * (2 * r) + 1) ∧
       (∀ i j, M i j = 0 ∨ M i j = 1) ∧
       Set.InjOn M.col (C : Set _) := by
-  obtain ⟨hwb, hinj⟩ := explicitDesignMatrix_quadratic_isWellBehaved (q := q) (s := 2 * r) (t := t)
-    (by omega) hrq ht1 htq
   let e₁ : ZMod q × Fin (2 * r) ≃ Fin (q * (2 * r)) :=
     Fintype.equivFinOfCardEq (by rw [Fintype.card_prod, ZMod.card, Fintype.card_fin])
-  refine ⟨(explicitDesignMatrix q (2 * r) 2 t (by omega)).reindex e₁ finSumFinEquiv,
-    (designColSet q (2 * r) t).map finSumFinEquiv.toEmbedding, hwb.reindex e₁ finSumFinEquiv,
-    by rw [Finset.card_map, card_designColSet],
+  have hwb := (explicitDesignMatrix_isWellBehaved (q := q) (s := 2 * r) (d := 2) (t := t)
+    (by omega) hrq (by omega) ht1 (by simpa using htq)).reindex e₁ finSumFinEquiv
+  exact ⟨_, _, hwb, by rw [Finset.card_map, card_designColSet],
     fun i j => explicitDesignMatrix_zero_or_one q (2 * r) 2 t (by omega)
-      (e₁.symm i) (finSumFinEquiv.symm j), ?_⟩
-  intro j₁ hj₁ j₂ hj₂ hcol
-  rcases Finset.mem_map.mp hj₁ with ⟨k₁, hk₁, rfl⟩
-  rcases Finset.mem_map.mp hj₂ with ⟨k₂, hk₂, rfl⟩
-  exact congrArg finSumFinEquiv.toEmbedding (hinj hk₁ hk₂ (funext fun p => by
-    simpa only [Matrix.col_apply, Equiv.toEmbedding_apply, Matrix.reindex_apply,
-      Matrix.submatrix_apply, e₁.symm_apply_apply, finSumFinEquiv.symm_apply_apply] using
-      congrFun hcol (e₁ p)))
+      (e₁.symm i) (finSumFinEquiv.symm j),
+    hwb.col_injOn (by omega)⟩
 
 end ExplicitDesign
 
@@ -1317,7 +1295,7 @@ section Witnesses
 
 open scoped Cslib.Combinatorics.Design
 
--- Concrete Theorem 4.1 witness at (q, s, d, t) = (5, 4, 2, 3), including a strict proper
+-- Concrete explicitDesignMatrix witness at (q, s, d, t) = (5, 4, 2, 3), including a strict proper
 -- 1-dimensional subspace U < V of the 17-dimensional column subspace containing at most 3 columns.
 private example :
     let G := explicitDesignMatrix 5 4 2 3 (by omega)
@@ -1341,7 +1319,7 @@ private example :
     explicitDesignMatrix_isWellBehaved (q := 5) (s := 4) (d := 2) (t := 3)
       (by omega) (by omega) (by omega) (by omega) (by norm_num)
   have hinj := explicitDesignMatrix_col_injOn (q := 5) (s := 4) (d := 2) (t := 3)
-    (by omega) (by omega) (by omega) (by omega) (by norm_num)
+    (by omega) (by omega) (by omega) (by norm_num)
   have hU_le : U ≤ V := Submodule.span_le.mpr (Set.singleton_subset_iff.mpr
     (col_mem_colSubspace G (mem_designColSet.mpr ⟨0, rfl⟩)))
   have hcol_ne : G.col (Sum.inl 0) ≠ 0 := fun h0 => by
@@ -1387,7 +1365,7 @@ private example :
   let C' : Finset (polyGraphSubspace 5 4) := Finset.univ.biUnion fun u => Finset.univ.image (b u)
   let U₀ : Submodule ℝ (polyGraphSubspace 5 4) := Submodule.span ℝ ({b 0 0} : Set _)
   have hdisj := shiftedAffineBasis_pairwiseDisjoint (q := 5) (s := 4) (d := 2) (t := 3)
-    (by omega) (by omega) (by omega) (by omega) (by norm_num)
+    (by omega) (by omega) (by omega) (by norm_num)
   have hdimV : Module.finrank ℝ (polyGraphSubspace 5 4) = 17 := finrank_polyGraphSubspace (by omega)
   have hVpos : 0 < Module.finrank ℝ (polyGraphSubspace 5 4) := by omega
   have hdimU₀ : Module.finrank ℝ U₀ = 1 := finrank_span_singleton ((b 0).ne_zero 0)
@@ -1401,7 +1379,7 @@ private example :
     rw [hdimU₀, hdimV] at hexp
     simpa only [Nat.cast_ofNat, Nat.cast_one] using hexp
 
--- Infinite prime-parameterized witnesses for Theorem 4.1 and Lemma 3.16.
+-- Infinite prime-parameterized witnesses for explicitDesignMatrix and quadratic construction.
 private example (q : ℕ) [Fact q.Prime] (hq : 5 ≤ q) :
     let G := explicitDesignMatrix q 4 2 3 (by omega)
     let C := designColSet q 4 3
@@ -1413,7 +1391,7 @@ private example (q : ℕ) [Fact q.Prime] (hq : 5 ≤ q) :
   have hwb := explicitDesignMatrix_isWellBehaved (q := q) (s := 4) (d := 2) (t := 3)
     (by omega) (by omega) (by omega) (by omega) (by simpa using (by omega : 3 ≤ q))
   have hinj := explicitDesignMatrix_col_injOn (q := q) (s := 4) (d := 2) (t := 3)
-    (by omega) (by omega) (by omega) (by omega) (by simpa using (by omega : 3 ≤ q))
+    (by omega) (by omega) (by omega) (by simpa using (by omega : 3 ≤ q))
   refine ⟨hwb, explicitDesignMatrix_rank (by omega) (by omega) (by omega), card_designColSet q 4 3,
     hinj, ?_⟩
   rw [colSubspace_explicitDesignMatrix (by omega) (by omega) (by omega), LinearEquiv.finrank_map_eq,
