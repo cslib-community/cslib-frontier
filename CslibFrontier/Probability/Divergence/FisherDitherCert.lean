@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.FisherHellinger
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
-import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.Divergence.FisherBrown
 import CslibFrontier.Probability.Divergence.FisherMixture
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Data.List.GetD
 
 /-!
 # A kernel-checked Fisher information for a declared dither on a Gaussian floor
@@ -33,7 +31,8 @@ kernel evaluates (`Cslib.Probability.DitherFisherCert.check`), and so a rational
 so `φₜ` lies between its values at distances `far = max |i - kₜ|, |i + 1 - kₜ|` and
 `near = min …` grid steps, that is, between `c exp (-y far²)` and `c exp (-y near²)` with
 `c = 1 / √(2π v)` and `y = h² / (2 v)`. Fixed-point tables of `exp (-y j²)`
-(`Real.expNegSqLowerOk`, `Real.expNegSqUpperOk`) give natural numbers `Lₜ` and `Uₜ` below and above
+(`Cslib.ForMathlib.Real.expNegSqLowerOk`, `Cslib.ForMathlib.Real.expNegSqUpperOk`) give natural
+numbers `Lₜ` and `Uₜ` below and above
 `2 ^ p` times these, and `Cslib.Probability.le_ditherResidual` turns them into
 `R ≥ c h² (A Q - B²) / (W 2 ^ p F)` on the cell, with `A = ∑ aₜ Lₜ`, `B = ∑ aₜ Lₜ kₜ`,
 `Q = ∑ aₜ Lₜ kₜ²`, `F = ∑ aₜ Uₜ` and `W = ∑ a`. Each cell costs one pass over the levels. The
@@ -53,13 +52,13 @@ The method is ours. The cell bounds and the use of Brown's identity are explaine
 * `Cslib.Probability.DitherFisherCert.check`: the kernel-evaluable check.
 * `Cslib.Probability.DitherFisherCert.weight`, `Cslib.Probability.DitherFisherCert.offset`: the
   dither law it describes.
+* `Cslib.Probability.DitherFisherCert.weight_def`, `Cslib.Probability.DitherFisherCert.offset_def`,
+  `Cslib.Probability.DitherFisherCert.weight_nonneg`,
+  `Cslib.Probability.DitherFisherCert.sum_weight`: the interface of the dither law, for clients
+  that compose the bound with other results on dithered floors.
 
 ## Main results
 
-* `Cslib.Probability.DitherFisherCert.weight_def`, `Cslib.Probability.DitherFisherCert.offset_def`,
-  `Cslib.Probability.DitherFisherCert.weight_nonneg`,
-  `Cslib.Probability.DitherFisherCert.sum_weight`: the dither law, for clients that compose the
-  bound with other results on dithered floors.
 * `Cslib.Probability.DitherFisherCert.fisherInformation_le`: `J (f) ≤ J_cert`.
 * `Cslib.Probability.DitherFisherCert.abs_measureReal_withDensity_prod_sub_le`: every test on
   `N` dithered samples whose means differ by at most `|a|` has advantage at most
@@ -68,10 +67,10 @@ The method is ours. The cell bounds and the use of Brown's identity are explaine
 
 public section
 
-namespace Cslib.Probability
-
-open MeasureTheory ProbabilityTheory Real Set
+open MeasureTheory ProbabilityTheory Real Cslib.ForMathlib.Real Set
 open scoped NNReal
+
+namespace Cslib.Probability
 
 /-- **Certificate data** for the Fisher information of a dither on a Gaussian floor. -/
 structure DitherFisherCert where
@@ -121,7 +120,8 @@ variable (C : DitherFisherCert)
 /-- The lower table at the far end. -/
 @[expose] def low (i k : ℕ) : ℕ := C.lowTable.getD (far i k) 0
 
-/-- The upper table at the near end (or at its last entry, which is smaller). -/
+/-- The upper table at the near end. Past the table's end it reads the last entry: a smaller
+index, so a larger entry, and still an upper bound since `exp (-y j²)` decreases in `j`. -/
 @[expose] def high (i k : ℕ) : ℕ := C.highTable.getD (min (near i k) (C.highTable.length - 1)) 0
 
 /-- The sums `(∑ a L, ∑ a L k, ∑ a L k², ∑ a U)` of cell `i` over a list of levels, in one
@@ -152,8 +152,8 @@ through `π < 3.1416`, and `1 / v - c_lo h³ S / (W 2 ^ (p + q) v²) ≤ J_cert`
 @[expose] def check : Bool :=
   decide (0 < C.v) && decide (0 < C.h) && decide (0 < C.weightSum) &&
     decide (C.highTable ≠ []) &&
-    Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable &&
-    Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable &&
+    Cslib.ForMathlib.Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable &&
+    Cslib.ForMathlib.Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable &&
     decide (0 ≤ C.peak) && decide (C.peak ^ 2 * 2 * (31416 / 10000) * C.v ≤ 1) &&
     decide (1 / C.v - C.peak * C.h ^ 3 * C.total C.start C.cells /
       (C.weightSum * 2 ^ (C.scale + C.precision) * C.v ^ 2) ≤ C.bound)
@@ -243,8 +243,8 @@ variable {C}
 /-- The facts the check establishes. -/
 private theorem check_spec (hC : C.check = true) :
     0 < C.v ∧ 0 < C.h ∧ 0 < C.weightSum ∧ C.highTable ≠ [] ∧
-      Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable = true ∧
-      Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable = true ∧
+      Cslib.ForMathlib.Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable = true ∧
+      Cslib.ForMathlib.Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable = true ∧
       0 ≤ C.peak ∧ C.peak ^ 2 * 2 * (31416 / 10000) * C.v ≤ 1 ∧
       1 / C.v - C.peak * C.h ^ 3 * C.total C.start C.cells /
         (C.weightSum * 2 ^ (C.scale + C.precision) * C.v ^ 2) ≤ C.bound := by
@@ -320,17 +320,11 @@ private theorem cellValue_le_div (i : ℕ) :
   set B := (C.levels.map fun e => e.2 * C.low i e.1 * e.1).sum
   set Q := (C.levels.map fun e => e.2 * C.low i e.1 * e.1 * e.1).sum
   set F := (C.levels.map fun e => e.2 * C.high i e.1).sum
-  have hCS : (B : ℝ) ^ 2 ≤ A * Q := by
-    rw [cast_sum_map, cast_sum_map, cast_sum_map]
-    refine Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul _ (fun t _ => Nat.cast_nonneg _)
-      (fun t _ => Nat.cast_nonneg _) fun t _ => le_of_eq ?_
-    push_cast
-    ring
   have hCSn : B * B ≤ A * Q := by
-    have : ((B * B : ℕ) : ℝ) ≤ ((A * Q : ℕ) : ℝ) := by
-      push_cast
-      nlinarith
-    exact_mod_cast this
+    rw [← sq]
+    simp only [A, B, Q, ← Fin.sum_univ_fun_getElem]
+    exact Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul _ (fun _ _ => Nat.zero_le _)
+      (fun _ _ => Nat.zero_le _) fun _ _ => le_of_eq (by ring)
   have e : C.cellValue i = (A * Q - B * B) * 2 ^ C.precision / F := by
     simp only [cellValue, sums_eq]
     rfl
@@ -473,10 +467,6 @@ theorem fisherInformation_le (hC : C.check = true) {v : ℝ≥0} (hv : (v : ℝ)
   rw [← hv] at hb'
   refine le_trans ?_ hb'
   rw [one_div, pow_add]
-  have hS : (0 : ℝ) ≤ (C.h : ℝ) ^ 3 * C.total C.start C.cells /
-      (C.weightSum * 2 ^ C.scale * 2 ^ C.precision) := by positivity
-  have := mul_le_mul_of_nonneg_right hpeak hS
-  have hv2 : (0 : ℝ) < (v : ℝ) ^ 2 := by positivity
   rw [sub_le_sub_iff_left]
   calc (C.peak : ℝ) * C.h ^ 3 * C.total C.start C.cells /
         (C.weightSum * (2 ^ C.scale * 2 ^ C.precision) * v ^ 2)

@@ -33,7 +33,8 @@ Each exterior sector `Ω_{h,p}(C)` is, site by site, a restriction of the produc
 sign tensor `Σ` (one leg of the parity words at each site) and the sector `[T_C^{⊗h}]_w` with
 `w l = θ l p l`: project each slot onto the words of degree `p l`, match the parity word, and
 multiply by the sign of the site's own word. This is the identity
-`Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it costs nothing with
+`Cslib.ForMathlib.Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it
+costs nothing with
 all legs at `o`, and moving each leg by at most one costs `log 2^h`.
 
 **A step, not Lemma 15.** The prices are those of any `Cslib.PartyTensor.PricedSpace`: a spectral
@@ -70,6 +71,8 @@ public section
 namespace Cslib.Circuits
 
 open Finset Cslib.PartyTensor Matrix
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_neg_one_pow_mul_prod
+  exteriorForm_eq_sites)
 
 variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] {k n d a : ℕ}
 
@@ -89,7 +92,7 @@ letters `1` in the word of the column `l`. -/
 @[expose] noncomputable def exteriorSector (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
     (p : Fin n → ℕ) : PartyTensor K (Fin n) where
   Index _ := Fin h → Bool
-  entry x := if ∀ l, (univ.filter fun e => x l e).card = p l then C.exteriorForm h x else 0
+  entry x := if ∀ l, (univ.filter fun e => x l e).card = p l then exteriorForm C h x else 0
 
 /-- The *exterior value* `λ_ext(C; y, θ)` [OpenAI2026HamiltonianPermanent, Equation (8.1)]: the
 supremum over `h ≥ 1` and the degrees `p` of `(H(Ω_{h,p}(C); y) + ∑ l, θ l p l) / h`, over the
@@ -106,6 +109,14 @@ theorem exteriorValue_le {P : PricedSpace K X} {C : Matrix (Fin k) (Fin n) K}
       (((P.price y (exteriorSector C h p) + ∑ l, θ l * p l) / h : ℝ) : EReal) ≤ β) :
     exteriorValue P C y θ ≤ β :=
   iSup_le fun h => iSup_le fun hh => iSup_le fun p => iSup_le fun ⟨x, hx⟩ => bound h hh p x hx
+
+/-- Each nonzero exterior sector contributes a score at most the exterior value. -/
+theorem le_exteriorValue (P : PricedSpace K X) (C : Matrix (Fin k) (Fin n) K)
+    (y : Fin n → X) (θ : Fin n → ℝ) {h : ℕ} (hh : 1 ≤ h) {p : Fin n → ℕ}
+    (hx : ∃ x, (exteriorSector C h p).entry x ≠ 0) :
+    (((P.price y (exteriorSector C h p) + ∑ l, θ l * p l) / h : ℝ) : EReal) ≤
+      exteriorValue P C y θ :=
+  le_iSup_of_le h <| le_iSup_of_le hh <| le_iSup_of_le p <| le_iSup_of_le hx le_rfl
 
 /-- The *parity sign tensor* `Σ`: a leg of the words of `h` letters at each of `d` sites, with
 the entry `σ(π) = (-1) ^ #(parity inversions of π)`. -/

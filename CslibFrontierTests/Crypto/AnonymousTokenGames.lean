@@ -32,8 +32,9 @@ module imports:
     plus admissibility-guard witnesses showing split-view Anchor Set probes (`pk ∉ anchors`) and
     out-of-range `showIndex ≥ maxShows` probes are rejected with zero advantage even on that leaky
     scheme;
-  * an idealized `RedeemDistIndep` scheme instantiating
-    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`.
+  * a degenerate `RedeemDistIndep` scheme with one constant request and nullifier, instantiating
+    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`, and a proof that the correct multishow
+    `toyScheme` does not satisfy `RedeemDistIndep`.
 * **ACT**:
   * a concrete `toyActScheme` satisfying modular multi-round `ACT.Scheme.Correct` (`IssueCorrect` +
     `SpendCorrect` + `RefundCorrect`) plus a two-round `ReachableToken` balance witness;
@@ -189,14 +190,30 @@ private theorem omufAccept_rejects_duplicate_nullifiers :
         redemptions := [⟨(1, 0, 0, 1, 0), 1⟩, ⟨(1, 0, 0, 2, 0), 2⟩] } = false := by
   decide
 
-/-- Boundary check: `maxShows = 0` and empty Anchor Sets are rejected. -/
+/-- Deliberately permissive request and verifier, isolating the game's own guards. -/
+private def permissiveScheme : Scheme toyTypes :=
+  { toyScheme with
+    redeemReq := fun _ _ _ => pure (some (1, 0, 0, 1, 0))
+    verifyRedeem := fun _ _ => some (1, 0, 0, 0) }
+
+/-- Two distinct legal show indices collide if the verifier returns a constant nullifier. -/
+private theorem showPairFailure_boundary :
+    let params : RedeemParams toyTypes := ⟨[1], 0, 0, 1, 2⟩
+    ProbComp.eval (permissiveScheme.showPairFailure (1, 0) params params 0 1) = PMF.pure true ∧
+    ProbComp.eval (toyScheme.showPairFailure (1, 0) params params 0 1) = PMF.pure false := by
+  simp [Scheme.showPairFailure, permissiveScheme, toyScheme, validAnchorSet]
+
+/-- Boundary check with a positive control differing from either rejected input in one field. -/
 private theorem omufAccept_rejects_zero_maxShows_and_empty_anchors :
-    omufAccept toyScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
+    omufAccept permissiveScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
         { anchors := [1], ctxIss := 0, ctxRed := 0, maxShows := 0,
           redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = false ∧
-      omufAccept toyScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
+      omufAccept permissiveScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
         { anchors := [], ctxIss := 0, ctxRed := 0, maxShows := 1,
-          redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = false := by
+          redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = false ∧
+      omufAccept permissiveScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
+        { anchors := [1], ctxIss := 0, ctxRed := 0, maxShows := 1,
+          redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = true := by
   decide
 
 /-! ### 3. `IHAT-ChalBind` satisfiability and Anchor-Set permutation invariance -/
@@ -273,14 +290,19 @@ private theorem setCanonScheme_accepts_dup_anchors :
 
 /-- Regression witness: `chalBindOracle`'s `.clientRedeem` rejects duplicate anchors `[1, 1]`
 and empty anchors `[]` by returning `none` with state unchanged (not adding to `honestNullifiers`
-or `logged`), even on the set-canonicalizing `setCanonScheme`. -/
+or `logged`). The empty and singleton cases use the same permissive request algorithm. -/
 private theorem chalBindOracle_rejects_dup_and_empty_anchors :
     let st : ChalBindState toyTypes := ⟨[⟨1, 0, (1, 0)⟩], [], []⟩
     ProbComp.eval ((chalBindOracle setCanonScheme (fun _ : Fin 1 => ⟨1, 1⟩)
         (.clientRedeem 0 [1, 1] 0 1 0 1)).run st) = PMF.pure (none, st) ∧
-      ProbComp.eval ((chalBindOracle setCanonScheme (fun _ : Fin 1 => ⟨1, 1⟩)
-        (.clientRedeem 0 [] 0 1 0 1)).run st) = PMF.pure (none, st) := by
-  simp [chalBindOracle, validAnchorSet]
+      ProbComp.eval ((chalBindOracle permissiveScheme (fun _ : Fin 1 => ⟨1, 1⟩)
+        (.clientRedeem 0 [] 0 1 0 1)).run st) = PMF.pure (none, st) ∧
+      ProbComp.eval ((chalBindOracle permissiveScheme (fun _ : Fin 1 => ⟨1, 1⟩)
+        (.clientRedeem 0 [1] 0 1 0 1)).run st) =
+        PMF.pure (some (1, 0, 0, 1, 0), { st with
+          honestNullifiers := [(1, 0, 0, 0)]
+          logged := [⟨(1, 0, 0, 0), ⟨[1], 0, 0, 1, 1⟩⟩] }) := by
+  simp [chalBindOracle, validAnchorSet, permissiveScheme]
 
 /-- Replay adversary attempting to trigger `.clientRedeem` with duplicate anchors `[pk0, pk0]`
 and then win `chalBindAccept` under deduplicated `[pk0]`. -/
@@ -314,10 +336,46 @@ private theorem succProbability_dupAnchorChalBindAdversary_zero :
 private theorem challengeBinding_setCanonScheme_dupAnchorAdversary :
     ChallengeBinding (T := fun _ => toyTypes) (fun _ => setCanonScheme) (fun _ => 1)
       (Adversary := Unit) (fun _ _ => dupAnchorChalBindAdversary) (fun _ => True) := by
-  intro _ _
-  exact negligible_zero.congr fun _ => by
-    simpa [Game.advantage_pure_false, Experiment.succProbability] using
-      succProbability_dupAnchorChalBindAdversary_zero.symm
+  refine ⟨⟨(), trivial⟩, fun _ _ => negligible_zero.congr fun _ => ?_⟩
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    succProbability_dupAnchorChalBindAdversary_zero.symm
+
+/-- `OneMoreUnforgeable` holds against all adversaries for a scheme that rejects every request. -/
+private theorem oneMoreUnforgeable_rejectingScheme :
+    OneMoreUnforgeable (T := fun _ => toyTypes)
+      (fun _ => { toyScheme with verifyRedeem := fun _ _ => none }) (fun _ => 1)
+      (Adversary := ∀ _ : ℕ, OmufAdversary toyTypes 1) id (fun _ => True) := by
+  refine ⟨⟨fun _ => toyOmufForger, trivial⟩, fun A _ => negligible_zero.congr fun n => ?_⟩
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    (succProbability_omufExperiment_eq_zero_of_no_verify
+      { toyScheme with verifyRedeem := fun _ _ => none } (fun _ _ => rfl) 1 (A n)).symm
+
+/-- One index with no contexts leaves no OMUF adversary, and `OneMoreUnforgeable` then fails. -/
+private theorem not_oneMoreUnforgeable_of_isEmpty_context {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
+    [∀ n, DecidableEq (T n).Nullifier] (F : ∀ n, Scheme (T n)) (N : ℕ → ℕ)
+    {Adversary : Type} (toAdv : Adversary → ∀ n, OmufAdversary (T n) (N n))
+    (Admissible : Adversary → Prop) (n : ℕ) [IsEmpty (T n).Context] :
+    ¬ OneMoreUnforgeable F N toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kp, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n fun _ => kp.pk).runState
+    (omufOracle (F n) fun _ => kp)).run ⟨[]⟩)).support_nonempty
+  exact isEmptyElim out.ctxIss
+
+/-- One index with no challenges leaves no `IHAT-ChalBind` adversary, and `ChallengeBinding` then
+fails. -/
+private theorem not_challengeBinding_of_isEmpty_challenge {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
+    [∀ n, DecidableEq (T n).Challenge] [∀ n, DecidableEq (T n).Nullifier]
+    (F : ∀ n, Scheme (T n)) (N : ℕ → ℕ) {Adversary : Type}
+    (toAdv : Adversary → ∀ n, ChalBindAdversary (T n) (N n)) (Admissible : Adversary → Prop)
+    (n : ℕ) [IsEmpty (T n).Challenge] : ¬ ChallengeBinding F N toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kp, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n fun _ => kp.pk).runState
+    (chalBindOracle (F n) fun _ => kp)).run ⟨[], [], []⟩)).support_nonempty
+  exact isEmptyElim out.params.chal
 
 /-! ### 4. `IHAT-UNLINK`: issuer-leaking attack, admissibility guards, and idealized perfection -/
 
@@ -398,7 +456,7 @@ private theorem advantage_splitViewAndRangeProbe_zero :
       preservesChallengePattern]
   simp [Experiment.advantage, h0, h1]
 
-/-- Carrier types for the idealized perfectly unlinkable scheme. -/
+/-- Carrier types for the degenerate constant-request scheme. -/
 private abbrev idealUnlinkTypes : Types where
   PK := ℕ
   SK := ℕ
@@ -411,7 +469,8 @@ private abbrev idealUnlinkTypes : Types where
   IssueResponse := Unit
   RedeemRequest := Unit
 
-/-- Idealized perfectly unlinkable scheme whose `redeemReq` depends only on public inputs. -/
+/-- Degenerate scheme with one constant request and nullifier, so a verifier rejecting repeated
+nullifiers would accept only one redemption. -/
 private def idealUnlinkScheme : Scheme idealUnlinkTypes where
   keyGen := pure ⟨0, 0⟩
   issueReq _ := pure ((), ())
@@ -425,6 +484,16 @@ private theorem advantage_idealUnlinkScheme_zero (A : UnlinkAdversary idealUnlin
       (unlinkExperiment idealUnlinkScheme A true) = 0 :=
   advantage_unlinkExperiment_eq_zero_of_redeemDistIndep idealUnlinkScheme
     (fun _ _ _ _ _ _ _ => rfl) A
+
+/-- The correct, nullifier-deterministic `toyScheme` gives show indices `0` and `1` of one token
+different nullifiers, so it does not satisfy `RedeemDistIndep`. -/
+private theorem not_redeemDistIndep_toyScheme : ¬ RedeemDistIndep toyScheme := fun hind => by
+  have h := hind.nullifier_eq toyScheme_nullifierDeterministic
+    (tok₀ := (1, 0)) (tok₁ := (1, 0)) (params := ⟨[1], 0, 0, 0, 2⟩) (i₀ := 0) (i₁ := 1)
+    (rreq₀ := (1, 0, 0, 0, 0)) (rreq₁ := (1, 0, 0, 0, 1)) (nf₀ := (1, 0, 0, 0))
+    (nf₁ := (1, 0, 0, 1)) (by decide) (by decide) (by simp [toyScheme, validAnchorSet])
+    (by simp [toyScheme, validAnchorSet]) (by decide) (by decide)
+  simp at h
 
 end IHATTests
 
@@ -457,6 +526,7 @@ private abbrev toyActTypes : Types where
 `Token := (bal, nf)`, `PendingSpend := remBal`, `SpendRequest := (nf, debit, chal, oldBal)`. -/
 private def toyActScheme : Scheme toyActTypes where
   maxCredit := 12
+  maxCredit_pos := by decide
   keyGen := pure ⟨1, 1, 1⟩
   issueReq c₀ _ctxIss :=
     if 0 < c₀ ∧ c₀ ≤ 12 then pure (some (c₀, c₀)) else pure none
@@ -494,13 +564,13 @@ private theorem toyActScheme_reachable_balance {kt ctxIss bal tok}
     subst hfin
     rfl
   | of_spend_refund _ hd_pos hd_le hcap hsreq _ href hfin ih =>
-    simp only [toyActScheme, ih, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, ih, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
     rcases hsreq with ⟨rfl, _⟩
     simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
       Option.some.injEq] at href
     subst href
-    simp only [toyActScheme] at hcap hfin
+    simp only [Scheme.RefundFits, toyActScheme, Bool.false_eq_true, ↓reduceIte] at hcap hfin
     simp only [hcap, ↓reduceIte, Option.some.injEq] at hfin
     subst hfin
     rfl
@@ -511,7 +581,7 @@ private theorem toyActScheme_reachablePending_eq {kt ctxIss remBal psp refSt}
   cases hpend with
   | intro htok hd_pos hd_le hsreq _ =>
     have hbal := toyActScheme_reachable_balance htok
-    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, hbal, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
     exact hsreq.1
 
@@ -542,12 +612,12 @@ private theorem toyActScheme_issueCorrect : toyActScheme.IssueCorrect where
 private theorem toyActScheme_spendCorrect : toyActScheme.SpendCorrect where
   spendReq_isSome htok hd_pos hd_le hsreq := by
     have hbal := toyActScheme_reachable_balance htok
-    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, hbal, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsreq
     exact ⟨_, _, hsreq⟩
   verifySpend_eq {kt ctxIss bal tok chal debit psp sreq} htok hd_pos hd_le hsreq := by
     have hbal := toyActScheme_reachable_balance htok
-    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, hbal, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
     rcases hsreq with ⟨_, rfl⟩
     exact ⟨⟨tok.2, debit, debit⟩, by simp [toyActScheme, hd_pos], rfl⟩
@@ -567,7 +637,7 @@ private theorem toyActScheme_refundCorrect : toyActScheme.RefundCorrect where
     simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
       Option.some.injEq] at hsresp
     subst hsresp
-    simp only [toyActScheme] at hcap
+    simp only [Scheme.RefundFits, toyActScheme, Bool.false_eq_true, ↓reduceIte] at hcap
     exact ⟨(psp + sresp, psp + sresp + 100), by simp [toyActScheme, hcap], rfl⟩
 
 private theorem toyActScheme_correct : toyActScheme.Correct :=
@@ -583,15 +653,25 @@ private theorem toyActScheme_twoRound_balance :
       (by simp [toyActScheme]) (by simp [toyActScheme]) (by simp [toyActScheme])
   have h1 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (10 - 4 + 2) (8, 108) :=
     Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 1) (psp := 6)
-      (sreq := (10, 4, 1, 10)) (vs := ⟨10, 4, 4⟩) (sresp := 2) h0 (by omega) (by omega) (by decide)
+      (sreq := (10, 4, 1, 10)) (vs := ⟨10, 4, 4⟩) (sresp := 2) h0 (by omega) (by decide) (by decide)
       (by simp [toyActScheme]) (by simp [toyActScheme])
       (by simp [toyActScheme]) (by simp [toyActScheme])
   have h2 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (8 - 3 + 1) (6, 106) :=
     Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 2) (psp := 5)
-      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1 (by omega) (by omega) (by decide)
+      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1
+      (by omega) (by decide) (by decide)
       (by simp [toyActScheme]) (by simp [toyActScheme])
       (by simp [toyActScheme]) (by simp [toyActScheme])
   exact toyActScheme_correct.balance_eq_of_reachable h2
+
+/-- Two honest issuances collide at equal balances. Refreshing the first token also checks
+that the updated nullifier is used. -/
+private theorem honest_clients_replay_boundary :
+    ProbComp.eval (toyActScheme.clientsFail ⟨1, 1, 1⟩
+      [⟨0, 10, [(1, 4, 2), (2, 3, 1)]⟩] []) = PMF.pure false ∧
+    ProbComp.eval (toyActScheme.clientsFail ⟨1, 1, 1⟩
+      [⟨0, 10, [(1, 4, 2)]⟩, ⟨0, 10, [(2, 3, 1)]⟩] []) = PMF.pure true := by
+  simp [Scheme.clientsFail, Scheme.runRounds, toyActScheme]
 
 /-! ### 6. `ACT-CONS`: forger satisfiability, double-spend rejection, and one-shot refunds -/
 
@@ -623,6 +703,34 @@ private theorem not_creditConserving_toyActScheme :
     ((hsec (fun _ => toyConsForger) trivial).congr fun _ => ?_)
   simpa [Game.advantage_pure_false, Experiment.succProbability] using
     succProbability_toyConsForger
+
+/-- An accepted spend records one nullifier and one handle. Replaying it in either game
+does not allocate a second handle. A spent refund handle stays consumed. -/
+private theorem replay_and_refund_replies :
+    let key : KeyTriple toyActTypes.PK toyActTypes.VK toyActTypes.SK := ⟨1, 1, 1⟩
+    let initial : ConsState toyActTypes := ⟨[(0, 10)], [], [], [], []⟩
+    let spent : ConsState toyActTypes :=
+      ⟨[(0, 10)], [(0, 7)], [], [(0, 10)], [some (0, 7)]⟩
+    let paid : ConsState toyActTypes :=
+      ⟨[(0, 10)], [(0, 7)], [(0, 2)], [(0, 10)], [none]⟩
+    let bound : ChalBindState toyActTypes := ⟨[some 7], [(0, 10)], [], [], [], []⟩
+    consAccept spent = false ∧
+    consAccept { spent with spent := [(0, 7), (0, 7)] } = true ∧
+    ProbComp.eval ((consOracle toyActScheme key (.spend (10, 7, 1, 10) 0 1)).run initial) =
+      PMF.pure (some ⟨10, 7, 0⟩, spent) ∧
+    ProbComp.eval ((consOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run spent) =
+      PMF.pure (none, spent) ∧
+    ProbComp.eval ((consOracle toyActScheme key (.refund 0 2)).run spent) =
+      PMF.pure (some 2, paid) ∧
+    ProbComp.eval ((consOracle toyActScheme key (.refund 0 2)).run paid) =
+      PMF.pure (none, paid) ∧
+    ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 1, 10) 0 1)).run
+      ⟨[], [], [], [], [], []⟩) = PMF.pure (some ⟨10, 7, 0⟩, bound) ∧
+    ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run bound) =
+      PMF.pure (none, bound) := by
+  simp [chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
+    ConsState.totalSpent, ConsState.totalRefunded, sumForCtx, StateT.run_bind]
+  simp [StateT.run, consOracle]
 
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
 rejected), and calling `refund` twice on `rid = 0` (second rejected): conservation holds
@@ -692,9 +800,26 @@ private theorem not_challengeBinding_malleableActScheme :
         (Adversary := ∀ _ : ℕ, ChalBindAdversary toyActTypes) id (fun _ => True) := by
   intro hsec
   refine not_negligible_const one_ne_zero
-    ((hsec (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
+    ((hsec.2 (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
   simpa [Game.advantage_pure_false, Experiment.succProbability] using
     succProbability_toyActChalBindAdversary
+
+/-- One index with no challenges leaves no `ACT-ChalBind` adversary, and `ChallengeBinding` then
+fails. -/
+private theorem not_actChallengeBinding_of_isEmpty_challenge {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
+    [∀ n, DecidableEq (T n).Nullifier] (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
+    {Adversary : Type} (toAdv : Adversary → ∀ n, ChalBindAdversary (T n))
+    (Admissible : Adversary → Prop) (n : ℕ) [IsEmpty (T n).Challenge] :
+    ¬ ChallengeBinding F mode toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kt, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  -- Any oracle extracts an output; this one answers every query with `none`.
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n kt.pk none).runState (σ := Unit)
+    fun q => match q with
+      | .issue .. | .spend .. | .refund .. | .clientIssue .. | .clientSpend ..
+      | .clientFinalize .. => pure none).run ())).support_nonempty
+  exact isEmptyElim out.chal
 
 /-! ### 8. `ACT-UNLINK`: balance-leaking attack, overdraft/overflow guards, and stalling -/
 
@@ -720,11 +845,11 @@ private theorem advantage_leakyBalanceAdversary :
   have h0 : ProbComp.eval (unlinkExperiment toyActScheme leakyBalanceAdversary false) =
       PMF.pure false := by
     simp [unlinkExperiment, toyActScheme, leakyBalanceAdversary, unlinkOracle,
-      ChallengePair.getSlot, ChallengePair.setSlot]
+      Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
   have h1 : ProbComp.eval (unlinkExperiment toyActScheme leakyBalanceAdversary true) =
       PMF.pure true := by
     simp [unlinkExperiment, toyActScheme, leakyBalanceAdversary, unlinkOracle,
-      ChallengePair.getSlot, ChallengePair.setSlot]
+      Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
   simp [Experiment.advantage, Game.advantage, Game.succProbability, h0, h1]
 
 /-- Boundary witness exercising dual-world balance depletion (`debit = 8 > bal1 = 5`),
@@ -745,13 +870,29 @@ private def guardsAndStallingWitness : UnlinkAdversary toyActTypes :=
       (UnlinkQuery.pairFinalize 0 .left 5)
     let spR? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairSpend 0 .right 3 1)
-    return over?.isNone && spL?.isSome && !finOver && spR?.isSome
+    let retry? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
+      (UnlinkQuery.pairSpend 0 .left 4 1)
+    let finL ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
+      (UnlinkQuery.pairFinalize 0 .left 1)
+    return over?.isNone && spL?.isSome && !finOver && spR?.isSome && retry?.isNone && finL
+
+private theorem guardsAndStallingWitness_holds_false :
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness false) =
+      PMF.pure true := by
+  simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
+    Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+
+private theorem guardsAndStallingWitness_holds_true :
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness true) =
+      PMF.pure true := by
+  simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
+    Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
 
 private theorem guardsAndStallingWitness_holds (b : Bool) :
     ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness b) = PMF.pure true := by
-  cases b <;>
-    simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
-      ChallengePair.getSlot, ChallengePair.setSlot]
+  cases b
+  · exact guardsAndStallingWitness_holds_false
+  · exact guardsAndStallingWitness_holds_true
 
 end ACTTests
 

@@ -34,7 +34,8 @@ Hermite Cramer recovery (`recoverOuterJetSumModPowTwo`).
 and prefix-fold specifications (`JetRows ↔ JetTable J ℓ ℤ`, `R[T][V] →+* JetTable J ℓ R`), whereas
 `extractCoordNodeJets`, `extractAllCoordNodeJets`, `prodJet`, `weightedProdJet`, and
 `recoverOuterJetSumModPowTwo` carry plain `ComputableInPolyTime` (`@[fun_prop]`) certificates, and
-`streamGroupJetSum` / `streamOuterJetAccum` carry uniform `NativeCertificate`, `ComputableInO`, and
+`streamGroupJetSum` / `streamOuterJetAccum` carry uniform `NativeCertificate`,
+`ComputableInOWithOutput`, and
 plain `ComputableInPolySpace` bounds (never claiming whole-loop `PolyTime`). Out-of-range entry and
 node lookups return `0` and `[]`; `ofJetTable` returns `[]` for `J = 0` and `List.replicate J []`
 for `ℓ = 0`; `prodJet` returns `constJet J ℓ 1` on `[]`; `weightedProdJet` returns `zeroJet J ℓ`
@@ -49,7 +50,7 @@ when `w = 0`; clearing theorems hold in any `CommRing K`; and Cramer recovery re
   `Cslib.CommonCountingAccum.outerJetAccumCertificate`: streaming `T_rounds` outer round
   accumulator (`IndexFold`) and uniform `NativeCertificate`.
 * `Cslib.CommonCountingAccum.recoverOuterJetSumModPowTwo`: multi-coordinate Hermite Cramer count
-  recovery `(∑_{u < ℓ} H_u(0)).modPowTwo ℓ` across `Q` evaluation nodes.
+  recovery `Cslib.ForMathlib.Int.modPowTwo (∑_{u < ℓ} H_u(0)) ℓ` across `Q` evaluation nodes.
 
 ## Main results
 
@@ -73,6 +74,7 @@ public section
 namespace Cslib.CommonCountingAccum
 
 open Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
+open Cslib.ForMathlib.Int (modPowTwo modPowTwo_eq_of_dvd_sub)
 
 -- Local performance shortcut: bypass repeated `Module ℚ≥0`/`Module ℚ` instance searches.
 private local instance (priority := 10000) {A B : Type*} [NonAssocSemiring A] [NonAssocSemiring B] :
@@ -227,7 +229,8 @@ noncomputable abbrev outerAccumBodyCertificate {evalRound : α × ℕ → ℤ ×
     (IndexFold.certificate cT (initJetStateCertificate cJ cℓ cctx)
       (outerAccumBodyCertificate cround)))
 
-/-- Explicit `ComputableInO` bound for `streamOuterJetAccum` from certificate components in time
+/-- Explicit `ComputableInOWithOutput` bound for `streamOuterJetAccum` from certificate components
+in time
 `O((T_rounds + 1) * (R_round + P))` and space `O(P)`. -/
 theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ctx : ι → α}
     {evalRound : α × ℕ → ℤ × List JetRows}
@@ -240,7 +243,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
     (R_round : ι → ℕ)
     (hR : ∀ x idx, idx ≤ T_rounds x → cround.time (ctx x, idx) ≤ R_round x) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
+      ComputableInOWithOutput
+        (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
         encIn encIntTable (fun x => (T_rounds x + 1) * (R_round x + P x)) P := by
   have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encRoundOutput
   have h2 := ComputableInPolyTime.snd (encProd encUnary encUnary) encRoundOutput
@@ -297,7 +301,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
       exact hb.trans (Nat.add_le_add_right (hR x j hj) _)
   exact ⟨P, hP_pb, (NativeCertificate.snd (⟨_, _, hcomp⟩ : NativeCertificate _ encIn _)).computes⟩
 
-/-- Explicit `(T_rounds + 1) * P` `ComputableInO` bound for `streamOuterJetAccum` when `evalRound`
+/-- Explicit `(T_rounds + 1) * P` `ComputableInOWithOutput` bound for `streamOuterJetAccum` when
+`evalRound`
 is computable in polynomial time. -/
 theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : ι → α}
     {evalRound : α × ℕ → ℤ × List JetRows}
@@ -305,7 +310,8 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
     (hT : ComputableInPolyTime T_rounds encIn encNat) (hctx : ComputableInPolyTime ctx encIn encCtx)
     (hround : ComputableInPolyTime evalRound (encProd encCtx encNat) encRoundOutput) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
+      ComputableInOWithOutput
+        (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
         encIn encIntTable (fun x => (T_rounds x + 1) * P x) P := by
   have hcround := NativeCertificate.ofPolyTime_isPolynomial hround
   obtain ⟨ct, dt, ht_le⟩ := hcround.1.exists_le
@@ -350,14 +356,14 @@ end OuterJetAccum
 
 section HermiteRecovery
 
-/-- Recover `(∑_{u < ℓ} H_u(0)).modPowTwo ℓ` from per-node `J × ℓ` `Ω`-scaled Taylor-jet arrays
+/-- Recover `modPowTwo (∑_{u < ℓ} H_u(0)) ℓ` from per-node `J × ℓ` `Ω`-scaled Taylor-jet arrays
 `nodeJets` at `nodes` via `extractAllCoordNodeJets` and `Cslib.Circuits.Rational.hermiteRecoverZero`
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], eq. (5.5) and Appendix B.3,
 p. 50; returns `0` when `ℓ = 0`, `Ω = 0`, or `detRows (hermiteRows nodes J) = 0`). -/
 @[expose] def recoverOuterJetSumModPowTwo (nodes : List ℤ) (J ℓ : ℕ) (Ω : ℤ)
     (nodeJets : List JetRows) : ℤ :=
-  (((extractAllCoordNodeJets J ℓ nodeJets).map
-    (Cslib.Circuits.Rational.hermiteRecoverZero nodes J Ω)).sum).modPowTwo ℓ
+  modPowTwo ((extractAllCoordNodeJets J ℓ nodeJets).map
+    (Cslib.Circuits.Rational.hermiteRecoverZero nodes J Ω)).sum ℓ
 
 @[simp] theorem recoverOuterJetSumModPowTwo_zero_cols (nodes : List ℤ) (J : ℕ) (Ω : ℤ)
     (nodeJets : List JetRows) : recoverOuterJetSumModPowTwo nodes J 0 Ω nodeJets = 0 := rfl
@@ -397,7 +403,7 @@ theorem recoverOuterJetSumModPowTwo_eq {J ℓ : ℕ} {Ω count : ℤ} {nodes : L
     rw [extractAllCoordNodeJets, List.map_map, Function.comp_def, List.sum_map_range]
     exact Finset.sum_congr rfl fun u _ =>
       hermiteRecoverZero_extractCoordNodeJets_eq hnodup hΩ nodeJets hlen P hclear u (hdeg u) (hH0 u)
-  rw [recoverOuterJetSumModPowTwo, hsum]; exact Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
+  exact (congrArg (modPowTwo · ℓ) hsum).trans (modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd)
 
 /-- Outer-round accumulation plus Cramer count recovery from supplied cleared group payloads at
 the distinct `nodes`. Suppose `Γ ≠ 0` and, for each round `idx < T_rounds` and node `i`,

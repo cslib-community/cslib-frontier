@@ -13,7 +13,6 @@ module
 -- `halfAdder_stateValid` from `DualRail`.
 import all CslibFrontierTests.L1GainCertificate
 import all CslibFrontierTests.DualRail
-import CslibFrontier.Languages.Digital.DualRailCurrent
 import CslibFrontier.Languages.Digital.DualRailDeclared
 import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 import CslibFrontier.Probability.Distinguishing
@@ -22,7 +21,8 @@ import CslibFrontier.Probability.Distinguishing.LinearSystem
 /-! # Sampled rail voltages of an LC supply filter in Gaussian noise
 
 The client of `Cslib.Probability.abs_measureReal_pi_gaussianReal_output_sub_le` and of
-`LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`, on the LC supply filter `lcText` of
+`Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`, on the LC supply filter
+`lcText` of
 `CslibFrontierTests.L1GainCertificate` (regulator, `1 µH` with `20 mΩ`, `100 µF` with `5 mΩ`
 ESR, the load current as the input and the rail voltage as the output).
 
@@ -92,7 +92,7 @@ theorem lc_rail_sub_le {u₀ u₁ : ℝ → Fin lcParsed.netlist.inputs → ℝ}
     (hi₁ : i₁ 0 1 = 0) (hφ₁ : φ₁ 0 2 = φ₁ 0 3) {t : ℝ} (ht : 0 ≤ t) :
     |φ₀ t 2 - φ₁ t 2| ≤ (1 / 200 + 33479 / 65536) * I := by
   rw [lc_rail_eq hu₀ h₀ hi₀ hφ₀ ht, lc_rail_eq hu₁ h₁ hi₁ hφ₁ ht]
-  exact lcG.toSystem.abs_zeroStateOutput_sub_apply_le_of_single ht
+  exact Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_sub_apply_le_of_single (S := lcG.toSystem) ht
     (hu₀.mono Icc_subset_Ici_self) (hu₁.mono Icc_subset_Ici_self) (j := 0)
     (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) (fun s hs => hI s hs.1) 0 lc_l1.1
     lc_gain_le
@@ -380,5 +380,18 @@ private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 1
   · simp only [adderDecl, DualRailNetlist.toDeclared,
       show DualRail.halfAdder.pairs.length = 6 from rfl]
     norm_num
+
+/-- With a residual charge whose per-cycle difference is at most `X ≥ 0` on every cycle `k < K`
+(for example nets outside the rail pairs), the half adder's supply currents differ by at most
+`(∑ |C t - C f| · 1 V + X) · 2 / 10 ns`. -/
+private example (C : ℕ → ℝ) (K : ℕ) {res₀ res₁ : ℕ → ℝ} {X : ℝ} (hX : 0 ≤ X)
+    (hres : ∀ k < K, |res₀ k - res₁ k| ≤ X) (r r' : DualRail.halfAdder.ValidRun) (t : ℝ) :
+    |((adderDecl C K).current r t + pulseTrain res₀ (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K t) -
+        ((adderDecl C K).current r' t +
+          pulseTrain res₁ (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K t)| ≤
+      ((DualRail.halfAdder.pairs.map fun q => |C q.t - C q.f|).sum + X) * (2 / (1 / 10 ^ 8)) := by
+  have h := (adderDecl C K).abs_current_add_sub_le_sum hX hres r r' t
+  rw [adderDecl, DualRailNetlist.sum_abs_toDeclared_C] at h
+  simpa only [adderDecl, DualRailNetlist.toDeclared, mul_one] using h
 
 end CslibFrontierTests.SupplyFilterTraces

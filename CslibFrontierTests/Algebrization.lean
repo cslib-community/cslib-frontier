@@ -7,6 +7,7 @@ Authors: Olivia Daniels
 import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
@@ -97,7 +98,7 @@ theorem value_singleton (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) (c :
     (r : AdjoinRoot c.f) : E.value ν c [r] = r := by
   have hpoly : E.poly c.p c.f.natDegree 1 = MvPolynomial.X 0 :=
     eq_of_mem_restrictDegree_of_forall_eval_bitPoint (E.poly_mem_restrictDegree ..)
-      (MvPolynomial.X_mem_restrictDegree le_rfl 0) fun x => by
+      (Cslib.ForMathlib.MvPolynomial.X_mem_restrictDegree le_rfl 0) fun x => by
         rw [E.eval_poly, MvPolynomial.eval_X]
         simp [bitVal, List.ofFn_succ]
   change (ν c).symm (eval (fun i : Fin 1 => ν c ([r].get i)) (E.poly c.p c.f.natDegree 1)) = r
@@ -121,9 +122,7 @@ theorem mem_language_root (E : ExtensionOracle {[true]} 1) (ν : FieldNaming)
   refine (encExtensionQuery.injective.mem_set_image).trans ?_
   change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c [_])).coeff i).val.testBit 0 = true ↔ _
   rw [value_singleton, modByMonicHom_root c hc, coeff_X]
-  split_ifs with h
-  · simp [← h, ZMod.val_one]
-  · simp [Ne.symm h]
+  split_ifs with h <;> simp [h, ZMod.val_one]
 
 /-- Under either modulus, and every naming, the multilinear extension of the oracle containing the
 word `1` answers the query for coefficient `1` of the value at the root positively, and the one for
@@ -166,9 +165,9 @@ example (A : Set (List Bool)) :
   ext L
   constructor
   · rintro ⟨program, h, hL⟩
-    exact ⟨_, ⟨program, h, fun _ => rfl⟩, hL⟩
+    exact ⟨_, ⟨program, h.isOraclePolyTimeOn, fun _ => rfl⟩, hL⟩
   · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
-    exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
+    exact ⟨program, h.isOraclePPTOn, fun a => (hL a).trans (by rw [← hf a])⟩
 
 /-- The same for nondeterministic polynomial time. -/
 example (A : Set (List Bool)) :
@@ -177,9 +176,9 @@ example (A : Set (List Bool)) :
   ext L
   constructor
   · rintro ⟨W, hW, ⟨program, h, hWP⟩, hL⟩
-    exact ⟨W, hW, ⟨_, ⟨program, h, fun _ => rfl⟩, hWP⟩, hL⟩
+    exact ⟨W, hW, ⟨_, ⟨program, h.isOraclePolyTimeOn, fun _ => rfl⟩, hWP⟩, hL⟩
   · rintro ⟨W, hW, ⟨f, ⟨program, h, hf⟩, hWP⟩, hL⟩
-    exact ⟨W, hW, ⟨program, h, fun a => (hWP a).trans (by rw [← hf a])⟩, hL⟩
+    exact ⟨W, hW, ⟨program, h.isOraclePPTOn, fun a => (hWP a).trans (by rw [← hf a])⟩, hL⟩
 
 /-! ### Words that code no query -/
 

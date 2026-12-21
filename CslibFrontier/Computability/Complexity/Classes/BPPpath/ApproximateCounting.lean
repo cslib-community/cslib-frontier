@@ -7,12 +7,20 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.BPPpath
 public import CslibFrontier.Computability.Complexity.Classes.Operators
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Problems.SAT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Loop
+import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
+import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Classes.SharpP.ApproximateCounting
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Probability.ProductDensity
 import CslibFrontier.Tactic.LinarithCast
@@ -25,12 +33,35 @@ Theorem 3.11(2) of the preprint by [Han, Hemaspaandra and Thierauf][HanHemaspaan
 puts bounded-error path-count computation in bounded-error polynomial time with an NP oracle.
 We use the native verifier-count definition of `BPPpath` and the encoded SAT oracle. Applying
 the bounded-error operator to `PWithOracle` supplies a polynomial-length string of fair bits
-to the oracle decider.
+to the oracle decider (`Cslib.Complexity.BPPpath_subset_BPOp_PWithOracle_SAT`), and the bridge
+`Cslib.Complexity.BPOp_PWithOracle` transfers this immediately to the canonical oracle-class
+inclusion `BPPpath enc ⊆ BPPWithOracle (encCNF '' SAT) enc`
+(`Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT`).
+
+In the forward direction from the operational counting-machine model, any fixed finite-control
+variable-path-length counting machine (`Turing.MultiTapeCTM`) whose polynomial-clock halting
+branches satisfy the three-quarters gap decides a language in `BPPpath`
+(`Cslib.Complexity.mem_BPPpath_of_machine`), and hence in `BPPWithOracle (encCNF '' SAT) enc`.
 
 The proof uses the approximate-counting approach mentioned before Definition 3.8 of the authors'
 preprint. Two independent Stockmeyer runs estimate the accepting and rejecting path counts. A
 relative error of at most one quarter preserves their strict order under the factor-three gap,
 including when the smaller count is zero.
+
+## Main results
+
+* `Cslib.Complexity.BPPpath_subset_BPOp_PWithOracle_SAT`: `BPPpath ⊆ BP·P^{SAT}`.
+* `Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT`: `BPPpath ⊆ BPP^{SAT}`.
+* `Cslib.Complexity.BPPpath_subset_SigmaP_three`: `BPPpath ⊆ Σ₃ᵖ` by relativized
+  Sipser–Lautemann applied to `BPP^{SAT}`.
+* `Cslib.Complexity.BPPpath_subset_PH`: `BPPpath ⊆ PH`.
+* `Cslib.Complexity.mem_BPPpath_of_machine`: languages decided by variable-path-length
+  `MultiTapeCTM`s with a three-quarters halting-branch gap lie in `BPPpath`.
+
+## References
+
+* [Y. Han, L. A. Hemaspaandra, T. Thierauf, *Threshold computation and cryptographic
+  security*][HanHemaspaandraThierauf1997]
 -/
 
 public section
@@ -76,10 +107,11 @@ private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc)
       7 / 8 + (8 : ℚ≥0)⁻¹ = 1 := by norm_num
       _ ≤ _ := hsum.symm.le.trans (add_le_add_right hfailure _)
 
-/-- **BPPpath is contained in BPP with a SAT oracle**
-(Theorem 3.11(2) of the preprint by [Han, Hemaspaandra and Thierauf][HanHemaspaandraThierauf1997]).
+/-- **BPPpath is contained in `BP·P^{SAT}`**
+(operator form of Theorem 3.11(2) of [Han, Hemaspaandra and Thierauf][HanHemaspaandraThierauf1997]).
 The encoded SAT language is NP-complete. On every encoded input the comparison of two
-SAT-oracle estimates agrees with membership with probability at least two thirds. -/
+SAT-oracle estimates agrees with membership with probability at least two thirds. See
+`Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT` for the canonical `BPPWithOracle` headline. -/
 theorem BPPpath_subset_BPOp_PWithOracle_SAT :
     BPPpath enc ⊆ BPOp enc (PWithOracle (encCNF '' SAT) (encProd enc encBits)) := by
   classical
@@ -142,5 +174,109 @@ theorem BPPpath_subset_BPOp_PWithOracle_SAT :
     simpa [BoundedErrorAt, correct, ha, n] using hcard
   · change a ∉ A at ha
     simpa [BoundedErrorAt, correct, ha, n] using hcard
+
+/-- **BPPpath is contained in `BPP^{SAT}`** (Theorem 3.11(2) of
+[Han, Hemaspaandra and Thierauf][HanHemaspaandraThierauf1997]): every language in `BPPpath` is
+decided in bounded-error polynomial time relative to the encoded NP-complete `SAT` oracle
+`encCNF '' SAT`, obtained from `Cslib.Complexity.BPPpath_subset_BPOp_PWithOracle_SAT` via
+`Cslib.Complexity.BPOp_PWithOracle`. -/
+theorem BPPpath_subset_BPPWithOracle_SAT :
+    BPPpath enc ⊆ BPPWithOracle (encCNF '' SAT) enc :=
+  BPPpath_subset_BPOp_PWithOracle_SAT.trans BPOp_PWithOracle.subset
+
+private theorem sipserLautemann_verifier_oracle {O : Set (List Bool)} {p : Polynomial ℕ}
+    {V : α × List Bool → Bool}
+    (hV : ComputableInPolyTimeWithOracle O V (encProd enc encBits) encBool) :
+    ComputableInPolyTimeWithOracle O (SipserLautemann.verifier enc p V)
+      (encProd enc encBits) encBool := by
+  let encPair := encProd enc encBits
+  have htrial : ComputableInPolyTimeWithOracle O
+      (fun (((a, w), i), j) =>
+        V (a, SipserLautemann.trialSeed (p.eval (enc a).length) w i j))
+      (encProd (encProd encPair encUnary) encUnary) encBool :=
+    hV.preprocess (by
+      unfold SipserLautemann.trialSeed SipserLautemann.shifts SipserLautemann.runs
+        SipserLautemann.halfRuns
+      polytime [encPair])
+  have hrow := htrial.map_range (n := fun ((a, _), _) =>
+      SipserLautemann.runs (p.eval (enc a).length)) (by
+        unfold SipserLautemann.runs SipserLautemann.halfRuns
+        polytime [encPair])
+  have hshift : ComputableInPolyTimeWithOracle O
+      (fun ((a, w), i) => SipserLautemann.shiftAccepts enc p V a w i)
+      (encProd encPair encUnary) encBool := by
+    convert hrow.map_with
+      (g := fun ((a, _), _) (bs : List Bool) =>
+        decide (SipserLautemann.halfRuns (p.eval (enc a).length) < bs.count true)) (by
+          unfold SipserLautemann.halfRuns
+          polytime [encPair]) using 1
+    funext ⟨⟨a, w⟩, i⟩
+    simp only [SipserLautemann.shiftAccepts, List.count_eq_countP, List.countP_map,
+      Function.comp_def, beq_true]
+  have hall := (hshift.map_range (n := fun (a, _) =>
+      SipserLautemann.shifts (p.eval (enc a).length))
+    (by unfold SipserLautemann.shifts SipserLautemann.runs SipserLautemann.halfRuns
+        polytime [encPair])).map (g := fun bs : List Bool => bs.any id) (by polytime)
+  convert hall using 1
+  funext ⟨a, w⟩
+  simp only [SipserLautemann.verifier, List.any_map, Function.comp_def, id_eq]
+
+private theorem BPPWithOracle_subset_SigmaP_three {O : Set (List Bool)} (hO : O ∈ NP encBits) :
+    BPPWithOracle O enc ⊆ SigmaP 3 enc := by
+  rintro A ⟨p, V, hV, hA⟩
+  have hVerPi2 : {x : α × List Bool | SipserLautemann.verifier enc p V x = true} ∈
+      PiP 2 (encProd enc encBits) :=
+    PWithOracle_subset_PiP_two hO
+      ⟨SipserLautemann.verifier enc p V, sipserLautemann_verifier_oracle hV, fun _ => Iff.rfl⟩
+  have hForallPi2 : {x : α × List Bool |
+      ∀ r : List Bool, r.length = (SipserLautemann.seedPoly p).eval (enc x.1).length →
+        SipserLautemann.verifier enc p V (x.1, x.2 ++ r) = true} ∈
+      PiP 2 (encProd enc encBits) :=
+    mem_PiP_of_forall_append (by decide) (by polytime) hVerPi2
+  refine mem_SigmaP_succ_iff.mpr ⟨SipserLautemann.witnessPoly p, _, hForallPi2, ?_⟩
+  ext a
+  have hAlt := SipserLautemann.isAlternatingVerifier_verifier hA a
+  simp only [List.map_cons, List.map_nil, alternation_true_cons, alternation_false_cons,
+    alternation_nil, List.append_nil] at hAlt
+  exact hAlt
+
+/-- **`BPPpath ⊆ Σ₃ᵖ`** ([Han, Hemaspaandra and Thierauf][HanHemaspaandraThierauf1997] with
+relativized Sipser–Lautemann): combining `BPPpath ⊆ BPP^{SAT}`
+(`Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT`) with `BPP^{SAT} ⊆ Σ₂^{SAT} ⊆ Σ₃ᵖ` places
+`BPPpath` in the third existential level of the polynomial hierarchy. -/
+theorem BPPpath_subset_SigmaP_three : BPPpath enc ⊆ SigmaP 3 enc :=
+  BPPpath_subset_BPPWithOracle_SAT.trans (BPPWithOracle_subset_SigmaP_three image_SAT_mem_NP)
+
+/-- **`BPPpath ⊆ PH`**: immediate corollary of `Cslib.Complexity.BPPpath_subset_SigmaP_three`. -/
+theorem BPPpath_subset_PH : BPPpath enc ⊆ PH enc :=
+  BPPpath_subset_SigmaP_three.trans (SigmaP_subset_PH 3)
+
+/-- Every language decided with a three-quarters halting-branch gap by a fixed finite-control
+counting machine under a polynomial clock belongs to `BPPpath` (and hence to `BPP^{SAT}` via
+`Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT`) [HanHemaspaandraThierauf1997]. Computation
+paths may halt at different lengths up to `clock(|enc a|)`; an all-branches `HaltsWithin` bound
+automatically discharges the positive-sum condition via
+`Turing.MultiTapeCTM.acceptCount_add_rejectCount` and
+`Turing.MultiTapeCTM.HaltsWithin.branches_nonempty`. -/
+theorem mem_BPPpath_of_machine {k : ℕ} {State : Type} [Finite State]
+    (machine : Turing.MultiTapeCTM k Bool State) (clock : Polynomial ℕ) {A : Set α}
+    (h : ∀ a,
+      0 < machine.acceptCount (clock.eval (enc a).length)
+            (Turing.Cfg.init machine.initial (enc a)) +
+          machine.rejectCount (clock.eval (enc a).length)
+            (Turing.Cfg.init machine.initial (enc a)) ∧
+      (a ∈ A →
+        3 * machine.rejectCount (clock.eval (enc a).length)
+              (Turing.Cfg.init machine.initial (enc a)) ≤
+            machine.acceptCount (clock.eval (enc a).length)
+              (Turing.Cfg.init machine.initial (enc a))) ∧
+      (a ∉ A →
+        3 * machine.acceptCount (clock.eval (enc a).length)
+              (Turing.Cfg.init machine.initial (enc a)) ≤
+            machine.rejectCount (clock.eval (enc a).length)
+              (Turing.Cfg.init machine.initial (enc a)))) :
+    A ∈ BPPpath enc :=
+  ⟨_, machine.acceptCount_mem_SharpP enc clock,
+    _, machine.rejectCount_mem_SharpP enc clock, h⟩
 
 end Cslib.Complexity

@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-public import CslibFrontier.Algorithms.WordRAM.NatLog
-public import CslibFrontier.Algorithms.WordRAM.NatNthRoot
+public import CslibFrontier.Computability.WordRAM.NatLog
+public import CslibFrontier.Computability.WordRAM.NatNthRoot
 public import CslibFrontier.Foundations.NumberTheory.AKS.Criterion
 
 /-!
@@ -21,7 +20,7 @@ Step 1 of the AKS algorithm [Agrawal, Kayal, Saxena, Section 4][AKS2004] asks wh
 for some `b > 1`. For `n ≥ 2` such an `a` is at least `2`, so `b ≤ log₂ n`, and `n` is a `b`-th
 power exactly when `Nat.nthRoot b n ^ b = n` (`Cslib.AKS.isPerfectPower_iff_nthRoot`). The program
 computes `⌊log₂ n⌋`, and for each `b` from `2` to `⌊log₂ n⌋` takes the `b`-th root by binary search
-(`Cslib.Algorithms.WordRAM.NatNthRoot.program`) and compares its capped `b`-th power with `n`.
+(`Cslib.WordRAM.NatNthRoot.program`) and compares its capped `b`-th power with `n`.
 Every intermediate value is at most `n² + 2n + 1`.
 
 ## Main definitions
@@ -160,7 +159,7 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
       with y₂ ⟨⟨hy₂lo, hy₂n, hy₂k, hy₂o, hy₂t, hy₂m⟩, hout₂⟩
     wram_simp [hb, hy₁n] at hy₂lo hy₂n hy₂k hy₂o hy₂t
     wram_call (NatNthRoot.CapPow.exec (w := w)) renamed
-      [hy₂lo, hy₂k, hy₂n, ha1]
+      [hy₂lo, hy₂k, hy₂n, ha1, hfit.of_le (by nlinarith : a ≤ N * N + 2 * N + 2)]
       with y₃ ⟨⟨-, hpeq, -, hy₃k, hy₃n, hy₃o, hy₃m⟩, hout₃⟩
     wram_simp [hy₂lo, hy₂k, hy₂n] at hpeq hy₃k hy₃n hy₃o
     have hy₃p : y₃.regs p = a ^ b := hpeq hale

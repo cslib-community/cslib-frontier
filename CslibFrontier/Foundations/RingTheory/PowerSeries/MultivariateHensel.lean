@@ -84,6 +84,9 @@ public section
 namespace Cslib.RingTheory.PowerSeries
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero
+  isUnit_iff_totalDegree_eq_zero_of_ne_zero)
+open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
 
 /-! ### Directional affine preprocessing and specialization at $x = 0$ -/
 
@@ -1017,7 +1020,7 @@ theorem exists_valid_preproc_infinite_ext {F L : Type*} [Field F] [Field L] [Inf
       (((lastVariableEquiv F n).injective (h0.trans (map_zero _).symm)).trans (map_zero _).symm))
   have hres {Q : Polynomial R_AX} (h : ¬ P_G ∣ Q) : Polynomial.resultant P_G Q ≠ 0 :=
     resultant_ne_zero_of_isCoprime_map_fractionRing <|
-      Polynomial.isCoprime_map_fractionRing_of_isRelPrime (hPG_irr.isRelPrime_iff_not_dvd.mpr h)
+      isCoprime_map_fractionRing_of_isRelPrime (hPG_irr.isRelPrime_iff_not_dvd.mpr h)
   have hR₁_ne : Polynomial.resultant P_G P_G.derivative ≠ 0 := hres fun hdvd =>
     (Polynomial.natDegree_derivative_lt (hPG_deg.symm ▸ hm_ne)).not_ge
       (Polynomial.natDegree_le_of_dvd hdvd hPG_der_ne)
@@ -1419,7 +1422,7 @@ theorem truncTotal_prod_eq_truncateTotalDegree {ι R : Type*} [CommRing R] {n : 
   by_cases hu : u.degree ≤ d
   · rw [ite_eq_left hu, ← sub_eq_zero]
     have h0 := (MvPolynomial.mem_pow_idealOfVars_iff' ..).mp hmem u (Nat.lt_succ_of_le hu)
-    rwa [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply] at h0
+    rwa [AddMonoidAlgebra.coeff_sub, sub_apply] at h0
   · rw [ite_eq_right hu, MvPowerSeries.coeff_truncTotal_eq_ite, ite_eq_right (by omega)]
 
 /-- Vieta constant-term identity for multivariate Hensel roots of a preprocessed polynomial:

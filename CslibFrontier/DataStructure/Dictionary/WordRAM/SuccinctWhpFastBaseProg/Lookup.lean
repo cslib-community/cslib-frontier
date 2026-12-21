@@ -100,10 +100,7 @@ private theorem realizes_matchesKeyGen :
       MatchesKeyPre
       (fun _ _ => 0) := by
   unfold matchesKeyGenProg
-  have hrb := realizes_readBktFieldGen
-  have hps := realizes_physSlotGen
-  have hrq := realizes_readQuotGen
-  realize
+  realize [realizes_readBktFieldGen, realizes_physSlotGen, realizes_readQuotGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, ⟨b, q_val⟩⟩, ⟨b_cand, loc⟩⟩
     dsimp only at *
@@ -203,9 +200,7 @@ private theorem realizes_probeBufCandGen :
       ProbeBufCandPre
       (fun _ _ => 0) := by
   unfold probeBufCandGenProg
-  have hbl := realizes_bufLookupGen
-  have hmk := realizes_matchesKeyGen
-  realize
+  realize [realizes_bufLookupGen, realizes_matchesKeyGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, ep⟩, ⟨b, q_val⟩⟩, rKey⟩
     try dsimp only at *
@@ -269,11 +264,8 @@ private theorem realizes_probeLiveLookupGen :
           ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) mapFn)
       (fun _ _ => 0) := by
   unfold probeLiveLookupGenProg
-  have hrs := realizes_readLiveSaltIdxGen
-  have hmh := realizes_mkHashRtGen
-  have hfp := realizes_fpOfSaltOptRt
-  have hbt := realizes_btreeLookupGen
-  realize
+  realize [realizes_readLiveSaltIdxGen, realizes_mkHashRtGen, realizes_fpOfSaltOptRt,
+    realizes_btreeLookupGen]
   all_goals (
     rcases d with ⟨⟨wp, base⟩, ⟨b, u_val⟩⟩
     dsimp only at *
@@ -367,9 +359,7 @@ private theorem realizes_probeLiveCandGen :
       ProbeLiveCandPre
       (fun _ _ => 0) := by
   unfold probeLiveCandGenProg
-  have hpl := realizes_probeLiveLookupGen
-  have hmk := realizes_matchesKeyGen
-  realize
+  realize [realizes_probeLiveLookupGen, realizes_matchesKeyGen]
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, ⟨b, q_val⟩⟩, u_val⟩
     dsimp only at *
@@ -463,10 +453,7 @@ private theorem realizes_probeOldBufCandGen :
       ProbeOldBufCandPre
       (fun _ _ => 0) := by
   unfold probeOldBufCandGenProg
-  have hrh := realizes_readHdr
-  have hro := realizes_readOldEp
-  have hpb := realizes_probeBufCandGen
-  realize
+  realize [realizes_readHdr, realizes_readOldEp, realizes_probeBufCandGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, ⟨b, q_val⟩⟩, rKey⟩
     dsimp only at *
@@ -479,8 +466,8 @@ private theorem realizes_probeOldBufCandGen :
       (F := base + largeSpaceWhp c U V w n_max)
       (Nat.add_lt_add_left
         ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
-      hce_or hrep.2.2.2.1 (s := s)
-    simp only [hst_st, hst_res, hrep.2.2.2.2.2.1, hro_st, hro_res] at *
+      hce_or hrep.header.curEp (s := s)
+    simp only [hst_st, hst_res, hrep.header.rebStage, hro_st, hro_res] at *
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr (by decide)
@@ -509,7 +496,7 @@ private theorem probeOldBufCandGenProg_spec {c U V w n_max base b q_val rKey : �
       (2 * cTabWhp c + 16) := by
   have hst := CostBoundedStep.of (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide))
-  rw [hrep.2.2.2.2.2.1] at hst
+  rw [hrep.header.rebStage] at hst
   unfold probeOldBufCandGenProg
   simp only [pure_bind]
   by_cases hle3 : fs.rebStage ≤ 3
@@ -518,7 +505,7 @@ private theorem probeOldBufCandGenProg_spec {c U V w n_max base b q_val rKey : �
       (F := base + largeSpaceWhp c U V w n_max)
       (Nat.add_lt_add_left
         ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
-      hce_or hrep.2.2.2.1 (s := s))
+      hce_or hrep.header.curEp (s := s))
     exact .weaken (hst.bind (.if_pos hle3 (hro.bind (probeBufCandGenProg_spec henv
       (fs.oldEp_or hce_or) hrep hv_old hb hcnt_le hbp_v)))) (by rw [ite_eq_left hle3])
   · exact .weaken (hst.bind (.if_neg hle3 (.pure s _))) (by rw [ite_eq_right hle3])
@@ -549,13 +536,8 @@ theorem realizes_fastFindLocBqGen :
         ValidFastMemPre w wp base s ∧ b < wpM wp.1)
       (fun _ _ => 0) := by
   unfold fastFindLocBqGenProg
-  have hmh := realizes_mkHashRtGen
-  have hrk := realizes_fpReducedKeyOptRt
-  have hrh := realizes_readHdr
-  have hpb := realizes_probeBufCandGen
-  have hpo := realizes_probeOldBufCandGen
-  have hpl := realizes_probeLiveCandGen
-  realize
+  realize [realizes_mkHashRtGen, realizes_fpReducedKeyOptRt, realizes_readHdr,
+    realizes_probeBufCandGen, realizes_probeOldBufCandGen, realizes_probeLiveCandGen]
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, ⟨b, q_val⟩⟩, u_val⟩
     dsimp only at *
@@ -581,7 +563,7 @@ theorem realizes_fastFindLocBqGen :
       hbp_v (q_val := q_val) (rKey := rKey) (s := s)).clientState_eq
     have hc2_st (rKey : ℕ) := (probeOldBufCandGenProg_spec henv hrep hv.curEp_or hbo_fn
       hb hcnt_le hbp_v (q_val := q_val) (rKey := rKey) (s := s)).clientState_eq
-    simp only [mkWhpParams_fst, hmh_st, hmh_res, hrk_st, hce_st, hce_res, hrep.2.2.2.1,
+    simp only [mkWhpParams_fst, hmh_st, hmh_res, hrk_st, hce_st, hce_res, hrep.header.curEp,
       hc1_st, hc2_st] at *
     first
     | exact henv.fits_const (by decide)
@@ -624,7 +606,7 @@ theorem fastFindLocBqGenProg_spec {c U V w n_max base : ℕ}
   simp only [u.isLt, ↓reduceDIte, Fin.eta] at hrk
   have hce := CostBoundedStep.of (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide))
-  rw [hrep.2.2.2.1] at hce
+  rw [hrep.header.curEp] at hce
   obtain ⟨_, _, curMap, hv_cur, _⟩ := hv.bufCur_valid
   have hbo_fn : fs.rebStage ≤ 3 → ∃ oldMap,
       ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap := fun hle3 => by
@@ -672,12 +654,8 @@ theorem realizes_fastQueryGen :
       (fun w ((wp, base), u_val) s => ValidFastMemPre w wp base s ∧ u_val < wpU wp.1)
       (fun _ _ => 0) := by
   unfold fastQueryGenProg
-  have hmh := realizes_mkHashRtGen
-  have hfs := realizes_feistelSplitRt
-  have hfl := realizes_fastFindLocBqGen
-  have hps := realizes_physSlotGen
-  have hrv := realizes_readValGen
-  realize
+  realize [realizes_mkHashRtGen, realizes_feistelSplitRt, realizes_fastFindLocBqGen,
+    realizes_physSlotGen, realizes_readValGen]
   all_goals (
     rcases d with ⟨⟨wp, base⟩, u_val⟩
     dsimp only at *

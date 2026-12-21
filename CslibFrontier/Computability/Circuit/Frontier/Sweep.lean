@@ -109,7 +109,8 @@ def transition (t : ℕ) (x : ι → U) : M × M × (P.newly t → U) :=
   (P.message t x, P.message (t + 1) x, (P.newly t).domRestrict x)
 
 /-- The number of transitions taken by inputs of `S`, summed over the steps of the sweep. -/
-noncomputable def transitionCount : ℕ :=
+@[nolint unusedArguments]
+noncomputable def transitionCount [Finite ι] [Finite U] : ℕ :=
   ∑ t ∈ Finset.range P.length, (P.transition t '' S).ncard
 
 /-- Counting transitions by what determines them: if on `S` the transition at step `t` is a
@@ -333,8 +334,10 @@ theorem ncard_le_mul_transitionCount [Finite ι] [Finite U] {KL KR : ℕ} (hKL :
         exact image_mono fun y hy => hy.1
     _ = (KL - 1) * (KR - 1) * P.transitionCount := (Finset.mul_sum ..).symm
 
-/-- **The frontier counting lemma.** A `K`-rectangle-free set with at least `K` elements has at
-most `(K - 1) ^ 2` elements per transition of any of its sweeps. -/
+/-- **The frontier counting lemma.** For any sweep `P` of a `K`-rectangle-free set `S` with at least
+`K` elements, `S.ncard ≤ (K - 1) ^ 2 * P.transitionCount`. At most `(K - 1) ^ 2` inputs are
+charged to a given step and take a given transition there.
+Other inputs may take the same transition. -/
 theorem ncard_le [Finite ι] [Finite U] {K : ℕ} (hS : RectangleFree S K) (hK : K ≤ S.ncard) :
     S.ncard ≤ (K - 1) ^ 2 * P.transitionCount := by
   rcases S.eq_empty_or_nonempty with rfl | hne

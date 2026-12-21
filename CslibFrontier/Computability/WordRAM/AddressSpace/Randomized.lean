@@ -31,13 +31,12 @@ delegates directly to `Cslib.WordRAM.AddressSpace.step`.
 
 Expected running time (`Cslib.WordRAM.AddressSpace.expectedTime`) sums `PMF.toOuterMeasure` of
 `(Outcome.haltedSet ι r)ᶜ` (both `.next` and `.fault`) across all step horizons. Unlike
-`Cslib.WordRAM.expectedTime` and `Cslib.WordRAM.Resizable.expectedTimeDemonic` (which sum only
-active running mass so faulting contributes `0`), summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to
-faulting runs as well as diverging runs, and agrees identically with summing active `.next` mass on
-every `RandFaultFree` execution.
+`Cslib.WordRAM.expectedTime` (which sums only active running mass so faulting contributes `0`),
+summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to faulting runs as well as diverging runs, and
+agrees identically with summing active `.next` mass on every `RandFaultFree` execution.
 
-This module is original infrastructure for tracking issue `#13293` and stays independent of
-`Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
+This module is original infrastructure and stays independent of
+`Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main definitions
 
@@ -73,8 +72,10 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.runRand_mapSimulates_ofHom`: invariance under address space capability
   weakening and basis homomorphisms (including faulting runs).
 * `Cslib.WordRAM.AddressSpace.evalRand_haltedIn_mono`,
+  `Cslib.WordRAM.AddressSpace.evalRand_haltedIn_compl_anti`,
   `Cslib.WordRAM.AddressSpace.not_mem_support_of_iSup_haltedIn_eq_one`: monotonicity of halting-set
-  mass and exclusion of outside absorbing outcomes when limiting halting mass equals `1`.
+  mass, antitonicity of its complement, and exclusion of outside absorbing outcomes when limiting
+  halting mass equals `1`.
 * `Cslib.WordRAM.AddressSpace.expectedTime_le_of_halted`,
   `Cslib.WordRAM.AddressSpace.expectedTime_eq_top_of_fault`,
   `Cslib.WordRAM.AddressSpace.RandFaultFree.expectedTime_eq_tsum_next`,
@@ -437,10 +438,9 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
 
 /-- Expected running time of `p` from `s` at CPU width `w`, defined as the tail sum of
 `(Outcome.haltedSet ι r)ᶜ` probability mass across all step horizons. Unlike
-`Cslib.WordRAM.expectedTime` and `Cslib.WordRAM.Resizable.expectedTimeDemonic` (which sum only
-active running mass so faulting contributes `0`), summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to
-faulting runs as well as diverging runs, and agrees identically with summing active `.next` mass on
-every `RandFaultFree` execution. -/
+`Cslib.WordRAM.expectedTime` (which sums only active running mass so faulting contributes `0`),
+summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to faulting runs as well as diverging runs, and
+agrees identically with summing active `.next` mass on every `RandFaultFree` execution. -/
 @[expose] noncomputable def expectedTime [DecidableEq ι] (w : ℕ) (p : Program σ B r)
     (s : State ι r) : ℝ≥0∞ :=
   ∑' t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedSet ι r)ᶜ
@@ -481,6 +481,17 @@ theorem evalRand_haltedIn_mono [DecidableEq ι] (w : ℕ) (p : Program σ B r) (
     obtain ⟨st, _, rfl⟩ := hcfg
     exact absorbing_mass_mono (s := s) (fun k => runRand_halted w p k st) hle
   · simp [hcfg]
+
+/-- Probability mass of not having halted in `E` is antitone in the step horizon. -/
+theorem evalRand_haltedIn_compl_anti [DecidableEq ι] (w : ℕ) (p : Program σ B r) (s : State ι r)
+    (E : Set (AddressSpaceStore ι)) :
+    Antitone fun t => (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E)ᶜ := by
+  intro t₁ _ hle
+  refine (ENNReal.add_le_add_iff_left
+    (Cslib.Probability.PMF.toOuterMeasure_ne_top (evalRand w p t₁ s) (Outcome.haltedIn E))).mp ?_
+  exact (add_le_add (evalRand_haltedIn_mono w p s E hle) le_rfl).trans_eq
+    ((Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal _ _).trans
+      (Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal _ _).symm)
 
 /-- If `evalRand` halts in `E` with limiting probability `1`, no absorbing outcome outside
 `Outcome.haltedIn E` can lie in the support at any finite horizon. -/

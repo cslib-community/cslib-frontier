@@ -13,44 +13,53 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 /-!
 # The smoothing filtration of a lattice
 
-For a `ℤ`-submodule `Λ` of a real inner product space, `ZLattice.spanDual Λ` is the dual of `Λ`
-taken inside the real span of `Λ`: the vectors `y` of that span with `⟪y, x⟫ ∈ ℤ` for every
-`x ∈ Λ`. Unlike `LinearMap.BilinForm.dualSubmodule`, this is the right dual for lattices of
-arbitrary rank, and it agrees with `dualSubmodule` on full-rank lattices
-(`ZLattice.spanDual_eq_dualSubmodule`).
+For a `ℤ`-submodule `Λ` of a real inner product space, `Cslib.ForMathlib.ZLattice.spanDual Λ` is
+the dual of `Λ` taken inside the real span of `Λ`: the vectors `y` of that span with `⟪y, x⟫ ∈ ℤ`
+for every `x ∈ Λ`. Unlike `LinearMap.BilinForm.dualSubmodule`, this is the right dual for lattices
+of arbitrary rank, and it agrees with `dualSubmodule` on full-rank lattices
+(`Cslib.ForMathlib.ZLattice.spanDual_eq_dualSubmodule`).
 
 Following Definitions 3.1, 3.4 and 3.6 of the second paper of `anthropics/formal-math/lattices`
 (*Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*), a lattice `Λ`
-is smooth at width `s` relative to `ε` (`ZLattice.IsSmooth`) when every subgroup `W` of its dual
-has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. The term `L_(s)` of the smoothing filtration of a
-lattice `L` (`ZLattice.smoothTerm`) is the supremum of the smooth subgroups of `L`, and the
-`i`-th smoothing minimum `𝔰_i(L)` (`ZLattice.smoothingMinimum`) is the least width at which
-`L_(s)` has rank at least `i`. Here the rank of a subgroup is the dimension of its real span
-(`ZLattice.spanRank`), which is its rank as a lattice when it is discrete.
+is smooth at positive width `s` relative to `ε` (`Cslib.ForMathlib.ZLattice.IsSmooth`) when every
+subgroup `W` of its dual has mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. The term `L_(s)` of the smoothing
+filtration of a lattice `L` (`Cslib.ForMathlib.ZLattice.smoothTerm`) is the supremum of the smooth
+subgroups of `L`, and the `i`-th smoothing minimum `𝔰_i(L)`
+(`Cslib.ForMathlib.ZLattice.smoothingMinimum`) is the infimum of positive widths for which `L_(s)`
+has rank at least `i`. The rank is the dimension of the real span
+(`Cslib.ForMathlib.ZLattice.spanRank`), which agrees with lattice rank for a discrete subgroup.
 
 The basic comparison with the successive minima goes through lines: a line `ℤ ∙ x` is smooth at
-every width `s ≥ η_ε(ℤ) · ‖x‖` (`ZLattice.isSmooth_span_singleton`), where `η_ε(ℤ)` is the
-smoothing parameter of `ℤ ⊂ ℝ` (`ZLattice.smoothingParameter ZLattice.intLatticeReal ε`). Hence
-every lattice vector `x` lies in `L_(s)` once `s ≥ η_ε(ℤ) · ‖x‖` (`ZLattice.mem_smoothTerm`), and
-`𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` (`ZLattice.smoothingMinimum_le`). At the other end, a full-rank lattice
-is its own filtration term from its smoothing parameter on (`ZLattice.smoothTerm_eq_self`).
+every width `s ≥ η_ε(ℤ) · ‖x‖` (`Cslib.ForMathlib.ZLattice.isSmooth_span_singleton`), where
+`η_ε(ℤ)` is the smoothing parameter of `ℤ ⊂ ℝ`
+(`ZLattice.smoothingParameter ZLattice.intLatticeReal ε`). Hence every lattice vector `x` lies in
+`L_(s)` once `s ≥ η_ε(ℤ) · ‖x‖` (`Cslib.ForMathlib.ZLattice.mem_smoothTerm`), and
+`𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` (`Cslib.ForMathlib.ZLattice.smoothingMinimum_le`). At the other end, a
+full-rank lattice is its own filtration term from its smoothing parameter on
+(`Cslib.ForMathlib.ZLattice.smoothTerm_eq_self`).
 
 ## Main definitions
 
-* `ZLattice.spanDual`: the dual of a lattice inside its real span.
-* `ZLattice.spanRank`: the dimension of the real span of a subgroup.
-* `ZLattice.IsSmooth`: smoothness of a lattice at width `s` relative to `ε` (Definition 3.1).
-* `ZLattice.smoothTerm`: the term `L_(s)` of the smoothing filtration (Definition 3.4).
-* `ZLattice.smoothingMinimum`: the smoothing minimum `𝔰_i(L)` (Definition 3.6).
+* `Cslib.ForMathlib.ZLattice.spanDual`: the dual of a lattice inside its real span.
+* `Cslib.ForMathlib.ZLattice.spanRank`: the dimension of the real span of a subgroup.
+* `Cslib.ForMathlib.ZLattice.IsSmooth`: smoothness of a lattice at width `s` relative to `ε`
+  (Definition 3.1).
+* `Cslib.ForMathlib.ZLattice.smoothTerm`: the term `L_(s)` of the smoothing filtration
+  (Definition 3.4).
+* `Cslib.ForMathlib.ZLattice.smoothingMinimum`: the smoothing minimum `𝔰_i(L)` (Definition 3.6).
 
 ## Main results
 
-* `ZLattice.spanDual_eq_dualSubmodule`: on full-rank lattices `spanDual` is `dualSubmodule`.
-* `ZLattice.isSmooth_span_singleton`: `ℤ ∙ x` is smooth at every `s ≥ η_ε(ℤ) · ‖x‖`.
-* `ZLattice.mem_smoothTerm`: `x ∈ L_(s)` for `x ∈ L` and `s ≥ η_ε(ℤ) · ‖x‖`.
-* `ZLattice.smoothTerm_eq_self`: `L_(s) = L` for a full-rank lattice and `s ≥ η_ε(L)`.
-* `ZLattice.smoothingMinimum_le`: `𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` for `i ≤ rk L`.
-* `ZLattice.smoothingMinimum_le_smoothingParameter`: `𝔰_n(L) ≤ η_ε(L)` for `n = rk L`.
+* `Cslib.ForMathlib.ZLattice.spanDual_eq_dualSubmodule`: on full-rank lattices `spanDual` is
+  `dualSubmodule`.
+* `Cslib.ForMathlib.ZLattice.isSmooth_span_singleton`: `ℤ ∙ x` is smooth at every
+  `s ≥ η_ε(ℤ) · ‖x‖`.
+* `Cslib.ForMathlib.ZLattice.mem_smoothTerm`: `x ∈ L_(s)` for `x ∈ L` and `s ≥ η_ε(ℤ) · ‖x‖`.
+* `Cslib.ForMathlib.ZLattice.smoothTerm_eq_self`: `L_(s) = L` for a full-rank lattice and
+  `s ≥ η_ε(L)`.
+* `Cslib.ForMathlib.ZLattice.smoothingMinimum_le`: `𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` for `i ≤ rk L`.
+* `Cslib.ForMathlib.ZLattice.smoothingMinimum_le_smoothingParameter`: `𝔰_n(L) ≤ η_ε(L)` for
+  `n = rk L`.
 
 ## References
 
@@ -64,10 +73,10 @@ is its own filtration term from its smoothing parameter on (`ZLattice.smoothTerm
 
 public section
 
-namespace ZLattice
-
-open Module ProbabilityTheory
+open Module ProbabilityTheory ZLattice
 open scoped RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ZLattice
 
 /-- The rank of a subgroup `W`, measured as the dimension of its real span. For a discrete
 subgroup of a finite-dimensional space this is its rank as a lattice. -/
@@ -93,18 +102,26 @@ theorem spanDual_eq_dualSubmodule (L : Submodule ℤ E) [DiscreteTopology L] [Is
     spanDual L = LinearMap.BilinForm.dualSubmodule (innerₗ E) L := by
   rw [spanDual, IsZLattice.span_top, Submodule.restrictScalars_top, top_inf_eq]
 
-/-- `Λ` is smooth at width `s` relative to `ε`: every subgroup `W` of the dual of `Λ` inside its
-span has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. -/
+/-- `Λ` is smooth at positive width `s` relative to `ε`: every subgroup `W` of the dual of `Λ`
+inside its span has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. -/
 @[expose] def IsSmooth (ε s : ℝ) (Λ : Submodule ℤ E) : Prop :=
-  ∀ W ≤ spanDual Λ, gaussianMass W (1 / s) 0 ≤ (1 + ε) ^ spanRank W
+  0 < s ∧ ∀ W ≤ spanDual Λ, gaussianMass W (1 / s) 0 ≤ (1 + ε) ^ spanRank W
 
 /-- The term `L_(s)` of the smoothing filtration: the supremum of the subgroups of `L` that are
 smooth at width `s` relative to `ε`. -/
 @[expose] noncomputable def smoothTerm (ε : ℝ) (L : Submodule ℤ E) (s : ℝ) : Submodule ℤ E :=
   sSup {Λ | Λ ≤ L ∧ IsSmooth ε s Λ}
 
-/-- The `i`-th smoothing minimum `𝔰_i(L)`: the least positive width at which the filtration term
-`L_(s)` has rank at least `i`. -/
+-- Nonpositive widths admit no smooth subgroup, so the filtration term is trivial.
+private example (ε : ℝ) (L : Submodule ℤ E) {s : ℝ} (hs : s ≤ 0) :
+    smoothTerm ε L s = ⊥ := by
+  apply le_bot_iff.mp
+  unfold smoothTerm
+  exact sSup_le fun _ h => (hs.not_gt h.2.1).elim
+
+/-- The `i`-th smoothing minimum is the infimum of positive widths at which `L_(s)` has
+rank at least `i`. It is zero for `i = 0` and also when no width qualifies, by the empty
+real infimum convention. Attainment is a separate question. -/
 @[expose] noncomputable def smoothingMinimum (ε : ℝ) (L : Submodule ℤ E) (i : ℕ) : ℝ :=
   sInf {s | 0 < s ∧ i ≤ spanRank (smoothTerm ε L s)}
 
@@ -141,18 +158,8 @@ private theorem eq_smul_of_mem_span_singleton {x w : E} (hx : x ≠ 0)
   have hx2 : ‖x‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.2 hx)
   rw [real_inner_smul_left, real_inner_self_eq_norm_sq, mul_div_cancel_right₀ c hx2]
 
-/-- The integer lattice `ℤ ⊂ ℝ` lies in its own dual. -/
-private theorem intLatticeReal_le_dualSubmodule :
-    intLatticeReal ≤ LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal := by
-  intro a ha
-  rw [LinearMap.BilinForm.mem_dualSubmodule]
-  intro b hb
-  obtain ⟨m, rfl⟩ := (mem_intLatticeReal_iff a).1 ha
-  obtain ⟨n, rfl⟩ := (mem_intLatticeReal_iff b).1 hb
-  exact Submodule.mem_one.2 ⟨m * n, by simp [mul_comm]⟩
-
-/-- Below the smoothing parameter of `ℤ`, the integer theta sum `∑ₖ exp(-π t² k²)` is at most
-`1 + ε`. -/
+/-- At or above the smoothing parameter of `ℤ`, the integer theta sum `∑ₖ exp(-π t² k²)`
+is at most `1 + ε`. -/
 private theorem tsum_gaussianWeight_int_le {ε t : ℝ} (hε : 0 < ε)
     (ht : smoothingParameter intLatticeReal ε ≤ t) :
     ∑' k : ℤ, gaussianWeight (1 / t) (k : ℝ) ≤ 1 + ε := by
@@ -164,7 +171,7 @@ private theorem tsum_gaussianWeight_int_le {ε t : ℝ} (hε : 0 < ε)
     rw [gaussianMass, ← intLatticeRealEquiv.toEquiv.tsum_eq]
     simp
   rw [hZ]
-  linarith [gaussianMass_mono_submodule intLatticeReal_le_dualSubmodule (one_div_pos.2 htpos)]
+  linarith [gaussianMass_mono_submodule dualSubmodule_intLatticeReal.ge (one_div_pos.2 htpos)]
 
 /-- A line `ℤ ∙ x` is smooth at every width `s ≥ η_ε(ℤ) · ‖x‖`. -/
 theorem isSmooth_span_singleton {ε s : ℝ} (hε : 0 < ε) {x : E} (hx : x ≠ 0)
@@ -172,6 +179,7 @@ theorem isSmooth_span_singleton {ε s : ℝ} (hε : 0 < ε) {x : E} (hx : x ≠ 
     IsSmooth ε s (Submodule.span ℤ {x}) := by
   have hxpos : 0 < ‖x‖ := norm_pos_iff.2 hx
   have ht : smoothingParameter intLatticeReal ε ≤ s / ‖x‖ := (le_div_iff₀ hxpos).2 hs
+  refine ⟨(mul_pos (smoothingParameter_pos intLatticeReal hε) hxpos).trans_le hs, ?_⟩
   intro W hW
   rcases eq_or_ne W ⊥ with rfl | hW0
   · rw [gaussianMass_bot]
@@ -238,7 +246,7 @@ theorem smoothTerm_eq_self {ε s : ℝ} (hε : 0 < ε) (hs : smoothingParameter 
   have hspos : 0 < s := (smoothingParameter_pos L hε).trans_le hs
   have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
     discreteTopology_dualSubmodule L
-  refine le_antisymm (smoothTerm_le ε L s) (le_smoothTerm le_rfl fun W hW ↦ ?_)
+  refine le_antisymm (smoothTerm_le ε L s) (le_smoothTerm le_rfl ⟨hspos, fun W hW ↦ ?_⟩)
   rcases eq_or_ne W ⊥ with rfl | hW0
   · rw [gaussianMass_bot]
     exact one_le_pow₀ (by linarith)
@@ -285,4 +293,4 @@ theorem smoothingMinimum_le_smoothingParameter {ε : ℝ} (hε : 0 < ε) :
 
 end FiniteDimensional
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

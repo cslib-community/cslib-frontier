@@ -51,8 +51,9 @@ triangle inequality.
 ## Limitations
 
 The algorithm is a pure Lean function over a list of points; no machine-level Word-RAM running
-time is certified (tracked in `#9248`). As noted above, the threshold subroutine uses a greedy
-`2r`-packing rather than constructing the explicit graph square `(thresholdGraph d r)²`.
+time is certified (an open item in `roadmap/algorithms.md`). As noted above, the threshold
+subroutine uses a greedy `2r`-packing rather than constructing the explicit graph square
+`(thresholdGraph d r)²`.
 
 ## Main definitions
 
@@ -87,6 +88,8 @@ public section
 
 namespace Cslib.Algorithms.Lean.KCenter
 
+open Cslib.ForMathlib.SimpleGraph (IsDominatingSet isDominatingSet_iff)
+
 variable {V α : Type*}
 
 /-! ### Threshold graph -/
@@ -117,8 +120,8 @@ theorem thresholdGraph_adj_iff (hsymm : ∀ x y, d x y = d y x) {u v : V} :
 has radius at most `r` exactly when it dominates `thresholdGraph d r`. -/
 theorem radius_le_coe_iff_isDominatingSet [Fintype V] [Nonempty V]
     (hsymm : ∀ x y, d x y = d y x) (hself : ∀ v, d v v ≤ r) {S : Finset V} :
-    radius d S ≤ (r : WithTop α) ↔ (thresholdGraph d r).IsDominatingSet (S : Set V) := by
-  simp only [radius_le_coe_iff, SimpleGraph.isDominatingSet_iff, Finset.mem_coe,
+    radius d S ≤ (r : WithTop α) ↔ IsDominatingSet (thresholdGraph d r) (S : Set V) := by
+  simp only [radius_le_coe_iff, isDominatingSet_iff, Finset.mem_coe,
     thresholdGraph_adj_iff hsymm]
   refine forall_congr' fun v => ⟨fun ⟨c, hc, hvc⟩ => ?_, fun h => ?_⟩
   · by_cases hEq : v = c
@@ -245,8 +248,8 @@ theorem isIndepSet_thresholdCenters {d : V → V → α} (hsymm : ∀ x y, d x y
 `thresholdGraph d (2 * r)` (so it is a maximal independent set of `thresholdGraph d (2 * r)`). -/
 theorem isDominatingSet_thresholdCenters {d : V → V → α} (hsymm : ∀ x y, d x y = d y x)
     {P : List V} (hP : ∀ v, v ∈ P) (r : α) :
-    (thresholdGraph d (2 * r)).IsDominatingSet (thresholdCenters d P r : Set V) := by
-  rw [SimpleGraph.isDominatingSet_iff]
+    IsDominatingSet (thresholdGraph d (2 * r)) (thresholdCenters d P r : Set V) := by
+  rw [isDominatingSet_iff]
   intro v
   rcases thresholdPacking_cover_or_mem d r P (hP v) with hv | ⟨c, hc, hvc⟩
   · exact Or.inl (Finset.mem_coe.2 (List.mem_toFinset.2 hv))

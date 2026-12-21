@@ -34,7 +34,8 @@ whose parameters `m ≥ 150 β B² / ε²` and `r = ε / (3 B²)` give an excess
 `ε / 3 + 0.96 ε` with the factor `48` but `ε / 3 + ε / 10` with `5`.
 
 Smoothness is stated as differentiability of every loss together with a `β`-Lipschitz `fderiv`,
-on the whole space: self-boundedness (`norm_sq_le_of_lipschitzWith_hasFDerivAt`) evaluates the
+on the whole space: self-boundedness
+(`Cslib.ForMathlib.norm_sq_le_of_lipschitzWith_hasFDerivAt`) evaluates the
 loss off the set the rule minimizes over.
 
 ## Main results
@@ -64,6 +65,8 @@ loss off the set the rule minimizes over.
 public section
 
 open MeasureTheory Set
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sq image_le_of_lipschitzWith_hasFDerivAt
+  norm_sq_le_of_lipschitzWith_hasFDerivAt)
 
 namespace Cslib.MachineLearning
 
@@ -130,7 +133,7 @@ theorem IsRLM.mul_sub_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {R : E 
   have hX := hstep (S i) (A S) (A (Function.update S i z'))
   have hY := hstep z' (A (Function.update S i z')) (A S)
   rw [norm_sub_rev] at hY
-  have h := smooth_gap_arith (s := σ * m) β.property hβ (norm_nonneg _) (Real.sqrt_nonneg _)
+  have h := smooth_gap_arith (s := σ * m) β.val_nonneg hβ (norm_nonneg _) (Real.sqrt_nonneg _)
     hgrowth hX hY
   rw [Real.sq_sqrt (by have := hnonneg (A S) (S i); positivity),
     Real.sq_sqrt (by have := hnonneg (A (Function.update S i z')) z'; positivity)] at h
@@ -288,7 +291,7 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
     nlinarith [pow_pos hB 2]
   have hβ : 2 * (β : ℝ) ≤ r * m := by
     have : 0 ≤ (1 - ε) * (r * m) := mul_nonneg (by linarith) (by positivity)
-    nlinarith [β.property]
+    nlinarith [β.val_nonneg]
   have hc : 5 * (β : ℝ) / (r * m) ≤ ε / 10 := by
     rw [div_le_div_iff₀ (by cast_nlinarith) (by norm_num)]
     linarith

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
@@ -16,7 +17,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo
@@ -77,8 +77,7 @@ To discharge the efficiency requirements of [BonehShoup2023], Definitions 2.9 an
 
 * `Cslib.Crypto.ajtaiHash`: Ajtai's linear hash function on integer vectors.
 * `Cslib.Crypto.IsAjtaiCollision`: a collision in `[0, β]^m`.
-* `Cslib.Crypto.ajtaiCollisionExperiment`, `Cslib.Crypto.ajtaiAdvantage`: the typed
-  collision-finding experiment at one instance, and its success probability.
+* `Cslib.Crypto.ajtaiCollisionExperiment`: the typed collision-finding experiment at one instance.
 * `Cslib.Crypto.collisionToSIS`: the SIS solver built from a typed collision finder.
 * `Cslib.Crypto.SISParams.AjtaiFinder`, `Cslib.Crypto.SISParams.AjtaiFinder.IsPPT`: family-level
   typed collision finders and their uniform strict PPT efficiency predicate.
@@ -203,20 +202,15 @@ noncomputable def ajtaiCollisionExperiment (β : ℕ)
   let (x, y) ← F A
   return decide (IsAjtaiCollision A β x y)
 
-/-- The collision-finding advantage of `F`: its success probability in
-`ajtaiCollisionExperiment`. -/
-noncomputable def ajtaiAdvantage (β : ℕ)
-    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp ((Fin m → ℤ) × (Fin m → ℤ))) : ℝ≥0 :=
-  Game.succProbability (ProbComp.eval (ajtaiCollisionExperiment q β F))
-
 /-- Every typed collision finder's advantage is at most the SIS advantage of `collisionToSIS`, for
 every nonzero modulus, dimension and bound. This is the concrete step of
 [GoldreichGoldwasserHalevi1996], Theorem 2, for inputs in `[0, β]^m` instead of `{0,1}^m`: the
 difference of a collision in `[0, β]^m` is a SIS solution with bound `β`. -/
 theorem ajtaiAdvantage_le_sisAdvantage (β : ℕ)
     (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp ((Fin m → ℤ) × (Fin m → ℤ))) :
-    ajtaiAdvantage q β F ≤ sisAdvantage q β (collisionToSIS F) := by
-  simp only [ajtaiAdvantage, sisAdvantage, ajtaiCollisionExperiment, sisExperiment,
+    Game.succProbability (ProbComp.eval (ajtaiCollisionExperiment q β F)) ≤
+      Game.succProbability (ProbComp.eval (sisExperiment q β (collisionToSIS F))) := by
+  simp only [ajtaiCollisionExperiment, sisExperiment,
     collisionToSIS, bind_assoc, ProbComp.eval_bind]
   exact Game.succProbability_bind_mono_on_support _ fun A _ =>
     Game.succProbability_bind_mono_on_support _ fun ⟨x, y⟩ _ => by
@@ -288,9 +282,10 @@ theorem succProbability_collisionGameFor_ajtaiWordHash_le (F : CollisionFinderFo
     {κ : ℕ} (hβ : 1 ≤ P.β κ) :
     Game.succProbability (collisionGameFor (ajtaiSetup P) (ajtaiWordHash P)
         (fun _ d s => s.length == P.m d.secParam) F κ) ≤
-      sisAdvantage (P.q κ) (P.β κ) (ajtaiWordCollisionToSIS P F κ) := by
+      Game.succProbability
+        (ProbComp.eval (sisExperiment (P.q κ) (P.β κ) (ajtaiWordCollisionToSIS P F κ))) := by
   refine le_trans ?_ (ajtaiAdvantage_le_sisAdvantage (P.q κ) (P.β κ) _)
-  simp only [collisionGameFor, Game.withSetup, collisionExperiment, ajtaiSetup, ajtaiAdvantage,
+  simp only [collisionGameFor, Game.withSetup, collisionExperiment, ajtaiSetup,
     ajtaiCollisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
     PMF.bind_map, Function.comp_def]
   refine Game.succProbability_bind_mono_on_support _ fun A _ =>
@@ -389,18 +384,20 @@ def SISParams.AjtaiFinder.IsPPT {P : SISParams} (F : P.AjtaiFinder) : Prop :=
     (fun p => (SIS.encodeVec p.1, SIS.encodeVec p.2)) <$> F x.secParam x.matrix
 
 /-- Decode two framed sign-magnitude integer lists, subtract them coordinatewise, and re-encode. -/
-private def subEncodedVecs (p : List Bool × List Bool) : List Bool :=
+def subEncodedVecs (p : List Bool × List Bool) : List Bool :=
   encList encIntBin
     (((Decoder.list Decoder.intBin).decode p.1).zip
       ((Decoder.list Decoder.intBin).decode p.2) |>.map fun q => q.1 - q.2)
 
-private theorem subEncodedVecs_encodeVec {m : ℕ} (u v : Fin m → ℤ) :
+/-- `subEncodedVecs` computes `SIS.encodeVec (u - v)` from `(SIS.encodeVec u, SIS.encodeVec v)`. -/
+theorem subEncodedVecs_encodeVec {m : ℕ} (u v : Fin m → ℤ) :
     subEncodedVecs (SIS.encodeVec u, SIS.encodeVec v) = SIS.encodeVec (u - v) := by
   simp only [subEncodedVecs, SIS.encodeVec, Decoder.decode_enc]
   refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun i h₁ _ => ?_)
   simp
 
-private theorem computableInPolyTime_subEncodedVecs :
+/-- `subEncodedVecs` is computable in deterministic polynomial time. -/
+theorem computableInPolyTime_subEncodedVecs :
     ComputableInPolyTime subEncodedVecs (encProd encBits encBits) encBits := by
   have _ := (Decoder.list Decoder.intBin).computableInPolyTime
   have hlist : ComputableInPolyTime
@@ -429,7 +426,8 @@ PPT typed collision finder `F : P.AjtaiFinder` has negligible collision-finding 
 `CollisionResistantForOn` theorem over `{0, 1}^m` ([GoldreichGoldwasserHalevi1996], Theorem 2),
 see `SIS.collisionResistantForOn_ajtaiWordHash`. -/
 theorem ajtaiAdvantage_negligible_of_sis (hSIS : SIS P) (F : P.AjtaiFinder) (hF : F.IsPPT) :
-    Negligible fun κ => ajtaiAdvantage (P.q κ) (P.β κ) (F κ) :=
+    Negligible fun κ =>
+      Game.succProbability (ProbComp.eval (ajtaiCollisionExperiment (P.q κ) (P.β κ) (F κ))) :=
   negligible_of_le (hSIS (fun κ => collisionToSIS (F κ)) (isPPT_collisionToSIS hF))
     fun κ => ajtaiAdvantage_le_sisAdvantage (P.q κ) (P.β κ) (F κ)
 

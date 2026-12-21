@@ -3,7 +3,7 @@
 
 Usage: python3 scripts/check_reduction_witnesses.py [--base REF | --all | --report]
            [--list [PREFIX]] [--advisory] [--update-baseline] [--json FILE] [--summary-json]
-           [--no-build-check] [--baseline FILE]
+           [--no-build-check] [--scan-output FILE] [--baseline FILE]
        python3 scripts/check_reduction_witnesses.py --check-gap-ratchet [--base REF]
            [--root DIR] [--baseline FILE]
 
@@ -163,30 +163,29 @@ import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
+from reduction_witnesses_format import (  # noqa: E402
+    BASELINE_REL,
+    CONSUMERS,
+    EQUALITY_MODULE,
+    FIELDS,
+    INSTANCE,
+    KINDS,
+    OPTIONAL,
+    SCOPE,
+    TAGS,
+    VIA,
+    VIA_FIELDS,
+    baseline_text,
+    valid_entry,
+)
 
-BASELINE = ROOT / "scripts/reduction_witnesses_baseline.json"
+BASELINE = ROOT / BASELINE_REL
 # A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
 CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
-                           "scripts/reduction_witnesses_baseline.json"})
+                           "scripts/reduction_witnesses_format.py", BASELINE_REL})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
-KINDS = ("gap", "via_certified_program", "exempt")
-VIA = "via_certified_program"
-# The declarations that a `via_certified_program` entry names.
-VIA_FIELDS = ("program", "certificate", "equality", "headline")
-# The file that holds the equality, when it is not the entry's `module`.
-EQUALITY_MODULE = "equality_module"
-# An entry whose equality holds only at the headline's instance: `"scope": "instance"`, with the
-# reduction's consumers outside its module pinned by name, each with one of `TAGS`.
-SCOPE, INSTANCE, CONSUMERS = "scope", "instance", "consumers"
-TAGS = ("headline", "concrete", "reduction")
-# The fields of an entry of each kind, in the order they are written; `EQUALITY_MODULE` is
-# optional, and so are `SCOPE` and `CONSUMERS`, which come together.
-FIELDS = {"gap": ("module", "kind", "why"), "exempt": ("module", "kind", "why"),
-          VIA: ("module", "kind", "program", "certificate", "equality", EQUALITY_MODULE,
-                "headline", SCOPE, CONSUMERS, "why")}
-OPTIONAL = frozenset({EQUALITY_MODULE, SCOPE, CONSUMERS})
 
 
 @dataclass(frozen=True)
@@ -230,9 +229,13 @@ def parse(output: str) -> tuple[dict[str, Reduction], dict]:
     reductions, summary = {}, {}
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "v" in row:
             continue
         if "n" not in row:
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected reductions scan row keys: {sorted(row)}")
             summary = row
             continue
         reductions[row["n"]] = Reduction(
@@ -277,6 +280,31 @@ def via_requests(baseline: dict[str, dict]) -> list[str]:
             for name, entry in sorted(baseline.items()) if entry["kind"] == VIA]
 
 
+def _reductions_from_output(output: str, source: str = csp.TOOL
+                            ) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
+    """Parse `scripts/SecurityPremises.lean --reductions` output and fail closed on missing
+    build outputs."""
+    reductions, summary = parse(output)
+    if not summary or "missing" not in summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
+                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return reductions, parse_checks(output)
+
+
+def load_scan_output(path: Path) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
+    """Read precomputed `scripts/SecurityPremises.lean --reductions` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _reductions_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises --reductions scan output: {exc}")
+
+
 def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] | None = None
          ) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
     """Run the Lean reader over every library module, with CSLib as context, and have it verify
@@ -288,32 +316,11 @@ def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] 
                          capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    reductions, summary = parse(out.stdout)
-    if summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
-                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return reductions, parse_checks(out.stdout)
+    return _reductions_from_output(out.stdout)
 
 
 def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
     return {name: r for name, r in reductions.items() if not r.certificate}
-
-
-def valid_entry(value: object) -> bool:
-    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings,
-    a `via_certified_program` entry names its four declarations, and an entry scoped to one
-    instance has `"scope": "instance"` with its consumers, an object from names to `TAGS`."""
-    if not isinstance(value, dict) or value.get("kind") not in KINDS:
-        return False
-    fields = set(FIELDS[value["kind"]])
-    consumers = value.get(CONSUMERS, {})
-    return (fields - OPTIONAL <= set(value) <= fields
-            and (SCOPE in value) == (CONSUMERS in value)
-            and all(isinstance(v, str) for f, v in value.items() if f != CONSUMERS)
-            and all(value[f].strip() for f in (*VIA_FIELDS, EQUALITY_MODULE) if f in value)
-            and value.get(SCOPE, INSTANCE) == INSTANCE
-            and isinstance(consumers, dict)
-            and all(isinstance(n, str) and n.strip() and t in TAGS for n, t in consumers.items()))
 
 
 def _parse_baseline(text: str, label: str) -> dict[str, dict]:
@@ -370,18 +377,6 @@ def check_gap_ratchet(
             "non-reduction"
         )
     return errors
-
-
-def baseline_text(entries: dict[str, dict]) -> str:
-    """One entry per line, grouped by module, so concurrent edits rarely touch the same lines."""
-    order = sorted(entries, key=lambda n: (entries[n]["module"], n))
-    def value(entry: dict, f: str) -> object:
-        return dict(sorted(entry[f].items())) if f == CONSUMERS else entry[f]
-    lines = [f" {json.dumps(n, ensure_ascii=False)}: "
-             + json.dumps({f: value(entries[n], f) for f in FIELDS[entries[n]["kind"]]
-                           if f in entries[n]}, ensure_ascii=False)
-             for n in order]
-    return "{\n" + ",\n".join(lines) + ("\n" if lines else "") + "}\n"
 
 
 def tracked_definitions(checks: dict[str, ViaCheck]) -> dict[str, str]:
@@ -753,6 +748,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean --reductions` output "
+                             "from FILE instead of spawning Lean")
     parser.add_argument("--root", type=Path, default=None,
                         help="repository root for --check-gap-ratchet (default: checkout root)")
     parser.add_argument("--baseline", type=Path, default=None)
@@ -764,9 +762,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_gap_ratchet and (
         args.all or args.report or args.list is not None or args.advisory
         or args.update_baseline or args.json or args.summary_json
+        or args.scan_output is not None
     ):
         parser.error("--check-gap-ratchet does not combine with --all, --report, --list, "
-                     "--advisory, --update-baseline, --json or --summary-json")
+                     "--advisory, --update-baseline, --json, --summary-json or --scan-output")
     if args.root is not None and not args.check_gap_ratchet:
         parser.error("--root requires --check-gap-ratchet")
     if args.json == "-" and args.summary_json:
@@ -791,7 +790,11 @@ def main(argv: list[str] | None = None) -> int:
                  "(or pass --no-build-check)")
     baseline = (load_baseline(baseline_path)
                 if args.list is None and baseline_path.exists() else {})
-    reductions, checks = scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    reductions, checks = (
+        load_scan_output(args.scan_output)
+        if args.scan_output is not None
+        else scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    )
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: r for n, r in reductions.items() if r.path.startswith(args.list)}
