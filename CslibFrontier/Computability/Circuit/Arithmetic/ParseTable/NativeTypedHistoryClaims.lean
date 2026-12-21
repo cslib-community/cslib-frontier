@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedGlobalMonomial
 public import Mathlib.SetTheory.Cardinal.Finite
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -26,18 +25,15 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims
 
-/-- Number of hidden witnesses that accept the local job and verify the claimed vector. -/
-@[expose] noncomputable def multiplicity {G A : Type*} (test : A → Option G) (claim : G) : ℕ :=
-  Nat.card {x : A // test x = some claim}
-
 /-- Summing a weight over successful local assignments can be done by publicly claiming
 the label and independently counting the private witnesses that verify it. -/
 private theorem sum_by_claim {G A R : Type*} [Fintype G] [Fintype A] [Semiring R]
     (test : A → Option G) (weight : G → R) :
-    ∑ x, (test x).elim 0 weight = ∑ g, (multiplicity test g : R) * weight g := by
+    ∑ x, (test x).elim 0 weight =
+      ∑ g, (Nat.card {x : A // test x = some g} : R) * weight g := by
   classical
   rw [← Fintype.sum_fiberwise' test (fun g => g.elim 0 weight), Fintype.sum_option]
-  simp [multiplicity, Nat.card_eq_fintype_card, nsmul_eq_mul]
+  simp [Nat.card_eq_fintype_card, nsmul_eq_mul]
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims
 
@@ -81,7 +77,8 @@ theorem tensor_eq_claim_fibers (oldFactorsAccept : eval.Hidden v → Prop)
       (∏ u : {u : V // place u = v}, N.tensor u.val (eval.oldAssignment v z bits u)) =
         if oldFactorsAccept z then 1 else 0) :
     M.tensor v bits = ∑ word : Claim k digits,
-      (multiplicity (eval.claimTest v bank bits oldFactorsAccept width) word : K) *
+      (Nat.card {z : eval.Hidden v //
+        eval.claimTest v bank bits oldFactorsAccept width z = some word} : K) *
         ∏ j, scalar j ^ (word j).val := by
   let : Finite (eval.Hidden v) := eval.hiddenFinite v
   let : Fintype (eval.Hidden v) := Fintype.ofFinite _
