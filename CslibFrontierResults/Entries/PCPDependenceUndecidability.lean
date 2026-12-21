@@ -32,16 +32,23 @@ register_result "pcp-dependence-system-undecidability" where
     Cslib.Language.PCPDependence.pcpLanguage_mem_pcpDependence_iff,
     Cslib.Language.PCPDependence.isRegular_pcpLanguage
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20425 at commit \
+    84e201548a against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 546–547 and 575–577, p. 577 from the rendered page image; scan SHA-256 \
+    10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20425#issuecomment-7917029143; \
+    agent review, not human review."
   scope := "Formalizes Theorem 9.1 with `n = 4` through the construction of its proof. The PCP \
     alphabet `{0, 1}` is a `Primcodable` type `α` with two distinct letters and \
     `X = α ⊕ {¢, $, @}`. The proof's per-instance systems `D_{U,V}` (the smallest \
     `4`-dependence systems containing the sets `{ū_{i₀}$⋯$ū_{i_{k-1}}, \
     @v̄_{j₀}$⋯$v̄_{j_{k-1}}, u₀¢v₀$⋯$u_{n-1}¢v_{n-1}}` of the matches, `k ≥ 1`) are combined \
     into their union `pcpDependence`, the smallest `4`-dependence system containing all \
-    generating sets (`isLeast_pcpDependence`); since the instance word determines the instance, \
-    `L_{U,V}` is `pcpDependence`-dependent iff it is `D_{U,V}`-dependent iff the instance is \
-    solvable. This gives one `D` for all inputs, as in the theorem statement. Part (a) is proved \
+    generating sets (`isLeast_pcpDependence`). The per-instance systems are not defined in \
+    Lean; what is proved is that `L_{U,V}` is `pcpDependence`-dependent iff the instance is \
+    solvable (`pcpLanguage_mem_pcpDependence_iff`), since the instance word determines the \
+    instance. This gives one `D` for all inputs, as in the theorem statement. Part (a) is proved \
     in the stronger form that membership in `D` is a computable predicate of every finite set \
     given as a list of words, not only of sets with fewer than `4` elements. Part (b) is stated \
     for the regular languages `L_{U,V}` (`isRegular_pcpLanguage`): no computable predicate on \
