@@ -66,59 +66,6 @@ private theorem parser_failed (x : Data 19) (h : x.regs failed = 1) (c : Option 
     cases c <;> dsimp only <;> split <;>
       simp [failed_open, failed_append, failed_close, h]
 
-private theorem dispatch_parser (x : Data 19) (limit : ℕ) (state : Option Parser)
-    (c : Option Command) (hm : ParserMatches x state) (hc : x.regs cap = limit)
-    (htag : x.regs mode = commandTag c)
-    (hbit : ∀ b, c = some (.bit b) → x.regs (bank Reg.payload) = b.toNat) :
-    ParserMatches (dispatchData x) (slotAccept limit state c) := by
-  cases state with
-  | none =>
-    cases c <;> exact parser_failed x hm _ htag hbit
-  | some p =>
-    rw [dispatchData_command x c htag hbit]
-    cases c with
-    | none => exact hm
-    | some c =>
-      obtain ⟨done, cur⟩ := p
-      cases c with
-      | beginJob =>
-        cases cur with
-        | none =>
-          change x.regs failed = 0 ∧ x.regs active = 0 at hm
-          simp only [slotAccept, accept, Option.bind_some, Option.isNone_none, ite_true, hm.2,
-            ParserMatches, failed_open, hm.1, true_and]
-          have hz : ((openData x).comap bank).regs Reg.len = 0 := by
-            rw [openData_core]
-            exact (beginData_fields (x.comap bank)).2.2.2.1
-          exact ⟨by simp [openData], hz⟩
-        | some bits =>
-          change x.regs failed = 0 ∧ (x.regs active = 1 ∧ _) at hm
-          simp [slotAccept, accept, ParserMatches, hm.2.1]
-      | bit b =>
-        cases cur with
-        | none =>
-          change x.regs failed = 0 ∧ x.regs active = 0 at hm
-          simp [slotAccept, accept, ParserMatches, hm.2]
-        | some bits =>
-          change x.regs failed = 0 ∧ (x.regs active = 1 ∧
-            (x.comap bank).regs Reg.len = bits.length) at hm
-          have hl : x.regs (bank Reg.len) = bits.length := hm.2.2
-          by_cases hh : bits.length < limit
-          · simp only [slotAccept, accept, Option.bind_eq_bind, Option.bind_some,
-              hh, ite_true, hc, hl, hm.2.1,
-              true_and, ParserMatches, failed_append, hm.1, active_append, List.length_cons]
-            rw [bitData_core, (appendData_fields (x.comap bank)).2.2, hm.2.2]
-          · simp [slotAccept, accept, ParserMatches, hh, hc, hl]
-      | endJob =>
-        cases cur with
-        | none =>
-          change x.regs failed = 0 ∧ x.regs active = 0 at hm
-          simp [slotAccept, accept, ParserMatches, hm.2]
-        | some bits =>
-          change x.regs failed = 0 ∧ (x.regs active = 1 ∧ _) at hm
-          have ha : (endData x).regs active = 0 := by simp [endData]
-          simp [slotAccept, accept, ParserMatches, hm.2.1, failed_close, hm.1, ha]
-
 private theorem feed_matches (x : Data 23) (state : Option Parser)
     (h : ParserMatches (x.comap tapeBank) state) :
     ParserMatches ((readPairData x).comap tapeBank) state := by
@@ -184,18 +131,19 @@ private theorem feed_core_matches (init : Data 12) (x : Data 23) (p : Option Par
   | none => trivial
   | some s => exact (feedKeep x).trans h
 
-private theorem dispatch_core_matches (init : Data 12) (x : Data 19) (limit : ℕ)
+private theorem dispatch_matches (init : Data 12) (x : Data 19) (limit : ℕ)
     (state : Option Parser) (c : Option Command) (hm : ParserMatches x state)
     (he : CoreMatches init x state) (hc : x.regs cap = limit)
     (htag : x.regs mode = commandTag c)
     (hbit : ∀ b, c = some (.bit b) → x.regs (bank Reg.payload) = b.toNat) :
-    CoreMatches init (dispatchData x) (slotAccept limit state c) := by
+    ParserMatches (dispatchData x) (slotAccept limit state c) ∧
+      CoreMatches init (dispatchData x) (slotAccept limit state c) := by
   cases state with
-  | none => cases c <;> trivial
+  | none => cases c <;> exact ⟨parser_failed x hm _ htag hbit, trivial⟩
   | some p =>
     rw [dispatchData_command x c htag hbit]
     cases c with
-    | none => exact he
+    | none => exact ⟨hm, he⟩
     | some c =>
       obtain ⟨done, cur⟩ := p
       cases c with
@@ -204,33 +152,44 @@ private theorem dispatch_core_matches (init : Data 12) (x : Data 19) (limit : �
         | none =>
           change x.regs failed = 0 ∧ x.regs active = 0 at hm
           simp only [slotAccept, accept, Option.bind_some, Option.isNone_none, ite_true, hm.2,
-            CoreMatches, parserCore, openData_core]
-          exact beginKeep he
-        | some _ => simp [slotAccept, accept, CoreMatches]
+            ParserMatches, failed_open, hm.1, true_and, CoreMatches, parserCore, openData_core]
+          exact ⟨⟨by simp [openData], (beginData_fields (x.comap bank)).2.2.2.1⟩, beginKeep he⟩
+        | some _ =>
+          change x.regs failed = 0 ∧ (x.regs active = 1 ∧ _) at hm
+          simp [slotAccept, accept, ParserMatches, CoreMatches, hm.2.1]
       | bit b =>
         cases cur with
-        | none => simp [slotAccept, accept, CoreMatches]
+        | none =>
+          change x.regs failed = 0 ∧ x.regs active = 0 at hm
+          simp [slotAccept, accept, ParserMatches, CoreMatches, hm.2]
         | some bits =>
           change x.regs failed = 0 ∧ (x.regs active = 1 ∧
             (x.comap bank).regs Reg.len = bits.length) at hm
           have hl : x.regs (bank Reg.len) = bits.length := hm.2.2
           by_cases hb : bits.length < limit
           · simp only [slotAccept, accept, Option.bind_eq_bind, Option.bind_some, hb, ite_true,
-              hc, hl, hm.2.1, true_and, CoreMatches, bitData_core, parserCore, List.reverse_cons,
+              hc, hl, hm.2.1, true_and, ParserMatches, failed_append, hm.1, active_append,
+              List.length_cons, CoreMatches, bitData_core, parserCore, List.reverse_cons,
               List.foldl_concat]
+            constructor
+            · rw [(appendData_fields (x.comap bank)).2.2, hm.2.2]
             have heq : (x.comap bank).set Reg.payload b.toNat = x.comap bank := by
               rw [← show (x.comap bank).regs Reg.payload = b.toNat from hbit b rfl]
               exact Data.set_eq_self _ _
             have hp := setPayload_of_keep he b.toNat
             rw [heq] at hp
             exact congrArg (fun y => keepCore (appendData y)) hp
-          · simp [slotAccept, accept, CoreMatches, hb]
+          · simp [slotAccept, accept, ParserMatches, CoreMatches, hb, hc, hl]
       | endJob =>
         cases cur with
-        | none => simp [slotAccept, accept, CoreMatches]
+        | none =>
+          change x.regs failed = 0 ∧ x.regs active = 0 at hm
+          simp [slotAccept, accept, ParserMatches, CoreMatches, hm.2]
         | some bits =>
           change x.regs failed = 0 ∧ (x.regs active = 1 ∧ _) at hm
+          have ha : (endData x).regs active = 0 := by simp [endData]
           simp only [slotAccept, accept, Option.bind_some, Option.map_some, hm.2.1, ite_true,
+            ParserMatches, failed_close, hm.1, ha, true_and,
             CoreMatches, endData_core, parserCore, List.reverse_cons, stream_append,
             streamData, recordData]
           exact closeKeep he
@@ -272,9 +231,8 @@ private theorem tape_prefix (n base input : ℕ) (cmds : List (Option Command))
     dsimp only
     rw [tapeData_snoc, tapeStep_handler, List.take_succ_eq_append_getElem hi',
       List.filterMap_append, scan_append]
-    have h := dispatch_core_matches _ (d.comap tapeBank) n.sqrt _ cmds[i] ha he hcap htag hb
-    have hp := dispatch_parser (d.comap tapeBank) n.sqrt _ cmds[i] ha hcap htag hb
-    cases hc : cmds[i] <;> simpa [hc, slotAccept, scan] using And.intro hp h
+    have h := dispatch_matches _ (d.comap tapeBank) n.sqrt _ cmds[i] ha he hcap htag hb
+    cases hc : cmds[i] <;> simpa [hc, slotAccept, scan] using h
 
 /-- On any successfully parsed public job tape, the native writer's final memory is the actual
 memory produced by the native record handlers for the decoded jobs, including on skipped slots. -/

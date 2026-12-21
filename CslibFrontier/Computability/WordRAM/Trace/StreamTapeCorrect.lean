@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeVerdict
+public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
 import CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeVerdict
 
 /-!
 # Readback from the native tape writer
@@ -35,8 +36,7 @@ theorem writeTapeCode_readback (w n base input : ℕ) (cmds : List (Option Comma
       ((6 * headerWidth n + 23) * cmds.length + 6) ∧ y.regs dst = 1 ∧
       ∀ i : Fin (processorCount w n cmds.length * (n / 8)),
         y.mem (base + i.val) = (writer w n cmds.length js i).toNat := by
-  let x := initialTape n base input cmds.length m
-  let out := tapeData cmds.length x
+  let out := tapeData cmds.length (initialTape n base input cmds.length m)
   have hv : tapeVerdict out = 1 := by
     change tapeVerdict (tapeData cmds.length (initialTape n base input cmds.length m)) = 1
     rw [initialTape_verdict n base input cmds m hsep hm, hd]
