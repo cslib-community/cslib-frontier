@@ -183,19 +183,14 @@ end MonomialRep
 theorem totalDegree_const_add_const_mul {ι F : Type*} [Field F] (f : (ι → Bool) → F)
     (a : F) {b : F} (hb : b ≠ 0) :
     totalDegree (fun x => a + b * f x) = totalDegree f := by
-  have hconst (c : F) (D : ℕ) : (fun _ : ι → Bool => c) ∈ lowDegree F ι D := by
-    have h0 : (fun _ : ι → Bool => c) = c • monomial F (∅ : Finset ι) :=
-      funext fun x => by simp
-    rw [h0]
-    exact Submodule.smul_mem _ _ (monomial_mem_lowDegree (by simp))
   refine congrArg sInf (Set.ext fun D => ⟨fun h => ?_, fun h => ?_⟩)
   · have hf : f = b⁻¹ • ((fun x => a + b * f x) - fun _ => a) :=
       funext fun x => by simp only [Pi.smul_apply, Pi.sub_apply, smul_eq_mul]; field_simp; ring
     rw [hf]
-    exact Submodule.smul_mem _ _ (Submodule.sub_mem _ h (hconst a D))
+    exact Submodule.smul_mem _ _ (Submodule.sub_mem _ h (const_mem_lowDegree D a))
   · have haff : (fun x => a + b * f x) = (fun _ => a) + b • f := rfl
     rw [haff]
-    exact Submodule.add_mem _ (hconst a D) (Submodule.smul_mem _ _ h)
+    exact Submodule.add_mem _ (const_mem_lowDegree D a) (Submodule.smul_mem _ _ h)
 
 /-- **Low-degree functions are linear combinations of `k`-juntas**
 [O'Donnell, Exercise 1.10(b)][ODonnell2014]: over any commutative ring `R`, a function on a finite

@@ -33,7 +33,6 @@ recursively, and combines matching entries with one addition and one subtraction
 
 ## Main definitions
 
-* `Cslib.Query.FWHT.butterfly`: the additive butterfly `(u + v, u - v)`.
 * `Cslib.Query.fwht`: the recursive Fast Walsh–Hadamard Transform of length `2 ^ n`.
 
 ## Main results
@@ -53,31 +52,24 @@ namespace Cslib.Query
 
 open ArithQuery Cslib.BitString Matrix
 
-namespace FWHT
-
-variable {α : Type}
-
 /-- The additive Walsh–Hadamard butterfly: computes `(u + v, u - v)` using one addition, one
 subtraction, and zero multiplications. -/
-def butterfly (u v : α) : FreeM (ArithQuery α) (α × α) := do
+private def butterfly {α : Type} (u v : α) : FreeM (ArithQuery α) (α × α) := do
   let s ← doAdd u v
   let d ← doSub u v
   return (s, d)
 
 /-- Under the honest ring oracle, `butterfly u v` evaluates to `(u + v, u - v)`. -/
-theorem eval_butterfly [CommRing α] (u v : α) :
+private theorem eval_butterfly {α : Type} [CommRing α] (u v : α) :
     (butterfly u v).eval honest = (u + v, u - v) := by
   rfl
 
 /-- Under every oracle, `butterfly u v` costs two additive operations and zero multiplications. -/
-theorem cost_butterfly (oracle : {ι : Type} → ArithQuery α ι → ι) (c_add c_mul : ℕ) (u v : α) :
+private theorem cost_butterfly {α : Type} (oracle : {ι : Type} → ArithQuery α ι → ι)
+    (c_add c_mul : ℕ) (u v : α) :
     (butterfly u v).cost oracle (weight c_add c_mul) = 2 * c_add := by
   simp only [butterfly, doAdd, doSub, FreeM.cost_liftBind, FreeM.cost_pure, weight]
   omega
-
-end FWHT
-
-open FWHT
 
 /-- **The Fast Walsh–Hadamard Transform** of `a : Fin (2 ^ n) → α`
 [O'Donnell, Exercise 1.12(c)][ODonnell2014]. Length `1` is the identity; length `2 ^ (n + 1)`

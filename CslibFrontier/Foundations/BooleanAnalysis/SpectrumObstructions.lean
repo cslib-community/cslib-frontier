@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.Analysis.LpNorm
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LinearityRejection
-import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
+import CslibFrontier.Foundations.BooleanAnalysis.RelevantCoordinates
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -25,9 +25,9 @@ import Mathlib.Tactic.Ring
 Several foundational facts on the Fourier spectrum of Boolean functions from
 [O'Donnell, Section 1.7][ODonnell2014]:
 
-* **Odd-cardinality support** (`BitString.fourierCoeff_bitVal_ne_zero_of_odd_card`, Exercise 1.3):
-  if a Boolean function `f` takes the value `true` on an odd number of inputs, then every Fourier
-  coefficient of its `{0, 1}` indicator `bitVal ℝ ∘ f` is nonzero.
+* **Odd-cardinality support** (`BitString.fourierCoeff_signVal_ne_zero_of_odd_card`, Exercise 1.3):
+  if `Fintype.card ι ≠ 1` (in particular, `n > 1`) and a Boolean function `f` takes the value
+  `true` on an odd number of inputs, then every Fourier coefficient of `signVal ∘ f` is nonzero.
 * **At most one coefficient above `1 / 2`** (`BitString.eq_of_one_half_lt_abs_fourierCoeff_signVal`,
   `BitString.exists_lpNorm_two_eq_one_two_large_fourierCoeff`, Exercise 1.5): a `±1`-valued
   Boolean function has at most one Fourier coefficient of magnitude strictly exceeding `1 / 2`,
@@ -49,8 +49,8 @@ Several foundational facts on the Fourier spectrum of Boolean functions from
 
 ## Main results
 
-* `Cslib.BitString.fourierCoeff_bitVal_ne_zero_of_odd_card`: odd support implies all Fourier
-  coefficients are nonzero.
+* `Cslib.BitString.fourierCoeff_signVal_ne_zero_of_odd_card`: odd support with `|ι| ≠ 1` implies
+  all `±1` Fourier coefficients are nonzero.
 * `Cslib.BitString.eq_of_one_half_lt_abs_fourierCoeff_signVal`,
   `Cslib.BitString.exists_lpNorm_two_eq_one_two_large_fourierCoeff`: at most one coefficient
   exceeds `1 / 2` for Boolean functions, false for unit-`L²` real functions.
@@ -80,10 +80,9 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Odd-cardinality support (Exercise 1.3) -/
 
-/-- **Odd-cardinality support implies all Fourier coefficients are nonzero**
-[O'Donnell, Exercise 1.3][ODonnell2014]: if `#{x | f x = true}` is odd, then every Fourier
-coefficient of the `{0, 1}` indicator `bitVal ℝ ∘ f` is nonzero. Holds for every finite `ι`. -/
-theorem fourierCoeff_bitVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
+/-- Auxiliary `{0, 1}` indicator version: if `#{x | f x = true}` is odd, every Fourier coefficient
+of `bitVal ℝ ∘ f` is nonzero. -/
+private theorem fourierCoeff_bitVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
     (hodd : Odd #{x : ι → Bool | f x = true}) (S : Finset ι) :
     fourierCoeff (fun x => bitVal ℝ (f x)) S ≠ 0 := by
   rw [fourierCoeff_eq_sum]
@@ -108,6 +107,40 @@ theorem fourierCoeff_bitVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
   have htwo : (2 : ZMod 2) = 0 := rfl
   rw [htwo, zero_mul, zero_add] at hmod
   exact one_ne_zero hmod
+
+/-- **Odd-cardinality support implies all `±1` Fourier coefficients are nonzero**
+[O'Donnell, Exercise 1.3][ODonnell2014]: if `Fintype.card ι ≠ 1` (in particular, `n > 1`) and
+`#{x | f x = true}` is odd, then every Fourier coefficient of `signVal ∘ f` is nonzero.
+At `|ι| = 1`, the dictator `f x = x 0` has odd support `1` yet `f̂(∅) = 0`. -/
+theorem fourierCoeff_signVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
+    (hcard : Fintype.card ι ≠ 1) (hodd : Odd #{x : ι → Bool | f x = true}) (S : Finset ι) :
+    fourierCoeff (fun x => signVal (f x)) S ≠ 0 := by
+  have hsign : (fun x => signVal (f x)) = fun x => (1 : ℝ) - 2 * bitVal ℝ (f x) :=
+    funext fun x => signVal_eq_one_sub_two_mul_bitVal (f x)
+  rw [hsign, fourierCoeff_sub, fourierCoeff_const_mul, fourierCoeff_const]
+  by_cases hS : S = ∅
+  · subst hS
+    simp only [↓reduceIte, fourierCoeff_eq_sum, chi_empty, mul_one]
+    have hsum : ∑ x : ι → Bool, bitVal ℝ (f x) = (#{x : ι → Bool | f x = true} : ℝ) := by
+      have hite (x : ι → Bool) : bitVal ℝ (f x) = if f x = true then (1 : ℝ) else 0 := by
+        cases f x <;> simp
+      simp [hite]
+    rw [hsum]
+    intro hzero
+    have hdiv : (2 : ℝ) * ((#{x : ι → Bool | f x = true} : ℝ) / (2 : ℝ) ^ Fintype.card ι) = 1 :=
+      (sub_eq_zero.mp hzero).symm
+    have hpow : (2 : ℝ) ^ Fintype.card ι ≠ 0 := by positivity
+    have hnatR : (2 : ℝ) * (#{x : ι → Bool | f x = true} : ℝ) = (2 : ℝ) ^ Fintype.card ι := by
+      have hmul := congrArg (· * (2 : ℝ) ^ Fintype.card ι) hdiv
+      rwa [mul_assoc, div_mul_cancel₀ _ hpow, one_mul] at hmul
+    have hnat : 2 * #{x : ι → Bool | f x = true} = 2 ^ Fintype.card ι := by exact_mod_cast hnatR
+    obtain ⟨k, hk⟩ := hodd
+    rcases h : Fintype.card ι with _ | _ | m
+    · rw [h] at hnat; omega
+    · exact hcard h
+    · rw [h, pow_succ', pow_succ'] at hnat; omega
+  · simp only [hS, ↓reduceIte, zero_sub, neg_ne_zero]
+    exact mul_ne_zero two_ne_zero (fourierCoeff_bitVal_ne_zero_of_odd_card f hodd S)
 
 /-! ### At most one Fourier coefficient exceeding `1 / 2` (Exercise 1.5) -/
 
@@ -320,79 +353,6 @@ theorem four_le_card_fourierSupport_signVal (f : (ι → Bool) → Bool)
     · simp [hST, hAS.symm, hBS.symm]
   exact hcard ▸ card_le_card hsub
 
-omit [Fintype ι] in
-/-- Four sets of cardinality at most `2` satisfying `A ∆ B = S ∆ T` cover at most `4` elements in
-their union, because every covered element lies in at least two of the four sets. -/
-private theorem card_union_four_le_of_symmDiff_eq {S T A B : Finset ι}
-    (hS : #S ≤ 2) (hT : #T ≤ 2) (hA : #A ≤ 2) (hB : #B ≤ 2) (hsymm : A ∆ B = S ∆ T) :
-    #(S ∪ T ∪ A ∪ B) ≤ 4 := by
-  set U := S ∪ T ∪ A ∪ B
-  have htwice (i : ι) (hi : i ∈ U) :
-      2 ≤ (if i ∈ S then (1 : ℕ) else 0) + (if i ∈ T then 1 else 0) +
-        (if i ∈ A then 1 else 0) + (if i ∈ B then 1 else 0) := by
-    have hmem : (i ∈ A ↔ i ∈ B) ↔ (i ∈ S ↔ i ∈ T) := by
-      have h := congrArg (fun X => i ∈ X) hsymm
-      simp only [mem_symmDiff] at h
-      tauto
-    simp only [U, mem_union] at hi
-    by_cases h1 : i ∈ S <;> by_cases h2 : i ∈ T <;>
-      by_cases h3 : i ∈ A <;> by_cases h4 : i ∈ B <;> simp_all
-  have hsum_le : ∑ i ∈ U, ((if i ∈ S then (1 : ℕ) else 0) + (if i ∈ T then 1 else 0) +
-      (if i ∈ A then 1 else 0) + (if i ∈ B then 1 else 0)) ≤ #S + #T + #A + #B := by
-    simp only [sum_add_distrib, sum_boole, Nat.cast_id]
-    have h1 : #{i ∈ U | i ∈ S} ≤ #S := card_le_card fun i hi => (mem_filter.mp hi).2
-    have h2 : #{i ∈ U | i ∈ T} ≤ #T := card_le_card fun i hi => (mem_filter.mp hi).2
-    have h3 : #{i ∈ U | i ∈ A} ≤ #A := card_le_card fun i hi => (mem_filter.mp hi).2
-    have h4 : #{i ∈ U | i ∈ B} ≤ #B := card_le_card fun i hi => (mem_filter.mp hi).2
-    omega
-  have h2U : 2 * #U ≤ ∑ i ∈ U, ((if i ∈ S then (1 : ℕ) else 0) + (if i ∈ T then 1 else 0) +
-      (if i ∈ A then 1 else 0) + (if i ∈ B then 1 else 0)) := by
-    calc 2 * #U = ∑ _i ∈ U, 2 := by simp [mul_comm]
-      _ ≤ _ := sum_le_sum htwice
-  omega
-
-private theorem eq_of_eq_on_biUnion_fourierSupport
-    (f : (ι → Bool) → Bool) {x y : ι → Bool}
-    (hxy : ∀ i ∈ (univ.filter fun S : Finset ι =>
-      fourierCoeff (fun z => signVal (f z)) S ≠ 0).biUnion id, x i = y i) :
-    f x = f y := by
-  have hsign : signVal (f x) = signVal (f y) := by
-    rw [← sum_fourierCoeff_mul_chi (fun z => signVal (f z)) x,
-      ← sum_fourierCoeff_mul_chi (fun z => signVal (f z)) y]
-    refine sum_congr rfl fun S _ => ?_
-    by_cases hS : fourierCoeff (fun z => signVal (f z)) S ≠ 0
-    · congr 1
-      simp only [chi_eq_prod_signVal]
-      refine prod_congr rfl fun i hi => ?_
-      rw [hxy i (mem_biUnion.mpr ⟨S, mem_filter.mpr ⟨mem_univ _, hS⟩, hi⟩)]
-    · rw [not_not.mp hS, zero_mul, zero_mul]
-  by_contra hne
-  cases hfx : f x <;> cases hfy : f y <;> rw [hfx, hfy] at hsign hne
-  · exact hne rfl
-  · norm_num [signVal] at hsign
-  · norm_num [signVal] at hsign
-  · exact hne rfl
-
-private theorem card_fourierSupport_le_four_of_mem_lowDegree_two
-    (f : (ι → Bool) → Bool) (hf : (fun x => signVal (f x)) ∈ lowDegree ℝ ι 2) :
-    #(univ.filter fun S : Finset ι => fourierCoeff (fun x => signVal (f x)) S ≠ 0) ≤ 4 := by
-  set supp := univ.filter fun S : Finset ι => fourierCoeff (fun x => signVal (f x)) S ≠ 0
-  have hge (S : Finset ι) (hS : S ∈ supp) :
-      (1 / 4 : ℝ) ≤ fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
-    obtain ⟨z, hz⟩ := exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree f hf S
-    have hzne : z ≠ 0 := fun h => (mem_filter.mp hS).2 (by simp [hz, h])
-    have hz1 : (1 : ℝ) ≤ |(z : ℝ)| := by exact_mod_cast Int.one_le_abs hzne
-    rw [hz]
-    norm_num
-    nlinarith [sq_abs (z : ℝ)]
-  have hsum : (#supp : ℝ) * (1 / 4) ≤ 1 := by
-    calc (#supp : ℝ) * (1 / 4) = ∑ _S ∈ supp, (1 / 4 : ℝ) := by simp
-      _ ≤ ∑ S ∈ supp, fourierCoeff (fun x => signVal (f x)) S ^ 2 := sum_le_sum hge
-      _ ≤ ∑ S : Finset ι, fourierCoeff (fun x => signVal (f x)) S ^ 2 :=
-          sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
-      _ = 1 := sum_fourierCoeff_sq_signVal f
-  exact_mod_cast (by linarith : (#supp : ℝ) ≤ 4)
-
 omit [Fintype ι] [DecidableEq ι] in
 /-- **Degree-`2` Boolean functions are `4`-juntas** [O'Donnell, Exercise 1.19(c)][ODonnell2014]:
 every Boolean function with `W^{≤2}[f] = 1` (equivalently `signVal ∘ f ∈ lowDegree ℝ ι 2`) depends
@@ -403,38 +363,20 @@ theorem exists_card_le_four_dependsOn_of_mem_lowDegree_two [Finite ι] (f : (ι 
     ∃ J : Finset ι, #J ≤ 4 ∧ ∀ x y : ι → Bool, (∀ i ∈ J, x i = y i) → f x = f y := by
   have := Fintype.ofFinite ι
   classical
-  set supp := univ.filter fun S : Finset ι => fourierCoeff (fun x => signVal (f x)) S ≠ 0
-  have hdeg (S : Finset ι) (hS : S ∈ supp) : #S ≤ 2 := by
-    by_contra hgt
-    exact (mem_filter.mp hS).2 (fourierCoeff_eq_zero_of_mem_lowDegree hf (by omega))
-  refine ⟨supp.biUnion id, ?_, fun _ _ hxy => eq_of_eq_on_biUnion_fourierSupport f hxy⟩
-  by_cases hle1 : #supp ≤ 1
-  · calc #(supp.biUnion id) ≤ ∑ S ∈ supp, #S := card_biUnion_le
-      _ ≤ ∑ _S ∈ supp, 2 := sum_le_sum fun S hS => hdeg S hS
-      _ = #supp * 2 := by simp
-      _ ≤ 4 := by omega
-  · have hle4 : #supp ≤ 4 := card_fourierSupport_le_four_of_mem_lowDegree_two f hf
-    obtain ⟨S, hS, T, hT, hST⟩ := one_lt_card.mp (by omega : 1 < #supp)
-    obtain ⟨A, B, hA, hB, hAS, hAT, hBS, hBT, hAB, hsymm⟩ :=
-      exists_four_symmDiff_eq_of_fourierCoeff_signVal_ne_zero f hST
-        (mem_filter.mp hS).2 (mem_filter.mp hT).2
-    have hAm : A ∈ supp := mem_filter.mpr ⟨mem_univ _, hA⟩
-    have hBm : B ∈ supp := mem_filter.mpr ⟨mem_univ _, hB⟩
-    have hfour : supp = {S, T, A, B} := by
-      refine (eq_of_subset_of_card_le ?_ ?_).symm
-      · intro X hX
-        simp only [mem_insert, mem_singleton] at hX
-        rcases hX with rfl | rfl | rfl | rfl <;> assumption
-      · have hc : #({S, T, A, B} : Finset (Finset ι)) = 4 := by
-          rw [card_insert_of_notMem, card_insert_of_notMem, card_pair hAB]
-          · simp [hAT.symm, hBT.symm]
-          · simp [hST, hAS.symm, hBS.symm]
-        omega
-    have hunion : supp.biUnion id = S ∪ T ∪ A ∪ B := by
-      ext i
-      simp [hfour]
-    rw [hunion]
-    exact card_union_four_le_of_symmDiff_eq (hdeg S hS) (hdeg T hT) (hdeg A hAm) (hdeg B hBm) hsymm
+  refine ⟨univ.filter fun i => ∃ x, f (Function.update x i (!x i)) ≠ f x,
+    by simpa using card_filter_exists_update_ne_le f hf, fun x y hxy => ?_⟩
+  have hflip (B : Finset ι) (hB : ∀ i ∈ B, ¬∃ z, f (Function.update z i (!z i)) ≠ f z) :
+      f (flipOn B x) = f x := by
+    induction B using Finset.induction with
+    | empty => simp
+    | @insert i B hi ih =>
+      rw [flipOn_insert hi, flipOn_singleton]
+      have hstep : f (Function.update (flipOn B x) i (!(flipOn B x i))) = f (flipOn B x) :=
+        not_ne_iff.mp fun hne => hB i (mem_insert_self i B) ⟨flipOn B x, hne⟩
+      rw [hstep, ih fun j hj => hB j (mem_insert_of_mem hj)]
+  rw [← flipOn_filter_ne x y]
+  exact (hflip (univ.filter fun i => x i ≠ y i) fun i hi hrel =>
+    (mem_filter.mp hi).2 (hxy i (mem_filter.mpr ⟨mem_univ i, hrel⟩))).symm
 
 /-- **Sharpness for degree-`2` Boolean functions** [O'Donnell, Exercise 1.19(c)][ODonnell2014]:
 there exists a `4`-bit Boolean function `f` with `W²[f] = 1` (hence `W^{≤2}[f] = 1`) that depends

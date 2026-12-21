@@ -21,17 +21,18 @@ import CslibFrontier.Probability.PMF.Variance
 -/
 
 register_result "odonnell-odd-support-fourier-nonzero" where
-  title := "Odd-weight 0/1 Boolean functions have all Fourier coefficients nonzero"
+  title := "Odd-weight ±1 Boolean functions with n ≠ 1 have all Fourier coefficients nonzero"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 1.3",
       locator := "arXiv:2105.10386v1, §1.7, printed p. 35" }
   ]
-  theorems := [Cslib.BitString.fourierCoeff_bitVal_ne_zero_of_odd_card]
-  scope := "For any finite coordinate type ι and f : (ι → Bool) → Bool, if the number of inputs \
-    with f(x) = true is odd, then every Fourier coefficient f̂(S) of its 0/1 reading bitVal ∘ f \
-    is nonzero (and in particular its support has full size 2^n). The book assumes n > 1, which \
-    is not needed."
+  theorems := [Cslib.BitString.fourierCoeff_signVal_ne_zero_of_odd_card]
+  scope := "For any finite coordinate type ι with |ι| ≠ 1 (in particular, n > 1) and \
+    f : (ι → Bool) → Bool, if the number of inputs with f(x) = true is odd, then every Fourier \
+    coefficient f̂(S) of signVal ∘ f is nonzero (and in particular its support has full size 2^n). \
+    The guard |ι| ≠ 1 is sharp: at |ι| = 1, the dictator f(x) = x₀ has odd support 1 yet \
+    f̂(∅) = 0."
 
 register_result "odonnell-unique-large-fourier-coeff" where
   title := "At most one Fourier coefficient of a ±1 Boolean function exceeds 1/2 in magnitude"
@@ -44,6 +45,10 @@ register_result "odonnell-unique-large-fourier-coeff" where
     Cslib.BitString.eq_of_one_half_lt_abs_fourierCoeff_signVal,
     Cslib.BitString.exists_lpNorm_two_eq_one_two_large_fourierCoeff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 35): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "For any ±1-valued Boolean function f : (ι → Bool) → Bool over a finite coordinate \
     type ι, if |f̂(S)| > 1/2 and |f̂(T)| > 1/2 then S = T. In contrast, for any nonempty ι there \
     exists a real-valued function f with ‖f‖₂ = 1 (Parseval sum 1) having two distinct Fourier \
@@ -62,6 +67,10 @@ register_result "odonnell-random-boolean-fourier-moments" where
     Cslib.BitString.expect_fourierCoeff_signVal_sq,
     Cslib.BitString.variance_fourierCoeff_signVal
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 35): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "Over a uniformly random Boolean function f : (ι → Bool) → Bool on any finite \
     coordinate type ι, every Fourier coefficient f̂(S) of signVal ∘ f has expectation 0 and \
     second moment (hence variance) 2^(-|ι|)."
@@ -83,6 +92,10 @@ register_result "odonnell-boolean-dual-odd-even" where
     Cslib.BitString.dual_eq_self_iff_eq_oddPart,
     Cslib.BitString.comp_not_eq_self_iff_eq_evenPart
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 35): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "For a real function f on the cube ι → Bool over any finite coordinate type ι, the \
     dual f†(x) = -f(-x) (written with coordinatewise Boolean negation) has Fourier coefficients \
     (-1)^(|S|+1) f̂(S). Splitting f = f^{odd} + f^{even} with f^{odd} = (f + f†)/2 and \
@@ -102,6 +115,10 @@ register_result "odonnell-zero-one-multilinear-rep" where
     Cslib.BitString.abs_subsetMobius_bitVal_le,
     Cslib.BitString.eval_multilinearExtension_bitVal_eq_half_sub
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, pp. 35–36): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "On the 0/1 cube over a finite coordinate type ι: (b) the monomial expansion \
     f(x) = ∑_S c_S ∏_{i ∈ S} x_i is unique, and the multilinear extension equals the subset \
     Möbius expansion ∑_S subsetMobius f S · ∏_{i ∈ S} x_i; (c) for 0/1-valued functions the \
@@ -120,6 +137,10 @@ register_result "odonnell-fourier-degree-invariance" where
     Cslib.BitString.totalDegree_const_add_const_mul,
     Cslib.BitString.totalDegree_le_iff_mem_span_dependsOn
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 36): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "Over any coordinate type ι: (a) for any function f : (ι → Bool) → F over a field \
     and scalars a, b with b ≠ 0, totalDegree (a + b · f) = totalDegree f unconditionally \
     (using totalDegree 0 = 0, so the book's hypotheses f ≠ 0 and a + b · f ≠ 0 are not needed); \
@@ -139,6 +160,10 @@ register_result "odonnell-walsh-hadamard-matrix" where
     Cslib.BitString.inv_two_pow_mul_sylvesterHadamard_mulVec,
     Cslib.BitString.fourierCoeff_fourierCoeff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, pp. 36–37): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "Connects Fourier coefficients on BitString n to Matrix.sylvesterHadamard n (the \
     2^n × 2^n Sylvester-Hadamard matrix H_{2^n}) via the LSB-first equivalence \
     BitString.equivFin: (a)–(b) the (x, y) entry is χ_y(x) and 2^(-n) H_{2^n} · f gives the \
@@ -157,6 +182,10 @@ register_result "odonnell-fast-walsh-hadamard-transform" where
     Cslib.Query.cost_fwht,
     Cslib.Query.countQueries_fwht
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, pp. 36–37): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "In the exact arithmetic query model FreeM (ArithQuery α), the divide-and-conquer \
     Fast Walsh-Hadamard Transform fwht computes the Sylvester-Hadamard product H_{2^n} · a for \
     any commutative ring α using exactly n · 2^n additions/subtractions and 0 multiplications \
@@ -174,6 +203,10 @@ register_result "odonnell-sign-variance-identities" where
     Cslib.Probability.PMF.variance_eq_two_mul_toOuterMeasure_ne,
     Cslib.Probability.PMF.variance_eq_expect_abs_sub
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 37): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "For any finite distribution D: (a) Var[f] = (1/2) E_{x,y∼D}[(f(x) - f(y))²] for \
     every real f; (b) when f takes values in {-1, 1}, Var[f] = 2 Pr_{x,y∼D}[f(x) ≠ f(y)] for \
     independent x, y ∼ D; (c) Var[f] = E_{x∼D}[|f(x) - E_D[f]|]."
@@ -189,6 +222,10 @@ register_result "odonnell-degree-two-four-junta" where
     Cslib.BitString.exists_card_le_four_dependsOn_of_mem_lowDegree_two,
     Cslib.BitString.exists_levelWeight_two_signVal_eq_one_four_relevant
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 37): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "Every Boolean function f : (ι → Bool) → Bool over a finite coordinate type ι with \
     signVal ∘ f ∈ lowDegree ℝ ι 2 (equivalently W^{≤2}[f] = 1) depends on at most 4 coordinates. \
     Conversely, on Fin 4 there exists a Boolean function with W²[f] = 1 (hence W^{≤2}[f] = 1) \
@@ -204,6 +241,10 @@ register_result "odonnell-no-two-or-three-sparse-boolean" where
   theorems := [
     Cslib.BitString.four_le_card_fourierSupport_signVal
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 37): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "For any Boolean function f : (ι → Bool) → Bool over a finite coordinate type ι, if \
     the Fourier support of signVal ∘ f has cardinality at least 2 then it has cardinality at \
     least 4; in particular, no ±1-valued Boolean function has exactly 2 or exactly 3 nonzero \
@@ -220,6 +261,10 @@ register_result "odonnell-linear-function-query-complexity" where
     Cslib.BitString.eval_linearIdTree_parityOn,
     Cslib.BitString.exists_queryTree_identifies_parityOn_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 38): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "In the deterministic adaptive query-tree model Cslib.QueryTree over any finite \
     coordinate type ι, an unknown linear function χ_S (represented as \
     parityOn S : (ι → Bool) → Bool) can be identified in q queries if and only if |ι| ≤ q: \
@@ -244,6 +289,10 @@ register_result "odonnell-fourier-canonical-form" where
     Cslib.BitString.exists_signedPermAct_eq_signedCanonicalForm,
     Cslib.BitString.signedCanonicalForm_eq_of_signedPermAct
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 39): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "Over any finite linearly ordered coordinate type ι, iterative lexicographic \
     maximization of degree-k Fourier coefficient vectors (k = 1, …, |ι|) produces a nonempty \
     surviving set P_n on which every symmetry yields the same function (part (b)), defining a \
