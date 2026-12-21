@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCapTour
 public import CslibFrontierTests.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTour
 
@@ -80,7 +81,7 @@ theorem cap_holds (hM₀ : M₀.Valid K (· < X)) (hw : ∀ j, WordOK K m (word 
       exact Nat.mul_le_mul_left _ (by omega)
     · simp only [spec, List.getD_cons_succ, List.getD_cons_zero] at hq
       exact ⟨fun hy => ⟨hq.1, hy⟩, hq.2⟩
-  have hMv : ∀ d, (lev K m word M₀ d).Valid K (· < X) := lev_valid hM₀ hw
+  have hMv : ∀ d < J, (lev K m word M₀ d).Valid K (· < X) := fun d _ => lev_valid hM₀ hw d
   have hdigit : ∀ g args, (digitSpec K J X).HoldsAt (capProg prims K J) w W G 4 g args := by
     rintro g args ⟨x, b, ⟨rfl, hx⟩, rfl, hb⟩
     refine .assign fun _ _ h => ?_

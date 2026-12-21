@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCap
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTour
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.PredecessorTour
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 
 /-!
 # Moves of levels as the move of a nested capped digit
@@ -19,13 +19,10 @@ specified by a move `up d` of cursors at each level `d`
 family of moves `Mv d` that are partial bijections on the legal cursors `Lb`: if the procedure
 makes the move `Mv d` in either direction at level `d`
 (`Turing.CounterProgram.WithCalls.MovesAs`), it meets the hypotheses with
-`up d := Mv d` on legal cursors (`Turing.CounterProgram.WithCalls.legalUp`). The level may live
-in the global registers, as a part of `Cur d g x`.
-
-The move procedure of one predecessor tour (`Turing.CounterProgram.WithCalls.Tour.moveSpec`)
-makes its capped move at every level that it keeps
-(`Turing.CounterProgram.WithCalls.Tour.moveSpec_movesAs`); a procedure that runs the tour of
-the level held in the global registers makes a different move at each level.
+`up d := Mv d` on legal cursors (`Turing.CounterProgram.WithCalls.legalUp`). The level lives
+in the global registers, as a part of `Cur d g x`, so a procedure that runs the tour of the level
+held there makes a different move at each level, for example the capped move
+`Turing.CounterProgram.WithCalls.Tour.capMove` of a different tour.
 
 ## Main definitions
 
@@ -39,15 +36,13 @@ the level held in the global registers makes a different move at each level.
   `Turing.CounterProgram.WithCalls.MovesAs.down_pre`,
   `Turing.CounterProgram.WithCalls.MovesAs.down_post`: the fields `up_pre`, `up_post`, `down_pre`
   and `down_post` of `Turing.CounterProgram.WithCalls.CapHyp`.
-* `Turing.CounterProgram.WithCalls.Tour.moveSpec_movesAs`: the move procedure of a tour makes its
-  capped move.
 -/
 
 public section
 
 namespace Turing.CounterProgram.WithCalls
 
-variable {σ : Type}
+variable {σ : Type*}
 
 /-- The procedure `M` makes the move `Mv d` at level `d < J`: from a cursor `x` at level `d`, on
 the arguments `[e, a]` with `e ≤ 1` and `a < K`, its precondition holds within the budget `n`,
@@ -69,7 +64,7 @@ namespace MovesAs
 
 variable {SM : Spec} {M J K n : ℕ} {Cur : ℕ → List ℕ → σ → Prop} {Lb : σ → Prop}
   {Mv : ℕ → Move σ} (hS : MovesAs SM M J K n Cur Lb Mv)
-  (hL : ∀ {d g x}, Cur d g x → Lb x) (hMv : ∀ d, (Mv d).Valid K Lb)
+  (hL : ∀ {d g x}, Cur d g x → Lb x) (hMv : ∀ d < J, (Mv d).Valid K Lb)
 include hS
 
 theorem up_pre {d : ℕ} {g : List ℕ} {x : σ} {p : ℕ} (hx : Cur d g x) (hd : d < J) (hp : p < K) :
@@ -93,7 +88,7 @@ theorem up_post {d : ℕ} {g : List ℕ} {x : σ} {p : ℕ} {g' : List ℕ} {v :
   | some r =>
     obtain ⟨q, y⟩ := r
     simp only [hu, Move.tok, Move.cur] at hC hv
-    obtain ⟨hq, hy, -⟩ := (hMv d).up_eq hp hLx hu
+    obtain ⟨hq, hy, -⟩ := (hMv d hd).up_eq hp hLx hu
     exact ⟨hv, hq, hC hy⟩
 
 include hMv in
@@ -102,7 +97,7 @@ theorem down_pre {d : ℕ} {g : List ℕ} {x y : σ} {p q : ℕ} (hy : Cur d g y
     SM.pre M g [1, q] ∧ SM.need M g [1, q] ≤ n := by
   by_cases hx : Lb x
   · simp only [legalUp, hx, ↓reduceIte] at hu
-    exact (hS hy hd le_rfl ((hMv d).up_eq hp hx hu).1).1
+    exact (hS hy hd le_rfl ((hMv d hd).up_eq hp hx hu).1).1
   · simp [legalUp, hx] at hu
 
 include hMv in
@@ -111,36 +106,12 @@ theorem down_post {d : ℕ} {g : List ℕ} {x y : σ} {p q : ℕ} {g' : List ℕ
     (hpost : SM.post M g [1, q] g' v) : Cur d g' x ∧ v ≤ K := by
   by_cases hx : Lb x
   · simp only [legalUp, hx, ↓reduceIte] at hu
-    obtain ⟨hq, -, hdn⟩ := (hMv d).up_eq hp hx hu
+    obtain ⟨hq, -, hdn⟩ := (hMv d hd).up_eq hp hx hu
     obtain ⟨hC, hv⟩ := (hS hy hd le_rfl hq).2 hpost
     simp only [Move.go, one_ne_zero, ↓reduceIte, hdn, Move.tok, Move.cur] at hC hv
     exact ⟨hC hx, by omega⟩
   · simp [legalUp, hx] at hu
 
 end MovesAs
-
-namespace Tour
-
-variable {κ : Type}
-
-/-- **The move procedure of one tour makes its capped move** at every level `d < J`, if the
-cursor at level `d` is a legal shared part with level `lev x = d` held in the global registers,
-and the capped move keeps the level. With `Turing.CounterProgram.WithCalls.Tour.capMove_valid`
-this gives the move hypotheses of the nested capped digit. -/
-theorem moveSpec_movesAs {t : Tour σ κ} {Lb : σ → Prop} {start : ℕ → κ} {sink : κ}
-    {K h n M J : ℕ} {Rb : List ℕ → σ → Prop} {Cur : ℕ → List ℕ → σ → Prop} {lev : σ → ℕ}
-    (hCur : ∀ {d g x}, d < J → (Cur d g x ↔ Rb g x ∧ Lb x ∧ lev x = d))
-    (hlev : ∀ {e a x}, Lb x → a < K →
-      lev (Move.cur x ((t.capMove h K start sink).go e a x)) = lev x) :
-    MovesAs (moveSpec t h K Lb Rb start sink n) M J K n Cur Lb
-      (fun _ => t.capMove h K start sink) := by
-  intro d g x e a hx hd he ha
-  obtain ⟨hR, hLx, hl⟩ := (hCur hd).1 hx
-  refine ⟨⟨⟨⟨x, hR, hLx⟩, e, a, rfl, he, ha⟩, le_rfl⟩, fun hpost => ?_⟩
-  obtain ⟨hR', hv⟩ := hpost x hR
-  simp only [List.getD_cons_zero, List.getD_cons_succ] at hR' hv
-  exact ⟨fun hy => (hCur hd).2 ⟨hR', hy, (hlev hLx ha).trans hl⟩, hv⟩
-
-end Tour
 
 end Turing.CounterProgram.WithCalls
