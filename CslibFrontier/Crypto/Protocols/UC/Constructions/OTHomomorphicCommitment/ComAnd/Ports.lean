@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Protocol.Layout
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word Ports and Binary Codecs for the Committed-AND Protocol
 
-Defines total prefix-free binary encodings, total decoders, and `WordPort` interfaces for the
+Defines injective binary encodings with total decoders and `WordPort` interfaces for the
 committed-AND protocol `comAndProtocol` and ideal functionality `fHComAnd` of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/OTHomomorphicCommitment/ComAnd/Protocol.lean`
 (#1212, #5293, #11047), reusing the party and child `fHCom2` ports of
@@ -46,6 +45,7 @@ framework of [Canetti2020] is claimed.
   `(RoutedNetQ 2 HComAndInput ComAndFullNetQ, RoutedNetR HComAndOutput ComAndFullNetR)`.
 * `Cslib.Crypto.Protocols.UC.comAndIdealNetPort`: word port for the routed ideal network
   `(RoutedNetQ 2 HComAndInput HComAndBackdoor, RoutedNetR HComAndOutput (Option HComAndOutput))`.
+* `Cslib.Crypto.Protocols.UC.ComAndNetQ.sender`: prover-index projection from `ComAndNetQ`.
 
 ## Main results
 
@@ -58,21 +58,9 @@ framework of [Canetti2020] is claimed.
   and `comAndIdealNetPort`.
 * `Cslib.Crypto.Protocols.UC.computable_comAndNetQ_sender`: polynomial-time sender extraction from
   `ComAndNetQ`.
-* `Cslib.Crypto.Protocols.UC.length_encNat_readProof_le`,
-  `Cslib.Crypto.Protocols.UC.length_encNat_sendChallenge_le`,
-  `Cslib.Crypto.Protocols.UC.length_deliverChallenge_le`,
-  `Cslib.Crypto.Protocols.UC.length_encNat_finishVerify_le`,
-  `Cslib.Crypto.Protocols.UC.length_comAndNetPort_query_le_real`: query payload inclusion
-  bounds into encoded `ComAndNetQ` and `comAndRealNetPort` requests.
-* `Cslib.Crypto.Protocols.UC.length_comAndNetPort_reply_proofAnn_some`,
-  `Cslib.Crypto.Protocols.UC.length_comAndNetPort_reply_challenge_some`,
-  `Cslib.Crypto.Protocols.UC.length_comAndRealNetPort_reply_challenge_some`: reply length formulas
-  for `ComAndNetR` annotations and challenge vectors.
-* `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_deliverChallenge`,
-  `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_real_deliverChallenge`,
-  `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_challenge`,
-  `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_real_challenge`: decoded challenge bit-length
-  bounds on arbitrary raw words.
+* `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_deliverChallenge_comAndNetPort`,
+  `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_deliverChallenge_comAndRealNetPort`: decoded
+  challenge bit-length bounds on arbitrary raw words.
 
 ## References
 
@@ -260,94 +248,25 @@ theorem computable_comAndIdealNetPort_reply_elim {γ δ : Type}
   refine hAll.of_enc_eq fun p => ?_
   rcases p with ⟨_, _ | _⟩ <;> rfl
 
-/-- Extracting the prover identity `sender : Fin 2` from a `ComAndNetQ` message is computable in
-polynomial time over `comAndNetPort.query`. -/
+/-- Prover identity `sender : Fin 2` carried by every `ComAndNetQ` message. -/
+@[expose] def ComAndNetQ.sender : ComAndNetQ → Fin 2
+  | .readProof s _ | .sendChallenge s _ _ _
+  | .deliverChallenge s _ _ | .finishVerify s _ => s
+
+/-- Extracting `ComAndNetQ.sender` from a `ComAndNetQ` message is computable in polynomial time
+over `comAndNetPort.query`. -/
 @[fun_prop]
 theorem computable_comAndNetQ_sender :
-    ComputableInPolyTime
-      (fun q : ComAndNetQ => match q with
-        | .readProof s _ | .sendChallenge s _ _ _
-        | .deliverChallenge s _ _ | .finishVerify s _ => s)
-      comAndNetPort.query (encFinEnum (Fin 2)) := by
+    ComputableInPolyTime ComAndNetQ.sender comAndNetPort.query (encFinEnum (Fin 2)) := by
   have h := computable_comAndNetPort_query_elim (γ := Unit) (eg := encUnit)
     (ed := encFinEnum (Fin 2))
     (fRead := fun _ s _ => s) (fSend := fun _ s _ _ _ => s)
     (fDel := fun _ s _ _ => s) (fFin := fun _ s _ => s)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  exact h.comp ((ComputableInPolyTime.const (encIn := comAndNetPort.query) ()).prod
-    ComputableInPolyTime.id')
+  exact (h.comp ((ComputableInPolyTime.const (encIn := comAndNetPort.query) ()).prod
+    ComputableInPolyTime.id')).of_enc_eq fun q => by cases q <;> rfl
 
-/-! ### Query, reply, and arbitrary-word length bounds -/
-
-/-- Any `comAndNetPort` query fits inside its routed `comAndRealNetPort` request with two routing
-tag bits. -/
-theorem length_comAndNetPort_query_le_real (q : ComAndNetQ) :
-    (comAndNetPort.query q).length + 2 ≤ (comAndRealNetPort.query (.inr (.inl q))).length := by
-  enc_len [comAndRealNetPort, comAndFullNetPort, comAndNetPort, WordPort.sum]
-
-/-- The slot index `idD` in `.readProof sender idD` fits in the encoded `comAndNetPort` query. -/
-theorem length_encNat_readProof_le (sender : Fin 2) (idD : ℕ) :
-    (encNat idD).length ≤ (comAndNetPort.query (.readProof sender idD)).length := by
-  enc_len [comAndNetPort, encComAndNetQ_apply, encComAndNetQ_toSum]
-
-/-- The three slot indices `(idA, idB, idD)` in `.sendChallenge` fit together in the encoded
-`comAndNetPort` query. -/
-theorem length_encNat_sendChallenge_le (sender : Fin 2) (idA idB idD : ℕ) :
-    (encNat idA).length + (encNat idB).length + (encNat idD).length ≤
-      (comAndNetPort.query (.sendChallenge sender idA idB idD)).length := by
-  enc_len [comAndNetPort, encComAndNetQ_apply, encComAndNetQ_toSum]
-
-/-- Both `idD` and the challenge bitvector `es` fit in `.deliverChallenge sender idD es`. -/
-theorem length_deliverChallenge_le (sender : Fin 2) (idD : ℕ) (es : List Bool) :
-    (encNat idD).length + es.length ≤
-      (comAndNetPort.query (.deliverChallenge sender idD es)).length := by
-  enc_len [comAndNetPort, encComAndNetQ_apply, encComAndNetQ_toSum]
-
-/-- The slot index `idD` in `.finishVerify sender idD` fits in the encoded `comAndNetPort` query. -/
-theorem length_encNat_finishVerify_le (sender : Fin 2) (idD : ℕ) :
-    (encNat idD).length ≤ (comAndNetPort.query (.finishVerify sender idD)).length := by
-  enc_len [comAndNetPort, encComAndNetQ_apply, encComAndNetQ_toSum]
-
-/-- Exact encoded length of a proof-announcement reply `some (idA, idB)` on `comAndNetPort`. -/
-theorem length_comAndNetPort_reply_proofAnn_some (idA idB : ℕ) :
-    (comAndNetPort.reply (.proofAnn (some (idA, idB)))).length =
-      2 * (encNat idA).length + (encNat idB).length + 3 := by
-  enc_len [comAndNetPort, encComAndNetR_apply, encComAndNetR_toSum]
-
-/-- Encoded length of a challenge vector reply `.challenge (some es)` on `comAndNetPort`. -/
-theorem length_comAndNetPort_reply_challenge_some (es : List Bool) :
-    (comAndNetPort.reply (.challenge (some es))).length = es.length + 3 := by
-  enc_len [comAndNetPort, encComAndNetR_apply, encComAndNetR_toSum]
-
-/-- Encoded length of a routed challenge vector reply `.inr (.inl (.challenge (some es)))` on
-`comAndRealNetPort`. -/
-theorem length_comAndRealNetPort_reply_challenge_some (es : List Bool) :
-    (comAndRealNetPort.reply (.inr (.inl (.challenge (some es))))).length = es.length + 5 := by
-  enc_len [comAndRealNetPort, comAndFullNetPort, comAndNetPort, WordPort.sum,
-    encComAndNetR_apply, encComAndNetR_toSum]
-
-private theorem decode_sum_eq_inr {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {da : Decoder ea} {db : Decoder eb} {w : List Bool} {b : β}
-    (h : (da.sum db).decode w = .inr b) :
-    ∃ w', w = true :: w' ∧ db.decode w' = b := by
-  cases w with
-  | nil => simp [Decoder.sum] at h
-  | cons hd tl =>
-    cases hd
-    · simp [Decoder.sum] at h
-    · refine ⟨tl, rfl, ?_⟩
-      simpa [Decoder.sum] using h
-
-private theorem decode_sum_eq_inl {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {da : Decoder ea} {db : Decoder eb} {w : List Bool} {a : α}
-    (h : (da.sum db).decode w = .inl a) :
-    da.decode w.tail = a := by
-  cases w with
-  | nil => simpa [Decoder.sum] using h
-  | cons hd tl =>
-    cases hd
-    · simpa [Decoder.sum] using h
-    · simp [Decoder.sum] at h
+/-! ### Decoded challenge-length bounds on arbitrary words -/
 
 private theorem length_add_three_le_of_decode_sum_inr_inl {α β γ : Type}
     {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool}
@@ -356,8 +275,8 @@ private theorem length_add_three_le_of_decode_sum_inr_inl {α β γ : Type}
     (h : (da.sum (db.sum dc)).decode w = .inr (.inl b))
     (hk : ∀ u : List Bool, db.decode u = b → k + 1 ≤ u.length) :
     k + 3 ≤ w.length := by
-  obtain ⟨w1, rfl, h1⟩ := decode_sum_eq_inr h
-  have hle := hk w1.tail (decode_sum_eq_inl h1)
+  obtain ⟨w1, rfl, h1⟩ := Decoder.decode_sum_eq_inr h
+  have hle := hk w1.tail (Decoder.decode_sum_eq_inl h1)
   cases w1 with
   | nil =>
     simp only [List.tail_nil, List.length_nil] at hle
@@ -370,16 +289,17 @@ private theorem length_add_three_le_of_decode_sum_inr_inl {α β γ : Type}
 /-- Whenever an arbitrary word `w` decodes under `comAndNetPort.queryDecoder` to
 `.deliverChallenge sender idD es`, the decoded challenge vector satisfies `es.length + 2 ≤ w.length`
 (tight on `[true, true]`, where `es = []`). -/
-theorem length_es_le_of_decode_deliverChallenge {w : List Bool} {sender : Fin 2} {idD : ℕ}
-    {es : List Bool} (h : comAndNetPort.queryDecoder.decode w = .deliverChallenge sender idD es) :
+theorem length_es_le_of_decode_deliverChallenge_comAndNetPort {w : List Bool} {sender : Fin 2}
+    {idD : ℕ} {es : List Bool}
+    (h : comAndNetPort.queryDecoder.decode w = .deliverChallenge sender idD es) :
     es.length + 2 ≤ w.length := by
   have h1 := congrArg comAndNetQEquiv h
   dsimp only [comAndNetPort, comAndNetQDecoder, Decoder.mapEquiv, Decoder.map] at h1
   rw [comAndNetQEquiv.apply_symm_apply] at h1
   dsimp only [comAndNetQEquiv, encComAndNetQ_toSum] at h1
-  obtain ⟨w1, rfl, h2⟩ := decode_sum_eq_inr h1
-  obtain ⟨w2, rfl, h3⟩ := decode_sum_eq_inr h2
-  have h4 := decode_sum_eq_inl h3
+  obtain ⟨w1, rfl, h2⟩ := Decoder.decode_sum_eq_inr h1
+  obtain ⟨w2, rfl, h3⟩ := Decoder.decode_sum_eq_inr h2
+  have h4 := Decoder.decode_sum_eq_inl h3
   have he : es = dropDelimited (dropDelimited w2.tail) := by
     simpa [Decoder.pair, Decoder.bits] using (congrArg (fun p => p.2.2) h4).symm
   rw [he]
@@ -392,43 +312,12 @@ theorem length_es_le_of_decode_deliverChallenge {w : List Bool} {sender : Fin 2}
 /-- Whenever an arbitrary word `w` decodes under `comAndRealNetPort.queryDecoder` to
 `.inr (.inl (.deliverChallenge sender idD es))`, `es.length + 4 ≤ w.length` (tight on
 `[true, false, true, true]`). -/
-theorem length_es_le_of_decode_real_deliverChallenge {w : List Bool} {sender : Fin 2} {idD : ℕ}
-    {es : List Bool}
+theorem length_es_le_of_decode_deliverChallenge_comAndRealNetPort {w : List Bool}
+    {sender : Fin 2} {idD : ℕ} {es : List Bool}
     (h : comAndRealNetPort.queryDecoder.decode w = .inr (.inl (.deliverChallenge sender idD es))) :
     es.length + 4 ≤ w.length :=
   length_add_three_le_of_decode_sum_inr_inl (k := es.length + 1) h fun _ hu =>
-    length_es_le_of_decode_deliverChallenge hu
-
-/-- Whenever an arbitrary word `w` decodes under `comAndNetPort.replyDecoder` to
-`.challenge (some es)`, the decoded challenge vector satisfies `es.length + 3 ≤ w.length`. -/
-theorem length_es_le_of_decode_challenge {w : List Bool} {es : List Bool}
-    (h : comAndNetPort.replyDecoder.decode w = .challenge (some es)) :
-    es.length + 3 ≤ w.length := by
-  have h1 := congrArg comAndNetREquiv h
-  dsimp only [comAndNetPort, comAndNetRDecoder, Decoder.mapEquiv, Decoder.map] at h1
-  rw [comAndNetREquiv.apply_symm_apply] at h1
-  dsimp only [comAndNetREquiv, encComAndNetR_toSum] at h1
-  obtain ⟨w1, rfl, h2⟩ := decode_sum_eq_inr h1
-  have h3 := decode_sum_eq_inl h2
-  cases w1 with
-  | nil => simp [Decoder.option] at h3
-  | cons b1 w2 =>
-    cases w2 with
-    | nil => simp [Decoder.option] at h3
-    | cons b2 w3 =>
-      have he : es = w3 := by
-        simpa [Decoder.option, Decoder.bits] using h3.symm
-      subst he
-      simp only [List.length_cons]
-      omega
-
-/-- Whenever an arbitrary word `w` decodes under `comAndRealNetPort.replyDecoder` to
-`.inr (.inl (.challenge (some es)))`, `es.length + 5 ≤ w.length`. -/
-theorem length_es_le_of_decode_real_challenge {w : List Bool} {es : List Bool}
-    (h : comAndRealNetPort.replyDecoder.decode w = .inr (.inl (.challenge (some es)))) :
-    es.length + 5 ≤ w.length :=
-  length_add_three_le_of_decode_sum_inr_inl (k := es.length + 2) h fun _ hu =>
-    length_es_le_of_decode_challenge hu
+    length_es_le_of_decode_deliverChallenge_comAndNetPort hu
 
 end Cslib.Crypto.Protocols.UC
 
