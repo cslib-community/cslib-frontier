@@ -529,6 +529,22 @@ private theorem edcs_edgeOp_region_frame (isAdd : Bool) {P : Params} {base u v :
       ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
         (hfm_st6 a (by wram_omega)))
 
+private theorem edcs_edgeOp_stack_frame {P : Params} {base h : ℕ} {mx m4 m5 m6 : ℕ → ℕ}
+    (hh_lt : h < P.maxEdges)
+    (hf65 : ∀ a, a ≠ base + sActRCnt → (a < aPosHR P base ∨ aInM P base ≤ a) →
+      (a < aDegHR P base ∨ aMatchR P base ≤ a) → (a < aAdjHR P base ∨ aHK P base ≤ a) →
+      m6 a = m5 a)
+    (hf54 : ∀ a, a ≠ base + sActLCnt → (a < aPosHL P base ∨ aPosHR P base ≤ a) →
+      (a < aDegHL P base ∨ aMatchL P base ≤ a) → (a < aAdjHL P base ∨ aAdjHR P base ≤ a) →
+      m5 a = m4 a)
+    (hm4 : ∀ a, a ≠ aInH P base + h → a ≠ base + sNumH → m4 a = mx a) :
+    ∀ a, (base + sOvLLen = a ∨ base + sOvRLen = a ∨ base + sScLLen = a ∨ base + sScRLen = a ∨
+      (aOvStackL P base ≤ a ∧ a < aRightBase P base) ∨
+      (aOvStackR P base ≤ a ∧ a < aAdjHL P base)) → m6 a = mx a := fun a ha =>
+  (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+    ((hf54 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      (hm4 a (by wram_omega) (by wram_omega)))
+
 private theorem edcs_inH_numH_update (isAdd : Bool) {P : Params} {base h : ℕ} {mx m4 my : ℕ → ℕ}
     (hs : SubgraphInv P base mx) (hh_lt : h < P.maxEdges)
     (hin_old : mx (aInH P base + h) = if isAdd then 0 else 1)
@@ -963,12 +979,7 @@ theorem exec_addToHCode {P : Params} {w base h u v : ℕ}
         (s4.mem_frame a (by wram_omega) (by wram_omega))) hdv_lt
   have hf65 := s6.step_frame
   simp only [Bool.false_eq_true, ↓reduceIte] at hf65
-  have hfm_st6 : ∀ a, (base + sOvLLen = a ∨ base + sOvRLen = a ∨ base + sScLLen = a ∨
-      base + sScRLen = a ∨ (aOvStackL P base ≤ a ∧ a < aRightBase P base) ∨
-      (aOvStackR P base ≤ a ∧ a < aAdjHL P base)) → x6.mem a = x.mem a := fun a ha =>
-    (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
-      ((hf54 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
-        (s4.mem_frame a (by wram_omega) (by wram_omega)))
+  have hfm_st6 := edcs_edgeOp_stack_frame hh_lt hf65 hf54 s4.mem_frame
   obtain ⟨x7, s7⟩ := exec_edcs_pushOvSide true hw h0 h1 hu_reg hv_reg hhdr hs hu_lt hv_lt s6.base_eq
     s6.regs s6.frame (fun a ha => by
       simp only [↓reduceIte] at ha
@@ -1350,12 +1361,7 @@ theorem exec_removeFromHCode {P : Params} {w base h u v : ℕ}
         (s4.mem_frame a (by wram_omega) (by wram_omega)))
   have hf65 := s6.step_frame
   simp only [Bool.false_eq_true, ↓reduceIte] at hf65
-  have hfm_st6 : ∀ a, (base + sOvLLen = a ∨ base + sOvRLen = a ∨ base + sScLLen = a ∨
-      base + sScRLen = a ∨ (aOvStackL P base ≤ a ∧ a < aRightBase P base) ∨
-      (aOvStackR P base ≤ a ∧ a < aAdjHL P base)) → x6.mem a = x.mem a := fun a ha =>
-    (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
-      ((hf54 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
-        (s4.mem_frame a (by wram_omega) (by wram_omega)))
+  have hfm_st6 := edcs_edgeOp_stack_frame hh_lt hf65 hf54 s4.mem_frame
   obtain ⟨x7, s7⟩ := exec_edcs_maybePushScSide true hw h0 h1 hu_reg hv_reg hg_reg hhdr hs hu_lt
     hv_lt s6.base_eq s6.regs s6.frame
     (fun a ha => by

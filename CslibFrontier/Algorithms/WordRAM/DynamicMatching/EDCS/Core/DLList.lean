@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Doubly-Linked List Chains and Word-RAM Insert/Unlink Subroutines
@@ -341,14 +340,6 @@ structure DLMemSpec (w base headPtr prevPtr nextPtr cap maxE hBase pBase nBase :
   /-- End of `next` array fits in `w` bits. -/
   fit_nextArr : Fits w (nBase + maxE)
 
-private structure DLLoadRes (w base : ℕ) (c : Code .standard 48) (dst : Fin 48) (val : ℕ)
-    (x y : Data 48) : Prop where
-  exec : ExecWithin w c x y 5
-  mem : y.mem = x.mem
-  base : y.regs rBase = base
-  val_eq : y.regs dst = val
-  regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ dst → y.regs i = x.regs i
-
 private structure DLBranchStoreRes (w base addr val : ℕ) (c : Code .standard 48) (idx : Fin 48)
     (x y : Data 48) : Prop where
   exec : ExecWithin w c x y 8
@@ -356,15 +347,6 @@ private structure DLBranchStoreRes (w base addr val : ℕ) (c : Code .standard 4
   regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ idx → y.regs i = x.regs i
   wrote : y.mem addr = val
   frame : ∀ a, a ≠ addr → y.mem a = x.mem a
-
-private theorem dlLoadArr_res {w base ptrSlot aBase idxVal : ℕ} {dst idx : Fin 48} {x : Data 48}
-    (hdst : dst ≠ rBase) (hidx : idx ≠ rPtr) (hb : x.regs rBase = base)
-    (hidx_eq : x.regs idx = idxVal) (hptr : x.mem (base + ptrSlot) = aBase)
-    (hfit_s : Fits w (base + ptrSlot)) (hfit_a : Fits w (aBase + idxVal)) :
-    ∃ y, DLLoadRes w base (loadArr dst ptrSlot idx) dst (x.mem (aBase + idxVal)) x y := by
-  obtain ⟨y, e, hm, hrest⟩ := exec_loadArr_step hdst hidx hb hidx_eq hfit_s (hptr.symm ▸ hfit_a)
-  obtain ⟨hb', hv, hrr⟩ := hrest
-  exact ⟨y, ⟨e, hm, hb', hptr ▸ hv, hrr⟩⟩
 
 private theorem dlBranchSubOneStoreArr_res {w base ptrSlot aBase v val : ℕ}
     {idx idxSrc valReg : Fin 48} {thenCode : Code .standard 48} {x : Data 48}
@@ -403,20 +385,22 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   have hptr_p := hmem.disj_ptrs prevPtr (by simp)
   have hptr_n := hmem.disj_ptrs nextPtr (by simp)
   -- Phase 1: Read old head, write `prev[h] := 0`, `next[h] := oldHead`, `head[v] := h + 1`.
-  obtain ⟨x1, s1⟩ := dlLoadArr_res (dst := rVal) (by decide) hv_ptr hb hv_reg hmem.head_ptr
-    hmem.fit_headPtr (by fits [hmem.fit_headArr])
-  have hh1 : x1.regs rH = h := (s1.regs rH (by decide) (by decide)).trans hh_reg
-  have h0_1 : x1.regs rZero = 0 := (s1.regs rZero (by decide) (by decide)).trans h0
-  have hp1 : x1.mem (base + prevPtr) = pBase := s1.mem.symm ▸ hmem.prev_ptr
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := headPtr) (dst := rVal)
+    (by decide) hv_ptr hb hv_reg hmem.fit_headPtr (hmem.head_ptr.symm ▸ by fits [hmem.fit_headArr])
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
+  rw [hmem.head_ptr] at rv1
+  have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
+  have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide)).trans h0
+  have hp1 : x1.mem (base + prevPtr) = pBase := m1.symm ▸ hmem.prev_ptr
   obtain ⟨x2, e2, b2, hrest2⟩ := exec_storeArr_step (ptrSlot := prevPtr) (idx := rH) (src := rZero)
-    (by decide) (by decide) s1.base hh1 h0_1 hmem.fit_prevPtr
+    (by decide) (by decide) b1 hh1 h0_1 hmem.fit_prevPtr
     (hp1.symm ▸ by fits [hmem.fit_prevArr])
   obtain ⟨rr2, mw2, fm2⟩ := hrest2
   rw [hp1] at mw2 fm2
   have hh2 : x2.regs rH = h := (rr2 rH (by decide)).trans hh1
-  have hrv2 : x2.regs rVal = x.mem (hBase + v) := (rr2 rVal (by decide)).trans s1.val_eq
+  have hrv2 : x2.regs rVal = x.mem (hBase + v) := (rr2 rVal (by decide)).trans rv1
   have hnb2 : x2.mem (base + nextPtr) = nBase :=
-    (fm2 _ (hptr_n.2 h hh_lt).1).trans (s1.mem.symm ▸ hmem.next_ptr)
+    (fm2 _ (hptr_n.2 h hh_lt).1).trans (m1.symm ▸ hmem.next_ptr)
   obtain ⟨x3, e3, b3, hrest3⟩ := exec_storeArr_step (ptrSlot := nextPtr) (idx := rH) (src := rVal)
     (by decide) (by decide) b2 hh2 hrv2 hmem.fit_nextPtr (hnb2.symm ▸ by fits [hmem.fit_nextArr])
   obtain ⟨rr3, mw3, fm3⟩ := hrest3
@@ -424,15 +408,14 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   have hh3 : x3.regs rH = h := (rr3 rH (by decide)).trans hh2
   have h1_3 : x3.regs rOne = 1 :=
     (rr3 rOne (by decide)).trans ((rr2 rOne (by decide)).trans
-      ((s1.regs rOne (by decide) (by decide)).trans h1))
+      ((rr1 rOne (by decide) (by decide)).trans h1))
   have e4 := exec_addOne_step (w := w) (dst := rVal2) hh3 h1_3 (by fits [hmem.fit_prevArr])
   have hv4 : (x3.set rVal2 (h + 1)).regs vReg = v := by
     simp only [Data.set, Function.update_of_ne hv_val2]
-    exact (rr3 vReg hv_ptr).trans ((rr2 vReg hv_ptr).trans
-      ((s1.regs vReg hv_ptr hv_val).trans hv_reg))
+    exact (rr3 vReg hv_ptr).trans ((rr2 vReg hv_ptr).trans ((rr1 vReg hv_ptr hv_val).trans hv_reg))
   have hhb4 : (x3.set rVal2 (h + 1)).mem (base + headPtr) = hBase :=
-    (fm3 _ (hptr_h.2 h hh_lt).2).trans ((fm2 _ (hptr_h.2 h hh_lt).1).trans
-      (s1.mem.symm ▸ hmem.head_ptr))
+    (fm3 _ (hptr_h.2 h hh_lt).2).trans
+      ((fm2 _ (hptr_h.2 h hh_lt).1).trans (m1.symm ▸ hmem.head_ptr))
   obtain ⟨x5, e5, b5, hrest5⟩ := exec_storeArr_step (ptrSlot := headPtr) (val := h + 1)
     (idx := vReg) (src := rVal2) (x := x3.set rVal2 (h + 1)) hv_ptr (by decide)
     (by wram_simp [b3]) hv4 (by wram_simp) hmem.fit_headPtr (hhb4.symm ▸ by fits [hmem.fit_headArr])
@@ -446,13 +429,14 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
     rw [rr5 rZero (by decide)]
     simp only [Data.set, Function.update_of_ne (show rZero ≠ rVal2 by decide)]
     exact (rr3 rZero (by decide)).trans ((rr2 rZero (by decide)).trans h0_1)
-  have hframe5 : ∀ a, a ≠ hBase + v → a ≠ pBase + h → a ≠ nBase + h → x5.mem a = x.mem a :=
-    fun a h1 h2 h3 => (fm5 a h1).trans ((fm3 a h3).trans ((fm2 a h2).trans (congrFun s1.mem a)))
-  have hrr5 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → x5.regs i = x.regs i :=
-    fun i hi1 hi2 hi3 => by
-      rw [rr5 i hi1]
-      simp only [Data.set, Function.update_of_ne hi3]
-      exact (rr3 i hi1).trans ((rr2 i hi1).trans (s1.regs i hi1 hi2))
+  have hframe5 a (h1 : a ≠ hBase + v) (h2 : a ≠ pBase + h) (h3 : a ≠ nBase + h) :
+      x5.mem a = x.mem a :=
+    (fm5 a h1).trans ((fm3 a h3).trans ((fm2 a h2).trans (congrFun m1 a)))
+  have hrr5 (i : Fin 48) (hi1 : i ≠ rPtr) (hi2 : i ≠ rVal) (hi3 : i ≠ rVal2) :
+      x5.regs i = x.regs i := by
+    rw [rr5 i hi1]
+    simp only [Data.set, Function.update_of_ne hi3]
+    exact (rr3 i hi1).trans ((rr2 i hi1).trans (rr1 i hi1 hi2))
   -- Phase 2: If the old list was non-empty (`y₀ :: ys`), patch `prev[y₀] := h + 1`.
   cases xs with
   | nil =>
@@ -464,7 +448,7 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
           ((fm3 _ (hmem.disj_pn h h hh_lt hh_lt)).trans mw2))
         ((fm5 _ (hmem.disj_hn v h hv_lt hh_lt).symm).trans mw3)
         (fun _ _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    exact ⟨x5, (s1.exec.seq (e2.seq (e3.seq (e4.seq (e5.seq
+    exact ⟨x5, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq
         ((exec_nop_step rVal x5).branch_pos hcond)))))).mono (by omega),
       b5, hrr5, hdl, fun a h1 h2 h3 _ => hframe5 a h1 h2 h3⟩
   | cons y₀ ys =>
@@ -503,7 +487,7 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
           exact hframe6 _ (hmem.disj_hn v y₁ hv_lt hy₁_lt).symm
             (hmem.disj_pn h y₁ hh_lt hy₁_lt).symm (by omega)
             (hmem.disj_pn y₀ y₁ hy₀_lt hy₁_lt).symm)
-    exact ⟨x6, (s1.exec.seq (e2.seq (e3.seq (e4.seq (e5.seq s6.exec))))).mono (by omega), s6.base,
+    exact ⟨x6, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq s6.exec))))).mono (by omega), s6.base,
       fun i hi1 hi2 hi3 => (s6.regs i hi1 hi2).trans (hrr5 i hi1 hi2 hi3), hdl,
       fun a h1 h2 h3 h4 => hframe6 a h1 h2 h3 (h4 y₀ ys rfl)⟩
 
@@ -531,17 +515,20 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   have hp_eq : x.mem (pBase + h) = optSucc pre.getLast? := hc.prev_at_split
   have hn_eq : x.mem (nBase + h) = optSucc suf.head? := hc.next_at_split
   -- Phase 1: Load `prev[h]` into `rVal` and `next[h]` into `rVal2`.
-  obtain ⟨x1, s1⟩ := dlLoadArr_res (ptrSlot := prevPtr) (dst := rVal) (idx := rH)
-    (by decide) (by decide) hb hh_reg hmem.prev_ptr hmem.fit_prevPtr (by fits [hmem.fit_prevArr])
-  have hh1 : x1.regs rH = h := (s1.regs rH (by decide) (by decide)).trans hh_reg
-  obtain ⟨x2, s2⟩ := dlLoadArr_res (ptrSlot := nextPtr) (dst := rVal2) (idx := rH)
-    (by decide) (by decide) s1.base hh1 (s1.mem.symm ▸ hmem.next_ptr)
-    hmem.fit_nextPtr (by fits [hmem.fit_nextArr])
-  have hm2 : x2.mem = x.mem := s2.mem.trans s1.mem
-  have hrv2 : x2.regs rVal2 = x.mem (nBase + h) := s2.val_eq.trans (congrFun s1.mem _)
-  have hrv1_2 := (s2.regs rVal (by decide) (by decide)).trans s1.val_eq
-  have hrr2 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → x2.regs i = x.regs i :=
-    fun i hi1 hi2 hi3 => (s2.regs i hi1 hi3).trans (s1.regs i hi1 hi2)
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := prevPtr) (dst := rVal) (idx := rH)
+    (by decide) (by decide) hb hh_reg hmem.fit_prevPtr
+    (hmem.prev_ptr.symm ▸ by fits [hmem.fit_prevArr])
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
+  have hnb1 : x1.mem (base + nextPtr) = nBase := m1.symm ▸ hmem.next_ptr
+  obtain ⟨x2, e2, m2, hrest2⟩ := exec_loadArr_step (ptrSlot := nextPtr) (dst := rVal2) (idx := rH)
+    (by decide) (by decide) b1 ((rr1 rH (by decide) (by decide)).trans hh_reg)
+    hmem.fit_nextPtr (hnb1.symm ▸ by fits [hmem.fit_nextArr])
+  obtain ⟨b2, rv2, rr2⟩ := hrest2
+  have hm2 : x2.mem = x.mem := m2.trans m1
+  have hrv2 : x2.regs rVal2 = x.mem (nBase + h) := (hnb1 ▸ rv2).trans (congrFun m1 _)
+  have hrv1_2 := (rr2 rVal (by decide) (by decide)).trans (hmem.prev_ptr ▸ rv1)
+  have hrr2 (i : Fin 48) (hi1 : i ≠ rPtr) (hi2 : i ≠ rVal) (hi3 : i ≠ rVal2) :
+      x2.regs i = x.regs i := (rr2 i hi1 hi3).trans (rr1 i hi1 hi2)
   have h0_2 : x2.regs rZero = 0 := (hrr2 rZero (by decide) (by decide) (by decide)).trans h0
   have h1_2 : x2.regs rOne = 1 := (hrr2 rOne (by decide) (by decide) (by decide)).trans h1
   have hv2 : x2.regs vReg = v := (hrr2 vReg hv_ptr hv_val hv_val2).trans hv_reg
@@ -561,7 +548,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       have hcond : (Cond.eq rVal rZero).Holds x2 := by rw [Cond.holds_eq, hrv1_2, hp0, h0_2]
       have hh2 : x2.mem (base + headPtr) = hBase := hm2.symm ▸ hmem.head_ptr
       obtain ⟨x3, e3, b3, hrest3⟩ := exec_storeArr_step (ptrSlot := headPtr) (idx := vReg)
-        (src := rVal2) hv_ptr (by decide) s2.base hv2 hrv2 hmem.fit_headPtr
+        (src := rVal2) hv_ptr (by decide) b2 hv2 hrv2 hmem.fit_headPtr
         (hh2.symm ▸ by fits [hmem.fit_headArr])
       obtain ⟨rr3, mw3, fm3⟩ := hrest3
       rw [hh2] at mw3 fm3
@@ -575,7 +562,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       have hp_p1 : x.mem (pBase + h) = p + 1 := by simpa [getLast?_cons_eq, optSucc] using hp_eq
       obtain ⟨x3, s3⟩ := dlBranchSubOneStoreArr_res (ptrSlot := nextPtr) (idx := rVal3)
         (idxSrc := rVal) (valReg := rVal2) (thenCode := storeArr headPtr vReg rVal2)
-        (by decide) (by decide) (by decide) (by decide) s2.base h0_2 (hrv1_2.trans hp_p1)
+        (by decide) (by decide) (by decide) (by decide) b2 h0_2 (hrv1_2.trans hp_p1)
         h1_2 hrv2 (hm2 ▸ hmem.next_ptr) hmem.fit_nextPtr (hmem.fit_nextArr.of_le (by omega))
       have hframe3 : ∀ c, c ≠ nBase + p → x3.mem c = x.mem c :=
         fun c hc => (s3.frame c hc).trans (congrFun hm2 c)
@@ -668,7 +655,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
         (hxs_lt t (List.mem_append_right _ (List.mem_cons_of_mem h ht))) hs_lt).symm)).trans
         (hfm3 _ (hmem.disj_hn v s hv_lt hs_lt).symm
           (fun p hp hEq => hs_not_pre p hp (Nat.add_left_cancel hEq)))
-  exact ⟨y, (s1.exec.seq (s2.exec.seq (eb1.seq eb2))).mono (by omega), by_,
+  exact ⟨y, (e1.seq (e2.seq (eb1.seq eb2))).mono (by omega), by_,
     fun i hi1 hi2 hi3 hi4 => (rrb2 i hi1 hi3 hi4).trans
       ((rrb1 i hi1 hi4).trans (hrr2 i hi1 hi2 hi3)),
     hdl, fun a h1 h2 h3 => (hfm_y a h3).trans (hfm3 a h1 h2)⟩

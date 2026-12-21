@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invariants
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases

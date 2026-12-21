@@ -12,9 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invaria
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # One-Side `H`-Adjacency Subroutines for Dynamic EDCS Maintenance
@@ -203,42 +201,6 @@ private theorem AdjMemSpec.fitA {w base degPtr posPtr adjPtr actPtr actPosPtr ac
   obtain ⟨hd, hp, hadj, hrest⟩ := hspec.fit_a
   obtain ⟨ha, hap, hm1, hb1⟩ := hrest
   exact ⟨hd, hp, hadj, ha, hap, hm1, hb1⟩
-
-private structure AdjLoadRes (w base ptrSlot aBase idxVal : ℕ) (dst idx : Fin 48)
-    (x y : Data 48) : Prop where
-  exec : ExecWithin w (loadArr dst ptrSlot idx) x y 5
-  mem : y.mem = x.mem
-  base_eq : y.regs rBase = base
-  val_eq : y.regs dst = x.mem (aBase + idxVal)
-  regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ dst → y.regs i = x.regs i
-
-private theorem adjLoadArr_res {w base ptrSlot aBase idxVal : ℕ} {dst idx : Fin 48} {x : Data 48}
-    (hdst : dst ≠ rBase) (hidx : idx ≠ rPtr) (hb : x.regs rBase = base)
-    (hidx_eq : x.regs idx = idxVal) (hptr : x.mem (base + ptrSlot) = aBase)
-    (hfit_s : Fits w (base + ptrSlot)) (hfit_a : Fits w (aBase + idxVal)) :
-    ∃ y, AdjLoadRes w base ptrSlot aBase idxVal dst idx x y := by
-  obtain ⟨y, e, hm, hrest⟩ := exec_loadArr_step hdst hidx hb hidx_eq hfit_s (hptr.symm ▸ hfit_a)
-  obtain ⟨hb', hv, hrr⟩ := hrest
-  exact ⟨y, ⟨e, hm, hb', hptr ▸ hv, hrr⟩⟩
-
-private structure AdjStoreRes (w base ptrSlot aBase idxVal val : ℕ) (idx src : Fin 48)
-    (x y : Data 48) : Prop where
-  exec : ExecWithin w (storeArr ptrSlot idx src) x y 5
-  base_eq : y.regs rBase = base
-  regs : ∀ i : Fin 48, i ≠ rPtr → y.regs i = x.regs i
-  wrote : y.mem (aBase + idxVal) = val
-  frame : ∀ a, a ≠ aBase + idxVal → y.mem a = x.mem a
-
-private theorem adjStoreArr_res {w base ptrSlot aBase idxVal val : ℕ} {idx src : Fin 48}
-    {x : Data 48} (hidx : idx ≠ rPtr) (hsrc : src ≠ rPtr) (hb : x.regs rBase = base)
-    (hidx_eq : x.regs idx = idxVal) (hval_eq : x.regs src = val)
-    (hptr : x.mem (base + ptrSlot) = aBase)
-    (hfit_s : Fits w (base + ptrSlot)) (hfit_a : Fits w (aBase + idxVal)) :
-    ∃ y, AdjStoreRes w base ptrSlot aBase idxVal val idx src x y := by
-  obtain ⟨y, e, hb', hrest⟩ := exec_storeArr_step hidx hsrc hb hidx_eq hval_eq hfit_s
-    (hptr.symm ▸ hfit_a)
-  obtain ⟨hrr, hw, hfm⟩ := hrest
-  exact ⟨y, ⟨e, hb', hrr, hptr ▸ hw, hptr ▸ hfm⟩⟩
 
 /-- Pointwise congruence for `AdjSideInv`. -/
 theorem AdjSideInv.of_eq {cap maxE bs : ℕ} {aj aj' p p' d d' sc sc' e e' ih ih' : ℕ → ℕ}
@@ -642,60 +604,65 @@ theorem exec_adjHAddSideCode
   obtain ⟨hf_scP, hf_sc⟩ := hfit_scan
   obtain ⟨hsc_cnt, hsc_u, hsc_p, hsc_adj⟩ := hdisj_scan
   have hslot_lt : v * betaScan + x.mem (dB + v) < cap * betaScan := by stride_omega
-  set d := x.mem (dB + v) with hd_def
-  obtain ⟨x1, s1⟩ := adjLoadArr_res (ptrSlot := degPtr) (dst := rVal) (idx := vReg)
-    (by decide) hv_p hb hv_reg hpd (hspec.fit_s degPtr (by simp)) (by fits [hfA.d])
-  have hh1 : x1.regs rH = h := (s1.regs rH (by decide) (by decide)).trans hh_reg
-  obtain ⟨x2, s2⟩ := adjStoreArr_res (ptrSlot := posPtr) (idx := rH) (src := rVal)
-    (by decide) (by decide) s1.base_eq hh1 s1.val_eq (s1.mem.symm ▸ hpp)
-    (hspec.fit_s posPtr (by simp)) (by fits [hfA.p])
-  have hrr2 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → x2.regs i = x.regs i :=
-    fun i h1' h2' => (s2.regs i h1').trans (s1.regs i h1' h2')
+  set d := x.mem (dB + v)
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := degPtr) (dst := rVal) (idx := vReg)
+    (by decide) hv_p hb hv_reg (hspec.fit_s degPtr (by simp)) (hpd.symm ▸ by fits [hfA.d])
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
+  rw [hpd] at rv1
+  have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
+  have hpp1 : x1.mem (base + posPtr) = pB := m1.symm ▸ hpp
+  obtain ⟨x2, e2, b2, hrest2⟩ := exec_storeArr_step (ptrSlot := posPtr) (idx := rH) (src := rVal)
+    (by decide) (by decide) b1 hh1 rv1 (hspec.fit_s posPtr (by simp))
+    (hpp1.symm ▸ by fits [hfA.p])
+  obtain ⟨rr2, mp2, fm2⟩ := hrest2
+  rw [hpp1] at mp2 fm2
+  have hrr2 (i : Fin 48) (h1' : i ≠ rPtr) (h2' : i ≠ rVal) : x2.regs i = x.regs i :=
+    (rr2 i h1').trans (rr1 i h1' h2')
   have hv2 : x2.regs vReg = v := (hrr2 vReg hv_p hv_v).trans hv_reg
-  have hbs2 : x2.regs rBetaScan = betaScan := (hrr2 rBetaScan (by decide) (by decide)).trans hbs_reg
-  have hrv2 : x2.regs rVal = d := (s2.regs rVal (by decide)).trans s1.val_eq
-  have hh2 : x2.regs rH = h := (s2.regs rH (by decide)).trans hh1
+  have hrv2 : x2.regs rVal = d := (rr2 rVal (by decide)).trans rv1
   have h1_2 : x2.regs rOne = 1 := (hrr2 rOne (by decide) (by decide)).trans h1
   let x3 := ((x2.set rVal2 (v * betaScan)).set rVal2 (v * betaScan + d)).set rVal3 (h + 1)
   have e3 : ExecWithin w
       (ram[ rVal2 ← vReg * rBetaScan; rVal2 ← rVal2 + rVal; rVal3 ← rH + rOne ] : Code .standard 48)
-      x2 x3 3 := by
-    refine WP.execWithin ?_
-    have hf1 : Fits w (v * betaScan) := by fits [hfA.adj]
-    have hf2 : Fits w (v * betaScan + d) := by fits [hfA.adj]
-    have hf3 : Fits w (h + 1) := by fits [hfA.m1]
-    wram_exec [hv2, hbs2, hrv2, hh2, h1_2, hf1, hf2, hf3, hv_2, hv_3]
-    rfl
+      x2 x3 3 := WP.execWithin (by
+    wram_exec [hv2, (hrr2 rBetaScan (by decide) (by decide)).trans hbs_reg, hrv2,
+      (rr2 rH (by decide)).trans hh1, h1_2, (by fits [hfA.adj] : Fits w (v * betaScan)),
+      (by fits [hfA.adj] : Fits w (v * betaScan + d)), (by fits [hfA.m1] : Fits w (h + 1)),
+      hv_2, hv_3]
+    rfl)
   have hpadj3 : x3.mem (base + adjPtr) = adjB :=
-    (s2.frame _ ((hspec.hdrDisj (s := adjPtr) (by simp)).p h hh_lt)).trans
-      ((congrFun s1.mem _).trans hpadj)
-  obtain ⟨x4, s4⟩ := adjStoreArr_res (ptrSlot := adjPtr) (idxVal := v * betaScan + d) (val := h + 1)
-    (idx := rVal2) (src := rVal3) (x := x3) (by decide) (by decide) (by wram_simp [x3, s2.base_eq])
-    (by wram_simp [x3]) (by wram_simp [x3]) hpadj3 (hspec.fit_s _ (by simp)) (by fits [hfA.adj])
-  have e5 : ExecWithin w (ram[ rVal ← rVal + rOne ] : Code .standard 48) x4
-      (x4.set rVal (d + 1)) 1 :=
-    exec_addOne_step ((s4.regs rVal (by decide)).trans (by wram_simp [x3, hrv2]))
-      ((s4.regs rOne (by decide)).trans (by wram_simp [x3, h1_2])) (by fits [hfA.b1])
+    (fm2 _ ((hspec.hdrDisj (s := adjPtr) (by simp)).p h hh_lt)).trans ((congrFun m1 _).trans hpadj)
+  obtain ⟨x4, e4, b4, hrest4⟩ := exec_storeArr_step (ptrSlot := adjPtr) (idxVal := v * betaScan + d)
+    (val := h + 1) (idx := rVal2) (src := rVal3) (x := x3) (by decide) (by decide)
+    (by wram_simp [x3, b2]) (by wram_simp [x3]) (by wram_simp [x3])
+    (hspec.fit_s _ (by simp)) (hpadj3.symm ▸ by fits [hfA.adj])
+  obtain ⟨rr4, ma4, fm4⟩ := hrest4
+  rw [hpadj3] at ma4 fm4
+  have e5 := exec_addOne_step (w := w) (v := d) (dst := rVal) ((rr4 rVal (by decide)).trans
+    (by wram_simp [x3, hrv2])) ((rr4 rOne (by decide)).trans (by wram_simp [x3, h1_2]))
+    (by fits [hfA.b1])
   have hpd5 : (x4.set rVal (d + 1)).mem (base + degPtr) = dB :=
-    (s4.frame _ ((hspec.hdrDisj (s := degPtr) (by simp)).adj _ hslot_lt)).trans
-      ((s2.frame _ ((hspec.hdrDisj (s := degPtr) (by simp)).p h hh_lt)).trans
-        ((congrFun s1.mem _).trans hpd))
-  obtain ⟨x6, s6⟩ := adjStoreArr_res (ptrSlot := degPtr) (idxVal := v) (val := d + 1) (idx := vReg)
-    (src := rVal) (x := x4.set rVal (d + 1)) hv_p (by decide) (by wram_simp [s4.base_eq])
-    (by wram_simp [hv_v, s4.regs vReg hv_p, x3, hv_2, hv_3, hv2])
-    (by wram_simp) hpd5 (hspec.fit_s degPtr (by simp)) (by fits [hfA.d])
-  have hfm6 : ∀ a, a ≠ dB + v → a ≠ adjB + (v * betaScan + d) → a ≠ pB + h →
-      x6.mem a = x.mem a := fun a h1' h2' h3' =>
-    (s6.frame a h1').trans ((s4.frame a h2').trans ((s2.frame a h3').trans (congrFun s1.mem a)))
-  have hrr6 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → x6.regs i = x.regs i :=
-    fun i h1' h2' h3' h4' => by
-      rw [s6.regs i h1']
-      wram_simp [h2', s4.regs i h1', x3, h3', h4', hrr2 i h1' h2']
+    (fm4 _ ((hspec.hdrDisj (s := degPtr) (by simp)).adj _ hslot_lt)).trans
+      ((fm2 _ ((hspec.hdrDisj (s := degPtr) (by simp)).p h hh_lt)).trans
+        ((congrFun m1 _).trans hpd))
+  obtain ⟨x6, e6, b6, hrest6⟩ := exec_storeArr_step (ptrSlot := degPtr) (idxVal := v) (val := d + 1)
+    (idx := vReg) (src := rVal) (x := x4.set rVal (d + 1)) hv_p (by decide) (by wram_simp [b4])
+    (by wram_simp [hv_v, rr4 vReg hv_p, x3, hv_2, hv_3, hv2]) (by wram_simp)
+    (hspec.fit_s degPtr (by simp)) (hpd5.symm ▸ by fits [hfA.d])
+  obtain ⟨rr6, md6, fm6⟩ := hrest6
+  rw [hpd5] at md6 fm6
+  have hfm6 a (h1' : a ≠ dB + v) (h2' : a ≠ adjB + (v * betaScan + d)) (h3' : a ≠ pB + h) :
+      x6.mem a = x.mem a :=
+    (fm6 a h1').trans ((fm4 a h2').trans ((fm2 a h3').trans (congrFun m1 a)))
+  have hrr6 (i : Fin 48) (h1' : i ≠ rPtr) (h2' : i ≠ rVal) (h3' : i ≠ rVal2) (h4' : i ≠ rVal3) :
+      x6.regs i = x.regs i := by
+    rw [rr6 i h1']
+    wram_simp [h2', rr4 i h1', x3, h3', h4', hrr2 i h1' h2']
   obtain ⟨hhs6, ha6, hap6, hsc6, hd_oth6⟩ := hspec.eq_of_frame3 hv_lt hslot_lt hh_lt hfm6
   obtain ⟨x7, s7⟩ := exec_adjH_actBranch true hspec ⟨hv_p, hv_v, hv_2, hv_3, hv_b, hv_1⟩ (by simp)
-    s6.base_eq (by simp) ((hrr6 rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
+    b6 (by simp) ((hrr6 rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
     ((hrr6 vReg hv_p hv_v hv_2 hv_3).trans hv_reg) hv_lt
-    ((s6.regs rVal (by decide)).trans (by wram_simp)) s6.wrote rfl rfl hact_old
+    ((rr6 rVal (by decide)).trans (by wram_simp)) md6 rfl rfl hact_old
     (hhs6 actCntSlot (by simp)) ha6 hap6 hd_oth6
     ((hhs6 actPtr (by simp)).trans hpa) ((hhs6 actPosPtr (by simp)).trans hpap)
   have e7 := s7.exec
@@ -707,68 +674,68 @@ theorem exec_adjHAddSideCode
     (s7.frame _ hsc_cnt.symm (fun i hi => match hsc_u i hi with | ⟨_, ha, _⟩ => ha)
       (fun u hu => match hsc_u u hu with | ⟨_, _, hap⟩ => hap)).trans
       ((hfm6 _ (hsc_u v hv_lt).1 (hsc_adj _ hslot_lt) (hsc_p h hh_lt)).trans hpsc)
-  have hdv7 : x7.mem (dB + v) = d + 1 := (hd7 v hv_lt).trans s6.wrote
+  have hdv7 : x7.mem (dB + v) = d + 1 := (hd7 v hv_lt).trans md6
   have hscv7 : x7.mem (scB + v) = x.mem (scB + v) := (hsc7 v hv_lt).trans (hsc6 v hv_lt)
   have hv7 : x7.regs vReg = v :=
     ((s7.regs vReg hv_p hv_v hv_2 hv_3).trans (hrr6 vReg hv_p hv_v hv_2 hv_3)).trans hv_reg
-  obtain ⟨x8, s8⟩ := adjLoadArr_res (ptrSlot := degPtr) (dst := rVal) (idx := vReg)
-    (by decide) hv_p s7.base_eq hv7 hpd7 (hspec.fit_s degPtr (by simp)) (by fits [hfA.d])
-  have hrv8 : x8.regs rVal = d + 1 := s8.val_eq.trans hdv7
-  obtain ⟨x9, s9⟩ := adjLoadArr_res (ptrSlot := scanPtr) (dst := rVal2) (idx := vReg)
-    (by decide) hv_p s8.base_eq ((s8.regs vReg hv_p hv_v).trans hv7) (s8.mem.symm ▸ hpsc7)
-    hf_scP (by fits)
-  have hrv9_2 : x9.regs rVal2 = x.mem (scB + v) := s9.val_eq.trans ((congrFun s8.mem _).trans hscv7)
-  have hrv9 : x9.regs rVal = d + 1 := (s9.regs rVal (by decide) (by decide)).trans hrv8
+  obtain ⟨x8, e8, m8, hrest8⟩ := exec_loadArr_step (ptrSlot := degPtr) (dst := rVal) (idx := vReg)
+    (by decide) hv_p s7.base_eq hv7 (hspec.fit_s degPtr (by simp)) (hpd7.symm ▸ by fits [hfA.d])
+  obtain ⟨b8, rv8, rr8⟩ := hrest8
+  have hpsc8 : x8.mem (base + scanPtr) = scB := m8.symm ▸ hpsc7
+  obtain ⟨x9, e9, m9, hrest9⟩ := exec_loadArr_step (ptrSlot := scanPtr) (dst := rVal2) (idx := vReg)
+    (by decide) hv_p b8 ((rr8 vReg hv_p hv_v).trans hv7) hf_scP (hpsc8.symm ▸ by fits)
+  obtain ⟨b9, rv9, rr9⟩ := hrest9
+  have hrv9_2 : x9.regs rVal2 = x.mem (scB + v) :=
+    (hpsc8 ▸ rv9).trans ((congrFun m8 _).trans hscv7)
+  have hrv9 : x9.regs rVal = d + 1 :=
+    (rr9 rVal (by decide) (by decide)).trans ((hpd7 ▸ rv8).trans hdv7)
   have hsc_br : ∃ y, ExecWithin w
       (.branch (.lt rVal2 rVal) (storeArr scanPtr vReg rVal) (ram[ rVal2 ← rVal2 ])) x9 y 7 ∧
       y.regs rBase = base ∧ (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal2 → y.regs i = x9.regs i) ∧
       y.mem (scB + v) = max (x.mem (scB + v)) (d + 1) ∧
       (∀ a, a ≠ scB + v → y.mem a = x7.mem a) := by
     by_cases hlt : x.mem (scB + v) < d + 1
-    · obtain ⟨y, s10⟩ := adjStoreArr_res (ptrSlot := scanPtr) (idx := vReg) (src := rVal)
-        hv_p (by decide) s9.base_eq
-        ((s9.regs vReg hv_p hv_2).trans ((s8.regs vReg hv_p hv_v).trans hv7))
-        hrv9 (s9.mem.symm ▸ s8.mem.symm ▸ hpsc7) hf_scP (by fits)
-      exact ⟨y, (s10.exec.branch_pos (Cond.holds_lt.mpr (hrv9_2.symm ▸ hrv9.symm ▸ hlt))).mono
-        (by omega), s10.base_eq, fun i hi _ => s10.regs i hi,
-        s10.wrote.trans (Nat.max_eq_right (le_of_lt hlt)).symm,
-        fun a ha => (s10.frame a ha).trans ((congrFun s9.mem a).trans (congrFun s8.mem a))⟩
+    · have hpsc9 : x9.mem (base + scanPtr) = scB := m9.symm ▸ hpsc8
+      obtain ⟨y, e10, b10, hrest10⟩ := exec_storeArr_step (ptrSlot := scanPtr) (idx := vReg)
+        (src := rVal) hv_p (by decide) b9
+        ((rr9 vReg hv_p hv_2).trans ((rr8 vReg hv_p hv_v).trans hv7))
+        hrv9 hf_scP (hpsc9.symm ▸ by fits)
+      obtain ⟨rr10, msc10, fm10⟩ := hrest10
+      rw [hpsc9] at msc10 fm10
+      exact ⟨y, (e10.branch_pos (Cond.holds_lt.mpr (hrv9_2.symm ▸ hrv9.symm ▸ hlt))).mono
+        (by omega), b10, fun i hi _ => rr10 i hi,
+        msc10.trans (Nat.max_eq_right (le_of_lt hlt)).symm,
+        fun a ha => (fm10 a ha).trans ((congrFun m9 a).trans (congrFun m8 a))⟩
     · exact ⟨x9, ((exec_nop_step (w := w) rVal2 x9).branch_neg
-          (by rwa [Cond.holds_lt, hrv9_2, hrv9])).mono (by omega), s9.base_eq, fun _ _ _ => rfl,
-        by rw [s9.mem, s8.mem, hscv7, max_eq_left (by omega)], fun _ _ => by rw [s9.mem, s8.mem]⟩
+          (by rwa [Cond.holds_lt, hrv9_2, hrv9])).mono (by omega), b9, fun _ _ _ => rfl,
+        by rw [m9, m8, hscv7, max_eq_left (by omega)], fun _ _ => by rw [m9, m8]⟩
   obtain ⟨y, e10, by_, hrest10⟩ := hsc_br
   obtain ⟨rry, hscv_y, fmy⟩ := hrest10
-  have he_exec : ExecWithin w
-      (adjHAddSideCode degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr vReg) x y 68 :=
-    (s1.exec.seq (s2.exec.seq (e3.seq (s4.exec.seq (e5.seq (s6.exec.seq
-      (e7.seq (s8.exec.seq (s9.exec.seq e10))))))))).mono (by omega)
   have hdv_y : y.mem (dB + v) = d + 1 := (fmy _ (hd.d_sc v hv_lt v hv_lt)).trans hdv7
-  have hd_other : ∀ u < cap, u ≠ v → y.mem (dB + u) = x.mem (dB + u) := fun u hu hne =>
+  have hd_other u (hu : u < cap) (hne : u ≠ v) : y.mem (dB + u) = x.mem (dB + u) :=
     (fmy _ (hd.d_sc u hu v hv_lt)).trans ((hd7 u hu).trans (hd_oth6 u hu hne))
-  have hsc_other : ∀ u < cap, u ≠ v → y.mem (scB + u) = x.mem (scB + u) := fun u hu hne =>
+  have hsc_other u (hu : u < cap) (hne : u ≠ v) : y.mem (scB + u) = x.mem (scB + u) :=
     (fmy _ (by omega)).trans ((hsc7 u hu).trans (hsc6 u hu))
-  have hpos_h_y : y.mem (pB + h) = d :=
-    (fmy _ (hd.sc_p v hv_lt h hh_lt).symm).trans
-      ((hp7 h hh_lt).trans ((s6.frame _ (hd.d_p v hv_lt h hh_lt).symm).trans
-        ((s4.frame _ (hd.p_adj h hh_lt _ hslot_lt)).trans s2.wrote)))
+  have hpos_h_y : y.mem (pB + h) = d := (fmy _ (hd.sc_p v hv_lt h hh_lt).symm).trans
+    ((hp7 h hh_lt).trans ((fm6 _ (hd.d_p v hv_lt h hh_lt).symm).trans
+      ((fm4 _ (hd.p_adj h hh_lt _ hslot_lt)).trans mp2)))
   have hadj_new_y : y.mem (adjB + (v * betaScan + d)) = h + 1 :=
     (fmy _ (hd.sc_adj v hv_lt _ hslot_lt).symm).trans
-      ((hadj7 _ hslot_lt).trans ((s6.frame _ (hd.d_adj v hv_lt _ hslot_lt).symm).trans s4.wrote))
-  have hadj_other : ∀ t < cap * betaScan, t ≠ v * betaScan + d →
-      y.mem (adjB + t) = x.mem (adjB + t) := fun t ht hne =>
-    (fmy _ (hd.sc_adj v hv_lt t ht).symm).trans
-      ((hadj7 t ht).trans (hfm6 _ (hd.d_adj v hv_lt t ht).symm (by omega)
-        (hd.p_adj h hh_lt t ht).symm))
-  have hpos_other : ∀ k < maxE, k ≠ h → y.mem (pB + k) = x.mem (pB + k) := fun k hk hne =>
-    (fmy _ (hd.sc_p v hv_lt k hk).symm).trans
-      ((hp7 k hk).trans (hfm6 _ (hd.d_p v hv_lt k hk).symm (hd.p_adj k hk _ hslot_lt) (by omega)))
-  refine ⟨y, he_exec, by_, fun i hi1 hi2 hi3 hi4 =>
-      (rry i hi1 hi3).trans ((s9.regs i hi1 hi3).trans ((s8.regs i hi1 hi2).trans
+      ((hadj7 _ hslot_lt).trans ((fm6 _ (hd.d_adj v hv_lt _ hslot_lt).symm).trans ma4))
+  exact ⟨y, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq (e6.seq
+      (e7.seq (e8.seq (e9.seq e10))))))))).mono (by omega), by_, fun i hi1 hi2 hi3 hi4 =>
+      (rry i hi1 hi3).trans ((rr9 i hi1 hi3).trans ((rr8 i hi1 hi2).trans
         ((s7.regs i hi1 hi2 hi3 hi4).trans (hrr6 i hi1 hi2 hi3 hi4)))),
     hadj_old.add_slot hv_lt hh_lt hd_lt hend_h hinH_old hdv_y hd_other
       (hdv_y.symm ▸ hscv_y.symm ▸ le_max_right _ _)
       (hscv_y.symm ▸ max_le (hadj_old.scan_le v hv_lt) (Nat.succ_le_of_lt hd_lt))
-      hsc_other hadj_new_y hadj_other hpos_h_y hpos_other,
+      hsc_other hadj_new_y
+      (fun t ht hne => (fmy _ (hd.sc_adj v hv_lt t ht).symm).trans
+        ((hadj7 t ht).trans (hfm6 _ (hd.d_adj v hv_lt t ht).symm (by omega)
+          (hd.p_adj h hh_lt t ht).symm)))
+      hpos_h_y (fun k hk hne => (fmy _ (hd.sc_p v hv_lt k hk).symm).trans
+        ((hp7 k hk).trans (hfm6 _ (hd.d_p v hv_lt k hk).symm (hd.p_adj k hk _ hslot_lt)
+          (by omega)))),
     s7.act.of_eq (fmy _ ((hspec.hdrDisj (s := actCntSlot) (by simp)).sc v hv_lt))
       (fun i hi => fmy _ (hd.a_sc i (lt_of_lt_of_le hi s7.act.cnt_le) v hv_lt))
       (fun u hu => fmy _ (hd.ap_sc u hu v hv_lt))
@@ -826,92 +793,94 @@ theorem exec_adjHRemSideCode
   have hlast_slot_lt : v * betaScan + d' < cap * betaScan := by stride_omega
   have hp_slot_lt : v * betaScan + p < cap * betaScan := by stride_omega
   obtain ⟨hLast, wLast⟩ := hadj_old.adj_valid_wit hv_lt (p := d') (by omega)
-  have hhLast_lt := wLast.h_lt
-  obtain ⟨x1, s1⟩ := adjLoadArr_res (ptrSlot := degPtr) (dst := rVal) (idx := vReg)
-    (by decide) hv_p hb hv_reg hpd (hspec.fit_s degPtr (by simp)) (by fits [hfA.d])
-  have e2 : ExecWithin w (ram[ rVal ← rVal - rOne ] : Code .standard 48) x1
-      (x1.set rVal d') 1 :=
-    exec_subOne_step s1.val_eq ((s1.regs rOne (by decide) (by decide)).trans h1) (by fits [hfA.b1])
-  obtain ⟨x3, s3⟩ := adjStoreArr_res (ptrSlot := degPtr) (idxVal := v) (val := d') (idx := vReg)
-    (src := rVal) (x := x1.set rVal d') hv_p (by decide) (by wram_simp [s1.base_eq])
-    (by wram_simp [hv_v, s1.regs vReg hv_p hv_v, hv_reg]) (by wram_simp)
-    (s1.mem.symm ▸ hpd) (hspec.fit_s degPtr (by simp)) (by fits [hfA.d])
-  have hrr3 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → x3.regs i = x.regs i := fun i h1' h2' => by
-    rw [s3.regs i h1']
-    wram_simp [h2', s1.regs i h1' h2']
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := degPtr) (dst := rVal) (idx := vReg)
+    (by decide) hv_p hb hv_reg (hspec.fit_s degPtr (by simp)) (hpd.symm ▸ by fits [hfA.d])
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
+  have e2 := exec_subOne_step (w := w) (dst := rVal) (hpd ▸ rv1)
+    ((rr1 rOne (by decide) (by decide)).trans h1) (by fits [hfA.b1])
+  have hpd2 : (x1.set rVal d').mem (base + degPtr) = dB := m1.symm ▸ hpd
+  obtain ⟨x3, e3, b3, hrest3⟩ := exec_storeArr_step (ptrSlot := degPtr) (idxVal := v) (val := d')
+    (idx := vReg) (src := rVal) (x := x1.set rVal d') hv_p (by decide) (by wram_simp [b1])
+    (by wram_simp [hv_v, rr1 vReg hv_p hv_v, hv_reg]) (by wram_simp)
+    (hspec.fit_s degPtr (by simp)) (hpd2.symm ▸ by fits [hfA.d])
+  obtain ⟨rr3, md3, fm3⟩ := hrest3
+  rw [hpd2] at md3 fm3
+  have hrr3 (i : Fin 48) (h1' : i ≠ rPtr) (h2' : i ≠ rVal) : x3.regs i = x.regs i := by
+    rw [rr3 i h1']
+    wram_simp [h2', rr1 i h1' h2']
   have hpp3 : x3.mem (base + posPtr) = pB :=
-    (s3.frame _ ((hspec.hdrDisj (s := posPtr) (by simp)).d v hv_lt)).trans (s1.mem.symm ▸ hpp)
-  obtain ⟨x4, s4⟩ := adjLoadArr_res (ptrSlot := posPtr) (dst := rVal2) (idx := rH)
-    (by decide) (by decide) s3.base_eq ((hrr3 rH (by decide) (by decide)).trans hh_reg)
-    hpp3 (hspec.fit_s posPtr (by simp)) (by fits [hfA.p])
+    (fm3 _ ((hspec.hdrDisj (s := posPtr) (by simp)).d v hv_lt)).trans (m1.symm ▸ hpp)
+  obtain ⟨x4, e4, m4, hrest4⟩ := exec_loadArr_step (ptrSlot := posPtr) (dst := rVal2) (idx := rH)
+    (by decide) (by decide) b3 ((hrr3 rH (by decide) (by decide)).trans hh_reg)
+    (hspec.fit_s posPtr (by simp)) (hpp3.symm ▸ by fits [hfA.p])
+  obtain ⟨b4, rv4, rr4⟩ := hrest4
   have hrv4_2 : x4.regs rVal2 = p :=
-    s4.val_eq.trans ((s3.frame _ (hd.d_p v hv_lt h hh_lt).symm).trans (congrFun s1.mem _))
+    (hpp3 ▸ rv4).trans ((fm3 _ (hd.d_p v hv_lt h hh_lt).symm).trans (congrFun m1 _))
   have hrv4 : x4.regs rVal = d' :=
-    (s4.regs rVal (by decide) (by decide)).trans ((s3.regs rVal (by decide)).trans (by wram_simp))
+    (rr4 rVal (by decide) (by decide)).trans ((rr3 rVal (by decide)).trans (by wram_simp))
   let x5 := (x4.set rVal3 (v * betaScan)).set rTmp1 (v * betaScan + d')
-  have e5 : ExecWithin w (ram[ rVal3 ← vReg * rBetaScan; rTmp1 ← rVal3 + rVal ] : Code .standard 48)
-      x4 x5 2 :=
-    exec_mulAdd_step ((s4.regs vReg hv_p hv_2).trans ((hrr3 vReg hv_p hv_v).trans hv_reg))
-      ((s4.regs rBetaScan (by decide) (by decide)).trans
-        ((hrr3 rBetaScan (by decide) (by decide)).trans hbs_reg))
-      hrv4 (by decide) (by fits [hfA.adj])
+  have e5 := exec_mulAdd_step (w := w) (dst1 := rVal3) (dst2 := rTmp1)
+    ((rr4 vReg hv_p hv_2).trans ((hrr3 vReg hv_p hv_v).trans hv_reg))
+    ((rr4 rBetaScan (by decide) (by decide)).trans
+      ((hrr3 rBetaScan (by decide) (by decide)).trans hbs_reg))
+    hrv4 (by decide) (by fits [hfA.adj])
   have hpadj5 : x5.mem (base + adjPtr) = adjB :=
-    s4.mem.symm ▸ (s3.frame _ ((hspec.hdrDisj (s := adjPtr) (by simp)).d v hv_lt)).trans
-      ((congrFun s1.mem _).trans hpadj)
-  obtain ⟨x6, s6⟩ := adjLoadArr_res (ptrSlot := adjPtr) (idxVal := v * betaScan + d')
-    (dst := rVal4) (idx := rTmp1) (x := x5) (by decide) (by decide) (by wram_simp [x5, s4.base_eq])
-    (by wram_simp [x5]) hpadj5 (hspec.fit_s adjPtr (by simp)) (by fits [hfA.adj])
-  have hrv6 : x6.regs rVal4 = hLast + 1 :=
-    s6.val_eq.trans ((congrFun s4.mem _).trans
-      ((s3.frame _ (hd.d_adj v hv_lt _ hlast_slot_lt).symm).trans
-        ((congrFun s1.mem _).trans wLast.adj_eq)))
+    m4.symm ▸ (fm3 _ ((hspec.hdrDisj (s := adjPtr) (by simp)).d v hv_lt)).trans
+      ((congrFun m1 _).trans hpadj)
+  obtain ⟨x6, e6, m6, hrest6⟩ := exec_loadArr_step (ptrSlot := adjPtr) (idxVal := v * betaScan + d')
+    (dst := rVal4) (idx := rTmp1) (x := x5) (by decide) (by decide) (by wram_simp [x5, b4])
+    (by wram_simp [x5]) (hspec.fit_s adjPtr (by simp)) (hpadj5.symm ▸ by fits [hfA.adj])
+  obtain ⟨b6, rv6, rr6⟩ := hrest6
+  have hrv6 : x6.regs rVal4 = hLast + 1 := (hpadj5 ▸ rv6).trans ((congrFun m4 _).trans
+    ((fm3 _ (hd.d_adj v hv_lt _ hlast_slot_lt).symm).trans ((congrFun m1 _).trans wLast.adj_eq)))
   have hrv2_6 : x6.regs rVal2 = p :=
-    (s6.regs rVal2 (by decide) (by decide)).trans (by wram_simp [x5, hrv4_2])
+    (rr6 rVal2 (by decide) (by decide)).trans (by wram_simp [x5, hrv4_2])
   have e7 : ExecWithin w (ram[ rTmp1 ← rVal3 + rVal2 ] : Code .standard 48) x6
       (x6.set rTmp1 (v * betaScan + p)) 1 := WP.execWithin (by
-    have hrv3_6 : x6.regs rVal3 = v * betaScan :=
-      (s6.regs rVal3 (by decide) (by decide)).trans (by wram_simp [x5])
-    have hf : Fits w (v * betaScan + p) := by fits [hfA.adj]
-    wram_exec [hrv3_6, hrv2_6, hf]
+    wram_exec [(rr6 rVal3 (by decide) (by decide)).trans
+        (by wram_simp [x5] : x5.regs rVal3 = v * betaScan),
+      hrv2_6, (by fits [hfA.adj] : Fits w (v * betaScan + p))]
     rfl)
   have hpadj7 : (x6.set rTmp1 (v * betaScan + p)).mem (base + adjPtr) = adjB :=
-    (congrFun s6.mem _).trans hpadj5
-  obtain ⟨x8, s8⟩ := adjStoreArr_res (ptrSlot := adjPtr) (idxVal := v * betaScan + p)
+    (congrFun m6 _).trans hpadj5
+  obtain ⟨x8, e8, b8, hrest8⟩ := exec_storeArr_step (ptrSlot := adjPtr) (idxVal := v * betaScan + p)
     (val := hLast + 1) (idx := rTmp1) (src := rVal4) (x := x6.set rTmp1 (v * betaScan + p))
-    (by decide) (by decide) (by wram_simp [s6.base_eq]) (by wram_simp) (by wram_simp [hrv6])
-    hpadj7 (hspec.fit_s adjPtr (by simp)) (by fits [hfA.adj])
-  have hrr8 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 → i ≠ rTmp1 →
-      x8.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' => by
-    rw [s8.regs i h1']
-    wram_simp [h6', s6.regs i h1' h5', x5, h4', s4.regs i h1' h3', hrr3 i h1' h2']
+    (by decide) (by decide) (by wram_simp [b6]) (by wram_simp) (by wram_simp [hrv6])
+    (hspec.fit_s adjPtr (by simp)) (hpadj7.symm ▸ by fits [hfA.adj])
+  obtain ⟨rr8, ma8, fm8⟩ := hrest8
+  rw [hpadj7] at ma8 fm8
+  have hrr8 (i : Fin 48) (h1' : i ≠ rPtr) (h2' : i ≠ rVal) (h3' : i ≠ rVal2) (h4' : i ≠ rVal3)
+      (h5' : i ≠ rVal4) (h6' : i ≠ rTmp1) : x8.regs i = x.regs i := by
+    rw [rr8 i h1']
+    wram_simp [h6', rr6 i h1' h5', x5, h4', rr4 i h1' h3', hrr3 i h1' h2']
   have hpp8 : x8.mem (base + posPtr) = pB :=
-    (s8.frame _ ((hspec.hdrDisj (s := posPtr) (by simp)).adj _ hp_slot_lt)).trans
-      ((congrFun s6.mem _).trans ((congrFun s4.mem _).trans hpp3))
+    (fm8 _ ((hspec.hdrDisj (s := posPtr) (by simp)).adj _ hp_slot_lt)).trans
+      ((congrFun m6 _).trans ((congrFun m4 _).trans hpp3))
   obtain ⟨_, x10, e9, e10, hrest10⟩ := exec_subOne_storeArr_step (w := w)
     (base := base) (ptrSlot := posPtr) (v := hLast) (val := p) (idx := rVal4) (idxSrc := rVal4)
-    (valReg := rVal2) (x := x8) (by decide) (by decide) (by decide) (by decide) s8.base_eq
-    ((s8.regs rVal4 (by decide)).trans (by wram_simp [hrv6]))
+    (valReg := rVal2) (x := x8) (by decide) (by decide) (by decide) (by decide) b8
+    ((rr8 rVal4 (by decide)).trans (by wram_simp [hrv6]))
     ((hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
-    ((s8.regs rVal2 (by decide)).trans (by wram_simp [hrv2_6])) (hspec.fit_s posPtr (by simp))
-    (hpp8.symm ▸ by fits [hfA.p])
+    ((rr8 rVal2 (by decide)).trans (by wram_simp [hrv2_6])) (hspec.fit_s posPtr (by simp))
+    (hpp8.symm ▸ by fits [hfA.p, wLast.h_lt])
   obtain ⟨b10, -, rr910, mp10, fm10⟩ := hrest10
   rw [hpp8] at mp10 fm10
-  have hfm10 : ∀ a, a ≠ dB + v → a ≠ adjB + (v * betaScan + p) → a ≠ pB + hLast →
-      x10.mem a = x.mem a := fun a h1' h2' h3' =>
-    (fm10 a h3').trans ((s8.frame a h2').trans ((congrFun s6.mem a).trans ((congrFun s4.mem a).trans
-      ((s3.frame a h1').trans (congrFun s1.mem a)))))
-  have hrr10 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 → i ≠ rTmp1 →
-      x10.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' =>
+  have hfm10 a (h1' : a ≠ dB + v) (h2' : a ≠ adjB + (v * betaScan + p)) (h3' : a ≠ pB + hLast) :
+      x10.mem a = x.mem a :=
+    (fm10 a h3').trans ((fm8 a h2').trans ((congrFun m6 a).trans ((congrFun m4 a).trans
+      ((fm3 a h1').trans (congrFun m1 a)))))
+  have hrr10 (i : Fin 48) (h1' : i ≠ rPtr) (h2' : i ≠ rVal) (h3' : i ≠ rVal2) (h4' : i ≠ rVal3)
+      (h5' : i ≠ rVal4) (h6' : i ≠ rTmp1) : x10.regs i = x.regs i :=
     (rr910 i h1' h5').trans (hrr8 i h1' h2' h3' h4' h5' h6')
   have hrv10 : x10.regs rVal = d' := by
-    rw [rr910 rVal (by decide) (by decide), s8.regs rVal (by decide)]
-    wram_simp [s6.regs rVal (by decide) (by decide), x5, hrv4]
+    rw [rr910 rVal (by decide) (by decide), rr8 rVal (by decide)]
+    wram_simp [rr6 rVal (by decide) (by decide), x5, hrv4]
   have hdv10 : x10.mem (dB + v) = d' :=
-    (fm10 _ (hd.d_p v hv_lt hLast hhLast_lt)).trans
-      ((s8.frame _ (hd.d_adj v hv_lt _ hp_slot_lt)).trans
-        ((congrFun s6.mem _).trans ((congrFun s4.mem _).trans s3.wrote)))
+    (fm10 _ (hd.d_p v hv_lt hLast wLast.h_lt)).trans
+      ((fm8 _ (hd.d_adj v hv_lt _ hp_slot_lt)).trans
+        ((congrFun m6 _).trans ((congrFun m4 _).trans md3)))
   obtain ⟨hhs10, ha10, hap10, hsc10, hd_oth10⟩ :=
-    hspec.eq_of_frame3 hv_lt hp_slot_lt hhLast_lt hfm10
+    hspec.eq_of_frame3 hv_lt hp_slot_lt wLast.h_lt hfm10
   obtain ⟨y, s11⟩ := exec_adjH_actBranch false hspec
     ⟨hv_p, hv_v, hv_2, hv_3, hv_b, hv_1⟩ (fun _ => hv_0)
     b10 (fun _ => (hrr10 rZero (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -922,32 +891,29 @@ theorem exec_adjHRemSideCode
     ((hhs10 actPtr (by simp)).trans hpa) ((hhs10 actPosPtr (by simp)).trans hpap)
   have e11 := s11.exec
   simp only [Bool.false_eq_true, ↓reduceIte] at e11
-  have he_exec : ExecWithin w
-      (adjHRemSideCode degPtr posPtr adjPtr actPtr actPosPtr actCntSlot vReg) x y 78 :=
-    (s1.exec.seq (e2.seq (s3.exec.seq (s4.exec.seq (e5.seq (s6.exec.seq (e7.seq (s8.exec.seq
-      (e9.seq (e10.seq e11)))))))))).mono (by omega)
   obtain ⟨-, hd_eq10, hsc_eq10, hp_eq10, hadj_eq10⟩ := hspec.eq_of_actFrame s11.frame
   have hdv_y : y.mem (dB + v) = d' := (hd_eq10 v hv_lt).trans hdv10
-  have hd_other : ∀ u < cap, u ≠ v → y.mem (dB + u) = x.mem (dB + u) := fun u hu hne =>
+  have hd_other u (hu : u < cap) (hne : u ≠ v) : y.mem (dB + u) = x.mem (dB + u) :=
     (hd_eq10 u hu).trans (hd_oth10 u hu hne)
-  have hadj_other : ∀ t < cap * betaScan, t ≠ v * betaScan + p →
-      y.mem (adjB + t) = x.mem (adjB + t) := fun t ht hne =>
+  have hadj_other t (ht : t < cap * betaScan) (hne : t ≠ v * betaScan + p) :
+      y.mem (adjB + t) = x.mem (adjB + t) :=
     (hadj_eq10 t ht).trans (hfm10 _ (hd.d_adj v hv_lt t ht).symm (by omega)
-      (hd.p_adj hLast hhLast_lt t ht).symm)
-  have hpos_other : ∀ k < maxE, k ≠ hLast → y.mem (pB + k) = x.mem (pB + k) := fun k hk hne =>
-    (hp_eq10 k hk).trans (hfm10 _ (hd.d_p v hv_lt k hk).symm
-      (hd.p_adj k hk _ hp_slot_lt) (by omega))
-  exact ⟨y, he_exec, s11.base_eq, fun i hi1 hi2 hi3 hi4 hi5 hi6 =>
+      (hd.p_adj hLast wLast.h_lt t ht).symm)
+  have hpos_other k (hk : k < maxE) (hne : k ≠ hLast) : y.mem (pB + k) = x.mem (pB + k) :=
+    (hp_eq10 k hk).trans
+      (hfm10 _ (hd.d_p v hv_lt k hk).symm (hd.p_adj k hk _ hp_slot_lt) (by omega))
+  exact ⟨y, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq (e6.seq (e7.seq (e8.seq
+      (e9.seq (e10.seq e11)))))))))).mono (by omega), s11.base_eq, fun i hi1 hi2 hi3 hi4 hi5 hi6 =>
       (s11.regs i hi1 hi2 hi3 hi4).trans (hrr10 i hi1 hi2 hi3 hi4 hi5 hi6),
     hadj_old.rem_slot hh_lt hend_h hinH_old wLast.adj_eq hdv_y hd_other
       (fun u hu => (hsc_eq10 u hu).trans (hsc10 u hu))
       ((hadj_eq10 _ hp_slot_lt).trans
-        ((fm10 _ (hd.p_adj hLast hhLast_lt _ hp_slot_lt).symm).trans s8.wrote))
-      hadj_other ((hp_eq10 hLast hhLast_lt).trans mp10) hpos_other,
+        ((fm10 _ (hd.p_adj hLast wLast.h_lt _ hp_slot_lt).symm).trans ma8))
+      hadj_other ((hp_eq10 hLast wLast.h_lt).trans mp10) hpos_other,
     s11.act.of_eq rfl (fun _ _ => rfl) (fun _ _ => rfl) hd_eq10,
     hd_pos, hdv_y, hd_other, fun q hq => hadj_other _ (by omega) (by omega),
     fun a h1' h2' h3' h4' h5' h6' =>
-      (s11.frame a h1' h5' h6').trans (hfm10 a h2' (h4' _ hp_slot_lt) (h3' hLast hhLast_lt))⟩
+      (s11.frame a h1' h5' h6').trans (hfm10 a h2' (h4' _ hp_slot_lt) (h3' hLast wLast.h_lt))⟩
 
 private theorem mk_adjSideInv {cap maxE bs adjB posB degB scB endB inHB : ℕ} {mem : ℕ → ℕ}
     (hdeg : ∀ u : Fin cap, mem (degB + u.val) ≤ bs)
@@ -1156,22 +1122,24 @@ theorem exec_maybePushScCode
   obtain ⟨hpsc, hpd, hpf, hps⟩ := hptrs
   obtain ⟨hf_sc, hf_d, hf_f, hf_s, hf_l⟩ := hfit_s
   obtain ⟨ha_sc, ha_d, ha_f, ha_s⟩ := hfit_a
-  obtain ⟨x1, s1⟩ := adjLoadArr_res (ptrSlot := scanPtr) (dst := rVal) (idx := vReg)
-    (by decide) hv_p hb hv_reg hpsc hf_sc (by fits)
-  obtain ⟨x2, s2⟩ := adjLoadArr_res (ptrSlot := degPtr) (dst := rVal2) (idx := vReg)
-    (by decide) hv_p s1.base_eq ((s1.regs vReg hv_p hv_v).trans hv_reg) (s1.mem.symm ▸ hpd)
-    hf_d (by fits)
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := scanPtr) (dst := rVal) (idx := vReg)
+    (by decide) hv_p hb hv_reg hf_sc (hpsc.symm ▸ by fits)
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
+  have hpd1 : x1.mem (base + degPtr) = dB := m1.symm ▸ hpd
+  obtain ⟨x2, e2, m2, hrest2⟩ := exec_loadArr_step (ptrSlot := degPtr) (dst := rVal2) (idx := vReg)
+    (by decide) hv_p b1 ((rr1 vReg hv_p hv_v).trans hv_reg) hf_d (hpd1.symm ▸ by fits)
+  obtain ⟨b2, rv2, rr2⟩ := hrest2
   let x3 := x2.set rVal (x.mem (scB + v) - x.mem (dB + v))
-  have e3 : ExecWithin w (ram[ rVal ← rVal - rVal2 ] : Code .standard 48) x2 x3 1 := by
-    refine WP.execWithin ?_
-    wram_exec [(s2.regs rVal (by decide) (by decide)).trans s1.val_eq,
-      s2.val_eq.trans (congrFun s1.mem _), hfit_diff]
-    rfl
+  have e3 : ExecWithin w (ram[ rVal ← rVal - rVal2 ] : Code .standard 48) x2 x3 1 :=
+    WP.execWithin (by
+      wram_exec [(rr2 rVal (by decide) (by decide)).trans (hpsc ▸ rv1),
+        (hpd1 ▸ rv2).trans (congrFun m1 _), hfit_diff]
+      rfl)
   have hrr3 i (a : i ≠ rPtr) (b : i ≠ rVal) (c : i ≠ rVal2) : x3.regs i = x.regs i :=
-    (by wram_simp [x3, b] : x3.regs i = x2.regs i).trans ((s2.regs i a c).trans (s1.regs i a b))
+    (by wram_simp [x3, b] : x3.regs i = x2.regs i).trans ((rr2 i a c).trans (rr1 i a b))
   have hg3 : x3.regs rGamma = gamma :=
     (hrr3 rGamma (by decide) (by decide) (by decide)).trans hg_reg
-  have hm3 : x3.mem = x.mem := s2.mem.trans s1.mem
+  have hm3 : x3.mem = x.mem := m2.trans m1
   by_cases hgt : gamma < x.mem (scB + v) - x.mem (dB + v)
   · have hc : (Cond.lt rGamma rVal).Holds x3 := by
       rw [Cond.holds_lt, hg3]
@@ -1179,20 +1147,20 @@ theorem exec_maybePushScCode
     obtain ⟨y, e4, by_, rry, hrest4⟩ := exec_pushStackCode (w := w) (base := base)
       (flagPtrSlot := flagPtr) (stackPtrSlot := stackPtr) (lenSlot := lenSlot) (cap := cap) (v := v)
       (sBase := sB) (fBase := fB) (vReg := vReg) ⟨hv_p, hv_v, hv_b, hv_0, hv_1⟩
-      (by wram_simp [x3, s2.base_eq]) ((hrr3 rZero (by decide) (by decide) (by decide)).trans h0)
+      (by wram_simp [x3, b2]) ((hrr3 rZero (by decide) (by decide) (by decide)).trans h0)
       ((hrr3 rOne (by decide) (by decide) (by decide)).trans h1)
       ((hrr3 vReg hv_p hv_v hv_2).trans hv_reg) hv_lt (hm3 ▸ hps) (hm3 ▸ hpf)
       hdisj_sf hdisj_len hdisj_ptrs (hm3 ▸ hs) ⟨hf_f, hf_s, hf_l⟩ ⟨ha_f, ha_s⟩
     obtain ⟨hsy, hfv1, hlen_le, fmy⟩ := hrest4
     rw [hm3] at hlen_le fmy
-    exact ⟨y, (s1.exec.seq (s2.exec.seq (e3.seq (e4.branch_pos hc)))).mono (by omega), by_,
+    exact ⟨y, (e1.seq (e2.seq (e3.seq (e4.branch_pos hc)))).mono (by omega), by_,
       fun i hi1 hi2 hi3 => (rry i hi1 hi2).trans (hrr3 i hi1 hi2 hi3),
       hsy, fun _ => hfv1, fun _ => hfv1, hlen_le, fmy⟩
   · have hnc : ¬(Cond.lt rGamma rVal).Holds x3 := by
       rw [Cond.holds_lt, hg3]
       simpa [x3] using hgt
-    exact ⟨x3, (s1.exec.seq (s2.exec.seq (e3.seq ((exec_nop_step rVal x3).branch_neg hnc)))).mono
-      (by omega), by wram_simp [x3, s2.base_eq], hrr3, hm3 ▸ hs, fun hc => absurd hc hgt,
+    exact ⟨x3, (e1.seq (e2.seq (e3.seq ((exec_nop_step rVal x3).branch_neg hnc)))).mono
+      (by omega), by wram_simp [x3, b2], hrr3, hm3 ▸ hs, fun hc => absurd hc hgt,
       fun h1' => hm3 ▸ h1', hm3 ▸ Nat.le_succ _, fun _ _ _ _ => congrFun hm3 _⟩
 
 end Cslib.Algorithms.WordRAM.DynamicMatching.EDCS

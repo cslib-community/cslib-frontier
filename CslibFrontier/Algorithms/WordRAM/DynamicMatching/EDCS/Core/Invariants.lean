@@ -14,7 +14,6 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Primitives
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.DLList
 
-import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.StrideOmega
 
 /-!

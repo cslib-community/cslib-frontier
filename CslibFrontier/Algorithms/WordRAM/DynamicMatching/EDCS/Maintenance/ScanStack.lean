@@ -13,8 +13,6 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.
 
 import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.AdjH
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared Work-Stack Pop and Degree-Sum Helpers for EDCS Maintenance Scans
@@ -225,11 +223,9 @@ private structure PopStackRes (w base flagPtr stackPtr lenSlot cap sB fB : ℕ) 
   exec : ExecWithin w (popStackCode flagPtr stackPtr lenSlot dst) x y 18
   base_eq : y.regs rBase = base
   regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ dst → y.regs i = x.regs i
-  dst_eq : y.regs dst = x.mem (sB + (x.mem (base + lenSlot) - 1))
   dst_lt : y.regs dst < cap
   len_eq : y.mem (base + lenSlot) = x.mem (base + lenSlot) - 1
   stack : StackInv cap (y.mem (base + lenSlot)) (fun i => y.mem (sB + i)) (fun u => y.mem (fB + u))
-  flag_zero : y.mem (fB + y.regs dst) = 0
   frame : ∀ a, a ≠ base + lenSlot → a ≠ fB + y.regs dst → y.mem a = x.mem a
 
 private theorem exec_popStackCode {w base flagPtr stackPtr lenSlot cap sB fB : ℕ} {dst : Fin 48}
@@ -322,8 +318,7 @@ private theorem exec_popStackCode {w base flagPtr stackPtr lenSlot cap sB fB : �
   exact ⟨y, ⟨(e1.seq (e2.seq (e3.seq (e4.seq e5)))).mono (by omega), by_,
     fun i h1' h2' h3' => (rry i h1').trans ((rr4 i h1' h3').trans ((rr3 i h1').trans
       ((by wram_simp [h2'] : (x1.set rVal len').regs i = x1.regs i).trans (rr1 i h1' h2')))),
-    hdst_y, hdst_y.symm ▸ hv_lt, hlen_y, hst_y, hdst_y.symm ▸ mf5,
-    fun a h1' h2' => hfm a h1' (hdst_y ▸ h2')⟩⟩
+    hdst_y.symm ▸ hv_lt, hlen_y, hst_y, fun a h1' h2' => hfm a h1' (hdst_y ▸ h2')⟩⟩
 
 private theorem memPotMaint_stackPop {P : Params} {base v : ℕ} (isOv isLeft : Bool)
     {m1 m2 : ℕ → ℕ} (hv : v < if isLeft then P.nL else P.nR)

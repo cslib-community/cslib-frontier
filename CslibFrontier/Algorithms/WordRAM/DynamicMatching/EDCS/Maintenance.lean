@@ -14,9 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.
 import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.OverfullScan
 import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.ScanGEdges
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Lazy-Scan EDCS Maintenance Subroutines on the Word RAM

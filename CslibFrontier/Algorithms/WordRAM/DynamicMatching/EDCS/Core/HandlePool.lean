@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invariants
 
-import CslibFrontier.Tactic.Fits
-import Mathlib.Tactic.Ring
-
 /-!
 # Handle-Pool Allocation and Graph-Adjacency Linking for Dynamic EDCS
 
@@ -709,25 +706,27 @@ private theorem allocAndLinkG_post_invs {P : Params} {base : ℕ} {mem mem' : �
     hpres.potEpoch_eq⟩
 
 private structure StoreEdgeArrRes (P : Params) (w base ptrSlot aBase val : ℕ)
-    (h : Fin P.maxEdges) (src : Fin 48) (x y : Data 48) : Prop where
+    (h : Fin P.maxEdges) (src : Fin 48) (x0 x y : Data 48) : Prop where
   exec : ExecWithin w (storeArr ptrSlot rH src) x y 5
   base_eq : y.regs rBase = base
-  regs : ∀ i : Fin 48, i ≠ rPtr → y.regs i = x.regs i
+  regs : ∀ i : Fin 48, i ≠ rPtr → y.regs i = x0.regs i
   hdr : HdrInv P base y.mem
   wrote : y.mem (aBase + h.val) = val
   frame : ∀ a, a ≠ aBase + h.val → y.mem a = x.mem a
 
 private theorem storeEdgeArr_res {P : Params} {w base ptrSlot aBase val : ℕ}
-    {h : Fin P.maxEdges} {src : Fin 48} {x : Data 48}
-    (hptr_lo : 21 ≤ ptrSlot) (hptr_hi : ptrSlot < 35)
-    (hv_ptr : ptrSlotVal P base ptrSlot = aBase)
-    (hsrc : src ≠ rPtr) (hb : x.regs rBase = base) (hh : x.regs rH = h.val)
-    (hv : x.regs src = val) (hhdr : HdrInv P base x.mem)
-    (hw : Fits w (P.wordBound base)) :
-    ∃ y, StoreEdgeArrRes P w base ptrSlot aBase val h src x y := by
-  obtain ⟨y, e, by_, hrest⟩ := exec_storeEdgeArr_step hptr_lo hptr_hi hv_ptr hsrc hb hh hv hhdr hw
+    {h : Fin P.maxEdges} {src : Fin 48} {x0 x : Data 48}
+    (hrr0 : ∀ i : Fin 48, i ≠ rPtr → x.regs i = x0.regs i)
+    (b0 : x0.regs rBase = base) (hh0 : x0.regs rH = h.val) (hv0 : x0.regs src = val)
+    (hhdr : HdrInv P base x.mem) (hw : Fits w (P.wordBound base))
+    (hptr_lo : 21 ≤ ptrSlot := by decide) (hptr_hi : ptrSlot < 35 := by decide)
+    (hv_ptr : ptrSlotVal P base ptrSlot = aBase := by rfl) (hsrc : src ≠ rPtr := by decide) :
+    ∃ y, StoreEdgeArrRes P w base ptrSlot aBase val h src x0 x y := by
+  obtain ⟨y, e, by_, hrest⟩ := exec_storeEdgeArr_step hptr_lo hptr_hi hv_ptr hsrc
+    ((hrr0 rBase (by decide)).trans b0) ((hrr0 rH (by decide)).trans hh0)
+    ((hrr0 src hsrc).trans hv0) hhdr hw
   obtain ⟨rry, hhdr', my, fmy⟩ := hrest
-  exact ⟨y, ⟨e, by_, rry, hhdr', my, fmy⟩⟩
+  exact ⟨y, ⟨e, by_, fun i hi => (rry i hi).trans (hrr0 i hi), hhdr', my, fmy⟩⟩
 
 private structure LinkGRes (P : Params) (w base : ℕ) (x1 y : Data 48)
     (h : Fin P.maxEdges) (u : Fin P.nL) (v : Fin P.nR) (xsL xsR : List ℕ) : Prop where
@@ -771,30 +770,18 @@ private theorem exec_linkG_raw {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
   have hv_lt := v.isLt
   -- Phase 1: Write edge-record fields `(uEnd, vEnd, alive, inH, inM)` at handle `h`.
   obtain ⟨x2, s2⟩ := storeEdgeArr_res (ptrSlot := pUEnd) (aBase := aUEnd P base)
-    (by decide) (by decide) rfl (by decide) b1 rh1 hu1 hhdr1 hw
+    (fun _ _ => rfl) b1 rh1 hu1 hhdr1 hw
   obtain ⟨x3, s3⟩ := storeEdgeArr_res (ptrSlot := pVEnd) (aBase := aVEnd P base)
-    (by decide) (by decide) rfl (by decide) s2.base_eq
-    ((s2.regs rH (by decide)).trans rh1) ((s2.regs rV (by decide)).trans hv1) s2.hdr hw
-  have hrr3 (r : Fin 48) (hr : r ≠ rPtr := by decide) : x3.regs r = x1.regs r :=
-    (s3.regs r hr).trans (s2.regs r hr)
+    s2.regs b1 rh1 hv1 s2.hdr hw
   obtain ⟨x4, s4⟩ := storeEdgeArr_res (ptrSlot := pAlive) (aBase := aAlive P base)
-    (by decide) (by decide) rfl (by decide) s3.base_eq
-    ((hrr3 rH).trans rh1) ((hrr3 rOne).trans h1_1) s3.hdr hw
-  have hrr4 (r : Fin 48) (hr : r ≠ rPtr := by decide) : x4.regs r = x1.regs r :=
-    (s4.regs r hr).trans (hrr3 r hr)
+    s3.regs b1 rh1 h1_1 s3.hdr hw
   obtain ⟨x5, s5⟩ := storeEdgeArr_res (ptrSlot := pInH) (aBase := aInH P base)
-    (by decide) (by decide) rfl (by decide) s4.base_eq
-    ((hrr4 rH).trans rh1) ((hrr4 rZero).trans h0_1) s4.hdr hw
-  have hrr5 (r : Fin 48) (hr : r ≠ rPtr := by decide) : x5.regs r = x1.regs r :=
-    (s5.regs r hr).trans (hrr4 r hr)
+    s4.regs b1 rh1 h0_1 s4.hdr hw
   obtain ⟨x6, s6⟩ := storeEdgeArr_res (ptrSlot := pInM) (aBase := aInM P base)
-    (by decide) (by decide) rfl (by decide) s5.base_eq
-    ((hrr5 rH).trans rh1) ((hrr5 rZero).trans h0_1) s5.hdr hw
-  have hrr6 (r : Fin 48) (hr : r ≠ rPtr := by decide) : x6.regs r = x1.regs r :=
-    (s6.regs r hr).trans (hrr5 r hr)
-  have hf : ∀ a, a ≠ aUEnd P base + h.val → a ≠ aVEnd P base + h.val →
-      a ≠ aAlive P base + h.val → a ≠ aInH P base + h.val → a ≠ aInM P base + h.val →
-      x6.mem a = x1.mem a := fun a h1 h2 h3 h4 h5 =>
+    s5.regs b1 rh1 h0_1 s5.hdr hw
+  have hf a (h1 : a ≠ aUEnd P base + h.val) (h2 : a ≠ aVEnd P base + h.val)
+      (h3 : a ≠ aAlive P base + h.val) (h4 : a ≠ aInH P base + h.val)
+      (h5 : a ≠ aInM P base + h.val) : x6.mem a = x1.mem a :=
     (s6.frame a h5).trans ((s5.frame a h4).trans ((s4.frame a h3).trans
       ((s3.frame a h2).trans (s2.frame a h1))))
   have hfm6_out (a : ℕ) (ha : a < aUEnd P base ∨ aPrevL P base ≤ a ∧ a < aInM P base ∨
@@ -806,19 +793,20 @@ private theorem exec_linkG_raw {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
       (h2 : aB + P.maxEdges ≤ hi := by edcs_addr) : lo ≤ aB + k ∧ aB + k < hi := by
     have := hlt k hk
     omega
-  have hfm6_mid (a : ℕ) (ha : aPrevL P base ≤ a ∧ a < aInM P base) : x6.mem a = x1.mem a :=
-    hfm6_out a (Or.inr (Or.inl ha))
   have hdlL6 := hdlL1.of_mem_eq (hfm6_out _ (Or.inr (Or.inr (by edcs_addr))))
-    (fun k hk => hfm6_mid _ (hdl_in hxsL_lt (aB := aPrevL P base) k hk))
-    (fun k hk => hfm6_mid _ (hdl_in hxsL_lt (aB := aNextL P base) k hk))
+    (fun k hk => hfm6_out _ (Or.inr (Or.inl (hdl_in hxsL_lt (aB := aPrevL P base) k hk))))
+    (fun k hk => hfm6_out _ (Or.inr (Or.inl (hdl_in hxsL_lt (aB := aNextL P base) k hk))))
   obtain ⟨x7, s7⟩ := exec_dlInsert_edcs (P := P)
     (headPtr := pHeadL) (prevPtr := pPrevL) (nextPtr := pNextL) (cap := P.nL)
     (hBase := aHeadL P base) (pBase := aPrevL P base) (nBase := aNextL P base) (vReg := rU)
-    (by decide) s6.base_eq ((hrr6 rZero).trans h0_1)
-    ((hrr6 rOne).trans h1_1) ((hrr6 rU).trans hu1)
-    ((hrr6 rH).trans rh1) u.isLt s6.hdr hw
+    (by decide) s6.base_eq ((s6.regs rZero (by decide)).trans h0_1)
+    ((s6.regs rOne (by decide)).trans h1_1) ((s6.regs rU (by decide)).trans hu1)
+    ((s6.regs rH (by decide)).trans rh1) u.isLt s6.hdr hw
     (by decide) (by decide) rfl (by decide) (by decide) rfl (by decide) (by decide) rfl
     (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) hxsL_lt hnotL hdlL6
+  have hrr7 (r : Fin 48) (h1 : r ≠ rPtr := by decide) (h2 : r ≠ rVal := by decide)
+      (h3 : r ≠ rVal2 := by decide) : x7.regs r = x1.regs r :=
+    (s7.regs r h1 h2 h3).trans (s6.regs r h1)
   have hfm7_R (a : ℕ) (ha : aPrevR P base ≤ a ∧ a < aPosHL P base) : x7.mem a = x1.mem a := by
     dsimp only [aPrevR, aPosHL] at ha
     exact (s7.frame_out a (by edcs_addr) (by edcs_addr)).trans
@@ -831,20 +819,15 @@ private theorem exec_linkG_raw {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
   obtain ⟨x8, s8⟩ := exec_dlInsert_edcs (P := P)
     (headPtr := pHeadR) (prevPtr := pPrevR) (nextPtr := pNextR) (cap := P.nR)
     (hBase := aHeadR P base) (pBase := aPrevR P base) (nBase := aNextR P base) (vReg := rV)
-    (by decide) s7.base_eq
-    ((s7.regs rZero (by decide) (by decide) (by decide)).trans ((hrr6 rZero).trans h0_1))
-    ((s7.regs rOne (by decide) (by decide) (by decide)).trans ((hrr6 rOne).trans h1_1))
-    ((s7.regs rV (by decide) (by decide) (by decide)).trans ((hrr6 rV).trans hv1))
-    ((s7.regs rH (by decide) (by decide) (by decide)).trans ((hrr6 rH).trans rh1))
-    v.isLt s7.hdr hw
+    (by decide) s7.base_eq ((hrr7 rZero).trans h0_1) ((hrr7 rOne).trans h1_1)
+    ((hrr7 rV).trans hv1) ((hrr7 rH).trans rh1) v.isLt s7.hdr hw
     (by decide) (by decide) rfl (by decide) (by decide) rfl (by decide) (by decide) rfl
     (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) hxsR_lt hnotR hdlR7
   have hng_x8 : x8.mem (base + sNumG) = x1.mem (base + sNumG) :=
     (s8.frame_out _ (by edcs_addr) (by edcs_addr)).trans
       ((s7.frame_out _ (by edcs_addr) (by edcs_addr)).trans (hfm6_out _ (Or.inl (by edcs_addr))))
   have h1_8 : x8.regs rOne = 1 :=
-    (s8.regs rOne (by decide) (by decide) (by decide)).trans
-      ((s7.regs rOne (by decide) (by decide) (by decide)).trans ((hrr6 rOne).trans h1_1))
+    (s8.regs rOne (by decide) (by decide) (by decide)).trans ((hrr7 rOne).trans h1_1)
   have hng_fit : Fits w (x1.mem (base + sNumG) + 1) :=
     hfit_sp.of_le ((Nat.succ_le_of_lt hng_lt).trans (by edcs_addr))
   obtain ⟨y, e9, _, _, hrest9⟩ := exec_load_modify_storeHdr_step (w := w) (base := base)
@@ -875,9 +858,7 @@ private theorem exec_linkG_raw {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
     (fun _ _ => fmy _ (by edcs_addr)) (fun _ _ => fmy _ (by edcs_addr))
   exact ⟨y, ⟨(s2.exec.seq (s3.exec.seq (s4.exec.seq (s5.exec.seq (s6.exec.seq
       (s7.exec.seq (s8.exec.seq e9))))))).mono (by omega),
-    fun i hi1 hi2 hi3 =>
-      (rry i hi1 hi2).trans ((s8.regs i hi1 hi2 hi3).trans
-        ((s7.regs i hi1 hi2 hi3).trans (hrr6 i hi1))),
+    fun i hi1 hi2 hi3 => (rry i hi1 hi2).trans ((s8.regs i hi1 hi2 hi3).trans (hrr7 i hi1 hi2 hi3)),
     (htail_edge _ (Or.inl (by edcs_addr))).trans ((s6.frame _ (by edcs_addr)).trans
       ((s5.frame _ (by edcs_addr)).trans ((s4.frame _ (by edcs_addr)).trans
         ((s3.frame _ (by edcs_addr)).trans s2.wrote)))),

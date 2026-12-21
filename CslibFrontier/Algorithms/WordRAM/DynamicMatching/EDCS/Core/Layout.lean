@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Spec
 public import CslibFrontier.Computability.WordRAM.GhostLoop
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.IntervalCases
 
 /-!

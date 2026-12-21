@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 
-import Mathlib.Tactic.Linarith
-
 /-!
 # Parameters and State-Transition Specification for Dynamic EDCS Matching
 
