@@ -18,7 +18,8 @@ import CslibFrontier.Foundations.Data.Fin.Prod
 # Physical output buses for public row comparisons
 
 A comparison can copy a zero-extended field of the packed predecessor, successor,
-slot or action words, or read a static numeral. The entire array costs two constant gates.
+slot or action words, or read a static numeral. Fields wider than `k` keep their low `k` bits.
+The entire array costs two constant gates.
 The polynomial-time generator computes the remaining variable and constant wire references.
 
 ## Main results
@@ -43,8 +44,8 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 open Circuits.Boolean.SliceExpansion
 
-private def copy (pos len : ℕ) : Slice := ⟨pos,len,0⟩
-private def lit (v : ℕ) : Slice := ⟨0,0,v⟩
+private def copy (pos len : ℕ) : Slice := ⟨pos, len, 0⟩
+private def lit (v : ℕ) : Slice := ⟨0, 0, v⟩
 
 private theorem copy_value (j d : ℕ) (xs : List Bool) :
     (copy j d).value xs = ofBits ((xs.drop j).take d) := by
@@ -57,14 +58,21 @@ private theorem window_left {xs ys : List Bool} {j d : ℕ} (h : j + d ≤ xs.le
   simp only [List.drop_append_of_le_length (show j ≤ xs.length by omega),
     List.take_append_of_le_length (show d ≤ (xs.drop j).length by simp; omega)]
 
-private theorem window_right (xs ys : List Bool) (j d n : ℕ) (h : xs.length = n) :
-    window (xs ++ ys) (n + j) d = window ys j d := by
-  simp [← h, List.drop_length_add_append]
+private theorem window_right {n : ℕ} (x : BitString n) (ys : List Bool) (j d : ℕ) :
+    window (List.ofFn x ++ ys) (n + j) d = window ys j d := by
+  rw [← List.drop_drop, List.drop_left' List.length_ofFn]
 
-private theorem window_row {r k : ℕ} (y : Row r k) (i : Fin (r + 2)) :
-    window (List.ofFn (packedRow y)) (i.val * k) k = (y (columnAt i)).val := by
-  change ofBits (BitString.listBlock k _ i.val) = _
-  rw [BitString.listBlock_ofFn, block_packedRow, ofBits_ofFn, Equiv.apply_symm_apply]
+private theorem window_block {n d : ℕ} (x : BitString (n * d)) (ys : List Bool) (i : Fin n) :
+    window (List.ofFn x ++ ys) (i.val * d) d =
+      (BitString.equivFin d (BitString.block x i)).val := by
+  rw [window_left]
+  · change ofBits (BitString.listBlock d _ i.val) = _
+    rw [BitString.listBlock_ofFn, ofBits_ofFn]
+  · simpa only [List.length_ofFn, ← Nat.succ_mul] using Nat.mul_le_mul_right d i.isLt
+
+private theorem window_row {r k : ℕ} (y : Row r k) (ys : List Bool) (i : Fin (r + 2)) :
+    window (List.ofFn (packedRow y) ++ ys) (i.val * k) k = (y (columnAt i)).val := by
+  rw [window_block, block_packedRow, Equiv.apply_symm_apply]
 
 /-- Width of the action tag and its three operands. -/
 abbrev packetWidth (w : ℕ) := 4 + ((w + 1) + ((w + 1) + (w + 1)))
@@ -107,48 +115,32 @@ private theorem window_action {r w : ℕ} (out : BitString (actionWidth r w))
     window bits (4 + ((w + 1) + (w + 1))) (w + 1) = run.action.c ∧
     (∀ i : Fin r, window bits (packetWidth w + i.val * w) w = run.arithmetic i) ∧
     window bits (packetWidth w + r * w) 1 = run.fault.toNat := by
-  let ctrl := fun i : Fin (packetWidth w) => out (Fin.castAdd _ i)
   let ar := fun i : Fin (r * w + 1) => out (Fin.natAdd _ i)
-  have hsplit : out = Fin.append ctrl ar := Fin.append_castAdd_natAdd.symm
-  have hl : List.ofFn out ++ tail = List.ofFn ctrl ++ (List.ofFn ar ++ tail) := by
-    conv_lhs => rw [hsplit, List.ofFn_fin_append, List.append_assoc]
   dsimp only
-  rw [hl]
-  have hc (j d : ℕ) (h : j + d ≤ packetWidth w) :
-      window (List.ofFn ctrl ++ (List.ofFn ar ++ tail)) j d = window (List.ofFn ctrl) j d :=
-    window_left (by simpa only [List.length_ofFn] using h)
-  have hr (j d : ℕ) :
-      window (List.ofFn ctrl ++ (List.ofFn ar ++ tail)) (packetWidth w + j) d =
-        window (List.ofFn ar ++ tail) j d :=
-    window_right _ _ _ _ _ List.length_ofFn
-  have har : List.ofFn ar = List.ofFn (Fin.init ar) ++ [ar (Fin.last _)] := by
-    rw [List.ofFn_succ' ar, List.concat_eq_append]
+  rw [List.ofFn_add, List.append_assoc, List.ofFn_succ' ar, List.concat_eq_append,
+    List.append_assoc]
+  let ctrl := fun i : Fin (packetWidth w) => out (Fin.castAdd _ i)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [window_left (by rw [List.length_ofFn]; unfold packetWidth; omega)]
     rfl
-  refine ⟨?_,?_,?_,?_,?_,?_⟩
-  · rw [hc 0 4 (by unfold packetWidth; omega)]
+  · rw [window_left (by rw [List.length_ofFn]; unfold packetWidth; omega)]
     rfl
-  · rw [hc 4 (w+1) (by unfold packetWidth; omega)]
+  · rw [window_left (by rw [List.length_ofFn]; unfold packetWidth; omega)]
+    simp only [tap, PublicControl.unpack, List.drop_drop]
     rfl
-  · rw [hc _ _ (by unfold packetWidth; omega)]
-    simp only [tap, PublicControl.unpack, List.drop_drop, ctrl]
-  · rw [hc _ _ (by unfold packetWidth; omega)]
-    change ofBits _ = ofBits ((((List.ofFn ctrl).drop 4).drop (w+1)).drop (w+1))
-    congr 1
+  · rw [window_left (by rw [List.length_ofFn]; unfold packetWidth; omega)]
+    change ofBits _ = ofBits ((((List.ofFn ctrl).drop 4).drop (w + 1)).drop (w + 1))
     rw [List.drop_drop, List.drop_drop, Nat.add_assoc]
+    congr 1
     apply List.take_of_length_le
     simp only [List.length_drop, List.length_ofFn, packetWidth]
     omega
   · intro i
-    rw [hr, har, List.append_assoc, window_left]
-    · change ofBits (BitString.listBlock w _ i.val) = _
-      rw [BitString.listBlock_ofFn, ofBits_ofFn]
-      rfl
-    · simpa only [List.length_ofFn, ← Nat.succ_mul] using Nat.mul_le_mul_right w i.isLt
-  · rw [hr, har, List.append_assoc]
-    change window (List.ofFn (Fin.init ar) ++ ([ar (Fin.last _)] ++ tail)) (r*w + 0) 1 = _
-    rw [window_right _ _ 0 1 (r*w) List.length_ofFn]
+    rw [window_right, window_block]
+    rfl
+  · rw [window_right, List.drop_left' List.length_ofFn]
     change ofBits [ar (Fin.last _)] = (ar (Fin.last _)).toNat
-    cases ar (Fin.last _) <;> rfl
+    rw [ofBits_eq_lsbValue, BitString.lsbValue_singleton]
 
 /-- Every one of the thirteen physical word fields selects the semantic comparator argument,
 including register lane zero padding and the slot claim at word width zero. -/
@@ -156,66 +148,45 @@ private theorem field_value {r w k : ℕ} (out : BitString (actionWidth r w)) (y
     (x : Slot w) (i : Fin (r + 2)) (f : Fin 13) :
     (field r w k i.val f.val).value (List.ofFn (comparisonRow out y z x)) =
       selectorInputs y x (tap (candidate y) out) (columnAt i) (z (columnAt i)).val f := by
-  let sy := List.ofFn (packedRow y)
-  let sz := List.ofFn (packedRow z)
-  let q := List.ofFn ((BitString.equivFin w).symm x.2)
-  let slots := q ++ [x.1]
-  let rows := sy ++ (sz ++ slots)
-  let src := List.ofFn out ++ rows
-  have hsrc : List.ofFn (comparisonRow out y z x) = src := by
-    have one : List.ofFn (fun _ : Fin 1 => x.1) = [x.1] := by simp [List.ofFn_succ]
-    simp only [comparisonRow, List.ofFn_fin_append, one, src, rows, slots, q, sz, sy]
-  rw [hsrc]
-  obtain ⟨h0,h1,h2,h3,har,hfault⟩ := window_action out rows (candidate y)
-  have hrow (j : Fin (r + 2)) :
-      window src (actionWidth r w + j.val*k) k = (y (columnAt j)).val := by
-    rw [show src = List.ofFn out ++ rows from rfl, window_right _ _ _ _ _ List.length_ofFn]
-    change window (sy ++ _) _ _ = _
-    rw [window_left]
-    · exact window_row y j
-    · simpa only [sy, List.length_ofFn, ← Nat.succ_mul] using Nat.mul_le_mul_right k j.isLt
-  have hsucc (j : Fin (r + 2)) :
-      window src (actionWidth r w + (rowWidth r k + j.val*k)) k = (z (columnAt j)).val := by
-    rw [show src = List.ofFn out ++ rows from rfl, window_right _ _ _ _ _ List.length_ofFn]
-    change window (sy ++ _) _ _ = _
-    rw [window_right _ _ _ _ _ List.length_ofFn, window_left]
-    · exact window_row z j
-    · simpa only [sz, List.length_ofFn, ← Nat.succ_mul] using Nat.mul_le_mul_right k j.isLt
-  have hslot (j d : ℕ) :
-      window src (actionWidth r w + (rowWidth r k + (rowWidth r k + j))) d = window slots j d := by
-    rw [show src = List.ofFn out ++ rows from rfl, window_right _ _ _ _ _ List.length_ofFn]
-    change window (sy ++ (sz ++ slots)) _ _ = _
-    rw [window_right _ _ _ _ _ List.length_ofFn, window_right _ _ _ _ _ List.length_ofFn]
-  have hclaim : window slots 0 w = x.2.val := by
-    simp [slots, q, ofBits_ofFn]
-  have hchoice : window slots w 1 = x.1.toNat := by
-    change window (q ++ [x.1]) (w + 0) 1 = _
-    rw [window_right _ _ _ _ _ List.length_ofFn]
-    change ofBits [x.1] = x.1.toNat
-    cases x.1 <;> rfl
-  have hidx : i.val = (columnAt i).index := by
-    refine Fin.cases rfl (fun j => Fin.cases rfl (fun _ => rfl) j) i
-  have hp := hrow (0 : Fin (r+1)).succ
-  have hs := hrow (0 : Fin (r + 2))
-  simp only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul, Nat.zero_mul,
-    columnAt, Fin.cases_succ, Fin.cases_zero] at hp hs
-  have hreg : (if i.val < 2 then lit 0 else copy (actionWidth r w + i.val*k) k).value src =
-      (columnAt i).readReg (candidate y).regs := by
-    refine Fin.cases rfl (fun j => Fin.cases rfl (fun b => ?_) j) i
-    simpa [columnAt, Column.readReg, candidate, copy_value] using hrow b.succ.succ
-  have halu : (if i.val < 2 then lit 0 else copy (packetWidth w + (i.val-2)*w) w).value src =
-      (columnAt i).readReg (tap (candidate y) out).arithmetic := by
-    refine Fin.cases rfl (fun j => Fin.cases rfl (fun b => ?_) j) i
-    simpa [columnAt, Column.readReg, copy_value, src] using har b
+  simp only [comparisonRow, List.ofFn_fin_append, List.ofFn_const, List.replicate_one]
+  let rows := List.ofFn (packedRow y) ++ (List.ofFn (packedRow z) ++
+    (List.ofFn ((BitString.equivFin w).symm x.2) ++ [x.1]))
+  obtain ⟨h0, h1, h2, h3, har, hfault⟩ := window_action out rows (candidate y)
   fin_cases f
-  all_goals first
-    | exact hidx
-    | exact hreg
-    | exact halu
-    | (rw [show field r w k _ _ = copy _ _ from rfl, copy_value]
-       first | exact h0 | exact h1 | exact h2 | exact h3 | exact hp | exact hfault
-             | exact hsucc i | exact hs | exact (hslot 0 w).trans hclaim
-             | exact (hslot w 1).trans hchoice)
+  all_goals try rw [show field r w k _ _ = copy _ _ from rfl, copy_value]
+  · exact h0
+  · exact h1
+  · exact h2
+  · exact h3
+  · exact Fin.cases rfl (fun j => Fin.cases rfl (fun _ => rfl) j) i
+  · rw [window_right]
+    change _ = (y Column.value).val
+    simpa only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul, columnAt,
+      Fin.cases_succ, Fin.cases_zero] using
+      window_row y (List.ofFn (packedRow z) ++ _) (0 : Fin (r + 1)).succ
+  · change (if i.val < 2 then lit 0 else copy (actionWidth r w + i.val * k) k).value _ =
+      (columnAt i).readReg (candidate y).regs
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun b => ?_) j) i
+    simp only [Fin.val_succ, ite_eq_right (show ¬ b.val + 1 + 1 < 2 by omega), copy_value,
+      window_right]
+    exact window_row y _ b.succ.succ
+  · change (if i.val < 2 then lit 0 else copy (packetWidth w + (i.val - 2) * w) w).value _ =
+      (columnAt i).readReg (tap (candidate y) out).arithmetic
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun b => ?_) j) i
+    simpa [columnAt, Column.readReg, copy_value, rows] using har b
+  · exact hfault
+  · rw [window_right, window_right, window_row]
+    rfl
+  · rw [window_right]
+    change _ = (y Column.status).val
+    simpa only [Fin.val_zero, Nat.zero_mul, columnAt, Fin.cases_zero] using
+      window_row y (List.ofFn (packedRow z) ++ _) (0 : Fin (r + 2))
+  · rw [window_right, window_right, window_right]
+    change _ = x.2.val
+    simp [ofBits_ofFn]
+  · rw [window_right, window_right, window_right, List.drop_left' List.length_ofFn]
+    change ofBits [x.1] = x.1.toNat
+    rw [ofBits_eq_lsbValue, BitString.lsbValue_singleton]
 
 private theorem fields_uniform {α : Type} {enc : α ↪ List Bool} {r w k lane f : α → ℕ}
     (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
@@ -227,10 +198,8 @@ private theorem fields_uniform {α : Type} {enc : α ↪ List Bool} {r w k lane 
     (hl : ∀ (a : α → ℕ), ComputableInPolyTime a enc encUnary →
       ComputableInPolyTime (fun x => proj (lit (a x))) enc encUnary) :
     ComputableInPolyTime (fun x => proj (field (r x) (w x) (k x) (lane x) (f x))) enc encUnary := by
-  have pi (p : Prop) [Decidable p] (a b : Slice) :
-      proj (if p then a else b) = if p then proj a else proj b := by split <;> rfl
   unfold field
-  simp only [pi, actionWidth, packetWidth, rowWidth]
+  simp only [apply_ite proj, actionWidth, packetWidth, rowWidth]
   repeat' apply ite_decide (by fun_prop)
   all_goals first | apply hc <;> fun_prop | apply hl; fun_prop
 
@@ -239,14 +208,14 @@ def allInputs (r w k : ℕ) :
     Circuit signature (actionWidth r w + (rowWidth r k + (rowWidth r k + (w + 1))))
       ((r + 2) * (13 * k)) :=
   (Circuit.wiring signature (Fin.cast (Nat.mul_assoc (r + 2) 13 k).symm)).comp
-    (expand _ ((r + 2)*13) k (fun u => field r w k (u / 13) (u % 13)))
+    (expand _ ((r + 2) * 13) k (fun u => field r w k (u / 13) (u % 13)))
 
 /-- Generate every comparison input wire for every column using the three unary widths. -/
 theorem allInputs_uniform {α : Type} {enc : α ↪ List Bool} {r w k : α → ℕ}
     (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary) :
     ComputableInPolyTime (fun x => (allInputs (r x) (w x) (k x)).code) enc encCode := by
-  let m (x : α) := (r x+2) * (13*k x)
+  let m (x : α) := (r x + 2) * (13 * k x)
   have hn : ComputableInPolyTime (fun x => actionWidth (r x) (w x) +
       (rowWidth (r x) (k x) + (rowWidth (r x) (k x) + (w x + 1)))) enc encUnary := by
     unfold actionWidth packetWidth rowWidth
@@ -274,9 +243,10 @@ theorem block_allInputs {r w k : ℕ} (out : BitString (actionWidth r w)) (y z :
     BitString.block ((allInputs r w k).eval interpretation (comparisonRow out y z x)) i =
       buses k (selectorInputs y x (tap (candidate y) out) (columnAt i) (z (columnAt i)).val) := by
   funext u
-  obtain ⟨⟨f,b⟩,rfl⟩ := finProdFinEquiv.surjective u
+  obtain ⟨⟨f, b⟩, rfl⟩ := finProdFinEquiv.surjective u
   have he : Fin.cast (Nat.mul_assoc (r + 2) 13 k).symm
-      (finProdFinEquiv (i,finProdFinEquiv (f,b))) = finProdFinEquiv (finProdFinEquiv (i,f),b) := by
+      (finProdFinEquiv (i, finProdFinEquiv (f, b))) =
+        finProdFinEquiv (finProdFinEquiv (i, f), b) := by
     apply Fin.ext
     simp only [Fin.val_cast, finProdFinEquiv_apply_val]
     ring
@@ -297,7 +267,7 @@ theorem size_comparisonBank (sel : SelectFamily) (cmp : RowAdjacency.Family) (r 
     (comparisonBank sel cmp r w k).size = 2 + (r + 2) * (comparison sel cmp r k).size := by
   simp [comparisonBank, allInputs, size_expand]
 
-/-- Every comparison sees the native successor inputs. Only the slot number
+/-- Every comparison sees the encoded clock inputs. Only the slot load claim
 needs an explicit fit bound. The action circuit may return arbitrary bits
 on inactive rows. -/
 theorem comparisonBank_correct (sel : SelectFamily) (cmp : RowAdjacency.Family)
