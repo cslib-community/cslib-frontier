@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordClock
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
 
 /-!
 # Simultaneous clock and word bounds for the record verifier
@@ -27,70 +28,51 @@ public section
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeVerifier
 open Cslib.WordRAM Filter Real
 
-/-- The actual border word width can address a fourth power of the input reservation volume. -/
-private theorem fourth_power_le_border_words {X : ℕ} (hX : 2 ≤ X) :
-    X ^ 4 ≤ 2 ^ ⌈20 * logb 2 (X : ℝ)⌉₊ := by
+/-- The actual border word width can address the twentieth power of the input reservation volume. -/
+private theorem volume_pow_le_border_words {X : ℕ} (hX : 2 ≤ X) :
+    X ^ 20 ≤ 2 ^ ⌈20 * logb 2 (X : ℝ)⌉₊ := by
   have h₁ : (1 : ℝ) ≤ X := by exact_mod_cast (show 1 ≤ X by omega)
   have hx : 0 < (X : ℝ) := zero_lt_one.trans_le h₁
   have h := (logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2)
-    (pow_pos hx 4)).mp (show logb 2 ((X : ℝ) ^ 4) ≤ (⌈20 * logb 2 (X : ℝ)⌉₊ : ℝ) from by
+    (pow_pos hx 20)).mp (show logb 2 ((X : ℝ) ^ 20) ≤ (⌈20 * logb 2 (X : ℝ)⌉₊ : ℝ) from by
       rw [logb_pow]
-      exact (mul_le_mul_of_nonneg_right (by norm_num : ((4 : ℕ) : ℝ) ≤ 20)
-        (logb_nonneg (by norm_num) h₁)).trans (Nat.le_ceil _))
+      simpa using Nat.le_ceil (20 * logb 2 (X : ℝ)))
   rw [rpow_natCast] at h
   exact_mod_cast h
 
 /-- At the prescribed word width the fourth power of the volume is a lower
 bound on the address space. This suffices for the quadratic writer and directory layouts. -/
-theorem border_word_estimates {n R : ℕ} (hX : 4096 ≤ n * R) :
+theorem border_word_estimates {n R : ℕ} (hX : 4 ≤ n * R) :
     let W := ⌈20 * logb 2 ((n : ℝ) * R)⌉₊
     40 ≤ W ∧ W ≤ 20 * (n * R) ∧ (n * R) ^ 4 ≤ 2 ^ W ∧ Fits W (2048 * (n * R) ^ 2) := by
   rw [← Nat.cast_mul]
   intro W
   let X := n * R
-  have hbits := fourth_power_le_border_words (show 2 ≤ X by omega)
+  have hbits := volume_pow_le_border_words (show 2 ≤ X by omega)
   have hlog : logb 2 (X : ℝ) ≤ X := by
     apply (logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2) (by positivity)).2
     rw [rpow_natCast]
     exact_mod_cast (Nat.lt_two_pow_self (n := X)).le
-  refine ⟨?_, Nat.ceil_le.mpr ?_, hbits, ?_⟩
+  refine ⟨?_, Nat.ceil_le.mpr ?_, (Nat.pow_le_pow_right (by omega : 0 < X)
+    (by decide : 4 ≤ 20)).trans hbits, ?_⟩
   · exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-      ((show 2 ^ 40 ≤ (4096 : ℕ) ^ 4 by decide).trans ((Nat.pow_le_pow_left hX 4).trans hbits))
+      ((show 2 ^ 40 ≤ (4 : ℕ) ^ 20 by decide).trans ((Nat.pow_le_pow_left hX 20).trans hbits))
   · rw [Nat.cast_mul 20 (n * R), Nat.cast_ofNat]
     exact mul_le_mul_of_nonneg_left hlog (by norm_num)
-  · have hx : 2048 < X ^ 2 :=
-      (by decide : 2048 < 4096).trans_le (hX.trans (Nat.le_self_pow (by decide) X))
+  · have hx : 2048 < X ^ 18 :=
+      (by decide : 2048 < 4 ^ 18).trans_le (Nat.pow_le_pow_left hX 18)
     exact (Nat.mul_lt_mul_of_pos_right hx (by positivity : 0 < X ^ 2)).trans_le
       (by rw [← pow_add]; exact hbits)
 
-/-- Rounding down the shorter clock stays within the input reservation volume. -/
-theorem short_clock_le {n R : ℕ} (hn : 1 ≤ n) {b : ℝ} (hb : 0 ≤ b) :
-    ⌊(R : ℝ) * (n : ℝ) ^ (1 - b)⌋₊ ≤ n * R := by
-  apply Nat.floor_le_of_le
-  rw [Nat.cast_mul, mul_comm (n : ℝ)]
-  exact mul_le_mul_of_nonneg_left
-    (Real.rpow_le_self_of_one_le (Nat.one_le_cast.mpr hn) (sub_le_self 1 hb)) (by positivity)
-
-/-- The square of the input reservation volume is an integer upper bound even
-after rounding the larger clock up. -/
-theorem large_clock_le_sq {n R : ℕ} (hn : 1 ≤ n) {b : ℝ} (hb : b ≤ 1) :
-    ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ ≤ (n * R) ^ 2 := by
+/-- At the manuscript's actual word width, every address through the larger clock fits. -/
+theorem fits_border_clock {n R : ℕ} (hn : 2 ≤ n) {b : ℝ} (hb : b ≤ 1) :
+    Fits ⌈20 * logb 2 ((n : ℝ) * R)⌉₊ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ := by
   obtain rfl | hR := Nat.eq_zero_or_pos R
   · simp
-  apply Nat.ceil_le.mpr
-  rw [Nat.cast_pow, Nat.cast_mul, mul_comm (n : ℝ), mul_pow]
-  refine mul_le_mul (le_self_pow₀ (Nat.one_le_cast.mpr hR) (by decide)) ?_
-    (by positivity) (by positivity)
-  rw [← Real.rpow_natCast]
-  exact Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn) (by norm_num; linarith)
-
-/-- At the manuscript's actual word width, every address through the larger clock fits. -/
-theorem fits_border_clock {n R : ℕ} (hn : 2 ≤ n) (hR : 0 < R) {b : ℝ} (hb : b ≤ 1) :
-    Fits ⌈20 * logb 2 ((n : ℝ) * R)⌉₊ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ := by
   have hX := hn.trans (Nat.le_mul_of_pos_right n hR)
   rw [← Nat.cast_mul]
   exact (large_clock_le_sq (by omega : 1 ≤ n) hb).trans_lt
-    ((Nat.pow_lt_pow_right hX (by decide : 2 < 4)).trans_le (fourth_power_le_border_words hX))
+    ((Nat.pow_lt_pow_right hX (by decide : 2 < 20)).trans_le (volume_pow_le_border_words hX))
 
 /-- The larger-clock work also dominates the physical layout and the maximum reading,
 guessing, and tally sizes, up to a linear overhead in the input length and circuit size. -/
@@ -136,8 +118,7 @@ theorem exists_large_clock_with_width {b : ℝ} (hb : 0 < b) (processors : ℕ �
   intro p hproc
   have htime := H p hproc
   change pathTicks w s n k p + total (s + n + w) ≤ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b')⌉₊ at htime
-  have hword := fits_border_clock (R := R) hn
-    (show 0 < R by dsimp [R]; positivity) (min_le_right b 1)
+  have hword := fits_border_clock (R := R) hn (min_le_right b 1)
   have hcmp : ⌈(R : ℝ) * (n : ℝ) ^ (1 + b')⌉₊ ≤ ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ := by
     gcongr
     · exact_mod_cast (show 1 ≤ n by omega)
