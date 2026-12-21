@@ -96,17 +96,8 @@ reindexed by swapping coordinates `3` and `5`. -/
 /-- Flipping any single bit of `0⁶` turns `kushilevitz6` to `true`. -/
 theorem kushilevitz6_update_true (j : Fin 6) :
     kushilevitz6 (Function.update (fun _ => false) j true) = true := by
-  have hcomp :
-      (Function.update (fun _ : Fin 6 => false) j true ∘ Equiv.swap (3 : Fin 6) 5) =
-        Function.update (fun _ : Fin 6 => false) (Equiv.swap (3 : Fin 6) 5 j) true := by
-    funext i
-    by_cases h : Equiv.swap (3 : Fin 6) 5 i = j
-    · have hi : i = Equiv.swap (3 : Fin 6) 5 j := by
-        simpa [Equiv.swap_apply_left] using congrArg (Equiv.swap (3 : Fin 6) 5) h
-      simp [hi]
-    · have hi : i ≠ Equiv.swap (3 : Fin 6) 5 j := fun hi => h (by simp [hi])
-      simp [h, hi]
-  simpa [kushilevitz6, hcomp] using hemiIcosahedron_update_true (Equiv.swap (3 : Fin 6) 5 j)
+  simpa [kushilevitz6, Function.update_comp_equiv] using
+    hemiIcosahedron_update_true (Equiv.swap (3 : Fin 6) 5 j)
 
 /-- Fixing `x₃ = x₄ = x₅ = false` restricts `kushilevitz6` to `x₀ ∨ x₁ ∨ x₂`. -/
 private theorem kushilevitz6_restrict_three {x : BitString 6}

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Kushilevitz's hemi-icosahedron Boolean function
@@ -22,10 +21,10 @@ using the 0-indexed vertex labeling of [O'Donnell, Figure 1.2][ODonnell2014] (`E
 This low-fan-out Foundations module provides:
 * the facet set `hemiIcosahedronFacets`, degree-3 multilinear polynomial `hemiIcosahedronPoly`,
   and mod-3 Boolean definition `hemiIcosahedron`;
-* the exact `{0, 1}` multilinear representation `bitVal_hemiIcosahedron`, composition degree
-  closure `hemiIcosahedronPoly_mem_lowDegree`, full sensitivity at `0⁶`, and `x₀ ∨ x₁ ∨ x₂`
-  restriction (consumed by `CslibFrontier.Computability.QueryComplexity.DegreeSeparation` via
-  coordinate reindexing `Equiv.swap 3 5`);
+* the exact `{0, 1}` multilinear representation `bitVal_hemiIcosahedron`, full sensitivity at
+  `0⁶`, and `x₀ ∨ x₁ ∨ x₂` restriction (consumed by
+  `CslibFrontier.Computability.QueryComplexity.DegreeSeparation` via coordinate reindexing
+  `Equiv.swap 3 5`);
 * the exact `±1` Fourier expansion `signVal_hemiIcosahedron_eq_sum`, Fourier coefficients
   `fourierCoeff_signVal_hemiIcosahedron`, and exact real Fourier degree `3 < 6`
   (`totalDegree_signVal_hemiIcosahedron`, [O'Donnell, Exercise 1.10(c)][ODonnell2014]).
@@ -41,8 +40,6 @@ This low-fan-out Foundations module provides:
 
 * `Cslib.BitString.hemiIcosahedron_mod_three_ne_zero`: well-definedness mod `3`.
 * `Cslib.BitString.bitVal_hemiIcosahedron`: exact `{0, 1}` multilinear polynomial formula.
-* `Cslib.BitString.hemiIcosahedronPoly_mem_lowDegree`: substituting degree-`D` functions gives
-  degree at most `3 * D`.
 * `Cslib.BitString.hemiIcosahedron_false`, `Cslib.BitString.hemiIcosahedron_update_true`,
   `Cslib.BitString.hemiIcosahedron_restrict_three`: sensitivity at `0⁶` and `OR₃` restriction.
 * `Cslib.BitString.signVal_hemiIcosahedron_eq_sum`,
@@ -66,11 +63,6 @@ namespace Cslib.BitString
 
 open Finset
 open scoped BigOperators
-
-private def signInt (b : Bool) : ℤ := if b then -1 else 1
-
-private theorem signInt_cast (b : Bool) : (signInt b : ℝ) = signVal b := by
-  cases b <;> simp [signInt]
 
 /-- The `10` triangular facets of the hemi-icosahedron on `6` vertices (0-indexed from
 [O'Donnell, Figure 1.2][ODonnell2014]). -/
@@ -140,26 +132,6 @@ theorem bitVal_hemiIcosahedron (x : Fin 6 → Bool) :
     cases b <;> simp
   simpa [hemiIcosahedronPoly, hbit] using hcast.symm
 
-/-- Evaluating `hemiIcosahedronPoly` on 6 functions of degree at most `D` yields a function of
-degree at most `3 * D`. -/
-theorem hemiIcosahedronPoly_mem_lowDegree {ι : Type*} {D : ℕ}
-    {g : Fin 6 → (ι → Bool) → ℝ} (hg : ∀ j, g j ∈ lowDegree ℝ ι D) :
-    (fun x => hemiIcosahedronPoly (fun j => g j x)) ∈ lowDegree ℝ ι (3 * D) := by
-  classical
-  have hcard3 : ∀ T ∈ hemiIcosahedronFacets, #T = 3 := by decide
-  have hfun : (fun x => hemiIcosahedronPoly (fun j => g j x)) =
-      (∑ i : Fin 6, g i) - (∑ i : Fin 6, ∑ j ∈ Ioi i, g i * g j) +
-        (∑ T ∈ hemiIcosahedronFacets, ∏ i ∈ T, g i) := by
-    funext x
-    simp [hemiIcosahedronPoly]
-  rw [hfun]
-  refine add_mem (sub_mem ?_ ?_) ?_
-  · exact sum_mem fun i _ => lowDegree_mono (by omega) (hg i)
-  · exact sum_mem fun i _ => sum_mem fun j _ =>
-      lowDegree_mono (by omega) (mul_mem_lowDegree (hg i) (hg j))
-  · exact sum_mem fun T hT => by
-      simpa only [hcard3 T hT] using prod_mem_lowDegree T fun i _ => hg i
-
 /-- `hemiIcosahedron` evaluates to `false` on the all-`false` string. -/
 @[simp] theorem hemiIcosahedron_false : hemiIcosahedron (fun _ => false) = false := by
   decide
@@ -187,15 +159,15 @@ theorem signVal_hemiIcosahedron_eq_sum (x : Fin 6 → Bool) :
       -(1 / 4 : ℝ) * (∑ i : Fin 6, chi ℝ {i} x) +
         (1 / 4 : ℝ) * (∑ T ∈ hemiIcosahedronFacets, chi ℝ T x) := by
   have hint : ∀ y : Fin 6 → Bool,
-      4 * signInt (hemiIcosahedron y) =
-        -(∑ i : Fin 6, signInt (y i)) +
-          ∑ T ∈ hemiIcosahedronFacets, ∏ i ∈ T, signInt (y i) := by
+      4 * (-1 : ℤ) ^ (hemiIcosahedron y).toNat =
+        -(∑ i : Fin 6, (-1 : ℤ) ^ (y i).toNat) +
+          ∑ T ∈ hemiIcosahedronFacets, ∏ i ∈ T, (-1 : ℤ) ^ (y i).toNat := by
     decide
   have hcast : (4 : ℝ) * signVal (hemiIcosahedron x) =
       -(∑ i : Fin 6, signVal (x i)) +
         ∑ T ∈ hemiIcosahedronFacets, ∏ i ∈ T, signVal (x i) := by
     have h := congrArg (Int.cast (R := ℝ)) (hint x)
-    simpa [signInt_cast] using h
+    simpa [signVal_eq_neg_one_pow] using h
   have h1 : ∑ i : Fin 6, chi ℝ {i} x = ∑ i : Fin 6, signVal (x i) :=
     sum_congr rfl fun i _ => by simp [chi_eq_prod_signVal]
   have h3 : ∑ T ∈ hemiIcosahedronFacets, chi ℝ T x =

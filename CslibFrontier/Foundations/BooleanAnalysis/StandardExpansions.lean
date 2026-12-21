@@ -952,13 +952,6 @@ end ExistingFamiliesDegree
 
 section ConcreteExamples
 
-/-- Integer sign reading (`false ↦ 1`, `true ↦ -1`) for kernel-checked finite identities. -/
-private def signInt (b : Bool) : ℤ :=
-  if b then -1 else 1
-
-private theorem signInt_cast (b : Bool) : (signInt b : ℝ) = signVal b := by
-  cases b <;> simp [signInt, signVal]
-
 /-- The **selection function** `Sel : (Fin 3 → Bool) → Bool`
 [O'Donnell, Exercise 1.1(j)][ODonnell2014]: outputs `x 1` when `x 0 = true` (`-1` in sign notation)
 and `x 2` when `x 0 = false` (`+1` in sign notation). -/
@@ -975,15 +968,16 @@ theorem signVal_sel_eq (x : Fin 3 → Bool) :
     signVal (sel x) = (1 / 2 : ℝ) * chi ℝ {1} x + (1 / 2 : ℝ) * chi ℝ {2} x -
       (1 / 2 : ℝ) * chi ℝ {0, 1} x + (1 / 2 : ℝ) * chi ℝ {0, 2} x := by
   have hint : ∀ y : Fin 3 → Bool,
-      2 * signInt (sel y) =
-        signInt (y 1) + signInt (y 2) - signInt (y 0) * signInt (y 1) +
-          signInt (y 0) * signInt (y 2) := by
+      2 * (-1 : ℤ) ^ (sel y).toNat =
+        (-1 : ℤ) ^ (y 1).toNat + (-1 : ℤ) ^ (y 2).toNat -
+          (-1 : ℤ) ^ (y 0).toNat * (-1 : ℤ) ^ (y 1).toNat +
+          (-1 : ℤ) ^ (y 0).toNat * (-1 : ℤ) ^ (y 2).toNat := by
     decide
   have hcast : (2 : ℝ) * signVal (sel x) =
       signVal (x 1) + signVal (x 2) - signVal (x 0) * signVal (x 1) +
         signVal (x 0) * signVal (x 2) := by
     have h := congrArg (Int.cast (R := ℝ)) (hint x)
-    simpa [signInt_cast] using h
+    simpa [signVal_eq_neg_one_pow] using h
   have h1 : chi ℝ ({1} : Finset (Fin 3)) x = signVal (x 1) := by simp [chi_eq_prod_signVal]
   have h2 : chi ℝ ({2} : Finset (Fin 3)) x = signVal (x 2) := by simp [chi_eq_prod_signVal]
   have h01 : chi ℝ ({0, 1} : Finset (Fin 3)) x = signVal (x 0) * signVal (x 1) := by
@@ -1049,14 +1043,14 @@ theorem bitVal_oxr_eq (x : Fin 3 → Bool) :
       (1 / 4 : ℝ) * chi ℝ {1, 2} x - (1 / 4 : ℝ) * chi ℝ {0, 1, 2} x := by
   have hint : ∀ y : Fin 3 → Bool,
       4 * (if oxr y then (1 : ℤ) else 0) =
-        3 - signInt (y 0) - signInt (y 1) * signInt (y 2) -
-          signInt (y 0) * signInt (y 1) * signInt (y 2) := by
+        3 - (-1 : ℤ) ^ (y 0).toNat - (-1 : ℤ) ^ (y 1).toNat * (-1 : ℤ) ^ (y 2).toNat -
+          (-1 : ℤ) ^ (y 0).toNat * (-1 : ℤ) ^ (y 1).toNat * (-1 : ℤ) ^ (y 2).toNat := by
     decide
   have hcast : (4 : ℝ) * bitVal ℝ (oxr x) =
       3 - signVal (x 0) - signVal (x 1) * signVal (x 2) -
         signVal (x 0) * signVal (x 1) * signVal (x 2) := by
     have h := congrArg (Int.cast (R := ℝ)) (hint x)
-    cases hox : oxr x <;> simp [hox, signInt_cast, bitVal] at h ⊢ <;> linarith
+    cases hox : oxr x <;> simp [hox, signVal_eq_neg_one_pow, bitVal] at h ⊢ <;> linarith
   have h0 : chi ℝ ({0} : Finset (Fin 3)) x = signVal (x 0) := by simp [chi_eq_prod_signVal]
   have h12 : chi ℝ ({1, 2} : Finset (Fin 3)) x = signVal (x 1) * signVal (x 2) := by
     simp [chi_eq_prod_signVal]
@@ -1115,15 +1109,17 @@ theorem signVal_sort4_eq (x : Fin 4 → Bool) :
     signVal (sort4 x) = -(1 / 2 : ℝ) * chi ℝ {0, 1} x - (1 / 2 : ℝ) * chi ℝ {1, 2} x -
       (1 / 2 : ℝ) * chi ℝ {2, 3} x + (1 / 2 : ℝ) * chi ℝ {0, 3} x := by
   have hint : ∀ y : Fin 4 → Bool,
-      2 * signInt (sort4 y) =
-        -(signInt (y 0) * signInt (y 1)) - signInt (y 1) * signInt (y 2) -
-          signInt (y 2) * signInt (y 3) + signInt (y 0) * signInt (y 3) := by
+      2 * (-1 : ℤ) ^ (sort4 y).toNat =
+        -((-1 : ℤ) ^ (y 0).toNat * (-1 : ℤ) ^ (y 1).toNat) -
+          (-1 : ℤ) ^ (y 1).toNat * (-1 : ℤ) ^ (y 2).toNat -
+          (-1 : ℤ) ^ (y 2).toNat * (-1 : ℤ) ^ (y 3).toNat +
+          (-1 : ℤ) ^ (y 0).toNat * (-1 : ℤ) ^ (y 3).toNat := by
     decide
   have hcast : (2 : ℝ) * signVal (sort4 x) =
       -(signVal (x 0) * signVal (x 1)) - signVal (x 1) * signVal (x 2) -
         signVal (x 2) * signVal (x 3) + signVal (x 0) * signVal (x 3) := by
     have h := congrArg (Int.cast (R := ℝ)) (hint x)
-    simpa [signInt_cast] using h
+    simpa [signVal_eq_neg_one_pow] using h
   have h01 : chi ℝ ({0, 1} : Finset (Fin 4)) x = signVal (x 0) * signVal (x 1) := by
     simp [chi_eq_prod_signVal]
   have h12 : chi ℝ ({1, 2} : Finset (Fin 4)) x = signVal (x 1) * signVal (x 2) := by
