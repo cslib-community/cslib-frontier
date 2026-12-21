@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsTabStep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Level-3 DFS Lookup Table Initialization (`initDfsLookupTabGenProg`)

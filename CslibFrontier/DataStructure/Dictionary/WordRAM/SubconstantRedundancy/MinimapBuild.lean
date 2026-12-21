@@ -13,7 +13,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!

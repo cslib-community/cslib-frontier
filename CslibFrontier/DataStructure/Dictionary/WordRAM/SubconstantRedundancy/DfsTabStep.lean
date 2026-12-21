@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Subtree Probing and Single-Edge Advance for DFS Table Initialization

@@ -12,7 +12,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Root
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Compact
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!

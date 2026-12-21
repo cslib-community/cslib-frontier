@@ -13,7 +13,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Wire
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg.Cost
 
 /-!

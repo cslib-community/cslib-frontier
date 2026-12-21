@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!

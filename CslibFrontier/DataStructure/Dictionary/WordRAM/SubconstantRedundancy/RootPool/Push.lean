@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Promote
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Foundations.Data.Finset.Update
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
 /-!

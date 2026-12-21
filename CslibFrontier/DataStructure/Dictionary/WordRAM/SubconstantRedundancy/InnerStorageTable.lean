@@ -16,7 +16,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Bitstream-Backed SWAR Inner Storage Tables on the Word RAM
