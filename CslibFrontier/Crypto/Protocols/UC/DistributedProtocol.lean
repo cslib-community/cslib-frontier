@@ -9,14 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Distributed protocols with per-party state isolation
 
-Library construction (no cited definition): `DistributedProtocol` compiles `n` structurally isolated
-per-party local states (`Fin n → PartyState`) plus a shared network/channel state (`NetState`) into
-both static `Protocol` (`UC.Execution`) and snapshot adaptive `AdaptiveProtocol` (`UC.Adaptive`).
+`DistributedProtocol` compiles `n` structurally isolated per-party local states
+(`Fin n → PartyState`) plus a shared network/channel state (`NetState`) into both static `Protocol`
+(`UC.Execution`) and snapshot adaptive `AdaptiveProtocol` (`UC.Adaptive`). All definitions and
+results in this module are original library infrastructure (no cited definition or result).
 
 Unlike monolithic `Protocol` and `AdaptiveProtocol` machines, where protocol authors must
 manually route per-party state (and, for `AdaptiveProtocol`, supply an arbitrary `view`
@@ -66,17 +69,15 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Polynomial (eval)
 
-/-- Library construction (no cited definition): state of an `n`-party distributed protocol,
-separating per-party local states `parties : Fin n → PartyState` from the shared network or
-channel state `net : NetState`. -/
+/-- State of an `n`-party distributed protocol, separating per-party local states
+`parties : Fin n → PartyState` from the shared network or channel state `net : NetState`. -/
 @[ext] structure DistributedState (n : ℕ) (PartyState NetState : Type) : Type where
   /-- Per-party local states indexed by party identifier. -/
   parties : Fin n → PartyState
   /-- Shared network or channel state. -/
   net : NetState
 
-/-- Library construction (no cited definition): an `n`-party distributed protocol with
-structurally isolated per-party local states.
+/-- An `n`-party distributed protocol with structurally isolated per-party local states.
 
 Each party `i` initializes independently (`initParty`), interacts on input only with its own
 `PartyState` and the shared `NetState` (`onInput`), and cannot directly read or modify any other
@@ -101,8 +102,8 @@ namespace DistributedProtocol
 
 variable {n : ℕ} {In Out NetQ NetR : Type}
 
-/-- Library construction (no cited definition): compile a `DistributedProtocol` at security
-parameter `κ` into a closed `Machine` over `protocolSpec`.
+/-- Compile a `DistributedProtocol` at security parameter `κ` into a closed `Machine` over
+`protocolSpec`.
 
 Parties initialize independently via `OracleComp.pi`; party inputs update only `parties i` and
 `net`; network queries update only `net`. -/
@@ -122,15 +123,14 @@ Parties initialize independently via `OracleComp.pi`; party inputs update only `
         let (r, ns') ← ProbOracleComp.sample ((P.onNet κ q).run s.net)
         return (r, { s with net := ns' })
 
-/-- Library construction (no cited definition): compile a `DistributedProtocol` into a static
-`Protocol` whose machine is `P.toMachine κ` (independent of the static corruption set `C`). -/
+/-- Compile a `DistributedProtocol` into a static `Protocol` whose machine is `P.toMachine κ`
+(independent of the static corruption set `C`). -/
 @[expose] def toProtocol (P : DistributedProtocol n In Out NetQ NetR) :
     Protocol n In Out NetQ NetR :=
   fun κ _ => P.toMachine κ
 
-/-- Library construction (no cited definition): compile a `DistributedProtocol` into an
-`AdaptiveProtocol` with canonical per-party view `fun _ i s => s.parties i` and per-party
-corruption hook `P.onCorrupt`.
+/-- Compile a `DistributedProtocol` into an `AdaptiveProtocol` with canonical per-party view
+`fun _ i s => s.parties i` and per-party corruption hook `P.onCorrupt`.
 
 This reuses `AdaptiveProtocol.recordSnapshot` unchanged, so `.nonErasing` histories still record
 every party's view after each inner activation (including network queries); per-party activation
@@ -146,9 +146,8 @@ histories remain open under #8377 item 6. -/
 
 /-! ### Call budgets -/
 
-/-- Library construction (no cited definition): polynomial call-budget witness for a
-`DistributedProtocol`, bounding private coin draws in `initParty`, `initNet`, `onInput`, and
-`onNet` by polynomials in `κ`. -/
+/-- Polynomial call-budget witness for a `DistributedProtocol`, bounding private coin draws in
+`initParty`, `initNet`, `onInput`, and `onNet` by polynomials in `κ`. -/
 structure PolyBounded (P : DistributedProtocol n In Out NetQ NetR)
     (pInitP pInitN pIn pNet : Polynomial ℕ) : Prop where
   /-- Per-party initialization call budget. -/
@@ -160,8 +159,8 @@ structure PolyBounded (P : DistributedProtocol n In Out NetQ NetR)
   /-- Per-activation network query call budget. -/
   onNet : ∀ κ q ns, ((P.onNet κ q).run ns).IsQueryBounded (pNet.eval κ)
 
-/-- Library infrastructure (no cited result): if each initialization and activation component of
-`P` is call-bounded, then `P.toMachine κ` is call-bounded by `n * bInitP + bInitN + bIn + bNet`. -/
+/-- If each initialization and activation component of `P` is call-bounded, then `P.toMachine κ` is
+call-bounded by `n * bInitP + bInitN + bIn + bNet`. -/
 theorem toMachine_isBounded (P : DistributedProtocol n In Out NetQ NetR)
     {κ bInitP bInitN bIn bNet : ℕ}
     (hInitP : ∀ i, (P.initParty κ i).IsQueryBounded bInitP)
@@ -175,8 +174,7 @@ theorem toMachine_isBounded (P : DistributedProtocol n In Out NetQ NetR)
     · exact (Machine.isQueryBounded_sample (hIn i x (s.parties i) s.net)).bind_pure.mono (by omega)
     · exact (Machine.isQueryBounded_sample (hNet q s.net)).bind_pure.mono (by omega)
 
-/-- Library infrastructure (no cited result): polynomial call budgets of a `DistributedProtocol`
-propagate to `P.toProtocol`. -/
+/-- Polynomial call budgets of a `DistributedProtocol` propagate to `P.toProtocol`. -/
 theorem toProtocol_polyBounded {P : DistributedProtocol n In Out NetQ NetR}
     {pInitP pInitN pIn pNet : Polynomial ℕ}
     (h : P.PolyBounded pInitP pInitN pIn pNet) :
@@ -184,8 +182,7 @@ theorem toProtocol_polyBounded {P : DistributedProtocol n In Out NetQ NetR}
   simpa only [toProtocol, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C] using
     P.toMachine_isBounded (h.initParty κ) (h.initNet κ) (h.onInput κ) (h.onNet κ)
 
-/-- Library infrastructure (no cited result): polynomial call budgets of a `DistributedProtocol`
-propagate to `P.toAdaptive mem`. -/
+/-- Polynomial call budgets of a `DistributedProtocol` propagate to `P.toAdaptive mem`. -/
 theorem toAdaptive_polyBounded {P : DistributedProtocol n In Out NetQ NetR}
     {pInitP pInitN pIn pNet : Polynomial ℕ}
     (h : P.PolyBounded pInitP pInitN pIn pNet) (mem : PartyMemory := .nonErasing) :
@@ -195,112 +192,96 @@ theorem toAdaptive_polyBounded {P : DistributedProtocol n In Out NetQ NetR}
 
 /-! ### Initialization and single-step local-state isolation -/
 
-/-- Library infrastructure (no cited result): a distributed state is in the support of
-`(P.toMachine κ).init` iff each party's local state is in its independent initializer's support
-and `net` is in `initNet`'s support. -/
+/-- A distributed state is in the support of `(P.toMachine κ).init` iff each party's local state is
+in its independent initializer's support and `net` is in `initNet`'s support. -/
 theorem mem_support_init_iff (P : DistributedProtocol n In Out NetQ NetR) (κ : ℕ)
     (s : DistributedState n P.PartyState P.NetState) :
     s ∈ (ProbComp.eval (P.toMachine κ).init).support ↔
       (∀ i, s.parties i ∈ (ProbComp.eval (P.initParty κ i)).support) ∧
         s.net ∈ (ProbComp.eval (P.initNet κ)).support := by
-  change s ∈ (ProbComp.eval ((OracleComp.pi (P.initParty κ)) >>= fun parties =>
+  change s ∈ (ProbComp.eval (OracleComp.pi (P.initParty κ) >>= fun parties =>
     P.initNet κ >>= fun net => pure { parties, net })).support ↔ _
-  erw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-  constructor
-  · rintro ⟨parties, hparties, hnet⟩
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnet
-    obtain ⟨net, hnet', hs⟩ := hnet
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hs
-    subst hs
-    exact ⟨(ProbComp.mem_support_pi_iff _ _).mp hparties, hnet'⟩
-  · rintro ⟨hparties, hnet⟩
-    refine ⟨s.parties, (ProbComp.mem_support_pi_iff _ _).mpr hparties, ?_⟩
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-    refine ⟨s.net, hnet, ?_⟩
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff]
+  simp only [supp_norm]
+  exact ⟨fun ⟨p, hp, net, hnet, hs⟩ => hs ▸ ⟨(ProbComp.mem_support_pi_iff _ _).mp hp, hnet⟩,
+    fun ⟨hp, hnet⟩ => ⟨s.parties, (ProbComp.mem_support_pi_iff _ _).mpr hp, s.net, hnet, rfl⟩⟩
 
-/-- Library infrastructure (no cited result): corrupting party `i` leaves every other party
-`j ≠ i`'s local state unchanged. -/
+/-- Corrupting party `i` leaves every other party `j ≠ i`'s local state unchanged. -/
+@[scoped grind =]
 theorem toAdaptive_onCorrupt_parties_ne (P : DistributedProtocol n In Out NetQ NetR)
     (mem : PartyMemory) (κ : ℕ) {i j : Fin n} (hji : j ≠ i)
     (s : DistributedState n P.PartyState P.NetState) :
     ((P.toAdaptive mem).onCorrupt κ i s).parties j = s.parties j :=
   Function.update_of_ne hji _ _
 
-/-- Library infrastructure (no cited result): corrupting party `i` leaves `net` unchanged. -/
-@[simp] theorem toAdaptive_onCorrupt_net (P : DistributedProtocol n In Out NetQ NetR)
+/-- Corrupting party `i` leaves `net` unchanged. -/
+@[simp, scoped grind =]
+theorem toAdaptive_onCorrupt_net (P : DistributedProtocol n In Out NetQ NetR)
     (mem : PartyMemory) (κ : ℕ) (i : Fin n)
     (s : DistributedState n P.PartyState P.NetState) :
     ((P.toAdaptive mem).onCorrupt κ i s).net = s.net := rfl
 
-/-- Library infrastructure (no cited result): initial corruptions `C₀` leave every uncorrupted
-party `j ∉ C₀`'s local state unchanged. -/
-theorem applyInitialCorruptions_parties_of_not_mem (P : DistributedProtocol n In Out NetQ NetR)
-    (mem : PartyMemory) (κ : ℕ) (C₀ : Finset (Fin n)) {j : Fin n} (hj : j ∉ C₀)
-    (s : DistributedState n P.PartyState P.NetState) :
-    ((P.toAdaptive mem).applyInitialCorruptions κ C₀ s).parties j = s.parties j := by
+private theorem foldl_initialCorruptions_inv {α : Type}
+    (P : DistributedProtocol n In Out NetQ NetR) (mem : PartyMemory) (κ : ℕ)
+    (C₀ : Finset (Fin n)) (s : DistributedState n P.PartyState P.NetState)
+    (f : DistributedState n P.PartyState P.NetState → α)
+    (hf : ∀ acc : DistributedState n P.PartyState P.NetState,
+      ∀ i ∈ C₀, f ((P.toAdaptive mem).onCorrupt κ i acc) = f acc) :
+    f ((P.toAdaptive mem).applyInitialCorruptions κ C₀ s) = f s := by
   have hstep : ∀ (acc : DistributedState n P.PartyState P.NetState) (i : Fin n),
-      id (acc.parties j) =
-        (if i ∈ C₀ then (P.toAdaptive mem).onCorrupt κ i acc else acc).parties j := by
+      id (f acc) = f (if i ∈ C₀ then (P.toAdaptive mem).onCorrupt κ i acc else acc) := by
     intro acc i
     by_cases hi : i ∈ C₀
     · simp only [hi, ↓reduceIte, id_eq]
-      exact (P.toAdaptive_onCorrupt_parties_ne mem κ (fun (h : j = i) => hj (h ▸ hi)) acc).symm
+      exact (hf acc i hi).symm
     · simp only [hi, ↓reduceIte, id_eq]
-  exact (List.foldl_hom (fun st : DistributedState n P.PartyState P.NetState => st.parties j)
-    hstep).symm.trans (by rw [List.foldl_const (f := id), Function.iterate_id]; rfl)
+  exact (List.foldl_hom f hstep).symm.trans (by
+    rw [List.foldl_const (f := id), Function.iterate_id]
+    rfl)
 
-/-- Library infrastructure (no cited result): initial corruptions leave the shared network state
-`net` unchanged. -/
+/-- Initial corruptions `C₀` leave every uncorrupted party `j ∉ C₀`'s local state unchanged. -/
+@[scoped grind =]
+theorem applyInitialCorruptions_parties_of_not_mem (P : DistributedProtocol n In Out NetQ NetR)
+    (mem : PartyMemory) (κ : ℕ) (C₀ : Finset (Fin n)) {j : Fin n} (hj : j ∉ C₀)
+    (s : DistributedState n P.PartyState P.NetState) :
+    ((P.toAdaptive mem).applyInitialCorruptions κ C₀ s).parties j = s.parties j :=
+  foldl_initialCorruptions_inv P mem κ C₀ s (·.parties j) fun _ _ hi => by grind
+
+/-- Initial corruptions leave the shared network state `net` unchanged. -/
+@[scoped grind =]
 theorem applyInitialCorruptions_net (P : DistributedProtocol n In Out NetQ NetR)
     (mem : PartyMemory) (κ : ℕ) (C₀ : Finset (Fin n))
     (s : DistributedState n P.PartyState P.NetState) :
-    ((P.toAdaptive mem).applyInitialCorruptions κ C₀ s).net = s.net := by
-  have hstep : ∀ (acc : DistributedState n P.PartyState P.NetState) (i : Fin n),
-      id acc.net =
-        (if i ∈ C₀ then (P.toAdaptive mem).onCorrupt κ i acc else acc).net := by
-    intro acc i
-    by_cases hi : i ∈ C₀ <;> simp only [hi, ↓reduceIte, toAdaptive_onCorrupt_net, id_eq]
-  exact (List.foldl_hom (fun st : DistributedState n P.PartyState P.NetState => st.net)
-    hstep).symm.trans (by rw [List.foldl_const (f := id), Function.iterate_id]; rfl)
+    ((P.toAdaptive mem).applyInitialCorruptions κ C₀ s).net = s.net :=
+  foldl_initialCorruptions_inv P mem κ C₀ s (·.net) fun _ _ _ => by grind
 
-/-- Library infrastructure (no cited result): activating party `i` leaves every other party
-`j ≠ i`'s local state unchanged on every supported outcome. -/
+/-- Activating party `i` leaves every other party `j ≠ i`'s local state unchanged on every supported
+outcome. -/
 theorem mem_support_closeEval_handle_input (P : DistributedProtocol n In Out NetQ NetR)
     (κ : ℕ) (i : Fin n) (x : In) (s : DistributedState n P.PartyState P.NetState)
     {y : Option Out × DistributedState n P.PartyState P.NetState}
     (hy : y ∈ (Machine.closeEval (((P.toMachine κ).handle (.inl (i, x))).run s)).support) :
     ∀ {j : Fin n}, j ≠ i → y.2.parties j = s.parties j := by
   intro j hji
-  change y ∈ (Machine.closeEval (ProbOracleComp.sample ((P.onInput κ i x).run (s.parties i, s.net))
-    >>= fun (out, (ps', ns')) =>
-      pure (out, { parties := Function.update s.parties i ps', net := ns' }))).support at hy
-  rw [Machine.mem_support_closeEval_bind] at hy
-  obtain ⟨⟨out, ps', ns'⟩, _, hy'⟩ := hy
-  rw [Machine.mem_support_closeEval_pure] at hy'
-  rw [hy']
+  uc_norm [toMachine, StateT.run] at hy
+  supp_cases hy
   exact Function.update_of_ne hji _ _
 
-/-- Library infrastructure (no cited result): a network query leaves every party's local state
-unchanged on every supported outcome. -/
+/-- A network query leaves every party's local state unchanged on every supported outcome. -/
 theorem mem_support_closeEval_handle_net (P : DistributedProtocol n In Out NetQ NetR)
     (κ : ℕ) (q : NetQ) (s : DistributedState n P.PartyState P.NetState)
     {y : NetR × DistributedState n P.PartyState P.NetState}
     (hy : y ∈ (Machine.closeEval (((P.toMachine κ).handle (.inr q)).run s)).support) :
     y.2.parties = s.parties := by
-  change y ∈ (Machine.closeEval (ProbOracleComp.sample ((P.onNet κ q).run s.net)
-    >>= fun (r, ns') => pure (r, { s with net := ns' }))).support at hy
-  rw [Machine.mem_support_closeEval_bind] at hy
-  obtain ⟨⟨r, ns'⟩, _, hy'⟩ := hy
-  rw [Machine.mem_support_closeEval_pure] at hy'
-  rw [hy']
+  uc_norm [toMachine, StateT.run] at hy
+  supp_cases hy
+  rfl
 
 /-! ### End-to-end execution honest-party isolation -/
 
-/-- Library infrastructure (no cited result): under static `corruptRouter C (P.toMachine κ)`,
-for any honest party `j ∉ C` and any program `prog` that never queries party `j` directly on the
-party port, `j`'s local state `s.parties j` is invariant across the entire `Machine.runFrom`
-execution (even under arbitrary corrupted-party activations and network queries). -/
+/-- Under static `corruptRouter C (P.toMachine κ)`, for any honest party `j ∉ C` and any program
+`prog` that never queries party `j` directly on the party port, `j`'s local state `s.parties j` is
+invariant across the entire `Machine.runFrom` execution (even under arbitrary corrupted-party
+activations and network queries). -/
 theorem corruptRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ NetR)
     (κ : ℕ) (C : Finset (Fin n)) (j : Fin n) (hj : j ∉ C) {α : Type}
     (prog : ProbOracleComp
@@ -318,38 +299,30 @@ theorem corruptRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ 
   intro q s' y' hq hy'
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter, hi, ↓reduceIte] at hy'
-      change y' ∈ (Machine.closeEval (pure (none, s'))).support at hy'
-      rw [Machine.mem_support_closeEval_pure] at hy'
-      rw [hy']
+    · rw [corruptRouter_handle_inl_of_mem C _ hi] at hy'
+      uc_norm at hy'
+      supp_cases hy'
+      rfl
     · have hji : j ≠ i := fun h => hq x (congrArg (fun k => Sum.inl (k, x)) h.symm)
-      simp only [corruptRouter, hi, ↓reduceIte] at hy'
+      rw [corruptRouter_handle_inl_of_notMem C _ hi] at hy'
       exact (P.mem_support_closeEval_handle_input κ i x s' hy' hji).symm
   · by_cases hi : i ∈ C
-    · have hji : j ≠ i := fun h => hj (h ▸ hi)
-      simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hy'
-      dsimp only [Functor.map, StateT.map] at hy'
-      erw [Machine.mem_support_closeEval_bind] at hy'
-      obtain ⟨z, hz, hy''⟩ := hy'
-      erw [Machine.mem_support_closeEval_pure] at hy''
-      rw [hy'']
-      exact (P.mem_support_closeEval_handle_input κ i x s' hz hji).symm
-    · simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hy'
-      change y' ∈ (Machine.closeEval (pure (Sum.inl none, s'))).support at hy'
-      rw [Machine.mem_support_closeEval_pure] at hy'
-      rw [hy']
-  · simp only [corruptRouter, routeNet] at hy'
-    dsimp only [Functor.map, StateT.map] at hy'
-    erw [Machine.mem_support_closeEval_bind] at hy'
-    obtain ⟨z, hz, hy''⟩ := hy'
-    erw [Machine.mem_support_closeEval_pure] at hy''
-    rw [hy'']
+    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi] at hy'
+      uc_norm at hy'
+      supp_cases hy' with ⟨z, hz, rfl⟩
+      exact (P.mem_support_closeEval_handle_input κ i x s' hz (by grind)).symm
+    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi] at hy'
+      uc_norm at hy'
+      supp_cases hy'
+      rfl
+  · rw [corruptRouter_handle_inr_inr] at hy'
+    uc_norm at hy'
+    supp_cases hy' with ⟨z, hz, rfl⟩
     exact congrFun (P.mem_support_closeEval_handle_net κ nq s' hz).symm j
 
-/-- Library infrastructure (no cited result): in the full static UC execution machine
-`execMachine P.toProtocol A κ C`, for any honest party `j ∉ C` and any environment program
-`prog` that never queries party `j` directly, `j`'s local state `parties j` is invariant across
-`Machine.runFrom`, regardless of adversary `A`'s behavior. -/
+/-- In the full static UC execution machine `execMachine P.toProtocol A κ C`, for any honest party
+`j ∉ C` and any environment program `prog` that never queries party `j` directly, `j`'s local state
+`parties j` is invariant across `Machine.runFrom`, regardless of adversary `A`'s behavior. -/
 theorem execMachine_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ NetR)
     {AdvQ AdvR : Type} (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
     (κ : ℕ) (C : Finset (Fin n)) (j : Fin n) (hj : j ∉ C) {α : Type}
@@ -361,20 +334,25 @@ theorem execMachine_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ Ne
     (hy : (a, sA', sP') ∈ (Machine.closeEval
       ((execMachine P.toProtocol A κ C).runFrom prog (sA, sP))).support) :
     sP'.parties j = sP.parties j := by
-  dsimp only [execMachine, toProtocol] at hy
-  erw [Machine.runFrom_comp, Machine.closeEval_map, PMF.mem_support_map_iff] at hy
-  obtain ⟨⟨⟨a₀, sA₀⟩, sP₀⟩, hz, h_eq⟩ := hy
+  have hrun : (execMachine P.toProtocol A κ C).runFrom prog (sA, sP) =
+      Equiv.prodAssoc _ _ _ <$> (corruptRouter C (P.toMachine κ)).runFrom
+        ((liftAdversary (A κ C)).runFrom prog sA) sP :=
+    Machine.runFrom_comp (liftAdversary (A κ C)) (corruptRouter C (P.toMachine κ)) prog sA sP
+  have hy' : (a, sA', sP') ∈ (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
+      (corruptRouter C (P.toMachine κ)).runFrom ((liftAdversary (A κ C)).runFrom prog sA)
+        sP)).support := hrun ▸ hy
+  uc_norm at hy'
+  supp_cases hy' with ⟨⟨⟨a₀, sA₀⟩, sP₀⟩, hz, h_eq⟩
   cases h_eq
   exact P.corruptRouter_runFrom_parties_eq κ C j hj _
     (queriesSatisfy_liftAdversary_runFrom (A κ C)
       (fun _ h x hx => h x (by simpa using hx)) (fun _ _ => by simp) prog
       hprog sA) sP hz
 
-/-- Library infrastructure (no cited result): under `adaptiveRouter mode (P.toAdaptive mem) κ C₀`,
-for any initially uncorrupted party `j ∉ s.corrupted` and any program `prog` that neither
-activates `j` on the environment party port nor corrupts `j`, `j` remains uncorrupted and `j`'s
-local state `inner.parties j` is invariant across the entire `Machine.runFrom` execution in both
-`.static` and `.adaptive` modes. -/
+/-- Under `adaptiveRouter mode (P.toAdaptive mem) κ C₀`, for any initially uncorrupted party
+`j ∉ s.corrupted` and any program `prog` that neither activates `j` on the environment party port
+nor corrupts `j`, `j` remains uncorrupted and `j`'s local state `inner.parties j` is invariant
+across the entire `Machine.runFrom` execution in both `.static` and `.adaptive` modes. -/
 theorem adaptiveRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ NetR)
     (mode : CorruptionMode) (mem : PartyMemory) (κ : ℕ) (C₀ : Finset (Fin n))
     (j : Fin n) {α : Type}
@@ -388,107 +366,81 @@ theorem adaptiveRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ
     (hy : y ∈ (Machine.closeEval
       ((adaptiveRouter mode (P.toAdaptive mem) κ C₀).runFrom prog s)).support) :
     j ∉ y.2.corrupted ∧ y.2.inner.parties j = s.inner.parties j := by
-  have hR := Machine.mem_support_closeEval_runFrom_invariant
+  refine Machine.mem_support_closeEval_runFrom_invariant
     (adaptiveRouter mode (P.toAdaptive mem) κ C₀)
     (fun q => (∀ x, q ≠ .inl (.party j x)) ∧ q ≠ .inr (.corrupt j))
     (fun s₁ s₂ => j ∉ s₁.corrupted → j ∉ s₂.corrupted ∧ s₂.inner.parties j = s₁.inner.parties j)
     (fun _ h => ⟨h, rfl⟩)
-    (fun h₁₂ h₂₃ h => let ⟨hb, hpb⟩ := h₁₂ h; let ⟨hc, hpc⟩ := h₂₃ hb; ⟨hc, hpc.trans hpb⟩)
-    prog hprog s hy ?_
-  · exact hR hj
-  · intro q s' y' hq hy' hj'
-    rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
+    (fun h₁₂ h₂₃ h => ⟨(h₂₃ (h₁₂ h).1).1, (h₂₃ (h₁₂ h).1).2.trans (h₁₂ h).2⟩)
+    prog hprog s hy (fun q s' y' hq hy' hj' => ?_) hj
+  rcases y' with ⟨res, s₂⟩
+  change j ∉ s₂.corrupted ∧ s₂.inner.parties j = s'.inner.parties j
+  dsimp only [adaptiveRouter, StateT.run] at hy'
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
+  · by_cases hi : i ∈ s'.corrupted
+    · simp only [hi, ↓reduceIte] at hy'
+      uc_norm at hy'
+      supp_cases hy'
+      exact ⟨hj', rfl⟩
     · have hji : j ≠ i :=
         fun h => hq.1 x (congrArg (fun k => Sum.inl (AdaptivePartyQ.party k x)) h.symm)
-      by_cases hi : i ∈ s'.corrupted
-      · simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run] at hy'
-        erw [Machine.mem_support_closeEval_pure] at hy'
-        rw [hy']
-        exact ⟨hj', rfl⟩
-      · simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run] at hy'
-        erw [Machine.mem_support_closeEval_bind] at hy'
-        obtain ⟨⟨out, s''⟩, hs'', hy''⟩ := hy'
-        erw [Machine.mem_support_closeEval_pure] at hy''
-        rw [hy'']
-        exact ⟨hj', P.mem_support_closeEval_handle_input κ i x s'.inner hs'' hji⟩
-    · simp only [adaptiveRouter, StateT.run] at hy'
-      erw [Machine.mem_support_closeEval_pure] at hy'
-      rw [hy']
+      simp only [hi, ↓reduceIte] at hy'
+      uc_norm at hy'
+      supp_cases hy' with ⟨⟨out, s''⟩, hs'', rfl, rfl⟩
+      exact ⟨hj', P.mem_support_closeEval_handle_input κ i x s'.inner hs'' hji⟩
+  · uc_norm at hy'
+    supp_cases hy'
+    exact ⟨hj', rfl⟩
+  · by_cases hi : i ∈ s'.corrupted
+    · simp only [hi, ↓reduceIte] at hy'
+      uc_norm at hy'
+      supp_cases hy' with ⟨⟨out, s''⟩, hs'', rfl, rfl⟩
+      exact ⟨hj', P.mem_support_closeEval_handle_input κ i x s'.inner hs'' (by grind)⟩
+    · simp only [hi, ↓reduceIte] at hy'
+      uc_norm at hy'
+      supp_cases hy'
       exact ⟨hj', rfl⟩
-    · by_cases hi : i ∈ s'.corrupted
-      · have hji : j ≠ i := fun h => hj' (h ▸ hi)
-        simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run] at hy'
-        erw [Machine.mem_support_closeEval_bind] at hy'
-        obtain ⟨⟨out, s''⟩, hs'', hy''⟩ := hy'
-        erw [Machine.mem_support_closeEval_pure] at hy''
-        rw [hy'']
-        exact ⟨hj', P.mem_support_closeEval_handle_input κ i x s'.inner hs'' hji⟩
-      · simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run] at hy'
-        erw [Machine.mem_support_closeEval_pure] at hy'
-        rw [hy']
-        exact ⟨hj', rfl⟩
-    · have hji : j ≠ i :=
-        fun h => hq.2 (congrArg (fun k => Sum.inr (AdaptiveNetQ.corrupt k)) h.symm)
-      cases mode with
-      | static =>
-        simp only [adaptiveRouter, StateT.run] at hy'
-        split_ifs at hy' <;> erw [Machine.mem_support_closeEval_pure] at hy' <;> rw [hy'] <;>
-          exact ⟨hj', rfl⟩
-      | adaptive =>
-        simp only [adaptiveRouter, StateT.run] at hy'
-        erw [Machine.mem_support_closeEval_pure] at hy'
-        rw [hy']
-        by_cases hi : i ∈ s'.corrupted
-        · simp only [hi, ↓reduceIte]
-          exact ⟨hj', trivial⟩
-        · simp only [hi, ↓reduceIte, Finset.mem_insert, not_or]
-          exact ⟨⟨hji, hj'⟩, P.toAdaptive_onCorrupt_parties_ne mem κ hji s'.inner⟩
-    · simp only [adaptiveRouter, StateT.run] at hy'
-      erw [Machine.mem_support_closeEval_bind] at hy'
-      obtain ⟨⟨r, s''⟩, hs'', hy''⟩ := hy'
-      erw [Machine.mem_support_closeEval_pure] at hy''
-      rw [hy'']
-      exact ⟨hj', congrFun (P.mem_support_closeEval_handle_net κ nq s'.inner hs'') j⟩
+  · have hji : j ≠ i :=
+      fun h => hq.2 (congrArg (fun k => Sum.inr (AdaptiveNetQ.corrupt k)) h.symm)
+    cases mode <;> by_cases hi : i ∈ s'.corrupted <;>
+      simp only [hi, ↓reduceIte] at hy' <;> uc_norm at hy' <;> supp_cases hy'
+    · exact ⟨hj', rfl⟩
+    · exact ⟨hj', rfl⟩
+    · exact ⟨hj', rfl⟩
+    · exact ⟨by grind, by grind⟩
+  · uc_norm at hy'
+    supp_cases hy' with ⟨⟨r, s''⟩, hs'', rfl, rfl⟩
+    exact ⟨hj', congrFun (P.mem_support_closeEval_handle_net κ nq s'.inner hs'') j⟩
 
-/-- Library infrastructure (no cited result): under `P.toAdaptive mem`, the canonical
-corruption report's `current` field for party `i` is `s.inner.parties i`. -/
-@[simp] theorem toAdaptive_corruptionReport_current (P : DistributedProtocol n In Out NetQ NetR)
+/-- Under `P.toAdaptive mem`, the canonical corruption report's `current` field for party `i` is
+`s.inner.parties i`. -/
+@[simp, scoped grind =]
+theorem toAdaptive_corruptionReport_current (P : DistributedProtocol n In Out NetQ NetR)
     (mem : PartyMemory) (κ : ℕ) (i : Fin n)
     (s : AdaptiveRouterState (DistributedState n P.PartyState P.NetState) P.PartyState n) :
     ((P.toAdaptive mem).corruptionReport κ i s).current = s.inner.parties i := rfl
 
-/-- Library infrastructure (no cited result): when `P.onCorrupt` is the identity, converting
-`P.toAdaptive mem` back to a static protocol yields `P.toProtocol`. -/
+/-- When `P.onCorrupt` is the identity, converting `P.toAdaptive mem` back to a static protocol
+yields `P.toProtocol`. -/
 theorem toAdaptive_toStatic_of_onCorrupt_eq (P : DistributedProtocol n In Out NetQ NetR)
     (mem : PartyMemory) (hon : ∀ κ i ps, P.onCorrupt κ i ps = ps) :
     (P.toAdaptive mem).toStatic = P.toProtocol := by
   funext κ C
-  have hon_state (i : Fin n) (acc : DistributedState n P.PartyState P.NetState) :
-      (P.toAdaptive mem).onCorrupt κ i acc = acc := by
-    apply DistributedState.ext
-    · simp only [toAdaptive, hon, Function.update_eq_self]
-    · rfl
-  have hid : (P.toAdaptive mem).applyInitialCorruptions κ C = id := by
-    funext s
-    have hfn : (fun acc i => if i ∈ C then (P.toAdaptive mem).onCorrupt κ i acc else acc) =
-        fun acc (_ : Fin n) => id acc := by
-      funext acc i
-      by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte, id_eq]
-        exact hon_state i acc
-      · simp only [hi, ↓reduceIte, id_eq]
-    change (List.finRange n).foldl
-      (fun acc i => if i ∈ C then (P.toAdaptive mem).onCorrupt κ i acc else acc) s = s
-    rw [hfn, List.foldl_const (f := id), Function.iterate_id]
-    rfl
+  have hid : (P.toAdaptive mem).applyInitialCorruptions κ C = id := funext fun s =>
+    foldl_initialCorruptions_inv P mem κ C s id fun acc i _ => by
+      change (P.toAdaptive mem).onCorrupt κ i acc = acc
+      apply DistributedState.ext
+      · simp only [toAdaptive, hon, Function.update_eq_self]
+      · rfl
   have hid' : (P.toAdaptive mem).applyInitialCorruptions κ C <$> (P.toMachine κ).init =
       (P.toMachine κ).init := by
-    erw [hid, id_map]
+    rw [hid]
+    exact id_map _
   change Machine.mk ((P.toAdaptive mem).machine κ).State
     ((P.toAdaptive mem).applyInitialCorruptions κ C <$> (P.toMachine κ).init)
     (P.toMachine κ).handle = P.toProtocol κ C
   rw [hid']
-  dsimp only [toAdaptive, toProtocol]
+  rfl
 
 end DistributedProtocol
 

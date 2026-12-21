@@ -48,7 +48,11 @@ binary digits it writes (`Cslib.Complexity.TwoSAT.computableInLogSpace_reachabil
 * [C. H. Papadimitriou, *Computational Complexity*, Theorem 16.3][Papadimitriou94]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self)
+
 @[expose] public section
+
+open Cslib.ForMathlib.Nat (bits_of_pos)
 
 namespace Cslib.Complexity
 
@@ -180,7 +184,7 @@ private theorem reachesOut_literalCode_loop {b r exit : ℕ} {sign : Bool}
     rw [← hq, set_getD_self hlen]
     exact ReachesOut.refl _
   · simp only [eval_const, eval_reg, hq, hq0, ↓reduceIte]
-    rw [Nat.bits_of_pos hq0, List.flatMap_cons, List.append_assoc, List.singleton_append]
+    rw [bits_of_pos hq0, List.flatMap_cons, List.append_assoc, List.singleton_append]
     refine (hmarks regs' hB').trans ?_
     have hqB : q ≤ B := hq ▸ List.getD_eq_getElem _ _ hlen ▸ hB' _ (List.getElem_mem hlen)
     have hhalf := ih (q / 2) (by omega) (regs'.set 5 (q / 2)) (by simp [hlen])
@@ -216,7 +220,7 @@ theorem reachesOut_literalCode {b r exit : ℕ} {sign : Bool}
       ReachesOut.emit (hi 21 (by omega)) hB0 <| ReachesOut.emit (hi 22 (by omega)) hB0 <|
       ReachesOut.refl _
   have hdigits := reachesOut_literalCode_loop (w := w) hcode (regs.getD r 0)
-    (regs.set 5 (regs.getD r 0)) (List.getD_set_self (by omega)) (by simpa using h5)
+    (regs.set 5 (regs.getD r 0)) (getD_set_self (by omega)) (by simpa using h5)
     (List.forall_mem_set_of_forall_mem hB hrB)
   rw [List.set_set] at hdigits
   exact ReachesOut.assign (hi 0 (by omega)) hB ((hdigits.trans htail).of_eq rfl)

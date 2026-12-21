@@ -9,11 +9,11 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
+import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.Kernel
+import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.HintDecode
 import all CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
 import all CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.HardTruthTable
 import all CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
-import all CslibFrontier.Computability.Complexity.ExplicitObstructions
 import all CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 
 /-!
@@ -63,33 +63,6 @@ example (word value cert : List Bool) :
   rfl
 
 end CslibFrontierTests.Computability.Complexity.Classes.TFNP.PropositionQ.FewValuesEnc
-
-namespace CslibFrontierTests.Computability.Complexity.ExplicitObstructionsEnc
-
-open Cslib.Complexity Turing.MultiTapeTM
-
-example (p : FieldMulIn) :
-    encFieldMulIn p =
-      encProd encBits (encProd encBits encBits) (p.modulus, p.lhs, p.rhs) :=
-  rfl
-
-example (p : PolyHashIn) :
-    encPolyHashIn p =
-      encProd encBits (encProd encBits encBits) (p.modulus, p.point, p.msg) :=
-  rfl
-
-example (p : PolyHashStepIn) :
-    encPolyHashStepIn p =
-      encProd encBits (encProd encBits (encProd encBits (encProd encBits encBool)))
-        (p.modulus, p.point, p.pow, p.acc, p.bit) :=
-  rfl
-
-example (p : HashLookupPar) :
-    encHashLookupPar p =
-      encProd encBits (encProd encBits encBits) (p.modulus, p.point, p.target) :=
-  rfl
-
-end CslibFrontierTests.Computability.Complexity.ExplicitObstructionsEnc
 
 namespace CslibFrontierTests.FPAUSFprasEnc
 

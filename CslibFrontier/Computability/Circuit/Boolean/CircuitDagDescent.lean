@@ -30,7 +30,7 @@ A gate of the later part of a composition reads the earlier part's outputs, so `
 `outAt` on that part. Both recursions are on a natural-number fuel, the node count, which bounds
 the depth because children precede parents. The interval recursions of balanced nodes have their
 own fuel, `dagBalFuel k = ⌊log₂ k⌋ + 2` for `k` members, and bisection takes `⌊log₂ k⌋ + 1`
-steps. The per-node counts are read from `Dag.cache`. `Dag.desc_eq_of_step` carries out the
+steps. The per-node counts are read from `Dag.cache`. `Dag.desc_of_step` carries out the
 induction on the node fuel once for every descent of this shape.
 
 ## Main definitions
@@ -40,6 +40,7 @@ induction on the node fuel once for every descent of this shape.
 
 ## Main results
 
+* `Dag.desc_of_step`: a descent with enough fuel is related to the code if each of its steps is.
 * `Dag.desc_eq_of_step`: a descent with enough fuel reads the code if each of its steps does.
 * `Dag.outAt_eq`, `Dag.gateAt_eq`: in a well-formed `Dag`, the descent reads the code.
 -/
@@ -91,32 +92,6 @@ theorem getElem?_dagPropagateGates (count processed g : ℕ) :
 @[expose] def dagRelabel (f : ℕ → ℕ) : Op × List ℕ → Op × List ℕ :=
   Prod.map _root_.id (List.map f)
 
-/-! ### Parallel composition -/
-
-/-- The renaming of the first part's wires in `parallelCode n p`. -/
-@[expose] def dagParLeft (n p w : ℕ) : ℕ :=
-  if w < n then w else n + p + (w - n)
-
-/-- The renaming of the second part's wires in `parallelCode n p`. -/
-@[expose] def dagParRight (n p w : ℕ) : ℕ :=
-  if w < p then n + w else n + p + (w - p)
-
-/-- The parallel code appends the two parts with their wires renamed. -/
-theorem dagParallelCode_eq (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
-    parallelCode n p a b = appendCode (n + p)
-      (a.1.map (dagRelabel (dagParLeft n p)), a.2.map (dagParLeft n p))
-      (b.1.map (dagRelabel (dagParRight n p)), b.2.map (dagParRight n p)) := by
-  have hl : compCodeWire (n + p) (([], List.range n) : List (Op × List ℕ) × List ℕ) =
-      dagParLeft n p := by
-    funext w
-    by_cases hw : w < n <;> simp [compCodeWire, dagParLeft, hw, List.getD_eq_getElem?_getD]
-  have hr : compCodeWire (n + p)
-      (([], (List.range p).map (n + ·)) : List (Op × List ℕ) × List ℕ) = dagParRight n p := by
-    funext w
-    by_cases hw : w < p <;> simp [compCodeWire, dagParRight, hw, List.getD_eq_getElem?_getD]
-  simp only [parallelCode, Circuit.compCode, List.nil_append, hl, hr]
-  rfl
-
 /-! ### Descent -/
 
 namespace Dag
@@ -143,8 +118,8 @@ variable {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCo
       else none
     | some (.parallel n p a b) =>
       dagAppendOut (n + p) (K.size a) (K.outputCount a)
-        (fun w => (D.outDesc K fuel a w).map (dagParLeft n p))
-        (fun w => (D.outDesc K fuel b w).map (dagParRight n p)) o
+        (fun w => (D.outDesc K fuel a w).map (shiftCodeWire n p))
+        (fun w => (D.outDesc K fuel b w).map (shiftCodeWire 0 n)) o
     | some (.wire _ m f) => if o < m then some (DagWireMap.wire f o) else none
     | some (.subst n m ρ) =>
       if o < m then some (dagSubstWire n (DagSubstMap.subst ρ o)) else none
@@ -175,8 +150,8 @@ variable {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCo
       else none
     | some (.parallel n p a b) =>
       dagAppendGate (n + p) (K.size a)
-        (fun g => (D.gateDesc K fuel a g).map (dagRelabel (dagParLeft n p)))
-        (fun g => (D.gateDesc K fuel b g).map (dagRelabel (dagParRight n p))) g
+        (fun g => (D.gateDesc K fuel a g).map (dagRelabel (shiftCodeWire n p)))
+        (fun g => (D.gateDesc K fuel b g).map (dagRelabel (shiftCodeWire 0 n))) g
     | some (.wire ..) => none
     | some (.subst ..) => ([(.const false, []), (.const true, [])] : List (Op × List ℕ))[g]?
     | some (.pi n k fam) => DagCodeFamily.gateAt fam n k g
@@ -215,6 +190,26 @@ theorem gateDesc_of_getElem?_eq_none (K : DagCache) {i : ℕ} (h : D.nodes[i]? =
   cases fuel <;> simp [gateDesc, h]
 
 omit [DagCodeFamilySums F] in
+/-- A descent `desc` with fuel satisfies a relation `P` with the code of every node below the
+fuel if it does so at missing nodes with the empty code, and at a node whenever it does so at the
+node's children with one less fuel. -/
+theorem desc_of_step {β : Type*} {desc : ℕ → ℕ → ℕ → β}
+    {P : List (Op × List ℕ) × List ℕ → ℕ → β → Prop} (hD : D.ChildrenEarlier)
+    (hnone : ∀ fuel i, D.nodes[i]? = none → ∀ k, P ([], []) k (desc (fuel + 1) i k))
+    (hstep : ∀ fuel i x, D.nodes[i]? = some x → i ≤ fuel →
+      (∀ j ∈ x.children, ∀ k, P (D.code j) k (desc fuel j k)) →
+      ∀ k, P (x.eval D.code) k (desc (fuel + 1) i k)) :
+    ∀ fuel i, i < fuel → ∀ k, P (D.code i) k (desc fuel i k)
+  | 0, i, h, _ => absurd h (Nat.not_lt_zero i)
+  | fuel + 1, i, hi, k => by
+    rcases hx : D.nodes[i]? with _ | x
+    · rw [D.code_of_getElem?_eq_none hx]
+      exact hnone fuel i hx k
+    · rw [hD.code_eq hx]
+      exact hstep fuel i x hx (by omega) (fun j hj =>
+        desc_of_step hD hnone hstep fuel j ((hD.lt hx hj).trans_le (by omega))) k
+
+omit [DagCodeFamilySums F] in
 /-- A descent `desc` with fuel reads `read` of the code of every node below the fuel if it reads
 `read` of the empty code at missing nodes, and reads `read` of a node's code whenever it reads the
 codes of the node's children with one less fuel. -/
@@ -224,18 +219,9 @@ theorem desc_eq_of_step {β : Type*} {desc : ℕ → ℕ → ℕ → β}
     (hstep : ∀ fuel i x, D.nodes[i]? = some x → (∀ j ∈ x.children, j < fuel) →
       (∀ j ∈ x.children, ∀ k, desc fuel j k = read (D.code j) k) →
       ∀ k, desc (fuel + 1) i k = read (x.eval D.code) k) :
-    ∀ fuel i, i < fuel → ∀ k, desc fuel i k = read (D.code i) k
-  | 0, i, h, _ => absurd h (Nat.not_lt_zero i)
-  | fuel + 1, i, hi, k => by
-    rcases hx : D.nodes[i]? with _ | x
-    · rw [D.code_of_getElem?_eq_none hx]
-      exact hnone fuel i hx k
-    · have hlt : ∀ j ∈ x.children, j < fuel := fun j hj => by
-        have := hD.lt hx hj
-        omega
-      rw [hD.code_eq hx]
-      exact hstep fuel i x hx hlt
-        (fun j hj => desc_eq_of_step hD hnone hstep fuel j (hlt j hj)) k
+    ∀ fuel i, i < fuel → ∀ k, desc fuel i k = read (D.code i) k :=
+  desc_of_step (P := fun c k b => b = read c k) hD hnone fun fuel i x hx hi =>
+    hstep fuel i x hx fun _ hj => (hD.lt hx hj).trans_le hi
 
 variable (hD : D.ChildrenEarlier) {K : DagCache} (hK : K.Valid D)
 include hD hK
@@ -265,8 +251,8 @@ theorem outDesc_eq : ∀ fuel i, i < fuel → ∀ o, D.outDesc K fuel i o = (D.c
   | parallel n p a b =>
     have ha := ih a (by simp [DagNode.children])
     have hb := ih b (by simp [DagNode.children])
-    simp only [outDesc, hx, DagNode.eval, dagParallelCode_eq, dagAppendOut, (hK a).1,
-      (hK a).2.1, ha, hb, getElem?_appendCode_snd, List.length_map, List.getElem?_map]
+    simp only [outDesc, hx, DagNode.eval, parallelCode_eq_shift, shiftCode, dagAppendOut,
+      (hK a).1, (hK a).2.1, ha, hb, getElem?_appendCode_snd, List.length_map, List.getElem?_map]
   | wire n m f => simp only [outDesc, hx, DagNode.eval, getElem?_map_range]
   | subst n m ρ => simp only [outDesc, hx, DagNode.eval, getElem?_map_range]
   | pi n k fam => simp only [outDesc, hx, DagNode.eval, DagCodeFamily.outAt_eq]
@@ -311,8 +297,9 @@ theorem gateDesc_eq : ∀ fuel i, i < fuel → ∀ g, D.gateDesc K fuel i g = (D
   | parallel n p a b =>
     have ha := ih a (by simp [DagNode.children])
     have hb := ih b (by simp [DagNode.children])
-    simp only [gateDesc, hx, DagNode.eval, dagParallelCode_eq, dagAppendGate, (hK a).1,
-      ha, hb, getElem?_appendCode_fst, List.length_map, List.getElem?_map]
+    simp only [gateDesc, hx, DagNode.eval, parallelCode_eq_shift, shiftCode, dagAppendGate,
+      (hK a).1, ha, hb, getElem?_appendCode_fst, List.length_map, List.getElem?_map]
+    rfl
   | wire n m f => simp [gateDesc, hx, DagNode.eval]
   | subst n m ρ => simp only [gateDesc, hx, DagNode.eval]
   | pi n k fam => simp only [gateDesc, hx, DagNode.eval, DagCodeFamily.gateAt_eq]
