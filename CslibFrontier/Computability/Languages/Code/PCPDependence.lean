@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Computability.Languages.Code.Dependence
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.PostCorrespondence.Undecidable
-import Cslib.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!
 # A dependence system with decidable support and undecidable independence
@@ -311,8 +311,8 @@ private theorem cent_notMem_of_mem_pcpLanguage_of_ne {P : List (Domino α)}
     simpa using hw _ h
   · exact absurd hw hne
 
-/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.1]** `L_{U,V}` is `D_{U,V}`-dependent iff
-the instance has a solution. -/
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.1]** `L_{U,V}` is
+`pcpDependence`-dependent iff the instance has a solution. -/
 theorem pcpLanguage_mem_pcpDependence_iff (P : List (Domino α)) :
     pcpLanguage P ∈ pcpDependence ↔ Solvable P := by
   constructor
@@ -406,12 +406,6 @@ private theorem primrec₂_decodeDominoes [Primcodable α] [DecidableEq α] :
       (primrec_decodeWord.comp ((Primrec.list_getD []).comp
         (hs.comp (Primrec.list_tail.comp (Primrec.snd.comp Primrec.fst))) Primrec.snd))).to₂
 
-private theorem primrec_tops [Primcodable α] : Primrec (tops (α := α)) :=
-  Primrec.list_flatMap Primrec.id (Domino.primrec_top.comp Primrec.snd).to₂
-
-private theorem primrec_bottoms [Primcodable α] : Primrec (bottoms (α := α)) :=
-  Primrec.list_flatMap Primrec.id (Domino.primrec_bottom.comp Primrec.snd).to₂
-
 private theorem primrecPred_checkGen [Primcodable α] [DecidableEq α] :
     PrimrecPred fun t : List (α ⊕ Mark) × List (α ⊕ Mark) × List (α ⊕ Mark) =>
       CheckGen t.1 t.2.1 t.2.2 := by
@@ -454,80 +448,27 @@ theorem computablePred_mem_pcpDependence [Primcodable α] :
 
 /-! ### Regularity of `L_{U,V}` -/
 
-/-- The automaton of `({0,1}*$)*{0,1}* ∪ @({0,1}*$)*{0,1}*`: `some true` is the start state,
-`some false` reads `{0,1,$}*`, and `none` rejects. -/
-private def wordsDFA : DFA (α ⊕ Mark) (Option Bool) where
-  step
-    | some true, .inr .cent => none
-    | some true, _ => some false
-    | some false, .inl _ => some false
-    | some false, .inr .dollar => some false
-    | _, _ => none
-  start := some true
-  accept := {s | s.isSome}
-
-private theorem evalFrom_none (w : List (α ⊕ Mark)) : wordsDFA.evalFrom none w = none := by
-  induction w with
-  | nil => rfl
-  | cons x w ih => rw [DFA.evalFrom_cons]; exact ih
-
-private theorem isSome_evalFrom_some_false (w : List (α ⊕ Mark)) :
-    (wordsDFA.evalFrom (some false) w).isSome ↔ ∀ x ∈ w, x.isLeft ∨ x = .inr .dollar := by
-  induction w with
-  | nil => simp [DFA.evalFrom_nil]
-  | cons x w ih =>
-    rw [DFA.evalFrom_cons, List.forall_mem_cons]
-    rcases x with a | (_ | _ | _)
-    · exact ih.trans (by simp)
-    · refine iff_of_false (fun h => ?_) (by simp)
-      change (wordsDFA.evalFrom none w).isSome = true at h
-      simp [evalFrom_none] at h
-    · exact ih.trans (by simp)
-    · refine iff_of_false (fun h => ?_) (by simp)
-      change (wordsDFA.evalFrom none w).isSome = true at h
-      simp [evalFrom_none] at h
-
-private theorem mem_accepts_wordsDFA (w : List (α ⊕ Mark)) :
-    w ∈ (wordsDFA (α := α)).accepts ↔ (∀ x ∈ w, x.isLeft ∨ x = .inr .dollar) ∨
-      ∃ w', w = .inr .atSign :: w' ∧ ∀ x ∈ w', x.isLeft ∨ x = .inr .dollar := by
-  rcases w with _ | ⟨x, w⟩
-  · simp [DFA.mem_accepts, DFA.eval, DFA.evalFrom_nil, wordsDFA]
-  · rw [DFA.mem_accepts, DFA.eval, DFA.evalFrom_cons]
-    rcases x with a | (_ | _ | _)
-    · exact (isSome_evalFrom_some_false w).trans (by simp)
-    · refine iff_of_false (fun h => ?_) (by simp)
-      change wordsDFA.evalFrom none w ∈ wordsDFA.accept at h
-      rw [evalFrom_none] at h
-      simp [wordsDFA] at h
-    · exact (isSome_evalFrom_some_false w).trans (by simp)
-    · exact (isSome_evalFrom_some_false w).trans (by simp)
-
-private theorem isRegular_singleton (w : List (α ⊕ Mark)) :
-    Language.IsRegular ({w} : Language (α ⊕ Mark)) := by
-  induction w with
-  | nil => exact Cslib.Language.IsRegular.one
-  | cons x w ih =>
-    have : ({x :: w} : Language (α ⊕ Mark)) = {[x]} * {w} := by
-      ext y
-      rw [Language.mem_mul]
-      constructor
-      · rintro rfl
-        exact ⟨[x], rfl, w, rfl, rfl⟩
-      · rintro ⟨_, rfl, _, rfl, rfl⟩
-        rfl
-    rw [this]
-    exact Cslib.Language.IsRegular.mul (Cslib.Language.IsRegular.char x) ih
-
 /-- **[JurgensenKonstantinidis1997, proof of Theorem 9.1]** The language `L_{U,V}` is regular. -/
 theorem isRegular_pcpLanguage (P : List (Domino α)) :
     Language.IsRegular (pcpLanguage P : Language (α ⊕ Mark)) := by
-  have : @Eq (Language (α ⊕ Mark)) (pcpLanguage P) (wordsDFA.accepts + {instanceWord P}) := by
+  let A : Language (α ⊕ Mark) := {w | ∀ x ∈ w, x.isLeft ∨ x = .inr .dollar}
+  have : @Eq (Language (α ⊕ Mark)) (pcpLanguage P)
+      (A + {[.inr .atSign]} * A + {instanceWord P}) := by
     ext w
-    rw [Language.mem_add, mem_accepts_wordsDFA]
-    rfl
+    rw [Language.mem_add, Language.mem_add, Language.mem_mul]
+    constructor
+    · rintro ((h | ⟨w', rfl, h⟩) | h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inl (Or.inr ⟨_, rfl, w', h, rfl⟩)
+      · exact Or.inr h
+    · rintro ((h | ⟨_, rfl, w', h, rfl⟩) | h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inl (Or.inr ⟨w', rfl, h⟩)
+      · exact Or.inr h
+  have hA : A.IsRegular := IsRegular.setOf_forall_mem _
   rw [this]
-  exact Cslib.Language.IsRegular.add (Language.isRegular_iff.mpr ⟨_, inferInstance, wordsDFA, rfl⟩)
-    (isRegular_singleton _)
+  exact IsRegular.add (IsRegular.add hA (IsRegular.mul (IsRegular.char _) hA))
+    (IsRegular.singleton _)
 
 /-- **Jürgensen–Konstantinidis, Theorem 9.1.** There is a `4`-dependence system `D` on the words
 over `α ⊕ Mark` such that membership of finite sets in `D` is decidable, while no computable
