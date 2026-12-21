@@ -35,6 +35,11 @@ instance word `u₀¢v₀$⋯` determines the instance, so the union of the syst
 instances is a single `4`-dependence system `pcpDependence` with the same dependent
 `L_{U,V}`; this gives one `D` for all inputs, as in the statement of Theorem 9.1.
 
+This module proves Theorem 9.1(a) and the PCP-indexed step of the proof of Theorem 9.1(b). It
+does not prove Theorem 9.1(b) as stated, which takes a regular language as input: that would need
+an effective presentation of regular languages and a computable map from a PCP instance to a
+description of `L_{U,V}`, which are not formalized.
+
 ## Main definitions
 
 * `Cslib.Language.PCPDependence.pcpGenerators`: the generating sets of `D_{U,V}`, for all
@@ -54,9 +59,9 @@ instances is a single `4`-dependence system `pcpDependence` with the same depend
   the instance is solvable.
 * `Cslib.Language.PCPDependence.not_computablePred_pcpLanguage_notMem_pcpDependence`: no
   computable predicate on PCP instances decides whether `L_{U,V}` is `pcpDependence`-independent,
-  Theorem 9.1(b) for the regular languages `L_{U,V}`.
+  the PCP-indexed step of the proof of Theorem 9.1(b).
 * `Cslib.Language.PCPDependence.exists_isNDependenceSystem_computablePred_not_computablePred`:
-  Theorem 9.1 packaged with `n = 4`.
+  Theorem 9.1(a) and the PCP-indexed step of (b), packaged with `n = 4`.
 
 **Scope.** The ambient set is `X*` (`List (α ⊕ Mark)`), as in the proof; the statement of
 Theorem 9.1 says `X⁺`, but the generating sets and `L_{U,V}` of the proof may contain the empty
@@ -168,13 +173,6 @@ private theorem intercalate_eq_tail_flatMap {β : Type*} (s : β) :
     rw [List.intercalate_cons_cons, intercalate_eq_tail_flatMap s (l' :: ls)]
     simp
 
-private theorem mem_intercalate {β : Type*} {s x : β} {ls : List (List β)}
-    (h : x ∈ [s].intercalate ls) : x = s ∨ ∃ l ∈ ls, x ∈ l := by
-  rw [intercalate_eq_tail_flatMap] at h
-  obtain ⟨l, hl, hx⟩ := List.mem_flatMap.mp (List.mem_of_mem_tail h)
-  rcases List.mem_cons.mp hx with rfl | hx
-  exacts [Or.inl rfl, Or.inr ⟨l, hl, hx⟩]
-
 private theorem splitOn_eq_foldr {β : Type*} [BEq β] (a : β) (l : List β) :
     l.splitOn a = l.foldr (fun x acc => bif x == a then [] :: acc else
       acc.modifyHead (x :: ·)) [[]] := by
@@ -213,7 +211,7 @@ private theorem decodeWord_map_inl (u : List α) : decodeWord (u.map .inl) = u :
 private theorem forall_mem_dollarWord (ws : List (List α)) :
     ∀ x ∈ dollarWord ws, x.isLeft ∨ x = .inr .dollar := by
   intro x hx
-  rcases mem_intercalate hx with rfl | ⟨l, hl, hx⟩
+  rcases Cslib.ForMathlib.List.mem_intercalate_singleton hx with rfl | ⟨l, hl, hx⟩
   · exact Or.inr rfl
   · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hl
     obtain ⟨a, -, rfl⟩ := List.mem_map.mp hx
@@ -332,9 +330,10 @@ theorem pcpLanguage_mem_pcpDependence_iff (P : List (Domino α)) :
     · exact Or.inl (Or.inr ⟨_, rfl, forall_mem_dollarWord _⟩)
     · exact Or.inr rfl
 
-/-- **Jürgensen–Konstantinidis, Theorem 9.1(b)** (for the languages `L_{U,V}` of the proof). No
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.1(b)]** (PCP-indexed step). No
 computable predicate on PCP instances over an alphabet with two distinct letters decides whether
-the regular language `L_{U,V}` (`isRegular_pcpLanguage`) is `pcpDependence`-independent. -/
+the regular language `L_{U,V}` (`isRegular_pcpLanguage`) is `pcpDependence`-independent. The
+input is the PCP instance, not an encoded regular language as in Theorem 9.1(b). -/
 theorem not_computablePred_pcpLanguage_notMem_pcpDependence [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => pcpLanguage P ∉ pcpDependence := fun h =>
@@ -470,9 +469,11 @@ theorem isRegular_pcpLanguage (P : List (Domino α)) :
   exact IsRegular.add (IsRegular.add hA (IsRegular.mul (IsRegular.char _) hA))
     (IsRegular.singleton _)
 
-/-- **Jürgensen–Konstantinidis, Theorem 9.1.** There is a `4`-dependence system `D` on the words
-over `α ⊕ Mark` such that membership of finite sets in `D` is decidable, while no computable
-predicate on PCP instances decides `D`-independence of the regular languages `L_{U,V}`. -/
+/-- **[JurgensenKonstantinidis1997, Theorem 9.1(a) and the PCP-indexed step of (b)]** There is
+a `4`-dependence system `D` on the words over `α ⊕ Mark` such that membership of finite sets in
+`D` is decidable, while no computable predicate on PCP instances decides `D`-independence of the
+regular languages `L_{U,V}`. Theorem 9.1(b) itself, with an encoded regular language as input,
+is not proved here. -/
 theorem exists_isNDependenceSystem_computablePred_not_computablePred [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ∃ D : Set (Set (List (α ⊕ Mark))), IsNDependenceSystem 4 D ∧
