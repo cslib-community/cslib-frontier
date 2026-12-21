@@ -50,12 +50,11 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
   Our work tapes are the two-way case. The simulator uses cells to the left of each block,
   including negative cells at the first block, so a one-way tape would need the blocks shifted;
   that variant is not proved here.
-* **Input tape.** Section 1.4 does not say whether the machines of Theorem 1.4.10 have a separate
-  input tape. His general rule (Section 1.1.2) is that machines with several linear tapes have
-  none: the first work tape holds the input and another the output. Our machines have a separate
-  read-only input tape and a write-only output tape besides the `k` work tapes. Under his rule
-  his `k` tapes include the input tape, and no conversion between the two placements is proved
-  here.
+* **Input tape.** Theorem 1.4.10 leaves open where the input sits: nothing in Section 1.4 says
+  whether its machines have a separate input tape. The formalisation settles this with a separate
+  read-only input tape and a write-only output tape besides the `k` work tapes, so his `k` is our
+  `k`. His general rule (Section 1.1.2) would instead put the input on the first tape and the
+  output on another; that reading is not treated here.
 * **Storage alphabet.** His proof writes each symbol, the blank included, as `log |Σ|` bits with
   the blank `β` for `0`. That is `Turing.MultiTapeTM.AlphabetReduction.BlockCode.blankZero`,
   and the headline states that the work tapes hold only the blank and `true`.

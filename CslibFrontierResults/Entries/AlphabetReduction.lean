@@ -38,10 +38,10 @@ register_result "multitape-alphabet-reduction" where
     every language in DTimeSpace_k(T, S) is accepted by an O(T)-time- and O(S)-space-bounded \
     k-tape DTM using only a two-element alphabet such as {β, 1} in its storage. His k tapes are \
     linear (Section 1.1.2, p. 11), infinite in one direction or in both (Definition 1.1.3); ours \
-    are the two-way case, and the simulator uses cells left of its start cell. Section 1.4 does \
-    not say whether his machines have a separate input tape; by his general rule (Section 1.1.2) \
-    the first tape holds the input and another the output, while ours has a separate input tape \
-    and output tape besides the k work tapes; no conversion between the two is proved. \
+    are the two-way case, and the simulator uses cells left of its start cell. His theorem leaves \
+    open whether the input has its own tape (nothing in Section 1.4 says); we settle it with a \
+    separate input tape and output tape besides the k work tapes, so his k is our k. His general \
+    rule (Section 1.1.2), the input on the first tape, is not treated here. \
     His proof codes each symbol, the blank included, as log |Σ| bits with β for 0; that is \
     AlphabetReduction.BlockCode.blankZero. His time bound holds on every input (Definition \
     1.4.2), as ours. His space counts the cells a head enters (Definition 1.1.2), as ours, but \
