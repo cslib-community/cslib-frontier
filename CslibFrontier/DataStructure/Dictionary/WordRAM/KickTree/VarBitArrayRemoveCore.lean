@@ -168,6 +168,66 @@ private theorem vba_one_add_c_lt_pL {w : ℕ} {vp : VBAParams} (henv : VBAEnv w 
   have h2 : 2 ^ vp.ell < 2 ^ (4 * vp.ell) := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
   exact h1.trans_lt h2
 
+private theorem sum_add_one_of_point {S : Finset ℕ} {a : ℕ}
+    {f g : ℕ → ℕ} (ha : a ∈ S) (hpoint : f a + 1 = g a)
+    (hother : ∀ x ∈ S, x ≠ a → f x = g x) :
+    (∑ x ∈ S, f x) + 1 = ∑ x ∈ S, g x := by
+  rw [← Finset.add_sum_erase S f ha, ← Finset.add_sum_erase S g ha,
+    Finset.sum_congr rfl fun x hx =>
+      hother x (Finset.mem_of_mem_erase hx) (Finset.ne_of_mem_erase hx),
+    add_right_comm, hpoint]
+
+private theorem vba_raw3_pack_div {ell cntNew t raw3 : ℕ}
+    (hcnt : cntNew < 2 ^ (6 * ell)) (ht : t < vbaPLocal ell)
+    (hraw : raw3 = cntNew + t * 2 ^ (6 * ell)) :
+    raw3 < 2 ^ (10 * ell) ∧ raw3 / 2 ^ (6 * ell) = t := by
+  unfold vbaPLocal at ht
+  refine ⟨?_, ?_⟩
+  · rw [hraw, show 10 * ell = 4 * ell + 6 * ell by omega, Nat.pow_add,
+      Nat.mul_comm (2 ^ (4 * ell)), Nat.mul_comm t]
+    exact Nat.add_mul_lt_mul_of_lt_of_lt hcnt ht
+  · rw [hraw, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
+      Nat.div_eq_of_lt hcnt, Nat.zero_add]
+
+private theorem vba_poolL_of_otherViews {vp : VBAParams} {m' m : ℕ → ℕ} {fc : ℕ}
+    {activeLoc : Finset ℕ} {P₁ P₂ : ℕ → Prop} {P₃ : ℕ → ℕ → ℕ → Prop}
+    (hfc : fc < vp.numCubbies) (hv : VBAOtherViewsEq vp m' m P₁ P₂ P₃)
+    (hpoolL : PoolInv (vbaPLocal vp.ell) activeLoc
+      (vbaAux1 vp m (fc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
+      (vbaAux1 vp m (fc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
+      (fun lp => vbaAux1 vp m (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
+        vbaPLocal vp.ell))
+    (hP_hdr : P₁ (fc * (2 * vbaPLocal vp.ell)))
+    (hP_meta : ∀ lp < vbaPLocal vp.ell, P₁ (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp)) :
+    PoolInv (vbaPLocal vp.ell) activeLoc
+      (vbaAux1 vp m' (fc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
+      (vbaAux1 vp m' (fc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
+      (fun lp => vbaAux1 vp m' (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
+        vbaPLocal vp.ell) := by
+  have hhdr_idx : fc * (2 * vbaPLocal vp.ell) < vp.numCubbies * (2 * vbaPLocal vp.ell) :=
+    Nat.mul_lt_mul_of_pos_right hfc (Nat.mul_pos Nat.two_pos (Nat.two_pow_pos _))
+  rw [hv.aux1 _ hhdr_idx hP_hdr]
+  exact hpoolL.congr_next fun lp hlp _ => by
+    have hlt := hlp.trans_le hpoolL.bp_le
+    rw [hv.aux1 _ (vba_aux1_meta_lt hfc hlt) (hP_meta lp hlt)]
+
+private theorem vba_poolG_of_otherViews {vp : VBAParams} {m' m : ℕ → ℕ}
+    {activeGlob : Finset ℕ} {P₁ P₂ : ℕ → Prop} {P₃ : ℕ → ℕ → ℕ → Prop}
+    (henv : VBAEnv vp.frp.w vp) (hv : VBAOtherViewsEq vp m' m P₁ P₂ P₃)
+    (hpoolG : PoolInv vp.maxPages activeGlob
+      (m (vp.frp.base + 16 + 2 * vp.instIdx))
+      (m (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx m))
+    (hP₃ : ∀ g < vp.maxPages, g ∉ activeGlob → P₃ g 0 (vbaPtrBits vp)) :
+    PoolInv vp.maxPages activeGlob
+      (m' (vp.frp.base + 16 + 2 * vp.instIdx))
+      (m' (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx m') := by
+  have hh0 := Nat.add_zero (vp.frp.base + 16 + 2 * vp.instIdx) ▸ hv.hdr 0 (by decide)
+  rw [hh0, hv.hdr 1 (by decide)]
+  exact hpoolG.congr_next fun g hg hnin =>
+    (hv.pageSlice g (hg.trans_le hpoolG.bp_le) 0 (vbaPtrBits vp)
+      (Nat.zero_add _ ▸ (vbaEnv_arith henv).2.2)
+      (hP₃ g (hg.trans_le hpoolG.bp_le) hnin)).symm
+
 /-! ## Section 2: `vbaFinishRemoveClassGenProg` Contract -/
 
 private theorem vbaFinishRemove_keep_post {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp)
@@ -565,8 +625,9 @@ include R
 private theorem fc_lt : rmFc vp sc < vp.numCubbies :=
   Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ R.hsc)
 
-private theorem sc_decomp : rmFc vp sc * vbaScPerCubby vp + rmLocSc vp sc = sc := by
-  have _ := R.hsc
+omit R in
+private theorem sc_decomp (vp : VBAParams) (sc : ℕ) :
+    rmFc vp sc * vbaScPerCubby vp + rmLocSc vp sc = sc := by
   rw [Nat.mul_comm]
   exact Nat.div_add_mod sc (vbaScPerCubby vp)
 
@@ -778,6 +839,48 @@ private theorem slab_slot_bounds {fc' c' k : ℕ}
       _ ≤ vbaPageBits vp.ell := Nat.div_mul_le_self _ _
   exact ⟨hk_orig, hk_div_lt, hlp_mem, hlp_act, hg_lt, hbitEnd⟩
 
+private theorem prevLoc3_eq {lp : ℕ} (hlp : lp < vbaPLocal vp.ell) :
+    vbaAux1 vp s₃.mem (rmFc vp sc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) %
+        vbaPLocal vp.ell =
+      vbaAux1 vp s.mem (rmFc vp sc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) %
+        vbaPLocal vp.ell :=
+  (R.hfin_prev lp hlp).trans (congrArg (· % vbaPLocal vp.ell)
+    (R.hsw_views.aux1 _ (vba_aux1_meta_lt R.fc_lt hlp) trivial))
+
+private theorem cubbySpec_actGlob {fc' lp : ℕ}
+    (hfc' : fc' < vp.numCubbies)
+    (hlp : lp ∈ rmPoolL vp (rmLocPagesOf' vp s.mem sc locPagesOf) fc') :
+    vbaPageGOff vp s₃.mem fc' lp ∈ rmActiveGlob' vp s.mem sc activeGlob := by
+  obtain ⟨_, _, hpoolL, hdisjL, hact_inG, hinjG, hcls⟩ := R.hcub fc' hfc'
+  have hlp_sub := rmPoolL_sub vp s.mem sc locPagesOf fc' hlp
+  rw [R.pageGOff_eq hfc' (hpoolL.mem_lt hlp_sub)]
+  by_cases hmod0 : (rmCnt vp s.mem sc - 1) % rmCap vp s.mem sc = 0
+  · dsimp only [rmActiveGlob']
+    rw [ite_eq_left hmod0, Finset.mem_erase]
+    refine ⟨fun hg_eq => ?_, hact_inG lp hlp_sub⟩
+    obtain ⟨c', hc', hlp_m⟩ := Finset.mem_biUnion.mp hlp
+    have htl_act : rmTailLoc vp s.mem sc ∈ rmPoolL vp locPagesOf (rmFc vp sc) :=
+      Finset.mem_biUnion.mpr ⟨rmC vp s.mem sc, R.c_in, List.mem_toFinset.mpr R.tail_mem.1⟩
+    by_cases heq : fc' = rmFc vp sc ∧ c' = rmC vp s.mem sc
+    · obtain ⟨rfl, rfl⟩ := heq
+      dsimp only [rmLocPagesOf'] at hlp_m
+      rw [ite_eq_left ⟨hmod0, rfl, rfl⟩, List.mem_toFinset] at hlp_m
+      have hlp_ne := ((mem_dropLast_iff_of_nodup (hcls _ hc').2.2.2.2.1
+        R.cls_bounds.2.2.1).mp hlp_m).2
+      rw [R.cls_bounds.2.2.2.1] at hlp_ne
+      exact hlp_ne (hinjG lp hlp_sub (rmTailLoc vp s.mem sc) htl_act hg_eq)
+    · dsimp only [rmLocPagesOf'] at hlp_m
+      rw [ite_eq_right (fun h => heq h.2)] at hlp_m
+      by_cases hfc_e : fc' = rmFc vp sc
+      · rcases hfc_e with rfl
+        have hlp_eq := hinjG lp hlp_sub (rmTailLoc vp s.mem sc) htl_act hg_eq
+        exact Finset.disjoint_left.mp (hdisjL c' hc' _ R.c_in (fun h => heq ⟨rfl, h⟩))
+          hlp_m (List.mem_toFinset.mpr (hlp_eq ▸ R.tail_mem.1))
+      · exact R.hdisjG fc' hfc' _ R.fc_lt hfc_e lp hlp_sub (rmTailLoc vp s.mem sc) htl_act hg_eq
+  · dsimp only [rmActiveGlob']
+    rw [ite_eq_right hmod0]
+    exact hact_inG lp hlp_sub
+
 private theorem slab_keep_s3 {fc' c' k : ℕ}
     (hfc' : fc' < vp.numCubbies) (hc' : c' ∈ Finset.Icc 1 (vbaCMax vp.frp.b))
     (hk : k < if fc' = rmFc vp sc ∧ c' = rmC vp s.mem sc then rmCnt vp s.mem sc - 1
@@ -792,44 +895,34 @@ private theorem slab_keep_s3 {fc' c' k : ℕ}
         vbaReadPageSlice vp s₂.mem (vp.instIdx * vp.maxPages + g_k)
           ((k % cap') * slabW') slabW' := by
   intro slabW' cap' lp_k g_k
-  obtain ⟨hcap'_pos, _, _, _, hnd', hlen', _, _, _⟩ := (R.hcub fc' hfc').2.2.2.2.2.2 c' hc'
-  obtain ⟨_, hk_div_lt, hlp_mem, hlp_act, hg_lt, hbitEnd⟩ := R.slab_slot_bounds hfc' hc' hk
-  have hgetD_eq : (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').getD (k / cap') 0 = lp_k := by
+  obtain ⟨hcap'_pos, _, _, _, _, hlen', _, _, _⟩ := (R.hcub fc' hfc').2.2.2.2.2.2 c' hc'
+  obtain ⟨_, hk_div_lt, hlp_mem, _, hg_lt, hbitEnd⟩ := R.slab_slot_bounds hfc' hc' hk
+  have hdiv_lt' : k / cap' < (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').length := by
     dsimp only [rmLocPagesOf']
     split_ifs with hcond
     · obtain ⟨hmod0, rfl, rfl⟩ := hcond
-      have hceil : (rmCnt vp s.mem sc - 1 + cap' - 1) / cap' + 1 =
-          (locPagesOf (rmFc vp sc) (rmC vp s.mem sc)).length :=
-        (ceil_div_pred_of_mod_eq_zero R.cls_bounds.1 hcap'_pos hmod0).trans hlen'.symm
-      have hdiv_lt : k / cap' < (rmCnt vp s.mem sc - 1 + cap' - 1) / cap' := by
-        rw [ite_eq_left (⟨rfl, rfl⟩ : _ ∧ _)] at hk
-        exact Nat.div_lt_add_sub_one_div hk hcap'_pos
-      exact dropLast_getD_of_lt ((Nat.add_lt_add_right hdiv_lt 1).trans_eq hceil)
+      have hceil := (ceil_div_pred_of_mod_eq_zero R.cls_bounds.1 hcap'_pos hmod0).trans hlen'.symm
+      rw [ite_eq_left (⟨rfl, rfl⟩ : _ ∧ _)] at hk
+      rw [List.length_dropLast, ← hceil, Nat.add_sub_cancel]
+      exact Nat.div_lt_add_sub_one_div hk hcap'_pos
+    · exact hk_div_lt
+  have hgetD_eq : (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').getD (k / cap') 0 = lp_k := by
+    dsimp only [rmLocPagesOf'] at hdiv_lt' ⊢
+    split_ifs with hcond
+    · rw [ite_eq_left hcond, List.length_dropLast] at hdiv_lt'
+      obtain ⟨_, rfl, rfl⟩ := hcond
+      exact dropLast_getD_of_lt (Nat.lt_of_lt_of_le (Nat.add_lt_add_right hdiv_lt' 1)
+        (Nat.sub_add_cancel R.cls_bounds.2.1).le)
     · rfl
   refine ⟨hlp_mem, hg_lt, hgetD_eq, ?_⟩
   by_cases hmod0 : (rmCnt vp s.mem sc - 1) % rmCap vp s.mem sc = 0
-  · refine (R.hfin_free hmod0).2.2.2.2.2.2 g_k hg_lt ?_ _ _ hbitEnd
-    intro hg_eq
-    have htl_mem := R.tail_mem.1
-    have htl_act : rmTailLoc vp s.mem sc ∈ rmPoolL vp locPagesOf (rmFc vp sc) :=
-      Finset.mem_biUnion.mpr ⟨rmC vp s.mem sc, R.c_in, List.mem_toFinset.mpr htl_mem⟩
-    by_cases hfc_eq : fc' = rmFc vp sc
-    · rcases hfc_eq with rfl
-      have hlp_eq := (R.hcub _ R.fc_lt).2.2.2.2.2.1 lp_k hlp_act _ htl_act hg_eq
-      dsimp only [lp_k] at hlp_eq
-      by_cases hc_eq : c' = rmC vp s.mem sc
-      · rcases hc_eq with rfl
-        have hdiv_lt : k / cap' < (rmCnt vp s.mem sc - 1 + cap' - 1) / cap' := by
-          rw [ite_eq_left (⟨rfl, rfl⟩ : _ ∧ _)] at hk
-          exact Nat.div_lt_add_sub_one_div hk hcap'_pos
-        have hceil := (ceil_div_pred_of_mod_eq_zero R.cls_bounds.1 hcap'_pos hmod0).trans hlen'.symm
-        have hidx_eq := List.getD_inj_of_nodup hnd' 0 hk_div_lt
-          (Nat.sub_lt R.cls_bounds.2.1 Nat.one_pos) (hlp_eq.trans R.cls_bounds.2.2.2.1.symm)
-        have hidx1 := (congrArg (· + 1) hidx_eq).trans (Nat.sub_add_cancel R.cls_bounds.2.1)
-        exact ((Nat.add_lt_add_right hdiv_lt 1).trans_eq hceil).ne hidx1
-      · exact Finset.disjoint_left.mp ((R.hcub _ R.fc_lt).2.2.2.1 c' hc' _ R.c_in hc_eq)
-          (List.mem_toFinset.mpr hlp_mem) (List.mem_toFinset.mpr (hlp_eq ▸ htl_mem))
-    · exact R.hdisjG fc' hfc' _ R.fc_lt hfc_eq lp_k hlp_act _ htl_act hg_eq
+  · have hlp_pool' : lp_k ∈ rmPoolL vp (rmLocPagesOf' vp s.mem sc locPagesOf) fc' :=
+      Finset.mem_biUnion.mpr ⟨c', hc', List.mem_toFinset.mpr (hgetD_eq ▸ List.getD_mem 0 hdiv_lt')⟩
+    have hg_act' := R.cubbySpec_actGlob hfc' hlp_pool'
+    rw [R.pageGOff_eq hfc' (R.loc_lt hfc' hc' hlp_mem)] at hg_act'
+    dsimp only [rmActiveGlob'] at hg_act'
+    rw [ite_eq_left hmod0, Finset.mem_erase] at hg_act'
+    exact (R.hfin_free hmod0).2.2.2.2.2.2 g_k hg_lt hg_act'.1 _ _ hbitEnd
   · exact (R.hfin_keep hmod0).2.pageSlice g_k hg_lt _ _ hbitEnd trivial
 
 private theorem slab_keep_s2 {fc' c' k : ℕ}
@@ -877,51 +970,6 @@ private theorem slab_keep_s2 {fc' c' k : ℕ}
           _ ≤ (k % cap') * slabW' := Nat.mul_le_mul_right _ hgt))
   · exact Or.inl hg_eq
 
-private theorem fwd_tail_slab
-    (hneq : rmTailOwn vp s.mem sc ≠ rmLocSc vp sc)
-    (hh_eq : vbaScDir vp s₃.mem (rmFc vp sc * vbaScPerCubby vp + rmTailOwn vp s.mem sc) =
-      vbaScDir vp s.mem sc) :
-    let h := vbaScDir vp s₃.mem (rmFc vp sc * vbaScPerCubby vp + rmTailOwn vp s.mem sc)
-    vbaReadPageSlice vp s₃.mem
-        (vp.instIdx * vp.maxPages +
-          vbaPageGOff vp s₃.mem (rmFc vp sc) ((h / 2 ^ vp.ell) % vbaPLocal vp.ell))
-        (((h / 2 ^ (5 * vp.ell)) % vbaPageBits vp.ell) * vbaSlabBits vp.ell (h % 2 ^ vp.ell))
-        (vbaSlabBits vp.ell (h % 2 ^ vp.ell)) =
-      vbaReadPageSlice vp s.mem (vp.instIdx * vp.maxPages + rmTailGOff vp s.mem sc)
-        (((rmCnt vp s.mem sc - 1) % rmCap vp s.mem sc) * vbaSlabBits vp.ell (rmC vp s.mem sc))
-        (vbaSlabBits vp.ell (rmC vp s.mem sc)) := by
-  have hlp0_mem := R.lp0_mem
-  have hlp0_lt := (R.hcub _ R.fc_lt).2.2.1.mem_lt hlp0_mem.2.1
-  rw [hh_eq]
-  dsimp only
-  rw [R.pageGOff_eq R.fc_lt hlp0_lt]
-  have hcap_pos := vbaCap_pos R.env R.hcM
-  have hk0_lt_new := R.k0_lt_cntNew hneq
-  have hbit0 : rmSl0 vp s.mem sc *
-      vbaSlabBits vp.ell (rmC vp s.mem sc) + vbaSlabBits vp.ell (rmC vp s.mem sc) ≤
-      vbaPageBits vp.ell := by
-    rw [← Nat.add_one_mul]
-    exact (Nat.mul_le_mul_right _ (R.hsl0_eq ▸ Nat.mod_lt k₀ hcap_pos)).trans
-      (Nat.div_mul_le_self _ _)
-  refine Eq.trans ?_ (R.hsw_swap hneq).1
-  by_cases hmod0 : (rmCnt vp s.mem sc - 1) % rmCap vp s.mem sc = 0
-  · have hg_ne : vbaPageGOff vp s.mem (rmFc vp sc) (rmLocP0 vp s.mem sc) ≠
-        rmTailGOff vp s.mem sc := by
-      intro hg_eq
-      have hlp_eq' := (R.hcub _ R.fc_lt).2.2.2.2.2.1 _ hlp0_mem.2.1 _
-        (Finset.mem_biUnion.mpr ⟨rmC vp s.mem sc, R.c_in, List.mem_toFinset.mpr R.tail_mem.1⟩)
-        hg_eq
-      have hlen_c := ((R.hcub _ R.fc_lt).2.2.2.2.2.2 _ R.c_in).2.2.2.2.2.1
-      have hk0_div_lt := hlen_c.symm ▸ Nat.div_lt_add_sub_one_div R.hk0_lt hcap_pos
-      have hidx_eq := List.getD_inj_of_nodup ((R.hcub _ R.fc_lt).2.2.2.2.2.2 _ R.c_in).2.2.2.2.1
-        0 hk0_div_lt (Nat.sub_lt R.cls_bounds.2.1 Nat.one_pos)
-        ((R.hlp0_eq.symm.trans hlp_eq').trans R.cls_bounds.2.2.2.1.symm)
-      have hceil := (ceil_div_pred_of_mod_eq_zero R.cls_bounds.1 hcap_pos hmod0).trans hlen_c.symm
-      exact ((Nat.add_lt_add_right (Nat.div_lt_add_sub_one_div hk0_lt_new hcap_pos) 1).trans_eq
-        hceil).ne ((congrArg (· + 1) hidx_eq).trans (Nat.sub_add_cancel R.cls_bounds.2.1))
-    exact (R.hfin_free hmod0).2.2.2.2.2.2 _ hlp0_mem.2.2.2 hg_ne _ _ hbit0
-  · exact (R.hfin_keep hmod0).2.pageSlice _ hlp0_mem.2.2.2 _ _ hbit0 trivial
-
 private theorem fwd_tail
     (hneq : rmTailOwn vp s.mem sc ≠ rmLocSc vp sc) :
     let sc' := rmFc vp sc * vbaScPerCubby vp + rmTailOwn vp s.mem sc
@@ -948,7 +996,8 @@ private theorem fwd_tail
           slab / 2 ^ (40 * c) = rmTailOwn vp s.mem sc) := by
   intro sc' h c locP slotInP
   have hsc'_lt := vba_sc_lt R.fc_lt R.tail_mem.2.2.2.1
-  have hne_sc : sc' ≠ sc := fun heq => hneq (Nat.add_left_cancel (heq.trans R.sc_decomp.symm))
+  have hne_sc : sc' ≠ sc := fun heq =>
+    hneq (Nat.add_left_cancel (heq.trans (sc_decomp vp sc).symm))
   have hh_eq : h = vbaScDir vp s.mem sc := (R.scDir_s3 hsc'_lt).trans (R.hsw_swap hneq).2
   have hc_eq : c = rmC vp s.mem sc := congrArg (· % 2 ^ vp.ell) hh_eq
   have hlp_eq : locP = (vbaScDir vp s.mem sc / 2 ^ vp.ell) % vbaPLocal vp.ell := by
@@ -976,25 +1025,20 @@ private theorem fwd_tail
   refine ⟨R.hhOld_lt, ⟨fun h0 => (hc_ne0 h0).elim, fun hi => (hc_ne0 (hc_eq.trans
     (hc0_tail.mpr hi))).elim⟩, fun h0 => (hc_ne0 h0).elim, fun _ => ?_⟩
   have hk0_lt_new := R.k0_lt_cntNew hneq
-  have hgetD' : (vbaScDir vp s.mem sc / 2 ^ vp.ell) % vbaPLocal vp.ell =
-      (rmLocPagesOf' vp s.mem sc locPagesOf (rmFc vp sc) (rmC vp s.mem sc)).getD
-        (k₀ / rmCap vp s.mem sc) 0 := by
-    refine R.hlp0_eq.trans ?_
-    dsimp only [rmLocPagesOf']
-    split_ifs with hcond
-    · have hceil := (ceil_div_pred_of_mod_eq_zero R.cls_bounds.1 hcap_pos hcond.1).trans
-        ((R.hcub _ R.fc_lt).2.2.2.2.2.2 _ R.c_in).2.2.2.2.2.1.symm
-      exact (dropLast_getD_of_lt ((Nat.add_lt_add_right
-        (Nat.div_lt_add_sub_one_div hk0_lt_new hcap_pos) 1).trans_eq hceil)).symm
-    · rfl
+  have hk0_s3 := R.slab_keep_s3 R.fc_lt R.c_in (by
+    rw [ite_eq_left (⟨rfl, rfl⟩ : rmFc vp sc = rmFc vp sc ∧ rmC vp s.mem sc = rmC vp s.mem sc)]
+    exact hk0_lt_new)
   refine ⟨hc_eq ▸ R.hc1, hc_eq ▸ R.hcM, hc_eq ▸ hc_lb, k₀, hk0_lt_new, ?_, ?_, ?_, ?_⟩
   · rw [hc_eq, hlp_eq]
-    exact hgetD'
+    exact R.hlp0_eq.trans hk0_s3.2.2.1.symm
   · rw [hc_eq, hsl_eq]
     exact R.hsl0_eq
   · rw [hc_eq, hlp_eq, hsl_eq]
     exact R.hhOld_pack
-  · rw [R.fwd_tail_slab hneq hh_eq, hc_eq]
+  · rw [hc_eq, hlp_eq, hsl_eq, R.pageGOff_eq R.fc_lt (R.loc_lt R.fc_lt R.c_in R.lp0_mem.1)]
+    have hs3 := hk0_s3.2.2.2
+    rw [← R.hlp0_eq, ← R.hsl0_eq] at hs3
+    rw [hs3.trans (R.hsw_swap hneq).1]
     exact ⟨hdel, hdat, rfl⟩
 
 private theorem fwdSpec_other {fc' locSc' : ℕ}
@@ -1051,7 +1095,7 @@ private theorem fwdSpec_other {fc' locSc' : ℕ}
         have hsc_e : locSc' = rmTailOwn vp s.mem sc := hown_k_eq.symm.trans
           ((congrArg (vbaOwnerOf vp s.mem locPagesOf (rmFc vp sc)) (by rw [hc_e, hk_e])).trans
             R.owner_tail_eq)
-        exact heq_tail ⟨fun heq_o => heq_sc (by rw [hsc_e, heq_o, R.sc_decomp]), rfl, hsc_e⟩
+        exact heq_tail ⟨fun heq_o => heq_sc (by rw [hsc_e, heq_o, sc_decomp vp sc]), rfl, hsc_e⟩
       rw [hc_e] at hk
       dsimp only [rmCnt]
       exact Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt hk) hne_last
@@ -1061,7 +1105,7 @@ private theorem fwdSpec_other {fc' locSc' : ℕ}
     rintro ⟨rfl, hc_e, _, rfl⟩
     have hsc_e : locSc' = rmLocSc vp sc := hown_k_eq.symm.trans
       ((congrArg (vbaOwnerOf vp s.mem locPagesOf (rmFc vp sc)) (by rw [hc_e])).trans R.owner_k0_eq)
-    exact heq_sc (by rw [hsc_e, R.sc_decomp])
+    exact heq_sc (by rw [hsc_e, sc_decomp vp sc])
   have hk_s3 := R.slab_keep_s3 hfc' hc'_in hk_new
   have hlp'_lt := R.loc_lt hfc' hc'_in (hlp' ▸ hk_s3.1)
   have hsl_eq : vbaReadPageSlice vp s₃.mem
@@ -1154,13 +1198,7 @@ private theorem cubbyCls_fc_c_head_free
       have h := (R.hfin_free hmod0).1
       rwa [ite_eq_right hz] at h
     have hpt_lt : prevTail < pL := Nat.mod_lt _ hpL_pos
-    have hraw_lt : raw3 < 2 ^ (10 * vp.ell) := by
-      rw [hraw_nz, show 10 * vp.ell = 4 * vp.ell + 6 * vp.ell by omega, Nat.pow_add,
-        Nat.mul_comm (2 ^ (4 * vp.ell)), Nat.mul_comm prevTail]
-      exact Nat.add_mul_lt_mul_of_lt_of_lt hcntNew_lt hpt_lt
-    have hdiv_pt : raw3 / 2 ^ (6 * vp.ell) = prevTail := by
-      rw [hraw_nz, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
-        Nat.div_eq_of_lt hcntNew_lt, Nat.zero_add]
+    obtain ⟨hraw_lt, hdiv_pt⟩ := vba_raw3_pack_div hcntNew_lt hpt_lt hraw_nz
     have hge1 : 1 ≤ (cntNew + cap - 1) / cap := (Nat.le_div_iff_mul_le hcap_pos).mpr
       ((Nat.one_mul cap).trans_le (Nat.le_sub_one_of_lt ((Nat.zero_add cap).symm.trans_lt
         (Nat.add_lt_add_right (Nat.pos_of_ne_zero hz) cap))))
@@ -1174,10 +1212,8 @@ private theorem cubbyCls_fc_c_head_free
     rw [← hpt_eq] at hch_dl
     refine ⟨hraw_lt, hdiv_pt ▸ hpt_lt, hnd_dl, hlen_dl, fun h0 => (hz h0).elim, ?_⟩
     rw [hdiv_pt]
-    exact ClassPageChain.congr_prev (fun lp hlp => by
-      have hlp_lt := R.loc_lt R.fc_lt R.c_in ((List.dropLast_sublist _).subset hlp)
-      exact ((R.hfin_prev lp hlp_lt).trans (congrArg (· % pL)
-        (R.hsw_views.aux1 _ (vba_aux1_meta_lt R.fc_lt hlp_lt) trivial))).symm) hch_dl
+    exact ClassPageChain.congr_prev (fun lp hlp =>
+      (R.prevLoc3_eq (R.loc_lt R.fc_lt R.c_in ((List.dropLast_sublist _).subset hlp))).symm) hch_dl
 
 private theorem cubbyCls_fc_c_head :
     let fc := rmFc vp sc
@@ -1198,27 +1234,15 @@ private theorem cubbyCls_fc_c_head :
   · exact R.cubbyCls_fc_c_head_free hmod0
   · obtain ⟨hcap_pos, _, _, _, hnd_c, hlen_c, _, hch_c, _⟩ :=
       (R.hcub fc R.fc_lt).2.2.2.2.2.2 c R.c_in
-    have hcntNew_lt := R.cntNew_lt
     dsimp only [rmLocPagesOf']
     rw [ite_eq_right (fun h => hmod0 h.1)]
     have htl_lt := R.loc_lt R.fc_lt R.c_in R.tail_mem.1
-    have hraw_eq : raw3 = cntNew + rmTailLoc vp s.mem sc * 2 ^ (6 * vp.ell) :=
-      (R.hfin_keep hmod0).1
-    have hraw_lt : raw3 < 2 ^ (10 * vp.ell) := by
-      unfold vbaPLocal at htl_lt
-      rw [hraw_eq, show 10 * vp.ell = 4 * vp.ell + 6 * vp.ell by omega, Nat.pow_add,
-        Nat.mul_comm (2 ^ (4 * vp.ell)), Nat.mul_comm (rmTailLoc vp s.mem sc)]
-      exact Nat.add_mul_lt_mul_of_lt_of_lt hcntNew_lt htl_lt
-    have hdiv_tl : raw3 / 2 ^ (6 * vp.ell) = rmTailLoc vp s.mem sc := by
-      rw [hraw_eq, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
-        Nat.div_eq_of_lt hcntNew_lt, Nat.zero_add]
+    obtain ⟨hraw_lt, hdiv_tl⟩ := vba_raw3_pack_div R.cntNew_lt htl_lt (R.hfin_keep hmod0).1
     have hcntNew_ne0 : cntNew ≠ 0 := fun hz => hmod0 (hz ▸ Nat.zero_mod cap)
     refine ⟨hraw_lt, hdiv_tl ▸ htl_lt, hnd_c,
       hlen_c.trans (ceil_div_pred_of_mod_ne_zero R.cls_bounds.1 hcap_pos hmod0).symm,
-      fun hz => (hcntNew_ne0 hz).elim, hdiv_tl ▸ ClassPageChain.congr_prev (fun lp hlp => by
-        have hlp_lt := R.loc_lt R.fc_lt R.c_in hlp
-        exact ((R.hfin_prev lp hlp_lt).trans (congrArg (· % pL)
-          (R.hsw_views.aux1 _ (vba_aux1_meta_lt R.fc_lt hlp_lt) trivial))).symm) hch_c⟩
+      fun hz => (hcntNew_ne0 hz).elim, hdiv_tl ▸ ClassPageChain.congr_prev (fun lp hlp =>
+        (R.prevLoc3_eq (R.loc_lt R.fc_lt R.c_in hlp)).symm) hch_c⟩
 
 private theorem cubbyCls_owner_ne {fc' c' k loc idx tgt : ℕ}
     (hc' : c' ∈ Finset.Icc 1 (vbaCMax vp.frp.b)) (hloc_lt : loc < vbaScPerCubby vp)
@@ -1246,16 +1270,10 @@ private theorem cubbyCls_owner_ne {fc' c' k loc idx tgt : ℕ}
 private theorem cubbyCls_k0_ne_last
     (heq_o : rmTailOwn vp s.mem sc = rmLocSc vp sc) :
     k₀ = rmCnt vp s.mem sc - 1 := by
-  let S : Set ((_ : ℕ) × ℕ) := ((Finset.Icc 1 (vbaCMax vp.frp.b)).sigma fun c'' =>
-    Finset.range (vbaAux1 vp s.mem (rmFc vp sc * (2 * vbaPLocal vp.ell) + 1 + c'') %
-      2 ^ (6 * vp.ell)))
-  have hS2 : (⟨rmC vp s.mem sc, k₀⟩ : (_ : ℕ) × ℕ) ∈ S :=
-    Finset.mem_coe.mpr (Finset.mem_sigma.mpr ⟨R.c_in, Finset.mem_range.mpr R.hk0_lt⟩)
-  have hS3 : (⟨rmC vp s.mem sc, rmCnt vp s.mem sc - 1⟩ : (_ : ℕ) × ℕ) ∈ S :=
-    Finset.mem_coe.mpr (Finset.mem_sigma.mpr
-      ⟨R.c_in, Finset.mem_range.mpr (Nat.sub_lt R.cls_bounds.1 Nat.one_pos)⟩)
-  exact eq_of_heq (Sigma.mk.inj_iff.mp
-    (R.owner_inj.2 hS2 hS3 (R.owner_k0_eq.trans (heq_o.symm.trans R.owner_tail_eq.symm)))).2
+  by_contra hne
+  exact R.cubbyCls_owner_ne R.c_in (Nat.mod_lt _ R.env.scPerCubby_pos) R.tail_mem.2.2.2.1
+    R.hk0_lt (Nat.sub_lt R.cls_bounds.1 Nat.one_pos) R.owner_k0_eq R.owner_tail_eq
+    (fun h => hne h.2.2) (congrArg (rmFc vp sc * vbaScPerCubby vp + ·) heq_o.symm)
 
 private theorem cubbyCls_owner_ok {fc' c' k : ℕ}
     (hfc' : fc' < vp.numCubbies) (hc' : c' ∈ Finset.Icc 1 (vbaCMax vp.frp.b))
@@ -1297,7 +1315,7 @@ private theorem cubbyCls_owner_ok {fc' c' k : ℕ}
     have hsc_lt := vba_sc_lt hfc' hown_lt
     refine ⟨hown_lt, ((R.scDir_s3 hsc_lt).trans (R.hsw_views.scDir _ hsc_lt ⟨?_, ?_⟩)).trans
       hsc_old⟩
-    · rw [← R.sc_decomp]
+    · rw [← sc_decomp vp sc]
       exact R.cubbyCls_owner_ne hc' hown_lt (Nat.mod_lt _ R.env.scPerCubby_pos) hk_orig R.hk0_lt
         rfl R.owner_k0_eq fun ⟨h1, h2, h3⟩ => by
         by_cases heq_o : rmTailOwn vp s.mem sc = rmLocSc vp sc
@@ -1358,7 +1376,7 @@ private theorem cubbySpec_poolL_fc_free
         obtain ⟨hx_m, hx_n⟩ := (mem_dropLast_iff_of_nodup (hcls _ hc').2.2.2.2.1
           R.cls_bounds.2.2.1).mp hx
         exact ⟨R.cls_bounds.2.2.2.1 ▸ hx_n, _, hc', hx_m⟩
-      · rw [ite_eq_right (by tauto)] at hx
+      · rw [ite_eq_right (fun h => hc_eq h.2.2)] at hx
         exact ⟨fun heq => Finset.disjoint_left.mp (hdisjL c' hc' _ R.c_in hc_eq)
           (List.mem_toFinset.mpr hx) (List.mem_toFinset.mpr (heq ▸ R.tail_mem.1)), c', hc', hx⟩
     · rintro ⟨hx_n, c', hc', hx⟩
@@ -1369,7 +1387,7 @@ private theorem cubbySpec_poolL_fc_free
         rw [ite_eq_left ⟨hmod0, rfl, rfl⟩]
         exact (mem_dropLast_iff_of_nodup (hcls _ hc').2.2.2.2.1 R.cls_bounds.2.2.1).mpr
           ⟨hx, R.cls_bounds.2.2.2.1.symm ▸ hx_n⟩
-      · rw [ite_eq_right (by tauto)]
+      · rw [ite_eq_right (fun h => hc_eq h.2.2)]
         exact hx
   rw [hact_eq]
   exact (R.hfin_free hmod0).2.1
@@ -1383,41 +1401,32 @@ private theorem cubbySpec_poolL {fc' : ℕ}
       (fun lp => vbaAux1 vp s₃.mem (fc' * (2 * pL) + pL + lp) / pL) := by
   intro pL
   obtain ⟨_, _, hpoolL, _, _, _, _⟩ := R.hcub fc' hfc'
-  have h2pL_pos : 0 < 2 * pL := Nat.mul_pos Nat.two_pos (Nat.two_pow_pos _)
   by_cases hfc_eq : fc' = rmFc vp sc
   · subst fc'
     by_cases hmod0 : (rmCnt vp s.mem sc - 1) % rmCap vp s.mem sc = 0
     · exact R.cubbySpec_poolL_fc_free hmod0
     · have hact_eq : rmPoolL vp (rmLocPagesOf' vp s.mem sc locPagesOf) (rmFc vp sc) =
-          rmPoolL vp locPagesOf (rmFc vp sc) := by
-        ext x
-        simp only [Finset.mem_biUnion, List.mem_toFinset]
-        exact exists_congr fun c' => and_congr_right fun _ => by
+          rmPoolL vp locPagesOf (rmFc vp sc) :=
+        Finset.biUnion_congr rfl fun c' _ => by
           dsimp only [rmLocPagesOf']
           rw [ite_eq_right (fun h => hmod0 h.1)]
       rw [hact_eq]
-      have hidx0 : rmFc vp sc * (2 * pL) < vp.numCubbies * (2 * pL) := by stride_omega
       have hc_lt := vba_one_add_c_lt_pL R.env R.hcM
-      have hne_h : rmFc vp sc * (2 * pL) ≠ rmFc vp sc * (2 * pL) + 1 + rmC vp s.mem sc := by
-        dsimp only [pL, rmFc, rmC] at hc_lt ⊢
-        omega
-      dsimp only [pL]
-      rw [(R.hfin_keep hmod0).2.aux1 _ hidx0 hne_h, R.hsw_views.aux1 _ hidx0 trivial]
-      exact hpoolL.congr_next fun lp hlp _ => by
-        have hi := vba_aux1_meta_lt hfc' (hlp.trans_le hpoolL.bp_le)
-        have hne_m : rmFc vp sc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp ≠
-            rmFc vp sc * (2 * vbaPLocal vp.ell) + 1 + rmC vp s.mem sc := by
+      have hpoolL₂ := vba_poolL_of_otherViews hfc' R.hsw_views hpoolL trivial (fun _ _ => trivial)
+      exact vba_poolL_of_otherViews hfc' (R.hfin_keep hmod0).2 hpoolL₂
+        (by
           dsimp only [rmFc, rmC] at hc_lt ⊢
-          omega
-        rw [(R.hfin_keep hmod0).2.aux1 _ hi hne_m, R.hsw_views.aux1 _ hi trivial]
+          omega)
+        (fun lp _ => by
+          dsimp only [rmFc, rmC] at hc_lt ⊢
+          omega)
   · have hact_eq : rmPoolL vp (rmLocPagesOf' vp s.mem sc locPagesOf) fc' =
-        rmPoolL vp locPagesOf fc' := by
-      ext x
-      simp only [Finset.mem_biUnion, List.mem_toFinset]
-      exact exists_congr fun c' => and_congr_right fun _ => by
+        rmPoolL vp locPagesOf fc' :=
+      Finset.biUnion_congr rfl fun c' _ => by
         dsimp only [rmLocPagesOf']
         rw [ite_eq_right (fun h => hfc_eq h.2.1)]
-    dsimp only [pL] at h2pL_pos ⊢
+    have h2pL_pos : 0 < 2 * vbaPLocal vp.ell := Nat.mul_pos Nat.two_pos (Nat.two_pow_pos _)
+    dsimp only [pL]
     have hhead : vbaAux1 vp s₃.mem (fc' * (2 * vbaPLocal vp.ell)) =
         vbaAux1 vp s.mem (fc' * (2 * vbaPLocal vp.ell)) :=
       Nat.add_zero (fc' * (2 * vbaPLocal vp.ell)) ▸ R.cubbySpec_aux1_ne hfc' h2pL_pos hfc_eq
@@ -1427,40 +1436,6 @@ private theorem cubbySpec_poolL {fc' : ℕ}
         R.cubbySpec_aux1_ne hfc' (by
           have := hlp.trans_le hpoolL.bp_le
           omega) hfc_eq]
-
-private theorem cubbySpec_actGlob {fc' lp : ℕ}
-    (hfc' : fc' < vp.numCubbies)
-    (hlp : lp ∈ rmPoolL vp (rmLocPagesOf' vp s.mem sc locPagesOf) fc') :
-    vbaPageGOff vp s₃.mem fc' lp ∈ rmActiveGlob' vp s.mem sc activeGlob := by
-  obtain ⟨_, _, hpoolL, hdisjL, hact_inG, hinjG, hcls⟩ := R.hcub fc' hfc'
-  have hlp_sub := rmPoolL_sub vp s.mem sc locPagesOf fc' hlp
-  rw [R.pageGOff_eq hfc' (hpoolL.mem_lt hlp_sub)]
-  by_cases hmod0 : (rmCnt vp s.mem sc - 1) % rmCap vp s.mem sc = 0
-  · dsimp only [rmActiveGlob']
-    rw [ite_eq_left hmod0, Finset.mem_erase]
-    refine ⟨fun hg_eq => ?_, hact_inG lp hlp_sub⟩
-    obtain ⟨c', hc', hlp_m⟩ := Finset.mem_biUnion.mp hlp
-    have htl_act : rmTailLoc vp s.mem sc ∈ rmPoolL vp locPagesOf (rmFc vp sc) :=
-      Finset.mem_biUnion.mpr ⟨rmC vp s.mem sc, R.c_in, List.mem_toFinset.mpr R.tail_mem.1⟩
-    by_cases heq : fc' = rmFc vp sc ∧ c' = rmC vp s.mem sc
-    · obtain ⟨rfl, rfl⟩ := heq
-      dsimp only [rmLocPagesOf'] at hlp_m
-      rw [ite_eq_left ⟨hmod0, rfl, rfl⟩, List.mem_toFinset] at hlp_m
-      have hlp_ne := ((mem_dropLast_iff_of_nodup (hcls _ hc').2.2.2.2.1
-        R.cls_bounds.2.2.1).mp hlp_m).2
-      rw [R.cls_bounds.2.2.2.1] at hlp_ne
-      exact hlp_ne (hinjG lp hlp_sub (rmTailLoc vp s.mem sc) htl_act hg_eq)
-    · dsimp only [rmLocPagesOf'] at hlp_m
-      rw [ite_eq_right (by tauto)] at hlp_m
-      by_cases hfc_e : fc' = rmFc vp sc
-      · rcases hfc_e with rfl
-        have hlp_eq := hinjG lp hlp_sub (rmTailLoc vp s.mem sc) htl_act hg_eq
-        exact Finset.disjoint_left.mp (hdisjL c' hc' _ R.c_in (fun h => heq ⟨rfl, h⟩))
-          hlp_m (List.mem_toFinset.mpr (hlp_eq ▸ R.tail_mem.1))
-      · exact R.hdisjG fc' hfc' _ R.fc_lt hfc_e lp hlp_sub (rmTailLoc vp s.mem sc) htl_act hg_eq
-  · dsimp only [rmActiveGlob']
-    rw [ite_eq_right hmod0]
-    exact hact_inG lp hlp_sub
 
 private theorem cubbySpec {fc' : ℕ}
     (hfc' : fc' < vp.numCubbies) :
@@ -1498,15 +1473,14 @@ private theorem cubbySpec {fc' : ℕ}
       have hraw_eq := R.aux1_cls_other hfc' hc' heq
       have hlp_dl : rmLocPagesOf' vp s.mem sc locPagesOf fc' c' = locPagesOf fc' c' := by
         dsimp only [rmLocPagesOf']
-        exact ite_eq_right (by tauto)
+        exact ite_eq_right (fun h => heq h.2)
       refine ⟨hcp, hraw_eq ▸ readPacked_lt _ _ _ _ _, hraw_eq ▸ hcnt, hraw_eq ▸ htl,
         hlp_dl ▸ hnd, hraw_eq ▸ hlp_dl ▸ hln, hraw_eq ▸ hz, hraw_eq ▸ hlp_dl ▸ ?_, fun k hk => ?_⟩
       · exact ClassPageChain.congr_prev (fun lp hlp => by
           have hlp_lt := hpoolL.mem_lt (Finset.mem_biUnion.mpr ⟨c', hc', List.mem_toFinset.mpr hlp⟩)
           by_cases hfc_e : fc' = rmFc vp sc
           · subst fc'
-            exact ((R.hfin_prev lp hlp_lt).trans (congrArg (· % pL)
-              (R.hsw_views.aux1 _ (vba_aux1_meta_lt hfc' hlp_lt) trivial))).symm
+            exact (R.prevLoc3_eq hlp_lt).symm
           · exact (congrArg (· % pL) (by
               rw [Nat.add_assoc]
               exact R.cubbySpec_aux1_ne hfc' (by omega) hfc_e)).symm) hch
@@ -1519,55 +1493,34 @@ private theorem cardGlob_eq :
       ∑ fc' ∈ Finset.range vp.numCubbies,
         ∑ c' ∈ Finset.Icc 1 (vbaCMax vp.frp.b),
           (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').length := by
-  set cMax := vbaCMax vp.frp.b
+  let cMax := vbaCMax vp.frp.b
+  let f' (fc' c' : ℕ) := (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').length
+  let f (fc' c' : ℕ) := (locPagesOf fc' c').length
+  change #(rmActiveGlob' vp s.mem sc activeGlob) =
+    ∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax, f' fc' c'
   dsimp only [rmActiveGlob']
   split_ifs with hmod0
-  · have herase := Finset.card_erase_add_one R.tail_mem.2.1
-    have hsum_add : (∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax,
-          (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').length) + 1 =
-        ∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax,
-          (locPagesOf fc' c').length := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_range.mpr R.fc_lt),
-        ← Finset.add_sum_erase (Finset.range vp.numCubbies)
-          (fun fc' => ∑ c' ∈ Finset.Icc 1 cMax, (locPagesOf fc' c').length)
-          (Finset.mem_range.mpr R.fc_lt)]
-      have hfc_oth : ∑ fc' ∈ (Finset.range vp.numCubbies).erase (rmFc vp sc),
-          (∑ c' ∈ Finset.Icc 1 cMax, (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').length) =
-          ∑ fc' ∈ (Finset.range vp.numCubbies).erase (rmFc vp sc),
-            (∑ c' ∈ Finset.Icc 1 cMax, (locPagesOf fc' c').length) :=
-        Finset.sum_congr rfl fun fc' hfe => Finset.sum_congr rfl fun c' _ => by
-          dsimp only [rmLocPagesOf']
-          simp only [(Finset.mem_erase.mp hfe).1, false_and, and_false, ↓reduceIte]
-      have hfc_sum : (∑ c' ∈ Finset.Icc 1 cMax,
-            (rmLocPagesOf' vp s.mem sc locPagesOf (rmFc vp sc) c').length) + 1 =
-          ∑ c' ∈ Finset.Icc 1 cMax, (locPagesOf (rmFc vp sc) c').length := by
-        rw [← Finset.add_sum_erase _ _ R.c_in, ← Finset.add_sum_erase (Finset.Icc 1 cMax)
-          (fun c' => (locPagesOf (rmFc vp sc) c').length) R.c_in]
-        have hc_oth : ∑ c' ∈ (Finset.Icc 1 cMax).erase (rmC vp s.mem sc),
-            (rmLocPagesOf' vp s.mem sc locPagesOf (rmFc vp sc) c').length =
-            ∑ c' ∈ (Finset.Icc 1 cMax).erase (rmC vp s.mem sc),
-              (locPagesOf (rmFc vp sc) c').length :=
-          Finset.sum_congr rfl fun c' hce => by
-            dsimp only [rmLocPagesOf']
-            simp only [(Finset.mem_erase.mp hce).1, and_false, ↓reduceIte]
-        have hdl : (rmLocPagesOf' vp s.mem sc locPagesOf
-              (rmFc vp sc) (rmC vp s.mem sc)).length + 1 =
-            (locPagesOf (rmFc vp sc) (rmC vp s.mem sc)).length := by
-          dsimp only [rmLocPagesOf']
-          simp only [hmod0, and_self, ↓reduceIte, List.length_dropLast]
-          exact Nat.sub_add_cancel R.cls_bounds.2.1
-        rw [hc_oth, add_right_comm, hdl]
-      rw [hfc_oth, add_right_comm, hfc_sum]
-    exact Nat.add_right_cancel (herase.trans (R.hcardG.trans hsum_add.symm))
-  · have hsum_eq : ∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax,
-        (rmLocPagesOf' vp s.mem sc locPagesOf fc' c').length =
-      ∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax,
-        (locPagesOf fc' c').length :=
-      Finset.sum_congr rfl fun fc' _ => Finset.sum_congr rfl fun c' _ => by
-        dsimp only [rmLocPagesOf']
-        rw [ite_eq_right (fun h => hmod0 h.1)]
-    rw [hsum_eq]
-    exact R.hcardG
+  · have hfc_sum : (∑ c' ∈ Finset.Icc 1 cMax, f' (rmFc vp sc) c') + 1 =
+        ∑ c' ∈ Finset.Icc 1 cMax, f (rmFc vp sc) c' :=
+      sum_add_one_of_point R.c_in
+        (by
+          dsimp only [f', f, rmLocPagesOf']
+          rw [ite_eq_left ⟨hmod0, rfl, rfl⟩, List.length_dropLast]
+          exact Nat.sub_add_cancel R.cls_bounds.2.1)
+        (fun c' _ hne => by
+          dsimp only [f', f, rmLocPagesOf']
+          rw [ite_eq_right (fun h => hne h.2.2)])
+    have hsum_add : (∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax, f' fc' c') + 1 =
+        ∑ fc' ∈ Finset.range vp.numCubbies, ∑ c' ∈ Finset.Icc 1 cMax, f fc' c' :=
+      sum_add_one_of_point (Finset.mem_range.mpr R.fc_lt) hfc_sum
+        (fun fc' _ hne => Finset.sum_congr rfl fun c' _ => by
+          dsimp only [f', f, rmLocPagesOf']
+          rw [ite_eq_right (fun h => hne h.2.1)])
+    exact Nat.add_right_cancel
+      ((Finset.card_erase_add_one R.tail_mem.2.1).trans (R.hcardG.trans hsum_add.symm))
+  · exact R.hcardG.trans (Finset.sum_congr rfl fun fc' _ => Finset.sum_congr rfl fun c' _ => by
+      dsimp only [f', f, rmLocPagesOf']
+      rw [ite_eq_right (fun h => hmod0 h.1)]).symm
 
 private theorem rep_post :
     VarBitArrayRep vp (Function.update arr sc (MiniArray.init 0)) s₃.mem ∧
@@ -1587,21 +1540,9 @@ private theorem rep_post :
       exact (R.hfin_free hmod0).2.2.1
     · dsimp only [rmActiveGlob']
       rw [ite_eq_right hmod0]
-      have hh0 : s₃.mem (vp.frp.base + 16 + 2 * vp.instIdx) =
-          s.mem (vp.frp.base + 16 + 2 * vp.instIdx) :=
-        ((R.hfin_keep hmod0).2.hdr 0 (by decide)).trans (R.hsw_views.hdr 0 (by decide))
-      have hh1 : s₃.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1) =
-          s.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1) :=
-        ((R.hfin_keep hmod0).2.hdr 1 (by decide)).trans (R.hsw_views.hdr 1 (by decide))
-      rw [hh0, hh1]
-      exact R.hpoolG.congr_next fun g hg hnin => by
-        have hptr_pg := (vbaEnv_arith R.env).2.2
-        have hg_ne : g ≠ vbaPageGOff vp s.mem (rmFc vp sc) (rmLocP0 vp s.mem sc) :=
-          fun heq => hnin (heq ▸ R.lp0_mem.2.2.1)
-        exact (((R.hfin_keep hmod0).2.pageSlice g (hg.trans_le R.hpoolG.bp_le) 0
-          (vbaPtrBits vp) (Nat.zero_add _ ▸ hptr_pg) trivial).trans
-          (R.hsw_views.pageSlice g (hg.trans_le R.hpoolG.bp_le) 0 (vbaPtrBits vp)
-            (Nat.zero_add _ ▸ hptr_pg) (fun _ => Or.inl hg_ne))).symm
+      have hpoolG₂ := vba_poolG_of_otherViews R.env R.hsw_views R.hpoolG fun g _ hnin _ =>
+        Or.inl fun heq => hnin (heq ▸ R.lp0_mem.2.2.1)
+      exact vba_poolG_of_otherViews R.env (R.hfin_keep hmod0).2 hpoolG₂ fun _ _ _ => trivial
   · rw [R.pageGOff_eq h1 ((R.hcub fc₁ h1).2.2.1.mem_lt (rmPoolL_sub _ _ _ _ _ hl₁)),
       R.pageGOff_eq h2 ((R.hcub fc₂ h2).2.2.1.mem_lt (rmPoolL_sub _ _ _ _ _ hl₂))]
     exact R.hdisjG fc₁ h1 fc₂ h2 hne lp₁ (rmPoolL_sub _ _ _ _ _ hl₁) lp₂
@@ -1612,46 +1553,6 @@ end
 end RemoveStep
 
 /-! ## Section 4: `vbaRemoveCoreGenProg` Contract and Non-Vacuous Witness -/
-
-private theorem vbaRemoveCore_pools_s2 {vp : VBAParams} {s s₂ : Memory.State}
-    {locPagesOf : ℕ → ℕ → List ℕ} {activeGlob : Finset ℕ} {sc : ℕ}
-    (henv : VBAEnv vp.frp.w vp) (hfc : rmFc vp sc < vp.numCubbies)
-    (hsw_views :
-      let slabW := vbaSlabBits vp.ell (rmC vp s.mem sc)
-      VBAOtherViewsEq vp s₂.mem s.mem (fun _ => True)
-        (fun sc' => sc' ≠ sc ∧ (rmTailOwn vp s.mem sc ≠ rmLocSc vp sc →
-          sc' ≠ rmFc vp sc * vbaScPerCubby vp + rmTailOwn vp s.mem sc))
-        (fun g' bOff len => rmTailOwn vp s.mem sc ≠ rmLocSc vp sc →
-          g' ≠ vbaPageGOff vp s.mem (rmFc vp sc) (rmLocP0 vp s.mem sc) ∨
-          bOff + len ≤ rmSl0 vp s.mem sc * slabW ∨ rmSl0 vp s.mem sc * slabW + slabW ≤ bOff))
-    (hpoolL : PoolInv (vbaPLocal vp.ell) (rmPoolL vp locPagesOf (rmFc vp sc))
-      (vbaAux1 vp s.mem (rmFc vp sc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
-      (vbaAux1 vp s.mem (rmFc vp sc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
-      (fun lp => vbaAux1 vp s.mem (rmFc vp sc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
-        vbaPLocal vp.ell))
-    (hpoolG : PoolInv vp.maxPages activeGlob
-      (s.mem (vp.frp.base + 16 + 2 * vp.instIdx))
-      (s.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx s.mem))
-    (hg0_act : vbaPageGOff vp s.mem (rmFc vp sc) (rmLocP0 vp s.mem sc) ∈ activeGlob) :
-    PoolInv (vbaPLocal vp.ell) (rmPoolL vp locPagesOf (rmFc vp sc))
-      (vbaAux1 vp s₂.mem (rmFc vp sc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
-      (vbaAux1 vp s₂.mem (rmFc vp sc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
-      (fun lp => vbaAux1 vp s₂.mem (rmFc vp sc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
-        vbaPLocal vp.ell) ∧
-    PoolInv vp.maxPages activeGlob
-      (s₂.mem (vp.frp.base + 16 + 2 * vp.instIdx))
-      (s₂.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx s₂.mem) := by
-  have hhdr_idx : rmFc vp sc * (2 * vbaPLocal vp.ell) < vp.numCubbies * (2 * vbaPLocal vp.ell) :=
-    Nat.mul_lt_mul_of_pos_right hfc (Nat.mul_pos Nat.two_pos (Nat.two_pow_pos _))
-  refine ⟨?_, ?_⟩
-  · rw [hsw_views.aux1 _ hhdr_idx trivial]
-    exact hpoolL.congr_next fun lp hlp _ => by
-      rw [hsw_views.aux1 _ (vba_aux1_meta_lt hfc (hlp.trans_le hpoolL.bp_le)) trivial]
-  · have hh0 := Nat.add_zero (vp.frp.base + 16 + 2 * vp.instIdx) ▸ hsw_views.hdr 0 (by decide)
-    rw [hh0, hsw_views.hdr 1 (by decide)]
-    exact hpoolG.congr_next fun g hg hn => (hsw_views.pageSlice g (hg.trans_le hpoolG.bp_le) 0
-      (vbaPtrBits vp) (Nat.zero_add _ ▸ (vbaEnv_arith henv).2.2)
-      (fun _ => Or.inl (fun heq => hn (heq ▸ hg0_act)))).symm
 
 private theorem vbaRemoveCore_nonzero {vp : VBAParams} {s : Memory.State}
     {arr : ℕ → MiniArray ℕ vp.G} {sc : ℕ}
@@ -1733,16 +1634,15 @@ private theorem vbaRemoveCore_nonzero {vp : VBAParams} {s : Memory.State}
     (fun _ => hpoolG.mem_lt (hact_inG _ hlp0_act)) (fun _ => hbit0)
     (fun _ => hown_tail.1)).wellFormed hwf).call subset_rfl (c₂ := 22)
     fun _ s₂ ⟨⟨hmod₂, hsw_clr, hsw_swap, hsw_views⟩, hwf₂⟩ _ => ?_
-  obtain ⟨hpoolL₂, hpoolG₂⟩ :=
-    vbaRemoveCore_pools_s2 hctx.env hfc hsw_views hpoolL hpoolG (hact_inG _ hlp0_act)
+  have hpoolL₂ := vba_poolL_of_otherViews hfc hsw_views hpoolL trivial (fun _ _ => trivial)
+  have hpoolG₂ := vba_poolG_of_otherViews hctx.env hsw_views hpoolG fun _ _ hn _ =>
+    Or.inl fun heq => hn (heq ▸ hact_inG _ hlp0_act)
   refine (vbaFinishRemoveClassGenProg_framedTriple (hctx.of_mod hmod₂) hwf₂ hfc hc1 hcM
     ((Nat.sub_le _ 1).trans_lt hcnt_lt) htl_act htg_act hpoolL₂ hpoolG₂).mono
     (by decide) fun _ s₃ ⟨hwf₃, hmod₃, hfin_p, hfin_k, hfin_f⟩ =>
       ⟨hwf₃, hmod₂.trans hmod₃, (⟨hctx.env, hsc, hsz, hfwd, hpoolG, hcub, hdisjG, hcardG,
         hhOld_lt, hc1, hcM, hk0_lt, hlp0_eq, hsl0_eq, hhOld_pack, hown_k0, hsw_clr, hsw_swap,
-        hsw_views, hfin_p, hfin_k, fun h0 => by
-          obtain ⟨hc, hpL, hpG, ha, hsc3, hpg3, hsl3⟩ := hfin_f h0
-          exact ⟨hc, hpL, hpG, ha, hsc3, hpg3, hsl3⟩⟩ :
+        hsw_views, hfin_p, hfin_k, hfin_f⟩ :
         RemoveStep vp arr s s₂ s₃ locPagesOf activeGlob sc k₀).rep_post⟩
 
 /-- `Memory.FramedTriple` specification for `vbaRemoveCoreGenProg`: removes logical sub-chunk
@@ -1776,29 +1676,29 @@ public theorem vbaRemoveCoreGenProg_framedTriple {vp : VBAParams} {s : Memory.St
     show 0 < 2 ^ (6 * vp.ell) / vp.G from hctx.env.scPerCubby_pos,
     show sc < vp.numCubbies * (2 ^ (6 * vp.ell) / vp.G) from hsc,
     Nat.and_two_pow_sub_one_eq_mod, and_self, ↓reduceIte]
-  eapply Memory.FramedTriple.mono (c := 2 + 42) (hQ := fun _ _ => id)
-  · framed_triple_step
-    by_cases hc0 : rmC vp s.mem sc = 0
-    · simp only [hc0, ↓reduceIte]
-      have harr_eq : Function.update arr sc (MiniArray.init 0) = arr := by
-        ext x
-        by_cases hx : x = sc
-        · subst x
-          rw [Function.update_self]
-          have hsc_dec := Nat.div_add_mod sc (vbaScPerCubby vp)
-          have hfc : rmFc vp sc < vp.numCubbies :=
-            Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hsc)
-          obtain ⟨_, _, _, hfwd, _, _, _, _⟩ := hrep
-          have h0 := (hfwd _ hfc _ (Nat.mod_lt sc hctx.env.scPerCubby_pos)).2.1
-          dsimp only [rmFc] at h0
-          rw [Nat.mul_comm _ (vbaScPerCubby vp), hsc_dec] at h0
-          exact (h0.mp hc0).symm
-        · rw [Function.update_of_ne hx]
-      rw [harr_eq]
-      exact Memory.FramedTriple.pure (c := 42) ⟨hwf, VBAModifiesOnly.refl vp s, hrep, le_rfl⟩
-    · simp only [hc0, ↓reduceIte]
-      exact vbaRemoveCore_nonzero hctx hwf hrep hsc hc0
-  · decide
+  refine (?_ : Memory.FramedTriple vp.frp.w s _ (2 + 42) (vbaOwnedWords vp) _).mono
+    (by decide) fun _ _ => id
+  framed_triple_step
+  by_cases hc0 : rmC vp s.mem sc = 0
+  · simp only [hc0, ↓reduceIte]
+    have harr_eq : Function.update arr sc (MiniArray.init 0) = arr := by
+      ext x
+      by_cases hx : x = sc
+      · subst x
+        rw [Function.update_self]
+        have hsc_dec := Nat.div_add_mod sc (vbaScPerCubby vp)
+        have hfc : rmFc vp sc < vp.numCubbies :=
+          Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hsc)
+        obtain ⟨_, _, _, hfwd, _, _, _, _⟩ := hrep
+        have h0 := (hfwd _ hfc _ (Nat.mod_lt sc hctx.env.scPerCubby_pos)).2.1
+        dsimp only [rmFc] at h0
+        rw [Nat.mul_comm _ (vbaScPerCubby vp), hsc_dec] at h0
+        exact (h0.mp hc0).symm
+      · rw [Function.update_of_ne hx]
+    rw [harr_eq]
+    exact Memory.FramedTriple.pure (c := 42) ⟨hwf, VBAModifiesOnly.refl vp s, hrep, le_rfl⟩
+  · simp only [hc0, ↓reduceIte]
+    exact vbaRemoveCore_nonzero hctx hwf hrep hsc hc0
 
 /-- Closed non-vacuity check inhabiting `VBAWriteCtx`, `Memory.WellFormed`, `VarBitArrayRep`,
 and `vbaRemoveCoreGenProg_framedTriple` at `w = 266369`. -/
