@@ -20,8 +20,8 @@ Measuring the Fourier register returns some `y` with `y / q` close to a fraction
 `|y / q - c / r| ≤ 1 / (2q)`, `r ^ 2 < q` and `c` is coprime to `r`, then `c / r` is a
 continued-fraction convergent of `y / q`, so its denominator `r` is found among the convergent
 denominators of `y / q` (`Cslib.Quantum.exists_convergent_eq_of_abs_sub_le`). Shor takes
-`q` with `M ^ 2 ≤ q` for the modulus `M`; since the order `r` of a unit modulo `M` is less than
-`M`, this gives `r ^ 2 < q`. The step is Legendre's criterion
+`q` with `M ^ 2 ≤ q` for the modulus `M`; since the order `r` of a unit modulo `M ≥ 2` is less
+than `M`, this gives `r ^ 2 < q`. The step is Legendre's criterion
 (`Cslib.NumberTheory.ContinuedFractionsAndNegPell.legendre_convergent_of_lt_inv_two_sq_and_sharp`)
 applied to `1 / (2q) < 1 / (2r²)`.
 
@@ -61,14 +61,12 @@ theorem exists_convergent_eq_of_abs_sub_le {q r c : ℕ} {y : ℤ} (hr : 0 < r)
     ∃ k ≤ (ratCF ((y : ℚ) / q)).2.length,
       cfConvNum (ratCF ((y : ℚ) / q)).1 (ratCF ((y : ℚ) / q)).2 k = c ∧
       cfConvDen (ratCF ((y : ℚ) / q)).1 (ratCF ((y : ℚ) / q)).2 k = r := by
-  have hr2 : (0 : ℚ) < (r : ℚ) ^ 2 := by positivity
   have hlt : (2 * (q : ℚ))⁻¹ < (2 * (r : ℚ) ^ 2)⁻¹ := by
     have : ((r ^ 2 : ℕ) : ℚ) < q := by exact_mod_cast hrq
     push_cast at this
     gcongr
-  obtain ⟨k, hk, hnum, hden⟩ := (legendre_convergent_of_lt_inv_two_sq_and_sharp).1
+  exact (legendre_convergent_of_lt_inv_two_sq_and_sharp).1
     ((y : ℚ) / q) (c : ℤ) r hr (by simpa using hcop) (by push_cast; exact happrox.trans_lt hlt)
-  exact ⟨k, hk, hnum, hden⟩
 
 /-- The measurement `y = 5` from a register of size `q = 16` approximates `1 / 3` within
 `1 / 32`, and `1 / 3` is the convergent `[0; 3]` of `5 / 16 = [0; 3, 5]`. -/
