@@ -396,15 +396,15 @@ theorem exists_ratio_violation_of_lt {B : Nat} (A : DetStrategy (problem B)) {p 
       p * (problem B).scheduleCost false reqs states < q * A.cost false reqs := by
   have hB : 1 ≤ B := by grind
   obtain ⟨reqs, states, hv, hpos, hle⟩ := exists_witness hB A
-  exact ⟨reqs, states, hv,
-    nat_ratio_violation_of_mul_le (Nat.mul_comm (2 * B - 1) q ▸ hpq) hle hpos⟩
+  exact ⟨reqs, states, hv, nat_ratio_violation_of_linear_bound (I₀ := 0) (b := 0)
+    (Nat.mul_comm (2 * B - 1) q ▸ hpq) (Nat.zero_add _ ▸ hle)
+    (Nat.pos_of_mul_pos_left (Nat.lt_of_lt_of_le (Nat.mul_pos (by omega) hpos) hle))⟩
 
 /-- For `B ≥ 2`, no deterministic online ski-rental strategy is `(1, 0)`-competitive. -/
 theorem not_isCompetitive_one {B : Nat} (hB : 2 ≤ B) (A : DetStrategy (problem B)) :
-    ¬ A.IsCompetitive 1 0 :=
-  A.not_isCompetitive_of_violation (s₀ := false) rfl <|
-    A.not_isCompetitiveFrom_of_ratio_violation <|
-      exists_ratio_violation_of_lt A (p := 1) (q := 1) (by omega)
+    ¬ A.IsCompetitive 1 0 := fun h =>
+  not_competitive_of_ratio_violation
+    (exists_ratio_violation_of_lt A (p := 1) (q := 1) (by omega)) (h false rfl)
 
 /-- On the first `N` ski days every deterministic strategy behaves like a rent-then-buy strategy:
 there is a threshold `t` with `A.cost = (rentThenBuy B t).cost` on every `n ≤ N` days. Take `t`

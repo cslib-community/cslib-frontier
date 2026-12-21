@@ -622,23 +622,22 @@ further point, no deterministic online `k`-server strategy is `(c, b)`-competiti
 theorem not_isCompetitiveFrom_of_lt {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
     (hz : ∀ i, s₀ i ≠ z) (A : DetStrategy (problem M k)) {c : Nat} (hc : c < k) (b : Nat) :
     ¬ A.IsCompetitiveFrom s₀ c b :=
-  A.not_isCompetitiveFrom_of_ratio_violation <|
+  not_competitive_of_ratio_violation <|
     exists_ratio_violation M hs₀ hz A (p := c) (q := 1) (by rwa [Nat.mul_one]) b
 
 /-- On any metric with `k + 1` distinct points, no deterministic online `k`-server strategy is
 `(c, b)`-competitive for `c < k`. -/
 theorem not_isCompetitive_of_lt {s : Fin (k + 1) → α} (hs : Function.Injective s)
     (A : DetStrategy (problem M k)) {c : Nat} (hc : c < k) (b : Nat) :
-    ¬ A.IsCompetitive c b :=
-  A.not_isCompetitive_of_violation trivial <|
-    not_isCompetitiveFrom_of_lt M (s₀ := s ∘ Fin.castSucc) (hs.comp (Fin.castSucc_injective k))
-      (z := s (Fin.last k)) (fun i hi => (Fin.castSucc_lt_last i).ne (hs hi)) A hc b
+    ¬ A.IsCompetitive c b := fun h =>
+  not_isCompetitiveFrom_of_lt M (s₀ := s ∘ Fin.castSucc) (hs.comp (Fin.castSucc_injective k))
+    (z := s (Fin.last k)) (fun i hi => (Fin.castSucc_lt_last i).ne (hs hi)) A hc b (h _ trivial)
 
 /-- The lower bound also refutes competitiveness against offline schedules from arbitrary
 initial configurations. -/
 theorem not_isCompetitiveAnyInit_of_lt {s : Fin (k + 1) → α} (hs : Function.Injective s)
     (A : DetStrategy (problem M k)) {c : Nat} (hc : c < k) (b : Nat) :
-    ¬ A.IsCompetitiveAnyInit c b :=
-  A.not_isCompetitiveAnyInit_of_violation (not_isCompetitive_of_lt M hs A hc b)
+    ¬ A.IsCompetitiveAnyInit c b := fun h =>
+  not_isCompetitive_of_lt M hs A hc b h.toIsCompetitive
 
 end Cslib.DataStructure.KServer

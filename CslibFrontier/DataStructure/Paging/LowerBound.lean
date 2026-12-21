@@ -412,7 +412,7 @@ theorem exists_ratio_violation_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
     ∃ reqs offStates,
       (problem α k).ValidSchedule s₀ reqs offStates ∧
         p * (problem α k).scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs := by
-  refine A.exists_ratio_violation_of_family (N := k) (K := 1)
+  refine exists_ratio_violation_of_linear_bound (N := k) (K := 1)
     (I₀ := (k - 1) * (k - s₀.card) + (k - 1))
     (by rw [Nat.mul_one, Nat.mul_comm]; exact hpq) (fun n => ?_) b
   obtain ⟨reqs, offStates, -, hv, halg, hbound⟩ :=
@@ -428,7 +428,7 @@ theorem not_isCompetitiveFrom_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
     {s₀ : Finset α} (hs₀ : ValidCache k s₀) (hs₀_sub : s₀ ⊆ pages.toFinset)
     (A : DetStrategy (problem α k)) {c : Nat} (hc : c < k) (b : Nat) :
     ¬ A.IsCompetitiveFrom s₀ c b :=
-  A.not_isCompetitiveFrom_of_ratio_violation <|
+  not_competitive_of_ratio_violation <|
     exists_ratio_violation_of_lt hk hnodup hlen hs₀ hs₀_sub A (p := c) (q := 1)
       (by rwa [Nat.mul_one]) b
 
@@ -437,17 +437,17 @@ theorem not_isCompetitiveFrom_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
 theorem not_isCompetitive_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
     (hnodup : pages.Nodup) (hlen : pages.length = k + 1)
     (A : DetStrategy (problem α k)) {c : Nat} (hc : c < k) (b : Nat) :
-    ¬ A.IsCompetitive c b :=
-  A.not_isCompetitive_of_violation (validCache_empty k) <|
-    not_isCompetitiveFrom_of_lt hk hnodup hlen (validCache_empty k) (Finset.empty_subset _) A hc b
+    ¬ A.IsCompetitive c b := fun h =>
+  not_isCompetitiveFrom_of_lt hk hnodup hlen (validCache_empty k) (Finset.empty_subset _)
+    A hc b (h ∅ (validCache_empty k))
 
 /-- No deterministic online paging strategy over a universe containing `k + 1` distinct pages is
 `(c, b)`-competitive across arbitrary initial caches for any `c < k` and `b : Nat`. -/
 theorem not_isCompetitiveAnyInit_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
     (hnodup : pages.Nodup) (hlen : pages.length = k + 1)
     (A : DetStrategy (problem α k)) {c : Nat} (hc : c < k) (b : Nat) :
-    ¬ A.IsCompetitiveAnyInit c b :=
-  A.not_isCompetitiveAnyInit_of_violation (not_isCompetitive_of_lt hk hnodup hlen A hc b)
+    ¬ A.IsCompetitiveAnyInit c b := fun h =>
+  not_isCompetitive_of_lt hk hnodup hlen A hc b h.toIsCompetitive
 
 /-! ### Canonical `Fin (k + 1)` specializations -/
 

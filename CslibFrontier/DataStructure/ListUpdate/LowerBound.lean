@@ -145,43 +145,52 @@ theorem exists_ratio_violation_of_lt (A : DetStrategy (problem α)) {s₀ : List
     (b : Nat) :
     ∃ reqs states, (problem α).ValidSchedule s₀ reqs states ∧
       p * (problem α).scheduleCost s₀ reqs states + b < q * A.cost s₀ reqs := by
-  have ⟨x₀⟩ : Nonempty α := Fintype.card_pos_iff.1 (Nat.pos_of_ne_zero fun h => by
-    simp only [h, Nat.mul_zero, Nat.zero_mul, Nat.not_lt_zero] at hpq)
-  refine exists_ratio_violation_of_scaled_family (A_opt := 2) (B_opt := Fintype.card α + 1)
-    (A_alg := 1) (B_alg := Fintype.card α) (I₀ := inversions s₀ s₀.reverse)
-    (by simpa only [Nat.mul_one, Nat.mul_comm q] using hpq) (fun m => ?_) b
-  set reqs := cruelRequests x₀ A s₀ m
-  have halg := le_cost_cruelRequests x₀ A hs₀ m
+  have hcard : 0 < Fintype.card α := Nat.pos_of_ne_zero fun h => by
+    simp only [h, Nat.mul_zero, Nat.zero_mul, Nat.not_lt_zero] at hpq
+  have ⟨x₀⟩ : Nonempty α := Fintype.card_pos_iff.1 hcard
+  refine exists_ratio_violation_of_linear_bound (N := 2 * Fintype.card α) (K := Fintype.card α + 1)
+    (I₀ := Fintype.card α * inversions s₀ s₀.reverse) (Nat.mul_comm _ q ▸ hpq) (fun t => ?_) b
+  set reqs := cruelRequests x₀ A s₀ (t + 1)
+  have halg := le_cost_cruelRequests x₀ A hs₀ (t + 1)
   have hc₁ := scheduleCost_static_le s₀ s₀ reqs
   have hc₂ := scheduleCost_static_le s₀ s₀.reverse reqs
-  have hsum := length_cruelRequests x₀ A s₀ m ▸ sum_idxOf_add_sum_idxOf_reverse hs₀ reqs
+  have hsum := length_cruelRequests x₀ A s₀ (t + 1) ▸ sum_idxOf_add_sum_idxOf_reverse hs₀ reqs
   rw [inversions_self, Nat.zero_add] at hc₁
-  by_cases hcmp : (problem α).scheduleCost s₀ reqs (List.replicate reqs.length s₀) ≤
-      (problem α).scheduleCost s₀ reqs (List.replicate reqs.length s₀.reverse)
-  · exact ⟨reqs, _, validSchedule_static hs₀ hs₀ reqs, by omega, by rwa [Nat.one_mul]⟩
-  · exact ⟨reqs, _, validSchedule_static hs₀ hs₀.reverse reqs, by omega, by rwa [Nat.one_mul]⟩
+  obtain ⟨states, hv, hO⟩ : ∃ states, (problem α).ValidSchedule s₀ reqs states ∧
+      2 * (problem α).scheduleCost s₀ reqs states ≤
+        (t + 1) * (Fintype.card α + 1) + inversions s₀ s₀.reverse :=
+    if hcmp : (problem α).scheduleCost s₀ reqs (List.replicate reqs.length s₀) ≤
+        (problem α).scheduleCost s₀ reqs (List.replicate reqs.length s₀.reverse) then
+      ⟨_, validSchedule_static hs₀ hs₀ reqs, by omega⟩
+    else ⟨_, validSchedule_static hs₀ hs₀.reverse reqs, by omega⟩
+  have h1 := Nat.mul_le_mul_left (Fintype.card α) hO
+  rw [Nat.mul_left_comm, ← Nat.mul_assoc, Nat.mul_add, Nat.add_comm, Nat.mul_comm (t + 1),
+    Nat.mul_left_comm (Fintype.card α) (Fintype.card α + 1),
+    Nat.mul_comm (Fintype.card α) (t + 1)] at h1
+  exact ⟨reqs, states, hv, h1.trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ halg) _),
+    Nat.lt_of_succ_le ((Nat.le_mul_of_pos_right _ hcard).trans halg)⟩
 
 /-- No deterministic online list-update strategy is `(c, b)`-competitive from an initial
 arrangement `s₀` when `c (n + 1) < 2 n`. -/
 theorem not_isCompetitiveFrom_of_lt (A : DetStrategy (problem α)) {s₀ : List α}
     (hs₀ : IsArrangement s₀) {c : Nat} (hc : c * (Fintype.card α + 1) < 2 * Fintype.card α)
     (b : Nat) : ¬ A.IsCompetitiveFrom s₀ c b :=
-  A.not_isCompetitiveFrom_of_ratio_violation <|
+  not_competitive_of_ratio_violation <|
     exists_ratio_violation_of_lt A hs₀ (p := c) (q := 1) (by rwa [Nat.mul_one]) b
 
 /-- No deterministic online list-update strategy is `(c, b)`-competitive when
 `c (n + 1) < 2 n`. -/
 theorem not_isCompetitive_of_lt (A : DetStrategy (problem α)) {c : Nat}
     (hc : c * (Fintype.card α + 1) < 2 * Fintype.card α) (b : Nat) : ¬ A.IsCompetitive c b :=
-  A.not_isCompetitive_of_violation isArrangement_univ_toList
-    (not_isCompetitiveFrom_of_lt A isArrangement_univ_toList hc b)
+  fun h => not_isCompetitiveFrom_of_lt A isArrangement_univ_toList hc b
+    (h _ isArrangement_univ_toList)
 
 /-- No deterministic online list-update strategy is `(c, b)`-competitive across arbitrary initial
 arrangements when `c (n + 1) < 2 n`. -/
 theorem not_isCompetitiveAnyInit_of_lt (A : DetStrategy (problem α)) {c : Nat}
     (hc : c * (Fintype.card α + 1) < 2 * Fintype.card α) (b : Nat) :
     ¬ A.IsCompetitiveAnyInit c b :=
-  A.not_isCompetitiveAnyInit_of_violation (not_isCompetitive_of_lt A hc b)
+  fun h => not_isCompetitive_of_lt A hc b h.toIsCompetitive
 
 /-- Over at least two items, no deterministic online list-update strategy is `(1, b)`-competitive
 for any additive constant `b`. -/
