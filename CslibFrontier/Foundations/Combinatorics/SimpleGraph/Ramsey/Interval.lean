@@ -37,7 +37,7 @@ Reuses `Cslib.Combinatorics.ChordalAndPerfectGraphs.IsIntervalGraph` (integer in
 graphs, which coincide with real interval graphs on finite vertex sets via endpoint rank
 compression), Lovász's perfection product bound (`lovasz_isPerfect_iff_card_le`), Caro–Wei
 (`caro_wei_le_maxIndepCard`), and Kőnig's bipartite matching–vertex-cover duality via crown
-decomposition (`exists_isCrown_forall_isCrown_eq_empty`, `exists_isMatchingInto_or_exists_card_lt`).
+decomposition (`exists_isVertexCover_isMatchingInto`).
 
 ## Main definitions
 
@@ -851,49 +851,15 @@ theorem clusterRamsey_two {M : ℕ} (hM : 1 ≤ M) : clusterRamsey 2 M = (M - 1)
   let V := Fin (clusterRamsey 2 M)
   let cl : Fin 2 → V → Finset V := fun i v => insert v ((G i).neighborFinset v)
   let B : SimpleGraph (Finset V ⊕ Finset V) :=
-    { Adj := fun x y => match x, y with
-        | .inl A, .inr B' | .inr B', .inl A => ∃ v : V, cl 0 v = A ∧ cl 1 v = B'
-        | _, _ => False
-      symm := ⟨fun x y h => by cases x <;> cases y <;> exact h⟩
-      loopless := ⟨fun x h => by cases x <;> exact h⟩ }
-  obtain ⟨C, H, hCH, hfree⟩ := exists_isCrown_forall_isCrown_eq_empty (G := B)
-  set Res : Set (Finset V ⊕ Finset V) := (↑C ∪ ↑H : Set (Finset V ⊕ Finset V))ᶜ
-  set B' := B.induce Res
-  let L' : Finset Res := Finset.univ.filter fun v => v.val.isLeft
-  have hL'_ind : B'.IsIndepSet (L' : Set Res) := fun u hu v hv _ huv => by
-    cases hu' : u.val <;> cases hv' : v.val <;> simp_all [L', B', B]
-  obtain ⟨m', hm'⟩ : ∃ m', IsMatchingInto B' L' L'ᶜ m' :=
-    (exists_isMatchingInto_or_exists_card_lt L' L'ᶜ).resolve_right fun ⟨S, hSL', hSlt⟩ => by
-      have hN : (S.biUnion fun v => B'.neighborFinset v) ⊆ L'ᶜ := fun w hw => by
-        rcases Finset.mem_biUnion.mp hw with ⟨u, huS, huw⟩
-        have hadj := (B'.mem_neighborFinset u w).mp huw
-        exact Finset.mem_compl.mpr fun hwL => hL'_ind (hSL' huS) hwL hadj.ne hadj
-      rw [Finset.inter_eq_left.mpr hN] at hSlt
-      obtain ⟨C', H', -, hC'ne, hC'H'⟩ := exists_isCrown_of_card_lt (hL'_ind.mono hSL') hSlt
-      exact hC'ne.ne_empty (hfree C' H' hC'H')
-  obtain ⟨mH, hmH⟩ := hCH.exists_isMatchingInto
-  obtain ⟨m₁, hm₁⟩ := hm'.map_subtype
-  have hnotCH : ∀ {X : Finset Res} {x : Finset V ⊕ Finset V},
-      x ∈ X.map (Function.Embedding.subtype _) → x ∉ C ∧ x ∉ H := fun hx => by
-    obtain ⟨y, _, rfl⟩ := Finset.mem_map.mp hx
-    exact ⟨fun h => y.property (Or.inl h), fun h => y.property (Or.inr h)⟩
-  let Cov := H ∪ L'.map (Function.Embedding.subtype _)
-  let Pat := C ∪ L'ᶜ.map (Function.Embedding.subtype _)
-  obtain ⟨m, hm⟩ := hmH.union hm₁ (Finset.disjoint_left.mpr fun _ hxC hx => (hnotCH hx).left hxC)
-  have hdisj : Disjoint Cov Pat := by
-    rw [Finset.disjoint_union_left, Finset.disjoint_union_right, Finset.disjoint_union_right]
-    exact ⟨⟨hCH.disjoint, Finset.disjoint_left.mpr fun _ hxH hx => (hnotCH hx).right hxH⟩,
-      Finset.disjoint_left.mpr fun _ hx hxC => (hnotCH hx).left hxC,
-      (Finset.disjoint_map _).mpr disjoint_compl_right⟩
-  have hmatch_wit : ∀ x : {x // x ∈ Cov}, ∃ v : V,
-      (x.val = .inl (cl 0 v) ∧ m x.val = .inr (cl 1 v)) ∨
-      (x.val = .inr (cl 1 v) ∧ m x.val = .inl (cl 0 v)) := fun ⟨x, hxCov⟩ => by
-    generalize hmx : m x = y
-    have hadj : B.Adj x y := hmx ▸ hm.adj x hxCov
-    cases x <;> cases y <;> try exact hadj.elim
-    · exact match hadj with | ⟨v, h0, h1⟩ => ⟨v, Or.inl ⟨congrArg _ h0.symm, congrArg _ h1.symm⟩⟩
-    · exact match hadj with | ⟨v, h0, h1⟩ => ⟨v, Or.inr ⟨congrArg _ h1.symm, congrArg _ h0.symm⟩⟩
-  choose f hf using hmatch_wit
+    { Adj := fun x y => ∃ v : V,
+        (x = .inl (cl 0 v) ∧ y = .inr (cl 1 v)) ∨ (x = .inr (cl 1 v) ∧ y = .inl (cl 0 v))
+      symm := ⟨fun _ _ ⟨v, h⟩ => ⟨v, h.elim (Or.inr ∘ And.symm) (Or.inl ∘ And.symm)⟩⟩
+      loopless := ⟨fun _ ⟨_, h⟩ => by rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> cases h⟩ }
+  obtain ⟨Cov, Pat, m, hCov, hdisj, hm⟩ := exists_isVertexCover_isMatchingInto (G := B)
+    (L := Finset.univ.filter fun x => x.isLeft)
+    (fun _ hu _ hv _ ⟨_, h⟩ => by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all)
+    (fun _ _ ⟨_, h⟩ => by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp)
+  choose f hf using fun x : {x // x ∈ Cov} => hm.adj x.val x.property
   have huniq_cl : ∀ {x₁ x₂ : {x // x ∈ Cov}} (i : Fin 2), cl i (f x₁) = cl i (f x₂) → x₁ = x₂ :=
     fun {x₁ x₂} i hcl => by
       have hstep : ∀ {w}, (w = x₁.val ∨ w = m x₁.val) → (w = x₂.val ∨ w = m x₂.val) → x₁ = x₂ := by
@@ -918,17 +884,10 @@ theorem clusterRamsey_two {M : ℕ} (hM : 1 ≤ M) : clusterRamsey 2 M = (M - 1)
     rcases Finset.mem_image.mp (hUS (Finset.mem_coe.mp ha)) with ⟨x₁, _, rfl⟩
     rcases Finset.mem_image.mp (hUS (Finset.mem_coe.mp hb)) with ⟨x₂, _, rfl⟩
     exact huv (congrArg f (huniq_cl i ((cluster_closedNhbd_eq_iff (hG i) _ _).mpr (Or.inr hadj))))
-  have hcov : (Finset.univ : Finset V) ⊆ Cov.biUnion (Sum.elim id id) := fun v _ => by
-    by_cases ha : Sum.inl (cl 0 v) ∈ Cov
-    · exact Finset.mem_biUnion.mpr ⟨.inl (cl 0 v), ha, Finset.mem_insert_self v _⟩
-    · by_cases hb : Sum.inr (cl 1 v) ∈ Cov
-      · exact Finset.mem_biUnion.mpr ⟨.inr (cl 1 v), hb, Finset.mem_insert_self v _⟩
-      · have haRes : Sum.inl (cl 0 v) ∈ Res := fun h => h.elim
-          (fun hC => hb (Finset.mem_union_left _ ((hCH.mem_head_iff _).mpr ⟨_, hC, ⟨v, rfl, rfl⟩⟩)))
-          (fun hH => ha (Finset.mem_union_left _ hH))
-        have hmemL' : (⟨.inl (cl 0 v), haRes⟩ : Res) ∈ L' :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩
-        exact absurd (Finset.mem_union_right _ (Finset.mem_map.mpr ⟨_, hmemL', rfl⟩)) ha
+  have hcov : (Finset.univ : Finset V) ⊆ Cov.biUnion (Sum.elim id id) := fun v _ =>
+    (hCov (show B.Adj (.inl (cl 0 v)) (.inr (cl 1 v)) from ⟨v, Or.inl ⟨rfl, rfl⟩⟩)).elim
+      (fun ha => Finset.mem_biUnion.mpr ⟨.inl (cl 0 v), ha, Finset.mem_insert_self v _⟩)
+      (fun hb => Finset.mem_biUnion.mpr ⟨.inr (cl 1 v), hb, Finset.mem_insert_self v _⟩)
   have hcl_le : ∀ (i : Fin 2) (v : V), (cl i v).card ≤ (M - 1) ^ 2 := fun i v => by
     rw [← card_coe_set (cl i v)]
     exact card_le_sq_of_isIntervalGraph_one
@@ -938,11 +897,10 @@ theorem clusterRamsey_two {M : ℕ} (hM : 1 ≤ M) : clusterRamsey 2 M = (M - 1)
     (Nat.mul_le_mul_right _ hCov_le)).trans_eq (by ring)
   rw [← Fintype.card_fin (clusterRamsey 2 M), ← Finset.card_univ]
   refine ((Finset.card_le_card hcov).trans Finset.card_biUnion_le).trans
-    ((Finset.sum_le_sum fun x hx => ?_).trans_eq (by rw [Finset.sum_const, smul_eq_mul]))
-  rcases (⟨f ⟨x, hx⟩, (hf ⟨x, hx⟩).imp And.left And.left⟩ :
-      ∃ v, x = .inl (cl 0 v) ∨ x = .inr (cl 1 v)) with ⟨v, rfl | rfl⟩
-  · exact hcl_le 0 v
-  · exact hcl_le 1 v
+    ((Finset.sum_le_sum fun x hx => (hf ⟨x, hx⟩).elim
+      (fun h => (congrArg (fun s => (Sum.elim id id s).card) h.1).trans_le (hcl_le 0 _))
+      (fun h => (congrArg (fun s => (Sum.elim id id s).card) h.1).trans_le (hcl_le 1 _))).trans_eq
+      (by rw [Finset.sum_const, smul_eq_mul]))
 
 private lemma pair_quad_step {N M k c : ℕ} {G₁ G₂ : SimpleGraph (Fin N)}
     [DecidableRel G₁.Adj] [DecidableRel G₂.Adj] (hH : HasNoHomogeneous ![G₁, G₂] M)
