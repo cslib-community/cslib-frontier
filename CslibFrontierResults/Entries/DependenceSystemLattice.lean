@@ -25,6 +25,7 @@ register_result "dependence-system-lattice-gap-theorem" where
   theorems := [
     Cslib.Language.isGreatest_nDependenceCore,
     Cslib.Language.nDependenceCore_eq_of_le,
+    Cslib.Language.isGreatest_sUnion_compl_subset,
     Cslib.Language.nDependenceCore_compl_eq_upperClosure,
     Cslib.Language.exists_minimal_compl_subset,
     Cslib.Language.isLeast_compl_subset_iff,
@@ -51,5 +52,7 @@ register_result "dependence-system-lattice-gap-theorem" where
     Sub_ℵ₀-determined; (d) uses finite character. Lemma 7.1's maximum, the nonempty sets, is \
     stated for 2 ≤ n, since for n ≤ 1 only ∅ is an n-dependence system. Theorem 7.5(a) is \
     stated for every E contained in all Dᵢ. Theorem 7.6(b) is stated as a proper inclusion \
-    beyond every finite bound, for a dependence system that is no n-dependence system with \
-    natural n. Not covered: the infix/outfix collapse of Example 7.2."
+    beyond m for a dependence system that is not an m-dependence system; for one that is no \
+    n-dependence system with natural n, this gives a proper inclusion beyond every bound. \
+    Proposition 7.2 is stated for one family 𝔻ⱼ at a time. Not covered: the \
+    infix/outfix collapse of Example 7.2."

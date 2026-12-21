@@ -35,9 +35,10 @@ class `𝓛` of subsets of a set `S`, which `n`-dependence systems `D` have `�
 * p. 563: the upward closure `compl(G)` of a family `G` of nonempty sets with fewer than `n`
   elements is an `n`-dependence system (`isNDependenceSystem_upperClosure`), and
   `D_𝓛^(n) ⊆ compl({L ∉ 𝓛 | 0 < |L| < n})` (`nDependenceCore_compl_subset_upperClosure`).
-* Theorem 7.2. Parts (a) and (b) are `IsNDependenceSystem.sUnion` together with
-  `isGreatest_nDependenceCore`: `Ψₙ(𝓛) = {D | D ⊆ 𝓛ᶜ}` and `ψₙ(𝓛) = {D | Dᶜ ⊆ 𝓛}` (over
-  `n`-dependence systems) are closed under unions, nonempty ones for `ψₙ(𝓛)`.
+* Theorem 7.2. (a) `Ψₙ(𝓛) = {D | D ⊆ 𝓛ᶜ}` (over `n`-dependence systems) is closed under
+  unions and has the maximum `D_𝓛^(n)` (`IsNDependenceSystem.sUnion`,
+  `isGreatest_nDependenceCore`). (b) `ψₙ(𝓛) = {D | Dᶜ ⊆ 𝓛}` is closed under nonempty unions
+  and has a maximum when it is nonempty (`isGreatest_sUnion_compl_subset`).
   (c) `D_𝓛^(n) = compl({L ∉ 𝓛 | 0 < |L| < n})` for a lower set `𝓛`
   (`nDependenceCore_compl_eq_upperClosure`). (d) Below every member of `ψₙ(𝓛)` there is a
   minimal one, by Zorn's lemma, if `𝓛` has finite character
@@ -48,13 +49,13 @@ class `𝓛` of subsets of a set `S`, which `n`-dependence systems `D` have `�
 
 For the classes `𝓛_{m,𝔻}` of `Cslib.Language.IsMIndependent` (pp. 565–566):
 
-* Proposition 7.2: `⋃ⱼ 𝓛_{mⱼ,𝔻ⱼ} ⊆ 𝓛_{m,⋃ⱼ 𝔻ⱼ}` if `m ≤ mⱼ` for all `j`
+* Proposition 7.2: `⋃ⱼ 𝓛_{mⱼ,𝔻ⱼ} ⊆ 𝓛_{m,⋃ⱼ 𝔻ⱼ}` if `m ≤ mⱼ` for all `j`, one `j` at a time
   (`IsMIndependent.sigma`).
 * Theorem 7.5(a): `𝓛_{m,𝔻} ⊆ 𝓛_{m,{⋀ᵢ Dᵢ}}`, for every `E ⊆ ⋂ᵢ Dᵢ` in place of the meet
   (`IsMIndependent.of_subset_iInter`).
-* Theorem 7.6(b): if a dependence system `D` is not an `n`-dependence system for any natural `n`,
-  the sequence `𝓛_{m,{D}}` has a proper inclusion beyond every `m`
-  (`exists_lt_isMIndependent_not_isMIndependent`).
+* Theorem 7.6(b): if a dependence system `D` is not an `m`-dependence system, the sequence
+  `𝓛_{m,{D}}` has a proper inclusion beyond `m`; so beyond every `m` when `D` is not an
+  `n`-dependence system for any natural `n` (`exists_lt_isMIndependent_not_isMIndependent`).
 
 The bound `n` is a natural number throughout; the chapter also allows `n = ℵ₀`. Where the
 chapter assumes `𝓛` to be `Sub_ℵ₀`-determined, that is, of finite character, parts (c) and (e)
@@ -73,9 +74,11 @@ nonempty; `ψₙ(∅)` is empty, since the empty set is independent for every de
   (Lemma 7.1).
 * `Cslib.Language.nDependenceCore_mono`, `Cslib.Language.nDependenceCore_eq_of_le`
   (Lemma 7.2).
+* `Cslib.Language.isGreatest_sUnion_compl_subset` (Theorem 7.2(b)).
 * `Cslib.Language.nDependenceCore_compl_eq_upperClosure`,
   `Cslib.Language.exists_minimal_compl_subset`, `Cslib.Language.isLeast_compl_subset_iff`
-  (Theorem 7.2(c)–(e)).
+  (Theorem 7.2(c)–(e)); Theorem 7.2(a) is `Cslib.Language.isGreatest_nDependenceCore` applied
+  to `𝓛ᶜ`.
 * `Cslib.Language.compl_ne_of_ssubset_compl_nDependenceCore` (Theorem 7.3).
 * `Cslib.Language.IsMIndependent.sigma`, `Cslib.Language.IsMIndependent.of_subset_iInter`,
   `Cslib.Language.exists_lt_isMIndependent_not_isMIndependent` (Proposition 7.2, Theorem 7.5(a),
@@ -161,6 +164,16 @@ theorem nDependenceCore_eq_of_le (hnm : n ≤ m) (h : (nDependenceCore n 𝓛ᶜ
     have := (isGreatest_nDependenceCore n 𝓛ᶜ).1.1
     rwa [← compl_compl (nDependenceCore n 𝓛ᶜ), h] at this
   rw [nDependenceCore_eq_self_iff.mpr (hn.mono hnm), nDependenceCore_eq_self_iff.mpr hn]
+
+/-- **[JurgensenKonstantinidis1997, Theorem 7.2(b)]** If some `n`-dependence system `D` has
+`𝓛_D ⊆ 𝓛`, then the union of all of them is the largest such `n`-dependence system. The family
+`ψₙ(𝓛)` of these systems is closed under nonempty unions by `IsNDependenceSystem.sUnion`. -/
+theorem isGreatest_sUnion_compl_subset (h : ∃ D, IsNDependenceSystem n D ∧ Dᶜ ⊆ 𝓛) :
+    IsGreatest {D | IsNDependenceSystem n D ∧ Dᶜ ⊆ 𝓛}
+      (⋃₀ {D | IsNDependenceSystem n D ∧ Dᶜ ⊆ 𝓛}) :=
+  let ⟨D₀, hD₀⟩ := h
+  ⟨⟨.sUnion fun _ h => h.1, fun _ hL => hD₀.2 fun hL₀ => hL ⟨D₀, hD₀, hL₀⟩⟩,
+    fun _ h => Set.subset_sUnion_of_mem h⟩
 
 /-- [JurgensenKonstantinidis1997, §7, p. 563] The upward closure `compl(G)` of a family `G` of
 nonempty sets with fewer than `n` elements is an `n`-dependence system. -/
@@ -293,14 +306,13 @@ theorem compl_ne_of_ssubset_compl_nDependenceCore {𝓛₁ : Set (Set S)} (h₁ 
   exact h₂.2 (Set.compl_subset_compl.mpr
     ((isGreatest_nDependenceCore n 𝓛ᶜ).2 ⟨hD, Set.subset_compl_comm.mp h₁⟩))
 
-/-- **[JurgensenKonstantinidis1997, Proposition 7.2, finite bounds]** If `m ≤ mⱼ` for all `j`,
-then `⋃ⱼ 𝓛_{mⱼ,𝔻ⱼ} ⊆ 𝓛_{m,⋃ⱼ 𝔻ⱼ}`. The union of the families `𝔻ⱼ` is indexed by the sigma
-type of their index types. -/
+/-- **[JurgensenKonstantinidis1997, Proposition 7.2, finite bounds]** If `m ≤ m'`, then
+`𝓛_{m',𝔻ⱼ} ⊆ 𝓛_{m,⋃ⱼ 𝔻ⱼ}`; so `⋃ⱼ 𝓛_{mⱼ,𝔻ⱼ} ⊆ 𝓛_{m,⋃ⱼ 𝔻ⱼ}` when `m ≤ mⱼ` for all `j`. The
+union of the families `𝔻ⱼ` is indexed by the sigma type of their index types. -/
 theorem IsMIndependent.sigma {J : Type*} {ι : J → Type*} {D : ∀ j, ι j → Set (Set S)}
-    {m : ℕ} {m' : J → ℕ} (hm : ∀ j, m ≤ m' j) {L : Set S} {j : J}
-    (h : IsMIndependent (m' j) (D j) L) :
+    {m m' : ℕ} (hm : m ≤ m') {L : Set S} {j : J} (h : IsMIndependent m' (D j) L) :
     IsMIndependent m (fun p : Σ j, ι j => D p.1 p.2) L := fun L' hL' hc =>
-  let ⟨i, hi⟩ := h.anti (hm j) L' hL' hc
+  let ⟨i, hi⟩ := h.anti hm L' hL' hc
   ⟨⟨j, i⟩, hi⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 7.5(a)]** `𝓛_{m,𝔻} ⊆ 𝓛_{m,{E}}` for every `E`
@@ -313,17 +325,18 @@ theorem IsMIndependent.of_subset_iInter {ι : Type*} {m : ℕ} {D : ι → Set (
   ⟨(), fun hE' => hi (Set.mem_iInter.mp (hE hE') i)⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 7.6(b), finite bounds]** If a dependence system `D`
-is not an `n`-dependence system for any natural `n`, then the sequence
-`𝓛_{2,{D}} ⊇ 𝓛_{3,{D}} ⊇ ⋯` has infinitely many proper inclusions: beyond every `m` there is a
-proper one. Since `𝓛_D = 𝓛_{D'}` iff `D = D'`, the hypothesis says that `𝓛_D ≠ 𝓛_{D'}` for
-every `n`-dependence system `D'` with `n < ℵ₀`. -/
+is not an `m`-dependence system, then the sequence `𝓛_{m,{D}} ⊇ 𝓛_{m+1,{D}} ⊇ ⋯` has a proper
+inclusion. So if `D` is not an `n`-dependence system for any natural `n`, the sequence
+`𝓛_{2,{D}} ⊇ 𝓛_{3,{D}} ⊇ ⋯` has infinitely many proper inclusions. Since `𝓛_D = 𝓛_{D'}`
+iff `D = D'`, that hypothesis says that `𝓛_D ≠ 𝓛_{D'}` for every `n`-dependence system `D'`
+with `n < ℵ₀`. -/
 theorem exists_lt_isMIndependent_not_isMIndependent (hD : IsDependenceSystem D)
-    (hnot : ∀ n : ℕ, ¬ IsNDependenceSystem n D) (m : ℕ) :
+    (hnot : ¬ IsNDependenceSystem m D) :
     ∃ m' > m, ∃ L, IsMIndependent m (fun _ : Unit => D) L ∧
       ¬ IsMIndependent m' (fun _ : Unit => D) L := by
   by_contra h
   push Not at h
-  refine hnot m ?_
+  refine hnot ?_
   have hup := isNDependenceSystem_upperClosure (n := m) (G := {L | L ∈ D ∧ L.encard < m})
     fun L hL => ⟨Set.ne_empty_iff_nonempty.mp fun h => hD.empty_notMem (h ▸ hL.1), hL.2⟩
   suffices hDG : D = upperClosure {L | L ∈ D ∧ L.encard < m} by rwa [← hDG] at hup
