@@ -8,17 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Probability.FinDist
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import Mathlib.Tactic.Positivity
 
 /-!
 # Probability Lorenz Polygons, Support Functions, and Lorenz Products
 
-Core planar geometry, probability Lorenz polygons (`LorenzPolygon`), Minkowski-sum hulls,
-nonexpansive Euclidean projections, Farkas support-function containment in error boxes,
-distribution Lorenz hulls (`distLorenzPolygon`), and coordinate-wise Lorenz products
-(`lorenzProd`, `lorenzProdList`) from Steinberger and Zhang ([SteinbergerZhang2026], Sections 2,
-3, and 9, pp. 2–3, 7).
+General convex-geometric and finite-distribution foundations for probability Lorenz polygons
+(`LorenzPolygon`), Minkowski-sum hulls, nonexpansive Euclidean projections, Hahn–Banach
+support-function containment in error boxes, distribution Lorenz hulls (`distLorenzPolygon`), and
+coordinate-wise Lorenz products (`lorenzProd`, `lorenzProdList`), motivated by Steinberger and Zhang
+([SteinbergerZhang2026], Sections 2, 3, and 9, pp. 2–3, 7).
 
 ## Main definitions
 
@@ -36,14 +35,15 @@ distribution Lorenz hulls (`distLorenzPolygon`), and coordinate-wise Lorenz prod
 ## Main results
 
 * `Cslib.Analysis.Convex.LorenzHull.LorenzPolygon.mem_hull_add_errBox_iff_forall_dot2_le`,
-  `LorenzPolygon.hull_subset_add_errBox_iff`: Farkas support-function characterization of
-  containment in `L.hull + errBox δ`.
+  `LorenzPolygon.hull_subset_add_errBox_iff`: support-function characterization of containment in
+  `L.hull + errBox δ`.
 * `Cslib.Analysis.Convex.LorenzHull.mem_hull_lorenzProd_iff`, `hull_lorenzProd_comm`,
   `hull_lorenzProd_assoc`, `hull_lorenzProd_mono`, `hull_distLorenzPolygon_prod`: algebraic and
   order properties of the Lorenz product (Sections 2–3, Eq. (2), pp. 2–3).
-* `Cslib.Analysis.Convex.LorenzHull.mem_lorenzProd_of_factorization`: Lemma 2 (p. 3).
+* `Cslib.Analysis.Convex.LorenzHull.mem_lorenzProd_of_factorization`: polygon factorization
+  building block (Lemma 2, p. 3).
 * `Cslib.Analysis.Convex.LorenzHull.lorenzProd_subset_add_errBox`,
-  `lorenzProdList_subset_add_errBox`: Lemma 7 (p. 7).
+  `lorenzProdList_subset_add_errBox`: error-box stability of Lorenz products (Lemma 7, p. 7).
 
 ## References
 
@@ -54,70 +54,9 @@ distribution Lorenz hulls (`distLorenzPolygon`), and coordinate-wise Lorenz prod
 public section
 
 open scoped BigOperators Pointwise
-open Cslib.Probability Matrix
+open Cslib.Probability
 
 namespace Cslib.Analysis.Convex.LorenzHull
-
-private theorem list_sum_eq_fin_sum {M : Type*} [AddCommMonoid M] (l : List M) :
-    l.sum = ∑ i : Fin l.length, l[i] := by
-  induction l with
-  | nil => simp only [List.sum_nil, List.length_nil, Finset.univ_eq_empty, Finset.sum_empty]
-  | cons a t ih =>
-    rw [List.sum_cons, ih]
-    exact (Fin.sum_univ_succ fun i : Fin (a :: t).length => (a :: t)[i]).symm
-
-/-- Rewrites `(l.map f).sum` as a finite sum over `Fin l.length`. -/
-theorem list_map_sum_eq_fin_sum {α M : Type*} [AddCommMonoid M] (l : List α) (f : α → M) :
-    (l.map f).sum = ∑ i : Fin l.length, f l[i] := by
-  induction l with
-  | nil => simp only [List.map_nil, List.sum_nil, List.length_nil, Finset.univ_eq_empty,
-      Finset.sum_empty]
-  | cons a t ih =>
-    rw [List.map_cons, List.sum_cons, ih]
-    exact (Fin.sum_univ_succ fun i : Fin (a :: t).length => f (a :: t)[i]).symm
-
-/-- Permuting a list preserves its sum in an additive commutative monoid. -/
-theorem list_perm_sum_eq {M : Type*} [AddCommMonoid M] {l₁ l₂ : List M}
-    (h : l₁.Perm l₂) : l₁.sum = l₂.sum := by
-  induction h with
-  | nil => rfl
-  | cons x _ ih => simp only [List.sum_cons, ih]
-  | swap x y l => simp only [List.sum_cons]; abel
-  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-
-private theorem list_map_add_sum {α M : Type*} [AddCommMonoid M] (l : List α) (f g : α → M) :
-    (l.map fun x => f x + g x).sum = (l.map f).sum + (l.map g).sum := by
-  induction l with
-  | nil => simp only [List.map_nil, List.sum_nil, add_zero]
-  | cons a t ih =>
-    rw [List.map_cons, List.sum_cons, ih, List.map_cons, List.sum_cons, List.map_cons,
-      List.sum_cons]
-    abel
-
-private theorem list_flatMap_map_sum {α β M : Type*} [AddCommMonoid M]
-    (l₁ : List α) (l₂ : List β) (g : α → β → M) :
-    (l₁.flatMap fun a => l₂.map fun b => g a b).sum =
-      (l₂.map fun b => (l₁.map fun a => g a b).sum).sum := by
-  induction l₁ with
-  | nil =>
-    rw [List.flatMap_nil, List.sum_nil]
-    induction l₂ with
-    | nil => rfl
-    | cons _ _ ih => rw [List.map_cons, List.sum_cons, List.map_nil, List.sum_nil, zero_add, ih]
-  | cons a t ih =>
-    rw [List.flatMap_cons, List.sum_append, ih]
-    have harg : (fun b : β => ((a :: t).map fun a' => g a' b).sum) =
-        (fun b : β => g a b + (t.map fun a' => g a' b).sum) := by
-      ext b
-      simp only [List.map_cons, List.sum_cons]
-    rw [harg, list_map_add_sum]
-
-private theorem finset_univ_toList_map_sum {α M : Type*} [Fintype α] [AddCommMonoid M]
-    (f : α → M) :
-    ((Finset.univ : Finset α).toList.map f).sum = ∑ x : α, f x := by
-  change ((Finset.univ : Finset α).toList.map f).sum =
-    ((Finset.univ : Finset α).val.map f).sum
-  rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
 
 /-! ### Planar geometry and error boxes -/
 
@@ -139,7 +78,7 @@ private theorem finset_univ_toList_map_sum {α M : Type*} [Fintype α] [AddCommM
 /-- Closed planar `ℓ_∞` error box `E_δ = [-δ, δ]²` ([SteinbergerZhang2026], Section 2, p. 2). -/
 @[expose] def errBox (δ : ℝ) : Set (ℝ × ℝ) := {p | |p.1| ≤ δ ∧ |p.2| ≤ δ}
 
-@[simp, scoped grind =]
+@[scoped simp, scoped grind =]
 theorem dot2_def (u v : ℝ × ℝ) : dot2 u v = u.1 * v.1 + u.2 * v.2 := rfl
 
 @[simp, scoped grind =]
@@ -160,7 +99,7 @@ theorem mem_errBox {δ : ℝ} {p : ℝ × ℝ} : p ∈ errBox δ ↔ |p.1| ≤ �
 /-- Planar 2D determinant `a.1 * b.2 - a.2 * b.1`. -/
 @[expose] def det2 (a b : ℝ × ℝ) : ℝ := a.1 * b.2 - a.2 * b.1
 
-@[simp, scoped grind =]
+@[scoped simp, scoped grind =]
 theorem det2_def (a b : ℝ × ℝ) : det2 a b = a.1 * b.2 - a.2 * b.1 := rfl
 
 /-- The 2D determinant of a vector with itself vanishes. -/
@@ -171,14 +110,14 @@ theorem det2_self (v : ℝ × ℝ) : det2 v v = 0 := by
 /-- Slope preorder `a.2 / a.1 ≤ b.2 / b.1` written division-free as `a.2 * b.1 ≤ b.2 * a.1`. -/
 @[expose] def slopeLe (a b : ℝ × ℝ) : Prop := a.2 * b.1 ≤ b.2 * a.1
 
-/-- `dot2` is symmetric. -/
-theorem dot2_comm (u v : ℝ × ℝ) : dot2 u v = dot2 v u := by
-  simp only [dot2_def]
-  ring
-
 /-- `dot2` is additive in the right argument. -/
 theorem dot2_add_right (u v w : ℝ × ℝ) : dot2 u (v + w) = dot2 u v + dot2 u w := by
   simp only [dot2_def, Prod.fst_add, Prod.snd_add]
+  ring
+
+/-- `dot2` pulls out scalar multiplication on the left. -/
+theorem dot2_smul_left (c : ℝ) (u v : ℝ × ℝ) : dot2 (c • u) v = c * dot2 u v := by
+  simp only [dot2_def, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
   ring
 
 /-- `dot2` pulls out scalar multiplication on the right. -/
@@ -195,6 +134,19 @@ theorem dot2_sum_right {ι : Type*} (u : ℝ × ℝ) (s : Finset ι) (f : ι →
       simp only [Finset.sum_empty, dot2_def, Prod.fst_zero, Prod.snd_zero, mul_zero, add_zero]
   | insert a s ha ih =>
     rw [Finset.sum_insert ha, dot2_add_right, ih, Finset.sum_insert ha]
+
+/-- If a planar vector `u` takes both strictly positive and strictly negative inner products
+against nonnegative vectors `v, w ∈ ℝ≥0²`, then `u` has strictly opposite-signed coordinates. -/
+theorem opp_sign_of_dot2_pos_neg {u v w : ℝ × ℝ}
+    (hv : 0 ≤ v.1 ∧ 0 ≤ v.2) (hw : 0 ≤ w.1 ∧ 0 ≤ w.2)
+    (hvpos : 0 < dot2 u v) (hwneg : dot2 u w < 0) :
+    (u.1 < 0 ∧ 0 < u.2) ∨ (0 < u.1 ∧ u.2 < 0) := by
+  simp only [dot2_def] at hvpos hwneg
+  rcases lt_or_ge u.1 0 with hu1 | hu1 <;> rcases lt_or_ge u.2 0 with hu2 | hu2
+  · nlinarith [hv.1, hv.2]
+  · exact Or.inl ⟨hu1, lt_of_le_of_ne hu2 fun h => by rw [← h] at hvpos; nlinarith [hv.1]⟩
+  · exact Or.inr ⟨lt_of_le_of_ne hu1 fun h => by rw [← h] at hvpos; nlinarith [hv.2], hu2⟩
+  · nlinarith [hw.1, hw.2]
 
 /-- `hadamard` is commutative. -/
 theorem hadamard_comm (u v : ℝ × ℝ) : hadamard u v = hadamard v u := by
@@ -224,13 +176,6 @@ theorem euclidDist_self (p : ℝ × ℝ) : euclidDist p p = 0 := by
   simp only [euclidDist, euclidDistSq_def, sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
     zero_pow, add_zero, Real.sqrt_zero]
 
-/-- `euclidDist` is symmetric. -/
-theorem euclidDist_comm (p q : ℝ × ℝ) : euclidDist p q = euclidDist q p := by
-  unfold euclidDist
-  congr 1
-  simp only [euclidDistSq_def]
-  ring
-
 /-- Squaring `euclidDist` recovers `euclidDistSq`. -/
 theorem sq_euclidDist (p q : ℝ × ℝ) : euclidDist p q ^ 2 = euclidDistSq p q :=
   Real.sq_sqrt (euclidDistSq_nonneg p q)
@@ -242,57 +187,18 @@ theorem dot2_le_euclid_mul (a b : ℝ × ℝ) :
   have hb : 0 ≤ b.1 ^ 2 + b.2 ^ 2 := by positivity
   rw [← Real.sqrt_mul ha]
   refine Real.le_sqrt_of_sq_le ?_
-  have hlag : (a.1 * b.1 + a.2 * b.2) ^ 2 + (a.1 * b.2 - a.2 * b.1) ^ 2 =
-      (a.1 ^ 2 + a.2 ^ 2) * (b.1 ^ 2 + b.2 ^ 2) := by ring
   simp only [dot2_def]
   nlinarith [sq_nonneg (a.1 * b.2 - a.2 * b.1)]
-
-/-- Triangle inequality for planar Euclidean distance `euclidDist`. -/
-theorem euclidDist_triangle (p q r : ℝ × ℝ) :
-    euclidDist p r ≤ euclidDist p q + euclidDist q r := by
-  have hcs := dot2_le_euclid_mul (p.1 - q.1, p.2 - q.2) (q.1 - r.1, q.2 - r.2)
-  have hsq : euclidDistSq p r ≤ (euclidDist p q + euclidDist q r) ^ 2 := by
-    have h1 := sq_euclidDist p q
-    have h2 := sq_euclidDist q r
-    simp only [euclidDistSq_def] at h1 h2 ⊢
-    simp only [dot2_def] at hcs
-    have h3 : (p.1 - r.1) ^ 2 + (p.2 - r.2) ^ 2 =
-        ((p.1 - q.1) ^ 2 + (p.2 - q.2) ^ 2) + ((q.1 - r.1) ^ 2 + (q.2 - r.2) ^ 2) +
-        2 * ((p.1 - q.1) * (q.1 - r.1) + (p.2 - q.2) * (q.2 - r.2)) := by ring
-    unfold euclidDist at h1 h2 ⊢
-    simp only [euclidDistSq_def] at h1 h2 ⊢
-    nlinarith
-  calc euclidDist p r
-      = Real.sqrt (euclidDistSq p r) := rfl
-    _ ≤ Real.sqrt ((euclidDist p q + euclidDist q r) ^ 2) := Real.sqrt_le_sqrt hsq
-    _ = euclidDist p q + euclidDist q r :=
-        Real.sqrt_sq (add_nonneg (euclidDist_nonneg p q) (euclidDist_nonneg q r))
-
-/-- Coordinate gap bounds by planar Euclidean distance. -/
-theorem abs_sub_fst_le_euclidDist (p q : ℝ × ℝ) : |p.1 - q.1| ≤ euclidDist p q := by
-  rw [euclidDist, ← Real.sqrt_sq_eq_abs]
-  exact Real.sqrt_le_sqrt (by simp only [euclidDistSq_def]; nlinarith [sq_nonneg (p.2 - q.2)])
-
-/-- Second-coordinate gap bound by planar Euclidean distance. -/
-theorem abs_sub_snd_le_euclidDist (p q : ℝ × ℝ) : |p.2 - q.2| ≤ euclidDist p q := by
-  rw [euclidDist, ← Real.sqrt_sq_eq_abs]
-  exact Real.sqrt_le_sqrt (by simp only [euclidDistSq_def]; nlinarith [sq_nonneg (p.1 - q.1)])
 
 /-- The error box `errBox δ` is convex for every `δ : ℝ`. -/
 theorem convex_errBox (δ : ℝ) : Convex ℝ (errBox δ) := by
   intro x hx y hy a b ha hb hab
-  simp only [mem_errBox, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
-  constructor
-  · calc |a * x.1 + b * y.1| ≤ |a * x.1| + |b * y.1| := abs_add_le _ _
-      _ = a * |x.1| + b * |y.1| := by rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
-      _ ≤ a * δ + b * δ := by gcongr; exacts [hx.1, hy.1]
-      _ = (a + b) * δ := by ring
-      _ = δ := by rw [hab, one_mul]
-  · calc |a * x.2 + b * y.2| ≤ |a * x.2| + |b * y.2| := abs_add_le _ _
-      _ = a * |x.2| + b * |y.2| := by rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
-      _ ≤ a * δ + b * δ := by gcongr; exacts [hx.2, hy.2]
-      _ = (a + b) * δ := by ring
-      _ = δ := by rw [hab, one_mul]
+  have hcoord : ∀ {u v : ℝ}, |u| ≤ δ → |v| ≤ δ → |a * u + b * v| ≤ δ := fun {u v} hu hv =>
+    calc |a * u + b * v| ≤ |a * u| + |b * v| := abs_add_le _ _
+      _ = a * |u| + b * |v| := by rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
+      _ ≤ a * δ + b * δ := by gcongr
+      _ = δ := by rw [← add_mul, hab, one_mul]
+  exact ⟨hcoord hx.1 hy.1, hcoord hx.2 hy.2⟩
 
 /-- Zero lies in `errBox δ` whenever `0 ≤ δ`. -/
 theorem zero_mem_errBox {δ : ℝ} (hδ : 0 ≤ δ) : (0, 0) ∈ errBox δ := by
@@ -309,34 +215,22 @@ theorem errBox_add_errBox {δ₁ δ₂ : ℝ} (h₁ : 0 ≤ δ₁) (h₂ : 0 ≤
       (abs_add_le a.2 b.2).trans (add_le_add ha.2 hb.2)⟩
   · intro hp
     by_cases hsum : δ₁ + δ₂ = 0
-    · have h10 : δ₁ = 0 := by linarith
-      have h20 : δ₂ = 0 := by linarith
-      have hp1 : p.1 = 0 := abs_nonpos_iff.mp (by simpa [hsum] using hp.1)
+    · have hp1 : p.1 = 0 := abs_nonpos_iff.mp (by simpa [hsum] using hp.1)
       have hp2 : p.2 = 0 := abs_nonpos_iff.mp (by simpa [hsum] using hp.2)
       refine ⟨(0, 0), zero_mem_errBox h₁, (0, 0), zero_mem_errBox h₂, ?_⟩
       ext <;> simp only [Prod.fst_add, Prod.snd_add, add_zero, hp1, hp2]
     · have hpos : 0 < δ₁ + δ₂ := lt_of_le_of_ne (add_nonneg h₁ h₂) (Ne.symm hsum)
       set t₁ : ℝ := δ₁ / (δ₁ + δ₂)
       set t₂ : ℝ := δ₂ / (δ₁ + δ₂)
-      have ht1 : 0 ≤ t₁ := div_nonneg h₁ hpos.le
-      have ht2 : 0 ≤ t₂ := div_nonneg h₂ hpos.le
-      refine ⟨t₁ • p, ?_, t₂ • p, ?_, ?_⟩
-      · simp only [mem_errBox, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, abs_mul,
-          abs_of_nonneg ht1]
-        refine ⟨?_, ?_⟩
-        · calc t₁ * |p.1| ≤ t₁ * (δ₁ + δ₂) := mul_le_mul_of_nonneg_left hp.1 ht1
-            _ = δ₁ := div_mul_cancel₀ δ₁ hpos.ne'
-        · calc t₁ * |p.2| ≤ t₁ * (δ₁ + δ₂) := mul_le_mul_of_nonneg_left hp.2 ht1
-            _ = δ₁ := div_mul_cancel₀ δ₁ hpos.ne'
-      · simp only [mem_errBox, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, abs_mul,
-          abs_of_nonneg ht2]
-        refine ⟨?_, ?_⟩
-        · calc t₂ * |p.1| ≤ t₂ * (δ₁ + δ₂) := mul_le_mul_of_nonneg_left hp.1 ht2
-            _ = δ₂ := div_mul_cancel₀ δ₂ hpos.ne'
-        · calc t₂ * |p.2| ≤ t₂ * (δ₁ + δ₂) := mul_le_mul_of_nonneg_left hp.2 ht2
-            _ = δ₂ := div_mul_cancel₀ δ₂ hpos.ne'
-      · ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul,
-          ← add_mul, t₁, t₂, ← add_div, div_self hpos.ne', one_mul]
+      have hscaled : ∀ {d : ℝ}, 0 ≤ d → (d / (δ₁ + δ₂)) • p ∈ errBox d := fun {d} hd => by
+        have ht : 0 ≤ d / (δ₁ + δ₂) := div_nonneg hd hpos.le
+        simp only [mem_errBox, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, abs_mul,
+          abs_of_nonneg ht]
+        exact ⟨(mul_le_mul_of_nonneg_left hp.1 ht).trans_eq (div_mul_cancel₀ d hpos.ne'),
+          (mul_le_mul_of_nonneg_left hp.2 ht).trans_eq (div_mul_cancel₀ d hpos.ne')⟩
+      refine ⟨t₁ • p, hscaled h₁, t₂ • p, hscaled h₂, ?_⟩
+      ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul,
+        ← add_mul, t₁, t₂, ← add_div, div_self hpos.ne', one_mul]
 
 /-- Support bound on `errBox δ`: `dot2 u e ≤ δ * l1Norm u`. -/
 theorem dot2_le_of_mem_errBox {δ : ℝ} {e : ℝ × ℝ} (he : e ∈ errBox δ) (u : ℝ × ℝ) :
@@ -346,19 +240,21 @@ theorem dot2_le_of_mem_errBox {δ : ℝ} {e : ℝ × ℝ} (he : e ∈ errBox δ)
     (le_abs_self (x * y)).trans (by rw [abs_mul]; exact mul_le_mul_of_nonneg_left hy (abs_nonneg _))
   linarith [hmul u.1 e.1 he.1, hmul u.2 e.2 he.2]
 
-/-- The support bound `δ * l1Norm u` is attained at a corner of `errBox δ`. -/
-theorem exists_mem_errBox_dot2_eq {δ : ℝ} (hδ : 0 ≤ δ) (u : ℝ × ℝ) :
-    ∃ e ∈ errBox δ, dot2 u e = δ * l1Norm u := by
-  refine ⟨(if 0 ≤ u.1 then δ else -δ, if 0 ≤ u.2 then δ else -δ), ?_, ?_⟩
-  · simp only [mem_errBox]
-    constructor <;> split_ifs <;> simp only [abs_neg, abs_of_nonneg hδ, le_rfl]
-  · simp only [dot2_def, l1Norm_def]
-    by_cases h1 : 0 ≤ u.1 <;> by_cases h2 : 0 ≤ u.2
-    · simp only [h1, h2, ↓reduceIte, abs_of_nonneg h1, abs_of_nonneg h2]; ring
-    · simp only [h1, h2, ↓reduceIte, abs_of_nonneg h1, abs_of_neg (lt_of_not_ge h2)]; ring
-    · simp only [h1, h2, ↓reduceIte, abs_of_neg (lt_of_not_ge h1), abs_of_nonneg h2]; ring
-    · simp only [h1, h2, ↓reduceIte, abs_of_neg (lt_of_not_ge h1),
-        abs_of_neg (lt_of_not_ge h2)]; ring
+private theorem strongDual_eq_dot2 (f : StrongDual ℝ (ℝ × ℝ)) (q : ℝ × ℝ) :
+    f q = dot2 (f (1, 0), f (0, 1)) q := by
+  have hq : q = q.1 • ((1 : ℝ), (0 : ℝ)) + q.2 • ((0 : ℝ), (1 : ℝ)) := by
+    ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul,
+      mul_one, mul_zero, add_zero, zero_add]
+  conv_lhs => rw [hq]
+  rw [map_add, map_smul, map_smul, smul_eq_mul, smul_eq_mul, dot2_def]
+  ring
+
+private theorem isCompact_errBox (δ : ℝ) : IsCompact (errBox δ) := by
+  have heq : errBox δ = Set.Icc (-δ) δ ×ˢ Set.Icc (-δ) δ := by
+    ext p
+    simp only [mem_errBox, Set.mem_prod, Set.mem_Icc, abs_le]
+  rw [heq]
+  exact isCompact_Icc.prod isCompact_Icc
 
 /-! ### Probability Lorenz polygons -/
 
@@ -387,19 +283,18 @@ namespace LorenzPolygon
 /-- Sum of `L.gens` written as an indexed `Fin` sum equals `(1, 1)`. -/
 theorem sum_fin_gens (L : LorenzPolygon) :
     ∑ i : Fin L.gens.length, L.gens[i] = (1, 1) := by
-  rw [← list_sum_eq_fin_sum, L.sum_eq]
+  simp only [Fin.getElem_fin]
+  rw [← List.sum_ofFn, List.ofFn_getElem, L.sum_eq]
 
 /-- First coordinates of `L.gens` sum to `1`. -/
 theorem sum_gens_fst (L : LorenzPolygon) :
     ∑ i : Fin L.gens.length, (L.gens[i]).1 = 1 := by
-  have h := congrArg Prod.fst L.sum_fin_gens
-  simpa only [Prod.fst_sum] using h
+  simpa only [Prod.fst_sum] using congrArg Prod.fst L.sum_fin_gens
 
 /-- Second coordinates of `L.gens` sum to `1`. -/
 theorem sum_gens_snd (L : LorenzPolygon) :
     ∑ i : Fin L.gens.length, (L.gens[i]).2 = 1 := by
-  have h := congrArg Prod.snd L.sum_fin_gens
-  simpa only [Prod.snd_sum] using h
+  simpa only [Prod.snd_sum] using congrArg Prod.snd L.sum_fin_gens
 
 /-- Every indexed generator has nonnegative first coordinate. -/
 theorem gen_fst_nonneg (L : LorenzPolygon) (i : Fin L.gens.length) : 0 ≤ (L.gens[i]).1 :=
@@ -412,8 +307,7 @@ theorem gen_snd_nonneg (L : LorenzPolygon) (i : Fin L.gens.length) : 0 ≤ (L.ge
 /-- Every probability Lorenz polygon has at least one generator. -/
 theorem one_le_gens_length (L : LorenzPolygon) : 1 ≤ L.gens.length := by
   by_contra h
-  have h0 : L.gens.length = 0 := by omega
-  have hnil : L.gens = [] := List.eq_nil_of_length_eq_zero h0
+  have hnil : L.gens = [] := List.eq_nil_of_length_eq_zero (by omega)
   have hsum := L.sum_eq
   rw [hnil, List.sum_nil] at hsum
   exact zero_ne_one (congrArg Prod.fst hsum)
@@ -473,28 +367,20 @@ theorem convex_hull (L : LorenzPolygon) : Convex ℝ L.hull := by
   refine ⟨fun i => a * cx i + b * cy i, fun i => ?_, ?_⟩
   · exact ⟨by nlinarith [(hcx i).1, (hcy i).1], by nlinarith [(hcx i).2, (hcy i).2]⟩
   · rw [Finset.smul_sum, Finset.smul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [add_smul, mul_smul, mul_smul]
+    exact Finset.sum_congr rfl fun i _ => by rw [add_smul, mul_smul, mul_smul]
 
 /-- `L.hull` is compact in `ℝ × ℝ`. -/
 theorem isCompact_hull (L : LorenzPolygon) : IsCompact L.hull := by
   let box : Set (Fin L.gens.length → ℝ) := Set.pi Set.univ fun _ => Set.Icc (0 : ℝ) 1
   have hbox : IsCompact box := isCompact_univ_pi fun _ => isCompact_Icc
   let f : (Fin L.gens.length → ℝ) → ℝ × ℝ := fun c => ∑ i, c i • L.gens[i]
-  have hf : Continuous f := by
-    unfold f
-    fun_prop
   have himg : f '' box = L.hull := by
     ext p
     simp only [Set.mem_image, box, Set.mem_pi, Set.mem_univ, Set.mem_Icc, true_implies, hull,
       Set.mem_ofPred_eq, f]
     exact ⟨fun ⟨c, hc, hcp⟩ => ⟨c, hc, hcp.symm⟩, fun ⟨c, hc, hcp⟩ => ⟨c, hc, hcp.symm⟩⟩
   rw [← himg]
-  exact hbox.image hf
-
-/-- `L.hull` is closed in `ℝ × ℝ`. -/
-theorem isClosed_hull (L : LorenzPolygon) : IsClosed L.hull :=
-  L.isCompact_hull.isClosed
+  exact hbox.image (by unfold f; fun_prop)
 
 /-! ### Euclidean projection onto convex sets and Lorenz polygons -/
 
@@ -507,15 +393,11 @@ theorem isMin_euclidDistSq_iff_dot2_le {S : Set (ℝ × ℝ)} (hS : Convex ℝ S
     by_contra hpos
     push Not at hpos
     have hneq : 0 < euclidDistSq r p := by
-      have h0 := euclidDistSq_nonneg r p
-      rcases h0.eq_or_lt with hEq | hLt
+      rcases (euclidDistSq_nonneg r p).eq_or_lt with hEq | hLt
       · exfalso
-        have h1 : r.1 - p.1 = 0 := by
-          simp only [euclidDistSq_def] at hEq
-          nlinarith [sq_nonneg (r.1 - p.1), sq_nonneg (r.2 - p.2)]
-        have h2 : r.2 - p.2 = 0 := by
-          simp only [euclidDistSq_def] at hEq
-          nlinarith [sq_nonneg (r.1 - p.1), sq_nonneg (r.2 - p.2)]
+        simp only [euclidDistSq_def] at hEq
+        have h1 : r.1 - p.1 = 0 := by nlinarith [sq_nonneg (r.1 - p.1), sq_nonneg (r.2 - p.2)]
+        have h2 : r.2 - p.2 = 0 := by nlinarith [sq_nonneg (r.1 - p.1), sq_nonneg (r.2 - p.2)]
         simp only [dot2_def, Prod.fst_sub, Prod.snd_sub, h1, h2, mul_zero, add_zero] at hpos
         exact lt_irrefl 0 hpos
       · exact hLt
@@ -554,9 +436,7 @@ theorem eq_of_isMin_euclidDistSq {S : Set (ℝ × ℝ)} (hS : Convex ℝ S) {t p
     ring
   have hzero : euclidDistSq p₁ p₂ = 0 := le_antisymm (by linarith) (euclidDistSq_nonneg p₁ p₂)
   simp only [euclidDistSq_def] at hzero
-  ext
-  · nlinarith [sq_nonneg (p₁.1 - p₂.1), sq_nonneg (p₁.2 - p₂.2)]
-  · nlinarith [sq_nonneg (p₁.1 - p₂.1), sq_nonneg (p₁.2 - p₂.2)]
+  ext <;> nlinarith [sq_nonneg (p₁.1 - p₂.1), sq_nonneg (p₁.2 - p₂.2)]
 
 /-- Nonexpansiveness of Euclidean projection onto any convex set `S ⊆ ℝ²`. -/
 theorem euclidDist_le_of_isMin {S : Set (ℝ × ℝ)} (hS : Convex ℝ S) {t₁ t₂ p₁ p₂ : ℝ × ℝ}
@@ -572,11 +452,10 @@ theorem euclidDist_le_of_isMin {S : Set (ℝ × ℝ)} (hS : Convex ℝ S) {t₁ 
   have hcs := dot2_le_euclid_mul (t₁ - t₂) (p₁ - p₂)
   have hsq : euclidDist p₁ p₂ ^ 2 ≤ euclidDist t₁ t₂ * euclidDist p₁ p₂ := by
     rw [sq_euclidDist]
-    refine hineq.trans ?_
-    simpa only [euclidDist, euclidDistSq_def, Prod.fst_sub, Prod.snd_sub] using hcs
+    exact hineq.trans (by simpa only [euclidDist, euclidDistSq_def, Prod.fst_sub, Prod.snd_sub]
+      using hcs)
   by_cases h0 : euclidDist p₁ p₂ = 0
-  · rw [h0]
-    exact euclidDist_nonneg t₁ t₂
+  · rw [h0]; exact euclidDist_nonneg t₁ t₂
   · have hpos : 0 < euclidDist p₁ p₂ := lt_of_le_of_ne (euclidDist_nonneg p₁ p₂) (Ne.symm h0)
     nlinarith
 
@@ -584,8 +463,7 @@ theorem euclidDist_le_of_isMin {S : Set (ℝ × ℝ)} (hS : Convex ℝ S) {t₁ 
 theorem exists_dist_min_lorenzPolygon (L : LorenzPolygon) (t : ℝ × ℝ) :
     ∃ p ∈ L.hull, ∀ r ∈ L.hull, euclidDistSq t p ≤ euclidDistSq t r := by
   have hcont : ContinuousOn (fun r => euclidDistSq t r) L.hull := by
-    unfold euclidDistSq
-    fun_prop
+    unfold euclidDistSq; fun_prop
   obtain ⟨p, hp, hmin⟩ := L.isCompact_hull.exists_isMinOn ⟨(0, 0), L.zero_mem_hull⟩ hcont
   exact ⟨p, hp, fun r hr => hmin hr⟩
 
@@ -628,16 +506,18 @@ theorem euclidProj_nonexpansive (L : LorenzPolygon) (t₁ t₂ : ℝ × ℝ) :
   euclidDist_le_of_isMin L.convex_hull (L.euclidProj_mem t₁) (L.euclidProj_mem t₂)
     (L.euclidProj_isMin t₁) (L.euclidProj_isMin t₂)
 
-/-- Projection onto `L.hull` does not increase Euclidean distance to any point `r ∈ L.hull`. -/
-theorem euclidProj_dist_le (L : LorenzPolygon) (t : ℝ × ℝ) {r : ℝ × ℝ} (hr : r ∈ L.hull) :
-    euclidDist (L.euclidProj t) r ≤ euclidDist t r := by
-  simpa only [L.euclidProj_eq_self_of_mem hr] using L.euclidProj_nonexpansive t r
-
-/-! ### Support functions and Farkas characterization -/
+/-! ### Support functions and Hahn–Banach characterization -/
 
 /-- Support function `h_L(u) = ∑ᵢ max(0, ⟨u, vᵢ⟩)` of a probability Lorenz polygon. -/
 @[expose] def supportFn (L : LorenzPolygon) (u : ℝ × ℝ) : ℝ :=
   ∑ i : Fin L.gens.length, max 0 (dot2 u L.gens[i])
+
+/-- List-sum form of the support function `L.supportFn u`. -/
+theorem supportFn_eq_list_sum (L : LorenzPolygon) (u : ℝ × ℝ) :
+    L.supportFn u = (L.gens.map fun w => max 0 (dot2 u w)).sum := by
+  conv_rhs => rw [← List.ofFn_getElem (xs := L.gens)]
+  rw [List.map_ofFn, List.sum_ofFn]
+  rfl
 
 /-- Every point `p ∈ L.hull` satisfies `dot2 u p ≤ L.supportFn u`. -/
 theorem dot2_le_supportFn (L : LorenzPolygon) {p : ℝ × ℝ} (hp : p ∈ L.hull) (u : ℝ × ℝ) :
@@ -647,8 +527,7 @@ theorem dot2_le_supportFn (L : LorenzPolygon) {p : ℝ × ℝ} (hp : p ∈ L.hul
   refine Finset.sum_le_sum fun i _ => ?_
   rw [dot2_smul_right]
   by_cases h : 0 ≤ dot2 u L.gens[i]
-  · rw [max_eq_right h]
-    exact mul_le_of_le_one_left h (hc i).2
+  · rw [max_eq_right h]; exact mul_le_of_le_one_left h (hc i).2
   · rw [max_eq_left (le_of_not_ge h)]
     exact mul_nonpos_of_nonneg_of_nonpos (hc i).1 (le_of_not_ge h)
 
@@ -657,10 +536,7 @@ theorem exists_mem_hull_dot2_eq_supportFn (L : LorenzPolygon) (u : ℝ × ℝ) :
     ∃ p ∈ L.hull, dot2 u p = L.supportFn u := by
   let c : Fin L.gens.length → ℝ := fun i => if 0 ≤ dot2 u L.gens[i] then 1 else 0
   refine ⟨∑ i, c i • L.gens[i], L.sum_smul_mem_hull fun i => ?_, ?_⟩
-  · dsimp only [c]
-    split_ifs
-    · exact ⟨zero_le_one, le_rfl⟩
-    · exact ⟨le_rfl, zero_le_one⟩
+  · dsimp only [c]; split_ifs <;> constructor <;> norm_num
   · rw [dot2_sum_right, supportFn]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [dot2_smul_right]
@@ -675,11 +551,10 @@ theorem supportFn_smul (L : LorenzPolygon) {c : ℝ} (hc : 0 ≤ c) (u : ℝ × 
   simp only [supportFn, Finset.mul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   have hdot : dot2 (c • u) L.gens[i] = c * dot2 u L.gens[i] := by
-    simp only [dot2_def, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
-    ring
+    simp only [dot2_def, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]; ring
   rw [hdot, mul_max_of_nonneg _ _ hc, mul_zero]
 
-/-- Exact Farkas characterization of membership in `L.hull + errBox δ`. -/
+/-- Exact Hahn–Banach support-function characterization of membership in `L.hull + errBox δ`. -/
 theorem mem_hull_add_errBox_iff_forall_dot2_le (L : LorenzPolygon) {δ : ℝ} (hδ : 0 ≤ δ)
     (p : ℝ × ℝ) :
     p ∈ L.hull + errBox δ ↔ ∀ u : ℝ × ℝ, dot2 u p ≤ L.supportFn u + δ * l1Norm u := by
@@ -688,131 +563,24 @@ theorem mem_hull_add_errBox_iff_forall_dot2_le (L : LorenzPolygon) {δ : ℝ} (h
     rw [dot2_add_right]
     exact add_le_add (L.dot2_le_supportFn ha u) (dot2_le_of_mem_errBox he u)
   · intro hsup
-    set r := L.gens.length
-    let A : Matrix (Fin r ⊕ Fin r ⊕ Fin 2 ⊕ Fin 2 ⊕ Fin 2 ⊕ Fin 2) (Fin r ⊕ Fin 2) ℝ :=
-      Matrix.of fun row col =>
-        match row, col with
-        | .inl i, .inl j => if i = j then -1 else 0
-        | .inr (.inl i), .inl j => if i = j then 1 else 0
-        | .inr (.inr (.inl k)), .inr l => if k = l then -1 else 0
-        | .inr (.inr (.inr (.inl k))), .inr l => if k = l then 1 else 0
-        | .inr (.inr (.inr (.inr (.inl k)))), .inl j =>
-            if k = 0 then (L.gens[j]).1 else (L.gens[j]).2
-        | .inr (.inr (.inr (.inr (.inl k)))), .inr l => if k = l then 1 else 0
-        | .inr (.inr (.inr (.inr (.inr k)))), .inl j =>
-            if k = 0 then -(L.gens[j]).1 else -(L.gens[j]).2
-        | .inr (.inr (.inr (.inr (.inr k)))), .inr l => if k = l then -1 else 0
-        | _, _ => 0
-    let b : (Fin r ⊕ Fin r ⊕ Fin 2 ⊕ Fin 2 ⊕ Fin 2 ⊕ Fin 2) → ℝ := fun row =>
-      match row with
-      | .inl _ => 0
-      | .inr (.inl _) => 1
-      | .inr (.inr (.inl _)) => δ
-      | .inr (.inr (.inr (.inl _))) => δ
-      | .inr (.inr (.inr (.inr (.inl k)))) => if k = 0 then p.1 else p.2
-      | .inr (.inr (.inr (.inr (.inr k)))) => if k = 0 then -p.1 else -p.2
-    have hfeas : ∃ x, A *ᵥ x ≤ b := by
-      rw [Matrix.exists_mulVec_le_iff]
-      intro y hy hyA
-      have hy' : ∀ idx, 0 ≤ y idx := fun idx => hy idx
-      let u : ℝ × ℝ :=
-        (y (.inr (.inr (.inr (.inr (.inr 0))))) - y (.inr (.inr (.inr (.inr (.inl 0))))),
-         y (.inr (.inr (.inr (.inr (.inr 1))))) - y (.inr (.inr (.inr (.inr (.inl 1))))))
-      have hcol_c : ∀ j : Fin r,
-          y (.inr (.inl j)) - y (.inl j) = dot2 u L.gens[j] := by
-        intro j
-        have hj := congrFun hyA (.inl j)
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two, A,
-          Matrix.of_apply, Pi.zero_apply, mul_ite, mul_zero, mul_one, mul_neg,
-          Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Fin.isValue, Fin.one_eq_zero_iff,
-          OfNat.ofNat_ne_one, add_zero, zero_add] at hj
-        simp only [dot2_def, u]
-        linarith
-      have hcol_e : ∀ k : Fin 2,
-          y (.inr (.inr (.inr (.inl k)))) - y (.inr (.inr (.inl k))) =
-            if k = 0 then u.1 else u.2 := by
-        intro k
-        have hk := congrFun hyA (.inr k)
-        fin_cases k
-        · simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two, A,
-            Matrix.of_apply, Pi.zero_apply, Fin.zero_eta, Fin.isValue, ↓reduceIte,
-            Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, mul_zero, mul_one, mul_neg,
-            Finset.sum_const_zero, add_zero, zero_add] at hk
-          simp only [Fin.zero_eta, ↓reduceIte, u]
-          linarith
-        · simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two, A,
-            Matrix.of_apply, Pi.zero_apply, Fin.mk_one, Fin.isValue, ↓reduceIte,
-            Fin.zero_eq_one_iff, OfNat.ofNat_ne_one, mul_zero, mul_one, mul_neg,
-            Finset.sum_const_zero, zero_add] at hk
-          change y (.inr (.inr (.inr (.inl 1)))) - y (.inr (.inr (.inl 1))) = u.2
-          simp only [u]
-          linarith
-      have hβ : ∀ j : Fin r, max 0 (dot2 u L.gens[j]) ≤ y (.inr (.inl j)) := fun j =>
-        max_le (hy' _) (by linarith [hy' (.inl j), hcol_c j])
-      have hγ0 : |u.1| ≤ y (.inr (.inr (.inl 0))) + y (.inr (.inr (.inr (.inl 0)))) := by
-        have h := hcol_e 0
-        simp only [↓reduceIte] at h
-        rw [abs_le]
-        constructor <;> linarith [hy' (.inr (.inr (.inl 0))), hy' (.inr (.inr (.inr (.inl 0))))]
-      have hγ1 : |u.2| ≤ y (.inr (.inr (.inl 1))) + y (.inr (.inr (.inr (.inl 1)))) := by
-        have h := hcol_e 1
-        simp only [Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte] at h
-        rw [abs_le]
-        constructor <;> linarith [hy' (.inr (.inr (.inl 1))), hy' (.inr (.inr (.inr (.inl 1))))]
-      have hdot : y ⬝ᵥ b =
-          (∑ j : Fin r, y (.inr (.inl j))) +
-            δ * ((y (.inr (.inr (.inl 0))) + y (.inr (.inr (.inr (.inl 0))))) +
-                 (y (.inr (.inr (.inl 1))) + y (.inr (.inr (.inr (.inl 1)))))) -
-            dot2 u p := by
-        simp only [dotProduct, Fintype.sum_sum_type, Fin.sum_univ_two, b, mul_zero, mul_one,
-          Finset.sum_const_zero, zero_add, ↓reduceIte, Fin.isValue, Fin.one_eq_zero_iff,
-          OfNat.ofNat_ne_one, dot2_def, u]
-        ring
-      rw [hdot]
-      have hsumβ : L.supportFn u ≤ ∑ j : Fin r, y (.inr (.inl j)) :=
-        Finset.sum_le_sum fun j _ => hβ j
-      have hsumγ : δ * l1Norm u ≤
-          δ * ((y (.inr (.inr (.inl 0))) + y (.inr (.inr (.inr (.inl 0))))) +
-               (y (.inr (.inr (.inl 1))) + y (.inr (.inr (.inr (.inl 1)))))) :=
-        mul_le_mul_of_nonneg_left (by simp only [l1Norm_def]; linarith) hδ
-      linarith [hsup u]
-    obtain ⟨x, hx⟩ := hfeas
-    refine ⟨∑ j : Fin r, x (.inl j) • L.gens[j], L.sum_smul_mem_hull fun j => ?_,
-      (x (.inr 0), x (.inr 1)), ?_, ?_⟩
-    · have h1 := hx (.inl j)
-      have h2 := hx (.inr (.inl j))
-      simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, b, Matrix.of_apply,
-        ite_mul, zero_mul, one_mul, neg_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
-        Finset.sum_const_zero, add_zero] at h1 h2
-      exact ⟨by linarith, h2⟩
-    · have h0l := hx (.inr (.inr (.inl 0)))
-      have h0u := hx (.inr (.inr (.inr (.inl 0))))
-      have h1l := hx (.inr (.inr (.inl 1)))
-      have h1u := hx (.inr (.inr (.inr (.inl 1))))
-      simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, b, Matrix.of_apply,
-        ite_mul, zero_mul, one_mul, neg_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
-        Finset.sum_const_zero, zero_add] at h0l h0u h1l h1u
-      exact ⟨abs_le.mpr ⟨by linarith, h0u⟩, abs_le.mpr ⟨by linarith, h1u⟩⟩
-    · have hp0u := hx (.inr (.inr (.inr (.inr (.inl 0)))))
-      have hp0l := hx (.inr (.inr (.inr (.inr (.inr 0)))))
-      have hp1u := hx (.inr (.inr (.inr (.inr (.inl 1)))))
-      have hp1l := hx (.inr (.inr (.inr (.inr (.inr 1)))))
-      simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, b, Matrix.of_apply,
-        ite_mul, zero_mul, one_mul, neg_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
-        Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, Fin.isValue] at hp0u hp0l hp1u hp1l
-      ext
-      · simp only [Prod.fst_add, Prod.fst_sum, Prod.smul_fst, smul_eq_mul]
-        have hcomm : ∑ j : Fin r, x (.inl j) * (L.gens[j]).1 =
-            ∑ j : Fin r, (L.gens[j]).1 * x (.inl j) :=
-          Finset.sum_congr rfl fun j _ => mul_comm _ _
-        rw [Finset.sum_neg_distrib] at hp0l
-        linarith
-      · simp only [Prod.snd_add, Prod.snd_sum, Prod.smul_snd, smul_eq_mul]
-        have hcomm : ∑ j : Fin r, x (.inl j) * (L.gens[j]).2 =
-            ∑ j : Fin r, (L.gens[j]).2 * x (.inl j) :=
-          Finset.sum_congr rfl fun j _ => mul_comm _ _
-        rw [Finset.sum_neg_distrib] at hp1l
-        linarith
+    by_contra hp
+    obtain ⟨f, c, hf_lt, hfp⟩ := geometric_hahn_banach_closed_point
+      (L.convex_hull.add (convex_errBox δ)) (L.isCompact_hull.add (isCompact_errBox δ)).isClosed hp
+    let u : ℝ × ℝ := (f (1, 0), f (0, 1))
+    obtain ⟨a, ha, ha_eq⟩ := L.exists_mem_hull_dot2_eq_supportFn u
+    let e : ℝ × ℝ := (if 0 ≤ u.1 then δ else -δ, if 0 ≤ u.2 then δ else -δ)
+    have he : e ∈ errBox δ := by
+      simp only [e, mem_errBox]
+      constructor <;> split_ifs <;> simp only [abs_neg, abs_of_nonneg hδ, le_rfl]
+    have hcoord : ∀ x : ℝ, x * (if 0 ≤ x then δ else -δ) = δ * |x| := fun x => by
+      split_ifs with hx
+      · rw [abs_of_nonneg hx]; ring
+      · rw [abs_of_neg (lt_of_not_ge hx)]; ring
+    have he_eq : dot2 u e = δ * l1Norm u := by
+      simp only [e, dot2_def, l1Norm_def, hcoord]; ring
+    have hlt : f (a + e) < f p := (hf_lt (a + e) ⟨a, ha, e, he, rfl⟩).trans hfp
+    rw [strongDual_eq_dot2 f (a + e), strongDual_eq_dot2 f p, dot2_add_right, ha_eq, he_eq] at hlt
+    linarith [hsup u]
 
 /-- Exact support-function characterization of membership in `L.hull`. -/
 theorem mem_hull_iff_forall_dot2_le (L : LorenzPolygon) (p : ℝ × ℝ) :
@@ -822,26 +590,92 @@ theorem mem_hull_iff_forall_dot2_le (L : LorenzPolygon) (p : ℝ × ℝ) :
     ext q
     constructor
     · rintro ⟨a, ha, e, he, rfl⟩
-      have he1 : e.1 = 0 := abs_nonpos_iff.mp he.1
-      have he2 : e.2 = 0 := abs_nonpos_iff.mp he.2
-      have he0 : e = (0, 0) := Prod.ext he1 he2
+      have he0 : e = (0, 0) := Prod.ext (abs_nonpos_iff.mp he.1) (abs_nonpos_iff.mp he.2)
       simpa only [he0, Prod.mk_zero_zero, add_zero] using ha
-    · intro hq
-      exact ⟨q, hq, (0, 0), zero_mem_errBox le_rfl, add_zero q⟩
+    · exact fun hq => ⟨q, hq, (0, 0), zero_mem_errBox le_rfl, add_zero q⟩
   simpa only [herr0, zero_mul, add_zero] using h
 
+/-- For a point `r ∈ [0, 1]²`, membership in `L.hull + errBox δ` (`0 ≤ δ`) follows from checking
+the support-function bound on unit mixed-sign directions `(-a, b)` and `(a, -b)` with `a + b = 1`,
+since `[0, 1]²` is already dominated by `(0, 0), (1, 1) ∈ L.hull` in the positive and negative
+quadrants. -/
+theorem mem_hull_add_errBox_of_unit_quadrants (L : LorenzPolygon) {r : ℝ × ℝ}
+    (hr : 0 ≤ r.1 ∧ r.1 ≤ 1 ∧ 0 ≤ r.2 ∧ r.2 ≤ 1) {δ : ℝ} (hδ : 0 ≤ δ)
+    (hunit : ∀ a b : ℝ, 0 ≤ a → 0 ≤ b → a + b = 1 →
+      dot2 (-a, b) r ≤ L.supportFn (-a, b) + δ ∧
+      dot2 (a, -b) r ≤ L.supportFn (a, -b) + δ) :
+    r ∈ L.hull + errBox δ := by
+  rw [L.mem_hull_add_errBox_iff_forall_dot2_le hδ]
+  intro u
+  by_cases hu0 : l1Norm u = 0
+  · have hu1 : u.1 = 0 := abs_eq_zero.mp (by
+      simp only [l1Norm_def] at hu0
+      linarith [abs_nonneg u.1, abs_nonneg u.2])
+    have hu2 : u.2 = 0 := abs_eq_zero.mp (by
+      simp only [l1Norm_def] at hu0
+      linarith [abs_nonneg u.1, abs_nonneg u.2])
+    simp only [dot2_def, hu1, hu2, zero_mul, add_zero, l1Norm_def, abs_zero, mul_zero]
+    exact Finset.sum_nonneg fun _ _ => le_max_left _ _
+  · have hl1 : 0 < l1Norm u :=
+      lt_of_le_of_ne (add_nonneg (abs_nonneg u.1) (abs_nonneg u.2)) (Ne.symm hu0)
+    have hscale : ∀ (v : ℝ × ℝ), u = l1Norm u • v → dot2 v r ≤ L.supportFn v + δ →
+        dot2 u r ≤ L.supportFn u + δ * l1Norm u := fun v huv hbd => by
+      have hdot : dot2 u r = l1Norm u * dot2 v r := by
+        conv_lhs => rw [huv]
+        exact dot2_smul_left _ _ _
+      have hsup : L.supportFn u = l1Norm u * L.supportFn v := by
+        conv_lhs => rw [huv]
+        exact L.supportFn_smul hl1.le v
+      rw [hdot, hsup]
+      nlinarith
+    set a := |u.1| / l1Norm u
+    set b := |u.2| / l1Norm u
+    have hab : a + b = 1 := by simp only [a, b, ← add_div, ← l1Norm_def, div_self hl1.ne']
+    rcases le_total 0 u.1 with hu1 | hu1 <;> rcases le_total 0 u.2 with hu2 | hu2
+    · have h1 := L.dot2_le_supportFn L.one_mem_hull u
+      simp only [dot2_def, mul_one] at h1 ⊢
+      nlinarith [mul_nonneg hδ hl1.le]
+    · exact hscale (a, -b) (Prod.ext
+        (by simp only [Prod.smul_fst, smul_eq_mul, a, abs_of_nonneg hu1, mul_div_cancel₀ _ hl1.ne'])
+        (by simp only [Prod.smul_snd, smul_eq_mul, b, abs_of_nonpos hu2, mul_neg,
+          mul_div_cancel₀ _ hl1.ne', neg_neg]))
+        (hunit a b (div_nonneg (abs_nonneg _) hl1.le) (div_nonneg (abs_nonneg _) hl1.le) hab).2
+    · exact hscale (-a, b) (Prod.ext
+        (by simp only [Prod.smul_fst, smul_eq_mul, a, abs_of_nonpos hu1, mul_neg,
+          mul_div_cancel₀ _ hl1.ne', neg_neg])
+        (by simp only [Prod.smul_snd, smul_eq_mul, b, abs_of_nonneg hu2,
+          mul_div_cancel₀ _ hl1.ne']))
+        (hunit a b (div_nonneg (abs_nonneg _) hl1.le) (div_nonneg (abs_nonneg _) hl1.le) hab).1
+    · have h0 := L.dot2_le_supportFn L.zero_mem_hull u
+      simp only [dot2_def, mul_zero, add_zero] at h0 ⊢
+      nlinarith [mul_nonneg hδ hl1.le]
+
+private theorem supportFn_one_zero (L : LorenzPolygon) : L.supportFn (1, 0) = 1 := by
+  simp only [supportFn, dot2_def, one_mul, zero_mul, add_zero]
+  exact (Finset.sum_congr rfl fun i _ => max_eq_right (L.gen_fst_nonneg i)).trans L.sum_gens_fst
+
+private theorem nonneg_of_hull_subset_add_errBox {K L : LorenzPolygon} {δ : ℝ}
+    (hsub : K.hull ⊆ L.hull + errBox δ) : 0 ≤ δ := by
+  rcases hsub K.zero_mem_hull with ⟨_, _, e, he, _⟩
+  exact (abs_nonneg e.1).trans he.1
+
 /-- Support-function characterization of `K.hull ⊆ L.hull + errBox δ`. -/
-theorem hull_subset_add_errBox_iff (K L : LorenzPolygon) {δ : ℝ} (hδ : 0 ≤ δ) :
+theorem hull_subset_add_errBox_iff (K L : LorenzPolygon) {δ : ℝ} :
     K.hull ⊆ L.hull + errBox δ ↔ ∀ u : ℝ × ℝ, K.supportFn u ≤ L.supportFn u + δ * l1Norm u := by
   constructor
   · intro hsub u
+    have hδ := nonneg_of_hull_subset_add_errBox hsub
     obtain ⟨p, hpK, hpEq⟩ := K.exists_mem_hull_dot2_eq_supportFn u
     rw [← hpEq]
     exact (L.mem_hull_add_errBox_iff_forall_dot2_le hδ p).mp (hsub hpK) u
   · intro hle p hpK
+    have hδ : 0 ≤ δ := by
+      have h10 := hle (1, 0)
+      rw [K.supportFn_one_zero, L.supportFn_one_zero] at h10
+      simp only [l1Norm_def, abs_one, abs_zero, add_zero, mul_one] at h10
+      linarith
     rw [L.mem_hull_add_errBox_iff_forall_dot2_le hδ p]
-    intro u
-    exact (K.dot2_le_supportFn hpK u).trans (hle u)
+    exact fun u => (K.dot2_le_supportFn hpK u).trans (hle u)
 
 /-- Support-function characterization of `K.hull ⊆ L.hull`. -/
 theorem hull_subset_iff_supportFn_le (K L : LorenzPolygon) :
@@ -853,8 +687,7 @@ theorem hull_subset_iff_supportFn_le (K L : LorenzPolygon) :
     exact L.dot2_le_supportFn (hsub hpK) u
   · intro hle p hpK
     rw [L.mem_hull_iff_forall_dot2_le p]
-    intro u
-    exact (K.dot2_le_supportFn hpK u).trans (hle u)
+    exact fun u => (K.dot2_le_supportFn hpK u).trans (hle u)
 
 /-- Two probability Lorenz polygons have equal hulls iff their support functions coincide. -/
 theorem hull_eq_iff_supportFn_eq (K L : LorenzPolygon) :
@@ -877,25 +710,26 @@ noncomputable def distLorenzPolygon {α : Type*} [Fintype α] (P Q : FinDist ℝ
     rcases List.mem_map.mp hv with ⟨x, _, rfl⟩
     exact ⟨P.nonneg x, Q.nonneg x⟩
   sum_eq := by
-    have hsum : ∀ l : List α, (l.map fun x => (P.pmf x, Q.pmf x)).sum =
-        ((l.map P.pmf).sum, (l.map Q.pmf).sum) := by
-      intro l
-      induction l with
-      | nil => rfl
-      | cons a t ih =>
-        simp only [List.map_cons, List.sum_cons, ih, Prod.mk_add_mk]
-    rw [hsum, finset_univ_toList_map_sum P.pmf, finset_univ_toList_map_sum Q.pmf,
-      P.sum_eq_one, Q.sum_eq_one]
+    have hfst : ((Finset.univ : Finset α).toList.map fun x => (P.pmf x, Q.pmf x)).sum.1 = 1 := by
+      have h := List.sum_map_hom ((Finset.univ : Finset α).toList)
+        (fun x => (P.pmf x, Q.pmf x)) (AddMonoidHom.fst ℝ ℝ)
+      simpa only [Function.comp_def, AddMonoidHom.fst_apply, Finset.sum_map_toList,
+        P.sum_eq_one] using h.symm
+    have hsnd : ((Finset.univ : Finset α).toList.map fun x => (P.pmf x, Q.pmf x)).sum.2 = 1 := by
+      have h := List.sum_map_hom ((Finset.univ : Finset α).toList)
+        (fun x => (P.pmf x, Q.pmf x)) (AddMonoidHom.snd ℝ ℝ)
+      simpa only [Function.comp_def, AddMonoidHom.snd_apply, Finset.sum_map_toList,
+        Q.sum_eq_one] using h.symm
+    exact Prod.ext hfst hsnd
 
 /-- Support function of `distLorenzPolygon P Q`. -/
 theorem supportFn_distLorenzPolygon {α : Type*} [Fintype α] (P Q : FinDist ℝ α) (u : ℝ × ℝ) :
     (distLorenzPolygon P Q).supportFn u =
       ∑ x : α, max 0 (u.1 * P.pmf x + u.2 * Q.pmf x) := by
-  unfold LorenzPolygon.supportFn distLorenzPolygon
-  dsimp only
-  rw [← list_map_sum_eq_fin_sum _ (fun w => max 0 (dot2 u w)), List.map_map]
+  rw [LorenzPolygon.supportFn_eq_list_sum, distLorenzPolygon, List.map_map]
   simpa only [Function.comp_def, dot2_def] using
-    finset_univ_toList_map_sum (fun x : α => max 0 (u.1 * P.pmf x + u.2 * Q.pmf x))
+    Finset.sum_map_toList (Finset.univ : Finset α)
+      (fun x => max 0 (u.1 * P.pmf x + u.2 * Q.pmf x))
 
 /-- Characterization of `LH(P, Q) = {(E_P f, E_Q f) : 0 ≤ f ≤ 1}` ([SteinbergerZhang2026],
 Section 2, p. 2). -/
@@ -906,41 +740,34 @@ theorem mem_hull_distLorenzPolygon_iff {α : Type*} [Fintype α] (P Q : FinDist 
   classical
   let l : List α := (Finset.univ : Finset α).toList
   have hnodup : l.Nodup := Finset.nodup_toList _
-  have hmem : ∀ x : α, x ∈ l := fun x => Finset.mem_toList.mpr (Finset.mem_univ x)
   have hlen : (distLorenzPolygon P Q).gens.length = l.length := List.length_map _
   have hbij : Function.Bijective (fun i : Fin (distLorenzPolygon P Q).gens.length =>
       l[i.val]'(hlen ▸ i.isLt)) := by
     refine ⟨fun i j hij => Fin.ext ((hnodup.getElem_inj_iff).mp hij), fun x => ?_⟩
-    obtain ⟨k, hk, hkx⟩ := List.mem_iff_getElem.mp (hmem x)
+    obtain ⟨k, hk, hkx⟩ := List.mem_iff_getElem.mp (Finset.mem_toList.mpr (Finset.mem_univ x))
     exact ⟨⟨k, hlen.symm ▸ hk⟩, hkx⟩
   let e : Fin (distLorenzPolygon P Q).gens.length ≃ α := Equiv.ofBijective _ hbij
   have hgen : ∀ i : Fin (distLorenzPolygon P Q).gens.length,
-      (distLorenzPolygon P Q).gens[i] = (P.pmf (e i), Q.pmf (e i)) := fun i => by
-    change ((l.map fun x => (P.pmf x, Q.pmf x))[i.val]'(i.isLt)) =
-      (P.pmf (l[i.val]'(hlen ▸ i.isLt)),
-      Q.pmf (l[i.val]'(hlen ▸ i.isLt)))
-    exact List.getElem_map _
+      (distLorenzPolygon P Q).gens[i] = (P.pmf (e i), Q.pmf (e i)) := fun i => List.getElem_map _
   constructor
   · rintro ⟨c, hc, rfl⟩
     refine ⟨fun x => c (e.symm x), fun x => hc (e.symm x), ?_⟩
     ext
     · simp only [Prod.fst_sum, Prod.smul_fst, smul_eq_mul, hgen, FinDist.expect]
-      refine Fintype.sum_equiv e (fun i => c i * P.pmf (e i))
-        (fun x => P.pmf x * c (e.symm x)) fun i => ?_
-      rw [Equiv.symm_apply_apply, mul_comm]
+      exact Fintype.sum_equiv e (fun i => c i * P.pmf (e i)) (fun x => P.pmf x * c (e.symm x))
+        fun i => by rw [Equiv.symm_apply_apply, mul_comm]
     · simp only [Prod.snd_sum, Prod.smul_snd, smul_eq_mul, hgen, FinDist.expect]
-      refine Fintype.sum_equiv e (fun i => c i * Q.pmf (e i))
-        (fun x => Q.pmf x * c (e.symm x)) fun i => ?_
-      rw [Equiv.symm_apply_apply, mul_comm]
+      exact Fintype.sum_equiv e (fun i => c i * Q.pmf (e i)) (fun x => Q.pmf x * c (e.symm x))
+        fun i => by rw [Equiv.symm_apply_apply, mul_comm]
   · rintro ⟨f, hf, rfl⟩
     refine ⟨fun i => f (e i), fun i => hf (e i), ?_⟩
     ext
     · simp only [Prod.fst_sum, Prod.smul_fst, smul_eq_mul, hgen, FinDist.expect]
-      exact (Fintype.sum_equiv e (fun i => f (e i) * P.pmf (e i))
-        (fun x => P.pmf x * f x) fun i => mul_comm _ _).symm
+      exact (Fintype.sum_equiv e (fun i => f (e i) * P.pmf (e i)) (fun x => P.pmf x * f x)
+        fun i => mul_comm _ _).symm
     · simp only [Prod.snd_sum, Prod.smul_snd, smul_eq_mul, hgen, FinDist.expect]
-      exact (Fintype.sum_equiv e (fun i => f (e i) * Q.pmf (e i))
-        (fun x => Q.pmf x * f x) fun i => mul_comm _ _).symm
+      exact (Fintype.sum_equiv e (fun i => f (e i) * Q.pmf (e i)) (fun x => Q.pmf x * f x)
+        fun i => mul_comm _ _).symm
 
 /-- Every `[0, 1]`-valued test has acceptance pair in `distLorenzPolygon P Q`. -/
 theorem expect_pair_mem_distLorenzPolygon {α : Type*} [Fintype α] (P Q : FinDist ℝ α)
@@ -954,11 +781,16 @@ theorem probBool_pair_mem_distLorenzPolygon {α : Type*} [Fintype α] (P Q : Fin
     (P.probBool f, Q.probBool f) ∈ (distLorenzPolygon P Q).hull := by
   rw [P.probBool_eq_expect_ite, Q.probBool_eq_expect_ite]
   exact expect_pair_mem_distLorenzPolygon P Q fun x => by
-    cases f x
-    · exact ⟨le_rfl, zero_le_one⟩
-    · exact ⟨zero_le_one, le_rfl⟩
+    cases f x <;> exact ⟨by norm_num, by norm_num⟩
 
 /-! ### Coordinate-wise Lorenz product and Lemma 2 / Lemma 7 -/
+
+private def hadamardHom (u : ℝ × ℝ) : (ℝ × ℝ) →+ (ℝ × ℝ) where
+  toFun := hadamard u
+  map_zero' := by ext <;> simp only [hadamard_fst, hadamard_snd, Prod.fst_zero, Prod.snd_zero,
+    mul_zero]
+  map_add' x y := by ext <;> simp only [hadamard_fst, hadamard_snd, Prod.fst_add, Prod.snd_add,
+    mul_add]
 
 /-- Coordinate-wise Lorenz product `K ⊙ L` of two probability Lorenz polygons
 ([SteinbergerZhang2026], Sections 2–3, Eq. (2), pp. 2–3). -/
@@ -971,49 +803,45 @@ def lorenzProd (K L : LorenzPolygon) : LorenzPolygon where
     exact ⟨mul_nonneg (K.nonneg u hu).1 (L.nonneg v hv').1,
       mul_nonneg (K.nonneg u hu).2 (L.nonneg v hv').2⟩
   sum_eq := by
-    have hmap : ∀ u : ℝ × ℝ, (L.gens.map fun v => hadamard u v).sum = u := by
-      intro u
-      have hgen : ∀ l : List (ℝ × ℝ), (l.map fun v => hadamard u v).sum = hadamard u l.sum := by
-        intro l
-        induction l with
-        | nil => ext <;> simp only [List.map_nil, List.sum_nil, Prod.fst_zero, Prod.snd_zero,
-            hadamard_fst, hadamard_snd, mul_zero]
-        | cons a t ih =>
-          rw [List.map_cons, List.sum_cons, ih, List.sum_cons]
-          ext <;> simp only [Prod.fst_add, Prod.snd_add, hadamard_fst, hadamard_snd, mul_add]
-      rw [hgen, L.sum_eq]
-      ext <;> simp only [hadamard_fst, hadamard_snd, mul_one]
-    have hflat : ∀ l : List (ℝ × ℝ),
-        (l.flatMap fun u => L.gens.map fun v => hadamard u v).sum = l.sum := by
-      intro l
-      induction l with
-      | nil => rfl
-      | cons a t ih =>
-        rw [List.flatMap_cons, List.sum_append, hmap a, ih, List.sum_cons]
-    rw [hflat, K.sum_eq]
+    rw [List.flatMap_def, List.sum_flatten, List.map_map]
+    have hterm : (fun u : ℝ × ℝ => (L.gens.map fun v => hadamard u v).sum) = id := by
+      ext u
+      · have h := List.sum_map_hom L.gens id (hadamardHom u)
+        simpa only [List.map_id, L.sum_eq, hadamardHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk,
+          Function.comp_def, id_eq, hadamard_fst, mul_one] using congrArg Prod.fst h
+      · have h := List.sum_map_hom L.gens id (hadamardHom u)
+        simpa only [List.map_id, L.sum_eq, hadamardHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk,
+          Function.comp_def, id_eq, hadamard_snd, mul_one] using congrArg Prod.snd h
+    change (K.gens.map fun u => (L.gens.map fun v => hadamard u v).sum).sum = (1, 1)
+    rw [hterm, List.map_id, K.sum_eq]
+
+private theorem sum_flatMap_map {α β M : Type*} [AddCommMonoid M]
+    (l₁ : List α) (l₂ : List β) (g : α → β → M) :
+    (l₁.flatMap fun a => l₂.map fun b => g a b).sum =
+      ∑ j : Fin l₂.length, ∑ i : Fin l₁.length, g l₁[i] l₂[j] := by
+  rw [List.flatMap_def, List.sum_flatten, List.map_map]
+  change (l₁.map fun a => (l₂.map fun b => g a b).sum).sum = _
+  conv_lhs => rw [← List.ofFn_getElem (xs := l₁)]
+  rw [List.map_ofFn, List.sum_ofFn, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  dsimp only [Function.comp_def]
+  conv_lhs => rw [← List.ofFn_getElem (xs := l₂)]
+  rw [List.map_ofFn, List.sum_ofFn]
+  rfl
 
 /-- Support function of the Lorenz product `K ⊙ L`. -/
 theorem supportFn_lorenzProd (K L : LorenzPolygon) (u : ℝ × ℝ) :
     (lorenzProd K L).supportFn u =
       ∑ j : Fin L.gens.length, K.supportFn (hadamard u L.gens[j]) := by
-  have hLHS : (lorenzProd K L).supportFn u =
-      (K.gens.flatMap fun a => L.gens.map fun b => max 0 (dot2 (hadamard u b) a)).sum := by
-    unfold LorenzPolygon.supportFn lorenzProd
-    dsimp only
-    rw [← list_map_sum_eq_fin_sum _ (fun w => max 0 (dot2 u w)), List.map_flatMap]
-    congr 1
+  rw [LorenzPolygon.supportFn_eq_list_sum, lorenzProd, List.map_flatMap]
+  have hcongr : (K.gens.flatMap fun a => (L.gens.map fun b => hadamard a b).map
+      fun w => max 0 (dot2 u w)) =
+      K.gens.flatMap fun a => L.gens.map fun b => max 0 (dot2 (hadamard u b) a) := by
     refine List.flatMap_congr fun a _ => ?_
     rw [List.map_map]
-    refine List.map_congr_left fun b _ => ?_
-    simp only [Function.comp_def, dot2_hadamard]
-  have hRHS : (∑ j : Fin L.gens.length, K.supportFn (hadamard u L.gens[j])) =
-      (L.gens.map fun b => (K.gens.map fun a => max 0 (dot2 (hadamard u b) a)).sum).sum := by
-    rw [list_map_sum_eq_fin_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    unfold LorenzPolygon.supportFn
-    rw [← list_map_sum_eq_fin_sum K.gens (fun a => max 0 (dot2 (hadamard u L.gens[j]) a))]
-  rw [hLHS, hRHS]
-  exact list_flatMap_map_sum K.gens L.gens fun a b => max 0 (dot2 (hadamard u b) a)
+    exact List.map_congr_left fun b _ => by simp only [Function.comp_def, dot2_hadamard]
+  rw [hcongr, sum_flatMap_map]
+  rfl
 
 /-- Eq. (2) Minkowski-sum characterization of the Lorenz product:
 `K ⊙ L = ∑ⱼ diag(vⱼ) K` ([SteinbergerZhang2026], Section 3, Eq. (2), p. 3). -/
@@ -1021,81 +849,41 @@ theorem mem_hull_lorenzProd_iff (K L : LorenzPolygon) (p : ℝ × ℝ) :
     p ∈ (lorenzProd K L).hull ↔
       ∃ k : Fin L.gens.length → ℝ × ℝ,
         (∀ j, k j ∈ K.hull) ∧ p = ∑ j, hadamard L.gens[j] (k j) := by
+  let S : Set (ℝ × ℝ) :=
+    { q | ∃ k : Fin L.gens.length → ℝ × ℝ,
+        (∀ j, k j ∈ K.hull) ∧ q = ∑ j, hadamard L.gens[j] (k j) }
+  change p ∈ (lorenzProd K L).hull ↔ p ∈ S
   constructor
-  · rintro ⟨c, hc, rfl⟩
-    have hidx : ∀ l₁ l₂ : List (ℝ × ℝ),
-        ∀ c : Fin (l₁.flatMap fun a => l₂.map fun b => hadamard a b).length → ℝ,
-          (∀ m, 0 ≤ c m ∧ c m ≤ 1) →
-          ∃ d : Fin l₂.length → Fin l₁.length → ℝ,
-            (∀ j i, 0 ≤ d j i ∧ d j i ≤ 1) ∧
-            (∑ m, c m • (l₁.flatMap fun a => l₂.map fun b => hadamard a b)[m]) =
-              ∑ j : Fin l₂.length, hadamard l₂[j] (∑ i : Fin l₁.length, d j i • l₁[i]) := by
-      intro l₁ l₂
-      induction l₁ with
-      | nil =>
-        intro c _
-        refine ⟨fun _ i => i.elim0, fun _ i => i.elim0, ?_⟩
-        simp only [List.flatMap_nil, List.length_nil, Finset.univ_eq_empty, Finset.sum_empty]
-        refine (Finset.sum_eq_zero fun j _ => ?_).symm
-        ext <;> simp only [hadamard_fst, hadamard_snd, Prod.fst_zero, Prod.snd_zero, mul_zero]
-      | cons a t ih =>
-        intro c hc
-        have hlen : ((a :: t).flatMap fun a' => l₂.map fun b => hadamard a' b).length =
-            l₂.length + (t.flatMap fun a' => l₂.map fun b => hadamard a' b).length := by
-          simp only [List.flatMap_cons, List.length_append, List.length_map]
-        let c₁ : Fin l₂.length → ℝ := fun j => c ⟨j.val, by omega⟩
-        let c₂ : Fin (t.flatMap fun a' => l₂.map fun b => hadamard a' b).length → ℝ :=
-          fun m => c ⟨l₂.length + m.val, by omega⟩
-        obtain ⟨d₂, hd₂, hsum₂⟩ := ih c₂ (fun m => hc _)
-        refine ⟨fun j => Fin.cons (c₁ j) (d₂ j), fun j i => ?_, ?_⟩
-        · refine Fin.cases (hc _) (fun i' => hd₂ j i') i
-        · have hsplit :
-              (∑ m : Fin ((a :: t).flatMap fun a' => l₂.map fun b => hadamard a' b).length,
-                c m • ((a :: t).flatMap fun a' => l₂.map fun b => hadamard a' b)[m]) =
-              (∑ j : Fin l₂.length, c₁ j • hadamard a l₂[j]) +
-              (∑ m : Fin (t.flatMap fun a' => l₂.map fun b => hadamard a' b).length,
-                c₂ m • (t.flatMap fun a' => l₂.map fun b => hadamard a' b)[m]) := by
-            let e := finCongr hlen
-            have heq := Fintype.sum_equiv e
-              (fun m => c m • ((a :: t).flatMap fun a' => l₂.map fun b => hadamard a' b)[m])
-              (fun k => c (e.symm k) •
-                ((a :: t).flatMap fun a' => l₂.map fun b => hadamard a' b)[(e.symm k).val])
-              (fun m => by simp only [Equiv.symm_apply_apply]; rfl)
-            rw [heq, Fin.sum_univ_add]
-            congr 1
-            · refine Finset.sum_congr rfl fun j _ => ?_
-              have hj : (e.symm (Fin.castAdd _ j)).val = j.val := rfl
-              have hget :
-                  ((a :: t).flatMap fun a' => l₂.map fun b => hadamard a' b)[j.val]'(by omega) =
-                  hadamard a l₂[j] := by
-                simp only [List.flatMap_cons]
-                rw [List.getElem_append_left (by simp only [List.length_map]; exact j.isLt)]
-                exact List.getElem_map _
-              exact congrArg₂ HSMul.hSMul (congrArg c (Fin.ext hj)) hget
-            · refine Finset.sum_congr rfl fun m _ => ?_
-              have hm : (e.symm (Fin.natAdd _ m)).val = l₂.length + m.val := rfl
-              have hget : ((a :: t).flatMap fun a' =>
-                  l₂.map fun b => hadamard a' b)[l₂.length + m.val]'(by omega) =
-                  (t.flatMap fun a' => l₂.map fun b => hadamard a' b)[m] := by
-                simp only [List.flatMap_cons]
-                rw [List.getElem_append_right
-                  (by simp only [List.length_map]; exact Nat.le_add_right _ _)]
-                simp only [List.length_map, Nat.add_sub_cancel_left]
-                rfl
-              exact congrArg₂ HSMul.hSMul (congrArg c (Fin.ext hm)) hget
-          rw [hsplit, hsum₂, ← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          have hsucc : (∑ i : Fin (a :: t).length,
-              Fin.cons (α := fun _ => ℝ) (c₁ j) (d₂ j) i • (a :: t)[i]) =
-              c₁ j • a + ∑ i : Fin t.length, d₂ j i • t[i] :=
-            Fin.sum_univ_succ fun i : Fin (a :: t).length =>
-              Fin.cons (α := fun _ => ℝ) (c₁ j) (d₂ j) i • (a :: t)[i]
-          dsimp only
-          rw [hsucc]
-          ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
-            hadamard_fst, hadamard_snd, smul_eq_mul] <;> ring
-    obtain ⟨d, hd, hsum⟩ := hidx K.gens L.gens c hc
-    exact ⟨fun j => ∑ i, d j i • K.gens[i], fun j => K.sum_smul_mem_hull (hd j), hsum⟩
+  · intro hp
+    by_contra hpS
+    have hS_conv : Convex ℝ S := by
+      rintro _ ⟨k₁, hk₁, rfl⟩ _ ⟨k₂, hk₂, rfl⟩ a b ha hb hab
+      refine ⟨fun j => a • k₁ j + b • k₂ j, fun j => K.convex_hull (hk₁ j) (hk₂ j) ha hb hab, ?_⟩
+      rw [Finset.smul_sum, Finset.smul_sum, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun j _ => by
+        ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
+          hadamard_fst, hadamard_snd, smul_eq_mul] <;> ring
+    have hS_comp : IsCompact S := by
+      let f : (Fin L.gens.length → ℝ × ℝ) → ℝ × ℝ := fun k => ∑ j, hadamard L.gens[j] (k j)
+      have himg : f '' (Set.pi Set.univ fun _ => K.hull) = S := by
+        ext q
+        simp only [Set.mem_image, Set.mem_pi, Set.mem_univ, true_implies, S, Set.mem_ofPred_eq, f]
+        exact ⟨fun ⟨k, hk, hq⟩ => ⟨k, hk, hq.symm⟩, fun ⟨k, hk, hq⟩ => ⟨k, hk, hq.symm⟩⟩
+      rw [← himg]
+      exact (isCompact_univ_pi fun _ => K.isCompact_hull).image
+        (by unfold f hadamard; fun_prop)
+    obtain ⟨φ, c, hφ_lt, hφp⟩ :=
+      geometric_hahn_banach_closed_point hS_conv hS_comp.isClosed hpS
+    let u : ℝ × ℝ := (φ (1, 0), φ (0, 1))
+    choose k hk hk_eq using fun j : Fin L.gens.length =>
+      K.exists_mem_hull_dot2_eq_supportFn (hadamard u L.gens[j])
+    have hq_mem : ∑ j, hadamard L.gens[j] (k j) ∈ S := ⟨k, hk, rfl⟩
+    have hq_dot : dot2 u (∑ j, hadamard L.gens[j] (k j)) = (lorenzProd K L).supportFn u := by
+      rw [dot2_sum_right, supportFn_lorenzProd]
+      exact Finset.sum_congr rfl fun j _ => by rw [hadamard_comm, dot2_hadamard, hk_eq j]
+    have hlt := (hφ_lt _ hq_mem).trans hφp
+    rw [strongDual_eq_dot2 φ _, strongDual_eq_dot2 φ p, hq_dot] at hlt
+    linarith [(lorenzProd K L).dot2_le_supportFn hp u]
   · rintro ⟨k, hk, rfl⟩
     rw [(lorenzProd K L).mem_hull_iff_forall_dot2_le]
     intro u
@@ -1126,25 +914,20 @@ theorem hull_lorenzProd_assoc (K L M : LorenzPolygon) :
         ∑ i : Fin L.gens.length, K.supportFn (hadamard u (hadamard L.gens[i] M.gens[j])) := by
     intro j
     rw [supportFn_lorenzProd]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hadamard_assoc, hadamard_comm M.gens[j] L.gens[i]]
+    exact Finset.sum_congr rfl fun i _ => by
+      rw [hadamard_assoc, hadamard_comm M.gens[j] L.gens[i]]
   simp_rw [h1]
-  have hRHS : (∑ m : Fin (lorenzProd L M).gens.length,
-      K.supportFn (hadamard u (lorenzProd L M).gens[m])) =
-      (L.gens.flatMap fun a => M.gens.map fun b =>
-        K.supportFn (hadamard u (hadamard a b))).sum := by
-    rw [← list_map_sum_eq_fin_sum (lorenzProd L M).gens fun w => K.supportFn (hadamard u w)]
-    change ((L.gens.flatMap fun a => M.gens.map fun b => hadamard a b).map
-      fun w => K.supportFn (hadamard u w)).sum = _
-    rw [List.map_flatMap]
-    congr 1
-    refine List.flatMap_congr fun a _ => ?_
-    rw [List.map_map]
-    rfl
-  rw [hRHS, list_flatMap_map_sum L.gens M.gens fun a b => K.supportFn (hadamard u (hadamard a b)),
-    list_map_sum_eq_fin_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [list_map_sum_eq_fin_sum]
+  have hRHS : ((lorenzProd L M).gens.map fun w => K.supportFn (hadamard u w)).sum =
+      ∑ j : Fin (lorenzProd L M).gens.length,
+        K.supportFn (hadamard u (lorenzProd L M).gens[j]) := by
+    conv_lhs => rw [← List.ofFn_getElem (xs := (lorenzProd L M).gens)]
+    rw [List.map_ofFn, List.sum_ofFn]; rfl
+  rw [← hRHS, lorenzProd, List.map_flatMap]
+  have hcongr : (L.gens.flatMap fun a => (M.gens.map fun b => hadamard a b).map
+      fun w => K.supportFn (hadamard u w)) =
+      L.gens.flatMap fun a => M.gens.map fun b => K.supportFn (hadamard u (hadamard a b)) :=
+    List.flatMap_congr fun a _ => by rw [List.map_map]; rfl
+  rw [hcongr, sum_flatMap_map]
 
 /-- Right unit for the Lorenz product on hulls. -/
 theorem hull_lorenzProd_one_right (K : LorenzPolygon) :
@@ -1198,12 +981,17 @@ theorem hull_distLorenzPolygon_prod {α β : Type*} [Fintype α] [Fintype β]
   have hRHS : (∑ j : Fin (distLorenzPolygon P₂ Q₂).gens.length,
       (distLorenzPolygon P₁ Q₁).supportFn (hadamard u (distLorenzPolygon P₂ Q₂).gens[j])) =
       ∑ b : β, (distLorenzPolygon P₁ Q₁).supportFn (hadamard u (P₂.pmf b, Q₂.pmf b)) := by
-    rw [← list_map_sum_eq_fin_sum (distLorenzPolygon P₂ Q₂).gens
-      fun w => (distLorenzPolygon P₁ Q₁).supportFn (hadamard u w)]
+    have hl : ((distLorenzPolygon P₂ Q₂).gens.map
+        fun w => (distLorenzPolygon P₁ Q₁).supportFn (hadamard u w)).sum =
+        ∑ j : Fin (distLorenzPolygon P₂ Q₂).gens.length,
+          (distLorenzPolygon P₁ Q₁).supportFn (hadamard u (distLorenzPolygon P₂ Q₂).gens[j]) := by
+      conv_lhs => rw [← List.ofFn_getElem (xs := (distLorenzPolygon P₂ Q₂).gens)]
+      rw [List.map_ofFn, List.sum_ofFn]; rfl
+    rw [← hl]
     change (((Finset.univ : Finset β).toList.map fun b => (P₂.pmf b, Q₂.pmf b)).map
       fun w => (distLorenzPolygon P₁ Q₁).supportFn (hadamard u w)).sum = _
     rw [List.map_map]
-    exact finset_univ_toList_map_sum _
+    exact Finset.sum_map_toList (Finset.univ : Finset β) _
   rw [hRHS, Finset.sum_comm]
   refine Finset.sum_congr rfl fun b _ => ?_
   rw [supportFn_distLorenzPolygon]
@@ -1225,17 +1013,17 @@ theorem lorenzProdList_nil : lorenzProdList [] = LorenzPolygon.one := by rfl
 theorem lorenzProdList_cons (K : LorenzPolygon) (Ks : List LorenzPolygon) :
     lorenzProdList (K :: Ks) = lorenzProd K (lorenzProdList Ks) := by rfl
 
-/-- Lemma 2 (Factorization through a polygon, [SteinbergerZhang2026], Section 3, p. 3): if each
-coefficient function `x ↦ lam j (F x)` has acceptance pair in `K.hull`, then the acceptance pair
-of `x ↦ ∑ j, lam j (F x) • L.gens[j]` belongs to `(lorenzProd K L).hull`. -/
-theorem mem_lorenzProd_of_factorization {X τ : Type*} [Fintype X]
-    (K L : LorenzPolygon) (P Q : FinDist ℝ X) (F : X → τ)
-    (lam : Fin L.gens.length → τ → ℝ)
-    (hlam : ∀ j, (P.expect (fun x => lam j (F x)), Q.expect (fun x => lam j (F x))) ∈ K.hull) :
-    (P.expect (fun x => (∑ j, lam j (F x) • L.gens[j]).1),
-     Q.expect (fun x => (∑ j, lam j (F x) • L.gens[j]).2)) ∈ (lorenzProd K L).hull := by
+/-- Polygon factorization building block ([SteinbergerZhang2026], Section 3, Lemma 2, p. 3): if
+each coefficient function `lam j : X → ℝ` has acceptance pair in `K.hull`, then the acceptance
+pair of `x ↦ ∑ j, lam j x • L.gens[j]` belongs to `(lorenzProd K L).hull`. -/
+theorem mem_lorenzProd_of_factorization {X : Type*} [Fintype X]
+    (K L : LorenzPolygon) (P Q : FinDist ℝ X)
+    (lam : Fin L.gens.length → X → ℝ)
+    (hlam : ∀ j, (P.expect (lam j), Q.expect (lam j)) ∈ K.hull) :
+    (P.expect (fun x => (∑ j, lam j x • L.gens[j]).1),
+     Q.expect (fun x => (∑ j, lam j x • L.gens[j]).2)) ∈ (lorenzProd K L).hull := by
   rw [mem_hull_lorenzProd_iff]
-  refine ⟨fun j => (P.expect (fun x => lam j (F x)), Q.expect (fun x => lam j (F x))), hlam, ?_⟩
+  refine ⟨fun j => (P.expect (lam j), Q.expect (lam j)), hlam, ?_⟩
   ext
   · simp only [Prod.fst_sum, Prod.smul_fst, smul_eq_mul, hadamard_fst, P.expect_sum,
       P.expect_mul_const]
@@ -1247,9 +1035,9 @@ theorem mem_lorenzProd_of_factorization {X τ : Type*} [Fintype X]
 /-- Single-factor error-box stability on the left of a Lorenz product: if `K.hull ⊆ L.hull + E_δ`,
 then `(K ⊙ A).hull ⊆ (L ⊙ A).hull + E_δ` ([SteinbergerZhang2026], Section 9, Lemma 7, p. 7). -/
 theorem lorenzProd_subset_add_errBox_left {K L : LorenzPolygon} (A : LorenzPolygon) {δ : ℝ}
-    (hδ : 0 ≤ δ) (hsub : K.hull ⊆ L.hull + errBox δ) :
+    (hsub : K.hull ⊆ L.hull + errBox δ) :
     (lorenzProd K A).hull ⊆ (lorenzProd L A).hull + errBox δ := by
-  rw [LorenzPolygon.hull_subset_add_errBox_iff _ _ hδ] at hsub ⊢
+  rw [LorenzPolygon.hull_subset_add_errBox_iff] at hsub ⊢
   intro u
   rw [supportFn_lorenzProd, supportFn_lorenzProd]
   calc ∑ j : Fin A.gens.length, K.supportFn (hadamard u A.gens[j])
@@ -1262,28 +1050,29 @@ theorem lorenzProd_subset_add_errBox_left {K L : LorenzPolygon} (A : LorenzPolyg
     _ = (∑ j : Fin A.gens.length, L.supportFn (hadamard u A.gens[j])) + δ * l1Norm u := by
         congr 2
         have hterm : ∀ j : Fin A.gens.length,
-            l1Norm (hadamard u A.gens[j]) = |u.1| * (A.gens[j]).1 + |u.2| * (A.gens[j]).2 := by
-          intro j
-          simp only [l1Norm_def, hadamard_fst, hadamard_snd, abs_mul,
+            l1Norm (hadamard u A.gens[j]) =
+              |u.1| * (A.gens[j]).1 + |u.2| * (A.gens[j]).2 := fun j =>
+          by simp only [l1Norm_def, hadamard_fst, hadamard_snd, abs_mul,
             abs_of_nonneg (A.gen_fst_nonneg j), abs_of_nonneg (A.gen_snd_nonneg j)]
         simp_rw [hterm, Finset.sum_add_distrib, ← Finset.mul_sum, A.sum_gens_fst, A.sum_gens_snd,
           mul_one, l1Norm_def]
 
 /-- Single-factor error-box stability on the right of a Lorenz product. -/
 theorem lorenzProd_subset_add_errBox_right (A : LorenzPolygon) {K L : LorenzPolygon} {δ : ℝ}
-    (hδ : 0 ≤ δ) (hsub : K.hull ⊆ L.hull + errBox δ) :
+    (hsub : K.hull ⊆ L.hull + errBox δ) :
     (lorenzProd A K).hull ⊆ (lorenzProd A L).hull + errBox δ := by
   rw [hull_lorenzProd_comm A K, hull_lorenzProd_comm A L]
-  exact lorenzProd_subset_add_errBox_left A hδ hsub
+  exact lorenzProd_subset_add_errBox_left A hsub
 
-/-- Lemma 7 (Binary product stability under error boxes, [SteinbergerZhang2026], Section 9, p. 7):
-if `K₁ ⊆ L₁ + E_{δ₁}` and `K₂ ⊆ L₂ + E_{δ₂}`, then `K₁ ⊙ K₂ ⊆ L₁ ⊙ L₂ + E_{δ₁ + δ₂}`. -/
+/-- Binary Lorenz product stability under error boxes ([SteinbergerZhang2026], Section 9, Lemma 7,
+p. 7): if `K₁ ⊆ L₁ + E_{δ₁}` and `K₂ ⊆ L₂ + E_{δ₂}`, then `K₁ ⊙ K₂ ⊆ L₁ ⊙ L₂ + E_{δ₁ + δ₂}`. -/
 theorem lorenzProd_subset_add_errBox {K₁ K₂ L₁ L₂ : LorenzPolygon} {δ₁ δ₂ : ℝ}
-    (hδ₁ : 0 ≤ δ₁) (hδ₂ : 0 ≤ δ₂)
     (h₁ : K₁.hull ⊆ L₁.hull + errBox δ₁) (h₂ : K₂.hull ⊆ L₂.hull + errBox δ₂) :
     (lorenzProd K₁ K₂).hull ⊆ (lorenzProd L₁ L₂).hull + errBox (δ₁ + δ₂) := by
-  have hstep1 := lorenzProd_subset_add_errBox_left K₂ hδ₁ h₁
-  have hstep2 := lorenzProd_subset_add_errBox_right L₁ hδ₂ h₂
+  have hδ₁ := LorenzPolygon.nonneg_of_hull_subset_add_errBox h₁
+  have hδ₂ := LorenzPolygon.nonneg_of_hull_subset_add_errBox h₂
+  have hstep1 := lorenzProd_subset_add_errBox_left K₂ h₁
+  have hstep2 := lorenzProd_subset_add_errBox_right L₁ h₂
   intro p hp
   rcases hstep1 hp with ⟨q, hq, e₁, he₁, rfl⟩
   rcases hstep2 hq with ⟨r, hr, e₂, he₂, rfl⟩
@@ -1292,34 +1081,159 @@ theorem lorenzProd_subset_add_errBox {K₁ K₂ L₁ L₂ : LorenzPolygon} {δ�
     exact ⟨e₁, he₁, e₂, he₂, add_comm e₁ e₂⟩
   exact ⟨r, hr, e₂ + e₁, hmem, (add_assoc r e₂ e₁).symm⟩
 
-/-- Lemma 7 (`n`-fold product stability under error boxes, [SteinbergerZhang2026], Section 9,
+/-- `n`-fold Lorenz product stability under error boxes ([SteinbergerZhang2026], Section 9, Lemma 7,
 p. 7): errors add across arbitrary finite Lorenz products. -/
 theorem lorenzProdList_subset_add_errBox :
     ∀ (Ks Ls : List LorenzPolygon) (δs : List ℝ)
       (hlen1 : Ks.length = Ls.length) (hlen2 : Ks.length = δs.length),
-      (∀ i : Fin Ks.length, 0 ≤ δs[i.val]'(Nat.lt_of_lt_of_eq i.isLt hlen2)) →
       (∀ i : Fin Ks.length,
         (Ks[i]).hull ⊆ (Ls[i.val]'(Nat.lt_of_lt_of_eq i.isLt hlen1)).hull +
           errBox (δs[i.val]'(Nat.lt_of_lt_of_eq i.isLt hlen2))) →
       (lorenzProdList Ks).hull ⊆ (lorenzProdList Ls).hull + errBox δs.sum
-  | [], [], [], _, _, _, _ => by
+  | [], [], [], _, _, _ => by
       intro p hp
       exact ⟨p, hp, (0, 0), zero_mem_errBox le_rfl, add_zero p⟩
-  | K :: Ks, L :: Ls, δ :: δs, hlen1, hlen2, hδ, hsub => by
+  | K :: Ks, L :: Ls, δ :: δs, hlen1, hlen2, hsub => by
       have hlen1' : Ks.length = Ls.length := Nat.succ.inj hlen1
       have hlen2' : Ks.length = δs.length := Nat.succ.inj hlen2
-      have hδ0 : 0 ≤ δ := hδ ⟨0, Nat.zero_lt_succ _⟩
-      have hδ' : ∀ i : Fin Ks.length, 0 ≤ δs[i.val]'(Nat.lt_of_lt_of_eq i.isLt hlen2') :=
-        fun i => hδ i.succ
       have hsub0 : K.hull ⊆ L.hull + errBox δ := hsub ⟨0, Nat.zero_lt_succ _⟩
-      have hsub' : ∀ i : Fin Ks.length,
-          (Ks[i]).hull ⊆ (Ls[i.val]'(Nat.lt_of_lt_of_eq i.isLt hlen1')).hull +
-            errBox (δs[i.val]'(Nat.lt_of_lt_of_eq i.isLt hlen2')) := fun i => hsub i.succ
-      have ih := lorenzProdList_subset_add_errBox Ks Ls δs hlen1' hlen2' hδ' hsub'
-      have hsum_nonneg : 0 ≤ δs.sum := by
-        rw [list_sum_eq_fin_sum]
-        exact Finset.sum_nonneg fun i _ => hδ' ⟨i.val, Nat.lt_of_lt_of_eq i.isLt hlen2'.symm⟩
-      simpa only [lorenzProdList, List.sum_cons] using
-        lorenzProd_subset_add_errBox hδ0 hsum_nonneg hsub0 ih
+      have ih := lorenzProdList_subset_add_errBox Ks Ls δs hlen1' hlen2' fun i => hsub i.succ
+      simpa only [lorenzProdList, List.sum_cons] using lorenzProd_subset_add_errBox hsub0 ih
+
+section Examples
+
+open scoped Cslib.Analysis.Convex.LorenzHull
+
+private def biasedCoin (p : ℝ) (h0 : 0 ≤ p) (h1 : p ≤ 1) : FinDist ℝ Bool :=
+  { pmf := fun b => if b then p else 1 - p
+    nonneg := fun b => by cases b <;> simp <;> linarith
+    sum_eq_one := by rw [Fintype.sum_bool]; simp }
+
+private def symTwoPoly (a : ℝ) (h0 : 0 ≤ a) (h1 : a ≤ 1) : LorenzPolygon :=
+  { gens := [(a, 1 - a), (1 - a, a)]
+    nonneg := fun v hv => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+      rcases hv with rfl | rfl <;> constructor <;> linarith
+    sum_eq := by ext <;> simp }
+
+private example :
+    let coinP := biasedCoin (1 / 4) (by norm_num) (by norm_num)
+    let coinQ := biasedCoin (3 / 4) (by norm_num) (by norm_num)
+    (distLorenzPolygon (coinP.prod coinP) (coinQ.prod coinQ)).hull =
+      (lorenzProd (distLorenzPolygon coinP coinQ) (distLorenzPolygon coinP coinQ)).hull ∧
+    ((1 / 16 : ℝ), (9 / 16 : ℝ)) ∈
+      (lorenzProd (distLorenzPolygon coinP coinQ) (distLorenzPolygon coinP coinQ)).hull ∧
+    ((15 / 16 : ℝ), (7 / 16 : ℝ)) ∈
+      (lorenzProd (distLorenzPolygon coinP coinQ) (distLorenzPolygon coinP coinQ)).hull := by
+  intro coinP coinQ
+  have hprod := hull_distLorenzPolygon_prod coinP coinQ coinP coinQ
+  have hmem : ((1 / 16 : ℝ), (9 / 16 : ℝ)) ∈
+      (distLorenzPolygon (coinP.prod coinP) (coinQ.prod coinQ)).hull := by
+    have hpair := probBool_pair_mem_distLorenzPolygon (coinP.prod coinP) (coinQ.prod coinQ)
+      (fun ab : Bool × Bool => ab.1 && ab.2)
+    have hP : (coinP.prod coinP).probBool (fun ab : Bool × Bool => ab.1 && ab.2) = 1 / 16 := by
+      simp [FinDist.probBool, FinDist.prod_pmf, Fintype.sum_prod_type, coinP, biasedCoin]
+      norm_num
+    have hQ : (coinQ.prod coinQ).probBool (fun ab : Bool × Bool => ab.1 && ab.2) = 9 / 16 := by
+      simp [FinDist.probBool, FinDist.prod_pmf, Fintype.sum_prod_type, coinQ, biasedCoin]
+      norm_num
+    rwa [hP, hQ] at hpair
+  have hmem' : ((1 / 16 : ℝ), (9 / 16 : ℝ)) ∈
+      (lorenzProd (distLorenzPolygon coinP coinQ) (distLorenzPolygon coinP coinQ)).hull :=
+    hprod ▸ hmem
+  have hsymm : ((15 / 16 : ℝ), (7 / 16 : ℝ)) ∈
+      (lorenzProd (distLorenzPolygon coinP coinQ) (distLorenzPolygon coinP coinQ)).hull := by
+    have h2 := ((lorenzProd (distLorenzPolygon coinP coinQ)
+      (distLorenzPolygon coinP coinQ)).mem_hull_symm_iff _).mp hmem'
+    rwa [show (1 - (1 / 16 : ℝ), 1 - (9 / 16 : ℝ)) = ((15 / 16 : ℝ), (7 / 16 : ℝ)) by
+      ext <;> norm_num] at h2
+  exact ⟨hprod, hmem', hsymm⟩
+
+private example :
+    let coinP := biasedCoin (1 / 4) (by norm_num) (by norm_num)
+    let coinQ := biasedCoin (3 / 4) (by norm_num) (by norm_num)
+    let coinPoly := symTwoPoly (3 / 4) (by norm_num) (by norm_num)
+    ((7 / 16 : ℝ), (15 / 16 : ℝ)) ∈
+      (lorenzProd (distLorenzPolygon coinP coinQ) coinPoly).hull := by
+  intro coinP coinQ coinPoly
+  let lam : Fin coinPoly.gens.length → Bool → ℝ := fun j b =>
+    if j.val = 0 then (if b then 1 else 0) else 1
+  have hmem : ∀ j : Fin coinPoly.gens.length,
+      (coinP.expect (fun x => lam j x), coinQ.expect (fun x => lam j x)) ∈
+        (distLorenzPolygon coinP coinQ).hull := fun j =>
+    expect_pair_mem_distLorenzPolygon coinP coinQ fun b => by
+      dsimp only [lam]; split_ifs <;> constructor <;> norm_num
+  have hfac := mem_lorenzProd_of_factorization (distLorenzPolygon coinP coinQ) coinPoly
+    coinP coinQ lam hmem
+  have hfst : coinP.expect (fun x => (∑ j : Fin coinPoly.gens.length,
+      lam j x • coinPoly.gens[j]).1) = 7 / 16 := by
+    rw [FinDist.expect, Fintype.sum_bool]
+    change coinP.pmf true * (∑ j : Fin 2, lam j true • coinPoly.gens[j]).1 +
+      coinP.pmf false * (∑ j : Fin 2, lam j false • coinPoly.gens[j]).1 = 7 / 16
+    simp only [Fin.sum_univ_two, Prod.fst_add, Prod.smul_fst, smul_eq_mul, coinP, biasedCoin,
+      coinPoly, symTwoPoly, lam]
+    norm_num
+  have hsnd : coinQ.expect (fun x => (∑ j : Fin coinPoly.gens.length,
+      lam j x • coinPoly.gens[j]).2) = 15 / 16 := by
+    rw [FinDist.expect, Fintype.sum_bool]
+    change coinQ.pmf true * (∑ j : Fin 2, lam j true • coinPoly.gens[j]).2 +
+      coinQ.pmf false * (∑ j : Fin 2, lam j false • coinPoly.gens[j]).2 = 15 / 16
+    simp only [Fin.sum_univ_two, Prod.snd_add, Prod.smul_snd, smul_eq_mul, coinQ, biasedCoin,
+      coinPoly, symTwoPoly, lam]
+    norm_num
+  rwa [hfst, hsnd] at hfac
+
+private example :
+    let K₁ := symTwoPoly (4 / 5) (by norm_num) (by norm_num)
+    let L₁ := symTwoPoly (3 / 5) (by norm_num) (by norm_num)
+    let boxPoly := symTwoPoly 1 (by norm_num) (by norm_num)
+    let coinPoly := symTwoPoly (3 / 4) (by norm_num) (by norm_num)
+    (lorenzProd K₁ boxPoly).hull ⊆ (lorenzProd L₁ coinPoly).hull + errBox (9 / 20) ∧
+      (lorenzProdList [K₁, boxPoly]).hull ⊆
+        (lorenzProdList [L₁, coinPoly]).hull + errBox (9 / 20) := by
+  intro K₁ L₁ boxPoly coinPoly
+  have hsym : ∀ {a b δ : ℝ} (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (hb0 : 0 ≤ b) (hb1 : b ≤ 1),
+      |a - b| ≤ δ → (symTwoPoly a ha0 ha1).hull ⊆ (symTwoPoly b hb0 hb1).hull + errBox δ := by
+    rintro a b δ ha0 ha1 hb0 hb1 hδ p ⟨c, hc, rfl⟩
+    let L := symTwoPoly b hb0 hb1
+    let c2 : Fin 2 → ℝ := c
+    refine ⟨∑ i : Fin L.gens.length, c i • L.gens[i], L.sum_smul_mem_hull hc,
+      ((c2 0 - c2 1) * (a - b), (c2 1 - c2 0) * (a - b)), ?_, ?_⟩
+    · simp only [mem_errBox, abs_mul]
+      have h0 := hc (0 : Fin 2)
+      have h1 := hc (1 : Fin 2)
+      have hc01 : |c2 0 - c2 1| ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
+      have hc10 : |c2 1 - c2 0| ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
+      exact ⟨by nlinarith [abs_nonneg (a - b)], by nlinarith [abs_nonneg (a - b)]⟩
+    · change (∑ i : Fin 2, c2 i • L.gens[i]) + _ =
+        ∑ i : Fin 2, c2 i • (symTwoPoly a ha0 ha1).gens[i]
+      ext <;> simp only [Fin.sum_univ_two, Prod.fst_add, Prod.snd_add, Prod.smul_fst,
+        Prod.smul_snd, smul_eq_mul, Fin.getElem_fin, Fin.val_zero, Fin.val_one,
+        List.getElem_cons_zero, List.getElem_cons_succ, L, symTwoPoly] <;> ring
+  have hsub1 : K₁.hull ⊆ L₁.hull + errBox (1 / 5) := hsym _ _ _ _ (by norm_num)
+  have hsub2 : boxPoly.hull ⊆ coinPoly.hull + errBox (1 / 4) := hsym _ _ _ _ (by norm_num)
+  have hbin := lorenzProd_subset_add_errBox hsub1 hsub2
+  have hlist := lorenzProdList_subset_add_errBox [K₁, boxPoly] [L₁, coinPoly] [1 / 5, 1 / 4] rfl rfl
+    (fun | ⟨0, _⟩ => hsub1 | ⟨1, _⟩ => hsub2)
+  rw [show (1 / 5 : ℝ) + 1 / 4 = 9 / 20 by norm_num] at hbin
+  rw [show ([1 / 5, 1 / 4] : List ℝ).sum = 9 / 20 by simp; norm_num] at hlist
+  exact ⟨hbin, hlist⟩
+
+private example (a b c p q : ℝ × ℝ) (L : LorenzPolygon) (δ : ℝ) (hp : p ∈ errBox δ)
+    (hp0 : q ∈ errBox 0) :
+    dot2 a (hadamard b c) = a.1 * b.1 * c.1 + a.2 * b.2 * c.2 ∧
+    det2 a b + det2 b a = 0 ∧
+    euclidDistSq p q = euclidDistSq q p ∧
+    euclidDist p p = 0 ∧
+    l1Norm p ≤ 2 * δ ∧
+    l1Norm q = 0 ∧
+    lorenzProdList [] = LorenzPolygon.one ∧
+    lorenzProdList [L] = lorenzProd L LorenzPolygon.one ∧
+    (∑ i : Fin L.gens.length, (L.gens[i]).1) + (∑ i : Fin L.gens.length, (L.gens[i]).2) = 2 := by
+  refine ⟨by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind, ?_⟩
+  simp only [LorenzPolygon.sum_gens_fst, LorenzPolygon.sum_gens_snd]
+  norm_num
+
+end Examples
 
 end Cslib.Analysis.Convex.LorenzHull
