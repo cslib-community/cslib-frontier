@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.Basic
 public import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.GridHalfplane
 import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.Inscribed
 
@@ -415,31 +416,32 @@ theorem polyVCoeff_mem_Icc (K : ℕ) (m : Fin (2 * K)) (i : Fin K) :
   unfold polyVCoeff; split_ifs <;> constructor <;> norm_num
 
 /-- Next cyclic boundary index modulo `2 * K`. -/
-@[expose] def polyNext (K : ℕ) (hK : 0 < K) (m : Fin (2 * K)) : Fin (2 * K) :=
-  ⟨(m.val + 1) % (2 * K), Nat.mod_lt _ (by omega)⟩
+@[expose] def polyNext (K : ℕ) (m : Fin (2 * K)) : Fin (2 * K) :=
+  ⟨(m.val + 1) % (2 * K), Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) m.isLt)⟩
 
 /-- Previous cyclic boundary index modulo `2 * K`. -/
-@[expose] def polyPrev (K : ℕ) (hK : 0 < K) (m : Fin (2 * K)) : Fin (2 * K) :=
-  ⟨(m.val + 2 * K - 1) % (2 * K), Nat.mod_lt _ (by omega)⟩
+@[expose] def polyPrev (K : ℕ) (m : Fin (2 * K)) : Fin (2 * K) :=
+  ⟨(m.val + 2 * K - 1) % (2 * K), Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) m.isLt)⟩
 
 private theorem polyPrev_val_zero {K : ℕ} (hK : 0 < K) :
-    (polyPrev K hK ⟨0, by omega⟩).val = 2 * K - 1 := by
+    (polyPrev K ⟨0, by omega⟩).val = 2 * K - 1 := by
   simp only [polyPrev, zero_add]; exact Nat.mod_eq_of_lt (by omega)
 
-private theorem polyPrev_val_pos {K : ℕ} (hK : 0 < K) {m : Fin (2 * K)} (hm : 0 < m.val) :
-    (polyPrev K hK m).val = m.val - 1 := by
+private theorem polyPrev_val_pos {K : ℕ} {m : Fin (2 * K)} (hm : 0 < m.val) :
+    (polyPrev K m).val = m.val - 1 := by
   simp only [polyPrev]
   rw [show m.val + 2 * K - 1 = (m.val - 1) + 2 * K by omega, Nat.add_mod_right]
   exact Nat.mod_eq_of_lt (by omega)
 
-private theorem polyNext_polyPrev (K : ℕ) (hK : 0 < K) (m : Fin (2 * K)) :
-    polyNext K hK (polyPrev K hK m) = m := by
+private theorem polyNext_polyPrev (K : ℕ) (m : Fin (2 * K)) :
+    polyNext K (polyPrev K m) = m := by
+  have hK : 0 < K := by have := m.isLt; omega
   ext
   simp only [polyNext]
   by_cases hm0 : m.val = 0
   · have hm : m = ⟨0, by omega⟩ := Fin.ext hm0
     rw [hm, polyPrev_val_zero hK, show 2 * K - 1 + 1 = 2 * K by omega, Nat.mod_self]
-  · rw [polyPrev_val_pos hK (by omega), show m.val - 1 + 1 = m.val by omega,
+  · rw [polyPrev_val_pos (by omega), show m.val - 1 + 1 = m.val by omega,
       Nat.mod_eq_of_lt m.isLt]
 
 /-- Boundary vertex `m` of a strict-slope Lorenz polygon `W`. -/
@@ -471,7 +473,7 @@ theorem polyNormOut_add_length (W : LorenzPolygon) (k : Fin W.gens.length) :
   ext <;> simp only [Prod.fst_neg, Prod.snd_neg, neg_neg, Fin.getElem_fin]
 
 private theorem polyEdge_prev_zero (W : LorenzPolygon) (hK : 0 < W.gens.length) :
-    polyEdge W (polyPrev W.gens.length hK ⟨0, by omega⟩) =
+    polyEdge W (polyPrev W.gens.length ⟨0, by omega⟩) =
       -(W.gens[W.gens.length - 1]'(by omega)) := by
   have hval := polyPrev_val_zero hK
   unfold polyEdge
@@ -481,8 +483,8 @@ private theorem polyEdge_prev_zero (W : LorenzPolygon) (hK : 0 < W.gens.length) 
 
 private theorem polyEdge_prev_lt (W : LorenzPolygon) {n : ℕ} (hn0 : 0 < n)
     (hnK : n ≤ W.gens.length) :
-    polyEdge W (polyPrev W.gens.length (by omega) ⟨n, by omega⟩) = W.gens[n - 1]'(by omega) := by
-  have hval := polyPrev_val_pos (K := W.gens.length) (by omega) (m := ⟨n, by omega⟩) hn0
+    polyEdge W (polyPrev W.gens.length ⟨n, by omega⟩) = W.gens[n - 1]'(by omega) := by
+  have hval := polyPrev_val_pos (K := W.gens.length) (m := ⟨n, by omega⟩) hn0
   dsimp only at hval
   unfold polyEdge
   split_ifs with h
@@ -491,9 +493,9 @@ private theorem polyEdge_prev_lt (W : LorenzPolygon) {n : ℕ} (hn0 : 0 < n)
 
 private theorem polyEdge_prev_gt (W : LorenzPolygon) {n : ℕ} (hnK : W.gens.length < n)
     (hn2 : n < 2 * W.gens.length) :
-    polyEdge W (polyPrev W.gens.length (by omega) ⟨n, hn2⟩) =
+    polyEdge W (polyPrev W.gens.length ⟨n, hn2⟩) =
       -(W.gens[n - 1 - W.gens.length]'(by omega)) := by
-  have hval := polyPrev_val_pos (K := W.gens.length) (by omega) (m := ⟨n, hn2⟩)
+  have hval := polyPrev_val_pos (K := W.gens.length) (m := ⟨n, hn2⟩)
     (by change 0 < n; omega)
   dsimp only at hval
   unfold polyEdge
@@ -557,43 +559,45 @@ private theorem polyNormOut_coeff_term_nonpos (W : LorenzPolygon)
       exact mul_nonpos_of_nonneg_of_nonpos hci.1
         (by simp only [det2_def, jm, Fin.getElem_fin] at hpos ⊢; linarith)
 
-private theorem polyVCoeff_next_eq_of_ne {K : ℕ} (hK : 0 < K) (m : Fin (2 * K)) (i : Fin K)
+private theorem polyVCoeff_next_eq_of_ne {K : ℕ} (m : Fin (2 * K)) (i : Fin K)
     (hine : i.val ≠ (if m.val < K then m.val else m.val - K)) :
-    polyVCoeff K (polyNext K hK m) i = polyVCoeff K m i := by
+    polyVCoeff K (polyNext K m) i = polyVCoeff K m i := by
+  have hK : 0 < K := by have := m.isLt; omega
   unfold polyVCoeff
   by_cases hm : m.val < K
   · simp only [hm, ↓reduceIte] at hine ⊢
-    rw [show (polyNext K hK m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
+    rw [show (polyNext K m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
     by_cases h2 : m.val + 1 < K
     · simp only [h2, show i.val < m.val + 1 ↔ i.val < m.val by omega, ↓reduceIte]
     · simp only [show m.val + 1 = K by omega, Nat.sub_self, Nat.zero_le,
         show i.val < m.val by omega, lt_irrefl, ↓reduceIte]
   · simp only [hm, ↓reduceIte] at hine ⊢
     by_cases hwrap : m.val + 1 = 2 * K
-    · rw [show (polyNext K hK m).val = 0 by simp only [polyNext, hwrap, Nat.mod_self]]
+    · rw [show (polyNext K m).val = 0 by simp only [polyNext, hwrap, Nat.mod_self]]
       simp only [hK, Nat.not_lt_zero, show ¬(m.val - K ≤ i.val) by omega, ↓reduceIte]
-    · rw [show (polyNext K hK m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
+    · rw [show (polyNext K m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
       simp only [show ¬(m.val + 1 < K) by omega,
         show m.val + 1 - K ≤ i.val ↔ m.val - K ≤ i.val by omega, ↓reduceIte]
 
-private theorem polyVCoeff_next_at_edge {K : ℕ} (hK : 0 < K) (m : Fin (2 * K)) :
+private theorem polyVCoeff_next_at_edge {K : ℕ} (m : Fin (2 * K)) :
     let k : Fin K := ⟨if m.val < K then m.val else m.val - K, by split_ifs <;> omega⟩
     polyVCoeff K m k = (if m.val < K then 0 else 1) ∧
-    polyVCoeff K (polyNext K hK m) k = (if m.val < K then 1 else 0) := by
+    polyVCoeff K (polyNext K m) k = (if m.val < K then 1 else 0) := by
+  have hK : 0 < K := by have := m.isLt; omega
   intro k
   unfold polyVCoeff
   by_cases hm : m.val < K
   · refine ⟨by simp only [hm, k, ↓reduceIte, lt_irrefl], ?_⟩
-    rw [show (polyNext K hK m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
+    rw [show (polyNext K m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
     by_cases h2 : m.val + 1 < K
     · simp only [hm, h2, k, Nat.lt_succ_self, ↓reduceIte]
     · simp only [hm, show m.val + 1 = K by omega, Nat.sub_self, Nat.zero_le, k, lt_irrefl,
         ↓reduceIte]
   · refine ⟨by simp only [hm, k, ↓reduceIte, le_rfl], ?_⟩
     by_cases hwrap : m.val + 1 = 2 * K
-    · rw [show (polyNext K hK m).val = 0 by simp only [polyNext, hwrap, Nat.mod_self]]
+    · rw [show (polyNext K m).val = 0 by simp only [polyNext, hwrap, Nat.mod_self]]
       simp only [hm, hK, Nat.not_lt_zero, ↓reduceIte]
-    · rw [show (polyNext K hK m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
+    · rw [show (polyNext K m).val = m.val + 1 from Nat.mod_eq_of_lt (by omega)]
       simp only [hm, show ¬(m.val + 1 < K) by omega, k, show ¬(m.val + 1 - K ≤ m.val - K) by omega,
         ↓reduceIte]
 
@@ -604,18 +608,17 @@ theorem polyVert_mem_hull (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
 
 /-- Consecutive cyclic boundary vertices differ by `polyEdge W m`. -/
 theorem polyVert_next_sub_eq (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
-    polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyVert W m = polyEdge W m := by
+    polyVert W (polyNext W.gens.length m) - polyVert W m = polyEdge W m := by
   let K := W.gens.length
-  have hKpos : 0 < K := W.one_le_gens_length
   let k : Fin K := ⟨if m.val < K then m.val else m.val - K, by split_ifs <;> omega⟩
   have hne : ∀ i : Fin K, i ≠ k →
-      polyVCoeff K (polyNext K hKpos m) i • W.gens[i] - polyVCoeff K m i • W.gens[i] = 0 :=
+      polyVCoeff K (polyNext K m) i • W.gens[i] - polyVCoeff K m i • W.gens[i] = 0 :=
     fun i hi => by
-      rw [polyVCoeff_next_eq_of_ne hKpos m i (fun h => hi (Fin.ext h)), sub_self]
+      rw [polyVCoeff_next_eq_of_ne m i (fun h => hi (Fin.ext h)), sub_self]
   unfold polyVert
   rw [← Finset.sum_sub_distrib,
     Finset.sum_eq_single k (fun i _ hi => hne i hi) (fun h => absurd (Finset.mem_univ k) h)]
-  obtain ⟨h0, h1⟩ := polyVCoeff_next_at_edge hKpos m
+  obtain ⟨h0, h1⟩ := polyVCoeff_next_at_edge m
   rw [h0, h1]
   unfold polyEdge
   by_cases hm : m.val < W.gens.length
@@ -709,7 +712,7 @@ theorem polyEdge_dot_self_pos (W : LorenzPolygon)
 theorem polyEdge_prev_det2_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (m : Fin (2 * W.gens.length)) :
-    0 < det2 (polyEdge W (polyPrev W.gens.length (by omega) m)) (polyEdge W m) := by
+    0 < det2 (polyEdge W (polyPrev W.gens.length m)) (polyEdge W m) := by
   have hKpos : 0 < W.gens.length := by omega
   by_cases hm0 : m.val = 0
   · have hm : m = ⟨0, by omega⟩ := Fin.ext hm0
@@ -738,20 +741,19 @@ theorem polyEdge_prev_det2_pos (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
 orthogonal to the previous edge, `⟨n_{prev}, r - v_m⟩ = ⟨n_{prev}, r - v_{prev}⟩`. -/
 theorem polyNormOut_prev_sub_vert_eq (W : LorenzPolygon) (m : Fin (2 * W.gens.length))
     (r : ℝ × ℝ) :
-    dot2 (polyNormOut W (polyPrev W.gens.length W.one_le_gens_length m)) (r - polyVert W m) =
-      dot2 (polyNormOut W (polyPrev W.gens.length W.one_le_gens_length m))
-        (r - polyVert W (polyPrev W.gens.length W.one_le_gens_length m)) := by
-  have hKpos : 0 < W.gens.length := W.one_le_gens_length
-  have hvp : polyVert W m - polyVert W (polyPrev W.gens.length hKpos m) =
-      polyEdge W (polyPrev W.gens.length hKpos m) := by
-    have := polyVert_next_sub_eq W (polyPrev W.gens.length hKpos m)
-    rwa [polyNext_polyPrev W.gens.length hKpos m] at this
-  have hdiff : r - polyVert W (polyPrev W.gens.length hKpos m) =
-      (r - polyVert W m) + polyEdge W (polyPrev W.gens.length hKpos m) := by
+    dot2 (polyNormOut W (polyPrev W.gens.length m)) (r - polyVert W m) =
+      dot2 (polyNormOut W (polyPrev W.gens.length m))
+        (r - polyVert W (polyPrev W.gens.length m)) := by
+  have hvp : polyVert W m - polyVert W (polyPrev W.gens.length m) =
+      polyEdge W (polyPrev W.gens.length m) := by
+    have := polyVert_next_sub_eq W (polyPrev W.gens.length m)
+    rwa [polyNext_polyPrev W.gens.length m] at this
+  have hdiff : r - polyVert W (polyPrev W.gens.length m) =
+      (r - polyVert W m) + polyEdge W (polyPrev W.gens.length m) := by
     ext <;> simp only [Prod.fst_sub, Prod.snd_sub, Prod.fst_add, Prod.snd_add,
       ← congrArg Prod.fst hvp, ← congrArg Prod.snd hvp] <;> ring
-  have horth : dot2 (polyNormOut W (polyPrev W.gens.length hKpos m))
-      (polyEdge W (polyPrev W.gens.length hKpos m)) = 0 := by
+  have horth : dot2 (polyNormOut W (polyPrev W.gens.length m))
+      (polyEdge W (polyPrev W.gens.length m)) = 0 := by
     unfold polyNormOut; simp only [dot2_def]; ring
   rw [hdiff, dot2_add_right, horth, add_zero]
 
@@ -803,19 +805,18 @@ theorem poly_boundary_exists_seg (W : LorenzPolygon)
     (hbd : dot2 (polyNormOut W m) ((∑ i, c i • W.gens[i]) - polyVert W m) = 0) :
     ∃ s : ℝ, 0 ≤ s ∧ s ≤ 1 ∧
       ∀ i, c i = (1 - s) * polyVCoeff W.gens.length m i +
-        s * polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i := by
+        s * polyVCoeff W.gens.length (polyNext W.gens.length m) i := by
   let K := W.gens.length
-  have hKpos : 0 < K := W.one_le_gens_length
   let kIdx : Fin K := ⟨if m.val < K then m.val else m.val - K, by split_ifs <;> omega⟩
   refine ⟨if m.val < K then c kIdx else 1 - c kIdx,
     by split_ifs <;> linarith [(hc kIdx).1, (hc kIdx).2],
     by split_ifs <;> linarith [(hc kIdx).1, (hc kIdx).2], fun i => ?_⟩
   by_cases hi : i = kIdx
   · subst hi
-    obtain ⟨h0, h1⟩ := polyVCoeff_next_at_edge hKpos m
+    obtain ⟨h0, h1⟩ := polyVCoeff_next_at_edge m
     rw [h0, h1]; split_ifs <;> ring
   · have hine : i.val ≠ (if m.val < K then m.val else m.val - K) := fun h => hi (Fin.ext h)
-    rw [polyVCoeff_next_eq_of_ne hKpos m i hine,
+    rw [polyVCoeff_next_eq_of_ne m i hine,
       poly_boundary_coeff_eq_of_ne W hW_lt m hc hbd i hine]
     ring
 
@@ -903,7 +904,7 @@ theorem poly_dir_region (W : LorenzPolygon)
     {u : ℝ × ℝ} (hu : u ≠ (0, 0)) :
     (∃ (m : Fin (2 * W.gens.length)) (c : ℝ), 0 < c ∧ u = c • polyNormOut W m) ∨
     (∃ m : Fin (2 * W.gens.length),
-      0 < dot2 u (polyEdge W (polyPrev W.gens.length W.one_le_gens_length m)) ∧
+      0 < dot2 u (polyEdge W (polyPrev W.gens.length m)) ∧
       dot2 u (polyEdge W m) < 0) := by
   set K := W.gens.length
   have hKpos : 0 < K := W.one_le_gens_length
@@ -1001,20 +1002,19 @@ theorem poly_hull_iff_normOut (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
         simp only [dot2_def, Prod.fst_sub, Prod.snd_sub, Prod.smul_fst, Prod.smul_snd,
           smul_eq_mul] at hle hv ⊢
         nlinarith
-      · have hKpos : 0 < W.gens.length := by omega
-        have hdet_pos := polyEdge_prev_det2_pos W hK hW_lt m
-        have hdec := poly_cone_decomp (polyEdge W (polyPrev W.gens.length hKpos m)) (polyEdge W m) u
-        have hle_p : dot2 (polyNormOut W (polyPrev W.gens.length hKpos m))
+      · have hdet_pos := polyEdge_prev_det2_pos W hK hW_lt m
+        have hdec := poly_cone_decomp (polyEdge W (polyPrev W.gens.length m)) (polyEdge W m) u
+        have hle_p : dot2 (polyNormOut W (polyPrev W.gens.length m))
             (p - polyVert W m) ≤ 0 := by
           rw [polyNormOut_prev_sub_vert_eq W m p]
-          exact hall (polyPrev W.gens.length hKpos m)
+          exact hall (polyPrev W.gens.length m)
         have hdot_le_v : dot2 u (p - polyVert W m) ≤ 0 := by
-          have hmul : det2 (polyEdge W (polyPrev W.gens.length hKpos m)) (polyEdge W m) *
+          have hmul : det2 (polyEdge W (polyPrev W.gens.length m)) (polyEdge W m) *
               dot2 u (p - polyVert W m) =
-              dot2 u (polyEdge W (polyPrev W.gens.length hKpos m)) *
+              dot2 u (polyEdge W (polyPrev W.gens.length m)) *
                 dot2 (polyNormOut W m) (p - polyVert W m) +
               (-dot2 u (polyEdge W m)) *
-                dot2 (polyNormOut W (polyPrev W.gens.length hKpos m)) (p - polyVert W m) := by
+                dot2 (polyNormOut W (polyPrev W.gens.length m)) (p - polyVert W m) := by
             have hfst := congrArg Prod.fst hdec; have hsnd := congrArg Prod.snd hdec
             unfold polyNormOut
             simp only [dot2_def, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,

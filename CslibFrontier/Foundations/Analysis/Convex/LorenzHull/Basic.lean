@@ -594,46 +594,49 @@ theorem mem_hull_iff_forall_dot2_le (L : LorenzPolygon) (p : ℝ × ℝ) :
     · exact fun hq => ⟨q, hq, (0, 0), zero_mem_errBox le_rfl, add_zero q⟩
   simpa only [herr0, zero_mul, add_zero] using h
 
-/-- For a point `r ∈ [0, 1]²`, membership in `L.hull + errBox δ` (`0 ≤ δ`) follows from checking
-the support-function bound on unit mixed-sign directions `(-a, b)` and `(a, -b)` with `a + b = 1`,
-since `[0, 1]²` is already dominated by `(0, 0), (1, 1) ∈ L.hull` in the positive and negative
-quadrants. -/
-theorem mem_hull_add_errBox_of_unit_quadrants (L : LorenzPolygon) {r : ℝ × ℝ}
-    (hr : 0 ≤ r.1 ∧ r.1 ≤ 1 ∧ 0 ≤ r.2 ∧ r.2 ≤ 1) {δ : ℝ} (hδ : 0 ≤ δ)
+private theorem supportFn_one_zero (L : LorenzPolygon) : L.supportFn (1, 0) = 1 := by
+  simp only [supportFn, dot2_def, one_mul, zero_mul, add_zero]
+  exact (Finset.sum_congr rfl fun i _ => max_eq_right (L.gen_fst_nonneg i)).trans L.sum_gens_fst
+
+/-- Membership of any point `r : ℝ × ℝ` in `L.hull + errBox δ` (`0 ≤ δ`) follows from checking the
+support-function bound on unit mixed-sign directions `(-a, b)` and `(a, -b)` with `a + b = 1`: the
+axis specializations `(a, b) = (1, 0)` and `(0, 1)` yield `-δ ≤ r.1, r.2 ≤ 1 + δ`, which together
+with `(0, 0), (1, 1) ∈ L.hull` dominate the positive and negative quadrants. -/
+theorem mem_hull_add_errBox_of_unit_quadrants (L : LorenzPolygon) {r : ℝ × ℝ} {δ : ℝ} (hδ : 0 ≤ δ)
     (hunit : ∀ a b : ℝ, 0 ≤ a → 0 ≤ b → a + b = 1 →
       dot2 (-a, b) r ≤ L.supportFn (-a, b) + δ ∧
       dot2 (a, -b) r ≤ L.supportFn (a, -b) + δ) :
     r ∈ L.hull + errBox δ := by
   rw [L.mem_hull_add_errBox_iff_forall_dot2_le hδ]
+  have h10 := hunit 1 0 zero_le_one le_rfl (add_zero 1)
+  have h01 := hunit 0 1 le_rfl zero_le_one (zero_add 1)
   intro u
   by_cases hu0 : l1Norm u = 0
-  · have hu1 : u.1 = 0 := abs_eq_zero.mp (by
-      simp only [l1Norm_def] at hu0
-      linarith [abs_nonneg u.1, abs_nonneg u.2])
-    have hu2 : u.2 = 0 := abs_eq_zero.mp (by
-      simp only [l1Norm_def] at hu0
-      linarith [abs_nonneg u.1, abs_nonneg u.2])
-    simp only [dot2_def, hu1, hu2, zero_mul, add_zero, l1Norm_def, abs_zero, mul_zero]
+  · rcases (add_eq_zero_iff_of_nonneg (abs_nonneg u.1) (abs_nonneg u.2)).mp hu0 with ⟨h1, h2⟩
+    simp only [dot2_def, abs_eq_zero.mp h1, abs_eq_zero.mp h2, zero_mul, add_zero, hu0, mul_zero]
     exact Finset.sum_nonneg fun _ _ => le_max_left _ _
   · have hl1 : 0 < l1Norm u :=
       lt_of_le_of_ne (add_nonneg (abs_nonneg u.1) (abs_nonneg u.2)) (Ne.symm hu0)
     have hscale : ∀ (v : ℝ × ℝ), u = l1Norm u • v → dot2 v r ≤ L.supportFn v + δ →
         dot2 u r ≤ L.supportFn u + δ * l1Norm u := fun v huv hbd => by
-      have hdot : dot2 u r = l1Norm u * dot2 v r := by
-        conv_lhs => rw [huv]
-        exact dot2_smul_left _ _ _
-      have hsup : L.supportFn u = l1Norm u * L.supportFn v := by
-        conv_lhs => rw [huv]
-        exact L.supportFn_smul hl1.le v
-      rw [hdot, hsup]
+      rw [show dot2 u r = l1Norm u * dot2 v r by rw [← dot2_smul_left, ← huv],
+        show L.supportFn u = l1Norm u * L.supportFn v by rw [← L.supportFn_smul hl1.le, ← huv]]
       nlinarith
     set a := |u.1| / l1Norm u
     set b := |u.2| / l1Norm u
     have hab : a + b = 1 := by simp only [a, b, ← add_div, ← l1Norm_def, div_self hl1.ne']
     rcases le_total 0 u.1 with hu1 | hu1 <;> rcases le_total 0 u.2 with hu2 | hu2
     · have h1 := L.dot2_le_supportFn L.one_mem_hull u
-      simp only [dot2_def, mul_one] at h1 ⊢
-      nlinarith [mul_nonneg hδ hl1.le]
+      have hsup01 : L.supportFn (0, 1) = 1 := (Finset.sum_congr rfl fun i _ => by
+        simpa only [dot2_def, zero_mul, one_mul, zero_add] using
+          max_eq_right (L.gen_snd_nonneg i)).trans L.sum_gens_snd
+      have hr1 : r.1 ≤ 1 + δ := by
+        simpa only [dot2_def, neg_zero, one_mul, zero_mul, add_zero, L.supportFn_one_zero]
+          using h10.2
+      have hr2 : r.2 ≤ 1 + δ := by
+        simpa only [dot2_def, neg_zero, zero_mul, one_mul, zero_add, hsup01] using h01.1
+      simp only [dot2_def, mul_one, l1Norm_def, abs_of_nonneg hu1, abs_of_nonneg hu2] at h1 ⊢
+      nlinarith
     · exact hscale (a, -b) (Prod.ext
         (by simp only [Prod.smul_fst, smul_eq_mul, a, abs_of_nonneg hu1, mul_div_cancel₀ _ hl1.ne'])
         (by simp only [Prod.smul_snd, smul_eq_mul, b, abs_of_nonpos hu2, mul_neg,
@@ -646,12 +649,20 @@ theorem mem_hull_add_errBox_of_unit_quadrants (L : LorenzPolygon) {r : ℝ × �
           mul_div_cancel₀ _ hl1.ne']))
         (hunit a b (div_nonneg (abs_nonneg _) hl1.le) (div_nonneg (abs_nonneg _) hl1.le) hab).1
     · have h0 := L.dot2_le_supportFn L.zero_mem_hull u
-      simp only [dot2_def, mul_zero, add_zero] at h0 ⊢
-      nlinarith [mul_nonneg hδ hl1.le]
-
-private theorem supportFn_one_zero (L : LorenzPolygon) : L.supportFn (1, 0) = 1 := by
-  simp only [supportFn, dot2_def, one_mul, zero_mul, add_zero]
-  exact (Finset.sum_congr rfl fun i _ => max_eq_right (L.gen_fst_nonneg i)).trans L.sum_gens_fst
+      have hsup_n10 : L.supportFn (-1, 0) = 0 := Finset.sum_eq_zero fun i _ => by
+        simpa only [dot2_def, neg_mul, one_mul, zero_mul, add_zero] using
+          max_eq_left (neg_nonpos.mpr (L.gen_fst_nonneg i))
+      have hsup_0n1 : L.supportFn (0, -1) = 0 := Finset.sum_eq_zero fun i _ => by
+        simpa only [dot2_def, zero_mul, neg_mul, one_mul, zero_add] using
+          max_eq_left (neg_nonpos.mpr (L.gen_snd_nonneg i))
+      have hr1 : -r.1 ≤ δ := by
+        simpa only [dot2_def, neg_mul, one_mul, zero_mul, add_zero, hsup_n10, zero_add]
+          using h10.1
+      have hr2 : -r.2 ≤ δ := by
+        simpa only [dot2_def, zero_mul, neg_mul, one_mul, zero_add, hsup_0n1] using h01.2
+      simp only [dot2_def, mul_zero, add_zero, l1Norm_def, abs_of_nonpos hu1,
+        abs_of_nonpos hu2] at h0 ⊢
+      nlinarith
 
 private theorem nonneg_of_hull_subset_add_errBox {K L : LorenzPolygon} {δ : ℝ}
     (hsub : K.hull ⊆ L.hull + errBox δ) : 0 ≤ δ := by
@@ -1232,6 +1243,14 @@ private example (a b c p q : ℝ × ℝ) (L : LorenzPolygon) (δ : ℝ) (hp : p 
   refine ⟨by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind, ?_⟩
   simp only [LorenzPolygon.sum_gens_fst, LorenzPolygon.sum_gens_snd]
   norm_num
+
+private example (L : LorenzPolygon) {δ : ℝ} (hδ : 0 ≤ δ) :
+    (1 + δ, 1 + δ) ∈ L.hull + errBox δ :=
+  L.mem_hull_add_errBox_of_unit_quadrants hδ fun a b ha hb hab => by
+    have h1 := L.dot2_le_supportFn L.one_mem_hull (-a, b)
+    have h2 := L.dot2_le_supportFn L.one_mem_hull (a, -b)
+    simp only [dot2_def, mul_one] at h1 h2 ⊢
+    exact ⟨by nlinarith, by nlinarith⟩
 
 end Examples
 

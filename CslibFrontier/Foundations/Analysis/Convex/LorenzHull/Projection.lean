@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.Basic
 public import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.GridHalfplane
 import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.PolygonGeometry
 
@@ -49,7 +50,7 @@ private def polyEm (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) : ℝ :=
 
 private noncomputable def polyAlphaFun (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
     AffineFun :=
-  let q := polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyCenter
+  let q := polyVert W (polyNext W.gens.length m) - polyCenter
   ⟨q.2 / polyDm W m, -q.1 / polyDm W m, (-polyCenter.1 * q.2 + polyCenter.2 * q.1) / polyDm W m⟩
 
 private noncomputable def polyBetaFun (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
@@ -80,7 +81,7 @@ private def polyNormOutFun (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) : A
   ⟨n.1, n.2, -dot2 n v⟩
 
 private def polyConePrevFun (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) : AffineFun :=
-  let ep := polyEdge W (polyPrev W.gens.length W.one_le_gens_length m)
+  let ep := polyEdge W (polyPrev W.gens.length m)
   let v := polyVert W m
   ⟨ep.1, ep.2, -dot2 v ep⟩
 
@@ -101,10 +102,10 @@ private noncomputable def polyRegFun (W : LorenzPolygon) :
     PolyReg W.gens.length → Fin W.gens.length → AffineFun
   | .inl m, i => AffineFun.linComb3 (polyAlphaFun W m) (polyBetaFun W m) (polyGammaFun W m)
       (polyVCoeff W.gens.length m i)
-      (polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i) (1 / 2)
+      (polyVCoeff W.gens.length (polyNext W.gens.length m) i) (1 / 2)
   | .inr (.inl m), i => AffineFun.linComb3 (polyOneSubSFun W m) (polySFun W m) (AffineFun.const 0)
       (polyVCoeff W.gens.length m i)
-      (polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i) 0
+      (polyVCoeff W.gens.length (polyNext W.gens.length m) i) 0
   | .inr (.inr m), i => AffineFun.const (polyVCoeff W.gens.length m i)
 
 private def polyRegMem (W : LorenzPolygon) (reg : PolyReg W.gens.length) (t : ℝ × ℝ) : Prop :=
@@ -134,7 +135,7 @@ private theorem polyRegMem_cone_iff (W : LorenzPolygon) (m : Fin (2 * W.gens.len
 
 private theorem polyAlphaFun_eval (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) (t : ℝ × ℝ) :
     (polyAlphaFun W m).eval t =
-      det2 (t - polyCenter) (polyVert W (polyNext W.gens.length W.one_le_gens_length m) -
+      det2 (t - polyCenter) (polyVert W (polyNext W.gens.length m) -
         polyCenter) / polyDm W m := by
   simp only [polyAlphaFun, AffineFun.eval, det2_def, Prod.fst_sub, Prod.snd_sub]; ring
 
@@ -163,7 +164,7 @@ private theorem polyNormOutFun_eval (W : LorenzPolygon) (m : Fin (2 * W.gens.len
 private theorem polyConePrevFun_eval (W : LorenzPolygon) (m : Fin (2 * W.gens.length))
     (t : ℝ × ℝ) :
     (polyConePrevFun W m).eval t =
-      dot2 (t - polyVert W m) (polyEdge W (polyPrev W.gens.length W.one_le_gens_length m)) := by
+      dot2 (t - polyVert W m) (polyEdge W (polyPrev W.gens.length m)) := by
   simp only [polyConePrevFun, AffineFun.eval, dot2_def, Prod.fst_sub, Prod.snd_sub]; ring
 
 private theorem polyConeCurrFun_eval (W : LorenzPolygon) (m : Fin (2 * W.gens.length))
@@ -179,9 +180,9 @@ private theorem polyNormOut_ray_sub_vert (W : LorenzPolygon) (m : Fin (2 * W.gen
     Prod.smul_fst, Prod.smul_snd, smul_eq_mul]; ring
 
 private theorem polyVert_next_coords (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) :
-    (polyVert W (polyNext W.gens.length W.one_le_gens_length m)).1 =
+    (polyVert W (polyNext W.gens.length m)).1 =
         (polyVert W m).1 + (polyEdge W m).1 ∧
-      (polyVert W (polyNext W.gens.length W.one_le_gens_length m)).2 =
+      (polyVert W (polyNext W.gens.length m)).2 =
         (polyVert W m).2 + (polyEdge W m).2 := by
   have he := polyVert_next_sub_eq W m
   exact ⟨by have := congrArg Prod.fst he; simp only [Prod.fst_sub] at this; linarith,
@@ -190,19 +191,19 @@ private theorem polyVert_next_coords (W : LorenzPolygon) (m : Fin (2 * W.gens.le
 private theorem poly_seg_comb_eq (W : LorenzPolygon) (m : Fin (2 * W.gens.length)) (s : ℝ) :
     (∑ i : Fin W.gens.length,
       ((1 - s) * polyVCoeff W.gens.length m i +
-        s * polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i) •
+        s * polyVCoeff W.gens.length (polyNext W.gens.length m) i) •
           W.gens[i]) =
       polyVert W m + s • polyEdge W m := by
   have hexp : ∀ i : Fin W.gens.length,
       ((1 - s) * polyVCoeff W.gens.length m i +
-        s * polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i) •
+        s * polyVCoeff W.gens.length (polyNext W.gens.length m) i) •
           W.gens[i] =
       (1 - s) • (polyVCoeff W.gens.length m i • W.gens[i]) +
-      s • (polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i •
+      s • (polyVCoeff W.gens.length (polyNext W.gens.length m) i •
         W.gens[i]) := fun i => by rw [add_smul, smul_smul, smul_smul]
   simp_rw [hexp, Finset.sum_add_distrib, ← Finset.smul_sum]
   change (1 - s) • polyVert W m +
-    s • polyVert W (polyNext W.gens.length W.one_le_gens_length m) = _
+    s • polyVert W (polyNext W.gens.length m) = _
   obtain ⟨h1, h2⟩ := polyVert_next_coords W m
   ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul,
     h1, h2] <;> ring
@@ -211,15 +212,15 @@ private theorem poly_bary_identities (W : LorenzPolygon) (hK : 2 ≤ W.gens.leng
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (m : Fin (2 * W.gens.length)) :
     det2 (polyVert W m - polyCenter)
-        (polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyCenter) = polyDm W m ∧
+        (polyVert W (polyNext W.gens.length m) - polyCenter) = polyDm W m ∧
     (∀ t, (polyAlphaFun W m).eval t + (polyBetaFun W m).eval t + (polyGammaFun W m).eval t = 1) ∧
     (∀ t, (polyAlphaFun W m).eval t • polyVert W m +
-      (polyBetaFun W m).eval t • polyVert W (polyNext W.gens.length W.one_le_gens_length m) +
+      (polyBetaFun W m).eval t • polyVert W (polyNext W.gens.length m) +
       (polyGammaFun W m).eval t • polyCenter = t) := by
   have hDm_pos : 0 < polyDm W m := polyNormOut_center_pos W hK hW_lt m
   obtain ⟨h1, h2⟩ := polyVert_next_coords W m
   have hdet : det2 (polyVert W m - polyCenter)
-      (polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyCenter) = polyDm W m := by
+      (polyVert W (polyNext W.gens.length m) - polyCenter) = polyDm W m := by
     simp only [polyDm, polyNormOut, det2_def, dot2_def, Prod.fst_sub, Prod.snd_sub, h1, h2]; ring
   have hsum : ∀ t, (polyAlphaFun W m).eval t + (polyBetaFun W m).eval t +
       (polyGammaFun W m).eval t = 1 := fun t => by
@@ -229,7 +230,7 @@ private theorem poly_bary_identities (W : LorenzPolygon) (hK : 2 ≤ W.gens.leng
   refine ⟨hdet, hsum, fun t => ?_⟩
   have hγ : (polyGammaFun W m).eval t =
       1 - det2 (t - polyCenter)
-            (polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyCenter) / polyDm W m -
+            (polyVert W (polyNext W.gens.length m) - polyCenter) / polyDm W m -
       det2 (polyVert W m - polyCenter) (t - polyCenter) / polyDm W m := by
     rw [← polyAlphaFun_eval, ← polyBetaFun_eval]; linarith [hsum t]
   rw [polyAlphaFun_eval, polyBetaFun_eval, hγ]
@@ -263,7 +264,7 @@ private theorem poly_reg_tri_sum (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
       (polyRegFun W (.inl m) i).eval t • W.gens[i] =
         (polyAlphaFun W m).eval t • (polyVCoeff W.gens.length m i • W.gens[i]) +
         (polyBetaFun W m).eval t •
-          (polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i • W.gens[i]) +
+          (polyVCoeff W.gens.length (polyNext W.gens.length m) i • W.gens[i]) +
         (polyGammaFun W m).eval t • ((1 / 2 : ℝ) • W.gens[i]) := fun i => by
     dsimp only [polyRegFun]; rw [AffineFun.linComb3_eval]
     ext <;>
@@ -286,13 +287,13 @@ private theorem poly_reg_strip_sum (W : LorenzPolygon) (m : Fin (2 * W.gens.leng
 
 private theorem poly_cone_dot_ident (W : LorenzPolygon) (m : Fin (2 * W.gens.length))
     (u v : ℝ × ℝ) :
-    det2 (polyEdge W (polyPrev W.gens.length W.one_le_gens_length m)) (polyEdge W m) *
+    det2 (polyEdge W (polyPrev W.gens.length m)) (polyEdge W m) *
         dot2 u v =
-      dot2 u (polyEdge W (polyPrev W.gens.length W.one_le_gens_length m)) *
+      dot2 u (polyEdge W (polyPrev W.gens.length m)) *
         dot2 (polyNormOut W m) v +
       (-dot2 u (polyEdge W m)) *
-        dot2 (polyNormOut W (polyPrev W.gens.length W.one_le_gens_length m)) v := by
-  have hdec := poly_cone_decomp (polyEdge W (polyPrev W.gens.length W.one_le_gens_length m))
+        dot2 (polyNormOut W (polyPrev W.gens.length m)) v := by
+  have hdec := poly_cone_decomp (polyEdge W (polyPrev W.gens.length m))
     (polyEdge W m) u
   have hfst := congrArg Prod.fst hdec; have hsnd := congrArg Prod.snd hdec
   unfold polyNormOut
@@ -331,7 +332,7 @@ private theorem poly_reg_sound (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
       dsimp only [polyRegFun]
       rw [AffineFun.linComb3_eval]
       have h1 := polyVCoeff_mem_Icc W.gens.length m i
-      have h2 := polyVCoeff_mem_Icc W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i
+      have h2 := polyVCoeff_mem_Icc W.gens.length (polyNext W.gens.length m) i
       exact ⟨by nlinarith, by nlinarith⟩
     have hpt := poly_reg_tri_sum W hK hW_lt m t
     exact ⟨hIcc, by rw [hpt, W.euclidProj_eq_self_of_mem (hpt ▸ W.sum_smul_mem_hull hIcc)]⟩
@@ -343,7 +344,7 @@ private theorem poly_reg_sound (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
       dsimp only [polyRegFun]
       rw [AffineFun.linComb3_eval, polyOneSubSFun_eval, zero_mul, add_zero]
       have h1 := polyVCoeff_mem_Icc W.gens.length m i
-      have h2 := polyVCoeff_mem_Icc W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i
+      have h2 := polyVCoeff_mem_Icc W.gens.length (polyNext W.gens.length m) i
       exact ⟨by nlinarith, by nlinarith⟩
     set p := ∑ i, (polyRegFun W (.inr (.inl m)) i).eval t • W.gens[i]
     have hp_eq : p = polyVert W m + (polySFun W m).eval t • polyEdge W m :=
@@ -376,7 +377,7 @@ private theorem poly_reg_sound (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
     rw [show ∑ i, (polyRegFun W (.inr (.inr m)) i).eval t • W.gens[i] = polyVert W m from
       Finset.sum_congr rfl fun i _ => by rw [hval i]]
     refine (W.euclidProj_eq_of_dot2_le (polyVert_mem_hull W m) fun r hr => ?_).symm
-    have hle_p : dot2 (polyNormOut W (polyPrev W.gens.length W.one_le_gens_length m))
+    have hle_p : dot2 (polyNormOut W (polyPrev W.gens.length m))
         (r - polyVert W m) ≤ 0 := by
       rw [polyNormOut_prev_sub_vert_eq W m r]
       exact polyNormOut_dot_sub_nonpos W hW_lt _ hr
@@ -396,7 +397,7 @@ private theorem poly_bary_eval_of_comb (W : LorenzPolygon) (hK : 2 ≤ W.gens.le
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     (m : Fin (2 * W.gens.length)) {t : ℝ × ℝ} {a b : ℝ}
     (ht : t - polyCenter = a • (polyVert W m - polyCenter) +
-      b • (polyVert W (polyNext W.gens.length W.one_le_gens_length m) - polyCenter)) :
+      b • (polyVert W (polyNext W.gens.length m) - polyCenter)) :
     (polyAlphaFun W m).eval t = a ∧ (polyBetaFun W m).eval t = b ∧
       (polyGammaFun W m).eval t = 1 - a - b := by
   have hbary := poly_bary_identities W hK hW_lt m
@@ -462,7 +463,7 @@ private theorem poly_reg_cover_interior (W : LorenzPolygon) (hK : 2 ≤ W.gens.l
   obtain ⟨s, hs0, hs1, hq_seg⟩ := poly_boundary_eq_seg W hW_lt m hq_hull hq_bd
   obtain ⟨h1, h2⟩ := polyVert_next_coords W m
   have ht_bary : t - polyCenter = (lamM * (1 - s)) • (polyVert W m - polyCenter) +
-      (lamM * s) • (polyVert W (polyNext W.gens.length hKpos m) - polyCenter) := by
+      (lamM * s) • (polyVert W (polyNext W.gens.length m) - polyCenter) := by
     rw [show t - polyCenter = lamM • (q - polyCenter) by
       ext <;> simp [q] <;> field_simp [hlam_pos.ne'], hq_seg]
     ext <;> simp only [Prod.fst_sub, Prod.snd_sub, Prod.fst_add, Prod.snd_add,
@@ -474,7 +475,6 @@ private theorem poly_reg_cover_exterior (W : LorenzPolygon) (hK : 2 ≤ W.gens.l
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j])
     {t : ℝ × ℝ} (ht : t ∉ W.hull) :
     ∃ reg : PolyReg W.gens.length, polyRegMem W reg t := by
-  have hKpos : 0 < W.gens.length := W.one_le_gens_length
   set p := W.euclidProj t
   have hp_mem : p ∈ W.hull := W.euclidProj_mem t
   have htp_ne : t - p ≠ (0, 0) := fun h0 => ht ((eq_of_sub_eq_zero_prod h0).symm ▸ hp_mem)
@@ -507,7 +507,7 @@ private theorem poly_reg_cover_exterior (W : LorenzPolygon) (hK : 2 ≤ W.gens.l
   · have hp_eq_v : p = polyVert W m := by
       have hle_m := polyNormOut_dot_sub_nonpos W hW_lt m hp_mem
       have hle_p := polyNormOut_prev_sub_vert_eq W m p ▸
-        polyNormOut_dot_sub_nonpos W hW_lt (polyPrev W.gens.length hKpos m) hp_mem
+        polyNormOut_dot_sub_nonpos W hW_lt (polyPrev W.gens.length m) hp_mem
       have hge0 : 0 ≤ dot2 (t - p) (p - polyVert W m) := by
         have := hvar (polyVert W m) (polyVert_mem_hull W m)
         simp only [dot2_def, Prod.fst_sub, Prod.snd_sub] at this ⊢
@@ -516,7 +516,7 @@ private theorem poly_reg_cover_exterior (W : LorenzPolygon) (hK : 2 ≤ W.gens.l
       have hdet_pos := polyEdge_prev_det2_pos W hK hW_lt m
       exact eq_of_sub_eq_zero_prod (eq_zero_of_det2_ne_zero_dots hdet_pos.ne'
         (by nlinarith :
-          dot2 (polyNormOut W (polyPrev W.gens.length hKpos m)) (p - polyVert W m) = 0)
+          dot2 (polyNormOut W (polyPrev W.gens.length m)) (p - polyVert W m) = 0)
         (by nlinarith : dot2 (polyNormOut W m) (p - polyVert W m) = 0))
     exact ⟨.inr (.inr m), (polyRegMem_cone_iff W m t).mpr
       ⟨by rw [polyConePrevFun_eval, ← hp_eq_v]; exact h1.le,
@@ -555,10 +555,10 @@ private theorem poly_reg_ray_boundary (W : LorenzPolygon) (hK : 2 ≤ W.gens.len
   let cq : Fin W.gens.length → ℝ := fun i =>
     ((polyAlphaFun W m).eval t / s) * polyVCoeff W.gens.length m i +
     ((polyBetaFun W m).eval t / s) *
-      polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i
+      polyVCoeff W.gens.length (polyNext W.gens.length m) i
   have hcq_Icc : ∀ i, 0 ≤ cq i ∧ cq i ≤ 1 := fun i => by
     have h1 := polyVCoeff_mem_Icc W.gens.length m i
-    have h2 := polyVCoeff_mem_Icc W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i
+    have h2 := polyVCoeff_mem_Icc W.gens.length (polyNext W.gens.length m) i
     have ha1 : 0 ≤ (polyAlphaFun W m).eval t / s := div_nonneg hα hs_pos.le
     have hb1 : 0 ≤ (polyBetaFun W m).eval t / s := div_nonneg hβ hs_pos.le
     have hab : (polyAlphaFun W m).eval t / s + (polyBetaFun W m).eval t / s = 1 := by
@@ -568,11 +568,11 @@ private theorem poly_reg_ray_boundary (W : LorenzPolygon) (hK : 2 ≤ W.gens.len
     have h1 : ∑ i, cq i • W.gens[i] =
         ((polyAlphaFun W m).eval t / s) • polyVert W m +
         ((polyBetaFun W m).eval t / s) •
-          polyVert W (polyNext W.gens.length W.one_le_gens_length m) := by
+          polyVert W (polyNext W.gens.length m) := by
       simp_rw [show ∀ i, cq i • W.gens[i] =
           ((polyAlphaFun W m).eval t / s) • (polyVCoeff W.gens.length m i • W.gens[i]) +
           ((polyBetaFun W m).eval t / s) •
-            (polyVCoeff W.gens.length (polyNext W.gens.length W.one_le_gens_length m) i •
+            (polyVCoeff W.gens.length (polyNext W.gens.length m) i •
               W.gens[i]) from fun i => by dsimp only [cq]; rw [add_smul, smul_smul, smul_smul],
         Finset.sum_add_distrib, ← Finset.smul_sum]
       rfl

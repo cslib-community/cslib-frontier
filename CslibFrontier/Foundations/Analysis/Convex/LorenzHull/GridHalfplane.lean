@@ -7,9 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.Basic
+public import CslibFrontier.Init
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.Tactic.FieldSimp
 
 /-!
 # Grid Half-Plane Small-Integer Representation
@@ -126,7 +129,7 @@ private theorem exists_smallInt_sep_of_real_sep {m : ℕ} (hm : 1 ≤ m)
             mul_le_mul (hB (τ 0)).1 (hB (τ 1)).2.1 (abs_nonneg _) (by positivity)]
         rcases Int.units_eq_one_or (Equiv.Perm.sign τ) with h | h <;>
           simpa [h] using hprod).trans_eq
-            (by rw [Finset.card_univ, Fintype.card_perm, Fintype.card_fin]; norm_num))
+            (by simp [show Fintype.card (Equiv.Perm (Fin 3)) = 6 by decide]))
   let s : ℤ := M.det.sign
   have hs1 : |s| = 1 := by
     rcases lt_or_gt_of_ne hdet_ne with h | h <;>

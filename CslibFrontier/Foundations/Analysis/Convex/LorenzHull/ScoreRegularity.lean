@@ -417,11 +417,9 @@ theorem exists_regular_grid_score_hull {α : Type*} [Fintype α]
           else 0))| ≤ 1 / (m : ℝ) := fun ge thr =>
     hreg (.threshold thr ge true) fun _ hs => (List.mem_singleton.mp hs).symm ▸ trivial
   have hmem_each : ∀ f ∈ ℱ, (P.probBool f, Q.probBool f) ∈ L.hull + errBox (4 / (m : ℝ)) :=
-    fun f hf => L.mem_hull_add_errBox_of_unit_quadrants
-      ⟨P.probBool_nonneg f, P.probBool_le_one f, Q.probBool_nonneg f, Q.probBool_le_one f⟩
-      (by positivity) fun a b _ hb hab =>
-        ⟨regular_score_quadrant_dot_le P Q hm k f hb hab true (hcorrF f hf) (hcorrT true),
-         regular_score_quadrant_dot_le P Q hm k f hb hab false (hcorrF f hf) (hcorrT false)⟩
+    fun f hf => L.mem_hull_add_errBox_of_unit_quadrants (by positivity) fun a b _ hb hab =>
+      ⟨regular_score_quadrant_dot_le P Q hm k f hb hab true (hcorrF f hf) (hcorrT true),
+       regular_score_quadrant_dot_le P Q hm k f hb hab false (hcorrF f hf) (hcorrT false)⟩
   refine ⟨steps, hlen, huses, hcorrF, fun thr => by
       simpa only [↓reduceIte, decide_eq_true_eq] using hcorrT true thr, hmem_each,
     convexHull_min (by rintro _ ⟨f, hf, rfl⟩; exact hmem_each f hf)
