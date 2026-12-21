@@ -22,8 +22,11 @@ Clients that read prepared fields must separately establish their address laws.
 ## Main definitions
 
 * `Compressor.LocalMapParameters` describes a fixed table and its copy count.
+* `Compressor.LocalMapParameters.value` multiplies the selected scalars.
+* `ShrinkPacking.PreparedWord` pairs a bit field with its width.
 * `ShrinkPacking.PreparedContraction` records a finite sum of products for each output.
 * `PreparedContraction.identity` has one hidden choice and no maps.
+* `PreparedContraction.composeFiber` identifies original owners through an intermediate vertex.
 * `PreparedContraction.append` substitutes the earlier sums into the later products.
 * `PreparedContraction.rekey` changes record keys without changing the tensor identity.
 -/
@@ -97,14 +100,15 @@ structure PreparedContraction {V E W F K : Type} [Finite V] [CommSemiring K]
 
 namespace PreparedContraction
 
-variable {V E W F U H K : Type} [Finite V] [Finite W] [CommSemiring K]
+variable {V E W F U H K : Type} [CommSemiring K]
   {src dst : E → V} {src' dst' : F → W} {src'' dst'' : H → U}
   {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
   {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
   {A : W → Type} {B : U → Type}
 
 /-- At depth zero there are no hidden or map words. -/
-def identity (N : WidthNetwork src dst K) (A : V → Type) : PreparedContraction N N id A where
+def identity [Finite V] (N : WidthNetwork src dst K) (A : V → Type) :
+    PreparedContraction N N id A where
   Hidden := fun _ => Unit
   hiddenFinite _ := inferInstance
   Map := fun _ => Empty
@@ -130,7 +134,8 @@ def composeFiber (first : V → W) (last : W → U) (v : U) :
 
 /-- Compose the exact hidden choices. The later record decoder distinguishes
 words owned by the preceding position from words prepared at the later stage. -/
-noncomputable def append (a : PreparedContraction N M first A) (b : PreparedContraction M T last B)
+def append [Finite V] [Finite W]
+    (a : PreparedContraction N M first A) (b : PreparedContraction M T last B)
     (earlierKey : ∀ v (mid : {z // last z = v}), A mid.val → B v)
     (decode : ∀ v, B v → Option ((mid : {z // last z = v}) × A mid.val)) :
     PreparedContraction N T (last ∘ first) B where
@@ -180,8 +185,6 @@ noncomputable def append (a : PreparedContraction N M first A) (b : PreparedCont
     let (m : Mid) : Fintype (a.Hidden m.val) := Fintype.ofFinite _
     let (m : Mid) : Fintype (a.Map m.val) := Fintype.ofFinite _
     let (m : Mid) : Fintype {u : V // first u = m.val} := Fintype.ofFinite _
-    let : Fintype ((m : Mid) → a.Hidden m.val) := Fintype.ofFinite _
-    let : Fintype ((m : Mid) × a.Map m.val) := Fintype.ofFinite _
     let : Fintype {u : V // (last ∘ first) u = v} := Fintype.ofFinite _
     let oldBits (h : b.Hidden v) (m : Mid) := b.oldAssignment v h bits m
     let prev (h : b.Hidden v) (m : Mid) (q : a.Hidden m.val) :=
@@ -198,7 +201,7 @@ noncomputable def append (a : PreparedContraction N M first A) (b : PreparedCont
         ∏ m : Mid, ∑ q, prev h m q :=
       prod_congr rfl fun m _ => a.correct m.val (oldBits h m)
     rw [hMid, Fintype.prod_sum, sum_mul]
-    refine sum_congr (by ext q; simp only [mem_univ]) fun q _ => ?_
+    refine sum_congr rfl fun q _ => ?_
     have old : (∏ m : Mid, ∏ u : {u : V // first u = m.val},
         N.tensor u.val (a.oldAssignment m.val (q m) (oldBits h m) u)) =
         ∏ u : {u : V // (last ∘ first) u = v},
@@ -212,14 +215,13 @@ noncomputable def append (a : PreparedContraction N M first A) (b : PreparedCont
         ∏ k : (m : Mid) × a.Map m.val, a.mapValue k.1.val (q k.1) (oldBits h k.1) k.2 := by
       let factor (k : (m : Mid) × a.Map m.val) :=
         a.mapValue k.1.val (q k.1) (oldBits h k.1) k.2
-      refine (Fintype.prod_sigma factor).symm.trans ?_
-      exact prod_congr (by ext k; simp only [mem_univ]) fun _ _ => rfl
+      exact (Fintype.prod_sigma factor).symm
     simp only [prev, prod_mul_distrib, Fintype.prod_sum_type]
     rw [old, maps]
     ac_rfl
 
 /-- Relabel map addresses and look up prepared words through the supplied decoder. -/
-def rekey (a : PreparedContraction N M first A) {A' : W → Type}
+def rekey [Finite V] (a : PreparedContraction N M first A) {A' : W → Type}
     (key : ∀ v, A v → A' v) (decode : ∀ v, A' v → Option (A v)) :
     PreparedContraction N M first A' where
   Hidden := a.Hidden
