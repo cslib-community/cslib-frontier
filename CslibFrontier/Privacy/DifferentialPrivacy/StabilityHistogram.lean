@@ -137,13 +137,20 @@ private theorem thresholdedDiscreteLaplace_one_ne_zero_le {t τ : ℝ} (ht : 0 <
   · exact h hlt'
 
 /-- Single-bin hockey-stick indistinguishability for `thresholdedDiscreteLaplace`: adjacent counts
-(`Nat.dist c₁ c₂ ≤ 1`) are `(1 / t, exp (-(τ - 1) / t))`-indistinguishable whenever `1 ≤ τ`. -/
-theorem hockeyStick_thresholdedDiscreteLaplace_le {t τ : ℝ} (ht : 0 < t) (hτ : 1 ≤ τ)
+(`Nat.dist c₁ c₂ ≤ 1`) are `(1 / t, exp (-(τ - 1) / t))`-indistinguishable for every `τ : ℝ`. -/
+theorem hockeyStick_thresholdedDiscreteLaplace_le {t : ℝ} (ht : 0 < t) (τ : ℝ)
     {c₁ c₂ : ℕ} (hc : Nat.dist c₁ c₂ ≤ 1) :
     Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (1 / t)))
         (thresholdedDiscreteLaplace t ht τ c₁) (thresholdedDiscreteLaplace t ht τ c₂) ≤
       ENNReal.ofReal (Real.exp (-(τ - 1) / t)) := by
   classical
+  by_cases hτ : 1 ≤ τ
+  swap
+  · push Not at hτ
+    have hge : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (-(τ - 1) / t)) := by
+      rw [← ENNReal.ofReal_one]
+      exact ENNReal.ofReal_le_ofReal (Real.one_le_exp (div_nonneg (by linarith) ht.le))
+    exact (Probability.PMF.hockeyStick_le_one _ _ _).trans hge
   have hone_le : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (1 / t)) := by
     rw [← ENNReal.ofReal_one]
     exact ENNReal.ofReal_le_ofReal (Real.one_le_exp (by positivity))
@@ -159,20 +166,10 @@ theorem hockeyStick_thresholdedDiscreteLaplace_le {t τ : ℝ} (ht : 0 < t) (hτ
     rw [thresholdedDiscreteLaplace_zero, PMF.toOuterMeasure_pure_apply]
     by_cases h0 : (0 : ℤ) ∈ S
     · simp only [h0, ↓reduceIte]
-      have hpart : (1 : ℝ≥0∞) =
-          (thresholdedDiscreteLaplace t ht τ 1).toOuterMeasure {0} +
-            (thresholdedDiscreteLaplace t ht τ 1).toOuterMeasure ({0}ᶜ) := by
-        rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply,
-          ← Summable.tsum_add CompleteLattice.summable CompleteLattice.summable]
-        have hadd : ∀ z : ℤ,
-            ({0} : Set ℤ).indicator (thresholdedDiscreteLaplace t ht τ 1) z +
-              ({0}ᶜ : Set ℤ).indicator (thresholdedDiscreteLaplace t ht τ 1) z =
-            thresholdedDiscreteLaplace t ht τ 1 z := fun z => by
-          by_cases hz : z = 0 <;> simp [hz]
-        simpa only [hadd] using (thresholdedDiscreteLaplace t ht τ 1).tsum_coe.symm
       calc (1 : ℝ≥0∞)
           = (thresholdedDiscreteLaplace t ht τ 1).toOuterMeasure {0} +
-              (thresholdedDiscreteLaplace t ht τ 1).toOuterMeasure ({0}ᶜ) := hpart
+              (thresholdedDiscreteLaplace t ht τ 1).toOuterMeasure ({0}ᶜ) :=
+            (Probability.PMF.toOuterMeasure_add_compl_ennreal _ {0}).symm
         _ ≤ (thresholdedDiscreteLaplace t ht τ 1).toOuterMeasure S +
               ENNReal.ofReal (Real.exp (-(τ - 1) / t)) := by
             gcongr
@@ -302,9 +299,9 @@ theorem stabilityHistogram_apply {X : Type*} [Fintype X]
 
 /-- **Add/remove privacy of `stabilityHistogram`:** at noise scale `1 / ε` and threshold
 `1 + log (1 / δ) / ε`, `stabilityHistogram` is `(ε, δ)`-differentially private under
-`HistogramAdjacent` for every `ε > 0` and `δ ∈ (0, 1]`. -/
+`HistogramAdjacent` for every `ε > 0` and `δ > 0`. -/
 theorem differentiallyPrivate_stabilityHistogram {X : Type*} [Fintype X]
-    {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1) :
+    {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) :
     DifferentiallyPrivate (HistogramAdjacent (X := X))
       (stabilityHistogram (1 / ε) (by positivity) (1 + Real.log (1 / δ) / ε))
       ε (ENNReal.ofReal δ) := by
@@ -332,9 +329,6 @@ theorem differentiallyPrivate_stabilityHistogram {X : Type*} [Fintype X]
           (fun _ _ => Nat.zero_le _) (Finset.mem_erase.mpr ⟨hy, Finset.mem_univ y⟩)
         omega
       exact Nat.eq_of_dist_eq_zero h0
-    have hτ : 1 ≤ 1 + Real.log (1 / δ) / ε := by
-      have hlog : 0 ≤ Real.log (1 / δ) := Real.log_nonneg ((one_le_div hδ0).mpr hδ1)
-      linarith [div_nonneg hlog hε.le]
     have hhs := hockeyStick_piFintype_le
       (fun y => thresholdedDiscreteLaplace (1 / ε) (by positivity)
         (1 + Real.log (1 / δ) / ε) (h₁ y))
@@ -347,7 +341,8 @@ theorem differentiallyPrivate_stabilityHistogram {X : Type*} [Fintype X]
         · subst hy
           simp only [↓reduceIte]
           have hstep := hockeyStick_thresholdedDiscreteLaplace_le
-            (t := 1 / ε) (by positivity) hτ (c₁ := h₁ y) (c₂ := h₂ y) (by omega)
+            (t := 1 / ε) (by positivity) (1 + Real.log (1 / δ) / ε) (c₁ := h₁ y) (c₂ := h₂ y)
+            (by omega)
           have he1 : 1 / (1 / ε) = ε := one_div_one_div ε
           have hd1 : -((1 + Real.log (1 / δ) / ε) - 1) / (1 / ε) = Real.log δ := by
             rw [add_sub_cancel_left, one_div, Real.log_inv]
@@ -361,10 +356,10 @@ theorem differentiallyPrivate_stabilityHistogram {X : Type*} [Fintype X]
 /-- **Row-replacement privacy of `stabilityHistogram` on `rowCount`** [Vadhan2016, §3.3,
 Theorem 3.5]: at noise scale `2 / ε` and threshold `1 + (2 / ε) * log (2 / δ)`, releasing
 `stabilityHistogram` of `rowCount x` is `(ε, δ)`-differentially private under `HammingAdjacent`
-for every `ε > 0` and `δ ∈ (0, 2]`. -/
+for every `ε > 0` and `δ > 0`. -/
 theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
     [Fintype ι] [Fintype X] [DecidableEq X]
-    {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) (hδ2 : δ ≤ 2) :
+    {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) :
     DifferentiallyPrivate HammingAdjacent
       (fun x : ι → X =>
         stabilityHistogram (2 / ε) (by positivity) (1 + (2 / ε) * Real.log (2 / δ)) (rowCount x))
@@ -380,9 +375,6 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
     rw [Probability.PMF.hockeyStick_self hone]
     exact zero_le
   · obtain ⟨i, hxi⟩ := Function.ne_iff.mp hxy
-    have hi : ∀ j, j ≠ i → x j = y j := fun j hj => by
-      by_contra hne
-      exact hj (hadj hne hxi)
     have hrc (b : X) :
         rowCount x b = ((Finset.univ.erase i).filter (fun j => x j = b)).card +
           (if x i = b then 1 else 0) ∧
@@ -401,11 +393,9 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
       have herase : ((Finset.univ.erase i).filter (fun j => y j = b)).card =
           ((Finset.univ.erase i).filter (fun j => x j = b)).card := by
         congr 1
-        exact Finset.filter_congr fun j hj => by rw [hi j (Finset.mem_erase.mp hj).1]
+        exact Finset.filter_congr fun j hj => by
+          rw [hadj.eq_of_ne hxi (Finset.mem_erase.mp hj).1]
       exact ⟨hcount x, herase ▸ hcount y⟩
-    have hτ : 1 ≤ 1 + (2 / ε) * Real.log (2 / δ) := by
-      have hlog : 0 ≤ Real.log (2 / δ) := Real.log_nonneg ((one_le_div hδ0).mpr hδ2)
-      linarith [mul_nonneg (show 0 ≤ 2 / ε by positivity) hlog]
     have hhs := hockeyStick_piFintype_le
       (fun b => thresholdedDiscreteLaplace (2 / ε) (by positivity)
         (1 + (2 / ε) * Real.log (2 / δ)) (rowCount x b))
@@ -421,7 +411,7 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
             rw [hcx, hcy]
             split_ifs <;> simp [Nat.dist]
           have hstep := hockeyStick_thresholdedDiscreteLaplace_le
-            (t := 2 / ε) (by positivity) hτ hdist
+            (t := 2 / ε) (by positivity) (1 + (2 / ε) * Real.log (2 / δ)) hdist
           have he1 : 1 / (2 / ε) = ε / 2 := by field_simp
           have hd1 : -((1 + (2 / ε) * Real.log (2 / δ)) - 1) / (2 / ε) = Real.log (δ / 2) := by
             rw [add_sub_cancel_left, neg_div, mul_div_cancel_left₀ _ (by positivity),
@@ -433,16 +423,14 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
           have hsame : rowCount x b = rowCount y b := by simp [hcx, hcy, hbx, hby]
           simp only [hb.1, hb.2, or_self, ↓reduceIte, hsame, Real.exp_zero, ENNReal.ofReal_one,
             Probability.PMF.hockeyStick_self le_rfl, le_refl])
+    have hset : Finset.univ.filter (fun b : X => b = x i ∨ b = y i) = {x i, y i} := by
+      ext b; simp
     have hsum_eps : (∑ b : X, if b = x i ∨ b = y i then ε / 2 else 0) = ε := by
-      have hset : Finset.univ.filter (fun b : X => b = x i ∨ b = y i) = {x i, y i} := by
-        ext b; simp
       rw [← Finset.sum_filter, hset, Finset.sum_pair hxi]
       ring
     have hsum_delta :
         (∑ b : X, if b = x i ∨ b = y i then ENNReal.ofReal (δ / 2) else 0) =
           ENNReal.ofReal δ := by
-      have hset : Finset.univ.filter (fun b : X => b = x i ∨ b = y i) = {x i, y i} := by
-        ext b; simp
       rw [← Finset.sum_filter, hset, Finset.sum_pair hxi, ← ENNReal.ofReal_add (by positivity)
         (by positivity)]
       congr 1
@@ -466,14 +454,14 @@ theorem stabilityPointQueries_eq_map {ι X : Type*} [Fintype ι] [Fintype X] [De
   rfl
 
 /-- **Privacy of `stabilityPointQueries`** [Vadhan2016, §3.3, Theorem 3.5]: for every `ε > 0` and
-`δ ∈ (0, 2]`, `stabilityPointQueries ε δ hε` is `(ε, δ)`-differentially private under
+`δ > 0`, `stabilityPointQueries ε δ hε` is `(ε, δ)`-differentially private under
 `HammingAdjacent`. -/
 theorem differentiallyPrivate_stabilityPointQueries {ι X : Type*}
     [Fintype ι] [Fintype X] [DecidableEq X]
-    {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) (hδ2 : δ ≤ 2) :
+    {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) :
     DifferentiallyPrivate HammingAdjacent (stabilityPointQueries (ι := ι) (X := X) ε δ hε)
       ε (ENNReal.ofReal δ) :=
-  (differentiallyPrivate_stabilityHistogram_rowCount (ι := ι) (X := X) hε hδ0 hδ2).map _
+  (differentiallyPrivate_stabilityHistogram_rowCount (ι := ι) (X := X) hε hδ0).map _
 
 end Mechanism
 

@@ -37,8 +37,8 @@ register_result "vadhan2016-stability-histograms" where
   scope := "Discrete-Laplace (PMF) version of [Vadhan2016, §3.3, Theorem 3.5] over arbitrary \
     finite universes [Fintype X] (corresponding to OpenDP's noise_threshold primitive). Releases \
     exact 0 on empty bins and perturbs populated bins with discreteLaplace noise truncated below \
-    τ. Proves (ε, δ)-DP for all ε > 0 and δ ∈ (0, 2] under HammingAdjacent (and δ ∈ (0, 1] under \
-    HistogramAdjacent) via independent two-coordinate hockey-stick composition, plus \
+    τ. Proves (ε, δ)-DP for all ε > 0 and δ > 0 under both HammingAdjacent and HistogramAdjacent \
+    via independent two-coordinate hockey-stick composition, plus \
     universe-independent ℓ∞ accuracy depending only on the number of populated bins (≤ |ι|), \
     specializing to 7 * log (2 / δ) / (ε * |ι|) with failure probability ≤ δ whenever \
     0 < δ ≤ 1 / |ι| and 0 < ε ≤ log (2 / δ)."

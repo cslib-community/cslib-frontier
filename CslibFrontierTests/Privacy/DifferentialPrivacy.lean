@@ -1171,7 +1171,7 @@ example :
 
 end CslibFrontierTests.Privacy.InformationBounds
 
-section StabilityHistogramChecked
+namespace CslibFrontierTests.Privacy.StabilityHistogram
 
 open Cslib.Privacy
 
@@ -1200,8 +1200,6 @@ theorem stabilityHistogram_checked :
             (1 / 10 : ℝ) < |a y - (rowCount x y : ℝ) / (Fintype.card (Fin 1000) : ℝ)|} ≤
         ENNReal.ofReal (1 / 1000) := by
   have hδ0 : (0 : ℝ) < 1 / 1000 := by norm_num
-  have hδ1 : (1 / 1000 : ℝ) ≤ 1 := by norm_num
-  have hδ2 : (1 / 1000 : ℝ) ≤ 2 := by norm_num
   have hlog_ge : (1 : ℝ) ≤ Real.log (2 / (1 / 1000 : ℝ)) := by
     rw [show (2 : ℝ) / (1 / 1000 : ℝ) = 2000 by norm_num]
     have h1 : Real.exp 1 ≤ 2000 := by linarith [Real.exp_one_lt_d9]
@@ -1219,8 +1217,8 @@ theorem stabilityHistogram_checked :
     linarith
   refine ⟨thresholdedDiscreteLaplace_zero 1 one_pos 2,
     thresholdedDiscreteLaplace_of_ne_zero 1 one_pos 2 one_ne_zero,
-    differentiallyPrivate_stabilityHistogram one_pos hδ0 hδ1,
-    differentiallyPrivate_stabilityPointQueries one_pos hδ0 hδ2, fun x => ?_⟩
+    differentiallyPrivate_stabilityHistogram one_pos hδ0,
+    differentiallyPrivate_stabilityPointQueries one_pos hδ0, fun x => ?_⟩
   have hacc := stabilityPointQueries_accuracy_vadhan (ι := Fin 1000) (X := Fin 1000000)
     one_pos hδ0 (by simp) hlog_ge x
   refine ((stabilityPointQueries 1 (1 / 1000) one_pos x).toOuterMeasure.mono fun a ha => ?_).trans
@@ -1231,4 +1229,4 @@ theorem stabilityHistogram_checked :
   simp only [Fintype.card_fin, Nat.cast_ofNat, one_mul]
   linarith
 
-end StabilityHistogramChecked
+end CslibFrontierTests.Privacy.StabilityHistogram
