@@ -216,18 +216,19 @@ theorem integral_sq_sub_eq {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
 /-- Rounding two square-integrable coordinates on independently refined grids
 preserves their squared distance in the limit. -/
 theorem tendsto_integral_sq_gridValue_sub {Ω : Type*} [MeasurableSpace Ω]
-    {μ : Measure Ω} [IsFiniteMeasure μ] {X Z : Ω → ℝ} (hX : Measurable X) (hZ : Measurable Z)
+    {μ : Measure Ω} [IsFiniteMeasure μ] {X Z : Ω → ℝ}
     (hx : MemLp X 2 μ) (hz : MemLp Z 2 μ) :
     Tendsto (fun p : ℕ × ℕ => ∫ x,
       (gridValue (siteMesh p.1) (2 * p.1 * (p.1 + 1)) (X x) -
         gridValue (siteMesh p.2) (2 * p.2 * (p.2 + 1)) (Z x)) ^ 2 ∂μ)
       atTop (𝓝 (∫ x, (X x - Z x) ^ 2 ∂μ)) := by
   let g := fun n => gridValue (siteMesh n) (2 * n * (n + 1))
-  have hg {F : Ω → ℝ} (hF : Measurable F) (n) : MemLp (fun x => g n (F x)) 2 μ :=
-    memLp_gridSample μ F hF _ _ _
+  have hg {F : Ω → ℝ} (hF : MemLp F 2 μ) (n) : MemLp (fun x => g n (F x)) 2 μ := by
+    have h : MemLp (g n) 2 (μ.map F) := memLp_gridSample _ id measurable_id _ _ _
+    exact h.comp_of_map hF.aestronglyMeasurable.aemeasurable
   apply tendsto_integral_filter_of_dominated_convergence
     (fun x => 4 * (X x ^ 2 + Z x ^ 2 + 2))
-  · exact .of_forall fun p => ((hg hX p.1).sub (hg hZ p.2)).integrable_sq.aestronglyMeasurable
+  · exact .of_forall fun p => ((hg hx p.1).sub (hg hz p.2)).integrable_sq.aestronglyMeasurable
   · exact .of_forall fun p => .of_forall fun x => by
       rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
       nlinarith [sq_gridValue_mesh_le p.1 (X x), sq_gridValue_mesh_le p.2 (Z x),
@@ -246,10 +247,12 @@ on a common probability space. The zero cuts account for the marginal terms. -/
 theorem pairing_siteFlag_eq_integral_of_joint {Ω : Type*} [MeasurableSpace Ω]
     {μ : Measure Ω} [IsProbabilityMeasure μ] {X Z : Ω → ℝ} (hX : Measurable X)
     (hZ : Measurable Z) {y z : Y}
-    (hx : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (X ⁻¹' Ioi t))
-    (hz : ∀ t, V.toDimCalculus.dim (PPExpr.atom (z, -t)) = μ.real (Z ⁻¹' Ioi t))
     {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b) (m n : ℕ)
     (v : ℕ →o ℝ) (w : ℕ →o ℝ)
+    (hx : ∀ k < m, V.toDimCalculus.dim (PPExpr.atom (y, -a (k + 1))) =
+      μ.real (X ⁻¹' Ioi (a (k + 1))))
+    (hz : ∀ l < n, V.toDimCalculus.dim (PPExpr.atom (z, -b (l + 1))) =
+      μ.real (Z ⁻¹' Ioi (b (l + 1))))
     (hjoint : ∀ k l, k < m → l < n →
       (siteFlag y a m v).pairDim (siteFlag z b n w) V.toDimCalculus (k + 1) (l + 1) =
         μ.real (X ⁻¹' Ioi (a (k + 1)) ∩ Z ⁻¹' Ioi (b (l + 1)))) :
@@ -267,12 +270,12 @@ theorem pairing_siteFlag_eq_integral_of_joint {Ω : Type*} [MeasurableSpace Ω]
     cases l with
     | zero => simpa [Flag.thr, siteFlag, siteThreshold, gridCut] using V.dim_top
     | succ l =>
-      rw [V.dim_siteFlag_thr z hb (by omega), hz]
+      rw [V.dim_siteFlag_thr z hb (by omega), hz l (by omega)]
       simp [gridCut]
   | succ k =>
     cases l with
     | zero =>
-      rw [Flag.pairDim_zero_right, V.dim_siteFlag_thr y ha (by omega), hx]
+      rw [Flag.pairDim_zero_right, V.dim_siteFlag_thr y ha (by omega), hx k (by omega)]
       simp [gridCut]
     | succ l => exact hjoint k l (by omega) (by omega)
 
@@ -285,7 +288,7 @@ theorem pairing_siteFlag_eq_integral (y : Y) (μ : Measure ℝ) [IsProbabilityMe
     (siteFlag y a m v).pairing (siteFlag y b n w) V.toDimCalculus =
       ∫ x, gridSample a v m x * gridSample b w n x ∂μ := by
   refine V.pairing_siteFlag_eq_integral_of_joint (μ := μ) measurable_id measurable_id
-    hlaw hlaw ha hb m n v w ?_
+    ha hb m n v w (fun _ _ => hlaw _) (fun _ _ => hlaw _) ?_
   intro k l hk hl
   rw [V.pairDim_siteFlag_same_site y ha hb hk hl, hlaw, preimage_id, preimage_id, Ioi_inter_Ioi]
 
@@ -318,7 +321,7 @@ theorem exists_siteFlag_limit (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure �
   rw [cauchySeq_iff_tendsto_dist_atTop_0]
   let g := fun n => gridValue (siteMesh n) (2 * n * (n + 1))
   have hconv : Tendsto (fun p : ℕ × ℕ => ∫ x, (g p.1 x - g p.2 x) ^ 2 ∂μ) atTop (𝓝 0) := by
-    simpa [g] using tendsto_integral_sq_gridValue_sub measurable_id measurable_id hLp hLp
+    simpa [g] using tendsto_integral_sq_gridValue_sub hLp hLp
   have heq (p : ℕ × ℕ) : dist (V.siteApprox y p.1) (V.siteApprox y p.2) =
       √(∫ x, (g p.1 x - g p.2 x) ^ 2 ∂μ) := by
     rw [siteApprox, siteApprox, Completion.dist_eq, FlagSpace.dist_def]

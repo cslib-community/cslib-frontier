@@ -114,6 +114,7 @@ private theorem IsSitePairLaw.probability {y z : Y} {ν : Measure (ℝ × ℝ)}
   rw [hu] at h
   exact ⟨tendsto_nhds_unique h hmass⟩
 
+variable {V} in
 /-- In the pair law, the value of the biased two-line list is the expectation of the maximum
 of its biased coordinates. -/
 theorem IsSitePairLaw.val_eq_integral_max {y z : Y} {ν : Measure (ℝ × ℝ)}
@@ -213,7 +214,7 @@ private theorem IsSitePairLaw.pairing_eq_integral {a b : ℕ → ℝ} (ha : Mono
   simp only [map_measureReal_apply measurable_fst measurableSet_Ioi] at hx
   simp only [map_measureReal_apply measurable_snd measurableSet_Ioi] at hz
   refine V.pairing_siteFlag_eq_integral_of_joint (μ := ν) measurable_fst measurable_snd
-    hx hz ha hb m n ⟨a, ha⟩ ⟨b, hb⟩ ?_
+    ha hb m n ⟨a, ha⟩ ⟨b, hb⟩ (fun _ _ => hx _) (fun _ _ => hz _) ?_
   intro k l hk hl
   rw [V.pairDim_siteFlag_eq_dim_inf y z ha hb hk hl]
   have h := V.toDimCalculus.dim_add_add_dim_inf
@@ -247,6 +248,7 @@ private theorem IsSitePairLaw.sqDist_eq_integral {a b : ℕ → ℝ} (ha : Monot
 
 end
 
+variable {V} in
 omit [IsProbabilityMeasure ν] in
 include hν in
 /-- In the metric completion the squared distance is the second moment of the unrounded
@@ -263,7 +265,7 @@ theorem IsSitePairLaw.dist_siteLimit_sq (hx₂ : MemLp Prod.fst 2 ν) (hz₂ : M
     apply tendsto_nhds_limUnder
     apply V.exists_siteFlag_limit z _ hz
     exact (memLp_map_measure_iff (by fun_prop) measurable_snd.aemeasurable).2 hz₂
-  have hlim := tendsto_integral_sq_gridValue_sub measurable_fst measurable_snd hx₂ hz₂
+  have hlim := tendsto_integral_sq_gridValue_sub hx₂ hz₂
   apply tendsto_nhds_unique ((hxlim.dist hzlim).pow 2)
   rw [← prod_atTop_atTop_eq] at hlim
   refine (hlim.comp (tendsto_id.prodMk tendsto_id)).congr fun n => ?_
