@@ -62,7 +62,9 @@ private theorem toPCRPoly_pigeonClause (i : Fin m) :
   · intro j _ k _ h
     simpa using h
 
-private theorem toPCRPoly_negative_pair {V : Type*} [DecidableEq V] {u v : V} (h : u ≠ v) :
+/-- The squarefree PCR polynomial of a clause of two distinct negative literals is the product of
+the twin variables of the two complementary (positive) literals. -/
+theorem toPCRPoly_negative_pair {V : Type*} [DecidableEq V] {u v : V} (h : u ≠ v) :
     Clause.toPCRPoly [(u, false), (v, false)] R = X (u, true) * X (v, true) := by
   rw [Clause.toPCRPoly_cons_of_not_mem (by simp [h]),
     Clause.toPCRPoly_cons_of_not_mem (by simp), Clause.toPCRPoly_nil, mul_one]
