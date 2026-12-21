@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MaskingAdvantageCheck
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
 /-!
 # Advantage bounds for one-dependent masked traces
@@ -124,103 +125,91 @@ private theorem abs_sum_mul_le_of_abs_le {wt : B → ℝ} (hwt : ∀ b, 0 ≤ wt
         exact mul_le_mul_of_nonneg_left (hu b) (hwt b)
     _ = U := by rw [← sum_mul, hwt1, one_mul]
 
-/-- The invariant of `sum_prod_chain_le`: the chain's total weight is at most `κ ^ q`, and its
-weight continued from any first value is within `θ κ ^ q` of the total. -/
+/-- The invariant of `sum_prod_chain_le`: the chain's total weight is at most `κ ^ q` in absolute
+value, and its weight continued from any first value is within `θ κ ^ q` of the total. -/
 private theorem chainWeight_le {a s κ θ : ℝ} (ha : 0 ≤ a) (hθ : 0 ≤ θ) (hκ : a + s * θ ≤ κ)
     (hκθ : s * (1 + 2 * θ) ≤ θ * κ) :
     ∀ (q : ℕ) (wt : Fin (q + 1) → B → ℝ) (f : Fin q → B → B → ℝ), (∀ i b, 0 ≤ wt i b) →
-      (∀ i, ∑ b, wt i b = 1) → (∀ j b b', 0 ≤ f j b b') → (∀ j b b', |f j b b' - a| ≤ s) →
+      (∀ i, ∑ b, wt i b = 1) → (∀ j b b', |f j b b' - a| ≤ s) →
       (∀ j, ∑ b, ∑ b', wt j.castSucc b * wt j.succ b' * f j b b' = a) →
-      ∑ x, wt 0 x * chainWeight wt f x ≤ κ ^ q ∧
+      |∑ x, wt 0 x * chainWeight wt f x| ≤ κ ^ q ∧
         ∀ x, |chainWeight wt f x - ∑ x, wt 0 x * chainWeight wt f x| ≤ θ * κ ^ q
-  | 0, wt, f, _, hwt1, _, _, _ => by
+  | 0, wt, f, _, hwt1, _, _ => by
     have h (x : B) : chainWeight wt f x = 1 := by simp [chainWeight]
-    simp only [h, mul_one, hwt1, pow_zero, sub_self, abs_zero]
+    simp only [h, mul_one, hwt1, pow_zero, sub_self, abs_zero, abs_one]
     exact ⟨le_rfl, fun _ => hθ⟩
-  | q + 1, wt, f, hwt, hwt1, hf, hfa, hmean => by
+  | q + 1, wt, f, hwt, hwt1, hfa, hmean => by
     obtain ⟨hT, hH⟩ := chainWeight_le ha hθ hκ hκθ q (fun i => wt i.succ) (fun j => f j.succ)
-      (fun i => hwt _) (fun i => hwt1 _) (fun j => hf _) (fun j => hfa _)
+      (fun i => hwt _) (fun i => hwt1 _) (fun j => hfa _)
       (fun j => by simpa only [Fin.succ_castSucc] using hmean j.succ)
     simp only [Fin.succ_zero_eq_one] at hT hH
     set H' := chainWeight (fun i => wt i.succ) (fun j => f j.succ)
     set T' := ∑ x, wt 1 x * H' x
-    have hB : Nonempty B := by
-      by_contra h
-      rw [not_nonempty_iff] at h
-      have := hwt1 0
-      simp at this
-    have hs : 0 ≤ s := (abs_nonneg _).trans (hfa 0 (Classical.arbitrary B) (Classical.arbitrary B))
-    have hH'0 (y : B) : 0 ≤ H' y := sum_nonneg fun z _ => mul_nonneg
-      (prod_nonneg fun i _ => hwt _ _) (prod_nonneg fun j _ => hf _ _ _)
-    have hT'0 : 0 ≤ T' := sum_nonneg fun y _ => mul_nonneg (hwt _ _) (hH'0 y)
-    have hκq : 0 ≤ κ ^ q := hT'0.trans hT
+    obtain ⟨b₀, -⟩ : (univ : Finset B).Nonempty :=
+      Finset.ne_empty_iff_nonempty.1 fun h => by simpa [h] using hwt1 0
+    have hs : 0 ≤ s := (abs_nonneg _).trans (hfa 0 b₀ b₀)
+    have hκq : 0 ≤ κ ^ q := (abs_nonneg _).trans hT
     -- the drift `F x - a` of the first factor and the remainder `G x`
     set e : B → ℝ := fun y => H' y - T'
-    have he0 : ∑ y, wt 1 y * e y = 0 := by
-      simp only [e, mul_sub, sum_sub_distrib, ← sum_mul, hwt1, one_mul, T', sub_self]
     set G : B → ℝ := fun x => ∑ y, wt 1 y * ((f 0 x y - a) * e y)
     have hG (x : B) : |G x| ≤ s * (θ * κ ^ q) := abs_sum_mul_le_of_abs_le (hwt 1) (hwt1 1)
-      fun y => by rw [abs_mul]; exact mul_le_mul (hfa 0 x y) (hH y) (abs_nonneg _) hs
+      fun y => (abs_mul _ _).trans_le (mul_le_mul (hfa 0 x y) (hH y) (abs_nonneg _) hs)
     have hF (x : B) : |∑ y, wt 1 y * (f 0 x y - a)| ≤ s :=
       abs_sum_mul_le_of_abs_le (hwt 1) (hwt1 1) fun y => hfa 0 x y
     have hHx (x : B) : chainWeight wt f x =
         T' * (∑ y, wt 1 y * (f 0 x y - a)) + T' * a + G x := by
-      rw [chainWeight_succ]
-      have : ∑ y, wt 1 y * (f 0 x y - a) = ∑ y, wt 1 y * f 0 x y - a := by
-        simp only [mul_sub, sum_sub_distrib, ← sum_mul, hwt1, one_mul]
-      rw [this]
-      have h2 : G x = ∑ y, wt 1 y * f 0 x y * e y - a * ∑ y, wt 1 y * e y := by
-        simp only [G, mul_sum, ← sum_sub_distrib]
-        exact Finset.sum_congr rfl fun y _ => by ring
-      rw [h2, he0, mul_zero, sub_zero]
-      simp only [e, mul_sub, sum_sub_distrib, ← sum_mul]
-      ring
+      have hTa : T' * a = ∑ y, a * (wt 1 y * H' y) := (mul_comm T' a).trans (mul_sum _ _ _)
+      rw [chainWeight_succ, hTa]
+      simp only [G, mul_sum, ← sum_add_distrib]
+      exact Finset.sum_congr rfl fun y _ => by
+        simp only [e]
+        ring
     have hmean0 : ∑ x, wt 0 x * ∑ y, wt 1 y * (f 0 x y - a) = 0 := by
       have h := hmean 0
       simp only [Fin.castSucc_zero, Fin.succ_zero_eq_one] at h
       simp only [mul_sub, sum_sub_distrib, mul_sum, ← sum_mul, hwt1, ← mul_assoc, h,
         one_mul, sub_self]
     have hTx : ∑ x, wt 0 x * chainWeight wt f x = T' * a + ∑ x, wt 0 x * G x := by
-      simp only [hHx, mul_add, sum_add_distrib, ← sum_mul, hwt1, one_mul]
-      rw [show ∑ x, wt 0 x * (T' * ∑ y, wt 1 y * (f 0 x y - a)) =
-          T' * ∑ x, wt 0 x * ∑ y, wt 1 y * (f 0 x y - a) by
-        rw [mul_sum]; exact Finset.sum_congr rfl fun x _ => by ring, hmean0, mul_zero, zero_add]
+      simp only [hHx, mul_add, sum_add_distrib, ← sum_mul, hwt1, one_mul,
+        mul_left_comm (wt 0 _) T', ← mul_sum, hmean0, mul_zero, zero_add]
     have hGG := abs_sum_mul_le_of_abs_le (hwt 0) (hwt1 0) hG
     refine ⟨?_, fun x => ?_⟩
     · rw [hTx, pow_succ]
-      have := (abs_le.1 hGG).2
-      nlinarith [mul_le_mul_of_nonneg_right hT ha]
+      calc |T' * a + ∑ x, wt 0 x * G x| ≤ κ ^ q * a + s * (θ * κ ^ q) :=
+            (abs_add_le _ _).trans (add_le_add ((abs_mul _ _).trans_le (by
+              rw [abs_of_nonneg ha]
+              exact mul_le_mul_of_nonneg_right hT ha)) hGG)
+        _ = κ ^ q * (a + s * θ) := by ring
+        _ ≤ κ ^ q * κ := mul_le_mul_of_nonneg_left hκ hκq
     · rw [hTx, hHx, pow_succ]
-      have h1 : |T' * ∑ y, wt 1 y * (f 0 x y - a)| ≤ κ ^ q * s := by
-        rw [abs_mul, abs_of_nonneg hT'0]
-        exact mul_le_mul hT (hF x) (abs_nonneg _) hκq
-      have h2 := hG x
+      have h1 : |T' * ∑ y, wt 1 y * (f 0 x y - a)| ≤ κ ^ q * s :=
+        (abs_mul _ _).trans_le (mul_le_mul hT (hF x) (abs_nonneg _) hκq)
       calc |T' * ∑ y, wt 1 y * (f 0 x y - a) + T' * a + G x - (T' * a + ∑ x, wt 0 x * G x)|
-          = |T' * ∑ y, wt 1 y * (f 0 x y - a) + G x - ∑ x, wt 0 x * G x| := by
+          = |T' * ∑ y, wt 1 y * (f 0 x y - a) + (G x - ∑ x, wt 0 x * G x)| := by
             congr 1
             ring
-        _ ≤ |T' * ∑ y, wt 1 y * (f 0 x y - a)| + |G x| + |∑ x, wt 0 x * G x| := by
-            have h3 := abs_add_le (T' * ∑ y, wt 1 y * (f 0 x y - a) + G x) (-∑ x, wt 0 x * G x)
-            rw [← sub_eq_add_neg, abs_neg] at h3
-            linarith [abs_add_le (T' * ∑ y, wt 1 y * (f 0 x y - a)) (G x)]
-        _ ≤ κ ^ q * (s * (1 + 2 * θ)) := by nlinarith
+        _ ≤ |T' * ∑ y, wt 1 y * (f 0 x y - a)| + (|G x| + |∑ x, wt 0 x * G x|) :=
+            (abs_add_le _ _).trans (add_le_add le_rfl (abs_sub _ _))
+        _ ≤ κ ^ q * s + (s * (θ * κ ^ q) + s * (θ * κ ^ q)) :=
+            add_le_add h1 (add_le_add (hG x) hGG)
+        _ = κ ^ q * (s * (1 + 2 * θ)) := by ring
         _ ≤ κ ^ q * (θ * κ) := mul_le_mul_of_nonneg_left hκθ hκq
         _ = θ * (κ ^ q * κ) := by ring
 
 /-- **Products along a chain of independent blocks.** Blocks `0, …, q` take independent values
 `x i` with weights `wt i`, and factor `j` depends on blocks `j` and `j + 1`. If every factor is
-nonnegative, within `s` of `a ≥ 0`, and averages exactly `a` over its two blocks, then for any
+within `s` of `a ≥ 0` and averages exactly `a` over its two blocks, then for any
 `θ ≥ 0` and `κ` with `a + θ s ≤ κ` and `(1 + 2 θ) s ≤ θ κ`, the average of the product of the
 `q` factors is at most `κ ^ q`. With `a = 1`, `s = 0` and independent factors this is `1`; the
 dependence through shared blocks costs the growth rate `κ ≈ a + s² / (a - 2 s)`. -/
 theorem sum_prod_chain_le {q : ℕ} {wt : Fin (q + 1) → B → ℝ} {f : Fin q → B → B → ℝ}
     {a s κ θ : ℝ} (hwt : ∀ i b, 0 ≤ wt i b) (hwt1 : ∀ i, ∑ b, wt i b = 1)
-    (hf : ∀ j b b', 0 ≤ f j b b') (hfa : ∀ j b b', |f j b b' - a| ≤ s)
+    (hfa : ∀ j b b', |f j b b' - a| ≤ s)
     (hmean : ∀ j, ∑ b, ∑ b', wt j.castSucc b * wt j.succ b' * f j b b' = a) (ha : 0 ≤ a)
     (hθ : 0 ≤ θ) (hκ : a + s * θ ≤ κ) (hκθ : s * (1 + 2 * θ) ≤ θ * κ) :
     ∑ x : Fin (q + 1) → B, (∏ i, wt i (x i)) * ∏ j, f j (x j.castSucc) (x j.succ) ≤ κ ^ q := by
   rw [sum_prod_chain_eq]
-  exact (chainWeight_le ha hθ hκ hκθ q wt f hwt hwt1 hf hfa hmean).1
+  exact (le_abs_self _).trans (chainWeight_le ha hθ hκ hκθ q wt f hwt hwt1 hfa hmean).1
 
 end Chain
 
@@ -233,7 +222,7 @@ variable {W : Type*} [Fintype W] {q d : ℕ}
 /-- **The law of `q` one-dependent records.** Block `i` of `q + 1` takes the value `w i` with
 weight `p i (w i)`, independently across blocks, and sample `k` of record `j` is
 `L j (w j) (w (j + 1)) k` plus independent Gaussian noise of variance `v`. -/
-noncomputable def chainTraceLaw (p : Fin (q + 1) → W → ℝ) (L : Fin q → W → W → Fin d → ℝ)
+@[expose] noncomputable def chainTraceLaw (p : Fin (q + 1) → W → ℝ) (L : Fin q → W → W → Fin d → ℝ)
     (v : ℝ≥0) : Measure (Fin q × Fin d → ℝ) :=
   ∑ w : Fin (q + 1) → W, ENNReal.ofReal (∏ i, p i (w i)) •
     Measure.pi fun x : Fin q × Fin d => gaussianReal (L x.1 (w x.1.castSucc) (w x.1.succ) x.2) v
@@ -341,9 +330,7 @@ theorem sum_sum_mul_exp_chain_le {p : Fin (q + 1) → W → ℝ} (hp : ∀ i w, 
       (div_le_div_of_nonneg_left (sq_nonneg R) hσ hv)
   have hexp (j : Fin q) (b b' : W × W) : exp (t j b b') ≤ f j b b' :=
     exp_le_cosh_add_mul (ht j b b')
-  have hsinh : 0 ≤ sinh ρ := by
-    rw [sinh_eq]
-    linarith [exp_le_exp.2 (by linarith : -ρ ≤ ρ)]
+  have hsinh : 0 ≤ sinh ρ := sinh_nonneg_iff.2 hρ
   have hfa (j : Fin q) (b b' : W × W) : |f j b b' - cosh ρ| ≤ sinh ρ := by
     simp only [f, add_sub_cancel_left, abs_mul]
     rcases hρ.eq_or_lt with h0 | h0
@@ -401,8 +388,8 @@ theorem sum_sum_mul_exp_chain_le {p : Fin (q + 1) → W → ℝ} (hp : ∀ i w, 
         sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
           (prod_le_prod₀ (fun _ _ => (exp_pos _).le) fun j _ => hexp j _ _)
           (prod_nonneg fun i _ => mul_nonneg (hp _ _) (hp _ _))
-    _ ≤ κ ^ q := sum_prod_chain_le (fun i b => mul_nonneg (hp _ _) (hp _ _)) hwt1
-        (fun j b b' => (exp_pos _).le.trans (hexp j b b')) hfa hmean (cosh_pos ρ).le hθ hκ hκθ
+    _ ≤ κ ^ q := sum_prod_chain_le (fun i b => mul_nonneg (hp _ _) (hp _ _)) hwt1 hfa hmean
+        (cosh_pos ρ).le hθ hκ hκθ
 
 /-- **Advantage of one-dependent masked records.** Under secret `s`, block `i` of `q + 1` takes
 the value `w i` with weight `p s i (w i)`, independently across blocks, and record `j` is
@@ -427,9 +414,7 @@ theorem abs_measureReal_chainTraceLaw_sub_le {S : Type*} (p : S → Fin (q + 1) 
   have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
   have hvr : (0 : ℝ) < v := hσ.trans_le hv
   have hρ : 0 ≤ R ^ 2 / σsq := by positivity
-  have hs0 : 0 ≤ sinh (R ^ 2 / σsq) := by
-    rw [sinh_eq]
-    linarith [exp_le_exp.2 (by linarith : -(R ^ 2 / σsq) ≤ R ^ 2 / σsq)]
+  have hs0 : 0 ≤ sinh (R ^ 2 / σsq) := sinh_nonneg_iff.2 hρ
   have hκ0 : 0 ≤ κ := le_trans (add_nonneg (cosh_pos _).le (mul_nonneg hs0 hθ)) hκ
   -- each record law against the Gaussian at its own mean
   have h1 (s : S) : |(chainTraceLaw (p s) (L s) v).real A -

@@ -357,8 +357,8 @@ theorem residualCost_zero (R σsq : ℝ) : residualCost R 0 σsq = wholeTraceCos
   ring
 
 /-- The mean inner product of independent vectors is the inner product of their means. -/
-theorem sum_sum_mul_inner (p : W → ℝ) (q : W' → ℝ) (a : W → Fin d → ℝ)
-    (b : W' → Fin d → ℝ) (v : ℝ) :
+theorem sum_sum_mul_inner {ι : Type*} [Fintype ι] (p : W → ℝ) (q : W' → ℝ)
+    (a : W → ι → ℝ) (b : W' → ι → ℝ) (v : ℝ) :
     ∑ w, ∑ w', p w * q w' * ((∑ k, a w k * b w' k) / v) =
       (∑ k, (∑ w, p w * a w k) * ∑ w', q w' * b w' k) / v := by
   have h (w : W) (w' : W') : p w * q w' * ((∑ k, a w k * b w' k) / v) =
@@ -367,9 +367,9 @@ theorem sum_sum_mul_inner (p : W → ℝ) (q : W' → ℝ) (a : W → Fin d → 
     exact Finset.sum_congr rfl fun k _ => by ring
   simp only [h]
   simp only [sum_div, sum_mul_sum]
-  rw [Finset.sum_comm (β := ℝ) (γ := Fin d)]
+  rw [Finset.sum_comm (β := ℝ) (γ := ι)]
   refine Finset.sum_congr rfl fun w _ => ?_
-  rw [Finset.sum_comm (β := ℝ) (γ := Fin d)]
+  rw [Finset.sum_comm (β := ℝ) (γ := ι)]
 
 /-- Centring at `c` shifts the mean by `c`. -/
 private theorem sum_mul_sub_mixMean {p : W → ℝ} (hp1 : ∑ w, p w = 1) (L : W → Fin d → ℝ)
