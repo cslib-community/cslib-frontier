@@ -247,6 +247,41 @@ def readSequence {E : Type*} [Fintype E] {I : E → Prop} [Fintype (Subtype I)]
       if h : payloadWidth width seq = payload then some ⟨seq, h⟩ else none
   else none
 
+section
+
+variable {E : Type*} [Fintype E] {I : E → Prop} [Fintype (Subtype I)] {N u s : ℕ}
+    (width : Fin N → E → ℕ) (payload : E → ℕ) (a : Subtype I)
+    (x : (e : Subtype I) → SelectorField u s (payload e.val))
+
+/-- A checked sequence is returned exactly when the headers agree and decode to its terms. -/
+theorem readSequence_eq_some_iff (seq : Sequences (u := u) width payload) :
+    readSequence width payload a x = some seq ↔
+      (∀ e, (x e).header = (x a).header) ∧ decodeSelectors N (x a).header = some seq.val := by
+  unfold readSequence
+  split
+  next agree =>
+    rw [and_iff_right agree]
+    constructor
+    · intro h
+      obtain ⟨t, ht, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · cases Option.some.inj h
+        exact ht
+      · contradiction
+    · intro h
+      rw [h, Option.bind_some, dite_eq_left seq.property]
+  next disagree => simp only [disagree, false_and, reduceCtorEq]
+
+/-- Success requires agreement, a valid anchor and the announced total for every payload. -/
+theorem readSequence_isSome_iff :
+    (readSequence width payload a x).isSome ↔ (∀ e, (x e).header = (x a).header) ∧
+      ∃ t, decodeSelectors N (x a).header = some t ∧ payloadWidth width t = payload := by
+  simp only [Option.isSome_iff_exists, readSequence_eq_some_iff]
+  exact ⟨fun ⟨t, agree, eq⟩ => ⟨agree, t.val, eq, t.property⟩,
+    fun ⟨agree, t, eq, valid⟩ => ⟨⟨t, valid⟩, agree, eq⟩⟩
+
+end
+
 /-- Slice the incident payloads of one copy using a checked sequence. -/
 def sequenceSlice {E : Type*} {I : E → Prop} {N u : ℕ}
     (width : Fin N → E → ℕ) (payload : E → ℕ) (seq : Sequences (u := u) width payload)
@@ -323,41 +358,27 @@ def ValidPacked (width : Fin N → E → ℕ) (payload : E → ℕ) (hN : N ≤ 
 
 end
 
+/-- Reading the incident fields of a packed assignment recovers its checked sequence. -/
+theorem readSequence_packSequence {E : Type*} [Fintype E] {I : E → Prop} [Fintype (Subtype I)]
+    (width : Fin N → E → ℕ) (payload : E → ℕ) (a : Subtype I) (hN : N ≤ 2 ^ s)
+    (x : SequenceFields (u := u) width payload) :
+    readSequence width payload a (fun e => packSequence width payload hN x e.val) = some x.1 :=
+  (readSequence_eq_some_iff ..).mpr ⟨fun _ => rfl, decode_encodeSelectors hN _⟩
+
 /-- The labels obtained from a packed term are exactly its base entries. -/
 theorem localEntry_packSequence (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
     (payload : Supply → ℕ) (hN : N ≤ 2 ^ s) (x : SequenceFields (u := u) width payload)
     (v : Party) (output : Fin u → BitString (targetWidth target v)) :
     localEntry width target v payload (fun e => packSequence width payload hN x e.val) output =
       some (fun i => ⟨x.1.val i, v, fun e => x.2 e.val i, output i⟩) := by
-  simp only [localEntry, readSequence, packSequence, implies_true, ↓reduceIte,
-    decode_encodeSelectors, Option.bind_some, dite_eq_left x.1.property, Option.map_some]
+  rw [localEntry, readSequence_packSequence, Option.map_some]
   congr 1
   funext i
-  unfold readEntries sequenceSlice
+  unfold readEntries sequenceSlice packSequence
   congr 1
   funext e
   exact congrFun ((sliceAtWidth (fun j => width (x.1.val j) e.val)
     (congrFun x.1.property e.val)).apply_symm_apply (x.2 e.val)) i
-
-private theorem checks_of_validEntry (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
-    (payload : Supply → ℕ) (x : (e : Supply) → SelectorField u s (payload e))
-    (v : Party) (output : Fin u → BitString (targetWidth target v))
-    (h : (localEntry width target v payload (fun e => x e.val) output).isSome) :
-    HeadersAgree v (fun e => (x e.val).header) ∧
-      ∃ seq, decodeSelectors N (x (anchor v).val).header = some seq ∧
-        payloadWidth width seq = payload := by
-  rw [localEntry, Option.isSome_map, readSequence] at h
-  by_cases agree : ∀ e : Incident v, (x e.val).header = (x (anchor v).val).header
-  · refine ⟨agree, ?_⟩
-    cases decoded : decodeSelectors N (x (anchor v).val).header with
-    | none => simp only [ite_eq_left agree, decoded, Option.bind_none,
-        Option.isSome_none, Bool.false_eq_true] at h
-    | some seq =>
-      refine ⟨seq, rfl, ?_⟩
-      by_contra widthMismatch
-      simp only [ite_eq_left agree, decoded, Option.bind_some,
-        dite_eq_right widthMismatch, Option.isSome_none, Bool.false_eq_true] at h
-  · simp only [ite_eq_right agree, Option.isSome_none, Bool.false_eq_true] at h
 
 /-- Any assignment passing the checks at every party decodes a single canonical sequence. -/
 theorem validPacked_of_localEntries (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
@@ -365,9 +386,9 @@ theorem validPacked_of_localEntries (width : Fin N → Supply → ℕ) (target :
     (output : (v : Party) → Fin u → BitString (targetWidth target v))
     (h : ∀ v, (localEntry width target v payload (fun e => x e.val) (output v)).isSome) :
     ValidPacked width payload hN x := by
-  have checks v := checks_of_validEntry width target payload x v (output v) (h v)
-  have common := (headers_agree_iff (fun e => (x e).header)).mp (fun v => (checks v).1)
-  obtain ⟨seq, decoded, hWidth⟩ := (checks .a).2
+  simp only [localEntry, Option.isSome_map, readSequence_isSome_iff] at h
+  have common := (headers_agree_iff (fun e => (x e).header)).mp (fun v => (h v).1)
+  obtain ⟨seq, decoded, hWidth⟩ := (h .a).2
   have hCanonical : encodeSelectors hN seq = (x .ac).header := encode_of_decodeSelectors hN decoded
   exact ⟨⟨seq, hWidth⟩, fun e => (common e).trans hCanonical.symm⟩
 

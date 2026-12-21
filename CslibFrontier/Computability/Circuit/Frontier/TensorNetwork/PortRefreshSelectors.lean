@@ -108,22 +108,7 @@ theorem readPortSelectors_iff :
       (∀ e, (fields e).header = anchorHeader G v i₀ payload fields) ∧
         ∃ selector, decodeSelectors N (anchorHeader G v i₀ payload fields) = some selector ∧
           payloadWidth width selector = payload := by
-  unfold readPortSelectors readSequence anchorHeader
-  split
-  next agrees =>
-    cases hs : decodeSelectors N (fields ⟨(v, i₀), Or.inl rfl⟩).header with
-    | none => simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true,
-        reduceCtorEq, false_and, exists_false, and_false]
-    | some selector =>
-      by_cases valid : payloadWidth width selector = payload
-      · simp only [Option.bind_some, dite_eq_left valid, Option.isSome_some,
-          Option.some.injEq, true_iff]
-        exact ⟨agrees, selector, rfl, valid⟩
-      · simp only [Option.bind_some, dite_eq_right valid, Option.isSome_none,
-          Bool.false_eq_true, Option.some.injEq, false_iff]
-        rintro ⟨_, q, rfl, h⟩
-        exact valid h
-  next disagrees => simp only [Option.isSome_none, Bool.false_eq_true, disagrees, false_and]
+  exact readSequence_isSome_iff width payload ⟨(v, i₀), Or.inl rfl⟩ fields
 
 end
 
@@ -131,7 +116,7 @@ omit [DecidableEq D] in
 private theorem read_packed (i₀ : D) (w : Fin N → V × D → ℕ) (p : V × D → ℕ)
     (hN : N ≤ 2 ^ s) (x : SequenceFields (u := u) w p) (v : V) :
     G.readPortSelectors i₀ w p v (fun e => packSequence w p hN x e.val) = some x.1 := by
-  simp [readPortSelectors, readSequence, packSequence, decode_encodeSelectors, x.1.property]
+  exact readSequence_packSequence w p ⟨(v, i₀), Or.inl rfl⟩ hN x
 
 omit [DecidableEq D] in
 private theorem valid_of_reads (conn : G.toSimpleGraph.Connected) (i₀ : D)
