@@ -50,11 +50,15 @@ depend on the bound.
 ## Implementation notes
 
 Only what `flatten` and `Cslib.Layout.Trans.shape` run is `@[expose]`: the rectangle maps,
-`Cslib.Layout.Trans.rect`, `Cslib.Layout.Gds.findCell` and the bottom-up table
-(`Cslib.Layout.Gds.Flat`, `Cslib.Layout.Gds.refsFlat`, `Cslib.Layout.Gds.flattenAll`), because
-clients evaluate them on concrete layouts with `decide +kernel` in other modules (the
-cell-netlist extraction checks a layout end to end this way). The dihedral action `d4` of the
-proofs is private, and the point maps, composition and the denotation are not exposed.
+`Cslib.Layout.Trans.rect` and the bottom-up table (`Cslib.Layout.Gds.Flat`,
+`Cslib.Layout.Gds.refsFlat`, `Cslib.Layout.Gds.flattenAll`), because clients evaluate them on
+concrete layouts with `decide +kernel` in other modules (the cell-netlist extraction checks a
+layout end to end this way), and the identity `Cslib.Layout.Trans.id`. The dihedral action `d4`
+of the proofs and the point maps are private. `Cslib.Layout.Trans.point`,
+`Cslib.Layout.Trans.comp`, `Cslib.Layout.Gds.findCell` and `Cslib.Layout.Gds.denote` are not
+exposed; they are used through their equations (`Cslib.Layout.Trans.point_mk`,
+`Cslib.Layout.Trans.point_id`, `Cslib.Layout.Gds.findCell_eq`, `Cslib.Layout.Gds.denote_zero`,
+`Cslib.Layout.Gds.denote_succ_of_none`, `Cslib.Layout.Gds.denote_succ_of_some`).
 -/
 
 public section
@@ -129,13 +133,13 @@ end D4
 /-! ### Points and rectangles -/
 
 /-- A point turned a quarter turn counterclockwise about the origin. -/
-def rot90Pt (p : Int × Int) : Int × Int := (-p.2, p.1)
+private def rot90Pt (p : Int × Int) : Int × Int := (-p.2, p.1)
 
 /-- A point mirrored in the x-axis. -/
-def flipPt (p : Int × Int) : Int × Int := (p.1, -p.2)
+private def flipPt (p : Int × Int) : Int × Int := (p.1, -p.2)
 
 /-- A point translated by `d`. -/
-def shiftPt (d p : Int × Int) : Int × Int := (p.1 + d.1, p.2 + d.2)
+private def shiftPt (d p : Int × Int) : Int × Int := (p.1 + d.1, p.2 + d.2)
 
 namespace Rect
 
@@ -154,7 +158,7 @@ end Rect
 namespace Trans
 
 /-- The identity. -/
-protected def id : Trans := ⟨false, 0, (0, 0)⟩
+@[expose] protected def id : Trans := ⟨false, 0, (0, 0)⟩
 
 /-- The image of a point. -/
 def point (t : Trans) (p : Int × Int) : Int × Int :=
@@ -163,6 +167,26 @@ def point (t : Trans) (p : Int × Int) : Int × Int :=
 /-- The image of a rectangle: mirror, quarter turns, offset. -/
 @[expose] def rect (t : Trans) (r : Rect) : Rect :=
   (Rect.rot90^[t.rot % 4] (if t.mirror then r.flip else r)).shift t.off
+
+/-- **The image of a point**, coordinate by coordinate: the mirror negates `y`, each quarter turn
+maps `(x, y)` to `(-y, x)`, and the offset is added. -/
+theorem point_mk (t : Trans) (x y : Int) :
+    t.point (x, y) =
+      let y := if t.mirror then -y else y
+      match t.rot % 4 with
+      | 0 => (x + t.off.1, y + t.off.2)
+      | 1 => (-y + t.off.1, x + t.off.2)
+      | 2 => (-x + t.off.1, -y + t.off.2)
+      | _ => (y + t.off.1, -x + t.off.2) := by
+  obtain h | h | h | h : t.rot % 4 = 0 ∨ t.rot % 4 = 1 ∨ t.rot % 4 = 2 ∨ t.rot % 4 = 3 := by omega
+  all_goals
+    simp only [point, h, Function.iterate_succ_apply, Function.iterate_zero_apply, rot90Pt,
+      flipPt, shiftPt]
+    cases t.mirror <;> simp
+
+/-- The identity fixes points. -/
+@[simp] theorem point_id (p : Int × Int) : Trans.id.point p = p := by
+  simp [Trans.id, point, shiftPt]
 
 private theorem point_eq (t : Trans) (p : Int × Int) :
     t.point p = shiftPt t.off (d4 rot90Pt flipPt t.mirror t.rot p) := rfl
@@ -287,8 +311,13 @@ namespace Gds
 /-! ### Flattening -/
 
 /-- The structure named `name`: the first one with that name. -/
-@[expose] def findCell (cells : List Cell) (name : List UInt8) : Option Cell :=
+def findCell (cells : List Cell) (name : List UInt8) : Option Cell :=
   cells.find? (·.name == name)
+
+/-- `findCell` is the first structure with the name. -/
+theorem findCell_eq (cells : List Cell) (name : List UInt8) :
+    findCell cells name = cells.find? (·.name == name) := by
+  rw [findCell]
 
 /-- **The denotation**: the shapes of the structure `name` placed by `t`, with the shapes of the
 structures it references, recursively to depth `fuel`. -/
@@ -299,6 +328,26 @@ def denote (cells : List Cell) : Nat → List UInt8 → Trans → List LayerRect
     | none => []
     | some c =>
       c.shapes.map t.shape ++ c.refs.flatMap fun r => denote cells fuel r.name (t.comp r.trans)
+
+/-- Fuel `0` denotes nothing. -/
+@[simp] theorem denote_zero (cells : List Cell) (name : List UInt8) (t : Trans) :
+    denote cells 0 name t = [] := by
+  rw [denote]
+
+/-- A name without a structure denotes nothing. -/
+theorem denote_succ_of_none {cells : List Cell} {name : List UInt8}
+    (h : findCell cells name = none) (fuel : Nat) (t : Trans) :
+    denote cells (fuel + 1) name t = [] := by
+  rw [denote, h]
+
+/-- **One level of the denotation**: the structure's own shapes placed by `t`, then the
+denotations of its references, placed by `t` composed with each reference's transformation. -/
+theorem denote_succ_of_some {cells : List Cell} {name : List UInt8} {c : Cell}
+    (h : findCell cells name = some c) (fuel : Nat) (t : Trans) :
+    denote cells (fuel + 1) name t =
+      c.shapes.map t.shape ++
+        c.refs.flatMap fun r => denote cells fuel r.name (t.comp r.trans) := by
+  rw [denote, h]
 
 /-- A flattened structure. -/
 structure Flat where
