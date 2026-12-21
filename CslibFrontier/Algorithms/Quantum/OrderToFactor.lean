@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Totient
 public import Mathlib.Data.ZMod.Units
 public import Mathlib.GroupTheory.OrderOfElement
+import CslibFrontier.Crypto.Computational.Factoring.SquareCongruence
+import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.GroupTheory.SpecificGroups.Cyclic
@@ -22,18 +24,19 @@ import Mathlib.Tactic.LinearCombination
 
 The classical reduction of factoring to order finding in Shor's algorithm ([Shor][Shor1997], §5,
 following Miller). For a unit `x` modulo `N` with even order `r` and `x ^ (r / 2) ≠ -1`,
-`z = x ^ (r / 2)` is a square root of `1` other than `±1`, so `(z - 1)(z + 1) ≡ 0 (mod N)` with
-neither factor divisible by `N`, and `gcd(z - 1, N)` is a nontrivial factor of `N`
-(`Cslib.Quantum.one_lt_gcd_pow_half_sub_one`). If `N` is odd and not a prime power, at least half
-of the units `x` have this property (`Cslib.Quantum.totient_le_two_mul_card_splitting`), so a
-uniformly random unit together with its order yields a factor with probability at least `1 / 2`.
+`z = x ^ (r / 2)` is a square root of `1` other than `±1`, so `gcd(z - 1, N)` is a nontrivial
+factor of `N` (`Cslib.Quantum.one_lt_gcd_pow_half_sub_one`, from
+`Cslib.Crypto.gcd_sub_one_proper_of_sq_modEq_one`). If `N` is odd and not a prime power, at least
+half of the units `x` have this property (`Cslib.Quantum.totient_le_two_mul_card_splitting`), so
+a uniformly random unit together with its order yields a factor with probability at least `1 / 2`.
 
 **The counting.** Write `N = A B` with `A = p ^ k` the full power of an odd prime `p ∣ N` and
-`B > 2` odd and coprime to `A`. By the Chinese remainder theorem
-`(ZMod N)ˣ ≃ (ZMod A)ˣ × (ZMod B)ˣ`, sending `-1` to `(-1, -1)`. If `x = (u, y)` fails (odd
-order, or `x ^ (r / 2) = -1`), then the orders of `u` and `y` have the same `2`-adic valuation.
-Since `(ZMod A)ˣ` is cyclic of even order, for each fixed `y` at most half the `u` have that
-valuation: they all lie in the subgroup of squares, of index `2`, or all outside it.
+`B > 2` odd and coprime to `A`. The Chinese remainder theorem on units
+(`Cslib.ForMathlib.ZMod.unitsChineseRemainder`) gives `(ZMod N)ˣ ≃ (ZMod A)ˣ × (ZMod B)ˣ`,
+sending `-1` to `(-1, -1)`. If `x = (u, y)` fails (odd order, or `x ^ (r / 2) = -1`), then the
+orders of `u` and `y` have the same `2`-adic valuation. Since `(ZMod A)ˣ` is cyclic of even order,
+for each fixed `y` at most half the `u` have that valuation: they all lie in the subgroup of
+squares, of index `2`, or all outside it. For example, `N = 15` meets every hypothesis.
 
 **Scope.** Shor states the sharper `1 - 1 / 2 ^ (j - 1)` for `j` distinct odd prime factors; the
 bound `1 / 2` is its `j = 2` case and holds for all `j ≥ 2`. Even `N` and prime powers, which have
@@ -181,10 +184,9 @@ private theorem two_mul_card_bad_le_of_mul {A B : ℕ} (hcop : A.Coprime B) (hA 
     [NeZero A] [NeZero B] [IsCyclic (ZMod A)ˣ] :
     2 * #{x : (ZMod (A * B))ˣ | ¬ (Even (orderOf x) ∧ x ^ (orderOf x / 2) ≠ -1)} ≤
       Nat.totient (A * B) := by
-  let e : (ZMod (A * B))ˣ ≃* (ZMod A)ˣ × (ZMod B)ˣ :=
-    (Units.mapEquiv (ZMod.chineseRemainder hcop).toMulEquiv).trans MulEquiv.prodUnits
+  let e := Cslib.ForMathlib.ZMod.unitsChineseRemainder hcop
   have hneg : e (-1) = (-1, -1) := by
-    ext <;> simp [e, MulEquiv.prodUnits]
+    ext <;> simp [e, Cslib.ForMathlib.ZMod.unitsChineseRemainder, MulEquiv.prodUnits]
   have hevenA : Even (Fintype.card (ZMod A)ˣ) := by
     rw [ZMod.card_units_eq_totient]; exact Nat.totient_even hA
   have h := two_mul_card_bad_prod_le hevenA (units_neg_one_ne_one hA) (units_neg_one_ne_one hB)
@@ -197,37 +199,27 @@ private theorem two_mul_card_bad_le_of_mul {A B : ℕ} (hcop : A.Coprime B) (hA 
   rwa [MulEquiv.orderOf_eq, ← map_pow, ← hneg, Ne, e.apply_eq_iff_eq]
 
 /-- **Factor extraction** ([Shor][Shor1997], §5): if a unit `x` modulo `N` has even order `r`
-and `x ^ (r / 2) ≠ -1`, then `gcd(x ^ (r / 2) - 1, N)` is a nontrivial factor of `N`. -/
+and `x ^ (r / 2) ≠ -1`, then `gcd(x ^ (r / 2) - 1, N)` is a nontrivial factor of `N`, computed on
+the least nonnegative residue of `x ^ (r / 2)`. -/
 theorem one_lt_gcd_pow_half_sub_one {N : ℕ} [NeZero N] {x : (ZMod N)ˣ} (he : Even (orderOf x))
     (hne : x ^ (orderOf x / 2) ≠ -1) :
-    1 < Nat.gcd ((x ^ (orderOf x / 2) : (ZMod N)ˣ) - 1 : ZMod N).val N ∧
-      Nat.gcd ((x ^ (orderOf x / 2) : (ZMod N)ˣ) - 1 : ZMod N).val N < N := by
-  set z := x ^ (orderOf x / 2) with hz
+    1 < Nat.gcd (((x ^ (orderOf x / 2) : (ZMod N)ˣ) : ZMod N).val - 1) N ∧
+      Nat.gcd (((x ^ (orderOf x / 2) : (ZMod N)ˣ) : ZMod N).val - 1) N < N := by
+  set z := x ^ (orderOf x / 2)
   have hr := orderOf_pos x
   have hz1 : z ≠ 1 := pow_ne_one_of_lt_orderOf (by obtain ⟨k, hk⟩ := he; omega)
     (Nat.div_lt_self hr (by norm_num))
-  have hz2 : (z : ZMod N) ^ 2 = 1 := by
-    rw [← Units.val_pow_eq_pow_val, hz, ← pow_mul, Nat.div_mul_cancel (even_iff_two_dvd.mp he),
-      pow_orderOf_eq_one, Units.val_one]
-  have hprod : ((z : ZMod N) - 1) * ((z : ZMod N) + 1) = 0 := by
-    linear_combination hz2
-  set w : ZMod N := (z : ZMod N) - 1 with hw
-  have hgN : Nat.gcd w.val N ∣ N := Nat.gcd_dvd_right _ _
-  constructor
-  · by_contra h1
-    have hg : Nat.gcd w.val N = 1 := by
-      have := Nat.gcd_pos_of_pos_right w.val (Nat.pos_of_ne_zero (NeZero.ne N)); omega
-    have hu : IsUnit w := by
-      rw [← ZMod.natCast_zmod_val w]; exact (ZMod.isUnit_iff_coprime _ _).mpr hg
-    have : (z : ZMod N) + 1 = 0 := (hu.mul_right_eq_zero).mp hprod
-    exact hne (Units.ext (by rw [Units.val_neg, Units.val_one]; linear_combination this))
-  · by_contra h1
-    have hg : Nat.gcd w.val N = N := le_antisymm (Nat.le_of_dvd
-      (Nat.pos_of_ne_zero (NeZero.ne N)) hgN) (by omega)
-    have h0 : w = 0 := by
-      have hd : N ∣ w.val := by have := Nat.gcd_dvd_left w.val N; rwa [hg] at this
-      rw [← ZMod.natCast_zmod_val w, ZMod.natCast_eq_zero_iff]; exact hd
-    exact hz1 (Units.ext (by rw [Units.val_one]; linear_combination h0))
+  have hz2 : z ^ 2 = 1 := by
+    rw [← pow_mul, Nat.div_mul_cancel (even_iff_two_dvd.mp he), pow_orderOf_eq_one]
+  have hval : (((z : ZMod N).val : ℕ) : ZMod N) = z := ZMod.natCast_zmod_val _
+  refine Cslib.Crypto.gcd_sub_one_proper_of_sq_modEq_one ?_ ?_ ?_
+  · rw [← ZMod.natCast_eq_natCast_iff]; push_cast
+    rw [hval, ← Units.val_pow_eq_pow_val, hz2, Units.val_one]
+  · rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_one, hval]
+    exact fun h => hz1 (Units.ext h)
+  · rw [← ZMod.natCast_eq_natCast_iff]; push_cast
+    rw [hval]
+    exact fun h => hne (Units.ext (by rw [Units.val_neg, Units.val_one]; linear_combination h))
 
 /-- **Miller's reduction** ([Shor][Shor1997], §5): if `N` is odd and not a prime power, then at
 least half of the units `x` modulo `N` have even order `r` with `x ^ (r / 2) ≠ -1`. -/
