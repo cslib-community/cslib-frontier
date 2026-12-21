@@ -20,8 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -127,16 +126,18 @@ theorem ComputableInPolyTimeWithOracle.computableInExpTimeWithOracle {A : Set (L
     (h : ComputableInPolyTimeWithOracle A f input output) :
     ComputableInExpTimeWithOracle A f input output :=
   let ⟨program, hcert, hf⟩ := h
-  ⟨program, hcert.isOracleExpTimeOn, hf⟩
+  ⟨program, hcert.isOraclePPTOn.isOracleExpTimeOn, hf⟩
 
 /-- **Exponential-time preparation, then polynomial time relative to `A`.** -/
 theorem ComputableInPolyTimeWithOracle.comp_computableInO {A : Set (List Bool)} {g : β → γ}
     {prepare : α → β} {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {S : α → ℕ} {d : ℕ} (hg : ComputableInPolyTimeWithOracle A g middle output)
-    (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
+    (hprepare :
+      ComputableInOWithOutput prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
     ComputableInExpTimeWithOracle A (g ∘ prepare) input output :=
   let ⟨program, hcert, hg⟩ := hg
-  ⟨fun a => program (prepare a), hcert.preprocess_exp hprepare, fun a => hg (prepare a)⟩
+  ⟨fun a => program (prepare a), hcert.isOraclePPTOn.preprocess_exp hprepare,
+    fun a => hg (prepare a)⟩
 
 /-- The problems decidable in time `2 ^ O(n)` relative to the oracle language `A`, with respect to
 the encoding `enc` of instances: `Cslib.Complexity.E` with an oracle, defined like
@@ -169,7 +170,7 @@ relative to `A`. -/
 theorem preimage_mem_EWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool}
     {middle : β ↪ List Bool} {M : Set β} {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hM : M ∈ PWithOracle A middle)
-    (hprepare : ComputableInO prepare enc middle (fun a => 2 ^ (d * (enc a).length)) S) :
+    (hprepare : ComputableInOWithOutput prepare enc middle (fun a => 2 ^ (d * (enc a).length)) S) :
     prepare ⁻¹' M ∈ EWithOracle A enc :=
   let ⟨g, hg, hM⟩ := hM
   ⟨g ∘ prepare, hg.comp_computableInO hprepare, fun a => hM (prepare a)⟩
@@ -178,21 +179,17 @@ theorem preimage_mem_EWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool}
 theorem E_subset_EWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     E enc ⊆ EWithOracle A enc := by
   intro L hL
-  obtain ⟨k, c₁, c₂, s, hL⟩ := mem_E_iff.mp hL
+  obtain ⟨k, c₁, c₂, hL⟩ := mem_E_iff.mp hL
   obtain ⟨f, hf, hfL⟩ := decidableInTimeAndSpace_iff.mp hL
-  have hO : ComputableInO f enc encBool (fun a => 2 ^ (k * (enc a).length))
-      (fun a => 2 ^ (k * (enc a).length) + s (enc a).length) := by
-    refine ⟨c₁ + c₂ + 1, hf.mono (fun a => ?_) (fun a => ?_), fun a => ?_⟩
-    · change c₁ * 2 ^ (k * (enc a).length) + c₂ ≤
-        (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + 1)
+  have hO : ComputableInOWithOutput f enc encBool (fun a => 2 ^ (k * (enc a).length))
+      (fun a => 2 ^ (k * (enc a).length)) := by
+    have hle (a : α) : c₁ * 2 ^ (k * (enc a).length) + c₂ ≤
+        (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + 1) := by
       rw [Nat.mul_add, Nat.mul_one]
       exact Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (by omega)
-    · change s (enc a).length ≤
-        (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + s (enc a).length + 1)
-      exact ((Nat.le_add_left _ _).trans (Nat.le_succ _)).trans
-        (Nat.le_mul_of_pos_left _ (by omega))
-    · simp only [encBool_apply, List.length_singleton]
-      exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (Nat.succ_ne_zero _))
+    refine ⟨c₁ + c₂ + 1, hf.mono hle hle, fun a => ?_⟩
+    simp only [encBool_apply, List.length_singleton]
+    exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (Nat.succ_ne_zero _))
   have h := preimage_mem_EWithOracle (A := A) (M := {b : Bool | b = true})
     (prepare := f) (P_subset_PWithOracle A encBool ⟨id, ComputableInPolyTime.id', fun _ =>
       Iff.rfl⟩) hO
@@ -323,21 +320,17 @@ theorem EXP_subset_EXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) 
     EXP enc ⊆ EXPWithOracle A enc := by
   intro L hL
   obtain ⟨e, he⟩ := mem_EXP_iff.mp hL
-  have hO := computableInO_indicator_of_mem_DTIME he
-  obtain ⟨C, ⟨km, State, hfin, tm, htm⟩, -⟩ := Internal.NormalForm.inO hO
-  let ptm : MultiTapePTM km Bool State Unit := MultiTapePTM.ofDeterministic tm
-  refine ⟨indicator L, ⟨fun a => pure (indicator L a),
-    ⟨inferInstance, km, State, hfin, ptm, 2 * C, 1, e, fun a _ oracle s => ?_⟩,
+  obtain ⟨C, hcomp, -⟩ := computableInO_indicator_of_mem_DTIME he
+  obtain ⟨hops, km, State, hfin, ptm, hptm⟩ :=
+    (hcomp.computesOracleInTimeOn (Operation := Unit)).mono fun a =>
+      show C * (2 ^ (enc a).length ^ e + 1) ≤ (2 * C) * 2 ^ (1 * (enc a).length ^ e) by
+        have h1 : 1 ≤ 2 ^ (enc a).length ^ e := Nat.one_le_two_pow
+        rw [one_mul]
+        nlinarith
+  exact ⟨indicator L, ⟨fun a => pure (indicator L a),
+    ⟨hops, km, State, hfin, ptm, 2 * C, 1, e, fun a _ oracle s => by
+      simpa only [OracleComp.interpret_pure] using (hptm a _ oracle s).1⟩,
     fun _ => rfl⟩, fun a => by simp [indicator]⟩
-  have htidy : ptm.ComputesTidily (enc a) (C * (2 ^ (enc a).length ^ e + 1))
-      (pure (encBool (indicator L a))) :=
-    MultiTapePTM.ComputesTidily.of_deterministic (htm a)
-  have hle : C * (2 ^ (enc a).length ^ e + 1) ≤ (2 * C) * 2 ^ (1 * (enc a).length ^ e) := by
-    have h1 : 1 ≤ 2 ^ (enc a).length ^ e := Nat.one_le_two_pow
-    rw [one_mul]
-    nlinarith
-  simpa only [OracleComp.interpret_pure, map_pure] using
-    ((htidy.mono hle).runOracle oracle s).symm
 
 /-- `V` verifies `L` with exponential-length certificates of length `2 ^ (p.eval |enc a|)`. -/
 def IsExpVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool → Bool)

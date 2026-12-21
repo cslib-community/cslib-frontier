@@ -177,8 +177,8 @@ end SynchronousCorrelation
 
 section SpectralCut
 
-open Cslib.Quantum Matrix MeasureTheory
-open scoped Matrix.Norms.Frobenius MatrixOrder
+open Cslib.Quantum Matrix Cslib.ForMathlib.Matrix MeasureTheory
+open scoped Matrix.Norms.Frobenius MatrixOrder ComplexOrder
 
 private noncomputable def testSpectrum (b : Bool) : ℝ := if b then 3 / 4 else 1 / 4
 

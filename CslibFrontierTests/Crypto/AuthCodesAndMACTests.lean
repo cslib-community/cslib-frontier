@@ -450,7 +450,6 @@ section CarterWegmanSection
 namespace CslibFrontierTests.Crypto.CarterWegman
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.CarterWegman Turing.MultiTapeTM
-open scoped ENNReal
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
@@ -505,17 +504,17 @@ noncomputable def sampleCounterForger :
 -- Concrete instantiation of one-time, two-query adaptive counter, and zero-query polynomial
 -- Carter–Wegman security over `ZMod 7` (`ℓ = 2`).
 example :
-    oneTimeGame (PMF.uniformOfFintype (ZMod 7))
+    Pr[oneTimeGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleOneTimeForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    counterGame (PMF.uniformOfFintype (ZMod 7))
+      sampleOneTimeForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[counterGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleCounterForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    counterStrongGame (PMF.uniformOfFintype (ZMod 7))
+      sampleCounterForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[counterStrongGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleCounterForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    zeroQueryGame (PMF.uniformOfFintype (ZMod 7)) (xpolyHash (F := ZMod 7))
-      (PMF.pure ([1, 2], 5)) true = (Fintype.card (ZMod 7) : ℝ≥0∞)⁻¹ :=
+      sampleCounterForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[zeroQueryGame (PMF.uniformOfFintype (ZMod 7)) (xpolyHash (F := ZMod 7))
+      (PMF.pure ([1, 2], 5))] = (Fintype.card (ZMod 7) : ℝ)⁻¹ :=
   ⟨oneTimeGame_xpolyHash_le 2 sampleOneTimeForger,
    counterGame_xpolyHash_le 2 sampleCounterForger,
    counterStrongGame_xpolyHash_le 2 sampleCounterForger,
@@ -569,12 +568,12 @@ noncomputable def sampleNonceForger :
 -- Concrete instantiation of two-query adaptive nonce-based Carter–Wegman security over `ZMod 7`
 -- (`ℓ = 2`): forgery probability (even at an unissued nonce `x' = 2`) is at most `3 / 7`.
 example :
-    nonceStrongGame (PMF.uniformOfFintype (ZMod 7))
+    Pr[nonceStrongGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleNonceForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    nonceGame (PMF.uniformOfFintype (ZMod 7))
+      sampleNonceForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[nonceGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleNonceForger true ≤ (2 + 1) / Fintype.card (ZMod 7) :=
+      sampleNonceForger] ≤ (2 + 1) / Fintype.card (ZMod 7) :=
   ⟨nonceStrongGame_xpolyHash_le 2 sampleNonceForger,
    nonceGame_xpolyHash_le 2 sampleNonceForger⟩
 
@@ -601,10 +600,10 @@ theorem isQueryBounded_sampleRandomNonceForger (s : sampleRandomNonceForger.Coin
 -- Concrete instantiation of two-query adaptive randomized Carter–Wegman security over `ZMod 7`
 -- (`ℓ = 2`, `Q = 2`): forgery probability is at most `2^2 / (2 * 7) + 1 / 7 + 3 / 7`.
 example :
-    randomNonceStrongGame (PMF.uniformOfFintype (ZMod 7))
+    Pr[randomNonceStrongGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleRandomNonceForger true ≤
-      (2 : ℝ≥0∞) ^ 2 / (2 * Fintype.card (ZMod 7)) + (Fintype.card (ZMod 7) : ℝ≥0∞)⁻¹ +
+      sampleRandomNonceForger] ≤
+      (2 : ℝ) ^ 2 / (2 * Fintype.card (ZMod 7)) + (Fintype.card (ZMod 7) : ℝ)⁻¹ +
         (2 + 1) / Fintype.card (ZMod 7) :=
   randomNonceStrongGame_xpolyHash_le 2 isQueryBounded_sampleRandomNonceForger
 
@@ -1289,26 +1288,93 @@ example :
     (fun key block _ => length_toggle key block) adaptiveSides_prefixFree
     adaptiveSides_isQueryBounded
 
--- A zero-query client has zero endpoint advantage even with a valid empty message.
+-- Strict oracle-PPT adaptive multi-query client (`hops = 2`, `count = 3`) over `realValid`.
+-- Against `toggle`, it distinguishes the real cascade from an ideal oracle (`1/2` vs `1/4`).
+private def adaptivePrefixPair : OracleDistinguisher := fun n _ => do
+  let short ← List.take n <$> ProbOracleComp.query ((), [false])
+  let long := [true, short.headD false]
+  let first ← List.take n <$> ProbOracleComp.query ((), long)
+  let repeated ← List.take n <$> ProbOracleComp.query ((), long)
+  return first == repeated && first == short
+
+private theorem isOraclePPT_adaptivePrefixPair : IsOraclePPT encBool adaptivePrefixPair := by
+  ppt [adaptivePrefixPair]
+
+private theorem isQueryBounded_adaptivePrefixPair (n : ℕ) :
+    (adaptivePrefixPair n []).IsQueryBounded 3 := by
+  unfold adaptivePrefixPair
+  refine OracleComp.IsCostBounded.bind (n := 1) (m := 2) ?_ fun _ => ?_
+  · rw [OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 1) ?_ fun _ => ?_
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+    · refine OracleComp.IsCostBounded.bind (n := 1) (m := 0) ?_ fun _ => ?_
+      · rw [OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.IsQueryBounded.query _
+      · exact .pure _ _
+
+private theorem adaptivePrefixPair_prefixFree :
+    IsPrefixFreeOn (realValid 2) 2 (adaptivePrefixPair 2 []) := by
+  have h : WordPrefixFree (fun _ => true) [[false], [true, false], [true, true]] := by
+    unfold WordPrefixFree
+    decide
+  intro _ _ _ _ _ x _ hx y _ hy hne hprefix
+  exact h x (by simpa [realValid] using hx) rfl y (by simpa [realValid] using hy) rfl hne hprefix
+
+-- Nontrivial multi-query (`hops = 2`, `count = 3`) witness exercising the explicit
+-- `(depth, channel)` reduction `cascadeChildDistinguisherAt`, its query-budget and strict
+-- oracle-PPT certificates (fixed and index-uniform), and `isQueryBounded_cascadeDistinguisher`.
 example :
-    let valid := fun (_ : ℕ) (word : List Bool) => decide (word.length = 0)
-    let client : OracleDistinguisher := fun _ _ => pure true
-    Game.advantage
-      (ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) fun key _ => key) client 2))
-      (ProbComp.eval (prfIdealGameOn valid id client 2)) = 0 := by
-  dsimp only
-  let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
-    (.const 0)
-  have hq : (pure true : FunctionOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
-  obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
-    (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
-    (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)
-    (fun _ _ => Nat.one_dvd _)
-    (fun _ he => Nat.le_of_eq (of_decide_eq_true he))
-    (fun _ _ _ => rfl) (ComputableInPolyTime.fst _ _)
-    ((ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn)
-    (isPrefixFreeOn_of_isQueryBounded_one _ _ (hq.mono (by decide))) hq
-  simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] using h
+    let uniform := cascadeDistinguisher realValid (fun _ => 1) (fun _ => 2)
+      (fun _ => 3) toggle adaptivePrefixPair
+    IsOraclePPT encBool uniform ∧ (uniform 2 []).IsQueryBounded 3 ∧
+    IsOraclePPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
+      cascadeChildDistinguisherAt realValid (fun _ => 1) p.1 (p.1 + 1) p.1 toggle
+        adaptivePrefixPair p.1 p.2) ∧
+    ∃ depth < 2, ∃ channel < 3,
+      let reduction :=
+        cascadeChildDistinguisherAt realValid (fun _ => 1) depth 3 channel toggle adaptivePrefixPair
+      IsOraclePPT encBool reduction ∧ (reduction 2 []).IsQueryBounded 3 ∧
+      Game.advantage
+          (ProbComp.eval (prfRealGameOn realValid (cascadeFamily (fun _ => 1) toggle)
+            adaptivePrefixPair 2))
+          (ProbComp.eval (prfIdealGameOn realValid id adaptivePrefixPair 2)) ≤
+        (2 * 3 : ℕ) * Game.advantage
+          (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+          (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2)) := by
+  have hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => realValid p.1 p.2)
+      (encProd encUnary encBits) encBool := by
+    have heq : (fun p : ℕ × List Bool => realValid p.1 p.2) =
+        fun p => p.2 == [false] || (p.2 == [true, false] || p.2 == [true, true]) := by
+      funext ⟨_, w⟩
+      simp only [realValid, List.contains_cons, List.contains_nil, Bool.or_false]
+    rw [heq]
+    polytime
+  have hEval : ComputableInPolyTime (fun p : List Bool × List Bool => toggle p.1 p.2)
+      (encProd encBits encBits) encBits := by
+    polytime [toggle]
+  have hcut : ∀ word, realValid 2 word = true → word.length ≤ 2 * 1 := by
+    intro word hw
+    have hmem : word ∈ [[false], [true, false], [true, true]] := by
+      simpa [realValid] using hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with rfl | rfl | rfl <;> decide
+  obtain ⟨depth, hdepth, channel, hchannel, hadv⟩ := advantage_cascade_le_pointwise
+    (valid := realValid) (inLen := fun _ => 1) (family := toggle) (adversary := adaptivePrefixPair)
+    2 2 3 (by decide) (by decide) (by decide) (fun _ _ => Nat.one_dvd _) hcut
+    (fun key block _ => length_toggle key block) adaptivePrefixPair_prefixFree
+    (isQueryBounded_adaptivePrefixPair 2)
+  refine ⟨isOraclePPT_cascadeDistinguisher hvalid (.const 1) (.const 2) (.const 3)
+      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair,
+    isQueryBounded_cascadeDistinguisher (isQueryBounded_adaptivePrefixPair 2),
+    isOraclePPTOn_cascadeChildDistinguisherAt hvalid (.const 1)
+      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime),
+    depth, hdepth, channel, hchannel,
+    isOraclePPT_cascadeChildDistinguisherAt depth 3 channel hvalid (.const 1)
+      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair,
+    isQueryBounded_cascadeChildDistinguisherAt (isQueryBounded_adaptivePrefixPair 2), hadv⟩
 
 private def nmacToyPRF (key block : List Bool) : List Bool :=
   key.map (fun bit => bit ^^ (block.headD false && !(block.getLastD true)))

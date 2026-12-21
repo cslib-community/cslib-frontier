@@ -9,6 +9,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQ
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.ValuedPerimeter
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -23,8 +24,8 @@ The trivial algorithm shows that `3` is an admissible exponent over `ℚ`, so th
 exponents is nonempty; every admissible exponent is at least `2`, so `omega ℚ` is a true infimum
 with `2 ≤ omega ℚ ≤ 3`; and the headline gives `omega ℚ ≤ 9 / 4` and circuits of size
 `O(n ^ (9/4 + 1/100))`. Over `𝔽₂` a circuit can output the product of every pair of matrices
-without computing matrix multiplication in the formal model. Over every field, including `𝔽₂`,
-`omega` is the rank exponent. -/
+without computing matrix multiplication in the formal model. Over every nontrivial commutative
+semiring `omega` is the rank exponent. For example, `ℕ × ℤ` has exponent three. -/
 
 namespace CslibFrontierTests.MatrixMultiplicationExponent
 
@@ -51,6 +52,13 @@ exponent `3`. -/
 example : AdmissibleExponent ℚ 3 :=
   admissibleExponent_of_rank (by norm_num) (Cslib.Tensor.rank_mm 2 2 2)
     (by rw [show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]; norm_num) (by norm_num)
+
+/-- Nonzero additive units and zero divisors can coexist with a cubic exponent.
+In `ℕ × ℤ` the first coordinate of `1` still has no additive inverse. -/
+example : omega (ℕ × ℤ) = 3 := by
+  rw [omega_eq_three_iff, isAddUnit_iff_exists]
+  rintro ⟨d, -, hd⟩
+  exact Nat.succ_ne_zero d.1 (congrArg Prod.fst hd)
 
 /-- **`ω ≤ 9/4` over `ℚ`.** -/
 example : omega ℚ ≤ 9 / 4 :=
@@ -232,5 +240,29 @@ example {K : Type} [Field K] (F : Cslib.PartyTensor.SpectralPoint K (Fin 3)) {u 
   rw [hP, hD] at h
   apply le_of_mul_le_mul_right _ hu
   nlinarith only [h]
+
+/-- Over `𝔽₂`, a slope-`2` valued integral spectral lift on `HahnSeries ℚ (AlgebraicClosure 𝔽₂)`
+attains `omega (ZMod 2)` and assigns exact weight `exp (-1)` to the valuation-`1/2` uniformizer. -/
+example :
+    ∃ G : Cslib.PartyTensor.IntegralSpectralPoint
+        (Cslib.PartyTensor.HahnValRing (AlgebraicClosure (ZMod 2))) (Fin 3),
+      (G (Cslib.PartyTensor.scalar _ (Fin 3) (HahnSeries.single (1 / 2 : ℚ) 1)) : ℝ) =
+        Real.exp (-1) ∧
+      2 ≤ (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent 0 2
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            0 1
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            1 2 ∧
+      (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent 0 2
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            0 1
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            1 2 ≤ 9 / 4 := by
+  obtain ⟨G, hval, hperim⟩ :=
+    exists_hahn_valued_lift_attaining_omega (ZMod 2) (b := 2) two_pos
+  refine ⟨G, ?_, hperim ▸ two_le_omega (ZMod 2), hperim ▸ omega_le_nine_quarters (ZMod 2)⟩
+  have h1 := hval (HahnSeries.single (1 / 2 : ℚ) 1) (1 / 2)
+    (Cslib.PartyTensor.hahnAddVal_single_one _)
+  simpa [show -((1 / 2 : ℚ) : ℝ) * 2 = -1 by norm_num] using h1
 
 end CslibFrontierTests.MatrixMultiplicationExponent

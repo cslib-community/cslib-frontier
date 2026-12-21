@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.LinearSolve
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
@@ -16,6 +17,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
@@ -140,131 +142,98 @@ private theorem eval_run_corruptRouter_hComProtocol0_eq_eager (cap : ℕ → ℕ
     | .ready qs, some (.delivered q) => .ready (qs ++ [q])
     | _, _ => .pending
 
+/-- Running `liftDynParty (pure a)` on `eagerFixedLenRouter` returns `(a, sub)`. -/
+@[simp]
+theorem runFrom_eagerFixed_liftDynParty_pure {L : ℕ} {C : Finset (Fin 2)} {α : Type} (a : α)
+    (sub : ℕ → FixedLenOTState) :
+    (eagerFixedLenRouter L C).runFrom (liftDynParty (pure a)) sub = pure (a, sub) := by
+  uc_norm [liftDynParty_pure]
+
+/-- Sequencing a deterministic `liftDynParty` prefix on `eagerFixedLenRouter` substitutes its result
+and updated subroutine state into the continuation. -/
+theorem runFrom_eagerFixed_liftDynParty_bind_of_pure {L : ℕ} {C : Finset (Fin 2)} {α β : Type}
+    {p : ProbOracleComp StringOTDynSpec α} {k : α → ProbOracleComp StringOTDynSpec β}
+    {sub sub' : ℕ → FixedLenOTState} {a : α}
+    (hp : (eagerFixedLenRouter L C).runFrom (liftDynParty p) sub = pure (a, sub')) :
+    (eagerFixedLenRouter L C).runFrom (liftDynParty (p >>= k)) sub =
+      (eagerFixedLenRouter L C).runFrom (liftDynParty (k a)) sub' := by
+  uc_norm [liftDynParty_bind, hp]
+
+private theorem runFrom_eagerFixed_liftDynParty_query {L : ℕ} {C : Finset (Fin 2)}
+    (sid : ℕ) {i : Fin 2} (hi : i ∉ C) (x : OTInput (List Bool)) (sub : ℕ → FixedLenOTState) :
+    (eagerFixedLenRouter L C).runFrom
+        (liftDynParty (ProbOracleComp.query (spec := StringOTDynSpec) ⟨sid, i, x⟩)) sub =
+      let p := fotFixedLenInput i x (sub sid)
+      pure (p.1, Function.update sub sid p.2) := by
+  rw [liftDynParty_query]
+  have h := runFrom_eagerDynSessionRouter_query_inl C
+    ({ msgLen := L } : FixedLenOTState) fotFixedLenInput fotFixedLenBackdoor sid i x sub
+  rwa [ite_eq_right hi] at h
+
+/-- Deterministic evaluation of `sendStringOTLoop` on `eagerFixedLenRouter` when `0 ∉ C`. -/
 theorem runFrom_eagerFixed_sendLoop {L : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (r : List Bool) (m0s : List (List Bool)) :
     ∀ (k : ℕ) (sub : ℕ → FixedLenOTState),
       (eagerFixedLenRouter L C).runFrom (liftDynParty (sendStringOTLoop L r m0s k)) sub =
         pure ((), sendFixedLenSubState L r m0s k sub)
   | 0, sub => by
-    have hsub : sendFixedLenSubState L r m0s 0 sub = sub := funext fun _ => by
-      simp [sendFixedLenSubState]
-    rw [sendStringOTLoop, liftDynParty_pure, hsub]
-    erw [Machine.runFrom_pure]
-    rfl
+    simp only [sendStringOTLoop, runFrom_eagerFixed_liftDynParty_pure]
+    exact congrArg (fun f => pure ((), f)) (funext fun _ => by simp [sendFixedLenSubState])
   | k + 1, sub => by
-    have hbody : sendStringOTLoop L r m0s (k + 1) =
-        sendStringOTLoop L r m0s k >>= fun _ =>
-          ProbOracleComp.query (spec := StringOTDynSpec)
-            ⟨k, 0, .send ⟨m0s.getD k [], listXor L [m0s.getD k [], r]⟩⟩ >>= fun _ => pure () := rfl
-    rw [hbody, liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [runFrom_eagerFixed_sendLoop h0 r m0s k sub]
-    erw [pure_bind]
-    rw [liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [liftDynParty_query]
-    erw [runFrom_eagerDynSessionRouter_query_inl]
-    simp only [h0, ↓reduceIte, fotFixedLenInput, liftDynParty_pure]
-    erw [pure_bind, Machine.runFrom_pure]
+    dsimp only [sendStringOTLoop]
+    rw [runFrom_eagerFixed_liftDynParty_bind_of_pure (runFrom_eagerFixed_sendLoop h0 r m0s k sub),
+      runFrom_eagerFixed_liftDynParty_bind_of_pure
+        (runFrom_eagerFixed_liftDynParty_query k h0 _ _)]
+    simp only [fotFixedLenInput, runFrom_eagerFixed_liftDynParty_pure]
     congr 2
-    refine _root_.funext fun sid => ?_
+    funext sid
     by_cases hk : sid = k
     · subst hk
-      simp only [Function.update_self, sendFixedLenSubState, lt_self_iff_false, ↓reduceIte,
-        Nat.lt_add_one]
-      split_ifs <;> rfl
-    · simp only [Function.update_of_ne hk, sendFixedLenSubState]
-      by_cases hlt : sid < k
-      · simp [hlt, show sid < k + 1 by omega]
-      · simp [hlt, show ¬ (sid < k + 1) by omega]
+      simp [Function.update_self, sendFixedLenSubState, apply_ite Prod.snd]
+    · simp [Function.update_of_ne hk, sendFixedLenSubState, show (sid < k + 1) ↔ (sid < k) by omega]
 
+/-- Deterministic evaluation of `chooseStringOTLoop` on `eagerFixedLenRouter` when `1 ∉ C`. -/
 theorem runFrom_eagerFixed_chooseLoop {L : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C)
     (delta : List Bool) :
     ∀ (k : ℕ) (sub : ℕ → FixedLenOTState),
       (eagerFixedLenRouter L C).runFrom (liftDynParty (chooseStringOTLoop delta k)) sub =
         pure ((), chooseFixedLenSubState delta k sub)
   | 0, sub => by
-    have hsub : chooseFixedLenSubState delta 0 sub = sub := funext fun _ => by
-      simp [chooseFixedLenSubState]
-    rw [chooseStringOTLoop, liftDynParty_pure, hsub]
-    erw [Machine.runFrom_pure]
-    rfl
+    simp only [chooseStringOTLoop, runFrom_eagerFixed_liftDynParty_pure]
+    exact congrArg (fun f => pure ((), f)) (funext fun _ => by simp [chooseFixedLenSubState])
   | k + 1, sub => by
-    have hbody : chooseStringOTLoop delta (k + 1) =
-        chooseStringOTLoop delta k >>= fun _ =>
-          ProbOracleComp.query (spec := StringOTDynSpec)
-            ⟨k, 1, .choose (delta.getD k false)⟩ >>= fun _ => pure () := rfl
-    rw [hbody, liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [runFrom_eagerFixed_chooseLoop h1 delta k sub]
-    erw [pure_bind]
-    rw [liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [liftDynParty_query]
-    erw [runFrom_eagerDynSessionRouter_query_inl]
-    simp only [h1, ↓reduceIte, fotFixedLenInput, show (1 : Fin 2) ≠ 0 by decide,
-      liftDynParty_pure]
-    erw [pure_bind, Machine.runFrom_pure]
+    dsimp only [chooseStringOTLoop]
+    rw [runFrom_eagerFixed_liftDynParty_bind_of_pure (runFrom_eagerFixed_chooseLoop h1 delta k sub),
+      runFrom_eagerFixed_liftDynParty_bind_of_pure
+        (runFrom_eagerFixed_liftDynParty_query k h1 _ _)]
+    simp only [fotFixedLenInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte,
+      runFrom_eagerFixed_liftDynParty_pure]
     congr 2
-    refine _root_.funext fun sid => ?_
+    funext sid
     by_cases hk : sid = k
     · subst hk
-      simp only [Function.update_self, chooseFixedLenSubState, lt_self_iff_false, ↓reduceIte,
-        Nat.lt_add_one]
-      split_ifs <;> rfl
-    · simp only [Function.update_of_ne hk, chooseFixedLenSubState]
-      by_cases hlt : sid < k
-      · simp [hlt, show sid < k + 1 by omega]
-      · simp [hlt, show ¬ (sid < k + 1) by omega]
+      simp [Function.update_self, chooseFixedLenSubState, apply_ite Prod.snd]
+    · simp [Function.update_of_ne hk, chooseFixedLenSubState,
+        show (sid < k + 1) ↔ (sid < k) by omega]
 
+/-- Deterministic evaluation of `pollStringOTLoop` on `eagerFixedLenRouter` when `1 ∉ C`. -/
 theorem runFrom_eagerFixed_pollLoop {L : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) :
     ∀ (k : ℕ) (sub : ℕ → FixedLenOTState),
       (eagerFixedLenRouter L C).runFrom (liftDynParty (pollStringOTLoop k)) sub =
         pure (pollFixedLenSubState sub k, sub)
   | 0, sub => by
-    rw [pollStringOTLoop, liftDynParty_pure, pollFixedLenSubState]
-    erw [Machine.runFrom_pure]
-    rfl
+    simpa only [pollStringOTLoop, pollFixedLenSubState] using
+      runFrom_eagerFixed_liftDynParty_pure (L := L) (C := C) (StringOTPollResult.ready []) sub
   | k + 1, sub => by
-    have hbody : pollStringOTLoop (k + 1) =
-        pollStringOTLoop k >>= fun acc =>
-          ProbOracleComp.query (spec := StringOTDynSpec) ⟨k, 1, .query⟩ >>= fun o =>
-            pure (match acc, o with
-              | .aborted, _ => .aborted
-              | _, some .aborted => .aborted
-              | .ready qs, some (.delivered q) => .ready (qs ++ [q])
-              | _, _ => .pending) := rfl
-    rw [hbody, liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [runFrom_eagerFixed_pollLoop h1 k sub]
-    erw [pure_bind]
-    rw [liftDynParty_bind]
-    erw [Machine.runFrom_bind]
-    rw [liftDynParty_query]
-    erw [runFrom_eagerDynSessionRouter_query_inl]
-    simp only [h1, ↓reduceIte, fotFixedLenInput, show (1 : Fin 2) ≠ 0 by decide,
-      Function.update_eq_self, liftDynParty_pure, pollFixedLenSubState]
-    erw [pure_bind, Machine.runFrom_pure]
-    dsimp only
+    dsimp only [pollStringOTLoop]
+    rw [runFrom_eagerFixed_liftDynParty_bind_of_pure (runFrom_eagerFixed_pollLoop h1 k sub),
+      runFrom_eagerFixed_liftDynParty_bind_of_pure
+        (runFrom_eagerFixed_liftDynParty_query k h1 _ _)]
+    simp only [fotFixedLenInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte,
+      Function.update_eq_self, runFrom_eagerFixed_liftDynParty_pure, pollFixedLenSubState]
     cases pollFixedLenSubState sub k <;> cases (sub k).ot.receiverOutput with
     | none => rfl
     | some o => cases o <;> rfl
-
-private theorem pollFixedLenSubState_eq_aborted {sub : ℕ → FixedLenOTState} {k : ℕ}
-    (h : ∃ i < k, (sub i).ot.aborted = true) : pollFixedLenSubState sub k = .aborted := by
-  induction k with
-  | zero =>
-    obtain ⟨_, hi, _⟩ := h
-    omega
-  | succ k ih =>
-    obtain ⟨i, hi, hab⟩ := h
-    by_cases hik : i < k
-    · simp [pollFixedLenSubState, ih ⟨i, hik, hab⟩]
-    · have heq : i = k := by omega
-      subst heq
-      have hout : (sub i).ot.receiverOutput = some .aborted := by simp [OTState.receiverOutput, hab]
-      simp only [pollFixedLenSubState, hout]
-      cases pollFixedLenSubState sub i <;> rfl
 
 theorem pollFixedLenSubState_eq_ready {sub : ℕ → FixedLenOTState} {k : ℕ} {qs : ℕ → List Bool}
     (h : ∀ i < k, (sub i).ot.receiverOutput = some (.delivered (qs i))) :
@@ -276,55 +245,19 @@ theorem pollFixedLenSubState_eq_ready {sub : ℕ → FixedLenOTState} {k : ℕ} 
       List.ofFn_succ', List.concat_eq_append]
     rfl
 
-private theorem receiverOutput_ne_aborted {M : Type} {st : OTState M} (hab : st.aborted = false) :
-    st.receiverOutput ≠ some .aborted := by
-  dsimp only [OTState.receiverOutput]
-  rw [hab]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  split_ifs
-  · cases st.senderMsgs <;> cases st.receiverChoice <;> simp
-  · simp
-
-private theorem pollFixedLenSubState_eq_pending {sub : ℕ → FixedLenOTState} {k : ℕ}
-    (hno : ∀ i < k, (sub i).ot.aborted = false)
-    (hp : ∃ i < k, (sub i).ot.receiverOutput = none) :
-    pollFixedLenSubState sub k = .pending := by
-  induction k with
-  | zero =>
-    obtain ⟨_, hi, _⟩ := hp
-    omega
-  | succ k ih =>
-    obtain ⟨i, hi, hnone⟩ := hp
-    have hnotAbk := receiverOutput_ne_aborted (hno k (Nat.lt_succ_self k))
-    by_cases hik : i < k
-    · rw [pollFixedLenSubState, ih (fun j hj => hno j (by omega)) ⟨i, hik, hnone⟩]
-      cases ho : (sub k).ot.receiverOutput with
-      | none => rfl
-      | some o => cases o with
-        | delivered _ => rfl
-        | aborted => exact (hnotAbk ho).elim
-    · have heq : i = k := by omega
-      subst heq
-      have hnotAbPre : ∀ m ≤ i, pollFixedLenSubState sub m ≠ .aborted := by
-        intro m hm
-        induction m with
-        | zero => simp [pollFixedLenSubState]
-        | succ m ihm =>
-          rw [pollFixedLenSubState]
-          have h1 := ihm (by omega)
-          have h2 := receiverOutput_ne_aborted (hno m (by omega))
-          cases hpm : pollFixedLenSubState sub m with
-          | aborted => exact (h1 hpm).elim
-          | pending | ready _ =>
-            cases ho : (sub m).ot.receiverOutput with
-            | none => simp
-            | some o => cases o with
-              | delivered _ => simp
-              | aborted => exact (h2 ho).elim
-      rw [pollFixedLenSubState, hnone]
-      cases hpi : pollFixedLenSubState sub i with
-      | aborted => exact (hnotAbPre i le_rfl hpi).elim
-      | pending | ready _ => rfl
+private theorem pollFixedLenSubState_status (sub : ℕ → FixedLenOTState) :
+    ∀ k : ℕ,
+      ((∃ i < k, (sub i).ot.aborted = true) → pollFixedLenSubState sub k = .aborted) ∧
+      ((∀ i < k, (sub i).ot.aborted = false) →
+        pollFixedLenSubState sub k ≠ .aborted ∧
+        ((∃ i < k, (sub i).ot.delivered = false) → pollFixedLenSubState sub k = .pending))
+  | 0 => by simp [pollFixedLenSubState]
+  | k + 1 => by
+    obtain ⟨ihA, ihN⟩ := pollFixedLenSubState_status sub k
+    simp only [pollFixedLenSubState, Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or,
+      exists_eq_left, or_imp, forall_and, forall_eq, OTState.receiverOutput]
+    cases hp : pollFixedLenSubState sub k <;> rcases (sub k).ot with ⟨sm, rc, del, ab⟩ <;>
+      cases ab <;> cases del <;> cases sm <;> cases rc <;> simp_all
 
 /-- Transfer `pollFixedLenSubState` outcomes between two session tables agreeing on `aborted` and
 `delivered` flags on `{0, …, k - 1}`. -/
@@ -341,27 +274,22 @@ theorem pollFixedLenSubState_rel {sub₁ sub₂ : ℕ → FixedLenOTState} {k : 
     (∀ qs, pollFixedLenSubState sub₁ k = .ready qs →
       pollFixedLenSubState sub₂ k = .ready qsR ∧
       ∀ i < k, (sub₁ i).ot.delivered = true ∧ (sub₁ i).ot.aborted = false) := by
+  obtain ⟨hA₁, hN₁⟩ := pollFixedLenSubState_status sub₁ k
+  obtain ⟨hA₂, hN₂⟩ := pollFixedLenSubState_status sub₂ k
   by_cases hA : ∃ i < k, (sub₁ i).ot.aborted = true
-  · have h1 := pollFixedLenSubState_eq_aborted hA
-    have h2 := pollFixedLenSubState_eq_aborted
-      (let ⟨i, hi, ha⟩ := hA; ⟨i, hi, (hab i hi).trans ha⟩)
-    exact ⟨fun _ => h2, fun h => (by rw [h1] at h; cases h), fun _ h => (by rw [h1] at h; cases h)⟩
+  · obtain ⟨i, hi, ha⟩ := hA
+    simp [hA₁ ⟨i, hi, ha⟩, hA₂ ⟨i, hi, (hab i hi).trans ha⟩]
   · have hno : ∀ i < k, (sub₁ i).ot.aborted = false := fun i hi =>
       Bool.eq_false_iff.mpr fun ha => hA ⟨i, hi, ha⟩
-    have hno2 : ∀ i < k, (sub₂ i).ot.aborted = false := fun i hi => (hab i hi).trans (hno i hi)
+    have hno₂ : ∀ i < k, (sub₂ i).ot.aborted = false := fun i hi => (hab i hi).trans (hno i hi)
     by_cases hD : ∃ i < k, (sub₁ i).ot.delivered = false
     · obtain ⟨i, hi, hd⟩ := hD
-      have h1 := pollFixedLenSubState_eq_pending hno
-        ⟨i, hi, by simp [OTState.receiverOutput, hno i hi, hd]⟩
-      have h2 := pollFixedLenSubState_eq_pending hno2
-        ⟨i, hi, by simp [OTState.receiverOutput, hno2 i hi, (hdel i hi).trans hd]⟩
-      exact ⟨fun h => (by rw [h1] at h; cases h), fun _ => h2,
-        fun _ h => (by rw [h1] at h; cases h)⟩
+      simp [(hN₁ hno).2 ⟨i, hi, hd⟩, (hN₂ hno₂).2 ⟨i, hi, (hdel i hi).trans hd⟩]
     · have hall : ∀ i < k, (sub₁ i).ot.aborted = false ∧ (sub₁ i).ot.delivered = true :=
         fun i hi => ⟨hno i hi, Bool.eq_true_of_not_eq_false fun hd => hD ⟨i, hi, hd⟩⟩
       obtain ⟨qs₁, hqs₁⟩ := hready₁ hall
-      exact ⟨fun h => (by rw [hqs₁] at h; cases h), fun h => (by rw [hqs₁] at h; cases h),
-        fun _ _ => ⟨hready₂ hall, fun i hi => ⟨(hall i hi).2, (hall i hi).1⟩⟩⟩
+      exact ⟨by simp [hqs₁], by simp [hqs₁],
+        fun _ _ => ⟨hready₂ hall, fun i hi => (hall i hi).symm⟩⟩
 
 /-- Field-preservation and choice-bit independence laws for a single `routedPure` step of
 `fotFixedLen` under any corruption set `C`. -/
@@ -386,51 +314,26 @@ theorem routedPure_fixedLen_fields {C : Finset (Fin 2)}
       let st' : FixedLenOTState := { st with ot := { st.ot with receiverChoice := rc } }
       let p' := routedPure C fotFixedLenInput fotFixedLenBackdoor rq st'
       p'.1 = p.1 ∧ p'.2 = { p.2 with ot := { p.2.ot with receiverChoice := rc } }) := by
+  rcases st with ⟨ml, ⟨sm, rc', del, ab⟩⟩
   rcases rq with ⟨i, x⟩ | bq
   · simp only [routedPure_inl]
     by_cases hi : i ∈ C
     · fin_cases i
-      · dsimp only at hi
-        simp only [hi, ↓reduceIte, fotFixedLenInput]
-        cases x with
-        | send msgs =>
-          cases hsm : st.ot.senderMsgs <;> simp [hsm] <;> tauto
-        | choose _ | query => simp; tauto
-      · dsimp only at hi
-        simp only [hi, ↓reduceIte, fotFixedLenInput]
-        cases x with
-        | choose _ =>
-          cases hrc : st.ot.receiverChoice <;> simp [hrc] <;> tauto
-        | send _ | query => simp; tauto
-    · simp [hi]; tauto
+      · have h0 : (0 : Fin 2) ∈ C := hi
+        cases x <;> cases sm <;> simp [h0, fotFixedLenInput] <;> tauto
+      · have h1 : (1 : Fin 2) ∈ C := hi
+        cases x <;> cases rc' <;> simp [h1, fotFixedLenInput] <;> tauto
+    · simp [hi]
+      tauto
   · simp only [routedPure_inr]
     cases bq with
     | query =>
-      refine ⟨rfl, id, Or.inl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-        fun hd ha => ⟨hd, ha⟩, fun _ => ⟨rfl, fun _ => rfl⟩, fun _ _ _ _ => rfl, fun _ rc hrc => ?_⟩
-      simp [fotFixedLenBackdoor, OTState.status, hrc]
-    | abort =>
-      cases hd : st.ot.delivered <;> simp [fotFixedLenBackdoor, hd]
+      simp only [fotFixedLenBackdoor, OTState.status]
+      grind
+    | abort => cases del <;> simp [fotFixedLenBackdoor]
     | deliver =>
-      simp only [fotFixedLenBackdoor]
-      by_cases hc :
-          (st.ot.senderMsgs.isSome && st.ot.receiverChoice.isSome && !st.ot.aborted) = true
-      · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-        rcases hc with ⟨⟨hsm, hrc⟩, hab⟩
-        refine ⟨by simp [hsm, hrc, hab], by simp [hsm, hrc, hab],
-          fun _ => Or.inr ⟨hsm, hrc⟩, fun _ => by simp [hsm, hrc, hab],
-          fun _ => by simp [hsm, hrc, hab], fun _ => by simp [hsm, hrc, hab],
-          fun _ _ => by simp [hsm, hrc, hab], fun h => (h rfl).elim, ?_,
-          fun _ rc hrc' => by simp [hsm, hrc, ← hrc', hab]⟩
-        intro _ hd _ _
-        rcases st with ⟨ml, ⟨sm, rc', del, ab⟩⟩
-        simp_all
-      · have hcf := Bool.eq_false_iff.mpr hc
-        refine ⟨by simp [hcf], fun hnb => by simp [hcf, hnb],
-          fun hd => Or.inl (by simpa [hcf] using hd), fun _ => by simp [hcf],
-          fun _ => by simp [hcf], fun _ => by simp [hcf],
-          fun hd ha => by rw [hcf]; simp [hd, ha], fun h => (h rfl).elim,
-          fun _ _ _ _ => by simp [hcf], fun _ rc hrc' => by simp [← hrc', hcf]⟩
+      cases sm <;> cases rc' <;> cases ab <;> cases del <;>
+        simp only [fotFixedLenBackdoor] <;> grind
 
 /-! ### Universal straight-line simulator `hComSim0` -/
 
@@ -492,21 +395,22 @@ structure HComSimState (c κ : ℕ) : Type where
 
 /-- Main-coordinate difference vectors `P_j = M_{j,0}|_{< c} ⊕ M_{j,1}|_{< c}` extracted from
 `sub` (`j < 4 * κ`). -/
-@[expose] def simMainDiffs {c κ : ℕ} (sub : ℕ → FixedLenOTState) : Fin (4 * κ) → BitString c :=
+@[expose] def simMainDiffs {c κ : ℕ} (sub : ℕ → FixedLenOTState) :
+    Fin (4 * κ) → BitString c :=
   fun j => match (sub j.val).ot.senderMsgs with
     | some msgs => ofList c msgs.m₀ + ofList c msgs.m₁
     | none => 0
 
 /-- Full `(c + κ)`-bit difference string `M_{j,0} ⊕ M_{j,1}` from `sub j`. -/
-@[expose] def simFullDiff (c : ℕ) {κ : ℕ} (sub : ℕ → FixedLenOTState) (j : Fin (4 * κ)) :
-    List Bool :=
+@[expose] def simFullDiff (c : ℕ) {κ : ℕ} (sub : ℕ → FixedLenOTState)
+    (j : Fin (4 * κ)) : List Bool :=
   match (sub j.val).ot.senderMsgs with
   | some msgs => listXor (c + κ) [msgs.m₀, msgs.m₁]
   | none => List.replicate (c + κ) false
 
 /-- Select `M_{j, δ}` from `sub j` (defaulting to `[]` if unset). -/
-@[expose] def simSelectOT {κ : ℕ} (sub : ℕ → FixedLenOTState) (j : Fin (4 * κ)) (δ : Bool) :
-    List Bool :=
+@[expose] def simSelectOT {κ : ℕ} (sub : ℕ → FixedLenOTState)
+    (j : Fin (4 * κ)) (δ : Bool) : List Bool :=
   match (sub j.val).ot.senderMsgs with
   | some msgs => msgs.select δ
   | none => []
@@ -570,27 +474,11 @@ private theorem simSetupTagsLoop_isQueryBounded {c κ : ℕ} (es : List (List Bo
       return (Function.update res.1 j bit, res.2)
     | none =>
       let eqs0 := (res.2 j).map fun e => (e.vec, e.tagBit)
-      let h0 := (linSol c ((a, false) :: eqs0)).Nonempty
-      let h1 := (linSol c ((a, true) :: eqs0)).Nonempty
-      let bit ← if h0 ∧ h1 then unifBool else pure (if h0 then false else true)
+      let h0 := gf2ConsistentBitString c ((a, false) :: eqs0)
+      let h1 := gf2ConsistentBitString c ((a, true) :: eqs0)
+      let bit ← if h0 && h1 then unifBool else pure (if h0 then false else true)
       return (Function.update res.1 j bit,
         Function.update res.2 j ({ vec := a, idealVal := v, tagBit := bit } :: res.2 j))
-
-private theorem qb_if {ι : Type*} {spec : OracleSpec ι} {α : Type*} {n : ℕ}
-    {c : Prop} [Decidable c] {a b : OracleComp spec α}
-    (ha : OracleComp.IsQueryBounded a n) (hb : OracleComp.IsQueryBounded b n) :
-    OracleComp.IsQueryBounded (if c then a else b) n := by
-  by_cases h : c
-  · simpa only [h, ↓reduceIte] using ha
-  · simpa only [h, ↓reduceIte] using hb
-
-private theorem qb_dif {ι : Type*} {spec : OracleSpec ι} {α : Type*} {n : ℕ}
-    {c : Prop} [Decidable c] {a : c → OracleComp spec α} {b : ¬c → OracleComp spec α}
-    (ha : ∀ h, OracleComp.IsQueryBounded (a h) n) (hb : ∀ h, OracleComp.IsQueryBounded (b h) n) :
-    OracleComp.IsQueryBounded (if h : c then a h else b h) n := by
-  by_cases h : c
-  · simpa only [h, ↓reduceDIte] using ha h
-  · simpa only [h, ↓reduceDIte] using hb h
 
 private theorem simOpenTagLoop_isQueryBounded {c κ : ℕ} (ids : List ℕ) (v : Bool)
     (sentD : ℕ → Option Bool) (delQ : Fin (4 * κ) → Option (DelQEntry c κ))
@@ -600,9 +488,7 @@ private theorem simOpenTagLoop_isQueryBounded {c κ : ℕ} (ids : List ℕ) (v :
   | k + 1, hk => by
     dsimp only [simOpenTagLoop]
     refine (simOpenTagLoop_isQueryBounded ids v sentD delQ openEqs k (by omega)).bind fun _ => ?_
-    cases delQ ⟨k, hk⟩ with
-    | some _ => exact OracleComp.IsCostBounded.pure _ 1
-    | none => exact qb_if unifBool_isQueryBounded.bind_pure (OracleComp.IsCostBounded.pure _ 1)
+    repeat (first | exact .pure _ 1 | exact unifBool_isQueryBounded.bind_pure | split)
 
 /-- Corrupt-verifier `fotFixedLen` session `sid` handler (`0 ∉ C ∧ 1 ∈ C`). -/
 @[expose] noncomputable def simSubCorruptVerifier {c κ : ℕ} (sid : ℕ)
@@ -628,8 +514,9 @@ private theorem simOpenTagLoop_isQueryBounded {c κ : ℕ} (ids : List ℕ) (v :
           let dVec : BitString c := fun i => (s.sentD i.val).getD false
           let qEqs : List (BitString c × Bool) := (s.openEqs j).map fun e =>
             (e.vec, e.tagBit ^^ (δ && ((e.vec ⬝ᵥ dVec) ^^ e.idealVal)))
-          let qMain ← if hne : (linSol c qEqs).Nonempty then
-            ProbComp.sampleFinset (linSol c qEqs) hne else pure 0
+          let qMain ← if hne : gf2ConsistentBitString c qEqs = true then
+            ProbComp.sampleFinset (linSol c qEqs)
+              ((gf2ConsistentBitString_eq_true_iff c qEqs).mp hne) else pure 0
           let qMask ← match s.setupResp with
             | some (es, resp) =>
               pure fun t : Fin κ =>
@@ -838,94 +725,60 @@ end HCom
 private theorem simSubCorruptVerifier_isQueryBounded {c κ : ℕ} (sid : ℕ)
     (rq : RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor) (s : HComSimState c κ) :
     (simSubCorruptVerifier sid rq s).IsQueryBounded 2 := by
-  dsimp only [simSubCorruptVerifier]
-  cases rq with
-  | inl _ => exact qb_if (.pure _ _) (.pure _ _)
-  | inr b => cases b with
-    | query | abort => exact .pure _ _
-    | deliver =>
-      refine qb_dif (fun _ => qb_if (by
-        cases (s.sub sid).ot.receiverChoice with
-        | none => exact .pure _ _
-        | some _ =>
-          refine qb_dif (fun hne => (ProbComp.sampleFinset_isQueryBounded _ hne).bind (m := 1)
-            fun _ => ?_) (fun _ => (OracleComp.IsCostBounded.pure _ 1).bind (m := 1) fun _ => ?_)
-          all_goals cases s.setupResp with
-            | some _ => exact .pure _ 1
-            | none => exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-                (uniformBits_isQueryBounded κ)).bind_pure) (.pure _ _)) (fun _ => .pure _ _)
+  rcases rq with _ | b
+  · dsimp only [simSubCorruptVerifier]
+    repeat (first | exact .pure _ _ | split)
+  · cases b <;> dsimp only [simSubCorruptVerifier] <;>
+      repeat (any_goals first | exact .pure _ _ | split)
+    all_goals
+      first
+      | refine (ProbComp.sampleFinset_isQueryBounded _ _).bind (m := 1) fun _ => ?_
+      | refine (OracleComp.IsCostBounded.pure _ 1).bind (m := 1) fun _ => ?_
+      first
+      | exact .pure _ 1
+      | exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (uniformBits_isQueryBounded κ)).bind_pure
 
 private theorem simOuter_isQueryBounded {c κ : ℕ} (C : Finset (Fin 2)) (nq : HComNetQ)
     (s : HComSimState c κ) :
     OracleComp.IsQueryBounded (simOuter C nq s) (4 * κ + 3) := by
-  have hp {α : Type} (x : α) :
-      OracleComp.IsQueryBounded (pure x : ProbOracleComp HComIdealNetSpec α) (4 * κ + 3) :=
-    .pure x _
-  have hq (q : RoutedNetQ 2 HComInput HComBackdoor) : OracleComp.IsQueryBounded (qIdeal q) 1 :=
-    .query _
-  have hq1 {α : Type} (q : RoutedNetQ 2 HComInput HComBackdoor) (f : _ → α) :
-      OracleComp.IsQueryBounded (qIdeal q >>= fun r => pure (f r)) (4 * κ + 3) :=
-    (hq q).bind_pure.mono (by omega)
-  have hq2 {α : Type} (q₁ q₂ : RoutedNetQ 2 HComInput HComBackdoor) (f : _ → _ → α) :
-      OracleComp.IsQueryBounded (qIdeal q₁ >>= fun r₁ => qIdeal q₂ >>= fun r₂ => pure (f r₁ r₂))
-        (4 * κ + 3) := ((hq q₁).bind fun _ => (hq q₂).bind_pure).mono (by omega)
-  dsimp only [simOuter]
-  cases nq with
-  | startCommitterSetup | startVerifierSetup => exact qb_if (hp _) (hp _)
-  | sendSetupChallenge =>
-    exact qb_if (hp _) (by
-      cases s.chalEs with
-      | some _ => exact hp _
-      | none =>
-        exact qb_if (hp _) (by
-          cases pollFixedLenSubState s.sub (4 * κ) with
-          | aborted => exact hq1 _ _
-          | pending => exact hp _
-          | ready _ => exact (Machine.isQueryBounded_sample
-              (isQueryBounded_replicate_uniformBits κ c)).bind_pure |>.mono (by omega)))
-  | sendSetupResponse es =>
-    exact qb_if (hp _) (by
-      cases s.setupResp with
-      | some _ => exact hp _
-      | none => exact qb_if (((Machine.isQueryBounded_sample (uniformBits_isQueryBounded κ)).bind
-          fun _ => (Machine.isQueryBounded_sample
-            (simSetupTagsLoop_isQueryBounded es _ s.delQ (4 * κ) le_rfl)).bind_pure).mono
-          (by omega)) (hp _))
-  | verifySetup resp =>
-    exact qb_if (hp _) (by
-      cases s.chalEs with
-      | none => exact hp _
-      | some _ => exact qb_if (((Machine.isQueryBounded_sample
-          (uniformBits_isQueryBounded (4 * κ))).bind (m := 1) fun _ =>
-          qb_if (.pure _ 1) (hq _).bind_pure).mono (by omega)) (qb_if (hp _) (hp _)))
-  | sendCommit id =>
-    exact qb_if (hp _) (by
-      cases s.sentD id with
-      | some _ => exact hp _
-      | none =>
-        refine qb_if (hp _) (((hq _).bind (m := 1) fun _ => ?_).mono (by omega))
-        split
-        · exact (Machine.isQueryBounded_sample unifBool_isQueryBounded).bind_pure
-        · exact .pure _ 1)
-  | recvCommit id d =>
-    exact qb_if (hp _) (qb_if (qb_dif (fun _ => hq2 _ _ _) (fun _ => hp _))
-      (qb_if (hq1 _ _) (hp _)))
-  | sendOpen ids =>
-    exact qb_if (hp _) (by
-      cases s.sentOpen ids with
-      | some _ => exact hp _
-      | none =>
-        refine qb_if (hp _) (((hq _).bind (m := 4 * κ) fun _ => ?_).mono (by omega))
-        split
-        · exact (Machine.isQueryBounded_sample
-            (simOpenTagLoop_isQueryBounded ids _ s.sentD s.delQ s.openEqs (4 * κ) le_rfl)).bind_pure
-        · exact .pure _ _)
-  | recvOpen ids y tag =>
-    exact qb_if (hp _) (qb_if (qb_if (qb_if (hq2 _ _ _) (hq1 _ _))
-      (((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind (m := 2)
-        fun _ => qb_if ((hq _).bind fun _ => (hq _).bind_pure)
-          ((hq _).bind_pure.mono (by omega))).mono (by omega))) (qb_if (hq1 _ _) (hp _)))
-  | abort => exact qb_if (hp _) (hq1 _ _)
+  have hq1 {α : Type} {n : ℕ} (q) (f : _ → α) (hn : 1 ≤ n) :
+      OracleComp.IsQueryBounded (qIdeal q >>= fun r => pure (f r)) n :=
+    (OracleComp.IsCostBounded.query _).bind_pure.mono hn
+  have hq2 {α : Type} {n : ℕ} (q₁ q₂) (f : _ → _ → α) (hn : 2 ≤ n) :
+      OracleComp.IsQueryBounded
+        (qIdeal q₁ >>= fun r₁ => qIdeal q₂ >>= fun r₂ => pure (f r₁ r₂)) n :=
+    ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind_pure).mono hn
+  have hmono {α : Type} {p : ProbOracleComp HComIdealNetSpec α} (k : ℕ)
+      (h : OracleComp.IsQueryBounded p k) (hk : k ≤ 4 * κ + 3) :
+      OracleComp.IsQueryBounded p (4 * κ + 3) := h.mono hk
+  cases nq <;> dsimp only [simOuter] <;>
+    repeat (any_goals first
+      | exact .pure _ _
+      | exact hq1 _ _ (by omega)
+      | exact hq2 _ _ _ (by omega)
+      | exact hmono κ (Machine.isQueryBounded_sample
+          (isQueryBounded_replicate_uniformBits κ c)).bind_pure (by omega)
+      | exact hmono (1 + 4 * κ)
+          ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded κ)).bind fun _ =>
+            (Machine.isQueryBounded_sample
+              (simSetupTagsLoop_isQueryBounded _ _ s.delQ (4 * κ) le_rfl)).bind_pure) (by omega)
+      | split)
+  · refine hmono (1 + 1) ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind
+      (m := 1) fun _ => ?_) (by omega)
+    split <;> [exact .pure _ _; exact hq1 _ _ le_rfl]
+  · refine hmono (1 + 1) ((OracleComp.IsCostBounded.query _).bind (m := 1) fun _ => ?_) (by omega)
+    split <;> [exact (Machine.isQueryBounded_sample unifBool_isQueryBounded).bind_pure;
+      exact .pure _ _]
+  · refine hmono (1 + 4 * κ)
+      ((OracleComp.IsCostBounded.query _).bind (m := 4 * κ) fun _ => ?_) (by omega)
+    split <;> [exact (Machine.isQueryBounded_sample
+      (simOpenTagLoop_isQueryBounded _ _ s.sentD s.delQ s.openEqs (4 * κ) le_rfl)).bind_pure;
+      exact .pure _ _]
+  · refine hmono (1 + 2) ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded (4 * κ))).bind
+      (m := 2) fun _ => ?_) (by omega)
+    split <;> [exact hq2 _ _ _ le_rfl; exact hq1 _ _ (by omega)]
 
 /-- Every activation of `hComSim0 cap` makes at most `4 * κ + 3` calls (independent of `cap`). -/
 theorem hComSim0_polyBounded (cap : ℕ → ℕ) :
@@ -936,9 +789,11 @@ theorem hComSim0_polyBounded (cap : ℕ → ℕ) :
   · exact OracleComp.IsCostBounded.pure _ _
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (simOuter_isQueryBounded C nq s)
   · dsimp only [hComSim0, StateT.run]
-    exact qb_if (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (Machine.isQueryBounded_sample (simSubCorruptVerifier_isQueryBounded sid rq s))).mono
-      (by omega)) (OracleComp.IsCostBounded.pure _ _)
+    split
+    · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (Machine.isQueryBounded_sample (simSubCorruptVerifier_isQueryBounded sid rq s))).mono
+        (by omega)
+    · exact OracleComp.IsCostBounded.pure _ _
 
 namespace HCom
 
@@ -950,21 +805,23 @@ namespace HCom
     PMF (HComIdealNetSpec q × HComState) :=
   idealNetOracle (fHCom 0 cap) C q s
 
+/-- Evaluating a backdoor query on `hComIdealOracle` steps `HComState.stepBackdoor`
+deterministically. -/
 theorem runWith_qIdeal_backdoor (cap : ℕ → ℕ) (C : Finset (Fin 2)) (bq : HComBackdoor)
     (sF : HComState) :
     ProbOracleComp.runWith (hComIdealOracle cap C) (qIdeal (.inr bq)) sF =
       PMF.pure (.inr (sF.stepBackdoor bq).1, (sF.stepBackdoor bq).2) := by
   rw [qIdeal, queryNet, ProbOracleComp.runWith_query, hComIdealOracle]
-  erw [idealNetOracle_inr]
-  simp [fHCom, StateT.run, ProbComp.eval_pure]
+  uc_norm [idealNetOracle_inr, fHCom, StateT.run, ProbComp.eval_pure]
 
+/-- Evaluating a corrupted-party input query on `hComIdealOracle` steps `HComState.stepInput`
+deterministically. -/
 theorem runWith_qIdeal_corruptInput (cap : ℕ → ℕ) {C : Finset (Fin 2)} {i : Fin 2}
     (hi : i ∈ C) (x : HComInput) (sF : HComState) :
     ProbOracleComp.runWith (hComIdealOracle cap C) (qIdeal (.inl (i, x))) sF =
       PMF.pure (.inl (sF.stepInput 0 i x).1, (sF.stepInput 0 i x).2) := by
   rw [qIdeal, queryNet, ProbOracleComp.runWith_query, hComIdealOracle]
-  erw [idealNetOracle_inl]
-  simp [hi, fHCom, StateT.run, ProbComp.eval_pure]
+  uc_norm [idealNetOracle_inl, hi, fHCom, StateT.run, ProbComp.eval_pure]
 
 /-- Closed single-step distribution of `hComRealEager`. -/
 @[expose] noncomputable def realStep (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (q : HComExecQ)
@@ -980,22 +837,16 @@ theorem runWith_qIdeal_corruptInput (cap : ℕ → ℕ) {C : Finset (Fin 2)} {i 
 
 private theorem eval_init_hComRealEager (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (hComRealEager cap κ C).init.eval = PMF.pure ({}, fun _ => { msgLen := hComOTLen cap κ }) := by
-  have hinit : (hComRealEager cap κ C).init =
-      (pure ({}, fun _ => { msgLen := hComOTLen cap κ }) :
-        ProbComp (HComHybridState × (ℕ → FixedLenOTState))) := by
-    simp [hComRealEager, corruptRouter, Machine.comp, dynHybridWrap, hybridWrapWith, hComHybrid0,
-      eagerFixedLenRouter, eagerDynSessionRouter]
-  exact (congrArg ProbComp.eval hinit).trans (ProbComp.eval_pure _)
+  simp [hComRealEager, corruptRouter, Machine.comp, dynHybridWrap, hybridWrapWith, hComHybrid0,
+    eagerFixedLenRouter, eagerDynSessionRouter]
 
 theorem eval_init_hComIdeal (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C).init.eval =
       PMF.pure ({}, { cap := cap κ }) := by
-  have hinit : (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C).init =
-      (pure ({}, { cap := cap κ }) : ProbComp (HComSimState (cap κ) κ × HComState)) := by
-    simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, hComSim0,
-      IdealFunctionality.toProtocol, fHCom]
-  exact (congrArg ProbComp.eval hinit).trans (ProbComp.eval_pure _)
+  simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, hComSim0,
+    IdealFunctionality.toProtocol, fHCom]
 
+/-- Single-step party-input reduction for `hComRealEager`. -/
 theorem realStep_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComInput)
     (s : HComHybridState × (ℕ → FixedLenOTState)) :
     realStep cap κ C (.inl (i, x)) s =
@@ -1006,30 +857,38 @@ theorem realStep_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i : Fi
   rcases s with ⟨sH, sub⟩
   by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte, realStep]
-    erw [corruptRouter_handle_inl_of_mem _ _ hi, Machine.closeEval_pure]
-    rfl
+    uc_norm! [corruptRouter_handle_inl_of_mem C _ hi]
   · simp only [hi, ↓reduceIte, realStep]
-    erw [corruptRouter_handle_inl_of_notMem _ _ hi, Machine.closeEval_comp_handle]
-    rfl
+    uc_norm! [corruptRouter_handle_inl_of_notMem C _ hi, Machine.closeEval_comp_handle]
 
+/-- Deterministic party-input step of `hComRealEager` when the hybrid handler is pure. -/
+theorem realStep_inl_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {i : Fin 2}
+    (hi : i ∉ C) {x : HComInput} {sH sH' : HComHybridState} {sub : ℕ → FixedLenOTState}
+    {r : Option HComOutput}
+    (h : ((hComHybrid0 cap κ C).handle (.inl (i, x))).run sH = pure (r, sH')) :
+    realStep cap κ C (.inl (i, x)) (sH, sub) = PMF.pure (r, (sH', sub)) := by
+  rw [realStep_inl, ite_eq_right hi]
+  uc_norm! [h, liftDynParty_pure]
+
+/-- Routed party-input queries on `hComRealEager` always return `.inl none` without changing state.
+-/
 theorem realStep_inr_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComInput)
     (s : HComHybridState × (ℕ → FixedLenOTState)) :
     realStep cap κ C (.inr (.inl (i, x))) s = PMF.pure (.inl none, s) := by
   rcases s with ⟨sH, sub⟩
+  let M := (dynHybridWrap (hComHybrid0 cap κ C)).comp (eagerFixedLenRouter (hComOTLen cap κ) C)
   by_cases hi : i ∈ C
-  · have h0 : ((hComHybrid0 cap κ C).handle (.inl (i, x))).run sH = pure (none, sH) := by
-      fin_cases i <;> simp_all [hComHybrid0, StateT.run]
-    dsimp only [realStep]
-    erw [closeEval_corruptRouter_inr_inl_mem _ _ hi, Machine.closeEval_comp_handle]
-    change PMF.map _ (PMF.map _ (Machine.closeEval
-      ((eagerFixedLenRouter (hComOTLen cap κ) C).runFrom
-        (liftDynParty (((hComHybrid0 cap κ C).handle (.inl (i, x))).run sH)) sub))) = _
-    rw [h0]
-    erw [liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-      PMF.pure_map]
-    rfl
-  · exact closeEval_corruptRouter_inr_inl_notMem _ _ hi _ _
+  · have h0 : (hComHybrid0 cap κ C).handle (.inl (i, x)) sH = pure (none, sH) := by
+      fin_cases i <;> simp_all [hComHybrid0]
+    refine (closeEval_corruptRouter_inr_inl_mem C M hi x (sH, sub)).trans ?_
+    refine (congrArg (PMF.map _)
+      (Machine.closeEval_comp_handle (dynHybridWrap (hComHybrid0 cap κ C))
+        (eagerFixedLenRouter (hComOTLen cap κ) C) (.inl (i, x)) sH sub)).trans ?_
+    uc_norm! [dynHybridWrap, hybridWrapWith, StateT.run, h0, liftDynParty_pure,
+      Equiv.prodAssoc_apply]
+  · exact closeEval_corruptRouter_inr_inl_notMem C M hi x (sH, sub)
 
+/-- Single-step outer-network reduction for `hComRealEager`. -/
 theorem realStep_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (nq : HComNetQ)
     (s : HComHybridState × (ℕ → FixedLenOTState)) :
     realStep cap κ C (.inr (.inr (.outer nq))) s =
@@ -1037,24 +896,24 @@ theorem realStep_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (nq :
         (liftDynParty (((hComHybrid0 cap κ C).handle (.inr nq)).run s.1)) s.2)).map
         fun ((r, sH'), sub') => (.inr (.inl r), (sH', sub')) := by
   rcases s with ⟨sH, sub⟩
-  have hhandle :
-      ((dynHybridWrap (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-          (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
-          (hComHybrid0 cap κ C)).handle (.inr (.outer nq))).run sH =
-        (fun p => (Sum.inl p.1, p.2)) <$>
-          liftDynParty (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-            (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
-            (((hComHybrid0 cap κ C).handle (.inr nq)).run sH) :=
-    (congrArg
-      (liftDynParty (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-        (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply))
-      (StateT.run_map _ _ (sH : (hComHybrid0 cap κ C).State))).trans
-      (OracleComp.interpret_map _ _ _)
-  dsimp only [realStep]
-  erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle, hhandle,
-    Machine.runFrom_map, Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
+  have hmap {α β : Type} (f : α → β) (p : ProbOracleComp StringOTDynSpec α) :
+      liftDynParty (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+        (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) (f <$> p) =
+        f <$> liftDynParty p := OracleComp.interpret_map _ _ _
+  uc_norm! [realStep, closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
+    dynHybridWrap, hybridWrapWith, Equiv.prodAssoc_apply]
+  uc_norm! [StateT.run, hmap]
 
+/-- Deterministic outer-network step of `hComRealEager` when the hybrid handler is pure. -/
+theorem realStep_outer_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+    {nq : HComNetQ} {sH sH' : HComHybridState} {sub : ℕ → FixedLenOTState} {r : HComNetR}
+    (h : ((hComHybrid0 cap κ C).handle (.inr nq)).run sH = pure (r, sH')) :
+    realStep cap κ C (.inr (.inr (.outer nq))) (sH, sub) =
+      PMF.pure (.inr (.inl r), (sH', sub)) := by
+  rw [realStep_outer]
+  uc_norm! [h, liftDynParty_pure]
+
+/-- Single-step subroutine-network reduction for `hComRealEager`. -/
 theorem realStep_sub (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (sid : ℕ)
     (rq : RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
     (s : HComHybridState × (ℕ → FixedLenOTState)) :
@@ -1062,19 +921,16 @@ theorem realStep_sub (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (sid : 
       let p := routedPure C fotFixedLenInput fotFixedLenBackdoor rq (s.2 sid)
       PMF.pure (.inr (.inr p.1), (s.1, Function.update s.2 sid p.2)) := by
   rcases s with ⟨sH, sub⟩
-  dsimp only [realStep]
-  erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle]
-  change PMF.map _ (PMF.map _ (Machine.closeEval ((eagerFixedLenRouter (hComOTLen cap κ) C).runFrom
-    (ProbOracleComp.query (sid, Sum.inr rq) >>= fun r => pure (Sum.inr r, sH)) sub))) = _
-  erw [Machine.runFrom_bind, runFrom_eagerDynSessionRouter_query_inr, pure_bind,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-  rfl
+  uc_norm! [realStep, closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
+    dynHybridWrap, hybridWrapWith, runFrom_eagerDynSessionRouter_query_inr]
 
+/-- Corrupted-party input step on `idealStep` returns `none` without changing state. -/
 theorem idealStep_inl_of_mem (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
     (x : HComInput) (sS : HComSimState (cap κ) κ) (sF : HComState) :
     idealStep cap κ C (.inl (i, x)) (sS, sF) = PMF.pure (none, (sS, sF)) :=
   closeEval_execMachine_ideal_inl_of_mem (fHCom 0 cap) (hComSim0 cap) κ hi x (sS, sF)
 
+/-- Honest-party input step on `idealStep` runs `HComState.stepInput`. -/
 theorem idealStep_inl_of_notMem (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2}
     (hi : i ∉ C) (x : HComInput) (sS : HComSimState (cap κ) κ) (sF : HComState) :
     idealStep cap κ C (.inl (i, x)) (sS, sF) =
@@ -1082,9 +938,9 @@ theorem idealStep_inl_of_notMem (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 
       PMF.pure (p.1, (sS, p.2)) := by
   refine (closeEval_execMachine_ideal_inl_of_notMem (fHCom 0 cap)
     (hComSim0 cap) κ hi x (sS, sF)).trans ?_
-  simp only [fHCom, StateT.run, ProbComp.eval_pure, PMF.pure_map]
-  rfl
+  uc_norm [fHCom, StateT.run, ProbComp.eval_pure]
 
+/-- Network-query step reduction for `idealStep`. -/
 theorem idealStep_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 HComInput HComCompNetQ)
     (sS : HComSimState (cap κ) κ) (sF : HComState) :
@@ -1094,32 +950,27 @@ theorem idealStep_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
         fun ((r, sS'), sF') => (r, (sS', sF')) :=
   closeEval_execMachine_ideal_inr (fHCom 0 cap) (hComSim0 cap) κ C q sS sF
 
+/-- Routed party-input query on `idealStep` returns `.inl none` without changing state. -/
 theorem idealStep_inr_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComInput)
     (sS : HComSimState (cap κ) κ) (sF : HComState) :
     idealStep cap κ C (.inr (.inl (i, x))) (sS, sF) = PMF.pure (.inl none, (sS, sF)) := by
   rw [idealStep_inr]
   simp [hComSim0, ProbOracleComp.runWith_pure]
 
+/-- Outer-network step reduction for `idealStep`. -/
 theorem idealStep_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (nq : HComNetQ)
     (sS : HComSimState (cap κ) κ) (sF : HComState) :
     idealStep cap κ C (.inr (.inr (.outer nq))) (sS, sF) =
       (ProbOracleComp.runWith (hComIdealOracle cap C) (simOuter C nq sS) sF).map
         fun ((r, sS'), sF') => (.inr (.inl r), (sS', sF')) := by
-  rw [idealStep_inr]
-  dsimp only [hComSim0, StateT.run]
-  rw [ProbOracleComp.runWith_map, PMF.map_comp]
-  rfl
+  uc_norm! [idealStep_inr, hComSim0, ProbOracleComp.runWith_map]
 
 private theorem eq_init_of_mem_support_hComIdeal {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {s : (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C).State}
     (hs : s ∈ (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C).init.eval.support) :
     (s : HComSimState (cap κ) κ × HComState) = ({}, { cap := cap κ }) := by
-  let s' : HComSimState (cap κ) κ × HComState := s
-  have h' : s' ∈ (PMF.pure (({} : HComSimState (cap κ) κ),
-      ({ cap := cap κ } : HComState))).support :=
-    (congrArg (fun p : PMF (HComSimState (cap κ) κ × HComState) => s' ∈ p.support)
-      (eval_init_hComIdeal cap κ C)).mp hs
-  exact (PMF.mem_support_pure_iff _ _).mp h'
+  uc_norm! [eval_init_hComIdeal, PMF.mem_support_pure_iff] at hs
+  exact hs
 
 /-- Exact kernel lifting for `hComProtocol0` against `hComSim0` (avoids `.State` projections). -/
 theorem eval_exec_hCom_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1143,12 +994,10 @@ theorem eval_exec_hCom_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
   rw [eval_run_corruptRouter_hComProtocol0_eq_eager]
   refine Machine.eval_run_eq_of_kernel (hComRealEager cap κ C)
     (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C) Inv μ
-    (fun q s hs => hstep q s.1 s.2 hs)
-    (fun q s hs y hy => hkeep q s.1 s.2 hs y hy) ?_ ?_ (Z κ z)
-  · erw [eval_init_hComRealEager, eval_init_hComIdeal, PMF.pure_bind]
-    exact hinit
-  · intro s hs
-    exact eq_init_of_mem_support_hComIdeal hs ▸ hinitInv
+    (fun q s hs => hstep q s.1 s.2 hs) (fun q s hs y hy => hkeep q s.1 s.2 hs y hy)
+    ?_ (fun _ hs => eq_init_of_mem_support_hComIdeal hs ▸ hinitInv) (Z κ z)
+  uc_norm [eval_init_hComRealEager, eval_init_hComIdeal]
+  exact hinit
 
 /-- Budgeted kernel closeness lifting for `hComProtocol0` against `hComSim0`. -/
 theorem closeTo_exec_hCom_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1175,13 +1024,11 @@ theorem closeTo_exec_hCom_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
   dsimp only [exec]
   rw [eval_run_corruptRouter_hComProtocol0_eq_eager]
   refine Machine.closeTo_eval_run_of_kernel (hComRealEager cap κ C)
-    (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C) Inv μ budget δ (Z κ z) ?_ ?_ ?_
-  · erw [eval_init_hComRealEager, eval_init_hComIdeal, PMF.pure_bind]
-    exact hinit
-  · intro s hs
-    exact eq_init_of_mem_support_hComIdeal hs ▸ hinitInv
-  · intro q s k₁ k₂ hs hk
-    exact hstep q s.1 s.2 k₁ k₂ hs hk
+    (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ C) Inv μ budget δ (Z κ z)
+    ?_ (fun _ hs => eq_init_of_mem_support_hComIdeal hs ▸ hinitInv)
+    fun q s k₁ k₂ hs hk => hstep q s.1 s.2 k₁ k₂ hs hk
+  uc_norm [eval_init_hComRealEager, eval_init_hComIdeal]
+  exact hinit
 
 /-- Exact `0`-error simulation when both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`). -/
 theorem eval_exec_bothCorrupt (cap : ℕ → ℕ) {C : Finset (Fin 2)}
@@ -1191,26 +1038,18 @@ theorem eval_exec_bothCorrupt (cap : ℕ → ℕ) {C : Finset (Fin 2)}
     (κ : ℕ) (z : List Bool) :
     (exec (hComProtocol0 cap) (dummyAdversary 2 _ _) C Z κ z).eval =
       (exec (fHCom 0 cap).toProtocol (hComSim0 cap) C Z κ z).eval := by
-  have hall : ∀ i : Fin 2, i ∈ C := fun i => by fin_cases i <;> assumption
-  let μ : HComSimState (cap κ) κ × HComState → PMF (HComHybridState × (ℕ → FixedLenOTState)) :=
-    fun st => PMF.pure ({}, st.1.sub)
-  refine eval_exec_hCom_of_kernel cap κ C (fun _ => True) μ ?_ (fun _ _ _ _ _ _ => trivial)
-    rfl trivial Z z
+  refine eval_exec_hCom_of_kernel cap κ C (fun _ => True) (fun st => PMF.pure ({}, st.1.sub))
+    ?_ (fun _ _ _ _ _ _ => trivial) rfl trivial Z z
   intro q sS sF _
-  dsimp only [μ]
   rw [PMF.pure_bind]
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (nq | ⟨sid, rq⟩))
-  · rw [realStep_inl, idealStep_inl_of_mem cap κ (hall i)]
-    simp [hall i]
-  · rw [realStep_inr_inl, idealStep_inr_inl]
-    simp
+  · fin_cases i <;> simp [realStep_inl, idealStep_inl_of_mem, h0, h1]
+  · simp [realStep_inr_inl, idealStep_inr_inl]
   · rw [realStep_outer, idealStep_outer]
     dsimp only [hComHybrid0, simOuter, StateT.run]
     cases nq <;>
       simp only [h0, h1, decide_true, Bool.true_or, ↓reduceIte, ProbOracleComp.runWith_pure,
-        PMF.pure_map, PMF.pure_bind, liftDynParty_pure]
-    all_goals
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+        liftDynParty_pure, pmf_norm] <;> uc_norm
   · rw [realStep_sub, idealStep_inr]
     simp [hComSim0, h0, ProbOracleComp.runWith_pure]
 

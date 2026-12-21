@@ -104,11 +104,14 @@ round-environment bound lifts asymptotically under `F.DDH setup`.
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_maskedOTToDDHProbDistinguisher`: the bound and
   uniform strict-PPT certificate for a corrupted receiver of the masked transfer over
   `ddhOTProbProtocol`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_le`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_ideal_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_real_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ddhRealGame_roundEnvToDDHDistinguisher_eq_ddhRandomGame`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_roundEnvToDDHDistinguisher`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_roundGame_ddhOTProb`: the bound,
-  uniform strict-PPT certificate, and asymptotic negligibility under `F.DDH setup` for a sampled
-  environment of a challenged transfer.
+  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_roundGame_ddhOTProb`: the per-world and
+  combined round-game bounds, non-receiver invariance, uniform strict-PPT certificate, and
+  asymptotic negligibility under `F.DDH setup` for a sampled environment of a challenged transfer.
 -/
 
 public section
@@ -132,7 +135,7 @@ with the guessing stage of the environment `Z`. -/
 @[expose] noncomputable def ddhOTProbReduction (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool)
     (u v w : F.Carrier d) : ProbComp Bool := do
@@ -150,14 +153,14 @@ coins differ. -/
 private theorem advantage_ddhOTReductionOf_ddhOTProbReduction_le (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool)
     (u v w : F.Carrier d) :
     Game.advantage
-        (ProbComp.eval (ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d) (F.order d)
+        (ProbComp.eval ((ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d) (F.order d)
           (F.sampleExpBits n d)
-          (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x D u v w))
+          (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x D) u v w))
         (ProbComp.eval (F.ddhOTProbReduction n d x D u v w)) ≤ 2 / 2 ^ n := by
   simp only [ddhOTReductionOf, ddhOTProbReduction, ProbComp.eval_bind, ProbComp.eval_uniform]
   peel_binds bBits
@@ -180,7 +183,7 @@ private theorem advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le (
     (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool) :
     Game.advantage
@@ -223,7 +226,7 @@ private theorem advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le (n :
     (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool) :
     Game.advantage
@@ -280,7 +283,7 @@ certified reduction `ddhOTReceiverToDDHDistinguisher`. -/
 theorem semiHonestAdvantage_ddhOTProb_receiver_le (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool) :
     semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld (otFunctionality (F.Carrier d))
@@ -301,10 +304,10 @@ applied to the pad-transfer distinguisher `maskedOTTransferDistinguisher` of `D`
     (mask unmask : F.Carrier d → M → M)
     (S₂ : (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (x : (i : Fin 2) → OTIn M i) (c : (i : Fin 2) → MaskedOTCoins (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn M)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) M))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (maskedOTSchedule (F.Carrier d) M)) i) ×
@@ -352,10 +355,10 @@ theorem semiHonestAdvantage_maskedOT_ddhOTProb_receiver_le (n : ℕ) (d : F.Desc
         (MaskedOTCoins (F.Carrier d)) (OTOut M) J)
     (S₂ : (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : S₂ {1} = F.ddhOTReceiverSimProb n d) (x : (i : Fin 2) → OTIn M i)
     (D : ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn M)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) M))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (maskedOTSchedule (F.Carrier d) M)) i) ×
@@ -413,7 +416,7 @@ efficiency hypothesis is required here; when `E = R.toRoundEnv` for a two-stage 
 @[expose] noncomputable def roundEnvToDDHDistinguisher
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)))) : F.DDHDistinguisher :=
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool)))) : F.DDHDistinguisher :=
   fun n d u v w => do
     match ← E n d with
     | .inl b => pure b
@@ -422,6 +425,84 @@ efficiency hypothesis is required here; when `E = R.toRoundEnv` for a two-stage 
         F.ddhOTProbReduction n d c.query (fun r => c.guess
             (fun s => r.1 ⟨s.val, h ▸ s.property⟩, r.2)) u v w
       else pure false
+
+/-- Ideal-side concrete bound for a challenged fair-coin DDH transfer against a sampled receiver
+environment: the ideal round game is within `7 / 2 ^ n` of `F.ddhRandomGame`. -/
+theorem advantage_bind_roundGame_ddhOTProb_ideal_le (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (S₂ : (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : ∀ d, S₂ d {1} = F.ddhOTReceiverSimProb n d)
+    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
+    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
+    Game.advantage
+        ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
+          (roundGame fun op J q =>
+            ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ d J) q)))
+        (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) ≤ 7 / 2 ^ n := by
+  simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
+    ProbComp.eval_bind]
+  peel_binds d e
+  cases e with
+  | inl b =>
+    simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self, zero_le]
+  | inr c =>
+    obtain ⟨op, J, x, g⟩ := c
+    obtain rfl : J = {1} := hE d _ e_mem
+    have h := F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x g
+    rw [ProbComp.eval_bind, eval_ddhRandomExperiment, ← hS₂ d] at h
+    simp only [↓reduceDIte]
+    exact h
+
+/-- Real-side concrete bound for a challenged fair-coin DDH transfer against a sampled receiver
+environment: `F.ddhRealGame` is within `7 / 2 ^ n` of the real round game. -/
+theorem advantage_bind_roundGame_ddhOTProb_real_le (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
+    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
+    Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
+        ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
+          (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
+      7 / 2 ^ n := by
+  simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
+    ProbComp.eval_bind]
+  peel_binds d e
+  cases e with
+  | inl b =>
+    simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self, zero_le]
+  | inr c =>
+    obtain ⟨op, J, x, g⟩ := c
+    obtain rfl : J = {1} := hE d _ e_mem
+    have h := F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x g
+    rw [eval_ddhRealExperiment] at h
+    simp only [↓reduceDIte]
+    exact h
+
+/-- On a round environment whose challenges never have corrupted coalition `{1}`,
+`F.roundEnvToDDHDistinguisher E` ignores the DDH triple, so its real and random DDH games are
+identical. -/
+theorem ddhRealGame_roundEnvToDDHDistinguisher_eq_ddhRandomGame (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
+    (hne : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition ≠ {1}) :
+    F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n =
+      F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n := by
+  have hconst (d : F.Desc) (u v w : F.Carrier d) :
+      ProbComp.eval (F.roundEnvToDDHDistinguisher E n d u v w) =
+        (ProbComp.eval (E n d)).bind fun e =>
+          match e with | .inl bit => PMF.pure bit | .inr _ => PMF.pure false := by
+    simp only [roundEnvToDDHDistinguisher, ProbComp.eval_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun e he => ?_
+    cases e with
+    | inl bit => exact ProbComp.eval_pure bit
+    | inr c => simp only [hne d c he, ↓reduceDIte, ProbComp.eval_pure]
+  simp only [ddhRealGame_eq, ddhRandomGame_eq, Game.withSetup, eval_ddhRealExperiment,
+    eval_ddhRandomExperiment, hconst, PMF.bind_const]
 
 /-- **The challenged fair-coin DDH transfer against a sampled environment, corrupted receiver,
 under a setup law.** Step towards #6045, not a cited result: original bookkeeping, a concrete bound
@@ -441,11 +522,11 @@ outside the expectation over the setup and the environment on both sides. Nothin
 either advantage. -/
 theorem advantage_bind_roundGame_ddhOTProb_le (setup : ℕ → PMF F.Desc) (n : ℕ)
     (S₂ : (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ d, S₂ d {1} = F.ddhOTReceiverSimProb n d)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
     (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
     Game.advantage
         ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
@@ -455,44 +536,9 @@ theorem advantage_bind_roundGame_ddhOTProb_le (setup : ℕ → PMF F.Desc) (n : 
           (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
       Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
         (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) + 14 / 2 ^ n := by
-  have hI : Game.advantage
-      ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
-        (roundGame fun op J q =>
-          ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ d J) q)))
-      (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) ≤ 7 / 2 ^ n := by
-    simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
-      ProbComp.eval_bind]
-    peel_binds d e
-    cases e with
-    | inl b =>
-      simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
-        Game.advantage_self, zero_le]
-    | inr c =>
-      obtain ⟨op, J, x, g⟩ := c
-      obtain rfl : J = {1} := hE d _ e_mem
-      have h := F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x g
-      rw [ProbComp.eval_bind, eval_ddhRandomExperiment, ← hS₂ d] at h
-      simp only [↓reduceDIte]
-      exact h
-  have hR : Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
-      ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
-        (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
-      7 / 2 ^ n := by
-    simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
-      ProbComp.eval_bind]
-    peel_binds d e
-    cases e with
-    | inl b =>
-      simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
-        Game.advantage_self, zero_le]
-    | inr c =>
-      obtain ⟨op, J, x, g⟩ := c
-      obtain rfl : J = {1} := hE d _ e_mem
-      have h := F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x g
-      rw [eval_ddhRealExperiment] at h
-      simp only [↓reduceDIte]
-      exact h
-  game_trans using [hI, le_rfl, hR]
+  game_trans using
+    [F.advantage_bind_roundGame_ddhOTProb_ideal_le setup n S₂ hS₂ E hE, le_rfl,
+      F.advantage_bind_roundGame_ddhOTProb_real_le setup n E hE]
 
 /-! ### Uniform strict-PPT certificates -/
 
@@ -609,7 +655,7 @@ over `F.Carrier d`, preserving the receiver's unreduced DDH-OT coin bit string v
 encoding values in `M` with `encM`. -/
 @[expose] def maskedOTDDHProbReceiverViewWords (encM : M ↪ List Bool) (d : F.Desc)
     (view : PartyView (OTIn M)
-      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) M))
       (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) M)) 1) : MaskedOTDDHProbReceiverViewWords :=
@@ -653,7 +699,7 @@ structure MaskedOTDDHProbGuessInput (M : Type) where
   state : List Bool
   /-- The corrupted receiver's composed view. -/
   view : PartyView (OTIn M)
-    (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (MaskedOTCoins (F.Carrier desc)) (maskedOTSchedule (F.Carrier desc) M))
     (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier desc))
       (maskedOTSchedule (F.Carrier desc) M)) 1
@@ -685,7 +731,7 @@ theorem isPPTOn_maskedOTToDDHProbDistinguisher {γ : Type} {enc : γ ↪ List Bo
     (S₂ : (a : γ) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier (x a).groupParameters))
         (OTIn (F.Carrier (x a).groupParameters))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (OTOut (F.Carrier (x a).groupParameters)) J)
     {inputs : γ → (i : Fin 2) → OTIn M i}
     {coins : (a : γ) → (i : Fin 2) → MaskedOTCoins (F.Carrier (x a).groupParameters) i}
@@ -773,7 +819,7 @@ structure DDHOTReceiverRoundEnv where
   /-- Second stage: distinguish from the saved state, receiver view, and all outputs. -/
   guess : (n : ℕ) → (d : F.Desc) → List Bool →
     ((i : ({1} : Finset (Fin 2))) →
-      PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (ddhOTSchedule (F.Carrier d)) i) ×
     ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool
 
@@ -784,7 +830,7 @@ challenge has corrupted coalition `{1}`. -/
     (n : ℕ) (d : F.Desc) :
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))) :=
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))) :=
   (Sum.map id fun c => ⟨(), {1}, c.inputs, E.guess n d c.state⟩) <$> E.choose n d
 
 variable {F} in
@@ -792,7 +838,7 @@ variable {F} in
 theorem DDHOTReceiverRoundEnv.coalition_eq_singleton (E : F.DDHOTReceiverRoundEnv) (n : ℕ)
     (d : F.Desc) (c : RoundChallenge (spec₁ := otSpec (F.Carrier d))
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool)))
     (hc : Sum.inr c ∈ (ProbComp.eval (E.toRoundEnv n d)).support) :
     c.coalition = {1} := by
   rw [DDHOTReceiverRoundEnv.toRoundEnv, ProbComp.eval_map, PMF.support_map] at hc
@@ -866,7 +912,7 @@ theorem DDH.negligible_bind_roundGame_ddhOTProb {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
     {E : F.DDHOTReceiverRoundEnv} (hE : E.IsPPT) :
     Negligible fun n => Game.advantage

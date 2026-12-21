@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Protocols.UC.Realization
 
 /-!
 # Strict-PPT Simulator and Exact Computational UC Emulation for Coin Tossing
@@ -113,46 +113,6 @@ private theorem finite_simState : Finite CoinTossSimState :=
 
 private abbrev FairCoinOnly : ℕ ⊕ IdealNetQ → Prop := Sum.elim (· = 1) (fun _ => True)
 
-private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ List Bool}
-    (p : ProbOracleComp FcoinRoutedSpec α) (hp : OracleComp.QueriesSatisfy FairCoinOnly p) :
-    IsOraclePPTOn (Operation := Unit) encUnary out
-      (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit p) := by
-  have : Finite CoinTossOutput := finite_coinTossOutput
-  have : Finite CoinTossStatus := finite_coinTossStatus
-  have hbindFin : ∀ {β : Type} [Finite β] {mid : β ↪ List Bool}
-      {first : ℕ → FunctionOracleComp Unit β} {cont : β → ProbOracleComp FcoinRoutedSpec α},
-      IsOraclePPTOn (Operation := Unit) encUnary mid first →
-      (∀ b, IsOraclePPTOn (Operation := Unit) encUnary out
-        (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit
-          (cont b))) →
-      IsOraclePPTOn (Operation := Unit) encUnary out (fun limit => first limit >>= fun b =>
-        ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit (cont b)) :=
-    fun h1 h2 => h1.bind_with (IsOraclePPTOn.finite_cases (tag := Prod.snd)
-      (ComputableInPolyTime.snd encUnary _)
-      (fun b => (h2 b).preprocess (ComputableInPolyTime.fst encUnary _)))
-  have hunif : IsOraclePPTOn (Operation := Unit) encUnary (encFinite (Fin 2))
-      (fun _ => ProbOracleComp.sample (ProbComp.unifFin 1)) := by
-    have hClosed : IsPPTOn encUnary (encFinite (Fin 2)) (fun _ => ProbComp.unifFin 1) :=
-      ((isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite
-        (fun b : Bool => if b then (1 : Fin 2) else 0))).congr fun _ => by
-        ext i; fin_cases i <;>
-          simp [ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype]
-    exact hClosed.isOraclePPTOn
-  induction p with
-  | pure a =>
-    exact ((ComputableInPolyTime.const (encIn := encUnary) (encOut := out) a).isPPTOn.isOraclePPTOn
-      (Operation := Unit)).congr fun _ _ _ _ => rfl
-  | liftBind q cont ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    cases q with
-    | inl n =>
-      obtain rfl : n = 1 := hq
-      exact (hbindFin hunif fun i => ih i (hcont i)).congr fun _ _ _ _ => rfl
-    | inr req =>
-      have hqPPT := coinTossIdealNetPort.isOraclePPTOn_netCall
-        (ComputableInPolyTime.const (encIn := encUnary) req) ComputableInPolyTime.id'
-      exact (hbindFin hqPPT fun r => ih r (hcont r)).congr fun _ _ _ _ => rfl
-
 private theorem fairCoins_ite {α : Type} {c : Prop} [Decidable c]
     {a b : ProbOracleComp FcoinRoutedSpec α}
     (ha : OracleComp.QueriesSatisfy FairCoinOnly a)
@@ -216,6 +176,8 @@ def coinTossSimCertificate :
     PPTCertificate coinTossSim
       (WordInterface.net coinTossIdealNetPort) (WordInterface.net coinTossRealNetPort) :=
   let _ : Finite CoinTossInput := finite_coinTossInput
+  let _ : Finite CoinTossOutput := finite_coinTossOutput
+  let _ : Finite CoinTossStatus := finite_coinTossStatus
   let _ : Finite CoinTossNetQ := finite_coinTossNetQ
   let _ : Finite CommitmentInput := finite_commitmentInput
   let _ : Finite CommitmentBackdoor := finite_commitmentBackdoor
@@ -223,7 +185,8 @@ def coinTossSimCertificate :
   PPTCertificate.ofFiniteNetwork ({} : CoinTossSimState)
     (fun C q => (coinTossSim 0 C).handle q) coinTossIdealNetPort coinTossRealNetPort
     simStateEnc simStateDecoder 25 length_simStateEnc_le
-    fun C q s => isOraclePPTOn_lowerWith_of_fairCoins _ (fairCoins_simStep C q s)
+    fun C q s => coinTossIdealNetPort.isOraclePPTOn_lowerWith_of_fairCoins _
+      (fairCoins_simStep C q s)
 
 /-- Every encoded reply exported by `coinTossSim` on `coinTossRealNetPort` has length at most `6`
 bits, yielding a global constant `Machine.IsReplyBounded` witness in the static-corruption,
@@ -344,6 +307,23 @@ theorem coinToss_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
       coinTossProtocol fcoin.toProtocol :=
   (coinToss_concreteEmulates ctl).toEmulatesOn_runtime (.const 0) fun _ _ =>
     Cslib.Crypto.negligible_zero
+
+-- Read the sampled security guarantee for coin tossing directly from unrestricted emulation.
+private example {Q R : Type} (ctl : WordPort Q R)
+    (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R)
+    (hA : A.IsPPT coinTossRealNetPort ctl) :
+    ∃ S : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) Q R,
+      S.IsPPT coinTossIdealNetPort ctl ∧
+        ∀ (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R),
+          Z.IsPPT coinTossPartyPort ctl →
+            ∀ draw : Computational.Sampler, IsPPTOn encUnary encBits draw →
+              Negligible (fun κ => Game.advantage
+                (Computational.sampled (exec coinTossProtocol A C Z) draw κ)
+                (Computational.sampled (exec fcoin.toProtocol S C Z) draw κ)) := by
+  obtain ⟨S, hS, close⟩ := (Computational.EmulatesOn.all_iff coinTossPartyPort ctl
+    coinTossRealNetPort coinTossIdealNetPort coinTossProtocol fcoin.toProtocol).mp
+      (coinToss_emulatesOn ctl) A hA
+  exact ⟨S, hS, fun C Z hZ draw hdraw => close C Z hZ draw hdraw⟩
 
 end Cslib.Crypto.Protocols.UC
 

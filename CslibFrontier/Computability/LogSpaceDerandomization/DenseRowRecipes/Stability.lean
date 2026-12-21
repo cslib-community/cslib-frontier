@@ -18,8 +18,10 @@ by the actual rate. No target range or independence is required.
 -/
 
 public section
-namespace Matrix.DenseRowRecipe
+namespace Cslib.LogSpaceDerandomization.DenseRowRecipe
+open Matrix
 open Finset Cslib
+open Cslib.ForMathlib.Finset (abs_kthLargest_div_sub_div_le)
 
 /-- Pointwise preparation stability with explicit absolute entry and full-rank errors.
 The same padded rank domain is used on both sides, even when it is empty. -/
@@ -57,4 +59,4 @@ theorem atomPrep_stability {V : Type*}
           (mul_le_of_le_one_left (abs_nonneg _) (hh _).2))
   exact hsplit.trans ((add_le_add hentry hgate).trans_eq (by dsimp only [e]; ring))
 
-end Matrix.DenseRowRecipe
+end Cslib.LogSpaceDerandomization.DenseRowRecipe

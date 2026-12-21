@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.SignWeights
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
+import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 
 /-!
 # Postselected quantum polynomial time
@@ -41,6 +42,7 @@ gives the required conditional decision bounds and proves Theorem 4 for the nati
 ## Main results
 
 * `PostBQP_eq_PP` identifies bounded-error postselected quantum computation with strict majority.
+* `Cslib.Complexity.compl_mem_PostBQP`: closure under complement.
 
 ## References
 
@@ -66,7 +68,7 @@ gate set. The positivity of the postselection probability makes the comparison o
 strict on yes-instances. -/
 theorem PostBQP_subset_PP : PostBQP enc ⊆ PP enc := by
   intro A hA
-  obtain ⟨k, F, _, _, _, hF⟩ := Set.mem_iUnion.mp hA
+  obtain ⟨k, F, _, hF⟩ := Set.mem_iUnion.mp hA
   let gap (S : List ℕ) (a : α) := onesGap S (F.gates (enc a).length)
     (List.ofFn (inputState (F.width (enc a).length) (enc a)))
   have hg (S : List ℕ) : gap S ∈ GapP enc := onesGap_mem_GapP F S
@@ -105,8 +107,8 @@ theorem PostBQP_eq_PP : PostBQP enc = PP enc := by
   intro A hA
   obtain ⟨g, hg, hsep⟩ := exists_gapP_separation_of_mem_PP hA
   obtain ⟨F, p, hF⟩ := exists_uniformCircuitFamily_acceptProb_sq_of_mem_GapP hg
-  obtain ⟨k, c₁, c₂, hsize⟩ := F.randomTag.exists_polynomial_gate_bound
-  refine Set.mem_iUnion.mpr ⟨k, F.randomTag, c₁, c₂, hsize, fun a => ?_⟩
+  obtain ⟨k, hunif⟩ := F.randomTag.exists_polynomial_timeUniform
+  refine Set.mem_iUnion.mpr ⟨k, F.randomTag, hunif, fun a => ?_⟩
   let y : ℝ := (g (.inr a) : ℝ) ^ 2
   let n : ℝ := (g (.inl a) : ℝ) ^ 2
   let d : ℝ := (2 ^ p.eval ((enc a).length + 1)) ^ 2
@@ -135,5 +137,10 @@ theorem PostBQP_eq_PP : PostBQP enc = PP enc := by
     linarith
   · have h : 2 * y ≤ n := two_mul_sq_le ((hsep a).2 ha).2
     linarith
+
+/-- **`PostBQP` is closed under complement**, via `PostBQP = PP` and complement closure of `PP`. -/
+theorem compl_mem_PostBQP {A : Set α} (hA : A ∈ PostBQP enc) : Aᶜ ∈ PostBQP enc := by
+  rw [PostBQP_eq_PP] at hA ⊢
+  exact compl_mem_PP hA
 
 end Cslib.Complexity

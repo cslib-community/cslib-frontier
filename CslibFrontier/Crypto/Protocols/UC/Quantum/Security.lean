@@ -148,7 +148,8 @@ classical ones for classical participants (`qExec_ofMachine`, `qAdvantage_classi
 notion restricted to classical participants is `EmulatesWithin`
 (`emulatesWithin_iff_qAdvantage_toQ`); no implication between `QEmulatesWithin` itself and
 `EmulatesWithin` is proved. It is reflexive and transitive (`QEmulatesWithin.refl`,
-`QEmulatesWithin.trans`). Quantum composition is not established here. -/
+`QEmulatesWithin.trans`). For call-bounded replacement of one child in a local execution,
+see `CslibFrontier/Crypto/Protocols/UC/Quantum/Composition/Replacement.lean`. -/
 -- The `Finite` instances are guards: they restrict the notion to callable ports.
 @[expose, nolint unusedArguments]
 def QEmulatesWithin [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN₁ κ q)]
@@ -273,5 +274,12 @@ theorem emulatesWithin_iff_qAdvantage_toQ (π : Protocol n In Out NetQ₁ NetR�
     obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
     exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z =>
       (qAdvantage_classical π φ A S C Z κ z).trans_le (hadv C Z pZ hZ κ z)⟩
+
+/-- A routed port lends the wires of its selected branch, which form a finite type. -/
+theorem finiteLendSum {A B : Type} {L : A → Type} {R : B → Type}
+    [∀ a, Finite (L a)] [∀ b, Finite (R b)] (q : A ⊕ B) : Finite (Sum.elim L R q) := by
+  cases q with
+  | inl a => exact inferInstanceAs (Finite (L a))
+  | inr b => exact inferInstanceAs (Finite (R b))
 
 end Cslib.Crypto.Protocols.UC.Quantum

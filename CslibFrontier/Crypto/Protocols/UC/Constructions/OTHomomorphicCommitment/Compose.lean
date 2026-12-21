@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Protocol
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Protocol.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
@@ -19,7 +19,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.H
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 
 /-!
@@ -147,10 +146,7 @@ theorem realizes_hCom_of_fotFixedLen (sender : Fin 2) (cap : ℕ → ℕ) :
     Realizes (hComProtocolOfFotFixedLen sender cap) (fHCom sender cap) := by
   fin_cases sender
   · exact realizes_hCom0_of_fotFixedLen cap
-  · change Realizes ((hComProtocol0 cap).embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
-      (fHCom 1 cap)
-    rw [← fHCom_embedPair_swap cap]
-    exact (realizes_hCom0_of_fotFixedLen cap).embedPair (by decide)
+  · exact (fHCom_embedPair_swap cap) ▸ (realizes_hCom0_of_fotFixedLen cap).embedPair (by decide)
 
 /-! ### Bidirectional `fHCom2` wrapper from two directional `fHCom` sessions -/
 
@@ -219,39 +215,55 @@ private def hCom2Sim :
           | .inr out => return (.inr (.inr (.inr out)), ())
           | .inl _ => return (.inr (.inr (.inr none)), ()) }
 
-private theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fun _ _ => by
-  refine ⟨.pure _ _, fun q _ => ?_⟩
-  rcases q with _ | e | ⟨_, ⟨_, _⟩ | _⟩
-  · exact .pure _ _
-  · exact Empty.elim e
-  · dsimp only [hCom2Sim, StateT.run]
-    split_ifs
-    · exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 0) fun r => by
-        cases r <;> exact .pure _ _).mono (by omega)
+private theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fun _ _ =>
+  ⟨.pure _ _, fun q _ => by
+    rcases q with _ | e | ⟨_, ⟨_, _⟩ | _⟩
     · exact .pure _ _
-  · dsimp only [hCom2Sim, StateT.run]
-    exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 0) fun r => by
-      cases r <;> exact .pure _ _).mono (by omega)
+    · exact e.elim
+    · dsimp only [hCom2Sim, StateT.run]
+      split_ifs
+      · exact (OracleComp.IsCostBounded.query _).bind (m := 0) fun r => by
+          cases r <;> exact .pure _ _
+      · exact .pure _ _
+    · exact (OracleComp.IsCostBounded.query _).bind (m := 0) fun r => by
+        cases r <;> exact .pure _ _⟩
 
-private theorem hCom2_runCall (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (c : SubSessionCall 2 2 HComInput) (bank : Fin 2 → HComState)
-    {r : Option HComOutput} {st' : HComState}
-    (hs : Machine.closeEval (((corruptRouter C ((fHCom c.session cap).toProtocol κ C)).handle
-        (.inl (c.party, c.input))).run (bank c.session)) = PMF.pure (r, st')) :
-    Machine.closeEval ((sessionRouter C (fun s => (fHCom s cap).toProtocol κ C)).runFrom
-        (liftMultiParty (NQ := RoutedNetQ 2 HComInput HComBackdoor)
-          (NR := RoutedNetR HComOutput (Option HComOutput))
-          ((StateT.lift (ProbOracleComp.query
-            (spec := multiPartySpec 2 2 HComInput HComOutput) c)).run ())) bank) =
-      PMF.pure ((r, ()), Function.update bank c.session st') := by
-  erw [show (StateT.lift (ProbOracleComp.query
-        (spec := multiPartySpec 2 2 HComInput HComOutput) c)).run () =
-      (ProbOracleComp.query (spec := multiPartySpec 2 2 HComInput HComOutput) c >>=
-        fun r => pure (r, ())) by simp [StateT.lift, StateT.run, map_eq_bind_pure_comp],
-    closeEval_runFrom_sessionRouter_liftMultiParty_query_pure C
-      (fun s => (fHCom s cap).toProtocol κ C) c bank r st' _ hs,
-    liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure]
-  rfl
+private theorem closeEval_hCom2_handle_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (i : Fin 2) (x : HComInput)
+    (bank : (sessionRouter C fun s => (fHCom s cap).toProtocol κ C).State) :
+    let s : Fin 2 := if hComInputIsSender x then i else 1 - i
+    let res := if i ∈ C then (none, bank s) else HComState.stepInput s i x (bank s)
+    Machine.closeEval
+        (((composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C).handle
+          (.inl (i, x))).run ((), bank)) =
+      PMF.pure (res.1, ((), Function.update bank s res.2)) := by
+  have hsub (s : Fin 2) :
+      Machine.closeEval (((corruptRouter C ((fHCom s cap).toProtocol κ C)).handle
+          (.inl (i, x))).run (bank s)) =
+        PMF.pure (if i ∈ C then (none, bank s) else HComState.stepInput s i x (bank s)) := by
+    by_cases hi : i ∈ C <;>
+      uc_norm! [hi, corruptRouter_handle_inl_of_mem, corruptRouter_handle_inl_of_notMem,
+        IdealFunctionality.toProtocol, fHCom]
+  uc_norm! [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
+  cases x <;> (
+    dsimp only [hCom2Hybrid, hComInputIsSender, ↓reduceIte, StateT.lift, StateT.run,
+      map_eq_bind_pure_comp]
+    uc_norm! [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure C _ ⟨_, i, _⟩ bank _ _ _
+      (hsub _), liftMultiParty_pure])
+
+private theorem closeEval_hCom2_subNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (s : Fin 2) (rq : RoutedNetQ 2 HComInput HComBackdoor)
+    (bank : (sessionRouter C fun s => (fHCom s cap).toProtocol κ C).State)
+    {r : RoutedNetR HComOutput (Option HComOutput)}
+    {st' : (corruptRouter C ((fHCom s cap).toProtocol κ C)).State}
+    (hs : Machine.closeEval (((corruptRouter C ((fHCom s cap).toProtocol κ C)).handle
+        (.inr rq)).run (bank s)) = PMF.pure (r, st')) :
+    Machine.closeEval (((corruptRouter C
+        (composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C)).handle
+      (.inr (.inr (.sub s rq)))).run ((), bank)) =
+      PMF.pure (.inr (.inr r), ((), Function.update bank s st')) := by
+  uc_norm! [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
+    multiHybridWrap_handle_inr_sub, SSP.parFinDep_handle, hs]
 
 private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 HComInput HComOutput
@@ -263,95 +275,70 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
       (exec (fHCom2 cap).toProtocol hCom2Sim C Z κ z).eval := by
   rw [exec_dummyAdversary]
   dsimp only [exec]
-  let M₁ := corruptRouter C (composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C)
+  let P := composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C
+  let M₁ := corruptRouter C P
   let M₂ := execMachine (fHCom2 cap).toProtocol hCom2Sim κ C
   let μ : M₂.State → PMF M₁.State := fun s => PMF.pure ((), s.2.bank)
-  have hinit : M₁.init.eval = M₂.init.eval.bind μ := by
-    change ProbComp.eval ((OracleComp.pi fun _ : Fin 2 =>
-        (pure { cap := cap κ } : ProbComp HComState)) >>=
-        fun sP => (pure () : ProbComp Unit) >>= fun sA => pure (sA, sP)) =
-      (ProbComp.eval ((pure (HCom2State.init (cap κ)) : ProbComp HCom2State) >>=
-        fun sP => (pure () : ProbComp Unit) >>= fun sA => pure (sA, sP))).bind μ
-    simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind]
-    erw [PMF.pure_bind]
-    rfl
-  have hsub {s i : Fin 2} (x : HComInput) (st : HComState) :
-      Machine.closeEval (((corruptRouter C ((fHCom s cap).toProtocol κ C)).handle
-          (.inl (i, x))).run st) =
-        PMF.pure (if i ∈ C then (none, st) else HComState.stepInput s i x st) := by
-    by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure,
-        ite_eq_left hi]
-      rfl
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi, ite_eq_right hi]
-      exact (Machine.closeEval_sample _).trans (ProbComp.eval_pure _)
   refine Machine.eval_run_eq_of_kernel M₁ M₂ (fun _ => True) μ ?_
-    (fun _ _ _ _ _ => trivial) hinit (fun _ _ => trivial) (Z κ z)
-  rintro q ⟨⟨⟩, sF⟩ _
-  have hupd {α : Type} (r : α) (s : Fin 2) :
-      PMF.pure (r, (), Function.update sF.bank s (sF.bank s)) = PMF.pure (r, (), sF.bank) :=
-    congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _)))
-  erw [PMF.pure_bind]
+    (fun _ _ _ _ _ => trivial) (by
+      change (ProbComp.eval ((OracleComp.pi fun _ : Fin 2 =>
+          (pure { cap := cap κ } : ProbComp HComState)) >>=
+          fun sP => (pure () : ProbComp Unit) >>= fun sA => pure (sA, sP))) =
+        (ProbComp.eval ((pure (HCom2State.init (cap κ)) : ProbComp HCom2State) >>=
+          fun sP => (pure () : ProbComp Unit) >>= fun sA => pure (sA, sP))).bind μ
+      uc_norm! [μ, ProbComp.eval_pi_pure])
+    (fun _ _ => trivial) (Z κ z)
+  rintro q ⟨⟨⟩, (sF : (fHCom2 cap).State)⟩ _
+  uc_norm! [μ]
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | e | ⟨s, rq⟩
   · by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure,
+    · uc_norm! [M₁, M₂, corruptRouter_handle_inl_of_mem C P hi,
         closeEval_execMachine_ideal_inl_of_mem (fHCom2 cap) hCom2Sim κ hi]
-      uc_norm [μ]
-    · erw [corruptRouter_handle_inl_of_notMem _ _ hi, Machine.closeEval_comp_handle,
-        multiHybridWrap_handle_inl,
-        closeEval_execMachine_ideal_inl_of_notMem (fHCom2 cap) hCom2Sim κ hi]
-      cases x <;> (
-        dsimp only [hCom2Hybrid]
-        erw [hCom2_runCall cap κ C _ _ (by rw [hsub, ite_eq_right hi]), PMF.pure_map,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        fin_cases i <;> first | rfl | exact hupd _ _)
+    · dsimp only [M₁]
+      rw [corruptRouter_handle_inl_of_notMem C P hi x]
+      refine (closeEval_hCom2_handle_inl cap κ C i x sF.bank).trans ?_
+      uc_norm! [M₂, closeEval_execMachine_ideal_inl_of_notMem (fHCom2 cap) hCom2Sim κ hi, hi]
+      cases x <;> rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
+        uc_norm! [fHCom2, StateT.run, HCom2State.stepInput, HComState.stepInput,
+          HComState.stepReceiver, hComInputIsSender, hi, Fin.reduceSub, Fin.reduceEq,
+          Bool.false_eq_true, ↓reduceIte, Function.update_eq_self]
   · by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem _ _ hi, Machine.closeEval_comp_handle,
-        multiHybridWrap_handle_inl, closeEval_execMachine_ideal_inr]
-      cases x <;> (
-        dsimp only [hCom2Hybrid, hCom2Sim]
-        erw [hCom2_runCall cap κ C _ _ (by rw [hsub, ite_eq_left hi]), PMF.pure_map, PMF.pure_map,
-          StateT.run_pure, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        exact hupd _ _)
-    · erw [closeEval_corruptRouter_inr_inl_notMem _ _ hi, closeEval_execMachine_ideal_inr]
-      dsimp only [hCom2Sim]
-      erw [StateT.run_pure, ProbOracleComp.runWith_pure]
-      uc_norm [μ]
-  · exact Empty.elim e
-  · erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
-      multiHybridWrap_handle_inr_sub, Machine.runFrom_map, Machine.runFrom_query,
-      Machine.closeEval_map, SSP.parFinDep_handle, Machine.closeEval_map,
-      closeEval_execMachine_ideal_inr]
-    rcases rq with ⟨i, x⟩ | bq
+    · uc_norm! [M₁, M₂, P, closeEval_corruptRouter_inr_inl_mem C P hi,
+        closeEval_hCom2_handle_inl cap κ C i x sF.bank,
+        closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C, hCom2Sim,
+        ProbOracleComp.runWith_pure, hi, Function.update_eq_self]
+    · uc_norm! [M₁, M₂, closeEval_corruptRouter_inr_inl_notMem C P hi,
+        closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C, hCom2Sim,
+        ProbOracleComp.runWith_pure]
+  · exact e.elim
+  · rcases rq with ⟨i, x⟩ | bq
     · by_cases hi : i ∈ C
-      · erw [corruptRouter_handle_inr_inl_of_mem _ _ hi, StateT.run_map, Machine.closeEval_map,
-          Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map,
-          PMF.pure_map, PMF.pure_map]
-        dsimp only [hCom2Sim, StateT.run]
-        by_cases ha : (s = i ∧ hComInputIsSender x = true) ∨ (s ≠ i ∧ hComInputIsSender x = false)
-        · rw [ite_eq_left ⟨hi, ha⟩]
-          erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inl,
-            ite_eq_left hi, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-            ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-          cases x <;> fin_cases s <;> fin_cases i <;>
-            first | (simp [hComInputIsSender] at ha; done) | rfl | exact hupd _ _
-        · rw [ite_eq_right fun h => ha h.2]
-          erw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-          cases x <;> fin_cases s <;> fin_cases i <;>
-            first | (simp [hComInputIsSender] at ha; done) | exact hupd _ _
-      · erw [corruptRouter_handle_inr_inl_of_notMem _ _ hi, StateT.run_pure, Machine.closeEval_pure,
-          PMF.pure_map, PMF.pure_map, PMF.pure_map, PMF.pure_map]
-        dsimp only [hCom2Sim, StateT.run]
-        rw [ite_eq_right fun h => hi h.1]
-        erw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        exact hupd _ _
-    · erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
-        Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map,
-        PMF.pure_map, PMF.pure_map]
-      dsimp only [hCom2Sim, StateT.run]
-      erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inr,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_pure]
-      uc_norm [μ]
+      · uc_norm! [M₁, M₂, P, closeEval_hCom2_subNet cap κ C s (.inl (i, x)) sF.bank
+            (r := .inl ((sF.bank s).stepInput s i x).1) (st' := ((sF.bank s).stepInput s i x).2)
+            ((closeEval_corruptRouter_inr_inl_mem C ((fHCom s cap).toProtocol κ C) hi x
+              (sF.bank s)).trans (by uc_norm [IdealFunctionality.toProtocol, fHCom, StateT.run])),
+          closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C]
+        cases x <;> rcases (by omega : s = 0 ∨ s = 1) with rfl | rfl <;>
+          rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> (
+          simp only [hCom2Sim, hComInputIsSender, StateT.run, hi, and_true, and_false,
+            or_false, false_or, ne_eq, Fin.reduceEq, not_true_eq_false, not_false_eq_true,
+            Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, idealNetOracle_inl, pmf_norm]
+          uc_norm! [fHCom2, StateT.run, HCom2State.stepInput, HComState.stepInput,
+            HComState.stepSender, HComState.stepReceiver, Fin.reduceSub, Fin.reduceEq, ↓reduceIte,
+            Function.update_eq_self])
+      · uc_norm! [M₁, M₂, P, closeEval_hCom2_subNet cap κ C s (.inl (i, x)) sF.bank
+            (closeEval_corruptRouter_inr_inl_notMem C ((fHCom s cap).toProtocol κ C) hi x _),
+          closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C, Function.update_eq_self]
+        uc_norm [hCom2Sim, StateT.run, hi, false_and, ↓reduceIte, ProbOracleComp.runWith_pure]
+    · uc_norm! [M₁, M₂, P, closeEval_hCom2_subNet cap κ C s (.inr bq) sF.bank
+          (r := .inr ((sF.bank s).stepBackdoor bq).1) (st' := ((sF.bank s).stepBackdoor bq).2)
+          ((closeEval_corruptRouter_inr_inr C ((fHCom s cap).toProtocol κ C) bq
+            (sF.bank s)).trans (by uc_norm [IdealFunctionality.toProtocol, fHCom, StateT.run])),
+        closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C]
+      simp only [hCom2Sim, StateT.run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, idealNetOracle_inr, pmf_norm]
+      uc_norm [fHCom2, StateT.run]
 
 /-- Exact dummy-adversary realization of `fHCom2 cap` from `fHCom 0 cap` and `fHCom 1 cap` with
 simulator call budget `1` and zero distinguishing advantage against arbitrary environments. -/
@@ -369,12 +356,8 @@ theorem realizesWithin_hCom2_of_fHCom (cap : ℕ → ℕ) :
     RealizesWithin (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol) (fHCom2 cap)
       (compSimPoly 1) (fun _ _ _ => 0) := by
   obtain ⟨S_D, hSD, hadv⟩ := exists_dummy_hCom2_of_fHCom cap
-  have hdummy : EmulatesDummyWithin
-      (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol) (fHCom2 cap).toProtocol
-      1 (fun _ _ => 0) :=
-    ⟨S_D, fun κ C => by simpa [Polynomial.eval_one] using hSD κ C,
-      fun C Z _ _ κ z => le_of_eq (hadv C Z κ z)⟩
-  exact hdummy.emulatesWithin
+  exact EmulatesDummyWithin.emulatesWithin
+    ⟨S_D, fun κ C => by simpa using hSD κ C, fun C Z _ _ κ z => le_of_eq (hadv C Z κ z)⟩
 
 /-- Unconditional asymptotic UC realization of `fHCom2 cap` from two directional `fHCom`
 sessions. -/
@@ -393,8 +376,8 @@ theorem hCom2ProtocolOfFotFixedLen_polyBounded (cap : ℕ → ℕ) :
     (hCom2ProtocolOfFotFixedLen cap).PolyBounded (48 * Polynomial.X + 14) :=
   (composeFamily_polyBounded hCom2Hybrid_polyBounded
     (fun s => hComProtocolOfFotFixedLen_polyBounded s cap)).mono fun κ => by
-      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
-        Polynomial.eval_one, Polynomial.eval_ofNat]
+      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+        Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_C]
       omega
 
 /-- Unconditional UC realization of `fHCom2 cap` in the dynamic-SID `fotFixedLen (hComOTLen cap)`
@@ -432,16 +415,14 @@ theorem hComProtocolOfFot_polyBounded (sender : Fin 2) {cap : ℕ → ℕ} {pCap
     (hcap : ∀ κ, cap κ ≤ pCap.eval κ) :
     (hComProtocolOfFot sender cap).PolyBounded
       ((8 * Polynomial.X + 3) * (16 * pCap + 22 * Polynomial.X + 13)) := by
-  have hlen : ∀ κ, hComOTLen cap κ ≤ (pCap + Polynomial.X).eval κ := fun κ => by
-    simp only [hComOTLen, Polynomial.eval_add, Polynomial.eval_X]
-    exact Nat.add_le_add_right (hcap κ) κ
   have h0 : (composeDyn (hComHybrid0 cap) (stringOTProtocol (hComOTLen cap))).PolyBounded
       ((8 * Polynomial.X + 3) * (16 * pCap + 22 * Polynomial.X + 13)) :=
     (composeDyn_polyBounded (hComHybrid0_polyBounded cap)
-      (stringOTProtocol_polyBounded hlen)).mono fun κ => by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-          Polynomial.eval_ofNat]
-        nlinarith
+      (stringOTProtocol_polyBounded (pLen := pCap + Polynomial.X) fun κ => by
+        simpa [hComOTLen] using Nat.add_le_add_right (hcap κ) κ)).mono fun κ => by
+          simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+            Polynomial.eval_X, Polynomial.eval_one]
+          nlinarith
   fin_cases sender
   · exact h0
   · exact h0.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)
@@ -452,22 +433,16 @@ guards on the outer network ports, whenever `cap` is polynomially bounded. -/
 theorem realizes_hCom_of_fot (sender : Fin 2) {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
     Realizes (hComProtocolOfFot sender cap) (fHCom sender cap) := by
   obtain ⟨pCap, hpCap⟩ := hcap.exists_polynomial_le
-  have hlen : ∀ κ, hComOTLen cap κ ≤ (pCap + Polynomial.X).eval κ := fun κ => by
-    simp only [hComOTLen, Polynomial.eval_add, Polynomial.eval_X]
-    exact Nat.add_le_add_right (hpCap κ).2 κ
   have h0 : Realizes (composeDyn (hComHybrid0 cap) (stringOTProtocol (hComOTLen cap)))
       (fHCom 0 cap) :=
-    Realizes.composeDyn_trans (hComHybrid0_polyBounded cap) (stringOTProtocol_polyBounded hlen)
+    Realizes.composeDyn_trans (hComHybrid0_polyBounded cap)
+      (stringOTProtocol_polyBounded (pLen := pCap + Polynomial.X) fun κ => by
+        simpa [hComOTLen] using Nat.add_le_add_right (hpCap κ).2 κ)
       (fotFixedLen_polyBounded (hComOTLen cap)) (realizes_stringOT (hComOTLen cap))
       (realizes_hCom0_of_fotFixedLen cap)
   fin_cases sender
   · exact h0
-  · change Realizes
-      ((composeDyn (hComHybrid0 cap) (stringOTProtocol (hComOTLen cap))).embedPair
-        (1 : Fin 2) (0 : Fin 2) (by decide))
-      (fHCom 1 cap)
-    rw [← fHCom_embedPair_swap cap]
-    exact h0.embedPair (by decide)
+  · exact (fHCom_embedPair_swap cap) ▸ h0.embedPair (by decide)
 
 /-- Bidirectional bit-OT-hybrid protocol realizing `fHCom2 cap`, pairing both directional
 bit-OT-hybrid commitment protocols behind `hCom2Hybrid`. -/
@@ -481,8 +456,8 @@ theorem hCom2ProtocolOfFot_polyBounded {cap : ℕ → ℕ} {pCap : Polynomial �
       (6 * ((8 * Polynomial.X + 3) * (16 * pCap + 22 * Polynomial.X + 13)) + 2) :=
   (composeFamily_polyBounded hCom2Hybrid_polyBounded
     (fun s => hComProtocolOfFot_polyBounded s hcap)).mono fun κ => by
-      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
-        Polynomial.eval_one, Polynomial.eval_ofNat]
+      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+        Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_C]
       nlinarith
 
 /-- Unconditional UC realization of `fHCom2 cap` from bidirectional 1-out-of-2 bit OT (`fot Bool`
@@ -509,29 +484,24 @@ theorem hComAndProtocolOfFot_polyBounded {cap : ℕ → ℕ} {pCap : Polynomial 
     let pHCom2 :=
       6 * ((8 * Polynomial.X + 3) * (16 * ((2 * Polynomial.X + 1) * pCap) + 22 * Polynomial.X + 13))
         + 2
-    (hComAndProtocolOfFot cap).PolyBounded ((3 * Polynomial.X + 5) * (pHCom2 + 1) + pHCom2) := by
-  have hext : ∀ κ, extCap cap κ ≤ ((2 * Polynomial.X + 1) * pCap).eval κ := fun κ => by
-    simp only [extCap, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_X,
-      Polynomial.eval_one, Polynomial.eval_ofNat]
-    have hc := hcap κ
-    nlinarith
-  exact (compose_polyBounded (comAndHybrid_polyBounded cap)
-    (hCom2ProtocolOfFot_polyBounded hext)).mono fun κ => by
-      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-        Polynomial.eval_ofNat]
-      nlinarith
+    (hComAndProtocolOfFot cap).PolyBounded ((3 * Polynomial.X + 5) * (pHCom2 + 1) + pHCom2) :=
+  (compose_polyBounded (comAndHybrid_polyBounded cap)
+    (hCom2ProtocolOfFot_polyBounded (pCap := (2 * Polynomial.X + 1) * pCap) fun κ => by
+      simp only [extCap, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
+        Polynomial.eval_X, Polynomial.eval_one]
+      nlinarith [hcap κ])).mono fun κ => by
+        simp
 
 /-- Unconditional UC realization of `fHComAnd cap` (bidirectional XOR-homomorphic bit commitment
 with committed-AND proofs) from bidirectional 1-out-of-2 bit OT (`fot Bool` and
 `(fot Bool).embedPair 1 0 _`), with authenticated-channel wire guards on the outer network ports,
 whenever `cap` is polynomially bounded, with zero computational assumptions. -/
 theorem realizes_hComAnd_of_fot {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
-    Realizes (hComAndProtocolOfFot cap) (fHComAnd cap) := by
-  have hextPB : PolynomiallyBounded (extCap cap) := by
-    unfold extCap
-    fun_prop
-  exact Realizes.compose_trans (comAndHybrid_polyBounded cap)
-    (realizes_hCom2_of_fot hextPB)
+    Realizes (hComAndProtocolOfFot cap) (fHComAnd cap) :=
+  Realizes.compose_trans (comAndHybrid_polyBounded cap)
+    (realizes_hCom2_of_fot (by
+      unfold extCap
+      fun_prop))
     (realizes_comAnd hcap)
 
 /-! ### Checked boundary and instantiation witnesses -/

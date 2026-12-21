@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -47,6 +48,8 @@ not a separate machine or an instruction-counting semantics.
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.Finset (abs_sum_mul_le)
 
 namespace Cslib.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
 

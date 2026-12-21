@@ -122,6 +122,8 @@ namespace Cslib.Complexity.QuantumContraction
 
 open Quantum Quantum.PathNetwork Cslib.Circuits.Frontier Turing.MultiTapeTM Cslib.GenericRAM
   CountingSimulation ComputableInPolyTime
+open Cslib.ForMathlib.Nat (mul_succ_div_sqrt_log_two_le_of_le
+  add_one_pow_le_two_pow_div_sqrt_log_two)
 
 /-! ### The simulator -/
 
@@ -227,7 +229,7 @@ theorem exists_computableInO_gapValue {S : α → List ℕ}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode))
     (hX : ComputableInPolyTime X enc encBits)
     (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length) :
-    ∃ A e : ℕ, ComputableInO (fun a => gapValue (S a) (gs a) (X a)) enc encNat
+    ∃ A e : ℕ, ComputableInOWithOutput (fun a => gapValue (S a) (gs a) (X a)) enc encNat
       (fun a => 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
         ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) := by
@@ -249,7 +251,7 @@ theorem exists_computableInO_rule {S P : α → List ℕ}
     (hX : ComputableInPolyTime X enc encBits) (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length)
     {β : Type} {encβ : β ↪ List Bool} {rule : ℕ × ℕ → β}
     (hrule : ComputableInPolyTime rule (encProd encNat encNat) encβ) :
-    ∃ A e : ℕ, ComputableInO
+    ∃ A e : ℕ, ComputableInOWithOutput
       (fun a => rule (gapValue (S a) (gs a) (X a), gapValue (P a) (gs a) (X a))) enc encβ
       (fun a => 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
         ((enc a).length + 1) ^ e)
@@ -331,8 +333,8 @@ theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n
     have hnT : (enc a).length ≤ T (enc a).length := (le_max_left _ _).trans (hTn _)
   · -- time
     set Q := T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))
-    have hE := Nat.mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ hT2 (hgates (enc a).length)
-    have hY := Nat.add_one_pow_le_two_pow_div_sqrt_log_two e hT2 hnT
+    have hE := mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ hT2 (hgates (enc a).length)
+    have hY := add_one_pow_le_two_pow_div_sqrt_log_two e hT2 hnT
     have hZ : 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
         ((enc a).length + 1) ^ e ≤ 2 ^ D₀ * 2 ^ (C₀ * Q) := by
       calc _ ≤ 2 ^ (2 * A * (c₁ + c₂ + 2) * Q + D₀) * 2 ^ (2 * e * Q) := by gcongr
@@ -389,7 +391,8 @@ theorem exists_decidableInTimeAndSpace_of_mem_BQTIME (hTn : ∀ n, max n 2 ≤ T
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, c₁, c₂, hgates, hF⟩ := hL
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
   refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0] []
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
   rw [UniformCircuitFamily.onesProb, onesProb_nil] at h'
@@ -416,7 +419,8 @@ theorem exists_decidableInTimeAndSpace_of_mem_NQTIME (hTn : ∀ n, max n 2 ≤ T
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, c₁, c₂, hgates, hF⟩ := hL
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
   refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0] []
     (rule := fun p => decide (0 < p.1)) (by fun_prop) fun a g g' r h _ => ?_
   rw [hF a, decide_eq_true_iff, UniformCircuitFamily.acceptProb_eq_onesProb, h]
@@ -450,7 +454,8 @@ theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 �
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, c₁, c₂, hgates, hF⟩ := hL
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
   refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0, 1] [1]
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
   obtain ⟨hpost, h₁, h₂⟩ := hF a

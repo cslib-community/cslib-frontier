@@ -61,6 +61,7 @@ Section 5.5, Algorithm 4, `arXiv:2310.20536v1`, PDF p. 34 / printed p. 33). Prov
 * `seedSample_rejectionLoop`: generic `rejectionLoopCode` lifting for `sampleBitsLoop` +
   deterministic `IsGoodNodeSeed` checker pairs.
 * `routerTrinomialStep_le_idComp`: child-router trinomial step bound at `1 ≤ ℓ < P.depth`.
+* `BucketCntValid.of_frontier`: frontier-monotonicity of `BucketCntValid`.
 
 ## References
 
@@ -270,7 +271,15 @@ instance : WordEncoding BucketCntEnv := ⟨5, encBucketCntEnv⟩
   e.cntBitOff + e.numBuckets * e.cntBits ≤ totalBits ∧
   e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem BucketCntValid.step_bounds {w totalBits b : ℕ} {e : BucketCntEnv}
+/-- Monotonicity of `BucketCntValid` in `s.frontier`. -/
+theorem BucketCntValid.of_frontier {w totalBits : ℕ} {e : BucketCntEnv}
+    {s t : Memory.State} (hv : BucketCntValid w totalBits e s) (hfr : s.frontier ≤ t.frontier) :
+    BucketCntValid w totalBits e t :=
+  ⟨hv.1, hv.2.1, hv.2.2.1, hv.2.2.2.1, hv.2.2.2.2.1, hv.2.2.2.2.2.trans hfr⟩
+
+/-- Per-bucket bit-offset, frontier, and word-width bounds derived from `BucketCntValid` for
+`b < e.numBuckets`. -/
+theorem BucketCntValid.step_bounds {w totalBits b : ℕ} {e : BucketCntEnv}
     {s : Memory.State} (hv : BucketCntValid w totalBits e s) (hb_lt : b < e.numBuckets) :
     e.w = w ∧ 0 < w ∧ e.cntBits ≤ w ∧
     e.cntBitOff + b * e.cntBits < totalBits ∧

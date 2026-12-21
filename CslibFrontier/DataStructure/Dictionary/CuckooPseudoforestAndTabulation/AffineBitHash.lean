@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.FieldTheory.Finiteness
@@ -86,6 +87,8 @@ assert_not_exists Real
 assert_not_exists Complex
 
 public section
+
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
 
 namespace Cslib.DataStructure.Dictionary.CuckooAndTabulation
 
@@ -238,7 +241,7 @@ theorem threeQuarterKeyList_spec (b : ℕ) (hb : 2 ≤ b) :
       Finset.card_pair (Fin.ne_of_val_ne Nat.zero_ne_one)
     have hBcard : B.card = 2 ^ (b - 2) := by
       simpa only [B, Fintype.card_bool, Finset.card_compl, Fintype.card_fin, hS2] using
-        Fintype.card_filter_forall_mem_eq S2 (fun _ => false)
+        card_filter_forall_mem_eq S2 (fun _ => false)
     have htot : A.card + B.card = 2 ^ b := by
       rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ,
         Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
@@ -790,7 +793,7 @@ private lemma card_badShift_mul_eight {b k : ℕ} (hk4 : 4 ≤ k) (hkb : k ≤ b
     rw [Finset.card_insert_of_notMem, Finset.card_pair hne3]
     simp [hne1, hne2]
   have hCexact : C.card = 2 ^ (b - 3) := by
-    rw [hCeq, Fintype.card_filter_forall_mem_eq S3 vals, Fintype.card_bool, Finset.card_compl,
+    rw [hCeq, card_filter_forall_mem_eq S3 vals, Fintype.card_bool, Finset.card_compl,
       Fintype.card_fin, hS3card]
   calc
     C.card * 8 = 2 ^ (b - 3) * 2 ^ 3 := by rw [hCexact]
@@ -996,9 +999,7 @@ private lemma badEvent_vector_in_interval {b : ℕ} (hb : 4 ≤ b) {k : ℕ} (hk
     have hidx : (⟨k + (j.val - k), by omega⟩ : Fin b) = j := Fin.ext (Nat.add_sub_cancel' hj)
     rwa [hidx] at h
   have hdot_km1 : vecEquiv b (s.matrix ⟨k - 1, by omega⟩) ⬝ᵥ v = 0 := by
-    refine Submodule.span_induction ?_ (zero_dotProduct v)
-      (fun x y _ _ hx hy => by rw [add_dotProduct, hx, hy, add_zero])
-      (fun c x _ hx => by rw [smul_dotProduct, hx, smul_zero]) hs.row_pred_mem_span
+    refine ForMathlib.dotProduct_eq_zero_of_mem_span_left ?_ hs.row_pred_mem_span
     rintro _ ⟨i, rfl⟩
     exact hdot_high ⟨k + i.val, by omega⟩ (Nat.le_add_right k i.val)
   have hdot_km2 : vecEquiv b (s.matrix ⟨k - 2, by omega⟩) ⬝ᵥ v = 1 := by

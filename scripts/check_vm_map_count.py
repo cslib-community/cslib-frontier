@@ -34,8 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PROC_MAX_MAP_COUNT = Path("/proc/sys/vm/max_map_count")
 PROC_SELF_MAPS = Path("/proc/self/maps")
 
-# Measured baseline: at ~7,035 root modules (`CslibFrontier.lean`), `CslibFrontierResults` alone
-# maps ~46,400 VMAs (~9,267 transitive modules * 5 files) and `CslibFrontier` maps >75,000 VMAs.
+# Measured baseline: at ~7,035 root modules (`CslibFrontier.lean`), wide importers such as
+# `CslibFrontierResults.Entries` map tens of thousands of VMAs and `CslibFrontier` maps >75,000 VMAs.
 # Require headroom above both the current whole-library footprint and growth of `CslibFrontier`.
 BASELINE_NON_ROOT_VMAS = 40_000
 SAFETY_HEADROOM_VMAS = 20_000
@@ -56,12 +56,19 @@ def read_max_map_count(proc_path: Path = PROC_MAX_MAP_COUNT) -> int | None:
 
 
 def count_root_aggregate_imports(root: Path) -> int:
-    """Count `import` lines in `CslibFrontier.lean` without invoking Lean or requiring a build."""
+    """Count `CslibFrontier` library modules without invoking Lean or requiring a build.
+
+    When a checked-in `CslibFrontier.lean` aggregate exists, counts its `import` lines; otherwise
+    counts `.lean` source files under `CslibFrontier/` (matching Lake's `.submodules` glob).
+    """
     aggregate = root / "CslibFrontier.lean"
-    if not aggregate.is_file():
+    if aggregate.is_file():
+        return sum(1 for line in aggregate.read_text(encoding="utf-8").splitlines()
+                   if IMPORT_LINE.match(line))
+    frontier_dir = root / "CslibFrontier"
+    if not frontier_dir.is_dir():
         return 0
-    return sum(1 for line in aggregate.read_text(encoding="utf-8").splitlines()
-               if IMPORT_LINE.match(line))
+    return sum(1 for path in frontier_dir.rglob("*.lean") if path.is_file())
 
 
 def required_map_count(root: Path, explicit_min: int | None = None) -> tuple[int, int]:

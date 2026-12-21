@@ -53,7 +53,7 @@ public section
 
 namespace Cslib.QueryComplexity
 
-open Finset BitString Function
+open Finset BitString Function Cslib.ForMathlib.Finset
 
 variable {n : ℕ} {f : BooleanFunction n} {s : Finset (Fin n)} {k : ℕ}
 
@@ -160,7 +160,8 @@ theorem card_relevant_le_choose_of_certificateComplexity (f : BooleanFunction n)
   simpa only [Nat.mul_div_cancel_left _ (by decide : 0 < 2)] using
     card_relevant_le_choose_of_certificateComplexityFor hk h
 
-/-- The sensitivity case of the order-of-growth conjecture in [Wellens2022], §5. -/
+/-- The sensitivity case of the order-of-growth conjecture for monotone functions in
+[Wellens2022], §5. -/
 theorem card_relevant_le_choose_of_sensitivity (hf : Monotone f)
     (h : ∀ i ∈ s, ∃ x, IsSensitiveCoord f x i) :
     #s ≤ 30 * (2 * sensitivity f).choose (sensitivity f) := by

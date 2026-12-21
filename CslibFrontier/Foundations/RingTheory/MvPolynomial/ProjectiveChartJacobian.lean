@@ -12,8 +12,8 @@ public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.Nullstellensatz
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Inductions
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -59,30 +59,32 @@ Proposition 17.2; that argument is not in the paper.
 
 ## Main definitions
 
-* `MvPolynomial.chartDenominator`, `MvPolynomial.chartNumerator`: a standard chart coordinate as a
-  quotient of polynomials.
-* `MvPolynomial.quotientJacobianNumerator`: the quotient-rule numerator matrix of a system with a
-  common denominator.
-* `MvPolynomial.clearedDeformationJacobian`: the determinant of the cleared quotient-rule matrix
-  of a linear deformation, as a polynomial in the parameters and the deformation variable.
+* `Cslib.ForMathlib.MvPolynomial.chartDenominator`, `Cslib.ForMathlib.MvPolynomial.chartNumerator`:
+  a standard chart coordinate as a quotient of polynomials.
+* `Cslib.ForMathlib.MvPolynomial.quotientJacobianNumerator`: the quotient-rule numerator matrix of
+  a system with a common denominator.
+* `Cslib.ForMathlib.MvPolynomial.clearedDeformationJacobian`: the determinant of the cleared
+  quotient-rule matrix of a linear deformation, as a polynomial in the parameters and the
+  deformation variable.
 
 ## Main results
 
-* `MvPolynomial.det_quotientJacobianNumerator_chart`: the determinant of the quotient-rule
-  numerator of a chart change is `1` on the chart `none` and `-(x a ^ (|I| - 1))` on the chart
-  `some a`.
-* `MvPolynomial.det_quotientJacobianNumerator_chart_ne_zero`: it is nonzero on the overlap.
-* `MvPolynomial.quotientJacobianNumerator_deformation_at_zero`: at a zero of the cleared deformed
-  equations, the quotient-rule numerators give `δ` times their Jacobian.
-* `MvPolynomial.aeval_clearedDeformationJacobian`,
-  `MvPolynomial.totalDegree_clearedDeformationJacobian_le`: evaluation and degree of the cleared
-  determinant.
-* `MvPolynomial.exists_jacobian_normal_deformation`: first-order normal coordinates at a nonsingular
-  point in every characteristic.
-* `MvPolynomial.linearIndependent_mul_normal_powers`: products of an independent family with
-  distinct monomials in transverse equations are independent.
-* `MvPolynomial.algebraMap_comp_mem_zeroLocus_vanishingIdeal`: affine closures are preserved under
-  extension of the base field.
+* `Cslib.ForMathlib.MvPolynomial.det_quotientJacobianNumerator_chart`: the determinant of the
+  quotient-rule numerator of a chart change is `1` on the chart `none` and `-(x a ^ (|I| - 1))` on
+  the chart `some a`.
+* `Cslib.ForMathlib.MvPolynomial.det_quotientJacobianNumerator_chart_ne_zero`: it is nonzero on the
+  overlap.
+* `Cslib.ForMathlib.MvPolynomial.quotientJacobianNumerator_deformation_at_zero`: at a zero of the
+  cleared deformed equations, the quotient-rule numerators give `δ` times their Jacobian.
+* `Cslib.ForMathlib.MvPolynomial.aeval_clearedDeformationJacobian`,
+  `Cslib.ForMathlib.MvPolynomial.totalDegree_clearedDeformationJacobian_le`: evaluation and degree
+  of the cleared determinant.
+* `Cslib.ForMathlib.MvPolynomial.exists_jacobian_normal_deformation`: first-order normal
+  coordinates at a nonsingular point in every characteristic.
+* `Cslib.ForMathlib.MvPolynomial.linearIndependent_mul_normal_powers`: products of an independent
+  family with distinct monomials in transverse equations are independent.
+* `Cslib.ForMathlib.MvPolynomial.algebraMap_comp_mem_zeroLocus_vanishingIdeal`: affine closures are
+  preserved under extension of the base field.
 
 ## References
 
@@ -93,7 +95,9 @@ Proposition 17.2; that argument is not in the paper.
 
 public section
 
-namespace MvPolynomial
+open _root_.MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {k I L : Type*} [CommRing k] [CommRing L] [Algebra k L]
 
@@ -227,9 +231,9 @@ theorem totalDegree_clearedDeformationJacobian_le (δ : MvPolynomial I k)
   total_degree [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, quotientJacobianNumerator_apply,
     hN i, hu i]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 section NormalJacobian
 
@@ -301,6 +305,7 @@ private theorem coeff_normal_power [DecidableEq ι] (x : σ → A) (g : ι → M
       simp only [U, Finsupp.prod, map_prod, map_pow, Polynomial.constantCoeff_apply, hu,
         prod_X_pow_eq_monomial]
     rw [hu0, C_mul_monomial, mul_one, coeff_monomial]
+    exact if_congr eq_comm rfl rfl
   · rw [ite_eq_right (not_le.mpr hlt),
       ite_eq_right fun h => hlt.ne (congrArg Finsupp.degree h.symm)]
     simp
@@ -331,7 +336,7 @@ theorem linearIndependent_mul_normal_powers [Fintype ι] [DecidableEq ι] {e : �
         coeff_normal_power x g φ u hφ hf hu _ _ (hmin q (mem_filter.mpr ⟨hq, hq0⟩))]
       rw [ite_sub_ite, sub_zero]
   have he := congrArg F hc
-  simp only [F, map_sum, AddMonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply] at he
+  simp only [F, map_sum, AddMonoidAlgebra.coeff_sum, sum_apply] at he
   rw [← sub_eq_zero, ← sum_sub_distrib] at he
   rw [sum_congr rfl hterm, ← sum_filter] at he
   have hs : ∑ b ∈ (t.filter (·.2 = z.2)).image Prod.fst,
@@ -382,4 +387,4 @@ theorem algebraMap_comp_mem_zeroLocus_vanishingIdeal {S : Set (σ → k)} {T : S
 
 end ZeroLocusExtension
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

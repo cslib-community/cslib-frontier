@@ -291,11 +291,11 @@ theorem isProper_sum {ι : Type*} (s : Finset ι) {f : ι → Series F Ω}
 
 theorem isProper_mul_left {f : Series F Ω} (hf : IsProper f) (g : Series F Ω) :
     IsProper (mul f g) := by
-  simp [IsProper, mul, hf.nil]
+  simp [IsProper, mul_nil, hf.nil]
 
 theorem isProper_mul_right (f : Series F Ω) {g : Series F Ω} (hg : IsProper g) :
     IsProper (mul f g) := by
-  simp [IsProper, mul, hg.nil]
+  simp [IsProper, mul_nil, hg.nil]
 
 theorem kstar_ne (f : Series F Ω) : kstar (ne f) = kstar f := by
   funext o
@@ -687,7 +687,7 @@ namespace Series
       | nil => exact absurd hu BoolSemiring.zero_ne_one
       | cons _ _ => exact hu
     rw [Language.kstar_eq_iSup_pow]
-    exact Set.mem_iUnion.2 ⟨n, pow_le_pow_left' hle n hpow⟩
+    exact Set.mem_iUnion.2 ⟨n, pow_le_pow_left hle n hpow⟩
   · intro hw
     obtain ⟨L, rfl, hL⟩ := Language.mem_kstar.1 hw
     clear hw

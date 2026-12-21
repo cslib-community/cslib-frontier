@@ -42,11 +42,12 @@ From the record, the supply currents on any two data values differ by at most
 `[Cmin, Cmax]` (`Cslib.Digital.DeclaredDualRail.abs_current_sub_le`, through
 `Cslib.Digital.abs_pulseTrain_sub_le`). When this current is one input of a linear
 time-invariant port with gain `ε` from that input to an output (`|D i j| + ∫ |h| ≤ ε`, as in
-`LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`), the outputs differ by at most `ε I`
-at every `t ≥ 0`, so `d` samples of the output differ by at most `d (ε I)²` in squared Euclidean
-norm (`LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`, for any current bound `I`;
-`Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le` with `I` the bound above). That is the
-per-trace signal bound `∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
+`Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`), the outputs differ by
+at most `ε I` at every `t ≥ 0`, so `d` samples of the output differ by at most `d (ε I)²` in
+squared Euclidean norm
+(`Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`, for any current
+bound `I`; `Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le` with `I` the bound above). That is
+the per-trace signal bound `∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
 
 ## Main definitions
 
@@ -56,6 +57,11 @@ per-trace signal bound `∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
 
 * `Cslib.Digital.DeclaredDualRail.abs_current_sub_le`: the data-dependent current.
 * `Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le`: the per-trace signal at the port.
+* `Cslib.Digital.DeclaredDualRail.abs_current_add_sub_le_sum`: the data-dependent current with a
+  declared residual charge difference per cycle (nets outside the pairs, such as register outputs
+  that do not precharge).
+* `Cslib.Digital.DualRailNetlist.sum_abs_toDeclared_C`: the mismatch of a WDDL netlist's record
+  as a sum over its pairs.
 
 ## References
 
@@ -145,6 +151,20 @@ theorem abs_current_sub_le {Cmin Cmax : ℝ} (hC : ∀ j b, Cmin ≤ R.C j b ∧
           ⟨by linarith [hC j true, hC j false], by linarith [hC j true, hC j false]⟩
     _ = R.pairs * (Cmax - Cmin) := by simp [mul_sub]
 
+/-- **The data-dependent current with a declared residual.** If the hardware current on each of
+two data values is the record's current plus a pulse train of residual charges whose per-cycle
+differences are at most `X ≥ 0` on every cycle `k < K` (for example the charge of nets outside
+the record's pairs, such as register outputs that do not precharge), the two currents differ by at
+most `((∑ j, |C j true - C j false|) * V + X) * P`. -/
+theorem abs_current_add_sub_le_sum {res₀ res₁ : ℕ → ℝ} {X : ℝ} (hX : 0 ≤ X)
+    (hres : ∀ k < R.K, |res₀ k - res₁ k| ≤ X) (d d' : α) (t : ℝ) :
+    |(R.current d t + pulseTrain res₀ R.pulse R.T R.K t) -
+        (R.current d' t + pulseTrain res₁ R.pulse R.T R.K t)| ≤
+      ((∑ j, |R.C j true - R.C j false|) * R.V + X) * R.P := by
+  rw [add_sub_add_comm, add_mul]
+  exact (abs_add_le _ _).trans
+    (add_le_add (R.abs_current_sub_le_sum d d' t) (abs_pulseTrain_sub_le hX hres (R.overlap_le t)))
+
 variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [Finite p]
   {S : LTISystem n m p} {j : m} {d₀ d₁ : α} {u₀ u₁ : ℝ → m → ℝ} {x₀ x₁ : ℝ → n → ℝ}
   {Cmin Cmax ε : ℝ}
@@ -155,8 +175,8 @@ other inputs being the same, from the same state. If the gain from input `j` to 
 most `ε` (`|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`), the outputs at `i` sampled at `d` times `τ k ≥ 0`
 differ by at most `d * (ε * I)²` in squared Euclidean norm, with
 `I = (number of pairs) * (Cmax - Cmin) * V * P`: the bound
-`LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single` for the current bound
-`abs_current_sub_le`. -/
+`Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single` for the current
+bound `abs_current_sub_le`. -/
 theorem sum_sq_output_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
     (hx₁ : S.IsSolutionOn u₁ x₁ (Ici 0)) (hu₀ : ContinuousOn u₀ (Ici 0))
     (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
@@ -168,7 +188,7 @@ theorem sum_sq_output_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
     (hτ : ∀ k, 0 ≤ τ k) :
     ∑ k, ((S.C *ᵥ x₀ (τ k) + S.D *ᵥ u₀ (τ k)) i - (S.C *ᵥ x₁ (τ k) + S.D *ᵥ u₁ (τ k)) i) ^ 2 ≤
       d * (ε * (R.pairs * (Cmax - Cmin) * R.V * R.P)) ^ 2 :=
-  hx₀.sum_sq_output_sub_apply_le_of_single hx₁ hu₀ hu₁ h₀ hj
+  Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single hx₀ hx₁ hu₀ hu₁ h₀ hj
     (fun s hs => by rw [hR₀ s hs, hR₁ s hs]; exact R.abs_current_sub_le hC _ _ s) i hi hε hτ
 
 end DeclaredDualRail
@@ -214,6 +234,16 @@ exactly-one-rail-per-pair hypothesis, by `Cslib.Digital.DualRailNetlist.sum_risi
       ← List.ofFn_getElem_eq_map, List.sum_ofFn]
     refine sum_congr rfl fun j _ => ?_
     simp only [Fin.getElem_fin, ite_mul]
+
+/-- **The mismatch of a WDDL netlist's record, pair by pair**: the sum over the record's pairs of
+`|C j true - C j false|` is the sum over the netlist's pairs of `|C p.t - C p.f|`. -/
+theorem sum_abs_toDeclared_C (D : DualRailNetlist) (h : D.isWDDL = true) (C : ℕ → ℝ) {V : ℝ}
+    (hV : 0 ≤ V) (p : ℝ → ℝ) (T : ℝ) (K : ℕ) {P : ℝ}
+    (hP : ∀ t, ∑ k ∈ range K, |p (t - k * T)| ≤ P) :
+    ∑ j, |(D.toDeclared h C hV p T K hP).C j true - (D.toDeclared h C hV p T K hP).C j false| =
+      (D.pairs.map fun q => |C q.t - C q.f|).sum := by
+  rw [← List.ofFn_getElem_eq_map, List.sum_ofFn]
+  rfl
 
 end DualRailNetlist
 

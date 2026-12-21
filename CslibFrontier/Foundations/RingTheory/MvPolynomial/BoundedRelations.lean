@@ -25,9 +25,10 @@ relations with coefficients in extension fields.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset Matrix
+open _root_.MvPolynomial Finset _root_.Matrix
+open Cslib.ForMathlib.Matrix (mem_rowSpan_iff_annihilates_kernel exists_prime_preserving_rowSpan)
 
 variable {ι σ : Type*} [Fintype ι]
 
@@ -41,7 +42,7 @@ private theorem coeffMatrix_mulVec_eq_zero_iff {K : Type*} [Field K]
   · intro h
     ext d
     simp only [coeff_sum, coeff_C_mul, coeff_map, Int.coe_castRingHom,
-      AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      AddMonoidAlgebra.coeff_zero, zero_apply]
     by_cases hd : d ∈ s
     · simpa [mulVec, dotProduct, mul_comm] using congrFun h ⟨d, hd⟩
     · apply sum_eq_zero
@@ -70,7 +71,7 @@ private theorem exists_prime_preserving_linear_relations (P : ι → MvPolynomia
     simpa using (A.map (Int.castRingHom ℚ)).rank_le_card_height
   have hb' := lt_of_le_of_lt (Nat.mul_le_mul_left E (Nat.mul_le_mul (Nat.factorial_le hr)
     (Nat.pow_le_pow_right hB hr))) hb
-  obtain ⟨p, hp, hpb, hpE, hrow⟩ := A.exists_prime_preserving_rowSpan B b E
+  obtain ⟨p, hp, hpb, hpE, hrow⟩ := exists_prime_preserving_rowSpan A B b E
     (fun d i => hcoeff i d) hE hb'
   refine ⟨p, hp, hpb, hpE, ?_⟩
   have hu : (fun i => (u i : ℚ)) ∈ Submodule.span ℚ (Set.range (A.map (Int.castRingHom ℚ)).row) :=
@@ -224,4 +225,4 @@ theorem exists_prime_preserving_bounded_relations {τ L : Type*} [Finite τ] [Fi
   rw [hsum, eval_sum_monomial c T v]
   exact h K v hY
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
