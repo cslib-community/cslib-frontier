@@ -82,6 +82,7 @@ Original 3-layer formalization grounded in [BoyleCouteauGilboaIshaiKohlScholl201
   has an active bit in any `RingBitDecomp`.
 * `Cslib.Crypto.Protocols.VOLE.silentVoleExec_correct_prob`,
   `Cslib.Crypto.Protocols.VOLE.silentVoleExec_correct`,
+  `Cslib.Crypto.Protocols.VOLE.silentVoleRealization_valid_fail_le_ennreal`,
   `Cslib.Crypto.Protocols.VOLE.silentVoleRealization_valid_fail_le`: general-`failProb` and
   support correctness of Forward Silent-VOLE.
 * `Cslib.Crypto.Protocols.VOLE.silentVole_fsSender_eval_real_eq`,
@@ -287,6 +288,26 @@ theorem silentVoleExec_correct (pow2 : Fin dDelta → F)
     PMF.toOuterMeasure_apply_eq_zero_iff] at hle
   exact not_not.mp (Set.disjoint_left.mp hle hout)
 
+/-- **Realization Correctness in `ℝ≥0∞` (general `failProb`):** `(silentVoleRealization ...).exec`
+violates `VOLECorrelation.Valid` with probability at most `ot1.failProb + t * ot2.failProb`
+(stated directly in `ℝ≥0∞`, matching `VOLERealization` consumers). -/
+theorem silentVoleRealization_valid_fail_le_ennreal [Fintype F]
+    (bd : RingBitDecomp F dDelta) (G1 : PRG.Generator Seed1 (Fin t → F))
+    (ot1 : BaseOTScheme dDelta Seed1 TrS1 TrR1)
+    (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
+    (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
+    (H : Matrix (Fin m) (Fin (t * 2 ^ dPprf)) F) (uDist : ProbComp (Fin t → F)) :
+    (ProbComp.eval (silentVoleRealization bd G1 ot1 G2 leaf ot2 H uDist).exec).toOuterMeasure
+        {out | ¬out.corr.Valid} ≤
+      (ot1.failProb + (t : ℝ≥0) * ot2.failProb : ℝ≥0) := by
+  simp only [silentVoleRealization, ProbComp.eval_bind, ProbComp.eval_pure, ENNReal.coe_add,
+    ENNReal.coe_mul, ENNReal.coe_natCast]
+  refine PMF.toOuterMeasure_bind_le _ _ _ fun Δ => PMF.toOuterMeasure_bind_le _ _ _ fun α =>
+    PMF.toOuterMeasure_bind_le _ _ _ fun uBase => ?_
+  change ((ProbComp.eval _).map _).toOuterMeasure _ ≤ _
+  rw [PMF.toOuterMeasure_map_apply]
+  exact silentVoleExec_correct_prob_ennreal bd.pow2 G1 ot1 G2 leaf ot2 H (bd.bits Δ) α uBase
+
 /-- **Realization Correctness (general `failProb`):** `(silentVoleRealization ...).exec` violates
 `VOLECorrelation.Valid` with probability at most `ot1.failProb + t * ot2.failProb`. -/
 theorem silentVoleRealization_valid_fail_le [Fintype F]
@@ -298,16 +319,8 @@ theorem silentVoleRealization_valid_fail_le [Fintype F]
     ((ProbComp.eval (silentVoleRealization bd G1 ot1 G2 leaf ot2 H uDist).exec).toOuterMeasure
         {out | ¬out.corr.Valid}).toNNReal ≤
       ot1.failProb + t * ot2.failProb := by
-  have hle :
-      (ProbComp.eval (silentVoleRealization bd G1 ot1 G2 leaf ot2 H uDist).exec).toOuterMeasure
-        {out | ¬out.corr.Valid} ≤
-      (ot1.failProb : ℝ≥0∞) + (t : ℝ≥0∞) * (ot2.failProb : ℝ≥0∞) := by
-    simp only [silentVoleRealization, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine PMF.toOuterMeasure_bind_le _ _ _ fun Δ => PMF.toOuterMeasure_bind_le _ _ _ fun α =>
-      PMF.toOuterMeasure_bind_le _ _ _ fun uBase => ?_
-    change ((ProbComp.eval _).map _).toOuterMeasure _ ≤ _
-    rw [PMF.toOuterMeasure_map_apply]
-    exact silentVoleExec_correct_prob_ennreal bd.pow2 G1 ot1 G2 leaf ot2 H (bd.bits Δ) α uBase
+  have hle := silentVoleRealization_valid_fail_le_ennreal bd G1 ot1 G2 leaf ot2 H uDist
+  simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast] at hle
   ennreal_to_nnreal using hle
 
 end Correctness

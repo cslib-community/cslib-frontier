@@ -97,8 +97,9 @@ Original 3-layer formalization grounded in [BoyleCouteauGilboaIshaiKohlScholl201
   `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsRecv_eval_ideal_eq`: intermediate hybrid evaluation
   identities reused by the uniform strict-PPT layer.
 * `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptSenderAdvantage_le`,
-  `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptReceiverAdvantage_le`: concrete
-  `F_sVOLE` corrupted-sender and corrupted-receiver security bounds for Reverse-Gilboa Silent-VOLE.
+  `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptReceiverAdvantage_le`,
+  `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptReceiverAdvantage_le_of_closeTo`:
+  concrete and statistical (`CloseTo`) `F_sVOLE` security bounds for Reverse-Gilboa Silent-VOLE.
 
 ## References
 
@@ -733,6 +734,72 @@ theorem revSilentVole_fsVoleCorruptReceiverAdvantage_le [NeZero dDelta]
     rw [revSilentVole_fsRecv_eval_hyb1_eq, ← revSilentVole_fsRecv_eval_hyb2_eq]
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
   · exact le_rfl
+
+/-- **Statistical (`CloseTo`) `F_sVOLE` Corrupted VOLE-Receiver Security Bound (Reverse-Gilboa
+Silent-VOLE):** specializes `revSilentVole_fsVoleCorruptReceiverAdvantage_le` to caller-supplied
+total-variation bounds `εOT1`, `εOT2`, `εLPN` on Layer-1/Layer-2 OT-sender privacy and
+regular-noise ring dual-LPN (satisfiable statistically in the non-compressive / high-entropy
+regime, e.g., `t ≥ m`). -/
+theorem revSilentVole_fsVoleCorruptReceiverAdvantage_le_of_closeTo [NeZero dDelta]
+    (bd : RingBitDecomp F dDelta) (ot1 : BaseOTScheme dDelta F TrS1 TrR1)
+    (simOT1S : (Fin dDelta → Bool → F) → ProbComp TrS1)
+    (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
+    (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
+    (simOT2S : (Fin dPprf → Bool → BitString κ) → ProbComp TrS2)
+    (H : Matrix (Fin m) (Fin (t * 2 ^ dPprf)) F) (uDist : ProbComp (Fin t → F))
+    {εOT1 εOT2 εLPN : ℝ≥0}
+    (hOT1 : ∀ m γ, CloseTo
+      ((ProbComp.eval (ot1.exec m γ)).map fun r => (r.senderTranscript, r.chosen))
+      ((ProbComp.eval (simOT1S m)).map fun trS => (trS, fun i => m i (γ i))) εOT1)
+    (hOT2 : ∀ m γ, CloseTo
+      ((ProbComp.eval (ot2.exec m γ)).map fun r => (r.senderTranscript, r.chosen))
+      ((ProbComp.eval (simOT2S m)).map fun trS => (trS, fun i => m i (γ i))) εOT2)
+    (hLPN : CloseTo
+      ((PMF.uniformOfFintype (Fin t → BitString dPprf)).bind fun α =>
+        (ProbComp.eval uDist).map fun uBase => H *ᵥ regularSparseVec α uBase)
+      (PMF.uniformOfFintype (Fin m → F)) εLPN)
+    (D : VOLECorrelation F m ×
+      RevSilentVOLEReceiverTrace dDelta t κ F TrS1 TrS2 → ProbComp Bool) :
+    fsVoleCorruptReceiverAdvantage
+        (revSilentVoleRealization bd ot1 G2 leaf ot2 H uDist)
+        (revSilentVoleFsReceiverSim bd simOT1S G2 leaf simOT2S H) D ≤
+      (t : ℝ≥0) * εOT1 + (t : ℝ≥0) * εOT2 + εLPN := by
+  have hClose {α : Type} {μ ν : PMF α} {ε : ℝ≥0} (h : CloseTo μ ν ε) (f : α → Game) :
+      Game.advantage (μ.bind f) (ν.bind f) ≤ ε := by
+    have h1 := h.bind_left f {true}
+    have h2 := h.symm.bind_left f {true}
+    simp only [PMF.toOuterMeasure_apply_singleton] at h1 h2
+    rw [← ENNReal.coe_le_coe, Game.advantage, NNReal.nnDist_eq, ENNReal.coe_max, ENNReal.coe_sub,
+      ENNReal.coe_sub, ENNReal.coe_toNNReal ((μ.bind f).apply_ne_top _),
+      ENNReal.coe_toNNReal ((ν.bind f).apply_ne_top _)]
+    exact max_le (tsub_le_iff_left.mpr h1) (tsub_le_iff_left.mpr h2)
+  have hTsum {α : Type} (p : PMF α) {f : α → ℝ≥0} {B : ℝ≥0} (h : ∀ a, f a ≤ B) :
+      ∑' a, (p a).toNNReal * f a ≤ B :=
+    (advantage_bind_le_tsum_step p (fun _ => PMF.pure false) (fun _ => PMF.pure false)
+      fun a => ⟨by simp, h a⟩).2
+  have hAvg {α : Type} [Fintype α] [Nonempty α] (f : α → ℝ≥0) (B : ℝ≥0) (hf : ∀ a, f a ≤ B) :
+      (∑ a : α, f a) / Fintype.card α ≤ B :=
+    (div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mpr
+      ((Finset.sum_le_card_nsmul Finset.univ f B fun a _ => hf a).trans_eq (by simp [mul_comm]))
+  have hOT {d : ℕ} {Msg TrS TrR : Type} {ot : BaseOTScheme d Msg TrS TrR}
+      {simS : (Fin d → Bool → Msg) → ProbComp TrS} {m : Fin d → Bool → Msg} {γ : Fin d → Bool}
+      {ε : ℝ≥0}
+      (h : CloseTo
+        ((ProbComp.eval (ot.exec m γ)).map fun r => (r.senderTranscript, r.chosen))
+        ((ProbComp.eval (simS m)).map fun trS => (trS, fun i => m i (γ i))) ε)
+      (D' : TrS × (Fin d → Msg) → ProbComp Bool) : ot.corruptSenderAdvantage simS m γ D' ≤ ε := by
+    simpa only [BaseOTScheme.corruptSenderAdvantage, pmf_norm, PMF.bind_map] using
+      hClose h fun x => ProbComp.eval (D' x)
+  refine (revSilentVole_fsVoleCorruptReceiverAdvantage_le bd ot1 simOT1S G2 leaf ot2 simOT2S H
+      uDist D).trans ?_
+  refine hTsum _ fun Δ => add_le_add (add_le_add
+    (hTsum _ fun _ => hTsum _ fun _ => sum_fin_le _ εOT1 fun _ =>
+      hAvg _ εOT1 fun _ => hOT (hOT1 _ _) _)
+    (hTsum _ fun _ => hTsum _ fun _ => hTsum _ fun _ => hTsum _ fun _ =>
+      sum_fin_le _ εOT2 fun _ => hAvg _ εOT2 fun _ => hOT (hOT2 _ _) _)) ?_
+  simpa only [ringDualLPNReal, ringDualLPNIdeal, pmf_norm, ProbComp.eval_uniform,
+    PMF.bind_map] using hClose hLPN fun x =>
+    ProbComp.eval (revSvToRingDualLPNDist bd simOT1S G2 leaf simOT2S H D Δ x)
 
 end ReverseHybrids
 
