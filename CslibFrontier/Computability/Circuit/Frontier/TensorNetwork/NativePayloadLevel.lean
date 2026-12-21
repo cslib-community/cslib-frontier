@@ -95,11 +95,11 @@ structure Tables where
     S.rate.num.toNat, (-S.rate.num).toNat, S.rate.den, S.allowance]
 
 /-- Position of a caller argument in the shared register file. -/
-@[expose] def arg (j : Fin 11) : Fin 53 := ⟨38 + j.val, by have := j.isLt; omega⟩
+@[expose] def arg (j : Fin 11) : Fin 53 := ⟨38 + j.val, by omega⟩
 
 /-- Per-row arithmetic budget. It is independent of the guessed words and of acceptance. -/
-def RowFits {K : Type*} {I : Type} {S : ShrinkGrid K} {count : ℕ} (idx : S.GuessIndex count I)
-    (w : ℕ) (i : Fin count) : Prop :=
+@[expose] def RowFits {K : Type*} {I : Type} {S : ShrinkGrid K} {count : ℕ}
+    (idx : S.GuessIndex count I) (w : ℕ) (i : Fin count) : Prop :=
   let old := idx.demand i
   let u := gridCopies old S.resolution S.power
   let W := u * S.power + u * (S.shape (idx.direction i)).bound
@@ -165,64 +165,37 @@ theorem exec {K : Type*} {I : Type} {S : ShrinkGrid K} {count w : ℕ} (idx : S.
   let cfg (z : Data 53) := (∀ j, z.regs (arg j) = arguments S count T j) ∧
     z.regs one = 1 ∧ z.regs four = 4 ∧ z.regs eight = 8
   have unit := big.of_le (by decide : 1 ≤ 8)
-  have first : ∃ a, ExecWithin w init x a 5 ∧ cfg a ∧ a.regs index = 0 ∧
+  have argRange : ∀ j, 38 ≤ (arg j).val ∧ (arg j).val < 49 := by decide
+  obtain ⟨a, beginRun, r1, r4, r8, zero, yes, am⟩ : ∃ a, ExecWithin w init x a 5 ∧
+      a.regs one = 1 ∧ a.regs four = 4 ∧ a.regs eight = 8 ∧ a.regs index = 0 ∧
       a.regs result = 1 ∧ a.mem = x.mem := by
     wram_exec [init, unit, big.of_le (by decide : 4 ≤ 8), big]
-    refine ⟨⟨?_, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-    · intro j
-      have hj := j.isLt
-      have ne (k : Fin 53) (hk : k.val < 38 ∨ 49 ≤ k.val) : arg j ≠ k := by
-        intro h
-        have eq := congrArg Fin.val h
-        change 38 + j.val = k.val at eq
-        omega
-      simpa only [Data.set, Function.update_of_ne (ne index (by decide)),
-        Function.update_of_ne (ne one (by decide)), Function.update_of_ne (ne four (by decide)),
-        Function.update_of_ne (ne eight (by decide)), Function.update_of_ne (ne result (by decide))]
-        using args j
-  obtain ⟨a, beginRun, ready, zero, yes, am⟩ := first
-  suffices run : ∃ y, ExecWithin w (.loop (.lt index limit) visit) a y (216 * count + 2) ∧
-      cfg y ∧ y.regs index = count ∧ (y.regs result = 0 ∨ y.regs result = 1) ∧
-      (y.regs result = 1 ↔ ∀ i, legal i) ∧
-      (∀ (i : Fin count) (j : Fin 8), y.mem (T.widths + i.val * 8 + j.val) = width i j) ∧
-      ∀ k, k < T.widths ∨ T.widths + count * 8 ≤ k → y.mem k = a.mem k by
-    obtain ⟨y, loop, _, _, bit, ok, saved, frame⟩ := run
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have ready : cfg a := ⟨fun j => (beginRun.regs_eq (Code.preserves_of_preservesAllPred
+    (P := fun r => 38 ≤ r.val ∧ r.val < 49) (by decide) _ (argRange j))).trans (args j),
+    r1, r4, r8⟩
+  refine (ExecWithin.loop_checkRows (w := w) (ticks := 214) visit index limit result a T.widths
+    width legal cfg ready zero yes (fun _ h => h.1 0) ?step).imp ?_
+  swap
+  · rintro y ⟨loop, _, _, bit, ok, saved, frame⟩
     rw [am] at frame
-    refine ⟨y, (beginRun.seq loop).mono (by omega), ?_, saved, frame⟩
-    cases parsed : (PayloadCodec.ofIndex idx).read words with
-    | some child =>
-      apply ok.mpr
-      intro i
-      change LegalPayload _ _ _ _ _ _ _ _ (words i)
-      rw [← (PayloadCodec.ofIndex_read_eq_some idx words child).mp parsed i]
-      exact (idx.rows child i).property
-    | none =>
-      apply bit.resolve_right
-      intro hit
-      let rows := fun i => (⟨words i, ok.mp hit i⟩ : {v // LegalPayload _ _ _ _ _ _ _ _ v})
-      have found := (PayloadCodec.ofIndex_read_eq_some idx words (idx.rows.symm rows)).mpr
-        (fun i => congrArg (fun t => (t i).val) (idx.rows.apply_symm_apply rows))
-      simp [parsed] at found
-  refine ExecWithin.loop_checkRows (ticks := 214) visit index limit result a T.widths
-    width legal cfg ready zero yes (fun _ h => h.1 0) ?_
-  intro i z cur valid oldBit frame
+    refine ⟨(beginRun.seq loop).mono (by omega), ?_, saved, frame⟩
+    have decoded := ok.trans (PayloadCodec.ofIndex_read_isSome_iff idx words).symm
+    rcases bit with h | h <;> simp [h] at decoded ⊢ <;> simp [decoded]
+  rintro i z cur ⟨params, rone, rfour, reight⟩ oldBit frame
   rw [am] at frame
-  obtain ⟨params, rone, rfour, reight⟩ := valid
-  have hi := i.isLt
   let start := T.guesses + i.val * 8
   let dst' := T.widths + i.val * 8
   let record := T.descriptors + i.val * 4
-  have di : record + 4 ≤ T.widths := by dsimp [record]; omega
-  have si : start + 8 ≤ T.widths := by dsimp [start]; omega
-  have ti : dst' + 8 ≤ T.widths + count * 8 := by dsimp [dst']; omega
-  have endFit := room.of_le (Nat.le_add_right T.widths (count * 8))
+  have di : record + 4 ≤ T.widths := by omega
+  have si : start + 8 ≤ T.widths := by omega
+  have ti : dst' + 8 ≤ T.widths + count * 8 := by omega
   have fit (a : ℕ) (ha : a ≤ T.widths + count * 8) : Fits w a := room.of_le ha
   have install : ∃ s, ExecWithin w setup z s 12 ∧ s.mem = z.mem ∧
       s.regs p = record ∧ s.regs b = S.resolution ∧ s.regs n = S.power ∧
       s.regs src = start ∧ s.regs dst = dst' ∧ s.regs grid = T.shapes ∧
       s.regs plus = S.rate.num.toNat ∧ s.regs minus = (-S.rate.num).toNat ∧
       s.regs divReg = S.rate.den ∧ s.regs slack = S.allowance := by
-    apply WP.exists_execWithin
     have rDesc : z.regs desc = T.descriptors := params 1
     have rIn : z.regs input = T.guesses := params 2
     have rOut : z.regs output = T.widths := params 3
@@ -233,31 +206,25 @@ theorem exec {K : Type*} {I : Type} {S : ShrinkGrid K} {count w : ℕ} (idx : S.
   have kept (k : ℕ) (hk : k < T.widths) : s.mem k = x.mem k :=
     (congrFun sm k).trans (frame k (.inl hk))
   have shape : NativeGridAdmission.Holds S.resolution
-      (fun z => (S.shape z).bound) T.shapes s.mem := by
-    intro dir
-    have bound := List.mul_add_lt_sq (dir .ab).isLt (dir .cd).isLt
-    exact (kept _ (by omega)).trans (gridTable dir)
-  have answers := descs i
-  have abAt := (kept (record + 1) (by omega)).trans answers.1
-  have cdAt := (kept (record + 3) (by omega)).trans answers.2
+      (fun z => (S.shape z).bound) T.shapes s.mem := fun dir =>
+    (kept _ ((Nat.add_lt_add_left (List.mul_add_lt_sq (dir .ab).isLt (dir .cd).isLt) _).trans_le
+      gridBefore)).trans (gridTable dir)
+  have abAt := (kept (record + 1) (by omega)).trans (descs i).1
+  have cdAt := (kept (record + 3) (by omega)).trans (descs i).2
   have raw (j : Fin 8) : s.mem (start + j.val) = words i j :=
-    kept _ (by have := j.isLt; omega)
+    kept _ (by omega)
   obtain ⟨df, lf, rf⟩ := budget i
   have row := NativeGridAdmission.exec (idx.demand i) (idx.direction i) (idx.direction_eq i)
     (fun z => (S.shape z).bound) (s.comap bank) pc pb pn abAt cdAt ps pd pt
     ppos pneg pden pa shape
-    powPos S.rate.den_pos (endFit.of_le (by omega)) (endFit.of_le gridBefore)
+    powPos S.rate.den_pos (fit _ (by omega)) (fit _ (by omega))
     (si.trans (Nat.le_add_right ..)) (room.of_le ti) df lf rf
   obtain ⟨t, run, ⟨pass, thisBit, values, outside⟩, leave⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective 37 16) row
-  have stable (k : Fin 53) (hk : 37 ≤ k.val) : t.regs k = z.regs k := by
-    have disjoint (l : Fin 37) (he : bank l = k) : False := by
-      have := congrArg Fin.val he
-      change l.val = k.val at this
-      omega
-    apply (leave k disjoint).trans
-    exact pre.regs_eq
-      (Code.preserves_of_preservesAllPred (P := fun r => 37 ≤ r.val) (by decide) k hk)
+  have stable (k : Fin 53) (hk : 37 ≤ k.val) : t.regs k = z.regs k :=
+    (leave k fun l eq => (Nat.not_lt_of_ge hk)
+      (eq ▸ (show (bank l).val < 37 from l.isLt))).trans
+      (pre.regs_eq (Code.preserves_of_writeEnd (by decide) hk))
   have tiReg : t.regs index = i.val := (stable _ (by decide)).trans cur
   have oldResult : t.regs result = z.regs result := stable _ (by decide)
   have unitT := (stable one (by decide)).trans rone
@@ -269,31 +236,22 @@ theorem exec {K : Type*} {I : Type} {S : ShrinkGrid K} {count w : ℕ} (idx : S.
     rcases oldBit with h|h <;> rcases thisBit with hb|hb <;> simp [h, hb]
   have fitsBit : Fits w (z.regs result * t.regs bit) :=
     unit.of_le (by rcases totalBit with h|h <;> omega)
-  have ix := room.of_le (show i.val + 1 ≤ _ by omega)
   obtain ⟨y, tail, inc, out, tm⟩ : ∃ y, ExecWithin w next t y 2 ∧
       y.regs index = i.val + 1 ∧ y.regs result = z.regs result * t.regs bit ∧ y.mem = t.mem := by
-    wram_exec [next, oldResult, tiReg, unitT, fitsBit, ix]
+    wram_exec [next, oldResult, tiReg, unitT, fitsBit, fit]
     exact ⟨rfl, rfl, rfl⟩
   have keep (k : Fin 53) (hk : 38 ≤ k.val ∧ k.val < 52) : y.regs k = z.regs k :=
     (tail.regs_eq (Code.preserves_of_preservesAllPred
       (P := fun r => 38 ≤ r.val ∧ r.val < 52) (by decide) k hk)).trans (stable k (by omega))
-  refine ⟨y, pre.seq (run.seq tail), ⟨fun j => (keep (arg j) (by
-    have h := j.isLt
-    change 38 ≤ 38 + j.val ∧ 38 + j.val < 52
-    omega)).trans (params j), (keep one (by decide)).trans rone,
-    (keep four (by decide)).trans rfour, (keep eight (by decide)).trans reight⟩,
-    inc, by rw [out]; exact totalBit, ?_, ?_, ?_⟩
+  refine ⟨y, pre.seq (run.seq tail), ⟨fun j => (keep (arg j)
+    ⟨(argRange j).1, (argRange j).2.trans (by decide)⟩).trans (params j),
+    (keep one (by decide)).trans rone, (keep four (by decide)).trans rfour,
+    (keep eight (by decide)).trans reight⟩, inc, out.symm ▸ totalBit, ?_, ?_, ?_⟩
   · rw [out, ← rowOK]
     rcases oldBit with h|h <;> simp [h]
   · intro c
-    rw [tm]
-    have v := values c
-    change t.mem (dst' + c.val) = copies i * S.power +
-      (if s.mem (start + c.val) ≤ _ then s.mem (start + c.val) else 0) at v
-    rw [raw] at v
-    exact v
+    simpa only [tm, Data.comap_mem, raw] using values c
   · intro k hk
-    rw [tm, ← sm]
-    exact outside k hk
+    exact (congrFun tm k).trans ((outside k hk).trans (congrFun sm k))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.NativePayloadLevel
