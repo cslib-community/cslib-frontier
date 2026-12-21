@@ -40,11 +40,6 @@ of the variables. A **cut** gate's polynomial, with the cut gates before it subs
 variable: a cut keeps polynomials small where a gate-level expansion would not be, at the product
 of two large intermediate polynomials that cancel later.
 
-**Bit vectors** (`Cslib.Digital.Anf.BV`): lists of polynomials, least significant bit first,
-denote numbers (`Cslib.Digital.Anf.BV.val`); `Cslib.Digital.Anf.bxor`, `Cslib.Digital.Anf.slice`,
-`Cslib.Digital.Anf.fit`, `Cslib.Digital.Anf.constBV` and tables of small functions
-(`Cslib.Digital.Anf.tab`, `Cslib.Digital.Anf.val_tab`) compute with them.
-
 The polynomials are kept in a complete binary tree (`Cslib.Digital.Anf.VTree`) addressed by the
 bits of the signal number; reading and writing are defined with the recursor, for kernel
 reduction.
@@ -52,7 +47,6 @@ reduction.
 ## Main results
 
 * `Cslib.Digital.Anf.eval_pxor`, `Cslib.Digital.Anf.eval_pmul`, `Cslib.Digital.Anf.eval_subst`.
-* `Cslib.Digital.Anf.val_bxor`, `Cslib.Digital.Anf.val_slice`, `Cslib.Digital.Anf.val_tab`.
 * `Cslib.Digital.Netlist.getD_faultySignals_gate`: a gate's value in one faulty cycle.
 * `Cslib.Digital.Netlist.passA_sound`: the polynomials of a pass are the signals' values.
 -/
@@ -66,7 +60,7 @@ namespace Cslib.Digital.Anf
 /-- **A complete binary tree of values**, addressed least significant bit first: the value at
 address `a` of `node t₀ t₁` is in `t₀` if `a` is even and in `t₁` if it is odd, at address
 `a / 2`. -/
-inductive VTree (α : Type) where
+inductive VTree (α : Type*) where
   /-- A value. -/
   | leaf (v : α)
   /-- The even and the odd addresses. -/
@@ -74,7 +68,7 @@ inductive VTree (α : Type) where
 
 namespace VTree
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- The value at address `a`. -/
 noncomputable def get (t : VTree α) : ℕ → α :=
@@ -186,164 +180,6 @@ theorem eval_lookupP {d : ℕ} {ρ : ℕ → Bool} {T : VTree (Option Poly)} (h 
     · simp
     · exact h.2 v hv p hg
 
-
-/-! ### Bit vectors of polynomials -/
-
-/-- **A bit vector of polynomials**, least significant bit first: a symbolic natural number. -/
-abbrev BV := List Poly
-
-/-- The number a bit vector of polynomials denotes. -/
-def BV.val (ρ : ℕ → Bool) (v : BV) : ℕ := v.foldr (fun p n => (Poly.eval ρ p).toNat + 2 * n) 0
-
-@[simp] theorem BV.val_nil (ρ : ℕ → Bool) : BV.val ρ [] = 0 := rfl
-
-@[simp] theorem BV.val_cons (ρ : ℕ → Bool) (p : Poly) (v : BV) :
-    BV.val ρ (p :: v) = (Poly.eval ρ p).toNat + 2 * BV.val ρ v := rfl
-
-theorem BV.testBit_val (ρ : ℕ → Bool) : ∀ (v : BV) (i : ℕ),
-    (BV.val ρ v).testBit i = Poly.eval ρ (v.getD i zero)
-  | [], i => by simp
-  | p :: v, 0 => by
-    simp only [BV.val_cons, List.getD_cons_zero, Nat.testBit_zero]
-    cases Poly.eval ρ p <;> simp [Nat.add_mod]
-  | p :: v, i + 1 => by
-    have h2 : ((Poly.eval ρ p).toNat + 2 * BV.val ρ v) / 2 = BV.val ρ v := by
-      cases Poly.eval ρ p <;> simp; omega
-    rw [BV.val_cons, Nat.testBit_succ, h2, BV.testBit_val ρ v i]
-    rfl
-
-theorem BV.val_lt (ρ : ℕ → Bool) : ∀ v : BV, BV.val ρ v < 2 ^ v.length
-  | [] => by simp
-  | p :: v => by
-    have := BV.val_lt ρ v
-    rw [BV.val_cons, List.length_cons, pow_succ]
-    cases Poly.eval ρ p <;> simp <;> omega
-
-/-- Two bit vectors with the same bits in every position denote the same number. -/
-theorem BV.val_eq_of_getD {ρ ρ' : ℕ → Bool} {v w : BV}
-    (h : ∀ i, Poly.eval ρ (v.getD i zero) = Poly.eval ρ' (w.getD i zero)) :
-    BV.val ρ v = BV.val ρ' w :=
-  Nat.eq_of_testBit_eq fun i => by rw [BV.testBit_val, BV.testBit_val, h]
-
-/-- The value depends only on the bits' values. -/
-theorem BV.val_congr {ρ ρ' : ℕ → Bool} {v w : BV} (h : v.map (Poly.eval ρ) = w.map (Poly.eval ρ')) :
-    BV.val ρ v = BV.val ρ' w := by
-  induction v generalizing w with
-  | nil => cases w <;> simp_all
-  | cons p v ih =>
-    cases w with
-    | nil => simp at h
-    | cons q w =>
-      simp only [List.map_cons, List.cons.injEq] at h
-      rw [BV.val_cons, BV.val_cons, h.1, ih h.2]
-
-/-- Bitwise sum. -/
-def bxor : BV → BV → BV
-  | [], w => w
-  | v, [] => v
-  | p :: v, q :: w => pxor p q :: bxor v w
-
-theorem getD_bxor (ρ : ℕ → Bool) : ∀ (v w : BV) (i : ℕ),
-    Poly.eval ρ ((bxor v w).getD i zero) =
-      (Poly.eval ρ (v.getD i zero) ^^ Poly.eval ρ (w.getD i zero))
-  | [], w, i => by simp [bxor]
-  | _ :: _, [], i => by simp [bxor]
-  | p :: v, q :: w, 0 => by simp [bxor]
-  | p :: v, q :: w, i + 1 => by
-    simp only [bxor, List.getD_cons_succ]
-    exact getD_bxor ρ v w i
-
-@[simp] theorem val_bxor (ρ : ℕ → Bool) (v w : BV) :
-    BV.val ρ (bxor v w) = BV.val ρ v ^^^ BV.val ρ w :=
-  Nat.eq_of_testBit_eq fun i => by
-    rw [Nat.testBit_xor, BV.testBit_val, BV.testBit_val, BV.testBit_val, getD_bxor]
-
-/-- The low `w` bits, padded with zeros. -/
-def fit (w : ℕ) (v : BV) : BV := (v ++ List.replicate w zero).take w
-
-@[simp] theorem length_fit (w : ℕ) (v : BV) : (fit w v).length = w := by
-  simp [fit]
-
-@[simp] theorem val_fit (ρ : ℕ → Bool) (w : ℕ) (v : BV) :
-    BV.val ρ (fit w v) = BV.val ρ v % 2 ^ w :=
-  Nat.eq_of_testBit_eq fun i => by
-    rw [Nat.testBit_mod_two_pow, BV.testBit_val, BV.testBit_val, fit]
-    by_cases hi : i < w
-    · simp only [hi, decide_true, Bool.true_and]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi, ← List.getD_eq_getElem?_getD]
-      rcases Nat.lt_or_ge i v.length with h | h
-      · rw [List.getD_append _ _ _ _ h]
-      · rw [List.getD_append_right _ _ _ _ h, List.getD_eq_default _ _ h]
-        have : (List.replicate w zero).getD (i - v.length) zero = zero := by
-          rw [List.getD_eq_getElem?_getD, List.getElem?_replicate]; split <;> rfl
-        rw [this]
-    · simp only [hi, decide_false, Bool.false_and]
-      rw [List.getD_eq_default _ _ (by simp; omega)]
-      rfl
-
-/-- Bits `lo` to `lo + w - 1`. -/
-def slice (lo w : ℕ) (v : BV) : BV := fit w (v.drop lo)
-
-@[simp] theorem val_drop (ρ : ℕ → Bool) (lo : ℕ) (v : BV) :
-    BV.val ρ (v.drop lo) = BV.val ρ v >>> lo :=
-  Nat.eq_of_testBit_eq fun i => by
-    rw [Nat.testBit_shiftRight, BV.testBit_val, BV.testBit_val, List.getD_eq_getElem?_getD,
-      List.getElem?_drop, ← List.getD_eq_getElem?_getD]
-
-@[simp] theorem val_slice (ρ : ℕ → Bool) (lo w : ℕ) (v : BV) :
-    BV.val ρ (slice lo w v) = (BV.val ρ v >>> lo) % 2 ^ w := by
-  simp [slice]
-
-@[simp] theorem val_append (ρ : ℕ → Bool) (v w : BV) :
-    BV.val ρ (v ++ w) = BV.val ρ v + 2 ^ v.length * BV.val ρ w := by
-  induction v with
-  | nil => simp
-  | cons p v ih =>
-    rw [List.cons_append, BV.val_cons, BV.val_cons, ih, List.length_cons, pow_succ]
-    ring
-
-/-- The bits of a number, as constants. -/
-def constBV (x : ℕ) : BV := (List.range (Nat.log2 x + 1)).map fun i => cond (x.testBit i) one zero
-
-@[simp] theorem val_constBV (ρ : ℕ → Bool) (x : ℕ) : BV.val ρ (constBV x) = x :=
-  Nat.eq_of_testBit_eq fun i => by
-    rw [BV.testBit_val, constBV]
-    rcases Nat.lt_or_ge i (Nat.log2 x + 1) with h | h
-    · rw [List.getD_eq_getElem _ _ (by simpa using h), List.getElem_map, List.getElem_range]
-      cases x.testBit i <;> simp
-    · rw [List.getD_eq_default _ _ (by simpa using h)]
-      simp only [eval_zero]
-      symm
-      apply Nat.testBit_lt_two_pow
-      rcases Nat.eq_zero_or_pos x with rfl | hx
-      · simp
-      · calc x < 2 ^ (Nat.log2 x + 1) := Nat.lt_log2_self
-          _ ≤ 2 ^ i := Nat.pow_le_pow_right (by norm_num) h
-
-/-- **A function of `wi` bits as a table**: the polynomials `T` of the function's output bits
-over the variables `0` to `wi - 1`, applied to the low `wi` bits of `v`. -/
-def tab (wi : ℕ) (T : BV) (v : BV) : BV :=
-  T.map (subst fun k => cond (Nat.blt k wi) (v.getD k zero) zero)
-
-/-- The value of a table: if the polynomials `T` compute `f` on every `wi`-bit input, `tab wi T`
-computes `f` on the low `wi` bits. -/
-theorem val_tab {wi : ℕ} {T : BV} {f : ℕ → ℕ} (hT : ∀ x < 2 ^ wi, BV.val x.testBit T = f x)
-    (ρ : ℕ → Bool) (v : BV) : BV.val ρ (tab wi T v) = f (BV.val ρ v % 2 ^ wi) := by
-  rw [← hT _ (Nat.mod_lt _ (by positivity))]
-  apply BV.val_congr
-  rw [tab, List.map_map]
-  apply List.map_congr_left
-  intro p _
-  simp only [Function.comp, eval_subst]
-  congr 1
-  funext k
-  rw [Nat.testBit_mod_two_pow, BV.testBit_val]
-  cases hk : Nat.blt k wi
-  · have : ¬ k < wi := by intro h; rw [← Nat.blt_eq] at h; simp [h] at hk
-    simp [this]
-  · have : k < wi := by rw [← Nat.blt_eq]; exact hk
-    simp [this]
-
 end Cslib.Digital.Anf
 
 namespace Cslib.Digital.Netlist
@@ -453,23 +289,6 @@ noncomputable def passA (d : ℕ) (gs : List (Op × List ℕ)) :
               (cond (Nat.beq (acts.headD 0) 1) (ih acts.tail (n + 1) p (T.set n (some p)) D)
                 (ih acts.tail (n + 1) p T D)))) gs
 
-/-- A tree of depth `d` holding the polynomials of a list of signals. -/
-noncomputable def treeOf (d : ℕ) (l : List (ℕ × Poly)) : VTree (Option Poly) :=
-  l.foldl (fun T e => T.set e.1 (some e.2)) (VTree.full none d)
-
-theorem sound_treeOf {d : ℕ} {ρ : ℕ → Bool} (l : List (ℕ × Poly))
-    (h : ∀ e ∈ l, e.1 < 2 ^ d ∧ Poly.eval ρ e.2 = ρ e.1) : Sound d ρ (treeOf d l) := by
-  unfold treeOf
-  suffices ∀ (l : List (ℕ × Poly)) T, Sound d ρ T → (∀ e ∈ l, e.1 < 2 ^ d ∧
-      Poly.eval ρ e.2 = ρ e.1) → Sound d ρ (l.foldl (fun T e => T.set e.1 (some e.2)) T) from
-    this l _ (sound_full d ρ) h
-  intro l
-  induction l with
-  | nil => intro T hT _; exact hT
-  | cons e l ih =>
-    intro T hT hl
-    exact ih _ (hT.set (hl e (by simp)).1 (hl e (by simp)).2) fun e' he' => hl e' (by simp [he'])
-
 theorem eval_gateP (ρ : ℕ → Bool) (f : ℕ → Poly) {args : List ℕ}
     (hf : ∀ w ∈ args, Poly.eval ρ (f w) = ρ w) :
     ∀ (op : Op) (p : Poly), gateP op (args.map f) = some p →
@@ -480,19 +299,49 @@ theorem eval_gateP (ρ : ℕ → Bool) (f : ℕ → Poly) {args : List ℕ}
     subst h <;>
     simp_all [interpretation]
 
+/-- **One gate's polynomial is sound**: when the gate's operands are earlier signals, the
+polynomial `gateA` gives it has the gate's value in one cycle, if the fault map leaves the gate
+unchanged, the tree `T` is sound and `prev` is the value of the signal before the gate. -/
+theorem eval_gateA (N : Netlist) {d : ℕ} (m : ℕ → Bool → Bool) (u : BitString N.inputs)
+    (x : BitString N.regs) {j : ℕ} {g : Op × List ℕ} (hg : N.gates[j]? = some g)
+    (hm : m (N.inputs + N.regs + j) = id) {prev : Poly} {T : VTree (Option Poly)}
+    (hT : Sound d (fun w => (N.faultySignals m u x).getD w false) T)
+    (hprev : ∀ w, w + 1 = N.inputs + N.regs + j →
+      Poly.eval (fun w => (N.faultySignals m u x).getD w false) prev =
+        (N.faultySignals m u x).getD w false)
+    {p : Poly} (hp : gateA d (N.inputs + N.regs + j) prev T g = some p) :
+    Poly.eval (fun w => (N.faultySignals m u x).getD w false) p =
+      (N.faultySignals m u x).getD (N.inputs + N.regs + j) false := by
+  unfold gateA at hp
+  cases hall : g.2.all (Nat.blt · (N.inputs + N.regs + j))
+  · rw [hall, Bool.cond_false] at hp
+    cases hp
+  rw [hall, Bool.cond_true] at hp
+  have hargs : ∀ a ∈ g.2, a < N.inputs + N.regs + j := fun a ha => by
+    simpa [Nat.blt_eq] using List.all_eq_true.1 hall a ha
+  have hop : ∀ w ∈ g.2, Poly.eval (fun w => (N.faultySignals m u x).getD w false)
+      (opndA d (N.inputs + N.regs + j) prev T w) = (N.faultySignals m u x).getD w false := by
+    intro w _
+    unfold opndA
+    cases hb : Nat.beq (w + 1) (N.inputs + N.regs + j)
+    · exact eval_lookupP hT w
+    · exact hprev w (Nat.eq_of_beq_eq_true hb)
+  rw [eval_gateP _ _ hop g.1 p hp, getD_faultySignals_gate N m u x hg hargs, hm, id]
+
 /-- **The pass is sound**: with the values of the signals of one cycle under the fault map `m`,
 every stored polynomial (of a gate evaluated, and of a cut gate) has the value of its signal, if
-`m` leaves the gates passed unchanged, the trees start sound and `prev` is the value of the signal
-before the first gate. -/
+`m` leaves the gates the pass evaluates unchanged, the trees start sound and `prev` is the value of
+the signal before the first gate (when there is one). -/
 theorem passA_sound (N : Netlist) {d : ℕ} (hd : N.signalCount ≤ 2 ^ d) (m : ℕ → Bool → Bool)
     (u : BitString N.inputs) (x : BitString N.regs) :
     ∀ (gs : List (Op × List ℕ)) (j : ℕ) (acts : List ℕ) (prev : Poly)
       (T D : VTree (Option Poly)), N.gates.drop j = gs →
-      (∀ i < gs.length, m (N.inputs + N.regs + j + i) = id) →
+      (∀ i < gs.length, acts.getD i 0 ≠ 0 → m (N.inputs + N.regs + j + i) = id) →
       Sound d (fun w => (N.faultySignals m u x).getD w false) T →
       Sound d (fun w => (N.faultySignals m u x).getD w false) D →
-      (Poly.eval (fun w => (N.faultySignals m u x).getD w false) prev =
-        (N.faultySignals m u x).getD (N.inputs + N.regs + j - 1) false) →
+      (∀ w, w + 1 = N.inputs + N.regs + j →
+        Poly.eval (fun w => (N.faultySignals m u x).getD w false) prev =
+          (N.faultySignals m u x).getD w false) →
       Sound d (fun w => (N.faultySignals m u x).getD w false)
           (passA d gs acts (N.inputs + N.regs + j) prev T D).1 ∧
         Sound d (fun w => (N.faultySignals m u x).getD w false)
@@ -500,66 +349,62 @@ theorem passA_sound (N : Netlist) {d : ℕ} (hd : N.signalCount ≤ 2 ^ d) (m : 
   set ρ := fun w => (N.faultySignals m u x).getD w false with hρ
   intro gs
   induction gs with
-  | nil => intro j acts prev T D _ _ hT hD _; exact ⟨hT, hD⟩
+  | nil =>
+    intro j acts prev T D _ _ hT hD _
+    exact ⟨hT, hD⟩
   | cons g gs ih =>
     intro j acts prev T D hdrop hF hT hD hprev
     have hg : N.gates[j]? = some g := by
-      rw [← List.head?_drop, hdrop]; rfl
+      rw [← List.head?_drop, hdrop]
+      rfl
     have hj : j < N.gates.length := (List.getElem?_eq_some_iff.1 hg).1
-    have hn : N.inputs + N.regs + j < 2 ^ d := by unfold signalCount at hd; omega
+    have hn : N.inputs + N.regs + j < 2 ^ d := by
+      unfold signalCount at hd
+      omega
     have hrest : N.gates.drop (j + 1) = gs := by
-      rw [← List.drop_drop, hdrop]; rfl
-    have hF' : ∀ i < gs.length, m (N.inputs + N.regs + (j + 1) + i) = id := fun i hi => by
+      rw [← List.drop_drop, hdrop]
+      rfl
+    have hF' : ∀ i < gs.length, acts.tail.getD i 0 ≠ 0 →
+        m (N.inputs + N.regs + (j + 1) + i) = id := fun i hi ha => by
       rw [show N.inputs + N.regs + (j + 1) + i = N.inputs + N.regs + j + (i + 1) by omega]
-      exact hF (i + 1) (by simp; omega)
-    have ih' := fun acts prev T D => ih (j + 1) acts prev T D hrest hF'
+      refine hF (i + 1) (by rw [List.length_cons]; omega) ?_
+      cases acts
+      · exact ha
+      · exact ha
+    have ih' := fun prev T D => ih (j + 1) acts.tail prev T D hrest hF'
     rw [show N.inputs + N.regs + (j + 1) = N.inputs + N.regs + j + 1 by omega] at ih'
-    have hlook : ∀ T', Sound d ρ T' → Poly.eval ρ (lookupP d T' (N.inputs + N.regs + j)) =
-        ρ (N.inputs + N.regs + j) := fun T' h => eval_lookupP h _
-    have hpv : ∀ T' p, Sound d ρ T' → Poly.eval ρ p = ρ (N.inputs + N.regs + j) →
-        Poly.eval ρ p = (N.faultySignals m u x).getD (N.inputs + N.regs + j + 1 - 1) false := by
-      intro T' p _ hp; rw [hp]; rfl
+    have hnext : ∀ p, Poly.eval ρ p = ρ (N.inputs + N.regs + j) →
+        ∀ w, w + 1 = N.inputs + N.regs + j + 1 →
+          Poly.eval ρ p = (N.faultySignals m u x).getD w false := by
+      intro p hp w hw
+      rw [hp, show w = N.inputs + N.regs + j by omega]
+    have hlook := hnext _ (eval_lookupP hT (N.inputs + N.regs + j))
     change Sound d ρ (passA d (g :: gs) acts _ prev T D).1 ∧
       Sound d ρ (passA d (g :: gs) acts _ prev T D).2
     unfold passA
     simp only
-    cases Nat.beq (acts.headD 0) 0
+    cases ha : Nat.beq (acts.headD 0) 0
     · simp only [Bool.cond_false]
       rcases hga : gateA d (N.inputs + N.regs + j) prev T g with _ | p
-      · exact ih' _ _ T D hT hD (hpv T _ hT (hlook T hT))
-      · have hall : g.2.all (Nat.blt · (N.inputs + N.regs + j)) = true := by
-          unfold gateA at hga; cases h : g.2.all (Nat.blt · (N.inputs + N.regs + j)) <;>
-            simp_all
-        have hargs : ∀ a ∈ g.2, a < N.inputs + N.regs + j := fun a ha => by
-          simpa [Nat.blt_eq] using List.all_eq_true.1 hall a ha
-        have hgp : gateP g.1 (g.2.map (opndA d (N.inputs + N.regs + j) prev T)) = some p := by
-          unfold gateA at hga; rw [hall] at hga; exact hga
-        have hop : ∀ w ∈ g.2, Poly.eval ρ (opndA d (N.inputs + N.regs + j) prev T w) = ρ w := by
-          intro w hw
-          unfold opndA
-          cases hb : Nat.beq (w + 1) (N.inputs + N.regs + j)
-          · exact eval_lookupP hT w
-          · have : w = N.inputs + N.regs + j - 1 := by
-              have := Nat.eq_of_beq_eq_true hb; omega
-            simp only [Bool.cond_true]; rw [hprev, this]
-        have hp : Poly.eval ρ p = ρ (N.inputs + N.regs + j) := by
-          rw [eval_gateP ρ _ hop g.1 p hgp]
-          change _ = (N.faultySignals m u x).getD _ false
-          have hF0 : m (N.inputs + N.regs + j) = id := hF 0 (by simp)
-          rw [getD_faultySignals_gate N m u x hg hargs, hF0, id]
+      · exact ih' _ T D hT hD hlook
+      · have h0 : acts.getD 0 0 ≠ 0 := by
+          rw [show acts.getD 0 0 = acts.headD 0 by cases acts <;> rfl]
+          exact Nat.ne_of_beq_eq_false ha
+        have hp : Poly.eval ρ p = ρ (N.inputs + N.regs + j) :=
+          eval_gateA N m u x hg (hF 0 (by simp) h0) hT hprev hga
         simp only
         cases Nat.beq (acts.headD 0) 3
         · simp only [Bool.cond_false]
           cases Nat.beq (acts.headD 0) 1
-          · exact ih' _ _ T D hT hD (hpv T p hT hp)
-          · exact ih' _ _ _ D (hT.set hn hp) hD (hpv T p hT hp)
+          · exact ih' _ T D hT hD (hnext p hp)
+          · exact ih' _ _ D (hT.set hn hp) hD (hnext p hp)
         · simp only [Bool.cond_true]
-          refine ih' _ _ T _ hT (hD.set hn ?_) (hpv T _ hT (hlook T hT))
+          refine ih' _ T _ hT (hD.set hn ?_) hlook
           rw [eval_subst, ← hp]
           congr 1
           funext v
           exact eval_lookupP hD v
-    · exact ih' _ _ T D hT hD (hpv T _ hT (hlook T hT))
+    · exact ih' _ T D hT hD hlook
 
 /-! ### Example -/
 
@@ -582,8 +427,11 @@ private example (m : ℕ → Bool → Bool) (hm : ∀ i, 3 ≤ i → m i = id)
         m u x).getD 5 false := by
   have h := (passA_sound (Netlist.mk 3 [] [(.xor, [0, 1]), (.and, [3, 2]), (.xor, [4, 0])])
     (d := 3) (by decide) m u x _ 0 [1, 1, 1] (Anf.var 2) (VTree.full none 3) (VTree.full none 3)
-    rfl (fun i _ => hm _ (by simp [Netlist.regs])) (sound_full _ _) (sound_full _ _)
-    (by simp [Netlist.regs])).1
+    rfl (fun i _ _ => hm _ (by simp [Netlist.regs])) (sound_full _ _) (sound_full _ _)
+    (fun w hw => by
+      change w + 1 = 3 + 0 + 0 at hw
+      obtain rfl : w = 2 := by omega
+      exact eval_var _ _)).1
   exact h.2 5 (by norm_num) _ (by decide +kernel)
 
 end Cslib.Digital.Netlist
