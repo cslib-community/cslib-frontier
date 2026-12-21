@@ -106,8 +106,8 @@ def entryWord (T : Arrays) (j : ℕ) (mem : ℕ → ℕ) (v : ℕ) (e : Entry (2
     ((arc ^^^ localWord T j mem v a) ^^^ localWord T j mem u b) ^^^
       (if u < v then mem (T.offsets + u) else 0)
 
-variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} {T : Arrays} {mem : ℕ → ℕ}
+variable {n j r : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+    {T : Arrays} {mem : ℕ → ℕ}
 
 /-- Local word reads recover the selected local shift. -/
 theorem local_eq (graph : Graph A T mem) (v : Fin n) (a : Fin (2 ^ j + 1)) :
@@ -141,12 +141,13 @@ theorem arc_eq (graph : Graph A T mem) (v : Fin n) (i : Fin (2 ^ j) ⊕ Fin (2 ^
       rw [Nat.mul_comm src.1.val, Nat.mul_add_div (Nat.two_pow_pos j),
         Nat.div_eq_of_lt src.2.isLt, Nat.add_zero]
 
-/-- Reading this fixed-length row enumerates precisely the forbidden set used by
-the selected summand. Cells at and beyond the current vertex may still be dirty. -/
-theorem mem_iff (step : ShrinkVertexStep A B) (graph : Graph A T mem) (v : Fin n)
+/-- For any offset assignment, the row enumerates exactly the forbidden set at this vertex.
+Only earlier offsets must be stored. Later cells and the current cell may still be dirty. -/
+theorem mem_iff (offset : Fin n → Fin (tagBits (2 ^ j)) → ZMod 2)
+    (graph : Graph A T mem) (v : Fin n)
     (earlier : ∀ u : Fin n, u < v → mem (T.offsets + u.val) =
-      (zmodEquivFin _ (step.geometry.offset u)).val) (t : Fin (tagBits (2 ^ j)) → ZMod 2) :
-    let before := fun u => if u < v then step.geometry.offset u else 0
+      (zmodEquivFin _ (offset u)).val) (t : Fin (tagBits (2 ^ j)) → ZMod 2) :
+    let before := fun u => if u < v then offset u else 0
     t ∈ tagForbidden (incidences A.base) (incidenceShift A.base A.tagShift) (localShift A.tagShift)
       v before ↔ ∃ h : Fin (length (2 ^ j)),
         entryWord T j mem v.val ((numbering _).symm h) = (zmodEquivFin _ t).val := by
