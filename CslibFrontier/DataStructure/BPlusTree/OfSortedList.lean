@@ -7,10 +7,11 @@ Authors: Jesse Alama
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.BPlusTree.Height -- shake: keep
+public import CslibFrontier.DataStructure.BPlusTree.Height
 public import CslibFrontier.DataStructure.BPlusTree.Insert
 public import CslibFrontier.DataStructure.BPlusTree.Lookup
-public import CslibFrontier.DataStructure.BTree.OfSortedList
+public import CslibFrontier.DataStructure.MultiWay.OfSortedList
+import CslibFrontier.DataStructure.MultiWay.Basic
 
 /-!
 # Bulk loading of B+-trees
@@ -28,8 +29,8 @@ A level above the leaves is a first tree followed by `(separator, tree)` branche
 trees of one height. A round cuts the branches of a level into groups of `t - 1` to `2 * t - 1`
 branches with one branch between consecutive groups: each group becomes a node one level taller,
 and the separator of each branch between groups moves up, its child becoming the first child of
-the next node. This is the round of the classic loader `Cslib.DataStructure.BTree.ofSortedList`,
-and the group sizes are its `Cslib.DataStructure.BTree.groupSizes`. `packM` cuts a level by a list
+the next node. This instantiates the shared `Cslib.DataStructure.MultiWay` bulk-loading engine
+with group sizes `Cslib.DataStructure.MultiWay.groupSizes`. `packM` cuts a level by a list
 of sizes, and `buildM` runs rounds until at most `2 * t - 1` branches are left, which become the
 root. Below `2` the loader uses minimum degree `2`.
 
@@ -148,8 +149,8 @@ theorem packM_cons (visit : m Unit) (first : BPlusTree α β) (rest : List (Bran
 
 /-- Rounds of bulk loading at minimum degree `t`, at most `fuel` of them: a level with no
 branches is its first tree, a level with at most `2 * t - 1` branches becomes the root, and a
-longer one is cut by `Cslib.DataStructure.BTree.groupSizes` into the next level. Out of fuel, the
-level becomes one node. -/
+longer one is cut by `Cslib.DataStructure.MultiWay.groupSizes` into the next level. Out of fuel,
+the level becomes one node. -/
 @[expose] def buildM (t : ℕ) (visit : m Unit) (fuel : ℕ) (first : BPlusTree α β)
     (rest : List (Branch α β)) : m (BPlusTree α β) :=
   MultiWay.buildLevelM .node Branch.child (fun e c => (e.1, c)) t visit fuel first rest
@@ -169,7 +170,7 @@ theorem buildM_cons (t : ℕ) (visit : m Unit) (fuel : ℕ) (first : BPlusTree �
         | 0 => do visit; pure (.node first (e :: es))
         | fuel + 1 => do
           let p ← packM visit first (e :: es)
-            (BTree.groupSizes t (e :: es).length (e :: es).length)
+            (MultiWay.groupSizes t (e :: es).length (e :: es).length)
           buildM t visit fuel p.1 p.2) := by
   cases fuel <;> rfl
 
@@ -390,7 +391,7 @@ private theorem good_leafLevel (ht : 2 ≤ t) {l : List (α × β)}
       (by rw [sum_chunkSizes, List.length_drop])⟩
 
 /-- Bulk loading builds a tree of root shape at a minimum degree of at least `2`, for every
-list. -/
+list, instantiating `MultiWay.buildLevel_invariant` with the height-indexed invariant `Good t`. -/
 private theorem shaped_ofSortedList (ht : 2 ≤ t) (l : List (α × β)) :
     Shaped t (ofSortedList t l) := by
   rcases Nat.lt_or_ge (2 * t - 1) l.length with hlt | hle

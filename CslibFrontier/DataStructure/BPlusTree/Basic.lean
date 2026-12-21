@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.DataStructure.BTree.Basic
+import CslibFrontier.DataStructure.MultiWay.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.List.FoldrRec
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
@@ -290,7 +291,7 @@ theorem leavesRest_cons : leavesRest ((k, c) :: rest) = c.leaves ++ leavesRest r
 /-- The leaves of a list of branches are those of its children, in order. -/
 @[simp] theorem leavesRest_eq_flatMap :
     leavesRest rest = rest.flatMap fun e => e.child.leaves :=
-  MultiWay.flatMap_eq_of_rec leavesRest rfl (fun ⟨_, _⟩ _ => rfl) rest
+  ForMathlib.List.flatMap_eq_of_rec leavesRest rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- The entries of a leaf. -/
 @[simp] theorem toList_leaf : (leaf entries : BPlusTree α β).toList = entries := by
@@ -322,7 +323,7 @@ theorem heightRest_cons :
 
 private theorem heightRest_eq_foldr :
     heightRest rest = (rest.map fun e => e.child.height + 1).foldr max 0 :=
-  MultiWay.foldr_max_eq_of_rec heightRest rfl (fun ⟨_, _⟩ _ => rfl) rest
+  ForMathlib.List.foldr_map_eq_of_rec heightRest rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 private theorem height_node_eq_foldr :
     (node first rest).height =
@@ -345,7 +346,7 @@ theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, 
 /-- Mapping a list of branches maps each child and keeps the separators. -/
 @[simp] theorem mapRest_eq_map (f : β → γ) :
     mapRest f rest = rest.map fun e : Branch α β => (e.1, e.child.map f) :=
-  MultiWay.map_eq_of_rec (mapRest f) rfl (fun ⟨_, _⟩ _ => rfl) rest
+  ForMathlib.List.map_eq_of_rec (mapRest f) rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- A leaf has no children. -/
 @[simp] theorem children_leaf : (leaf entries : BPlusTree α β).children = [] := rfl
@@ -617,12 +618,12 @@ variable {rest : List (Branch α β)} {t n : ℕ}
 /-- `occupiedRest` checks every child among the branches with `occupied`. -/
 @[simp] theorem occupiedRest_eq_all :
     occupiedRest t rest = rest.all fun e => occupied t e.child :=
-  MultiWay.all_eq_of_rec (occupiedRest t) rfl (fun ⟨_, _⟩ _ => rfl) rest
+  ForMathlib.List.all_eq_of_rec (occupiedRest t) rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- `balancedRest n` checks that every child among the branches is balanced and of height `n`. -/
 @[simp] theorem balancedRest_eq_all :
     balancedRest n rest = rest.all fun e => balanced e.child && e.child.height == n :=
-  MultiWay.all_eq_of_rec (balancedRest n) rfl (fun ⟨_, _⟩ _ => rfl) rest
+  ForMathlib.List.all_eq_of_rec (balancedRest n) rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- `occupied` decides `Occupied`. -/
 @[simp] theorem occupied_iff : occupied t tr = true ↔ Occupied t tr := by
@@ -658,7 +659,7 @@ theorem belowLater_iff :
 /-- `separatedRest` checks every child among the branches with `separated`. -/
 @[simp] theorem separatedRest_eq_all :
     separatedRest rest = rest.all fun e => separated e.child :=
-  MultiWay.all_eq_of_rec separatedRest rfl (fun ⟨_, _⟩ _ => rfl) rest
+  ForMathlib.List.all_eq_of_rec separatedRest rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- `separated` decides `Separated`. -/
 @[simp] theorem separated_iff : separated tr = true ↔ Separated tr := by
