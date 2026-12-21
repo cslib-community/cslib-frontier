@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.ZModTwo.Binary
 
 /-!
 # Querying an old position's selected owner
@@ -127,23 +128,11 @@ private theorem tag_encode_bits {k : ℕ} (s : BitString k) :
   funext i
   exact bitEquiv.apply_symm_apply _
 
-/-- Adding two tags is bitwise XOR on their stored words. -/
-theorem tag_encode_add {k : ℕ} (t u : Fin k → ZMod 2) :
-    (zmodEquivFin k (t + u)).val =
-      (zmodEquivFin k t).val ^^^ (zmodEquivFin k u).val := by
-  have h : (fun i => bitEquiv ((t + u) i)) = (fun i => bitEquiv (t i)) + fun i => bitEquiv (u i) :=
-    funext fun i => bitEquiv.map_add _ _
-  exact (congrArg (fun z => (equivFin k z).val) h).trans (val_equivFin_add _ _)
-
 /-- The stored displacement of an outgoing arc contains its tag at this bit window. -/
 theorem tagShift_word (a : Fin n × Fin (2 ^ j)) :
     (zmodEquivFin _ (A.tagShift a)).val =
       window (equivFin _ (A.shift a)).val (2 * 2 ^ j + 1 + j) (tagBits (2 ^ j)) :=
   (congrArg Fin.val (tag_encode_bits _)).trans (tag_window _)
-
-/-- The all-zero tag has word value zero, including the zero-bit tag. -/
-theorem tag_encode_zero (k : ℕ) : (zmodEquivFin k 0).val = 0 := by
-  simpa only [zero_add, Nat.xor_self] using tag_encode_add (0 : Fin k → ZMod 2) 0
 
 /-- The four coordinates used to assign an old dart's bundle, read from its flat lane. -/
 theorem bundle_coordinates (b : BitString (shrinkBits j r)) (c : Fin (2 * 2 ^ j + 1)) :
@@ -204,7 +193,7 @@ theorem layoutOwner_eq_word (useSource : Bool) (x : Fin n) (b : BitString (shrin
   unfold ownerWord
   rw [hc]
   cases thick : mask (step.geometry.color x) <;> cases first : useSource <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, pack, val_equivFin_add, tag_encode_add,
+    simp only [Bool.false_eq_true, ↓reduceIte, pack, val_equivFin_add, val_zmodEquivFin_add,
       tag_encode_bits, t, g, tag_window, lane_window]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
