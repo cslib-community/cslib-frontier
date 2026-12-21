@@ -34,7 +34,7 @@ distinguisher `jucFixedCRSRun F m C Z draw` plus `(2 * m + 5) / 2 ^ κ`, via 6 h
    triple `(x • g, s • g, (x * s) • g)` via a single call to `jucFixedCRSRun`.
 3. `H₂ → H₃` (`≤ m / 2 ^ κ`): replace the `m` honest committer `F.sampleExp` draws with uniform
    `ZMod q` (`advantage_jucFixedCRS_sampleExp_uniform_le`).
-4. `H₃ = H₄` (`= 0`): exact PMF equality (`JointStateCRSInternal.eval_juc_H4_eq_H3`) via
+4. `H₃ = H₄` (`= 0`): exact PMF equality via
    `runWith_map_fst_simulation_of_invariant` lifting single-session
    `CRSCommitmentInternal.eval_H4_step` coordinatewise across `Fin m` via `PMF.piFin`.
 5. `H₄ → H₅` (`≤ m / 2 ^ κ`): replace `jucCRSSim`'s `m` uniform equivocation draws with
@@ -59,9 +59,6 @@ and the `Computational.EmulatesOn` theorem live in `UCJointStateCRS.Realize`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.JointStateCRS.JointStateCRSInternal.eval_juc_H4_eq_H3`: exact PMF
-  equality between the uniform-exponent multi-session simulator kernel `jucIdealSimStepWithPMFs`
-  and the uniform-exponent fixed-CRS kernel `jucFixedCRSStepWithPMFs` when `0 ∉ C`.
 * `Cslib.Crypto.Protocols.UC.JointStateCRS.advantage_jucCRS_honestCommitter_le`: concrete
   `DDHAdv + (2 * m + 5) / 2 ^ κ` advantage reduction for `0 ∉ C` (`C = ∅` and `C = {1}`) across
   arbitrary session count `m` and auxiliary-input sampler `draw`.
@@ -533,7 +530,7 @@ private theorem eval_juc_H4_step {F : PrimeOrderGroupFamily} {desc : F.Desc} {m 
 kernel `jucIdealSimStepWithPMFs` and the uniform-exponent fixed-CRS kernel
 `jucFixedCRSStepWithPMFs` when committer `0` is honest (`0 ∉ C`). Lifts single-session
 `CRSCommitmentInternal.eval_H4_step` coordinatewise across `Fin m` via `PMF.piFin`. -/
-theorem JointStateCRSInternal.eval_juc_H4_eq_H3 {F : PrimeOrderGroupFamily} {desc : F.Desc} {m : ℕ}
+private theorem eval_juc_H4_eq_H3 {F : PrimeOrderGroupFamily} {desc : F.Desc} {m : ℕ}
     (κ : ℕ) {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (prog : ProbOracleComp (JucCRSExecSpec m) Bool) :
     (ProbOracleComp.runWith

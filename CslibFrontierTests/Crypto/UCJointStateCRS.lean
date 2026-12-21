@@ -60,7 +60,7 @@ single static corruption set `C` across all `m` sessions, #1212, #8377, #5293):
    `{1}` advantage `> 1 / 2`, and `¬ IndistinguishableWithin` at `1 / 4` across all prime-order
    group families).
 9. **End-to-end concrete DDH reduction, strict-PPT distinguisher certificate, and computational UC
-   emulation witnesses (`Security.lean`, `Realize.lean`)**: checks `eval_juc_H4_eq_H3`,
+   emulation witnesses (`Security.lean`, `Realize.lean`)**: checks
    `isPPT_jucFixedCRSRun`, `advantage_jucCRS_honestCommitter_le`, `advantage_jucCRS_dummy_le`,
    `jucCRSDummyWitness_of_ddh`, `jucCRSWitness_of_ddh`, and `jucCRS_emulatesOn_admissible_of_ddh`
    on `schnorrGroups` / `constD23` at `m = 2` for both `dummyAdversary` (`jucConcreteEnv`) and
@@ -1295,8 +1295,6 @@ example (C : Finset (Fin 2)) :
 
 /-- Concrete end-to-end security and computational UC emulation witness at `m = 2` over
 `schnorrGroups`:
-- `JointStateCRSInternal.eval_juc_H4_eq_H3` equates the uniform-exponent two-session ideal and
-  fixed-CRS executions on `d23` (`C = ∅`);
 - `jucFixedCRSRun schnorrGroups 2 C jucConcreteEnv draw` is uniform strict PPT directly at
   `schnorrGroups` (`isPPT_jucFixedCRSRun`, with no unproved hypothesis) for every `C ⊆ Fin 2`;
 - `advantage_jucCRS_honestCommitter_le` and `advantage_jucCRS_dummy_le` hold concretely at
@@ -1309,19 +1307,7 @@ example (C : Finset (Fin 2)) :
   corruption sets `C ⊆ Fin 2`. -/
 example :
     let draw : Computational.Sampler := fun _ => pure [true, false]
-    (∀ κ (x s : ZMod (schnorrGroups.order d23)),
-      (ProbOracleComp.runWith
-          (JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
-            (fun _ => PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))))
-          (jucConcreteEnv κ [true, false])
-          (JointStateCRSInternal.jucSimInitHonest schnorrGroups d23 2 x s,
-            { secParam := κ, corrupted := ∅, sessions := fun _ => none })).map Prod.fst =
-        (ProbOracleComp.runWith
-          (JointStateCRSInternal.jucFixedCRSStepWithPMFs schnorrGroups d23
-            (crsOfExponents schnorrGroups d23 x s (x * s)) ∅
-            (fun _ => PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))))
-          (jucConcreteEnv κ [true, false]) (JucCRSState.empty 2)).map Prod.fst) ∧
-      (∀ C : Finset (Fin 2), (jucFixedCRSRun schnorrGroups 2 C jucConcreteEnv draw).IsPPT) ∧
+    (∀ C : Finset (Fin 2), (jucFixedCRSRun schnorrGroups 2 C jucConcreteEnv draw).IsPPT) ∧
       (∀ C : Finset (Fin 2), (0 : Fin 2) ∉ C → ∀ κ,
         Game.advantage
             ((draw κ).eval.bind fun z =>
@@ -1377,8 +1363,7 @@ example :
     ⟨fun _ => 1, PolyBounded.const 1, fun _ _ _ x _ => by
       cases x.1 <;> simp only [WordInterface.net, boolPort, encBool_apply,
         List.length_singleton, le_refl]⟩
-  exact ⟨fun κ _ _ => JointStateCRSInternal.eval_juc_H4_eq_H3 κ (Finset.notMem_empty 0) _,
-    fun C => isPPT_jucFixedCRSRun schnorrGroups 2 C jucConcreteEnv_isPPT hdraw,
+  exact ⟨fun C => isPPT_jucFixedCRSRun schnorrGroups 2 C jucConcreteEnv_isPPT hdraw,
     fun C h0 κ => advantage_jucCRS_honestCommitter_le schnorrGroups constD23 2 h0
       jucConcreteEnv draw κ,
     fun C κ => advantage_jucCRS_dummy_le schnorrGroups constD23 2 C jucConcreteEnv draw κ,
