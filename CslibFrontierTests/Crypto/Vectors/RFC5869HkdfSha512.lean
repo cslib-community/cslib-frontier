@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Primitives.ByteString.Bits
 import CslibFrontier.Crypto.Primitives.KDF.HKDF
 
 /-!
@@ -360,53 +361,52 @@ theorem rfc5869_hkdfSha512_tamper_sensitivity :
 
 /-! ### 6. Bit-level `hkdfExpandBits` concrete checkpoint bridged to `HMAC.hmacSHA512Bytes` -/
 
-private def bytesToBitsBE (bs : List Byte) : List Bool :=
-  bs.flatMap fun b => counterByteBits b.val
-
-private def bitsToBytesBE : List Bool → List Byte
-  | b7 :: b6 :: b5 :: b4 :: b3 :: b2 :: b1 :: b0 :: rest =>
-    let bit (b : Bool) : ℕ := if b then 1 else 0
-    let v := bit b7 * 128 + bit b6 * 64 + bit b5 * 32 + bit b4 * 16 +
-      bit b3 * 8 + bit b2 * 4 + bit b1 * 2 + bit b0
-    ⟨v % 256, Nat.mod_lt _ (by decide)⟩ :: bitsToBytesBE rest
-  | _ => []
-
 private def hmacSHA512Bits (k m : List Bool) : List Bool :=
-  bytesToBitsBE (HMAC.hmacSHA512Bytes (bitsToBytesBE k) (bitsToBytesBE m))
+  match bitsToBytesBE? k, bitsToBytesBE? m with
+  | some kb, some mb => bytesToBitsBE (HMAC.hmacSHA512Bytes kb mb)
+  | _, _ => []
 
-/-- Concrete bit-level `hkdfExpandBits` and `counterByteBits` checkpoint: instantiating
-`hkdfExpandBits` with `HMAC.hmacSHA512Bytes` over big-endian byte-aligned bitstrings reproduces
-the exact 2-block `82`-byte (`656`-bit) `HKDF-SHA-512` TC1-shape OKM and a non-byte-aligned
-`13`-bit prefix of `T(1)`. -/
+/-- Concrete bit-level `hkdfExpandBits` and `counterByteBits` checkpoint: verifies exact alignment
+between `counterByteBits` and canonical `Cslib.Crypto.byteBitsBE` (`0x01`, `0x02`), and confirms
+that instantiating `hkdfExpandBits` with `HMAC.hmacSHA512Bytes` via canonical `bytesToBitsBE` and
+`bitsToBytesBE?` reproduces the exact 2-block `82`-byte (`656`-bit) `HKDF-SHA-512` TC1-shape OKM
+and a non-byte-aligned `13`-bit prefix of `T(1)`. -/
 theorem rfc5869_hkdfExpandBits_sha512_checkpoint :
+    counterByteBits 1 = byteBitsBE 0x01 ∧
+    counterByteBits 2 = byteBitsBE 0x02 ∧
     counterByteBits 1 = [false, false, false, false, false, false, false, true] ∧
     counterByteBits 2 = [false, false, false, false, false, false, true, false] ∧
     hkdfExpandBits hmacSHA512Bits (bytesToBitsBE tc1PRK) (bytesToBitsBE tc1Info) 2 512 656 =
       bytesToBitsBE tc1OKM82 ∧
     hkdfExpandBits hmacSHA512Bits (bytesToBitsBE tc1PRK) (bytesToBitsBE tc1Info) 1 512 13 =
       (bytesToBitsBE tc1T1).take 13 := by
-  have hk : bitsToBytesBE (bytesToBitsBE tc1PRK) = tc1PRK := by decide +kernel
-  have hm1 : bitsToBytesBE (bytesToBitsBE tc1Info ++ counterByteBits 1) =
-      tc1Info ++ [0x01] := by decide +kernel
-  have hm2 : bitsToBytesBE (bytesToBitsBE tc1T1 ++ bytesToBitsBE tc1Info ++ counterByteBits 2) =
-      tc1T1 ++ tc1Info ++ [0x02] := by decide +kernel
-  have htake1 : (bytesToBitsBE tc1T1).take 512 = bytesToBitsBE tc1T1 := by decide +kernel
-  have htake2 : (bytesToBitsBE tc1T2).take 512 = bytesToBitsBE tc1T2 := by decide +kernel
+  have hc1 : counterByteBits 1 = byteBitsBE 0x01 := by decide
+  have hc2 : counterByteBits 2 = byteBitsBE 0x02 := by decide
+  have hm1 : bytesToBitsBE tc1Info ++ counterByteBits 1 = bytesToBitsBE (tc1Info ++ [0x01]) := by
+    simp only [hc1, bytesToBitsBE_append, bytesToBitsBE, List.append_nil]
+  have hm2 : bytesToBitsBE tc1T1 ++ bytesToBitsBE tc1Info ++ counterByteBits 2 =
+      bytesToBitsBE (tc1T1 ++ tc1Info ++ [0x02]) := by
+    simp only [hc2, bytesToBitsBE_append, bytesToBitsBE, List.append_nil]
+  have htake1 : (bytesToBitsBE tc1T1).take 512 = bytesToBitsBE tc1T1 :=
+    List.take_of_length_le (by simp only [length_bytesToBitsBE]; decide)
+  have htake2 : (bytesToBitsBE tc1T2).take 512 = bytesToBitsBE tc1T2 :=
+    List.take_of_length_le (by simp only [length_bytesToBitsBE]; decide)
   have hstep1 :
       expandBitsStep hmacSHA512Bits (bytesToBitsBE tc1PRK) (bytesToBitsBE tc1Info) 512
         ⟨0, [], []⟩ = ⟨1, bytesToBitsBE tc1T1, bytesToBitsBE tc1T1⟩ := by
     simp only [expandBitsStep, hmacSHA512Bits, List.nil_append, show (0 : ℕ) + 1 = 1 from rfl,
-      hk, hm1, tc1_block1_eq, htake1]
+      hm1, bitsToBytesBE?_bytesToBitsBE, tc1_block1_eq, htake1]
   have hstep2 :
       expandBitsStep hmacSHA512Bits (bytesToBitsBE tc1PRK) (bytesToBitsBE tc1Info) 512
         ⟨1, bytesToBitsBE tc1T1, bytesToBitsBE tc1T1⟩ =
       ⟨2, bytesToBitsBE tc1T2, bytesToBitsBE tc1T1 ++ bytesToBitsBE tc1T2⟩ := by
     simp only [expandBitsStep, hmacSHA512Bits, show (1 : ℕ) + 1 = 2 from rfl,
-      hk, hm2, tc1_block2_eq, htake2]
-  refine ⟨by decide, by decide, ?_, ?_⟩
+      hm2, bitsToBytesBE?_bytesToBitsBE, tc1_block2_eq, htake2]
+  refine ⟨hc1, hc2, by decide, by decide, ?_, ?_⟩
   · simp only [hkdfExpandBits, Function.iterate_succ_apply, Function.iterate_zero_apply,
-      hstep1, hstep2]
-    decide +kernel
+      hstep1, hstep2, ← bytesToBitsBE_append]
+    rw [show tc1T1 ++ tc1T2 = tc1OKM82 ++ (tc1T1 ++ tc1T2).drop 82 by decide,
+      bytesToBitsBE_append, List.take_left' (by simp only [length_bytesToBitsBE]; decide)]
   · simp only [hkdfExpandBits, Function.iterate_one, hstep1]
 
 end CslibFrontierTests.Crypto.Vectors.RFC5869HkdfSha512

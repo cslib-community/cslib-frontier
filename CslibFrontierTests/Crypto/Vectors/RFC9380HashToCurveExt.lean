@@ -78,6 +78,25 @@ private theorem expandXmdSHA256_96_eq {msg dst b0 b1 b2 b3 : List Byte}
     show ((32 == 0) : Bool) = false by decide, Bool.false_eq_true, ↓reduceIte,
     h1, h2, hrem, hlib, hb0, hb1, expandXmdLoop, hc2, hc3, hb2, hb3, htake]
 
+private theorem expandXmd_twoBlock_eq {hash : List Byte → List Byte} {bIn sIn len : ℕ}
+    {msg dst b0 b1 b2 lib : List Byte}
+    (hbIn : ((bIn == 0) : Bool) = false)
+    (hdst : dst.length ≤ 255)
+    (h1 : ¬ ((len + bIn - 1) / bIn > 255 ∨ len > 65535 ∨ dst.length > 255))
+    (h2 : (((len + bIn - 1) / bIn == 0) : Bool) = false)
+    (hrem : (len + bIn - 1) / bIn - 1 = 1)
+    (hlib : (i2osp 2 len).getD [] = lib)
+    (hb0 : hash (List.replicate sIn 0 ++ msg ++ lib ++ [0x00] ++
+      (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩])) = b0)
+    (hb1 : hash (b0 ++ [0x01] ++
+      (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩])) = b1)
+    (hb2 : hash (xorBytes b0 b1 ++ [0x02] ++
+      (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩])) = b2) :
+    expandMessageXmd hash bIn sIn msg dst len = some ((b1 ++ b2).take len) := by
+  have hc2 : (⟨2 % 256, Nat.mod_lt _ (by decide)⟩ : Byte) = 0x02 := rfl
+  simp only [expandMessageXmd, normalizeDstXmd_of_le _ hdst, hbIn, Bool.false_eq_true, ↓reduceIte,
+    h1, h2, hrem, hlib, hb0, hb1, expandXmdLoop, hc2, hb2]
+
 private theorem expandXmdSHA512_128_eq {msg dst b0 b1 b2 : List Byte}
     (hdst : dst.length ≤ 255)
     (hb0 : SHA2.sha512Bytes (List.replicate 128 0 ++ msg ++ [0x00, 0x80] ++ [0x00] ++
@@ -88,26 +107,17 @@ private theorem expandXmdSHA512_128_eq {msg dst b0 b1 b2 : List Byte}
       (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩])) = b2)
     (htake : (b1 ++ b2).take 128 = b1 ++ b2) :
     expandMessageXmdSHA512 msg dst 128 = some (b1 ++ b2) := by
-  have h1 : ¬ ((128 + 64 - 1) / 64 > 255 ∨ 128 > 65535 ∨ dst.length > 255) := by omega
-  have h2 : (((128 + 64 - 1) / 64 == 0) : Bool) = false := by decide
-  have hrem : (128 + 64 - 1) / 64 - 1 = 1 := by decide
-  have hlib : (i2osp 2 128).getD [] = [0x00, 0x80] := by decide
-  have hc2 : (⟨2 % 256, Nat.mod_lt _ (by decide)⟩ : Byte) = 0x02 := rfl
-  simp only [expandMessageXmdSHA512, expandMessageXmd, normalizeDstXmd_of_le _ hdst,
-    show ((64 == 0) : Bool) = false by decide, Bool.false_eq_true, ↓reduceIte,
-    h1, h2, hrem, hlib, hb0, hb1, expandXmdLoop, hc2, hb2, htake]
+  rw [expandMessageXmdSHA512, expandXmd_twoBlock_eq (by decide) hdst (by omega) (by decide)
+    (by decide) (by decide) hb0 hb1 hb2, htake]
 
-private theorem expandXmdSHA512_oversize32_eq {msg dst dstNorm b0 b1 : List Byte}
-    (hover : ¬ dst.length ≤ 255)
-    (hnorm : SHA2.sha512Bytes (oversizeDstPrefix ++ dst) = dstNorm)
+private theorem expandXmdSHA512_32_eq {msg dst dstNorm b0 b1 : List Byte}
+    (hnd : normalizeDstXmd SHA2.sha512Bytes dst = dstNorm)
     (hnormLen : dstNorm.length ≤ 255)
     (hb0 : SHA2.sha512Bytes (List.replicate 128 0 ++ msg ++ [0x00, 0x20] ++ [0x00] ++
       (dstNorm ++ [⟨dstNorm.length % 256, Nat.mod_lt _ (by decide)⟩])) = b0)
     (hb1 : SHA2.sha512Bytes (b0 ++ [0x01] ++
       (dstNorm ++ [⟨dstNorm.length % 256, Nat.mod_lt _ (by decide)⟩])) = b1) :
     expandMessageXmdSHA512 msg dst 32 = some (b1.take 32) := by
-  have hnd : normalizeDstXmd SHA2.sha512Bytes dst = dstNorm := by
-    simp only [normalizeDstXmd, ite_eq_right hover, hnorm]
   have h1 : ¬ ((32 + 64 - 1) / 64 > 255 ∨ 32 > 65535 ∨ dstNorm.length > 255) := by omega
   have h2 : (((32 + 64 - 1) / 64 == 0) : Bool) = false := by decide
   have hrem : (32 + 64 - 1) / 64 - 1 = 0 := by decide
@@ -531,18 +541,9 @@ theorem rfc9380_k3_sha512_oversize_dst_256B :
       k3Long32B1 := by
     decide +kernel
   have hexpLong : expandMessageXmdSHA512 [] dstK3Long 32 = some k3Long32Out :=
-    expandXmdSHA512_oversize32_eq hover hsha (by decide) hb0 hb1
-  have hexpNorm : expandMessageXmdSHA512 [] dstK3LongNorm 32 = some k3Long32Out := by
-    have hnd : normalizeDstXmd SHA2.sha512Bytes dstK3LongNorm = dstK3LongNorm :=
-      normalizeDstXmd_of_le _ (by decide)
-    have h1 : ¬ ((32 + 64 - 1) / 64 > 255 ∨ 32 > 65535 ∨ dstK3LongNorm.length > 255) := by decide
-    have h2 : (((32 + 64 - 1) / 64 == 0) : Bool) = false := by decide
-    have hrem : (32 + 64 - 1) / 64 - 1 = 0 := by decide
-    have hlib : (i2osp 2 32).getD [] = [0x00, 0x20] := by decide
-    simp only [expandMessageXmdSHA512, expandMessageXmd, hnd,
-      show ((64 == 0) : Bool) = false by decide, Bool.false_eq_true, ↓reduceIte,
-      h1, h2, hrem, hlib, hb0, hb1, expandXmdLoop]
-    rfl
+    expandXmdSHA512_32_eq hnorm (by decide) hb0 hb1
+  have hexpNorm : expandMessageXmdSHA512 [] dstK3LongNorm 32 = some k3Long32Out :=
+    expandXmdSHA512_32_eq (normalizeDstXmd_of_le _ (by decide)) (by decide) hb0 hb1
   exact ⟨hlen, hnorm, hexpLong, hexpNorm⟩
 
 /-! ### 3. Single-map `encodeToCurve` vs. `hashToCurve` separation and 1-bit tamper checks -/
@@ -590,17 +591,9 @@ theorem rfc9380_encodeToCurve_ne_hashToCurve_vec3 :
       (dstJ11 ++ [⟨dstJ11.length % 256, Nat.mod_lt _ (by decide)⟩])) = j11V3EncB2 := by
     decide +kernel
   have hexp : expandMessageXmdSHA256 j11V3Msg dstJ11 48 =
-      some ((j11V3EncB1 ++ j11V3EncB2).take 48) := by
-    have h1 : ¬ ((48 + 32 - 1) / 32 > 255 ∨ 48 > 65535 ∨ dstJ11.length > 255) := by decide
-    have h2 : (((48 + 32 - 1) / 32 == 0) : Bool) = false := by decide
-    have hrem : (48 + 32 - 1) / 32 - 1 = 1 := by decide
-    have hlib : (i2osp 2 48).getD [] = [0x00, 0x30] := by decide
-    have hc2 : (⟨2 % 256, Nat.mod_lt _ (by decide)⟩ : Byte) = 0x02 := rfl
-    have hnd : normalizeDstXmd SHA2.sha256Bytes dstJ11 = dstJ11 :=
-      normalizeDstXmd_of_le _ (by decide)
-    simp only [expandMessageXmdSHA256, expandMessageXmd, hnd,
-      show ((32 == 0) : Bool) = false by decide, Bool.false_eq_true, ↓reduceIte,
-      h1, h2, hrem, hlib, hb0, hb1, expandXmdLoop, hc2, hb2]
+      some ((j11V3EncB1 ++ j11V3EncB2).take 48) :=
+    expandXmd_twoBlock_eq (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide) hb0 hb1 hb2
   have h2f : hashToFieldPrime expandMessageXmdSHA256 p256P 48 dstJ11 j11V3Msg 1 =
       some [j11V3EncU0] := by
     simp only [hashToFieldPrime, show 1 * 48 = 48 by decide, hexp]
