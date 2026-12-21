@@ -264,35 +264,6 @@ private example :
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (Turing.MultiTapeTM.ComputableInPolyTime.const [])
 
-private example :
-    Cslib.Probability.IsPPTOn Cslib.Crypto.LWE.Trapdoor.encGenTrapInput
-      Cslib.Crypto.LWE.Trapdoor.encGenTrapWord
-      (fun p : Cslib.Crypto.LWE.Trapdoor.GenTrapInput =>
-        Cslib.Crypto.LWE.Trapdoor.genTrapWord p.n p.mbar p.w p.η p.tagWord) :=
-  Cslib.Crypto.LWE.Trapdoor.isPPTOn_genTrapWord_input
-
-private example :
-    Turing.MultiTapeTM.ComputableInPolyTime
-      (fun p : Cslib.Crypto.LWE.Trapdoor.GenTrapInput × List (List ℤ) × List Bool =>
-        Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord p.1.n p.1.mbar p.1.w p.1.tagWord p.2.1 p.2.2)
-      (Turing.MultiTapeTM.encProd Cslib.Crypto.LWE.Trapdoor.encGenTrapInput
-        (Turing.MultiTapeTM.encProd Cslib.Crypto.LWE.Trapdoor.encTrapdoorIntMat
-          Turing.MultiTapeTM.encBits))
-      (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encIntBin) := by
-  fun_prop
-
-private example :
-    Turing.MultiTapeTM.ComputableInPolyTime
-      (fun p : Cslib.Crypto.LWE.Trapdoor.GenTrapInput × List Bool × List (List ℤ) × List Bool =>
-        Cslib.Crypto.LWE.Trapdoor.invertLWEWord p.1.n p.1.mbar p.1.w p.2.1 p.2.2.1 p.1.tagWord
-          p.1.tagWord p.2.2.2)
-      (Turing.MultiTapeTM.encProd Cslib.Crypto.LWE.Trapdoor.encGenTrapInput
-        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits
-          (Turing.MultiTapeTM.encProd Cslib.Crypto.LWE.Trapdoor.encTrapdoorIntMat
-            Turing.MultiTapeTM.encBits)))
-      Cslib.Crypto.LWE.Trapdoor.encInvertLWEWord := by
-  fun_prop
-
 end CslibFrontierTests.Crypto.Computational.LWE.Trapdoor
 
 end Computational_LWE_TrapdoorSection

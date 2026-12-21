@@ -20,12 +20,12 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity.Concret
 public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Data.Fin.Prod
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -39,9 +39,11 @@ deterministic inversion algorithms in
 
 ## Main definitions
 
-* `Cslib.Crypto.LWE.Trapdoor.GenTrapInput`, `Cslib.Crypto.LWE.Trapdoor.GenTrapWord`,
-  `Cslib.Crypto.LWE.Trapdoor.InvertLWEWord`: bit-level input/output records with
-  `enc_structure` encodings (`encGenTrapInput`, `encGenTrapWord`, `encInvertLWEWord`).
+* `Cslib.Crypto.LWE.Trapdoor.modSub`, `Cslib.Crypto.LWE.Trapdoor.signedMod`:
+  shared modular-subtraction and signed-residue helpers over `2 ^ w`, reused by
+  `CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Internal.Arithmetic`.
+* `Cslib.Crypto.LWE.Trapdoor.GenTrapWord`, `Cslib.Crypto.LWE.Trapdoor.InvertLWEWord`:
+  bit-level output records with `enc_structure` encodings (`encGenTrapWord`, `encInvertLWEWord`).
 * `Cslib.Crypto.LWE.Trapdoor.sampleTrapdoorMatrixWord`,
   `Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord`, `Cslib.Crypto.LWE.Trapdoor.genTrapWord`:
   word-level Micciancio–Peikert trapdoor sampling and parity-check matrix assembly.
@@ -50,11 +52,24 @@ deterministic inversion algorithms in
 * `Cslib.Crypto.LWE.Trapdoor.bhatWord`, `Cslib.Crypto.LWE.Trapdoor.invertScalarWord`,
   `Cslib.Crypto.LWE.Trapdoor.invertGadgetWord`, `Cslib.Crypto.LWE.Trapdoor.invertLWESecretWord`,
   `Cslib.Crypto.LWE.Trapdoor.invertLWEWord`:
-  word-level gadget inversion, secret recovery `invertLWESecret`, and LWE recovery `invertLWE`.
+  word-level gadget inversion (`invertScalarWord` shared with
+  `MicciancioPeikertCCA.Word.Internal.Arithmetic`), secret recovery `invertLWESecret`, and LWE
+  recovery `invertLWE`.
 
 ## Main results
 
+* `Cslib.Crypto.LWE.Trapdoor.natCast_modSub`, `Cslib.Crypto.LWE.Trapdoor.modSub_eq_val`,
+  `Cslib.Crypto.LWE.Trapdoor.natCast_signedMod`,
+  `Cslib.Crypto.LWE.Trapdoor.buildBinary_eq_toBinary`,
+  `Cslib.Crypto.LWE.Trapdoor.invertScalarWord_eq`,
+  `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_modSub`,
+  `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_signedMod`,
+  `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_invertScalarWord`:
+  shared modular arithmetic, binary matrix builder, and scalar-inversion specifications and
+  polynomial-time certificates consumed by both this module and
+  `MicciancioPeikertCCA.Word.Internal.Arithmetic`.
 * `Cslib.Crypto.LWE.Trapdoor.eval_genTrapWord`,
+  `Cslib.Crypto.LWE.Trapdoor.eval_genTrapWord_publicMatrix`,
   `Cslib.Crypto.LWE.Trapdoor.mem_support_genTrapWord`,
   `Cslib.Crypto.LWE.Trapdoor.isPPTOn_genTrapWord`:
   exact distribution pushforward, support invariant, and uniform strict-PPT realization for
@@ -70,11 +85,16 @@ deterministic inversion algorithms in
 
 ## Scope
 
-All algorithms operate over `ZMod (2 ^ w)` via `Cslib.Matrix.toBinary` / `ofBinary` and signed
-integer lists via `encTrapdoorIntMat`, matching `trapdoorPublicWord` from
-`CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity.Concrete` and `LWE.decodeResidue` /
-`Cslib.Crypto.valMinAbsResidue`. Both exact word-level agreement (`=`) and uniform complexity
-(`IsPPTOn` / `ComputableInPolyTime`) are proved without modifying `Trapdoor.Basic`.
+* All algorithms operate over `ZMod (2 ^ w)` via `Cslib.Matrix.toBinary` / `ofBinary` and signed
+  integer lists via `encTrapdoorIntMat`, matching `trapdoorPublicWord` from
+  `CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity.Concrete` and `LWE.decodeResidue` /
+  `Cslib.Crypto.valMinAbsResidue`.
+* `genTrapWord` realizes the library's centered-binomial `genTrap` over `ZMod (2 ^ w)`, not
+  discrete-Gaussian trapdoor sampling.
+* `invertSyndromeWord`, `invertLWESecretWord`, and `invertLWEWord` take the tag inverse `Hinv`
+  (`hInvWord`) as an explicit input; inverting the tag matrix `H` is not computed in this module.
+* Both exact word-level agreement (`=`) and uniform complexity (`IsPPTOn` /
+  `ComputableInPolyTime`) are proved without modifying `Trapdoor.Basic`.
 
 ## References
 
@@ -90,37 +110,49 @@ namespace Cslib.Crypto.LWE.Trapdoor
 
 open Cslib.Probability Turing.MultiTapeTM
 
+/-! ### Shared modular word helpers and binary matrix bridge -/
+
+/-- Subtraction modulo `2 ^ w` on natural representatives. -/
+@[expose] def modSub (w a b : ℕ) : ℕ :=
+  (a % 2 ^ w + (2 ^ w - b % 2 ^ w)) % 2 ^ w
+
+/-- Casting `modSub w a b` to `ZMod (2 ^ w)` equals `(a : ZMod (2 ^ w)) - b`. -/
+theorem natCast_modSub (w a b : ℕ) :
+    (modSub w a b : ZMod (2 ^ w)) = (a : ZMod (2 ^ w)) - (b : ZMod (2 ^ w)) := by
+  have hle : b % 2 ^ w ≤ 2 ^ w := (Nat.mod_lt b (Nat.two_pow_pos w)).le
+  simp only [modSub, ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hle, ZMod.natCast_self]
+  ring
+
+/-- `modSub w a b` equals the canonical `ZMod (2 ^ w)` residue of `(a : ZMod (2 ^ w)) - b`. -/
+theorem modSub_eq_val (w a b : ℕ) :
+    modSub w a b = ((a : ZMod (2 ^ w)) - (b : ZMod (2 ^ w))).val := by
+  have hlt : modSub w a b < 2 ^ w := Nat.mod_lt _ (Nat.two_pow_pos w)
+  rw [← natCast_modSub, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+
+/-- Canonical nonnegative representative of an integer modulo `2 ^ w`. -/
+@[expose] def signedMod (w : ℕ) (z : ℤ) : ℕ :=
+  (z % (2 ^ w : ℤ)).toNat
+
+/-- Casting `signedMod w z` to `ZMod (2 ^ w)` equals `(z : ZMod (2 ^ w))`. -/
+theorem natCast_signedMod (w : ℕ) (z : ℤ) :
+    (signedMod w z : ZMod (2 ^ w)) = (z : ZMod (2 ^ w)) := by
+  rw [signedMod, show (2 : ℤ) ^ w = ((2 ^ w : ℕ) : ℤ) by norm_cast,
+    ZMod.toNat_emod_eq_val, ZMod.natCast_zmod_val]
+
+/-- A `Cslib.Matrix.buildBinary` word equals `Cslib.Matrix.toBinary M` when entry casts agree. -/
+theorem buildBinary_eq_toBinary {rows cols w : ℕ} (f : ℕ → ℕ → ℕ)
+    (M : _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)))
+    (hf : ∀ i : Fin rows, ∀ j : Fin cols, (f i.val j.val : ZMod (2 ^ w)) = M i j) :
+    Cslib.Matrix.buildBinary rows cols w f = Cslib.Matrix.toBinary M := by
+  rw [← Cslib.Matrix.toBinary_ofBinary (Cslib.Matrix.length_buildBinary rows cols w f),
+    Cslib.Matrix.ofBinary_buildBinary]
+  exact congrArg Cslib.Matrix.toBinary (Matrix.ext hf)
+
 /-! ### Encodings, structures, serializers, and total decoders -/
 
 /-- Signed integer row-major matrix encoding used for trapdoor matrices `R`. -/
 abbrev encTrapdoorIntMat : List (List ℤ) ↪ List Bool :=
   encList (encList encIntBin)
-
-/-- Input record for word trapdoor generation `(n, mbar, w, η, H)`. -/
-@[ext]
-structure GenTrapInput where
-  /-- Row dimension `n`. -/
-  n : ℕ
-  /-- Random left-block width `mbar`. -/
-  mbar : ℕ
-  /-- Bit-width `w` of the power-of-two modulus `q = 2 ^ w`. -/
-  w : ℕ
-  /-- Centered-binomial parameter `η` for trapdoor entries. -/
-  η : ℕ
-  /-- Row-major `n × n` binary encoding of the tag matrix `H`. -/
-  tagWord : List Bool
-
-/-- Binary encoding of `GenTrapInput` with unary dimensions and width. -/
-enc_structure encGenTrapInput : GenTrapInput where
-  n : encUnary,
-  mbar : encUnary,
-  w : encUnary,
-  η : encUnary,
-  tagWord : encBits
-
-attribute [fun_prop] encGenTrapInput_n_polyTime encGenTrapInput_mbar_polyTime
-  encGenTrapInput_w_polyTime encGenTrapInput_η_polyTime encGenTrapInput_tagWord_polyTime
-  encGenTrapInput_mk_polyTime
 
 /-- Bit-level output of word trapdoor generation `(A, R)`. -/
 @[ext]
@@ -256,24 +288,9 @@ private theorem getD_ofFn_append_right {α : Type*} {m n : ℕ} (f : Fin m → �
     (A : _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w))) :
     decodeTrapdoorPublic n mbar w (trapdoorPublicWord A) = A := by
   ext i x
-  rw [decodeTrapdoorPublic, _root_.Matrix.of_apply, trapdoorPublicWord]
-  let M : _root_.Matrix (Fin n) (Fin (mbar + n * w)) (ZMod (2 ^ w)) := fun r k =>
-    (finSumFinEquiv.symm k).elim (fun j' => A r (Sum.inl j'))
-      (fun q => A r (Sum.inr (finProdFinEquiv.symm q)))
-  rcases x with j | p
-  · have h := Cslib.Matrix.binaryEntry_toBinary M i (Fin.castAdd (n * w) j)
-    have heq : (finSumFinEquiv.symm (Fin.castAdd (n * w) j) : Fin mbar ⊕ Fin (n * w)) =
-        Sum.inl j := (Equiv.symm_apply_eq _).mpr rfl
-    dsimp only [M] at h
-    rw [heq, Sum.elim_inl] at h
-    exact h
-  · have h := Cslib.Matrix.binaryEntry_toBinary M i (Fin.natAdd mbar (finProdFinEquiv p))
-    have heq : (finSumFinEquiv.symm (Fin.natAdd mbar (finProdFinEquiv p)) :
-        Fin mbar ⊕ Fin (n * w)) = Sum.inr (finProdFinEquiv p) :=
-      (Equiv.symm_apply_eq _).mpr rfl
-    dsimp only [M] at h
-    rw [heq, Sum.elim_inr, Equiv.symm_apply_apply] at h
-    exact h
+  rcases x with j | ⟨r, c⟩
+  · exact binaryEntry_trapdoorPublicWord_inl A i j
+  · simpa [decodeTrapdoorPublic, finProdFinEquiv] using binaryEntry_trapdoorPublicWord_inr A i r c
 
 /-- Round-trip identity for `decodeGenTrapOut` and `serializeGenTrapOut`. -/
 @[simp] theorem decode_serializeGenTrapOut {n mbar w : ℕ}
@@ -349,7 +366,7 @@ word `[Abar | H * G - Abar * R]` matching `trapdoorPublicWord`. -/
         ((List.range mbar).map fun j =>
           (Cslib.Matrix.binaryEntry mbar w aBarWord i j : ℤ) *
             ((rMat.getD j []).getD off 0)).sum
-      ((hTerm - arDot) % ((2 ^ w : ℕ) : ℤ)).toNat
+      signedMod w (hTerm - arDot)
 
 /-- Word-level Micciancio–Peikert trapdoor generator `genTrap n mbar w η H` operating directly on
 binary matrix words and centered-binomial integer tables. -/
@@ -422,21 +439,12 @@ private theorem eval_sampleTrapdoorRowWord (n w η : ℕ) :
   funext blocks
   exact flatten_ofFn_matrix n w blocks
 
-/-- Word trapdoor matrix sampling has the exact serialized distribution of
-`sampleTrapdoorMatrix`. -/
-theorem eval_sampleTrapdoorMatrixWord (mbar n w η : ℕ) :
+private theorem eval_sampleTrapdoorMatrixWord (mbar n w η : ℕ) :
     ProbComp.eval (sampleTrapdoorMatrixWord mbar n w η) =
       (ProbComp.eval (sampleTrapdoorMatrix mbar n w η)).map serializeTrapdoorIntMatrix := by
   rw [sampleTrapdoorMatrixWord, sampleTrapdoorMatrix,
     ProbComp.eval_replicateFin_map (eval_sampleTrapdoorRowWord n w η) mbar]
   rfl
-
-private theorem buildBinary_eq_toBinary {rows cols w : ℕ} (entry : ℕ → ℕ → ℕ) :
-    Cslib.Matrix.buildBinary rows cols w entry =
-      Cslib.Matrix.toBinary (_root_.Matrix.of fun (i : Fin rows) (j : Fin cols) =>
-        (entry i.val j.val : ZMod (2 ^ w))) := by
-  rw [← Cslib.Matrix.ofBinary_buildBinary rows cols w entry]
-  exact (Cslib.Matrix.toBinary_ofBinary (Cslib.Matrix.length_buildBinary rows cols w entry)).symm
 
 /-- Word-level `taggedMatrixWord` matches `trapdoorPublicWord` of `taggedMatrix` on the decoded
 blocks `Abar`, `R`, and `H`. -/
@@ -448,9 +456,8 @@ theorem taggedMatrixWord_eq (n mbar w : ℕ) (aBarWord : List Bool)
           (Cslib.Matrix.ofBinary n mbar w aBarWord)
           (decodeTrapdoorIntMatrix mbar n w rMat)
           (Cslib.Matrix.ofBinary n n w hWord)) := by
-  rw [taggedMatrixWord, buildBinary_eq_toBinary, trapdoorPublicWord]
-  congr 1
-  ext i k
+  rw [taggedMatrixWord, trapdoorPublicWord]
+  refine buildBinary_eq_toBinary _ _ fun i k => ?_
   rcases hsum : finSumFinEquiv.symm k with j | q
   · have hk : k = Fin.castAdd (n * w) j := (Equiv.symm_apply_eq _).mp hsum
     subst hk
@@ -464,20 +471,10 @@ theorem taggedMatrixWord_eq (n mbar w : ℕ) (aBarWord : List Bool)
     have hq_mod : (finProdFinEquiv.symm q).2.val = q.val % w := by
       simpa only [Equiv.apply_symm_apply] using
         (finProdFinEquiv_val_mod (finProdFinEquiv.symm q)).symm
-    have hpos : (0 : ℤ) < ((2 ^ w : ℕ) : ℤ) := by positivity
-    have hnonneg : 0 ≤
-        ((Cslib.Matrix.binaryEntry n w hWord i.val (q.val / w) : ℤ) *
-          ((2 ^ (q.val % w) : ℕ) : ℤ) -
-          ((List.range mbar).map fun j =>
-            (Cslib.Matrix.binaryEntry mbar w aBarWord i.val j : ℤ) *
-              ((rMat.getD j []).getD q.val 0)).sum) % ((2 ^ w : ℕ) : ℤ) :=
-      Int.emod_nonneg _ (ne_of_gt hpos)
-    simp only [_root_.Matrix.of_apply, Fin.val_natAdd, hge, decide_false, Bool.false_eq_true,
-      ↓reduceIte, Nat.add_sub_cancel_left, Sum.elim_inr, taggedMatrix,
-      _root_.Matrix.fromCols_apply_inr, taggedRightBlock, _root_.Matrix.sub_apply,
-      _root_.Matrix.mul_apply, gadgetMatrix_apply]
-    rw [← Int.cast_natCast, Int.toNat_of_nonneg hnonneg, ZMod.intCast_mod,
-      List.map_range_eq_ofFn, List.sum_ofFn]
+    simp only [Fin.val_natAdd, hge, decide_false, Bool.false_eq_true, ↓reduceIte,
+      Nat.add_sub_cancel_left, Sum.elim_inr, taggedMatrix, _root_.Matrix.fromCols_apply_inr,
+      taggedRightBlock, _root_.Matrix.sub_apply, _root_.Matrix.mul_apply, gadgetMatrix_apply,
+      natCast_signedMod, List.map_range_eq_ofFn, List.sum_ofFn]
     push_cast
     simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
       Cslib.Matrix.ofBinary_apply, _root_.Matrix.map_apply, decodeTrapdoorIntMatrix,
@@ -512,21 +509,13 @@ theorem eval_genTrapWord (n mbar w η : ℕ) (hWord : List Bool) :
   simp [serializeGenTrapOut, taggedMatrixWord_eq, Cslib.Matrix.ofBinary_toBinary,
     decode_serializeTrapdoorIntMatrix]
 
-/-- Canonical-tag specialization of `eval_genTrapWord`. -/
-theorem eval_genTrapWord_toBinary (n mbar w η : ℕ)
-    (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
-    ProbComp.eval (genTrapWord n mbar w η (Cslib.Matrix.toBinary H)) =
-      (ProbComp.eval (genTrap n mbar w η H)).map serializeGenTrapOut := by
-  simpa [Cslib.Matrix.ofBinary_toBinary] using
-    eval_genTrapWord n mbar w η (Cslib.Matrix.toBinary H)
-
 /-- The public-matrix projection of `genTrapWord` equals `genTrapPublicWordLaw`. -/
 theorem eval_genTrapWord_publicMatrix (n mbar w η : ℕ)
     (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
     (ProbComp.eval (genTrapWord n mbar w η (Cslib.Matrix.toBinary H))).map
         GenTrapWord.publicMatrix =
       genTrapPublicWordLaw n mbar w η H := by
-  rw [eval_genTrapWord_toBinary, PMF.map_comp, genTrapPublicWordLaw]
+  rw [eval_genTrapWord, Cslib.Matrix.ofBinary_toBinary, PMF.map_comp, genTrapPublicWordLaw]
   rfl
 
 /-- Support invariant for `genTrapWord`: every sampled `GenTrapWord` decodes to a valid `H`-tag
@@ -655,21 +644,25 @@ theorem invertSyndromeWord_eq (n mbar w : ℕ) (hInvWord : List Bool) (rMat : Li
           ((rMat.getD k []).getD off 0)).sum
     let bRight : ℤ :=
       (Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 (mbar + off) : ℤ)
-    ((rSum + bRight) % ((2 ^ w : ℕ) : ℤ)).toNat
+    signedMod w (rSum + bRight)
 
-/-- Word-level `invertScalarAux w b w` for row `i` of `bhatWord` (`n × w` binary matrix).
-Each step reduces modulo `2 ^ w` so the accumulator stays below `2 ^ w` on every fold input. -/
-@[expose] def invertScalarWord (w : ℕ) (bhatWord : List Bool) (i : ℕ) : ℕ :=
-  (List.range w).foldl (fun acc l =>
-    let q := 2 ^ w
-    let entry := Cslib.Matrix.binaryEntry w w bhatWord i (w - 1 - l)
-    let corr := (2 ^ (w - 1 - l) * acc) % q
-    let residue := (entry + (q - corr)) % q
-    (if LWE.decodeResidue w residue then acc + 2 ^ l else acc) % q) 0
+private def invertScalarStep (w : ℕ) (bBlock : List ℕ) (acc l : ℕ) : ℕ :=
+  let idx := w - 1 - l
+  acc + (LWE.decodeResidue w (modSub w (bBlock.getD idx 0) (2 ^ idx * acc))).toNat * 2 ^ l
+
+/-- Word-level `invertScalarAux w b w` on a `w`-entry residue block `bBlock : List ℕ`, shared with
+`MicciancioPeikertCCA.Word.Internal.Arithmetic`. -/
+@[expose] def invertScalarWord (w : ℕ) (bBlock : List ℕ) : ℕ :=
+  (List.range w).foldl
+    (fun acc l =>
+      let idx := w - 1 - l
+      acc + (LWE.decodeResidue w (modSub w (bBlock.getD idx 0) (2 ^ idx * acc))).toNat * 2 ^ l)
+    0
 
 /-- Word-level gadget inversion `invertGadget w b` producing `LWE.serializeSecret` bits. -/
 @[expose] def invertGadgetWord (n w : ℕ) (bhatWord : List Bool) : List Bool :=
-  Cslib.Matrix.buildBinary 1 n w fun _ i => invertScalarWord w bhatWord i
+  Cslib.Matrix.buildBinary 1 n w fun _ i =>
+    invertScalarWord w ((List.range w).map fun j => Cslib.Matrix.binaryEntry w w bhatWord i j)
 
 /-- Word-level LWE secret recovery `invertLWESecret w Hinv R b`, returning `LWE.serializeSecret`
 bits of `s : Fin n → ZMod (2 ^ w)`. -/
@@ -684,11 +677,10 @@ over `LWE.serializeSecret` and partitioned integer error list. -/
   let sWord := invertLWESecretWord n mbar w hInvWord rMat bWord
   let aWord := taggedMatrixWord n mbar w aBarWord rMat hWord
   let saWord := Cslib.Matrix.mulBinary 1 n (mbar + n * w) w sWord aWord
-  let q := 2 ^ w
   let eList := (List.range (mbar + n * w)).map fun k =>
     let bEntry := Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 k
     let saEntry := Cslib.Matrix.binaryEntry (mbar + n * w) w saWord 0 k
-    Cslib.Crypto.valMinAbsResidue q ((bEntry + (q - saEntry)) % q)
+    Cslib.Crypto.valMinAbsResidue (2 ^ w) (modSub w bEntry saEntry)
   ⟨sWord, eList⟩
 
 private theorem ofBinary_bhatWord (mbar n w : ℕ) (rMat : List (List ℤ)) (bWord : List Bool)
@@ -696,18 +688,7 @@ private theorem ofBinary_bhatWord (mbar n w : ℕ) (rMat : List (List ℤ)) (bWo
     Cslib.Matrix.ofBinary n w w (bhatWord mbar n w rMat bWord) i j =
       ((decodePartitionedZModVec mbar n w bWord ᵥ*
         (trapdoorTransform (decodeTrapdoorIntMatrix mbar n w rMat)).map Int.cast) (i, j)) := by
-  let b := decodePartitionedZModVec mbar n w bWord
-  let R := decodeTrapdoorIntMatrix mbar n w rMat
-  rw [bhatWord, Cslib.Matrix.ofBinary_buildBinary, _root_.Matrix.of_apply]
-  have hpos : (0 : ℤ) < ((2 ^ w : ℕ) : ℤ) := by positivity
-  have hnonneg : 0 ≤
-      (((List.range mbar).map fun k =>
-        (Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 k : ℤ) *
-          ((rMat.getD k []).getD (i.val * w + j.val) 0)).sum +
-        (Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0
-          (mbar + (i.val * w + j.val)) : ℤ)) % ((2 ^ w : ℕ) : ℤ) :=
-    Int.emod_nonneg _ (ne_of_gt hpos)
-  rw [← Int.cast_natCast, Int.toNat_of_nonneg hnonneg, ZMod.intCast_mod,
+  rw [bhatWord, Cslib.Matrix.ofBinary_buildBinary, _root_.Matrix.of_apply, natCast_signedMod,
     List.map_range_eq_ofFn, List.sum_ofFn]
   push_cast
   rw [_root_.Matrix.vecMul, dotProduct, Fintype.sum_sum_type, trapdoorTransform]
@@ -717,76 +698,36 @@ private theorem ofBinary_bhatWord (mbar n w : ℕ) (rMat : List (List ℤ)) (bWo
       Nat.add_comm, Nat.mul_comm]
   · simp [decodePartitionedZModVec, _root_.Matrix.one_apply, Nat.add_comm, Nat.mul_comm]
 
-private theorem mod_add_sub_mod_val (w entry acc : ℕ) (idx : Fin w) (b : Fin w → ZMod (2 ^ w))
-    (hb : b idx = (entry : ZMod (2 ^ w))) :
-    (entry + (2 ^ w - (2 ^ idx.val * acc) % 2 ^ w)) % 2 ^ w =
-      (b idx - 2 ^ idx.val * (acc : ZMod (2 ^ w))).val := by
-  have hcorr_le : (2 ^ idx.val * acc) % 2 ^ w ≤ 2 ^ w := (Nat.mod_lt _ (Nat.two_pow_pos w)).le
-  have hres_lt : (entry + (2 ^ w - (2 ^ idx.val * acc) % 2 ^ w)) % 2 ^ w < 2 ^ w :=
-    Nat.mod_lt _ (Nat.two_pow_pos w)
-  have hcast : (((entry + (2 ^ w - (2 ^ idx.val * acc) % 2 ^ w)) % 2 ^ w : ℕ) : ZMod (2 ^ w)) =
-      b idx - 2 ^ idx.val * (acc : ZMod (2 ^ w)) := by
-    rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hcorr_le, ZMod.natCast_self, zero_sub, hb,
-      sub_eq_add_neg]
-    congr 2
-    rw [ZMod.natCast_mod]
+private theorem foldl_invertScalarStep_eq (w : ℕ) (bBlock : List ℕ) :
+    ∀ l ≤ w,
+      (List.range l).foldl (invertScalarStep w bBlock) 0 =
+        invertScalarAux w (fun j : Fin w => (bBlock.getD j.val 0 : ZMod (2 ^ w))) l
+  | 0, _ => rfl
+  | l + 1, hl => by
+    have hlt : l < w := Nat.lt_of_succ_le hl
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      foldl_invertScalarStep_eq w bBlock l hlt.le]
+    simp only [invertScalarStep, invertScalarAux, hlt, ↓reduceDIte, modSub_eq_val]
     push_cast
     rfl
-  rw [← ZMod.val_natCast_of_lt hres_lt, hcast]
 
-private theorem foldl_invertScalarWord_spec {n : ℕ} (w : ℕ) (bhatWord : List Bool) (i : Fin n)
-    (l : ℕ) (hl : l ≤ w) :
-    (List.range l).foldl (fun acc m =>
-        let q := 2 ^ w
-        let entry := Cslib.Matrix.binaryEntry w w bhatWord i.val (w - 1 - m)
-        let corr := (2 ^ (w - 1 - m) * acc) % q
-        let residue := (entry + (q - corr)) % q
-        (if LWE.decodeResidue w residue then acc + 2 ^ m else acc) % q) 0 =
-      invertScalarAux w (fun j => Cslib.Matrix.ofBinary n w w bhatWord i j) l ∧
-    invertScalarAux w (fun j => Cslib.Matrix.ofBinary n w w bhatWord i j) l < 2 ^ l := by
-  induction l with
-  | zero => simp [invertScalarAux]
-  | succ l ih =>
-      obtain ⟨ih_eq, ih_lt⟩ := ih (Nat.le_of_succ_le hl)
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih_eq]
-      have hl_lt : l < w := hl
-      let idx : Fin w := ⟨w - 1 - l, by omega⟩
-      let acc := invertScalarAux w (fun j => Cslib.Matrix.ofBinary n w w bhatWord i j) l
-      have hres_eq := mod_add_sub_mod_val w
-        (Cslib.Matrix.binaryEntry w w bhatWord i.val idx.val) acc idx
-        (fun j => Cslib.Matrix.ofBinary n w w bhatWord i j)
-        (Cslib.Matrix.ofBinary_apply _ _ _ _ _ _)
-      have hpow_le : 2 ^ (l + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hl
-      have hstep_lt : acc + 2 ^ l < 2 ^ w := by
-        have htwo : 2 ^ l + 2 ^ l = 2 ^ (l + 1) := by
-          rw [Nat.pow_succ]
-          ring
-        omega
-      have hacc_lt : acc < 2 ^ w := lt_of_le_of_lt (Nat.le_add_right _ _) hstep_lt
-      have hdec : LWE.decodeResidue w ((Cslib.Matrix.binaryEntry w w bhatWord i.val idx.val +
-          (2 ^ w - (2 ^ idx.val * acc) % 2 ^ w)) % 2 ^ w) =
-          LWE.decode w (Cslib.Matrix.ofBinary n w w bhatWord i idx -
-            2 ^ idx.val * (acc : ZMod (2 ^ w))) := by
-        rw [LWE.decode, hres_eq]
-      have hstep_eq :
-          (if LWE.decodeResidue w ((Cslib.Matrix.binaryEntry w w bhatWord i.val idx.val +
-              (2 ^ w - (2 ^ idx.val * acc) % 2 ^ w)) % 2 ^ w) then
-            acc + 2 ^ l else acc) % 2 ^ w =
-            acc + (LWE.decode w (Cslib.Matrix.ofBinary n w w bhatWord i idx -
-              2 ^ idx.val * (acc : ZMod (2 ^ w)))).toNat * 2 ^ l := by
-        rw [hdec]
-        cases LWE.decode w _ <;> simp [Nat.mod_eq_of_lt, hstep_lt, hacc_lt]
-      have ih_lt' : acc < 2 ^ l := ih_lt
-      refine ⟨?_, ?_⟩
-      · dsimp only [invertScalarAux]
-        simp only [hl_lt, ↓reduceDIte]
-        convert hstep_eq using 2
-      · dsimp only [invertScalarAux]
-        simp only [hl_lt, ↓reduceDIte]
-        cases LWE.decode w
-            (Cslib.Matrix.ofBinary n w w bhatWord i ⟨w - 1 - l, by omega⟩ -
-              2 ^ (w - 1 - l) * (acc : ZMod (2 ^ w))) <;>
-          simp [Nat.pow_succ] <;> omega
+private theorem foldl_invertScalarStep_lt (w : ℕ) (bBlock : List ℕ) :
+    ∀ l, (List.range l).foldl (invertScalarStep w bBlock) 0 < 2 ^ l
+  | 0 => by simp
+  | l + 1 => by
+    have ih := foldl_invertScalarStep_lt w bBlock l
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, invertScalarStep]
+    have hbit := Bool.toNat_le
+      (LWE.decodeResidue w (modSub w (bBlock.getD (w - 1 - l) 0)
+        (2 ^ (w - 1 - l) * (List.range l).foldl (invertScalarStep w bBlock) 0)))
+    rw [pow_succ, mul_two]
+    nlinarith
+
+/-- `invertScalarWord` equals `invertScalarAux w _ w` on the decoded residue block. -/
+theorem invertScalarWord_eq (w : ℕ) (bBlock : List ℕ) :
+    invertScalarWord w bBlock =
+      invertScalarAux w (fun j : Fin w => (bBlock.getD j.val 0 : ZMod (2 ^ w))) w :=
+  foldl_invertScalarStep_eq w bBlock w le_rfl
 
 /-- Decoded `invertGadgetWord` agrees with `invertGadget` on `ofBinary n w w bhatWord`. -/
 theorem decode_invertGadgetWord (n w : ℕ) (bhatWord : List Bool) :
@@ -794,9 +735,10 @@ theorem decode_invertGadgetWord (n w : ℕ) (bhatWord : List Bool) :
       invertGadget w (fun p => Cslib.Matrix.ofBinary n w w bhatWord p.1 p.2) := by
   ext i
   simp only [LWE.decodeSecret, invertGadgetWord, Cslib.Matrix.ofBinary_buildBinary,
-    _root_.Matrix.of_apply, invertGadget, invertScalar]
-  exact congrArg (Nat.cast : ℕ → ZMod (2 ^ w))
-    (foldl_invertScalarWord_spec w bhatWord i w le_rfl).1
+    _root_.Matrix.of_apply, invertGadget, invertScalar, invertScalarWord_eq]
+  refine congrArg (Nat.cast : ℕ → ZMod (2 ^ w))
+    (congrArg (invertScalarAux w · w) (funext fun j => ?_))
+  rw [List.getD_map_range _ _ j.isLt, Cslib.Matrix.ofBinary_apply]
 
 /-- Word-level `invertLWESecretWord` agrees with `LWE.serializeSecret` of `invertLWESecret` on the
 decoded inputs `Hinv`, `R`, and `b`. -/
@@ -836,18 +778,6 @@ theorem invertLWESecretWord_eq (n mbar w : ℕ) (hInvWord : List Bool) (rMat : L
   rw [hm]
   exact (Cslib.Matrix.toBinary_ofBinary hlen).symm
 
-private theorem valMinAbsResidue_sub_mod (w b sa : ℕ) (hsa : sa < 2 ^ w)
-    (bz saz : ZMod (2 ^ w)) (hb : (b : ZMod (2 ^ w)) = bz) (hs : (sa : ZMod (2 ^ w)) = saz) :
-    Cslib.Crypto.valMinAbsResidue (2 ^ w) ((b + (2 ^ w - sa)) % 2 ^ w) = (bz - saz).valMinAbs := by
-  have hne : NeZero (2 ^ w) := ⟨(Nat.two_pow_pos w).ne'⟩
-  have hlt := Nat.mod_lt (b + (2 ^ w - sa)) (Nat.two_pow_pos w)
-  have hcast : (((b + (2 ^ w - sa)) % 2 ^ w : ℕ) : ZMod (2 ^ w)) = bz - saz := by
-    rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hsa.le, ZMod.natCast_self, zero_sub, hb, hs,
-      sub_eq_add_neg]
-  have hval : (b + (2 ^ w - sa)) % 2 ^ w = (bz - saz).val := by
-    rw [← ZMod.val_natCast_of_lt hlt, hcast]
-  rw [hval, Cslib.Crypto.valMinAbsResidue_val]
-
 private theorem invertLWEWord_error_entry (n mbar w : ℕ) (aBarWord : List Bool)
     (rMat : List (List ℤ)) (hWord hInvWord bWord : List Bool) {k : ℕ} (hk : k < mbar + n * w) :
     let Abar := Cslib.Matrix.ofBinary n mbar w aBarWord
@@ -859,8 +789,8 @@ private theorem invertLWEWord_error_entry (n mbar w : ℕ) (aBarWord : List Bool
       (invertLWESecretWord n mbar w hInvWord rMat bWord)
       (taggedMatrixWord n mbar w aBarWord rMat hWord)
     Cslib.Crypto.valMinAbsResidue (2 ^ w)
-      ((Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 k +
-        (2 ^ w - Cslib.Matrix.binaryEntry (mbar + n * w) w saWord 0 k)) % 2 ^ w) =
+      (modSub w (Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 k)
+        (Cslib.Matrix.binaryEntry (mbar + n * w) w saWord 0 k)) =
       (invertLWE w Abar R H Hinv b).2
         ((finSumFinEquiv.symm ⟨k, hk⟩).elim Sum.inl
           (fun q => Sum.inr (finProdFinEquiv.symm q))) := by
@@ -900,19 +830,27 @@ private theorem invertLWEWord_error_entry (n mbar w : ℕ) (aBarWord : List Bool
     have hi : Cslib.Matrix.ofBinary 1 n w sWord 0 i = invertLWESecret w Hinv R b i := by
       rw [hsWord]
       exact congrArg (fun f => f i) (LWE.decode_serializeSecret _)
-    have hof := Cslib.Matrix.ofBinary_toBinary
-      (fun (r : Fin n) (k' : Fin (mbar + n * w)) =>
-        (finSumFinEquiv.symm k').elim (fun j => taggedMatrix w Abar R H r (Sum.inl j))
-          (fun q => taggedMatrix w Abar R H r (Sum.inr (finProdFinEquiv.symm q))))
     have ha : Cslib.Matrix.ofBinary n (mbar + n * w) w aWord i ⟨k, hk⟩ =
         taggedMatrix w Abar R H i
           ((finSumFinEquiv.symm ⟨k, hk⟩).elim Sum.inl
             (fun q => Sum.inr (finProdFinEquiv.symm q))) := by
-      rw [haWord, trapdoorPublicWord]
-      exact (congrFun (congrFun hof i) ⟨k, hk⟩).trans
-        (by rcases finSumFinEquiv.symm ⟨k, hk⟩ with _ | _ <;> rfl)
+      rw [haWord, Cslib.Matrix.ofBinary_apply]
+      rcases hsum : finSumFinEquiv.symm ⟨k, hk⟩ with j | q
+      · have hkj : k = j.val := by
+          simpa using congrArg (fun x => (finSumFinEquiv x : ℕ)) hsum
+        simpa [hkj] using binaryEntry_trapdoorPublicWord_inl (taggedMatrix w Abar R H) i j
+      · have hkq : k = mbar + q.val := by
+          simpa using congrArg (fun x => (finSumFinEquiv x : ℕ)) hsum
+        rcases hp : finProdFinEquiv.symm q with ⟨r, c⟩
+        have hq : q.val = c.val + w * r.val := by
+          simpa [finProdFinEquiv] using congrArg Fin.val ((Equiv.symm_apply_eq _).mp hp)
+        simp only [Sum.elim_inr, hkq, hq, hp]
+        exact binaryEntry_trapdoorPublicWord_inr (taggedMatrix w Abar R H) i r c
     rw [hi, ha]
-  exact valMinAbsResidue_sub_mod w _ _ (Cslib.Matrix.binaryEntry_lt _ _ _ _ _) _ _ hb hsa
+  have : NeZero (2 ^ w) := ⟨(Nat.two_pow_pos w).ne'⟩
+  dsimp only
+  rw [modSub_eq_val, hb, hsa, Cslib.Crypto.valMinAbsResidue_val]
+  rfl
 
 /-- Word-level `invertLWEWord` agrees identically with `serializeInvertLWEOut` of `invertLWE` on the
 decoded inputs `Abar`, `R`, `H`, `Hinv`, and `b`. -/
@@ -959,6 +897,25 @@ theorem invertLWEWord_eq (n mbar w : ℕ) (aBarWord : List Bool) (rMat : List (L
     decode_serializePartitionedZModVec]
 
 /-! ### Uniform strict-PPT and polynomial-time complexity certificates -/
+
+/-- `modSub` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_modSub {α : Type} {input : α ↪ List Bool}
+    {w a b : α → ℕ} (hw : ComputableInPolyTime w input encUnary)
+    (ha : ComputableInPolyTime a input encNat) (hb : ComputableInPolyTime b input encNat) :
+    ComputableInPolyTime (fun x => modSub (w x) (a x) (b x)) input encNat := by
+  realize_ppt [modSub]
+
+/-- `signedMod` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_signedMod {α : Type} {input : α ↪ List Bool}
+    {w : α → ℕ} {z : α → ℤ}
+    (hw : ComputableInPolyTime w input encUnary) (hz : ComputableInPolyTime z input encIntBin) :
+    ComputableInPolyTime (fun x => signedMod (w x) (z x)) input encNat := by
+  have _ := ComputableInPolyTime.intBin_natCast
+  unfold signedMod
+  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
+  realize_ppt
 
 private theorem computableInPolyTime_trapdoorColDot {β : Type} {input : β ↪ List Bool}
     {m c : β → ℕ} {f : β → ℕ → ℕ} {r : β → List (List ℤ)}
@@ -1011,16 +968,14 @@ theorem computableInPolyTime_taggedMatrixWord {α : Type} {input : α ↪ List B
             (((rMat p.1.1).getD j []).getD (p.2 - mbar p.1.1) 0)).sum)
       (encProd (encProd input encUnary) encUnary) encIntBin :=
     computableInPolyTime_trapdoorColDot (by polytime) (by polytime) (by polytime) (by polytime)
-  have helse := ComputableInPolyTime.intBin_emodNat'
+  have helse := computableInPolyTime_signedMod
+    (by polytime : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => w p.1.1)
+      (encProd (encProd input encUnary) encUnary) encUnary)
     (ComputableInPolyTime.intBin_sub' hh_term har_dot)
-    (ComputableInPolyTime.binary_two_pow.comp (by polytime :
-      ComputableInPolyTime (fun p : (α × ℕ) × ℕ => w p.1.1)
-        (encProd (encProd input encUnary) encUnary) encUnary))
   exact ComputableInPolyTime.ite'
     (ComputableInPolyTime.unary_lt' (by polytime) (by polytime)) (by polytime) helse
 
-/-- `sampleTrapdoorMatrixWord` is uniform strict PPT for unary `(mbar, n, w, η)`. -/
-theorem isPPTOn_sampleTrapdoorMatrixWord {α : Type} {input : α ↪ List Bool}
+private theorem isPPTOn_sampleTrapdoorMatrixWord {α : Type} {input : α ↪ List Bool}
     {mbar n w η : α → ℕ}
     (hmbar : ComputableInPolyTime mbar input encUnary)
     (hn : ComputableInPolyTime n input encUnary)
@@ -1049,12 +1004,6 @@ theorem isPPTOn_genTrapWord {α : Type} {input : α ↪ List Bool}
     Cslib.Probability.isPPTOn_sampleList.preprocess (by polytime)
   have hrMat := isPPTOn_sampleTrapdoorMatrixWord hmbar hn hw hη
   realize_ppt [genTrapWord]
-
-/-- Single-record `GenTrapInput` specialization of `isPPTOn_genTrapWord`. -/
-theorem isPPTOn_genTrapWord_input :
-    IsPPTOn encGenTrapInput encGenTrapWord
-      (fun p : GenTrapInput => genTrapWord p.n p.mbar p.w p.η p.tagWord) :=
-  isPPTOn_genTrapWord (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- `invertSyndromeWord` is computable in polynomial time for unary `(n, mbar, w)`, bit-string
 `hInvWord`, integer table `rMat`, and bit-string `uWord`. -/
@@ -1131,79 +1080,29 @@ theorem computableInPolyTime_bhatWord {α : Type} {input : α ↪ List Bool}
           (bWord p.1.1) 0 (mbar p.1.1 + (p.1.2 * w p.1.1 + p.2)) : ℤ))
       (encProd (encProd input encUnary) encUnary) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp <| by polytime
-  exact ComputableInPolyTime.intBin_emodNat'
+  exact computableInPolyTime_signedMod (by polytime)
     (ComputableInPolyTime.intBin_add' hrSum hbRight)
-    (ComputableInPolyTime.binary_two_pow.comp <| by polytime)
 
-private theorem computableInPolyTime_invertScalarStep :
-    ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × ℕ) × ℕ) × ℕ =>
-        (if LWE.decodeResidue p.1.1.1.1
-            ((Cslib.Matrix.binaryEntry p.1.1.1.1 p.1.1.1.1 p.1.1.1.2 p.1.1.2
-                (p.1.1.1.1 - 1 - p.2) +
-              (2 ^ p.1.1.1.1 - (2 ^ (p.1.1.1.1 - 1 - p.2) * p.1.2) % 2 ^ p.1.1.1.1)) %
-              2 ^ p.1.1.1.1) then
-          p.1.2 + 2 ^ p.2
-        else
-          p.1.2) % 2 ^ p.1.1.1.1)
-      (encProd (encProd (encProd (encProd encUnary encBits) encUnary) encNat) encUnary) encNat := by
-  let encPar := encProd (encProd encUnary encBits) encUnary
-  let encIn := encProd (encProd encPar encNat) encUnary
-  have hq : ComputableInPolyTime (fun p : (((ℕ × List Bool) × ℕ) × ℕ) × ℕ => 2 ^ p.1.1.1.1)
-      encIn encNat :=
-    ComputableInPolyTime.binary_two_pow.comp <| by polytime
-  have hcorr : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × ℕ) × ℕ) × ℕ =>
-        (2 ^ (p.1.1.1.1 - 1 - p.2) * p.1.2) % 2 ^ p.1.1.1.1) encIn encNat := by
-    have _ := @ComputableInPolyTime.binary_two_pow
-    polytime
-  have hres : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × ℕ) × ℕ) × ℕ =>
-        (Cslib.Matrix.binaryEntry p.1.1.1.1 p.1.1.1.1 p.1.1.1.2 p.1.1.2 (p.1.1.1.1 - 1 - p.2) +
-          (2 ^ p.1.1.1.1 - (2 ^ (p.1.1.1.1 - 1 - p.2) * p.1.2) % 2 ^ p.1.1.1.1)) %
-          2 ^ p.1.1.1.1) encIn encNat := by
-    polytime
-  have hbit : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × ℕ) × ℕ) × ℕ =>
-        LWE.decodeResidue p.1.1.1.1
-          ((Cslib.Matrix.binaryEntry p.1.1.1.1 p.1.1.1.1 p.1.1.1.2 p.1.1.2
-              (p.1.1.1.1 - 1 - p.2) +
-            (2 ^ p.1.1.1.1 - (2 ^ (p.1.1.1.1 - 1 - p.2) * p.1.2) % 2 ^ p.1.1.1.1)) %
-            2 ^ p.1.1.1.1)) encIn encBool :=
-    LWE.computableInPolyTime_decodeResidue (by polytime) hres
-  exact ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.ite' hbit
-      (ComputableInPolyTime.binary_add' (by polytime)
-        (ComputableInPolyTime.binary_two_pow.comp <| by polytime))
-      (by polytime))
-    hq
-
-/-- `invertScalarWord` is computable in polynomial time for unary `w`, bit-string `bhatWord`, and
-unary row index `i`. -/
+/-- `invertScalarWord` is computable in polynomial time for unary `w` and residue list `bBlock`. -/
 @[fun_prop]
 theorem computableInPolyTime_invertScalarWord {α : Type} {input : α ↪ List Bool}
-    {w i : α → ℕ} {bhatWord : α → List Bool}
+    {w : α → ℕ} {bBlock : α → List ℕ}
     (hw : ComputableInPolyTime w input encUnary)
-    (hbhat : ComputableInPolyTime bhatWord input encBits)
-    (hi : ComputableInPolyTime i input encUnary) :
-    ComputableInPolyTime
-      (fun a => invertScalarWord (w a) (bhatWord a) (i a)) input encNat := by
-  unfold invertScalarWord
-  let encPar := encProd (encProd encUnary encBits) encUnary
-  have hbound : ComputableInPolyTime (fun a => 2 ^ w a) input encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hw
-  exact ComputableInPolyTime.foldlWith_nat_le (par := fun a => ((w a, bhatWord a), i a))
-    (step := fun par acc l =>
-      (if LWE.decodeResidue par.1.1
-          ((Cslib.Matrix.binaryEntry par.1.1 par.1.1 par.1.2 par.2 (par.1.1 - 1 - l) +
-            (2 ^ par.1.1 - (2 ^ (par.1.1 - 1 - l) * acc) % 2 ^ par.1.1)) %
-            2 ^ par.1.1) then
-        acc + 2 ^ l
-      else
-        acc) % 2 ^ par.1.1)
-    (encP := encPar) (encA := encUnary) (encL := encList encUnary)
-    (by polytime) (by polytime) (by polytime) hbound computableInPolyTime_invertScalarStep
-    (fun _ => Nat.zero_le _) (fun a _ _ _ _ => (Nat.mod_lt _ (Nat.two_pow_pos _)).le)
+    (hb : ComputableInPolyTime bBlock input (encList encNat)) :
+    ComputableInPolyTime (fun x => invertScalarWord (w x) (bBlock x)) input encNat := by
+  have hstep : ComputableInPolyTime
+      (fun (((w, bBlock), acc), l) => invertScalarStep w bBlock acc l)
+      (encProd (encProd (encProd encUnary (encList encNat)) encNat) encUnary) encNat := by
+    realize_ppt [invertScalarStep]
+  exact ComputableInPolyTime.foldlWith (encA := encUnary) (encB := encNat)
+    (encL := encList encUnary) (encP := encProd encUnary (encList encNat))
+    (par := fun x => (w x, bBlock x)) (list := fun x => List.range (w x)) (init := fun _ => 0)
+    (step := fun par acc l => invertScalarStep par.1 par.2 acc l)
+    (hw.prod hb) (ComputableInPolyTime.range.comp hw) (ComputableInPolyTime.const 0) hstep
+    (B := w) hw.polyBounded fun x i hi => by
+      have hiw : i ≤ w x := by simpa using hi
+      rw [List.take_range, Nat.min_eq_left hiw, encNat_apply, Nat.size_eq_bits_len]
+      exact (Nat.size_le.mpr (foldl_invertScalarStep_lt (w x) (bBlock x) i)).trans hiw
 
 /-- `invertGadgetWord` is computable in polynomial time for unary `(n, w)` and bit-string
 `bhatWord`. -/
@@ -1216,7 +1115,9 @@ theorem computableInPolyTime_invertGadgetWord {α : Type} {input : α ↪ List B
     ComputableInPolyTime
       (fun a => invertGadgetWord (n a) (w a) (bhatWord a)) input encBits := by
   unfold invertGadgetWord
-  exact ComputableInPolyTime.matrixBuildBinary (ComputableInPolyTime.const 1) hn hw (by fun_prop)
+  refine ComputableInPolyTime.matrixBuildBinary (ComputableInPolyTime.const 1) hn hw ?_
+  exact computableInPolyTime_invertScalarWord (by polytime)
+    (ComputableInPolyTime.listTabulate (by polytime) (by polytime))
 
 /-- `invertLWESecretWord` is computable in polynomial time for unary `(n, mbar, w)`, bit-string
 `hInvWord`, integer table `rMat`, and bit-string `bWord`. -/
@@ -1272,17 +1173,16 @@ theorem computableInPolyTime_invertLWEWord {α : Type} {input : α ↪ List Bool
       (fun st : α × List Bool =>
         (List.range (mbar st.1 + n st.1 * w st.1)).map fun k =>
           Cslib.Crypto.valMinAbsResidue (2 ^ w st.1)
-            ((Cslib.Matrix.binaryEntry (mbar st.1 + n st.1 * w st.1) (w st.1)
-                (bWord st.1) 0 k +
-              (2 ^ w st.1 -
-                Cslib.Matrix.binaryEntry (mbar st.1 + n st.1 * w st.1) (w st.1) st.2 0 k)) %
-              2 ^ w st.1))
+            (modSub (w st.1)
+              (Cslib.Matrix.binaryEntry (mbar st.1 + n st.1 * w st.1) (w st.1) (bWord st.1) 0 k)
+              (Cslib.Matrix.binaryEntry (mbar st.1 + n st.1 * w st.1) (w st.1) st.2 0 k)))
       encSt (encList encIntBin) := by
     refine ComputableInPolyTime.listTabulate (by polytime) ?_
     have hq : ComputableInPolyTime (fun q : (α × List Bool) × ℕ => 2 ^ w q.1.1)
         (encProd encSt encUnary) encNat :=
       ComputableInPolyTime.binary_two_pow.comp <| by polytime
-    exact ComputableInPolyTime.valMinAbsResidue hq (by polytime)
+    exact ComputableInPolyTime.valMinAbsResidue hq
+      (computableInPolyTime_modSub (by polytime) (by polytime) (by polytime))
   exact encInvertLWEWord_mk_polyTime hs (he.comp hst)
 
 end Cslib.Crypto.LWE.Trapdoor

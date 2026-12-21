@@ -207,7 +207,8 @@ private theorem map_fromCols_trapdoorPublicWord_uniform (n mbar w : ℕ) :
   rw [← map_trapdoorPublicWord_uniform]
   relabel_uniform (fromColsEquiv n mbar w)
 
-private theorem binaryEntry_trapdoorPublicWord_inl {n mbar w : ℕ}
+/-- Reading a left-block entry `(i, j)` of `trapdoorPublicWord A` recovers `A i (Sum.inl j)`. -/
+theorem binaryEntry_trapdoorPublicWord_inl {n mbar w : ℕ}
     (A : _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w)))
     (i : Fin n) (j : Fin mbar) :
     (Cslib.Matrix.binaryEntry (mbar + n * w) w (trapdoorPublicWord A) i.val j.val :
@@ -226,7 +227,9 @@ private theorem binaryEntry_trapdoorPublicWord_inl {n mbar w : ℕ}
     rfl
   simpa [Fin.val_castAdd, hrhs] using h
 
-private theorem binaryEntry_trapdoorPublicWord_inr {n mbar w : ℕ}
+/-- Reading a right-block entry `(i, mbar + (c + w * r))` of `trapdoorPublicWord A` recovers
+`A i (Sum.inr (r, c))`. -/
+theorem binaryEntry_trapdoorPublicWord_inr {n mbar w : ℕ}
     (A : _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w)))
     (i : Fin n) (r : Fin n) (c : Fin w) :
     (Cslib.Matrix.binaryEntry (mbar + n * w) w (trapdoorPublicWord A) i.val
