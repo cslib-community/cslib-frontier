@@ -70,3 +70,27 @@ register_result "gajulapalli-li-volkovich-o2e-eq-s2e" where
     LIPIcs PDF (https://drops.dagstuhl.de/storage/00lipics/lipics-vol323-fsttcs2024/\
     LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) at §2.1 Defs. 8 \
     & 10 (p. 23:9) and §4.1 Cor. 37 (p. 23:15)."
+
+register_result "bpp-subset-o2p" where
+  title := "BPP ⊆ O₂P: bounded-error probabilistic polynomial time lies in oblivious symmetric \
+    alternation"
+  topic := "structural complexity"
+  sources := [
+    { paper := GajulapalliLiVolkovich2024,
+      theorem := "Section 1.1.2 (footnote 4) and Section 2.1 Definition 10",
+      locator := "LIPIcs 323 (FSTTCS 2024), pp. 23:3 and 23:9" }
+  ]
+  theorems := [Cslib.Complexity.BPP_subset_O2P]
+  scope := "Unconditional containment BPP enc ⊆ O2P enc over arbitrary instance types α : Type \
+    and injective binary encodings enc : α ↪ List Bool, matching GajulapalliLiVolkovich2024 §1.1.2 \
+    (p. 23:3, footnote 4) and §2.1 Definition 10 (p. 23:9). BPP and O2P are defined on canonical \
+    multi-tape Turing machines (ComputableInPolyTime), with O2P certificates (y_n, z_n) depending \
+    only on input length n = |enc a|. The paywalled STACS 2006 original ChakaravarthyRoy2006 \
+    (LNCS 3884, pp. 230–241) was not inspected locally and is credited here as historical origin \
+    rather than listed in sources."
+  review := .recorded
+  reviewNote := "Open-access GajulapalliLiVolkovich2024 LIPIcs PDF \
+    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol323-fsttcs2024/\
+    LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) checked at §1.1.2 \
+    (p. 23:3, footnote 4) and §2.1 Definition 10 (p. 23:9); paywalled ChakaravarthyRoy2006 is \
+    credited in scope pending independent review."
