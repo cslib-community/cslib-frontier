@@ -249,12 +249,8 @@ private lemma compEntropy_step_ge {K : Type*} [Field K] {n k : ℕ} {δ : ℝ}
     have hM_in : ∀ e ∈ M_in c1, ∀ v ∈ e, v ∈ compFinset G1 c1 := fun e he v hv =>
       mem_compFinset.mpr ((hedge_in_comp e (Finset.mem_filter.mp he).1 v hv).trans
         (Finset.mem_filter.mp he).2)
-    have hdrop := entropy_drop_ge_two_mul (subComps c1)
-      ⟨G0.connectedComponentMk (Quot.exists_rep c1).choose,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Quot.exists_rep c1).choose_spec⟩⟩ a0
-      (fun c0 _ => Nat.cast_pos.mpr (Finset.card_pos.mpr
-        ⟨(Quot.exists_rep c0).choose, mem_compFinset.mpr (Quot.exists_rep c0).choose_spec⟩))
-      (m := ((M_in c1).card : ℝ))
+    have hdrop := entropy_drop_ge_two_mul (subComps c1) a0
+      (fun _ _ => Nat.cast_nonneg _) (m := ((M_in c1).card : ℝ))
       (hcard_sum.symm ▸ by exact_mod_cast two_mul_card_le_of_isSym2Matching hM_match hM_in)
       fun c0 hc0 => by
         have hnat := card_add_card_le_of_isSym2Matching_not_subset

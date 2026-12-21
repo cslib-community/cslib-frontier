@@ -217,12 +217,11 @@ theorem exists_qCover_propertyS {m n α : Type*} [Fintype m] [Fintype n] [Zero �
     nlinarith
 
 /-- **Lemma 3.3 of [DvirSarafWigderson2014]**: if `B` is an `r × n` `c`-cover of `A` satisfying
-Property-S (`0 < |r|`, `0 < |n|`, `0 < c`), then for every `ε > 0` there is a positive scaling `A'`
-of `A` with row squared `ℓ₂` norms `≤ 1 + ε` and column squared `ℓ₂` norms `≥ (|r| / |n| - ε) / c`.
--/
+Property-S (`0 < |r|`, `0 < |n|`), then for every `ε > 0` there is a positive scaling `A'` of `A`
+with row squared `ℓ₂` norms `≤ 1 + ε` and column squared `ℓ₂` norms `≥ (|r| / |n| - ε) / c`. -/
 theorem exists_l2_scaling_of_cover_propertyS {m n r : Type*} [Fintype m] [Fintype n] [Fintype r]
     (hr : 0 < Fintype.card r) (hn : 0 < Fintype.card n)
-    {A : Matrix m n ℝ} {B : Matrix r n ℝ} {c : ℕ} (hc : 0 < c)
+    {A : Matrix m n ℝ} {B : Matrix r n ℝ} {c : ℕ}
     (hcov : IsRowCover A B c) (hS : HasPropertyS B) {ε : ℝ} (hε : 0 < ε) :
     ∃ A' : Matrix m n ℝ,
       IsRowColScaling A A' ∧
@@ -232,6 +231,8 @@ theorem exists_l2_scaling_of_cover_propertyS {m n r : Type*} [Fintype m] [Fintyp
   rcases hcov with ⟨π, hπ, hfib⟩
   obtain ⟨B', ⟨rB, cB, hrB, hcB, hB'⟩, hBrow, hBcol⟩ := exists_l2_scaling_of_propertyS hr hn hS hε
   let fib (i : m) : Finset r := Finset.univ.filter fun x : r => π x = i
+  have hc : 0 < c := let ⟨x₀, _⟩ := Finset.card_pos.mp hr
+    ((Finset.card_pos (s := fib (π x₀))).mpr ⟨x₀, by simp [fib]⟩).trans_le (by convert hfib (π x₀))
   let rowColSq (i : m) : ℝ := ∑ j : n, (A i j * cB j) ^ 2
   let rA : m → ℝ := fun i =>
     if hne : (fib i).Nonempty then (fib i).sup' hne rB
@@ -525,7 +526,7 @@ theorem rank_ge_div_of_isDesignMatrix_mt {m n : Type*} [Fintype m] [Fintype n]
     (R := (A.rank : ℝ) * ((q : ℝ) * ((q : ℝ) - 1) * (Fintype.card m : ℝ) * (t : ℝ)))
     hkR (by positivity) (by positivity) (by positivity) fun ε hε hεk => by
       obtain ⟨A', hA'S, hA'row, hA'col⟩ :=
-        exists_l2_scaling_of_cover_propertyS hr_pos hn hq hBcov hBS hε
+        exists_l2_scaling_of_cover_propertyS hr_pos hn hBcov hBS hε
       have hA'des : IsDesignMatrix A' q k t := hA.of_isRowColScaling hA'S
       have hdiag : ∀ j : n, ((k : ℝ) - ε) / (q : ℝ) ≤ (A'ᵀ * A') j j := fun j => by
         have hcolj := hA'col j

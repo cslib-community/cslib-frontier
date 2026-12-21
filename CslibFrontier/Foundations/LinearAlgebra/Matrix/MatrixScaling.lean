@@ -35,11 +35,12 @@ matrix scaling theorem of Rothblum and Schneider [RothblumSchneider1989, Theorem
 
 * `Cslib.LinearAlgebra.MatrixScaling.rank_scaleMatrix`,
   `Cslib.LinearAlgebra.MatrixScaling.IsRowColScaling.rank_eq`: scaling preserves `Matrix.rank`.
-* `Cslib.LinearAlgebra.MatrixScaling.mul_sum_le_mul_sum_of_threshold`,
-  `Cslib.LinearAlgebra.MatrixScaling.hasPropertyS_dual_nonneg`: finite layer-cake summation
-  comparison and dual nonnegativity inequality for Property-S.
+* `Cslib.LinearAlgebra.MatrixScaling.hasPropertyS_dual_nonneg`: dual nonnegativity inequality for
+  Property-S via finite layer-cake summation.
 * `Cslib.LinearAlgebra.MatrixScaling.hasPropertyS_iff_exists_balanced_support`: Farkas/layer-cake
   characterization of Property-S via nonnegative balanced support matrices.
+* `Cslib.LinearAlgebra.MatrixScaling.exists_exact_scaling_of_pos`: exact positive row/column
+  scaling for strictly positive matrices (Sinkhorn–Knopp / [RothblumSchneider1989]).
 * `Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS`: [RothblumSchneider1989,
   Theorem 3] / [DvirSarafWigderson2014, Theorem 2.3].
 * `Cslib.LinearAlgebra.MatrixScaling.exists_l2_scaling_of_propertyS`:
@@ -193,57 +194,26 @@ theorem hasPropertyS_congr_support {m n α β : Type*} [Fintype m] [Fintype n] [
   ⟨fun hS I J hz => hS I J fun i hi j hj => (h i j).mpr (hz i hi j hj),
    fun hS I J hz => hS I J fun i hi j hj => (h i j).mp (hz i hi j hj)⟩
 
-private lemma sum_step_ite_le_eq {r : ℕ} (a : Fin (r + 1) → ℝ) (h0 : a 0 = 0)
-    (hmono : Monotone a) {p : Fin (r + 1)} :
-    ∑ k : Fin r, (if a k.succ ≤ a p then a k.succ - a k.castSucc else 0) = a p := by
-  have hterm : ∀ k : Fin r,
-      (if a k.succ ≤ a p then a k.succ - a k.castSucc else 0) =
-      (if k.val < p.val then a k.succ - a k.castSucc else 0) := fun k => by
-    by_cases hlt : k.val < p.val
-    · rw [ite_eq_left (hmono (show k.succ ≤ p from hlt)), ite_eq_left hlt]
-    · rw [ite_eq_right hlt]
-      split_ifs with hle
-      · linarith [hmono (Nat.le_of_not_lt hlt : p ≤ k.castSucc), hmono (Fin.castSucc_le_succ k)]
-      · rfl
-  simp_rw [hterm, ← Finset.sum_filter]
-  clear hterm
-  induction p using Fin.induction with
-  | zero =>
-    rw [Finset.filter_eq_empty_iff.mpr fun k _ => Nat.not_lt_zero k.val, Finset.sum_empty, h0]
-  | succ j ih =>
-    have hfilt : (Finset.univ.filter fun k : Fin r => k.val < j.succ.val) =
-        insert j (Finset.univ.filter fun k : Fin r => k.val < j.castSucc.val) := by
-      ext k
-      simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_insert, true_and,
-        Fin.ext_iff, Fin.val_succ, Fin.val_castSucc]
-      omega
-    rw [hfilt, Finset.sum_insert (by simp only [Finset.mem_filter, Finset.mem_univ,
-      Fin.val_castSucc, lt_self_iff_false, and_false, not_false_eq_true]), ih]
-    ring
-
-private lemma sum_eq_sum_step_card {ι : Type*} [Fintype ι] {r : ℕ} (a : Fin (r + 1) → ℝ)
-    (h0 : a 0 = 0) (hmono : Monotone a) {f : ι → ℝ} (hf : ∀ x, ∃ p, a p = f x) :
-    ∑ x : ι, f x = ∑ k : Fin r, (a k.succ - a k.castSucc) *
-      ((Finset.univ.filter fun x : ι => a k.succ ≤ f x).card : ℝ) := by
+private lemma sum_clamp_sub {ι : Type*} [Fintype ι] {a b : ℝ} (hab : a < b) (f : ι → ℝ)
+    (hmin : ∀ x, f x = a ∨ b ≤ f x) :
+    (∑ x : ι, max b (f x)) - ∑ x : ι, f x =
+    (b - a) * ((Fintype.card ι : ℝ) - ((Finset.univ.filter fun x : ι => b ≤ f x).card : ℝ)) := by
   classical
-  have h1 : ∀ x : ι, f x = ∑ k : Fin r, (if a k.succ ≤ f x then a k.succ - a k.castSucc else 0) :=
-    fun x => by
-      obtain ⟨p, hp⟩ := hf x
-      exact hp ▸ (sum_step_ite_le_eq a h0 hmono).symm
-  calc ∑ x : ι, f x
-      = ∑ x : ι, ∑ k : Fin r, (if a k.succ ≤ f x then a k.succ - a k.castSucc else 0) :=
-          Finset.sum_congr rfl fun x _ => h1 x
-    _ = ∑ k : Fin r, ∑ x : ι, (if a k.succ ≤ f x then a k.succ - a k.castSucc else 0) :=
-          Finset.sum_comm
-    _ = _ := Finset.sum_congr rfl fun _ _ => by
-          rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-            nsmul_eq_mul, mul_comm]
+  rw [← Finset.sum_sub_distrib]
+  have hterm : ∀ x, max b (f x) - f x = if b ≤ f x then 0 else b - a := fun x => (hmin x).elim
+    (fun h => by rw [ite_eq_right (not_le.mpr (h ▸ hab)), h, max_eq_left hab.le])
+    (fun h => by rw [ite_eq_left h, max_eq_right h, sub_self])
+  simp_rw [hterm, Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul]
+  have hcompl := (Finset.card_filter_add_card_filter_not (s := Finset.univ)
+    (fun x => b ≤ f x)).trans Finset.card_univ
+  have hcast : ((Finset.univ.filter fun x => ¬ b ≤ f x).card : ℝ) =
+      (Fintype.card ι : ℝ) - ((Finset.univ.filter fun x => b ≤ f x).card : ℝ) := by
+    cast_linarith [hcompl]
+  rw [hcast]
+  ring
 
-/-- **Finite layer-cake comparison**: if `u : m → ℝ` and `w : n → ℝ` are nonnegative and every
-superlevel-set count satisfies `|m| * |{j | t ≤ w j}| ≤ |n| * |{i | t ≤ u i}|`, then
-`|m| * ∑ j, w j ≤ |n| * ∑ i, u i`. -/
-theorem mul_sum_le_mul_sum_of_threshold {m n : Type*} [Fintype m] [Fintype n]
-    {u : m → ℝ} {w : n → ℝ} (hu : ∀ i, 0 ≤ u i) (hw : ∀ j, 0 ≤ w j)
+private lemma mul_sum_le_mul_sum_of_threshold {m n : Type*} [Fintype m] [Fintype n]
+    {u : m → ℝ} {w : n → ℝ}
     (hthresh : ∀ t : ℝ,
       letI := Classical.decPred fun j : n => t ≤ w j
       letI := Classical.decPred fun i : m => t ≤ u i
@@ -251,40 +221,54 @@ theorem mul_sum_le_mul_sum_of_threshold {m n : Type*} [Fintype m] [Fintype n]
       (Fintype.card n : ℝ) * ((Finset.univ.filter fun i => t ≤ u i).card : ℝ)) :
     (Fintype.card m : ℝ) * ∑ j, w j ≤ (Fintype.card n : ℝ) * ∑ i, u i := by
   classical
-  let S : Finset ℝ := insert (0 : ℝ) ((Finset.univ.image u) ∪ (Finset.univ.image w))
-  let L : List ℝ := S.sort (· ≤ ·)
-  have hlen : 0 < L.length := by
-    rw [Finset.length_sort]
-    exact Finset.card_pos.mpr ⟨0, Finset.mem_insert_self 0 _⟩
-  set r := L.length - 1
-  have hr : r + 1 = L.length := Nat.sub_add_cancel hlen
-  let a : Fin (r + 1) → ℝ := fun k => L.get (k.cast hr)
-  have hmono : Monotone a := fun _ _ hle =>
-    (eq_or_lt_of_le hle).elim (fun h => h ▸ le_rfl) fun hlt =>
-      List.pairwise_iff_get.mp (Finset.pairwise_sort S (· ≤ ·)) _ _ hlt
-  have hmem_a : ∀ x ∈ S, ∃ p : Fin (r + 1), a p = x := fun x hx =>
-    let ⟨k, hk⟩ := List.mem_iff_get.mp ((Finset.mem_sort (· ≤ ·)).mpr hx)
-    ⟨k.cast hr.symm, (congrArg L.get (Fin.ext rfl)).trans hk⟩
-  have ha0 : a 0 = 0 := by
-    obtain ⟨p0, hp0⟩ := hmem_a 0 (Finset.mem_insert_self 0 _)
-    refine le_antisymm (hp0 ▸ hmono (Fin.zero_le p0)) ?_
-    have h0S : a 0 ∈ S := (Finset.mem_sort (· ≤ ·)).mp (List.get_mem L _)
-    simp only [S, Finset.mem_insert, Finset.mem_union, Finset.mem_image, Finset.mem_univ,
-      true_and] at h0S
-    rcases h0S with h | ⟨i, h⟩ | ⟨j, h⟩
-    · exact h.symm.le
-    · exact h ▸ hu i
-    · exact h ▸ hw j
-  rw [sum_eq_sum_step_card a ha0 hmono fun j => hmem_a (w j) (Finset.mem_insert_of_mem
-        (Finset.mem_union_right _ (Finset.mem_image_of_mem w (Finset.mem_univ j)))),
-      sum_eq_sum_step_card a ha0 hmono fun i => hmem_a (u i) (Finset.mem_insert_of_mem
-        (Finset.mem_union_left _ (Finset.mem_image_of_mem u (Finset.mem_univ i)))),
-      Finset.mul_sum, Finset.mul_sum]
-  exact Finset.sum_le_sum fun k _ => by
-    have ht := hthresh (a k.succ)
-    convert mul_le_mul_of_nonneg_left ht (sub_nonneg.mpr (hmono (Fin.castSucc_le_succ k))) using 1
-    · ring
-    · ring
+  induction hk : (Finset.univ.image u ∪ Finset.univ.image w).card
+      using Nat.strong_induction_on generalizing u w with
+  | ind k ih =>
+    set S := Finset.univ.image u ∪ Finset.univ.image w
+    have huS : ∀ i, u i ∈ S := fun i =>
+      Finset.mem_union_left _ (Finset.mem_image_of_mem u (Finset.mem_univ i))
+    have hwS : ∀ j, w j ∈ S := fun j =>
+      Finset.mem_union_right _ (Finset.mem_image_of_mem w (Finset.mem_univ j))
+    by_cases h1 : S.card ≤ 1
+    · rcases Finset.card_le_one_iff_subset_singleton.mp h1 with ⟨c, hsub⟩
+      simp only [fun i => Finset.mem_singleton.mp (hsub (huS i)),
+        fun j => Finset.mem_singleton.mp (hsub (hwS j)),
+        Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      linarith
+    have ha_ne : S.Nonempty := Finset.card_pos.mp (by omega)
+    let a := S.min' ha_ne
+    have ha_mem : a ∈ S := Finset.min'_mem S ha_ne
+    have hb_ne : (S.erase a).Nonempty := Finset.card_pos.mp (by
+      rw [Finset.card_erase_of_mem ha_mem]
+      omega)
+    let b := (S.erase a).min' hb_ne
+    have hb_mem : b ∈ S.erase a := Finset.min'_mem _ hb_ne
+    have hab : a < b := lt_of_le_of_ne (Finset.min'_le S b (Finset.mem_of_mem_erase hb_mem))
+      (Finset.ne_of_mem_erase hb_mem).symm
+    have hmin : ∀ x ∈ S, x = a ∨ b ≤ x := fun x hx =>
+      (eq_or_ne x a).imp_right fun hne => Finset.min'_le _ x (Finset.mem_erase.mpr ⟨hne, hx⟩)
+    have hsub' : (Finset.univ.image fun i => max b (u i)) ∪
+        (Finset.univ.image fun j => max b (w j)) ⊆ S.erase a := fun y hy => by
+      have hclamp : ∀ x ∈ S, max b x ∈ S.erase a := fun x hx => (hmin x hx).elim
+        (fun h => by simpa only [h, max_eq_left hab.le] using hb_mem)
+        (fun h => by
+          simpa only [max_eq_right h] using Finset.mem_erase.mpr ⟨(lt_of_lt_of_le hab h).ne', hx⟩)
+      simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hy
+      rcases hy with ⟨i, rfl⟩ | ⟨j, rfl⟩
+      exacts [hclamp (u i) (huS i), hclamp (w j) (hwS j)]
+    have hih := ih _ (hk ▸ (Finset.card_le_card hsub').trans_lt
+        (Finset.card_erase_lt_of_mem ha_mem)) (u := fun i => max b (u i))
+      (w := fun j => max b (w j)) (fun t => by
+        by_cases ht : t ≤ b
+        · simp only [Finset.filter_true_of_mem fun _ _ => ht.trans (le_max_left b _),
+            Finset.card_univ]
+          linarith
+        · convert hthresh t using 2 <;>
+            exact congrArg (Nat.cast (R := ℝ) ∘ Finset.card)
+              (Finset.filter_congr fun _ _ => by simp only [le_max_iff, ht, false_or])) rfl
+    have hdu := sum_clamp_sub hab u fun i => hmin (u i) (huS i)
+    have hdw := sum_clamp_sub hab w fun j => hmin (w j) (hwS j)
+    nlinarith [hthresh b]
 
 private lemma sum_support_subtype {m n : Type*} [Fintype m] [Fintype n]
     {A : Matrix m n ℝ} (x : {p : m × n // A p.1 p.2 ≠ 0} → ℝ)
@@ -301,43 +285,29 @@ private lemma sum_support_subtype {m n : Type*} [Fintype m] [Fintype n]
     (fun p hp => ⟨⟨p, (Finset.mem_filter.mp hp).2⟩, Finset.mem_univ _, rfl⟩)
     (fun e _ => by simp only [dite_eq_left e.property])
 
-/-- **Dual nonnegativity for Property-S**: if `A : Matrix m n ℝ` (`0 < |m|`) satisfies Property-S
-and `0 ≤ u i + v j` whenever `A i j ≠ 0`, then `0 ≤ |n| * ∑ i, u i + |m| * ∑ j, v j`. -/
+/-- **Dual nonnegativity for Property-S**: if `A : Matrix m n ℝ` satisfies Property-S and
+`0 ≤ u i + v j` whenever `A i j ≠ 0`, then `0 ≤ |n| * ∑ i, u i + |m| * ∑ j, v j`. -/
 theorem hasPropertyS_dual_nonneg {m n : Type*} [Fintype m] [Fintype n]
-    (hm : 0 < Fintype.card m) {A : Matrix m n ℝ} (hS : HasPropertyS A)
+    {A : Matrix m n ℝ} (hS : HasPropertyS A)
     {u : m → ℝ} {v : n → ℝ} (huv : ∀ i j, A i j ≠ 0 → 0 ≤ u i + v j) :
     0 ≤ (Fintype.card n : ℝ) * ∑ i : m, u i + (Fintype.card m : ℝ) * ∑ j : n, v j := by
   classical
-  let c : ℝ := (Finset.univ.image u).min' ((Finset.card_pos.mp hm).image u)
-  let u' : m → ℝ := fun i => u i - c
-  let w : n → ℝ := fun j => max (-(v j + c)) 0
-  have hu0 : ∀ i, 0 ≤ u' i := fun i =>
-    sub_nonneg.mpr (Finset.min'_le _ _ (Finset.mem_image_of_mem u (Finset.mem_univ i)))
-  have hlayer := mul_sum_le_mul_sum_of_threshold hu0 (fun j => le_max_right _ 0) fun t => by
-    let I := Finset.univ.filter fun i : m => u' i < t
-    let J := Finset.univ.filter fun j : n => t ≤ w j
+  have hlayer := mul_sum_le_mul_sum_of_threshold (u := u) (w := fun j => -v j) fun t => by
+    let I := Finset.univ.filter fun i : m => u i < t
+    let J := Finset.univ.filter fun j : n => t ≤ -v j
     have hzero : ∀ i ∈ I, ∀ j ∈ J, A i j = 0 := fun i hi j hj => by
       by_contra hne
-      have h1 : w j ≤ u' i := max_le (by linarith [huv i j hne]) (hu0 i)
-      linarith [(Finset.mem_filter.mp hi).2, (Finset.mem_filter.mp hj).2]
-    have hIcard : I.card + (Finset.univ.filter fun i : m => t ≤ u' i).card = Fintype.card m := by
-      rw [Finset.filter_congr (q := fun i : m => ¬ u' i < t) fun _ _ => not_lt.symm]
+      linarith [huv i j hne, (Finset.mem_filter.mp hi).2, (Finset.mem_filter.mp hj).2]
+    have hIcard : I.card + (Finset.univ.filter fun i : m => t ≤ u i).card = Fintype.card m := by
+      rw [Finset.filter_congr (q := fun i : m => ¬ u i < t) fun _ _ => not_lt.symm]
       exact (Finset.card_filter_add_card_filter_not (s := Finset.univ) _).trans Finset.card_univ
     have hnat : J.card * Fintype.card m ≤
-        (Finset.univ.filter fun i : m => t ≤ u' i).card * Fintype.card n := by
+        (Finset.univ.filter fun i : m => t ≤ u i).card * Fintype.card n := by
       have := hS I J hzero
       nlinarith
     cast_linarith [hnat]
-  have hsum_v : -(∑ j : n, w j) ≤ ∑ j : n, (v j + c) := by
-    rw [← Finset.sum_neg_distrib]
-    exact Finset.sum_le_sum fun j _ => by linarith [le_max_left (-(v j + c)) (0 : ℝ)]
-  have hshift : (Fintype.card n : ℝ) * ∑ i : m, u' i + (Fintype.card m : ℝ) * ∑ j : n, (v j + c) =
-      (Fintype.card n : ℝ) * ∑ i : m, u i + (Fintype.card m : ℝ) * ∑ j : n, v j := by
-    simp only [u', Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul]
-    ring
-  have hmR : (0 : ℝ) ≤ Fintype.card m := Nat.cast_nonneg _
-  nlinarith
+  rw [Finset.sum_neg_distrib] at hlayer
+  linarith
 
 /-- **Balanced support characterization of Property-S**: for nonempty finite dimensions `m, n` and
 a real matrix `A : Matrix m n ℝ`, `HasPropertyS A` holds if and only if there exists a nonnegative
@@ -362,7 +332,7 @@ theorem hasPropertyS_iff_exists_balanced_support {m n : Type*} [Fintype m] [Fint
     have hFarkas : ∃ x : E → ℝ, 0 ≤ x ∧ T *ᵥ x = b := by
       rw [Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff]
       intro y hy
-      have hnonneg := hasPropertyS_dual_nonneg hm hS (u := fun i => y (Sum.inl i))
+      have hnonneg := hasPropertyS_dual_nonneg hS (u := fun i => y (Sum.inl i))
         (v := fun j => y (Sum.inr j)) fun i j hne => by
           simpa only [Pi.zero_apply, vecMul, dotProduct, Fintype.sum_sum_type, T, Matrix.of_apply,
             mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte] using
@@ -429,36 +399,44 @@ private noncomputable def expEnergy {m n : Type*} [Fintype m] [Fintype n]
     (x : m → ℝ) (y : n → ℝ) : ℝ :=
   ∑ i : m, ∑ j : n, Real.exp (x i + y j)
 
-private noncomputable def regPot {m n : Type*} [Fintype m] [Fintype n]
-    (A : Matrix m n ℝ) (δ : ℝ) (x : m → ℝ) (y : n → ℝ) : ℝ :=
-  scalingPot A x y + δ * expEnergy x y
+private noncomputable def coerciveRadius (m n : Type*) [Fintype m] [Fintype n]
+    (δ v : ℝ) : ℝ :=
+  let M : ℝ := Fintype.card m
+  let N : ℝ := Fintype.card n
+  (1 + M + N) * (max 0 (v + max 0 (2 * M * (Real.log (2 * M / δ) - 1))) / M)
 
-private lemma regPot_eq_sum {m n : Type*} [Fintype m] [Fintype n]
-    (A : Matrix m n ℝ) (δ : ℝ) (x : m → ℝ) (y : n → ℝ) :
-    regPot A δ x y = (∑ i : m, ∑ j : n, (A i j + δ) * Real.exp (x i + y j)) -
-        (∑ i : m, x i) - ((Fintype.card m : ℝ) / Fintype.card n) * ∑ j : n, y j := by
-  simp only [regPot, scalingPot, expEnergy, Finset.mul_sum, add_mul, Finset.sum_add_distrib]
-  ring
-
-private lemma regPot_shift {m n : Type*} [Fintype m] [Fintype n]
-    (hn : 0 < Fintype.card n) (A : Matrix m n ℝ) (δ : ℝ) (x : m → ℝ) (y : n → ℝ) (c : ℝ) :
-    regPot A δ (fun i => x i + c) (fun j => y j - c) = regPot A δ x y := by
+private lemma scalingPot_shift {m n : Type*} [Fintype m] [Fintype n]
+    (hn : 0 < Fintype.card n) (P : Matrix m n ℝ) (x : m → ℝ) (y : n → ℝ) (c : ℝ) :
+    scalingPot P (fun i => x i + c) (fun j => y j - c) = scalingPot P x y := by
   have hnR : (Fintype.card n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
-  simp only [regPot_eq_sum, show ∀ i j, x i + c + (y j - c) = x i + y j from fun _ _ => by ring,
+  simp only [scalingPot, show ∀ i j, x i + c + (y j - c) = x i + y j from fun _ _ => by ring,
     Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
     nsmul_eq_mul]
   field_simp [hnR]
   ring
 
-private lemma scalingPot_bddBelow {m n : Type*} [Fintype m] [Fintype n]
+private lemma sum_balanced_mul_add {m n : Type*} [Fintype m] [Fintype n]
+    {W : Matrix m n ℝ} (hWrow : ∀ i, ∑ j, W i j = 1)
+    (hWcol : ∀ j, ∑ i, W i j = (Fintype.card m : ℝ) / Fintype.card n)
+    (x : m → ℝ) (y : n → ℝ) :
+    ∑ i : m, ∑ j : n, W i j * (x i + y j) =
+      (∑ i : m, x i) + ((Fintype.card m : ℝ) / Fintype.card n) * ∑ j : n, y j := by
+  simp only [mul_add, Finset.sum_add_distrib]
+  congr 1
+  · exact Finset.sum_congr rfl fun i _ => by rw [← Finset.sum_mul, hWrow i, one_mul]
+  · rw [Finset.sum_comm, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun j _ => by rw [← Finset.sum_mul, hWcol j]
+
+private lemma scalingPot_ge_of_balanced {m n : Type*} [Fintype m] [Fintype n]
     {A W : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j)
     (hW0 : ∀ i j, 0 ≤ W i j) (hWsupp : ∀ i j, A i j = 0 → W i j = 0)
     (hWrow : ∀ i, ∑ j, W i j = 1)
-    (hWcol : ∀ j, ∑ i, W i j = (Fintype.card m : ℝ) / Fintype.card n) :
-    ∃ B : ℝ, ∀ x y, B ≤ scalingPot A x y := by
+    (hWcol : ∀ j, ∑ i, W i j = (Fintype.card m : ℝ) / Fintype.card n)
+    (x : m → ℝ) (y : n → ℝ) :
+    (Fintype.card m : ℝ) -
+      ∑ i : m, ∑ j : n, (if W i j = 0 then 0 else W i j * Real.log (W i j / A i j)) ≤
+    scalingPot A x y := by
   classical
-  refine ⟨(Fintype.card m : ℝ) -
-      ∑ i : m, ∑ j : n, (if W i j = 0 then 0 else W i j * Real.log (W i j / A i j)), fun x y => ?_⟩
   have hsum :
       ∑ i : m, ∑ j : n, (W i j + W i j * (x i + y j) -
         (if W i j = 0 then 0 else W i j * Real.log (W i j / A i j))) ≤
@@ -478,14 +456,8 @@ private lemma scalingPot_bddBelow {m n : Type*} [Fintype m] [Fintype n]
         linarith [mul_le_mul_of_nonneg_left hlog hWp.le]
   have hWsum : ∑ i : m, ∑ j : n, W i j = (Fintype.card m : ℝ) := by
     simp only [hWrow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-  have hWlin : ∑ i : m, ∑ j : n, W i j * (x i + y j) =
-      (∑ i : m, x i) + ((Fintype.card m : ℝ) / Fintype.card n) * ∑ j : n, y j := by
-    simp only [mul_add, Finset.sum_add_distrib]
-    congr 1
-    · exact Finset.sum_congr rfl fun i _ => by rw [← Finset.sum_mul, hWrow i, one_mul]
-    · rw [Finset.sum_comm, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by rw [← Finset.sum_mul, hWcol j]
-  simp only [Finset.sum_sub_distrib, Finset.sum_add_distrib, hWsum, hWlin] at hsum
+  simp only [Finset.sum_sub_distrib, Finset.sum_add_distrib, hWsum,
+    sum_balanced_mul_add hWrow hWcol x y] at hsum
   simp only [scalingPot]
   linarith
 
@@ -506,116 +478,84 @@ private lemma spread_and_avg_le {ι : Type*} [Fintype ι] (hι : 0 < Fintype.car
     field_simp [hpos.ne']
   linarith
 
-private lemma regPot_coercive_bound {m n : Type*} [Fintype m] [Fintype n]
+private lemma scalingPot_coercive_bound {m n : Type*} [Fintype m] [Fintype n]
     (hm : 0 < Fintype.card m) (hn : 0 < Fintype.card n)
-    {A : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j) {δ : ℝ} (hδ : 0 < δ)
-    (j₀ : n) (x : m → ℝ) (y : n → ℝ) (hy0 : y j₀ = 0) :
-    let M : ℝ := Fintype.card m
-    let N : ℝ := Fintype.card n
-    let C : ℝ := max 0 (2 * M * (Real.log (2 * M / δ) - 1))
-    (∀ i, |x i| ≤ (1 + M + N) * (max 0 (regPot A δ x y + C) / M)) ∧
-    (∀ j, |y j| ≤ N * (max 0 (regPot A δ x y + C) / M)) := by
-  intro M N C
+    {P : Matrix m n ℝ} {δ : ℝ} (hδ : 0 < δ) (hP : ∀ i j, δ ≤ P i j)
+    (j₀ : n) {x : m → ℝ} {y : n → ℝ} (hy0 : y j₀ = 0) {v : ℝ} (hv : scalingPot P x y ≤ v) :
+    (∀ i, |x i| ≤ coerciveRadius m n δ v) ∧ (∀ j, |y j| ≤ coerciveRadius m n δ v) := by
+  set M : ℝ := (Fintype.card m : ℝ)
+  set N : ℝ := (Fintype.card n : ℝ)
+  set C : ℝ := max 0 (2 * M * (Real.log (2 * M / δ) - 1))
   have hM : 0 < M := Nat.cast_pos.mpr hm
   have hN : 0 < N := Nat.cast_pos.mpr hn
   obtain ⟨i_max, -, hi_max⟩ := Finset.exists_max_image Finset.univ x (Finset.card_pos.mp hm)
   obtain ⟨j_max, -, hj_max⟩ := Finset.exists_max_image Finset.univ y (Finset.card_pos.mp hn)
-  set xm := x i_max
-  set ym := y j_max
-  set U := xm + ym
+  set U := x i_max + y j_max
   set D := U - ((∑ i : m, x i) / M + (∑ j : n, y j) / N)
   obtain ⟨hxbar_le, hx_sp0⟩ := spread_and_avg_le hm fun i => hi_max i (Finset.mem_univ i)
   obtain ⟨hybar_le, hy_sp0⟩ := spread_and_avg_le hn fun j => hj_max j (Finset.mem_univ j)
-  have hx_sp : ∀ i : m, xm - x i ≤ M * D := fun i => by nlinarith [hx_sp0 i]
-  have hy_sp : ∀ j : n, ym - y j ≤ N * D := fun j => by nlinarith [hy_sp0 j]
-  have hexp_ge : δ * Real.exp U ≤ ∑ i : m, ∑ j : n, (A i j + δ) * Real.exp (x i + y j) := by
-    have h1 := Finset.single_le_sum (f := fun j => (A i_max j + δ) * Real.exp (x i_max + y j))
-      (fun j _ => mul_nonneg (add_nonneg (hA i_max j) hδ.le) (Real.exp_pos _).le)
-      (Finset.mem_univ j_max)
-    have h2 := Finset.single_le_sum (f := fun i => ∑ j : n, (A i j + δ) * Real.exp (x i + y j))
-      (fun i _ => Finset.sum_nonneg fun j _ =>
-        mul_nonneg (add_nonneg (hA i j) hδ.le) (Real.exp_pos _).le) (Finset.mem_univ i_max)
-    nlinarith [hA i_max j_max, Real.exp_pos U]
-  have hpot_ge : (δ * Real.exp U - M * U) + M * D ≤ regPot A δ x y := by
-    rw [regPot_eq_sum]
-    have hlin : (∑ i : m, x i) + (M / N) * ∑ j : n, y j = M * U - M * D := by
-      simp only [D]
-      field_simp [hM.ne', hN.ne']
-      ring
-    linarith
+  have hnn : ∀ i j, 0 ≤ P i j * Real.exp (x i + y j) := fun i j =>
+    mul_nonneg (hδ.le.trans (hP i j)) (Real.exp_pos _).le
+  have hexp_ge : δ * Real.exp U ≤ ∑ i : m, ∑ j : n, P i j * Real.exp (x i + y j) := by
+    have h1 := Finset.single_le_sum (fun j _ => hnn i_max j) (Finset.mem_univ j_max)
+    have h2 := Finset.single_le_sum (f := fun i => ∑ j : n, P i j * Real.exp (x i + y j))
+      (fun i _ => Finset.sum_nonneg fun j _ => hnn i j) (Finset.mem_univ i_max)
+    nlinarith [hP i_max j_max, Real.exp_pos U]
+  have hlin : (∑ i : m, x i) + (M / N) * ∑ j : n, y j = M * U - M * D := by
+    simp only [D]
+    field_simp [hM.ne', hN.ne']
+    ring
   have habs_ge : M * |U| - C ≤ δ * Real.exp U - M * U := by
     rcases le_total U 0 with hU | hU
     · rw [abs_of_nonpos hU]
       nlinarith [Real.exp_pos U, le_max_left (0 : ℝ) (2 * M * (Real.log (2 * M / δ) - 1))]
-    · rw [abs_of_nonneg hU]
-      have hlog := Real.add_one_le_exp (U - Real.log (2 * M / δ))
+    · have hlog := Real.add_one_le_exp (U - Real.log (2 * M / δ))
       rw [Real.exp_sub, Real.exp_log (div_pos (by positivity) hδ)] at hlog
-      have hrhs : 2 * M * (Real.exp U / (2 * M / δ)) = δ * Real.exp U := by
-        field_simp [hM.ne', hδ.ne']
-      linarith [mul_le_mul_of_nonneg_left hlog (show 0 ≤ 2 * M by positivity),
-        le_max_right (0 : ℝ) (2 * M * (Real.log (2 * M / δ) - 1))]
-  set K := max 0 (regPot A δ x y + C) / M
+      have hmul := mul_le_mul_of_nonneg_left hlog (show 0 ≤ 2 * M by positivity)
+      rw [show 2 * M * (Real.exp U / (2 * M / δ)) = δ * Real.exp U by
+        field_simp [hM.ne', hδ.ne']] at hmul
+      rw [abs_of_nonneg hU]
+      linarith [le_max_right (0 : ℝ) (2 * M * (Real.log (2 * M / δ) - 1))]
+  set K := max 0 (v + C) / M
   have hUD : |U| + D ≤ K := (le_div_iff₀ hM).mpr <| by
-    linarith [le_max_right (0 : ℝ) (regPot A δ x y + C)]
+    simp only [scalingPot] at hv
+    linarith [le_max_right (0 : ℝ) (v + C)]
   have hU_abs := abs_le.mp (show |U| ≤ K by linarith)
-  have hym_nonneg : 0 ≤ ym := hy0 ▸ hj_max j₀ (Finset.mem_univ j₀)
+  have hym_nonneg : 0 ≤ y j_max := hy0 ▸ hj_max j₀ (Finset.mem_univ j₀)
+  dsimp only [coerciveRadius]
   refine ⟨fun i => abs_le.mpr ⟨?_, ?_⟩, fun j => abs_le.mpr ⟨?_, ?_⟩⟩
-  · nlinarith [hx_sp i, hy_sp j₀, hM.le, hN.le, abs_nonneg U]
+  · nlinarith [hx_sp0 i, hy_sp0 j₀, hM.le, hN.le, abs_nonneg U]
   · nlinarith [hi_max i (Finset.mem_univ i), hM.le, hN.le, abs_nonneg U]
-  · nlinarith [hy_sp j, hN.le, abs_nonneg U]
-  · nlinarith [hj_max j (Finset.mem_univ j), hy_sp j₀, hN.le, abs_nonneg U]
+  · nlinarith [hy_sp0 j, hM.le, hN.le, abs_nonneg U]
+  · nlinarith [hj_max j (Finset.mem_univ j), hy_sp0 j₀, hM.le, hN.le, abs_nonneg U]
 
-private lemma exists_globalMin_regPot {m n : Type*} [Fintype m] [Fintype n]
+private lemma exists_globalMin_scalingPot {m n : Type*} [Fintype m] [Fintype n]
     (hm : 0 < Fintype.card m) (hn : 0 < Fintype.card n)
-    {A : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j) {δ : ℝ} (hδ : 0 < δ) :
-    ∃ (x : m → ℝ) (y : n → ℝ), ∀ x' y', regPot A δ x y ≤ regPot A δ x' y' := by
-  classical
+    {P : Matrix m n ℝ} {δ : ℝ} (hδ : 0 < δ) (hP : ∀ i j, δ ≤ P i j) :
+    ∃ (x : m → ℝ) (y : n → ℝ), ∀ x' y', scalingPot P x y ≤ scalingPot P x' y' := by
   obtain ⟨j₀, _⟩ := Finset.card_pos.mp hn
-  let M : ℝ := Fintype.card m
-  let N : ℝ := Fintype.card n
-  let C : ℝ := max 0 (2 * M * (Real.log (2 * M / δ) - 1))
-  let R : ℝ := (1 + M + N) * (max 0 (regPot A δ 0 0 + C) / M)
-  have hMpos : 0 < M := Nat.cast_pos.mpr hm
-  have hR0 : 0 ≤ R := mul_nonneg (by positivity) (div_nonneg (le_max_left _ _) hMpos.le)
+  let R : ℝ := coerciveRadius m n δ (scalingPot P 0 0)
+  have hR0 : 0 ≤ R :=
+    mul_nonneg (by positivity) (div_nonneg (le_max_left _ _) (Nat.cast_nonneg _))
   let S : Set ((m → ℝ) × (n → ℝ)) :=
-    (Set.pi Set.univ fun _ => Set.Icc (-R) R) ×ˢ
-      (Set.pi Set.univ fun j => if j = j₀ then {0} else Set.Icc (-R) R)
+    (Set.pi Set.univ fun _ => Set.Icc (-R) R) ×ˢ (Set.pi Set.univ fun _ => Set.Icc (-R) R)
   have hS_compact : IsCompact S :=
     IsCompact.prod (isCompact_univ_pi fun _ => isCompact_Icc)
-      (isCompact_univ_pi fun _ => by
-        split_ifs
-        exacts [isCompact_singleton, isCompact_Icc])
+      (isCompact_univ_pi fun _ => isCompact_Icc)
   have h0_mem : ((0 : m → ℝ), (0 : n → ℝ)) ∈ S :=
-    ⟨fun _ _ => ⟨neg_nonpos.mpr hR0, hR0⟩, fun _ _ => by
-      dsimp only
-      split_ifs
-      exacts [Set.mem_singleton 0, ⟨neg_nonpos.mpr hR0, hR0⟩]⟩
-  have hcont : Continuous (fun p : (m → ℝ) × (n → ℝ) => regPot A δ p.1 p.2) :=
-    ((((continuous_finsetSum _ fun i _ => continuous_finsetSum _ fun j _ =>
-        continuous_const.mul (Real.continuous_exp.comp
-          (((continuous_apply i).comp continuous_fst).add
-            ((continuous_apply j).comp continuous_snd)))).sub
-      (continuous_finsetSum _ fun i _ => (continuous_apply i).comp continuous_fst)).sub
-      (continuous_const.mul (continuous_finsetSum _ fun j _ =>
-        (continuous_apply j).comp continuous_snd)))).congr fun p => (regPot_eq_sum A δ p.1 p.2).symm
+    ⟨fun _ _ => ⟨neg_nonpos.mpr hR0, hR0⟩, fun _ _ => ⟨neg_nonpos.mpr hR0, hR0⟩⟩
+  have hcont : Continuous (fun p : (m → ℝ) × (n → ℝ) => scalingPot P p.1 p.2) := by
+    unfold scalingPot
+    fun_prop
   obtain ⟨⟨x, y⟩, -, hxy_min⟩ := hS_compact.exists_isMinOn ⟨(0, 0), h0_mem⟩ hcont.continuousOn
   refine ⟨x, y, fun x' y' => ?_⟩
   let x₁ : m → ℝ := fun i => x' i + y' j₀
   let y₁ : n → ℝ := fun j => y' j - y' j₀
-  rw [← regPot_shift hn A δ x' y' (y' j₀)]
-  by_cases hle0 : regPot A δ x₁ y₁ ≤ regPot A δ 0 0
-  · refine isMinOn_iff.mp hxy_min (x₁, y₁) ?_
-    have hbounds := regPot_coercive_bound hm hn hA hδ j₀ x₁ y₁ (sub_self (y' j₀))
-    have hmax_le : max 0 (regPot A δ x₁ y₁ + C) / M ≤ max 0 (regPot A δ 0 0 + C) / M :=
-      div_le_div_of_nonneg_right (max_le_max_left 0 (by linarith)) hMpos.le
-    refine ⟨fun i _ => abs_le.mp ((hbounds.1 i).trans
-      (mul_le_mul_of_nonneg_left hmax_le (by positivity))), fun j _ => ?_⟩
-    dsimp only
-    split_ifs with hj
-    · exact hj ▸ Set.mem_singleton_iff.mpr (sub_self _)
-    · exact abs_le.mp ((hbounds.2 j).trans
-        ((mul_le_mul_of_nonneg_left hmax_le (Nat.cast_nonneg _)).trans
-          (mul_le_mul_of_nonneg_right (by linarith) (div_nonneg (le_max_left _ _) hMpos.le))))
+  rw [← scalingPot_shift hn P x' y' (y' j₀)]
+  by_cases hle0 : scalingPot P x₁ y₁ ≤ scalingPot P 0 0
+  · have hbounds := scalingPot_coercive_bound hm hn hδ hP j₀ (sub_self (y' j₀)) hle0
+    exact isMinOn_iff.mp hxy_min (x₁, y₁)
+      ⟨fun i _ => abs_le.mp (hbounds.1 i), fun j _ => abs_le.mp (hbounds.2 j)⟩
   · exact (isMinOn_iff.mp hxy_min (0, 0) h0_mem).trans (le_of_not_ge hle0)
 
 private lemma eq_of_exp_linear_min {f : ℝ → ℝ} {c r : ℝ} (hmin : ∀ t, f 0 ≤ f t)
@@ -663,36 +603,68 @@ private lemma sum_exp_update_sub {α β : Type*} [Fintype α] [Fintype β] [Deci
   simp_rw [h]
   simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
-private lemma regPot_row_sum_eq_one_of_min {m n : Type*} [Fintype m] [Fintype n]
-    {A : Matrix m n ℝ} {δ : ℝ} {x : m → ℝ} {y : n → ℝ}
-    (hmin : ∀ x' y', regPot A δ x y ≤ regPot A δ x' y') (i₀ : m) :
-    ∑ j : n, (A i₀ j + δ) * Real.exp (x i₀ + y j) = 1 := by
+private lemma scalingPot_row_sum_eq_one_of_min {m n : Type*} [Fintype m] [Fintype n]
+    {P : Matrix m n ℝ} {x : m → ℝ} {y : n → ℝ}
+    (hmin : ∀ x' y', scalingPot P x y ≤ scalingPot P x' y') (i₀ : m) :
+    ∑ j : n, P i₀ j * Real.exp (x i₀ + y j) = 1 := by
   classical
   have hupd0 : Function.update x i₀ (x i₀ + 0) = x := by rw [add_zero, Function.update_eq_self]
-  refine eq_of_exp_linear_min (f := fun t => regPot A δ (Function.update x i₀ (x i₀ + t)) y)
+  refine eq_of_exp_linear_min (f := fun t => scalingPot P (Function.update x i₀ (x i₀ + t)) y)
     (fun t => hupd0.symm ▸ hmin _ _) fun t => ?_
-  rw [hupd0, regPot_eq_sum, regPot_eq_sum]
-  linarith [sum_exp_update_sub (fun i j => A i j + δ) x y i₀ t, sum_update_sub_eq x i₀ t]
+  rw [hupd0]
+  simp only [scalingPot]
+  linarith [sum_exp_update_sub P x y i₀ t, sum_update_sub_eq x i₀ t]
 
-private lemma regPot_col_sum_eq_div_of_min {m n : Type*} [Fintype m] [Fintype n]
-    {A : Matrix m n ℝ} {δ : ℝ} {x : m → ℝ} {y : n → ℝ}
-    (hmin : ∀ x' y', regPot A δ x y ≤ regPot A δ x' y') (j₀ : n) :
-    ∑ i : m, (A i j₀ + δ) * Real.exp (x i + y j₀) = (Fintype.card m : ℝ) / Fintype.card n := by
+private lemma scalingPot_col_sum_eq_div_of_min {m n : Type*} [Fintype m] [Fintype n]
+    {P : Matrix m n ℝ} {x : m → ℝ} {y : n → ℝ}
+    (hmin : ∀ x' y', scalingPot P x y ≤ scalingPot P x' y') (j₀ : n) :
+    ∑ i : m, P i j₀ * Real.exp (x i + y j₀) = (Fintype.card m : ℝ) / Fintype.card n := by
   classical
   have hupd0 : Function.update y j₀ (y j₀ + 0) = y := by rw [add_zero, Function.update_eq_self]
-  refine eq_of_exp_linear_min (f := fun t => regPot A δ x (Function.update y j₀ (y j₀ + t)))
+  refine eq_of_exp_linear_min (f := fun t => scalingPot P x (Function.update y j₀ (y j₀ + t)))
     (fun t => hupd0.symm ▸ hmin _ _) fun t => ?_
-  rw [hupd0, regPot_eq_sum, regPot_eq_sum]
-  have h1 := sum_exp_update_sub (fun j i => A i j + δ) y x j₀ t
+  rw [hupd0]
+  simp only [scalingPot]
+  have h1 := sum_exp_update_sub (fun j i => P i j) y x j₀ t
   simp_rw [add_comm (Function.update y j₀ (y j₀ + t) _) (x _), add_comm (y _) (x _)] at h1
   rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ),
     Finset.sum_comm (s := Finset.univ) (t := Finset.univ)
-      (f := fun i j => (A i j + δ) * Real.exp (x i + y j))]
+      (f := fun i j => P i j * Real.exp (x i + y j))]
   have h2 := congrArg (((Fintype.card m : ℝ) / Fintype.card n) * ·) (sum_update_sub_eq y j₀ t)
   simp only [mul_sub] at h2
   linarith
 
 /-! ### Main scaling theorems -/
+
+/-- **Exact scaling for strictly positive matrices** (Sinkhorn–Knopp / [RothblumSchneider1989]):
+every strictly positive real `m × n` matrix `P` (`0 < |n|`) admits a positive row/column scaling
+`P'` with all row sums equal to `1` and all column sums equal to `|m| / |n|`. -/
+theorem exists_exact_scaling_of_pos {m n : Type*} [Fintype m] [Fintype n]
+    (hn : 0 < Fintype.card n) {P : Matrix m n ℝ} (hP : ∀ i j, 0 < P i j) :
+    ∃ P' : Matrix m n ℝ,
+      IsRowColScaling P P' ∧
+      (∀ i : m, ∑ j : n, P' i j = 1) ∧
+      (∀ j : n, ∑ i : m, P' i j = (Fintype.card m : ℝ) / Fintype.card n) := by
+  rcases Nat.eq_zero_or_pos (Fintype.card m) with hm0 | hm
+  · have : IsEmpty m := Fintype.card_eq_zero_iff.mp hm0
+    exact ⟨P, .refl P, fun i => isEmptyElim i, fun _ => by simp⟩
+  have hne : (Finset.univ : Finset (m × n)).Nonempty :=
+    ⟨((Finset.card_pos.mp hm).choose, (Finset.card_pos.mp hn).choose), Finset.mem_univ _⟩
+  let δ : ℝ := Finset.univ.inf' hne fun p : m × n => P p.1 p.2
+  have hδ : 0 < δ := by
+    obtain ⟨p, -, hp⟩ := Finset.exists_mem_eq_inf' hne fun p : m × n => P p.1 p.2
+    rw [show δ = P p.1 p.2 from hp]
+    exact hP p.1 p.2
+  obtain ⟨x, y, hmin⟩ := exists_globalMin_scalingPot hm hn hδ fun i j =>
+    Finset.inf'_le (fun p : m × n => P p.1 p.2) (Finset.mem_univ (i, j))
+  refine ⟨scaleMatrix P (fun i => Real.exp (x i)) (fun j => Real.exp (y j)),
+    ⟨fun i => Real.exp (x i), fun j => Real.exp (y j),
+      fun _ => Real.exp_pos _, fun _ => Real.exp_pos _, fun _ _ => rfl⟩,
+    fun i => ?_, fun j => ?_⟩
+  · simpa only [scaleMatrix_apply, mul_assoc, mul_left_comm (Real.exp _), ← Real.exp_add] using
+      scalingPot_row_sum_eq_one_of_min hmin i
+  · simpa only [scaleMatrix_apply, mul_assoc, mul_left_comm (Real.exp _), ← Real.exp_add] using
+      scalingPot_col_sum_eq_div_of_min hmin j
 
 /-- **Matrix scaling theorem** ([RothblumSchneider1989, Theorem 3]; [DvirSarafWigderson2014,
 Theorem 2.3]): every nonnegative real `m × n` matrix `A` satisfying Property-S admits, for every
@@ -705,52 +677,73 @@ theorem exists_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
       IsRowColScaling A A' ∧
       (∀ i : m, ∑ j : n, A' i j ≤ 1 + ε) ∧
       (∀ j : n, (Fintype.card m : ℝ) / Fintype.card n - ε ≤ ∑ i : m, A' i j) := by
+  classical
   obtain ⟨W, hW0, hWsupp, hWrow, hWcol⟩ := (hasPropertyS_iff_exists_balanced_support hm hn A).mp hS
-  obtain ⟨B, hB⟩ := scalingPot_bddBelow hA hW0 hWsupp hWrow hWcol
   let S : Set ℝ := Set.range (Function.uncurry (scalingPot A))
   obtain ⟨_, ⟨⟨x₀, y₀⟩, rfl⟩, hx₀⟩ :=
     exists_lt_of_csInf_lt (show S.Nonempty from ⟨scalingPot A 0 0, (0, 0), rfl⟩)
       (show sInf S < sInf S + ε / 2 by linarith)
-  have hE0_pos : 0 < expEnergy x₀ y₀ := by
-    obtain ⟨i₀, _⟩ := Finset.card_pos.mp hm
-    obtain ⟨j₀, _⟩ := Finset.card_pos.mp hn
-    have h1 := Finset.single_le_sum (f := fun j => Real.exp (x₀ i₀ + y₀ j))
-      (fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ j₀)
-    have h2 := Finset.single_le_sum (f := fun i => ∑ j : n, Real.exp (x₀ i + y₀ j))
-      (fun _ _ => Finset.sum_nonneg fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ i₀)
-    exact lt_of_lt_of_le (Real.exp_pos _) (h1.trans h2)
+  have hE0_pos : 0 < expEnergy x₀ y₀ := Finset.sum_pos
+    (fun _ _ => Finset.sum_pos (fun _ _ => Real.exp_pos _) (Finset.card_pos.mp hn))
+    (Finset.card_pos.mp hm)
   let δ : ℝ := (ε / 2) / expEnergy x₀ y₀
   have hδ : 0 < δ := div_pos (half_pos hε) hE0_pos
-  obtain ⟨x, y, hmin⟩ := exists_globalMin_regPot hm hn hA hδ
+  let P : Matrix m n ℝ := Matrix.of fun i j => A i j + δ
+  have hP_pos : ∀ i j, 0 < P i j := fun i j => add_pos_of_nonneg_of_pos (hA i j) hδ
+  obtain ⟨P', ⟨r, c, hr, hc, hP'⟩, hP'row, hP'col⟩ := exists_exact_scaling_of_pos hn hP_pos
+  let x : m → ℝ := fun i => Real.log (r i)
+  let y : n → ℝ := fun j => Real.log (c j)
+  have hP'_exp : ∀ i j, P' i j = P i j * Real.exp (x i + y j) := fun i j => by
+    rw [hP' i j, Real.exp_add, Real.exp_log (hr i), Real.exp_log (hc j)]
+    ring
+  have hpot_le : scalingPot P x y ≤ scalingPot P x₀ y₀ := by
+    have hP'_pos : ∀ i j, 0 < P' i j := fun i j =>
+      hP' i j ▸ mul_pos (mul_pos (hr i) (hP_pos i j)) (hc j)
+    have hge := scalingPot_ge_of_balanced (fun i j => (hP_pos i j).le)
+      (fun i j => (hP'_pos i j).le) (fun i j h0 => absurd h0 (hP_pos i j).ne')
+      hP'row hP'col x₀ y₀
+    have hlog : ∑ i : m, ∑ j : n,
+          (if P' i j = 0 then 0 else P' i j * Real.log (P' i j / P i j)) =
+        (∑ i : m, x i) + ((Fintype.card m : ℝ) / Fintype.card n) * ∑ j : n, y j := by
+      rw [← sum_balanced_mul_add hP'row hP'col x y]
+      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
+      rw [ite_eq_right (hP'_pos i j).ne', hP' i j,
+        show r i * P i j * c j / P i j = r i * c j by field_simp [(hP_pos i j).ne'],
+        Real.log_mul (hr i).ne' (hc j).ne']
+    have hsumP' : ∑ i : m, ∑ j : n, P i j * Real.exp (x i + y j) = (Fintype.card m : ℝ) := by
+      simp_rw [← hP'_exp, hP'row, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
+    rw [scalingPot, hsumP']
+    linarith
   have hδE_lt : δ * expEnergy x y < ε := by
-    have hL : sInf S ≤ scalingPot A x y :=
-      csInf_le ⟨B, by
+    have hL : sInf S ≤ scalingPot A x y := csInf_le ⟨_, by
         rintro _ ⟨⟨x', y'⟩, rfl⟩
-        exact hB x' y'⟩ ⟨(x, y), rfl⟩
-    have hreg : regPot A δ x y ≤ regPot A δ x₀ y₀ := hmin x₀ y₀
+        exact scalingPot_ge_of_balanced hA hW0 hWsupp hWrow hWcol x' y'⟩ ⟨(x, y), rfl⟩
+    have hsplit : ∀ u v, scalingPot P u v = scalingPot A u v + δ * expEnergy u v := fun u v => by
+      simp only [scalingPot, expEnergy, P, Matrix.of_apply, add_mul, Finset.sum_add_distrib,
+        Finset.mul_sum]
+      ring
     have hδE0 : δ * expEnergy x₀ y₀ = ε / 2 := div_mul_cancel₀ (ε / 2) hE0_pos.ne'
     simp only [Function.uncurry] at hx₀
-    simp only [regPot] at hreg
-    linarith
-  let A' : Matrix m n ℝ := scaleMatrix A (fun i => Real.exp (x i)) (fun j => Real.exp (y j))
-  have hA'_eq : ∀ i j, A' i j = A i j * Real.exp (x i + y j) := fun i j => by
-    simp only [A', scaleMatrix_apply, Real.exp_add]
-    ring
-  refine ⟨A', ⟨fun i => Real.exp (x i), fun j => Real.exp (y j),
-    fun _ => Real.exp_pos _, fun _ => Real.exp_pos _, fun _ _ => rfl⟩, fun i => ?_, fun j => ?_⟩
-  · have hle : ∑ j : n, A' i j ≤ ∑ j : n, (A i j + δ) * Real.exp (x i + y j) :=
+    linarith [hsplit x y, hsplit x₀ y₀]
+  refine ⟨scaleMatrix A r c, ⟨r, c, hr, hc, fun _ _ => rfl⟩, fun i => ?_, fun j => ?_⟩
+  · have hle : ∑ j : n, scaleMatrix A r c i j ≤ ∑ j : n, P' i j :=
       Finset.sum_le_sum fun j _ => by
-        rw [hA'_eq i j]
-        nlinarith [Real.exp_pos (x i + y j)]
-    linarith [regPot_row_sum_eq_one_of_min hmin i]
-  · have hsplit : ∑ i : m, (A i j + δ) * Real.exp (x i + y j) =
-        (∑ i : m, A' i j) + δ * ∑ i : m, Real.exp (x i + y j) := by
-      simp only [add_mul, Finset.sum_add_distrib, ← Finset.mul_sum, hA'_eq]
+        rw [scaleMatrix_apply, hP' i j]
+        simp only [P, Matrix.of_apply]
+        nlinarith [mul_pos (hr i) (hc j)]
+    linarith [hP'row i]
+  · have hsplit : ∑ i : m, P' i j =
+        (∑ i : m, scaleMatrix A r c i j) + δ * ∑ i : m, Real.exp (x i + y j) := by
+      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [hP' i j, scaleMatrix_apply, Real.exp_add, Real.exp_log (hr i), Real.exp_log (hc j)]
+      simp only [P, Matrix.of_apply]
+      ring
     have hcol_le_E : ∑ i : m, Real.exp (x i + y j) ≤ expEnergy x y := by
       rw [expEnergy, Finset.sum_comm]
       exact Finset.single_le_sum (f := fun j' => ∑ i : m, Real.exp (x i + y j'))
         (fun _ _ => Finset.sum_nonneg fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ j)
-    linarith [regPot_col_sum_eq_div_of_min hmin j, mul_le_mul_of_nonneg_left hcol_le_E hδ.le]
+    linarith [hP'col j, mul_le_mul_of_nonneg_left hcol_le_E hδ.le]
 
 /-- **`ℓ₂`-norm matrix scaling corollary** ([BarakDvirWigdersonYehudayoff2011];
 [DvirSarafWigderson2014, Corollary 2.4]): every real `m × n` matrix `A` satisfying Property-S
@@ -781,6 +774,16 @@ theorem exists_l2_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
     exact hcol j
 
 /-! ### Non-vacuity witness -/
+
+private example :
+    let P : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of fun i j => if i = j then 2 else 1
+    ∃ P', IsRowColScaling P P' ∧ (∀ i, ∑ j, P' i j = 1) ∧ (∀ j, ∑ i, P' i j = 1) := by
+  intro P
+  have hP : ∀ i j, 0 < P i j := fun i j => by
+    simp only [P, Matrix.of_apply]
+    split_ifs <;> norm_num
+  simpa only [Fintype.card_fin, Nat.cast_ofNat, div_self (two_ne_zero (α := ℝ))] using
+    exists_exact_scaling_of_pos (by decide : 0 < Fintype.card (Fin 2)) hP
 
 private example :
     let A : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of fun i j => if i = 0 ∨ j = 0 then 1 else 0

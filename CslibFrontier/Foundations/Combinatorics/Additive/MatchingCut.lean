@@ -85,24 +85,34 @@ theorem binary_entropy_ineq (s N : ℝ) (hs0 : 0 ≤ s) (hsN : s ≤ N / 2) :
       _ ≤ N * Real.log N := by linarith
       _ = _ := by field_simp
 
-/-- Multi-way binary entropy drop: if `a i > 0` for `i ∈ s`, `2 * m ≤ ∑ i ∈ s, a i`, and
+/-- Multi-way binary entropy drop: if `0 ≤ a i` for `i ∈ s`, `2 * m ≤ ∑ i ∈ s, a i`, and
 `m ≤ (∑ j ∈ s, a j) - a i` for every `i ∈ s`, then
 `2 * m + ∑ i ∈ s, a i * log₂ (a i) ≤ (∑ i ∈ s, a i) * log₂ (∑ i ∈ s, a i)`. -/
 theorem entropy_drop_ge_two_mul {ι : Type*}
-    (s : Finset ι) (hs : s.Nonempty) (a : ι → ℝ) (ha : ∀ i ∈ s, 0 < a i) {m : ℝ}
+    (s : Finset ι) (a : ι → ℝ) (ha : ∀ i ∈ s, 0 ≤ a i) {m : ℝ}
     (hm1 : 2 * m ≤ ∑ i ∈ s, a i) (hm2 : ∀ i ∈ s, m ≤ (∑ j ∈ s, a j) - a i) :
     2 * m + ∑ i ∈ s, a i * Real.logb 2 (a i) ≤ (∑ i ∈ s, a i) * Real.logb 2 (∑ i ∈ s, a i) := by
   classical
   set A : ℝ := ∑ i ∈ s, a i
+  rcases (Finset.sum_nonneg ha).eq_or_lt with hA0 | hA_pos
+  · have ha0 := (Finset.sum_eq_zero_iff_of_nonneg ha).mp hA0.symm
+    rw [Finset.sum_eq_zero fun i hi => by rw [ha0 i hi, zero_mul], show A = 0 from hA0.symm,
+      zero_mul, add_zero]
+    linarith
+  have hs : s.Nonempty := by
+    by_contra h
+    rw [Finset.not_nonempty_iff_eq_empty.mp h, Finset.sum_empty] at hA_pos
+    exact lt_irrefl 0 hA_pos
   obtain ⟨i_max, hi_mem, hi_max⟩ := Finset.exists_max_image s a hs
-  have hA_pos : 0 < A := Finset.sum_pos ha hs
   by_cases hhalf : a i_max ≤ A / 2
   · have hsum_le : ∑ i ∈ s, a i * Real.logb 2 (a i) ≤ ∑ i ∈ s, a i * (Real.logb 2 A - 1) :=
-      Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left (by
-        have hmono : Real.logb 2 (a i) ≤ Real.logb 2 (A / 2) :=
-          Real.logb_le_logb_of_le (by norm_num) (ha i hi) ((hi_max i hi).trans hhalf)
-        rwa [Real.logb_div hA_pos.ne' two_ne_zero, Real.logb_self_eq_one (by norm_num)] at hmono)
-        (ha i hi).le
+      Finset.sum_le_sum fun i hi => by
+        rcases (ha i hi).eq_or_lt with h0 | hpos
+        · simp only [← h0, zero_mul, le_refl]
+        · refine mul_le_mul_of_nonneg_left ?_ hpos.le
+          have hmono : Real.logb 2 (a i) ≤ Real.logb 2 (A / 2) :=
+            Real.logb_le_logb_of_le (by norm_num) hpos ((hi_max i hi).trans hhalf)
+          rwa [Real.logb_div hA_pos.ne' two_ne_zero, Real.logb_self_eq_one (by norm_num)] at hmono
     rw [← Finset.sum_mul] at hsum_le
     linarith
   · set t : ℝ := A - a i_max
@@ -111,14 +121,17 @@ theorem entropy_drop_ge_two_mul {ι : Type*}
     have hrest : ∑ i ∈ s.erase i_max, a i * Real.logb 2 (a i) ≤ t * Real.logb 2 t := by
       have hterm : ∑ i ∈ s.erase i_max, a i * Real.logb 2 (a i) ≤
           ∑ i ∈ s.erase i_max, a i * Real.logb 2 t :=
-        Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
-          (Real.logb_le_logb_of_le (by norm_num) (ha i (Finset.mem_of_mem_erase hi))
-            (ht_eq ▸ Finset.single_le_sum (fun j hj => (ha j (Finset.mem_of_mem_erase hj)).le) hi))
-          (ha i (Finset.mem_of_mem_erase hi)).le
+        Finset.sum_le_sum fun i hi => by
+          rcases (ha i (Finset.mem_of_mem_erase hi)).eq_or_lt with h0 | hpos
+          · simp only [← h0, zero_mul, le_refl]
+          · exact mul_le_mul_of_nonneg_left
+              (Real.logb_le_logb_of_le (by norm_num) hpos
+                (ht_eq ▸ Finset.single_le_sum (fun j hj => ha j (Finset.mem_of_mem_erase hj)) hi))
+              hpos.le
       rwa [← Finset.sum_mul, ← ht_eq] at hterm
     have hsplit := (Finset.sum_erase_add s (fun i => a i * Real.logb 2 (a i)) hi_mem).symm
     have hbin := binary_entropy_ineq t A
-      (ht_eq ▸ Finset.sum_nonneg fun i hi => (ha i (Finset.mem_of_mem_erase hi)).le) (by linarith)
+      (ht_eq ▸ Finset.sum_nonneg fun i hi => ha i (Finset.mem_of_mem_erase hi)) (by linarith)
     have hAt : A - t = a i_max := by
       simp only [t]
       ring
