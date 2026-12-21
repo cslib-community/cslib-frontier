@@ -65,10 +65,10 @@ theorem exec {len w keyBase wordBase delta base : ℕ} (dest : Fin len ≃ Fin l
       ∀ k, k < base ∨ base + len ≤ k → y.mem k = mem k := by
   let x := initial len keyBase wordBase delta base mem
   let cfg (v : Data 10) := ∀ k : Fin 10, 0 < k.val ∧ k.val < 7 → v.regs k = x.regs k
-  obtain ⟨y, run, _, written, frame⟩ := ExecWithin.loop_scatterWords (ticks := 8)
-    (base := base) cursor count visit dest f cfg x rfl (fun _ _ => rfl)
+  obtain ⟨y, run, _, _, written, frame⟩ := ExecWithin.loop_scatterWords (ticks := 8)
+    visit cursor count x base dest f cfg (fun _ _ => rfl) rfl
     (fun v h => h count (by decide)) (by
-      intro v i cur layout before
+      intro i v cur layout before
       have arg (k : Fin 10) (hk : 0 < k.val ∧ k.val < 7 := by decide) := layout k hk
       have ka : v.regs keys = keyBase := arg keys
       have wa : v.regs words = wordBase := arg words
@@ -77,8 +77,8 @@ theorem exec {len w keyBase wordBase delta base : ℕ} (dest : Fin len ≃ Fin l
       have un : v.regs one = 1 := arg one
       have kb : keyBase + i.val < base := by have := i.isLt; omega
       have wb := wordEnd i
-      have key := (before _ kb).trans (keyAt i)
-      have word := (before _ wb).trans (wordAt i)
+      have key := (before _ (.inl kb)).trans (keyAt i)
+      have word := (before _ (.inl wb)).trans (wordAt i)
       have keyFit := room.of_le (kb.le.trans (Nat.le_add_right ..))
       have wordFit := room.of_le (wb.le.trans (Nat.le_add_right ..))
       have offset := room.of_le (show i.val * delta ≤ base + len by omega)
@@ -90,7 +90,7 @@ theorem exec {len w keyBase wordBase delta base : ℕ} (dest : Fin len ≃ Fin l
         apply WP.exists_execWithin
         wram_exec [visit, cur, ka, wa, da, ba, un, key, word, keyFit, wordFit, offset, addr, succ]
         exact ⟨rfl, rfl⟩
-      refine ⟨z, ex, inc, fun k hk => ?_, updated⟩
+      refine ⟨z, ex, fun k hk => ?_, inc, updated⟩
       exact (ex.regs_eq (Code.preserves_of_preservesAllPred
         (P := fun h => 0 < h.val ∧ h.val < 7) (by decide) k hk)).trans (layout k hk))
   exact ⟨y, run, written, frame⟩
