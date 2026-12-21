@@ -82,13 +82,13 @@ theorem voutierExpr_le_dobBound {d : ℕ} (hd : 2 ≤ d) :
   · exact voutierExpr_le_exp_bound d hd
   · exact le_rfl
 
-/-- `dobBound` is antitone on `[2, ∞)`. -/
-theorem dobBound_antitone {a b : ℕ} (ha : 2 ≤ a) (hab : a ≤ b) :
+/-- `dobBound` is antitone on `ℕ`. -/
+theorem dobBound_antitone {a b : ℕ} (hab : a ≤ b) :
     dobBound b ≤ dobBound a := by
   by_cases ha15 : a ≤ 15 <;> by_cases hb15 : b ≤ 15 <;>
     simp only [dobBound, ha15, hb15, ↓reduceIte]
   · exact le_rfl
-  · exact voutierExpr_le_exp_bound b (ha.trans hab)
+  · exact voutierExpr_le_exp_bound b (by omega)
   · omega
   · have ha16 : 16 ≤ a := by omega
     have hb16 : 16 ≤ b := by omega
@@ -844,7 +844,7 @@ private lemma interval_tgt_le {s : IntervalSpec} {m : ℕ} (hs : s.check = true)
   · simp only [h15, ↓reduceIte] at hcase
     rcases hcase with ⟨hs16, hlo_pow, hhi_pow, hlaLo_pos, hllaHi_nn⟩
     have hm16 : 16 ≤ m := hs16.trans hm_lo
-    have hanti := dobBound_antitone (by omega) hm_lo
+    have hanti := dobBound_antitone hm_lo
     have hlo_eq : dobBound s.lo = voutierExpr s.lo := by simp [dobBound, h15]
     obtain ⟨hlog_lo, hlog_hi⟩ := interval_log_lo_bounds hab hqlo hqhi hlo_pow hhi_pow
     have hs_log1 : 1 < Real.log (s.lo : ℝ) := by

@@ -51,6 +51,12 @@ private lemma log_two_pow_five_pow_bounds {m : ℝ} {a b : ℕ} (hm : m = (2 : �
   exact ⟨by nlinarith [Real.log_two_gt_d9, Real.log_five_gt_d9],
     by nlinarith [Real.log_two_lt_d9, Real.log_five_lt_d9]⟩
 
+private lemma two_lt_log_of_eight_lt {t : ℝ} (ht : 8 < t) : 2 < Real.log t := by
+  have h8 : Real.log 8 = 3 * Real.log 2 := by
+    rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.log_pow]
+    norm_num
+  linarith [Real.log_lt_log (by norm_num) ht, Real.log_two_gt_d9]
+
 private lemma hasDerivAt_polyLog_div {a b c t : ℝ} (ht : t ≠ 0) :
     HasDerivAt (fun x : ℝ => (a * Real.log x ^ 2 + b * Real.log x + c) / x)
       ((-(a * Real.log t * (Real.log t - 2) + b * (Real.log t - 1) + c)) / t ^ 2) t := by
@@ -75,17 +81,24 @@ private lemma antitoneOn_polyLog_div {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
   · intro t ht
     have ht8 : (8 : ℝ) < t := by simpa [interior_Ici] using ht
     have ht0 : t ≠ 0 := by linarith
-    have hlog2 : 2 < Real.log t := by
-      have h8 : Real.log 8 = 3 * Real.log 2 := by
-        rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.log_pow]
-        norm_num
-      linarith [Real.log_lt_log (by norm_num) ht8, Real.log_two_gt_d9]
+    have hlog2 : 2 < Real.log t := two_lt_log_of_eight_lt ht8
     rw [(hasDerivAt_polyLog_div ht0).deriv]
     refine div_nonpos_of_nonpos_of_nonneg ?_ (sq_nonneg t)
     have h1 : 0 ≤ a * Real.log t * (Real.log t - 2) :=
       mul_nonneg (mul_nonneg ha (by linarith)) (by linarith)
     have h2 : 0 ≤ b * (Real.log t - 1) := mul_nonneg hb (by linarith)
     linarith
+
+private lemma log_div_le_of_8000_le {x : ℝ} (hx : 8000 ≤ x) :
+    Real.log x / x ≤ 89872 / 10000 / 8000 := by
+  have hl8000 := log_two_pow_five_pow_bounds (m := 8000) (a := 6) (b := 3) (by norm_num)
+    (lo := 898719 / 100000) (hi := 89872 / 10000) (by norm_num) (by norm_num)
+  have hanti := antitoneOn_polyLog_div (a := 0) (b := 1) (c := 0)
+    le_rfl zero_le_one le_rfl (Set.mem_Ici.mpr (by norm_num : (8 : ℝ) ≤ 8000))
+    (Set.mem_Ici.mpr (by linarith)) hx
+  have hdiv : Real.log x / x ≤ Real.log 8000 / 8000 := by
+    simpa only [zero_mul, zero_add, one_mul, add_zero] using hanti
+  exact hdiv.trans (by gcongr; exact hl8000.2.le)
 
 private lemma psi_div_le_of_ge {c0 x : ℝ} (hc0 : 8 ≤ c0) (hx : c0 ≤ x) :
     Chebyshev.psi x / x ≤ 6 / 5 * chebyshevA +
@@ -236,12 +249,8 @@ private lemma theta_ge_8000 {x : ℝ} (hx : 8000 ≤ x) :
 private lemma integral_one_div_log_sq_le {a b : ℝ} (ha : 10 ≤ a) (hab : a ≤ b) :
     ∫ t in a..b, 1 / Real.log t ^ 2 ≤
       (1 / (1 - 2 / Real.log a)) * (b / Real.log b ^ 2 - a / Real.log a ^ 2) := by
-  have hlog_ge2 : ∀ t ∈ Set.Icc a b, 2 < Real.log t := fun t ht => by
-    have h8 : (8 : ℝ) < t := by linarith [ht.1]
-    have hl8 : Real.log 8 = 3 * Real.log 2 := by
-      rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    linarith [Real.log_lt_log (by norm_num) h8, Real.log_two_gt_d9]
+  have hlog_ge2 : ∀ t ∈ Set.Icc a b, 2 < Real.log t :=
+    fun _ ht => two_lt_log_of_eight_lt (by linarith [ht.1])
   have ha_pos : 0 < a := by linarith
   have hloga : 2 < Real.log a := hlog_ge2 a ⟨le_rfl, hab⟩
   have hden_pos : 0 < 1 - 2 / Real.log a := by
@@ -476,13 +485,8 @@ private lemma primeCounting_le_1327 {x : ℝ} (hx : 8000 ≤ x) :
     linarith [show (1130 / 1000 : ℝ) * (1 / (1 - 2 / 8.00636)) ≤ 1507 / 1000 by norm_num]
   have hlx : (8.98719 : ℝ) ≤ Real.log x := hl8000.1.le.trans (Real.log_le_log (by norm_num) hx)
   have hlx_pos : 0 < Real.log x := by linarith
-  have hlogx_div : Real.log x / x ≤ 8.98720 / 8000 := by
-    have hanti := antitoneOn_polyLog_div (a := 0) (b := 1) (c := 0)
-      le_rfl zero_le_one le_rfl (Set.mem_Ici.mpr (by norm_num : (8 : ℝ) ≤ 8000))
-      (Set.mem_Ici.mpr (by linarith)) hx
-    have hdiv : Real.log x / x ≤ Real.log 8000 / 8000 := by
-      simpa only [zero_mul, zero_add, one_mul, add_zero] using hanti
-    exact hdiv.trans (by gcongr; exact hl8000.2.le)
+  have hlogx_div : Real.log x / x ≤ 8.98720 / 8000 :=
+    (log_div_le_of_8000_le hx).trans_eq (by norm_num)
   have hI3_clean : ∫ t in (3000 : ℝ)..x, Chebyshev.theta t / (t * Real.log t ^ 2) ≤
       (1507 / 1000) * (x / Real.log x ^ 2) -
         (1130 / 1000 : ℝ) * (1 / (1 - 2 / Real.log 3000)) * (3000 / Real.log 3000 ^ 2) := by
@@ -519,13 +523,9 @@ private noncomputable def abelH (t : ℝ) : ℝ :=
 
 private lemma integral_sub_log_one_div_log_sq_ge {a b : ℝ} (ha : 10 ≤ a) (hab : a ≤ b) :
     abelH b - abelH a ≤ ∫ t in a..b, (Real.log t - 1) / Real.log t ^ 2 * t := by
-  have hlog2 : ∀ t ∈ Set.uIcc a b, 2 < Real.log t := fun t ht => by
+  have hlog2 : ∀ t ∈ Set.uIcc a b, 2 < Real.log t := fun _ ht => by
     rw [Set.uIcc_of_le hab] at ht
-    have h8 : (8 : ℝ) < t := by linarith [ht.1]
-    have hl8 : Real.log 8 = 3 * Real.log 2 := by
-      rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    linarith [Real.log_lt_log (by norm_num) h8, Real.log_two_gt_d9]
+    exact two_lt_log_of_eight_lt (by linarith [ht.1])
   let g : ℝ → ℝ := fun t =>
     t * (Real.log t - 1) / Real.log t ^ 2 - t * (Real.log t - 2) / (2 * Real.log t ^ 3)
   have hH : ∀ t ∈ Set.uIcc a b, HasDerivAt abelH (g t) t := by
@@ -583,12 +583,8 @@ private lemma setIntegral_abel_piece_ge {a b B : ℝ} (ha : 10 ≤ a) (hab : a �
     (hθ : ∀ t ∈ Set.Icc a b, B * t ≤ Chebyshev.theta t - Real.log 2) :
     B * (abelH b - abelH a) ≤ ∫ t in Set.Ioc a b,
       (Real.log t - 1) / Real.log t ^ 2 * (Chebyshev.theta t - Real.log 2) := by
-  have hlog1 : ∀ t ∈ Set.Icc a b, 1 ≤ Real.log t := fun t ht => by
-    have h8 : (8 : ℝ) < t := by linarith [ht.1]
-    have hl8 : Real.log 8 = 3 * Real.log 2 := by
-      rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    linarith [Real.log_lt_log (by norm_num) h8, Real.log_two_gt_d9]
+  have hlog1 : ∀ t ∈ Set.Icc a b, 1 ≤ Real.log t := fun t ht =>
+    le_of_lt (by linarith [two_lt_log_of_eight_lt (by linarith [ht.1] : (8 : ℝ) < t)])
   have hint_l : MeasureTheory.IntegrableOn (fun t => B * ((Real.log t - 1) / Real.log t ^ 2 * t))
       (Set.Ioc a b) := by
     rw [← intervalIntegrable_iff_integrableOn_Ioc_of_le hab]
@@ -821,16 +817,10 @@ private lemma sum_primesLE_le_741 {x : ℝ} (hx : 8000 ≤ x) :
     hl8000.1.le.trans (Real.log_le_log (by norm_num) hx)
   have hlx_pos : 0 < Real.log x := by linarith
   have hlogx_div2 : Real.log x / x ^ 2 ≤ (89872 / 10000 : ℝ) / 64000000 := by
-    have hanti := antitoneOn_polyLog_div (a := 0) (b := 1) (c := 0)
-      le_rfl zero_le_one le_rfl (Set.mem_Ici.mpr (by norm_num : (8 : ℝ) ≤ 8000))
-      (Set.mem_Ici.mpr (by linarith)) hx
-    have h1 : Real.log x / x ≤ Real.log 8000 / 8000 := by
-      simpa only [zero_mul, zero_add, one_mul, add_zero] using hanti
-    have hdiv : Real.log x / x ≤ 89872 / 10000 / 8000 :=
-      h1.trans (by gcongr; exact hl8000.2.le)
     calc Real.log x / x ^ 2 = (Real.log x / x) * x⁻¹ := by ring
       _ ≤ (89872 / 10000 / 8000) * (8000 : ℝ)⁻¹ :=
-          mul_le_mul hdiv (inv_anti₀ (by norm_num) hx) (by positivity) (by positivity)
+          mul_le_mul (log_div_le_of_8000_le hx) (inv_anti₀ (by norm_num) hx) (by positivity)
+            (by positivity)
       _ = (89872 / 10000 : ℝ) / 64000000 := by ring
   have h_abel_main := abel_sum_primesLE_ge_1000 hx
   rw [le_div_iff₀ hlx_pos]
@@ -918,7 +908,7 @@ private lemma dobBound_of_non_unit {K : Type*} [Field K] [CharZero K]
       linarith
     have hdiv : 1 / (4 * Real.exp 3) ≤ 1 / 16 := one_div_le_one_div_of_le (by norm_num) hexp3
     linarith [Real.log_two_gt_d9]
-  exact (dobBound_antitone le_rfl (le_max_left _ _)).trans (hdob2.trans hlog2_le)
+  exact (dobBound_antitone (le_max_left _ _)).trans (hdob2.trans hlog2_le)
 
 end DobBoundBasics
 
@@ -1195,7 +1185,7 @@ private lemma dobBound_le_mul_absLogHeight₁ :
           degree_collapse_of_adjoin_ne hα_int hnt hp.pos hp_ne
         have hih := ih (minpoly ℚ c).natDegree (hm_eq ▸ hdc_lt) hc_int hc0 hc_nt rfl
         have hanti : dobBound m ≤ dobBound (max 2 (minpoly ℚ c).natDegree) :=
-          dobBound_antitone (le_max_left _ _) (max_le hm2 (hm_eq ▸ hdc_lt.le))
+          dobBound_antitone (max_le hm2 (hm_eq ▸ hdc_lt.le))
         exact hanti.trans (hih.trans (hm_eq ▸ hmul_le))
       · push Not at hcoll
         obtain ⟨P₀, hP₀_mon, hP₀_rat, -, -⟩ :=
@@ -1207,9 +1197,9 @@ private lemma dobBound_le_mul_absLogHeight₁ :
               (1 / 2 : ℝ) * ((Kmul : ℝ) ^ 2 + ps.card) *
                 Real.log (m * ((Kmul : ℝ) + ps.card)) ≤
               (m : ℝ) * ((Kmul : ℝ) + ps.card) * ((Kmul : ℝ) + ∑ p ∈ ps, (p : ℝ)) *
-                NumberField.absLogHeight₁ α := fun Kmul ps hK hne hp => by
+                NumberField.absLogHeight₁ α := fun Kmul ps hK _ hp => by
           rw [← hm_eq]
-          exact cantorStraus_ineq hα_int hα0 hnt hP₀_mon hP₀_rat hK hne hp
+          exact cantorStraus_ineq hα0 hnt hP₀_mon hP₀_rat hK hp
             fun p hmem => hcoll p (hp p hmem)
         by_cases hm_le : m ≤ 2 ^ 188
         · exact finite_voutier_of_cantorStraus hm2 hm_le hCS
@@ -1233,13 +1223,32 @@ public theorem absLogHeight₁_ge_voutier {K : Type*} [Field K] [CharZero K]
     dobBound_le_mul_absLogHeight₁ (minpoly ℚ α).natDegree hα_int hα0 hnt rfl
   have h2 : voutierExpr d ≤ dobBound d := voutierExpr_le_dobBound hd2
   have h3 : dobBound d ≤ dobBound (max 2 (minpoly ℚ α).natDegree) :=
-    dobBound_antitone (le_max_left _ _) hd
+    dobBound_antitone hd
   have hlog_nn : 0 ≤ NumberField.absLogHeight₁ α :=
     Cslib.ForMathlib.AlgebraicGeometry.WeilHeightAndMahlerMeasure.absLogHeight₁_nonneg α
   have h4 : ((minpoly ℚ α).natDegree : ℝ) * NumberField.absLogHeight₁ α ≤
       (d : ℝ) * NumberField.absLogHeight₁ α :=
     mul_le_mul_of_nonneg_right (by exact_mod_cast hm_le) hlog_nn
   exact h2.trans (h3.trans (h1.trans h4))
+
+/-! ### Non-vacuity witness -/
+
+private example :
+    (0 : ℝ) < (1 / 4 : ℝ) * (Real.log (Real.log 3) / Real.log 3) ^ 3 ∧
+      (1 / 4 : ℝ) * (Real.log (Real.log 3) / Real.log 3) ^ 3 ≤
+        (3 : ℝ) * NumberField.absLogHeight₁ (2 : ℚ) := by
+  have hlog3 : 1 < Real.log 3 := by linarith [Real.log_three_gt_d9]
+  have hll3 : 0 < Real.log (Real.log 3) := Real.log_pos hlog3
+  have hpos : (0 : ℝ) < (1 / 4 : ℝ) * (Real.log (Real.log 3) / Real.log 3) ^ 3 := by
+    positivity
+  have hdeg : (minpoly ℚ (2 : ℚ)).natDegree ≤ 1 :=
+    (minpoly.natDegree_le (2 : ℚ)).trans_eq (Module.finrank_self ℚ)
+  have hnt : ∀ n : ℕ, 0 < n → (2 : ℚ) ^ n ≠ 1 := fun _ hn =>
+    ne_of_gt (one_lt_pow₀ (by norm_num) hn.ne')
+  have hv := absLogHeight₁_ge_voutier (K := ℚ) (α := (2 : ℚ))
+    isIntegral_algebraMap two_ne_zero hnt (d := 3) (max_le (by decide) (by omega))
+  norm_num at hv
+  exact ⟨hpos, hv⟩
 
 end AsymptoticAndMainTheorem
 

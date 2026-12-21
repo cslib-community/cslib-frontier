@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Polynomial.MahlerMeasure
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.NumberTheory.Height.NumberField
 
 import CslibFrontier.Foundations.AlgebraicGeometry.WeilHeightAndMahlerMeasure
@@ -161,7 +161,7 @@ private lemma roots_prod_pow_eq {g : ℂ[X]} {p : ℕ} {a : ℂ}
 /-- **Degree collapse** ([Voutier1996], §3, pp. 90–91): if `ℚ(α ^ p) ≠ ℚ(α)` for some
 `p > 0`, then the constant coefficient `c` of the minimal polynomial of `α` over `ℚ(α ^ p)` is,
 up to a root of unity, `α ^ s` with `s = [ℚ(α) : ℚ(α ^ p)] ≥ 2`. Hence `c` is again a nonzero
-non-torsion algebraic integer of strictly smaller degree whose degree-normalized height
+non-torsion algebraic number over `ℚ` of strictly smaller degree whose degree-normalized height
 `deg(c) * h(c)` is at most `deg(α) * h(α)`. -/
 public lemma degree_collapse_of_adjoin_ne {K : Type*} [Field K] [CharZero K]
     {α : K} (hα_int : IsIntegral ℚ α) (hnt : ∀ n : ℕ, 0 < n → α ^ n ≠ 1)
@@ -914,7 +914,7 @@ private lemma csMatrix_hadamard_ineq {K L : Type*} [Field K] [CharZero K] [Field
     (hM : ∏ i : Fin (minpoly ℚ α).natDegree, max 1 ‖τ (z i)‖ =
       NumberField.absMulHeight₁ α ^ (minpoly ℚ α).natDegree)
     {r Kmul : ℕ} (hK : 1 ≤ Kmul) (hm1 : 1 ≤ (minpoly ℚ α).natDegree)
-    (hr1 : 1 ≤ r) {p : Fin r → ℕ} (hp_pos : ∀ j, 0 < p j)
+    {p : Fin r → ℕ} (hp_pos : ∀ j, 0 < p j)
     (hnorm : (∏ j : Fin r, (p j : ℝ) ^ (Kmul * (minpoly ℚ α).natDegree)) ≤
       ‖τ ((((csMatrix (Kmul := Kmul) zInt p).submatrix id
         (csRowEquiv (minpoly ℚ α).natDegree Kmul r)).det : NumberField.RingOfIntegers L) : L)‖) :
@@ -1032,14 +1032,14 @@ private lemma mahlerMeasure_map_eq_absMulHeight₁_pow {K : Type*} [Field K] [Ch
 
 /-- **Cantor–Straus inequality** ([CantorStraus1982], §2, pp. 98–99, in the form of
 [Voutier1996], Lemmas 7–8, pp. 88–90): let `α` be a nonzero non-torsion algebraic integer of
-degree `m` with monic integer minimal polynomial `P₀`, let `K ≥ 1`, and let `ps` be a nonempty
+degree `m` with monic integer minimal polynomial `P₀`, let `K ≥ 1`, and let `ps` be a finite
 set of primes with `ℚ(α ^ p) = ℚ(α)` for every `p ∈ ps`. Writing `r = #ps`, the auxiliary
 confluent Vandermonde determinant yields
 `K ∑ log p + ∑_{t < K} log t! - ((K² + r)/2) log(m (K + r)) ≤ m (K + r)(K + ∑ p) h(α)`. -/
 public lemma cantorStraus_ineq {K : Type*} [Field K] [CharZero K]
-    {α : K} (hα_int : IsIntegral ℚ α) (hα0 : α ≠ 0) (hnt : ∀ n : ℕ, 0 < n → α ^ n ≠ 1)
+    {α : K} (hα0 : α ≠ 0) (hnt : ∀ n : ℕ, 0 < n → α ^ n ≠ 1)
     {P₀ : ℤ[X]} (hP₀_mon : P₀.Monic) (hP₀_rat : P₀.map (Int.castRingHom ℚ) = minpoly ℚ α)
-    {Kmul : ℕ} (hK : 1 ≤ Kmul) {ps : Finset ℕ} (hps_ne : ps.Nonempty)
+    {Kmul : ℕ} (hK : 1 ≤ Kmul) {ps : Finset ℕ}
     (hps_prime : ∀ p ∈ ps, p.Prime)
     (hps_adj : ∀ p ∈ ps, IntermediateField.adjoin ℚ ({α ^ p} : Set K) =
       IntermediateField.adjoin ℚ ({α} : Set K)) :
@@ -1048,6 +1048,8 @@ public lemma cantorStraus_ineq {K : Type*} [Field K] [CharZero K]
         Real.log ((minpoly ℚ α).natDegree * ((Kmul : ℝ) + ps.card)) ≤
       ((minpoly ℚ α).natDegree : ℝ) * ((Kmul : ℝ) + ps.card) *
         ((Kmul : ℝ) + ∑ p ∈ ps, (p : ℝ)) * NumberField.absLogHeight₁ α := by
+  have hα_int : IsIntegral ℚ α :=
+    ⟨P₀.map (Int.castRingHom ℚ), hP₀_mon.map _, hP₀_rat.symm ▸ minpoly.aeval ℚ α⟩
   have hP₀_deg : P₀.natDegree = (minpoly ℚ α).natDegree :=
     (hP₀_mon.natDegree_map (Int.castRingHom ℚ)).symm.trans (congrArg Polynomial.natDegree hP₀_rat)
   let L := (minpoly ℚ α).SplittingField
@@ -1067,7 +1069,7 @@ public lemma cantorStraus_ineq {K : Type*} [Field K] [CharZero K]
   have hnorm := csMatrix_galois_norm_le hP₀_rat hz_inj hz_root hprod zInt (fun _ => rfl) hdvd hne τ
   have hineq := csMatrix_hadamard_ineq zInt (fun _ => rfl) τ
     ((hmah τ).trans (mahlerMeasure_map_eq_absMulHeight₁_pow hα_int hP₀_rat)) hK
-    (minpoly.natDegree_pos hα_int) hps_ne.card_pos
+    (minpoly.natDegree_pos hα_int)
     (fun j => (hps_prime _ (eqv.symm j).property).pos) hnorm
   have hsum_log : ∑ j : Fin r, Real.log (p j : ℝ) = ∑ q ∈ ps, Real.log (q : ℝ) := by
     rw [← Finset.sum_attach ps fun q => Real.log (q : ℝ)]
