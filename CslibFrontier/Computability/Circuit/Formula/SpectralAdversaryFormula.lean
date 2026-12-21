@@ -740,12 +740,12 @@ private theorem exists_eigenpair_opNorm {κ : Type*} [Fintype κ] [DecidableEq �
     Finset.exists_max_image (univ : Finset κ) (fun s => |hH.eigenvalues s|) univ_nonempty
   have hge := (Cslib.ForMathlib.Matrix.IsHermitian.opNorm_toEuclideanCLM_le_iff hH
     (abs_nonneg (hH.eigenvalues s₀))).mpr fun s => hs₀ s (mem_univ s)
-  refine ⟨hH.eigenvalues s₀, fun y => (hH.eigenvectorUnitary : Matrix κ κ ℝ) y s₀,
+  refine ⟨hH.eigenvalues s₀, ⇑(hH.eigenvectorBasis s₀),
     le_antisymm (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH s₀) hge, ?_,
-    Cslib.ForMathlib.Matrix.IsHermitian.mulVec_eigenvectorUnitary_col hH s₀⟩
-  have hc := congrFun
-    (congrFun (Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self hH) s₀) s₀
-  simpa only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply, ↓reduceIte, sq] using hc
+    hH.mulVec_eigenvectorBasis s₀⟩
+  have h1 := EuclideanSpace.norm_sq_eq (hH.eigenvectorBasis s₀)
+  rw [hH.eigenvectorBasis.orthonormal.1 s₀, one_pow] at h1
+  simpa only [Real.norm_eq_abs, sq_abs] using h1.symm
 
 private theorem sum_mulVec_sq_le_opNorm_sq {κ : Type*} [Fintype κ] [DecidableEq κ]
     (A : Matrix κ κ ℝ) (w : κ → ℝ) :
@@ -1486,10 +1486,9 @@ private theorem opNorm_composeMatrix_hadamard_le {m k : ℕ}
       ∑ s, frm r x s * frm r x' s = if x = x' then 1 else 0 := by
     by_cases hr : r = i₀
     · simp only [frm, hr, ↓reduceIte]
+      have hU := Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hHD
       simpa only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply] using
-        congrFun
-          (congrFun (Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hHD)
-            x) x'
+        congrFun (congrFun hU x) x'
     · simp only [frm, hr, ↓reduceIte, ← hE_eq, Matrix.add_apply, Matrix.one_apply]
       have h0 : Γg x x' = 0 := by_contra fun hne => (hΓg x x' hne).2.2 hgx
       simp [h0]
@@ -1497,10 +1496,13 @@ private theorem opNorm_composeMatrix_hadamard_le {m k : ℕ}
     (mul_nonneg (maxDiffNorm_nonneg Γf) (maxDiffNorm_nonneg Γg)) fun u v hu hv => ?_
   have hpu := block_frame_parseval g frm hfrm_orth u hu
   have hpv := block_frame_parseval g frm hfrm_orth v hv
+  have hspec := Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hHD
   rw [composeMatrix_inner_expansion p Γf hΓg hHD.eigenvalues frm
     (fun x y => by
-      simpa only [frm, i₀, j₀, ↓reduceIte] using
-        Cslib.ForMathlib.Matrix.IsHermitian.apply_eq_sum_eigenvalues hHD x y)
+      have h := congrFun (congrFun hspec x) y
+      simp only [Matrix.mul_apply, Matrix.diagonal_apply, Matrix.transpose_apply, mul_ite,
+        mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at h
+      simpa only [frm, i₀, j₀, UD, ↓reduceIte, mul_comm (hHD.eigenvalues _)] using h)
     (fun r hr x y => by simpa only [frm, i₀, hr, ↓reduceIte] using hE_eq x y) u v]
   calc ∑ S : Fin m → BitString k, hHD.eigenvalues (S i₀) * ∑ z, ∑ w,
           blockFrameProj g frm u S z * (Γf.hadamard (diffMatrix i₀)) z w *

@@ -49,8 +49,13 @@ theorem hermitian_spectral_sq {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ} (hA : A
     A = U * diagonal hA.eigenvalues * Uᵀ ∧
     A * A = U * diagonal (fun i => hA.eigenvalues i ^ 2) * Uᵀ ∧
     A.trace = ∑ i : Fin n, hA.eigenvalues i :=
-  ⟨Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA,
-    Cslib.ForMathlib.Matrix.IsHermitian.mul_self_eq_mul_diagonal_sq_mul_transpose hA,
+  ⟨Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA, by
+    conv_lhs => rw [Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc _ᵀ,
+      Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self hA,
+      Matrix.one_mul, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
+    simp only [← Matrix.mul_assoc, ← sq],
     by simpa only [RCLike.ofReal_real_eq_id, id_eq] using hA.trace_eq_sum_eigenvalues⟩
 
 /-- `Tr(X B) > 0` whenever `X ≻ 0` and `B ⪰ 0`, `B ≠ 0`. -/

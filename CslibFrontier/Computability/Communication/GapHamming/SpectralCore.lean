@@ -13,11 +13,12 @@ public import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 public import CslibFrontier.Foundations.Data.BitString.SignWord
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 import CslibFrontier.Computability.Communication.GapHamming.Projection
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
+import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -285,6 +286,33 @@ private theorem gramMatrix_det_ge_and_trace_eq {n k : ℕ} (x : Fin k → BitStr
         norm_signWord_sq, Fintype.card_fin]
     simp_rw [hterm, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
+/-- Right singular vectors associated to strictly positive eigenvalues of a Gram matrix form an
+orthonormal family. -/
+private theorem gramMatrix_rightSingular_orthonormal {n k s : ℕ}
+    (xv : Fin k → EuclideanSpace ℝ (Fin n))
+    (hG_herm : (Matrix.gram ℝ xv).IsHermitian)
+    (idx : Fin s ↪ Fin k) (hpos : ∀ a : Fin s, 0 < hG_herm.eigenvalues (idx a)) :
+    Orthonormal ℝ fun a : Fin s =>
+      (Real.sqrt (hG_herm.eigenvalues (idx a)))⁻¹ •
+        ∑ j : Fin k, (hG_herm.eigenvectorBasis (idx a)).ofLp j • xv j := by
+  rw [orthonormal_iff_ite]
+  intro a b
+  have hinner : ⟪∑ j : Fin k, (hG_herm.eigenvectorBasis (idx a)).ofLp j • xv j,
+      ∑ l : Fin k, (hG_herm.eigenvectorBasis (idx b)).ofLp l • xv l⟫ =
+      if idx a = idx b then hG_herm.eigenvalues (idx a) else 0 := by
+    rw [← Matrix.star_dotProduct_gram_mulVec, hG_herm.mulVec_eigenvectorBasis (idx b),
+      dotProduct_smul, smul_eq_mul, dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct,
+      orthonormal_iff_ite.mp hG_herm.eigenvectorBasis.orthonormal (idx a) (idx b)]
+    split_ifs with h
+    · rw [h, mul_one]
+    · rw [mul_zero]
+  rw [inner_smul_left, inner_smul_right, conj_trivial, hinner]
+  by_cases hab : a = b
+  · subst hab
+    simp only [↓reduceIte]
+    rw [← mul_assoc, ← mul_inv, Real.mul_self_sqrt (hpos a).le, inv_mul_cancel₀ (hpos a).ne']
+  · simp only [hab, idx.injective.ne hab, ↓reduceIte, mul_zero]
+
 /-- Squared Euclidean norm bound for a vector of `k` inner products bounded by `√n / 4`. -/
 private theorem norm_sq_signInner_vec_le {n k : ℕ} (x : Fin k → BitString n) {y : BitString n}
     (hy : ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4) :
@@ -400,8 +428,7 @@ theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n)
     (Real.sqrt (hG_herm.eigenvalues (idx a)))⁻¹ •
       ∑ j : Fin k, (hG_herm.eigenvectorBasis (idx a)).ofLp j • xv j
   have hw_ortho : Orthonormal ℝ w :=
-    Cslib.ForMathlib.Matrix.IsHermitian.orthonormal_gram_eigenvectorBasis hG_herm
-      idx.injective hev_S_pos
+    gramMatrix_rightSingular_orthonormal xv hG_herm idx hev_S_pos
   have hsub_y :
       (univ.filter fun y : BitString n =>
         ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4) ⊆

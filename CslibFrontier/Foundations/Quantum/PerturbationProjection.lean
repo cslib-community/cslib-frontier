@@ -126,8 +126,13 @@ private theorem rayleigh_sub_groundEnergy_mul_norm_sq {H : Matrix ι ι ℂ} (hH
     (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re - groundEnergy hH * ‖ψ‖ ^ 2 =
       ∑ i : ι, (hH.eigenvalues i - groundEnergy hH) * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
   have hre : (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re =
-      ∑ i : ι, hH.eigenvalues i * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 :=
-    Cslib.ForMathlib.Matrix.IsHermitian.re_inner_toEuclideanCLM_self hH ψ
+      ∑ i : ι, hH.eigenvalues i * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
+    rw [Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eq_sum_eigenvectorBasis hH ψ,
+      inner_sum, Complex.re_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [inner_smul_right, mul_assoc, hH.eigenvectorBasis.repr_apply_apply, ← inner_conj_symm,
+      RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.re_to_complex.symm, RCLike.re_ofReal_mul,
+      RCLike.ofReal_re, RCLike.norm_conj]
   have hnorm : ‖ψ‖ ^ 2 = ∑ i : ι, ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
     rw [← hH.eigenvectorBasis.repr.norm_map ψ, PiLp.norm_sq_eq_of_L2]
   sum_ring [hre, hnorm]

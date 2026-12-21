@@ -76,9 +76,24 @@ public theorem abs_dotProduct_mulVec_le_of_charpoly_roots {V : Type*} [Fintype V
     |f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f) := by
   have hH : A.IsHermitian := by
     rwa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
-  exact Cslib.ForMathlib.Matrix.IsHermitian.abs_dotProduct_mulVec_le_of_abs_eigenvalues_le hH
-    (fun i =>
-      hroots _ (hH.roots_charpoly_eq_eigenvalues ▸ Multiset.mem_map_of_mem _ (Finset.mem_univ i))) f
+  have hquad : f ⬝ᵥ (A *ᵥ f) =
+      ∑ i : V, hH.eigenvalues i *
+        ((hH.eigenvectorUnitary : Matrix V V ℝ)ᵀ *ᵥ f) i ^ 2 := by
+    have h := hH.re_star_dotProduct_cfc_mulVec id f
+    rw [cfc_id ℝ A hH.isSelfAdjoint] at h
+    simpa only [RCLike.re_to_real, star_trivial, Matrix.conjTranspose_eq_transpose_of_trivial,
+      Real.norm_eq_abs, sq_abs, id_eq] using h
+  have hnorm : f ⬝ᵥ f =
+      ∑ i : V, ((hH.eigenvectorUnitary : Matrix V V ℝ)ᵀ *ᵥ f) i ^ 2 := by
+    rw [Cslib.ForMathlib.Matrix.IsHermitian.sum_sq_transpose_mulVec_eigenvectorUnitary hH]
+    simp only [dotProduct, sq]
+  rw [hquad, hnorm, Finset.mul_sum]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
+  rw [abs_mul,
+    abs_of_nonneg (sq_nonneg (((hH.eigenvectorUnitary : Matrix V V ℝ)ᵀ *ᵥ f) i))]
+  exact mul_le_mul_of_nonneg_right
+    (hroots _ (hH.roots_charpoly_eq_eigenvalues ▸ Multiset.mem_map_of_mem _ (Finset.mem_univ i)))
+    (sq_nonneg _)
 
 /-- Parameterized 2-lift bipartite Rayleigh-bound transfer: if `G` is `d`-regular with 2-coloring
 `c` and nontrivial Rayleigh bound `B`, and `s : Sym2 V → Bool` is an edge signing whose signed
