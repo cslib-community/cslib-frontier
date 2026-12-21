@@ -229,7 +229,7 @@ theorem exists_l2_scaling_of_cover_propertyS {m n r : Type*} [Fintype m] [Fintyp
       (∀ j : n, ((Fintype.card r : ℝ) / Fintype.card n - ε) / (c : ℝ) ≤ ∑ i : m, A' i j ^ 2) := by
   classical
   rcases hcov with ⟨π, hπ, hfib⟩
-  obtain ⟨B', ⟨rB, cB, hrB, hcB, hB'⟩, hBrow, hBcol⟩ := exists_l2_scaling_of_propertyS hr hn hS hε
+  obtain ⟨B', ⟨rB, cB, hrB, hcB, hB'⟩, hBrow, hBcol⟩ := exists_l2_scaling_of_propertyS hn hS hε
   let fib (i : m) : Finset r := Finset.univ.filter fun x : r => π x = i
   have hc : 0 < c := let ⟨x₀, _⟩ := Finset.card_pos.mp hr
     ((Finset.card_pos (s := fib (π x₀))).mpr ⟨x₀, by simp [fib]⟩).trans_le (by convert hfib (π x₀))

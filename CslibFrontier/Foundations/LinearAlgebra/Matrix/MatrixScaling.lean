@@ -80,7 +80,7 @@ theorem scaleMatrix_apply {m n K : Type*} [Mul K] (A : Matrix m n K) (ρ : m →
 
 /-- `scaleMatrix A ρ γ` equals `diagonal ρ * A * diagonal γ`. -/
 theorem scaleMatrix_eq_diagonal_mul_mul_diagonal {m n K : Type*} [Fintype m] [Fintype n]
-    [DecidableEq m] [DecidableEq n] [CommSemiring K]
+    [DecidableEq m] [DecidableEq n] [Semiring K]
     (A : Matrix m n K) (ρ : m → K) (γ : n → K) :
     scaleMatrix A ρ γ = Matrix.diagonal ρ * A * Matrix.diagonal γ := by
   ext i j
@@ -89,10 +89,10 @@ theorem scaleMatrix_eq_diagonal_mul_mul_diagonal {m n K : Type*} [Fintype m] [Fi
 /-- Scaling by nonzero row and column coefficients preserves the zero/nonzero support pattern. -/
 @[scoped grind =]
 theorem scaleMatrix_ne_zero_iff {m n K : Type*} [MulZeroClass K] [NoZeroDivisors K]
-    (A : Matrix m n K) {ρ : m → K} {γ : n → K} (hρ : ∀ i, ρ i ≠ 0) (hγ : ∀ j, γ j ≠ 0)
-    (i : m) (j : n) : scaleMatrix A ρ γ i j ≠ 0 ↔ A i j ≠ 0 :=
+    (A : Matrix m n K) {ρ : m → K} {γ : n → K} (i : m) (j : n)
+    (hρ : ρ i ≠ 0) (hγ : γ j ≠ 0) : scaleMatrix A ρ γ i j ≠ 0 ↔ A i j ≠ 0 :=
   ⟨fun h => (mul_ne_zero_iff.mp (mul_ne_zero_iff.mp h).1).2,
-   fun h => mul_ne_zero (mul_ne_zero (hρ i) h) (hγ j)⟩
+   fun h => mul_ne_zero (mul_ne_zero hρ h) hγ⟩
 
 /-- Scaling by nonzero row and column coefficients over a field preserves `Matrix.rank`
 ([DvirSarafWigderson2014, Definition 2.1]). -/
@@ -155,8 +155,8 @@ theorem IsRowColScaling.ne_zero_iff {m n : Type*} {A A' : Matrix m n ℝ}
     (h : IsRowColScaling A A') (i : m) (j : n) : A' i j ≠ 0 ↔ A i j ≠ 0 := by
   rcases h with ⟨r, c, hr, hc, hEq⟩
   have hmat : A' = scaleMatrix A r c := Matrix.ext hEq
-  have hρ : ∀ i, r i ≠ 0 := fun i => (hr i).ne'
-  have hγ : ∀ j, c j ≠ 0 := fun j => (hc j).ne'
+  have hρ : r i ≠ 0 := (hr i).ne'
+  have hγ : c j ≠ 0 := (hc j).ne'
   rw [hmat]
   grind
 
@@ -309,16 +309,21 @@ theorem hasPropertyS_dual_nonneg {m n : Type*} [Fintype m] [Fintype n]
   rw [Finset.sum_neg_distrib] at hlayer
   linarith
 
-/-- **Balanced support characterization of Property-S**: for nonempty finite dimensions `m, n` and
+/-- **Balanced support characterization of Property-S**: for finite `m`, nonempty finite `n`, and
 a real matrix `A : Matrix m n ℝ`, `HasPropertyS A` holds if and only if there exists a nonnegative
 matrix `W` supported on `supp(A)` with all row sums `1` and all column sums `|m| / |n|`. -/
 theorem hasPropertyS_iff_exists_balanced_support {m n : Type*} [Fintype m] [Fintype n]
-    (hm : 0 < Fintype.card m) (hn : 0 < Fintype.card n) (A : Matrix m n ℝ) :
+    (hn : 0 < Fintype.card n) (A : Matrix m n ℝ) :
     HasPropertyS A ↔
       ∃ W : Matrix m n ℝ,
         (∀ i j, 0 ≤ W i j) ∧ (∀ i j, A i j = 0 → W i j = 0) ∧
         (∀ i, ∑ j, W i j = 1) ∧ (∀ j, ∑ i, W i j = (Fintype.card m : ℝ) / Fintype.card n) := by
   classical
+  rcases Nat.eq_zero_or_pos (Fintype.card m) with hm0 | hm
+  · have : IsEmpty m := Fintype.card_eq_zero_iff.mp hm0
+    exact ⟨fun _ => ⟨0, fun i => isEmptyElim i, fun i => isEmptyElim i,
+        fun i => isEmptyElim i, fun _ => by simp⟩,
+      fun _ I _ _ => by simp [Finset.eq_empty_of_isEmpty I]⟩
   have hmR : (0 : ℝ) < Fintype.card m := Nat.cast_pos.mpr hm
   have hnR : (0 : ℝ) < Fintype.card n := Nat.cast_pos.mpr hn
   constructor
@@ -670,15 +675,17 @@ theorem exists_exact_scaling_of_pos {m n : Type*} [Fintype m] [Fintype n]
 Theorem 2.3]): every nonnegative real `m × n` matrix `A` satisfying Property-S admits, for every
 `ε > 0`, a positive scaling `A'` with row sums `≤ 1 + ε` and column sums `≥ |m| / |n| - ε`. -/
 theorem exists_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
-    (hm : 0 < Fintype.card m) (hn : 0 < Fintype.card n)
-    {A : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j) (hS : HasPropertyS A)
+    (hn : 0 < Fintype.card n) {A : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j) (hS : HasPropertyS A)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ A' : Matrix m n ℝ,
       IsRowColScaling A A' ∧
       (∀ i : m, ∑ j : n, A' i j ≤ 1 + ε) ∧
       (∀ j : n, (Fintype.card m : ℝ) / Fintype.card n - ε ≤ ∑ i : m, A' i j) := by
   classical
-  obtain ⟨W, hW0, hWsupp, hWrow, hWcol⟩ := (hasPropertyS_iff_exists_balanced_support hm hn A).mp hS
+  rcases Nat.eq_zero_or_pos (Fintype.card m) with hm0 | hm
+  · have : IsEmpty m := Fintype.card_eq_zero_iff.mp hm0
+    exact ⟨A, .refl A, fun i => isEmptyElim i, fun _ => by simp [hε.le]⟩
+  obtain ⟨W, hW0, hWsupp, hWrow, hWcol⟩ := (hasPropertyS_iff_exists_balanced_support hn A).mp hS
   let S : Set ℝ := Set.range (Function.uncurry (scalingPot A))
   obtain ⟨_, ⟨⟨x₀, y₀⟩, rfl⟩, hx₀⟩ :=
     exists_lt_of_csInf_lt (show S.Nonempty from ⟨scalingPot A 0 0, (0, 0), rfl⟩)
@@ -750,8 +757,7 @@ theorem exists_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
 admits, for every `ε > 0`, a positive scaling `A'` with row squared `ℓ₂` norms `≤ 1 + ε` and
 column squared `ℓ₂` norms `≥ |m| / |n| - ε`. -/
 theorem exists_l2_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
-    (hm : 0 < Fintype.card m) (hn : 0 < Fintype.card n)
-    {A : Matrix m n ℝ} (hS : HasPropertyS A) {ε : ℝ} (hε : 0 < ε) :
+    (hn : 0 < Fintype.card n) {A : Matrix m n ℝ} (hS : HasPropertyS A) {ε : ℝ} (hε : 0 < ε) :
     ∃ A' : Matrix m n ℝ,
       IsRowColScaling A A' ∧
       (∀ i : m, ∑ j : n, A' i j ^ 2 ≤ 1 + ε) ∧
@@ -760,7 +766,7 @@ theorem exists_l2_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
   have hBS : HasPropertyS B :=
     (hasPropertyS_congr_support fun i j => by simp only [B, Matrix.of_apply, sq_eq_zero_iff]).mp hS
   obtain ⟨B', ⟨r, c, hr, hc, hB'⟩, hrow, hcol⟩ :=
-    exists_scaling_of_propertyS hm hn (fun _ _ => sq_nonneg _) hBS hε
+    exists_scaling_of_propertyS hn (fun _ _ => sq_nonneg _) hBS hε
   let A' : Matrix m n ℝ := scaleMatrix A (fun i => Real.sqrt (r i)) (fun j => Real.sqrt (c j))
   have hsq : ∀ i j, A' i j ^ 2 = B' i j := fun i j => by
     simp only [A', scaleMatrix_apply, hB' i j]
@@ -797,7 +803,7 @@ private example :
   intro A
   have hm : 0 < Fintype.card (Fin 2) := by decide
   have hS : HasPropertyS A := by
-    rw [hasPropertyS_iff_exists_balanced_support hm hm]
+    rw [hasPropertyS_iff_exists_balanced_support hm]
     refine ⟨Matrix.of fun i j => if i ≠ j then 1 else 0, ?_, ?_, ?_, ?_⟩
     · intro i j
       simp only [Matrix.of_apply]
@@ -811,8 +817,8 @@ private example :
   have hA : ∀ i j, 0 ≤ A i j := fun i j => by
     simp only [A, Matrix.of_apply]
     split_ifs <;> norm_num
-  have h1 := exists_scaling_of_propertyS hm hm hA hS (ε := 1 / 10) (by norm_num)
-  have h2 := exists_l2_scaling_of_propertyS hm hm hS (ε := 1 / 10) (by norm_num)
+  have h1 := exists_scaling_of_propertyS hm hA hS (ε := 1 / 10) (by norm_num)
+  have h2 := exists_l2_scaling_of_propertyS hm hS (ε := 1 / 10) (by norm_num)
   simpa only [Fintype.card_fin, Nat.cast_ofNat] using And.intro hS (And.intro h1 h2)
 
 end Cslib.LinearAlgebra.MatrixScaling
