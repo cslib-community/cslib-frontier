@@ -41,50 +41,23 @@ variable {k m : ℕ}
 local notation "E" => EuclideanSpace ℝ (Fin k)
 local notation "F" => EuclideanSpace ℝ (Fin m)
 
-/-- Orthogonal projection to the coordinates of an isometrically embedded flat sends the
-ambient standard Gaussian to the intrinsic standard Gaussian. -/
-private theorem stdGaussian_map_adjoint_linearIsometry (L : E →ₗᵢ[ℝ] F) :
-    (stdGaussian F).map (L.toContinuousLinearMap.adjoint) = stdGaussian E := by
-  apply Measure.ext_of_charFun
-  ext t
-  calc
-    _ = charFun (stdGaussian F) (L t) := by
-      rw [charFun_apply, integral_map (by fun_prop) (by fun_prop), charFun_apply]
-      simp only [ContinuousLinearMap.adjoint_inner_left, LinearIsometry.coe_toContinuousLinearMap]
-    _ = _ := by simp [charFun_stdGaussian]
-
-/-- Linear isometric embeddings preserve mean width, including across different dimensions. -/
-private theorem meanWidth_image_linearIsometry (L : E →ₗᵢ[ℝ] F) {A : Finset E} (hA : A.Nonempty) :
-    meanWidth (A.image L) = meanWidth A := by
-  let P := L.toContinuousLinearMap.adjoint
-  have hm : (stdGaussian F).map P = stdGaussian E := stdGaussian_map_adjoint_linearIsometry L
-  have h := integral_map (μ := stdGaussian F) (φ := P) (f := polytopeSupport hA)
-    P.continuous.aemeasurable (by rw [hm]; exact (integrable_support hA).aestronglyMeasurable)
-  rw [hm] at h
-  rw [meanWidth, dite_eq_left (hA.image _), meanWidth, dite_eq_left hA]
-  congr 1
-  convert! h.symm using 1
-  congr 1
-  funext g
-  simp [P, polytopeSupport, sup'_image, ContinuousLinearMap.adjoint_inner_right]
-
 /-- Ambient translations leave the mean width of a finite configuration unchanged. -/
-private theorem meanWidth_image_add_const {A : Finset E} (hA : A.Nonempty) (p : E) :
+private theorem meanWidth_image_add_const (A : Finset E) (p : E) :
     meanWidth (A.image (fun x => x + p)) = meanWidth A := by
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · simp
   have heq : A + {p} = A.image (· + p) := image₂_singleton_right
   rw [← heq, meanWidth_add hA (singleton_nonempty p), meanWidth_singleton, add_zero]
 
 /-- An affine isometric embedding preserves mean width in its target ambient space. -/
 theorem meanWidth_image_affineIsometry (f : E →ᵃⁱ[ℝ] F) (A : Finset E) :
     meanWidth (A.image f) = meanWidth A := by
-  rcases A.eq_empty_or_nonempty with rfl | hA
-  · simp [meanWidth]
   have hf (x : E) : f.linearIsometry x + f 0 = f x := by
     simpa using (f.map_vadd (0 : E) x).symm
   have heq : A.image f = (A.image f.linearIsometry).image (fun x => x + f 0) := by
     rw [image_image]
     exact image_congr fun x _ => (hf x).symm
-  rw [heq, meanWidth_image_add_const (hA.image _), meanWidth_image_linearIsometry _ hA]
+  rw [heq, meanWidth_image_add_const, meanWidth_image_linearIsometry]
 
 /-- Adding a point in the convex hull does not change Gaussian mean width. -/
 theorem meanWidth_insert_of_mem_convexHull {A : Finset E} {x : E}
