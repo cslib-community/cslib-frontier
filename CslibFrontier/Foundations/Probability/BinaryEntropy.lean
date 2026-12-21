@@ -20,9 +20,9 @@ real-analysis proof of Bernoulli Pinsker's inequality
 its symmetric corollaries bounding `Real.binEntropy` (in nats) and `binaryEntropy` (in bits) away
 from their maxima at `1 / 2`. Keeping these inequalities in `Foundations/Probability` avoids
 measure-theoretic or `PMF` dependencies so both foundational modules (such as
-`CslibFrontier.Foundations.Probability.UniformCoupling` and
 `CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC`) and downstream `Probability` modules
-(`CslibFrontier.Probability.BinaryKL`) can share a single proof.
+(`CslibFrontier.Probability.BinaryKL`, `CslibFrontier.Probability.UniformCoupling`) can share a
+single proof.
 
 ## Main definitions
 
@@ -34,9 +34,8 @@ measure-theoretic or `PMF` dependencies so both foundational modules (such as
   `Cslib.Probability.binaryEntropy_two_inv`, `Cslib.Probability.binaryEntropy_symm`: normalization
   and reflection symmetry of base-2 binary entropy.
 * `Cslib.Probability.two_mul_sq_le_mul_log_div`: elementary Bernoulli Pinsker inequality in nats.
-* `Cslib.Probability.two_mul_sub_half_sq_le_log_two_sub_binEntropy`,
-  `Cslib.Probability.binEntropy_le_log_two_sub_sq_div_two`: quadratic upper bounds on
-  `Real.binEntropy p` in nats.
+* `Cslib.Probability.two_mul_sub_half_sq_le_log_two_sub_binEntropy`: quadratic lower bound on the
+  binary entropy gap `Real.log 2 - Real.binEntropy p` in nats.
 * `Cslib.Probability.binaryEntropy_le_one_sub_sq_div_four`: elementary base-2 quadratic bound
   `binaryEntropy p ≤ 1 - (2 * p - 1) ^ 2 / 4`.
 -/
@@ -147,20 +146,13 @@ theorem two_mul_sub_half_sq_le_log_two_sub_binEntropy {p : ℝ} (hp0 : 0 ≤ p) 
   rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
   linarith
 
-/-- **Sharp quadratic Pinsker bound on binary entropy (in nats)**: for `p ∈ [0, 1]`,
-`Real.binEntropy p ≤ Real.log 2 - (2 * p - 1) ^ 2 / 2`. -/
-theorem binEntropy_le_log_two_sub_sq_div_two {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    Real.binEntropy p ≤ Real.log 2 - (2 * p - 1) ^ 2 / 2 := by
-  linarith [two_mul_sub_half_sq_le_log_two_sub_binEntropy hp0 hp1,
-    show 2 * (p - 1 / 2) ^ 2 = (2 * p - 1) ^ 2 / 2 by ring]
-
 /-- **Elementary quadratic upper bound on base-2 binary entropy**: for `p ∈ [0, 1]`,
 `binaryEntropy p ≤ 1 - (2 * p - 1) ^ 2 / 4`. -/
 theorem binaryEntropy_le_one_sub_sq_div_four {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     binaryEntropy p ≤ 1 - (2 * p - 1) ^ 2 / 4 := by
   have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hlog2_le : Real.log 2 ≤ 2 := by linarith [Real.log_two_lt_d9]
-  have hnat := binEntropy_le_log_two_sub_sq_div_two hp0 hp1
+  have hnat := two_mul_sub_half_sq_le_log_two_sub_binEntropy hp0 hp1
   rw [binaryEntropy, div_le_iff₀ hlog2_pos]
   nlinarith [sq_nonneg (2 * p - 1)]
 

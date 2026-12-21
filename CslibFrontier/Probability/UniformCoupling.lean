@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
-public import CslibFrontier.Foundations.Probability.BinaryEntropy
 public import CslibFrontier.Foundations.Probability.FinDist
-public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import CslibFrontier.Probability.MinEntropy
+import CslibFrontier.Foundations.Probability.BinaryEntropy
 
 /-!
 # Sequential Maximal Uniform Coupling for High Min-Entropy Distributions
@@ -27,10 +27,10 @@ probability `|2 p - 1| / 2`, and the recursion continues on the conditional tail
 `condTail μ (x 0)` (falling back to the uniform law on zero-mass branches). Unconditional
 algebraic marginal and normalization identities are stated for any weight function
 `μ : (Fin m → Bool) → ℝ`, while distribution-level objects (`uniformCouplingDist`, `hybridLawDist`,
-`condProbDist`, `maxProb`, `minEntropyDeficit`, `shannonEntropy`, `collisionProb`) and probability
-inequalities are formulated directly over `Cslib.Probability.FinDist ℝ _`, reusing
-`Cslib.BitString.supportEquiv`, Mathlib's `Finset.piecewise` and `Equiv.piEquivPiSubtypeProd`, and
-the binary entropy bound from `CslibFrontier.Foundations.Probability.BinaryEntropy`.
+`condProbDist`) and probability inequalities are formulated over `Cslib.Probability.FinDist ℝ _`
+and canonical `Cslib.Probability.PMF.{entropy, minEntropy, collisionProbability}` via
+`FinDist.toPMF`, reusing `Cslib.BitString.supportEquiv`, `Finset.piecewise`,
+`Equiv.piEquivPiSubtypeProd`, and `CslibFrontier.Foundations.Probability.BinaryEntropy`.
 
 ## Main definitions
 
@@ -44,11 +44,6 @@ the binary entropy bound from `CslibFrontier.Foundations.Probability.BinaryEntro
   distribution on `Fin m → Bool` with the uniform distribution.
 * `Cslib.Probability.UniformCoupling.restrict`,
   `Cslib.Probability.UniformCoupling.restrictCompl`: coordinate restriction to `I` and `Iᶜ`.
-* `Cslib.Probability.UniformCoupling.maxProb`,
-  `Cslib.Probability.UniformCoupling.minEntropyDeficit`,
-  `Cslib.Probability.UniformCoupling.shannonEntropy`,
-  `Cslib.Probability.UniformCoupling.collisionProb`: distribution-level maximum point mass,
-  min-entropy deficit, base-2 Shannon entropy, and collision probability on `FinDist ℝ _`.
 * `Cslib.Probability.UniformCoupling.expectedHammingDist`: expected Hamming distance under
   `uniformCoupling`.
 * `Cslib.Probability.UniformCoupling.hybridLaw`,
@@ -66,13 +61,12 @@ the binary entropy bound from `CslibFrontier.Foundations.Probability.BinaryEntro
   `Cslib.Probability.UniformCoupling.map_fst_uniformCouplingDist`,
   `Cslib.Probability.UniformCoupling.map_snd_uniformCouplingDist`: coupling marginal and
   normalization identities.
-* `Cslib.Probability.UniformCoupling.shannonEntropy_cons`,
-  `Cslib.Probability.UniformCoupling.sub_minEntropyDeficit_le_shannonEntropy`: Shannon entropy
-  chain rule and min-entropy lower bound.
 * `Cslib.Probability.UniformCoupling.expectedHammingDist_le_sqrt`: expected Hamming distance bound
-  `E[dist(X, U)] ≤ √(m * D)` whenever `minEntropyDeficit μ ≤ D`.
-* `Cslib.Probability.UniformCoupling.collisionProb_hybridLaw_le`: collision-probability bound
-  `collisionProb (hybridLawDist μ I) ≤ maxProb μ` for every coordinate subset `I`.
+  `E[dist(X, U)] ≤ √(m * D)` whenever `m - PMF.minEntropy μ.toPMF ≤ D`.
+* `Cslib.Probability.UniformCoupling.collisionProb_hybridLaw_le_of_mass_le`,
+  `Cslib.Probability.UniformCoupling.collisionProb_hybridLaw_le`: collision-probability bounds
+  for `PMF.collisionProbability (hybridLawDist μ I).toPMF` in terms of a pointwise mass bound and
+  `2 ^ (-PMF.minEntropy μ.toPMF)`.
 * `Cslib.Probability.UniformCoupling.prob_condProb_gt_le`: conditional tail bound
   `Pr[condProb μ.pmf I U_I X_{Iᶜ} > 2 ^ (-(m - |I|) + D + s)] ≤ 2 ^ (-s)`.
 * `Cslib.Probability.UniformCoupling.bernoulliAverage_expectedHammingDist_restrict`,
@@ -340,6 +334,14 @@ theorem condTailDist_pmf {m : ℕ} (μ : FinDist ℝ (Fin (m + 1) → Bool)) (a 
     (x' : Fin m → Bool) :
     (condTailDist μ a).pmf x' = condTail μ.pmf a x' := rfl
 
+/-- First-bit marginal distribution wrapped as a `FinDist ℝ Bool`. -/
+private noncomputable def headDist {m : ℕ} (μ : FinDist ℝ (Fin (m + 1) → Bool)) :
+    FinDist ℝ Bool where
+  pmf := headMarginal μ.pmf
+  nonneg := headMarginal_nonneg μ.nonneg
+  sum_eq_one := by
+    rw [Fintype.sum_bool, headMarginal_true_add_false, μ.sum_eq_one]
+
 /-- If `headMarginal μ a = 0` and `μ ≥ 0`, then `μ (Fin.cons a x') = 0` for all `x'`. -/
 private theorem eq_zero_of_headMarginal_eq_zero {m : ℕ} {μ : (Fin (m + 1) → Bool) → ℝ}
     (hμ₀ : ∀ x, 0 ≤ μ x) {a : Bool} (ha : headMarginal μ a = 0) (x' : Fin m → Bool) :
@@ -456,119 +458,7 @@ theorem map_snd_uniformCouplingDist {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)
   simp_rw [hcol]
   simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
 
-/-! ### Min-entropy deficit and Shannon entropy on `FinDist` -/
-
-/-- Maximum point probability `‖μ‖_∞` of a distribution on `Fin m → Bool`. -/
-@[expose] noncomputable def maxProb {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) : ℝ :=
-  Finset.univ.sup' Finset.univ_nonempty μ.pmf
-
-/-- Min-entropy deficit `D_∞(μ) = log₂ (2 ^ m * ‖μ‖_∞)`. -/
-@[expose] noncomputable def minEntropyDeficit {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) : ℝ :=
-  Real.logb 2 ((2 : ℝ) ^ m * maxProb μ)
-
-/-- Base-2 Shannon entropy `H(μ) = ∑ x, (-μ.pmf x log₂ (μ.pmf x))` on any finite type. -/
-@[expose] noncomputable def shannonEntropy {α : Type*} [Fintype α] (μ : FinDist ℝ α) : ℝ :=
-  ∑ x, Real.negMulLog (μ.pmf x) / Real.log 2
-
-/-- Collision probability `∑ z, ν.pmf z ^ 2 = ν.expect ν.pmf` of a finite distribution. -/
-@[expose] def collisionProb {α : Type*} [Fintype α] (ν : FinDist ℝ α) : ℝ :=
-  ν.expect ν.pmf
-
-/-- Every point mass is bounded above by `maxProb μ`. -/
-theorem le_maxProb {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) (x : Fin m → Bool) :
-    μ.pmf x ≤ maxProb μ :=
-  Finset.le_sup' μ.pmf (Finset.mem_univ x)
-
-/-- Any probability distribution on `Fin m → Bool` satisfies `2⁻¹ ^ m ≤ maxProb μ`. -/
-theorem inv_two_pow_le_maxProb {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) :
-    (2 : ℝ)⁻¹ ^ m ≤ maxProb μ := by
-  have hle : (1 : ℝ) ≤ (2 : ℝ) ^ m * maxProb μ := by
-    calc (1 : ℝ) = ∑ x : Fin m → Bool, μ.pmf x := μ.sum_eq_one.symm
-      _ ≤ ∑ _ : Fin m → Bool, maxProb μ := Finset.sum_le_sum fun x _ => le_maxProb μ x
-      _ = (2 : ℝ) ^ m * maxProb μ := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-          Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-  rw [inv_pow]
-  exact (inv_le_iff_one_le_mul₀' (by positivity)).mpr hle
-
-/-- `maxProb μ` is strictly positive for any probability distribution on `Fin m → Bool`. -/
-theorem maxProb_pos {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) : 0 < maxProb μ :=
-  lt_of_lt_of_le (by positivity) (inv_two_pow_le_maxProb μ)
-
-/-- `minEntropyDeficit μ` is nonnegative for any probability distribution on `Fin m → Bool`. -/
-theorem minEntropyDeficit_nonneg {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) :
-    0 ≤ minEntropyDeficit μ := by
-  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ m * maxProb μ := by
-    have h := inv_two_pow_le_maxProb μ
-    rw [inv_pow] at h
-    exact (inv_le_iff_one_le_mul₀' (by positivity)).mp h
-  exact Real.logb_nonneg (by norm_num) h1
-
-/-- Conditioning on `X_0 = a` with positive probability satisfies
-`maxProb (condTailDist μ a) ≤ maxProb μ / headMarginal μ.pmf a`. -/
-private theorem maxProb_condTailDist_le {m : ℕ} (μ : FinDist ℝ (Fin (m + 1) → Bool))
-    {a : Bool} (ha : 0 < headMarginal μ.pmf a) :
-    maxProb (condTailDist μ a) ≤ maxProb μ / headMarginal μ.pmf a := by
-  refine Finset.sup'_le _ _ fun x' _ => ?_
-  simp only [condTailDist_pmf, condTail, ha.ne', ite_false]
-  exact div_le_div_of_nonneg_right (le_maxProb μ (Fin.cons a x')) ha.le
-
-/-- **Chain rule for Shannon entropy** on `Fin (m + 1) → Bool`. -/
-theorem shannonEntropy_cons {m : ℕ} (μ : FinDist ℝ (Fin (m + 1) → Bool)) :
-    shannonEntropy μ =
-      binaryEntropy (headMarginal μ.pmf true) +
-        ∑ a : Bool, headMarginal μ.pmf a * shannonEntropy (condTailDist μ a) := by
-  have hbranch (a : Bool) :
-      ∑ x' : Fin m → Bool, Real.negMulLog (μ.pmf (Fin.cons a x')) =
-        Real.negMulLog (headMarginal μ.pmf a) +
-          headMarginal μ.pmf a * ∑ x' : Fin m → Bool, Real.negMulLog (condTail μ.pmf a x') := by
-    by_cases ha : headMarginal μ.pmf a = 0
-    · have hz (x' : Fin m → Bool) : μ.pmf (Fin.cons a x') = 0 :=
-        eq_zero_of_headMarginal_eq_zero μ.nonneg ha x'
-      simp only [hz, ha, Real.negMulLog_zero, Finset.sum_const_zero, zero_mul, add_zero]
-    · calc ∑ x' : Fin m → Bool, Real.negMulLog (μ.pmf (Fin.cons a x'))
-          = ∑ x' : Fin m → Bool,
-              Real.negMulLog (headMarginal μ.pmf a * condTail μ.pmf a x') :=
-            Finset.sum_congr rfl fun x' _ => by rw [headMarginal_mul_condTail μ.nonneg a x']
-        _ = ∑ x' : Fin m → Bool,
-              (condTail μ.pmf a x' * Real.negMulLog (headMarginal μ.pmf a) +
-                headMarginal μ.pmf a * Real.negMulLog (condTail μ.pmf a x')) :=
-            Finset.sum_congr rfl fun x' _ => Real.negMulLog_mul _ _
-        _ = (∑ x' : Fin m → Bool, condTail μ.pmf a x') * Real.negMulLog (headMarginal μ.pmf a) +
-              headMarginal μ.pmf a * ∑ x' : Fin m → Bool, Real.negMulLog (condTail μ.pmf a x') := by
-            rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum]
-        _ = Real.negMulLog (headMarginal μ.pmf a) +
-              headMarginal μ.pmf a * ∑ x' : Fin m → Bool, Real.negMulLog (condTail μ.pmf a x') := by
-            rw [sum_condTail, one_mul]
-  unfold shannonEntropy binaryEntropy
-  rw [← Finset.sum_div, ← (Fin.consEquiv (fun _ : Fin (m + 1) => Bool)).sum_comp,
-    Fintype.sum_prod_type]
-  simp only [Fin.consEquiv_apply, condTailDist_pmf, hbranch, Finset.sum_add_distrib, add_div,
-    Fintype.sum_bool, headMarginal_false_eq_one_sub μ.sum_eq_one,
-    Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, ← Finset.sum_div]
-  ring
-
-/-- **Shannon entropy is at least min-entropy**:
-`m - minEntropyDeficit μ ≤ shannonEntropy μ`. -/
-theorem sub_minEntropyDeficit_le_shannonEntropy {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) :
-    (m : ℝ) - minEntropyDeficit μ ≤ shannonEntropy μ := by
-  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hMpos : 0 < maxProb μ := maxProb_pos μ
-  have hdef : (m : ℝ) - minEntropyDeficit μ = -(Real.log (maxProb μ) / Real.log 2) := by
-    unfold minEntropyDeficit
-    rw [Real.logb, Real.log_mul (by positivity) hMpos.ne', Real.log_pow, add_div,
-      mul_div_cancel_right₀ _ hlog2.ne']
-    ring
-  rw [hdef, ← one_mul (-(Real.log (maxProb μ) / Real.log 2)), ← μ.sum_eq_one, Finset.sum_mul]
-  refine Finset.sum_le_sum fun x _ => ?_
-  rcases eq_or_lt_of_le (μ.nonneg x) with hx0 | hxpos
-  · rw [← hx0, zero_mul, Real.negMulLog_zero, zero_div]
-  · have hlog_le : Real.log (μ.pmf x) ≤ Real.log (maxProb μ) :=
-      Real.log_le_log hxpos (le_maxProb μ x)
-    rw [Real.negMulLog, neg_mul, neg_div, mul_neg, neg_le_neg_iff, ← mul_div_assoc]
-    exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hlog_le hxpos.le) hlog2.le
-
-/-! ### Expected Hamming distance bound -/
+/-! ### Expected Hamming distance bound via `PMF.entropy` and `PMF.minEntropy` -/
 
 /-- Expected Hamming distance `E_{(X, U)}[dist(X, U)]` under `uniformCoupling μ`. -/
 @[expose] noncomputable def expectedHammingDist {m : ℕ} (μ : (Fin m → Bool) → ℝ) : ℝ :=
@@ -665,24 +555,53 @@ theorem expectedHammingDist_succ {m : ℕ} {μ : (Fin (m + 1) → Bool) → ℝ}
     zero_add, add_zero]
   exact bitCoupling_disagree (headMarginal μ true)
 
+/-- First-bit chain rule for `PMF.entropy μ.toPMF`, derived from `PMF.entropy_bind_pair`. -/
+private theorem entropy_cons {m : ℕ} (μ : FinDist ℝ (Fin (m + 1) → Bool)) :
+    PMF.entropy μ.toPMF =
+      binaryEntropy (headMarginal μ.pmf true) +
+        ∑ a : Bool, headMarginal μ.pmf a * PMF.entropy (condTailDist μ a).toPMF := by
+  have hdist : (((headDist μ).bind fun a => (condTailDist μ a).map (a, ·)).map
+      (Fin.consEquiv fun _ : Fin (m + 1) => Bool)) = μ := by
+    ext x
+    rw [FinDist.map_pmf, Finset.sum_filter,
+      Finset.sum_eq_single (x 0, Fin.tail x)
+        (fun p _ hp => by
+          rw [ite_eq_right]
+          exact fun heq => hp ((Fin.consEquiv _).injective (heq.trans (Fin.cons_self_tail x).symm)))
+        (fun h => (h (Finset.mem_univ _)).elim)]
+    simp only [Fin.consEquiv_apply, Fin.cons_self_tail, ite_true, FinDist.bind_pmf,
+      FinDist.map_pmf, Finset.sum_filter, Prod.mk.injEq, headDist, condTailDist_pmf]
+    rw [Finset.sum_eq_single (x 0)
+      (fun a _ ha => by simp only [ha, false_and, ite_false, Finset.sum_const_zero, mul_zero])
+      (fun h => (h (Finset.mem_univ _)).elim)]
+    simp only [true_and, Finset.sum_ite_eq', Finset.mem_univ, ite_true,
+      headMarginal_mul_condTail μ.nonneg, Fin.cons_self_tail]
+  have hpmf := congrArg FinDist.toPMF hdist
+  rw [FinDist.toPMF_map, FinDist.toPMF_bind] at hpmf
+  simp_rw [FinDist.toPMF_map] at hpmf
+  rw [← hpmf, PMF.entropy_map_of_injective _ (Fin.consEquiv _).injective, PMF.entropy_bind_pair]
+  simp only [FinDist.toPMF_apply_toReal, headDist, PMF.entropy_eq_sum, Fintype.sum_bool,
+    headMarginal_false_eq_one_sub μ.sum_eq_one,
+    ← Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, binaryEntropy]
+
 /-- Entropy upper bound via conditional biases:
-`shannonEntropy μ ≤ m - biasSumSq μ.pmf / 4`. -/
-private theorem shannonEntropy_le_sub_biasSumSq : ∀ {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)),
-    shannonEntropy μ ≤ (m : ℝ) - biasSumSq μ.pmf / 4
+`PMF.entropy μ.toPMF ≤ m - biasSumSq μ.pmf / 4`. -/
+private theorem entropy_le_sub_biasSumSq : ∀ {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)),
+    PMF.entropy μ.toPMF ≤ (m : ℝ) - biasSumSq μ.pmf / 4
   | 0, μ => by
     have huniq (x : Fin 0 → Bool) : μ.pmf x = 1 :=
       (Finset.sum_eq_single x (fun y _ hne => (hne (Subsingleton.elim y x)).elim)
         (fun h => (h (Finset.mem_univ x)).elim)).symm.trans μ.sum_eq_one
-    simp only [shannonEntropy, huniq, Real.negMulLog_one, zero_div, Finset.sum_const_zero,
-      Nat.cast_zero, biasSumSq, sub_zero, le_rfl]
+    simp only [PMF.entropy_eq_sum, FinDist.toPMF_apply_toReal, huniq, Real.negMulLog_one,
+      Finset.sum_const_zero, zero_div, Nat.cast_zero, biasSumSq, sub_zero, le_rfl]
   | m + 1, μ => by
-    rw [shannonEntropy_cons μ, biasSumSq, Nat.cast_succ]
+    rw [entropy_cons μ, biasSumSq, Nat.cast_succ]
     have hbit := binaryEntropy_le_one_sub_sq_div_four
       (headMarginal_nonneg μ.nonneg true) (headMarginal_le_one μ.nonneg μ.sum_eq_one true)
-    have htail : ∑ a : Bool, headMarginal μ.pmf a * shannonEntropy (condTailDist μ a) ≤
+    have htail : ∑ a : Bool, headMarginal μ.pmf a * PMF.entropy (condTailDist μ a).toPMF ≤
         ∑ a : Bool, headMarginal μ.pmf a * ((m : ℝ) - biasSumSq (condTail μ.pmf a) / 4) :=
       Finset.sum_le_sum fun a _ =>
-        mul_le_mul_of_nonneg_left (shannonEntropy_le_sub_biasSumSq (condTailDist μ a))
+        mul_le_mul_of_nonneg_left (entropy_le_sub_biasSumSq (condTailDist μ a))
           (headMarginal_nonneg μ.nonneg a)
     have hsum_hm : ∑ a : Bool, headMarginal μ.pmf a = 1 := by
       rw [Fintype.sum_bool, headMarginal_true_add_false, μ.sum_eq_one]
@@ -743,15 +662,15 @@ private theorem sq_expectedHammingDist_le_mul_biasSumSq :
     exact add_sq_le_succ_mul_add hu_sq hB0 hv_sq
 
 /-- **Expected Hamming distance bound for sequential uniform coupling**:
-if `μ : FinDist ℝ (Fin m → Bool)` has `minEntropyDeficit μ ≤ D`, then
-`expectedHammingDist μ.pmf ≤ Real.sqrt (m * D)`. -/
+if `μ : FinDist ℝ (Fin m → Bool)` has min-entropy deficit `(m : ℝ) - PMF.minEntropy μ.toPMF ≤ D`,
+then `expectedHammingDist μ.pmf ≤ Real.sqrt (m * D)`. -/
 theorem expectedHammingDist_le_sqrt {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) {D : ℝ}
-    (hD : minEntropyDeficit μ ≤ D) :
+    (hD : (m : ℝ) - PMF.minEntropy μ.toPMF ≤ D) :
     expectedHammingDist μ.pmf ≤ Real.sqrt ((m : ℝ) * D) := by
-  have hbias : biasSumSq μ.pmf / 4 ≤ minEntropyDeficit μ := by
-    linarith [shannonEntropy_le_sub_biasSumSq μ, sub_minEntropyDeficit_le_shannonEntropy μ]
+  have hbias : biasSumSq μ.pmf / 4 ≤ D := by
+    linarith [entropy_le_sub_biasSumSq μ, PMF.minEntropy_le_entropy μ.toPMF, hD]
   exact Real.le_sqrt_of_sq_le <| (sq_expectedHammingDist_le_mul_biasSumSq μ).trans
-    (mul_le_mul_of_nonneg_left (hbias.trans hD) (Nat.cast_nonneg m))
+    (mul_le_mul_of_nonneg_left hbias (Nat.cast_nonneg m))
 
 /-! ### Hybrid spliced law, collision probability, and conditional tail bound -/
 
@@ -831,9 +750,7 @@ private theorem hybridLaw_cons_notMem {m : ℕ} {μ : (Fin (m + 1) → Bool) →
       (∑ b : Bool, if (if (0 : Fin (m + 1)) ∈ I then b else a) = c then
         bitCoupling (headMarginal μ true) a b * hybridLaw (condTail μ a) (tailFinset I) z'
       else 0) =
-      if a = c then
-        headMarginal μ a * hybridLaw (condTail μ a) (tailFinset I) z'
-      else 0 := by
+      if a = c then headMarginal μ a * hybridLaw (condTail μ a) (tailFinset I) z' else 0 := by
     simp only [ite_eq_right h0]
     by_cases hac : a = c
     · simp only [hac, ite_true, ← Finset.sum_mul, sum_bitCoupling_right_headMarginal hμ₁]
@@ -859,45 +776,37 @@ private theorem sq_sum_bool_le_half_sum_sq {w : Bool → ℝ} {v : Bool → ℝ}
   simp only [Fintype.sum_bool] at hwsum ⊢
   nlinarith [mul_nonneg (mul_nonneg (hw0 true) (hw0 false)) (sq_nonneg (v true - v false))]
 
-/-- **Collision probability bound for the hybrid spliced law**:
-for every coordinate set `I : Finset (Fin m)`, the spliced distribution `hybridLawDist μ I` of
-`I.piecewise U X` under `uniformCouplingDist μ` satisfies
-`collisionProb (hybridLawDist μ I) ≤ maxProb μ`. -/
-theorem collisionProb_hybridLaw_le : ∀ {m : ℕ} (μ : FinDist ℝ (Fin m → Bool))
-    (I : Finset (Fin m)), collisionProb (hybridLawDist μ I) ≤ maxProb μ
-  | 0, μ, I => by
-    have huniq (x : Fin 0 → Bool) : μ.pmf x = 1 :=
-      (Finset.sum_eq_single x (fun y _ hne => (hne (Subsingleton.elim y x)).elim)
-        (fun h => (h (Finset.mem_univ x)).elim)).symm.trans μ.sum_eq_one
-    have hmax : maxProb μ = 1 := le_antisymm (Finset.sup'_le _ _ fun x _ => (huniq x).le)
-      ((huniq Fin.elim0).symm.le.trans (le_maxProb μ Fin.elim0))
-    simp only [collisionProb, FinDist.expect, Fintype.sum_unique, hybridLawDist_pmf, hybridLaw_zero,
-      mul_one, hmax, le_rfl]
-  | m + 1, μ, I => by
-    have hcoll (ν : FinDist ℝ (Fin m → Bool)) :
-        collisionProb ν = ∑ z : Fin m → Bool, ν.pmf z ^ 2 :=
-      Finset.sum_congr rfl fun _ _ => (sq _).symm
-    have hcoll_succ :
-        collisionProb (hybridLawDist μ I) =
-          ∑ c : Bool, ∑ z' : Fin m → Bool, hybridLaw μ.pmf I (Fin.cons c z') ^ 2 := by
-      simp only [collisionProb, FinDist.expect, hybridLawDist_pmf, ← sq]
-      rw [← (Fin.consEquiv (fun _ : Fin (m + 1) => Bool)).sum_comp, Fintype.sum_prod_type]
-      rfl
-    rw [hcoll_succ]
+/-- **Collision probability bound from a pointwise mass bound**:
+if `μ.pmf x ≤ M` for all `x`, then `PMF.collisionProbability (hybridLawDist μ I).toPMF ≤ M`
+for every coordinate subset `I : Finset (Fin m)`. -/
+theorem collisionProb_hybridLaw_le_of_mass_le :
+    ∀ {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) (I : Finset (Fin m)) {M : ℝ},
+      (∀ x, μ.pmf x ≤ M) → PMF.collisionProbability (hybridLawDist μ I).toPMF ≤ M
+  | 0, μ, I, _, hM => by
+    simp only [PMF.collisionProbability_eq_sum, FinDist.toPMF_apply_toReal, hybridLawDist_pmf,
+      Fintype.sum_unique, hybridLaw_zero, one_pow]
+    have h1 := μ.sum_eq_one
+    rw [Fintype.sum_unique] at h1
+    exact h1 ▸ hM _
+  | m + 1, μ, I, M, hM => by
+    simp only [PMF.collisionProbability_eq_sum, FinDist.toPMF_apply_toReal, hybridLawDist_pmf]
+    rw [← (Fin.consEquiv (fun _ : Fin (m + 1) => Bool)).sum_comp, Fintype.sum_prod_type]
     have hih (a : Bool) :
-        headMarginal μ.pmf a * collisionProb (hybridLawDist (condTailDist μ a) (tailFinset I)) ≤
-          maxProb μ := by
+        headMarginal μ.pmf a *
+          ∑ z' : Fin m → Bool, hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 ≤ M := by
       rcases eq_or_lt_of_le (headMarginal_nonneg μ.nonneg a) with ha0 | hapos
       · rw [← ha0, zero_mul]
-        exact (maxProb_pos μ).le
-      · calc headMarginal μ.pmf a *
-              collisionProb (hybridLawDist (condTailDist μ a) (tailFinset I))
-            ≤ headMarginal μ.pmf a * maxProb (condTailDist μ a) :=
-              mul_le_mul_of_nonneg_left
-                (collisionProb_hybridLaw_le (condTailDist μ a) (tailFinset I)) hapos.le
-          _ ≤ headMarginal μ.pmf a * (maxProb μ / headMarginal μ.pmf a) :=
-              mul_le_mul_of_nonneg_left (maxProb_condTailDist_le μ hapos) hapos.le
-          _ = maxProb μ := mul_div_cancel₀ _ hapos.ne'
+        exact (μ.nonneg (fun _ => false)).trans (hM _)
+      · have htail : ∑ z' : Fin m → Bool, hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 ≤
+            M / headMarginal μ.pmf a := by
+          have hrec := collisionProb_hybridLaw_le_of_mass_le (condTailDist μ a) (tailFinset I)
+            (fun x' => by
+              simp only [condTailDist_pmf, condTail, hapos.ne', ite_false]
+              exact div_le_div_of_nonneg_right (hM (Fin.cons a x')) hapos.le)
+          simp only [PMF.collisionProbability_eq_sum, FinDist.toPMF_apply_toReal,
+            hybridLawDist_pmf] at hrec
+          exact hrec
+        exact (mul_le_mul_of_nonneg_left htail hapos.le).trans_eq (mul_div_cancel₀ _ hapos.ne')
     by_cases h0 : (0 : Fin (m + 1)) ∈ I
     · have hpt (c : Bool) (z' : Fin m → Bool) :
           hybridLaw μ.pmf I (Fin.cons c z') ^ 2 ≤
@@ -909,48 +818,54 @@ theorem collisionProb_hybridLaw_le : ∀ {m : ℕ} (μ : FinDist ℝ (Fin m → 
             (headMarginal_le_one μ.nonneg μ.sum_eq_one true) a c)
           (sum_bitCoupling_left (headMarginal μ.pmf true) c)
       calc ∑ c : Bool, ∑ z' : Fin m → Bool, hybridLaw μ.pmf I (Fin.cons c z') ^ 2
-          ≤ ∑ c : Bool, ∑ z' : Fin m → Bool,
-              (1 / 2 : ℝ) * ∑ a : Bool, bitCoupling (headMarginal μ.pmf true) a c *
-                hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 :=
-            Finset.sum_le_sum fun c _ => Finset.sum_le_sum fun z' _ => hpt c z'
+          ≤ (1 / 2 : ℝ) * ∑ c : Bool, ∑ z' : Fin m → Bool, ∑ a : Bool,
+              bitCoupling (headMarginal μ.pmf true) a c *
+                hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 := by
+            rw [Finset.mul_sum]
+            refine Finset.sum_le_sum fun c _ => ?_
+            rw [Finset.mul_sum]
+            exact Finset.sum_le_sum fun z' _ => hpt c z'
         _ = (1 / 2 : ℝ) * ∑ a : Bool, headMarginal μ.pmf a *
-              collisionProb (hybridLawDist (condTailDist μ a) (tailFinset I)) := by
-            simp only [← Finset.mul_sum]
+              ∑ z' : Fin m → Bool, hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 := by
             congr 1
-            rw [Finset.sum_comm]
-            have hswap (z' : Fin m → Bool) :
-                ∑ c : Bool, ∑ a : Bool, bitCoupling (headMarginal μ.pmf true) a c *
-                  hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 =
-                ∑ a : Bool, headMarginal μ.pmf a *
-                  hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2 := by
+            trans ∑ z' : Fin m → Bool, ∑ a : Bool,
+                headMarginal μ.pmf a * hybridLaw (condTail μ.pmf a) (tailFinset I) z' ^ 2
+            · rw [Finset.sum_comm]
+              refine Finset.sum_congr rfl fun z' _ => ?_
               rw [Finset.sum_comm]
               refine Finset.sum_congr rfl fun a _ => ?_
               rw [← Finset.sum_mul, sum_bitCoupling_right_headMarginal μ.sum_eq_one a]
-            simp_rw [hswap]
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun a _ => ?_
-            rw [← Finset.mul_sum, hcoll]
-            simp only [hybridLawDist_pmf]
-            rfl
-        _ ≤ (1 / 2 : ℝ) * ∑ _a : Bool, maxProb μ :=
+            · rw [Finset.sum_comm]
+              exact Finset.sum_congr rfl fun a _ => (Finset.mul_sum ..).symm
+        _ ≤ (1 / 2 : ℝ) * ∑ _a : Bool, M :=
             mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => hih a) (by norm_num)
-        _ = maxProb μ := by
+        _ = M := by
             rw [Fintype.sum_bool]
             ring
     · calc ∑ c : Bool, ∑ z' : Fin m → Bool, hybridLaw μ.pmf I (Fin.cons c z') ^ 2
           = ∑ c : Bool, headMarginal μ.pmf c * (headMarginal μ.pmf c *
-              collisionProb (hybridLawDist (condTailDist μ c) (tailFinset I))) := by
+              ∑ z' : Fin m → Bool, hybridLaw (condTail μ.pmf c) (tailFinset I) z' ^ 2) := by
             refine Finset.sum_congr rfl fun c _ => ?_
-            have hpmf : (condTailDist μ c).pmf = condTail μ.pmf c := rfl
-            simp only [hybridLaw_cons_notMem μ.sum_eq_one h0, mul_pow, ← Finset.mul_sum, hcoll,
-              hybridLawDist_pmf, hpmf]
+            simp only [hybridLaw_cons_notMem μ.sum_eq_one h0, mul_pow, ← Finset.mul_sum]
             ring
-        _ ≤ ∑ c : Bool, headMarginal μ.pmf c * maxProb μ :=
-            Finset.sum_le_sum fun c _ =>
-              mul_le_mul_of_nonneg_left (hih c) (headMarginal_nonneg μ.nonneg c)
-        _ = maxProb μ := by
+        _ ≤ ∑ c : Bool, headMarginal μ.pmf c * M :=
+            Finset.sum_le_sum fun c _ => mul_le_mul_of_nonneg_left (hih c)
+              (headMarginal_nonneg μ.nonneg c)
+        _ = M := by
             rw [← Finset.sum_mul, Fintype.sum_bool, headMarginal_true_add_false, μ.sum_eq_one,
               one_mul]
+
+/-- **Collision probability bound for the hybrid spliced law**:
+for every coordinate set `I : Finset (Fin m)`, the spliced distribution `hybridLawDist μ I` of
+`I.piecewise U X` under `uniformCouplingDist μ` satisfies
+`PMF.collisionProbability (hybridLawDist μ I).toPMF ≤ 2 ^ (-PMF.minEntropy μ.toPMF)`. -/
+theorem collisionProb_hybridLaw_le {m : ℕ} (μ : FinDist ℝ (Fin m → Bool))
+    (I : Finset (Fin m)) :
+    PMF.collisionProbability (hybridLawDist μ I).toPMF ≤
+      (2 : ℝ) ^ (-PMF.minEntropy μ.toPMF) :=
+  collisionProb_hybridLaw_le_of_mass_le μ I fun x => by
+    simpa only [FinDist.toPMF_apply_toReal] using
+      PMF.toReal_apply_le_rpow_neg_minEntropy μ.toPMF x
 
 /-- Conditional probability `Pr[X_{Iᶜ} = y | U_I = u]` under `uniformCoupling μ`. Since `U_I` is
 uniform with point mass `2⁻¹ ^ |I|`, this equals
@@ -1056,13 +971,14 @@ theorem condProbDist_pmf {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) (I : Fins
     (u : {i : Fin m // i ∈ I} → Bool) (y : {i : Fin m // i ∉ I} → Bool) :
     (condProbDist μ I u).pmf y = condProb μ.pmf I u y := rfl
 
-/-- Expectation identity relating `condProb` to `collisionProb (hybridLawDist μ I)`:
-`E[2 ^ (m - |I|) * condProb μ.pmf I U_I X_{Iᶜ}] = 2 ^ m * collisionProb (hybridLawDist μ I)`. -/
+/-- Expectation identity relating `condProb` to `PMF.collisionProbability`:
+`E[2 ^ (m - |I|) * condProb μ.pmf I U_I X_{Iᶜ}]` equals
+`2 ^ m * PMF.collisionProbability (hybridLawDist μ I).toPMF`. -/
 private theorem expect_two_pow_mul_condProb_eq {m : ℕ} (μ : FinDist ℝ (Fin m → Bool))
     (I : Finset (Fin m)) :
     (uniformCouplingDist μ).expect (fun p =>
         (2 : ℝ) ^ (m - I.card) * condProb μ.pmf I (restrict I p.2) (restrictCompl I p.1)) =
-      (2 : ℝ) ^ m * collisionProb (hybridLawDist μ I) := by
+      (2 : ℝ) ^ m * PMF.collisionProbability (hybridLawDist μ I).toPMF := by
   have hle : I.card ≤ m := by simpa only [Fintype.card_fin] using Finset.card_le_univ I
   have hterm (p : (Fin m → Bool) × (Fin m → Bool)) :
       uniformCoupling μ.pmf p *
@@ -1071,8 +987,8 @@ private theorem expect_two_pow_mul_condProb_eq {m : ℕ} (μ : FinDist ℝ (Fin 
     rw [condProb, piSubtypeProd_symm_restrict, ← mul_assoc ((2 : ℝ) ^ (m - I.card)),
       ← pow_add, Nat.sub_add_cancel hle]
     ring
-  simp only [FinDist.expect, uniformCouplingDist_pmf, hterm, ← Finset.mul_sum, collisionProb,
-    hybridLawDist_pmf]
+  simp only [FinDist.expect, uniformCouplingDist_pmf, hterm, ← Finset.mul_sum,
+    PMF.collisionProbability_eq_sum, FinDist.toPMF_apply_toReal, hybridLawDist_pmf]
   congr 1
   calc ∑ p : (Fin m → Bool) × (Fin m → Bool),
           uniformCoupling μ.pmf p * hybridLaw μ.pmf I (I.piecewise p.2 p.1)
@@ -1081,25 +997,25 @@ private theorem expect_two_pow_mul_condProb_eq {m : ℕ} (μ : FinDist ℝ (Fin 
             hybridLaw μ.pmf I z := by
         refine Finset.sum_congr rfl fun p _ => ?_
         simp only [ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-    _ = ∑ z : Fin m → Bool, hybridLaw μ.pmf I z * hybridLaw μ.pmf I z := by
+    _ = ∑ z : Fin m → Bool, hybridLaw μ.pmf I z ^ 2 := by
         rw [Finset.sum_comm]
         refine Finset.sum_congr rfl fun z _ => ?_
-        rw [← Finset.sum_mul, ← hybridLaw]
+        rw [← Finset.sum_mul, ← hybridLaw, sq]
 
 /-- **Conditional min-entropy tail bound under sequential uniform coupling**:
-if `minEntropyDeficit μ ≤ D`, then for every coordinate subset `I : Finset (Fin m)` and `s : ℝ`,
+if `(m : ℝ) - PMF.minEntropy μ.toPMF ≤ D`, then for every coordinate subset `I : Finset (Fin m)`
+and `s : ℝ`,
 `Pr_{(X, U)}[condProb μ.pmf I (restrict I U) (restrictCompl I X) > 2 ^ (-(m - |I|) + D + s)]`
 is at most `2 ^ (-s)`. -/
 theorem prob_condProb_gt_le {m : ℕ} (μ : FinDist ℝ (Fin m → Bool)) {D s : ℝ}
-    (hD : minEntropyDeficit μ ≤ D) (I : Finset (Fin m)) :
+    (hD : (m : ℝ) - PMF.minEntropy μ.toPMF ≤ D) (I : Finset (Fin m)) :
     (uniformCouplingDist μ).prob (fun p =>
         condProb μ.pmf I (restrict I p.2) (restrictCompl I p.1) >
           (2 : ℝ) ^ (-((m - I.card : ℕ) : ℝ) + D + s)) ≤ (2 : ℝ) ^ (-s) := by
   have h2pos : (0 : ℝ) < 2 := by norm_num
-  have h2m_max : (2 : ℝ) ^ m * maxProb μ ≤ (2 : ℝ) ^ D := by
-    have hpos : 0 < (2 : ℝ) ^ m * maxProb μ := mul_pos (by positivity) (maxProb_pos μ)
-    rw [← Real.rpow_logb h2pos (by norm_num) hpos]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hD
+  have h2m_max : (2 : ℝ) ^ m * (2 : ℝ) ^ (-PMF.minEntropy μ.toPMF) ≤ (2 : ℝ) ^ D := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add h2pos]
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
   let g : (Fin m → Bool) × (Fin m → Bool) → ℝ :=
     fun p => (2 : ℝ) ^ (m - I.card) * condProb μ.pmf I (restrict I p.2) (restrictCompl I p.1)
   have hexp : (uniformCouplingDist μ).expect g ≤ (2 : ℝ) ^ D := by
@@ -1179,10 +1095,10 @@ theorem bernoulliAverage_expectedHammingDist_restrict {m : ℕ} (ρ : ℝ)
   exact Finset.sum_congr rfl fun _ _ => by ring
 
 /-- **Random subset expected Hamming distance bound**:
-for `0 ≤ ρ` and `minEntropyDeficit μ ≤ D`,
+for `0 ≤ ρ` and `(m : ℝ) - PMF.minEntropy μ.toPMF ≤ D`,
 `E_{M ∼ Ber(ρ)^m} E_{(X, U)}[dist(X_{supportEquiv M}, U_{supportEquiv M})] ≤ ρ * √(m * D)`. -/
 theorem bernoulliAverage_expectedHammingDist_restrict_le {m : ℕ} (μ : FinDist ℝ (Fin m → Bool))
-    {ρ D : ℝ} (hρ : 0 ≤ ρ) (hD : minEntropyDeficit μ ≤ D) :
+    {ρ D : ℝ} (hρ : 0 ≤ ρ) (hD : (m : ℝ) - PMF.minEntropy μ.toPMF ≤ D) :
     bernoulliAverage ρ (fun M : Fin m → Bool =>
         (uniformCouplingDist μ).expect fun p =>
           (hammingDist (restrict (supportEquiv M) p.1)
@@ -1242,14 +1158,14 @@ private noncomputable def mu3 : FinDist ℝ (Fin 3 → Bool) where
       nsmul_eq_mul]
     norm_num
 
-/-- Non-vacuity witness on `mu2 : FinDist ℝ (Fin 2 → Bool)` (`D_∞ = 1`) exercising coupling
-marginals, expected Hamming distance, collision probability, conditional tail bound on `{0}`, and
-random-subset Hamming distance. -/
+/-- Non-vacuity witness on `mu2 : FinDist ℝ (Fin 2 → Bool)` (`H_∞ ≥ 1`, deficit `≤ 1`) exercising
+coupling marginals, expected Hamming distance, collision probability, conditional tail bound on
+`{0}`, and random-subset Hamming distance. -/
 private example :
     (uniformCouplingDist mu2).map Prod.fst = mu2 ∧
     (uniformCouplingDist mu2).map Prod.snd = FinDist.uniform ℝ (Fin 2 → Bool) ∧
     expectedHammingDist mu2.pmf ≤ Real.sqrt 2 ∧
-    collisionProb (hybridLawDist mu2 ({0} : Finset (Fin 2))) ≤ 1 / 2 ∧
+    PMF.collisionProbability (hybridLawDist mu2 ({0} : Finset (Fin 2))).toPMF ≤ 1 / 2 ∧
     (uniformCouplingDist mu2).prob (fun p =>
       condProb mu2.pmf ({0} : Finset (Fin 2)) (restrict {0} p.2) (restrictCompl {0} p.1) >
         (2 : ℝ) ^ (-((2 - ({0} : Finset (Fin 2)).card : ℕ) : ℝ) + 1 + 1)) ≤ (2 : ℝ) ^ (-(1 : ℝ)) ∧
@@ -1257,29 +1173,28 @@ private example :
         (uniformCouplingDist mu2).expect fun p =>
           (hammingDist (restrict (supportEquiv M) p.1) (restrict (supportEquiv M) p.2) : ℝ)) ≤
       (1 / 2 : ℝ) * Real.sqrt 2 := by
-  have hmax : maxProb mu2 = 1 / 2 := by
-    refine le_antisymm (Finset.sup'_le _ _ fun x _ => ?_) ?_
-    · change (if x 0 then (if x 1 then (1 / 2 : ℝ) else 1 / 4) else _) ≤ _
-      split_ifs <;> norm_num
-    · simpa only [mu2, Matrix.cons_val_zero, Matrix.cons_val_one, ite_true] using
-        le_maxProb mu2 ![true, true]
-  have hD : minEntropyDeficit mu2 ≤ 1 := by
-    unfold minEntropyDeficit
-    rw [hmax, show (2 : ℝ) ^ (2 : ℕ) * (1 / 2 : ℝ) = 2 by norm_num,
-      Real.logb_self_eq_one (by norm_num)]
-  refine ⟨map_fst_uniformCouplingDist mu2, map_snd_uniformCouplingDist mu2, ?_, ?_,
+  have hmass (x : Fin 2 → Bool) : mu2.pmf x ≤ 1 / 2 := by
+    change (if x 0 then (if x 1 then (1 / 2 : ℝ) else 1 / 4) else _) ≤ _
+    split_ifs <;> norm_num
+  have hmin : (1 : ℝ) ≤ PMF.minEntropy mu2.toPMF :=
+    (PMF.le_minEntropy_iff mu2.toPMF).mpr fun x => by
+      rw [FinDist.toPMF_apply_toReal, Real.rpow_neg_one]
+      simpa only [one_div] using hmass x
+  have hD : ((2 : ℕ) : ℝ) - PMF.minEntropy mu2.toPMF ≤ 1 := by
+    push_cast
+    linarith
+  refine ⟨map_fst_uniformCouplingDist mu2, map_snd_uniformCouplingDist mu2, ?_,
+    collisionProb_hybridLaw_le_of_mass_le mu2 {0} hmass,
     prob_condProb_gt_le mu2 (D := 1) (s := 1) hD {0}, ?_⟩
   · simpa only [Nat.cast_ofNat, mul_one] using expectedHammingDist_le_sqrt mu2 (D := 1) hD
-  · rw [← hmax]
-    exact collisionProb_hybridLaw_le mu2 {0}
   · simpa only [Nat.cast_ofNat, mul_one] using
       bernoulliAverage_expectedHammingDist_restrict_le mu2 (ρ := (1 / 2 : ℝ)) (D := 1)
         (by norm_num) hD
 
-/-- Non-vacuity witness on `mu3 : FinDist ℝ (Fin 3 → Bool)` (`D_∞ = 1`) exercising the zero-mass
-`condTail` fallback (`headMarginal mu3.pmf false = 0`) and nontrivial `< 1` conditional tail
-thresholds (`I = ∅, s = 1` giving threshold `1 / 2 < 1`, and proper subset `I = {0}, s = 1 / 2`
-giving threshold `2 ^ (-1 / 2) < 1`). -/
+/-- Non-vacuity witness on `mu3 : FinDist ℝ (Fin 3 → Bool)` (`H_∞ ≥ 2`, deficit `≤ 1`) exercising
+the zero-mass `condTail` fallback (`headMarginal mu3.pmf false = 0`) and nontrivial `< 1`
+conditional tail thresholds (`I = ∅, s = 1` giving threshold `1 / 2 < 1`, and proper subset
+`I = {0}, s = 1 / 2` giving threshold `2 ^ (-1 / 2) < 1`). -/
 private example :
     headMarginal mu3.pmf false = 0 ∧
     (2 : ℝ) ^ (-((3 - (∅ : Finset (Fin 3)).card : ℕ) : ℝ) + 1 + 1) = 1 / 2 ∧
@@ -1291,15 +1206,15 @@ private example :
       condProb mu3.pmf ({0} : Finset (Fin 3)) (restrict {0} p.2) (restrictCompl {0} p.1) >
         (2 : ℝ) ^ (-((3 - ({0} : Finset (Fin 3)).card : ℕ) : ℝ) + 1 + (1 / 2 : ℝ))) ≤
       (2 : ℝ) ^ (-(1 / 2 : ℝ)) := by
-  have hmax : maxProb mu3 = 1 / 4 := by
-    refine le_antisymm (Finset.sup'_le _ _ fun x _ => ?_) ?_
-    · change (if x 0 then (1 / 4 : ℝ) else 0) ≤ _
+  have hmin : (2 : ℝ) ≤ PMF.minEntropy mu3.toPMF :=
+    (PMF.le_minEntropy_iff mu3.toPMF).mpr fun x => by
+      rw [FinDist.toPMF_apply_toReal,
+        show (2 : ℝ) ^ (-(2 : ℝ)) = 1 / 4 by rw [Real.rpow_neg zero_le_two]; norm_num]
+      change (if x 0 then (1 / 4 : ℝ) else 0) ≤ 1 / 4
       split_ifs <;> norm_num
-    · simpa only [mu3, ite_true] using le_maxProb mu3 (fun _ => true)
-  have hD : minEntropyDeficit mu3 ≤ 1 := by
-    unfold minEntropyDeficit
-    rw [hmax, show (2 : ℝ) ^ (3 : ℕ) * (1 / 4 : ℝ) = 2 by norm_num,
-      Real.logb_self_eq_one (by norm_num)]
+  have hD : ((3 : ℕ) : ℝ) - PMF.minEntropy mu3.toPMF ≤ 1 := by
+    push_cast
+    linarith
   have hthr1 : (2 : ℝ) ^ (-((3 - (∅ : Finset (Fin 3)).card : ℕ) : ℝ) + 1 + 1) = 1 / 2 := by
     rw [show -((3 - (∅ : Finset (Fin 3)).card : ℕ) : ℝ) + 1 + 1 = (-1 : ℝ) by norm_num,
       Real.rpow_neg_one]
