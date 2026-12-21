@@ -534,7 +534,7 @@ private theorem not_hasDivisibleMatchOn_of_weighted {O : List CompoundOrder}
   have hq₀ : O[i₀].quantity ≠ 0 := fun hq => by
     simp only [Fin.getElem_fin] at hq
     simp [hq] at hi₀
-  refine (exists_nonneg_ne_zero_mulVec_le_zero_iff U).1
+  refine (Cslib.ForMathlib.Matrix.exists_nonneg_ne_zero_mulVec_le_zero_iff U).1
     ⟨fun i => α i.val, fun i => (hbounds i.val).1, fun h0 => ?_, fun k => ?_⟩
     ⟨w, hw, fun i => hpos i.val i.property⟩
   · have hα₀ : α i₀ = 0 := congrFun h0 ⟨i₀, hq₀⟩

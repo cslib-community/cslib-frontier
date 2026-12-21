@@ -31,8 +31,8 @@ linear-programming duality over linearly ordered fields, with extensions to infi
 
 ## Main definitions
 
-* `Matrix.SparseFarkasCertificate`: verified sparse Farkas infeasibility certificate (`0 ≤ y`,
-  `Aᵀ *ᵥ y = 0`, `b ⬝ᵥ y < 0`, and support cardinality at most `A.rank + 1`).
+* `Cslib.ForMathlib.Matrix.SparseFarkasCertificate`: verified sparse Farkas infeasibility
+  certificate (`0 ≤ y`, `Aᵀ *ᵥ y = 0`, `b ⬝ᵥ y < 0`, and support cardinality at most `A.rank + 1`).
 
 ## Main results
 
@@ -45,16 +45,17 @@ linear-programming duality over linearly ordered fields, with extensions to infi
 * `Matrix.not_exists_nonneg_mulVec_eq_iff`: its certificate form.
 * `Matrix.exists_prob_mulVec_le_zero_iff`: the simplex form, some probability vector `x` has
   `A *ᵥ x ≤ 0` iff no `y ≥ 0` has `1 ≤ (y ᵥ* A) j` for every column `j`.
-* `Matrix.exists_nonneg_ne_zero_mulVec_le_zero_iff`: cone form of Ville's alternative, some
-  nonzero `x ≥ 0` has `A *ᵥ x ≤ 0` iff no `y ≥ 0` has `0 < (y ᵥ* A) j` for every column `j`.
-* `Matrix.exists_le_mulVec_and_dotProduct_le_iff`,
-  `Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob`: bounded-objective and moment-constrained
-  probability-simplex sandwich Farkas alternatives.
-* `Matrix.exists_linearIndepOn_nonneg_sum`, `Matrix.exists_sparse_nonneg_sum`,
-  `Matrix.exists_linearIndepOn_convex_sum_le`: conic and objective-preserving Carathéodory
-  support compression over arbitrary linearly ordered fields.
-* `Matrix.exists_sparse_farkas_certificate_supported`, `Matrix.exists_mulVec_le_or_sparse_farkas`:
-  normalized sparse Farkas certificates (`b ⬝ᵥ z = -1`, support size at most `A.rank + 1`).
+* `Cslib.ForMathlib.Matrix.exists_nonneg_ne_zero_mulVec_le_zero_iff`: cone form of Ville's
+  alternative, some nonzero `x ≥ 0` has `A *ᵥ x ≤ 0` iff no `y ≥ 0` has `0 < (y ᵥ* A) j` for every
+  column `j`.
+* `Cslib.ForMathlib.Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob`: moment-constrained
+  probability-simplex sandwich Farkas alternative.
+* `Cslib.ForMathlib.Matrix.exists_linearIndepOn_nonneg_sum`,
+  `Cslib.ForMathlib.Matrix.exists_linearIndepOn_convex_sum_le`: conic and objective-preserving
+  Carathéodory support compression over arbitrary linearly ordered fields.
+* `Cslib.ForMathlib.Matrix.exists_sparse_farkas_certificate_supported`,
+  `Cslib.ForMathlib.Matrix.exists_mulVec_le_or_sparse_farkas`: normalized sparse Farkas certificates
+  (`b ⬝ᵥ z = -1`, support size at most `A.rank + 1`).
 
 ## References
 
@@ -189,6 +190,13 @@ theorem exists_prob_mulVec_le_zero_iff (A : Matrix ι κ K) :
   simp only [smul_vecMul, Pi.smul_apply, smul_eq_mul, le_inv_mul_iff₀ ht]
   linarith [show (0 : K) ≤ y (.inr (.inl j)) from hy _]
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+variable {ι κ : Type*} [Fintype ι] [Fintype κ]
+
 /-- **Ville's alternative** (cone form): some nonzero `x ≥ 0` satisfies `A *ᵥ x ≤ 0` iff no
 `y ≥ 0` satisfies `0 < (y ᵥ* A) j` for every column `j`. -/
 theorem exists_nonneg_ne_zero_mulVec_le_zero_iff (A : Matrix ι κ K) :
@@ -210,7 +218,7 @@ theorem exists_nonneg_ne_zero_mulVec_le_zero_iff (A : Matrix ι κ K) :
 
 /-- **Bounded-objective Farkas lemma**: there exists `c` satisfying `f ≤ M *ᵥ c` and
 `d ⬝ᵥ c ≤ δ` iff every `w ≥ 0` and `t ≥ 0` with `w ᵥ* M = t • d` satisfy `w ⬝ᵥ f ≤ t * δ`. -/
-theorem exists_le_mulVec_and_dotProduct_le_iff (M : Matrix ι κ K) (f : ι → K) (d : κ → K)
+private theorem exists_le_mulVec_and_dotProduct_le_iff (M : Matrix ι κ K) (f : ι → K) (d : κ → K)
     (δ : K) :
     (∃ c : κ → K, f ≤ M *ᵥ c ∧ d ⬝ᵥ c ≤ δ) ↔
       ∀ (w : ι → K) (t : K), 0 ≤ w → 0 ≤ t → w ᵥ* M = t • d → w ⬝ᵥ f ≤ t * δ := by
@@ -340,17 +348,6 @@ theorem exists_linearIndepOn_nonneg_sum {E : Type*} [AddCommGroup E] [Module K E
   exact ⟨t, z, htS.trans (Finset.filter_subset _ s), hind, hz,
     fun i hi => (Finset.mem_filter.mp (htS hi)).2, hrep.trans hfull⟩
 
-/-- **Conic Carathéodory theorem (cardinality form)**: a finite nonnegative linear combination over
-`s : Finset ι` in a finite-dimensional space uses at most `Module.finrank K E` generators from `s`
-with nonzero original weights. -/
-theorem exists_sparse_nonneg_sum {E : Type*} [AddCommGroup E] [Module K E] [Module.Finite K E]
-    (v : ι → E) (s : Finset ι) (w : ι → K) (hw : ∀ i ∈ s, 0 ≤ w i) :
-    ∃ (t : Finset ι) (z : ι → K), t ⊆ s ∧ t.card ≤ Module.finrank K E ∧
-      (∀ i ∈ t, 0 ≤ z i) ∧ (∀ i ∈ t, w i ≠ 0) ∧
-      (∑ i ∈ t, z i • v i) = ∑ i ∈ s, w i • v i := by
-  obtain ⟨t, z, hts, hind, hz, hwnz, hsum⟩ := exists_linearIndepOn_nonneg_sum v s w hw
-  exact ⟨t, z, hts, by simpa using hind.fintype_card_le_finrank, hz, hwnz, hsum⟩
-
 /-- **Objective-preserving Carathéodory compression**: compress nonnegative weights over
 `s : Finset ι` to a subset `t ⊆ s` without increasing a linear objective while preserving the
 weighted sum and total weight and keeping augmented generators `(H i, 1)` linearly independent on
@@ -412,8 +409,8 @@ theorem exists_sparse_farkas_certificate_supported [Finite κ] (A : Matrix ι κ
   have hbw : b ⬝ᵥ w = -1 := by
     rw [show w = scale • y from rfl, dotProduct_smul]
     simp [scale, hb.ne]
-  obtain ⟨t, z, _, hcard, hz, hwnz, hrep⟩ :=
-    exists_sparse_nonneg_sum v Finset.univ w fun i _ => mul_nonneg hscale (hy i)
+  obtain ⟨t, z, _, hind, hz, hwnz, hrep⟩ :=
+    exists_linearIndepOn_nonneg_sum v Finset.univ w fun i _ => mul_nonneg hscale (hy i)
   let z' : ι → K := fun i => if i ∈ t then z i else 0
   have hrep' : (∑ i, z' i • v i) = ∑ i, w i • v i := by
     simpa [z', ite_smul] using hrep
@@ -434,7 +431,7 @@ theorem exists_sparse_farkas_certificate_supported [Finite κ] (A : Matrix ι κ
     change (∑ i, z' i * b i) = ∑ i, w i * b i at h
     simpa [dotProduct, mul_comm] using h.trans (by simpa [dotProduct, mul_comm] using hbw)
   · exact (Finset.card_le_card hsub).trans
-      (by simpa [Module.finrank_prod, W, finrank_span_range_row] using hcard)
+      (by simpa [Module.finrank_prod, W, finrank_span_range_row] using hind.fintype_card_le_finrank)
 
 /-- **Sparse Farkas alternative**: over any linearly ordered field, either `A *ᵥ x ≤ b` has a
 solution or there is a normalized sparse Farkas certificate (`b ⬝ᵥ y = -1`,
@@ -452,4 +449,4 @@ theorem exists_mulVec_le_or_sparse_farkas (A : Matrix ι κ K) (b : ι → K) :
       exists_sparse_farkas_certificate_supported A b y hy hyA hyb
     exact Or.inr ⟨z, hz, hAz, hbz, hcard⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

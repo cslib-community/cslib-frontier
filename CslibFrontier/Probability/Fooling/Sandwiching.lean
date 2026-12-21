@@ -153,7 +153,8 @@ private theorem isUpperSandwiched_of_fourier_coeffs
 
 /-- **Farkas LP one-sided sandwich duality** (after L. M. J. Bazzi, *Polylogarithmic Independence
 Can Fool DNF Formulas*, SIAM J. Comput. 38(6), 2220–2272, 2009; proved directly via
-`Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob` [Schrijver1986]): `F` has a degree-`k` upper
+`Cslib.ForMathlib.Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob` [Schrijver1986]): `F` has a
+degree-`k` upper
 sandwiching polynomial with expected gap at most `ε` iff every `k`-wise independent distribution `X`
 gives `F` expectation at most `(𝔼 x, F x) + ε`. -/
 theorem isUpperSandwiched_iff_forall_expect_sub_le : IsUpperSandwiched k ε F ↔
@@ -174,7 +175,8 @@ theorem isUpperSandwiched_iff_forall_expect_sub_le : IsUpperSandwiched k ε F �
       simp [M, d, Matrix.mulVec, dotProduct_single, s₀]
     have hd₁ : d ⬝ᵥ d = 1 := by simp [d]
     obtain ⟨c, hdom, hconst⟩ :=
-      (Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob M F d ((𝔼 x, F x) + ε) hM₁ hd₁).2
+      (Cslib.ForMathlib.Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob M F d
+        ((𝔼 x, F x) + ε) hM₁ hd₁).2
         fun p hp hp1 hpM => by
           have hp_sum : ∑ x, ENNReal.ofReal (p x) = 1 := by
             rw [← ENNReal.ofReal_sum_of_nonneg fun x _ => hp x, hp1, ENNReal.ofReal_one]
