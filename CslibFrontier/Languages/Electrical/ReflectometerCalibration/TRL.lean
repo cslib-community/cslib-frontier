@@ -734,10 +734,9 @@ section Clients
 /-- The Gaussian rationals. -/
 private abbrev QI := QuadraticAlgebra ℚ (-1) 0
 
-private theorem fact_not_isSquare_neg_one : Fact (¬ IsSquare (-1 : ℚ)) :=
-  ⟨by rintro ⟨r, hr⟩; nlinarith [mul_self_nonneg r]⟩
-
-attribute [local instance] fact_not_isSquare_neg_one
+/-- `-1` is not a square in `ℚ`, so `ℚ(i)` is a field. The instance is local, as in
+`CslibFrontier.Languages.Electrical.ReflectometerCalibration.Enclosure`. -/
+local instance : Fact (¬ IsSquare (-1 : ℚ)) := ⟨not_isSquare_of_neg neg_one_lt_zero⟩
 
 private theorem not_isSquare_two : ¬ IsSquare (2 : QI) := by
   rintro ⟨⟨x, y⟩, hr⟩
