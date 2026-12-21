@@ -38,7 +38,13 @@ register_result "intercode-hierarchy-separations" where
     Cslib.Language.isMIntercode_iff_isMIndependent,
     Cslib.Language.isNDependenceSystem_setOf_not_isMIndependent
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20194 at commit \
+    a3b9ed98f2 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 520, 545–546, 549–551, 554–556 and 565–566, including the rendered Fig. 6.2; scan \
+    SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20194#issuecomment-7909156610; \
+    agent review, not human review."
   scope := "IsMIntercode m K (every subset of K with at most m elements is an intercode of some \
     index) and IsMIntercodeOfIndex m n K are the chapter's 𝓛_m-inter and 𝓛_m-inter_n (p. 555). \
     Proved, as stated on p. 555: 𝓛_1-inter ⊆ 𝓛_2-code, proper via {00} for any letter 0; \
