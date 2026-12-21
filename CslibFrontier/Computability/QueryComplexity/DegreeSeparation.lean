@@ -120,6 +120,30 @@ private theorem kushilevitz6_restrict_three {x : BitString 6}
     hemiIcosahedron_restrict_three (x := x ∘ Equiv.swap (3 : Fin 6) 5)
       (by simpa using h5) (by simpa [h4'] using h4) (by simpa using h3)
 
+/-- `kushilevitz6` has exact real polynomial degree `3`. -/
+theorem degree_kushilevitz6 : degree kushilevitz6 = 3 := by
+  rw [degree_eq_totalDegree_signVal, ← totalDegree_signVal_hemiIcosahedron]
+  let e : Equiv.Perm (Fin 6) := Equiv.swap 3 5
+  have hcoeff (S : Finset (Fin 6)) :
+      fourierCoeff (fun x => signVal (kushilevitz6 x)) S =
+        fourierCoeff (fun x => signVal (hemiIcosahedron x)) (S.map e.toEmbedding) := by
+    simpa [kushilevitz6, e, Equiv.symm_swap, Function.comp_def] using
+      fourierCoeff_comp_arrowCongr e (fun x => signVal (hemiIcosahedron x)) S
+  refine le_antisymm ?_ ?_
+  · rw [totalDegree_le_iff_fourierCoeff_eq_zero]
+    intro S hS
+    rw [hcoeff]
+    exact totalDegree_le_iff_fourierCoeff_eq_zero.mp le_rfl _
+      (by simpa only [Finset.card_map] using hS)
+  · rw [totalDegree_le_iff_fourierCoeff_eq_zero]
+    intro S hS
+    have hS' : S = (S.map e.toEmbedding).map e.toEmbedding := by
+      ext i
+      simp [e]
+    rw [hS', ← hcoeff]
+    exact totalDegree_le_iff_fourierCoeff_eq_zero.mp le_rfl _
+      (by simpa only [Finset.card_map] using hS)
+
 /-! ### Iterated composition `kushilevitzIter t` on `6 ^ t` variables -/
 
 /-- The `t`-fold iterated composition of `kushilevitz6` on `6 ^ t` variables
@@ -148,88 +172,49 @@ def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
     kushilevitzIter t (fun _ => false) = false := by
   induction t with
   | zero => rfl
-  | succ t ih =>
-    rw [kushilevitzIter_succ]
-    simp only [ih, kushilevitz6_false]
+  | succ t ih => simp [ih]
 
 /-- Flipping any single bit of the all-`false` input turns `kushilevitzIter t` to `true`. -/
 theorem kushilevitzIter_update_true (t : ℕ) (k : Fin (6 ^ t)) :
     kushilevitzIter t (Function.update (fun _ => false) k true) = true := by
   induction t with
   | zero =>
-    have hk : k = ⟨0, Nat.one_pos⟩ := Fin.ext (by omega)
-    subst hk
-    simp only [kushilevitzIter_zero, Function.update_self]
+    obtain rfl : k = ⟨0, Nat.one_pos⟩ := Fin.ext (by omega)
+    simp
   | succ t ih =>
-    rw [kushilevitzIter_succ]
-    obtain ⟨⟨i₀, j₀⟩, hk⟩ := finProdFinEquiv.surjective (k : Fin (6 ^ t * 6))
-    have hk' : finProdFinEquiv (i₀, j₀) = k := hk
-    subst hk'
-    have hblock : (fun j : Fin 6 => kushilevitzIter t fun i : Fin (6 ^ t) =>
-        Function.update (fun _ : Fin (6 ^ t * 6) => false)
-          (finProdFinEquiv (i₀, j₀)) true (finProdFinEquiv (i, j))) =
-        Function.update (fun _ : Fin 6 => false) j₀ true := by
-      funext j
-      by_cases hj : j = j₀
-      · subst hj
-        rw [Function.update_self]
-        have hsub : (fun i : Fin (6 ^ t) =>
-            Function.update (fun _ : Fin (6 ^ t * 6) => false)
-              (finProdFinEquiv (i₀, j)) true (finProdFinEquiv (i, j))) =
-            Function.update (fun _ : Fin (6 ^ t) => false) i₀ true := by
-          funext i
-          by_cases hi : i = i₀
-          · subst hi
-            simp only [Function.update_self]
-          · have hne : finProdFinEquiv (i, j) ≠ finProdFinEquiv (i₀, j) := fun h =>
-              hi (congrArg Prod.fst (finProdFinEquiv.injective h))
-            simp only [Function.update_of_ne hne, Function.update_of_ne hi]
-        rw [hsub, ih i₀]
-      · rw [Function.update_of_ne hj]
-        have hsub : (fun i : Fin (6 ^ t) =>
-            Function.update (fun _ : Fin (6 ^ t * 6) => false)
-              (finProdFinEquiv (i₀, j₀)) true (finProdFinEquiv (i, j))) =
-            fun _ => false := by
-          funext i
-          have hne : finProdFinEquiv (i, j) ≠ finProdFinEquiv (i₀, j₀) := fun h =>
-            hj (congrArg Prod.snd (finProdFinEquiv.injective h))
-          simp only [Function.update_of_ne hne]
-        rw [hsub, kushilevitzIter_false]
-    exact (congrArg kushilevitz6 hblock).trans (kushilevitz6_update_true j₀)
+    obtain ⟨⟨(i₀ : Fin (6 ^ t)), j₀⟩, rfl⟩ :=
+      (finProdFinEquiv (m := 6 ^ t) (n := 6)).surjective k
+    have hupd (i : Fin (6 ^ t)) (j : Fin 6) :
+        Function.update (fun _ : Fin (6 ^ (t + 1)) => false)
+          (finProdFinEquiv (i₀, j₀)) true (finProdFinEquiv (i, j)) = decide (i = i₀ ∧ j = j₀) := by
+      change Function.update (fun _ : Fin (6 ^ t * 6) => false) _ _ _ = _
+      simp [Function.update_apply, finProdFinEquiv.injective.eq_iff]
+    refine (congrArg kushilevitz6 (funext fun j => ?_)).trans (kushilevitz6_update_true j₀)
+    simp only [hupd]
+    by_cases hj : j = j₀
+    · subst hj
+      rw [Function.update_self, ← ih i₀]
+      exact congrArg (kushilevitzIter t) (funext fun i => by simp [Function.update_apply])
+    · simp [hj]
 
 /-- **Full evasiveness**: `DecisionTree.complexity (kushilevitzIter t) = 6 ^ t`. -/
 theorem complexity_kushilevitzIter (t : ℕ) :
     DecisionTree.complexity (kushilevitzIter t) = 6 ^ t := by
-  have h := complexity_eq_card_of_forall_update_ne (f := kushilevitzIter t) (x := fun _ => false)
-    fun k => by
-      simp only [Bool.not_false, kushilevitzIter_false, kushilevitzIter_update_true]
-      decide
-  simpa only [Fintype.card_fin] using h
+  simpa only [Fintype.card_fin] using
+    complexity_eq_card_of_forall_update_ne (f := kushilevitzIter t) (x := fun _ => false)
+      fun k => by simp [kushilevitzIter_update_true]
 
 /-- `kushilevitzIter t`, read as `0`/`1` in `ℝ`, has real polynomial degree at most `3 ^ t`. -/
 private theorem kushilevitzIter_mem_lowDegree (t : ℕ) :
     (fun x : BitString (6 ^ t) => bitVal ℝ (kushilevitzIter t x)) ∈
       lowDegree ℝ (Fin (6 ^ t)) (3 ^ t) := by
   induction t with
-  | zero =>
-    simpa only [pow_zero, kushilevitzIter_zero] using
-      bitVal_mem_lowDegree (R := ℝ) (⟨0, Nat.one_pos⟩ : Fin (6 ^ 0))
+  | zero => exact bitVal_mem_lowDegree (⟨0, Nat.one_pos⟩ : Fin (6 ^ 0))
   | succ t ih =>
-    have hcomp (j : Fin 6) :
-        (fun x : BitString (6 ^ (t + 1)) =>
-          bitVal ℝ (kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)))) ∈
-          lowDegree ℝ (Fin (6 ^ (t + 1))) (3 ^ t) :=
-      comp_mem_lowDegree (φ := fun x i => x (finProdFinEquiv (i, j)))
-        (fun i => bitVal_mem_lowDegree (finProdFinEquiv (i, j))) ih
-    have heq : (fun x : BitString (6 ^ (t + 1)) => bitVal ℝ (kushilevitzIter (t + 1) x)) =
-        fun x => hemiIcosahedronPoly (fun j =>
-          bitVal ℝ (kushilevitzIter t fun i =>
-            x (finProdFinEquiv (i, Equiv.swap (3 : Fin 6) 5 j)))) := by
-      funext x
-      rw [kushilevitzIter_succ, kushilevitz6, bitVal_hemiIcosahedron]
-      rfl
-    rw [heq, show 3 ^ (t + 1) = 3 * 3 ^ t from pow_succ' 3 t]
-    exact hemiIcosahedronPoly_mem_lowDegree fun j => hcomp (Equiv.swap (3 : Fin 6) 5 j)
+    rw [pow_succ' 3 t]
+    exact comp_mem_lowDegree_mul
+      (fun j => comp_mem_lowDegree (fun i => bitVal_mem_lowDegree _) ih)
+      (degree_le_iff_mem_lowDegree.1 degree_kushilevitz6.le)
 
 /-! ### Exact real degree `3 ^ t` via `OR_{3 ^ t}` restriction -/
 
@@ -251,98 +236,43 @@ private theorem extendThree_bitVal_mem_lowDegree (t : ℕ) (k : Fin (6 ^ t)) :
   | succ t ih =>
     dsimp only [extendThree]
     split_ifs with h
-    · exact comp_mem_lowDegree
-        (φ := fun y i => y (finProdFinEquiv (i, (⟨(finProdFinEquiv.symm k).2.val, h⟩ : Fin 3))))
-        (fun i => bitVal_mem_lowDegree _) (ih (finProdFinEquiv.symm k).1)
-    · simpa only [bitVal_false] using const_mem_lowDegree (R := ℝ) (ι := Fin (3 ^ (t + 1))) 1 0
+    · exact comp_mem_lowDegree (fun i => bitVal_mem_lowDegree _) (ih _)
+    · exact const_mem_lowDegree 1 _
 
 private theorem kushilevitzIter_extendThree (t : ℕ) (y : BitString (3 ^ t)) :
     kushilevitzIter t (extendThree t y) = threshold (3 ^ t) 1 y := by
   rw [threshold_one_right]
   induction t with
   | zero =>
-    rw [kushilevitzIter_zero, extendThree]
-    cases hy : y ⟨0, Nat.one_pos⟩ with
-    | false =>
-      symm
-      rw [decide_eq_false_iff_not]
-      rintro ⟨i, hi⟩
-      have h0 : i = ⟨0, Nat.one_pos⟩ := Fin.ext (by omega)
-      rw [h0, hy] at hi
-      cases hi
-    | true =>
-      symm
-      exact decide_eq_true ⟨⟨0, Nat.one_pos⟩, hy⟩
+    rw [kushilevitzIter_zero, extendThree, Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq]
+    exact ⟨fun h => ⟨_, h⟩, fun ⟨i, hi⟩ => (Fin.ext (by omega) : i = ⟨0, Nat.one_pos⟩) ▸ hi⟩
   | succ t ih =>
-    rw [kushilevitzIter_succ]
     have hhi (j : Fin 6) (hj : ¬ j.val < 3) :
-        kushilevitzIter t (fun i : Fin (6 ^ t) => extendThree (t + 1) y (finProdFinEquiv (i, j))) =
-          false := by
-      have hfun : (fun i : Fin (6 ^ t) => extendThree (t + 1) y (finProdFinEquiv (i, j))) =
-          fun _ => false := by
-        funext i
-        simp only [extendThree, Equiv.symm_apply_apply, hj, ↓reduceDIte]
-      rw [hfun, kushilevitzIter_false]
+        kushilevitzIter t (fun i => extendThree (t + 1) y (finProdFinEquiv (i, j))) = false := by
+      simp [extendThree, hj]
     have hlo (j : Fin 6) (hj : j.val < 3) :
         kushilevitzIter t (fun i : Fin (6 ^ t) => extendThree (t + 1) y (finProdFinEquiv (i, j))) =
           decide (∃ i : Fin (3 ^ t), y (finProdFinEquiv (i, ⟨j.val, hj⟩)) = true) := by
-      have hfun : (fun i : Fin (6 ^ t) => extendThree (t + 1) y (finProdFinEquiv (i, j))) =
-          extendThree t fun i => y (finProdFinEquiv (i, ⟨j.val, hj⟩)) := by
-        funext i
-        simp only [extendThree, Equiv.symm_apply_apply, hj, ↓reduceDIte]
-      rw [hfun, ih]
-    rw [kushilevitz6_restrict_three (hhi 3 (by decide)) (hhi 4 (by decide)) (hhi 5 (by decide)),
-      hlo 0 (by decide), hlo 1 (by decide), hlo 2 (by decide)]
-    rw [Bool.eq_iff_iff]
+      simpa only [extendThree, Equiv.symm_apply_apply, hj, ↓reduceDIte] using
+        ih fun i => y (finProdFinEquiv (i, ⟨j.val, hj⟩))
+    rw [kushilevitzIter_succ,
+      kushilevitz6_restrict_three (hhi 3 (by decide)) (hhi 4 (by decide)) (hhi 5 (by decide)),
+      hlo 0 (by decide), hlo 1 (by decide), hlo 2 (by decide), Bool.eq_iff_iff]
     simp only [Bool.or_eq_true, decide_eq_true_eq]
-    constructor
-    · rintro ((⟨i, hi⟩ | ⟨i, hi⟩) | ⟨i, hi⟩)
-      · exact ⟨finProdFinEquiv (i, 0), hi⟩
-      · exact ⟨finProdFinEquiv (i, 1), hi⟩
-      · exact ⟨finProdFinEquiv (i, 2), hi⟩
-    · rintro ⟨k, hk⟩
-      obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective k
-      fin_cases j
-      · exact Or.inl (Or.inl ⟨i, hk⟩)
-      · exact Or.inl (Or.inr ⟨i, hk⟩)
-      · exact Or.inr ⟨i, hk⟩
+    refine ⟨by rintro ((⟨i, hi⟩ | ⟨i, hi⟩) | ⟨i, hi⟩) <;> exact ⟨_, hi⟩, fun ⟨k, hk⟩ => ?_⟩
+    obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective (k : Fin (3 ^ t * 3))
+    fin_cases j <;>
+      first | exact Or.inl (Or.inl ⟨i, hk⟩) | exact Or.inl (Or.inr ⟨i, hk⟩) | exact Or.inr ⟨i, hk⟩
 
 /-- **Exact real degree**: `degree (kushilevitzIter t) = 3 ^ t`. -/
 theorem degree_kushilevitzIter (t : ℕ) :
     degree (kushilevitzIter t) = 3 ^ t := by
   refine le_antisymm (degree_le_iff_mem_lowDegree.2 (kushilevitzIter_mem_lowDegree t)) ?_
-  have hmem := degree_le_iff_mem_lowDegree.1 (le_refl (degree (kushilevitzIter t)))
-  have hcomp := comp_mem_lowDegree (φ := extendThree t) (extendThree_bitVal_mem_lowDegree t) hmem
-  have heq : (fun y : BitString (3 ^ t) => bitVal ℝ (kushilevitzIter t (extendThree t y))) =
-      fun y : BitString (3 ^ t) => bitVal ℝ (threshold (3 ^ t) 1 y) := by
-    funext y
-    rw [kushilevitzIter_extendThree]
-  rw [heq] at hcomp
-  simpa only [degree_threshold_one_right] using degree_le_iff_mem_lowDegree.2 hcomp
-
-/-- `kushilevitz6` has exact real polynomial degree `3`. -/
-theorem degree_kushilevitz6 : degree kushilevitz6 = 3 := by
-  rw [degree_eq_totalDegree_signVal, ← totalDegree_signVal_hemiIcosahedron]
-  let e : Equiv.Perm (Fin 6) := Equiv.swap 3 5
-  have hcoeff (S : Finset (Fin 6)) :
-      fourierCoeff (fun x => signVal (kushilevitz6 x)) S =
-        fourierCoeff (fun x => signVal (hemiIcosahedron x)) (S.map e.toEmbedding) := by
-    simpa [kushilevitz6, e, Equiv.symm_swap, Function.comp_def] using
-      fourierCoeff_comp_arrowCongr e (fun x => signVal (hemiIcosahedron x)) S
-  refine le_antisymm ?_ ?_
-  · rw [totalDegree_le_iff_fourierCoeff_eq_zero]
-    intro S hS
-    rw [hcoeff]
-    exact totalDegree_le_iff_fourierCoeff_eq_zero.mp le_rfl _
-      (by simpa only [Finset.card_map] using hS)
-  · rw [totalDegree_le_iff_fourierCoeff_eq_zero]
-    intro S hS
-    have hS' : S = (S.map e.toEmbedding).map e.toEmbedding := by
-      ext i
-      simp [e]
-    rw [hS', ← hcoeff]
-    exact totalDegree_le_iff_fourierCoeff_eq_zero.mp le_rfl _
-      (by simpa only [Finset.card_map] using hS)
+  have hcomp := comp_mem_lowDegree (extendThree_bitVal_mem_lowDegree t)
+    ((degree_le_iff_mem_lowDegree (f := kushilevitzIter t)).1 le_rfl)
+  simpa only [kushilevitzIter_extendThree, degree_threshold_one_right] using
+    degree_le_iff_mem_lowDegree.2 hcomp
 
 /-- **Nisan–Wigderson / Kushilevitz exact `log₃ 6 ≈ 1.6309` query-vs-degree separation**:
 for every `t : ℕ`, `DecisionTree.complexity (kushilevitzIter t) = (degree (kushilevitzIter t)) ^

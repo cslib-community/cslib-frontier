@@ -157,18 +157,8 @@ theorem hemiIcosahedronPoly_mem_lowDegree {ι : Type*} {D : ℕ}
   · exact sum_mem fun i _ => lowDegree_mono (by omega) (hg i)
   · exact sum_mem fun i _ => sum_mem fun j _ =>
       lowDegree_mono (by omega) (mul_mem_lowDegree (hg i) (hg j))
-  · refine sum_mem fun T hT => ?_
-    have hmem : ∀ (S : Finset (Fin 6)), ∏ i ∈ S, g i ∈ lowDegree ℝ ι (#S * D) := by
-      intro S
-      induction S using Finset.induction_on with
-      | empty =>
-        rw [prod_empty, card_empty, Nat.zero_mul]
-        have h1 : (1 : (ι → Bool) → ℝ) = fun _ => 1 := rfl
-        exact h1 ▸ const_mem_lowDegree (R := ℝ) (ι := ι) 0 1
-      | @insert a s ha ih =>
-        rw [prod_insert ha, card_insert_of_notMem ha, Nat.succ_mul, Nat.add_comm]
-        exact mul_mem_lowDegree (hg a) ih
-    simpa only [hcard3 T hT] using hmem T
+  · exact sum_mem fun T hT => by
+      simpa only [hcard3 T hT] using prod_mem_lowDegree T fun i _ => hg i
 
 /-- `hemiIcosahedron` evaluates to `false` on the all-`false` string. -/
 @[simp] theorem hemiIcosahedron_false : hemiIcosahedron (fun _ => false) = false := by
