@@ -85,6 +85,16 @@ namespace Cslib.Complexity.EasyWitness
 certificate, unframed. -/
 abbrev encWordCert : (List Bool × List Bool) ↪ List Bool := encProd encBits encBits
 
+/-- The encoding of a word, Merlin's proof, and a coin string for Arthur's test: the word and
+proof bit strings are framed via `encProd`, followed by the unframed coin bits (`encBits`). -/
+abbrev encTestInput : (List Bool × List Bool × List Bool) ↪ List Bool :=
+  encProd encBits (encProd encBits encBits)
+
+/-- The encoding of a word-certificate pair (`encWordCert`), a unary padding bound (`encUnary`),
+and an unframed seed bit string (`encBits`) for the Nisan–Wigderson table generator. -/
+abbrev encGenInput : (((List Bool × List Bool) × ℕ) × List Bool) ↪ List Bool :=
+  encProd (encProd encWordCert encUnary) encBits
+
 /-- The length of the encoding of a word and a certificate. -/
 theorem length_encWordCert (w c : List Bool) :
     (encWordCert (w, c)).length = 2 * w.length + 1 + c.length := by
@@ -233,7 +243,7 @@ theorem computableInPolyTime_table (hp : ComputableInPolyTime A.proofLen encBits
 string, when the proof length is (in binary) and the test is. -/
 theorem computableInPolyTime_arthurOnCert (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
-      A.test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits)) encBool) :
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool) :
     ComputableInPolyTime
       (fun a : (List Bool × List Bool) × List Bool => A.arthurOnCert a.1.1 a.1.2 a.2)
       (encProd encWordCert encBits) encBool := by
@@ -261,7 +271,7 @@ theorem computableInPolyTime_generator
     (hm : ComputableInPolyTime A.coinLen encBits encUnary) :
     ComputableInPolyTime
       (fun r : ((List Bool × List Bool) × ℕ) × List Bool => A.generator r.1.1.1 r.1.1.2 r.2)
-      (encProd (encProd encWordCert encUnary) encBits) encBits :=
+      encGenInput encBits :=
   computableInPolyTime_tableGeneratorList
     (hS.comp (by polytime)) (hm.comp (by polytime))
     ((A.computableInPolyTime_table hp).comp (by polytime)) (by polytime)
@@ -277,7 +287,7 @@ theorem computableInPolyTime_generator_min
       (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
         tableGeneratorList (min r.1.2 (A.testSize r.1.1.1)) (min r.1.2 (A.coinLen r.1.1.1))
           (A.table r.1.1.1 r.1.1.2) r.2)
-      (encProd (encProd encWordCert encUnary) encBits) encBits :=
+      encGenInput encBits :=
   computableInPolyTime_tableGeneratorList
     (ComputableInPolyTime.binary_min_unary' (by polytime) (hS.comp (by polytime)))
     (ComputableInPolyTime.binary_min_unary' (by polytime) (hm.comp (by polytime)))
@@ -337,7 +347,7 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
       (encProd encWordCert encBits) encBool)
     (gen' : (List Bool × List Bool) × ℕ → List Bool → List Bool)
     (hgen : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
-      gen' r.1 r.2) (encProd (encProd encWordCert encUnary) encBits) encBits)
+      gen' r.1 r.2) encGenInput encBits)
     (hgen' : ∀ (a : List Bool × List Bool) (z : List Bool), z.length = A.seedBits a.1 →
       gen' (a, 2 ^ A.seedBits a.1) z = A.generator a.1 a.2 z)
     (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
@@ -394,10 +404,10 @@ theorem exists_exactLengthVerifier (V : ExactLengthVerifier)
     (hok : ComputableInPolyTime A.domain encBits encBool)
     (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
-      A.test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits)) encBool)
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool)
     (gen' : (List Bool × List Bool) × ℕ → List Bool → List Bool)
     (hgen : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
-      gen' r.1 r.2) (encProd (encProd encWordCert encUnary) encBits) encBits)
+      gen' r.1 r.2) encGenInput encBits)
     (hgen' : ∀ (a : List Bool × List Bool) (z : List Bool), z.length = A.seedBits a.1 →
       gen' (a, 2 ^ A.seedBits a.1) z = A.generator a.1 a.2 z)
     (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
@@ -435,7 +445,7 @@ theorem exists_exactLengthVerifier_of_unary (V : ExactLengthVerifier)
     (hok : ComputableInPolyTime A.domain encBits encBool)
     (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
-      A.test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits)) encBool)
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool)
     (hS : ComputableInPolyTime A.testSize encBits encUnary)
     (hm : ComputableInPolyTime A.coinLen encBits encUnary)
     (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
@@ -458,7 +468,7 @@ theorem exists_exactLengthVerifier_of_binary (V : ExactLengthVerifier)
     (hok : ComputableInPolyTime A.domain encBits encBool)
     (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
-      A.test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits)) encBool)
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool)
     (hS : ComputableInPolyTime A.testSize encBits encNat)
     (hm : ComputableInPolyTime A.coinLen encBits encNat)
     (hS_le : ∀ w, A.testSize w ≤ 2 ^ A.seedBits w)
