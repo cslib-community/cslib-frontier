@@ -17,7 +17,7 @@ import CslibFrontier.Computability.WordRAM.Oracle
   deterministic `WordRAM.Runs` / `Executes` (`retConst_embeds_two_way`, `retConst_evals`).
 * **T2 (Safety, slice overflow, packing bounds & marshalling clock):** faults cleanly on non-`w`-bit
   reply words, oversized reply lengths, `decodeRep = none`, and request/reply slice address
-  overflow (`w = 2, base = 3, len = 2`); `WordOracleCodec.packed` tests malformed request
+  overflow (`w = 2, base = 3, len = 2`); `FunctionOracleCodec.packed` tests malformed request
   truncation (`[3, 1]` and `[1]`) and `3`-bit replies at `w = 2`; successful calls charge
   `1 + reqLen + repLen` ticks (`1` atomic step plus `reqLen + repLen` idle `.marshalling` ticks).
 * **T3 (Stateful packed `runOracle` query):** exercises `runOracle` with `ProbOracleComp.runWith`
@@ -93,7 +93,7 @@ private theorem stepOracleWith_faults_on_req_slice_overflow :
   simp [stepOracleWith, SliceInBounds, Data.set_regs]
 
 private theorem packed_codec_faults_at_width_zero :
-    (WordOracleCodec.packed 0).decodeRep [true] = none := by
+    (FunctionOracleCodec.packed 0).decodeRep [true] = none := by
   simp
 
 private theorem packBits_three_two : packBits 2 [true, false, true] = [1, 1] := by
@@ -109,24 +109,24 @@ private theorem not_packedRepFits_one_one : ¬ PackedRepFits 1 1 := by
   omega
 
 private theorem packed_encodeReq_truncated_two :
-    (WordOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
-  rw [WordOracleCodec.packed_encodeReq_cons]
+    (FunctionOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
+  rw [FunctionOracleCodec.packed_encodeReq_cons]
   decide
 
 private theorem packed_req_boundaries_at_width_two :
-    (WordOracleCodec.packed 2).encodeReq [] = [] ∧
-      (WordOracleCodec.packed 2).encodeReq [1] = [] ∧
-      (WordOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
-  exact ⟨WordOracleCodec.packed_encodeReq_nil 2, by simp, packed_encodeReq_truncated_two⟩
+    (FunctionOracleCodec.packed 2).encodeReq [] = [] ∧
+      (FunctionOracleCodec.packed 2).encodeReq [1] = [] ∧
+      (FunctionOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
+  exact ⟨FunctionOracleCodec.packed_encodeReq_nil 2, by simp, packed_encodeReq_truncated_two⟩
 
 private theorem packed_three_bit_reply_at_width_two :
     ∃ next,
       let s : State 3 := ⟨0, (Data.init (r := 3) []).set 0 1⟩
-      finishOracleStep 2 s 1 0 1 ((WordOracleCodec.packed 2).decodeRep [true, false, true]) =
+      finishOracleStep 2 s 1 0 1 ((FunctionOracleCodec.packed 2).decodeRep [true, false, true]) =
         .marshalling 3 next := by
   have hw2 : 0 < (2 : ℕ) := by decide
-  have hdec : (WordOracleCodec.packed 2).decodeRep [true, false, true] = some [3, 1, 1] := by
-    rw [WordOracleCodec.packed_decodeRep_eq hw2, List.length_cons, List.length_cons,
+  have hdec : (FunctionOracleCodec.packed 2).decodeRep [true, false, true] = some [3, 1, 1] := by
+    rw [FunctionOracleCodec.packed_decodeRep_eq hw2, List.length_cons, List.length_cons,
       List.length_singleton, packBits_three_two]
   have hval : OracleReplyValid 2 ⟨0, (Data.init (r := 3) []).set 0 1⟩ 0 [3, 1, 1] := by
     refine ⟨by decide, fun v hv => ?_, by simp [SliceInBounds, Data.set_regs]⟩
@@ -219,14 +219,14 @@ private theorem packedStateful_observes_request_state_and_reply :
   have hread : readMemSlice d3.mem (d3.regs 0) (d3.regs 1) = [2, 5] := by
     have hrange : List.range 2 = [0, 1] := by decide
     simp [readMemSlice, d3, d2, d1, d0, Data.set_regs, Data.set_mem, Data.init, hrange]
-  have henc : (WordOracleCodec.packed 3).encodeReq [2, 5] = [true, false] := by
-    rw [WordOracleCodec.packed_encodeReq_cons]
+  have henc : (FunctionOracleCodec.packed 3).encodeReq [2, 5] = [true, false] := by
+    rw [FunctionOracleCodec.packed_encodeReq_cons]
     decide
-  have hdec : (WordOracleCodec.packed 3).decodeRep [true, false, true] = some [3, 5] := by
+  have hdec : (FunctionOracleCodec.packed 3).decodeRep [true, false, true] = some [3, 5] := by
     have hpack : packBits 3 [true, false, true] = [5] := by
       rw [packBits_cons (by decide)]
       simp [BitString.lsbValue]
-    rw [WordOracleCodec.packed_decodeRep_eq (by decide), hpack]
+    rw [FunctionOracleCodec.packed_decodeRep_eq (by decide), hpack]
     rfl
   have hval : OracleReplyValid 3 ⟨3, d3⟩ 2 [3, 5] := by
     refine ⟨by decide, fun v hv => ?_, ?_⟩
@@ -237,7 +237,7 @@ private theorem packedStateful_observes_request_state_and_reply :
       runOracle 3 packedStatefulProg 10 (.running (.init [2, 5])) = (do
         let rep ← ProbOracleComp.query (OracleTestOp.beta, [true, false])
         runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 6
-          (finishOracleStep 3 ⟨3, d3⟩ 2 2 3 ((WordOracleCodec.packed 3).decodeRep rep))) := by
+          (finishOracleStep 3 ⟨3, d3⟩ 2 2 3 ((FunctionOracleCodec.packed 3).decodeRep rep))) := by
     change runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 10 (.running ⟨0, d0⟩) = _
     rw [show (10 : ℕ) = 1 + (1 + (1 + (1 + 6))) by omega]
     rw [runOracleWith_succ, stepOracleWith_op (x := d1) rfl h1, pure_bind]

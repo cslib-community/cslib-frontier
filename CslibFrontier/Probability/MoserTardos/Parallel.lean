@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Probability.MoserTardos.Symmetric
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
 /-!
 # Parallel Moser–Tardos algorithm
@@ -149,10 +147,8 @@ theorem psel_parallelRun_eq_nil_of_le {psel : (∀ p : V × ℕ, α p.1) → Lis
 private theorem uses_append_eq_of_forall_notMem [DecidableEq V] (vbl : ι → Finset V)
     (b w : List ι) {v : V} (hv : ∀ j ∈ b, v ∉ vbl j) :
     uses vbl (b ++ w) v = uses vbl w v := by
-  induction b with
-  | nil => simp
-  | cons j b ih =>
-    simp [uses_cons, hv j List.mem_cons_self, ih fun x hx => hv x (List.mem_cons_of_mem _ hx)]
+  rw [uses, uses, List.filter_append,
+    List.filter_eq_nil_iff.2 fun j hj => by simp [hv j hj], List.nil_append]
 
 private theorem isLog_append_of_pairwise [DecidableEq V] (vbl : ι → Finset V)
     (A : ι → Set (∀ v, α v)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
@@ -164,13 +160,11 @@ private theorem isLog_append_of_pairwise [DecidableEq V] (vbl : ι → Finset V)
   | nil => simpa using hw
   | cons i b ih =>
     rw [List.pairwise_cons] at hpw
-    have ih' := ih (fun j hj => hmem j (List.mem_cons_of_mem _ hj)) hpw.2
     rw [List.cons_append, isLog_cons]
-    refine ⟨?_, ih'⟩
-    have hiw : current vbl T w ∈ A i := hmem i List.mem_cons_self
-    refine (hA i (fun v hv => ?_)).mp hiw
-    rw [current_apply, current_apply, uses_append_eq_of_forall_notMem vbl b w fun j hj hvj => ?_]
-    exact (hpw.1 j hj) (adj_of_mem vbl hv hvj)
+    refine ⟨(hA i fun v hv => ?_).mp (hmem i List.mem_cons_self),
+      ih (fun j hj => hmem j (List.mem_cons_of_mem _ hj)) hpw.2⟩
+    rw [current_apply, current_apply, uses_append_eq_of_forall_notMem vbl b w fun j hj hvj =>
+      (hpw.1 j hj) (adj_of_mem vbl hv hvj)]
 
 /-- Every finite prefix `parallelRun psel T n` produced by a valid parallel selection rule is a
 valid log. -/
@@ -348,21 +342,6 @@ private def pushList (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
     (b : List ι) (S : Finset (ι × ℕ)) : Finset (ι × ℕ) :=
   b.foldl (fun S' j => pushRel R j S') S
 
-private theorem subset_pushRel (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
-    (j : ι) (S : Finset (ι × ℕ)) :
-    S ⊆ pushRel R j S := by
-  by_cases hj : levelRel R j S = 0
-  · rw [pushRel_of_eq_zero hj]
-  · exact pushRel_of_ne_zero hj ▸ subset_insert _ _
-
-private theorem subset_pushList (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
-    (b : List ι) (S : Finset (ι × ℕ)) :
-    S ⊆ pushList R b S := by
-  induction b generalizing S with
-  | nil => exact Subset.rfl
-  | cons j b ih =>
-    exact (subset_pushRel R j S).trans (ih _)
-
 private theorem pushList_append (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
     (a b : List ι) (S : Finset (ι × ℕ)) :
     pushList R (a ++ b) S = pushList R b (pushList R a S) :=
@@ -375,34 +354,23 @@ private theorem levelRel_pushRel_of_not_rel (R : ι → ι → Prop) [DecidableR
   · rw [pushRel_of_eq_zero hx]
   · rw [pushRel_of_ne_zero hx, levelRel_insert_of_not_rel hxy]
 
-private theorem mem_pushList_spec (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
-    {b : List ι} (hpw : b.Pairwise fun x y => ¬R x y) (S : Finset (ι × ℕ)) :
-    (∀ p ∈ pushList R b S,
-        p ∈ S ∨ ∃ j ∈ b, levelRel R j S ≠ 0 ∧ p = (j, levelRel R j S)) ∧
-      (∀ j ∈ b, levelRel R j S ≠ 0 → (j, levelRel R j S) ∈ pushList R b S) := by
+private theorem mem_pushList_iff (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
+    {b : List ι} (hpw : b.Pairwise fun x y => ¬R x y) (S : Finset (ι × ℕ)) (p : ι × ℕ) :
+    p ∈ pushList R b S ↔ p ∈ S ∨ ∃ j ∈ b, levelRel R j S ≠ 0 ∧ p = (j, levelRel R j S) := by
   induction b generalizing S with
   | nil => simp [pushList]
   | cons x b ih =>
     rw [List.pairwise_cons] at hpw
-    have ih' := ih hpw.2 (pushRel R x S)
-    have hlev : ∀ y ∈ b, levelRel R y (pushRel R x S) = levelRel R y S := fun y hy =>
-      levelRel_pushRel_of_not_rel R (hpw.1 y hy) S
-    constructor
-    · intro p hp
-      rcases ih'.1 p hp with hp1 | ⟨j, hjb, hne, rfl⟩
-      · by_cases hx : levelRel R x S = 0
-        · exact Or.inl (pushRel_of_eq_zero hx ▸ hp1)
-        · rcases mem_insert.1 (pushRel_of_ne_zero hx ▸ hp1) with rfl | hpS
-          · exact Or.inr ⟨x, List.mem_cons_self, hx, rfl⟩
-          · exact Or.inl hpS
-      · rw [hlev j hjb] at hne ⊢
-        exact Or.inr ⟨j, List.mem_cons_of_mem _ hjb, hne, rfl⟩
-    · intro j hj hne
-      rcases List.mem_cons.1 hj with rfl | hjb
-      · exact subset_pushList R b (pushRel R j S)
-          ((pushRel_of_ne_zero hne).symm ▸ mem_insert_self _ _)
-      · rw [← hlev j hjb] at hne ⊢
-        exact ih'.2 j hjb hne
+    have hex : (∃ j ∈ b, levelRel R j (pushRel R x S) ≠ 0 ∧ p = (j, levelRel R j (pushRel R x S))) ↔
+        ∃ j ∈ b, levelRel R j S ≠ 0 ∧ p = (j, levelRel R j S) :=
+      exists_congr fun j => and_congr_right fun hj => by
+        rw [levelRel_pushRel_of_not_rel R (hpw.1 j hj) S]
+    rw [show pushList R (x :: b) S = pushList R b (pushRel R x S) from rfl, ih hpw.2 _, hex]
+    simp only [List.mem_cons, exists_eq_or_imp]
+    by_cases hx : levelRel R x S = 0
+    · simp [pushRel_of_eq_zero hx, hx]
+    · simp only [pushRel_of_ne_zero hx, mem_insert, hx, ne_eq, not_false_eq_true, true_and]
+      tauto
 
 private theorem witnessRel_prefix_eq_singleton (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
     {i : ι} {suff : List ι} (hsuff : ∀ j ∈ suff, ¬R i j) :
@@ -416,12 +384,7 @@ private theorem witnessRel_prefix_eq_singleton (R : ι → ι → Prop) [Decidab
 private theorem witnessRel_append_eq_pushList (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
     {i : ι} {suff : List ι} (hsuff : ∀ j ∈ suff, ¬R i j) (w : List ι) :
     witnessRel R i (suff ++ w) = pushList R w {(i, 0)} := by
-  induction w using List.reverseRecOn with
-  | nil =>
-    rw [List.append_nil, pushList, List.foldl_nil, witnessRel_prefix_eq_singleton R hsuff]
-  | append_singleton w j ih =>
-    rw [← List.append_assoc, witnessRel_append_singleton, ih, pushList_append]
-    simp [pushList]
+  rw [witnessRel, List.foldl_append, ← witnessRel, witnessRel_prefix_eq_singleton R hsuff, pushList]
 
 private theorem parallel_step_adj [DecidableEq V] (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
     (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
@@ -429,8 +392,7 @@ private theorem parallel_step_adj [DecidableEq V] (vbl : ι → Finset V) (A : �
     (hrule : IsValidParallelRule vbl A psel) (T : ∀ p : V × ℕ, α p.1) (m : ℕ)
     {i : ι} (hi : i ∈ psel T (parallelRun psel T (m + 1))) :
     ∃ j ∈ psel T (parallelRun psel T m), Adj vbl i j := by
-  have hi_occ : current vbl T (parallelRun psel T (m + 1)) ∈ A i :=
-    hrule.mem T (parallelRun psel T (m + 1)) i hi
+  have hi_occ := hrule.mem T (parallelRun psel T (m + 1)) i hi
   by_cases hm_occ : current vbl T (parallelRun psel T m) ∈ A i
   · exact hrule.max T (parallelRun psel T m) i hm_occ
   · by_contra! hdisj
@@ -438,61 +400,32 @@ private theorem parallel_step_adj [DecidableEq V] (vbl : ι → Finset V) (A : �
     rw [parallelRun_succ, current_apply, current_apply,
       uses_append_eq_of_forall_notMem vbl _ _ fun j hj hvj => hdisj j hj (adj_of_mem vbl hv hvj)]
 
-private def batchSlice (psel : (∀ p : V × ℕ, α p.1) → List ι → List ι)
-    (T : ∀ p : V × ℕ, α p.1) (r : ℕ) : ℕ → List ι
-  | 0 => []
-  | d + 1 => psel T (parallelRun psel T (r + d)) ++ batchSlice psel T r d
-
-private theorem batchSlice_zero_eq_parallelRun
-    (psel : (∀ p : V × ℕ, α p.1) → List ι → List ι) (T : ∀ p : V × ℕ, α p.1) (k : ℕ) :
-    batchSlice psel T 0 k = parallelRun psel T k := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [batchSlice, zero_add, ih, parallelRun_succ]
-
-private theorem batchSlice_succ_right
-    (psel : (∀ p : V × ℕ, α p.1) → List ι → List ι) (T : ∀ p : V × ℕ, α p.1) (r d : ℕ) :
-    batchSlice psel T r (d + 1) =
-      batchSlice psel T (r + 1) d ++ psel T (parallelRun psel T r) := by
-  induction d generalizing r with
-  | zero => simp [batchSlice]
-  | succ d ih =>
-    rw [batchSlice, ← Nat.add_assoc, Nat.add_right_comm r d 1, ih r, ← List.append_assoc]; rfl
-
-private theorem pushList_batchSlice_depth [DecidableEq V] [DecidableEq ι]
+private theorem pushList_parallelRun_depth [DecidableEq V] [DecidableEq ι]
     (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
     (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
     {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) (T : ∀ p : V × ℕ, α p.1) :
-    ∀ (d r t : ℕ) (S : Finset (ι × ℕ)),
-      (∀ p ∈ S, p.2 ≤ t) →
-      (∃ p ∈ S, p.2 = t ∧ p.1 ∈ psel T (parallelRun psel T (r + d))) →
-      (∀ p ∈ pushList (Adj vbl) (batchSlice psel T r d) S, p.2 ≤ t + d) ∧
-        (∃ p ∈ pushList (Adj vbl) (batchSlice psel T r d) S,
-          p.2 = t + d ∧ p.1 ∈ psel T (parallelRun psel T r)) := by
-  intro d
-  induction d with
-  | zero => exact fun _ _ _ hle hex => ⟨hle, hex⟩
-  | succ d ih =>
-    intro r t S hle hex
-    rw [batchSlice_succ_right, pushList_append]
-    obtain ⟨hle', ⟨p, hpS', hpt, hp_in⟩⟩ := ih (r + 1) t S hle
-      (by rwa [← Nat.add_assoc, Nat.add_right_comm] at hex)
-    obtain ⟨j, hj, hadj⟩ := parallel_step_adj vbl A hA hrule T r hp_in
-    set S' := pushList (Adj vbl) (batchSlice psel T (r + 1) d) S
-    have hspec := mem_pushList_spec (Adj vbl) (hrule.pairwise T (parallelRun psel T r)) S'
-    have hj_bound (x : ι) : levelRel (Adj vbl) x S' ≤ t + d + 1 := by
-      by_cases hl0 : levelRel (Adj vbl) x S' = 0
-      · omega
-      · obtain ⟨q, hq, hql, -⟩ := exists_of_levelRel_ne_zero hl0
-        linarith [hle' q hq]
-    have hjeq : levelRel (Adj vbl) j S' = t + d + 1 :=
-      le_antisymm (hj_bound j) (hpt ▸ lt_levelRel hpS' hadj)
-    refine ⟨fun q hq => ?_, (j, t + (d + 1)), hjeq ▸ hspec.2 j hj (by omega), rfl, hj⟩
-    rcases hspec.1 q hq with hq' | ⟨x, -, -, rfl⟩
-    · exact (hle' q hq').trans (by omega)
-    · exact (hj_bound x).trans (by omega)
+    (hrule : IsValidParallelRule vbl A psel) (T : ∀ p : V × ℕ, α p.1)
+    (k t : ℕ) (S : Finset (ι × ℕ)) (hle : ∀ p ∈ S, p.2 ≤ t)
+    (hex : ∃ p ∈ S, p.2 = t ∧ p.1 ∈ psel T (parallelRun psel T k)) :
+    (∀ p ∈ pushList (Adj vbl) (parallelRun psel T k) S, p.2 ≤ t + k) ∧
+      (∃ p ∈ pushList (Adj vbl) (parallelRun psel T k) S, p.2 = t + k) := by
+  induction k generalizing t S with
+  | zero =>
+    obtain ⟨p, hp, hpt, _⟩ := hex
+    exact ⟨hle, p, hp, hpt⟩
+  | succ k ih =>
+    obtain ⟨p, hpS, hpt, hp_in⟩ := hex
+    rw [parallelRun_succ, pushList_append]
+    obtain ⟨j, hj, hadj⟩ := parallel_step_adj vbl A hA hrule T k hp_in
+    have hspec := mem_pushList_iff (Adj vbl) (hrule.pairwise T (parallelRun psel T k)) S
+    have hlev_le (x : ι) : levelRel (Adj vbl) x S ≤ t + 1 :=
+      Finset.sup_le fun q hq => Nat.add_le_add_right (hle q (mem_filter.1 hq).1) 1
+    have hjeq : levelRel (Adj vbl) j S = t + 1 :=
+      le_antisymm (hlev_le j) (hpt ▸ lt_levelRel hpS hadj)
+    simpa only [Nat.add_right_comm t 1 k, Nat.add_assoc] using ih (t + 1) _
+      (fun q hq => ((hspec q).1 hq).elim (fun hqS => (hle q hqS).trans (Nat.le_succ t))
+        fun ⟨x, _, _, hqeq⟩ => hqeq ▸ hlev_le x)
+      ⟨(j, t + 1), (hspec _).2 (Or.inr ⟨j, hj, by omega, by rw [hjeq]⟩), rfl, hj⟩
 
 /-- **Parallel witness-tree depth lemma** [MoserTardos2010, Lemma 4.1]: if round `k` selects a
 non-empty batch containing `i` (with suffix `suff` after `i` in that batch), then the witness
@@ -508,44 +441,34 @@ theorem parallel_witness_depth [DecidableEq V] [DecidableEq ι] [Fintype ι]
     let S := witness vbl i (suff ++ parallelRun psel T k)
     S ∈ shapes vbl i k ∧ Proper vbl S ∧ Check vbl A S T ∧ (∃ p ∈ S, p.2 = k) ∧ k + 1 ≤ #S := by
   intro S
-  have hpw : (psel T (parallelRun psel T k)).Pairwise fun x y => ¬Adj vbl x y :=
-    hrule.pairwise T (parallelRun psel T k)
+  have hpw := hrule.pairwise T (parallelRun psel T k)
   rw [hsplit, List.pairwise_append] at hpw
-  have hi_suff : ∀ j ∈ suff, ¬Adj vbl i j := (List.pairwise_cons.1 hpw.2.1).1
-  have hS_eq : S = pushList (Adj vbl) (batchSlice psel T 0 k) {(i, 0)} := by
-    change witness vbl i (suff ++ parallelRun psel T k) = _
-    rw [witness_eq_witnessRel, witnessRel_append_eq_pushList (Adj vbl) hi_suff,
-      batchSlice_zero_eq_parallelRun]
-  have hdepth := pushList_batchSlice_depth vbl A hA hrule T k 0 0 {(i, 0)}
+  have hS_eq : S = pushList (Adj vbl) (parallelRun psel T k) {(i, 0)} := by
+    rw [show S = witnessRel (Adj vbl) i (suff ++ parallelRun psel T k) from
+        witness_eq_witnessRel vbl i _,
+      witnessRel_append_eq_pushList (Adj vbl) (List.pairwise_cons.1 hpw.2.1).1]
+  have hdepth := pushList_parallelRun_depth vbl A hA hrule T k 0 {(i, 0)}
     (fun p hp => by simp [mem_singleton.1 hp])
-    ⟨(i, 0), mem_singleton_self _, rfl, by rw [zero_add, hsplit]; simp⟩
+    ⟨(i, 0), mem_singleton_self _, rfl, by simp [hsplit]⟩
   rw [zero_add, ← hS_eq] at hdepth
   have hroot : RootedRel (Adj vbl) i S := by
-    dsimp only [S]
-    exact witness_eq_witnessRel (vbl := vbl) i _ ▸ rooted_witnessRel (Adj vbl) i _
-  have hshape : S ∈ shapes vbl i k :=
-    shapes_eq_shapesRel (vbl := vbl) i k ▸ mem_shapesRel (Adj vbl) k hroot hdepth.1
-  have hprop : Proper vbl S := proper_witness vbl i _
-  have hchk : Check vbl A S T := check_witness vbl A hA i _ T <| by
-    simpa using isLog_append_of_pairwise vbl A hA T (isLog_parallelRun vbl A hA hrule T k)
-      (fun x hx => hrule.mem T _ x (hsplit ▸ List.mem_append_right _ hx)) hpw.2.1
-  obtain ⟨p, hp, hpk, -⟩ := hdepth.2
-  have hlevels (t : ℕ) : ∀ q ∈ S, q.2 = t → ∀ d ≤ t, ∃ q ∈ S, q.2 = d := by
-    induction t with
-    | zero => exact fun q hqS _ _ _ => ⟨q, hqS, by omega⟩
-    | succ t iht =>
-      intro q hqS hqt d hdt
-      rcases Nat.eq_or_lt_of_le hdt with rfl | hlt
-      · exact ⟨q, hqS, hqt⟩
-      · obtain ⟨r, hrS, hrt, -⟩ := hroot.parent q hqS (by omega)
-        exact iht r hrS (by omega) d (by omega)
-  have hcard : k + 1 ≤ #S :=
-    calc k + 1 = #(Finset.range (k + 1)) := (card_range (k + 1)).symm
-      _ ≤ #(S.image Prod.snd) := card_le_card fun d hd => by
-          obtain ⟨q, hqS, rfl⟩ := hlevels k p hp hpk d (Nat.lt_succ_iff.1 (mem_range.1 hd))
-          exact mem_image_of_mem Prod.snd hqS
-      _ ≤ #S := card_image_le
-  exact ⟨hshape, hprop, hchk, ⟨p, hp, hpk⟩, hcard⟩
+    rw [show S = witnessRel (Adj vbl) i _ from witness_eq_witnessRel vbl i _]
+    exact rooted_witnessRel (Adj vbl) i _
+  obtain ⟨p, hp, hpk⟩ := hdepth.2
+  have hlevels : ∀ d ≤ k, ∃ q ∈ S, q.2 = d := fun d hd => by
+    induction hd using Nat.decreasingInduction with
+    | self => exact ⟨p, hp, hpk⟩
+    | of_succ n _ ih =>
+      obtain ⟨q, hq, hqn⟩ := ih
+      obtain ⟨r, hr, hrt, -⟩ := hroot.parent q hq (by omega)
+      exact ⟨r, hr, by omega⟩
+  refine ⟨shapes_eq_shapesRel (vbl := vbl) i k ▸ mem_shapesRel (Adj vbl) k hroot hdepth.1,
+    proper_witness vbl i _, check_witness vbl A hA i _ T <| by
+      simpa using isLog_append_of_pairwise vbl A hA T (isLog_parallelRun vbl A hA hrule T k)
+        (fun x hx => hrule.mem T _ x (hsplit ▸ List.mem_append_right _ hx)) hpw.2.1,
+    ⟨p, hp, hpk⟩, (card_range (k + 1)).symm.trans_le <| (card_le_card fun d hd =>
+      let ⟨q, hq, hqd⟩ := hlevels d (Nat.lt_succ_iff.1 (mem_range.1 hd))
+      hqd ▸ mem_image_of_mem Prod.snd hq).trans card_image_le⟩
 
 end WitnessDepth
 
@@ -579,119 +502,27 @@ private theorem mem_parallelEvent_of_psel_ne_nil [DecidableEq V] [DecidableEq ι
   obtain ⟨hshape, hprop, hchk, -, hcard⟩ := parallel_witness_depth vbl A hA hrule T k hsplit
   exact ⟨i, witness vbl i (suff ++ parallelRun psel T k), hshape, hprop, hcard, hchk⟩
 
-private theorem table_parallelEvent_le [Fintype V] [DecidableEq V] [DecidableEq ι] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
-    (k : ℕ) :
-    table μ (parallelEvent vbl A k) ≤
-      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
-  classical
-  have h1e0 : 0 ≤ 1 - ε := sub_nonneg.2 hε.2
-  have hy0 : ∀ i, 0 ≤ x i * ∏ j ∈ Γ i, (1 - x j) := fun i =>
-    mul_nonneg (hx i).1 (Finset.prod_nonneg fun j _ => sub_nonneg.2 (hx j).2.le)
-  have hterm : ∀ S : Finset (ι × ℕ),
-      0 ≤ (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j)) := fun S =>
-    mul_nonneg (pow_nonneg h1e0 _) (Finset.prod_nonneg fun _ _ => hy0 _)
-  have hsub : parallelEvent vbl A k ⊆
-      ⋃ i : ι, ⋃ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
-        {T | Check vbl A S T} := by
-    intro T ⟨i, S, hS, hprop, hcard, hchk⟩
-    exact Set.mem_iUnion.2 ⟨i, Set.mem_biUnion (mem_filter.2 ⟨hS, hprop, hcard⟩) hchk⟩
-  calc table μ (parallelEvent vbl A k)
-      ≤ ∑ i : ι, ∑ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
-          table μ {T | Check vbl A S T} :=
-        (measure_mono hsub).trans <| (measure_iUnion_fintype_le _ _).trans <|
-          Finset.sum_le_sum fun i _ => measure_biUnion_finset_le _ _
-    _ ≤ ∑ i : ι, ∑ S ∈ shapes vbl i k,
-          ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := by
-        refine Finset.sum_le_sum fun i _ => (Finset.sum_le_sum fun S hS => ?_).trans
-          (Finset.sum_le_sum_of_subset (filter_subset _ _))
-        obtain ⟨-, hprop, hcard⟩ := mem_filter.1 hS
-        rw [measure_check_eq_prod μ vbl A hAm hA hprop,
-          ← Finset.prod_congr rfl fun p _ => ofReal_measureReal,
-          ← ENNReal.ofReal_prod_of_nonneg fun _ _ => measureReal_nonneg]
-        refine ENNReal.ofReal_le_ofReal ((Finset.prod_le_prod₀ (fun _ _ => measureReal_nonneg)
-          fun p _ => hP p.1).trans ?_)
-        rw [Finset.prod_mul_distrib, Finset.prod_const]
-        exact mul_le_mul_of_nonneg_right (pow_le_pow_of_le_one h1e0 (by linarith [hε.1]) hcard)
-          (Finset.prod_nonneg fun p _ => hy0 p.1)
-    _ ≤ ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
-        have hinner : ∀ i : ι, ∑ S ∈ shapes vbl i k,
-            ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) =
-            ENNReal.ofReal (∑ S ∈ shapes vbl i k,
-              (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := fun i =>
-          (ENNReal.ofReal_sum_of_nonneg fun S _ => hterm S).symm
-        simp_rw [hinner]
-        rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => hterm _]
-        refine ENNReal.ofReal_le_ofReal ?_
-        simp_rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ =>
-          sum_prod_shapes_le vbl Γ hΓ hx hy0 (fun _ => le_rfl) i k) (pow_nonneg h1e0 _)
-
-/-- **Parallel Moser–Tardos tail bound** ([MoserTardos2010, Section 4]): under
-`Pr[A i] ≤ (1 - ε) * x i * ∏ j ∈ Γ i, (1 - x j)` with `ε ∈ (0, 1]`, for every admissible
-parallel selection rule `psel`, the probability that the algorithm performs at least `k + 1`
-parallel rounds is at most `(1 - ε) ^ (k + 1) * ∑ i, x i / (1 - x i)`. -/
-theorem table_succ_le_parallelRounds_le [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) (k : ℕ) :
-    table μ {T | (k : ℝ≥0∞) + 1 ≤ parallelRounds psel T} ≤
-      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
-  classical
-  refine (measure_mono fun T hT => ?_).trans
-    (table_parallelEvent_le μ vbl A hAm hA Γ hΓ hx hε hP k)
-  exact mem_parallelEvent_of_psel_ne_nil vbl A hA hrule
-    ((succ_le_parallelRounds_iff psel T k).1 hT)
-
 private theorem tsum_min_one_split_bound {ε M : ℝ} (hr0 : 0 ≤ 1 - ε)
     (hr1 : 1 - ε < 1) (N : ℕ) (hrN : (1 - ε) ^ (N + 1) * M ≤ 1) :
     (∑' k : ℕ, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M))) ≤
       (N : ℝ≥0∞) + ENNReal.ofReal (1 / ε) := by
   refine ENNReal.tsum_le_of_sum_range_le fun n => ?_
-  by_cases hn : n ≤ N
-  · calc ∑ _k ∈ Finset.range n, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (_k + 1) * M))
-        ≤ ∑ _k ∈ Finset.range n, (1 : ℝ≥0∞) := Finset.sum_le_sum fun _ _ => min_le_left _ _
-      _ = (n : ℝ≥0∞) := by simp
-      _ ≤ (N : ℝ≥0∞) := Nat.cast_le.mpr hn
-      _ ≤ (N : ℝ≥0∞) + ENNReal.ofReal (1 / ε) := le_self_add
-  · have hNn : N ≤ n := Nat.le_of_not_le hn
-    rw [← Nat.add_sub_cancel' hNn, Finset.sum_range_add]
-    refine add_le_add ?_ ?_
-    · calc ∑ _k ∈ Finset.range N, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (_k + 1) * M))
-          ≤ ∑ _k ∈ Finset.range N, (1 : ℝ≥0∞) := Finset.sum_le_sum fun _ _ => min_le_left _ _
-        _ = (N : ℝ≥0∞) := by simp
-    · have htail : ∀ m : ℕ,
-          min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (N + m + 1) * M)) ≤
-            ENNReal.ofReal ((1 - ε) ^ m) := fun m => by
-        refine (min_le_right _ _).trans (ENNReal.ofReal_le_ofReal ?_)
-        calc (1 - ε) ^ (N + m + 1) * M
-            = ((1 - ε) ^ (N + 1) * M) * (1 - ε) ^ m := by
-              rw [Nat.add_right_comm N m 1, pow_add]; ring
-          _ ≤ 1 * (1 - ε) ^ m := mul_le_mul_of_nonneg_right hrN (pow_nonneg hr0 _)
-          _ = (1 - ε) ^ m := one_mul _
-      calc ∑ m ∈ Finset.range (n - N),
-              min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (N + m + 1) * M))
-          ≤ ∑ m ∈ Finset.range (n - N), ENNReal.ofReal ((1 - ε) ^ m) :=
-            Finset.sum_le_sum fun m _ => htail m
-        _ = ENNReal.ofReal (∑ m ∈ Finset.range (n - N), (1 - ε) ^ m) := by
-            rw [ENNReal.ofReal_sum_of_nonneg fun m _ => pow_nonneg hr0 m]
-        _ ≤ ENNReal.ofReal (∑' m : ℕ, (1 - ε) ^ m) :=
-            ENNReal.ofReal_le_ofReal ((summable_geometric_of_lt_one hr0 hr1).sum_le_tsum
-              (Finset.range (n - N)) fun m _ => pow_nonneg hr0 m)
-        _ = ENNReal.ofReal (1 / ε) := by
-            rw [tsum_geometric_of_lt_one hr0 hr1, sub_sub_self, one_div]
+  refine (Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.le_add_left n N))).trans ?_
+  rw [Finset.sum_range_add]
+  refine add_le_add ((Finset.sum_le_sum fun _ _ => min_le_left _ _).trans_eq (by simp)) ?_
+  have htail : ∑ m ∈ Finset.range n, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (N + m + 1) * M)) ≤
+      ENNReal.ofReal (∑ m ∈ Finset.range n, (1 - ε) ^ m) := by
+    rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity]
+    refine Finset.sum_le_sum fun m _ => (min_le_right _ _).trans <| ENNReal.ofReal_le_ofReal ?_
+    calc (1 - ε) ^ (N + m + 1) * M = ((1 - ε) ^ (N + 1) * M) * (1 - ε) ^ m := by
+          rw [Nat.add_right_comm N m 1, pow_add]
+          ring
+      _ ≤ 1 * (1 - ε) ^ m := by gcongr
+      _ = (1 - ε) ^ m := one_mul _
+  refine htail.trans <| ENNReal.ofReal_le_ofReal <|
+    ((summable_geometric_of_lt_one hr0 hr1).sum_le_tsum (Finset.range n)
+      fun _ _ => by positivity).trans_eq ?_
+  rw [tsum_geometric_of_lt_one hr0 hr1, sub_sub_self, one_div]
 
 private theorem tsum_min_one_ofReal_pow_mul_le {ε M : ℝ} (hε : ε ∈ Set.Ioc 0 1) (hM : 0 ≤ M) :
     (∑' k : ℕ, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M))) ≤
@@ -703,29 +534,26 @@ private theorem tsum_min_one_ofReal_pow_mul_le {ε M : ℝ} (hε : ε ∈ Set.Io
   have hr_lt : 1 - ε < 1 := sub_lt_self _ hε.1
   rcases le_or_gt M 1 with hM1 | hM1
   · rw [max_eq_left (Real.log_nonpos hM hM1), zero_add]
-    simpa using tsum_min_one_split_bound h1e0 hr_lt 0
-      (by rw [zero_add, pow_one]; nlinarith [hε.1])
+    simpa using tsum_min_one_split_bound h1e0 hr_lt 0 (by
+      rw [zero_add, pow_one]
+      nlinarith [hε.1])
   have hMpos : 0 < M := zero_lt_one.trans hM1
   have hlog_pos : 0 < Real.log M := Real.log_pos hM1
   rw [max_eq_right hlog_pos.le]
   let a := -Real.log (1 - ε)
   have ha_ge : ε ≤ a := by linarith [Real.log_le_sub_one_of_pos hr_pos]
   have ha_pos : 0 < a := hε.1.trans_le ha_ge
-  obtain ⟨N, hN_le_a, hN_lt⟩ :
-      ∃ N : ℕ, (N : ℝ) ≤ Real.log M / a ∧ Real.log M / a < (N : ℝ) + 1 :=
-    ⟨_, Nat.floor_le (div_nonneg hlog_pos.le ha_pos.le), Nat.lt_floor_add_one _⟩
+  let N := ⌊Real.log M / a⌋₊
   have hrN_le : (1 - ε) ^ (N + 1) * M ≤ 1 := by
-    have hlt_mul : Real.log M < ((N : ℝ) + 1) * a := (div_lt_iff₀ ha_pos).1 hN_lt
-    refine ((Real.log_neg_iff (mul_pos (pow_pos hr_pos _) hMpos)).1 ?_).le
-    rw [Real.log_mul (pow_pos hr_pos _).ne' hMpos.ne', Real.log_pow]
+    have hlt_mul : Real.log M < ((N : ℝ) + 1) * a := (div_lt_iff₀ ha_pos).1 (Nat.lt_floor_add_one _)
+    refine ((Real.log_neg_iff (by positivity)).1 ?_).le
+    rw [Real.log_mul (by positivity) hMpos.ne', Real.log_pow]
     cast_linarith
-  calc (∑' k : ℕ, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M)))
-      ≤ ENNReal.ofReal (N : ℝ) + ENNReal.ofReal (1 / ε) := by
-        simpa using tsum_min_one_split_bound h1e0 hr_lt N hrN_le
-    _ ≤ ENNReal.ofReal ((Real.log M + 1) / ε) := by
-        rw [← ENNReal.ofReal_add (Nat.cast_nonneg N) (div_nonneg zero_le_one hε.1.le), add_div]
-        exact ENNReal.ofReal_le_ofReal (add_le_add_left
-          (hN_le_a.trans (div_le_div_of_nonneg_left hlog_pos.le hε.1 ha_ge)) _)
+  refine (by simpa using tsum_min_one_split_bound h1e0 hr_lt N hrN_le : _ ≤
+      ENNReal.ofReal (N : ℝ) + ENNReal.ofReal (1 / ε)).trans ?_
+  rw [← ENNReal.ofReal_add (Nat.cast_nonneg N) (div_nonneg zero_le_one hε.1.le), add_div]
+  refine ENNReal.ofReal_le_ofReal (add_le_add_left ?_ _)
+  exact (Nat.floor_le (by positivity)).trans (div_le_div_of_nonneg_left hlog_pos.le hε.1 ha_ge)
 
 private noncomputable def parallelEventSum [DecidableEq V] [DecidableEq ι] [Fintype ι]
     (vbl : ι → Finset V) (A : ι → Set (∀ v, α v)) (T : ∀ p : V × ℕ, α p.1) : ℝ≥0∞ :=
@@ -757,17 +585,76 @@ private theorem lintegral_parallelEventSum_eq [DecidableEq V] [DecidableEq ι]
   unfold parallelEventSum
   rw [lintegral_tsum fun k =>
     (measurable_const.indicator (measurableSet_parallelEvent vbl A hAm k)).aemeasurable]
-  refine tsum_congr fun k => ?_
-  rw [lintegral_indicator (measurableSet_parallelEvent vbl A hAm k), setLIntegral_one]
+  exact tsum_congr fun k => lintegral_indicator_one (measurableSet_parallelEvent vbl A hAm k)
 
-private theorem lintegral_parallelEventSum_le [Fintype V] [DecidableEq V] [DecidableEq ι]
-    [Fintype ι] (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j))) :
+section SlackBounds
+
+variable [Fintype V] [DecidableEq V] [Fintype ι]
+  (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
+  (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+  (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
+  {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
+  {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
+  (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
+
+include hAm hA hΓ hx hε hP
+
+private theorem table_parallelEvent_le [DecidableEq ι] (k : ℕ) :
+    table μ (parallelEvent vbl A k) ≤
+      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
+  classical
+  have h1e0 : 0 ≤ 1 - ε := sub_nonneg.2 hε.2
+  have hy0 : ∀ i, 0 ≤ x i * ∏ j ∈ Γ i, (1 - x j) := fun i =>
+    mul_nonneg (hx i).1 (Finset.prod_nonneg fun j _ => sub_nonneg.2 (hx j).2.le)
+  have hterm : ∀ S : Finset (ι × ℕ),
+      0 ≤ (1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j)) := fun _ =>
+    mul_nonneg (by positivity) (Finset.prod_nonneg fun _ _ => hy0 _)
+  calc table μ (parallelEvent vbl A k)
+      ≤ table μ (⋃ i : ι, ⋃ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
+          {T | Check vbl A S T}) := measure_mono fun _ ⟨i, S, hS, hprop, hcard, hchk⟩ =>
+            Set.mem_iUnion.2 ⟨i, Set.mem_biUnion (mem_filter.2 ⟨hS, hprop, hcard⟩) hchk⟩
+    _ ≤ ∑ i : ι, ∑ S ∈ (shapes vbl i k).filter (fun S => Proper vbl S ∧ k + 1 ≤ #S),
+          table μ {T | Check vbl A S T} :=
+        (measure_iUnion_fintype_le _ _).trans <|
+          Finset.sum_le_sum fun _ _ => measure_biUnion_finset_le _ _
+    _ ≤ ∑ i : ι, ∑ S ∈ shapes vbl i k,
+          ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∏ p ∈ S, (x p.1 * ∏ j ∈ Γ p.1, (1 - x j))) := by
+        refine Finset.sum_le_sum fun i _ => (Finset.sum_le_sum fun S hS => ?_).trans
+          (Finset.sum_le_sum_of_subset (filter_subset _ _))
+        obtain ⟨-, hprop, hcard⟩ := mem_filter.1 hS
+        rw [measure_check_eq_prod μ vbl A hAm hA hprop,
+          ← Finset.prod_congr rfl fun _ _ => ofReal_measureReal,
+          ← ENNReal.ofReal_prod_of_nonneg fun _ _ => measureReal_nonneg]
+        refine ENNReal.ofReal_le_ofReal ((Finset.prod_le_prod₀ (fun _ _ => measureReal_nonneg)
+          fun p _ => hP p.1).trans ?_)
+        rw [Finset.prod_mul_distrib, Finset.prod_const]
+        exact mul_le_mul_of_nonneg_right (pow_le_pow_of_le_one h1e0 (by linarith [hε.1]) hcard)
+          (Finset.prod_nonneg fun p _ => hy0 p.1)
+    _ ≤ ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
+        simp_rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => hterm _]
+        rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => hterm _]
+        refine ENNReal.ofReal_le_ofReal ?_
+        simp_rw [← Finset.mul_sum]
+        gcongr with i
+        exact sum_prod_shapes_le vbl Γ hΓ hx hy0 (fun _ => le_rfl) i k
+
+/-- **Parallel Moser–Tardos tail bound** ([MoserTardos2010, Section 4]): under
+`Pr[A i] ≤ (1 - ε) * x i * ∏ j ∈ Γ i, (1 - x j)` with `ε ∈ (0, 1]`, for every admissible
+parallel selection rule `psel`, the probability that the algorithm performs at least `k + 1`
+parallel rounds is at most `(1 - ε) ^ (k + 1) * ∑ i, x i / (1 - x i)`. -/
+theorem table_succ_le_parallelRounds_le
+    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
+    (hrule : IsValidParallelRule vbl A psel) (k : ℕ) :
+    table μ {T | (k : ℝ≥0∞) + 1 ≤ parallelRounds psel T} ≤
+      ENNReal.ofReal ((1 - ε) ^ (k + 1) * ∑ i : ι, x i / (1 - x i)) := by
+  classical
+  refine (measure_mono fun T hT => ?_).trans
+    (table_parallelEvent_le μ vbl A hAm hA Γ hΓ hx hε hP k)
+  exact mem_parallelEvent_of_psel_ne_nil vbl A hA hrule
+    ((succ_le_parallelRounds_iff psel T k).1 hT)
+
+private theorem lintegral_parallelEventSum_le [DecidableEq ι] :
     ∫⁻ T, parallelEventSum vbl A T ∂table μ ≤
       ENNReal.ofReal ((max 0 (Real.log (∑ i : ι, x i / (1 - x i))) + 1) / ε) := by
   rw [lintegral_parallelEventSum_eq μ vbl A hAm]
@@ -784,14 +671,7 @@ expected parallel rounds.
 The rule is not assumed measurable, so `∫⁻` is the lower Lebesgue integral. As in the sequential
 theorem, `exists_measurable_ge_parallelRounds` dominates `parallelRounds psel` for every valid
 parallel rule by a single measurable function of the table with the same expected bound. -/
-theorem lintegral_parallelRounds_le [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j)))
+theorem lintegral_parallelRounds_le
     {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
     (hrule : IsValidParallelRule vbl A psel) :
     ∫⁻ T, parallelRounds psel T ∂table μ ≤
@@ -805,14 +685,7 @@ hypothesis there is a measurable function `g` of the table, with
 `∫⁻ g ≤ (max 0 (Real.log (∑ i, x i / (1 - x i))) + 1) / ε`, that bounds `parallelRounds psel`
 for every valid parallel selection rule `psel`. So the bound holds for the upper (outer)
 expectation of the number of rounds as well, whether or not the rule is measurable. -/
-theorem exists_measurable_ge_parallelRounds [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ (1 - ε) * (x i * ∏ j ∈ Γ i, (1 - x j))) :
+theorem exists_measurable_ge_parallelRounds :
     ∃ g : (∀ p : V × ℕ, α p.1) → ℝ≥0∞, Measurable g ∧
       ∫⁻ T, g T ∂table μ ≤
         ENNReal.ofReal ((max 0 (Real.log (∑ i : ι, x i / (1 - x i))) + 1) / ε) ∧
@@ -822,6 +695,8 @@ theorem exists_measurable_ge_parallelRounds [Fintype V] [DecidableEq V] [Fintype
   exact ⟨parallelEventSum vbl A, measurable_parallelEventSum vbl A hAm,
     lintegral_parallelEventSum_le μ vbl A hAm hA Γ hΓ hx hε hP,
     fun _ hrule T => parallelRounds_le_parallelEventSum vbl A hA hrule T⟩
+
+end SlackBounds
 
 /-- **Termination of the parallel algorithm, generic form.** If every event's largest count in a
 valid log has finite expectation, then almost surely every admissible parallel rule reaches an
@@ -841,6 +716,20 @@ theorem ae_exists_parallelRun_eq_nil_of_bound [DecidableEq V] [Finite ι]
   exact Nat.not_succ_le_self N ((le_length_parallelRun_of_forall hne (N + 1)).trans
     (hN _ (isLog_parallelRun vbl A hA hrule T (N + 1))))
 
+section ThresholdBounds
+
+variable [Fintype V] [DecidableEq V]
+  (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
+  (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+  (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
+  {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
+  (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
+  {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
+  (hrule : IsValidParallelRule vbl A psel)
+
+include hAm hA hΓ hx hP hrule
+
 /-- Under the local-lemma hypothesis `Pr[A i] ≤ x i * ∏ j ∈ Γ i, (1 - x j)` of Theorem 1.2,
 without the slack `1 - ε` that Theorem 1.3 needs for its round bound, almost surely every
 admissible parallel rule reaches an empty batch after finitely many rounds. This is a consequence
@@ -848,15 +737,7 @@ of the valid-log bound `lintegral_iSup_count_le` through `ae_exists_parallelRun_
 Moser and Tardos make the same observation when they introduce Algorithm 1.2
 [MoserTardos2010, Section 1]: the parallel algorithm "can be considered a special case of the
 sequential algorithm, so the statement of Theorem 1.2 applies to the parallel version too". -/
-theorem ae_exists_parallelRun_eq_nil [Fintype V] [DecidableEq V] [Finite ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem ae_exists_parallelRun_eq_nil [Finite ι] :
     ∀ᵐ T ∂table μ, ∃ n : ℕ, psel T (parallelRun psel T n) = [] :=
   ae_exists_parallelRun_eq_nil_of_bound μ vbl A hAm hA
     (fun i => ne_top_of_le_ne_top ENNReal.ofReal_ne_top
@@ -865,30 +746,14 @@ theorem ae_exists_parallelRun_eq_nil [Fintype V] [DecidableEq V] [Finite ι]
 
 /-- Under the local-lemma hypothesis of Theorem 1.2 (no slack), `parallelRounds psel T < ⊤` almost
 surely for every admissible parallel rule `psel`. -/
-theorem ae_parallelRounds_ne_top [Fintype V] [DecidableEq V] [Finite ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem ae_parallelRounds_ne_top [Finite ι] :
     ∀ᵐ T ∂table μ, parallelRounds psel T ≠ ⊤ :=
   (ae_exists_parallelRun_eq_nil μ vbl A hAm hA Γ hΓ hx hP hrule).mono fun _ ⟨n, hn⟩ =>
     ne_top_of_le_ne_top (ENNReal.natCast_ne_top n) (parallelRounds_le_of_eq_nil hn)
 
 /-- Under the local-lemma hypothesis of Theorem 1.2 (no slack), almost surely every admissible
 parallel rule reaches an assignment avoiding all bad events in finitely many parallel rounds. -/
-theorem ae_exists_forall_notMem_parallelRun [Fintype V] [DecidableEq V] [Finite ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem ae_exists_forall_notMem_parallelRun [Finite ι] :
     ∀ᵐ T ∂table μ, ∃ n : ℕ, ∀ i, current vbl T (parallelRun psel T n) ∉ A i :=
   (ae_exists_parallelRun_eq_nil μ vbl A hAm hA Γ hΓ hx hP hrule).mono
     fun T ⟨n, hn⟩ => ⟨n, (hrule.eq_nil_iff T _).1 hn⟩
@@ -904,15 +769,7 @@ Algorithm 1.2 that Theorem 1.2 applies to the parallel version [MoserTardos2010,
 As for `lintegral_parallelRounds_le`, the rule is not assumed measurable and `∫⁻` is the lower
 Lebesgue integral. The theorem bounds that lower integral through the majorant; it does not
 identify it with the integral of the majorant. -/
-theorem lintegral_iSup_length_parallelRun_le [Fintype V] [DecidableEq V] [Fintype ι]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
-    (hP : ∀ i, (Measure.pi μ).real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j))
-    {psel : (∀ p : V × ℕ, α p.1) → List ι → List ι}
-    (hrule : IsValidParallelRule vbl A psel) :
+theorem lintegral_iSup_length_parallelRun_le [Fintype ι] :
     ∫⁻ T, ⨆ n, ((parallelRun psel T n).length : ℝ≥0∞) ∂table μ ≤
       ∑ i, ENNReal.ofReal (x i / (1 - x i)) := by
   classical
@@ -921,29 +778,32 @@ theorem lintegral_iSup_length_parallelRun_le [Fintype V] [DecidableEq V] [Fintyp
     (lintegral_sum_iSup_count_le_of_bound μ vbl A hAm
       fun i => lintegral_iSup_count_le μ vbl A hAm hA Γ hΓ hx hP i)
 
+end ThresholdBounds
+
 end Expectation
-
-section SymmetricAndPMF
-
-variable {V ι : Type*} [DecidableEq V] [DecidableEq ι] [Fintype ι]
-  {α : V → Type*} [∀ v, MeasurableSpace (α v)]
 
 private theorem ofReal_max_log_mono {a b ε : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (hε : 0 < ε) :
     ENNReal.ofReal ((max 0 (Real.log a) + 1) / ε) ≤
       ENNReal.ofReal ((max 0 (Real.log b) + 1) / ε) := by
-  refine ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right ?_ hε.le)
-  refine add_le_add ?_ le_rfl
+  refine ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right (add_le_add ?_ le_rfl) hε.le)
   rcases eq_or_lt_of_le ha with rfl | hapos
   · simp
-  · exact max_le_max_left 0 (Real.log_le_log hapos hab)
+  · gcongr
+
+section Symmetric
+
+variable {V ι : Type*} [Fintype V] [DecidableEq V] [DecidableEq ι] [Fintype ι]
+  {α : V → Type*} [∀ v, MeasurableSpace (α v)]
+  (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
+  (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+
+include hAm hA
 
 /-- Symmetric parallel Moser–Tardos theorem (`1 ≤ d`): under `e * q * (d + 1) ≤ 1 - ε` with
 `ε ∈ (0, 1]`, any admissible parallel selection rule terminates in at most
 `(max 0 (Real.log (card ι / d)) + 1) / ε` expected parallel rounds. -/
-theorem lintegral_parallelRounds_le_symmetric_of_pos [Fintype V]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_symmetric_of_pos
     {d : ℕ} (hdpos : 1 ≤ d)
     (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q ε : ℝ} (hq : ∀ i, (Measure.pi μ).real (A i) ≤ q) (hε : ε ∈ Set.Ioc 0 1)
@@ -962,10 +822,7 @@ theorem lintegral_parallelRounds_le_symmetric_of_pos [Fintype V]
 /-- Symmetric parallel Moser–Tardos theorem (all `d : ℕ`): under `e * q * (d + 1) ≤ 1 - ε`
 with `ε ∈ (0, 1]`, any admissible parallel selection rule terminates in at most
 `(max 0 (Real.log (card ι)) + 1) / ε` expected parallel rounds. -/
-theorem lintegral_parallelRounds_le_symmetric [Fintype V]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_symmetric
     {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q ε : ℝ} (hq : ∀ i, (Measure.pi μ).real (A i) ≤ q) (hε : ε ∈ Set.Ioc 0 1)
     (hlll : Real.exp 1 * q * (d + 1) ≤ 1 - ε)
@@ -982,10 +839,7 @@ theorem lintegral_parallelRounds_le_symmetric [Fintype V]
 
 /-- Almost sure termination and avoidance under the symmetric local-lemma hypothesis
 `e * q * (d + 1) ≤ 1`, with no slack, for every `d : ℕ`. -/
-theorem ae_exists_forall_notMem_parallelRun_symmetric [Fintype V]
-    (μ : ∀ v, Measure (α v)) [∀ v, IsProbabilityMeasure (μ v)]
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
-    (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem ae_exists_forall_notMem_parallelRun_symmetric
     {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q : ℝ} (hq : ∀ i, (Measure.pi μ).real (A i) ≤ q)
     (hlll : Real.exp 1 * q * (d + 1) ≤ 1)
@@ -998,13 +852,21 @@ theorem ae_exists_forall_notMem_parallelRun_symmetric [Fintype V]
   (ae_exists_parallelRun_eq_nil_of_bound μ vbl A hAm hA (fun i => by convert hc i) hrule).mono
     fun T ⟨n, hn⟩ => ⟨n, (hrule.eq_nil_iff T _).1 hn⟩
 
-omit [DecidableEq ι] in
+end Symmetric
+
+section PMF
+
+variable {V ι : Type*} [Fintype V] [DecidableEq V]
+  {α : V → Type*} [∀ v, MeasurableSpace (α v)] [∀ v, Finite (α v)]
+  [∀ v, MeasurableSingletonClass (α v)]
+  (p : ∀ v, PMF (α v)) (vbl : ι → Finset V) (A : ι → Set (∀ v, α v))
+  (hAm : ∀ i, MeasurableSet (A i)) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+
+include hAm hA
+
 /-- `PMF.pi` bridge for parallel Moser–Tardos expected rounds under the general asymmetric slack
 LLL hypothesis. -/
-theorem lintegral_parallelRounds_le_pmfPi [Fintype V] [∀ v, Finite (α v)]
-    [∀ v, MeasurableSingletonClass (α v)] (p : ∀ v, PMF (α v)) (vbl : ι → Finset V)
-    (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
-    (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_pmfPi [Fintype ι]
     (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
     {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1) {ε : ℝ} (hε : ε ∈ Set.Ioc 0 1)
     (hAx : ∀ i, ((Cslib.Probability.PMF.pi p).toOuterMeasure (A i)).toReal ≤
@@ -1016,14 +878,9 @@ theorem lintegral_parallelRounds_le_pmfPi [Fintype V] [∀ v, Finite (α v)]
   lintegral_parallelRounds_le (fun v => (p v).toMeasure) vbl A hAm hA Γ hΓ hx hε
     (fun i => toReal_toOuterMeasure_pi_eq_measureReal p (hAm i) ▸ hAx i) hrule
 
-omit [DecidableEq ι] [Fintype ι] in
 /-- `PMF.pi` bridge for almost-sure parallel Moser–Tardos termination and avoidance under the
 general asymmetric local-lemma hypothesis, with no slack. -/
-theorem ae_exists_forall_notMem_parallelRun_pmfPi [Fintype V] [Finite ι]
-    [∀ v, Finite (α v)] [∀ v, MeasurableSingletonClass (α v)]
-    (p : ∀ v, PMF (α v)) (vbl : ι → Finset V)
-    (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
-    (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem ae_exists_forall_notMem_parallelRun_pmfPi [Finite ι]
     (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
     {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1)
     (hAx : ∀ i, ((Cslib.Probability.PMF.pi p).toOuterMeasure (A i)).toReal ≤
@@ -1036,10 +893,7 @@ theorem ae_exists_forall_notMem_parallelRun_pmfPi [Fintype V] [Finite ι]
     (fun i => toReal_toOuterMeasure_pi_eq_measureReal p (hAm i) ▸ hAx i) hrule
 
 /-- `PMF.pi` bridge for symmetric parallel Moser–Tardos expected rounds (all `d : ℕ`). -/
-theorem lintegral_parallelRounds_le_pmfPi_symmetric [Fintype V] [∀ v, Finite (α v)]
-    [∀ v, MeasurableSingletonClass (α v)] (p : ∀ v, PMF (α v))
-    (vbl : ι → Finset V) (A : ι → Set (∀ v, α v)) (hAm : ∀ i, MeasurableSet (A i))
-    (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
+theorem lintegral_parallelRounds_le_pmfPi_symmetric [DecidableEq ι] [Fintype ι]
     {d : ℕ} (hd : ∀ i, #{j : ι | j ≠ i ∧ ¬Disjoint (vbl i) (vbl j)} ≤ d)
     {q ε : ℝ} (hq : ∀ i, ((Cslib.Probability.PMF.pi p).toOuterMeasure (A i)).toReal ≤ q)
     (hε : ε ∈ Set.Ioc 0 1) (hlll : Real.exp 1 * q * (d + 1) ≤ 1 - ε)
@@ -1050,6 +904,6 @@ theorem lintegral_parallelRounds_le_pmfPi_symmetric [Fintype V] [∀ v, Finite (
   lintegral_parallelRounds_le_symmetric (fun v => (p v).toMeasure) vbl A hAm hA hd
     (fun i => toReal_toOuterMeasure_pi_eq_measureReal p (hAm i) ▸ hq i) hε hlll hrule
 
-end SymmetricAndPMF
+end PMF
 
 end Cslib.Probability.MoserTardos

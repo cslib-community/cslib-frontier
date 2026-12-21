@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Erik Demaine
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
@@ -26,7 +27,7 @@ register_result "pmac0-word-prf" where
   scope := "Strict oracle-PPT word tests start with empty auxiliary input. The prime, block cap, \
     and residue encoding width follow deterministic polynomial-time schedules from unary n. \
     The prime schedule is assumed to have negligible reciprocal, and the digest space also \
-    has negligible reciprocal cardinality. Randomized public setup remains open. The two \
+    has negligible reciprocal cardinality. The two \
     PRF keys are independent uniform n-bit words. Bounded fair-bit sampling uses p.size + n \
     bits for the mask before reduction modulo p. The pointwise bound adds 2⁻ⁿ for that sampler \
     and uses exact unordered pair counts for tagged calls and raw queries. The inner comparison \

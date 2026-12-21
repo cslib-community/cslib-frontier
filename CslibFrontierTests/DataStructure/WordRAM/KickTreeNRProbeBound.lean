@@ -19,8 +19,9 @@ Plain `public import` checks covering:
    `U = 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1) <
    n_max` (verifying no `n_max ≤ U` assumption is required, using `ConcHelpers.uSlotOf` and
    `ConcHelpers.toW0`).
-3. Nontrivial `expect_cubbySnapshotProbeBound_bot_le` instantiation at `ell = 10, k' = 2` on
-   `S = {0}, x = 1` with `IsKWiseIndependentHash 2` for `h₀` and `hCap` and
+3. Nontrivial `expect_cubbySnapshotProbeBound_bot_le` instantiations at `ell = 10, k' = 2` on
+   `S = {0}, x = 1` and on the colliding `2`-element witness `S = {0, 1}, x = 2`
+   (`capArgOf = ![0, 1, 0]`) with `IsKWiseIndependentHash 2` for `h₀` and `hCap` and
    `IsKWiseIndependentHash 3` for `h2, h₁, h₂`.
 -/
 
@@ -111,7 +112,7 @@ theorem test_cubbyKickHash_eq_composed_smallU :
                     rw [Nat.clog_pow 2 _ Nat.one_lt_two]
                     have := Dynamic.one_le_logLogFactor n_max
                     omega)
-                    (bkt_hs5 (c := c) le_rfl) (θ 0) (θ 1) u⟩)).val &&&
+                    (θ 0) (θ 1) u⟩)).val &&&
                 (cubbySize n_max - 1)),
              Nat.xor_lt_two_pow (uSlotOf_lt n_max u)
                (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))⟩ := by
@@ -132,7 +133,7 @@ theorem test_cubbyKickHash_eq_composed_smallU :
     rw [Nat.clog_pow 2 w Nat.one_lt_two]
   refine ⟨hU_lt, fun θ u f cl hfac hcLoc => ?_⟩
   have hcomp := cubbyKickHash_eq_composed (c := c) (U := U) (k := 2) (n_max := n_max)
-    hth hkey (bkt_hs5 hth) θ hfac hcLoc
+    hth hkey θ hfac hcLoc
   rw [hcomp]
   dsimp only [BallsToSlots.KickTree.Params.preferredSlot]
   rw [Equiv.apply_symm_apply]
@@ -156,6 +157,61 @@ private theorem isKWise_snd {A B X Y : Type*} [Fintype A] [Nonempty A] [Fintype 
     IsKWiseIndependentHash k (fun p : A × B => h p.2) :=
   (isKWise_fst hh).comp_seedEquiv (Equiv.prodComm A B)
 
+private abbrev BotSeed (n₂ n₂₄ : ℕ) : Type :=
+  (Fin n₂ → Fin (2 ^ 60)) × (Fin (2 ^ 30) → Fin (2 ^ 30)) ×
+    (Fin n₂₄ → Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * 10) 2).capBits))
+
+private def botH2 {n₂ n₂₄ : ℕ} : BotSeed n₂ n₂₄ → Fin n₂ → Fin (2 ^ 60)
+  | (h2, _, _) => h2
+
+private def botHMid {n₂ n₂₄ : ℕ} : BotSeed n₂ n₂₄ → Fin (2 ^ 30) → Fin (2 ^ 30)
+  | (_, hMid, _) => hMid
+
+private def botHCap {n₂ n₂₄ : ℕ} :
+    BotSeed n₂ n₂₄ → Fin n₂₄ → Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * 10) 2).capBits)
+  | (_, _, hCap) => hCap
+
+private def botH0 {n₂ n₂₄ : ℕ} :
+    Fin 7 → BotSeed n₂ n₂₄ → Fin (2 ^ nrHalfLow (6 * 10)) → Fin (2 ^ nrHalfHigh (6 * 10)) :=
+  fun _ b x => Fin.cast (congrArg (2 ^ ·) (by decide : nrHalfHigh (6 * 10) = 30).symm)
+    (botHMid b (Fin.cast (congrArg (2 ^ ·) (by decide : nrHalfLow (6 * 10) = 30)) x))
+
+private def botH1 {n₂ n₂₄ : ℕ} :
+    Fin 7 → BotSeed n₂ n₂₄ → Fin (2 ^ nrHalfHigh (6 * 10)) → Fin (2 ^ nrHalfLow (6 * 10)) :=
+  fun _ b x => Fin.cast (congrArg (2 ^ ·) (by decide : nrHalfLow (6 * 10) = 30).symm)
+    (botHMid b (Fin.cast (congrArg (2 ^ ·) (by decide : nrHalfHigh (6 * 10) = 30)) x))
+
+private theorem expect_cubbySnapshotProbeBound_10_2 {n₂ n₂₄ : ℕ} {α : Type*} [DecidableEq α]
+    {S : Finset α} (hS_le : #S ≤ 2 ^ (6 * 10)) {x : α} (hx : x ∉ S)
+    (inPreOf : α → Fin n₂) (uSlotOf : α → Fin (2 ^ (6 * 10)))
+    (hinj_pair : ∀ a ∈ insert x S, ∀ b ∈ insert x S,
+      inPreOf a = inPreOf b → uSlotOf a = uSlotOf b → a = b)
+    (capArgOf : α → Fin n₂₄) (hinj_cap : Set.InjOn capArgOf (S : Set α)) :
+    𝔼 θ : Fin 23 → BotSeed n₂ n₂₄,
+      ((BallsToSlots.KickTree.standardParams (6 * 10) 2).snapshotProbeBound
+        (botCubbyHash 10 2 inPreOf uSlotOf capArgOf botH2 botH0 botH1 botH0 botHCap θ)
+          S x : ℝ) ≤
+      164 * (max (Nat.iterLog (2 + 1) (2 ^ (6 * 10))) 1 : ℝ) := by
+  have hh2 : IsKWiseIndependentHash 3 (botH2 (n₂ := n₂) (n₂₄ := n₂₄)) :=
+    isKWise_fst (isKWiseIndependentHash_id 3)
+  have hhMid3 : IsKWiseIndependentHash 3 (botHMid (n₂ := n₂) (n₂₄ := n₂₄)) :=
+    isKWise_snd (isKWise_fst (isKWiseIndependentHash_id 3))
+  have hhMid2 : IsKWiseIndependentHash 2 (botHMid (n₂ := n₂) (n₂₄ := n₂₄)) :=
+    hhMid3.mono (by decide)
+  have hh₀ : ∀ r, IsKWiseIndependentHash 2 (botH0 (n₂ := n₂) (n₂₄ := n₂₄) r) := fun _ =>
+    (hhMid2.comp (finCongr (congrArg (2 ^ ·) (by decide : nrHalfLow 60 = 30))).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) (by decide : nrHalfHigh 60 = 30).symm))
+  have hh₁ : ∀ r, IsKWiseIndependentHash 3 (botH1 (n₂ := n₂) (n₂₄ := n₂₄) r) := fun _ =>
+    (hhMid3.comp (finCongr (congrArg (2 ^ ·) (by decide : nrHalfHigh 60 = 30))).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) (by decide : nrHalfLow 60 = 30).symm))
+  have hh₂ : ∀ r, IsKWiseIndependentHash 3 (botH0 (n₂ := n₂) (n₂₄ := n₂₄) r) := fun _ =>
+    (hhMid3.comp (finCongr (congrArg (2 ^ ·) (by decide : nrHalfLow 60 = 30))).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) (by decide : nrHalfHigh 60 = 30).symm))
+  have hhCap : IsKWiseIndependentHash 2 (botHCap (n₂ := n₂) (n₂₄ := n₂₄)) :=
+    isKWise_snd (isKWise_snd (isKWiseIndependentHash_id 2))
+  exact expect_cubbySnapshotProbeBound_bot_le (by decide) 2 hS_le hx inPreOf uSlotOf hinj_pair
+    capArgOf hinj_cap botH2 hh2 botH0 botH1 botH0 hh₀ hh₁ hh₂ botHCap hhCap
+
 /-- Nontrivial `expect_cubbySnapshotProbeBound_bot_le` check at `ell = 10, k' = 2` on `S = {0}`
 and `x = 1`. -/
 theorem test_expect_cubbySnapshotProbeBound_bot_le :
@@ -177,26 +233,24 @@ theorem test_expect_cubbySnapshotProbeBound_bot_le :
     𝔼 θ : Fin 23 → Bot,
       ((BallsToSlots.KickTree.standardParams (6 * ell) k').snapshotProbeBound
         (botCubbyHash ell k' id (fun _ => 0) id h2 h₀ h₁ h₀ hCap θ) {0} 1 : ℝ) ≤
-      164 * (max (Nat.iterLog (k' + 1) (2 ^ (6 * ell))) 1 : ℝ) := by
-  intro ell k' capB Bot hlow hhigh h2 h₀ h₁ hCap
-  have hh2 : IsKWiseIndependentHash 3 h2 := isKWise_fst (isKWiseIndependentHash_id 3)
-  have hhMid3 : IsKWiseIndependentHash 3 (fun b : Bot => b.2.1) :=
-    isKWise_snd (isKWise_fst (isKWiseIndependentHash_id 3))
-  have hhMid2 : IsKWiseIndependentHash 2 (fun b : Bot => b.2.1) := hhMid3.mono (by decide)
-  have hh₀ : ∀ r, IsKWiseIndependentHash 2 (h₀ r) := fun _ =>
-    (hhMid2.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
-      (finCongr (congrArg (2 ^ ·) hhigh.symm))
-  have hh₁ : ∀ r, IsKWiseIndependentHash 3 (h₁ r) := fun _ =>
-    (hhMid3.comp (finCongr (congrArg (2 ^ ·) hhigh)).injective).map_equiv
-      (finCongr (congrArg (2 ^ ·) hlow.symm))
-  have hh₂ : ∀ r, IsKWiseIndependentHash 3 (h₀ r) := fun _ =>
-    (hhMid3.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
-      (finCongr (congrArg (2 ^ ·) hhigh.symm))
-  have hhCap : IsKWiseIndependentHash 2 hCap :=
-    isKWise_snd (isKWise_snd (isKWiseIndependentHash_id 2))
-  refine expect_cubbySnapshotProbeBound_bot_le (by decide) k' (S := {0})
-    (by simpa using Nat.one_le_two_pow) (x := 1) (by decide) id (fun _ => 0)
-    (fun a _ b _ h _ => h) id (Set.injOn_id _) h2 hh2 h₀ h₁ h₀ hh₀ hh₁ hh₂ hCap hhCap
+      164 * (max (Nat.iterLog (k' + 1) (2 ^ (6 * ell))) 1 : ℝ) :=
+  expect_cubbySnapshotProbeBound_10_2 (n₂ := 2) (n₂₄ := 2)
+    (by simp) (by decide) id (fun _ => 0)
+    (fun a _ b _ h _ => h) id (Set.injOn_id _)
+
+-- `expect_cubbySnapshotProbeBound_bot_le` requires `InjOn capArgOf S` on the 2-element set
+-- `S = {0, 1}` without excluding collisions between `x = 2 ∉ S` and `0 ∈ S`.
+example :
+    let capArgOf : Fin 3 → Fin 2 := fun i => if i = 1 then 1 else 0
+    𝔼 θ : Fin 23 → BotSeed 3 2,
+      ((BallsToSlots.KickTree.standardParams (6 * 10) 2).snapshotProbeBound
+        (botCubbyHash 10 2 id (fun _ => 0) capArgOf botH2 botH0 botH1 botH0 botHCap θ)
+          {0, 1} 2 : ℝ) ≤
+      164 * (max (Nat.iterLog (2 + 1) (2 ^ (6 * 10))) 1 : ℝ) :=
+  expect_cubbySnapshotProbeBound_10_2 (n₂ := 3) (n₂₄ := 2)
+    (by decide) (by decide) id (fun _ => 0) (fun a _ b _ h _ => h)
+    (fun i => if i = 1 then 1 else 0)
+    (by intro a ha b hb hab; fin_cases a <;> fin_cases b <;> simp_all)
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeNRProbeBound
 

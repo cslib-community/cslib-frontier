@@ -47,8 +47,8 @@ theorem sameComponent_mergeGraph_iff_join {G : Graph} (h k : Dart G)
   have hj (d f : Dart G)
       (he : (e d).vertex = (e f).vertex) : join (key d) = join (key f) := by
     rw [vertex_mergeDartEquiv, vertex_mergeDartEquiv,
-      Function.update_id_apply_eq_iff] at he
-    apply (Function.update_id_apply_eq_iff _ _ _ _).mpr
+      Cslib.ForMathlib.Function.update_id_apply_eq_iff] at he
+    apply (Cslib.ForMathlib.Function.update_id_apply_eq_iff _ _ _ _).mpr
     rcases he with he | ⟨hd, hf⟩ | ⟨hd, hf⟩
     · exact Or.inl (hvertex d f he)
     · exact Or.inr (Or.inl ⟨hvertex d h hd, hvertex f k hf⟩)
@@ -71,7 +71,8 @@ theorem sameComponent_mergeGraph_iff_join {G : Graph} (h k : Dart G)
           simpa only [e, ← mergeDartEquiv_reverse, Equiv.symm_apply_apply] using
             congrArg join ((hkey d d.reverse).mpr (sameComponent_reverse hG d))) hc
     change join (key (e.symm (e a))) = join (key (e.symm (e b))) at hh
-    simp only [e.symm_apply_apply, join, Function.update_id_apply_eq_iff, hkey] at hh
+    simp only [e.symm_apply_apply, join, Cslib.ForMathlib.Function.update_id_apply_eq_iff,
+      hkey] at hh
     rcases hh with hh | ⟨ha, hb⟩ | ⟨ha, hb⟩
     · exact Or.inl hh
     · exact Or.inr (Or.inl ⟨ha, hb.symm⟩)

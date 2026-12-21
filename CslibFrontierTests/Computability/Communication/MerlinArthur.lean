@@ -7,28 +7,27 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Communication.MerlinArthur
-import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.Communication.MerlinArthur
 import Mathlib.Tactic.NormNum
 
 /-!
 # Client tests for Merlin–Arthur communication complexity
 
-Verifies concrete non-vacuity witnesses for `MAProtocol` (both an explicit 1-proof-bit, 2-comm-bit
+Verifies concrete non-vacuity witnesses for `MAProtocol`: an explicit 1-proof-bit, 2-comm-bit
 zero-error protocol for 2-bit set intersection and a soundness counterexample for an always-accept
-protocol), Klauck's disjointness tradeoff, Aaronson–Wigderson upper bounds, and the equality bound.
+protocol on 1-bit disjointness.
 -/
 
-open Cslib Cslib.Communication
+set_option linter.privateModule false
 
-public section
+open Cslib Cslib.Communication
 
 namespace CslibFrontierTests.Computability.Communication.MerlinArthur
 
 /-- Explicit 1-proof-bit, 2-comm-bit zero-error `MA₁` protocol for 2-bit set intersection
 `fun x y => !disjointness x y`: Merlin sends the intersecting coordinate `w 0`, Alice and Bob each
 send their bit at that coordinate. -/
-noncomputable def intersect2MA : MAProtocol (BitString 2) (BitString 2) where
+private noncomputable def intersect2MA : MAProtocol (BitString 2) (BitString 2) where
   proofBits := 1
   verifier w :=
     let idx : Fin 2 := if w 0 then 1 else 0
@@ -106,19 +105,5 @@ example :
     simp [M, MAProtocol.acceptProb, PMF.toOuterMeasure_pure_apply]
   rw [hacc] at hle
   norm_num at hle
-
-/-- Concrete instantiation of the Aaronson–Wigderson `MA₁` upper bound and `MA` equality bound. -/
-example :
-    MAProtocol.ecomplexity (1 / 3) (equality : BitString 1 → BitString 1 → Bool) ≤ 2 ∧
-    MAProtocol.ecomplexityOneSided (1 / 3)
-      (disjointness : BitString 4 → BitString 4 → Bool) ≤ 64 ∧
-    MAProtocol.coEcomplexity (1 / 3)
-      (disjointness : BitString 8 → BitString 8 → Bool) ≤ 5 := by
-  refine ⟨MAProtocol.ecomplexity_equality_le 1, ?_, ?_⟩
-  · have hs : Nat.sqrt 4 = 2 := by rw [show (4 : ℕ) = 2 * 2 from rfl, Nat.sqrt_eq]
-    have hc : Nat.clog 2 5 = 3 := by decide
-    exact (MAProtocol.ecomplexityOneSided_disjointness_le 4).trans (by rw [hs, hc]; norm_num)
-  · have hc : Nat.clog 2 8 = 3 := by decide
-    exact (MAProtocol.coEcomplexity_disjointness_le (by norm_num) 8).trans (by rw [hc]; norm_num)
 
 end CslibFrontierTests.Computability.Communication.MerlinArthur

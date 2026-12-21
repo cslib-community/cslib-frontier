@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
@@ -37,22 +38,39 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.Encoding.NativeEncode
 
-open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpace QueryReplay
+open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput QueryReplay
 
-variable {k s : ℕ} {Q : Type} [Finite Q]
+variable {k s : ℕ} {Q : Type}
 
 /-- Runtime block width, success tag and explicit returned local data. FAIL also retains its
 buffers, so its fixed-width serialized output has an actual encoded space charge. -/
-abbrev Args (k : ℕ) (Q : Type) := ℕ × Bool × RawResult k Q
+structure Args (k : ℕ) (Q : Type) where
+  /-- Runtime block width in cells. -/
+  width : ℕ
+  /-- Outer success tag (`true` for a valid view, `false` for FAIL). -/
+  success : Bool
+  /-- Decoded explicit local replay data (retained even on FAIL to charge output space). -/
+  raw : RawResult k Q
 
-/-- Binary width and head residues, finite control tags and explicit framed cell lists. -/
-@[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encProd encNat (encProd encBool (encRawResult (k := k) (Q := Q)))
+section
+
+variable [Finite Q]
+
+noncomputable section
+
+/-- Binary encoding of `(width, (success, raw))`: framed binary block width (`encNat`), framed
+outer success tag (`encBool`), and explicit decoded local data (`encRawResult`). -/
+enc_structure encArgs : Args k Q where
+  width : encNat, success : encBool, raw : (encRawResult (k := k) (Q := Q))
+
+end
+
+end
 
 /-- Exactly three blocks on every tape. A rejected call returns the empty word. -/
 @[expose] def valid (a : Args k Q) : Bool :=
-  let (b, _, (_, _, _, cells)) := a
-  (List.ofFn fun tape : Fin k => decide ((cells tape).length = 3 * b)).all id
+  let (_, _, _, cells) := a.raw
+  (List.ofFn fun tape : Fin k => decide ((cells tape).length = 3 * a.width)).all id
 
 /-- Fixed-width little-endian binary word. It reads bits directly without allocating a power. -/
 @[expose] def word (b n : ℕ) : List Bool :=
@@ -76,13 +94,12 @@ abbrev Args (k : ℕ) (Q : Type) := ℕ × Bool × RawResult k Q
 /-- Serialize a success or FAIL using the existing fixed layout. FAIL blanks every payload
 bit by streaming the charged payload, rather than allocating an uncharged width-sized word. -/
 @[expose] def serialize (e : Q ≃ Fin s) (a : Args k Q) : List Bool :=
-  let (b, success, raw) := a
-  if valid a then success :: (payload e b raw).map (fun bit => success && bit) else []
+  if valid a then a.success :: (payload e a.width a.raw).map (fun bit => a.success && bit) else []
 
 private theorem finiteAppend {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {n : ℕ} {f : Fin n → α → List Bool}
-    (hf : ∀ i, ComputableInSpace (f i) enc (encList encBool) S) :
-    ComputableInSpace (fun a => (List.ofFn fun i => f i a).flatten)
+    (hf : ∀ i, ComputableInSpaceWithOutput (f i) enc (encList encBool) S) :
+    ComputableInSpaceWithOutput (fun a => (List.ofFn fun i => f i a).flatten)
       enc (encList encBool) S := by
   induction n with
   | zero => exact (budget_const []).of_enc_eq fun _ => rfl
@@ -91,20 +108,20 @@ private theorem finiteAppend {α : Type} {enc : α ↪ List Bool} {S : α → �
     simp only [List.ofFn_succ, List.flatten_cons]
 
 /-- Binary width metadata pays the fixed-width head word, including at tape count zero. -/
-theorem word_inSpace : ComputableInSpace (fun q : ℕ × ℕ => word q.1 q.2)
+theorem word_inSpace : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => word q.1 q.2)
     (encProd encNat encNat) (encList encBool)
     (fun q => (encProd encNat encNat q).length) := by
   have h := budget_prod (budget_comp_linear natSize (fst encNat encNat)) (snd encNat encNat)
   have hwidth (q : ℕ × ℕ) : q.1.size ≤ (encProd encNat encNat q).length := by
     enc_len [← length_encNat_eq_size]
-  refine (budget_comp ComputableInSpace.lowBits_inSpace h
+  refine (budget_comp ComputableInSpaceWithOutput.lowBits_inSpace h
     ((BigOLe.of_le hwidth).add h.length_le)).of_enc_eq fun q => ?_
   rw [Cslib.BitString.lowBits_eq_ofFn]
   rfl
 
-private theorem cellWord_inSpace : ComputableInSpace cellWord encNat (encList encBool)
+private theorem cellWord_inSpace : ComputableInSpaceWithOutput cellWord encNat (encList encBool)
     (fun n => (encNat n).length) := by
-  refine (by space : ComputableInSpace (fun n : ℕ =>
+  refine (by space : ComputableInSpaceWithOutput (fun n : ℕ =>
     if n = 1 then [true, false] else if n = 2 then [true, true] else [false, false])
     encNat (encList encBool) fun n => (encNat n).length).of_enc_eq fun n => ?_
   by_cases h1 : n = 1 <;> by_cases h2 : n = 2 <;> simp [cellWord, cellOfCode, h1, h2, encodeCell]
@@ -119,9 +136,10 @@ private theorem foldl_cells (cells : List ℕ) (out : List Bool) :
 
 /-- Cell conversion streams the supplied list, so malformed short buffers never cause padding
 up to the requested block width. -/
-theorem windowWord_inSpace : ComputableInSpace windowWord (encList encNat) (encList encBool)
+theorem windowWord_inSpace :
+    ComputableInSpaceWithOutput windowWord (encList encNat) (encList encBool)
     (fun cells => (encList encNat cells).length) := by
-  have hid : ComputableInSpace (fun l : List ℕ => l) (encList encNat) (encList encNat)
+  have hid : ComputableInSpaceWithOutput (fun l : List ℕ => l) (encList encNat) (encList encNat)
       (fun l => (encList encNat l).length) := of_inO ComputableInDegree.id'.inO_one
   have hs := budget_listAppend (fst (encList encBool) encNat)
     (budget_comp_linear cellWord_inSpace (snd (encList encBool) encNat))
@@ -140,17 +158,23 @@ theorem windowWord_inSpace : ComputableInSpace windowWord (encList encNat) (encL
     have h := hstate cells i hi.le
     have hv := length_le_encList_of_mem encNat (List.getElem_mem hi)
     enc_len
-  have h := ComputableInSpace.foldl hid
+  have h := ComputableInSpaceWithOutput.foldl hid
     (budget_const (Bs := fun cells => (encList encNat cells).length) []) hs hspace hstate
   refine h.weaken (.of_le_linear 64 64 fun _ => by omega) |>.of_enc_eq ?_
   intro cells
   simp only [foldl_cells, List.nil_append]
 
-private theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q))
+section
+
+variable [Finite Q]
+
+private theorem valid_inSpace : ComputableInSpaceWithOutput (valid (k := k) (Q := Q))
     encArgs encBool (fun a => (encArgs a).length) := by
   classical
-  have htuple : ComputableInSpace
-      (fun a : Args k Q => fun i : Fin k => decide ((a.2.2.2.2.2 i).length = 3 * a.1))
+  have htuple : ComputableInSpaceWithOutput
+      (fun a : Args k Q => fun i : Fin k =>
+        let (_, _, _, cells) := a.raw
+        decide ((cells i).length = 3 * a.width))
       encArgs (encPi (Index := Fin k) encBool) fun a => (encArgs a).length :=
     pi_linear fun _ => by space
   exact (budget_finite (encC := encBool)
@@ -158,7 +182,7 @@ private theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q))
 
 /-- All data fields are serialized in native space linear in their actual encodings. -/
 theorem payload_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (fun a : ℕ × RawResult k Q => payload e a.1 a.2)
+    ComputableInSpaceWithOutput (fun a : ℕ × RawResult k Q => payload e a.1 a.2)
       (encProd encNat (encRawResult (k := k) (Q := Q))) (encList encBool)
       (fun a => (encProd encNat (encRawResult (k := k) (Q := Q)) a).length) := by
   classical
@@ -181,31 +205,32 @@ theorem payload_inSpace (e : Q ≃ Fin s) :
 /-- Both tag branches have a native linear-space certificate. The FAIL branch streams the
 retained payload; it cannot create a width-sized word from binary width metadata alone. -/
 theorem serialize_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (serialize e : Args k Q → List Bool) encArgs (encList encBool)
+    ComputableInSpaceWithOutput (serialize e : Args k Q → List Bool) encArgs (encList encBool)
       (fun a => (encArgs a).length) := by
   classical
-  have htag : ComputableInSpace (fun a : Args k Q => a.2.1) encArgs encBool
+  have htag : ComputableInSpaceWithOutput (fun a : Args k Q => a.success) encArgs encBool
       fun a => (encArgs a).length := by space
   have := payload_inSpace (k := k) e
-  have hpayload : ComputableInSpace (fun a : Args k Q => payload e a.1 a.2.2)
+  have hpayload : ComputableInSpaceWithOutput (fun a : Args k Q => payload e a.width a.raw)
       encArgs (encList encBool) fun a => (encArgs a).length := by space
   -- Mapping the tag over a Boolean word is a fixed Boolean operation, not a lookup on words.
-  have hmap := ComputableInSpace.mapWith
+  have hmap := ComputableInSpaceWithOutput.mapWith
     (enc := encBool) (encP := encBool) (encK := encBool)
     (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
       (budget_id (.refl _))) htag hpayload
-  have hmap' : ComputableInSpace
-      (fun a : Args k Q => (payload e a.1 a.2.2).map (fun bit => a.2.1 && bit))
+  have hmap' : ComputableInSpaceWithOutput
+      (fun a : Args k Q => (payload e a.width a.raw).map (fun bit => a.success && bit))
       encArgs (encList encBool) (fun a => (encArgs a).length) := by
     refine hmap.weaken ?_
     obtain ⟨c, hc⟩ := hpayload.length_le
     refine .of_le_linear (32 * (c + 1)) (32 * (c + 1)) fun a => ?_
-    have hm : (encList encBool ((payload e a.1 a.2.2).map (fun bit => a.2.1 && bit))).length =
-        (encList encBool (payload e a.1 a.2.2)).length := by
+    have hm :
+        (encList encBool ((payload e a.width a.raw).map (fun bit => a.success && bit))).length =
+        (encList encBool (payload e a.width a.raw)).length := by
       simp [length_encList, List.map_map, Function.comp_def, encBool_apply]
-    simp only [hm, show (encBool a.2.1).length = 1 from rfl]
-    have hmax : listMax (fun p : Bool => (encProd encBool encBool (a.2.1, p)).length)
-        (payload e a.1 a.2.2) ≤ 4 := listMax_le fun _ _ => by simp [encBool_apply]
+    simp only [hm, show (encBool a.success).length = 1 from rfl]
+    have hmax : listMax (fun p : Bool => (encProd encBool encBool (a.success, p)).length)
+        (payload e a.width a.raw) ≤ 4 := listMax_le fun _ _ => by simp [encBool_apply]
     have hc' := hc a
     nlinarith
   have := valid_inSpace (k := k) (Q := Q)
@@ -213,10 +238,12 @@ theorem serialize_inSpace (e : Q ≃ Fin s) :
 
 /-- Raw-word output composes directly with the native parser's `encBits` input. -/
 theorem serialize_bits_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (serialize e : Args k Q → List Bool) encArgs encBits
+    ComputableInSpaceWithOutput (serialize e : Args k Q → List Bool) encArgs encBits
       (fun a => (encArgs a).length) :=
   (budget_comp_linear (f := serialize e) (g := fun l : List Bool => l)
     listToBits (serialize_inSpace e)).of_enc_eq fun _ => rfl
+
+end
 
 /-- Direct bit access uses the semantic codec's little-endian convention. -/
 theorem word_encodeResidue {b : ℕ} [NeZero b] (n : ℕ) :
@@ -236,11 +263,10 @@ private theorem windowWord_encode {b : ℕ} (cells : List ℕ)
     List.map_ofFn]
   rfl
 
-omit [Finite Q] in
 /-- Canonical window buffers serialize exactly as the existing positive-width codec. Head
 residues may be arbitrary naturals: runtime modular reduction agrees with `RawResult.toView`. -/
 theorem payload_eq_encodePayload (e : Q ≃ Fin s) {b : ℕ} [NeZero b]
-    (raw : RawResult k Q) (hvalid : valid (b, true, raw) = true) :
+    (raw : RawResult k Q) (hvalid : valid ⟨b, true, raw⟩ = true) :
     payload e b raw = List.ofFn (encodePayload e (raw.toView b)) := by
   rcases raw with ⟨control, residues, track, cells⟩
   have hlen (i : Fin k) : (cells i).length = 3 * b :=
@@ -263,22 +289,20 @@ theorem payload_eq_encodePayload (e : Q ≃ Fin s) {b : ℕ} [NeZero b]
   simp only [payload, RawResult.toView, encodePayload, List.ofFn_fin_append, List.append_assoc]
   rw [hh, hw]
 
-omit [Finite Q] in
 /-- Successful serialization preserves the outer tag and every field of the semantic codec. -/
 theorem serialize_some (e : Q ≃ Fin s) {b : ℕ} [NeZero b] (raw : RawResult k Q)
-    (hvalid : valid (b, true, raw) = true) :
-    serialize e (b, true, raw) = List.ofFn (encode e (some (raw.toView b))) := by
+    (hvalid : valid ⟨b, true, raw⟩ = true) :
+    serialize e ⟨b, true, raw⟩ = List.ofFn (encode e (some (raw.toView b))) := by
   unfold width
   simp only [serialize, hvalid, ↓reduceIte, Bool.true_and, List.map_id_fun', id_eq,
     payload_eq_encodePayload e raw hvalid, encode, List.ofFn_succ]
   rfl
 
-omit [Finite Q] in
 /-- FAIL is encoded at the same paid width; its buffers remain part of the caller's input. -/
 theorem serialize_fail (e : Q ≃ Fin s) {b : ℕ} [NeZero b] (raw : RawResult k Q)
-    (hvalid : valid (b, false, raw) = true) :
-    serialize e (b, false, raw) = List.ofFn (encode (k := k) (b := b) e none) := by
-  have hv : valid (b, true, raw) = true := hvalid
+    (hvalid : valid ⟨b, false, raw⟩ = true) :
+    serialize e ⟨b, false, raw⟩ = List.ofFn (encode (k := k) (b := b) e none) := by
+  have hv : valid ⟨b, true, raw⟩ = true := hvalid
   have hp := payload_eq_encodePayload e raw hv
   unfold width
   simp only [serialize, hvalid, ↓reduceIte, Bool.false_and, hp, List.map_ofFn,

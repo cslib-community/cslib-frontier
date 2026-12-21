@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Dictatorship
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
-import Mathlib.Topology.Connected.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -55,7 +54,10 @@ public section
 
 namespace Cslib.GameTheory.FacilityLocation
 
-open SimpleGraph SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
+open Cslib.ForMathlib.SimpleGraph.Walk.IsCycle (edge_eq_or_eq_of_fst_eq)
+open Cslib.ForMathlib.SimpleGraph.MetricGraph.IsShortestCycle (dist_circleMap_lt_dist_edgePoint)
+open Cslib.ForMathlib.Function (update_induction)
 
 /-! ### Coalition strategyproofness and agent merging -/
 
@@ -92,7 +94,7 @@ private theorem coalition_sp {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι 
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof) (S : Finset ι) (a b : G)
     (x : ι → G) (hx : ∀ i ∈ S, x i = a) :
     dist a (f x) ≤ dist a (f fun i => if i ∈ S then b else x i) := by
-  refine Function.update_induction (P := fun z => dist a (f x) ≤ dist a (f z)) le_rfl ?_
+  refine update_induction (P := fun z => dist a (f x) ≤ dist a (f z)) le_rfl ?_
   intro z _ hz i hzi hne
   have hiS : i ∈ S := by by_contra h; exact hne (by simp [hzi, h])
   have hstep := (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp z i b
@@ -466,9 +468,9 @@ private theorem edgePoint_close_interior_dart
   have hfar (u : V) : ε ≤ dist (edgePoint d ⟨t, ht0.le, ht1.le⟩ : MetricGraph W) (vertex u) := by
     rw [_root_.dist_comm, dist_vertex_edgePoint]
     exact le_min (by linarith [min_le_left (t * W.weight d.edge) ((1 - t) * W.weight d.edge),
-        vertexDist_nonneg W.weight_nonneg (G := W.graph) u d.fst])
+        ENNReal.toReal_nonneg (a := vertexDist W.graph W.weight u d.fst)])
       (by linarith [min_le_right (t * W.weight d.edge) ((1 - t) * W.weight d.edge),
-        vertexDist_nonneg W.weight_nonneg (G := W.graph) u d.snd])
+        ENNReal.toReal_nonneg (a := vertexDist W.graph W.weight u d.snd)])
   revert hdy_lt
   induction y using MetricGraph.ind with
   | vertex u => exact fun h => absurd h (hfar u).not_gt
@@ -875,8 +877,8 @@ private theorem edgePoint_at_cycle_vertex_cases
         exact Or.inl ⟨1, Or.inl rfl, fun u => by rw [one_mul]; exact hfull.2 u⟩
       · right
         have hnot : d'.edge ∉ c.edges := fun hm =>
-          (hs.1.edge_eq_or_eq_of_fst_eq hd₁_fst hd₂_fst hd'_fst hd₁₂ hd₁_mem hd₂_mem hm).elim h1 h2
-        exact hs.dist_circleMap_lt_dist_edgePoint hv'_sup hd'_fst hnot t' ht'0
+          (edge_eq_or_eq_of_fst_eq hs.1 hd₁_fst hd₂_fst hd'_fst hd₁₂ hd₁_mem hd₂_mem hm).elim h1 h2
+        exact dist_circleMap_lt_dist_edgePoint hs hv'_sup hd'_fst hnot t' ht'0
           (mul_lt_of_lt_one_left (W.dart_weight_pos d') ht'1) hsum
 
 /-! ### Extension steps along vertices and edge interiors -/

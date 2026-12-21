@@ -11,13 +11,14 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.WordGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.ValueGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -66,19 +67,6 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeATM
 
-/-- A polynomial-space certificate gives one tidy machine within a monotone polynomial space bound
-and some time. -/
-private theorem tidy_of_polySpace {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {f : α → β} (h : ComputableInPolySpace f encIn encOut) :
-    ∃ (c d : ℕ) (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State)
-      (t : α → ℕ), ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encOut (f a)) (t a)
-        (c * ((encIn a).length + 1) ^ d) := by
-  obtain ⟨t, s, hs, hc, -⟩ := h
-  obtain ⟨c₀, k, State, hfin, tm, htm⟩ := hc.exists_computableTidilyInTimeAndSpace
-  have hp : PolynomiallyBounded fun n => c₀ * (s n + 1) := by fun_prop
-  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
-  exact ⟨c, d, k, State, hfin, tm, _, fun a => (htm a).mono le_rfl (hcd _)⟩
-
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **Word games with a polynomial-space update are in `APSPACE`.** Let the initial position `I a`
@@ -98,8 +86,17 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
     (hends : ∀ a, ∃ n, WordGame.Ends U n (I a))
     (hA : ∀ a, a ∈ A ↔ WordGame.Wins U (I a)) : A ∈ APSPACE enc := by
   classical
-  obtain ⟨cI, dI, kI, SI, _, TI, tI, hTI⟩ := tidy_of_polySpace hI
-  obtain ⟨cU, dU, kU, SU, _, TU, tU, hTU⟩ := tidy_of_polySpace hF
+  have norm {γ : Type} {e : γ ↪ List Bool} {f : γ → List Bool}
+      (h : ComputableInPolySpace f e encBits) : ∃ (c d k : ℕ) (S : Type) (_ : Finite S)
+        (tm : MultiTapeTM k Bool S) (t : γ → ℕ), ∀ a,
+          tm.ComputesTidilyInTimeAndSpace (e a) (f a) (t a) (c * ((e a).length + 1) ^ d) := by
+    obtain ⟨_, s, hs, hc, -⟩ := h
+    obtain ⟨c₀, -, _, _, hfin, tm, htm⟩ := Internal.NormalForm.exactBounds hc
+    obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp
+      (by fun_prop : PolynomiallyBounded fun n => c₀ * (s n + 1))
+    exact ⟨c, d, _, _, hfin, tm, _, fun a => (htm a).mono le_rfl (hcd _)⟩
+  obtain ⟨cI, dI, kI, SI, _, TI, tI, hTI⟩ := norm hI
+  obtain ⟨cU, dU, kU, SU, _, TU, tU, hTU⟩ := norm hF
   -- the tapes: the position on `N`, the next position on `O`, a flag on `M`
   set K := kI + kU + 3 with hK
   let N : Fin K := ⟨0, by omega⟩
@@ -122,11 +119,9 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
       (fun _ _ ws' em => ws' = Function.update (fun _ => []) N (F p) ∧ em = []) t
       (cU * ((encPos p).length + 1) ^ dU + 3 * (encPos p).length + 7 * (F p).length + 5 * K +
         3 * kU + 40) := by
-    have hNm := (hTU p).onWords_extendTapes true heUi heUo
-    simp only [encBits_apply] at hNm
     exact ⟨_, (transformsTapes_frozenRound hNO hNM hOM
-      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hNm).mono le_rfl
-        (by omega)⟩
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial)
+      ((hTU p).onWords_extendTapes true heUi heUo)).mono le_rfl (by omega)⟩
   choose tp htp using hround
   -- a common time bound for the rounds of an instance, over the finitely many short words
   let tRw : List Bool → ℕ := Function.extend encPos tp 0
@@ -192,24 +187,20 @@ theorem mem_APSPACE_of_wins {A : Set α} {I : α → List Bool} {U : List Bool �
 section EXP
 
 open Circuits Circuits.Boolean Circuits.Boolean.Tableau Circuits.Boolean.Tableau.ValueGame
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- The time bound `c₁ * 2 ^ m + c₂` is at most `2 ^ (m + c₁ + c₂ + n)`. -/
 private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
     c₁ * 2 ^ m + c₂ ≤ 2 ^ (m + c₁ + c₂ + n) := by
-  have h₁ : c₁ < 2 ^ c₁ := Nat.lt_two_pow_self
-  have h₂ : c₂ < 2 ^ c₂ := Nat.lt_two_pow_self
-  have hX : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-  have hR : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  rw [pow_add, pow_add, pow_add]
-  have hPQ : 2 ^ c₁ + 2 ^ c₂ ≤ 2 ^ c₁ * 2 ^ c₂ + 1 := by nlinarith
-  nlinarith [Nat.mul_le_mul_left (2 ^ m * 2 ^ c₁ * 2 ^ c₂) hR]
+  have : c₁ * 2 ^ m + c₂ ≤ 2 ^ (c₁ + c₂) * 2 ^ m := by
+    nlinarith [Nat.one_le_two_pow (n := m), Nat.lt_two_pow_self (n := c₁ + c₂)]
+  nat_log
 
 /-- **`EXP ⊆ APSPACE`**: the circuit-value game on the tableau of an exponential-time decider is
 played in alternating polynomial space. -/
 theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   intro A hA
-  obtain ⟨d, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
+  obtain ⟨d, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
   have := Fintype.ofFinite State
   classical
   set n : α → ℕ := fun a => (enc a).length
@@ -219,17 +210,17 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   set M : α → ℕ := fun a => n a + numGates k State (T a)
   set Bs : α → ℕ := fun a => n a + E a
   have hin : (fun a => (enc a).length) ≼ Bs := .of_le fun a => by simp [Bs, n]
-  have hx : ComputableInSpace (fun a => enc a) enc (encList encBool) Bs :=
+  have hx : ComputableInSpaceWithOutput (fun a => enc a) enc (encList encBool) Bs :=
     ((budget_comp_linear (of_inO ComputableInDegree.bitsToList.inO_one)
       ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
         (encB := encBits) (g := fun a => enc a) fun _ => rfl)).weaken hin)
-  have hn : ComputableInSpace n enc encNat Bs := budget_length hx
-  have hE : ComputableInSpace E enc encNat Bs := by space
-  have hT : ComputableInSpace T enc encNat Bs :=
+  have hn : ComputableInSpaceWithOutput n enc encNat Bs := budget_length hx
+  have hE : ComputableInSpaceWithOutput E enc encNat Bs := by space
+  have hT : ComputableInSpaceWithOutput T enc encNat Bs :=
     budget_natPow_constBase 2 hE (.of_le fun a => by simp [Bs])
-  have hN : ComputableInSpace N enc encNat Bs :=
+  have hN : ComputableInSpaceWithOutput N enc encNat Bs :=
     outWire_inSpace (k := k) (State := State) hT hn
-  have hM : ComputableInSpace M enc encNat Bs := by
+  have hM : ComputableInSpaceWithOutput M enc encNat Bs := by
     have := blockSize_inSpace (k := k) (State := State) hT
     dsimp only [M, numGates]
     fun_prop
@@ -254,10 +245,8 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   · exact fun a => ⟨N a, ends_position (tm := tm) encClaim (enc a) (T a) (N a) (hNM a) true⟩
   · intro a
     have hnT : (enc a).length < 2 * T a := by
-      have : n a < 2 ^ n a := Nat.lt_two_pow_self
-      have : 2 ^ n a ≤ T a := Nat.pow_le_pow_right (by norm_num) (by simp only [E]; omega)
-      simp only [n] at *
-      omega
+      dsimp only [T, E, n]
+      nat_log
     have hle : c₁ * 2 ^ (enc a).length ^ d + c₂ ≤ T a := two_pow_bound _ _ _ _
     obtain ⟨-, hout⟩ := (htm a).runFrom_of_le hle
     refine Iff.trans ?_ (wins_position_outWire_iff (tm := tm) encClaim hnT).symm

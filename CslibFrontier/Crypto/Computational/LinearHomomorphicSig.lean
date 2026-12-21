@@ -117,8 +117,8 @@ instance instDecidableEqTaggedVec {q d m : ℕ} : DecidableEq (TaggedVec q d m) 
   fun u v =>
     if hdata : u.data = v.data then
       if hcoeff : u.coeff = v.coeff then isTrue (TaggedVec.ext hdata hcoeff)
-      else isFalse fun h => hcoeff (by cases h; rfl)
-    else isFalse fun h => hdata (by cases h; rfl)
+      else isFalse fun h => hcoeff (congrArg TaggedVec.coeff h)
+    else isFalse fun h => hdata (congrArg TaggedVec.data h)
 
 /-- Combine `k` `G₁`-signatures with scalar weights `α : Fin k → ZMod q`. -/
 @[expose] def combine {q k : ℕ} {G₁ : Type*} [AddCommGroup G₁] [Module (ZMod q) G₁]
@@ -259,7 +259,7 @@ theorem eq_sign_of_verify {P : Params G₁ G₂ GT q d m Id}
     (hnd : ∀ a : G₁, P.pair a P.g₂ = 0 → a = 0)
     {sk : ZMod q} {id : Id} {tv : TaggedVec q d m} {σ : G₁} :
     Verify P (pkGen P sk) id tv σ ↔ σ = sign P sk id tv := by
-  refine ⟨fun hσ => ?_, fun hσ => by rw [hσ]; exact verify_sign P sk id tv⟩
+  refine ⟨fun hσ => ?_, fun hσ => hσ ▸ verify_sign P sk id tv⟩
   have hdiff : P.pair (σ - sign P sk id tv) P.g₂ = 0 := by
     rw [map_sub, LinearMap.sub_apply, hσ, verify_sign P sk id tv, sub_self]
   exact sub_eq_zero.mp (hnd _ hdiff)

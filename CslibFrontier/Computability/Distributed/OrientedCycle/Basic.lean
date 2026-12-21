@@ -13,7 +13,6 @@ public import Mathlib.Logic.Function.DependsOn
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
 
 /-!
 # The LOCAL model on oriented cycles
@@ -305,9 +304,13 @@ theorem viewState_dependsOn (r : ℕ) : DependsOn (A.viewState r) (Set.Icc (-(r 
     intro w w' h
     have h' : ∀ j ∈ Set.Icc (-(r + 1 : ℕ) : ℤ) (r + 1 : ℕ), w j = w' j := h
     simp only [viewState]
-    congr 1 <;> exact ih fun j hj => h' _
-      ⟨by push_cast; linarith [hj.1],
-       by push_cast; linarith [hj.2]⟩
+    congr 1 <;> exact ih fun j ⟨h1, h2⟩ => h' _
+      ⟨by
+        push_cast
+        omega,
+       by
+        push_cast
+        omega⟩
 
 /-- The radius-`r` rule computed by `r` rounds of an algorithm. -/
 @[expose] def toLocalRule (r : ℕ) : LocalRule I O r where

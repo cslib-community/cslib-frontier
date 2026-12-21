@@ -38,6 +38,13 @@ one-wayness of the subset-sum public key.
 * **Non-coprime / divisibility collision boundary:** shared factors `q ∣ r * w i` when
   `¬ Nat.Coprime r q` cause distinct plaintexts to collide under `subsetSum (pubKey q r w)`
   (`subsetSum_pubKey_update_eq_of_dvd`).
+* **Superincreasing weight growth & overflow sharpness:** every superincreasing chain grows at
+  least exponentially (`Superincreasing.pow_le`, `Superincreasing.sum_add_one_ge_two_pow`,
+  `two_pow_le_of_sum_lt`), with `superincreasingPow n` achieving the tight threshold `2 ^ n - 1`
+  (`sum_superincreasingPow`); when `0 < q ≤ ∑ i, w i`, no ciphertext decrypts to the all-ones
+  plaintext for any multiplier `r` (`decrypt_allOnes_ne_of_le_sum`, via
+  `subsetSum_greedyDecode_le`), so `∑ w < q` cannot be relaxed, while valid parameters enforce
+  `0 < pubKey q r w i` (`pubKey_pos_of_valid`).
 
 ## Main definitions
 
@@ -47,6 +54,7 @@ one-wayness of the subset-sum public key.
 * `Cslib.Crypto.MerkleHellman.pubKey`: modular trapdoor public weights `(r * w i) % q`.
 * `Cslib.Crypto.MerkleHellman.decrypt`: trapdoor decryption via `ZMod q` multiplication by
   `(r : ZMod q)⁻¹` followed by `greedyDecode`.
+* `Cslib.Crypto.MerkleHellman.superincreasingPow`: canonical minimal weights `fun i => 2 ^ (i : ℕ)`.
 
 ## Main results
 
@@ -63,6 +71,19 @@ one-wayness of the subset-sum public key.
   disjoint ciphertexts when `subsetSum w m₁ + subsetSum w m₂ < q`.
 * `Cslib.Crypto.MerkleHellman.subsetSum_pubKey_update_eq_of_dvd`: plaintext collision on
   coordinate `i` whenever `q ∣ r * w i`.
+* `Cslib.Crypto.MerkleHellman.Superincreasing.pow_le`,
+  `Cslib.Crypto.MerkleHellman.Superincreasing.sum_add_one_ge_two_pow`,
+  `Cslib.Crypto.MerkleHellman.two_pow_le_of_sum_lt`: exponential lower bounds on weights, sums,
+  and valid moduli (`2 ^ n ≤ q`).
+* `Cslib.Crypto.MerkleHellman.superincreasing_superincreasingPow`,
+  `Cslib.Crypto.MerkleHellman.sum_superincreasingPow`: canonical minimal powers achieving
+  `∑ i, 2 ^ (i : ℕ) = 2 ^ n - 1`.
+* `Cslib.Crypto.MerkleHellman.pubKey_pos_of_valid`,
+  `Cslib.Crypto.MerkleHellman.pubKey_eq_of_mod_eq_one`: positivity of valid public weights and
+  unmasked identity when `r % q = 1` and every weight is below `q`.
+* `Cslib.Crypto.MerkleHellman.subsetSum_greedyDecode_le`,
+  `Cslib.Crypto.MerkleHellman.decrypt_allOnes_ne_of_le_sum`: greedy-sum upper bound and overflow
+  decryption failure on the all-ones plaintext whenever `0 < q ≤ ∑ i, w i`.
 
 ## Scope
 
@@ -271,5 +292,156 @@ theorem subsetSum_pubKey_update_eq_of_dvd {n : ℕ} {q r : ℕ} (w : Fin n → �
   · simp only [Function.update_of_ne hj]
 
 end Trapdoor
+
+section WeightGrowthAndSharpness
+
+private theorem sum_range_two_pow_add_one (m : ℕ) :
+    (∑ k ∈ Finset.range m, 2 ^ k) + 1 = 2 ^ m := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [Finset.sum_range_succ, Nat.add_right_comm, ih, pow_succ, Nat.mul_two]
+
+private theorem sum_filter_lt_two_pow {n : ℕ} (i : Fin n) :
+    ∑ j ∈ Finset.univ.filter (· < i), 2 ^ (j : ℕ) = ∑ k ∈ Finset.range (i : ℕ), 2 ^ k := by
+  refine Finset.sum_bij (fun j _ => (j : ℕ)) ?_ ?_ ?_ ?_
+  · intro j hj
+    exact Finset.mem_range.mpr (Finset.mem_filter.mp hj).2
+  · intro a _ b _ hab
+    exact Fin.ext hab
+  · intro k hk
+    have hkn : k < n := (Finset.mem_range.mp hk).trans i.isLt
+    exact ⟨⟨k, hkn⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hk⟩, rfl⟩
+  · intro _ _
+    rfl
+
+/-- Canonical minimal superincreasing weight vector `superincreasingPow n i = 2 ^ (i : ℕ)`. -/
+@[expose] def superincreasingPow (n : ℕ) (i : Fin n) : ℕ :=
+  2 ^ (i : ℕ)
+
+/-- `superincreasingPow n` is strictly superincreasing for every dimension `n`. -/
+theorem superincreasing_superincreasingPow (n : ℕ) :
+    Superincreasing (superincreasingPow n) := by
+  intro i
+  dsimp only [superincreasingPow]
+  rw [sum_filter_lt_two_pow]
+  have hsum := sum_range_two_pow_add_one (i : ℕ)
+  omega
+
+/-- Exact weight sum of `superincreasingPow n`: `∑ i, 2 ^ (i : ℕ) = 2 ^ n - 1`. -/
+theorem sum_superincreasingPow (n : ℕ) :
+    ∑ i : Fin n, superincreasingPow n i = 2 ^ n - 1 := by
+  have h := sum_range_two_pow_add_one n
+  rw [← Fin.sum_univ_eq_sum_range (fun k => 2 ^ k)] at h
+  simp only [superincreasingPow]
+  omega
+
+/-- Every superincreasing weight vector satisfies `2 ^ (i : ℕ) ≤ w i`. -/
+theorem Superincreasing.pow_le {n : ℕ} {w : Fin n → ℕ} (hw : Superincreasing w) (i : Fin n) :
+    2 ^ (i : ℕ) ≤ w i := by
+  obtain ⟨k, hk, hik⟩ : ∃ k < n, (i : ℕ) = k := ⟨i.val, i.isLt, rfl⟩
+  induction k using Nat.strong_induction_on generalizing i with
+  | ind k ih =>
+    subst hik
+    have hsum :
+        ∑ j ∈ Finset.univ.filter (· < i), 2 ^ (j : ℕ) ≤
+          ∑ j ∈ Finset.univ.filter (· < i), w j := by
+      refine Finset.sum_le_sum fun j hj => ?_
+      have hlt : (j : ℕ) < (i : ℕ) := (Finset.mem_filter.mp hj).2
+      exact ih (j : ℕ) hlt j (hlt.trans i.isLt) rfl
+    rw [sum_filter_lt_two_pow] at hsum
+    have hlt := hw i
+    have hpow := sum_range_two_pow_add_one (i : ℕ)
+    omega
+
+/-- Every superincreasing weight vector satisfies `2 ^ n ≤ ∑ i, w i + 1`. -/
+theorem Superincreasing.sum_add_one_ge_two_pow {n : ℕ} {w : Fin n → ℕ}
+    (hw : Superincreasing w) :
+    2 ^ n ≤ ∑ i : Fin n, w i + 1 := by
+  have hle : ∑ i : Fin n, superincreasingPow n i ≤ ∑ i : Fin n, w i :=
+    Finset.sum_le_sum fun i _ => hw.pow_le i
+  rw [sum_superincreasingPow] at hle
+  have hpos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+  omega
+
+/-- Any modulus `q` strictly exceeding a superincreasing weight sum must satisfy `2 ^ n ≤ q`,
+showing `q = 2 ^ n` is the minimum possible modulus. -/
+theorem two_pow_le_of_sum_lt {n q : ℕ} {w : Fin n → ℕ} (hw : Superincreasing w)
+    (hq : ∑ i : Fin n, w i < q) :
+    2 ^ n ≤ q := by
+  have h := hw.sum_add_one_ge_two_pow
+  omega
+
+/-- Every superincreasing weight `w i` in a valid parameter tuple `(w, q, r)` with `∑ w < q` and
+`Nat.Coprime r q` yields a strictly positive public key weight `0 < pubKey q r w i`. -/
+theorem pubKey_pos_of_valid {n q r : ℕ} {w : Fin n → ℕ} (hw : Superincreasing w)
+    (hq : ∑ i : Fin n, w i < q) (hr : Nat.Coprime r q) (i : Fin n) :
+    0 < pubKey q r w i := by
+  have hwi_pos : 0 < w i := lt_of_lt_of_le (Nat.two_pow_pos i) (hw.pow_le i)
+  have hwi_lt : w i < q := by
+    have hle : w i ≤ ∑ j : Fin n, w j :=
+      Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
+    exact lt_of_le_of_lt hle hq
+  have hndvd_w : ¬ q ∣ w i := Nat.not_dvd_of_pos_of_lt hwi_pos hwi_lt
+  have hndvd : ¬ q ∣ r * w i := fun hd => hndvd_w (hr.symm.dvd_of_dvd_mul_left hd)
+  exact Nat.pos_of_ne_zero (fun h0 => hndvd (Nat.dvd_of_mod_eq_zero h0))
+
+/-- When `r % q = 1` and every weight satisfies `w i < q`, the public key equals the private
+weight vector `w`. -/
+theorem pubKey_eq_of_mod_eq_one {n q r : ℕ} (w : Fin n → ℕ)
+    (hq : ∀ i, w i < q) (hr1 : r % q = 1) :
+    pubKey q r w = w := by
+  funext i
+  simp only [pubKey, Nat.mul_mod, hr1, one_mul, Nat.mod_mod]
+  exact Nat.mod_eq_of_lt (hq i)
+
+/-- General greedy-decoding weight bound: for every weight vector `w` and integer target `t`,
+`subsetSum w (greedyDecode w t) ≤ t` (without assuming `Superincreasing w`). -/
+theorem subsetSum_greedyDecode_le :
+    ∀ {n : ℕ} (w : Fin n → ℕ) (t : ℕ), subsetSum w (greedyDecode w t) ≤ t
+  | 0, _, _ => by simp [subsetSum]
+  | n + 1, w, t => by
+    have hsplit :
+        subsetSum w (greedyDecode w t) =
+          subsetSum (w ∘ Fin.castSucc) (greedyDecode w t ∘ Fin.castSucc) +
+            (if greedyDecode w t (Fin.last n) then w (Fin.last n) else 0) :=
+      Fin.sum_univ_castSucc _
+    have hdec : greedyDecode w t =
+        Fin.snoc
+          (greedyDecode (w ∘ Fin.castSucc)
+            (if w (Fin.last n) ≤ t then t - w (Fin.last n) else t))
+          (decide (w (Fin.last n) ≤ t)) := rfl
+    have hcast :
+        (greedyDecode w t ∘ Fin.castSucc) =
+          greedyDecode (w ∘ Fin.castSucc)
+            (if w (Fin.last n) ≤ t then t - w (Fin.last n) else t) := by
+      funext j
+      rw [hdec]
+      exact Fin.snoc_castSucc _ _ j
+    have hlast : greedyDecode w t (Fin.last n) = decide (w (Fin.last n) ≤ t) := by
+      rw [hdec]
+      exact Fin.snoc_last _ _
+    rw [hsplit, hcast, hlast]
+    by_cases hle : w (Fin.last n) ≤ t
+    · simp only [hle, decide_true, ↓reduceIte]
+      have hih := subsetSum_greedyDecode_le (w ∘ Fin.castSucc) (t - w (Fin.last n))
+      omega
+    · simp only [hle, decide_false, ↓reduceIte]
+      exact subsetSum_greedyDecode_le (w ∘ Fin.castSucc) t
+
+/-- Overflow sharpness: when `0 < q ≤ ∑ i, w i`, no ciphertext `c` decrypts to the all-ones
+plaintext `fun _ => true` under any multiplier `r`, because the decoded `ZMod q` value is below `q`.
+So `∑ i, w i < q` cannot be relaxed. -/
+theorem decrypt_allOnes_ne_of_le_sum {n q : ℕ} (w : Fin n → ℕ) (r c : ℕ)
+    (hq0 : 0 < q) (hle : q ≤ ∑ i : Fin n, w i) :
+    decrypt w q r c ≠ fun _ => true := by
+  intro heq
+  have : NeZero q := ⟨hq0.ne'⟩
+  have hdec := subsetSum_greedyDecode_le w ((c : ZMod q) * (r : ZMod q)⁻¹).val
+  change subsetSum w (decrypt w q r c) ≤ _ at hdec
+  rw [heq, show subsetSum w (fun _ : Fin n => true) = ∑ i : Fin n, w i by simp [subsetSum]] at hdec
+  exact Nat.not_lt_of_ge (hle.trans hdec) (ZMod.val_lt _)
+
+end WeightGrowthAndSharpness
 
 end Cslib.Crypto.MerkleHellman

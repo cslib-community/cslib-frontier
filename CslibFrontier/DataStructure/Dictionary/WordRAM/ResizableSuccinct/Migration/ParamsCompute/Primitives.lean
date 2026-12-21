@@ -27,9 +27,11 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure prog_clientResult_read
+  prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-! ## Word-Width `Fits` and Ceiling-Logarithm Helpers -/
@@ -50,16 +52,16 @@ theorem fits_three_mul_w_add_five {w : ℕ} (h225 : Fits w 225) : Fits w (3 * w 
 `dstMetaBase + offCompItems U w N` fits. -/
 theorem fits_add_of_fits_offCompItems {w U N dstMetaBase k : ℕ}
     (hfit_dst : Fits w (dstMetaBase + offCompItems U w N)) (hk : k ≤ 225) :
-    Fits w (dstMetaBase + k) :=
-  hfit_dst.of_le (Nat.add_le_add_left (hk.trans (le_offCompItems_225 U w N)) dstMetaBase)
+    Fits w (dstMetaBase + k) := by
+  fits [le_offCompItems_225 U w N]
 
 /-- The end of the hash-table region `(dstMetaBase + epochHdrWords) + epochHashSpace U w N` fits
 in `w` bits when `dstMetaBase + offCompItems U w N` fits. -/
 theorem fits_hash_of_fits_offCompItems {w U N dstMetaBase : ℕ}
     (hfit_dst : Fits w (dstMetaBase + offCompItems U w N)) :
-    Fits w ((dstMetaBase + epochHdrWords) + epochHashSpace U w N) :=
-  hfit_dst.of_le (by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM; omega)
+    Fits w ((dstMetaBase + epochHdrWords) + epochHashSpace U w N) := by
+  dsimp only [offCompItems, offDenseToTail, offTailToDense, offCompGM, offCompLM] at hfit_dst
+  fits
 
 /-- Exact ceiling-to-floor binary logarithm identity `⌈log₂ x⌉ = ⌊log₂ (x - 1)⌋ + 1` for `1 < x`. -/
 theorem clog2_eq_log2_pred_add_one {x : ℕ} (hx : 1 < x) :
@@ -121,7 +123,7 @@ private theorem validHistory_log2StepProg {w hdrAddr rem acc : ℕ} {s : Memory.
       ((Memory.spec w).clientHistory s (log2StepProg (hdrAddr, (rem, acc)))) := by
   dsimp only [log2StepProg]
   rw [validHistory_bind']; refine ⟨⟨hfr, trivial⟩, ?_⟩
-  simp only [StateTransitionSpec.clientState, prog_runClient_state_read]
+  simp only [prog_clientState_read]
   split_ifs <;> trivial
 
 private def Log2StepPre (w : ℕ) : ℕ × (ℕ × ℕ) → Memory.State → Prop
@@ -138,14 +140,14 @@ private theorem realizesBounded_log2Step :
     obtain ⟨hfr, hrem, hacc1⟩ := h
     try dsimp only at *)
   all_goals try omega
-  all_goals exact hacc1.of_le (by omega)
+  all_goals fits
 
 private theorem memoryCost_log2Step_le_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (log2StepProg x) s ≤ 1 := by
   rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
   dsimp only [log2StepProg]
-  simp only [Realization.memoryCost_bind', prog_memoryCost_read, StateTransitionSpec.clientState,
-    prog_runClient_state_read]
+  simp only [Realization.memoryCost_bind', prog_memoryCost_read,
+    prog_clientState_read]
   split_ifs <;> exact le_rfl
 
 private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
@@ -165,15 +167,13 @@ private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
       (fun k hk st s ⟨hs_eq, hle_x, hsum, hacc_le⟩ => by
         subst hs_eq
         rcases st with ⟨rem, acc⟩
-        change rem ≤ x₀ at hle_x
-        change acc + (log2CapAux (K - k) rem).2 = (log2CapAux K x₀).2 at hsum
-        change acc ≤ min K (Nat.log 2 x₀) at hacc_le
+        dsimp only at hle_x hsum hacc_le
         have hs' := clientState_log2StepProg (hdrAddr, (rem, acc)) s
         have hres : (Memory.spec 0).clientResult s (log2StepProg (hdrAddr, (rem, acc))) =
             if 1 < rem then (rem / 2, acc + 1) else (rem, acc) := by
           dsimp only [log2StepProg]
-          simp only [prog_clientResult_bind, StateTransitionSpec.clientState,
-            prog_runClient_state_read]
+          simp only [prog_clientResult_bind,
+            prog_clientState_read]
           split_ifs <;> simp only [prog_clientResult_pure, Nat.shiftRight_eq_div_pow, pow_one]
         refine ⟨⟨hfr, (by fits), (by fits)⟩, validHistory_log2StepProg hfr,
           memoryCost_log2Step_le_one _ _,
@@ -181,9 +181,8 @@ private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
           (fun _ _ => by rw [hs']),
           hs', ?_⟩
         have hst := log2CapAux_step (K - (k + 1)) rem acc
-        have hKk : K - (k + 1) + 1 = K - k := by omega
         dsimp only at hst
-        rw [hKk] at hst
+        rw [show K - (k + 1) + 1 = K - k by omega] at hst
         rw [hres]
         split_ifs at hst ⊢ with h1 <;> dsimp only at hst ⊢
         · have hpos : 1 ≤ (log2CapAux (K - k) rem).2 := by
@@ -383,7 +382,7 @@ theorem realizesBounded_writeBlock3 :
     rcases d with ⟨base, ⟨v0, ⟨v1, v2⟩⟩⟩
     obtain ⟨_hfr, hbase2⟩ := h
     dsimp only at *)
-  all_goals exact hbase2.of_le (by omega)
+  all_goals fits
 
 theorem writeBlock3Prog_spec {w : ℕ} (base v0 v1 v2 : ℕ) {s : Memory.State}
     (hfr : base + 3 ≤ s.frontier) (hfit_end : Fits w (base + 2))
@@ -403,8 +402,8 @@ theorem writeBlock3Prog_spec {w : ℕ} (base v0 v1 v2 : ℕ) {s : Memory.State}
     dsimp only [prog, d, writeBlock3Prog] at hfr ⊢
     exact validHistory_write_step (by omega) hv0 <|
       validHistory_write_step (by omega) hv1 ⟨⟨show base + 2 < fr by omega, hv2⟩, trivial⟩
-  · dsimp only [s', prog, d, writeBlock3Prog, StateTransitionSpec.clientState]
-    simp (disch := omega) only [prog_runClient_state_bind, prog_runClient_state_write,
+  · dsimp only [s', prog, d, writeBlock3Prog]
+    simp (disch := omega) only [StateTransitionSpec.clientState_bind, prog_clientState_write,
       Realization.memoryCost_bind', prog_memoryCost_write, Function.update_of_ne,
       Function.update_self, true_and, and_true]
     intro a ha
@@ -431,7 +430,7 @@ theorem realizesBounded_writeBlock4 :
     rcases d with ⟨base, ⟨⟨v0, v1⟩, ⟨v2, v3⟩⟩⟩
     obtain ⟨_hfr, hbase3⟩ := h
     dsimp only at *)
-  all_goals exact hbase3.of_le (by omega)
+  all_goals fits
 
 theorem writeBlock4Prog_spec {w : ℕ} (base v0 v1 v2 v3 : ℕ) {s : Memory.State}
     (hfr : base + 4 ≤ s.frontier) (hfit_end : Fits w (base + 3))
@@ -453,8 +452,8 @@ theorem writeBlock4Prog_spec {w : ℕ} (base v0 v1 v2 v3 : ℕ) {s : Memory.Stat
     exact validHistory_write_step (by omega) hv0 <|
       validHistory_write_step (by omega) hv1 <|
       validHistory_write_step (by omega) hv2 ⟨⟨show base + 3 < fr by omega, hv3⟩, trivial⟩
-  · dsimp only [s', prog, d, writeBlock4Prog, StateTransitionSpec.clientState]
-    simp (disch := omega) only [prog_runClient_state_bind, prog_runClient_state_write,
+  · dsimp only [s', prog, d, writeBlock4Prog]
+    simp (disch := omega) only [StateTransitionSpec.clientState_bind, prog_clientState_write,
       Realization.memoryCost_bind', prog_memoryCost_write, Function.update_of_ne,
       Function.update_self, true_and, and_true]
     intro a ha
@@ -481,12 +480,12 @@ theorem writeTwoBlock4Fin_spec {w n : ℕ} (base : ℕ) (g : Fin n → ℕ) (off
   obtain ⟨_, hv0, hfr0, hm0, hframe0, hc0⟩ :=
     writeBlock4Prog_spec base (g ⟨off, by omega⟩) (g ⟨off + 1, by omega⟩)
       (g ⟨off + 2, by omega⟩) (g ⟨off + 3, by omega⟩) (s := s)
-      (by omega) (hfit_end.of_le (by omega)) (hg _) (hg _) (hg _) (hg _)
+      (by omega) (by fits) (hg _) (hg _) (hg _) (hg _)
   set s1 := (Memory.spec 0).clientState s (writeBlock4Prog (base, b0))
   obtain ⟨_, hv1, hfr1, hm1, hframe1, hc1⟩ :=
     writeBlock4Prog_spec (base + 4) (g ⟨off + 4, by omega⟩) (g ⟨off + 5, by omega⟩)
       (g ⟨off + 6, by omega⟩) (g ⟨off + 7, by omega⟩) (s := s1)
-      (by omega) (hfit_end.of_le (by omega)) (hg _) (hg _) (hg _) (hg _)
+      (by omega) (by fits) (hg _) (hg _) (hg _) (hg _)
   have hs'_eq : s' = (Memory.spec 0).clientState s1 (writeBlock4Prog (base + 4, b1)) :=
     StateTransitionSpec.clientState_bind ..
   refine ⟨(validHistory_bind' ..).mpr ⟨hv0, hv1⟩, by rw [hs'_eq, hfr1, hfr0], fun j hj => ?_,

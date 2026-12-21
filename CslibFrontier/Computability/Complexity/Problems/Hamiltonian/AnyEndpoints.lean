@@ -76,6 +76,7 @@ and in between is a shifted Hamiltonian path from `s` to `t`
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.List.IsChain (head?_eq_or_getLast?_eq_of_rel_eq)
 
 /-! ### Verifiers for paths between unspecified endpoints
 
@@ -86,10 +87,10 @@ and that consecutive vertices pass the edge test `r` checks membership in the se
 such an ordering. -/
 private theorem isVerifier_anyVerifier {r : Graph → ℕ → ℕ → Bool} {R : Graph → ℕ → ℕ → Prop}
     (hr : ∀ G u v, r G u v = true ↔ R G u v) :
-    IsVerifier encGraph (Polynomial.X ^ 2)
+    ∀ a, a ∈ {G | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ G.vertices) ∧ p ≠ [] ∧
+      p.IsChain (R G)} ↔ ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
       (Graph.verifyOrdering (fun G => G.vertices) fun G p =>
-        decide (p ≠ []) && Graph.chainBool (r G) p)
-      {G | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ G.vertices) ∧ p ≠ [] ∧ p.IsChain (R G)} :=
+        decide (p ≠ []) && Graph.chainBool (r G) p) (a, w) = true :=
   Graph.isVerifier_verifyOrdering (P := fun G p => p ≠ [] ∧ p.IsChain (R G))
     Graph.length_vertices_le_encGraph fun G p => by
       simp only [Bool.and_eq_true, decide_eq_true_eq, Graph.chainBool_eq_true_iff (hr G)]
@@ -144,7 +145,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `DirHamPathAny.verifier` verifies `DirHamPathAny` with certificates of length `n ^ 2` for
 graphs of encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamPathAny :=
+theorem isVerifier : ∀ a, a ∈ DirHamPathAny ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true :=
   isVerifier_anyVerifier (R := fun G u v => (u, v) ∈ G.edges) Graph.arcBool_eq_true_iff
 
 /-- The `DirHamPathAny` verifier is polynomial-time. -/
@@ -155,7 +158,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `DirHamPathAny` belongs to `NP`. -/
 theorem mem_NP : DirHamPathAny ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamPathAny
 
@@ -409,7 +412,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `HamPathAny.verifier` verifies `HamPathAny` with certificates of length `n ^ 2` for graphs of
 encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamPathAny := fun G => by
+theorem isVerifier : ∀ a, a ∈ HamPathAny ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true := fun G => by
   rw [mem_HamPathAny_iff]
   exact isVerifier_anyVerifier (R := fun G => G.toSimpleGraph.Adj) Graph.adjBool_eq_true_iff G
 
@@ -421,7 +426,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `HamPathAny` belongs to `NP`. -/
 theorem mem_NP : HamPathAny ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamPathAny
 
@@ -493,9 +498,9 @@ theorem toAny_mem_HamPathAny_iff (x : PathInstance) : toAny x ∈ HamPathAny ↔
   constructor
   · rintro ⟨p, hnd, hcov, -, hch⟩
     -- the pendant vertices `0` and `1` are the ends; reverse the path if it ends at `0`
-    have h0 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd ((hcov 0).2 (by simp [toAny]))
+    have h0 := head?_eq_or_getLast?_eq_of_rel_eq hch hnd ((hcov 0).2 (by simp [toAny]))
       fun _ h => h.elim eq_of_adj_toAny_zero fun h => eq_of_adj_toAny_zero h.symm
-    have h1 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd ((hcov 1).2 (by simp [toAny]))
+    have h1 := head?_eq_or_getLast?_eq_of_rel_eq hch hnd ((hcov 1).2 (by simp [toAny]))
       fun _ h => h.elim eq_of_adj_toAny_one fun h => eq_of_adj_toAny_one h.symm
     rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1
     · simp [h0] at h1

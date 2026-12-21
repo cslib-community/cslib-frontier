@@ -12,6 +12,8 @@ import CslibFrontier.Crypto.Computational.Basic
 import CslibFrontier.Crypto.Primitives.PRG.Circuit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Probability.Distributional.Search
+import CslibFrontier.Probability.PMF.Bool
 
 /-!
 Checks that the neutral problem data instantiate both uniform PPT programs and actual circuit
@@ -26,7 +28,7 @@ namespace CslibFrontierTests.DistributionalDistinguishing
 
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 open Circuits Circuits.Boolean
-open scoped NNReal
+open scoped NNReal ENNReal
 
 private noncomputable def separatedWords (_ : ℕ) : DistinguishingProblem (List Bool) :=
   ⟨PMF.pure [false], PMF.pure [true]⟩
@@ -66,12 +68,6 @@ example : ¬ ComputationallyIndistinguishable (fun n => (separatedWords n).nullD
       (Distributional.game separatedWords wordEval true firstBit n)) at hneg
   simpa only [firstBit_advantage] using hneg
 
-example (X : ℕ → PMF (List Bool)) :
-    Game.Indistinguishable
-      (Distributional.game (fun n => ⟨X n, X n⟩) wordEval false)
-      (Distributional.game (fun n => ⟨X n, X n⟩) wordEval true) (IsPPT encBool) :=
-  Game.Indistinguishable.refl _ _
-
 private def firstWire (n : ℕ) : Circuit signature (n + 1) 1 :=
   Circuit.wiring signature (fun _ => 0)
 
@@ -110,5 +106,19 @@ example : ¬ Game.IndistinguishableWithin
     (Distributional.game separatedBits circuitEval true firstWire 0) ≤ 0 at hbound
   rw [firstWire_advantage] at hbound
   exact not_le_of_gt zero_lt_one hbound
+
+private noncomputable def hiddenBit : DistributionalSearchProblem Bool Unit Bool where
+  distribution := PMF.uniformOfFintype Bool
+  observe := fun _ => ()
+  accepts := fun state answer => answer = state
+
+-- Randomized guesses cannot recover an independent, unobserved uniform bit better than chance.
+example (solver : Unit → PMF Bool) : hiddenBit.experiment solver true = (2 : ℝ≥0∞)⁻¹ := by
+  classical
+  simp only [hiddenBit, DistributionalSearchProblem.experiment, PMF.bind_apply, PMF.map_apply,
+    PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
+  simp only [Bool.false_eq_true, Bool.true_eq_false, decide_true, decide_false,
+    ite_true, ite_false, zero_add, add_zero]
+  rw [← mul_add, add_comm, PMF.apply_true_add_apply_false, mul_one]
 
 end CslibFrontierTests.DistributionalDistinguishing

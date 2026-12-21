@@ -10,15 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native complete-sender execution
 
-The adversary is one globally certified word-oracle program. Its actual input contains the unary
+The adversary is one globally certified function-oracle program. Its actual input contains the unary
 round count and charged auxiliary input. Only the session handler has a storage-growth proof;
 there is no premise about intermediate states or callbacks inside the adversary.
 
@@ -83,7 +80,7 @@ The unary round count is part of the actual adversary input. No local adversary-
 assumed: the global certificate already charges all of its internal computation and queries. -/
 theorem sessionProgram_isPPT {Input Output : Type}
     (input : Input ↪ List Bool) (output : Output ↪ List Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output)
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output)
     (hprogram : IsOraclePPTOn (encProd encUnary input) output program) :
     IsPPTOn (encProd encUnary input) (encProd output encSession)
       (fun p => sessionProgram p.1 (program p)) := by
@@ -91,30 +88,17 @@ theorem sessionProgram_isPPT {Input Output : Type}
     (operationEncoding := encFinite SenderOperation)
     (prepare := id) (initial := fun _ => Session.initial)
     (resources := fun _ word => 2 * word.length + 64)
-    (by fun_prop) ?_ (by fun_prop) (fun _ _ => True) (by simp) (by fun_prop) ?_
-  · apply ComputableInPolyTime.isPPTOn
-    exact (ComputableInPolyTime.const ([] : List Bool)).prod
-      (sessionAdvance_polyTime.comp (g := fun p :
-        (ℕ × Input) × (SenderOperation × List Bool) × Session => (p.1.1, p.2)) (by fun_prop))
+    (by realize_ppt) ?_ (by realize_ppt) (fun _ _ => True) (by simp) (by realize_ppt) ?_
+  · have _ := sessionAdvance_polyTime
+    realize_ppt
   · intro a request state _ result hresult
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
     subst result
     refine ⟨trivial, by simp, ?_⟩
     simpa only [Nat.add_assoc] using sessionAdvance_length a.1 request state
 
-private theorem sessionOpening_polyTime :
-    ComputableInPolyTime (fun p : ℕ × Session => p.2.opening p.1)
-      (encProd encUnary encSession)
-      (encSilentOption (encProd encBool encOpeningPairs)) := by
-  realize_ppt [Session.opening]
-
-private theorem sessionExtracted_polyTime :
-    ComputableInPolyTime Session.extracted encSession encBool := by
-  have := extractPairs_polyTime
-  realize_ppt [Session.extracted]
-
 private noncomputable def completeSenderPost {Input Output : Type} (ideal : Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output) (p : ℕ × Input) :
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output) (p : ℕ × Input) :
     ProbComp (Phased.Observation × Phased.Observation × Output) := do
   let (out, s) ← sessionProgram p.1 (program p)
   let choices ← BitString.sampleList p.1
@@ -124,18 +108,18 @@ private noncomputable def completeSenderPost {Input Output : Type} (ideal : Bool
 
 private theorem completeSenderPost_isPPT {Input Output : Type} (ideal : Bool)
     (input : Input ↪ List Bool) (output : Output ↪ List Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output)
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output)
     (hprogram : IsOraclePPTOn (encProd encUnary input) output program) :
     IsPPTOn (encProd encUnary input)
       (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation) output))
       (completeSenderPost ideal program) := by
   have := sessionProgram_isPPT input output program hprogram
   have := selectedBits_polyTime
-  have := sessionOpening_polyTime
   have := openPairs_polyTime
-  have := sessionExtracted_polyTime
+  have := extractPairs_polyTime
   unfold completeSenderPost
-  simp only [Session.receipt, Session.idealStore, Session.observation]
+  simp only [Session.receipt, Session.idealStore, Session.observation, Session.opening,
+    Session.extracted]
   realize_ppt
 
 /-- Both actual complete executions are uniformly strict PPT from the adversary's existing
@@ -143,7 +127,7 @@ global certificate alone. Unary `k`, all auxiliary input, query words, internal 
 the honest handler's storage and the complete output are charged. -/
 theorem completeSender_isPPT {Input Output : Type}
     (input : Input ↪ List Bool) (output : Output ↪ List Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output)
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output)
     (hprogram : IsOraclePPTOn (encProd encUnary input) output program) :
     IsPPTOn (encProd encUnary input)
         (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation) output))

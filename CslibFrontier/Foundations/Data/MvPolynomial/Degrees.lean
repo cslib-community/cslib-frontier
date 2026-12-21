@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
-public import Mathlib.Algebra.MvPolynomial.Equiv
-public import Mathlib.Data.Finsupp.Multiset
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Polynomial.Degree.Support
 
 /-!
 # Total-degree bounds without nontriviality assumptions, and the degree vector
@@ -29,32 +26,30 @@ specialization without importing an application of the degree calculus.
 
 The **degree vector** `degreeVec F : σ →₀ ℕ` collects the degrees `degreeOf i F` of `F` in each
 variable (`degreeVec_apply`). Every monomial of `F` lies below it (`le_degreeVec`), so the
-monomials of `F` lie in the degree box `Iic (degreeVec F)`.
+monomials of `F` lie in the degree box `Iic (degreeVec F)`. The individual-degree substitution
+bound `degreeOf_aeval_le_of_support` controls `degreeOf` through multivariate `aeval`.
 -/
 
 public section
 
 namespace MvPolynomial
 
-/-- A univariate polynomial placed in the variable `i` has degree at most its degree in `i`
-and degree zero in every other variable. -/
-theorem degreeOf_toMvPolynomial_le {σ R : Type*} [DecidableEq σ] [CommSemiring R]
-    (p : Polynomial R) (i j : σ) :
-    (p.toMvPolynomial i).degreeOf j ≤ if j = i then p.natDegree else 0 := by
-  rcases subsingleton_or_nontrivial R with hR | hR
-  · let _ := hR
-    rw [Subsingleton.elim (p.toMvPolynomial i) 0, degreeOf_zero]
-    exact Nat.zero_le _
-  let _ := hR
-  conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
+/-- Substituting `f : σ → MvPolynomial τ R` into `P : MvPolynomial σ R` has degree in `w` at most
+`d` whenever every monomial `s ∈ P.support` satisfies
+`s.sum (fun i e => e * (f i).degreeOf w) ≤ d`. -/
+theorem degreeOf_aeval_le_of_support {σ τ R : Type*} [CommSemiring R]
+    {P : MvPolynomial σ R} {f : σ → MvPolynomial τ R} {w : τ} {d : ℕ}
+    (hbound : ∀ s ∈ P.support, s.sum (fun i e => e * (f i).degreeOf w) ≤ d) :
+    (aeval f P).degreeOf w ≤ d := by
+  classical
+  conv_lhs => rw [P.as_sum]
   rw [map_sum]
-  refine (degreeOf_sum_le j _ _).trans <| Finset.sup_le fun k hk => ?_
-  rw [map_mul, map_pow, Polynomial.toMvPolynomial_C, Polynomial.toMvPolynomial_X]
-  refine (degreeOf_C_mul_le _ j _).trans <| (degreeOf_pow_le j _ k).trans ?_
-  rw [degreeOf_X]
-  split_ifs
-  · simpa using Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
-  · simp
+  refine (degreeOf_sum_le w _ _).trans (Finset.sup_le fun s hs => ?_)
+  rw [aeval_monomial, algebraMap_eq]
+  refine (degreeOf_C_mul_le _ w _).trans ?_
+  rw [Finsupp.prod]
+  refine (degreeOf_prod_le w _ _).trans ?_
+  exact (Finset.sum_le_sum fun i _ => degreeOf_pow_le w (f i) (s i)).trans (hbound s hs)
 
 /-- Every formal variable `X i` has total degree at most `1`, without requiring `Nontrivial R`. -/
 theorem totalDegree_X_le {ι R : Type*} [CommSemiring R] (i : ι) :

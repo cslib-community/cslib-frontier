@@ -184,7 +184,9 @@ theorem mem_MaxCut_iff_endpoints {x : MaxCutInstance} :
 
 /-- `MaxCut.verifier` verifies `MaxCut` with certificates of twice the length of the encoded
 instance. -/
-theorem isVerifier : IsVerifier encMaxCut (2 * Polynomial.X) verifier MaxCut := by
+theorem isVerifier : ∀ a, a ∈ MaxCut ↔
+    ∃ w : List Bool, w.length = (2 * Polynomial.X).eval (encMaxCut a).length ∧
+    verifier (a, w) = true := by
   have hset : MaxCut = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ endpoints x.edges) ∧
       x.bound ≤ cutWeight x.edges (fun v => decide (v ∈ S))} :=
     Set.ext fun _ => mem_MaxCut_iff_endpoints
@@ -200,7 +202,7 @@ theorem isVerifier : IsVerifier encMaxCut (2 * Polynomial.X) verifier MaxCut := 
 
 /-- `MaxCut` belongs to `NP`. -/
 theorem mem_NP : MaxCut ∈ NP encMaxCut :=
-  ⟨2 * Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨2 * Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end MaxCut
 

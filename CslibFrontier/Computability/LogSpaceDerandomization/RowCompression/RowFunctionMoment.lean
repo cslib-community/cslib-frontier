@@ -58,11 +58,11 @@ theorem card_support_lt {ι : Type*} (s : Finset ι) (a : State ι) {K : ℕ} (h
   · have he := hrank.trans (kthLargest_le_firstRank (z := a.defaultValue) (w := a.row))
     exact not_not_intro (h.gate_zero (by linarith [h.margin, h.flat_pos, h.flat_lt]))
 
-open Classical in
 /-- The root error has support below `2 K`, independently of row width and defaults. -/
 theorem sum_rootError_four {ι : Type*} (S : Finset ι) {K : ℕ} (hK : 0 < K) (a b : State ι)
     {E : ℝ} (hE : ∀ y ∈ S, |stateRootError H S K a b y| ≤ E) :
     ∑ y ∈ S, |stateRootError H S K a b y| ^ 4 ≤ 2 * (K : ℝ) * E ^ 4 := by
+  classical
   let Z := {y ∈ S | H (a.row y 0) (a.row y 1) (firstRank S K a.defaultValue a.row) ≠
     0} ∪
     {y ∈ S | H (b.row y 0) (b.row y 1) (firstRank S K b.defaultValue b.row) ≠ 0}

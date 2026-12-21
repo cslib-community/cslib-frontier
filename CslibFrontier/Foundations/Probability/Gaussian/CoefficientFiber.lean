@@ -47,7 +47,7 @@ variable (L : Submodule ℤ E) [DiscreteTopology L]
 variable (b : Module.Basis ι ℤ L) (p : ℕ) [NeZero p]
 
 local instance : DiscreteTopology ↥((p : ℝ) • L) :=
-  DiscreteTopology.of_subset inferInstance (natCast_smul_le L p)
+  DiscreteTopology.of_subset inferInstance (Cslib.ForMathlib.ZLattice.natCast_smul_le L p)
 
 omit [NormedSpace ℝ E] [FiniteDimensional ℝ E] [DiscreteTopology L] [NeZero p] in
 private theorem tsum_indicator_coefficientMod (q : PMF L) (a : ι → ZMod p) :
@@ -95,10 +95,12 @@ theorem filter_coefficientMod_discreteGaussian (r : ℝ) (hr : 0 < r) (c : E)
     (discreteGaussian L r hr c).filter {v | coefficientMod L b p v = a}
         ⟨coefficientLift L b p a, coefficientMod_coefficientLift L b p a, by simp⟩ =
       (discreteGaussian ((p : ℝ) • L) r hr (c - coefficientLift L b p a)).map
-        (fun w ↦ Submodule.inclusion (natCast_smul_le L p) w + coefficientLift L b p a) := by
+        (fun w ↦ Submodule.inclusion (Cslib.ForMathlib.ZLattice.natCast_smul_le L p) w +
+          coefficientLift L b p a) := by
   classical
   let f : ↥((p : ℝ) • L) → L :=
-    fun w ↦ Submodule.inclusion (natCast_smul_le L p) w + coefficientLift L b p a
+    fun w ↦ Submodule.inclusion (Cslib.ForMathlib.ZLattice.natCast_smul_le L p) w +
+      coefficientLift L b p a
   have hfi : Function.Injective f := fun w z h ↦
     Subtype.ext (add_right_cancel (congrArg (fun v : L ↦ (v : E)) h))
   ext v
@@ -139,7 +141,7 @@ theorem map_coefficientMod_pair_discreteGaussian (r : ℝ) (hr : 0 < r) (c : E) 
     (discreteGaussian L r hr c).map (fun v ↦ (coefficientMod L b p v, v)) =
       ((discreteGaussian L r hr c).map (coefficientMod L b p)).bind (fun a ↦
         (discreteGaussian ((p : ℝ) • L) r hr (c - coefficientLift L b p a)).map
-          (fun w ↦ (a, Submodule.inclusion (natCast_smul_le L p) w +
+          (fun w ↦ (a, Submodule.inclusion (Cslib.ForMathlib.ZLattice.natCast_smul_le L p) w +
             coefficientLift L b p a))) := by
   classical
   let q := discreteGaussian L r hr c
@@ -148,7 +150,7 @@ theorem map_coefficientMod_pair_discreteGaussian (r : ℝ) (hr : 0 < r) (c : E) 
   have hk (a : ι → ZMod p) :
       (k a).map (a, ·) =
         (discreteGaussian ((p : ℝ) • L) r hr (c - coefficientLift L b p a)).map
-          (fun w ↦ (a, Submodule.inclusion (natCast_smul_le L p) w +
+          (fun w ↦ (a, Submodule.inclusion (Cslib.ForMathlib.ZLattice.natCast_smul_le L p) w +
             coefficientLift L b p a)) := by
     rw [show k a = _ from filter_coefficientMod_discreteGaussian L b p r hr c a,
       PMF.map_comp]

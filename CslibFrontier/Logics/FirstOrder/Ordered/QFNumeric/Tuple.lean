@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
 import CslibFrontier.Logics.FirstOrder.Ordered.TupleSuccessor
-import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -70,6 +69,18 @@ private def onTupleTerm {β : Type*} {k m : ℕ} (i : Fin k) :
   | .func (.inl .max) _ => max
   | .func (.inr f) _ => Empty.elim f
 
+private theorem lexEquiv_const_eq {β : Type*} {k n : ℕ} [Fact (2 ≤ n)] (hk : 0 < k)
+    (v : β → Fin k → Fin n) (t : qfNumericLanguage.Term (β × Fin k))
+    (t' : qfNumericLanguage.Term (β ⊕ Fin 0)) (tup : Fin k → Fin n)
+    (ht : (fun _ : Fin k => t.realize (fun p => v p.1 p.2)) = tup)
+    (hrank : letI : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
+      lexRank tup = (t'.realize (Sum.elim (fun b => lexEquiv (v b)) default)).val) :
+    letI : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
+    lexEquiv (fun _ : Fin k => t.realize (fun p => v p.1 p.2)) =
+      t'.realize (Sum.elim (fun b => lexEquiv (v b)) default) := by
+  let : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
+  exact Fin.ext ((congrArg lexRank ht).trans hrank)
+
 private theorem lexEquiv_realize_onTupleTerm {β : Type*} {k n : ℕ} [Fact (2 ≤ n)] (hk : 0 < k)
     (v : β → Fin k → Fin n) (t : qfNumericLanguage.Term (β ⊕ Fin 0)) :
     letI : Fact (2 ≤ n ^ k) := ⟨(Fact.out : 2 ≤ n).trans (Nat.le_pow hk)⟩
@@ -86,18 +97,14 @@ private theorem lexEquiv_realize_onTupleTerm {β : Type*} {k n : ℕ} [Fact (2 �
     · cases f with
       | zero =>
         cases Subsingleton.elim ts Fin.elim0
-        have hzero : (fun i : Fin k => (zero : qfNumericLanguage.Term (β × Fin k)).realize
-            (fun p => v p.1 p.2)) = tupleZero := funext fun _ => Fin.ext (realize_zero_val _)
-        apply Fin.ext
-        conv_rhs => rw [← zero_eq, realize_zero_val]
-        exact (congrArg lexRank hzero).trans lexRank_tupleZero
+        exact lexEquiv_const_eq hk v zero _ tupleZero
+          (funext fun _ => Fin.ext (realize_zero_val _))
+          (lexRank_tupleZero.trans (by rw [← zero_eq, realize_zero_val]))
       | max =>
         cases Subsingleton.elim ts Fin.elim0
-        have hmax : (fun i : Fin k => (max : qfNumericLanguage.Term (β × Fin k)).realize
-            (fun p => v p.1 p.2)) = tupleMax := funext fun _ => Fin.ext (realize_max_val _)
-        apply Fin.ext
-        conv_rhs => rw [← max_eq, realize_max_val]
-        exact (congrArg lexRank hmax).trans lexRank_tupleMax
+        exact lexEquiv_const_eq hk v max _ tupleMax
+          (funext fun _ => Fin.ext (realize_max_val _))
+          (lexRank_tupleMax.trans (by rw [← max_eq, realize_max_val]))
     · exact Empty.elim f
 
 /-- Coordinatewise equality of `k`-tuples of terms. -/

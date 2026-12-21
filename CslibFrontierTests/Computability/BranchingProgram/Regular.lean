@@ -1,44 +1,27 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth
 -/
 
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.BranchingProgram.Regular
+import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG
+import CslibFrontier.Computability.BranchingProgram.Regular
 
 /-!
-# Tests for regular and permutation read-once branching programs
+# Tests for regular/permutation ROBPs and Forbes–Kelley arbitrary-order PRG steps
 
-Strict-`module` client checks covering `ReadOnceProgram.ofPerm`, `ReadOnceProgram.IsPermutation`,
-`ReadOnceProgram.IsRegular`, `ReadOnceProgram.exists_isPermutation_of_readOnceMonoidProgram`,
-`Regular.abs_detRun_sub_avgRun_le`, `Regular.totalWeight_le_two_mul_card`, and
-`Regular.totalWeight_le_half_sq`.
+Checks the strict separation between regular and permutation ROBPs (`constBitReg`), order
+sensitivity of `ReadOnceProgram.evalPerm`, and concrete `fkStep`/`fkCompose` evaluations.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.BranchingProgram.Regular
 
-open Cslib Cslib.BranchingPrograms Finset
-
-/-- A width-2, length-2 parity permutation ROBP built with `ReadOnceProgram.ofPerm`. -/
-def parityPerm : ReadOnceProgram 2 (Fin 2) Bool :=
-  ReadOnceProgram.ofPerm 0 (fun _ b => if b then Equiv.swap 0 1 else Equiv.refl _) (· == 1)
-
-theorem parityPerm_isPermutation_and_isRegular :
-    parityPerm.IsPermutation ∧ parityPerm.IsRegular := by
-  have hperm : parityPerm.IsPermutation := ReadOnceProgram.isPermutation_ofPerm _ _ _
-  exact ⟨hperm, hperm.isRegular⟩
-
-theorem parityPerm_weight_bounds :
-    let A := univ.filter fun v : Fin 2 => parityPerm.accept v = true
-    Regular.totalWeight parityPerm ≤ 2 * (#A : ℝ) * ((2 : ℝ) - #A) ∧
-      Regular.totalWeight parityPerm ≤ (2 : ℝ) ^ 2 / 2 :=
-  ⟨Regular.totalWeight_le_two_mul_card parityPerm_isPermutation_and_isRegular.2,
-    Regular.totalWeight_le_half_sq parityPerm_isPermutation_and_isRegular.2⟩
+open Cslib Cslib.BranchingPrograms
 
 /-- A width-2, length-1 regular ROBP that is not a permutation ROBP. -/
 def constBitReg : ReadOnceProgram 1 (Fin 2) Bool where
@@ -53,23 +36,36 @@ theorem constBitReg_regular_not_perm :
   · have h := (hperm 0 false).1 (a₁ := (0 : Fin 2)) (a₂ := (1 : Fin 2)) rfl
     cases h
 
-theorem constBitReg_totalWeight_bounds (y : BitString 1) :
-    Regular.totalWeight constBitReg ≤ (2 : ℝ) ^ 2 / 2 ∧
-      |(if constBitReg.accept (Regular.detRun constBitReg.stepAt 0 y 0) then (1 : ℝ) else 0) -
-        Regular.valAt constBitReg 0 0| ≤ Regular.totalWeight constBitReg / 2 := by
-  refine ⟨Regular.totalWeight_le_half_sq constBitReg_regular_not_perm.1, ?_⟩
-  exact Regular.abs_detRun_sub_avgRun_le constBitReg.stepAt 1 0 y
-    (fun s => if constBitReg.accept s then 1 else 0) 0
-
-/-- Witnessing `ReadOnceProgram.exists_isPermutation_of_readOnceMonoidProgram` on a 1-step
-permutation monoid program. -/
-theorem monoidProgram_perm_bridge :
-    let M : MonoidProgram (Fin 1) Bool (Equiv.Perm (Fin 2)) :=
-      FreeMonoid.of (Instruction.cond 0 (Equiv.swap 0 1) (Equiv.refl _))
-    ∃ P : ReadOnceProgram 1 (Fin 2) Bool,
-      P.IsPermutation ∧ P.accept = (· == 1) ∧
-        ∀ x : BitString 1, P.finalState x = M.eval x 0 :=
-  ReadOnceProgram.exists_isPermutation_of_readOnceMonoidProgram _ rfl (fun i => by
-    fin_cases i; rfl) 0 (· == 1)
-
 end CslibFrontierTests.Computability.BranchingProgram.Regular
+
+namespace CslibFrontierTests.Computability.BranchingProgram.ForbesKelleyPRG
+
+open Cslib Cslib.BranchingPrograms
+
+/-- An order-sensitive width-2, length-3 ROBP: sets state to the input bit at step `0`, flips
+state on `true` at step `1`, and accepts iff final state is `1` and step `2` reads `true`. -/
+def orderSensitiveProg : ReadOnceProgram 3 (Fin 2) Bool where
+  start := 0
+  step i s b :=
+    match i.val with
+    | 0 => if b then 1 else 0
+    | 1 => if b then 1 - s else s
+    | _ => if s = 1 && b then 1 else 0
+  accept s := s == 1
+
+/-- Swapping coordinates `0` and `2` changes the output of `orderSensitiveProg` on `(true, true,
+false)`, witnessing order-sensitivity of `ReadOnceProgram.evalPerm`. -/
+theorem evalPerm_orderSensitive :
+    orderSensitiveProg.eval (fun i => i.val < 2) = false ∧
+      orderSensitiveProg.evalPerm (Equiv.swap (0 : Fin 3) 2) (fun i => i.val < 2) = true := by
+  decide
+
+/-- Concrete check of `fkStep` and 1-round `fkCompose`. -/
+theorem fkStep_and_fkCompose_check :
+    fkStep (fun i : Fin 2 => decide (i = 0)) (fun i : Fin 2 => decide (i = 1)) (fun _ => true) =
+        (fun _ => true) ∧
+      fkCompose 1 (fun (_ : Fin 1) (i : Fin 2) => decide (i = 0))
+        (fun (_ : Fin 1) (i : Fin 2) => decide (i = 1)) (fun _ => true) = (fun _ => true) := by
+  decide
+
+end CslibFrontierTests.Computability.BranchingProgram.ForbesKelleyPRG

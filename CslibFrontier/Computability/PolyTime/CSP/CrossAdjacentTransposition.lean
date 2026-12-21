@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTailTransposition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Foundations.Data.Nat.BinarySize
-import Mathlib.Data.List.Rotate
+import CslibFrontier.Computability.PolyTime.CSP.BoundaryRotation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
 # A bounded positioned adjacent value transposition
@@ -235,13 +231,6 @@ private theorem counts_valid (F : CSP Rel ℕ) (L : List ℕ) (x y : ℕ)
   rw [ports_transposeAdjacent]
   simp only [List.length_append, List.length_map, List.length_cons, List.length_nil]
 
-private theorem split_valid (I : State Rel) (j : ℕ) (h : j + 1 < I.ports.length) :
-    ∃ L x y R, L.length = j ∧ I = (⟨I.body, L ++ [x, y] ++ R, I.rotation⟩ : State Rel) := by
-  have hj : j < I.ports.length := by omega
-  refine ⟨I.ports.take j, I.ports[j], I.ports[j+1], I.ports.drop (j+2), ?_, ?_⟩
-  · exact List.length_take_of_le hj.le
-  · simp [List.append_assoc]
-
 /-- Total raw component counts. Only a successful guard inserts the actual gadget;
 invalid requests preserve every component and never change the boundary length. -/
 theorem counts_transposeAdjacent (I : State Rel) (j : ℕ) :
@@ -252,11 +241,10 @@ theorem counts_transposeAdjacent (I : State Rel) (j : ℕ) :
     (transposeAdjacent g w I j).ports.length = I.ports.length := by
   dsimp only
   by_cases h : j + 1 < I.ports.length
-  · obtain ⟨L, x, y, R, hL, hI⟩ := split_valid I j h
+  · obtain ⟨L, x, y, R, hL, hports, hI⟩ := I.exists_split_ports h
     have hc := counts_valid g w I.body L x y R I.rotation
     have hp : I.ports.length = j + 2 + R.length := by
-      simpa only [List.length_append, List.length_cons, List.length_nil, hL] using
-        congrArg (fun S => S.ports.length) hI
+      simp only [hports, List.length_append, List.length_cons, List.length_nil, hL]
     rw [hL, ← hI] at hc
     simpa only [ite_eq_left h, one_mul, ← hp] using hc
   · simp [transposeAdjacent, h]
@@ -417,11 +405,8 @@ private theorem loop_size (encRel : Rel ↪ List Bool) (b : Bool) (I : State Rel
 private theorem rotationBudget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun I : State Rel => (encState encRel I).length)
       (rotationBudget encRel) := by
-  have hbody := encState_body_polyTime encRel (ComputableInPolyTime.id' (encIn := encState encRel))
-  have hm : ComputableInPolyTime (fun I : State Rel => I.body.occurrences.length)
-      (encState encRel) encUnary := by
-    simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp hbody
+  have hm := encState_body_occurrences_length_polyTime encRel
+    (ComputableInPolyTime.id' (encIn := encState encRel))
   growth_poly
 
 private def boundedTurn (b : Bool) (I : State Rel) (n : ℕ) : State Rel :=

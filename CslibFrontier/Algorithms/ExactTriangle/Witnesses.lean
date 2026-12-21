@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -269,7 +270,7 @@ theorem falsePositiveCount_add_one_mul_pieceSize_le {κ : ℝ} (wAB wBC wAC : Fi
     (hT : WeightsBoundedBy wAB wBC wAC ((n : ℝ) ^ κ)) (hp : IsSelectedPrime wAB wBC wAC D p) :
     ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) * (pieceSize D g : ℝ)
       ≤ (2 * falsePositiveConst + 2) * (κ * (n : ℝ) ^ 3 * Real.log n / (g : ℝ)) := by
-  have hsqrt : 4 ≤ Real.sqrt (D : ℝ) := Real.four_le_sqrt_natCast hD
+  have hsqrt : 4 ≤ Real.sqrt (D : ℝ) := Cslib.ForMathlib.Real.four_le_sqrt_natCast hD
   have hlog : 1 ≤ Real.log n := (Real.le_log_iff_exp_le (by cast_linarith)).2
     (Real.exp_one_lt_three.le.trans (by cast_linarith))
   set B := κ * (n : ℝ) ^ 3 * Real.log n
@@ -304,7 +305,7 @@ theorem recovery_correct (hD : 16 ≤ D) (hDn : D ≤ n) (hg1 : 1 ≤ g)
     {L : List (InstanceIndex p × (Fin n × Fin n))} (hL : IsScanOrder wAB wBC wAC D g p ans L) :
     IsSearchAnswer wAB wBC wAC (runScans wAB wBC wAC D g L).1 ∧
       (runScans wAB wBC wAC D g L).2 ≤ falsePositiveCount wAB wBC wAC p + 1 := by
-  have hp0 : p ≠ 0 := (Nat.mem_sqrtPrimeWindow.mp hp.1).1.ne_zero
+  have hp0 : p ≠ 0 := (Cslib.ForMathlib.Nat.mem_sqrtPrimeWindow.mp hp.1).1.ne_zero
   obtain ⟨hzero, hnone, hcount⟩ := runScans_spec wAB wBC wAC D g L
   refine ⟨⟨hzero, fun hout ⟨a, b, c, h0⟩ => ?_⟩, ?_⟩
   · -- "A zero triangle is always found": its scan cannot have failed.
@@ -312,11 +313,9 @@ theorem recovery_correct (hD : 16 ≤ D) (hDn : D ≤ n) (hg1 : 1 ≤ g)
     exact scanPiece_eq_none_iff.mp (hnone hout _ ((hL.2 _).mpr hx)) c hc h0
   · -- All the scans except possibly the last one fail, and there are at most `F(p)` failed scans.
     have hfailed : (L.filter fun x => decide (scanOf wAB wBC wAC D g x = none)).length
-        ≤ (failedScans wAB wBC wAC D g p ans).card := by
-      rw [← List.toFinset_card_of_nodup (hL.1.filter _)]
-      refine Finset.card_le_card fun x hx => ?_
-      obtain ⟨hxL, hxnone⟩ := List.mem_filter.mp (List.mem_toFinset.mp hx)
-      exact Finset.mem_filter.mpr ⟨(hL.2 x).mp hxL, by simpa using hxnone⟩
+        ≤ (failedScans wAB wBC wAC D g p ans).card :=
+      (hL.1.filter _).length_le_card_of_subset fun x hx => Finset.mem_filter.mpr
+        ⟨(hL.2 x).mp (List.mem_filter.mp hx).1, by simpa using (List.mem_filter.mp hx).2⟩
     have hF := card_failedScans_le hp0 hans
     omega
 

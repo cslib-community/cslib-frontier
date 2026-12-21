@@ -13,14 +13,10 @@ public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Languages.Probabilistic.RejectionSampling
-import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -46,12 +42,12 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   (`isPPTOn_sampleNonresidueModPrime`).
 * **Polynomial-time Chinese remainder recombination** (`textbookPublicKey`, `textbookKeyGen`):
   recombining `(z_p % p, z_q)` modulo `(p, q)` via `Cslib.crtCombine` and `BinaryGcd.modInv p q`
-  produces a residue `< p * q` matching `(ZMod.unitsChineseRemainder _).symm` in
+  produces a residue `< p * q` matching `(Cslib.ForMathlib.ZMod.unitsChineseRemainder _).symm` in
   `positiveNonresidues p q` (`QNR_N^{+1}`; `crtCombine_modInv_eq_unitsChineseRemainder_symm_val`,
   `exists_posNonresidue_crtCombine`, `KeyDesc.ofNonresidues`).
 * **Statistical closeness and correctness**: for every modulus sampler `gen : ℕ → ProbComp
   ModulusDesc`, `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` is within `1 / 2 ^ n`
-  statistical distance (`CloseTo`) of the exact uniform law `publicKeyLaw`
+  statistical distance (`CloseTo`) of the exact uniform law `qrIdealEnsemble`
   (`closeTo_textbookKeyGen_publicKeyLaw`), decryption succeeds deterministically whenever both
   rejection loops accept (`decrypt_encrypt_of_isNonresidueModPrime`,
   `decryptWord_encryptWord_of_isNonresidueModPrime`), and key generation produces a valid `KeyDesc`
@@ -97,8 +93,9 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   `Cslib.Crypto.GoldwasserMicali.closeTo_decryptWord_encryptWord_textbookKeyGen`: conditional
   deterministic and statistical round-trip decryption correctness.
 * `Cslib.Crypto.GoldwasserMicali.closeTo_textbookKeyGen_publicKeyLaw`: `1 / 2 ^ n` statistical
-  closeness between `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` and `publicKeyLaw`.
-* `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr`,
+  closeness between `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` and `qrIdealEnsemble`.
+* `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr_nonUnits`,
+  `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr`,
   `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali`,
   `Cslib.Crypto.GoldwasserMicali.length_textbookPublicKey_le`,
   `Cslib.Crypto.GoldwasserMicali.advantage_textbookWordGame_le_qr`,
@@ -115,7 +112,7 @@ public section
 
 namespace Cslib.Crypto.GoldwasserMicali
 
-open Probability Turing.MultiTapeTM Encryption
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Euler-criterion nonresidue test and capped fair-bit rejection sampler -/
@@ -125,17 +122,12 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 @[expose] def isNonresidueModPrime (p a : ℕ) : Bool :=
   decide (0 < a) && decide (a < p) && (powMod p a ((p - 1) / 2) == p - 1)
 
-private def qnrRejectionSpec (p : ℕ) : BlockRejectionSpec ℕ where
-  width := (encNat p).length
-  attempt w :=
-    let a := BitString.binaryValue w
-    if isNonresidueModPrime p a then some a else none
-
 /-- Capped strict-PPT sampler for a quadratic nonresidue modulo `p` at security parameter `n`:
 run `3 * (n + 1)` independent `(encNat p).length`-bit fair-coin rejection blocks testing
 `isNonresidueModPrime p ∘ BitString.binaryValue`, returning `1` if all blocks reject. -/
 noncomputable def sampleNonresidueModPrime (n p : ℕ) : ProbComp ℕ :=
-  ProbComp.sampleBlockCapped (qnrRejectionSpec p) 1 (3 * (n + 1))
+  ProbComp.sampleBlockCapped
+    (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)) 1 (3 * (n + 1))
 
 /-- For an odd prime `p`, `isNonresidueModPrime p a` holds iff `a` is the canonical natural
 representative of a non-square unit in `(ZMod p)ˣ`. -/
@@ -216,24 +208,25 @@ theorem exists_of_mem_support_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc
 
 /-- On canonical natural representatives of `(u_p, u_q) : (ZMod d.p)ˣ × (ZMod d.q)ˣ`,
 `crtCombine d.p d.q (u_p.val.val % d.p) u_q.val.val (BinaryGcd.modInv d.p d.q)` computes the
-canonical natural representative of `(ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)`. -/
+canonical natural representative of
+`(Cslib.ForMathlib.ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)`. -/
 theorem crtCombine_modInv_eq_unitsChineseRemainder_symm_val (d : ModulusDesc)
     (hcop : d.p.Coprime d.q) (u_p : (ZMod d.p)ˣ) (u_q : (ZMod d.q)ˣ) :
     crtCombine d.p d.q (u_p.val.val % d.p) u_q.val.val (BinaryGcd.modInv d.p d.q) =
-      ((ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)).val.val := by
+      ((unitsChineseRemainder hcop).symm (u_p, u_q)).val.val := by
   have : Fact d.p.Prime := ⟨d.prime_p⟩
   have : Fact d.q.Prime := ⟨d.prime_q⟩
-  let u := (ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)
-  have hu : ZMod.unitsChineseRemainder hcop u = (u_p, u_q) :=
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply (u_p, u_q)
+  let u := (unitsChineseRemainder hcop).symm (u_p, u_q)
+  have hu : unitsChineseRemainder hcop u = (u_p, u_q) :=
+    (unitsChineseRemainder hcop).apply_symm_apply (u_p, u_q)
   have h1 : u.val.val % d.p = u_p.val.val := by
     have hc : (ZMod.chineseRemainder hcop u.val).1 = u_p.val := by
-      rw [← ZMod.coe_unitsChineseRemainder_fst hcop u, hu]
+      rw [← coe_unitsChineseRemainder_fst hcop u, hu]
     rw [← ZMod.natCast_zmod_val u.val, map_natCast, Prod.fst_natCast] at hc
     simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
   have h2 : u.val.val % d.q = u_q.val.val := by
     have hc : (ZMod.chineseRemainder hcop u.val).2 = u_q.val := by
-      rw [← ZMod.coe_unitsChineseRemainder_snd hcop u, hu]
+      rw [← coe_unitsChineseRemainder_snd hcop u, hu]
     rw [← ZMod.natCast_zmod_val u.val, map_natCast, Prod.snd_natCast] at hc
     simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
   have hinv : (BinaryGcd.modInv d.p d.q : ZMod d.q) * d.p = 1 := by
@@ -254,10 +247,10 @@ theorem exists_posNonresidue_crtCombine (d : ModulusDesc) {z_p z_q : ℕ}
   obtain ⟨u_p, hnsq_p, rfl⟩ := (isNonresidueModPrime_eq_true_iff d.two_lt_p z_p).mp hp
   obtain ⟨u_q, hnsq_q, rfl⟩ := (isNonresidueModPrime_eq_true_iff d.two_lt_q z_q).mp hq
   have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-  let u := (ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)
+  let u := (unitsChineseRemainder hcop).symm (u_p, u_q)
   refine ⟨u, ?_, (crtCombine_modInv_eq_unitsChineseRemainder_symm_val d hcop u_p u_q).symm⟩
   rw [mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop d.two_lt_p d.two_lt_q u,
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply]
+    (unitsChineseRemainder hcop).apply_symm_apply]
   exact ⟨hnsq_p, hnsq_q⟩
 
 /-- Construct a valid `KeyDesc` (`z ∈ QNR_N^{+1}`) from `d : ModulusDesc` and any pair `(z_p, z_q)`
@@ -304,7 +297,7 @@ theorem isPPTOn_sampleNonresidueModPrime {α : Type} {input : α ↪ List Bool}
     {n p : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
     (hp : ComputableInPolyTime p input encNat) :
     IsPPTOn input encNat (fun x => sampleNonresidueModPrime (n x) (p x)) := by
-  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [qnrRejectionSpec]) ?_
+  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [natPredRejectionSpec]) ?_
     (.const 1)
   exact ComputableInPolyTime.ite (by realize_ppt)
     ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
@@ -315,13 +308,11 @@ attribute [local fun_prop] isPPTOn_sampleNonresidueModPrime
 theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) := by
-  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc
-      (encProd encNat encNat) := .of_eq fun _ => rfl
-  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
-  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  have _ := computableInPolyTime_modulusDesc_p
+  have _ := computableInPolyTime_modulusDesc_q
   realize_ppt [textbookKeyGen, textbookPublicKey]
 
-/-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `publicKeyLaw`, and correctness -/
+/-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `qrIdealEnsemble`, and correctness -/
 
 open Classical in
 private def primeNonresidues (p : ℕ) [NeZero p] : Finset (ZMod p)ˣ :=
@@ -337,7 +328,7 @@ private theorem two_mul_card_primeNonresidues {p : ℕ} [Fact p.Prime] (hp : 2 <
   have hp_prime : Nat.Prime p := Fact.out
   have hcard : Fintype.card (ZMod p)ˣ = p - 1 := by
     rw [ZMod.card_units_eq_totient, Nat.totient_prime hp_prime]
-  rw [primeNonresidues, ZMod.card_nonsquares_units p hp, ZMod.two_mul_card_squares_units p hp,
+  rw [primeNonresidues, card_nonsquares_units p hp, two_mul_card_squares_units p hp,
     hcard]
 
 private theorem card_primeNonresidues {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
@@ -354,96 +345,24 @@ private noncomputable def primeNonresidueLaw (p : ℕ) [Fact p.Prime] (hp : 2 < 
   letI : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
   (PMF.uniformOfFintype (primeNonresidues p)).map fun u => u.val.val.val
 
-private theorem singleLaw_qnrRejectionSpec_some_raw (p a : ℕ) :
-    (qnrRejectionSpec p).singleLaw (some a) =
-      if isNonresidueModPrime p a then ((2 ^ p.size : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
-  let g : ℕ → Option ℕ := fun v => if isNonresidueModPrime p v then some v else none
-  have hmap : (qnrRejectionSpec p).singleLaw =
-      ((PMF.uniformOfFintype (Fin (2 ^ p.size))).map Fin.val).map g := by
-    calc
-      (qnrRejectionSpec p).singleLaw =
-          (BitString.uniformList p.size).map (g ∘ BitString.binaryValue) := by
-        simp only [BlockRejectionSpec.singleLaw, qnrRejectionSpec, encNat_apply,
-          ← Nat.size_eq_bits_len, g, Function.comp_def]
-      _ = ((BitString.uniformList p.size).map BitString.binaryValue).map g :=
-        (PMF.map_comp _ _ _).symm
-      _ = ((PMF.uniformOfFintype (Fin (2 ^ p.size))).map Fin.val).map g := by
-        rw [BitString.uniformList_binaryValue]
-  rw [hmap, PMF.map_comp]
-  split_ifs with ha
-  · have ha_lt : a < p := by
-      simp only [isNonresidueModPrime, Bool.and_eq_true, decide_eq_true_eq] at ha
-      exact ha.1.2
-    rw [Cslib.Probability.PMF.map_apply_eq_of_unique _
-        (a₀ := ⟨a, lt_trans ha_lt (Nat.lt_size_self p)⟩) (by simp [g, ha]) fun j _ hj => by
-      simp only [Function.comp_apply, g] at hj
-      split_ifs at hj
-      simp_all [Fin.ext_iff]]
-    simp [PMF.uniformOfFintype_apply]
-  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun j _ hj => by
-      simp only [Function.comp_apply, g] at hj
-      split_ifs at hj
-      simp_all
+private theorem primeNonresidues_injOn (p : ℕ) [NeZero p] :
+    Set.InjOn (fun u : (ZMod p)ˣ => u.val.val) (primeNonresidues p) := by
+  intro u _ v _ huv; dsimp only at huv; ext
+  rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val, huv]
 
-private theorem primeNonresidueLaw_apply {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
-    primeNonresidueLaw p hp a =
-      if isNonresidueModPrime p a then ((primeNonresidues p).card : ℝ≥0∞)⁻¹ else 0 := by
-  classical
-  have : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
-  rw [primeNonresidueLaw]
-  split_ifs with ha
-  · obtain ⟨u, hu, rfl⟩ := (isNonresidueModPrime_eq_true_iff hp a).mp ha
-    rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨u, mem_primeNonresidues.mpr hu⟩) rfl
-      fun v _ hv => Subtype.ext <| Units.ext <| by
-        rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val.val, hv]]
-    simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
-  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun v _ hv =>
-      ha ((isNonresidueModPrime_eq_true_iff hp _).mpr ⟨v.val, mem_primeNonresidues.mp v.property,
-        hv⟩)
+private theorem primeNonresidues_lt_two_pow {p : ℕ} [NeZero p] :
+    ∀ u ∈ primeNonresidues p, u.val.val < 2 ^ (encNat p).length := fun u _ => by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact lt_trans u.val.val_lt (Nat.lt_size_self p)
 
-private theorem acceptProb_qnrRejectionSpec {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
-    (qnrRejectionSpec p).acceptProb =
-      ((primeNonresidues p).card : ℝ≥0∞) / ((2 ^ p.size : ℕ) : ℝ≥0∞) := by
-  classical
-  have hsum : ∑' a, (qnrRejectionSpec p).singleLaw (some a) =
-      ((primeNonresidues p).card : ℝ≥0∞) / ((2 ^ p.size : ℕ) : ℝ≥0∞) := by
-    let img := (primeNonresidues p).image (fun u : (ZMod p)ˣ => u.val.val)
-    have hinj : Set.InjOn (fun u : (ZMod p)ˣ => u.val.val) (primeNonresidues p) := by
-      intro u _ v _ huv
-      dsimp only at huv
-      ext
-      rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val, huv]
-    rw [tsum_eq_sum (s := img)]
-    · trans (∑ _a ∈ img, ((2 ^ p.size : ℕ) : ℝ≥0∞)⁻¹)
-      · refine Finset.sum_congr rfl fun a ha => ?_
-        obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp ha
-        have hnr : isNonresidueModPrime p u.val.val = true :=
-          (isNonresidueModPrime_eq_true_iff hp _).mpr ⟨u, mem_primeNonresidues.mp hu, rfl⟩
-        rw [singleLaw_qnrRejectionSpec_some_raw p, ite_eq_left hnr]
-      · rw [Finset.sum_const, Finset.card_image_of_injOn hinj, nsmul_eq_mul, div_eq_mul_inv]
-    · intro a ha
-      rw [singleLaw_qnrRejectionSpec_some_raw p]
-      split_ifs with hnr
-      · exfalso
-        obtain ⟨u, hu, rfl⟩ := (isNonresidueModPrime_eq_true_iff hp a).mp hnr
-        exact ha (Finset.mem_image.mpr ⟨u, mem_primeNonresidues.mpr hu, rfl⟩)
-      · rfl
-  exact (qnrRejectionSpec p).acceptProb_eq_tsum_some.trans hsum
-
-private theorem singleLaw_qnrRejectionSpec_some {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
-    (qnrRejectionSpec p).singleLaw (some a) =
-      (qnrRejectionSpec p).acceptProb * primeNonresidueLaw p hp a := by
-  rw [singleLaw_qnrRejectionSpec_some_raw p, acceptProb_qnrRejectionSpec hp,
-    primeNonresidueLaw_apply hp]
-  split_ifs with ha
-  · have hne : ((primeNonresidues p).card : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (primeNonresidues_nonempty hp).card_ne_zero
-    rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel hne (ENNReal.natCast_ne_top _),
-      one_mul]
-  · rw [mul_zero]
+private theorem isNonresidueModPrime_iff_mem {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
+    isNonresidueModPrime p a = true ↔ ∃ u ∈ primeNonresidues p, u.val.val = a := by
+  rw [isNonresidueModPrime_eq_true_iff hp]
+  simp only [mem_primeNonresidues]
 
 private theorem rejectProb_qnrRejectionSpec_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
-    (qnrRejectionSpec p).rejectProb ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
+    (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).rejectProb ≤
+      ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
   have hsize_ge : 2 ≤ p.size := Nat.lt_size.mpr (by omega : 2 ^ 1 ≤ p)
   have hpow_le_p : 2 ^ (p.size - 1) ≤ p := Nat.lt_size.mp (by omega : p.size - 1 < p.size)
   have hpow_ne_p : 2 ^ (p.size - 1) ≠ p := by
@@ -451,54 +370,37 @@ private theorem rejectProb_qnrRejectionSpec_le {p : ℕ} [Fact p.Prime] (hp : 2 
     have hdvd : 2 ∣ 2 ^ (p.size - 1) := dvd_pow_self 2 (by omega)
     rw [heq] at hdvd
     rcases (Nat.dvd_prime Fact.out).mp hdvd with h2 | h2 <;> omega
-  have hpow_le_sub : 2 ^ (p.size - 1) ≤ p - 1 := by omega
   have htwo_card := two_mul_card_primeNonresidues hp
-  have hfour : 2 ^ p.size ≤ 4 * (primeNonresidues p).card := by
+  have hfour : 2 ^ (encNat p).length ≤ 4 * (primeNonresidues p).card := by
+    rw [encNat_apply, Nat.size_eq_bits_len]
     have hsplit : 2 ^ p.size = 2 * 2 ^ (p.size - 1) := by
       conv_lhs => rw [show p.size = (p.size - 1) + 1 by omega, pow_succ']
     omega
-  have hquarter_coe : ((1 / 4 : ℝ≥0) : ℝ≥0∞) = 1 / 4 := by
-    rw [ENNReal.coe_div (by norm_num), ENNReal.coe_one, ENNReal.coe_ofNat]
-  have hacc : ((1 / 4 : ℝ≥0) : ℝ≥0∞) ≤ (qnrRejectionSpec p).acceptProb := by
-    rw [hquarter_coe, acceptProb_qnrRejectionSpec hp,
-      ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _))]
-    calc
-      (1 / 4 : ℝ≥0∞) * ((2 ^ p.size : ℕ) : ℝ≥0∞)
-        ≤ (1 / 4 : ℝ≥0∞) * ((4 * (primeNonresidues p).card : ℕ) : ℝ≥0∞) := by gcongr
-      _ = ((primeNonresidues p).card : ℝ≥0∞) := by
-        rw [Nat.cast_mul, Nat.cast_ofNat, ← mul_assoc, one_div,
-          ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
-  have hsub_nn : ((1 : ℝ≥0) - (1 / 4 : ℝ≥0)) = (3 / 4 : ℝ≥0) :=
-    NNReal.eq (by
-      have hle : (1 / 4 : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
-      rw [NNReal.coe_sub hle]; push_cast; norm_num)
-  calc
-    (qnrRejectionSpec p).rejectProb
-      = 1 - (qnrRejectionSpec p).acceptProb :=
-        (ENNReal.sub_sub_cancel ENNReal.one_ne_top (qnrRejectionSpec p).rejectProb_le_one).symm
-    _ ≤ ((1 : ℝ≥0) : ℝ≥0∞) - ((1 / 4 : ℝ≥0) : ℝ≥0∞) := tsub_le_tsub_left hacc 1
-    _ = ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_sub, hsub_nn]
-
-private theorem rejectProb_pow_three_mul_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
-    (qnrRejectionSpec p).rejectProb ^ (3 * (n + 1)) ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
-  have hcube : ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3 ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_pow]
-    exact ENNReal.coe_le_coe.mpr (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)
-  calc
-    (qnrRejectionSpec p).rejectProb ^ (3 * (n + 1))
-      ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ (3 * (n + 1)) :=
-        pow_le_pow_left' (rejectProb_qnrRejectionSpec_le hp) _
-    _ = (((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3) ^ (n + 1) := pow_mul _ 3 (n + 1)
-    _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' hcube (n + 1)
-    _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
-        rw [← ENNReal.coe_pow, one_div_pow]
+  simpa using rejectProb_natPredRejectionSpec_le (primeNonresidues_injOn p)
+    primeNonresidues_lt_two_pow (isNonresidueModPrime_iff_mem hp) (k := 4) (by norm_num) hfour
 
 private theorem closeTo_sampleNonresidueModPrime {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
     CloseTo (ProbComp.eval (sampleNonresidueModPrime n p)) (primeNonresidueLaw p hp)
       ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+  have : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
+  have hcube : ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3 ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe]
+    push_cast
+    norm_num
+  have hpow :
+      (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).rejectProb ^
+        (3 * (n + 1)) ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+    calc
+      _ ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ (3 * (n + 1)) :=
+          pow_le_pow_left (rejectProb_qnrRejectionSpec_le hp) _
+      _ = (((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3) ^ (n + 1) := pow_mul _ 3 (n + 1)
+      _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left hcube (n + 1)
+      _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_pow, one_div_pow]
   rw [sampleNonresidueModPrime, ProbComp.eval_sampleBlockCapped]
-  exact ((qnrRejectionSpec p).closeTo_runCapped (singleLaw_qnrRejectionSpec_some hp) 1
-    (3 * (n + 1))).mono (rejectProb_pow_three_mul_le hp n)
+  exact ((natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).closeTo_runCapped
+    (singleLaw_natPredRejectionSpec_eq_mul (primeNonresidues_injOn p)
+      primeNonresidues_lt_two_pow (isNonresidueModPrime_iff_mem hp))
+    1 (3 * (n + 1))).mono hpow
 
 /-- At security parameter `n`, `sampleNonresidueModPrime n p` fails to output a quadratic
 nonresidue modulo `p` (`isNonresidueModPrime p a = false`) with probability at most
@@ -510,8 +412,12 @@ theorem toOuterMeasure_not_isNonresidueModPrime_le {p : ℕ} [Fact p.Prime] (hp 
   have hclose := closeTo_sampleNonresidueModPrime hp n {a | isNonresidueModPrime p a = false}
   have htarget0 : (primeNonresidueLaw p hp).toOuterMeasure
       {a | isNonresidueModPrime p a = false} = 0 :=
-    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun a ha hm =>
-      ha (by simp [primeNonresidueLaw_apply hp, Set.mem_ofPred_eq.mp hm])
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun a ha hm => by
+      simp only [primeNonresidueLaw, PMF.mem_support_map_iff] at ha
+      obtain ⟨u, _, rfl⟩ := ha
+      have htrue := (isNonresidueModPrime_iff_mem hp _).mpr ⟨u.val, u.property, rfl⟩
+      rw [Set.mem_ofPred_eq.mp hm] at htrue
+      exact Bool.false_ne_true htrue
   simpa only [htarget0, zero_add] using hclose
 
 private theorem one_div_two_pow_succ_add (n : ℕ) :
@@ -521,14 +427,14 @@ private theorem one_div_two_pow_succ_add (n : ℕ) :
   congr 1
   rw [pow_succ]; ring
 
-/-- Statistical closeness of `textbookKeyGen gen` to `publicKeyLaw` (after [KatzLindell2020],
+/-- Statistical closeness of `textbookKeyGen gen` to `qrIdealEnsemble` (after [KatzLindell2020],
 Section 15.4.4, Construction 15.28, locator not verified): for any modulus sampler
 `gen : ℕ → ProbComp ModulusDesc` (without any Blum or bit-length hypothesis), the public-key
 marginal of `textbookKeyGen gen n` is within `1 / 2 ^ n` statistical distance (`CloseTo`) of the
-exact uniform `QNR_N^{+1}` law `publicKeyLaw (fun k => ProbComp.eval (gen k)) n`. -/
+exact uniform `QNR_N^{+1}` law `qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n`. -/
 theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
     CloseTo ((ProbComp.eval (textbookKeyGen gen n)).map Prod.fst)
-      (publicKeyLaw (fun k => ProbComp.eval (gen k)) n) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      (qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   have hperModulus (d : ModulusDesc) :
       CloseTo
         ((ProbComp.eval (sampleNonresidueModPrime n d.p)).bind fun z_p =>
@@ -542,21 +448,21 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
     have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
     let e : primeNonresidues d.p × primeNonresidues d.q ≃ positiveNonresidues d.p d.q :=
       { toFun := fun pq =>
-          ⟨(ZMod.unitsChineseRemainder hcop).symm (pq.1.val, pq.2.val), by
+          ⟨(unitsChineseRemainder hcop).symm (pq.1.val, pq.2.val), by
             rw [mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
                 d.two_lt_p d.two_lt_q,
-              (ZMod.unitsChineseRemainder hcop).apply_symm_apply]
+              (unitsChineseRemainder hcop).apply_symm_apply]
             exact ⟨mem_primeNonresidues.mp pq.1.property, mem_primeNonresidues.mp pq.2.property⟩⟩
         invFun := fun u =>
           have hu := (mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
             d.two_lt_p d.two_lt_q u.val).mp u.property
-          (⟨(ZMod.unitsChineseRemainder hcop u.val).1, mem_primeNonresidues.mpr hu.1⟩,
-           ⟨(ZMod.unitsChineseRemainder hcop u.val).2, mem_primeNonresidues.mpr hu.2⟩)
+          (⟨(unitsChineseRemainder hcop u.val).1, mem_primeNonresidues.mpr hu.1⟩,
+           ⟨(unitsChineseRemainder hcop u.val).2, mem_primeNonresidues.mpr hu.2⟩)
         left_inv := fun ⟨⟨u_p, hp_mem⟩, ⟨u_q, hq_mem⟩⟩ => by
-          ext <;> simp [(ZMod.unitsChineseRemainder hcop).apply_symm_apply]
+          ext <;> simp [(unitsChineseRemainder hcop).apply_symm_apply]
         right_inv := fun ⟨u, hu_mem⟩ => by
           ext
-          exact congrArg Units.val ((ZMod.unitsChineseRemainder hcop).symm_apply_apply u) }
+          exact congrArg Units.val ((unitsChineseRemainder hcop).symm_apply_apply u) }
     have hideal_eq :
         ((primeNonresidueLaw d.p d.two_lt_p).bind fun z_p =>
           (primeNonresidueLaw d.q d.two_lt_q).map fun z_q =>
@@ -592,7 +498,7 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
           (ProbComp.eval (sampleNonresidueModPrime n d.q)).map fun z_q =>
             textbookPublicKey d.p d.q z_p z_q := by
     simp only [textbookKeyGen, pmf_norm, PMF.map, Function.comp_def]
-  have hpub : publicKeyLaw (fun k => ProbComp.eval (gen k)) n =
+  have hpub : qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n =
       (ProbComp.eval (gen n)).bind fun d =>
         (PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun z =>
           encProd encNat encNat (d.p * d.q, z.val.val.val) := rfl
@@ -729,6 +635,31 @@ theorem closeTo_decryptWord_encryptWord_textbookKeyGen (gen : ℕ → ProbComp M
 
 /-! ### Single-bit and multi-bit IND-CPA security from `QuadraticResiduosityHard` alone -/
 
+/-- Quantitative single-bit IND-CPA bound for `(textbookKeyGen gen, encrypt)` without a prime
+bit-length hypothesis: every adversary's IND-CPA advantage is at most twice
+`qrDistinguisher adversary`'s QR advantage plus
+`4 / 2 ^ n + 2 * expectedNonUnitFraction ((ProbComp.eval (gen n)).map ModulusDesc.modulus)`
+(`2 / 2 ^ n + 2 * E[nonUnitFraction]` from unit sampling and `2 / 2 ^ n` from capped `QNR_N^{+1}`
+key generation). -/
+theorem advantage_textbookGame_le_qr_nonUnits {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
+    (adversary : Encryption.Adversary) :
+    Encryption.advantage (Encryption.game (textbookKeyGen gen) encrypt adversary) n ≤
+      2 * Game.advantage
+        (qrRealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n)
+        (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n) +
+      4 / 2 ^ n +
+      2 * expectedNonUnitFraction ((ProbComp.eval (gen n)).map ModulusDesc.modulus) := by
+  let ideal (bit : Bool) :=
+    Encryption.publicKeyGame (qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n)
+      encrypt adversary bit n
+  have hhop (bit : Bool) :
+      Game.advantage
+        (ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary bit n))
+        (ideal bit) ≤ 1 / 2 ^ n := by
+    rw [Encryption.eval_game_eq_publicKeyGame]
+    exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
+  game_trans using [hhop false, advantage_idealPublicKeyGame_le_qr_nonUnits adversary, hhop true]
+
 /-- Quantitative single-bit IND-CPA step for `(textbookKeyGen gen, encrypt)` (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified): when `gen n` draws
 distinct odd primes of at least `n` bits, every adversary's IND-CPA advantage is at most twice
@@ -741,17 +672,10 @@ theorem advantage_textbookGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : �
       2 * Game.advantage
         (qrRealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n)
         (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n) +
-      12 / 2 ^ n := by
-  let ideal (bit : Bool) :=
-    Encryption.publicKeyGame (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
-      encrypt adversary bit n
-  have hhop (bit : Bool) :
-      Game.advantage
-        (ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary bit n))
-        (ideal bit) ≤ 1 / 2 ^ n := by
-    rw [Encryption.eval_game_eq_publicKeyGame]
-    exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
-  game_trans using [hhop false, advantage_idealPublicKeyGame_le_qr hsize adversary, hhop true]
+      12 / 2 ^ n :=
+  (advantage_textbookGame_le_qr_nonUnits adversary).trans
+    ((add_le_add le_rfl (mul_le_mul_of_nonneg_left
+      (expectedNonUnitFraction_modulusDesc_le_of_size hsize) zero_le)).trans_eq (by ring))
 
 /-- Single-bit IND-CPA step toward #5293 for textbook Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encrypt`) from `QuadraticResiduosityHard` alone, parameterized by a modulus
@@ -802,7 +726,7 @@ theorem advantage_textbookWordGame_le_qr (maxLen : ℕ → ℕ) {gen : ℕ → P
         (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrWordDistinguisher maxLen adversary) n) +
       (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n := by
   let ideal (bit : Bool) :=
-    publicKeyWordGame maxLen (publicKeyLaw (fun k => ProbComp.eval (gen k)) n) adversary bit n
+    publicKeyWordGame maxLen (qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n) adversary bit n
   have hhop (bit : Bool) :
       Game.advantage
         (ProbComp.eval
@@ -813,6 +737,20 @@ theorem advantage_textbookWordGame_le_qr (maxLen : ℕ → ℕ) {gen : ℕ → P
     exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
   game_trans [ideal false, ideal true] using
     [hhop false, advantage_idealPublicKeyWordGame_le_qr maxLen hsize adversary, hhop true]
+
+/-- Length-bounded bitwise `Encryption.INDCPAOn` for `(textbookKeyGen gen, encryptWord)` for any
+unary polynomial-time length cap `maxLen`, from `QuadraticResiduosityHard` with no Blum restriction
+or prime-size upper bound. -/
+theorem indcpaOn_validBoundedWords_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n))
+    {maxLen : ℕ → ℕ} (hmax : ComputableInPolyTime maxLen encUnary encUnary) :
+    Encryption.INDCPAOn (Encryption.validBoundedWords maxLen) encBits
+      (textbookKeyGen gen) encryptWord := by
+  intro adversary hadversary
+  have hD := hQR (qrWordDistinguisher maxLen adversary)
+    (isPPTOn_qrWordDistinguisher hmax hadversary)
+  negligible using fun n => advantage_textbookWordGame_le_qr maxLen (hsize n) adversary
 
 /-- Multi-bit IND-CPA step toward #5293 for textbook bitwise Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encryptWord`) from `QuadraticResiduosityHard` alone, parameterized by a
@@ -832,14 +770,11 @@ theorem wordINDCPA_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     Encryption.WordINDCPA (textbookKeyGen gen) encryptWord := by
   have hpkBound : PolynomiallyBounded (fun n => 6 * sizeBound n + 1) := by fun_prop
-  refine Encryption.wordINDCPA_of_indcpaOn_validBoundedWords hpkBound
+  exact Encryption.wordINDCPA_of_indcpaOn_validBoundedWords hpkBound
     (fun n keys hkeys => by
       obtain ⟨d, hd, z_p, z_q, rfl⟩ := exists_of_mem_support_textbookKeyGen hkeys
       exact length_textbookPublicKey_le d.prime_p.pos d.prime_q.pos
         (hupper n d hd).1 (hupper n d hd).2 z_p z_q)
-    fun maxLen hmax adversary hadversary => ?_
-  have hD := hQR (qrWordDistinguisher maxLen adversary)
-    (isPPTOn_qrWordDistinguisher hmax hadversary)
-  negligible using fun n => advantage_textbookWordGame_le_qr maxLen (hsize n) adversary
+    fun _ hmax => indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR hmax
 
 end Cslib.Crypto.GoldwasserMicali

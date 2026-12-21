@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger, Olivia Daniels
 import Cslib.Computability.Circuit.Full
 import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Computability.Kolmogorov.MKtP.Locality
+import CslibFrontier.Computability.MCSP.HardnessConsequences
 import CslibFrontier.Computability.MCSP.OracleACLowerBound
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
@@ -143,3 +145,54 @@ example : ¬∀ k, ∀ᶠ n in atTop, (∏ _i ∈ Icc 1 1, 2 ^ n) * n ^ k ≤ 2 
   omega
 
 end Cslib.GapMCSP.Tests.OracleACLowerBound
+
+/-! ### Gap-MKtP locality and bounded MCSP search checks -/
+
+namespace CslibFrontierTests.GapMKtPLocality
+
+open Cslib Cslib.Kolmogorov Cslib.Circuits.Boolean
+
+/-- No word of length `100` has `Kt` at most `6`: printing it takes `100` steps. -/
+example (x : BitString 100) : ¬levinKt (List.ofFn x) ≤ (6 : ℕ) := fun h => by
+  have := (clog_two_length_le_levinKt (List.ofFn x)).trans h
+  rw [List.length_ofFn, show Nat.clog 2 100 = 7 by decide] at this
+  exact absurd (ENat.natCast_le_natCast.1 this) (by omega)
+
+/-- The promise is not vacuous: at length `100` and threshold `10` there are no-instances. -/
+example : ∃ x : List Bool, x.length = 100 ∧ x ∈ GapMKtP.noSet fun _ => 10 := by
+  obtain ⟨x, hx, h⟩ := DescriptionMethod.universalTM.exists_length_eq_le_ecomplexity 100
+  refine ⟨x, hx, GapMKtP.mem_noSet_iff.2 (lt_of_lt_of_le ?_ (h.trans (plain_le_levinKt x)))⟩
+  exact_mod_cast (show 10 < 100 by omega)
+
+/-- A constant leaf counts towards the size. -/
+example : (⟨0, Fin.elim0, .gate (.base (.const true)) Fin.elim0⟩ : XorOracleFormula 0).numLeaves =
+    1 := by
+  simp [XorOracleFormula.numLeaves, OracleOp.arity]
+
+/-- The parity of no input bits is `false`. -/
+example (O : Language Bool) (x : BitString 3) :
+    (⟨1, fun _ => ∅, .input 0⟩ : XorOracleFormula 3).eval O x = false := by
+  simp [XorOracleFormula.eval]
+
+end CslibFrontierTests.GapMKtPLocality
+
+namespace CslibFrontierTests.HardnessConsequences
+
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+
+-- Concrete bounded MCSP search on `[false, true]` and `[true, false]` at thresholds 0 and 1.
+example : MCSP.boundedMCSPSearch [false, true] 0 2 = true := by decide
+example : MCSP.boundedMCSPSearch [true, false] 0 2 = false := by decide
+example : MCSP.boundedMCSPSearch [true, false] 1 32 = true := by decide
+
+example : complexity interpretation (single (MCSP.tableFunction 1 [false, true])) = 0 :=
+  Nat.eq_zero_of_le_zero
+    ((MCSP.boundedMCSPSearch_eq_true_iff (m := 1) (S := 0) (K := 2) rfl (by decide)).mp (by decide))
+
+example : 1 ≤ complexity interpretation (single (MCSP.tableFunction 1 [true, false])) := by
+  have hgt : ¬ (complexity interpretation (single (MCSP.tableFunction 1 [true, false])) ≤ 0) := by
+    rw [← MCSP.boundedMCSPSearch_eq_true_iff (m := 1) (S := 0) (K := 2) rfl (by decide)]
+    decide
+  omega
+
+end CslibFrontierTests.HardnessConsequences

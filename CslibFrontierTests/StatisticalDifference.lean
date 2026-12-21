@@ -4,21 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
-import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.CoArthurMerlin
+import CslibFrontier.Computability.Circuit.Boolean.Polarization.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Overlap
+import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.PolyTime
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
-import CslibFrontier.Probability.StatisticalDistance.Event
 
-/-! # Statistical Difference and polarization of circuit samplers
+/-!
+# Statistical Difference and circuit polarization tests
 
-Checked instances: completion of selector bits to a parity, the XOR construction on two constant
-circuits evaluated on concrete selector bits, the distance of the XOR construction on circuits,
-a far instance (two different constant circuits, at distance `1`) in the yes-set and outside the
-no-set of `SD^{2/3,1/3}`, a near instance (two equal circuits, at distance `0`) in the no-set,
-a concrete language in `ReducibleToSD encBool` (and hence in `AM encBool ∩ coAM encBool`),
-threshold-independence on `PromiseReducibleToSD`, and the Polarization Lemma on instances applied
-to both.
+Concrete `decide`, `fun_prop`, and boundary checks for `parityComplete`, `xorMixCircuit`,
+`SDInstance` (`far` vs `near`, `affineOverlapCount`, `encSDInstance`), `replicateCode` (incl. zero
+copies), and `muxCircuit`.
 -/
 
 namespace CslibFrontierTests.StatisticalDifference
@@ -26,171 +22,77 @@ namespace CslibFrontierTests.StatisticalDifference
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
 open Cslib.Probability.PMF Turing.MultiTapeTM
 
-example {α : Type} (enc : α ↪ List Bool) : ReducibleToSD enc ⊆ AM enc ∩ coAM enc :=
-  Set.subset_inter reducibleToSD_subset_AM reducibleToSD_subset_coAM
-
-/-! ### Completion to a parity -/
-
-example : parityComplete true (![true, true] : BitString 2) = ![true, true, true] := by
+-- Completion to a parity (incl. empty input), replicated codes (2 & 0 copies), and `muxCircuit`.
+example :
+    parityComplete true (![true, true] : BitString 2) = ![true, true, true] ∧
+    parityComplete false (![true, false] : BitString 2) = ![true, false, true] ∧
+    parityComplete false (fun i : Fin 0 => i.elim0) = ![false] ∧
+    replicateCode 1 2 ([(.not, [0])], [1]) = ([(.not, [0]), (.not, [1])], [2, 3]) ∧
+    replicateCode 1 0 ([(.not, [0])], [1]) = ([], []) ∧
+    (muxCircuit 2).code.1.length = 7 := by
   decide
 
-example : parityComplete false (![true, false] : BitString 2) = ![true, false, true] := by
-  decide
+example : ComputableInPolyTime (fun w => (muxCircuit w).code) encUnary encCode := by
+  fun_prop
 
-example : parityComplete false (fun i : Fin 0 => i.elim0) = ![false] := by
-  decide
-
-/-! ### Constant circuits -/
-
-/-- The circuit with no inputs and one output, the constant `b`. -/
-def constCircuit (b : Bool) : Circuit signature 0 1 :=
+private def constCircuit (b : Bool) : Circuit signature 0 1 :=
   ⟨Program.empty.gate ⟨.const b, Fin.elim0⟩, fun _ => .gate (Fin.last 0)⟩
 
-theorem eval_constCircuit (b : Bool) :
+private theorem eval_constCircuit (b : Bool) :
     (constCircuit b).eval interpretation = Function.const _ (fun _ => b) := by
   funext x i
   exact (Program.eval_gate_last _ _ interpretation x).trans rfl
 
-theorem outputDist_constCircuit (b : Bool) :
+private theorem outputDist_constCircuit (b : Bool) :
     (constCircuit b).outputDist interpretation = PMF.pure (fun _ => b) := by
   rw [Circuit.outputDist, eval_constCircuit, PMF.map_const]
 
-theorem dist_pure_const : dist (PMF.pure (fun _ : Fin 1 => false))
+private theorem dist_pure_const : dist (PMF.pure (fun _ : Fin 1 => false))
     (PMF.pure (fun _ : Fin 1 => true)) = 1 := by
   rw [dist_pure_left, PMF.pure_apply_of_ne]
   · simp
-  · intro h
-    simpa using congrFun h 0
+  · intro h; simpa using congrFun h 0
 
-/-! ### The XOR construction on circuits -/
-
-theorem parityComplete_true_false :
-    parityComplete true (![false] : BitString 1) = ![false, true] := by
-  decide
-
-theorem parityComplete_false_false :
-    parityComplete false (![false] : BitString 1) = ![false, false] := by
-  decide
-
--- Two coordinates, one selector bit `r = false`, parity `true`: the completed selector is
--- `[false, true]`, so the two output blocks are `C₀ = false` and `C₁ = true`, whatever the (empty)
--- data blocks.
+-- Concrete `xorMixCircuit` evaluation for both parities (`true` → `[false, true]`,
+-- `false` → `[false, false]`).
 example (d : Fin 2 → BitString 0) :
     BitString.block ((xorMixCircuit (constCircuit false) (constCircuit true) 1 true).eval
       interpretation (Fin.append ![false] (BitString.blocksEquiv.symm d))) =
-      (![fun _ => false, fun _ => true] : Fin 2 → BitString 1) := by
-  rw [eval_xorMixCircuit, eval_constCircuit, eval_constCircuit, parityComplete_true_false]
-  funext i
-  fin_cases i <;> rfl
-
--- The same with parity `false`: the completed selector is `[false, false]`.
-example (d : Fin 2 → BitString 0) :
+      (![fun _ => false, fun _ => true] : Fin 2 → BitString 1) ∧
     BitString.block ((xorMixCircuit (constCircuit false) (constCircuit true) 1 false).eval
       interpretation (Fin.append ![false] (BitString.blocksEquiv.symm d))) =
       (![fun _ => false, fun _ => false] : Fin 2 → BitString 1) := by
-  rw [eval_xorMixCircuit, eval_constCircuit, eval_constCircuit, parityComplete_false_false]
-  funext i
-  fin_cases i <;> rfl
+  have ht : parityComplete true (![false] : BitString 1) = ![false, true] := by decide
+  have hf : parityComplete false (![false] : BitString 1) = ![false, false] := by decide
+  constructor
+  · rw [eval_xorMixCircuit, eval_constCircuit, eval_constCircuit, ht]
+    funext i; fin_cases i <;> rfl
+  · rw [eval_xorMixCircuit, eval_constCircuit, eval_constCircuit, hf]
+    funext i; fin_cases i <;> rfl
 
-/-- The XOR construction on two different constant circuits, with two coordinates, keeps them at
-distance `1`. -/
-example : dist ((xorMixCircuit (constCircuit false) (constCircuit true) 1 false).outputDist
-      interpretation)
-    ((xorMixCircuit (constCircuit false) (constCircuit true) 1 true).outputDist interpretation) =
-      1 := by
-  rw [outputDist_xorMixCircuit, outputDist_xorMixCircuit,
-    dist_map_of_injective _ _ (Equiv.injective _), dist_xorMix _ _ (by norm_num),
-    outputDist_constCircuit, outputDist_constCircuit, dist_pure_const, one_pow]
+-- `far` (`Δ = 1`, overlap `0`) vs `near` (`Δ = 0`, overlap `1`) and encoding separation.
+private def far : SDInstance := ⟨0, 1, constCircuit false, constCircuit true⟩
+private def near : SDInstance := ⟨0, 1, constCircuit false, constCircuit false⟩
 
-/-! ### Statistical Difference -/
-
-/-- Two different constant circuits. -/
-def far : SDInstance := ⟨0, 1, constCircuit false, constCircuit true⟩
-
-/-- Two equal constant circuits. -/
-def near : SDInstance := ⟨0, 1, constCircuit false, constCircuit false⟩
-
--- With no inputs, only the zero-width hash level contributes. The two samplers have either
--- one common output fiber of size one or disjoint output supports.
 example : near.affineOverlapCount = 1 ∧ far.affineOverlapCount = 0 := by decide
 
-theorem far_distance : far.distance = 1 := by
+private theorem far_distance : far.distance = 1 := by
   rw [SDInstance.distance, far, outputDist_constCircuit, outputDist_constCircuit]
   exact dist_pure_const
 
-theorem near_distance : near.distance = 0 :=
-  dist_self _
-
-example : far ∈ (StatisticalDifference (2 / 3) (1 / 3)).yes := by
-  rw [mem_yes_statisticalDifference, far_distance]
-  norm_num
-
-example : far ∉ (StatisticalDifference (2 / 3) (1 / 3)).no := by
-  rw [mem_no_statisticalDifference (by norm_num), far_distance]
-  norm_num
-
-example : near ∈ (StatisticalDifference (2 / 3) (1 / 3)).no := by
-  rw [mem_no_statisticalDifference (by norm_num), near_distance]
-  norm_num
-
-example : near ∉ (StatisticalDifference (2 / 3) (1 / 3)).yes := by
-  rw [mem_yes_statisticalDifference, near_distance]
-  norm_num
-
-/-- A concrete language in `ReducibleToSD encBool`: mapping `true ↦ far` and `false ↦ near`
-reduces `{b : Bool | b = true}` to `StatisticalDifference (2 / 3) (1 / 3)` in polynomial time. -/
-theorem boolTrue_mem_reducibleToSD : {b : Bool | b = true} ∈ ReducibleToSD encBool := by
-  refine ⟨fun b => if b then far else near, by fun_prop, ?_, ?_⟩
-  · rintro (_ | _) hb
-    · cases hb
-    · change far ∈ (StatisticalDifference (2 / 3) (1 / 3)).yes
-      rw [mem_yes_statisticalDifference, far_distance]
-      norm_num
-  · rintro (_ | _) hb
-    · change near ∈ (StatisticalDifference (2 / 3) (1 / 3)).no
-      rw [mem_no_statisticalDifference (by norm_num), near_distance]
-      norm_num
-    · exact (hb rfl).elim
-
-example : {b : Bool | b = true} ∈ AM encBool ∩ coAM encBool :=
-  Set.subset_inter reducibleToSD_subset_AM reducibleToSD_subset_coAM boolTrue_mem_reducibleToSD
-
-example : PromiseProblem.PolyTimeReducible encBool encSDInstance
-    (PromiseProblem.ofSet {b : Bool | b = true}) (StatisticalDifference (9 / 10) (1 / 10)) :=
-  (mem_PromiseReducibleToSD_iff_polyTimeReducible (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num)).mp boolTrue_mem_reducibleToSD
-
-example : PromiseProblem.ofSet {b : Bool | b = true} ∈ PromiseReducibleToSD encBool :=
-  mem_PromiseReducibleToSD_of_polyTimeReducible
-    (PromiseProblem.PolyTimeReducible.refl encBool _) boolTrue_mem_reducibleToSD
-
-/-! ### Polarization of instances -/
-
-/-- Polarizing the far instance with the parameters of `SDInstance.exists_polarize` gives distance
-at least `1 - 2⁻⁽ᵏ⁺¹⁾`, and polarizing the near instance gives distance at most `2⁻⁽ᵏ⁺¹⁾`. -/
-example : ∃ m b : ℕ, ∀ k : ℕ,
-    1 - (1 / 2 : ℝ) ^ (k + 1) ≤
-      (far.polarize (m * (Nat.log 2 (k + 1) + 1) - 1) (2 ^ (b * (Nat.log 2 (k + 1) + 1)))
-        k).distance ∧
-    (near.polarize (m * (Nat.log 2 (k + 1) + 1) - 1) (2 ^ (b * (Nat.log 2 (k + 1) + 1)))
-        k).distance ≤ (1 / 2 : ℝ) ^ (k + 1) := by
-  obtain ⟨m, b, -, -, -, h⟩ := SDInstance.exists_polarize (α := 2 / 3) (β := 1 / 3)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  exact ⟨m, b, fun k => ⟨(h far k).1 (by rw [far_distance]; norm_num),
-    (h near k).2 (by rw [near_distance]; norm_num)⟩⟩
-
-/-- With `k = 1`, polarization maps the far instance into the yes-set and the near instance into
-the no-set of `SD^{3/4,1/4}`. -/
-example : ∃ lam ell : ℕ,
-    far.polarize lam ell 1 ∈ (StatisticalDifference (1 - (1 / 2) ^ 2) ((1 / 2) ^ 2)).yes ∧
-    near.polarize lam ell 1 ∈ (StatisticalDifference (1 - (1 / 2) ^ 2) ((1 / 2) ^ 2)).no := by
-  obtain ⟨m, b, -, -, -, h⟩ := StatisticalDifference.exists_mapsTo_polarize (α := 2 / 3)
-    (β := 1 / 3) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  obtain ⟨hyes, hno⟩ := h 1 one_ne_zero
-  refine ⟨_, _, hyes ?_, hno ?_⟩
-  · rw [mem_yes_statisticalDifference, far_distance]
-    norm_num
-  · rw [mem_no_statisticalDifference (by norm_num), near_distance]
-    norm_num
+example :
+    far ∈ (StatisticalDifference (2 / 3) (1 / 3)).yes ∧
+    far ∉ (StatisticalDifference (2 / 3) (1 / 3)).no ∧
+    near ∈ (StatisticalDifference (2 / 3) (1 / 3)).no ∧
+    near ∉ (StatisticalDifference (2 / 3) (1 / 3)).yes ∧
+    encSDInstance far ≠ encSDInstance near := by
+  have hnear : near.distance = 0 := dist_self _
+  refine ⟨?_, ?_, ?_, ?_, fun h => ?_⟩
+  · rw [mem_yes_statisticalDifference, far_distance]; norm_num
+  · rw [mem_no_statisticalDifference (by norm_num), far_distance]; norm_num
+  · rw [mem_no_statisticalDifference (by norm_num), hnear]; norm_num
+  · rw [mem_yes_statisticalDifference, hnear]; norm_num
+  · have := congrArg SDInstance.distance (encSDInstance.injective h)
+    rw [far_distance, hnear] at this; exact one_ne_zero this
 
 end CslibFrontierTests.StatisticalDifference

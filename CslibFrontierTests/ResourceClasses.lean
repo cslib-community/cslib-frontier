@@ -4,114 +4,105 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Classes.Inclusions
-import CslibFrontier.Computability.Complexity.Classes.Ladner
-import CslibFrontier.Computability.Complexity.Classes.ZPP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Complexity.Classes.Measure.DTIME
+import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
+import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.Finset.Tournament
 
-/-! The parametric time classes and their polynomial unions, exponential time, `ZPP`, and the
-inclusions between the standard classes, with concrete members witnessing that the classes are
-not vacuous. -/
+/-!
+# Concrete boundary and counterexample tests for complexity classes
+
+Tests `truncateBlocks`, standard enumeration and the `allIn` p-martingale, and P-selectivity
+(`¬IsSelector`, `leftCut`, cyclic tournament).
+-/
 
 namespace CslibFrontierTests.ResourceClasses
 
 open Cslib Cslib.Complexity Turing Turing.MultiTapeTM
 
-/-- Everything is decided by the constant `true`. -/
-theorem univ_mem_P : (Set.univ : Set (List Bool)) ∈ P encBits :=
-  ⟨fun _ => true, .const true, fun _ => by simp⟩
+/-! ### PH block truncation -/
 
-/-- The words starting with `true`: neither empty nor everything. -/
-theorem headD_mem_P : {w : List Bool | w.headD false = true} ∈ P encBits :=
-  ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩
+example : truncateBlocks [.X + 1, 2] 1 2 [true, false, true, false, true] =
+    [true, false, false, true] := by simp [truncateBlocks, takeBlocks]
 
-/-! ### Time classes -/
+example : truncateBlocks [.X, .X] 2 2 [true, false, true, true] =
+    [true, false, true, true] := by simp [truncateBlocks, takeBlocks]
 
-/-- Fair-coin and nondeterministic polynomial-time machines decide `Set.univ` and the words
-starting with `true`. -/
-example :
-    (∃ k, (Set.univ : Set (List Bool)) ∈ BPTIME encBits (· ^ k)) ∧
-    (∃ k, (Set.univ : Set (List Bool)) ∈ NTIME encBits (· ^ k)) ∧
-    (∃ k, {w : List Bool | w.headD false = true} ∈ BPTIME encBits (· ^ k)) ∧
-    (∃ k, {w : List Bool | w.headD false = true} ∈ NTIME encBits (· ^ k)) :=
-  ⟨mem_BPP_iff_exists_mem_BPTIME.mp (P_subset_BPP univ_mem_P),
-    mem_NP_iff_exists_mem_NTIME.mp (P_subset_NP univ_mem_P),
-    mem_BPP_iff_exists_mem_BPTIME.mp (P_subset_BPP headD_mem_P),
-    mem_NP_iff_exists_mem_NTIME.mp (P_subset_NP headD_mem_P)⟩
+/-! ### Resource-bounded measure: standard enumeration and concrete p-martingale -/
 
-/-- The diagonal problem, outside `P`, is decided within time `O(2 ^ (4 n))`. -/
-theorem setOf_diagonal_mem_DTIME :
-    {x | diagonal x = true} ∈ DTIME encBits fun n => 2 ^ (4 * n) :=
-  setOf_mem_DTIME_of_computableInO computableInO_diagonal fun _ => le_rfl
+section Measure
 
-/-- The diagonal problem lies in `NTIME (2 ^ (4 n))`, `E`, `NE`, and `NEXP`, separating `E` from
-`P`. -/
-example :
-    {x | diagonal x = true} ∈ NTIME encBits (fun n => 2 ^ (4 * n)) ∧
-    {x | diagonal x = true} ∈ E encBits ∧
-    {x | diagonal x = true} ∈ NE encBits ∧
-    {x | diagonal x = true} ∈ NEXP encBits ∧
-    E encBits ≠ P encBits :=
-  ⟨DTIME_subset_NTIME setOf_diagonal_mem_DTIME,
-    mem_E_iff.mpr ⟨4, setOf_diagonal_mem_DTIME⟩,
-    E_subset_NE (mem_E_iff.mpr ⟨4, setOf_diagonal_mem_DTIME⟩),
-    EXP_subset_NEXP setOf_diagonal_mem_EXP,
-    fun h => diagonal_notMem_P (h ▸ mem_E_iff.mpr ⟨4, setOf_diagonal_mem_DTIME⟩)⟩
+open Cslib.Complexity.Measure
 
-/-! ### Exponential time -/
+example : stdIndex [] = 0 ∧ stdIndex [false] = 1 ∧ stdIndex [true] = 2 ∧
+    stdIndex [false, false] = 3 ∧ stdIndex [false, true] = 4 ∧ stdIndex [true, false] = 5 ∧
+    stdIndex [true, true] = 6 ∧ stdIndex [false, false, false] = 7 := by decide
 
-example :
-    {w : List Bool | w.headD false = true} ∈ E encBits ∧
-    {w : List Bool | w.headD false = true} ∈ EXP encBits ∧
-    {w : List Bool | w.headD false = true} ∈ NE encBits ∧
-    {w : List Bool | w.headD false = true} ∈ NEXP encBits :=
-  ⟨P_subset_E headD_mem_P, E_subset_EXP (P_subset_E headD_mem_P),
-    NP_subset_NE (P_subset_NP headD_mem_P),
-    NE_subset_NEXP (NP_subset_NE (P_subset_NP headD_mem_P))⟩
+example : stdWord 4 = [false, true] ∧ stdWord 5 = [true, false] := by
+  rw [stdWord_eq_iff, stdWord_eq_iff]; decide
 
-/-! ### `ZPP` -/
+private noncomputable def allIn (w : List Bool) : ℝ := if w.all id then 2 ^ w.length else 0
 
-/-- Answering `some true` on every random string decides everything with zero error: the
-zero-error condition is satisfiable. -/
-theorem univ_mem_ZPP : (Set.univ : Set (List Bool)) ∈ ZPP encBits :=
-  ⟨0, fun _ => some true, .const _, fun a => ⟨fun _ _ hb => by simp_all, by
-    simp only [Option.isSome_some, Polynomial.eval_zero, pow_zero]
-    refine le_trans (by norm_num) (Nat.mul_le_mul_left 2 (Finset.card_pos.mpr ?_))
-    exact Finset.univ_nonempty⟩⟩
+private theorem isPMartingale_allIn : IsPMartingale allIn where
+  isMartingale :=
+    { nonneg := fun w => by unfold allIn; split <;> positivity
+      average := fun w => by
+        simp only [allIn, List.all_append, List.all_cons, List.all_nil, id, Bool.and_true,
+          Bool.and_false, List.length_append, List.length_singleton, pow_succ]
+        split <;> simp }
+  exists_approx := ⟨fun p => if p.2.all id then 2 ^ (p.1 + p.2.length) else 0, by fun_prop,
+    fun r w => by
+      unfold allIn; beta_reduce
+      by_cases h : w.all id = true
+      · rw [ite_eq_left h, ite_eq_left h, Nat.cast_pow, Nat.cast_ofNat, pow_add,
+          mul_div_cancel_left₀ _ (by positivity), sub_self, abs_zero]; positivity
+      · rw [ite_eq_right h, ite_eq_right h, Nat.cast_zero, zero_div, sub_zero, abs_zero]
+        positivity⟩
 
-/-- Its complement is in `ZPP` too, and both lie in `RP ∩ coRP`. -/
-example :
-    (∅ : Set (List Bool)) ∈ ZPP encBits ∧
-    (Set.univ : Set (List Bool)) ∈ RP encBits ∩ coRP encBits ∧
-    (∅ : Set (List Bool)) ∈ RP encBits ∩ coRP encBits :=
-  ⟨by simpa using compl_mem_ZPP univ_mem_ZPP,
-    ZPP_eq_RP_inter_coRP ▸ univ_mem_ZPP,
-    ZPP_eq_RP_inter_coRP ▸ by simpa using compl_mem_ZPP univ_mem_ZPP⟩
+example : IsPMartingale allIn ∧ Set.univ ∈ successSet allIn ∧ ∅ ∉ successSet allIn := by
+  refine ⟨isPMartingale_allIn, ?_, ?_⟩
+  · rw [mem_successSet_iff]
+    intro C; obtain ⟨n, hn⟩ := exists_nat_gt C; refine ⟨n, ?_⟩
+    have h : charPrefix Set.univ n = List.replicate n true :=
+      List.ext_getElem (by simp) fun j hj _ => by
+        rw [List.getElem_replicate, Bool.eq_iff_iff, getElem_charPrefix_eq_true_iff hj]; simp
+    have : (n : ℝ) < 2 ^ n := by exact_mod_cast Nat.lt_two_pow_self
+    have hall : (List.replicate n true).all id = true := by simp
+    rw [allIn, h, ite_eq_left hall, List.length_replicate]; linarith
+  · rw [notMem_successSet_iff]
+    refine ⟨1, fun n => ?_⟩
+    have h : charPrefix ∅ n = List.replicate n false :=
+      List.ext_getElem (by simp) fun j hj _ => by
+        rw [List.getElem_replicate, Bool.eq_iff_iff, getElem_charPrefix_eq_true_iff hj]; simp
+    rcases n with _ | n
+    · simp [allIn, charPrefix]
+    · simp [allIn, h, List.all_replicate]
 
-/-! ### Probabilistic, space, and exponential-time inclusions -/
+end Measure
 
-example :
-    {w : List Bool | w.headD false = true} ∈ BPP encBits ∧
-    {w : List Bool | w.headD false = true} ∈ PP encBits ∧
-    {w : List Bool | w.headD false = true}ᶜ ∈ PP encBits ∧
-    {w : List Bool | w.headD false = true} ∈ NP encBits ∧
-    {w : List Bool | w.headD false = true} ∈ PSPACE encBits :=
-  ⟨P_subset_BPP headD_mem_P,
-    NP_subset_PP (P_subset_NP headD_mem_P),
-    compl_mem_PP (NP_subset_PP (P_subset_NP headD_mem_P)),
-    P_subset_NP headD_mem_P,
-    PH_subset_PSPACE (P_subset_PH headD_mem_P)⟩
+/-! ### Selectors, left cuts, and cyclic tournament -/
 
-/-- `coNP ⊆ PP` and `coNP ⊆ PSPACE`, by closure under complement. -/
-example {α : Type} (enc : α ↪ List Bool) :
-    coNP enc ⊆ PP enc ∧ coNP enc ⊆ PSPACE enc :=
-  ⟨fun _ hA => by simpa using compl_mem_PP (NP_subset_PP hA),
-    fun _ hA => by simpa using compl_mem_PSPACE (NP_subset_PSPACE hA)⟩
+section Selective
 
-/-- The bounded existential over a problem in `PSPACE`: the words with an extension of their own
-length in a `PSPACE` problem. -/
-example {B : Set (List Bool × List Bool)} (hB : B ∈ PSPACE (encProd encBits encBits)) :
-    {x | ∃ w : List Bool, w.length = x.length ∧ (x, w) ∈ B} ∈ PSPACE encBits :=
-  setOf_exists_mem_PSPACE hB (ComputableInPolyTime.encoding_length encBits)
+example : ¬IsSelector ({1} : Set ℕ) fun x _ => x := fun h =>
+  absurd (h.mem (x := 0) (y := 1) (.inr rfl)) (by simp)
+
+private def quarter (i : ℕ) : Bool := i == 1
+
+example : [false, true] ∈ leftCut quarter ∧ [false, false] ∈ leftCut quarter ∧
+    [true] ∉ leftCut quarter ∧ [false, true, true] ∉ leftCut quarter := by
+  simp only [mem_leftCut]; decide
+
+private def cyclic (x y : Fin 3) : Prop := y = x ∨ y = x + 1
+private instance : DecidableRel cyclic := fun _ _ => inferInstanceAs (Decidable (_ ∨ _))
+
+example : (∀ y : Fin 3, ∃ x, ¬cyclic x y) ∧
+    ∃ S ⊆ (Finset.univ : Finset (Fin 3)), S.card ≤ 2 ∧ ∀ x ∈ Finset.univ, ∃ y ∈ S, cyclic x y :=
+  ⟨by decide, Finset.exists_dominating_subset_of_card_lt_two_pow cyclic 2 _
+    (fun x _ y _ => by revert x y; decide) (by decide)⟩
+
+end Selective
 
 end CslibFrontierTests.ResourceClasses

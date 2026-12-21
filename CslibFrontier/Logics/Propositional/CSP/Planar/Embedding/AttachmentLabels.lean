@@ -36,7 +36,7 @@ theorem attachPortLabel_kernel (k a b : ℕ) (j : Fin k) (t : Fin 2)
     attachPortLabel k a b j t u = attachPortLabel k a b j t v ↔
       Function.update id (Sum.inl (Sum.inl j)) (Sum.inr (Sum.inl t)) u =
         Function.update id (Sum.inl (Sum.inl j)) (Sum.inr (Sum.inl t)) v := by
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases u with (i | i) | (i | i) <;> rcases v with (q | q) | (q | q) <;>
     simp only [attachPortLabel, Sum.elim_inl, Sum.elim_inr, Sum.map_inl, Sum.map_inr,
       Sum.inl.injEq, Sum.inr.injEq, Sum.inl_ne_inr, Sum.inr_ne_inl, false_and, and_false,

@@ -97,11 +97,9 @@ jobs:
       # Restores or installs the toolchain with retries (.github/actions/install-lean, #1426).
       - uses: ./.github/actions/install-lean
       - name: Restore Mathlib cache with retries
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       - name: Restore missing cslib-frontier build outputs
-        continue-on-error: true
         timeout-minutes: 10
         run: scripts/cache/get-missing.sh
       # doc-gen4 keeps every module's documentation in one SQLite database and writes a marker per
@@ -141,7 +139,8 @@ jobs:
       - name: Generate API documentation
         run: |
           python3 -B scripts/check_docs.py --prepare-cache --discard-corrupt
-          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontier:docs
+          python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean
+          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontierDoc:docs
           python3 -B scripts/check_docs.py --checkpoint-cache
       # Saved straight after generation on `main` only (excluding exact hits and cache opt-out), so
       # a later failing step does not lose the work and branch runs cannot evict repo caches.
@@ -170,6 +169,7 @@ jobs:
           "$RUNNER_TEMP/viz-venv/bin/python" tools/viz/build.py \
             --lean-lib .lake/build/lib/lean \
             --require-registry \
+            --omit-lean-census \
             --fetch-prs \
             --fetch-agent-activity \
             --prs-previous https://www.cslib.io/cslib-frontier/viz/prs.json \
@@ -214,7 +214,7 @@ jobs:
       - name: Add class inclusion tables to the site
         run: |
           python3 -m unittest discover -s tools/class_inclusions -p 'test_*.py'
-          python3 tools/class_inclusions/build.py \
+          python3 tools/class_inclusions/build.py --strict-references \
             --index docbuild/.lake/build/doc/declarations/declaration-data.bmp \
             --output docbuild/.lake/build/doc/class-inclusions
       # Interactive domain maps and verified playgrounds activate automatically once present.
@@ -285,9 +285,10 @@ jobs:
           python3 -B -m unittest scripts/test_site_shell.py
           python3 -B scripts/site_shell.py --docs docbuild/.lake/build/doc --sha "$DOCS_COMMIT_SHA"
       # Verify module/search coverage, every internal link across the assembled site, and every
-      # link from the guide into the API docs and sibling sub-sites.
-      - name: Check generated documentation and the guide's links into it
-        run: python3 scripts/check_docs.py --guide
+      # link from the guide into the API docs and sibling sub-sites. Pack the search index only
+      # after the site generators have used the plain JSON.
+      - name: Pack API documentation and check the assembled site
+        run: python3 scripts/check_docs.py --guide --pack-api-pages --pack-search-index
       # One entry per compatible toolchain/pins/image, not per commit or PR. A failed optional
       # restore/save never replaces the normal Guide and generated-link checks above.
       - name: Save Guide dependency builds

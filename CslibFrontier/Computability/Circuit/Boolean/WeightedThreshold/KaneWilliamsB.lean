@@ -18,6 +18,7 @@ import CslibFrontier.Probability.SmallBias.Correlation
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Kane–Williams depth-three function: gate, wire and correlation bounds
@@ -344,10 +345,7 @@ private theorem card_badMessages_mul_le {r : BitString k → BitString n} {δ γ
     _ ≤ ∑ _σ : Fin k → Fin ℓ, ∑ _c : BitString k, (C : ℝ) :=
         sum_le_sum fun σ _ => sum_le_sum fun _ _ => by rw [sum_const, nsmul_one]; exact hH σ
     _ = (ℓ : ℝ) ^ k * 2 ^ k * (C : ℝ) := by
-        simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-          nsmul_eq_mul]
-        push_cast
-        ring
+        sum_ring [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.cast_pow]
 
 /-- The zero message is bad: its word is constantly `false`, like the constant function. -/
 private theorem zero_mem_badMessages (r : BitString k → BitString n) (hℓ : 0 < ℓ)
@@ -591,6 +589,7 @@ theorem card_eval_eq_kaneWilliamsB_le_of_depth_le_two_size (hℓ : 0 < ℓ)
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitUnforcedConstCount_blockLiveSet_le c o _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
@@ -613,6 +612,7 @@ theorem card_eval_eq_kaneWilliamsB_le_of_depth_le_two_wireCount (hℓ : 0 < ℓ)
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
@@ -642,6 +642,7 @@ theorem one_le_of_threshold_eval_eq_kaneWilliamsB_size {t : ℕ} (hℓ : 0 < ℓ
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_circuitBottom_const c hd
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitBottomUnforcedConstCount_blockLiveSet_le c _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
@@ -666,6 +667,7 @@ theorem one_le_of_threshold_eval_eq_kaneWilliamsB_wireCount {t : ℕ} (hℓ : 0 
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_circuitBottom c hd
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le c _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q

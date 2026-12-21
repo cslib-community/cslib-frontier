@@ -25,30 +25,34 @@ pairs of close points on distinct edges (`exists_reorient_of_dist_edgePoint_le`)
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.dartPoint`: point at arc-length offset `r` along a dart `d`, clamped to
-  `[0, W.weight d.edge]`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dartPoint`: point at arc-length offset `r` along a
+  dart `d`, clamped to `[0, W.weight d.edge]`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt`: an edge point closer to
-  `v` than every other vertex lies on an edge at `v`.
-* `SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_fst_eq`,
-  `SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_snd_eq`: the distance from an endpoint of an
-  edge to a point on it, when that point is closer than the other endpoint.
-* `SimpleGraph.MetricGraph.eq_vertex_or_edgePoint_of_dist_vertex_lt`: a point closer to `v` than
-  every other vertex is `v` or an interior point of a dart out of `v`, at distance its offset.
-* `SimpleGraph.MetricGraph.dart_eq_of_edge_eq_of_fst_eq`: darts carrying the same edge and sharing
-  their starting vertex are equal.
-* `SimpleGraph.MetricGraph.dist_vertex_dartPoint`, `SimpleGraph.MetricGraph.dist_dartPoint_same`,
-  `SimpleGraph.MetricGraph.dist_dartPoint_of_edge_ne`: exact distances for `dartPoint` within half
-  the edge weight.
-* `SimpleGraph.MetricGraph.exists_reorient_of_dist_edgePoint_le`: two points on distinct edges
-  closer than every distinct pair of vertices re-orient to share a starting vertex.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt`: an edge
+  point closer to `v` than every other vertex lies on an edge at `v`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_fst_eq`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_edgePoint_of_snd_eq`: the distance from an
+  endpoint of an edge to a point on it, when that point is closer than the other endpoint.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.eq_vertex_or_edgePoint_of_dist_vertex_lt`: a point
+  closer to `v` than every other vertex is `v` or an interior point of a dart out of `v`, at
+  distance its offset.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dart_eq_of_edge_eq_of_fst_eq`: darts carrying the same
+  edge and sharing their starting vertex are equal.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_vertex_dartPoint`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_dartPoint_same`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_dartPoint_of_edge_ne`: exact distances for
+  `dartPoint` within half the edge weight.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_reorient_of_dist_edgePoint_le`: two points on
+  distinct edges closer than every distinct pair of vertices re-orient to share a starting vertex.
 -/
 
 public section
 
-namespace SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph
+
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 section DartCoordinates
 
@@ -100,8 +104,9 @@ theorem fst_eq_or_snd_eq_of_dist_vertex_edgePoint_lt {v : V} {d : W.graph.Dart}
   have h₁ := h d.fst hne.1
   have h₂ := h d.snd hne.2
   rw [dist_vertex, dist_vertex_edgePoint] at h₁ h₂
-  rcases min_choice (vertexDist W.graph W.weight v d.fst + (t : ℝ) * W.weight d.edge)
-      (vertexDist W.graph W.weight v d.snd + (1 - (t : ℝ)) * W.weight d.edge) with hm | hm <;>
+  rcases min_choice ((vertexDist W.graph W.weight v d.fst).toReal + (t : ℝ) * W.weight d.edge)
+      ((vertexDist W.graph W.weight v d.snd).toReal + (1 - (t : ℝ)) * W.weight d.edge) with
+    hm | hm <;>
     rw [hm] at h₁ h₂
   · linarith [mul_nonneg t.property.1 (W.dart_weight_nonneg d)]
   · linarith [mul_nonneg (sub_nonneg.mpr t.property.2) (W.dart_weight_nonneg d)]
@@ -114,7 +119,7 @@ theorem dist_vertex_edgePoint_of_fst_eq {v : V} {d : W.graph.Dart} {t : unitInte
       dist (vertex v : MetricGraph W) (vertex d.snd)) :
     dist (vertex v : MetricGraph W) (edgePoint d t) = (t : ℝ) * W.weight d.edge := by
   rw [dist_vertex] at h
-  rw [dist_vertex_edgePoint, hfst, vertexDist_self W.weight_nonneg, zero_add] at h ⊢
+  rw [dist_vertex_edgePoint, hfst, vertexDist_self, ENNReal.toReal_zero, zero_add] at h ⊢
   refine min_eq_left (le_of_not_gt fun hlt => ?_)
   rw [min_eq_right hlt.le] at h
   linarith [mul_nonneg (sub_nonneg.mpr t.property.2) (W.dart_weight_nonneg d)]
@@ -161,9 +166,9 @@ theorem dist_vertex_dartPoint {v : V} {d : W.graph.Dart} (hfst : d.fst = v) {r :
   have hw := W.dart_weight_pos d
   have hr_le : r ≤ W.weight d.edge := by linarith
   rw [dartPoint_eq_edgePoint d hr0 hr_le, dist_vertex_edgePoint, hfst,
-    vertexDist_self W.weight_nonneg, zero_add]
+    vertexDist_self, ENNReal.toReal_zero, zero_add]
   simp only [div_mul_cancel₀ _ hw.ne', sub_mul, one_mul]
-  exact min_eq_left (by linarith [vertexDist_nonneg W.weight_nonneg (G := W.graph) v d.snd])
+  exact min_eq_left (by linarith [ENNReal.toReal_nonneg (a := vertexDist W.graph W.weight v d.snd)])
 
 /-- Distance between two points on the same dart within half its edge weight of the start. -/
 theorem dist_dartPoint_same (d : W.graph.Dart) {r₁ r₂ : ℝ}
@@ -212,7 +217,7 @@ theorem exists_reorient_of_dist_edgePoint_le {d₁ d₂ : W.graph.Dart}
   suffices ∀ (d₁' d₂' : W.graph.Dart) (u₁ u₂ : unitInterval),
       ((d₁' = d₁ ∧ u₁ = t₁) ∨ (d₁' = d₁.symm ∧ u₁ = unitInterval.symm t₁)) →
       ((d₂' = d₂ ∧ u₂ = t₂) ∨ (d₂' = d₂.symm ∧ u₂ = unitInterval.symm t₂)) →
-      (u₁ : ℝ) * W.weight d₁'.edge + W.graph.vertexDist W.weight d₁'.fst d₂'.fst +
+      (u₁ : ℝ) * W.weight d₁'.edge + (W.graph.vertexDist W.weight d₁'.fst d₂'.fst).toReal +
         (u₂ : ℝ) * W.weight d₂'.edge ≤ r → _ by
     rcases hd with (h | h) | (h | h)
     · exact this d₁ d₂ t₁ t₂ (Or.inl ⟨rfl, rfl⟩) (Or.inl ⟨rfl, rfl⟩) h
@@ -233,7 +238,7 @@ theorem exists_reorient_of_dist_edgePoint_le {d₁ d₂ : W.graph.Dart}
     rw [dist_vertex] at hdv
     linarith [mul_nonneg u₁.property.1 (W.dart_weight_pos d₁').le,
       mul_nonneg u₂.property.1 (W.dart_weight_pos d₂').le]
-  rw [hfst, vertexDist_self W.weight_nonneg, add_zero] at hle
+  rw [hfst, vertexDist_self, ENNReal.toReal_zero, add_zero] at hle
   have hp1 : edgePoint d₁' u₁ = edgePoint d₁ t₁ ∧ d₁'.edge = d₁.edge := by
     rcases h1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     exacts [⟨rfl, rfl⟩, ⟨edgePoint_symm d₁ t₁, Dart.edge_symm d₁⟩]
@@ -242,4 +247,4 @@ theorem exists_reorient_of_dist_edgePoint_le {d₁ d₂ : W.graph.Dart}
     exacts [⟨rfl, rfl⟩, ⟨edgePoint_symm d₂ t₂, Dart.edge_symm d₂⟩]
   exact ⟨d₁', d₂', u₁, u₂, h1, h2, hp1.1, hp2.1, hp1.2, hp2.2, hfst, hle⟩
 
-end SimpleGraph.MetricGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

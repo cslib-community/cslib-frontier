@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.DCCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
+import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 
 /-!
 # Ports of a netlist, DC port behaviour, and Thévenin and Norton equivalents
@@ -128,6 +129,15 @@ structure Port where
 /-- Whether a port names existing nodes of the netlist. -/
 @[expose] def Port.check (c : Netlist) (p : Port) : Bool := p.pos ≤ c.nodes && p.neg ≤ c.nodes
 
+/-- If `sumIsZero m (rowsMulVec m N A x) [] = true`, then
+`realOfRows m N A *ᵥ realOfList N x = 0`. -/
+theorem realOfRows_mulVec_eq_zero_of_sumIsZero {m N : ℕ} {A : List (List ℚ)} {x : List ℚ}
+    (h : sumIsZero m (rowsMulVec m N A x) [] = true) :
+    realOfRows m N A *ᵥ realOfList N x = 0 := by
+  rw [realOfRows_mulVec]
+  funext k
+  simpa [realOfList, ofList_apply] using congrArg ((↑) : ℚ → ℝ) (sumIsZero_iff.1 h k k.is_lt)
+
 namespace Netlist
 
 variable (c : Netlist) {n : ℕ}
@@ -178,15 +188,52 @@ theorem withPorts_check (hc : c.check = true) {ports : Fin n → Port}
   simp only [check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc ⊢
   dsimp only [withPorts]
   simp only [List.mem_append, List.mem_ofFn]
-  rintro br (hbr | hbr)
+  rintro br (hbr | ⟨k, rfl⟩)
   · obtain ⟨⟨h1, h2⟩, h3⟩ := hc br hbr
     exact ⟨⟨by omega, by omega⟩, Element.check_mono (by omega) h3⟩
-  · obtain ⟨k, rfl⟩ := hbr
-    have := hp k
-    simp only [Port.check, Bool.and_eq_true, decide_eq_true_eq] at this
-    have := k.is_lt
+  · have hpk := hp k
+    simp only [Port.check, Bool.and_eq_true, decide_eq_true_eq] at hpk
     simp only [Element.check, portNode, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨by omega, by omega⟩, decide_eq_true (by omega), by omega⟩
+    grind
+
+/-- `c.withPorts ports` has the branches of `c` and one branch per port. -/
+theorem length_withPorts (ports : Fin n → Port) :
+    (c.withPorts ports).branches.length = c.branches.length + n := by
+  simp [withPorts]
+
+/-- The position of branch `b` of `c` among the branches of `c.withPorts ports`. -/
+theorem lt_length_withPorts (ports : Fin n → Port) (b : Fin c.branches.length) :
+    (b : ℕ) < (c.withPorts ports).branches.length :=
+  length_withPorts ports ▸ Nat.lt_add_right n b.isLt
+
+/-- The position of the branch of port `k` among the branches of `c.withPorts ports`. -/
+theorem add_lt_length_withPorts (ports : Fin n → Port) (k : Fin n) :
+    c.branches.length + k < (c.withPorts ports).branches.length :=
+  length_withPorts ports ▸ Nat.add_lt_add_left k.isLt _
+
+/-- The branches of `c` come first in `c.withPorts ports`. -/
+theorem get_withPorts_left (ports : Fin n → Port) {b : ℕ} (hb : b < c.branches.length)
+    (h : b < (c.withPorts ports).branches.length) :
+    (c.withPorts ports).branches.get ⟨b, h⟩ = c.branches.get ⟨b, hb⟩ := by
+  simp [withPorts, List.getElem_append_left hb]
+
+/-- The branch of port `j` in `c.withPorts ports`: from `neg` to `pos`, carrying the potential of
+the port node. -/
+theorem get_withPorts_right (ports : Fin n → Port) (j : Fin n)
+    (h : c.branches.length + j < (c.withPorts ports).branches.length) :
+    (c.withPorts ports).branches.get ⟨c.branches.length + j, h⟩ =
+      ⟨(ports j).neg, (ports j).pos, .vccs 1 (c.portNode j) 0⟩ := by
+  simp [withPorts, List.getElem_append_right]
+
+/-- A sum over the branches of `c.withPorts ports` splits into the branches of `c` and the port
+branches. -/
+theorem sum_withPorts {M : Type*} [AddCommMonoid M] (ports : Fin n → Port)
+    (f : Fin (c.withPorts ports).branches.length → M) :
+    ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, lt_length_withPorts ports b⟩ +
+      ∑ k : Fin n, f ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ := by
+  rw [Fintype.sum_equiv (finCongr (length_withPorts ports)) f
+    (fun b => f (Fin.cast (length_withPorts ports).symm b)) fun b => rfl, Fin.sum_univ_add]
+  rfl
 
 /-! ### Affinity and the Thévenin and Norton theorems -/
 
@@ -209,18 +256,14 @@ theorem DCPortBehavior.affine (hc : c.check = true) {ports : Fin n → Port}
   have hc' := withPorts_check hc hp
   obtain ⟨φ₁, i₁, hop₁, hk₁⟩ := h₁
   obtain ⟨φ₂, i₂, hop₂, hk₂⟩ := h₂
-  refine ⟨φ₁ + t • (φ₂ - φ₁), i₁ + t • (i₂ - i₁), ?_, fun k => ?_⟩
+  refine ⟨φ₁ + t • (φ₂ - φ₁), i₁ + t • (i₂ - i₁), (isOperatingPoint_iff hc').2 ?_, fun k => ?_⟩
   · have e₁ := (isOperatingPoint_iff hc').1 hop₁
     have e₂ := (isOperatingPoint_iff hc').1 hop₂
-    refine (isOperatingPoint_iff hc').2 ?_
     rw [append_affine, mulVec_add, mulVec_smul, mulVec_sub]
     linear_combination (norm := module) (1 - t) • e₁ + t • e₂
-  · refine ⟨?_, ?_⟩
-    · rw [Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, potential_affine,
-        potential_affine, (hk₁ k).1, (hk₂ k).1]
-      ring
-    · rw [Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, potential_affine, (hk₁ k).2,
-        (hk₂ k).2]
+  · simp only [Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, potential_affine,
+      (hk₁ k).1, (hk₂ k).1, (hk₁ k).2, (hk₂ k).2]
+    exact ⟨by ring, trivial⟩
 
 /-- A relation closed under affine combinations that is the graph of a function is the graph of
 an affine function. -/
@@ -230,27 +273,21 @@ private theorem exists_affine_of_unique {R : (Fin n → ℝ) → (Fin n → ℝ)
     (h : ∀ x, ∃! y, R x y) :
     ∃ (y₀ : Fin n → ℝ) (K : Matrix (Fin n) (Fin n) ℝ), ∀ x y, R x y ↔ y = y₀ + K *ᵥ x := by
   choose f hf huniq using h
-  have hsmul : ∀ x (t : ℝ), f (t • x) = f 0 + t • (f x - f 0) := fun x t =>
-    (huniq _ _ (by simpa using hR 0 (f 0) x (f x) (hf 0) (hf x) t)).symm
-  have hmid : ∀ x y, f ((1 / 2 : ℝ) • (x + y)) = f x + (1 / 2 : ℝ) • (f y - f x) := fun x y =>
-    (huniq _ _ (by
-      convert hR x (f x) y (f y) (hf x) (hf y) (1 / 2) using 1
-      module)).symm
+  have haff : ∀ x y (t : ℝ), f (x + t • (y - x)) = f x + t • (f y - f x) :=
+    fun x y t => (huniq _ _ (hR x (f x) y (f y) (hf x) (hf y) t)).symm
   let g : (Fin n → ℝ) →ₗ[ℝ] (Fin n → ℝ) :=
     { toFun := fun x => f x - f 0
       map_add' := fun x y => by
-        have h2 := hsmul ((1 / 2 : ℝ) • (x + y)) 2
-        rw [smul_smul, show (2 : ℝ) * (1 / 2) = 1 by norm_num, one_smul, hmid] at h2
-        rw [h2]
-        module
+        have hm : 0 + (1 / 2 : ℝ) • (x + y - 0) = x + (1 / 2 : ℝ) • (y - x) := by module
+        linear_combination (norm := module)
+          2 • ((haff 0 (x + y) (1 / 2)).symm.trans (hm ▸ haff x y (1 / 2)))
       map_smul' := fun t x => by
-        simp only [RingHom.id_apply, hsmul x t]
+        have hs : f (t • x) = f 0 + t • (f x - f 0) := by simpa using haff 0 x t
+        simp only [RingHom.id_apply, hs]
         module }
-  refine ⟨f 0, LinearMap.toMatrix' g, fun x y => ⟨fun hxy => ?_, fun hy => hy ▸ ?_⟩⟩
-  · rw [LinearMap.toMatrix'_mulVec, huniq x y hxy]
-    simp [g]
-  · rw [LinearMap.toMatrix'_mulVec]
-    simpa [g] using hf x
+  refine ⟨f 0, LinearMap.toMatrix' g, fun x y => ?_⟩
+  rw [LinearMap.toMatrix'_mulVec]
+  exact ⟨fun hxy => by simp [g, huniq x y hxy], fun hy => by simpa [g, hy] using hf x⟩
 
 /-- **Thévenin's theorem** for DC port behaviours (`n` ports, independent and controlled
 sources): if every vector of port currents `I` has exactly one vector of port voltages `V`, then
@@ -362,29 +399,6 @@ signals, or `none` if the generated certificate is not accepted. -/
 
 variable {c}
 
-/-- The abstract soundness argument: under the checks, the free and dependent signals of the
-solutions of `F y + r = 0` are exactly the pairs with `b = D y₀ + (D dirs) a`. -/
-private theorem exists_solution_iff {N : ℕ} {F : Matrix (Fin N) (Fin N) ℝ} {r y₀ : Fin N → ℝ}
-    {S D W : Matrix (Fin n) (Fin N) ℝ} {Dc : Matrix (Fin N) (Fin n) ℝ}
-    (h0 : F *ᵥ y₀ + r = 0) (h1 : S *ᵥ y₀ = 0) (h2 : F * Dc = 0) (h3 : S * Dc = 1)
-    (h4 : W * F - (D - D * Dc * S) = 0) (a b : Fin n → ℝ) :
-    (∃ z, F *ᵥ z + r = 0 ∧ S *ᵥ z = a ∧ D *ᵥ z = b) ↔ b = D *ᵥ y₀ + (D * Dc) *ᵥ a := by
-  constructor
-  · rintro ⟨z, hz, rfl, rfl⟩
-    have e : (W * F) *ᵥ z = (W * F) *ᵥ y₀ := by
-      rw [← mulVec_mulVec, ← mulVec_mulVec, eq_neg_of_add_eq_zero_left hz,
-        eq_neg_of_add_eq_zero_left h0]
-    have k₀ : (D * Dc * S) *ᵥ y₀ = 0 := by rw [← mulVec_mulVec, h1, mulVec_zero]
-    have k₁ : (D * Dc * S) *ᵥ z = (D * Dc) *ᵥ (S *ᵥ z) := by rw [mulVec_mulVec]
-    rw [sub_eq_zero.1 h4, sub_mulVec, sub_mulVec, k₀, k₁, sub_zero] at e
-    rw [← e]
-    abel
-  · rintro rfl
-    refine ⟨y₀ + Dc *ᵥ a, ?_, ?_, ?_⟩
-    · rw [mulVec_add, mulVec_mulVec, h2, zero_mulVec, add_zero, h0]
-    · rw [mulVec_add, h1, mulVec_mulVec, h3, one_mulVec, zero_add]
-    · rw [mulVec_add, mulVec_mulVec]
-
 private theorem probeRows_mulVec_of_length (c : Netlist) {probes : List Probe} {m : ℕ}
     (hm : probes.length = m) (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
     realOfRows m c.size (c.probeRows probes) *ᵥ Fin.append φ i =
@@ -398,25 +412,16 @@ private theorem portRows_mulVec (ports : Fin n → Port) (s : Fin n → Bool)
     realOfRows n (c.withPorts ports).size (c.portRows ports s) *ᵥ Fin.append φ i =
       portSelect s (fun k => potential φ (ports k).pos - potential φ (ports k).neg)
         (fun k => potential φ (c.portNode k)) := by
-  have key : ∀ (m : ℕ) (h₁ : n = m) (h₂ : m = n) (k : Fin n), Fin.cast h₂ (Fin.cast h₁ k) = k :=
-    fun _ _ _ _ => Fin.ext rfl
-  rw [portRows, probeRows_mulVec_of_length _ (List.length_ofFn) φ i]
+  rw [portRows, probeRows_mulVec_of_length _ List.length_ofFn φ i]
   funext k
-  rw [List.get_ofFn, key]
-  simp only [portSelect]
+  simp only [List.get_ofFn, Fin.cast_cast, Fin.cast_eq_self, portSelect]
   split_ifs <;> simp [Probe.eval, potential]
 
 private theorem portSelect_eq_iff {s : Fin n → Bool} {V I V' I' : Fin n → ℝ} :
     (portSelect s V I = portSelect s V' I' ∧
       portSelect (fun k => !s k) V I = portSelect (fun k => !s k) V' I') ↔ V = V' ∧ I = I' := by
-  constructor
-  · rintro ⟨h₁, h₂⟩
-    refine ⟨funext fun k => ?_, funext fun k => ?_⟩ <;>
-    · have e₁ := congrFun h₁ k
-      have e₂ := congrFun h₂ k
-      cases h : s k <;> simp_all [portSelect]
-  · rintro ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+  simp only [funext_iff, portSelect]
+  grind
 
 /-- **Soundness of the port certificate check.** For a well-formed netlist with well-formed ports
 and an accepted certificate `cert` for the selection `s`, with zero input the port voltages `V`
@@ -432,43 +437,29 @@ theorem dcPortBehavior_iff_of_checkPortCert (hc : c.check = true) {ports : Fin n
   have hc' := withPorts_check hc hp
   simp only [checkPortCert, PortCert.check, Bool.and_eq_true] at hcert
   obtain ⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩ := hcert
-  have h0' : realOfRows (c.withPorts ports).size (c.withPorts ports).size
-      (c.withPorts ports).fRows *ᵥ realOfList _ cert.y₀ +
-      realOfList _ (c.withPorts ports).bList = 0 :=
-    isEquilibrium_of_isEquilibriumRows (m := 0) (E := []) (G := []) h0
-  have h1' : realOfRows n (c.withPorts ports).size (c.portRows ports s) *ᵥ
-      realOfList _ cert.y₀ = 0 := by
-    rw [realOfRows_mulVec]
-    funext k
-    have := sumIsZero_iff.1 h1 k k.is_lt
-    simp only [List.getD_nil, add_zero] at this
-    simp only [realOfList, ofList_apply, this, Rat.cast_zero, Pi.zero_apply]
   have h2' := realOfRows_eq_zero h2
-  rw [← realOfRows_mul] at h2'
   have h3' := realOfRows_eq_one h3
-  rw [← realOfRows_mul] at h3'
   have h4' := realOfRows_eq_zero h4
-  rw [← realOfRows_sub, ← realOfRows_sub, ← realOfRows_mul, ← realOfRows_mul,
-    ← realOfRows_mul] at h4'
+  simp only [← realOfRows_sub, ← realOfRows_mul] at h2' h3' h4'
   dsimp only [portCertForm]
-  rw [← realOfRows_mulVec, ← realOfRows_mul, ← exists_solution_iff h0' h1' h2' h3' h4']
+  rw [← realOfRows_mulVec, ← realOfRows_mul, ← exists_mulVec_eq_iff_of_cert
+    (isEquilibrium_of_isEquilibriumRows (m := 0) (E := []) (G := []) h0)
+    (realOfRows_mulVec_eq_zero_of_sumIsZero h1) h2' h3' (sub_eq_zero.1 h4')]
   constructor
   · rintro ⟨φ, i, hop, hk⟩
     replace hop := (isOperatingPoint_iff hc').1 hop
     erw [mulVec_zero, add_zero] at hop
-    have hV : V = fun k => potential φ (ports k).pos - potential φ (ports k).neg :=
-      funext fun k => (hk k).1
-    have hI : I = fun k : Fin n => potential φ (c.portNode k) := funext fun k => (hk k).2
-    refine ⟨Fin.append φ i, hop, ?_, ?_⟩ <;> rw [portRows_mulVec, hV, hI]
+    refine ⟨Fin.append φ i, hop, ?_, ?_⟩ <;>
+      rw [portRows_mulVec, show V = _ from funext fun k => (hk k).1,
+        show I = _ from funext fun k => (hk k).2]
   · rintro ⟨z, hz, hS, hD⟩
     have hz' := Fin.append_castAdd_natAdd (f := z)
-    refine ⟨fun j => z (Fin.castAdd _ j), fun b => z (Fin.natAdd _ b), ?_, fun k => ?_⟩
-    · refine (isOperatingPoint_iff hc').2 ?_
-      erw [mulVec_zero, add_zero, hz']
-      exact hz
-    · rw [← hz', portRows_mulVec] at hS hD
-      have := (portSelect_eq_iff.1 ⟨hS, hD⟩)
-      exact ⟨(congrFun this.1 k).symm, (congrFun this.2 k).symm⟩
+    rw [← hz', portRows_mulVec] at hS hD
+    obtain ⟨hV, hI⟩ := portSelect_eq_iff.1 ⟨hS, hD⟩
+    refine ⟨_, fun b => z (Fin.natAdd _ b), (isOperatingPoint_iff hc').2 ?_, fun k =>
+      ⟨(congrFun hV k).symm, (congrFun hI k).symm⟩⟩
+    erw [mulVec_zero, add_zero, hz']
+    exact hz
 
 /-- **Soundness of the computed port behaviour.** For a well-formed netlist with well-formed
 ports, if `portForm? ports s` returns `f`, then with zero input the port voltages `V` and
@@ -480,11 +471,8 @@ theorem dcPortBehavior_iff_of_portForm (hc : c.check = true) {ports : Fin n → 
     c.DCPortBehavior ports 0 V I ↔
       portSelect (fun k => !s k) V I =
         realOfList n f.offset + realOfRows n n f.matrix *ᵥ portSelect s V I := by
-  dsimp only [portForm?] at h
-  split at h
-  · cases h
-    exact dcPortBehavior_iff_of_checkPortCert hc hp (by assumption) V I
-  · cases h
+  simp only [portForm?, Option.ite_none_right_eq_some, Option.some.injEq] at h
+  exact h.2 ▸ dcPortBehavior_iff_of_checkPortCert hc hp h.1 V I
 
 /-- **Impedance parameters of a netlist**, computed with test current sources at all ports:
 `V = V₀ + Z I`, with `V₀` the open-circuit voltages. -/
@@ -549,13 +537,10 @@ private theorem oneDC_iff_of_portForm (hc : c.check = true) {p : Port} (hp : p.c
     {b : Bool} {f : PortForm} (h : c.portForm? ![p] (fun _ => b) = some f) (v i : ℝ) :
     c.OneDC p v i ↔ (if b then v else i) =
       (f.offset.getD 0 0 : ℝ) + ((f.matrix.getD 0 []).getD 0 0 : ℝ) * (if b then i else v) := by
-  rw [OneDC, dcPortBehavior_iff_of_portForm hc (fun k => by fin_cases k; exact hp) h, funext_iff,
+  rw [OneDC, dcPortBehavior_iff_of_portForm hc (Fin.forall_fin_one.2 hp) h, funext_iff,
     Fin.forall_fin_one]
-  have h1 : ∀ l : List ℚ, realOfList 1 l 0 = (l.getD 0 0 : ℝ) := fun l => by
-    change ((ofList 1 l 0 : ℚ) : ℝ) = _
-    rw [ofList_apply]
-    rfl
-  cases b <;> simp [portSelect, mulVec, dotProduct, ofLists_apply, ofList_apply, h1]
+  cases b <;>
+    simp [portSelect, mulVec, dotProduct, realOfList, ofLists_apply, ofList_apply]
 
 /-- **Thévenin equivalent of a one-port**, computed: `v = vth + zth i` for every port current. -/
 theorem oneDC_iff_of_classify_thevenin (hc : c.check = true) {p : Port}
@@ -566,24 +551,22 @@ theorem oneDC_iff_of_classify_thevenin (hc : c.check = true) {p : Port}
   · next f hf =>
     cases h
     simpa using oneDC_iff_of_portForm hc hp hf v i
-  · split at h
-    · cases h
-    · dsimp only at h
-      split_ifs at h
+  · split at h <;> try cases h
+    dsimp only at h
+    split_ifs at h
 
 /-- **Norton equivalent of a one-port**, computed: `i = iN + yN v` for every port voltage. -/
 theorem oneDC_iff_of_classify_norton (hc : c.check = true) {p : Port}
     (hp : p.check c = true) {iN yN : ℚ} (h : c.classifyOnePort p = .norton iN yN)
     (v i : ℝ) : c.OneDC p v i ↔ i = iN + yN * v := by
   unfold classifyOnePort at h
+  split at h <;> try cases h
   split at h
-  · cases h
-  · split at h
-    · next f hf =>
-      cases h
-      simpa using oneDC_iff_of_portForm hc hp hf v i
-    · dsimp only at h
-      split_ifs at h
+  · next f hf =>
+    cases h
+    simpa using oneDC_iff_of_portForm hc hp hf v i
+  · dsimp only at h
+    split_ifs at h
 
 /-- **A one-port without an operating point** is reported: no port voltage and current are
 compatible with it, so it has neither a Thévenin nor a Norton equivalent. -/
@@ -591,22 +574,16 @@ theorem not_oneDC_of_classify_noOperatingPoint (hc : c.check = true) {p : Port}
     (hp : p.check c = true) (h : c.classifyOnePort p = .noOperatingPoint) (v i : ℝ) :
     ¬ c.OneDC p v i := by
   unfold classifyOnePort at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · dsimp only at h
-      split_ifs at h with hw
-      obtain ⟨w, -, hw⟩ := List.any_eq_true.1 hw
-      rintro ⟨φ, j, hop, -⟩
-      have hc' := withPorts_check (ports := ![p]) hc (fun k => by fin_cases k; exact hp)
-      refine not_isTrajectoryOn_const_of_checkDCContradiction hc' hw uniqueDiffOn_univ
-        univ_nonempty φ j ?_
-      have h0 : (fun _ : ℝ => realOfList (c.withPorts ![p]).inputs []) = fun _ => 0 := by
-        funext t k
-        simp [realOfList, ofList_apply]
-      rw [h0]
-      exact hop
+  split at h <;> try cases h
+  split at h <;> try cases h
+  dsimp only at h
+  split_ifs at h with hw
+  obtain ⟨w, -, hw⟩ := List.any_eq_true.1 hw
+  rintro ⟨φ, j, hop, -⟩
+  refine not_isTrajectoryOn_const_of_checkDCContradiction
+    (withPorts_check hc (Fin.forall_fin_one.2 hp)) hw uniqueDiffOn_univ univ_nonempty φ j ?_
+  exact (show realOfList (c.withPorts ![p]).inputs [] = 0 from
+    funext fun _ => by simp [realOfList, ofList_apply]).symm ▸ hop
 
 end Netlist
 

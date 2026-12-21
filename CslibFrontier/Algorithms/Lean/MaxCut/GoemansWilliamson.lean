@@ -73,7 +73,7 @@ depend on the machine-level complexity of `MaxCut`.
 The theorem analyzes the rounding of a given vector solution under an exact Gaussian. Solving the
 semidefinite program to precision `ε` in polynomial time, a finite-precision or `ProbComp`
 realization of the Gaussian sample, the tightness of the analysis (the integrality gap of Feige and
-Schechtman, Karloff's examples), and derandomization are not formalized; see
+Schechtman, Karloff's examples), and derandomization are not formalized (#3230); see
 `CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson` and
 `CslibFrontier.Algorithms.Lean.MaxDicut.GoemansWilliamson` for the MAX-2SAT and MAX-DICUT
 extensions.
@@ -341,6 +341,6 @@ the objective depends only on the endpoints of the finitely many edges. -/
 theorem exists_isMaxOn_sdpValue [Nontrivial F] (ends : ι → V × V)
     (w : ι → ℝ) : ∃ v : V → F, (∀ i, ‖v i‖ = 1) ∧
       IsMaxOn (sdpValue ends w) {v' | ∀ i, ‖v' i‖ = 1} v :=
-  NormedSpace.exists_isMaxOn_unitSphereFun (by unfold sdpValue; fun_prop)
+  Cslib.ForMathlib.NormedSpace.exists_isMaxOn_unitSphereFun (by unfold sdpValue; fun_prop)
 
 end Cslib.Algorithms.Lean.MaxCut

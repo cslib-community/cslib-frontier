@@ -43,14 +43,15 @@ non-vacuity boundary refutations:
 ## Scope
 
 * Message selection is non-adaptive: `A n` (or `A.chooseMsgs n`) commits to `r n` revealed
-  messages once before the target hash `h` (or `hStar`) is sampled.
+  messages once before the target hash `h` (or `hStar`) is sampled (adaptive signing-oracle and
+  hash-based signature reductions are tracked in #5293, #5776, and #4088).
 * `horsTupleMultiQueryGame` and `horsPowersetMultiQueryGame` model `q n` independent non-adaptive
-  target draws (`Fin (q n)`), rather than adaptive signing oracle queries.
+  target draws (`Fin (q n)`), rather than adaptive signing oracle queries (#5293, #5776, #4088).
 * `horsSubsetForgeryGame` formalizes revealed-key subset-covering unforgeability:
   `succWithin_horsSubsetForgeryGame` assumes injective `pkGen (f n) (sk n)` and explicitly
   requires the adversary to output revealed secret keys (`∀ i, ∃ idx ∈ revealedIndices (H n) msgs,
   σ i = sk n idx`). It does not model one-wayness of `f` or full EUF-CMA security against
-  key-inverting adversaries.
+  key-inverting adversaries (tracked in #5293 and #5776).
 
 ## Main definitions
 
@@ -266,7 +267,8 @@ uses only keys revealed by `msgs`. -/
 /-- **Revealed-key subset-covering unforgeability:** concrete `Game.SuccWithin` bound for
 `horsSubsetForgeryGame`: when `pkGen (f n) (sk n)` is injective, any `HorsForgeryAdversary`
 succeeds with probability at most `((r n * k n) / t n) ^ (k n)`. (Assumes revealed-key outputs
-`σ i = sk n idx` baked into `horsSubsetForgeryGame`, not one-wayness of `f`.) -/
+`σ i = sk n idx` baked into `horsSubsetForgeryGame`, not one-wayness of `f`; full one-wayness and
+EUF-CMA HORS security is tracked in #5293 and #5776.) -/
 theorem succWithin_horsSubsetForgeryGame {M SK PK : ℕ → Type} {Resource : Type*}
     [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (SK n)] [∀ n, DecidableEq (PK n)]
     (r t k : ℕ → ℕ) [∀ n, NeZero (t n)]

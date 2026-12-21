@@ -21,52 +21,55 @@ import CslibFrontier.Probability.PMF.Support
 # Selective failure attacks and immunity in private information retrieval
 
 Standard multi-server private information retrieval (`PIR.Scheme`) guarantees passive query privacy
-(`Scheme.IsPrivate`, `Scheme.IsTPrivate`): no server or unauthorized coalition learns the queried
-index `i` from the queries it receives. When a malicious server `s₀ : S` actively deviates from
-`P.answer s₀ x` by applying a modified answer strategy `malAns : Q → A` (`Scheme.runWithServer`), it
-may induce a *selective failure attack* (`Cslib.Crypto.Protocols.SelectiveFailure`): the user's
-reconstructed output differs from the true database entry `x i` with a probability that depends on
-`i`, leaking `i` through whether the user experiences a reconstruction failure.
+(`IndexedScheme.IsPrivate`, `IndexedScheme.IsTPrivate`): no server or unauthorized coalition learns
+the queried index `i` from the queries it receives. When a malicious server `s₀ : S` actively
+deviates from `P.answer s₀ x` by applying a modified answer strategy `malAns : Q → A`
+(`IndexedScheme.runWithServer`), it may induce a *selective failure attack*
+(`Cslib.Crypto.Protocols.SelectiveFailure`): the user's reconstructed output differs from the true
+database entry `x i` with a probability that depends on `i`, leaking `i` through whether the user
+experiences a reconstruction failure.
 
-Instantiating `SelectiveFailure.Model` on `PIR.Scheme` (`Scheme.selectiveFailureModel`), this module
-classifies single-server query-only selective failure immunity and vulnerability across the PIR
-constructions of [Chor, Goldreich, Kushilevitz and Sudan][ChorGoldreichKushilevitzSudan1998] under
-the explicit non-degeneracy hypotheses required for each family (a singleton index domain cannot
-yield positive advantage, and a `RadiusOneCover` with no emulated neighbours reduces to `PIR.cube`):
+Instantiating `SelectiveFailure.Model` on `PIR.Scheme` (`IndexedScheme.selectiveFailureModel`),
+this module classifies single-server query-only selective failure immunity and vulnerability across
+the PIR constructions of [Chor, Goldreich, Kushilevitz and Sudan][ChorGoldreichKushilevitzSudan1998]
+under the explicit non-degeneracy hypotheses required for each family (a singleton index domain
+cannot yield positive advantage, and a `RadiusOneCover` with no emulated neighbours reduces to
+`PIR.cube`):
 
-1. **Immunity of Unbalanced 1-Bit XOR-Sum PIR (`Scheme.HasXorReconstruct`):**
-   - In any perfectly correct (`Scheme.IsCorrect`), 1-private (`Scheme.IsPrivate`) one-bit-answer
-     scheme satisfying `Scheme.HasXorReconstruct` (`reconstruct i r a = ∑ s, a s` over `Bool`),
-     when a single server `s₀` deviates via `malAns : Q → Bool`, the failure indicator
-     `decide (out ≠ x i)` on query draw `(r, q)` equals `malAns (q s₀) + P.answer s₀ x (q s₀)`,
-     which depends only on `s₀`'s own query `q s₀`. By 1-privacy and
-     `SelectiveFailure.Model.isSelectiveFailureFree_of_map_eq`, the scheme is selective-failure free
-     (`Scheme.isSelectiveFailureFree_of_hasXorReconstruct`).
+1. **Immunity of Unbalanced 1-Bit XOR-Sum PIR (`IndexedScheme.HasXorReconstruct`):**
+   - In any perfectly correct (`IndexedScheme.IsCorrect`), 1-private (`IndexedScheme.IsPrivate`)
+     one-bit-answer scheme satisfying `IndexedScheme.HasXorReconstruct`
+     (`reconstruct i r a = ∑ s, a s` over `Bool`), when a single server `s₀` deviates via
+     `malAns : Q → Bool`, the failure indicator `decide (out ≠ x i)` on query draw `(r, q)` equals
+     `malAns (q s₀) + P.answer s₀ x (q s₀)`, which depends only on `s₀`'s own query `q s₀`. By
+     1-privacy and `SelectiveFailure.Model.isSelectiveFailureFree_of_map_eq`, the scheme is
+     selective-failure free (`IndexedScheme.isSelectiveFailureFree_of_hasXorReconstruct`).
    - Consequently, the basic 2-server scheme `PIR.twoServer`, the even-set scheme
      `PIR.evenTwoServer`, the `2 ^ d`-server subcube scheme `PIR.cube`, and Proposition 5's
-     answer-compressing scheme `Scheme.sumChunks` are all selective-failure free
+     answer-compressing scheme `IndexedScheme.sumChunks` are all selective-failure free
      (`isSelectiveFailureFree_twoServer`, `isSelectiveFailureFree_evenTwoServer`,
-     `isSelectiveFailureFree_cube`, `Scheme.IsSelectiveFailureFree.sumChunks`).
+     `isSelectiveFailureFree_cube`, `IndexedScheme.IsSelectiveFailureFree.sumChunks`).
 
-2. **Vulnerability of Matrix-Balanced `Scheme.rows` PIR (CGKS Section 3.4, Corollary 3) and
-   Block-Lifted PIR (`Scheme.toBlock`, Proposition 4):**
+2. **Vulnerability of Matrix-Balanced `IndexedScheme.rows` PIR (CGKS Section 3.4, Corollary 3) and
+   Block-Lifted PIR (`IndexedScheme.toBlock`, Proposition 4):**
    - For any perfectly correct (`P.IsCorrect`) 1-bit XOR-sum scheme (`P.HasXorReconstruct`),
-     applying the matrix-balancing transformation `Scheme.rows ρ` multiplies each server's reply by
-     `|ρ|` so the user projects onto row `ji.1 : ρ`. A single server `s₀` flipping entry `j₀ : ρ`
-     of its reply vector (`Scheme.rowsFlipAttack`) causes a deterministic selective failure for the
-     predicate `fun ji => decide (ji.1 = j₀)` on **every** database `x`
-     (`Scheme.isDeterministicAttack_rows`), achieving `selectiveFailureAdvantage = 1` between any
-     `(j₀, i₀)` and `(j₁, i₁)` with `j₁ ≠ j₀` (`Scheme.selectiveFailureAdvantage_rows_eq_one`).
-     Assuming `[Nonempty S]`, `[Nonempty ι]`, and `[Nontrivial ρ]` (so a deviating server, base
-     index, and two distinct rows exist), this refutes `IsSelectiveFailureFree`
-     (`Scheme.not_isSelectiveFailureFree_rows`, and for `[Nonempty ι]` and `[Nontrivial ρ]`,
-     `not_isSelectiveFailureFree_twoServer_rows`, `not_isSelectiveFailureFree_cube_rows`).
+     applying the matrix-balancing transformation `IndexedScheme.rows ρ` multiplies each server's
+     reply by `|ρ|` so the user projects onto row `ji.1 : ρ`. A single server `s₀` flipping entry
+     `j₀ : ρ` of its reply vector (`IndexedScheme.rowsFlipAttack`) causes a deterministic selective
+     failure for the predicate `fun ji => decide (ji.1 = j₀)` on **every** database `x`
+     (`IndexedScheme.isDeterministicAttack_rows`), achieving `selectiveFailureAdvantage = 1`
+     between any `(j₀, i₀)` and `(j₁, i₁)` with `j₁ ≠ j₀`
+     (`IndexedScheme.selectiveFailureAdvantage_rows_eq_one`). Assuming `[Nonempty S]`,
+     `[Nonempty ι]`, and `[Nontrivial ρ]` (so a deviating server, base index, and two distinct rows
+     exist), this refutes `IsSelectiveFailureFree` (`IndexedScheme.not_isSelectiveFailureFree_rows`,
+     and for `[Nonempty ι]` and `[Nontrivial ρ]`, `not_isSelectiveFailureFree_twoServer_rows`,
+     `not_isSelectiveFailureFree_cube_rows`).
    - Dually, for any correct 1-bit XOR-sum scheme `P`, when `P.toBlock κ` is used to retrieve a
-     single bit on `ι × κ` via `Scheme.toBitScheme`, flipping block coordinate `b₀ : κ` at server
-     `s₀` causes a deterministic selective failure iff the target coordinate within the block is
-     `b₀` (`Scheme.isDeterministicAttack_toBlock_toBitScheme`), refuting `IsSelectiveFailureFree`
-     whenever `[Nonempty S]`, `[Nonempty ι]`, and `[Nontrivial κ]`
-     (`Scheme.not_isSelectiveFailureFree_toBlock_toBitScheme`).
+     single bit on `ι × κ` via `IndexedScheme.toBitScheme`, flipping block coordinate `b₀ : κ` at
+     server `s₀` causes a deterministic selective failure iff the target coordinate within the block
+     is `b₀` (`IndexedScheme.isDeterministicAttack_toBlock_toBitScheme`), refuting
+     `IsSelectiveFailureFree` whenever `[Nonempty S]`, `[Nonempty ι]`, and `[Nontrivial κ]`
+     (`IndexedScheme.not_isSelectiveFailureFree_toBlock_toBitScheme`).
 
 3. **Vulnerability of Covering-Code Subcube Emulation PIR (`RadiusOneCover.scheme`,
    CGKS Section 3.3, Theorem 1 & Corollary 2):**
@@ -90,7 +93,7 @@ yield positive advantage, and a `RadiusOneCover` with no emulated neighbours red
      (`decide (Shamir.Polynomial.reconstruct params.point ans = 1)`). For any field offset `Δ : F`
      with `Δ ≠ 0` and `Δ ≠ 1`, a single server `s₀` adding
      `Δ * (lagrangeWeightAtZero params.point s₀)⁻¹` to its honest answer
-     (`Scheme.lagrangeShiftAttack`) shifts the reconstructed constant term from
+     (`IndexedScheme.lagrangeShiftAttack`) shifts the reconstructed constant term from
      `if x i then 1 else 0` to `(if x i then 1 else 0) + Δ ≠ 1`. The user therefore always outputs
      `false`, suffering a reconstruction failure **if and only if `x i = true`**
      (`isDeterministicAttack_shamir`, and under
@@ -103,36 +106,36 @@ yield positive advantage, and a `RadiusOneCover` with no emulated neighbours red
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PIR.Scheme.runWithServer`: execution of a PIR scheme when server `s₀`
-  applies a modified answer function `malAns : Q → A`.
-* `Cslib.Crypto.Protocols.PIR.Scheme.selectiveFailureModel`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.failureGame`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.failureProb`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.selectiveFailureAdvantage`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsSelectiveFailureFree`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsDeterministicAttack`: instantiation of
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.runWithServer`: execution of a PIR scheme when server
+  `s₀` applies a modified answer function `malAns : Q → A`.
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.selectiveFailureModel`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.failureGame`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.failureProb`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.selectiveFailureAdvantage`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsSelectiveFailureFree`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsDeterministicAttack`: instantiation of
   `SelectiveFailure.Model` for `PIR.Scheme`.
-* `Cslib.Crypto.Protocols.PIR.Scheme.rowsFlipAttack`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.toBlockBitFlipAttack`,
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.rowsFlipAttack`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.toBlockBitFlipAttack`,
   `Cslib.Crypto.Protocols.PIR.RadiusOneCover.coverFlipAttack`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.lagrangeShiftAttack`: explicit single-server selective failure
-  attacks on `Scheme.rows`, `Scheme.toBlock`, `RadiusOneCover.scheme`, and Lagrange-interpolated
-  polynomial PIR (`PIR.shamir`, `PIR.shamirCube`).
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.lagrangeShiftAttack`: explicit single-server selective
+  failure attacks on `IndexedScheme.rows`, `IndexedScheme.toBlock`, `RadiusOneCover.scheme`, and
+  Lagrange-interpolated polynomial PIR (`PIR.shamir`, `PIR.shamirCube`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Scheme.isSelectiveFailureFree_of_hasXorReconstruct`,
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.isSelectiveFailureFree_of_hasXorReconstruct`,
   `Cslib.Crypto.Protocols.PIR.isSelectiveFailureFree_twoServer`,
   `Cslib.Crypto.Protocols.PIR.isSelectiveFailureFree_evenTwoServer`,
   `Cslib.Crypto.Protocols.PIR.isSelectiveFailureFree_cube`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsSelectiveFailureFree.sumChunks`: selective failure immunity
-  of 1-bit XOR-sum PIR schemes.
-* `Cslib.Crypto.Protocols.PIR.Scheme.isDeterministicAttack_rows`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.selectiveFailureAdvantage_rows_eq_one`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.not_isSelectiveFailureFree_rows`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsSelectiveFailureFree.sumChunks`: selective failure
+  immunity of 1-bit XOR-sum PIR schemes.
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.isDeterministicAttack_rows`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.selectiveFailureAdvantage_rows_eq_one`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.not_isSelectiveFailureFree_rows`,
   `Cslib.Crypto.Protocols.PIR.not_isSelectiveFailureFree_twoServer_rows`,
   `Cslib.Crypto.Protocols.PIR.not_isSelectiveFailureFree_cube_rows`: selective failure vulnerability
-  of matrix-balanced `Scheme.rows` PIR.
+  of matrix-balanced `IndexedScheme.rows` PIR.
 * `Cslib.Crypto.Protocols.PIR.RadiusOneCover.isDeterministicAttack_scheme`,
   `Cslib.Crypto.Protocols.PIR.RadiusOneCover.selectiveFailureAdvantage_scheme_eq_one`,
   `Cslib.Crypto.Protocols.PIR.RadiusOneCover.not_isSelectiveFailureFree_scheme`,
@@ -160,7 +163,7 @@ open Probability
 open scoped NNReal
 open Cslib.Crypto.Protocols.SecretSharing
 
-namespace Scheme
+namespace IndexedScheme
 
 variable {ι S R Q A β : Type}
 
@@ -303,7 +306,7 @@ theorem isSelectiveFailureFree_of_hasXorReconstruct (hcorrect : P.IsCorrect)
     (fun dev i₀ i₁ => hprivate.eval_serverQuery_eq dev.1 i₀ i₁)
     (fun dev i => failureGame_eq_map_serverQuery hcorrect hxor x dev.1 dev.2 i)
 
-/-- Proposition 5's answer-compressing transformation `Scheme.sumChunks` produces a
+/-- Proposition 5's answer-compressing transformation `IndexedScheme.sumChunks` produces a
 selective-failure-free scheme from any correct, private XOR-sum scheme. -/
 theorem IsSelectiveFailureFree.sumChunks (m : ℕ) {P : Scheme (Option ι) S R Q Bool}
     (hcorrect : P.IsCorrect) (hprivate : P.IsPrivate) (hxor : P.HasXorReconstruct) :
@@ -313,7 +316,7 @@ theorem IsSelectiveFailureFree.sumChunks (m : ℕ) {P : Scheme (Option ι) S R Q
 
 end XorImmunity
 
-/-! ### 3. Selective failure attacks on `Scheme.rows` and `Scheme.toBlock` -/
+/-! ### 3. Selective failure attacks on `IndexedScheme.rows` and `IndexedScheme.toBlock` -/
 
 section RowsAndBlockAttack
 
@@ -361,8 +364,8 @@ theorem selectiveFailureAdvantage_rows_eq_one [DecidableEq ρ] (hcorrect : P.IsC
   (isDeterministicAttack_rows hcorrect hxor x s₀ j₀).selectiveFailureAdvantage_eq_one
     (by simp [hj.symm])
 
-/-- **Matrix-balanced `Scheme.rows` PIR is not selective-failure free** whenever there is at least
-one server, one column index, and two distinct rows (`[Nontrivial ρ]`). -/
+/-- **Matrix-balanced `IndexedScheme.rows` PIR is not selective-failure free** whenever there is at
+least one server, one column index, and two distinct rows (`[Nontrivial ρ]`). -/
 theorem not_isSelectiveFailureFree_rows [Nonempty S] [Nonempty ι] [Nontrivial ρ]
     (hcorrect : P.IsCorrect) (hxor : P.HasXorReconstruct) :
     ¬ (P.rows ρ).IsSelectiveFailureFree := by
@@ -414,7 +417,7 @@ theorem not_isSelectiveFailureFree_toBlock_toBitScheme [Nonempty S] [Nonempty ι
 
 end RowsAndBlockAttack
 
-end Scheme
+end IndexedScheme
 
 /-! ### Concrete corollaries for `PIR.twoServer`, `PIR.evenTwoServer`, and `PIR.cube` -/
 
@@ -424,35 +427,36 @@ variable {ι D ρ : Type} [Fintype ι] [DecidableEq ι] [Fintype D] [DecidableEq
 
 /-- **The basic 2-server PIR scheme (`PIR.twoServer`) is selective-failure free.** -/
 theorem isSelectiveFailureFree_twoServer : (twoServer ι).IsSelectiveFailureFree :=
-  Scheme.isSelectiveFailureFree_of_hasXorReconstruct isCorrect_twoServer isPrivate_twoServer
-    (Scheme.hasXorReconstruct_twoServer ι)
+  IndexedScheme.isSelectiveFailureFree_of_hasXorReconstruct isCorrect_twoServer isPrivate_twoServer
+    (IndexedScheme.hasXorReconstruct_twoServer ι)
 
 /-- **The even-set 2-server PIR scheme (`PIR.evenTwoServer`) is selective-failure free.** -/
 theorem isSelectiveFailureFree_evenTwoServer (h₀ : ι) :
     (evenTwoServer h₀).IsSelectiveFailureFree :=
-  Scheme.isSelectiveFailureFree_of_hasXorReconstruct (isCorrect_evenTwoServer h₀)
-    (isPrivate_evenTwoServer h₀) ((Scheme.hasXorReconstruct_iff (evenTwoServer h₀)).mpr
+  IndexedScheme.isSelectiveFailureFree_of_hasXorReconstruct (isCorrect_evenTwoServer h₀)
+    (isPrivate_evenTwoServer h₀) ((IndexedScheme.hasXorReconstruct_iff (evenTwoServer h₀)).mpr
       fun i r a => by
         rw [(isLinearSummation_evenTwoServer h₀).reconstruct_eq i r a, Fintype.sum_bool, add_comm])
 
 /-- **The `2 ^ d`-server subcube PIR scheme (`PIR.cube`) is selective-failure free.** -/
 theorem isSelectiveFailureFree_cube : (cube D ι).IsSelectiveFailureFree :=
-  Scheme.isSelectiveFailureFree_of_hasXorReconstruct isCorrect_cube isPrivate_cube
-    (Scheme.hasXorReconstruct_cube D ι)
+  IndexedScheme.isSelectiveFailureFree_of_hasXorReconstruct isCorrect_cube isPrivate_cube
+    (IndexedScheme.hasXorReconstruct_cube D ι)
 
 /-- **Matrix-balanced 2-server PIR (`(twoServer ι).rows ρ`) is vulnerable to selective failure
 attacks** whenever `ι` is nonempty and `ρ` has at least two rows. -/
 theorem not_isSelectiveFailureFree_twoServer_rows [Nonempty ι] [Nontrivial ρ] :
     ¬ ((twoServer ι).rows ρ).IsSelectiveFailureFree :=
-  Scheme.not_isSelectiveFailureFree_rows isCorrect_twoServer
-    (Scheme.hasXorReconstruct_twoServer ι)
+  IndexedScheme.not_isSelectiveFailureFree_rows isCorrect_twoServer
+    (IndexedScheme.hasXorReconstruct_twoServer ι)
 
 /-- **Matrix-balanced `2 ^ d`-server subcube PIR (`(cube D ι).rows ρ`, CGKS Section 3.4,
 Corollary 3) is vulnerable to selective failure attacks** whenever `ι` is nonempty and `ρ` has at
 least two rows. -/
 theorem not_isSelectiveFailureFree_cube_rows [Nonempty ι] [Nontrivial ρ] :
     ¬ ((cube D ι).rows ρ).IsSelectiveFailureFree :=
-  Scheme.not_isSelectiveFailureFree_rows isCorrect_cube (Scheme.hasXorReconstruct_cube D ι)
+  IndexedScheme.not_isSelectiveFailureFree_rows isCorrect_cube
+    (IndexedScheme.hasXorReconstruct_cube D ι)
 
 end BasicAndCubeCorollaries
 
@@ -510,8 +514,8 @@ theorem isDeterministicAttack_scheme (x : (D → ι) → Bool) {w₀ : D → Boo
     (hw₀ : K.cover w₀ = (s₀, some r₀)) (k₀ : ι) :
     (K.scheme ι).IsDeterministicAttack x s₀ (K.coverFlipAttack x s₀ r₀ k₀)
       (fun i => decide (i (K.dir s₀ r₀) = k₀)) := by
-  simp only [Scheme.IsDeterministicAttack, SelectiveFailure.Model.isDeterministicAttack_iff,
-    Scheme.selectiveFailureModel, Scheme.eval_runWithServer]
+  simp only [IndexedScheme.IsDeterministicAttack, SelectiveFailure.Model.isDeterministicAttack_iff,
+    IndexedScheme.selectiveFailureModel, IndexedScheme.eval_runWithServer]
   intro i _ hout
   obtain ⟨⟨r, q⟩, hrq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hout
   have hsum :
@@ -527,7 +531,7 @@ theorem isDeterministicAttack_scheme (x : (D → ι) → Bool) {w₀ : D → Boo
       Finset.sum_congr rfl fun w hw =>
         K.readAnswer_update_coverFlipAttack_of_ne x s₀ r₀ k₀ i q hw₀ (Finset.ne_of_mem_erase hw)]
     abel
-  rw [hsum, K.isCorrect_scheme.reconstruct_eq x i hrq, Scheme.decide_add_ne_self_bool]
+  rw [hsum, K.isCorrect_scheme.reconstruct_eq x i hrq, IndexedScheme.decide_add_ne_self_bool]
 
 /-- Flipping entry `(r₀, k₀)` in `K.scheme ι` distinguishes any cube query `i₀` with
 `i₀ (K.dir s₀ r₀) = k₀` from any `i₁` with `i₁ (K.dir s₀ r₀) ≠ k₀` with advantage `1`. -/
@@ -576,7 +580,7 @@ section ShamirSelectiveFailure
 
 variable {F S ι R Q : Type} [Field F] [Fintype S] [DecidableEq S]
 
-namespace Scheme
+namespace IndexedScheme
 
 /-- A field-valued PIR scheme `P : Scheme ι S R Q F` has *Lagrange indicator reconstruction* with
 respect to `params : Shamir.Params F S` when the user reconstructs by testing
@@ -678,19 +682,19 @@ theorem not_isSelectiveFailureFree [Nontrivial ι] (ht : 0 < params.threshold) :
 
 end HasLagrangeReconstruct
 
-end Scheme
+end IndexedScheme
 
 variable [Fintype F] {D : Type} [Fintype D] [DecidableEq D] [Fintype ι] [DecidableEq ι]
 
 omit [DecidableEq S] in
-/-- `PIR.shamir` satisfies `Scheme.HasLagrangeReconstruct`. -/
+/-- `PIR.shamir` satisfies `IndexedScheme.HasLagrangeReconstruct`. -/
 theorem hasLagrangeReconstruct_shamir (params : Shamir.Params F S) :
     (shamir ι params).HasLagrangeReconstruct params where
   reconstruct_eq := reconstruct_shamir params
   reconstruct_answer_eq x i _ _ hrq := reconstruct_answer_shamir params x i hrq
 
 omit [DecidableEq S] in
-/-- `PIR.shamirCube` satisfies `Scheme.HasLagrangeReconstruct` whenever
+/-- `PIR.shamirCube` satisfies `IndexedScheme.HasLagrangeReconstruct` whenever
 `|D| * params.threshold < |S|`. -/
 theorem hasLagrangeReconstruct_shamirCube (params : Shamir.Params F S)
     (hdeg : Fintype.card D * params.threshold < Fintype.card S) :

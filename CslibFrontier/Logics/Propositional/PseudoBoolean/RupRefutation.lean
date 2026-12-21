@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPlanes
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 
 /-!
@@ -54,7 +54,7 @@ variables in `vs` or unnormalized constraints.
   hints.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB
 
@@ -63,7 +63,8 @@ open PBConstr
 /-! ### Blocking clauses -/
 
 /-- **The blocking clause** `∑_{ℓ ∈ ρ} ¬ℓ ≥ 1` of the literals `ρ`: some literal of `ρ` is false. -/
-def blocking (ρ : List (Literal ℕ)) : PBConstr := Clause.toPB (ρ.map Std.Sat.Literal.negate)
+@[expose] def blocking (ρ : List (Literal ℕ)) : PBConstr :=
+  Clause.toPB (ρ.map Std.Sat.Literal.negate)
 
 /-- The blocking clause holds exactly when some literal of `ρ` is false. -/
 theorem holds_blocking (σ : ℕ → Bool) (ρ : List (Literal ℕ)) :
@@ -88,14 +89,14 @@ private theorem isContradiction_normalize_blocking_nil :
 /-! ### The tree -/
 
 /-- The number of the first constraint of `db` that `σ` violates, and `0` if there is none. -/
-def violatedId (db : List (ℕ × PBConstr)) (σ : ℕ → Bool) : ℕ :=
+@[expose] def violatedId (db : List (ℕ × PBConstr)) (σ : ℕ → Bool) : ℕ :=
   ((db.find? fun e => !decide (e.2.Holds σ)).map (·.1)).getD 0
 
 /-- **The decision tree** below the decisions `K` over the variables `xs`, its first step numbered
 `n`, with the leaf hints read from the database `db`: the trees of `x :: K` and `¬x :: K` over
 the rest of the variables, then the blocking clause of `K` by `rup`. A tree over `k` variables has
 `2 ^ (k + 1) - 1` steps. -/
-def treeSteps (db : List (ℕ × PBConstr)) : ℕ → List (Literal ℕ) → List ℕ → List Step
+@[expose] def treeSteps (db : List (ℕ × PBConstr)) : ℕ → List (Literal ℕ) → List ℕ → List Step
   | _, K, [] => [.rup (blocking K) [.neg, .id (violatedId db (assignOf K))]]
   | n, K, x :: xs =>
     let m := n + (2 ^ (xs.length + 1) - 1)
@@ -104,7 +105,7 @@ def treeSteps (db : List (ℕ × PBConstr)) : ℕ → List (Literal ℕ) → Lis
 
 /-- **The decision-tree refutation** of the database `db`, whose next number is `n`, over the
 variables `vs`. -/
-def refuteSteps (db : List (ℕ × PBConstr)) (n : ℕ) (vs : List ℕ) : List Step :=
+@[expose] def refuteSteps (db : List (ℕ × PBConstr)) (n : ℕ) (vs : List ℕ) : List Step :=
   treeSteps db n [] vs
 
 /-! ### Size -/
@@ -174,7 +175,9 @@ private theorem exists_eq_rup_of_mem_treeSteps (db : List (ℕ × PBConstr)) :
       omega
     all_goals
       obtain ⟨K', hs, h, hK, hh, hl, hj⟩ := exists_eq_rup_of_mem_treeSteps db _ _ xs st hst
-      refine ⟨K', hs, h, by simp at hK ⊢; omega, hh, fun l hl' => ?_, fun j hj' => ?_⟩
+      refine ⟨K', hs, h, by
+        simp at hK ⊢
+        omega, hh, fun l hl' => ?_, fun j hj' => ?_⟩
       · rcases hl l hl' with h | h
         · simp only [List.mem_cons] at h ⊢
           rcases h with rfl | h
@@ -205,14 +208,16 @@ private theorem runStep_rup {db : List (ℕ × PBConstr)} {n : ℕ} {c : PBConst
 /-- A trail containing an inconsistent list of literals is not consistent. -/
 private theorem rupOk_of_not_trailConsistent {db : List (ℕ × PBConstr)} {neg : PBConstr}
     {hs : List Hint} {K : List (Literal ℕ)} (hK : ¬ TrailConsistent K) : RupOk db neg hs K :=
-  fun _ hρ hKρ => absurd (fun l hl hn => hρ l (hKρ l hl) (hKρ _ hn)) hK
+  rupOk_iff.2 fun _ hρ hKρ =>
+    absurd (trailConsistent_iff.2 fun l hl hn =>
+      trailConsistent_iff.1 hρ l (hKρ l hl) (hKρ _ hn)) hK
 
 /-- The assignment of a consistent list of literals makes them true. -/
 private theorem consistent_assignOf {K : List (Literal ℕ)} (hK : TrailConsistent K) :
     Consistent (assignOf K) K := by
   rintro ⟨v, b⟩ hl
   cases b
-  · have : (v, true) ∉ K := hK _ hl
+  · have : (v, true) ∉ K := trailConsistent_iff.1 hK _ hl
     simp [assignOf, this]
   · simp [assignOf, hl]
 
@@ -228,7 +233,7 @@ private theorem propagate_eq_none_of_decides {c : PBConstr} {K ρ : List (Litera
       c.terms.filter fun t => Literal.eval (assignOf K) t.2 := by
     refine List.filter_congr fun t ht => ?_
     rcases hall t ht with h | h
-    · have hn : Std.Sat.Literal.negate t.2 ∉ ρ := hρ _ (hKρ _ h)
+    · have hn : Std.Sat.Literal.negate t.2 ∉ ρ := trailConsistent_iff.1 hρ _ (hKρ _ h)
       simp [falsified, hn, hσ _ h]
     · have he := hσ _ h
       rw [Literal.eval_negate, Bool.not_eq_true'] at he
@@ -280,7 +285,7 @@ private theorem rup_leaf {db₀ E : List (ℕ × PBConstr)} {n₀ : ℕ} {vs : L
       have := hE e'' he''
       have := hid.lt e' hm
       omega
-  intro ρ hρ hKρ
+  refine rupOk_iff.2 fun ρ hρ hKρ => ?_
   have hconf : propagate ρ e'.2 = none := by
     refine propagate_eq_none_of_decides hc hρ (fun l hl => hKρ l (by simpa using hl)) ?_ hv
     intro t ht
@@ -347,9 +352,11 @@ private theorem runSteps_treeSteps {db₀ : List (ℕ × PBConstr)} {n₀ : ℕ}
         tauto) (by simpa using hid₁)
       (fun e he => by
         rcases List.mem_cons.1 he with rfl | he
-        · simp only; omega
+        · simp only
+          omega
         · rcases List.mem_append.1 he with he | he
-          · have := hE₁ e he; omega
+          · have := hE₁ e he
+            omega
           · exact hE e he) (by omega)
     rw [hsz]
     simp only [treeSteps]
@@ -387,9 +394,12 @@ private theorem runSteps_treeSteps {db₀ : List (ℕ × PBConstr)} {n₀ : ℕ}
     · intro e he
       simp only [List.mem_cons, List.mem_append] at he
       rcases he with rfl | he | rfl | he
-      · simp only; omega
-      · have := hE₂ e he; omega
-      · simp only; omega
+      · simp only
+        omega
+      · have := hE₂ e he
+        omega
+      · simp only
+        omega
       · exact hE₁ e he
 
 /-- **The decision-tree refutation is accepted**: from a database `db` with distinct numbers

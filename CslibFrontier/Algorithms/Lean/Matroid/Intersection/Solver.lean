@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Algorithms.Reachability.ShortestWalk
 public import Cslib.Foundations.Control.Monad.IsMonadHom
-import CslibFrontier.Foundations.Control.Monad.FilterM
+import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Foundations.Data.List.EraseDups
 
 /-!
@@ -52,7 +52,7 @@ Breadth-first search and the bookkeeping on lists are pure host computation and 
 * `Cslib.Algorithms.Lean.Matroid.maxCommonIndepM_pure`, `Cslib.IsMonadHom.map_maxCommonIndepM`:
   the monadic algorithm with pure tests is the pure algorithm, and monad morphisms commute with it.
   The tests are issued through core `List.filterM`; the bridges use `List.filterM_pure` and
-  `Cslib.IsMonadHom.map_filterM` from `CslibFrontier.Foundations.Control.Monad.FilterM`.
+  `Cslib.IsMonadHom.map_filterM` from `CslibFrontier.Foundations.Control.Monad.MapM`.
 
 ## References
 

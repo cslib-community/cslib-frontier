@@ -7,12 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Certificates
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
 
@@ -54,6 +54,13 @@ statement is proved here, #8377):
    exercises `jucSimInitHonest` and `jucIdealSimStepWithPMFs` on `d23` (`C = ∅`, `m = 2`) with
    identical shared-randomness lazy commits, per-session openings (`rand = 2` for `false` and
    `rand = 8` for `true`), and cross-session opening-mismatch rejection.
+8. **Concrete simulator budgets, corrupted-committer UC transfers, and honest-committer separation
+   (`Concrete.lean`)**: checks simulator call budgets `3 * (κ + 4) + 2` on `d23`, concrete
+   `1`-call corrupted-committer witnesses (`0` advantage for `{0, 1}`, `< 1` for `{0}` and
+   `{0, 1}`), `compSim` and factor-`1` `UC.compose` transfers over `10` sessions (`< 1`), and
+   `1`-call honest-committer separations (`¬ IndistinguishableWithin` at `1 / 2` on `d23`,
+   `{1}` advantage `> 1 / 2`, and `¬ IndistinguishableWithin` at `1 / 4` across all prime-order
+   group families).
 -/
 
 set_option linter.privateModule false
@@ -66,7 +73,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Pr
 /-! ### Concrete Schnorr group `d23` (order `11` in `(ZMod 23)ˣ`, generator `2`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def constD23 : ℕ → schnorrGroups.Desc := fun _ => d23
 
@@ -820,5 +827,467 @@ private theorem jucIdealSimStep_lazyEquiv_d23 (κ : ℕ) :
       simp only [Function.update_self, Option.getD_some, ValComState.stepInput,
         ValComState.receiverView, h10, ↓reduceIte]; rfl)]
   simp only [ProbOracleComp.runWith_pure, PMF.pure_map, and_self, decide_true]
+
+section ConcreteBounds
+
+open Cslib.Crypto.Protocols.UC.JointStateCRS.JointStateCRSInternal
+open scoped NNReal ENNReal
+
+/-! ### 8. Concrete simulator call budgets on `d23` -/
+
+private theorem jucCRSSimBound_d23 (κ : ℕ) :
+    jucCRSSimBound schnorrGroups constD23 κ = 3 * (κ + 4) + 2 := by
+  have h11 : (Turing.MultiTapeTM.encNat 11).length = 4 := by decide
+  simp only [jucCRSSimBound, constD23, order_d23, h11]
+
+private theorem jucCRSSim_d23_budget (m κ : ℕ) (C : Finset (Fin 2)) :
+    (jucCRSSim schnorrGroups constD23 m κ C).IsBounded (3 * (κ + 4) + 2) := by
+  simpa only [jucCRSSimBound_d23] using jucCRSSim_isBounded schnorrGroups constD23 m κ C
+
+private theorem jucCRSSim_d23_polyBudget (m : ℕ) :
+    (jucCRSSim schnorrGroups constD23 m).PolyBounded (3 * (Polynomial.X + 4) + 2) :=
+  jucCRSSim_polyBounded schnorrGroups constD23 m (pOrd := 4) fun _ => by
+    simp only [constD23, order_d23, Polynomial.eval_ofNat]
+    decide
+
+private theorem jucCRSSim_d23_concrete_values (m : ℕ) (C : Finset (Fin 2)) :
+    (jucCRSSim schnorrGroups constD23 m 0 C).IsBounded 14 ∧
+      (jucCRSSim schnorrGroups constD23 m 4 C).IsBounded 26 :=
+  ⟨jucCRSSim_d23_budget m 0 C, jucCRSSim_d23_budget m 4 C⟩
+
+/-! ### 9. Concrete corrupted-committer `< 1` regimes and outer composition -/
+
+private noncomputable def corruptCommitCRSEnv (m : ℕ) :
+    Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+      (JucCRSRoutedQ m) JucCRSRoutedR := fun _ _ => do
+  let rCRS ← queryAdv (.inr (.inr (.inr ())))
+  match rCRS with
+  | .inr (.inr (.inr _)) => return true
+  | _ => return false
+
+private theorem corruptCommitCRSEnv_withinCalls (m κ : ℕ) (C : Finset (Fin 2)) (z : List Bool) :
+    ucWithinCalls κ 1 ⟨C, corruptCommitCRSEnv m, z⟩ := by
+  dsimp only [ucWithinCalls, corruptCommitCRSEnv, queryAdv, ProbOracleComp.query]
+  have hq : OracleComp.IsQueryBounded
+      (OracleComp.query (spec := probOracleSpec (JucCRSExecSpec m))
+        (Sum.inr (.inr (.inr (.inr (.inr ())))))) 1 :=
+    OracleComp.IsCostBounded.query _
+  have hb : OracleComp.IsQueryBounded (corruptCommitCRSEnv m κ z) (1 + 0) :=
+    hq.bind fun r => by
+      rcases r with _ | _ | _ | _ <;> exact OracleComp.IsCostBounded.pure _ 0
+  exact hb.mono le_rfl
+
+private theorem jucCRS_corruptBoth_d23_oneCall (m κ : ℕ) (z : List Bool) :
+    let test : UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := ⟨{(0 : Fin 2), 1}, corruptCommitCRSEnv m, z⟩
+    ucWithinCalls κ 1 test ∧
+      Game.advantage (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) test κ)
+          (ucGame (fcom.multiSession (Fin m)).toProtocol
+            (jucCRSSim schnorrGroups constD23 m) test κ) = 0 := by
+  intro test
+  have hw : ucWithinCalls κ 1 test := corruptCommitCRSEnv_withinCalls m κ {(0 : Fin 2), 1} z
+  have hle := jucCRS_corruptBoth_indistinguishableWithin (Within := ucWithinCalls)
+    schnorrGroups constD23 m κ 1 test ⟨by simp [test], by simp [test], hw⟩
+  exact ⟨hw, le_antisymm hle zero_le⟩
+
+private theorem jucCRS_corruptCommitter_d23_lt_one (m κ : ℕ) (hκ : 1 ≤ κ) (z : List Bool) :
+    let t0 : UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := ⟨{(0 : Fin 2)}, corruptCommitCRSEnv m, z⟩
+    let t01 : UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := ⟨{(0 : Fin 2), 1}, corruptCommitCRSEnv m, z⟩
+    Game.IndistinguishableWithin
+        (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m))
+        (ucGame (fcom.multiSession (Fin m)).toProtocol
+          (jucCRSSim schnorrGroups constD23 m))
+        (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
+        (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+      ucWithinCalls κ 1 t0 ∧ ucWithinCalls κ 1 t01 ∧
+      Game.advantage (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) t0 κ)
+          (ucGame (fcom.multiSession (Fin m)).toProtocol
+            (jucCRSSim schnorrGroups constD23 m) t0 κ) ≤ (13 / 22 : ℝ≥0) ∧
+      Game.advantage (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) t01 κ)
+          (ucGame (fcom.multiSession (Fin m)).toProtocol
+            (jucCRSSim schnorrGroups constD23 m) t01 κ) ≤ (13 / 22 : ℝ≥0) ∧
+      (13 / 22 : ℝ≥0) < 1 := by
+  intro t0 t01
+  have h11 : ∀ k, (schnorrGroups.order (constD23 k) : ℝ≥0) = 11 := fun _ => by
+    simp only [constD23, order_d23, Nat.cast_ofNat]
+  have hw0 : ucWithinCalls κ 1 t0 := corruptCommitCRSEnv_withinCalls m κ {(0 : Fin 2)} z
+  have hw01 : ucWithinCalls κ 1 t01 := corruptCommitCRSEnv_withinCalls m κ {(0 : Fin 2), 1} z
+  have hpow : (2 : ℝ≥0) ^ 1 ≤ (2 : ℝ≥0) ^ κ := pow_le_pow_right₀ (by norm_num) hκ
+  have hle : (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ ≤ (13 / 22 : ℝ≥0) := by
+    have hinv : 1 / (2 : ℝ≥0) ^ κ ≤ 1 / (2 : ℝ≥0) ^ 1 :=
+      div_le_div_of_nonneg_left zero_le_one (by norm_num) hpow
+    calc (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ ≤ (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 1 := by gcongr
+      _ = 13 / 22 := by norm_num
+  have hle' : (fun k _ => (schnorrGroups.order (constD23 k) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ k) κ 1 ≤
+      (13 / 22 : ℝ≥0) := by
+    simpa only [h11 κ] using hle
+  refine ⟨?_, hw0, hw01, ?_, ?_, by norm_num⟩
+  · intro κ' qZ test htest
+    have hraw := jucCRS_corruptCommitter_indistinguishableWithin (Within := ucWithinCalls)
+      schnorrGroups constD23 m κ' qZ test htest
+    dsimp only at hraw ⊢
+    rw [h11 κ'] at hraw
+    exact hraw
+  · dsimp only [JucCRSRoutedQ, JucCRSRoutedR]
+    exact (jucCRS_corruptCommitter_indistinguishableWithin (Within := ucWithinCalls)
+      schnorrGroups constD23 m κ 1 t0 ⟨by simp [t0], hw0⟩).trans hle'
+  · dsimp only [JucCRSRoutedQ, JucCRSRoutedR]
+    exact (jucCRS_corruptCommitter_indistinguishableWithin (Within := ucWithinCalls)
+      schnorrGroups constD23 m κ 1 t01 ⟨by simp [t01], hw01⟩).trans hle'
+
+private def twoSessionComOuter (m : ℕ) (hm : 1 < m) :
+    MultiHybridProtocol m 2 CommitmentInput (Option CommitmentOutput) Unit Unit
+      CommitmentInput CommitmentOutput := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .inl (p, inp) => fun s => do
+          let r0 ← ProbOracleComp.query ⟨⟨0, by omega⟩, p, inp⟩
+          let r1 ← ProbOracleComp.query ⟨⟨m - 1, by omega⟩, p, inp⟩
+          pure (some (if p = 0 then r0 else r1), s)
+      | .inr () => fun s => pure ((), s) }
+
+private theorem jucCRS_corruptCommitter_compSim_and_compose_d23 :
+    let ρ := twoSessionComOuter 10 (by omega)
+    let A := dummyAdversary 2 (RoutedNetQ 2 (SubSessionInput (Fin 10) CommitmentInput)
+      (JucCRSFullNetQ 10)) JucCRSRoutedR
+    Game.IndistinguishableWithin
+        (ucGame (jucCRSProtocol schnorrGroups constD23 10) A)
+        (ucGame (fcom.multiSession (Fin 10)).toProtocol
+          (compSim (jucCRSSim schnorrGroups constD23 10) A))
+        (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
+        (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+      Game.IndistinguishableWithin
+        (ucDummyGame (UC.compose ρ.toJoint (jucCRSProtocol schnorrGroups constD23 10)))
+        (ucGame (UC.composeMulti ρ fcom.toProtocol)
+          (jointDemux (hybridSim (jucCRSSim schnorrGroups constD23 10))))
+        (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
+        (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+      (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 1 < 1 := by
+  intro ρ A
+  refine ⟨?_, ?_, by norm_num⟩
+  · simpa only [constD23, order_d23, Nat.cast_ofNat] using
+      jucCRS_corruptCommitter_compSim_indistinguishableWithin schnorrGroups constD23 10 A
+  · simpa only [constD23, order_d23, Nat.cast_ofNat] using
+      jucCRS_corruptCommitter_compose_toJoint_indistinguishableWithin schnorrGroups constD23 10 ρ
+
+/-! ### 10. Concrete honest-committer statistical separation -/
+
+/-- Error `1 / 2` fails at `κ = 6` on `d23` for every session count
+(`1 / 2 + (1 / 11 + 1 / 64) < 1`). -/
+private theorem jucCRS_d23_not_indistinguishableWithin_half (m : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m))
+        (ucGame (fcom.multiSessionProtocol (Fin m)) (jucCRSSim schnorrGroups constD23 m))
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨Z, hZ⟩ :=
+    jucCRS_honestCommitter_advantage_ge schnorrGroups constD23 m (C := ∅) (by decide)
+  obtain ⟨hw, hge⟩ := hZ 6 []
+  dsimp only [JucCRSRoutedQ, JucCRSRoutedR] at hw hge ⊢
+  have hlt : (1 / 2 : ℝ≥0) +
+      ((schnorrGroups.order (constD23 6) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 6) < 1 := by
+    simp only [constD23, order_d23, Nat.cast_ofNat]
+    norm_num
+  have hadv := lt_of_add_lt_add_right (hlt.trans_le hge)
+  intro hind
+  have hle := hind 6 1 ⟨∅, Z, []⟩ hw
+  exact not_le_of_gt hadv hle
+
+/-- With only the receiver corrupted, a `1`-call environment reaches advantage above `1 / 2` at
+`κ = 6` on `d23`. -/
+private theorem jucCRS_d23_corruptReceiver_advantage (m : ℕ) :
+    ∃ Z : Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR,
+      ucWithinCalls 6 1 ⟨{1}, Z, []⟩ ∧
+        (1 / 2 : ℝ≥0) < Game.advantage
+          (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) ⟨{1}, Z, []⟩ 6)
+          (ucGame (fcom.multiSessionProtocol (Fin m)) (jucCRSSim schnorrGroups constD23 m)
+            ⟨{1}, Z, []⟩ 6) := by
+  obtain ⟨Z, hZ⟩ := jucCRS_honestCommitter_advantage_ge schnorrGroups constD23 m (C := {1})
+    (by decide)
+  obtain ⟨hw, hge⟩ := hZ 6 []
+  refine ⟨Z, hw, lt_of_add_lt_add_right (lt_of_lt_of_le ?_ hge)⟩
+  simp only [constD23, order_d23, Nat.cast_ofNat]
+  norm_num
+
+/-- Error `1 / 4` fails for every prime-order group family and session count. -/
+private theorem jucCRS_not_indistinguishableWithin_quarter (F : PrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (m : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (jucCRSProtocol F d m))
+        (ucGame (fcom.multiSessionProtocol (Fin m)) (jucCRSSim F d m))
+        ucWithinCalls (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  obtain ⟨Z, hZ⟩ := jucCRS_honestCommitter_advantage_ge F d m (C := ∅) (by decide)
+  obtain ⟨hw, hge⟩ := hZ 3 []
+  dsimp only [JucCRSRoutedQ, JucCRSRoutedR] at hw hge ⊢
+  have hord : (F.order (d 3) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
+    rw [one_div]
+    exact inv_anti₀ (by norm_num) (by exact_mod_cast (F.prime_order (d 3)).two_le)
+  have hlt : (1 / 4 : ℝ≥0) + ((F.order (d 3) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 3) < 1 := by
+    have hsub : (1 / 4 : ℝ≥0) + ((1 / 2 : ℝ≥0) + 1 / (2 : ℝ≥0) ^ 3) < 1 := by norm_num
+    exact lt_of_le_of_lt (by gcongr) hsub
+  have hadv := lt_of_add_lt_add_right (hlt.trans_le hge)
+  intro hind
+  have hle := hind 3 1 ⟨∅, Z, []⟩ hw
+  exact not_le_of_gt hadv hle
+
+end ConcreteBounds
+
+-- Cross-module definitional unfolding check for `evalMultiFcomSimProg` without `import all`.
+example :
+    let fSt : MultiSessionState 2 (Fin 2) CommitmentState :=
+      { secParam := 0, corrupted := ∅, sessions := fun _ => some (.active true { opened := true }) }
+    JointStateCRSInternal.evalMultiFcomSimProg 0 ∅
+        (queryNet (.inr ⟨(0 : Fin 2), .query⟩)) fSt =
+      PMF.pure (.inr (some (.opened true)), fSt) := by
+  intro fSt
+  dsimp only [JointStateCRSInternal.evalMultiFcomSimProg]
+  erw [closeEval_ideal_queryNet_inr]
+  simp [fSt, IdealFunctionality.multiSession, lazySessionStep, fcom, fcomVal, StateT.run,
+    ValComState.stepBackdoor, ValComState.backdoorView]
+  rfl
+
+-- Regression test for unconstrained `s ≥ sc.rand + qOrd` in `jucIdealSlotNet`:
+-- for `qOrd = 11`, `sc.rand = 2`, `b = true`, and `s = 17`, modular subtraction gives `7`
+-- (`(2 + 11 - 17 % 11) % 11 = 7`), rather than truncating to `0`.
+example :
+    let scMsg : CRSCommitMsg := { c₁ := [], c₂ := [] }
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := scMsg, rand := 2 }, recState := .committed none,
+        extracted := none }
+    let cs : CommitmentState := .active true { opened := true }
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17 .readOpen sl cs =
+      PMF.pure (.openMsg (some { bit := true, rand := 7 }), none, some cs) ∧
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17
+        (.deliverOpen { bit := true, rand := 7 }) sl cs =
+      PMF.pure (.ack, some { sl with recState := .opened },
+        some (cs.stepBackdoor .deliverOpen).2) := by
+  simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
+
+-- Word-port, codec, and concrete strict-PPT certificate/profile witnesses for `Ports` &
+-- `Certificates`.
+example :
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := { c₁ := [true, false], c₂ := [true] }, rand := 2049 }
+        recState := .committed (some { c₁ := [false, true], c₂ := [] })
+        extracted := some true }
+    jucCRSSimSlotDecoder.decode (encJucCRSSimSlot sl) = sl := rfl
+
+example :
+    let q : Fin 2 × SubSessionInput (Fin 2) CommitmentInput := (1, ⟨⟨1, by decide⟩, .commit true⟩)
+    let r : JucIdealNetR := .inr (some (.opened false))
+    (fcomMultiPartyPort 2).queryDecoder.decode ((fcomMultiPartyPort 2).query q) = q ∧
+      (fcomMultiIdealNetPort 2).replyDecoder.decode ((fcomMultiIdealNetPort 2).reply r) = r ∧
+      (fcomMultiPartyPort 2).queryDecoder.decode
+        [true, true, true, true, true, true, false, true, true, false, true, false] =
+        (1, ⟨⟨1, by decide⟩, .openCom⟩) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+example :
+    let rq : JucCRSRoutedQ 2 :=
+      .inr (.inl ⟨⟨1, by decide⟩, .deliverOpen { bit := true, rand := 2049 }⟩)
+    let rr : JucCRSRoutedR := .inr (.inl (.openMsg (some { bit := false, rand := 2049 })))
+    (jucCRSRealNetPort 2).queryDecoder.decode ((jucCRSRealNetPort 2).query rq) = rq ∧
+      (jucCRSRealNetPort 2).replyDecoder.decode ((jucCRSRealNetPort 2).reply rr) = rr :=
+  ⟨rfl, rfl⟩
+
+section PPTWitnesses
+
+open Turing.MultiTapeTM Cslib.Probability
+
+private def boolPort : WordPort Bool Bool :=
+  ⟨encBool, Decoder.bool, encBool, Decoder.bool⟩
+
+/-- Concrete input-reading environment at `m = 2`: reads the head bit `b` of `aux` to pick
+session `0` or `1`, queries the commitment channel on `jucCRSRealNetPort 2`, queries receiver
+`1` on `fcomMultiPartyPort 2`, and checks whether receiver `1` opened to `b`. -/
+private def jucConcreteEnv :
+    Environment 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput
+      (JucCRSRoutedQ 2) JucCRSRoutedR := fun _ z => do
+  let bit := z.headD false
+  let ssid : Fin 2 := if bit then 1 else 0
+  let _ ← queryAdv (.inr (.inl ⟨ssid, .readCommit⟩))
+  let r ← queryParty (1 : Fin 2) ⟨ssid, .query⟩
+  pure (decide (r = (some (.opened bit) : Option CommitmentOutput)))
+
+private theorem jucConcreteEnv_branch_isPPT (b : Bool) :
+    let iface := WordInterface.exec (fcomMultiPartyPort 2) (jucCRSRealNetPort 2)
+    let ssid : Fin 2 := if b then 1 else 0
+    let q₁ : (Fin 2 × SubSessionInput (Fin 2) CommitmentInput) ⊕ JucCRSRoutedQ 2 :=
+      .inr (.inr (.inl ⟨ssid, .readCommit⟩))
+    let q₂ : (Fin 2 × SubSessionInput (Fin 2) CommitmentInput) ⊕ JucCRSRoutedQ 2 :=
+      .inl (1, ⟨ssid, .query⟩)
+    IsOraclePPTOn (Operation := iface.Channel) encEnvParam encBool (fun e =>
+      ProbOracleComp.lowerWith iface e.replyBound (do
+        let _ ← ProbOracleComp.query q₁
+        let r ← ProbOracleComp.query q₂
+        pure (decide (r = (some (.opened b) : Option CommitmentOutput))))) := by
+  intro iface ssid q₁ q₂
+  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
+  have hq₁ := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+    (query := fun _ : EnvParam => q₁) (limit := EnvParam.replyBound)
+    (.const _) (.const _) hlim
+  have hq₂ := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+    (query := fun _ : EnvParam => q₂) (limit := EnvParam.replyBound)
+    (.const _) (.const _) hlim
+  have hacc : ComputableInPolyTime
+      (fun r : Option CommitmentOutput => decide (r = some (.opened b)))
+      (fcomMultiPartyPort 2).reply encBool :=
+    ComputableInPolyTime.id'.decide_eq' (.const (some (.opened b) : Option CommitmentOutput))
+  have hstep₂ : IsOraclePPTOn (Operation := iface.Channel)
+      (encProd encEnvParam (iface.reply q₁)) encBool
+      (fun p => (fun r => decide (r = some (.opened b))) <$>
+        ProbOracleComp.lowerWith iface p.1.replyBound (ProbOracleComp.query q₂)) :=
+    ((IsOraclePPTOn.iff_encoded.mpr hq₂).map hacc).preprocess (ComputableInPolyTime.fst _ _)
+  refine ((IsOraclePPTOn.iff_encoded.mpr hq₁).bind_with
+    (second := fun e _ => (fun r => decide (r = some (.opened b))) <$>
+      ProbOracleComp.lowerWith iface e.replyBound (ProbOracleComp.query q₂))
+    hstep₂).congr fun e _ _ _ => ?_
+  simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, map_eq_bind_pure_comp]
+  rfl
+
+private theorem jucConcreteEnv_isPPT :
+    jucConcreteEnv.IsPPT (fcomMultiPartyPort 2) (jucCRSRealNetPort 2) := by
+  have hbit : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+      encEnvParam encBool := by fun_prop
+  refine (IsOraclePPTOn.cond hbit (jucConcreteEnv_branch_isPPT true)
+    (jucConcreteEnv_branch_isPPT false)).congr fun e _ _ _ => ?_
+  cases h : e.aux.headD false <;>
+    simp only [jucConcreteEnv, h, ↓reduceIte, Bool.false_eq_true] <;> rfl
+
+/-- Concrete non-dummy, stateless, input-reading adversary over `boolPort`: reads its Boolean
+control input `b`, queries the `jucCRSProtocol` commitment channel for session `if b then 1 else 0`,
+and compares whether that slot holds `.commitMsg none` with `b`. -/
+private def jucConcreteAdv :
+    ExecAdversary 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput
+      (JucCRSFullNetQ 2) CRSCommitFullNetR Bool Bool := fun _ _ =>
+  { State := PUnit
+    init := pure PUnit.unit
+    handle := fun b => StateT.lift do
+      let ssid : Fin 2 := if b then 1 else 0
+      let r ← ProbOracleComp.query (Sum.inr (Sum.inl ⟨ssid, .readCommit⟩))
+      pure (decide (r = .inr (.inl (.commitMsg none))) == b) }
+
+private theorem jucConcreteAdv_isPPT :
+    jucConcreteAdv.IsPPT (jucCRSRealNetPort 2) boolPort := by
+  let net := jucCRSRealNetPort 2
+  let iNet := WordInterface.net net
+  let Call := PPTParam 2 × (Unit × List Bool) × List Bool
+  let encCall := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
+  have hb : ComputableInPolyTime (fun x : Call => boolPort.queryDecoder.decode x.2.1.2)
+      encCall encBool :=
+    boolPort.queryDecoder.computableInPolyTime.comp (by unfold encCall encHandlerCall; fun_prop)
+  have hreq : ComputableInPolyTime
+      (fun x : Call => iNet.request (.inr (.inl
+        ⟨if boolPort.queryDecoder.decode x.2.1.2 then 1 else 0, .readCommit⟩)))
+      encCall encBits :=
+    (hb.ite (.const (iNet.request (.inr (.inl ⟨1, .readCommit⟩))))
+      (.const (iNet.request (.inr (.inl ⟨0, .readCommit⟩))))).of_enc_eq fun x => by
+      cases boolPort.queryDecoder.decode x.2.1.2 <;> rfl
+  have hlim : ComputableInPolyTime (fun x : Call => x.1.replyBound) encCall encUnary := by
+    unfold encCall encHandlerCall; fun_prop
+  have hcall := IsOraclePPTOn.iff_encoded.mpr
+    (iNet.isOraclePPTOn_lowerWith_query
+      (query := fun x : Call => .inr (.inl
+        ⟨if boolPort.queryDecoder.decode x.2.1.2 then 1 else 0, .readCommit⟩))
+      (.const ()) hreq hlim)
+  let f : Call → JucCRSRoutedR → List Bool × List Bool := fun x r =>
+    (boolPort.reply (decide (r = .inr (.inl (.commitMsg none))) ==
+      boolPort.queryDecoder.decode x.2.1.2), [])
+  have hf : ComputableInPolyTime (fun p : Call × JucCRSRoutedR => f p.1 p.2)
+      (encProd encCall net.reply) (encProd encBits encBits) := by
+    have hdec := (ComputableInPolyTime.snd encCall net.reply).decide_eq'
+      (.const (.inr (.inl (.commitMsg none)) : JucCRSRoutedR))
+    have hres := hdec.beq (hb.comp (ComputableInPolyTime.fst encCall net.reply))
+    exact ((ComputableInPolyTime.of_eq (f := boolPort.reply) (encOut := encBits)
+      fun _ => rfl).comp hres).prod (.const ([] : List Bool))
+  refine ⟨{
+    codec := fun _ _ => punitWordCodec
+    init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits) []).isPPTOn
+    normalize := ComputableInPolyTime.const
+      (encIn := encProd (encPPTParam 2) encBits) (encOut := encBits) []
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := (hcall.map_with (f := f) hf).congr fun x _ _ _ => by
+      simp only [f, wordHandle, jucConcreteAdv, punitWordCodec, StateT.run, StateT.lift,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
+        map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
+      rfl
+    preserve := fun _ _ _ _ hr => by
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      exact Nat.le_refl 0 }⟩
+
+/-- Concrete input-reading environment over `(fcomMultiPartyPort 2, boolPort)`: reads the head
+bit `b` of `aux` and forwards `b` to `boolPort`. -/
+private def jucConcreteBoolEnv :
+    Environment 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput Bool Bool :=
+  fun _ z => queryAdv (z.headD false)
+
+private theorem jucConcreteBoolEnv_isPPT :
+    jucConcreteBoolEnv.IsPPT (fcomMultiPartyPort 2) boolPort := by
+  let iface := WordInterface.exec (fcomMultiPartyPort 2) boolPort
+  have hbit : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+      encEnvParam encBool := by fun_prop
+  have hreq : ComputableInPolyTime
+      (fun e : EnvParam => iface.request (.inr (e.aux.headD false)))
+      encEnvParam encBits :=
+    (hbit.ite (.const (iface.request (.inr true))) (.const (iface.request (.inr false)))).of_enc_eq
+      fun e => by cases e.aux.headD false <;> rfl
+  have hq := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+    (query := fun e : EnvParam => .inr (e.aux.headD false)) (limit := EnvParam.replyBound)
+    (.const (Sum.inr () : iface.Channel)) hreq (by fun_prop)
+  exact (IsOraclePPTOn.iff_encoded.mpr hq).congr fun _ _ _ _ => rfl
+
+/-- Concrete non-vacuity checks over `schnorrGroups` / `constD23` at `m = 2`:
+- `jucCRSSim` is strict PPT and eligible under `jucCRSTarget`;
+- `dummyAdversary` and the input-reading `jucConcreteAdv` are eligible under `jucCRSSource`, and
+  `compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv` is strict PPT and eligible under
+  `jucCRSTarget`;
+- `jucConcreteEnv` is admitted by `jucCRSSource` (against `dummyAdversary`) and `jucCRSTarget`
+  (against `jucCRSSim`), and `jucConcreteBoolEnv` is admitted by `jucCRSSource` (against
+  `jucConcreteAdv`) and `jucCRSTarget` (against `compSim`), for every corruption set `C`. -/
+example (C : Finset (Fin 2)) :
+    (jucCRSSim schnorrGroups constD23 2).IsPPT (fcomMultiIdealNetPort 2) (jucCRSRealNetPort 2) ∧
+      (jucCRSSource 2 (jucCRSRealNetPort 2)).Eligible (jucCRSRealNetPort 2)
+        (dummyAdversary 2 (JucCRSRoutedQ 2) JucCRSRoutedR) ∧
+      (jucCRSTarget 2 (JucCRSRoutedQ 2) JucCRSRoutedR).Eligible (jucCRSRealNetPort 2)
+        (jucCRSSim schnorrGroups constD23 2) ∧
+      (jucCRSSource 2 (jucCRSRealNetPort 2)).Tests (fcomMultiPartyPort 2) (jucCRSRealNetPort 2)
+        (dummyAdversary 2 (JucCRSRoutedQ 2) JucCRSRoutedR) C jucConcreteEnv ∧
+      (jucCRSTarget 2 (JucCRSRoutedQ 2) JucCRSRoutedR).Tests (fcomMultiPartyPort 2)
+        (jucCRSRealNetPort 2) (jucCRSSim schnorrGroups constD23 2) C jucConcreteEnv ∧
+      (jucCRSSource 2 boolPort).Eligible boolPort jucConcreteAdv ∧
+      (compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv).IsPPT
+        (fcomMultiIdealNetPort 2) boolPort ∧
+      (jucCRSTarget 2 Bool Bool).Eligible boolPort
+        (compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv) ∧
+      (jucCRSSource 2 boolPort).Tests (fcomMultiPartyPort 2) boolPort jucConcreteAdv C
+        jucConcreteBoolEnv ∧
+      (jucCRSTarget 2 Bool Bool).Tests (fcomMultiPartyPort 2) boolPort
+        (compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv) C jucConcreteBoolEnv := by
+  have hrb : Machine.IsReplyBounded jucConcreteAdv (WordInterface.net (jucCRSRealNetPort 2))
+      (WordInterface.net boolPort) :=
+    ⟨fun _ => 1, PolyBounded.const 1, fun _ _ _ x _ => by
+      cases x.1 <;> simp only [WordInterface.net, boolPort, encBool_apply,
+        List.length_singleton, le_refl]⟩
+  exact ⟨jucCRSSim_isPPT schnorrGroups 2 (.const d23),
+    jucCRSSource_eligible_dummy 2,
+    ⟨jucCRSSim_isPPT schnorrGroups 2 (.const d23), trivial⟩,
+    jucCRSSource_tests_dummy 2 C jucConcreteEnv_isPPT,
+    ⟨jucConcreteEnv_isPPT, trivial⟩,
+    ⟨jucConcreteAdv_isPPT, trivial⟩,
+    compSim_jucCRSSim_isPPT schnorrGroups 2 (.const d23) boolPort jucConcreteAdv_isPPT,
+    ⟨compSim_jucCRSSim_isPPT schnorrGroups 2 (.const d23) boolPort jucConcreteAdv_isPPT,
+      trivial⟩,
+    ⟨jucConcreteBoolEnv_isPPT, trivial,
+      Computational.ReplyCap.of_global jucConcreteBoolEnv C
+        (hrb.liftRight (iL := WordInterface.net (fcomMultiPartyPort 2)))⟩,
+    ⟨jucConcreteBoolEnv_isPPT, trivial⟩⟩
+
+end PPTWitnesses
 
 end CslibFrontierTests.Crypto.UCJointStateCRS

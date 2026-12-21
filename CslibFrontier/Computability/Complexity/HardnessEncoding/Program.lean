@@ -169,7 +169,7 @@ theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
       calc 4 = 2 ^ 2 := by norm_num
         _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num) hw
     omega
-  · rw [← hq]; exact FiniteField.pow_card_sub_two_eq_inv x hx
+  · exact hq ▸ Cslib.ForMathlib.FiniteField.pow_card_sub_two_eq_inv x hx
 
 /-! ### Correctness -/
 
@@ -304,7 +304,7 @@ theorem fieldOfBits_ldeVal (hw : 2 ≤ w) {M b : ℕ} (hbw : b ≤ w) {L : Langu
 
 /-- The coordinates of block `i` of the input are its bits: the program reads the point of the
 encoding. -/
-private theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
+theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
     {Y : BitString (M * w + w)}
     (hY : ∀ k, Y k = y.getD k false) (i : Fin M) :
     fieldOfBits (𝔅 hw) ((y.drop (i * w)).take w) =
@@ -319,7 +319,7 @@ private theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
   ring
 
 /-- The last `w` bits of the input, as a list. -/
-private theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * w + w)}
+theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * w + w)}
     (hY : ∀ k, Y k = y.getD k false) (hle : M * w + w ≤ y.length) :
     (y.drop (M * w)).take w = List.ofFn fun j => Y (Fin.natAdd (M * w) j) := by
   refine List.ext_getElem (by
@@ -330,7 +330,7 @@ private theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * 
 
 /-- The parity selected by the last `w` bits is the dot product of the bits of the field element
 with them. -/
-private theorem listDot_fieldOfBits (hw : w ≠ 0) {a : List Bool} (r : BitString w) :
+theorem listDot_fieldOfBits (hw : w ≠ 0) {a : List Bool} (r : BitString w) :
     listDot (List.ofFn r) a = BinaryField.equivBits hw (fieldOfBits (𝔅 hw) a) ⬝ᵥ r := by
   rw [BitString.listDot_eq_sum_getD, List.length_ofFn, dotProduct]
   refine Finset.sum_congr rfl fun j _ => ?_

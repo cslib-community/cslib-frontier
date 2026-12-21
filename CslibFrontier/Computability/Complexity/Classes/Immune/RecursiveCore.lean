@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Data.Set.Finite.List
 
@@ -107,6 +108,8 @@ public section
 namespace Cslib.Complexity.RecursiveCore
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
+open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ courseOfValues_eq
+  length_courseOfValues)
 
 /-! ### The requirements -/
 
@@ -170,7 +173,7 @@ def stageBit (T : List Bool) : Bool :=
     refuted d e T.length || !memReq e T.length (word T.length)
 
 /-- The table of the decisions of the first `n` stages. -/
-def table (n : ℕ) : List Bool := List.courseOfValues (stageBit d) n
+def table (n : ℕ) : List Bool := courseOfValues (stageBit d) n
 
 /-- Stage `n` selects the `n`-th word. -/
 def selects (n : ℕ) : Bool := stageBit d (table d n)
@@ -213,14 +216,14 @@ private theorem computableInPolyTime_stageBit :
   fun_prop [stageBit]
 
 theorem table_succ (n : ℕ) : table d (n + 1) = table d n ++ [selects d n] := by
-  rw [table, List.courseOfValues_succ]; rfl
+  rw [table, courseOfValues_succ]; rfl
 
 theorem table_eq (n : ℕ) : table d n = (List.range n).map (selects d) :=
-  List.courseOfValues_eq (stageBit d) n
+  courseOfValues_eq (stageBit d) n
 
 @[simp]
 theorem length_table (n : ℕ) : (table d n).length = n :=
-  List.length_courseOfValues (stageBit d) n
+  length_courseOfValues (stageBit d) n
 
 /-- **The stage tables are polynomial-time** in their length, in unary. -/
 theorem computableInPolyTime_table : ComputableInPolyTime (table d) encUnary encBits :=
@@ -310,11 +313,10 @@ private theorem exists_refuted (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d 
 /-- The words counted at any stage are in the core. -/
 private theorem coreCount_le (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
     {S : Finset ℕ} (hS : ∀ m, word m ∈ core d A → m ∈ S) (n : ℕ) :
-    coreCount d (table d n) ≤ S.card := by
-  rw [coreCount_table, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_le_card fun m hm => hS m ?_
-  rw [List.mem_toFinset, List.mem_filter, Bool.and_eq_true] at hm
-  exact ⟨indicator_eq_true_iff.mp (decAt_sound hs hm.2.2).symm, by simpa [selected] using hm.2.1⟩
+    coreCount d (table d n) ≤ S.card :=
+  (coreCount_table n).symm ▸ (List.nodup_range.filter _).length_le_card_of_subset fun m hm => by
+    obtain ⟨-, h1, h2⟩ := by simpa only [List.mem_filter, Bool.and_eq_true] using hm
+    exact hS m ⟨indicator_eq_true_iff.mp (decAt_sound hs h2).symm, by simpa [selected] using h1⟩
 
 /-- Finitely many words of the core are all counted from some stage on. -/
 private theorem exists_card_le_coreCount
@@ -322,12 +324,11 @@ private theorem exists_card_le_coreCount
     (hF : ∀ m ∈ F, word m ∈ core d A) :
     ∃ N, ∀ n ≥ N, F.card ≤ coreCount d (table d n) := by
   choose T hT using decAt_complete hc
-  refine ⟨F.sup fun m => T m + m + 1, fun n hn => ?_⟩
-  rw [coreCount_table, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_le_card fun m hm => ?_
+  refine ⟨F.sup fun m => T m + m + 1, fun n hn => (coreCount_table n).symm ▸
+    Finset.card_le_length_of_subset fun m hm => ?_⟩
   have hle := (Finset.le_sup (f := fun m => T m + m + 1) hm).trans hn
   obtain ⟨hA, hY⟩ := hF m hm
-  rw [List.mem_toFinset, List.mem_filter, Bool.and_eq_true, List.mem_range]
+  rw [List.mem_filter, Bool.and_eq_true, List.mem_range]
   exact ⟨by omega, by simpa [selected] using hY,
     indicator_eq_true_iff.mpr hA ▸ hT m n (by omega)⟩
 

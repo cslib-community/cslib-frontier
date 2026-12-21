@@ -284,7 +284,8 @@ theorem toDrawnPlanarPositiveOneInExactThreeSATThree_costs (φ : CNF ℕ) :
     let out := toDrawnPlanarPositiveOneInExactThreeSATThree φ
     let s := φ.length + φ.vars.length + 1
     out.formula.length ≤ 41405000 * s ^ 2 ∧ out.formula.vars.length ≤ 124215000 * s ^ 2 ∧
-      out.drawing.1.length ≤ 165620000 * s ^ 2 ∧ out.drawing.2.length ≤ 124215000 * s ^ 2 ∧
+      out.drawing.positions.length ≤ 165620000 * s ^ 2 ∧
+        out.drawing.routes.length ≤ 124215000 * s ^ 2 ∧
         Graph.drawingSegmentCount out.drawing ≤ 141463000 * s ^ 2 ∧
           Graph.drawingWireLength out.drawing ≤ 31029887000000 * s ^ 2 := by
   have hs := size_toPlanarPositiveOneInExactThreeSATThree φ

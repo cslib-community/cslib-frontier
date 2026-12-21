@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-public import CslibFrontier.Crypto.Game.CloseTo
-public import CslibFrontier.Crypto.Game.Order
+public import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
+public import CslibFrontier.Crypto.Game.Order -- shake: keep
 public import CslibFrontier.Crypto.Game.UntilBad
-public import CslibFrontier.Languages.Probabilistic.Norm
-public import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Probability.PMF.Bind -- shake: keep
 public import CslibFrontier.Tactic.BindChain
-public meta import Lean.Elab.Tactic
 
 /-!
 # Tactics for cryptographic game hops and shared random draws
@@ -98,7 +96,7 @@ theorem coe_advantage_bind_le_of_support {α : Type*} (μ : PMF α) (game1 game2
 
 /-- Support-restricted real-valued continuation bound for `runStatelessOracle`. -/
 theorem coe_advantage_runStatelessOracle_le_of_support {α : Type}
-    (o : List Bool → List Bool) (prog : WordOracleComp Unit α)
+    (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α)
     (next₁ next₂ : α → Game) {ε : ℝ}
     (h : ∀ out ∈ (ProbComp.eval
       ((prog.runState fun req (s : Unit) => pure (o req.2, s)).run ())).support,
@@ -108,7 +106,7 @@ theorem coe_advantage_runStatelessOracle_le_of_support {α : Type}
 
 /-- Support-restricted `CloseTo` continuation bound for `runStatelessOracle`. -/
 theorem closeTo_runStatelessOracle {α : Type}
-    (o : List Bool → List Bool) (prog : WordOracleComp Unit α)
+    (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α)
     (next₁ next₂ : α → Game) {ε : ℝ≥0∞}
     (h : ∀ out ∈ (ProbComp.eval
       ((prog.runState fun req (s : Unit) => pure (o req.2, s)).run ())).support,
@@ -118,7 +116,7 @@ theorem closeTo_runStatelessOracle {α : Type}
 
 /-- Support-restricted continuation congruence for `runStatelessOracle`. -/
 theorem runStatelessOracle_congr_on_support {α : Type}
-    (o : List Bool → List Bool) (prog : WordOracleComp Unit α)
+    (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α)
     (next₁ next₂ : α → Game)
     (h : ∀ out ∈ (ProbComp.eval
       ((prog.runState fun req (s : Unit) => pure (o req.2, s)).run ())).support,
@@ -128,8 +126,8 @@ theorem runStatelessOracle_congr_on_support {α : Type}
 
 /-- Commute two independent `runStatelessOracle` stages. -/
 theorem runStatelessOracle_comm {α β : Type}
-    (o₁ : List Bool → List Bool) (prog₁ : WordOracleComp Unit α)
-    (o₂ : List Bool → List Bool) (prog₂ : WordOracleComp Unit β)
+    (o₁ : List Bool → List Bool) (prog₁ : FunctionOracleComp Unit α)
+    (o₂ : List Bool → List Bool) (prog₂ : FunctionOracleComp Unit β)
     (next : α → β → Game) :
     runStatelessOracle o₁ prog₁ (fun a => runStatelessOracle o₂ prog₂ (next a)) =
       runStatelessOracle o₂ prog₂ (fun b => runStatelessOracle o₁ prog₁ (fun a => next a b)) := by

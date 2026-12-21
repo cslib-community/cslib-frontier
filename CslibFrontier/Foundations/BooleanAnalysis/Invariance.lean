@@ -58,6 +58,7 @@ Corollary 11.67).
 public section
 
 open MeasureTheory ProbabilityTheory Finset
+open Cslib.ForMathlib.MeasurableEmbedding (of_countable)
 open scoped BigOperators
 
 namespace Cslib.BitString
@@ -69,7 +70,7 @@ noncomputable def rademacher : Measure ℝ :=
   (Probability.PMF.uniformOfFintype Bool).toMeasure.map signVal
 
 private theorem measurableEmbedding_signVal : MeasurableEmbedding signVal :=
-  .of_countable fun a b h => by revert h; cases a <;> cases b <;> norm_num [signVal]
+  of_countable fun a b h => by revert h; cases a <;> cases b <;> norm_num [signVal]
 
 instance : IsProbabilityMeasure rademacher := by
   rw [rademacher]; infer_instance
@@ -83,6 +84,7 @@ theorem integral_rademacher (g : ℝ → ℝ) : ∫ s, g s ∂rademacher = (g 1 
 /-- Uniform random signs satisfy Hypothesis 11.65 of [O'Donnell][ODonnell2014], with
 `E[s⁴] = 1`. -/
 theorem hasInvarianceMoments_rademacher : HasInvarianceMoments rademacher where
+  isProbabilityMeasure := inferInstance
   memLp_four := by
     refine (memLp_map_measure_iff aestronglyMeasurable_id
       (measurable_of_countable _).aemeasurable).2 ?_
@@ -104,7 +106,7 @@ theorem integral_pi_rademacher (g : (ι → ℝ) → ℝ) :
         (fun x i => signVal (x i)) := by
     rw [rademacher, Measure.pi_map_pi fun _ => (measurable_of_countable _).aemeasurable]
   have hemb : MeasurableEmbedding (fun (x : ι → Bool) i => signVal (x i)) :=
-    .of_countable fun x y h => funext fun i => measurableEmbedding_signVal.injective (congrFun h i)
+    of_countable fun x y h => funext fun i => measurableEmbedding_signVal.injective (congrFun h i)
   rw [hmap, hemb.integral_map, integral_fintype .of_finite, Fintype.expect_eq_sum_div_card,
     sum_div]
   refine sum_congr rfl fun x _ => ?_

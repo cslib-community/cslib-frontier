@@ -64,10 +64,9 @@ majority of three bits. Theorem 2.56, the Condorcet formula `3/4 - 3/4 Stab_{-1/
 Arrow's Theorem are proved in `CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection`.
 
 The checked clients in
-[CslibFrontierTests/BooleanAnalysisDegreeOneWeight.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisDegreeOneWeight.lean)
-apply these statements to the negated dictator on three bits and the parity of two bits, at
-`ρ = 1/2`, `-1/3` and the endpoints, and check that the majority of three bits has
-`Stab_{-1} = -1`.
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+check strict open-interval bounds for the parity of two bits at `ρ = 1/2` and `-1/3` and show
+that the majority of three bits has `Stab_{-1} = -1`.
 
 ## References
 

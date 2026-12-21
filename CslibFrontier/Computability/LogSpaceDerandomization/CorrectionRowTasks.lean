@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySampling
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskMeans
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
 
 /-!
@@ -57,18 +57,27 @@ eighth versus our fourth moments; no new real-valued rate schedule is asserted.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.CorrectionRowTask`: unified expanded pilot/actual/copy/reward order.
-* `Matrix.HierarchyParams.CorrectionRowTask.rewardRequests`: actual role/rate/suffix calls.
-* `Matrix.HierarchyParams.CorrectionSampling.preparationRecipe`: local incoming-gate assembly.
-* `Matrix.HierarchyParams.CorrectionSampling.normalizedRecipe`: actual child-function recipe.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionRowTask`: unified expanded
+  pilot/actual/copy/reward order.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionRowTask.rewardRequests`: actual
+  role/rate/suffix calls.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.preparationRecipe`: local
+  incoming-gate assembly.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.normalizedRecipe`: actual
+  child-function recipe.
 
 ## Main results
 
-* `Matrix.HierarchyParams.CorrectionRowTask.rank_lt_of_mem_children`: computed rank decrease.
-* `Matrix.HierarchyParams.CorrectionSampling.normalizedRecipe_mem_Icc`: arbitrary-child range.
-* `Matrix.HierarchyParams.CorrectionSampling.normalizedRecipe_eq_atom`: true-input agreement.
-* `Matrix.HierarchyParams.CorrectionSampling.expect_normalizedRecipe`: channel-derived true mean.
-* `Matrix.expect_hierarchyTaskReward`: local task recipe realizes the actual hierarchy reward.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionRowTask.rank_lt_of_mem_children`:
+  computed rank decrease.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.normalizedRecipe_mem_Icc`:
+  arbitrary-child range.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.normalizedRecipe_eq_atom`:
+  true-input agreement.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.expect_normalizedRecipe`:
+  channel-derived true mean.
+* `Cslib.LogSpaceDerandomization.expect_hierarchyTaskReward`: local task recipe realizes the actual
+  hierarchy reward.
 -/
 
 public section
@@ -78,7 +87,8 @@ universe u
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 /-- Fixed-stage constructors, including stochastic pilot preparation and normalization. -/
 inductive CorrectionRowTask where
@@ -290,6 +300,22 @@ abbrev Value (m : ℕ) (V κ Γ Ζ : Type u) : CorrectionRowTask → Type _
 
 end CorrectionRowTask
 
+/-- On actual correction inputs within the iteration bound `i ≤ P.k`, the bounded cutoff
+`P.atomCutoff` agrees with the exact cutoff `P.Q`. -/
+theorem atomCutoff_correctionInput_div {q cπ Cπ Cpair Cvar : ℝ}
+    (P : HierarchyParams q cπ Cπ Cpair Cvar) {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
+    {X : ι → V → Prop} {Y : κ → V → Prop}
+    [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
+    {f : ℝ} {C : Matrix V V ℝ} {i : ℕ}
+    (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
+    (hCf : ∀ x y, C x y ≤ f) (hi : i ≤ P.k) (x y : V) :
+    P.atomCutoff (P.correctionInput X Y f C i x y / f) =
+      P.Q (P.correctionInput X Y f C i x y / f) := by
+  have hb := P.correctionInput_bounds (X := X) (Y := Y) hf hC hC1 hCf i
+  exact P.atomCutoff_eq (div_nonneg (hb.1 x y) hf.le) <|
+    (div_le_iff₀ hf).mpr <| (hb.2.2 x y).trans <|
+      mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le
+
 namespace CorrectionSampling
 
 variable {q cπ Cπ Cpair Cvar : ℝ} {P : HierarchyParams q cπ Cπ Cpair Cvar}
@@ -478,15 +504,9 @@ theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     A.normalizedRecipe (P.correctionInput X Y f C i)
       (A.preparationRecipe (P.correctionInput X Y f C i))
       (PilotTask.value P X Y f C (.maximum P.k)) σ x y = A.atom σ x y := by
-  have hb := P.correctionInput_bounds (X := X) (Y := Y) hf hC hC1 hCf i
-  have hd0 : 0 ≤ P.correctionInput X Y f C i x y / f := div_nonneg (hb.1 x y) hf.le
-  have hdk : P.correctionInput X Y f C i x y / f ≤ (P.k : ℝ) + 1 := by
-    apply (div_le_iff₀ hf).mpr
-    exact (hb.2.2 x y).trans (mul_le_mul_of_nonneg_right
-      (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le)
   rw [PilotTask.value_maximum_last]
   simp only [normalizedRecipe, CorrectionRowRecipe.normalized, atom, correctionAtom,
-    P.atomCutoff_eq hd0 hdk]
+    P.atomCutoff_correctionInput_div hf hC hC1 hCf hi]
   rfl
 
 /-- True child substitution identifies the task recipe with the existing reward sample. -/
@@ -587,9 +607,10 @@ theorem expect_rewardRequests
       rewardRequest_source_rate_le hr hbroad hmid huf⟩⟩
 
 end CorrectionRowTask
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V : ℕ → Type u} [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)]
@@ -627,4 +648,4 @@ theorem expect_hierarchyTaskReward {Γ Ζ : Type u} [Fintype Γ] [Fintype Ζ]
   exact expect_hierarchyRewardSample P e X Y S l i Xs Z Zt A hi he hq hCπ hS hS0 hS1
     hch e₀ a hx
 
-end Matrix
+end Cslib.LogSpaceDerandomization

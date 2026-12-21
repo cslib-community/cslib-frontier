@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Program.Randomized
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -77,6 +78,22 @@ def evalGenericOp (w : ℕ) : GenericOp B r → Data r → Option (ProbComp (Dat
     if Fits w (x.regs src) then
       some ((fun k => x.set dst k.val) <$> ProbComp.unifFin (x.regs src))
     else none
+
+/-- Evaluating a deterministic operation in `evalGenericOp` succeeds with `m` iff `o.eval w x`
+returns some `y` with `m = pure y`. -/
+theorem evalGenericOp_inl_eq_some_iff {w : ℕ} {o : Op B r} {x : Data r} {m : ProbComp (Data r)} :
+    evalGenericOp w (.inl o) x = some m ↔ ∃ y, o.eval w x = some y ∧ m = pure y := by
+  simp only [evalGenericOp, Option.map_eq_some_iff, eq_comm (a := m)]
+
+/-- Evaluating a random draw in `evalGenericOp` succeeds with `m` iff the bound register fits a
+word and `m` is the uniform draw mapped into `dst`. -/
+theorem evalGenericOp_inr_eq_some_iff {w : ℕ} {dst src : Fin r} {x : Data r}
+    {m : ProbComp (Data r)} :
+    evalGenericOp (B := B) w (.inr (dst, src)) x = some m ↔
+      Fits w (x.regs src) ∧ m = (fun k => x.set dst k.val) <$> ProbComp.unifFin (x.regs src) := by
+  by_cases hf : Fits w (x.regs src)
+  · simp [evalGenericOp, hf, eq_comm]
+  · simp [evalGenericOp, hf]
 
 /-- The generic structured randomized execution relation instantiated with Word-RAM's
 successful operations, including the inclusive uniform word draw. -/
@@ -188,17 +205,10 @@ theorem unique {c : Code B r} {x : Data r} {m m' : ProbComp (Data r × ℕ)}
     (fun hc => loopUntil_exit hc) (fun hc hb hl ihb ihl => loopUntil_iter hc hb hl ihb ihl) h
   intro o x m he
   rcases o with o | ⟨dst, src⟩
-  · cases hh : o.eval w x with
-    | none => simp [evalGenericOp, hh] at he
-    | some y =>
-      simp only [evalGenericOp, hh, Option.map_some, Option.some.injEq] at he
-      subst m
-      simpa only [map_pure] using op hh
-  · by_cases hf : Fits w (x.regs src)
-    · simp only [evalGenericOp, hf, ↓reduceIte, Option.some.injEq] at he
-      subst m
-      simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
-    · simp [evalGenericOp, hf] at he
+  · obtain ⟨y, hh, rfl⟩ := evalGenericOp_inl_eq_some_iff.mp he
+    simpa only [map_pure] using op hh
+  · obtain ⟨hf, rfl⟩ := evalGenericOp_inr_eq_some_iff.mp he
+    simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
 
 /-- Every path executes at least one instruction when the assembled program is nonempty. -/
 theorem pos {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m)
@@ -211,7 +221,8 @@ theorem bounded {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
     z.1.Bounded w := by
   induction h generalizing z with
   | skip =>
-    supp_cases hz; exact hx
+    supp_cases hz
+    exact hx
   | op ho =>
     supp_cases hz
     exact hx.op ho
@@ -234,7 +245,8 @@ theorem regs_eq {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} {i : 
     z.1.regs i = x.regs i := by
   induction h generalizing z with
   | skip =>
-    supp_cases hz; rfl
+    supp_cases hz
+    rfl
   | op ho =>
     supp_cases hz
     exact (Exec.op ho).regs_eq hi
@@ -372,8 +384,7 @@ theorem rand {dst src : Fin r} (hfit : Fits w (x.regs src))
     (hk : ∀ k : Fin (x.regs src + 1), P (x.set dst k.val)) :
     ExecRandWithin (B := B) w (.rand dst src) x P 1 1 := by
   refine ⟨_, .rand hfit, ?_, fun z hz => ?_⟩
-  · simpa only [Nat.add_zero] using
-      (ProbComp.isQueryBounded_unifFin (x.regs src)).bind fun _ => .pure _ 0
+  · exact (ProbComp.isQueryBounded_unifFin (x.regs src)).bind_pure
   · supp_cases hz with ⟨k, rfl⟩
     exact ⟨hk k, le_rfl⟩
 
@@ -389,8 +400,7 @@ theorem seq (h₁ : ExecRandWithin w c₁ x P T₁ R₁)
     obtain ⟨m₂, hm₂, hq₂, hsup₂⟩ := h₂ z₁.1 (hsup₁ z₁ hz₁).1
     exact hm₂.codeComp_eq.symm ▸ ⟨hm₂, hq₂, hsup₂⟩
   refine ⟨_, .seq hm₁ fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, fun z hz => ?_⟩
-  · refine OracleComp.IsCostBounded.bind_on_support hq₁ fun z₁ hz₁ => ?_
-    simpa only [Nat.add_zero] using (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
+  · exact OracleComp.IsCostBounded.bind_on_support hq₁ fun z₁ hz₁ => (hstep z₁ hz₁).2.1.bind_pure
   · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
     exact ⟨((hstep z₁ hz₁).2.2 z₂ hz₂).1,
       Nat.add_le_add (hsup₁ z₁ hz₁).2 ((hstep z₁ hz₁).2.2 z₂ hz₂).2⟩
@@ -400,7 +410,7 @@ theorem branch_pos (hc : cond.Holds x) (h : ExecRandWithin w pos x P T R) :
     ExecRandWithin w (.branch cond pos neg) x P (T + 1) R := by
   obtain ⟨m, hm, hq, hsup⟩ := h
   refine ⟨_, .branch_pos hc hm, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, fun z hz => ?_⟩
-  obtain ⟨z₀, hz₀, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
+  supp_cases hz with ⟨z₀, hz₀, rfl⟩
   exact ⟨(hsup z₀ hz₀).1, Nat.add_le_add_right (hsup z₀ hz₀).2 1⟩
 
 /-- Negative branch rule (`+2` steps, same call budget). -/
@@ -408,7 +418,7 @@ theorem branch_neg (hc : ¬cond.Holds x) (h : ExecRandWithin w neg x P T R) :
     ExecRandWithin w (.branch cond pos neg) x P (T + 2) R := by
   obtain ⟨m, hm, hq, hsup⟩ := h
   refine ⟨_, .branch_neg hc hm, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, fun z hz => ?_⟩
-  obtain ⟨z₀, hz₀, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
+  supp_cases hz with ⟨z₀, hz₀, rfl⟩
   exact ⟨(hsup z₀ hz₀).1, Nat.add_le_add_right (hsup z₀ hz₀).2 2⟩
 
 /-- Combined branch rule with common budgets `(T + 2, R)`. -/
@@ -437,8 +447,7 @@ theorem loop_iter (hc : cond.Holds x)
     obtain ⟨ml, hml, hql, hsupl⟩ := hl z₁.1 (hsupb z₁ hz₁).1
     exact hml.codeComp_eq.symm ▸ ⟨hml, hql, hsupl⟩
   refine ⟨_, .loop_iter hc hmb fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, fun z hz => ?_⟩
-  · refine OracleComp.IsCostBounded.bind_on_support hqb fun z₁ hz₁ => ?_
-    simpa only [Nat.add_zero] using (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
+  · exact OracleComp.IsCostBounded.bind_on_support hqb fun z₁ hz₁ => (hstep z₁ hz₁).2.1.bind_pure
   · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
     exact ⟨((hstep z₁ hz₁).2.2 z₂ hz₂).1,
       Nat.add_le_add_right (Nat.add_le_add (hsupb z₁ hz₁).2 ((hstep z₁ hz₁).2.2 z₂ hz₂).2) 2⟩
@@ -491,22 +500,12 @@ private abbrev randomizedFlatMachine (w : ℕ) (B : Basis) (r : ℕ) :
   step := stepRand w
   step_op := by
     intro p pc op x m hp h
-    cases op with
-    | inl op =>
-      cases he : op.eval w x with
-      | none => simp [evalGenericOp, he] at h
-      | some y =>
-        simp only [evalGenericOp, he, Option.map_some, Option.some.injEq] at h
-        subst m
-        simpa using stepRand_op (s := ⟨pc, x⟩) hp he
-    | inr regs =>
-      obtain ⟨dst, src⟩ := regs
-      by_cases hfit : Fits w (x.regs src)
-      · simp only [evalGenericOp, hfit, ↓reduceIte, Option.some.injEq] at h
-        subst m
-        rw [stepRand_rand_of_fits (s := ⟨pc, x⟩) hp hfit, Functor.map_map]
-        rfl
-      · simp [evalGenericOp, hfit] at h
+    rcases op with op | ⟨dst, src⟩
+    · obtain ⟨y, he, rfl⟩ := evalGenericOp_inl_eq_some_iff.mp h
+      simpa using stepRand_op (s := ⟨pc, x⟩) hp he
+    · obtain ⟨hfit, rfl⟩ := evalGenericOp_inr_eq_some_iff.mp h
+      rw [stepRand_rand_of_fits (s := ⟨pc, x⟩) hp hfit, Functor.map_map]
+      rfl
   step_goto hp := stepRand_jump hp
   step_jumpIf_pos := by
     intro p pc target cond x hp h

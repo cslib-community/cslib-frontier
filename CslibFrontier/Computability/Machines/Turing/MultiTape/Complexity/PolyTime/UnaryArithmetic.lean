@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.Nat.CeilQuarter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -32,11 +33,15 @@ arithmetic operations on unary-encoded natural numbers. Linear-time division by 
   root `Nat.nthRoot`, obtained by composing `ComputableInPolyTime.binary_nthRoot'` with unary/binary
   conversions (handling the zero exponent `Nat.nthRoot 0 n = 1` via the `n + 1` output bound).
 * `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceilQuarter` computes the ceiling fourth root.
+* `Turing.MultiTapeTM.ComputableInPolyTime.two_pow_unary`: compute `2 ^ f a` in unary when
+  `2 ^ f a` is polynomially bounded in the input encoding length.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
+
+open Cslib.ForMathlib.Nat (ceilQuarter ceilQuarter_le_self le_ceilQuarter_pow)
 
 /-- Integer `q`-th root `Nat.nthRoot` of computed unary natural numbers is computable in
 polynomial time with unary output. When `q a = 0`, `Nat.nthRoot 0 (n a) = 1 ≤ n a + 1`; when
@@ -57,7 +62,7 @@ theorem ComputableInPolyTime.unary_nthRoot' {α : Type} {input : α ↪ List Boo
 /-- The ceiling fourth root on unary input is computable in polynomial time by finding the
 first fourth power at least as large as the input. -/
 theorem ComputableInPolyTime.unary_ceilQuarter :
-    ComputableInPolyTime Nat.ceilQuarter encUnary encUnary := by
+    ComputableInPolyTime ceilQuarter encUnary encUnary := by
   open ComputableInPolyTime in
   have h := findIdxWithInput (pred := fun n j : ℕ => decide (n ≤ j ^ 4))
     (range.comp (unary_add' (id' (encIn := encUnary)) (const 1)))
@@ -66,8 +71,18 @@ theorem ComputableInPolyTime.unary_ceilQuarter :
   intro n
   congr 1
   symm
-  apply (List.findIdx_eq (by simpa using Nat.lt_succ_of_le (Nat.ceilQuarter_le_self n))).2
+  apply (List.findIdx_eq (by simpa using Nat.lt_succ_of_le (ceilQuarter_le_self n))).2
   simp only [Function.comp_apply, List.getElem_range, decide_eq_true_eq, decide_eq_false_iff_not]
-  exact ⟨Nat.le_ceilQuarter_pow n, fun j hj => Nat.find_min (p := fun r => n ≤ r ^ 4) _ hj⟩
+  exact ⟨le_ceilQuarter_pow n, fun j hj => Nat.find_min (p := fun r => n ≤ r ^ 4) _ hj⟩
+
+/-- Compute `2 ^ f a` in unary when `2 ^ f a` is polynomially bounded in the input length. -/
+theorem ComputableInPolyTime.two_pow_unary {α : Type} {input : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInPolyTime f input encUnary)
+    (hbudget : PolyBounded (fun a => (input a).length) (fun a => 2 ^ f a)) :
+    ComputableInPolyTime (fun a => 2 ^ f a) input encUnary := by
+  open ComputableInPolyTime in
+  obtain ⟨c, d, hle⟩ := hbudget.exists_le
+  have hlen := encoding_length input
+  exact binary_to_unary_bounded (binary_two_pow.comp hf) (by fun_prop) hle
 
 end Turing.MultiTapeTM

@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.Quantum.POVM.Mixture
 # Reference readout after adaptive execution
 
 Every finite POVM on the inaccessible reference has the same outcome law before and after any
-native word-oracle program runs against the quantum device. This includes adaptive intermediate
+native function-oracle program runs against the quantum device. This includes adaptive intermediate
 measurements, randomized stateful classical services, private coins and malformed requests.
 Individual conditional reference states may change; the theorem averages over the whole run.
 

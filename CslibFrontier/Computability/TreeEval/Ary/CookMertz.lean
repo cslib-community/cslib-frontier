@@ -14,21 +14,18 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
 /-!
 # The Cook–Mertz procedure for Tree Evaluation with fan-in `d`
 
-This generalizes the binary procedure `Cslib.TreeEval.proc` to fan-in `d`; at `d = 2` it is that
-procedure step for step (`Cslib.TreeEval.Ary.proc_ofBinary`, proved beside the binary procedure,
-which derives its correctness from this file). The procedure keeps `d + 1` registers, each
-holding `ℓ` elements of a finite field `K`, as global storage shared by all levels of the
-recursion. Called on a subtree, a coefficient `c` and a target register `t`, it adds `c` times the
-value of the subtree (read as `0`/`1` field elements) to register `t` and leaves the other `d`
-registers unchanged, whatever their contents.
+The procedure keeps `d + 1` registers, each holding `ℓ` elements of a finite field `K`, as global
+storage shared by all levels of the recursion. Called on a subtree, a coefficient `c` and a target
+register `t`, it adds `c` times the value of the subtree (read as `0`/`1` field elements) to
+register `t` and leaves the other `d` registers unchanged, whatever their contents.
 
 The child `j` of a target `t` uses the register `reg t j = t + (j + 1)`, so the `d` children use
-exactly the registers other than `t`; for `d = 2` these are the registers `t + 1` and `t + 2` of
-the binary procedure. At an internal node with gate `f`, the procedure runs one round for every
-unit `u` of `K`. A round scales the child registers by `u`, adds the children's values to them by
-recursive calls, subtracts `c` times the multilinear extension of `f` at the masked values from
-register `t`, and then undoes the recursive calls and the scaling. Summed over all units, the masks
-cancel (`FiniteField.sum_units_eval_mul_add`), because the extension has degree at most
+exactly the registers other than `t`; for `d = 2` these are `t + 1` and `t + 2`. At an internal
+node with gate `f`, the procedure runs one round for every unit `u` of `K`. A round scales the
+child registers by `u`, adds the children's values to them by recursive calls, subtracts `c` times
+the multilinear extension of `f` at the masked values from register `t`, and then undoes the
+recursive calls and the scaling. Summed over all units, the masks cancel
+(`Cslib.ForMathlib.FiniteField.sum_units_eval_mul_add`), because the extension has degree at most
 `d * ℓ < |K| - 1`, and register `t` has gained `c • f (v₀, …, v_{d-1})`.
 
 `procWith` separates the Boolean value length from the register width and accepts a supplied
@@ -67,6 +64,8 @@ This file proves correctness only; space bounds are separate.
 -/
 
 @[expose] public section
+
+open Cslib.ForMathlib.FiniteField (sum_units_eval_mul_add)
 
 open MvPolynomial Cslib.BitString
 
@@ -289,7 +288,7 @@ theorem proc_eq {us : List Kˣ} (hnd : us.Nodup) (hmem : ∀ u, u ∈ us)
   have hdeg : (gatePoly (K := K) f i).totalDegree < Fintype.card K - 1 :=
     (totalDegree_multilinearExtension_le _).trans_lt (by simpa using hK)
   simpa only [gatePoly, eval_multilinearExtension, embed] using
-    FiniteField.sum_units_eval_mul_add hdeg (fun q => τ q.1 q.2) (fun q => bitVal K (v q.1 q.2))
+    sum_units_eval_mul_add hdeg (fun q => τ q.1 q.2) (fun q => bitVal K (v q.1 q.2))
 
 /-- Started from zero registers, the procedure leaves the value of the tree in the target
 register. -/

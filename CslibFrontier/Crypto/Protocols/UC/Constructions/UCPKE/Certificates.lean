@@ -208,7 +208,7 @@ private abbrev encPKEOut :
 
 private abbrev pkeStep (E : WordPKEScheme) (x : PPTParam 2 × Option (List Bool × List Bool))
     (q : RoutedNetQ 2 PKEInput PKENetQ) :
-    WordOracleComp Unit (RoutedNetR PKEOutput Unit × Option (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (RoutedNetR PKEOutput Unit × Option (List Bool × List Bool)) :=
   ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort) x.1.replyBound
     (((pkeSim E x.1.secParam x.1.corrupted).handle q).run x.2)
 

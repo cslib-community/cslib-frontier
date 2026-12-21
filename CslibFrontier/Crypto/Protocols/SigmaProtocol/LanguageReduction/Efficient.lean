@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Efficient simulation, extraction and verification under statement maps
@@ -81,13 +81,9 @@ theorem EfficientSpecialHVZK.comap {R' : ∀ i, X' i → Y' i → Prop}
     obtain ⟨sim, hppt, hreal⟩ := h.realized
     obtain ⟨program, hprogram, hword⟩ := hppt.exists_word
     refine ⟨fun i y c => sim i (g i y) c, ?_, fun i y c => hreal i (g i y) c⟩
-    have hprep : ComputableInPolyTime
-        (fun p : I × List Bool × List Bool => (p.1, gw (p.1, p.2.1), p.2.2))
-        (encSimulatorWordInput enc'.index) (encSimulatorWordInput enc'.index) := by
-      fun_prop
     refine Simulator.IsPPT.of_word (enc := enc'.withStatement encY)
       (program := fun p => program (p.1, gw (p.1, p.2.1), p.2.2))
-      (hprogram.preprocess hprep) fun i y c => ?_
+      (by realize_ppt [encSimulatorWordInput]) fun i y c => ?_
     simpa only [Encoding.withStatement, hg] using hword i (g i y) c
 
 /-- Efficient special soundness is inherited for the relation "`w` is a witness of `g y`" when

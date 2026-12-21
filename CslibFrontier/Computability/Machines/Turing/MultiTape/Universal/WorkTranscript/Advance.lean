@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Control
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
@@ -277,8 +278,7 @@ public theorem advanceControlCfg_state_word (layout : ResponseControlTapes K s m
   have ho : tape ≠ layout.outputRegs ((Fin.last o).castAdd 2) :=
     ((layout.outputFrame _ (Or.inr ⟨_, rfl⟩)).1).symm
   dsimp only [tape] at hm hp ho
-  simp only [advanceControlCfg, Function.update_self, Function.update_of_ne hm,
-    Function.update_of_ne hp, Function.update_of_ne ho]
+  update_simp [advanceControlCfg]
 
 /-- The output result holds the encoded prefix after emitting the response's output. -/
 public theorem advanceControlCfg_output_word (layout : ResponseControlTapes K s m o)
@@ -379,8 +379,7 @@ public theorem exists_advanceControl :
       (tapeOfList (encSign (response.elim 0 Act.inputTape))) }
   have frame (i) (hi : i ∈ Set.range layout.pack ∪ Set.range layout.outputRegs) :
       mid.workTapes i = c.workTapes i := by
-    simp only [mid, Function.update_of_ne (layout.outputFrame i hi).2,
-      Function.update_of_ne (layout.outputFrame i hi).1]
+    update_simp [mid, (layout.outputFrame i hi).1, (layout.outputFrame i hi).2]
   have hb := hfinish mid response prior (size (descLen d)) hp ho
     (fun i => (frame _ (Or.inl ⟨i, rfl⟩)).trans (ready.packWords i)) ready.packHeads
     (fun i => (frame _ (Or.inr ⟨i, rfl⟩)).trans (ready.outputBlank i)) ready.outputHeads

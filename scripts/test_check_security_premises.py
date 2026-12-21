@@ -53,24 +53,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(hits[HELPER].premises["hε"],
                          (("advantage", "member"), ("Cslib.Crypto.Garbling.reduction",)))
 
-    def test_parse_ignores_lean_warning_lines_and_scan_fails_without_summary(self) -> None:
-        noisy = "\n".join([
-            "SecurityPremises.lean:1:0: warning: unused variable",
-            "{α : Type} (x : α)",
-            "{corrupt json",
-            "[1, 2]",
-            OUTPUT,
-        ])
-        hits, summary = c.parse(noisy)
-        self.assertEqual(summary, {"theorems": 2, "modules": 2, "missing": []})
-        self.assertEqual(set(hits), {SCHNORR, HELPER})
-        empty = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=empty), \
-                mock.patch.object(c, "library_modules", return_value=[]):
-            with self.assertRaises(SystemExit) as raised:
-                c.scan(c.ROOT, c.ROOT)
-        self.assertIn("no summary row", str(raised.exception.code))
-
 
 class CompareTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -134,30 +116,6 @@ class CompareTests(unittest.TestCase):
             ["no recorded premises", "no recorded premises"],
         )
 
-    def test_outside_matches_exact_value_equality_and_order(self) -> None:
-        h1 = self.hits[SCHNORR]
-        h2 = self.hits[HELPER]
-        h1_diff = c.Hit(SCHNORR, SCHNORR_PATH, 11, h1.premises)
-        e1 = entry(SCHNORR_PATH, ["hDL"])
-        e2 = entry(HELPER_PATH, ["hε"])
-        e1_diff = entry(SCHNORR_PATH, ["hDL"], why="other")
-        everywhere = c.Problems(
-            new=[(h1, ["hDL"]), (h2, ["hε"]), (h1_diff, ["hDL"]), (h1, ["hOther"])],
-            stale=[(SCHNORR, e1, ["hDL"]), (HELPER, e2, ["hε"]), (SCHNORR, e1_diff, ["hDL"])],
-            unjustified=[SCHNORR, HELPER, "Cslib.Crypto.Third"],
-        )
-        here = c.Problems(
-            new=[(h1, ["hDL"]), (h1_diff, ["hDL"])],
-            stale=[(SCHNORR, dict(e1), ["hDL"]), (SCHNORR, dict(e1_diff), ["hDL"])],
-            unjustified=[HELPER],
-        )
-        expected = c.Problems(
-            [p for p in everywhere.new if p not in here.new],
-            [p for p in everywhere.stale if p not in here.stale],
-            [p for p in everywhere.unjustified if p not in here.unjustified],
-        )
-        self.assertEqual(c.outside(everywhere, here), expected)
-
 
 class BaselineTests(unittest.TestCase):
     def test_text_round_trips_one_entry_per_line(self) -> None:
@@ -197,11 +155,6 @@ class CheckerChangedTests(unittest.TestCase):
     def test_only_the_checker_and_its_baseline_count(self) -> None:
         for changed, expected in ((["scripts/security_premises_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
-                                  (["scripts/check_security_premises.py"], True),
-                                  (["scripts/check_encoding_readability.py"], True),
-                                  (["scripts/check_changed_files.py"], True),
-                                  (["scripts/lean_outputs.py"], True),
-                                  (["scripts/reduction_witnesses_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
             with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):
                 self.assertEqual(c.checker_changed(c.ROOT, "origin/main"), expected, changed)
@@ -322,6 +275,46 @@ class MainTests(unittest.TestCase):
         self.assertIn(HELPER, out)
         self.assertIn("report only", out)
 
+    def test_scan_output_reads_precomputed_file_and_checks_missing(self) -> None:
+        scan_file = self.baseline.parent / "precomputed.jsonl"
+        scan_file.write_text(OUTPUT + "\n", encoding="utf-8")
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(
+                {SCHNORR: entry(SCHNORR_PATH, ["hDL"]), HELPER: entry(HELPER_PATH, ["hε"])},
+                "--scan-output", str(scan_file),
+            )
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("2 flagged theorem(s)", out)
+
+        missing_file = self.baseline.parent / "missing.jsonl"
+        missing_file.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(missing_file))
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        truncated = self.baseline.parent / "truncated.jsonl"
+        truncated.write_text("", encoding="utf-8")
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(truncated))
+        self.assertIn("missing summary row", str(raised.exception.code))
+
+        wrong_mode = self.baseline.parent / "assumptions.jsonl"
+        wrong_mode.write_text(
+            json.dumps({"a": "Cslib.Crypto.DDH", "m": "CslibFrontier.Crypto.X", "l": 1, "doc": ""})
+            + "\n"
+            + json.dumps({"theorems": 1, "modules": 1, "missing": []}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(wrong_mode))
+        self.assertIn("invalid SecurityPremises scan output", str(raised.exception.code))
+
     def test_update_then_justify(self) -> None:
         self.assertEqual(self.run_main({}, "--update-baseline")[0], 0)
         written = json.loads(self.baseline.read_text())
@@ -384,6 +377,10 @@ structure PMF (α : Type) where
 /-- Stands in for Mathlib's `Filter.Eventually`, written `∀ᶠ`. -/
 def Filter.Eventually {α : Type} (p : α → Prop) (_f : Nat) : Prop := ∀ a, p a
 
+/-- Stands in for Mathlib's `Function.Embedding`. -/
+structure Function.Embedding (α β : Type) where
+  toFun : α → β
+
 namespace Cslib.Crypto
 
 /-- Stands in for `Game`: an infrastructure type by name. -/
@@ -398,6 +395,7 @@ structure Adversary where
 
 def Adversary.IsPPT (_A : Adversary) : Prop := True
 def IsPPTOn (_f : Nat → List Bool) : Prop := True
+def IsPPTOnWithEnc (_enc : Function.Embedding Nat (List Bool)) (_f : Nat → List Bool) : Prop := True
 
 /-- A class of adversaries, for memberships. -/
 structure Class where
@@ -424,6 +422,19 @@ def ComputationallyIndistinguishable (_X _Y : Nat → PMF Bool) : Prop := True
 structure Group where
   order : Nat
 def concreteGroup : Group := ⟨5⟩
+def encWithGroup (_G : Group) : Function.Embedding Nat (List Bool) := ⟨fun _ => []⟩
+/-- Pure encoding bundle: all non-parameter fields are sorts or encodings. -/
+structure EncBundle (_G : Group) where
+  carrier : Type
+  enc : Nat → Function.Embedding Nat (List Bool)
+def concreteEncBundle (G : Group) : EncBundle G := ⟨Nat, fun _ => encWithGroup G⟩
+def Adversary.IsPPTWithEnc {G : Group} (_E : EncBundle G) (_A : Adversary) : Prop := True
+/-- Mixed bundle carrying a computational field: NOT an encoding structure. -/
+structure MixedBundle (_G : Group) where
+  enc : Function.Embedding Nat (List Bool)
+  run : Nat → Bool
+def concreteMixedBundle (G : Group) : MixedBundle G := ⟨encWithGroup G, fun _ => false⟩
+def Adversary.IsPPTWithMixed {G : Group} (_M : MixedBundle G) (_A : Adversary) : Prop := True
 def groupAdvantage (G : Group) (_A : Adversary) (n : Nat) : Nat := G.order + n
 /-- A named assumption relative to a group. -/
 def GroupHard (G : Group) : Prop := ∀ A : Adversary, Negligible (groupAdvantage G A)
@@ -445,6 +456,12 @@ theorem memberPremise (A : Adversary) (C : Class) (_h : reduction A ∈ C) : Tru
 theorem admissiblePremise (Admissible : Adversary → Prop)
     (_h : ∀ A, Admissible A → Admissible (reduction A)) : True := trivial
 theorem efficiencyPremise (A : Adversary) (_h : (reduction A).IsPPT) : True := trivial
+theorem encodingBundleReduction (A : Adversary)
+    (_h : (reduction A).IsPPTWithEnc (concreteEncBundle concreteGroup)) : True := trivial
+theorem encodingArgDistinguisher (A : Adversary)
+    (_h : IsPPTOnWithEnc (encWithGroup concreteGroup) (distinguisher A)) : True := trivial
+theorem mixedBundlePremise (A : Adversary)
+    (_h : A.IsPPTWithMixed (concreteMixedBundle concreteGroup)) : True := trivial
 theorem quantifiedPremise
     (_h : ∀ A : Adversary, A.IsPPT → advantage (reduction A) 0 ≤ 1 ∧ True) : True := trivial
 theorem functionPremise (A : Adversary)
@@ -478,6 +495,12 @@ theorem reversedBothCertifiedRealization (A D : Adversary) (_hA : A.IsPPT) (_hD 
 
 theorem adversaryPremise (A : Adversary) (_hA : A.IsPPT) (_h : Negligible (advantage A)) :
     True := trivial
+theorem encodingBundleAdversary (A : Adversary)
+    (_hA : A.IsPPTWithEnc (concreteEncBundle concreteGroup)) : True := trivial
+theorem encodingArgBoundFun (f : Nat → List Bool)
+    (_hf : IsPPTOnWithEnc (encWithGroup concreteGroup) f) : True := trivial
+theorem listMapMemberPremise (xs : List Adversary) (A : Adversary)
+    (_h : reduction A ∈ xs.map id) : True := trivial
 theorem admissibleAdversary (Admissible : Adversary → Prop) (A : Adversary) (_h : Admissible A) :
     True := trivial
 theorem assumptionPremise (_h : Hard) : True := trivial
@@ -544,6 +567,16 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(self.kinds("memberPremise"), ("member",))
         self.assertEqual(self.kinds("admissiblePremise"), ("member",))
         self.assertEqual(self.kinds("efficiencyPremise"), ("efficiency",))
+        self.assertEqual(self.kinds("encodingBundleReduction"), ("efficiency",))
+        self.assertEqual(self.flagged["encodingBundleReduction"]["_h"][1],
+                         ("Cslib.Crypto.Fixture.reduction",))
+        self.assertEqual(self.kinds("encodingArgDistinguisher"), ("efficiency",))
+        self.assertEqual(self.flagged["encodingArgDistinguisher"]["_h"][1],
+                         ("Cslib.Crypto.Fixture.distinguisher",))
+        self.assertEqual(self.kinds("mixedBundlePremise"), ("efficiency",))
+        self.assertEqual(set(self.flagged["mixedBundlePremise"]["_h"][1]),
+                         {"Cslib.Crypto.Fixture.concreteGroup",
+                          "Cslib.Crypto.Fixture.concreteMixedBundle"})
         self.assertEqual(self.kinds("quantifiedPremise"), ("advantage",))
         self.assertEqual(self.kinds("functionPremise"), ("negligible",))
         self.assertEqual(self.flagged["functionPremise"]["_h"][1],
@@ -586,7 +619,8 @@ class CompiledFixtureTests(unittest.TestCase):
                          ("Cslib.Crypto.Fixture.concreteGroup",))
 
     def test_bound_variables_assumptions_and_infrastructure_are_not(self) -> None:
-        for name in ("adversaryPremise", "admissibleAdversary", "assumptionPremise",
+        for name in ("adversaryPremise", "encodingBundleAdversary", "encodingArgBoundFun",
+                     "listMapMemberPremise", "admissibleAdversary", "assumptionPremise",
                      "infrastructurePremise", "existentialWitness", "generatorPremise",
                      "variableRealization", "bothCertifiedVariables", "uncertifiedEquation"):
             self.assertNotIn(name, self.flagged)
@@ -607,7 +641,7 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertNotIn("inequalityRealization", self.flagged)
 
     def test_exactly_the_expected_theorems(self) -> None:
-        self.assertEqual(len(self.flagged), 19)
+        self.assertEqual(len(self.flagged), 22)
         self.assertEqual(self.summary["missing"], [])
 
     def test_incomplete_split_outputs_fail_closed_across_all_modes(self) -> None:

@@ -12,10 +12,7 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Shannon Entropy Lemmas for BitString Distributions
@@ -108,17 +105,18 @@ theorem entropy_ge_of_dist_uniform {n : ℕ} (hn : 1 ≤ n) (p : PMF (BitString 
 
 /-- **[Liu and Pass, Lemma 2.2, §2.5, p. 9 of arXiv:2009.11514v1][LiuPass2020]: Statistical
 distance to uniform bounds Shannon entropy from below.**
-If $\mathsf{SD}(p, U_n) \le 1 / n^2$, then $H(p) \ge n - 2$. -/
-theorem entropy_ge_of_dist_uniform_le {n : ℕ} (p : PMF (BitString n))
+For `1 ≤ n`, if $\mathsf{SD}(p, U_n) \le 1 / n^2$, then $H(p) \ge n - 2$. -/
+theorem entropy_ge_of_dist_uniform_le {n : ℕ} (hn : 1 ≤ n) (p : PMF (BitString n))
     (hdist : dist p (PMF.uniformOfFintype (BitString n)) ≤ 1 / (n : ℝ) ^ 2) :
     (n : ℝ) - 2 ≤ entropy p := by
-  rcases le_or_gt n 1 with hn1 | hn1
-  · linarith [entropy_nonneg p, (by exact_mod_cast hn1 : (n : ℝ) ≤ 1)]
+  rcases eq_or_lt_of_le hn with rfl | hn1
+  · simp only [Nat.cast_one]
+    linarith [entropy_nonneg p]
   have hn2 : (2 : ℝ) ≤ n := by exact_mod_cast hn1
   have hdiv : 2 * ((n : ℝ) - 1) * (1 / (n : ℝ) ^ 2) ≤ 1 := by
     rw [mul_one_div, div_le_one (pow_pos (by linarith) 2)]
     nlinarith [sq_nonneg ((n : ℝ) - 1)]
-  linarith [entropy_ge_of_dist_uniform hn1.le p,
+  linarith [entropy_ge_of_dist_uniform hn p,
     mul_le_mul_of_nonneg_left hdist (by linarith : (0 : ℝ) ≤ 2 * ((n : ℝ) - 1))]
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Claim 2, §5.2, p. 12 of arXiv:2009.11514v1][LiuPass2020]:

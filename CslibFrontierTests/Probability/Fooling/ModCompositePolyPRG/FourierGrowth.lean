@@ -12,13 +12,14 @@ import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth
 /-!
 # Tests for Fourier growth bounds for low-degree modular polynomials
 
-Concrete evaluations of `truncMod`, `fourierSupport`, `zmodChi_two_eq_chi`, `modLowDegree`,
+Concrete evaluations of `truncMod`, `freqSupp`, `zmodChi_two_eq_chi`, `modLowDegree`,
 `levelOneNorm_modLowDegree_le`, and `levelOneNorm_bool_lowDegree_le` on composite modulus `6`.
 -/
 
 namespace CslibFrontierTests.Probability.Fooling.ModCompositePolyPRG.FourierGrowth
 
-open Cslib.Probability.ModCompositePolyPRG Cslib.BitString Finset
+open Cslib.Probability.ModCompositePolyPRG Cslib.Fourier Finset
+open Cslib.BitString hiding fourierCoeff
 
 /-- Concrete `truncMod 5 3` boundary checks: values `< 3` embed faithfully, values `≥ 3` map to
 `0`. -/
@@ -29,14 +30,14 @@ example :
       truncMod 5 3 (4 : ZMod 5) = 0 := by
   decide
 
-/-- Concrete `fourierSupport` check on `Fin 3 → ZMod 3`. -/
-example : fourierSupport ![(1 : ZMod 3), 0, 2] = {0, 2} := by
+/-- Concrete `freqSupp` check on `Fin 3 → ZMod 3`. -/
+example : freqSupp ![(1 : ZMod 3), 0, 2] = {0, 2} := by
   decide
 
 /-- Concrete `zmodChi_two_eq_chi` evaluation: for `S = {0}` and `x = ![true, false]`,
-`zmodChi 2 ![1, 0] (toZModSpace (Fin 2) x) = -1`. -/
+`zmodPiChar ![1, 0] (toZModSpace (Fin 2) x) = -1`. -/
 example :
-    zmodChi 2 (fun i : Fin 2 => if i ∈ ({0} : Finset (Fin 2)) then (1 : ZMod 2) else 0)
+    zmodPiChar (fun i : Fin 2 => if i ∈ ({0} : Finset (Fin 2)) then (1 : ZMod 2) else 0)
       (toZModSpace (Fin 2) ![true, false]) = -1 := by
   rw [zmodChi_two_eq_chi]
   simp [chi]
@@ -44,7 +45,7 @@ example :
 /-- Concrete composite-modulus (`m = 6`, `r = 2`, `d = 1`, `k = 1`) instantiation of
 `levelOneNorm_modLowDegree_le` on the linear polynomial `P(x) = liftMod 2 6 (x 0)`. -/
 example :
-    levelOneNorm 2 (fun x : Fin 2 → ZMod 2 => ZMod.stdAddChar (liftMod 2 6 (x 0))) 1 ≤
+    levelL1 (fun x : Fin 2 → ZMod 2 => ZMod.stdAddChar (liftMod 2 6 (x 0))) 1 ≤
       (2 : ℝ) ^ 72 := by
   have : Fact (1 < 6) := ⟨by decide⟩
   have hmem : (fun x : Fin 2 → ZMod 2 => liftMod 2 6 (x 0)) ∈ modLowDegree 2 6 (Fin 2) 1 := by

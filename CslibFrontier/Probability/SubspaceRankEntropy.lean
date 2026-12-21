@@ -237,6 +237,24 @@ inductive IsSubspaceRankCone (n : ℕ) : (Finset (Fin n) → ℝ) → Prop
 @[expose] def SubspaceRankCone (n : ℕ) : Set (Finset (Fin n) → ℝ) :=
   {h | IsSubspaceRankCone n h}
 
+/-- `SubspaceRankCone n` is closed under finite sums. -/
+theorem subspaceRankCone_sum_mem {n : ℕ} {ι : Type*} (s : Finset ι)
+    {g : ι → Finset (Fin n) → ℝ} (hg : ∀ i ∈ s, g i ∈ SubspaceRankCone n) :
+    (fun S => ∑ i ∈ s, g i S) ∈ SubspaceRankCone n := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+      simp only [Finset.sum_empty]
+      exact IsSubspaceRankCone.zero
+  | @insert a t ha ih =>
+      have hadd : (fun S => ∑ i ∈ insert a t, g i S) =
+          g a + fun S => ∑ i ∈ t, g i S := by
+        funext S
+        exact Finset.sum_insert ha
+      rw [hadd]
+      exact IsSubspaceRankCone.add (hg a (Finset.mem_insert_self a t))
+        (ih fun i hi => hg i (Finset.mem_insert_of_mem hi))
+
 /-- Every vector in `LinearEntropicRegion n` lies in `SubspaceRankCone n`. -/
 theorem linearEntropic_subset_subspaceRankCone {n : ℕ} :
     LinearEntropicRegion n ⊆ SubspaceRankCone n := by

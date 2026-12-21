@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 module
 -- upstream: local-only (test driver)
@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTakeDropUnary
 
 /-! Zip transducers: semantics on concrete words, the machine bound on a concrete input, and the
 linear comparison, equality, addition and disjunction certificates instantiated on concrete
@@ -120,5 +121,14 @@ example : ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Boo
       show 3 = Nat.bit true 1 from rfl, Nat.bits_append_bit _ _ (by simp), Nat.one_bits]
   refine ⟨k, Q, hQ, tm, ?_⟩
   simpa [encNat_apply, bits_five, bits_six, h7, length_delimit] using h (5, 6)
+
+-- Streaming take/drop semantics on an encoded list including an empty element.
+example :
+    TakeDropUnary.stream true false 2 (encList encUnary [2, 0, 1]) = encList encUnary [2, 0] ∧
+    TakeDropUnary.stream false false 2 (encList encUnary [2, 0, 1]) = encList encUnary [1] ∧
+    TakeDropUnary.stream true false 5 (encList encUnary [2, 0, 1]) = encList encUnary [2, 0, 1] ∧
+    TakeDropUnary.stream false false 0 (encList encUnary [2, 0, 1]) =
+      encList encUnary [2, 0, 1] := by
+  decide
 
 end CslibFrontierTests.ZipTransducer

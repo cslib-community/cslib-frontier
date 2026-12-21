@@ -139,7 +139,7 @@ abbrev Exec : Execution (spec α) (BinaryTree α) ℕ := Execution.ofStep step
     | delete x => exact ⟨rfl, ordered_erase ht x, elements_erase ht x⟩
     | minimum => exact ⟨(minimum_spec ht).eq_least, ordered_minimum ht, elements_minimum t⟩
     | successor x =>
-      exact ⟨(successor_spec ht x).eq_least, ordered_successor ht x, elements_successor x t⟩
+      exact ⟨successor_spec ht x, ordered_successor ht x, elements_successor x t⟩
 
 @[simp] theorem impl_rep : (impl (α := α)).rep = Rep := rfl
 

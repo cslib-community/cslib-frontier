@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.PDeriv
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Matrix.Mul
+public import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Point-evaluated gradients and Hessians
@@ -18,21 +20,31 @@ Formal derivatives define gradients and Hessians over any commutative semiring. 
 rule expresses a product's Hessian as a linear combination of the two Hessians and two outer
 products of gradients. No assumption on the characteristic is needed.
 
+Subtracting arbitrary linear combinations of supplied Hessians gives a family of residual
+matrices. Their minimum rank is recorded in `ℕ∞`, for comparison with extended circuit costs.
+Unlike circuit complexity, this minimum is always finite: zero coefficients are available.
+The coefficients are chosen at the given point, not uniformly over all points.
+
 ## Main definitions
 
 * `MvPolynomial.gradient`: the gradient at a point.
 * `MvPolynomial.hessian`: the Hessian matrix at a point.
+* `MvPolynomial.hessianResidualRank`: minimum rank after subtracting supplied Hessians.
 
 ## Main results
 
 * `MvPolynomial.hessian_add`, `MvPolynomial.hessian_C`, `MvPolynomial.hessian_X`.
 * `MvPolynomial.hessian_mul`: the product rule for Hessians.
 * `MvPolynomial.hessian_sum_X_mul_X`: the pairing polynomial has a block-swap Hessian.
+* `MvPolynomial.hessianResidualRank_le`: any choice of coefficients bounds the minimum.
+* `MvPolynomial.hessianResidualRank_ne_top`: the minimum is finite.
 
 ## References
 
 * Ported from LowerBound/Fusion/Arithmetic/Interaction/Hessian.lean and its `Pairing.lean`
   application in
+  [S. Schlesinger, *Algebraic circuit formalizations in Complexitylib*][Schlesinger2026Algebraic].
+* Ported from LowerBound/Fusion/Arithmetic/Interaction/Hessian/Relative.lean in
   [S. Schlesinger, *Algebraic circuit formalizations in Complexitylib*][Schlesinger2026Algebraic].
 -/
 
@@ -85,5 +97,31 @@ theorem hessian_sum_X_mul_X [Fintype ι] [DecidableEq ι] (point : (ι ⊕ ι) �
   ext i j
   cases i <;> cases j <;>
     simp [hessian, Matrix.submatrix_apply, Matrix.one_apply, Pi.single_apply, eq_comm]
+
+end MvPolynomial
+
+namespace MvPolynomial
+
+variable {ι κ K : Type*} [Field K] [Fintype κ]
+
+/-- The minimum residual Hessian rank at a fixed point after subtracting a linear combination
+of the supplied Hessians. The result lies in `ℕ∞` to compare with extended computational costs. -/
+noncomputable def hessianResidualRank (point : ι → K) (target : MvPolynomial ι K)
+    (sources : κ → MvPolynomial ι K) : ℕ∞ :=
+  ⨅ coefficients : κ → K,
+    ((hessian point target - ∑ i, coefficients i • hessian point (sources i)).rank : ℕ∞)
+
+/-- The minimum residual Hessian rank is at most the rank of the residual for any choice of
+coefficients. -/
+theorem hessianResidualRank_le (point : ι → K) (target : MvPolynomial ι K)
+    (sources : κ → MvPolynomial ι K) (coefficients : κ → K) :
+    hessianResidualRank point target sources ≤
+      (hessian point target - ∑ i, coefficients i • hessian point (sources i)).rank :=
+  iInf_le _ coefficients
+
+/-- The minimum residual Hessian rank is finite. -/
+@[simp] theorem hessianResidualRank_ne_top (point : ι → K) (target : MvPolynomial ι K)
+    (sources : κ → MvPolynomial ι K) : hessianResidualRank point target sources ≠ ⊤ :=
+  ENat.iInf_natCast_ne_top.mpr ⟨0⟩
 
 end MvPolynomial

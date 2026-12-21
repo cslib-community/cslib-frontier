@@ -19,7 +19,7 @@ also alternates on unreachable branches. This structural guarantee supports simu
 source-density invariant depends on the next speaker.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Protocol
 
@@ -27,14 +27,14 @@ variable {X Y Z : Type*}
 
 /-- Every internal node has the prescribed speaker and its children have the opposite speaker.
 `true` means Alice's turn; `false` means Bob's turn. Leaves satisfy either turn. -/
-def Alternates : Bool → Protocol X Y Z → Prop
+@[expose] def Alternates : Bool → Protocol X Y Z → Prop
   | _, .output _ => True
   | turn, .alice _ p₀ p₁ => turn = true ∧ Alternates false p₀ ∧ Alternates false p₁
   | turn, .bob _ p₀ p₁ => turn = false ∧ Alternates true p₀ ∧ Alternates true p₁
 
 /-- Insert constant messages so the protocol alternates from the requested first speaker.
 `true` starts with Alice and `false` starts with Bob. -/
-def alternate : Protocol X Y Z → Bool → Protocol X Y Z
+@[expose] def alternate : Protocol X Y Z → Bool → Protocol X Y Z
   | .output z, _ => .output z
   | .alice send p₀ p₁, turn =>
     let real := .alice send (alternate p₀ false) (alternate p₁ false)

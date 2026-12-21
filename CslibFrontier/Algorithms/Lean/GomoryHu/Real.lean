@@ -41,13 +41,12 @@ omit [IsStrictOrderedRing K] in
 whose weight is `λ(s, t)`. -/
 theorem isMinCutBetween_cutWeight_iff_minRealCutBetween (W : V → V → K) {s t : V} {X : Finset V} :
     IsMinCutBetween (cutWeight W) s t X ↔
-      s ∈ X ∧ t ∉ X ∧ cutWeight W X = minRealCutBetween W s t := by
-  refine ⟨fun h => ⟨h.left_mem, h.right_notMem, le_antisymm ?_
+      s ∈ X ∧ t ∉ X ∧ ↑(cutWeight W X) = minRealCutBetween W s t := by
+  refine ⟨fun h => ⟨h.left_mem, h.right_notMem, le_antisymm
+    ((le_minRealCutBetween_iff W _).2 fun _ hs ht => WithTop.coe_le_coe.2 (h.le hs ht))
     (minRealCutBetween_le_cutWeight W h.left_mem h.right_notMem)⟩,
-    fun ⟨hs, ht, hX⟩ => ⟨hs, ht, fun Y hsY htY => hX ▸ minRealCutBetween_le_cutWeight W hsY htY⟩⟩
-  obtain ⟨Y, hs, ht, hY⟩ := exists_cutWeight_eq_minRealCutBetween W
-    fun hst : s = t => h.right_notMem (hst ▸ h.left_mem)
-  exact hY ▸ h.le hs ht
+    fun ⟨hs, ht, hX⟩ => ⟨hs, ht, fun Y hsY htY =>
+      WithTop.coe_le_coe.mp (hX ▸ minRealCutBetween_le_cutWeight W hsY htY)⟩⟩
 
 end Cslib.WeightedCut
 
@@ -77,7 +76,7 @@ theorem IsGomoryHuTree.isLeast_minRealCutBetween {W : V → V → K} {T : Simple
     (hp : p.IsPath) :
     IsLeast ((fun d : T.Dart => minRealCutBetween W d.fst d.snd) '' {d | d ∈ p.darts})
       (minRealCutBetween W s t) :=
-  hT.isLeast_of_isMinCutBetween
+  hT.isLeast_of_isMinCutBetween WithTop.coe_mono
     (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2) hst hp
 
 /-- An undirected weighted graph on `n` vertices has at most `n - 1` distinct minimum cut values
@@ -89,7 +88,8 @@ theorem card_image_minRealCutBetween_le {W : V → V → K} (hWs : ∀ u v, W u 
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight_of_symm hWs hWn
-  exact hT.card_image_le (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2)
+  exact hT.card_image_le (g := ((↑) : K → WithTop K))
+    (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2)
     (minRealCutBetween_comm hWs)
 
 end Cslib.Algorithms.Lean.GomoryHu

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceCrossings
-public import CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Data.Set.Finite.Lattice
 
 /-!

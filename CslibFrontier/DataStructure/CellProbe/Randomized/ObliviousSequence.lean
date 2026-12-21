@@ -118,7 +118,8 @@ variable {cells cells' w : ℕ} {S : ObliviousSequenceSpec.{u, 0}}
 
 /-- Lift an `ObliviousSequenceImpl` from `cells` cells to `cells'` cells (`cells ≤ cells'`) via
 `Cslib.CellProbe.Randomized.Scheme.padCells`. -/
-@[expose] def padCells (h : cells ≤ cells') (C : ObliviousSequenceImpl S P) :
+@[expose, simps -fullyApplied initPotential charge]
+def padCells (h : cells ≤ cells') (C : ObliviousSequenceImpl S P) :
     ObliviousSequenceImpl S (P.padCells h) where
   initPotential := C.initPotential
   charge := C.charge
@@ -129,18 +130,9 @@ variable {cells cells' w : ℕ} {S : ObliviousSequenceSpec.{u, 0}}
     rw [Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes_padCells]
     exact C.expectedSeqProbes_le hv
 
-@[simp]
-theorem padCells_initPotential (h : cells ≤ cells') (C : ObliviousSequenceImpl S P) :
-    (C.padCells h).initPotential = C.initPotential :=
-  rfl
-
-@[simp]
-theorem padCells_charge (h : cells ≤ cells') (C : ObliviousSequenceImpl S P) :
-    (C.padCells h).charge = C.charge :=
-  rfl
-
 /-- Transport an `ObliviousSequenceImpl` along `ObliviousSequenceSpec.weaken`. -/
-@[expose] def weaken (C : ObliviousSequenceImpl S P)
+@[expose, simps -fullyApplied initPotential charge]
+def weaken (C : ObliviousSequenceImpl S P)
     {ValidOpSeq' : List S.Op → Prop}
     {Contract' : (ops : List S.Op) → PMF (List (Sigma S.Result)) → Prop}
     (hV : ∀ ops, ValidOpSeq' ops → S.ValidOpSeq ops)
@@ -150,24 +142,6 @@ theorem padCells_charge (h : cells ≤ cells') (C : ObliviousSequenceImpl S P) :
   charge := C.charge
   contract_runSeq {_} hv := S.contract_weaken hV hC hv fun hvS => C.contract_runSeq hvS
   expectedSeqProbes_le {ops} hv := C.expectedSeqProbes_le (hV ops hv)
-
-@[simp]
-theorem weaken_initPotential (C : ObliviousSequenceImpl S P)
-    {ValidOpSeq' : List S.Op → Prop}
-    {Contract' : (ops : List S.Op) → PMF (List (Sigma S.Result)) → Prop}
-    (hV : ∀ ops, ValidOpSeq' ops → S.ValidOpSeq ops)
-    (hC : ∀ ops μ, S.ValidOpSeq ops → S.Contract ops μ → Contract' ops μ) :
-    (C.weaken hV hC).initPotential = C.initPotential :=
-  rfl
-
-@[simp]
-theorem weaken_charge (C : ObliviousSequenceImpl S P)
-    {ValidOpSeq' : List S.Op → Prop}
-    {Contract' : (ops : List S.Op) → PMF (List (Sigma S.Result)) → Prop}
-    (hV : ∀ ops, ValidOpSeq' ops → S.ValidOpSeq ops)
-    (hC : ∀ ops μ, S.ValidOpSeq ops → S.Contract ops μ → Contract' ops μ) :
-    (C.weaken hV hC).charge = C.charge :=
-  rfl
 
 end ObliviousSequenceImpl
 
@@ -184,7 +158,8 @@ universe u v
 /-- Canonical embedding of any relational `Randomized.StateTransitionImpl` into
 `ObliviousSequenceImpl` over `D.toObliviousSequenceSpec s₀`, given a state-independent operation
 charge bound `opCharge : D.Op → ℕ` with `∀ s o, D.valid s o → C.charge s o ≤ opCharge o`. -/
-@[expose] def toObliviousSequenceImpl {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
+@[expose, simps -fullyApplied initPotential charge]
+def toObliviousSequenceImpl {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
     {P : Cslib.CellProbe.Randomized.Scheme D.Op D.Result cells w} {s₀ : D.State}
     (C : StateTransitionImpl D P s₀)
     (opCharge : D.Op → ℕ := C.charge s₀)
@@ -196,20 +171,6 @@ charge bound `opCharge : D.Op → ℕ` with `∀ s o, D.valid s o → C.charge s
   contract_runSeq {_} hv := C.contract_runSeq hv
   expectedSeqProbes_le {_} hv := C.expectedSeqProbes_le_of_opCharge hcharge hv
 
-@[simp]
-theorem toObliviousSequenceImpl_initPotential {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
-    {P : Cslib.CellProbe.Randomized.Scheme D.Op D.Result cells w} {s₀ : D.State}
-    (C : StateTransitionImpl D P s₀) (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).initPotential = C.initPotential :=
-  rfl
-
-@[simp]
-theorem toObliviousSequenceImpl_charge {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
-    {P : Cslib.CellProbe.Randomized.Scheme D.Op D.Result cells w} {s₀ : D.State}
-    (C : StateTransitionImpl D P s₀) (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).charge = opCharge :=
-  rfl
-
 end Cslib.DataStructure.CellProbe.Randomized.StateTransitionImpl
 
 namespace Cslib.DataStructure.CellProbe.StateTransitionImpl
@@ -220,7 +181,8 @@ universe u v
 
 /-- Canonical embedding of any deterministic `CellProbe.StateTransitionImpl` into
 `Randomized.ObliviousSequenceImpl` over `D.toObliviousSequenceSpec s₀`. -/
-@[expose] noncomputable def toObliviousSequenceImpl {cells w : ℕ}
+@[expose, simps! -fullyApplied initPotential charge]
+noncomputable def toObliviousSequenceImpl {cells w : ℕ}
     {D : StateTransitionSpec.{u, v, 0}}
     {P : Scheme D.Op D.Result cells w} {s₀ : D.State}
     (C : StateTransitionImpl D P s₀)
@@ -231,20 +193,6 @@ universe u v
       (Cslib.CellProbe.Randomized.Scheme.ofDeterministic P) :=
   C.toRandomized.toObliviousSequenceImpl opCharge
     (by simpa only [toRandomized_charge] using hcharge)
-
-@[simp]
-theorem toObliviousSequenceImpl_initPotential {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
-    {P : Scheme D.Op D.Result cells w} {s₀ : D.State}
-    (C : StateTransitionImpl D P s₀) (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).initPotential = C.initPotential :=
-  rfl
-
-@[simp]
-theorem toObliviousSequenceImpl_charge {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
-    {P : Scheme D.Op D.Result cells w} {s₀ : D.State}
-    (C : StateTransitionImpl D P s₀) (opCharge) (hcharge) :
-    (C.toObliviousSequenceImpl opCharge hcharge).charge = opCharge :=
-  rfl
 
 end Cslib.DataStructure.CellProbe.StateTransitionImpl
 

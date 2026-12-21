@@ -13,13 +13,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -302,9 +295,8 @@ bits; the garbler outputs `[]`, and the evaluator evaluates and decodes. -/
     (.oracle (transferQuery G n c) (.done (oneSidedFinalOutput G c)))
 
 /-- **One-sided Yao's protocol as a protocol family** over the garbling scheme `G`: at parameter
-`n` and public parameters `c`, `Yao.oneSidedProtocol G n c` in the hybrid model of the batched
-oblivious transfer `batchOTSpec c.evaluatorLen (List Bool)`, computing
-`Yao.oneSidedFunctionality G c`. -/
+`n` and public parameters `c`, `Yao.oneSidedProtocol G n c` over the batched oblivious transfer
+specification `batchOTSpec c.evaluatorLen (List Bool)`. -/
 noncomputable abbrev oneSidedFamily : ProtocolFamily 2 where
   Desc := Params G
   spec _ c := batchOTSpec c.evaluatorLen (List Bool)
@@ -313,8 +305,6 @@ noncomputable abbrev oneSidedFamily : ProtocolFamily 2 where
   Coins _ _ := Coins
   Out _ _ _ := List Bool
   protocol n c := oneSidedProtocol G n c
-  world _ c := batchOTWorld c.evaluatorLen (List Bool)
-  functionality _ c := oneSidedFunctionality G c
 
 /-- **Yao's protocol** over the garbling scheme `G` at parameter `n` (Protocol 2 of
 [LindellPinkas2009], §4.2, p. 15, over a projective garbling scheme and one ideal batched
@@ -332,8 +322,8 @@ output it. -/
         (.done (finalOutput G c))))
 
 /-- **Yao's protocol as a protocol family** over the garbling scheme `G`: at parameter `n` and
-public parameters `c`, `Yao.protocol G n c` in the hybrid model of the batched oblivious transfer
-`batchOTSpec c.evaluatorLen (List Bool)`, computing `Yao.functionality G c`. -/
+public parameters `c`, `Yao.protocol G n c` over the batched oblivious transfer specification
+`batchOTSpec c.evaluatorLen (List Bool)`. -/
 noncomputable abbrev family : ProtocolFamily 2 where
   Desc := Params G
   spec _ c := batchOTSpec c.evaluatorLen (List Bool)
@@ -342,8 +332,6 @@ noncomputable abbrev family : ProtocolFamily 2 where
   Coins _ _ := Coins
   Out _ _ _ := List Bool
   protocol n c := protocol G n c
-  world _ c := batchOTWorld c.evaluatorLen (List Bool)
-  functionality _ c := functionality G c
 
 /-! ### Views and runs -/
 
@@ -393,8 +381,9 @@ round. -/
   received := Schedule.Received.append (sc₁ := oneSidedSchedule c)
     (oneSidedEvaluatorView c x₁ msg labels).received (fun h => absurd h (by decide), ())
 
-/-- The coins of a run as a coin tuple. -/
-private def coinTuple (coins : List Bool) : (i : Fin 2) → Coins i :=
+/-- The garbler's coin string `coins` packaged as a two-party coin tuple (with `()` for the
+evaluator). -/
+@[expose] def coinTuple (coins : List Bool) : (i : Fin 2) → Coins i :=
   fun i => Fin.cases (motive := fun i => Coins i) coins (fun _ => ()) i
 
 variable (G)
@@ -442,8 +431,9 @@ private theorem evalWith_steps (n : ℕ) (c : Params G) (x : (i : Fin 2) → Inp
     ((congrArg (PMF.map _) (Steps.evalWith_oracle _ _ _ _)).trans ?_)
   simp only [pmf_norm, Steps.evalWith_message, Steps.evalWith_done, batchOTWorld]; rfl
 
-/-- Independent coin sampling draws the garbler's coin string. -/
-private theorem eval_pi_sampleCoins (n : ℕ) (c : Params G) :
+/-- Independent coin sampling for `oneSidedProtocol` (and `protocol`) draws the garbler's coin
+string uniformly and packages it via `coinTuple`. -/
+theorem eval_pi_sampleCoins (n : ℕ) (c : Params G) :
     ProbComp.eval (OracleComp.pi (oneSidedProtocol G n c).sampleCoins) =
       (BitString.uniformList (G.coins n c.fn)).map coinTuple := by
   have h1 : ProbComp.eval ((oneSidedProtocol G n c).sampleCoins (Fin.succ 0)) =
@@ -1012,15 +1002,16 @@ theorem isPPT_garblerSim {encFn : Fn ↪ List Bool}
 
 /-- Perfect privacy from parameter `n = 1` on with a PPT simulator family gives
 `ProtocolFamily.SemiHonestSecure`. -/
-private theorem semiHonestSecure_of_pos_perfect {P : ProtocolFamily 2} {setup : ℕ → PMF P.Desc}
+private theorem semiHonestSecure_of_pos_perfect {P : ProtocolFamily 2} {W : WorldFamily P}
+    {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc}
     {I : Finset (Fin 2)} {E : P.Encoding} {S : SimulatorFamily P I} (hS : S.IsPPT E)
     (h : ∀ {n : ℕ}, 0 < n → ∀ d x,
-      ProbComp.eval (idealJoint (P.functionality n d) I (S n d) x) =
-        (P.protocol n d).realJoint (P.world n d) I x) :
-    P.SemiHonestSecure setup I E :=
+      ProbComp.eval (idealJoint (f n d) I (S n d) x) =
+        (P.protocol n d).realJoint (W n d) I x) :
+    P.SemiHonestSecure W f setup I E :=
   ⟨S, hS, fun Z _ => negligible_of_eventually_le negligible_zero <|
     (Filter.eventually_gt_atTop 0).mono fun n hn => by
-      have heq : P.realGame setup I Z n = P.idealGame setup I S Z n := by
+      have heq : P.realGame W setup I Z n = P.idealGame f setup I S Z n := by
         simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, h hn]
       dsimp only
       rw [heq, Game.advantage_self]⟩
@@ -1035,7 +1026,8 @@ family `oneSidedGarblerSim` makes the real and ideal games equal at every parame
 theorem hybridSemiHonestSecure_oneSided_garbler {encFn : Fn ↪ List Bool}
     (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
-    (oneSidedFamily G).SemiHonestSecure setup {0} (oneSidedEncoding G encFn) :=
+    (oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => oneSidedFunctionality G c) setup {0} (oneSidedEncoding G encFn) :=
   semiHonestSecure_of_pos_perfect (isPPT_oneSidedGarblerSim hcoins)
     (fun hn c x => idealJoint_oneSidedGarblerSim hproj hcorrect hn c x)
 
@@ -1053,7 +1045,8 @@ setup law, and the garbling scheme as a parameter, correct from `n = 1` on. -/
 theorem hybridSemiHonestSecure_garbler {encFn : Fn ↪ List Bool}
     (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
-    (family G).SemiHonestSecure setup {0} (encoding G encFn) :=
+    (family G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => functionality G c) setup {0} (encoding G encFn) :=
   semiHonestSecure_of_pos_perfect (isPPT_garblerSim hcoins)
     (fun hn c x => idealJoint_garblerSim hproj hcorrect hn c x)
 

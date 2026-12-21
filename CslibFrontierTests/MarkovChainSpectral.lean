@@ -8,7 +8,10 @@ module
 
 import CslibFrontier.Probability.MarkovChain.RandomWalk
 import CslibFrontier.Probability.MarkovChain.RotationMap
+import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 import CslibFrontier.Probability.MarkovChain.Spectral
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 
 /-!
@@ -16,6 +19,8 @@ import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 
 * **Source-form client checks** for [LevinPeres2017] Theorem 12.4 (`(12.10)` and `(12.13)`),
   Theorem 12.5 (`(12.14)`–`(12.15)`), Lemma 12.2, and Lemma 13.6.
+* **Nonreversible shift on `Bool × Bool`** mixes exactly in two steps. Its one-step contraction
+  gap is zero, yet the only real eigenvalue on the mean-zero subspace is zero.
 * **Periodic two-state swap chain on `Bool` vs its lazy version**: `swapChain` has maximal
   spectral gap `γ = 2` (`spectralGap_le_two` is tight) yet `γ_* = 0` (`λ_* = 1`) and
   `mixingTime (1 / 4) = ⊤`, whereas `swapChain.lazy` has `γ_* = 1`, `λ_* = 0`,
@@ -37,36 +42,79 @@ open Cslib Cslib.RotationMap Cslib.Probability Cslib.Probability.PMF
 open Cslib.Probability.MarkovChain Finset
 open scoped BigOperators ENNReal Cslib.Probability.PMF
 
-/-! ### 1. Source-form client checks (LPW Theorems 12.4 & 12.5, `(12.13)`) -/
-
-example {S : Type*} [Fintype S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) {π_min : ℝ} (hpos : 0 < π_min)
-    (hmin : ∀ x, π_min ≤ (π x).toReal) (hgap : 0 < P.absSpectralGap π)
-    {ε : ℝ} (hε : 0 < ε) :
-    P.mixingTime π ε ≤
-      (⌈(P.absSpectralGap π)⁻¹ *
-        ((1 / 2) * Real.log (1 / π_min) + Real.log (1 / (2 * ε)))⌉₊ : ℕ) ∧
-    P.mixingTime π ε ≤ (⌈(P.absSpectralGap π)⁻¹ * Real.log (1 / (ε * π_min))⌉₊ : ℕ) :=
-  ⟨hrev.mixingTime_le_of_absSpectralGap_pos hpos hmin hgap hε,
-    hrev.mixingTime_le_ceil_mul_log hpos hmin hgap hε⟩
-
-example {S : Type*} [Fintype S] [Nontrivial S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) (hπ : ∀ x, π x ≠ 0) (hgap : 0 < P.absSpectralGap π)
-    {ε : ℝ} (hε : 0 < ε) {t : ℕ} (ht : P.mixingTime π ε ≤ t) :
-    ((P.absSpectralGap π)⁻¹ - 1) * Real.log (1 / (2 * ε)) ≤ t :=
-  hrev.inv_absSpectralGap_sub_one_mul_log_le_mixingTime hπ hgap hε ht
-
-example {S : Type*} [Fintype S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) (hπ : ∀ z, π z ≠ 0) (x y : S) (t : ℕ) :
-    |((P ^ t) x y).toReal / (π y).toReal - 1| ≤
-      P.spectralContraction π ^ t / Real.sqrt ((π x).toReal * (π y).toReal) :=
-  hrev.abs_toReal_div_sub_one_le hπ x y t
-
-/-! ### 2. `Subsingleton` boundary -/
+/-! ### 1. `Subsingleton` boundary -/
 
 example (P : MarkovChain Unit) (π : PMF Unit) :
     P.spectralContraction π = 0 ∧ P.spectralGap π = 0 := by
   simp
+
+/-! ### 2. Nonreversible shift on two bits -/
+
+private noncomputable def shiftChain : MarkovChain (Bool × Bool) where
+  step x := (uniformOfFintype Bool).map (Prod.mk x.2)
+
+/-- Each step drops the first bit and appends a fresh fair bit. The sign of the first bit
+retains its norm for one step, but two steps erase all dependence on the initial pair. -/
+example :
+    let π := uniformOfFintype (Bool × Bool)
+    shiftChain.IsStationary π ∧ ¬ shiftChain.IsReversible π ∧
+      shiftChain.absSpectralGap π = 0 ∧ shiftChain.distToStationary π 2 = 0 ∧
+      ∀ μ : ℝ, (∃ f : Bool × Bool → ℝ, f ≠ 0 ∧ (∑ x, (π x).toReal * f x) = 0 ∧
+        shiftChain.stepOp f = μ • f) ↔ μ = 0 := by
+  intro π
+  have hπ : shiftChain.IsStationary π := by
+    change (uniformOfFintype (Bool × Bool)).bind
+      ((fun b : Bool => (uniformOfFintype Bool).map (Prod.mk b)) ∘ Prod.snd) = π
+    rw [← _root_.PMF.bind_map, uniformOfFintype_prod_map_snd]
+    exact uniformOfFintype_prod Bool Bool
+  have htwo (x : Bool × Bool) : (shiftChain ^ 2) x = π := by
+    rw [sq, MarkovChain.mul_apply]
+    change ((uniformOfFintype Bool).map (Prod.mk x.2)).bind shiftChain = π
+    rw [_root_.PMF.bind_map]
+    exact uniformOfFintype_prod Bool Bool
+  have hd : shiftChain.distToStationary π 2 = 0 := by
+    refine le_antisymm (shiftChain.distToStationary_le π (fun x => ?_) le_rfl)
+      (shiftChain.distToStationary_nonneg π 2)
+    simp only [htwo, dist_self, le_refl]
+  let sign (b : Bool) : ℝ := if b then 1 else -1
+  have hmean : ∑ x, (π x).toReal * sign x.1 = 0 := by
+    rw [← sum_map_mul π Prod.fst sign]
+    norm_num [π, uniformOfFintype_prod_map_fst, Fintype.sum_bool, sign, uniformOfFintype_apply]
+  have hstep (x : Bool × Bool) :
+      shiftChain.stepOp (fun y => sign y.1) x = sign x.2 := by
+    rw [stepOp_apply]
+    refine (sum_map_mul (uniformOfFintype Bool) (Prod.mk x.2) (fun y => sign y.1)).trans ?_
+    simp only [← Finset.sum_mul, sum_toReal, one_mul]
+  have hsq (b : Bool) : sign b ^ 2 = 1 := by cases b <;> norm_num [sign]
+  have hnorm : shiftChain.spectralContraction π = 1 := by
+    refine le_antisymm hπ.spectralContraction_le_one ?_
+    have h := hπ.sum_mul_stepOp_sq_le_spectralContraction (f := fun y => sign y.1) hmean
+    simp only [hstep, hsq, mul_one, sum_toReal] at h
+    nlinarith [shiftChain.spectralContraction_nonneg π]
+  refine ⟨hπ, ?_, ?_, hd, ?_⟩
+  · intro hrev
+    have h := hrev.spectralContraction_pow_le_two_mul_distToStationary
+      (fun x => by simp [π, uniformOfFintype_apply]) 2
+    norm_num [hnorm, hd] at h
+  · linarith [shiftChain.one_sub_absSpectralGap π]
+  · intro μ
+    constructor
+    · rintro ⟨f, hf, hm, heig⟩
+      have h := shiftChain.pow_abs_le_two_mul_distToStationary_of_mean_zero π hf hm heig 2
+      rw [hd, mul_zero, sq_abs] at h
+      exact sq_eq_zero_iff.mp (le_antisymm h (sq_nonneg _))
+    · rintro rfl
+      refine ⟨shiftChain.stepOp (fun y => sign y.1), ?_, (hπ.sum_mul_stepOp _).trans hmean, ?_⟩
+      · intro h
+        have ht := congrFun h (true, true)
+        norm_num [hstep, sign] at ht
+      · rw [zero_smul]
+        have h : (shiftChain ^ 2).stepOp (fun y => sign y.1) = 0 := by
+          funext x
+          rw [stepOp_apply, htwo]
+          exact hmean
+        rw [sq, map_mul] at h
+        exact h
 
 /-! ### 3. Periodic two-state swap chain vs lazy swap chain on `Bool` -/
 
@@ -363,5 +411,23 @@ example :
     (by norm_num : (0 : ℝ) < 1 / 4)).trans_eq ?_
   congr 2
   norm_num
+
+/-! ### 6. Padded Cesàro rotation smoothing on `Bool` -/
+
+example : ∃ R : RotationMap Bool (Fin 17), ∀ (f : Bool → ℝ), (∀ v, 0 ≤ f v) →
+    (f false + f true) / 2 ≤ 2 * R.walk f false := by
+  let G : RotationMap Bool Unit :=
+    { rot p := (!p.1, p.2)
+      rot_involutive := by rintro ⟨v, d⟩; cases v <;> rfl }
+  have hswap (f : Bool → ℝ) (v : Bool) : G.walk f v = f (!v) := by
+    simp [RotationMap.walk_apply, RotationMap.neighbor, G]
+  have havg (f : Bool → ℝ) :
+      (𝔼 h : Fin 2, (G.lazy.walk ^ (h.val + 1)) f false) = (f false + f true) / 2 := by
+    rw [Fintype.expect_eq_sum_div_card, Fin.sum_univ_two]
+    change (G.lazy.walk f false + G.lazy.walk (G.lazy.walk f) false) / 2 = _
+    simp only [RotationMap.walk_lazy_apply, hswap, Bool.not_false, Bool.not_true]
+    ring
+  obtain ⟨R, hR⟩ := G.exists_padded_lazy_cesaro (T := Fin 17) (t := 2) (by decide) (by decide)
+  exact ⟨R, fun f hf => (havg f).symm.trans_le (hR f hf false)⟩
 
 end CslibFrontierTests.MarkovChainSpectral

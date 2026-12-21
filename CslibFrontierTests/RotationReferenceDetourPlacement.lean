@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDetourPlacement
 import CslibFrontierTests.RotationReferenceStar
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
 This ordinary client reuses the public fixed-star loop/parallel/isolate fixture. Its

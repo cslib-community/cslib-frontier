@@ -5,12 +5,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
-public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
@@ -21,14 +20,14 @@ import Mathlib.Data.ZMod.Defs
 
 Checked concrete evaluations and instantiations of `BitString.phaseChar`,
 `BitString.card_agree_phaseChar_le`, Arora–Barak Lemma 13.6 (`BitString.exists_agree_of_parity`
-with `BitString.lowDegree_eq_signSpan`), `Smolensky.two_mul_two_pow_le_size_of_computes_modGate`,
-`Smolensky.modGate_notMem_AC0Mod`, `Smolensky.compl_modGate_notMem_AC0Mod`,
-`Smolensky.blockExcess`, `Smolensky.smolensky_phaseChar_direct_product`, and the odd-prime
-$\mathbb{F}_p$-rank test and usefulness in
+with `BitString.lowDegree_eq_signSpan`) and `comp_mem_lowDegree`, word conventions and the finite
+circuit lower bound `Smolensky.two_mul_two_pow_le_size_of_computes_modGate`,
+`Smolensky.blockExcess`, `Smolensky.smolensky_phaseChar_direct_product`, and passing/failing
+witnesses for the odd-prime `𝔽₃`-rank test `rankTestMod 3 3 1` in
 `CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Smolensky
 
@@ -55,7 +54,7 @@ private instance : Invertible (2 : ZMod 3) := ⟨2, by decide, by decide⟩
 `∏ i ∈ S, (-1) ^ xᵢ`: if a sum `g` of monomials of at most `√n` coordinates agrees with the product
 of all `n` coordinates on `G`, every function on `G` agrees there with a sum of monomials of at most
 `n / 2 + √n` coordinates. -/
-theorem lemma_13_6 {n : ℕ} {g : BitString n → ZMod 3}
+private theorem lemma_13_6 {n : ℕ} {g : BitString n → ZMod 3}
     (hg : g ∈ Submodule.span (ZMod 3) (chi (ZMod 3) '' {S : Finset (Fin n) | #S ≤ Nat.sqrt n}))
     (G : Finset (BitString n)) (hG : ∀ x ∈ G, g x = chi (ZMod 3) univ x)
     (f : BitString n → ZMod 3) :
@@ -108,34 +107,6 @@ example : ¬ (Circuit.oneGate (σ := Unbounded.extSignature) (.gate 3601) id).Co
   rw [Circuit.size_oneGate] at hbound
   omega
 
-/-! ### Arbitrary prime pairs `MOD_p ∉ AC⁰[q]` -/
-
-example : Language.ofSlices (modGate 3) ∉ AC0Mod 2 :=
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  modGate_notMem_AC0Mod (by decide)
-
-example : (Language.ofSlices (modGate 3))ᶜ ∉ AC0Mod 2 :=
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  compl_modGate_notMem_AC0Mod (by decide)
-
-example : Language.ofSlices (modGate 2) ∉ AC0Mod 3 :=
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  modGate_notMem_AC0Mod (by decide)
-
-example : Language.ofSlices (modGate 5) ∉ AC0Mod 3 :=
-  have : Fact (Nat.Prime 5) := ⟨by decide⟩
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  modGate_notMem_AC0Mod (by decide)
-
-example : ∃ L : Language Bool, L ∈ ACC0 ∧ L ∉ AC0Mod 2 ∧ Lᶜ ∈ ACC0 ∧ Lᶜ ∉ AC0Mod 2 :=
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  ⟨Language.ofSlices (modGate 3), modGate_mem_ACC0 3, modGate_notMem_AC0Mod (by decide),
-    ACC0.compl (modGate_mem_ACC0 3), compl_modGate_notMem_AC0Mod (by decide)⟩
-
 /-! ### Direct-product agreement bound for block phase characters -/
 
 -- Concrete evaluation of `blockExcess` through its public equation `blockExcess_eq`.
@@ -185,7 +156,7 @@ example :
       simpa using hbound
   exact hgen 99 (by norm_num)
 
-/-! ### $\mathbb{F}_p$-rank test, largeness, and usefulness at an odd prime (`p = 3`) -/
+/-! ### $\mathbb{F}_p$-rank test witnesses at an odd prime (`p = 3`) -/
 
 section OddPrime
 
@@ -210,23 +181,6 @@ example : (fun _ => false : BooleanFunction 3) ∉ rankTestMod 3 3 1 := by
       Matrix.zero_apply]
   rw [h, Matrix.rank_zero]
   decide
-
--- Largeness and usefulness against `AC0Mod 3`.
-example : 2 ^ 2 ^ 3 ≤ 2 * (rankTestMod 3 3 1).ncard :=
-  two_pow_two_pow_le_two_mul_ncard_rankTestMod 3 3 1
-
-example : NaturalProof.IsLarge (rankPropertyMod 3) :=
-  isLarge_rankPropertyMod 3
-
-example : NaturalProof.IsUseful (AC0Mod 3) (rankPropertyMod 3) :=
-  isUseful_AC0Mod_rankPropertyMod 3
-
--- Explicit usefulness at `rankLengthMod 3 2 x`.
-example (x : ℕ) {C : Circuit Unbounded.extSignature (rankLengthMod 3 2 x) 1} (hCd : C.depth ≤ 2)
-    (hCs : C.size ≤ 2 ^ x) {f : BooleanFunction (rankLengthMod 3 2 x)}
-    (hC : C.Computes (Unbounded.extInterpretation (modGate 3)) (single f)) :
-    f ∉ rankPropertyMod 3 (rankLengthMod 3 2 x) :=
-  notMem_rankPropertyMod_rankLengthMod_of_computes hCd hCs hC
 
 end OddPrime
 

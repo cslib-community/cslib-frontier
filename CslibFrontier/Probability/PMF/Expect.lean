@@ -15,6 +15,7 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -168,20 +169,45 @@ theorem meanAbsDiffAt_triangle {ι β : Type*} [Fintype ι] (μ : PMF ι) (b : �
   rw [← mul_add]
   exact mul_le_mul_of_nonneg_left (abs_sub_le ..) ENNReal.toReal_nonneg
 
-/-- A bound uniform in an independent random choice survives mixing the two kernels. -/
-theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] [Finite α] (μ : PMF ι) (ν : PMF α)
+/-- A uniform upper bound on the mean absolute difference survives mixing over an arbitrary
+discrete first stage. -/
+theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] (μ : PMF ι) (ν : PMF α)
     (b : β) (p q : α → ι → PMF β) {B : ℝ} (bound : ∀ j, meanAbsDiffAt μ b (p j) (q j) ≤ B) :
     meanAbsDiffAt μ b (fun y => ν.bind fun j => p j y) (fun y => ν.bind fun j => q j y) ≤ B := by
-  let _ := Fintype.ofFinite α
+  have hk (k : α → ι → PMF β) (y : ι) : Summable fun j => (ν j).toReal * (k j y b).toReal :=
+    summable_toReal_mul_of_abs_le ν _ (C := 1) fun j _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (k j y) b)
+  have hdiff (y : ι) :
+      Summable fun j => (ν j).toReal * ((p j y b).toReal - (q j y b).toReal) := by
+    simpa only [mul_sub] using (hk p y).sub (hk q y)
+  have habs (y : ι) :
+      Summable fun j => (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) := by
+    have hnorm := (hdiff y).norm.mul_left (μ y).toReal
+    simpa only [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using hnorm
+  have hbind (y : ι) :
+      |((ν.bind fun j => p j y) b).toReal - ((ν.bind fun j => q j y) b).toReal| ≤
+        ∑' j, (ν j).toReal * |(p j y b).toReal - (q j y b).toReal| := by
+    rw [bind_apply_toReal_tsum, bind_apply_toReal_tsum, ← (hk p y).tsum_sub (hk q y)]
+    simp_rw [← mul_sub]
+    simpa only [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using
+      norm_tsum_le_tsum_norm (hdiff y).norm
+  have hmean : Summable fun j => (ν j).toReal * meanAbsDiffAt μ b (p j) (q j) := by
+    simp_rw [meanAbsDiffAt, Finset.mul_sum, mul_left_comm ((ν _).toReal) ((μ _).toReal)]
+    exact summable_sum fun y _ => habs y
   calc
-    _ ≤ ∑ y, (μ y).toReal * meanAbsDiffAt ν b (fun j => p j y) (fun j => q j y) :=
-      Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
-        (abs_bind_sub_le_meanAbsDiffAt ν b _ _) ENNReal.toReal_nonneg
-    _ = ∑ j, (ν j).toReal * meanAbsDiffAt μ b (p j) (q j) := by
-      simp only [meanAbsDiffAt, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun y _ => mul_left_comm ..
-    _ ≤ B := sum_mul_le ν _ _ bound
+    meanAbsDiffAt μ b (fun y => ν.bind fun j => p j y) (fun y => ν.bind fun j => q j y)
+      ≤ ∑ y, (μ y).toReal * ∑' j, (ν j).toReal * |(p j y b).toReal - (q j y b).toReal| :=
+          Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (hbind y) ENNReal.toReal_nonneg
+    _ = ∑ y, ∑' j, (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) := by
+          refine Finset.sum_congr rfl fun y _ => ?_
+          rw [← tsum_mul_left]
+    _ = ∑' j, ∑ y, (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) :=
+          (Summable.tsum_finsetSum fun y _ => habs y).symm
+    _ = ∑' j, (ν j).toReal * meanAbsDiffAt μ b (p j) (q j) := by
+          refine tsum_congr fun j => ?_
+          simp only [meanAbsDiffAt, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun y _ => mul_left_comm ..
+    _ ≤ B := tsum_toReal_mul_le_of_support ν hmean fun j _ => bound j
 
 /-- Mean absolute difference at `b` between two kernels that agree at `b` outside `bad` is
 bounded by the probability mass of `bad`. -/
@@ -201,28 +227,10 @@ theorem meanAbsDiffAt_le_toOuterMeasure {ι β : Type*} [Fintype ι] (μ : PMF �
 /-- Jensen's inequality `E[g]² ≤ E[g²]` for a function with values in `[0, 1]`. -/
 theorem sq_tsum_le_tsum_sq {α : Type*} (μ : PMF α) {g : α → ℝ} (h0 : ∀ a, 0 ≤ g a)
     (h1 : ∀ a, g a ≤ 1) :
-    (∑' a, (μ a).toReal * g a) ^ 2 ≤ ∑' a, (μ a).toReal * g a ^ 2 := by
-  have hm : Summable fun a => (μ a).toReal := summable_toReal μ
-  have hbounded {f : α → ℝ} (f0 : ∀ a, 0 ≤ f a) (f1 : ∀ a, f a ≤ 1) :
-      Summable fun a => (μ a).toReal * f a :=
-    hm.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (f0 a))
-      fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (f1 a)
-  have hg := hbounded h0 h1
-  have hg2 := hbounded (fun a => sq_nonneg (g a)) fun a => pow_le_one₀ (h0 a) (h1 a)
-  set e := ∑' a, (μ a).toReal * g a
-  have hexpand : ∑' a, (μ a).toReal * (g a - e) ^ 2 =
-      ∑' a, (μ a).toReal * g a ^ 2 - e ^ 2 := by
-    have hsplit : (fun a => (μ a).toReal * (g a - e) ^ 2) = fun a =>
-        ((μ a).toReal * g a ^ 2 - 2 * e * ((μ a).toReal * g a)) + e ^ 2 * (μ a).toReal := by
-      funext a
-      ring
-    rw [hsplit, (hg2.sub (hg.mul_left (2 * e))).tsum_add (hm.mul_left (e ^ 2)),
-      hg2.tsum_sub (hg.mul_left (2 * e)), tsum_mul_left, tsum_mul_left,
-      tsum_toReal]
-    ring
-  have hnonneg : 0 ≤ ∑' a, (μ a).toReal * (g a - e) ^ 2 :=
-    tsum_nonneg fun a => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
-  linarith
+    (∑' a, (μ a).toReal * g a) ^ 2 ≤ ∑' a, (μ a).toReal * g a ^ 2 :=
+  sq_tsum_toReal_mul_le μ (C := 1) fun a _ => by
+    rw [abs_of_nonneg (h0 a)]
+    exact h1 a
 
 variable {α β : Type*} [Fintype α] [Nonempty α]
 

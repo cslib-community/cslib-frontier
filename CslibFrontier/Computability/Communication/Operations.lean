@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 /-!
 # Exchanging the players, relabelling outputs, and trivial upper bounds
 
-Exchanging the roles of Alice and Bob in a protocol (`Protocol.swapPlayers`) computes the
+Exchanging the roles of Alice and Bob in a protocol (`Protocol.swap`) computes the
 function with its arguments exchanged, and relabelling the leaves by `g` (`Protocol.map`) computes
 `g` of the function; neither changes the depth. So the communication complexity of a function is
 invariant under exchanging the arguments (`Protocol.ecomplexityFun_swap`), does not increase under
@@ -43,7 +43,6 @@ predicate decides it (`Protocol.ecomplexity_decides_le`).
 
 ## Main definitions
 
-* `Cslib.Communication.Protocol.swapPlayers`: exchanging the roles of Alice and Bob.
 * `Cslib.Communication.Protocol.map`: relabelling the outputs of a protocol.
 * `Cslib.Communication.Protocol.bind`, `Cslib.Communication.Protocol.runAll`: running protocols
   one after another.
@@ -68,7 +67,7 @@ predicate decides it (`Protocol.ecomplexity_decides_le`).
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -76,45 +75,10 @@ namespace Protocol
 
 variable {X Y Z Z' X' Y' : Type*}
 
-/-! ### Exchanging the players -/
-
-/-- The protocol `p` with the roles of Alice and Bob exchanged: Bob sends the bits Alice sent in
-`p`, and conversely. -/
-def swapPlayers : Protocol X Y Z → Protocol Y X Z
-  | output z => output z
-  | alice send p₀ p₁ => bob send p₀.swapPlayers p₁.swapPlayers
-  | bob send p₀ p₁ => alice send p₀.swapPlayers p₁.swapPlayers
-
-/-- The protocol with the players exchanged computes the function with its arguments exchanged. -/
-@[simp] theorem run_swapPlayers (p : Protocol X Y Z) (y : Y) (x : X) :
-    p.swapPlayers.run y x = p.run x y := by
-  induction p with
-  | output z => rfl
-  | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swapPlayers, ih₀, ih₁]
-
-/-- Exchanging the players does not change the depth. -/
-@[simp] theorem depth_swapPlayers (p : Protocol X Y Z) : p.swapPlayers.depth = p.depth := by
-  induction p with
-  | output z => rfl
-  | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swapPlayers, ih₀, ih₁]
-
-/-- Exchanging the players does not change the number of leaves. -/
-@[simp] theorem leafCount_swapPlayers (p : Protocol X Y Z) :
-    p.swapPlayers.leafCount = p.leafCount := by
-  induction p with
-  | output z => rfl
-  | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swapPlayers, ih₀, ih₁]
-
-/-- Exchanging the players twice gives back the protocol. -/
-@[simp] theorem swapPlayers_swapPlayers (p : Protocol X Y Z) : p.swapPlayers.swapPlayers = p := by
-  induction p with
-  | output z => rfl
-  | alice send p₀ p₁ ih₀ ih₁ | bob send p₀ p₁ ih₀ ih₁ => simp [swapPlayers, ih₀, ih₁]
-
 /-! ### Relabelling the outputs -/
 
 /-- The protocol `p` with every leaf label `z` replaced by `g z`. -/
-def map (g : Z → Z') : Protocol X Y Z → Protocol X Y Z'
+@[expose] def map (g : Z → Z') : Protocol X Y Z → Protocol X Y Z'
   | output z => output (g z)
   | alice send p₀ p₁ => alice send (p₀.map g) (p₁.map g)
   | bob send p₀ p₁ => bob send (p₀.map g) (p₁.map g)
@@ -148,7 +112,7 @@ def map (g : Z → Z') : Protocol X Y Z → Protocol X Y Z'
 
 /-- Run `p`, then the protocol `q z` for the output `z` of `p`: each leaf of `p` labelled `z` is
 replaced by `q z`. -/
-def bind : Protocol X Y Z → (Z → Protocol X Y Z') → Protocol X Y Z'
+@[expose] def bind : Protocol X Y Z → (Z → Protocol X Y Z') → Protocol X Y Z'
   | output z, q => q z
   | alice send p₀ p₁, q => alice send (p₀.bind q) (p₁.bind q)
   | bob send p₀ p₁, q => bob send (p₀.bind q) (p₁.bind q)
@@ -178,7 +142,7 @@ theorem map_eq_bind (g : Z → Z') (p : Protocol X Y Z) : p.map g = p.bind fun z
 
 /-- Run the protocols `ps 0`, …, `ps (k - 1)` one after another and output `g` of their
 outputs. -/
-def runAll : {k : ℕ} → (Fin k → Protocol X Y Z) → ((Fin k → Z) → Z') → Protocol X Y Z'
+@[expose] def runAll : {k : ℕ} → (Fin k → Protocol X Y Z) → ((Fin k → Z) → Z') → Protocol X Y Z'
   | 0, _, g => output (g Fin.elim0)
   | _ + 1, ps, g => (ps 0).bind fun z => runAll (Fin.tail ps) fun v => g (Fin.cons z v)
 
@@ -245,7 +209,7 @@ theorem ecomplexityFun_map_of_leftInverse {g : Z → Z'} {g' : Z' → Z}
 
 private theorem ecomplexityFun_swap_le (f : X → Y → Z) :
     ecomplexityFun (fun y x => f x y) ≤ ecomplexityFun f :=
-  ecomplexityFun_le_of_forall fun p hp => ⟨p.swapPlayers, by funext y x; simp [hp], by simp⟩
+  ecomplexityFun_le_of_forall fun p hp => ⟨p.swap, by funext y x; simp [hp], by simp⟩
 
 /-- Exchanging the arguments, and so the roles of Alice and Bob, does not change the
 communication complexity. -/

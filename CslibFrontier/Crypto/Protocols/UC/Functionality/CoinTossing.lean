@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
 
@@ -122,8 +124,7 @@ def unifBool : ProbComp Bool := do
 
 /-- `unifBool` makes at most one call. -/
 theorem unifBool_isQueryBounded : unifBool.IsQueryBounded 1 :=
-  ((OracleComp.IsCostBounded.query (1 : ℕ)).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  (OracleComp.IsCostBounded.query (1 : ℕ)).bind_pure
 
 /-- `unifBool` evaluates to the uniform distribution on `Bool`. -/
 @[simp] theorem eval_unifBool : unifBool.eval = PMF.uniformOfFintype Bool := by
@@ -238,8 +239,7 @@ theorem fcoin_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (fcoin.toProtocol κ C
   · change ((fcoin.onInput i x).run s).IsQueryBounded 1
     dsimp only [fcoin, StateT.run]; cases x <;> split_ifs <;>
       first | exact OracleComp.IsCostBounded.pure _ 1
-            | exact (unifBool_isQueryBounded.bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+            | exact unifBool_isQueryBounded.bind_pure
   · change ((fcoin.onBackdoor q).run s).IsQueryBounded 1
     cases q <;> exact OracleComp.IsCostBounded.pure _ 1
 
@@ -249,13 +249,8 @@ theorem fcoin_polyBounded : fcoin.toProtocol.PolyBounded 1 := fun κ C => by
 
 /-- Routing corruptions around `fcoin` preserves the per-activation call budget `1`. -/
 theorem corruptRouter_fcoin_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C (fcoin.toProtocol κ C)).IsBounded 1 := by
-  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q <;> (try by_cases hi : i ∈ C) <;>
-    dsimp only [corruptRouter, routeNet] <;> (try simp only [hi, ↓reduceIte]) <;>
-    first | exact OracleComp.IsCostBounded.pure _ 1 | exact (fcoin_isBounded κ C).2 _ s
-          | (erw [StateT.run_map]; exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-              ((fcoin_isBounded κ C).2 _ s))
+    (corruptRouter C (fcoin.toProtocol κ C)).IsBounded 1 :=
+  isBounded_routeCorrupt C (fcoin_isBounded κ C)
 
 /-- Adversaries and simulators facing `fcoin`. -/
 abbrev FcoinAdversary (AdvQ AdvR : Type) : Type 1 :=

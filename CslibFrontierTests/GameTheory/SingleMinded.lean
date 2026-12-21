@@ -394,7 +394,7 @@ example :
     all_goals simp [tightBids, losScore]
   have hsort : ([0, 1, 2, 3, 4] : List (Fin 5)).Pairwise (losLt tightBids) := by
     have hlt_pw : ([0, 1, 2, 3, 4] : List (Fin 5)).Pairwise (· < ·) := by decide
-    exact hlt_pw.imp fun {a c} hac => Or.inr ⟨by rw [hsc a, hsc c], hac⟩
+    exact hlt_pw.imp fun {a c} hac => Or.inr ⟨by simp only [hsc], hac⟩
   have hwin : losWinners tightBids = {0} := by
     rw [losWinners_eq_greedySelect (l := [0, 1, 2, 3, 4]) (by decide)
       (fun i => by fin_cases i <;> decide) hsort]

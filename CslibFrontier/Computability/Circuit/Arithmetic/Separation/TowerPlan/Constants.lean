@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Accel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Capacity
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Cardinalities
 
 /-!
 # The tower plan: the conditions on a tower and its laws, and the numbers that follow

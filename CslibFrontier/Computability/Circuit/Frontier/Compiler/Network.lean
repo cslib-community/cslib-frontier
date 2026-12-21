@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Network
+public import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 public import Mathlib.Basic.Finite.Sigma
 public import Mathlib.Basic.Finite.Sum
 public import Mathlib.SetTheory.Cardinal.NatCard
@@ -149,13 +150,11 @@ abbrev Junction : Type :=
 variable (c) in
 /-- Junctions correspond to consumers. -/
 noncomputable def junctionEquiv : Junction c ≃ Consumer c :=
-  (Equiv.sigmaCongrRight fun w =>
-      (Finite.equivFin {t : Consumer c // consumed t = w}).symm).trans
-    (Equiv.sigmaFiberEquiv consumed)
+  Equiv.sigmaFinFiberEquiv consumed
 
 /-- The consumer of a junction reads the signal of the junction. -/
 @[simp] theorem consumed_junctionEquiv (j : Junction c) : consumed (junctionEquiv c j) = j.1 :=
-  ((Finite.equivFin {t : Consumer c // consumed t = j.1}).symm j.2).property
+  Equiv.apply_sigmaFinFiberEquiv consumed j
 
 /-- The junction of a consumer belongs to the signal it reads. -/
 @[simp] theorem fst_junctionEquiv_symm (t : Consumer c) :
@@ -229,14 +228,16 @@ def owner : Consumer c → Vertex c
 
 /-- The vertex feeding a junction: the signal itself for its first junction, and the previous
 junction of the chain otherwise. -/
-def feeder : Junction c → Vertex c
-  | ⟨w, ⟨0, _⟩⟩ => .signal w
-  | ⟨w, ⟨k + 1, hk⟩⟩ => .junction ⟨w, ⟨k, Nat.lt_of_succ_lt hk⟩⟩
+def feeder (j : Junction c) : Vertex c :=
+  (fiberPredecessor consumed j).elim .signal .junction
 
 /-- No junction feeds itself. -/
 theorem feeder_ne_junction : ∀ j : Junction c, feeder j ≠ .junction j
   | ⟨_, ⟨0, _⟩⟩, h => by cases h
-  | ⟨_, ⟨_ + 1, _⟩⟩, h => by simp [feeder] at h
+  | ⟨w, ⟨i + 1, hi⟩⟩, h => by
+    have hj : (⟨w, ⟨i, Nat.lt_of_succ_lt hi⟩⟩ : Junction c) = ⟨w, ⟨i + 1, hi⟩⟩ :=
+      Vertex.junction.inj h
+    exact (Nat.lt_succ_self i).ne (congrArg (fun j : Junction c => j.2.val) hj)
 
 /-- The source of an edge. -/
 def src : Edge c → Vertex c
@@ -436,10 +437,14 @@ include hα
 
 /-- In a satisfying assignment, the feed edges along the chain of junctions of a signal carry
 the value of its first edge. -/
-private theorem feed_eq_head (w : Signal c) :
-    ∀ (k : ℕ) (hk : k < fanout c w), α (.feed ⟨w, ⟨k, hk⟩⟩) = α (head w)
-  | 0, _ => rfl
-  | k + 1, hk => (hα (.junction ⟨w, ⟨k, by omega⟩⟩) _ rfl).trans (feed_eq_head w k _)
+private theorem feed_eq_head (w : Signal c) (k : ℕ) (hk : k < fanout c w) :
+    α (.feed ⟨w, ⟨k, hk⟩⟩) = α (head w) :=
+  eq_fiberValue_of_eq_predecessor consumed (α ∘ head) (α ∘ Edge.feed)
+    (fun ⟨w, ⟨i, hi⟩⟩ => by
+      cases i with
+      | zero => rfl
+      | succ i => exact hα (.junction ⟨w, ⟨i, Nat.lt_of_succ_lt hi⟩⟩) _ rfl)
+    ⟨w, ⟨k, hk⟩⟩
 
 /-- In a satisfying assignment, every edge carries the value of the first edge of its
 signal. -/

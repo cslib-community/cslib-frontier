@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 import CslibFrontier.Tactic.LinarithCast
@@ -54,6 +54,7 @@ public section
 namespace Cslib.Complexity.AlgorithmsToLowerBounds
 
 open Cslib Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Filter
+open Cslib.ForMathlib.Nat (mul_sqrt_logb_div_lt_of_div_lt)
 
 private theorem framed_size_le_budget {K d n m v : ℕ}
     (hK : 0 < K) (hd : 0 < d) (hdn : d ≤ n) (hn : 512 ≤ n)
@@ -61,7 +62,7 @@ private theorem framed_size_le_budget {K d n m v : ℕ}
     (hv : (v : ℝ) ≤ (m : ℝ) * Real.sqrt (Real.logb 2 m) / (2 * (K : ℝ) * d)) :
     v ≤ n * Nat.sqrt (Nat.log 2 (n + 2)) / K := by
   by_contra! h
-  have hstrict := Nat.mul_sqrt_logb_div_lt_of_div_lt hK hd hdn hn h
+  have hstrict := mul_sqrt_logb_div_lt_of_div_lt hK hd hdn hn h
   have hm' : (m : ℝ) ≤ ((d * n : ℕ) : ℝ) := by exact_mod_cast hframe
   have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
     (by exact_mod_cast hm : (0 : ℝ) < m) hm'
@@ -158,7 +159,7 @@ private theorem witnessLanguage_frequently_hard {H : Set (List Bool)} (R : Linea
     exact (hbudget D u hu hsqrt c (hh.trans (by
       change 3 * b n + D * (n + 1) ≤ 3 * b u + D * (u + 1)
       gcongr))).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) e))
-  have hdec := ComputableInO.not' (ComputableInDegree.natIsZero.inO_one.comp_linear hO)
+  have hdec := ComputableInOWithOutput.not' (ComputableInDegree.natIsZero.inO_one.comp_linear hO)
   have hspec (c : Σ i, Circuit signature i 1) :
       (!(decide (count c = 0))) = true ↔ c ∈ CircuitSAT := by
     rw [hcount, mem_CircuitSAT, ← Circuit.satCount_pos_iff]

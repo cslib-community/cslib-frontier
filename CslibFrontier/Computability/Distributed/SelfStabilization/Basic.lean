@@ -66,6 +66,9 @@ transfer from a larger transition relation to a deadlock-free sub-relation
   central daemon).
 * `Cslib.Distributed.SelfStabilization.not_selfStabilizing_of_omegaExecution`: an infinite
   execution avoiding `Legitimate` refutes `SelfStabilizing`.
+* `Cslib.Distributed.SelfStabilization.not_selfStabilizing_of_block_exec`: a block-structured
+  infinite execution (`m`-step blocks stitched across rounds) avoiding `Legitimate` refutes
+  `SelfStabilizing`.
 
 ## References
 
@@ -201,5 +204,54 @@ theorem not_selfStabilizing_of_omegaExecution {State : Type u} {Label : Type v}
   intro hss
   obtain ⟨k₀, hk₀⟩ := hss.eventually_legitimate hexec
   exact hbad k₀ (hk₀ k₀ le_rfl)
+
+private theorem div_mod_succ {m : ℕ} (hm : 0 < m) (t : ℕ) :
+    if t % m + 1 < m then
+      (t + 1) / m = t / m ∧ (t + 1) % m = t % m + 1
+    else
+      (t + 1) / m = t / m + 1 ∧ (t + 1) % m = 0 := by
+  have hdm := Nat.div_add_mod t m
+  have hlt := Nat.mod_lt t hm
+  split_ifs with hstep
+  · have hq : t + 1 = (t % m + 1) + m * (t / m) := by omega
+    refine ⟨?_, ?_⟩
+    · rw [hq, Nat.add_mul_div_left _ _ hm, Nat.div_eq_of_lt hstep, zero_add]
+    · rw [hq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hstep]
+  · have heq : t % m + 1 = m := by omega
+    have hq : t + 1 = 0 + m * (t / m + 1) := by
+      rw [zero_add, Nat.mul_succ]
+      omega
+    refine ⟨?_, ?_⟩
+    · rw [hq, Nat.add_mul_div_left _ _ hm, Nat.div_eq_of_lt hm, zero_add]
+    · rw [hq, Nat.add_mul_mod_self_left, Nat.zero_mod]
+
+/-- Any block-structured infinite execution consisting of `m`-step blocks (`0 < m`) stitched
+together via `st (q + 1) 0 = st q m` that never visits `Legitimate` refutes `SelfStabilizing`. -/
+theorem not_selfStabilizing_of_block_exec {State : Type u} {Label : Type v}
+    {lts : LTS State Label} {Legitimate : Set State} {m : ℕ} (hm : 0 < m)
+    (st : ℕ → ℕ → State) (lbl : ℕ → ℕ → Label)
+    (hstep : ∀ q, ∀ r < m, lts.Tr (st q r) (lbl q r) (st q (r + 1)))
+    (hstitch : ∀ q, st (q + 1) 0 = st q m)
+    (hbad : ∀ q, ∀ r < m, st q r ∉ Legitimate) :
+    ¬ SelfStabilizing lts Legitimate := by
+  refine not_selfStabilizing_of_omegaExecution
+    (ss := ⟨fun t => st (t / m) (t % m)⟩) (μs := ⟨fun t => lbl (t / m) (t % m)⟩) ?_
+    fun t => hbad (t / m) (t % m) (Nat.mod_lt t hm)
+  intro t
+  have htr := hstep (t / m) (t % m) (Nat.mod_lt t hm)
+  have hdm := div_mod_succ hm t
+  change lts.Tr (st (t / m) (t % m)) (lbl (t / m) (t % m)) (st ((t + 1) / m) ((t + 1) % m))
+  split_ifs at hdm with hlt
+  · rwa [hdm.1, hdm.2]
+  · have heq : t % m + 1 = m := by have := Nat.mod_lt t hm; omega
+    rw [hdm.1, hdm.2, hstitch]
+    rwa [heq] at htr
+
+/-- In `Fin n` (`[NeZero n]`), the predecessor of `0` has value `n - 1`. -/
+theorem fin_sub_one_val_zero {n : ℕ} [NeZero n] : ((0 : Fin n) - 1).val = n - 1 := by
+  rcases n with _ | _ | m
+  · exact absurd rfl (NeZero.ne 0)
+  · simp
+  · simp [Fin.sub_def]
 
 end Cslib.Distributed.SelfStabilization

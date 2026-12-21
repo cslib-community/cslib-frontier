@@ -11,12 +11,12 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
-import CslibFrontier.Computability.Complexity.Classes.Time
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
 # The local circuit-value game in alternating logarithmic space, and `AL = P`
@@ -60,18 +60,19 @@ namespace Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM
 
 open Circuits Circuits.Boolean Circuits.Boolean.Tableau Circuits.Boolean.Tableau.ValueGame
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- The start state of the local machine, the output claim of the tableau of `T a` steps, within
 any budget `S ≥ log₂ n + 1` that covers the step count. -/
 private theorem start_inSpace {k : ℕ} {State : Type} [Fintype State] {T S : α → ℕ}
-    (hT : ComputableInSpace T enc encNat S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a) :
-    ComputableInSpace (fun a => ((⟨(enc a).length, T a,
+    (hT : ComputableInSpaceWithOutput T enc encNat S)
+      (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a) :
+    ComputableInSpaceWithOutput (fun a => ((⟨(enc a).length, T a,
         outWire k State (enc a).length (T a), true⟩ : LocalClaim), (none : Option Bool)))
       enc encLocalState S := by
-  have hn : ComputableInSpace (fun a => (enc a).length) enc encNat S :=
+  have hn : ComputableInSpaceWithOutput (fun a => (enc a).length) enc encNat S :=
     (inputLength_inSpace enc).mono_le hlog
   have := outWire_inSpace (k := k) (State := State) hT hn
   space
@@ -89,7 +90,8 @@ the local circuit-value game on the tableau of `tm`
 step count must be computable within the space bound. -/
 theorem exists_decidesInSpace_of_runFrom {A : Set α} {k : ℕ} {State : Type} [Finite State]
     (tm : MultiTapeTM k Bool State) (T S : α → ℕ)
-    (hT : ComputableInSpace T enc encNat S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
+    (hT : ComputableInSpaceWithOutput T enc encNat S)
+      (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, Nat.size (T a) ≤ c * S a) (hnT : ∀ a, (enc a).length < 2 * T a)
     (hA : ∀ a, a ∈ A ↔ OutView.ofList (tm.runFrom (tm.initCfg (enc a)) (T a)).output = .one true) :
     ∃ (k' : ℕ) (State' : Type) (_ : Finite State') (atm : MultiTapeATM k' Bool State') (c : ℕ),
@@ -123,24 +125,15 @@ private theorem exists_pow_bound (c₁ c₂ e : ℕ) :
   refine ⟨e + (c₁ + c₂) + 1, by omega, fun n => ?_⟩
   have h₁ : n ^ e ≤ (n + 2) ^ e := Nat.pow_le_pow_left (by omega) e
   have h₂ : 1 ≤ (n + 2) ^ e := Nat.one_le_pow _ _ (by omega)
-  have h₃ : c₁ + c₂ < 2 ^ (c₁ + c₂) := Nat.lt_two_pow_self
-  have h₄ : 2 ^ (c₁ + c₂) ≤ (n + 2) ^ (c₁ + c₂) := Nat.pow_le_pow_left (by omega) _
-  calc c₁ * n ^ e + c₂ ≤ (c₁ + c₂) * (n + 2) ^ e := by nlinarith
-    _ ≤ (n + 2) ^ (c₁ + c₂) * (n + 2) ^ e := Nat.mul_le_mul_right _ (h₃.le.trans h₄)
-    _ ≤ (n + 2) ^ (e + (c₁ + c₂) + 1) := by
-      rw [← pow_add, add_comm (c₁ + c₂) e]
-      exact Nat.pow_le_pow_right (by omega) (by omega)
+  have h₃ : c₁ + c₂ ≤ (n + 2) ^ (c₁ + c₂) :=
+    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) _)
+  have h₄ : (n + 2) ^ (c₁ + c₂) * (n + 2) ^ e ≤ (n + 2) ^ (e + (c₁ + c₂) + 1) := by nat_log
+  nlinarith
 
 /-- The binary length of `(n + 2) ^ D` is at most `(log₂ n + 2) * D`. -/
 private theorem size_pow_le (n : ℕ) {D : ℕ} (hD : D ≠ 0) :
     Nat.size ((n + 2) ^ D) ≤ (Nat.log2 n + 2) * D := by
-  rw [Nat.size_le, pow_mul]
-  refine Nat.pow_lt_pow_left ?_ hD
-  have h := Nat.lt_log2_self (n := n)
-  have hX : 1 ≤ 2 ^ Nat.log2 n := Nat.one_le_two_pow
-  rw [pow_succ] at h
-  rw [pow_succ, pow_succ]
-  omega
+  nat_log
 
 /-- **`P ⊆ AL`** [Chandra, Kozen and Stockmeyer, Section 3][ChandraKozenStockmeyer1981]
 [Sipser, Section 10.3][Sipser2013]: every problem decided in polynomial time is decided by a
@@ -150,7 +143,7 @@ game on the tableau of `(n + 2) ^ D` steps of the polynomial-time decider; the s
 computed within the space bound, so no constructibility hypothesis is needed. -/
 theorem P_subset_AL : P enc ⊆ AL enc := by
   intro A hA
-  obtain ⟨e, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
+  obtain ⟨e, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
   obtain ⟨D, hD, hle⟩ := exists_pow_bound c₁ c₂ e
   have hT := budget_natPow (budget_natAdd (inputLength_inSpace enc) (budget_const 2)) D
   refine exists_decidesInSpace_of_runFrom tm (fun a => ((enc a).length + 2) ^ D) _ hT

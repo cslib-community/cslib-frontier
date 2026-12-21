@@ -1,10 +1,15 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, OpenAI
 -/
 
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem
+import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Crossover
+import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.SelfDual
+import CslibFrontier.Logics.Propositional.CSP.Planar.Normalization
 import CslibFrontier.Logics.Propositional.CSP.Planar.OneInThree
+import Mathlib.GroupTheory.Perm.List
 
 /-! Concrete clients of the arbitrary-arity construction and the ordered NAND triangle.
 No geometric embedding or running-time certificate is asserted by these tests. -/
@@ -177,3 +182,185 @@ example : triangleBody.eval (triangleSem positive)
 example : triangleBody[3] = ⟨.nand, [.inl 2, .inl 0]⟩ := rfl
 
 end CslibFrontierTests.PlanarNonSelfDual
+
+/-! Fixed rotation checks for the original NAND triangle reconstruction. These use the
+existing listed multigraph and rotation system; no geometric realization is asserted.
+The library's face successor is inverse rotation after reversal, so the stored vertex
+rotation is the inverse of the clockwise `rho` in the reconstruction note. -/
+
+namespace CslibFrontierTests.PlanarNonSelfDualRotation
+
+open Cslib.Complexity
+
+-- Inner edges I0,I1,I2 followed by the parallel outer edges O0,O1,O2.
+private abbrev triangleGraph : Graph :=
+  ⟨[0, 1, 2], [(0, 1), (1, 2), (2, 0), (0, 1), (1, 2), (2, 0)]⟩
+
+private def triangleRho : Equiv.Perm (Graph.Dart triangleGraph) :=
+  [(0, false), (3, false), (5, true), (2, true)].formPerm *
+  [(1, false), (4, false), (3, true), (0, true)].formPerm *
+  [(2, false), (5, false), (4, true), (1, true)].formPerm
+
+private def triangleRotation : Graph.RotationSystem triangleGraph where
+  rotate := triangleRho.symm
+  sameCycle_iff := by decide +kernel
+
+private def triangleFaces : List (List (Graph.Dart triangleGraph)) :=
+  [[(0, false), (1, false), (2, false)],
+   [(3, false), (0, true)],
+   [(4, false), (1, true)],
+   [(5, false), (2, true)],
+   [(5, true), (4, true), (3, true)]]
+
+-- These are exactly the face cycles, not just five selected walks: they partition all darts.
+example : triangleFaces.flatten.Nodup ∧
+    ∀ d : Graph.Dart triangleGraph, d ∈ triangleFaces.flatten := by decide +kernel
+
+example : ∀ f ∈ triangleFaces,
+    f.map triangleRotation.faceNext = f.rotate 1 := by decide +kernel
+
+-- The bounded ternary face has its original order, without assuming its relation symmetric.
+example : (triangleFaces[0]).map Graph.Dart.vertex = [0, 1, 2] := by decide
+
+-- The clockwise outer walk is 0,2,1,0, exposing the reverse order 0,1,2.
+example : (triangleFaces[4]).map Graph.Dart.vertex = [0, 2, 1] := by decide
+
+-- The three bounded binary faces have exactly the cyclic scopes 01,12,20.
+example : ((triangleFaces.drop 1).take 3).map (List.map Graph.Dart.vertex) =
+    [[0, 1], [1, 2], [2, 0]] := by decide
+
+-- The only binary intersection used for the constant lemma is three parallel edges.
+private abbrev binaryGraph : Graph := ⟨[0, 1], [(0, 1), (0, 1), (0, 1)]⟩
+
+private def binaryRho : Equiv.Perm (Graph.Dart binaryGraph) :=
+  [(0, false), (2, false), (1, false)].formPerm *
+  [(0, true), (1, true), (2, true)].formPerm
+
+private def binaryRotation : Graph.RotationSystem binaryGraph where
+  rotate := binaryRho.symm
+  sameCycle_iff := by decide +kernel
+
+private def binaryFaces : List (List (Graph.Dart binaryGraph)) :=
+  [[(0, false), (1, true)], [(1, false), (2, true)], [(2, false), (0, true)]]
+
+example : binaryFaces.flatten.Nodup ∧
+    (∀ d : Graph.Dart binaryGraph, d ∈ binaryFaces.flatten) ∧
+    (∀ f ∈ binaryFaces, f.map binaryRotation.faceNext = f.rotate 1) ∧
+    binaryFaces.map (List.map Graph.Dart.vertex) = [[0, 1], [0, 1], [0, 1]] := by decide +kernel
+
+end CslibFrontierTests.PlanarNonSelfDualRotation
+
+/-! Internally supplied ordered disequality in the nonvacuous language {NAE3, CROSS}. -/
+
+namespace CslibFrontierTests.PlanarSelfDualEnabling
+
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Complexity
+open Cslib.Complexity.CSP Cslib.Complexity.CSP.OrderedBoundary
+
+private def arity (r : Bool) : ℕ := if r then 4 else 3
+private def sem (r : Bool) (scope : List Bool) : Bool :=
+  if r then decide (scope.getD 0 false = scope.getD 2 false ∧
+      scope.getD 1 false = scope.getD 3 false)
+  else decide (scope.count true ≠ 0 ∧ scope.count true ≠ 3)
+
+private theorem common_not : HasPolymorphism arity sem (fun a : Fin 1 → Bool => !(a 0)) := by
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
+  decide +kernel
+
+private theorem missing_false : ¬HasPolymorphism arity sem (fun _ : Fin 1 → Bool => false) := by
+  intro h
+  have hh := h false (fun _ => ![true, false, false]) (by intro j; rfl)
+  exact Bool.false_ne_true hh
+
+-- Both the original-language body and its exact checker-accepted finite table are supplied
+-- by the theorem. There is no hypothesis about a template, pp definition or target rotation.
+example : ∃ (g : PPGadget arity sem RelationMinor.disequality) (c : Graph.RotationCertificate),
+    verify g.body (List.ofFn Sum.inl) c = true ∧
+      (∃ b, g.body.eval sem (Sum.elim ![true, false] b) = true) ∧
+      ¬(∃ b, g.body.eval sem (Sum.elim ![false, false] b) = true) := by
+  obtain ⟨g, ⟨w⟩⟩ := exists_disequality_of_common_not common_not missing_false
+  refine ⟨g, w.certificate, w.accepted, ?_, ?_⟩
+  · exact (g.correct ![true, false]).mp (by decide)
+  · intro hb
+    exact (by decide : ![false, false] ∉ RelationMinor.disequality)
+      ((g.correct ![false, false]).mpr hb)
+
+-- The source constant failure genuinely occurs in NAE3. CROSS alone would be tractable;
+-- here it is a separate symbol and is not used as an absent-six witness.
+example : sem false [true, false, false] = true ∧ sem false [false, false, false] = false := by
+  decide +kernel
+example : sem true [false, true, false, true] = true ∧
+    sem true [false, true, true, false] = false := by decide +kernel
+
+-- Even an inconsistent language of true/false nullaries has the false constant operation.
+-- The failed-constant premise therefore does not follow merely from unsatisfiability.
+example : HasPolymorphism (fun _ : Bool => 0) (fun r _ => r)
+    (fun _ : Fin 1 → Bool => false) := by
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
+  decide +kernel
+
+end CslibFrontierTests.PlanarSelfDualEnabling
+
+/-! The selfdual bad-difference hypotheses are inhabited by Γ={NAE3,CROSS}. -/
+
+namespace CslibFrontierTests.PlanarSelfDualHardFamily
+
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.BitString
+
+private def arity (r : Bool) : ℕ := if r then 4 else 3
+private def sem (r : Bool) (scope : List Bool) : Bool :=
+  if r then decide (scope.getD 0 false = scope.getD 2 false ∧
+      scope.getD 1 false = scope.getD 3 false)
+  else decide (scope.count true ≠ 0 ∧ scope.count true ≠ 3)
+
+private instance (r : Bool) : DecidablePred (· ∈ booleanRelation arity sem r) := fun x =>
+  inferInstanceAs (Decidable (sem r (List.ofFn x) = true))
+
+example : HasPolymorphism arity sem (fun a : Fin 1 → Bool => !(a 0)) := by
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism
+  decide +kernel
+
+example : ¬ HasSchaeferPolymorphism arity sem := by
+  intro h
+  rcases h with h | h | h | h | h | h
+  · have hh := h false (fun _ => ![true, false, false]) (by intro j; rfl)
+    exact Bool.false_ne_true hh
+  · have hh := h false (fun _ => ![true, false, false]) (by intro j; rfl)
+    exact Bool.false_ne_true hh
+  · have hh := h false ![![true, false, false], ![false, true, true]] (by decide)
+    exact Bool.false_ne_true hh
+  · have hh := h false ![![true, false, false], ![false, true, true]] (by decide)
+    exact Bool.false_ne_true hh
+  · have hh := h false
+      ![![true, false, false], ![false, true, false], ![false, false, true]] (by decide)
+    exact Bool.false_ne_true hh
+  · have hh := h false
+      ![![true, false, false], ![false, true, false], ![true, true, false]] (by decide)
+    exact Bool.false_ne_true hh
+
+example : booleanRelation arity sem true = cross := by
+  ext a
+  simp [booleanRelation, relation, arity, sem, cross, List.ofFn_succ]
+
+private theorem cyclicCross (x : Fin 4 → Bool) :
+    x ∈ cyclicDifferenceRelation cross ↔ x = (fun _ => false) ∨ x = (fun _ => true) := by
+  unfold cyclicDifferenceRelation
+  change (∃ y : Fin 4 → Bool, (y 0 = y 2 ∧ y 1 = y 3) ∧ cyclicDifference y = x) ↔ _
+  revert x
+  decide +kernel
+
+example : cross.Nonempty := ⟨fun _ => false, by decide⟩
+
+example : ¬ IsEvenDeltaMatroid (cyclicDifferenceRelation cross) := by
+  intro h
+  have hzero := (cyclicCross (fun _ => false)).mpr (Or.inl rfl)
+  have hone := (cyclicCross (fun _ => true)).mpr (Or.inr rfl)
+  obtain ⟨j, _, hj⟩ := h.isDeltaMatroid.exchange hzero hone (i := 0) (by decide)
+  have hn : ∀ j : Fin 4, flipOn {0, j} (fun _ => false) ∉ cyclicDifferenceRelation cross := by
+    intro j
+    rw [cyclicCross]
+    revert j
+    decide +kernel
+  exact hn j hj
+
+end CslibFrontierTests.PlanarSelfDualHardFamily

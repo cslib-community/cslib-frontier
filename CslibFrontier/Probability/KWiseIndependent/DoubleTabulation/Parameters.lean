@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -86,25 +87,17 @@ theorem doubleTab_canonical_params {c_exp n_max U : ℕ}
     U ≤ 2 ^ (2 * max c_exp 1 * ((1 + Nat.clog 2 (max n_max 4)) / 2)) ∧
       doubleTabMinB c_exp ≤ (1 + Nat.clog 2 (max n_max 4)) / 2 ∧
       max n_max 4 ≤ 2 ^ (2 * ((1 + Nat.clog 2 (max n_max 4)) / 2)) := by
-  have hclog_le : Nat.clog 2 (max n_max 4) ≤ 2 * ((1 + Nat.clog 2 (max n_max 4)) / 2) := by
-    omega
-  have hmax_le : max n_max 4 ≤ 2 ^ (2 * ((1 + Nat.clog 2 (max n_max 4)) / 2)) :=
-    (Nat.le_pow_clog (by decide) (max n_max 4)).trans
-      (Nat.pow_le_pow_right (by decide) hclog_le)
+  have hmax_le : max n_max 4 ≤ 2 ^ (2 * ((1 + Nat.clog 2 (max n_max 4)) / 2)) := by nat_log
   refine ⟨?_, ?_, hmax_le⟩
-  · calc U ≤ max n_max 4 ^ c_exp := hU
-      _ ≤ max n_max 4 ^ max c_exp 1 :=
-        Nat.pow_le_pow_right (by omega) (le_max_left c_exp 1)
-      _ ≤ (2 ^ (2 * ((1 + Nat.clog 2 (max n_max 4)) / 2))) ^ max c_exp 1 := by gcongr
-      _ = 2 ^ (2 * max c_exp 1 * ((1 + Nat.clog 2 (max n_max 4)) / 2)) := by
-        rw [← Nat.pow_mul]
-        congr 1
-        ring
-  · have hpow_le : 2 ^ (2 * doubleTabMinB c_exp) ≤ 2 ^ Nat.clog 2 (max n_max 4) := by
-      rw [← doubleTabThreshold_eq]
-      exact (hge.trans (le_max_left n_max 4)).trans (Nat.le_pow_clog (by decide) (max n_max 4))
-    have hclog_ge : 2 * doubleTabMinB c_exp ≤ Nat.clog 2 (max n_max 4) :=
-      (Nat.pow_le_pow_iff_right (by decide)).mp hpow_le
+  · have : 2 * ((1 + Nat.clog 2 (max n_max 4)) / 2) * c_exp ≤
+        2 * max c_exp 1 * ((1 + Nat.clog 2 (max n_max 4)) / 2) := by
+      rw [mul_right_comm]
+      exact Nat.mul_le_mul_right _ (by omega)
+    nat_log
+  · have : 2 ^ (2 * doubleTabMinB c_exp) ≤ max n_max 4 :=
+      (doubleTabThreshold_eq c_exp ▸ hge).trans (le_max_left n_max 4)
+    have : 2 * doubleTabMinB c_exp ≤ Nat.log 2 (max n_max 4) := by nat_log
+    have : Nat.log 2 (max n_max 4) ≤ Nat.clog 2 (max n_max 4) := Nat.log_le_clog _ _
     omega
 
 /-- **Code-bound budget for the canonical parameters**: with `c = 2 * max c_exp 1` and
@@ -114,32 +107,18 @@ theorem mul_doubleTabCodeBound_le {c_exp b k A : ℕ} (hb : doubleTabMinB c_exp 
     (hk : k ≤ b ^ 2) (hA : A ≤ 2 ^ (2 * b) * b ^ 2) :
     A * doubleTabCodeBound (2 * max c_exp 1) (8 * (2 * max c_exp 1)) 4 k ≤ 2 ^ (3 * b) := by
   set c := 2 * max c_exp 1
+  have hc1 : 1 ≤ c := by omega
   have hb_min : 4 * (24 * c + 8) ^ 2 ≤ b := doubleTabMinB_eq c_exp ▸ hb
   have hb_8c : 8 * c ≤ b := by nlinarith
-  have hck_cube : c * k ≤ b ^ 3 := by
-    calc c * k ≤ b * b ^ 2 := Nat.mul_le_mul (by omega) hk
-      _ = b ^ 3 := by ring
+  have hck_cube : c * k ≤ b ^ 3 := by nat_log
   have hcode_pow : doubleTabCodeBound c (8 * c) 4 k ≤ b ^ (24 * c + 5) := by
     unfold doubleTabCodeBound
-    calc c * ((c * k) ^ (2 * c) * (8 * c)) ^ 4
-        ≤ b * (((b ^ 3) ^ (2 * c) * b) ^ 4) :=
-          by gcongr; omega
-      _ = b ^ (24 * c + 5) := by
-        rw [← Nat.pow_mul, ← pow_succ, ← Nat.pow_mul, ← pow_succ']
-        congr 1
-        ring
-  calc A * doubleTabCodeBound c (8 * c) 4 k
-      ≤ (2 ^ (2 * b) * b ^ 2) * b ^ (24 * c + 5) := Nat.mul_le_mul hA hcode_pow
-    _ = 2 ^ (2 * b) * b ^ (24 * c + 7) := by
-        rw [Nat.mul_assoc, ← Nat.pow_add]
-        congr 2
-        ring
-    _ ≤ 2 ^ (2 * b) * b ^ (24 * c + 8) := by gcongr <;> omega
-    _ ≤ 2 ^ (2 * b) * 2 ^ b :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_two_pow (by omega) hb_min)
-    _ = 2 ^ (3 * b) := by
-        rw [← Nat.pow_add]
-        congr 1
-        ring
+    nat_log
+  have hpow_le : b ^ 2 * b ^ (24 * c + 5) ≤ 2 ^ b :=
+    (by nat_log : b ^ 2 * b ^ (24 * c + 5) ≤ b ^ (24 * c + 8)).trans
+      (Nat.pow_le_two_pow (by omega) hb_min)
+  have : A * doubleTabCodeBound c (8 * c) 4 k ≤ 2 ^ (2 * b) * (b ^ 2 * b ^ (24 * c + 5)) :=
+    (Nat.mul_le_mul hA hcode_pow).trans_eq (mul_assoc _ _ _)
+  nat_log
 
 end Cslib.Probability

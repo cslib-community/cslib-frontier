@@ -21,27 +21,33 @@ the `(i, j)` gain is at most `ε`,
   `|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`,
 
 with `h` the response kernel, then the outputs at `i` differ by at most `ε I` at every `t ≥ 0`
-(`LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`). Only column `j` of `D` and of the
-kernel matter, since the other entries of the inputs agree; the other kernel entries need not be
-integrable.
+(`Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`), so `d` samples of
+them at times `τ k ≥ 0` differ by at most `d (ε I)²` in squared Euclidean norm
+(`Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`). Only column `j`
+of `D` and of the kernel matter, since the other entries of the inputs agree; the other kernel
+entries need not be integrable.
 
 The bound is first proved for zero-state outputs `D u t + ∫₀ᵗ h (t - s) u s ds`, for inputs
 continuous on `[0, t]` that satisfy the hypotheses on `[0, t]`
-(`LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`), the form in which a checked circuit
-realization states its response. The convolution bound is `abs_intervalIntegral_mul_le`.
+(`Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`), the form in which a
+checked circuit realization states its response. The convolution bound is
+`Cslib.ForMathlib.abs_intervalIntegral_mul_le`.
 
 ## Main results
 
-* `LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`: the bound for zero-state outputs.
-* `LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`: the bound for solutions from the
-  same state.
+* `Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`: the bound for zero-state
+  outputs.
+* `Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`: the bound for
+  solutions from the same state.
+* `Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`: the bound for `d`
+  samples of the outputs, in squared Euclidean norm.
 -/
 
 public section
 
 open Set Matrix MeasureTheory
 
-namespace LTISystem
+namespace Cslib.ForMathlib.LTISystem
 
 variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m]
   {S : LTISystem n m p} {u₀ u₁ : ℝ → m → ℝ} {x₀ x₁ : ℝ → n → ℝ} {j : m}
@@ -114,4 +120,23 @@ theorem IsSolutionOn.abs_output_sub_apply_le_of_single [Finite p]
   exact abs_zeroStateOutput_sub_apply_le_of_single ht (hu₀.mono Icc_subset_Ici_self)
     (hu₁.mono Icc_subset_Ici_self) (fun s hs => hj s hs.1) (fun s hs => hI s hs.1) i hi hε
 
-end LTISystem
+/-- **Gain from one input entry, over `d` samples.** Under the hypotheses of
+`Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`, the outputs at `i`
+sampled at `d` times `τ k ≥ 0` differ by at most `d * (ε * I)²` in squared Euclidean norm. -/
+theorem IsSolutionOn.sum_sq_output_sub_apply_le_of_single [Finite p]
+    (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0)) (hx₁ : S.IsSolutionOn u₁ x₁ (Ici 0))
+    (hu₀ : ContinuousOn u₀ (Ici 0)) (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
+    (hj : ∀ s, 0 ≤ s → ∀ j', j' ≠ j → u₀ s j' = u₁ s j') {I : ℝ}
+    (hI : ∀ s, 0 ≤ s → |u₀ s j - u₁ s j| ≤ I) (i : p)
+    (hi : IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0)) {ε : ℝ}
+    (hε : |S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j| ≤ ε) {d : ℕ} {τ : Fin d → ℝ}
+    (hτ : ∀ k, 0 ≤ τ k) :
+    ∑ k, ((S.C *ᵥ x₀ (τ k) + S.D *ᵥ u₀ (τ k)) i - (S.C *ᵥ x₁ (τ k) + S.D *ᵥ u₁ (τ k)) i) ^ 2 ≤
+      d * (ε * I) ^ 2 := by
+  calc _ ≤ ∑ _k : Fin d, (ε * I) ^ 2 := Finset.sum_le_sum fun k _ => by
+        have h := abs_le.1
+          (IsSolutionOn.abs_output_sub_apply_le_of_single hx₀ hx₁ hu₀ hu₁ h₀ hj hI i hi hε (hτ k))
+        exact sq_le_sq' h.1 h.2
+    _ = _ := by simp
+
+end Cslib.ForMathlib.LTISystem

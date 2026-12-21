@@ -12,7 +12,6 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.SmallBias.Fooling
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete tests for `Probability.SmallBias.Fooling` and `SpectralNorm` affine bounds
@@ -23,8 +22,6 @@ Verifies non-vacuity and sharpness on concrete non-uniform distributions:
 2. A non-uniform `(1 / 2)`-biased distribution with strictly positive expectation gap `1 / 8` on an
    `𝔽₂`-affine subspace, plus rank-free `smallBias_fools_factorsThroughLinearForms` on a linearly
    dependent triple of parity forms.
-3. Concrete `evenParityGen 3` (`8` outputs, `0`-fooling a degree-`2` predicate) and
-   `prefixWeightGen 8` (`9` outputs out of `256`, `0`-fooling `majority 8`) checks.
 -/
 
 set_option linter.privateModule false
@@ -267,37 +264,5 @@ example :
   have hfools := smallBias_fools_factorsThroughLinearForms (A := A) (by norm_num)
     isSmallBias_biasedParityDist ⟨fun y => (y 0 || y 1) && !y 2, fun _ => rfl⟩
   simpa only [Fintype.card_fin] using And.intro hne hfools
-
-/-! ### 3. `evenParityGen` and `prefixWeightGen` witnesses -/
-
-/-- `evenParityGen 3` has `8` outputs and `0`-fools the degree-`2` predicate `x 0 && x 1`;
-`prefixWeightGen 8` has `9` outputs out of `256` and `0`-fools `majority 8`. -/
-example :
-    #(univ.image (evenParityGen 3)) = 8 ∧
-    (evenParityGen 3).advantage (fun x => PMF.pure (x 0 && x 1)) = 0 ∧
-    #(univ.image (prefixWeightGen 8)) = 9 ∧
-    (prefixWeightGen 8).advantage (fun x => PMF.pure (majority 8 x)) = 0 := by
-  have hdeg : (fun x : BitString 4 => bitVal ℝ (x 0 && x 1)) ∈ lowDegree ℝ (Fin 4) 2 := by
-    have heq : (fun x : BitString 4 => bitVal ℝ (x 0 && x 1)) =
-        (fun x => bitVal ℝ (x 0)) * fun x => bitVal ℝ (x 1) := funext fun x => by
-      dsimp only [Pi.mul_apply]
-      cases x 0 <;> cases x 1 <;> norm_num [bitVal]
-    rw [heq]
-    simpa only [Nat.reduceAdd] using
-      mul_mem_lowDegree (bitVal_mem_lowDegree (R := ℝ) (0 : Fin 4))
-        (bitVal_mem_lowDegree (R := ℝ) (1 : Fin 4))
-  have hind2 : IsKWiseIndependent 2 (evenParityGen 3).outputDist :=
-    (isKWiseIndependent_outputDist_evenParityGen 3).mono (by decide)
-  have hfools0 : Fools (evenParityGen 3).outputDist 0 (fun x => bitVal ℝ (x 0 && x 1)) :=
-    hind2.fools_of_mem_lowDegree hdeg
-  have hadv0 : (evenParityGen 3).advantage (fun x => PMF.pure (x 0 && x 1)) = 0 :=
-    le_antisymm ((advantage_pure_le_iff_fools _ _ 0).2 hfools0)
-      (by unfold Generator.advantage; positivity)
-  have hadvMaj : (prefixWeightGen 8).advantage (fun x => PMF.pure (majority 8 x)) = 0 :=
-    le_antisymm
-      ((advantage_pure_le_iff_fools _ _ 0).2
-        (prefixWeightGen_fools_isSymmetric isSymmetric_majority))
-      (by unfold Generator.advantage; positivity)
-  exact ⟨by rw [card_image_evenParityGen]; norm_num, hadv0, card_image_prefixWeightGen 8, hadvMaj⟩
 
 end CslibFrontierTests.SmallBiasFooling

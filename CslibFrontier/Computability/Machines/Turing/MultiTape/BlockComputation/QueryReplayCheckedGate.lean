@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Call
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -26,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.CheckedGate
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s : ℕ} {Q : Type}
 
@@ -51,13 +52,14 @@ variable [Finite Q]
   encSum encBits (Gate.encState (k := k) (Q := Q))
 
 /-- Zero an actual bit word in linear native space. -/
-theorem blank_inSpace : ComputableInSpace (List.map (fun _ : Bool => false)) encBits encBits
+theorem blank_inSpace :
+    ComputableInSpaceWithOutput (List.map (fun _ : Bool => false)) encBits encBits
     (fun word => (encBits word).length) := by
-  have hid : ComputableInSpace (fun word : List Bool => word) encBits encBits
+  have hid : ComputableInSpaceWithOutput (fun word : List Bool => word) encBits encBits
       (fun word => (encBits word).length) := by space
   have hinit :=
     budget_const (encIn := encBits) (Bs := fun word => (encBits word).length) (encB := encBits) []
-  have hstep : ComputableInSpace (fun q : List Bool × Bool => q.1 ++ [false])
+  have hstep : ComputableInSpaceWithOutput (fun q : List Bool × Bool => q.1 ++ [false])
       (encProd encBits encBool) encBits (fun q => (encProd encBits encBool q).length) := by
     space
   have hstate (word : List Bool) (i : ℕ) (hi : i ≤ word.length) :
@@ -77,32 +79,37 @@ theorem blank_inSpace : ComputableInSpace (List.map (fun _ : Bool => false)) enc
 
 /-- Queries preserve the active gate's original-input interface. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) :=
+    ComputableInSpaceWithOutput (machine M e).query encState encNat
+      (fun a => (encState a).length) :=
   sumElim (budget_const (encIn := encBits) (encB := encNat) 0)
     (Gate.machine_query_inSpace M e)
 
 /-- A transition preserves its sum tag and charges the complete actual active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+    ComputableInSpaceWithOutput (machine M e).next
+      (encProd encState (encSilentOption encBool)) encState
       (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have := Gate.machine_next_inSpace M e
   space [machine, encState]
 
 /-- No branch emits intermediate output. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine M e).emit
+      (encProd encState (encSilentOption encBool)) encBits
       (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Rejection is immediately halted; accepted calls use the replay counter. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) :=
+    ComputableInSpaceWithOutput (machine M e).halted encState encBool
+      (fun a => (encState a).length) :=
   sumElim (budget_const (encIn := encBits) (encB := encBool) true)
     (Gate.machine_halted_inSpace M e)
 
 /-- Both final branches are paid by their actual stored words/windows. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
+    ComputableInSpaceWithOutput (machine M e).finish encState encBits
+      (fun a => (encState a).length) :=
   sumElim blank_inSpace (Gate.machine_finish_inSpace M e)
 
 omit [Finite Q] in
@@ -123,10 +130,8 @@ omit [Finite Q] in
 /-- Every accepted replay prefix lifts without changing the underlying state. -/
 theorem runFrom_inr (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
     (q : Gate.State k Q) (n : ℕ) :
-    (machine M e).runFrom w (.inr q) n = .inr ((Gate.machine M e).runFrom w q n) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [QueryMachine.runFrom_succ, ih, step_inr, QueryMachine.runFrom_succ]
+    (machine M e).runFrom w (.inr q) n = .inr ((Gate.machine M e).runFrom w q n) :=
+  QueryMachine.runFrom_map Sum.inr w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) q n
 
 omit [Finite Q] in
 /-- A rejected call remains at its paid rejection buffer at every clock. -/

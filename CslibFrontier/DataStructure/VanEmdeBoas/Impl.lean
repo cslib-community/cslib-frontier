@@ -342,20 +342,20 @@ theorem finMinimum_spec {t : Tree d} (ht : t.Valid) :
       LeastResult, mem_finElements_iff ht]
     exact ⟨hm_mem, fun z hz => (hbounds z.val hz).1⟩
 
-/-- `finSuccessor` satisfies the optional-minimum contract for keys strictly above `x`. -/
+/-- `finSuccessor` computes `OrderedSet.successor` on `t.finElements`. -/
 theorem finSuccessor_spec {t : Tree d} (ht : t.Valid) (x : Fin (universeSize d)) :
-    LeastResult (t.finElements.filter (x < ·)) (t.finSuccessor x) := by
+    t.finSuccessor x = OrderedSet.successor t.finElements x := by
   cases hs : t.successor x.val with
   | none =>
-    simp only [finSuccessor, hs, LeastResult]
-    exact Finset.eq_empty_iff_forall_notMem.mpr fun z hz =>
-      not_lt_of_ge ((successor_eq_none_iff ht x.val).mp hs z.val
-        ((mem_finElements_iff ht z).mp (Finset.mem_filter.mp hz).1)) (Finset.mem_filter.mp hz).2
+    simp only [finSuccessor, hs]
+    exact (OrderedSet.successor_eq_none_iff.mpr fun z hz =>
+      (successor_eq_none_iff ht x.val).mp hs z.val ((mem_finElements_iff ht z).mp hz)).symm
   | some y =>
     have hy_spec := (successor_eq_some_iff ht x.val y).mp hs
-    simp only [finSuccessor, hs, dite_eq_left (ht.contains_lt hy_spec.1), LeastResult,
-      Finset.mem_filter, mem_finElements_iff ht]
-    exact ⟨⟨hy_spec.1, hy_spec.2.1⟩, fun z ⟨hz, hxz⟩ => hy_spec.2.2 z.val hz hxz⟩
+    simp only [finSuccessor, hs, dite_eq_left (ht.contains_lt hy_spec.1)]
+    exact (OrderedSet.successor_eq_some_iff.mpr
+      ⟨(mem_finElements_iff ht _).mpr hy_spec.1, hy_spec.2.1, fun z hz hxz =>
+        hy_spec.2.2 z.val ((mem_finElements_iff ht z).mp hz) hxz⟩).symm
 
 /-- A successful `finPredecessor` returns the greatest element of `t.finElements` strictly below
 `x`. -/
@@ -441,7 +441,7 @@ theorem rep_empty (d : ℕ) : Rep (∅ : Finset (Fin (universeSize d))) (Tree.em
     | insert x => exact ⟨rfl, Tree.valid_insert ht x.isLt, Tree.finElements_insert ht x⟩
     | delete x => exact ⟨rfl, Tree.valid_erase ht x.val, Tree.finElements_erase ht x⟩
     | minimum => exact ⟨(Tree.finMinimum_spec ht).eq_least, ht, rfl⟩
-    | successor x => exact ⟨(Tree.finSuccessor_spec ht x).eq_least, ht, rfl⟩
+    | successor x => exact ⟨Tree.finSuccessor_spec ht x, ht, rfl⟩
 
 /-- `(impl d).rep` is definitionally `Rep`. -/
 @[simp] theorem impl_rep (d : ℕ) : (impl d).rep = Rep := rfl

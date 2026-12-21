@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Windows
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Avg
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Windows
 import CslibFrontier.Foundations.GroupTheory.SLTower.Gen
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # A Poincaré inequality on unitriangular groups: Theorem F.6

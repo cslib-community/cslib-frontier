@@ -48,8 +48,8 @@ the combined item width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit
 ## Main results
 
 * `pairQuotAt_writePair_self`, `pairValAt_writePair_self`, `pairQuotAt_writePair_of_ne`,
-  `pairValAt_writePair_of_ne`, `writePair_outside`: readback, isolation, and outside-frame array
-  laws for 2-slice `(q_bits, v_bits)` dense pair streams.
+  `pairValAt_writePair_of_ne`, `writePair_apply_of_outside`, `writePair_outside`: readback,
+  isolation, and outside-frame array laws for 2-slice `(q_bits, v_bits)` dense pair streams.
 * `realizesBounded_readPairGen`, `realizesBounded_writePairGen`, `realizesBounded_swapPairGen`:
   parameter-free `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
 * `rwConfined_readPairGen`, `rwConfined_writePairGen`, `rwConfined_swapPairGen`:
@@ -69,7 +69,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
@@ -110,6 +110,16 @@ theorem pairValAt_writePair_of_ne {itemBase q_bits v_bits w d d' q v : ℕ} (hw 
   unfold writePair
   rw [pairValAt_writePairVal_of_ne hw _ hne, pairValAt_writePairQuot hw]
 
+/-- Writing `(q, v)` at slot `d` leaves every word address strictly outside
+`[itemBase + wOffQ q_bits v_bits w d, itemBase + wOffV q_bits v_bits w d + 1]` unchanged. -/
+theorem writePair_apply_of_outside {itemBase q_bits v_bits w d q v addr : ℕ} (mem : ℕ → ℕ)
+    (hout : addr < itemBase + wOffQ q_bits v_bits w d ∨
+      itemBase + wOffV q_bits v_bits w d + 1 < addr) :
+    writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
+  have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
+  unfold writePair writePairVal writePairQuot
+  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
+
 /-- `writePair` at slot `d < n` leaves every word address outside
 `[itemBase, itemBase + packedWords n (q_bits + v_bits) w)` unchanged. -/
 theorem writePair_outside {itemBase n q_bits v_bits w d q v addr : ℕ} (hw : 0 < w) (hd : d < n)
@@ -118,8 +128,7 @@ theorem writePair_outside {itemBase n q_bits v_bits w d q v addr : ℕ} (hw : 0 
     writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
   have hltQ := wOffQ_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
   have hltV := wOffV_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
-  unfold writePair writePairVal writePairQuot
-  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
+  exact writePair_apply_of_outside mem (by omega)
 
 /-! ## Section 2: `Memory.Prog` 2-Slice Pair Accessors via `RealizesBounded` and `FramedTriple` -/
 
@@ -222,9 +231,9 @@ theorem realizesBounded_readPairGen :
     obtain ⟨hw, hwVal, hq, hv, hfr⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg, clientResult_advanceBitOffsetProg,
-      runClient_state_advanceBitOffsetProg, runClient_state_readBitSliceGenProg] at *
+    try simp only [clientResult_compQOffsetProg,
+      clientState_compQOffsetProg, clientResult_advanceBitOffsetProg,
+      clientState_advanceBitOffsetProg, clientState_readBitSliceGenProg] at *
     obtain ⟨hco, hadvPre, hbQ, hbV, hfrQ⟩ :=
       pairSlice_bounds hw hq hv hmem.frontier_fits hfr)
   · exact hco
@@ -298,9 +307,9 @@ theorem realizesBounded_writePairGen :
     obtain ⟨hw, hwVal, hq, hv, hfr⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg, clientResult_advanceBitOffsetProg,
-      runClient_state_advanceBitOffsetProg, runClient_state_writeBitSliceGenProg] at *
+    try simp only [clientResult_compQOffsetProg,
+      clientState_compQOffsetProg, clientResult_advanceBitOffsetProg,
+      clientState_advanceBitOffsetProg, clientState_writeBitSliceGenProg] at *
     obtain ⟨hco, hadvPre, hbQ, hbV, hfrQ⟩ :=
       pairSlice_bounds hw hq hv hmem.frontier_fits hfr)
   · exact hco
@@ -356,17 +365,6 @@ theorem wellFormed_writePair {cfg : PairStreamCfg} {d q v : ℕ} {s : Memory.Sta
       ⟨writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v, s.frontier⟩ :=
   ⟨hwf.frontier_fits, fun addr =>
     writeBitSlice_lt_two_pow hv (writeBitSlice_lt_two_pow hq hwf.mem_fits q) v addr⟩
-
-private theorem runClient_state_readPairGenProg (x : PairStreamCfg × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readPairGenProg x)) = s :=
-  clientState_readPairGenProg x s
-
-private theorem runClient_state_writePairGenProg (cfg : PairStreamCfg) (d q v : ℕ)
-    (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (writePairGenProg ((cfg, d), (q, v)))) =
-      { mem := writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v,
-        frontier := s.frontier } :=
-  clientState_writePairGenProg cfg d q v s
 
 private theorem rwConfined_pairWord {cfg : PairStreamCfg} {n wOff : ℕ} {R : Set ℕ}
     (hlt : wOff + 1 < packedWords n (cfg.qBits + cfg.vBits) cfg.w)
@@ -459,8 +457,8 @@ theorem realizesBounded_swapPairGen :
     obtain ⟨hw, hwVal, hq, hv, hfr₁, hfr₂⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_readPairGenProg,
-      runClient_state_readPairGenProg, runClient_state_writePairGenProg] at *)
+    try simp only [clientResult_readPairGenProg,
+      clientState_readPairGenProg, clientState_writePairGenProg] at *)
   all_goals try exact ⟨hw, rfl, hq, hv, hfr₁⟩
   all_goals exact ⟨hw, rfl, hq, hv, hfr₂⟩
 

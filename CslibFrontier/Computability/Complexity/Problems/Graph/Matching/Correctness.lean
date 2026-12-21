@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Algorithm
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Comparison
-import Mathlib.Data.List.GetD
 
 /-!
 # Complete unweighted matching correctness
@@ -25,14 +24,16 @@ public section
 namespace Cslib.Complexity.Graph
 
 open Cslib.Logic.PL CSP
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching isMaximumMatching_iff_ncard
+  IsMatching.isMaximumMatching_iff_ncard_verts)
 
 variable {G : Graph}
 
 /-- Minimum defect is maximum cardinality among all actual graph matchings. -/
 theorem isMaximumMatching_positionsOfLabeling {f : OccurrenceLabeling G.matchingInstance Bool}
     (hf : IsOptimalLabeling Table.sem f) :
-    (G.matchingOfPositions (G.positionsOfLabeling f)).IsMaximumMatching := by
-  refine SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mpr
+    IsMaximumMatching (G.matchingOfPositions (G.positionsOfLabeling f)) := by
+  refine isMaximumMatching_iff_ncard.mpr
     ⟨isMatching_positionsOfLabeling hf.1, fun M hM => ?_⟩
   have hg := comparisonLabeling_valid G (positions M)
   have hle := hf.2 (G.comparisonLabeling (positions M)) hg
@@ -52,7 +53,7 @@ theorem matchingPositions_toFinset (G : Graph) (bits : List Bool) :
 
 /-- The total algorithm returns a Mathlib maximum matching on every raw input. -/
 theorem maximumMatchingSubgraph_isMaximumMatching (G : Graph) :
-    G.maximumMatchingSubgraph.IsMaximumMatching := by
+    IsMaximumMatching G.maximumMatchingSubgraph := by
   obtain ⟨bits, hb, hf⟩ := matching_optimizer_spec G
   unfold maximumMatchingSubgraph maximumMatchingPositions
   rw [hb, Option.getD_some, matchingPositions_toFinset]
@@ -89,8 +90,7 @@ of the particular returned edges. -/
 theorem maximumMatching_cardinality (G : Graph) (M : G.induced.Subgraph) (hM : M.IsMatching) :
     M.edgeSet.ncard ≤ G.maximumMatching.length := by
   rw [length_maximumMatching]
-  exact (SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mp
-    (maximumMatchingSubgraph_isMaximumMatching G)).2 M hM
+  exact (isMaximumMatching_iff_ncard.mp (maximumMatchingSubgraph_isMaximumMatching G)).2 M hM
 
 /-- Covered vertices of valid position sets are exactly the endpoints of selected original edges. -/
 theorem mem_verts_matchingOfPositions_iff {S : Finset ℕ}
@@ -123,7 +123,7 @@ theorem maximumMatchingSubgraph_isSpanning_iff (G : Graph) :
   refine ⟨fun h => ⟨_, (maximumMatchingSubgraph_isMaximumMatching G).isMatching, h⟩, ?_⟩
   rintro ⟨M, hM⟩ v
   have hm := maximumMatchingSubgraph_isMaximumMatching G
-  have hle := hm.isMatching.isMaximumMatching_iff_ncard_verts.mp hm M hM.1
+  have hle := (IsMatching.isMaximumMatching_iff_ncard_verts hm.isMatching).mp hm M hM.1
   rw [hM.2.verts_eq_univ] at hle
   exact Set.eq_of_subset_of_ncard_le (Set.subset_univ _) hle (Set.toFinite _) ▸ Set.mem_univ v
 

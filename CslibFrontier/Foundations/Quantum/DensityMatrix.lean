@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Bell
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Mathlib.Analysis.Matrix.Order
+public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.UnitaryGroup
+import Mathlib.Analysis.Matrix.Order
 
 /-!
 # Density matrices and the partial trace
@@ -40,14 +41,21 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
 * `Cslib.Quantum.pureState`: the projector `|ψ⟩⟨ψ|`.
 * `Cslib.Quantum.partialTraceLeft`, `Cslib.Quantum.partialTraceRight`: the partial traces over
   the first and the second system.
+* `Cslib.Quantum.partialTraceLeftLinearMap`: the partial trace over the first system bundled as a
+  complex-linear map.
+* `Cslib.Quantum.productDensity`: the tensor product of a finite tuple of density matrices.
 
 ## Main results
 
+* `Cslib.Quantum.nonempty_of_isDensityMatrix`: any register carrying a density matrix is nonempty.
 * `Cslib.Quantum.isDensityMatrix_pureState`: `|ψ⟩⟨ψ|` is a density matrix for a unit vector `ψ`.
 * `Cslib.Quantum.isDensityMatrix_invCard_smul_one`: `(1 / |ι|) • 1` is a density matrix on a
   nonempty finite register.
 * `Cslib.Quantum.IsDensityMatrix.conj_isometry`, `.conj_unitary`: rectangular isometries and
   unitary evolution preserve density matrices.
+* `Cslib.Quantum.IsDensityMatrix.submatrix_equiv`, `.kronecker`,
+  `Cslib.Quantum.isDensityMatrix_productDensity`: basis relabeling, Kronecker products, and finite
+  tensor products preserve density matrices.
 * `Cslib.Quantum.IsDensityMatrix.partialTraceLeft`,
   `Cslib.Quantum.IsDensityMatrix.partialTraceRight`: reduced states are density matrices.
 * `Cslib.Quantum.partialTraceLeft_kronecker`, `Cslib.Quantum.partialTraceRight_kronecker`: the
@@ -83,6 +91,11 @@ structure IsDensityMatrix [Fintype ι] (ρ : Matrix ι ι ℂ) : Prop where
   /-- A density matrix has trace one. -/
   trace_eq_one : ρ.trace = 1
 
+/-- Any register carrying a density matrix is nonempty. -/
+theorem nonempty_of_isDensityMatrix [Fintype ι] {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    Nonempty ι :=
+  not_isEmpty_iff.mp fun _ => by simpa [Matrix.trace] using hρ.trace_eq_one
+
 /-- The **pure state** `|ψ⟩⟨ψ|`, with entries `ψᵢ conj ψⱼ`. -/
 noncomputable def pureState (ψ : EuclideanSpace ℂ ι) : Matrix ι ι ℂ :=
   vecMulVec ψ.ofLp (star ψ.ofLp)
@@ -96,12 +109,7 @@ theorem posSemidef_pureState (ψ : EuclideanSpace ℂ ι) : (pureState ψ).PosSe
 
 theorem trace_pureState [Fintype ι] (ψ : EuclideanSpace ℂ ι) :
     (pureState ψ).trace = ((‖ψ‖ ^ 2 : ℝ) : ℂ) := by
-  rw [EuclideanSpace.norm_sq_eq, trace]
-  push_cast
-  refine sum_congr rfl fun i _ => ?_
-  rw [diag_apply, pureState_apply, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-  push_cast
-  rfl
+  simp [EuclideanSpace.norm_sq_eq, trace, Complex.mul_conj, Complex.normSq_eq_norm_sq]
 
 /-- `|ψ⟩⟨ψ|` is a density matrix for a unit vector `ψ`. -/
 theorem isDensityMatrix_pureState [Fintype ι] {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
@@ -112,8 +120,7 @@ theorem isDensityMatrix_pureState [Fintype ι] {ψ : EuclideanSpace ℂ ι} (hψ
 matrix. -/
 theorem isDensityMatrix_invCard_smul_one [Fintype ι] [DecidableEq ι] [Nonempty ι] :
     IsDensityMatrix ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) :=
-  ⟨by simpa only [Complex.real_smul, Complex.ofReal_inv, Complex.ofReal_natCast] using
-      PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card ι))),
+  ⟨by simpa [Complex.real_smul] using PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg _)),
    by simp [trace_smul, trace_one]⟩
 
 /-- Conjugation by a possibly rectangular isometry preserves density matrices. -/
@@ -184,8 +191,7 @@ theorem partialTraceRight_smul [Fintype κ] [Semiring R] (c : R) (ρ : Matrix (�
 /-- The partial trace over the first system preserves the trace. -/
 theorem trace_partialTraceLeft [Fintype ι] [Fintype κ] [AddCommMonoid R]
     (ρ : Matrix (ι × κ) (ι × κ) R) : (partialTraceLeft ρ).trace = ρ.trace := by
-  simp only [trace, diag_apply, partialTraceLeft_apply, Fintype.sum_prod_type]
-  exact sum_comm
+  simpa only [trace, diag_apply, partialTraceLeft_apply, Fintype.sum_prod_type] using sum_comm
 
 /-- The partial trace over the second system preserves the trace. -/
 theorem trace_partialTraceRight [Fintype ι] [Fintype κ] [AddCommMonoid R]
@@ -233,26 +239,14 @@ theorem IsDensityMatrix.partialTraceRight [Fintype ι] [Fintype κ] {ρ : Matrix
     (hρ : IsDensityMatrix ρ) : IsDensityMatrix (partialTraceRight ρ) :=
   ⟨posSemidef_partialTraceRight hρ.posSemidef, by rw [trace_partialTraceRight, hρ.trace_eq_one]⟩
 
-private theorem inv_sqrt_card_mul_inv_sqrt_card (ι : Type*) [Fintype ι] :
-    ((Real.sqrt (Fintype.card ι) : ℂ))⁻¹ * ((Real.sqrt (Fintype.card ι) : ℂ))⁻¹ =
-      (Fintype.card ι : ℂ)⁻¹ := by
-  rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (Nat.cast_nonneg _)]
-  push_cast; rfl
-
 /-- The reduced state of either half of the maximally entangled state is maximally mixed:
 `Tr_A |Φ⟩⟨Φ| = 1 / |ι|` ([de Wolf][deWolf2019], §18.3, for the EPR pair). -/
 theorem partialTraceLeft_pureState_maxEntangled [Fintype ι] [DecidableEq ι] :
     partialTraceLeft (pureState (maxEntangled ι)) =
       (Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ) := by
   ext k k'
-  simp only [partialTraceLeft_apply, pureState_apply, maxEntangled_apply, Matrix.smul_apply,
-    Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
-  by_cases h : k = k'
-  · subst h
-    rw [sum_eq_single k (fun i _ hi => by simp [hi]) (by simp)]
-    simp [inv_sqrt_card_mul_inv_sqrt_card]
-  · rw [ite_eq_right h]
-    exact sum_eq_zero fun i _ => by by_cases hi : i = k <;> simp [hi, h]
+  simp [maxEntangled_apply, Matrix.one_apply, ite_mul, mul_ite, apply_ite star,
+    ← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (Nat.cast_nonneg _), eq_comm (a := k')]
 
 /-- `Tr_B |Φ⟩⟨Φ| = 1 / |ι|` for the maximally entangled state. -/
 theorem partialTraceRight_pureState_maxEntangled [Fintype ι] [DecidableEq ι] :
@@ -260,9 +254,7 @@ theorem partialTraceRight_pureState_maxEntangled [Fintype ι] [DecidableEq ι] :
       (Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ) := by
   rw [← partialTraceLeft_pureState_maxEntangled]
   ext i i'
-  simp only [partialTraceRight_apply, partialTraceLeft_apply, pureState_apply, maxEntangled_apply]
-  exact sum_congr rfl fun k _ => by
-    by_cases h : i = k <;> by_cases h' : i' = k <;> simp [h, h', eq_comm]
+  exact sum_congr rfl fun k _ => by simp [maxEntangled_apply, eq_comm (a := k)]
 
 /-! ### No-signalling -/
 
@@ -274,11 +266,11 @@ theorem partialTraceLeft_kronecker_one_mul [Fintype ι] [Fintype ι'] [Fintype �
     partialTraceLeft ((A ⊗ₖ (1 : Matrix κ κ R)) * ρ) =
       partialTraceLeft (ρ * (A ⊗ₖ (1 : Matrix κ κ R))) := by
   ext k k'
-  simp only [partialTraceLeft_apply, Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply,
-    Matrix.one_apply, mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, sum_ite_eq',
-    mem_univ, ite_true]
-  rw [sum_comm]
-  exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => mul_comm _ _
+  simpa only [partialTraceLeft_apply, Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply,
+    Matrix.one_apply, mul_ite, mul_one, mul_zero, ite_mul, zero_mul, one_mul, sum_ite_eq,
+    sum_ite_eq', mem_univ, ite_true, mul_comm (A _ _)] using
+    sum_comm (s := (univ : Finset ι')) (t := (univ : Finset ι))
+      (f := fun i j => ρ (j, k) (i, k') * A i j)
 
 /-- **No-signalling** for a Kraus family on the first system, with possibly different input and
 output dimensions: if Alice applies the operation
@@ -290,17 +282,14 @@ theorem partialTraceLeft_kraus [Fintype ι] [Fintype ι'] [Fintype κ] [Decidabl
     (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
     partialTraceLeft (∑ j ∈ s, (K j ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ * (K j ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ) =
       partialTraceLeft ρ := by
-  have h (j : α) : partialTraceLeft ((K j ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ *
-      (K j ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ) =
-      partialTraceLeft (ρ * (((K j)ᴴ * K j) ⊗ₖ (1 : Matrix κ κ ℂ))) := by
-    rw [Matrix.mul_assoc, partialTraceLeft_kronecker_one_mul, conjTranspose_kronecker,
-      conjTranspose_one, Matrix.mul_assoc, ← mul_kronecker_mul, Matrix.one_mul]
-  have hsum : ∑ j ∈ s, ((K j)ᴴ * K j) ⊗ₖ (1 : Matrix κ κ ℂ) = 1 := calc
-    _ = (∑ j ∈ s, (K j)ᴴ * K j) ⊗ₖ (1 : Matrix κ κ ℂ) := by
-      ext p q; simp only [Matrix.sum_apply, kroneckerMap_apply, Finset.sum_mul]
-    _ = 1 := by rw [hK, one_kronecker_one]
-  rw [partialTraceLeft_sum, sum_congr rfl fun j _ => h j, ← partialTraceLeft_sum, ← Finset.mul_sum,
-    hsum, Matrix.mul_one]
+  rw [partialTraceLeft_sum]
+  simp_rw [Matrix.mul_assoc, partialTraceLeft_kronecker_one_mul, conjTranspose_kronecker,
+    conjTranspose_one, Matrix.mul_assoc, ← mul_kronecker_mul, Matrix.one_mul]
+  rw [← partialTraceLeft_sum, ← Finset.mul_sum]
+  suffices ∑ j ∈ s, ((K j)ᴴ * K j) ⊗ₖ (1 : Matrix κ κ ℂ) = 1 by rw [this, Matrix.mul_one]
+  rw [← one_kronecker_one, ← hK]
+  ext p q
+  simp [Matrix.sum_apply, Finset.sum_mul]
 
 /-- **No-signalling for a local unitary** ([de Wolf][deWolf2019], Chapter 18, Exercise 7, for
 mixed states): a unitary `U` applied by Alice leaves Bob's reduced state unchanged. -/
@@ -320,5 +309,66 @@ theorem partialTraceLeft_measure [Fintype ι] [Fintype κ] [DecidableEq ι] [Dec
       (single i i (1 : ℂ) ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ) = partialTraceLeft ρ := by
   refine partialTraceLeft_kraus univ (fun i => single i i (1 : ℂ)) ?_ ρ
   simp only [conjTranspose_single, star_one, single_mul_single_same, mul_one, sum_single_one]
+
+end Cslib.Quantum
+
+namespace Cslib.Quantum
+
+open scoped Kronecker ComplexOrder
+
+/-! ### Linear partial trace -/
+
+/-- The existing partial trace over the first factor, bundled with its established linearity. -/
+noncomputable def partialTraceLeftLinearMap (ι κ : Type*) [Fintype ι] :
+    Matrix (ι × κ) (ι × κ) ℂ →ₗ[ℂ] Matrix κ κ ℂ where
+  toFun := partialTraceLeft
+  map_add' := partialTraceLeft_add
+  map_smul' := partialTraceLeft_smul
+
+/-- Bundling changes no partial-trace entries. -/
+@[simp] theorem partialTraceLeftLinearMap_apply (ι κ : Type*) [Fintype ι]
+    (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
+    partialTraceLeftLinearMap ι κ ρ = partialTraceLeft ρ := by rfl
+
+/-! ### Tensor products of density matrices -/
+
+/-- Relabeling both indices by the same equivalence preserves a density matrix. -/
+theorem IsDensityMatrix.submatrix_equiv {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (e : κ ≃ ι) :
+    IsDensityMatrix (ρ.submatrix e e) :=
+  ⟨hρ.posSemidef.submatrix e, (e.sum_comp fun i => ρ i i).trans hρ.trace_eq_one⟩
+
+/-- The Kronecker product represents two independent quantum states. -/
+theorem IsDensityMatrix.kronecker {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {ρ : Matrix ι ι ℂ} {σ : Matrix κ κ ℂ} (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
+    IsDensityMatrix (ρ ⊗ₖ σ) :=
+  ⟨hρ.posSemidef.kronecker hσ.posSemidef, by rw [Matrix.trace_kronecker, hρ.trace_eq_one,
+    hσ.trace_eq_one, one_mul]⟩
+
+/-- The density-matrix tensor product over independent registers with the same basis type. -/
+def productDensity {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ) :
+    Matrix (Fin k → ι) (Fin k → ι) ℂ :=
+  Matrix.of fun x y => ∏ i, ρ i (x i) (y i)
+
+@[simp] theorem productDensity_apply {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ)
+    (x y : Fin k → ι) :
+    productDensity ρ x y = ∏ i, ρ i (x i) (y i) := by
+  rfl
+
+/-- Tensor products of finite tuples of density matrices are density matrices. -/
+theorem isDensityMatrix_productDensity {ι : Type*} [Fintype ι] {k : ℕ}
+    (ρ : Fin k → Matrix ι ι ℂ) (hρ : ∀ i, IsDensityMatrix (ρ i)) :
+    IsDensityMatrix (productDensity ρ) := by
+  induction k with
+  | zero =>
+    classical
+    convert isDensityMatrix_invCard_smul_one (ι := Fin 0 → ι)
+    ext x y
+    simp [Subsingleton.elim x y]
+  | succ k ih =>
+    convert ((hρ 0).kronecker (ih (fun i => ρ i.succ) fun i => hρ i.succ)).submatrix_equiv
+      (Fin.consEquiv fun _ => ι).symm using 1
+    ext x y
+    simp [Fin.prod_univ_succ, Fin.tail]
 
 end Cslib.Quantum

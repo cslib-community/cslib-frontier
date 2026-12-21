@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
 
 /-!
 # The quantum one-time pad
@@ -52,6 +51,8 @@ This file proves the sufficiency of `2n` key bits; the matching `2n`-bit key-ent
 
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.decrypt_encrypt`: decryption is exact.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_encrypt`: ciphertexts are states.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.encrypt_pureState_ket`: encrypting a basis state
+  `|z⟩` shifts the bit label to `|z + a⟩`.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq`: the average ciphertext of a
   state is maximally mixed.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertext`: key-averaged
@@ -112,6 +113,23 @@ theorem isDensityMatrix_encrypt {ρ : Op ι} (hρ : IsDensityMatrix ρ)
     (k : (ι → Bool) × (ι → Bool)) : IsDensityMatrix (encrypt k ρ) :=
   let (a, b) := k
   hρ.conj_unitary (pauliString_mem_unitaryGroup a b)
+
+/-- Encrypting a basis state `|z⟩` with the key `(a, b)` gives the basis state `|z + a⟩`: the
+phase flip only contributes a global sign. -/
+theorem encrypt_pureState_ket (a b z : ι → Bool) :
+    encrypt (a, b) (pureState (ket z)) = pureState (ket (z + a)) := by
+  ext y y'
+  simp only [encrypt, pauliString_mul_mul_conjTranspose_apply, pureState_apply, ket_apply]
+  have hz (w : ι → Bool) : (w + a = z) ↔ (w = z + a) := by
+    constructor <;> rintro rfl <;> simp
+  simp only [hz]
+  by_cases hy : y = z + a
+  · by_cases hy' : y' = z + a
+    · subst hy hy'
+      simp only [ite_true, Cslib.BitString.add_cancel_right, star_one, mul_one]
+      rw [← Complex.ofReal_mul, Cslib.BitString.signVal_mul_self, Complex.ofReal_one]
+    · simp [hy, hy']
+  · simp [hy]
 
 /-- The ciphertext averaged over a uniformly random key of `2n` bits: the state of an
 eavesdropper who does not know the key. -/

@@ -13,20 +13,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Rat.Basic
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -55,9 +48,11 @@ rational list summation `List.sum : List ℚ → ℚ` and binary/list extrema ov
   `Turing.MultiTapeTM.ComputableInPolyTime.ratUnary_divNat`,
   `Turing.MultiTapeTM.ComputableInPolyTime.ratUnary_divNat'`: polynomial-time denominator
   projection, unary-to-binary conversion, and reduced nonnegative unary quotient formation.
-* `Turing.MultiTapeTM.ComputableInPolyTime.rat_sum`: exact binary rational list summation
-  `List.sum : List ℚ → ℚ` is computable in polynomial time under `encRat`, via common-denominator
-  scaling using `binary_prod` and `intBin_sum`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.rat_sum`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.rat_prod`: exact binary rational list summation
+  (`List.sum : List ℚ → ℚ`) and list product (`List.prod : List ℚ → ℚ`) are computable in
+  polynomial time under `encRat`, via common-denominator scaling using `binary_prod`,
+  `intBin_sum`, and `intBin_prod`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.rat_max`,
   `Turing.MultiTapeTM.ComputableInPolyTime.rat_min`,
   `Turing.MultiTapeTM.ComputableInPolyTime.rat_listMaxD`,
@@ -159,20 +154,15 @@ numbers `(a, b)` is computable in polynomial time with output in `encRatUnary`. 
 theorem ratUnary_divNat :
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℚ) / (p.2 : ℚ))
       (encProd encUnary encUnary) encRatUnary := by
-  have ha_u := fst encUnary encUnary
-  have hb_u := snd encUnary encUnary
-  have ha_b := unary_to_binary.comp ha_u
-  have hb_b := unary_to_binary.comp hb_u
-  have hg := binary_gcd' ha_b hb_b
-  have hnum_u :=
-    ite (unary_beq hb_u (const 0)) (const 0) (binary_min_unary' ha_u (binary_div' ha_b hg))
-  have hden_u :=
-    ite (unary_beq hb_u (const 0)) (const 1) (binary_min_unary' hb_u (binary_div' hb_b hg))
   have hraw : ComputableInPolyTime
       (fun p : ℕ × ℕ => ((false, if p.2 == 0 then 0 else min p.1 (p.1 / p.1.gcd p.2)),
         if p.2 == 0 then 1 else min p.2 (p.2 / p.1.gcd p.2)))
-      (encProd encUnary encUnary) encRatUnaryData :=
-    (((const (encOut := encBool) false).prod hnum_u).prod hden_u).of_enc_eq fun _ => rfl
+      (encProd encUnary encUnary) encRatUnaryData := by
+    have _ := binary_min_unary' (fst encUnary encUnary) (by polytime : ComputableInPolyTime
+      (fun p : ℕ × ℕ => p.1 / p.1.gcd p.2) (encProd encUnary encUnary) encNat)
+    have _ := binary_min_unary' (snd encUnary encUnary) (by polytime : ComputableInPolyTime
+      (fun p : ℕ × ℕ => p.2 / p.1.gcd p.2) (encProd encUnary encUnary) encNat)
+    polytime
   refine hraw.of_enc_eq (encD := encRatUnary) (g := fun p : ℕ × ℕ => (p.1 : ℚ) / (p.2 : ℚ))
     fun ⟨a, b⟩ => ?_
   rw [encRatUnary_apply]
@@ -200,16 +190,12 @@ theorem ratUnary_divNat' {α : Type} {enc : α ↪ List Bool} {a b : α → ℕ}
 polynomial time on a multi-tape Turing machine. -/
 @[fun_prop]
 theorem rat_sum : ComputableInPolyTime List.sum (encList encRat) encRat := by
-  have hD : ComputableInPolyTime (fun xs : List ℚ => (xs.map Rat.den).prod)
-      (encList encRat) encNat :=
-    binary_prod.comp (.map rat_den)
-  have hscale : ComputableInPolyTime
-      (fun p : ℕ × ℚ => p.2.num * ((p.1 / p.2.den : ℕ) : ℤ))
-      (encProd encNat encRat) encIntBin := by
-    fun_prop
-  have hscaled := mapWith hscale hD (id' (encIn := encList encRat))
-  have hnum := intBin_sum.comp hscaled
-  refine (rat_divInt' hnum (intBin_natCast.comp hD)).of_enc_eq fun xs => congrArg encRat ?_
+  have h : ComputableInPolyTime
+      (fun xs : List ℚ =>
+        Rat.divInt ((xs.map fun q => q.num * (((xs.map Rat.den).prod / q.den : ℕ) : ℤ)).sum)
+          ((xs.map Rat.den).prod : ℤ))
+      (encList encRat) encRat := by polytime
+  refine h.of_enc_eq fun xs => congrArg encRat ?_
   set D := (xs.map Rat.den).prod
   have hDpos : 0 < D := by
     change 0 < (xs.map Rat.den).prod
@@ -241,6 +227,27 @@ theorem rat_sum : ComputableInPolyTime List.sum (encList encRat) encRat := by
       rw [hq, ih fun r hr => hsub r (List.mem_cons_of_mem q hr)]
       ring
   exact (hsum xs fun q hq => List.dvd_prod (List.mem_map_of_mem hq)).symm
+
+private theorem rat_prod_eq_divInt (xs : List ℚ) :
+    xs.prod = Rat.divInt (xs.map Rat.num).prod ((xs.map Rat.den).prod : ℤ) := by
+  rw [Rat.divInt_eq_div, Int.cast_natCast]
+  induction xs with
+  | nil => simp
+  | cons q rest ih =>
+    simp only [List.prod_cons, List.map_cons, Int.cast_mul, Nat.cast_mul]
+    rw [ih]
+    conv_lhs => rw [← Rat.num_div_den q]
+    rw [div_mul_div_comm]
+
+/-- Exact product `List.prod : List ℚ → ℚ` of binary-encoded rationals is computable in
+polynomial time on a multi-tape Turing machine. -/
+@[fun_prop]
+theorem rat_prod : ComputableInPolyTime (List.prod : List ℚ → ℚ) (encList encRat) encRat := by
+  have h : ComputableInPolyTime
+      (fun xs : List ℚ => Rat.divInt (xs.map Rat.num).prod ((xs.map Rat.den).prod : ℤ))
+      (encList encRat) encRat := by
+    polytime
+  exact h.of_enc_eq fun xs => congrArg encRat (rat_prod_eq_divInt xs)
 
 /-- Binary maximum on `ℚ` is computable in polynomial time under `encRat`. -/
 @[fun_prop]

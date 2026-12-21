@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The exponential bound for the incidence-graph 2-CNF from the bounds of its two cases
@@ -70,10 +71,7 @@ private theorem eventually_mul_log_pow_le (C : ℝ) (k : ℕ) {c β : ℝ} (hc :
 private theorem log_mul_le_two_mul_log {x a : ℝ} (ha : 0 < a) (hax : a ≤ x) :
     log (x * a) ≤ 2 * log x := by
   have hx0 : 0 < x := ha.trans_le hax
-  have h : log (x * a) ≤ log (x * x) :=
-    log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
-  rw [log_mul hx0.ne' hx0.ne'] at h
-  linarith
+  real_log [hax]
 
 /-- **The comparison fails for small circuits.** For `α, c > 0`, `Y = x ^ (α / 6)` and every large
 `x`: if `Y ^ 3 ≤ a ≤ x`, `0 ≤ Q < 3 Y ^ 2` and `ℓ ≤ 1 + 4 x a / Y ^ 4`, then
@@ -171,8 +169,7 @@ private theorem exists_vandermondeDictionaryRepresentable_log_le [Infinite K] {n
               (by positivity : (0 : ℝ) ≤ A.size ^ 2 + A.size)]
         _ ≤ 27 ^ 2 * (n : ℝ) ^ 2 * ((n : ℝ) ^ 2 * (A.size + 1) ^ 2) := by gcongr; linarith
         _ = _ := by ring
-    calc log D ≤ log ((27 * (n : ℝ) ^ 2 * (A.size + 1)) ^ 2) := log_le_log (by positivity) hDU
-      _ = _ := by rw [log_pow]; push_cast; ring
+    real_log [hDU]
   · rcases Nat.eq_zero_or_pos L with h0 | h0
     · rw [h0, Nat.cast_zero, mul_zero, log_zero]; positivity
     rw [log_mul two_ne_zero (by positivity), ← log_pow]

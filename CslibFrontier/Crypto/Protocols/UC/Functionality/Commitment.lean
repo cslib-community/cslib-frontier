@@ -10,6 +10,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Ideal UC Commitment Functionalities (`fcomVal`, `fcom`) and Plain-Model Schemes
@@ -338,25 +340,8 @@ theorem fcomVal_polyBounded (sender : Fin 2) (E : Type) :
 /-- Routing corruptions around `fcomVal` still makes zero oracle calls per activation. -/
 private theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ)
     (C : Finset (Fin 2)) :
-    (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 := by
-  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure]
-      exact OracleComp.IsCostBounded.pure _ 0
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
-      exact (fcomVal_isBounded sender E κ C).2 (.inl (i, x)) s
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      erw [StateT.run_map]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((fcomVal_isBounded sender E κ C).2 (.inl (i, x)) s)
-    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-      exact OracleComp.IsCostBounded.pure _ 0
-  · simp only [corruptRouter_handle_inr_inr]
-    erw [StateT.run_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((fcomVal_isBounded sender E κ C).2 (.inr q) s)
+    (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 :=
+  isBounded_routeCorrupt C (fcomVal_isBounded sender E κ C)
 
 /-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
 theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
@@ -668,15 +653,13 @@ theorem toProtocol_polyBounded {scheme : PlainCommitmentScheme CommitMsg OpenMsg
           pure (PlainNetR.ack (CommitMsg := CommitMsg) (OpenMsg := OpenMsg),
             (s₁, ReceiverState.finished (CommitMsg := CommitMsg) res)))
         (pC.eval κ + pV.eval κ) :=
-    ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.verify κ c o)).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    (Machine.isQueryBounded_sample (h.verify κ c o)).bind_pure.mono (by omega)
   rcases q with ⟨i, x⟩ | netQ
   · fin_cases i
     · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> cases s₁] <;>
         simp only [toProtocol, StateT.run, h0, ↓reduceIte] <;>
         first
-        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.commit κ _)).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact (Machine.isQueryBounded_sample (h.commit κ _)).bind_pure.mono (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
     · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; rcases s₂ with _ | c | (_ | b) <;> cases x] <;>
         simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Cslib.MachineLearning.PACLearning.VersionSpace
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # AdaBoost
@@ -208,15 +209,11 @@ theorem sum_mul_exp_pointLoss {S : Fin m → α × Bool} {D : Fin m → ℝ} {h 
   rw [sum_congr rfl fun i _ => hterm i, sum_ite, ← sum_mul, ← sum_mul,
     show ∑ i with h (S i).1 ≠ (S i).2, D i = weightedError S D h from rfl, hright]
   generalize weightedError S D h = ε at *
-  have ha0 : 0 < exp (voteWeight ε) := exp_pos _
-  have ha2 : exp (voteWeight ε) * exp (voteWeight ε) = (1 - ε) / ε := by
-    rw [← exp_add, voteWeight, add_halves, exp_log (div_pos (by linarith) hε₀)]
-  generalize exp (voteWeight ε) = a at *
-  have h1 : 1 - ε = ε * (a * a) := by rw [ha2]; field_simp
-  have hsq : √(ε * (1 - ε)) = ε * a := by
-    rw [sqrt_eq_iff_mul_self_eq (by nlinarith) (by positivity), h1]; ring
-  rw [hsq, h1]
-  field_simp; ring
+  have h1 : 0 < 1 - ε := by linarith
+  have ha : exp (voteWeight ε) = √((1 - ε) / ε) := by real_log [voteWeight]
+  have h1e : ε * √((1 - ε) / ε) = √(ε * (1 - ε)) := by real_log
+  have h2e : (1 - ε) * (√((1 - ε) / ε))⁻¹ = √(ε * (1 - ε)) := by real_log
+  rw [ha, h1e, h2e]; ring
 
 /-- The weighted vote of the first `T` rounds at `x`: the total vote weight of the hypotheses
 predicting `true` minus that of the hypotheses predicting `false` (`signVal true = -1`). -/
@@ -316,11 +313,12 @@ theorem potential_lossSeq_eq [NeZero m] {T : ℕ}
 
 open OnlineLearning.Experts in
 /-- **The AdaBoost training-error bound, product form** ([ShalevShwartzBenDavid2014], proof of
-Theorem 10.2; [MohriRostamizadehTalwalkar2018], proof of Theorem 7.2): if every round before `T`
-has weighted error `εₜ < 1`, the fraction of sample points that the output of `T` rounds of
-AdaBoost misclassifies is at most `∏ₜ 2 √(εₜ (1 - εₜ))`. A round with `εₜ = 0` stops AdaBoost with
-a consistent hypothesis. -/
-theorem empiricalMiscount_adaBoost_le_prod {T : ℕ} (hlt : ∀ t < T, (rounds S A t).error S < 1) :
+Theorem 10.2; [MohriRostamizadehTalwalkar2018], proof of Theorem 7.2): on a nonempty sample
+(`[NeZero m]`), if every round before `T` has weighted error `εₜ < 1`, the fraction of sample
+points that the output of `T` rounds of AdaBoost misclassifies is at most `∏ₜ 2 √(εₜ (1 - εₜ))`.
+A round with `εₜ = 0` stops AdaBoost with a consistent hypothesis. -/
+theorem empiricalMiscount_adaBoost_le_prod [NeZero m] {T : ℕ}
+    (hlt : ∀ t < T, (rounds S A t).error S < 1) :
     (empiricalMiscount (adaBoost S A T) S : ℝ) / m ≤
       ∏ t ∈ range T, 2 * √((rounds S A t).error S * (1 - (rounds S A t).error S)) := by
   have hprod : 0 ≤ ∏ t ∈ range T,
@@ -331,10 +329,7 @@ theorem empiricalMiscount_adaBoost_le_prod {T : ℕ} (hlt : ∀ t < T, (rounds S
       rw [adaBoost, dite_eq_left hz, empiricalMiscount, card_eq_zero, filter_eq_empty_iff]
       exact fun i _ hi => hi (hyp_eq_of_error_eq_zero S A (Nat.find_spec hz).2 i)
     simpa [h0] using hprod
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simpa using hprod
-  have : NeZero m := ⟨hm.ne'⟩
-  rw [adaBoost, dite_eq_right hz, div_le_iff₀ (Nat.cast_pos.mpr hm)]
+  rw [adaBoost, dite_eq_right hz, div_le_iff₀ (Nat.cast_pos.mpr (NeZero.pos m))]
   calc (empiricalMiscount (fun x => decide (0 < score S A T x)) S : ℝ)
       ≤ potential exp (lossSeq S A) T := empiricalMiscount_le_potential S A T
     _ = _ := by rw [potential_lossSeq_eq S A hz hlt, mul_comm]
@@ -342,18 +337,18 @@ theorem empiricalMiscount_adaBoost_le_prod {T : ℕ} (hlt : ∀ t < T, (rounds S
 /-- The AdaBoost factor of an error `ε` is at most `exp (-2 (1/2 - ε)²)`, since
 `4 ε (1 - ε) = 1 - 4 (1/2 - ε)²`. -/
 theorem two_mul_sqrt_le_exp (ε : ℝ) : 2 * √(ε * (1 - ε)) ≤ exp (-(2 * (1 / 2 - ε) ^ 2)) := by
-  have hsq : exp (-(2 * (1 / 2 - ε) ^ 2)) ^ 2 = exp (-(4 * (1 / 2 - ε) ^ 2)) := by
-    rw [← exp_natCast_mul]
-    exact congrArg exp (by push_cast; ring)
+  have hsq : exp (-(2 * (1 / 2 - ε) ^ 2)) ^ 2 = exp (-(4 * (1 / 2 - ε) ^ 2)) := by real_log
   have hsqrt : √(ε * (1 - ε)) ≤ exp (-(2 * (1 / 2 - ε) ^ 2)) / 2 := by
     rw [sqrt_le_left (by positivity), div_pow, hsq]
     nlinarith [add_one_le_exp (-(4 * (1 / 2 - ε) ^ 2))]
   linarith
 
 /-- **The AdaBoost training-error bound in terms of the edges** [MohriRostamizadehTalwalkar2018,
-Theorem 7.2, (7.3)]: if every round before `T` has weighted error `εₜ < 1`, the fraction of sample
-points that the output of `T` rounds misclassifies is at most `exp (-2 ∑ₜ (1/2 - εₜ)²)`. -/
-theorem empiricalMiscount_adaBoost_le_exp_sum {T : ℕ} (hlt : ∀ t < T, (rounds S A t).error S < 1) :
+Theorem 7.2, (7.3)]: on a nonempty sample (`[NeZero m]`), if every round before `T` has weighted
+error `εₜ < 1`, the fraction of sample points that the output of `T` rounds misclassifies is at
+most `exp (-2 ∑ₜ (1/2 - εₜ)²)`. -/
+theorem empiricalMiscount_adaBoost_le_exp_sum [NeZero m] {T : ℕ}
+    (hlt : ∀ t < T, (rounds S A t).error S < 1) :
     (empiricalMiscount (adaBoost S A T) S : ℝ) / m ≤
       exp (-(2 * ∑ t ∈ range T, (1 / 2 - (rounds S A t).error S) ^ 2)) := by
   refine (empiricalMiscount_adaBoost_le_prod S A hlt).trans ?_
@@ -361,10 +356,11 @@ theorem empiricalMiscount_adaBoost_le_exp_sum {T : ℕ} (hlt : ∀ t < T, (round
   exact prod_le_prod₀ (fun _ _ => by positivity) fun t _ => two_mul_sqrt_le_exp _
 
 /-- **The AdaBoost training-error bound, exponential form** [ShalevShwartzBenDavid2014,
-Theorem 10.2; MohriRostamizadehTalwalkar2018, Theorem 7.2, (7.4)]: if every round before `T` has
-weighted error at most `1/2 - γ` with `γ ≥ 0`, the fraction of sample points that the output of
-`T` rounds misclassifies is at most `exp (-2 γ² T)`. -/
-theorem empiricalMiscount_adaBoost_le_exp {T : ℕ} {γ : ℝ} (hγ : 0 ≤ γ)
+Theorem 10.2; MohriRostamizadehTalwalkar2018, Theorem 7.2, (7.4)]: on a nonempty sample
+(`[NeZero m]`), if every round before `T` has weighted error at most `1/2 - γ` with `γ ≥ 0`, the
+fraction of sample points that the output of `T` rounds misclassifies is at most
+`exp (-2 γ² T)`. -/
+theorem empiricalMiscount_adaBoost_le_exp [NeZero m] {T : ℕ} {γ : ℝ} (hγ : 0 ≤ γ)
     (hε : ∀ t < T, (rounds S A t).error S ≤ 1 / 2 - γ) :
     (empiricalMiscount (adaBoost S A T) S : ℝ) / m ≤ exp (-(2 * γ ^ 2 * T)) := by
   refine (empiricalMiscount_adaBoost_le_exp_sum S A fun t ht => by linarith [hε t ht]).trans ?_
@@ -393,24 +389,21 @@ theorem rounds_error_le [NeZero m] (hA : IsWeakLearner S A γ) (t : ℕ) :
   exact hA _ (rounds_weights_pos S A t) (sum_rounds_weights S A t)
 
 /-- **Weak learning gives consistency**, a consequence of [ShalevShwartzBenDavid2014, Theorem 10.2]:
-against a weak learner with edge `γ ≥ 0`, AdaBoost run for `T` rounds with `log m < 2 γ² T`
-returns a hypothesis that is consistent with the sample. -/
-theorem empiricalMiscount_adaBoost_eq_zero (hA : IsWeakLearner S A γ) (hγ : 0 ≤ γ) {T : ℕ}
-    (hT : log m < 2 * γ ^ 2 * T) : empiricalMiscount (adaBoost S A T) S = 0 := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · rw [empiricalMiscount, univ_eq_empty, filter_empty, card_empty]
-  have : NeZero m := ⟨hm.ne'⟩
-  have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hlt : (empiricalMiscount (adaBoost S A T) S : ℝ) / m < 1 / m := by
-    refine (empiricalMiscount_adaBoost_le_exp S A hγ fun t _ => hA.rounds_error_le t).trans_lt ?_
-    rw [one_div, ← exp_log hmR, ← exp_neg]
-    exact exp_lt_exp.mpr (by linarith)
+on a nonempty sample (`[NeZero m]`), against a weak learner with edge `γ ≥ 0`, AdaBoost run for `T`
+rounds with `log m < 2 γ² T` returns a hypothesis that is consistent with the sample. -/
+theorem empiricalMiscount_adaBoost_eq_zero [NeZero m] (hA : IsWeakLearner S A γ) (hγ : 0 ≤ γ)
+    {T : ℕ} (hT : log m < 2 * γ ^ 2 * T) : empiricalMiscount (adaBoost S A T) S = 0 := by
+  have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr (NeZero.pos m)
+  have hlt : (empiricalMiscount (adaBoost S A T) S : ℝ) / m < 1 / m :=
+    (empiricalMiscount_adaBoost_le_exp S A hγ fun t _ => hA.rounds_error_le t).trans_lt
+      (by real_log [hT])
   exact Nat.lt_one_iff.mp (by exact_mod_cast (div_lt_div_iff_of_pos_right hmR).mp hlt)
 
 /-- Under the hypotheses of `empiricalMiscount_adaBoost_eq_zero`, the output labels every sample
 point correctly. -/
 theorem adaBoost_eq (hA : IsWeakLearner S A γ) (hγ : 0 ≤ γ) {T : ℕ} (hT : log m < 2 * γ ^ 2 * T)
     (i : Fin m) : adaBoost S A T (S i).1 = (S i).2 := by
+  have : NeZero m := NeZero.of_pos i.pos
   have h := hA.empiricalMiscount_adaBoost_eq_zero hγ hT
   rw [empiricalMiscount, card_eq_zero, filter_eq_empty_iff] at h
   exact not_not.mp (h (mem_univ i))

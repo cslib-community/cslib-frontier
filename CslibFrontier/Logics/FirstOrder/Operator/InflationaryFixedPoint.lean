@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 import Mathlib.Data.Set.Card
-import Mathlib.Order.Iterate
 
 /-!
 # First-order logic with inflationary fixed points and Gurevich–Shelah (`FO(IFP) = FO(LFP)`)
@@ -37,6 +37,7 @@ occurs at or before stage `n ^ k`.)
   `step`: syntax (reusing `LFP.shape` and `PFP.policy`) and inflationary fixed-point semantics.
 * `Cslib.Logic.FO.IFP.toLFP`: bottom-up syntax translation from arbitrary nested `IFP.Formula` to
   checked `LFP.Formula` via the Gurevich–Shelah stage-comparison construction.
+* `Cslib.Logic.FO.Ordered.IFPDefinable`: ordered queries definable by one FO(IFP) sentence.
 
 ## Main results
 
@@ -53,6 +54,9 @@ occurs at or before stage `n ^ k`.)
   proved via the dual-argument positive stage-comparison reduction packed into a single
   `(2k + 1)`-ary positive least fixed point on `|M| ≥ 2` and direct `F ∅` evaluation on
   `|M| ≤ 1`.
+* `Cslib.Logic.FO.Ordered.ifpDefinable_iff_lfpDefinable`: Gurevich–Shelah equivalence
+  `FO(IFP) = FO(LFP)` on canonically ordered finite structures.
+* `Cslib.Logic.FO.Ordered.IFPDefinable.compl`: FO(IFP) definability is closed under complement.
 
 ## References
 
@@ -191,17 +195,13 @@ theorem ifpVal_eq_apply_empty_of_subsingleton {α : Type z} [Subsingleton α] (F
   ext x
   constructor
   · intro hx
-    have hex : ∃ m, x ∈ stage F m := mem_ifpVal.mp hx
-    have hm₀ : x ∈ stage F (Nat.find hex) := Nat.find_spec hex
-    rcases hfind : Nat.find hex with _ | m
-    · rw [hfind] at hm₀; exact False.elim hm₀
-    · rw [hfind] at hm₀
-      have hnot : x ∉ stage F m :=
-        Nat.find_min hex (by rw [hfind]; exact Nat.lt_succ_self m)
-      have hempty : stage F m = ∅ := Set.eq_empty_of_forall_notMem fun y hy =>
-        hnot (Subsingleton.elim y x ▸ hy)
-      rw [stage_succ, hempty, Set.empty_union] at hm₀
-      exact hm₀
+    obtain ⟨n, hn⟩ := mem_ifpVal.mp hx
+    obtain ⟨m, -, -, hnot, hm₀⟩ :=
+      Nat.exists_not_and_succ (P := (x ∈ stage F ·)) (Nat.zero_le n) id hn
+    have hempty : stage F m = ∅ := Set.eq_empty_of_forall_notMem fun y hy =>
+      hnot (Subsingleton.elim y x ▸ hy)
+    rw [stage_succ, hempty, Set.empty_union] at hm₀
+    exact hm₀
   · intro hx
     exact stage_subset_ifpVal F 1 (by rwa [stage_one])
 
@@ -1329,3 +1329,35 @@ theorem exists_lfp_iff_ifp {L : Language.{u, v}} {Γ : List ℕ} {α : Type w}
 end GurevichShelah
 
 end Cslib.Logic.FO.IFP
+
+/-! ### Ordered FO(IFP) definability -/
+
+namespace Cslib.Logic.FO.Ordered
+
+/-- One FO(IFP) sentence defines the ordered query uniformly over all canonical ordered
+structures. -/
+@[expose] def IFPDefinable {L : Language} (K : Query L) : Prop :=
+  ∃ φ : IFP.Formula (language L) [] Empty,
+    ∀ M : Structure L, M ∈ K ↔
+      φ.Realize (M := M) IFP.interpretation ScopedEnv.empty Empty.elim
+
+/-- On canonically ordered finite structures, FO(IFP) and FO(LFP) define the same queries,
+by the Gurevich–Shelah theorem (`Cslib.Logic.FO.IFP.exists_lfp_iff_ifp` and
+`Cslib.Logic.FO.IFP.realize_lfp_eq_ifp`). -/
+theorem ifpDefinable_iff_lfpDefinable {L : Language} (K : Query L) :
+    IFPDefinable K ↔ LFPDefinable K := by
+  constructor
+  · rintro ⟨φ, hφ⟩
+    obtain ⟨ψ, hψ⟩ := IFP.exists_lfp_iff_ifp φ
+    exact ⟨ψ, fun M => (hφ M).trans (hψ (M := M) ScopedEnv.empty Empty.elim).symm⟩
+  · rintro ⟨φ, hφ⟩
+    exact ⟨φ.val, fun M => (hφ M).trans
+      (IFP.realize_lfp_eq_ifp φ.val φ.property ScopedEnv.empty Empty.elim)⟩
+
+/-- FO(IFP) definability is closed under complement. -/
+theorem IFPDefinable.compl {L : Language} {K : Query L} (hK : IFPDefinable K) :
+    IFPDefinable Kᶜ :=
+  let ⟨φ, hφ⟩ := hK
+  ⟨.neg φ, fun M => not_congr (hφ M)⟩
+
+end Cslib.Logic.FO.Ordered

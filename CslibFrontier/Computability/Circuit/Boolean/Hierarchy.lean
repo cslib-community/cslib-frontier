@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import Cslib.Computability.Circuit.Boolean.Shannon
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The circuit size hierarchy
@@ -53,6 +55,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Filter
+open Cslib.ForMathlib.Nat (exists_lt_le_add_of_update_le)
 open scoped Finset
 
 variable {n : ℕ}
@@ -155,7 +158,7 @@ theorem exists_complexity_mem_Ioc {t : ℕ} (g : BooleanFunction n)
   classical
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · exact ⟨fun _ => false, by rw [complexity_const]; omega, by rw [complexity_const]; omega⟩
-  · exact Nat.exists_lt_le_add_of_update_le (fun f => complexity interpretation (single f))
+  · exact exists_lt_le_add_of_update_le (fun f => complexity interpretation (single f))
       complexity_update_le (u := fun _ => false) ((complexity_const false).trans_le ht) hg
 
 /-- **The circuit size hierarchy.** If `s ≤ t`, `t` is positive, eventually
@@ -218,12 +221,8 @@ theorem SIZE_sub_ssubset_of_isLittleO {T T' : ℕ → ℕ} (hT : ∀ n, n < T n)
     (fun n => by have := hT n; have := hTT' n; omega) ?_ ?_
   · filter_upwards [hlog.bound one_pos, eventually_ge_atTop 55] with n hn hn55
     have hT55 : (55 : ℝ) ≤ T n := mod_cast hn55.trans (hT n).le
-    have hlog4 : 4 ≤ Real.log (T n) := by
-      rw [Real.le_log_iff_exp_le (by linarith), show (4 : ℝ) = (4 : ℕ) * 1 by norm_num,
-        Real.exp_natCast_mul]
-      have : Real.exp 1 ^ 4 < 2.7182818286 ^ 4 :=
-        pow_lt_pow_left₀ Real.exp_one_lt_d9 (Real.exp_pos 1).le (by decide)
-      linarith [show (2.7182818286 : ℝ) ^ 4 < 55 by norm_num]
+    have h55 : (2.7182818286 : ℝ) ^ 4 < 55 := by norm_num
+    have hlog4 : 4 ≤ Real.log (T n) := by real_log [Real.exp_one_lt_d9, h55, hT55]
     rw [Real.norm_of_nonneg (mul_nonneg (by positivity) (by linarith)), one_mul,
       Real.norm_of_nonneg (by positivity)] at hn
     have : 4 * T n ≤ T' n := mod_cast (by nlinarith : (4 : ℝ) * T n ≤ T' n)

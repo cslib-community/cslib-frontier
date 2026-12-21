@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Market.BalancedFlow
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 
@@ -475,12 +472,13 @@ theorem zeroOneFisherProgram_spec {M : LinearFisherMarket I G}
   have hW_nn : ∀ u v, 0 ≤ M.equalityNetwork pStar u v :=
     M.equalityNetwork_nonneg fun g => (hp_pos g).le
   obtain ⟨hF_feas, hF_max⟩ := horacle (M.equalityNetwork pStar) hW_nn
-  have hsrc : cutWeight (M.equalityNetwork pStar) ({.source} : Finset (FlowVertex I G)) =
+  have hsrc : ↑(cutWeight (M.equalityNetwork pStar) ({.source} : Finset (FlowVertex I G))) =
       minRealCutBetween (M.equalityNetwork pStar) .source .sink := hsat
-  have hsink : cutWeight (M.equalityNetwork pStar)
-      (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) =
+  have hsink : ↑(cutWeight (M.equalityNetwork pStar)
+      (Finset.univ \ ({.sink} : Finset (FlowVertex I G)))) =
       minRealCutBetween (M.equalityNetwork pStar) .source .sink := by
-    rw [← hsrc, cutWeight_equalityNetwork_source, cutWeight_equalityNetwork_sink]
+    rw [← hsrc, WithTop.coe_eq_coe, cutWeight_equalityNetwork_source,
+      cutWeight_equalityNetwork_sink]
     exact hclear.symm
   have heq : M.IsEquilibrium
       (moneyFlowToAlloc (ofRealFlow (oracle (.maxFlow (M.equalityNetwork pStar)))) pStar) pStar :=

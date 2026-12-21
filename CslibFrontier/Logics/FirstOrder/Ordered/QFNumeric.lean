@@ -160,12 +160,14 @@ theorem realize_succ (s t : qfNumericLanguage.Term α) (v : α → Fin n) :
 /-- Syntactic unfolding of `QFNumeric.zero` as a raw `qfNumericLanguage` constant term. -/
 theorem zero_eq :
     (zero : qfNumericLanguage.Term α) = .func (.inl EndpointFunction.zero) Fin.elim0 := by
-  rw [zero]; rfl
+  rw [zero]
+  rfl
 
 /-- Syntactic unfolding of `QFNumeric.max` as a raw `qfNumericLanguage` constant term. -/
 theorem max_eq :
     (max : qfNumericLanguage.Term α) = .func (.inl EndpointFunction.max) Fin.elim0 := by
-  rw [max]; rfl
+  rw [max]
+  rfl
 
 /-- Realization of a raw `EndpointRelation.le` atomic formula in `qfNumericLanguage`. -/
 theorem realize_boundedFormula_le (ts : Fin 2 → qfNumericLanguage.Term (α ⊕ Fin 0))

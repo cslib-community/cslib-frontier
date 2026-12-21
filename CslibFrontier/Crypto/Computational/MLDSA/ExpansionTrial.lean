@@ -233,12 +233,13 @@ on finished boundaries and after averaging over the uniform row consumed at the 
 theorem prefixRun_mix {V : Type} (C : QuantumSigningForger) (s : Level)
     (G : Xofs) (keys : KeyPair) (μ : PMF V) (resume : V → Resume C s) (ref : Resume C s)
     (finish : ∀ y f d l t, resume y (.finished f) d l t = ref (.finished f) d l t)
-    (sign : ∀ q k d l t, ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
-        μ.bind fun y => resume y (.signing q k) d l (r :: t)) =
+    (rows : List (ExpansionRow (maskPolyBytes s)))
+    (sign : ∀ q k d l, ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
+        μ.bind fun y => resume y (.signing q k) d l (r :: rows)) =
       (PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
-        ref (.signing q k) d l (r :: t))
+        ref (.signing q k) d l (r :: rows))
     (prog : C.Program Forgery) (dev : C.Device) (log : List Forgery)
-    (pre rows : List (ExpansionRow (maskPolyBytes s))) :
+    (pre : List (ExpansionRow (maskPolyBytes s))) :
     let U := PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))
     (U.bind fun r => μ.bind fun y =>
       C.prefixRun s G keys prog pre.length dev log (pre ++ r :: rows) (resume y)) =
@@ -250,7 +251,7 @@ theorem prefixRun_mix {V : Type} (C : QuantumSigningForger) (s : Level)
   refine congrArg (PMF.bind _ ·) (funext fun ⟨x, ⟨d, l⟩, t⟩ => ?_)
   cases x with
   | finished f => simp only [finish, PMF.bind_const]
-  | signing q k => exact sign q k d l rows
+  | signing q k => exact sign q k d l
 
 /-- Identify `prefixRun` followed by a randomized continuation with `expansionContinuation` when
 the continuation matches native signing on average over the uniform boundary row. -/
@@ -258,13 +259,14 @@ theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (G : Xofs
     (keys : KeyPair) (A : PublicMatrix s) (μ : PMF V) (resume : V → Resume C s)
     (finish : ∀ y f d l t, resume y (.finished f) d l t =
       C.expansionContinuation s G A keys (.pure f) d l t)
-    (sign : ∀ q k d l t, ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
-        μ.bind fun y => resume y (.signing q k) d l (r :: t)) =
+    (rows : List (ExpansionRow (maskPolyBytes s)))
+    (sign : ∀ q k d l, ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
+        μ.bind fun y => resume y (.signing q k) d l (r :: rows)) =
       (PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
         let sig := G.signWithExpansionRow s keys.secretKey q r
-        C.expansionContinuation s G A keys (k sig) d (q.logReply sig l) t)
+        C.expansionContinuation s G A keys (k sig) d (q.logReply sig l) rows)
     (prog : C.Program Forgery) (dev : C.Device) (log : List Forgery)
-    (pre rows : List (ExpansionRow (maskPolyBytes s))) :
+    (pre : List (ExpansionRow (maskPolyBytes s))) :
     let U := PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))
     (U.bind fun r => μ.bind fun y =>
       C.prefixRun s G keys prog pre.length dev log (pre ++ r :: rows) (resume y)) =
@@ -289,8 +291,8 @@ theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (G : Xofs
     simp only [full, prefixRun, prefixInteraction, expansionContinuation, scored,
       OracleComp.run_interpret_bind, pmf_norm]
   simp_rw [← ref]
-  exact prefixRun_mix C s G keys μ resume full finish
-    (fun q k d l t => by simpa only [ordinary] using sign q k d l t) prog dev log pre rows
+  exact prefixRun_mix C s G keys μ resume full finish rows
+    (fun q k d l => by simpa only [ordinary] using sign q k d l) prog dev log pre
 
 private noncomputable def readUntil (C : QuantumSigningForger) (s : Level) (G : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (sk : PrivateKey s) (prog : C.Program Forgery)
@@ -312,7 +314,7 @@ private theorem readUntil_eq (C : QuantumSigningForger) (s : Level) (G : Xofs) (
     U.bind fun r => C.expansionContinuation s G A keys prog dev log (pre ++ r :: rows) := by
   apply prefixRun_eq
   · exact fun _ _ _ _ _ => rfl
-  · intro q k dev log rows
+  · intro q k dev log
     let m := G.representativeFromTr sk.tr (formatMessage q.message q.context)
     let reply v := if 255 < q.context.length then none else tupleReply s G A sk m v
     let score v := C.expansionContinuation s G A keys (k (reply v)) dev

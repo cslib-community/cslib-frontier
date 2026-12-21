@@ -7,9 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import Mathlib.Data.Nat.BitIndices
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 import CslibFrontier.Tactic.FirstOrder
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The native Bit Sum formula
@@ -109,7 +112,7 @@ private theorem realize_leafChecks (m h k : (language L).Term α)
   have hd (u : Unit → Fin n) (z : (language L).Term (α ⊕ Unit)) :=
     realize_nodeValue (m.relabel Sum.inl) (h.relabel Sum.inl)
       (fun r => (w r).relabel Sum.inl) (zero L) (.var (.inr ())) z (Sum.elim v u)
-      (by simp) (by fo_simp; exact hspace)
+      (by simp) (by simpa [Function.comp_def] using hspace)
   fo_simp [leafChecks, hd, not_le]
   refine ⟨fun hc q hq => ?_, fun hc q hq => ?_⟩
   · rcases hc (fun _ => q) hq with ⟨hx, hn⟩ | ⟨hx, hn⟩
@@ -136,7 +139,9 @@ private theorem realize_nodeChecks (m h : (language L).Term α)
   fo_simp [nodeChecks, not_le, and_assoc]
   refine forall_congr' fun u => imp_congr_right fun hu => ?_
   refine exists_congr fun a => ?_
-  fo_simp (disch := (fo_simp; lia))
+  fo_simp (disch := (
+    fo_simp
+    lia))
 
 omit [Fact (2 ≤ n)] in
 private theorem count_eq_of_checks (m h k x : Fin n) (w : Fin 8 → ℕ)
@@ -160,13 +165,11 @@ private theorem count_eq_of_checks (m h k x : Fin n) (w : Fin 8 → ℕ)
     exact hz.unique (hleaf ⟨q, lt_trans hqk k.isLt⟩ hqk)
   | succ j ih =>
     have hj' : j < m.val := by lia
-    have hp : 2 ^ (m.val - (j + 1)) ≤ k.val :=
-      hk ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)
+    have hp : 2 ^ (m.val - (j + 1)) ≤ k.val := by nat_log
     have hqk : q < k.val := lt_of_lt_of_le hq hp
-    have hp' : 2 ^ (m.val - j) ≤ k.val := hk ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)
-    have he : m.val - j = m.val - (j + 1) + 1 := by lia
-    have hl : 2 * q < 2 ^ (m.val - j) := by rw [he, pow_succ]; lia
-    have hr : 2 * q + 1 < 2 ^ (m.val - j) := by rw [he, pow_succ]; lia
+    have hp' : 2 ^ (m.val - j) ≤ k.val := by nat_log
+    have hl : 2 * q < 2 ^ (m.val - j) := by nat_log
+    have hr : 2 * q + 1 < 2 ^ (m.val - j) := by nat_log
     let u : Fin 7 → Fin n := ![
       ⟨j, lt_trans hj' m.isLt⟩,
       ⟨q, lt_trans hqk k.isLt⟩,
@@ -176,7 +179,11 @@ private theorem count_eq_of_checks (m h k x : Fin n) (w : Fin 8 → ℕ)
       ⟨2 * q, lt_of_lt_of_le hl hp' |>.trans k.isLt⟩,
       ⟨2 * q + 1, lt_of_lt_of_le hr hp' |>.trans k.isLt⟩]
     obtain ⟨a, ha, hb, hc, hab⟩ := hstep u
-      ⟨rfl, by dsimp [u]; lia, rfl, hq, by dsimp [u]; lia, rfl⟩
+      ⟨rfl, by
+          dsimp [u]
+          lia, rfl, hq, by
+          dsimp [u]
+          lia, rfl⟩
     have ha' := ih (by lia) hl ha
     have hb' := ih (by lia) hr hb
     calc
@@ -195,24 +202,25 @@ private theorem exists_parameters {n : ℕ} (hn : 257 ≤ n) :
     ∃ h m : ℕ, 2 ^ h ≤ n - 1 ∧ n - 1 < 2 ^ (h + 1) ∧
       h < 2 ^ m ∧ 2 ^ m ≤ 2 * h ∧ 8 * h < n ∧ m < n := by
   let h := (n - 1).log2
-  have hn0 : n - 1 ≠ 0 := by lia
-  have hh8 : 8 ≤ h := (Nat.le_log2 hn0).mpr (by norm_num; lia)
-  have hp : 2 ^ h ≤ n - 1 := Nat.log2_self_le hn0
-  have hhi : n - 1 < 2 ^ (h + 1) := (Nat.log2_lt hn0).mp (by dsimp [h]; lia)
+  have hh8 : 8 ≤ h := by
+    dsimp only [h]
+    nat_log
+  have hp : 2 ^ h ≤ n - 1 := by
+    dsimp only [h]
+    nat_log
   have hspace : 8 * h < n := lt_of_le_of_lt (eight_mul_le_pow hh8) (by lia)
-  have hh0 : h ≠ 0 := by lia
-  have hk : h < 2 ^ (h.log2 + 1) := (Nat.log2_lt hh0).mp (by lia)
-  have hk' : 2 ^ (h.log2 + 1) ≤ 2 * h := by
-    rw [pow_succ, mul_comm]
-    exact Nat.mul_le_mul_left 2 (Nat.log2_self_le hh0)
-  have hm : h.log2 < h := (Nat.log2_lt hh0).mpr Nat.lt_two_pow_self
-  exact ⟨h, h.log2 + 1, hp, hhi, hk, hk', hspace, by lia⟩
+  have hk' : 2 ^ (h.log2 + 1) ≤ 2 * h := by nat_log
+  refine ⟨h, h.log2 + 1, hp, ?_, by nat_log, hk', hspace, by nat_log⟩
+  dsimp only [h]
+  nat_log
 
 private theorem packedFormula_sound (v : Fin 2 → Fin n)
     (hf : (packedFormula L).Realize v) : (v 1).val = (v 0).val.bitIndices.length := by
   fo_simp [packedFormula, not_le, and_assoc] at hf
   obtain ⟨u, hp, hmax, hk, hhk, hd, hkd, ho, hleaf, hstep, hroot⟩ := hf
-  have hspace : 8 * (u (.inl 0)).val < n := by have := (u (.inl 4)).isLt; lia
+  have hspace : 8 * (u (.inl 0)).val < n := by
+    have := (u (.inl 4)).isLt
+    lia
   rw [realize_leafChecks _ _ _ _ _ _ hspace] at hleaf
   rw [realize_nodeChecks _ _ _ _ hspace] at hstep
   rw [realize_nodeValue _ _ _ _ _ _ _ (by rfl) hspace] at hroot
@@ -259,8 +267,12 @@ private theorem packedFormula_complete (v : Fin 2 → Fin n) (hn : 257 ≤ n)
     have hsub : m - (t 2).val = (t 3).val := by lia
     have hq : (t 1).val < 2 ^ (m - (t 2).val) := hsub ▸ ht2 ▸ ht3
     have he' : m - (t 0).val = (t 3).val + 1 := by lia
-    have hl : (t 5).val < 2 ^ (m - (t 0).val) := by rw [he', pow_succ, ← ht2]; lia
-    have hr : (t 6).val < 2 ^ (m - (t 0).val) := by rw [he', pow_succ, ← ht2]; lia
+    have hl : (t 5).val < 2 ^ (m - (t 0).val) := by
+      rw [he', pow_succ, ← ht2]
+      lia
+    have hr : (t 6).val < 2 ^ (m - (t 0).val) := by
+      rw [he', pow_succ, ← ht2]
+      lia
     let a : Fin 3 → Fin n := ![
       ⟨BitString.sumTree (v 0).val.testBit (t 0).val (t 5).val, hcount _ _ hj⟩,
       ⟨BitString.sumTree (v 0).val.testBit (t 0).val (t 6).val, hcount _ _ hj⟩,
@@ -299,7 +311,9 @@ public theorem realize_bitSum (v : Fin 2 → Fin n) :
   refine ⟨fun h => h.elim And.right (BitSum.packedFormula_sound v), fun hy => ?_⟩
   by_cases hx : (v 0).val < 256
   · exact Or.inl ⟨hx, hy⟩
-  · exact Or.inr (BitSum.packedFormula_complete v (by have := (v 0).isLt; lia) hy)
+  · exact Or.inr (BitSum.packedFormula_complete v (by
+      have := (v 0).isLt
+      lia) hy)
 
 /-- The bit count always fits in the input's universe and is uniquely defined. -/
 public theorem existsUnique_bitSum (x : Fin n) :

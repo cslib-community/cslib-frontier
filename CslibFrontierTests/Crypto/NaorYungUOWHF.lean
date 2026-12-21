@@ -4,19 +4,27 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.NaorYungUOWHF
+import CslibFrontier.Crypto.Computational.NaorYungUOWHF.Concrete
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for Naor–Yung universal one-way hash functions
 
 Provides concrete execution and collision-characterization checks for `naorYungPivot`,
-`naorYungCanon`, `naorYungShrink`, `naorYungStep`, `naorYungCompression`, and `naorYungHash`,
-exercises deterministic step-collision extraction (`exists_naorYungCascadeInput_collision`) and
-plain `ComputableInPolyTime` / `IsPPTOn` certificates, and proves that `naorYungStep id` is not
-target collision-resistant via an explicit two-stage strict PPT adversary achieving success
-probability at least `1 / 2` at every parameter `n` (confirming that the `OneWayPermutation`
-hypothesis is essential).
+`naorYungShrink`, `naorYungCompressionEval`, and `naorYungStep` (including
+`naorYungShrink_collision_eq_listXor` and deterministic step-collision extraction via
+`exists_naorYungCascadeInput_collision`), and proves that `naorYungStep id` is not target
+collision-resistant via an explicit two-stage strict PPT adversary (`idStepBreakAdversary`)
+achieving success probability at least `1 / 2` at every parameter `n` (confirming that the
+`OneWayPermutation` hypothesis is essential).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.NaorYungUOWHF
 
@@ -40,18 +48,6 @@ example :
     (y₀ := [true, false, true, false])
     (y₁ := [true, true, true, true])
     ⟨1, by decide, rfl⟩ rfl rfl (by decide) rfl
-
-/-- Concrete `KeyedCompressionFamily` instantiated from `naorYungCompression` on `f = id`. -/
-def idNaorYungCompression : KeyedCompressionFamily :=
-  naorYungCompression ComputableInPolyTime.id'
-
-/-- Concrete `KeyedHashFamily` instantiated from `naorYungHash` on `f = id`. -/
-def idNaorYungHash : KeyedHashFamily :=
-  naorYungHash ComputableInPolyTime.id'
-
-example (n : ℕ) (K msg : List Bool) (hK : K.length = (n + 1) * ((n + 1) * (n + 2))) :
-    (idNaorYungHash.eval n K msg).length = n + 1 :=
-  idNaorYungHash.length_eq n K msg hK
 
 -- Concrete 2-step compression collision at `n = 1` (`blockLen 1 = 2`, `2 * blockLen 1 = 4`,
 -- `keyLen 1 = 6` with `δ₀ = [true, false, true]` and `δ₁ = [false, true, false]`):
@@ -79,11 +75,11 @@ example :
 
 /-- Explicit two-stage strict PPT adversary breaking `naorYungStep id`: Stage 1 commits to
 `0^{n+2}` and Stage 2 outputs the sampled key `δ` itself (`= 0^{n+2} ⊕ δ`). -/
-def idStepBreakAdversary : TargetCollisionFinder where
+private def idStepBreakAdversary : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find _ _ δ := pure δ
 
-theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
+private theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
   choose := by
     dsimp only [idStepBreakAdversary]
     ppt
@@ -91,17 +87,10 @@ theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
     dsimp only [idStepBreakAdversary]
     ppt
 
--- Plain `IsPPT` / `IsPPTOn` certificates for `naorYungStepInverter` and `naorYungCascadeAdversary`:
-example : IsPPT encBits (naorYungStepInverter id idStepBreakAdversary) :=
-  isPPT_naorYungStepInverter ComputableInPolyTime.id' isPPT_idStepBreakAdversary
-
-example : (naorYungCascadeAdversary id idStepBreakAdversary).IsPPT :=
-  isPPT_naorYungCascadeAdversary ComputableInPolyTime.id' isPPT_idStepBreakAdversary
-
 /-- When `f = id` (which is invertible in polynomial time and therefore not one-way),
 `naorYungStep id` is not target collision-resistant: `idStepBreakAdversary` succeeds whenever the
 first bit of `δ` is `true`, which occurs with probability `1 / 2` at every parameter `n`. -/
-theorem not_targetCollisionResistantOn_naorYungStep_id :
+private theorem not_targetCollisionResistantOn_naorYungStep_id :
     ¬ TargetCollisionResistantOn (fun n => n + 2) (naorYungStep id)
       (fun n w => w.length == n + 2) := by
   have hc : (1 / 2 : ℝ≥0) ≠ 0 := by norm_num
@@ -199,13 +188,25 @@ theorem not_targetCollisionResistantOn_naorYungStep_id :
   rw [← hhalf_toNNReal]
   exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) heval_ge
 
--- Main `OneWayPermutation` endpoints type-check cleanly:
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    (naorYungHash hf.oneWay.polyTime).TargetCollisionResistant :=
-  hf.targetCollisionResistant_naorYungHash
+-- Kernel unfolding checks via ordinary `import` (without `import all`) for
+-- `NaorYungUOWHF.Concrete`:
+example (f : List Bool → List Bool) (maxBlocks : ℕ → ℕ) (adversary : TargetCollisionFinder) :
+    naorYungHashInverter f maxBlocks adversary =
+      naorYungStepInverter f
+        (naorYungCascadeAdversary f
+          (uowhfTreeAdversary (naorYungCompressionEval f)
+            (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks adversary)) := rfl
 
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    ∃ H : KeyedHashFamily, H.TargetCollisionResistant :=
-  hf.exists_targetCollisionResistant_keyedHashFamily
+example (f inv : List Bool → List Bool) (n : ℕ) (s δ : List Bool) :
+    (naorYungStepInvertBreak f inv).choose n = pure (List.replicate (n + 2) false, []) ∧
+      (naorYungStepInvertBreak f inv).find n s δ =
+        pure (inv (BitString.listXor (n + 2) [f (List.replicate (n + 2) false), δ])) :=
+  ⟨rfl, rfl⟩
+
+example (n : ℕ) (s δ : List Bool) :
+    naorYungStepHeadFlipFinder.choose n = pure (List.replicate (n + 2) false, []) ∧
+      naorYungStepHeadFlipFinder.find n s δ =
+        pure (flipHeadBit (List.replicate (n + 2) false)) :=
+  ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.NaorYungUOWHF

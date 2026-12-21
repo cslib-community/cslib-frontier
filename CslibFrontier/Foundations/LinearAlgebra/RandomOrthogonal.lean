@@ -12,6 +12,8 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
@@ -21,8 +23,6 @@ import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Random vectors orthogonal to a fixed string determine it
@@ -75,9 +75,8 @@ private theorem prod_one_sub_inv_two_pow_ge (m : ℕ) (hm : 1 ≤ m) :
       rw [sub_nonneg, div_le_one (by positivity)]
       exact one_le_pow₀ (by norm_num)
     have hy : (1 : ℝ) / 2 ^ (m + 1) ≤ 1 / 4 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num), one_mul, one_mul]
-      calc (4 : ℝ) = 2 ^ 2 := by norm_num
-        _ ≤ 2 ^ (m + 1) := pow_le_pow_right₀ (by norm_num) (by omega)
+      have : (1 : ℝ) ≤ m := by exact_mod_cast hm
+      real_log
     calc 1 / 4 + 1 / (2 : ℝ) ^ (m + 1 + 1)
         ≤ (1 / 4 + 1 / 2 ^ (m + 1)) * (1 - 1 / 2 ^ (m + 1)) := by
           have h2 : (1 : ℝ) / 2 ^ (m + 1 + 1) = 1 / 2 ^ (m + 1) / 2 := by
@@ -177,14 +176,9 @@ theorem one_div_four_le_card_determines_div_card {a : Fin n → ZMod 2} (ha : a 
     suffices ∀ x ∈ Submodule.span (ZMod 2) (Set.range s.val), (x : Fin n → ZMod 2) ⬝ᵥ w = 0 from
       this ⟨v, hv⟩ (s.property.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, hK]) ▸
         Submodule.mem_top)
-    intro x hx
-    induction hx using Submodule.span_induction with
-    | mem _ hx =>
-      rcases hx with ⟨i, rfl⟩
-      exact hw i
-    | zero => simp
-    | add _ _ _ _ hx hy => simp [add_dotProduct, hx, hy]
-    | smul _ _ _ hx => simp [smul_dotProduct, hx]
+    exact fun x hx => ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_image.2 (Set.forall_mem_range.2 hw))
+      (Submodule.apply_mem_span_image_of_mem_span K.subtype hx)
   rw [hall, le_div_iff₀ (by positivity)]
   refine le_trans ?_ (Nat.cast_le.2 hgood)
   rw [Nat.cast_prod, Fin.prod_univ_eq_prod_range (fun i => ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ))]

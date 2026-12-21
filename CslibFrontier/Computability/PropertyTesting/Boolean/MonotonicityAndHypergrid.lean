@@ -21,6 +21,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Algebra.BigOperators.EraseTwo
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -68,6 +69,7 @@ public section
 namespace Cslib
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (sum_eq_add_add_sum_erase_erase)
 open scoped BigOperators
 
 namespace PosetMonotonicity
@@ -658,20 +660,19 @@ private theorem acceptProb_repeatAll_le_one_third_of_reject_ge {α R Q β : Type
   have hkp : 2 ≤ (k : ℝ) * p := h2.trans (mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg k))
   linarith
 
-/-- **Sharp violated-edge fraction lower bound `2 ε / n ≤ violatedEdgeFraction f`**. -/
-theorem two_mul_div_card_le_violatedEdgeFraction {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **Sharp violated-edge fraction lower bound `2 ε / n ≤ violatedEdgeFraction f`** on a nonempty
+coordinate type `ι`. -/
+theorem two_mul_div_card_le_violatedEdgeFraction [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) : 2 * ε / Fintype.card ι ≤ violatedEdgeFraction f := by
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with h0 | hpos
-  · simp only [h0, Nat.cast_zero, div_zero, violatedEdgeFraction_nonneg]
-  · have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 hpos
-    have hd : (distMonotone f : ℝ) ≤ ∑ i : ι, (#(violatedEdges f i) : ℝ) := by
-      exact_mod_cast distMonotone_le_sum_violatedEdges f
-    have hrel : 2 * relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
-      rw [relDistMonotone_eq, violatedEdgeFraction_eq, mul_div_assoc', mul_div_assoc',
-        mul_div_mul_left _ _ hn.ne']
-      gcongr
-    rw [div_le_iff₀ hn, mul_comm]
-    linarith
+  have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
+  have hd : (distMonotone f : ℝ) ≤ ∑ i : ι, (#(violatedEdges f i) : ℝ) := by
+    exact_mod_cast distMonotone_le_sum_violatedEdges f
+  have hrel : 2 * relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
+    rw [relDistMonotone_eq, violatedEdgeFraction_eq, mul_div_assoc', mul_div_assoc',
+      mul_div_mul_left _ _ hn.ne']
+    gcongr
+  rw [div_le_iff₀ hn, mul_comm]
+  linarith
 
 /-- **Sharp `⌈n / ε⌉₊`-trial edge tester soundness** (`Fintype.card ι ≤ ε * k`). -/
 theorem acceptProb_repeatAll_edgeTest_sharp_le_one_third {f : (ι → Bool) → Bool} {ε : ℝ}
@@ -1104,7 +1105,7 @@ private theorem sortGridLine_swapGrid {ι : Type*} [DecidableEq ι] {m : ℕ}
   have hcount : #(univ.filter (fun c : Fin m => swapGrid i a b f (update x i c) = false)) =
       #(univ.filter (fun c : Fin m => f (update x i c) = false)) := by
     simp only [Finset.card_filter]
-    rw [Fintype.sum_eq_add_add_sum_erase_erase hab, Fintype.sum_eq_add_add_sum_erase_erase hab]
+    rw [sum_eq_add_add_sum_erase_erase hab, sum_eq_add_add_sum_erase_erase hab]
     congr 1
     · simp only [swapGrid, update_self, update_idem, ↓reduceIte, hab.symm]
       cases f (update x i a) <;> cases f (update x i b) <;> rfl
@@ -1161,7 +1162,7 @@ private theorem gridBinSearchViolCount_swapGrid_le {ι : Type*} [Fintype ι] [De
     simp only [hjval]
   rw [hsum (swapGrid i a b f), hsum f]
   refine Finset.sum_le_sum fun x' _ => ?_
-  rw [Fintype.sum_eq_add_add_sum_erase_erase hab, Fintype.sum_eq_add_add_sum_erase_erase hab]
+  rw [sum_eq_add_add_sum_erase_erase hab, sum_eq_add_add_sum_erase_erase hab]
   refine Nat.add_le_add ?_ (Finset.sum_le_sum fun c hc => le_of_eq ?_)
   · have hfa : (fun t => swapGrid i a b f (update (e.symm (a, x')) j t)) =
         fun t => f (update (e.symm (a, x')) j t) && f (update (e.symm (b, x')) j t) := by
@@ -1207,8 +1208,8 @@ private theorem gridPotential_swapGrid_lt {ι : Type*} [Fintype ι] [DecidableEq
       (∑ c : Fin m, if swapGrid i a b f (e.symm (c, x')) = false then c.val else 0) ≤
         ∑ c : Fin m, if f (e.symm (c, x')) = false then c.val else 0 := by
     intro x'
-    rw [Fintype.sum_eq_add_add_sum_erase_erase hab.ne,
-      Fintype.sum_eq_add_add_sum_erase_erase hab.ne]
+    rw [sum_eq_add_add_sum_erase_erase hab.ne,
+      sum_eq_add_add_sum_erase_erase hab.ne]
     refine Nat.add_le_add ?_ (le_of_eq (Finset.sum_congr rfl fun c hc => ?_))
     · simp only [swapGrid, e, Equiv.funSplitAt_symm_apply, ↓reduceDIte, ↓reduceIte, hab.ne',
         update_funSplitAt_symm_self]
@@ -1221,7 +1222,7 @@ private theorem gridPotential_swapGrid_lt {ι : Type*} [Fintype ι] [DecidableEq
       simp [swapGrid, e, hca, hcb]
   let x₀' : {k : ι // k ≠ i} → Fin m := (e x₀).2
   refine Finset.sum_lt_sum (fun x' _ => hle x') ⟨x₀', mem_univ _, ?_⟩
-  rw [Fintype.sum_eq_add_add_sum_erase_erase hab.ne, Fintype.sum_eq_add_add_sum_erase_erase hab.ne]
+  rw [sum_eq_add_add_sum_erase_erase hab.ne, sum_eq_add_add_sum_erase_erase hab.ne]
   have htail : ∑ c ∈ (univ.erase a).erase b,
       (if swapGrid i a b f (e.symm (c, x₀')) = false then c.val else 0) =
       ∑ c ∈ (univ.erase a).erase b, (if f (e.symm (c, x₀')) = false then c.val else 0) := by
@@ -1498,12 +1499,7 @@ theorem hypergridMonoTest_complete_and_sound {ι : Type*} [Fintype ι] [Decidabl
     (∀ f : (ι → Fin m) → Bool, ∀ ε : ℝ, 0 < ε → ε ≤ relDistMonotoneGrid f →
       4 * (Fintype.card ι : ℝ) * (Nat.clog 2 m : ℝ) ≤ ε * (k : ℝ) →
       ((hypergridMonoTest ι m).repeatAll k).acceptProb f ≤ 1 / 3) := by
-  have hclog_pos : 0 < Nat.clog 2 m := by
-    by_contra h
-    have h0 : Nat.clog 2 m = 0 := by omega
-    have := Nat.le_pow_clog (by norm_num : 1 < 2) m
-    rw [h0] at this
-    omega
+  have hclog_pos : 0 < Nat.clog 2 m := by nat_log
   have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
   have : Nonempty (Fin (Nat.clog 2 m)) := ⟨⟨0, hclog_pos⟩⟩
   constructor

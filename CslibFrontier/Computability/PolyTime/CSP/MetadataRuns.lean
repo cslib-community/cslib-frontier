@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.MetadataRuns
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryGroup
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
-import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -82,9 +81,9 @@ private def sizeParameter (encRel : Rel ↪ List Bool) (p : State Rel × List �
 
 private theorem sizeParameter_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p => (encStateMetadata encRel p).length) (sizeParameter encRel) := by
-  have hm := (computableInPolyTime_length_vars encRel encNat).comp
-    (encState_body_polyTime encRel (ComputableInPolyTime.fst (encState encRel) (encList encNat)))
-  growth_poly [fun F => (CSP.vars_length_eq_occurrences (F := F)).symm]
+  have hm := encState_body_occurrences_length_polyTime encRel
+    (ComputableInPolyTime.fst (encState encRel) (encList encNat))
+  growth_poly
 
 private theorem resource_size (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ)
     (J : State Rel) (h : resource p.1 J) :

@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 # What Arthur computes in the protocol of Murray and Williams, Theorem 3.1
 
 On an instance `x` of length `n ≥ 2` and proof and coins of the right lengths, with the advice
-the binary digits of a number `a ≤ instBound c n`, Arthur's verdict (`Protocol.arthur`) is the
+the binary digits of a number `a ≤ instBound r c n`, Arthur's verdict (`Protocol.arthur`) is the
 conjunction of
 
 * `semValid`: `a` is the largest advice, or the word `x` stripped of its leading `true`s is no
@@ -47,42 +47,43 @@ open Turing.MultiTapeTM Cslib
 namespace Cslib.Complexity.EasyWitness.QuasiPoly.Protocol
 
 /-- The instance of `K` that Arthur checks, at advice `a` (the semantic form of `instWord`). -/
-def semInst (f : List Bool → List Bool) (c : ℕ) (x : List Bool) (a : ℕ) : List Bool :=
-  if a = instBound c x.length then
-    List.replicate (instBound c x.length - (f (x ++ List.replicate (padLen x.length) true)).length)
-      true ++ f (x ++ List.replicate (padLen x.length) true)
+def semInst (f : List Bool → List Bool) (r c : ℕ) (x : List Bool) (a : ℕ) : List Bool :=
+  if a = instBound r c x.length then
+    List.replicate (instBound r c x.length -
+        (f (x ++ List.replicate (padLen r x.length) true)).length) true ++
+      f (x ++ List.replicate (padLen r x.length) true)
   else List.replicate (a - (x.dropWhile (· = true)).length) true ++ x.dropWhile (· = true)
 
 /-- The advice `a` is the largest, or the stripped word fits in it. -/
-def semValid (c : ℕ) (x : List Bool) (a : ℕ) : Prop :=
-  a = instBound c x.length ∨ (x.dropWhile (· = true)).length ≤ a
+def semValid (r c : ℕ) (x : List Bool) (a : ℕ) : Prop :=
+  a = instBound r c x.length ∨ (x.dropWhile (· = true)).length ≤ a
 
-instance (c : ℕ) (x : List Bool) (a : ℕ) : Decidable (semValid c x a) := by
+instance (r c : ℕ) (x : List Bool) (a : ℕ) : Decidable (semValid r c x a) := by
   unfold semValid
   infer_instance
 
-/-- **Arthur's verdict** on an instance of length at least `2`, advice `a ≤ instBound c n`, and
+/-- **Arthur's verdict** on an instance of length at least `2`, advice `a ≤ instBound r c n`, and
 a proof and coins of the right lengths. -/
-theorem arthur_eq (f : List Bool → List Bool) (c d : ℕ) (q : Polynomial ℕ)
-    (chk : List Bool × List Bool × List Bool → Bool) {x π ρ : List Bool} {a : ℕ}
-    (hn : 2 ≤ x.length) (hπ : π.length = proofLen c x.length)
-    (hρ : ρ.length = coinLen c d x.length) (ha : a ≤ instBound c x.length) :
-    arthur f c d q chk ⟨x, a.bits, π, ρ⟩ =
-      (decide (semValid c x a) &&
-        chk (semInst f c x a, delimit (undelimit π),
-          ρ.take (q.eval (semInst f c x a).length))) := by
-  have hS : instBound c x.length ≤ π.length := hπ ▸ instBound_le_proofLen hn
-  have hP : padLen x.length ≤ π.length := (padLen_le_instBound c _).trans hS
-  have hpad : padCount ⟨x, a.bits, π, ρ⟩ = padLen x.length := min_eq_right hP
-  have htop : topCount c ⟨x, a.bits, π, ρ⟩ = instBound c x.length := min_eq_right hS
+theorem arthur_eq (f : List Bool → List Bool) (r c d : ℕ) (q : Polynomial ℕ)
+    (chk : List Bool × List Bool × List Bool → Bool) {x π ρ : List Bool} {a : ℕ} (hr : r ≠ 0)
+    (hn : 2 ≤ x.length) (hπ : π.length = proofLen r c x.length)
+    (hρ : ρ.length = coinLen r c d x.length) (ha : a ≤ instBound r c x.length) :
+    arthur f r c d q chk ⟨x, a.bits, π, ρ⟩ =
+      (decide (semValid r c x a) &&
+        chk (semInst f r c x a, delimit (undelimit π),
+          ρ.take (q.eval (semInst f r c x a).length))) := by
+  have hS : instBound r c x.length ≤ π.length := hπ ▸ instBound_le_proofLen hr hn
+  have hP : padLen r x.length ≤ π.length := (padLen_le_instBound r c _).trans hS
+  have hpad : padCount r ⟨x, a.bits, π, ρ⟩ = padLen r x.length := min_eq_right hP
+  have htop : topCount r c ⟨x, a.bits, π, ρ⟩ = instBound r c x.length := min_eq_right hS
   have hlow : lowCount ⟨x, a.bits, π, ρ⟩ = a := by
     simp only [lowCount, adviceVal, ofBits_bits]
     exact min_eq_right (ha.trans hS)
-  have hpass : passes c d ⟨x, a.bits, π, ρ⟩ = true := by
+  have hpass : passes r c d ⟨x, a.bits, π, ρ⟩ = true := by
     simp [passes, hn, hπ, hρ, adviceVal, ha]
-  have hinst : instWord f c ⟨x, a.bits, π, ρ⟩ = semInst f c x a := by
+  have hinst : instWord f r c ⟨x, a.bits, π, ρ⟩ = semInst f r c x a := by
     simp only [instWord, semInst, isTop, hlow, htop, reduced, hpad, stripped, beq_iff_eq]
-  have hvalid : wellFormed c ⟨x, a.bits, π, ρ⟩ = decide (semValid c x a) := by
+  have hvalid : wellFormed r c ⟨x, a.bits, π, ρ⟩ = decide (semValid r c x a) := by
     simp [wellFormed, isTop, hlow, htop, stripped, semValid, beq_eq_decide]
   simp only [arthur, hpass, hvalid, hinst, Bool.true_and, coins, checkWord]
 
@@ -103,9 +104,9 @@ private theorem eq_replicate_append_dropWhile (x : List Bool) :
         List.cons_append, ← ih]
 
 /-- The instance has length `a`. -/
-theorem semInst_length (f : List Bool → List Bool) (c : ℕ) {x : List Bool} {a : ℕ}
-    (hR : (f (x ++ List.replicate (padLen x.length) true)).length ≤ instBound c x.length)
-    (hv : semValid c x a) : (semInst f c x a).length = a := by
+theorem semInst_length (f : List Bool → List Bool) (r c : ℕ) {x : List Bool} {a : ℕ}
+    (hR : (f (x ++ List.replicate (padLen r x.length) true)).length ≤ instBound r c x.length)
+    (hv : semValid r c x a) : (semInst f r c x a).length = a := by
   unfold semInst
   split_ifs with h
   · simp only [List.length_append, List.length_replicate]
@@ -117,10 +118,10 @@ theorem semInst_length (f : List Bool → List Bool) (c : ℕ) {x : List Bool} {
 
 /-- The instance of `K` is in `K` exactly when `x` is in the diagonal language (through the
 reduction `f`) at the largest advice, and when `x` is in `K` otherwise. -/
-theorem semInst_mem {K : Language Bool} (hK : Structured K) (f : List Bool → List Bool) (c : ℕ)
+theorem semInst_mem {K : Language Bool} (hK : Structured K) (f : List Bool → List Bool) (r c : ℕ)
     (x : List Bool) (a : ℕ) :
-    semInst f c x a ∈ K ↔
-      if a = instBound c x.length then f (x ++ List.replicate (padLen x.length) true) ∈ K
+    semInst f r c x a ∈ K ↔
+      if a = instBound r c x.length then f (x ++ List.replicate (padLen r x.length) true) ∈ K
       else x ∈ K := by
   unfold semInst
   split_ifs with h

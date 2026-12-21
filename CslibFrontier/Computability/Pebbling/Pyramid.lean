@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Pebbling.Blocking
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Algebra.Ring.Parity
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Black pebbling of pyramids
@@ -183,8 +183,9 @@ theorem PyramidVertex.le_of_blackPebblable {h s : ℕ} {v : PyramidVertex h} (hv
 
 /-- The black pebbling price of a vertex of `Π_h` at level `k ≥ 1` is `k + 2`. -/
 theorem blackPebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level ≠ 0) :
-    blackPebblingPrice (pyramid h) v = v.level + 2 :=
-  blackPebblingPrice_eq (blackPebblable_pyramid v) fun _ => PyramidVertex.le_of_blackPebblable hv
+    blackPebblingPrice (pyramid h) v = v.level + 2 := by
+  exact_mod_cast blackPebblingPrice_eq (blackPebblable_pyramid v) fun _ =>
+    PyramidVertex.le_of_blackPebblable hv
 
 /-- **Cook's theorem.** The pyramid of height `h ≥ 1` has black pebbling price `h + 2`. -/
 theorem blackPebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :
@@ -389,10 +390,8 @@ theorem PyramidVertex.nodup_vertices (h : ℕ) : (PyramidVertex.vertices h).Nodu
 
 /-- Exact vertex count of `PyramidVertex.vertices h`: `(h + 1) * (h + 2) / 2`. -/
 theorem PyramidVertex.length_vertices (h : ℕ) :
-    (PyramidVertex.vertices h).length = (h + 1) * (h + 2) / 2 := by
-  have hto : (PyramidVertex.vertices h).toFinset = Finset.univ :=
-    Finset.eq_univ_iff_forall.mpr fun v => List.mem_toFinset.mpr (PyramidVertex.mem_vertices h v)
-  rw [← List.toFinset_card_of_nodup (PyramidVertex.nodup_vertices h), hto, Finset.card_univ,
-    PyramidVertex.card]
+    (PyramidVertex.vertices h).length = (h + 1) * (h + 2) / 2 :=
+  ((PyramidVertex.nodup_vertices h).length_eq_card_of_forall_mem
+    (PyramidVertex.mem_vertices h)).trans (PyramidVertex.card h)
 
 end Cslib.Pebbling

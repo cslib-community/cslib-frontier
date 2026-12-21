@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 import CslibFrontier.Crypto.Protocols.MAC.OneTime
 import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -20,7 +19,7 @@ import CslibFrontier.Tactic.Negligible
 This module lifts the masked-DUF one-time MAC theorem
 (`CslibFrontier/Crypto/Protocols/MAC/OneTime.lean`, [BonehShoup2023], Lemma 7.11 and Theorem
 7.12), polynomial-evaluation hashes (`CslibFrontier/Crypto/Protocols/MAC/PolynomialEvaluation.lean`,
-[KatzLindell2020], Theorem 4.17 and Exercise 4.22), and GHASH
+[KatzLindell2020], Theorem 4.17 and Exercise 4.22, locator not verified), and GHASH
 (`CslibFrontier/Crypto/Protocols/MAC/GHASH.lean`, [BonehShoup2023], Section 9.7) into concrete
 `Game.SuccWithin` security theorems, non-vacuity refutations, and growing-family asymptotic
 recoveries.
@@ -30,7 +29,8 @@ recoveries.
 1. **Masked-DUF one-time MAC (`Game.SuccWithin`)**:
    * `succWithin_forgeExperiment_add_uniform_of_duf`: combined Boneh–Shoup Lemma 7.11 + Theorem
      7.12 (`IsDeltaUniversalHash` + uniform pad mask → `Game.SuccWithin` in `forgeExperiment`).
-2. **Polynomial-evaluation MACs ([KatzLindell2020], Theorem 4.17 & Exercise 4.22)**:
+2. **Polynomial-evaluation MACs ([KatzLindell2020], Theorem 4.17 & Exercise 4.22, locator not
+   verified)**:
    * `succWithin_oneTime_polyEvalHash`, `succWithin_randomNonceStrong_polyEvalHash`: concrete
      `ℓ n / |F n|` (one-time) and `+ Q.choose 2 / |N n|` (ideal randomized-nonce random-function
      model) security for `PolynomialEvaluation.hash`.
@@ -38,7 +38,8 @@ recoveries.
      recovery under eventually polynomially bounded query schedules in the ideal random-function
      model.
    * `not_succWithin_oneTime_constantTermHash`, `not_succWithin_oneTime_fixedTopHash_zeroLen`,
-     `not_succWithin_oneTime_ascendingHash_zeroLen`: concrete Exercise 4.22 refutations.
+     `not_succWithin_oneTime_ascendingHash_zeroLen`: concrete Exercise 4.22 (locator not verified)
+     refutations.
 3. **GHASH (`Game.SuccWithin`, [BonehShoup2023], Section 9.7)**:
    * `succWithin_nonceStrong_ghashBits`, `succWithin_randomNonceStrong_ghashBits`: concrete ideal
      (truly random pad function) `ℓ n / 2 ^ (w n)` and randomized-nonce `Game.SuccWithin` bounds
@@ -51,7 +52,7 @@ recoveries.
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 4.5.2 (Theorem 4.17) and Exercise 4.22.
+  Section 4.5.2 (Theorem 4.17) and Exercise 4.22 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 7.6 (Lemma 7.11, Theorem 7.12) and Section 9.7 (GHASH / GCM).
 -/
@@ -61,7 +62,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.Probability Cslib.Crypto.Protocols.CarterWegman
-open scoped NNReal ENNReal
+open scoped NNReal
 
 /-! ### Section 1: Concrete `Game.SuccWithin` Security for Masked-DUF MACs -/
 
@@ -70,9 +71,9 @@ section OneTimeConcrete
 private theorem isDeltaUniversalHash_coe_div {K M Y : Type} [Fintype K] [Nonempty K] [AddGroup Y]
     {hash : K → M → Y} {ℓ : ℕ}
     (h : IsDeltaUniversalHash (PMF.uniformOfFintype K) hash
-      ((ℓ : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞))) :
+      ((ℓ : ENNReal) / (Fintype.card K : ENNReal))) :
     IsDeltaUniversalHash (PMF.uniformOfFintype K) hash
-      (((ℓ : ℝ≥0) / (Fintype.card K : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+      (((ℓ : ℝ≥0) / (Fintype.card K : ℝ≥0) : ℝ≥0) : ENNReal) := by
   simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := K))),
     ENNReal.coe_natCast] using h
 
@@ -91,9 +92,9 @@ theorem succWithin_forgeExperiment_add_uniform_of_duf {K M Y : ℕ → Type}
           (Signer.ofSign (fun (key : K n × Y n) m => pure (H n key.1 m + key.2))).oneTime
           (fun _ (key : K n × Y n) m t => decide (H n key.1 m + key.2 = t)) freshPair (A n)))
       (fun _ (_ : Unit) _ => True)
-      (fun n _ => ε n) := fun n _ A _ => by
-  ennreal_to_nnreal [Game.succProbability] using
-    forgeExperiment_hash_freshPair_le (UHF.isPairwiseUnpredictable_add_uniform (h n)) (A n)
+      (fun n _ => ε n) := fun n _ A _ =>
+  NNReal.coe_le_coe.mp
+    (forgeExperiment_hash_freshPair_le (UHF.isPairwiseUnpredictable_add_uniform (h n)) (A n))
 
 end OneTimeConcrete
 
@@ -106,7 +107,8 @@ open PolynomialEvaluation
 variable {F : ℕ → Type} [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
 
 /-- **Concrete one-time Carter–Wegman security for `PolynomialEvaluation.hash`**
-([KatzLindell2020], Theorem 4.17): `ℓ n / |F n|` for any injective length encoding. -/
+([KatzLindell2020], Theorem 4.17, locator not verified): `ℓ n / |F n|` for any injective length
+encoding. -/
 theorem succWithin_oneTime_polyEvalHash (ℓ : ℕ → ℕ)
     (encodeLength : ∀ n, Fin (ℓ n) → F n)
     (hencode : ∀ n, Function.Injective (encodeLength n)) :
@@ -176,8 +178,9 @@ private theorem not_succWithin_oneTime_nilSingleton (ℓ : ℕ → ℕ) (hℓpos
     ⟨[], by simp; omega⟩ ⟨[x], by simpa using h1⟩ (by simp) d hdiff hlt
 
 /-- **Concrete non-vacuity refutation for `constantTermHash`** ([KatzLindell2020], Exercise
-4.22(b)): for `1 < ℓ n` and any length encoding, querying `[]` and forging `[0]` with tag shift
-`encodeLength n 1 - encodeLength n 0` succeeds with probability `1`, refuting any bound `< 1`. -/
+4.22(b), locator not verified): for `1 < ℓ n` and any length encoding, querying `[]` and forging
+`[0]` with tag shift `encodeLength n 1 - encodeLength n 0` succeeds with probability `1`, refuting
+any bound `< 1`. -/
 theorem not_succWithin_oneTime_constantTermHash (ℓ : ℕ → ℕ) (hℓpos : ∀ k, 0 < ℓ k)
     (encodeLength : ∀ n, Fin (ℓ n) → F n)
     {n : ℕ} (h1 : 1 < ℓ n) {ε : ℕ → Unit → ℝ≥0} (hlt : ε n () < 1) :
@@ -191,8 +194,9 @@ theorem not_succWithin_oneTime_constantTermHash (ℓ : ℕ → ℕ) (hℓpos : �
   simp [constantTermHash, coefficients]
 
 /-- **Concrete non-vacuity refutation for `fixedTopHash` when `encodeLength n 1 = 0`**
-([KatzLindell2020], Exercise 4.22(a), negative part): `[]` and `[encodeLength n 0]` collide under
-every key, so `oneTimeDiffForger` wins `oneTimeGame` with probability `1`. -/
+([KatzLindell2020], Exercise 4.22(a), negative part, locator not verified): `[]` and
+`[encodeLength n 0]` collide under every key, so `oneTimeDiffForger` wins `oneTimeGame` with
+probability `1`. -/
 theorem not_succWithin_oneTime_fixedTopHash_zeroLen (ℓ : ℕ → ℕ) (hℓpos : ∀ k, 0 < ℓ k)
     (encodeLength : ∀ n, Fin (ℓ n) → F n)
     {n : ℕ} (h1 : 1 < ℓ n) (hzero : encodeLength n ⟨1, h1⟩ = 0)
@@ -209,8 +213,8 @@ theorem not_succWithin_oneTime_fixedTopHash_zeroLen (ℓ : ℕ → ℕ) (hℓpos
   ring
 
 /-- **Concrete non-vacuity refutation for `ascendingHash` when `encodeLength n 1 = 0`**
-([KatzLindell2020], Exercise 4.22(c), negative part): `[]` and `[encodeLength n 0]` collide under
-every key, refuting any bound `< 1`. -/
+([KatzLindell2020], Exercise 4.22(c), negative part, locator not verified): `[]` and
+`[encodeLength n 0]` collide under every key, refuting any bound `< 1`. -/
 theorem not_succWithin_oneTime_ascendingHash_zeroLen (ℓ : ℕ → ℕ) (hℓpos : ∀ k, 0 < ℓ k)
     (encodeLength : ∀ n, Fin (ℓ n) → F n)
     {n : ℕ} (h1 : 1 < ℓ n) (hzero : encodeLength n ⟨1, h1⟩ = 0)
@@ -254,7 +258,7 @@ private theorem isDeltaUniversalHash_ghashBits_nnreal {F X : Type} [Field F] {w 
     (hlast : ∀ x x', (enc x).getLastD 0 = (enc x').getLastD 0 → (enc x).length = (enc x').length)
     (hlen : ∀ x, (enc x).length ≤ ℓ) :
     IsDeltaUniversalHash (PMF.uniformOfFintype (BitString w))
-      (fun k x => ghashBits e k (enc x)) (((ℓ : ℝ≥0) / (2 : ℝ≥0) ^ w : ℝ≥0) : ℝ≥0∞) := by
+      (fun k x => ghashBits e k (enc x)) (((ℓ : ℝ≥0) / (2 : ℝ≥0) ^ w : ℝ≥0) : ENNReal) := by
   simpa only [ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
     ENNReal.coe_ofNat] using isDeltaUniversalHash_ghashBits e enc hinj hlast hlen
 

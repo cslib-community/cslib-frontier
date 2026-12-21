@@ -14,9 +14,8 @@ public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -86,7 +85,9 @@ Kolmogorov complexity `Cslib.Kolmogorov.levinKt` ($\mathrm{Kt}$):
   `Cslib.Kolmogorov.levinKtNat_le_iff_exists_runFor_two_pow`: exponential-step witness
   characterization of $\mathrm{Kt}(x) \le k$.
 * `Cslib.Kolmogorov.exists_length_add_clog_eq_levinKt`,
-  `Cslib.Kolmogorov.exists_length_add_clog_eq_levinKtNat`: existence of an optimal `Kt`-witness.
+  `Cslib.Kolmogorov.exists_length_add_clog_eq_levinKtNat`,
+  `Cslib.Kolmogorov.exists_levinKt_take_le`: existence of an optimal `Kt`-witness and prefix
+  compression under `levinKt`.
 * `Cslib.Kolmogorov.plain_lt_of_levinKtNat_witness_two_pow_lt`,
   `Cslib.Kolmogorov.encard_setOf_forall_optimal_levinKt_two_pow_lt`,
   `Cslib.Kolmogorov.two_pow_lt_ncard_setOf_exists_optimal_levinKt_le_two_pow`:
@@ -143,12 +144,10 @@ theorem exists_length_add_clog_eq_levinKtNat (x : List Bool) :
     ∃ (p : List Bool) (s : ℕ),
       0 < s ∧ x ∈ (universalTM.run p).runFor s ∧ p.length + Nat.clog 2 s = levinKtNat x := by
   obtain ⟨p, s, hp, hle⟩ := levinKt_le_natCast_iff.mp (natCast_levinKtNat x).symm.le
-  rcases Nat.eq_zero_or_pos s with rfl | hs
-  · simp [universalTM_runFor, universalTMRunFor_zero] at hp
-  refine ⟨p, s, hs, hp, le_antisymm hle (levinKtNat_le_iff.mpr ?_)⟩
-  refine (levinKt_le_timeBoundedAt_add s x).trans ?_
-  rw [Nat.cast_add]
-  exact add_le_add_left (etimeBoundedComplexity_le_length hp) _
+  refine ⟨p, s, Nat.pos_of_ne_zero fun hs => by simp [hs, universalTM_runFor] at hp, hp,
+    le_antisymm hle (levinKtNat_le_iff.mpr <| (levinKt_le_timeBoundedAt_add s x).trans <| by
+      simpa only [Nat.cast_add, timeBoundedAt] using
+        add_le_add_left (etimeBoundedComplexity_le_length hp) _)⟩
 
 /-- Every string `x` admits an optimal `Kt`-witness `(p, s)` in `ℕ∞` with `0 < s`,
 `x ∈ (universalTM.run p).runFor s`, and `(p.length + Nat.clog 2 s : ℕ) = levinKt x`. -/
@@ -427,16 +426,14 @@ theorem mem_noSet_iff_lt_levinKtNat {s₂ : ℕ → ℕ} {x : List Bool} :
 
 /-- When `s₁ n ≤ s₂ n` for all `n`, `GapMKtP.yesSet s₁` and `GapMKtP.noSet s₂` are disjoint. -/
 theorem disjoint_yesSet_noSet {s₁ s₂ : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) :
-    Disjoint (yesSet s₁) (noSet s₂) := by
-  refine Set.disjoint_left.mpr fun x hyes hno => ?_
-  have hle : levinKt x ≤ (s₂ x.length : ℕ∞) :=
-    hyes.trans (Nat.cast_le.mpr (hs x.length))
-  exact not_lt_of_ge hle hno
+    Disjoint (yesSet s₁) (noSet s₂) :=
+  Set.disjoint_left.mpr fun x hyes hno =>
+    not_lt_of_ge ((mem_MKtPAt_iff.mp hyes).trans (Nat.cast_le.mpr (hs x.length)))
+      (mem_noSet_iff.mp hno)
 
 /-- When `s₁ = s₂`, `GapMKtP.noSet s` is the complement of `MKtPAt s`. -/
-theorem noSet_eq_compl (s : ℕ → ℕ) : noSet s = (MKtPAt s)ᶜ := by
-  ext x
-  simp only [mem_noSet_iff, Set.mem_compl_iff, mem_MKtPAt_iff, not_le]
+theorem noSet_eq_compl (s : ℕ → ℕ) : noSet s = (MKtPAt s)ᶜ :=
+  Set.ext fun _ => by simp only [mem_noSet_iff, Set.mem_compl_iff, mem_MKtPAt_iff, not_le]
 
 end GapMKtP
 
@@ -456,13 +453,11 @@ variable {s₁ s₂ : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
 /-- The yes-instances of `GapMKtP s₁ s₂ hs` are `MKtPAt s₁`. -/
 @[simp]
 theorem yes_eq : (GapMKtP s₁ s₂ hs).yes = MKtPAt s₁ := by
-  ext
   rfl
 
 /-- The no-instances of `GapMKtP s₁ s₂ hs` are `GapMKtP.noSet s₂`. -/
 @[simp]
 theorem no_eq : (GapMKtP s₁ s₂ hs).no = noSet s₂ := by
-  ext
   rfl
 
 /-- With zero gap (`s₁ = s₂ = s`), `GapMKtP` is the decision problem `MKtPAt s` viewed as a promise
@@ -470,11 +465,41 @@ problem (`PromiseProblem.ofSet (MKtPAt s)`). -/
 @[simp]
 theorem id_eq (s : ℕ → ℕ) :
     GapMKtP s s (fun _ => le_rfl) = PromiseProblem.ofSet (MKtPAt s) := by
-  ext x
-  · rfl
-  · rw [no_eq, noSet_eq_compl]
-    rfl
+  ext x <;> simp [noSet_eq_compl]
 
 end GapMKtP
+
+/-- Prefix compression for Levin's `levinKt`: taking the first `n` bits of a string `y` with
+`levinKt y ≤ B` yields a `levinKt` bound linear in `B` and `n.size` up to logarithmic terms. -/
+theorem exists_levinKt_take_le :
+    ∃ (D_take c_take : ℕ), 1 ≤ D_take ∧
+      ∀ {y : List Bool} {n B : ℕ},
+        levinKt y ≤ B →
+        levinKt (y.take n) ≤ ((D_take + 3) * B + (D_take + 2) * n.size +
+          D_take * Nat.clog 2 (2 * n.size + 2 * B + 3) + c_take : ℕ) := by
+  obtain ⟨C, D, c, _, hD, htake⟩ := exists_timeBoundedAt_take_le
+  refine ⟨D, c + Nat.clog 2 C + 3 * D + 4, hD, fun {y n B} hlev => ?_⟩
+  obtain ⟨p, t_y, _, hp_run, hopt⟩ := exists_length_add_clog_eq_levinKtNat y
+  have hpB : p.length + Nat.clog 2 t_y ≤ B := hopt ▸ levinKtNat_le_iff.mpr hlev
+  have htb : timeBoundedAt t_y y ≤ B :=
+    timeBoundedAt_le_natCast_iff.mpr ⟨p, le_trans (Nat.le_add_right _ _) hpB, hp_run⟩
+  have hkB : Nat.clog 2 (t_y + 1) ≤ B + 1 := (Nat.clog_succ_le 2 t_y).trans (by omega)
+  let k_ty := Nat.clog 2 (t_y + 1)
+  let t_take := C * (2 ^ max n.size k_ty) ^ D * (2 * n.size + 2 * k_ty + B + 4) ^ D
+  have hclog_take : Nat.clog 2 t_take ≤
+      Nat.clog 2 C + D * max n.size k_ty + D * Nat.clog 2 (2 * n.size + 2 * k_ty + B + 4) := by
+    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
+    rw [pow_add, pow_add, mul_comm D, mul_comm D, pow_mul, pow_mul]
+    exact Nat.mul_le_mul (Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two C))
+      (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) D)
+  have hclog_arg : Nat.clog 2 (2 * n.size + 2 * k_ty + B + 4) ≤
+      Nat.clog 2 (2 * n.size + 2 * B + 3) + 2 :=
+    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr <| by
+      rw [pow_add]
+      have := Nat.le_pow_clog Nat.one_lt_two (2 * n.size + 2 * B + 3)
+      omega
+  have hmax : max n.size k_ty ≤ n.size + B + 1 := max_le (by omega) (by omega)
+  exact ((levinKt_le_timeBoundedAt_add t_take (y.take n)).trans
+    (add_le_add (htake htb) le_rfl)).trans (by exact_mod_cast (by nlinarith : _ ≤ _))
 
 end Cslib.Kolmogorov

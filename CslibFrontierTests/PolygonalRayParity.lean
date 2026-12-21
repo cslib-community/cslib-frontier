@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
-import CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
 Actual real-parameter and half-open endpoint tests. The drawing tests use genuine embeddings
@@ -143,13 +143,13 @@ example : ∃ u : ℂ, u ≠ 0 ∧ ∀ z : ℂ,
 -- the same local theorem. These statements assert no numerical-genus characterization.
 private abbrev LocalParity {G : Graph} (D : PolygonalDrawing G) (u : ℂ) : Prop :=
   ∀ x : Fin G.edges.length → Bool, G.VertexEven x → ∀ z : ℂ,
-    (∀ s : D.SegmentIndex, x s.1 = true →
+    (∀ s : D.SegmentIndex, x s.edge = true →
       z ∉ segment ℝ (u * D.segmentStart s) (u * D.segmentFinish s)) →
     ∀ᶠ w in nhds z,
       rayParity (fun s => u * D.segmentStart s) (fun s => u * D.segmentFinish s)
-          (fun s => x s.1) w =
+          (fun s => x s.edge) w =
         rayParity (fun s => u * D.segmentStart s) (fun s => u * D.segmentFinish s)
-          (fun s => x s.1) z
+          (fun s => x s.edge) z
 
 example (n : ℕ) : ∃ u : ℂ, u ≠ 0 ∧ LocalParity (PolygonalDrawing.star n) u :=
   (PolygonalDrawing.star_isEmbedding n).exists_rayParity_locally_constant

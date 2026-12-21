@@ -48,21 +48,15 @@ def filledEdgeComplex : AbstractSimplicialComplex (Fin 2) where
 
 /-- `filledEdgeComplex` is Whitehead-collapsible via the free-face pair `({1}, {0, 1})`. -/
 theorem filledEdgeComplex_whiteheadCollapsible : filledEdgeComplex.WhiteheadCollapsible := by
-  let V0 : AbstractSimplicialComplex (Fin 2) :=
-    ⟨{∅, {0}}, Finset.mem_insert_self ∅ {{0}}, fun {σ τ} hτ hστ => by
-      rcases Finset.mem_insert.1 hτ with rfl | hτ'
-      · rw [Finset.subset_empty.1 hστ]; exact Finset.mem_insert_self ∅ _
-      · rw [Finset.mem_singleton.1 hτ'] at hστ
-        rcases Finset.subset_singleton_iff.1 hστ with rfl | rfl
-        · exact Finset.mem_insert_self ∅ _
-        · exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩
-  refine WhiteheadCollapsible.collapse (Δ' := V0) (σ := {1}) (τ := {0, 1}) ?_ ?_
-    (WhiteheadCollapsible.vertex (0 : Fin 2))
-  · refine ⟨by decide, by decide, by decide, by decide, by decide, ?_⟩
-    have hall : ∀ η ∈ filledEdgeComplex.faces, ({1} : Finset (Fin 2)) ⊂ η → η = {0, 1} := by
-      decide
-    exact hall
-  · decide
+  refine WhiteheadCollapsible.collapse (Δ' := singleVertex (0 : Fin 2)) (σ := {1}) (τ := {0, 1})
+    ?_ (by decide) (WhiteheadCollapsible.vertex (0 : Fin 2))
+  exact
+    { mem_left := by decide
+      mem_right := by decide
+      nonempty := by decide
+      ssubset := by decide
+      card_sdiff := by decide
+      unique_coface := by decide }
 
 /-- Collapsibility of `filledEdgeComplex` forces `χ̃ = 0`, `β̃_k = 0` over `ZMod 2` and `ℚ`, and
 chain nilpotence `∂₀ * ∂₁ = 0`. -/
@@ -157,7 +151,9 @@ theorem wedgeCircleSphereComplex_witness :
     wedgeCircleSphereComplex_reducedBetti_two ℚ,
     not_whiteheadCollapsible_wedgeCircleSphereComplex,
     decisionTree_complexity_eq_card_of_reducedBetti_pos (ZMod 2)
-      (by rw [wedgeCircleSphereComplex_reducedBetti_one (ZMod 2)]; norm_num)⟩
+      (by
+        rw [wedgeCircleSphereComplex_reducedBetti_one (ZMod 2)]
+        norm_num)⟩
 
 /-- Per-input evasiveness on a concrete decision tree computing
 `wedgeCircleSphereComplex.outsideIndicator`. -/
@@ -201,13 +197,17 @@ theorem wedgeJoinSkeleton_persistence_witness :
 `wedgeJoinSkeleton m (m / 2)` at `s = 256, m = 4297064698`: a depth-`≤ 2` unbounded-fan-in circuit
 computing the indicator exists (via monotone DNF) and satisfies `2000000000 ≤ C.size`. -/
 theorem wedgeJoinSkeleton_ac0_depth2_half_nonvacuous :
-    ∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+    (∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
       C.Computes Unbounded.interpretation
         (single (wedgeJoinSkeleton 4297064698 (4297064698 / 2)).outsideIndicator) ∧
-      C.depth ≤ 2 ∧ 2000000000 ≤ C.size := by
-  obtain ⟨C, hC, hd⟩ :=
+      C.depth ≤ 2) ∧
+    ∀ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+      C.Computes Unbounded.interpretation
+        (single (wedgeJoinSkeleton 4297064698 (4297064698 / 2)).outsideIndicator) →
+      C.depth ≤ 2 → 2000000000 ≤ C.size := by
+  obtain ⟨D, hD, hdD⟩ :=
     exists_depth_le_two_circuit_outsideIndicator (wedgeJoinSkeleton 4297064698 (4297064698 / 2))
-  refine ⟨C, hC, hd, ?_⟩
+  refine ⟨⟨D, hD, hdD⟩, fun C hC hd => ?_⟩
   have hlb := ac0_size_lower_bound_wedgeJoinSkeleton_half (m := 4297064698) (s := 256) (d := 2)
     (by norm_num) (by norm_num) (by norm_num) hC hd
   have hnum : 2000000000 * (2 * (6 + 4297064698 + 1) ^ 7) ≤ 2 ^ 256 := by norm_num
@@ -224,15 +224,20 @@ theorem wedgeJoinSkeleton_ac0_depth2_half_nonvacuous :
 `ac0_size_lower_bound_wedgeJoinSkeleton` at `d = 2, s = 256, m = 4297064698`: a depth-`≤ 2`
 unbounded-fan-in circuit exists and satisfies `4000000000 ≤ C.size`. -/
 theorem wedgeJoinSkeleton_ac0_depth2_tuned_nonvacuous :
-    ∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+    (∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
       C.Computes Unbounded.interpretation
         (single (wedgeJoinSkeleton 4297064698
           ((6 + 4297064698 - (6 + 4297064698) / (16 * 256 + 1) ^ 2) / 2)).outsideIndicator) ∧
-      C.depth ≤ 2 ∧ 4000000000 ≤ C.size := by
-  obtain ⟨C, hC, hd⟩ := exists_depth_le_two_circuit_outsideIndicator
+      C.depth ≤ 2) ∧
+    ∀ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+      C.Computes Unbounded.interpretation
+        (single (wedgeJoinSkeleton 4297064698
+          ((6 + 4297064698 - (6 + 4297064698) / (16 * 256 + 1) ^ 2) / 2)).outsideIndicator) →
+      C.depth ≤ 2 → 4000000000 ≤ C.size := by
+  obtain ⟨D, hD, hdD⟩ := exists_depth_le_two_circuit_outsideIndicator
     (wedgeJoinSkeleton 4297064698
       ((6 + 4297064698 - (6 + 4297064698) / (16 * 256 + 1) ^ 2) / 2))
-  refine ⟨C, hC, hd, ?_⟩
+  refine ⟨⟨D, hD, hdD⟩, fun C hC hd => ?_⟩
   have hlb := ac0_size_lower_bound_wedgeJoinSkeleton (m := 4297064698) (s := 256) (d := 2)
     (by norm_num) (by norm_num) hC hd
   have hnum : 4000000000 * (6 + 4297064698 + 1) ^ 7 ≤ 2 ^ 256 := by norm_num

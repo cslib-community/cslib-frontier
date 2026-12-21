@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Measurement.Basis
+public import CslibFrontier.Foundations.Quantum.Measurement
 
 /-!
 # Multi-outcome classical readouts of computational-basis measurements
@@ -23,6 +23,7 @@ over arbitrary outcome values `β` (such as `ℝ` or an ordered alphabet `α`).
 
 ## Main results
 
+* `Cslib.Quantum.measure_ket`: the full measurement distribution of a basis state is pure.
 * `Cslib.Quantum.measureOut_apply`: probability mass of an outcome value `b : β`.
 * `Cslib.Quantum.measureOut_ket`: reading a basis state returns its readout with certainty.
 * `Cslib.Quantum.measureOut_map`: classical postprocessing composes with the readout.
@@ -36,6 +37,12 @@ public section
 namespace Cslib.Quantum
 
 open Finset
+
+/-- Measuring a computational basis state returns its index with certainty. -/
+@[simp] theorem measure_ket {ι : Type*} [Fintype ι] [DecidableEq ι] (x : ι) :
+    measure (ket x) (norm_ket x) = PMF.pure x := by
+  ext y
+  simp [PMF.pure_apply, apply_ite]
 
 /-- Measuring a unit state `ψ` in the computational basis and decoding outcomes through
 `out : ι → β`. -/

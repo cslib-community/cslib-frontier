@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular
 public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -28,56 +28,70 @@ part of idea 4 in issue #474 [OpenAI2026LogSpace]. The estimates that choose the
 the copies (factorial truncation, detectors) are not part of this file.
 
 * **Correction.** For any matrix `E`, the *corrected* matrix `D = C - E + E C` satisfies
-  `1 - D = (1 + E) (1 - C)` (`one_add_mul_one_sub_eq_one_sub`, a ring identity). So the same `p`
-  solves `(1 - D) p = (1 + E) e` (`Matrix.one_sub_correction_mulVec`): the correction moves
-  transition weight into the reward `e + E e`. When `1 + E` is invertible, for example when `E` is
-  strictly upper triangular, `(1 - D)⁻¹ (e + E e) = (1 - C)⁻¹ e`
-  (`Matrix.inv_one_sub_correction_mulVec`). If `E ≥ 0` and the rows of `C` sum to at most one,
-  the rows of `D` sum to at most as much (`Matrix.correction_mulVec_one_le`).
+  `1 - D = (1 + E) (1 - C)` (`Cslib.ForMathlib.one_add_mul_one_sub_eq_one_sub`, a ring identity).
+  So the same `p` solves `(1 - D) p = (1 + E) e`
+  (`Cslib.ForMathlib.Matrix.one_sub_correction_mulVec`): the correction moves transition weight into
+  the reward `e + E e`. When `1 + E` is invertible, for example when `E` is strictly upper
+  triangular, `(1 - D)⁻¹ (e + E e) = (1 - C)⁻¹ e`
+  (`Cslib.ForMathlib.Matrix.inv_one_sub_correction_mulVec`). If `E ≥ 0` and the rows of `C` sum to
+  at most one, the rows of `D` sum to at most as much
+  (`Cslib.ForMathlib.Matrix.correction_mulVec_one_le`).
 * **Copies.** A vertex `x` is replaced by copies `(x, i)`, weighted by `r i x`, and an entry
-  `D x y` is split among the copies of `y` in proportions `s x y j` (`Matrix.copySplit`).
-  If the weighted proportions sum to one on the support of `D`, the projection
-  `Matrix.copyWeight r` intertwines the two matrices: `copySplit r s D * copyWeight r =
-  copyWeight r * D` (`Matrix.copySplit_mul_copyWeight`).
+  `D x y` is split among the copies of `y` in proportions `s x y j`
+  (`Cslib.LogSpaceDerandomization.copySplit`). If the weighted proportions sum to one on the support
+  of `D`, the projection `Cslib.LogSpaceDerandomization.copyWeight r` intertwines the two matrices:
+  `copySplit r s D * copyWeight r = copyWeight r * D`
+  (`Cslib.LogSpaceDerandomization.copySplit_mul_copyWeight`).
 * **Reward transport.** Iterating, a sequence of stages with transition matrices `C l`,
   corrections `E l` and projections `P l` satisfying `C (l + 1) * P l = P l * D l` carries the
-  cumulative projection `Matrix.copyProjection` and the transported reward
-  `Matrix.rewardTransport`, with `C l * Pc l = Pc l - B l * (1 - C 0)`
-  (`Matrix.mul_copyProjection`). Hence the stage-`l` reward `W l = B l e` equals
-  `Pc l p - C l Pc l p` (`Matrix.rewardTransport_mulVec`). At a vertex `z l` reached from `z 0`
-  by primary copies only, the transported reward underestimates `p (z 0)` by at most the row
-  sum of `C l` (`Matrix.sub_rewardTransport_mulVec_mem_Icc`), so by at most `|A l| * ε l` when
-  the entries of `C l` are at most `ε l` and its nonzero columns lie in `A l`
-  (`Matrix.sub_rewardTransport_mulVec_le_card_mul`). With the paper's per-stage rates (entries
-  shrink by `2 ^ (c + 1)`, active columns at most double) this is the stage bound
-  `0 ≤ p (z 0) - W l (z l) ≤ n / 2 ^ (c l)` (`Matrix.sub_rewardTransport_mulVec_le_pow`).
+  cumulative projection `Cslib.LogSpaceDerandomization.copyProjection` and the transported reward
+  `Cslib.LogSpaceDerandomization.rewardTransport`, with `C l * Pc l = Pc l - B l * (1 - C 0)`
+  (`Cslib.LogSpaceDerandomization.mul_copyProjection`). Hence the stage-`l` reward `W l = B l e`
+  equals `Pc l p - C l Pc l p` (`Cslib.LogSpaceDerandomization.rewardTransport_mulVec`). At a vertex
+  `z l` reached from `z 0` by primary copies only, the transported reward underestimates `p (z 0)`
+  by at most the row sum of `C l`
+  (`Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_mem_Icc`), so by at most `|A l| * ε l`
+  when the entries of `C l` are at most `ε l` and its nonzero columns lie in `A l`
+  (`Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_card_mul`). With the paper's
+  per-stage rates (entries shrink by `2 ^ (c + 1)`, active columns at most double) this is the stage
+  bound `0 ≤ p (z 0) - W l (z l) ≤ n / 2 ^ (c l)`
+  (`Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_pow`).
 
 Strictly upper triangular matrices (`Matrix.IsStrictUpperTriangular`) and the bounds for
-nonnegative matrices acting on vectors (`Matrix.mulVec_nonneg`, `Matrix.mulVec_le_one`) are general
-and live in `CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular` and
+nonnegative matrices acting on vectors (`Cslib.ForMathlib.Matrix.mulVec_nonneg`,
+`Matrix.mulVec_le_one`) are general and live in
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular` and
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec`.
 
 ## Main definitions
 
-* `Matrix.copySplit`, `Matrix.copyWeight`: a copy step and its weighted projection.
-* `Matrix.copyProjection`, `Matrix.rewardTransport`: cumulative projections and rewards of a
-  sequence of stages.
+* `Cslib.LogSpaceDerandomization.copySplit`, `Cslib.LogSpaceDerandomization.copyWeight`: a copy step
+  and its weighted projection.
+* `Cslib.LogSpaceDerandomization.copyProjection`, `Cslib.LogSpaceDerandomization.rewardTransport`:
+  cumulative projections and rewards of a sequence of stages.
 
 ## Main results
 
-* `one_add_mul_one_sub_eq_one_sub`: `(1 + e) (1 - c) = 1 - (c - e + e c)` in any ring.
-* `Matrix.one_sub_correction_mulVec`, `Matrix.inv_one_sub_correction_mulVec`: the expected reward
-  of `C` is the expected corrected reward of `C - E + E C`.
-* `Matrix.correction_mulVec_one_le`: nonnegative corrections do not increase row sums.
-* `Matrix.copySplit_mul_copyWeight`: a copy step intertwines with its projection.
-* `Matrix.copySplit_isStrictUpperTriangular`: a copy step stays strictly upper triangular for the
-  lexicographic order on the copies.
-* `Matrix.mul_copyProjection`, `Matrix.rewardTransport_mulVec`: the reward transport identity.
-* `Matrix.rewardTransport_mulVec_nonneg`, `Matrix.rewardTransport_mulVec_le`: the stage rewards
-  lie between `0` and the projected solution.
-* `Matrix.sub_rewardTransport_mulVec_mem_Icc`, `Matrix.sub_rewardTransport_mulVec_le_card_mul`,
-  `Matrix.sub_rewardTransport_mulVec_le_pow`: the transported reward is a lower bound with error
-  controlled by the last transition matrix.
+* `Cslib.ForMathlib.one_add_mul_one_sub_eq_one_sub`: `(1 + e) (1 - c) = 1 - (c - e + e c)` in any
+  ring.
+* `Cslib.ForMathlib.Matrix.one_sub_correction_mulVec`,
+  `Cslib.ForMathlib.Matrix.inv_one_sub_correction_mulVec`: the expected reward of `C` is the
+  expected corrected reward of `C - E + E C`.
+* `Cslib.ForMathlib.Matrix.correction_mulVec_one_le`: nonnegative corrections do not increase row
+  sums.
+* `Cslib.LogSpaceDerandomization.copySplit_mul_copyWeight`: a copy step intertwines with its
+  projection.
+* `Cslib.LogSpaceDerandomization.copySplit_isStrictUpperTriangular`: a copy step stays strictly
+  upper triangular for the lexicographic order on the copies.
+* `Cslib.LogSpaceDerandomization.mul_copyProjection`,
+  `Cslib.LogSpaceDerandomization.rewardTransport_mulVec`: the reward transport identity.
+* `Cslib.LogSpaceDerandomization.rewardTransport_mulVec_nonneg`,
+  `Cslib.LogSpaceDerandomization.rewardTransport_mulVec_le`: the stage rewards lie between `0` and
+  the projected solution.
+* `Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_mem_Icc`,
+  `Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_card_mul`,
+  `Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_pow`: the transported reward is a
+  lower bound with error controlled by the last transition matrix.
 
 ## References
 
@@ -89,6 +103,8 @@ public section
 
 open Finset
 
+namespace Cslib.ForMathlib
+
 /-- **The correction factorization.** In any ring, correcting `c` by `e` to `c - e + e * c`
 factors `1 - (c - e + e * c)` as `(1 + e) * (1 - c)` [OpenAI2026LogSpace, Section 4]. -/
 theorem one_add_mul_one_sub_eq_one_sub {R : Type*} [Ring R] (c e : R) :
@@ -96,6 +112,8 @@ theorem one_add_mul_one_sub_eq_one_sub {R : Type*} [Ring R] (c e : R) :
   noncomm_ring
 
 namespace Matrix
+
+open _root_.Matrix
 
 section Correction
 
@@ -115,7 +133,7 @@ theorem inv_one_sub_correction_mulVec [DecidableEq V] [CommRing R] {C E : Matrix
     (hE : IsUnit (1 + E).det) (e : V → R) :
     (1 - (C - E + E * C))⁻¹ *ᵥ (e + E *ᵥ e) = (1 - C)⁻¹ *ᵥ e := by
   have h : (1 - (C - E + E * C))⁻¹ * (1 + E) = (1 - C)⁻¹ := by
-    rw [← one_add_mul_one_sub_eq_one_sub, mul_inv_rev,
+    rw [← one_add_mul_one_sub_eq_one_sub, _root_.Matrix.mul_inv_rev,
       nonsing_inv_mul_cancel_right (1 + E) (1 - C)⁻¹ hE]
   rw [← h, ← mulVec_mulVec, add_mulVec, one_mulVec]
 
@@ -141,6 +159,14 @@ theorem correction_mulVec_one_le [Ring R] [PartialOrder R] [IsOrderedRing R]
   exact sub_le_self _ (mulVec_nonneg hE (sub_nonneg.mpr hC))
 
 end Correction
+
+end Matrix
+
+end Cslib.ForMathlib
+
+namespace Cslib.LogSpaceDerandomization
+open Matrix
+open Cslib.ForMathlib (one_add_mul_one_sub_eq_one_sub)
 
 section Copy
 
@@ -212,7 +238,7 @@ theorem copySplit_isStrictUpperTriangular [LT V] [LT ι] [MulZeroClass R] {r : �
 
 /-- **Copies keep row sums at most one** when the weights lie in `[0, 1]`, `D` is nonnegative
 with row sums at most one, and the proportions of each entry sum to at most one. Together with
-`Matrix.copySplit_nonneg` this makes the copy step substochastic. -/
+`Cslib.LogSpaceDerandomization.copySplit_nonneg` this makes the copy step substochastic. -/
 theorem copySplit_mulVec_one_le [Fintype V] [Fintype ι] [Semiring R] [PartialOrder R]
     [IsOrderedRing R] {r : ι → V → R} {s : V → V → ι → R} {D : Matrix V V R}
     (hr0 : ∀ i x, 0 ≤ r i x) (hr1 : ∀ i x, r i x ≤ 1) (hs1 : ∀ x y, ∑ j, s x y j ≤ 1)
@@ -337,7 +363,7 @@ theorem rewardTransport_nonneg (hP : ∀ l i j, 0 ≤ P l i j) (hE : ∀ l i j, 
 are [OpenAI2026LogSpace, Proposition 4.7]. -/
 theorem rewardTransport_mulVec_nonneg (hP : ∀ l i j, 0 ≤ P l i j) (hE : ∀ l i j, 0 ≤ E l i j)
     {e : V 0 → R} (he : 0 ≤ e) (l : ℕ) : 0 ≤ rewardTransport P E l *ᵥ e :=
-  mulVec_nonneg (rewardTransport_nonneg hP hE l) he
+  Cslib.ForMathlib.Matrix.mulVec_nonneg (rewardTransport_nonneg hP hE l) he
 
 variable (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : ℕ}
   (hC : ∀ i j, 0 ≤ C l i j)
@@ -347,12 +373,13 @@ variable (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : �
 include hP hP1 hC hstep hp hp0 hp1
 
 /-- The stage rewards are bounded by the projected solution, hence by one. For the lower bound
-see `Matrix.rewardTransport_mulVec_nonneg`. -/
+see `Cslib.LogSpaceDerandomization.rewardTransport_mulVec_nonneg`. -/
 theorem rewardTransport_mulVec_le :
     rewardTransport P E l *ᵥ e ≤ copyProjection P l *ᵥ p ∧
       copyProjection P l *ᵥ p ≤ 1 :=
   ⟨by rw [rewardTransport_mulVec l hstep hp]
-      exact sub_le_self _ (mulVec_nonneg hC (mulVec_nonneg (copyProjection_nonneg hP l) hp0)),
+      exact sub_le_self _ (Cslib.ForMathlib.Matrix.mulVec_nonneg hC
+        (Cslib.ForMathlib.Matrix.mulVec_nonneg (copyProjection_nonneg hP l) hp0)),
     mulVec_le_one (copyProjection_nonneg hP l) (copyProjection_mulVec_one_le hP hP1 l) hp1⟩
 
 /-- **The stage error.** Along primary copies `z l`, the stage-`l` reward underestimates the
@@ -363,7 +390,8 @@ theorem sub_rewardTransport_mulVec_mem_Icc {z : ∀ l, V l}
     p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ∈ Set.Icc 0 (∑ y, C l (z l) y) := by
   rw [rewardTransport_mulVec l hstep hp, Pi.sub_apply, copyProjection_mulVec_primary hz,
     sub_sub_cancel]
-  exact ⟨mulVec_nonneg hC (mulVec_nonneg (copyProjection_nonneg hP l) hp0) _,
+  exact ⟨Cslib.ForMathlib.Matrix.mulVec_nonneg hC
+      (Cslib.ForMathlib.Matrix.mulVec_nonneg (copyProjection_nonneg hP l) hp0) _,
     Finset.sum_le_sum fun y _ => mul_le_of_le_one_right (hC _ y)
       ((rewardTransport_mulVec_le hP hP1 hC hstep hp hp0 hp1).2 y)⟩
 
@@ -411,4 +439,4 @@ theorem sub_rewardTransport_mulVec_le_pow [Field R] [LinearOrder R] [IsStrictOrd
 
 end Hierarchy
 
-end Matrix
+end Cslib.LogSpaceDerandomization

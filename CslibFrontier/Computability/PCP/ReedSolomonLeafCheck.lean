@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # The terminal Reed–Solomon codeword check in coordinates
@@ -119,7 +119,7 @@ theorem computableInPolyTime_reedSolomonLeafCheck {γ : Type} {input : γ ↪ Li
 
 /-- Read the supplied plan's oracle replies and check the assembled Reed–Solomon leaf word. -/
 def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
-    (plan : ReedSolomonLeafRequestPlan) : WordOracleComp Bool Bool :=
+    (plan : ReedSolomonLeafRequestPlan) : FunctionOracleComp Bool Bool :=
   reedSolomonLeafCheck tab plan.width <$> plan.read
 
 /-- A fixed reply function determines the leaf decision without any random choices. -/
@@ -201,10 +201,7 @@ theorem run_reedSolomonLeafOracleCheck_ofQueryPlan {Addr : Type} {w : ℕ} (hw :
   apply Bool.eq_iff_iff.mpr
   have hcard : Nat.card plan.domain = points.length := by
     let := Fintype.ofFinite plan.domain
-    rw [Nat.card_eq_fintype_card, ← Finset.card_univ, ← List.toFinset_card_of_nodup hn]
-    congr 1
-    ext i
-    simp [hall i]
+    rw [Nat.card_eq_fintype_card, hn.length_eq_card_of_forall_mem hall]
   rw [plan.evalPure_oracleCheck, hcard, ReedSolomonLeafRequestPlan.width_ofQueryPlan]
   exact reedSolomonLeafCheck_eq_true hw htab
     (Function.Embedding.subtype (· ∈ plan.domain)) _ points hn hall
@@ -255,7 +252,7 @@ theorem run_reedSolomonLeafOracleCheck_ofPathFrames_nil {w k : ℕ} (hw : 2 ≤ 
   rw [plan.evalPure_oracleCheck, decide_eq_true_eq]
   rfl
 
-/-- Compile a typed path from its encoded frames and terminal basis. For every fixed word
+/-- Compile a typed path from its encoded frames and terminal basis. For every fixed function
 oracle, the resulting leaf check returns the typed plan's decision on its decoded replies. -/
 theorem run_reedSolomonLeafOracleCheck_ofPathFrames {w : ℕ} (hw : 2 ≤ w)
     {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)

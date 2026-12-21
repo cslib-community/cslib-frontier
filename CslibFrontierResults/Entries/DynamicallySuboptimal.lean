@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Renfei Zhou
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
@@ -250,7 +251,12 @@ register_result "splay-bst-deque-linear" where
     exists_keyed_splay_dequeCost_linear,
     exists_keyed_splay_dequeRotations_linear
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
+    review) against Zhou2026DynamicallySuboptimal orbitingflea/dynamically-suboptimal \
+    DynamicallySuboptimal/Abstract.lean at commit cec89367d5137bf8334b522171bdb377db2ac8cf \
+    (461 lines, SHA-256 ea818d69; lines 24–66, 232–305, 444–452). Verified dequeStep, Legal, \
+    KeyedOp, and all 4 splay deque theorems."
   scope := "There exists a uniform constant C : ℕ such that for any initial tree shape \
     t : BinaryTree Unit and any legal sequence ops : List DequeOp (Legal t.numNodes ops), \
     dequeCost t ops ≤ C * (t.numNodes + ops.length) and dequeRotations t ops ≤ C * \
@@ -278,6 +284,14 @@ register_result "greedy-bst-deque-linear" where
     exists_greedy_dequeCost_fromTree_linear
   ]
   review := .recorded
+  reviewNote := "Prior checks by reviewer-t1-1c-shard1 (2026-12-11, 6234d7e3c21) and \
+    rev-ext-15725-d2f246 (2026-12-12, 9c2c36dc0c) covered the earlier Greedy.row definition \
+    (Deque/Greedy.lean) against Zhou2026DynamicallySuboptimal DynamicallySuboptimal/Abstract.lean \
+    at commit cec89367d5137bf8334b522171bdb377db2ac8cf (lines 160–190, 261–351, 454–459). \
+    Outside-authoring-fleet source delta check by reviewer-codex-edemaine-17868 (2026-12-17, \
+    53a8fe3f274e, not human review) compared the live-key eager-deletion Greedy.row delta against \
+    Abstract.lean lines 160–190, 261–351, and 454–459; this follow-up applies its two requested \
+    scope wording fixes (RectangleEmpty and cost comparison)."
   scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial key \
     set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card), and any \
     Physical.Legal s ops : List (KeyedOp (Fin n)), Greedy.dequeCost s (treeHistory s t) ops ≤ \
@@ -288,4 +302,12 @@ register_result "greedy-bst-deque-linear" where
     no single fixed BST realizes), whereas treeHistory recovers the literal initial-BST model \
     when SearchTree.Ordered t and SearchTree.elements t = Finset.univ (for non-full or non-BST \
     t, Geometry.initialStack fills every rank column from the common floor through its negated \
-    zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil)."
+    zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil). Deviation \
+    from Abstract.dequeGreedyRow at commit cec89367 (lines 332–337, which required \
+    RemainsPresent s ops a d i on the accessed key a and checked RectangleEmpty against the \
+    unfiltered history G containing dead points from already-popped keys): Greedy.row omits the \
+    survival guard on a and evaluates historyRectangleEmpty strictly on liveHistory s ops i G \
+    (equivalently eager-deletion height-frontier touchSet on live columns, preserving \
+    ArborallySatisfied on live histories and ensuring every legal push into a nonempty covered \
+    state touches at least one existing live key). The resulting Greedy.dequeCost values can \
+    differ from Abstract.greedy_deque_linear at commit cec89367."

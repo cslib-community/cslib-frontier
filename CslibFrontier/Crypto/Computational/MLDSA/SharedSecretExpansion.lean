@@ -32,7 +32,7 @@ namespace Cslib.Crypto.MLDSA.FIPS204
 open Cslib.Probability ExtendableOutput
 
 /-- The 32-byte public matrix seed `ρ` extracted from the first 32 bytes of `Xofs.expandKeySeed`. -/
-def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
+@[expose] def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
   fun i => ((H.expandKeySeed s seed).take 32)[i.val]!
 
 /-- The byte list of `matrixSeed` equals the first 32 bytes of `Xofs.expandKeySeed`. -/
@@ -44,7 +44,7 @@ theorem matrixSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
     getElem!_pos ((H.expandKeySeed s seed).take 32) i h2]
 
 /-- The 64-byte secret expansion seed `ρ'` extracted from bytes 32..95 of `Xofs.expandKeySeed`. -/
-def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
+@[expose] def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
   fun j => ((H.expandKeySeed s seed).drop 32)[j.val]!
 
 /-- The byte list of `expansionSeed` equals bytes 32..95 of `Xofs.expandKeySeed`. -/
@@ -125,14 +125,15 @@ structure SecretExpansionViews (s : Level) where
   pair : Option (MLDSA.PublicKey s.params)
 
 /-- Combine an expanded public matrix and parsed short secret vectors into an `MLDSA.PublicKey`. -/
-def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
+@[expose] def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly))) :
     Option (MLDSA.PublicKey s.params) := do
   let A ← matrix
   let (x, e) ← short
   return ⟨A, ModuleLWE.sample A x e⟩
 
-private theorem observe_generatedPair {s : Level} (matrix : Option (PublicMatrix s))
+/-- Observe the generated public key pair in the joint key generation game. -/
+theorem observe_generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)))
     (run : MLDSA.PublicKey s.params → Game) :
     ((generatedPair matrix short).map run).getD (PMF.pure false) =
@@ -155,13 +156,31 @@ private noncomputable def viewsAt {a b : ℕ} (s : Level) (base : Xofs) (seed : 
 /-- Joint distribution of the two online XOFs, derived seeds and the actual (possibly failed)
 key-generation pair. The experiment resamples only the first 481 bytes in each of the secret
 and error rows selected by Algorithm 6. -/
-noncomputable def Xofs.sampleSecretExpansionViews (base : Xofs) (s : Level) {a b : ℕ}
+@[expose] noncomputable def Xofs.sampleSecretExpansionViews (base : Xofs) (s : Level) {a b : ℕ}
     (ha : 528 ≤ a) (hb : 481 ≤ b) : PMF (SecretExpansionViews s) :=
   let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
   U.bind fun T => U.bind fun M =>
     (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed =>
       (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).map fun rows =>
-        viewsAt s {base with h128 := Xofs.installPrefixTable base.h128 M} seed ha hb T rows
+        let H : Xofs := ⟨Xofs.installPrefixTable base.h128 M, Xofs.installPrefixTable base.h256 T⟩
+        let rho := (H.expandKeySeed s seed).take 32
+        let e := secretPoint s (expansionSeed H s seed) ha hb
+        { shared := ⟨H.h128, Xofs.installPrefixTable base.h256 (Function.extend e rows T)⟩
+          background := H
+          keySeed := seed
+          secretSeed := expansionSeed H s seed
+          publicSeed := matrixSeed H s seed
+          pair := generatedPair (H.expandA s rho) (secretVectors s (secretRowPair s rows)) }
+
+private theorem sampleSecretExpansionViews_eq_viewsAt (base : Xofs) (s : Level) {a b : ℕ}
+    (ha : 528 ≤ a) (hb : 481 ≤ b) :
+    base.sampleSecretExpansionViews s ha hb =
+      let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
+      U.bind fun T => U.bind fun M =>
+        (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed =>
+          (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).map fun rows =>
+            viewsAt s {base with h128 := Xofs.installPrefixTable base.h128 M} seed ha hb T rows :=
+  rfl
 
 /-- Evaluating a continuation of `sampleSecretExpansionViews` that depends only on the background
 oracle and derived setup values matches independent sampling of `uniformPrefixes`, the key seed,
@@ -178,8 +197,8 @@ theorem Xofs.sampleSecretExpansionViews_bind_background (base : Xofs) (s : Level
             f H seed (expansionSeed H s seed) (matrixSeed H s seed)
               (generatedPair (H.expandA s (matrixSeed H s seed).toList)
                 (secretVectors s (secretRowPair s rows))) := by
-  simp only [Xofs.sampleSecretExpansionViews, Xofs.uniformPrefixes_eq_independentTables, pmf_norm,
-    viewsAt, atTable, matrixSeed_bytes]
+  simp only [sampleSecretExpansionViews_eq_viewsAt, Xofs.uniformPrefixes_eq_independentTables,
+    pmf_norm, viewsAt, atTable, matrixSeed_bytes]
 
 private noncomputable def observeViews {s : Level} (share : Bool) (run : PostKey s)
     (v : SecretExpansionViews s) : Game :=
@@ -217,7 +236,7 @@ private theorem shared_law {s : Level} (base : Xofs) {a b : ℕ}
   simp_rw [show ∀ H : Xofs, H.fullPairExperiment s (run H) = S.bind fun seed => atSeed H seed run
     from fun _ => Xofs.fullPairExperiment_eq_expand ..]
   rw [Xofs.uniformPrefixes_eq_independentTables]
-  simp only [Xofs.sampleSecretExpansionViews, pmf_norm]
+  simp only [sampleSecretExpansionViews_eq_viewsAt, pmf_norm]
   have step (M : Xofs.PrefixTable a b) (seed : FixedBytes 32) :
       (U.bind fun T => (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).bind fun v =>
         observeViews true run
@@ -272,7 +291,7 @@ private theorem detached_law (C : QuantumSigningForger) (s : Level) (base : Xofs
     exact detached_at_seed base ha hb H seed run
   change (R.bind fun H => R.bind fun G => (H.withExpandSStream G).fullPairExperiment s (run H)) = _
   simp_rw [atH]
-  simp only [R, Xofs.uniformPrefixes_eq_independentTables, Xofs.sampleSecretExpansionViews,
+  simp only [R, Xofs.uniformPrefixes_eq_independentTables, sampleSecretExpansionViews_eq_viewsAt,
     pmf_norm, observeViews, viewsAt, observe_generatedPair]
   rfl
 
@@ -298,7 +317,7 @@ theorem SecretExpansionViews.seeds_of_mem {base : Xofs} {s : Level} {a b : ℕ}
     v.shared.expandKeySeed s v.keySeed = ex ∧ v.publicSeed.toList = ex.take 32 ∧
       v.secretSeed.toList = (ex.drop 32).take 64 := by
   obtain ⟨T, _, M, _, seed, _, rows, _, rfl⟩ := (by
-    simpa only [Xofs.sampleSecretExpansionViews, PMF.mem_support_bind_iff,
+    simpa only [sampleSecretExpansionViews_eq_viewsAt, PMF.mem_support_bind_iff,
       PMF.mem_support_map_iff] using hv)
   let B : Xofs := {base with h128 := Xofs.installPrefixTable base.h128 M}
   let H := atTable B T
@@ -315,7 +334,7 @@ theorem SecretExpansionViews.agree_of_mem {base : Xofs} {s : Level} {a b : ℕ}
       x ≠ Keccak.bytesToBitsLE (nonceInput v.secretSeed.toList j.val)) →
       v.shared.h256.byteAt x i = v.background.h256.byteAt x i := by
   obtain ⟨T, _, M, _, seed, _, rows, _, rfl⟩ := (by
-    simpa only [Xofs.sampleSecretExpansionViews, PMF.mem_support_bind_iff,
+    simpa only [sampleSecretExpansionViews_eq_viewsAt, PMF.mem_support_bind_iff,
       PMF.mem_support_map_iff] using hv)
   refine ⟨rfl, fun x i apart => ?_⟩
   change byteAt (Xofs.installPrefixTable base.h256 (Function.extend _ rows T)) x i =

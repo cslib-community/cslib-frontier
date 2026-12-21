@@ -1,18 +1,24 @@
 /-
-Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Copyright (c) 2026 Edward Lockhart, Christian Reitwiessner, Vincent Liew. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Edward Lockhart
+Authors: Edward Lockhart, Christian Reitwiessner, Vincent Liew, Anthropic, PBC, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
+import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.VFPT
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.Preorder
+import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import Mathlib.Algebra.BigOperators.Fin
 
-/-! # Tests for parameterized Valiant's classes `VFPT` and `VW[t]` -/
+/-! # Tests for parameterized Valiant classes `VFPT`/`VW[t]`, Hamiltonian cycle boundaries, and
+parse-table preorder verification -/
 
 set_option linter.privateModule false
 
@@ -68,3 +74,47 @@ example : linearVarFamily ∈ VWDeg ℚ 1 := by
 example : (weightKVectors 3 2).card = 3 := by decide
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Parameterized.VFPT
+
+namespace CslibFrontierTests.HamiltonianCycle
+
+open Cslib.Circuits.Arithmetic MvPolynomial
+
+/-- On one vertex, the Hamiltonian cycle is the loop. -/
+example (M : Matrix (Fin 1) (Fin 1) ℚ) : M.hamiltonianCycleSum = M 0 0 := by
+  rw [Matrix.hamiltonianCycleSum_eq_sum_orders, Finset.sum_eq_single_of_mem 1 (by simp)
+    fun π _ h => absurd (Equiv.ext fun i => Fin.ext (by omega)) h]
+  simp
+
+/-- On two vertices, the identity is not a Hamiltonian cycle. -/
+example (M : Matrix (Fin 2) (Fin 2) ℚ) : M.hamiltonianCycleSum = M 0 1 * M 1 0 := by
+  rw [Matrix.hamiltonianCycleSum_eq_sum_orders, Finset.sum_eq_single_of_mem 1 (by simp)]
+  · simp [Fin.prod_univ_two]
+  · intro π hπ h
+    refine absurd (Equiv.ext fun i => ?_) h
+    have h0 : π 0 = 0 := (Finset.mem_filter.1 hπ).2
+    fin_cases i
+    · exact h0
+    · have h1 : π 1 ≠ 0 := fun h1 => absurd (π.injective (h1.trans h0.symm)) (by decide)
+      have := (π 1).isLt
+      rw [Ne, Fin.ext_iff] at h1
+      exact Fin.ext (by simp at h1 ⊢; omega)
+
+/-- No polynomial is computed within zero nodes. -/
+example (P : MvPolynomial (Fin 2) ℚ) : ¬ ComputedWithin P 0 := fun h => by
+  simpa using h.pos
+
+end CslibFrontierTests.HamiltonianCycle
+
+namespace CslibFrontierTests.ParseTablePreorder
+
+open Cslib.Circuits.Arithmetic.ParseTable
+
+example :
+    let root : Param 1 1 2 := .inr (1, 2, 1, 0, 1)
+    let leftLeaf : Param 1 1 2 := .inl (0, 0)
+    let rightLeaf : Param 1 1 2 := .inl (1, 0)
+    scan [⟨2, 1⟩] [root, leftLeaf, rightLeaf] = some [] ∧
+      scan [⟨2, 1⟩] [root, rightLeaf, leftLeaf] = none := by
+  decide
+
+end CslibFrontierTests.ParseTablePreorder

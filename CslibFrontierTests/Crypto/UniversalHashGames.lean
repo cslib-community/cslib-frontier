@@ -264,6 +264,63 @@ example :
     succProbability_multiQueryGame_xorHashWordFamily_le (ℓ := ℓ) (blockWidth := blockWidth)
       (width := width) F (fun _ _ _ => rfl) A 0 hcap
 
+/-- For `Q = 1`, `eval_prfIdealGame_xorHashWordMultiQueryReduction_le` gives ideal-table loss `0`,
+and `succProbability_multiQueryGame_xorHashWordFamily_choose_le` eliminates the `+ Q²/(2|Y|)` term
+entirely. -/
+example :
+    let ℓ : ℕ → ℕ := fun _ => 2
+    let blockWidth : ℕ → ℕ := fun _ => 1
+    let width : ℕ → ℕ := fun _ => 3
+    let Q : ℕ → ℕ := fun _ => 1
+    let A : ℕ × ℕ → ProbComp (List (List (List Bool))) := fun _ => pure [[[false]]]
+    let F : List Bool → List Bool → List Bool := fun _ _ => [false, false, false]
+    let B := xorHashWordMultiQueryReduction ℓ blockWidth width Q A
+    ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width B 0) true = 0 ∧
+      Game.succProbability
+          (multiQueryGame (fun n => pure n) (fun _ n => xorHashWordValid (ℓ n) (blockWidth n))
+            (fun _ => xorHashWordFamily ℓ blockWidth width F) A 0) ≤
+        Game.advantage (ProbComp.eval (prfRealGame (fun n => ℓ n + blockWidth n) F B 0))
+          (ProbComp.eval (prfIdealGame (fun n => ℓ n + blockWidth n) width B 0)) := by
+  intro ℓ blockWidth width Q A F B
+  have hideal :
+      ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width B 0) true = 0 := by
+    refine le_antisymm ?_ zero_le
+    simpa [Q] using eval_prfIdealGame_xorHashWordMultiQueryReduction_le ℓ blockWidth width Q A 0
+  have hcap : ∀ ms ∈ (ProbComp.eval (A (0, 0))).support, ms.length ≤ Q 0 := by
+    intro ms hms
+    simp only [A, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hms
+    subst ms
+    decide
+  refine ⟨hideal, ?_⟩
+  simpa [Q] using succProbability_multiQueryGame_xorHashWordFamily_choose_le
+    (ℓ := ℓ) (blockWidth := blockWidth) (width := width) F (fun _ _ _ => rfl) A 0 hcap
+
+/-- For `Q = 2` and 3-bit digests, `succProbability_multiQueryGame_xorHashWordFamily_choose_le`
+gives the sharper `1 / 8` unordered-pair ideal-table bound (half of `Q²/(2|Y|) = 1/4`). -/
+example :
+    let ℓ : ℕ → ℕ := fun _ => 2
+    let blockWidth : ℕ → ℕ := fun _ => 1
+    let width : ℕ → ℕ := fun _ => 3
+    let Q : ℕ → ℕ := fun _ => 2
+    let A : ℕ × ℕ → ProbComp (List (List (List Bool))) := fun _ => pure [[[false]], [[true]]]
+    let F : List Bool → List Bool → List Bool := fun _ _ => [false, false, false]
+    let B := xorHashWordMultiQueryReduction ℓ blockWidth width Q A
+    Game.succProbability
+        (multiQueryGame (fun n => pure n) (fun _ n => xorHashWordValid (ℓ n) (blockWidth n))
+          (fun _ => xorHashWordFamily ℓ blockWidth width F) A 0) ≤
+      Game.advantage (ProbComp.eval (prfRealGame (fun n => ℓ n + blockWidth n) F B 0))
+        (ProbComp.eval (prfIdealGame (fun n => ℓ n + blockWidth n) width B 0)) + 1 / 8 := by
+  intro ℓ blockWidth width Q A F B
+  have heigth : ((Q 0).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ width 0)⁻¹ = 1 / 8 := by
+    norm_num [Q, width]
+  have hcap : ∀ ms ∈ (ProbComp.eval (A (0, 0))).support, ms.length ≤ Q 0 := by
+    intro ms hms
+    simp only [A, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hms
+    subst ms
+    decide
+  simpa only [heigth] using succProbability_multiQueryGame_xorHashWordFamily_choose_le
+    (ℓ := ℓ) (blockWidth := blockWidth) (width := width) F (fun _ _ _ => rfl) A 0 hcap
+
 private def echoGuess (target : Bool) : PredictionAdversary Bool Bool Unit where
   choose _ := pure (false, ())
   guess _ digest := pure ⟨target, digest⟩
@@ -276,15 +333,24 @@ example : ProbComp.eval (predictionExperiment (fun k : Bool => fun _ => k) (echo
     true = 0 := by
   simp [predictionExperiment, echoGuess, ProbComp.eval_uniform]
 
+private theorem isDeltaUniversalHash_xpolyHash_nnreal {F : Type} [Field F] [Fintype F] (ℓ : ℕ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m.val)
+      ((((ℓ : ℝ≥0) + 1) / Fintype.card F : ℝ≥0) : ENNReal) := by
+  simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := F))),
+    ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_one] using
+    isDeltaUniversalHash_xpolyHash (F := F) ℓ
+
 /-- Masked `Hxpoly` gives a one-time MAC for bounded-length messages. -/
 example {F σ : Type} [Field F] [Fintype F] [DecidableEq F] (ℓ : ℕ)
     (A : TwoStage Unit {m : List F // m.length ≤ ℓ} F
       ({m : List F // m.length ≤ ℓ} × F) σ) :
     let H (key : F × F) (m : {m : List F // m.length ≤ ℓ}) := xpolyHash key.1 m.val + key.2
-    ProbComp.eval (oneTimeForgeExperiment (ProbComp.uniform (F × F)) (fun k m => pure (H k m))
-      (fun k m t => decide (H k m = t)) (A.choose ()) A.guess) true ≤ (ℓ + 1) / Fintype.card F :=
-  oneTimeForgeExperiment_hash_le
-    (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash (F := F) ℓ)) A
+    Pr[oneTimeForgeExperiment (ProbComp.uniform (F × F)) (fun k m => pure (H k m))
+      (fun k m t => decide (H k m = t)) (A.choose ()) A.guess] ≤ (ℓ + 1) / Fintype.card F := by
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    oneTimeForgeExperiment_hash_le
+      (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash_nnreal (F := F) ℓ)) A
 
 private def repeatWithWrongTag : TwoStage Unit Bool Bool (Bool × Bool) Unit where
   choose _ := pure (false, ())
@@ -304,14 +370,14 @@ example {F : Type} [Field F] [Fintype F] [DecidableEq F] [Inhabited F] {ℓ : �
     (A : Unit → ProbOracleComp (fun _ : {m : List F // m.length ≤ ℓ} => F)
       ({m : List F // m.length ≤ ℓ} × F)) :
     let H (key : F × F) (m : {m : List F // m.length ≤ ℓ}) := xpolyHash key.1 m.val + key.2
-    ProbComp.eval
-      (forgeExperiment (((), ·) <$> ProbComp.uniform (F × F))
+    Pr[forgeExperiment (((), ·) <$> ProbComp.uniform (F × F))
         (Signer.ofSign (fun k m => pure (H k m))).oneTime
-        (fun _ k m t => decide (H k m = t)) freshPair A) true ≤ (ℓ + 1) / Fintype.card F := by
+        (fun _ k m t => decide (H k m = t)) freshPair A] ≤ (ℓ + 1) / Fintype.card F := by
   have : Nontrivial {m : List F // m.length ≤ ℓ} :=
     ⟨⟨[], Nat.zero_le _⟩, ⟨[0], Nat.succ_le_of_lt hℓ⟩, by simp⟩
-  exact forgeExperiment_hash_freshPair_le
-    (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash (F := F) ℓ)) A
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    forgeExperiment_hash_freshPair_le
+      (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash_nnreal (F := F) ℓ)) A
 
 /-- **`[Nontrivial M]` necessity witness (`M = Unit`):** a constant hash `H : Unit → Unit → Bool`
 satisfies `IsPairwiseUnpredictable H 0` vacuously (no two distinct messages exist), yet a `0`-query
@@ -344,5 +410,13 @@ example : ProbComp.eval
         (Turing.MultiTapeTM.encZMod 5)) Turing.MultiTapeTM.encUnit
       (fun _ => xpolyPrediction le_rfl) :=
   ⟨eval_predictionExperiment_xpolyHash le_rfl, isPPT_xpolyPrediction le_rfl⟩
+
+/-- External-module transparency witness for exposed `collisionPairToBatch`: preserves order
+`[pair.first, pair.second]` rather than reversing `[0, 1]` to `[1, 0]`. -/
+example {M : Type} (guess : ProbComp (CollisionGuess M)) :
+    collisionPairToBatch guess = ((fun pair => [pair.first, pair.second]) <$> guess) ∧
+      ProbComp.eval (collisionPairToBatch (pure (⟨0, 1⟩ : CollisionGuess ℕ))) =
+        PMF.pure [0, 1] :=
+  ⟨rfl, by simp [collisionPairToBatch, ProbComp.eval_pure]⟩
 
 end Cslib.Crypto.UHF.Tests

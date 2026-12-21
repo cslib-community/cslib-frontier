@@ -77,7 +77,7 @@ example : ¬ indexScheme.IsPrivate := fun hprivate => by
 
 /-! ### Linear summation -/
 
-open Cslib.Crypto.Protocols.PIR.Scheme in
+open Cslib.Crypto.Protocols.PIR.IndexedScheme in
 example : (twoServer (Fin 3)).IsLinearSummation := isLinearSummation_twoServer
 
 /-- The basic scheme sends each server any of the `8` sets of three positions. -/
@@ -123,7 +123,7 @@ set, fewer than `2 ^ (3 - 1)`, so it is not private. -/
 example : ¬ directSets.IsPrivate := fun hprivate => by
   have h := isLinearSummation_directSets.card_sub_one_le isCorrect_directSets hprivate true 0
     (ℓ := 0) (enc := fun _ => Fin.elim0) (by
-      rw [Scheme.eval_serverQuery]
+      rw [IndexedScheme.eval_serverQuery]
       simp only [directSets, ProbComp.eval_pure, PMF.pure_map, PMF.support_pure]
       exact Set.injOn_singleton _ _)
   rw [Fintype.card_fin] at h

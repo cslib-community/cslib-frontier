@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.GameTheory.Strategic.Symmetric
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Block
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -27,8 +24,9 @@ equivalently if `x` is a best response of player 1 to `x`.
 This module establishes:
 
 * **Symmetry bridge and symmetric Nash equilibrium existence for bimatrix games**
-  ([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34; player-interchangeable
-  specialization of [Nash1951], Theorem 2): `toSymmCostGame` embeds `BimatrixGame M M` into
+  ([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34; player-exchange
+  symmetry only, distinct from the full game-automorphism invariance of [Nash1951], Theorem 2,
+  p. 289): `toSymmCostGame` embeds `BimatrixGame M M` into
   `CostGame Bool (fun _ => M)` preserving symmetry and symmetric Nash equilibria, so
   `CostGame.IsSymmetric.exists_isSymmetricMixedNash` immediately yields
   `BimatrixGame.IsSymmetric.exists_isSymmetricNash`.
@@ -208,8 +206,9 @@ theorem IsSymmetric.isSymmetricNash_iff_isSymmetricMixedNash (hG : G.IsSymmetric
     deviationCost_toSymmCostGame_false hx.sum_eq_one i, neg_le_neg_iff]
 
 /-- **Symmetric Nash equilibrium existence for bimatrix games** ([Papadimitriou2007], Example 2.2,
-pp. 30–31, and Section 2.3.1, p. 34; two-player specialization of [Nash1951], Theorem 2): every
-finite nonempty symmetric bimatrix game has a symmetric Nash equilibrium. -/
+pp. 30–31, and Section 2.3.1, p. 34; player-exchange symmetry only, not the full game-automorphism
+invariance of [Nash1951], Theorem 2, p. 289): every finite nonempty symmetric bimatrix game has a
+symmetric Nash equilibrium. -/
 theorem IsSymmetric.exists_isSymmetricNash [Nonempty M] (hG : G.IsSymmetric) :
     ∃ x : M → ℝ, G.IsSymmetricNash x := by
   obtain ⟨x, hx⟩ := (isSymmetric_toSymmCostGame_iff.2 hG).exists_isSymmetricMixedNash
@@ -337,7 +336,7 @@ theorem symmReduction_pos_and_isNash [Nonempty M] [Nonempty N] {G : BimatrixGame
     have hx : (fun i => z (.inl i)) = 0 := funext fun i =>
       (sum_eq_zero_iff_of_nonneg fun i _ => hz_mix.nonneg (.inl i)).1 hsx0.symm i (mem_univ i)
     have hy_mix : IsMixedStrategy fun j => z (.inr j) :=
-      isMixedStrategy_iff.2 ⟨fun j => hz_mix.nonneg (.inr j), by linarith⟩
+      isMixedStrategy_iff.2 ⟨fun j => hz_mix.nonneg (.inr j), by simpa [← hsx0] using hsum⟩
     obtain ⟨j₁, hj₁⟩ := hy_mix.exists_pos
     have hval :=
       (hbr.le_payoff₁ (.inl (Classical.arbitrary M))).trans_eq (hbr.payoff₁_eq_of_pos hj₁)
@@ -349,7 +348,7 @@ theorem symmReduction_pos_and_isNash [Nonempty M] [Nonempty N] {G : BimatrixGame
     have hy : (fun j => z (.inr j)) = 0 := funext fun j =>
       (sum_eq_zero_iff_of_nonneg fun j _ => hz_mix.nonneg (.inr j)).1 hsy0.symm j (mem_univ j)
     have hx_mix : IsMixedStrategy fun i => z (.inl i) :=
-      isMixedStrategy_iff.2 ⟨fun i => hz_mix.nonneg (.inl i), by linarith⟩
+      isMixedStrategy_iff.2 ⟨fun i => hz_mix.nonneg (.inl i), by simpa [← hsy0] using hsum⟩
     obtain ⟨i₁, hi₁⟩ := hx_mix.exists_pos
     have hval :=
       (hbr.le_payoff₁ (.inr (Classical.arbitrary N))).trans_eq (hbr.payoff₁_eq_of_pos hi₁)

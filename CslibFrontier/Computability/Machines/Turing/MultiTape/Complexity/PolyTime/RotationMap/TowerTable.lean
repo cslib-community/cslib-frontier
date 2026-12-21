@@ -7,7 +7,7 @@ Authors: Bolton Bailey, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Expander.TowerFamily
+public import CslibFrontier.Foundations.Combinatorics.Expander.Tower
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Div
 

@@ -40,7 +40,8 @@ injective input encodings are supported. The construction reuses the existing ac
 
 For a graph `I` with `n` vertices, `STCON.LayeredGraphVertex I` has layers `0…n−1` and columns
 `Fin n`. Access them as `v.val.layer` and `v.val.vertex`.
-`Relation.LayeredVertex.boundedEquiv (Fin n) (n−1)` converts this carrier to the rectangular
+`Cslib.ForMathlib.Relation.LayeredVertex.boundedEquiv (Fin n) (n−1)` converts this carrier to the
+rectangular
 product `Fin ((n−1)+1) × Fin n`; `n` is positive because `I.s : Fin n`.
 `STCON.layeredRelation I` advances exactly one layer and either follows an original edge or
 waits in the same column. It has no self edges. The fixed endpoints are `layeredStart I` at
@@ -91,17 +92,19 @@ theorem exists_layered_reachability_of_mem_NL {α : Type} {enc : α ↪ List Boo
     ∃ (k : ℕ) (State : Type) (inst : Fintype State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       letI := inst
       ntm.DecidesInSpace enc A (fun a => c * (Nat.log2 (enc a).length + 1)) ∧
-      (ComputableInSpace (STCON.layeredCallback ntm).query STCON.encLayeredCallback encNat
+      (ComputableInSpaceWithOutput (STCON.layeredCallback ntm).query STCON.encLayeredCallback encNat
         (fun s => (STCON.encLayeredCallback s).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).next
+      ComputableInSpaceWithOutput (STCON.layeredCallback ntm).next
         (QueryMachine.encStateRead STCON.encLayeredCallback) STCON.encLayeredCallback
         (fun p => (QueryMachine.encStateRead STCON.encLayeredCallback p).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).halted STCON.encLayeredCallback encBool
+      ComputableInSpaceWithOutput
+        (STCON.layeredCallback ntm).halted STCON.encLayeredCallback encBool
         (fun s => (STCON.encLayeredCallback s).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).emit
+      ComputableInSpaceWithOutput (STCON.layeredCallback ntm).emit
         (QueryMachine.encStateRead STCON.encLayeredCallback) encBits
         (fun p => (QueryMachine.encStateRead STCON.encLayeredCallback p).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).finish STCON.encLayeredCallback encBits
+      ComputableInSpaceWithOutput
+        (STCON.layeredCallback ntm).finish STCON.encLayeredCallback encBits
         (fun s => (STCON.encLayeredCallback s).length)) ∧
       ∀ a, let I := STCON.configurationInstance ntm c (enc a)
         (a ∈ A ↔ Relation.ReflTransGen (STCON.layeredRelation I)

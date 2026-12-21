@@ -370,10 +370,10 @@ private theorem ex_ne : exU0 ≠ exU1 ∧ exW0 ≠ exW1 := by
 `⟨exOutcome, exPay⟩` is DSIC (so `exOutcome` is implementable and satisfies `IsPADOn`), yet
 `exOutcome` violates `IsGeneralizedWMONOn` at `(exU0, exW0) ↦ 0` vs `(exU1, exW1) ↦ 1`. -/
 theorem ex12_6_isDSICOn_not_generalizedWMON :
-    (⟨exOutcome, exPay⟩ : Mechanism (Fin 2) (Fin 4)).IsDSICOn exDom ∧
+    IsDSICOn (⟨exOutcome, exPay⟩ : Mechanism (Fin 2) (Fin 4)) exDom ∧
       IsPADOn exOutcome exDom ∧
       ¬ IsGeneralizedWMONOn exOutcome exDom := by
-  have hdsic : (⟨exOutcome, exPay⟩ : Mechanism (Fin 2) (Fin 4)).IsDSICOn exDom := by
+  have hdsic : IsDSICOn (⟨exOutcome, exPay⟩ : Mechanism (Fin 2) (Fin 4)) exDom := by
     intro i b v hb hv
     have hb0 : b 0 = exU0 ∨ b 0 = exU1 := by simpa [exDom] using hb 0
     have hb1 : b 1 = exW0 ∨ b 1 = exW1 := by simpa [exDom] using hb 1
@@ -420,7 +420,7 @@ payments, yet is **not** an affine maximizer. This witnesses that `3 ≤ Fintype
 Roberts' theorem ([Nisan2007], p. 228). -/
 theorem andRule_surjective_dsic_not_affine :
     Function.Surjective andRule ∧
-      (⟨andRule, fun _ _ => 0⟩ : Mechanism (Fin 2) Bool).IsDSIC ∧
+      IsDSIC (⟨andRule, fun _ _ => 0⟩ : Mechanism (Fin 2) Bool) ∧
       ¬ IsAffineMaximizer andRule := by
   have honto : Function.Surjective andRule := by
     intro a
@@ -429,7 +429,7 @@ theorem andRule_surjective_dsic_not_affine :
       simp [andRule]
     · refine ⟨fun _ x => if x then 1 else 0, ?_⟩
       simp [andRule]
-  have hdsic : (⟨andRule, fun _ _ => 0⟩ : Mechanism (Fin 2) Bool).IsDSIC := by
+  have hdsic : IsDSIC (⟨andRule, fun _ _ => 0⟩ : Mechanism (Fin 2) Bool) := by
     intro i b v
     simp only [Mechanism.utility, sub_zero]
     fin_cases i

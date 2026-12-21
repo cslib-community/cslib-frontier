@@ -121,6 +121,16 @@ theorem adaptiveComposition_succ (M : List R → D → PMF R) (k : ℕ) (x : D) 
       (M history x).bind fun r => PMF.pure (r :: history) := by
   simp only [adaptiveComposition, monad_bind_eq_bind, monad_pure_eq_pure]
 
+/-- One step of `adaptiveComposition` is the `bind`-pair mapped by `List.cons`. -/
+theorem adaptiveComposition_succ_eq_map (M : List R → D → PMF R) (k : ℕ) (x : D) :
+    adaptiveComposition M (k + 1) x =
+      (do
+        let history ← adaptiveComposition M k x
+        let r ← M history x
+        return (history, r)).map (fun p : List R × R => p.2 :: p.1) := by
+  rw [adaptiveComposition_succ]
+  simp only [monad_bind_eq_bind, monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+
 /-- Every transcript of `k` rounds lists `k` outputs. -/
 theorem length_of_mem_support_adaptiveComposition (M : List R → D → PMF R) (k : ℕ) (x : D)
     {l : List R} (hl : l ∈ (adaptiveComposition M k x).support) : l.length = k := by
@@ -151,7 +161,6 @@ theorem DifferentiallyPrivate.adaptiveComposition {Adj : D → D → Prop} {M : 
     convert (ih.bind_pair_of_support (M₂ := M) (fun history => history.length = k)
       (fun x _ => length_of_mem_support_adaptiveComposition M k x)
       (fun history hl => hl ▸ h history)).map (fun p => p.2 :: p.1) using 2 with x
-    rw [adaptiveComposition_succ]
-    simp only [monad_bind_eq_bind, monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+    exact adaptiveComposition_succ_eq_map M k x
 
 end Cslib.Privacy

@@ -189,13 +189,13 @@ theorem tweakCost_encodeQuery (k : ℕ) (t : BitString k)
     simp [codec, tweakCost, hlen, List.drop_left' (length_labelBits x)]
   · exact Nat.zero_le _
 
-/-- The word oracle of a fixed typed oracle answers a query's request with the query's label. -/
-theorem wordOracle_codec_encodeQuery {k : ℕ}
+/-- The function oracle of a fixed typed oracle answers a query's request with the query's label. -/
+theorem functionOracle_codec_encodeQuery {k : ℕ}
     (O : Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool)
     (q : Query (BitString (k + 1) × Bool) (BitString k)) :
-    (codec k).wordOracle (fun q => (pure (O q) : ProbComp _)) ((codec k).encodeQuery q) =
+    (codec k).functionOracle (fun q => (pure (O q) : ProbComp _)) ((codec k).encodeQuery q) =
       pure (labelBits (O q)) := by
-  rw [OracleCodec.wordOracle_encodeQuery, map_pure]
+  rw [OracleCodec.functionOracle_encodeQuery, map_pure]
   rfl
 
 end Garbling.CCR

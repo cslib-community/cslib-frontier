@@ -76,6 +76,15 @@ sample. Randomness is interpreted only when the resulting program is run. -/
     (q : Query) : simulate handler (query q) = handler q :=
   OracleComp.substitute_query _ _
 
+/-- Reissuing each external call on the same interface preserves the program. -/
+theorem simulate_query_self {α : Type w} (program : ProbOracleComp spec α) :
+    simulate (query (spec := spec)) program = program := by
+  have h : OracleComp.sumHandler (fun n => sample (ProbComp.unifFin n)) (query (spec := spec)) =
+      OracleComp.query := funext fun
+    | .inl n => by simp [OracleComp.sumHandler, sample, ProbComp.unifFin]
+    | .inr _ => rfl
+  rw [simulate, h, OracleComp.substitute_query_eq_self]
+
 /-- Substitution forwards private samples without consulting the external handler. -/
 @[simp] theorem simulate_sample {α : Type w}
     (handler : (q : Query) → ProbOracleComp spec' (spec q))

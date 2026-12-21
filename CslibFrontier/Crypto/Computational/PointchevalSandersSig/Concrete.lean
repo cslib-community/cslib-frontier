@@ -408,27 +408,25 @@ theorem not_psEufCma_succWithin_of_zeroPair {q r : ℕ → ℕ} [∀ n, Fact (q 
     (n₀ : ℕ) (r₀ : Resource) (hpair : (P n₀).pair (g₁ n₀) (P n₀).g₂ = 0) (hg₁ : g₁ n₀ ≠ 0)
     (hw : Within n₀ r₀ (psZeroPairForger g₁)) (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin (psEufCmaGame P g₁) Within ε := by
-  intro hsec
   let _ : Inhabited (Sig (G₁ n₀)) := ⟨⟨0, 0⟩⟩
-  have hgame : psEufCmaGame (r := r) P g₁ (psZeroPairForger (r := r) g₁) n₀ = PMF.pure true := by
-    dsimp only [psEufCmaGame, Signature.Scheme.eufCmaExperiment]
-    rw [eval_forgeExperiment_eq]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
-    obtain ⟨x, y, hxy⟩ := mem_support_psScheme_keyGen hkeys
-    rw [hxy]
-    dsimp only [psZeroPairForger]
-    simp only [ProbOracleComp.runLogWith, ProbOracleComp.runState_pure, StateT.run_pure,
-      ProbComp.eval_pure]
-    dsimp only [PMF.map]
-    rw [PMF.pure_bind]
-    have hv : (psScheme (r := r n₀) (P n₀) (g₁ n₀)).verify
-        ((P n₀).publicKey ⟨x, y⟩) 0 ⟨g₁ n₀, 0⟩ = true := by
-      simp only [psScheme, decide_eq_true_eq, Params.verify_publicKey_iff]
-      refine ⟨hg₁, ?_⟩
-      simp [map_smul, hpair]
-    simp [hv, freshMessage]
-  exact (not_le_of_gt hε) ((Game.succProbability_eq_one_iff.mpr hgame).symm.trans_le
-    (hsec n₀ r₀ (psZeroPairForger g₁) hw))
+  refine Game.SuccWithin.not_of_lt n₀ r₀ (psZeroPairForger g₁) hw (lt_of_lt_of_eq hε ?_)
+  refine (Game.succProbability_eq_one_iff.mpr ?_).symm
+  dsimp only [psEufCmaGame, Signature.Scheme.eufCmaExperiment]
+  rw [eval_forgeExperiment_eq]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+  obtain ⟨x, y, hxy⟩ := mem_support_psScheme_keyGen hkeys
+  rw [hxy]
+  dsimp only [psZeroPairForger]
+  simp only [ProbOracleComp.runLogWith, ProbOracleComp.runState_pure, StateT.run_pure,
+    ProbComp.eval_pure]
+  dsimp only [PMF.map]
+  rw [PMF.pure_bind]
+  have hv : (psScheme (r := r n₀) (P n₀) (g₁ n₀)).verify
+      ((P n₀).publicKey ⟨x, y⟩) 0 ⟨g₁ n₀, 0⟩ = true := by
+    simp only [psScheme, decide_eq_true_eq, Params.verify_publicKey_iff]
+    refine ⟨hg₁, ?_⟩
+    simp [map_smul, hpair]
+  simp [hv, freshMessage]
 
 end SharpnessAndMalleabilityAttacks
 

@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 public import CslibFrontier.Logics.RealArithmetic.FormulaWordValidation
 public import Mathlib.Algebra.Polynomial.Bivariate
-import CslibFrontier.Foundations.Algebra.Polynomial.BivariateKronecker
+import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 
 /-!

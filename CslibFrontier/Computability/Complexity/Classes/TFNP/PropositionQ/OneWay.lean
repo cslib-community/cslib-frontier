@@ -66,7 +66,7 @@ theorem PropositionQ'.exists_inverse_of_bijective (hQ : PropositionQ' A)
   obtain ⟨q, hq⟩ := hhonest
   -- The inverse of `f`: the preimage of `y`.
   have hR : (fun y x => f x = y) ∈ NPSVWithOracle A encBits := by
-    refine ⟨FNPWithOracle_subset_NPMVWithOracle ⟨⟨q, fun y x h => h ▸ hq x⟩,
+    refine ⟨FNPWithOracle_subset_NPMVWithOracle <| mem_FNPWithOracle.2 ⟨⟨q, fun y x h => h ▸ hq x⟩,
       fun yx => decide (f yx.2 = yx.1), ?_, fun y x => by simp⟩,
       fun y x x' hx hx' => hbij.1 (hx.trans hx'.symm)⟩
     exact (hf.preprocess (input := encProd encBits encBits)

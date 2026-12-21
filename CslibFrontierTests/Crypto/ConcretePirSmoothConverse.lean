@@ -19,10 +19,12 @@ Private behavioral tests (`0` exported declarations) exercising:
   `echoQueryPIR`;
 * `Cslib.Crypto.Protocols.PIR.not_serverPrivacyGame_indistinguishableWithin_of_card_lt` on zero
   (`Fin 5`) and non-constant positive (`Fin 17`, `δ 0 0 = 1 / 2`) concrete error surfaces;
-* `Cslib.Crypto.Protocols.PIR.isStatPrivateAt_of_indistinguishableWithin` and
+* `Cslib.Crypto.Protocols.PIR.isStatPrivateAt_of_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.PIR.indistinguishableWithin_serverPrivacyGame_of_isStatPrivate`, and
   `Cslib.Crypto.Protocols.PIR.isSmoothDecoder_of_indistinguishableWithin` on a 3-index Bernoulli
-  scheme (`1 / 2, 1 / 4, 3 / 4`) that satisfies `1 / 4`-privacy around `i₀ = 0` while failing
-  pairwise `1 / 4`-statistical privacy (`1 / 2 > 1 / 4`).
+  scheme (`1 / 2, 1 / 4, 3 / 4`) that satisfies `1 / 4`-privacy around `i₀ = 0` and pairwise
+  `1 / 2`-privacy while failing both `0`-privacy around `i₀ = 0` and pairwise `1 / 4`-privacy
+  (`1 / 2 > 1 / 4`).
 -/
 
 set_option linter.privateModule false
@@ -41,12 +43,12 @@ private def echoQueryPIR (ι : Type) : Scheme ι Unit PUnit ι Bool Bool where
 
 private theorem isCorrect_echoQueryPIR (ι : Type) : (echoQueryPIR ι).IsCorrect :=
   (echoQueryPIR ι).isCorrect_iff_eval_run.mpr fun x i => by
-    rw [Scheme.eval_run]
+    rw [IndexedScheme.eval_run]
     simp [echoQueryPIR, ProbComp.eval_pure, PMF.map, PMF.pure_bind]
 
 private theorem support_serverQuery_echoQuery {ι : Type} (i q : ι)
     (hq : q ∈ (ProbComp.eval ((echoQueryPIR ι).serverQuery () i)).support) : q = i := by
-  rw [Scheme.eval_serverQuery] at hq
+  rw [IndexedScheme.eval_serverQuery] at hq
   simp only [echoQueryPIR, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.pure_bind,
     PMF.support_pure, Set.mem_singleton_iff] at hq
   exact hq
@@ -99,7 +101,7 @@ private noncomputable def threeIndexCoinPIR :
 private theorem eval_serverQuery_threeIndexCoinPIR (i : Fin 3) :
     ProbComp.eval (threeIndexCoinPIR.serverQuery () i) =
       ProbComp.eval (ProbComp.bernoulliRat (threeIndexCoinBias i)) := by
-  rw [Scheme.eval_serverQuery]
+  rw [IndexedScheme.eval_serverQuery]
   simp only [threeIndexCoinPIR, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
     PMF.pure_map, PMF.bind_const, PMF.bind_pure]
 
@@ -136,7 +138,7 @@ private theorem eval_run_threeIndexCoinPIR (x : Fin 3 → Bool) (i : Fin 3) :
     ProbComp.eval (threeIndexCoinPIR.run x i) =
       (ProbComp.eval (ProbComp.bernoulliRat (threeIndexCoinBias i))).bind fun q =>
         if q then PMF.pure (x i) else ProbComp.eval (ProbComp.bernoulliRat (1 / 2)) := by
-  rw [Scheme.eval_run]
+  rw [IndexedScheme.eval_run]
   simp only [threeIndexCoinPIR, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind]
   refine congrArg _ (funext fun q => ?_)
   cases q
@@ -164,21 +166,42 @@ private theorem recovers_threeIndexCoinPIR : threeIndexCoinPIR.Recovers (1 / 8) 
   linarith
 
 private theorem pir_threeIndexCoin_ref_vs_pairwise :
-    threeIndexCoinPIR.IsStatPrivateAt 0 (1 / 4) ∧
-    ¬ threeIndexCoinPIR.IsStatPrivate (1 / 4) ∧
+    threeIndexCoinPIR.IsStatPrivateAt 0 (1 / 4 : ℝ≥0) ∧
+    ¬ threeIndexCoinPIR.IsStatPrivate (1 / 4 : ℝ≥0) ∧
+    ¬ threeIndexCoinPIR.IsStatPrivateAt 0 (0 : ℝ≥0) ∧
+    threeIndexCoinPIR.IsStatPrivate (1 / 2 : ℝ≥0) ∧
+    Game.IndistinguishableWithin
+      (serverPrivacyGame threeIndexCoinPIR () 2)
+      (serverPrivacyGame threeIndexCoinPIR () 1)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     Code.IsSmoothDecoder (smoothCode threeIndexCoinPIR 0) 1 2 0
       (smoothDecoder threeIndexCoinPIR 0) := by
-  refine ⟨isStatPrivateAt_of_indistinguishableWithin (n := 0) (r := ()) (fun _ => trivial)
-      indistinguishableWithin_threeIndexCoinPIR_ref, ?_, ?_⟩
+  have href : threeIndexCoinPIR.IsStatPrivateAt 0 (1 / 4 : ℝ≥0) :=
+    isStatPrivateAt_of_indistinguishableWithin (n := 0) (r := ()) (fun _ => trivial)
+      indistinguishableWithin_threeIndexCoinPIR_ref
+  have hpair_half : threeIndexCoinPIR.IsStatPrivate (1 / 2 : ℝ≥0) := fun s i i' => by
+    have hsum : ((1 / 4 : ℝ≥0) : ℝ≥0∞) + ((1 / 4 : ℝ≥0) : ℝ≥0∞) = ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+      rw [← ENNReal.coe_add]
+      norm_num
+    simpa only [hsum] using (href s i).trans (href s i').symm
+  refine ⟨href, ?_, ?_, hpair_half,
+    indistinguishableWithin_serverPrivacyGame_of_isStatPrivate hpair_half () 2 1, ?_⟩
   · intro hpriv
     have h21 := hpriv () 2 1 {true}
     rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at h21
     have h21r := ENNReal.toReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.ofReal_ne_top⟩) h21
-    rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) ENNReal.ofReal_ne_top,
-      ENNReal.toReal_ofReal (by norm_num),
+      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) h21
+    rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top,
+      ENNReal.coe_toReal,
       toReal_serverQuery_threeIndexCoinPIR, toReal_serverQuery_threeIndexCoinPIR] at h21r
     norm_num [threeIndexCoinBias] at h21r
+  · intro hzero
+    have h20 := hzero () 2 {true}
+    rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
+      ENNReal.coe_zero, add_zero] at h20
+    have h20r := ENNReal.toReal_mono (PMF.apply_ne_top _ _) h20
+    rw [toReal_serverQuery_threeIndexCoinPIR, toReal_serverQuery_threeIndexCoinPIR] at h20r
+    norm_num [threeIndexCoinBias] at h20r
   · have hsm := isSmoothDecoder_of_indistinguishableWithin threeIndexCoinPIR 0 (n := 0) (r := ())
       (fun _ => trivial) indistinguishableWithin_threeIndexCoinPIR_ref recovers_threeIndexCoinPIR
     rw [Fintype.card_unique] at hsm

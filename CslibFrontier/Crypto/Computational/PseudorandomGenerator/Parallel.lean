@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
-import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -51,6 +51,8 @@ Differences from [BonehShoup2023], Theorem 3.2 (pp. 54–59):
   efficiency certificate for `parallelGenerator`.
 * `Cslib.Crypto.length_parallelGenerator`: output length `count * length width` when `generator`
   maps every word to length `length word.length`.
+* `Cslib.Crypto.eval_replicate_sampleList_bind_flatten`: evaluating `count` independent
+  `width`-bit generator samples and flattening equals `parallelGenerator`.
 * `Cslib.Crypto.computationallyIndistinguishable_parallelGenerator`: [BonehShoup2023],
   Theorem 3.2 for uniform strict-PPT generators.
 
@@ -96,7 +98,9 @@ theorem length_parallelGenerator {generator : List Bool → List Bool} {length :
     Function.comp_def, hlen, BitString.length_listRow, List.map_const', List.length_range,
     List.sum_replicate, smul_eq_mul]
 
-private theorem eval_replicate_sampleList_bind_flatten (f : List Bool → List Bool)
+/-- Evaluating `count` independent `width`-bit generator samples and flattening coincides with
+`parallelGenerator`. -/
+theorem eval_replicate_sampleList_bind_flatten (f : List Bool → List Bool)
     (count width : ℕ) :
     ProbComp.eval (do
         let outs ← OracleComp.replicate count (BitString.sampleList width >>= fun s => pure (f s))
@@ -109,21 +113,6 @@ private theorem eval_replicate_sampleList_bind_flatten (f : List Bool → List B
     show (fun a : List (List Bool) => PMF.pure a.flatten) = PMF.pure ∘ List.flatten from rfl,
     PMF.bind_pure_comp, PMF.map_comp]
   rfl
-
-private theorem eval_replicate_sampleList_uniform_flatten (count width : ℕ) :
-    ProbComp.eval (do
-        let outs ← OracleComp.replicate count (BitString.sampleList width)
-        pure outs.flatten) =
-      BitString.uniformList (count * width) := by
-  rw [ProbComp.eval_bind, ProbComp.eval_replicate_of_uniformList count width _ id
-    (by rw [BitString.eval_sampleList, PMF.map_id])]
-  simp only [ProbComp.eval_pure,
-    show (fun a : List (List Bool) => PMF.pure a.flatten) = PMF.pure ∘ List.flatten from rfl,
-    PMF.bind_pure_comp, PMF.map_comp]
-  conv_rhs => rw [← PMF.map_id (BitString.uniformList (count * width))]
-  exact PMF.map_congr_on_support _ _ _ fun w hw => by
-    simpa only [Function.comp_def, List.map_id, id_eq] using
-      BitString.flatten_listRows_of_length (BitString.length_of_mem_support_uniformList hw)
 
 /-- **Boneh–Shoup Theorem 3.2 (uniform strict-PPT word layer, pp. 54–59):** if `generator` is a
 `PseudorandomGenerator` with output length `length` and `count` is a unary polynomial-time copy
@@ -153,7 +142,12 @@ theorem computationallyIndistinguishable_parallelGenerator
     (process := fun _ xs => pure xs.flatten)
     (by realize_ppt [orig]) (by realize_ppt [repl]) hind hcount (by realize_ppt)
   dsimp only [orig, repl] at hrep
-  simpa only [eval_replicate_sampleList_bind_flatten,
-    eval_replicate_sampleList_uniform_flatten] using hrep
+  have hunif (n : ℕ) : ProbComp.eval (OracleComp.replicate (count n)
+      (BitString.sampleList (length n)) >>= fun xs => pure xs.flatten) =
+      BitString.uniformList (count n * length n) := by
+    rw [ProbComp.eval_bind]
+    simpa only [ProbComp.eval_pure, PMF.map, Function.comp_def] using
+      ProbComp.eval_replicate_sampleList_flatten (count n) (length n)
+  simpa only [eval_replicate_sampleList_bind_flatten, hunif] using hrep
 
 end Cslib.Crypto

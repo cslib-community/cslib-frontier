@@ -20,11 +20,13 @@ environments for their source and terminal seeds; the request support and noise 
 the actual terminal-coordinate split of one environment.
 -/
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 noncomputable section
-private instance (p : Prop) : Decidable p := Classical.propDecidable p
+attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
   (HP : FourthRootHierarchyParams 16 1 16 32 8)
   {V : Type} [Fintype V]
@@ -34,8 +36,15 @@ variable {P J : ℕ} [Fact P.Prime]
 
 /-- The actual full-environment channel law, with supplied finite-horizon admissibility,
 constructs correction sampling data without a separate incoming-count certificate. -/
-noncomputable def selectedCorrectionSampling {C : Matrix V V ℝ} {i : ℕ}
-    (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1) (hi : i < HP.k) :=
+@[expose] noncomputable def selectedCorrectionSampling {C : Matrix V V ℝ} {i : ℕ}
+    (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1) (hi : i < HP.k) :
+    HP.toHierarchyParams.CorrectionSampling
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ s) (is v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ t) (it v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ s) (is v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ t) (it v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ t) (it v))
+      (rate k) C i :=
   let hXY := retention_environment_ident s t is it his hit H hk
   let hYX := retention_environment_ident t s it is hit his H hk
   HP.correctionSampling
@@ -46,8 +55,15 @@ noncomputable def selectedCorrectionSampling {C : Matrix V V ℝ} {i : ℕ}
     hC hC1 hi
 
 /-- The pilot constructor is instantiated on the same actual frame channels. -/
-noncomputable def selectedPilotSampling {C : Matrix V V ℝ} {i : ℕ}
-    (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1) (hi : i < HP.k) :=
+@[expose] noncomputable def selectedPilotSampling {C : Matrix V V ℝ} {i : ℕ}
+    (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1) (hi : i < HP.k) :
+    HP.toHierarchyParams.PilotSampling
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ s) (is v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ t) (it v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ s) (is v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ t) (it v))
+      (fun (σ : Environment P J) v => frameRetains P 4 (side P k) (σ t) (it v))
+      (rate k) C i :=
   let hXY := retention_environment_ident s t is it his hit H hk
   let hYX := retention_environment_ident t s it is hit his H hk
   HP.pilotSampling
@@ -102,4 +118,4 @@ theorem selectedIncoming_noise {k : ℕ}
     (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff Kc binCutoff raw prep maximum hNu steps
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

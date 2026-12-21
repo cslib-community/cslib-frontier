@@ -139,7 +139,7 @@ example :
 /-- Reducible alias for `IsOraclePPTOn`, `ProbOracleComp.sample`, and lowered `queryNet` calls
 via `WordPort.isOraclePPTOn_netCall`. -/
 private abbrev OracleAlias {α β : Type} (eIn : α ↪ List Bool) (eOut : β ↪ List Bool)
-    (f : α → WordOracleComp Unit β) : Prop :=
+    (f : α → FunctionOracleComp Unit β) : Prop :=
   IsOraclePPTOn eIn eOut f
 
 example :

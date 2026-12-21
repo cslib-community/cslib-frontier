@@ -11,12 +11,10 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.HoeffdingStep
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -40,8 +38,8 @@ gives the conditional `[G]` factor ([Azuma1967, §1, p. 357 and Remark 1, p. 358
 derives the fixed-time upper, lower, and two-sided Azuma–Hoeffding tail corollaries
 (`seqProcess_ge_le`, `seqProcess_le_le`, `seqProcess_abs_sub_ge_le`; cf.
 [Hoeffding1963, Theorem 2 (eq. (2.6)) and martingale extension (eq. (2.18))]) on arbitrary outcome
-types `α` without `[Fintype α]` or a caller-supplied `[MeasurableSpace α]`, for all `ε ≥ 0`
-(including zero total squared width `∑ k < n, c k ^ 2 = 0`, where the bound evaluates to `1`).
+types `α` without `[Fintype α]` or a caller-supplied `[MeasurableSpace α]`, for all `ε ≥ 0` and
+positive total squared step width `0 < ∑ k ∈ Finset.range n, c k ^ 2`.
 Measure-theoretic filtrations and random step widths outside a deterministic envelope `c k` are
 outside this finite-horizon `PMF` model.
 
@@ -52,11 +50,15 @@ outside this finite-horizon `PMF` model.
 
 ## Main results
 
+* `Cslib.Probability.PMF.tsum_seqProcess_le_initial`,
+  `Cslib.Probability.PMF.tsum_seqProcess_le_mul_prod`: supermartingale and multiplicative
+  one-step expectation bounds along `seqProcess`.
+* `Cslib.Probability.PMF.toOuterMeasure_ge_toReal_le_of_tsum_mul_exp_le`: exponential Markov
+  (Chernoff) tail bound on arbitrary `PMF`s from an `ENNReal.ofReal (Real.exp _)` moment bound.
 * `Cslib.Probability.PMF.seqProcess_apply`: explicit trajectory mass as the product of conditional
   transition probabilities along prefixes.
-* `Cslib.Probability.PMF.summable_toReal_mul_of_abs_le`,
-  `Cslib.Probability.PMF.tsum_toReal_seqProcess_step`: summability of bounded observables and
-  one-step conditional expectation decomposition along `seqProcess`.
+* `Cslib.Probability.PMF.tsum_toReal_seqProcess_step`: one-step conditional expectation
+  decomposition along `seqProcess`.
 * `Cslib.Probability.PMF.seqProcess_mul_exp_le`: supermartingale exponential moment bound along
   `seqProcess`.
 * `Cslib.Probability.PMF.seqProcess_ge_le`, `Cslib.Probability.PMF.seqProcess_le_le`,
@@ -95,6 +97,33 @@ private theorem seqProcess_snoc (step : ∀ t : ℕ, (Fin t → α) → PMF α)
       seqProcess step n h₀ * step n h₀ a := by
   exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Fin.snoc_injective2 (α := fun _ => α) h
 
+/-- If each transition of `seqProcess step` multiplies the conditional expectation of `Z` by at
+most `M k`, then the `n`-step expectation of `Z n` is at most
+`Z 0 Fin.elim0 * ∏ k ∈ Finset.range n, M k`. -/
+theorem tsum_seqProcess_le_mul_prod (step : ∀ t : ℕ, (Fin t → α) → PMF α)
+    (Z : ∀ k : ℕ, (Fin k → α) → ℝ≥0∞) (M : ℕ → ℝ≥0∞) (n : ℕ)
+    (hstep : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
+      ∑' x : α, step k h x * Z (k + 1) (Fin.snoc h x) ≤ Z k h * M k) :
+    ∑' h : Fin n → α, seqProcess step n h * Z n h ≤
+      Z 0 Fin.elim0 * ∏ k ∈ Finset.range n, M k := by
+  induction n with
+  | zero =>
+    rw [seqProcess, tsum_pure_mul, Finset.prod_range_zero, mul_one]
+  | succ n ih =>
+    rw [seqProcess, tsum_bind_mul]
+    calc ∑' h : Fin n → α, seqProcess step n h *
+            ∑' h' : Fin (n + 1) → α, ((step n h).map fun x => Fin.snoc h x) h' * Z (n + 1) h'
+        ≤ ∑' h : Fin n → α, seqProcess step n h * (Z n h * M n) :=
+          tsum_mul_mono_support _ fun h hh => by
+            rw [tsum_map_mul]
+            exact hstep n (Nat.lt_succ_self n) h hh
+      _ = (∑' h : Fin n → α, seqProcess step n h * Z n h) * M n := by
+          simp_rw [← mul_assoc, ENNReal.tsum_mul_right]
+      _ ≤ (Z 0 Fin.elim0 * ∏ k ∈ Finset.range n, M k) * M n :=
+          mul_le_mul_left (ih fun k hk => hstep k (Nat.lt_succ_of_lt hk)) _
+      _ = Z 0 Fin.elim0 * ∏ k ∈ Finset.range (n + 1), M k := by
+          rw [Finset.prod_range_succ, mul_assoc]
+
 /-- A one-step expectation bound along every supported history gives the corresponding
 finite-horizon bound by the initial value. -/
 theorem tsum_seqProcess_le_initial (step : ∀ t : ℕ, (Fin t → α) → PMF α)
@@ -102,15 +131,25 @@ theorem tsum_seqProcess_le_initial (step : ∀ t : ℕ, (Fin t → α) → PMF �
     (hstep : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∑' x : α, step k h x * Z (k + 1) (Fin.snoc h x) ≤ Z k h) :
     ∑' h : Fin n → α, seqProcess step n h * Z n h ≤ Z 0 Fin.elim0 := by
-  induction n with
-  | zero =>
-    rw [seqProcess, tsum_pure_mul]
-  | succ n ih =>
-    rw [seqProcess, tsum_bind_mul]
-    refine (tsum_mul_mono_support _ (g := Z n) fun h hh => ?_).trans
-      (ih fun k hk => hstep k (Nat.lt_succ_of_lt hk))
-    rw [tsum_map_mul]
-    exact hstep n (Nat.lt_succ_self n) h hh
+  simpa only [Finset.prod_const_one, mul_one] using
+    tsum_seqProcess_le_mul_prod step Z (fun _ => 1) n (by simpa only [mul_one] using hstep)
+
+/-- **Exponential Markov (Chernoff) tail bound on arbitrary `PMF`s**: if `0 ≤ s` and
+`∑' x, p x * ofReal (exp (s * f x)) ≤ ofReal (exp C)`, then `Pr[t ≤ f] ≤ exp (C - s * t)`. -/
+theorem toOuterMeasure_ge_toReal_le_of_tsum_mul_exp_le {β : Type*} (p : PMF β) (f : β → ℝ)
+    {s t C : ℝ} (hs : 0 ≤ s)
+    (hmgf : ∑' x, p x * ENNReal.ofReal (Real.exp (s * f x)) ≤ ENNReal.ofReal (Real.exp C)) :
+    (p.toOuterMeasure {x | t ≤ f x}).toReal ≤ Real.exp (C - s * t) := by
+  have hsub : {x | t ≤ f x} ⊆
+      {x | ENNReal.ofReal (Real.exp (s * t)) ≤ ENNReal.ofReal (Real.exp (s * f x))} :=
+    fun x hx => ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hx hs))
+  have hmarkov : ENNReal.ofReal (Real.exp (s * t)) * p.toOuterMeasure {x | t ≤ f x} ≤
+      ENNReal.ofReal (Real.exp C) :=
+    (mul_le_mul_right (MeasureTheory.measure_mono hsub) _).trans
+      ((mul_toOuterMeasure_le_tsum p (fun x => ENNReal.ofReal (Real.exp (s * f x)))
+        (ENNReal.ofReal (Real.exp (s * t)))).trans hmgf)
+  ennreal_to_real at hmarkov
+  rwa [Real.exp_sub, le_div_iff₀ (Real.exp_pos _), mul_comm]
 
 /-- The mass of a trajectory `h : Fin n → α` under `seqProcess step n` is the product of the
 one-step transition probabilities along its prefixes. -/
@@ -125,19 +164,6 @@ theorem seqProcess_apply (step : ∀ t : ℕ, (Fin t → α) → PMF α) :
     conv_lhs => rw [← Fin.snoc_init_self h]
     rw [seqProcess_snoc, seqProcess_apply step n (Fin.init h), Fin.prod_univ_castSucc]
     congr 1
-
-/-- Any real observable bounded on `p.support` is summable against `(p ·).toReal`. -/
-theorem summable_toReal_mul_of_abs_le (p : PMF α) (f : α → ℝ)
-    {C : ℝ} (hC : ∀ x ∈ p.support, |f x| ≤ C) :
-    Summable fun x => (p x).toReal * f x := by
-  obtain ⟨x₀, hx₀⟩ := p.support_nonempty
-  have hC0 : 0 ≤ C := (abs_nonneg (f x₀)).trans (hC x₀ hx₀)
-  refine Summable.of_norm_bounded ((summable_toReal p).mul_right C) fun x => ?_
-  classical
-  by_cases hx : x ∈ p.support
-  · rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    exact mul_le_mul_of_nonneg_left (hC x hx) ENNReal.toReal_nonneg
-  · rw [(p.apply_eq_zero_iff x).mpr hx, ENNReal.toReal_zero, zero_mul, zero_mul, norm_zero]
 
 /-- One-step expectation decomposition along `seqProcess`: averaging a bounded observable
 `g : (Fin (n + 1) → α) → ℝ` over `n + 1` steps averages over the first `n` steps and then over
@@ -195,116 +221,81 @@ theorem seqProcess_mul_exp_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     ∑' h : Fin n → α, seqProcess step n h *
         ENNReal.ofReal (Real.exp (s * (X n h - X 0 Fin.elim0))) ≤
       ENNReal.ofReal (Real.exp (s ^ 2 * (∑ k ∈ Finset.range n, c k ^ 2) / 8)) := by
-  induction n with
-  | zero =>
-    rw [seqProcess, tsum_pure_mul]
-    simp
-  | succ n ih =>
-    have ih' := ih (fun k hk => hmean k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hrange k (Nat.lt_succ_of_lt hk))
-    rw [seqProcess, tsum_bind_mul]
-    have hstep (h : Fin n → α) (hh : h ∈ (seqProcess step n).support) :
-        (∑' h' : Fin (n + 1) → α, ((step n h).map fun x => Fin.snoc h x) h' *
-          ENNReal.ofReal (Real.exp (s * (X (n + 1) h' - X 0 Fin.elim0)))) ≤
-        ENNReal.ofReal (Real.exp (s * (X n h - X 0 Fin.elim0))) *
-          ENNReal.ofReal (Real.exp (s ^ 2 * c n ^ 2 / 8)) := by
-      rw [tsum_map_mul]
-      obtain ⟨a, b, hab_c, hg⟩ := hrange n (Nat.lt_succ_self n) h hh
-      obtain ⟨x₀, hx₀⟩ := (step n h).support_nonempty
-      have hab0 : 0 ≤ b - a := sub_nonneg.mpr ((hg x₀ hx₀).1.trans (hg x₀ hx₀).2)
-      have hsplit (x : α) :
-          step n h x *
-              ENNReal.ofReal (Real.exp (s * (X (n + 1) (Fin.snoc h x) - X 0 Fin.elim0))) =
-            ENNReal.ofReal (Real.exp (s * (X n h - X 0 Fin.elim0))) *
-              (step n h x *
-                ENNReal.ofReal (Real.exp (s * (X (n + 1) (Fin.snoc h x) - X n h)))) := by
-        rw [show s * (X (n + 1) (Fin.snoc h x) - X 0 Fin.elim0) =
-            s * (X n h - X 0 Fin.elim0) + s * (X (n + 1) (Fin.snoc h x) - X n h) by ring,
-          Real.exp_add, ENNReal.ofReal_mul (Real.exp_pos _).le, mul_left_comm]
-      simp_rw [hsplit]
-      rw [ENNReal.tsum_mul_left]
-      refine mul_le_mul_right ?_ _
-      have hmu := hmean n (Nat.lt_succ_self n) h hh
-      refine (tsum_le_tsum fun x => mul_le_mul_right (ENNReal.ofReal_le_ofReal
-        (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (sub_le_sub_left hmu _) hs))) _).trans ?_
-      refine (tsum_mul_exp_sub_mean_le (step n h) (fun x => X (k := n + 1) (Fin.snoc h x)) hg
-        s).trans (ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr ?_))
-      have hsq : (b - a) ^ 2 ≤ c n ^ 2 := pow_le_pow_left₀ hab0 hab_c 2
-      gcongr
-    calc ∑' h : Fin n → α, seqProcess step n h *
-            ∑' h' : Fin (n + 1) → α, ((step n h).map fun x => Fin.snoc h x) h' *
-              ENNReal.ofReal (Real.exp (s * (X (n + 1) h' - X 0 Fin.elim0)))
-        ≤ ∑' h : Fin n → α, seqProcess step n h *
-            (ENNReal.ofReal (Real.exp (s * (X n h - X 0 Fin.elim0))) *
-              ENNReal.ofReal (Real.exp (s ^ 2 * c n ^ 2 / 8))) := tsum_mul_mono_support _ hstep
-      _ = (∑' h : Fin n → α, seqProcess step n h *
-            ENNReal.ofReal (Real.exp (s * (X n h - X 0 Fin.elim0)))) *
-            ENNReal.ofReal (Real.exp (s ^ 2 * c n ^ 2 / 8)) := by
-          simp_rw [← mul_assoc, ENNReal.tsum_mul_right]
-      _ ≤ ENNReal.ofReal (Real.exp (s ^ 2 * (∑ k ∈ Finset.range n, c k ^ 2) / 8)) *
-            ENNReal.ofReal (Real.exp (s ^ 2 * c n ^ 2 / 8)) := mul_le_mul_left ih' _
-      _ = ENNReal.ofReal (Real.exp (s ^ 2 * (∑ k ∈ Finset.range (n + 1), c k ^ 2) / 8)) := by
-          rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, Finset.sum_range_succ]
-          exact congrArg (ENNReal.ofReal ∘ Real.exp) (by ring)
+  refine (tsum_seqProcess_le_mul_prod step
+    (fun k h => ENNReal.ofReal (Real.exp (s * (X k h - X 0 Fin.elim0))))
+    (fun k => ENNReal.ofReal (Real.exp (s ^ 2 * c k ^ 2 / 8))) n fun k hk h hh => ?_).trans_eq ?_
+  · obtain ⟨a, b, hab_c, hg⟩ := hrange k hk h hh
+    obtain ⟨x₀, hx₀⟩ := (step k h).support_nonempty
+    have hab0 : 0 ≤ b - a := sub_nonneg.mpr ((hg x₀ hx₀).1.trans (hg x₀ hx₀).2)
+    have hsplit (x : α) :
+        step k h x *
+            ENNReal.ofReal (Real.exp (s * (X (k + 1) (Fin.snoc h x) - X 0 Fin.elim0))) =
+          ENNReal.ofReal (Real.exp (s * (X k h - X 0 Fin.elim0))) *
+            (step k h x *
+              ENNReal.ofReal (Real.exp (s * (X (k + 1) (Fin.snoc h x) - X k h)))) := by
+      rw [show s * (X (k + 1) (Fin.snoc h x) - X 0 Fin.elim0) =
+          s * (X k h - X 0 Fin.elim0) + s * (X (k + 1) (Fin.snoc h x) - X k h) by ring,
+        Real.exp_add, ENNReal.ofReal_mul (Real.exp_pos _).le, mul_left_comm]
+    simp_rw [hsplit]
+    rw [ENNReal.tsum_mul_left]
+    refine mul_le_mul_right ?_ _
+    have hmu := hmean k hk h hh
+    refine (tsum_le_tsum fun x => mul_le_mul_right (ENNReal.ofReal_le_ofReal
+      (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (sub_le_sub_left hmu _) hs))) _).trans ?_
+    refine (tsum_mul_exp_sub_mean_le (step k h) (fun x => X (k := k + 1) (Fin.snoc h x)) hg
+      s).trans (ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr ?_))
+    have hsq : (b - a) ^ 2 ≤ c k ^ 2 := pow_le_pow_left₀ hab0 hab_c 2
+    gcongr
+  · rw [sub_self, mul_zero, Real.exp_zero, ENNReal.ofReal_one, one_mul,
+      ← ENNReal.ofReal_prod_of_nonneg (fun _ _ => (Real.exp_pos _).le), ← Real.exp_sum]
+    exact congrArg (ENNReal.ofReal ∘ Real.exp)
+      (by rw [Finset.mul_sum, Finset.sum_div])
 
 /-- **Azuma–Hoeffding inequality, upper tail**
 [Azuma1967, §2, proof of Lemma 2, display (2.4), pp. 358–359; Hoeffding1963, Theorem 2 (eq. (2.6))
 and eq. (2.18)]: if `X` is a discrete supermartingale along `seqProcess step` whose one-step
 conditional support at each supported prefix lies in a history-dependent interval of width at most
-the deterministic step bound `c k` (`k < n`), then `X n` exceeds `X 0 Fin.elim0 + ε` (`ε ≥ 0`) with
-probability at most `exp (-2 ε² / ∑ k ∈ range n, c k ^ 2)` (`1` when
-`∑ k ∈ range n, c k ^ 2 = 0`). -/
+the deterministic step bound `c k` (`k < n`) with `0 < ∑ k ∈ Finset.range n, c k ^ 2`, then `X n`
+exceeds `X 0 Fin.elim0 + ε` (`ε ≥ 0`) with probability at most
+`exp (-2 ε² / ∑ k ∈ range n, c k ^ 2)`. -/
 theorem seqProcess_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) (c : ℕ → ℝ) (n : ℕ)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∑' x : α, ((step k h) x).toReal * X (k + 1) (Fin.snoc h x) ≤ X k h)
     (hrange : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∃ a b : ℝ, b - a ≤ c k ∧ ∀ x ∈ (step k h).support, X (k + 1) (Fin.snoc h x) ∈ Set.Icc a b)
+    (hV : 0 < ∑ k ∈ Finset.range n, c k ^ 2)
     {ε : ℝ} (hε : 0 ≤ ε) :
     ((seqProcess step n).toOuterMeasure {h | X 0 Fin.elim0 + ε ≤ X n h}).toReal ≤
       Real.exp (-2 * ε ^ 2 / ∑ k ∈ Finset.range n, c k ^ 2) := by
   set V : ℝ := ∑ k ∈ Finset.range n, c k ^ 2
-  have hV0 : 0 ≤ V := Finset.sum_nonneg fun k _ => sq_nonneg (c k)
-  rcases eq_or_lt_of_le hV0 with hV_zero | hV_pos
-  · rw [← hV_zero, div_zero, Real.exp_zero]
-    exact toOuterMeasure_toReal_le_one _ _
-  · set s : ℝ := 4 * ε / V
-    have hs : 0 ≤ s := div_nonneg (by linarith) hV_pos.le
-    set E : Set (Fin n → α) := {h | X 0 Fin.elim0 + ε ≤ X n h}
-    have hmarkov : (seqProcess step n).toOuterMeasure E * ENNReal.ofReal (Real.exp (s * ε)) ≤
-        ENNReal.ofReal (Real.exp (s ^ 2 * V / 8)) := by
-      rw [toOuterMeasure_eq_tsum_mul_indicator, ← ENNReal.tsum_mul_right]
-      refine (tsum_le_tsum fun h => ?_).trans
-        (seqProcess_mul_exp_le step X c n hmean hrange hs)
-      rw [mul_assoc]
-      refine mul_le_mul_right ?_ _
-      classical
-      by_cases hh : h ∈ E
-      · simp only [Set.indicator_of_mem hh, Pi.one_apply, one_mul]
-        exact ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr
-          (mul_le_mul_of_nonneg_left (le_sub_iff_add_le'.mpr hh) hs))
-      · simp only [Set.indicator_of_notMem hh, zero_mul, zero_le]
-    have hdiv : ((seqProcess step n).toOuterMeasure E).toReal ≤
-        Real.exp (s ^ 2 * V / 8 - s * ε) := by
-      ennreal_to_real at hmarkov
-      rwa [Real.exp_sub, le_div_iff₀ (Real.exp_pos _)]
-    refine hdiv.trans_eq (congrArg Real.exp ?_)
-    dsimp only [s]
-    field_simp [hV_pos.ne']
-    ring
+  set s : ℝ := 4 * ε / V
+  have hs : 0 ≤ s := div_nonneg (by linarith) hV.le
+  have hset : {h : Fin n → α | X 0 Fin.elim0 + ε ≤ X n h} =
+      {h | ε ≤ X n h - X 0 Fin.elim0} := Set.ext fun _ => by
+    simp only [Set.mem_ofPred_eq, le_sub_iff_add_le']
+  rw [hset]
+  refine (toOuterMeasure_ge_toReal_le_of_tsum_mul_exp_le (seqProcess step n)
+    (fun h => X n h - X 0 Fin.elim0) hs
+    (seqProcess_mul_exp_le step X c n hmean hrange hs)).trans_eq (congrArg Real.exp ?_)
+  dsimp only [s]
+  field_simp [hV.ne']
+  ring
 
 /-- **Azuma–Hoeffding inequality, lower tail**
 [Azuma1967, §2, proof of Lemma 2, display (2.4), pp. 358–359; Hoeffding1963, Theorem 2 (eq. (2.6))
 and eq. (2.18)]: if `X` is a discrete submartingale along `seqProcess step` whose one-step
 conditional support at each supported prefix lies in a history-dependent interval of width at most
-the deterministic step bound `c k` (`k < n`), then `X n` falls at or below `X 0 Fin.elim0 - ε`
-(`ε ≥ 0`) with probability at most `exp (-2 ε² / ∑ k ∈ range n, c k ^ 2)`. -/
+the deterministic step bound `c k` (`k < n`) with `0 < ∑ k ∈ Finset.range n, c k ^ 2`, then `X n`
+falls at or below `X 0 Fin.elim0 - ε` (`ε ≥ 0`) with probability at most
+`exp (-2 ε² / ∑ k ∈ range n, c k ^ 2)`. -/
 theorem seqProcess_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) (c : ℕ → ℝ) (n : ℕ)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       X k h ≤ ∑' x : α, ((step k h) x).toReal * X (k + 1) (Fin.snoc h x))
     (hrange : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∃ a b : ℝ, b - a ≤ c k ∧ ∀ x ∈ (step k h).support, X (k + 1) (Fin.snoc h x) ∈ Set.Icc a b)
+    (hV : 0 < ∑ k ∈ Finset.range n, c k ^ 2)
     {ε : ℝ} (hε : 0 ≤ ε) :
     ((seqProcess step n).toOuterMeasure {h | X n h ≤ X 0 Fin.elim0 - ε}).toReal ≤
       Real.exp (-2 * ε ^ 2 / ∑ k ∈ Finset.range n, c k ^ 2) := by
@@ -315,7 +306,7 @@ theorem seqProcess_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     constructor <;> intro hh <;> linarith
   rw [heq]
   refine seqProcess_ge_le step (fun k h => -X k h) c n (fun k hk h hh => ?_)
-    (fun k hk h hh => ?_) hε
+    (fun k hk h hh => ?_) hV hε
   · simp_rw [mul_neg, tsum_neg]
     exact neg_le_neg (hmean k hk h hh)
   · obtain ⟨a, b, hab, hg⟩ := hrange k hk h hh
@@ -326,19 +317,21 @@ theorem seqProcess_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
 [Azuma1967, §2, proof of Lemma 2, display (2.4), pp. 358–359; Hoeffding1963, Theorem 2 (eq. (2.6))
 and eq. (2.18)]: if `X` is a discrete martingale along `seqProcess step` whose one-step conditional
 support at each supported prefix lies in a history-dependent interval of width at most the
-deterministic step bound `c k` (`k < n`), then `|X n - X 0 Fin.elim0| ≥ ε` (`ε ≥ 0`) with
-probability at most `2 * exp (-2 ε² / ∑ k ∈ range n, c k ^ 2)`. -/
+deterministic step bound `c k` (`k < n`) with `0 < ∑ k ∈ Finset.range n, c k ^ 2`, then
+`|X n - X 0 Fin.elim0| ≥ ε` (`ε ≥ 0`) with probability at most
+`2 * exp (-2 ε² / ∑ k ∈ range n, c k ^ 2)`. -/
 theorem seqProcess_abs_sub_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) (c : ℕ → ℝ) (n : ℕ)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∑' x : α, ((step k h) x).toReal * X (k + 1) (Fin.snoc h x) = X k h)
     (hrange : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∃ a b : ℝ, b - a ≤ c k ∧ ∀ x ∈ (step k h).support, X (k + 1) (Fin.snoc h x) ∈ Set.Icc a b)
+    (hV : 0 < ∑ k ∈ Finset.range n, c k ^ 2)
     {ε : ℝ} (hε : 0 ≤ ε) :
     ((seqProcess step n).toOuterMeasure {h | ε ≤ |X n h - X 0 Fin.elim0|}).toReal ≤
       2 * Real.exp (-2 * ε ^ 2 / ∑ k ∈ Finset.range n, c k ^ 2) := by
   linarith [toOuterMeasure_abs_sub_ge_toReal_le (seqProcess step n) (X n) (X 0 Fin.elim0) ε,
-    seqProcess_ge_le step X c n (fun k hk h hh => (hmean k hk h hh).le) hrange hε,
-    seqProcess_le_le step X c n (fun k hk h hh => (hmean k hk h hh).ge) hrange hε]
+    seqProcess_ge_le step X c n (fun k hk h hh => (hmean k hk h hh).le) hrange hV hε,
+    seqProcess_le_le step X c n (fun k hk h hh => (hmean k hk h hh).ge) hrange hV hε]
 
 end Cslib.Probability.PMF

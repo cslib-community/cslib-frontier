@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Totient
 public import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Data.Nat.Choose.Lucas
@@ -49,6 +51,8 @@ multiplicative order of `n` modulo `r` above `log₂² n`, is the substance of t
   factor `q < n`.
 * `Cslib.AKS.prime_iff_add_pow_eq`: the AKS identity characterizes primes.
 * `Cslib.AKS.passesUpTo_of_prime`, `Cslib.AKS.passes_of_prime`: every prime passes the AKS tests.
+* `Cslib.AKS.isPerfectPower_iff_nthRoot`, `Cslib.AKS.decidablePredIsPerfectPower`: deciding perfect
+  powers through bounded search on integer `b`-th roots.
 
 ## References
 
@@ -170,5 +174,35 @@ theorem passesUpTo_of_prime {p : ℕ} (hp : p.Prime) (r A : ℕ) : PassesUpTo p 
 [Agrawal, Kayal, Saxena, Theorem 4.1][AKS2004]. -/
 theorem passes_of_prime {p : ℕ} (hp : p.Prime) (r : ℕ) : Passes p r :=
   passesUpTo_of_prime hp r (numTests p r)
+
+/-! ### Deciding perfect powers -/
+
+/-- For `n ≥ 2`, `n` is a perfect power exactly when it is the `b`-th power of its integer `b`-th
+root for some `2 ≤ b ≤ log₂ n`. -/
+theorem isPerfectPower_iff_nthRoot {n : ℕ} (hn : 2 ≤ n) :
+    IsPerfectPower n ↔ ∃ b < Nat.log 2 n + 1, 2 ≤ b ∧ Nat.nthRoot b n ^ b = n := by
+  constructor
+  · rintro ⟨a, b, hb, rfl⟩
+    have ha : 2 ≤ a := by
+      rcases a with _ | _ | a
+      · simp [zero_pow (by omega : b ≠ 0)] at hn
+      · simp at hn
+      · omega
+    refine ⟨b, Nat.lt_succ_of_le (Nat.le_log_of_pow_le one_lt_two (Nat.pow_le_pow_left ha b)),
+      hb, ?_⟩
+    rw [Nat.nthRoot_pow (by omega)]
+  · rintro ⟨b, -, hb, h⟩
+    exact ⟨_, b, hb, h⟩
+
+/-- `0` and `1` are perfect powers: `0 = 0 ^ 2` and `1 = 1 ^ 2`. -/
+theorem isPerfectPower_of_lt_two {n : ℕ} (hn : n < 2) : IsPerfectPower n := by
+  interval_cases n
+  · exact ⟨0, 2, one_lt_two, rfl⟩
+  · exact ⟨1, 2, one_lt_two, rfl⟩
+
+/-- Perfect powers are decidable, by the bounded search of `isPerfectPower_iff_nthRoot`. -/
+instance decidablePredIsPerfectPower : DecidablePred IsPerfectPower := fun n =>
+  if hn : 2 ≤ n then decidable_of_iff _ (isPerfectPower_iff_nthRoot hn).symm
+  else isTrue (isPerfectPower_of_lt_two (by omega))
 
 end Cslib.AKS

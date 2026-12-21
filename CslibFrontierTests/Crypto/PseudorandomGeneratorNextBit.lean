@@ -5,36 +5,37 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
-import CslibFrontier.Crypto.Computational.OneWayToPRG
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Checked tests for uniform Yao next-bit unpredictability and pseudorandom generators
 
 Exercises `CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit` as a client:
 
-1. **PPT certificate composition:** all four reductions (`wordNextBitPredictor`,
-   `nextBitDistinguisher`, `wordNextBitTwoStage`, `twoStageNextBitDistinguisher`) inherit
-   polynomial-time certificates in a plain client module.
-2. **Concrete non-vacuity and full-output position coverage (`appendFalse`):** extending a seed
+1. **Concrete non-vacuity and full-output position coverage (`appendFalse`):** extending a seed
    by one trailing `false` bit (`seed ↦ seed ++ [false]`) leaves every proper prefix purely
    uniform, yet fails both `NextBitUnpredictable` (guessing index `n` with `false` gives exact
    success probability `1` and guessing advantage `1 / 2`) and
    `NextBitUnpredictableRandomIndex` (always guessing `false` gives exact guessing advantage
    `1 / (2 * (n + 1))`), refuting `PseudorandomGenerator` via both Yao equivalences.
-3. **Out-of-range stage-1 index guard:** a two-stage predictor that outputs an index `≥ length n`
+2. **Out-of-range stage-1 index guard:** a two-stage predictor that outputs an index `≥ length n`
    receives guessing advantage `0` in `nextBitExperiment`.
-4. **Non-stretching separation:** `generator := id` and `length := id` satisfy both
+3. **Non-stretching separation:** `generator := id` and `length := id` satisfy both
    `NextBitUnpredictable id id` and `NextBitUnpredictableRandomIndex id id` with zero advantage
    for every adversary (even unbounded), isolating the stretch requirement of
    `pseudorandomGenerator_iff_nextBitUnpredictable`.
-5. **Positive client:** any uniform `OneWay` function yields a one-bit-stretching generator
-   satisfying both `NextBitUnpredictable` and `NextBitUnpredictableRandomIndex`.
+4. **Positive indistinguishability without strict stretch (`nonEmptyId`):** `nonEmptyId` is
+   non-stretching for `n ≥ 1`, yet
+   `computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex` establishes
+   `ComputationallyIndistinguishable` against `BitString.uniformList (max n 1)`.
 -/
 
 set_option linter.privateModule false
@@ -44,36 +45,7 @@ namespace CslibFrontierTests.Crypto.PseudorandomGeneratorNextBit
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Certificate composition in a client module -/
-
-section Certificates
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (adversary : Distinguisher) (hadversary : IsPPT encBool adversary) :
-    IsPPT encBool (wordNextBitPredictor length adversary) := by
-  ppt
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (predictor : Distinguisher) (hpredictor : IsPPT encBool predictor) :
-    IsPPT encBool (nextBitDistinguisher length predictor) := by
-  ppt
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (adversary : Distinguisher) (hadversary : IsPPT encBool adversary) :
-    TwoStage.IsPPT encUnit encNat encBits encBool encUnit
-      (wordNextBitTwoStage length adversary) :=
-  isPPT_wordNextBitTwoStage hlength hadversary
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    {σ : Type} (encσ : σ ↪ List Bool)
-    (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ)
-    (hadversary : TwoStage.IsPPT encUnit encNat encBits encBool encσ adversary) :
-    IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
-  ppt
-
-end Certificates
-
-/-! ### 2. Trailing-zero generator fails both next-bit notions and `PseudorandomGenerator` -/
+/-! ### 1. Trailing-zero generator fails both next-bit notions and `PseudorandomGenerator` -/
 
 /-- Append a predictable trailing `false` bit to the seed. Every prefix of length `< n` is uniform,
 so only predicting index `n` (the stretched bit) breaks next-bit unpredictability. -/
@@ -225,7 +197,7 @@ example : ¬ PseudorandomGenerator appendFalse (· + 1) := by
     ((pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex appendFalse (· + 1)).mp
       hPRG).2.2.2
 
-/-! ### 3. Out-of-range stage-1 index guard check -/
+/-! ### 2. Out-of-range stage-1 index guard check -/
 
 private noncomputable def outOfRangeTwoStage (length : ℕ → ℕ) (n : ℕ) :
     TwoStage Unit ℕ (List Bool) Bool Unit where
@@ -246,7 +218,7 @@ example (generator : List Bool → List Bool) (length : ℕ → ℕ) (n : ℕ) :
   rw [Game.coe_guessingAdvantage, Game.coe_succProbability]
   norm_num [PMF.uniformOfFintype_apply]
 
-/-! ### 4. Non-stretching separation: `id` is next-bit unpredictable but not a PRG -/
+/-! ### 3. Non-stretching separation: `id` is next-bit unpredictable but not a PRG -/
 
 /-- Even an unbounded two-stage adversary gets zero guessing advantage against the non-stretching
 identity generator `id`. -/
@@ -318,18 +290,7 @@ theorem nextBitUnpredictableRandomIndex_id : NextBitUnpredictableRandomIndex id 
 /-- Yet `id` is not a `PseudorandomGenerator`, isolating the strict-stretch requirement. -/
 example : ¬ PseudorandomGenerator id id := fun h => absurd (h.stretch 0) (Nat.lt_irrefl _)
 
-/-! ### 5. Positive client from a one-way function -/
-
-/-- Any uniform one-way function supplies a generator satisfying both asymptotic next-bit
-unpredictability notions. -/
-example {f : List Bool → List Bool} (hf : OneWay f) :
-    ∃ generator : List Bool → List Bool,
-      NextBitUnpredictable generator (· + 1) ∧
-      NextBitUnpredictableRandomIndex generator (· + 1) := by
-  obtain ⟨generator, hG⟩ := hf.exists_pseudorandomGenerator
-  exact ⟨generator, hG.nextBitUnpredictable, hG.nextBitUnpredictableRandomIndex⟩
-
-/-! ### 6. Positive indistinguishability without strict stretch -/
+/-! ### 4. Positive indistinguishability without strict stretch -/
 
 private def nonEmptyId (seed : List Bool) : List Bool :=
   if seed.length < 1 then [false] else seed
@@ -392,5 +353,120 @@ example : ComputationallyIndistinguishable (generatorEnsemble nonEmptyId)
     rw [Game.coe_guessingAdvantage, Game.coe_succProbability]
     norm_num [PMF.uniformOfFintype_apply]
   simp [hadv]
+
+/-! ### 5. Concrete finite-control bounds, strict `< 1` regimes, and separation witnesses -/
+
+/-- Strict `< 1` regime examples for `modWordControlError` and `parallelControlError`. -/
+example (kGlue sGlue c d : ℕ) (B : Probability.ControlTime.ControlProfile) :
+    modWordControlError (fun _ _ => (1 / 4 : ℝ≥0)) (fun _ => 3) (fun _ => 4)
+      kGlue sGlue c d 0 B < 1 := by
+  unfold modWordControlError
+  norm_num
+
+example (kGlue sGlue c d : ℕ) (B : Probability.ControlTime.ControlProfile) :
+    parallelControlError (fun _ _ => (1 / 8 : ℝ≥0)) (fun _ => 2)
+      kGlue sGlue c d 0 B < 1 := by
+  unfold parallelControlError
+  have hdy : (dyadicSize 2 : ℝ≥0) ≤ 6 := by
+    exact_mod_cast (show dyadicSize 2 ≤ 2 * (2 + 1) from Probability.dyadicSize_le 2)
+  have hmul : (dyadicSize 2 : ℝ≥0) * (1 / 8 : ℝ≥0) ≤ 6 * (1 / 8 : ℝ≥0) :=
+    mul_le_mul_of_nonneg_right hdy (by positivity)
+  exact lt_of_le_of_lt hmul (by norm_num)
+
+/-- Concrete LFSR refutations under both `WithinDistinguisherControl` and `WithinControlTimeUpTo`
+for constant taps `[true]` and stretch `fun n => n + 1`. -/
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval
+          (prgRealGame (PRG.LFSR.wordGenerator (fun _ => [true]) (· + 1)) adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_controlWithin_lfsr (fun _ => [true]) (· + 1)
+    (PRG.LFSR.computableInPolyTime_wordGenerator (ComputableInPolyTime.const [true]) (by fun_prop))
+    fun _ _ => ⟨0, Nat.lt_succ_self 0, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval
+          (prgRealGame (PRG.LFSR.wordGenerator (fun _ => [true]) (· + 1)) adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        (Game.WithinControlTimeUpTo encBool (· + 1)) (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  PRG.LFSR.not_indistinguishableWithin_wordGenerator
+    (PRG.LFSR.computableInPolyTime_wordGenerator (ComputableInPolyTime.const [true]) (by fun_prop))
+    fun _ _ _ _ => ⟨0, Nat.lt_succ_self 0, by norm_num⟩
+
+/-- Concrete `padZeroBit` single-stage and two-stage finite-control refutations at
+`1 / 4 < 1 / 2`. -/
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (prgRealGame padZeroBit adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_controlWithin_padZeroBit fun _ _ => ⟨0, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
+          ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (A n) n))
+        (fun _ _ => PMF.uniformOfFintype Bool)
+        (WithinTwoStageNextBitControl encUnit)
+        (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_nextBitExperiment_twoStageControl_padZeroBit fun _ _ _ => ⟨0, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
+          ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (A n) n))
+        (fun _ _ => PMF.uniformOfFintype Bool)
+        (TwoStageControlWithin encUnit encNat encBits encBool encUnit)
+        (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_nextBitExperiment_twoStageControlWithin_padZeroBit fun _ _ => ⟨0, by norm_num⟩
+
+/-- Concrete modular-reduction overflow separation (`L = 1`, `m = 3`): exact advantage `1 / 3` and
+refutation of `WithinDistinguisherControl` below `1 / 3`. -/
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame ((BitString.uniformList 1).map (modWord 3))
+        (modOverflowDistinguisher (fun _ => 1) n))
+      (distinguishingGame ((PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val)
+        (modOverflowDistinguisher (fun _ => 1) n)) = 1 / 3 := by
+  let _ : ∀ k : ℕ, NeZero ((fun _ : ℕ => 3) k) := fun _ => ⟨by norm_num⟩
+  have h := advantage_modWord_modOverflowDistinguisher (fun _ => 1) (fun _ => 3) (n := n)
+    (by decide : 2 ^ 1 ≤ 3)
+  refine h.trans (NNReal.eq ?_)
+  rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => distinguishingGame ((BitString.uniformList 1).map (modWord 3))
+          (adversary n))
+        (fun adversary n => distinguishingGame
+          ((PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val) (adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  let _ : ∀ k : ℕ, NeZero ((fun _ : ℕ => 3) k) := fun _ => ⟨by norm_num⟩
+  exact not_modWord_controlWithin_of_overflow (fun _ => 1) (fun _ => 3)
+    (ComputableInPolyTime.const 1) fun _ _ => ⟨0, by decide, by
+      rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+      norm_num⟩
+
+/-- Efficiency of the non-PRG concrete counterexample generators `padZeroBit` and
+`constZeroGenerator`, and non-stretching identity `id` vs stretching `constZeroGenerator` concrete
+separation. -/
+example : ComputableInPolyTime padZeroBit encBits encBits ∧
+    ComputableInPolyTime constZeroGenerator encBits encBits :=
+  ⟨by realize_ppt [padZeroBit], by realize_ppt [constZeroGenerator]⟩
+
+example (adversary : Distinguisher) (n : ℕ) :
+    Game.advantage (ProbComp.eval (prgRealGame id adversary n))
+      (ProbComp.eval (prgIdealGame id adversary n)) = 0 := by
+  simp [eval_prgRealGame, eval_prgIdealGame, generatorEnsemble, PMF.map_id]
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (prgRealGame constZeroGenerator adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_controlWithin_constZeroGenerator fun _ _ => ⟨0, by norm_num⟩
 
 end CslibFrontierTests.Crypto.PseudorandomGeneratorNextBit

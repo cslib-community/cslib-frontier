@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.Computability.MCSP.SuccinctNP.Words
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 import CslibFrontier.Foundations.Analysis.Asymptotics.Exponential
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Stretched-exponential formula lower bounds from approximate MCSP
@@ -68,7 +69,7 @@ eventually, for every real `ε > 0`, where `N = 2 ^ n`.
 This is the forward implication used in the full version ECCC TR18-139
 [OliveiraSanthanam2018, Theorem 17(ii), printed p. 15]. -/
 theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     {δ : ℝ} (hδ : 0 ≤ δ)
     (hquery : (fun n => (approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) ^ δ)
       =o[atTop] (fun n => (n : ℝ)))
@@ -83,47 +84,28 @@ theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) := by
   obtain ⟨C, hC, hbound⟩ := hsize.exists_pos
-  have hbound' : ∀ᶠ m in atTop,
-      (formulaSize (L.slice m) : ℝ) ≤ C * (2 : ℝ) ^ ((m : ℝ) ^ δ) :=
-    hbound.bound.mono fun m hm => by
-      simpa only [Real.norm_natCast, Real.norm_eq_abs, Nat.abs_cast,
-        abs_of_pos (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) _)] using hm
-  obtain ⟨M, hM⟩ := eventually_atTop.mp hbound'
+  obtain ⟨M, hM⟩ := eventually_atTop.mp (hbound.bound.mono fun m hm => by
+    simpa only [Real.norm_natCast, Real.norm_of_nonneg (Real.rpow_nonneg zero_le_two _)] using hm)
   filter_upwards [hquery.eventually_mul_natCeil_two_rpow_le C hC.le 2 hε,
     eventually_ge_atTop M] with n hn hnM
   let q := approxMCSPQueryEncLength n (s₂ n) (k n)
   let B := ⌈C * (2 : ℝ) ^ ((q : ℝ) ^ δ)⌉₊
   obtain ⟨F, hF, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_agrees hag (hk n) (hs n)
+    exists_formula_separating_approxMCSP_of_agrees (k := k) hag (hs n)
       (card_computableFunctions_le_two_pow n (s₂ n)) (B := B) fun m hm => by
         have hlen : n ≤ SuccinctMCSP.ofFunctionEncLength n m (s₂ n) := by
-          grind [SuccinctMCSP.ofFunctionEncLength]
+          simp only [SuccinctMCSP.ofFunctionEncLength]
+          omega
         have hexp : (2 : ℝ) ^ ((SuccinctMCSP.ofFunctionEncLength n m (s₂ n) : ℝ) ^ δ) ≤
             (2 : ℝ) ^ ((q : ℝ) ^ δ) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (Real.rpow_le_rpow (Nat.cast_nonneg _)
+          Real.rpow_le_rpow_of_exponent_le one_le_two (Real.rpow_le_rpow (Nat.cast_nonneg _)
             (Nat.cast_le.mpr (ofFunctionEncLength_le_approxMCSPQueryEncLength hm)) hδ)
         exact_mod_cast ((hM _ (hnM.trans hlen)).trans
           (mul_le_mul_of_nonneg_left hexp hC.le)).trans (Nat.le_ceil _)
-  have hn' : 2 * (B : ℝ) ≤ (2 : ℝ) ^ (ε * (n : ℝ)) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat] using hn
-  have hF' : (F.leafSize : ℝ) ≤ ((2 : ℝ) ^ n + 1) * (B : ℝ) := by
-    exact_mod_cast hF
-  have htwo : (1 : ℝ) ≤ (2 : ℝ) ^ n := by
-    exact_mod_cast (Nat.one_le_two_pow (n := n))
-  refine ⟨F, hF'.trans ?_, hyes, hno⟩
-  calc
-    ((2 : ℝ) ^ n + 1) * (B : ℝ) ≤ (2 : ℝ) ^ n * (2 * (B : ℝ)) := by
-      calc
-        ((2 : ℝ) ^ n + 1) * (B : ℝ) ≤ (2 * (2 : ℝ) ^ n) * (B : ℝ) :=
-          mul_le_mul_of_nonneg_right (by linarith) (Nat.cast_nonneg B)
-        _ = (2 : ℝ) ^ n * (2 * (B : ℝ)) := by ring
-    _ ≤ (2 : ℝ) ^ n * (2 : ℝ) ^ (ε * (n : ℝ)) :=
-      mul_le_mul_of_nonneg_left hn' (by positivity)
-    _ = ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) := by
-      rw [← Real.rpow_natCast, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-      rw [show (n : ℝ) + ε * n = (n : ℝ) * (1 + ε) by ring]
-      rw [Real.rpow_natCast_mul (by norm_num : (0 : ℝ) ≤ 2)]
-      norm_cast
+  have hF2 : (F.leafSize : ℝ) ≤ (2 : ℝ) ^ n * ((2 * B : ℕ) : ℝ) := by
+    exact_mod_cast hF.trans (by nlinarith [Nat.one_le_two_pow (n := n)])
+  exact ⟨F, hF2.trans ((mul_le_mul_of_nonneg_left hn (by positivity)).trans_eq (by real_log)),
+    hyes, hno⟩
 
 /-- **Oliveira–Santhanam Theorem 17(ii), for every language agreeing with `SuccinctMCSP`**,
 from the full version ECCC TR18-139
@@ -132,7 +114,7 @@ With polynomially bounded circuit-size and inverse-error parameters, approximate
 hardness above `N ^ (1 + ε)` at arbitrarily large lengths gives a positive `δ` such that no
 agreeing language has formula size `O(2 ^ (m ^ δ))`. -/
 theorem exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     {ε : ℝ} (hε : 0 < ε)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -149,7 +131,8 @@ theorem exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
     (polynomiallyBounded_approxMCSPQueryEncLength hs₂_poly hk_poly).exists_pos_rpow_isLittleO
   refine ⟨δ, hδ, fun L hag hsize => ?_⟩
   obtain ⟨N, hN⟩ := eventually_atTop.mp
-    (eventually_exists_formula_separating_approxMCSP_of_isBigO hs hk hδ.le hquery hag hsize hε)
+    (eventually_exists_formula_separating_approxMCSP_of_isBigO
+      (k := k) hs hδ.le hquery hag hsize hε)
   obtain ⟨n, hn, hhardn⟩ := hhard N
   obtain ⟨F, hF, hyes, hno⟩ := hN n hn
   exact (hhardn F hyes hno).not_ge hF
@@ -160,7 +143,7 @@ from the full version ECCC TR18-139
 An `N ^ (1 + ε)` approximate-MCSP formula lower bound with polynomial parameters implies that
 some binary language in NP has no `O(2 ^ (m ^ δ))` formula-size bound for a positive `δ`. -/
 theorem exists_NP_not_isBigO_formulaSize_of_approxMCSP_poly_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     {ε : ℝ} (hε : 0 < ε)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -173,7 +156,7 @@ theorem exists_NP_not_isBigO_formulaSize_of_approxMCSP_poly_hard
       ∃ δ : ℝ, 0 < δ ∧ ¬ ((fun m => (formulaSize (L.slice m) : ℝ))
         =O[atTop] (fun m => (2 : ℝ) ^ ((m : ℝ) ^ δ))) := by
   obtain ⟨δ, hδ, hhardδ⟩ := exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
-    hs hk hs₂_poly hk_poly hε hhard
+    hs hs₂_poly hk_poly hε hhard
   obtain ⟨L, hL, hag⟩ := SuccinctMCSP.exists_language_mem_NP
   exact ⟨L, hL, δ, hδ, hhardδ L hag⟩
 

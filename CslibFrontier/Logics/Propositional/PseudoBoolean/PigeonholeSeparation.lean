@@ -177,7 +177,7 @@ private theorem allKernel_and_stepsSize_of_rup_or_del :
     ∀ {ss : List Step},
       (∀ s ∈ ss, (∃ (d : Clause ℕ) (hs : List Hint), s = .rup d.toPB hs) ∨ ∃ ids, s = .del ids) →
       allKernel ss = true ∧ stepsSize ss = ss.length + hintCount ss
-  | [], _ => ⟨rfl, rfl⟩
+  | [], _ => ⟨rfl, by simp [stepsSize, hintCount]⟩
   | s :: ss, h => by
     have ih := allKernel_and_stepsSize_of_rup_or_del fun t ht => h t (List.mem_cons_of_mem _ ht)
     rcases h s List.mem_cons_self with ⟨d, hs, rfl⟩ | ⟨ids, rfl⟩

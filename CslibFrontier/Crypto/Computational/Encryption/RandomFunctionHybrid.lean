@@ -13,12 +13,12 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
-import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.UntilBad
 
 /-!
 # Lazy-vs-Fresh Random Function Hybrid and Shared Block-Mode CPA Utilities
@@ -182,9 +182,7 @@ theorem advantage_lazy_fresh_le (program : PRF.Adversary (BitString n) (BitStrin
         ((ProbOracleComp.runWith freshStep program ([], false)).map Prod.fst) : ℝ) ≤
       ((ProbOracleComp.runWith freshStep program ([], false)).toOuterMeasure
         {x | x.2.repeated = true}).toReal := by
-  simpa only [identicalUntilBad_lazyStep_freshStep.bad_eq, ← PMF.bind_pure_comp,
-    Function.comp_def] using
-    identicalUntilBad_lazyStep_freshStep.advantage_le program ([], false) fun x => PMF.pure x.1
+  until_bad using identicalUntilBad_lazyStep_freshStep
 
 /-- The advantage between `PRF.idealExperiment` and fresh independent sampling `freshStep` is
 bounded by the probability of raising the repetition flag under `freshStep`. -/
@@ -356,12 +354,9 @@ theorem isQueryBounded_blockModeReduction
     (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
     ProbOracleComp.IsQueryBounded (blockModeReduction keystream ℓ b adversary) K := by
   refine ProbOracleComp.isCostBounded_simulate (cost := blockModeBlocks ℓ) (fun q => ?_) h
-  refine (OracleComp.IsCostBounded.bind
-    (ProbOracleComp.isCostBounded_sample (spec := fun _ : BitString n => BitString n)
-      (fun _ => 1) _) fun iv =>
-    OracleComp.IsCostBounded.bind
-      (hks iv _ (length_blockModeSelect ℓ b q ▸ blockModeBlocks_le ℓ q)) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+  simpa only [blockModeQueryProgram, length_blockModeSelect] using
+    ProbOracleComp.isCostBounded_sample_bind fun iv =>
+      (hks iv _ (length_blockModeSelect ℓ b q ▸ blockModeBlocks_le ℓ q)).bind_pure
 
 /-- The law of the ideal oracle: a uniform initialization vector and `blockModeBlocks ℓ q`
 independent uniform blocks. -/
@@ -405,11 +400,11 @@ theorem freshGame_simulate_eq_blockModeIdealExperiment
     (ProbOracleComp.runWith freshStep
         (ProbOracleComp.simulate program adversary) ([], false)).map Prod.fst =
       ProbComp.eval (blockModeIdealExperiment ℓ adversary) := by
-  simpa only [blockModeIdealExperiment, runWith_norm, pmf_norm] using congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_map_state
+  simpa only [blockModeIdealExperiment, runWith_norm, pmf_norm] using
+    ProbOracleComp.runWith_map_fst_of_represent
       (fun q => ProbOracleComp.runWith freshStep (program q))
       (fun q (u : Unit) => (ProbComp.eval (blockModeIdealOracle ℓ q)).map (·, u))
-      (fun _ => ()) hprogram adversary ([], false))
+      (fun _ => ()) hprogram adversary ([], false)
 
 /-- Under fresh sampling, whenever the keystream program outputs uniform blocks on every query,
 `blockModeReduction` has the exact same output distribution as `blockModeIdealExperiment`. -/

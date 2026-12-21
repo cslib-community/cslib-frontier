@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Memoize
+public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Union
 
@@ -90,18 +92,23 @@ across independent sessions leaves this model).
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.RandomOracleState`, `Cslib.Crypto.Protocols.UC.evalRandomOracle`,
-  `Cslib.Crypto.Protocols.UC.fro`: generic ideal local random oracle.
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn`, `Cslib.Crypto.Protocols.UC.fro`: generic ideal
+  local random oracle and composite-state table evaluator.
 * `Cslib.Crypto.Protocols.UC.dyadicSample`, `Cslib.Crypto.Protocols.UC.froDyadic`: computable
   single-call uniform `bits κ`-bit sampler and local random oracle over `ℕ`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.eval_dyadicSample_apply`,
+  `Cslib.Crypto.Protocols.UC.eval_dyadicSample_eq_sampleBinaryNat`,
   `Cslib.Crypto.Protocols.UC.eval_dyadicSample_le`,
   `Cslib.Crypto.Protocols.UC.toOuterMeasure_dyadicSample_mem_list_le`.
 * `Cslib.Crypto.Protocols.UC.fro_polyBounded`, `Cslib.Crypto.Protocols.UC.froDyadic_polyBounded`.
 * `Cslib.Crypto.Protocols.UC.evalRandomOracle_secParam_eq`,
-  `Cslib.Crypto.Protocols.UC.evalRandomOracle_repeat`.
+  `Cslib.Crypto.Protocols.UC.evalRandomOracle_repeat`,
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn_repeat`,
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn_mem_support`.
 
 ## References
 
@@ -176,10 +183,9 @@ def froDyadic (n : ℕ) (Query : Type) [BEq Query] [LawfulBEq Query] (bits : ℕ
 
 /-- `dyadicSample` uses at most one uniform draw for every security parameter. -/
 theorem dyadicSample_isQueryBounded (bits : ℕ → ℕ) (κ : ℕ) :
-    (dyadicSample bits κ).IsQueryBounded 1 := by
-  simpa only [dyadicSample, ProbComp.unifFin, Nat.add_zero] using
-    (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
-      (2 ^ bits κ - 1)).bind fun x => OracleComp.IsCostBounded.pure x.val 0
+    (dyadicSample bits κ).IsQueryBounded 1 :=
+  (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
+    (2 ^ bits κ - 1)).bind_pure
 
 /-- Exact point-mass formula for `dyadicSample`: uniform on `{0, ..., 2 ^ bits κ - 1}`. -/
 theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
@@ -195,6 +201,17 @@ theorem eval_dyadicSample_apply (bits : ℕ → ℕ) (κ y : ℕ) :
       fun _ _ h => Fin.ext h]
     simp [PMF.uniformOfFintype_apply, hcard]
   · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => hy (by omega)
+
+/-- `dyadicSample` coincides in law with `ProbComp.sampleBinaryNat`. -/
+theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
+    (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
+  ext y
+  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
+  split_ifs with hy
+  · rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl
+      fun _ _ h => Fin.ext h, PMF.uniformOfFintype_apply]
+    simp
+  · exact (Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
 
 /-- Every outcome of `dyadicSample` has probability at most `2 ^ (-bits κ)`. -/
 theorem eval_dyadicSample_le (bits : ℕ → ℕ) (κ y : ℕ) :
@@ -230,10 +247,8 @@ theorem eval_evalRandomOracle {Query Value : Type} [BEq Query]
 theorem evalRandomOracle_isQueryBounded {Query Value : Type} [BEq Query]
     {sample : ℕ → Query → ProbComp Value} {B : ℕ}
     (hB : ∀ κ q, (sample κ q).IsQueryBounded B) (q : Query) (s : RandomOracleState Query Value) :
-    ((evalRandomOracle sample q).run s).IsQueryBounded B := by
-  dsimp only [evalRandomOracle, StateT.run]
-  exact (OracleComp.IsCostBounded.memoize (sample s.secParam) q s.cache (hB s.secParam q)).bind
-    fun _ => OracleComp.IsCostBounded.pure _ 0
+    ((evalRandomOracle sample q).run s).IsQueryBounded B :=
+  (OracleComp.IsCostBounded.memoize (sample s.secParam) q s.cache (hB s.secParam q)).bind_pure
 
 /-- `fro` has per-activation call budget `B` whenever its sampler makes at most `B` calls. -/
 theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Query]
@@ -242,8 +257,7 @@ theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Quer
     ((fro n sample).toProtocol κ C).IsBounded B := by
   refine ⟨OracleComp.IsCostBounded.pure _ B, fun q s => ?_⟩
   rcases q with ⟨_, q⟩ | q
-  · exact Machine.isQueryBounded_sample (((evalRandomOracle_isQueryBounded hB q s).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega))
+  · exact Machine.isQueryBounded_sample (evalRandomOracle_isQueryBounded hB q s).bind_pure
   · exact Machine.isQueryBounded_sample (evalRandomOracle_isQueryBounded hB q s)
 
 /-- `fro` has constant polynomial call budget `Polynomial.C B` when its sampler uses `≤ B` calls. -/
@@ -298,5 +312,68 @@ theorem evalRandomOracle_repeat {Query Value : Type} [BEq Query] [LawfulBEq Quer
     congr 1 with v
     have hhit : ((q, v) :: s.cache).lookup q = some v := by simp [List.lookup]
     simp only [memoize_of_some _ _ _ _ hhit, pure_bind]
+
+/-! ### Embedded random-oracle table helpers -/
+
+/-- Evaluate `evalRandomOracle sample q` against a cache embedded inside a composite state `S`. -/
+def evalRandomOracleOn {S Query Value : Type} [BEq Query] (sample : ℕ → Query → ProbComp Value)
+    (getSec : S → ℕ) (getCache : S → List (Query × Value))
+    (setCache : S → List (Query × Value) → S) (q : Query) (s : S) : ProbComp (Value × S) := do
+  let (v, ro') ← (evalRandomOracle sample q).run { secParam := getSec s, cache := getCache s }
+  return (v, setCache s ro'.cache)
+
+/-- Call bound on one `evalRandomOracleOn` step when `sample (getSec s) q` makes at most `B`
+calls. -/
+theorem evalRandomOracleOn_isQueryBounded {S Query Value : Type} [BEq Query]
+    (sample : ℕ → Query → ProbComp Value) (getSec : S → ℕ)
+    (getCache : S → List (Query × Value)) (setCache : S → List (Query × Value) → S)
+    (q : Query) (s : S) {B : ℕ} (hB : (sample (getSec s) q).IsQueryBounded B) :
+    (evalRandomOracleOn sample getSec getCache setCache q s).IsQueryBounded B :=
+  ((OracleComp.IsCostBounded.memoize (sample (getSec s)) q (getCache s) hB).bind_pure).bind_pure
+
+/-- Two immediate evaluations of `evalRandomOracleOn` at the same query return identical values and
+sample at most once. -/
+theorem evalRandomOracleOn_repeat {S Query Value : Type} [BEq Query] [LawfulBEq Query]
+    (sample : ℕ → Query → ProbComp Value) (getSec : S → ℕ)
+    (getCache : S → List (Query × Value)) (setCache : S → List (Query × Value) → S)
+    (q : Query) (s : S) (hget : ∀ c, getCache (setCache s c) = c)
+    (hput : ∀ c, setCache (setCache s c) c = setCache s c) :
+    (do let (v₁, s₁) ← evalRandomOracleOn sample getSec getCache setCache q s
+        let (v₂, s₂) ← evalRandomOracleOn sample getSec getCache setCache q s₁
+        return ((v₁, v₂), s₂)) =
+    (do let (v, s₁) ← evalRandomOracleOn sample getSec getCache setCache q s
+        return ((v, v), s₁)) := by
+  cases h : (getCache s).lookup q with
+  | some v =>
+    simp only [evalRandomOracleOn, evalRandomOracle, StateT.run, hget,
+      memoize_of_some _ _ _ _ h, hput, bind_pure_comp, map_pure, pure_bind]
+  | none =>
+    simp only [evalRandomOracleOn, evalRandomOracle, StateT.run, hget,
+      memoize_of_none _ _ _ h, bind_assoc, pure_bind]
+    congr 1 with v
+    have hhit : ((q, v) :: getCache s).lookup q = some v := by simp
+    simp only [memoize_of_some _ _ _ _ hhit, hput, pure_bind]
+
+/-- Every supported outcome of `evalRandomOracleOn` is either a cache hit leaving `s` unchanged or
+a cache miss prepending `(q, v)` to the cache via `setCache`. -/
+theorem evalRandomOracleOn_mem_support {S Query Value : Type} [BEq Query]
+    (sample : ℕ → Query → ProbComp Value) (getSec : S → ℕ) (getCache : S → List (Query × Value))
+    (setCache : S → List (Query × Value) → S) (q : Query) (s : S)
+    (hself : setCache s (getCache s) = s) {v : Value} {s' : S}
+    (h : (v, s') ∈ (evalRandomOracleOn sample getSec getCache setCache q s).eval.support) :
+    ((getCache s).lookup q = some v ∧ s' = s) ∨
+      ((getCache s).lookup q = none ∧ s' = setCache s ((q, v) :: getCache s)) := by
+  simp only [evalRandomOracleOn, evalRandomOracle, StateT.run, bind_assoc, pure_bind] at h
+  cases hlk : (getCache s).lookup q with
+  | some v₀ =>
+    simp only [memoize_of_some _ _ _ _ hlk, pure_bind, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    exact Or.inl ⟨h.1 ▸ rfl, h.2.trans hself⟩
+  | none =>
+    simp only [memoize_of_none _ _ _ hlk, bind_assoc, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure] at h
+    rcases (PMF.mem_support_map_iff (f := fun v₀ => (v₀, setCache s ((q, v₀) :: getCache s)))
+        (p := (sample (getSec s) q).eval) _).mp h with ⟨_, -, heq⟩
+    exact Or.inr ⟨rfl, (Prod.mk.inj heq).1 ▸ (Prod.mk.inj heq).2.symm⟩
 
 end Cslib.Crypto.Protocols.UC

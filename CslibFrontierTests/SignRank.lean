@@ -89,6 +89,28 @@ example : signRank (fun x y : Fin 3 => equality (Fin.castLE (by omega) x : Fin 5
     (Fin.castLE (by omega) y)) ≤ signRank (equality (X := Fin 5)) :=
   signRank_comap_le _ _ _
 
+-- Boundary checks: `[Finite Y]` permits infinite `X` without rank collapse, and empty domains
+-- have sign-rank `0`.
+example : signRank (fun (x : ℕ) (y : Fin 4) =>
+    equality (⟨x % 4, Nat.mod_lt x (by decide)⟩ : Fin 4) y) = 3 := by
+  refine le_antisymm ?_ ?_
+  · exact (signRank_comap_le (equality (X := Fin 4))
+      (fun x : ℕ => (⟨x % 4, Nat.mod_lt x (by decide)⟩ : Fin 4)) id).trans_eq
+      signRank_equality_fin_four
+  · have h := signRank_comap_le
+      (fun (x : ℕ) (y : Fin 4) => equality (⟨x % 4, Nat.mod_lt x (by decide)⟩ : Fin 4) y)
+      (fun x : Fin 4 => (x : ℕ)) (fun y => y)
+    have hfun : (fun (x y : Fin 4) =>
+        equality (⟨(x : ℕ) % 4, Nat.mod_lt x (by decide)⟩ : Fin 4) y) = equality := by
+      ext x y
+      simp [Nat.mod_eq_of_lt x.isLt]
+    simpa only [hfun, signRank_equality_fin_four] using h
+
+example : signRank (fun (_ : Fin 0) (_ : Fin 4) => false) = 0 ∧
+    signRank (fun (_ : ℕ) (_ : Fin 0) => false) = 0 :=
+  ⟨Nat.le_zero.1 (by simpa using signRank_le_card_left (fun (_ : Fin 0) (_ : Fin 4) => false)),
+   Nat.le_zero.1 (by simpa using signRank_le_card_right (fun (_ : ℕ) (_ : Fin 0) => false))⟩
+
 /-! ### Unbounded-error protocols -/
 
 /-- A deterministic protocol for equality on `Bool`, read as a private-coin protocol with no

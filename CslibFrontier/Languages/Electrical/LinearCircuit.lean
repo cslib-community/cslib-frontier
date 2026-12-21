@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Calculus.Deriv.Mul
+public import CslibFrontier.Languages.Electrical.LinearCircuit.Semantics
 import Mathlib.Analysis.Calculus.Deriv.Prod
 
 /-!
@@ -128,147 +127,6 @@ open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra
 
 namespace Cslib.Electrical
 
-/-- A circuit element. Values are exact rationals in SI units; see the module documentation for
-the element laws and sign conventions. -/
-inductive Element where
-  /-- A linear resistor of resistance `R` ohms: `v = R i`. -/
-  | resistor (R : ℚ)
-  /-- A linear capacitor of capacitance `C` farads: `i = C v'`. -/
-  | capacitor (C : ℚ)
-  /-- A linear inductor of inductance `L` henries: `v = L i'`. -/
-  | inductor (L : ℚ)
-  /-- An independent voltage source `v = E + u_k` (volts), with `u_k = 0` for `input = none`. -/
-  | voltageSource (E : ℚ) (input : Option ℕ)
-  /-- An independent current source `i = J + u_k` (amperes). -/
-  | currentSource (J : ℚ) (input : Option ℕ)
-  /-- A voltage-controlled current source `i = g (φ_cp - φ_cn)`, `g` in siemens. -/
-  | vccs (g : ℚ) (cp cn : ℕ)
-  /-- A voltage-controlled voltage source `v = μ (φ_cp - φ_cn)`. -/
-  | vcvs (μ : ℚ) (cp cn : ℕ)
-  deriving Inhabited
-
-/-- A two-terminal branch: its current flows from `pos` through the element to `neg`. Node `0`
-is ground. -/
-structure Branch where
-  /-- The positive terminal. -/
-  pos : ℕ
-  /-- The negative terminal. -/
-  neg : ℕ
-  /-- The element. -/
-  elem : Element
-  deriving Inhabited
-
-/-- A netlist with non-ground nodes `1, …, nodes`, `inputs` input ports and its branches. -/
-structure Netlist where
-  /-- The number of non-ground nodes. -/
-  nodes : ℕ
-  /-- The number of input ports. -/
-  inputs : ℕ
-  /-- The branches. -/
-  branches : List Branch
-
-/-- An output probe: the voltage `φ_p - φ_q`, or the current of a branch.
-
-Nodes and branches are indexed differently. Nodes are **1-based**: `p, q ∈ {0, 1, …, nodes}`,
-with `0` the ground. Branches are **0-based**: `b ∈ {0, …, branches.length - 1}` is the position
-of the branch in `Netlist.branches`. An out-of-range probe evaluates to `0` (`Probe.eval`,
-`Netlist.probeRows`); `Probe.check` rejects it. -/
-inductive Probe where
-  /-- The voltage `φ_p - φ_q` between nodes `p` and `q` (1-based, `0` is ground). -/
-  | voltage (p q : ℕ)
-  /-- The current of branch `b` (0-based position in `Netlist.branches`). -/
-  | current (b : ℕ)
-
-@[expose] section
-
-deriving instance DecidableEq for Element, Branch, Netlist, Probe
-
-end
-
-/-! ### Well-formedness -/
-
-namespace Element
-
-/-- Whether the element's parameters and references are supported for a netlist with `n` nodes
-and `m` inputs. -/
-@[expose] def check (n m : ℕ) : Element → Bool
-  | resistor R => 0 < R
-  | capacitor C => 0 < C
-  | inductor L => 0 < L
-  | voltageSource _ input => input.all (· < m)
-  | currentSource _ input => input.all (· < m)
-  | vccs _ cp cn => cp ≤ n && cn ≤ n
-  | vcvs _ cp cn => cp ≤ n && cn ≤ n
-
-end Element
-
-namespace Netlist
-
-variable (c : Netlist)
-
-/-- Whether every branch refers to existing nodes and inputs and has supported parameters. -/
-@[expose] def check : Bool :=
-  c.branches.all fun br => br.pos ≤ c.nodes && br.neg ≤ c.nodes && br.elem.check c.nodes c.inputs
-
-/-- The number of unknowns of the modified nodal equations: potentials, then branch currents. -/
-abbrev size : ℕ := c.nodes + c.branches.length
-
-end Netlist
-
-/-- Whether a probe refers to existing nodes (`≤ nodes`, 1-based with ground `0`) or an existing
-branch (`< branches.length`, 0-based). -/
-@[expose] def Probe.check (c : Netlist) : Probe → Bool
-  | .voltage p q => p ≤ c.nodes && q ≤ c.nodes
-  | .current b => b < c.branches.length
-
-/-! ### Kirchhoff semantics -/
-
-/-- The potential of node `k`: `0` for the ground `k = 0`, and `φ (k - 1)` for `1 ≤ k ≤ n`. (A
-well-formed netlist names no other node.) -/
-@[expose] def potential {n : ℕ} (φ : Fin n → ℝ) (k : ℕ) : ℝ :=
-  if h : k ≠ 0 ∧ k - 1 < n then φ ⟨k - 1, h.2⟩ else 0
-
-/-- The value of an input port, `0` for `none`. -/
-@[expose] def inputValue {m : ℕ} (w : Fin m → ℝ) : Option ℕ → ℝ
-  | none => 0
-  | some k => if h : k < m then w ⟨k, h⟩ else 0
-
-/-- `1` if branch `br` leaves node `k`, `-1` if it enters it, `0` otherwise (or for a self
-loop). -/
-@[expose] def Branch.incidence (br : Branch) (k : ℕ) : ℚ :=
-  (if br.pos = k then 1 else 0) - (if br.neg = k then 1 else 0)
-
-/-- The law of an element at time `t`, for its branch voltage `v`, its branch current `i`, the
-node potentials `φ` (for controlled sources) and the input `w`. -/
-@[expose] def Element.Law {n m : ℕ} (v i : ℝ → ℝ) (φ : ℝ → Fin n → ℝ) (w : ℝ → Fin m → ℝ)
-    (s : Set ℝ) (t : ℝ) : Element → Prop
-  | resistor R => v t = R * i t
-  | capacitor C => HasDerivWithinAt v (i t / C) s t
-  | inductor L => HasDerivWithinAt i (v t / L) s t
-  | voltageSource E input => v t = E + inputValue (w t) input
-  | currentSource J input => i t = J + inputValue (w t) input
-  | vccs g cp cn => i t = g * (potential (φ t) cp - potential (φ t) cn)
-  | vcvs μ cp cn => v t = μ * (potential (φ t) cp - potential (φ t) cn)
-
-namespace Netlist
-
-variable (c : Netlist)
-
-/-- **Kirchhoff semantics.** Node potentials `φ` and branch currents `i` form a trajectory of the
-circuit with input `u` on the time set `s`: KCL holds at every non-ground node and every branch
-obeys its element law, with branch voltage `φ_pos - φ_neg`. -/
-structure IsTrajectoryOn (u : ℝ → Fin c.inputs → ℝ) (φ : ℝ → Fin c.nodes → ℝ)
-    (i : ℝ → Fin c.branches.length → ℝ) (s : Set ℝ) : Prop where
-  /-- Kirchhoff's current law at node `k + 1`. -/
-  kcl : ∀ t ∈ s, ∀ k : Fin c.nodes,
-    ∑ b, ((c.branches.get b).incidence (k + 1) : ℝ) * i t b = 0
-  /-- The element law of each branch. -/
-  law : ∀ t ∈ s, ∀ b, (c.branches.get b).elem.Law
-    (fun τ => potential (φ τ) (c.branches.get b).pos - potential (φ τ) (c.branches.get b).neg)
-    (fun τ => i τ b) φ u s t
-
-end Netlist
-
 /-! ### Stamps and the modified nodal equations -/
 
 /-- The coefficients of an element's equation `d/dt (eV v + eI i) = fV v + fI i + fC v_c + src
@@ -386,46 +244,26 @@ end Netlist
 
 section Rows
 
-variable {n nb : ℕ} (φ : Fin n → ℝ) (i : Fin nb → ℝ)
+variable {K : Type*} [DivisionRing K] {n nb : ℕ} (φ : Fin n → K) (i : Fin nb → K)
 
-private theorem sum_indicator_eq_potential (p : ℕ) :
-    ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : ℝ) * φ j = potential φ p := by
-  unfold potential
-  split_ifs with h
-  · rw [Finset.sum_eq_single ⟨p - 1, h.2⟩]
-    · have hp : (if p = (⟨p - 1, h.2⟩ : Fin n).val + 1 then (1 : ℚ) else 0) = 1 := by
-        simp only [ite_eq_left_iff, zero_ne_one, imp_false, not_not]; omega
-      rw [hp, Rat.cast_one, one_mul]
-    · intro j _ hj
-      have : p ≠ j.val + 1 := fun hp => hj (Fin.ext (by simp; omega))
-      simp [this]
-    · simp
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    have : p ≠ j.val + 1 := fun hp => h ⟨by omega, by omega⟩
-    simp [this]
+/-- The voltage row `vrow n p q` applied to the unknowns `(φ, i)` is the voltage
+`φ_p - φ_q`, over any division ring. -/
+theorem sum_vrow (p q : ℕ) :
+    ∑ j : Fin (n + nb), (vrow n p q j : K) * Fin.append φ i j = potential φ p - potential φ q := by
+  rw [Fin.sum_univ_add, potential_eq_sum, potential_eq_sum, ← Finset.sum_sub_distrib]
+  simp only [show ∀ j : Fin nb, vrow n p q (Fin.natAdd n j) = 0 from fun _ => by simp [vrow],
+    Rat.cast_zero, zero_mul, Finset.sum_const_zero, add_zero]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [Fin.append_left, vrow, Fin.val_castAdd, j.is_lt, ↓reduceIte]
+  split_ifs <;> simp
 
-private theorem sum_vrow (p q : ℕ) :
-    ∑ j : Fin (n + nb), (vrow n p q j : ℝ) * Fin.append φ i j = potential φ p - potential φ q := by
-  rw [Fin.sum_univ_add, Finset.sum_eq_zero (s := Finset.univ) (f := fun j : Fin nb =>
-    (vrow n p q (Fin.natAdd n j) : ℝ) * Fin.append φ i (Fin.natAdd n j)), add_zero,
-    ← sum_indicator_eq_potential φ p, ← sum_indicator_eq_potential φ q, ← Finset.sum_sub_distrib]
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Fin.append_left, vrow, Fin.val_castAdd, j.is_lt, ↓reduceIte, Rat.cast_sub,
-      sub_mul]
-  · intro j _
-    simp [vrow]
-
-private theorem sum_crow (b : Fin nb) :
-    ∑ j : Fin (n + nb), (crow n b j : ℝ) * Fin.append φ i j = i b := by
-  rw [Fin.sum_univ_add, Finset.sum_eq_zero, zero_add, Finset.sum_eq_single b]
-  · simp [crow]
-  · intro j _ hj
-    have : ¬ (j.val = b.val) := fun h => hj (Fin.ext h)
-    simp [crow, this]
-  · simp
-  · intro j _
-    have : ¬ (j.val = n + b.val) := by omega
-    simp [crow, this]
+/-- The current row `crow n b` applied to the unknowns `(φ, i)` is the current `i b`, over any
+division ring. -/
+theorem sum_crow (b : Fin nb) :
+    ∑ j : Fin (n + nb), (crow n b j : K) * Fin.append φ i j = i b := by
+  rw [Fin.sum_univ_add,
+    Finset.sum_eq_zero fun j _ => by simp [crow, show j.val ≠ n + b.val by omega], zero_add]
+  simp [crow, ← Fin.ext_iff, apply_ite]
 
 end Rows
 
@@ -473,13 +311,10 @@ private theorem F_mulVec_castAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.
     (k : Fin c.nodes) :
     (c.mna.F *ᵥ Fin.append φ i) (Fin.castAdd _ k) =
       -∑ b, ((c.branches.get b).incidence (k + 1) : ℝ) * i b := by
-  simp only [mulVec, dotProduct, F_apply]
-  rw [Fin.sum_univ_add, Finset.sum_eq_zero, zero_add, ← Finset.sum_neg_distrib]
-  · refine Finset.sum_congr rfl fun b _ => ?_
-    simp [fEntry, branch_eq]
-  · intro j _
-    have : ¬ c.nodes ≤ j.val := by omega
-    simp [fEntry, this]
+  rw [mulVec, dotProduct, Fin.sum_univ_add,
+    Finset.sum_eq_zero fun j _ => by simp [F_apply, fEntry, show ¬ c.nodes ≤ j.val by omega],
+    zero_add, ← Finset.sum_neg_distrib]
+  simp [F_apply, fEntry, branch_eq]
 
 private theorem F_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
     (b : Fin c.branches.length) :
@@ -508,15 +343,11 @@ private theorem G_mulVec_natAdd (w : Fin c.inputs → ℝ) (b : Fin c.branches.l
   | some q =>
     simp only [Option.some.injEq, inputValue]
     split_ifs with hq
-    · rw [Finset.sum_eq_single ⟨q, hq⟩]
-      · simp
-      · intro j _ hj
-        have : q ≠ j.val := fun h => hj (Fin.ext h.symm)
-        simp [this]
-      · simp
-    · refine Finset.sum_eq_zero fun j _ => ?_
-      have : q ≠ j.val := fun h => hq (h ▸ j.is_lt)
-      simp [this]
+    · simp only [show ∀ j : Fin c.inputs, (q = j.val) ↔ j = ⟨q, hq⟩ from
+          fun _ => ⟨fun h => Fin.ext h.symm, fun h => h ▸ rfl⟩,
+        apply_ite, Rat.cast_one, Rat.cast_zero, ite_mul, one_mul, zero_mul,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    · exact Finset.sum_eq_zero fun j _ => by simp [show q ≠ j.val by omega]
 
 private theorem b_castAdd (k : Fin c.nodes) : c.mna.b (Fin.castAdd _ k) = 0 := by
   simp [b_apply, bEntry]
@@ -531,19 +362,13 @@ end Netlist
 
 private theorem hasDerivWithinAt_zero_iff {s : Set ℝ} {t y : ℝ} (hs : UniqueDiffWithinAt ℝ s t) :
     HasDerivWithinAt (fun _ : ℝ => (0 : ℝ)) y s t ↔ y = 0 :=
-  ⟨fun h => hs.eq_deriv _ h (hasDerivWithinAt_const t s 0), fun h => by
-    rw [h]; exact hasDerivWithinAt_const t s 0⟩
+  ⟨fun h => hs.eq_deriv _ h (hasDerivWithinAt_const t s 0),
+    fun h => by simpa [h] using hasDerivWithinAt_const t s (0 : ℝ)⟩
 
 private theorem hasDerivWithinAt_const_mul_iff {f : ℝ → ℝ} {s : Set ℝ} {t y a : ℝ} (ha : a ≠ 0) :
-    HasDerivWithinAt (fun τ => a * f τ) y s t ↔ HasDerivWithinAt f (y / a) s t := by
-  constructor
-  · intro h
-    have := h.const_mul a⁻¹
-    simp only [← mul_assoc, inv_mul_cancel₀ ha, one_mul] at this
-    simpa [div_eq_inv_mul] using this
-  · intro h
-    have := h.const_mul a
-    rwa [mul_div_cancel₀ _ ha] at this
+    HasDerivWithinAt (fun τ => a * f τ) y s t ↔ HasDerivWithinAt f (y / a) s t :=
+  ⟨fun h => by simpa [← mul_assoc, ha, div_eq_inv_mul] using h.const_mul a⁻¹,
+    fun h => by simpa [mul_div_cancel₀ _ ha] using h.const_mul a⟩
 
 /-- The element law is the stamped equation of its row. -/
 private theorem Element.law_iff {n m : ℕ} {e : Element} (he : e.check n m = true) {v i : ℝ → ℝ}
@@ -554,13 +379,12 @@ private theorem Element.law_iff {n m : ℕ} {e : Element} (he : e.check n m = tr
         inputValue (w t) e.stamp.input + (e.stamp.src : ℝ)) s t := by
   cases e with
   | capacitor C | inductor C =>
-    have hC : (C : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hC]
+    have hC : (C : ℝ) ≠ 0 := by exact_mod_cast (by simpa [Element.check] using he : 0 < C).ne'
+    simp [Element.Law, Element.stamp, inputValue, hasDerivWithinAt_const_mul_iff hC]
   | _ =>
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
       Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
+    grind
 
 /-- The forward direction of `Element.law_iff`, which needs no unique derivatives: the
 algebraic laws give the constant `0` under the derivative. -/
@@ -570,18 +394,15 @@ private theorem Element.law_imp {n m : ℕ} {e : Element} (he : e.check n m = tr
       ((e.stamp.fV : ℝ) * v t + (e.stamp.fI : ℝ) * i t +
         (e.stamp.fC : ℝ) * (potential (φ t) e.stamp.cp - potential (φ t) e.stamp.cn) +
         inputValue (w t) e.stamp.input + (e.stamp.src : ℝ)) s t := by
-  have h0 : ∀ y : ℝ, y = 0 → HasDerivWithinAt (fun _ : ℝ => (0 : ℝ)) y s t :=
-    fun y hy => by rw [hy]; exact hasDerivWithinAt_const t s (0 : ℝ)
   cases e with
   | capacitor C | inductor C =>
-    have hC : (C : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hC] at h ⊢
-    exact h
+    have hC : (C : ℝ) ≠ 0 := by exact_mod_cast (by simpa [Element.check] using he : 0 < C).ne'
+    simpa [Element.Law, Element.stamp, inputValue, hasDerivWithinAt_const_mul_iff hC] using h
   | _ =>
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
       Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue] at h ⊢
-    exact h0 _ (by linarith)
+    convert hasDerivWithinAt_const t s (0 : ℝ)
+    linarith
 
 namespace Netlist
 
@@ -596,14 +417,11 @@ theorem IsTrajectoryOn.isSolutionOn (hc : c.check = true) {s : Set ℝ} {u : ℝ
   intro t ht
   rw [hasDerivWithinAt_pi, Fin.forall_fin_add]
   refine ⟨fun k => ?_, fun b => ?_⟩
-  · simp only [Pi.add_apply, E_mulVec_castAdd, F_mulVec_castAdd, G_mulVec_castAdd, b_castAdd,
-      add_zero, h.kcl t ht k, neg_zero]
-    exact hasDerivWithinAt_const t s 0
-  · have hb : (c.branches.get b).elem.check c.nodes c.inputs = true := by
-      simp only [check, List.all_eq_true, Bool.and_eq_true] at hc
-      exact (hc _ (List.get_mem _ _)).2
-    simpa only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd] using
-      Element.law_imp hb (h.law t ht b)
+  · simpa only [Pi.add_apply, E_mulVec_castAdd, F_mulVec_castAdd, G_mulVec_castAdd, b_castAdd,
+      add_zero, h.kcl t ht k, neg_zero] using hasDerivWithinAt_const t s (0 : ℝ)
+  · simpa only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd] using
+      Element.law_imp ((Bool.and_eq_true _ _).mp (List.all_eq_true.1 hc _ (List.get_mem _ _))).2
+        (h.law t ht b)
 
 /-- **Circuit trajectories are the solutions of the modified nodal equations.** For a
 well-formed netlist and a time set with unique derivatives (such as `[0, ∞)`), potentials `φ` and
@@ -612,24 +430,15 @@ branch currents `i` form a Kirchhoff trajectory with input `u` exactly when `z =
 theorem isTrajectoryOn_iff (hc : c.check = true) {s : Set ℝ} (hs : UniqueDiffOn ℝ s)
     {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ} {i : ℝ → Fin c.branches.length → ℝ} :
     c.IsTrajectoryOn u φ i s ↔ c.mna.IsSolutionOn u (fun t => Fin.append (φ t) (i t)) s := by
-  have hrow : ∀ t ∈ s, (HasDerivWithinAt (fun τ => c.mna.E *ᵥ Fin.append (φ τ) (i τ))
-      (c.mna.F *ᵥ Fin.append (φ t) (i t) + c.mna.G *ᵥ u t + c.mna.b) s t ↔
-      (∀ k : Fin c.nodes, ∑ b, ((c.branches.get b).incidence (k + 1) : ℝ) * i t b = 0) ∧
-      ∀ b, (c.branches.get b).elem.Law
-        (fun τ => potential (φ τ) (c.branches.get b).pos -
-          potential (φ τ) (c.branches.get b).neg) (fun τ => i τ b) φ u s t) := by
-    intro t ht
-    rw [hasDerivWithinAt_pi, Fin.forall_fin_add]
-    refine and_congr (forall_congr' fun k => ?_) (forall_congr' fun b => ?_)
-    · simp only [Pi.add_apply, E_mulVec_castAdd, F_mulVec_castAdd, G_mulVec_castAdd, b_castAdd,
-        add_zero, hasDerivWithinAt_zero_iff (hs t ht), neg_eq_zero]
-    · have hb : (c.branches.get b).elem.check c.nodes c.inputs = true := by
-        simp only [check, List.all_eq_true, Bool.and_eq_true] at hc
-        exact (hc _ (List.get_mem _ _)).2
-      rw [Element.law_iff hb (hs t ht)]
-      simp only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd]
   refine ⟨fun h => h.isSolutionOn hc, fun h => ?_⟩
-  exact ⟨fun t ht => ((hrow t ht).1 (h t ht)).1, fun t ht => ((hrow t ht).1 (h t ht)).2⟩
+  have hrow (t : ℝ) (ht : t ∈ s) := (Fin.forall_fin_add _).1 (hasDerivWithinAt_pi.1 (h t ht))
+  refine ⟨fun t ht k => ?_, fun t ht b => ?_⟩
+  · simpa only [Pi.add_apply, E_mulVec_castAdd, F_mulVec_castAdd, G_mulVec_castAdd, b_castAdd,
+      add_zero, hasDerivWithinAt_zero_iff (hs t ht), neg_eq_zero] using (hrow t ht).1 k
+  · rw [Element.law_iff ((Bool.and_eq_true _ _).mp (List.all_eq_true.1 hc _ (List.get_mem _ _))).2
+      (hs t ht)]
+    simpa only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd]
+      using (hrow t ht).2 b
 
 /-- The probe rows compute the probed quantities. -/
 theorem probeRows_mulVec (probes : List Probe) (φ : Fin c.nodes → ℝ)
@@ -641,16 +450,14 @@ theorem probeRows_mulVec (probes : List Probe) (φ : Fin c.nodes → ℝ)
     List.getD_eq_getElem?_getD, List.getElem?_eq_getElem o.is_lt, Option.getD_some,
     List.get_eq_getElem]
   cases probes[o.val] with
-  | voltage p q => simp only [Probe.entry, Probe.eval, sum_vrow]
+  | voltage p q => exact sum_vrow φ i p q
   | current b =>
     simp only [Probe.entry, Probe.eval]
     split_ifs with hb
     · exact sum_crow φ i ⟨b, hb⟩
     · refine Finset.sum_eq_zero fun j _ => ?_
-      rw [Fin.append, Fin.addCases]
-      have hj := j.is_lt
-      have : ¬ (j.val = c.nodes + b) := by simp only [size] at hj; omega
-      simp [crow, this]
+      have hj : j.val < c.nodes + c.branches.length := j.is_lt
+      simp [crow, show j.val ≠ c.nodes + b by omega]
 
 /-- A vector of unknowns as a pair of potentials and branch currents. -/
 private theorem append_split (z : Fin c.size → ℝ) :
@@ -675,17 +482,13 @@ theorem isExponentiallyStable_of_decoupling {κ ρ : Type*} [Fintype κ] [Fintyp
         ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖ ≤
           M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖ := by
   have hs := uniqueDiffOn_Ici (0 : ℝ)
-  refine ⟨?_, fun x₀ => ?_, ?_⟩
-  · rw [isTrajectoryOn_iff hc hs]
-    simpa only [append_split] using heq.isSolutionOn (Ici 0)
+  refine ⟨(isTrajectoryOn_iff hc hs).2
+    (by simpa only [append_split] using heq.isSolutionOn (Ici 0)), fun x₀ => ?_, ?_⟩
   · obtain ⟨z, hz, h0⟩ := (D.exists_isSolutionOn_Ici_iff (u := 0) continuousOn_const
-      (D.reconstruct x₀ 0)).2
-      (by rw [DescriptorSystem.IndexOneDecoupling.Q₁'_mulVec_reconstruct]; rfl)
-    refine ⟨fun t j => z t (Fin.castAdd _ j), fun t b => z t (Fin.natAdd _ b), ?_, ?_⟩
-    · rw [isTrajectoryOn_iff hc hs]
-      simpa only [append_split] using hz
-    · rw [append_split, h0]
-      exact DescriptorSystem.IndexOneDecoupling.Q₁'_mulVec_reconstruct (D := D) x₀ 0
+      (D.reconstruct x₀ 0)).2 (by simp [D.Q₁'_mulVec_reconstruct])
+    exact ⟨fun t j => z t (Fin.castAdd _ j), fun t b => z t (Fin.natAdd _ b),
+      (isTrajectoryOn_iff hc hs).2 (by simpa only [append_split] using hz),
+      by rw [append_split, h0, D.Q₁'_mulVec_reconstruct]⟩
   · obtain ⟨M, α, hα, hM⟩ := D.isExponentiallyStableAt heq hA
     exact ⟨M, α, hα, fun φ i h t ht => hM _ ((isTrajectoryOn_iff hc hs).1 h) t ht⟩
 
@@ -754,11 +557,11 @@ theorem isTrajectoryOn_iff_realization {d : DecouplingCert} {z₀ : List ℚ} (h
         (fun t => realOfRows d.k c.size d.Q₁' *ᵥ (Fin.append (φ t) (i t) - realOfList c.size z₀))
         s := by
   rw [isTrajectoryOn_iff hc hs]
-  refine ((DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList)
-    hd).isSolutionOn_iff_realization (realOfRows probes.length c.size (c.probeRows probes))
-      (isEquilibrium_of_isEquilibriumRows hz) hs).trans ?_
-  rw [DecouplingCert.realization_toDecoupling]
-  rfl
+  have h := (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList)
+    hd).isSolutionOn_iff_realization (u := u) (z := fun t => Fin.append (φ t) (i t))
+    (realOfRows probes.length c.size (c.probeRows probes))
+    (isEquilibrium_of_isEquilibriumRows hz) hs
+  rwa [DecouplingCert.realization_toDecoupling] at h
 
 /-- **Output equation.** Along a circuit trajectory, the probed outputs differ from their values
 at the operating point by `C x + D u`, where `x = Q₁' (z - z₀)` is the realization's state. -/
@@ -773,12 +576,11 @@ theorem IsTrajectoryOn.probe_sub_eq {d : DecouplingCert} {z₀ : List ℚ} (hc :
       (c.realization d probes).C *ᵥ
           (realOfRows d.k c.size d.Q₁' *ᵥ (Fin.append (φ t) (i t) - realOfList c.size z₀)) +
         (c.realization d probes).D *ᵥ u t := by
-  have hrec := ((isTrajectoryOn_iff_realization hc hd hz probes hs).1 h).1 t ht
-  have := (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList) hd).output_eq
-    (realOfRows probes.length c.size (c.probeRows probes)) hrec
-  rw [DecouplingCert.realization_toDecoupling] at this
-  rw [← probeRows_mulVec, ← probeRows_mulVec, append_split]
-  exact this
+  have hout := (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList)
+    hd).output_eq (realOfRows probes.length c.size (c.probeRows probes))
+    (((isTrajectoryOn_iff_realization hc hd hz probes hs).1 h).1 t ht)
+  rw [DecouplingCert.realization_toDecoupling] at hout
+  rwa [← probeRows_mulVec, ← probeRows_mulVec, append_split]
 
 end Netlist
 

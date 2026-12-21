@@ -77,7 +77,7 @@ example : ∃ ls, (φ.restrictBy (fun v => if v = 1 then some false else none)).
   obtain ⟨ls, h, hsub, ks, hks, -, hF⟩ :=
     isProof.restrictBy (fun v => if v = 1 then some false else none)
   obtain ⟨c, hc, hsub'⟩ := hsub [] (by decide) (by decide)
-  obtain rfl : c = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by simpa using hsub' l hl
+  obtain rfl : c = [] := List.sublist_nil.1 hsub'
   exact ⟨ls, h, hc, hF.length_eq.trans_le (hks.length_le.trans (by decide))⟩
 
 /-! ### Tree-like refutations and decision trees -/

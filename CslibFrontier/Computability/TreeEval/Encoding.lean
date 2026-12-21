@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.TreeEval.Basic
+public import CslibFrontier.Computability.TreeEval.Ary.Basic
+public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Append
 
@@ -16,15 +17,15 @@ import CslibFrontier.Foundations.Data.List.Append
 
 An instance of height `h` and value length `ℓ` is encoded by the unary header `1^ℓ 0 1^h 0`,
 followed by its body in pre-order: a leaf is its `ℓ` bits, and a gate `f` is its table, the
-`4^ℓ * ℓ` bits `f (α k) (β k) i` for `k < 4^ℓ` and `i < ℓ` in this order, where `α k` and `β k` read
-the low and high `ℓ` bits of `k`, followed by the bodies of its children.
+`4^ℓ * ℓ` bits `f ![α k, β k] i` for `k < 4^ℓ` and `i < ℓ` in this order, where `α k` and `β k`
+read the low and high `ℓ` bits of `k`, followed by the bodies of its children.
 
 The body of a subtree of height `d` has length `bodyLength ℓ d`, so the node at a path starts at the
 offset `pathOffset`, which a machine can recompute from the path alone.
 
 ## Main definitions
 
-* `Cslib.TreeEval.Tree.body`, `Cslib.TreeEval.Tree.encode`: the body and the full encoding.
+* `Cslib.TreeEval.Ary.Tree.body`, `Cslib.TreeEval.Ary.Tree.encode`: the body and the full encoding.
 * `Cslib.TreeEval.tableBit`: the bit of a gate's table at a position.
 * `Cslib.TreeEval.pathOffset`: the offset of the node at a path within a body.
 
@@ -33,9 +34,9 @@ offset `pathOffset`, which a machine can recompute from the path alone.
 * `Cslib.TreeEval.two_pow_ell_le_bodyLength`, `Cslib.TreeEval.two_pow_height_le_bodyLength`:
   exponential lower bounds `2 ^ ℓ ≤ bodyLength ℓ H` (for `1 ≤ ℓ`, `1 ≤ H`) and
   `2 ^ H ≤ bodyLength ℓ H` (for `1 ≤ ℓ`) on the body length.
-* `Cslib.TreeEval.Tree.getElem_body_pathOffset`: the bits of the node at a path, read off the body
-  at its offset; `Cslib.TreeEval.Tree.getElem_body_gate` and `Cslib.TreeEval.Tree.getElem_body_leaf`
-  for gates and leaves.
+* `Cslib.TreeEval.Ary.Tree.getElem_body_pathOffset`: the bits of the node at a path, read off the
+  body at its offset; `Cslib.TreeEval.Ary.Tree.getElem_body_gate` and
+  `Cslib.TreeEval.Ary.Tree.getElem_body_leaf` for gates and leaves.
 
 ## References
 
@@ -60,14 +61,14 @@ def tableLength (ℓ : ℕ) : ℕ := 4 ^ ℓ * ℓ
 
 /-- The bit at position `q` of the table of `f`: output bit `q % ℓ` on the inputs indexed by
 `q / ℓ`. -/
-def tableBit (f : Gate ℓ) (q : ℕ) : Bool :=
-  if h : q % ℓ < ℓ then f (lowBits ℓ (q / ℓ)) (highBits ℓ (q / ℓ)) ⟨q % ℓ, h⟩ else false
+def tableBit (f : Ary.Gate 2 ℓ) (q : ℕ) : Bool :=
+  if h : q % ℓ < ℓ then f ![lowBits ℓ (q / ℓ), highBits ℓ (q / ℓ)] ⟨q % ℓ, h⟩ else false
 
 /-- The table of a gate. -/
-def table (f : Gate ℓ) : List Bool :=
+def table (f : Ary.Gate 2 ℓ) : List Bool :=
   List.ofFn fun q : Fin (tableLength ℓ) => tableBit f q
 
-@[simp] theorem length_table (f : Gate ℓ) :
+@[simp] theorem length_table (f : Ary.Gate 2 ℓ) :
     (table f).length = tableLength ℓ := List.length_ofFn
 
 /-- The length of the body of a subtree of height `d`. -/
@@ -108,19 +109,19 @@ def pathOffset (ℓ : ℕ) : ℕ → List Bool → ℕ
   | 0, _ :: _ => 0
   | d + 1, b :: P => tableLength ℓ + (if b then bodyLength ℓ d else 0) + pathOffset ℓ d P
 
-namespace Tree
+namespace Ary.Tree
 
 variable {h : ℕ}
 
 /-- The body of an instance: leaves by their values, gates by their tables, in pre-order. -/
-def body : {h : ℕ} → Tree ℓ h → List Bool
+def body : {h : ℕ} → Tree 2 ℓ h → List Bool
   | _, leaf v => List.ofFn v
-  | _, node f l r => table f ++ l.body ++ r.body
+  | _, node f c => table f ++ (c 0).body ++ (c 1).body
 
-@[simp] theorem length_body (T : Tree ℓ h) : T.body.length = bodyLength ℓ h := by
+@[simp] theorem length_body (T : Tree 2 ℓ h) : T.body.length = bodyLength ℓ h := by
   induction T with
   | leaf v => simp [body, bodyLength]
-  | node f l r ihl ihr => simp [body, bodyLength, ihl, ihr]; omega
+  | node f c ih => simp [body, bodyLength, ih 0, ih 1]; omega
 
 /-- The header `1^ℓ 0 1^h 0`. -/
 def header (ℓ h : ℕ) : List Bool :=
@@ -137,52 +138,54 @@ theorem header_append_inj {ℓ' h' : ℕ} {b b' : List Bool}
   exact ⟨h₁, List.replicate_true_append_false_inj e⟩
 
 /-- The encoding of an instance: its header, then its body. -/
-def encode (T : Tree ℓ h) : List Bool := header ℓ h ++ T.body
+def encode (T : Tree 2 ℓ h) : List Bool := header ℓ h ++ T.body
 
-@[simp] theorem length_encode (T : Tree ℓ h) :
+@[simp] theorem length_encode (T : Tree 2 ℓ h) :
     T.encode.length = ℓ + h + 2 + bodyLength ℓ h := by
   simp [encode]
 
 /-- The bits of a node in the body: the value of a leaf, the table of a gate. -/
-def Node.bits : Node ℓ → List Bool
+def Node.bits : Node 2 ℓ → List Bool
   | .leaf v => List.ofFn v
   | .gate f => table f
   | .none => []
 
 /-- **The bits of the node at a path**, read off the body at the offset of the path. -/
-theorem getElem_body_pathOffset {d : ℕ} (U : Tree ℓ d) {P : List Bool} {q : ℕ}
-    (hq : q < (U.nodeAt P).bits.length) :
-    U.body[pathOffset ℓ d P + q]? = (U.nodeAt P).bits[q]? := by
+theorem getElem_body_pathOffset {d : ℕ} (U : Tree 2 ℓ d) {P : List Bool} {q : ℕ}
+    (hq : q < (U.nodeAt (P.map finTwoEquiv.symm)).bits.length) :
+    U.body[pathOffset ℓ d P + q]? = (U.nodeAt (P.map finTwoEquiv.symm)).bits[q]? := by
   induction U generalizing P with
   | leaf v => rcases P with _ | _ <;> simp_all [nodeAt, Node.bits, body, pathOffset]
-  | @node d g l r ihl ihr =>
+  | @node d g c ih =>
     rcases P with _ | ⟨_ | _, P⟩
     · simp_all [Node.bits, body, pathOffset, List.getElem?_append_left]
-    · have := ihl (P := P) (by simpa using hq)
+    · have h0 : finTwoEquiv.symm false = 0 := rfl
+      have := ih 0 (P := P) (by simpa [h0] using hq)
       have hlt := (List.getElem?_eq_some_iff.mp
-        (this.trans (List.getElem?_eq_getElem (by simpa using hq)))).1
-      simp only [body, pathOffset, nodeAt_node_false] at this hlt ⊢
+        (this.trans (List.getElem?_eq_getElem (by simpa [h0] using hq)))).1
+      simp only [body, pathOffset, List.map_cons, h0, nodeAt_node_cons] at this hlt ⊢
       rw [List.append_assoc, List.getElem?_append_right (by simp; omega),
         List.getElem?_append_left (by simp at hlt ⊢; omega)]
       simpa [Nat.add_assoc] using this
-    · simp only [body, pathOffset, nodeAt_node_true] at hq ⊢
-      rw [List.getElem?_append_right (by simp; omega), ← ihr hq]
+    · simp only [body, pathOffset, List.map_cons, show finTwoEquiv.symm true = 1 from rfl,
+        nodeAt_node_cons] at hq ⊢
+      rw [List.getElem?_append_right (by simp; omega), ← ih 1 hq]
       congr 1; simp; omega
 
 /-- **The table of the gate at a path**, read off the body at the offset of the path. -/
-theorem getElem_body_gate {d : ℕ} (U : Tree ℓ d) {P : List Bool} {f : Gate ℓ}
-    (hP : U.nodeAt P = .gate f) {q : ℕ} (hq : q < tableLength ℓ) :
+theorem getElem_body_gate {d : ℕ} (U : Tree 2 ℓ d) {P : List Bool} {f : Gate 2 ℓ}
+    (hP : U.nodeAt (P.map finTwoEquiv.symm) = .gate f) {q : ℕ} (hq : q < tableLength ℓ) :
     U.body[pathOffset ℓ d P + q]? = some (tableBit f q) := by
   rw [getElem_body_pathOffset U (by simpa [hP, Node.bits] using hq)]
   simp [hP, Node.bits, table, hq]
 
 /-- **The value of the leaf at a path**, read off the body at the offset of the path. -/
-theorem getElem_body_leaf {d : ℕ} (U : Tree ℓ d) {P : List Bool} {v : Fin ℓ → Bool}
-    (hP : U.nodeAt P = .leaf v) (i : Fin ℓ) :
+theorem getElem_body_leaf {d : ℕ} (U : Tree 2 ℓ d) {P : List Bool} {v : Fin ℓ → Bool}
+    (hP : U.nodeAt (P.map finTwoEquiv.symm) = .leaf v) (i : Fin ℓ) :
     U.body[pathOffset ℓ d P + i]? = some (v i) := by
   rw [getElem_body_pathOffset U (by simp [hP, Node.bits])]
   simp [hP, Node.bits]
 
-end Tree
+end Ary.Tree
 
 end Cslib.TreeEval

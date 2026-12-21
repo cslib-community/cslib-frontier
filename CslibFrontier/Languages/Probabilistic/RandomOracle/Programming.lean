@@ -8,37 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday -- shake: keep
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Random-oracle min-entropy programming and birthday collision bounds
+# Random-oracle min-entropy programming bounds
 
-Two quantitative patterns recur throughout random-oracle security proofs:
+An oracle handler (such as a Fiat–Shamir signer or NIZK simulator) samples pre-challenge coins
+`ts` whose hash query `point req ts` has guessing probability at most `δ`, and programs
+`(point req ts) ↦ c` with a fresh `c ← dist` instead of querying the lazy random oracle
+`memoize (fun _ => dist)`. By `withBadFlag` and the two-cost triangular union bound
+`OracleComp.toOuterMeasure_bad_choose_two_cost_le`, an adaptive program making at most `q_S`
+programming calls and `q_H` direct random-oracle calls hits an already-cached point during
+programming with probability at most `(q_S * cache.length + q_S * q_H + q_S.choose 2) * δ` (hence
+`(q_S * q_H + q_S.choose 2) * δ ≤ q_S * (q_S + q_H) * δ` from an empty cache), bounding the
+`CloseTo` distance between lazy and programmed executions for both `OracleComp` and
+`ProbOracleComp.runWith`.
 
-1. **Min-entropy programming (`toOuterMeasure_exists_mem_fst_eq_le`, `lazyProgramHandler`,
-   `overwriteProgramHandler`)**: an oracle handler (such as a Fiat–Shamir signer or NIZK simulator)
-   samples pre-challenge coins `ts` whose hash query `point req ts` has guessing probability at most
-   `δ`, and programs `(point req ts) ↦ c` with a fresh `c ← dist` instead of querying the lazy
-   random oracle `memoize (fun _ => dist)`. By `withBadFlag` and the two-cost triangular union bound
-   `OracleComp.toOuterMeasure_bad_choose_two_cost_le`, an adaptive program making at most `q_S`
-   programming calls and `q_H` direct random-oracle calls hits an already-cached point during
-   programming with probability at most `(q_S * cache.length + q_S * q_H + q_S.choose 2) * δ` (hence
-   `(q_S * q_H + q_S.choose 2) * δ ≤ q_S * (q_S + q_H) * δ` from an empty cache), bounding the
-   `CloseTo` distance between lazy and programmed executions for both `OracleComp` and
-   `ProbOracleComp.runWith`.
-2. **Random-function output-collision birthday bound (`HasOutputCollision`,
-   `toOuterMeasure_collision_memoize_uniform_le`,
-   `toOuterMeasure_hasOutputCollision_memoize_uniform_le`)**: an adaptive `q`-query `OracleComp` or
-   `ProbOracleComp` interacting with `memoize (fun _ => PMF.uniformOfFintype Digest)` from an empty
-   cache observes two distinct queried keys with the same digest (`HasOutputCollision`, equivalent
-   on duplicate-free key caches to `¬(cache.map Prod.snd).Nodup`) with probability at most
-   `q.choose 2 / Fintype.card Digest`.
+Output-collision birthday bounds (`HasOutputCollision`) are in
+`CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday` (re-exported here).
 
 ## Main definitions
 
@@ -46,8 +39,6 @@ Two quantitative patterns recur throughout random-oracle security proofs:
   `Cslib.RandomOracle.flaggedLazyProgramHandler`,
   `Cslib.RandomOracle.flaggedOverwriteProgramHandler`: two-channel lazy vs. fresh-overwrite
   random-oracle programming handlers and their monotone-flag collision wrappers.
-* `Cslib.RandomOracle.HasOutputCollision`: existence of two cache entries with distinct keys and
-  equal digests.
 
 ## Main results
 
@@ -68,15 +59,6 @@ Two quantitative patterns recur throughout random-oracle security proofs:
   `Cslib.RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`,
   `Cslib.RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler`: adaptive
   random-oracle programming collision and `CloseTo` bounds for `OracleComp` and `ProbOracleComp`.
-* `Cslib.RandomOracle.nodup_fst_of_mem_support_run_memoize`,
-  `Cslib.RandomOracle.hasOutputCollision_iff_not_nodup_snd`,
-  `Cslib.RandomOracle.toOuterMeasure_not_nodup_snd_memoize_le`,
-  `Cslib.RandomOracle.toOuterMeasure_not_nodup_snd_runWith_memoize_le`,
-  `Cslib.RandomOracle.toOuterMeasure_collision_memoize_uniform_le`,
-  `Cslib.RandomOracle.toOuterMeasure_collision_runWith_memoize_uniform_le`,
-  `Cslib.RandomOracle.toOuterMeasure_hasOutputCollision_memoize_uniform_le`,
-  `Cslib.RandomOracle.toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le`: `q`-query
-  random-oracle output-collision birthday bounds.
 
 ## References
 
@@ -102,19 +84,18 @@ theorem toOuterMeasure_exists_mem_fst_eq_le {α Query Value : Type*}
     {μ : PMF α} {f : α → Query} {δ : ℝ≥0∞}
     (hμ : ∀ q, (μ.map f) q ≤ δ) (cache : List (Query × Value)) :
     μ.toOuterMeasure {a | ∃ e ∈ cache, e.1 = f a} ≤ cache.length * δ := by
-  have hpoint (q : Query) : μ.toOuterMeasure {a | f a = q} ≤ δ :=
-    (Cslib.Probability.PMF.map_apply_eq_toOuterMeasure μ f q).symm.trans_le (hμ q)
   simpa only [Set.ofPred_mem_eq, List.mem_map, List.length_map] using
-    (PMF.toOuterMeasure_mem_list_le μ f hpoint (cache.map Prod.fst))
+    PMF.toOuterMeasure_mem_list_le μ f
+      (fun q => (Cslib.Probability.PMF.map_apply_eq_toOuterMeasure μ f q).symm.trans_le (hμ q))
+      (cache.map Prod.fst)
 
 private theorem toOuterMeasure_lookup_isSome_le_aux {α Query Value : Type*}
     [BEq Query] [LawfulBEq Query] {μ : PMF α} {f : α → Query} {δ : ℝ≥0∞}
     (hμ : ∀ q, (μ.map f) q ≤ δ) (cache : List (Query × Value)) :
-    μ.toOuterMeasure {a | (cache.lookup (f a)).isSome} ≤ cache.length * δ := by
-  refine (μ.toOuterMeasure.mono fun a ha => ?_).trans
-    (toOuterMeasure_exists_mem_fst_eq_le hμ cache)
-  obtain ⟨e, he, hbeq⟩ := List.lookup_isSome_iff.mp ha
-  exact ⟨e, he, (eq_of_beq hbeq).symm⟩
+    μ.toOuterMeasure {a | (cache.lookup (f a)).isSome} ≤ cache.length * δ :=
+  (μ.toOuterMeasure.mono fun _ ha =>
+    let ⟨e, he, hbeq⟩ := List.lookup_isSome_iff.mp ha
+    ⟨e, he, (eq_of_beq hbeq).symm⟩).trans (toOuterMeasure_exists_mem_fst_eq_le hμ cache)
 
 /-- Composing `g : α → β` with an injective map `emb : β → Query` preserves any pointwise
 probability upper bound `∀ b, (μ.map g) b ≤ δ`. -/
@@ -125,8 +106,8 @@ theorem map_comp_apply_le_of_injective {α β Query : Type*} {μ : PMF α}
   rw [← PMF.map_comp, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
   by_cases hq : ∃ b, emb b = q
   · obtain ⟨b, rfl⟩ := hq
-    have hpre : {x | emb x = emb b} = {b} := Set.ext fun _ => hemb.eq_iff
-    simpa only [hpre, PMF.toOuterMeasure_apply_singleton] using hμ b
+    simpa only [show {x | emb x = emb b} = {b} from Set.ext fun _ => hemb.eq_iff,
+      PMF.toOuterMeasure_apply_singleton] using hμ b
   · simp [not_exists.mp hq]
 
 end MinEntropyLookup
@@ -285,11 +266,11 @@ theorem flaggedLazyProgramHandler_apply_inr [BEq Query]
     Function.comp_def, Prod.map, id_eq, Bool.or_false]
 
 private theorem lazyProgramStep_map_fst [BEq Query]
-    (dist : PMF Digest) (active : Req → Bool)
-    (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
-    (samplePre : (req : Req) → PMF (Coins req))
-    (point : (req : Req) → Coins req → Query)
-    (finish : (req : Req) → Coins req → Digest → Log → Reply req × Log)
+    {dist : PMF Digest} {active : Req → Bool}
+    {inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log)}
+    {samplePre : (req : Req) → PMF (Coins req)}
+    {point : (req : Req) → Coins req → Query}
+    {finish : (req : Req) → Coins req → Digest → Log → Reply req × Log}
     (q : Req ⊕ Query) (st : List (Query × Digest) × Log) :
     (lazyProgramStep dist active inactive samplePre point finish q st).map
         (Prod.map id Prod.fst) =
@@ -298,16 +279,16 @@ private theorem lazyProgramStep_map_fst [BEq Query]
   · dsimp only [lazyProgramStep, lazyProgramHandler]
     split_ifs with h
     · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.map_comp]
-      exact congrArg (PMF.bind _) (funext fun ts => (PMF.bind_pure_comp _ _).symm)
+      exact congrArg (PMF.bind _) (funext fun _ => (PMF.bind_pure_comp _ _).symm)
     · exact PMF.map_comp _ _ _
   · exact PMF.map_comp _ _ _
 
 private theorem overwriteProgramStep_map_fst [BEq Query]
-    (dist : PMF Digest) (active : Req → Bool)
-    (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
-    (samplePre : (req : Req) → PMF (Coins req))
-    (point : (req : Req) → Coins req → Query)
-    (finish : (req : Req) → Coins req → Digest → Log → Reply req × Log)
+    {dist : PMF Digest} {active : Req → Bool}
+    {inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log)}
+    {samplePre : (req : Req) → PMF (Coins req)}
+    {point : (req : Req) → Coins req → Query}
+    {finish : (req : Req) → Coins req → Digest → Log → Reply req × Log}
     (q : Req ⊕ Query) (st : List (Query × Digest) × Log) :
     (overwriteProgramStep dist active inactive samplePre point finish q st).map
         (Prod.map id Prod.fst) =
@@ -316,39 +297,37 @@ private theorem overwriteProgramStep_map_fst [BEq Query]
   · dsimp only [overwriteProgramStep, overwriteProgramHandler]
     split_ifs with h
     · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.map_comp]
-      exact congrArg (PMF.bind _) (funext fun ts => (PMF.bind_pure_comp _ _).symm)
+      exact congrArg (PMF.bind _) (funext fun _ => (PMF.bind_pure_comp _ _).symm)
     · exact PMF.map_comp _ _ _
   · exact PMF.map_comp _ _ _
 
 private theorem lazyProgramStep_agree_overwriteProgramStep [BEq Query]
-    (dist : PMF Digest) (active : Req → Bool)
-    (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
-    (samplePre : (req : Req) → PMF (Coins req))
-    (point : (req : Req) → Coins req → Query)
-    (finish : (req : Req) → Coins req → Digest → Log → Reply req × Log)
+    {dist : PMF Digest} {active : Req → Bool}
+    {inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log)}
+    {samplePre : (req : Req) → PMF (Coins req)}
+    {point : (req : Req) → Coins req → Query}
+    {finish : (req : Req) → Coins req → Digest → Log → Reply req × Log}
     (q : Req ⊕ Query) (st : List (Query × Digest) × Log)
     (a : (Reply ⊕ₒ fun _ : Query => Digest) q) (st' : List (Query × Digest) × Log) :
     lazyProgramStep dist active inactive samplePre point finish q st (a, (st', false)) =
       overwriteProgramStep dist active inactive samplePre point finish q st (a, (st', false)) := by
-  obtain ⟨cache, log⟩ := st
-  cases q with
-  | inr q => rfl
-  | inl req =>
-    dsimp only [lazyProgramStep, overwriteProgramStep]
+  rcases q, st with ⟨req | q, cache, log⟩
+  · dsimp only [lazyProgramStep, overwriteProgramStep]
     split_ifs with h
     · simp only [PMF.bind_apply]
       refine tsum_congr fun ts => congrArg (_ * ·) ?_
       cases hlookup : cache.lookup (point req ts) with
       | some c₀ =>
-        refine ((PMF.apply_eq_zero_iff _ _).mpr fun hx => ?_).trans
-          ((PMF.apply_eq_zero_iff _ _).mpr fun hx => ?_).symm <;>
-        · obtain ⟨_, -, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+        refine ((PMF.apply_eq_zero_iff ..).mpr fun hx => ?_).trans
+          ((PMF.apply_eq_zero_iff ..).mpr fun hx => ?_).symm <;>
+        · obtain ⟨_, -, heq⟩ := (PMF.mem_support_map_iff ..).mp hx
           exact absurd (congrArg (·.2.2) heq) (by simp)
       | none =>
         rw [memoize_of_none _ _ _ hlookup]
         simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
         exact DFunLike.congr_fun (PMF.bind_pure_comp _ dist) _
     · rfl
+  · rfl
 
 /-- `flaggedLazyProgramHandler` and `flaggedOverwriteProgramHandler` agree until `FlagBad`. -/
 theorem identicalUntilBad_flaggedProgramHandlers [BEq Query]
@@ -361,10 +340,7 @@ theorem identicalUntilBad_flaggedProgramHandlers [BEq Query]
       (flaggedLazyProgramHandler dist active inactive samplePre point finish)
       (flaggedOverwriteProgramHandler dist active inactive samplePre point finish)
       FlagBad :=
-  OracleComp.identicalUntilBad_withBadFlag
-    (lazyProgramStep dist active inactive samplePre point finish)
-    (overwriteProgramStep dist active inactive samplePre point finish)
-    (lazyProgramStep_agree_overwriteProgramStep dist active inactive samplePre point finish)
+  OracleComp.identicalUntilBad_withBadFlag _ _ lazyProgramStep_agree_overwriteProgramStep
 
 /-- Dropping `FlagBad` on `flaggedLazyProgramHandler` recovers `lazyProgramHandler`. -/
 theorem run_flaggedLazyProgramHandler_map_fst [BEq Query]
@@ -378,11 +354,7 @@ theorem run_flaggedLazyProgramHandler_map_fst [BEq Query]
     ((interpret (flaggedLazyProgramHandler dist active inactive samplePre point finish)
       program).run (st, b)).map (Prod.map id Prod.fst) =
       (interpret (lazyProgramHandler dist active inactive samplePre point finish) program).run st :=
-  run_interpret_withBadFlag_map_fst
-    (lazyProgramStep dist active inactive samplePre point finish)
-    (lazyProgramHandler dist active inactive samplePre point finish)
-    (lazyProgramStep_map_fst dist active inactive samplePre point finish)
-    program st b
+  run_interpret_withBadFlag_map_fst _ _ lazyProgramStep_map_fst program st b
 
 /-- Dropping `FlagBad` on `flaggedOverwriteProgramHandler` recovers `overwriteProgramHandler`. -/
 theorem run_flaggedOverwriteProgramHandler_map_fst [BEq Query]
@@ -397,72 +369,55 @@ theorem run_flaggedOverwriteProgramHandler_map_fst [BEq Query]
       program).run (st, b)).map (Prod.map id Prod.fst) =
       (interpret (overwriteProgramHandler dist active inactive samplePre point finish)
         program).run st :=
-  run_interpret_withBadFlag_map_fst
-    (overwriteProgramStep dist active inactive samplePre point finish)
-    (overwriteProgramHandler dist active inactive samplePre point finish)
-    (overwriteProgramStep_map_fst dist active inactive samplePre point finish)
-    program st b
+  run_interpret_withBadFlag_map_fst _ _ overwriteProgramStep_map_fst program st b
 
 private theorem step_bad_flaggedLazyProgramHandler_le [BEq Query] [LawfulBEq Query]
-    (dist : PMF Digest) (active : Req → Bool)
-    (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
-    (samplePre : (req : Req) → PMF (Coins req))
-    (point : (req : Req) → Coins req → Query)
-    (finish : (req : Req) → Coins req → Digest → Log → Reply req × Log)
+    {dist : PMF Digest} {active : Req → Bool}
+    {inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log)}
+    {samplePre : (req : Req) → PMF (Coins req)}
+    {point : (req : Req) → Coins req → Query}
+    {finish : (req : Req) → Coins req → Digest → Log → Reply req × Log}
     {δ : ℝ≥0∞} (hminEnt : ∀ req, active req = true → ∀ q, ((samplePre req).map (point req)) q ≤ δ)
     (q : Req ⊕ Query) (st : (List (Query × Digest) × Log) × Bool) (hst : ¬FlagBad st) :
     (flaggedLazyProgramHandler dist active inactive samplePre point finish q st).toOuterMeasure
       {x | FlagBad x.2} ≤
       (Sum.elim (fun _ : Req => 1) (fun _ : Query => 0) q * st.1.1.length : ℕ) * δ := by
-  obtain ⟨⟨cache, log⟩, b⟩ := st
+  rcases st with ⟨⟨cache, log⟩, b⟩
   obtain rfl := Bool.eq_false_iff.mpr hst
-  simp only [flaggedLazyProgramHandler, withBadFlag_false]
-  cases q with
-  | inl req =>
-    simp only [Sum.elim_inl, one_mul, lazyProgramStep]
+  rcases q with req | q
+  · simp only [flaggedLazyProgramHandler, withBadFlag_false, Sum.elim_inl, one_mul, lazyProgramStep]
     split_ifs with h
-    · let inner (ts : Coins req) := (memoize (fun _ => dist) (point req ts) cache).map fun res =>
-        ((finish req ts res.1 log).1, ((res.2, (finish req ts res.1 log).2),
-          (cache.lookup (point req ts)).isSome))
-      let hit : Set (Coins req) := {ts | (cache.lookup (point req ts)).isSome}
-      change ((samplePre req).bind inner).toOuterMeasure {x | FlagBad x.2} ≤ _
-      rw [PMF.toOuterMeasure_bind_apply]
-      calc ∑' ts, (samplePre req) ts * (inner ts).toOuterMeasure {x | FlagBad x.2}
-          ≤ ∑' ts, (samplePre req) ts * hit.indicator 1 ts := by
-            refine tsum_le_tsum fun ts => mul_le_mul_of_nonneg_left ?_ zero_le
-            by_cases hts : (cache.lookup (point req ts)).isSome = true
-            · rw [Set.indicator_of_mem (s := hit) hts, Pi.one_apply]
-              exact PMF.toOuterMeasure_le_one _ _
-            · rw [Set.indicator_of_notMem (s := hit) hts]
-              simp [inner, PMF.toOuterMeasure_map_apply, FlagBad, hts]
-        _ = (samplePre req).toOuterMeasure hit :=
-            (PMF.toOuterMeasure_eq_tsum_mul_indicator _ _).symm
-        _ ≤ cache.length * δ := toOuterMeasure_lookup_isSome_le_aux (hminEnt req h) cache
+    · rw [PMF.toOuterMeasure_bind_apply]
+      refine (tsum_le_tsum fun ts => mul_le_mul_of_nonneg_left (show _ ≤
+          ({ts | (cache.lookup (point req ts)).isSome} : Set _).indicator 1 ts by
+        by_cases hts : (cache.lookup (point req ts)).isSome = true
+        · rw [Set.indicator_of_mem hts, Pi.one_apply]
+          exact PMF.toOuterMeasure_le_one _ _
+        · simp [PMF.toOuterMeasure_map_apply, FlagBad, hts]) zero_le).trans ?_
+      rw [← PMF.toOuterMeasure_eq_tsum_mul_indicator]
+      exact toOuterMeasure_lookup_isSome_le_aux (hminEnt req h) cache
     · simp [PMF.toOuterMeasure_map_apply, FlagBad]
-  | inr q => simp [lazyProgramStep, PMF.toOuterMeasure_map_apply, FlagBad]
+  · simp [flaggedLazyProgramHandler, lazyProgramStep, PMF.toOuterMeasure_map_apply, FlagBad]
 
 private theorem length_cache_flaggedLazyProgramHandler_le [BEq Query]
-    (dist : PMF Digest) (active : Req → Bool)
-    (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
-    (samplePre : (req : Req) → PMF (Coins req))
-    (point : (req : Req) → Coins req → Query)
-    (finish : (req : Req) → Coins req → Digest → Log → Reply req × Log)
+    {dist : PMF Digest} {active : Req → Bool}
+    {inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log)}
+    {samplePre : (req : Req) → PMF (Coins req)}
+    {point : (req : Req) → Coins req → Query}
+    {finish : (req : Req) → Coins req → Digest → Log → Reply req × Log}
     (q : Req ⊕ Query) (st : (List (Query × Digest) × Log) × Bool)
     (x : ((Reply ⊕ₒ fun _ : Query => Digest) q) × ((List (Query × Digest) × Log) × Bool))
     (hx : x ∈
       (flaggedLazyProgramHandler dist active inactive samplePre point finish q st).support) :
     x.2.1.1.length ≤ st.1.1.length + 1 := by
-  obtain ⟨⟨cache, log⟩, b⟩ := st
-  supp_cases hx [flaggedLazyProgramHandler, withBadFlag] with ⟨⟨ans, ⟨cache', log'⟩, b'⟩, hmem, rfl⟩
-  dsimp only [Prod.map, id_eq]
-  cases q with
-  | inl req =>
-    supp_cases hmem [lazyProgramStep] with
-      ⟨_, ts, -, res, hm, -, ⟨rfl, -⟩, -⟩ | ⟨_, res, -, -, ⟨rfl, -⟩, -⟩
+  rcases st with ⟨⟨cache, log⟩, b⟩
+  supp_cases hx [flaggedLazyProgramHandler, withBadFlag] with ⟨⟨_, ⟨_, _⟩, _⟩, hmem, rfl⟩
+  rcases q with req | q
+  · supp_cases hmem [lazyProgramStep] with
+      ⟨_, _, -, _, hm, -, ⟨rfl, -⟩, -⟩ | ⟨_, _, -, -, ⟨rfl, -⟩, -⟩
     · exact length_le_of_mem_support_memoize _ _ cache hm
     · exact Nat.le_succ _
-  | inr q =>
-    supp_cases hmem [lazyProgramStep] with ⟨res, hm, -, ⟨rfl, -⟩, -⟩
+  · supp_cases hmem [lazyProgramStep] with ⟨_, hm, -, ⟨rfl, -⟩, -⟩
     exact length_le_of_mem_support_memoize _ q cache hm
 
 /-- **Sharpened adaptive RO programming collision bound (`OracleComp`)**: for a program making at
@@ -485,24 +440,21 @@ theorem toOuterMeasure_bad_flaggedLazyProgramHandler_choose_two_le
       program).run ((cache, log), false)).toOuterMeasure {x | FlagBad x.2} ≤
       (q_S * cache.length + q_S * q_H + q_S.choose 2 : ℕ) * δ :=
   OracleComp.toOuterMeasure_bad_choose_two_cost_le
+    (handler := flaggedLazyProgramHandler dist active inactive samplePre point finish)
     (Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.elim (fun _ => 0) (fun _ => 1))
-    (fun st : (List (Query × Digest) × Log) × Bool => st.1.1.length) δ
-    (fun q st hst => (step_bad_flaggedLazyProgramHandler_le dist active inactive samplePre point
-      finish hminEnt q st hst).trans (by gcongr; exact Nat.le_add_right _ _))
+    (fun st => st.1.1.length) δ
+    (fun q st hst => (step_bad_flaggedLazyProgramHandler_le hminEnt q st hst).trans
+      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_add_right _ _)) zero_le))
     (fun q st _ x hx _ => by
-      have hlen := length_cache_flaggedLazyProgramHandler_le dist active inactive samplePre point
-        finish q st x hx
-      cases q <;> simpa using hlen)
+      cases q <;> simpa using length_cache_flaggedLazyProgramHandler_le _ st x hx)
     hqS hqH Bool.false_ne_true
 
 private theorem choose_two_bound_le_mul (q_S len q_H : ℕ) (δ : ℝ≥0∞) :
     ((q_S * len + q_S * q_H + q_S.choose 2 : ℕ) : ℝ≥0∞) * δ ≤
       (q_S * (len + q_S + q_H) : ℕ) * δ := by
-  have hchoose : q_S.choose 2 ≤ q_S * q_S := by
-    rw [Nat.choose_two_right]
-    exact Nat.div_le_of_le_mul (by nlinarith [Nat.sub_le q_S 1])
-  gcongr
-  nlinarith
+  have : q_S.choose 2 ≤ q_S * q_S :=
+    Nat.choose_two_right q_S ▸ Nat.div_le_of_le_mul (by nlinarith [Nat.sub_le q_S 1])
+  exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by nlinarith)) zero_le
 
 /-- **Rectangular adaptive RO programming collision bound (`OracleComp`)**: corollary of
 `toOuterMeasure_bad_flaggedLazyProgramHandler_choose_two_le` bounding the collision probability from
@@ -522,16 +474,16 @@ theorem toOuterMeasure_bad_flaggedLazyProgramHandler_le
     ((interpret (flaggedLazyProgramHandler dist active inactive samplePre point finish)
       program).run ((cache, log), false)).toOuterMeasure {x | FlagBad x.2} ≤
       (q_S * (cache.length + q_S + q_H) : ℕ) * δ :=
-  (toOuterMeasure_bad_flaggedLazyProgramHandler_choose_two_le dist active inactive samplePre
-    point finish hminEnt hqS hqH cache log).trans (choose_two_bound_le_mul q_S cache.length q_H δ)
+  (toOuterMeasure_bad_flaggedLazyProgramHandler_choose_two_le _ _ _ _ _ _ hminEnt hqS hqH
+    cache log).trans (choose_two_bound_le_mul q_S cache.length q_H δ)
 
 private theorem closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw
     [BEq Query]
-    (dist : PMF Digest) (active : Req → Bool)
-    (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
-    (samplePre : (req : Req) → PMF (Coins req))
-    (point : (req : Req) → Coins req → Query)
-    (finish : (req : Req) → Coins req → Digest → Log → Reply req × Log)
+    {dist : PMF Digest} {active : Req → Bool}
+    {inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log)}
+    {samplePre : (req : Req) → PMF (Coins req)}
+    {point : (req : Req) → Coins req → Query}
+    {finish : (req : Req) → Coins req → Digest → Log → Reply req × Log}
     (program : OracleComp (Reply ⊕ₒ fun _ : Query => Digest) α)
     (cache : List (Query × Digest)) (log : Log) :
     CloseTo
@@ -543,8 +495,8 @@ private theorem closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw
         program).run ((cache, log), false)).toOuterMeasure {x | FlagBad x.2}) := by
   rw [← run_flaggedLazyProgramHandler_map_fst (b := false),
     ← run_flaggedOverwriteProgramHandler_map_fst (b := false)]
-  exact ((identicalUntilBad_flaggedProgramHandlers dist active inactive samplePre point
-    finish).closeTo_run program ((cache, log), false)).map (Prod.map id Prod.fst)
+  exact ((identicalUntilBad_flaggedProgramHandlers ..).closeTo_run program
+    ((cache, log), false)).map (Prod.map id Prod.fst)
 
 /-- **Sharpened adaptive RO programming `CloseTo` hop (`OracleComp`)**: replacing lazy oracle reads
 at `point req ts` with fresh overwrites changes the joint `(α × (List (Query × Digest) × Log))`
@@ -567,10 +519,9 @@ theorem closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two
       ((interpret (overwriteProgramHandler dist active inactive samplePre point finish)
         program).run (cache, log))
       ((q_S * cache.length + q_S * q_H + q_S.choose 2 : ℕ) * δ) :=
-  (closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw dist active inactive samplePre point
-    finish program cache log).mono
-    (toOuterMeasure_bad_flaggedLazyProgramHandler_choose_two_le dist active inactive samplePre
-      point finish hminEnt hqS hqH cache log)
+  (closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw program cache log).mono
+    (toOuterMeasure_bad_flaggedLazyProgramHandler_choose_two_le _ _ _ _ _ _ hminEnt hqS hqH
+      cache log)
 
 /-- **Rectangular adaptive RO programming `CloseTo` hop (`OracleComp`)**: replacing lazy oracle
 reads with fresh overwrites from `(cache, log)` changes the joint result-and-state distribution by
@@ -593,10 +544,8 @@ theorem closeTo_run_lazyProgramHandler_overwriteProgramHandler
       ((interpret (overwriteProgramHandler dist active inactive samplePre point finish)
         program).run (cache, log))
       ((q_S * (cache.length + q_S + q_H) : ℕ) * δ) :=
-  (closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw dist active inactive samplePre point
-    finish program cache log).mono
-    (toOuterMeasure_bad_flaggedLazyProgramHandler_le dist active inactive samplePre point finish
-      hminEnt hqS hqH cache log)
+  (closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw program cache log).mono
+    (toOuterMeasure_bad_flaggedLazyProgramHandler_le _ _ _ _ _ _ hminEnt hqS hqH cache log)
 
 /-- **Total-query adaptive RO programming `CloseTo` hop (`OracleComp`)**: when a program makes at
 most `q_S` `.inl` calls and `Q` calls in total (`IsQueryBounded program Q`), lazy and
@@ -619,24 +568,21 @@ theorem closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
       ((interpret (overwriteProgramHandler dist active inactive samplePre point finish)
         program).run (cache, log))
       ((q_S * (cache.length + Q) : ℕ) * δ) := by
-  refine (closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw dist active inactive samplePre
-    point finish program cache log).mono ?_
-  refine (OracleComp.toOuterMeasure_bad_le
-    (handler := flaggedLazyProgramHandler dist active inactive samplePre point finish)
-    (bad := FlagBad) (Sum.elim (fun _ => 1) (fun _ => 0))
-    (fun st : (List (Query × Digest) × Log) × Bool => (st.1.1.length : ℝ≥0∞) * δ) δ
-    (fun q st hst => by
-      simpa only [Nat.cast_mul, mul_assoc] using step_bad_flaggedLazyProgramHandler_le dist
-        active inactive samplePre point finish hminEnt q st hst)
-    (fun q st _ x hx _ => by
-      have hlen := length_cache_flaggedLazyProgramHandler_le dist active inactive samplePre point
-        finish q st x hx
-      calc (x.2.1.1.length : ℝ≥0∞) * δ
-          ≤ (st.1.1.length + 1 : ℕ) * δ := by gcongr
-        _ = (st.1.1.length : ℝ≥0∞) * δ + δ := by
-            rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul])
-    hQ hqS (s := ((cache, log), false)) Bool.false_ne_true).trans_eq ?_
-  simp only [Nat.cast_mul, Nat.cast_add]; ring
+  refine (closeTo_run_lazyProgramHandler_overwriteProgramHandler_raw program cache log).mono <|
+    (OracleComp.toOuterMeasure_bad_le
+      (handler := flaggedLazyProgramHandler dist active inactive samplePre point finish)
+      (bad := FlagBad) (Sum.elim (fun _ => 1) (fun _ => 0))
+      (fun st : (List (Query × Digest) × Log) × Bool => (st.1.1.length : ℝ≥0∞) * δ) δ
+      (fun q st hst => by
+        simpa only [Nat.cast_mul, mul_assoc] using
+          step_bad_flaggedLazyProgramHandler_le hminEnt q st hst)
+      (fun q st _ x hx _ => by
+        simpa only [Nat.cast_add, Nat.cast_one, add_mul, one_mul] using mul_le_mul_of_nonneg_right
+          (Nat.cast_le.mpr (length_cache_flaggedLazyProgramHandler_le q st x hx))
+          (zero_le (a := δ)))
+      hQ hqS (s := ((cache, log), false)) Bool.false_ne_true).trans_eq ?_
+  simp only [Nat.cast_mul, Nat.cast_add]
+  ring
 
 /-- **Sharpened adaptive RO programming `CloseTo` hop (`ProbOracleComp.runWith`)**: lifts
 `closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two` to adversaries with private
@@ -659,23 +605,20 @@ theorem closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two
       (ProbOracleComp.runWith
         (overwriteProgramHandler dist active inactive samplePre point finish) program (cache, log))
       ((q_S * cache.length + q_S * q_H + q_S.choose 2 : ℕ) * δ) := by
-  rw [← ProbOracleComp.runWith_withBadFlag_map_fst _ _
-      (lazyProgramStep_map_fst dist active inactive samplePre point finish) _ _ false,
-    ← ProbOracleComp.runWith_withBadFlag_map_fst _ _
-      (overwriteProgramStep_map_fst dist active inactive samplePre point finish) _ _ false]
-  refine (((ProbOracleComp.identicalUntilBad_withBadFlag _ _
-    (lazyProgramStep_agree_overwriteProgramStep dist active inactive samplePre point
-      finish)).closeTo_run program ((cache, log), false)).map (Prod.map id Prod.fst)).mono ?_
-  exact ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le
-    (Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.elim (fun _ => 0) (fun _ => 1))
-    (fun st : (List (Query × Digest) × Log) × Bool => st.1.1.length) δ
-    (fun q st hst => (step_bad_flaggedLazyProgramHandler_le dist active inactive samplePre point
-      finish hminEnt q st hst).trans (by gcongr; exact Nat.le_add_right _ _))
-    (fun q st _ x hx _ => by
-      have hlen := length_cache_flaggedLazyProgramHandler_le dist active inactive samplePre point
-        finish q st x hx
-      cases q <;> simpa using hlen)
-    hqS hqH Bool.false_ne_true
+  rw [← ProbOracleComp.runWith_withBadFlag_map_fst _ _ lazyProgramStep_map_fst _ _ false,
+    ← ProbOracleComp.runWith_withBadFlag_map_fst _ _ overwriteProgramStep_map_fst _ _ false]
+  exact (((ProbOracleComp.identicalUntilBad_withBadFlag _ _
+    lazyProgramStep_agree_overwriteProgramStep).closeTo_run program
+      ((cache, log), false)).map (Prod.map id Prod.fst)).mono <|
+    ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le
+      (handler := flaggedLazyProgramHandler dist active inactive samplePre point finish)
+      (Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.elim (fun _ => 0) (fun _ => 1))
+      (fun st => st.1.1.length) δ
+      (fun q st hst => (step_bad_flaggedLazyProgramHandler_le hminEnt q st hst).trans
+        (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_add_right _ _)) zero_le))
+      (fun q st _ x hx _ => by
+        cases q <;> simpa using length_cache_flaggedLazyProgramHandler_le _ st x hx)
+      hqS hqH Bool.false_ne_true
 
 /-- **Rectangular adaptive RO programming `CloseTo` hop (`ProbOracleComp.runWith`)**: corollary
 giving the `(q_S * (cache.length + q_S + q_H)) * δ` bound. -/
@@ -697,167 +640,9 @@ theorem closeTo_runWith_lazyProgramHandler_overwriteProgramHandler
       (ProbOracleComp.runWith
         (overwriteProgramHandler dist active inactive samplePre point finish) program (cache, log))
       ((q_S * (cache.length + q_S + q_H) : ℕ) * δ) :=
-  (closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two dist active
-    inactive samplePre point finish hminEnt hqS hqH cache log).mono
-    (choose_two_bound_le_mul q_S cache.length q_H δ)
+  (closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two _ _ _ _ _ _ hminEnt
+    hqS hqH cache log).mono (choose_two_bound_le_mul q_S cache.length q_H δ)
 
 end Programming
-
-/-! ### Random-function output-collision birthday bounds -/
-
-section Birthday
-
-/-- A random-oracle association-list cache contains an *output collision* when two entries with
-distinct keys map to the same digest. -/
-@[expose] def HasOutputCollision {Query Digest : Type*} (cache : List (Query × Digest)) : Prop :=
-  ∃ e₁ ∈ cache, ∃ e₂ ∈ cache, e₁.1 ≠ e₂.1 ∧ e₁.2 = e₂.2
-
-/-- `memoize` preserves key distinctness `(cache.map Prod.fst).Nodup` across every adaptive
-execution, because cache hits reuse existing entries without prepending a duplicate key. -/
-theorem nodup_fst_of_mem_support_run_memoize {Query Digest α : Type}
-    [BEq Query] [LawfulBEq Query] (distribution : Query → PMF Digest)
-    (program : OracleComp (fun _ : Query => Digest) α)
-    {cache cache' : List (Query × Digest)} (hcache : (cache.map Prod.fst).Nodup)
-    {result : α}
-    (hmem : (result, cache') ∈ ((interpret (memoize distribution) program).run cache).support) :
-    (cache'.map Prod.fst).Nodup :=
-  run_interpret_invariant (memoize distribution) (fun c => (c.map Prod.fst).Nodup)
-    (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize distribution q hc hstep)
-    program cache hcache result cache' hmem
-
-/-- On any cache with distinct keys (`(cache.map Prod.fst).Nodup`), `HasOutputCollision cache` is
-equivalent to `¬(cache.map Prod.snd).Nodup`. -/
-theorem hasOutputCollision_iff_not_nodup_snd {Query Digest : Type*}
-    {cache : List (Query × Digest)} (hfst : (cache.map Prod.fst).Nodup) :
-    HasOutputCollision cache ↔ ¬(cache.map Prod.snd).Nodup := by
-  rw [List.nodup_map_iff_inj_on (hfst.of_map Prod.fst)]
-  have hinj := (List.nodup_map_iff_inj_on (hfst.of_map Prod.fst)).mp hfst
-  refine ⟨fun ⟨e₁, he₁, e₂, he₂, hne, heq⟩ h => hne (congrArg Prod.fst (h e₁ he₁ e₂ he₂ heq)),
-    fun h => ?_⟩
-  push Not at h
-  obtain ⟨e₁, he₁, e₂, he₂, heq, hne⟩ := h
-  exact ⟨e₁, he₁, e₂, he₂, fun hk => hne (hinj e₁ he₁ e₂ he₂ hk), heq⟩
-
-private theorem step_not_nodup_snd_memoize_le {Query Digest : Type} [BEq Query]
-    (dist : PMF Digest) {δ : ℝ≥0∞} (hdist : ∀ y, dist y ≤ δ)
-    (key : Query) (cache : List (Query × Digest)) (hgood : ¬¬(cache.map Prod.snd).Nodup) :
-    (memoize (fun _ => dist) key cache).toOuterMeasure
-      {x | ¬(x.2.map Prod.snd).Nodup} ≤ cache.length * δ := by
-  have hnodup := not_not.mp hgood
-  cases hlookup : cache.lookup key with
-  | some v =>
-    simp [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, hnodup]
-  | none =>
-    have hmap : (dist >>= fun y => pure (y, (key, y) :: cache)) =
-        dist.map fun y => (y, (key, y) :: cache) := PMF.bind_pure_comp _ dist
-    rw [memoize_of_none _ _ _ hlookup, hmap, PMF.toOuterMeasure_map_apply]
-    have hsub : (fun y => (y, (key, y) :: cache)) ⁻¹' {x | ¬(x.2.map Prod.snd).Nodup} ⊆
-        {y | ∃ e' ∈ cache.map Prod.swap, e'.1 = id y} := fun y hy => by
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp
-        (Classical.not_not.mp fun hnot => hy (List.nodup_cons.mpr ⟨hnot, hnodup⟩))
-      exact ⟨e.swap, List.mem_map_of_mem he, rfl⟩
-    refine (MeasureTheory.measure_mono hsub).trans ?_
-    simpa only [List.length_map] using toOuterMeasure_exists_mem_fst_eq_le (f := id)
-      (by simpa only [PMF.map_id] using hdist) (cache.map Prod.swap)
-
-/-- **Min-entropy random-oracle output-collision bound (`OracleComp`)**: if `∀ y, dist y ≤ δ` and
-`program` makes at most `q` queries starting from `cache` with `(cache.map Prod.snd).Nodup`, then
-`¬(cache'.map Prod.snd).Nodup` occurs with probability at most
-`(q * cache.length + q.choose 2) * δ`. -/
-theorem toOuterMeasure_not_nodup_snd_memoize_le {Query Digest α : Type} [BEq Query]
-    (dist : PMF Digest) {δ : ℝ≥0∞} (hdist : ∀ y, dist y ≤ δ)
-    {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q)
-    {cache : List (Query × Digest)} (hcache : (cache.map Prod.snd).Nodup) :
-    ((interpret (memoize (fun _ => dist)) program).run cache).toOuterMeasure
-      {x | ¬(x.2.map Prod.snd).Nodup} ≤ (q * cache.length + q.choose 2 : ℕ) * δ :=
-  OracleComp.toOuterMeasure_bad_choose_two_le
-    (bad := fun c : List (Query × Digest) => ¬(c.map Prod.snd).Nodup) List.length δ
-    (step_not_nodup_snd_memoize_le dist hdist)
-    (fun key c _ _ hx _ => length_le_of_mem_support_memoize _ key c hx)
-    hq (not_not.mpr hcache)
-
-/-- **Min-entropy random-oracle output-collision bound (`ProbOracleComp.runWith`)**: lifts
-`toOuterMeasure_not_nodup_snd_memoize_le` to adversaries with private randomness. -/
-theorem toOuterMeasure_not_nodup_snd_runWith_memoize_le {Query Digest α : Type} [BEq Query]
-    (dist : PMF Digest) {δ : ℝ≥0∞} (hdist : ∀ y, dist y ≤ δ)
-    {program : ProbOracleComp (fun _ : Query => Digest) α} {q : ℕ}
-    (hq : program.IsQueryBounded q)
-    {cache : List (Query × Digest)} (hcache : (cache.map Prod.snd).Nodup) :
-    (ProbOracleComp.runWith (memoize (fun _ => dist)) program cache).toOuterMeasure
-      {x | ¬(x.2.map Prod.snd).Nodup} ≤ (q * cache.length + q.choose 2 : ℕ) * δ :=
-  ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (bad := fun c : List (Query × Digest) => ¬(c.map Prod.snd).Nodup) List.length δ
-    (step_not_nodup_snd_memoize_le dist hdist)
-    (fun key c _ _ hx _ => length_le_of_mem_support_memoize _ key c hx)
-    hq (not_not.mpr hcache)
-
-/-- **Random-oracle birthday bound (`OracleComp`, `Nodup` form)**: a `q`-query adaptive program
-against `memoize (fun _ => PMF.uniformOfFintype Digest)` starting from `[]` produces duplicate
-stored digests with probability at most `q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_collision_memoize_uniform_le {Query Digest α : Type} [BEq Query]
-    [Fintype Digest] [Nonempty Digest]
-    {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q) :
-    ((interpret (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program).run
-      []).toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  have h := toOuterMeasure_not_nodup_snd_memoize_le (PMF.uniformOfFintype Digest)
-    (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
-  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using h
-
-/-- **Random-oracle birthday bound (`ProbOracleComp.runWith`, `Nodup` form)**: a `q`-query adaptive
-randomized program against `memoize (fun _ => PMF.uniformOfFintype Digest)` starting from `[]`
-produces duplicate stored digests with probability at most `q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_collision_runWith_memoize_uniform_le {Query Digest α : Type} [BEq Query]
-    [Fintype Digest] [Nonempty Digest]
-    {program : ProbOracleComp (fun _ : Query => Digest) α} {q : ℕ}
-    (hq : program.IsQueryBounded q) :
-    (ProbOracleComp.runWith (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program
-      []).toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  have h := toOuterMeasure_not_nodup_snd_runWith_memoize_le (PMF.uniformOfFintype Digest)
-    (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
-  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using h
-
-private theorem toOuterMeasure_hasOutputCollision_eq_not_nodup_snd {Query Digest α : Type}
-    (μ : PMF (α × List (Query × Digest)))
-    (hnodup : ∀ res cache', (res, cache') ∈ μ.support → (cache'.map Prod.fst).Nodup) :
-    μ.toOuterMeasure {x | HasOutputCollision x.2} =
-      μ.toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} :=
-  Cslib.Probability.PMF.toOuterMeasure_congr_on_support μ fun ⟨res, cache'⟩ hmem =>
-    hasOutputCollision_iff_not_nodup_snd (hnodup res cache' hmem)
-
-/-- **Random-oracle birthday bound (`OracleComp`, distinct-key `HasOutputCollision` form)**: a
-`q`-query adaptive program against `memoize (fun _ => PMF.uniformOfFintype Digest)` from `[]`
-observes two distinct queried keys with the same digest with probability at most
-`q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_hasOutputCollision_memoize_uniform_le {Query Digest α : Type}
-    [BEq Query] [LawfulBEq Query] [Fintype Digest] [Nonempty Digest]
-    {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q) :
-    ((interpret (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program).run
-      []).toOuterMeasure {x | HasOutputCollision x.2} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun _ _ hmem =>
-    nodup_fst_of_mem_support_run_memoize _ program (cache := []) List.nodup_nil hmem]
-  exact toOuterMeasure_collision_memoize_uniform_le hq
-
-/-- **Random-oracle birthday bound (`ProbOracleComp.runWith`, distinct-key `HasOutputCollision`
-form)**: a `q`-query adaptive randomized program against
-`memoize (fun _ => PMF.uniformOfFintype Digest)` from `[]` observes two distinct queried keys with
-the same digest with probability at most `q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le {Query Digest α : Type}
-    [BEq Query] [LawfulBEq Query] [Fintype Digest] [Nonempty Digest]
-    {program : ProbOracleComp (fun _ : Query => Digest) α} {q : ℕ}
-    (hq : program.IsQueryBounded q) :
-    (ProbOracleComp.runWith (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program
-      []).toOuterMeasure {x | HasOutputCollision x.2} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun res cache' hmem =>
-    ProbOracleComp.runWith_invariant (memoize (fun _ => PMF.uniformOfFintype Digest))
-      (fun c => (c.map Prod.fst).Nodup)
-      (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize _ q hc hstep)
-      program [] List.nodup_nil res cache' hmem]
-  exact toOuterMeasure_collision_runWith_memoize_uniform_le hq
-
-end Birthday
 
 end Cslib.RandomOracle

@@ -15,23 +15,27 @@ public import Mathlib.Data.Nat.Size
 /-!
 # Arithmetic in binary within linear work space
 
-The facts here bound lengths of arithmetic outputs and identify successor iteration, for clients
-with fixed workspace budgets. The certificate of binary addition,
-`Turing.MultiTapeTM.ComputableInO.natAdd`, is in `Internal/BinaryAddition`, which this file
-publicly imports: it is the linear zip-transducer certificate, weakened to time quadratic in the
-encoded input length and linear charged workspace.
+Binary length bounds for natural-number arithmetic and successor iteration, for clients working
+within fixed workspace budgets. The certificate for binary addition,
+`Turing.MultiTapeTM.ComputableInOWithOutput.natAdd`, lives in
+`CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition` (publicly imported
+here): it weakens the linear zip-transducer certificate to quadratic time and linear charged
+workspace. Monotonicity (`Turing.MultiTapeTM.length_encNat_mono`) and the self-bound
+(`Turing.MultiTapeTM.length_encNat_le_self`) are publicly imported from
+`CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.length_encNat_add_le_add`, `.length_encNat_mul_le`: lengths of sums and
-  products in binary. Monotonicity, `Turing.MultiTapeTM.length_encNat_mono`, and the bound
-  `Turing.MultiTapeTM.length_encNat_le_self` are in `Internal/BinarySizeFacts`.
+* `Turing.MultiTapeTM.length_encNat_eq_size`: equality between `(encNat n).length` and `n.size`.
+* `Turing.MultiTapeTM.length_encNat_add_le_add`, `Turing.MultiTapeTM.length_encNat_mul_le`:
+  binary encoding length bounds for sums and products.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
 
+/-- The binary encoding length of `n` under `encNat` equals its bit-length `Nat.size n`. -/
 theorem length_encNat_eq_size (n : ℕ) : (encNat n).length = n.size := by
   rw [encNat_apply, Nat.size_eq_bits_len]
 
@@ -55,11 +59,12 @@ theorem length_encNat_mul_le (a b : ℕ) :
   rw [pow_add]
   exact Nat.mul_lt_mul'' (Nat.lt_size_self a) (Nat.lt_size_self b)
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
+/-- Iterating successor `k` times from `n` produces `n + k`. -/
 theorem iterate_succ_eq (k n : ℕ) : (· + 1)^[k] n = n + k := by simp
 
-end ComputableInO
+end ComputableInOWithOutput
 
 
 end Turing.MultiTapeTM

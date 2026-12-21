@@ -284,11 +284,11 @@ theorem execIdeal_juc_init_honest (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
       if ph.opened then
         match sl.simCommit with
         | some sc =>
-          let rOpen := if b then (sc.rand + qOrd - s) % qOrd else sc.rand
+          let rOpen := if b then (sc.rand + qOrd - s % qOrd) % qOrd else sc.rand
           PMF.pure (.openMsg (some { bit := b, rand := rOpen }), none, some cs)
         | none => d₀.map fun r₀ =>
           let msg := simCommitPair F desc x r₀
-          let rOpen := if b then (r₀.val + qOrd - s) % qOrd else r₀.val
+          let rOpen := if b then (r₀.val + qOrd - s % qOrd) % qOrd else r₀.val
           (.openMsg (some { bit := b, rand := rOpen }),
             some { sl with simCommit := some { msg := msg, rand := r₀.val } }, some cs)
       else PMF.pure (.openMsg none, none, some cs)
@@ -318,7 +318,7 @@ theorem execIdeal_juc_init_honest (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
     | .committed _, some _, .idle => PMF.pure (.ack, none, some .idle)
     | .committed _, some sc, .active b' ph =>
       if ph.opened then
-        let rOpen := if b' then (sc.rand + qOrd - s) % qOrd else sc.rand
+        let rOpen := if b' then (sc.rand + qOrd - s % qOrd) % qOrd else sc.rand
         if o = { bit := b', rand := rOpen } then
           PMF.pure (.ack, some { sl with recState := .opened },
             some (cs.stepBackdoor .deliverOpen).2)
@@ -396,16 +396,23 @@ private theorem closeEval_execIdeal_slotNet_read (F : PrimeOrderGroupFamily) (d 
     | idle =>
       simp only [ValComState.backdoorView, evalMultiFcomSimProg_pure, PMF.pure_map, applySlotUpd]
     | active _ ph =>
+      have hs_mod :
+          (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s %
+              F.order (d κ) =
+            (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s :=
+        Nat.mod_mod _ _
       by_cases hop : ph.opened <;>
         simp only [hop, ValComState.backdoorView_active, Bool.false_eq_true, ↓reduceIte,
           evalMultiFcomSimProg_pure, PMF.pure_map, applySlotUpd, sanitizeJucCRSSimState_idem]
       cases (st.slots j).simCommit with
       | some _ =>
-        simp only [evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem]
+        simp only [evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem, hs_mod]
       | none =>
         simp only [evalMultiFcomSimProg_bind_sample, evalMultiFcomSimProg_pure, pmf_norm,
           simCommitPair, ZMod.val_natCast, F.smul_encode, ZMod.natCast_mod]
-        rw [← PMF.bind_pure_comp]; rfl
+        rw [← PMF.bind_pure_comp]
+        simp only [hs_mod]
+        rfl
 
 private theorem closeEval_execIdeal_slotNet_deliverCommit (F : PrimeOrderGroupFamily)
     (d : ℕ → F.Desc) {m : ℕ} (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (j : Fin m)
@@ -465,6 +472,11 @@ private theorem closeEval_execIdeal_slotNet_deliverOpen (F : PrimeOrderGroupFami
         evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem]
     | active b' ph =>
       simp only [evalMultiFcomSimProg_bind_query, hcs, ValComState.backdoorView_active]
+      have hs_mod :
+          (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s %
+              F.order (d κ) =
+            (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s :=
+        Nat.mod_mod _ _
       by_cases hop : ph.opened
       · simp only [hop, ↓reduceIte]
         let rOpen := if b' then (sc.rand + F.order (d κ) - st.s) % F.order (d κ) else sc.rand
@@ -472,9 +484,9 @@ private theorem closeEval_execIdeal_slotNet_deliverOpen (F : PrimeOrderGroupFami
         · simp only [hoo, rOpen, st, ↓reduceIte, evalMultiFcomSimProg_bind,
             evalMultiFcomSimProg_query_inr, ValComState.stepBackdoor, evalMultiFcomSimProg_pure,
             PMF.pure_bind, Function.update_self, Option.getD_some, Function.update_idem,
-            PMF.pure_map]
+            PMF.pure_map, hs_mod]
         · simp only [hoo, rOpen, st, ↓reduceIte, evalMultiFcomSimProg_pure, PMF.pure_map,
-            sanitizeJucCRSSimState_idem]
+            sanitizeJucCRSSimState_idem, hs_mod]
       · simp only [hop, Bool.false_eq_true, ↓reduceIte, evalMultiFcomSimProg_pure, PMF.pure_map,
           sanitizeJucCRSSimState_idem]
 

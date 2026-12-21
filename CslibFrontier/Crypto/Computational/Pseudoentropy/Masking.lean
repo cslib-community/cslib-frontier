@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Sampling
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Decision
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Tactic.RealizePPT

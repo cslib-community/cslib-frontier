@@ -50,8 +50,8 @@ example :
     (law.toOuterMeasure {ρ | 15 < complexity fun x : Fin 32 → Bool =>
         decide (Odd #{j | (node j (leaf false) (leaf true)).eval (ρ.fill x) = true})}).toReal <
       1 / 2 := by
-  refine (toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := 1) (s := 15) (law_independent _)
-    (fun j => node j (leaf false) (leaf true)) (fun _ => by simp)
+  refine (toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := 1) (s := 15) Nat.one_pos
+    (law_independent _) (fun j => node j (leaf false) (leaf true)) (fun _ => by simp)
     (fun b => decide (Odd #{j | b j = true})) fun i => by rw [law_free]; norm_num).trans_lt ?_
   have h : 2 * Real.exp 1 ^ 2 / ((1 : ℕ) * ((15 : ℕ) + 1)) ≤ 0.924 := by
     have he := pow_lt_pow_left₀ Real.exp_one_lt_d9 (Real.exp_pos 1).le two_ne_zero
@@ -59,5 +59,15 @@ example :
     push_cast
     nlinarith
   exact (pow_le_pow_left₀ (by positivity) h _).trans_lt (by norm_num)
+
+-- Boundary witness at `T = 0, k = 1`: `hfree` holds vacuously while the denominator
+-- `k * (s + 1) = 1` remains strictly positive (not relying on `div_zero`).
+example :
+    (law.toOuterMeasure {ρ | 0 < complexity fun x : Fin 32 → Bool =>
+        (fun _ : Fin 0 → Bool => false) fun j =>
+          (Fin.elim0 j : DecisionTree (Fin 32) Bool).eval (ρ.fill x)}).toReal ≤
+      (2 * Real.exp 1 ^ 2 / ((1 : ℕ) * ((0 : ℕ) + 1))) ^ (0 + 1) :=
+  toReal_toOuterMeasure_lt_complexity_comp_fill_le (β := Bool) (T := 0) (k := 1) (s := 0)
+    Nat.one_pos (law_independent _) Fin.elim0 (fun j => j.elim0) (fun _ => false) fun _ => by simp
 
 end Cslib.DecisionTree.Tests.IndependentRestriction

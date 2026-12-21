@@ -469,7 +469,7 @@ theorem minimum_spec {t : AVLTree α} (ht : Ordered t) :
 
 /-- `successor x t` returns the least stored key strictly greater than `x`, or `none`. -/
 theorem successor_spec {t : AVLTree α} (ht : Ordered t) (x : α) :
-    LeastResult ((elements t).filter (x < ·)) (successor x t) :=
+    successor x t = OrderedSet.successor (elements t) x :=
   successor_eq_searchTree x t ▸ SearchTree.successor_spec ht x
 
 /-- `mkNode` stores `a` together with the keys of `l` and `r`. -/

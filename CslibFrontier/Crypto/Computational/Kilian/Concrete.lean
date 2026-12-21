@@ -101,7 +101,7 @@ theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
   have hMtail : ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits ≤
       (1 / 2 : ℝ) ^ κ := by
     have hpow := pow_le_pow_left₀ (a := (1 - θ) ^ (n * (p + 1) + 1)) (b := (1 / 2 : ℝ))
-      (by positivity) (one_sub_pow_le_half hθ0 hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
+      (by positivity) (one_sub_pow_le_half hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
       (κ + mBits)
     rw [← pow_mul] at hpow
     calc ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits
@@ -182,7 +182,7 @@ theorem succWithin_kilianExtractionFailGame {α : Type}
       _ = ((1 - ((q n + 1 : ℕ) : ℝ)⁻¹) ^ (q n + 1)) ^ r n := pow_mul _ _ _
       _ ≤ (1 / 2 : ℝ) ^ r n := pow_le_pow_left₀
           (pow_nonneg (sub_nonneg.mpr h1) _)
-          (one_sub_pow_le_half (by positivity) h1
+          (one_sub_pow_le_half h1
             (by rw [Nat.cast_add, Nat.cast_one, mul_inv_cancel₀ (by positivity)])) _
   exact_mod_cast hnot ▸ hfail ▸ hpow
 
@@ -193,18 +193,17 @@ every fixed proof agrees with at most one of `[false], [true]`, giving soundness
 @[expose] def equivVerifier : PCPVerifier Bool where
   coins _ := 1
   queries _ := [0]
-  verdict := fun ⟨⟨_, ρ⟩, ans⟩ => decide (ans = ρ)
+  verdict := fun x => decide (x.answers = x.random)
 
 /-- `equivVerifier` has PCP soundness error `1 / 2` outside `{false}`. -/
 theorem equivVerifier_sound :
     ∀ x ∉ ({false} : Set Bool), ∀ π : List Bool,
-      2 * acceptCount (fun y => equivVerifier.accepts y.1 π y.2) x (equivVerifier.coins x) ≤
-        2 ^ equivVerifier.coins x := by
+      2 * equivVerifier.acceptCount x π ≤ 2 ^ equivVerifier.coins x := by
   intro x hx π
   have hx' : x = true := by cases x <;> simp_all
   subst hx'
-  have hcard : acceptCount (fun y => equivVerifier.accepts y.1 π y.2) true 1 ≤ 1 := by
-    unfold acceptCount equivVerifier PCPVerifier.accepts PCPVerifier.answers
+  have hcard : equivVerifier.acceptCount true π ≤ 1 := by
+    unfold PCPVerifier.acceptCount acceptCount equivVerifier PCPVerifier.accepts PCPVerifier.answers
     simp only [List.map_singleton, decide_eq_true_eq]
     refine Finset.card_le_one.mpr fun a ha b hb => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb

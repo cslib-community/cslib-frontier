@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.SubsetSum
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.SetTheory.Cardinal.Finite
@@ -27,7 +28,7 @@ coordinate-split and median-cut rectangle lemmas in `Cut.lean`:
 * **C6 (`lt_of_blocks`, `circuit_lt_of_blocks`)**: given a set `F` of freely-read inputs and a
   pairwise disjoint block partition `𝓑` of `Fᶜ` such that every gate's residual support outside
   `F` lies in a single block of `𝓑` and every block has excess `|b| - e_b ≤ M`, a subset-sum split
-  (`Finset.exists_subset_sum_ge`) and `exists_rectangle_of_cut_with_fixed` yield
+  (`Cslib.ForMathlib.Finset.exists_subset_sum_ge`) and `exists_rectangle_of_cut_with_fixed` yield
   `n < F.card + (inputGates p).card + M + 2 * k`.
 
 ## Main definitions
@@ -426,11 +427,7 @@ private theorem card_filter_not_subset_le_sum_residualGates (p : Program signatu
     (univ.filter fun j => ¬ inputSupport p j ∩ W ⊆ Y).card ≤
       ∑ b ∈ 𝓗.filter (fun b => ¬ b.card ≤ (residualGates p F b).card),
         (residualGates p F b).card := by
-  classical
-  refine le_trans (card_le_card (t := (𝓗.filter
-    fun b => ¬ b.card ≤ (residualGates p F b).card).biUnion (residualGates p F)) ?_)
-    card_biUnion_le
-  intro j hj
+  refine card_le_sum_card fun j hj => ?_
   rw [mem_filter] at hj
   obtain ⟨i, hiW_inter, hiY⟩ := not_subset.mp hj.2
   obtain ⟨hi_supp, hiW⟩ := mem_inter.mp hiW_inter
@@ -439,9 +436,8 @@ private theorem card_filter_not_subset_le_sum_residualGates (p : Program signatu
   have hne : ¬ inputSupport p j ⊆ F := fun h => hiF (h hi_supp)
   obtain ⟨b, hb, hsub⟩ := (hblocks j).resolve_left hne
   have hbH : b ∈ 𝓗 := hW b hb i (hsub hisdiff) hiW
-  rw [mem_biUnion]
-  refine ⟨b, mem_filter.mpr ⟨hbH, fun hsat => hiY (hY b hbH hsat (hsub hisdiff))⟩, ?_⟩
-  exact (mem_residualGates p F b j).mpr ⟨hne, hsub⟩
+  exact ⟨b, mem_filter.mpr ⟨hbH, fun hsat => hiY (hY b hbH hsat (hsub hisdiff))⟩,
+    (mem_residualGates p F b j).mpr ⟨hne, hsub⟩⟩
 
 /-- **C6: the block-excess lower bound.** Let `F` be a set of inputs and `𝓑` a family of
 pairwise disjoint blocks covering the inputs outside `F`, such that every gate reads inputs from
@@ -479,7 +475,7 @@ theorem lt_of_blocks (p : Program signature n g)
       sum_le_sum fun b _ => le_tsub_add
     rw [sum_add_distrib] at h1
     omega
-  obtain ⟨𝒢, h𝒢, hk1, hk2⟩ := Finset.exists_subset_sum_ge 𝓑
+  obtain ⟨𝒢, h𝒢, hk1, hk2⟩ := Cslib.ForMathlib.Finset.exists_subset_sum_ge 𝓑
     (fun b => b.card - (residualGates p F b).card) M k
     (fun b hb => by have := hM b hb; omega) hφtot
   set U := 𝒢.biUnion id with hU

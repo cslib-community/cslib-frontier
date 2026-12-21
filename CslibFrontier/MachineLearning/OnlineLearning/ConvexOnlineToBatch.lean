@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.LossMinimization.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
-import Mathlib.Analysis.Convex.Jensen
 import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
 # Online-to-batch conversion for convex losses
@@ -23,8 +21,9 @@ true risk `L_D (w t S)`. By Jensen's inequality the average point `w̄ S = (1 / 
 then has expected true risk at most the expected average online loss; with a regret bound
 `∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R` against `u ∈ K` this gives
 `𝔼_S L_D (w̄ S) ≤ L_D u + R / T`. This is the in-expectation form of the conversion of
-[CesaBianchiConconiGentile2004] and the argument of [ShalevShwartzBenDavid2014, Theorem 14.8]
-(locator unverified).
+[CesaBianchiConconiGentile2004], which yields the i.i.d. pointwise-convex learning specialization of
+[ShalevShwartzBenDavid2014, Theorem 14.8]
+([ShalevShwartzBenDavid2014, Section 14.5.1, Corollary 14.12]; locators unverified).
 
 The only property of the learner that is used is that `w t S` does not depend on `S t`
 (`hfresh`), which holds when `w t S` depends only on the examples before round `t`. Without it the
@@ -94,18 +93,19 @@ private theorem integrable_loss_eval (hℓ : Measurable (Function.uncurry ℓ))
     (hℓ.comp (hv.prodMk (measurable_pi_apply t))).aestronglyMeasurable
     (Filter.Eventually.of_forall fun S => by simpa [Real.norm_eq_abs] using hbound _ (hvK S) _)
 
-/-- **Online-to-batch conversion for convex losses.** Let `ℓ · z` be convex on a convex set `K`
+/-- **Online-to-batch conversion for convex losses.** Let `ℓ · z` be convex on `K`
 and dominated there by an integrable `b`, and let `w t S ∈ K` be measurable in the sample `S` and
 independent of the example `S t`. Then the expected true risk of the average
 `(1 / T) ∑ t, w t S` is at most the average over `t` of the expected online loss
 `ℓ (w t S) (S t)`. -/
-theorem integral_trueRisk_average_le (hT : 0 < T) (hK : Convex ℝ K)
+theorem integral_trueRisk_average_le (hT : 0 < T)
     (hℓ : Measurable (Function.uncurry ℓ)) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
     (hb : Integrable b D) (hbound : ∀ w ∈ K, ∀ z, |ℓ w z| ≤ b z)
     {w : Fin T → (Fin T → Z) → E} (hwK : ∀ t S, w t S ∈ K) (hwm : ∀ t, Measurable (w t))
     (hfresh : ∀ t S z, w t (Function.update S t z) = w t S) :
     ∫ S, trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S) ∂Measure.pi (fun _ => D) ≤
       (T : ℝ)⁻¹ * ∑ t, ∫ S, ℓ (w t S) (S t) ∂Measure.pi (fun _ => D) := by
+  have hK : Convex ℝ K := (hconv (nonempty_of_isProbabilityMeasure D).some).1
   have hsum1 : ∑ _t : Fin T, (T : ℝ)⁻¹ = 1 := by simp [(Nat.cast_pos (α := ℝ).2 hT).ne']
   have hwbarK (S : Fin T → Z) : (T : ℝ)⁻¹ • ∑ t, w t S ∈ K := by
     rw [Finset.smul_sum]
@@ -139,7 +139,7 @@ theorem integral_trueRisk_average_le (hT : 0 < T) (hK : Convex ℝ K)
 [CesaBianchiConconiGentile2004]). Under the hypotheses of
 `integral_trueRisk_average_le`, if the learner's regret against `u ∈ K` is at most `R` on every
 sample, then the expected true risk of the average point is at most `L_D u + R / T`. -/
-theorem integral_trueRisk_average_le_add (hT : 0 < T) (hK : Convex ℝ K)
+theorem integral_trueRisk_average_le_add (hT : 0 < T)
     (hℓ : Measurable (Function.uncurry ℓ)) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
     (hb : Integrable b D) (hbound : ∀ w ∈ K, ∀ z, |ℓ w z| ≤ b z)
     {w : Fin T → (Fin T → Z) → E} (hwK : ∀ t S, w t S ∈ K) (hwm : ∀ t, Measurable (w t))
@@ -147,7 +147,7 @@ theorem integral_trueRisk_average_le_add (hT : 0 < T) (hK : Convex ℝ K)
     (hR : ∀ S, ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R) :
     ∫ S, trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S) ∂Measure.pi (fun _ => D) ≤
       trueRisk ℓ D u + R / T := by
-  refine (integral_trueRisk_average_le hT hK hℓ hconv hb hbound hwK hwm hfresh).trans ?_
+  refine (integral_trueRisk_average_le hT hℓ hconv hb hbound hwK hwm hfresh).trans ?_
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
   have hintW (t : Fin T) := integrable_loss_eval hℓ hb hbound (hwm t) (hwK t) t
   have hintU (t : Fin T) := integrable_loss_eval hℓ hb hbound measurable_const (fun _ => hu) t

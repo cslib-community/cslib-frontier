@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Pseudorandom coins from a pseudorandom function
@@ -153,7 +149,7 @@ noncomputable def coinIdealGame (adversary : OracleDistinguisher) (N : ℕ) : Pr
 /-! ### The reduction to the PRF games -/
 
 /-- Forward a coin request to the function oracle at its padding, keeping the requested bits. -/
-def coinQuery (N : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+def coinQuery (N : ℕ) (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take (coinRequestDecoder.decode request.2).2 <$>
     ProbOracleComp.query ((), padRequest N (coinRequestDecoder.decode request.2).1)
 
@@ -163,7 +159,7 @@ def coinDistinguisher (adversary : OracleDistinguisher) : OracleDistinguisher :=
     (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) (coinQuery N))
     (adversary N aux)
 
-/-- Interpreting the forwarded program against a stateless word oracle is interpreting the
+/-- Interpreting the forwarded program against a stateless function oracle is interpreting the
 original program against that oracle composed with `coinQuery`. -/
 private theorem interpret_coinDistinguisher (oracle : Unit × List Bool → ProbComp (List Bool))
     (adversary : OracleDistinguisher) (N : ℕ) (aux : List Bool) :
@@ -205,12 +201,7 @@ theorem eval_coinIdealGame (adversary : OracleDistinguisher) (N : ℕ) :
 theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (coinDistinguisher adversary) := by
-  have hdecode := coinRequestDecoder.computableInPolyTime
-  refine (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-    (handler := fun c => coinQuery c.1) (prepare := id) ComputableInPolyTime.id' ?_).isOraclePPT
-  refine IsOraclePPTOn.query_take () ?_ (by polytime)
-  unfold padRequest
-  polytime
+  realize_oracle_ppt [coinDistinguisher, coinQuery, padRequest]
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

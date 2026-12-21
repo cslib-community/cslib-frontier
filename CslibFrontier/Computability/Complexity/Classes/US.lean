@@ -17,7 +17,9 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Choose
 
 US tests whether a polynomial-time verifier has exactly one accepting witness
 [Blass and Gurevich][BlassGurevich1982]. Unlike UP, a no-instance may have multiple witnesses.
-This uses the existing verifier-based #P; no counting-machine characterization is asserted.
+The definition uses verifier-based `#P` counts; the equivalence of `#P` with native counting
+machines is proved in `CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization`
+(`Cslib.Complexity.mem_SharpP_iff_exists_machine`).
 The containments and closure below are elementary count identities; for `US ⊆ DP`, a count is one
 exactly when it is positive and has no two-element subsets.
 

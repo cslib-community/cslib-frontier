@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.DynamicMatching
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -19,6 +20,7 @@ import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.RealizeRand
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.GroupTheory.Perm.Option
 
 /-!
@@ -92,6 +94,7 @@ private theorem fyStepEquiv_apply {m : ℕ} (c : Fin (m + 1)) (σ : Equiv.Perm (
 
 /-- Total `noncomputable` specification extractor recovering `σ` at `(base, bitOff)` whenever
 `IsPermSlice` holds, and returning `1` otherwise. -/
+@[expose]
 noncomputable def extractPerm (base bitOff elemBits w m : ℕ) (mem : ℕ → ℕ) : Equiv.Perm (Fin m) :=
   open Classical in
   if h : ∃ σ : Equiv.Perm (Fin m), IsPermSlice base bitOff elemBits w m σ mem then
@@ -161,7 +164,8 @@ private theorem StreamDomain.mono {w end₁ end₂ : ℕ} {senv : FySchemeEnv} {
   let ⟨tb, h1, h2, h3, h4, h5, h6⟩ := h
   ⟨tb, h1, h2, h3, hle.trans h4, h5, hfr.symm ▸ h6⟩
 
-private def fySwapDetProg : ((FySchemeEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+/-- Inner swap step of the inside-out Fisher–Yates loop at index `i` and sampled offset `j`. -/
+@[expose] def fySwapDetProg : ((FySchemeEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((senv, permBitOff), i), j) => do
     let offI ← pure (permBitOff + i * senv.elemBits)
     if j < i then
@@ -202,9 +206,7 @@ private theorem realizes_fySwapDet :
 
 private theorem memoryCost_fySwapDetProg_le (d : FySchemeEnv × ℕ) (i j : ℕ) (s : Memory.State) :
     memoryCost (fySwapDetProg ((d, i), j)) s ≤ 10 := by
-  dsimp only [fySwapDetProg]
-  split_ifs <;> simp [-bind_pure_comp, memoryCost_bind', memoryCost_pure,
-    memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
+  prog_cost [fySwapDetProg, memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
 
 private def fySwapMem (senv : FySchemeEnv) (permBitOff i j w : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
   let offI := permBitOff + i * senv.elemBits
@@ -236,25 +238,19 @@ private theorem fySwapDet_framedTriple {w totalBits permBitOff i : ℕ} {senv : 
     set oldVal := readBitsAt senv.streamBase aJ.bitPos senv.elemBits w s₀.mem
     have hr := readBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aJ) (s := s₀)
       rfl hw hoffJ_lt hfr₀
-    have hw1 := writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aI) (val := oldVal)
-      (s := s₀) rfl hebw hoffI_lt hwf₀ hfr₀
-    set s₁ : Memory.State := ⟨writeBitsAt senv.streamBase aI.bitPos senv.elemBits w s₀.mem oldVal,
-      s₀.frontier⟩
-    have hw2 := writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aJ) (val := i)
-      (s := s₁) rfl hebw hoffJ_lt (hwf₀.writeBitsAt hebw oldVal) hfr₀
-    rw [show (10 : ℕ) = 2 + (4 + (4 + 0)) from rfl]
-    refine FramedTriple.bind_same (FramedTriple.mono
-      (FramedTriple.frame_mono hr (Set.empty_subset _)) le_rfl fun _ _ ⟨hr₁, ht₁⟩ => ?_)
-    subst hr₁ ht₁
-    refine FramedTriple.bind_same (FramedTriple.mono hw1 le_rfl fun _ _ ht₂ => ?_)
-    subst ht₂
-    exact FramedTriple.bind_same (FramedTriple.mono hw2 le_rfl fun _ _ ht₃ =>
-      ht₃ ▸ FramedTriple.pure ⟨rfl, rfl⟩)
+    obtain ⟨_, _, -, -, hw1_eq, -, rfl⟩ :=
+      (writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aI) (val := oldVal)
+        (s := s₀) rfl hebw hoffI_lt hwf₀ hfr₀).exists_eq
+    obtain ⟨_, _, -, -, hw2_eq, -, rfl⟩ :=
+      (writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aJ) (val := i)
+        (s := ⟨writeBitsAt senv.streamBase aI.bitPos senv.elemBits w s₀.mem oldVal, s₀.frontier⟩)
+        rfl hebw hoffJ_lt (hwf₀.writeBitsAt hebw oldVal) hfr₀).exists_eq
+    framed_triple
   · rw [ite_eq_right hlt, ite_eq_right hlt]
-    have hw1 := writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aI) (val := i)
-      (s := s₀) rfl hebw hoffI_lt hwf₀ hfr₀
-    exact FramedTriple.mono (FramedTriple.bind_same (c₂ := 0) (FramedTriple.mono hw1 le_rfl
-      fun _ _ ht₁ => ht₁ ▸ FramedTriple.pure ⟨rfl, rfl⟩)) (by omega) fun _ _ h => h
+    obtain ⟨_, _, -, -, hw1_eq, -, rfl⟩ :=
+      (writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aI) (val := i)
+        (s := s₀) rfl hebw hoffI_lt hwf₀ hfr₀).exists_eq
+    framed_triple
 
 private theorem fySwapMem_isPermSlice {w permBitOff i : ℕ} {senv : FySchemeEnv} {mem : ℕ → ℕ}
     {σ : Equiv.Perm (Fin i)} (hw : 0 < w) (hi_pow : i + 1 ≤ 2 ^ senv.elemBits)
@@ -333,7 +329,8 @@ private theorem fySwapMem_wf_and_frame {w totalBits permBitOff i : ℕ} {senv : 
   · exact ⟨fun a => writeBitsAt_lt_two_pow hebw hmem _ a,
       fun a ha => writeBitsAt_outside hw hoffI_lt _ _ ha⟩
 
-private def fyStepGenProg : (FySchemeEnv × ℕ) × ℕ → ProbOracleComp Memory.Op.Result ℕ
+/-- Randomized single step of the Fisher–Yates permutation sampler at index `i`. -/
+@[expose] def fyStepGenProg : (FySchemeEnv × ℕ) × ℕ → ProbOracleComp Memory.Op.Result ℕ
   | (d, i) =>
     (Fin.val <$> ProbOracleComp.sample (ProbComp.unifFin i)) >>= fun j =>
       OracleComp.liftRight (fySwapDetProg ((d, i), j))
@@ -385,9 +382,10 @@ private theorem fyStep_demonicValid {w totalBits permBitOff i : ℕ} {senv : FyS
   rw [RandomizedSpec.demonicValid_liftRight_iff,
     StateTransitionSpec.toRandomized_demonicValid_iff,
     (Memory.spec w).demonicValid_iff_validHistory_runClient]
-  exact (framedTriple_iff.mp (fySwapDet_framedTriple hw_eq heb hebw hbd hwf₀ hfr₀ c)).1
+  exact (fySwapDet_framedTriple hw_eq heb hebw hbd hwf₀ hfr₀ c).validHistory
 
-private def samplePermLoop (d : FySchemeEnv × ℕ) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
+/-- Inner loop sampling one uniform permutation of `fuel` elements from index `curIdx`. -/
+@[expose] def samplePermLoop (d : FySchemeEnv × ℕ) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
   | 0, curIdx => pure curIdx
   | n + 1, curIdx => fyStepGenProg (d, curIdx) >>= samplePermLoop d n
 
@@ -541,7 +539,8 @@ private theorem samplePerm_law {w permBitOff m : ℕ} {senv : FySchemeEnv}
           rw [ih (by omega)]
           relabel_uniform ((Equiv.prodComm _ _).trans (fyStepEquiv m))
 
-private def sampleSchemeStepGenProg : FySchemeEnv × ℕ → ProbOracleComp Memory.Op.Result ℕ
+/-- One permutation-sampling iteration advancing the bitstream offset by one permutation block. -/
+@[expose] def sampleSchemeStepGenProg : FySchemeEnv × ℕ → ProbOracleComp Memory.Op.Result ℕ
   | (senv, curOff) =>
     samplePermLoop (senv, curOff) senv.permLen 0 >>= fun _ =>
       pure (curOff + senv.permLen * senv.elemBits)
@@ -571,7 +570,7 @@ private theorem step_bounds {off₀ m L totalBits : ℕ} (hbd : off₀ + (m + 1)
   omega
 
 /-- Runtime-bounded outer loop sampling `fuel` independent permutations starting at `curOff`. -/
-def sampleSchemeLoop (senv : FySchemeEnv) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
+@[expose] def sampleSchemeLoop (senv : FySchemeEnv) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
   | 0, curOff => pure curOff
   | n + 1, curOff => sampleSchemeStepGenProg (senv, curOff) >>= sampleSchemeLoop senv n
 

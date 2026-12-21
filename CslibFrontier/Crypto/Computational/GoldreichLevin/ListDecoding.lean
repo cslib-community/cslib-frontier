@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import Mathlib.MeasureTheory.OuterMeasure.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -486,17 +485,17 @@ theorem abs_score_le_one (predictor : BitString n → Bool) (x r : BitString n) 
   unfold score
   split_ifs <;> norm_num
 
-/-- **Empirical agreement concentration**: for `m` uniform i.i.d. query points
+/-- **Empirical agreement concentration**: for `m > 0` uniform i.i.d. query points
 `samples : Fin m → BitString n` and any `x : BitString n`, the empirical hit fraction deviates from
 `agreement predictor x` by `γ ≥ 0` with probability at most `2 * exp (-(m * γ ^ 2) / 2)`. -/
-theorem empiricalHits_div_sub_agreement_ge_le (predictor : BitString n → Bool)
+theorem empiricalHits_div_sub_agreement_ge_le (hm : 0 < m) (predictor : BitString n → Bool)
     (x : BitString n) {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
         {samples : Fin m → BitString n |
           γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} ≤
       ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
   simpa only [← empiricalHits_eq_sum_score, expect_score_eq_agreement] using
-    Probability.PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m) (score predictor x)
+    Probability.PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m) hm (score predictor x)
       (abs_score_le_one predictor x) hγ
 
 /-- Number of independent uniform estimation queries `m` used to prune the candidate list at
@@ -571,7 +570,8 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
               γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} :=
         (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_biUnion_finset_le C _)
     _ ≤ ∑ _x ∈ C, ENNReal.ofReal E :=
-        Finset.sum_le_sum fun x _ => empiricalHits_div_sub_agreement_ge_le predictor x hγ
+        Finset.sum_le_sum fun x _ =>
+          empiricalHits_div_sub_agreement_ge_le (pruneSampleCount_pos n hprec) predictor x hγ
     _ = ENNReal.ofReal ((C.card : ℝ) * E) := by
         rw [Finset.sum_const, nsmul_eq_mul, ENNReal.ofReal_mul (Nat.cast_nonneg C.card),
           ENNReal.ofReal_natCast]

@@ -35,6 +35,9 @@ Machine and circuit capture theorems require separate developments.
 * `Cslib.Logic.FO.Ordered.zero`, `Cslib.Logic.FO.Ordered.one`, `Cslib.Logic.FO.Ordered.max`:
   numeric constant terms in the expanded language.
 * `Cslib.Logic.FO.Ordered.le`, `Cslib.Logic.FO.Ordered.bit`: numeric atoms on arbitrary terms.
+* `Cslib.Logic.FO.Ordered.relationalLanguage`, `Cslib.Logic.FO.Ordered.constantsLanguageMap`:
+  separating the relational core of an ordered language from its numeric constants.
+* `Cslib.Logic.FO.Ordered.finCongrEquiv`: cardinality-cast isomorphism of ordered structures.
 
 ## Main results
 
@@ -51,7 +54,7 @@ Machine and circuit capture theorems require separate developments.
   in Complexitylib*][Schlesinger2026Numerical] informed this native Mathlib formulation.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -69,7 +72,9 @@ inductive NumericFunction : ℕ → Type
 
 /-- Finite enumeration of the nullary numeric function symbols `zero`, `one`, and `max`. -/
 instance : Fintype (NumericFunction 0) :=
-  ⟨{.zero, .one, .max}, by intro c; cases c <;> simp⟩
+  ⟨{.zero, .one, .max}, by
+    intro c
+    cases c <;> simp⟩
 
 /-- The natural index of a canonical numeric constant in a universe of size `m`. -/
 abbrev NumericFunction.index {k : ℕ} (c : NumericFunction k) (m : ℕ) : ℕ :=
@@ -100,8 +105,26 @@ abbrev numericLanguage : Language where
 /-- Preserve input symbols and adjoin the canonical numeric vocabulary. -/
 abbrev language (L : Language) : Language := L.sum numericLanguage
 
+/-- The relation symbols of an ordered language, separated from its numeric constants. -/
+abbrev relationalLanguage (L : Language) : Language where
+  Functions _ := Empty
+  Relations := (language L).Relations
+
+/-- `relationalLanguage L` has no function symbols and is therefore relational. -/
+@[expose] instance (L : Language) : (relationalLanguage L).IsRelational := fun _ => inferInstance
+
+/-- View an ordered relational vocabulary as a relational core with genuine numeric constants. -/
+@[expose] def constantsLanguageMap (L : Language) [L.IsRelational] :
+    language L →ᴸ (relationalLanguage L)[[NumericFunction 0]] where
+  onFunction {_} f := match f with
+    | .inl f => isEmptyElim f
+    | .inr .zero => .inr .zero
+    | .inr .one => .inr .one
+    | .inr .max => .inr .max
+  onRelation {_} R := .inl R
+
 /-- Canonical numeric semantics; the lower bound makes zero and one distinct elements. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 def numericStructure {n : ℕ} (hn : 2 ≤ n) : numericLanguage.Structure (Fin n) where
   funMap f _ := ⟨f.index n, f.index_lt hn⟩
   RelMap r x := match r with
@@ -115,23 +138,23 @@ instance {n : ℕ} [Fact (2 ≤ n)] : numericLanguage.Structure (Fin n) :=
 variable (L : Language) {α : Type*}
 
 /-- The numeric zero, as an ordinary Mathlib constant term. -/
-def zero : (language L).Term α :=
+@[expose] def zero : (language L).Term α :=
   .func ((LHom.sumInr : numericLanguage →ᴸ language L).onFunction .zero) Fin.elim0
 
 /-- The numeric one, as an ordinary Mathlib constant term. -/
-def one : (language L).Term α :=
+@[expose] def one : (language L).Term α :=
   .func ((LHom.sumInr : numericLanguage →ᴸ language L).onFunction .one) Fin.elim0
 
 /-- The greatest element, as an ordinary Mathlib constant term. -/
-def max : (language L).Term α :=
+@[expose] def max : (language L).Term α :=
   .func ((LHom.sumInr : numericLanguage →ᴸ language L).onFunction .max) Fin.elim0
 
 /-- Canonical weak order applied to arbitrary terms, including constants. -/
-def le (s t : (language L).Term α) : (language L).Formula α :=
+@[expose] def le (s t : (language L).Term α) : (language L).Formula α :=
   Relations.formula₂ ((LHom.sumInr : numericLanguage →ᴸ language L).onRelation .le) s t
 
 /-- Canonical BIT applied to arbitrary terms; the second argument is the zero-based bit index. -/
-def bit (s i : (language L).Term α) : (language L).Formula α :=
+@[expose] def bit (s i : (language L).Term α) : (language L).Formula α :=
   Relations.formula₂ ((LHom.sumInr : numericLanguage →ᴸ language L).onRelation .bit) s i
 
 variable {L} {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
@@ -173,5 +196,36 @@ and quantifiers already present in the input language. -/
 theorem realize_inputFormula (φ : L.Formula α) (v : α → Fin n) :
     ((LHom.sumInl : L →ᴸ language L).onFormula φ).Realize v ↔ φ.Realize v :=
   LHom.realize_onFormula _ _
+
+/-- An isomorphism of canonical ordered structures `Fin m ≃[language L] Fin n` induced by a
+cardinality equality `h : m = n` that preserves every input relation. -/
+@[expose] def finCongrEquiv {L : Language} [L.IsRelational] {m n : ℕ}
+    [Fact (2 ≤ m)] [Fact (2 ≤ n)] [L.Structure (Fin m)] [L.Structure (Fin n)]
+    (h : m = n)
+    (hrel : ∀ {r} (R : L.Relations r) (x : Fin r → Fin m),
+      RelMap R (finCongr h ∘ x) ↔ RelMap R x) :
+    Fin m ≃[language L] Fin n where
+  toEquiv := finCongr h
+  map_fun' {r} f x := by
+    cases f with
+    | inl f => exact isEmptyElim f
+    | inr f =>
+      cases f <;> apply Fin.ext
+      · rfl
+      · rfl
+      · exact congrArg (· - 1) h
+  map_rel' {r} R x := by
+    cases R with
+    | inl R => exact hrel R x
+    | inr R => cases R <;> rfl
+
+/-- `finCongrEquiv` preserves natural indices. -/
+@[simp] theorem finCongrEquiv_apply_val {L : Language} [L.IsRelational] {m n : ℕ}
+    [Fact (2 ≤ m)] [Fact (2 ≤ n)] [L.Structure (Fin m)] [L.Structure (Fin n)]
+    (h : m = n)
+    (hrel : ∀ {r} (R : L.Relations r) (x : Fin r → Fin m),
+      RelMap R (finCongr h ∘ x) ↔ RelMap R x) (x : Fin m) :
+    ((finCongrEquiv h hrel) x).val = x.val :=
+  rfl
 
 end Cslib.Logic.FO.Ordered

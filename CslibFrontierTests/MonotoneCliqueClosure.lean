@@ -6,20 +6,9 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Combinatorics.Sunflower.Closure
 import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
+import CslibFrontier.Computability.Circuit.Monotone.Clique.LogarithmicPetals
 
-/-!
-# Tests: the Alon–Boppana bound for monotone clique separators
-
-The two singletons `{0}` and `{1}` form an implication-minimal family for `3`: no three of them
-have pairwise intersections inside `∅`. So the Alon–Boppana family bound `(3 - 1) ^ 1 = 2` is
-attained. For `2` they imply `∅`, and indeed the bound `(2 - 1) ^ 1 = 1` excludes them.
-
-The `2 ^ l` separator bound applies at `l = 16`, `k = 513` and `n = 2 ^ 21`, where `n < k ^ 4`,
-outside the range of the Razborov bound. It applies to an actual circuit computing `513`-clique,
-and to resolution refutations with `600`-cliques and `512` colours. At `n = 2 ^ 40` and
-`k = 2 ^ 20 + 1 = ⌊√n⌋ + 1` the clique–colouring formula is refutable, and every refutation has
-more than `2 ^ 512 / 2` lines.
--/
+/-! # Monotone clique lower-bound closure and parameter tests -/
 
 namespace CslibFrontierTests.MonotoneCliqueClosure
 
@@ -67,10 +56,14 @@ example : 2 ^ 21 < 513 ^ 4 := by norm_num
 
 /-- **The `2 ^ l` bound instantiated** at `l = 16`, `k = 513` and `n = 2 ^ 21`, on an actual
 monotone circuit computing `513`-clique. -/
-example : ∃ C : Circuit Monotone.signature (edgeCount (2 ^ 21)) 1,
-    C.Computes Monotone.interpretation (single (clique (2 ^ 21) 513)) ∧ 2 ^ 16 < C.size := by
+example : (∃ C : Circuit Monotone.signature (edgeCount (2 ^ 21)) 1,
+    C.Computes Monotone.interpretation (single (clique (2 ^ 21) 513))) ∧
+    ∀ C : Circuit Monotone.signature (edgeCount (2 ^ 21)) 1,
+      C.Computes Monotone.interpretation (single (clique (2 ^ 21) 513)) →
+      2 ^ 16 < C.size := by
   obtain ⟨C, hC⟩ := Monotone.exists_computes_clique (2 ^ 21) 513
-  refine ⟨C, hC, Monotone.two_pow_lt_size_of_computes_clique (by norm_num) (by norm_num) ?_ hC⟩
+  refine ⟨⟨C, hC⟩, fun D hD => ?_⟩
+  refine Monotone.two_pow_lt_size_of_computes_clique (by norm_num) (by norm_num) ?_ hD
   rw [Nat.log_pow (by norm_num)]
   norm_num
 
@@ -106,3 +99,38 @@ example : (∃ s, (CNF.cliqueColoring (2 ^ 40) (2 ^ 20 + 1) (2 ^ 20)).RefutableI
   rwa [sqrt_two_pow_forty, sqrt_two_pow_twenty, show (2 ^ 10 / 2 : ℕ) = 512 by norm_num] at this
 
 end CslibFrontierTests.MonotoneCliqueClosure
+
+namespace CslibFrontierTests.MonotoneCliqueParameters
+
+open Cslib.BitString.Graph
+open Cslib Cslib.Circuits Cslib.Circuits.Clique Cslib.Circuits.Monotone
+
+/-- A real monotone implementation exists, and the stronger bound applies to it. -/
+example : (∃ C : Circuit signature (edgeCount (262145 ^ 4)) 1,
+    C.Computes interpretation (single (clique (262145 ^ 4) 262145))) ∧
+    ∀ C : Circuit signature (edgeCount (262145 ^ 4)) 1,
+      C.Computes interpretation (single (clique (262145 ^ 4) 262145)) →
+      2 ^ 2048 < C.size := by
+  obtain ⟨C, hC⟩ := exists_computes_clique (262145 ^ 4) 262145
+  refine ⟨⟨C, hC⟩, fun D hD => ?_⟩
+  have hbound := two_pow_mul_two_pow_lt_size_of_computes_clique (t := 8)
+    (by norm_num) (by norm_num) (by rfl) hD
+  simpa only [show (8 : ℕ) * 2 ^ 8 = 2048 by norm_num] using hbound
+
+private abbrev widerVertexCount : ℕ := 1024 * 8 ^ 2 * 256 ^ 4 * 262145
+
+/-- This vertex count is outside the old fourth-power range. -/
+example : widerVertexCount < 262145 ^ 4 := by norm_num [widerVertexCount]
+
+/-- The new range yields a finite circuit complexity above `64 ^ 256`, rather than a bound
+that holds only because no monotone circuit computes the function. -/
+example : ecomplexity interpretation (single (clique widerVertexCount 262145)) ≠ ⊤ ∧
+    ((64 ^ 256 : ℕ) : ℕ∞) <
+      ecomplexity interpretation (single (clique widerVertexCount 262145)) := by
+  refine ⟨ecomplexity_clique_ne_top _ _, ?_⟩
+  have hbound := sixtyFour_pow_two_pow_lt_ecomplexity_clique
+    (n := widerVertexCount) (k := 262145) (t := 8)
+    (by norm_num) (by norm_num) (by norm_num [widerVertexCount])
+  simpa only [show (2 : ℕ) ^ 8 = 256 by norm_num] using hbound
+
+end CslibFrontierTests.MonotoneCliqueParameters

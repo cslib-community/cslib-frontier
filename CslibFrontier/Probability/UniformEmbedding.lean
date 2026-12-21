@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Renfei Zhou. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Renfei Zhou, Christian Reitwiessner
 -/
 
 module
@@ -12,11 +12,12 @@ public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.DescFactorial
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Logic.Embedding.Basic
 import Mathlib.Tactic.FieldSimp
@@ -55,6 +56,8 @@ functions, and coordinatewise random-permutation Markov kernels:
 
 ## Main results
 
+* `Cslib.Probability.uniformPerm_map_embedding_eq_uniform`: a uniform permutation sends a
+  fixed injection to a uniform injection.
 * `Cslib.Probability.isStationary_permTupleKernel`,
   `Cslib.Probability.dist_permTupleKernel_composePermDist_le`: stationarity of uniform embeddings
   and `(1 / 2) * (2 * δ) ^ t` contraction.
@@ -108,6 +111,27 @@ theorem isStationary_permTupleKernel {T α : Type*} [Fintype T] [Fintype α]
   refine (congrArg ρ.bind (funext fun π => ?_)).trans (PMF.bind_const ρ _)
   exact (PMF.bind_pure_comp (⇑((Equiv.refl T).embeddingCongr π)) _).trans
     (PMF.uniformOfFintype_map_equiv _)
+
+/-- Applying a uniform permutation to a fixed injection gives a uniform injection.
+All rows of this kernel coincide by transitivity, so stationarity identifies their law. -/
+theorem uniformPerm_map_embedding_eq_uniform {T α : Type*} [Fintype T] [Fintype α]
+    [DecidableEq α] (x : T ↪ α) :
+    let _ : Nonempty (T ↪ α) := ⟨x⟩
+    (PMF.uniformOfFintype (Equiv.Perm α)).map (fun π => x.trans π.toEmbedding) =
+      PMF.uniformOfFintype (T ↪ α) := by
+  intro inst
+  let ρ := PMF.uniformOfFintype (Equiv.Perm α)
+  have heq (y : T ↪ α) : permTupleKernel ρ y = permTupleKernel ρ x := by
+    obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair x y x.injective y.injective
+    simp only [permTupleKernel_eq, ρ]
+    relabel_uniform (Equiv.mulRight σ) with π
+    ext i
+    simp [hσ]
+  have hs := isStationary_permTupleKernel (T := T) ρ
+  change (PMF.uniformOfFintype (T ↪ α)).bind (permTupleKernel ρ) = _ at hs
+  rw [show permTupleKernel (T := T) ρ = fun _ => permTupleKernel ρ x from funext heq,
+    PMF.bind_const] at hs
+  exact hs
 
 /-- Left-to-right composition `π₀.trans (π₁.trans ⋯)` of `t` independent random permutations. -/
 noncomputable def composePermDist {α : Type*} :
@@ -312,17 +336,10 @@ theorem dist_uniform_embedding_to_fun {T α : Type*} [Fintype T] [DecidableEq T]
   have hj : Function.Injective j := fun _ _ h => DFunLike.ext' h
   let InjSet : Finset (T → α) := univ.image j
   have hInj_ne : InjSet.Nonempty := univ_nonempty.image j
-  have hmap_eq : (PMF.uniformOfFintype (T ↪ α)).map j = PMF.uniformOfFinset InjSet hInj_ne := by
-    ext f
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply,
-      tsum_fintype, InjSet, card_image_of_injective univ hj, card_univ]
-    by_cases hf : f ∈ univ.image j
-    · obtain ⟨e, _, rfl⟩ := mem_image.mp hf
-      simp only [hf, ↓reduceIte, eq_comm (a := j e), hj.eq_iff, Fintype.sum_ite_eq']
-    · simp [hf, fun e => (ne_of_mem_of_not_mem (mem_image_of_mem j (mem_univ e)) hf).symm]
+  have hmap_eq : (PMF.uniformOfFintype (T ↪ α)).map j = PMF.uniformOfFinset InjSet hInj_ne :=
+    map_uniformOfFinset_of_injOn univ univ_nonempty hj.injOn
   have hunif_eq : PMF.uniformOfFintype (T → α) =
-      PMF.uniformOfFinset (univ : Finset (T → α)) univ_nonempty :=
-    PMF.ext fun _ => by simp [PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply]
+      PMF.uniformOfFinset (univ : Finset (T → α)) univ_nonempty := rfl
   rw [hmap_eq, hunif_eq, dist_uniformOfFinset_of_card_le hInj_ne univ_nonempty (card_le_univ _),
     card_univ]
   have hsub : #(univ \ InjSet) ≤ #(univ.filter fun f : T → α => ¬ Function.Injective f) :=

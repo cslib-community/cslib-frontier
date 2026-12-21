@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Maps
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
 import Mathlib.Tactic.Linarith
 
@@ -24,42 +23,43 @@ and branches at any base point `p` partition `{ q | q ≠ p }`.
 
 ## Main definitions
 
-* `SimpleGraph.MetricGraph.edgeProj`: the `1`-Lipschitz projection of `MetricGraph W` onto the
-  segment `[0, W.weight d.edge]` along a bridge dart `d`.
-* `SimpleGraph.MetricGraph.treeMedian`: the unique point in
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.edgeProj`: the `1`-Lipschitz projection of
+  `MetricGraph W` onto the segment `[0, W.weight d.edge]` along a bridge dart `d`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.treeMedian`: the unique point in
   `interval x y ∩ interval y z ∩ interval z x` for a tree metric graph.
-* `SimpleGraph.MetricGraph.branch`: the branch `{ w | p ∉ interval q w }` of `MetricGraph W`
-  pointing from `p` toward `q`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.branch`: the branch `{ w | p ∉ interval q w }` of
+  `MetricGraph W` pointing from `p` toward `q`.
 
 ## Main results
 
-* `SimpleGraph.MetricGraph.vertexDist_adj`: adjacent vertices in a tree have `vertexDist` equal
-  to their edge weight.
-* `SimpleGraph.MetricGraph.eq_of_mem_interval_dist_eq`,
-  `SimpleGraph.MetricGraph.IsGeodesic.eq_on`: uniqueness of shortest paths and geodesics in tree
-  metric graphs.
-* `SimpleGraph.MetricGraph.exists_treeMedian`, `SimpleGraph.MetricGraph.eq_treeMedian_of_mem`,
-  `SimpleGraph.MetricGraph.dist_add_dist_eq_treeMedian`: existence, uniqueness, and shortest-path
-  projection property of `treeMedian`.
-* `SimpleGraph.MetricGraph.exists_isometry_interval`,
-  `SimpleGraph.MetricGraph.interval_subset_union`: intervals are isometric to real segments, and
-  `interval x z ⊆ interval x y ∪ interval y z`.
-* `SimpleGraph.MetricGraph.mem_branch_iff_of_mem_interval`,
-  `SimpleGraph.MetricGraph.mem_branch_vertex_iff_edgeProj_pos`: branch membership through a point
-  between `z` and the base points, and branches at a vertex through bridge projections.
-* `SimpleGraph.MetricGraph.branch_eq_of_mem`,
-  `SimpleGraph.MetricGraph.branch_disjoint_of_mem_interval`,
-  `SimpleGraph.MetricGraph.exists_stem_segment`: branch equivalence and unbranched stem geometry
-  needed for strategyproof facility location on trees.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.vertexDist_adj`: adjacent vertices in a tree have
+  `vertexDist` equal to their edge weight.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.eq_of_mem_interval_dist_eq`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.eq_on`: uniqueness of shortest paths and
+  geodesics in tree metric graphs.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_treeMedian`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.eq_treeMedian_of_mem`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.dist_add_dist_eq_treeMedian`: existence, uniqueness,
+  and shortest-path projection property of `treeMedian`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_isometry_interval`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.interval_subset_union`: intervals are isometric to
+  real segments, and `interval x z ⊆ interval x y ∪ interval y z`.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.mem_branch_iff_of_mem_interval`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.mem_branch_vertex_iff_edgeProj_pos`: branch membership
+  through a point between `z` and the base points, and branches at a vertex through bridge
+  projections.
+* `Cslib.ForMathlib.SimpleGraph.MetricGraph.branch_eq_of_mem`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.branch_disjoint_of_mem_interval`,
+  `Cslib.ForMathlib.SimpleGraph.MetricGraph.exists_stem_segment`: branch equivalence and
+  unbranched stem geometry needed for strategyproof facility location on trees.
 -/
 
 public section
 
 open scoped unitInterval
+open SimpleGraph SimpleGraph.MetricGraph
 
-namespace SimpleGraph
-
-namespace MetricGraph
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph
 
 universe u
 
@@ -350,20 +350,25 @@ private lemma walkLength_split_cut {G : SimpleGraph V} (w : Sym2 V → ℝ)
       ring
     · exact ⟨x, y, hadj, hu, hy, Walk.nil, q, by simp [walkLength_cons]⟩
 
-theorem vertexDist_eq_of_deleteEdges_cut [Finite V] (hT : W.graph.IsTree) (d : W.graph.Dart)
+theorem vertexDist_eq_of_deleteEdges_cut (d : W.graph.Dart)
     {u v : V} (hu : (W.graph.deleteEdges {d.edge}).Reachable u d.fst)
     (hv : ¬ (W.graph.deleteEdges {d.edge}).Reachable v d.fst) :
     vertexDist W.graph W.weight u v =
-      vertexDist W.graph W.weight u d.fst + W.weight d.edge +
+      vertexDist W.graph W.weight u d.fst + ENNReal.ofReal (W.weight d.edge) +
         vertexDist W.graph W.weight d.snd v := by
-  have _ := hT
   refine le_antisymm ?_ ?_
-  · have h1 := vertexDist_triangle W.weight_nonneg (W.connected u d.fst) (W.connected d.fst v)
-    have h2 := vertexDist_triangle W.weight_nonneg (W.connected d.fst d.snd) (W.connected d.snd v)
-    have h3 : vertexDist W.graph W.weight d.fst d.snd ≤ W.weight d.edge :=
-      vertexDist_adj_le W.weight_nonneg d.adj
-    linarith
-  · obtain ⟨q, -, hq⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
+  · calc vertexDist W.graph W.weight u v
+        ≤ vertexDist W.graph W.weight u d.fst + vertexDist W.graph W.weight d.fst v :=
+          vertexDist_triangle
+      _ ≤ vertexDist W.graph W.weight u d.fst +
+            (vertexDist W.graph W.weight d.fst d.snd + vertexDist W.graph W.weight d.snd v) :=
+          add_le_add le_rfl vertexDist_triangle
+      _ ≤ vertexDist W.graph W.weight u d.fst +
+            (ENNReal.ofReal (W.weight d.edge) + vertexDist W.graph W.weight d.snd v) :=
+          add_le_add le_rfl (add_le_add (vertexDist_adj_le d.adj) le_rfl)
+      _ = vertexDist W.graph W.weight u d.fst + ENNReal.ofReal (W.weight d.edge) +
+            vertexDist W.graph W.weight d.snd v := (add_assoc _ _ _).symm
+  · refine le_vertexDist_iff.2 fun q => ?_
     obtain ⟨a, b, hab, ha, hb, p₁, p₂, hsum⟩ :=
       walkLength_split_cut W.weight
         {x | (W.graph.deleteEdges {d.edge}).Reachable x d.fst} hu hv q
@@ -372,28 +377,32 @@ theorem vertexDist_eq_of_deleteEdges_cut [Finite V] (hT : W.graph.IsTree) (d : W
       have hadj' : (W.graph.deleteEdges {d.edge}).Adj a b := ⟨hab, by simp [hne]⟩
       exact hb (hadj'.symm.reachable.trans ha)
     rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · have h1 := vertexDist_le W.weight_nonneg p₁
-      have h2 := vertexDist_le W.weight_nonneg p₂
+    · have hp₁ := walkLength_nonneg W.weight W.weight_nonneg p₁
+      have hp₂ := walkLength_nonneg W.weight W.weight_nonneg p₂
       change walkLength W.weight p₁ + W.weight d.edge + walkLength W.weight p₂ =
         walkLength W.weight q at hsum
-      linarith
+      rw [← hsum, ENNReal.ofReal_add (add_nonneg hp₁ (W.dart_weight_nonneg d)) hp₂,
+        ENNReal.ofReal_add hp₁ (W.dart_weight_nonneg d)]
+      exact add_le_add (add_le_add (vertexDist_le p₁) le_rfl) (vertexDist_le p₂)
     · exact absurd (Reachable.refl d.fst) hb
 
-theorem vertexDist_adj [Finite V] (hT : W.graph.IsTree) {u v : V} (h : W.graph.Adj u v) :
-    vertexDist W.graph W.weight u v = W.weight s(u, v) := by
+theorem vertexDist_adj (hT : W.graph.IsTree) {u v : V} (h : W.graph.Adj u v) :
+    vertexDist W.graph W.weight u v = ENNReal.ofReal (W.weight s(u, v)) := by
   let d : W.graph.Dart := ⟨(u, v), h⟩
-  have hcut := vertexDist_eq_of_deleteEdges_cut hT d (.refl u)
+  have hcut := vertexDist_eq_of_deleteEdges_cut d (.refl u)
     (fun hrev => bridge_deleteEdges hT d hrev.symm)
-  simpa [d, vertexDist_self W.weight_nonneg] using hcut
+  simpa [d] using hcut
 
 /-- In a tree, every path between two vertices is a shortest path. -/
-theorem walkLength_eq_vertexDist_of_isPath [Finite V] (hT : W.graph.IsTree) {a b : V}
+theorem walkLength_eq_vertexDist_of_isPath (hT : W.graph.IsTree) {a b : V}
     (p : W.graph.Walk a b) (hp : p.IsPath) :
-    walkLength W.weight p = vertexDist W.graph W.weight a b := by
-  obtain ⟨q, hqp, hq⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected a b)
-  have heq : (⟨p, hp⟩ : W.graph.Path a b) = ⟨q, hqp⟩ :=
+    ENNReal.ofReal (walkLength W.weight p) = vertexDist W.graph W.weight a b := by
+  classical
+  refine le_antisymm (le_vertexDist_iff.2 fun q => ?_) (vertexDist_le p)
+  have heq : (⟨p, hp⟩ : W.graph.Path a b) = ⟨q.bypass, q.bypass_isPath⟩ :=
     (hT.isAcyclic.subsingleton_path a b).elim _ _
-  exact (congrArg (fun x => walkLength W.weight x.val) heq).trans hq
+  rw [congrArg (fun x => ENNReal.ofReal (walkLength W.weight x.val)) heq]
+  exact ENNReal.ofReal_le_ofReal (walkLength_bypass_le W.weight W.weight_nonneg q)
 
 /-- In a tree, the vertices of a path from `a` to `b` lie on the interval between `a` and `b`. -/
 theorem vertex_mem_interval_of_mem_support [Finite V] (hT : W.graph.IsTree) {a b w : V}
@@ -406,7 +415,10 @@ theorem vertex_mem_interval_of_mem_support [Finite V] (hT : W.graph.IsTree) {a b
   rw [mem_interval_iff, dist_vertex, dist_vertex, dist_vertex,
     ← walkLength_eq_vertexDist_of_isPath hT _ (hp.takeUntil hw),
     ← walkLength_eq_vertexDist_of_isPath hT _ (hp.dropUntil hw),
-    ← walkLength_eq_vertexDist_of_isPath hT p hp, hlen]
+    ← walkLength_eq_vertexDist_of_isPath hT p hp,
+    ENNReal.toReal_ofReal (walkLength_nonneg _ W.weight_nonneg _),
+    ENNReal.toReal_ofReal (walkLength_nonneg _ W.weight_nonneg _),
+    ENNReal.toReal_ofReal (walkLength_nonneg _ W.weight_nonneg _), hlen]
 
 theorem dist_edgePoint_edgePoint_same_eq [Finite V] (hT : W.graph.IsTree) (d : W.graph.Dart)
     (s t : unitInterval) :
@@ -450,9 +462,11 @@ theorem dist_edgePoint_of_edgeProj_zero [Finite V] (hT : W.graph.IsTree) (d : W.
   have hns : ¬ (W.graph.deleteEdges {d.edge}).Reachable d.snd d.fst :=
     fun h => bridge_deleteEdges hT d h.symm
   have hcut : ∀ {u : V}, (W.graph.deleteEdges {d.edge}).Reachable u d.fst →
-      vertexDist W.graph W.weight u d.snd = vertexDist W.graph W.weight u d.fst + W.weight d.edge :=
-    fun hu => by simpa only [vertexDist_self W.weight_nonneg, add_zero] using
-      vertexDist_eq_of_deleteEdges_cut hT d hu hns
+      (vertexDist W.graph W.weight u d.snd).toReal =
+        (vertexDist W.graph W.weight u d.fst).toReal + W.weight d.edge := fun hu => by
+    rw [vertexDist_eq_of_deleteEdges_cut d hu hns, vertexDist_self, add_zero,
+      ENNReal.toReal_add (W.vertexDist_ne_top _ d.fst) ENNReal.ofReal_ne_top,
+      ENNReal.toReal_ofReal (W.dart_weight_nonneg d)]
   have ht1 : (t : ℝ) * W.weight d.edge ≤ W.weight d.edge + (1 - t) * W.weight d.edge := by
     nlinarith only [W.dart_weight_nonneg d, t.property.2]
   induction x using ind with
@@ -481,25 +495,34 @@ theorem dist_of_edgeProj_zero_eq_weight [Finite V] (hT : W.graph.IsTree) (d : W.
     {x y : MetricGraph W} (hx : edgeProj hT d x = 0) (hy : edgeProj hT d y = W.weight d.edge) :
     Dist.dist x y =
       Dist.dist x (vertex d.fst) + W.weight d.edge + Dist.dist (vertex d.snd) y := by
+  have hcut : ∀ {u v : V}, (W.graph.deleteEdges {d.edge}).Reachable u d.fst →
+      ¬ (W.graph.deleteEdges {d.edge}).Reachable v d.fst →
+      (vertexDist W.graph W.weight u v).toReal =
+        (vertexDist W.graph W.weight u d.fst).toReal + W.weight d.edge +
+          (vertexDist W.graph W.weight d.snd v).toReal := fun hu hv => by
+    rw [vertexDist_eq_of_deleteEdges_cut d hu hv,
+      ENNReal.toReal_add
+        (ENNReal.add_ne_top.mpr ⟨W.vertexDist_ne_top _ _, ENNReal.ofReal_ne_top⟩)
+        (W.vertexDist_ne_top _ _),
+      ENNReal.toReal_add (W.vertexDist_ne_top _ _) ENNReal.ofReal_ne_top,
+      ENNReal.toReal_ofReal (W.dart_weight_nonneg d)]
   induction x using ind with
   | vertex u =>
     have hu := (edgeProj_vertex_eq_zero_iff hT d u).mp hx
     induction y using ind with
     | vertex v =>
       have hv := (edgeProj_vertex_eq_weight_iff hT d v).mp hy
-      simpa only [dist_vertex] using vertexDist_eq_of_deleteEdges_cut hT d hu hv
+      simpa only [dist_vertex] using hcut hu hv
     | edgePoint d₂ t ht0 ht1 =>
       obtain ⟨_, hf, hs⟩ := edgePoint_edgeProj_weight_decomp hT d d₂ ht0 ht1 hy
-      rw [dist_vertex_edgePoint, dist_vertex, dist_vertex_edgePoint,
-        vertexDist_eq_of_deleteEdges_cut hT d hu hf, vertexDist_eq_of_deleteEdges_cut hT d hu hs]
+      rw [dist_vertex_edgePoint, dist_vertex, dist_vertex_edgePoint, hcut hu hf, hcut hu hs]
       simp only [add_assoc, ← add_min]
   | edgePoint d₁ s hs0 hs1 =>
     obtain ⟨_, hf₁, hs₁⟩ := edgePoint_edgeProj_zero_decomp hT d d₁ hs0 hs1 hx
     induction y using ind with
     | vertex v =>
       have hv := (edgeProj_vertex_eq_weight_iff hT d v).mp hy
-      rw [dist_edgePoint_vertex, dist_edgePoint_vertex, dist_vertex,
-        vertexDist_eq_of_deleteEdges_cut hT d hf₁ hv, vertexDist_eq_of_deleteEdges_cut hT d hs₁ hv,
+      rw [dist_edgePoint_vertex, dist_edgePoint_vertex, dist_vertex, hcut hf₁ hv, hcut hs₁ hv,
         vertexDist_comm d₁.fst d.fst, vertexDist_comm d₁.snd d.fst]
       simp only [← add_assoc, ← min_add]
     | edgePoint d₂ t ht0 ht1 =>
@@ -509,10 +532,7 @@ theorem dist_of_edgeProj_zero_eq_weight [Finite V] (hT : W.graph.IsTree) (d : W.
         · exact hf₂ hf₁
         · exact hs₂ hf₁
       rw [dist_edgePoint_edgePoint_of_edge_ne hne₁₂, dist_edgePoint_vertex, dist_vertex_edgePoint,
-        vertexDist_eq_of_deleteEdges_cut hT d hf₁ hf₂,
-        vertexDist_eq_of_deleteEdges_cut hT d hf₁ hs₂,
-        vertexDist_eq_of_deleteEdges_cut hT d hs₁ hf₂,
-        vertexDist_eq_of_deleteEdges_cut hT d hs₁ hs₂,
+        hcut hf₁ hf₂, hcut hf₁ hs₂, hcut hs₁ hf₂, hcut hs₁ hs₂,
         vertexDist_comm d₁.fst d.fst, vertexDist_comm d₁.snd d.fst]
       simp only [add_assoc, ← add_min]
       simp only [← add_assoc, ← min_add]
@@ -726,12 +746,9 @@ theorem eq_of_mem_interval_dist_eq [Finite V] (hT : W.graph.IsTree) {x y z₁ z�
 /-- Geodesics between two points in a tree metric graph are unique on `[0, dist x y]`. -/
 theorem IsGeodesic.eq_on [Finite V] (hT : W.graph.IsTree) {x y : MetricGraph W}
     {γ₁ γ₂ : ℝ → MetricGraph W} (h₁ : IsGeodesic x y γ₁) (h₂ : IsGeodesic x y γ₂)
-    {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t := by
-  refine eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht) ?_
-  calc Dist.dist x (γ₁ t) = Dist.dist (γ₁ 0) (γ₁ t) := by rw [h₁.map_zero]
-    _ = |0 - t| := h₁.dist_eq ⟨le_rfl, _root_.dist_nonneg⟩ ht
-    _ = Dist.dist (γ₂ 0) (γ₂ t) := (h₂.dist_eq ⟨le_rfl, _root_.dist_nonneg⟩ ht).symm
-    _ = Dist.dist x (γ₂ t) := by rw [h₂.map_zero]
+    {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t :=
+  eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht)
+    ((IsGeodesic.dist_left h₁ ht).trans (IsGeodesic.dist_left h₂ ht).symm)
 
 theorem interval_dist_eq_abs [Finite V] (hT : W.graph.IsTree) {x y z₁ z₂ : MetricGraph W}
     (hz₁ : z₁ ∈ interval x y) (hz₂ : z₂ ∈ interval x y) :
@@ -746,7 +763,8 @@ theorem interval_dist_eq_abs [Finite V] (hT : W.graph.IsTree) {x y z₁ z₂ : M
     ⟨_root_.dist_nonneg,
       by linarith [mem_interval_iff.mp hz₂, _root_.dist_nonneg (x := z₂) (y := y)]⟩
   conv_lhs =>
-    rw [← h1, ← h2, hγ₁.eq_on hT hγ hmem1, hγ₂.eq_on hT hγ hmem2, hγ.dist_eq hmem1 hmem2]
+    rw [← h1, ← h2, IsGeodesic.eq_on hT hγ₁ hγ hmem1, IsGeodesic.eq_on hT hγ₂ hγ hmem2,
+      hγ.dist_eq hmem1 hmem2]
 
 theorem mem_interval_of_mem_interval_dist_le [Finite V] (hT : W.graph.IsTree)
     {x y z w : MetricGraph W} (hz : z ∈ interval x y) (hw : w ∈ interval x y)
@@ -792,7 +810,7 @@ theorem exists_isometry_interval [Finite V] (hT : W.graph.IsTree) (a b : MetricG
     have hmem : Dist.dist a z ∈ Set.Icc 0 (Dist.dist a b) :=
       ⟨_root_.dist_nonneg,
         by linarith [mem_interval_iff.mp hz, _root_.dist_nonneg (x := z) (y := b)]⟩
-    exact ⟨⟨Dist.dist a z, hmem⟩, (hγ'.eq_on hT hγ hmem).symm.trans hgz⟩
+    exact ⟨⟨Dist.dist a z, hmem⟩, (IsGeodesic.eq_on hT hγ' hγ hmem).symm.trans hgz⟩
 
 end TreeGeodesic
 
@@ -814,13 +832,13 @@ private lemma exists_edge_dart_of_ne {a b : MetricGraph W} (hab : a ≠ b) :
 
 /-- Every point at distance `r` strictly less than all edge weights from `vertex v` lies on
 a dart starting at `v` at parameter `r / W.weight d.edge`. -/
-theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : ℝ}
+private theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : ℝ}
     (hpos : 0 < r) (hr : Dist.dist (vertex v : MetricGraph W) p = r)
     (hmin : ∀ d : W.graph.Dart, r < W.weight d.edge) :
     ∃ (d : W.graph.Dart) (t : unitInterval),
       d.fst = v ∧ 0 < (t : ℝ) ∧ (t : ℝ) < 1 ∧ p = edgePoint d t ∧
       (t : ℝ) * W.weight d.edge = r := by
-  have hvd_ge : ∀ {u w : V}, u ≠ w → r < vertexDist W.graph W.weight u w := by
+  have hvd_ge : ∀ {u w : V}, u ≠ w → r < (vertexDist W.graph W.weight u w).toReal := by
     intro u w huw
     obtain ⟨q, -, hq⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u w)
     cases q with
@@ -828,7 +846,7 @@ theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : �
     | cons hadj q' =>
       have h1 := hmin ⟨(_, _), hadj⟩
       have h2 := walkLength_nonneg W.weight W.weight_nonneg q'
-      rw [← hq, walkLength_cons]
+      rw [← hq, ENNReal.toReal_ofReal (walkLength_nonneg _ W.weight_nonneg _), walkLength_cons]
       exact h1.trans_le (le_add_of_nonneg_right h2)
   rcases eq_vertex_or_edgePoint_of_dist_vertex_lt (v := v) (p := p)
       (fun u hu => by rw [hr, dist_vertex]; exact hvd_ge (Ne.symm hu)) with
@@ -1343,6 +1361,4 @@ theorem exists_stem_segment [Finite V] (hT : W.graph.IsTree) {y q : MetricGraph 
 
 end TreeMedian
 
-end MetricGraph
-
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph.MetricGraph

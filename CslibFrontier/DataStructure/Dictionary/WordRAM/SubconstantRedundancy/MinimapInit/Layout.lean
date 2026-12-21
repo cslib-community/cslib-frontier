@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Shared `Minimap` Initialization Layout, Representation, and Validity
@@ -37,6 +38,12 @@ initialization stages.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.Valid`: parameter,
   bit-width, and slice-disjointness validity predicate extending `MinimapTablesCtx.Valid`, with
   `MinimapInitEnv.Valid.chooseUn_lt_pow_w`.
+
+## Main results
+
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ChooseTabRep.subBits_pos`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ChooseTabRep.congr`: positivity
+  of `l.subBits` and bit-interval congruence for `ChooseTabRep`.
 
 ## References
 
@@ -65,6 +72,31 @@ structure ChooseTabRep (e : MinimapEnv) (l : MinimapReplaceLayout) (chooseOff : 
   choose_eq : ∀ m ≤ e.uLeaf, ∀ j ≤ e.nLeaf,
     readBitsAt e.streamBase (chooseOff + (m * (e.nLeaf + 1) + j) * l.subBits) l.subBits e.w mem =
       m.choose j
+
+/-- Sub-index width `l.subBits` is positive whenever `ChooseTabRep` holds. -/
+theorem ChooseTabRep.subBits_pos {e : MinimapEnv} {l : MinimapReplaceLayout} {chooseOff : ℕ}
+    {mem : ℕ → ℕ} (hch : ChooseTabRep e l chooseOff mem) : 1 ≤ l.subBits := by
+  refine Nat.pos_of_ne_zero fun hb0 => ?_
+  have h0 := hch.choose_eq 0 (Nat.zero_le _) 0 (Nat.zero_le _)
+  have hlt := readBitsAt_lt e.streamBase
+    (chooseOff + (0 * (e.nLeaf + 1) + 0) * l.subBits) l.subBits e.w mem
+  rw [h0, Nat.choose_zero_right, hb0, pow_zero] at hlt
+  omega
+
+/-- `ChooseTabRep` depends only on bits inside
+`[chooseOff, chooseOff + (e.uLeaf + 1) * (e.nLeaf + 1) * l.subBits)`. -/
+theorem ChooseTabRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout} {chooseOff : ℕ}
+    {mem mem' : ℕ → ℕ} (h : ChooseTabRep e l chooseOff mem)
+    (heq : ∀ off width, chooseOff ≤ off →
+      off + width ≤ chooseOff + (e.uLeaf + 1) * (e.nLeaf + 1) * l.subBits →
+      readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
+    ChooseTabRep e l chooseOff mem' :=
+  ⟨fun m hm j hj => by
+    have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.nLeaf + 1)
+      (by omega : m < e.uLeaf + 1)
+    have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := l.subBits)
+      (by omega : m * (e.nLeaf + 1) + j < (e.uLeaf + 1) * (e.nLeaf + 1))
+    exact (heq _ _ (Nat.le_add_right _ _) (by omega)).trans (h.choose_eq m hm j hj)⟩
 
 /-- Runtime descriptor for shared leaf minimap table initialization (`powK` and persistent
 `chooseTab`). -/
@@ -124,10 +156,8 @@ structure MinimapInitEnv.Valid (env : MinimapInitEnv) (X : ℕ) (frontier : ℕ)
   two_mul_nLeaf_le_uLeaf : 2 * env.ctx.env.nLeaf ≤ env.ctx.env.uLeaf
   /-- Cached `chooseUn` equals `uLeaf.choose nLeaf`. -/
   chooseUn_eq : env.chooseUn = env.ctx.env.uLeaf.choose env.ctx.env.nLeaf
-  /-- Binomial indices `< chooseUn` fit strictly in `subBits` bits. -/
+  /-- Subset count `chooseUn` fits strictly in `subBits` bits. -/
   chooseUn_lt_pow : env.chooseUn < 2 ^ env.ctx.layout.subBits
-  /-- `uLeaf + nLeaf` fits strictly in a `w`-bit machine word. -/
-  uLeaf_add_nLeaf_lt_pow : env.ctx.env.uLeaf + env.ctx.env.nLeaf < 2 ^ env.ctx.env.w
   /-- Lookup/transition/relocation tables and persistent `chooseTab` occupy disjoint bit
   intervals. -/
   tables_choose_disjoint :
@@ -177,6 +207,21 @@ theorem MinimapInitEnv.Valid.subBits_pos {env : MinimapInitEnv} {X fr : ℕ}
   have hlt := hv.chooseUn_lt_pow
   rw [this, pow_zero] at hlt
   have := hv.chooseUn_ge_two
+  omega
+
+/-- `uLeaf + nLeaf` fits strictly in a `w`-bit machine word. -/
+theorem MinimapInitEnv.Valid.uLeaf_add_nLeaf_lt_pow {env : MinimapInitEnv} {X fr : ℕ}
+    (hv : env.Valid X fr) : env.ctx.env.uLeaf + env.ctx.env.nLeaf < 2 ^ env.ctx.env.w := by
+  have hfit : env.writeEndBit < 2 ^ env.ctx.env.w := hv.writeEndBit_fits
+  have hsub : 1 ≤ env.ctx.layout.subBits := hv.subBits_pos
+  have h1 : env.ctx.env.uLeaf + env.ctx.env.nLeaf <
+      (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) := by nlinarith
+  have hmul : env.ctx.env.uLeaf + env.ctx.env.nLeaf <
+      (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits :=
+    lt_of_lt_of_le h1 (Nat.le_mul_of_pos_right _ hsub)
+  have hle : (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits ≤
+      env.writeEndBit :=
+    le_trans (Nat.le_add_left _ _) (le_max_right _ _)
   omega
 
 /-- Header bit width `hdrBits` is positive under `MinimapInitEnv.Valid`. -/

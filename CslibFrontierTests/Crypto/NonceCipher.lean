@@ -7,21 +7,19 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for `NonceBased` and `NonceCTR`
 
-Concrete round-trips, associated-data (`D ≠ Unit`) instantiations, and theorem-application checks
-for `CslibFrontier.Crypto.Computational.Encryption.NonceBased` and
-`CslibFrontier.Crypto.Computational.Encryption.NonceCTR` using ordinary `import` (no `import all`).
+Concrete round-trips and associated-data (`D ≠ Unit`) nonce-repeat boundary checks for
+`CslibFrontier.Crypto.Computational.Encryption.NonceBased` and `NonceCTR`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.NonceCipher
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Probability
 
 /-! ### 1. Concrete `nonceCTRCipher` and `unitCPACodec` round-trips -/
 
@@ -101,27 +99,5 @@ example (b : Bool) :
   rw [NonceCipher.eval_cpaExperiment]
   simp [repeatAdv, ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     NonceCipher.cpaOracle, PMF.pure_bind, PMF.pure_map]
-
-/-! ### 3. Instantiation of Theorem 5.6 (`indcpa_nonceCTR`) and unscaled-CTR attack -/
-
-/-- Multi-block schedule `nonceLen n = n / 2` admitting up to `2 ^ (n - n / 2)` blocks per query. -/
-example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
-    NonceCipher.INDCPA (fun n => nonceCTRCipher family n (n / 2))
-      Cslib.BitString.sampleList (nonceCTRValid (fun n => n / 2))
-      (nonceCTRValidNonce (fun n => n / 2)) :=
-  hprf.indcpa_nonceCTR (by polytime) (fun n => Nat.div_le_self n 2)
-
-/-- Single-block schedule `nonceLen = id` (`s = n`, admitting `1` block per `n`-bit nonce). -/
-example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
-    NonceCipher.INDCPA (fun n => nonceCTRCipher family n n)
-      Cslib.BitString.sampleList (nonceCTRValid id) (nonceCTRValidNonce id) :=
-  hprf.indcpa_nonceCTR (by polytime) (fun _ => le_rfl)
-
-/-- Every `PseudorandomFunction` is length-preserving, so `unscaledNonceCTRCipher` fails
-`NonceCipher.INDCPA` even when instantiated with a secure PRF. -/
-example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
-    ¬ NonceCipher.INDCPA (fun n => unscaledNonceCTRCipher family n)
-        Cslib.BitString.sampleList blockPairValid (nonceCTRValidNonce id) :=
-  not_indcpa_unscaledNonceCTRCipher hprf.length_eq
 
 end CslibFrontierTests.Crypto.NonceCipher

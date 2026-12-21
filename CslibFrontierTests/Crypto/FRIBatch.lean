@@ -23,25 +23,25 @@ batched IOP rounds, `kFinal = 1`, `q = 6`) fixture and degree-`4` root-count lem
    (`eval`, `linear`, `equivProd`), `FRIBatchChal` (`toFRIChal`, `equivProd`, `card_friBatchChal`),
    the exact committed-proof-oracle opening count (`proofOracleQueries = 49`), the `q = 6`
    direct-read position schedule and `(t + 1) * q = 18` / `67` budgets (`batchInputWordReads`,
-   `batchTotalWordQueries`), round-`0` non-opening (`round_ne_zero_of_mem_friBatchQueries`), and
-   input-query locality (`friBatchDecide_congr_inputQueries`) on two distinct statements agreeing at
-   the scheduled positions.
+   `batchTotalWordQueries`), round-`0` non-opening (`round_ne_zero_of_mem_friSmoothBatchQueries`),
+   and input-query locality (`friSmoothBatchDecide_congr_inputQueries`) on two distinct statements
+   agreeing at the scheduled positions.
 2. **Multi-round batched `PublicCoinIOP` completeness & BCS / ROM composition.** Certifies honest
-   completeness (`friBatchIOP_complete`) on both an affine `3`-word statement `honestBatchStmt` and
-   a homogeneous linear `2`-word statement `honestLinearStmt` (`f₀⁽⁰⁾ = 0`), pointwise
-   `friBatchSingleAccepts` (`iopVerify_friBatchIOP_eq_true_iff`), deterministic BCS verification
-   (`friBatchBCS_verify_prove_eq_true`), two-channel BCS ROM completeness
-   (`friBatchBCS_honestROMGame_eq_pure_true`), and verifier Merkle query cost bounds
-   (`isCostBounded_bcsMTCost_friBatchVerifyROM`).
+   completeness (`friSmoothBatchIOP_complete`) on both an affine `3`-word statement
+   `honestBatchStmt` and a homogeneous linear `2`-word statement `honestLinearStmt` (`f₀⁽⁰⁾ = 0`),
+   pointwise `friSmoothBatchSingleAccepts` (`iopVerify_friSmoothBatchIOP_eq_true_iff`),
+   deterministic BCS verification (`friSmoothBatchBCS_verify_prove_eq_true`), two-channel BCS ROM
+   completeness (`friSmoothBatchBCS_honestROMGame_eq_pure_true`), and verifier Merkle query cost
+   bounds (`isCostBounded_bcsMTCost_friSmoothBatchVerifyROM`).
 3. **Nonvacuous false tuples & cheating-prover rejections.** Reuses `card_agree_farWord_le_four` to
    certify `badBatchStmt ∉ params257.batchProximityLang 2 2` and
    `badBatchStmt ∉ params257.batchCorrAgreeLang 2 (3 / 4 : ℝ)`, delegates honest-folding rejection
    directly to `farWord_iopVerify_eq_false`, and verifies batched cheating-prover rejection when a
    malicious prover substitutes the valid folded Reed–Solomon tables of `honestBatchStmt` (failing
    the round-`1` batching check).
-4. **Language & exact-threshold rounding bridges.** Exercises `mem_batchProximityLang_zero_iff`
-   (`t = 0`), `batchCorrAgreeLang_eq_batchProximityLang`, `batchCeilThreshold_bounds`, and
-   `batchFloorThreshold_bounds` at the exact integer product boundary `n = 8, α = 5 / 8`
+4. **Language & exact-threshold rounding bridges.** Exercises `mem_friBatchProximityLang_zero_iff`
+   (`t = 0`), `friBatchCorrAgreeLang_eq_proximityLang`, `friBatchCeilThreshold_bounds`, and
+   `friBatchFloorThreshold_bounds` at the exact integer product boundary `n = 8, α = 5 / 8`
    (`α * 8 = 5`).
 -/
 
@@ -60,11 +60,11 @@ open CslibFrontierTests.Crypto.FRI
 
 -- Exact committed-opening count (`49`) and direct-read / combined word-query budgets (`18`, `67`)
 -- at batch size `t = 2` (`3` input words).
-example : params257.proofOracleQueries = 49 := rfl
+example : params257.proofOracleQueries = 49 := by decide
 example : params257.batchInputWordReads 2 = 18 := rfl
-example : params257.batchTotalWordQueries 2 = 67 := rfl
+example : params257.batchTotalWordQueries 2 = 67 := by decide
 example : params257.batchTotalWordQueries 2 =
-    params257.kFinal + params257.q * (3 * params257.m + 2 + 3) :=
+    params257.kFinal + params257.q * (params257.aritySum + params257.m + 2 + 3) :=
   params257.batchTotalWordQueries_eq 2
 
 -- Challenge cardinality and definitional `equivProd` projections.
@@ -130,7 +130,7 @@ theorem honestLinearStmt_completeRel :
 
 theorem honestBatchStmt_mem_batchProximityLang :
     honestBatchStmt ∈ params257.batchProximityLang 2 2 :=
-  params257.mem_batchProximityLang_of_batchCompletenessRel 2 honestBatchStmt_completeRel
+  mem_friBatchProximityLang_of_completenessRel 2 honestBatchStmt_completeRel
 
 /-- Combine a round-`0` batching vector `x : Fin 2 → ZMod 257` with the shared `3`-round single-word
 challenge vector `sampleChals` so that `friTailChals (mkBatchChals x) = sampleChals` definitionally.
@@ -151,18 +151,19 @@ example (x : Fin 2 → ZMod 257) : friTailChals (mkBatchChals x) = sampleChals :
 
 -- Exact committed-opening list length (`49`), direct-read schedule length (`6`), and round-`0`
 -- non-opening checks.
-example : ((friBatchIOP params257 2).queries honestBatchStmt sampleBatchChals).length = 49 :=
-  length_friBatchIOP_queries params257 2 honestBatchStmt sampleBatchChals
+example :
+    ((friSmoothBatchIOP params257 2).queries honestBatchStmt sampleBatchChals).length = 49 :=
+  (length_friSmoothBatchIOP_queries params257 2 honestBatchStmt sampleBatchChals).trans (by decide)
 
-example : (friBatchInputQueries params257 2 sampleBatchChals).length = 6 :=
-  length_friBatchInputQueries params257 2 sampleBatchChals
+example : (friSmoothBatchInputQueries params257 2 sampleBatchChals).length = 6 :=
+  length_friSmoothBatchInputQueries params257 2 sampleBatchChals
 
 example :
-    ((friBatchIOP params257 2).queries honestBatchStmt sampleBatchChals).all
+    ((friSmoothBatchIOP params257 2).queries honestBatchStmt sampleBatchChals).all
       (fun p => p.1 != 0) = true := by
   rw [List.all_eq_true]
   intro p hp
-  exact bne_iff_ne.mpr (round_ne_zero_of_mem_friBatchQueries params257 2 sampleBatchChals hp)
+  exact bne_iff_ne.mpr (round_ne_zero_of_mem_friSmoothBatchQueries params257 2 sampleBatchChals hp)
 
 /-- Perturbed batch statement modifying `base` at unscheduled position `0 : Fin 8`. -/
 def perturbedBatchStmt : FRIBatchStmt (ZMod 257) params257.d 2 where
@@ -175,12 +176,14 @@ theorem perturbedBatchStmt_ne_honestBatchStmt : perturbedBatchStmt ≠ honestBat
     congrFun (congrArg FRIBatchStmt.base h) ⟨0, by decide⟩
   exact absurd h0 (by decide)
 
--- Input-query locality: `friBatchDecide` gives the same decision on `perturbedBatchStmt` and
--- `honestBatchStmt` because they agree at all `6` scheduled positions in `friBatchInputQueries`.
+-- Input-query locality: `friSmoothBatchDecide` gives the same decision on `perturbedBatchStmt` and
+-- `honestBatchStmt` because they agree at all `6` scheduled positions in
+-- `friSmoothBatchInputQueries`.
 example (answers : List (ZMod 257)) :
-    friBatchDecide params257 2 perturbedBatchStmt sampleBatchChals answers =
-      friBatchDecide params257 2 honestBatchStmt sampleBatchChals answers := by
-  refine friBatchDecide_congr_inputQueries params257 2 sampleBatchChals (fun s hs => ?_) answers
+    friSmoothBatchDecide params257 2 perturbedBatchStmt sampleBatchChals answers =
+      friSmoothBatchDecide params257 2 honestBatchStmt sampleBatchChals answers := by
+  refine friSmoothBatchDecide_congr_inputQueries params257 2 sampleBatchChals
+    (fun s hs => ?_) answers
   have hs_ne : s ≠ ⟨0, by decide⟩ := by
     intro h0
     subst h0
@@ -190,22 +193,26 @@ example (answers : List (ZMod 257)) :
 /-! ### Part 2: Batched `PublicCoinIOP` Completeness, BCS Verification & ROM Composition -/
 
 example :
-    iopVerify (friBatchIOP params257 2) honestBatchStmt sampleBatchChals
-      (iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals) = true :=
-  friBatchIOP_complete params257 2 honestBatchStmt () honestBatchStmt_completeRel sampleBatchChals
+    iopVerify (friSmoothBatchIOP params257 2) honestBatchStmt sampleBatchChals
+      (iopProverOracles (friSmoothBatchIOP params257 2) honestBatchStmt () sampleBatchChals) =
+      true :=
+  friSmoothBatchIOP_complete params257 2 honestBatchStmt () honestBatchStmt_completeRel
+    sampleBatchChals
 
 example :
-    iopVerify (friBatchIOP params257 2) honestLinearStmt sampleBatchChals
-      (iopProverOracles (friBatchIOP params257 2) honestLinearStmt () sampleBatchChals) = true :=
-  friBatchIOP_complete params257 2 honestLinearStmt () honestLinearStmt_completeRel sampleBatchChals
+    iopVerify (friSmoothBatchIOP params257 2) honestLinearStmt sampleBatchChals
+      (iopProverOracles (friSmoothBatchIOP params257 2) honestLinearStmt () sampleBatchChals) =
+      true :=
+  friSmoothBatchIOP_complete params257 2 honestLinearStmt () honestLinearStmt_completeRel
+    sampleBatchChals
 
--- Pointwise `friBatchSingleAccepts` check on all `6` queried indices.
+-- Pointwise `friSmoothBatchSingleAccepts` check on all `6` queried indices.
 example (a : Fin params257.q) :
-    friBatchSingleAccepts params257 2 honestBatchStmt sampleBatchChals
-      (iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals)
+    friSmoothBatchSingleAccepts params257 2 honestBatchStmt sampleBatchChals
+      (iopProverOracles (friSmoothBatchIOP params257 2) honestBatchStmt () sampleBatchChals)
       ((sampleBatchChals (Fin.last (params257.m + 1))).queryIdxs a) :=
-  (iopVerify_friBatchIOP_eq_true_iff params257 2 honestBatchStmt sampleBatchChals _).mp
-    (friBatchIOP_complete params257 2 honestBatchStmt () honestBatchStmt_completeRel
+  (iopVerify_friSmoothBatchIOP_eq_true_iff params257 2 honestBatchStmt sampleBatchChals _).mp
+    (friSmoothBatchIOP_complete params257 2 honestBatchStmt () honestBatchStmt_completeRel
       sampleBatchChals) a
 
 def constBatchFS (_ : FRIBatchStmt (ZMod 257) params257.d 2) (rts : List (List Bool)) :
@@ -214,28 +221,28 @@ def constBatchFS (_ : FRIBatchStmt (ZMod 257) params257.d 2) (rts : List (List B
 
 -- Deterministic BCS verification of the honest batched FRI proof (sharing `idHash` from `FRI`).
 example :
-    bcsVerify (friBatchIOP params257 2) (fun _ => idHash) [] (encZMod (p := 257)) constBatchFS
+    bcsVerify (friSmoothBatchIOP params257 2) (fun _ => idHash) [] (encZMod (p := 257)) constBatchFS
       honestBatchStmt
-      (bcsProve (friBatchIOP params257 2) (fun _ => idHash) [] (encZMod (p := 257)) constBatchFS
-        honestBatchStmt ()) = true :=
-  friBatchBCS_verify_prove_eq_true params257 2 (fun _ => idHash) []
+      (bcsProve (friSmoothBatchIOP params257 2) (fun _ => idHash) [] (encZMod (p := 257))
+        constBatchFS honestBatchStmt ()) = true :=
+  friSmoothBatchBCS_verify_prove_eq_true params257 2 (fun _ => idHash) []
     CslibFrontierTests.Crypto.MerkleTestHash.length_polyHash (encZMod (p := 257))
     constBatchFS honestBatchStmt_completeRel
 
 -- Perfect completeness in the lazy two-channel BCS random-oracle model for every digest length `σ`.
 example (σ : ℕ) :
-    bcsHonestROMGame (friBatchIOP params257 2) (encZMod (p := 257)) honestBatchStmt () σ =
+    bcsHonestROMGame (friSmoothBatchIOP params257 2) (encZMod (p := 257)) honestBatchStmt () σ =
       PMF.pure true :=
-  friBatchBCS_honestROMGame_eq_pure_true params257 2 (encZMod (p := 257))
+  friSmoothBatchBCS_honestROMGame_eq_pure_true params257 2 (encZMod (p := 257))
     honestBatchStmt_completeRel σ
 
 -- Verifier Merkle query cost bound (`49 * (3 + 1) = 196`, independent of `t = 2`).
 example (prf : BCSProof (params257.m + 2) (ZMod 257))
     (hops : ∀ op ∈ prf.openings, op.path.length ≤ params257.d) :
     IsCostBounded bcsMTCost
-      (bcsVerifyROM (friBatchIOP params257 2) (encZMod (p := 257)) honestBatchStmt prf) 196 :=
-  isCostBounded_bcsMTCost_friBatchVerifyROM params257 2 (encZMod (p := 257)) honestBatchStmt prf
-    hops
+      (bcsVerifyROM (friSmoothBatchIOP params257 2) (encZMod (p := 257)) honestBatchStmt prf) 196 :=
+  (isCostBounded_bcsMTCost_friSmoothBatchVerifyROM params257 2 (encZMod (p := 257)) honestBatchStmt
+    prf hops).mono (by decide)
 
 /-! ### Part 3: Nonvacuous False Tuples & Cheating-Prover Rejections -/
 
@@ -265,15 +272,16 @@ theorem badLinearStmt_not_mem_batchProximityLang :
   change 2 ^ 3 - 2 ≤ D'.card at hcard
   omega
 
--- Exercise `lt_two_pow_of_not_mem_batchProximityLang`.
+-- Exercise `lt_two_pow_of_not_mem_friBatchProximityLang`.
 example : 2 < 2 ^ params257.d :=
-  params257.lt_two_pow_of_not_mem_batchProximityLang badBatchStmt_not_mem_batchProximityLang
+  lt_two_pow_of_not_mem_friBatchProximityLang badBatchStmt_not_mem_batchProximityLang
 
 /-- `badBatchStmt` also lies outside the real-density language
 `params257.batchCorrAgreeLang 2 (3 / 4)` via the ceiling `Set` equality (`⌈(3 / 4) * 8⌉₊ = 6`). -/
 theorem badBatchStmt_not_mem_batchCorrAgreeLang :
     badBatchStmt ∉ params257.batchCorrAgreeLang 2 (3 / 4 : ℝ) := by
-  rw [batchCorrAgreeLang_eq_batchProximityLang params257 2 (by norm_num)]
+  rw [FRISmoothParams.batchCorrAgreeLang,
+    friBatchCorrAgreeLang_eq_proximityLang params257.initialCode 2 (by norm_num)]
   have hceil : ⌈(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌉₊ = 6 := by
     change ⌈(3 / 4 : ℝ) * (2 ^ 3 : ℝ)⌉₊ = 6
     norm_num
@@ -283,18 +291,18 @@ theorem badBatchStmt_not_mem_batchCorrAgreeLang :
 -- Rejection 1 (delegated to `FRI.farWord_iopVerify_eq_false` with zero repeated folding proof):
 -- folding `badLinearStmt` at batching vector `![0, 1]` evaluates `farWord` on `sampleChals`.
 theorem badLinearStmt_iopVerify_eq_false :
-    iopVerify (friBatchIOP params257 2) badLinearStmt (mkBatchChals ![0, 1])
-      (iopProverOracles (friBatchIOP params257 2) badLinearStmt () (mkBatchChals ![0, 1])) =
+    iopVerify (friSmoothBatchIOP params257 2) badLinearStmt (mkBatchChals ![0, 1])
+      (iopProverOracles (friSmoothBatchIOP params257 2) badLinearStmt () (mkBatchChals ![0, 1])) =
       false := by
-  rw [iopVerify_friBatchIOP_eq_iopVerify_friIOP]
+  rw [iopVerify_friSmoothBatchIOP_eq_iopVerify_friSmoothIOP]
   have hor_eq :
-      (fun j => iopProverOracles (friBatchIOP params257 2) badLinearStmt () (mkBatchChals ![0, 1])
-        j.succ) =
-      iopProverOracles (friIOP params257)
+      (fun j => iopProverOracles (friSmoothBatchIOP params257 2) badLinearStmt ()
+        (mkBatchChals ![0, 1]) j.succ) =
+      iopProverOracles (friSmoothIOP params257)
         (badLinearStmt.eval (mkBatchChals ![0, 1] 0).batchCoeffs) ()
         (friTailChals (mkBatchChals ![0, 1])) := by
     funext j
-    exact iopProverOracles_friBatchIOP_succ params257 2 badLinearStmt (mkBatchChals ![0, 1]) j
+    exact iopProverOracles_friSmoothBatchIOP_succ params257 2 badLinearStmt (mkBatchChals ![0, 1]) j
   have heval : badLinearStmt.eval (mkBatchChals ![0, 1] 0).batchCoeffs = farWord := by
     have h0 : (mkBatchChals ![0, 1] 0).batchCoeffs = ![0, 1] := rfl
     rw [h0]
@@ -309,26 +317,28 @@ theorem badLinearStmt_iopVerify_eq_false :
 -- Reed–Solomon folded tables of `honestBatchStmt` (passing all folding checks and the final
 -- Lagrange check) is rejected by the round-`1` affine batching check!
 theorem badBatchStmt_cheatingProver_iopVerify_eq_false :
-    iopVerify (friBatchIOP params257 2) badBatchStmt sampleBatchChals
-      (iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals) = false := by
+    iopVerify (friSmoothBatchIOP params257 2) badBatchStmt sampleBatchChals
+      (iopProverOracles (friSmoothBatchIOP params257 2) honestBatchStmt () sampleBatchChals) =
+      false := by
   by_contra hne
   have htrue :
-      iopVerify (friBatchIOP params257 2) badBatchStmt sampleBatchChals
-        (iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals) = true :=
+      iopVerify (friSmoothBatchIOP params257 2) badBatchStmt sampleBatchChals
+        (iopProverOracles (friSmoothBatchIOP params257 2) honestBatchStmt () sampleBatchChals) =
+        true :=
     Bool.eq_true_of_not_eq_false hne
-  have hbatch := ((iopVerify_friBatchIOP_eq_true_iff params257 2 badBatchStmt sampleBatchChals _).mp
-    htrue ⟨0, by decide⟩).1
+  have hbatch := ((iopVerify_friSmoothBatchIOP_eq_true_iff params257 2 badBatchStmt sampleBatchChals
+    _).mp htrue ⟨0, by decide⟩).1
   have hs : (sampleBatchChals (Fin.last (params257.m + 1))).queryIdxs ⟨0, by decide⟩ =
       ⟨1, by decide⟩ := rfl
   rw [hs] at hbatch
-  have hor : iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals
+  have hor : iopProverOracles (friSmoothBatchIOP params257 2) honestBatchStmt () sampleBatchChals
       (⟨0, Nat.zero_lt_succ params257.m⟩ : Fin (params257.m + 1)).succ ⟨1, by decide⟩ =
       honestBatchStmt.eval (sampleBatchChals 0).batchCoeffs ⟨1, by decide⟩ := by
-    rw [iopProverOracles_friBatchIOP_succ]
+    rw [iopProverOracles_friSmoothBatchIOP_succ]
     change padOracle (i := 0) (honestBatchStmt.eval (sampleBatchChals 0).batchCoeffs)
         ⟨1, by decide⟩ = _
     exact padOracle_apply_of_lt _ _ (by decide : (1 : ℕ) < 2 ^ (params257.d - 0))
-  change iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals
+  change iopProverOracles (friSmoothBatchIOP params257 2) honestBatchStmt () sampleBatchChals
       (⟨0, Nat.zero_lt_succ params257.m⟩ : Fin (params257.m + 1)).succ ⟨1, by decide⟩ =
     badBatchStmt.eval (sampleBatchChals 0).batchCoeffs ⟨1, by decide⟩ at hbatch
   rw [hor] at hbatch
@@ -343,25 +353,24 @@ theorem badBatchStmt_cheatingProver_iopVerify_eq_false :
 
 /-! ### Part 4: `t = 0` Equivalence & Ceiling / Floor Exact-Threshold Rounding Bridges -/
 
--- Exercise `mem_batchProximityLang_zero_iff` on both a close word and a far word.
+-- Exercise `mem_friBatchProximityLang_zero_iff` on both a close word and a far word.
 example : (⟨honestWord, Fin.elim0⟩ : FRIBatchStmt (ZMod 257) params257.d 0) ∈
-    params257.batchProximityLang 0 2 := by
-  rw [mem_batchProximityLang_zero_iff]
-  exact honestWord_mem_proximityLang
+    params257.batchProximityLang 0 2 :=
+  (mem_friBatchProximityLang_zero_iff params257.initialCode 2 _).mpr honestWord_mem_proximityLang
 
 example : (⟨farWord, Fin.elim0⟩ : FRIBatchStmt (ZMod 257) params257.d 0) ∉
-    params257.batchProximityLang 0 2 := by
-  rw [mem_batchProximityLang_zero_iff]
-  exact farWord_not_mem_proximityLang
+    params257.batchProximityLang 0 2 :=
+  (mem_friBatchProximityLang_zero_iff params257.initialCode 2 _).not.mpr
+    farWord_not_mem_proximityLang
 
--- Exercise `batchCeilThreshold_bounds` on both dyadic (`α = 3 / 4`) and non-dyadic (`α = 5 / 7`)
+-- Exercise `friBatchCeilThreshold_bounds` on both dyadic (`α = 3 / 4`) and non-dyadic (`α = 5 / 7`)
 -- densities.
 example :
     let e := 2 ^ params257.d - ⌈(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌉₊
     e = 2 ∧ e < 2 ^ params257.d ∧
       (((2 ^ params257.d - e - 1 : ℕ) : ℝ) / (2 ^ params257.d : ℝ)) < (3 / 4 : ℝ) ∧
       (e : ℝ) / (2 ^ params257.d : ℝ) ≤ 1 - (3 / 4 : ℝ) := by
-  have h := batchCeilThreshold_bounds params257 (α := (3 / 4 : ℝ)) (by norm_num) (by norm_num)
+  have h := friBatchCeilThreshold_bounds params257.d (α := (3 / 4 : ℝ)) (by norm_num) (by norm_num)
   have he : 2 ^ params257.d - ⌈(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌉₊ = 2 := by
     change 2 ^ 3 - ⌈(3 / 4 : ℝ) * (2 ^ 3 : ℝ)⌉₊ = 2
     norm_num
@@ -372,9 +381,9 @@ example :
     e < 2 ^ params257.d ∧
       (((2 ^ params257.d - e - 1 : ℕ) : ℝ) / (2 ^ params257.d : ℝ)) < (5 / 7 : ℝ) ∧
       (e : ℝ) / (2 ^ params257.d : ℝ) ≤ 1 - (5 / 7 : ℝ) :=
-  batchCeilThreshold_bounds params257 (α := (5 / 7 : ℝ)) (by norm_num) (by norm_num)
+  friBatchCeilThreshold_bounds params257.d (α := (5 / 7 : ℝ)) (by norm_num) (by norm_num)
 
--- Exercise `batchFloorThreshold_bounds` at the exact integer product boundary `n = 8, α = 5 / 8`
+-- Exercise `friBatchFloorThreshold_bounds` at the exact integer product boundary `n = 8, α = 5 / 8`
 -- (`α * 8 = 5 ∈ ℤ`, so `B = 5`, `e = 2`, and `2 / 8 < 3 / 8 = 1 - 5 / 8` strictly), certifying that
 -- every shared agreement set of `badBatchStmt` with `params257.initialCode` has density `≤ 5 / 8`.
 example :
@@ -386,7 +395,7 @@ example :
         (D'.card : ℝ) / (2 ^ params257.d : ℝ) ≤ (5 / 8 : ℝ)) ∧
     ((2 ^ params257.d - 1 - ⌊(5 / 8 : ℝ) * (2 ^ params257.d : ℝ)⌋₊ : ℕ) : ℝ) /
       (2 ^ params257.d : ℝ) < 1 - (5 / 8 : ℝ) := by
-  have h := batchFloorThreshold_bounds params257 2 badBatchStmt (α := (5 / 8 : ℝ))
+  have h := friBatchFloorThreshold_bounds params257.initialCode 2 badBatchStmt (α := (5 / 8 : ℝ))
     (by norm_num) (by norm_num)
   have he : 2 ^ params257.d - 1 - ⌊(5 / 8 : ℝ) * (2 ^ params257.d : ℝ)⌋₊ = 2 := by
     change 2 ^ 3 - 1 - ⌊(5 / 8 : ℝ) * (2 ^ 3 : ℝ)⌋₊ = 2

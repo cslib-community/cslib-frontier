@@ -6,6 +6,8 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Computability.Complexity.AffineDisperser
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser
+import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
 
 /-!
 # A function in `P` with `B₂` circuit complexity `3.5 N - O(N / log N)`: clients
@@ -98,21 +100,6 @@ theorem exists_circuit_three_mul_lt_size :
     (I := fullInterpretation (k := 2) (Carrier := Bool)) (explicitDisperser (2 ^ 70))
   exact ⟨C, hC, three_mul_lt_size_two_pow_seventy C hC⟩
 
-/-! ### The language in `P` -/
-
--- `explicitDisperserLanguage` agrees with `explicitDisperser` on each slice, lies in `P`, and
--- satisfies the `3.5 N - O(N / log N)` circuit lower bound for all large `N`.
-example :
-    (∀ N, explicitDisperserLanguage.slice N = explicitDisperser N) ∧
-      (explicitDisperserLanguage : Set (List Bool)) ∈ Complexity.P encBits ∧
-      ∀ᶠ N in Filter.atTop, ∀ C : Circuit (fullSignature 2 Bool) N 1,
-        C.Computes fullInterpretation (single (explicitDisperserLanguage.slice N)) →
-          7 / 2 * (N : ℝ) - 42 * N / (Nat.log 2 N + 1) - 7 ≤ C.size :=
-  ⟨(fun N => slice_explicitDisperserLanguage N),
-    explicitDisperserLanguage_mem_P,
-    by simpa only [slice_explicitDisperserLanguage] using
-      eventually_le_size_of_computes_explicitDisperser⟩
-
 /-! ### The explicit field with two prime factors -/
 
 example : degreePrimes 5915 = [5, 7] ∧ fieldDegree 5915 = 35 := by decide
@@ -146,4 +133,64 @@ def one : List Bool := true :: List.replicate 34 false
     fieldMul tab (fieldMul tab a b) c == fieldMul tab a (fieldMul tab b c),
     powerPred tab a 34 == one, powerPred tab a 4 == one, BitString.listDot (traceVector tab) one)
 
+/-! ### Binary polynomial routines and 512-bit runtime evaluation -/
+
+example :
+    modBits [true, true, true] [false, false, false, false, true] = [false, true] ∧
+      isIrreducibleCode 5 = false ∧
+      isIrreducibleCode 7 = true ∧
+      leastIrreducibleCode 64 5 = 37 ∧
+      leastIrreducible 5 = polyOfCode 37 := by
+  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
+  rw [← polyOfCode_leastIrreducibleCode (B := 64) (by norm_num) (by norm_num),
+    show leastIrreducibleCode 64 5 = 37 by decide]
+
+example :
+    degreePrimes 512 = [5] ∧
+      fieldDegree 512 = 5 ∧
+      numBlocks 512 = 102 ∧
+      symDegree 512 = 10 := by
+  decide
+
+/-- info: (512, false, true) -/
+#guard_msgs in
+#eval ((lcgBits 512 4).length, explicitDisperserProgram (lcgBits 512 4),
+  explicitDisperserProgram (lcgBits 512 5))
+
 end CslibFrontierTests.AffineDisperserCorollary
+
+namespace CslibFrontierTests.AffineDisperserLowerBound
+
+open Cslib Cslib.Circuits Cslib.BitString Cslib.Circuits.Boolean.AffineDisperser
+
+/-- The first bit is an affine disperser for dimension `1` on one bit. -/
+theorem isAffineDisperser_first : IsAffineDisperser (fun x : BitString 1 => x 0) 1 := by
+  intro g _ hinj
+  obtain ⟨u, hu⟩ := Finite.injective_iff_surjective.1 hinj fun _ => true
+  obtain ⟨v, hv⟩ := Finite.injective_iff_surjective.1 hinj fun _ => false
+  exact ⟨u, v, by simp [hu, hv]⟩
+
+/-- Affine dispersers exist for dimension `11` on `100` bits, while none exist for dimension `0`. -/
+example (f : BitString 3 → Bool) :
+    (∃ g : BitString 100 → Bool, IsAffineDisperser g 11) ∧ ¬ IsAffineDisperser f 0 :=
+  ⟨exists_isAffineDisperser (by norm_num), not_isAffineDisperser_zero f⟩
+
+/-- Some function on `100` bits needs at least `273` gates over the full binary basis. -/
+example : ∃ f : BitString 100 → Bool, ∀ C : Circuit (fullSignature 2 Bool) 100 1,
+    C.Computes fullInterpretation (single f) → 273 ≤ C.size := by
+  obtain ⟨f, hf⟩ := exists_isAffineDisperser (n := 100) (d := 11) (by norm_num)
+  exact ⟨f, fun C hC => by have := seven_mul_le_two_mul_size_add hf C hC; omega⟩
+
+/-- The circuit without gates computing the first bit starts gate elimination in a valid state
+with `a = 1`, and Theorem 4.1 for `n = d = 1` asks nothing of it. -/
+abbrev firstBit : Circuit (fullSignature 2 Bool) 1 1 :=
+  Circuit.wiring _ fun _ => 0
+
+example :
+    (initialState firstBit).Valid (fun x : BitString 1 => x 0) ∧
+      (initialState firstBit).a = 1 ∧
+      7 * 1 ≤ 2 * firstBit.size + 14 * 1 :=
+  ⟨initialState_valid (Circuit.wiring_computes _ _), initialState_a _,
+    seven_mul_le_two_mul_size_add isAffineDisperser_first _ (Circuit.wiring_computes _ _)⟩
+
+end CslibFrontierTests.AffineDisperserLowerBound

@@ -11,8 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.TwoPoint
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Signed-Correlation Hypercontractivity and Average-Case Fourth Moment
@@ -155,13 +154,12 @@ theorem expect_noiseOp_pow_four_le_of_sq_le {ρ : ℝ} (hρ : ρ ^ 2 ≤ 1 / 3)
     (f : (ι → Bool) → ℝ) :
     𝔼 x, noiseOp ρ f x ^ 4 ≤ (𝔼 x, f x ^ 2) ^ 2 := by
   have habs : |ρ| ≤ (√(4 - 1 : ℝ))⁻¹ := by
-    have h3 : (0 : ℝ) < √3 := Real.sqrt_pos.2 (by norm_num)
-    have hsq : |ρ| ^ 2 ≤ ((√3)⁻¹) ^ 2 := by
-      rw [sq_abs, inv_pow, Real.sq_sqrt (by norm_num)]
-      linarith
-    have hle := abs_le_of_sq_le_sq hsq (inv_nonneg.2 h3.le)
     rw [show (4 : ℝ) - 1 = 3 by norm_num]
-    rwa [abs_of_nonneg (abs_nonneg ρ)] at hle
+    rcases (abs_nonneg ρ).eq_or_lt with h | h
+    · rw [← h]
+      positivity
+    · have hρ' : |ρ| ^ 2 ≤ 1 / 3 := by rwa [sq_abs]
+      real_log [hρ']
   have h4 := pow_le_pow_left₀ (lpNorm_nonneg _ _)
     (lpNorm_noiseOp_le_lpNorm_two_of_abs_le (by norm_num : (2 : ℝ) ≤ 4) habs f) 4
   rw [show lpNorm 2 f ^ 4 = (lpNorm 2 f ^ 2) ^ 2 by ring, lpNorm_two_sq,

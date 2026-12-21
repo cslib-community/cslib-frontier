@@ -22,10 +22,15 @@ the fibers of `f` and `g` have the same cardinality, or equivalently the multise
 `univ.val.map f` and `univ.val.map g` agree. Mathlib builds the bijection from fiberwise ones
 (`Equiv.ofFiberEquiv`); this file records the resulting characterization.
 
+Numbering each finite fiber also orders its positions in a chain. The first position has the
+label itself as predecessor. Every later position has the preceding position in the same fiber.
+
 ## Main results
 
 * `Equiv.exists_apply_eq_iff_card_fiber_eq`: a label-preserving bijection exists exactly when all
   fibers have equal cardinality.
+* `Equiv.sigmaFinFiberEquiv`: enumerate each finite fiber, preserving its label.
+* `Cslib.fiberPredecessor_injective`: distinct positions have distinct chain predecessors.
 * `Equiv.exists_apply_eq_iff_map_univ_eq`: the same condition as an equation of label multisets.
 * `Multiset.count_map_univ`: the multiplicity of a label is the cardinality of its fiber.
 * `Multiset.map_univ_eq_iff_card_fiber_eq`: the label multiset of `f` is a given multiset `s`
@@ -39,6 +44,17 @@ variable {α β γ : Type*}
 
 namespace Equiv
 
+/-- Enumerate the elements of each fiber of `f` by its cardinality. -/
+noncomputable def sigmaFinFiberEquiv (f : α → β) [Finite α] :
+    (Σ b : β, Fin (Nat.card {a // f a = b})) ≃ α :=
+  (Equiv.sigmaCongrRight fun b => (Finite.equivFin {a // f a = b}).symm).trans
+    (Equiv.sigmaFiberEquiv f)
+
+/-- The label of an enumerated element is the label of its indexed fiber. -/
+theorem apply_sigmaFinFiberEquiv (f : α → β) [Finite α]
+    (i : Σ b : β, Fin (Nat.card {a // f a = b})) : f (sigmaFinFiberEquiv f i) = i.1 :=
+  ((Finite.equivFin {a // f a = i.1}).symm i.2).property
+
 /-- **Label-preserving bijections.** Labelings `f : α → γ` and `g : β → γ` of finite types are
 related by a bijection `e` with `g (e a) = f a` exactly when every label `c` is the label of equally
 many points of `α` and of `β`. -/
@@ -49,6 +65,47 @@ theorem exists_apply_eq_iff_card_fiber_eq [Finite α] [Finite β] {f : α → γ
   exact ⟨ofFiberEquiv fun c => (Finite.card_eq.1 (h c)).some, ofFiberEquiv_map _⟩
 
 end Equiv
+
+namespace Cslib
+
+/-- The first position of each fiber reads the label. Each later position reads its predecessor. -/
+@[expose] def fiberPredecessor (f : α → β) :
+    (Σ b : β, Fin (Nat.card {a // f a = b})) → β ⊕ (Σ b : β, Fin (Nat.card {a // f a = b}))
+  | ⟨b, ⟨0, _⟩⟩ => .inl b
+  | ⟨b, ⟨i + 1, hi⟩⟩ => .inr ⟨b, ⟨i, Nat.lt_of_succ_lt hi⟩⟩
+
+/-- Distinct fiber positions have distinct predecessors. -/
+theorem fiberPredecessor_injective (f : α → β) : Function.Injective (fiberPredecessor f) := by
+  rintro ⟨a, ⟨i, hi⟩⟩ ⟨b, ⟨j, hj⟩⟩ h
+  cases i with
+  | zero =>
+    cases j with
+    | zero =>
+      obtain rfl : a = b := Sum.inl.inj h
+      rfl
+    | succ j => cases h
+  | succ i =>
+    cases j with
+    | zero => cases h
+    | succ j =>
+      have hindex := Sum.inr.inj h
+      obtain rfl : a = b := congrArg Sigma.fst hindex
+      have he : i = j := congrArg Fin.val (eq_of_heq (Sigma.mk.inj hindex).2)
+      subst j
+      rfl
+
+/-- If positions copy from their predecessors, each position carries its fiber's label value. -/
+theorem eq_fiberValue_of_eq_predecessor (f : α → β) (base : β → γ)
+    (values : (Σ b : β, Fin (Nat.card {a // f a = b})) → γ)
+    (h : ∀ i, values i = (fiberPredecessor f i).elim base values)
+    (i : Σ b : β, Fin (Nat.card {a // f a = b})) : values i = base i.1 := by
+  obtain ⟨b, ⟨k, hk⟩⟩ := i
+  induction k with
+  | zero => exact h ⟨b, ⟨0, hk⟩⟩
+  | succ k ih =>
+    exact (h ⟨b, ⟨k + 1, hk⟩⟩).trans (ih (Nat.lt_of_succ_lt hk))
+
+end Cslib
 
 namespace Multiset
 

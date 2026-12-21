@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/Convex/Strong.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Convex.Strong
+public import Mathlib.Analysis.Convex.Strong.InnerProductSpace
 public import Mathlib.Order.Filter.Extr
 public import Mathlib.Analysis.InnerProductSpace.Basic
 
@@ -36,19 +36,23 @@ subgradients and the dual norm); here it follows from quadratic growth and the e
 
 ## Main definitions
 
-* `StrongConvexOnWrt`: `m`-strong convexity on `s` with respect to an arbitrary `N : E → ℝ`.
+* `Cslib.ForMathlib.StrongConvexOnWrt`: `m`-strong convexity on `s` with respect to an arbitrary
+  `N : E → ℝ`.
 
 ## Main results
 
-* `strongConvexOn_iff_wrt_norm`: equivalence with Mathlib's `StrongConvexOn` for `N = norm`.
-* `StrongConvexOnWrt.smul`, `StrongConvexOnWrt.add_convexOn`, `StrongConvexOnWrt.add_const`,
-  `StrongConvexOn.smul`, `StrongConvexOn.add_convexOn`: closure properties.
-* `StrongConvexOnWrt.add_le_of_isMinOn`, `StrongConvexOn.add_le_of_isMinOn`: quadratic growth at a
-  minimizer.
-* `sub_le_of_quad_growth`, `StrongConvexOnWrt.sub_le_of_isMinOn`,
-  `StrongConvexOn.sub_le_of_isMinOn`: the stability bound.
-* `strongConvexOn_mul_norm_sub_sq`, `strongConvexOn_mul_norm_sq`: strong convexity of the squared
-  Euclidean distance and of the Tikhonov regularizer.
+* `Cslib.ForMathlib.strongConvexOn_iff_wrt_norm`: equivalence with Mathlib's `StrongConvexOn` for
+  `N = norm`.
+* `Cslib.ForMathlib.StrongConvexOnWrt.smul`, `Cslib.ForMathlib.StrongConvexOnWrt.add_convexOn`,
+  `Cslib.ForMathlib.StrongConvexOnWrt.add_const`, `Cslib.ForMathlib.StrongConvexOn.smul`,
+  `Cslib.ForMathlib.StrongConvexOn.add_convexOn`: closure properties.
+* `Cslib.ForMathlib.StrongConvexOnWrt.add_le_of_isMinOn`,
+  `Cslib.ForMathlib.StrongConvexOn.add_le_of_isMinOn`: quadratic growth at a minimizer.
+* `Cslib.ForMathlib.sub_le_of_quad_growth`, `Cslib.ForMathlib.StrongConvexOnWrt.sub_le_of_isMinOn`,
+  `Cslib.ForMathlib.StrongConvexOn.sub_le_of_isMinOn`: the stability bound.
+* `Cslib.ForMathlib.strongConvexOn_mul_norm_sub_sq`,
+  `Cslib.ForMathlib.strongConvexOn_mul_norm_sq`: strong convexity of the squared Euclidean distance
+  and of the Tikhonov regularizer.
 
 ## References
 
@@ -58,6 +62,8 @@ subgradients and the dual norm); here it follows from quadratic growth and the e
 public section
 
 open Set
+
+namespace Cslib.ForMathlib
 
 section Wrt
 
@@ -229,3 +235,5 @@ theorem strongConvexOn_mul_norm_sq (hK : Convex ℝ K) (r : ℝ) :
   ring
 
 end InnerProductSpace
+
+end Cslib.ForMathlib

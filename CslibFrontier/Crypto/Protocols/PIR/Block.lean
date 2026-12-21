@@ -24,63 +24,64 @@ In our one-round framework (`PIR.Basic`, `PIR.Collusion`, `PIR.SingleServer`), b
 `Scheme ι S R Q A β`, `HasScheme ι k c β`, `HasTPrivateScheme ι t k c β`, and `PIR.download ι β`
 directly by instantiating the payload type `β` with `κ → Bool` (`ℓ = |κ|`).
 
-* **Block-to-bit projection (`Scheme.toBitScheme`) and `n · ℓ` lower bounds.** Viewing a scheme for
-  `κ → Bool` blocks on `ι` as a single-bit scheme on `ι × κ` reduces full-coalition and
-  single-server `n · ℓ`-bit lower bounds (`Scheme.card_mul_le_communication_of_card_le`,
-  `Scheme.card_mul_le_communication`, attained by `PIR.download ι (κ → Bool)` in
+* **Block-to-bit projection (`IndexedScheme.toBitScheme`) and `n · ℓ` lower bounds.** Viewing a
+  scheme for `κ → Bool` blocks on `ι` as a single-bit scheme on `ι × κ` reduces full-coalition and
+  single-server `n · ℓ`-bit lower bounds (`IndexedScheme.card_mul_le_communication_of_card_le`,
+  `IndexedScheme.card_mul_le_communication`, attained by `PIR.download ι (κ → Bool)` in
   `hasBlockScheme_one_iff`) directly to `PIR.Collusion` and `PIR.SingleServer`.
-* **Entry-to-block transformation (`Scheme.toBlock`, Proposition 4, Section 4.1).** Sending one
-  query of a scheme `P` and having each server answer once for every coordinate `b : κ` of the
+* **Entry-to-block transformation (`IndexedScheme.toBlock`, Proposition 4, Section 4.1).** Sending
+  one query of a scheme `P` and having each server answer once for every coordinate `b : κ` of the
   block multiplies only the server-to-user communication by `|κ|` (`communication_toBlock_le`,
   `communication_toBlock_of_card_answer`), preserving `IsCorrect`, `IsPrivate`, and `IsTPrivate`.
-* **Answer-compressing XOR-sum transformation (`Scheme.sumChunks`, Proposition 5, Section 4.1) and
-  homomorphism reduction (`Scheme.mapAnswerHom`, Section 4.1, p. 12).** When a `PIR_k(n + 1, 1)`
-  scheme (`Option ι`, with `none` as the dummy zero bit) reconstructs by XORing one-bit answers
-  (`Scheme.HasXorReconstruct`, satisfied by `PIR.twoServer` and `PIR.cube`), running `m`
-  independent instances in parallel and XORing the `m` answers at each server yields a
+* **Answer-compressing XOR-sum transformation (`IndexedScheme.sumChunks`, Proposition 5, Section
+  4.1) and homomorphism reduction (`IndexedScheme.mapAnswerHom`, Section 4.1, p. 12).** When a
+  `PIR_k(n + 1, 1)` scheme (`Option ι`, with `none` as the dummy zero bit) reconstructs by XORing
+  one-bit answers (`IndexedScheme.HasXorReconstruct`, satisfied by `PIR.twoServer` and `PIR.cube`),
+  running `m` independent instances in parallel and XORing the `m` answers at each server yields a
   `PIR_k(m · n, 1)` scheme with `m`-fold queries and **one-bit** server answers. More generally, any
   scheme reconstructing via `g (∑ s, f s (a s))` for an additive homomorphism `g : G →+ Bool`
-  reduces to `HasXorReconstruct` via `Scheme.mapAnswerHom`.
+  reduces to `HasXorReconstruct` via `IndexedScheme.mapAnswerHom`.
 * **Block retrieval corollaries (Corollaries 6, 7 and 8, Sections 4.1–4.2).** Composing
-  `Scheme.sumChunks` with `Scheme.toBlock` gives Corollary 6 (`hasBlockScheme_of_xorReconstruct`),
-  solving `PIR_k(N, ℓ)` within `ℓ` times the query cost of `PIR_k(⌈N / ℓ⌉ + 1, 1)` plus `k · ℓ`
-  answer bits (also preserving `t`-privacy via `hasTPrivateBlockScheme_of_xorReconstruct`).
-  Specializing `Scheme.toBlock` to `PIR.twoServer` and `PIR.cube (Fin 2)` gives constant-overhead
-  block retrieval: `4 ℓ` bits with two servers for `n ≤ ℓ` (Corollary 7, `hasBlockScheme_two_of_le`)
-  and `8 ℓ` bits with four servers when `n ≤ m ^ 2` and `2 m ≤ ℓ`, in particular `n ≤ (ℓ / 2) ^ 2`
-  (Corollary 8, `hasBlockScheme_four_of_le_sq`, `hasBlockScheme_four_of_le_half_sq`; this replaces
-  the paper's unrounded `n ≤ ℓ ^ 2 / 4` (`√n ≤ ℓ / 2`) with the integer subcube side condition
-  `2 m ≤ ℓ`, matching `n ≤ ℓ ^ 2 / 4` whenever `ℓ` is even).
+  `IndexedScheme.sumChunks` with `IndexedScheme.toBlock` gives Corollary 6
+  (`hasBlockScheme_of_xorReconstruct`), solving `PIR_k(N, ℓ)` within `ℓ` times the query cost of
+  `PIR_k(⌈N / ℓ⌉ + 1, 1)` plus `k · ℓ` answer bits (also preserving `t`-privacy via
+  `hasTPrivateBlockScheme_of_xorReconstruct`). Specializing `IndexedScheme.toBlock` to
+  `PIR.twoServer` and `PIR.cube (Fin 2)` gives constant-overhead block retrieval: `4 ℓ` bits with
+  two servers for `n ≤ ℓ` (Corollary 7, `hasBlockScheme_two_of_le`) and `8 ℓ` bits with four servers
+  when `n ≤ m ^ 2` and `2 m ≤ ℓ`, in particular `n ≤ (ℓ / 2) ^ 2` (Corollary 8,
+  `hasBlockScheme_four_of_le_sq`, `hasBlockScheme_four_of_le_half_sq`; this replaces the paper's
+  unrounded `n ≤ ℓ ^ 2 / 4` (`√n ≤ ℓ / 2`) with the integer subcube side condition `2 m ≤ ℓ`,
+  matching `n ≤ ℓ ^ 2 / 4` whenever `ℓ` is even).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PIR.Scheme.toBitScheme`: view an `ℓ`-bit block scheme on `ι` as a
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.toBitScheme`: view an `ℓ`-bit block scheme on `ι` as a
   single-bit scheme on `ι × κ`.
-* `Cslib.Crypto.Protocols.PIR.Scheme.toBlock`: Proposition 4's coordinatewise block-lifting
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.toBlock`: Proposition 4's coordinatewise block-lifting
   transformation.
-* `Cslib.Crypto.Protocols.PIR.Scheme.HasXorReconstruct`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.mapAnswerHom`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.sumChunks`: Proposition 5's XOR-sum predicate, group
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.HasXorReconstruct`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.mapAnswerHom`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.sumChunks`: Proposition 5's XOR-sum predicate, group
   homomorphism reduction, and `m`-chunk query-expanding / answer-compressing transformation.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication_of_card_le`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication`,
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication_of_card_le`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication`,
   `Cslib.Crypto.Protocols.PIR.HasTPrivateScheme.card_mul_le_of_le`,
   `Cslib.Crypto.Protocols.PIR.HasScheme.card_mul_le`,
   `Cslib.Crypto.Protocols.PIR.hasBlockScheme_one_iff`: full-coalition and single-server block
   retrieval require `|ι| * |κ|` bits.
-* `Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.toBlock`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsPrivate.toBlock`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.toBlock`,
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.toBlock`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsPrivate.toBlock`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.toBlock`,
   `Cslib.Crypto.Protocols.PIR.communication_toBlock_le`,
   `Cslib.Crypto.Protocols.PIR.communication_toBlock_of_card_answer`: Proposition 4.
-* `Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.mapAnswerHom`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.sumChunks`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsPrivate.sumChunks`,
-  `Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.sumChunks`: Proposition 5 and its group-homomorphism
-  extension.
+* `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.mapAnswerHom`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.sumChunks`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsPrivate.sumChunks`,
+  `Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.sumChunks`: Proposition 5 and its
+  group-homomorphism extension.
 * `Cslib.Crypto.Protocols.PIR.hasBlockScheme_of_xorReconstruct`,
   `Cslib.Crypto.Protocols.PIR.hasTPrivateBlockScheme_of_xorReconstruct`,
   `Cslib.Crypto.Protocols.PIR.hasBlockScheme_two_of_le`,
@@ -102,7 +103,7 @@ open Probability
 
 /-! ### Reduction of block lower bounds to single-bit PIR -/
 
-namespace Scheme
+namespace IndexedScheme
 
 variable {ι S R Q A β : Type}
 
@@ -130,7 +131,7 @@ theorem reconstruct_toBitScheme {κ : Type} (P : Scheme ι S R Q A (κ → Bool)
 
 theorem IsCorrect.toBitScheme {κ : Type} {P : Scheme ι S R Q A (κ → Bool)}
     (h : P.IsCorrect) : P.toBitScheme.IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   exact fun x ib _ _ hrq => congrFun (h.reconstruct_eq (fun i b => x (i, b)) ib.1 hrq) ib.2
 
 theorem IsTPrivate.toBitScheme {κ : Type} {P : Scheme ι S R Q A (κ → Bool)} {t : ℕ}
@@ -159,7 +160,7 @@ theorem card_mul_le_communication {κ : Type} [Fintype S] [Unique S] [Fintype ι
   card_mul_le_communication_of_card_le hcorrect (isTPrivate_one_iff.mpr hprivate)
     (by simp [Fintype.card_unique])
 
-end Scheme
+end IndexedScheme
 
 /-- Every `t`-private block scheme for `κ → Bool` blocks induces a `t`-private single-bit scheme on
 `ι × κ` with the same server count and communication bound. -/
@@ -201,7 +202,7 @@ theorem hasBlockScheme_one_iff (ι κ : Type) [Fintype ι] [Fintype κ] (c : ℕ
 
 /-! ### Proposition 4: single-entry PIR to `κ`-coordinate block PIR -/
 
-namespace Scheme
+namespace IndexedScheme
 
 variable {ι S R Q A β : Type}
 
@@ -228,7 +229,7 @@ theorem reconstruct_toBlock (κ : Type) (P : Scheme ι S R Q A β) (i : ι) (r :
 
 theorem IsCorrect.toBlock (κ : Type) {P : Scheme ι S R Q A β} (h : P.IsCorrect) :
     (P.toBlock κ).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   exact fun x i _ _ hrq => funext fun b => h.reconstruct_eq (fun i' => x i' b) i hrq
 
 theorem IsPrivate.toBlock (κ : Type) {P : Scheme ι S R Q A β} (h : P.IsPrivate) :
@@ -279,7 +280,7 @@ theorem IsCorrect.mapAnswerHom [Fintype S] {G : Type} [AddCommGroup G] {P : Sche
     (hcorrect : P.IsCorrect) (f : S → A → G) (g : G →+ Bool)
     (hrec : ∀ i r a, P.reconstruct i r a = g (∑ s : S, f s (a s))) :
     (P.mapAnswerHom f g).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r q hrq
   change (∑ s : S, g (f s (P.answer s x (q s)))) = x i
   rw [← map_sum, ← hrec i r, hcorrect.reconstruct_eq x i hrq]
@@ -318,9 +319,9 @@ in every other chunk `j ≠ ji.1` they sum to the dummy zero bit `false`. -/
 theorem IsCorrect.sumChunks [Fintype S] (m : ℕ) {P : Scheme (Option ι) S R Q Bool}
     (hcorrect : P.IsCorrect) (hxor : P.HasXorReconstruct) :
     (P.sumChunks m).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x ⟨j₀, i₀⟩ _ q hrq
-  supp_cases hrq [Scheme.sumChunks, ProbComp.mem_support_pi_iff] with ⟨rqs, hrqs, -, rfl⟩
+  supp_cases hrq [IndexedScheme.sumChunks, ProbComp.mem_support_pi_iff] with ⟨rqs, hrqs, -, rfl⟩
   change (∑ s : S, ∑ j : Fin m,
     P.answer s (fun o => Option.elim o false (fun i => x (j, i))) ((rqs j).2 s)) = x (j₀, i₀)
   rw [Finset.sum_comm]
@@ -339,7 +340,7 @@ theorem IsCorrect.sumChunks [Fintype S] (m : ℕ) {P : Scheme (Option ι) S R Q 
 theorem IsTPrivate.sumChunks [Fintype S] (m : ℕ)
     {P : Scheme (Option ι) S R Q Bool} {t : ℕ} (hprivate : P.IsTPrivate t) :
     (P.sumChunks m).IsTPrivate t := by
-  rw [Scheme.isTPrivate_iff]
+  rw [IndexedScheme.isTPrivate_iff]
   intro T hT ji ji'
   have hlaw (target : Fin m × ι) :
       ProbComp.eval ((P.sumChunks m).coalitionQuery T target) =
@@ -349,8 +350,8 @@ theorem IsTPrivate.sumChunks [Fintype S] (m : ℕ)
     have hmap := ProbComp.eval_pi_map
       (fun j : Fin m => P.query (if j = target.1 then some target.2 else none))
       (fun _ rq (s : T) => rq.2 s)
-    simp only [← Scheme.coalitionQuery_eq] at hmap
-    simp only [Scheme.eval_coalitionQuery, Scheme.sumChunks, ProbComp.eval_bind,
+    simp only [← IndexedScheme.coalitionQuery_eq] at hmap
+    simp only [IndexedScheme.eval_coalitionQuery, IndexedScheme.sumChunks, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, hmap, PMF.map_comp]
     rfl
   rw [hlaw ji, hlaw ji']
@@ -361,7 +362,7 @@ theorem IsPrivate.sumChunks [Fintype S] (m : ℕ)
     (P.sumChunks m).IsPrivate :=
   isTPrivate_one_iff.mp ((isTPrivate_one_iff.mpr hprivate).sumChunks m)
 
-end Scheme
+end IndexedScheme
 
 /-! ### Communication bounds and Corollaries 6, 7 and 8 -/
 
@@ -415,8 +416,8 @@ theorem hasBlockScheme_of_xorReconstruct {S R Q : Type} [Fintype S] [Fintype Q]
     HasScheme (Fin N) (Fintype.card S)
       (Fintype.card S * (m * Nat.clog 2 (Fintype.card Q) + ℓ)) (Fin ℓ → Bool) :=
   hasTPrivateScheme_one_iff.mp
-    (hasTPrivateBlockScheme_of_xorReconstruct hcorrect (Scheme.isTPrivate_one_iff.mpr hprivate)
-      hxor hN)
+    (hasTPrivateBlockScheme_of_xorReconstruct hcorrect
+      (IndexedScheme.isTPrivate_one_iff.mpr hprivate) hxor hN)
 
 /-- **Corollary 7** [CGKS, Section 4.2, p. 13][ChorGoldreichKushilevitzSudan1998]: when `n ≤ ℓ`,
 two servers retrieve an `ℓ`-bit block from `n` blocks with at most `4 * ℓ` bits of communication

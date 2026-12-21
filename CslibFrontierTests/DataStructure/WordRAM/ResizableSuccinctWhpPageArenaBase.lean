@@ -283,6 +283,118 @@ theorem virt_write_read_native :
   rw [ho0, hxout 0] at h
   exact (by decide : (42 : ℕ) ≠ 0) h
 
+private example : WordEncoding.encode (α := PageArenaLayout) testPgL = encPageArenaLayout testPgL :=
+  rfl
+
+private example (s : Memory.State) :
+    memoryCost (pageReadPageOfProg (testPgL, (0, testPgL.maxPages))) s = 0 ∧
+    memoryCost (pageToPhysBoundedProg (testPgL, (0, 0))) s ≤ 14 ∧
+    memoryCost (pageTailPhysBoundedProg (testPgL, (0, 0))) s ≤ 7 ∧
+    memoryCost (pageReadPageOfProg (testPgL, (0, 0))) s ≤ 2 :=
+  ⟨by rw [show pageReadPageOfProg (testPgL, (0, testPgL.maxPages)) = pure 0 from rfl]
+      exact memoryCost_pure 0 s,
+    memoryCost_pageToPhysBoundedProg_le _ s,
+    memoryCost_pageTailPhysBoundedProg_le _ s, memoryCost_pageReadPageOfProg_le _ s⟩
+
+private example :
+    pageSwapPhysProg (testPgL, (testPgL.nCap, 0)) = pure () ∧
+    pageReadOwnerProg (testPgL, testPgL.maxPages) = pure (0, 0) ∧
+    pageReadTailResProg (testPgL, (0, 4 * testPgL.pgB)) = pure 0 ∧
+    pageReadTailOwnerProg (testPgL, 8 * testPgL.pgB) = pure (0, 0) ∧
+    pageWritePageOfProg ((testPgL, (0, testPgL.maxPages)), 0) = pure () ∧
+    pageWriteOwnerProg ((testPgL, testPgL.maxPages), (0, 0)) = pure () ∧
+    pageWriteTailResProg ((testPgL, (0, 4 * testPgL.pgB)), 0) = pure () ∧
+    pageWriteTailOwnerProg ((testPgL, 8 * testPgL.pgB), (0, 0)) = pure () ∧
+    pageReadScalarPairProg (0, 1) = (do let x ← Memory.read 0; let y ← Memory.read 1; pure (x, y)) ∧
+    pageWriteScalarTripleProg ((0, (1, 2)), (3, (4, 5))) =
+      (do Memory.write 0 3; Memory.write 1 4; Memory.write 2 5) ∧
+    pageReadVirtBoundedProg (testPgL, (0, 0)) =
+      (do
+        let p ← pageToPhysBoundedProg (testPgL, (0, 0))
+        if p < testPgL.nCap then readPairGenProg (testPgL.pairCfg, p) else pure (0, 0)) ∧
+    pageWriteVirtBoundedProg (testPgL, ((0, 0), (1, 2))) =
+      (do
+        let p ← pageToPhysBoundedProg (testPgL, (0, 0))
+        if p < testPgL.nCap then writePairGenProg ((testPgL.pairCfg, p), (1, 2)) else pure ()) ∧
+    (∃ k, pageTailPhysBoundedProg (testPgL, (0, 0)) =
+      pageReadScalarPairProg (testPgL.hdrBase + 3, testPgL.hdrBase + 4) >>= k) ∧
+    (∃ k, pageToPhysBoundedProg (testPgL, (0, 0)) =
+      pageReadScalarPairProg (testPgL.hdrBase + 3, testPgL.hdrBase + 4) >>= k) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
+
+private example :
+    (Memory.spec 0).clientResult ⟨oneItemMem, 600⟩ (pageTailPhysBoundedProg (testPgL, (0, 0))) =
+      (extractPagePair testPgL oneItemMem).tailPhys false 0 :=
+  pageTailPhysBoundedProg_eq valid_testPgL pagePairValid_oneItemMem
+    (by rw [extractPagePair_oneItemMem]; rfl)
+    (by
+      rw [extractPagePair_oneItemMem]
+      dsimp only [PagePairState.totalItems, PagePairState.virtLen, PagePairState.totalPages]
+      decide)
+    false (by rw [extractPagePair_oneItemMem]; decide)
+
+private example :
+    extractPageUnperm testPgL (Function.update oneItemMem 13 99) =
+      extractPageUnperm testPgL oneItemMem := by
+  have h13 : ∀ k < 13, Function.update oneItemMem 13 99 (testPgL.hdrBase + k) =
+      oneItemMem (testPgL.hdrBase + k) := fun k hk =>
+    Function.update_of_ne (by dsimp only [testPgL]; omega) _ _
+  have hdir : ∀ d < 4 * testPgL.maxPages,
+      readPacked (testPgL.metaBase + testPgL.offDir) testPgL.ptrB testPgL.w
+        (Function.update oneItemMem 13 99) d =
+      readPacked (testPgL.metaBase + testPgL.offDir) testPgL.ptrB testPgL.w oneItemMem d :=
+    fun _ hd => readPacked_congr (by decide)
+      (fun a ha => Function.update_of_ne (by
+        simp only [testPgL] at ha
+        omega) _ _) hd
+  have htail : ∀ t < 16 * testPgL.pgB,
+      readPacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
+        (Function.update oneItemMem 13 99) t =
+      readPacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w oneItemMem t :=
+    fun _ ht => readPacked_congr (by decide)
+      (fun a ha => Function.update_of_ne (by
+        simp only [testPgL] at ha
+        omega) _ _) ht
+  have hjb : (extractPagePair testPgL (Function.update oneItemMem 13 99)).job =
+      (extractPagePair testPgL oneItemMem).job := by
+    unfold extractPagePair
+    rw [h13 9 (by decide), h13 10 (by decide), h13 11 (by decide)]
+  exact extractPageUnperm_of_job (fun k hk _ _ _ => h13 k hk) hdir htail hjb
+
+private example :
+    (Memory.spec 0).clientResult ⟨oneItemMem, 600⟩
+        (pageReadTailOwnerProg (testPgL, 8 * testPgL.pgB)) = (0, 0) ∧
+    Memory.FramedTriple testPgL.w ⟨oneItemMem, 600⟩
+        (pageReadPageOfProg (testPgL, (0, testPgL.maxPages))) 2 ∅
+        (fun r t => r = (extractPagePair testPgL oneItemMem).pageOf false testPgL.maxPages ∧
+          t = ⟨oneItemMem, 600⟩) ∧
+    Memory.FramedTriple testPgL.w ⟨oneItemMem, 600⟩
+        (pageReadOwnerProg (testPgL, testPgL.maxPages)) 4 ∅
+        (fun r t => r = (if (extractPagePair testPgL oneItemMem).ownerSide testPgL.maxPages then 1
+          else 0, (extractPagePair testPgL oneItemMem).ownerVp testPgL.maxPages) ∧
+          t = ⟨oneItemMem, 600⟩) ∧
+    Memory.FramedTriple testPgL.w ⟨oneItemMem, 600⟩
+        (pageReadTailResProg (testPgL, (0, 4 * testPgL.pgB))) 2 ∅
+        (fun r t => r = (extractPagePair testPgL oneItemMem).tailRes false (4 * testPgL.pgB) ∧
+          t = ⟨oneItemMem, 600⟩) ∧
+    Memory.FramedTriple testPgL.w ⟨oneItemMem, 600⟩
+        (pageReadTailOwnerProg (testPgL, 8 * testPgL.pgB)) 2 ∅
+        (fun r t => r = (if (extractPagePair testPgL oneItemMem).tailOwnerSide (8 * testPgL.pgB)
+          then 1 else 0, (extractPagePair testPgL oneItemMem).tailOwnerRing (8 * testPgL.pgB)) ∧
+          t = ⟨oneItemMem, 600⟩) ∧
+    Memory.FramedTriple testPgL.w ⟨oneItemMem, 600⟩
+        (pageSwapPhysProg (testPgL, (testPgL.nCap, 0))) 24 testPgL.itemSet
+        (fun r t => r = () ∧ Memory.WellFormed testPgL.w t ∧
+          t = (Memory.spec 0).clientState ⟨oneItemMem, 600⟩
+            (pageSwapPhysProg (testPgL, (testPgL.nCap, 0)))) :=
+  ⟨by rw [clientResult_pageReadTailOwnerProg]; simp [extractPagePair],
+    pageReadPageOfProg_framedTriple valid_testPgL inFrontier_testPgL false (vp := testPgL.maxPages),
+    pageReadOwnerProg_framedTriple valid_testPgL inFrontier_testPgL (P := testPgL.maxPages),
+    pageReadTailResProg_framedTriple valid_testPgL inFrontier_testPgL false (k := 4 * testPgL.pgB),
+    pageReadTailOwnerProg_framedTriple valid_testPgL inFrontier_testPgL (res := 8 * testPgL.pgB),
+    pageSwapPhysProg_framedTriple wellFormed_oneItemMem valid_testPgL inFrontier_testPgL
+      Set.Subset.rfl⟩
+
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaBase
 
 end

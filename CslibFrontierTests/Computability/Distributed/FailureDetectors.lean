@@ -18,9 +18,7 @@ consensus (checked as a `module` client with ordinary imports):
 * `decide`-checked 2-round `Fin 3, t = 1` execution of `ctRoundProtocol` with pre-stabilization
   lying suspicions, split timestamp adoption without lock in Round `0`, highest-timestamp selection
   and unanimous decision in Round `1`, plus proof of `AdmissibleFDNetwork` and `IsEventuallyStrong`
-  for that concrete run;
-* unconditional safety on infinite `V = ℕ`, full `SolvesFDAsyncRoundConsensus` and gossip-composed
-  `◇W` termination instances, `2 ≤ |P| ≤ 2t` impossibility under `◇P`, and sharp `iff` thresholds.
+  for that concrete run.
 -/
 set_option linter.privateModule false
 
@@ -225,6 +223,19 @@ theorem fin3Detector_isEventuallyStrong : IsEventuallyStrong fin3LateCrash2 fin3
     simp only [fin3Detector, hslt, ↓reduceIte, mem_singleton]
     decide
 
+-- Process 2 crashes at tick 2. Uniform validity constrains its pre-crash decision too.
+example {S M : Type} {π : FDAsyncRoundProtocol (Fin 3) Bool S M}
+    (h : π.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong) :
+    π.decision fin3LateCrash2 fin3Detector id fin3Deliver (fun _ => false) 1 2 ≠ some true := by
+  intro hdec
+  have hbudget : ∀ k, (fin3LateCrash2 k).card ≤ 1 := by
+    intro k
+    simp only [fin3LateCrash2, FailurePattern.ofSucc_apply]
+    split <;> simp
+  obtain ⟨_, hf⟩ := h.validity fin3LateCrash2 hbudget fin3Detector id fin3Deliver
+    (fun _ => false) fin3Network_admissible fin3Detector_isEventuallyStrong 1 2 true hdec
+  exact Bool.false_ne_true hf
+
 -- Round `0` (`k = 0..4`): coordinator `0` gathers `{0, 1, 2}`'s estimates and proposes `(0, true)`.
 -- `0` adopts `(est = true, ts = 1)` and `ack`s (`some (0, true)`), `2` also adopts and crashes at
 -- `k = 2`, while `1`'s false suspicion drops `0 → 1` so `1` `nack`s (`est = false, ts = 0,
@@ -234,7 +245,9 @@ example :
     (st 1 0).proposal = some (0, true) ∧
     (st 2 0).est = true ∧ (st 2 0).ts = 1 ∧ (st 2 0).reply = some (0, true) ∧
     (st 2 1).est = false ∧ (st 2 1).ts = 0 ∧ (st 2 1).reply = some (0, false) ∧
-    (∀ p : Fin 3, p ≠ 2 → (st 4 p).decided = none) := by
+    (st 2 2).est = true ∧ (st 2 2).ts = 1 ∧ (st 2 2).reply = some (0, true) ∧
+    st 4 2 = st 2 2 ∧
+    (∀ p : Fin 3, (st 4 p).decided = none) := by
   decide
 
 -- Round `1` (`k = 4..8`): coordinator `1` gathers `{0, 1}`'s estimates `[(true, 1), (false, 0)]`,
@@ -278,61 +291,5 @@ example (F : FailurePattern (Fin 2)) (tick : ℕ → ℕ) (deliver : ℕ → Fin
     v₁ = v₂ ∧ (∃ q, x q = v₁) :=
   ⟨ctRoundProtocol_uniform_agreement F (fun _ _ => Finset.univ) tick deliver x h₁ h₂,
     ctRoundProtocol_validity F (fun _ _ => Finset.univ) tick deliver x h₁⟩
-
--- Full `SolvesFDAsyncRoundConsensus` instances: the single `t`-oblivious `ctRoundProtocol` on
--- `Fin 5` solves consensus simultaneously for `t = 0`, `t = 1`, and `t = 2`!
-example : fin3CTProto.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong :=
-  solvesFDAsyncRoundConsensus_ctRoundProtocol List.mem_finRange 0 (by decide)
-
-example :
-    let π := ctRoundProtocol (Fin 5) ℕ (List.finRange 5) 0
-    π.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong ∧
-    π.SolvesFDAsyncRoundConsensus 2 IsEventuallyStrong :=
-  ⟨solvesFDAsyncRoundConsensus_ctRoundProtocol List.mem_finRange 0 (by decide),
-    solvesFDAsyncRoundConsensus_ctRoundProtocol List.mem_finRange 0 (by decide)⟩
-
--- End-to-end termination under `◇W` (`IsEventuallyWeak`) composed with `syncGossipSchedule`.
-example (F : FailurePattern (Fin 3)) (H : DetectorHistory (Fin 3)) (hEW : IsEventuallyWeak F H)
-    (tick : ℕ → ℕ) (deliver : ℕ → Fin 3 → Fin 3 → Bool)
-    (hadm : AdmissibleFDNetwork F
-      (gossipHistory H (syncGossipSchedule F (List.finRange 3))) 1 tick deliver)
-    (x : Fin 3 → ℕ) :
-    ∃ kStar, ∀ p ∈ F.Correct,
-      ((ctRoundProtocol (Fin 3) ℕ (List.finRange 3) 0).decision F
-        (gossipHistory H (syncGossipSchedule F (List.finRange 3))) tick deliver x
-        kStar p).isSome = true :=
-  ctRoundProtocol_terminates_of_isEventuallyWeak_gossip List.mem_finRange 0 (by decide) hEW
-    (admissible_syncGossipSchedule F List.mem_finRange) hadm x
-
--- `2 ≤ |P| ≤ 2t` impossibility even under `◇P` (`IsEventuallyPerfect`) on `Fin 2, t = 1` and
--- `Fin 4, t = 2`.
-example {S M : Type} (π : FDAsyncRoundProtocol (Fin 2) Bool S M) :
-    ¬ π.SolvesFDAsyncRoundConsensus 1 IsEventuallyPerfect :=
-  not_solvesFDAsyncRoundConsensus_eventuallyPerfect π (by decide) (by decide)
-
-example {S M : Type} (π : FDAsyncRoundProtocol (Fin 4) ℕ S M) :
-    ¬ π.SolvesFDAsyncRoundConsensus 2 IsEventuallyPerfect :=
-  not_solvesFDAsyncRoundConsensus_eventuallyPerfect π (by decide) (by decide)
-
--- Sharp `iff` characterizations on concrete finite process sets.
-example : (∃ (S M : Type) (π : FDAsyncRoundProtocol (Fin 1) Bool S M),
-    π.SolvesFDAsyncRoundConsensus 5 IsEventuallyStrong) ↔ True := by
-  rw [exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff]
-  decide
-
-example : (∃ (S M : Type) (π : FDAsyncRoundProtocol (Fin 2) Bool S M),
-    π.SolvesFDAsyncRoundConsensus 1 IsEventuallyPerfect) ↔ False := by
-  rw [exists_solvesFDAsyncRoundConsensus_eventuallyPerfect_iff]
-  decide
-
-example : (∃ (S M : Type) (π : FDAsyncRoundProtocol (Fin 3) Bool S M),
-    π.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong) ↔ True := by
-  rw [exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff]
-  decide
-
-example : (∃ (S M : Type) (π : FDAsyncRoundProtocol (Fin 4) Bool S M),
-    π.SolvesFDAsyncRoundConsensus 2 IsEventuallyPerfect) ↔ False := by
-  rw [exists_solvesFDAsyncRoundConsensus_eventuallyPerfect_iff]
-  decide
 
 end CslibFrontierTests.Distributed.FailureDetectors

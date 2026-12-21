@@ -152,11 +152,11 @@ private theorem computablePred_eligB (hr : Computable₂ r) :
     Computable.snd.comp (Computable.fst.comp Computable.fst)
   have hi : Computable fun x : ((Code × ℕ) × ℕ) × ℕ => x.1.2 :=
     Computable.snd.comp Computable.fst
-  refine ComputablePred.exists_lt (f := fun x : ((Code × ℕ) × ℕ) × ℕ => x.2 + 1)
+  refine ForMathlib.ComputablePred.exists_lt (f := fun x : ((Code × ℕ) × ℕ) × ℕ => x.2 + 1)
     (p := fun x d => ∃ m < x.1.1.2 + 1, m ∈ Φ.cost (vers x.1.1.1 (x.1.2 + 1) d) x.2 ∧
       ∃ m' < r x.2 m + 1, m' ∈ Φ.cost (ofNat Code x.1.2) x.2) ?_
     (Computable.succ.comp Computable.snd)
-  refine ComputablePred.exists_lt
+  refine ForMathlib.ComputablePred.exists_lt
     (f := fun z : (((Code × ℕ) × ℕ) × ℕ) × ℕ => z.1.1.1.2 + 1)
     (p := fun z m => m ∈ Φ.cost (vers z.1.1.1.1 (z.1.1.2 + 1) z.2) z.1.2 ∧
       ∃ m' < r z.1.2 m + 1, m' ∈ Φ.cost (ofNat Code z.1.1.2) z.1.2) ?_
@@ -170,10 +170,10 @@ private theorem computablePred_eligB (hr : Computable₂ r) :
     Computable.snd.comp (Computable.fst.comp Computable.fst)
   have hd' : Computable fun w : ((((Code × ℕ) × ℕ) × ℕ) × ℕ) × ℕ => w.1.2 :=
     Computable.snd.comp Computable.fst
-  refine ComputablePred.and
+  refine ForMathlib.ComputablePred.and
     (Φ.computablePred_mem_cost_comp
       (computable_vers he' (Computable.succ.comp hi') hd') hy' Computable.snd) ?_
-  refine ComputablePred.exists_lt
+  refine ForMathlib.ComputablePred.exists_lt
     (f := fun w : ((((Code × ℕ) × ℕ) × ℕ) × ℕ) × ℕ => r w.1.1.2 w.2 + 1)
     (p := fun w m' => m' ∈ Φ.cost (ofNat Code w.1.1.1.2) w.1.1.2) ?_
     (Computable.succ.comp (hr.comp hy' Computable.snd))
@@ -214,7 +214,7 @@ private theorem computablePred_costOK :
   have hy : Computable fun v : (((((Code × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ => v.1.2 :=
     Computable.snd.comp Computable.fst
   refine (ComputablePred.nat_le hu hi).imp ((ComputablePred.nat_le hi hy).imp ?_)
-  refine ComputablePred.exists_lt
+  refine ForMathlib.ComputablePred.exists_lt
     (f := fun v : (((((Code × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ => v.1.1.1.2 + 1)
     (p := fun v m => m ∈ Φ.cost (vers v.1.1.1.1.1.1 (v.1.1.2 + 1) v.2) v.1.2) ?_
     (Computable.succ.comp hB)

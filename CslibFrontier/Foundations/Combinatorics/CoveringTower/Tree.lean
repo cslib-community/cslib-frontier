@@ -7,9 +7,13 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Chamber
-public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Incident
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
+public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Load
+public import Mathlib.Logic.Equiv.Defs
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.Logic.Equiv.Basic
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -28,11 +32,15 @@ units between the children of a chamber and the chamber add up the units between
 its parent (`childUnits`). With the stage of a node (`Node.stage`), the level of a chamber and
 `J + 1` at the root, the nodes form a tree by stages.
 
-From *VP ≠ VNP over every field* [AnthropicVPVNP2026], modules `Nc.Tow.Net`, `Nc.Tow.Tree`,
-`Nc.Tow.Ever1`, `Nc.Tow.EndB` and `Paper.Tree`.
+From *VP ≠ VNP over every field* [AnthropicVPVNP2026], modules `Nc.Tow.Net`, `Nc.Tow.Load4`,
+`Nc.Tow.Load3`, `Nc.Tow.Load2`, `Nc.Tow.Cards`, `Nc.Tow.Tree`, `Nc.Tow.Ever1`, `Nc.Tow.EndB` and
+`Paper.Tree`.
 
 ## Main definitions
 
+* `Cslib.CoveringTower.Tower.hostOf`, `Cslib.CoveringTower.Tower.chamberEquiv`: chamber hosts and
+  vertex-place equivalences.
+* `Cslib.CoveringTower.Tower.incidentSum`: the sum of a load over the edges at a chamber.
 * `Cslib.CoveringTower.Tower.Node`, `Cslib.CoveringTower.Tower.Node.ofChamber`: the nodes of the
   tree.
 * `Cslib.CoveringTower.Tower.Node.lift`: a function on the nodes from functions on the chambers
@@ -50,6 +58,15 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], modules `Nc.Tow.Net`, `
 
 ## Main results
 
+* `Cslib.CoveringTower.Tower.π_ne`: the covering map separates the two ends of an edge.
+* `Cslib.CoveringTower.Tower.sum_ite_incidentSum`, `Cslib.CoveringTower.Tower.sum_incidentSum`,
+  `Cslib.CoveringTower.Tower.incidentSum_le`, `Cslib.CoveringTower.Tower.sum_incidentSum_le`:
+  incident load sums and Cauchy–Schwarz bounds.
+* `Cslib.CoveringTower.Tower.two_mul_card_Ed`, `Cslib.CoveringTower.Tower.card_X_zero`,
+  `Cslib.CoveringTower.Tower.pow_le_card_X_zero`, `Cslib.CoveringTower.Tower.card_X_le`,
+  `Cslib.CoveringTower.Tower.card_Ed_le`, `Cslib.CoveringTower.Tower.card_V_le`,
+  `Cslib.CoveringTower.Tower.card_V_mul_card_Nr_le`: edge, chamber, and vertex cardinality bounds.
+* `Cslib.CoveringTower.Tower.NN2_mono`, `Cslib.CoveringTower.Tower.nEnd_eq`: loads on pairs.
 * `Cslib.CoveringTower.Tower.isChosenType_chosenType`,
   `Cslib.CoveringTower.Tower.isChosenType_iff`: the chosen type is the one type that is chosen.
 * `Cslib.CoveringTower.Tower.IsChosenType.mul_sum_sq_le`: the edges of a chosen type carry at most
@@ -72,8 +89,9 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], modules `Nc.Tow.Net`, `
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  Theorem H.2(a), p. 45, Theorem H.2(e), p. 46, and the proof ("One stage" and "Bounds", p. 47;
-  "For (e)", p. 48); modules `Nc.Tow.Net`, `Nc.Tow.Tree`, `Nc.Tow.Ever1`, `Nc.Tow.EndB`,
+  Theorem H.2(a), p. 45, Theorem H.2(e), p. 46, Appendix H.3, and the proof ("One stage" and
+  "Bounds", p. 47; "For (d)" and "For (e)", p. 48); modules `Nc.Tow.Net`, `Nc.Tow.Load4`,
+  `Nc.Tow.Load3`, `Nc.Tow.Load2`, `Nc.Tow.Cards`, `Nc.Tow.Tree`, `Nc.Tow.Ever1`, `Nc.Tow.EndB`,
   `Paper.Tree`
 -/
 
@@ -82,6 +100,190 @@ public section
 namespace Cslib.CoveringTower.Tower
 
 open Finset
+
+/-! ### Chambers by vertex and place -/
+
+section Chamber
+
+variable {h b D J r : ℕ} (T : Tower h b D J r) {j : ℕ}
+
+/-- The host of the vertex of type `i` of a chamber. -/
+abbrev hostOf (i : Fin h) (c : T.X j) : T.X (j + 1) := T.host i (T.vx i c)
+
+variable {T}
+
+/-- The covering map separates the two ends of an edge. -/
+theorem π_ne (hj : j < J) (e : T.Ed j) : T.π (T.e0 e) ≠ T.π (T.e1 e) := fun heq => by
+  have h1 := T.π_ends hj e
+  rw [heq, Sym2.eq_iff] at h1
+  exact T.e_ne (T.πE e) (h1.elim (fun h => h.1.trans h.2.symm) fun h => h.1.trans h.2.symm)
+
+variable (T) in
+/-- A chamber is its vertex of type `i` and its place at that vertex. -/
+noncomputable def chamberEquiv (hj : j ≤ J) (i : Fin h) : T.X j ≃ T.V j i × T.Fl :=
+  Equiv.ofBijective _ (T.vx_co hj i)
+
+@[simp]
+theorem chamberEquiv_apply (hj : j ≤ J) (i : Fin h) (c : T.X j) :
+    T.chamberEquiv hj i c = (T.vx i c, T.co i c) := by rfl
+
+@[simp]
+theorem chamberEquiv_symm_vx_co (hj : j ≤ J) (i : Fin h) (c : T.X j) :
+    (T.chamberEquiv hj i).symm (T.vx i c, T.co i c) = c :=
+  (T.chamberEquiv hj i).symm_apply_apply c
+
+@[simp]
+theorem vx_chamberEquiv_symm (hj : j ≤ J) (i : Fin h) (p : T.V j i × T.Fl) :
+    T.vx i ((T.chamberEquiv hj i).symm p) = p.1 :=
+  congrArg Prod.fst ((T.chamberEquiv hj i).apply_symm_apply p)
+
+@[simp]
+theorem co_chamberEquiv_symm (hj : j ≤ J) (i : Fin h) (p : T.V j i × T.Fl) :
+    T.co i ((T.chamberEquiv hj i).symm p) = p.2 :=
+  congrArg Prod.snd ((T.chamberEquiv hj i).apply_symm_apply p)
+
+end Chamber
+
+/-! ### Incident loads and level cardinalities -/
+
+section Incident
+
+variable {h b D J r : ℕ} {T : Tower h b D J r} {j : ℕ}
+
+variable (T) in
+/-- The sum of a load on the edges of a level over the edges at the chamber `c`. -/
+@[expose] def incidentSum (n : T.Ed j → ℕ) (c : T.X j) : ℕ :=
+  ∑ e ∈ univ.filter fun e => T.e0 e = c ∨ T.e1 e = c, n e
+
+/-- The sums at the chambers with a property, by the edges: every edge counts once for each of
+its ends with the property. -/
+theorem sum_ite_incidentSum (p : T.X j → Prop) [DecidablePred p] (n : T.Ed j → ℕ) :
+    ∑ c, (if p c then T.incidentSum n c else 0) =
+      ∑ e, ((if p (T.e0 e) then n e else 0) + if p (T.e1 e) then n e else 0) := by
+  simp only [incidentSum, sum_filter, ite_sum_zero, ← ite_and]
+  rw [sum_comm]
+  refine sum_congr rfl fun e _ => ?_
+  have hne := T.e_ne e
+  rw [Fintype.sum_eq_add _ _ hne fun c hc => by grind]
+  simp [hne]
+
+/-- Every edge has two ends, so the sums at all chambers add up to twice the load. -/
+theorem sum_incidentSum (n : T.Ed j → ℕ) : ∑ c, T.incidentSum n c = 2 * ∑ e, n e := by
+  simpa [two_mul, sum_add_distrib] using sum_ite_incidentSum (T := T) (fun _ => True) n
+
+/-- The edges of all types at a chamber of a level `j ≤ J`. -/
+private theorem card_incident_le (hj : j ≤ J) (c : T.X j) :
+    (univ.filter fun e : T.Ed j => T.e0 e = c ∨ T.e1 e = c).card ≤ h * r := by
+  have hcount := card_le_mul_card_image_of_maps_to (f := T.ty)
+    (s := univ.filter fun e : T.Ed j => T.e0 e = c ∨ T.e1 e = c)
+    (t := univ) (fun _ _ => mem_univ _) r fun i _ =>
+      (card_le_card fun e he => by simpa [and_comm] using he).trans (T.deg j hj c i)
+  simpa only [card_univ, Fintype.card_fin, mul_comm r h] using hcount
+
+/-- The edges of a level `j ≤ J`: `r / 2` of every type per chamber. -/
+theorem two_mul_card_Ed (hj : j ≤ J) :
+    2 * Fintype.card (T.Ed j) = h * (r * Fintype.card (T.X j)) := by
+  rw [← card_univ, card_eq_sum_card_fiberwise fun e _ => mem_univ (T.ty e), mul_sum]
+  simp [T.card_ed j hj]
+
+/-- The chambers of the level `0` are `D ^ j` times those of the level `j ≤ J`. -/
+theorem card_X_zero (hj : j ≤ J) : Fintype.card (T.X 0) = D ^ j * Fintype.card (T.X j) := by
+  induction j with
+  | zero => simp
+  | succ j ih => rw [ih (by omega), T.card_X j (by omega), pow_succ, mul_assoc]
+
+/-- The levels shrink: a level `j ≤ J` has at most as many chambers as the level `0`. -/
+theorem card_X_le (hD : 0 < D) (hj : j ≤ J) : Fintype.card (T.X j) ≤ Fintype.card (T.X 0) :=
+  (card_X_zero hj).symm ▸ Nat.le_mul_of_pos_left _ (Nat.pow_pos hD)
+
+/-- The level `0` has at least `D ^ J` chambers if the level `J` has one. -/
+theorem pow_le_card_X_zero (hX : 0 < Fintype.card (T.X J)) : D ^ J ≤ Fintype.card (T.X 0) :=
+  (card_X_zero le_rfl).trans_ge (Nat.le_mul_of_pos_right _ hX)
+
+/-- A level `j ≤ J` has at most `h r` edges for every chamber of the level `0`. -/
+theorem card_Ed_le (hD : 0 < D) (hj : j ≤ J) :
+    Fintype.card (T.Ed j) ≤ h * r * Fintype.card (T.X 0) := by
+  have := two_mul_card_Ed (T := T) hj
+  have := Nat.mul_le_mul_left (h * r) (card_X_le (T := T) hD hj)
+  rw [mul_assoc] at this
+  omega
+
+/-- A level `j ≤ J` has at most as many vertices of a type as the level `0` has chambers. -/
+theorem card_V_le (hD : 0 < D) (hb : 0 < b) (hj : j ≤ J) (i : Fin h) :
+    Fintype.card (T.V j i) ≤ Fintype.card (T.X 0) :=
+  (Nat.le_mul_of_pos_right _ hb).trans ((T.card_V hj i).trans_le (card_X_le hD hj))
+
+/-- The near pairs at the vertices of a type are edges of the other types. -/
+theorem card_V_mul_card_Nr_le (hj : j ≤ J) (i : Fin h) :
+    Fintype.card (T.V j i) * Fintype.card T.Nr ≤ Fintype.card (T.Ed j) := by
+  rw [← Fintype.card_prod, ← Fintype.card_congr (T.nr hj i)]
+  exact Fintype.card_subtype_le _
+
+/-- The sum at a chamber of a level `j ≤ J` is bounded by the norm of the load. -/
+theorem incidentSum_le (hj : j ≤ J) (n : T.Ed j → ℕ) (c : T.X j) :
+    (T.incidentSum n c : ℝ) ≤ √(2 * h / Fintype.card (T.X j)) * T.kap n := by
+  have hX : (0 : ℝ) < Fintype.card (T.X j) := by exact_mod_cast Fintype.card_pos_iff.2 ⟨c⟩
+  rw [← Real.sqrt_sq (kap_nonneg n), ← Real.sqrt_mul (by positivity), kap_sq]
+  refine (Real.le_sqrt (Nat.cast_nonneg _) (by positivity)).2 ?_
+  calc (T.incidentSum n c : ℝ) ^ 2 ≤ (univ.filter fun e : T.Ed j => T.e0 e = c ∨ T.e1 e = c).card *
+        ∑ e ∈ univ.filter fun e : T.Ed j => T.e0 e = c ∨ T.e1 e = c, (n e : ℝ) ^ 2 := by
+        rw [incidentSum, Nat.cast_sum]
+        exact sq_sum_le_card_mul_sum_sq
+    _ ≤ (h * r : ℕ) * ∑ e, (n e : ℝ) ^ 2 := by
+        gcongr
+        · exact card_incident_le hj c
+        · exact subset_univ _
+    _ = _ := by
+        field_simp
+        push_cast
+        ring
+
+/-- The sums at all chambers of a level `j ≤ J` are bounded by the norm of the load. -/
+theorem sum_incidentSum_le (hj : j ≤ J) (n : T.Ed j → ℕ) :
+    ((∑ c, T.incidentSum n c : ℕ) : ℝ) ≤ 2 * (√h * T.kap n) := by
+  have h2 : (2 * Fintype.card (T.Ed j) : ℝ) = h * (r * Fintype.card (T.X j)) := by
+    exact_mod_cast two_mul_card_Ed hj
+  rw [sum_incidentSum, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum]
+  gcongr
+  rw [← Real.sqrt_sq (kap_nonneg n), ← Real.sqrt_mul (Nat.cast_nonneg _), kap_sq]
+  refine (Real.le_sqrt (sum_nonneg fun e _ => Nat.cast_nonneg _) (by positivity)).2 ?_
+  refine sq_sum_le_card_mul_sum_sq.trans_eq ?_
+  rw [card_univ, show (Fintype.card (T.Ed j) : ℝ) = h * (r * Fintype.card (T.X j)) / 2 by
+    linarith]
+  ring
+
+/-- The norm of a load on the pairs of places is monotone. -/
+theorem NN2_mono {n n' : Sym2 T.Fl → ℕ} (hn : ∀ q, n q ≤ n' q) : T.NN2 n ≤ T.NN2 n' := by
+  have hb : (0 : ℝ) ≤ b * (b - 1) / 2 := by
+    rcases (by exact_mod_cast Nat.eq_zero_or_pos b : (b : ℝ) = 0 ∨ 1 ≤ (b : ℝ)) with h | h <;>
+      nlinarith
+  rw [NN2_def, NN2_def]
+  refine mul_le_mul_of_nonneg_left (sum_le_sum fun q _ => ?_) hb
+  split_ifs <;> gcongr
+  exact hn q
+
+/-- The end segments on the pair `q` of the vertex `ω`, by the edges of the type `i` and their
+two ends. -/
+theorem nEnd_eq (i : Fin h) (n : T.Ed j → ℕ) (ω : T.V (j + 1) i) (q : Sym2 T.Fl) :
+    T.nEnd i n ω q =
+      (∑ e, if T.ty e = i ∧ T.πV (T.vx i (T.e0 e)) = ω ∧
+        s(T.co i (T.host i (T.vx i (T.e0 e))), T.co i (T.e0 e)) = q then n e else 0) +
+      ∑ e, if T.ty e = i ∧ T.πV (T.vx i (T.e1 e)) = ω ∧
+        s(T.co i (T.host i (T.vx i (T.e1 e))), T.co i (T.e1 e)) = q then n e else 0 := by
+  let p (c : T.X j) : Prop :=
+    T.πV (T.vx i c) = ω ∧ s(T.co i (T.host i (T.vx i c)), T.co i c) = q
+  let m (e : T.Ed j) : ℕ := if T.ty e = i then n e else 0
+  have hbe (c : T.X j) : T.be i n c = T.incidentSum m c := by
+    simp only [be_def, incidentSum, sum_filter, m, ← ite_and, and_comm]
+  rw [nEnd_def, ← sum_add_distrib]
+  simp only [hbe]
+  change (∑ c, if p c then T.incidentSum m c else 0) = _
+  rw [sum_ite_incidentSum]
+  simp only [p, m, ← ite_and, and_comm]
+
+end Incident
+
+/-! ### The tree of a tower -/
 
 variable {h b D J r : ℕ}
 

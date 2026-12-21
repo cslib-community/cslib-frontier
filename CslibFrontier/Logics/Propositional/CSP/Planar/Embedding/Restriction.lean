@@ -26,7 +26,7 @@ private theorem getD_restrictPrefix_eq_find? (c : Graph.RotationCertificate) (da
     (hi : i < darts) :
     (restrictPrefix darts c).successor.getD i 0 =
       (((List.range c.successor.length).map fun k =>
-        Graph.RotationCertificate.walk c.successor (k + 1) i).find?
+        PermutationTable.walk c.successor (k + 1) i).find?
           (fun j => decide (j < darts))).getD 0 := by
   unfold restrictPrefix
   rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hi),
@@ -44,7 +44,7 @@ theorem getD_restrictPrefix_one (c : Graph.RotationCertificate) (darts i : ℕ)
     (restrictPrefix darts c).successor.getD i 0 = c.successor.getD i 0 := by
   rw [getD_restrictPrefix_eq_find? c darts i hi,
     show c.successor.length = (c.successor.length - 1) + 1 by omega, find?_map_range_succ]
-  simp only [Graph.RotationCertificate.walk, Nat.zero_add, Function.iterate_one,
+  simp only [PermutationTable.walk, Nat.zero_add, Function.iterate_one,
     decide_eq_true_eq, hs, ↓reduceIte, Option.getD_some]
 
 private theorem rotationCertificate_eq_of_getD {a b : Graph.RotationCertificate}
@@ -74,7 +74,7 @@ theorem getD_restrictPrefix_two (c : Graph.RotationCertificate) (darts i : ℕ)
   rw [getD_restrictPrefix_eq_find? c darts i hi,
     show c.successor.length = (c.successor.length - 2) + 1 + 1 by omega,
     find?_map_range_succ, find?_map_range_succ]
-  simp only [Graph.RotationCertificate.walk, Nat.zero_add, Function.iterate_succ_apply',
+  simp only [PermutationTable.walk, Nat.zero_add, Function.iterate_succ_apply',
     Function.iterate_zero_apply, decide_eq_true_eq, Nat.not_lt.mpr hs, ht, ↓reduceIte,
     Option.getD_some]
 
@@ -90,7 +90,7 @@ theorem getD_restrictPrefix_three (c : Graph.RotationCertificate) (darts i : ℕ
   rw [getD_restrictPrefix_eq_find? c darts i hi,
     show c.successor.length = (c.successor.length - 3) + 1 + 1 + 1 by omega,
     find?_map_range_succ, find?_map_range_succ, find?_map_range_succ]
-  simp only [Graph.RotationCertificate.walk, Nat.zero_add, Function.iterate_succ_apply',
+  simp only [PermutationTable.walk, Nat.zero_add, Function.iterate_succ_apply',
     Function.iterate_zero_apply, decide_eq_true_eq, Nat.not_lt.mpr hs, Nat.not_lt.mpr ht, hu,
     ↓reduceIte, Option.getD_some]
 

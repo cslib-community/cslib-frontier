@@ -14,10 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The Motzkin–Straus theorem
@@ -87,7 +84,7 @@ private theorem dotProduct_adjMatrix_eq_sum [Fintype V] [CommSemiring K]
 
 /-- On a clique, the adjacency quadratic form of a vector supported inside it is
 `(∑ x_v)^2 - ∑ x_v^2`. -/
-private theorem dotProduct_adjMatrix_eq_of_isClique [Fintype V] [CommRing K]
+theorem dotProduct_adjMatrix_eq_of_isClique [Fintype V] [CommRing K]
     (G : SimpleGraph V) [DecidableRel G.Adj]
     {S : Finset V} (hS : G.IsClique (S : Set V)) {x : V → K} (hx : ∀ v, v ∉ S → x v = 0) :
     x ⬝ᵥ G.adjMatrix K *ᵥ x = (∑ v ∈ S, x v) ^ 2 - ∑ v ∈ S, x v ^ 2 := by
@@ -112,19 +109,39 @@ theorem dotProduct_adjMatrix_add_smul [Fintype V] [DecidableEq V] [CommRing K]
     (x + t • d) ⬝ᵥ G.adjMatrix K *ᵥ (x + t • d) =
       x ⬝ᵥ G.adjMatrix K *ᵥ x + 2 * t * ((G.adjMatrix K *ᵥ x) u - (G.adjMatrix K *ᵥ x) v) := by
   intro d
-  set A := G.adjMatrix K
   have hd (y : V → K) : d ⬝ᵥ y = y u - y v := by
-    simp only [d, Pi.sub_apply, dotProduct, Pi.single_apply, sub_mul, Finset.sum_sub_distrib,
-      ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have hdAd : d ⬝ᵥ (A *ᵥ d) = 0 := by
-    have hrow (w : V) : (A *ᵥ d) w = A w u - A w v := by
-      simp only [d, mulVec, dotProduct, Pi.sub_apply, Pi.single_apply, mul_sub,
-        Finset.sum_sub_distrib, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte]
-    rw [hd, hrow u, hrow v]
-    simp only [A, adjMatrix_apply, G.loopless.irrefl, hadj, adj_comm (G := G) v u, ↓reduceIte,
-      sub_self]
+    simp [d, sub_dotProduct, single_dotProduct]
+  have hdAd : d ⬝ᵥ (G.adjMatrix K *ᵥ d) = 0 := by
+    simp [hd, d, Pi.single_apply, Finset.sum_sub_distrib, hadj, adj_comm]
   rw [Matrix.dotProduct_add_smul_symm G.transpose_adjMatrix x d t, hd, hdAd, mul_zero, add_zero]
+
+/-- Shifting mass `t` from `v` to `u` along `Pi.single u 1 - Pi.single v 1` on a probability
+vector `x` until `x u + t = 0` or `x v - t = 0` preserves nonnegativity and unit sum and strictly
+shrinks the support cardinality. -/
+theorem simplex_shift_props [Fintype V] [DecidableEq V]
+    [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
+    {x : V → K} (hx0 : ∀ w, 0 ≤ x w) (hx1 : ∑ w, x w = 1)
+    {u v : V} (huv : u ≠ v) (hxu : x u ≠ 0) (hxv : x v ≠ 0) {t : K}
+    (hzero : x u + t = 0 ∨ x v - t = 0) :
+    let y : V → K := x + t • (Pi.single u (1 : K) - Pi.single v (1 : K))
+    (∀ w, 0 ≤ y w) ∧ ∑ w, y w = 1 ∧ #{w | y w ≠ 0} < #{w | x w ≠ 0} := by
+  classical
+  have ⟨ht1, ht2⟩ : 0 ≤ x u + t ∧ 0 ≤ x v - t := by
+    rcases hzero with h | h <;> exact ⟨by linarith [hx0 u, hx0 v], by linarith [hx0 u, hx0 v]⟩
+  refine ⟨fun w => ?_,
+    by simp [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, hx1],
+    Finset.card_lt_card <| (Finset.ssubset_iff_of_subset fun w hw => ?_).2 ?_⟩
+  · rcases eq_or_ne w u with rfl | hwu
+    · simpa [huv] using ht1
+    · rcases eq_or_ne w v with rfl | hwv
+      · simpa [huv.symm, ← sub_eq_add_neg] using ht2
+      · simpa [hwu, hwv] using hx0 w
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
+    exact fun hxw => hw (by simp [hxw, show w ≠ u from fun h => hxu (h ▸ hxw),
+      show w ≠ v from fun h => hxv (h ▸ hxw)])
+  · rcases hzero with h | h
+    · exact ⟨u, by simpa using hxu, by simp [huv, h]⟩
+    · exact ⟨v, by simpa using hxv, by simp [huv.symm, ← sub_eq_add_neg, h]⟩
 
 private theorem quadraticForm_adjMatrix_le_aux [Fintype V]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K]
@@ -133,59 +150,29 @@ private theorem quadraticForm_adjMatrix_le_aux [Fintype V]
     x ⬝ᵥ G.adjMatrix K *ᵥ x ≤ 1 - 1 / (G.cliqueNum : K) := by
   classical
   set S : Finset V := {v | x v ≠ 0}
-  have hxout : ∀ v, v ∉ S → x v = 0 := fun v hv => by
-    simpa only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_not] using hv
+  have hxout (v) (hv : v ∉ S) : x v = 0 := by simpa [S] using hv
   have hsum : ∑ v ∈ S, x v = 1 :=
-    (Finset.sum_subset (Finset.subset_univ S) fun v _ hv => hxout v hv).trans hx1
-  have hSne : S.Nonempty := Finset.nonempty_of_sum_ne_zero (by rw [hsum]; exact one_ne_zero)
+    (Finset.sum_subset (Finset.subset_univ S) fun v _ => hxout v).trans hx1
   by_cases hclique : G.IsClique (S : Set V)
-  · -- On a clique support the form is `1 - ∑ x_v ^ 2`, and Cauchy–Schwarz bounds `∑ x_v ^ 2`.
+  · have hSne : S.Nonempty := Finset.nonempty_of_sum_ne_zero (hsum.symm ▸ one_ne_zero)
     have hcs : (1 : K) ≤ (S.card : K) * ∑ v ∈ S, x v ^ 2 := by
-      simpa only [hsum, one_pow] using (sq_sum_le_card_mul_sum_sq (s := S) (f := x))
+      simpa only [hsum, one_pow] using sq_sum_le_card_mul_sum_sq (s := S) (f := x)
     have hScardK : (0 : K) < S.card := by exact_mod_cast Finset.card_pos.2 hSne
     have homegaK : (S.card : K) ≤ G.cliqueNum := by exact_mod_cast hclique.card_le_cliqueNum
     rw [dotProduct_adjMatrix_eq_of_isClique G hclique hxout, hsum, one_pow]
     linarith [one_div_le_one_div_of_le hScardK homegaK, (div_le_iff₀' hScardK).2 hcs]
   · simp only [SimpleGraph.IsClique, Set.Pairwise, Finset.mem_coe, not_forall] at hclique
     obtain ⟨u, huS, v, hvS, huv, hadj⟩ := hclique
-    have hxu_pos : 0 < x u := lt_of_le_of_ne (hx0 u) (Ne.symm (by simpa [S] using huS))
-    have hxv_pos : 0 < x v := lt_of_le_of_ne (hx0 v) (Ne.symm (by simpa [S] using hvS))
-    let d : V → K := Pi.single u 1 - Pi.single v 1
-    have hstep (t : K) (ht1 : 0 ≤ x u + t) (ht2 : 0 ≤ x v - t) :
-        (∀ w, 0 ≤ (x + t • d) w) ∧ ∑ w, (x + t • d) w = 1 := by
-      refine ⟨fun w => ?_, ?_⟩
-      · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, d, Pi.sub_apply, Pi.single_apply]
-        split_ifs with hwu hwv hwv
-        · exact absurd (hwu.symm.trans hwv) huv
-        · subst hwu; linarith
-        · subst hwv; linarith
-        · linarith [hx0 w]
-      · simp [Pi.add_apply, Pi.smul_apply, smul_eq_mul, d, Finset.sum_add_distrib,
-          Finset.sum_sub_distrib, ← Finset.mul_sum, hx1]
-    have hlt_supp (t : K) (hzero : (x + t • d) u = 0 ∨ (x + t • d) v = 0) :
-        #{w | (x + t • d) w ≠ 0} < #S := by
-      refine Finset.card_lt_card ⟨fun w hw => ?_, fun hsub => ?_⟩
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
-        by_contra hxw
-        have hxw := hxout w hxw
-        have hwu : w ≠ u := by rintro rfl; exact hxu_pos.ne' hxw
-        have hwv : w ≠ v := by rintro rfl; exact hxv_pos.ne' hxw
-        exact hw (by simp [d, hxw, hwu, hwv])
-      · rcases hzero with h | h
-        exacts [(Finset.mem_filter.mp (hsub huS)).2 h, (Finset.mem_filter.mp (hsub hvS)).2 h]
-    rcases le_total ((G.adjMatrix K *ᵥ x) v) ((G.adjMatrix K *ᵥ x) u) with hle | hle
-    · have ht := hstep (x v) (by linarith) (by linarith)
-      have hlt := hlt_supp (x v) (Or.inr (by simp [d, Ne.symm huv]))
-      have hih := quadraticForm_adjMatrix_le_aux G ht.1 ht.2
-      have hlin : _ = _ := dotProduct_adjMatrix_add_smul G hadj x (x v)
-      linarith [mul_nonneg hxv_pos.le (sub_nonneg.2 hle)]
-    · have ht := hstep (-x u) (by linarith) (by linarith)
-      have hlt := hlt_supp (-x u) (Or.inl (by simp [d, huv]))
-      have hih := quadraticForm_adjMatrix_le_aux G ht.1 ht.2
-      have hlin : _ = _ := dotProduct_adjMatrix_add_smul G hadj x (-x u)
-      linarith [mul_nonneg hxu_pos.le (sub_nonneg.2 hle)]
+    obtain ⟨t, ht0, ht_nn⟩ : ∃ t, (x u + t = 0 ∨ x v - t = 0) ∧
+        0 ≤ t * ((G.adjMatrix K *ᵥ x) u - (G.adjMatrix K *ᵥ x) v) := by
+      rcases le_total ((G.adjMatrix K *ᵥ x) v) ((G.adjMatrix K *ᵥ x) u) with hle | hle
+      · exact ⟨x v, Or.inr (sub_self _), mul_nonneg (hx0 v) (sub_nonneg.2 hle)⟩
+      · exact ⟨-x u, Or.inl (add_neg_cancel _), by linarith [mul_nonneg (hx0 u) (sub_nonneg.2 hle)]⟩
+    obtain ⟨hy0, hy1, hlt⟩ := simplex_shift_props hx0 hx1 huv (Finset.mem_filter.mp huS).2
+      (Finset.mem_filter.mp hvS).2 ht0
+    linarith [quadraticForm_adjMatrix_le_aux G hy0 hy1, dotProduct_adjMatrix_add_smul G hadj x t]
 termination_by #{v | x v ≠ 0}
-decreasing_by all_goals assumption
+decreasing_by exact hlt
 
 /-- **Motzkin–Straus upper bound**: on `Convexity.StdSimplex K V`, `x ⬝ᵥ G.adjMatrix K *ᵥ x`
 is at most `1 - 1 / G.cliqueNum` (library generalization over arbitrary linearly ordered fields `K`;
@@ -207,15 +194,13 @@ theorem exists_stdSimplex_quadraticForm_adjMatrix_eq_of_isNClique [Fintype V]
   classical
   have hne : S.Nonempty := Finset.card_pos.mp (hS.card_eq.symm ▸ hk)
   let x : Convexity.StdSimplex K V := .subBarycenter S hne
+  have hout := Convexity.StdSimplex.subBarycenter_weights_apply_eq_zero (K := K) S hne
   refine ⟨x, ?_⟩
-  have hout (v) (hv : v ∉ S) : x.weights v = 0 :=
-    Convexity.StdSimplex.subBarycenter_weights_apply_eq_zero S hne v hv
-  have hsum : ∑ v ∈ S, x.weights v = 1 :=
-    (Finset.sum_subset (Finset.subset_univ S) fun v _ hv => hout v hv).trans x.total_of_fintype
-  rw [dotProduct_adjMatrix_eq_of_isClique G hS.isClique hout, hsum, one_pow]
-  have hval (v) (hv : v ∈ S) : x.weights v ^ 2 = (1 / (k : K)) ^ 2 := by
-    simp [x, Convexity.StdSimplex.subBarycenter_weights_apply, hv, hS.card_eq]
-  rw [Finset.sum_congr rfl hval, Finset.sum_const, hS.card_eq, nsmul_eq_mul, sq, ← mul_assoc,
+  rw [dotProduct_adjMatrix_eq_of_isClique G hS.isClique hout,
+    (Finset.sum_subset (Finset.subset_univ S) fun v _ => hout v).trans x.total_of_fintype, one_pow,
+    Finset.sum_congr rfl (g := fun _ => (1 / (k : K)) ^ 2) fun v hv => by
+      simp [Convexity.StdSimplex.subBarycenter_weights_apply, hv, hS.card_eq],
+    Finset.sum_const, hS.card_eq, nsmul_eq_mul, sq, ← mul_assoc,
     mul_one_div_cancel (Nat.cast_ne_zero.2 (by omega)), one_mul]
 
 /-- **The Motzkin–Straus theorem** (library generalization to arbitrary linearly ordered fields `K`;
@@ -285,26 +270,24 @@ theorem exists_nonneg_dotProduct_copositiveCliqueMatrix_lt_zero_iff [Fintype V]
     (∃ x : V → K, (∀ v, 0 ≤ x v) ∧
         x ⬝ᵥ ((G.copositiveCliqueMatrix k).map (Int.cast : ℤ → K) *ᵥ x) < 0) ↔
       k ≤ G.cliqueNum := by
+  rw [Matrix.exists_nonneg_dotProduct_lt_zero_iff_stdSimplex]
+  simp only [dotProduct_copositiveCliqueMatrix, Convexity.StdSimplex.total_of_fintype,
+    one_pow, mul_one]
   have hωK : (0 : K) < G.cliqueNum := mod_cast Nat.pos_of_ne_zero G.cliqueNum_ne_zero_of_finite
+  have hk1 : (1 : K) ≤ k := mod_cast le_trans (by decide : 1 ≤ 2) hk
   constructor
-  · intro h
-    obtain ⟨y, hylt⟩ := (Matrix.exists_nonneg_dotProduct_lt_zero_iff_stdSimplex _).1 h
-    rw [dotProduct_copositiveCliqueMatrix, y.total_of_fintype, one_pow, mul_one] at hylt
-    have hms := quadraticForm_adjMatrix_le_stdSimplex G y
-    -- If `ω < k`, then `(k - 1) * (1 - 1 / ω) ≤ k - 2`, contradicting `hylt`.
+  · rintro ⟨y, hylt⟩
     by_contra hlt
     have hωk : (G.cliqueNum : K) + 1 ≤ k := mod_cast Nat.not_le.mp hlt
-    have hk1 : (1 : K) ≤ k := mod_cast le_trans (by decide : 1 ≤ 2) hk
-    have h1 : 1 ≤ ((k : K) - 1) / G.cliqueNum := (le_div_iff₀ hωK).2 (by linarith)
     linarith [mul_one_div ((k : K) - 1) (G.cliqueNum : K),
-      mul_le_mul_of_nonneg_left hms (sub_nonneg.2 hk1)]
+      (le_div_iff₀ hωK).2 (show 1 * (G.cliqueNum : K) ≤ (k : K) - 1 by linarith),
+      mul_le_mul_of_nonneg_left (quadraticForm_adjMatrix_le_stdSimplex G y) (sub_nonneg.2 hk1)]
   · intro hle
     obtain ⟨y, hy⟩ := (isGreatest_quadraticForm_adjMatrix (K := K) G).1
-    dsimp only at hy
-    refine (Matrix.exists_nonneg_dotProduct_lt_zero_iff_stdSimplex _).2 ⟨y, ?_⟩
-    rw [dotProduct_copositiveCliqueMatrix, y.total_of_fintype, one_pow, mul_one, hy]
-    have hleK : (k : K) ≤ G.cliqueNum := mod_cast hle
-    have hlt1 : ((k : K) - 1) / G.cliqueNum < 1 := (div_lt_one hωK).2 (by linarith)
+    refine ⟨y, ?_⟩
+    rw [show (y.weights : V → K) ⬝ᵥ G.adjMatrix K *ᵥ y.weights = 1 - 1 / G.cliqueNum from hy]
+    have : ((k : K) - 1) / G.cliqueNum < 1 :=
+      (div_lt_one hωK).2 (by linarith [show (k : K) ≤ G.cliqueNum from mod_cast hle])
     linarith [mul_one_div ((k : K) - 1) (G.cliqueNum : K)]
 
 end MotzkinStraus

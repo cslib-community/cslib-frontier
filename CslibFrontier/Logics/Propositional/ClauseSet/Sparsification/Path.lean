@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Step
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Group.Action.Defs
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Tactic.Positivity
 
 /-!
 # Sparsification -- the analysis of one branch
@@ -122,19 +123,13 @@ private theorem card_filter_card_eq_le_of_sparse {θ : ℕ → ℕ} (hθ : ∀ j
     (hsparse : Sparse θ ψ) (U : Finset V) (hU : ∀ C ∈ ψ, ∀ l ∈ C, l.1 ∈ U) {c : ℕ} (hc : 1 ≤ c) :
     (ψ.filter (·.card = c)).card ≤ 2 * U.card * θ (c - 1) := by
   have hflower := card_flower_singleton_le_of_sparse hθ hsparse hc
-  have hsub : ψ.filter (·.card = c) ⊆
-      (U ×ˢ (univ : Finset Bool)).biUnion fun l => flower ψ c {l} := by
-    intro C hC
-    obtain ⟨hCψ, hcard⟩ := mem_filter.mp hC
+  refine (card_le_card_mul_of_forall_exists (t := U ×ˢ (univ : Finset Bool))
+    (fun l => flower ψ c {l}) (fun C hC => ?_) fun l _ => hflower l).trans_eq ?_
+  · obtain ⟨hCψ, hcard⟩ := mem_filter.mp hC
     obtain ⟨l, hl⟩ : C.Nonempty := by rw [← card_pos, hcard]; omega
-    exact mem_biUnion.mpr ⟨l, mem_product.mpr ⟨hU C hCψ l hl, mem_univ _⟩,
+    exact ⟨l, mem_product.mpr ⟨hU C hCψ l hl, mem_univ _⟩,
       mem_flower.mpr ⟨hCψ, hcard, by simpa using hl⟩⟩
-  calc (ψ.filter (·.card = c)).card
-      ≤ ∑ l ∈ U ×ˢ (univ : Finset Bool), (flower ψ c {l}).card :=
-        (card_le_card hsub).trans card_biUnion_le
-    _ ≤ ∑ _l ∈ U ×ˢ (univ : Finset Bool), θ (c - 1) := sum_le_sum fun l _ => hflower l
-    _ = 2 * U.card * θ (c - 1) := by
-      rw [sum_const, card_product, card_univ, Fintype.card_bool, smul_eq_mul, Nat.mul_comm _ 2]
+  · rw [card_product, card_univ, Fintype.card_bool, Nat.mul_comm _ 2]
 
 /-- **Few new clauses contain a fixed clause** [Calabro, Lemma 5.9][Calabro2009]. Along clause sets
 `ψ 0, …, ψ N`, where each `ψ i` has the valid choice `(c i, H i)` and every clause of width at
@@ -430,11 +425,11 @@ theorem card_introduced_eq_sum {k : ℕ} (hk : ∀ C ∈ P.node 0, C.card ≤ k)
 theorem card_petal_le_sum {k : ℕ} (hk : ∀ C ∈ P.node 0, C.card ≤ k) :
     ((range P.len).filter fun i => P.dir i = true).card ≤
       ∑ j ∈ Ico 1 k, (P.petalSteps j).card := by
-  refine (card_le_card (t := (Ico 1 k).biUnion P.petalSteps) fun i hi => ?_).trans card_biUnion_le
+  refine card_le_sum_card fun i hi => ?_
   obtain ⟨hi', hdir⟩ := mem_filter.mp hi
   obtain ⟨h1, h2, -⟩ := heavy (mem_range.mp hi')
   have := size_le hθ hk (mem_range.mp hi')
-  exact mem_biUnion.mpr ⟨P.size i - (P.heart i).card, mem_Ico.mpr ⟨by omega, by omega⟩,
+  exact ⟨P.size i - (P.heart i).card, mem_Ico.mpr ⟨by omega, by omega⟩,
     mem_filter.mpr ⟨hi', hdir, rfl⟩⟩
 
 end

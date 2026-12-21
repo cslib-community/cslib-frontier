@@ -8,7 +8,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Foundations.Combinatorics.Expander.QuotientPoincare
+import CslibFrontier.Foundations.Combinatorics.Expander.MetricReplacement
 
 /-!
 # Bounded-fiber graph contraction

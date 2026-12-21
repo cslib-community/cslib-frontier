@@ -23,14 +23,14 @@ public section
 namespace Cslib.Complexity.CSP.EdgeForest
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (Record encRecord)
+open EdgeAugmenting (encRecord)
 
 /-- One work expansion: its positional input record and ordered positional output records. -/
 structure WorkExpansion where
   /-- Positional input record. -/
-  input : Record
+  input : OccurrenceRecord ℕ
   /-- Ordered positional output records. -/
-  outputs : List Record
+  outputs : List (OccurrenceRecord ℕ)
   deriving Repr
 
 /-- A unary-position input record is framed; its framed output list follows. Names stay binary. -/
@@ -50,9 +50,9 @@ abbrev encWorkLog := encList encWorkExpansion
 /-- Work scan state: ordered children and the optional first meeting port. -/
 structure ScanState where
   /-- Ordered discovered child records. -/
-  outputs : List Record
+  outputs : List (OccurrenceRecord ℕ)
   /-- First meeting output record, once found. -/
-  meeting : Option Record
+  meeting : Option (OccurrenceRecord ℕ)
   deriving Repr
 
 /-- The child list is framed, followed by an option tag and a positional meeting record. -/
@@ -66,11 +66,11 @@ end
 /-- Small terminal data: current input, current children, and meeting output. -/
 structure Event where
   /-- Input record of the partial current expansion. -/
-  input : Record
+  input : OccurrenceRecord ℕ
   /-- Ordered child records discovered before the meeting. -/
-  outputs : List Record
+  outputs : List (OccurrenceRecord ℕ)
   /-- Meeting output record. -/
-  meeting : Record
+  meeting : OccurrenceRecord ℕ
   deriving Repr
 
 /-- Input and children are framed in order, followed by the meeting record. -/
@@ -86,7 +86,7 @@ structure State where
   /-- Completed work expansions, newest first. -/
   log : WorkLog
   /-- Remaining unused positional records. -/
-  remaining : List Record
+  remaining : List (OccurrenceRecord ℕ)
   /-- `none` while running, `some none` when exhausted, `some (some e)` on a meeting. -/
   status : Option (Option Event)
   deriving Repr
@@ -103,16 +103,17 @@ end
 
 /-- Original roots, retaining first positional occurrence order. -/
 @[expose] def roots (input : Input) : List ℕ :=
-  (((CSP.occurrences input.body).filter fun (_, _, vertex) =>
-    EdgeAugmenting.inconsistent input.body input.labels vertex).map
-      fun (_, _, vertex) => vertex).eraseDups
+  (((CSP.occurrences input.body).filter fun r =>
+    EdgeAugmenting.inconsistent input.body input.labels r.var).map
+      OccurrenceRecord.var).eraseDups
 
 /-- Used positional records in the source log's order. -/
-@[expose] def used (es : WorkLog) : List Record := es.flatMap fun e => e.input :: e.outputs
+@[expose] def used (es : WorkLog) : List (OccurrenceRecord ℕ) :=
+  es.flatMap fun e => e.input :: e.outputs
 
 /-- Discovered variables in the source log's order. -/
 @[expose] def children (es : WorkLog) : List ℕ :=
-  es.flatMap fun e => e.outputs.map fun (_, _, vertex) => vertex
+  es.flatMap fun e => e.outputs.map OccurrenceRecord.var
 
 /-- Root/discovery membership, including children already inserted at the current copy. -/
 @[expose] def visited (rs : List ℕ) (es : WorkLog) (v : ℕ) : Bool :=
@@ -120,46 +121,41 @@ end
 
 /-- First actual parent output's original constraint position; timestamps are irrelevant here. -/
 @[expose] def parentConstraint (es : WorkLog) (v : ℕ) : Option ℕ :=
-  ((es.flatMap WorkExpansion.outputs).find? fun (_, _, vertex) => vertex == v).map Prod.fst
+  ((es.flatMap WorkExpansion.outputs).find? fun r => r.var == v).map OccurrenceRecord.constraint
 
 /-- Follow parents through older records, computing just the root of the actual ancestry walk. -/
 @[expose] def root (es : WorkLog) (v : ℕ) : ℕ :=
   es.foldl (fun current e =>
-    let (_, _, parentVariable) := e.input
-    if (e.outputs.find? (fun (_, _, vertex) => vertex == current)).isSome
-      then parentVariable else current) v
+    if (e.outputs.find? (fun r => r.var == current)).isSome
+      then e.input.var else current) v
 
 /-- Feasible same-constraint, distinct-variable partners in actual incidence order. The validity
 check is global, including on invalid inputs and malformed explicit relation tables. -/
-@[expose] def partners (input : Input) (a : Record) : List Record :=
-  let (constraint, _, vertex) := a
+@[expose] def partners (input : Input) (a : OccurrenceRecord ℕ) : List (OccurrenceRecord ℕ) :=
   (CSP.occurrences input.body).filter fun b =>
-    let (otherConstraint, _, otherVariable) := b
-    decide (constraint = otherConstraint) && decide (vertex ≠ otherVariable) &&
+    decide (a.constraint = b.constraint) && decide (a.var ≠ b.var) &&
       EdgeAugmenting.valid input.body (EdgeAugmenting.flip input.labels
         [(CSP.occurrences input.body).idxOf a, (CSP.occurrences input.body).idxOf b])
 
 /-- One scan step. A meeting freezes both ordered children and the first meeting output. -/
-@[expose] def scanStep (rs : List ℕ) (es : WorkLog) (a : Record)
-    (s : ScanState) (b : Record) : ScanState :=
-  let (constraint, _, _) := a
-  let (_, _, vertex) := b
+@[expose] def scanStep (rs : List ℕ) (es : WorkLog) (a : OccurrenceRecord ℕ)
+    (s : ScanState) (b : OccurrenceRecord ℕ) : ScanState :=
   if s.meeting.isSome then s else
     let current := ⟨a, s.outputs⟩ :: es
-    if !visited rs current vertex then ⟨s.outputs ++ [b], none⟩
-    else if parentConstraint current vertex = some constraint then s
+    if !visited rs current b.var then ⟨s.outputs ++ [b], none⟩
+    else if parentConstraint current b.var = some a.constraint then s
     else ⟨s.outputs, some b⟩
 
 /-- Scan actual partners using a finite left fold. -/
-@[expose] def scan (rs : List ℕ) (es : WorkLog) (a : Record)
-    (outputs bs : List Record) : ScanState :=
+@[expose] def scan (rs : List ℕ) (es : WorkLog) (a : OccurrenceRecord ℕ)
+    (outputs bs : List (OccurrenceRecord ℕ)) : ScanState :=
   bs.foldl (scanStep rs es a) ⟨outputs, none⟩
 
 /-- One outer step. Noncanonical external states whose chosen port is not an actual occurrence
 stop immediately; this guard gives uniform growth on every state, without scanning its index. -/
 @[expose] def step (input : Input) (s : State) : State :=
   if s.status.isSome then s else
-    ((s.remaining.find? fun (_, _, vertex) => visited (roots input) s.log vertex)).elim
+    ((s.remaining.find? fun r => visited (roots input) s.log r.var)).elim
       ⟨s.log, s.remaining, some none⟩ fun a =>
         if a ∈ CSP.occurrences input.body then
           let scanned := scan (roots input) s.log a [] (partners input a)
@@ -177,12 +173,10 @@ stop immediately; this guard gives uniform growth on every state, without scanni
 @[expose] def finish (input : Input) (s : State) : Option ResultCode :=
   s.status.elim none fun event =>
     event.elim (some (.inl (s.log.map (finishExpansion input.body)))) fun e =>
-      let (_, _, leftVariable) := e.input
-      let (_, _, rightVariable) := e.meeting
       let m : MeetingCode := ⟨roots input, s.log.map (finishExpansion input.body),
         finishExpansion input.body ⟨e.input, e.outputs⟩,
         (CSP.occurrences input.body).idxOf e.meeting⟩
-      some (if root s.log leftVariable = root s.log rightVariable
+      some (if root s.log e.input.var = root s.log e.meeting.var
         then .inr (.inr m) else .inr (.inl m))
 
 /-- Total native forest search. Exactly the actual occurrence width is accepted. The outer

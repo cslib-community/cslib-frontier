@@ -5,16 +5,22 @@ Authors: Karn Seth
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Completeness
-import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
-import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
+import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Concrete
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Executable Protocol and Scheduler Tests for VOLE-ACT (`voleACTProtocol`)
+# UC VOLE-ACT protocol and relation tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Executable Protocol and Scheduler Tests for VOLE-ACT (`voleACTProtocol`)
 
 Strict private `module` test suite exercising `voleACTProtocol` across
 `CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Protocol.lean`,
@@ -49,9 +55,6 @@ Strict private `module` test suite exercising `voleACTProtocol` across
    (`voleACTOnInput_spendRefund_reject_promotes_queued`), and already-spent `.pending` resolution
    (`voleACTOnInput_spendRefund_resolves_spent`).
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.UCVOLEACTProtocol
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.VOLEACT
@@ -836,4 +839,254 @@ private theorem voleACT_reject_promotion_and_spent_pending_resolution :
     ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ none rfl (record := raceRecord) rfl
   simpa only [hrepA, Option.map_some, sAlready, List.set_cons_zero] using hsp
 
+section
+
+open scoped NNReal
+
+/-! ### 6. Concrete `(V4)` soundness non-vacuity, spend-order anonymity, and UC separations -/
+
+example :
+    let s : VOLEACTState 2 :=
+      { secParam := 0, corrupt := ∅, ck := [], issuerPK := some toyPK, issuerSK := some [false],
+        anon := { secParam := 0 },
+        issuerSpends :=
+          [.pending { hAnon := 0, ctx := toyCtx, nf := [], debit := 2, changeCom := [] }] }
+    s.nextPendingSpend = some (.pendingSpend 0 toyCtx 2) ∧
+      ¬ VOLEACTSpendAuthorized toyCfg 0 s s.nextPendingSpend := by
+  intro s
+  have h : s.nextPendingSpend = some (.pendingSpend 0 toyCtx 2) := rfl
+  refine ⟨h, ?_⟩
+  rw [h]
+  rintro ⟨pk, d, hpk, hget, hctx, hdeb, _, _, w, _, hrel⟩
+  simp only [s, Option.some.injEq, List.getElem?_cons_zero] at hpk hget
+  subst hpk
+  rcases IssuerSpendPhase.pending.inj hget with rfl
+  dsimp only [s] at hrel
+  obtain ⟨ck', stmt, wit, hstmt, -, hval⟩ := (actNIZKRel_eq_true_iff _ _ _ _).mp hrel
+  have hdec := congrArg actNIZKStmtDecoder.decode hstmt
+  simp only [actNIZKStmtDecoder.decode_enc, Prod.mk.injEq] at hdec
+  rcases hdec with ⟨rfl, rfl⟩
+  cases wit with
+  | issue _ => cases hval
+  | spend w' =>
+    have hcom := ((actNIZKRel_spend_iff _ _ _ _ _ _ _ _ _).mp
+      ((actNIZKRel_eq_true_iff _ _ _ _).mpr ⟨[], _, .spend w', rfl, rfl, hval⟩)).2.1
+    have henc : commitMsgDecoder.decode (actCom toyCfg.toVOLEACTRelConfig 0 []
+        w'.nfPrime toyCtx w'.tPrime w'.rPrime) =
+        commitMsgDecoder.decode ([] : List Bool) := by rw [hcom]
+    simp only [actCom, echoCom, toyCfg, commitMsgDecoder.decode_enc] at henc
+    have hne : toyCtx = (commitMsgDecoder.decode []).ctx := congrArg CommitMsg.ctx henc
+    exact absurd (hne.trans (by decide : (commitMsgDecoder.decode []).ctx = [])) (by decide)
+
+example (z : List Bool) :
+    let twoClientState : ACTState 2 :=
+      { secParam := 0, corrupt := ∅, totalGranted := 10, totalSpent := 0,
+        notes :=
+          [{ id := 0, owner := some 1, credit := 5, refund := 0, ctx := toyCtx },
+           { id := 1, owner := some 2, credit := 5, refund := 0, ctx := toyCtx }] }
+    let twoClientPollProg : ℕ → List Bool → ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
+        (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) Bool :=
+      fun _ _ => do
+        let out ← queryParty (0 : Fin 3) .pollPendingSpend
+        match out with
+        | some (.pendingSpend sid ctx debit) => return decide (sid = 0 ∧ ctx = toyCtx ∧ debit = 2)
+        | _ => return false
+    factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ twoClientState 1 2 0 1 toyCtx 2 false z
+        twoClientPollProg 0 = PMF.pure true ∧
+      Game.advantage
+        (factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ twoClientState 1 2 0 1 toyCtx 2 false z
+          twoClientPollProg 0)
+        (factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ twoClientState 1 2 0 1 toyCtx 2 true z
+          twoClientPollProg 0) = 0 := by
+  intro twoClientState twoClientPollProg
+  refine ⟨?_, ?_⟩
+  · dsimp only [factSpendOrderGame, twoClientPollProg]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 1)]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 2)]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 0)]
+    rfl
+  · let Within : ℕ → Unit → (ℕ → List Bool → ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
+        (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) Bool) → Prop :=
+      fun κ' _ P =>
+        OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) FactPollSpendOnly) (P κ' z)
+    have hind := fact_spendOrderSwap_indistinguishableWithin (fun _ => 16) (fun _ => 8)
+      ∅ twoClientState 1 2 0 1 toyCtx 2 z Within (fun _ _ _ hw => hw)
+    have hwithin : Within 0 () twoClientPollProg := by
+      refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query (by trivial))
+        fun out => ?_
+      cases out with
+      | none => exact OracleComp.QueriesSatisfy.pure _
+      | some o => cases o <;> exact OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm (hind 0 () twoClientPollProg hwithin) bot_le
+
+example
+    (S : Adversary 3
+      (RoutedNetQ 3 ACTInput (ACTFullNetQ 2)) (RoutedNetR (ACTOutput 2) (ACTFullNetR 2))
+      (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) :
+    ¬ Game.IndistinguishableWithin
+      (ucDummyGame (voleACTProtocol toyCfg 2))
+      (ucGame (fact 2 toyCfg.maxCredit toyCfg.ctxBound).toProtocol S)
+      ucWithinCalls (fun _ _ => (2⁻¹ : ℝ≥0)) :=
+  not_voleACT_fact_immediateIssue_indistinguishableWithin_lt toyCfg (n := 2) (κ := 0)
+    ucWithinCalls 2 S ∅ (Finset.notMem_empty 0) (client := 1) (by decide)
+    (Finset.notMem_empty 1) (ctx := toyCtx) (amt := 3) (by decide) (by decide) (by decide) []
+    (actImmediateIssueEnv_withinCalls 2 1 toyCtx 3 ∅ [] 0) (inv_lt_one_of_one_lt₀ one_lt_two)
+
+example
+    (S : Adversary 3
+      (RoutedNetQ 3 ACTInput (ACTFullNetQ 2)) (RoutedNetR (ACTOutput 2) (ACTFullNetR 2))
+      (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) :
+    let smallStmtCfg : VOLEACTConfig := { toyCfg with stmtBound := fun _ => 0 }
+    ¬ Game.IndistinguishableWithin
+      (ucDummyGame (voleACTProtocol smallStmtCfg 2))
+      (ucGame (fact 2 smallStmtCfg.maxCredit smallStmtCfg.ctxBound).toProtocol S)
+      ucWithinCalls (fun _ _ => (2⁻¹ : ℝ≥0)) :=
+  not_voleACT_fact_stmtBound_indistinguishableWithin_lt { toyCfg with stmtBound := fun _ => 0 }
+    (n := 2) (κ := 0) ucWithinCalls 1 S ∅ (client := 1) (by decide) (Finset.notMem_empty 1)
+    (ctx := toyCtx) (amt := 1) (by decide) (by decide) (by decide)
+    (fun ck hck nf hnf r hr => by
+      dsimp only [toyCfg, echoCom] at hck hnf hr
+      supp_cases hck
+      supp_cases hnf
+      supp_cases hr
+      decide)
+    [] (actIssueAckEnv_withinCalls 2 1 toyCtx 1 ∅ [] 0) (inv_lt_one_of_one_lt₀ one_lt_two)
+
+end
+
 end CslibFrontierTests.Crypto.UCVOLEACTProtocol
+
+/-!
+## Executable Relation Boundary Tests for VOLE-ACT (`actNIZKRel`)
+
+Strict private `module` test suite exercising
+`CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Relation.lean`:
+
+1. **Issuance relation boundaries (`actNIZKRel_issue_valid_and_boundaries`)**: accepts valid
+   `amt = 5 < 16`, and rejects `amt = 0`, `amt = 16`, mismatched commitments (empty commitment and
+   canonical `amt = 13` encoding `validStmt ++ [true]`), and a genuinely non-canonical encoding
+   (`validStmt ++ [false]`, whose trailing `false` decodes to the same valid `amt = 5` statement
+   while re-encoding differently).
+2. **Spend `(V1)`–`(V4)` boundaries (`actNIZKRel_spend_valid_and_v1_v2_v3_v4_boundaries`)**:
+   accepts valid spends (including `t + x = 18 ≥ 16` when `t, x, t', d < 16` separately), and
+   separately rejects bad signature `(V1)`, bad change commitment `(V2)`, isolated `(V3)` balance
+   mismatch (with matching change commitment), truncated-subtraction underflow `d > t + x`,
+   isolated `t = 16`, `x = 16`, and `d = 16` bounds, and `(V4)` carry overflow `t' = 16`.
+-/
+namespace CslibFrontierTests.Crypto.UCVOLEACTRelation
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC.VOLEACT
+open Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Unlinkability
+open Turing.MultiTapeTM
+
+/-! ### Concrete PPT commitment and signature test fixtures -/
+
+private def echoCom : WordOpeningCommitment where
+  keyGen _ := pure []
+  openSample _ := pure []
+  eval _ _ msg _ := msg
+  keyGen_ppt := by ppt
+  openSample_ppt := by ppt
+  eval_polyTime := by fun_prop
+
+private def echoSig : WordSignatureScheme where
+  keyGen _ := pure ([true], [false])
+  sign _ msg := pure msg
+  verify _ msg sig := decide (msg = sig)
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by polytime
+  verify_sign _ _ _ _ _ _ hsig := by
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp
+      (by simpa only [ProbComp.eval_pure] using hsig)
+    simp
+
+private def toyCfg : VOLEACTRelConfig where
+  com := echoCom
+  sig := echoSig
+  maxCredit _ := 16
+
+private abbrev toyCtx : List Bool := [true]
+private abbrev toyNf0 : List Bool := [true, false]
+private abbrev toyNf1 : List Bool := [false, true]
+private abbrev toyPK : List Bool := [true]
+
+/-! ### 1. Issuance relation boundaries -/
+
+private theorem actNIZKRel_issue_valid_and_boundaries :
+    let c5 := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
+    let c0 := actCom toyCfg 0 [] toyNf0 toyCtx 0 []
+    let c16 := actCom toyCfg 0 [] toyNf0 toyCtx 16 []
+    let validStmt := encActNIZKStmt ([], .issue ⟨toyCtx, c5, 5⟩)
+    let validWit := encProofWitness (.issue ⟨toyNf0, []⟩)
+    -- Little-endian `encNat 5 = [true, false, true]`, so appending `false` decodes to the same
+    -- valid `amt = 5` statement while failing the canonical round-trip check; appending `true`
+    -- canonically encodes `amt = 13` (a commitment mismatch against `c5`).
+    let nonCanonStmt := validStmt ++ [false]
+    actNIZKRel toyCfg 0 validStmt validWit = true ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .issue ⟨toyCtx, c0, 0⟩)) validWit = false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .issue ⟨toyCtx, c16, 16⟩)) validWit = false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .issue ⟨toyCtx, [], 5⟩)) validWit = false ∧
+      actNIZKRel toyCfg 0 (validStmt ++ [true]) validWit = false ∧
+      actNIZKStmtDecoder.decode nonCanonStmt = ([], .issue ⟨toyCtx, c5, 5⟩) ∧
+      encActNIZKStmt (actNIZKStmtDecoder.decode nonCanonStmt) ≠ nonCanonStmt ∧
+      actNIZKRel toyCfg 0 nonCanonStmt validWit = false := by
+  intro c5 c0 c16 validStmt validWit nonCanonStmt
+  have hok : actNIZKRel toyCfg 0 validStmt validWit = true := by decide
+  have hnonDec : actNIZKStmtDecoder.decode nonCanonStmt = ([], .issue ⟨toyCtx, c5, 5⟩) := by
+    have hnat5 : Decoder.nat.decode (encNat 5 ++ [false]) = 5 := by decide
+    simp only [nonCanonStmt, validStmt, encActNIZKStmt, actNIZKStmtDecoder, Decoder.pair,
+      Decoder.bits, Decoder.map, proofStatementDecoder, proofStatementEquivSum,
+      encOfEquiv_apply, encSum_inl, issueStmtDecoder, encIssueStmt_apply, encProd_apply,
+      encBits_apply, id_eq, Equiv.coe_fn_mk, List.append_assoc, undelimit_delimit_append,
+      dropDelimited_delimit_append, List.cons_append, Decoder.sum, List.headD_cons,
+      Bool.false_eq_true, ↓reduceIte, List.tail_cons, hnat5]
+    rfl
+  exact ⟨hok, by decide, by decide, by decide, by decide, hnonDec, by decide, by decide⟩
+
+/-! ### 2. Spend relation `(V1)`–`(V4)`, isolated `(V3)`, underflow, and bound checks -/
+
+private theorem actNIZKRel_spend_valid_and_v1_v2_v3_v4_boundaries :
+    let oldCom := actCom toyCfg 0 [] toyNf0 toyCtx 5 []
+    let oldSig := Conservation.wordTag oldCom 0
+    let newCom := actCom toyCfg 0 [] toyNf1 toyCtx 2 []
+    let badBalCom := actCom toyCfg 0 [] toyNf1 toyCtx 3 []
+    let zeroCom := actCom toyCfg 0 [] toyNf1 toyCtx 0 []
+    let goodStmt := encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, newCom⟩)
+    let goodWit := encProofWitness (.spend ⟨5, [], 0, oldSig, toyNf1, 2, []⟩)
+    let badSigWit := encProofWitness (.spend ⟨5, [], 0, [], toyNf1, 2, []⟩)
+    -- Isolated `(V3)`: `badBalCom` matches `t' = 3` so `(V2)` holds, only `t' = t + x - d` fails.
+    let badBalStmt := encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, badBalCom⟩)
+    let badBalWit := encProofWitness (.spend ⟨5, [], 0, oldSig, toyNf1, 3, []⟩)
+    -- Truncated subtraction underflow: `t = 5, x = 0, d = 6` (`5 + 0 - 6 = 0` in `ℕ`).
+    let underflowStmt := encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 6, zeroCom⟩)
+    let underflowWit := encProofWitness (.spend ⟨5, [], 0, oldSig, toyNf1, 0, []⟩)
+    -- Isolated `(V4)` bounds: `t = 16`, `x = 16`, `d = 16` (`10 + 8 - 16 = 2`), and carry `16/15`.
+    let hiCom := actCom toyCfg 0 [] toyNf0 toyCtx 10 []
+    let hiSig := Conservation.wordTag hiCom 8
+    let ovfCom := actCom toyCfg 0 [] toyNf1 toyCtx 16 []
+    let okHiCom := actCom toyCfg 0 [] toyNf1 toyCtx 15 []
+    let com16 := actCom toyCfg 0 [] toyNf0 toyCtx 16 []
+    actNIZKRel toyCfg 0 goodStmt goodWit = true ∧
+      actNIZKRel toyCfg 0 goodStmt badSigWit = false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, []⟩)) goodWit =
+        false ∧
+      actNIZKRel toyCfg 0 badBalStmt badBalWit = false ∧
+      actNIZKRel toyCfg 0 underflowStmt underflowWit = false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 1, okHiCom⟩))
+        (encProofWitness (.spend ⟨16, [], 0, Conservation.wordTag com16 0, toyNf1, 15, []⟩)) =
+        false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 1, okHiCom⟩))
+        (encProofWitness (.spend ⟨0, [], 16,
+          Conservation.wordTag (actCom toyCfg 0 [] toyNf0 toyCtx 0 []) 16, toyNf1, 15, []⟩)) =
+        false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 16, newCom⟩))
+        (encProofWitness (.spend ⟨10, [], 8, hiSig, toyNf1, 2, []⟩)) = false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 2, ovfCom⟩))
+        (encProofWitness (.spend ⟨10, [], 8, hiSig, toyNf1, 16, []⟩)) = false ∧
+      actNIZKRel toyCfg 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, okHiCom⟩))
+        (encProofWitness (.spend ⟨10, [], 8, hiSig, toyNf1, 15, []⟩)) = true := by
+  decide
+
+end CslibFrontierTests.Crypto.UCVOLEACTRelation

@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Graph
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -39,7 +38,6 @@ constant-depth `k`-clique lower bound.
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.RossmanClique.verts`: the set of vertices incident to an edge set.
-* `Cslib.Circuits.Boolean.RossmanClique.cliqueEdges`: all edges with both endpoints in a vertex set.
 * `Cslib.Circuits.Boolean.RossmanClique.cliqueAlpha`: the clique threshold exponent `2 / (k - 1)`.
 * `Cslib.Circuits.Boolean.RossmanClique.potential`: the threshold potential
   `#(verts A) - cliqueAlpha k * #A`.
@@ -81,10 +79,6 @@ variable {n : ℕ}
 /-- The vertices incident to at least one edge in `A`. -/
 @[expose] def verts (A : Finset (Edge n)) : Finset (Fin n) :=
   A.biUnion fun e => e.val.toFinset
-
-/-- All possible edges with both endpoints in `X`. -/
-@[expose] def cliqueEdges (X : Finset (Fin n)) : Finset (Edge n) :=
-  univ.filter fun e => e.val.toFinset ⊆ X
 
 /-- The empty edge set has empty vertex support. -/
 @[simp] theorem verts_empty : verts (∅ : Finset (Edge n)) = ∅ := by
@@ -129,11 +123,6 @@ theorem two_le_card_verts_of_nonempty {A : Finset (Edge n)} (hA : A.Nonempty) :
     exact verts_mono (singleton_subset_iff.mpr he)
   exact (card_toFinset_edge e).symm.trans_le (card_le_card hsub)
 
-/-- Membership in `cliqueEdges X` means both endpoints lie in `X`. -/
-@[simp] theorem mem_cliqueEdges {X : Finset (Fin n)} {e : Edge n} :
-    e ∈ cliqueEdges X ↔ e.val.toFinset ⊆ X := by
-  simp [cliqueEdges]
-
 /-- An edge set lies in `cliqueEdges X` iff its vertex support lies in `X`. -/
 theorem subset_cliqueEdges_iff {A : Finset (Edge n)} {X : Finset (Fin n)} :
     A ⊆ cliqueEdges X ↔ verts A ⊆ X := by
@@ -147,6 +136,12 @@ theorem subset_cliqueEdges_verts (A : Finset (Edge n)) : A ⊆ cliqueEdges (vert
 /-- `cliqueEdges` is monotone in the vertex set. -/
 theorem cliqueEdges_mono {X Y : Finset (Fin n)} (h : X ⊆ Y) : cliqueEdges X ⊆ cliqueEdges Y :=
   fun _ he => mem_cliqueEdges.mpr ((mem_cliqueEdges.mp he).trans h)
+
+/-- `cliqueEdges` of the full vertex set is all edges. -/
+@[simp] theorem cliqueEdges_univ :
+    cliqueEdges (univ : Finset (Fin n)) = univ := by
+  ext e
+  simp
 
 /-- `cliqueEdges` commutes with binary intersection. -/
 theorem cliqueEdges_inter (X Y : Finset (Fin n)) :

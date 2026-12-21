@@ -14,13 +14,10 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -96,6 +93,8 @@ open scoped symmDiff
 namespace UniformDiagonalization
 
 open Ladner (word index word_index index_word length_word_lt index_add_two_le)
+open Cslib.ForMathlib.List (courseOfValues courseOfValuesVal courseOfValues_eq
+  length_courseOfValues getD_courseOfValues)
 
 /-! ### The construction -/
 
@@ -136,20 +135,20 @@ def stageStep (T : List ℕ) : ℕ :=
 
 /-- The table of the first `n` stages. -/
 def table : ℕ → List ℕ :=
-  List.courseOfValues (stageStep dA dF)
+  courseOfValues (stageStep dA dF)
 
 /-- The stage at length `n`. -/
 def stage (n : ℕ) : ℕ := stageStep dA dF (table dA dF n)
 
 theorem table_eq (n : ℕ) : table dA dF n = (List.range n).map (stage dA dF) :=
-  List.courseOfValues_eq (stageStep dA dF) n
+  courseOfValues_eq (stageStep dA dF) n
 
 @[simp]
 theorem length_table (n : ℕ) : (table dA dF n).length = n :=
-  List.length_courseOfValues (stageStep dA dF) n
+  length_courseOfValues (stageStep dA dF) n
 
 theorem getD_table {n m : ℕ} (h : m < n) : (table dA dF n).getD m 0 = stage dA dF m :=
-  List.getD_courseOfValues (stageStep dA dF) 0 h
+  getD_courseOfValues (stageStep dA dF) 0 h
 
 theorem stage_zero : stage dA dF 0 = 0 := by
   simp [stage, stageStep, table, witness]
@@ -258,20 +257,15 @@ theorem D_ne (hS : Spec dA dF A F) (hinf : ∀ b i, (A b ∆ F b i).Infinite) (b
   obtain ⟨k, hside, hhalf⟩ : ∃ k, side k = b ∧ k / 2 = i :=
     ⟨2 * i + cond b 0 1, by cases b <;> simp [side], by cases b <;> simp; omega⟩
   obtain ⟨n, hn⟩ := exists_stage_eq hS hinf (k + 1)
-  have hex : ∃ m, k + 1 ≤ stage dA dF m := ⟨n, hn.ge⟩
   -- the first stage beyond `k` is reached from stage `k` through a witness
-  obtain ⟨m, hm, hmin⟩ : ∃ m, k + 1 ≤ stage dA dF m ∧ ∀ m' < m, stage dA dF m' < k + 1 :=
-    ⟨Nat.find hex, Nat.find_spec hex, fun m' hm' => not_le.mp (Nat.find_min hex hm')⟩
-  cases m with
-  | zero => rw [stage_zero] at hm; omega
-  | succ m =>
-    have hkm : stage dA dF m = k := Nat.le_antisymm
-      (Nat.lt_succ_iff.mp (hmin m (Nat.lt_succ_self m))) (by linarith [stage_succ_le dA dF m])
-    rw [stage_succ, hkm] at hm
-    split_ifs at hm with hw
-    · obtain ⟨w, hsep⟩ := witness_sound hS hw
-      exact hsep (by rw [hside, hhalf, ← heq])
-    · omega
+  obtain ⟨m, -, -, hm0, hm⟩ := Nat.exists_not_and_succ (P := fun m => k + 1 ≤ stage dA dF m)
+    (Nat.zero_le n) (by simp [stage_zero]) hn.ge
+  have hkm : stage dA dF m = k := Nat.le_antisymm (by omega) (by linarith [stage_succ_le dA dF m])
+  rw [stage_succ, hkm] at hm
+  split_ifs at hm with hw
+  · obtain ⟨w, hsep⟩ := witness_sound hS hw
+    exact hsep (by rw [hside, hhalf, ← heq])
+  · omega
 
 end Spec
 
@@ -308,7 +302,7 @@ private theorem computableInPolyTime_stageStep :
 theorem computableInPolyTime_table :
     ComputableInPolyTime (table dA dF) encUnary (encList encUnary) :=
   .courseOfValues (computableInPolyTime_stageStep dA dF) .id fun n i hi => by
-    have hstage : List.courseOfValuesVal (stageStep dA dF) i = stage dA dF i := rfl
+    have hstage : courseOfValuesVal (stageStep dA dF) i = stage dA dF i := rfl
     simpa only [encUnary_apply, List.length_replicate, hstage] using
       (stage_le_self dA dF i).trans hi.le
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingProgram
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalCost
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalInvariant
 
 /-!
 # Concrete global layout of native Chan–He preprocessing

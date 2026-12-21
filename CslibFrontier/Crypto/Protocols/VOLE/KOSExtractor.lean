@@ -12,11 +12,6 @@ public import CslibFrontier.Probability.HashFamily
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import CslibFrontier.Probability.HashFamily.Collisions
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.List.Nodup
-import Mathlib.MeasureTheory.OuterMeasure.Basic
 import Mathlib.Tactic.Module
 
 /-!
@@ -153,7 +148,7 @@ end KOSLine
 
 /-- `responses` is the graph of a partial response function (`S_t` in [BaumEtAl2026FAEST],
 Corollary 10.27, p. 98) when equal challenges carry equal responses. -/
-def IsResponseGraph {F V : Type*} (responses : List (F × V)) : Prop :=
+@[expose] def IsResponseGraph {F V : Type*} (responses : List (F × V)) : Prop :=
   ∀ ⦃p₁⦄, p₁ ∈ responses → ∀ ⦃p₂⦄, p₂ ∈ responses → p₁.1 = p₂.1 → p₁.2 = p₂.2
 
 /-- Any opening list with pairwise distinct challenges satisfies `IsResponseGraph`. -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
@@ -196,15 +197,12 @@ theorem succProbability_blsFixedHashScheme_collapsed_eq_one (P : PairingGroupFam
     Game.succProbability (eufCmaGame (P.blsFixedHashScheme d H)
       (P.blsCollapsedHashForger d m₀ m₁)) = 1 := by
   let _ : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  have hgame : eufCmaGame (P.blsFixedHashScheme d H)
-      (P.blsCollapsedHashForger d m₀ m₁) = PMF.pure true := by
-    simp only [eufCmaGame, blsFixedHashScheme, blsCollapsedHashForger, handler,
-      interp_norm, pmf_norm]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun α _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp [StateT.run, pmf_norm, hcoll, map_smul, hne.symm]
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [eufCmaGame, blsFixedHashScheme, blsCollapsedHashForger, handler,
+    interp_norm, pmf_norm]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun α _ => ?_).trans
+    (PMF.bind_const _ _)
+  simp [StateT.run, pmf_norm, hcoll, map_smul, hne.symm]
 
 end PairingGroupFamily
 

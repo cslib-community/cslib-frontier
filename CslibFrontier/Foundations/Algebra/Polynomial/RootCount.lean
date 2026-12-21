@@ -25,7 +25,8 @@ an integral domain, bridging Mathlib's multiset bound `Polynomial.card_roots'` t
 * `Polynomial.card_filter_eval_eq_zero_le`: `#(s.filter fun x => p.eval x = 0) ≤ p.natDegree`.
 * `Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt`: a nonzero polynomial of degree strictly
   less than `#s` is nonzero at some point of `s`.
-* `Polynomial.sum_rootMultiplicity_le_natDegree`: `∑ a ∈ s, p.rootMultiplicity a ≤ p.natDegree`.
+* `Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree`:
+  `∑ a ∈ s, p.rootMultiplicity a ≤ p.natDegree`.
 -/
 
 public section
@@ -72,6 +73,15 @@ theorem exists_mem_eval_ne_zero_of_natDegree_lt {p : R[X]} (hp : p ≠ 0) {s : F
   by_contra! hall
   exact hp (eq_zero_of_natDegree_lt_card_of_eval_eq_zero' p s hall h)
 
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
+open scoped Finset
+
+variable {R : Type*} [CommRing R] [IsDomain R]
+
 /-- The sum of root multiplicities of a polynomial over an integral domain across any finite set is
 at most its `natDegree`. -/
 theorem sum_rootMultiplicity_le_natDegree (p : R[X]) (s : Finset R) :
@@ -85,4 +95,4 @@ theorem sum_rootMultiplicity_le_natDegree (p : R[X]) (s : Finset R) :
         Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ha)
     _ ≤ p.natDegree := card_roots' p
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

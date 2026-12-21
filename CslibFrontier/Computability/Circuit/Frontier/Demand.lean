@@ -49,16 +49,16 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Filter Asymptotics
+open Filter Asymptotics Cslib.ForMathlib.Asymptotics
 
 /-- `log (α n + β) = o(n)` for constants `α ≥ 0` and `β ≥ 1`. -/
 theorem isLittleO_log_affine {α β : ℝ} (hα : 0 ≤ α) (hβ : 1 ≤ β) :
     (fun n : ℕ => Real.log (α * n + β)) =o[atTop] fun n => (n : ℝ) := by
   have hlog : (fun n : ℕ => Real.log n) =o[atTop] fun n => (n : ℝ) :=
     Real.isLittleO_log_id_atTop.comp_tendsto tendsto_natCast_atTop_atTop
-  refine ((isLittleO_const_id_atTop (Real.log (α + β))).natCast_atTop.add hlog).of_eventually_le
-    (Eventually.of_forall fun n =>
-      Real.log_nonneg (by linarith [mul_nonneg hα (Nat.cast_nonneg n)])) ?_
+  refine IsLittleO.of_eventually_le
+    ((isLittleO_const_id_atTop (Real.log (α + β))).natCast_atTop.add hlog)
+    (Eventually.of_forall fun n => Real.log_nonneg (by linarith [mul_nonneg hα n.cast_nonneg])) ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
   rw [← Real.log_mul (by positivity) (by cast_linarith)]
   exact Real.log_le_log (by positivity) (by cast_nlinarith)
@@ -109,8 +109,10 @@ theorem eventually_lt_of_demand {A : ℝ} (hA : 0 < A) {κ : ℝ} (hκ : 0 ≤ �
   have hδ : 0 < δ := by positivity
   have hlog := isLittleO_log_affine (α := κ * (2 + 1 / A)) (β := κ + 1) (by positivity)
     (by linarith)
-  filter_upwards [(he.const_mul_left (A + η + 1)).eventually_le_mul hδ,
-    (hlog.const_mul_left κ).eventually_le_mul hδ, eventually_ge_atTop 1,
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul (he.const_mul_left (A + η + 1)) hδ,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul (hlog.const_mul_left κ) hδ,
+    eventually_ge_atTop 1,
     eventually_const_le_mul (|C| + η * κ) hδ] with n hE hlogn hn1 hC
   intro s v w hs hv hvκ hdemand hsupply
   by_contra! hsn

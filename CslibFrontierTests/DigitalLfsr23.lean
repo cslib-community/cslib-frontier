@@ -116,7 +116,7 @@ theorem fib_stateMatrix : fib.stateMatrix = companion 23 lfsr23Poly.testBit := b
 theorem fib_minimalPeriod {x : BitString 23} (hx : x ≠ 0) :
     Function.minimalPeriod (fib.step 0) x = 8388607 := by
   have h := fib.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
-    (by rw [fib_stateMatrix]; exact aeval_companion lfsr23Poly_log2 (by decide))
+    (by rw [fib_stateMatrix]; exact aeval_companion lfsr23Poly_log2)
     lfsr23Poly_primitive hx
   rwa [lfsr23Poly_log2] at h
 
@@ -176,7 +176,7 @@ theorem gal_stateMatrix : gal.stateMatrix = (companion 23 lfsr23Poly.testBit)ᵀ
 theorem gal_minimalPeriod {x : BitString 23} (hx : x ≠ 0) :
     Function.minimalPeriod (gal.step 0) x = 8388607 := by
   have h := gal.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
-    (by rw [gal_stateMatrix]; exact aeval_companion_transpose lfsr23Poly_log2 (by decide))
+    (by rw [gal_stateMatrix]; exact aeval_companion_transpose lfsr23Poly_log2)
     lfsr23Poly_primitive hx
   rwa [lfsr23Poly_log2] at h
 
@@ -208,8 +208,9 @@ theorem fib_gal (x : BitString 23) (t : ℕ) :
       ∀ w : BitString 23, w ⬝ᵥ (fib.step 0)^[t] x =
         (w ᵥ* simT') ⬝ᵥ (gal.step 0)^[t] (simT *ᵥ x) := by
   rw [fib.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
-    gal.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), Matrix.iterate_mulVec,
-    Matrix.iterate_mulVec, fib_stateMatrix, gal_stateMatrix]
+    gal.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
+    Cslib.ForMathlib.Matrix.iterate_mulVec, Cslib.ForMathlib.Matrix.iterate_mulVec,
+    fib_stateMatrix, gal_stateMatrix]
   exact ⟨minimalPeriod_mulVec_of_similar sim_check.1 sim_check.2 x,
     fun w => (readout_of_similar sim_check.1 sim_check.2 t).1 w x⟩
 

@@ -166,8 +166,7 @@ theorem innerStep_spec {P : List (List ℕ)} {σ : ℕ} {T : PTrie}
           simp only [or_comm, or_left_comm, or_assoc]
         q_mono := fun i j hij hj => by
           rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hjl | rfl
-          · update_simp [B']
-            exact hinv.q_mono i j hij hjl
+          · update_simp [B'] using hinv.q_mono i j hij hjl
           · rcases Nat.lt_or_eq_of_le hij with hil | rfl <;> update_simp [B']
             exacts [hs_depth ▸ hinv.q_depth_ub i hil, Nat.le_refl _]
         q_depth_ub := fun j hj => (hqueue j hj).2.2

@@ -75,7 +75,7 @@ theorem getD_truncFl (ℓ i : ℕ) : (truncFl ℓ).getD i 0 = 0 := by
 
 /-- The monic polynomial with lower coefficients `truncFl ℓ` is `V ^ ℓ`. -/
 theorem monicOf_truncFl (ℓ : ℕ) : monicOf (truncFl ℓ) = X ^ ℓ := by
-  rw [monicOf, length_truncFl, add_eq_left]
+  rw [monicOf_eq_sum, length_truncFl, add_eq_left]
   exact sum_eq_zero fun _ _ => by simp only [getD_truncFl, Nat.cast_zero, map_zero, zero_mul]
 
 variable {P ℓ : ℕ}
@@ -88,6 +88,14 @@ theorem map_monicOf_truncFl :
 /-- **The map `ℤ[V] → B_{P,ℓ}`**: reduce the coefficients modulo `2 ^ P`, then modulo `V ^ ℓ`. -/
 noncomputable def truncRingHom (P ℓ : ℕ) : ℤ[X] →+* Ring P (truncFl ℓ) :=
   (AdjoinRoot.mk _).comp (mapRingHom (Int.castRingHom (ZMod (2 ^ P))))
+
+/-- `truncRingHom P ℓ` maps an integer polynomial by reducing coefficients modulo `2 ^ P` and
+taking the `AdjoinRoot` class modulo `monicOf (truncFl ℓ)`. -/
+theorem truncRingHom_apply (p : ℤ[X]) :
+    truncRingHom P ℓ p =
+      AdjoinRoot.mk ((monicOf (truncFl ℓ)).map (Int.castRingHom (ZMod (2 ^ P))))
+        (p.map (Int.castRingHom (ZMod (2 ^ P)))) := by
+  rw [truncRingHom, RingHom.comp_apply, coe_mapRingHom]
 
 theorem truncRingHom_X : truncRingHom P ℓ X = AdjoinRoot.root _ := by
   simp [truncRingHom]

@@ -12,14 +12,18 @@ public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.MultiplicationMatrix
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.MvPolynomial.CoeffSumBounds
-import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.CoeffNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.DeterminantWeight
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.ResidueCoeffNorm
+import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 
 /-!
-# Coefficient norms of pure-power quotient characteristic polynomials
+# Coefficient norms of pure-power residues and characteristic polynomials
+
+For a numerator of total degree at most `B`, only terms with index sum at most `B` contribute
+to the pure-power residue (`residue_weight_le`), yielding univariate (`coeffNorm1_residue_le`)
+and multivariate (`coeffNorm1_residue_multivariate_le`) coefficient-norm bounds.
 
 The Jacobian norm follows from the norms of the lower relations. The finite residue formula
 then bounds the positive power traces, and Newton's identity bounds the characteristic
@@ -28,15 +32,94 @@ subadditive, submultiplicative coefficient weights invariant under negation. Whe
 weight scales exactly under natural scalar multiplication, the same binary budget
 bounds the characteristic norm, including for multivariate polynomial parameters.
 
-Adapted from `LeanCanny.CountingHierarchy.QuotientMassBounds` and
-`LeanCanny.CountingHierarchy.MultivariateQuotientMass` at lean-canny commit
-`970f28a5ecefc1327402ade16c068aa4b1b2c183`. The bounds keep their natural-number factors
-explicit, use the sharper residue bound, and retain the power of the multiplier's norm.
+Adapted from `ResidueMassBounds`, `MultivariateResidueMass`, `QuotientMassBounds`, and
+`MultivariateQuotientMass` in lean-canny at commit `970f28a5ecefc1327402ade16c068aa4b1b2c183`.
+The bounds keep their natural-number factors explicit, use the sharper residue bound, and retain
+the power of the multiplier's norm.
 -/
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (sum_add_le_of_subadditive sum_mul_le_of_submultiplicative
+  sum_pderiv_le_of_subadditive sum_pow_le_of_submultiplicative)
+
 namespace MvPolynomial.PurePower
+
+open Cslib.ForMathlib.Matrix (det_weight_le sum_charpoly_coeff_le_of_trace_pow)
+
+section ResidueCoeffNorm
+
+open scoped BigOperators
+
+/-- A nonnegative coefficient weight satisfying the triangle and product inequalities
+bounds the residue. Only terms with index sum at most the numerator degree bound `B`
+contribute, and `(B + 1) ^ n` bounds the number of rectangular indices. -/
+theorem residue_weight_le {S : Type*} [CommRing S] {w : S → ℕ}
+    (hzero : w 0 = 0) (hone : w 1 ≤ 1)
+    (hadd : ∀ a b, w (a + b) ≤ w a + w b) (hmul : ∀ a b, w (a * b) ≤ w a * w b)
+    {n ell B R : ℕ} (hell : 1 ≤ ell) (hR : 1 ≤ R)
+    (r : Fin n → MvPolynomial (Fin n) S) (hr : ∀ i, (r i).totalDegree < ell)
+    (hM : ∀ i, (r i).coeff.sum (fun _ a => w a) ≤ R)
+    (v : MvPolynomial (Fin n) S) (hB : v.totalDegree ≤ B) :
+    w (residue ell r v) ≤ (B + 1) ^ n * (v.coeff.sum (fun _ a => w a) * R ^ B) := by
+  classical
+  let norm (p : MvPolynomial (Fin n) S) := p.coeff.sum (fun _ a => w a)
+  have hnorm_mul (p q : MvPolynomial (Fin n) S) : norm (p * q) ≤ norm p * norm q :=
+    sum_mul_le_of_submultiplicative hzero hadd hmul p q
+  have hnorm_one : norm 1 ≤ 1 := by
+    change (C (1 : S) : MvPolynomial (Fin n) S).coeff.sum (fun _ a => w a) ≤ 1
+    rw [sum_C hzero]
+    exact hone
+  have hcoeff (p : MvPolynomial (Fin n) S) (m : Fin n →₀ ℕ) : w (p.coeff m) ≤ norm p :=
+    Finsupp.single_eval_le_sum p.coeff (g := w) hzero (fun _ => Nat.zero_le _) m
+  change w (residue ell r v) ≤ (B + 1) ^ n * (norm v * R ^ B)
+  rw [residue_eq_truncated hell r hr v hB]
+  change w (∑ j ∈ indices n B, term ell r v j) ≤ _
+  refine (Finset.le_sum_of_subadditive w hzero.le hadd _ _).trans ?_
+  have hterm (j : Fin n → ℕ) : w (term ell r v j) ≤ norm v * R ^ B := by
+    by_cases hj : (∑ i, j i) ≤ B
+    · refine (hcoeff _ _).trans ((hnorm_mul _ _).trans ?_)
+      apply Nat.mul_le_mul_left
+      refine (Finset.le_prod_of_submultiplicative norm hnorm_one hnorm_mul _ _).trans ?_
+      calc
+        _ ≤ ∏ i : Fin n, R ^ j i := Finset.prod_le_prod fun i _ =>
+          (sum_pow_le_of_submultiplicative hzero hone hadd hmul (r i) (j i)).trans
+            (Nat.pow_le_pow_left (hM i) _)
+        _ = R ^ (∑ i, j i) := by rw [Finset.prod_pow_eq_pow_sum]
+        _ ≤ R ^ B := Nat.pow_le_pow_right hR hj
+    · rw [term_eq_zero_of_degree_lt hell r hr v j (by omega), hzero]
+      exact Nat.zero_le _
+  calc
+    _ ≤ ∑ _j ∈ indices n B, norm v * R ^ B := Finset.sum_le_sum fun j _ => hterm j
+    _ = _ := by simp [indices, Fintype.card_piFinset]
+
+/-- Bound the coefficient norm of the residue with a univariate parameter. -/
+theorem coeffNorm1_residue_le {n ell B R : ℕ} (hell : 1 ≤ ell) (hR : 1 ≤ R)
+    (r : Fin n → MvPolynomial (Fin n) (Polynomial ℤ))
+    (hr : ∀ i, (r i).totalDegree < ell) (hM : ∀ i, ParameterCoeffNorm.norm (r i) ≤ R)
+    (v : MvPolynomial (Fin n) (Polynomial ℤ)) (hB : v.totalDegree ≤ B) :
+    Polynomial.coeffNorm1 (residue ell r v) ≤
+      (B + 1) ^ n * (ParameterCoeffNorm.norm v * R ^ B) := by
+  simpa only [sum_def, ParameterCoeffNorm.norm] using
+    residue_weight_le Polynomial.coeffNorm1_zero Polynomial.coeffNorm1_one.le
+      Polynomial.coeffNorm1_add_le Polynomial.coeffNorm1_mul_le hell hR r hr
+      (fun i => by simpa only [sum_def, ParameterCoeffNorm.norm] using hM i) v hB
+
+/-- Bound the coefficient norm of the residue with multivariate parameters, using
+the norm after joining the two variable blocks for each input polynomial. -/
+theorem coeffNorm1_residue_multivariate_le {τ : Type*} {n ell B R : ℕ}
+    (hell : 1 ≤ ell) (hR : 1 ≤ R) (r : Fin n → MvPolynomial (Fin n) (MvPolynomial τ ℤ))
+    (hr : ∀ i, (r i).totalDegree < ell)
+    (hM : ∀ i, ((sumRingEquiv ℤ (Fin n) τ).symm (r i)).coeffNorm1 ≤ R)
+    (v : MvPolynomial (Fin n) (MvPolynomial τ ℤ)) (hB : v.totalDegree ≤ B) :
+    (residue ell r v).coeffNorm1 ≤
+      (B + 1) ^ n * (((sumRingEquiv ℤ (Fin n) τ).symm v).coeffNorm1 * R ^ B) := by
+  simpa only [sum_def, ← coeffNorm1_sumRingEquiv_symm] using
+    residue_weight_le coeffNorm1_zero coeffNorm1_one.le coeffNorm1_add_le coeffNorm1_mul_le
+      hell hR r hr (fun i => by simpa only [sum_def, ← coeffNorm1_sumRingEquiv_symm] using hM i)
+      v hB
+
+end ResidueCoeffNorm
 
 private theorem jacobian_weight_sum_le {S : Type*} [CommRing S] {w : S → ℕ}
     (hzero : w 0 = 0) (hone : w 1 ≤ 1)
@@ -57,7 +140,7 @@ private theorem jacobian_weight_sum_le {S : Type*} [CommRing S] {w : S → ℕ}
   have hnorm_mul (p q : MvPolynomial (Fin n) S) : norm (p * q) ≤ norm p * norm q :=
     sum_mul_le_of_submultiplicative hzero hadd hmul p q
   have hnorm_neg (p : MvPolynomial (Fin n) S) : norm (-p) = norm p := by
-    simp only [norm, sum_def, support_neg, AddMonoidAlgebra.coeff_neg, Finsupp.neg_apply, hneg]
+    simp only [norm, sum_def, support_neg, AddMonoidAlgebra.coeff_neg, neg_apply, hneg]
   have hvar (i : Fin n) : norm (X i) ≤ 1 := by
     change (monomial (Finsupp.single i 1) (1 : S)).coeff.sum (fun _ a => w a) ≤ 1
     rw [sum_monomial_eq hzero]
@@ -75,7 +158,7 @@ private theorem jacobian_weight_sum_le {S : Type*} [CommRing S] {w : S → ℕ}
       exact Nat.add_le_add hx (hR i)
     exact (sum_pderiv_le_of_subadditive hzero hadd _ j).trans (Nat.mul_le_mul hdeg hnorm)
   unfold jacobian
-  have h := Matrix.det_weight_le hnorm_zero hnorm_one hnorm_add hnorm_mul hnorm_neg
+  have h := det_weight_le hnorm_zero hnorm_one hnorm_add hnorm_mul hnorm_neg
     (Matrix.of (fun i j => pderiv j (X i ^ (d + 1) - r i)))
     (fun i j => by simpa only [Matrix.of_apply] using hentry i j)
   rwa [Fintype.card_fin] at h
@@ -166,7 +249,7 @@ private theorem sum_multiplicationMatrix_charpoly_le {S : Type*} [CommRing S] {w
   rw [show (D + 1) * (C * V) ^ D =
     (Fintype.card (NormalIndex n (d + 1)) + 1) * (C * V) ^
       Fintype.card (NormalIndex n (d + 1)) by rw [hcard]]
-  refine Matrix.sum_charpoly_coeff_le_of_trace_pow hzero hone hadd hmul hneg hnsmul _
+  refine sum_charpoly_coeff_le_of_trace_pow hzero hone hadd hmul hneg hnsmul _
     (by simpa only [one_mul] using hA) ?_
   intro k hk hkD
   rw [hcard] at hkD

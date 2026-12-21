@@ -181,7 +181,7 @@ def doublePlantPk (b : Bool) (vk otherPk : List Bool) : List Bool :=
 def doubleHandler (S : IndexedSignatureScheme) (b : Bool) (otherSk : List Bool)
     (bound : ℕ → ℕ → ℕ) (n : ℕ) (request : Unit × List Bool)
     (signed : List (ℕ × List Bool)) :
-    WordOracleComp Unit (List Bool × List (ℕ × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (ℕ × List Bool)) :=
   let r := requestDecoder.decode request.2
   if r.1 < 2 ∧ r.1 ∉ signed.map Prod.fst then
     if r.1 = b.toNat then
@@ -196,7 +196,7 @@ def doubleHandler (S : IndexedSignatureScheme) (b : Bool) (otherSk : List Bool)
 
 /-- Fixed-slot reduction from `(S.double hcap)` to `S` at slot `b : Bool`. -/
 def doubleForgerAt (S : IndexedSignatureScheme) (bound : ℕ → ℕ → ℕ) (adversary : IndexedForger)
-    (b : Bool) (n : ℕ) (vk : List Bool) : WordOracleComp Unit (ℕ × List Bool × List Bool) := do
+    (b : Bool) (n : ℕ) (vk : List Bool) : FunctionOracleComp Unit (ℕ × List Bool × List Bool) := do
   let other ← ProbOracleComp.sample (S.keyGen n)
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler
@@ -299,7 +299,7 @@ private theorem map_run_doubleJointOracle {S : IndexedSignatureScheme}
     {bound : ℕ → ℕ → ℕ} {n : ℕ}
     (hbound : ∀ msg, ∀ σ ∈ (ProbComp.eval (S.sign challengeSk 0 msg)).support,
       σ.length ≤ bound n msg.length)
-    {α : Type} (program : WordOracleComp Unit α) :
+    {α : Type} (program : FunctionOracleComp Unit α) :
     let bundledSk := if b then encProd encBits encBits (otherSk, challengeSk)
       else encProd encBits encBits (challengeSk, otherSk)
     ((ProbOracleComp.runWith (doubleJointOracle S b challengeSk otherSk bound n) program

@@ -7,11 +7,16 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
-public import CslibFrontier.Foundations.Geometry.CAT0.BarycentricScore
+public import CslibFrontier.Foundations.Geometry.CAT0.Tables
+public import Mathlib.Algebra.Group.Fin.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Fintype.Basic
+import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Group.Units.Equiv
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 
 /-!
@@ -43,22 +48,166 @@ root of its weight. Applying this to all cyclic translates of the layouts gives 
 while preserving centering and each score. The translates add `log₂ n` to the logarithmic
 term in the radius.
 
+Both bits of a balanced layout occur on at least a quarter of the alphabet, as in
+[OpenAI2026HamiltonianPermanent, Section 7]. The condition is independent of the ambient
+geometry and is preserved by cyclic translations of the alphabet.
+
+**[OpenAI2026HamiltonianPermanent, proof of Theorem 7.1, first part].** Let `q` be a distribution
+on `L` layouts `b_ℓ : Fin n → Bool`, `z_{ℓ, v}` points of a member `Y` of a class of Hadamard
+spaces, and `u_i` the `q`-barycenter of the points `z_{ℓ, b_ℓ(i)}` selected by the row `i`.
+If the rows are separated, `n⁻² ∑_{i, i'} d(u_i, u_{i'})² ≥ s² > 0` (the conclusion of
+[OpenAI2026HamiltonianPermanent, Lemma 7.2]), then in the tangent cone at the barycenter `p` of the
+`u_i`, which is a member of the class, the points `x_i = log_p(u_i) / σ`, `σ² = n⁻¹ ∑ d(p, u_i)²`,
+and `Z_{ℓ, v} = log_p(z_{ℓ, v})` satisfy (`Cslib.CAT0.HadamardClass.exists_score`):
+
+* the `x_i` are centered and `∑_i |x_i|² = n`;
+* `d(Z_{ℓ, 0}, Z_{ℓ, 1}) ≤ d(z_{ℓ, 0}, z_{ℓ, 1})`, and `|Z_{ℓ, v}| ≤ D` if the `z` have diameter
+  at most `D`;
+* the expected score is large: `∑_ℓ q_ℓ ∑_i ⟨x_i, Z_{ℓ, b_ℓ(i)}⟩ ≥ n σ ≥ n s / 2`.
+
+The logarithm preserves distances to `p` and contracts pairwise distances. The variance
+inequality of the barycenter `u_i` at `p` gives `∑_ℓ q_ℓ ⟨log u_i, log z_{ℓ, b_ℓ(i)}⟩ ≥ d(p, u_i)²`,
+and the triangle inequality gives `σ ≥ s / 2`.
+
 ## Main definitions
 
 * `Cslib.CAT0.ProductClass`: a Hadamard class closed under finite `ℓ²` products.
 * `Cslib.CAT0.BarycentricSeparation`: the separation hypothesis with explicit constants.
+* `Cslib.CAT0.IsBalanced`: the quarter-size condition on both fibers.
 
 ## Main results
 
 * `Cslib.CAT0.ProductClass.exists_lampCertificate_of_barycentricSeparation`.
+* `Cslib.CAT0.IsBalanced.translate`: balance is preserved by a cyclic shift.
+* `Cslib.CAT0.HadamardClass.exists_score`: the expected score from separated row barycenters.
 
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Theorem 7.1 and
   Lemma 7.2][OpenAI2026HamiltonianPermanent]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Theorem 7.1
+  ][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
+
+section
+
+open Finset
+
+namespace Cslib.CAT0
+
+/-- A layout of `n` rows is *balanced* if it takes each value on at least `n / 4` rows. -/
+@[expose] def IsBalanced {n : ℕ} (b : Fin n → Bool) : Prop :=
+  ∀ v, (n : ℝ) / 4 ≤ #{i | b i = v}
+
+/-- A cyclic translate of a balanced layout is balanced. -/
+theorem IsBalanced.translate {n : ℕ} [NeZero n] {b : Fin n → Bool} (hb : IsBalanced b)
+    (t : Fin n) : IsBalanced fun i => b (i + t) := by
+  intro v
+  have h : #{i | b (i + t) = v} = #{i | b i = v} :=
+    Finset.card_equiv (Equiv.addRight t) fun i => by simp
+  rw [h]
+  exact hb v
+
+end Cslib.CAT0
+
+end
+
+/-! ### From barycenters to directions -/
+
+section
+
+open Finset
+
+namespace Cslib.CAT0
+
+namespace HadamardClass
+
+variable (M : HadamardClass)
+
+/-- **From barycenters to directions** [OpenAI2026HamiltonianPermanent, proof of Theorem 7.1]:
+separated row barycenters give, in the tangent cone at their barycenter, centered rows with
+`∑ |x_i|² = n`, suppliers with the same distance and radius bounds, and expected score at least
+`n s / 2`. -/
+theorem exists_score {Y : Type} [MetricSpace Y] (hY : M.Mem Y) {n : ℕ} (hn : 0 < n)
+    {ι : Type*} [Fintype ι] (b : ι → Fin n → Bool) (q : ι → ℝ) (hq : ∀ ℓ, 0 ≤ q ℓ)
+    (hq1 : ∑ ℓ, q ℓ = 1)
+    (z : ι → Bool → Y) (u : Fin n → Y)
+    (hu : ∀ i, IsBarycenter q (fun ℓ => z ℓ (b ℓ i)) (u i))
+    {s : ℝ} (hs : 0 < s) (hsep : s ^ 2 ≤ (∑ i, ∑ i', dist (u i) (u i') ^ 2) / (n : ℝ) ^ 2)
+    {D : ℝ} (hD : ∀ ℓ v ℓ' v', dist (z ℓ v) (z ℓ' v') ≤ D) :
+    ∃ (C : Type) (_ : MetricSpace C) (K : EuclideanCone C) (x : Fin n → C)
+      (Z : ι → Bool → C), M.Mem C ∧ K.Centered x ∧ ∑ i, dist K.tip (x i) ^ 2 = n ∧
+      (∀ ℓ, dist (Z ℓ false) (Z ℓ true) ≤ dist (z ℓ false) (z ℓ true)) ∧
+      (∀ ℓ v, dist K.tip (Z ℓ v) ≤ D) ∧
+      n * s / 2 ≤ ∑ ℓ, q ℓ * ∑ i, pairing K.tip (x i) (Z ℓ (b ℓ i)) := by
+  have := M.cat0 Y hY
+  have : Nonempty Y := ⟨u ⟨0, hn⟩⟩
+  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+  obtain ⟨p, hp⟩ := exists_isBarycenter (fun _ : Fin n => (1 : ℝ)) (fun _ => zero_le_one) u
+  set V := ∑ i, dist p (u i) ^ 2
+  -- the spread `σ² = V / n` is at least `s² / 4`
+  have hV : (n : ℝ) * s ^ 2 ≤ 4 * V := by
+    have hpair : ∑ i, ∑ i', dist (u i) (u i') ^ 2 ≤ 4 * n * V := by
+      have h := sum_le_sum fun i (_ : i ∈ univ) => sum_le_sum fun i' (_ : i' ∈ univ) =>
+        dist_sq_le_two_mul_add_sq p (u i) (u i')
+      simp only [mul_add, sum_add_distrib, ← mul_sum, sum_const, card_univ, Fintype.card_fin,
+        nsmul_eq_mul] at h
+      linarith
+    rw [le_div_iff₀ (by positivity)] at hsep
+    nlinarith
+  have hVpos : 0 < V := by nlinarith [mul_pos hn' (pow_pos hs 2)]
+  set σ := Real.sqrt (V / n)
+  have hσ2 : σ ^ 2 = V / n := Real.sq_sqrt (div_nonneg hVpos.le hn'.le)
+  have hsσ : s / 2 ≤ σ := (Real.sqrt_sq (half_pos hs).le).symm ▸
+    Real.sqrt_le_sqrt ((le_div_iff₀ hn').2 (by nlinarith))
+  have hσ : 0 < σ := by linarith
+  obtain ⟨T, hC⟩ := M.exists_tangentCone hY p
+  let K := T.cone
+  let log := T.log
+  have hinv : 0 ≤ 1 / σ := by positivity
+  refine ⟨T.C, inferInstance, K, fun i => K.dilate (1 / σ) (log (u i)), fun ℓ v => log (z ℓ v),
+    hC, fun w => ?_, ?_, fun ℓ => T.dist_log_le _ _, fun ℓ v => ?_, ?_⟩
+  · simp only [K.pairing_dilate_right hinv, ← mul_sum]
+    exact mul_nonpos_of_nonneg_of_nonpos hinv (T.centered u hp w)
+  · simp only [K.dist_tip_dilate hinv, log, K, T.dist_tip_log, mul_pow, ← mul_sum]
+    change (1 / σ) ^ 2 * V = n
+    rw [div_pow, one_pow, hσ2]
+    field_simp [hVpos.ne']
+  · rw [show dist K.tip (log (z ℓ v)) = dist p (z ℓ v) from T.dist_tip_log _, dist_comm]
+    exact hp.dist_le (fun _ => zero_le_one) (by simpa using hn') (z ℓ v) fun i =>
+      (hu i).dist_le hq (hq1.symm ▸ one_pos) (z ℓ v) fun ℓ' => hD ℓ v ℓ' _
+  · have hrow (i : Fin n) : dist p (u i) ^ 2 ≤
+        ∑ ℓ, q ℓ * pairing K.tip (log (u i)) (log (z ℓ (b ℓ i))) := by
+      have hb := hu i p
+      have e : ∑ ℓ, q ℓ * pairing p (u i) (z ℓ (b ℓ i)) =
+          (dist p (u i) ^ 2 * ∑ ℓ, q ℓ + ∑ ℓ, q ℓ * dist p (z ℓ (b ℓ i)) ^ 2 -
+            ∑ ℓ, q ℓ * dist (u i) (z ℓ (b ℓ i)) ^ 2) / 2 := by
+        simp only [pairing]
+        sum_ring
+      rw [hq1, one_mul] at hb
+      rw [hq1, mul_one] at e
+      exact (by linarith : dist p (u i) ^ 2 ≤ _).trans <| sum_le_sum fun ℓ _ =>
+        mul_le_mul_of_nonneg_left (T.pairing_le_pairing_log (u i) (z ℓ (b ℓ i))) (hq ℓ)
+    calc (n : ℝ) * s / 2 ≤ n * σ := by nlinarith
+      _ = 1 / σ * V := by
+          rw [show V = σ ^ 2 * n from (div_eq_iff hn'.ne').mp hσ2.symm]
+          field_simp
+      _ ≤ 1 / σ * ∑ i, ∑ ℓ, q ℓ * pairing K.tip (log (u i)) (log (z ℓ (b ℓ i))) :=
+          mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => hrow i) hinv
+      _ = ∑ ℓ, q ℓ * ∑ i, pairing K.tip (K.dilate (1 / σ) (log (u i))) (log (z ℓ (b ℓ i))) := by
+          sum_ring [K.pairing_dilate_left hinv]
+
+end HadamardClass
+
+end Cslib.CAT0
+
+end
+
+/-! ### The binary lamp certificate from barycentric separation -/
+
+section
 
 open Finset Real
 
@@ -144,33 +293,25 @@ private theorem exists_mix_of_forall {ι : Type*} [Fintype ι] [Nonempty ι] {S 
   have hopen (σ : S) : IsOpen (U σ) :=
     isOpen_lt continuous_const (continuous_finsetSum _ fun ℓ _ =>
       ((continuous_apply ℓ).comp hw).mul continuous_const)
-  have hcover : Set.univ ⊆ ⋃ σ, U σ := fun q _ => by
-    obtain ⟨σ, hσ⟩ := h q
-    exact Set.mem_iUnion.2 ⟨σ, lt_of_lt_of_le hvv hσ⟩
-  obtain ⟨t, ht⟩ := isCompact_univ.elim_finite_subcover U hopen hcover
-  have hmem (q : Convexity.StdSimplex ℝ ι) : ∃ σ ∈ t, v' < ∑ ℓ, q.weights ℓ * s σ ℓ := by
-    obtain ⟨σ, hσ, hq⟩ := Set.mem_iUnion₂.1 (ht (Set.mem_univ q))
-    exact ⟨σ, hσ, hq⟩
-  have hne : Nonempty t := by
-    obtain ⟨ℓ₀⟩ := ‹Nonempty ι›
-    obtain ⟨σ, hσ, -⟩ := hmem (.single ℓ₀)
-    exact ⟨⟨σ, hσ⟩⟩
+  obtain ⟨t, ht⟩ := isCompact_univ.elim_finite_subcover U hopen fun q _ =>
+    Set.mem_iUnion.2 (let ⟨σ, hσ⟩ := h q; ⟨σ, hvv.trans_le hσ⟩)
+  have hmem (q : Convexity.StdSimplex ℝ ι) := Set.mem_iUnion₂.1 (ht (Set.mem_univ q))
+  have hne : Nonempty t :=
+    let ⟨ℓ₀⟩ := ‹Nonempty ι›
+    let ⟨σ, hσ, _⟩ := hmem (.single ℓ₀)
+    ⟨⟨σ, hσ⟩⟩
   obtain ⟨p, hp⟩ := Convexity.StdSimplex.exists_forall_sum_le_of_forall_exists_sum_le
     (K := ℝ) (I := t) (J := ι) (fun σ ℓ => -s σ ℓ) (c := -v') fun q => by
       obtain ⟨σ, hσ, hq⟩ := hmem q
-      refine ⟨⟨σ, hσ⟩, ?_⟩
-      simp only [mul_neg, sum_neg_distrib, neg_le_neg_iff]
-      exact hq.le
+      exact ⟨⟨σ, hσ⟩, by simpa only [mul_neg, sum_neg_distrib, neg_le_neg_iff] using hq.le⟩
   let e := Fintype.equivFin t
   refine ⟨Fintype.card t, fun k => (e.symm k).val, fun k => p.weights (e.symm k),
-    fun k => p.weights_nonneg _, ?_, fun ℓ => ?_⟩
-  · rw [e.symm.sum_comp fun i => p.weights i]
-    have := p.total
-    rwa [Finsupp.sum_fintype _ _ fun _ => rfl] at this
-  · have := hp ℓ
-    simp only [mul_neg, sum_neg_distrib, neg_le_neg_iff] at this
-    rw [e.symm.sum_comp fun i => p.weights i * s i.val ℓ]
-    exact this
+    fun k => p.weights_nonneg _,
+    (e.symm.sum_comp fun i => p.weights i).trans
+      ((Finsupp.sum_fintype _ _ fun _ => rfl).symm.trans p.total),
+    fun ℓ => by
+      rw [e.symm.sum_comp fun i => p.weights i * s i.val ℓ]
+      simpa only [mul_neg, sum_neg_distrib, neg_le_neg_iff] using hp ℓ⟩
 
 namespace LampConfig
 
@@ -187,50 +328,47 @@ private theorem mix_centered {κ : Type} [Fintype κ] (c : κ → LampConfig M.t
   simp only [(c k).K.pairing_dilate_right (sqrt_nonneg _), ← Finset.mul_sum]
   exact mul_nonpos_of_nonneg_of_nonpos (sqrt_nonneg _) ((c k).centered (y k))
 
+private theorem dist_piLp_dilate_le {κ : Type} [Fintype κ]
+    {Y : κ → Type} [∀ k, MetricSpace (Y k)] (K : ∀ k, EuclideanCone (Y k))
+    {w : κ → ℝ} (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) {R : ℝ} (hR : 0 ≤ R)
+    {a b : ∀ k, Y k} (hab : ∀ k, dist (a k) (b k) ≤ R) :
+    dist (WithLp.toLp 2 fun k => (K k).dilate (√(w k)) (a k))
+      (WithLp.toLp 2 fun k => (K k).dilate (√(w k)) (b k)) ≤ R := by
+  refine (pow_le_pow_iff_left₀ dist_nonneg hR two_ne_zero).1 ?_
+  rw [PiLp.dist_sq_eq_sum]
+  calc ∑ k, dist ((K k).dilate (√(w k)) (a k)) ((K k).dilate (√(w k)) (b k)) ^ 2
+      = ∑ k, w k * dist (a k) (b k) ^ 2 := Finset.sum_congr rfl fun k _ => by
+          rw [(K k).dist_dilate_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
+    _ ≤ ∑ k, w k * R ^ 2 := Finset.sum_le_sum fun k _ =>
+          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ dist_nonneg (hab k) 2) (hw k)
+    _ = R ^ 2 := by rw [← Finset.sum_mul, hw1, one_mul]
+
 private theorem mix_norm_sq {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
     (w : κ → ℝ) (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) :
     ∑ i, dist (EuclideanCone.piFamily fun k => (c k).K).tip
       (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 = n := by
   simp only [EuclideanCone.dist_piFamily_tip_sq]
   change ∑ i, ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 = n
-  have hk (i : Fin n) (k : κ) : dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 =
-      w k * dist (c k).K.tip ((c k).x i) ^ 2 := by
-    rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
-  simp only [hk]
+  simp only [fun k i => (c k).K.dist_tip_dilate (sqrt_nonneg (w k)) ((c k).x i), mul_pow,
+    fun k => sq_sqrt (hw k)]
   rw [Finset.sum_comm]
   simp only [← Finset.mul_sum, (c _).norm_sq, ← Finset.sum_mul, hw1, one_mul]
 
 private theorem mix_close {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
     (w : κ → ℝ) (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) (ℓ : ι) :
     dist (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ false))
-      (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ≤ 1 := by
-  refine (pow_le_pow_iff_left₀ dist_nonneg zero_le_one two_ne_zero).1 ?_
-  rw [PiLp.dist_sq_eq_sum, one_pow]
-  change ∑ k, dist ((c k).K.dilate (√(w k)) ((c k).Z ℓ false))
-    ((c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ^ 2 ≤ 1
-  calc ∑ k, dist ((c k).K.dilate (√(w k)) ((c k).Z ℓ false))
-        ((c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ^ 2
-      = ∑ k, w k * dist ((c k).Z ℓ false) ((c k).Z ℓ true) ^ 2 := by
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [(c k).K.dist_dilate_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
-    _ ≤ ∑ k, w k * 1 := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
-        (pow_le_one₀ dist_nonneg ((c k).close ℓ)) (hw k)
-    _ = 1 := by simp [hw1]
+      (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ≤ 1 :=
+  dist_piLp_dilate_le (fun k => (c k).K) hw hw1 zero_le_one fun k => (c k).close ℓ
 
 private theorem mix_radius {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
     (w : κ → ℝ) (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) (hD : 0 ≤ D) (ℓ : ι) (v : Bool) :
     dist (EuclideanCone.piFamily fun k => (c k).K).tip
       (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ≤ D := by
-  refine (pow_le_pow_iff_left₀ dist_nonneg hD two_ne_zero).1 ?_
-  rw [EuclideanCone.dist_piFamily_tip_sq]
-  change ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ^ 2 ≤ D ^ 2
-  calc ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ^ 2
-      = ∑ k, w k * dist (c k).K.tip ((c k).Z ℓ v) ^ 2 := by
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
-    _ ≤ ∑ k, w k * D ^ 2 := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
-        (pow_le_pow_left₀ dist_nonneg ((c k).radius ℓ v) 2) (hw k)
-    _ = D ^ 2 := by rw [← Finset.sum_mul, hw1, one_mul]
+  have htip : (EuclideanCone.piFamily fun k => (c k).K).tip =
+      WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) (c k).K.tip :=
+    congrArg (WithLp.toLp 2) <| funext fun k => eq_of_dist_eq_zero <| by
+      rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), dist_self, mul_zero]
+  exact htip ▸ dist_piLp_dilate_le (fun k => (c k).K) hw hw1 hD fun k => (c k).radius ℓ v
 
 /-- **The weighted product** of finitely many configurations: the `ℓ²` product of their cones,
 with the points of the factor `k` dilated by `√w_k`. -/
@@ -278,39 +416,21 @@ private theorem symmetrize [NeZero n] (c : LampConfig M.toHadamardClass n (ι ×
     fun i => c.K.symmetrize fun t => c.x (i + t), fun ℓ u => c.K.symmetrize fun t => c.Z (ℓ, -t) u,
     M.pi (Fin n) _ fun _ => c.mem, fun i => c.K.symmetrize_unit c.x c.norm_sq i,
     c.K.centered_symmetrize c.x c.centered, fun ℓ => ?_, fun ℓ u => ?_, fun ℓ => ?_⟩
-  · -- the suppliers stay close
-    have hsq : √(n : ℝ) ^ 2 = n := sq_sqrt hn.le
-    have hs : 0 < √(n : ℝ) := sqrt_pos.2 hn
-    change dist ((c.K.pi (Fin n)).dilate (√(n : ℝ))⁻¹ (WithLp.toLp 2 fun t => c.Z (ℓ, -t) false))
-      ((c.K.pi (Fin n)).dilate (√(n : ℝ))⁻¹ (WithLp.toLp 2 fun t => c.Z (ℓ, -t) true)) ≤ 1
-    rw [(c.K.pi (Fin n)).dist_dilate_dilate (inv_nonneg.2 hs.le)]
-    have hd : dist (WithLp.toLp 2 fun t => c.Z (ℓ, -t) false)
-        (WithLp.toLp 2 fun t => c.Z (ℓ, -t) true) ≤ √(n : ℝ) := by
-      refine (pow_le_pow_iff_left₀ dist_nonneg hs.le two_ne_zero).1 ?_
-      rw [PiLp.dist_sq_eq_sum, hsq]
-      calc ∑ t, dist (c.Z (ℓ, -t) false) (c.Z (ℓ, -t) true) ^ 2 ≤ ∑ _t : Fin n, (1 : ℝ) :=
-            Finset.sum_le_sum fun t _ => pow_le_one₀ dist_nonneg (c.close _)
-        _ = n := by simp
-    calc (√(n : ℝ))⁻¹ * dist (WithLp.toLp 2 fun t => c.Z (ℓ, -t) false)
-          (WithLp.toLp 2 fun t => c.Z (ℓ, -t) true) ≤ (√(n : ℝ))⁻¹ * √(n : ℝ) :=
-          mul_le_mul_of_nonneg_left hd (inv_nonneg.2 hs.le)
-      _ = 1 := inv_mul_cancel₀ hs.ne'
-  · -- the radius
-    refine (pow_le_pow_iff_left₀ dist_nonneg hD two_ne_zero).1 ?_
-    exact c.K.symmetrize_norm_sq_le _ fun t => pow_le_pow_left₀ dist_nonneg (c.radius _ u) 2
-  · -- every layout scores
-    simp only [c.K.pairing_symmetrize, ← Finset.sum_div]
+  · simpa only [EuclideanCone.symmetrize, EuclideanCone.pi, EuclideanCone.piFamily,
+      ← Real.sqrt_inv] using dist_piLp_dilate_le (fun _ : Fin n => c.K) (w := fun _ => (n : ℝ)⁻¹)
+      (fun _ => inv_nonneg.2 hn.le) (by simp [hn.ne']) zero_le_one fun t => c.close (ℓ, -t)
+  · exact (pow_le_pow_iff_left₀ dist_nonneg hD two_ne_zero).1 <|
+      c.K.symmetrize_norm_sq_le _ fun t => pow_le_pow_left₀ dist_nonneg (c.radius _ u) 2
+  · simp only [c.K.pairing_symmetrize, ← Finset.sum_div]
     rw [le_div_iff₀ hn, Finset.sum_comm]
     have ht (t : Fin n) : ∑ i, pairing c.K.tip (c.x (i + t)) (c.Z (ℓ, -t) (b ℓ i)) =
         c.score (fun p i => b p.1 (i + p.2)) (ℓ, -t) := by
-      rw [score]
-      have e := Equiv.sum_comp (Equiv.addRight t)
-        fun k => pairing c.K.tip (c.x k) (c.Z (ℓ, -t) (b ℓ (k + -t)))
-      simp only [Equiv.coe_addRight, add_neg_cancel_right] at e
-      exact e
+      simpa only [score, Equiv.coe_addRight, add_neg_cancel_right] using
+        Equiv.sum_comp (Equiv.addRight t)
+          fun k => pairing c.K.tip (c.x k) (c.Z (ℓ, -t) (b ℓ (k + -t)))
     simp only [ht]
-    calc v * n = ∑ _t : Fin n, v := by simp [mul_comm]
-      _ ≤ _ := Finset.sum_le_sum fun t _ => hv ℓ (-t)
+    exact (by simp [mul_comm] : v * n = ∑ _t : Fin n, v).trans_le <|
+      Finset.sum_le_sum fun t _ => hv ℓ (-t)
 
 end LampConfig
 
@@ -336,16 +456,13 @@ theorem ProductClass.exists_lampCertificate_of_barycentricSeparation (M : Produc
   have : Nonempty (Fin (Fintype.card ι)) := ⟨e (Classical.arbitrary ι)⟩
   have hn0 : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   set m := logb 2 (n : ℝ) with hm
-  have hm1 : 1 ≤ m := by
-    rw [hm, Real.le_logb_iff_rpow_le one_lt_two hn0]
-    norm_num
-    exact_mod_cast hn
+  have hm1 : 1 ≤ m := (Real.le_logb_iff_rpow_le one_lt_two hn0).2 <| by
+    simpa using (show (2 : ℝ) ≤ n by exact_mod_cast hn)
   have hm0 : 0 < √m := sqrt_pos.2 (by linarith)
   -- the translates (reindexed onto `Fin (Fintype.card ι) : Type`)
   let b₀ : Fin (Fintype.card ι) → Fin n → Bool := b ∘ e.symm
-  set b' : Fin (Fintype.card ι) × Fin n → Fin n → Bool := fun p i => b₀ p.1 (i + p.2) with hb'def
-  have hb' : ∀ p, IsBalanced (b' p) := fun p => (hb (e.symm p.1)).translate p.2
-  set D := C * √(2 * m + logb 2 (Fintype.card ι)) with hD
+  set b' : Fin (Fintype.card ι) × Fin n → Fin n → Bool := fun p i => b₀ p.1 (i + p.2)
+  set D := C * √(2 * m + logb 2 (Fintype.card ι))
   have hcard : logb 2 (n : ℝ) + logb 2 (Fintype.card (Fin (Fintype.card ι) × Fin n)) =
       2 * m + logb 2 (Fintype.card ι) := by
     have hι : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
@@ -359,12 +476,10 @@ theorem ProductClass.exists_lampCertificate_of_barycentricSeparation (M : Produc
   have hcfg (q : Convexity.StdSimplex ℝ (Fin (Fintype.card ι) × Fin n)) :
       ∃ σ : LampConfig M.toHadamardClass n (Fin (Fintype.card ι) × Fin n) D,
         n * s / 2 ≤ ∑ p, q.weights p * σ.score b' p := by
-    have hq1 : ∑ p, q.weights p = 1 := by
-      have := q.total
-      rwa [Finsupp.sum_fintype _ _ fun _ => rfl] at this
+    have hq1 : ∑ p, q.weights p = 1 := (Finsupp.sum_fintype _ _ fun _ => rfl).symm.trans q.total
     obtain ⟨Y, _, z, u, hY, hz1, hzD, hu, hsep⟩ :=
-      h n (Fin (Fintype.card ι) × Fin n) hn b' hb' (fun p => q.weights p)
-        (fun p => q.weights_nonneg p) hq1
+      h n (Fin (Fintype.card ι) × Fin n) hn b' (fun p => (hb (e.symm p.1)).translate p.2)
+        (fun p => q.weights p) (fun p => q.weights_nonneg p) hq1
     rw [hcard] at hzD
     obtain ⟨Cn, _, K, x, Z, hCn, hcent, hnorm, hZ1, hZD, hscore⟩ :=
       M.toHadamardClass.exists_score hY (by omega) b' (fun p => q.weights p)
@@ -374,15 +489,16 @@ theorem ProductClass.exists_lampCertificate_of_barycentricSeparation (M : Produc
   obtain ⟨k, σ, w, hw, hw1, hmix⟩ := exists_mix_of_forall
     (fun (σ : LampConfig M.toHadamardClass n (Fin (Fintype.card ι) × Fin n) D) p => σ.score b' p)
     (v := n * s / 2) (v' := n * s / 4) (by nlinarith) hcfg
-  set mixed := LampConfig.mix σ w hw hw1 hD0
-  have hscore (ℓ : Fin (Fintype.card ι)) (t : Fin n) : n * s / 4 ≤ mixed.score b' (ℓ, t) := by
-    rw [LampConfig.score_mix]
-    exact hmix (ℓ, t)
   obtain ⟨Y, _, K, x, Z, hY, hunit, hcent, hclose, hrad, hsc⟩ :=
-    mixed.symmetrize hD0 b₀ hscore
+    (LampConfig.mix σ w hw hw1 hD0).symmetrize hD0 b₀ fun ℓ t =>
+      (LampConfig.score_mix σ w hw hw1 hD0 b' (ℓ, t)).symm ▸ hmix (ℓ, t)
   refine ⟨Y, inferInstance, K, x, fun ℓ => Z (e ℓ), hY, hunit, hcent, fun ℓ => hclose (e ℓ),
     fun ℓ => hrad (e ℓ), fun ℓ => ?_⟩
-  calc c * n / (4 * √m) = n * s / 4 := by rw [hs]; field_simp
+  calc c * n / (4 * √m) = n * s / 4 := by
+        rw [hs]
+        field_simp
     _ ≤ _ := by simpa [b₀] using hsc (e ℓ)
 
 end Cslib.CAT0
+
+end

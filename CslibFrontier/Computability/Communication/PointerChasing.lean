@@ -13,10 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -76,7 +73,7 @@ two-party communication complexity of `k`-pointer chasing [Viola2025, Theorem 1,
   (September 10, 2025 revision, Theorem 1, pp. 1–2).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -84,7 +81,7 @@ namespace Cslib.Communication
 
 /-- Follow `k` pointers starting at `a p₀`, alternating between arrays `a` and `b`:
 `chaseFrom p₀ 0 a b = a p₀` and `chaseFrom p₀ (k + 1) a b = chaseFrom (a p₀) k b a`. -/
-def chaseFrom {n : ℕ} (p₀ : Fin n) : ℕ → (Fin n → Fin n) → (Fin n → Fin n) → Fin n
+@[expose] def chaseFrom {n : ℕ} (p₀ : Fin n) : ℕ → (Fin n → Fin n) → (Fin n → Fin n) → Fin n
   | 0, a, _ => a p₀
   | k + 1, a, b => chaseFrom (a p₀) k b a
 
@@ -97,7 +94,7 @@ theorem chaseFrom_succ {n : ℕ} (p₀ : Fin n) (k : ℕ) (a b : Fin n → Fin n
     chaseFrom p₀ (k + 1) a b = chaseFrom (a p₀) k b a := rfl
 
 /-- Follow `k` pointers starting at `a 0`, visiting `a 0`, `b (a 0)`, `a (b (a 0))`, … -/
-def chase {n : ℕ} (hn : 0 < n) (k : ℕ) (a b : Fin n → Fin n) : Fin n :=
+@[expose] def chase {n : ℕ} (hn : 0 < n) (k : ℕ) (a b : Fin n → Fin n) : Fin n :=
   chaseFrom ⟨0, hn⟩ k a b
 
 @[simp]
@@ -105,7 +102,7 @@ theorem chase_zero {n : ℕ} (hn : 0 < n) (a b : Fin n → Fin n) :
     chase hn 0 a b = a ⟨0, hn⟩ := rfl
 
 /-- Least-significant bit `Nat.testBit v.val 0` of a pointer `v : Fin n`. -/
-def firstBit {n : ℕ} (v : Fin n) : Bool :=
+@[expose] def firstBit {n : ℕ} (v : Fin n) : Bool :=
   Nat.testBit v.val 0
 
 /-- For every even `n`, the least-significant bit `firstBit` is balanced on `Fin n`. -/
@@ -135,7 +132,7 @@ theorem isBalanced_firstBit {n : ℕ} (heven : Even n) :
         simp [hflip, hw], hinv w⟩)
 
 /-- The `k`-pointer-chasing function starting at `a p₀` with output predicate `f`. -/
-def pointerChasingFrom {n : ℕ} (f : Fin n → Bool) (p₀ : Fin n) (k : ℕ)
+@[expose] def pointerChasingFrom {n : ℕ} (f : Fin n → Bool) (p₀ : Fin n) (k : ℕ)
     (a b : Fin n → Fin n) : Bool :=
   f (chaseFrom p₀ k a b)
 
@@ -149,7 +146,7 @@ theorem pointerChasingFrom_succ {n : ℕ} (f : Fin n → Bool) (p₀ : Fin n) (k
     pointerChasingFrom f p₀ (k + 1) a b = pointerChasingFrom f (a p₀) k b a := rfl
 
 /-- The `k`-pointer-chasing function starting at `a 0` with output predicate `f`. -/
-def pointerChasing {n : ℕ} (f : Fin n → Bool) (hn : 0 < n) (k : ℕ)
+@[expose] def pointerChasing {n : ℕ} (f : Fin n → Bool) (hn : 0 < n) (k : ℕ)
     (a b : Fin n → Fin n) : Bool :=
   f (chase hn k a b)
 
@@ -157,7 +154,7 @@ def pointerChasing {n : ℕ} (f : Fin n → Bool) (hn : 0 < n) (k : ℕ)
 
 /-- A set of arrays `A ⊆ (ι → α)` has fixed coordinates `F` if every `i ∈ F` takes a single common
 value across all `a ∈ A` [Viola2025, Theorem 1(1)]. -/
-def IsFixedOn {ι α : Type*} (A : Finset (ι → α)) (F : Finset ι) : Prop :=
+@[expose] def IsFixedOn {ι α : Type*} (A : Finset (ι → α)) (F : Finset ι) : Prop :=
   ∀ i ∈ F, ∃ v : α, ∀ a ∈ A, a i = v
 
 private theorem IsFixedOn.mono {ι α : Type*} {A A' : Finset (ι → α)} {F F' : Finset ι}
@@ -179,12 +176,13 @@ private theorem IsFixedOn.insert_filter {ι α : Type*} [DecidableEq ι] [Decida
 
 /-- Unfixed density `|A| / |α| ^ (|ι| - |F|)` of `A ⊆ (ι → α)` relative to a set `F` of fixed
 coordinates [Viola2025, Theorem 1(2)]. -/
-noncomputable def unfixedDensity {ι α : Type*} [Fintype ι] [Fintype α]
+@[expose] noncomputable def unfixedDensity {ι α : Type*} [Fintype ι] [Fintype α]
     (A : Finset (ι → α)) (F : Finset ι) : ℝ :=
   (A.card : ℝ) / (Fintype.card α : ℝ) ^ (Fintype.card ι - F.card)
 
 /-- Coordinate `i` is alive in `A` if `A` is nonempty and every value `v : α` appears at `a i` with
 strict uniform probability `|{a ∈ A | a i = v}| / |A| < 2 / |α|` [Viola2025, Theorem 1(3)]. -/
+@[expose]
 def IsAlive {ι α : Type*} [Fintype α] [DecidableEq α] (A : Finset (ι → α)) (i : ι) : Prop :=
   A.Nonempty ∧
     ∀ v : α, ((A.filter fun a ↦ a i = v).card : ℝ) / (A.card : ℝ) < 2 / (Fintype.card α : ℝ)
@@ -456,10 +454,9 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
     have hstep : (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B'.card) =
         (2 : ℝ) ^ (F_B'.card - F_B.card) *
           (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) := by
-      rw [← Real.rpow_natCast (2 : ℝ) (F_B'.card - F_B.card), ← Real.rpow_add two_pos]
-      congr 1
-      rw [Nat.cast_sub (Finset.card_le_card hFB_sub)]
-      ring
+      have : ((F_B'.card - F_B.card : ℕ) : ℝ) = F_B'.card - F_B.card :=
+        Nat.cast_sub (Finset.card_le_card hFB_sub)
+      real_log
     exact (hstep ▸ mul_le_mul_of_nonneg_left hB₀_dens (by positivity)).trans hB'_grow
   have hFB'_le : (F_B'.card : ℝ) ≤ (n : ℝ) / 4 := by
     have hle1 := (hB'_dens.trans (unfixedDensity_le_one hfixB')).trans_eq (Real.rpow_zero 2).symm
@@ -494,12 +491,9 @@ private theorem bob_fiber_density_ge {n : ℕ} (hn : 2 ≤ n)
     nlinarith
   have hexp : (2 : ℝ) ^ ((need₁ : ℝ) - (n : ℝ) / 4 + (insert p₀ F_A).card) ≤
       (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card) / 2 := by
-    have hdiv : (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card) / 2 =
-        (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card - 1) := by
-      rw [Real.rpow_sub two_pos, Real.rpow_one]
-    rw [hdiv]
-    refine two_rpow_le_of_le ?_
-    cast_linarith
+    have : (2 : ℝ) + need₁ ≤ need₂ := by exact_mod_cast hneed
+    rw [hins]
+    real_log
   exact hexp.trans ((div_le_div_of_nonneg_right hdensA zero_le_two).trans hhalf)
 
 /-- **Two-sided round-elimination impossibility** (generalizing [Viola2025, Theorem 1] to allow

@@ -7,9 +7,9 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
+import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 
 /-!
 # Literal edge positions of appended-scope occurrences
@@ -48,7 +48,7 @@ theorem incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr {Rel V : Type} [Decidab
       List.length_ofFn]
     omega
   have he : (F ++ [Constraint.mk r (List.ofFn scope)]).occurrences[F.occurrences.length + j.val] =
-      (F.length, j.val, scope j) := by
+      ⟨F.length, j.val, scope j⟩ := by
     simp only [occurrences_append_scope, List.getElem_append_right (Nat.le_add_right _ _),
       Nat.add_sub_cancel_left, List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn,
       Nat.zero_add, Fin.eta]
@@ -64,8 +64,9 @@ theorem incidenceEdgeIndex_appendScopeOccurrenceEquiv_inr {Rel V : Type} [Decida
       F.occurrences.length + j.val := by
   have h := incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr F r scope.get j
   unfold incidenceEdgeIndex at h ⊢
-  rw [record_appendOfFnOccurrenceEquiv_inr] at h
+  rw [record_appendOfFnOccurrenceEquiv_inr,
+    show List.ofFn scope.get = scope from List.ofFn_getElem] at h
   rw [record_appendScopeOccurrenceEquiv_inr]
-  simpa only [show List.ofFn scope.get = scope from List.ofFn_getElem, List.get_eq_getElem] using h
+  exact h
 
 end Cslib.Complexity.CSP

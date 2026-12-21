@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
@@ -89,17 +90,15 @@ theorem exists_injOn_linearHash {S : Finset ℕ} (hS : S ⊆ range q) (hp : #S.o
     ∃ u ∈ linearHash p q, Set.InjOn u S := by
   classical
   by_contra! h
-  have hcover : (univ : Finset (Fin (Nat.log p q + 1) → ZMod p)) ⊆ S.offDiag.biUnion fun xy =>
-      {a | a ⬝ᵥ (digitVec p q xy.1 - digitVec p q xy.2) = 0} := fun a _ => by
-    have ha := h _ (mem_image_of_mem _ (mem_univ a))
-    simp only [Set.InjOn, not_forall] at ha
-    obtain ⟨x, hx, y, hy, hxy, hne⟩ := ha
-    exact mem_biUnion.2 ⟨(x, y), mem_offDiag.2 ⟨hx, hy, hne⟩, by
-      simpa [dotProduct_sub, sub_eq_zero] using ZMod.val_injective _ hxy⟩
   have hle : p * #(univ : Finset (Fin (Nat.log p q + 1) → ZMod p)) ≤
       #S.offDiag * #(univ : Finset (Fin (Nat.log p q + 1) → ZMod p)) :=
     calc _ ≤ p * ∑ xy ∈ S.offDiag, #{a | a ⬝ᵥ (digitVec p q xy.1 - digitVec p q xy.2) = 0} :=
-          Nat.mul_le_mul_left _ ((card_le_card hcover).trans card_biUnion_le)
+          Nat.mul_le_mul_left _ <| card_le_sum_card fun a _ => by
+            have ha := h _ (mem_image_of_mem _ (mem_univ a))
+            simp only [Set.InjOn, not_forall] at ha
+            obtain ⟨x, hx, y, hy, hxy, hne⟩ := ha
+            exact ⟨(x, y), mem_offDiag.2 ⟨hx, hy, hne⟩, by
+              simpa [dotProduct_sub, sub_eq_zero] using ZMod.val_injective _ hxy⟩
       _ = ∑ xy ∈ S.offDiag, p * #{a | a ⬝ᵥ (digitVec p q xy.1 - digitVec p q xy.2) = 0} :=
           mul_sum ..
       _ ≤ ∑ _xy ∈ S.offDiag, #(univ : Finset (Fin (Nat.log p q + 1) → ZMod p)) :=

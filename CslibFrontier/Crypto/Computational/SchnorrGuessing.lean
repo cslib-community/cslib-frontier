@@ -120,8 +120,8 @@ theorem inv_two_pow_le_succProbability_schnorrDirectGame (setup : ℕ → PMF F.
     (k m : ℕ → ℕ) (n : ℕ) (hm : m n ≤ k n) :
     (1 : ℝ≥0) / 2 ^ k n ≤
       Game.succProbability (F.schnorrDirectGame setup k (F.schnorrGuessingImpersonator m) n) := by
-  simpa only [schnorrDirectGame, PMF.monad_bind_eq_bind, PMF.map, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_apply] using
+  simpa only [schnorrDirectGame, directAttack_schnorrWordSigma_eq, PMF.monad_bind_eq_bind,
+    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply] using
     F.inv_two_pow_le_succProbability_bind_guessing (setup n)
       (fun d => (PMF.uniformOfFintype (ZMod (F.order d))).map fun α => α • F.generator d)
       k m n hm

@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Append
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # A best reply that is computable
@@ -306,7 +305,7 @@ variable {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
 stateful prover, by the run of the oracle machine `M` under the clock `fuel a`, then the
 deterministic prover answering every message with the first best reply (`firstBestReply`, with
 `fuel a` rounds to go) is accepted with probability at least that of every prover. -/
-theorem acceptProb_le_firstBestReply {V : α → WordOracleComp Unit Bool}
+theorem acceptProb_le_firstBestReply {V : α → FunctionOracleComp Unit Bool}
     {M : MultiTapePTM k Bool Control Unit} {fuel : α → ℕ}
     (hV : ∀ a (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V a) s =
@@ -354,7 +353,7 @@ proof of `IP ⊆ PSPACE` (`Cslib.Complexity.Interaction.firstBestReply`): by
 `Cslib.Complexity.Interaction.acceptProb_le_firstBestReply` it is accepted at least as often as
 every prover, in particular as the honest one. -/
 theorem exists_bestReply_of_isInteractiveProof {A : Set α}
-    {verifier : α → WordOracleComp Unit Bool} (hppt : IsOraclePPTOn enc encBool verifier)
+    {verifier : α → FunctionOracleComp Unit Bool} (hppt : IsOraclePPTOn enc encBool verifier)
     (hA : IsInteractiveProof verifier A (2 / 3) (1 / 3)) :
     ∃ (bestR : α × (History × List Bool) → List Bool) (c d : ℕ),
       ComputableInPolySpace bestR (encReplyInput enc) encBits ∧
@@ -365,7 +364,7 @@ theorem exists_bestReply_of_isInteractiveProof {A : Set α}
   · exact ⟨fun _ => [], 0, 0, ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const []),
       fun p => isEmptyElim p.1, fun a => isEmptyElim a⟩
   let _ : Inhabited α := Classical.inhabited_of_nonempty hα
-  obtain ⟨_, k, Control, _, M, c, d, hreal⟩ := hppt
+  obtain ⟨k, Control, _, M, c, d, hreal⟩ := hppt.exists_halting_polyClock
   set fuel : α → ℕ := fun a => c * ((enc a).length + 1) ^ d
   have hfuel : ComputableInPolyTime fuel enc encUnary := by
     have hlen : ComputableInPolyTime (fun a => (enc a).length) enc encUnary := by fun_prop
@@ -374,6 +373,8 @@ theorem exists_bestReply_of_isInteractiveProof {A : Set α}
   refine ⟨_, c, d, computableInPolySpace_firstBestReply M hfuel, fun p => ?_, fun a ha => ?_⟩
   · exact BitString.mem_shortWords.mp (Interaction.firstBestReply_mem _ _ _ _ _)
   · obtain ⟨P, hP⟩ := hA.complete a ha
-    exact hP.trans (acceptProb_le_firstBestReply (fun a S oracle s => hreal a S oracle s) a P)
+    exact hP.trans (acceptProb_le_firstBestReply
+      (fun a S oracle s => by simpa only [ProbOracleComp.runWith_map] using (hreal a S oracle s).1)
+      a P)
 
 end Cslib.Complexity

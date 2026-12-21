@@ -19,14 +19,15 @@ its output is always stable for the reported profile, and strategy-proof for the
 misreporting its list, whatever the others report.
 
 Proposer-proposing deferred acceptance is a stable mechanism that is strategy-proof for the
-proposers ([DubinsFreedman1981]; [Roth1982], Theorem 5), and symmetrically receiver-proposing
-deferred acceptance is strategy-proof for the receivers. Roth's impossibility theorem
-([Roth1982], Theorem 3) says that no stable mechanism is strategy-proof for both sides. We prove it
-for three agents on each side, with an explicit market that has exactly two stable matchings: if a
+proposers ([DubinsFreedman1981]; [Roth1982], Theorem 5, locator not verified), and symmetrically
+receiver-proposing deferred acceptance is strategy-proof for the receivers. To support Roth's
+impossibility theorem ([Roth1982], Theorem 3, locator not verified) — proved for every `n ≥ 3`
+alongside the sharp `n ≤ 2` converse in
+`CslibFrontier.Algorithms.Lean.StableMatching.RothImpossibility`
+(`MatchingMechanism.not_isStable_and_strategyProof_of_le`) — this module defines Roth's `3 × 3`
+witness market `MatchingMechanism.rothInstance`, which has exactly two stable matchings: if a
 stable mechanism selects the first, a receiver gains by misreporting, and if it selects the second,
-a proposer gains by misreporting. This single witness establishes the impossibility; the statement
-for every `n ≥ 3` (padding the witness with mutually top-ranked pairs) is not formalized. There is
-no witness with two agents on each side.
+a proposer gains by misreporting.
 
 ## Main definitions
 
@@ -43,13 +44,11 @@ no witness with two agents on each side.
   `MatchingMechanism.isReceiverStrategyProof_receiverDeferredAcceptance`.
 * `MatchingMechanism.rothInstance_isStable_iff`, `MatchingMechanism.rothInstance_receiver_gains`,
   `MatchingMechanism.rothInstance_proposer_gains`: the witness, checked by `decide`.
-* `MatchingMechanism.not_isStable_and_strategyProof`: Roth's impossibility theorem for
-  `MatchingMechanism 3`.
 
 ## References
 
 * [DubinsFreedman1981]
-* [Roth1982]
+* [Roth1982] (internal theorem locators not verified against primary PDF)
 -/
 
 public section
@@ -98,7 +97,7 @@ theorem isStable_receiverDeferredAcceptance : (receiverDeferredAcceptance (n := 
   exact I.isStable_receiverDeferredAcceptance
 
 /-- Deferred acceptance is strategy-proof for the proposers ([DubinsFreedman1981]; [Roth1982],
-Theorem 5). -/
+Theorem 5, locator not verified). -/
 theorem isProposerStrategyProof_deferredAcceptance :
     (deferredAcceptance (n := n)).IsProposerStrategyProof :=
   fun I p π => I.propRank_deferredAcceptance_le_updatePropPref p π
@@ -110,7 +109,7 @@ theorem isReceiverStrategyProof_receiverDeferredAcceptance :
   have h := I.swap.propRank_deferredAcceptance_le_updatePropPref r π
   rwa [← Instance.swap_updateRecvPref] at h
 
-/-! ### Roth's impossibility theorem -/
+/-! ### Roth's `3 × 3` witness market -/
 
 /-- Roth's market: three proposers and three receivers with exactly two stable matchings,
 `rothProposerOptimal` and `rothReceiverOptimal`. -/
@@ -146,20 +145,6 @@ theorem rothInstance_proposer_gains {μ : Matching 3}
     rothInstance.propRank 1 (μ 1) < rothInstance.propRank 1 (rothReceiverOptimal 1) := by
   revert μ
   decide
-
-/-- Roth's impossibility theorem ([Roth1982], Theorem 3), for three agents on each side: no stable
-matching mechanism is strategy-proof for both the proposers and the receivers. Since the theorem
-is an impossibility over all markets, the single witness `rothInstance` already establishes it.
-The statement for every `n ≥ 3`, obtainable by padding the witness with mutually top-ranked pairs,
-is not formalized here. -/
-theorem not_isStable_and_strategyProof (M : MatchingMechanism 3) :
-    ¬ (M.IsStable ∧ M.IsProposerStrategyProof ∧ M.IsReceiverStrategyProof) := by
-  rintro ⟨hs, hp, hr⟩
-  rcases (rothInstance_isStable_iff _).1 (hs rothInstance) with h | h
-  · exact (not_le_of_gt (rothInstance_receiver_gains (hs _)))
-      (h ▸ hr rothInstance 0 (permOfInjective ![2, 0, 1]))
-  · exact (not_le_of_gt (rothInstance_proposer_gains (hs _)))
-      (h ▸ hp rothInstance 1 (permOfInjective ![0, 1, 2]))
 
 end MatchingMechanism
 

@@ -8,10 +8,13 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Market.EisenbergGale
+public import CslibFrontier.GameTheory.Market.ProportionalResponse
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fin.VecNotation
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Market equilibria: checked instances and boundary counterexamples
@@ -37,6 +40,10 @@ construct markets, certify equilibria, and apply the headline theorems without `
 5. **Necessity of `good_desired` for positive equilibrium prices:** a linear Fisher market with an
    undesired good forces `p 1 = 0` at every equilibrium and admits both full-disposal and
    zero-disposal equilibrium allocations.
+6. **Proportional response and Shmyrev's program (`ProportionalResponse`):** on asymmetric `2 × 2`
+   and boundary zero-utility unit-supply linear Fisher markets, verifies Shmyrev KKT optimality,
+   equilibrium equivalence, fixed-point invariance, explicit proportional response iterates,
+   zero-bid fallback, `bidKL`, and the `O(1/T)` convergence bound.
 -/
 
 public section
@@ -407,5 +414,287 @@ theorem undesiredGoodMarket_equilibrium_zero_price :
       LinearFisherMarket.unitSupply_utility, linearUtility_eq_sum, b', Fin.sum_univ_two,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one] at hopt
     linarith [div_pos hp1_pos hp0_pos]
+
+/-! ### 6. Shmyrev's program and proportional response dynamics -/
+
+section ProportionalResponse
+
+open LinearFisherMarket
+
+/-- Asymmetric `2 × 2` unit-supply linear Fisher market with budgets `![2, 1]` and utilities
+`![![2, 1], ![1, 2]]`. -/
+def prMarket2x2 : LinearFisherMarket (Fin 2) (Fin 2) :=
+  unitSupply ![2, 1] ![![2, 1], ![1, 2]]
+    (fun i => by fin_cases i <;> norm_num)
+    (fun i g => by fin_cases i <;> fin_cases g <;> norm_num)
+
+theorem prMarket2x2_nondegenerate : prMarket2x2.IsNonDegenerate :=
+  ⟨fun i => by fin_cases i <;> norm_num [prMarket2x2, unitSupply_budget],
+   fun _ => by norm_num [prMarket2x2, unitSupply_supply],
+   fun i => by
+     fin_cases i
+     · exact ⟨0, by norm_num [prMarket2x2, unitSupply_utility]⟩
+     · exact ⟨1, by norm_num [prMarket2x2, unitSupply_utility]⟩,
+   fun g => by
+     fin_cases g
+     · exact ⟨0, by norm_num [prMarket2x2, unitSupply_utility]⟩
+     · exact ⟨1, by norm_num [prMarket2x2, unitSupply_utility]⟩⟩
+
+/-- Exact equilibrium bid matrix `b* = ![![2, 0], ![0, 1]]` for `prMarket2x2`. -/
+def prBidStar : Fin 2 → Fin 2 → ℝ := ![![2, 0], ![0, 1]]
+
+/-- Exact equilibrium allocation `x* = ![![1, 0], ![0, 1]]` for `prMarket2x2`. -/
+def prAllocStar : Fin 2 → Fin 2 → ℝ := ![![1, 0], ![0, 1]]
+
+/-- Exact equilibrium price vector `p* = ![2, 1]` for `prMarket2x2`. -/
+def prPriceStar : Fin 2 → ℝ := ![2, 1]
+
+theorem shmyrevPrice_prBidStar : shmyrevPrice prBidStar = prPriceStar := by
+  ext g
+  rw [shmyrevPrice_eq_sum, Fin.sum_univ_two]
+  fin_cases g <;> simp [prBidStar, prPriceStar]
+
+theorem prBidStar_mem_bidPolytope : prBidStar ∈ bidPolytope prMarket2x2 := by
+  refine ⟨fun i g => by fin_cases i <;> fin_cases g <;> norm_num [prBidStar],
+    fun i => by fin_cases i <;> simp [prBidStar, prMarket2x2, Fin.sum_univ_two],
+    fun i g hu => by
+      fin_cases i <;> fin_cases g <;>
+        norm_num [prMarket2x2, unitSupply_utility] at hu⟩
+
+theorem prBidStar_isShmyrevKKT : prMarket2x2.IsShmyrevKKT prBidStar := by
+  refine ⟨prBidStar_mem_bidPolytope,
+    fun g => by
+      rw [shmyrevPrice_prBidStar]
+      fin_cases g <;> norm_num [prPriceStar],
+    fun i g hpos g' => ?_⟩
+  rw [shmyrevPrice_prBidStar]
+  fin_cases i <;> fin_cases g <;> fin_cases g' <;>
+    first
+    | (norm_num [prBidStar] at hpos; done)
+    | norm_num [prBidStar, prPriceStar, prMarket2x2, unitSupply_utility]
+
+theorem prBidStar_isMinOn_and_isEquilibrium :
+    IsMinOn (shmyrevObjective prMarket2x2) (bidPolytope prMarket2x2) prBidStar ∧
+      prMarket2x2.IsEquilibrium prAllocStar prPriceStar ∧
+      proportionalResponseStep prMarket2x2 prBidStar = prBidStar := by
+  have hmin : IsMinOn (shmyrevObjective prMarket2x2) (bidPolytope prMarket2x2) prBidStar :=
+    prBidStar_isShmyrevKKT.isMinOn
+  have heq_div : prMarket2x2.IsEquilibrium
+      (fun i g => prBidStar i g / shmyrevPrice prBidStar g) (shmyrevPrice prBidStar) :=
+    (isMinOn_shmyrevObjective_iff_isEquilibrium prMarket2x2_nondegenerate
+      (fun _ => by simp [prMarket2x2]) prBidStar).mp ⟨prBidStar_mem_bidPolytope, hmin⟩
+  have hx_eq : (fun i g => prBidStar i g / shmyrevPrice prBidStar g) = prAllocStar := by
+    rw [shmyrevPrice_prBidStar]
+    ext i g
+    fin_cases i <;> fin_cases g <;> norm_num [prBidStar, prPriceStar, prAllocStar]
+  rw [hx_eq, shmyrevPrice_prBidStar] at heq_div
+  exact ⟨hmin, heq_div, prBidStar_isShmyrevKKT.proportionalResponseStep_eq⟩
+
+theorem uniformBids_prMarket2x2 :
+    uniformBids prMarket2x2 = ![![1, 1], ![1 / 2, 1 / 2]] := by
+  ext i g
+  have hcard : ∀ j : Fin 2,
+      (Finset.univ.filter fun h : Fin 2 => 0 < prMarket2x2.utility j h).card = 2 := by
+    intro j
+    fin_cases j <;>
+      · simp only [Finset.card_eq_two]
+        refine ⟨0, 1, by decide, ?_⟩
+        ext h
+        fin_cases h <;> norm_num [prMarket2x2, unitSupply_utility]
+  fin_cases i <;> fin_cases g <;>
+    · rw [uniformBids_apply_of_pos (by norm_num [prMarket2x2, unitSupply_utility]), hcard]
+      norm_num [prMarket2x2, unitSupply_budget]
+
+private theorem shmyrevPrice_step0 :
+    shmyrevPrice (uniformBids prMarket2x2) = ![3 / 2, 3 / 2] := by
+  rw [uniformBids_prMarket2x2]
+  ext g
+  rw [shmyrevPrice_eq_sum, Fin.sum_univ_two]
+  fin_cases g <;>
+    · simp only [Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one]
+      norm_num
+
+theorem prMarket2x2_iter_one :
+    proportionalResponse prMarket2x2 (uniformBids prMarket2x2) 1 =
+      ![![4 / 3, 2 / 3], ![1 / 3, 2 / 3]] := by
+  rw [proportionalResponse_succ, proportionalResponse_zero]
+  ext i g
+  have hZ : ∀ j : Fin 2, 0 < ∑ h : Fin 2,
+      prMarket2x2.utility j h * uniformBids prMarket2x2 j h /
+        shmyrevPrice (uniformBids prMarket2x2) h := by
+    intro j
+    rw [Fin.sum_univ_two, shmyrevPrice_step0, uniformBids_prMarket2x2]
+    fin_cases j <;> norm_num [prMarket2x2, unitSupply_utility]
+  rw [proportionalResponseStep_apply_of_pos g (hZ i)]
+  rw [Fin.sum_univ_two, shmyrevPrice_step0, uniformBids_prMarket2x2]
+  fin_cases i <;> fin_cases g <;>
+    norm_num [prMarket2x2, unitSupply_budget, unitSupply_utility]
+
+private theorem shmyrevPrice_step1 :
+    shmyrevPrice (proportionalResponse prMarket2x2 (uniformBids prMarket2x2) 1) =
+      ![5 / 3, 4 / 3] := by
+  rw [prMarket2x2_iter_one]
+  ext g
+  rw [shmyrevPrice_eq_sum, Fin.sum_univ_two]
+  fin_cases g <;>
+    · simp only [Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one]
+      norm_num
+
+theorem prMarket2x2_iter_two :
+    proportionalResponse prMarket2x2 (uniformBids prMarket2x2) 2 =
+      ![![32 / 21, 10 / 21], ![1 / 6, 5 / 6]] := by
+  rw [proportionalResponse_succ]
+  ext i g
+  have hZ : ∀ j : Fin 2, 0 < ∑ h : Fin 2,
+      prMarket2x2.utility j h *
+          proportionalResponse prMarket2x2 (uniformBids prMarket2x2) 1 j h /
+        shmyrevPrice (proportionalResponse prMarket2x2 (uniformBids prMarket2x2) 1) h := by
+    intro j
+    rw [Fin.sum_univ_two, shmyrevPrice_step1, prMarket2x2_iter_one]
+    fin_cases j <;> norm_num [prMarket2x2, unitSupply_utility]
+  rw [proportionalResponseStep_apply_of_pos g (hZ i)]
+  rw [Fin.sum_univ_two, shmyrevPrice_step1, prMarket2x2_iter_one]
+  fin_cases i <;> fin_cases g <;>
+    norm_num [prMarket2x2, unitSupply_budget, unitSupply_utility]
+
+theorem bidKL_prBidStar_uniformBids :
+    bidKL prBidStar (uniformBids prMarket2x2) = 3 * Real.log 2 := by
+  have hu₀ := uniformBids_mem_bidPolytope prMarket2x2_nondegenerate.buyer_nonsatiated
+  rw [bidKL_eq_sum_mul_log_div fun i => by rw [prBidStar_mem_bidPolytope.2.1 i, hu₀.2.1 i],
+    uniformBids_prMarket2x2]
+  simp only [Fin.sum_univ_two, prBidStar, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Fin.isValue, zero_mul, add_zero, zero_add]
+  norm_num [Real.log_inv]
+  ring
+
+theorem prMarket2x2_convergence_bound {T : ℕ} (hT : 0 < T) :
+    shmyrevObjective prMarket2x2 (proportionalResponse prMarket2x2 (uniformBids prMarket2x2) T) -
+        shmyrevObjective prMarket2x2 prBidStar ≤
+      3 * Real.log 2 / (T : ℝ) := by
+  have htot : prMarket2x2.toFisherMarket.totalBudget = 3 := by
+    rw [FisherMarket.totalBudget_eq_sum, toFisherMarket_budget, Fin.sum_univ_two]
+    norm_num [prMarket2x2, unitSupply_budget]
+  have hbound := shmyrevObjective_proportionalResponse_uniformBids_le
+    prMarket2x2_nondegenerate.buyer_nonsatiated prBidStar_mem_bidPolytope hT
+  simpa only [htot, Fintype.card_fin, Nat.cast_ofNat] using hbound
+
+/-- Boundary `2 × 2` unit-supply linear Fisher market where buyer `0` has zero marginal utility
+for good `1`. -/
+def zeroUtilMarket2x2 : LinearFisherMarket (Fin 2) (Fin 2) :=
+  unitSupply ![2, 1] ![![2, 0], ![1, 3]]
+    (fun i => by fin_cases i <;> norm_num)
+    (fun i g => by fin_cases i <;> fin_cases g <;> norm_num)
+
+theorem zeroUtilMarket2x2_nondegenerate : zeroUtilMarket2x2.IsNonDegenerate :=
+  ⟨fun i => by fin_cases i <;> norm_num [zeroUtilMarket2x2, unitSupply_budget],
+   fun _ => by norm_num [zeroUtilMarket2x2, unitSupply_supply],
+   fun i => by
+     fin_cases i
+     · exact ⟨0, by norm_num [zeroUtilMarket2x2, unitSupply_utility]⟩
+     · exact ⟨1, by norm_num [zeroUtilMarket2x2, unitSupply_utility]⟩,
+   fun g => by
+     fin_cases g
+     · exact ⟨0, by norm_num [zeroUtilMarket2x2, unitSupply_utility]⟩
+     · exact ⟨1, by norm_num [zeroUtilMarket2x2, unitSupply_utility]⟩⟩
+
+theorem uniformBids_zeroUtilMarket2x2 :
+    uniformBids zeroUtilMarket2x2 = ![![2, 0], ![1 / 2, 1 / 2]] := by
+  ext i g
+  have hcard : ∀ j : Fin 2,
+      (Finset.univ.filter fun h : Fin 2 => 0 < zeroUtilMarket2x2.utility j h).card =
+        if j = 0 then 1 else 2 := by
+    intro j
+    fin_cases j
+    · dsimp only
+      rw [ite_eq_left (by decide), Finset.card_eq_one]
+      refine ⟨0, ?_⟩
+      ext h
+      fin_cases h <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
+    · dsimp only
+      rw [ite_eq_right (by decide), Finset.card_eq_two]
+      refine ⟨0, 1, by decide, ?_⟩
+      ext h
+      fin_cases h <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
+  fin_cases i <;> fin_cases g
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]), hcard]
+    dsimp only
+    rw [ite_eq_left (by decide)]
+    norm_num [zeroUtilMarket2x2, unitSupply_budget]
+  · rw [uniformBids_apply_of_nonpos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
+    norm_num
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]), hcard]
+    dsimp only
+    rw [ite_eq_right (by decide)]
+    norm_num [zeroUtilMarket2x2, unitSupply_budget]
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]), hcard]
+    dsimp only
+    rw [ite_eq_right (by decide)]
+    norm_num [zeroUtilMarket2x2, unitSupply_budget]
+
+private theorem shmyrevPrice_zeroUtil_step0 :
+    shmyrevPrice (uniformBids zeroUtilMarket2x2) = ![5 / 2, 1 / 2] := by
+  rw [uniformBids_zeroUtilMarket2x2]
+  ext g
+  rw [shmyrevPrice_eq_sum, Fin.sum_univ_two]
+  fin_cases g <;>
+    · simp only [Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one]
+      norm_num
+
+theorem zeroUtilMarket2x2_iter_one :
+    proportionalResponse zeroUtilMarket2x2 (uniformBids zeroUtilMarket2x2) 1 =
+      ![![2, 0], ![1 / 16, 15 / 16]] := by
+  rw [proportionalResponse_succ, proportionalResponse_zero]
+  ext i g
+  have hZ : ∀ j : Fin 2, 0 < ∑ h : Fin 2,
+      zeroUtilMarket2x2.utility j h * uniformBids zeroUtilMarket2x2 j h /
+        shmyrevPrice (uniformBids zeroUtilMarket2x2) h := by
+    intro j
+    rw [Fin.sum_univ_two, shmyrevPrice_zeroUtil_step0, uniformBids_zeroUtilMarket2x2]
+    fin_cases j <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
+  rw [proportionalResponseStep_apply_of_pos g (hZ i)]
+  rw [Fin.sum_univ_two, shmyrevPrice_zeroUtil_step0, uniformBids_zeroUtilMarket2x2]
+  fin_cases i <;> fin_cases g <;>
+    norm_num [zeroUtilMarket2x2, unitSupply_budget, unitSupply_utility]
+
+theorem zeroUtilMarket2x2_convergence_bound {T : ℕ} (hT : 0 < T) :
+    shmyrevObjective zeroUtilMarket2x2
+          (proportionalResponse zeroUtilMarket2x2 (uniformBids zeroUtilMarket2x2) T) -
+        shmyrevObjective zeroUtilMarket2x2 prBidStar ≤
+      Real.log 2 / (T : ℝ) := by
+  have hbStar_mem : prBidStar ∈ bidPolytope zeroUtilMarket2x2 :=
+    ⟨fun i g => by fin_cases i <;> fin_cases g <;> norm_num [prBidStar],
+     fun i => by fin_cases i <;> simp [prBidStar, zeroUtilMarket2x2, Fin.sum_univ_two],
+     fun i g hu => by
+       fin_cases i <;> fin_cases g <;>
+         first
+         | (norm_num [zeroUtilMarket2x2, unitSupply_utility] at hu; done)
+         | norm_num [prBidStar]⟩
+  have hsupp : ∀ i g, 0 < prBidStar i g → 0 < uniformBids zeroUtilMarket2x2 i g := by
+    intro i g hpos
+    rw [uniformBids_zeroUtilMarket2x2]
+    fin_cases i <;> fin_cases g <;>
+      first | (norm_num [prBidStar] at hpos; done) | norm_num
+  have hKL : bidKL prBidStar (uniformBids zeroUtilMarket2x2) = Real.log 2 := by
+    have hu₀ := uniformBids_mem_bidPolytope zeroUtilMarket2x2_nondegenerate.buyer_nonsatiated
+    rw [bidKL_eq_sum_mul_log_div fun i => by rw [hbStar_mem.2.1 i, hu₀.2.1 i],
+      uniformBids_zeroUtilMarket2x2]
+    simp only [Fin.sum_univ_two, prBidStar, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Fin.isValue, zero_mul, add_zero, zero_add]
+    norm_num [Real.log_one]
+  have hbase := shmyrevObjective_proportionalResponse_le_div
+    (uniformBids_mem_bidPolytope zeroUtilMarket2x2_nondegenerate.buyer_nonsatiated)
+    hbStar_mem hsupp hT
+  simpa only [hKL] using hbase
+
+theorem proportionalResponseStep_zeroFallback (g : Fin 2) :
+    proportionalResponseStep prMarket2x2 ![![0, 0], ![1, 0]] 0 g = 0 := by
+  have hZ : ∑ h : Fin 2, prMarket2x2.utility 0 h * (![![0, 0], ![1, 0]] 0 h) /
+      shmyrevPrice ![![0, 0], ![1, 0]] h = 0 := by
+    rw [Fin.sum_univ_two]
+    norm_num
+  rw [proportionalResponseStep_apply_of_sum_eq_zero g hZ]
+  fin_cases g <;> norm_num
+
+end ProportionalResponse
 
 end CslibFrontierTests.GameTheory.Market

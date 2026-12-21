@@ -42,12 +42,7 @@ coefficient `z / 2 ^ k` on `S`, and for a Boolean `f`,
 and a function of the output of a decision tree of depth `d` is in `lowDegree ℝ ι d`
 (`DecisionTree.comp_eval_mem_lowDegree`, in `CslibFrontier.Computability.QueryComplexity.Degree`).
 The exact learner of `CslibFrontier.MachineLearning.UniformLearning.ExactLowDegree` rounds its
-estimates to these multiples. Checked clients compute two coefficients of the monomial `x₀ x₁`,
-apply the integer-valued lemma to the conjunction of two bits, on two and on four bits (through
-`monomial_mem_lowDegree`), and apply the Boolean lemma to a decision tree of depth two on four bits
-(through `DecisionTree.comp_eval_mem_lowDegree`), to every Boolean function of three bits and to a
-constant, in
-[`CslibFrontierTests/BooleanAnalysisExactLearning.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisExactLearning.lean).
+estimates to these multiples.
 
 ## Main results
 

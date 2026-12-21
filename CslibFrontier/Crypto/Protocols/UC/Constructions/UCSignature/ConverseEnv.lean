@@ -106,33 +106,38 @@ verifier `1` to verify the candidate forgery under `pk`. -/
 /-! ### Strict polynomial-time certificate for `sigForgerEnv` -/
 
 private abbrev envPartyCall (limit : ℕ) (q : Fin 2 × SigInput) :
-    WordOracleComp (Unit ⊕ Unit) (Option SigOutput) :=
+    FunctionOracleComp (Unit ⊕ Unit) (Option SigOutput) :=
   sigPartyPort.replyDecoder.decode <$> (List.take limit <$>
     ProbOracleComp.query (spec := fun _ : (Unit ⊕ Unit) × List Bool => List Bool)
       (.inl (), sigPartyPort.query q))
 
 private abbrev envTickCall (limit : ℕ) (t : SigNetQ) :
-    WordOracleComp (Unit ⊕ Unit) SigRealR :=
+    FunctionOracleComp (Unit ⊕ Unit) SigRealR :=
   sigRealNetPort.replyDecoder.decode <$> (List.take limit <$>
     ProbOracleComp.query (spec := fun _ : (Unit ⊕ Unit) × List Bool => List Bool)
       (.inr (), sigRealNetPort.query (.inr t)))
 
-private def replyHasKey : Option SigOutput → Bool
+/-- Whether a signature-protocol party reply carries a verification key. -/
+@[expose] def replyHasKey : Option SigOutput → Bool
   | some (.key _) => true
   | _ => false
 
-private def replyGetKey : Option SigOutput → List Bool
+/-- Extract the verification key from a signature-protocol party reply, defaulting to `[]`. -/
+@[expose] def replyGetKey : Option SigOutput → List Bool
   | some (.key pk) => pk
   | _ => []
 
-private def replyGetSig : Option SigOutput → List Bool
+/-- Extract the signature bytes from a signature-protocol party reply, defaulting to `[]`. -/
+@[expose] def replyGetSig : Option SigOutput → List Bool
   | some (.signature sig) => sig
   | _ => []
 
-private def replyGetVer : Option SigOutput → Bool
+/-- Extract the verification bit from a signature-protocol party reply, defaulting to `false`. -/
+@[expose] def replyGetVer : Option SigOutput → Bool
   | some (.verified ok) => ok
   | _ => false
 
+/-- Sum-encoded decomposition of `sigPartyPort.reply` for PPT computability proofs. -/
 private theorem computable_replySum :
     ComputableInPolyTime (fun o : Option SigOutput => sigOutputEquiv (o.getD (.verified false)))
       sigPartyPort.reply (encSum encBits (encSum encBits encBool)) :=
@@ -140,26 +145,30 @@ private theorem computable_replySum :
     ((by realize_ppt : ComputableInPolyTime (fun o : Option SigOutput => o.getD (.verified false))
       (encSilentOption sigIOPort.reply) sigIOPort.reply).of_enc_eq fun _ => rfl)
 
-private theorem computable_replyHasKey :
+/-- Polynomial-time computability of `replyHasKey` on `sigPartyPort.reply`. -/
+theorem computable_replyHasKey :
     ComputableInPolyTime replyHasKey sigPartyPort.reply encBool :=
   ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const true)
     (ComputableInPolyTime.const false)).comp computable_replySum).of_enc_eq fun o => by
     rcases o with _ | (_ | _ | _) <;> rfl
 
-private theorem computable_replyGetKey :
+/-- Polynomial-time computability of `replyGetKey` on `sigPartyPort.reply`. -/
+theorem computable_replyGetKey :
     ComputableInPolyTime replyGetKey sigPartyPort.reply encBits :=
   ((ComputableInPolyTime.sumElim ComputableInPolyTime.id'
     (ComputableInPolyTime.const [])).comp computable_replySum).of_enc_eq fun o => by
     rcases o with _ | (_ | _ | _) <;> rfl
 
-private theorem computable_replyGetSig :
+/-- Polynomial-time computability of `replyGetSig` on `sigPartyPort.reply`. -/
+theorem computable_replyGetSig :
     ComputableInPolyTime replyGetSig sigPartyPort.reply encBits :=
   ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const [])
     (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
       (ComputableInPolyTime.const []))).comp computable_replySum).of_enc_eq fun o => by
     rcases o with _ | (_ | _ | _) <;> rfl
 
-private theorem computable_replyGetVer :
+/-- Polynomial-time computability of `replyGetVer` on `sigPartyPort.reply`. -/
+theorem computable_replyGetVer :
     ComputableInPolyTime replyGetVer sigPartyPort.reply encBool :=
   ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const false)
     (ComputableInPolyTime.sumElim (ComputableInPolyTime.const false)
@@ -180,10 +189,11 @@ private theorem computable_verifyQuery :
   change ComputableInPolyTime _ _ (encProd (encFinEnum (Fin 2)) encSigInput)
   realize_ppt
 
-private theorem lowerWith_run_interpret {ι α σ : Type} {E : ι → Type}
+/-- Lowering commutes with stateful `OracleComp.interpret` over `FunctionOracleComp Unit`. -/
+theorem lowerWith_run_interpret {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
     (h : Unit × List Bool → σ → ProbOracleComp E (List Bool × σ))
-    (prog : WordOracleComp Unit α) (s : σ) :
+    (prog : FunctionOracleComp Unit α) (s : σ) :
     ProbOracleComp.lowerWith I limit ((OracleComp.interpret (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h) prog).run s) =
       (OracleComp.interpret (OracleComp.sumHandler
@@ -210,7 +220,7 @@ private theorem lowerWith_run_interpret {ι α σ : Type} {E : ι → Type}
       exact bind_congr fun ⟨r, s'⟩ => ih r s'
 
 private def envSignWord (limit : ℕ) (req : Unit × List Bool) (log : List (List Bool)) :
-    WordOracleComp (Unit ⊕ Unit) (List Bool × List (List Bool)) := do
+    FunctionOracleComp (Unit ⊕ Unit) (List Bool × List (List Bool)) := do
   let _ ← envPartyCall limit (0, .sign req.2)
   let _ ← envTickCall limit .tickSign
   let sigReply ← envPartyCall limit (0, .pollSign)
@@ -247,7 +257,7 @@ private theorem isOraclePPTOn_envRun {forger : Forger}
 
 private def envPost
     (p : (EnvParam × List Bool) × (List Bool × List Bool) × List (List Bool)) :
-    WordOracleComp (Unit ⊕ Unit) Bool :=
+    FunctionOracleComp (Unit ⊕ Unit) Bool :=
   if p.2.2.contains p.2.1.1 then pure false
   else replyGetVer <$> (envPartyCall p.1.1.replyBound (1, .verify p.1.2 p.2.1.1 p.2.1.2) >>=
     fun _ => envTickCall p.1.1.replyBound .tickVerify >>=
@@ -262,12 +272,12 @@ private theorem isOraclePPTOn_envPost :
   realize_ppt [envPost]
 
 private def envBody (forger : Forger) (a : EnvParam × List Bool) :
-    WordOracleComp (Unit ⊕ Unit) Bool :=
+    FunctionOracleComp (Unit ⊕ Unit) Bool :=
   (OracleComp.interpret (OracleComp.sumHandler
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
     (envSignWord a.1.replyBound)) (forger a.1.secParam a.2)).run [] >>= fun out => envPost (a, out)
 
-private def envWord (forger : Forger) (e : EnvParam) : WordOracleComp (Unit ⊕ Unit) Bool :=
+private def envWord (forger : Forger) (e : EnvParam) : FunctionOracleComp (Unit ⊕ Unit) Bool :=
   (envPartyCall e.replyBound (0, .keyGen) >>= fun _ =>
     envTickCall e.replyBound .tickKeyGen >>= fun _ =>
       envPartyCall e.replyBound (0, .pollKey)) >>= fun kr =>
@@ -288,30 +298,27 @@ private theorem envWord_eq_lowerWith (forger : Forger) (e : EnvParam) :
   simp only [envWord, envBody, envPost, sigForgerEnv, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, bind_assoc]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun kr => ?_
-  rcases kr with _ | (pk | _ | _)
-  · rfl
-  · simp only [replyHasKey, replyGetKey, ↓reduceIte, ProbOracleComp.simulate_bind]
-    have hsim : (OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (envSignWord e.replyBound)) (forger e.secParam pk)).run [] =
-        ProbOracleComp.simulate
-          ((WordInterface.exec sigPartyPort sigRealNetPort).lowerQuery e.replyBound)
-          ((OracleComp.interpret (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            sigForgerSignHandler) (forger e.secParam pk)).run []) := by
-      rw [← ProbOracleComp.lowerWith, lowerWith_run_interpret]
-      congr 1
-    rw [hsim]
-    refine bind_congr fun ⟨⟨msg, sig⟩, log⟩ => ?_
-    cases log.contains msg
-    · simp only [Bool.false_eq_true, ↓reduceIte, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-        Function.comp_def]
-      refine bind_congr fun _ => bind_congr fun _ => bind_congr fun vr => ?_
-      rcases vr with _ | (_ | _ | _) <;> rfl
-    · simp only [↓reduceIte, ProbOracleComp.simulate_pure]; rfl
-  · rfl
-  · rfl
+  rcases kr with _ | (pk | _ | _) <;> try rfl
+  simp only [replyHasKey, replyGetKey, ↓reduceIte, ProbOracleComp.simulate_bind]
+  rw [show (OracleComp.interpret (OracleComp.sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (envSignWord e.replyBound)) (forger e.secParam pk)).run [] =
+      ProbOracleComp.simulate
+        ((WordInterface.exec sigPartyPort sigRealNetPort).lowerQuery e.replyBound)
+        ((OracleComp.interpret (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          sigForgerSignHandler) (forger e.secParam pk)).run []) from by
+    rw [← ProbOracleComp.lowerWith, lowerWith_run_interpret]
+    congr 1]
+  refine bind_congr fun ⟨⟨msg, sig⟩, log⟩ => ?_
+  cases log.contains msg
+  · simp only [Bool.false_eq_true, ↓reduceIte, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+      Function.comp_def]
+    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun vr => ?_
+    rcases vr with _ | (_ | _ | _) <;> rfl
+  · simp only [↓reduceIte, ProbOracleComp.simulate_pure]
+    rfl
 
 /-- Reduction efficiency witness: `sigForgerEnv forger` is a uniform strict-PPT UC environment at
 `sigPartyPort` and `sigRealNetPort` whenever `forger` is uniform strict oracle PPT. -/

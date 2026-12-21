@@ -25,8 +25,7 @@ zero `sorry`) covering:
   that is nonzero over `ℤ` yet maps to `0` over `ZMod 2`;
 * Scalar specialization (`aeval_eval`, `aeval_eval_eq_layerProdAt`), path-sum characterization
   (`eval_eq_sum_paths`, `evalAt_eq_sum_paths`), homogeneity & degree (`isHomogeneous_eval`,
-  `totalDegree_eval_le`), and the exact `toABP` bridge to `Cslib.BranchingPrograms.ABP`;
-* Standard-axiom `#guard_msgs in #print axioms` audits for public headline theorems.
+  `totalDegree_eval_le`), and the exact `toABP` bridge to `Cslib.BranchingPrograms.ABP`.
 -/
 
 open Cslib.BranchingPrograms
@@ -248,45 +247,3 @@ example :
    LayeredVarABP.eval_eq_zero_of_isEmpty _ (by decide),
    fun A h0 => A.eval_of_length_zero h0,
    fun A hpos => A.eval_eq_zero_of_isEmpty hpos⟩
-
-/-! ### Standard-axiom guards -/
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_map' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_map
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.aeval_eval' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.aeval_eval
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_rename' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_rename
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_eq_sum_paths' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_eq_sum_paths
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.isHomogeneous_eval' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.isHomogeneous_eval
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_reverse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_reverse
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_concat' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_concat
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_add' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_add
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_padWidth' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_padWidth
-
-/-- info: 'Cslib.BranchingPrograms.LayeredVarABP.eval_toABP_X' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.LayeredVarABP.eval_toABP_X

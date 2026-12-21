@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Integer-block parameters for the native box endpoint
@@ -34,7 +33,7 @@ The existing box construction uses tensor depth `L=21m` at `m=63b`.
 This integer rounding gives `n^(2/1197) < 16*g` and hence the raw cost scale
 `n³/g ≤ 16*n^(3-2/1197)`. It does not remove logarithmic factors: the native finite ledger
 retains `(21m+1)²*(m+1)` and the selected-prime scan term. Their degree-three logarithmic
-coefficient is absorbed later in `WordRAM.ExactTriangle.DyadicCost.Asymptotics`.
+coefficient is absorbed later in `WordRAM.ExactTriangle.DyadicCost`.
 
 `blocks_pos_iff` identifies the exact fast-branch cutoff `n ≥ 2^2394`. Below it the automatic
 solver uses its exhaustive branch. This is a proved feasible family, not an optimal parameter

@@ -34,28 +34,39 @@ private theorem values_lt (i : Bool) : values i < 3 := by cases i <;> decide
 
 -- A genuinely nonconstant finite tuple, without choosing an implementation or enumeration order.
 example (i : Bool) : component 3 (pack 3 values) i = values i :=
-  component_pack (by decide) values_lt i
+  component_pack values_lt i
 
 example : pack 3 values < 3 ^ 2 := by
-  simpa using pack_lt (by decide : 0 < 3) values_lt
+  simpa using pack_lt values_lt
 
 -- List digits use Mathlib's little-endian packing directly.
 example : digit 10 (Nat.ofDigits 10 [7, 0, 2]) 1 = 0 :=
-  digit_ofDigits (by decide) _ (by simp) _ (by decide)
+  digit_ofDigits _ (by simp) _ (by decide)
 
--- Positive-base capacity includes radix one, whose bounded digits must be zero.
+-- Capacity and injectivity include radix zero and radix one, whose bounded digits fit without a
+-- separate positivity premise.
 example : Nat.ofDigits 1 [0, 0] < 1 ^ 2 :=
-  Nat.ofDigits_lt_base_pow_length_of_pos (by decide) _ (by simp)
+  Nat.ofDigits_lt_base_pow_length_of_pos _ (by simp)
 
 example (i : Bool) : component 1 (pack 1 (fun _ : Bool => 0)) i = 0 :=
-  component_pack (by decide) (fun _ => by decide) i
+  component_pack (fun _ => by decide) i
+
+example : Nat.ofDigits 0 (List.ofFn fun i : Fin 0 => i.elim0) < 0 ^ 0 ∧
+    Nat.ofDigits 1 (List.ofFn fun _ : Fin 2 => 0) < 1 ^ 2 :=
+  ⟨Nat.ofDigits_ofFn_lt _ fun i => i.elim0, Nat.ofDigits_ofFn_lt _ fun _ => by decide⟩
+
+example (x y : Fin 2 → ℕ) (hx : ∀ i, x i < 1) (hy : ∀ i, y i < 1)
+    (h : Nat.ofDigits 1 (List.ofFn x) = Nat.ofDigits 1 (List.ofFn y)) : x = y :=
+  Nat.ofDigits_ofFn_inj hx hy h
 
 -- The total operations retain the original zero-radix and empty-tuple conventions.
 example (x : ℕ) : digit 0 x 0 = x := by simp [digit]
 example (x i : ℕ) : digit 0 x (i + 1) = 0 := by simp [digit_eq_div_pow_mod]
 example (B : ℕ) : pack B (fun i : Fin 0 => i.elim0) = 0 := by simp [pack]
 example : pack 1 (fun i : Fin 0 => i.elim0) < 1 ^ 0 :=
-  pack_lt (by decide) (fun i => i.elim0)
+  pack_lt (fun i => i.elim0)
+example : pack 0 (fun i : Fin 0 => i.elim0) < 0 ^ 0 :=
+  pack_lt (fun i => i.elim0)
 
 -- `finFunctionFinEquiv` order and high-zero prefix lemmas.
 example (x : Fin 2 → Fin 3) :

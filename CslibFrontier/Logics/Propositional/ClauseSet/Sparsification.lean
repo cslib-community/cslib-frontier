@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Bounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The sparsification lemma
@@ -95,12 +96,8 @@ theorem ClauseSet.Sparsification.exists_sum_choose_le {k : ℕ} (hk : 1 ≤ k) {
         exact_mod_cast Nat.mul_pos (by omega) (pow_pos (by omega) _)
       simp only [Λ, T, Nat.cast_mul] at hKX ⊢
       field_simp
-    rw [hΛT, Real.rpow_def_of_pos (by norm_num)]
-    refine Real.exp_le_exp.mpr ?_
-    have hN : (0 : ℝ) ≤ N := Nat.cast_nonneg N
-    calc (N : ℝ) / M = N * (1 / M) := by ring
-      _ ≤ N * (ε / 2 * Real.log 2) := mul_le_mul_of_nonneg_left hMε hN
-      _ = Real.log 2 * (ε / 2 * N) := by ring
+    rw [hΛT]
+    real_log [hMε, show (0 : ℝ) ≤ N by positivity]
   -- `T ^ ρ ≤ 2 ^ (ε N / 2)`
   have hTK : (T : ℝ) ^ (k - 1) ≤ r ^ α := by
     have hTeq : (T : ℝ) ^ (k - 1) = C₀ * (α : ℝ) ^ (2 * k * (k - 1)) := by
@@ -109,25 +106,14 @@ theorem ClauseSet.Sparsification.exists_sum_choose_le {k : ℕ} (hk : 1 ≤ k) {
     rw [hTeq]
     exact hαbound
   have hTρ : (T : ℝ) ^ ρ ≤ (2 : ℝ) ^ (ε / 2 * N) := by
-    have hαρ : ρ * α ≤ (k - 1) * N := Nat.div_mul_le_self _ _
-    have hpow : ((T : ℝ) ^ ρ) ^ α ≤ ((2 : ℝ) ^ (ε / 2 * N)) ^ α := by
-      calc ((T : ℝ) ^ ρ) ^ α = (T : ℝ) ^ (ρ * α) := (pow_mul _ _ _).symm
-        _ ≤ (T : ℝ) ^ ((k - 1) * N) := pow_le_pow_right₀ hTR1 hαρ
-        _ = ((T : ℝ) ^ (k - 1)) ^ N := pow_mul _ _ _
-        _ ≤ (r ^ α) ^ N := pow_le_pow_left₀ (by positivity) hTK N
-        _ = ((2 : ℝ) ^ (ε / 2 * N)) ^ α := by
-            rw [hr, ← pow_mul, ← Real.rpow_natCast, ← Real.rpow_natCast,
-              ← Real.rpow_mul (by norm_num), ← Real.rpow_mul (by norm_num)]
-            congr 1
-            push_cast
-            ring
-    exact (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by omega)).mp hpow
+    have hαρ : (ρ : ℝ) * α ≤ ((k - 1 : ℕ) : ℝ) * N := by exact_mod_cast Nat.div_mul_le_self _ _
+    have hαpos : (0 : ℝ) < α := by exact_mod_cast (by omega : 0 < α)
+    rw [hr] at hTK
+    real_log [hαρ, hTK, show (0 : ℝ) ≤ N by positivity]
   calc (∑ j ∈ range (ρ + 1), (Λ.choose j : ℝ))
       ≤ Real.exp (Λ / T) * (T : ℝ) ^ ρ := hsum
     _ ≤ (2 : ℝ) ^ (ε / 2 * N) * (2 : ℝ) ^ (ε / 2 * N) := by gcongr
-    _ = 2 ^ (ε * N) := by
-        rw [← Real.rpow_add (by norm_num)]
-        ring_nf
+    _ = 2 ^ (ε * N) := by real_log
 
 /-- **The sparsification lemma** [Impagliazzo, Paturi and Zane][ImpagliazzoPaturiZane2001], **for
 clause sets.** For every width `k` and every `ε > 0` there is a constant `c` such that every clause

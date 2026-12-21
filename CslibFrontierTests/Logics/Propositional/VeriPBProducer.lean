@@ -30,7 +30,7 @@ public meta import CslibFrontierTests.Logics.Propositional.VeriPBProofText
   texts out for VeriPB and CakePB; run it with
   `lake env lean --run scripts/VeriPBProducerCases.lean DIR` after building this module.
 
-The kernel-checked clients are in `CslibFrontierTests.Logics.Propositional.VeriPBCompleteness`. -/
+The kernel-checked clients are in `CslibFrontierTests.Logics.Propositional.VeriPB`. -/
 
 set_option linter.privateModule false
 set_option linter.hashCommand false

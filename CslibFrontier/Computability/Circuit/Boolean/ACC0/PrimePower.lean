@@ -109,7 +109,6 @@ private noncomputable def digitCircuit (m r : ℕ) : Circuit extSignature m 1 :=
 private theorem eval_digitCircuit (m r p : ℕ) (x : Fin m → Bool) :
     (digitCircuit m r).eval (extInterpretation (modGate p)) x 0 =
       decide ((((Finset.univ.filter fun j => x j = true).card).choose r) % p ≠ 0) := by
-  classical
   simp only [digitCircuit, Circuit.eval_comp, Circuit.eval_oneGate, extInterpretation_gate, id_eq,
     Circuit.eval_pi, modGate]
   have e : (Finset.univ.filter
@@ -117,8 +116,9 @@ private theorem eval_digitCircuit (m r p : ℕ) (x : Fin m → Bool) :
         (extInterpretation (modGate p)) x 0 = true)) =
       (Finset.univ.filter (fun i => ∀ j ∈ (enumSubsets m r i).val, x j = true)) := by
     ext i
-    simp [eval_subsetAnd]
-  erw [e, subset_count]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, eval_subsetAnd]
+  exact congrArg (fun k => decide (k % p ≠ 0))
+    ((congrArg Finset.card e).trans (subset_count r x))
 
 /-- Three layers suffice for a single prime-power gate. Each middle-layer MOD gate reads all
 conjunctions of a fixed subset size, and the final OR detects a nonzero digit. -/
@@ -138,7 +138,7 @@ theorem computes_primePowerGateCircuit (p : ℕ) [Fact p.Prime] (k m : ℕ) :
     single, modGate]
   rw [Bool.eq_iff_iff]
   simp only [decide_eq_true_eq]
-  have hd := (Nat.pow_dvd_iff_forall_dvd_choose (Fact.out : p.Prime) k
+  have hd := (Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose (Fact.out : p.Prime) k
     (Finset.univ.filter fun j => x j = true).card).not
   simp only [Nat.dvd_iff_mod_eq_zero, not_forall] at hd
   constructor
@@ -241,8 +241,10 @@ theorem exists_modGate_prime_simulation_primePow (p : ℕ) [Fact p.Prime] (k : �
 any `k : ℕ`, and any depth exponent `i : ℕ`. -/
 theorem ACMod_primePow_subset (p : ℕ) [Fact p.Prime] (k i : ℕ) :
     ACMod (p ^ k) i ⊆ ACMod p i := by
-  rintro L ⟨c, s, hs, hC⟩
-  refine ⟨3 * c, fun n => s n * (1 + k + k * (p ^ k * (n + s n) + 1) ^ (p ^ k)), by fun_prop,
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
+  refine PolylogDepth.mem_iff.2
+    ⟨3 * c, fun n => s n * (1 + k + k * (p ^ k * (n + s n) + 1) ^ (p ^ k)), by fun_prop,
     fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := exists_modGate_prime_simulation_primePow p k C

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 OpenAI. All rights reserved.
+Copyright (c) 2026 OpenAI, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI
+Authors: OpenAI, Erik Demaine
 -/
 
 module
@@ -15,9 +15,9 @@ public import Mathlib.GroupTheory.Perm.Option
 # Inserting a point in a permutation cycle
 
 `Equiv.Perm.Insertion.insertAfter` inserts an optional point immediately after a chosen
-point. Exact successor equations, complete orbit correspondence and the `removeNone`
-inverse include singleton cycles. The results are about arbitrary permutations and have
-no graph dependency or geometric hypothesis.
+point. Exact successor equations, complete orbit correspondence, the `removeNone` inverse,
+and two-corner outgoing splice cancellation include singleton cycles. The results are about
+arbitrary permutations and have no graph dependency or geometric hypothesis.
 -/
 
 public section
@@ -180,5 +180,44 @@ theorem insertAfter_twice {α : Type*} [DecidableEq α] (f : Perm α) (h k : α)
     rintro (_ | z) <;> rfl
   dsimp only [insertAfter]
   rw [hm, Equiv.optionCongr_swap]
+
+end Equiv.Perm.Insertion
+
+namespace Equiv.Perm.Insertion
+
+open Equiv
+
+/-- Removing the inserted point recovers the original literal permutation. -/
+@[simp] theorem removeNone_insertAfter {α : Type*} [DecidableEq α]
+    (f : Perm α) (h : α) : removeNone (insertAfter f h) = f :=
+  Equiv.ext fun a => by
+    rcases eq_or_ne a h with rfl | ha <;>
+      simp [Equiv.removeNone, Equiv.removeNoneAux, insertAfter, swap_apply_def, *]
+
+/-- Deletion commutes with changing coordinates on the retained points. -/
+theorem removeNone_permCongr_option {α β : Type*} (e : α ≃ β) (f : Perm (Option α)) :
+    removeNone (e.optionCongr.permCongr f) = e.permCongr (removeNone f) :=
+  Equiv.ext fun b => by
+    cases hf : f (some (e.symm b)) with
+    | some a => simp [Equiv.removeNone, Equiv.removeNoneAux, Equiv.permCongr_apply,
+        Equiv.optionCongr, hf]
+    | none =>
+      cases hn : f none with
+      | none => exact False.elim (Option.some_ne_none _ (f.injective (hf.trans hn.symm)))
+      | some a => simp [Equiv.removeNone, Equiv.removeNoneAux, Equiv.permCongr_apply,
+          Equiv.optionCongr, hf, hn]
+
+/-- After inserting a point at each of two distinct corners, splicing the two new outgoing
+successors and deleting the inserted points is the original outgoing corner splice. -/
+theorem removeNone_twice_insertAfter_mul_swap {α : Type*} [DecidableEq α]
+    (f : Perm α) (h k : α) (hk : h ≠ k) :
+    removeNone (removeNone (insertAfter (insertAfter f h) (some k) *
+      swap (some none) none)) = f * swap h k :=
+  Equiv.ext fun a => by
+    rcases eq_or_ne a h with rfl | ha
+    · simp [Equiv.removeNone, Equiv.removeNoneAux, insertAfter, swap_apply_def, hk, hk.symm]
+    rcases eq_or_ne a k with rfl | hak
+    · simp [Equiv.removeNone, Equiv.removeNoneAux, insertAfter, swap_apply_def]
+    · simp [Equiv.removeNone, Equiv.removeNoneAux, insertAfter, ha, hak, swap_apply_of_ne_of_ne]
 
 end Equiv.Perm.Insertion

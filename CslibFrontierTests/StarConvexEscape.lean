@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary client of star-convex escape)
 
-import CslibFrontier.Foundations.Geometry.StarConvexEscape
+import CslibFrontier.Foundations.Geometry.SeparatedStarObstacles
 import Mathlib.Analysis.Complex.Basic
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Tactic.NormNum

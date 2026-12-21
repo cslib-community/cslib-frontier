@@ -14,11 +14,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -30,7 +25,8 @@ This module formalizes the four regret lower-bound theorems and Exercise 4.5 of
 [BlumMansour2007AGT, §4.3, §4.3.1, §4.3.4, and Exercise 4.5, pp. 82–88, 101] in the experts
 setting (`Cslib.MachineLearning.OnlineLearning.Experts`):
 
-* **Causal online algorithms** (`IsOnlineAlgorithm`): in each round `t`, after any `[0, 1]`-valued
+* **Causal online algorithms** (`IsOnlineAlgorithm`, defined in `MultiplicativeUpdate.lean` and
+  re-exported here): in each round `t`, after any `[0, 1]`-valued
   loss history `ℓ 0, …, ℓ (t - 1)`, `H ℓ t` is a probability distribution on `ι` depending only on
   earlier rounds. Guarding the predicate by `[0, 1]` histories matches [BlumMansour2007AGT, §4.2,
   p. 81] and admits every positive multiplicative update (`isOnlineAlgorithm_prob`, including both
@@ -62,16 +58,10 @@ setting (`Cslib.MachineLearning.OnlineLearning.Experts`):
   the `T` rounds modulo `k = ⌊log₂ N⌋` into `k` blocks embedded via `2 ^ k ≤ N` experts gives
   expected external regret at least `(1 / (4 e)) * √(T * ln N)` for every causal online algorithm.
 
-## Main definitions
-
-* `Cslib.MachineLearning.OnlineLearning.Experts.IsOnlineAlgorithm`: causal online experts algorithm
-  on `[0, 1]` loss sequences.
-
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_prob`,
-  `Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_randGreedyProb`: multiplicative
-  updates (positive on `[0, 1]`) and Randomized Greedy are online algorithms.
+* `Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_randGreedyProb`: Randomized
+  Greedy is an online algorithm.
 * `Cslib.MachineLearning.OnlineLearning.Experts.exists_dynamic_regret_ge`: [BlumMansour2007AGT,
   Theorem 4.1].
 * `Cslib.MachineLearning.OnlineLearning.Experts.exists_deterministic_loss_eq_and_minCumLoss_eq`:
@@ -97,31 +87,6 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι]
 
-/-! ### Causal online algorithms -/
-
-/-- A causal online experts algorithm on `[0, 1]`-valued losses [BlumMansour2007AGT, §4.2, p. 81]:
-after any `[0, 1]`-valued history `ℓ 0, …, ℓ (t - 1)`, `H ℓ t` is a probability distribution on `ι`
-determined solely by those earlier rounds. -/
-structure IsOnlineAlgorithm (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) : Prop where
-  /-- Probabilities are nonnegative after any `[0, 1]`-valued history. -/
-  nonneg : ∀ {ℓ : ℕ → ι → ℝ} {t : ℕ},
-    (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → ∀ i, 0 ≤ H ℓ t i
-  /-- Probabilities sum to `1` after any `[0, 1]`-valued history. -/
-  sum_eq_one : ∀ {ℓ : ℕ → ι → ℝ} {t : ℕ},
-    (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → ∑ i, H ℓ t i = 1
-  /-- Round-`t` distribution depends only on rounds `< t` for `[0, 1]`-valued histories. -/
-  congr : ∀ {ℓ ℓ' : ℕ → ι → ℝ} {t : ℕ},
-    (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → (∀ s < t, ℓ s = ℓ' s) → H ℓ t = H ℓ' t
-
-/-- Every multiplicative update whose factor is positive on `[0, 1]` (in particular Hedge for every
-`η` and Polynomial Weights for `η < 1`) is an online algorithm. -/
-theorem isOnlineAlgorithm_prob [Nonempty ι] {φ : ℝ → ℝ}
-    (hφ : ∀ x ∈ Set.Icc (0 : ℝ) 1, 0 < φ x) :
-    IsOnlineAlgorithm (prob φ : (ℕ → ι → ℝ) → ℕ → ι → ℝ) where
-  nonneg hℓ i := prob_nonneg (fun s hs j => hφ _ (hℓ s hs j)) i
-  sum_eq_one hℓ := sum_prob (fun s hs j => hφ _ (hℓ s hs j))
-  congr _ h := prob_congr h
-
 /-- Randomized Greedy is an online algorithm. -/
 theorem isOnlineAlgorithm_randGreedyProb [Nonempty ι] :
     IsOnlineAlgorithm (randGreedyProb (ι := ι)) where
@@ -130,6 +95,31 @@ theorem isOnlineAlgorithm_randGreedyProb [Nonempty ι] :
   congr _ h := randGreedyProb_congr h
 
 /-! ### Theorem 4.1: Dynamic regret against `G_all` -/
+
+/-- By pigeonhole on a probability distribution, some action `a : ι` has probability at most
+`1 / |ι|`. -/
+private theorem exists_minProbAction [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
+    (hH : IsOnlineAlgorithm H) {ℓ : ℕ → ι → ℝ} {t : ℕ}
+    (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    ∃ a : ι, H ℓ t a ≤ 1 / Fintype.card ι := by
+  have hsum : ∑ i : ι, H ℓ t i ≤ ∑ _i : ι, (1 / (Fintype.card ι : ℝ)) := by
+    rw [hH.sum_eq_one hℓ, sum_const, card_univ, nsmul_eq_mul, mul_one_div,
+      div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  obtain ⟨a, -, ha⟩ := exists_le_of_sum_le univ_nonempty hsum
+  exact ⟨a, ha⟩
+
+/-- Pick an action `a : ι` given prefix losses `ℓ` at round `t` whose probability `H ℓ t a` is at
+most `1 / |ι|` (by pigeonhole on a probability distribution). -/
+private noncomputable def minProbAction [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
+    (hH : IsOnlineAlgorithm H) {ℓ : ℕ → ι → ℝ} {t : ℕ}
+    (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) : ι :=
+  (exists_minProbAction hH hℓ).choose
+
+private theorem minProbAction_le [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
+    (hH : IsOnlineAlgorithm H) {ℓ : ℕ → ι → ℝ} {t : ℕ}
+    (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    H ℓ t (minProbAction hH hℓ) ≤ 1 / Fintype.card ι :=
+  (exists_minProbAction hH hℓ).choose_spec
 
 /-- **Dynamic regret lower bound against `G_all`** [BlumMansour2007AGT, Theorem 4.1, pp. 82–83]:
 for every causal online algorithm `H` on `N ≥ 1` experts and horizon `T`, there exist a `{0, 1}`
@@ -143,62 +133,123 @@ theorem exists_dynamic_regret_ge [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ
       (T : ℝ) * (1 - 1 / Fintype.card ι) ≤ ∑ t ∈ range T, ∑ i, H ℓ t i * ℓ t i := by
   classical
   let lossOf : ι → ι → ℝ := fun a i => if i = a then 0 else 1
-  have hlossOf_mem : ∀ a i, lossOf a i ∈ Set.Icc (0 : ℝ) 1 := fun a i => by
+  have hlossOf_mem (a i : ι) : lossOf a i ∈ Set.Icc (0 : ℝ) 1 := by
     dsimp only [lossOf]
     split_ifs <;> norm_num
-  have hN_ne : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  -- Choose `g t` adaptively as an action with probability `≤ 1 / N` given the prefix losses.
-  let step : ∀ t : ℕ, (∀ s < t, ι) → ι := fun t prev =>
-    let ℓ_pre : ℕ → ι → ℝ := fun s => if hs : s < t then lossOf (prev s hs) else 0
-    have hpre_mem : ∀ s < t, ∀ i, ℓ_pre s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs i => by
-      simp only [ℓ_pre, hs, ↓reduceDIte]
-      exact hlossOf_mem _ i
-    have hsum : ∑ i : ι, H ℓ_pre t i ≤ ∑ _i : ι, (1 / (Fintype.card ι : ℝ)) := by
-      rw [hH.sum_eq_one hpre_mem, sum_const, card_univ, nsmul_eq_mul, mul_one_div,
-        div_self hN_ne]
-    (exists_le_of_sum_le univ_nonempty hsum).choose
-  let g : ℕ → ι := WellFounded.fix Nat.lt_wfRel.wf step
+  let preLoss (t : ℕ) (prev : ∀ s < t, ι) : ℕ → ι → ℝ :=
+    fun s => if hs : s < t then lossOf (prev s hs) else 0
+  have hpre_mem (t : ℕ) (prev : ∀ s < t, ι) :
+      ∀ s < t, ∀ i, preLoss t prev s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs i => by
+    simpa only [preLoss, hs, ↓reduceDIte] using hlossOf_mem _ i
+  let g : ℕ → ι := WellFounded.fix Nat.lt_wfRel.wf fun t prev => minProbAction hH (hpre_mem t prev)
   let ℓ : ℕ → ι → ℝ := fun t => lossOf (g t)
-  have hℓ_mem : ∀ t i, ℓ t i ∈ Set.Icc (0 : ℝ) 1 := fun t i => hlossOf_mem (g t) i
-  have hg_le : ∀ t, H ℓ t (g t) ≤ 1 / Fintype.card ι := fun t => by
-    let ℓ_pre : ℕ → ι → ℝ := fun s => if hs : s < t then lossOf (g s) else 0
-    have hpre_mem : ∀ s < t, ∀ i, ℓ_pre s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs i => by
-      simp only [ℓ_pre, hs, ↓reduceDIte]
-      exact hlossOf_mem _ i
-    have hcongr : H ℓ t = H ℓ_pre t := hH.congr (fun s _ i => hℓ_mem s i) fun s hs => by
-      simp only [ℓ, ℓ_pre, hs, ↓reduceDIte]
-    have hsum : ∑ i : ι, H ℓ_pre t i ≤ ∑ _i : ι, (1 / (Fintype.card ι : ℝ)) := by
-      rw [hH.sum_eq_one hpre_mem, sum_const, card_univ, nsmul_eq_mul, mul_one_div,
-        div_self hN_ne]
-    have hg_def : g t = (exists_le_of_sum_le univ_nonempty hsum).choose := by
-      dsimp only [g]
-      rw [WellFounded.fix_eq]
-    rw [hcongr, hg_def]
-    exact (exists_le_of_sum_le univ_nonempty hsum).choose_spec.2
-  refine ⟨ℓ, g, ?_, ?_, ?_⟩
-  · intro t _ i
-    dsimp only [ℓ, lossOf]
-    split_ifs <;> simp only [or_true, true_or]
-  · refine sum_eq_zero fun t _ => ?_
-    simp only [ℓ, lossOf, ↓reduceIte]
-  · calc (T : ℝ) * (1 - 1 / Fintype.card ι)
-        = ∑ _t ∈ range T, (1 - 1 / (Fintype.card ι : ℝ)) := by
-          rw [sum_const, card_range, nsmul_eq_mul]
-      _ ≤ ∑ t ∈ range T, ∑ i, H ℓ t i * ℓ t i := sum_le_sum fun t _ => by
-          have h1 := hH.sum_eq_one (ℓ := ℓ) (t := t) fun s _ i => hℓ_mem s i
-          have hloss : ∑ i, H ℓ t i * ℓ t i = 1 - H ℓ t (g t) := by
-            have hpart : ∑ i, H ℓ t i = H ℓ t (g t) + ∑ i, H ℓ t i * ℓ t i := by
-              have hgt : H ℓ t (g t) = ∑ i, if i = g t then H ℓ t i else 0 := by
-                simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-              rw [hgt, ← sum_add_distrib]
-              refine sum_congr rfl fun i _ => ?_
-              dsimp only [ℓ, lossOf]
-              split_ifs <;> ring
-            linarith
-          rw [hloss]
-          linarith [hg_le t]
+  refine ⟨ℓ, g, fun _ _ i => by
+      dsimp only [ℓ, lossOf]
+      split_ifs <;> simp only [or_true, true_or],
+    sum_eq_zero fun _ _ => by simp only [ℓ, lossOf, ↓reduceIte],
+    (by simp only [sum_const, card_range, nsmul_eq_mul] : (T : ℝ) * (1 - 1 / Fintype.card ι) =
+        ∑ _t ∈ range T, (1 - 1 / (Fintype.card ι : ℝ))).trans_le (sum_le_sum fun t _ => by
+      have hg_le : H ℓ t (g t) ≤ 1 / Fintype.card ι := by
+        rw [hH.congr (ℓ' := preLoss t fun s _ => g s) (fun s _ i => hlossOf_mem (g s) i)
+            fun s hs => by simp only [preLoss, hs, ↓reduceDIte],
+          show g t = minProbAction hH (hpre_mem t fun s _ => g s) from
+            WellFounded.fix_eq Nat.lt_wfRel.wf _ t]
+        exact minProbAction_le hH _
+      have h1 := hH.sum_eq_one (ℓ := ℓ) (t := t) fun s _ i => hlossOf_mem (g s) i
+      rw [← add_sum_erase _ _ (mem_univ (g t))] at h1 ⊢
+      rw [show ℓ t (g t) = 0 from ite_eq_left rfl, mul_zero, zero_add,
+        sum_congr rfl fun i hi => by
+          rw [show ℓ t i = 1 from ite_eq_right (ne_of_mem_erase hi), mul_one]]
+      linarith)⟩
 
 /-! ### Theorem 4.3: Deterministic lower bound (`L_D^T = T` and `L_min^T = ⌊T / N⌋`) -/
+
+/-- One step of the slack-guarded Boolean adversary for deterministic learners: gives loss `1` to
+`D`'s chosen action and to any expert whose remaining slack `(∑ s < t, nℓ s i) + (T - t)` has
+dropped to `≤ k`, forcing `L_D^T = T` and exact `minCumLoss ℓ T = ⌊T / N⌋`. -/
+private noncomputable def detAdvStep (D : (ℕ → ι → ℝ) → ℕ → ι) (T k t : ℕ)
+    (prev : ∀ s < t, ι → Bool) (i : ι) : Bool :=
+  open Classical in
+  let ℓ_pre : ℕ → ι → ℝ := fun s j => if hs : s < t then ((prev s hs j).toNat : ℝ) else 0
+  if i = D ℓ_pre t ∨
+      (∑ s ∈ attach (range t), (prev s.val (mem_range.mp s.property) i).toNat) + (T - t) ≤ k
+  then true else false
+
+/-- Slack-guarded Boolean adversary for deterministic learners, built by well-founded recursion on
+`detAdvStep`. -/
+private noncomputable def detAdvBool (D : (ℕ → ι → ℝ) → ℕ → ι) (T k : ℕ) : ℕ → ι → Bool :=
+  WellFounded.fix Nat.lt_wfRel.wf (detAdvStep D T k)
+
+omit [Fintype ι] in
+private theorem detAdvNat_eq {D : (ℕ → ι → ℝ) → ℕ → ι}
+    (hD : ∀ {ℓ ℓ' : ℕ → ι → ℝ} {t : ℕ},
+      (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → (∀ s < t, ℓ s = ℓ' s) → D ℓ t = D ℓ' t)
+    (T k t : ℕ) (i : ι) :
+    (detAdvBool D T k t i).toNat = open Classical in
+      if i = D (fun s j => ((detAdvBool D T k s j).toNat : ℝ)) t ∨
+          (∑ s ∈ range t, (detAdvBool D T k s i).toNat) + (T - t) ≤ k
+      then 1 else 0 := by
+  classical
+  have hD_eq : D (fun s j => if hs : s < t then ((detAdvBool D T k s j).toNat : ℝ) else 0) t =
+      D (fun s j => ((detAdvBool D T k s j).toNat : ℝ)) t :=
+    hD (fun s hs j => by
+        simp only [hs, ↓reduceDIte]
+        cases detAdvBool D T k s j <;> norm_num)
+      (fun s hs => funext fun j => by simp only [hs, ↓reduceDIte])
+  have h1 := congrArg Bool.toNat
+    (congrFun (WellFounded.fix_eq Nat.lt_wfRel.wf (detAdvStep D T k) t) i)
+  change (detAdvBool D T k t i).toNat = (if i =
+      D (fun s j => if hs : s < t then ((detAdvBool D T k s j).toNat : ℝ) else 0) t ∨
+        (∑ s ∈ attach (range t), (detAdvBool D T k s.val i).toNat) + (T - t) ≤ k
+    then true else false).toNat at h1
+  rw [h1, hD_eq, sum_attach (range t) fun s => (detAdvBool D T k s i).toNat]
+  split_ifs <;> rfl
+
+omit [Fintype ι] in
+/-- Invariant: every expert's cumulative loss plus remaining rounds stays at least `k = T / N`. -/
+private theorem detAdvNat_slack_ge {D : (ℕ → ι → ℝ) → ℕ → ι}
+    (hD : ∀ {ℓ ℓ' : ℕ → ι → ℝ} {t : ℕ},
+      (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → (∀ s < t, ℓ s = ℓ' s) → D ℓ t = D ℓ' t)
+    {T k : ℕ} (hk : k ≤ T) {t : ℕ} (ht : t ≤ T) (i : ι) :
+    k ≤ (∑ s ∈ range t, (detAdvBool D T k s i).toNat) + (T - t) := by
+  classical
+  induction t with
+  | zero => simpa using hk
+  | succ t ih =>
+    have ih' := ih (by omega)
+    rw [sum_range_succ, detAdvNat_eq hD T k t i]
+    split_ifs <;> omega
+
+/-- Pigeonhole on the slack-guarded adversary: at least one expert finishes with loss `≤ T / N`. -/
+private theorem detAdvNat_exists_le_div [Nonempty ι] {D : (ℕ → ι → ℝ) → ℕ → ι}
+    (hD : ∀ {ℓ ℓ' : ℕ → ι → ℝ} {t : ℕ},
+      (∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) → (∀ s < t, ℓ s = ℓ' s) → D ℓ t = D ℓ' t)
+    (T : ℕ) :
+    ∃ i : ι, ∑ s ∈ range T, (detAdvBool D T (T / Fintype.card ι) s i).toNat ≤
+      T / Fintype.card ι := by
+  classical
+  set N := Fintype.card ι
+  set k := T / N
+  let nℓ : ℕ → ι → ℕ := fun s j => (detAdvBool D T k s j).toNat
+  by_contra! hgt
+  have hno_trig (i : ι) (t : ℕ) (ht : t < T) :
+      nℓ t i = if i = D (fun s j => (nℓ s j : ℝ)) t then 1 else 0 := by
+    have hnot : ¬ ((∑ s ∈ range t, nℓ s i) + (T - t) ≤ k) := fun htr => by
+      have htail : ∑ s ∈ Ico t T, nℓ s i ≤ T - t :=
+        (sum_le_sum fun s _ => Bool.toNat_le _).trans_eq (by simp)
+      have htot_i : ∑ s ∈ range t, nℓ s i + ∑ s ∈ Ico t T, nℓ s i = ∑ s ∈ range T, nℓ s i :=
+        sum_range_add_sum_Ico (fun s => nℓ s i) ht.le
+      have hgt_i : k < ∑ s ∈ range T, nℓ s i := hgt i
+      omega
+    simp only [nℓ, detAdvNat_eq hD T k t i, hnot, or_false]
+  have hge : N * (k + 1) ≤ T :=
+    (by
+      rw [sum_comm, sum_congr rfl fun t ht =>
+        sum_congr rfl fun i _ => hno_trig i t (mem_range.mp ht)]
+      simp : ∑ i : ι, ∑ t ∈ range T, nℓ t i = T) ▸
+    (by simp [N] : N * (k + 1) = ∑ _i : ι, (k + 1)).trans_le (sum_le_sum fun i _ => hgt i)
+  nlinarith [show N * k + T % N = T from Nat.div_add_mod T N,
+    Nat.mod_lt T (Fintype.card_pos (α := ι))]
 
 /-- **Deterministic regret lower bound** [BlumMansour2007AGT, Theorem 4.3, pp. 83–84]: for every
 causal deterministic algorithm `D` on `N ≥ 1` experts and horizon `T`, there exists a `{0, 1}` loss
@@ -213,108 +264,22 @@ theorem exists_deterministic_loss_eq_and_minCumLoss_eq [Nonempty ι] {D : (ℕ �
       (∑ t ∈ range T, ℓ t (D ℓ t) = T) ∧
       minCumLoss ℓ T = ((T / Fintype.card ι : ℕ) : ℝ) := by
   classical
-  set N := Fintype.card ι
-  have hN : 0 < N := Fintype.card_pos
-  set k := T / N
-  -- Give loss `1` to `D`'s chosen action and to any expert whose remaining slack
-  -- `(∑ s < t, nℓ s i) + (T - t)` has dropped to `≤ k`, guaranteeing `minCumLoss ℓ T = k`.
-  let step : ∀ t : ℕ, (∀ s < t, ι → Bool) → ι → Bool := fun t prev =>
-    let ℓ_pre : ℕ → ι → ℝ := fun s i => if hs : s < t then ((prev s hs i).toNat : ℝ) else 0
-    let xt := D ℓ_pre t
-    fun i =>
-      if i = xt ∨
-          (∑ s ∈ attach (range t), (prev s.val (mem_range.mp s.property) i).toNat) + (T - t) ≤ k
-      then true else false
-  let bℓ : ℕ → ι → Bool := WellFounded.fix Nat.lt_wfRel.wf step
-  let nℓ : ℕ → ι → ℕ := fun t i => (bℓ t i).toNat
-  let ℓ : ℕ → ι → ℝ := fun t i => (nℓ t i : ℝ)
-  have hℓ_mem : ∀ t i, ℓ t i ∈ Set.Icc (0 : ℝ) 1 := fun t i => by
-    dsimp only [ℓ, nℓ]
-    cases bℓ t i <;> norm_num
-  have hnℓ_eq : ∀ t i, nℓ t i =
-      if i = D ℓ t ∨ (∑ s ∈ range t, nℓ s i) + (T - t) ≤ k then 1 else 0 := by
-    intro t i
-    have hfix : bℓ t = step t (fun s _ => bℓ s) := WellFounded.fix_eq Nat.lt_wfRel.wf step t
-    have hD_eq : D (fun s j => if hs : s < t then ((bℓ s j).toNat : ℝ) else 0) t = D ℓ t :=
-      hD (fun s hs j => by simp only [hs, ↓reduceDIte]; exact hℓ_mem s j)
-        (fun s hs => by funext j; simp only [ℓ, nℓ, hs, ↓reduceDIte])
-    have hsum_att : (∑ s ∈ attach (range t), (bℓ s.val i).toNat) = ∑ s ∈ range t, nℓ s i :=
-      sum_attach (range t) fun s => nℓ s i
-    have h1 := congrArg Bool.toNat (congrFun hfix i)
-    dsimp only [step] at h1
-    rw [hD_eq, hsum_att] at h1
-    dsimp only [nℓ]
-    rw [h1]
-    split_ifs <;> rfl
-  have hnℓ_le_one : ∀ t i, nℓ t i ≤ 1 := fun t i => by
-    rw [hnℓ_eq t i]
-    split_ifs <;> omega
-  have hslack_ge : ∀ t ≤ T, ∀ i, k ≤ (∑ s ∈ range t, nℓ s i) + (T - t) := by
-    intro t ht i
-    induction t with
-    | zero =>
-      simp only [range_zero, sum_empty, zero_add, Nat.sub_zero]
-      exact Nat.div_le_self T N
-    | succ t ih =>
-      have ih' := ih (by omega)
-      rw [sum_range_succ, hnℓ_eq t i]
-      split_ifs <;> omega
-  have hcap_of_trigger : ∀ i, ∀ t₀ < T, (∑ s ∈ range t₀, nℓ s i) + (T - t₀) ≤ k →
-      ∑ s ∈ range T, nℓ s i ≤ k := by
-    intro i t₀ ht₀ htrig
-    have htail : ∑ s ∈ Ico t₀ T, nℓ s i ≤ T - t₀ := by
-      calc ∑ s ∈ Ico t₀ T, nℓ s i ≤ ∑ _s ∈ Ico t₀ T, 1 :=
-            sum_le_sum fun s _ => hnℓ_le_one s i
-        _ = T - t₀ := by simp only [sum_const, Nat.card_Ico, smul_eq_mul, mul_one]
-    rw [← sum_range_add_sum_Ico _ ht₀.le]
-    omega
-  have hex_le_k : ∃ i, ∑ s ∈ range T, nℓ s i ≤ k := by
-    by_contra! hgt
-    have hno_trig : ∀ i, ∀ t < T, nℓ t i = if i = D ℓ t then 1 else 0 := by
-      intro i t ht
-      have hnot : ¬ ((∑ s ∈ range t, nℓ s i) + (T - t) ≤ k) :=
-        fun htr => not_le_of_gt (hgt i) (hcap_of_trigger i t ht htr)
-      rw [hnℓ_eq t i]
-      simp only [hnot, or_false]
-    have htot : ∑ i : ι, ∑ t ∈ range T, nℓ t i = T := by
-      rw [sum_comm]
-      calc ∑ t ∈ range T, ∑ i : ι, nℓ t i
-          = ∑ t ∈ range T, ∑ i : ι, (if i = D ℓ t then 1 else 0) :=
-            sum_congr rfl fun t ht => sum_congr rfl fun i _ => hno_trig i t (mem_range.mp ht)
-        _ = T := by
-            simp only [sum_ite_eq', mem_univ, ↓reduceIte, sum_const, card_range, smul_eq_mul,
-              mul_one]
-    have hge : N * (k + 1) ≤ ∑ i : ι, ∑ t ∈ range T, nℓ t i := by
-      calc N * (k + 1) = ∑ _i : ι, (k + 1) := by
-            simp only [sum_const, card_univ, smul_eq_mul, N]
-        _ ≤ ∑ i : ι, ∑ t ∈ range T, nℓ t i := sum_le_sum fun i _ => hgt i
-    have hlt : T < N * (k + 1) := by
-      dsimp only [k]
-      have hmod := Nat.div_add_mod T N
-      have hrem := Nat.mod_lt T hN
-      nlinarith
-    omega
-  refine ⟨ℓ, ?_, ?_, ?_⟩
-  · intro t _ i
-    dsimp only [ℓ, nℓ]
-    cases bℓ t i <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one,
-      or_true, true_or]
-  · calc ∑ t ∈ range T, ℓ t (D ℓ t) = ∑ _t ∈ range T, (1 : ℝ) :=
-          sum_congr rfl fun t _ => by
-            dsimp only [ℓ]
-            rw [hnℓ_eq t (D ℓ t)]
-            simp only [true_or, ↓reduceIte, Nat.cast_one]
-      _ = T := by simp only [sum_const, card_range, nsmul_eq_mul, mul_one]
-  · apply le_antisymm
-    · obtain ⟨i₀, hi₀⟩ := hex_le_k
-      refine (minCumLoss_le ℓ T i₀).trans ?_
-      dsimp only [ℓ]
-      exact_mod_cast hi₀
-    · refine le_minCumLoss_iff.mpr fun i => ?_
-      have hge := hslack_ge T le_rfl i
-      rw [Nat.sub_self, add_zero] at hge
-      dsimp only [ℓ]
-      exact_mod_cast hge
+  set k := T / Fintype.card ι
+  let ℓ : ℕ → ι → ℝ := fun t i => ((detAdvBool D T k t i).toNat : ℝ)
+  refine ⟨ℓ, fun t _ i => by cases detAdvBool D T k t i <;> simp [ℓ],
+    (sum_congr rfl (g := fun _ => (1 : ℝ)) fun t _ => by
+      simp [ℓ, detAdvNat_eq hD T k t (D ℓ t)]).trans (by simp),
+    le_antisymm
+      (let ⟨i₀, hi₀⟩ := detAdvNat_exists_le_div hD T
+      (minCumLoss_le ℓ T i₀).trans (by
+        dsimp only [ℓ]
+        exact_mod_cast hi₀))
+      (le_minCumLoss_iff.mpr fun i => by
+        dsimp only [ℓ]
+        exact_mod_cast (by
+          simpa [Nat.sub_self] using
+            detAdvNat_slack_ge hD (Nat.div_le_self T (Fintype.card ι)) le_rfl i :
+          k ≤ ∑ s ∈ range T, (detAdvBool D T k s i).toNat))⟩
 
 /-! ### Unified block-map stochastic adversary (Theorems 4.7, 4.8, and Exercise 4.5) -/
 
@@ -352,9 +317,7 @@ private theorem coinLoss_emb_apply {κ : Type*} {T : ℕ} (block : Fin T → κ)
     coinLoss block emb w t (emb u) = if u (block ⟨t, ht⟩) = w ⟨t, ht⟩ then 0 else 1 := by
   classical
   have hex : ∃ u' : κ → Bool, emb u' = emb u := ⟨u, rfl⟩
-  have hchoose : hex.choose = u := emb.injective hex.choose_spec
-  unfold coinLoss
-  simp only [ht, ↓reduceDIte, hex, hchoose]
+  simp only [coinLoss, ht, ↓reduceDIte, hex, emb.injective hex.choose_spec]
 
 /-- Under uniform coins `w : Fin T → Bool`, every causal online algorithm `H` incurs expected total
 loss `T / 2`. -/
@@ -365,46 +328,30 @@ private theorem expect_coinLoss_eq {κ : Type*} {T : ℕ} (block : Fin T → κ)
       (T : ℝ) / 2 := by
   classical
   rw [expect_sum_comm]
-  have hround : ∀ t ∈ range T,
-      (𝔼 w : Fin T → Bool,
-        ∑ i, H (coinLoss block emb w) t i * coinLoss block emb w t i) = 1 / 2 := by
-    intro t ht
-    have ht' : t < T := mem_range.mp ht
-    let t₀ : Fin T := ⟨t, ht'⟩
-    rw [← Fintype.expect_expect_update
-      (fun w : Fin T → Bool => ∑ i, H (coinLoss block emb w) t i * coinLoss block emb w t i) t₀]
-    have hinner : ∀ w : Fin T → Bool,
-        (𝔼 b : Bool, ∑ i, H (coinLoss block emb (Function.update w t₀ b)) t i *
-          coinLoss block emb (Function.update w t₀ b) t i) = 1 / 2 := by
-      intro w
-      have hcongr : ∀ b : Bool,
-          H (coinLoss block emb (Function.update w t₀ b)) t = H (coinLoss block emb w) t :=
-        fun b => hH.congr (fun s _ i => coinLoss_mem_Icc block emb _ s i) fun s hs => by
-          funext i
-          have hsT : s < T := lt_trans hs ht'
-          have hne : (⟨s, hsT⟩ : Fin T) ≠ t₀ := fun h => hs.ne (congrArg Fin.val h)
-          unfold coinLoss
-          simp only [hsT, ↓reduceDIte, Function.update_of_ne hne]
-      have hsum_loss : ∀ i,
-          coinLoss block emb (Function.update w t₀ false) t i +
-            coinLoss block emb (Function.update w t₀ true) t i = 1 := by
-        intro i
-        unfold coinLoss
-        simp only [ht', ↓reduceDIte]
-        have hf : Function.update w t₀ false ⟨t, ht'⟩ = false := Function.update_self t₀ false w
-        have htr : Function.update w t₀ true ⟨t, ht'⟩ = true := Function.update_self t₀ true w
-        rw [hf, htr]
-        by_cases hex : ∃ u : κ → Bool, emb u = i
-        · simp only [hex, ↓reduceDIte]
-          cases hex.choose (block t₀) <;> norm_num
-        · simp only [hex, ↓reduceDIte]
-          norm_num
-      rw [Fintype.expect_bool, hcongr false, hcongr true, ← sum_add_distrib]
-      simp_rw [← mul_add, hsum_loss, mul_one]
-      rw [hH.sum_eq_one fun s _ i => coinLoss_mem_Icc block emb w s i]
-    simp only [hinner, Fintype.expect_const]
-  rw [sum_congr rfl hround, sum_const, card_range, nsmul_eq_mul]
-  ring
+  refine (sum_congr rfl (g := fun _ => (1 / 2 : ℝ)) fun t ht => ?_).trans
+    (by simp [div_eq_mul_inv])
+  let t₀ : Fin T := ⟨t, mem_range.mp ht⟩
+  rw [← Fintype.expect_expect_update
+    (fun w : Fin T → Bool => ∑ i, H (coinLoss block emb w) t i * coinLoss block emb w t i) t₀]
+  refine (expect_congr rfl fun w _ => ?_).trans (Fintype.expect_const _)
+  have hcongr (b : Bool) :
+      H (coinLoss block emb (Function.update w t₀ b)) t = H (coinLoss block emb w) t :=
+    hH.congr (fun s _ i => coinLoss_mem_Icc block emb _ s i) fun s hs => funext fun i => by
+      simp only [coinLoss, lt_trans hs t₀.isLt, ↓reduceDIte,
+        Function.update_of_ne (Fin.ne_of_val_ne hs.ne : (⟨s, lt_trans hs t₀.isLt⟩ : Fin T) ≠ t₀)]
+  have hsum_loss (i : ι) :
+      coinLoss block emb (Function.update w t₀ false) t i +
+        coinLoss block emb (Function.update w t₀ true) t i = 1 := by
+    have htT : t < T := t₀.isLt
+    simp only [coinLoss, htT, ↓reduceDIte, show (⟨t, htT⟩ : Fin T) = t₀ from rfl,
+      Function.update_self]
+    by_cases hex : ∃ u : κ → Bool, emb u = i
+    · simp only [hex, ↓reduceDIte]
+      cases hex.choose (block t₀) <;> simp
+    · simp [hex]
+  rw [Fintype.expect_bool, hcongr false, hcongr true, ← sum_add_distrib]
+  simp_rw [← mul_add, hsum_loss, mul_one]
+  rw [hH.sum_eq_one fun s _ i => coinLoss_mem_Icc block emb w s i]
 
 omit [Fintype ι] in
 /-- Pointwise upper bound on `minCumLoss` under `coinLoss`: the embedded expert matching each
@@ -415,63 +362,34 @@ private theorem minCumLoss_coinLoss_le [Finite ι] {κ : Type*} [Fintype κ] [De
     minCumLoss (coinLoss block emb w) T ≤
       (T : ℝ) / 2 -
         (1 / 2) * ∑ r : κ, |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)| := by
-  let S : κ → Finset (Fin T) := fun r => univ.filter fun t : Fin T => block t = r
-  let L_bit : κ → Bool → ℝ := fun r b => ∑ t ∈ S r, if b = w t then 0 else 1
-  let u_star : κ → Bool := fun r => if L_bit r false ≤ L_bit r true then false else true
-  have hblock_min : ∀ r : κ, L_bit r (u_star r) =
+  let S (r : κ) : Finset (Fin T) := univ.filter fun t : Fin T => block t = r
+  let L_bit (r : κ) (b : Bool) : ℝ := ∑ t ∈ S r, if b = w t then 0 else 1
+  let u_star (r : κ) : Bool := if L_bit r false ≤ L_bit r true then false else true
+  have hblock_min (r : κ) : L_bit r (u_star r) =
       ((S r).card : ℝ) / 2 -
         (1 / 2) * |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)| := by
-    intro r
     have hsum : L_bit r false + L_bit r true = (S r).card := by
-      dsimp only [L_bit]
-      rw [← sum_add_distrib]
-      calc ∑ t ∈ S r, ((if false = w t then (0 : ℝ) else 1) + if true = w t then 0 else 1)
-          = ∑ _t ∈ S r, (1 : ℝ) := sum_congr rfl fun t _ => by cases w t <;> norm_num
-        _ = (S r).card := by simp only [sum_const, nsmul_eq_mul, mul_one]
-    have hsign : ∑ t ∈ S r, signVal (w t) =
-        ∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t) := by
-      simp only [S, ite_mul, one_mul, zero_mul, ← sum_filter]
-    have hdiff : |L_bit r false - L_bit r true| =
-        |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)| := by
-      have hsub : L_bit r false - L_bit r true = -∑ t ∈ S r, signVal (w t) := by
-        dsimp only [L_bit]
-        rw [← sum_sub_distrib, ← sum_neg_distrib]
-        refine sum_congr rfl fun t _ => ?_
-        cases w t <;> norm_num [signVal]
-      rw [hsub, abs_neg, hsign]
+      rw [← sum_add_distrib, sum_congr rfl (g := fun _ => (1 : ℝ)) fun t _ => by cases w t <;> simp]
+      simp
+    have hsub : L_bit r false - L_bit r true =
+        -∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t) := by
+      simp only [L_bit, S, ite_mul, one_mul, zero_mul, ← sum_filter, ← sum_sub_distrib,
+        ← sum_neg_distrib]
+      exact sum_congr rfl fun t _ => by cases w t <;> norm_num [signVal]
+    rw [← abs_neg, ← hsub]
     dsimp only [u_star]
-    rw [← hdiff]
-    by_cases hle : L_bit r false ≤ L_bit r true
-    · simp only [hle, ↓reduceIte, abs_of_nonpos (sub_nonpos.mpr hle)]
-      linarith
-    · simp only [hle, ↓reduceIte, abs_of_pos (sub_pos.mpr (lt_of_not_ge hle))]
-      linarith
+    split_ifs with hle
+    · linarith [abs_of_nonpos (sub_nonpos.mpr hle)]
+    · linarith [abs_of_pos (sub_pos.mpr (lt_of_not_ge hle))]
   have hcards : ∑ r : κ, ((S r).card : ℝ) = T := by
-    have hfib := sum_fiberwise_of_maps_to (s := (univ : Finset (Fin T)))
-      (t := (univ : Finset κ)) (g := block) (fun _ _ => mem_univ _) (fun _ => (1 : ℝ))
-    simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at hfib
-    exact hfib
+    simpa only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] using
+      sum_fiberwise_of_maps_to (s := (univ : Finset (Fin T))) (t := (univ : Finset κ))
+        (g := block) (fun _ _ => mem_univ _) (fun _ => (1 : ℝ))
   refine (minCumLoss_le _ T (emb u_star)).trans_eq ?_
-  rw [sum_range]
-  have hfib := sum_fiberwise_of_maps_to (s := (univ : Finset (Fin T)))
-    (t := (univ : Finset κ)) (g := block) (fun _ _ => mem_univ _)
-    (fun t : Fin T => coinLoss block emb w t.val (emb u_star))
-  rw [← hfib]
-  have hinner : ∀ r : κ,
-      ∑ t ∈ S r, coinLoss block emb w t.val (emb u_star) = L_bit r (u_star r) := by
-    intro r
-    refine sum_congr rfl fun t ht => ?_
-    have hr : block t = r := (mem_filter.mp ht).2
-    rw [coinLoss_emb_apply block emb w t.isLt u_star, Fin.eta, hr]
-  calc ∑ r : κ, ∑ t ∈ S r, coinLoss block emb w t.val (emb u_star)
-      = ∑ r : κ, L_bit r (u_star r) := sum_congr rfl fun r _ => hinner r
-    _ = ∑ r : κ, (((S r).card : ℝ) / 2 -
-          (1 / 2) * |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)|) :=
-        sum_congr rfl fun r _ => hblock_min r
-    _ = (T : ℝ) / 2 -
-          (1 / 2) * ∑ r : κ,
-            |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)| := by
-        rw [sum_sub_distrib, ← sum_div, hcards, ← mul_sum]
+  rw [sum_range, ← sum_fiberwise_of_maps_to (s := (univ : Finset (Fin T))) (t := (univ : Finset κ))
+    (g := block) (fun _ _ => mem_univ _), sum_congr rfl fun r _ => (sum_congr rfl fun t ht => by
+      rw [coinLoss_emb_apply block emb w t.isLt u_star, Fin.eta, (mem_filter.mp ht).2]).trans
+      (hblock_min r), sum_sub_distrib, ← sum_div, hcards, ← mul_sum]
 
 /-- Khintchine expected-regret lower bound for `coinLoss`: each block `r` of size `|S_r|`
 contributes at least `√|S_r| / (2 e)` to the expected external regret of every causal online
@@ -483,47 +401,22 @@ private theorem expect_coinLoss_regret_ge {κ : Type*} [Fintype κ] [DecidableEq
       𝔼 w : Fin T → Bool,
         ((∑ t ∈ range T, ∑ i, H (coinLoss block emb w) t i * coinLoss block emb w t i) -
           minCumLoss (coinLoss block emb w) T) := by
-  have hexp_H := expect_coinLoss_eq block emb hH
-  have hexp_diff :
-      𝔼 w : Fin T → Bool,
-        ((∑ t ∈ range T, ∑ i, H (coinLoss block emb w) t i * coinLoss block emb w t i) -
-          minCumLoss (coinLoss block emb w) T) =
-      𝔼 w : Fin T → Bool, ((T : ℝ) / 2 - minCumLoss (coinLoss block emb w) T) := by
-    rw [expect_sub_distrib, expect_sub_distrib, hexp_H, Fintype.expect_const]
-  rw [hexp_diff]
-  have hmono :
-      𝔼 w : Fin T → Bool,
-        ((1 / 2 : ℝ) *
-          ∑ r : κ, |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)|) ≤
-      𝔼 w : Fin T → Bool, ((T : ℝ) / 2 - minCumLoss (coinLoss block emb w) T) :=
-    expect_le_expect fun w _ => by linarith [minCumLoss_coinLoss_le block emb w]
-  refine le_trans ?_ hmono
-  rw [← mul_expect, expect_sum_comm]
-  have hkh : ∀ r : κ,
-      √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) / Real.exp 1 ≤
-        𝔼 w : Fin T → Bool,
-          |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)| := by
-    intro r
-    let a : Fin T → ℝ := fun t => if block t = r then 1 else 0
-    have hsum_sq : ∑ t : Fin T, a t ^ 2 =
-        ((univ.filter fun t : Fin T => block t = r).card : ℝ) := by
-      have hsq : ∀ t : Fin T, a t ^ 2 = if block t = r then (1 : ℝ) else 0 := fun t => by
-        dsimp only [a]
-        split_ifs <;> norm_num
-      simp only [hsq, ← sum_filter, sum_const, nsmul_eq_mul, mul_one]
-    have h := sqrt_sum_sq_le_exp_mul_lpNorm (p := 1) one_pos one_le_two a
-    rw [show (2 : ℝ) / 1 - 1 = 1 by norm_num, lpNorm_one, hsum_sq] at h
-    exact (div_le_iff₀' (Real.exp_pos 1)).mpr h
-  calc (1 / (2 * Real.exp 1)) *
-        ∑ r : κ, √(((univ.filter fun t : Fin T => block t = r).card : ℝ))
-      = (1 / 2) * ∑ r : κ,
-          √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) / Real.exp 1 := by
+  rw [expect_sub_distrib, expect_coinLoss_eq block emb hH,
+    ← Fintype.expect_const (ι := Fin T → Bool) ((T : ℝ) / 2), ← expect_sub_distrib]
+  refine le_trans ?_ (expect_le_expect fun w _ => by linarith [minCumLoss_coinLoss_le block emb w] :
+    (𝔼 w : Fin T → Bool, (1 / 2) * ∑ r : κ,
+      |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)|) ≤ _)
+  rw [← mul_expect, expect_sum_comm, show (1 / (2 * Real.exp 1)) *
+      ∑ r : κ, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) =
+      (1 / 2) * ∑ r : κ, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) / Real.exp 1 by
         rw [← sum_div]
-        ring
-    _ ≤ (1 / 2) * ∑ r : κ,
-          𝔼 w : Fin T → Bool,
-            |∑ t : Fin T, (if block t = r then (1 : ℝ) else 0) * signVal (w t)| :=
-        mul_le_mul_of_nonneg_left (sum_le_sum fun r _ => hkh r) (by norm_num)
+        ring]
+  refine mul_le_mul_of_nonneg_left (sum_le_sum fun r _ => (div_le_iff₀' (Real.exp_pos 1)).mpr ?_)
+    (by norm_num)
+  simpa only [show (2 : ℝ) / 1 - 1 = 1 by norm_num, lpNorm_one, ite_pow, one_pow,
+      zero_pow two_ne_zero, ← sum_filter, sum_const, nsmul_eq_mul, mul_one] using
+    sqrt_sum_sq_le_exp_mul_lpNorm (p := 1) one_pos one_le_two
+      (fun t : Fin T => if block t = r then (1 : ℝ) else 0)
 
 /-! ### Theorems 4.7, 4.8, and Exercise 4.5 -/
 
@@ -541,15 +434,11 @@ theorem exists_stochastic_loss_eq_half_minCumLoss_zero {T : ℕ}
   have hcard : Fintype.card (Fin T → Bool) ≤ Fintype.card ι := by
     simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hTN
   obtain ⟨emb⟩ := Function.Embedding.nonempty_of_card_le hcard
-  refine ⟨coinLoss id emb, coinLoss_binary id emb, ?_,
+  refine ⟨coinLoss id emb, coinLoss_binary id emb, fun w => le_antisymm
+      ((minCumLoss_le _ T (emb w)).trans_eq <| sum_eq_zero fun t ht => by
+        simp only [coinLoss_emb_apply id emb w (mem_range.mp ht) w, id_eq, ↓reduceIte])
+      (minCumLoss_nonneg fun s _ i => (coinLoss_mem_Icc id emb w s i).1),
     fun H hH => expect_coinLoss_eq id emb hH⟩
-  intro w
-  apply le_antisymm
-  · refine (minCumLoss_le _ T (emb w)).trans_eq ?_
-    refine sum_eq_zero fun t ht => ?_
-    rw [coinLoss_emb_apply id emb w (mem_range.mp ht) w]
-    simp only [id_eq, ↓reduceIte]
-  · exact minCumLoss_nonneg fun s _ i => (coinLoss_mem_Icc id emb w s i).1
 
 /-- **Two-expert `Ω(√T)` stochastic external-regret lower bound**
 [BlumMansour2007AGT, Theorem 4.8, p. 88]: for `N ≥ 2` experts (in particular `N = 2`) and any
@@ -567,10 +456,46 @@ theorem exists_two_experts_stochastic_regret_ge (hn : 2 ≤ Fintype.card ι) (T 
   have hcard : Fintype.card (Unit → Bool) ≤ Fintype.card ι := by
     simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_unit, pow_one] using hn
   obtain ⟨emb⟩ := Function.Embedding.nonempty_of_card_le hcard
-  refine ⟨coinLoss (fun _ : Fin T => ()) emb, coinLoss_binary _ emb, fun H hH => ?_⟩
-  refine ⟨expect_coinLoss_eq _ emb hH, ?_⟩
-  have h := expect_coinLoss_regret_ge (fun _ : Fin T => ()) emb hH
-  simpa only [Fintype.sum_unique, filter_true, card_univ, Fintype.card_fin] using h
+  refine ⟨coinLoss (fun _ : Fin T => ()) emb, coinLoss_binary _ emb, fun H hH =>
+    ⟨expect_coinLoss_eq _ emb hH, by
+      simpa only [Fintype.sum_unique, filter_true, card_univ, Fintype.card_fin] using
+        expect_coinLoss_regret_ge (fun _ : Fin T => ()) emb hH⟩⟩
+
+omit [Fintype ι] in
+/-- Each residue class mod `k` in `Fin T` contains at least `T / k` elements. -/
+private theorem card_fin_mod_fiber_ge {T k : ℕ} (hk : 0 < k) (r : Fin k) :
+    T / k ≤ (univ.filter fun t : Fin T => (⟨t.val % k, Nat.mod_lt t.val hk⟩ : Fin k) = r).card := by
+  let f : Fin (T / k) → Fin T := fun q => ⟨q.val * k + r.val, by
+    have := Nat.mul_le_mul_right k q.isLt
+    have := Nat.div_mul_le_self T k
+    nlinarith [r.isLt]⟩
+  refine (by simp : T / k = (univ : Finset (Fin (T / k))).card).trans_le <|
+    card_le_card_of_injOn f (fun q _ => mem_filter.mpr ⟨mem_univ _, Fin.ext <| by
+        simp only [f, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt r.isLt]⟩)
+      (fun q₁ _ q₂ _ hq => Fin.ext (Nat.eq_of_mul_eq_mul_right hk
+        (Nat.add_right_cancel (congrArg Fin.val hq))))
+
+omit [Fintype ι] in
+/-- For `N ≥ 2` and `k = Nat.log 2 N ≤ T`, `√(T * log N) ≤ 2 * k * √(T / k)`. -/
+private theorem sqrt_mul_log_le_two_mul_log2 {N T : ℕ} (hN : 2 ≤ N) (hT : Nat.log 2 N ≤ T) :
+    √((T : ℝ) * log (N : ℝ)) ≤ 2 * ((Nat.log 2 N : ℝ) * √((T / Nat.log 2 N : ℕ) : ℝ)) := by
+  set k := Nat.log 2 N
+  have hk : 1 ≤ k := Nat.log_pos (by decide) hN
+  set B := T / k
+  have hB : 1 ≤ B := (Nat.le_div_iff_mul_le hk).mpr (by omega)
+  have hlogN : log (N : ℝ) ≤ 2 * (k : ℝ) := by
+    have hN_le : (N : ℝ) ≤ (2 : ℝ) ^ (2 * k) := by
+      exact_mod_cast (Nat.lt_pow_succ_log_self (by decide) N).le.trans
+        (Nat.pow_le_pow_right (by decide) (by omega : k + 1 ≤ 2 * k))
+    have h1 := (log_le_log (Nat.cast_pos.mpr (by omega)) hN_le).trans_eq (log_pow 2 (2 * k))
+    push_cast at h1
+    nlinarith [log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have hT_le : (T : ℝ) ≤ 2 * ((k : ℝ) * B) := by
+    exact_mod_cast (Nat.lt_mul_div_succ T hk).le.trans (by nlinarith : k * (B + 1) ≤ 2 * (k * B))
+  have hlog0 : 0 ≤ log (N : ℝ) := log_nonneg (by exact_mod_cast (show 1 ≤ N by omega))
+  refine le_of_sq_le_sq ?_ (by positivity)
+  rw [sq_sqrt (mul_nonneg (Nat.cast_nonneg T) hlog0), mul_pow, mul_pow, sq_sqrt (Nat.cast_nonneg B)]
+  nlinarith [mul_le_mul hT_le hlogN hlog0 (by positivity)]
 
 /-- **General `Ω(√(T log N))` stochastic external-regret lower bound**
 [BlumMansour2007AGT, Exercise 4.5, p. 101]: for `N ≥ 2` experts and `⌊log₂ N⌋ ≤ T` (in particular
@@ -588,74 +513,20 @@ theorem exists_stochastic_regret_ge_sqrt_mul_log (hn : 2 ≤ Fintype.card ι) {T
   set N := Fintype.card ι
   set k := Nat.log 2 N
   have hk : 1 ≤ k := Nat.log_pos (by decide) hn
-  set B := T / k
-  have hB : 1 ≤ B := (Nat.le_div_iff_mul_le hk).mpr (by omega)
-  have h2k : 2 ^ k ≤ N := Nat.pow_log_le_self 2 (by omega)
-  have hcard : Fintype.card (Fin k → Bool) ≤ Fintype.card ι := by
-    simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using h2k
-  obtain ⟨emb⟩ := Function.Embedding.nonempty_of_card_le hcard
+  obtain ⟨emb⟩ := Function.Embedding.nonempty_of_card_le (by
+    simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using
+      Nat.pow_log_le_self 2 (by omega : N ≠ 0) : Fintype.card (Fin k → Bool) ≤ Fintype.card ι)
   let block : Fin T → Fin k := fun t => ⟨t.val % k, Nat.mod_lt t.val hk⟩
-  refine ⟨coinLoss block emb, coinLoss_binary block emb, fun H hH => ?_⟩
-  have hreg := expect_coinLoss_regret_ge block emb hH
-  refine le_trans ?_ hreg
-  -- Each residue class mod `k` in `Fin T` contains at least `B = T / k` rounds.
-  have hfiber : ∀ r : Fin k, B ≤ (univ.filter fun t : Fin T => block t = r).card := by
-    intro r
-    let f : Fin B → Fin T := fun q => ⟨q.val * k + r.val, by
-      have h1 : q.val * k + r.val < (q.val + 1) * k := by nlinarith [r.isLt]
-      have h2 : (q.val + 1) * k ≤ B * k := Nat.mul_le_mul_right k q.isLt
-      have h3 : B * k ≤ T := Nat.div_mul_le_self T k
-      omega⟩
-    have hf_inj : Function.Injective f := by
-      intro q₁ q₂ hq
-      have hv : q₁.val * k + r.val = q₂.val * k + r.val := congrArg Fin.val hq
-      exact Fin.ext (Nat.eq_of_mul_eq_mul_right hk (Nat.add_right_cancel hv))
-    have hf_mem : univ.image f ⊆ univ.filter fun t : Fin T => block t = r := by
-      intro t ht
-      obtain ⟨q, -, rfl⟩ := mem_image.mp ht
-      simp only [mem_filter, mem_univ, true_and, block, f]
-      exact Fin.ext (by dsimp only; rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt r.isLt])
-    calc B = (univ.image f).card := by rw [card_image_of_injective _ hf_inj, card_univ,
-          Fintype.card_fin]
-      _ ≤ (univ.filter fun t : Fin T => block t = r).card := card_le_card hf_mem
-  have hsum_sqrt : (k : ℝ) * √(B : ℝ) ≤
-      ∑ r : Fin k, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) := by
-    calc (k : ℝ) * √(B : ℝ) = ∑ _r : Fin k, √(B : ℝ) := by
-          simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      _ ≤ ∑ r : Fin k, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) :=
-          sum_le_sum fun r _ => sqrt_le_sqrt (Nat.cast_le.mpr (hfiber r))
-  -- Bound `log N ≤ 2 k` and `T ≤ 2 k B`, so `√(T log N) ≤ 2 k √B`.
-  have hlogN : log (N : ℝ) ≤ 2 * (k : ℝ) := by
-    have hlt : N < 2 ^ (k + 1) := Nat.lt_pow_succ_log_self (by decide) N
-    have hpow2 : 2 ^ (k + 1) ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by decide) (by omega)
-    have hN_le : (N : ℝ) ≤ (2 : ℝ) ^ (2 * k) := by exact_mod_cast hlt.le.trans hpow2
-    have hlog2 : log 2 ≤ 1 := by linarith [log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-    calc log (N : ℝ) ≤ log ((2 : ℝ) ^ (2 * k)) :=
-          log_le_log (Nat.cast_pos.mpr (by omega)) hN_le
-      _ = (2 * k : ℕ) * log 2 := log_pow 2 (2 * k)
-      _ ≤ (2 * k : ℕ) * 1 := by gcongr
-      _ = 2 * (k : ℝ) := by push_cast; ring
-  have hT_le : (T : ℝ) ≤ 2 * ((k : ℝ) * B) := by
-    have hdiv : T < k * (B + 1) := Nat.lt_mul_div_succ T hk
-    have h2 : k * (B + 1) ≤ 2 * (k * B) := by nlinarith
-    exact_mod_cast hdiv.le.trans h2
-  have hlog0 : 0 ≤ log (N : ℝ) := log_nonneg (by exact_mod_cast (show 1 ≤ N by omega))
-  have hprod : (T : ℝ) * log (N : ℝ) ≤ 4 * ((k : ℝ) ^ 2 * B) := by
-    calc (T : ℝ) * log (N : ℝ) ≤ (2 * ((k : ℝ) * B)) * (2 * (k : ℝ)) :=
-          mul_le_mul hT_le hlogN hlog0 (by positivity)
-      _ = 4 * ((k : ℝ) ^ 2 * B) := by ring
-  have hsqrt : √((T : ℝ) * log (N : ℝ)) ≤ 2 * ((k : ℝ) * √(B : ℝ)) := by
-    refine le_of_sq_le_sq ?_ (by positivity)
-    rw [sq_sqrt (mul_nonneg (Nat.cast_nonneg T) hlog0), mul_pow, mul_pow,
-      sq_sqrt (Nat.cast_nonneg B)]
-    linarith
-  have he : 0 < Real.exp 1 := Real.exp_pos 1
-  calc (1 / (4 * Real.exp 1)) * √((T : ℝ) * log (N : ℝ))
-      ≤ (1 / (4 * Real.exp 1)) * (2 * ((k : ℝ) * √(B : ℝ))) :=
-        mul_le_mul_of_nonneg_left hsqrt (by positivity)
-    _ = (1 / (2 * Real.exp 1)) * ((k : ℝ) * √(B : ℝ)) := by ring
-    _ ≤ (1 / (2 * Real.exp 1)) *
-          ∑ r : Fin k, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) :=
-        mul_le_mul_of_nonneg_left hsum_sqrt (by positivity)
+  refine ⟨coinLoss block emb, coinLoss_binary block emb, fun H hH => le_trans ?_
+    (expect_coinLoss_regret_ge block emb hH)⟩
+  have hsum_sqrt : (k : ℝ) * √((T / k : ℕ) : ℝ) ≤
+      ∑ r : Fin k, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) :=
+    (by simp [k] : (k : ℝ) * √((T / k : ℕ) : ℝ) = ∑ _r : Fin k, √((T / k : ℕ) : ℝ)).trans_le
+      (sum_le_sum fun r _ => sqrt_le_sqrt (Nat.cast_le.mpr (card_fin_mod_fiber_ge hk r)))
+  linarith [mul_le_mul_of_nonneg_left (sqrt_mul_log_le_two_mul_log2 hn hT)
+      (show 0 ≤ 1 / (4 * Real.exp 1) by positivity),
+    mul_le_mul_of_nonneg_left hsum_sqrt (show 0 ≤ 1 / (2 * Real.exp 1) by positivity),
+    show (1 / (4 * Real.exp 1)) * (2 * ((k : ℝ) * √((T / k : ℕ) : ℝ))) =
+      (1 / (2 * Real.exp 1)) * ((k : ℝ) * √((T / k : ℕ) : ℝ)) by ring]
 
 end Cslib.MachineLearning.OnlineLearning.Experts

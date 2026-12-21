@@ -33,6 +33,7 @@ public section
 namespace Cslib.Complexity.CSP.GadgetRotation
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
+open Cslib.ForMathlib.List (nextInCycles)
 
 variable {Src Rel : Type}
 
@@ -59,8 +60,8 @@ record's indices are unary positions; relation symbols are read from the origina
 are only used in the bounded lookup of the original occurrence record. -/
 @[expose] def incidenceBlock (templates : Src → CSP Rel (Bool × ℕ))
     (freeBlocks : Src → List (List ℕ)) (F : CSP Src ℕ) (dart : ℕ) : List ℕ :=
-  let ⟨row, argument, _⟩ := F.occurrences.getD (dart / 2) (0, 0, 0)
-  blockAtRecord templates freeBlocks F (row, argument)
+  let r := F.occurrences.getD (dart / 2) ⟨0, 0, 0⟩
+  blockAtRecord templates freeBlocks F (r.constraint, r.pos)
 
 /-- Splice blocks in the actual source rotation at one appearing variable. The start is its
 first positional occurrence, with no enumeration up to the numeric variable name. -/
@@ -68,7 +69,7 @@ first positional occurrence, with no enumeration up to the numeric variable name
     (freeBlocks : Src → List (List ℕ)) (F : CSP Src ℕ)
     (c : Graph.RotationCertificate) (v : ℕ) : List ℕ :=
   (Graph.RotationCertificate.cycleWord c
-    (2 * (F.occurrences.map fun ⟨_, _, name⟩ => name).idxOf v)).flatMap
+    (2 * (F.occurrences.map CSP.OccurrenceRecord.var).idxOf v)).flatMap
     (incidenceBlock templates freeBlocks F)
 
 /-- All variable-side target cycles: source-variable blocks first, followed by each copy's
@@ -100,8 +101,8 @@ theorem mem_replacementCycles_iff (templates : Src → CSP Rel (Bool × ℕ))
 /-- Successor pairs for each actual target occurrence. The second entry always follows
 its original target constraint's cyclic argument order. -/
 @[expose] def successorPairs (F : CSP Rel ℕ) (cycles : List (List ℕ)) : List (ℕ × ℕ) :=
-  F.occurrences.zipIdx.map fun ⟨⟨row, argument, _⟩, i⟩ =>
-    (2 * List.nextInCycles cycles i, 2 * argumentNextIndex F row argument + 1)
+  F.occurrences.zipIdx.map fun ⟨r, i⟩ =>
+    (2 * nextInCycles cycles i, 2 * argumentNextIndex F r.constraint r.pos + 1)
 
 /-- Emit one even variable successor and one odd argument successor per target occurrence. -/
 @[expose] def certificate (F : CSP Rel ℕ) (cycles : List (List ℕ)) :
@@ -131,7 +132,7 @@ theorem verifyArgumentOrder_certificate (F : CSP Rel ℕ) (cycles : List (List �
 private theorem getD_successorPairs_occurrence (F : CSP Rel ℕ) (cycles : List (List ℕ))
     (o : F.Occurrence) :
     (successorPairs F cycles).getD (incidenceEdgeIndex o) (0, 0) =
-      (2 * List.nextInCycles cycles (incidenceEdgeIndex o),
+      (2 * nextInCycles cycles (incidenceEdgeIndex o),
         2 * incidenceEdgeIndex (argumentSuccessor o) + 1) := by
   rw [List.getD_eq_getElem _ _ (by
     simpa only [successorPairs, List.length_map, List.length_zipIdx, incidenceGraph_edges]
@@ -139,7 +140,7 @@ private theorem getD_successorPairs_occurrence (F : CSP Rel ℕ) (cycles : List 
   simp only [successorPairs, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   unfold incidenceEdgeIndex
   rw [List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))]
-  change (_, 2 * argumentNextIndex F o.1 o.2 + 1) = _
+  change (_, 2 * argumentNextIndex F o.constraint o.pos + 1) = _
   rw [argumentNextIndex_occurrence]; rfl
 
 /-- Every emitted raw successor is its exact variable-cycle or original argument successor.
@@ -148,7 +149,7 @@ theorem getD_certificate_incidenceDart (F : CSP Rel ℕ) (cycles : List (List �
     (o : F.Occurrence) (side : Bool) :
     (certificate F cycles).successor.getD (incidenceDart o side).index 0 =
       if side then 2 * incidenceEdgeIndex (argumentSuccessor o) + 1
-      else 2 * List.nextInCycles cycles (incidenceEdgeIndex o) := by
+      else 2 * nextInCycles cycles (incidenceEdgeIndex o) := by
   cases side
   · change (Graph.incidenceVertices ⟨[], successorPairs F cycles⟩).getD
       (2 * incidenceEdgeIndex o) 0 = _

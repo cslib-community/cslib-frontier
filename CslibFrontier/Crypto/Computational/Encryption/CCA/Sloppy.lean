@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sloppy CCA: an ignored ciphertext bit breaks CCA security
@@ -117,11 +116,10 @@ def sloppyAdversary {Msg : Type} (encMsg : Msg ↪ List Bool) (msg₀ msg₁ : �
 private theorem computableInPolyTime_setLastTrue :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.dropLast ++ [true])
       encGuessInput encBits := by
-  have h : ComputableInPolyTime
+  simpa only [List.tail_reverse, List.reverse_cons, List.reverse_reverse] using
+    (by realize_ppt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (true :: p.2.2.reverse.tail).reverse)
-      encGuessInput encBits := by
-    fun_prop
-  simpa only [List.tail_reverse, List.reverse_cons, List.reverse_reverse] using h
+      encGuessInput encBits)
 
 /-- `sloppyAdversary` is strict oracle PPT when its challenge messages are computable in
 polynomial time. -/

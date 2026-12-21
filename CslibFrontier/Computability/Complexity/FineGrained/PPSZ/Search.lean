@@ -177,7 +177,7 @@ theorem wImplied_iff_test (φ : CNF (Fin n)) (w : ℕ) (τ : Fin n → Option Bo
     · rintro ⟨_ | ⟨c₀, ψ'⟩, hsub, hlen, hsat⟩
       · exact absurd (satExt_nil ρ) hsat
       refine ⟨c₀ :: ψ' ++ List.replicate (w - (ψ'.length + 1)) c₀, ?_, ?_⟩
-      · rw [List.mem_sections_replicate]
+      · rw [Cslib.ForMathlib.List.mem_sections_replicate]
         refine ⟨by simp at hlen ⊢; omega, fun c hc => ?_⟩
         exact (List.mem_append.mp hc).elim (hsub c)
           fun h => List.eq_of_mem_replicate h ▸ hsub c₀ List.mem_cons_self
@@ -185,7 +185,7 @@ theorem wImplied_iff_test (φ : CNF (Fin n)) (w : ℕ) (τ : Fin n → Option Bo
         exact (List.mem_append.mp hc).elim id fun h =>
           List.eq_of_mem_replicate h ▸ List.mem_cons_self
     · rintro ⟨cs, hcs, hsat⟩
-      rw [List.mem_sections_replicate] at hcs
+      rw [Cslib.ForMathlib.List.mem_sections_replicate] at hcs
       exact ⟨cs, hcs.2, hcs.1.le, hsat⟩
   have hdec : ∀ cs : CNF (Fin n), ¬SatExt ρ cs ↔ (!cs.sections.any (compatible ρ)) = true := by
     grind [satExt_iff]

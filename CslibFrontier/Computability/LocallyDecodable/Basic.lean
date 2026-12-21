@@ -90,13 +90,13 @@ abbrev LocalDecoder (ι P Γ : Type) := ι → ProbOracleComp (fun _ : P => Γ) 
 variable {ι P Γ α : Type}
 
 /-- The handler answering private coins uniformly and a query of the position `j` by `y j`. -/
-noncomputable abbrev wordOracle (y : P → Γ) :
+noncomputable abbrev functionOracle (y : P → Γ) :
     (q : ℕ ⊕ P) → PMF (probOracleSpec (fun _ : P => Γ) q) :=
   sumHandler ProbComp.unifOracle fun j => PMF.pure (y j)
 
 /-- The output distribution of a program with private coins run against the received word `y`. -/
 noncomputable def decodeLaw (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) : PMF α :=
-  evalWith (wordOracle y) program
+  evalWith (functionOracle y) program
 
 /-- The joint distribution of `(queriesMadeInOrder, result)` when running `program` against the
 received word `y`. -/
@@ -116,7 +116,7 @@ def readCost [DecidableEq P] (j : P) : ℕ ⊕ P → ℝ≥0∞ :=
 position `j`. -/
 noncomputable def expectedReads [DecidableEq P] (program : ProbOracleComp (fun _ : P => Γ) α)
     (y : P → Γ) (j : P) : ℝ≥0∞ :=
-  expectedCost (wordOracle y) (readCost j) program
+  expectedCost (functionOracle y) (readCost j) program
 
 @[simp] theorem readCost_inl [DecidableEq P] (j : P) (n : ℕ) : readCost j (.inl n) = 0 := by
   rw [readCost]
@@ -128,12 +128,12 @@ noncomputable def expectedReads [DecidableEq P] (program : ProbOracleComp (fun _
   rfl
 
 theorem decodeLaw_eq (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) :
-    decodeLaw program y = evalWith (wordOracle y) program := by
+    decodeLaw program y = evalWith (functionOracle y) program := by
   rw [decodeLaw.eq_def]
 
 theorem expectedReads_eq [DecidableEq P] (program : ProbOracleComp (fun _ : P => Γ) α)
     (y : P → Γ) (j : P) :
-    expectedReads program y j = expectedCost (wordOracle y) (readCost j) program := by
+    expectedReads program y j = expectedCost (functionOracle y) (readCost j) program := by
   rw [expectedReads.eq_def]
 
 /-- The program reads each position equally often in expectation against every received word. -/
@@ -282,8 +282,8 @@ every word within Hamming distance `δ |P|` of the codeword of `x` it outputs ea
 probability at least `1 / 2 + ε`. This is [Kerenidis and de Wolf, Definition 1 and
 Appendix B][KerenidisDeWolf2004] (arXiv:quant-ph/0208062v2), with adaptive decoders allowed.
 
-For `δ < 0` no word is within distance `δ |P|` of a codeword, so every decoder making at most `q`
-queries is a `(q, δ, ε)` local decoder; the statements below assume `0 < δ` where it matters. -/
+For `δ < 0` and `Nonempty P`, the radius is negative, so the query bound alone suffices.
+For empty `P`, the radius is zero for every `δ` and correctness still applies to the empty word. -/
 structure IsLocalDecoder [DecidableEq Γ] (C : (ι → Bool) → P → Γ) (q : ℕ) (δ ε : ℝ)
     (A : LocalDecoder ι P Γ) : Prop where
   /-- Each bit is decoded with at most `q` queries on every path. -/
@@ -507,7 +507,8 @@ theorem sum_expectedReads_le [Fintype P] {program : ProbOracleComp (fun _ : P =>
 /-- A decoder making at most `q` queries reads each position at most `q` times in expectation. -/
 theorem expectedReads_le {program : ProbOracleComp (fun _ : P => Γ) α} {q : ℕ}
     (hq : program.IsQueryBounded q) (y : P → Γ) (j : P) : expectedReads program y j ≤ q := by
-  refine (expectedCost_mono _ ?_ program).trans (expectedCost_le_of_isCostBounded (wordOracle y) hq)
+  refine (expectedCost_mono _ ?_ program).trans
+      (expectedCost_le_of_isCostBounded (functionOracle y) hq)
   rintro (_ | j')
   · simp [readCost]
   by_cases h : j' = j <;> simp [readCost, h]
@@ -541,7 +542,7 @@ theorem expectedReads_eq_tsum_decodeTraceLaw (program : ProbOracleComp (fun _ : 
           (p.1.count j : ℝ≥0∞)
       rw [expectedReads_eq, expectedCost_query_bind, readCost_inr,
         Probability.PMF.tsum_map_mul]
-      have hpure : ∑' a, wordOracle y (.inr j') a * expectedCost (wordOracle y) (readCost j)
+      have hpure : ∑' a, functionOracle y (.inr j') a * expectedCost (functionOracle y) (readCost j)
           (cont a) = expectedReads (cont (y j')) y j := by
         change ∑' a, PMF.pure (y j') a * _ = _
         rw [tsum_eq_single (y j') fun a ha => by rw [PMF.pure_apply_of_ne _ _ ha, zero_mul],
@@ -641,7 +642,7 @@ theorem expectedReads_query_bind [DecidableEq P] (q' : ℕ ⊕ P)
     (cont : probOracleSpec (fun _ : P => Γ) q' → ProbOracleComp (fun _ : P => Γ) α)
     (y : P → Γ) (j : P) :
     expectedReads (OracleComp.query q' >>= cont) y j =
-      readCost j q' + ∑' a, wordOracle y q' a * expectedReads (cont a) y j := by
+      readCost j q' + ∑' a, functionOracle y q' a * expectedReads (cont a) y j := by
   rw [expectedReads_eq]
   exact expectedCost_query_bind _ _ _ _
 

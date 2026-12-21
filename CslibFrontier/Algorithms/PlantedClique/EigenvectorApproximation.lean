@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.PlantedClique.Eigenvector
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorProgram
-public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PowerIteration
-import CslibFrontier.Algorithms.PlantedClique.PowerSearch
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PowerIteration
+import CslibFrontier.Algorithms.IntegerPower.Search
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AdjMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.Algorithms.PlantedClique
 
-open Finset Matrix Turing.MultiTapeTM
+open Finset Matrix Turing.MultiTapeTM IntegerPower
 open scoped RealInnerProductSpace
 
 /-- A fixed polynomial iteration count giving directional error at most `1 / 128` in the
@@ -217,7 +217,7 @@ theorem eigenvectorPowerColumn_approximation (x : RecoveryInput)
   let T := (Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ))).toLinearMap
   obtain ⟨hcenter, hsep⟩ := hspectrum
   obtain ⟨hα, hβ, hother, hratio⟩ := filter_spectrum_bounds μ j (by omega) hk hkn
-    x.graph.abs_adjMatrix_eigenvalues_le hcenter hsep
+    (Cslib.ForMathlib.SimpleGraph.abs_adjMatrix_eigenvalues_le x.graph) hcenter hsep
   change 0 < f j at hα
   change 0 ≤ β at hβ
   change ∀ i, i ≠ j → |f i| ≤ β at hother

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Paging.ResourceAugmentation
-public import Mathlib.Order.Lattice.Nat
+public import Mathlib.Data.ENat.Basic
+import Mathlib.Data.ENat.Lattice
 public import Mathlib.Order.Interval.Finset.Nat
 
 /-!
@@ -29,9 +30,10 @@ Figure 1, using `(M, B)` in place of `(Z, L)`) by reusing
 * Serving a block-request sequence `reqs : List ℕ` from an initial cached block set `s₀ : Finset ℕ`
   corresponds to a `ValidSchedule` of `P.pagingProblem := Paging.problem ℕ P.cacheBlocks`, charging
   `1` I/O (block transfer of `B` words) per cache miss and `0` per hit.
-* `idealIOCost P s₀ reqs` is the optimal offline I/O cost over all valid schedules of
-  `P.pagingProblem`, while `lruIOCost` evaluates the online LRU replacement policy in the same
-  model.
+* `idealIOCost P s₀ reqs : ℕ∞` is the optimal offline I/O cost over all valid schedules of
+  `P.pagingProblem` from a valid initial cache `s₀` (and `⊤` when `¬ ValidCache P.cacheBlocks s₀`),
+  while `lruIOCost` evaluates the online policy from an explicit `LRUState P` carrying the
+  resident blocks in most-recently-used first order.
 
 ### Model boundaries
 
@@ -52,8 +54,9 @@ associativity-hashing, or multilevel-hierarchy claims.
 
 ## Main results
 
-* `exists_validSchedule_idealIOCost`, `idealIOCost_le_of_validSchedule`, `idealIOCost_le_strategy`:
-  attainment and universal optimality of `idealIOCost`.
+* `exists_validSchedule_idealIOCost`, `idealIOCost_le_of_validSchedule`, `idealIOCost_le_strategy`,
+  `idealIOCost_eq_top_iff`: attainment, universal optimality, and feasibility characterization of
+  `idealIOCost`.
 * `idealIOCost_le_length`, `card_sdiff_le_idealIOCost`, `card_toFinset_le_idealIOCost_empty`:
   upper length bound and cold-miss lower bound.
 * `idealIOCost_anti_init`, `idealIOCost_mono_cacheBlocks`, `idealIOCost_append_le`: monotonicity in
@@ -62,8 +65,8 @@ associativity-hashing, or multilevel-hierarchy claims.
 * `lruIOCost_empty_of_pairwise_le`, `idealIOCost_empty_of_pairwise_le`: exact optimality of LRU
   (and exact equality with distinct-block count) on monotone non-decreasing block sequences.
 * `card_toFinset_contiguousBlocks_eq_of_pos`, `lruIOCost_empty_contiguousBlocks_le`,
-  `lruIOCost_empty_contiguousBlocks_of_dvd`: exact `⌈len / B⌉ + 1` (and block-aligned `⌈len / B⌉`)
-  I/O bounds for contiguous linear scans.
+  `lruIOCost_empty_contiguousBlocks_of_dvd`: at most `⌈len / B⌉ + 1` transfers for a contiguous
+  scan and exactly `⌈len / B⌉` for a block-aligned scan.
 
 ## References
 
@@ -148,27 +151,34 @@ end Params
 
 /-- Ideal-cache (optimal offline) block I/O count for parameters `P`, initial cached block set
 `s₀`, and block-request sequence `reqs`: the minimum `scheduleCost` over all valid demand-paging
-schedules of `P.pagingProblem`. -/
-noncomputable def idealIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) : ℕ :=
-  sInf {c | ∃ states, P.pagingProblem.ValidSchedule s₀ reqs states ∧
-    P.pagingProblem.scheduleCost s₀ reqs states = c}
+schedules of `P.pagingProblem` from a valid initial cache `s₀`, or `⊤` when
+`¬ ValidCache P.cacheBlocks s₀`. -/
+noncomputable def idealIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) : ℕ∞ :=
+  ⨅ (_ : ValidCache P.cacheBlocks s₀) (states : List (Finset ℕ))
+    (_ : P.pagingProblem.ValidSchedule s₀ reqs states),
+    (P.pagingProblem.scheduleCost s₀ reqs states : ℕ∞)
 
-/-- Block I/O count incurred by LRU replacement for parameters `P` from initial cache `s₀`. -/
-@[expose] noncomputable def lruIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) : ℕ :=
-  (lruStrategy P.cacheBlocks P.cacheBlocks_pos).cost s₀ reqs
+/-- LRU cache with explicit most-recently-used first order. A set of resident blocks alone
+does not specify the victim on the next miss. Use `∅` for a cold start. -/
+structure LRUState (P : Params) where
+  /-- Resident block identifiers, most recently used first. -/
+  recency : List ℕ
+  /-- A block occupies at most one slot. -/
+  nodup : recency.Nodup
+  /-- The initial cache fits within the advertised memory budget. -/
+  fits : recency.length ≤ P.cacheBlocks
 
-/-- For any valid initial cache `s₀`, `lruIOCost` equals
-`lruFaults P.cacheBlocks s₀.toList reqs`. -/
-theorem lruIOCost_eq_lruFaults (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
-    lruIOCost P s₀ reqs = lruFaults P.cacheBlocks s₀.toList reqs := by
-  rw [lruIOCost, (lruStrategy P.cacheBlocks P.cacheBlocks_pos).cost_eq_costFrom hs₀,
-    lruStrategy_costFrom_eq]
+instance (P : Params) : EmptyCollection (LRUState P) :=
+  ⟨⟨[], List.nodup_nil, Nat.zero_le _⟩⟩
 
-/-- From an empty cache `∅`, `lruIOCost` equals computable `lruFaults P.cacheBlocks [] reqs`. -/
+/-- Block transfers incurred by LRU from the supplied recency order. -/
+@[expose] def lruIOCost (P : Params) (s₀ : LRUState P) (reqs : List ℕ) : ℕ :=
+  lruFaults P.cacheBlocks s₀.recency reqs
+
+/-- Cold-start transfer count. -/
 theorem lruIOCost_empty (P : Params) (reqs : List ℕ) :
     lruIOCost P ∅ reqs = lruFaults P.cacheBlocks [] reqs :=
-  lruStrategy_cost_empty P.cacheBlocks P.cacheBlocks_pos reqs
+  rfl
 
 /-! ### Attainment, optimality, and basic properties of `idealIOCost` -/
 
@@ -176,37 +186,55 @@ theorem lruIOCost_empty (P : Params) (reqs : List ℕ) :
 theorem exists_validSchedule_idealIOCost (P : Params) {s₀ : Finset ℕ}
     (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
     ∃ states, P.pagingProblem.ValidSchedule s₀ reqs states ∧
-      P.pagingProblem.scheduleCost s₀ reqs states = idealIOCost P s₀ reqs := by
-  have hne : {c | ∃ states, P.pagingProblem.ValidSchedule s₀ reqs states ∧
-      P.pagingProblem.scheduleCost s₀ reqs states = c}.Nonempty :=
-    ⟨lruIOCost P s₀ reqs,
-      (lruStrategy P.cacheBlocks P.cacheBlocks_pos).states s₀ reqs,
-      (lruStrategy P.cacheBlocks P.cacheBlocks_pos).validSchedule_states hs₀ reqs,
-      rfl⟩
-  exact Nat.sInf_mem hne
+      (P.pagingProblem.scheduleCost s₀ reqs states : ℕ∞) = idealIOCost P s₀ reqs := by
+  have : Nonempty {states : List (Finset ℕ) // P.pagingProblem.ValidSchedule s₀ reqs states} :=
+    ⟨⟨(lruStrategy P.cacheBlocks P.cacheBlocks_pos).states s₀ reqs,
+      (lruStrategy P.cacheBlocks P.cacheBlocks_pos).validSchedule_states hs₀ reqs⟩⟩
+  obtain ⟨⟨states, hv⟩, hmin⟩ := ENat.exists_eq_iInf
+    fun st : {states : List (Finset ℕ) // P.pagingProblem.ValidSchedule s₀ reqs states} =>
+      (P.pagingProblem.scheduleCost s₀ reqs st.val : ℕ∞)
+  refine ⟨states, hv, hmin.trans ?_⟩
+  simp only [idealIOCost, iInf_pos hs₀, iInf_subtype]
 
-/-- `idealIOCost` is at most the cost of any valid offline schedule. -/
+/-- `idealIOCost` is at most the cost of any valid offline schedule from a valid initial cache. -/
 theorem idealIOCost_le_of_validSchedule {P : Params} {s₀ : Finset ℕ} {reqs : List ℕ}
-    {states : List (Finset ℕ)} (hv : P.pagingProblem.ValidSchedule s₀ reqs states) :
+    {states : List (Finset ℕ)} (hs₀ : ValidCache P.cacheBlocks s₀)
+    (hv : P.pagingProblem.ValidSchedule s₀ reqs states) :
     idealIOCost P s₀ reqs ≤ P.pagingProblem.scheduleCost s₀ reqs states :=
-  Nat.sInf_le ⟨states, hv, rfl⟩
+  iInf_le_of_le hs₀ (iInf_le_of_le states (iInf_le _ hv))
 
 /-- `idealIOCost` is at most the cost of any deterministic online paging strategy. -/
 theorem idealIOCost_le_strategy (P : Params) (A : DetStrategy P.pagingProblem) {s₀ : Finset ℕ}
     (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
     idealIOCost P s₀ reqs ≤ A.cost s₀ reqs :=
-  idealIOCost_le_of_validSchedule (A.validSchedule_states hs₀ reqs)
+  idealIOCost_le_of_validSchedule hs₀ (A.validSchedule_states hs₀ reqs)
 
-/-- Ideal-cache I/O cost never exceeds LRU I/O cost. -/
-theorem idealIOCost_le_lruIOCost (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
-    idealIOCost P s₀ reqs ≤ lruIOCost P s₀ reqs :=
-  idealIOCost_le_strategy P (lruStrategy P.cacheBlocks P.cacheBlocks_pos) hs₀ reqs
+/-- Optimal offline replacement costs no more than LRU for every initial recency order
+on the same resident blocks. -/
+theorem idealIOCost_le_lruIOCost (P : Params) (s₀ : LRUState P) (reqs : List ℕ) :
+    idealIOCost P s₀.recency.toFinset reqs ≤ lruIOCost P s₀ reqs := by
+  rw [lruIOCost, ← lruStrategy_costFrom_eq _ P.cacheBlocks_pos]
+  exact idealIOCost_le_of_validSchedule ((List.toFinset_card_le _).trans s₀.fits)
+    ((lruStrategy (α := ℕ) P.cacheBlocks P.cacheBlocks_pos).validSchedule_statesFrom
+      (m := s₀.recency) ⟨s₀.nodup, s₀.fits⟩ reqs)
+
+/-- `idealIOCost` is `⊤` precisely when the initial cache `s₀` exceeds capacity `P.cacheBlocks`. -/
+theorem idealIOCost_eq_top_iff (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) :
+    idealIOCost P s₀ reqs = ⊤ ↔ ¬ ValidCache P.cacheBlocks s₀ := by
+  constructor
+  · intro htop hs₀
+    have hle := idealIOCost_le_strategy P (lruStrategy P.cacheBlocks P.cacheBlocks_pos) hs₀ reqs
+    rw [htop, top_le_iff] at hle
+    exact ENat.natCast_ne_top _ hle
+  · intro hnot
+    simp only [idealIOCost, iInf_neg hnot]
 
 @[simp]
-theorem idealIOCost_nil (P : Params) (s₀ : Finset ℕ) :
-    idealIOCost P s₀ [] = 0 :=
-  Nat.eq_zero_of_le_zero (idealIOCost_le_of_validSchedule (states := []) trivial)
+theorem idealIOCost_nil (P : Params) {s₀ : Finset ℕ} (hs₀ : ValidCache P.cacheBlocks s₀) :
+    idealIOCost P s₀ [] = 0 := by
+  have h : idealIOCost P s₀ [] ≤ 0 :=
+    idealIOCost_le_of_validSchedule (reqs := []) (states := []) hs₀ trivial
+  exact le_antisymm h zero_le
 
 /-- Ideal-cache I/O cost never exceeds the number of block requests. -/
 theorem idealIOCost_le_length (P : Params) {s₀ : Finset ℕ}
@@ -214,26 +242,26 @@ theorem idealIOCost_le_length (P : Params) {s₀ : Finset ℕ}
     idealIOCost P s₀ reqs ≤ reqs.length := by
   obtain ⟨states, _, hcost⟩ := exists_validSchedule_idealIOCost P hs₀ reqs
   rw [← hcost]
-  exact scheduleCost_le_length P.cacheBlocks s₀ reqs states
+  exact ENat.natCast_le_natCast.mpr (scheduleCost_le_length P.cacheBlocks s₀ reqs states)
 
 /-- LRU I/O cost never exceeds the number of block requests. -/
-theorem lruIOCost_le_length (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) :
-    lruIOCost P s₀ reqs ≤ reqs.length :=
-  scheduleCost_le_length P.cacheBlocks s₀ reqs _
+theorem lruIOCost_le_length (P : Params) (s₀ : LRUState P) (reqs : List ℕ) :
+    lruIOCost P s₀ reqs ≤ reqs.length := by
+  rw [lruIOCost, ← lruStrategy_costFrom_eq _ P.cacheBlocks_pos]
+  exact scheduleCost_le_length P.cacheBlocks s₀.recency.toFinset reqs
+    ((lruStrategy (α := ℕ) P.cacheBlocks P.cacheBlocks_pos).statesFrom s₀.recency reqs)
 
 /-- Cold-miss lower bound: `idealIOCost P s₀ reqs` is at least `(reqs.toFinset \ s₀).card`. -/
-theorem card_sdiff_le_idealIOCost (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (reqs : List ℕ) :
-    (reqs.toFinset \ s₀).card ≤ idealIOCost P s₀ reqs := by
-  obtain ⟨states, hv, hcost⟩ := exists_validSchedule_idealIOCost P hs₀ reqs
-  rw [← hcost]
-  exact card_sdiff_le_scheduleCost hv
+theorem card_sdiff_le_idealIOCost (P : Params) (s₀ : Finset ℕ) (reqs : List ℕ) :
+    ((reqs.toFinset \ s₀).card : ℕ∞) ≤ idealIOCost P s₀ reqs := by
+  simp only [idealIOCost, le_iInf_iff]
+  intro _ states hv
+  exact ENat.natCast_le_natCast.mpr (card_sdiff_le_scheduleCost hv)
 
 /-- From an empty cache `∅`, `idealIOCost` is at least the number of distinct requested blocks. -/
 theorem card_toFinset_le_idealIOCost_empty (P : Params) (reqs : List ℕ) :
-    reqs.toFinset.card ≤ idealIOCost P ∅ reqs := by
-  simpa only [Finset.sdiff_empty] using
-    card_sdiff_le_idealIOCost P (validCache_empty P.cacheBlocks) reqs
+    (reqs.toFinset.card : ℕ∞) ≤ idealIOCost P ∅ reqs := by
+  simpa only [Finset.sdiff_empty] using card_sdiff_le_idealIOCost P ∅ reqs
 
 /-! ### Monotonicity and concatenation subadditivity -/
 
@@ -278,7 +306,8 @@ theorem idealIOCost_anti_init (P : Params) {s₁ s₂ : Finset ℕ} (hsub : s₁
   have hs₁ : ValidCache P.cacheBlocks s₁ := (Finset.card_le_card hsub).trans hs₂
   obtain ⟨states₁, hv₁, hcost₁⟩ := exists_validSchedule_idealIOCost P hs₁ reqs
   obtain ⟨states₂, hv₂, hle⟩ := exists_validSchedule_of_subset hsub hs₂ hv₁
-  exact (idealIOCost_le_of_validSchedule hv₂).trans (hle.trans hcost₁.le)
+  exact (idealIOCost_le_of_validSchedule hs₂ hv₂).trans
+    ((ENat.natCast_le_natCast.mpr hle).trans hcost₁.le)
 
 private theorem scheduleCost_problem_eq (k₁ k₂ : ℕ) (s₀ : Finset ℕ) (reqs : List ℕ)
     (states : List (Finset ℕ)) :
@@ -296,31 +325,39 @@ private theorem scheduleCost_problem_eq (k₁ k₂ : ℕ) (s₀ : Finset ℕ) (r
 /-- Increasing block cache capacity (`P₁.cacheBlocks ≤ P₂.cacheBlocks`) never increases
 `idealIOCost`. -/
 theorem idealIOCost_mono_cacheBlocks {P₁ P₂ : Params} (hcap : P₁.cacheBlocks ≤ P₂.cacheBlocks)
-    {s₀ : Finset ℕ} (hs₀ : ValidCache P₁.cacheBlocks s₀) (reqs : List ℕ) :
+    (s₀ : Finset ℕ) (reqs : List ℕ) :
     idealIOCost P₂ s₀ reqs ≤ idealIOCost P₁ s₀ reqs := by
-  obtain ⟨states, hv, hcost⟩ := exists_validSchedule_idealIOCost P₁ hs₀ reqs
-  have hv₂ : P₂.pagingProblem.ValidSchedule s₀ reqs states := validSchedule_mono hcap hv
-  refine (idealIOCost_le_of_validSchedule hv₂).trans ?_
+  simp only [idealIOCost, le_iInf_iff]
+  intro hs₀ states hv
+  refine iInf_le_of_le (hs₀.trans hcap) (iInf_le_of_le states
+    (iInf_le_of_le (validSchedule_mono hcap hv) ?_))
   rw [scheduleCost_problem_eq P₂.cacheBlocks P₁.cacheBlocks]
-  exact hcost.le
 
 /-- Subadditivity of `idealIOCost` under request concatenation (warm-start on the suffix is at most
 cold-start from `∅`). -/
-theorem idealIOCost_append_le (P : Params) {s₀ : Finset ℕ}
-    (hs₀ : ValidCache P.cacheBlocks s₀) (reqs₁ reqs₂ : List ℕ) :
+theorem idealIOCost_append_le (P : Params) (s₀ : Finset ℕ) (reqs₁ reqs₂ : List ℕ) :
     idealIOCost P s₀ (reqs₁ ++ reqs₂) ≤ idealIOCost P s₀ reqs₁ + idealIOCost P ∅ reqs₂ := by
-  obtain ⟨ss₁, hv₁, hcost₁⟩ := exists_validSchedule_idealIOCost P hs₀ reqs₁
-  set s₁ := P.pagingProblem.finalState s₀ ss₁
-  have hs₁ : ValidCache P.cacheBlocks s₁ := validCache_finalState hs₀ hv₁
-  obtain ⟨ss₂, hv₂, hcost₂⟩ := exists_validSchedule_idealIOCost P hs₁ reqs₂
-  have hv := P.pagingProblem.validSchedule_append hv₁ hv₂
-  have hle : idealIOCost P s₀ (reqs₁ ++ reqs₂) ≤
-      P.pagingProblem.scheduleCost s₀ reqs₁ ss₁ + P.pagingProblem.scheduleCost s₁ reqs₂ ss₂ := by
-    rw [← P.pagingProblem.scheduleCost_append hv₁.length_eq]
-    exact idealIOCost_le_of_validSchedule hv
-  have hanti : idealIOCost P s₁ reqs₂ ≤ idealIOCost P ∅ reqs₂ :=
-    idealIOCost_anti_init P (Finset.empty_subset s₁) hs₁ reqs₂
-  omega
+  by_cases hs₀ : ValidCache P.cacheBlocks s₀
+  · obtain ⟨ss₁, hv₁, hcost₁⟩ := exists_validSchedule_idealIOCost P hs₀ reqs₁
+    set s₁ := P.pagingProblem.finalState s₀ ss₁
+    have hs₁ : ValidCache P.cacheBlocks s₁ := validCache_finalState hs₀ hv₁
+    obtain ⟨ss₂, hv₂, hcost₂⟩ := exists_validSchedule_idealIOCost P hs₁ reqs₂
+    have hv := P.pagingProblem.validSchedule_append hv₁ hv₂
+    have hle : idealIOCost P s₀ (reqs₁ ++ reqs₂) ≤
+        ((P.pagingProblem.scheduleCost s₀ reqs₁ ss₁ +
+          P.pagingProblem.scheduleCost s₁ reqs₂ ss₂ : ℕ) : ℕ∞) := by
+      rw [← P.pagingProblem.scheduleCost_append hv₁.length_eq]
+      exact idealIOCost_le_of_validSchedule hs₀ hv
+    have hanti : idealIOCost P s₁ reqs₂ ≤ idealIOCost P ∅ reqs₂ :=
+      idealIOCost_anti_init P (Finset.empty_subset s₁) hs₁ reqs₂
+    calc idealIOCost P s₀ (reqs₁ ++ reqs₂)
+        ≤ (P.pagingProblem.scheduleCost s₀ reqs₁ ss₁ : ℕ∞) +
+            (P.pagingProblem.scheduleCost s₁ reqs₂ ss₂ : ℕ∞) := by
+          simpa only [Nat.cast_add] using hle
+      _ = idealIOCost P s₀ reqs₁ + idealIOCost P s₁ reqs₂ := by rw [hcost₁, hcost₂]
+      _ ≤ idealIOCost P s₀ reqs₁ + idealIOCost P ∅ reqs₂ := add_le_add le_rfl hanti
+  · rw [(idealIOCost_eq_top_iff P s₀ reqs₁).mpr hs₀, top_add]
+    exact le_top
 
 /-! ### Run-compression, monotone sequences, and contiguous scans -/
 
@@ -364,10 +401,10 @@ theorem lruIOCost_empty_of_pairwise_le (P : Params) {reqs : List ℕ}
     exact Finset.card_le_card fun x hx =>
       List.mem_toFinset.mpr
         ((List.destutter_sublist (R := (· ≠ ·)) reqs).subset (List.mem_toFinset.mp hx))
-  have hge : reqs.toFinset.card ≤ lruIOCost P ∅ reqs :=
+  have hge : (reqs.toFinset.card : ℕ∞) ≤ lruIOCost P ∅ reqs :=
     (card_toFinset_le_idealIOCost_empty P reqs).trans
-      (idealIOCost_le_lruIOCost P (validCache_empty P.cacheBlocks) reqs)
-  exact le_antisymm hle hge
+      (idealIOCost_le_lruIOCost P ∅ reqs)
+  exact le_antisymm hle (ENat.natCast_le_natCast.mp hge)
 
 /-- On any monotone non-decreasing block sequence `reqs`, `idealIOCost P ∅ reqs` equals
 `reqs.toFinset.card` (matching `lruIOCost P ∅ reqs`). -/
@@ -375,8 +412,8 @@ theorem idealIOCost_empty_of_pairwise_le (P : Params) {reqs : List ℕ}
     (h : reqs.Pairwise (· ≤ ·)) :
     idealIOCost P ∅ reqs = reqs.toFinset.card :=
   le_antisymm
-    ((idealIOCost_le_lruIOCost P (validCache_empty P.cacheBlocks) reqs).trans_eq
-      (lruIOCost_empty_of_pairwise_le P h))
+    ((idealIOCost_le_lruIOCost P ∅ reqs).trans_eq
+      (congrArg Nat.cast (lruIOCost_empty_of_pairwise_le P h)))
     (card_toFinset_le_idealIOCost_empty P reqs)
 
 /-- Contiguous word scans visit blocks in non-decreasing order. -/

@@ -45,6 +45,8 @@ This module defines the product `p`-random restriction distribution `R_p` on
 * `Cslib.BitString.rpWeight_eq_mul_update_some`: ratio identity for fixing a free coordinate.
 * `Cslib.BitString.rpProb_all_free_eq_pow`: under `R_p`, the probability that every coordinate in
   `T` stays free equals `p ^ #T`.
+* `Cslib.BitString.sum_rpWeight_mul_comp_embedding`: marginalization of `rpWeight p` along an
+  embedding `emb : ι ↪ Fin n`.
 -/
 
 public section
@@ -151,6 +153,48 @@ theorem rpProb_all_free_eq_pow (p : ℝ) (T : Finset (Fin n)) :
         · simp [w, hi, rpCoordWeight]
         · simp only [w, hi, ↓reduceIte, sum_rpCoordWeight]
     _ = p ^ T.card := by simp
+
+/-- Marginalizing `rpWeight p` over coordinates outside the image of an injection
+`emb : ι ↪ Fin n`: the `R_p`-weighted sum of `g (ρ ∘ emb)` equals the product-weighted sum over
+`ι → Option Bool`. -/
+theorem sum_rpWeight_mul_comp_embedding {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (p : ℝ) (emb : ι ↪ Fin n) (g : (ι → Option Bool) → ℝ) :
+    ∑ ρ : PartialAssignment (Fin n), rpWeight p ρ * g (ρ ∘ emb) =
+      ∑ q : ι → Option Bool, (∏ j : ι, rpCoordWeight p (q j)) * g q := by
+  classical
+  let eRange : ι ≃ {i : Fin n // i ∈ Set.range emb} := Equiv.ofInjective emb emb.injective
+  let e : PartialAssignment (Fin n) ≃
+      (ι → Option Bool) × ({i : Fin n // i ∉ Set.range emb} → Option Bool) :=
+    (Equiv.piEquivPiSubtypeProd (· ∈ Set.range emb) fun _ => Option Bool).trans
+      ((eRange.symm.arrowCongr (Equiv.refl _)).prodCongr (Equiv.refl _))
+  have hfactor (ρ : PartialAssignment (Fin n)) :
+      rpWeight p ρ * g (ρ ∘ emb) =
+        ((∏ j : ι, rpCoordWeight p ((e ρ).1 j)) * g (e ρ).1) *
+          (∏ k : {i : Fin n // i ∉ Set.range emb}, rpCoordWeight p ((e ρ).2 k)) := by
+    have hprod : rpWeight p ρ =
+        (∏ j : ι, rpCoordWeight p (ρ (emb j))) *
+          (∏ k : {i : Fin n // i ∉ Set.range emb}, rpCoordWeight p (ρ k.val)) := by
+      unfold rpWeight
+      rw [← Fintype.prod_subtype_mul_prod_subtype (· ∈ Set.range emb)
+          (fun i => rpCoordWeight p (ρ i)),
+        ← Fintype.prod_equiv eRange (fun j => rpCoordWeight p (ρ (emb j)))
+          (fun x => rpCoordWeight p (ρ x.val)) (fun _ => rfl)]
+    rw [hprod]
+    change ((∏ j : ι, rpCoordWeight p (ρ (emb j))) *
+        ∏ k : {i : Fin n // i ∉ Set.range emb}, rpCoordWeight p (ρ k.val)) * g (ρ ∘ emb) =
+      ((∏ j : ι, rpCoordWeight p (ρ (emb j))) * g (ρ ∘ emb)) *
+        ∏ k : {i : Fin n // i ∉ Set.range emb}, rpCoordWeight p (ρ k.val)
+    ring
+  rw [Fintype.sum_equiv e _
+      (fun x => ((∏ j : ι, rpCoordWeight p (x.1 j)) * g x.1) *
+        (∏ k : {i : Fin n // i ∉ Set.range emb}, rpCoordWeight p (x.2 k))) hfactor,
+    Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun q _ => ?_
+  dsimp only
+  rw [← Finset.mul_sum,
+    ← Fintype.prod_sum (fun (_ : {i : Fin n // i ∉ Set.range emb}) (o : Option Bool) =>
+      rpCoordWeight p o),
+    Finset.prod_congr rfl (fun _ _ => sum_rpCoordWeight p), Finset.prod_const_one, mul_one]
 
 end Properties
 

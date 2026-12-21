@@ -287,18 +287,12 @@ theorem not_frostShareUnrecoverable_of_effectiveNonce_eq
   have heff (d : ZMod (q n₀)) :
       effectiveNonce ⟨d, e₁ n₀⟩ (ρ₁ n₀) = effectiveNonce ⟨d, e₂ n₀⟩ (ρ₂ n₀) := by
     simp [effectiveNonce, hbind]
-  have hgame : frostShareRecoveryGame e₁ e₂ ρ₁ ρ₂ lam share c₁ c₂ recover adv n₀ =
-      PMF.pure true := by
-    simp only [frostShareRecoveryGame]
-    trans (PMF.uniformOfFintype (ZMod (q n₀))).bind fun _ => PMF.pure true
-    · congr 1
-      funext d
-      rw [hrecover, PMF.pure_map, recoverShare_of_effectiveNonce_eq (heff d) hlam hc]
-      simp
-    · exact (PMF.uniformOfFintype (ZMod (q n₀))).bind_const _
-  rw [← Game.indistinguishableWithin_pure_false_iff]
-  exact Game.IndistinguishableWithin.not_of_lt n₀ r adv hw
-    (by simpa only [hgame, Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε)
+  refine Game.SuccWithin.not_of_lt n₀ r adv hw (lt_of_lt_of_eq hε ?_)
+  dsimp only [frostShareRecoveryGame]
+  refine (Game.succProbability_bind_eq_of_support _ fun d _ =>
+    Game.succProbability_eq_one_iff.mpr ?_).symm
+  rw [hrecover, PMF.pure_map, recoverShare_of_effectiveNonce_eq (heff d) hlam hc]
+  simp
 
 end NonceReuseRecovery
 

@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Positivity
 
 /-!
 # The cube bound on multiparty discrepancy
@@ -42,6 +40,8 @@ squaring, and duplicates `x i` into the two coordinates `a i`, `b i` of the cube
 
 * `Cslib.Communication.NOF.pow_expect_mul_prod_le`: the cube lemma, for any set of players and real
   functions.
+* `Cslib.Communication.NOF.abs_sum_cylinderIntersection_div_card_pow_le`: cube bound for any real
+  function summed over a cylinder intersection.
 * `Cslib.Communication.NOF.discrepancy_uniformOfFintype_pow_le`: the cube bound
   `disc(f) ^ (2 ^ k) ≤ E(f)`.
 
@@ -54,7 +54,7 @@ squaring, and duplicates `x i` into the two coordinates `a i`, `b i` of the cube
 * [R. Raz, *The BNS–Chung criterion for multi-party communication complexity*][Raz2000]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.NOF
 
@@ -182,8 +182,35 @@ theorem pow_expect_mul_prod_le (T : Finset ι) (F : (∀ i, X i) → ℝ)
 /-- The *cube expectation* of `f : (∀ i, X i) → Bool`: the average, over two independent uniform
 inputs `a` and `b`, of the product of the signs `(-1) ^ f` at the `2 ^ k` corners
 `S.piecewise b a` of the cube they span (taking `b i` for `i ∈ S` and `a i` otherwise). -/
-noncomputable def cubeExpectation (f : (∀ i, X i) → Bool) : ℝ :=
+@[expose] noncomputable def cubeExpectation (f : (∀ i, X i) → Bool) : ℝ :=
   𝔼 a, 𝔼 b, ∏ S : Finset ι, signVal (f (S.piecewise b a))
+
+/-- **Cylinder-intersection cube bound**: with at least one player, the `2 ^ k`-th power of the
+normalized sum of any real function `F` over a cylinder intersection `cylinderIntersection φ` is at
+most its `2 ^ k`-corner cube expectation. -/
+theorem abs_sum_cylinderIntersection_div_card_pow_le [Nonempty ι]
+    (F : (∀ i, X i) → ℝ) (φ : ∀ i, View X i → Bool) :
+    |(∑ x with x ∈ cylinderIntersection φ, F x) / (Fintype.card (∀ i, X i) : ℝ)| ^
+        (2 ^ Fintype.card ι) ≤
+      𝔼 a, 𝔼 b, ∏ S : Finset ι, F (S.piecewise b a) := by
+  rw [(Nat.even_pow' Fintype.card_ne_zero |>.mpr even_two).pow_abs]
+  have hsum : (∑ x with x ∈ cylinderIntersection φ, F x) / (Fintype.card (∀ i, X i) : ℝ) =
+      𝔼 x, F x * ∏ i, (if φ i (view i x) = true then (1 : ℝ) else 0) := by
+    rw [Fintype.expect_eq_sum_div_card, sum_filter]
+    congr 1
+    refine sum_congr rfl fun x _ => ?_
+    by_cases hx : x ∈ cylinderIntersection φ
+    · rw [ite_eq_left hx,
+        prod_eq_one fun i _ => ite_eq_left (ViewProtocol.mem_viewCylinder.mp hx i), mul_one]
+    · rw [ite_eq_right hx]
+      obtain ⟨i, hi⟩ := not_forall.mp (ViewProtocol.mem_viewCylinder.not.mp hx)
+      rw [prod_eq_zero (mem_univ i) (ite_eq_right hi), mul_zero]
+  rw [hsum]
+  simpa only [card_univ, powerset_univ] using
+    pow_expect_mul_prod_le univ F
+      (fun i x => if φ i (view i x) = true then (1 : ℝ) else 0)
+      (fun i _ x e => by rw [view_update_self])
+      (fun i _ x => by split_ifs <;> simp)
 
 /-- **The cube bound**, the BNS–Chung criterion [BabaiNisanSzegedy1992][Chung1990] in the proof of
 Raz [Raz2000]: with at least one player, the
@@ -196,29 +223,14 @@ theorem discrepancy_uniformOfFintype_pow_le [Nonempty ι] [∀ i, Nonempty (X i)
       cubeExpectation f := by
   obtain ⟨φ, hφ⟩ := ViewProtocol.exists_abs_sum_eq_discrepancy view
     (PMF.uniformOfFintype (∀ i, X i)) f
-  rw [discrepancy, ← hφ, (Nat.even_pow' Fintype.card_ne_zero |>.mpr even_two).pow_abs]
-  -- The signed sum over the cylinder intersection, as an average of `f`'s sign against the
-  -- product of the players' indicators.
+  rw [discrepancy, ← hφ]
   have hsum : ∑ x with x ∈ cylinderIntersection φ,
         ((PMF.uniformOfFintype (∀ i, X i)) x).toReal * signVal (f x) =
-      𝔼 x, signVal (f x) * ∏ i, (if φ i (view i x) = true then (1 : ℝ) else 0) := by
-    rw [Fintype.expect_eq_sum_div_card, sum_div, sum_filter]
-    refine sum_congr rfl fun x _ => ?_
-    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-    by_cases hx : x ∈ cylinderIntersection φ
-    · rw [ite_eq_left hx,
-        prod_eq_one fun i _ => ite_eq_left (ViewProtocol.mem_viewCylinder.mp hx i)]
-      ring
-    · rw [ite_eq_right hx]
-      obtain ⟨i, hi⟩ := not_forall.mp (ViewProtocol.mem_viewCylinder.not.mp hx)
-      rw [prod_eq_zero (mem_univ i) (ite_eq_right hi)]
-      ring
+      (∑ x with x ∈ cylinderIntersection φ, signVal (f x)) / (Fintype.card (∀ i, X i) : ℝ) := by
+    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      ← mul_sum, div_eq_inv_mul]
   rw [hsum]
-  simpa only [cubeExpectation, card_univ, powerset_univ] using
-    pow_expect_mul_prod_le univ (fun x => signVal (f x))
-      (fun i x => if φ i (view i x) = true then (1 : ℝ) else 0)
-      (fun i _ x e => by rw [view_update_self])
-      (fun i _ x => by split_ifs <;> simp)
+  exact abs_sum_cylinderIntersection_div_card_pow_le (fun x => signVal (f x)) φ
 
 end Cube
 

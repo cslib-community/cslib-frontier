@@ -113,6 +113,9 @@ theorem entrySize_nonneg (v : Fin 2 → ℝ) : 0 ≤ entrySize v :=
 theorem abs_apply_le_entrySize (v : Fin 2 → ℝ) (ν : Fin 2) : |v ν| ≤ entrySize v := by
   fin_cases ν <;> simp [entrySize]
 
+theorem apply_le_entrySize (v : Fin 2 → ℝ) (ν : Fin 2) : v ν ≤ entrySize v :=
+  (le_abs_self _).trans (abs_apply_le_entrySize v ν)
+
 @[simp]
 theorem entrySize_defaultEntry (hz : 0 ≤ z) : entrySize (defaultEntry z) = z := by
   simp [entrySize, defaultEntry, abs_of_nonneg hz, hz]

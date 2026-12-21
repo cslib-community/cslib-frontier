@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -140,7 +141,8 @@ uniform seed of `k` bits from a uniform string of `ℓ(k)` bits with advantage b
 Deviations, each of which only admits more generators: the stretch `ℓ` is non-decreasing
 (the source says "monotonically increasing"); the time bound is `(2 ^ k (ℓ(k) + 1)) ^ D` up to a
 constant factor, which is `poly(2 ^ k ℓ(k))` whenever `ℓ(k) ≥ 1`; and the space is bounded by the
-same function, as `Turing.MultiTapeTM.ComputableInO` requires (a machine visits at most one new
+same function, as `Turing.MultiTapeTM.ComputableInOWithOutput` requires (a machine visits at most
+one new
 cell per step). Circuit size is the number of gates (`Cslib.Crypto.PRG.IsCircuitTest`). No
 canonical derandomizer of super-polynomial stretch is known to exist unconditionally; the record
 is a hypothesis. -/
@@ -150,7 +152,8 @@ structure CanonicalDerandomizer (G : List Bool → List Bool) (ℓ : ℕ → ℕ
   /-- The output length depends only on the seed length. -/
   length_eq : ∀ z, (G z).length = ℓ z.length
   /-- The generator runs in time polynomial in `2 ^ k` and the output length. -/
-  time : ∃ D : ℕ, ComputableInO G encBits encBits (fun z => (2 ^ z.length * (ℓ z.length + 1)) ^ D)
+  time : ∃ D : ℕ,
+    ComputableInOWithOutput G encBits encBits (fun z => (2 ^ z.length * (ℓ z.length + 1)) ^ D)
     fun z => (2 ^ z.length * (ℓ z.length + 1)) ^ D
   /-- Every circuit with at most `ℓ(k) ^ 2` gates has advantage below `1 / 6` (Eq. 8.11). -/
   fools : ∀ k adversary, IsCircuitTest (ℓ k ^ 2) adversary →
@@ -236,20 +239,17 @@ theorem P_eq_BPP_of_canonicalDerandomizer {G : List Bool → List Bool} {ℓ : �
       growth_poly [hG.le_two_pow]
     have hGq : ComputableInPolyTime (fun q : α × List Bool => G (q.2.take (seed q.1)))
         (encProd enc encBits) encBits :=
-      ComputableInO.computableInPolyTime_take hT hGO hseed hGbound
+      ComputableInOWithOutput.computableInPolyTime_take hT hGO hseed hGbound
     exact computableInPolyTime_seedDecider hV
       (ComputableInPolyTime.bitsTakeWithInput hGq (by polytime)) hseed (by growth_poly)
   · -- correctness on every instance
     obtain ⟨hpB, hcB⟩ := hB x
     have hBℓ : c₁ * ((enc x).length + 1) ^ a₁ ≤ ℓ (seed x) := by
+      have h1 := he₁ (enc x).length
+      have h2 := hK (seed x) (by simp only [hseed_def]; omega)
       have hdiv : e₁ * (Nat.log 2 (enc x).length + 1) ≤ seed x / e :=
         (Nat.le_div_iff_mul_le he).2 (by simp only [hseed_def]; nlinarith)
-      calc c₁ * ((enc x).length + 1) ^ a₁
-          ≤ 2 ^ Nat.clog 2 (c₁ * ((enc x).length + 1) ^ a₁) := Nat.le_pow_clog one_lt_two _
-        _ ≤ 2 ^ (e₁ * (Nat.log 2 (enc x).length + 1)) :=
-          Nat.pow_le_pow_right two_pos (he₁ (enc x).length)
-        _ ≤ 2 ^ (seed x / e) := Nat.pow_le_pow_right two_pos hdiv
-        _ ≤ ℓ (seed x) := hK _ (by simp only [hseed_def]; omega)
+      exact (Nat.le_pow_clog one_lt_two _).trans (by nat_log)
     have hmℓ : p.eval (enc x).length ≤ ℓ (seed x) := hpB.trans hBℓ
     have hcirc : IsCircuitTest (ℓ (seed x) ^ 2) fun y : BitString (ℓ (seed x)) =>
         PMF.pure (V (x, (List.ofFn y).take (p.eval (enc x).length))) :=
@@ -270,7 +270,8 @@ constant `c`, and for every `ℓ`, every De Morgan circuit with at most `S(ℓ) 
 
 Deviations, each of which only admits more generators: the definition also requires `S` to be
 polynomial-time computable, which no result here uses, so the record omits it; the time bound is
-up to a constant factor and also bounds the space, as `Turing.MultiTapeTM.ComputableInO` requires.
+up to a constant factor and also bounds the space, as `Turing.MultiTapeTM.ComputableInOWithOutput`
+requires.
 No such generator with `S` super-polynomial is known to exist unconditionally; the record is a
 hypothesis. -/
 structure ExponentialTimePRG (G : List Bool → List Bool) (S : ℕ → ℕ) : Prop where
@@ -279,7 +280,7 @@ structure ExponentialTimePRG (G : List Bool → List Bool) (S : ℕ → ℕ) : P
   /-- The output length depends only on the seed length. -/
   length_eq : ∀ z, (G z).length = S z.length
   /-- The generator runs in time `2 ^ (c ℓ)` on seeds of `ℓ` bits. -/
-  time : ∃ c : ℕ, ComputableInO G encBits encBits (fun z => 2 ^ (c * z.length))
+  time : ∃ c : ℕ, ComputableInOWithOutput G encBits encBits (fun z => 2 ^ (c * z.length))
     fun z => 2 ^ (c * z.length)
   /-- Every circuit with at most `S(ℓ) ^ 3` gates has advantage below `1 / 10`. -/
   pseudorandom : ∀ ℓ adversary, IsCircuitTest (S ℓ ^ 3) adversary →

@@ -32,7 +32,7 @@ schoolbook multiplication.
 * [T. Hagerup, *Sorting and searching on the word RAM*][Hagerup1998].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bitwise
 
@@ -41,7 +41,7 @@ open Workspace
 variable {r : ℕ}
 
 /-- The binary Boolean operations supported by the limbwise routine. -/
-def Supported (f : BinOp) : Prop := f = .and ∨ f = .or ∨ f = .xor
+@[expose] def Supported (f : BinOp) : Prop := f = .and ∨ f = .or ∨ f = .xor
 
 /-- Boolean operations preserve a power-of-two digit bound. -/
 theorem eval_lt {f : BinOp} (hf : Supported f) {k a b : ℕ}
@@ -108,7 +108,8 @@ theorem exec {w : ℕ} (hw : 2 ≤ w) {f : BinOp} (hf : Supported f)
     obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_length_eq_add_one hab.symm
     obtain ⟨d, ds, rfl⟩ := List.exists_cons_of_length_eq_add_one had.symm
     have sub_in {i : Fin (r + 4)} (hi : i ∈ as ++ bs) : i ∈ a :: as ++ b :: bs := by
-      simp only [List.mem_append, List.mem_cons] at hi ⊢; tauto
+      simp only [List.mem_append, List.mem_cons] at hi ⊢
+      tauto
     have hdis' : List.Disjoint ds (as ++ bs) :=
       List.disjoint_left.mpr fun i hi hj =>
         List.disjoint_left.mp hdis (List.mem_cons_of_mem d hi) (sub_in hj)
@@ -122,7 +123,8 @@ theorem exec {w : ℕ} (hw : 2 ≤ w) {f : BinOp} (hf : Supported f)
     refine WP.Exact.seq (WP.Exact.bin rfl rfl rfl hzfit ?_)
     have hza (i : Fin (r + 4)) (hi : i ∈ as ++ bs) :
         (x.set d (f.eval (x.regs a) (x.regs b))).regs i = x.regs i := by
-      have := hne i hi; wram_simp
+      have := hne i hi
+      wram_simp
     wram_call (ih bs ds (by simpa using hab) (by simpa using had)
       (fun i hi => hin i (sub_in hi)) (fun i hi => hout i (List.mem_cons_of_mem d hi))
       (List.nodup_cons.mp hnd).2 hdis' _
@@ -130,7 +132,8 @@ theorem exec {w : ℕ} (hw : 2 ≤ w) {f : BinOp} (hf : Supported f)
       (fun i hi => hza i (List.mem_append_right _ hi) ▸ hb i (List.mem_cons_of_mem b hi))) with
       y ⟨hyb, hyv, hyf, hyp⟩
     have hyd : y.regs d = f.eval (x.regs a) (x.regs b) := by
-      rw [hyp d (List.nodup_cons.mp hnd).1]; wram_simp
+      rw [hyp d (List.nodup_cons.mp hnd).1]
+      wram_simp
     have hp : ∀ i ∉ d :: ds, y.regs i = x.regs i := fun i hi => by
       rw [hyp i (fun hm => hi (List.mem_cons_of_mem d hm))]
       have : i ≠ d := fun h => hi (h ▸ List.mem_cons_self)

@@ -12,10 +12,12 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Reusable fuzzy extractors: definitions and the reduction steps for the common-matrix scheme
@@ -422,7 +424,7 @@ theorem setupCorrect_commonMatrixFuzzyExtractor_of_decoderCorrectWithError
     SetupCorrectHammingWithError (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
       (commonMatrixFuzzyExtractor m k l q decode) t δ := by
   intro w w' hdis
-  rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub] at hdis
+  rw [← Cslib.ForMathlib.hammingNorm_sub] at hdis
   rw [Game.failProbability_le_iff_apply_false_le]
   simp only [pmf_norm, setupReproduceGame, FuzzyExtractor.reproduceGame,
     FuzzyExtractor.reproduceCheck, commonMatrixFuzzyExtractor, ProbComp.eval_uniform, add_sub_assoc]
@@ -619,12 +621,10 @@ theorem isQueryBounded_commonMatrixStrongAttack
     (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q)))
     (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) (cStar : Fin m → ZMod q) :
-    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 := by
-  simpa [commonMatrixStrongAttack] using
-    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
-      (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
+    (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind_zero_right fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
 relative to a caller-supplied decoder that fails with probability at most `δ` on error `0` over a

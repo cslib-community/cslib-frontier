@@ -35,7 +35,7 @@ import Mathlib.Tactic.NormNum
 
 namespace CslibFrontierTests.Crypto.PIRSmoothConverse
 
-open scoped ENNReal BigOperators
+open scoped NNReal ENNReal BigOperators
 open Cslib Cslib.Crypto.Protocols.PIR Cslib.BitString Cslib.Code Probability
 
 /-! ### Exact rational `ProbComp` evaluation and Bernoulli sampling -/
@@ -84,7 +84,7 @@ private noncomputable def deterministicQueryScheme : Scheme (Fin 2) Unit Unit Bo
 example : smoothCopies deterministicQueryScheme 0 ((), true) = 1 := by
   have heval : ProbComp.evalRat (deterministicQueryScheme.serverQuery () 0) true = 0 := by
     rw [ProbComp.evalRat_eq_of_eval_eq (N := pure false)
-      (by simp [Scheme.eval_serverQuery, deterministicQueryScheme])]
+      (by simp [IndexedScheme.eval_serverQuery, deterministicQueryScheme])]
     simp
   rw [smoothCopies_eq, heval]
   simp
@@ -148,27 +148,27 @@ private theorem serverQuery_noisyTwoServer_eval (s : Bool) (i : Fin 2) :
       (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind fun honest =>
         if honest then PMF.uniformOfFintype (Fin 2 → Bool)
         else PMF.pure (Pi.single i true) := by
-  rw [Scheme.eval_serverQuery]
+  rw [IndexedScheme.eval_serverQuery]
   simp only [noisyTwoServer, ProbComp.eval_bind, PMF.map_bind]
   refine congrArg (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind (funext fun honest => ?_)
   cases honest
   · simp [ProbComp.eval_pure]
   · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    rw [← eval_serverQuery_twoServer s i, Scheme.eval_serverQuery]
+    rw [← eval_serverQuery_twoServer s i, IndexedScheme.eval_serverQuery]
     rfl
 
 private theorem run_noisyTwoServer_eval (x : Fin 2 → Bool) (i : Fin 2) :
     ProbComp.eval (noisyTwoServer.run x i) =
       (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind fun honest =>
         if honest then PMF.pure (x i) else PMF.pure false := by
-  rw [Scheme.eval_run]
+  rw [IndexedScheme.eval_run]
   simp only [noisyTwoServer, ProbComp.eval_bind, PMF.map_bind]
   refine congrArg (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind (funext fun honest => ?_)
   cases honest
   · simp [ProbComp.eval_pure]
   · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     have hcorr := (twoServer (Fin 2)).isCorrect_iff_eval_run.mp isCorrect_twoServer x i
-    rw [Scheme.eval_run] at hcorr
+    rw [IndexedScheme.eval_run] at hcorr
     exact hcorr
 
 theorem not_isPrivate_noisyTwoServer : ¬ noisyTwoServer.IsPrivate := by
@@ -196,28 +196,29 @@ theorem not_isCorrect_noisyTwoServer : ¬ noisyTwoServer.IsCorrect := by
 
 private theorem closeTo_noisyTwoServer (s : Bool) (i i' : Fin 2) :
     CloseTo (ProbComp.eval (noisyTwoServer.serverQuery s i))
-      (ProbComp.eval (noisyTwoServer.serverQuery s i')) (ENNReal.ofReal (1 / 8)) := by
+      (ProbComp.eval (noisyTwoServer.serverQuery s i')) ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
   intro E
   rw [serverQuery_noisyTwoServer_eval, serverQuery_noisyTwoServer_eval,
     PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply, tsum_fintype, tsum_fintype,
     Fintype.sum_bool, Fintype.sum_bool]
   simp only [↓reduceIte, Bool.false_eq_true]
-  have hfalse : ProbComp.eval (ProbComp.bernoulliRat (7 / 8)) false = ENNReal.ofReal (1 / 8) := by
-    rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ProbComp.toReal_eval_bernoulliRat_false]
+  have hfalse : ProbComp.eval (ProbComp.bernoulliRat (7 / 8)) false = ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ProbComp.toReal_eval_bernoulliRat_false,
+      ← ENNReal.ofReal_coe_nnreal]
     norm_num
   rw [hfalse]
   have hle1 : (PMF.pure (Pi.single i true)).toOuterMeasure E ≤ 1 :=
     PMF.toOuterMeasure_le_one _ E
   calc ProbComp.eval (ProbComp.bernoulliRat (7 / 8)) true *
           (PMF.uniformOfFintype (Fin 2 → Bool)).toOuterMeasure E +
-          ENNReal.ofReal (1 / 8) * (PMF.pure (Pi.single i true)).toOuterMeasure E
+          ((1 / 8 : ℝ≥0) : ℝ≥0∞) * (PMF.pure (Pi.single i true)).toOuterMeasure E
       ≤ ProbComp.eval (ProbComp.bernoulliRat (7 / 8)) true *
-          (PMF.uniformOfFintype (Fin 2 → Bool)).toOuterMeasure E + ENNReal.ofReal (1 / 8) * 1 := by
+          (PMF.uniformOfFintype (Fin 2 → Bool)).toOuterMeasure E + ((1 / 8 : ℝ≥0) : ℝ≥0∞) * 1 := by
         gcongr
     _ ≤ (ProbComp.eval (ProbComp.bernoulliRat (7 / 8)) true *
           (PMF.uniformOfFintype (Fin 2 → Bool)).toOuterMeasure E +
-          ENNReal.ofReal (1 / 8) * (PMF.pure (Pi.single i' true)).toOuterMeasure E) +
-          ENNReal.ofReal (1 / 8) := by
+          ((1 / 8 : ℝ≥0) : ℝ≥0∞) * (PMF.pure (Pi.single i' true)).toOuterMeasure E) +
+          ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
         rw [mul_one]
         gcongr
         exact le_self_add
@@ -237,10 +238,10 @@ example :
     IsSmoothDecoder (smoothCode noisyTwoServer 0) 2 3 (1 / 4)
       (smoothDecoder noisyTwoServer 0) := by
   have h := isSmoothDecoder_smoothDecoder_two noisyTwoServer Fintype.card_bool 0
-    (δ := 1 / 8) (ε := 3 / 8) (by norm_num)
+    (δ := (1 / 8 : ℝ≥0)) (ε := 3 / 8)
     (fun s i => closeTo_noisyTwoServer s i 0)
     recovery_noisyTwoServer
-  have hsub : (3 / 8 : ℝ) - 1 / 8 = 1 / 4 := by norm_num
+  have hsub : (3 / 8 : ℝ) - ((1 / 8 : ℝ≥0) : ℝ) = 1 / 4 := by norm_num
   rwa [hsub] at h
 
 /-! ### Predetermined answer coordinates (GKST Lemma 7.1, item 2) -/
@@ -284,15 +285,13 @@ example {R Q : Type} [Finite Q] (P : Scheme (Fin 9) Unit R Q Bool) (hpriv : P.Is
 /-- No `(1 - 1 / 5)`-statistically-private one-server PIR scheme on `Fin 16` with `1`-bit (`Bool`)
 answers can recover every bit with probability at least `9 / 10` (`1 / 2 + 2 / 5`). -/
 example {R Q : Type} [Finite Q] (P : Scheme (Fin 16) Unit R Q Bool)
-    (hpriv : ∀ s i i',
-      CloseTo (ProbComp.eval (P.serverQuery s i)) (ProbComp.eval (P.serverQuery s i'))
-        (ENNReal.ofReal (1 / 5))) :
+    (hpriv : P.IsStatPrivate (1 / 5 : ℝ≥0)) :
     ¬ ∀ x i, (9 / 10 : ℝ) ≤ (ProbComp.eval (P.run x i) (x i)).toReal := by
   intro hrec
   have hrec' : ∀ x i, 1 / 2 + (2 / 5 : ℝ) ≤ (ProbComp.eval (P.run x i) (x i)).toReal :=
     fun x i => by linarith [hrec x i]
-  have h := card_mul_sq_le_card_answer_sub_one_of_statPrivate P (δ := 1 / 5) (ε := 2 / 5)
-    (by norm_num) (by norm_num) hpriv hrec'
+  have h := card_mul_sq_le_card_answer_sub_one_of_statPrivate P (δ := (1 / 5 : ℝ≥0)) (ε := 2 / 5)
+    (by norm_num) hpriv hrec'
   rw [Fintype.card_fin, Fintype.card_bool] at h
   norm_num at h
 

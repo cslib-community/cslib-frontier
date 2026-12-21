@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -75,8 +74,7 @@ also covers exact powers of two outside the discrete hierarchy. -/
 theorem precision_dyadic_rates (K A : ℝ) (M i : ℕ) (α υ : ℝ) :
     precision K A M i ((2 : ℝ) ^ (-α)) ((2 : ℝ) ^ (-υ)) =
       M / K - (α + υ) / 2 - A * i := by
-  simp only [precision, Real.logb_rpow (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1)]
-  ring
+  real_log [precision, Real.logb, Real.log_pos one_lt_two]
 
 /-- The exact child-precision identity, before imposing any rank decrease or budget cutoff. -/
 theorem precision_child_sub (K A : ℝ) (M m i i' : ℕ) {a a' u u' : ℝ}
@@ -84,9 +82,7 @@ theorem precision_child_sub (K A : ℝ) (M m i i' : ℕ) {a a' u u' : ℝ}
     precision K A m i' a' u' - precision K A M i a u =
       -((M : ℝ) - m) / K + Real.logb 2 (a' / a) / 2 + Real.logb 2 (u' / u) / 2 +
         A * ((i : ℝ) - i') := by
-  rw [Real.logb_div ha'.ne' ha.ne', Real.logb_div hu'.ne' hu.ne']
-  unfold precision
-  ring
+  real_log [precision, Real.logb, Real.log_pos one_lt_two]
 
 /-- Increasing the integer budget cannot decrease precision for a positive precision constant. -/
 theorem precision_mono_budget {K A a u : ℝ} (hK : 0 < K) (i : ℕ) :
@@ -137,8 +133,7 @@ theorem binNormCost_mul_accuracy {s : ℝ} (hs : s ≠ 0) (h : ℝ) :
 /-- The half-logarithmic source precision weight cancels more than the source-release cost. -/
 theorem source_cost_mul_accuracy {s r : ℝ} (hr : 0 < r) :
     r ^ (1 / s) * r ^ (-(1 / 2 : ℝ)) = r ^ (-scaleMargin s) := by
-  rw [← Real.rpow_add hr]
-  exact congrArg _ (by simp only [scaleMargin]; ring)
+  real_log [scaleMargin]
 
 /-- Resetting the source to a broader rate costs at most one after its precision gain, for every
 moment exponent strictly above two. -/
@@ -158,20 +153,13 @@ theorem child_cost_mul_accuracy {s K A a a' u u' : ℝ} (hs : s ≠ 0)
         A * ((i : ℝ) - i')) *
         (2 : ℝ) ^ (-scaleMargin s * |Real.logb 2 (a' / a)|) *
         (2 : ℝ) ^ (-scaleMargin s * Real.logb 2 (u' / u)) := by
-  have hp := precision_child_sub K A M m i i' ha ha' hu hu'
-  have he : -precision K A m i' a' u' =
-      -Real.logb 2 (a' / a) / 2 + (-Real.logb 2 (u' / u) / 2 +
-        (-precision K A M i a u + ((M : ℝ) - m) / K - A * ((i : ℝ) - i'))) := by
-    simp only [neg_div] at hp ⊢; linarith
-  have hg : (2 : ℝ) ^ (Real.logb 2 (u' / u) / s) * (2 : ℝ) ^ (-Real.logb 2 (u' / u) / 2) =
-      (2 : ℝ) ^ (-scaleMargin s * Real.logb 2 (u' / u)) := by
-    rw [← Real.rpow_add (by norm_num)]
-    exact congrArg _ (by simp only [scaleMargin]; ring)
-  rw [he, Real.rpow_add (by norm_num), Real.rpow_add (by norm_num)]
-  calc _ = (binNormCost s (Real.logb 2 (a' / a)) * (2 : ℝ) ^ (-Real.logb 2 (a' / a) / 2)) *
-        ((2 : ℝ) ^ (Real.logb 2 (u' / u) / s) * (2 : ℝ) ^ (-Real.logb 2 (u' / u) / 2)) *
-        (2 : ℝ) ^ (-precision K A M i a u + ((M : ℝ) - m) / K - A * ((i : ℝ) - i')) := by ring
-    _ = _ := by rw [binNormCost_mul_accuracy hs, hg]; ring
+  have hbin := binNormCost_mul_accuracy hs (Real.logb 2 (a' / a))
+  have hbp := binNormCost_pos s (Real.logb 2 (a' / a))
+  have hp : -precision K A m i' a' u' = -Real.logb 2 (a' / a) / 2 - Real.logb 2 (u' / u) / 2 +
+      (-precision K A M i a u + ((M : ℝ) - m) / K - A * ((i : ℝ) - i')) := by
+    linear_combination -precision_child_sub K A M m i i' ha ha' hu hu'
+  rw [hp]
+  real_log [scaleMargin, hbin]
 
 /-- A dependency rank decrease pays one rank unit. Broadening the source costs no additional
 factor, and both directions of the endpoint scale retain the positive geometric margin. -/
@@ -182,16 +170,11 @@ theorem child_cost_mul_accuracy_le {s K A a a' u u' : ℝ} (hs : 2 < s) (hA : 0 
         (2 : ℝ) ^ (-precision K A m i' a' u') ≤
       (2 : ℝ) ^ (-precision K A M i a u - A + ((M : ℝ) - m) / K) *
         (2 : ℝ) ^ (-scaleMargin s * |Real.logb 2 (a' / a)|) := by
-  have hlog : 0 ≤ Real.logb 2 (u' / u) :=
-    Real.logb_nonneg (by norm_num) ((le_div_iff₀ hu).2 (by simpa using huu'))
-  rw [child_cost_mul_accuracy (by linarith) M m i i' ha ha' hu (hu.trans_le huu')]
-  calc _ ≤ (2 : ℝ) ^ (-precision K A M i a u + ((M : ℝ) - m) / K - A * ((i : ℝ) - i')) *
-        (2 : ℝ) ^ (-scaleMargin s * |Real.logb 2 (a' / a)|) :=
-      mul_le_of_le_one_right (by positivity)
-        (Real.rpow_le_one_of_one_le_of_nonpos (by norm_num)
-          (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (scaleMargin_pos hs).le) hlog))
-    _ ≤ _ := mul_le_mul_of_nonneg_right
-        (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_nlinarith)) (by positivity)
+  have hlog : 0 ≤ Real.logb 2 (u' / u) := by real_log [Real.logb, huu']
+  have hi' : (i' : ℝ) + 1 ≤ i := by exact_mod_cast hi
+  have hsm := scaleMargin_pos hs
+  rw [child_cost_mul_accuracy (lt_trans zero_lt_two hs).ne' M m i i' ha ha' hu (hu.trans_le huu')]
+  real_log
 
 /-- A child rate only needs to dominate a fixed multiple of the bin rate. The resulting constant
 is exactly `2 ^ (-log₂ c / 2)`; the geometric decay is still measured at the actual bin offset.
@@ -205,22 +188,14 @@ theorem child_cost_mul_accuracy_le_of_rate_le {s K A a a' b c u u' : ℝ}
       (2 : ℝ) ^ (-Real.logb 2 c / 2) *
         ((2 : ℝ) ^ (-precision K A M i a u - A + ((M : ℝ) - m) / K) *
           (2 : ℝ) ^ (-scaleMargin s * |Real.logb 2 (b / a)|)) := by
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-    (mul_pos hc hb) hba'
-  rw [Real.logb_mul hc.ne' hb.ne'] at hlog
-  have hacc : (2 : ℝ) ^ (-precision K A m i' a' u') ≤
-      (2 : ℝ) ^ (-precision K A m i' b u') * (2 : ℝ) ^ (-Real.logb 2 c / 2) := by
-    rw [← Real.rpow_add (by norm_num)]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
+  have hbp := binNormCost_pos s (Real.logb 2 (b / a))
+  have hba'_log : Real.logb 2 b + Real.logb 2 c ≤ Real.logb 2 a' := by
+    rw [← Real.logb_mul hb.ne' hc.ne']
+    exact Real.logb_le_logb_of_le one_lt_two (mul_pos hb hc) (by linarith)
+  have hprec : -precision K A m i' a' u' ≤ -Real.logb 2 c / 2 + -precision K A m i' b u' := by
     unfold precision
     linarith
-  calc _ ≤ binNormCost s (Real.logb 2 (b / a)) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / s) *
-        ((2 : ℝ) ^ (-precision K A m i' b u') * (2 : ℝ) ^ (-Real.logb 2 c / 2)) :=
-      mul_le_mul_of_nonneg_left hacc (mul_nonneg (binNormCost_pos _ _).le (by positivity))
-    _ = (2 : ℝ) ^ (-Real.logb 2 c / 2) *
-        (binNormCost s (Real.logb 2 (b / a)) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / s) *
-          (2 : ℝ) ^ (-precision K A m i' b u')) := by ring
-    _ ≤ _ := mul_le_mul_of_nonneg_left
-        (child_cost_mul_accuracy_le hs hA M m i i' hi ha hb hu huu') (by positivity)
+  have hchild := child_cost_mul_accuracy_le (K := K) hs hA M m i i' hi ha hb hu huu'
+  real_log [hchild]
 
 end Cslib.LogSpaceEstimation

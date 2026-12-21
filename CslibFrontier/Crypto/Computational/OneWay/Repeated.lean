@@ -73,7 +73,7 @@ open scoped NNReal
 /-- An adversary of the repeated games on words: it receives the unary parameter and the encoded
 list of images, sends reveal requests, and returns a request word naming a slot together with a
 claimed preimage. The same shape as a signature `Forger`. -/
-abbrev RevealInverter := ℕ → List Bool → WordOracleComp Unit (List Bool × List Bool)
+abbrev RevealInverter := ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)
 
 /-- A request names the slot given by its length (a unary index; the bits are ignored). -/
 abbrev requestSlot (q : Unit × List Bool) : ℕ := q.2.length

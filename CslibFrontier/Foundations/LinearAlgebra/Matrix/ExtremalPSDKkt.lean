@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
 public import Mathlib.Analysis.Matrix.Spectrum
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
@@ -65,35 +66,6 @@ theorem hermitian_spectral_sq {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ} (hA : A
   · conv_lhs => rw [hspec]
     rw [Matrix.trace_mul_cycle, hst, Unitary.coe_star_mul_self, Matrix.one_mul, trace_diagonal]
 
-/-- Every `PosDef` matrix dominates a positive multiple of `1`. -/
-private theorem posDef_sub_minEig_smul_one {n : ℕ}
-    {X : Matrix (Fin n) (Fin n) ℝ} (hX : X.PosDef) :
-    ∃ c : ℝ, 0 < c ∧ (X - c • (1 : Matrix (Fin n) (Fin n) ℝ)).PosSemidef := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · refine ⟨1, zero_lt_one, Matrix.PosSemidef.of_dotProduct_mulVec_nonneg
-      (by ext i; exact i.elim0) fun v => by simp [dotProduct]⟩
-  · have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
-    let c := Finset.univ.inf' Finset.univ_nonempty hX.1.eigenvalues
-    obtain ⟨i₀, _, hi₀⟩ := Finset.exists_mem_eq_inf' Finset.univ_nonempty hX.1.eigenvalues
-    refine ⟨c, by dsimp only [c]; rw [hi₀]; exact hX.eigenvalues_pos i₀, ?_⟩
-    let U : Matrix (Fin n) (Fin n) ℝ := (hX.1.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ)
-    have hst : Uᵀ = star U := by
-      rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial]
-    have hUUt : U * Uᵀ = 1 := hst ▸ Unitary.coe_mul_star_self hX.1.eigenvectorUnitary
-    have hconj := (posSemidef_diagonal_iff.mpr fun i => sub_nonneg.mpr
-      (Finset.inf'_le hX.1.eigenvalues (mem_univ i))).mul_mul_conjTranspose_same U
-    rw [Matrix.conjTranspose_eq_transpose_of_trivial] at hconj
-    have heq : X - c • (1 : Matrix (Fin n) (Fin n) ℝ) =
-        U * diagonal (fun i => hX.1.eigenvalues i - c) * Uᵀ := by
-      conv_lhs => rw [(hermitian_spectral_sq hX.1).1,
-        show (1 : Matrix (Fin n) (Fin n) ℝ) = U * diagonal (fun _ => 1) * Uᵀ by
-          rw [diagonal_one, Matrix.mul_one, hUUt]]
-      ext i j; simp only [Matrix.sub_apply, Matrix.smul_apply, Matrix.mul_apply,
-        Matrix.diagonal_apply, smul_eq_mul, mul_ite, mul_zero, Finset.sum_ite_eq', mem_univ,
-        ite_true]
-      rw [Finset.mul_sum, ← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun k _ => by ring
-    exact heq ▸ by simpa [Matrix.mul_assoc] using hconj
-
 /-- `Tr(X B) > 0` whenever `X ≻ 0` and `B ⪰ 0`, `B ≠ 0`. -/
 theorem trace_mul_pos_of_posDef {n : ℕ}
     {X B : Matrix (Fin n) (Fin n) ℝ} (hX : X.PosDef) (hB : B.PosSemidef) (hB0 : B ≠ 0) :
@@ -132,14 +104,8 @@ private theorem isClosed_sublevel {d' m : ℕ} (S : Finset (Fin m))
     (hB'_ne : ∀ e ∈ S, B' e ≠ 0) : IsClosed {X : Matrix (Fin d') (Fin d') ℝ |
       X.PosDef ∧ X.det = 1 ∧ objF S B' X ≤ objF S B' 1} := by
   let C₁ : Set (Matrix (Fin d') (Fin d') ℝ) := {X | X.PosSemidef ∧ X.det = 1}
-  have heq : {X : Matrix (Fin d') (Fin d') ℝ | X.PosSemidef} =
-      {X | Xᵀ = X} ∩ ⋂ v : Fin d' → ℝ, {X | 0 ≤ v ⬝ᵥ (X *ᵥ v)} := by
-    ext X; simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_iInter,
-      Matrix.posSemidef_iff_dotProduct_mulVec, Matrix.IsHermitian,
-      Matrix.conjTranspose_eq_transpose_of_trivial, star_trivial]
-  have hC₁ : IsClosed C₁ := (heq ▸ IsClosed.inter (isClosed_eq (by fun_prop) continuous_id')
-    (isClosed_iInter fun v => isClosed_le continuous_const (by fun_prop))).inter
-    (isClosed_eq continuous_id'.matrix_det continuous_const)
+  have hC₁ : IsClosed C₁ :=
+    isClosed_setOfPred_posSemidef.inter (isClosed_eq continuous_id'.matrix_det continuous_const)
   have hsub : {X : Matrix (Fin d') (Fin d') ℝ | X.PosDef ∧ X.det = 1 ∧ objF S B' X ≤ objF S B' 1} =
       C₁ ∩ objF S B' ⁻¹' Set.Iic (objF S B' 1) := by
     ext X; simp only [C₁, Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_preimage, Set.mem_Iic]
@@ -570,45 +536,6 @@ theorem isCompact_sublevel {d d' m : ℕ} (hd' : 2 ≤ d')
     isCompact_Icc)).of_isClosed_subset (isClosed_sublevel S B' hB'_psd hB'_ne)
       fun X hXK i _ j _ => abs_le.mp (hC X hXK i j)
 
-private theorem posDef_add_smul_eventually {n : ℕ}
-    {Xstar H : Matrix (Fin n) (Fin n) ℝ} (hXpd : Xstar.PosDef) (hHsymm : Hᵀ = H) :
-    ∀ᶠ t in 𝓝 (0 : ℝ), (Xstar + t • H).PosDef := by
-  obtain ⟨c, hc, hsub⟩ := posDef_sub_minEig_smul_one hXpd
-  let b := 1 + ∑ i : Fin n, ∑ j : Fin n, |H i j|; have hb : 0 < b := by positivity
-  have hXt : Xstarᵀ = Xstar := hXpd.1.eq
-  filter_upwards [Metric.ball_mem_nhds (0 : ℝ) (div_pos hc hb)] with t ht
-  rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_lt] at ht
-  refine Matrix.PosDef.of_dotProduct_mulVec_pos (by rw [Matrix.IsHermitian,
-    Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.transpose_add, Matrix.transpose_smul,
-    hXt, hHsymm]) fun v hv => ?_
-  have hv_pos : 0 < v ⬝ᵥ v := lt_of_le_of_ne (dotProduct_self_star_nonneg v)
-    (Ne.symm fun h0 => hv (dotProduct_self_eq_zero.mp h0))
-  have hv1 : c * (v ⬝ᵥ v) ≤ v ⬝ᵥ (Xstar *ᵥ v) := by
-    have hnn : 0 ≤ v ⬝ᵥ ((Xstar - c • 1) *ᵥ v) := by simpa using hsub.dotProduct_mulVec_nonneg v
-    rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_sub, dotProduct_smul,
-      smul_eq_mul] at hnn; linarith
-  have h1 (i : Fin n) : v i ^ 2 ≤ v ⬝ᵥ v := by
-    simpa [sq, dotProduct] using Finset.single_le_sum (fun k _ => mul_self_nonneg (v k))
-      (mem_univ i)
-  have hij (i j : Fin n) : |v i * v j| ≤ v ⬝ᵥ v := abs_le.mpr (abs_le_of_sq_le_sq' (by
-    rw [mul_pow]; nlinarith [h1 i, h1 j, sq_nonneg (v i), sq_nonneg (v j)]) hv_pos.le)
-  have hvH : |v ⬝ᵥ (H *ᵥ v)| ≤ b * (v ⬝ᵥ v) := by
-    have hdot : v ⬝ᵥ (H *ᵥ v) = ∑ i, ∑ j, v i * H i j * v j := by
-      simp [dotProduct, Matrix.mulVec, Finset.mul_sum, mul_assoc]
-    have hle : |∑ i, ∑ j, v i * H i j * v j| ≤ (∑ i, ∑ j, |H i j|) * (v ⬝ᵥ v) :=
-      (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun i _ =>
-        (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ =>
-          show |v i * H i j * v j| ≤ |H i j| * (v ⬝ᵥ v) by
-            rw [show v i * H i j * v j = H i j * (v i * v j) by ring, abs_mul]
-            exact mul_le_mul_of_nonneg_left (hij i j) (abs_nonneg _))).trans_eq (by
-              simp_rw [← Finset.sum_mul]))
-    rw [hdot]; exact hle.trans (by dsimp only [b]; nlinarith [hv_pos])
-  have hlt_c : |t| * b < c := by
-    have := mul_lt_mul_of_pos_right (abs_lt.mpr ht) hb; rwa [div_mul_cancel₀ _ hb.ne'] at this
-  simp only [star_trivial, Matrix.add_mulVec, Matrix.smul_mulVec, dotProduct_add, dotProduct_smul,
-    smul_eq_mul]
-  nlinarith [abs_le.mp (abs_mul t (v ⬝ᵥ (H *ᵥ v)) ▸ mul_le_mul_of_nonneg_left hvH (abs_nonneg t))]
-
 private theorem objF_sub_log_det_min {d' m : ℕ} (S : Finset (Fin m))
     (hSne : S.Nonempty) (B' : Fin m → Matrix (Fin d') (Fin d') ℝ) (hB'_psd : ∀ e, (B' e).PosSemidef)
     (hB'_ne : ∀ e ∈ S, B' e ≠ 0) (Xstar : Matrix (Fin d') (Fin d') ℝ) (hXdet : Xstar.det = 1)
@@ -659,7 +586,7 @@ theorem kkt_stationarity {d' m : ℕ} (S : Finset (Fin m)) (hSne : S.Nonempty)
     hXinv_t]
   have hlocal : IsLocalMin (fun t : ℝ => objF S B' (Xstar + t • H) -
       (d' : ℝ)⁻¹ * Real.log (Xstar + t • H).det) 0 := by
-    filter_upwards [posDef_add_smul_eventually hXpd hHsymm] with t ht
+    filter_upwards [hXpd.eventually_posDef_add_smul hHsymm] with t ht
     simpa only [zero_smul, add_zero] using objF_sub_log_det_min S hSne B' hB'_psd hB'_ne
       Xstar hXdet hXmin (Xstar + t • H) ht
   have hderiv_obj : HasDerivAt (fun t : ℝ => objF S B' (Xstar + t • H)) (M * H).trace 0 := by
@@ -681,16 +608,12 @@ theorem kkt_stationarity {d' m : ℕ} (S : Finset (Fin m)) (hSne : S.Nonempty)
       (Eventually.of_forall fun t => by simp only [objF, Finset.sum_apply])).congr_deriv heq_sum
   have hderiv_det : HasDerivAt (fun t : ℝ => (d' : ℝ)⁻¹ * Real.log (Xstar + t • H).det)
       (((d' : ℝ)⁻¹ • Xstar⁻¹) * H).trace 0 := by simpa [Matrix.smul_mul, Matrix.trace_smul,
-        smul_eq_mul] using (hasDerivAt_log_det_add_smul hXpd).const_mul (d' : ℝ)⁻¹
+        smul_eq_mul] using
+        (Matrix.hasDerivAt_log_det_add_smul hXpd.det_pos.ne'.isUnit H).const_mul (d' : ℝ)⁻¹
   have htr0 : (H * H).trace = 0 := by
     have hd0 := hlocal.hasDerivAt_eq_zero (hderiv_obj.sub hderiv_det)
     rwa [← Matrix.trace_sub, ← Matrix.sub_mul] at hd0
-  have hsum_sq : ∑ i : Fin d', ∑ j : Fin d', (H i j) ^ 2 = 0 := by
-    rw [← htr0]; simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
-      rw [← Matrix.transpose_apply H i j, hHsymm, sq]
-  exact sub_eq_zero.mp (Matrix.ext fun i j => sq_eq_zero_iff.mp ((Finset.sum_eq_zero_iff_of_nonneg
-    fun _ _ => sq_nonneg _).mp ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
-    Finset.sum_nonneg fun _ _ => sq_nonneg _).mp hsum_sq i (mem_univ i)) j (mem_univ j)))
+  exact sub_eq_zero.mp (Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp <| by
+    rwa [Matrix.conjTranspose_eq_transpose_of_trivial, hHsymm])
 end LogDetMinimizer
 end Cslib.Matrix

@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClippedError
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Preloss
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelIteration
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Perturbation
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -190,6 +188,21 @@ private theorem sentinel_reference_bounds {s : Finset ι} {K : ℕ} {η L₀ z :
       linarith [(abs_le.mp (hloss y hys 0)).2]
   exact (not_le.mpr hcount) (hcard.trans (card_le_card hsub))
 
+private theorem abs_sentinelFirst_sub_le {marked : Finset ι} {L L' d e : ℝ}
+    {w₁ w₂ : ι → Fin 2 → ℝ} {y : ι} (hL : 0 ≤ L) (hoff : y ∉ marked → d ≤ L)
+    (h0 : |w₁ y 0 - w₂ y 0| ≤ (1 + d) * e) (h1 : |w₁ y 1 - w₂ y 1| ≤ e) (ν : Fin 2) :
+    |sentinelFirst marked L' w₁ y ν - sentinelFirst marked L' w₂ y ν| ≤ (1 + L) * e := by
+  have he : 0 ≤ e := (abs_nonneg _).trans h1
+  have hc1 : 1 ≤ 1 + L := le_add_of_nonneg_right hL
+  rcases (show ν = 0 ∨ ν = 1 by fin_cases ν <;> simp) with rfl | rfl
+  · by_cases hm : y ∈ marked
+    · rw [sentinelFirst_zero_of_mem hm, sentinelFirst_zero_of_mem hm, sub_self, abs_zero]
+      exact mul_nonneg (zero_le_one.trans hc1) he
+    · rw [sentinelFirst_of_not_mem hm, sentinelFirst_of_not_mem hm]
+      exact h0.trans (mul_le_mul_of_nonneg_right (by linarith [hoff hm]) he)
+  · rw [sentinelFirst_one, sentinelFirst_one]
+    exact h1.trans (le_mul_of_one_le_left he hc1)
+
 open Classical in
 /-- Quantitative comparison after a common sentinel replacement. Actual clipped prefix errors
 control the modified increments, both defaults, and all retained coordinates. The reference
@@ -218,43 +231,24 @@ theorem iterate_sentinelState_stability_of_clippedError_le {s : Finset ι} {n : 
   let c := 1 + L
   let a' := sentinelState marked L a
   let b' := sentinelState marked L b
-  have hc1 : 1 ≤ c := le_add_of_nonneg_right hL
-  have hc0 : 0 ≤ c := zero_le_one.trans hc1
+  have hc0 : 0 ≤ c := by dsimp only [c]; linarith
   have hoff (y : ι) (hy : y ∈ s) (hm : y ∉ marked) : truth y 0 ≤ L :=
     not_lt.mp fun h => hm (mem_filter.mpr ⟨hy, h⟩)
   have hinit (y : ι) (hy : y ∈ s) (ν : Fin 2) : |a'.row y ν - b'.row y ν| ≤ c * ε 0 := by
     have hr := abs_sub_le_of_clippedError_le (hfirst y hy) (hεlt 0 (Nat.zero_le m))
       (herr 0 (Nat.zero_le m) y hy)
     simp only [uncompressedRow_zero] at hr
-    fin_cases ν
-    · change |sentinelFirst marked L a.row y 0 - sentinelFirst marked L b.row y 0| ≤ _
-      by_cases hm : y ∈ marked
-      · rw [sentinelFirst_zero_of_mem hm, sentinelFirst_zero_of_mem hm, sub_self, abs_zero]
-        exact mul_nonneg hc0 (hε 0 (Nat.zero_le m))
-      · rw [sentinelFirst_of_not_mem hm, sentinelFirst_of_not_mem hm]
-        simp only [a, b, Pi.add_apply, add_sub_add_right_eq_sub]
-        exact hr.1.trans (mul_le_mul_of_nonneg_right (by dsimp only [c]; linarith [hoff y hy hm])
-          (hε 0 (Nat.zero_le m)))
-    · change |sentinelFirst marked L a.row y 1 - sentinelFirst marked L b.row y 1| ≤ _
-      simp only [sentinelFirst_one, a, b, Pi.add_apply, add_sub_add_right_eq_sub]
-      exact hr.2.trans (le_mul_of_one_le_left (hε 0 (Nat.zero_le m)) hc1)
+    exact abs_sentinelFirst_sub_le hL (hoff y hy)
+      (by simpa only [a, b, Pi.add_apply, add_sub_add_right_eq_sub] using hr.1)
+      (by simpa only [a, b, Pi.add_apply, add_sub_add_right_eq_sub] using hr.2) ν
   have hΔ' (i : ℕ) (hi : i < m) (y : ι) (hy : y ∈ s) (ν : Fin 2) :
       |Δ' i y ν - (0 : ι → Fin 2 → ℝ) y ν| ≤ c * (ε i + ε (i + 1)) := by
-    have hsum0 := add_nonneg (hε i hi.le) (hε (i + 1) hi)
     have hincr := abs_increment_le_of_clippedError_le (truth := truth y) (hfirst y hy)
       (hεlt i hi.le) (hεlt (i + 1) hi) (herr i hi.le y hy) (herr (i + 1) hi y hy)
-    simp only [Pi.zero_apply, sub_zero]
-    fin_cases ν
-    · change |sentinelFirst marked 0 (Δ i) y 0| ≤ _
-      by_cases hm : y ∈ marked
-      · rw [sentinelFirst_zero_of_mem hm, abs_zero]
-        exact mul_nonneg hc0 hsum0
-      · rw [sentinelFirst_of_not_mem hm]
-        exact hincr.1.trans (mul_le_mul_of_nonneg_right
-          (by dsimp only [c]; linarith [hoff y hy hm]) hsum0)
-    · change |sentinelFirst marked 0 (Δ i) y 1| ≤ _
-      rw [sentinelFirst_one]
-      exact hincr.2.trans (le_mul_of_one_le_left hsum0 hc1)
+    simpa only [sentinelFirst_zero_zero, Pi.zero_apply, sub_zero] using
+      abs_sentinelFirst_sub_le (L' := 0) (w₁ := Δ i) (w₂ := 0) hL (hoff y hy)
+        (by simpa only [Pi.zero_apply, sub_zero] using hincr.1)
+        (by simpa only [Pi.zero_apply, sub_zero] using hincr.2) ν
   have hstates (i : ℕ) (hi : i ≤ m) :
       |(A i).defaultValue - (B i).defaultValue| ≤ c * prefixErrorBudget ε i ∧
         ∀ y ∈ s, ∀ ν, |(A i).row y ν - (B i).row y ν| ≤ c * prefixErrorBudget ε i := by
@@ -359,8 +353,7 @@ theorem iterate_sentinelState_of_clippedError_le {s : Finset ι} {n : ℕ → �
     have hqdiff : |firstRank s K (modified i).defaultValue
         (inputRow s n (fun _ => K) ρ Δ' a' i) -
           firstRank s K (B i).defaultValue (B i).row| ≤ D :=
-      (abs_max_sub_max_le_max _ _ _ _).trans
-        (max_le hzD (abs_kthLargest_sub_kthLargest_le hK hD0 (fun y hy => hwD y hy 0)))
+      abs_firstRank_sub_firstRank_le hzD (fun y hy => hwD y hy 0)
     have hudiff := abs_threshold_sub_threshold_le (ρ := ρ i) (hK.trans_le (hKn i hi))
       hD0 hzD hwD
     exact ⟨by dsimp only [R]; linarith [(abs_le.1 hqdiff).2],

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -124,29 +125,25 @@ theorem advantage_serverPrivacyGame_le_of_closeTo {P : Scheme ι S R Q A β} {s 
     Game.advantage (serverPrivacyGame P s i₀ adv n) (serverPrivacyGame P s i₁ adv n) ≤ δ :=
   Game.advantage_bind_le_of_closeTo hclose fun q => ProbComp.eval (adv n q)
 
-/-- **Fixed-index statistical single-server concrete security:** `IsStatPrivateAt i₀ δ` (`0 ≤ δ`)
-gives `(Within, ⟨δ, hδ⟩)`-indistinguishability between every `i` and `i₀` over arbitrary
-`Within`. -/
+/-- **Fixed-index statistical single-server concrete security:** `IsStatPrivateAt i₀ δ` gives
+`(Within, δ)`-indistinguishability between every `i` and `i₀` over arbitrary `Within`. -/
 theorem indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt {Resource : Type*}
     {Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop}
-    {P : Scheme ι S R Q A β} {i₀ : ι} {δ : ℝ} (hδ : 0 ≤ δ) (hpriv : P.IsStatPrivateAt i₀ δ)
+    {P : Scheme ι S R Q A β} {i₀ : ι} {δ : ℝ≥0} (hpriv : P.IsStatPrivateAt i₀ δ)
     (s : S) (i : ι) :
     Game.IndistinguishableWithin (serverPrivacyGame P s i) (serverPrivacyGame P s i₀) Within
-      (fun _ _ => (⟨δ, hδ⟩ : ℝ≥0)) := by
-  intro n _ adv _
-  have hclose := hpriv s i
-  rw [ENNReal.ofReal_eq_coe_nnreal hδ] at hclose
-  exact advantage_serverPrivacyGame_le_of_closeTo hclose adv n
+      (fun _ _ => δ) :=
+  fun n _ adv _ => advantage_serverPrivacyGame_le_of_closeTo (hpriv s i) adv n
 
-/-- Any `δ`-statistically private PIR scheme (`0 ≤ δ`) satisfies concrete
-`Game.IndistinguishableWithin` with bound `⟨δ, hδ⟩` over arbitrary `Within`. -/
+/-- Any `δ`-statistically private PIR scheme satisfies concrete `Game.IndistinguishableWithin`
+with bound `δ` over arbitrary `Within`. -/
 theorem indistinguishableWithin_serverPrivacyGame_of_isStatPrivate {Resource : Type*}
     {Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop}
-    {P : Scheme ι S R Q A β} {δ : ℝ} (hδ : 0 ≤ δ) (hpriv : P.IsStatPrivate δ)
+    {P : Scheme ι S R Q A β} {δ : ℝ≥0} (hpriv : P.IsStatPrivate δ)
     (s : S) (i₀ i₁ : ι) :
     Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁) Within
-      (fun _ _ => (⟨δ, hδ⟩ : ℝ≥0)) :=
-  indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt hδ (hpriv.isStatPrivateAt i₁) s i₀
+      (fun _ _ => δ) :=
+  indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt (hpriv.isStatPrivateAt i₁) s i₀
 
 /-- Every perfectly private PIR scheme achieves `0`-error concrete server-query
 indistinguishability over arbitrary `Within`. -/
@@ -155,7 +152,7 @@ theorem indistinguishableWithin_serverPrivacyGame_of_isPrivate {Resource : Type*
     {P : Scheme ι S R Q A β} (hpriv : P.IsPrivate) (s : S) (i₀ i₁ : ι) :
     Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁) Within
       (fun _ _ => 0) :=
-  indistinguishableWithin_serverPrivacyGame_of_isStatPrivate le_rfl hpriv.isStatPrivate_zero s i₀ i₁
+  indistinguishableWithin_serverPrivacyGame_of_isStatPrivate hpriv.isStatPrivate_zero s i₀ i₁
 
 /-- Every perfectly correct PIR scheme achieves `0`-error concrete correctness failure in
 `correctnessFailureGame` over arbitrary `Within`. -/
@@ -164,14 +161,10 @@ theorem succWithin_correctnessFailureGame_of_isCorrect [DecidableEq β] {Resourc
     {P : Scheme ι S R Q A β} (hcorr : P.IsCorrect) :
     Game.SuccWithin (correctnessFailureGame P) Within (fun _ _ => 0) := by
   intro n _ adv _
-  have hrun := (Scheme.isCorrect_iff_eval_run (P := P)).mp hcorr
-  apply le_of_eq
-  rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
-  left
+  have hrun := (IndexedScheme.isCorrect_iff_eval_run (P := P)).mp hcorr
   simp only [correctnessFailureGame, ProbComp.eval_bind]
-  refine Probability.PMF.bind_apply_of_forall _ fun xi => ?_
-  rw [hrun xi.1 xi.2, PMF.pure_bind, ProbComp.eval_pure, PMF.pure_apply]
-  simp
+  exact (Game.succProbability_bind_eq_of_support _ fun xi _ =>
+    Game.succProbability_eq_zero_iff.mpr (by simp [hrun xi.1 xi.2])).le
 
 /-- Evaluating `queryPredicateDistinguisher p` on two distributions `μ, ν` whose supports make `p`
 take values `false` and `true` respectively achieves distinguishing advantage `1`. -/
@@ -184,8 +177,7 @@ theorem advantage_queryPredicateDistinguisher_eq_one {α : Type} (μ ν : PMF α
     (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) fun q hq => by
       simp only [queryPredicateDistinguisher, ProbComp.eval_pure, hb q hq]).trans
         (PMF.bind_const _ _)
-  rw [hbind μ false h0, hbind ν true h1, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  rw [hbind μ false h0, hbind ν true h1, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Concrete `queryPredicateDistinguisher p` achieves advantage `1` whenever `p` separates the
 support of `P.serverQuery s i₀` (`false`) from the support of `P.serverQuery s i₁` (`true`). -/
@@ -238,10 +230,8 @@ theorem isStatPrivateAt_of_indistinguishableWithin {Resource : Type*}
     (hadm : ∀ p : Q → Bool, Within n r (queryPredicateDistinguisher p))
     (hsec : ∀ s i, Game.IndistinguishableWithin (serverPrivacyGame P s i)
       (serverPrivacyGame P s i₀) Within δ) :
-    P.IsStatPrivateAt i₀ (δ n r) := by
-  intro s i
-  rw [ENNReal.ofReal_coe_nnreal]
-  exact closeTo_serverQuery_of_indistinguishableWithin hadm (hsec s i)
+    P.IsStatPrivateAt i₀ (δ n r) :=
+  fun s i => closeTo_serverQuery_of_indistinguishableWithin hadm (hsec s i)
 
 /-- Pairwise concrete `Game.IndistinguishableWithin` for `serverPrivacyGame` at `(n, r)` implies
 `P.IsStatPrivate (δ n r)` whenever every deterministic Boolean query predicate
@@ -254,9 +244,7 @@ theorem isStatPrivate_of_indistinguishableWithin {Resource : Type*}
     (hsec : ∀ s i₀ i₁, Game.IndistinguishableWithin (serverPrivacyGame P s i₀)
       (serverPrivacyGame P s i₁) Within δ) :
     P.IsStatPrivate (δ n r) :=
-  fun s i₀ i₁ =>
-    ENNReal.ofReal_coe_nnreal ▸
-      closeTo_serverQuery_of_indistinguishableWithin hadm (hsec s i₀ i₁)
+  fun s i₀ i₁ => closeTo_serverQuery_of_indistinguishableWithin hadm (hsec s i₀ i₁)
 
 end ServerPrivacyGame
 

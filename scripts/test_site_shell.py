@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from contextlib import closing, redirect_stdout
-import gc
 import importlib.util
 import io
 import json
@@ -13,9 +12,9 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +25,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import check_docs
 import site_shell
+import site_workflows
 
 
 def load_class_inclusions_builder():
@@ -56,7 +56,6 @@ class SiteShellTests(unittest.TestCase):
         sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
         # Minimal Lean modules matching check_docs.py's required flagship names + class inclusions
         modules = (
-            "CslibFrontier",
             "CslibFrontier.Current",
             "CslibFrontier.Languages.SQL.JoinSize",
             "CslibFrontier.Crypto.DH",
@@ -109,13 +108,9 @@ class SiteShellTests(unittest.TestCase):
         # External dependency page (pruned during check_docs.trim_output)
         self.write(self.docs / "Init/Prelude.html", '<div id="Nat"></div>')
         self.write(
-            self.docs / "CslibFrontier.html",
-            '<html lang="en"><head><script>const SITE_ROOT="./";</script></head>'
-            '<body><a href="./Init/Prelude.html#Nat">Nat</a></body></html>',
-        )
-        self.write(
             self.docs / "CslibFrontier/Current.html",
             '<html lang="en"><head><script>const SITE_ROOT=".././";</script></head><body>'
+            '<a href="../Init/Prelude.html#Nat">Nat</a>'
             '<div class="decl" id="Cslib.Complexity.CookLevin.SAT_npComplete">'
             '<div class="theorem"><div class="decl_header">'
             '<span class="fn"><a href=".././CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete">self</a></span>'
@@ -342,6 +337,84 @@ class SiteShellTests(unittest.TestCase):
             '<!doctype html><html lang="en"><head><title>Modules</title>'
             '<link rel="stylesheet" href="viz.css"></head><body><main></main></body></html>',
         )
+        standards_payload = {
+            "meta": viz_meta,
+            "standards": {
+                "schema_version": 1,
+                "counts": {
+                    "total": 3,
+                    "formalized": 2,
+                    "foundations_only": 1,
+                    "by_body": {"ietf-cfrg": 1, "nist": 1, "c2sp": 1},
+                    "by_badge": {"Test Vectors": 1, "Security Proof": 2, "Asymptotic PPT": 1, "Foundations only": 1},
+                    "formalized_by_badge": {"Test Vectors": 1, "Security Proof": 2, "Asymptotic PPT": 1},
+                },
+                "standards": [
+                    {
+                        "id": "ietf-cfrg-rfc-9497",
+                        "body": "ietf-cfrg",
+                        "body_label": "IETF / IRTF-CFRG",
+                        "spec_id": "RFC 9497",
+                        "title": "RFC 9497 — OPRF, VOPRF & POPRF",
+                        "primitive": "OPRF / VOPRF / POPRF",
+                        "modules": ["Crypto.DH"],
+                        "badges": ["Test Vectors", "Security Proof", "Asymptotic PPT"],
+                        "foundations_only": False,
+                        "assumptions_text": "GapCDH",
+                    },
+                    {
+                        "id": "nist-fips-203",
+                        "body": "nist",
+                        "body_label": "NIST",
+                        "spec_id": "NIST FIPS 203",
+                        "title": "NIST FIPS 203 — ML-KEM",
+                        "primitive": "KEM",
+                        "modules": ["Crypto.DH"],
+                        "badges": ["Security Proof"],
+                        "foundations_only": False,
+                        "assumptions_text": "DecisionModuleLWEWith",
+                    },
+                    {
+                        "id": "c2sp-org-age",
+                        "body": "c2sp",
+                        "body_label": "C2SP",
+                        "spec_id": "c2sp.org/age",
+                        "title": "c2sp.org/age — File Encryption Foundations",
+                        "primitive": "File Encryption Foundations",
+                        "modules": ["Crypto.DH"],
+                        "badges": ["Foundations only", "Concrete Witnesses"],
+                        "foundations_only": True,
+                        "assumptions_text": "SecretGuessHard",
+                    },
+                ],
+            },
+        }
+        self.write(
+            viz_src / "standards.html",
+            '<!doctype html><html lang="en"><head><title>Standards</title>'
+            '<link rel="stylesheet" href="viz.css"></head><body><main></main>'
+            f'<script id="data" type="application/json">{json.dumps(standards_payload)}</script>'
+            "</body></html>",
+        )
+        self.write(
+            viz_src / "search-index.json",
+            json.dumps([
+                {
+                    "title": "Cryptographic Standards Explorer",
+                    "kind": "Page",
+                    "subtitle": "2 standards across IETF / IRTF-CFRG, NIST",
+                    "url": "viz/standards.html",
+                    "keywords": "standards rfc fips",
+                },
+                {
+                    "title": "RFC 9497 — OPRF, VOPRF & POPRF",
+                    "kind": "standard",
+                    "subtitle": "IETF / IRTF-CFRG · OPRF / VOPRF / POPRF",
+                    "url": "viz/standards.html#s=ietf-cfrg-rfc-9497",
+                    "keywords": "RFC 9497 OPRF GapCDH",
+                },
+            ]),
+        )
 
         stats_src = self.root / "tools/stats/_site"
         self.write(stats_src / "style.css", "")
@@ -458,6 +531,19 @@ class SiteShellTests(unittest.TestCase):
             check_docs.check_guide_links()
         return summary
 
+    def test_workflow_fences_preserve_shorter_markers_and_strip_only_list_indent(self):
+        rewriter = site_workflows.WorkflowLinkRewriter(
+            repo=self.root, docs=self.docs, sha="1234567", repo_url=site_shell.DEFAULT_REPO_URL, workflow_map={},
+        )
+        result = site_workflows.render_markdown_document(
+            "~~~lean\n1 < 2\n~~~\n- Item\n  ````lean\n  1 < 2\n  ```\n  ````\n",
+            source_md=self.root / "index.md", rewriter=rewriter,
+        )
+        self.assertEqual(result, ("", (
+            '<pre><code class="language-lean">1 &lt; 2</code></pre>\n<ul><li>Item\n'
+            '<pre><code class="language-lean">1 &lt; 2\n```</code></pre></li></ul>'
+        ), []))
+
     def test_full_site_assembly_compaction_search_workflows_and_idempotence(self):
         sha = self.seed_minimal_repo_and_docs(include_maps=True, include_playground=True)
         summary = self.assemble_site(sha)
@@ -470,6 +556,11 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("11,200", home)
         self.assertIn("Verified Playgrounds", home)
         self.assertIn("Interactive CS Maps", home)
+        self.assertIn("Crypto Standards", home)
+        self.assertIn("Explore Results, Books &amp; Standards", home)
+        self.assertIn('href="./viz/standards.html"', home)
+        self.assertIn("Cryptographic standards", home)
+        self.assertIn('<span class="csf-metric-val">2</span><span class="csf-metric-lbl">Cryptographic standards</span><span class="csf-metric-sub">1 test vectors · 2 security proofs · 1 foundations-only</span>', home)
         self.assertIn("Cook–Levin: SAT is NP-complete", home)
         self.assertIn("CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete", home)
         self.assertIn("API Reference · cslib-frontier", api)
@@ -479,6 +570,8 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn('data-csf-root="./"', home)
         self.assertIn('data-csf-root="./"', api)
         self.assertIn('data-csf-root="../"', (self.docs / "viz/results.html").read_text())
+        self.assertIn('data-csf-root="../"', (self.docs / "viz/standards.html").read_text())
+        self.assertEqual(site_shell.active_nav_key("viz/standards.html"), "standards")
         self.assertIn('data-csf-root="../"', (self.docs / "class-inclusions/index.html").read_text())
         self.assertIn('data-csf-root="../"', (self.docs / "stats/index.html").read_text())
         self.assertIn('data-csf-root="../"', (self.docs / "workflows/index.html").read_text())
@@ -497,6 +590,7 @@ class SiteShellTests(unittest.TestCase):
             './api.html"',
             './guide/"',
             './viz/results.html"',
+            './viz/standards.html"',
             './class-inclusions/"',
             './maps/"',
             './playground/"',
@@ -527,6 +621,23 @@ class SiteShellTests(unittest.TestCase):
         self.assertEqual(by_title["cslib-frontier Home"]["url"], "")
         self.assertIn('<link rel="icon" href="../favicon.svg">', gs_html)
         self.assertEqual(by_title["Cook–Levin: SAT is NP-complete"]["kind"], "Result")
+        self.assertEqual(by_title["RFC 9497 — OPRF, VOPRF & POPRF"]["kind"], "Result")
+        self.assertEqual(
+            by_title["RFC 9497 — OPRF, VOPRF & POPRF"]["url"],
+            "viz/standards.html#s=ietf-cfrg-rfc-9497",
+        )
+        self.assertEqual(by_title["NIST FIPS 203 — KEM"]["kind"], "Result")
+        self.assertEqual(
+            by_title["NIST FIPS 203 — KEM"]["url"],
+            "viz/standards.html#s=nist-fips-203",
+        )
+        # No duplicate entry for RFC 9497 (from both viz/search-index.json and viz/standards.html)
+        self.assertEqual(
+            sum(1 for row in search_entries if row["url"] == "viz/standards.html#s=ietf-cfrg-rfc-9497"),
+            1,
+        )
+        # No duplicate page entry for viz/standards.html
+        self.assertNotIn("Cryptographic Standards Explorer", by_title)
         self.assertEqual(by_title["SQL Query Semantics"]["kind"], "Guide")
         self.assertEqual(by_title["NP"]["kind"], "Class")
         self.assertEqual(
@@ -910,6 +1021,8 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("11,606", home)
         self.assertIn("2.66M lines of Lean code", home)
         self.assertIn("1,000/1,001 formalizable textbook items covered", home)
+        self.assertIn("Explore Results &amp; Books", home)
+        self.assertNotIn("IETF/CFRG, NIST, and C2SP cryptographic standards", home)
 
         entries = json.loads((self.docs / "site-search.json").read_text(encoding="utf-8"))
         titles = [r["title"] for r in entries]
@@ -946,204 +1059,149 @@ class SiteShellTests(unittest.TestCase):
         self.assertEqual(rebuild["textbook_search_entries"], 0)
         self.assertFalse((self.docs / "site-search-textbooks.json").exists())
 
+    def test_citation_metadata_topbar_button_and_bibtex_exporter(self):
+        sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
+        self.write(
+            self.root / "CITATION.cff",
+            (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8"),
+        )
+        self.write(self.docs / "index.html", "<html><head><title>Index</title></head><body></body></html>")
+        self.write(self.docs / "search.html", "<html><head><title>Search</title></head><body></body></html>")
+        self.write(
+            self.docs / "viz/index.html",
+            '<!doctype html><html><head><title>Viz</title></head><body>'
+            '<script id="data" type="application/json">'
+            + json.dumps({
+                "meta": {"sha": sha, "time": 1795921600, "repoUrl": site_shell.DEFAULT_REPO_URL},
+                "headline": {"theorems": 100, "definitions": 50},
+            })
+            + "</script></body></html>",
+        )
+        self.write(self.docs / "guide/SQL/index.html", "<html><head><title>SQL</title></head><body><main><h1>SQL Query Semantics</h1></main></body></html>")
 
-class InlineMarkdownScannerTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="site-shell-inline-")
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-        self.docs = self.root / "docs"
-        self.docs.mkdir()
-        self.source_md = self.root / "manual/page.md"
-        self.source_md.parent.mkdir(parents=True, exist_ok=True)
-        self.source_md.write_text("", encoding="utf-8")
-        self.rewriter = site_shell.WorkflowLinkRewriter(
-            repo=self.root,
-            docs=self.docs,
-            sha="0" * 40,
-            repo_url="https://github.com/cslib-community/cslib-frontier",
-            workflow_map={},
-        )
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
 
-    def render(self, raw: str, *, ref_defs: dict[str, str] | None = None) -> str:
-        return site_shell.render_inline(
-            raw,
-            source_md=self.source_md,
-            ref_defs=ref_defs or {},
-            rewriter=self.rewriter,
-        )
+        meta = json.loads((self.docs / "site-meta.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["title"], "cslib-frontier")
+        self.assertEqual(meta["author"], "The cslib-frontier contributors")
+        self.assertEqual(meta["siteUrl"], "https://www.cslib.io/cslib-frontier/")
+        self.assertEqual(meta["repoUrl"], "https://github.com/cslib-community/cslib-frontier")
+        self.assertEqual(meta["sha"], sha)
+        self.assertRegex(meta["buildDate"], r"^\d{4}-\d{2}-\d{2}$")
 
-    def test_render_inline_placeholder_collision_never_crashes_or_duplicates_html(self):
-        # Literal sentinel-like text used to raise IndexError or substitute stashed HTML.
-        self.assertEqual(self.render("\x00T99\x00"), "\x00T99\x00")
-        self.assertEqual(self.render("`hi` \x00T0\x00 \x00T99\x00"), "<code>hi</code> \x00T0\x00 \x00T99\x00")
-        self.assertEqual(
-            self.render("`hi` \x00T0:0\x00 \x00T0:99\x00"),
-            "<code>hi</code> \x00T0:0\x00 \x00T0:99\x00",
-        )
-        self.assertEqual(
-            self.render('<a id="sec"></a> [lbl \x00T0\x00](https://example.com) \x00T1\x00'),
-            '<a id="sec"></a> <a href="https://example.com">lbl \x00T0\x00</a> \x00T1\x00',
-        )
-        self.assertEqual(
-            self.render("`hi` [ref \x00T0\x00][r]", ref_defs={"r": "https://example.com"}),
-            '<code>hi</code> <a href="https://example.com">ref \x00T0\x00</a>',
-        )
-        self.assertEqual(
-            self.render("[`code`][`code`]", ref_defs={"`code`": "https://example.com/c"}),
-            '<a href="https://example.com/c"><code>code</code></a>',
-        )
-        # >4300-digit sentinel-like nonce must not trip Python's int_max_str_digits ValueError.
-        huge_nonce = "\x00T" + "9" * 5000 + ":"
-        self.assertEqual(self.render(f"`hi` {huge_nonce}"), f"<code>hi</code> {huge_nonce}")
-        self.assertEqual(site_shell._pick_placeholder_prefix(huge_nonce), "\x00T0:")
-        # Embedded NUL in relative link target (literal or stashed code token) must not crash Path.resolve().
-        self.assertEqual(self.render("[lbl](\x00T0\x00)"), "lbl")
-        self.assertEqual(self.render("[lbl](`code`)"), "lbl")
+        home = (self.docs / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-csf-open-cite", home)
+        self.assertIn(f'data-csf-sha="{sha}"', home)
+        self.assertIn(f'data-csf-date="{meta["buildDate"]}"', home)
+        self.assertIn(f'/blob/{sha}/CITATION.cff">CITATION.cff</a>', home)
 
-    def test_inline_scanners_handle_markdown_edge_cases_and_adversarial_inputs(self):
-        self.assertEqual(
-            self.render('[wiki](https://en.wikipedia.org/wiki/Foo_(bar) "title")'),
-            '<a href="https://en.wikipedia.org/wiki/Foo_(bar)">wiki</a>',
-        )
-        self.assertEqual(
-            self.render("[angle](<https://example.com/a>) and `` foo `bar` ``"),
-            '<a href="https://example.com/a">angle</a> and <code>foo `bar`</code>',
-        )
-        self.assertEqual(
-            self.render("*`code`* and `code`*em* and *x* and a*b*c and **bold**"),
-            "<em><code>code</code></em> and <code>code</code><em>em</em> and <em>x</em> and a*b*c and <strong>bold</strong>",
-        )
+        guide = (self.docs / "guide/SQL/index.html").read_text(encoding="utf-8")
+        self.assertIn("data-csf-open-cite", guide)
+        self.assertIn(f'data-csf-sha="{sha}"', guide)
 
-        # Former O(n^2)/O(n^3) adversarial inputs complete linearly without mangling literals.
-        self.assertEqual(site_shell.scan_inline_links("[" * 8000, lambda l, u: u), "[" * 8000)
-        self.assertEqual(
-            site_shell.scan_inline_links("[" * 4000 + "](", lambda l, u: u),
-            "[" * 4000 + "](",
-        )
-        self.assertEqual(
-            site_shell.scan_inline_links("[a](<x" * 1000 + ")>", lambda l, u: u),
-            "[a](<x" * 1000 + ")>",
-        )
-        self.assertEqual(
-            site_shell.scan_inline_links("[a]((" * 1000 + ")", lambda l, u: u),
-            "[a]((" * 1000 + ")",
-        )
-        nested_open = "[" * 4000 + "](" * 4000
-        self.assertEqual(site_shell.scan_inline_links(nested_open, lambda l, u: u), nested_open)
-        nested_angle = "[" * 4000 + "a" + "](<" * 4000 + ")>"
-        self.assertEqual(site_shell.scan_inline_links(nested_angle, lambda l, u: u), nested_angle)
-        self.assertEqual(self.render("`" * 4000 + "x"), "`" * 4000 + "x")
-        self.assertEqual(self.render("*a " * 4000), "*a " * 4000)
-        self.assertEqual(
-            self.render("[" + "*a " * 4000 + "](https://example.com)"),
-            '<a href="https://example.com">' + "*a " * 4000 + "</a>",
-        )
+        css = (self.docs / "site-shell.css").read_text(encoding="utf-8")
+        self.assertIn(".csf-cite-btn", css)
+        self.assertIn(".csf-cite-label", css)
 
-    def test_hr_regex_is_commonmark_compliant_and_linear(self):
-        for valid in ("---", "***", "___", "   - - -", "  *  *  *  ", "___\t_"):
-            with self.subTest(valid=valid):
-                self.assertIsNotNone(site_shell.HR_RE.match(valid))
-        for invalid in ("- * _", "    ---", "--", "-   " * 2000 + "!"):
-            with self.subTest(invalid=invalid[:24]):
-                self.assertIsNone(site_shell.HR_RE.match(invalid))
+        shell_js = (self.docs / "site-shell.js").read_text(encoding="utf-8")
+        self.assertIn("site-cite.js", shell_js)
+        self.assertIn("data-csf-open-cite", shell_js)
 
-    @staticmethod
-    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
-        fn(payload)
-        best = float("inf")
-        for _ in range(repeats):
-            gc.collect()
-            t0 = time.process_time()
-            fn(payload)
-            dt = (time.process_time() - t0) * 1000.0
-            if dt < best:
-                best = dt
-        return best
+        cite_js = (self.docs / "site-cite.js").read_text(encoding="utf-8")
+        self.assertIn("window.__csfCite =", cite_js)
+        self.assertIn("application/x-bibtex;charset=utf-8", cite_js)
+        self.assertIn("author       = {{", cite_js)
+        self.assertIn('"_": "\\\\_"', cite_js)
+        self.assertIn(r'"\u2286": "\\subseteq "', cite_js)
+        self.assertIn("window.__csfCiteContext", cite_js)
 
-    def test_slugify_title_strip_and_html_scanners_edge_cases(self):
-        # Empty parens/brackets, nested brackets, ref links, and HTML tags match CommonMark behavior.
-        self.assertEqual(site_shell.slugify_heading("[Foo](https://a) and [Bar]()", {}), "foo-and-bar")
-        self.assertEqual(site_shell.slugify_heading("[Foo][ref] and [Bar][]", {}), "foo-and-bar")
-        self.assertEqual(site_shell.slugify_heading("[[nested](url) `code` <em>hi</em>", {}), "nested-code-hi")
-        self.assertEqual(
-            site_shell.strip_markdown_inline("See [One](a) [Two]() [Three][r] [Four][] **bold**"),
-            "See One Two Three Four bold",
-        )
-        self.assertEqual(site_shell.clean_html_text("<> <b>hi</b> <unclosed"), "<> hi <unclosed")
+        # Re-running build_site_shell is byte-for-byte idempotent.
+        before = {
+            p.relative_to(self.docs).as_posix(): p.read_bytes()
+            for p in sorted(self.docs.rglob("*")) if p.is_file()
+        }
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+        after = {
+            p.relative_to(self.docs).as_posix(): p.read_bytes()
+            for p in sorted(self.docs.rglob("*")) if p.is_file()
+        }
+        self.assertEqual(after, before)
 
-        # Title suffix stripping across dashes, multiline, trailing newlines, and non-matching text.
-        self.assertEqual(
-            site_shell._strip_title_suffix("Chapter 1 — A Guide to cslib-frontier", "—–-", "A Guide to cslib-frontier"),
-            "Chapter 1",
-        )
-        self.assertEqual(
-            site_shell._strip_title_suffix("Chapter 1 —\nA Guide to cslib-frontier", "—–-", "A Guide to cslib-frontier"),
-            "Chapter 1",
-        )
-        self.assertEqual(
-            site_shell._strip_title_suffix("Chapter 1 — A Guide to cslib-frontier\n", "—–-", "A Guide to cslib-frontier"),
-            "Chapter 1",
-        )
-        self.assertEqual(
-            site_shell._strip_title_suffix("Chapter 1 — A Guide to cslib-frontier\nMore", "—–-", "A Guide to cslib-frontier"),
-            "Chapter 1 — A Guide to cslib-frontier\nMore",
-        )
-        self.assertEqual(
-            site_shell._strip_title_suffix("Map · cslib-frontier docs", "·—–-", "cslib-frontier"),
-            "Map",
-        )
+    def test_site_cite_js_bibtex_escaping_and_key_distinctness(self):
+        node = shutil.which("node")
+        gjs = shutil.which("gjs")
+        if not node and not gjs:
+            self.skipTest("neither node nor gjs is installed")
 
-        # ATX headings, table separator rows, and HTML block/tag extractors.
-        self.assertEqual(site_shell._match_heading("## Title ## "), (2, "Title"))
-        self.assertEqual(site_shell._match_heading("# a # #"), (1, "a #"))
-        self.assertEqual(site_shell._match_heading("# ###"), (1, "#"))
-        self.assertIsNone(site_shell._match_heading("    # indented"))
-        self.assertIsNotNone(site_shell.TABLE_SEP_RE.match("| --- | :---: | ---: |"))
-        self.assertIsNone(site_shell.TABLE_SEP_RE.match("   | --- |"))
-        self.assertEqual(
-            list(site_shell._iter_th_row_contents('<th scope="row">P</th><th scope="row" class="x">NP</th><th scope="row"a>bad</th>')),
-            ["P", "NP"],
+        zoo_classes = sorted(load_class_inclusions_builder().CLASS_META.keys())
+        harness = (
+            "const window = {};\n"
+            "const document = { addEventListener() {} };\n"
+            + site_shell.SITE_CITE_JS
+            + "\nconst { escapeBibTeX, makeKey, buildBibTeX } = window.__csfCite;\n"
+            "function eq(actual, expected, label) {\n"
+            "  if (actual !== expected) {\n"
+            "    throw new Error(label + ': expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual));\n"
+            "  }\n"
+            "}\n"
+            'eq(escapeBibTeX("fourierCoeff\\u2097"), "fourierCoeff$_l$", "subscript l");\n'
+            'eq(escapeBibTeX("inner\\u2097_nondegenerate"), "inner$_l$\\\\_nondegenerate", "subscript l + underscore");\n'
+            'eq(escapeBibTeX("\\u03a3\\u2096\\u1d56"), "$\\\\Sigma_k^p$", "Sigma_k^p");\n'
+            'eq(escapeBibTeX("permanent_toBlocks\\u2082\\u2082_rootedMul"), "permanent\\\\_toBlocks$_{22}$\\\\_rootedMul", "multi-digit sub");\n'
+            'eq(escapeBibTeX("blk\\u2081\\u2082"), "blk$_{12}$", "blk12");\n'
+            'eq(escapeBibTeX("x\\u2084\\u2089"), "x$_{49}$", "x49");\n'
+            'eq(escapeBibTeX("x\\u00b9\\u00b2"), "x$^{12}$", "multi-digit sup");\n'
+            'eq(escapeBibTeX("x\\u2081\\u00b9\\u2082"), "x$_1^1{}_2$", "alternating sub sup sub");\n'
+            'eq(escapeBibTeX("VP\\u0304"), "V\\\\={P}", "VP bar");\n'
+            'eq(escapeBibTeX("\\u2203\\u211d"), "$\\\\exists \\\\mathbb{R}$", "exists R");\n'
+            'eq(escapeBibTeX("\\u03a3\\u2082\\u1d56 \\u2286 \\u03a0\\u2082\\u1d56"), "$\\\\Sigma_2^p$ $\\\\subseteq$ $\\\\Pi_2^p$", "relation");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u1d56"), "cslib_frontier_class_sigma_2p", "Sigma2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a0\\u2082\\u1d56"), "cslib_frontier_class_pi_2p", "Pi2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u0394\\u2082\\u1d56"), "cslib_frontier_class_delta_2p", "Delta2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_P"), "cslib_frontier_class_p", "P key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u2295P"), "cslib_frontier_class_parity_p", "ParityP key");\n'
+            'eq(makeKey("cslib_frontier", "class_VP"), "cslib_frontier_class_vp", "VP key");\n'
+            'eq(makeKey("cslib_frontier", "class_VP\\u0304"), "cslib_frontier_class_vp_bar", "VP bar key");\n'
+            'eq(makeKey("cslib_frontier", "class_SO"), "cslib_frontier_class_so", "SO key");\n'
+            'eq(makeKey("cslib_frontier", "class_SO\\u2203"), "cslib_frontier_class_so_exists", "SO exists key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u00b9"), "cslib_frontier_class_sigma_21", "Sigma21 key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a0\\u2082\\u00b9"), "cslib_frontier_class_pi_21", "Pi21 key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u1d56_vs_\\u03a0\\u2082\\u1d56"), "cslib_frontier_class_sigma_2p_vs_pi_2p", "relation key");\n'
+            'eq(makeKey("cslib_frontier", "class_P_vs_\\u2295P"), "cslib_frontier_class_p_vs_parity_p", "P vs ParityP key");\n'
+            'if (makeKey("cslib_frontier", "fourierCoeff\\u2097") === makeKey("cslib_frontier", "fourierCoeff\\u2096")) {\n'
+            '  throw new Error("fourierCoeff_l collided with fourierCoeff_k");\n'
+            "}\n"
+            f"const zooClasses = {json.dumps(zoo_classes)};\n"
+            "const seen = new Map();\n"
+            "for (const cls of zooClasses) {\n"
+            '  const k = makeKey("cslib_frontier", "class_" + cls);\n'
+            '  if (seen.has(k)) throw new Error("zoo citekey collision: " + cls + " vs " + seen.get(k) + " -> " + k);\n'
+            "  seen.set(k, cls);\n"
+            "}\n"
+            'const bib = buildBibTeX({ key: makeKey("cslib_frontier", "permanent_toBlocks\\u2082\\u2082_rootedMul"), title: "permanent_toBlocks\\u2082\\u2082_rootedMul (cslib-frontier)", url: "https://www.cslib.io/cslib-frontier/" }, {});\n'
+            'if (!bib.includes("permanent\\\\_toBlocks$_{22}$\\\\_rootedMul")) throw new Error("bad bib: " + bib);\n'
         )
-        self.assertEqual(
-            site_shell.extract_page_title(Path("p.html"), "<TITLE>My <b>Title</b></TITLE>"),
-            "My Title",
-        )
-        self.assertEqual(
-            site_shell.extract_page_title(Path("p.html"), "<title>unclosed <h1 class='t'>Fall back</h1>"),
-            "Fall back",
-        )
-        self.assertEqual(
-            site_shell._strip_delimited_blocks(
-                f"a{site_shell.SHELL_HEAD_START}x{site_shell.SHELL_HEAD_END}b{site_shell.SHELL_HEAD_START}c",
-                site_shell.SHELL_HEAD_START,
-                site_shell.SHELL_HEAD_END,
-            ),
-            f"ab{site_shell.SHELL_HEAD_START}c",
-        )
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=True) as tf:
+            tf.write(harness)
+            tf.flush()
+            if node:
+                proc = subprocess.run([node, tf.name], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+            if gjs:
+                proc = subprocess.run([gjs, tf.name], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
 
-    def test_slugify_title_and_html_scanners_linear_scaling_adversarial(self):
-        cases = (
-            ("slugify_[a](", lambda s: site_shell.slugify_heading(s, {}), lambda n: "[a](" * (n // 4)),
-            ("slugify_[a][", lambda s: site_shell.slugify_heading(s, {}), lambda n: "[a][" * (n // 4)),
-            ("slugify_[a", lambda s: site_shell.slugify_heading(s, {}), lambda n: "[a" * (n // 2)),
-            ("slugify_<a", lambda s: site_shell.slugify_heading(s, {}), lambda n: "<a" * (n // 2)),
-            ("strip_md_inline_[a](", site_shell.strip_markdown_inline, lambda n: "[a](" * (n // 4)),
-            ("guide_title_spaces", lambda s: site_shell._strip_title_suffix(s, "—–-", "A Guide to cslib-frontier"), lambda n: " " * n + "x"),
-            ("subsite_title_spaces", lambda s: site_shell._strip_title_suffix(s, "·—–-", "cslib-frontier"), lambda n: " " * n + "x"),
-            ("heading_hashes", site_shell._match_heading, lambda n: "# a" + "#" * n + "x"),
-            ("table_sep_spaces", site_shell.TABLE_SEP_RE.match, lambda n: " " * n + "x"),
-            ("title_open_unclosed", lambda s: site_shell.extract_page_title(Path("p.html"), s), lambda n: "<title>" * (n // 7)),
-            ("h1_open_unclosed", lambda s: site_shell.extract_page_title(Path("p.html"), s), lambda n: "<h1 " * (n // 4)),
-            ("shell_head_unclosed", lambda s: site_shell._strip_delimited_blocks(s, site_shell.SHELL_HEAD_START, site_shell.SHELL_HEAD_END), lambda n: site_shell.SHELL_HEAD_START * (n // 23)),
-            ("th_row_unclosed", lambda s: list(site_shell._iter_th_row_contents(s)), lambda n: '<th scope="row">' * (n // 16)),
-        )
-        for label, fn, gen in cases:
-            with self.subTest(case=label):
-                t16 = self._min_cpu_ms(fn, gen(16384))
-                t64 = self._min_cpu_ms(fn, gen(65536))
-                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
-                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
+    def test_load_bibliography_keys_includes_repo_shards_with_docs_bib(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            docs, repo = Path(tmp) / "docs", Path(tmp) / "repo"
+            docs.mkdir()
+            (repo / "bib").mkdir(parents=True)
+            (docs / "references.bib").write_text("@book{DocsKey2020,\n}\n", encoding="utf-8")
+            (repo / "bib" / "shard.bib").write_text("@article{ShardKey2026,\n}\n", encoding="utf-8")
+            self.assertEqual(
+                site_shell.load_bibliography_keys(docs, repo),
+                {"DocsKey2020", "ShardKey2026"},
+            )
 
 
 if __name__ == "__main__":

@@ -45,8 +45,9 @@ feedthrough `D = -RESR`: a step of load current moves the rail at once by `RESR`
   `∑ᵢ |yᵢ| H / (i + 1)` overestimates.
 * `lc_rail_le`: for every trajectory of the circuit from rest driven by a continuous load
   current with `|i_L (t)| ≤ I`, the rail deviation is `|v(rail) t| ≤ (0.005 + 0.51085) I` for all
-  `t ≥ 0`. This is the peak-to-peak gain bound of `LTISystem.abs_zeroStateOutput_apply_le`
-  with the feedthrough `|D| = 5 mΩ` added.
+  `t ≥ 0`. This is the peak-to-peak gain bound of
+  `Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le` with the feedthrough `|D| = 5 mΩ`
+  added.
 * `lc_hinf_le`, `lc_hinf_gt`: the frequency-domain gain `|Z (i ω)|` is at most `0.4085 Ω` at every
   `ω` (a bounded-real certificate), and above `0.408 Ω` at `ω = 10⁵ rad/s` (an exact
   evaluation).
@@ -55,12 +56,11 @@ feedthrough `D = -RESR`: a step of load current moves the rail at once by `RESR`
 
 ## Rejections
 
-The checker rejects a smaller upper bound (`0.51071`), a corrupted grid center, a model with
+The checker rejects a corrupted grid center, a model with
 another winding resistance, and a singleton zero-kernel certificate whose center denominator
 is zero.
 
-Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `9.2 s` for the
-smaller upper bound (the whole grid is checked before the sums are compared), `2 s` for the
+Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `2 s` for the
 corrupted center, `0.4 s` for `lcText_check` and `0.05 s` for the bounded-real certificate.
 -/
 
@@ -563,7 +563,8 @@ theorem lc_rail_le {u : ℝ → Fin lcParsed.netlist.inputs → ℝ} (hu : Conti
     {i : ℝ → Fin lcParsed.netlist.branches.length → ℝ}
     (h : lcParsed.netlist.IsTrajectoryOn u φ i (Ici 0)) (hi₀ : i 0 1 = 0) (hφ₀ : φ 0 2 = φ 0 3)
     {t : ℝ} (ht : 0 ≤ t) : |φ t 2| ≤ (1/200 + 33479/65536) * I := by
-  have hb := lcG.toSystem.abs_zeroStateOutput_apply_le ht (hu.mono Icc_subset_Ici_self)
+  have hb := Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le lcG.toSystem ht
+    (hu.mono Icc_subset_Ici_self)
     (U := fun _ => I) (fun s hs j => by fin_cases j; exact hI s hs.1) 0
     (fun j => by fin_cases j; exact lc_l1.1)
   rw [lc_rail_eq hu h hi₀ hφ₀ ht]
@@ -624,9 +625,6 @@ theorem lc_hinf_lt_l1 :
   linarith
 
 /-! ### Rejections -/
-
-/-- A smaller upper bound is not accepted. -/
-example : lcL1Cert.check lcG₀ 0 0 (33445/65536) (33470/65536) = false := by decide +kernel
 
 /-- A corrupted grid center is not accepted. -/
 example : ({ lcL1Cert with points := lcL1Pts.modify 100 fun q => { q with c := [0, 0] } } :

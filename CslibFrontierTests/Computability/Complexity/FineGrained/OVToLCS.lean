@@ -17,7 +17,7 @@ Strict-module client tests (`0` exported declarations) exercising the public API
 * concrete `N_A = N_B = 2, d = 2` YES and NO instances for both `ovToLCS_lcsLength_iff` and
   `ovToLCS_editDist_indel_iff`,
 * concrete boundary witnesses: empty left (`N_A = 0`), rectangular `2 × 4`, ragged-length, and
-  `d = 0` (`([[]], [[]])`) instances,
+  `d = 0` (`⟨[[]], [[]]⟩`) instances,
 * explicit `decide` evaluation of `lcsLength` and `editDist Costs.indel` on `ovToLCS` of an empty
   instance and on the concrete `d = 0` output strings (`lcsLength = 31 = (ovToLCS p).target`),
 * concrete target formula evaluation (`ovToLCS_target_of_nonempty`) and linear length bounds
@@ -31,52 +31,52 @@ open Cslib.Complexity Cslib.Algorithms.Lean.EditDistance
 /-! ### 1. Concrete YES, NO, empty, rectangular, ragged, and `d = 0` OV → LCS / indel witnesses -/
 
 example :
-    let pYes : List (List Bool) × List (List Bool) :=
-      ([[true, true], [true, false]], [[true, false], [false, true]])
+    let pYes : OVInstance :=
+      ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
     (ovToLCS pYes).target ≤ lcsLength (ovToLCS pYes).fst (ovToLCS pYes).snd ∧
       editDist Costs.indel (ovToLCS pYes).fst (ovToLCS pYes).snd +
           2 * (ovToLCS pYes).target ≤
         (ovToLCS pYes).fst.length + (ovToLCS pYes).snd.length :=
-  let pYes : List (List Bool) × List (List Bool) :=
-    ([[true, true], [true, false]], [[true, false], [false, true]])
+  let pYes : OVInstance :=
+    ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
   ⟨(ovToLCS_lcsLength_iff pYes).mpr (by decide),
     (ovToLCS_editDist_indel_iff pYes).mpr (by decide)⟩
 
 example :
-    let pNo : List (List Bool) × List (List Bool) :=
-      ([[true, true], [true, false]], [[true, true], [true, false]])
+    let pNo : OVInstance :=
+      ⟨[[true, true], [true, false]], [[true, true], [true, false]]⟩
     ¬((ovToLCS pNo).target ≤ lcsLength (ovToLCS pNo).fst (ovToLCS pNo).snd) ∧
       ¬(editDist Costs.indel (ovToLCS pNo).fst (ovToLCS pNo).snd +
           2 * (ovToLCS pNo).target ≤
         (ovToLCS pNo).fst.length + (ovToLCS pNo).snd.length) :=
-  let pNo : List (List Bool) × List (List Bool) :=
-    ([[true, true], [true, false]], [[true, true], [true, false]])
+  let pNo : OVInstance :=
+    ⟨[[true, true], [true, false]], [[true, true], [true, false]]⟩
   ⟨fun h => absurd ((ovToLCS_lcsLength_iff pNo).mp h) (by decide),
     fun h => absurd ((ovToLCS_editDist_indel_iff pNo).mp h) (by decide)⟩
 
 example :
-    let pEmpty : List (List Bool) × List (List Bool) := ([], [[false, false]])
+    let pEmpty : OVInstance := ⟨[], [[false, false]]⟩
     ¬((ovToLCS pEmpty).target ≤ lcsLength (ovToLCS pEmpty).fst (ovToLCS pEmpty).snd) :=
-  let pEmpty : List (List Bool) × List (List Bool) := ([], [[false, false]])
+  let pEmpty : OVInstance := ⟨[], [[false, false]]⟩
   fun h => absurd ((ovToLCS_lcsLength_iff pEmpty).mp h) (by decide)
 
 example :
-    let pDimZero : List (List Bool) × List (List Bool) := ([[]], [[]])
+    let pDimZero : OVInstance := ⟨[[]], [[]]⟩
     (ovToLCS pDimZero).target ≤ lcsLength (ovToLCS pDimZero).fst (ovToLCS pDimZero).snd :=
-  let pDimZero : List (List Bool) × List (List Bool) := ([[]], [[]])
+  let pDimZero : OVInstance := ⟨[[]], [[]]⟩
   (ovToLCS_lcsLength_iff pDimZero).mpr (by decide)
 
 example :
-    let pRagged : List (List Bool) × List (List Bool) :=
-      ([[true], [false, true]], [[true, false, true], [true, true], [false], [true]])
+    let pRagged : OVInstance :=
+      ⟨[[true], [false, true]], [[true, false, true], [true, true], [false], [true]]⟩
     (ovToLCS pRagged).target ≤ lcsLength (ovToLCS pRagged).fst (ovToLCS pRagged).snd :=
-  let pRagged : List (List Bool) × List (List Bool) :=
-    ([[true], [false, true]], [[true, false, true], [true, true], [false], [true]])
+  let pRagged : OVInstance :=
+    ⟨[[true], [false, true]], [[true, false, true], [true, true], [false], [true]]⟩
   (ovToLCS_lcsLength_iff pRagged).mpr (by decide)
 
 example :
-    let pYes : List (List Bool) × List (List Bool) :=
-      ([[true, true], [true, false]], [[true, false], [false, true]])
+    let pYes : OVInstance :=
+      ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
     (ovToLCS pYes).fst.length ≤ 828 ∧ (ovToLCS pYes).snd.length ≤ 984 := by
   intro pYes
   have h1 := ovToLCS_fst_length_le pYes
@@ -89,7 +89,7 @@ example :
 /-! ### 2. End-to-end concrete `lcsLength` evaluations and public interface checks -/
 
 example :
-    let pEmpty : List (List Bool) × List (List Bool) := ([], [[false, false]])
+    let pEmpty : OVInstance := ⟨[], [[false, false]]⟩
     lcsLength (ovToLCS pEmpty).fst (ovToLCS pEmpty).snd = 0 ∧
       (ovToLCS pEmpty).target = 1 := by
   intro pEmpty
@@ -97,7 +97,7 @@ example :
   decide
 
 example :
-    let pDimZero : List (List Bool) × List (List Bool) := ([[]], [[]])
+    let pDimZero : OVInstance := ⟨[[]], [[]]⟩
     let xDimZero : List (Fin 6) :=
       List.replicate 9 4 ++ List.replicate 9 5 ++ List.replicate 3 3 ++ List.replicate 4 2 ++
         List.replicate 9 4
@@ -127,8 +127,8 @@ example :
   decide
 
 example :
-    let pYes : List (List Bool) × List (List Bool) :=
-      ([[true, true], [true, false]], [[true, false], [false, true]])
+    let pYes : OVInstance :=
+      ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
     (ovToLCS pYes).target = 290 := by
   intro pYes
   rw [ovToLCS_target_of_nonempty (by decide) (by decide)]

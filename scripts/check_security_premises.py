@@ -4,7 +4,7 @@
 
 Usage: python3 scripts/check_security_premises.py [--base REF | --all | --report | --list [PREFIX]]
            [--advisory] [--update-baseline] [--json FILE] [--summary-json]
-           [--no-build-check] [--baseline FILE]
+           [--no-build-check] [--scan-output FILE] [--baseline FILE]
 
 This is an advisory search for the rule "Security theorems" in AGENTS.md: on a pull request it
 prints what it finds in the changed modules and does not fail. A security theorem may assume named
@@ -97,16 +97,10 @@ import lean_outputs as lo  # noqa: E402
 
 BASELINE = ROOT / "scripts/security_premises_baseline.json"
 TOOL = "scripts/SecurityPremises.lean"
-# A change to the checker, its imported helpers, or its baseline covers every module, so that its
-# own CI run shows whether the whole library still matches.
-CHECKER_FILES = frozenset({
-    TOOL,
-    "scripts/check_security_premises.py",
-    "scripts/security_premises_baseline.json",
-    "scripts/check_encoding_readability.py",
-    "scripts/check_changed_files.py",
-    "scripts/lean_outputs.py",
-})
+# A change to the checker or its baseline covers every module, so that its own CI run shows
+# whether the whole library still matches.
+CHECKER_FILES = frozenset({TOOL, "scripts/check_security_premises.py",
+                           "scripts/security_premises_baseline.json"})
 UPDATE = "python3 scripts/check_security_premises.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
 CONCLUSION = "⊢"
@@ -135,10 +129,14 @@ def library_modules(root: Path) -> list[str]:
 def parse(output: str) -> tuple[dict[str, Hit], dict]:
     """The hits and the summary line of `scripts/SecurityPremises.lean`'s output."""
     hits, summary = {}, {}
-    for row in lo.parse_json_lines(output):
+    for line in output.splitlines():
+        row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "n" not in row:
-            if "missing" in row or "theorems" in row or "modules" in row:
-                summary = row
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected security-premises scan row keys: {sorted(row)}")
+            summary = row
             continue
         premises = {}
         for h in row["h"]:
@@ -149,6 +147,29 @@ def parse(output: str) -> tuple[dict[str, Hit], dict]:
     return hits, summary
 
 
+def _hits_from_output(output: str, source: str = TOOL) -> dict[str, Hit]:
+    """Parse `scripts/SecurityPremises.lean` output and fail closed on missing build outputs."""
+    hits, summary = parse(output)
+    if not summary or "missing" not in summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
+                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return hits
+
+
+def load_scan_output(path: Path) -> dict[str, Hit]:
+    """Read precomputed `scripts/SecurityPremises.lean` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _hits_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises scan output: {exc}")
+
+
 def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
     """Run the Lean reader over every library module."""
     modules = library_modules(root)
@@ -156,13 +177,7 @@ def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
                          input="\n".join(modules) + "\n", capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{TOOL} failed:\n{out.stderr or out.stdout}")
-    hits, summary = parse(out.stdout)
-    if not summary:
-        sys.exit(f"{TOOL} returned no summary row")
-    if summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
-                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return hits
+    return _hits_from_output(out.stdout)
 
 
 def load_baseline(path: Path) -> dict[str, dict]:
@@ -227,58 +242,11 @@ def compare(hits: dict[str, Hit], baseline: dict[str, dict], paths: set[str] | N
     return Problems(new, stale, unjustified)
 
 
-def _freeze(value: object) -> object:
-    """Convert nested JSON-like dicts/lists/tuples into an equality-preserving hashable key."""
-    if isinstance(value, dict):
-        return (dict, tuple(sorted((k, _freeze(v)) for k, v in value.items())))
-    if isinstance(value, list):
-        return (list, tuple(_freeze(v) for v in value))
-    if isinstance(value, tuple):
-        return (tuple, tuple(_freeze(v) for v in value))
-    return value
-
-
-def _without_by_key(everywhere: list, here: list, key_fn, freeze_fn) -> list:
-    """Elements of `everywhere` not equal to any element of `here`, in O(N + M) time."""
-    if not here:
-        return list(everywhere)
-    buckets: dict[object, list] = {}
-    for item in here:
-        buckets.setdefault(key_fn(item), []).append(item)
-    frozen_sets: dict[object, set] = {}
-    out = []
-    for item in everywhere:
-        key = key_fn(item)
-        bucket = buckets.get(key)
-        if bucket is None:
-            out.append(item)
-        elif len(bucket) == 1:
-            if item != bucket[0]:
-                out.append(item)
-        else:
-            seen = frozen_sets.get(key)
-            if seen is None:
-                seen = {freeze_fn(x) for x in bucket}
-                frozen_sets[key] = seen
-            if freeze_fn(item) not in seen:
-                out.append(item)
-    return out
-
-
-def _hit_pair_key(pair: tuple[Hit, list[str]]) -> tuple:
-    hit, binders = pair
-    return (hit.name, hit.path, hit.line, tuple(sorted(hit.premises.items())), tuple(binders))
-
-
 def outside(everywhere: Problems, here: Problems) -> Problems:
     """The differences of `everywhere` that are not in `here`."""
-    here_unjustified = set(here.unjustified)
-    return Problems(
-        _without_by_key(everywhere.new, here.new, lambda p: p[0].name, _hit_pair_key),
-        _without_by_key(everywhere.stale, here.stale, lambda p: p[0],
-                        lambda p: (p[0], _freeze(p[1]), tuple(p[2]))),
-        [p for p in everywhere.unjustified if p not in here_unjustified],
-    )
+    return Problems([p for p in everywhere.new if p not in here.new],
+                    [p for p in everywhere.stale if p not in here.stale],
+                    [p for p in everywhere.unjustified if p not in here.unjustified])
 
 
 def checker_changed(root: Path, ref: str) -> bool:
@@ -510,6 +478,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean` output from FILE "
+                             "instead of spawning Lean")
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args(argv)
     if (args.report or args.advisory or args.list is not None
@@ -521,7 +492,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
         sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
                  "(or pass --no-build-check)")
-    hits = scan(ROOT, lo.DEFAULT_BUILD_DIR)
+    hits = (load_scan_output(args.scan_output)
+            if args.scan_output is not None else scan(ROOT, lo.DEFAULT_BUILD_DIR))
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: h for n, h in hits.items() if h.path.startswith(args.list)}

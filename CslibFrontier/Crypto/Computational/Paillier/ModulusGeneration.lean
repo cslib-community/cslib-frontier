@@ -29,9 +29,9 @@ import Mathlib.Tactic.NormNum.Prime
 Constructs a native uniform strict-PPT balanced-modulus generator `genBalancedModulus` and Paillier
 key generator `nativeKeyGen` on top of `Cslib.Crypto.genModulus`, proves statistical closeness to
 the conditioned balanced-modulus setup `balancedModulusSetup : ℕ → PMF BalancedModulus.Desc`, and
-proves a step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13; closing
-the remaining assumption gap is tracked in #5293): `DCR` is assumed relative to
-`balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
+proves a step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13, locator
+not verified; closing the remaining assumption gap is tracked in #5293): `DCR` is assumed relative
+to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
 `GoodBalancedPair n`), whereas [KatzLindell2020] states DCR relative to `GenModulus` itself.
 
 ## Main definitions
@@ -72,12 +72,12 @@ the remaining assumption gap is tracked in #5293): `DCR` is assumed relative to
 * `Cslib.Crypto.Paillier.advantage_nativeGame_le_dcr`,
   `Cslib.Crypto.Paillier.DCR.indcpaOn_nativePaillier`: quantitative and asymptotic step toward
   Paillier IND-CPA security for `(nativeKeyGen, encrypt)` under `DCR balancedModulusSetup` (after
-  [KatzLindell2020], Theorem 15.13).
+  [KatzLindell2020], Theorem 15.13, locator not verified).
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 9.2.3 (`GenModulus`), Construction 15.11, and Theorem 15.13.
+  Section 9.2.3 (`GenModulus`), Construction 15.11, and Theorem 15.13 (locators not verified).
 -/
 
 public section
@@ -241,7 +241,6 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
     simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hgood, not_true_eq_false,
       ↓reduceIte, zero_le]
   · have hn3 : 3 ≤ n := by omega
-    have hn1 : 1 < n := by omega
     let badGen : Set (Option (ℕ × ℕ × ℕ)) :=
       {out | ¬ ∃ p q, out = some (p * q, p, q) ∧ p.Prime ∧ q.Prime ∧
         2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n}
@@ -276,8 +275,8 @@ theorem toOuterMeasure_genBalancedModulus_not_good_le (n : ℕ) :
             (ProbComp.eval (genModulus n)).toOuterMeasure diagGen := hsub
       _ ≤ (6 * (n : ℝ≥0∞) ^ 2 + 2) * (2 ^ n : ℝ≥0∞)⁻¹ +
             (6 * (n : ℝ≥0∞)) * (2 ^ n : ℝ≥0∞)⁻¹ :=
-          add_le_add (toOuterMeasure_genModulus_invalid_le_inv_two_pow hn1)
-            (toOuterMeasure_genModulus_diag_le hn1)
+          add_le_add (toOuterMeasure_genModulus_invalid_le_inv_two_pow n)
+            (toOuterMeasure_genModulus_diag_le n)
       _ = (nativeModulusErr n : ℝ≥0∞) := by rw [coe_nativeModulusErr]; ring
 
 /-- For every `n`, `genBalancedModulus n` assigns positive probability to `GoodBalancedPair n`. -/
@@ -555,11 +554,11 @@ theorem closeTo_addCiphertexts_nativeKeyGen (n m₁ m₂ : ℕ) :
           simp only [div_eq_mul_inv]
           ring
 
-/-! ### IND-CPA step under DCR on `balancedModulusSetup` (after [KatzLindell2020], Theorem 15.13) -/
+/-! ### IND-CPA step under DCR on `balancedModulusSetup` -/
 
 /-- Quantitative IND-CPA security bound for native Paillier (step after [KatzLindell2020],
-Theorem 15.13): the chosen-message distinguishing advantage of `adversary` against
-`(nativeKeyGen, encrypt)` at parameter `n` is bounded by the two DCR advantages of
+Theorem 15.13, locator not verified): the chosen-message distinguishing advantage of `adversary`
+against `(nativeKeyGen, encrypt)` at parameter `n` is bounded by the two DCR advantages of
 `dcrDistinguisher` relative to `balancedModulusSetup` plus `(12 * n ^ 2 + 12 * n + 14) / 2 ^ n`. -/
 theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
     Encryption.advantage (gameOn validMessages nativeKeyGen encrypt adversary) n ≤
@@ -575,9 +574,9 @@ theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
   push_cast
   ring
 
-/-- **Step toward Paillier IND-CPA security** (after [KatzLindell2020], Theorem 15.13; closing
-this gap is tracked in #5293): if decisional composite residuosity is hard relative to
-`balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
+/-- Step toward Paillier IND-CPA security (after [KatzLindell2020], Theorem 15.13, locator not
+verified; closing this gap is tracked in #5293): if decisional composite residuosity is hard
+relative to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
 `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself), then
 `(nativeKeyGen, encrypt)` satisfies `Encryption.INDCPAOn validMessages encNat`. -/
 theorem DCR.indcpaOn_nativePaillier (hDCR : DCR balancedModulusSetup) :

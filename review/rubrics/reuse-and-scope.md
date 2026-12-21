@@ -31,12 +31,14 @@ Every duplication finding MUST name the exact existing declaration, file path, a
 ## 2. Inspect runner-injected advisory notices
 
 Review every candidate reported in the runner's trusted-script advisory bundle:
-- **`proof_copies`** (repeated multi-line proof blocks across the file or repository),
-- **`check_dead_code`** (orphaned `private` declarations and unused tactic-only imports).
+- **`proof_copies`** (repeated multi-line proof blocks across the file or repository).
 
-Note that `parallel_defs.py` requires compiled `.olean` outputs from trusted CI (`lean-advisory-notices`)
-and is not run locally on candidate trees; rely on direct grep across `CslibFrontier/`, Mathlib, and
-CSLib to catch parallel definitions and duplicate statements.
+Note that `parallel_defs.py` and `frontier_lint.py` (tactic adoption, dead-code gate, and
+`--pure-imports` advisory) require compiled `.olean`/`.ilean` outputs from trusted CI
+(`lean-advisory-notices` and `Dead code (changed files)`) and are not run locally on candidate
+trees; inspect trusted CI artifacts and rely on direct grep across `CslibFrontier/`, Mathlib, and
+CSLib to catch parallel definitions, duplicate statements, orphaned `private` helpers, and unused
+imports.
 
 For each relevant hit, open both sides. If both state the same notion or repeat the same argument
 where a shared lemma pays, flag it; if there is a genuine mathematical or API distinction, verify

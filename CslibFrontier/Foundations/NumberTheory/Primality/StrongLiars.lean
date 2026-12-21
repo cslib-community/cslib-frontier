@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.NumberTheory.Primality.Witness
 public import Mathlib.Data.Nat.Factorization.Basic
 public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Foundations.Algebra.Group.IteratedPowEqOne
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -55,6 +56,8 @@ half of the units are strong liars. The sharper Rabin–Monier bound `φ(n) / 4`
 public section
 
 namespace ZMod
+
+open Cslib.ForMathlib.ZMod
 
 /-- `a` is a **strong liar** for `n`: writing `n - 1 = 2 ^ s * t` with `t` odd, `a ^ t = 1` or
 `a ^ (2 ^ i * t) = -1` for some `i < s`. -/
@@ -138,23 +141,19 @@ theorem exists_pow_eq_neg_one_forall_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 :
   obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd h1
   set s := (n - 1).factorization 2 with hs
   set t := ordCompl[2] (n - 1) with ht
-  let S := (Finset.range s).filter fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1
-  have h0S : 0 ∈ S :=
-    Finset.mem_filter.2 ⟨Finset.mem_range.2 hs0, -1, Units.ext (by
-      simpa [pow_zero, one_mul] using hneg1)⟩
-  set j := S.max' ⟨0, h0S⟩
-  have hjS : j ∈ S := S.max'_mem _
-  obtain ⟨hjs, b, hb⟩ : j < s ∧ ∃ b : (ZMod n)ˣ, b ^ (2 ^ j * t) = -1 := by
-    simpa [S] using hjS
+  obtain ⟨j, -, hj_le, ⟨b, hb⟩, hj_max⟩ := Nat.exists_greatest_between
+    (P := fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1) (Nat.zero_le (s - 1))
+    ⟨-1, Units.ext (by simpa [pow_zero, one_mul] using hneg1)⟩
   refine ⟨2 ^ j * t, ?_, ⟨b, hb⟩, fun a ha => ?_⟩
   · rw [← mul_assoc, ← pow_succ', ← hst]
-    exact Nat.mul_dvd_mul_right (Nat.pow_dvd_pow 2 hjs) t
+    exact Nat.mul_dvd_mul_right (Nat.pow_dvd_pow 2 (by omega)) t
   · rcases ha with ha | ⟨i, his, hi⟩
     · left
       have : a ^ t = 1 := Units.ext (by simpa using ha)
       rw [mul_comm, pow_mul, this, one_pow]
     · have hi' : a ^ (2 ^ i * t) = -1 := Units.ext (by simpa using hi)
-      have hij : i ≤ j := S.le_max' i (Finset.mem_filter.2 ⟨Finset.mem_range.2 his, a, hi'⟩)
+      have hij : i ≤ j :=
+        Nat.not_lt.mp fun hlt => hj_max i hlt (Nat.le_sub_one_of_lt his) ⟨a, hi'⟩
       rcases hij.lt_or_eq with hlt | rfl
       · left
         obtain ⟨d, hd⟩ : ∃ d, j = i + 1 + d := ⟨j - (i + 1), by omega⟩
@@ -169,14 +168,15 @@ subgroup of the units, namely `powEqOneOrNegOne n m` for the exponent `m` of
 an odd prime `p`, the unit `1 + n / p` is outside it. Otherwise `n = p q` with `p` an odd prime
 coprime to `q > 1`, and the unit that agrees with `b` modulo `p` and is `1` modulo `q` is outside
 it. -/
-theorem exists_subgroup_ne_top_isStrongLiar {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1 < n)
+theorem exists_subgroup_ne_top_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 : 1 < n)
     (hn : ¬ n.Prime) :
     ∃ H : Subgroup (ZMod n)ˣ, H ≠ ⊤ ∧ ∀ a : (ZMod n)ˣ, IsStrongLiar n a → a ∈ H := by
+  have : NeZero n := ⟨by omega⟩
   obtain ⟨m, hm2, ⟨b, hb⟩, hliar⟩ := exists_pow_eq_neg_one_forall_isStrongLiar hodd h1
   refine ⟨powEqOneOrNegOne n m, ?_, hliar⟩
   have hm : m ∣ n - 1 := (Dvd.intro_left 2 rfl).trans hm2
   intro htop
-  rcases Nat.exists_sq_dvd_or_eq_mul_coprime hodd h1 hn with ⟨p, hp, hp2, hpn⟩ |
+  rcases Cslib.ForMathlib.Nat.exists_sq_dvd_or_eq_mul_coprime hodd h1 hn with ⟨p, hp, hp2, hpn⟩ |
     ⟨p, q, rfl, hp, hp2, hpq, hqodd, hq1⟩
   · obtain ⟨c, hc1, hcn⟩ := exists_unit_pow_of_sq_dvd hp hp2 (NeZero.ne n) hpn
     have hc : c ∈ powEqOneOrNegOne n m := htop ▸ Subgroup.mem_top c
@@ -225,7 +225,7 @@ theorem two_mul_card_isStrongLiar_le {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1
     (hn : ¬ n.Prime) : 2 * (Finset.univ.filter (IsStrongLiar n)).card ≤ n.totient := by
   obtain ⟨H, hH, hsub⟩ := exists_subgroup_ne_top_isStrongLiar hodd h1 hn
   have hle := card_isStrongLiar_le_card h1 hsub
-  have := Subgroup.two_mul_card_le_of_ne_top hH
+  have := Cslib.ForMathlib.Subgroup.two_mul_card_le_of_ne_top hH
   rw [Nat.card_eq_fintype_card (α := (ZMod n)ˣ), ZMod.card_units_eq_totient] at this
   omega
 

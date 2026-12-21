@@ -264,7 +264,7 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
   let M_nat := (U - 3 * m).choose (n - m) * V ^ (n + 2 * m - g)
   have hc_pos_nat : 0 < (U - 3 * m).choose (n - m) := Nat.choose_pos (by omega)
   have hv_pos_nat : 0 < V ^ (n + 2 * m - g) := Nat.pow_pos hV
-  have hent_lo := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ_g W
+  have hent_lo := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le
     (obs8 t₀ m ht₀) (target8 t₀ m ht₀) (by exact_mod_cast Nat.mul_pos hc_pos_nat hv_pos_nat)
     hW0 (fiber_le_queryFreePoolDist hU hV hm_n hg ctx)
   -- Lower bound Real.logb 2 M_nat
@@ -296,8 +296,9 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
     have hm2 : ((m₂ sb).length : ℝ) ≤ benchmarkBits U V n + R := by
       simpa only [m₂, length_encodeFintype, card_mem, ← pow_mul, Nat.clog_pow _ _ Nat.one_lt_two,
         mul_comm] using hspace
+    have hcons_sb := (dite_eq_left hBc' : ops_B sb = _) ▸ hcons'
     have hmdiff := length_postMemDiffCode_le D_det step₀ (C_bef sb) (S_B sb) (ops_A sb) (ops_B sb)
-      ((dite_eq_left hBc' : ops_B sb = _) ▸ hcons') subset_rfl
+      hcons_sb.1 hcons_sb.2.2 subset_rfl
     have hm6 : ((m₆ sb).length : ℝ) ≤ R + 2 + γ * (m : ℝ) * Real.logb 2 U := by
       have hK_pos : 1 ≤ K_cap :=
         (Finset.card_pos.mpr ⟨C_B sb, hCB_mem⟩).trans_le (Nat.le_floor hcap)

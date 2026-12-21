@@ -34,30 +34,10 @@ rule applies going forward: existing headers stay unless someone asks for a corr
 keep their original authors.
 
 Keep a pull request small enough to review as one mathematical or engineering change. Batch
-related mechanical fixes when they share a contract and validation; split at independently useful
-boundaries rather than creating a PR per cleanup. Include a checked client for a new API and
-instances showing that bundled hypotheses can be met. Preserve
-the original authors and licenses when porting code; cite mathematical sources in module
-docstrings through [references.bib](references.bib), whose entries stay sorted by key. Two
-branches that add entries between the same neighbours conflict as text;
-`scripts/resolve_bib_conflict.py` merges the file entry by entry and refuses when both sides
-changed one entry. To have `git merge` use it for `references.bib`, run once per clone:
-`git config merge.bibkeys.driver 'python3 scripts/resolve_bib_conflict.py --driver %O %A %B'`.
-The manual's [bibliography](manual/sources.md) has one too, which merges its entries by key and
-the lines of each entry three ways, so edits to different lines of one entry merge:
-`git config merge.sourcesmd.driver 'python3 scripts/resolve_sources_conflict.py --driver %O %A %B'`.
-That file has one sentence per line, so that such edits touch different lines;
-`python3 scripts/sources_format.py --write` writes it so, and `scripts/check_operator_manual.py`
-reports lines that are not. `references.bib` is canonical for citations; `python3
-scripts/check_bib_sources.py --check` validates its field and identifier hygiene and cross-indexes
-`manual/sources.md` against it (`--report` prints an alignment summary and `--export-json FILE`
-writes the unified JSON index).
-The `mk_all` import aggregates list their imports in hash order rather than alphabetically, so
-branches adding modules to one directory rarely conflict (#8486). Their opt-in driver merges the
-import lines as sets and writes them in that order:
-`git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'`.
-Without it, git merges them as text; regenerate them with `lake exe mk_all` rather than trusting a
-hand or `merge=union` merge.
+related mechanical fixes when they share a contract and validation. Split at independently useful
+boundaries. Include a checked client for a new API and instances showing that bundled hypotheses
+can be met. Preserve the original authors and licenses when porting code. Cite mathematical
+sources in module docstrings through [references.bib](references.bib), sorted by key.
 
 Develop against representative clients and state the public contract: model or encodings,
 mathematical behavior, and resource or security claim. Test automation on ordinary expressions,
@@ -69,6 +49,7 @@ imports shown. Record the scope of validation and review accurately.
 
 Prepare the PR using the [writing guidance](AGENTS.md#writing-in-issues-and-prs) and
 [template](.github/pull_request_template.md), adapting the explanation to the reader and change.
+For concurrent edits, see [`leanagg` and other optional Git merge drivers](#optional-git-merge-drivers).
 
 ## Library quality standard
 
@@ -125,18 +106,24 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    ([review cleanup rule](policy/review.md#review-record)).
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
-8. **Tests.** Tests that another rule requires stay required, such as
+8. **Tests.** Do not create a new 1-to-1 per-module test file under `CslibFrontierTests/` for
+   ordinary mathematical or CS formalizations; see
+   [What belongs in CslibFrontierTests](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
+   Required checks stay required, such as
    [boundary witnesses](policy/statements.md#new-statements-and-definitions) (including a
    model-appropriate non-trivial witness for a new or changed admitted class bounding runtime,
    space or input length—input-reading when the class's intended model includes reading
    inputs—when the library has none), the layout equality of an
-   [encoding migration](policy/statements.md#encodings-in-statements) and
-   the nonvacuity test of an assumption. A structure that bundles bounds needs an instance, in a
-   test only if the library has none. Any other test is optional and has to earn its place: it
-   checks a specific risk that neither the proof nor a library caller covers, such as what an
-   executable program, tactic or instance does. Merely restating a signature adds no behavioral
-   coverage. Delete an optional test that a proof, a library caller or another test makes
-   redundant, rather than rewriting it. A test that stays must not be weakened.
+   [encoding migration](policy/statements.md#encodings-in-statements), and
+   the nonvacuity/falsifiability test of an assumption—supplied via a library theorem or instance, an
+   inline `private example`, or an existing subsystem test file. A structure that bundles bounds
+   needs an instance, in a subsystem test only if the library has none. Keep permanent
+   regression, metaprogramming, executable `decide`, encoding, `Axioms.lean`/reduced-axiom,
+   `assumptions.md`-linked, and Operator's Manual client tests in `CslibFrontierTests/`; any other
+   test is optional and has to earn its place. Delete a standalone witness-only example once
+   downstream library theorems establish the *specific property* it checks (without removing
+   uncovered negative, boundary-guard, or assumption falsification checks, or files linked by
+   `assumptions.md` or the Operator's Manual). A test that stays must not be weakened.
 
 For changed APIs and reuse refactors, authors and reviewers
 [check the API through its callers](AGENTS.md#check-the-api-through-its-callers): inspect named
@@ -156,7 +143,7 @@ Do not introduce tuple type synonyms such as
 `Set (List (ℕ × ℕ) × ℕ × ℕ)` or `Set (Graph × ℕ)`. Named fields document the mathematical
 components in `doc-gen4`, enable dot-notation, and eliminate positional projections before they
 start, while `enc_structure` supplies the embedding and its `fun_prop` projection and constructor
-certificates across degree, `ComputableInO`, `ComputableInSpace` and `ComputableInPolyTime`. Keep
+certificates across degree, `ComputableInOWithOutput`, `ComputableInSpaceWithOutput` and `ComputableInPolyTime`. Keep
 ordinary `Prod` (`×`) for generic binary combinators, Cartesian products and uncurried
 multi-argument inputs such as an NP verifier `Instance × List Bool → Bool`.
 
@@ -190,18 +177,19 @@ Two places keep projections, as standing exceptions:
   ([#1764](https://github.com/cslib-community/cslib-frontier/issues/1764)). Use projections there,
   or bind the hypothesis in the theorem's own signature.
 
-`scripts/check_projection_chains.py` counts the chains of depth 2 or more in each module's public
-statements and public definition bodies — dotted chains (`c.1.2`), nested or mixed
-`Prod.fst`/`Prod.snd` applications (`Prod.fst (Prod.snd p)`), and projections chained through a
-`let`-bound projection alias (`let rest := p.2; rest.1`) — leaving out proofs, these two
-exceptions, point-free composition (`Prod.fst ∘ Prod.snd`), and named accessors. CI fails a pull
-request when a module it changes has more chains than its entry in
-`scripts/projection_chains_baseline.json`, or than it had at the merge base unless the pull request
-raises the entry; a new module starts at 0. Removing chains needs no baseline edit, which keeps
-pull requests from colliding on neighbouring lines of the baseline in the merge queue; a periodic
-`--update-baseline --all` prunes stale entries. Edit the baseline only to raise an entry on
-purpose, as for a moved module (`--update-baseline --allow-increase`). `--list PREFIX` shows the
-remaining chains of an area.
+`scripts/frontier_lint.py projections` checks chains of depth 2 or more in each module's public
+statements and public definition bodies against compiled `.olean` outputs — dotted chains (`c.1.2`),
+nested or mixed `Prod`/`PProd`/`Sigma`/`PSigma` `.fst`/`.snd` applications (`Prod.fst (Prod.snd p)`),
+and projections chained through a `let`-bound projection alias (`let rest := p.2; rest.1`) — leaving
+out proofs (including term-mode proof fields via `Meta.isProof`), these two exceptions, point-free
+composition (`Prod.fst ∘ Prod.snd`), and named accessors. `scripts/projection_chains_baseline.json`
+records each baselined `(declaration, chain)` entry; CI fails a pull request when a module it
+changes introduces an unbaselined chain or re-introduces one over a stale baseline entry (checked
+against `$BASE`), or when the baseline increases relative to `$BASE` (honoring renames); a new
+module starts at 0. Removing chains needs no baseline edit, which keeps pull requests from
+colliding on neighbouring lines of the baseline in the merge queue; a periodic
+`--update-baseline --all` prunes stale entries. `--list PREFIX` shows the remaining chains of an
+area.
 
 **Readable encodings** ([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)).
 An encoding is part of what a statement claims, so statements show it; they should not make the
@@ -210,7 +198,7 @@ module's statements with a documented, reducible `abbrev`, give domain encodings
 declare field-tuple structure encodings with `enc_structure`, and keep unary versus binary,
 representations and framing visible in the name or its docstring. For example, the query-machine
 certificates take
-`ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
+`ComputableInSpaceWithOutput M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
 rather than restating `encProd encS (encOption encBool)` twice; `encStateRead` is documented as a
 state paired with the bit read, with the state framed. Because the name is reducible, the
 statement is definitionally unchanged, and `enc_len`, `fun_prop` and the combinators' simp lemmas
@@ -451,7 +439,9 @@ not merely a new commit with warm artifacts. See the
 
 For ordinary edits, use editor/MCP diagnostics or a targeted
 `scripts/build.sh <modules and representative clients> --wfail --iofail`. At a local checkpoint,
-use `scripts/check.sh --quick --no-full-fallback`. Status 3 means quick mode cannot plan the
+use `scripts/check.sh --focused` to keep affected clients and defer the unedited global axiom
+leaf to CI. See [local checks](manual/workflows/contributing.md#choose-a-local-check) for
+preflight and advisory coverage. Status 3 means quick mode cannot plan the
 change: run the relevant focused checks and use hosted CI for full validation. Run a full local
 `scripts/check.sh` only when explicitly requested or hosted coverage is unavailable; do not
 repeat it after successful CI covering the final revision. The restored-source audit belongs to
@@ -550,7 +540,39 @@ For descriptions with Lean declaration names, `python3 scripts/check_pr_names.py
 catch backticked names absent from the PR head. CI posts the same advisory notice; fix relevant
 findings without requiring a duplicate local run.
 
+## Optional Git merge drivers
+
+Git can report a conflict when two branches add independent entries in the same place. To merge
+them locally, run the commands you need once per clone from the repository root.
+[`.gitattributes`](.gitattributes) maps files to drivers. GitHub and unconfigured clones use text merges.
+
+```bash
+git config merge.bibkeys.driver 'python3 scripts/resolve_bib_conflict.py --driver %O %A %B'
+git config merge.sourcesmd.driver 'python3 scripts/resolve_sources_conflict.py --driver %O %A %B'
+git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'
+git config merge.assumptionsmd.driver 'python3 scripts/resolve_assumptions_conflict.py --driver %O %A %B'
+git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflict.py --driver %O %A %B'
+```
+
+- `bibkeys` merges [references.bib](references.bib) by key and rejects conflicting changes to an
+  entry. For [manual/sources.md](manual/sources.md) and `manual/sources/*.md`, `sourcesmd` also
+  merges each entry's lines three ways, accepting edits to different lines.
+- `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` are all built via Lake
+  `.submodules` globs (`lakefile.toml`, #13909), so no checked-in root import aggregator exists.
+  (The optional `leanagg` driver remains available for restacking pre-#13909 branches.)
+- `assumptionsmd` and `witnessesjson` merge the
+  [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) and
+  [reduction-witness baseline](scripts/reduction_witnesses_baseline.json) entry by entry.
+  Both accept independent additions, edits and deletions and reject conflicts or malformed data.
+
 ## Documentation
+
+[references.bib](references.bib) is the canonical bibliography. Run
+`python3 scripts/check_bib_sources.py --check` to validate fields and identifiers and cross-check
+the [manual bibliography](manual/sources.md). Use `--report` for an alignment summary or
+`--export-json FILE` for the unified index. Keep one sentence per line in `manual/sources.md` and
+`manual/sources/*.md` with `python3 scripts/sources_format.py --write`. `scripts/check_operator_manual.py` reports
+formatting violations.
 
 Keep each fact in one maintained location. The README explains the purpose and points to useful
 entry points; module docstrings explain the mathematics and API; checked Lean examples show usage.
@@ -601,7 +623,9 @@ The manuals' pages fall into three groups.
   [results inventory](results/README.md). A PR that changes a fact a registry records updates
   the registry in the same change.
 - **Procedure pages** are updated only when a procedure or role changes: `manual/workflows/` and
-  `README.md`, `BUILD.md`, `COMMANDS.md`, `MAINTAINING.md` and `AGENT_OPERATORS.md` in `manual/`.
+  `README.md`, `canonical-spines.md`, `BUILD.md`, `COMMANDS.md`, `MAINTAINING.md` and
+  `AGENT_OPERATORS.md` in `manual/` (`canonical-spines.md` is a non-exhaustive starting-point index
+  whose linked Lean files and docstrings remain authoritative if they move ahead).
   A PR that changes a build or validation command, a development or review procedure, or an agent
   role, delegation or handoff rule updates the page that describes it in the same change.
 - **Reference chapters** are frozen: `manual/index.md`, `manual/model-map.md` and every other page

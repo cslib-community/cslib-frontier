@@ -56,6 +56,7 @@ once, parameterized by an arbitrary observation map `view : ∀ i : ι, Ω → V
   `Cslib.Communication.ViewProtocol.leafCount`, `Cslib.Communication.ViewProtocol.leaf`,
   `Cslib.Communication.ViewProtocol.leafOutput`, `Cslib.Communication.ViewProtocol.leafSide`.
 * `Cslib.Communication.ViewProtocol.sendBits`, `Cslib.Communication.ViewProtocol.sendEach`,
+  `Cslib.Communication.ViewProtocol.IsSimultaneous`,
   `Cslib.Communication.ViewProtocol.bind`, `Cslib.Communication.ViewProtocol.runAll`,
   `Cslib.Communication.ViewProtocol.reindex`.
 * `Cslib.Communication.ViewProtocol.Solves`, `Cslib.Communication.ViewProtocol.ecomplexity`,
@@ -67,6 +68,7 @@ once, parameterized by an arbitrary observation map `view : ∀ i : ι, Ω → V
   `Cslib.Communication.ViewProtocol.PublicCoin.depth`,
   `Cslib.Communication.ViewProtocol.PublicCoin.errorProb`,
   `Cslib.Communication.ViewProtocol.PublicCoin.Solves`,
+  `Cslib.Communication.ViewProtocol.PublicCoin.IsSimultaneous`,
   `Cslib.Communication.ViewProtocol.PublicCoin.ecomplexity`,
   `Cslib.Communication.ViewProtocol.PublicCoin.ecomplexityFun`,
   `Cslib.Communication.ViewProtocol.PublicCoin.amplify`.
@@ -415,6 +417,25 @@ theorem depth_sendEach_le {m d : ℕ} {who : Fin m → ι} {bit : ∀ t, V (who 
       (cont := fun b => cont (Fin.cons true b)) fun _ => h _
     simp only [sendEach, depth_speak]; omega
 
+/-- A deterministic protocol is **simultaneous** if it factors through `ViewProtocol.sendEach`
+ending directly in outputs: a fixed sequence of `m` broadcasts `(who t, bit t)` where every
+branch at depth `t` executes the same speaker and view-function regardless of prior transcript
+bits, followed by a single output determined by the transcript `BitString m`. -/
+@[expose] def IsSimultaneous (p : ViewProtocol V Z) : Prop :=
+  ∃ (m : ℕ) (who : Fin m → ι) (bit : ∀ t : Fin m, V (who t) → Bool) (out : BitString m → Z),
+    p = sendEach m who bit fun b => output (out b)
+
+/-- Any leaf `output z` is simultaneous (with `0` broadcasts). -/
+theorem isSimultaneous_output (z : Z) : (output z : ViewProtocol V Z).IsSimultaneous :=
+  ⟨0, Fin.elim0, fun t => t.elim0, fun _ => z, rfl⟩
+
+/-- Every non-adaptive broadcast round `sendEach` terminating directly in `output` is
+simultaneous. -/
+theorem isSimultaneous_sendEach_output (m : ℕ) (who : Fin m → ι)
+    (bit : ∀ t : Fin m, V (who t) → Bool) (out : BitString m → Z) :
+    (sendEach m who bit fun b => output (out b)).IsSimultaneous :=
+  ⟨m, who, bit, out, rfl⟩
+
 /-- Sequential composition: run `p`, then continue with `q z` chosen by the output `z` of `p`. -/
 @[expose] def bind : ViewProtocol V Z → (Z → ViewProtocol V Z') → ViewProtocol V Z'
   | output z, q => q z
@@ -612,6 +633,11 @@ noncomputable def errorProb (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
 def Solves (view : ∀ i, Ω → V i) (μ : PublicCoin V Z) (ε : ℝ) (R : Ω → Z → Prop)
     (A : Set Ω) : Prop :=
   (randomizedCost view Z).Solves μ ε R A
+
+/-- A public-coin protocol is **simultaneous** if every deterministic protocol in its support is
+simultaneous (`ViewProtocol.IsSimultaneous`). -/
+@[expose] def IsSimultaneous (μ : PublicCoin V Z) : Prop :=
+  ∀ p ∈ μ.support, ViewProtocol.IsSimultaneous p
 
 /-- Public-coin communication complexity of `R` on `A` with error `ε` under `view`. -/
 noncomputable def ecomplexity (view : ∀ i, Ω → V i) (ε : ℝ) (R : Ω → Z → Prop)

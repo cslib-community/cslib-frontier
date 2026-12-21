@@ -241,6 +241,10 @@ theorem mem_properEdges {G : Graph} {e : ℕ × ℕ} :
     e ∈ properEdges G ↔ e ∈ G.edges ∧ e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices ∧ e.1 ≠ e.2 := by
   simp only [properEdges, List.mem_filter, mem_declaredEdges, decide_eq_true_eq, and_assoc]
 
+/-- `G` has at most as many proper edges as listed edges. -/
+theorem length_properEdges_le (G : Graph) : (properEdges G).length ≤ G.edges.length :=
+  (List.length_filter_le _ _).trans (List.length_filter_le _ _)
+
 /-- Covering the listed proper edges is equivalent to covering adjacency on declared vertices. -/
 theorem covers_properEdges_iff {G : Graph} {P : ℕ → Prop} :
     (∀ e ∈ properEdges G, P e.1 ∨ P e.2) ↔
@@ -328,7 +332,9 @@ def verifier : VertexCoverInstance × List Bool → Bool :=
 /-- `VertexCover.verifier` verifies `VertexCover` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encVertexCoverInstance Polynomial.X verifier VertexCover := by
+    ∀ a, a ∈ VertexCover ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encVertexCoverInstance a).length ∧
+      verifier (a, w) = true := by
   have hset : VertexCover = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ x.graph.vertices) ∧
       (∀ u ∈ x.graph.vertices, ∀ v ∈ x.graph.vertices,
         x.graph.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) ∧ S.card = x.k} :=
@@ -349,7 +355,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `VertexCover` belongs to `NP`. -/
 theorem mem_NP : VertexCover ∈ NP encVertexCoverInstance :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end VertexCover
 

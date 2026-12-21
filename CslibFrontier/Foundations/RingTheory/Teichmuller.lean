@@ -23,12 +23,15 @@ equal characteristic.
 
 ## Main definitions
 
-* `Perfection.quotientRingEquiv` : `Perfection.quotientMulEquiv` as a ring equivalence.
-* `Perfection.residueSection` : a ring homomorphism `R ⧸ I →+* R` for perfect `R ⧸ I`.
+* `Cslib.ForMathlib.Perfection.quotientRingEquiv` : `Perfection.quotientMulEquiv` as a ring
+  equivalence.
+* `Cslib.ForMathlib.Perfection.residueSection` : a ring homomorphism `R ⧸ I →+* R` for perfect
+  `R ⧸ I`.
 
 ## Main results
 
-* `Perfection.mk_residueSection` : `residueSection` is a section of the quotient map.
+* `Cslib.ForMathlib.Perfection.mk_residueSection` : `residueSection` is a section of the quotient
+  map.
 
 ## References
 
@@ -39,7 +42,9 @@ equal characteristic.
 
 public section
 
-namespace Perfection
+namespace Cslib.ForMathlib.Perfection
+
+open _root_.Perfection
 
 variable {R : Type*} [CommRing R] (p : ℕ) [Fact p.Prime] [CharP R p]
   (I : Ideal R) [IsAdicComplete I R]
@@ -81,4 +86,4 @@ noncomputable def residueSection [PerfectRing (R ⧸ I) p] : (R ⧸ I) →+* R :
   haveI := charP_quotient p I
   congrArg (coeff (R ⧸ I) p 0) ((quotientRingEquiv p I).apply_symm_apply _)
 
-end Perfection
+end Cslib.ForMathlib.Perfection

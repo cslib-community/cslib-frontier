@@ -52,13 +52,17 @@ Kim–Park–Won ICICS 1997 and Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP`
   `Game.withSetup`, while `succProbability_delegationForkGame_le` and
   `succProbability_proxySigForkGame_le` expose pointwise probability bounds against
   `dlogRecoveryGame` for probabilistic rewinding callers (`p ∈ (0, 1)`).
-* **Full adaptive proxy unforgeability left open:** adaptive registration, designation, signing,
-  freshness, warrant-scope enforcement, and ROM/time/query proofs for modified Triple Schnorr
-  (Boldyreva–Palacio–Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012),
-  Definition 3.2, Construction 6.1, Theorem 6.2) are left open and out of scope here. Moreover,
-  Appendix B of that paper weights the proxy public key by the delegation challenge in its Schnorr
-  KPW variant, whereas `Cslib.Crypto.Protocols.ProxySignature` uses the unweighted `+ pkP` term
-  exploited by `origSignerRogueAttacker`.
+  `CslibFrontier/Crypto/Protocols/ProxySignature/Word.lean` lifts both supplied-fork games and
+  extractors (`wordDelegationForkToDlog`, `wordSigForkToDlog`) to any `PrimeOrderGroupFamily`,
+  proving uniform strict-PPT certificates and asymptotic supplied-fork soundness under
+  `PrimeOrderGroupFamily.DiscreteLog`.
+* **Full adaptive proxy unforgeability left open (#640, #5293, #5770, #4088):** adaptive
+  registration, designation, signing, freshness, warrant-scope enforcement, and ROM/time/query
+  proofs for modified Triple Schnorr (Boldyreva–Palacio–Warinschi, IACR ePrint 2003/096 /
+  *Journal of Cryptology* 25 (2012), Definition 3.2, Construction 6.1, Theorem 6.2) are left open
+  and out of scope here. Moreover, Appendix B of that paper weights the proxy public key by the
+  delegation challenge in its Schnorr KPW variant, whereas `Cslib.Crypto.Protocols.ProxySignature`
+  uses the unweighted `+ pkP` term exploited by `origSignerRogueAttacker`.
 
 ## Main definitions
 
@@ -118,7 +122,7 @@ Kim–Park–Won ICICS 1997 and Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP`
 * A. Boldyreva, A. Palacio, and B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
   Signing Rights*, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012), Definition 3.2,
   Construction 6.1, Theorem 6.2, and Appendix B (historical context; adaptive security definition
-  and weighted Triple-Schnorr / weighted KPW variants left open).
+  and weighted Triple-Schnorr / weighted KPW variants left open under #640, #5293, and #5770).
 -/
 
 public section
@@ -570,6 +574,12 @@ theorem succProbability_proxyWarrantDrop_eq_one {q : ℕ → ℕ} [∀ n, NeZero
 
 /-! ### Supplied-fork conditional transfers (`Game.SuccWithin.of_reduction`) -/
 
+/-- Local `NeZero` bridge from `[∀ n, Fact (q n).Prime]` so `delegationForkToDlog` and
+`sigForkToDlog` do not share a kernel-abstracted `._proof_1` auxiliary theorem. -/
+local instance instNeZeroOfFactPrime {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] :
+    ∀ n, NeZero (q n) :=
+  fun n => ⟨(Fact.out : (q n).Prime).ne_zero⟩
+
 /-- Typed discrete-log secret-recovery adversary receiving security parameter `n` and public key
 `pk : (S n).G` (with base element `(S n).g` fixed by `S`). -/
 abbrev DlogRecoveryAdversary {q : ℕ → ℕ} [∀ n, NeZero (q n)] (S : ∀ n, Setup (q n)) :
@@ -627,7 +637,8 @@ theorem delegationForkGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
 /-- Explicit extractor mapping a supplied delegation-fork transcript pair directly to a candidate
 original-signer secret key via `extractOriginalSk` (no rewinding). -/
 @[expose] def delegationForkToDlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
-    (S : ∀ n, Setup (q n)) (A : DelegationForkAdversary S) : DlogRecoveryAdversary S :=
+    (S : ∀ n, Setup (q n)) (A : @DelegationForkAdversary q instNeZeroOfFactPrime S) :
+    @DlogRecoveryAdversary q instNeZeroOfFactPrime S :=
   fun n pkO => do
     let tr ← A n pkO
     return extractOriginalSk tr.c₁ tr.c₂ tr.del₁ tr.del₂
@@ -713,7 +724,8 @@ via `extractProxySignerSk` (no rewinding). -/
 @[expose] def sigForkToDlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
     (S : ∀ n, Setup (q n))
     (delGen : ∀ n, (S n).G → ProbComp (SuppliedDelegation (S n)))
-    (A : ProxySigForkAdversary S) : DlogRecoveryAdversary S :=
+    (A : @ProxySigForkAdversary q instNeZeroOfFactPrime S) :
+    @DlogRecoveryAdversary q instNeZeroOfFactPrime S :=
   fun n pkP => do
     let sup ← delGen n pkP
     let tr ← A n sup.pkO pkP sup.del

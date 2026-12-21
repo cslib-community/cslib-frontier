@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationRoutes
-public import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+public import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 
 /-!
 # Parameter classification for restored graph routes

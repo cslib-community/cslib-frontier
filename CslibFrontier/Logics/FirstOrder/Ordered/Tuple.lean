@@ -47,15 +47,15 @@ Numeric predicates on restricted domains require separate constructions.
   with the full-domain hypothesis. `Ordered.TupleBit` supplies Exercise 1.33(3).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
 /-- Number full tuples in arbitrary base, with the first coordinate most significant. -/
-def lexEquiv {n k : ℕ} : (Fin k → Fin n) ≃ Fin (n ^ k) := tupleEquiv Fin.revPerm
+@[expose] def lexEquiv {n k : ℕ} : (Fin k → Fin n) ≃ Fin (n ^ k) := tupleEquiv Fin.revPerm
 
 /-- The natural-number rank of a tuple in lexicographic order. -/
-def lexRank {n k : ℕ} (x : Fin k → Fin n) : ℕ := lexEquiv x
+@[expose] def lexRank {n k : ℕ} (x : Fin k → Fin n) : ℕ := lexEquiv x
 
 /-- Lexicographic rank is the existing colexicographic index after coordinate reversal. -/
 theorem lexRank_eq_tupleIndex {n k : ℕ} (x : Fin k → Fin n) :
@@ -103,15 +103,17 @@ theorem lexRank_comp_lt_lexRank_comp_iff {n n' k : ℕ} {f : Fin n → Fin n'} (
 variable {n k : ℕ} [Fact (2 ≤ n)]
 
 /-- The all-zero tuple. -/
-def tupleZero : Fin k → Fin n := fun _ => ⟨0, by have := Fact.out (p := 2 ≤ n); lia⟩
+@[expose] def tupleZero : Fin k → Fin n :=
+  fun _ => ⟨0, Nat.zero_lt_of_lt (Fact.out (p := 2 ≤ n))⟩
 
 /-- The tuple whose last coordinate is one and whose other coordinates are zero. -/
-def tupleOne : Fin (k + 1) → Fin n := fun i =>
-  if i = Fin.last k then ⟨1, by have := Fact.out (p := 2 ≤ n); lia⟩ else tupleZero i
+@[expose] def tupleOne : Fin (k + 1) → Fin n := fun i =>
+  if i = Fin.last k then ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two (Fact.out (p := 2 ≤ n))⟩
+  else tupleZero i
 
 /-- The tuple with every coordinate at its maximum. -/
-def tupleMax : Fin k → Fin n := fun _ =>
-  ⟨n - 1, by have := Fact.out (p := 2 ≤ n); lia⟩
+@[expose] def tupleMax : Fin k → Fin n := fun _ =>
+  ⟨n - 1, Nat.sub_one_lt (Nat.ne_of_gt (Nat.zero_lt_of_lt (Fact.out (p := 2 ≤ n))))⟩
 
 /-- The all-zero tuple has rank `0`. -/
 theorem lexRank_tupleZero : lexRank (tupleZero (n := n) (k := k)) = 0 := by

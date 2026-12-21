@@ -25,12 +25,14 @@ on that line. Together these statements support integer matrix-power recovery al
 
 ## Main results
 
-* `LinearMap.IsSymmetric.exists_power_growth`: a finite search finds a nonzero growing iterate.
-* `exists_sign_norm_sub_sq_le`: unit-vector approximation from approximation by a scalar multiple.
-* `exists_sign_normalize_sub_sq_le_of_growth`: a growing vector with a small rank-one residual
-  approximates the planted direction, up to sign.
+* `Cslib.ForMathlib.LinearMap.IsSymmetric.exists_power_growth`: a finite search finds a nonzero
+  growing iterate.
+* `Cslib.ForMathlib.exists_sign_norm_sub_sq_le`: unit-vector approximation from approximation by a
+  scalar multiple.
+* `Cslib.ForMathlib.exists_sign_normalize_sub_sq_le_of_growth`: a growing vector with a small
+  rank-one residual approximates the planted direction, up to sign.
 
-These are elementary auxiliary estimates, proved here for the planted-clique algorithm.
+These are elementary auxiliary estimates for integer matrix-power recovery algorithms.
 -/
 
 public section
@@ -38,7 +40,11 @@ public section
 open Finset Module
 open scoped RealInnerProductSpace
 
+namespace Cslib.ForMathlib
+
 namespace LinearMap
+
+open _root_.LinearMap
 
 variable {E ι : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [Fintype ι]
@@ -91,7 +97,7 @@ theorem IsSymmetric.exists_power_growth [FiniteDimensional ℝ E]
     exact hgain
   have hlower := hpositive.pow_le_re_trace_pow hv (by positivity : 0 ≤ 2 * c)
     hquadratic (Fintype.card ι + 1)
-  simp only [RCLike.re_to_real, hT.trace_sq_pow_eq_sum_norm_sq b] at hlower
+  simp only [RCLike.re_to_real, IsSymmetric.trace_sq_pow_eq_sum_norm_sq hT b] at hlower
   have hupper : (∑ i, ‖(T ^ (Fintype.card ι + 1)) (b i)‖ ^ 2) ≤
       (Fintype.card ι : ℝ) * c ^ (Fintype.card ι + 1) := by
     calc (∑ i, ‖(T ^ (Fintype.card ι + 1)) (b i)‖ ^ 2)
@@ -150,25 +156,40 @@ theorem exists_sign_normalize_sub_sq_le_of_relative_error {z v : E}
   exact mul_le_mul_of_nonneg_left ((sq_le_sq₀ (norm_nonneg _) hε).mpr hnormalized)
     (by norm_num)
 
-/-- A vector with squared growth at least `k² / 4` and rank-one residual at most `k / 16`
-times the input norm has normalized squared distance at most `1 / 32` from one of the two
+/-- Squared growth at least `k² / 4` converts a rank-one residual bounded by `r` times
+the input norm into normalized squared distance at most `8 (r/k)²` from one of the two
 unit directions of the rank-one part. -/
 theorem exists_sign_normalize_sub_sq_le_of_growth {y z v : E}
-    (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k : ℝ} (hk : 0 < k)
-    (herror : ‖z - a • v‖ ≤ k / 16 * ‖y‖)
+    (hv : ‖v‖ = 1) (hz : z ≠ 0) {a k r : ℝ} (hk : k ≠ 0)
+    (herror : ‖z - a • v‖ ≤ r * ‖y‖)
     (hgain : k ^ 2 * ‖y‖ ^ 2 ≤ 4 * ‖z‖ ^ 2) :
     ∃ s : ℝ, (s = 1 ∨ s = -1) ∧
-      ‖‖z‖⁻¹ • z - s • v‖ ^ 2 ≤ 1 / 32 := by
-  have hnormgain : k * ‖y‖ ≤ 2 * ‖z‖ := by
-    apply (sq_le_sq₀ (mul_nonneg hk.le (norm_nonneg _)) (by positivity)).mp
-    nlinarith [hgain]
-  have hrelative : ‖z - a • v‖ ≤ (1 / 8 : ℝ) * ‖z‖ := by
-    nlinarith [herror]
-  obtain ⟨s, hs, hdist⟩ :=
-    exists_sign_normalize_sub_sq_le_of_relative_error hv hz (by norm_num) hrelative
-  exact ⟨s, hs, by norm_num at hdist ⊢; exact hdist⟩
+      ‖‖z‖⁻¹ • z - s • v‖ ^ 2 ≤ 8 * (r / k) ^ 2 := by
+  by_cases hy : y = 0
+  · simp only [hy, norm_zero, mul_zero] at herror
+    obtain ⟨s, hs, hdist⟩ := exists_sign_normalize_sub_sq_le_of_relative_error hv hz le_rfl
+      (by simpa only [zero_mul] using herror)
+    exact ⟨s, hs, (by simpa using hdist : ‖‖z‖⁻¹ • z - s • v‖ ^ 2 ≤ 0).trans (by positivity)⟩
+  · have hr : 0 ≤ r := nonneg_of_mul_nonneg_left ((norm_nonneg _).trans herror)
+      (norm_pos_iff.mpr hy)
+    have hkpos : 0 < |k| := abs_pos.mpr hk
+    have hnormgain : |k| * ‖y‖ ≤ 2 * ‖z‖ := by
+      apply (sq_le_sq₀ (mul_nonneg hkpos.le (norm_nonneg _)) (by positivity)).mp
+      nlinarith [hgain, sq_abs k]
+    have hrelative : ‖z - a • v‖ ≤ (2 * (r / |k|)) * ‖z‖ := by
+      calc ‖z - a • v‖ ≤ r * ‖y‖ := herror
+        _ = (r / |k|) * (|k| * ‖y‖) := by field_simp
+        _ ≤ (r / |k|) * (2 * ‖z‖) :=
+          mul_le_mul_of_nonneg_left hnormgain (div_nonneg hr hkpos.le)
+        _ = _ := by ring
+    obtain ⟨s, hs, hdist⟩ := exists_sign_normalize_sub_sq_le_of_relative_error hv hz
+      (by positivity : 0 ≤ 2 * (r / |k|)) hrelative
+    have hsq : (r / |k|) ^ 2 = (r / k) ^ 2 := by rw [div_pow, div_pow, sq_abs]
+    exact ⟨s, hs, by nlinarith only [hdist, hsq]⟩
 
 namespace LinearMap
+
+open _root_.LinearMap
 
 /-- A perturbation of size at most `k / 16` of a unit rank-one signal has enough growth in the
 signal direction for `IsSymmetric.exists_power_growth` with threshold `k² / 4`. -/
@@ -194,8 +215,10 @@ theorem IsSymmetric.exists_power_growth_of_sub_smul_le [FiniteDimensional ℝ E]
     ∃ i : ι, ∃ s < Fintype.card ι + 1,
       (T ^ (s + 1)) (b i) ≠ 0 ∧
         k ^ 2 * ‖(T ^ s) (b i)‖ ^ 2 ≤ 4 * ‖(T ^ (s + 1)) (b i)‖ ^ 2 := by
-  obtain ⟨i, s, hs, hz, hgrowth⟩ := hT.exists_power_growth b hv
+  obtain ⟨i, s, hs, hz, hgrowth⟩ := IsSymmetric.exists_power_growth hT b hv
     (by positivity : 0 < k ^ 2 / 4) (half_sq_le_norm_apply_sq hv hk herror)
   exact ⟨i, s, hs, hz, by nlinarith [hgrowth]⟩
 
 end LinearMap
+
+end Cslib.ForMathlib

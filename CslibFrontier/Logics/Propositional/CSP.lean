@@ -23,7 +23,7 @@ each constraint's scope `c.scope`. Under a uniform scope-length bound `c.scope.l
 relation symbol induces a relation of arity at most `k`.
 
 For any finite inhabited domain `D`, `CSP.modelCountOn sem F declared` counts assignments on a
-declared finite set of variables `declared : Finset V` (extended by `default` outside `declared`)
+declared finite set of variables (using an optional outside assignment, defaulting to `default`)
 that satisfy `F`, and `CSP.modelCount sem F` counts satisfying assignments on the occurring
 variables `F.vars.toFinset`. In the Boolean case `D = Bool`, `default = false`, matching
 `CNF.modelCountOn` and `CNF.modelCount`.
@@ -167,9 +167,9 @@ theorem vars_varCNF (F : CSP Rel V) :
   induction F with
   | nil => rfl
   | cons c F ih =>
-    simpa only [varCNF, List.map_cons, CNF.vars, List.flatten_cons, List.map_append,
-      List.map_map, Function.comp_def, List.map_id', vars, List.flatMap_cons] using
-      congrArg (c.scope ++ ·) ih
+    simp only [varCNF, CNF.vars, vars, List.map_cons, List.flatten_cons, List.map_append,
+      List.map_map, Function.comp_def, List.flatMap_cons, List.map_id'] at ih ⊢
+    rw [ih]
 
 variable [DecidableEq V]
 
@@ -226,12 +226,21 @@ theorem all_length_le_denseRelabel {k : ℕ} (F : CSP Rel V) :
     (∀ c ∈ F.denseRelabel, c.scope.length ≤ k) ↔ ∀ c ∈ F, c.scope.length ≤ k := by
   simp [denseRelabel, relabel, Constraint.relabel]
 
-/-- Count assignments to `declared : Finset V` (extended by `default` outside `declared`) that
-satisfy `F` under `sem`. -/
+/-- Count assignments on `declared`, fixing every undeclared variable to `outside v`.
+The optional outside assignment defaults to the constant `default`. An incomplete declaration
+therefore conditions on that assignment and does not perform existential projection. -/
 def modelCountOn [Fintype D] [Inhabited D] (sem : Rel → List D → Bool) (F : CSP Rel V)
-    (declared : Finset V) : ℕ :=
+    (declared : Finset V) (outside : V → D := fun _ => default) : ℕ :=
   (Finset.univ.filter fun σ : declared → D =>
-    F.eval sem (fun v => if h : v ∈ declared then σ ⟨v, h⟩ else default) = true).card
+    F.eval sem (fun v => if h : v ∈ declared then σ ⟨v, h⟩ else outside v) = true).card
+
+/-- Once all occurring variables are declared, the outside assignment is immaterial. -/
+theorem modelCountOn_eq_of_coverage [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
+    (F : CSP Rel V) {declared : Finset V} (hvars : F.vars.toFinset ⊆ declared)
+    (outside outside' : V → D) :
+    F.modelCountOn sem declared outside = F.modelCountOn sem declared outside' :=
+  congrArg Finset.card (Finset.filter_congr fun _ _ =>
+    Eq.congr_left (eval_congr fun _ hv => by simp [hvars (List.mem_toFinset.mpr hv)]))
 
 /-- Count satisfying assignments on the occurring variables `F.vars.toFinset`. -/
 def modelCount [Fintype D] [Inhabited D] (sem : Rel → List D → Bool) (F : CSP Rel V) : ℕ :=
@@ -243,30 +252,26 @@ theorem modelCountOn_denseRelabel [Fintype D] [Inhabited D] (sem : Rel → List 
     (F : CSP Rel V) :
     F.denseRelabel.modelCountOn sem (Finset.range F.numVars) = F.modelCount sem := by
   classical
-  let S := F.vars.toFinset
-  let R := Finset.range F.numVars
-  let f : S → R := fun v => ⟨F.distinctVars.idxOf v.val, Finset.mem_range.mpr
-    (F.length_distinctVars ▸ List.idxOf_lt_length_iff.mpr
+  let f : F.vars.toFinset → Finset.range F.numVars := fun v => ⟨F.distinctVars.idxOf v.val,
+    Finset.mem_range.mpr (F.length_distinctVars ▸ List.idxOf_lt_length_iff.mpr
       (mem_distinctVars.mpr (List.mem_toFinset.mp v.property)))⟩
-  let eVar : S ≃ R := Equiv.ofBijective f
-    ⟨fun v w h => Subtype.ext ((List.idxOf_inj
+  let eVar : F.vars.toFinset ≃ Finset.range F.numVars := Equiv.ofBijective f
+    ⟨fun v _ h => Subtype.ext ((List.idxOf_inj
         (mem_distinctVars.mpr (List.mem_toFinset.mp v.property))).mp (Subtype.mk.inj h)),
       fun i => by
         have hi : i.val ∈ F.denseRelabel.vars.toFinset :=
           F.vars_denseRelabel_toFinset.symm ▸ i.property
-        rw [denseRelabel, vars_relabel, List.mem_toFinset, List.mem_map] at hi
-        obtain ⟨v, hv, hvi⟩ := hi
+        obtain ⟨v, hv, hvi⟩ := by
+          simpa only [List.mem_toFinset, denseRelabel, vars_relabel, List.mem_map] using hi
         exact ⟨⟨v, List.mem_toFinset.mpr hv⟩, Subtype.ext hvi⟩⟩
-  rw [modelCount, modelCountOn, modelCountOn]
-  refine Finset.card_equiv (eVar.symm.arrowCongr (Equiv.refl D)) fun σ => ?_
+  refine Finset.card_equiv (eVar.symm.arrowCongr (Equiv.refl D)) fun _ => ?_
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  refine Eq.congr_left ?_
   rw [denseRelabel, eval_relabel]
-  refine eval_congr fun v hv => ?_
-  have hidx : List.idxOf v F.distinctVars ∈ Finset.range F.numVars :=
-    (f ⟨v, List.mem_toFinset.mpr hv⟩).property
-  simp only [Function.comp_apply, List.mem_toFinset.mpr hv, hidx, dite_true]
-  rfl
+  exact Eq.congr_left (eval_congr fun v hv => by
+    have hmem := (f ⟨v, List.mem_toFinset.mpr hv⟩).property
+    simp only [Function.comp_apply, List.mem_toFinset.mpr hv, dite_true, Equiv.arrowCongr_apply,
+      Equiv.refl_apply, Equiv.symm_symm, eVar]
+    exact dite_eq_left hmem)
 
 /-- Dense variable relabeling preserves `CSP.modelCount`. -/
 @[simp]

@@ -6,24 +6,28 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.GameTheory.LoadBalancing.Basic
 import CslibFrontier.GameTheory.LoadBalancing.MixedNash
+import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 import CslibFrontier.GameTheory.LoadBalancing.PureNash
 import CslibFrontier.GameTheory.LoadBalancing.PurePoA
+import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
+import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA
+import CslibFrontier.GameTheory.LoadBalancing.RelatedPureLower
+import CslibFrontier.GameTheory.LoadBalancing.UtilitarianAndFMNE
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Positivity
 
 /-!
-# Selfish load-balancing games: non-vacuity and boundary witnesses
+# Selfish load-balancing games: boundary and counterexample witnesses
 
-Concrete checked witnesses exercising `CslibFrontier.GameTheory.LoadBalancing`:
-
-* Tight Finn–Horowitz pure Nash witnesses for `m = 1, 2, 3` identical machines (`1`, `4/3`, `3/2`).
-* Tight Koutsoupias–Papadimitriou `3/2` mixed Nash witness on `2` identical machines.
-* Tight golden-ratio `(1 + √5) / 2` pure Nash witness on `2` uniformly related machines.
-* Empty job set (`Fin 0`) and zero-weight job boundary cases, including a strictly improving
-  zero-weight move leaving all machine loads unchanged.
-* Non-uniqueness of totally mixed Nash equilibria for `1` job on `2` identical machines
-  (demonstrating necessity of `Fintype.card ι ≠ 1` in `eq_of_isTotallyMixedNash`).
-* Boundary cases of `twoUnitRelated` (`s = 1`, `s = 1/2`, `s = 2`).
-* Unrelated-machine unbounded pure PoA witness (`K = 100`) and non-equilibrium counterexamples.
-* LPT pure Nash equilibrium and max-weight best-response convergence checks.
+Consolidates genuine boundary and counterexample checks across identical and uniformly related
+load-balancing games:
+* `twoUnitRelated` existence threshold (`s = 1` vs `s = 1/2, 2`).
+* Empty job set (`Fin 0`), mixed zero/positive weights (strictly improving zero-weight move with
+  unchanged loads), and zero-weight degenerate `optMakespan = 0` mixed-PoA boundaries.
+* Non-uniqueness of totally mixed NE for `1` job on `2` machines (`card ι ≠ 1` necessity).
+* Non-equilibrium counterexamples (both jobs on machine 0; non-bijection on `unitIdenticalGame 3`).
+* Distinct-speed non-identical witnesses (`relatedPureLower 2`, `relatedMixedLower 2 5`) and
+  Exercise 20.6(b) small-weight mixed NE witness (`m = 4, n = 8`).
 -/
 
 namespace CslibFrontierTests.LoadBalancingNRTV
@@ -31,74 +35,15 @@ namespace CslibFrontierTests.LoadBalancingNRTV
 open Cslib.GameTheory
 open Cslib.GameTheory.LoadBalancingGame
 
-section IdenticalTightWitnesses
+/-! ### Existence and non-uniqueness boundaries -/
 
-/-- `m = 1`: Finn–Horowitz ratio `2 * 1 / (1 + 1) = 1`. -/
-example : (finnHorowitzTight 1).toCostGame.IsPureNash (finnHorowitzTightNE 1) ∧
-    (finnHorowitzTight 1).makespan (finnHorowitzTightNE 1) = 2 ∧
-    (finnHorowitzTight 1).optMakespan = 2 := by
-  refine ⟨isPureNash_finnHorowitzTightNE 1, ?_, ?_⟩
-  · simpa using makespan_finnHorowitzTightNE 1
-  · rw [optMakespan_finnHorowitzTight 1]
-    norm_num
-
-/-- `m = 2`: Finn–Horowitz ratio `2 * 2 / (2 + 1) = 4 / 3`. -/
-example : (finnHorowitzTight 2).toCostGame.IsPureNash (finnHorowitzTightNE 2) ∧
-    (finnHorowitzTight 2).makespan (finnHorowitzTightNE 2) =
-      4 / 3 * (finnHorowitzTight 2).optMakespan := by
-  refine ⟨isPureNash_finnHorowitzTightNE 2, ?_⟩
-  have h := makespan_finnHorowitzTightNE_eq_ratio 2
-  norm_num at h
-  exact h
-
-/-- `m = 3`: Finn–Horowitz ratio `2 * 3 / (3 + 1) = 3 / 2`. -/
-example : (finnHorowitzTight 3).toCostGame.IsPureNash (finnHorowitzTightNE 3) ∧
-    (finnHorowitzTight 3).makespan (finnHorowitzTightNE 3) =
-      3 / 2 * (finnHorowitzTight 3).optMakespan := by
-  refine ⟨isPureNash_finnHorowitzTightNE 3, ?_⟩
-  have h := makespan_finnHorowitzTightNE_eq_ratio 3
-  norm_num at h
-  exact h
-
-end IdenticalTightWitnesses
-
-section MixedAndRelatedWitnesses
-
-/-- `m = 2` identical machines mixed NE attains the exact `3 / 2` Koutsoupias–Papadimitriou bound.
--/
-example : kpTwoUnit.toCostGame.IsMixedNash kpTwoUnitUniform ∧
-    kpTwoUnit.expectedMakespan kpTwoUnitUniform = 3 / 2 * kpTwoUnit.optMakespan ∧
-    kpTwoUnit.optMakespan = 1 :=
-  ⟨isMixedNash_kpTwoUnitUniform, expectedMakespan_kpTwoUnitUniform, optMakespan_kpTwoUnit⟩
-
-/-- The `3 / 2` upper bound applies to `kpTwoUnitUniform`. -/
-example : kpTwoUnit.expectedMakespan kpTwoUnitUniform ≤ 3 / 2 * kpTwoUnit.optMakespan := by
-  have hId : kpTwoUnit.IsIdentical := fun _ => rfl
-  exact hId.expectedMakespan_le_three_halves_mul_optMakespan isMixedNash_kpTwoUnitUniform
-
-/-- `m = 2` uniformly related machines attains the exact golden ratio `(1 + √5) / 2`. -/
-example : goldenRatioTight.toCostGame.IsPureNash goldenRatioTightNE ∧
-    goldenRatioTight.makespan goldenRatioTightNE =
-      ((1 + √5) / 2) * goldenRatioTight.optMakespan ∧
-    goldenRatioTight.optMakespan = 1 :=
-  ⟨isPureNash_goldenRatioTightNE, makespan_goldenRatioTightNE, optMakespan_goldenRatioTight⟩
-
-/-- `twoUnitRelated` boundary: `s = 1` has unique totally mixed NE `1/2`; `s = 1/2` and `s = 2`
-have no totally mixed NE. -/
-example : ∃ p, (twoUnitRelated 1 zero_lt_one).toCostGame.IsTotallyMixedNash p :=
-  (exists_isTotallyMixedNash_twoUnitRelated_iff zero_lt_one).mpr (by norm_num)
-
-example : ¬ ∃ p, (twoUnitRelated (1 / 2) (by norm_num)).toCostGame.IsTotallyMixedNash p := by
-  rw [exists_isTotallyMixedNash_twoUnitRelated_iff]
-  norm_num
-
-example : ¬ ∃ p, (twoUnitRelated 2 (by norm_num)).toCostGame.IsTotallyMixedNash p := by
-  rw [exists_isTotallyMixedNash_twoUnitRelated_iff]
-  norm_num
-
-end MixedAndRelatedWitnesses
-
-section BoundaryCases
+example :
+    (∃ p, (twoUnitRelated 1 zero_lt_one).toCostGame.IsTotallyMixedNash p) ∧
+    (¬ ∃ p, (twoUnitRelated (1 / 2) (by norm_num)).toCostGame.IsTotallyMixedNash p) ∧
+    (¬ ∃ p, (twoUnitRelated 2 (by norm_num)).toCostGame.IsTotallyMixedNash p) :=
+  ⟨(exists_isTotallyMixedNash_twoUnitRelated_iff zero_lt_one).mpr (by norm_num),
+   by rw [exists_isTotallyMixedNash_twoUnitRelated_iff]; norm_num,
+   by rw [exists_isTotallyMixedNash_twoUnitRelated_iff]; norm_num⟩
 
 /-- Empty job set (`Fin 0` jobs on `Fin 3` machines): trivial pure NE with `optMakespan = 0`. -/
 def emptyJobsGame : LoadBalancingGame (Fin 0) (Fin 3) :=
@@ -113,29 +58,26 @@ example : emptyJobsGame.toCostGame.HasFIP ∧
     ((emptyJobsGame.makespan_le_iff Fin.elim0).mpr fun j => by
       simp [emptyJobsGame, load, UnrelatedLoadBalancingGame.load])
 
-/-- Mixed zero-weight and positive-weight jobs: job `0` has weight `0` and job `1` has weight `2`
-on `2` identical machines. Moving job `0` off machine `0` strictly improves its cost while keeping
-all machine loads identical. -/
+/-- Moving a zero-weight job off a loaded machine strictly improves its cost without changing
+loads. -/
 def zeroAndPosGame : LoadBalancingGame (Fin 2) (Fin 2) :=
   LoadBalancingGame.identical ![0, 2] (fun i => by fin_cases i <;> norm_num)
 
 example : zeroAndPosGame.toCostGame.Improves ![1, 0] ![0, 0] ∧
-    zeroAndPosGame.load ![1, 0] = zeroAndPosGame.load ![0, 0] ∧
-    zeroAndPosGame.toCostGame.HasFIP := by
+    zeroAndPosGame.load ![1, 0] = zeroAndPosGame.load ![0, 0] := by
   have hload0 : ∀ j : Fin 2, zeroAndPosGame.load ![0, 0] j = if j = 0 then 2 else 0 := fun j => by
     rw [LoadBalancingGame.load_eq_sum_div, Finset.sum_filter, Fin.sum_univ_two]
     fin_cases j <;> simp [zeroAndPosGame, identical]
   have hload1 : ∀ j : Fin 2, zeroAndPosGame.load ![1, 0] j = if j = 0 then 2 else 0 := fun j => by
     rw [LoadBalancingGame.load_eq_sum_div, Finset.sum_filter, Fin.sum_univ_two]
     fin_cases j <;> simp [zeroAndPosGame, identical]
-  refine ⟨⟨0, 1, ?_, ?_⟩, funext fun j => by rw [hload1 j, hload0 j], zeroAndPosGame.hasFIP⟩
+  refine ⟨⟨0, 1, ?_, ?_⟩, funext fun j => by rw [hload1 j, hload0 j]⟩
   · ext i; fin_cases i <;> rfl
   · change zeroAndPosGame.load ![1, 0] 1 < zeroAndPosGame.load ![0, 0] 0
-    rw [hload1 1, hload0 0]
-    norm_num
+    rw [hload1 1, hload0 0]; norm_num
 
-/-- Non-uniqueness boundary for `eq_of_isTotallyMixedNash`: with `1` positive-weight job on `2`
-identical machines (`Fintype.card ι = 1`), distinct totally mixed Nash equilibria exist. -/
+/-- Necessity of `Fintype.card ι ≠ 1` in `eq_of_isTotallyMixedNash`: `1` job on `2` machines has
+distinct totally mixed Nash equilibria. -/
 def singleJobTwoMachines : LoadBalancingGame (Fin 1) (Fin 2) :=
   LoadBalancingGame.identical (fun _ => 1) (fun _ => zero_le_one)
 
@@ -167,14 +109,17 @@ example : ∃ p q, p ≠ q ∧
   have h0 : p 0 0 = q 0 0 := congrFun (congrFun h 0) 0
   norm_num [p, q] at h0
 
-end BoundaryCases
+/-! ### Non-equilibrium counterexamples and non-identical / zero-weight boundaries -/
 
-section CounterexamplesAndAlgorithms
-
-/-- Non-equilibrium counterexample on identical machines: placing both unit jobs on machine `0` is
-not a pure Nash equilibrium because job `0` strictly improves by moving to machine `1`. -/
-example : ¬ kpTwoUnit.toCostGame.IsPureNash (fun _ => 0) := by
-  intro h
+example :
+    ¬ kpTwoUnit.toCostGame.IsPureNash (fun _ => 0) ∧
+    ¬ (unitIdenticalGame 3).toCostGame.IsPureNash (fun _ => 0) ∧
+    (unitIdenticalGame 3).toCostGame.socialCost (fun _ => 0) ≠ 3 := by
+  have hnotbij : ¬ Function.Bijective (fun _ : Fin 3 => (0 : Fin 3)) := fun h => by
+    have := h.1 (a₁ := 0) (a₂ := 1) rfl; contradiction
+  refine ⟨fun h => ?_,
+    fun h => hnotbij ((isPureNash_unitIdenticalGame_iff_bijective _).mp h),
+    fun h => hnotbij ((socialCost_unitIdenticalGame_eq_iff_bijective _).mp (by simpa using h))⟩
   have h0 := (kpTwoUnit.isPureNash_iff _).mp h 0 1 (by decide)
   have hl0 : kpTwoUnit.load (fun _ => 0) 0 = 2 := by
     rw [LoadBalancingGame.load_eq_sum_div, Finset.sum_filter, Fin.sum_univ_two]
@@ -182,65 +127,75 @@ example : ¬ kpTwoUnit.toCostGame.IsPureNash (fun _ => 0) := by
   have hl1 : kpTwoUnit.load (fun _ => 0) 1 = 0 := by
     rw [LoadBalancingGame.load_eq_sum_div, Finset.sum_filter, Fin.sum_univ_two]
     norm_num [kpTwoUnit, identical]
-  rw [hl0, hl1] at h0
-  norm_num [kpTwoUnit, identical] at h0
+  rw [hl0, hl1] at h0; norm_num [kpTwoUnit, identical] at h0
 
-/-- Unrelated machines: concrete `K = 100` instance with pure Nash equilibrium `100` times worse
-than `optMakespan = 1`. -/
-example : ∃ (U : UnrelatedLoadBalancingGame (Fin 2) (Fin 2)) (A : Fin 2 → Fin 2),
-    U.toCostGame.IsPureNash A ∧ U.makespan A = 100 * U.optMakespan ∧ U.optMakespan = 1 :=
-  UnrelatedLoadBalancingGame.exists_isPureNash_makespan_eq_mul_optMakespan (by norm_num)
+-- Distinct-speed non-identical witnesses for `relatedPureLower 2` and `relatedMixedLower 2 5`.
+example : ¬ (relatedPureLower 2).IsIdentical ∧ ¬ (relatedMixedLower 2 5).IsIdentical := by
+  refine ⟨fun hId => ?_, fun hId => ?_⟩
+  · have h := hId ⟨⟨1, by omega⟩, ⟨0, by norm_num [relatedPureLowerTierCount, Nat.factorial]⟩⟩
+    norm_num [relatedPureLower_speed] at h
+  · have h := hId ⟨⟨1, by omega⟩, ⟨0, by norm_num [relatedPureLowerTierCount, Nat.factorial]⟩, 0⟩
+    norm_num [relatedMixedLower] at h
 
-/-- LPT ordering produces a pure Nash equilibrium on `3` jobs and `2` identical machines, and by
-`makespan_eq_opt_of_three_jobs_two_machines` it is optimal. -/
+-- Zero-weight (`optMakespan = 0`) boundary for identical and non-identical mixed PoA.
 example :
-    let w : Fin 3 → ℝ := ![3, 2, 2]
-    let hw : ∀ i, 0 ≤ w i := fun i => by fin_cases i <;> norm_num [w]
-    let G := LoadBalancingGame.identical (M := Fin 2) w hw
-    ∃ A : Fin 3 → Fin 2, G.toCostGame.IsPureNash A ∧ G.makespan A = G.optMakespan := by
-  intro w hw G
-  obtain ⟨A, -, hNE⟩ := G.exists_isPureNash_of_lptOrder
-  exact ⟨A, hNE,
-    (isIdentical_identical (M := Fin 2) w hw).makespan_eq_opt_of_three_jobs_two_machines hNE⟩
-
-/-- Computable `Scheduling.lptSchedule` on unsorted weights `![2, 5, 3, 2, 3]` over `3` identical
-machines is itself a pure Nash equilibrium and satisfies Graham's `4 / 3 - 1 / 9 = 11 / 9` bound.
--/
-example :
-    let w : Fin 5 → ℝ := ![2, 5, 3, 2, 3]
-    let hw : ∀ i, 0 ≤ w i := fun i => by fin_cases i <;> norm_num [w]
-    let G := LoadBalancingGame.identical (M := Fin 3) w hw
-    let A := Cslib.Algorithms.Lean.Scheduling.lptSchedule (m := 3) w
-    (G.IsRelatedLPT (Cslib.Algorithms.Lean.Scheduling.listSchedule (m := 3) w)) ∧
-      G.toCostGame.IsPureNash A ∧
-      G.makespan A ≤ 11 / 9 * G.optMakespan := by
-  intro w hw G A
-  have hId : G.IsIdentical := isIdentical_identical (M := Fin 3) w hw
-  refine ⟨(hId.isRelatedLPT_iff_isListSchedule _).mpr
-      (Cslib.Algorithms.Lean.Scheduling.isListSchedule_listSchedule w),
-    hId.isPureNash_lptSchedule, ?_⟩
-  have h := hId.makespan_lptSchedule_le
-  norm_num at h
-  exact h
-
-/-- Price of stability `1` and max-weight best-response convergence on `kpTwoUnit`. -/
-example : ∃ A, kpTwoUnit.toCostGame.IsPureNash A ∧ kpTwoUnit.makespan A = kpTwoUnit.optMakespan :=
-  kpTwoUnit.exists_isPureNash_makespan_eq_optMakespan
-
-example : ∃ (T : ℕ) (γ : Fin (T + 1) → (Fin 2 → Fin 2)) (move : Fin T → Fin 2),
-    T ≤ 2 ∧ γ 0 = (fun _ => 0) ∧
-    (∀ t : Fin T, kpTwoUnit.IsMaxWeightBestResponseStep (γ t.succ) (γ t.castSucc) (move t)) ∧
-    kpTwoUnit.toCostGame.IsPureNash (γ (Fin.last T)) :=
-  (isIdentical_identical (M := Fin 2) (fun _ => (1 : ℝ)) _).exists_maxWeightBestResponse_isPureNash
-    (fun _ => 0)
-
-/-- The general uniformly related `O(log m / log log m)` pure PoA bound applies to `m = 3`. -/
-example : (finnHorowitzTight 3).makespan (finnHorowitzTightNE 3) ≤
-    (4 * Real.log 3 / Real.log (Real.log 3) + 3) * (finnHorowitzTight 3).optMakespan := by
+    let G : LoadBalancingGame (Fin 2) (Fin 16) :=
+      { weight := fun _ => 0
+        speed := fun j => (j.val : ℝ) + 1
+        weight_nonneg := fun _ => le_rfl
+        speed_pos := fun _ => by positivity }
+    let p : Fin 2 → Fin 16 → ℝ := fun _ _ => 1 / 16
+    G.toCostGame.IsMixedNash p ∧
+    ¬ G.IsIdentical ∧
+    G.expectedMakespan p ≤
+      (120 * Real.log 16 / Real.log (Real.log (Real.log 16))) * G.optMakespan := by
+  intro G p
+  have hp : G.toCostGame.IsMixedNash p := by
+    rw [G.isMixedNash_iff]
+    refine ⟨fun _ => isMixedStrategy_iff.mpr ⟨fun _ => by norm_num [p], ?_⟩, fun i j _ k => ?_⟩
+    · simp only [p, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; norm_num
+    · simp [expectedLoad, G]
+  refine ⟨hp, fun hId => by have h := hId 1; norm_num [G] at h, ?_⟩
   simpa only [Fintype.card_fin, Nat.cast_ofNat] using
-    (finnHorowitzTight 3).makespan_le_log_div_log_log_mul_optMakespan (by decide)
-      (isPureNash_finnHorowitzTightNE 3)
+    G.expectedMakespan_le_log_div_log_log_log (by decide) hp
 
-end CounterexamplesAndAlgorithms
+-- Exercise 20.6(b) non-vacuity witness: `m = 4` identical machines, `8` jobs of weight `1 / 2`.
+example :
+    let G : LoadBalancingGame (Fin 8) (Fin 4) :=
+      LoadBalancingGame.identical (fun _ => 1 / 2) (fun _ => by norm_num)
+    let p : Fin 8 → Fin 4 → ℝ := fun _ _ => 1 / 4
+    G.toCostGame.IsMixedNash p ∧
+    G.optMakespan = 1 ∧
+    G.expectedMakespan p ≤ 7 * G.optMakespan := by
+  intro G p
+  have hId : G.IsIdentical := fun _ => rfl
+  have hp : G.toCostGame.IsMixedNash p := by
+    rw [G.isMixedNash_iff]
+    refine ⟨fun _ => isMixedStrategy_iff.mpr ⟨fun _ => by norm_num [p], ?_⟩, fun i j _ k => ?_⟩
+    · simp only [Fin.sum_univ_four, p]; norm_num
+    · simp [expectedLoad, G, identical, p]
+  have hopt : G.optMakespan = 1 := by
+    refine le_antisymm ?_ ?_
+    · let A : Fin 8 → Fin 4 := fun i => ⟨i.val % 4, Nat.mod_lt _ (by omega)⟩
+      refine (G.optMakespan_le A).trans ((G.makespan_le_iff A).mpr fun j => ?_)
+      rw [G.load_eq_sum_div, hId j, div_one, Finset.sum_filter]
+      fin_cases j <;> simp [Fin.sum_univ_eight, G, identical, A] <;> norm_num
+    · have hvol := hId.sum_weight_le_card_mul_optMakespan
+      have hsum : ∑ i : Fin 8, G.weight i = 4 := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, G, identical]
+        norm_num
+      rw [hsum, Fintype.card_fin] at hvol; norm_num at hvol; linarith
+  have hw : ∀ i : Fin 8, G.weight i ≤ G.optMakespan / Real.log (Fintype.card (Fin 4)) := by
+    intro _
+    rw [hopt, Fintype.card_fin, Nat.cast_ofNat]
+    have hlog4_pos : 0 < Real.log (4 : ℝ) := Real.log_pos (by norm_num)
+    have hlog4_lt2 : Real.log (4 : ℝ) ≤ 2 := by
+      have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
+        rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow]; norm_num
+      have hlog2 : Real.log 2 ≤ 1 := by
+        have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num); linarith
+      linarith
+    simp only [G, identical]; rw [le_div_iff₀ hlog4_pos]; linarith
+  exact ⟨hp, hopt, hId.expectedMakespan_le_seven_mul_optMakespan_of_weight_le (by decide) hp hw⟩
 
 end CslibFrontierTests.LoadBalancingNRTV

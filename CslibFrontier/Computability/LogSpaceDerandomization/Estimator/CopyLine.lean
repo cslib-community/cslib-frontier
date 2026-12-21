@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
-import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -40,7 +38,8 @@ a weight of the parent of the source. The symbols move to the suffixes of the ma
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.LogSpaceEstimation NormalizedMoments HierarchyBase
 open scoped BigOperators
@@ -88,7 +87,6 @@ theorem sum_parent_le (i : Fin (HP.m + 1)) (t : Fin J) (k : ℕ) (st : List (ZMo
   rw [hsym] at h
   exact mem_filter.mpr ⟨mem_univ _, h⟩
 
-open Classical in
 variable (HP) in
 /-- The copy of the table `T` with the weight `w`, at the symbols `i` and `j`. -/
 @[expose] noncomputable def copyTable (i j : Fin (HP.m + 1)) (w : Environment P J → ZMod P → ℝ)
@@ -230,4 +228,4 @@ theorem conditionalTableMean_copyTable {i j : Fin (HP.m + 1)} {s t : Fin J} {ks 
     rw [← h.1, ← h.2, retainedMask_parent, retainedMask_parent]
   · exact expect_const_zero _
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

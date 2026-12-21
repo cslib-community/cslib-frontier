@@ -137,7 +137,7 @@ theorem rsaHalfGame_eq (gen : RSAGen) (predictor : RSAPredictor) (n : ℕ) :
 /-- A half predictor as a least-significant-bit predictor: on `y`, ask the half predictor `H`
 about `y * ((N + 1) / 2) ^ e % N`, which is the RSA image of half the preimage of `y` modulo
 odd `N`. -/
-def halfToLSBPredictor (H : RSAPredictor) : RSAPredictor := fun n pk y =>
+@[expose] def halfToLSBPredictor (H : RSAPredictor) : RSAPredictor := fun n pk y =>
   H n pk ⟨y * ((pk.N + 1) / 2) ^ pk.e % pk.N, Nat.mod_lt _ y.pos⟩
 
 /-- **Where the inverter asks the half oracle.** For odd `N`, `lsbInverter (halfToLSBPredictor H)`

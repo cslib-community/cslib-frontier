@@ -19,20 +19,22 @@ The interpolant agrees with those rows and columns. A disagreement elsewhere sup
 nonsingular minor, so a selection reaching the matrix rank reconstructs the entire matrix.
 Its total sum needs only the selected row and column sums and the inverse of the small minor.
 
-`Matrix.crossResidualNumerator` is a bordered determinant over any commutative ring. Over a
-field, it is the interpolation error multiplied by the selected determinant. Consequently an
-integer matrix admits a division-free discrepancy test, including at the empty selection.
+`Cslib.ForMathlib.Matrix.crossResidualNumerator` is a bordered determinant over any commutative
+ring. Over a field, it is the interpolation error multiplied by the selected determinant.
+Consequently an integer matrix admits a division-free discrepancy test, including at the empty
+selection.
 
 These are standard exact cross-interpolation identities, obtained from the Schur-complement
 identity in `Matrix.det_border`; no algorithmic running-time claim is made here.
 
 ## Main results
 
-* `Matrix.rank_lt_of_ne_crossInterpolation`: a discrepancy certifies that the selected minor
-  has not reached the full rank.
-* `Matrix.crossInterpolation_eq_of_rank_le`: a nonsingular minor of the full rank reconstructs
-  the matrix.
-* `Matrix.sum_crossInterpolation`: contract the interpolant using selected marginals.
+* `Cslib.ForMathlib.Matrix.rank_lt_of_ne_crossInterpolation`: a discrepancy certifies that the
+  selected minor has not reached the full rank.
+* `Cslib.ForMathlib.Matrix.crossInterpolation_eq_of_rank_le`: a nonsingular minor of the full rank
+  reconstructs the matrix.
+* `Cslib.ForMathlib.Matrix.sum_crossInterpolation`: contract the interpolant using selected
+  marginals.
 
 ## References
 
@@ -41,9 +43,10 @@ identity in `Matrix.det_border`; no algorithmic running-time claim is made here.
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open scoped Matrix BigOperators
+open _root_.Matrix
+open scoped _root_.Matrix BigOperators
 
 variable {m n : Type*} {k : ℕ}
 
@@ -107,19 +110,12 @@ theorem rank_lt_of_ne_crossInterpolation [Finite n] {A : Matrix m n K}
     {rows : Fin k → m} {cols : Fin k → n}
     (hdet : (A.submatrix rows cols).det ≠ 0) {i : m} {j : n}
     (hne : A i j ≠ crossInterpolation A rows cols i j) : k < A.rank := by
-  let rows' : Fin k ⊕ Unit → m := Sum.elim rows fun _ => i
-  let cols' : Fin k ⊕ Unit → n := Sum.elim cols fun _ => j
-  have hborder : A.submatrix rows' cols' =
-      border (A.submatrix rows cols) (fun a => A (rows a) j)
-        (fun a => A i (cols a)) (A i j) := by
-    ext (a | ⟨⟩) (b | ⟨⟩) <;> rfl
-  have hnew : (A.submatrix rows' cols').det ≠ 0 := by
-    rw [hborder]
+  have hnew : (A.submatrix (Fin.snoc rows i) (Fin.snoc cols j)).det ≠ 0 := by
+    rw [det_snoc_eq_det_border]
     exact (crossResidualNumerator_ne_zero_iff hdet i j).mpr hne
-  have hle := rank_submatrix_le A rows' cols'
-  rw [rank_of_det_ne_zero hnew] at hle
-  have hs : k + 1 ≤ A.rank := by simpa using hle
-  exact Nat.lt_of_succ_le hs
+  have hle := rank_submatrix_le A (Fin.snoc rows i) (Fin.snoc cols j)
+  rw [rank_of_det_ne_zero hnew, Fintype.card_fin] at hle
+  exact hle
 
 /-- A nonsingular selected minor reaching the full matrix rank gives exact reconstruction. -/
 theorem crossInterpolation_eq_of_rank_le [Finite n] {A : Matrix m n K}
@@ -149,4 +145,4 @@ theorem sum_crossInterpolation [Fintype m] [Fintype n] (A : Matrix m n K)
   simp only [sum_dotProduct, mulVec_sum, dotProduct_sum, crossInterpolation_apply]
   exact Finset.sum_comm
 
-end Matrix
+end Cslib.ForMathlib.Matrix

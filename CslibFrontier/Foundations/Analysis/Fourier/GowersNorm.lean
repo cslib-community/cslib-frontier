@@ -21,7 +21,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -213,6 +212,17 @@ theorem iterAddDeriv_const {V G : Type*} [AddCommMonoid V] [AddCommGroup G] {d :
   | succ d ih =>
     rw [iterAddDeriv_succ, ih]
     exact fwdDiff_const (h 0) (0 : G)
+
+/-- `iterAddDeriv` commutes with a single forward difference `fwdDiff a`. -/
+theorem iterAddDeriv_fwdDiff {V G : Type*} [AddCommMonoid V] [AddCommGroup G] :
+    ∀ {d : ℕ} (h : Fin d → V) (a : V) (f : V → G),
+      iterAddDeriv h (fwdDiff a f) = fwdDiff a (iterAddDeriv h f)
+  | 0, _, _, _ => rfl
+  | _ + 1, h, a, f => by
+    rw [iterAddDeriv_succ, iterAddDeriv_succ, iterAddDeriv_fwdDiff (fun i => h i.succ) a f]
+    funext x
+    simp only [fwdDiff, add_right_comm x (h 0) a]
+    exact sub_sub_sub_comm _ _ _ _
 
 /-- Multiplicative derivative `(Δ_h f)(x) = f(x + h) * conj(f(x))`. -/
 def mulDeriv {V : Type*} [Add V] (h : V) (f : V → ℂ) (x : V) : ℂ :=

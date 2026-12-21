@@ -271,8 +271,7 @@ private theorem fillContractRowProg_spec {w n ws k B_k : ℕ} (r x0 uFin : Fin n
       by_cases heq : c0.val = col
       · obtain rfl : c0 = colFin := Fin.ext heq
         dsimp only [colFin]
-        update_simp [nextAdjBase, nextCostBase]
-        exact ⟨rfl, rfl⟩
+        update_simp [nextAdjBase, nextCostBase] using ⟨rfl, rfl⟩
       · update_simp [nextAdjBase, nextCostBase]
         exact hcur c0 (by omega))
     fun _ _ ⟨_, hfr, hdone⟩ _ => ⟨hfr, fun col => hdone col col.isLt⟩

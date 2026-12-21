@@ -74,6 +74,17 @@ instance (arity : Rel → ℕ) (F : CSP Rel V) : Decidable (WellFormed arity F) 
     a ∈ relation arity sem R ↔ sem R (List.ofFn a) = true :=
   Iff.rfl
 
+/-- A satisfied exact-arity constraint witnesses that its relation is nonempty. -/
+theorem relation_nonempty_of_eval {D : Type*} {arity : Rel → ℕ} {sem : Rel → List D → Bool}
+    {c : Constraint Rel V} (hc : c.scope.length = arity c.rel) {σ : V → D}
+    (hσ : c.eval sem σ = true) : (relation arity sem c.rel).Nonempty := by
+  refine ⟨fun i => σ (c.scope[i.val]'(hc.symm ▸ i.isLt)), ?_⟩
+  rw [mem_relation_iff]
+  have hof : (List.ofFn fun i : Fin (arity c.rel) =>
+      σ (c.scope[i.val]'(hc.symm ▸ i.isLt))) = c.scope.map σ :=
+    List.ext_getElem (by simp [hc]) fun j hj _ => by simp
+  simpa only [hof, Constraint.eval] using hσ
+
 /-- The Boolean (`D = Bool`) specialization of `CSP.relation`. -/
 abbrev booleanRelation (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) (R : Rel) :
     Set (Fin (arity R) → Bool) :=

@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Width
 -- Compiled `Code.eval` runs below use the fast interpreter.
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 

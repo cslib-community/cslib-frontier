@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 import CslibFrontier.Foundations.Data.BitString.Propagation
 import CslibFrontier.Tactic.FirstOrder.Simp
-import Mathlib.Data.Nat.Basic
 
 /-!
 # Canonical addition from order and BIT
@@ -42,7 +41,7 @@ supplied in `Ordered.FullTuple.Composition`.
   propagation characterization.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 

@@ -8,22 +8,28 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
-import Mathlib.Algebra.Order.Ring.Rat
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete tests for `CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap`
 
 Exercises:
-1. Kernel evaluation (`decide +kernel`) of Murty's smallest-index rule (`bardRule`),
-   most-negative rule (`mostNegativeRule`, including Murty's original unscaled `α = 1` instance),
-   and Kostreva's all-switches block rule (`upperKostrevaBlockRun`) on `murtyLCP` over `ℚ` for
-   `n = 0, 1, 2, 3, 4`, confirming exact pivot counts `0, 1, 3, 7` versus `4` at `n = 4`, plus
-   `.stuck` reporting when a rule returns `none` at an infeasible basis.
+1. Kernel evaluation (`decide +kernel`) of principal and block pivoting on `murtyLCP` over `ℚ`:
+   Murty's smallest-index rule (`bardRule`) on `murtyLCP (2 : ℚ) n` for `n = 0, 1, 2, 3`
+   (`0, 1, 3, 7` pivots), the most-negative rule (`mostNegativeRule`) on `murtyLCP (2 : ℚ) 3`
+   and the unscaled `murtyLCP (1 : ℚ) 3` (`7` pivots), Kostreva's all-switches block rule
+   (`upperKostrevaBlockRun`) on `murtyLCP (2 : ℚ) 4` (`4` steps), and `.stuck` reporting when
+   an abstaining rule returns `none` at an infeasible basis on `murtyLCP (2 : ℚ) 2`.
 2. Kernel evaluation (`decide +kernel`) of Lemke's complementary pivot algorithm (`lemkeRun`,
    directly invoking `Dictionary.pivot` and `Dictionary.blandLeaving`) on `(murtyLCP 2 n, 1)` over
    `ℚ` for `n = 3, 4`, confirming exact pivot counts `8, 16`, exact intermediate
-   `z_0(k) = 2 ^ (n - 1) / k`, and recovery of the unique solution.
+   covering variable values `z₀ = 4 / k` for `k = 1, …, 7` at `n = 3` and `z₀ = 8 / 15`
+   at `f = 15` for `n = 4`, and recovery of the full solution vectors `z = (0, 0, 1)`,
+   `w = (4, 2, 0)` at `n = 3` and `z = (0, 0, 0, 1)`, `w = (8, 4, 2, 0)` (with auxiliary
+   covering variable `z₀ = 0`) at `n = 4`.
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
+4. Fidelity checks for weakened hypotheses, characteristic-`2` `lemkeConeVal_eq`, and guarded
+   `lemkeRun` / `lemkeRun_sound`.
 -/
 
 namespace CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
@@ -32,9 +38,10 @@ open Cslib.Algorithms.Lean.LCP Cslib.Algorithms.Lean.Simplex
 
 /-! ### 1. Kernel execution of principal pivoting and Kostreva block pivoting -/
 
--- Kernel check: Bard and most-negative rules take exact `2 ^ n - 1` pivots (`1, 3, 7, 15`),
--- Kostreva block pivoting takes exact `n` steps (`1, 2, 3, 4`), and an abstaining rule returns
--- `.stuck` at an infeasible basis on `murtyLCP (2 : ℚ) n`.
+-- Kernel check: `bardRule` takes exact `2 ^ n - 1` pivots (`0, 1, 3, 7`) on `murtyLCP (2 : ℚ) n`
+-- for `n = 0, 1, 2, 3`; `mostNegativeRule` takes `7` pivots on `murtyLCP (2 : ℚ) 3` and
+-- `murtyLCP (1 : ℚ) 3`; `upperKostrevaBlockRun` takes `4` steps on `murtyLCP (2 : ℚ) 4`; and an
+-- abstaining rule returns `.stuck` at an infeasible basis on `murtyLCP (2 : ℚ) 2`.
 example :
     let isSolved {n : ℕ} : PrincipalOutcome n → Bool
       | .solved _ => true
@@ -76,7 +83,7 @@ example :
 /-! ### 2. Kernel execution of Lemke's algorithm via `Dictionary.pivot` -/
 
 -- Kernel check: Lemke's algorithm on `(murtyLCP (2 : ℚ) 3, 1)` executes exact `8 = 2 ^ 3`
--- pivots with intermediate values `z_0(k) = 4 / k` for `k = 1, …, 7` and solves at `f = 8` with
+-- pivots with intermediate values `z₀ = 4 / k` for `k = 1, …, 7` and solves at `f = 8` with
 -- `z = (0, 0, 1)`, `w = (4, 2, 0)`.
 example :
     let tag (o : LemkeOutcome 3 ℚ) : Bool × ℚ :=
@@ -86,23 +93,50 @@ example :
       | .rayTermination _ _ => (false, -1)
     let L := murtyLCP (2 : ℚ) 3
     let d : Fin 3 → ℚ := fun _ => 1
+    let getZW (o : LemkeOutcome 3 ℚ) : Option (ℚ × ℚ × ℚ × ℚ × ℚ × ℚ) :=
+      match o with
+      | .solved D => some
+          (D.basicSolution (lemkeZVar ⟨0, by decide⟩),
+           D.basicSolution (lemkeZVar ⟨1, by decide⟩),
+           D.basicSolution (lemkeZVar ⟨2, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨0, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨1, by decide⟩),
+           D.basicSolution (lemkeWVar ⟨2, by decide⟩))
+      | _ => none
     (List.range 9).map (fun f => tag (lemkeRun L d f)) =
       [(false, 0), (false, 4), (false, 2), (false, 4 / 3), (false, 1),
-        (false, 4 / 5), (false, 2 / 3), (false, 4 / 7), (true, 0)] := by
+        (false, 4 / 5), (false, 2 / 3), (false, 4 / 7), (true, 0)] ∧
+    getZW (lemkeRun L d 8) = some (0, 0, 1, 4, 2, 0) := by
   decide +kernel
 
 -- Kernel check: Lemke's algorithm on `(murtyLCP (2 : ℚ) 4, 1)` exhausts fuel at `f = 15` with
--- `z_0 = 8 / 15` and solves at `f = 16` with `z_0 = 0`, `z_3 = 1`, `w_0 = 8`.
+-- intermediate covering variable `z₀ = 8 / 15` (`lemkeZ0Var 4`) and solves at `f = 16` with
+-- auxiliary covering variable `z₀ = 0` and solution vectors `z = (0, 0, 0, 1)`, `w = (8, 4, 2, 0)`.
 example :
     let L := murtyLCP (2 : ℚ) 4
     let d : Fin 4 → ℚ := fun _ => 1
     let z0At (o : LemkeOutcome 4 ℚ) : Bool × ℚ :=
       match o with
-      | .solved D => (true, D.basicSolution (lemkeWVar ⟨0, by decide⟩))
+      | .solved D => (true, D.basicSolution (lemkeZ0Var 4))
       | .outOfFuel D _ => (false, D.rhs (lemkeZ0Var 4))
       | .rayTermination _ _ => (false, -1)
-    z0At (lemkeRun L d 15) = (false, 8 / 15) ∧
-      z0At (lemkeRun L d 16) = (true, 8) := by
+    let getZW (o : LemkeOutcome 4 ℚ) : Option ((ℚ × ℚ × ℚ × ℚ) × (ℚ × ℚ × ℚ × ℚ)) :=
+      match o with
+      | .solved D => some
+          ((D.basicSolution (lemkeZVar ⟨0, by decide⟩),
+            D.basicSolution (lemkeZVar ⟨1, by decide⟩),
+            D.basicSolution (lemkeZVar ⟨2, by decide⟩),
+            D.basicSolution (lemkeZVar ⟨3, by decide⟩)),
+           (D.basicSolution (lemkeWVar ⟨0, by decide⟩),
+            D.basicSolution (lemkeWVar ⟨1, by decide⟩),
+            D.basicSolution (lemkeWVar ⟨2, by decide⟩),
+            D.basicSolution (lemkeWVar ⟨3, by decide⟩)))
+      | _ => none
+    let o15 := lemkeRun L d 15
+    let o16 := lemkeRun L d 16
+    z0At o15 = (false, 8 / 15) ∧
+    z0At o16 = (true, 0) ∧
+    getZW o16 = some ((0, 0, 0, 1), (8, 4, 2, 0)) := by
   decide +kernel
 
 /-! ### 3. External-module unfolding check -/
@@ -112,5 +146,43 @@ example :
     lemkeBasis 2 1 = {lemkeZ0Var 2, lemkeWVar 1} ∧
       lemkeBasis 2 2 = {lemkeZ0Var 2, lemkeZVar 0} := by
   decide
+
+/-! ### 4. Fidelity checks for weakened hypotheses and guarded `lemkeRun` -/
+
+-- `compW_compZ_murty_top` holds at `α = 0`, `lemkeConeVal_eq` holds in characteristic `2`
+-- (`ZMod 2`), `lemkeRun` rejects uncovered negative rows instead of returning `.solved`, and
+-- `lemkeRun_sound` certifies solved outputs.
+example :
+    compW (grayBasis 3 (2 ^ 3 - 1))
+        (upperBasicVal (murtyUpperMatrix (0 : ℚ) 3) (murtyScaledRhs (0 : ℚ) 3)
+          (grayBasis 3 (2 ^ 3 - 1))) =
+      (murtyUniqueSolution (K := ℚ) le_rfl 3).w ∧
+    (have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    upperBasicVal (murtyUpperMatrix (2 : ZMod 2) 2)
+        (fun j => murtyScaledRhs (2 : ZMod 2) 2 j + 1) (grayBasis 2 1) 0 =
+      (-KleeMinty.bitSign (K := ZMod 2) 1 0) *
+        ((2 : ZMod 2) ^ (2 - 1 - 0) - ((2 * (1 / 2 ^ (0 + 1)) + 1 : ℕ) : ZMod 2) * 1)) ∧
+    (∃ D e, lemkeRun ⟨(1 : Matrix (Fin 2) (Fin 2) ℚ), ![-1, -2]⟩ ![1, 0] 2 =
+        .rayTermination D e) ∧
+    (∃ D, lemkeRun (murtyLCP (2 : ℚ) 2) (fun _ => 1) 4 = .solved D ∧
+      ∃ s : LCPSolution (murtyLCP (2 : ℚ) 2),
+        ∀ i : Fin 2,
+          s.w i = D.basicSolution (lemkeWVar i) ∧
+          s.z i = D.basicSolution (lemkeZVar i) ∧
+          s.z i = ((murtyUniqueSolution (K := ℚ) (α := 2) (by norm_num) 2).z i)) := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  refine ⟨(compW_compZ_murty_top (K := ℚ) le_rfl 3).1,
+    lemkeConeVal_eq (K := ZMod 2) (by decide : 1 < 2 ^ 2) 1 0,
+    ⟨lemkeInitDict ⟨(1 : Matrix (Fin 2) (Fin 2) ℚ), ![-1, -2]⟩ ![1, 0], lemkeZ0Var 2, ?_⟩, ?_⟩
+  · have hneg : ¬ ∀ i : Fin 2, (0 : ℚ) ≤ ![-1, -2] i := by decide
+    have hbad :
+        ¬ ∀ i : Fin 2, (0 : ℚ) ≤ ![1, 0] i ∧ (![-1, -2] i < 0 → (0 : ℚ) < ![1, 0] i) := by
+      decide
+    simp only [lemkeRun, hneg, ↓reduceIte]
+    split_ifs <;> first | rfl | contradiction
+  · obtain ⟨D, hsol, _, _, _, hz⟩ :=
+      (lemkeRun_murty_exact (K := ℚ) (n := 2) (by omega) 4).2 (by omega)
+    obtain ⟨s, hsw, hsz⟩ := lemkeRun_sound hsol
+    exact ⟨D, hsol, s, fun i => ⟨hsw i, hsz i, (hsz i).trans (hz i).2⟩⟩
 
 end CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap

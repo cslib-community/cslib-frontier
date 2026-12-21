@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.Logics.FirstOrder.Encoding.Power
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -162,7 +163,8 @@ private theorem delimit_true_iff (w : List Bool) (p : ℕ) :
     have hp := (List.getElem?_eq_some_iff.mp h).choose
     rw [length_delimit] at hp
     have hne : p ≠ 2 * w.length := fun he => by
-      rw [he, getElem?_delimit_two_mul_length] at h; contradiction
+      rw [he, getElem?_delimit_two_mul_length] at h
+      contradiction
     have hj : p / 2 < w.length := by omega
     refine ⟨p / 2, hj, ?_⟩
     rcases Nat.mod_two_eq_zero_or_one p with hm | hm
@@ -208,8 +210,8 @@ private theorem realize_prefixEnd {a : EncodedStructure} (ha : v.WellFormed a)
       RelMap (L := v.inputLanguage) (Sum.inl v.powerLt) x ↔ x 0 < x 1 := Iff.rfl
   induction m generalizing α with
   | zero =>
-    have hn : a.1 < B := (card_le_length_encStructure a).trans_lt hB
-    rw [prefixEnd, realize_frameEnd _ _ _ _ a.1 hn hlt (fun _ => Iff.rfl)]
+    have hn : a.card < B := (card_le_length_encStructure a).trans_lt hB
+    rw [prefixEnd, realize_frameEnd _ _ _ _ a.card hn hlt (fun _ => Iff.rfl)]
     fo_simp [Nat.zero_add, encStructurePrefix_zero, length_delimit, encUnary_apply,
       List.length_replicate]
   | succ m ih =>
@@ -221,7 +223,9 @@ private theorem realize_prefixEnd {a : EncodedStructure} (ha : v.WellFormed a)
     rw [hi, v.encStructurePrefix_succ, List.length_append, length_delimit] at hs
     have hlen : (v.table a (v.symbol i)).length < B := by omega
     have hdom (j : Fin B) : (v.tableDomain i).Realize ![j] ↔
-        j.val < (v.table a (v.symbol i)).length := by rw [ha.length_table]; exact Iff.rfl
+        j.val < (v.table a (v.symbol i)).length := by
+      rw [ha.length_table]
+      exact Iff.rfl
     fo_simp [prefixEnd, dite_eq_left hm']
     constructor
     · rintro ⟨u, hu, hf⟩
@@ -260,15 +264,16 @@ private theorem realize_prefixBit {a : EncodedStructure} (ha : v.WellFormed a)
   let _ := v.powerStructure a B
   induction m generalizing α with
   | zero =>
-    have hdom (j : Fin B) : v.elementDomain.Realize ![j] ↔ j.val < (encUnary a.1).length := by
-      simp only [encUnary_apply, List.length_replicate]; rfl
-    have hbit (j : Fin B) (hj : j.val < (encUnary a.1).length) :
+    have hdom (j : Fin B) : v.elementDomain.Realize ![j] ↔ j.val < (encUnary a.card).length := by
+      simp only [encUnary_apply, List.length_replicate]
+      rfl
+    have hbit (j : Fin B) (hj : j.val < (encUnary a.card).length) :
         (⊤ : v.inputLanguage.Formula (Fin 1)).Realize ![j] ↔
-          (encUnary a.1)[j.val]? = some true := by
+          (encUnary a.card)[j.val]? = some true := by
       fo_simp [encUnary_apply, List.getElem?_replicate,
-        ite_eq_left (by simpa using hj : j.val < a.1)]
+        ite_eq_left (by simpa using hj : j.val < a.card)]
     have hf := realize_frameBit v.elementDomain ⊤ (zero v.powerLanguage) pos env
-      (encUnary a.1) hdom hbit
+      (encUnary a.card) hdom hbit
     fo_simp [Nat.zero_add] at hf
     simpa only [prefixBit, encStructurePrefix_zero] using
       hf.trans (delimit_true_iff _ _).symm
@@ -278,10 +283,12 @@ private theorem realize_prefixBit {a : EncodedStructure} (ha : v.WellFormed a)
     have hi : m + 1 = i.val + 1 := rfl
     have hp := v.prefix_length_lt ha hB (Nat.le_of_lt hm')
     have hdom (j : Fin B) : (v.tableDomain i).Realize ![j] ↔
-        j.val < (v.table a (v.symbol i)).length := by rw [ha.length_table]; exact Iff.rfl
+        j.val < (v.table a (v.symbol i)).length := by
+      rw [ha.length_table]
+      exact Iff.rfl
     have hbit (j : Fin B) (hj : j.val < (v.table a (v.symbol i)).length) :
         (v.tableBit i).Realize ![j] ↔ (v.table a (v.symbol i))[j.val]? = some true := by
-      change (j.val < a.1 ^ (v.symbol i).1 ∧
+      change (j.val < a.card ^ (v.symbol i).1 ∧
         (v.table a (v.symbol i)).getD j.val false = true) ↔ _
       simp [← ha.length_table, hj]
     fo_simp [prefixBit, dite_eq_left hm']

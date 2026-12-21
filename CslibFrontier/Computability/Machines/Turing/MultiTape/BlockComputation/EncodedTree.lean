@@ -70,8 +70,7 @@ theorem decode_eval_encodedTree_eq_none_iff (machine : MultiTapePTM k Bool State
 
 /-- Only a halted view with exactly the accepting output is accepting. -/
 @[expose] def acceptingView (v : View k State b) : Bool :=
-  let ((state, _, track), _) := v
-  state.isNone && decide (track = OutputSummary.accept)
+  v.control.state.isNone && decide (v.control.track = OutputSummary.accept)
 
 /-- The Boolean root test agrees with native halting/output semantics and validates all labels. -/
 theorem accepting_eval_encodedTree_iff (machine : MultiTapePTM k Bool State)

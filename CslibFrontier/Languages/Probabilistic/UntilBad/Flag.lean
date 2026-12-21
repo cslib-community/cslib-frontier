@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
-public import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
+import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -33,7 +35,7 @@ This module eliminates both sources of per-proof boilerplate:
 2. **Monotone Boolean bad-flag combinators (`FlagBad`, `IsFlagMonotone`,
    `IdenticalUntilBad.of_flag`, `withBadFlag`)**: `IsFlagMonotone` discharges absorption once for
    any handler that keeps `true` latched; `IdenticalUntilBad.of_flag` reduces `IdenticalUntilBad` to
-   latched; `IdenticalUntilBad.of_flag` reduces `IdenticalUntilBad` to agreement on `(s, false)`
+   agreement on `(s, false)`
    transitions into `(s', false)`; `run_interpret_map_fst_of_flag` drops a flag whose marginal on
    `(a, s')` is independent of the flag bit; and `withBadFlag` packages a per-step `(a, (s', b'))`
    kernel into a monotone flagged handler automatically.
@@ -92,6 +94,9 @@ This module eliminates both sources of per-proof boilerplate:
   residual-budget coupling for `ProbOracleComp.runWith` (without `¬good` absorption).
 * `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: zero-measure invariant
   discharge for `ProbOracleComp.runWith`.
+* `Cslib.ProbOracleComp.runWith_bad_const`, `Cslib.ProbOracleComp.runWith_bisim_bind`:
+  absorbing-bad-state and cross-state bisimulation-until-bad continuation identities under
+  `ProbOracleComp.runWith`.
 * `Cslib.ProbOracleComp.IsCostBounded.measure_runWith_le`: lifting state measures across
   private uniform sampling.
 
@@ -118,15 +123,9 @@ distributions within `CloseTo` error equal to the probability of reaching a bad 
 theorem IdenticalUntilBad.closeTo_run (h : IdenticalUntilBad first second bad)
     (program : OracleComp spec α) (s : σ) :
     CloseTo ((interpret first program).run s) ((interpret second program).run s)
-      (((interpret first program).run s).toOuterMeasure {x | bad x.2}) := by
-  classical
-  intro event
-  have ht (μ : PMF (α × σ)) :
-      (μ.bind fun out => PMF.pure (decide (out ∈ event))) true = μ.toOuterMeasure event := by
-    change (μ.map (fun out => decide (out ∈ event))) true = _
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    exact congrArg _ (Set.ext fun _ => by simp)
-  simpa only [ht] using h.bind_apply_le program s (fun out => PMF.pure (decide (out ∈ event))) true
+      (((interpret first program).run s).toOuterMeasure {x | bad x.2}) :=
+  CloseTo.of_le_off_event {x : α × σ | bad x.2} fun ⟨a, s'⟩ hs' =>
+    (h.run_apply program s a s' hs').le
 
 /-- **All-events difference lemma for continuations**: postprocessing two identical-until-bad runs
 by a shared randomized continuation `next` preserves `CloseTo` within the bad-event probability. -/
@@ -143,19 +142,18 @@ theorem IdenticalUntilBad.sumHandler_lift_left {ι₁ : Type} {spec₁ : ι₁ �
     (left : (q : ι₁) → PMF (spec₁ q)) (h : IdenticalUntilBad first second bad) :
     IdenticalUntilBad
       (sumHandler (fun q => StateT.lift (left q)) first)
-      (sumHandler (fun q => StateT.lift (left q)) second) bad where
-  agree q s hs a s' hs' := by
-    cases q with
-    | inl q₁ => rfl
-    | inr q₂ => exact h.agree q₂ s hs a s' hs'
-  absorb_first q s hs x hx := by
-    cases q with
-    | inl q₁ => exact (Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ hs
-    | inr q₂ => exact h.absorb_first q₂ s hs x hx
-  absorb_second q s hs x hx := by
-    cases q with
-    | inl q₁ => exact (Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ hs
-    | inr q₂ => exact h.absorb_second q₂ s hs x hx
+      (sumHandler (fun q => StateT.lift (left q)) second) bad :=
+  have habsorb (right : (q : ι) → StateT σ PMF (spec q))
+      (hr : ∀ q s, bad s → ∀ x ∈ (right q s).support, bad x.2) :
+      ∀ q s, bad s → ∀ x ∈ (sumHandler (fun q => StateT.lift (left q)) right q s).support,
+        bad x.2
+    | .inl _, _, hs, _, hx => (Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ hs
+    | .inr q₂, s, hs, x, hx => hr q₂ s hs x hx
+  { agree
+      | .inl _, _, _, _, _, _ => rfl
+      | .inr q₂, s, hs, a, s', hs' => h.agree q₂ s hs a s' hs'
+    absorb_first := habsorb first h.absorb_first
+    absorb_second := habsorb second h.absorb_second }
 
 end CloseToAndSum
 
@@ -177,11 +175,8 @@ abbrev FlagBad {σ : Type} (st : σ × Bool) : Prop := st.2 = true
 /-- A monotone Boolean flag makes `FlagBad` absorbing on every state. -/
 theorem IsFlagMonotone.absorb {handler : (q : ι) → StateT (σ × Bool) PMF (spec q)}
     (h : IsFlagMonotone handler) :
-    ∀ q st, FlagBad st → ∀ x ∈ (handler q st).support, FlagBad x.2 := by
-  rintro q ⟨s, b⟩ hst x hx
-  dsimp only [FlagBad] at hst
-  subst hst
-  exact h q s x hx
+    ∀ q st, FlagBad st → ∀ x ∈ (handler q st).support, FlagBad x.2
+  | q, ⟨s, true⟩, _, x, hx => h q s x hx
 
 /-- Construct `IdenticalUntilBad` on `σ × Bool` from flag monotonicity of both handlers and
 pointwise agreement on `(s, false)` transitions that remain at `(s', false)`. -/
@@ -190,11 +185,10 @@ theorem IdenticalUntilBad.of_flag {first second : (q : ι) → StateT (σ × Boo
     (hagree : ∀ q s a s', first q (s, false) (a, (s', false)) =
       second q (s, false) (a, (s', false))) :
     IdenticalUntilBad first second FlagBad where
-  agree := by
-    rintro q ⟨s, b⟩ hs a ⟨s', b'⟩ hs'
-    obtain rfl := Bool.eq_false_iff.mpr hs
-    obtain rfl := Bool.eq_false_iff.mpr hs'
-    exact hagree q s a s'
+  agree
+    | q, ⟨s, false⟩, _, a, ⟨s', false⟩, _ => hagree q s a s'
+    | _, ⟨_, true⟩, hs, _, _, _ => (hs rfl).elim
+    | _, ⟨_, false⟩, _, _, ⟨_, true⟩, hs' => (hs' rfl).elim
   absorb_first := hfirst.absorb
   absorb_second := hsecond.absorb
 
@@ -220,16 +214,13 @@ state, and per-call bad indicator into a stateful handler on `σ × Bool` that l
 @[simp] theorem withBadFlag_false (step : (q : ι) → σ → PMF (spec q × (σ × Bool)))
     (q : ι) (s : σ) :
     withBadFlag step q (s, false) = step q s := by
-  have hid : (Prod.map (id : spec q → spec q) (Prod.map (id : σ → σ) (false || ·))) = id := by
-    ext ⟨a, s', b'⟩ <;> simp
-  simp only [withBadFlag, hid, PMF.map_id]
+  have hf : (fun b => false || b) = id := funext Bool.false_or
+  simpa only [withBadFlag, hf, Prod.map_id] using PMF.map_id (step q s)
 
 /-- Every handler built with `withBadFlag` has a monotone Boolean bad flag. -/
 theorem isFlagMonotone_withBadFlag (step : (q : ι) → σ → PMF (spec q × (σ × Bool))) :
-    IsFlagMonotone (withBadFlag step) := by
-  intro q s
-  rw [withBadFlag, PMF.support_map, Set.forall_mem_image]
-  exact fun _ _ => rfl
+    IsFlagMonotone (withBadFlag step) := fun q s => by
+  simp [withBadFlag, FlagBad]
 
 /-- Two `withBadFlag` handlers are `IdenticalUntilBad` whenever their underlying kernels assign
 equal probability to every unflagged outcome `(a, (s', false))`. -/
@@ -244,9 +235,8 @@ independently of the prior flag `b`. -/
 @[simp] theorem withBadFlag_map_fst (step : (q : ι) → σ → PMF (spec q × (σ × Bool)))
     (q : ι) (s : σ) (b : Bool) :
     (withBadFlag step q (s, b)).map (Prod.map id Prod.fst) =
-      (step q s).map (Prod.map id Prod.fst) := by
-  simp only [withBadFlag, PMF.map_comp]
-  rfl
+      (step q s).map (Prod.map id Prod.fst) :=
+  PMF.map_comp ..
 
 /-- Dropping the Boolean flag of an adaptive `withBadFlag` execution recovers the unflagged
 execution whenever each step's `(a, s')` marginal matches `unflagged`. -/
@@ -325,8 +315,8 @@ theorem symm (h : ProbOracleComp.IdenticalUntilBad first second bad) :
 theorem run_apply (h : ProbOracleComp.IdenticalUntilBad first second bad)
     (program : ProbOracleComp spec α) (s : State) (a : α) (s' : State) (hs' : ¬bad s') :
     runWith first program s (a, s') = runWith second program s (a, s') := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact OracleComp.IdenticalUntilBad.run_apply h program s a s' hs'
+  simpa only [runWith_eq_run_interpret] using
+    OracleComp.IdenticalUntilBad.run_apply h program s a s' hs'
 
 /-- **The difference lemma** ([BonehShoup2023], Theorem 4.7) for `ProbOracleComp.runWith`. -/
 theorem bind_apply_le (h : ProbOracleComp.IdenticalUntilBad first second bad)
@@ -334,16 +324,15 @@ theorem bind_apply_le (h : ProbOracleComp.IdenticalUntilBad first second bad)
     (runWith first program s).bind next b ≤
       (runWith second program s).bind next b +
         (runWith first program s).toOuterMeasure {x | bad x.2} := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact OracleComp.IdenticalUntilBad.bind_apply_le h program s next b
+  simpa only [runWith_eq_run_interpret] using
+    OracleComp.IdenticalUntilBad.bind_apply_le h program s next b
 
 /-- Both external handlers reach `bad` with equal probability under `ProbOracleComp.runWith`. -/
 theorem bad_eq (h : ProbOracleComp.IdenticalUntilBad first second bad)
     (program : ProbOracleComp spec α) (s : State) :
     (runWith first program s).toOuterMeasure {x | bad x.2} =
       (runWith second program s).toOuterMeasure {x | bad x.2} := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact OracleComp.IdenticalUntilBad.bad_eq h program s
+  simpa only [runWith_eq_run_interpret] using OracleComp.IdenticalUntilBad.bad_eq h program s
 
 /-- **Two-sided difference lemma** ([BonehShoup2023], Theorem 4.7) for `ProbOracleComp.runWith`. -/
 theorem abs_sub_le (h : ProbOracleComp.IdenticalUntilBad first second bad)
@@ -351,8 +340,8 @@ theorem abs_sub_le (h : ProbOracleComp.IdenticalUntilBad first second bad)
     |((runWith first program s).bind next b).toReal -
         ((runWith second program s).bind next b).toReal| ≤
       ((runWith first program s).toOuterMeasure {x | bad x.2}).toReal := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact OracleComp.IdenticalUntilBad.abs_sub_le h program s next b
+  simpa only [runWith_eq_run_interpret] using
+    OracleComp.IdenticalUntilBad.abs_sub_le h program s next b
 
 /-- All-events `CloseTo` difference lemma on joint `(α × State)` outcomes of
 `ProbOracleComp.runWith`. -/
@@ -360,8 +349,7 @@ theorem closeTo_run (h : ProbOracleComp.IdenticalUntilBad first second bad)
     (program : ProbOracleComp spec α) (s : State) :
     CloseTo (runWith first program s) (runWith second program s)
       ((runWith first program s).toOuterMeasure {x | bad x.2}) := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact OracleComp.IdenticalUntilBad.closeTo_run h program s
+  simpa only [runWith_eq_run_interpret] using OracleComp.IdenticalUntilBad.closeTo_run h program s
 
 /-- All-events `CloseTo` difference lemma across a continuation `next` after
 `ProbOracleComp.runWith`. -/
@@ -369,8 +357,8 @@ theorem closeTo_bind (h : ProbOracleComp.IdenticalUntilBad first second bad)
     (program : ProbOracleComp spec α) (s : State) (next : α × State → PMF β) :
     CloseTo ((runWith first program s).bind next) ((runWith second program s).bind next)
       ((runWith first program s).toOuterMeasure {x | bad x.2}) := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact OracleComp.IdenticalUntilBad.closeTo_bind h program s next
+  simpa only [runWith_eq_run_interpret] using
+    OracleComp.IdenticalUntilBad.closeTo_bind h program s next
 
 end IdenticalUntilBad
 
@@ -411,103 +399,28 @@ theorem closeTo_runWith_of_untilBad_inv
     (prog : ProbOracleComp spec α) {s₀ : State} (hi₀ : inv s₀) (hb₀ : ¬bad s₀) :
     CloseTo (runWith h₁ prog s₀) (runWith h₂ prog s₀)
       ((runWith h₁ prog s₀).toOuterMeasure {x | bad x.2}) := by
-  classical
-  let Good : Type := { p : State × Bool // p.2 = true → inv p.1 ∧ ¬bad p.1 }
-  let lift (h : (q : Query) → StateT State PMF (spec q)) :
-      (q : Query) → StateT Good PMF (spec q) :=
-    fun q p => (h q p.val.1).map fun (a, s') =>
-      (a, ⟨(s', p.val.2 && decide (inv s' ∧ ¬bad s')), fun hok =>
-        of_decide_eq_true ((Bool.and_eq_true _ _).mp hok).2⟩)
-  let badG : Good → Prop := fun p => p.val.2 = false
-  have hiub : ProbOracleComp.IdenticalUntilBad (lift h₁) (lift h₂) badG := by
-    refine ProbOracleComp.identicalUntilBad_iff.mpr ⟨?_, ?_, ?_⟩
-    · intro q p hp a p' hp'
-      have hok : p.val.2 = true := Bool.eq_true_of_not_eq_false hp
-      have hok' : p'.val.2 = true := Bool.eq_true_of_not_eq_false hp'
-      obtain ⟨his, hnbs⟩ := p.property hok
-      obtain ⟨his', hnbs'⟩ := p'.property hok'
-      have hdec : decide (inv p'.val.1 ∧ ¬bad p'.val.1) = true := decide_eq_true ⟨his', hnbs'⟩
-      have hval (h : (q : Query) → StateT State PMF (spec q)) :
-          lift h q p (a, p') = h q p.val.1 (a, p'.val.1) := by
-        rw [PMF.map_apply, tsum_eq_single (a, p'.val.1)]
-        · have heq : (a, p') =
-              (a, ⟨(p'.val.1, p.val.2 && decide (inv p'.val.1 ∧ ¬bad p'.val.1)), fun hok =>
-                of_decide_eq_true ((Bool.and_eq_true _ _).mp hok).2⟩) := by
-            refine Prod.ext rfl (Subtype.ext (Prod.ext rfl ?_))
-            simp [hok, hok', hdec]
-          simp [heq]
-        · intro x hx
-          split_ifs with h
-          · exact False.elim (hx (Prod.ext (congrArg Prod.fst h).symm
-              (congrArg (fun z : spec q × Good => z.2.val.1) h).symm))
-          · rfl
-      rw [hval h₁, hval h₂]
-      exact hagree q p.val.1 his hnbs a p'.val.1 hnbs'
-    · intro q p hp x hx
-      obtain ⟨⟨a, s'⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      have hp2 : p.val.2 = false := hp
-      cases heq
-      simp only [badG, hp2, Bool.false_and]
-    · intro q p hp x hx
-      obtain ⟨⟨a, s'⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      have hp2 : p.val.2 = false := hp
-      cases heq
-      simp only [badG, hp2, Bool.false_and]
-  let p₀ : Good := ⟨(s₀, true), fun _ => ⟨hi₀, hb₀⟩⟩
-  have hproj (h : (q : Query) → StateT State PMF (spec q)) :
-      (ProbOracleComp.runWith (lift h) prog p₀).map (Prod.map id fun p : Good => p.val.1) =
-        ProbOracleComp.runWith h prog s₀ := by
-    refine ProbOracleComp.runWith_map_state (lift h) h (fun p : Good => p.val.1) (fun q p => ?_)
-      prog p₀
-    simp only [lift, PMF.map_comp]
-    exact PMF.map_id _
-  have hclose := (hiub.closeTo_run prog p₀).map (Prod.map id fun p : Good => p.val.1)
-  rw [hproj h₁, hproj h₂] at hclose
-  let eqvInv : Good → Prop := fun p => p.val.2 = false ↔ bad p.val.1
-  have hpres : ∀ q p, eqvInv p → ∀ a p', (a, p') ∈ (lift h₁ q p).support → eqvInv p' := by
-    intro q p hp a p' hmem
-    obtain ⟨⟨a', s'⟩, hs', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    have hs'eq : p'.val.1 = s' := (congrArg (fun z : spec q × Good => z.2.val.1) heq).symm
-    have hok' : p'.val.2 = (p.val.2 && decide (inv s' ∧ ¬bad s')) :=
-      (congrArg (fun z : spec q × Good => z.2.val.2) heq).symm
-    dsimp only [eqvInv]
-    rw [hs'eq, hok']
-    cases hflag : p.val.2
-    · have hb : bad p.val.1 := hp.mp hflag
-      simp only [Bool.false_and, true_iff]
-      exact habsorb₁ q p.val.1 hb (a', s') hs'
-    · obtain ⟨his, hnbs⟩ := p.property hflag
-      simp only [Bool.true_and, decide_eq_false_iff_not, not_and, not_not]
-      constructor
-      · intro h
-        by_contra hnbs'
-        exact hnbs' (h (hinv₁ q p.val.1 his hnbs a' s' hs' hnbs'))
-      · intro hbs' _
-        exact hbs'
-  have hbadEq : (ProbOracleComp.runWith (lift h₁) prog p₀).toOuterMeasure {x | badG x.2} =
-      (ProbOracleComp.runWith h₁ prog s₀).toOuterMeasure {x | bad x.2} := by
-    have hsupp : ∀ x ∈ (ProbOracleComp.runWith (lift h₁) prog p₀).support, eqvInv x.2 := by
-      rintro ⟨a, p⟩ hx
-      exact ProbOracleComp.runWith_invariant (lift h₁) eqvInv hpres prog p₀
-        (by simp [eqvInv, p₀, hb₀]) a p hx
-    rw [← hproj h₁, PMF.toOuterMeasure_map_apply]
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ (ProbOracleComp.runWith (lift h₁) prog p₀).support
-    · have heqv := hsupp x hx
-      by_cases hb : badG x.2
-      · have hb1 : x ∈ {y : α × Good | badG y.2} := hb
-        have hb2 : x ∈ (Prod.map id fun p : Good => p.val.1) ⁻¹' {y : α × State | bad y.2} :=
-          heqv.mp hb
-        rw [Set.indicator_of_mem hb1, Set.indicator_of_mem hb2]
-      · have hb1 : x ∉ {y : α × Good | badG y.2} := hb
-        have hb2 : x ∉ (Prod.map id fun p : Good => p.val.1) ⁻¹' {y : α × State | bad y.2} :=
-          mt heqv.mpr hb
-        rw [Set.indicator_of_notMem hb1, Set.indicator_of_notMem hb2]
-    · have h0 : ProbOracleComp.runWith (lift h₁) prog p₀ x = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr hx
-      simp [Set.indicator_apply, h0]
-  rwa [hbadEq] at hclose
+  have hle : ∀ s, inv s → ¬bad s → ∀ a s', ¬bad s' →
+      runWith h₁ prog s (a, s') ≤ runWith h₂ prog s (a, s') := by
+    induction prog using ProbOracleComp.induction with
+    | pure _ => exact fun _ _ _ _ _ _ => le_rfl
+    | sample_bind _ cont ih =>
+      intro s hs hnbs a s' hnbs'
+      simp only [runWith_sample_bind, PMF.bind_apply]
+      exact tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (ih i s hs hnbs a s' hnbs') zero_le
+    | query_bind q cont ih =>
+      intro s hs hnbs a s' hnbs'
+      simp only [runWith_bind, runWith_query, PMF.bind_apply]
+      refine tsum_le_tsum fun ⟨r, t⟩ => ?_
+      by_cases htb : bad t
+      · simp only [(PMF.apply_eq_zero_iff ..).mpr fun hm =>
+          hnbs' (runWith_invariant h₁ bad (fun q s hs _ s' h => habsorb₁ q s hs _ h)
+            (cont r) t htb a s' hm), mul_zero, zero_le]
+      · by_cases hy : (r, t) ∈ (h₁ q s).support
+        · rw [hagree q s hs hnbs r t htb]
+          exact mul_le_mul_of_nonneg_left
+            (ih r t (hinv₁ q s hs hnbs r t hy htb) htb a s' hnbs') zero_le
+        · simp only [(PMF.apply_eq_zero_iff ..).mpr hy, zero_mul, zero_le]
+  exact CloseTo.of_le_off_event _ fun ⟨a, s'⟩ hnbs' => hle s₀ hi₀ hb₀ a s' hnbs'
 
 /-! ### Bad-event union bounds for `ProbOracleComp.runWith` -/
 
@@ -558,8 +471,7 @@ theorem toOuterMeasure_bad_choose_two_cost_le {handler : (q : Query) → StateT 
     (runWith handler program s).toOuterMeasure {x | bad x.2} ≤
       (k₁ * size s + k₁ * k₂ + k₁.choose 2 : ℕ) * δ := by
   rw [runWith_eq_run_interpret]
-  exact
-  OracleComp.toOuterMeasure_bad_choose_two_cost_le
+  exact OracleComp.toOuterMeasure_bad_choose_two_cost_le
     (handler := sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) handler)
     (Sum.elim (fun _ => 0) cost₁) (Sum.elim (fun _ => 0) cost₂) size δ
     (fun
@@ -628,72 +540,31 @@ theorem toOuterMeasure_runWith_le_of_good
     split_ifs with ha hb
     · exact le_self_add.trans le_self_add
     · exact (hb (hterm (v, s) hs ha)).elim
-    · exact zero_le
-    · exact zero_le
+    all_goals exact zero_le
   | liftBind q cont k₁ _ ih =>
     obtain ⟨hle₂, hcont₂⟩ := IsCostBounded.liftBind_iff.mp hk₂
-    cases q with
-    | inl m =>
-      simp only [Sum.elim_inl, Nat.add_zero, Nat.sub_zero] at hQ₁ hQ₂ hcont₂ ⊢
-      have hbind (h : (q : Query) → StateT State PMF (spec q)) :
-          runWith h (OracleComp.query (Sum.inl m) >>= cont) s =
-            (ProbComp.unifOracle m).bind fun x => runWith h (cont x) s := by
-        rw [runWith_bind, runWith_eq_run_interpret, OracleComp.run_interpret_query,
-          OracleComp.sumHandler_inl]
-        simp only [StateT.lift, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-          PMF.pure_bind]
-      rw [hbind first, hbind second, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-      calc
-        ∑' x, ProbComp.unifOracle m x * (runWith first (cont x) s).toOuterMeasure a
-          ≤ ∑' x, ProbComp.unifOracle m x *
-              ((runWith second (cont x) s).toOuterMeasure b + (k₁ : ℝ≥0∞) * δ₁ +
-                (k₂ : ℝ≥0∞) * δ₂) :=
-            tsum_le_tsum fun x => mul_le_mul_of_nonneg_left
-              (ih x (hcont₂ x) hs hQ₁ hQ₂) zero_le
-        _ = (∑' x, ProbComp.unifOracle m x * (runWith second (cont x) s).toOuterMeasure b) +
-              (k₁ : ℝ≥0∞) * δ₁ + (k₂ : ℝ≥0∞) * δ₂ := by
-            simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    | inr q =>
-      simp only [Sum.elim_inr] at hQ₁ hle₂ hcont₂ ⊢
+    rcases q with m | q
+    · simp only [Sum.elim_inl, Nat.add_zero, Nat.sub_zero] at hQ₁ hQ₂ hcont₂ ⊢
+      rw [← sample_unifFin, runWith_sample_bind, runWith_sample_bind,
+        PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply, add_assoc]
+      refine (tsum_le_tsum fun x => mul_le_mul_of_nonneg_left
+        (by simpa only [add_assoc] using ih x (hcont₂ x) hs hQ₁ hQ₂) zero_le).trans_eq ?_
+      simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    · simp only [Sum.elim_inr] at hQ₁ hle₂ hcont₂ ⊢
+      obtain ⟨k₂', rfl⟩ := Nat.exists_eq_add_of_le' hle₂
+      rw [Nat.add_sub_cancel] at hcont₂
       rw [runWith_bind, runWith_bind,
         show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
-        runWith_query, runWith_query, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-      set K : ℝ≥0∞ := (k₁ : ℝ≥0∞) * δ₁ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * δ₂
-      have htsum :
-          ∑' x, first q s x * (runWith first (cont x.1) x.2).toOuterMeasure a ≤
-            (∑' x, second q s x * (runWith second (cont x.1) x.2).toOuterMeasure b) +
-              K + (first q s).toOuterMeasure {r | ¬good r.2} := by
-        calc
-          ∑' x, first q s x * (runWith first (cont x.1) x.2).toOuterMeasure a
-            ≤ ∑' x, (second q s x * (runWith second (cont x.1) x.2).toOuterMeasure b +
-                first q s x * K + {r | ¬good r.2}.indicator (first q s) x) := by
-              refine tsum_le_tsum fun x => ?_
-              by_cases hgx : good x.2
-              · by_cases hx : x ∈ (first q s).support
-                · obtain ⟨hg₁, hg₂⟩ := hgrow q s hs x hx hgx
-                  have hih := ih x.1 (hcont₂ x.1) hgx (by omega) (by omega)
-                  have h1 : first q s x * (runWith first (cont x.1) x.2).toOuterMeasure a ≤
-                      first q s x * ((runWith second (cont x.1) x.2).toOuterMeasure b + K) :=
-                    mul_le_mul_of_nonneg_left (by simpa only [K, add_assoc] using hih) zero_le
-                  have h2 : first q s x * (runWith second (cont x.1) x.2).toOuterMeasure b ≤
-                      second q s x * (runWith second (cont x.1) x.2).toOuterMeasure b :=
-                    mul_le_mul_of_nonneg_right (hagree q s hs x hgx) zero_le
-                  rw [mul_add] at h1
-                  exact h1.trans ((add_le_add h2 le_rfl).trans le_self_add)
-                · simp [(PMF.apply_eq_zero_iff _ _).mpr hx]
-              · rw [Set.indicator_of_mem hgx]
-                exact (mul_le_of_le_one_right zero_le (PMF.toOuterMeasure_le_one _ _)).trans
-                  le_add_self
-          _ = (∑' x, second q s x * (runWith second (cont x.1) x.2).toOuterMeasure b) +
-                K + (first q s).toOuterMeasure {r | ¬good r.2} := by
-              rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-                PMF.toOuterMeasure_apply]
-      refine htsum.trans ?_
-      refine (add_le_add le_rfl (hstep q s hs (by omega) (by omega))).trans_eq ?_
-      have hk₂ : ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) + (cost₂ q : ℝ≥0∞) = (k₂ : ℝ≥0∞) := by
-        exact_mod_cast Nat.sub_add_cancel hle₂
-      simp only [K, Nat.cast_add]
-      conv_rhs => rw [← hk₂]
+        runWith_query, runWith_query]
+      refine (PMF.toOuterMeasure_bind_le_of_good (first q s) (second q s)
+        (fun x => runWith first (cont x.1) x.2) (fun x => runWith second (cont x.1) x.2)
+        a b (fun x => good x.2) ((k₁ : ℝ≥0∞) * δ₁ + (k₂' : ℝ≥0∞) * δ₂)
+        (fun x _ hgx => hagree q s hs x hgx)
+        fun x hx hgx => by
+          obtain ⟨hg₁, hg₂⟩ := hgrow q s hs x hx hgx
+          simpa only [add_assoc] using ih x.1 (hcont₂ x.1) hgx (by omega) (by omega)).trans
+        ((add_le_add le_rfl (hstep q s hs (by omega) (by omega))).trans_eq ?_)
+      simp only [Nat.cast_add]
       ring
 
 /-- If `inv` is an invariant of `oracle` holding at `s`, then any event disjoint from `inv` on the
@@ -721,11 +592,107 @@ theorem IsCostBounded.measure_runWith_le {cost : Query → ℕ} {program : ProbO
     (hmem : (result, s') ∈ (runWith oracle program s).support) :
     size s' ≤ size s + n := by
   rw [runWith_eq_run_interpret] at hmem
-  refine h.measure_le _ size (fun q st res st' hx => ?_) hmem
-  cases q with
-  | inl m =>
-    have heq : st' = st := Cslib.Probability.PMF.snd_eq_of_mem_support_lift (z := (res, st')) hx
-    simp [heq]
-  | inr q => exact hstep q st res st' hx
+  exact h.measure_le _ size (fun
+    | .inl _, st, res, st', hx => by
+      rw [show st' = st from Cslib.Probability.PMF.snd_eq_of_mem_support_lift (z := (res, st')) hx]
+      simp
+    | .inr q, st, res, st', hx => hstep q st res st' hx) hmem
+
+private theorem runWith_sumInl_bind (h : (q : Query) → StateT State PMF (spec q))
+    (m : ℕ) (cont : Fin (m + 1) → ProbOracleComp spec α) (s : State) (k : α × State → PMF β) :
+    (runWith h (OracleComp.query (Sum.inl m) >>= cont) s).bind k =
+      (ProbComp.unifOracle m).bind fun a => (runWith h (cont a) s).bind k := by
+  simp only [← sample_unifFin, runWith_sample_bind, PMF.bind_bind, ProbComp.eval_unifFin,
+    ProbComp.unifOracle]
+
+private theorem runWith_sumInr_bind (h : (q : Query) → StateT State PMF (spec q))
+    (req : Query) (cont : spec req → ProbOracleComp spec α) (s : State)
+    (k : α × State → PMF β) :
+    (runWith h (OracleComp.query (Sum.inr req) >>= cont) s).bind k =
+      (h req s).bind fun x => (runWith h (cont x.1) x.2).bind k := by
+  rw [runWith_bind, show OracleComp.query (Sum.inr req) = ProbOracleComp.query req from rfl,
+    runWith_query, PMF.bind_bind]
+
+/-- If `bad : State → Bool` is preserved by `h` and `k` is constant `err` on bad final states,
+then any query-bounded computation starting in a bad state has postprocessed distribution `err`. -/
+theorem runWith_bad_const (h : (q : Query) → StateT State PMF (spec q))
+    (bad : State → Bool)
+    (hpres : ∀ req s, bad s = true → ∀ x ∈ (h req s).support, bad x.2 = true)
+    {k : α × State → PMF β} {err : PMF β}
+    (hk : ∀ a s', bad s' = true → k (a, s') = err) :
+    ∀ {program : ProbOracleComp spec α} {rem : ℕ}, program.IsQueryBounded rem →
+      ∀ {s : State}, bad s = true → (runWith h program s).bind k = err := by
+  intro program rem hbound
+  induction hbound with
+  | pure a _ => exact fun hs => by simpa only [runWith_pure, PMF.pure_bind] using hk a _ hs
+  | liftBind q _ _ _ ih =>
+    intro s hs
+    rcases q with m | req
+    · rw [runWith_sumInl_bind]
+      exact (PMF.bind_congr_on_support _ _ _ fun a _ => ih a hs).trans (PMF.bind_const _ _)
+    · rw [runWith_sumInr_bind]
+      exact (PMF.bind_congr_on_support _ _ _ fun x hx => ih x.1 (hpres req s hs x hx)).trans
+        (PMF.bind_const _ _)
+
+/-- **Cross-state bisimulation until bad for `ProbOracleComp.runWith`**: if two stateful handlers
+`h₁, h₂` maintain a step-monotone relation `R rem s₁ s₂` coupling good transitions (and matching
+absorbing Boolean bad flags `bad₁, bad₂`), and postprocessing maps all bad outcomes to `err` and
+agrees on good related outcomes, then
+`(runWith h₁ program s₁).bind k₁ = (runWith h₂ program s₂).bind k₂`. -/
+theorem runWith_bisim_bind {σ₁ σ₂ : Type}
+    (h₁ : (q : Query) → σ₁ → PMF (spec q × σ₁))
+    (h₂ : (q : Query) → σ₂ → PMF (spec q × σ₂))
+    (R : ℕ → σ₁ → σ₂ → Prop)
+    (hmono : ∀ r s₁ s₂, R (r + 1) s₁ s₂ → R r s₁ s₂)
+    (bad₁ : σ₁ → Bool) (bad₂ : σ₂ → Bool)
+    (hbad_eq : ∀ rem s₁ s₂, R rem s₁ s₂ → bad₁ s₁ = bad₂ s₂)
+    (hbad₁_pres : ∀ req s₁, bad₁ s₁ = true → ∀ x ∈ (h₁ req s₁).support, bad₁ x.2 = true)
+    (hbad₂_pres : ∀ req s₂, bad₂ s₂ = true → ∀ x ∈ (h₂ req s₂).support, bad₂ x.2 = true)
+    (hstep : ∀ rem req s₁ s₂, R (rem + 1) s₁ s₂ → bad₁ s₁ = false → bad₂ s₂ = false →
+      ∃ (μ : PMF ((spec req × σ₁) × (spec req × σ₂))),
+        PMF.map Prod.fst μ = h₁ req s₁ ∧
+        PMF.map Prod.snd μ = h₂ req s₂ ∧
+        ∀ a₁ s₁' a₂ s₂', ((a₁, s₁'), (a₂, s₂')) ∈ μ.support →
+          R rem s₁' s₂' ∧ (bad₁ s₁' = false → a₁ = a₂))
+    {k₁ : α × σ₁ → PMF β} {k₂ : α × σ₂ → PMF β} {err : PMF β}
+    (hk₁_bad : ∀ a s₁', bad₁ s₁' = true → k₁ (a, s₁') = err)
+    (hk₂_bad : ∀ a s₂', bad₂ s₂' = true → k₂ (a, s₂') = err)
+    (hk_eq : ∀ a s₁' s₂', R 0 s₁' s₂' → bad₁ s₁' = false → bad₂ s₂' = false →
+      k₁ (a, s₁') = k₂ (a, s₂')) :
+    ∀ {program : ProbOracleComp spec α} {rem : ℕ}, program.IsQueryBounded rem →
+      ∀ {s₁ : σ₁} {s₂ : σ₂}, R rem s₁ s₂ →
+        (runWith h₁ program s₁).bind k₁ = (runWith h₂ program s₂).bind k₂ := by
+  intro program rem hbound
+  induction hbound with
+  | pure a m =>
+    intro s₁ s₂ hs
+    have h0 : R 0 s₁ s₂ := Nat.rec (motive := fun r => R r s₁ s₂ → R 0 s₁ s₂) id
+      (fun r ih hr => ih (hmono r s₁ s₂ hr)) m hs
+    simp only [runWith_pure, PMF.pure_bind]
+    cases hb1 : bad₁ s₁
+    · exact hk_eq a s₁ s₂ h0 hb1 ((hbad_eq 0 s₁ s₂ h0).symm.trans hb1)
+    · rw [hk₁_bad a s₁ hb1, hk₂_bad a s₂ ((hbad_eq 0 s₁ s₂ h0).symm.trans hb1)]
+  | liftBind q cont rem hsub ih =>
+    intro s₁ s₂ hs
+    rcases q with m | req
+    · rw [runWith_sumInl_bind, runWith_sumInl_bind]
+      exact PMF.bind_congr_on_support _ _ _ fun a _ => ih a hs
+    · cases hb1 : bad₁ s₁
+      · rcases hstep rem req s₁ s₂ hs hb1 ((hbad_eq (rem + 1) s₁ s₂ hs).symm.trans hb1) with
+          ⟨μ, hμ1, hμ2, hμR⟩
+        rw [runWith_sumInr_bind, runWith_sumInr_bind, ← hμ1, ← hμ2, PMF.bind_map, PMF.bind_map]
+        refine PMF.bind_congr_on_support μ _ _ fun ⟨⟨a₁, s₁'⟩, ⟨a₂, s₂'⟩⟩ hx => ?_
+        obtain ⟨hR, hans⟩ := hμR a₁ s₁' a₂ s₂' hx
+        cases hbx : bad₁ s₁'
+        · exact hans hbx ▸ ih a₂ hR
+        · dsimp only [Function.comp_def]
+          rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad (hsub a₁) hbx,
+            runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad (hsub a₂)
+              ((hbad_eq rem s₁' s₂' hR).symm.trans hbx)]
+      · have hbd : IsQueryBounded (OracleComp.query (Sum.inr req) >>= cont) (rem + 1) :=
+          OracleComp.IsCostBounded.liftBind (Sum.inr req) cont rem hsub
+        rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad hbd hb1,
+          runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad hbd
+            ((hbad_eq (rem + 1) s₁ s₂ hs).symm.trans hb1)]
 
 end Cslib.ProbOracleComp

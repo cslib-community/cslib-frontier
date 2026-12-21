@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditTok
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # VOLE-ACT Protocol Machine Over Embedded `fanon` and Composed `fnizk`
@@ -195,6 +196,10 @@ environment restriction) before any UC emulation claim can hold:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTHybrid_isBounded_at`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTProtocol_isBounded_at`: pointwise-at-`(κ, C)` call
+  budgets `max (tCk + tKg) (tNf + tOpen + tSign + 1)` and `+ 1` without global polynomial
+  schedules.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTProtocol_polyBounded`: polynomial call budgets
   `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1` and
@@ -987,7 +992,7 @@ subroutine call and zero private coin draws. -/
     (fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
       cfg.proofBound).toProtocol
 
-/-! ### Polynomial call budgets -/
+/-! ### Pointwise and polynomial call budgets -/
 
 private theorem isQB_sample_bind {Query α β : Type} {spec : Query → Type} {m k : ℕ}
     {p : ProbComp α} (hp : p.IsQueryBounded m) {f : α → ProbOracleComp spec β}
@@ -998,15 +1003,15 @@ private theorem isQB_sample_bind {Query α β : Type} {spec : Query → Type} {m
 private theorem isQB_query_pure {Query β : Type} {spec : Query → Type}
     (q : Query) (f : spec q → β) :
     OracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := spec) q >>= fun a => pure (f a)) 1 := by
-  have hq : OracleComp.IsQueryBounded (ProbOracleComp.query (spec := spec) q) 1 :=
-    OracleComp.IsCostBounded.query (Sum.inr q)
-  exact (hq.bind fun a => OracleComp.IsCostBounded.pure (f a) 0).mono (by omega)
+      (ProbOracleComp.query (spec := spec) q >>= fun a => pure (f a)) 1 :=
+  (OracleComp.IsCostBounded.query (Sum.inr q)).bind_pure
 
-private theorem voleACTOnInput_issuer_isQB (cfg : VOLEACTConfig) {n tSign tNf tOpen : ℕ}
+private theorem voleACTOnInput_isQB (cfg : VOLEACTConfig) {n κ tOpen tSign tNf : ℕ}
+    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
-    (x : ACTInput) (s : VOLEACTState n) :
-    OracleComp.IsQueryBounded ((voleACTOnInput cfg 0 x).run s) (tNf + tOpen + tSign + 1) := by
+    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf)
+    (i : Fin (n + 1)) (x : ACTInput) (s : VOLEACTState n) (hsec : s.secParam = κ) :
+    OracleComp.IsQueryBounded ((voleACTOnInput cfg i x).run s) (tNf + tOpen + tSign + 1) := by
   have hsign1 : ∀ sk msg (g : List Bool → Option (ACTOutput n) × VOLEACTState n),
       OracleComp.IsQueryBounded
         ((ProbOracleComp.sample (cfg.sig.sign sk msg) >>= fun σ => pure (g σ)) :
@@ -1015,165 +1020,76 @@ private theorem voleACTOnInput_issuer_isQB (cfg : VOLEACTConfig) {n tSign tNf tO
         (tNf + tOpen + tSign + 1) :=
     fun sk msg g =>
       (isQB_sample_bind (hsign sk msg) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  cases x with
-  | issueDecide idx accept =>
-    dsimp only [voleACTOnInput, StateT.run]
-    simp only [↓reduceIte]
-    cases s.issuerIssues[idx]? with
-    | none => exact .pure _ _
-    | some e =>
-      rcases e with ⟨_, _, _, _, _, iph⟩
-      cases iph <;> dsimp only
-      · exact .pure _ _
-      · by_cases hacc : accept <;> simp only [hacc, ↓reduceIte]
-        · cases s.issuerSK with
-          | none => exact .pure _ _
-          | some _ => exact hsign1 _ _ _
-        · exact .pure _ _
-      · exact .pure _ _
-  | spendRefund sid refund? =>
-    dsimp only [voleACTOnInput, StateT.run]
-    simp only [↓reduceIte]
-    cases s.issuerSpends[sid]? with
-    | none => exact .pure _ _
-    | some ph =>
-      cases ph with
-      | pending d =>
-        dsimp only
-        cases s.findSpentRecord d.ctx d.nf with
-        | some _ => exact .pure _ _
-        | none =>
-          cases refund? <;> dsimp only
-          · exact .pure _ _
-          · split_ifs
-            · cases s.issuerSK with
-              | none => exact .pure _ _
-              | some _ => exact hsign1 _ _ _
-            · exact .pure _ _
-      | _ => exact .pure _ _
-  | _ => dsimp only [voleACTOnInput, StateT.run]; simp only [↓reduceIte]; exact .pure _ _
-
-private theorem voleACTOnInput_client_isQB (cfg : VOLEACTConfig) {n κ tOpen tSign tNf : ℕ}
-    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
-    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf)
-    {i : Fin (n + 1)} (hi : i ≠ 0) (x : ACTInput) (s : VOLEACTState n) (hsec : s.secParam = κ) :
-    OracleComp.IsQueryBounded ((voleACTOnInput cfg i x).run s) (tNf + tOpen + tSign + 1) := by
   have hclient : ∀ (f : List Bool → List Bool → ProbOracleComp
       (partySpec (n + 1) NIZKInput NIZKOutput) (Option (ACTOutput n) × VOLEACTState n)),
       (∀ nf r, OracleComp.IsQueryBounded (f nf r) 1) →
       OracleComp.IsQueryBounded
         (ProbOracleComp.sample (cfg.nullifierSample s.secParam) >>= fun nf =>
           ProbOracleComp.sample (cfg.com.openSample s.secParam) >>= f nf)
-        (tNf + tOpen + tSign + 1) := by
-    intro f hf
+        (tNf + tOpen + tSign + 1) := fun f hf => by
     rw [hsec]
     exact (isQB_sample_bind hnull fun nf =>
       isQB_sample_bind hopen fun r => hf nf r).mono (by omega)
-  cases x with
-  | issueReq ctx amt =>
-    dsimp only [voleACTOnInput, StateT.run]; simp only [hi, ↓reduceIte]
-    split_ifs
-    · exact hclient _ fun _ _ => isQB_query_pure _ _
-    · exact .pure _ _
-  | spendReq noteId ctx debit =>
-    dsimp only [voleACTOnInput, StateT.run]; simp only [hi, ↓reduceIte]
-    split_ifs
-    · cases s.issuerPK with
-      | none => exact .pure _ _
-      | some _ =>
-        cases findVOLEACTNoteIdx (s.wallets i) noteId ctx with
-        | none => exact .pure _ _
-        | some _ =>
-          dsimp only; split_ifs
-          · exact hclient _ fun _ _ => isQB_query_pure _ _
-          · exact .pure _ _
-    · exact .pure _ _
-  | _ => dsimp only [voleACTOnInput, StateT.run]; simp only [hi, ↓reduceIte]; exact .pure _ _
-
-private theorem voleACTOnInput_isQB (cfg : VOLEACTConfig) {n κ tOpen tSign tNf : ℕ}
-    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
-    (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
-    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf)
-    (i : Fin (n + 1)) (x : ACTInput) (s : VOLEACTState n) (hsec : s.secParam = κ) :
-    OracleComp.IsQueryBounded ((voleACTOnInput cfg i x).run s) (tNf + tOpen + tSign + 1) := by
-  by_cases hi : i = 0
-  · subst hi; exact voleACTOnInput_issuer_isQB cfg hsign x s
-  · exact voleACTOnInput_client_isQB cfg hopen hnull hi x s hsec
-
-private theorem voleACTOnNet_issuerPollSpend_isQB (cfg : VOLEACTConfig) {n : ℕ}
-    (s : VOLEACTState n) :
-    OracleComp.IsQueryBounded ((voleACTOnNet cfg .issuerPollSpend).run s) 1 := by
-  dsimp only [voleACTOnNet, StateT.run]
-  by_cases h0 : (0 : Fin (n + 1)) ∉ s.corrupt <;> simp only [h0, ↓reduceIte]
-  · cases s.issuerPK with
-    | none => exact .pure _ 1
-    | some _ =>
-      cases (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0 .pollReq s.anon).1 with
-      | none => exact .pure _ 1
-      | some r =>
-        cases r with
-        | req hAnon payload =>
-          dsimp only
-          by_cases hseen : s.seenAnonHandles.contains hAnon = true <;>
-            simp only [hseen, ↓reduceIte]
-          · exact .pure _ 1
-          · by_cases hdom : decide (encSpendReqWire (spendReqWireDecoder.decode payload) =
-                payload ∧
-                (spendReqWireDecoder.decode payload).ctx.length ≤ cfg.ctxBound s.secParam ∧
-                (spendReqWireDecoder.decode payload).debit < cfg.maxCredit s.secParam) = true <;>
-              simp only [hdom, ↓reduceIte]
-            · cases VOLEACTState.findSpentRecord (spendReqWireDecoder.decode payload).ctx
-                  (spendReqWireDecoder.decode payload).nf s <;>
-                first | exact isQB_query_pure _ _ | exact .pure _ 1
-            · exact .pure _ 1
-        | _ => exact .pure _ 1
-  · exact .pure _ 1
+  dsimp only [voleACTOnInput, StateT.run]
+  by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte] <;> cases x
+  all_goals repeat' (first
+    | exact .pure _ _
+    | exact hsign1 _ _ _
+    | exact hclient _ fun _ _ => isQB_query_pure _ _
+    | split)
 
 private theorem voleACTOnNet_isQB (cfg : VOLEACTConfig) {n : ℕ} (q : ACTNetQ n)
     (s : VOLEACTState n) : OracleComp.IsQueryBounded ((voleACTOnNet cfg q).run s) 1 := by
-  cases q with
-  | clientSendIssue reqId =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.clientIssues[reqId]? with
-    | none => exact .pure _ 1
-    | some e =>
-      rcases e with ⟨_, ph⟩
-      cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | deliverIssueReq reqId =>
-    dsimp only [voleACTOnNet, StateT.run]
-    by_cases h0 : (0 : Fin (n + 1)) ∉ s.corrupt <;> simp only [h0, ↓reduceIte]
-    · cases s.clientIssues[reqId]? with
-      | none => exact .pure _ 1
-      | some e =>
-        rcases e with ⟨_, ph⟩
-        cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-    · exact .pure _ 1
-  | corruptIssueReq _ _ _ _ _ =>
-    dsimp only [voleACTOnNet, StateT.run]
-    split_ifs <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | issuerFinishVerifyIssue idx =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.issuerIssues[idx]? with
-    | none => exact .pure _ 1
-    | some e =>
-      rcases e with ⟨_, _, _, _, _, iph⟩
-      cases iph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | clientSendSpend sid =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.clientSpends[sid]? with
-    | none => exact .pure _ 1
-    | some e =>
-      rcases e with ⟨_, ph⟩
-      cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | issuerPollSpend => exact voleACTOnNet_issuerPollSpend_isQB cfg s
-  | issuerFinishVerifySpend sid =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.issuerSpends[sid]? with
-    | none => exact .pure _ 1
-    | some ph => cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | getParams | setCorruptPK _ | readIssueReply _ | deliverIssueReply _ _ _ | anon _
-      | clientFinishSpend _ =>
-    dsimp only [voleACTOnNet, StateT.run]; exact .pure _ 1
+  dsimp only [voleACTOnNet, StateT.run]
+  cases q
+  all_goals repeat' (first | exact .pure _ 1 | exact isQB_query_pure _ _ | split)
+
+/-- Pointwise-at-`(κ, C)` call budget for `voleACTHybrid cfg n κ C`: init makes at most
+`tCk + tKg` private coin samples, and every activation makes at most `tNf + tOpen + tSign + 1`
+calls (`≤ max (tCk + tKg) (tNf + tOpen + tSign + 1)`), without requiring polynomial schedules
+across all `κ`. -/
+theorem voleACTHybrid_isBounded_at (cfg : VOLEACTConfig) (n κ tCk tKg tOpen tSign tNf : ℕ)
+    (C : Finset (Fin (n + 1)))
+    (hck : (cfg.com.keyGen κ).IsQueryBounded tCk)
+    (hkg : (cfg.sig.keyGen κ).IsQueryBounded tKg)
+    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
+    (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
+    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf) :
+    (voleACTHybrid cfg n κ C).IsBounded (max (tCk + tKg) (tNf + tOpen + tSign + 1)) := by
+  have hinit : (voleACTInit cfg n κ C).IsQueryBounded (tCk + tKg) := by
+    dsimp only [voleACTInit]
+    refine hck.bind fun _ => ?_
+    split_ifs
+    · exact OracleComp.IsCostBounded.pure _ tKg
+    · exact hkg.bind_pure
+  refine ⟨hinit.mono (le_max_left _ _), fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | qNet <;> dsimp only [voleACTHybrid, StateT.run] <;> split_ifs with hsec
+  · exact (voleACTOnInput_isQB cfg hopen hsign hnull i x s hsec).mono (le_max_right _ _)
+  · exact OracleComp.IsCostBounded.pure _ _
+  · exact (voleACTOnNet_isQB cfg qNet s).mono (by omega)
+  · exact OracleComp.IsCostBounded.pure _ _
+
+/-- Pointwise-at-`(κ, C)` call budget for `voleACTProtocol cfg n κ C`: composing `voleACTHybrid`
+with `0`-call `fnizk` adds `1` forwarded subroutine-network step. -/
+theorem voleACTProtocol_isBounded_at (cfg : VOLEACTConfig) (n κ tCk tKg tOpen tSign tNf : ℕ)
+    (C : Finset (Fin (n + 1)))
+    (hck : (cfg.com.keyGen κ).IsQueryBounded tCk)
+    (hkg : (cfg.sig.keyGen κ).IsQueryBounded tKg)
+    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
+    (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
+    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf) :
+    (voleACTProtocol cfg n κ C).IsBounded
+      (max (tCk + tKg) (tNf + tOpen + tSign + 1) + 1) := by
+  have hfn : ((fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
+      cfg.proofBound).toProtocol κ C).IsBounded 0 := by
+    simpa only [Polynomial.eval_zero] using
+      fnizk_polyBounded n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
+        cfg.proofBound κ C
+  have hc := (isBounded_hybridWrap (NQ := RoutedNetQ (n + 1) NIZKInput NIZKBackQ)
+    (NR := RoutedNetR NIZKOutput NIZKBackR)
+    (voleACTHybrid_isBounded_at cfg n κ tCk tKg tOpen tSign tNf C hck hkg hopen hsign hnull)).comp
+    (isBounded_routeCorrupt C hfn)
+  exact hc.mono (by omega)
 
 /-- `voleACTHybrid cfg n` has polynomial total call budget
 `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1` whenever the commitment and signature key
@@ -1189,28 +1105,11 @@ theorem voleACTHybrid_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded cSign)
     (hnull : ∀ κ, (cfg.nullifierSample κ).IsQueryBounded (pNf.eval κ)) :
     (voleACTHybrid cfg n).PolyBounded
-      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) := fun κ C => by
-  refine ⟨?_, fun q s => ?_⟩
-  · have hinit : (voleACTInit cfg n κ C).IsQueryBounded (pCom.eval κ + pSigKey.eval κ) := by
-      dsimp only [voleACTInit]
-      refine (hcomKey κ).bind fun _ => ?_
-      split_ifs
-      · exact OracleComp.IsCostBounded.pure _ (pSigKey.eval κ)
-      · simpa only [Nat.add_zero] using
-          (hsigKey κ).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    exact hinit.mono
-      (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
-  · rcases q with ⟨i, x⟩ | qNet
-    · dsimp only [voleACTHybrid, StateT.run]
-      split_ifs with hsec
-      · exact (voleACTOnInput_isQB cfg (hopen κ) hsign (hnull κ) i x s hsec).mono
-          (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
-      · exact OracleComp.IsCostBounded.pure _ _
-    · dsimp only [voleACTHybrid, StateT.run]
-      split_ifs
-      · exact (voleACTOnNet_isQB cfg qNet s).mono
-          (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
-      · exact OracleComp.IsCostBounded.pure _ _
+      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) := fun κ C =>
+  (voleACTHybrid_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono (by
+      simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]
+      omega)
 
 /-- `voleACTProtocol cfg n` has polynomial total call budget
 `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2`, assuming a constant coin bound `cSign` on
@@ -1223,14 +1122,10 @@ theorem voleACTProtocol_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded cSign)
     (hnull : ∀ κ, (cfg.nullifierSample κ).IsQueryBounded (pNf.eval κ)) :
     (voleACTProtocol cfg n).PolyBounded
-      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := by
-  have h := compose_polyBounded
-    (voleACTHybrid_polyBounded cfg n hcomKey hopen hsigKey hsign hnull)
-    (fnizk_polyBounded n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
-      cfg.proofBound)
-  have hpoly : ((pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) + 1) *
-      ((0 : Polynomial ℕ) + 1) + 0 = pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2 := by
-    ring
-  rwa [hpoly] at h
+      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := fun κ C =>
+  (voleACTProtocol_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono (by
+      simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_ofNat]
+      omega)
 
 end Cslib.Crypto.Protocols.UC.VOLEACT

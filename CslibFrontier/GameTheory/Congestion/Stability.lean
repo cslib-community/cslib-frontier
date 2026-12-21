@@ -11,10 +11,6 @@ public import CslibFrontier.GameTheory.Congestion.Affine
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.GameTheory.Strategic.Stability
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -113,6 +109,18 @@ private theorem two_mul_sum_range_affine (a b : ℝ) (n : ℕ) :
   rw [mul_add, mul_left_comm 2 a, Finset.two_mul_sum_range_natCast_succ]
   ring
 
+/-- Closed form of twice Rosenthal's potential under affine latencies
+`latency e k = a e * k + b e`. -/
+private theorem two_mul_rosenthalPotential_of_hasAffineLatencies [Fintype E] {a b : E → ℝ}
+    (hl : ∀ e (k : ℕ), C.latency e k = a e * k + b e) (u : ∀ i, S i) :
+    2 * C.rosenthalPotential u =
+      ∑ e, (a e * (C.load u e : ℝ) * ((C.load u e : ℝ) + 1) +
+        2 * b e * (C.load u e : ℝ)) := by
+  rw [rosenthalPotential_def, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  simp_rw [hl]
+  exact two_mul_sum_range_affine (a e) (b e) (C.load u e)
+
 /-- With nonnegative affine latencies, **the social cost is at most twice Rosenthal's potential**
 ([Roughgarden2013CS364A], Exercise Set #7, Exercise 55, the inequality `C(f) ≤ 2 Φ(f)`): a
 resource with load `n` and latency `a * k + b` contributes `n * (a * n + b)` to the social cost and
@@ -120,14 +128,19 @@ resource with load `n` and latency `a * k + b` contributes `n * (a * n + b)` to 
 theorem socialCost_le_two_mul_rosenthalPotential [Fintype E] (h : C.HasAffineLatencies)
     (s : ∀ i, S i) : C.toCostGame.socialCost s ≤ 2 * C.rosenthalPotential s := by
   obtain ⟨a, b, ha, hb, hl⟩ := h
-  rw [socialCost_toCostGame, rosenthalPotential_def, Finset.mul_sum]
+  rw [socialCost_toCostGame, C.two_mul_rosenthalPotential_of_hasAffineLatencies hl s]
   refine Finset.sum_le_sum fun e _ => ?_
-  simp_rw [hl]
-  rw [two_mul_sum_range_affine]
-  have hn : (0 : ℝ) ≤ C.load s e := Nat.cast_nonneg _
-  nlinarith [mul_nonneg (ha e) hn, mul_nonneg (hb e) hn]
+  rw [hl]
+  have hae := ha e
+  have hbe := hb e
+  have hnn : 0 ≤ (a e + b e) * (C.load s e : ℝ) := by positivity
+  linarith
 
-variable [DecidableEq ι] [Finite E] [∀ i, Finite (S i)]
+variable [DecidableEq ι]
+
+section FiniteTwoMul
+
+variable [Finite E] [∀ i, Finite (S i)]
 
 /-- **The price of stability of affine congestion games is at most `2`**: an atomic congestion
 game with nonnegative affine latencies, finitely many resources and finitely many (and at least
@@ -165,6 +178,8 @@ theorem exists_reflTransGen_isPureNash_socialCost_le_two_mul (h : C.HasAffineLat
         exact C.rosenthalPotential_le_socialCost h.monotone_latency s) s₀
   exact ⟨t, hpath, ht, by simpa only [mul_one] using hle⟩
 
+end FiniteTwoMul
+
 /-! ### Tight `1 + 1 / √3` price of stability for unweighted affine congestion games -/
 
 /-- Elementary natural-number quadratic inequality behind the `1 + 1 / √3` price of stability
@@ -176,64 +191,33 @@ private theorem affine_pos_quad_ineq (n m : ℕ) :
       c * ((n : ℝ) ^ 2 - (m : ℝ) * ((n : ℝ) + 1)) +
         ((n : ℝ) * ((n : ℝ) + 1) - (m : ℝ) * ((m : ℝ) + 1)) / 2 := by
   intro c
-  have hsq3 : Real.sqrt 3 ^ 2 = 3 := Real.sq_sqrt (by norm_num)
-  have hsqrt_pos : 0 < Real.sqrt 3 := Real.sqrt_pos.2 (by norm_num)
-  have hc_pos : 0 < c := by positivity
   have hc_sq : 3 * c ^ 2 = 1 := by
-    simp only [c, one_div, inv_pow, hsq3]
+    simp only [c, one_div, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
     norm_num
-  have h2c1 : 0 < 2 * c - 1 := by
-    have h4c : 1 < (2 * c) ^ 2 := by nlinarith
+  have hc_pos : 0 < c := by positivity
+  have h2c1 : 0 < 2 * c - 1 := by nlinarith
+  suffices 0 ≤ (2 * c - 1) * (n : ℝ) ^ 2 + n - 2 * c * m * n +
+      (2 * c + 1) * m ^ 2 - (2 * c + 1) * m by linarith
+  rcases n with _ | a
+  · have hm : (m : ℝ) ≤ (m : ℝ) ^ 2 := by
+      simpa [sq] using (Nat.cast_le (α := ℝ)).2 (Nat.le_mul_self m)
+    simp only [Nat.cast_zero]
     nlinarith
-  have h2c1_add : 0 < 2 * c + 1 := by positivity
-  suffices h : 0 ≤ (2 * c - 1) * (n : ℝ) ^ 2 + (n : ℝ) - 2 * c * (m : ℝ) * (n : ℝ) +
-      (2 * c + 1) * (m : ℝ) ^ 2 - (2 * c + 1) * (m : ℝ) by linarith
-  cases n with
-  | zero =>
-    cases m with
-    | zero => simp
-    | succ b =>
-      have hb : (0 : ℝ) ≤ b := Nat.cast_nonneg b
-      have heq : (2 * c - 1) * ((0 : ℕ) : ℝ) ^ 2 + ((0 : ℕ) : ℝ) -
-          2 * c * ((b + 1 : ℕ) : ℝ) * ((0 : ℕ) : ℝ) +
-          (2 * c + 1) * ((b + 1 : ℕ) : ℝ) ^ 2 - (2 * c + 1) * ((b + 1 : ℕ) : ℝ) =
-          (2 * c + 1) * ((b : ℝ) + 1) * (b : ℝ) := by
-        push_cast; ring
-      rw [heq]
+  · rcases m with _ | b
+    · simp only [Nat.cast_zero, mul_zero, zero_mul, sub_zero, zero_pow two_ne_zero, add_zero]
       positivity
-  | succ a =>
-    cases m with
-    | zero =>
-      have ha : (0 : ℝ) ≤ a := Nat.cast_nonneg a
-      have heq : (2 * c - 1) * ((a + 1 : ℕ) : ℝ) ^ 2 + ((a + 1 : ℕ) : ℝ) -
-          2 * c * ((0 : ℕ) : ℝ) * ((a + 1 : ℕ) : ℝ) +
-          (2 * c + 1) * ((0 : ℕ) : ℝ) ^ 2 - (2 * c + 1) * ((0 : ℕ) : ℝ) =
-          (2 * c - 1) * ((a : ℝ) + 1) ^ 2 + ((a : ℝ) + 1) := by
-        push_cast; ring
-      rw [heq]
-      positivity
-    | succ b =>
-      have ha : (0 : ℝ) ≤ a := Nat.cast_nonneg a
-      have hb : (0 : ℝ) ≤ b := Nat.cast_nonneg b
-      have hquad : 0 ≤ (2 * c - 1) * (a : ℝ) ^ 2 - 2 * c * (a : ℝ) * (b : ℝ) +
-          (2 * c + 1) * (b : ℝ) ^ 2 := by
-        have hmul : (2 * c + 1) *
-            ((2 * c - 1) * (a : ℝ) ^ 2 - 2 * c * (a : ℝ) * (b : ℝ) +
-              (2 * c + 1) * (b : ℝ) ^ 2) =
-            (c * (a : ℝ) - (2 * c + 1) * (b : ℝ)) ^ 2 + (3 * c ^ 2 - 1) * (a : ℝ) ^ 2 := by
-          ring
-        rw [hc_sq, sub_self, zero_mul, add_zero] at hmul
-        nlinarith [sq_nonneg (c * (a : ℝ) - (2 * c + 1) * (b : ℝ))]
-      have heq : (2 * c - 1) * ((a + 1 : ℕ) : ℝ) ^ 2 + ((a + 1 : ℕ) : ℝ) -
+    · have hmul : (2 * c + 1) * ((2 * c - 1) * ((a + 1 : ℕ) : ℝ) ^ 2 + ((a + 1 : ℕ) : ℝ) -
           2 * c * ((b + 1 : ℕ) : ℝ) * ((a + 1 : ℕ) : ℝ) +
-          (2 * c + 1) * ((b + 1 : ℕ) : ℝ) ^ 2 - (2 * c + 1) * ((b + 1 : ℕ) : ℝ) =
-          ((2 * c - 1) * (a : ℝ) ^ 2 - 2 * c * (a : ℝ) * (b : ℝ) + (2 * c + 1) * (b : ℝ) ^ 2) +
-            (2 * c - 1) * (a : ℝ) + (b : ℝ) := by
-        push_cast; ring
-      rw [heq]
+          (2 * c + 1) * ((b + 1 : ℕ) : ℝ) ^ 2 - (2 * c + 1) * ((b + 1 : ℕ) : ℝ)) =
+          (c * a - (2 * c + 1) * b) ^ 2 + (3 * c ^ 2 - 1) * a ^ 2 +
+            (2 * c + 1) * ((2 * c - 1) * a + b) := by
+        push_cast
+        ring
+      have hnn : 0 ≤ (c * a - (2 * c + 1) * b) ^ 2 + (2 * c + 1) * ((2 * c - 1) * a + b) := by
+        positivity
+      rw [hc_sq] at hmul
       nlinarith
 
-omit [Finite E] [∀ i, Finite (S i)] in
 /-- **Sharp `1 + 1 / √3` bound for any pure Nash equilibrium beating `s'` in potential**
 ([CaragiannisFlamminiKaklamanisKanellopoulosMoscardelli2011]): in an unweighted atomic congestion
 game with nonnegative affine latencies, any pure Nash equilibrium `s` with
@@ -243,91 +227,35 @@ theorem socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le [Finty
     (h : C.HasAffineLatencies) {s s' : ∀ i, S i} (hs : C.toCostGame.IsPureNash s)
     (hpot : C.rosenthalPotential s ≤ C.rosenthalPotential s') :
     C.toCostGame.socialCost s ≤ (1 + 1 / Real.sqrt 3) * C.toCostGame.socialCost s' := by
+  have hnash : C.toCostGame.socialCost s ≤
+      ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
+    (Finset.sum_le_sum fun i _ => hs i (s' i)).trans
+      (C.sum_cost_update_le h.monotone_latency s s')
   obtain ⟨a, b, ha, hb, hl⟩ := h
   set c := 1 / Real.sqrt 3
   have hc_pos : 0 < c := by positivity
-  have hnash : C.toCostGame.socialCost s ≤
-      ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) := by
-    calc C.toCostGame.socialCost s
-        = ∑ i, C.toCostGame.cost i s := rfl
-      _ ≤ ∑ i, C.toCostGame.cost i (Function.update s i (s' i)) :=
-          Finset.sum_le_sum fun i _ => hs i (s' i)
-      _ ≤ ∑ i, ∑ e ∈ C.resources i (s' i), C.latency e (C.load s e + 1) :=
-          Finset.sum_le_sum fun i _ => by
-            rw [toCostGame_cost, Function.update_self]
-            refine Finset.sum_le_sum fun e _ => ?_
-            rw [hl, hl]
-            have hle : (C.load (Function.update s i (s' i)) e : ℝ) ≤
-                ((C.load s e + 1 : ℕ) : ℝ) := by
-              exact_mod_cast C.load_update_le s i (s' i) e
-            nlinarith [ha e]
-      _ = ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
-          C.sum_sum_resources_eq_sum_load_mul s' _
-  have hpot_eq : ∀ u : ∀ i, S i,
-      C.rosenthalPotential u =
-        ∑ e, (a e * ((C.load u e : ℝ) * ((C.load u e : ℝ) + 1) / 2) +
-          b e * (C.load u e : ℝ)) := by
-    intro u
-    have h2 : 2 * C.rosenthalPotential u =
-        ∑ e, (a e * (C.load u e : ℝ) * ((C.load u e : ℝ) + 1) +
-          2 * b e * (C.load u e : ℝ)) := by
-      rw [rosenthalPotential_def, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun e _ => ?_
-      simp_rw [hl]
-      exact two_mul_sum_range_affine (a e) (b e) (C.load u e)
-    have h2' : 2 * ∑ e, (a e * ((C.load u e : ℝ) * ((C.load u e : ℝ) + 1) / 2) +
-        b e * (C.load u e : ℝ)) =
-        ∑ e, (a e * (C.load u e : ℝ) * ((C.load u e : ℝ) + 1) +
-          2 * b e * (C.load u e : ℝ)) := by
-      sum_ring
-    linarith
-  have h1 : ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
-    rw [socialCost_toCostGame] at hnash
-    have heq : ∑ e, (C.load s e : ℝ) * C.latency e (C.load s e) -
-        ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) =
-        ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-          b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
-      sum_ring [hl, Nat.cast_add, Nat.cast_one]
-    linarith
-  have h2 : ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
-        (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
-      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
-    rw [hpot_eq s, hpot_eq s'] at hpot
-    have heq : (∑ e, (a e * ((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) / 2) +
-          b e * (C.load s e : ℝ))) -
-        (∑ e, (a e * ((C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1) / 2) +
-          b e * (C.load s' e : ℝ))) =
-        ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
-            (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
-          b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
-      sum_ring
-    linarith
-  rw [socialCost_toCostGame, socialCost_toCostGame, Finset.mul_sum]
-  have hsum : ∑ e, (C.load s e : ℝ) * C.latency e (C.load s e) -
-      ∑ e, (1 + c) * ((C.load s' e : ℝ) * C.latency e (C.load s' e)) ≤
-      c * ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-          b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) +
-      ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
-            (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
-          b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
-    rw [← Finset.sum_sub_distrib, Finset.mul_sum, ← Finset.sum_add_distrib]
+  have hcomb : 2 * (C.toCostGame.socialCost s - (1 + c) * C.toCostGame.socialCost s') ≤
+      2 * c * (C.toCostGame.socialCost s -
+        ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1)) +
+      (2 * C.rosenthalPotential s - 2 * C.rosenthalPotential s') := by
+    rw [socialCost_toCostGame, socialCost_toCostGame,
+      C.two_mul_rosenthalPotential_of_hasAffineLatencies hl s,
+      C.two_mul_rosenthalPotential_of_hasAffineLatencies hl s',
+      Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.mul_sum,
+      ← Finset.sum_sub_distrib, Finset.mul_sum, ← Finset.sum_sub_distrib,
+      ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun e _ => ?_
-    simp only [hl]
-    have hq := affine_pos_quad_ineq (C.load s e) (C.load s' e)
-    have hns : (0 : ℝ) ≤ C.load s e := Nat.cast_nonneg _
-    have hqa : a e * ((C.load s e : ℝ) ^ 2 - (1 + c) * (C.load s' e : ℝ) ^ 2) ≤
-        a e * (c * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-          ((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
-            (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) :=
-      mul_le_mul_of_nonneg_left hq (ha e)
-    have hqb : 0 ≤ b e * (c * (C.load s e : ℝ)) := by
-      have := hb e; positivity
-    linarith
-  have hc1 : c * ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
-      b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 :=
-    mul_nonpos_of_nonneg_of_nonpos hc_pos.le h1
-  linarith
+    simp only [hl, Nat.cast_add, Nat.cast_one]
+    have hae := ha e
+    have hbe := hb e
+    have hq := mul_le_mul_of_nonneg_left (affine_pos_quad_ineq (C.load s e) (C.load s' e)) hae
+    have hbn : 0 ≤ b e * c * C.load s e := by positivity
+    nlinarith
+  nlinarith
+
+section FiniteSharp
+
+variable [Finite E] [∀ i, Finite (S i)]
 
 /-- **The price of stability of unweighted affine congestion games is at most `1 + 1 / √3 < 2`**
 ([CaragiannisFlamminiKaklamanisKanellopoulosMoscardelli2011]): an atomic congestion game with
@@ -360,6 +288,8 @@ theorem exists_reflTransGen_isPureNash_socialCost_le_one_add_inv_sqrt_three_mul
   exact ⟨t, hpath, ht,
     C.socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le h ht hpot⟩
 
+end FiniteSharp
+
 /-- Two-player, two-resource unweighted affine congestion game witnessing price of stability
 approaching `4 / 3`: player `0` always uses resource `0` (latency `k`), while player `1` chooses
 between resource `0` (`true`) and resource `1` (`false`, constant latency `2 + ε`). -/
@@ -384,48 +314,39 @@ theorem exists_forall_isPureNash_affine_four_thirds_lt {r : ℝ} (hr : r < 4 / 3
   have haff : (twoPlayerPoSGame ε).HasAffineLatencies :=
     ⟨fun e => if e = 0 then 1 else 0, fun e => if e = 0 then 0 else 2 + ε,
       fun e => by fin_cases e <;> norm_num,
-      fun e => by dsimp only; split_ifs <;> linarith,
+      fun e => by
+        dsimp only
+        split_ifs <;> positivity,
       fun e k => by fin_cases e <;> simp [twoPlayerPoSGame]⟩
-  have hload : ∀ (s : Fin 2 → Bool) (e : Fin 2),
-      (twoPlayerPoSGame ε).load s e =
-        if e = 0 then (if s 1 then 2 else 1) else (if s 1 then 0 else 1) := by
-    intro s e
-    unfold load
-    rw [Finset.card_filter, Fin.sum_univ_two]
+  have hload (s : Fin 2 → Bool) (e : Fin 2) : (twoPlayerPoSGame ε).load s e =
+      if e = 0 then (if s 1 then 2 else 1) else (if s 1 then 0 else 1) := by
+    rw [load, Finset.card_filter, Fin.sum_univ_two]
     fin_cases e <;> cases s 1 <;> simp [twoPlayerPoSGame]
-  have hsc : ∀ s : Fin 2 → Bool,
+  have hsc (s : Fin 2 → Bool) :
       (twoPlayerPoSGame ε).toCostGame.socialCost s = if s 1 then 4 else 3 + ε := by
-    intro s
     rw [socialCost_toCostGame, Fin.sum_univ_two, hload s 0, hload s 1]
     cases s 1 <;> simp [twoPlayerPoSGame] <;> ring
-  let s_star : Fin 2 → Bool := fun _ => false
-  have hsc_star : (twoPlayerPoSGame ε).toCostGame.socialCost s_star = 3 + ε := by
-    rw [hsc]; simp [s_star]
-  refine ⟨twoPlayerPoSGame ε, s_star, haff, by rw [hsc_star]; linarith, fun s hs => ?_⟩
+  refine ⟨twoPlayerPoSGame ε, fun _ => false, haff, ?_, fun s hs => ?_⟩
+  · rw [hsc]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    positivity
   have hs1 : s 1 = true := by
     by_contra hne
     have hsf : s 1 = false := Bool.eq_false_iff.2 hne
     have hdev := hs 1 true
-    have hc1 : (twoPlayerPoSGame ε).toCostGame.cost 1 s = 2 + ε := by
-      rw [toCostGame_cost]
-      have hr : (twoPlayerPoSGame ε).resources 1 (s 1) = {1} := by
-        simp [twoPlayerPoSGame, hsf]
-      rw [hr, Finset.sum_singleton]
-      simp [twoPlayerPoSGame]
-    have hc2 : (twoPlayerPoSGame ε).toCostGame.cost 1 (Function.update s 1 true) = 2 := by
-      rw [toCostGame_cost]
-      have hr : (twoPlayerPoSGame ε).resources 1 (Function.update s 1 true 1) = {0} := by
-        simp [twoPlayerPoSGame]
-      rw [hr, Finset.sum_singleton, hload _ 0]
-      simp [twoPlayerPoSGame]
+    have hr1 : (twoPlayerPoSGame ε).resources 1 (s 1) = {1} := by simp [twoPlayerPoSGame, hsf]
+    have hr2 : (twoPlayerPoSGame ε).resources 1 true = {0} := by simp [twoPlayerPoSGame]
+    rw [toCostGame_cost, toCostGame_cost, Function.update_self, hr1, hr2, Finset.sum_singleton,
+      Finset.sum_singleton, hload _ 0] at hdev
+    simp only [twoPlayerPoSGame, Function.update_self, ↓reduceIte] at hdev
+    norm_num at hdev
     linarith
-  rw [hsc s, hsc_star, hs1]
-  simp only [↓reduceIte]
+  rw [hsc s, hsc (fun _ => false), hs1]
+  simp only [↓reduceIte, Bool.false_eq_true]
   have hmid : m * (3 + ε) = (3 * m + 4) / 2 := by
     simp only [ε]
-    field_simp [hm0.ne']
+    field_simp
     ring
-  have hrm : r ≤ m := le_max_left r 1
-  nlinarith
+  nlinarith [le_max_left r 1]
 
 end Cslib.GameTheory.CongestionGame

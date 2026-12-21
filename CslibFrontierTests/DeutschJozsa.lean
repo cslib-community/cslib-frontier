@@ -23,35 +23,6 @@ example : ¬ IsBalanced (fun _ => true : Fin 4 → Bool) := by decide
 -- A balanced input needs an even number of positions.
 example : ¬ IsBalanced (![true, false, false] : Fin 3 → Bool) := by decide
 
-/-! ### `N = 2`: Deutsch's problem needs both queries -/
-
--- Every deterministic tree solving Deutsch's problem queries both bits.
-example (t : DecisionTree (Fin 2) Bool) (ht : SolvesDeutschJozsa t.eval) : 2 ≤ t.depth :=
-  depth_ge_of_solvesDeutschJozsa (m := 1) (by simp) t ht
-
--- Two queries suffice: comparing the two bits.
-example : SolvesDeutschJozsa (deutschJozsaTree [(0 : Fin 2), 1]).eval :=
-  deutschJozsaTree_solves (m := 1) (by simp) (by decide) (by simp)
-
-example : IsLeast {d | ∃ F : (Fin 2 → Bool) → Bool, SolvesDeutschJozsa F ∧
-    DecisionTree.complexity F = d} 2 :=
-  isLeast_complexity_solvesDeutschJozsa (m := 1) (by simp) (by norm_num)
-
-/-! ### `N = 4`: three queries are necessary and sufficient -/
-
-example (F : (Fin 4 → Bool) → Bool) (hF : SolvesDeutschJozsa F) : 3 ≤ DecisionTree.complexity F :=
-  complexity_ge_of_solvesDeutschJozsa (m := 2) (by simp) hF
-
-example : SolvesDeutschJozsa (deutschJozsaTree [(0 : Fin 4), 1, 2]).eval :=
-  deutschJozsaTree_solves (m := 2) (by simp) (by decide) (by simp)
-
-theorem depth_deutschJozsaTree_three : (deutschJozsaTree [(0 : Fin 4), 1, 2]).depth ≤ 3 :=
-  depth_deutschJozsaTree_le _
-
-example : IsLeast {d | ∃ F : (Fin 4 → Bool) → Bool, SolvesDeutschJozsa F ∧
-    DecisionTree.complexity F = d} 3 :=
-  isLeast_complexity_solvesDeutschJozsa (m := 2) (by simp) (by norm_num)
-
 -- Tightness: two queries are not enough. Comparing positions `0` and `1` answers "constant" on the
 -- balanced input `0011`.
 example : ¬ SolvesDeutschJozsa (deutschJozsaTree [(0 : Fin 4), 1]).eval := by

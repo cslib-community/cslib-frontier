@@ -31,8 +31,10 @@ This is a step toward [Williams2014], Fact 3.1, not Fact 3.1 itself. Fact 3.1 gi
 polynomial-time reduction that outputs a circuit `C_x` of size `c n ^ c + c` with at most
 `n + c log n` inputs, with `c` fixed before the problem. Here no circuit is output, the clause
 function's polynomial depends on the problem, and the bounds on `a` and `r` have an additive
-constant `c` that depends on the problem (see the `PolySuccinctReduction` docstring). The
-circuit-output form with problem-independent bounds remains open under #889.
+constant `c` that depends on the problem (see the `PolySuccinctReduction` docstring). The full
+circuit-output form with problem-independent bounds is proved in
+`CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31`
+(`Cslib.Complexity.CookLevin.Quasilinear.exists_circuitSuccinctReduction`).
 
 The formula is that of a layout (`Cslib.Complexity.CookLevin.Quasilinear.Layout.formula`), for a
 machine that has first been made to sweep its input
@@ -59,8 +61,9 @@ open Turing Turing.MultiTapeTM
 3-SAT with a polynomial-time clause function**, a step toward [Williams2014], Fact 3.1. Fact 3.1
 outputs a circuit whose size and input bounds have a constant fixed before the problem; here no
 circuit is output, and the polynomial of the clause function and the additive `slack` of the
-numbers of bits depend on `H` (see `PolySuccinctReduction`). The circuit-output form remains
-open under #889. -/
+numbers of bits depend on `H` (see `PolySuccinctReduction`). See
+`Cslib.Complexity.CookLevin.Quasilinear.exists_circuitSuccinctReduction` in `CircuitFact31` for
+the circuit-output form with a problem-independent constant. -/
 public theorem exists_polySuccinctReduction {H : Set (List Bool)}
     (hH : H ∈ Complexity.NTIME encBits fun n => 2 ^ n) : Nonempty (PolySuccinctReduction H) := by
   obtain ⟨c₁, c₂, hH⟩ := hH

@@ -121,13 +121,13 @@ theorem eval_fibScheme {n₀ n : ℕ} (hn : n ≤ n₀) :
 
 /-- Exact `2 * fibNodes n - 1`-step evaluation of `fibScheme` without any machine model. -/
 example (n : ℕ) :
-    fibScheme.step^[2 * fibNodes n - 1] ([], some n, none) = ([], none, some (fibVal n)) :=
+    fibScheme.step^[2 * fibNodes n - 1] ⟨[], some n, none⟩ = ⟨[], none, some (fibVal n)⟩ :=
   (eval_fibScheme le_rfl).run []
 
 /-- Every state visited at any step `j` keeps at most `fibHeight n` open stack frames and
 satisfies `fibInv n`. -/
 example (n j : ℕ) :
-    Scheme.Good (fibInv n) (fibHeight n) (fibScheme.step^[j] ([], some n, none)) :=
+    Scheme.Good (fibInv n) (fibHeight n) (fibScheme.step^[j] ⟨[], some n, none⟩) :=
   (eval_fibScheme le_rfl).good_iterate j
 
 /-- Sufficient fuel returns `some (fibVal n)` through `Scheme.run`. -/
@@ -139,7 +139,7 @@ example (n fuel : ℕ) (hfuel : 2 * fibNodes n - 1 ≤ fuel) :
 -- while after `16` steps the root frame `(4, ...)` is still open on the stack.
 example : fibNodes 4 = 9 ∧ fibScheme.run (fun _ : Unit => 17) (fun _ => 4) () = some 3 := by decide
 
-example : (fibScheme.step^[16] ([], some 4, none)).1.length = 1 := by decide
+example : (fibScheme.step^[16] ⟨[], some 4, none⟩).stack.length = 1 := by decide
 
 end StackScheme
 

@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -812,7 +813,7 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
   dsimp only [space, totalSpace, offGM, offLM, offVal, offQuot, valBits] at hfit_sp
   have hw_fit : Fits w w := Nat.lt_two_pow_self
   have hmax_fit : Fits w (max n_max 1) := max_n_one_lt_two_pow_w hw hnU hU
-  obtain ⟨hbm1, hbm2⟩ := fits_bucketBits_and_mask henv hw hnU hU
+  obtain ⟨hbm1, hbm2⟩ := fits_bucketBits_and_mask henv
   have hslab_fit : Fits w (slabSize n_max) := by fits [slabSize_le_max_n_one n_max]
   obtain ⟨h2s, hdir, htail, hgd, hgp, hgo, hgm⟩ :
       Fits w (2 * slabSize n_max) ∧ Fits w (dirSlabsPerBucket n_max) ∧
@@ -827,7 +828,7 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
         Nat.pow_zero, Nat.mul_zero, Nat.add_zero]
       exact ⟨fits_const_of_dictEnv henv (by decide), fits_zero w, fits_zero w, h7, h7, h7, h7⟩
     · have hgm {x : ℕ} (hx : x ≤ globalMetaLen n_max) : Fits w x :=
-        fits_of_le_globalMetaLen henv hb_pos hw hnU hU hx
+        fits_of_le_globalMetaLen henv hb_pos hx
       have h2slab : 2 * slabSize n_max ≤ numBuckets n_max * (slabScale n_max) ^ 3 := by
         rw [(slabSize_eq_sq_of_pos hb_pos).1]
         have := Nat.mul_le_mul (numBuckets_pos n_max)
@@ -886,8 +887,7 @@ private theorem exec_loadParamsUpTo {w : ℕ} {dp : DictParams}
       · rw [Data.set_regs, Function.update_self]
       · rw [Data.set_regs, Function.update_of_ne (by fin_index [val_paramReg])]
         exact hparam₀ j (by fin_index)
-    · rw [Data.set_regs, Function.update_of_ne (ne_paramReg_of_lt hr _)]
-      exact hlow₀ r hr
+    · update_simp [ne_paramReg_of_lt hr] using hlow₀ r hr
 
 private theorem exec_loadParamsCode {U V w n_max base : ℕ}
     (hwf : DictParamsWf U V w n_max)
@@ -924,7 +924,7 @@ private theorem exec_extCode {U V w n_max base : ℕ}
     regs_comp_append_paramReg (WordEncoding.encode (α := ℕ)) u.val srcExtD hparam
       (fun i => by fin_cases i; exact hu_reg)
   have hsafe : ExtractQuotGenPre w (dp, u.val) (memoryState frontierReg x) :=
-    ⟨u.isLt.trans hwf.2.2.1, (fits_bucketBits_and_mask henv hwf.1 hwf.2.1 hwf.2.2.1).1⟩
+    ⟨u.isLt.trans hwf.2.2.1, (fits_bucketBits_and_mask henv).1⟩
   obtain ⟨x₁, hex, hm, hout, hframe⟩ :=
     (realizes_extractQuotGen.code_spec frontierReg srcExt tmpExt
       tmpExt_injective srcExt_ne_tmpExt tmpExt_ne_frontier srcExt_ne_frontier).2
@@ -1012,8 +1012,7 @@ private theorem OpState.set_sReg {U V w n_max base : ℕ} {θ : QuotHashSeed U n
     (hkeep (by decide)).trans hs.frontier, (hkeep (by decide)).trans hs.base_reg,
     (hkeep (by decide)).trans hs.tag, (hkeep (by decide)).trans hs.argU,
     (hkeep (by decide)).trans hs.argV, (hkeep (by decide)).trans hs.hashOut, fun j => ?_⟩
-  rw [Data.set_regs, Function.update_of_ne (ne_paramReg_of_lt hlt j).symm]
-  exact hs.params j
+  update_simp [ne_paramReg_of_lt (r := sReg k) hlt] using hs.params j
 
 /-- Shared prefix execution helper for `opCode`: executes `loadParamsCode U V w n_max`, `extCode`,
 `hashEvalCode U w n_max`, and `zeroReg := 0`, producing the state `x₃` at the entry of the
@@ -1165,7 +1164,7 @@ private theorem exec_opCode_query {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) u := by
   rcases harg with ⟨htag, hu_reg⟩
   obtain ⟨x₃, hex_pre, hzero₃, hs₃⟩ := exec_opPrefix hwf hV_fit hfit θ u hrep hu_reg
@@ -1230,7 +1229,7 @@ private theorem exec_opCode_insert {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) u := by
   rcases harg with ⟨htag, hu_reg, hv_reg⟩
   obtain ⟨x₄, hex_pre, hone₄, hs₄⟩ :=
@@ -1345,7 +1344,7 @@ private theorem exec_opCode_delete {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) u := by
   rcases harg with ⟨htag, hu_reg⟩
   obtain ⟨x₄, hex_pre, hone₄, hs₄⟩ :=
@@ -1444,7 +1443,7 @@ theorem exec_opCode {U V w n_max base : ℕ}
       steps + potential U V w n_max base θ y ≤
         potential U V w n_max base θ x + (273 * opFactor + 284725) +
           (8 * opFactor) *
-            probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+            probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
               (Dictionary.dom s_abs) (opKey o) := by
   cases o with
   | query u => exact exec_opCode_query hwf hV_fit hfit θ s_abs u hrep harg

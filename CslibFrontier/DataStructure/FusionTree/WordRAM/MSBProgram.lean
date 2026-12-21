@@ -8,15 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.MSB
+public import CslibFrontier.Computability.WordRAM.Multiword.BankOps
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 public import CslibFrontier.Computability.WordRAM.Multiword.Compile
 public import CslibFrontier.Computability.WordRAM.Multiword.CircuitRun
+public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
 public import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.IntervalCases
 import CslibFrontier.Tactic.WramOmega
 
 /-!

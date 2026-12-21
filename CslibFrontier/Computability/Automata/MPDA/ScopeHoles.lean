@@ -9,8 +9,8 @@ module
 
 import CslibFrontier.Computability.Automata.MPDA.OneHole
 import CslibFrontier.Foundations.Data.List.Extract
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 public import CslibFrontier.Computability.Automata.MPDA.Underapprox
-import Mathlib.Data.Finset.Max
 
 /-! # Scope-bounded runs are hole-bounded
 
@@ -201,13 +201,12 @@ private theorem not_isContext_extract_holes {M : MPDA n State α Γ} {c c' : Con
   obtain ⟨b', δ, hbj'⟩ := id hbj
   obtain rfl := hctx'.eq_of_isPushOn (by omega) (by omega) hbj
   -- The last open hole push on stack `j` before `b`.
-  let P := (Finset.range b).filter fun p => a ≤ p ∧ OpenHolePush w x p ∧ IsPushOn w j p
-  have hPne : P.Nonempty := ⟨a, by simp [P, hab, ha, hai]⟩
-  set p' := P.max' hPne
-  obtain ⟨hp'b, hap', hp'open, hp'j⟩ := Finset.mem_filter.mp (P.max'_mem hPne)
-  rw [Finset.mem_range] at hp'b
+  obtain ⟨p', hap', hp'b, ⟨hp'open, hp'j⟩, hmax'⟩ :=
+    Nat.exists_greatest_between (P := fun p => OpenHolePush w x p ∧ IsPushOn w j p)
+      (Nat.le_sub_one_of_lt hab) ⟨ha, hai⟩
+  have hp'b : p' < b := by omega
   have hmax : ∀ s, a ≤ s → s < b → OpenHolePush w x s → IsPushOn w j s → s ≤ p' :=
-    fun s h₁ h₂ h₃ h₄ => P.le_max' s (by simp [P, h₁, h₂, h₃, h₄])
+    fun s _ h₂ h₃ h₄ => Nat.not_lt.mp fun hlt => hmax' s hlt (Nat.le_sub_one_of_lt h₂) ⟨h₃, h₄⟩
   apply hbrep
   refine ⟨p', hp'b, hp'open, hb, ⟨j, hp'j, hbj⟩, ?_⟩
   obtain ⟨-, -, hbk⟩ := hbpend.of_isPushOn hbj

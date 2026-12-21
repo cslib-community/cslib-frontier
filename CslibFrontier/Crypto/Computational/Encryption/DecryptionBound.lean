@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Bounds for supported decryption replies
@@ -47,13 +46,10 @@ theorem exists_decryption_length_bound {Out : Type} {encOut : Out ↪ List Bool}
   obtain ⟨cd, dd, hlenDec⟩ := hdecrypt.polyBounded_length.exists_le
   let bound : ℕ → List Bool → ℕ :=
     fun n req => cd * (2 * n + 2 * (ck * (n + 1) ^ dk) + req.length + 5) ^ dd
-  refine ⟨bound, ?_, ?_⟩
-  · dsimp only [bound]
-    fun_prop
-  · intro n keys hkeys req
-    have hk := hlenKey n keys hkeys
-    have hd := hlenDec (n, keys.2, req)
-    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hk hd
-    exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) dd))
+  refine ⟨bound, by realize_ppt [bound], fun n keys hkeys req => ?_⟩
+  have hk := hlenKey n keys hkeys
+  have hd := hlenDec (n, keys.2, req)
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hk hd
+  exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) dd))
 
 end Cslib.Crypto.Encryption

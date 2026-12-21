@@ -64,6 +64,8 @@ the scaled best-response polytopes `P_ε = {x ≥ 0 | Bᵀ x ≤ K^n + K^(n-1-j)
 public section
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (isVertex_of_det_submatrix_ne_zero)
+open Cslib.ForMathlib.Matrix.IsVertex (det_submatrix_ne_zero)
 
 namespace Cslib.GameTheory.BimatrixGame
 
@@ -397,7 +399,8 @@ private lemma eq_zero_of_sum_pert_weights {n B : ℕ} {K_B : ℤ}
         (Finset.abs_sum_le_sum_abs _ _).trans <|
           (Finset.sum_le_sum fun j _ => hbd j).trans_eq (by simp)
       nlinarith
-  have hk0 := Int.eq_zero_of_sum_mul_pow_eq_zero ha_bd hradix (n - 1 - j.val) (by omega)
+  have hk0 :=
+    Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero ha_bd hradix (n - 1 - j.val) (by omega)
   simp only [a, show n - 1 - j.val < n by omega, ↓reduceDIte] at hk0
   rwa [show (⟨n - 1 - (n - 1 - j.val), by omega⟩ : Fin n) = j from Fin.ext (by dsimp; omega)] at hk0
 
@@ -621,7 +624,7 @@ theorem exists_isFeasibleBasis_of_isVertex {k : ℕ} {M_int : Matrix κ (Fin k) 
         x = fun i => (ratBasisSol M_int b_int T hT i : K) := by
   intro T
   have hT : T.card = k := by simpa only [Fintype.card_fin] using hx.card_tightRows hnd
-  have hdetK := hx.det_submatrix_ne_zero (T.orderIsoOfFin hT).toEquiv
+  have hdetK := det_submatrix_ne_zero hx (T.orderIsoOfFin hT).toEquiv
   have hdetZ : (basisMat M_int T hT).det ≠ 0 := by
     have : ((basisMat M_int T hT).map (Int.cast : ℤ → K)).det ≠ 0 := hdetK
     rw [← Int.cast_det] at this; exact fun h => this (by simp [h])

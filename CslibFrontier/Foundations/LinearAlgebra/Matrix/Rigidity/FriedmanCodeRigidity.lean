@@ -15,6 +15,8 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -26,7 +28,8 @@ import Mathlib.Tactic.Ring
 
 For an `m × n` generator matrix `G` over a field whose nonzero left linear combinations `u ᵥ* G`
 have Hamming weight at least `d`, partitioning the rows into `(r + 1)`-row blocks yields the
-classical `Ω(m d / r)` Pudlák–Rödl bound (`Matrix.linearCode_rigidity_ge_div_mul_dist` in
+classical `Ω(m d / r)` Pudlák–Rödl bound
+(`Cslib.ForMathlib.Matrix.linearCode_rigidity_ge_div_mul_dist` in
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode`). Over a finite field `F` of
 cardinality `q = Fintype.card F`, Friedman [Friedman1993] sharpened this bound in the
 intermediate rank regime by pruning to the `(K + 1) / 2` sparsest rows of the error matrix `G - L`
@@ -34,35 +37,37 @@ and injecting the radius-`t` Hamming ball on those coordinates into the row spac
 corresponding submatrix of a rank-`≤ r` approximation `L`, forcing the `q`-ary Hamming-ball volume
 below `q ^ r`.
 
-Instantiating the resulting pure-`ℕ` bound on `Matrix.justesenGenMatrix s` and stacking three
-copies via `Matrix.justesenSquareMatrix s` [Justesen1972] proves
+Instantiating the resulting pure-`ℕ` bound on `Cslib.ForMathlib.Matrix.justesenGenMatrix s` and
+stacking three copies via `Cslib.ForMathlib.Matrix.justesenSquareMatrix s` [Justesen1972] proves
 `3 * h * N ^ 2 ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r` for
 `h = Nat.log 2 ((justesenInDim s + 1) / (4 * r)) ≥ 1` (`1 ≤ r ≤ (justesenInDim s + 1) / 8`),
 giving `Ω(min(N ^ 2, (N ^ 2 / r) log₂ (N / r)))` unconditionally over `ZMod 2`. Compared with
-`Matrix.justesenSquareMatrix_rigidity_logRank` (`3 * N ^ 2 ≤ 2048 * R` for
-`r ≤ Nat.log 2 (justesenInDim s) / 2`) and `Matrix.justesenSquareMatrix_rigidity_allRank`
-(`3 * N ^ 2 ≤ 1024 * (r + 1) * R` for `r + 1 ≤ justesenInDim s / 2`), this bound improves on
-`allRank` whenever `2 * (r + h) < h * (r + 1)` (requiring `3 ≤ r` and `3 ≤ h`; at `r = 1` or
-`h ∈ {1, 2}` the ratio `h * (r + 1) / (2 * (r + h))` is at most `1`), achieving `143 / 30 > 4.766×`
-at `s = 1, r = 64` (`h = 11`), `455 / 46 > 9.891×` at `s = 2, r = 64` (`h = 28`), and a
-multiplicative `Θ(log₂ (N / r))` gain across `Ω(log N) ≤ r = o(N)` (for instance `> 4 * s ×` at
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_logRank` (`3 * N ^ 2 ≤ 2048 * R` for
+`r ≤ Nat.log 2 (justesenInDim s) / 2`) and
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_allRank` (`3 * N ^ 2 ≤ 1024 * (r + 1) * R`
+for `r + 1 ≤ justesenInDim s / 2`), this bound improves on `allRank` whenever
+`2 * (r + h) < h * (r + 1)` (requiring `3 ≤ r` and `3 ≤ h`; at `r = 1` or `h ∈ {1, 2}` the ratio
+`h * (r + 1) / (2 * (r + h))` is at most `1`), achieving `143 / 30 > 4.766×` at `s = 1, r = 64`
+(`h = 11`), `455 / 46 > 9.891×` at `s = 2, r = 64` (`h = 28`), and a multiplicative
+`Θ(log₂ (N / r))` gain across `Ω(log N) ≤ r = o(N)` (for instance `> 4 * s ×` at
 `r = 2 ^ (8 * s)` for all `s ≥ 1`). Because `justesenSquareMatrix s` has rank at most
 `justesenInDim s ≤ N / 3`, rigidity vanishes at `r ≥ justesenInDim s`, so Valiant's linear-rank
 regime `r = Ω(N)` [Valiant1977] remains open.
 
 ## Main results
 
-* `Matrix.friedman_hammingBall_le_pow_rank`: Friedman's Hamming-ball packing bound
+* `Cslib.ForMathlib.Matrix.friedman_hammingBall_le_pow_rank`: Friedman's Hamming-ball packing bound
   `∑_{j ≤ t} C((K + 1) / 2, j) (q - 1) ^ j ≤ q ^ r` whenever
   `2 * t * (G.rigidity r / (K / 2 + 1)) < d`.
-* `Matrix.friedman_rigidity_log_lower_bound`: unconditional pure-`ℕ` logarithmic lower bounds
-  `(d + 2 * (r / h + 1) - 1) / (2 * (r / h + 1)) * (K / 2 + 1) ≤ G.rigidity r` and
+* `Cslib.ForMathlib.Matrix.friedman_rigidity_log_lower_bound`: unconditional pure-`ℕ` logarithmic
+  lower bounds `(d + 2 * (r / h + 1) - 1) / (2 * (r / h + 1)) * (K / 2 + 1) ≤ G.rigidity r` and
   `h * K * d ≤ 4 * (r + h) * G.rigidity r` whenever `2 * r * q ^ h ≤ (K + 1) / 2`.
-* `Matrix.friedman_exists_row_hammingDist_ge`: per-row `ℓ_∞` error lower bound showing every
-  `L` of rank at most `r` has a row `i` with `d ≤ 2 * (r / h + 1) * hammingDist (G i) (L i)`
-  whenever `2 * r * q ^ h ≤ K`.
-* `Matrix.justesenSquareMatrix_rigidity_friedman`: explicit `ZMod 2` Justesen square-matrix
-  rigidity `3 * h * justesenDim s ^ 2 ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r`.
+* `Cslib.ForMathlib.Matrix.friedman_exists_row_hammingDist_ge`: per-row `ℓ_∞` error lower bound
+  showing every `L` of rank at most `r` has a row `i` with
+  `d ≤ 2 * (r / h + 1) * hammingDist (G i) (L i)` whenever `2 * r * q ^ h ≤ K`.
+* `Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_friedman`: explicit `ZMod 2` Justesen
+  square-matrix rigidity
+  `3 * h * justesenDim s ^ 2 ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r`.
 
 ## References
 
@@ -74,9 +79,9 @@ regime `r = Ω(N)` [Valiant1977] remains open.
 
 public section
 
-namespace Matrix
+open Matrix Finset
 
-open Finset
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### Private Hamming-ball and binomial helpers -/
 
@@ -196,21 +201,11 @@ private theorem hammingBall_le_pow_rank_of_rowBound {F : Type*} [Field F] [Finty
       rw [hxM L, hL'0, sub_zero] at hsub
       rw [← hsub, hxM S]
     have hsupp_δ : hammingNorm δ ≤ 2 * t := by
-      have hsub_supp :
-          (univ.filter fun u : Fin K' => δ u ≠ 0) ⊆
-            (univ.filter fun u : Fin K' => w₁.val u ≠ 0) ∪
-              (univ.filter fun u : Fin K' => w₂.val u ≠ 0) := by
-        intro u hu
-        have hdu : w₁.val u - w₂.val u ≠ 0 := (mem_filter.1 hu).2
-        rw [mem_union, mem_filter, mem_filter]
-        by_cases h1 : w₁.val u = 0
-        · right
-          exact ⟨mem_univ u, fun h2 => hdu (by rw [h1, h2, sub_self])⟩
-        · exact Or.inl ⟨mem_univ u, h1⟩
       have hw1 : hammingNorm w₁.val ≤ t := (mem_filter.1 w₁.property).2
       have hw2 : hammingNorm w₂.val ≤ t := (mem_filter.1 w₂.property).2
-      have hcard := (card_le_card hsub_supp).trans (card_union_le _ _)
-      change hammingNorm δ ≤ hammingNorm w₁.val + hammingNorm w₂.val at hcard
+      have hcard : hammingNorm δ ≤ hammingNorm w₁.val + hammingNorm w₂.val :=
+        card_filter_le_add univ fun u _ hdu => or_iff_not_imp_left.mpr fun h1 h2 =>
+          hdu (by simp [δ, not_ne_iff.mp h1, h2])
       omega
     have hwt_S : hammingNorm (δ ᵥ* S.submatrix emb id) ≤ 2 * t * a := by
       let suppδ := univ.filter fun u : Fin K' => δ u ≠ 0
@@ -299,8 +294,7 @@ theorem friedman_hammingBall_le_pow_rank {F : Type*} [Field F] [Fintype F] [Deci
   let S : Matrix (Fin K) (Fin N) F := G - L
   have hsumS : ∑ i : Fin K, hammingNorm (S i) = G.rigidity r := by
     rw [← hGL, diffCount_eq_sum]
-    refine sum_congr rfl fun i _ => congrArg Finset.card (Finset.ext fun j => ?_)
-    simp only [mem_filter, mem_univ, true_and, S, Matrix.sub_apply, sub_ne_zero]
+    exact sum_congr rfl fun i _ => Cslib.ForMathlib.hammingNorm_sub (G i) (L i)
   let a : ℕ := G.rigidity r / (K / 2 + 1)
   let I_good : Finset (Fin K) := univ.filter fun i : Fin K => hammingNorm (S i) ≤ a
   let I_bad : Finset (Fin K) := univ.filter fun i : Fin K => ¬ hammingNorm (S i) ≤ a
@@ -398,22 +392,19 @@ theorem friedman_exists_row_hammingDist_ge {F : Type*} [Field F] [Fintype F] [De
   obtain ⟨i₀, -, hmax⟩ := exists_max_image univ (fun i : Fin K => hammingDist (G i) (L i))
     ⟨⟨0, hK_pos⟩, mem_univ _⟩
   let a : ℕ := hammingDist (G i₀) (L i₀)
-  have hrow (i : Fin K) : hammingNorm ((G - L) i) ≤ a := by
-    have heq : hammingNorm ((G - L) i) = hammingDist (G i) (L i) := by
-      refine congrArg Finset.card (Finset.ext fun j => ?_)
-      simp only [mem_filter, mem_univ, true_and, Matrix.sub_apply, sub_ne_zero]
-    rw [heq]
-    exact hmax i (mem_univ i)
+  have hrow (i : Fin K) : hammingNorm ((G - L) i) ≤ a :=
+    (Cslib.ForMathlib.hammingNorm_sub (G i) (L i)).trans_le (hmax i (mem_univ i))
   have hle :=
     hammingBall_le_pow_rank_of_rowBound G L hdist hrk id Function.injective_id hrow (hno i₀)
   exact absurd hle (not_le_of_gt hball_gt)
 
 /-- **Friedman `Ω(min(N ^ 2, (N ^ 2 / r) log₂ (N / r)))` rigidity on explicit `ZMod 2` Justesen
 square matrices** (`1 ≤ r ≤ (justesenInDim s + 1) / 8`). Beats
-`Matrix.justesenSquareMatrix_rigidity_allRank` whenever `2 * (r + h) < h * (r + 1)` (`143 / 30 >
-4.766×` at `s = 1, r = 64` and `455 / 46 > 9.891×` at `s = 2, r = 64`), gaining `Θ(log₂ (N / r))`
-across `Ω(log N) ≤ r = o(N)` (whereas at `r = 1` or `h ∈ {1, 2}` the ratio `h * (r + 1) /
-(2 * (r + h))` is at most `1`, and `Matrix.justesenSquareMatrix_rigidity_logRank` already gives
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_allRank` whenever
+`2 * (r + h) < h * (r + 1)` (`143 / 30 > 4.766×` at `s = 1, r = 64` and `455 / 46 > 9.891×` at
+`s = 2, r = 64`), gaining `Θ(log₂ (N / r))` across `Ω(log N) ≤ r = o(N)` (whereas at `r = 1` or
+`h ∈ {1, 2}` the ratio `h * (r + 1) / (2 * (r + h))` is at most `1`, and
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_logRank` already gives
 `3 * N ^ 2 ≤ 2048 * R` for `r ≤ Nat.log 2 (justesenInDim s) / 2`). -/
 theorem justesenSquareMatrix_rigidity_friedman {s r : ℕ} (hr : 1 ≤ r)
     (hh : 1 ≤ Nat.log 2 ((justesenInDim s + 1) / (4 * r))) :
@@ -460,6 +451,6 @@ theorem justesenSquareMatrix_rigidity_friedman {s r : ℕ} (hr : 1 ≤ r)
     _ ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r :=
         Nat.mul_le_mul_left _ hstack
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 end

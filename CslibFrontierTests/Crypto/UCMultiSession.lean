@@ -72,12 +72,12 @@ theorem zOr_polyBounded (p : Fin 2) : (zOr p).PolyBounded 1 := fun _ _ =>
 
 /-- State-isolation test: writing `true` in session `0` leaves session `1` at `none`. -/
 example : ((sessionRouter (∅ : Finset (Fin 2)) (fun _ => idealRelay.toProtocol 0 ∅)).run do
-      let _ ← ProbOracleComp.query ((0 : Fin 2), Sum.inl ((0 : Fin 2), true))
-      let r₁ ← ProbOracleComp.query ((1 : Fin 2), Sum.inl ((0 : Fin 2), false))
-      let r₀ ← ProbOracleComp.query ((0 : Fin 2), Sum.inl ((0 : Fin 2), false))
+      let _ ← ProbOracleComp.query ⟨(0 : Fin 2), Sum.inl ((0 : Fin 2), true)⟩
+      let r₁ ← ProbOracleComp.query ⟨(1 : Fin 2), Sum.inl ((0 : Fin 2), false)⟩
+      let r₀ ← ProbOracleComp.query ⟨(0 : Fin 2), Sum.inl ((0 : Fin 2), false)⟩
       pure (r₁, r₀)).eval = PMF.pure (none, some true) := by
-  simp only [Machine.run, Machine.link, sessionRouter, corruptRouter, idealRelay,
-    IdealFunctionality.toProtocol, relayStep, SSP.parFin, SSP.prodOfDep, SSP.parFinDep,
+  simp only [Machine.run, Machine.link, sessionRouter, hetSessionRouter, corruptRouter, idealRelay,
+    IdealFunctionality.toProtocol, relayStep, SSP.parFinDep,
     Machine.runFrom_bind, Machine.runFrom_query, Machine.closeProgram_map,
     Machine.closeProgram_bind, OracleComp.pi,
     pure_bind, ProbComp.eval_map, ProbComp.eval_bind]
@@ -216,11 +216,11 @@ theorem composeMulti_orOuter_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p
       idealRelay.toProtocol) (dummyAdversary 2 _ _) (multiHybridSim fun _ => dummyAdversary 2 _ _)
       C (zOr p) 0 []
     adv = 3 / 4 ∧ (1 / 2 : ℝ≥0) < adv ∧ adv ≤ 2 • (1 / 2 : ℝ≥0) := by
-  have habs : absorbMultiHybrid C orOuter (zOr p) 0 [] = (ProbOracleComp.query ((0 : Fin 2),
-      Sum.inl (p, true)) >>= fun x₀ => ProbOracleComp.query ((1 : Fin 2), Sum.inl (p, true)) >>=
+  have habs : absorbMultiHybrid C orOuter (zOr p) 0 [] = (ProbOracleComp.query ⟨(0 : Fin 2),
+      Sum.inl (p, true)⟩ >>= fun x₀ => ProbOracleComp.query ⟨(1 : Fin 2), Sum.inl (p, true)⟩ >>=
         fun x₁ => pure (!(x₀.getD false && x₁.getD false))) := by
-    dsimp only [absorbMultiHybrid, zOr, orOuter, Machine.link, routeCorrupt, multiHybridWrap,
-      liftMultiParty]
+    dsimp only [absorbMultiHybrid, pkgAbsorbHetMultiHybrid, zOr, orOuter, Machine.link,
+      routeCorrupt, pkgMultiHybridWrap, liftHetMultiParty]
     rw [ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
     dsimp only [StateT.run]; simp only [hp, ↓reduceIte, map_bind]
     erw [OracleComp.interpret_bind, OracleComp.interpret_query]
@@ -228,7 +228,7 @@ theorem composeMulti_orOuter_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p
   have hid : (exec (composeMulti orOuter idealRelay.toProtocol) (multiHybridSim
       fun _ => dummyAdversary 2 _ _) C (zOr p) 0 []).eval true = 0 := by
     rw [eval_exec_composeFamily_multiHybridSim, habs]
-    dsimp only [Machine.run, Machine.link, SSP.parFin, SSP.prodOfDep, SSP.parFinDep, execMachine,
+    dsimp only [Machine.run, Machine.link, SSP.parFinDep, execMachine,
       dummyAdversary, liftAdversary]
     rw [Machine.liftRight_id]
     simp only [Machine.comp, Machine.id, corruptRouter, idealRelay, IdealFunctionality.toProtocol,
@@ -240,8 +240,8 @@ theorem composeMulti_orOuter_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p
   have hreal : (exec (composeMulti orOuter faultyRelay) (dummyAdversary 2 _ _) C (zOr p) 0 []).eval
       true = 3 / 4 := by
     rw [exec_composeFamily_dummy, habs]
-    simp only [Machine.run, Machine.link, sessionRouter, corruptRouter, faultyRelay, relayStep,
-      SSP.parFin, SSP.prodOfDep, SSP.parFinDep, Machine.runFrom_bind, Machine.runFrom_map,
+    simp only [Machine.run, Machine.link, sessionRouter, hetSessionRouter, corruptRouter,
+      faultyRelay, relayStep, SSP.parFinDep, Machine.runFrom_bind, Machine.runFrom_map,
       Machine.runFrom_query, OracleComp.pi,
       ProbOracleComp.sample_pure, pure_bind, map_pure, map_bind, Functor.map_map, hp, ↓reduceIte,
       StateT.run, bind_pure_comp, Fin.cons_zero, bind_map_left, Machine.closeProgram_bind,

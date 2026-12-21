@@ -158,7 +158,7 @@ private theorem coeff_polynomial [NeZero W] (hW : ∀ k ≤ d, A.width k ≤ W) 
   · rw [List.take_succ_eq_append_getElem (by simpa using hk), FreeMonoid.ofList_append,
       FreeMonoid.ofList_singleton, coeff_mul_mul_of_isHomogeneous _ _ _
         (by simpa [hk.le] using A.isHomogeneous_pre k i), coeff_ι]
-    simp [hk, Finsupp.single_apply, FreeMonoid.of_injective.eq_iff]
+    simp [hk, Finsupp.single_apply, FreeMonoid.of_injective.eq_iff, eq_comm]
 
 end NoncommABP
 
@@ -166,6 +166,13 @@ end NoncommABP
 elsewhere. -/
 def superdiagPoint (a : Fin d → F) (x : Fin n) : Matrix (Fin (d + 1)) (Fin (d + 1)) F :=
   Matrix.of fun i j => if h : (j : ℕ) = i + 1 then a ⟨i, by omega⟩ ^ (x : ℕ) else 0
+
+/-- Entry `(i, j)` of the superdiagonal matrix `superdiagPoint a x`. -/
+@[simp]
+theorem superdiagPoint_apply (a : Fin d → F) (x : Fin n) (i j : Fin (d + 1)) :
+    superdiagPoint a x i j =
+      if h : (j : ℕ) = i + 1 then a ⟨i, by omega⟩ ^ (x : ℕ) else 0 := by
+  rfl
 
 namespace NoncommABP
 
@@ -212,6 +219,14 @@ of width `W`, with layers of degree at most `n - 1`. -/
 noncomputable def noncommABPHittingSet (F : Type*) [Field F] (n d W : ℕ) :
     Finset (Fin n → Matrix (Fin (d + 1)) (Fin (d + 1)) F) :=
   (roabpHittingSet F d W (n - 1)).image superdiagPoint
+
+/-- Exact membership characterization of `noncommABPHittingSet F n d W`. -/
+theorem mem_noncommABPHittingSet {W : ℕ} {P : Fin n → Matrix (Fin (d + 1)) (Fin (d + 1)) F} :
+    P ∈ noncommABPHittingSet F n d W ↔
+      ∃ a ∈ roabpHittingSet F d W (n - 1), superdiagPoint a = P := by
+  classical
+  unfold noncommABPHittingSet
+  exact Finset.mem_image
 
 /-- The Forbes–Shpilka transfer to matrix hitting sets
 ([ForbesShpilka2013], Theorem 4.6), instantiated with `roabpHittingSet` for homogeneous layered

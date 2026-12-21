@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth, Samuel Schlesinger
+Authors: Karn Seth, Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -142,15 +142,6 @@ theorem isFractionalSpread_inv_of_isSpread [DecidableEq X] {κ : ℝ} {H : Finse
       inv_mul_eq_div, le_div_iff₀' (pow_pos hκ T.card)]
     exact hsp T
 
-private def finsetEquivMask [Fintype X] [DecidableEq X] : Finset X ≃ (X → Bool) where
-  toFun A x := decide (x ∈ A)
-  invFun f := Finset.univ.filter fun x => f x = true
-  left_inv A := by ext x; simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq]
-  right_inv f := by
-    funext x
-    cases h : f x <;> simp only [h, mem_filter, mem_univ, true_and, reduceCtorEq, decide_false,
-      decide_true]
-
 private theorem productProb_finset_eq_sum [Fintype X] [DecidableEq X]
     (p : ℝ) (F : Finset (Finset X)) :
     productProb p (F : Set (Finset X)) =
@@ -159,23 +150,19 @@ private theorem productProb_finset_eq_sum [Fintype X] [DecidableEq X]
   have hrew :
       productProb p (F : Set (Finset X)) =
         ∑ A : Finset X,
-          BitString.bernoulliWeight p (finsetEquivMask A) *
+          BitString.bernoulliWeight p (BitString.supportEquiv.symm A) *
             if A ∈ F then (1 : ℝ) else 0 := by
     unfold productProb BitString.bernoulliAverage
-    refine (Fintype.sum_equiv finsetEquivMask _ _ fun A => ?_).symm
-    have hfilt : (Finset.univ.filter fun i : X => finsetEquivMask A i = true) = A :=
-      finsetEquivMask.left_inv A
+    refine (Fintype.sum_equiv BitString.supportEquiv.symm _ _ fun A => ?_).symm
+    have hfilt : (Finset.univ.filter fun i : X => BitString.supportEquiv.symm A i = true) = A :=
+      BitString.supportEquiv.apply_symm_apply A
     simp only [hfilt, Set.indicator_apply, Finset.mem_coe, Pi.one_apply]
   rw [hrew]
   have hwt (A : Finset X) :
-      BitString.bernoulliWeight p (finsetEquivMask A) =
+      BitString.bernoulliWeight p (BitString.supportEquiv.symm A) =
         p ^ A.card * (1 - p) ^ (Fintype.card X - A.card) := by
     rw [BitString.bernoulliWeight_eq_pow_mul_pow]
-    have hcard : BitString.weight (finsetEquivMask A) = A.card := by
-      unfold BitString.weight
-      congr 1
-      exact finsetEquivMask.left_inv A
-    rw [hcard]
+    simp only [BitString.weight, ← BitString.supportEquiv_apply, Equiv.apply_symm_apply]
   simp only [hwt, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
 
 /-- On `p ∈ [0, 1]`, `Probability.Spread.productProb p F` agrees with the total
@@ -184,8 +171,10 @@ theorem productProb_finset_eq_sum_bernoulliSubsetPMF [Fintype X] [DecidableEq X]
     (p : Set.Icc (0 : ℝ) 1) (F : Finset (Finset X)) :
     productProb (p : ℝ) (F : Set (Finset X)) =
       ∑ A ∈ F, (Cslib.bernoulliSubsetPMF p A).toReal := by
-  rw [productProb_finset_eq_sum]
-  exact Finset.sum_congr rfl fun A _ => (Cslib.bernoulliSubsetPMF_apply p A).symm
+  classical
+  rw [productProb, ← Cslib.sum_bernoulliSubsetPMF_mul p]
+  simp only [Set.indicator_apply, Finset.mem_coe, Pi.one_apply, mul_ite, mul_one, mul_zero,
+    sum_ite_mem, univ_inter]
 
 private theorem isUpperSet_upperClosure [Fintype X] [DecidableEq X] (H : Finset (Finset X)) :
     IsUpperSet (upperClosure H : Set (Finset X)) := by

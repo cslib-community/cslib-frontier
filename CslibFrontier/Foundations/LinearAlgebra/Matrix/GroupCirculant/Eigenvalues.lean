@@ -22,20 +22,22 @@ assumption is needed.
 
 ## Main definitions
 
-* `Matrix.circulantEigenvalue`: the eigenvalue at an additive character.
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue`: the eigenvalue at an additive character.
 
 ## Main results
 
-* `Matrix.circulant_mulVec_addChar`: characters are eigenvectors.
-* `Matrix.circulantEigenvalue_mulVec`: convolution multiplies character eigenvalues.
-* `Matrix.circulantEigenvalue_trivial`: the trivial character gives the sum of entries.
+* `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar`: characters are eigenvectors.
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue_mulVec`: convolution multiplies character
+  eigenvalues.
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue_trivial`: the trivial character gives the sum of
+  entries.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix Finset
 open scoped BigOperators
 
 /-! ### Group-circulant eigenvectors and character eigenvalues -/
@@ -101,9 +103,9 @@ product of the character eigenvalues of `u` and `v`. -/
 theorem circulantEigenvalue_mulVec [CommSemiring R] (u v : G → R) (ψ : AddChar G R) :
     circulantEigenvalue (circulant u *ᵥ v) ψ =
       circulantEigenvalue u ψ * circulantEigenvalue v ψ := by
-  have h := congrFun (circulant_mulVec_addChar (circulant u *ᵥ v) ψ) 0
-  rw [← circulant_mul, ← mulVec_mulVec, circulant_mulVec_addChar, mulVec_smul,
-    circulant_mulVec_addChar, smul_smul] at h
+  have h := congrFun (Cslib.ForMathlib.Matrix.circulant_mulVec_addChar (circulant u *ᵥ v) ψ) 0
+  rw [← circulant_mul, ← mulVec_mulVec, Cslib.ForMathlib.Matrix.circulant_mulVec_addChar,
+    mulVec_smul, Cslib.ForMathlib.Matrix.circulant_mulVec_addChar, smul_smul] at h
   simpa [mul_comm] using h.symm
 
 /-- Scalar homomorphisms commute with `circulantEigenvalue`. -/
@@ -115,4 +117,4 @@ theorem map_circulantEigenvalue {S : Type*} [CommSemiring R] [CommSemiring S]
 
 end Eigenvalues
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -16,22 +16,44 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
-# Infinite-Valued and Finite-Valued Paraconsistent Propositional Logics
+# Infinite-Valued and Finite-Valued Many-Valued and Paraconsistent Propositional Logics
 
 This module formalizes the propositional syntax, semantics, finite-domain reduction, decidability,
-and Dugundji-style pigeonhole separation hierarchy for the family of many-valued paraconsistent
-propositional logics evaluated in `Cslib.Logic.Paraconsistent.TruthValue` [Dunn1976], [Priest1979],
-[Dugundji1940].
+and Dugundji-style pigeonhole separation hierarchy for propositional logics evaluated in
+`Cslib.Logic.Paraconsistent.TruthValue` [Kleene1952], [Dunn1976], [Priest1979], [Dugundji1940].
 
-When the indeterminate index type `ι` is empty, `TruthValue ι` collapses to the two classical
-truth values and validates explosion; whenever `ι` is nonempty, both determinate and general
-implication invalidate explosion on distinct atoms. Every formula `φ` depends on at most
-`φ.atoms.card` indeterminate values, reducing validity over any domain admitting `φ.atoms.card`
-indeterminate elements to the finite `(φ.atoms.card + 2)`-valued logic over `Fin φ.atoms.card`.
-Consequently, all infinite indeterminate domains validate the exact same set of formulas and
-infinite-valued validity is decidable. Conversely, following Dugundji [Dugundji1940], a family of
-pigeonhole formulas separates every pair of distinct finite cardinalities and shows that the
-infinite-valued logic has no finite characteristic matrix.
+Two canonical designated-value choices give distinct consequence relations on `TruthValue ι`:
+* **Single-designated matrix (`LogicalMatrix.truthValue ι`, `designated = {.det true}`, inducing
+  `Formula.Valid ι`)**: when `ι` is empty this collapses to classical two-valued logic; when
+  `ι = Unit` it agrees on the `{neg, conj, disj}` fragment with Kleene's strong three-valued matrix
+  `K₃` [Kleene1952, Section 64], extending it with `top`, classical two-valued equality `eqv`
+  (which defines truth-determinacy `box`/`detOp`, determinate falsity `eqv p bot`, and
+  classical/exclusion negation `neg (box p)`, equivalently `eqv (box p) bot`, none expressible in
+  `K₃`), and `iff`.
+  At the semantic consequence level (`LogicalMatrix.Entails`), this matrix is **explosive** for
+  every `ι` (`{p, ¬p} ⊨ q` and `{p ∧ ¬p} ⊨ q` hold vacuously) and **paracomplete** whenever `ι` is
+  nonempty (`a ∨ ¬a` is not valid). Although the object-language implication formulas
+  `(a ∧ ¬a) ⇒ b` and `(a ∧ ¬a) → b` fail `Formula.Valid ι` for nonempty `ι`, that failure reflects
+  the absence of a Deduction Theorem for `imp`/`gimp` under `designated = {.det true}`, not
+  consequence-level paraconsistency.
+* **Paraconsistent matrix (`LogicalMatrix.paraconsistentTruthValue ι`,
+  `designated = {v | v ≠ .det false}`)**: at `ι = Unit`, this agrees on the `{neg, conj, disj}`
+  fragment with Priest's three-valued Logic of Paradox `LP` [Priest1979, Section III], extending it
+  with `top`, classical two-valued equality `eqv` (which defines classical negation `eqv p bot` and
+  truth-determinacy `box`/`detOp`, neither expressible in `LP`), and `iff`, and generalizing to
+  arbitrary indeterminate domains `ι`. Whenever `ι` is nonempty, indeterminate values behave as
+  truth-value gluts (both `indet x` and `neg (indet x)` are designated), so semantic consequence is
+  genuinely **paraconsistent** (`{a, ¬a} ⊭ b` and `{a ∧ ¬a} ⊭ b` for `a ≠ b`), while the Law of
+  Excluded Middle `p ∨ ¬p` is valid for every `ι`.
+
+Under `Formula.Valid ι`, every formula `φ` depends on at most `φ.atoms.card` indeterminate values,
+reducing validity over any domain admitting `φ.atoms.card` indeterminate elements to the finite
+`(φ.atoms.card + 2)`-valued logic over `Fin φ.atoms.card`. Consequently, all infinite indeterminate
+domains validate the exact same set of formulas and infinite-valued validity is decidable.
+Conversely, following Dugundji [Dugundji1940], a family of pigeonhole formulas separates every pair
+of distinct finite cardinalities, and Dugundji's substitution-pigeonhole argument shows that over
+any infinite atom type the infinite-valued logic has no finite characteristic `LogicalMatrix` (for
+any finite carrier, designated set, and interpretations of the five primitive connectives).
 
 ## Main definitions
 
@@ -39,12 +61,18 @@ infinite-valued logic has no finite characteristic matrix.
   connectives `atom`, `top`, `neg`, `conj`, `eqv`, and `iff`, and derived connectives `bot`,
   `disj`, `imp`, `gimp`, `box`, `cconj`, `cdisj`, `detOp`, and `indetOp`.
 * `Cslib.Logic.Paraconsistent.Formula.atoms`: finite set of atoms occurring in a formula.
+* `Cslib.Logic.Paraconsistent.Formula.mapAtoms`: uniform atom renaming on formulas.
 * `Cslib.Logic.Paraconsistent.Formula.eval`: evaluation in `TruthValue ι`.
 * `Cslib.Logic.Paraconsistent.Formula.Valid`, `Cslib.Logic.Paraconsistent.Formula.ValidIn`:
-  validity over `TruthValue ι` and over a restricted subdomain `TruthValue.domain U`.
+  single-designated validity (`eval v φ = .det true`) over `TruthValue ι` and over a restricted
+  subdomain `TruthValue.domain U`.
 * `Cslib.Logic.Paraconsistent.Formula.pigeonholeFormula`,
   `Cslib.Logic.Paraconsistent.Formula.natPigeonholeFormula`: pigeonhole separation formulas
   asserting that among `n` indeterminate atoms some two distinct atoms share the same value.
+* `Cslib.Logic.Paraconsistent.LogicalMatrix`: general logical matrix `(M, designated, top, neg,
+  conj, eqv, iff)` over an arbitrary carrier `M`, with evaluation `LogicalMatrix.eval`, validity
+  `LogicalMatrix.Valid`, semantic consequence `LogicalMatrix.Entails`, single-designated instance
+  `LogicalMatrix.truthValue`, and paraconsistent instance `LogicalMatrix.paraconsistentTruthValue`.
 
 ## Main results
 
@@ -56,8 +84,18 @@ infinite-valued logic has no finite characteristic matrix.
 * `Cslib.Logic.Paraconsistent.Formula.valid_empty_imp_explosion`,
   `Cslib.Logic.Paraconsistent.Formula.valid_empty_gimp_explosion`,
   `Cslib.Logic.Paraconsistent.Formula.not_valid_imp_explosion_of_nonempty`,
-  `Cslib.Logic.Paraconsistent.Formula.not_valid_gimp_explosion_of_nonempty`: classical explosion
-  for empty `ι` and paraconsistency for every nonempty `ι`.
+  `Cslib.Logic.Paraconsistent.Formula.not_valid_gimp_explosion_of_nonempty`,
+  `Cslib.Logic.Paraconsistent.Formula.not_valid_em_of_nonempty`: classical implication explosion
+  for empty `ι`, failure of object-language implication explosion and paracompleteness (failure
+  of excluded middle) for every nonempty `ι` under single-designated `Formula.Valid`.
+* `Cslib.Logic.Paraconsistent.LogicalMatrix.truthValue_entails_explosion`,
+  `Cslib.Logic.Paraconsistent.LogicalMatrix.truthValue_entails_conj_explosion`,
+  `Cslib.Logic.Paraconsistent.LogicalMatrix.paraconsistentTruthValue_valid_em`, and (in
+  `Cslib.Logic.Paraconsistent.LogicalMatrix`)
+  `not_paraconsistentTruthValue_entails_explosion_of_nonempty` and
+  `not_paraconsistentTruthValue_entails_conj_explosion_of_nonempty`: consequence-level
+  explosiveness of `truthValue ι` versus genuine consequence-level paraconsistency and excluded
+  middle for `paraconsistentTruthValue ι`.
 * `Cslib.Logic.Paraconsistent.Formula.valid_of_embedding_atoms`,
   `Cslib.Logic.Paraconsistent.Formula.valid_iff_of_card_le`,
   `Cslib.Logic.Paraconsistent.Formula.valid_nat_iff_fin`,
@@ -70,17 +108,21 @@ infinite-valued logic has no finite characteristic matrix.
 * `Cslib.Logic.Paraconsistent.Formula.valid_pigeonholeFormula_iff_card_lt`,
   `Cslib.Logic.Paraconsistent.Formula.valid_fin_eq_iff`,
   `Cslib.Logic.Paraconsistent.Formula.valid_fin_strict_hierarchy`,
+  `Cslib.Logic.Paraconsistent.LogicalMatrix.valid_existsDistinctEqv`,
+  `Cslib.Logic.Paraconsistent.Formula.valid_ne_logicalMatrix_valid`,
   `Cslib.Logic.Paraconsistent.Formula.valid_ne_valid_of_infinite_finite`,
   `Cslib.Logic.Paraconsistent.Formula.valid_ne_validIn_of_finite`: strict separation hierarchy of
-  finite-valued logics and absence of any finite characteristic matrix for the infinite-valued
-  logic.
+  finite-valued logics, Dugundji's pigeonhole forcing lemma for sound finite logical matrices,
+  absence of any finite characteristic `LogicalMatrix` for the infinite-valued logic over an
+  infinite atom type, and separation from every finite `TruthValue` algebra and finite subdomain.
 
 ## References
 
 * [J. Dugundji, *Note on a Property of Matrices for Lewis and Langford's Calculi of
   Propositions*][Dugundji1940]
 * [J. M. Dunn, *Intuitive Semantics for First-Degree Entailments and `Coupled Trees'*][Dunn1976]
-* [G. Priest, *The Logic of Paradox*][Priest1979]
+* [S. C. Kleene, *Introduction to Metamathematics*, Section 64][Kleene1952]
+* [G. Priest, *The Logic of Paradox*, Section III][Priest1979]
 -/
 
 @[expose] public section
@@ -89,7 +131,7 @@ universe u v w
 
 namespace Cslib.Logic.Paraconsistent
 
-/-- Propositional formulas of the many-valued paraconsistent logic over atom type `α`. -/
+/-- Propositional formulas of the many-valued logic evaluated in `TruthValue` over atom type `α`. -/
 inductive Formula (α : Type u) : Type u where
   /-- A propositional atom. -/
   | atom : α → Formula α
@@ -146,6 +188,15 @@ def atoms [DecidableEq α] : Formula α → Finset α
   | conj p q => p.atoms ∪ q.atoms
   | eqv p q => p.atoms ∪ q.atoms
   | iff p q => p.atoms ∪ q.atoms
+
+/-- Uniformly rename the propositional atoms of a formula along `f : α → β`. -/
+def mapAtoms {β : Type*} (f : α → β) : Formula α → Formula β
+  | atom x => atom (f x)
+  | top => top
+  | neg p => neg (p.mapAtoms f)
+  | conj p q => conj (p.mapAtoms f) (q.mapAtoms f)
+  | eqv p q => eqv (p.mapAtoms f) (q.mapAtoms f)
+  | iff p q => iff (p.mapAtoms f) (q.mapAtoms f)
 
 /-! ### Semantics and validity -/
 
@@ -291,7 +342,7 @@ theorem Valid.validIn (U : Set ι) {φ : Formula α} (hv : Valid ι φ) : ValidI
 
 end Semantics
 
-/-! ### Classical explosion vs. paraconsistency -/
+/-! ### Implication explosion and paracompleteness under single-designated validity -/
 
 theorem valid_top [DecidableEq ι] : Valid ι (top : Formula α) := fun _ => rfl
 
@@ -319,8 +370,11 @@ theorem valid_empty_gimp_explosion [DecidableEq ι] [IsEmpty ι] (a b : α) :
     | indet y => exact isEmptyElim y
     | det bb => cases ba <;> cases bb <;> simp [gimp, eval, ha, hb]
 
-/-- Whenever `ι` is nonempty, determinate implication is paraconsistent: `(a ∧ ¬ a) ⇒ b` is not
-valid for distinct atoms `a ≠ b`. -/
+/-- Whenever `ι` is nonempty, the object-language explosion formula `(a ∧ ¬ a) ⇒ b` for determinate
+implication fails single-designated validity `Valid ι` for distinct atoms `a ≠ b`. Because `imp`
+lacks a Deduction Theorem under `designated = {.det true}`, this does not yield consequence-level
+paraconsistency (see `LogicalMatrix.truthValue_entails_explosion` and
+`LogicalMatrix.paraconsistentTruthValue`). -/
 theorem not_valid_imp_explosion_of_nonempty [DecidableEq ι] [Nonempty ι]
     {a b : α} (hab : a ≠ b) :
     ¬ Valid ι (imp (conj (atom a) (neg (atom a))) (atom b)) := by
@@ -330,8 +384,10 @@ theorem not_valid_imp_explosion_of_nonempty [DecidableEq ι] [Nonempty ι]
   have h := hv fun c => if c = a then .indet x₀ else .det false
   simp [imp, eval, TruthValue.eqv, hab.symm] at h
 
-/-- Whenever `ι` is nonempty, general implication is paraconsistent: `(a ∧ ¬ a) → b` is not valid
-for distinct atoms `a ≠ b`. -/
+/-- Whenever `ι` is nonempty, the object-language explosion formula `(a ∧ ¬ a) → b` for general
+implication fails single-designated validity `Valid ι` for distinct atoms `a ≠ b`. As with `imp`,
+this reflects the failure of the Deduction Theorem under `designated = {.det true}` rather than
+consequence-level paraconsistency. -/
 theorem not_valid_gimp_explosion_of_nonempty [DecidableEq ι] [Nonempty ι]
     {a b : α} (hab : a ≠ b) :
     ¬ Valid ι (gimp (conj (atom a) (neg (atom a))) (atom b)) := by
@@ -340,6 +396,15 @@ theorem not_valid_gimp_explosion_of_nonempty [DecidableEq ι] [Nonempty ι]
   intro hv
   have h := hv fun c => if c = a then .indet x₀ else .det false
   simp [gimp, eval, TruthValue.iff, hab.symm] at h
+
+/-- Whenever `ι` is nonempty, single-designated validity `Valid ι` is paracomplete: the Law of
+Excluded Middle `a ∨ ¬ a` is not valid. -/
+theorem not_valid_em_of_nonempty [DecidableEq ι] [Nonempty ι] (a : α) :
+    ¬ Valid ι (disj (atom a) (neg (atom a))) := by
+  obtain ⟨x₀⟩ := ‹Nonempty ι›
+  intro hv
+  have h := hv fun _ => .indet x₀
+  simp [eval] at h
 
 /-! ### Finite-domain reduction and decidability -/
 
@@ -610,24 +675,289 @@ theorem valid_fin_strict_hierarchy {m n : ℕ} (hmn : m < n) :
    (valid_natPigeonholeFormula_iff (ι := Fin m) n).mpr (by simpa using hmn),
    by simp [valid_natPigeonholeFormula_iff]⟩
 
+end Pigeonhole
+
+end Formula
+
+/-! ### General logical matrices and Dugundji's theorem -/
+
+/-- A logical matrix over carrier `M` for `Formula`: a set of designated truth values together
+with arbitrary interpretations of the five primitive connectives `top`, `neg`, `conj`, `eqv`,
+and `iff`. -/
+structure LogicalMatrix (M : Type w) where
+  /-- Designated truth values of the matrix. -/
+  designated : Set M
+  /-- Interpretation of determinate truth `⊤`. -/
+  top : M
+  /-- Interpretation of paraconsistent negation `¬`. -/
+  neg : M → M
+  /-- Interpretation of general conjunction `∧`. -/
+  conj : M → M → M
+  /-- Interpretation of determinate equality `⇔`. -/
+  eqv : M → M → M
+  /-- Interpretation of general biconditional `↔`. -/
+  iff : M → M → M
+
+namespace LogicalMatrix
+
+variable {α : Type u} {ι : Type v} {M : Type w}
+
+/-- Evaluate a formula in a logical matrix `ℳ` under valuation `v : α → M`. -/
+def eval (ℳ : LogicalMatrix M) (v : α → M) : Formula α → M
+  | .atom x => v x
+  | .top => ℳ.top
+  | .neg p => ℳ.neg (ℳ.eval v p)
+  | .conj p q => ℳ.conj (ℳ.eval v p) (ℳ.eval v q)
+  | .eqv p q => ℳ.eqv (ℳ.eval v p) (ℳ.eval v q)
+  | .iff p q => ℳ.iff (ℳ.eval v p) (ℳ.eval v q)
+
+/-- A formula is valid in a logical matrix `ℳ` if it evaluates to a designated value under
+every valuation into `M`. -/
+def Valid (ℳ : LogicalMatrix M) (φ : Formula α) : Prop :=
+  ∀ v : α → M, ℳ.eval v φ ∈ ℳ.designated
+
+/-- Semantic consequence (entailment) in a logical matrix `ℳ`: `Γ` entails `φ` if every valuation
+sending every premise in `Γ` to a designated value also sends `φ` to a designated value. -/
+def Entails (ℳ : LogicalMatrix M) (Γ : Set (Formula α)) (φ : Formula α) : Prop :=
+  ∀ v : α → M, (∀ γ ∈ Γ, ℳ.eval v γ ∈ ℳ.designated) → ℳ.eval v φ ∈ ℳ.designated
+
+/-- The single-designated many-valued logical matrix on `TruthValue ι`, with designated set
+`{.det true}` and the built-in `TruthValue` connective operations. At `ι = Unit`, this agrees on
+the `{neg, conj, disj}` fragment with Kleene's strong three-valued matrix `K₃`
+[Kleene1952, Section 64], extending it with `top`, classical two-valued equality `eqv` (which
+defines truth-determinacy `box`/`detOp`, determinate falsity `eqv p bot`, and classical/exclusion
+negation `neg (box p)`, equivalently `eqv (box p) bot`, none expressible in `K₃`), and `iff`. At
+the consequence level (`Entails`), this matrix is explosive for every `ι` and paracomplete for
+every nonempty `ι`; see `paraconsistentTruthValue` for the genuinely paraconsistent matrix whose
+`{neg, conj, disj}` fragment at `ι = Unit` agrees with Priest's `LP` [Priest1979, Section III]. -/
+def truthValue (ι : Type v) [DecidableEq ι] : LogicalMatrix (TruthValue ι) where
+  designated := {.det true}
+  top := .det true
+  neg := TruthValue.neg
+  conj := TruthValue.conj
+  eqv := TruthValue.eqv
+  iff := TruthValue.iff
+
+/-- The paraconsistent logical matrix on `TruthValue ι`, with designated set
+`{v : TruthValue ι | v ≠ .det false}` (every non-false value: `.det true` and all indeterminate
+values `.indet x`) and the built-in `TruthValue` connective operations. At `ι = Unit`, this agrees
+on the `{neg, conj, disj}` fragment with Priest's three-valued Logic of Paradox `LP`
+[Priest1979, Section III], extending it with `top`, classical two-valued equality `eqv` (which
+defines classical negation `eqv p bot` and truth-determinacy `box`/`detOp`, neither expressible in
+`LP`), and `iff`. For every nonempty `ι`, indeterminate values behave as truth-value gluts, making
+`Entails` non-explosive while validating the Law of Excluded Middle. -/
+def paraconsistentTruthValue (ι : Type v) [DecidableEq ι] : LogicalMatrix (TruthValue ι) :=
+  { truthValue ι with designated := {v : TruthValue ι | v ≠ .det false} }
+
+private theorem eval_congr_ops {ℳ₁ ℳ₂ : LogicalMatrix M}
+    (htop : ℳ₁.top = ℳ₂.top) (hneg : ℳ₁.neg = ℳ₂.neg) (hconj : ℳ₁.conj = ℳ₂.conj)
+    (heqv : ℳ₁.eqv = ℳ₂.eqv) (hiff : ℳ₁.iff = ℳ₂.iff)
+    (v : α → M) (φ : Formula α) : ℳ₁.eval v φ = ℳ₂.eval v φ := by
+  induction φ with
+  | atom _ => rfl
+  | top => exact htop
+  | neg _ ih => simp only [eval, hneg, ih]
+  | conj _ _ ihp ihq => simp only [eval, hconj, ihp, ihq]
+  | eqv _ _ ihp ihq => simp only [eval, heqv, ihp, ihq]
+  | iff _ _ ihp ihq => simp only [eval, hiff, ihp, ihq]
+
+/-- Evaluation in `LogicalMatrix.truthValue ι` agrees with `Formula.eval`. -/
+theorem eval_truthValue [DecidableEq ι] (v : α → TruthValue ι) (φ : Formula α) :
+    (truthValue ι).eval v φ = φ.eval v := by
+  induction φ with
+  | atom _ | top => rfl
+  | neg _ ih => exact congrArg TruthValue.neg ih
+  | conj _ _ ihp ihq => exact congrArg₂ TruthValue.conj ihp ihq
+  | eqv _ _ ihp ihq => exact congrArg₂ TruthValue.eqv ihp ihq
+  | iff _ _ ihp ihq => exact congrArg₂ TruthValue.iff ihp ihq
+
+/-- Evaluation in `LogicalMatrix.paraconsistentTruthValue ι` agrees with `Formula.eval`. -/
+theorem eval_paraconsistentTruthValue [DecidableEq ι] (v : α → TruthValue ι) (φ : Formula α) :
+    (paraconsistentTruthValue ι).eval v φ = φ.eval v :=
+  (eval_congr_ops (ℳ₁ := paraconsistentTruthValue ι) (ℳ₂ := truthValue ι)
+    rfl rfl rfl rfl rfl v φ).trans (eval_truthValue v φ)
+
+/-- Validity in `LogicalMatrix.truthValue ι` coincides with `Formula.Valid ι`. -/
+theorem valid_truthValue [DecidableEq ι] (φ : Formula α) :
+    (truthValue ι).Valid φ ↔ Formula.Valid ι φ := by
+  simp only [Valid, eval_truthValue]
+  exact forall_congr' fun _ => Set.mem_singleton_iff
+
+/-- For every `ι`, the single-designated matrix `truthValue ι` is explosive at the consequence
+level: contradictory premises `{p, ¬p}` vacuously entail every formula `q`. -/
+theorem truthValue_entails_explosion [DecidableEq ι] (p q : Formula α) :
+    (truthValue ι).Entails {p, Formula.neg p} q := by
+  intro v hv
+  have hp : p.eval v = .det true := by
+    have h := hv p (Set.mem_insert p _)
+    rwa [eval_truthValue] at h
+  have hnp : (Formula.neg p).eval v = .det true := by
+    have h := hv (Formula.neg p) (Set.mem_insert_of_mem p rfl)
+    rwa [eval_truthValue] at h
+  rw [Formula.eval, hp] at hnp
+  cases hnp
+
+/-- For every `ι`, the single-designated matrix `truthValue ι` is explosive from a conjoined
+contradiction `{p ∧ ¬p}`. -/
+theorem truthValue_entails_conj_explosion [DecidableEq ι] (p q : Formula α) :
+    (truthValue ι).Entails {Formula.conj p (Formula.neg p)} q := by
+  intro v hv
+  have h : (Formula.conj p (Formula.neg p)).eval v = .det true := by
+    have h' := hv (Formula.conj p (Formula.neg p)) rfl
+    rwa [eval_truthValue] at h'
+  rw [Formula.eval, TruthValue.conj_eq_true_iff, Formula.eval] at h
+  have hnp := h.2
+  rw [h.1] at hnp
+  cases hnp
+
+/-- Whenever `ι` is nonempty, `paraconsistentTruthValue ι` is genuinely paraconsistent at the
+consequence level: for distinct atoms `a ≠ b`, `{a, ¬a}` does not entail `b`
+[Priest1979, Section III]. -/
+theorem not_paraconsistentTruthValue_entails_explosion_of_nonempty [DecidableEq ι] [Nonempty ι]
+    {a b : α} (hab : a ≠ b) :
+    ¬ (paraconsistentTruthValue ι).Entails {Formula.atom a, Formula.neg (Formula.atom a)}
+      (Formula.atom b) := by
+  classical
+  obtain ⟨x₀⟩ := ‹Nonempty ι›
+  intro hent
+  have h := hent (fun c => if c = a then .indet x₀ else .det false) fun γ hγ => by
+    rcases hγ with rfl | rfl <;>
+      rw [eval_paraconsistentTruthValue] <;>
+      simp [paraconsistentTruthValue, Formula.eval]
+  rw [eval_paraconsistentTruthValue] at h
+  simp [paraconsistentTruthValue, hab.symm] at h
+
+/-- Whenever `ι` is nonempty, `paraconsistentTruthValue ι` is non-explosive from a conjoined
+contradiction: for distinct atoms `a ≠ b`, `{a ∧ ¬a}` does not entail `b`. -/
+theorem not_paraconsistentTruthValue_entails_conj_explosion_of_nonempty [DecidableEq ι]
+    [Nonempty ι] {a b : α} (hab : a ≠ b) :
+    ¬ (paraconsistentTruthValue ι).Entails
+      {Formula.conj (Formula.atom a) (Formula.neg (Formula.atom a))} (Formula.atom b) := by
+  intro hent
+  refine not_paraconsistentTruthValue_entails_explosion_of_nonempty (ι := ι) hab fun v hv =>
+    hent v fun γ hγ => ?_
+  rw [Set.mem_singleton_iff.mp hγ, eval_paraconsistentTruthValue, Formula.eval, Formula.eval]
+  have ha := hv (Formula.atom a) (Set.mem_insert _ _)
+  have hna := hv (Formula.neg (Formula.atom a)) (Set.mem_insert_of_mem _ rfl)
+  rw [eval_paraconsistentTruthValue] at ha hna
+  cases h : v a with
+  | det d => cases d <;> simp [paraconsistentTruthValue, Formula.eval, h] at ha hna
+  | indet x => simp [paraconsistentTruthValue, Formula.eval, h]
+
+/-- For every `ι`, the paraconsistent matrix `paraconsistentTruthValue ι` validates the Law of
+Excluded Middle `p ∨ ¬p` (matching Priest's `LP` on `{neg, conj, disj}`
+[Priest1979, Section III]). -/
+theorem paraconsistentTruthValue_valid_em [DecidableEq ι] (p : Formula α) :
+    (paraconsistentTruthValue ι).Valid (Formula.disj p (Formula.neg p)) := by
+  intro v h
+  rw [eval_paraconsistentTruthValue, Formula.eval_disj, TruthValue.disj_eq_false_iff,
+    Formula.eval] at h
+  have hnp := h.2
+  rw [h.1] at hnp
+  cases hnp
+
+/-- Matrix evaluation commutes with uniform atom renaming. -/
+theorem eval_mapAtoms {β : Type*} (ℳ : LogicalMatrix M) (f : α → β) (v : β → M)
+    (φ : Formula α) : ℳ.eval v (φ.mapAtoms f) = ℳ.eval (v ∘ f) φ := by
+  induction φ with
+  | atom _ | top => rfl
+  | neg _ ih => simp only [Formula.mapAtoms, eval, ih]
+  | conj _ _ ihp ihq | eqv _ _ ihp ihq | iff _ _ ihp ihq =>
+    simp only [Formula.mapAtoms, eval, ihp, ihq]
+
+end LogicalMatrix
+
+namespace Formula
+
+variable {α : Type u} {ι : Type v} {κ : Type w}
+
+/-- Formula evaluation in `TruthValue ι` commutes with uniform atom renaming. -/
+theorem eval_mapAtoms [DecidableEq ι] {β : Type*} (f : α → β) (v : β → TruthValue ι)
+    (φ : Formula α) : (φ.mapAtoms f).eval v = φ.eval (v ∘ f) := by
+  rw [← LogicalMatrix.eval_truthValue, ← LogicalMatrix.eval_truthValue]
+  exact (LogicalMatrix.truthValue ι).eval_mapAtoms f v φ
+
+private theorem valid_mapAtoms_existsDistinctEqv [DecidableEq α] [DecidableEq ι]
+    {vars : List α} {σ : α → α}
+    (hcoll : ∃ a₁ ∈ vars, ∃ a₂ ∈ vars, a₁ ≠ a₂ ∧ σ a₁ = σ a₂) :
+    Valid ι ((existsDistinctEqv (vars.map atom)).mapAtoms σ) := by
+  intro v
+  obtain ⟨a₁, ha₁, a₂, ha₂, hne, heq⟩ := hcoll
+  rw [eval_mapAtoms, eval_existsDistinctEqv, TruthValue.det.injEq, decide_eq_true_eq]
+  exact ⟨atom a₁, List.mem_map_of_mem ha₁, atom a₂, List.mem_map_of_mem ha₂,
+    fun h => hne (atom.inj h), congrArg v heq⟩
+
+end Formula
+
+/-- Dugundji's pigeonhole forcing lemma [Dugundji1940]: any finite logical matrix validating every
+formula valid over `ι` must validate `Formula.existsDistinctEqv (vars.map Formula.atom)` whenever
+`vars` is duplicate-free with `Fintype.card M < vars.length`. -/
+theorem LogicalMatrix.valid_existsDistinctEqv {α : Type u} {ι : Type v} {M : Type w}
+    [DecidableEq α] [DecidableEq ι] [Fintype M] (ℳ : LogicalMatrix M)
+    (hsound : ∀ ψ : Formula α, Formula.Valid ι ψ → ℳ.Valid ψ)
+    {vars : List α} (hnd : vars.Nodup) (hcard : Fintype.card M < vars.length) :
+    ℳ.Valid (Formula.existsDistinctEqv (vars.map Formula.atom)) := by
+  intro v
+  obtain ⟨k₁, k₂, hne, hveq⟩ :=
+    Fintype.exists_ne_map_eq_of_card_lt (fun k : Fin vars.length => v (vars.get k))
+      (by simpa using hcard)
+  let σ : α → α := fun a => if a = vars.get k₂ then vars.get k₁ else a
+  have hcomp : v ∘ σ = v := funext fun a => by
+    dsimp only [Function.comp_apply, σ]
+    split_ifs with ha
+    · rw [ha, hveq]
+    · rfl
+  have hvalid :
+      Formula.Valid ι ((Formula.existsDistinctEqv (vars.map Formula.atom)).mapAtoms σ) :=
+    Formula.valid_mapAtoms_existsDistinctEqv
+      ⟨vars.get k₁, List.get_mem vars k₁, vars.get k₂, List.get_mem vars k₂,
+        fun h => hne (hnd.get_inj_iff.mp h), by simp [σ]⟩
+  have hm := hsound _ hvalid v
+  rwa [ℳ.eval_mapAtoms σ v, hcomp] at hm
+
+namespace Formula
+
+variable {α : Type u} {ι : Type v} {κ : Type w}
+
+/-- Dugundji's theorem [Dugundji1940]: over any infinite atom type `α`, no finite logical matrix
+is characteristic for the infinite-valued logic `Valid ι`. -/
+theorem valid_ne_logicalMatrix_valid [DecidableEq ι] [Infinite α] [Infinite ι]
+    {M : Type w} [Finite M] (ℳ : LogicalMatrix M) :
+    (Valid ι : Formula α → Prop) ≠ ℳ.Valid := by
+  classical
+  let _ : Fintype M := Fintype.ofFinite M
+  intro h
+  let e : ℕ ↪ α := Infinite.natEmbedding α
+  let vars : List α := (List.range (Fintype.card M + 1)).map e
+  have hnd : vars.Nodup := (List.nodup_range).map e.injective
+  have hlen : Fintype.card M < vars.length := by
+    simp [vars]
+  have hm : ℳ.Valid (existsDistinctEqv (vars.map atom)) :=
+    ℳ.valid_existsDistinctEqv (ι := ι) (fun ψ hψ => h ▸ hψ) hnd hlen
+  have hv : Valid ι (existsDistinctEqv (vars.map atom)) := h.symm ▸ hm
+  have hpig : Valid ι (pigeonholeFormula vars) := fun v =>
+    eval_imp_true_of_isDet v
+      (congrArg TruthValue.isDet (eval_listIndet v (vars.map atom)))
+      (congrArg TruthValue.isDet (eval_existsDistinctEqv v (vars.map atom)))
+      fun _ => hv v
+  exact not_valid_pigeonholeFormula_of_infinite (ι := ι) vars hpig
+
 /-- No finite indeterminate domain validates the same formulas as an infinite indeterminate domain
 [Dugundji1940]. -/
-theorem valid_ne_valid_of_infinite_finite [DecidableEq κ] [Infinite ι] [Finite κ] :
+theorem valid_ne_valid_of_infinite_finite [DecidableEq ι] [DecidableEq κ] [Infinite ι]
+    [Finite κ] :
     (Valid ι : Formula ℕ → Prop) ≠ Valid κ := by
   let _ : Fintype κ := Fintype.ofFinite κ
   intro h
-  have hvalid : Valid κ (natPigeonholeFormula (Fintype.card κ + 1)) :=
-    (valid_natPigeonholeFormula_iff (ι := κ) _).mpr (Nat.lt_succ_self _)
-  exact not_valid_natPigeonholeFormula_of_infinite (ι := ι) _ (h ▸ hvalid)
+  exact valid_ne_logicalMatrix_valid (ι := ι) (LogicalMatrix.truthValue κ)
+    (h.trans (funext fun φ => propext (LogicalMatrix.valid_truthValue (ι := κ) φ).symm))
 
 /-- The infinite-valued logic differs from every finite-subdomain logic `ValidIn U`. -/
-theorem valid_ne_validIn_of_finite [Infinite ι] (U : Set ι) (hU : U.Finite) :
+theorem valid_ne_validIn_of_finite [DecidableEq ι] [Infinite ι] (U : Set ι) (hU : U.Finite) :
     (Valid ι : Formula ℕ → Prop) ≠ ValidIn U := fun h => by
   have : Finite U := hU.to_subtype
   exact valid_ne_valid_of_infinite_finite (ι := ι) (κ := U)
     (funext fun φ => (congrFun h φ).trans (propext (validIn_iff_valid_subtype U φ)))
-
-end Pigeonhole
 
 end Formula
 

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.ClosureKernel
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
 public import CslibFrontier.Logics.FirstOrder.Operator.DeterministicTransitiveClosure
 public import CslibFrontier.Foundations.Relation.RelatesWithinSteps
@@ -40,11 +39,13 @@ and at another when it fails, so no inductive counting is needed.
 * [N. Immerman, *Languages That Capture Complexity Classes*, Theorem 4.2][Immerman1987]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Logic.FO.Ordered.DTCModelChecker
 
-open Turing Turing.CounterProgram Turing.CounterProgram.Block Expr
+open Turing Turing.CounterProgram Expr
 open ClosureKernel
 
 /-- The deterministic closure loop around compiled body code `body`, placed at `b`, with
@@ -76,6 +77,14 @@ stops or after `n ^ k` steps. -/
 @[simp] theorem length_dtcCode (b base k : ℕ) (src dst : Fin k → Expr) (body : List Instr)
     (T F : ℕ) : (dtcCode b base k src dst body T F).length = 3 * k + 12 + body.length := by
   simp [dtcCode, length_assignsCode]; omega
+
+/-- Transport an instruction fact along an equality of labels, for labels computed by `omega`. -/
+private theorem instr_of_eq {P : CounterProgram} {l l' : ℕ} {i : Instr} (h : P.instr l = i)
+    (hl : l = l') : P.instr l' = i := hl ▸ h
+
+/-- Transport a code-placement fact along an equality of labels. -/
+private theorem codeAt_of_eq {P : CounterProgram} {l l' : ℕ} {c : List Instr} (h : P.CodeAt l c)
+    (hl : l = l') : P.CodeAt l' c := hl ▸ h
 
 /-- The instructions and blocks of `dtcCode`, at their labels. -/
 theorem dtcCode_parts {P : CounterProgram} {b base k : ℕ} {src dst : Fin k → Expr}
@@ -161,7 +170,7 @@ private theorem MainInv.set {us : Fin k → Fin n} {m : ℕ} {regs : List ℕ}
     (h : MainInv n B base k regs₀ us m regs) {j x : ℕ} (hj : base + 2 * k ≤ j)
     (hj' : j ≠ base + 2 * k + 1) (hx : x ≤ B) : MainInv n B base k regs₀ us m (regs.set j x) :=
   h.of_agree (List.length_set ..) (List.forall_mem_set_of_forall_mem h.kept.bounded hx)
-    fun i hi => List.getD_set_ne (by omega)
+    fun i hi => getD_set_ne (by omega)
 
 private theorem MainInv.of_kept {us : Fin k → Fin n} {m : ℕ} {regs regs' : List ℕ} {base' : ℕ}
     (h : MainInv n B base k regs₀ us m regs) (hk : Kept B base' regs regs')
@@ -170,20 +179,20 @@ private theorem MainInv.of_kept {us : Fin k → Fin n} {m : ℕ} {regs regs' : L
 
 private theorem reaches_assign {c i : ℕ} {e : Expr} {next v : ℕ} {regs : List ℕ}
     {s' : Config} (hc : P.instr c = .assign i e next) (hB : ∀ r ∈ regs, r ≤ B)
-    (he : e.eval regs = v) (h : P.Reaches w (P.Running B) (next, regs.set i v) s') :
-    P.Reaches w (P.Running B) (c, regs) s' :=
+    (he : e.eval regs = v) (h : P.Reaches w (P.Running B) ⟨next, regs.set i v⟩ s') :
+    P.Reaches w (P.Running B) ⟨c, regs⟩ s' :=
   Reaches.assign hc hB (by rw [he]; exact h)
 
 private theorem reaches_lt_yes {c : ℕ} {x y : Expr} {yes no : ℕ} {regs : List ℕ}
     {s' : Config} (hc : P.instr c = .lt x y yes no) (hB : ∀ r ∈ regs, r ≤ B)
-    (hlt : x.eval regs < y.eval regs) (h : P.Reaches w (P.Running B) (yes, regs) s') :
-    P.Reaches w (P.Running B) (c, regs) s' :=
+    (hlt : x.eval regs < y.eval regs) (h : P.Reaches w (P.Running B) ⟨yes, regs⟩ s') :
+    P.Reaches w (P.Running B) ⟨c, regs⟩ s' :=
   Reaches.lt hc hB (by rw [ite_eq_left hlt]; exact h)
 
 private theorem reaches_lt_no {c : ℕ} {x y : Expr} {yes no : ℕ} {regs : List ℕ}
     {s' : Config} (hc : P.instr c = .lt x y yes no) (hB : ∀ r ∈ regs, r ≤ B)
-    (hlt : ¬ x.eval regs < y.eval regs) (h : P.Reaches w (P.Running B) (no, regs) s') :
-    P.Reaches w (P.Running B) (c, regs) s' :=
+    (hlt : ¬ x.eval regs < y.eval regs) (h : P.Reaches w (P.Running B) ⟨no, regs⟩ s') :
+    P.Reaches w (P.Running B) ⟨c, regs⟩ s' :=
   Reaches.lt hc hB (by rw [ite_eq_right hlt]; exact h)
 
 private theorem flag_lt_one {regs : List ℕ} {f x : ℕ} (hf : regs.getD f 0 = x) :
@@ -202,15 +211,15 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
       (∀ i : Fin k, regs.getD (base + i) 0 = us i) →
       (∀ i : Fin k, regs.getD (base + k + i) 0 = ys i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ E us ys) ∧
-        P.Reaches w (P.Running B) (b + 2 * k + 6, regs)
-          (if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs') ∧
+        P.Reaches w (P.Running B) ⟨b + 2 * k + 6, regs⟩
+          ⟨if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs'⟩ ∧
         Kept B (base + 2 * k + 4) regs regs')
     (us : Fin k → Fin n) (m : ℕ) (hm : m < n ^ k) :
     ∀ e j (regs : List ℕ), n ^ k - j = e → j ≤ n ^ k → ScanInv n B base k regs₀ E us m j regs →
-      ∃ regs', (P.Reaches w (P.Running B) (b + k + 5, regs) (F, regs') ∧
+      ∃ regs', (P.Reaches w (P.Running B) ⟨b + k + 5, regs⟩ ⟨F, regs'⟩ ∧
           Kept B base regs₀ regs' ∧ ∀ y, ¬ DTC.deterministicReduct E us y) ∨
         ∃ y, DTC.deterministicReduct E us y ∧
-          P.Reaches w (P.Running B) (b + k + 5, regs) (b + k + 1, regs') ∧
+          P.Reaches w (P.Running B) ⟨b + k + 5, regs⟩ ⟨b + k + 1, regs'⟩ ∧
           MainInv n B base k regs₀ y (m + 1) regs' := by
   obtain ⟨-, -, -, -, -, -, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩ := dtcCode_parts hP
   intro e
@@ -221,8 +230,8 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
     have hl : regs.length = regs₀.length := hmain.kept.length_eq
     have hN : (pow (reg 0) k).eval regs = n ^ k :=
       eval_pow_reg0 ((hmain.kept.getD_eq 0 hbase).trans h0)
-    have hr₁ : P.Reaches w (P.Running B) (b + k + 5, regs)
-        (b + 2 * k + 10 + body.length, regs) :=
+    have hr₁ : P.Reaches w (P.Running B) ⟨b + k + 5, regs⟩
+        ⟨b + 2 * k + 10 + body.length, regs⟩ :=
       reaches_lt_no h7 hmain.kept.bounded (by rw [Expr.eval_reg, hc, hN]; omega) (Reaches.refl _)
     rcases hcase with ⟨hf, hnone⟩ | ⟨y, hf, hs, -, hy, huniq⟩
     · refine ⟨regs, Or.inl ⟨hr₁.trans (reaches_lt_yes h14 hmain.kept.bounded
@@ -240,9 +249,9 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
           (Reaches.refl _)
       · refine ⟨⟨by rw [List.length_set, hl₁, hl], fun i hi => ?_,
           List.forall_mem_set_of_forall_mem hB₁ (by omega)⟩, fun i => ?_, ?_⟩
-        · rw [List.getD_set_ne (by omega), hout₁ i (by omega), hmain.kept.getD_eq i hi]
-        · rw [List.getD_set_ne (by omega), hin₁ i, Equiv.symm_apply_apply]
-        · exact List.getD_set_self (by rw [hl₁, hl]; omega)
+        · rw [getD_set_ne (by omega), hout₁ i (by omega), hmain.kept.getD_eq i hi]
+        · rw [getD_set_ne (by omega), hin₁ i, Equiv.symm_apply_apply]
+        · exact getD_set_self (by rw [hl₁, hl]; omega)
   | succ e ih =>
     rintro j regs he hj ⟨hmain, hc, hcase⟩
     have hjN : j < n ^ k := by omega
@@ -272,15 +281,15 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
     have hs₂ : regs₂.getD (base + 2 * k + 3) 0 = regs.getD (base + 2 * k + 3) 0 := by
       rw [hk₂.getD_eq _ (by omega), hout₁ _ (by omega)]
     have hbk : b + k + 6 + k = b + 2 * k + 6 := by omega
-    have hpre : P.Reaches w (P.Running B) (b + k + 5, regs)
-        (if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs₂) :=
+    have hpre : P.Reaches w (P.Running B) ⟨b + k + 5, regs⟩
+        ⟨if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs₂⟩ :=
       reaches_lt_yes h7 hmain.kept.bounded
         (by simpa only [Expr.eval_reg, hc, eval_pow_reg0 hr0] using hjN)
         (hr₁.trans (hbk ▸ hr₂))
     -- continue the scan with the next candidate
     have he' : n ^ k - (j + 1) = e := by rw [Nat.sub_add_eq, he, Nat.add_sub_cancel]
     have cont (regs₃ : List ℕ)
-        (hr₃ : P.Reaches w (P.Running B) (b + k + 5, regs) (b + k + 5, regs₃))
+        (hr₃ : P.Reaches w (P.Running B) ⟨b + k + 5, regs⟩ ⟨b + k + 5, regs₃⟩)
         (hscan₃ : ScanInv n B base k regs₀ E us m (j + 1) regs₃) :=
       (ih (j + 1) regs₃ he' hjN hscan₃).imp fun _ =>
         Or.imp (fun h => And.intro (hr₃.trans h.1) h.2)
@@ -300,17 +309,17 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
         refine cont _ (hpre.trans (reaches_lt_yes h10 hB₂ ((flag_lt_one (hf₂.trans hf)).mpr rfl)
           (reaches_assign h11 hB₂ (v := 1) (Expr.eval_const ..)
           (reaches_assign h12 (List.forall_mem_set_of_forall_mem hB₂ h1B) (v := j)
-            (by rw [Expr.eval_reg, List.getD_set_ne (by omega), hc₂])
+            (by rw [Expr.eval_reg, getD_set_ne (by omega), hc₂])
           (reaches_assign h13 (List.forall_mem_set_of_forall_mem
               (List.forall_mem_set_of_forall_mem hB₂ h1B) (by omega)) (v := j + 1)
-            (by rw [Expr.eval_add, Expr.eval_reg, Expr.eval_const, List.getD_set_ne (by omega),
-              List.getD_set_ne (by omega), hc₂]) (Reaches.refl _)))))) ⟨hmain₃, ?_, Or.inr
+            (by rw [Expr.eval_add, Expr.eval_reg, Expr.eval_const, getD_set_ne (by omega),
+              getD_set_ne (by omega), hc₂]) (Reaches.refl _)))))) ⟨hmain₃, ?_, Or.inr
           ⟨ys, ?_, ?_, by omega, hE, fun y' hy' hE' => ?_⟩⟩
-        · exact List.getD_set_self (by simp only [List.length_set]; omega)
-        · rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega),
-            List.getD_set_self (by omega)]
-        · rw [List.getD_set_ne (by omega),
-            List.getD_set_self (by simp only [List.length_set]; omega), hys]
+        · exact getD_set_self (by simp only [List.length_set]; omega)
+        · rw [getD_set_ne (by omega), getD_set_ne (by omega),
+            getD_set_self (by omega)]
+        · rw [getD_set_ne (by omega),
+            getD_set_self (by simp only [List.length_set]; omega), hys]
         · exact (Nat.lt_succ_iff_lt_or_eq.mp hy').elim (fun hlt => absurd hE' (hnone y' hlt))
             fun heq => finFunctionFinEquiv.injective (Fin.ext (heq.trans hys.symm))
       · -- a second successor: the walk stops
@@ -325,8 +334,8 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
       refine cont _ (hpre.trans (reaches_assign h13 hB₂ (v := j + 1)
         (by rw [Expr.eval_add, Expr.eval_reg, Expr.eval_const, hc₂]) (Reaches.refl _)))
         ⟨hmain₂.set (j := base + 2 * k) le_rfl (by omega) (by omega),
-          List.getD_set_self (by omega), ?_⟩
-      rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), hf₂, hs₂]
+          getD_set_self (by omega), ?_⟩
+      rw [getD_set_ne (by omega), getD_set_ne (by omega), hf₂, hs₂]
       have hlt_j (y' : Fin k → Fin n) (hy' : (finFunctionFinEquiv y' : ℕ) < j + 1)
           (hE' : E us y') : (finFunctionFinEquiv y' : ℕ) < j :=
         Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hy') fun heq =>
@@ -338,7 +347,7 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
 private theorem loop_test_eq (hP : P.CodeAt b (dtcCode b base k src dst body T F))
     {us z₀ : Fin k → Fin n} {m : ℕ} {regs : List ℕ} (hinv : MainInv n B base k regs₀ us m regs)
     (hdst : ∀ regs, (∀ j < base, regs.getD j 0 = regs₀.getD j 0) → ∀ i, (dst i).eval regs = z₀ i)
-    (heq : us = z₀) : P.Reaches w (P.Running B) (b + k + 1, regs) (T, regs) := by
+    (heq : us = z₀) : P.Reaches w (P.Running B) ⟨b + k + 1, regs⟩ ⟨T, regs⟩ := by
   obtain ⟨-, -, h3, -⟩ := dtcCode_parts hP
   exact reaches_lt_no h3 hinv.kept.bounded
     (fun h => (lt_eval_testExpr hinv.cur (hdst regs hinv.kept.getD_eq)).mp h heq) (Reaches.refl _)
@@ -346,7 +355,7 @@ private theorem loop_test_eq (hP : P.CodeAt b (dtcCode b base k src dst body T F
 private theorem loop_test_ne (hP : P.CodeAt b (dtcCode b base k src dst body T F))
     {us z₀ : Fin k → Fin n} {m : ℕ} {regs : List ℕ} (hinv : MainInv n B base k regs₀ us m regs)
     (hdst : ∀ regs, (∀ j < base, regs.getD j 0 = regs₀.getD j 0) → ∀ i, (dst i).eval regs = z₀ i)
-    (hne : us ≠ z₀) : P.Reaches w (P.Running B) (b + k + 1, regs) (b + k + 2, regs) := by
+    (hne : us ≠ z₀) : P.Reaches w (P.Running B) ⟨b + k + 1, regs⟩ ⟨b + k + 2, regs⟩ := by
   obtain ⟨-, -, h3, -⟩ := dtcCode_parts hP
   exact reaches_lt_yes h3 hinv.kept.bounded
     ((lt_eval_testExpr hinv.cur (hdst regs hinv.kept.getD_eq)).mpr hne) (Reaches.refl _)
@@ -362,22 +371,22 @@ private theorem loop_main (hP : P.CodeAt b (dtcCode b base k src dst body T F))
       (∀ i : Fin k, regs.getD (base + i) 0 = us i) →
       (∀ i : Fin k, regs.getD (base + k + i) 0 = ys i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ E us ys) ∧
-        P.Reaches w (P.Running B) (b + 2 * k + 6, regs)
-          (if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs') ∧
+        P.Reaches w (P.Running B) ⟨b + 2 * k + 6, regs⟩
+          ⟨if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs'⟩ ∧
         Kept B (base + 2 * k + 4) regs regs') :
     ∀ e m (us : Fin k → Fin n) (regs : List ℕ), n ^ k - m = e → m ≤ n ^ k →
       MainInv n B base k regs₀ us m regs →
       ∃ (res : Bool) (regs' : List ℕ),
         (res = true ↔
           Relation.RelatesWithinSteps (DTC.deterministicReduct E) us z₀ (n ^ k - m)) ∧
-        P.Reaches w (P.Running B) (b + k + 1, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b + k + 1, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B base regs₀ regs' := by
   obtain ⟨-, -, -, h4, h5, h6, -⟩ := dtcCode_parts hP
   have hat : ∀ m (us : Fin k → Fin n) (regs : List ℕ), MainInv n B base k regs₀ us m regs →
       us = z₀ → ∃ (res : Bool) (regs' : List ℕ),
         (res = true ↔
           Relation.RelatesWithinSteps (DTC.deterministicReduct E) us z₀ (n ^ k - m)) ∧
-        P.Reaches w (P.Running B) (b + k + 1, regs) (if res then T else F, regs') ∧
+        P.Reaches w (P.Running B) ⟨b + k + 1, regs⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B base regs₀ regs' := fun m us regs hinv heq =>
     ⟨true, regs, iff_of_true rfl ⟨0, Nat.zero_le _, Relation.RelatesInSteps.zero_iff.mpr heq⟩,
       loop_test_eq hP hinv hdst heq, hinv.kept⟩
@@ -404,11 +413,11 @@ private theorem loop_main (hP : P.CodeAt b (dtcCode b base k src dst body T F))
         ((regs.set (base + 2 * k + 2) 0).set (base + 2 * k) 0) :=
       ⟨(hinv.set (j := base + 2 * k + 2) (by omega) (by omega) (Nat.zero_le _)).set
           (j := base + 2 * k) le_rfl (by omega) (Nat.zero_le _),
-        List.getD_set_self (by simp only [List.length_set]; omega),
-        Or.inl ⟨by rw [List.getD_set_ne (by omega), List.getD_set_self (by omega)],
+        getD_set_self (by simp only [List.length_set]; omega),
+        Or.inl ⟨by rw [getD_set_ne (by omega), getD_set_self (by omega)],
           fun y hy => absurd hy (Nat.not_lt_zero _)⟩⟩
-    have hr : P.Reaches w (P.Running B) (b + k + 1, regs)
-        (b + k + 5, (regs.set (base + 2 * k + 2) 0).set (base + 2 * k) 0) :=
+    have hr : P.Reaches w (P.Running B) ⟨b + k + 1, regs⟩
+        ⟨b + k + 5, (regs.set (base + 2 * k + 2) 0).set (base + 2 * k) 0⟩ :=
       (loop_test_ne hP hinv hdst heq).trans (reaches_lt_yes h4 hinv.kept.bounded
         (by simpa only [Expr.eval_reg, hinv.counter,
           eval_pow_reg0 ((hinv.kept.getD_eq 0 hbase).trans h0)] using hmN)
@@ -447,21 +456,21 @@ theorem reaches_dtcCode {P : CounterProgram} {w : List Bool} {n B b base k T F :
       (∀ i : Fin k, regs.getD (base + i) 0 = us i) →
       (∀ i : Fin k, regs.getD (base + k + i) 0 = ys i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ E us ys) ∧
-        P.Reaches w (P.Running B) (b + 2 * k + 6, regs)
-          (if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs') ∧
+        P.Reaches w (P.Running B) ⟨b + 2 * k + 6, regs⟩
+          ⟨if res then b + 2 * k + 6 + body.length else b + 2 * k + 9 + body.length, regs'⟩ ∧
         Kept B (base + 2 * k + 4) regs regs') :
     ∃ (res : Bool) (regs' : List ℕ),
       (res = true ↔ Relation.ReflTransGen (DTC.deterministicReduct E) s₀ z₀) ∧
-      P.Reaches w (P.Running B) (b, regs₀) (if res then T else F, regs') ∧
+      P.Reaches w (P.Running B) ⟨b, regs₀⟩ ⟨if res then T else F, regs'⟩ ∧
       Kept B base regs₀ regs' := by
   obtain ⟨h1, h2, -⟩ := dtcCode_parts hP
   obtain ⟨regs₁, hr₁, hl₁, hout₁, hin₁, hB₁⟩ := reaches_loadCode (w := w) h1
     (by omega) hnB hB hsrc
   have hinv : MainInv n B base k regs₀ s₀ 0 (regs₁.set (base + 2 * k + 1) 0) :=
-    ⟨⟨by rw [List.length_set, hl₁], fun i hi => by rw [List.getD_set_ne (by omega),
+    ⟨⟨by rw [List.length_set, hl₁], fun i hi => by rw [getD_set_ne (by omega),
         hout₁ i (by omega)], List.forall_mem_set_of_forall_mem hB₁ (Nat.zero_le _)⟩,
-      fun i => by rw [List.getD_set_ne (by omega), hin₁ i],
-      List.getD_set_self (by omega)⟩
+      fun i => by rw [getD_set_ne (by omega), hin₁ i],
+      getD_set_self (by omega)⟩
   obtain ⟨res, regs', hres, hr', hk'⟩ :=
     loop_main hP hbase hlen h0 hNB hnB h1B hdst hbody _ 0 s₀ _ rfl (Nat.zero_le _) hinv
   refine ⟨res, regs', ?_, hr₁.trans (reaches_assign h2 hB₁ (Expr.eval_const ..) hr'), hk'⟩

@@ -78,7 +78,7 @@ solves it (`Cslib.Logic.PL.VeriPB.Elab.holds_of_augValid_sat`).
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB.Elab
 
@@ -111,10 +111,10 @@ inductive Claim where
   | enumPartial (n : ℕ)
   /-- `ENUMERATION_COMPLETE n`. -/
   | enumComplete (n : ℕ)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- The claim of a kernel conclusion. -/
-def _root_.Cslib.Logic.PL.VeriPB.Conclusion.claim : Conclusion → Claim
+@[expose] def _root_.Cslib.Logic.PL.VeriPB.Conclusion.claim : Conclusion → Claim
   | .unsat _ => .unsat
   | .sat asg => .sat asg
   | .bounds lb _ ub asg => .bounds lb ub asg
@@ -142,23 +142,23 @@ namespace AState
 
 /-- The initial state for the formula `F`: its constraints, numbered from `1` and normalized, form
 the database and the core set. -/
-def init (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) : AState :=
+@[expose] def init (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) : AState :=
   ⟨initDb F, initDb F, F.length + 1, obj, pres⟩
 
 /-- The number a reference names: `-k` names the `k`-th most recent number (§5). Labels are outside
 the fragment. -/
-def resolve (A : AState) : Ref → Option ℕ
+@[expose] def resolve (A : AState) : Ref → Option ℕ
   | .abs n => some n
   | .rel k => if k ≤ A.next then some (A.next - k) else none
   | .label _ => none
 
 /-- `j` is the constraint named by an optional reference: the one named, if given, else any. -/
-def Picks (A : AState) : Option Ref → ℕ → Prop
+@[expose] def Picks (A : AState) : Option Ref → ℕ → Prop
   | some r, j => A.resolve r = some j
   | none, _ => True
 
 /-- Add a derived constraint under the next number. -/
-def push (A : AState) (c : PBConstr) : AState :=
+@[expose] def push (A : AState) (c : PBConstr) : AState :=
   { A with db := (A.next, c) :: A.db, next := A.next + 1 }
 
 /-- Delete the constraints with the numbers `ids` from the database and the core set. -/
@@ -166,25 +166,39 @@ def remove (A : AState) (ids : List ℕ) : AState :=
   { A with db := A.db.filter (fun e => !ids.contains e.1),
            core := A.core.filter (fun e => !ids.contains e.1) }
 
+theorem remove_def (A : AState) (ids : List ℕ) :
+    A.remove ids =
+      { A with db := A.db.filter (fun e => !ids.contains e.1),
+               core := A.core.filter (fun e => !ids.contains e.1) } := by rfl
+
 /-- Move the constraints with the numbers `ids` to the core set, as the kernel's `core id` does. -/
 def promote (A : AState) (ids : List ℕ) : AState :=
   { A with core := A.db.filter (fun e => ids.contains e.1 && !A.core.contains e) ++ A.core }
 
+theorem promote_def (A : AState) (ids : List ℕ) :
+    A.promote ids =
+      { A with core := A.db.filter (fun e => ids.contains e.1 && !A.core.contains e) ++ A.core } :=
+  by rfl
+
 /-- The constraint `n` is in the database. -/
 def Live (A : AState) (n : ℕ) : Prop := (lookup A.db n).isSome
+
+theorem live_iff {A : AState} {n : ℕ} : A.Live n ↔ (lookup A.db n).isSome := by rfl
 
 /-- The constraint `n` is a core constraint. -/
 def IsCore (A : AState) (n : ℕ) : Prop := ∃ e ∈ A.core, e.1 = n
 
+theorem isCore_iff {A : AState} {n : ℕ} : A.IsCore n ↔ ∃ e ∈ A.core, e.1 = n := by rfl
+
 /-- A kernel hint may be propagated for a `rup` step with the augmented hints `hs`: the negation
 always, and a constraint if there are no hints or if it is among them. -/
-def Allows (A : AState) : Option (List AHint) → Hint → Prop
+@[expose] def Allows (A : AState) : Option (List AHint) → Hint → Prop
   | _, .neg => True
   | none, .id _ => True
   | some hs, .id n => ∃ r, AHint.ref r ∈ hs ∧ A.resolve r = some n
 
 /-- Every hint of a `rup` step names a constraint of the database. -/
-def HintsLive (A : AState) : Option (List AHint) → Prop
+@[expose] def HintsLive (A : AState) : Option (List AHint) → Prop
   | none => True
   | some hs => ∀ r, AHint.ref r ∈ hs → ∃ n, A.resolve r = some n ∧ A.Live n
 
@@ -193,7 +207,7 @@ end AState
 /-- The kernel operation of a `pol` operation of the fragment, its references resolved in the
 state `A`: the operations `c`, `n`, `m` and `-` and the multiplication and division by `0` are
 outside the fragment. -/
-def AOp.toKernel (A : AState) : AOp → Option PolOp
+@[expose] def AOp.toKernel (A : AState) : AOp → Option PolOp
   | .ref r => (A.resolve r).map .id
   | .lit l => some (.lit l)
   | .add => some .add
@@ -265,8 +279,8 @@ inductive ConclValid (F : List PBConstr) (A : AState) : AConclusion → Claim �
 set `pres`, with the claim `c`: its header, if any, gives the number of constraints of `F`, its
 output section is `NONE`, its rules run from the formula, and its conclusion holds with the claim
 `c` at the end. -/
-def AugValid (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) (P : AProof)
-    (c : Claim) : Prop :=
+@[expose] def AugValid (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ))
+    (P : AProof) (c : Claim) : Prop :=
   P.header.all (· == F.length) = true ∧ P.output = none ∧
     ∃ A, AugRun (AState.init F obj pres) P.steps A ∧ ConclValid F A P.concl c
 
@@ -282,75 +296,61 @@ private structure Sim (A : AState) (s : State) : Prop where
   tcb : s.tcb = false
   order : s.order = none
 
-private theorem all_lookup_isSome {db : List (ℕ × PBConstr)} {ids : List ℕ}
-    (h : ∀ i ∈ ids, (lookup db i).isSome) : ids.all (fun i => (lookup db i).isSome) = true :=
-  List.all_eq_true.2 h
+private theorem step_push {F : List PBConstr} {obj : Option Objective}
+    {A : AState} {s : State} (hs : Sim A s) (st : Step) {c : PBConstr}
+    (hne : ∀ ids, st ≠ .del ids)
+    (hrun : runStep s.db s.next st = some ((s.next, c) :: s.db, s.next + 1)) :
+    ∃ ts s', runTop F obj s ts = some s' ∧ Sim (A.push c) s' :=
+  ⟨[.step st], { s with db := (s.next, c) :: s.db, next := s.next + 1 }, by
+      rw [runTop_cons, stepTop_step_of_ne_del _ _ _ hne]
+      simp [hrun, runTop_nil],
+    { hs with db := by simp [AState.push, hs.db, hs.next], next := by simp [AState.push, hs.next] }⟩
 
 /-- **One rule of the fragment is simulated by kernel steps** with the same numbers. -/
 private theorem exists_runTop_of_augStep {F : List PBConstr} {obj : Option Objective}
     {A B : AState} {st : AStep} (h : AugStep A st B) {s : State} (hs : Sim A s) :
     ∃ ts s', runTop F obj s ts = some s' ∧ Sim B s' := by
-  obtain ⟨hdb, hcore, hnext, hdbound, htcb, horder⟩ := hs
   cases h with
-  | @pol ops kops c hops hc =>
-    refine ⟨[.step (.pol kops)], { s with db := (s.next, c) :: s.db, next := s.next + 1 }, ?_, ?_⟩
-    · rw [runTop_cons, stepTop_step_of_ne_del _ _ _ (by simp)]
-      simp [runStep, hdb, hc, runTop_nil]
-    · exact ⟨by simp [AState.push, hdb, hnext], hcore, by simp [AState.push, hnext], hdbound,
-        htcb, horder⟩
-  | @rup c hs kh _ _ hr =>
-    refine ⟨[.step (.rup c kh)],
-      { s with db := (s.next, c.normalize) :: s.db, next := s.next + 1 }, ?_, ?_⟩
-    · rw [runTop_cons, stepTop_step_of_ne_del _ _ _ (by simp)]
-      simp [runStep, hdb, hr, runTop_nil]
-    · exact ⟨by simp [AState.push, hdb, hnext], hcore, by simp [AState.push, hnext], hdbound,
-        htcb, horder⟩
-  | equal => exact ⟨[], s, runTop_nil _ _ _, hdb, hcore, hnext, hdbound, htcb, horder⟩
-  | @equalAdd c d r j _ hd _ =>
-    refine ⟨[.step (.pol [.id j])], { s with db := (s.next, d) :: s.db, next := s.next + 1 }, ?_,
-      ?_⟩
-    · rw [runTop_cons, stepTop_step_of_ne_del _ _ _ (by simp)]
-      simp [runStep, polEval, hdb, hd, runTop_nil]
-    · exact ⟨by simp [AState.push, hdb, hnext], hcore, by simp [AState.push, hnext], hdbound,
-        htcb, horder⟩
-  | @delId rs ids _ hnd hl =>
+  | @pol _ kops _ _ hc => exact step_push hs (.pol kops) (by simp) (by simp [runStep, hs.db, hc])
+  | @rup c _ kh _ _ hr => exact step_push hs (.rup c kh) (by simp) (by simp [runStep, hs.db, hr])
+  | equal | noop => exact ⟨[], s, runTop_nil _ _ _, hs⟩
+  | @equalAdd _ _ _ j _ hd _ =>
+    exact step_push hs (.pol [.id j]) (by simp) (by simp [runStep, polEval, hs.db, hd])
+  | @delId _ ids _ hnd hl =>
     refine ⟨[.step (.del ids)],
-      { s with db := s.db.filter (fun e => !ids.contains e.1), next := s.next,
+      { s with db := s.db.filter (fun e => !ids.contains e.1),
                core := s.core.filter (fun e => !ids.contains e.1),
-               chk := s.chk && !s.core.any (fun e => ids.contains e.1) }, ?_, ?_⟩
-    · rw [runTop_cons, stepTop_step_del]
-      simp [runStep, hdb, hnd, all_lookup_isSome hl, htcb, horder, runTop_nil]
-    · exact ⟨by simp [AState.remove, hdb], by simp [AState.remove, hcore], hnext, hdbound, htcb,
-        horder⟩
-  | @deld rs ids _ hnd hl hc =>
-    have hnc : ∀ (a : ℕ) (b : PBConstr), (a, b) ∈ s.core → a ∉ ids :=
-      fun a b hab hi => hc a hi ⟨(a, b), hcore ▸ hab, rfl⟩
-    refine ⟨[.deld ids], { s with db := s.db.filter fun e => !ids.contains e.1 }, ?_, ?_⟩
-    · rw [runTop_cons, stepTop_deld]
-      simpa [hdb, hnd, all_lookup_isSome hl, runTop_nil] using hnc
-    · refine ⟨by simp [AState.remove, hdb], ?_, hnext, hdbound, htcb, horder⟩
-      simp only [AState.remove, ← hcore]
-      exact (List.filter_eq_self.2 fun e he => by simpa using hnc e.1 e.2 he).symm
-  | @delc rs ids _ hnd _ hc =>
-    have hall : ids.all (fun i => s.core.any (·.1 == i)) = true := by
-      refine List.all_eq_true.2 fun i hi => ?_
-      obtain ⟨e, he, rfl⟩ := hc i hi
-      exact List.any_eq_true.2 ⟨e, hcore ▸ he, beq_self_eq_true _⟩
+               chk := s.chk && !s.core.any (fun e => ids.contains e.1) }, ?_,
+      { hs with db := by simp [AState.remove, hs.db], core := by simp [AState.remove, hs.core] }⟩
+    rw [runTop_cons, stepTop_step_del]
+    simp [runStep, hs.db, hnd, List.all_eq_true.2 hl, hs.tcb, hs.order, runTop_nil]
+  | @deld _ ids _ hnd hl hc =>
+    have hnc : ∀ a b, (a, b) ∈ s.core → a ∉ ids := fun a b hab hi =>
+      hc a hi ⟨(a, b), hs.core ▸ hab, rfl⟩
+    refine ⟨[.deld ids], { s with db := s.db.filter fun e => !ids.contains e.1 }, ?_, { hs with
+      db := by simp [AState.remove, hs.db]
+      core := by
+        simp only [AState.remove, ← hs.core]
+        exact (List.filter_eq_self.2 fun e he => by simpa using hnc e.1 e.2 he).symm }⟩
+    rw [runTop_cons, stepTop_deld]
+    simpa [hs.db, hnd, List.all_eq_true.2 hl, runTop_nil] using hnc
+  | @delc _ ids _ hnd _ hc =>
+    have hall : ids.all (fun i => s.core.any (·.1 == i)) = true :=
+      List.all_eq_true.2 fun i hi =>
+        let ⟨e, he, h1⟩ := hc i hi
+        List.any_eq_true.2 ⟨e, hs.core ▸ he, by simp [h1]⟩
     refine ⟨[.delc ids],
       { s with db := s.db.filter (fun e => !ids.contains e.1),
-               core := s.core.filter (fun e => !ids.contains e.1), chk := false }, ?_, ?_⟩
-    · rw [runTop_cons, stepTop_delc]
-      simp [hnd, hall, htcb, horder, runTop_nil]
-    · exact ⟨by simp [AState.remove, hdb], by simp [AState.remove, hcore], hnext, hdbound, htcb,
-        horder⟩
-  | @coreId rs ids _ hne hl =>
+               core := s.core.filter (fun e => !ids.contains e.1), chk := false }, ?_,
+      { hs with db := by simp [AState.remove, hs.db], core := by simp [AState.remove, hs.core] }⟩
+    rw [runTop_cons, stepTop_delc]
+    simp [hnd, hall, hs.tcb, hs.order, runTop_nil]
+  | @coreId _ ids _ hne hl =>
     refine ⟨[.core ids],
       { s with core := s.db.filter (fun e => ids.contains e.1 && !s.core.contains e) ++ s.core },
-      ?_, ?_⟩
-    · rw [runTop_cons, stepTop_core]
-      simp [hdb, all_lookup_isSome hl, hne, runTop_nil]
-    · exact ⟨hdb, by simp [AState.promote, hdb, hcore], hnext, hdbound, htcb, horder⟩
-  | noop => exact ⟨[], s, runTop_nil _ _ _, hdb, hcore, hnext, hdbound, htcb, horder⟩
+      ?_, { hs with core := by simp [AState.promote, hs.db, hs.core] }⟩
+    rw [runTop_cons, stepTop_core]
+    simp [hs.db, List.all_eq_true.2 hl, hne, runTop_nil]
 
 /-- **The rules of the fragment are simulated by kernel steps** with the same numbers. -/
 private theorem exists_runTop_of_augRun {F : List PBConstr} {obj : Option Objective}
@@ -369,21 +369,17 @@ kernel steps simulating its rules, with the same constraint numbers. -/
 theorem exists_checkRed_of_augValid {F : List PBConstr} {obj : Option Objective}
     {pres : Option (List ℕ)} {P : AProof} {c : Claim} (h : AugValid F obj pres P c) :
     ∃ K : RedProof, checkRed F obj K pres = true ∧ K.conclusion.claim = c := by
-  obtain ⟨_, steps, _, concl⟩ := P
+  obtain ⟨_, _, _, _⟩ := P
   obtain ⟨-, -, A, hrun, hc⟩ := h
-  have hinit : Sim (AState.init F obj pres) (State.init F obj pres) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨ts, s, hts, hs⟩ := exists_runTop_of_augRun (F := F) (obj := obj) hrun hinit
+  obtain ⟨ts, s, hts, hs⟩ := exists_runTop_of_augRun (F := F) (obj := obj)
+    (s := State.init F obj pres) hrun ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   cases hc with
-  | @unsat q j _ hj =>
-    refine ⟨⟨ts, .unsat j⟩, ?_, rfl⟩
-    simp [checkRed, hts, checkConclusion, hs.dbound, hs.db, hj]
+  | @unsat _ j _ hj =>
+    exact ⟨⟨ts, .unsat j⟩, by simp [checkRed, hts, checkConclusion, hs.dbound, hs.db, hj], rfl⟩
   | @sat ρ hρ =>
-    refine ⟨⟨ts, .sat (some ρ)⟩, ?_, rfl⟩
-    simp [checkRed, hts, checkConclusion, hρ]
+    exact ⟨⟨ts, .sat (some ρ)⟩, by simp [checkRed, hts, checkConclusion, hρ], rfl⟩
   | noClaim =>
-    refine ⟨⟨ts, .noClaim⟩, ?_, rfl⟩
-    simp [checkRed, hts, checkConclusion]
+    exact ⟨⟨ts, .noClaim⟩, by simp [checkRed, hts, checkConclusion], rfl⟩
 
 /-- **Soundness of `UNSAT`**: a valid proof of `UNSAT` of the fragment means that the formula has
 no 0/1 solution. -/

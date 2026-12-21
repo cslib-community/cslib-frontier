@@ -218,15 +218,16 @@ theorem card_parityCheckCode_bool_eq_two_pow_finrank (H : Matrix κ ι Bool) :
   rw [natCard_submodule_bool, ← finrank_submoduleZModIso, submoduleZModIso_parityCheckCode]
 
 /-- The rate of a binary parity-check code `parityCheckCode H` equals its `ZMod 2` dimension
-divided by `|ι|`. -/
-theorem rate_parityCheckCode_bool (H : Matrix κ ι Bool) :
+divided by `|ι|` (for `|ι| > 0`). -/
+theorem rate_parityCheckCode_bool (hι : 0 < Fintype.card ι) (H : Matrix κ ι Bool) :
     rate (parityCheckCode H : Set (ι → Bool)) =
       Module.finrank (ZMod 2) (parityCheckCode (H.map bitEquiv.symm)) / Fintype.card ι := by
   have h1 : (Fintype.card Bool : ℝ) = 2 := by norm_num
   have hcard : Nat.card (parityCheckCode H : Set (ι → Bool)) = Nat.card (parityCheckCode H) := rfl
+  have hι' : (Fintype.card ι : ℝ) ≠ 0 := by positivity
   rw [rate, h1, hcard, card_parityCheckCode_bool_eq_two_pow_finrank]
   push_cast
-  rw [Real.logb_two_pow]
+  rw [div_left_inj₀ hι', Real.logb_two_pow]
 
 end Binary
 

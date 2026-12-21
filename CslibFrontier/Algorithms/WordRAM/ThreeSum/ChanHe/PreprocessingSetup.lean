@@ -101,7 +101,6 @@ theorem primes_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
         (2 + ((m + 1) * (7 * m + 15) + 8)) ∧
       y.mem = PrimeTable.memory x.mem base (m + 1) ∧
       y.regs (primeRegisters PrimeTable.count) = (Nat.primesLE m).card := by
-    refine WP.exists_execWithin ?_
     wram_exec * [preparePrimes, hs.limit, hs.endpoint]
     wram_call (PrimeTable.exec _
       (by wram_simp [primeRegisters]; fits) (by wram_simp [primeRegisters]; fits))

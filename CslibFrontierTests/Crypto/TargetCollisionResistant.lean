@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.TargetCollisionResistant
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for target collision resistance and `uowhfTreeHash`
@@ -16,9 +20,11 @@ certificates, and verifies that `TargetCollisionResistantOn` rejects insecure fa
 two-stage PPT adversaries.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Crypto.TargetCollisionResistant
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.ProbComp Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
 /-- Concrete keyed `2(n + 1) → (n + 1)` compression function with `n`-bit keys
@@ -90,7 +96,7 @@ example :
   exists_uowhfCandidateInput_collision (h := xorKeyedEval) (keyLen := id)
     (blockLen := fun m => m + 1) (n := 2) (B := 2)
     (K := List.replicate 6 false) (m₀ := [false, false]) (m₁ := [true, true])
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide)
     (fun k x _ _ => length_xorKeyedEval 2 k x) (by decide) rfl
 
 -- Distinct-length tree collision at n = 2 (`M = 3`, `κ = 2`, `K = replicate 6 false`):
@@ -115,7 +121,7 @@ example :
   exists_uowhfCandidateInput_collision (h := xorKeyedEval) (keyLen := id)
     (blockLen := fun m => m + 1) (n := 2) (B := 1)
     (K := List.replicate 6 false) (m₀ := []) (m₁ := [true])
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide)
     (fun k x _ _ => length_xorKeyedEval 2 k x) (by decide) rfl
 
 /-- Explicit two-stage PPT adversary breaking `xorKeyedCompression` with probability `1` at every
@@ -213,5 +219,69 @@ example {h : List Bool → List Bool → List Bool} (hh : CompressionFamily h) :
     hh.toKeyedCompressionFamily.treeHash.TargetCollisionResistant :=
   KeyedCompressionFamily.targetCollisionResistant_treeHash
     hh.targetCollisionResistant_toKeyedCompressionFamily
+
+/-! ### Module exposure (`UowhfTreeState`, `uowhfTreeAdversary`) and `n = 0` witnesses -/
+
+-- `UowhfTreeState`, `encUowhfTreeState`, and `uowhfTreeStateDecoder` reduce across `module`
+-- boundaries:
+example :
+    let st : UowhfTreeState := ⟨true, 2, 1, [true, false], [false]⟩
+    uowhfTreeStateDecoder.decode (encUowhfTreeState st) = st ∧
+      uowhfTreeStateDecoder.decode [] = ⟨false, 0, 0, [], []⟩ :=
+  ⟨rfl, rfl⟩
+
+-- `uowhfTreeAdversary` unfolds transparently across `module` boundaries (plain `import`):
+example (h : ℕ → List Bool → List Bool → List Bool)
+    (keyLen blockLen maxBlocks : ℕ → ℕ) (adv : TargetCollisionFinder) (n : ℕ) :
+    (uowhfTreeAdversary h keyLen blockLen maxBlocks adv).choose n = (do
+      let slot ← sampleDyadicIndex ((n + 1) * maxBlocks n)
+      let choice ← adv.choose n
+      let active := decide (slot < (n + 1) * maxBlocks n)
+      let i := if active then slot / maxBlocks n else 0
+      let j := if active then slot % maxBlocks n else 0
+      let front ← BitString.sampleList (i * keyLen n)
+      let x₀ := uowhfCandidateInput h n (keyLen n) (blockLen n) i j front choice.1
+      return (x₀, encUowhfTreeState ⟨active, i, j, front, choice.2⟩)) :=
+  rfl
+
+example (h : ℕ → List Bool → List Bool → List Bool)
+    (keyLen blockLen maxBlocks : ℕ → ℕ) (adv : TargetCollisionFinder)
+    (n : ℕ) (savedState kStar : List Bool) :
+    (uowhfTreeAdversary h keyLen blockLen maxBlocks adv).find n savedState kStar = (do
+      let s := uowhfTreeStateDecoder.decode savedState
+      let i := min n s.level
+      let back ← BitString.sampleList ((n - i) * keyLen n)
+      let m₁ ← adv.find n s.state (s.front ++ kStar ++ back)
+      return if s.active then
+        uowhfCandidateInput h n (keyLen n) (blockLen n) i s.block s.front m₁
+      else []) :=
+  rfl
+
+-- `succProbability_targetCollisionGame_uowhfTreeHash_le` applies at `n = 0` without `1 ≤ n`:
+example :
+    let adv : TargetCollisionFinder := ⟨fun _ => pure ([], []), fun _ _ _ => pure []⟩
+    Game.succProbability
+      (ProbComp.eval
+        (targetCollisionGame (fun m => (m + 1) * m)
+          (uowhfTreeHash xorKeyedEval id (fun m => m + 1)) (fun _ _ => true) adv 0)) ≤
+      (dyadicSize ((0 + 1) * 1) : ℝ≥0) *
+        Game.succProbability
+          (ProbComp.eval
+            (targetCollisionGame id xorKeyedEval (fun m x => x.length == 2 * (m + 1))
+              (uowhfTreeAdversary xorKeyedEval id (fun m => m + 1) (fun _ => 1) adv) 0)) := by
+  refine succProbability_targetCollisionGame_uowhfTreeHash_le
+    (h := xorKeyedEval) (keyLen := id) (blockLen := fun m => m + 1) (maxBlocks := fun _ => 1)
+    ⟨fun _ => pure ([], []), fun _ _ _ => pure []⟩ 0 (by decide) (by decide)
+    (fun k x _ _ => length_xorKeyedEval 0 k x) ?_ ?_
+  · intro choice hc
+    have hEq : choice = ([], []) := by simpa only [ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] using hc
+    subst hEq
+    exact ⟨by decide, by decide⟩
+  · intro _ _ _ _ m₁ hm₁
+    have hEq : m₁ = [] := by simpa only [ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] using hm₁
+    subst hEq
+    decide
 
 end CslibFrontierTests.Crypto.TargetCollisionResistant

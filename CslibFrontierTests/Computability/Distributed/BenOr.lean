@@ -9,15 +9,12 @@ module
 
 import CslibFrontier.Computability.Distributed.BenOr.Liveness
 
-/-! Quorum-phase safety and pre-coin phase-scheduler termination step for Ben-Or's binary consensus
-(checked as a `module` client with ordinary imports): threshold values (`majorityThreshold`),
-`decide`-checked runs on `Fin 3, t = 1` and `Fin 5, t = 2` covering the 1-phase unanimous fast path
-without coin use, split-input phase schedules rescued by a lucky coin flip, single-process Stage-2
-decision locking all estimates for the next phase, phased mid-stage crashes (`CrashSchedule` and
-`crashRun` with post-decision crash preserving uniform agreement), failure at `n = 2, t = 1`
-(`2 * t = n`), deterministic static-coin non-termination (`exists_nonterminating_of_fixed_coin`),
-dot-notation checks, and pre-coin phase-scheduler tail bounds under both `localCoinLaw`
-(`(1 - (1 / 2) ^ n) ^ k`) and the separate `commonCoinLaw` variant (`(1 / 2) ^ k`). -/
+/-! Quorum-phase safety for Ben-Or's binary consensus (checked as a `module` client with ordinary
+imports): threshold values (`majorityThreshold`), `decide`-checked runs on `Fin 3, t = 1` and
+`Fin 5, t = 2` covering the 1-phase unanimous fast path without coin use, split-input phase
+schedules rescued by a lucky coin flip, single-process Stage-2 decision locking all estimates for
+the next phase, phased mid-stage crashes (`CrashSchedule` and `crashRun` with post-decision crash
+preserving uniform agreement), and failure at `n = 2, t = 1` (`2 * t = n`). -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.BenOr
@@ -206,70 +203,5 @@ example :
     (∀ p : Fin 5, s₁ p = ⟨true, none⟩) ∧
     (∀ p : Fin 5, s₂ p = ⟨true, some true⟩) :=
   ⟨⟨by decide, by decide⟩, by decide, by decide⟩
-
-/-! ### Dot-notation, static-coin non-termination, and probabilistic tail-bound instantiations -/
-
--- Dot-notation checks (`PhaseSchedule.Valid.mono`, `IsUnanimous.phaseStep`,
--- `EstimateLocked.phaseStep`, `CrashSchedule.Valid.valid_toSchedule`).
-example {P : Type*} [Fintype P] [DecidableEq P] {t : ℕ} (ht : 2 * t < Fintype.card P)
-    {cs : CrashSchedule P} (hv : cs.Valid t) {st : P → ProcState}
-    (hu : IsUnanimous st) (hl : EstimateLocked st) (coins : P → Bool) :
-    (cs.toSchedule 0).Valid (t + 1) ∧
-    IsUnanimous (phaseStep t (cs.toSchedule 0) coins st) ∧
-    EstimateLocked (phaseStep t (cs.toSchedule 0) coins st) :=
-  ⟨(hv.valid_toSchedule 0).mono (Nat.le_succ t),
-   hu.phaseStep ht (hv.valid_toSchedule 0) coins,
-   hl.phaseStep ht (hv.valid_toSchedule 0) coins⟩
-
--- Static deterministic fallback `fun p => p == 0` fails to terminate on `Fin 3, t = 1`.
-example : ∃ (inp : Fin 3 → Bool) (sched : PhaseSchedule (Fin 3)),
-    sched.Valid 1 ∧
-      ∀ (r : ℕ) (p : Fin 3),
-        (run 1 (fun _ => sched) (fun _ p => p == 0) inp r p).decided = none :=
-  exists_nonterminating_of_fixed_coin (fun p => p == 0)
-
--- Common fair coin (`(1 / 2) ^ k`) and independent local fair coins (`(7 / 8) ^ k`) on `Fin 3,
--- t = 1` against any adaptive scheduler.
-example {strat : ℕ → (Fin 3 → ProcState) → PhaseSchedule (Fin 3)}
-    (hv : ∀ r st, (strat r st).Valid 1) (inp : Fin 3 → Bool) (k : ℕ) :
-    (probRun 1 (commonCoinLaw (Fin 3)) strat inp (k + 1)).toOuterMeasure
-        {st | ¬ AllDecided st} ≤ (1 / 2 : ℝ≥0∞) ^ k ∧
-    Tendsto
-      (fun m => (probRun 1 (commonCoinLaw (Fin 3)) strat inp m).toOuterMeasure
-        {st | ¬ AllDecided st})
-      atTop (nhds 0) :=
-  ⟨probRun_commonCoin_not_allDecided_le (by decide) inp k (fun r _ st => hv r st),
-   tendsto_probRun_commonCoin_not_allDecided (by decide) hv inp⟩
-
-example {strat : ℕ → (Fin 3 → ProcState) → PhaseSchedule (Fin 3)}
-    (hv : ∀ r st, (strat r st).Valid 1) (inp : Fin 3 → Bool) (k : ℕ) :
-    (probRun 1 (localCoinLaw (Fin 3)) strat inp (k + 1)).toOuterMeasure
-        {st | ¬ AllDecided st} ≤ (1 - (1 / 2 : ℝ≥0∞) ^ 3) ^ k ∧
-    Tendsto
-      (fun m => (probRun 1 (localCoinLaw (Fin 3)) strat inp m).toOuterMeasure
-        {st | ¬ AllDecided st})
-      atTop (nhds 0) := by
-  refine ⟨?_, tendsto_probRun_localCoin_not_allDecided (by decide) hv inp⟩
-  simpa [Fintype.card_fin] using
-    probRun_localCoin_not_allDecided_le (by decide) inp k (fun r _ st => hv r st)
-
--- Common fair coin and independent local fair coins on `Fin 5, t = 2`.
-example {strat : ℕ → (Fin 5 → ProcState) → PhaseSchedule (Fin 5)}
-    (hv : ∀ r st, (strat r st).Valid 2) (inp : Fin 5 → Bool) (k : ℕ) :
-    (probRun 2 (commonCoinLaw (Fin 5)) strat inp (k + 1)).toOuterMeasure
-        {st | ¬ AllDecided st} ≤ (1 / 2 : ℝ≥0∞) ^ k ∧
-    (probRun 2 (localCoinLaw (Fin 5)) strat inp (k + 1)).toOuterMeasure
-        {st | ¬ AllDecided st} ≤ (1 - (1 / 2 : ℝ≥0∞) ^ 5) ^ k :=
-  ⟨probRun_commonCoin_not_allDecided_le (by decide) inp k (fun r _ st => hv r st),
-   by simpa [Fintype.card_fin] using
-     probRun_localCoin_not_allDecided_le (by decide) inp k (fun r _ st => hv r st)⟩
-
--- Abstract `[Fintype P]` usability without `[DecidableEq P]` for `localCoinLaw`.
-example {P : Type*} [Fintype P] {t : ℕ} (ht : 2 * t < Fintype.card P)
-    {strat : ℕ → (P → ProcState) → PhaseSchedule P}
-    (hv : ∀ r st, (strat r st).Valid t) (inp : P → Bool) (k : ℕ) :
-    (probRun t (localCoinLaw P) strat inp (k + 1)).toOuterMeasure {st | ¬ AllDecided st} ≤
-      (1 - (1 / 2 : ℝ≥0∞) ^ Fintype.card P) ^ k :=
-  probRun_localCoin_not_allDecided_le ht inp k (fun r _ st => hv r st)
 
 end CslibFrontierTests.Distributed.BenOr

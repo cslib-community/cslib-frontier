@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Graph
-public import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
+import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
 
 /-!
 # Maximal independent sets on oriented cycles

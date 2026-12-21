@@ -24,15 +24,21 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
 /-- Remaining schedule rows and the number of matching digits already encountered. -/
-abbrev State := ℕ × ℕ
+@[ext]
+structure State where
+  /-- Unread suffix of the ternary schedule number. -/
+  suffix : ℕ
+  /-- Number of matching digits encountered in processed rows. -/
+  count : ℕ
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- Consume one schedule row, counting a selected column's digit. The parameters `k`, `c` and
 `δ` are fixed for a reader; only the suffix and counter are runtime state. -/
-@[expose] def step (k c δ : ℕ) : State → State := fun (suffix, count) =>
-  (suffix / 3 ^ (k + 1), count + if suffix / 3 ^ c % 3 = δ then 1 else 0)
+@[expose] def step (k c δ : ℕ) (s : State) : State :=
+  ⟨s.suffix / 3 ^ (k + 1), s.count + if s.suffix / 3 ^ c % 3 = δ then 1 else 0⟩
 
 /-- Count the selected digit in the first `i` rows of the actual binary schedule number. -/
 @[expose] def read (k c δ : ℕ) (a : ℕ × ℕ) : ℕ :=
-  ((step k c δ)^[a.2] (a.1, 0)).2
+  ((step k c δ)^[a.2] ⟨a.1, 0⟩).count
 
 end Turing.MultiTapePTM.BlockComputation.ScheduleRead

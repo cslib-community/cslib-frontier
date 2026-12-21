@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -130,16 +131,8 @@ theorem advantage_twoBlockAdversary [DecidableEq D] (E : Key → Equiv.Perm D)
   have hval : admissible ℓ [x, x] [x, y] = true := by simp [admissible, hℓ]
   have hconst (c : Bool) : (ProbComp.eval sampleKey).map (fun _ => c) = PMF.pure c :=
     PMF.map_const _ _
-  have h₀ : ProbComp.eval
-      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible ℓ) (twoBlockAdversary x y) false) =
-      PMF.pure true := by
-    simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, Cipher.ecb, hval, hconst]
-  have h₁ : ProbComp.eval
-      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible ℓ) (twoBlockAdversary x y) true) =
-      PMF.pure false := by
-    simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, Cipher.ecb, hval, hxy, hconst]
-  rw [Experiment.advantage, h₀, h₁]
-  simp [Game.advantage, Game.succProbability]
+  simpa [Experiment.advantage, Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary,
+    Cipher.ecb, hval, hxy, hconst] using Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 /-! ### Theorem 4.1 -/
 

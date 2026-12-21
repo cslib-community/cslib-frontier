@@ -18,6 +18,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
@@ -28,7 +29,6 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -57,8 +57,10 @@ additive-to-multiplicative approximation reduction [BremnerMontanaroShepherd2016
    when `δ < (1 - d / (|F| - 1)) / 4`, `≥ 2 / 3` when `δ ≤ (1 - d / (|F| - 1)) / 6`, and
    exponential amplification `(2 δ / (1 - d / (|F| - 1))) ^ k` under `k` independent lines).
 2. **Permanent self-reduction over `ZMod p`:**
-   Reusing `Matrix.permanentLinePoly`, `Matrix.natDegree_permanentLinePoly_le`, and
-   `Matrix.eval_permanentLinePoly` from `CslibFrontier.Foundations.Data.Matrix.Permanent.Line`
+   Reusing `Cslib.ForMathlib.Matrix.permanentLinePoly`,
+   `Cslib.ForMathlib.Matrix.natDegree_permanentLinePoly_le`, and
+   `Cslib.ForMathlib.Matrix.eval_permanentLinePoly` from
+   `CslibFrontier.Foundations.Data.Matrix.Permanent.Line`
    establishes `permanent_hasLineDegree`, yielding high-noise random-line self-reduction
    (`berlekampWelch_permanent_selfReduction`, `berlekampWelch_permanent_selfReduction_two_thirds`)
    [GemmellSudan1992]. Callers can also apply any generic `bwLineRecover_*` theorem directly to
@@ -143,6 +145,8 @@ public section
 namespace Cslib.Quantum.IQP
 
 open Finset Polynomial
+open Cslib.ForMathlib.Matrix (permanentLinePoly eval_permanentLinePoly
+  natDegree_permanentLinePoly_le)
 open scoped BigOperators Cslib.Probability.PMF
 
 /-! ### 1. Generic Finite-Field Berlekamp–Welch Random-Line Self-Reduction -/
@@ -505,11 +509,12 @@ theorem bwLineRecover_repeat_fail_prob_le {F V : Type*} [Field F] [Fintype F] [D
 /-! ### 2. Permanent Self-Reduction over `ZMod p` -/
 
 /-- The `n × n` matrix permanent over any field `F` has affine-line degree at most `n`
-(via `Matrix.permanentLinePoly` from `CslibFrontier.Foundations.Data.Matrix.Permanent.Line`). -/
+(via `Cslib.ForMathlib.Matrix.permanentLinePoly` from
+`CslibFrontier.Foundations.Data.Matrix.Permanent.Line`). -/
 theorem permanent_hasLineDegree (F : Type*) [Field F] (n : ℕ) :
     HasLineDegree (Matrix.permanent : Matrix (Fin n) (Fin n) F → F) n := fun A R => by
-  have := Matrix.natDegree_permanentLinePoly_le A R
-  exact ⟨Matrix.permanentLinePoly A R, by nat_degree, Matrix.eval_permanentLinePoly A R⟩
+  have := natDegree_permanentLinePoly_le A R
+  exact ⟨permanentLinePoly A R, by nat_degree, eval_permanentLinePoly A R⟩
 
 /-- **Berlekamp–Welch high-noise permanent self-reduction over `ZMod p`.**
 For prime `p` with `n + 2 ≤ p` and any oracle with uniform error rate
@@ -880,21 +885,11 @@ theorem anticoncentration_additive_to_mult_approx {Ω : Type*} [Fintype Ω]
     let A : Finset Ω := {ω | α * scale ≤ p ω}
     let B : Finset Ω := {ω | μ * α * scale ≤ |q ω - p ω|}
     let G : Finset Ω := {ω | |q ω - p ω| < μ * p ω}
-    have hsub : A ⊆ G ∪ B := by
-      intro ω hω
-      simp only [A, mem_filter, mem_univ, true_and] at hω
-      by_cases hB : μ * α * scale ≤ |q ω - p ω|
-      · exact Finset.mem_union_right G (by simp only [B, mem_filter, mem_univ, true_and]; exact hB)
-      · push Not at hB
-        refine Finset.mem_union_left B ?_
-        simp only [G, mem_filter, mem_univ, true_and]
-        have hmul : μ * α * scale ≤ μ * p ω := by
-          rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_left hω hμ.le
-        exact lt_of_lt_of_le hB hmul
     have hdens_union : (Finset.dens A : ℝ) ≤ (Finset.dens G : ℝ) + (Finset.dens B : ℝ) := by
-      have hcard : A.card ≤ G.card + B.card :=
-        (Finset.card_le_card hsub).trans (Finset.card_union_le G B)
+      have hcard : A.card ≤ G.card + B.card := Finset.card_filter_le_add Finset.univ fun ω _ hω =>
+        (lt_or_ge |q ω - p ω| (μ * α * scale)).imp
+          (fun hB => lt_of_lt_of_le hB (mul_assoc μ α scale ▸ mul_le_mul_of_nonneg_left hω hμ.le))
+          id
       have hΩ : (0 : ℝ) < Fintype.card Ω := Nat.cast_pos.2 Fintype.card_pos
       rw [Finset.nnratCast_dens, Finset.nnratCast_dens, Finset.nnratCast_dens, ← add_div]
       exact div_le_div_of_nonneg_right (by exact_mod_cast hcard) hΩ.le

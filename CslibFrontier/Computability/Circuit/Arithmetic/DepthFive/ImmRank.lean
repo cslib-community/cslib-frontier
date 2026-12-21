@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SecondMoment
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceRank
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The rank lower bound for iterated matrix multiplication
@@ -35,7 +36,8 @@ bound `exp (C₂ * √n)` for that sum is a hypothesis here.
 
 public section
 
-open MvPolynomial Cslib.Circuits.Arithmetic
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Cslib.Circuits.Arithmetic
+open Cslib.ForMathlib.Matrix (sq_trace_le_rank_mul_trace_sq)
 open scoped Matrix
 
 namespace Cslib.Circuits.DepthFive
@@ -69,7 +71,7 @@ theorem rankMeasure_imm_ge (hp : p.Good)
   have hT := first_trace_ge hp hcard
   have hT₂ := (second_trace_le hp hcard hadj).trans
     (mul_le_mul_of_nonneg_left hword (by positivity))
-  have hR := Matrix.sq_trace_le_rank_mul_trace_sq (pathMatrix p)
+  have hR := sq_trace_le_rank_mul_trace_sq (pathMatrix p)
   rw [rank_pathMatrix_eq K hcard hp.k_le_a] at hR
   have hpow : (1 + p.β) ^ p.m ≤ Real.exp (2 * √(p.n : ℝ)) := by
     have hm : (p.m : ℝ) ≤ p.n := by exact_mod_cast (by have := p.hkm; omega : p.m ≤ p.n)
@@ -81,24 +83,10 @@ theorem rankMeasure_imm_ge (hp : p.Good)
   have hE : Real.exp (-(C₂ + 5) * √(p.n : ℝ)) *
       ((1 + p.β) ^ p.m * Real.exp (C₂ * √(p.n : ℝ))) ≤
         Real.exp (-(3 / 2) / √(p.n : ℝ)) ^ 2 := by
-    calc Real.exp (-(C₂ + 5) * √(p.n : ℝ)) * ((1 + p.β) ^ p.m * Real.exp (C₂ * √(p.n : ℝ)))
-        ≤ Real.exp (-(C₂ + 5) * √(p.n : ℝ)) *
-            (Real.exp (2 * √(p.n : ℝ)) * Real.exp (C₂ * √(p.n : ℝ))) := by gcongr
-      _ = Real.exp (-3 * √(p.n : ℝ)) := by
-          rw [← Real.exp_add, ← Real.exp_add]
-          congr 1
-          ring
-      _ ≤ Real.exp (-(3 / 2) / √(p.n : ℝ)) ^ 2 := by
-          rw [← Real.exp_natCast_mul]
-          refine Real.exp_le_exp.2 ?_
-          have : 1 / √(p.n : ℝ) ≤ √(p.n : ℝ) := by
-            rw [div_le_iff₀ (by positivity)]
-            nlinarith
-          have h : (2 : ℕ) * (-(3 / 2) / √(p.n : ℝ)) = -3 * (1 / √(p.n : ℝ)) := by
-            push_cast
-            ring
-          rw [h]
-          linarith
+    have hinv : 1 / √(p.n : ℝ) ≤ √(p.n : ℝ) := by
+      rw [div_le_iff₀ (by positivity)]
+      nlinarith
+    real_log [hpow]
   have hX : (0 : ℝ) < p.D * (p.n : ℝ) ^ (2 * (p.n - 1)) * p.μ ^ 2 * (1 + p.β) ^ p.m *
       Real.exp (C₂ * √(p.n : ℝ)) := by positivity
   refine le_of_mul_le_mul_right ?_ hX

@@ -51,7 +51,8 @@ theorem expect_sq_sum (hh : IsKWiseIndependentHash 2 h) (S : Finset X) (Z : X �
     (hZ : ∀ x ∈ S, 𝔼 y, Z x y = 0) :
     𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ 2 = ∑ x ∈ S, 𝔼 y, Z x y ^ 2 := by
   classical
-  simp only [sq_sum_eq_sum_sq_add_sum_offDiag, expect_add_distrib, expect_sum_comm]
+  simp only [Cslib.ForMathlib.Finset.sq_sum_eq_sum_sq_add_sum_offDiag, expect_add_distrib,
+    expect_sum_comm]
   have hdiag : ∀ x ∈ S, 𝔼 i, Z x (h i x) ^ 2 = 𝔼 y, Z x y ^ 2 := fun x _ => by
     have := hh.expect_prod (T := {x}) (by simp) fun x y => Z x y ^ 2
     simpa only [prod_singleton] using this

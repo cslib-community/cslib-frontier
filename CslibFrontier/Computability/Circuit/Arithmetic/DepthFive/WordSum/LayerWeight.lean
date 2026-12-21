@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The weight of an interval of layers
@@ -67,16 +68,13 @@ theorem prod_layerWeight_le (hp : p.Good) (i : ℕ) {j : ℕ} (hj : j ≤ p.n) :
   set a := (Finset.univ.filter fun t : Fin p.n => (i ≤ t ∧ (t : ℕ) < j) ∧ p.isV t).card
   set u := (Finset.univ.filter fun t : Fin p.n => (i ≤ t ∧ (t : ℕ) < j) ∧ ¬ p.isV t).card
   have hα := hp.α_pos
-  have hn : (0 : ℝ) ≤ p.n := Nat.cast_nonneg _
-  have h₁ : p.α ^ (p.ρ * u - a) ≤ p.n :=
-    calc p.α ^ (p.ρ * u - a) ≤ p.α ^ (-(1 + p.ρ)) :=
-          Real.rpow_le_rpow_of_exponent_ge hα hp.α_lt_one.le (by linarith)
-      _ = p.α⁻¹ ^ (1 + p.ρ) := by rw [Real.inv_rpow hα.le, Real.rpow_neg hα.le]
-      _ ≤ √(p.n : ℝ) ^ (1 + p.ρ) :=
-          Real.rpow_le_rpow (inv_nonneg.2 hα.le) hp.inv_α_le (by linarith [hp.ρ_pos])
-      _ ≤ √(p.n : ℝ) ^ (2 : ℝ) :=
-          Real.rpow_le_rpow_of_exponent_le hp.one_le_sqrt (by linarith [hp.ρ_lt_one])
-      _ = p.n := by rw [Real.rpow_two, Real.sq_sqrt hn]
+  have hn_pos : (0 : ℝ) < p.n := by exact_mod_cast hp.n_pos
+  have hn : (0 : ℝ) ≤ p.n := hn_pos.le
+  have h₁ : p.α ^ (p.ρ * u - a) ≤ p.n := by
+    have := hp.ρ_pos
+    have := hp.ρ_lt_one
+    have := hp.one_le_sqrt
+    real_log [hp.α_lt_one, hp.inv_α_le]
   have h₂ : Real.exp (2 / p.b) ^ u ≤ 2 := by
     have hb : (0 : ℝ) < p.b := by exact_mod_cast hp.b_pos
     have hu : (u : ℝ) ≤ p.n := by
@@ -86,17 +84,12 @@ theorem prod_layerWeight_le (hp : p.Good) (i : ℕ) {j : ℕ} (hj : j ≤ p.n) :
       rw [mul_div_assoc', div_le_iff₀ hb]; linarith
     have hhalf : (2 : ℝ)⁻¹ ≤ Real.exp (-(1 / 2)) := by
       have := Real.add_one_le_exp (-(1 / 2) : ℝ); linarith
-    rw [← Real.exp_natCast_mul]
-    refine (Real.exp_le_exp.2 hle).trans ?_
-    rw [← inv_inv (Real.exp (1 / 2)), ← Real.exp_neg]
-    exact inv_le_of_inv_le₀ two_pos hhalf
+    real_log [hhalf]
   calc p.α⁻¹ ^ a * p.β ^ u ≤ p.α⁻¹ ^ a * (p.α ^ p.ρ * Real.exp (2 / p.b)) ^ u := by
         gcongr
         · exact hp.β_pos.le
         · exact hp.β_le_α_rpow
-    _ = p.α ^ (p.ρ * u - a) * Real.exp (2 / p.b) ^ u := by
-        rw [mul_pow, ← Real.rpow_mul_natCast hα.le, Real.rpow_sub hα, Real.rpow_natCast, inv_pow]
-        ring
+    _ = p.α ^ (p.ρ * u - a) * Real.exp (2 / p.b) ^ u := by real_log
     _ ≤ p.n * 2 := mul_le_mul h₁ h₂ (by positivity) hn
     _ ≤ (2 * √(p.n : ℝ)) ^ 2 := by rw [mul_pow, Real.sq_sqrt hn]; linarith
 

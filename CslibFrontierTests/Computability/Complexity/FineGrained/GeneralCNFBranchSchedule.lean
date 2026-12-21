@@ -76,6 +76,26 @@ example :
   obtain ⟨hwidth, -, hlen⟩ := CNF.length_le_of_mem_prop64Leaves hk hL
   exact ⟨hwidth, (hlen (by decide)).trans (Nat.mul_le_mul_right 4 hB4)⟩
 
+-- Width 3 at `n = 4` meets `256 * ⌈log₂ 4⌉ = 512`, and the leaf ratio uses degree 2.
+example :
+    CNF.prop64ThresholdBase 3 4 = 256 * Nat.clog 2 4 ∧
+    CNF.prop64LeafClauseRatio 3 4 ≤ 2 ^ 19 * (Nat.clog 2 4) ^ 2 := by
+  have hclog : Nat.clog 2 4 = 2 := by decide
+  have hgroups : numGroups 4 = 1 := by
+    have hsqrt : Nat.sqrt 2 = 1 := by
+      refine Nat.le_antisymm ?_ (Nat.le_sqrt.mpr (by decide))
+      exact Nat.lt_succ_iff.mp ((Nat.sqrt_lt').mpr (by decide))
+    have hnu : Nat.clog 2 2 = 1 := by decide
+    simp [numGroups, hclog, hsqrt, hnu]
+  have hbase : countingThresholdBase 3 1 = 512 :=
+    countingThresholdBase_eq_two_pow (m := 9) (by decide) (by decide) (by decide) (by decide)
+  have hle := CNF.prop64ThresholdBase_three_le (by decide : 2 ≤ 4)
+  have hval : CNF.prop64ThresholdBase 3 4 = 512 := by
+    simp only [CNF.prop64ThresholdBase, hgroups, hbase]
+  have hge : 256 * Nat.clog 2 4 ≤ CNF.prop64ThresholdBase 3 4 := by
+    rw [hclog, hval]
+  exact ⟨le_antisymm hle hge, CNF.prop64LeafClauseRatio_three_le (by decide)⟩
+
 /-- Empty CNF on `n` variables for nonvacuous test instantiation. -/
 def emptyGenCNF (n : ℕ) : CNF (Fin n) := []
 

@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Incidence
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Repetition
+public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Computability.PCP.Encoded.Deloop
+import CslibFrontier.Computability.PCP.Approximation.LabelCover.Incidence
 import CslibFrontier.Tactic.PolyTime
 
 /-!

@@ -12,16 +12,9 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Pure Nash price of anarchy for selfish load balancing
@@ -725,7 +718,8 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
     (hopt : 0 < opt) (hval : 0 ≤ val)
     (hfac : ∀ c : ℕ, ((c + 1 : ℕ) : ℝ) * opt ≤ val → c.factorial ≤ m) :
     val ≤ (4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) + 3) * opt := by
-  have hlogm_gt1 : 1 < Real.log (m : ℝ) := Real.one_lt_log_of_three_le (by exact_mod_cast hm)
+  have hlogm_gt1 : 1 < Real.log (m : ℝ) :=
+    Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hm)
   have hloglog_pos : 0 < Real.log (Real.log (m : ℝ)) := Real.log_pos hlogm_gt1
   have hratio_pos : 0 < 4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by positivity
   by_cases hsmall : val ≤ 2 * opt
@@ -751,8 +745,7 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
       have hr_gt_sqrt : √x < (r : ℝ) := hsqrt_lt.trans_le hge_r
       have hsqrt_gt1 : 1 < √x := Real.sqrt_one ▸ Real.sqrt_lt_sqrt (by norm_num) hlogm_gt1
       have hr_pos : (0 : ℝ) < r := by linarith
-      have hlogr_gt : Real.log x / 2 < Real.log (r : ℝ) :=
-        Real.log_sqrt hx_pos.le ▸ Real.log_lt_log (zero_lt_one.trans hsqrt_gt1) hr_gt_sqrt
+      have hlogr_gt : Real.log x / 2 < Real.log (r : ℝ) := by real_log [hr_gt_sqrt]
       have hmul_gt : x < (r : ℝ) * Real.log (r : ℝ) := by
         have h1 : (2 * x / Real.log x) * (Real.log x / 2) = x := by field_simp [hloglog_pos.ne']
         linarith [mul_le_mul_of_nonneg_right hge_r (half_pos hloglog_pos).le,

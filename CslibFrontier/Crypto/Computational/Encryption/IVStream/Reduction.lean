@@ -9,17 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Probability.BitString
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # The PRF reduction for random-IV modes
@@ -62,6 +56,9 @@ The stream case `ivStreamToPrfDistinguisher keystreamQueries` takes a program
   `Cslib.Crypto.isOraclePPT_ivModeToPrfDistinguisher_blockLen`,
   `Cslib.Crypto.isOraclePPT_ivStreamToPrfDistinguisher`: the reduction is uniform strict oracle
   PPT.
+* `Cslib.Crypto.isQueryBounded_ivModeToPrfDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_ivStreamToPrfDistinguisher`: explicit oracle query bounds for the
+  reduction.
 * `Cslib.Crypto.eval_prfRealGame_ivModeToPrfDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_ivStreamToPrfDistinguisher`: the real PRF game of the reduction
   is the CPA game.
@@ -90,8 +87,8 @@ computes the body of `msg` from initial value `iv` with queries to the function 
 value and output it followed by the body of the message selected by `bit`; answer inadmissible
 requests with `[]` and no query. -/
 private noncomputable def ivModePrfHandler
-    (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)) (n : ℕ)
-    (bit : Bool) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+    (bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)) (n : ℕ)
+    (bit : Bool) (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
   let m1 := dropDelimited request.2
   if blockPairValid n m0 m1 then do
@@ -107,53 +104,67 @@ with that value followed by the body that `bodyQueries` computes, with queries t
 oracle, for the message selected by `bit`; it answers an inadmissible request with `[]` and no
 query. -/
 noncomputable def ivModeToPrfDistinguisher
-    (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool))
+    (bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool))
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   fun n _ => ProbOracleComp.simulate (ivModePrfHandler bodyQueries n bit) (adversary n [])
 
 /-! ### Efficiency -/
-
-/-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
-request. -/
-private theorem isOraclePPTOn_ivModePrfHandler
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
-      (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
-    (bit : Bool) :
-    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun pair : (ℕ × List Bool) × (Unit × List Bool) =>
-        ivModePrfHandler bodyQueries pair.1.1 bit pair.2) := by
-  cases bit <;> realize_ppt [ivModePrfHandler, blockPairValid]
 
 /-- **Efficiency of the reduction at a reindexed block length.** When `blockLen` is computable in
 polynomial time in unary, running `ivModeToPrfDistinguisher` at block width `blockLen n` on
 `adversary n []` is uniform strict oracle PPT whenever `adversary` is. -/
 theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     {blockLen : ℕ → ℕ} (hblock : ComputableInPolyTime blockLen encUnary encUnary)
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)}
     (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool fun n aux =>
-      ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux :=
-  (hadversary.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-    (handler := fun caller : ℕ × List Bool => ivModePrfHandler bodyQueries (blockLen caller.1) bit)
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (by realize_ppt)
-    ((isOraclePPTOn_ivModePrfHandler hbody bit).preprocess
-      (prepare := fun p : (ℕ × List Bool) × (Unit × List Bool) => ((blockLen p.1.1, p.1.2), p.2))
-      (by realize_ppt))).isOraclePPT
+      ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux := by
+  cases bit <;>
+    realize_oracle_ppt [ivModeToPrfDistinguisher, ivModePrfHandler, blockPairValid]
 
 /-- **Efficiency of the reduction.** If the body queries are strict oracle PPT on
 `(1ⁿ, iv, msg)`, then for every uniform strict oracle-PPT adversary,
 `ivModeToPrfDistinguisher bodyQueries adversary bit` is uniform strict oracle PPT. -/
 theorem isOraclePPT_ivModeToPrfDistinguisher
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)}
     (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivModeToPrfDistinguisher bodyQueries adversary bit) :=
-  isOraclePPT_ivModeToPrfDistinguisher_blockLen ComputableInPolyTime.id' hbody hadversary bit
+  isOraclePPT_ivModeToPrfDistinguisher_blockLen (by fun_prop) hbody hadversary bit
+
+/-- **Query budget of `ivModeToPrfDistinguisher`.** If `bodyQueries n iv msg` makes at most
+`K (msg.length / n)` oracle queries, and `adversary n []` makes at most `Q` CPA requests each
+incurring cost at most `L` on admissible pairs, then the reduction makes at most `Q * L` oracle
+queries. -/
+theorem isQueryBounded_ivModeToPrfDistinguisher
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)}
+    {K : ℕ → ℕ} {n : ℕ}
+    (hbody : ∀ iv msg, (bodyQueries n iv msg).IsQueryBounded (K (msg.length / n)))
+    {adversary : OracleDistinguisher} (bit : Bool) (aux : List Bool) {Q L : ℕ}
+    (hQ : (adversary n []).IsQueryBounded Q)
+    (hL : (adversary n []).QueriesSatisfy fun request =>
+      blockPairValid n (undelimit request.2) (dropDelimited request.2) = true →
+        K ((undelimit request.2).length / n) ≤ L) :
+    ((ivModeToPrfDistinguisher bodyQueries adversary bit) n aux).IsQueryBounded (Q * L) := by
+  refine ProbOracleComp.isCostBounded_simulate
+    (cost := fun req => if blockPairValid n (undelimit req.2) (dropDelimited req.2) then
+      K ((undelimit req.2).length / n) else 0)
+    (fun req => by
+      dsimp only [ivModePrfHandler]
+      by_cases hv : blockPairValid n (undelimit req.2) (dropDelimited req.2) = true
+      · simp only [hv, ↓reduceIte]
+        refine ((ProbOracleComp.isCostBounded_sample _ _).bind fun iv => ?_).mono
+          (Nat.zero_add _).le
+        rw [OracleComp.isCostBounded_map_iff, show (undelimit req.2).length =
+          (if bit then dropDelimited req.2 else undelimit req.2).length by grind [blockPairValid]]
+        exact hbody iv _
+      · simp [hv, OracleComp.IsCostBounded.pure])
+    (hQ.mul_of_le_of_queriesSatisfy hL fun
+      | .inl _, _ => Nat.zero_le _
+      | .inr _, hq => by grind)
 
 /-! ### The real game -/
 
@@ -161,15 +172,13 @@ theorem isOraclePPT_ivModeToPrfDistinguisher
 private theorem length_select_mod_of_blockPairValid {n : ℕ} {m₀ m₁ : List Bool}
     (hvalid : blockPairValid n m₀ m₁ = true) (bit : Bool) :
     (if bit then m₁ else m₀).length % n = 0 := by
-  obtain ⟨hlenEq, hmod⟩ := (by
-    simpa only [blockPairValid, Bool.and_eq_true, beq_iff_eq] using hvalid)
-  cases bit <;> simp [← hlenEq, hmod]
+  grind [blockPairValid]
 
 /-- Under a key `k`, if the body queries answered by the keyed oracle compute `body n k iv msg`
 from every `n`-bit initial value `iv` on whole-block messages, the handler answers each request
 with the law of the CPA oracle of `ivModeEncrypt body`. -/
 private theorem eval_run_ivModePrfHandler
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)}
     {body : ℕ → List Bool → List Bool → List Bool → List Bool}
     {family : List Bool → List Bool → List Bool} {n : ℕ} {k : List Bool}
     (hbody : ∀ iv : List Bool, iv.length = n → ∀ msg : List Bool, msg.length % n = 0 →
@@ -180,16 +189,13 @@ private theorem eval_run_ivModePrfHandler
         fun request => pure (prfOracle family n k request.2)) =
       ProbComp.eval
         (symmetricCPAReplyOn blockPairValid (ivModeEncrypt body) n k bit request) := by
-  unfold ivModePrfHandler symmetricCPAReplyOn
-  dsimp only
+  dsimp only [ivModePrfHandler, symmetricCPAReplyOn]
   by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
-  · have hmod := length_select_mod_of_blockPairValid hvalid bit
-    simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ivModeEncrypt, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, BitString.eval_sampleList]
-    refine PMF.bind_congr_on_support _ _ _ fun iv hiv => ?_
-    rw [hbody iv (BitString.length_of_mem_support_uniformList hiv) _ hmod, ProbComp.eval_pure,
-      PMF.pure_map]
+  · simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+      ProbOracleComp.run_map, ivModeEncrypt, BitString.eval_sampleList, pmf_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun iv hiv => by
+      rw [hbody iv (BitString.length_of_mem_support_uniformList hiv) _
+        (length_select_mod_of_blockPairValid hvalid bit), ProbComp.eval_pure, PMF.pure_map]
   · simp [hvalid]
 
 /-- **Real game.** If, under every key of length `n`, the body queries answered by the keyed
@@ -198,7 +204,7 @@ message `msg`, then against the keyed oracle `ivModeToPrfDistinguisher bodyQueri
 has the output law of `adversary` in the CPA game of `ivModeEncrypt body` with challenge bit
 `bit`. -/
 theorem eval_prfRealGame_ivModeToPrfDistinguisher
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)}
     {body : ℕ → List Bool → List Bool → List Bool → List Bool}
     {family : List Bool → List Bool → List Bool} {n : ℕ}
     (hbody : ∀ k : List Bool, k.length = n → ∀ iv : List Bool, iv.length = n →
@@ -212,10 +218,8 @@ theorem eval_prfRealGame_ivModeToPrfDistinguisher
   simp only [prfRealGame, id_eq, symmetricCPAGameOn, ivModeToPrfDistinguisher,
     ProbOracleComp.run_simulate, ProbComp.eval_bind, BitString.eval_sampleList]
   exact PMF.bind_congr_on_support _ _ _ fun k hk =>
-    (ProbOracleComp.QueriesSatisfy.of_forall (p := fun _ => True) (fun _ => trivial)
-      (adversary n [])).eval_run_congr fun request _ =>
-        eval_run_ivModePrfHandler (hbody k (BitString.length_of_mem_support_uniformList hk))
-          bit request
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _).eval_run_congr fun req _ =>
+      eval_run_ivModePrfHandler (hbody k (BitString.length_of_mem_support_uniformList hk)) bit req
 
 /-! ### The ideal game -/
 
@@ -225,7 +229,7 @@ on a whole-block message compute the bits of the blocks that `bodyBlocks` comput
 handler answers a request whose left message has at most `ℓ` blocks as `program` answers its block
 query. -/
 private theorem eval_run_ivModePrfHandler_randomFunction
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)} {n ℓ : ℕ}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)} {n ℓ : ℕ}
     {bit : Bool}
     {program : BlockModeQuery n →
       ProbOracleComp (fun _ : BitString n => BitString n) (BitString n × List (BitString n))}
@@ -240,16 +244,12 @@ private theorem eval_run_ivModePrfHandler_randomFunction
         fun r => pure (randomFunctionOracle n f r.2)) =
       ProbComp.eval ((blockModeWordQuery n request).run
         fun q => (program q).run fun x => pure (f x)) := by
-  unfold ivModePrfHandler blockModeWordQuery
-  dsimp only
+  dsimp only [ivModePrfHandler, blockModeWordQuery]
   by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
-  · have hmod := length_select_mod_of_blockPairValid hvalid bit
-    have hsel := blockModeSelect_toBlocks bit hvalid hℓ
-    simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, hprogram, blockModeOracle, hsel,
-      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbComp.eval_uniform,
-      BitString.eval_sampleList, BitString.uniformList, PMF.bind_map, PMF.map_bind,
-      Function.comp_def, PMF.pure_map, hword _ _ hmod]
+  · simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+      ProbOracleComp.run_map, ProbOracleComp.run_query, hprogram, blockModeOracle,
+      blockModeSelect_toBlocks bit hvalid hℓ, ProbComp.eval_uniform, BitString.eval_sampleList,
+      BitString.uniformList, pmf_norm, hword _ _ (length_select_mod_of_blockPairValid hvalid bit)]
   · simp [hvalid]
 
 /-- **Table-level comparison.** Against the random-function oracle of any function `f`,
@@ -257,7 +257,7 @@ private theorem eval_run_ivModePrfHandler_randomFunction
 `blockModeWordAdversary adversary n` against `f`, for an adversary whose requests have left
 messages of at most `ℓ` blocks. -/
 theorem eval_run_ivModeToPrfDistinguisher
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)} {n ℓ : ℕ}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)} {n ℓ : ℕ}
     {bit : Bool}
     {program : BlockModeQuery n →
       ProbOracleComp (fun _ : BitString n => BitString n) (BitString n × List (BitString n))}
@@ -286,7 +286,7 @@ reduction is `program` simulated on the block-mode adversary, for an adversary w
 have left messages of at most `ℓ` blocks. The hypothesis `hℓ` constrains every request,
 admissible or not. -/
 theorem eval_prfIdealGame_ivModeToPrfDistinguisher
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)} {n ℓ : ℕ}
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)} {n ℓ : ℕ}
     {bit : Bool}
     {program : BlockModeQuery n →
       ProbOracleComp (fun _ : BitString n => BitString n) (BitString n × List (BitString n))}
@@ -311,8 +311,8 @@ theorem eval_prfIdealGame_ivModeToPrfDistinguisher
 /-- The body of stream encryption from keystream queries: obtain the keystream of
 `msg.length / n` blocks and XOR it with the message. -/
 private noncomputable def ivStreamBodyQueries
-    (keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)) (n : ℕ)
-    (iv msg : List Bool) : WordOracleComp Unit (List Bool) :=
+    (keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)) (n : ℕ)
+    (iv msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   (fun ks => List.zipWith xor ks msg) <$> keystreamQueries n iv (msg.length / n)
 
 /-- The PRF distinguisher built from a left-or-right CPA adversary against stream encryption with
@@ -320,14 +320,14 @@ keystream queries `keystreamQueries` ([BonehShoup2023], proof of Theorem 5.3): t
 reduction `ivModeToPrfDistinguisher` whose body obtains the keystream of `msg.length / n` blocks
 and XORs it with the message. -/
 noncomputable def ivStreamToPrfDistinguisher
-    (keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool))
+    (keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool))
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   ivModeToPrfDistinguisher (ivStreamBodyQueries keystreamQueries) adversary bit
 
 /-- Strict-oracle-PPT certificate for the keystream-XOR body program of
 `ivStreamToPrfDistinguisher`. -/
 theorem isOraclePPTOn_ivStreamBodyQueries
-    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)}
+    {keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)}
     (hks : IsOraclePPTOn (encProd encUnary (encProd encBits encUnary)) encBits
       (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks)) :
     IsOraclePPTOn (encKeyedInput encBits) encBits
@@ -339,19 +339,36 @@ theorem isOraclePPTOn_ivStreamBodyQueries
 `(1ⁿ, iv, 1^blocks)`, then for every uniform strict oracle-PPT adversary,
 `ivStreamToPrfDistinguisher keystreamQueries adversary bit` is uniform strict oracle PPT. -/
 theorem isOraclePPT_ivStreamToPrfDistinguisher
-    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)}
+    {keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)}
     (hks : IsOraclePPTOn (encProd encUnary (encProd encBits encUnary)) encBits
       (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivStreamToPrfDistinguisher keystreamQueries adversary bit) :=
   isOraclePPT_ivModeToPrfDistinguisher (isOraclePPTOn_ivStreamBodyQueries hks) hadversary bit
 
+/-- **Query budget of `ivStreamToPrfDistinguisher`.** If `keystreamQueries n iv blocks` makes at
+most `K blocks` oracle queries, then an adversary making at most `Q` requests each costing at most
+`L` keystream queries induces at most `Q * L` PRF queries. -/
+theorem isQueryBounded_ivStreamToPrfDistinguisher
+    {keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)}
+    {K : ℕ → ℕ} {n : ℕ}
+    (hks : ∀ iv blocks, (keystreamQueries n iv blocks).IsQueryBounded (K blocks))
+    {adversary : OracleDistinguisher} (bit : Bool) (aux : List Bool) {Q L : ℕ}
+    (hQ : (adversary n []).IsQueryBounded Q)
+    (hL : (adversary n []).QueriesSatisfy fun request =>
+      blockPairValid n (undelimit request.2) (dropDelimited request.2) = true →
+        K ((undelimit request.2).length / n) ≤ L) :
+    ((ivStreamToPrfDistinguisher keystreamQueries adversary bit) n aux).IsQueryBounded (Q * L) :=
+  isQueryBounded_ivModeToPrfDistinguisher
+    (fun iv msg => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hks iv (msg.length / n)))
+    bit aux hQ hL
+
 /-- **Real game.** If, under every key of length `n`, the keystream queries answered by the keyed
 oracle compute `keystream n k iv blocks` from every `n`-bit initial value `iv`, then against the
 keyed oracle `ivStreamToPrfDistinguisher keystreamQueries adversary bit` has the output law of
 `adversary` in the CPA game of `ivStreamEncrypt keystream` with challenge bit `bit`. -/
 theorem eval_prfRealGame_ivStreamToPrfDistinguisher
-    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)}
+    {keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)}
     {keystream : ℕ → List Bool → List Bool → ℕ → List Bool}
     {family : List Bool → List Bool → List Bool} {n : ℕ}
     (hks : ∀ k : List Bool, k.length = n → ∀ iv : List Bool, iv.length = n → ∀ blocks,
@@ -368,9 +385,9 @@ theorem eval_prfRealGame_ivStreamToPrfDistinguisher
 /-- **Table-level stream comparison.** Against the random-function oracle of any function `f`,
 `ivStreamToPrfDistinguisher keystreamQueries adversary bit` has the law of
 `blockModeReduction typedQueries ℓ bit (blockModeWordAdversary adversary n)` run against `f`, for
-an adversary whose requests have at most `ℓ` bits. -/
+an adversary whose left messages have at most `ℓ` blocks. -/
 theorem eval_run_ivStreamToPrfDistinguisher
-    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)} {n : ℕ}
+    {keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)} {n : ℕ}
     {typedQueries : BitString n → ℕ →
       ProbOracleComp (fun _ : BitString n => BitString n) (List (BitString n))}
     {f : BitString n → BitString n}
@@ -382,7 +399,7 @@ theorem eval_run_ivStreamToPrfDistinguisher
         (fun request => pure (randomFunctionOracle n f request.2)) =
           pure ((keystreamBlocks iv blocks).flatMap List.ofFn))
     (adversary : OracleDistinguisher) (bit : Bool) {ℓ : ℕ}
-    (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
+    (hℓ : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ ℓ) :
     ProbComp.eval
         (((ivStreamToPrfDistinguisher keystreamQueries adversary bit) n []).run
           fun request => pure (randomFunctionOracle n f request.2)) =
@@ -398,16 +415,16 @@ theorem eval_run_ivStreamToPrfDistinguisher
       rw [ivStreamBodyQueries, ProbOracleComp.run_map, hword, map_pure,
         BitString.flatMap_ofFn_zipWith_add _ _ (by rw [hlen]),
         BitString.flatMap_ofFn_toBlocks (Nat.dvd_of_mod_eq_zero hm), BitString.length_toBlocks])
-    adversary (hℓ.mono fun _ h => (Nat.div_le_self _ _).trans ((length_undelimit_le _).trans h))
+    adversary hℓ
 
 /-- **Ideal game.** Suppose that against every function `f`, the typed keystream program
 `typedQueries iv blocks` computes the `blocks` blocks `keystreamBlocks f iv blocks`, and the
 keystream queries from the bits of `iv`, answered by the random-function oracle of `f`, compute
 the bits of those blocks. Then against a uniform random function, the reduction for an adversary
-whose requests have at most `ℓ` bits is the typed reduction `blockModeReduction typedQueries ℓ bit`
-for the block-mode adversary. -/
+whose left messages have at most `ℓ` blocks is the typed reduction
+`blockModeReduction typedQueries ℓ bit` for the block-mode adversary. -/
 theorem eval_prfIdealGame_ivStreamToPrfDistinguisher
-    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)} {n : ℕ}
+    {keystreamQueries : ℕ → List Bool → ℕ → FunctionOracleComp Unit (List Bool)} {n : ℕ}
     {typedQueries : BitString n → ℕ →
       ProbOracleComp (fun _ : BitString n => BitString n) (List (BitString n))}
     {keystreamBlocks : (BitString n → BitString n) → BitString n → ℕ → List (BitString n)}
@@ -418,7 +435,7 @@ theorem eval_prfIdealGame_ivStreamToPrfDistinguisher
         (fun request => pure (randomFunctionOracle n f request.2)) =
           pure ((keystreamBlocks f iv blocks).flatMap List.ofFn))
     (adversary : OracleDistinguisher) (bit : Bool) {ℓ : ℕ}
-    (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
+    (hℓ : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ ℓ) :
     ProbComp.eval
         (prfIdealGame id id (ivStreamToPrfDistinguisher keystreamQueries adversary bit) n) =
       ProbComp.eval (PRF.idealExperiment

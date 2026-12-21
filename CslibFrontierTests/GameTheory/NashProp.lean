@@ -22,12 +22,14 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Graphical.NashProp` exerci
    graphical game on `SimpleGraph.cycleGraph 4` (`0` matches `1`, `1` matches `2`, `2` matches `3`,
    `3` opposes `0`) over the pure strategy grid `binaryTauGridFinset 1` (`{pure false, pure true}`)
    at `ε = 0`. Exhibits a nonempty post-fixed point `T* ≤ nashPropStep T*` (`T* ≤ nashPropFixpoint`
-   by `le_nashPropFixpoint_of_le_step`) so `nashPropFixpoint` retains surviving entries on every
-   directed edge of `C₄`, while the game has **no** pure (`binaryTauGridFinset 1`) Nash equilibrium
-   at all — demonstrating that on loopy graphs `NashProp` Phase 1 computes a strict superset of
-   equilibria.
-2. **Entry-count formula on `C₄`**: verifies `nashPropTotalEntries = 2 * 4 * (1 + 1)² = 32` and
-   stabilization `nashPropStep_nashPropFixpoint`.
+   by `le_nashPropFixpoint_of_le_step`) so `nashPropFixpoint` retains a surviving entry
+   (`(false, false)` on directed edge `0 → 1`), while the game has **no** pure
+   (`binaryTauGridFinset 1`) Nash equilibrium at all — demonstrating that on loopy graphs `NashProp`
+   Phase 1 computes a strict superset of equilibria.
+2. **Entry-count formula and stabilization on `C₄`**: verifies
+   `nashPropTotalEntries = 2 * 4 * (1 + 1)² = 32`, fixed-point stabilization
+   `nashPropStep_nashPropFixpoint`, and constant iterates for `k ≥ 32` via
+   `nashPropIter_stabilizes`.
 3. **Tree exactness on `P₃` (`0 — 1 — 2`)**: verifies on a tree coordination game that valid pairs
    `(false, false)` survive in both directions of `nashPropFixpoint`, whereas mismatched pairs
    `(true, false)` are eliminated by `nashPropFixpoint_and_symm_iff_exists_isApproxNash` (since no
@@ -444,6 +446,8 @@ theorem cycle4MismatchGame_nashProp_strict_superset :
   · rw [hres] at hpt; exact Bool.noConfusion (Bool.le_iff_imp.mp hpt rfl)
   · rfl
 
+/-! ### 2. Entry-count formula and stabilization on `C₄` -/
+
 /-- Exact directed-edge entry count on `C₄` at `m = 1`: `2 * 4 * 2² = 32`. -/
 theorem cycle4MismatchGame_totalEntries :
     nashPropTotalEntries cycle4MismatchGame (fun _ => binaryTauGridFinset 1) = 32 := by
@@ -452,7 +456,21 @@ theorem cycle4MismatchGame_totalEntries :
   rw [hedges]
   norm_num
 
-/-! ### 2. Tree exactness on `P₃` (`0 — 1 — 2`) -/
+/-- `NashProp` on `C₄` at `m = 1`, `ε = 0` reaches a fixed point of `nashPropStep` and stabilizes
+for all `k ≥ 32`. -/
+example :
+    nashPropStep cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0
+        (nashPropFixpoint cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0) =
+      nashPropFixpoint cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0 ∧
+    ∀ k ≥ 32,
+      nashPropIter cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0 k =
+        nashPropIter cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0 32 := by
+  refine ⟨nashPropStep_nashPropFixpoint cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0,
+    fun k hk => ?_⟩
+  rw [← cycle4MismatchGame_totalEntries] at hk ⊢
+  exact nashPropIter_stabilizes cycle4MismatchGame (fun _ => binaryTauGridFinset 1) 0 k hk
+
+/-! ### 3. Tree exactness on `P₃` (`0 — 1 — 2`) -/
 
 def p3Parent : Fin 3 → Fin 3
   | 0 => 0

@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
@@ -144,7 +143,7 @@ theorem Bounded.length_encoding_le {rounds codeBound : ℕ} {state : State}
       have := h.2.2 code hcode
       lia)
   simp only [List.length_map, smul_eq_mul] at hsum
-  simp only [length_encoding, length_encList, encBits, Function.Embedding.refl_apply]
+  simp only [length_encoding, length_encList, encBits_apply]
   have := Nat.mul_le_mul_right (2 * codeBound + 1) h.2.1
   nlinarith [h.1]
 
@@ -162,11 +161,7 @@ theorem isPolyTime_votes {evaluate : List Bool → List Bool → Bool}
     (hobservation : ComputableInPolyTime observation input encBits) :
     ComputableInPolyTime (fun a => (state a).votes evaluate (observation a))
       input encBits := by
-  unfold votes
-  exact ComputableInPolyTime.mapToBitsWithInput
-    (encoding_predictors_polyTime hstate)
-    (hevaluate.comp ((ComputableInPolyTime.snd input encBits).prod
-      (hobservation.comp (ComputableInPolyTime.fst input encBits))))
+  polytime [votes]
 
 /-- Updating the threshold uses its field certificate and the efficient Boolean decision. -/
 @[program_certificate]
@@ -174,8 +169,7 @@ theorem isPolyTime_shift {yes : α → Bool}
     (hstate : ComputableInPolyTime state input encoding)
     (hyes : ComputableInPolyTime yes input encBool) :
     ComputableInPolyTime (fun a => (state a).shift (yes a)) input encoding := by
-  unfold shift
-  polytime
+  polytime [shift]
 
 /-- Truncation and list insertion charge for the complete stored predictor description. -/
 @[program_certificate]
@@ -184,8 +178,7 @@ theorem isPolyTime_add {bound : α → ℕ} {code : α → List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hcode : ComputableInPolyTime code input encBits) :
     ComputableInPolyTime (fun a => (state a).add (bound a) (code a)) input encoding := by
-  unfold add
-  fun_prop
+  polytime [add]
 
 end Efficiency
 
@@ -332,8 +325,7 @@ theorem isPPTOn_run {α : Type} {input : α ↪ List Bool} {evaluate : List Bool
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
     IsPPTOn input State.encoding (fun a => run evaluate (source a) (learn a) (params a)) := by
   have hclock : ComputableInPolyTime (fun a => (params a).clock) input encUnary := by
-    unfold Parameters.clock Parameters.inverseRate Parameters.denominator
-    polytime
+    polytime [Parameters.clock, Parameters.inverseRate, Parameters.denominator]
   refine (IsPPTOn.iterateWith_spec (stateEncoding := State.encoding)
     (initial := fun _ => State.initial)
     (step := fun a => round evaluate (source a) (learn a) (params a))

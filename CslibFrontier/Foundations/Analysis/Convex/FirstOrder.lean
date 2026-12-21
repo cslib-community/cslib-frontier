@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.Gradient.Basic
-public import Mathlib.Analysis.Convex.Strong
+public import Mathlib.Analysis.Convex.Strong.InnerProductSpace
+import Mathlib.Analysis.Calculus.Darboux
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Tactic.NormNum
@@ -31,8 +32,8 @@ These are the forms of convexity and strong convexity assumed by online convex o
 
 ## Main results
 
-* `ConvexOn.add_le_of_hasFDerivWithinAt`: the tangent-hyperplane inequality on a real normed
-  space, for a derivative within `K` (so boundary points of `K` are allowed);
+* `Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt`: the tangent-hyperplane inequality on a
+  real normed space, for a derivative within `K` (so boundary points of `K` are allowed);
   `ConvexOn.add_le_of_hasFDerivAt` is the special case of a full derivative, and
   `StrictConvexOn.add_lt_of_hasFDerivWithinAt` / `StrictConvexOn.add_lt_of_hasFDerivAt` are the
   strict inequalities for strictly convex functions.
@@ -53,6 +54,9 @@ These are the forms of convexity and strong convexity assumed by online convex o
   helpers on `[0, ∞)` (used for KKT multiplier extraction on polyhedral domains).
 * `ConcaveOn.isMaxOn_Ici_iff`: a concave function on `[0, ∞)` is maximized at `x` iff its
   derivative there is nonpositive, and zero when `x > 0`.
+* `ConvexOn.continuousOn_deriv_Ioi`, `ConcaveOn.continuousOn_derivWithin_Ici`: automatic `C¹`
+  regularity (continuity of the derivative) for differentiable convex/concave functions on
+  `(a, ∞)` and `[a, ∞)`.
 
 ## References
 
@@ -68,46 +72,44 @@ section Normed
 
 variable {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F] {K : Set F} {f : F → ℝ}
 
+namespace Cslib.ForMathlib.ConvexOn
+
 /-- A convex function lies above its tangent hyperplane at any point where it is differentiable
 within its domain: `f x + f' (y - x) ≤ f y` for `x y ∈ K`. -/
-theorem ConvexOn.add_le_of_hasFDerivWithinAt (hf : ConvexOn ℝ K f) {x y : F} {f' : F →L[ℝ] ℝ}
+theorem add_le_of_hasFDerivWithinAt (hf : ConvexOn ℝ K f) {x y : F} {f' : F →L[ℝ] ℝ}
     (hx : x ∈ K) (hy : y ∈ K) (hd : HasFDerivWithinAt f f' K x) :
     f x + f' (y - x) ≤ f y := by
-  set φ : ℝ → F := fun s => x + s • (y - x) with hφ
-  have hφK : MapsTo φ (Icc 0 1) K := fun s hs => by
-    convert hf.1 hx hy (sub_nonneg.mpr hs.2) hs.1 (by ring) using 1
-    simp only [hφ]
-    module
-  have hconv : ConvexOn ℝ (Icc (0 : ℝ) 1) (f ∘ φ) := ⟨convex_Icc 0 1,
-    fun a ha b hb p q hp hq hpq => by
-      have hφab : φ (p • a + q • b) = p • φ a + q • φ b := by
-        simp only [hφ, show q = 1 - p by linarith]
-        module
-      simpa only [Function.comp_apply, hφab] using hf.2 (hφK ha) (hφK hb) hp hq hpq⟩
-  have hder : HasDerivWithinAt (f ∘ φ) (f' (y - x)) (Icc 0 1) 0 :=
-    (by simpa only [hφ, zero_smul, add_zero] using hd : HasFDerivWithinAt f f' K (φ 0))
-      |>.comp_hasDerivWithinAt 0
-      (by simpa only [one_smul, hφ, id] using
-        (((hasDerivAt_id (0 : ℝ)).smul_const (y - x)).const_add x).hasDerivWithinAt) hφK
-  have h := hconv.le_slope_of_hasDerivWithinAt_Ioi (by simp) (by simp) zero_lt_one
-    (hder.mono_of_mem_nhdsWithin (Icc_mem_nhdsGT zero_lt_one))
-  simp only [slope_def_field, Function.comp_apply, hφ, zero_smul, add_zero, one_smul,
-    add_sub_cancel, sub_zero, div_one] at h
+  let φ : ℝ →ᵃ[ℝ] F := AffineMap.lineMap x y
+  have hφK : MapsTo φ (Icc 0 1) K := by
+    simpa only [φ, mapsTo_iff_image_subset, ← segment_eq_image_lineMap] using
+      hf.1.segment_subset hx hy
+  have hφd : HasDerivAt (fun s => φ s) (y - x) 0 := by
+    simpa only [φ, AffineMap.lineMap_apply_module', one_smul, id] using
+      ((hasDerivAt_id (0 : ℝ)).smul_const (y - x)).add_const x
+  have h := ((hf.comp_affineMap φ).subset hφK (convex_Icc 0 1)).le_slope_of_hasDerivWithinAt
+    (left_mem_Icc.2 zero_le_one) (right_mem_Icc.2 zero_le_one) zero_lt_one
+    ((show HasFDerivWithinAt f f' K (φ 0) by simpa only [φ, AffineMap.lineMap_apply_zero] using hd)
+      |>.comp_hasDerivWithinAt 0 hφd.hasDerivWithinAt hφK)
+  simp only [slope_def_field, Function.comp_apply, φ, AffineMap.lineMap_apply_zero,
+    AffineMap.lineMap_apply_one, sub_zero, div_one] at h
   linarith
+
+end Cslib.ForMathlib.ConvexOn
 
 /-- A convex function lies above its tangent hyperplane at any point of differentiability:
 `f x + f' (y - x) ≤ f y` for `x y ∈ K`. -/
 theorem ConvexOn.add_le_of_hasFDerivAt (hf : ConvexOn ℝ K f) {x y : F} {f' : F →L[ℝ] ℝ}
     (hx : x ∈ K) (hy : y ∈ K) (hd : HasFDerivAt f f' x) :
     f x + f' (y - x) ≤ f y :=
-  hf.add_le_of_hasFDerivWithinAt hx hy hd.hasFDerivWithinAt
+  Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf hx hy hd.hasFDerivWithinAt
 
 /-- A concave function on `ℝ` lies below its tangent line at any point where it is differentiable
 within its domain: `f y ≤ f x + d * (y - x)` for `x y ∈ K`. -/
 theorem ConcaveOn.le_add_mul_of_hasDerivWithinAt {K : Set ℝ} {f : ℝ → ℝ} {x y d : ℝ}
     (hf : ConcaveOn ℝ K f) (hx : x ∈ K) (hy : y ∈ K) (hd : HasDerivWithinAt f d K x) :
     f y ≤ f x + d * (y - x) := by
-  have h := hf.neg.add_le_of_hasFDerivWithinAt hx hy hd.neg.hasFDerivWithinAt
+  have h :=
+    Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf.neg hx hy hd.neg.hasFDerivWithinAt
   simp only [Pi.neg_apply, ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at h
   linarith
 
@@ -117,16 +119,15 @@ theorem convexOn_of_forall_add_le (hK : Convex ℝ K) {g : F → F →L[ℝ] ℝ
     (hsub : ∀ x ∈ K, ∀ y ∈ K, f x + g x (y - x) ≤ f y) : ConvexOn ℝ K f := by
   refine ⟨hK, fun x hx y hy a b ha hb hab => ?_⟩
   set p := a • x + b • y
-  have hp : p ∈ K := hK hx hy ha hb hab
   have h0 : a • (x - p) + b • (y - p) = 0 := by
-    simp only [smul_sub, p, show b = 1 - a by linarith]
+    simp only [p, show b = 1 - a by linarith]
     module
   have hlin : a * g p (x - p) + b * g p (y - p) = 0 := by
-    rw [← smul_eq_mul, ← smul_eq_mul, ← map_smul, ← map_smul, ← map_add, h0, map_zero]
-  have e1 := mul_le_mul_of_nonneg_left (hsub p hp x hx) ha
-  have e2 := mul_le_mul_of_nonneg_left (hsub p hp y hy) hb
+    simpa only [map_add, map_smul, smul_eq_mul, map_zero] using congrArg (g p) h0
   simp only [smul_eq_mul]
-  linarith [show f p = a * f p + b * f p by rw [← add_mul, hab, one_mul]]
+  linarith [mul_le_mul_of_nonneg_left (hsub p (hK hx hy ha hb hab) x hx) ha,
+    mul_le_mul_of_nonneg_left (hsub p (hK hx hy ha hb hab) y hy) hb,
+    show f p = a * f p + b * f p by rw [← add_mul, hab, one_mul]]
 
 /-- A strictly convex function lies strictly above its tangent hyperplane at any point where it is
 differentiable within its domain: `f x + f' (y - x) < f y` for `x y ∈ K` with `y ≠ x`. -/
@@ -134,17 +135,14 @@ theorem StrictConvexOn.add_lt_of_hasFDerivWithinAt (hf : StrictConvexOn ℝ K f)
     {f' : F →L[ℝ] ℝ} (hx : x ∈ K) (hy : y ∈ K) (hxy : y ≠ x)
     (hd : HasFDerivWithinAt f f' K x) :
     f x + f' (y - x) < f y := by
-  set m : F := (1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y
-  have hm : m ∈ K := hf.1 hx hy (by norm_num) (by norm_num) (by norm_num)
-  have hmid : f m < (1 / 2 : ℝ) * f x + (1 / 2 : ℝ) * f y := by
-    simpa only [smul_eq_mul] using
-      hf.2 hx hy hxy.symm (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (0 : ℝ) < 1 / 2)
-        (by norm_num)
-  have hsub := hf.convexOn.add_le_of_hasFDerivWithinAt hx hm hd
-  have hdiff : m - x = (1 / 2 : ℝ) • (y - x) := by
-    simp only [m]
-    module
-  rw [hdiff, map_smul, smul_eq_mul] at hsub
+  have hm : (1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y ∈ K :=
+    hf.1 hx hy (by norm_num) (by norm_num) (by norm_num)
+  have hmid := hf.2 hx hy hxy.symm (by norm_num : (0 : ℝ) < 1 / 2)
+    (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num)
+  have hsub := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf.convexOn hx hm hd
+  rw [show (1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y - x = (1 / 2 : ℝ) • (y - x) by module,
+    map_smul, smul_eq_mul] at hsub
+  simp only [smul_eq_mul] at hmid
   linarith
 
 /-- A strictly convex function lies strictly above its tangent hyperplane at any point of
@@ -161,28 +159,22 @@ theorem strictConvexOn_of_forall_add_lt (hK : Convex ℝ K) {g : F → F →L[�
     (hsub : ∀ x ∈ K, ∀ y ∈ K, y ≠ x → f x + g x (y - x) < f y) : StrictConvexOn ℝ K f := by
   refine ⟨hK, fun x hx y hy hxy a b ha hb hab => ?_⟩
   set p := a • x + b • y
-  have hp : p ∈ K := hK hx hy ha.le hb.le hab
-  have hxp : x ≠ p := fun h => by
-    have hp' : p - x = b • (y - x) := by
-      simp only [p, show a = 1 - b by linarith]
-      module
-    have h0 : b • (y - x) = 0 := by rw [← hp', h, sub_self]
-    exact hxy (sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_left hb.ne')).symm
-  have hyp : y ≠ p := fun h => by
-    have hp' : p - y = a • (x - y) := by
-      simp only [p, show b = 1 - a by linarith]
-      module
-    have h0 : a • (x - y) = 0 := by rw [← hp', h, sub_self]
-    exact hxy (sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_left ha.ne'))
+  have hp_eq : AffineMap.lineMap x y b = p := by
+    simp only [p, AffineMap.lineMap_apply_module, show a = 1 - b by linarith]
+  have hinj := AffineMap.lineMap_injective ℝ hxy
+  have hxp : x ≠ p := by
+    simpa only [AffineMap.lineMap_apply_zero, hp_eq] using hinj.ne hb.ne
+  have hyp : y ≠ p := by
+    simpa only [AffineMap.lineMap_apply_one, hp_eq] using hinj.ne (by linarith : (1 : ℝ) ≠ b)
   have h0 : a • (x - p) + b • (y - p) = 0 := by
-    simp only [smul_sub, p, show b = 1 - a by linarith]
+    simp only [p, show b = 1 - a by linarith]
     module
   have hlin : a * g p (x - p) + b * g p (y - p) = 0 := by
-    rw [← smul_eq_mul, ← smul_eq_mul, ← map_smul, ← map_smul, ← map_add, h0, map_zero]
-  have e1 := mul_lt_mul_of_pos_left (hsub p hp x hx hxp) ha
-  have e2 := mul_lt_mul_of_pos_left (hsub p hp y hy hyp) hb
+    simpa only [map_add, map_smul, smul_eq_mul, map_zero] using congrArg (g p) h0
   simp only [smul_eq_mul]
-  linarith [show f p = a * f p + b * f p by rw [← add_mul, hab, one_mul]]
+  linarith [mul_lt_mul_of_pos_left (hsub p (hK hx hy ha.le hb.le hab) x hx hxp) ha,
+    mul_lt_mul_of_pos_left (hsub p (hK hx hy ha.le hb.le hab) y hy hyp) hb,
+    show f p = a * f p + b * f p by rw [← add_mul, hab, one_mul]]
 
 end Normed
 
@@ -197,7 +189,7 @@ theorem ConvexOn.add_inner_le_of_hasGradientWithinAt (hf : ConvexOn ℝ K f) {x 
     (hx : x ∈ K) (hy : y ∈ K) (hg : HasGradientWithinAt f g K x) :
     f x + ⟪g, y - x⟫ ≤ f y := by
   simpa only [InnerProductSpace.toDual_apply_apply] using
-    hf.add_le_of_hasFDerivWithinAt hx hy hg.hasFDerivWithinAt
+    Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hf hx hy hg.hasFDerivWithinAt
 
 /-- The gradient of a convex function is a subgradient relative to its domain:
 `f x + ⟪g, y - x⟫ ≤ f y` for `x y ∈ K`. -/
@@ -226,9 +218,7 @@ theorem abs_sub_le_of_forall_add_inner_le {g : E → E} {ρ : ℝ}
   have b2 : |⟪g y, x - y⟫| ≤ ρ * ‖x - y‖ :=
     (abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right (hg y hy) (norm_nonneg _))
   rw [abs_le] at b1 b2 ⊢
-  refine ⟨?_, ?_⟩
-  · linarith [hsub y hy x hx]
-  · linarith [hsub x hx y hy]
+  exact ⟨by linarith [hsub y hy x hx], by linarith [hsub x hx y hy]⟩
 
 /-- The first-order bound for an `m`-strongly convex function with a gradient within its domain:
 `f x + ⟪g, y - x⟫ + m / 2 * ‖y - x‖ ^ 2 ≤ f y` for `x y ∈ K`. -/
@@ -236,14 +226,13 @@ theorem StrongConvexOn.add_inner_add_le_of_hasGradientWithinAt {m : ℝ}
     (hf : StrongConvexOn K m f) {x y g : E} (hx : x ∈ K) (hy : y ∈ K)
     (hg : HasGradientWithinAt f g K x) :
     f x + ⟪g, y - x⟫ + m / 2 * ‖y - x‖ ^ 2 ≤ f y := by
-  have hd := hg.hasFDerivWithinAt.sub
-    ((hasStrictFDerivAt_norm_sq x).hasFDerivAt.hasFDerivWithinAt.const_mul (m / 2))
-  have h := (strongConvexOn_iff_convex.mp hf).add_le_of_hasFDerivWithinAt hx hy hd
+  have h := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt
+    (strongConvexOn_iff_convex.mp hf) hx hy
+    (hg.hasFDerivWithinAt.sub
+      ((hasStrictFDerivAt_norm_sq x).hasFDerivAt.hasFDerivWithinAt.const_mul (m / 2)))
   simp only [sub_apply, smul_apply, InnerProductSpace.toDual_apply_apply, innerSL_apply_apply,
-    smul_eq_mul, nsmul_eq_mul, Nat.cast_ofNat] at h
-  rw [norm_sub_sq_real]
-  simp only [inner_sub_right, real_inner_self_eq_norm_sq] at h ⊢
-  rw [real_inner_comm x y]
+    smul_eq_mul, nsmul_eq_mul, Nat.cast_ofNat, inner_sub_right, real_inner_self_eq_norm_sq] at h
+  rw [norm_sub_sq_real, inner_sub_right, real_inner_comm x y]
   linarith
 
 /-- The first-order bound for an `m`-strongly convex function:
@@ -264,15 +253,10 @@ eventually as `t → 0⁺`, then `d ≤ 0`. -/
 theorem hasDerivWithinAt_nonpos_of_eventually_le {φ : ℝ → ℝ} {d : ℝ}
     (hd : HasDerivWithinAt φ d (Ici 0) 0) (hmax : ∀ᶠ t in 𝓝[≥] (0 : ℝ), φ t ≤ φ 0) :
     d ≤ 0 := by
-  have hlim : Tendsto (slope φ 0) (𝓝[>] 0) (𝓝 d) := by
-    have h1 := hasDerivWithinAt_iff_tendsto_slope.1 (hd.mono Ioi_subset_Ici_self)
-    simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.2 le_rfl)] using h1
-  have hle : ∀ᶠ t in 𝓝[>] (0 : ℝ), slope φ 0 t ≤ 0 := by
-    filter_upwards [hmax.filter_mono (nhdsWithin_mono 0 Ioi_subset_Ici_self),
-      self_mem_nhdsWithin] with t ht hpos
-    rw [slope_def_field, sub_zero]
-    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.2 ht) (mem_Ioi.1 hpos).le
-  exact le_of_tendsto hlim hle
+  simpa only [ContinuousLinearMap.toSpanSingleton_apply, one_smul] using
+    IsLocalMaxOn.hasFDerivWithinAt_nonpos hmax hd.hasFDerivWithinAt
+      (one_mem_posTangentConeAt_iff_frequently.2
+        (eventually_of_mem self_mem_nhdsWithin Ioi_subset_Ici_self).frequently)
 
 /-- **First-order optimality on `[0, ∞)`**: if `φ` is concave on `[0, ∞)` with derivative `d`
 within `[0, ∞)` at `x ≥ 0`, then `x` maximizes `φ` on `[0, ∞)` iff `d ≤ 0`, with `d = 0` when
@@ -280,17 +264,13 @@ within `[0, ∞)` at `x ≥ 0`, then `x` maximizes `φ` on `[0, ∞)` iff `d ≤
 theorem ConcaveOn.isMaxOn_Ici_iff {φ : ℝ → ℝ} {x d : ℝ} (hφ : ConcaveOn ℝ (Ici 0) φ)
     (hx : 0 ≤ x) (hd : HasDerivWithinAt φ d (Ici 0) x) :
     IsMaxOn φ (Ici 0) x ↔ d ≤ 0 ∧ (0 < x → d = 0) := by
-  refine ⟨fun hmax => ⟨?_, fun hx0 => ?_⟩, fun ⟨hle, heq⟩ => isMaxOn_iff.2 fun t ht => ?_⟩
-  · have hlim : Tendsto (slope φ x) (𝓝[>] x) (𝓝 d) := by
-      simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.2 le_rfl)] using
-        hasDerivWithinAt_iff_tendsto_slope.1 (hd.mono (Ioi_subset_Ici hx))
-    refine le_of_tendsto hlim ?_
-    filter_upwards [self_mem_nhdsWithin] with y (hy : x < y)
-    rw [slope_def_field]
-    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.2 (hmax (hx.trans hy.le)))
-      (sub_nonneg.2 hy.le)
-  · exact (hmax.isLocalMaxOn.isLocalMax (Ici_mem_nhds hx0)).hasDerivAt_eq_zero
-      (hd.hasDerivAt (Ici_mem_nhds hx0))
+  refine ⟨fun hmax => ⟨?_, fun hx0 =>
+    (hmax.isLocalMaxOn.isLocalMax (Ici_mem_nhds hx0)).hasDerivAt_eq_zero
+      (hd.hasDerivAt (Ici_mem_nhds hx0))⟩, fun ⟨hle, heq⟩ => isMaxOn_iff.2 fun t ht => ?_⟩
+  · simpa only [ContinuousLinearMap.toSpanSingleton_apply, one_smul] using
+      hmax.isLocalMaxOn.hasFDerivWithinAt_nonpos hd.hasFDerivWithinAt
+        (one_mem_posTangentConeAt_iff_frequently.2
+          (eventually_of_mem self_mem_nhdsWithin (Ioi_subset_Ici hx)).frequently)
   · have h := hφ.le_add_mul_of_hasDerivWithinAt hx ht hd
     rcases hx.eq_or_lt with rfl | hx0
     · nlinarith [mem_Ici.1 ht]
@@ -300,23 +280,61 @@ theorem ConcaveOn.isMaxOn_Ici_iff {φ : ℝ → ℝ} {x d : ℝ} (hφ : ConcaveO
 eventually as `t → 0⁺`. -/
 theorem eventually_add_mul_nonneg_nhdsGE {a b : ℝ} (ha : 0 ≤ a) (hb : a = 0 → 0 ≤ b) :
     ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ a + t * b := by
-  rcases eq_or_lt_of_le ha with ha0 | hapos
-  · filter_upwards [self_mem_nhdsWithin] with t ht
-    rw [← ha0, zero_add]
-    exact mul_nonneg (mem_Ici.1 ht) (hb ha0.symm)
-  · have hcont : ContinuousAt (fun t : ℝ => a + t * b) 0 :=
-      continuousAt_const.add (continuousAt_id.mul continuousAt_const)
-    have hmem : ∀ᶠ t in 𝓝 (0 : ℝ), 0 < a + t * b :=
-      hcont.eventually (show Ioi (0 : ℝ) ∈ 𝓝 (a + 0 * b) by
-        simpa only [zero_mul, add_zero] using Ioi_mem_nhds hapos)
-    exact (hmem.filter_mono nhdsWithin_le_nhds).mono fun _ ht => ht.le
+  rcases ha.eq_or_lt with rfl | hapos
+  · exact eventually_of_mem self_mem_nhdsWithin fun t ht => by
+      simpa only [zero_add] using mul_nonneg ht (hb rfl)
+  · have hcont : ContinuousAt (fun t : ℝ => a + t * b) 0 := by fun_prop
+    have hlt : ∀ᶠ y in 𝓝 (a + 0 * b), 0 < y := by
+      simpa only [zero_mul, add_zero] using eventually_gt_nhds hapos
+    exact ((hcont.eventually hlt).filter_mono nhdsWithin_le_nhds).mono fun _ => le_of_lt
 
 /-- If `a ≤ c` and any tight point `a = c` moves weakly downward (`b ≤ 0`), then `a + t * b ≤ c`
 holds eventually as `t → 0⁺`. -/
 theorem eventually_add_mul_le_nhdsGE {a b c : ℝ} (hac : a ≤ c) (hb : a = c → b ≤ 0) :
-    ∀ᶠ t in 𝓝[≥] (0 : ℝ), a + t * b ≤ c := by
-  have h := eventually_add_mul_nonneg_nhdsGE (a := c - a) (b := -b) (sub_nonneg.2 hac)
-    fun h0 => neg_nonneg.2 (hb (by linarith))
-  exact h.mono fun t ht => by linarith
+    ∀ᶠ t in 𝓝[≥] (0 : ℝ), a + t * b ≤ c :=
+  (eventually_add_mul_nonneg_nhdsGE (sub_nonneg.2 hac) fun h0 =>
+    neg_nonneg.2 (hb (sub_eq_zero.1 h0).symm)).mono fun _ ht => by linarith
+
+private lemma ConvexOn.continuousOn_derivWithin {s : Set ℝ} {f : ℝ → ℝ} (hs : s.OrdConnected)
+    (hconv : ConvexOn ℝ s f) (hdiff : DifferentiableOn ℝ f s) :
+    ContinuousOn (derivWithin f s) s := by
+  have hmono := hconv.monotoneOn_derivWithin hdiff
+  have hord := hs.image_derivWithin hdiff
+  intro x hx
+  refine tendsto_order.2 ⟨fun b hb => ?_, fun b hb => ?_⟩
+  · by_cases h : ∃ z ∈ s, derivWithin f s z ≤ b
+    · obtain ⟨z, hz, hzb⟩ := h
+      obtain ⟨m, hbm, hmx⟩ := exists_between hb
+      obtain ⟨c, hc, hcm⟩ := hord.out ⟨z, hz, rfl⟩ ⟨x, hx, rfl⟩ ⟨hzb.trans hbm.le, hmx.le⟩
+      have hcx : c < x := lt_of_not_ge fun hxc => (hmono hx hc hxc).not_gt (hcm ▸ hmx)
+      filter_upwards [nhdsWithin_le_nhds (Ioi_mem_nhds hcx), self_mem_nhdsWithin] with y hy hys
+      exact hbm.trans_le (hcm ▸ hmono hc hys hy.le)
+    · exact eventually_of_mem self_mem_nhdsWithin fun y hy =>
+        lt_of_not_ge fun hle => h ⟨y, hy, hle⟩
+  · by_cases h : ∃ z ∈ s, b ≤ derivWithin f s z
+    · obtain ⟨z, hz, hbz⟩ := h
+      obtain ⟨m, hxm, hmb⟩ := exists_between hb
+      obtain ⟨c, hc, hcm⟩ := hord.out ⟨x, hx, rfl⟩ ⟨z, hz, rfl⟩ ⟨hxm.le, hmb.le.trans hbz⟩
+      have hxc : x < c := lt_of_not_ge fun hcx => (hmono hc hx hcx).not_gt (hcm ▸ hxm)
+      filter_upwards [nhdsWithin_le_nhds (Iio_mem_nhds hxc), self_mem_nhdsWithin] with y hy hys
+      exact (hcm ▸ hmono hys hc hy.le).trans_lt hmb
+    · exact eventually_of_mem self_mem_nhdsWithin fun y hy =>
+        lt_of_not_ge fun hle => h ⟨y, hy, hle⟩
+
+/-- Every convex function differentiable on `(a, ∞)` has a continuous derivative on `(a, ∞)`: near
+`x`, `f'` is squeezed between secant slopes through fixed points `z < x` and `x < z`. -/
+theorem ConvexOn.continuousOn_deriv_Ioi {a : ℝ} {f : ℝ → ℝ}
+    (hconv : ConvexOn ℝ (Ioi a) f) (hdiff : DifferentiableOn ℝ f (Ioi a)) :
+    ContinuousOn (deriv f) (Ioi a) :=
+  (hconv.continuousOn_derivWithin ordConnected_Ioi hdiff).congr fun _ hx =>
+    (derivWithin_of_isOpen isOpen_Ioi hx).symm
+
+/-- Every concave function differentiable within `[a, ∞)` has a continuous derivative within
+`[a, ∞)` on `[a, ∞)` (automatic `C¹` regularity on a closed half-line). -/
+theorem ConcaveOn.continuousOn_derivWithin_Ici {a : ℝ} {f : ℝ → ℝ}
+    (hconc : ConcaveOn ℝ (Ici a) f) (hdiff : DifferentiableOn ℝ f (Ici a)) :
+    ContinuousOn (derivWithin f (Ici a)) (Ici a) :=
+  (hconc.neg.continuousOn_derivWithin ordConnected_Ici hdiff.neg).neg.congr fun _ _ => by
+    simp only [Pi.neg_apply, derivWithin.neg, neg_neg]
 
 end RightBoundary

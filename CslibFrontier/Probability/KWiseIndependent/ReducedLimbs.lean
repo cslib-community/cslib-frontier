@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.KWiseIndependent.Reduced
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Nat.Bitwise
 
@@ -308,13 +309,10 @@ theorem reducedTableBits_le {w₀ b b' : ℕ} (hb' : b' ≤ 3 * b) :
       rcases reducedChunkBits t with _ | c
       · decide
       · have := @Nat.lt_two_pow_self c; rw [pow_succ']; omega
-    refine (le_trans ?_ (Nat.pow_le_pow_right two_pos h3c)).trans (le_max_right 8 _)
-    calc reducedTableBits t
-        ≤ 2 ^ reducedChunkBits t * 2 ^ (2 * reducedChunkBits t) :=
-          Nat.mul_le_mul_right _ h2c
-      _ = 2 ^ (3 * reducedChunkBits t) := by
-          rw [← pow_add, show reducedChunkBits t + 2 * reducedChunkBits t =
-            3 * reducedChunkBits t by ring]
+    have hle : reducedTableBits t ≤ 2 ^ (b / 2) := by
+      unfold reducedTableBits
+      nat_log
+    exact hle.trans (le_max_right 8 _)
 
 /-- Log₂ of the number of `2 * c`-bit entries packed into each `w`-bit word:
 `p = min (2 * c) ⌊log₂ (w / (2 * c))⌋`. -/
@@ -333,12 +331,10 @@ theorem two_pow_reducedPackShift_mul_le {t w : ℕ} (hc : 2 * reducedChunkBits t
     2 ^ reducedPackShift t w * (2 * reducedChunkBits t) ≤ w := by
   have hdiv_pos : 0 < w / (2 * reducedChunkBits t) :=
     Nat.div_pos hc (by have := reducedChunkBits_pos t; omega)
-  calc 2 ^ reducedPackShift t w * (2 * reducedChunkBits t)
-      ≤ 2 ^ Nat.log 2 (w / (2 * reducedChunkBits t)) * (2 * reducedChunkBits t) :=
-        Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos (Nat.min_le_right _ _))
-    _ ≤ (w / (2 * reducedChunkBits t)) * (2 * reducedChunkBits t) :=
-        Nat.mul_le_mul_right _ (Nat.pow_log_le_self 2 hdiv_pos.ne')
-    _ ≤ w := Nat.div_mul_le_self w _
+  have hpow : 2 ^ reducedPackShift t w ≤ w / (2 * reducedChunkBits t) := by
+    unfold reducedPackShift
+    nat_log
+  exact (Nat.mul_le_mul_right _ hpow).trans (Nat.div_mul_le_self w _)
 
 /-- The bit-packed Four-Russians table uses at most `2 * reducedTableBits t / w + 1` words. -/
 theorem reducedTableWords_le {t w : ℕ} (hc : 2 * reducedChunkBits t ≤ w) :

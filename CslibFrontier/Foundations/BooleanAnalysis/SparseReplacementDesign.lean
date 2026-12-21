@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
-import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Instantiating cleared parity-polynomial specialization with Section 4 replacement designs
@@ -45,16 +44,16 @@ Appendix B.2–B.3 cleared-denominator parity-polynomial zero-counting pipeline
    and Lemma 4.6, we prove:
    - `(evalVarReplacementRowScaledIntPoly D e x).map (Int.castRingHom ℚ) =
      C (commonDenom Q R : ℚ) * evalVarReplacementRowPoly D e x`,
-   - `(evalVarReplacementRowPoly D e x).eval 0 = bitVal ℚ (x (scopeVarOf scope e))` and
+   - `(evalVarReplacementRowPoly D e x).eval 0 = bitVal ℚ (x e.var)` and
      `(evalVarReplacementRowScaledIntPoly D e x).eval 0 =
-     (commonDenom Q R : ℤ) * bitVal ℤ (x (scopeVarOf scope e))`,
+     (commonDenom Q R : ℤ) * bitVal ℤ (x e.var)`,
    - `natDegree ≤ R - 1` for both polynomials,
    - `(evalVarReplacementRowScaledIntPoly D e x).coeffNorm1 ≤ designRowNormBound Q R`, where
      `designRowNormBound Q R = commonDenom Q R * (1 + (1 + 2 ^ Q) * R * (4 * Q) ^ (R - 1))`, and
    - at each evaluation node `nodePoint t` (`t : Fin Q`), `(evalVarReplacementRowPoly D e x).eval
      (nodePoint t)` depends only on `x` restricted to the assigned variable group
-     `varGroup D.varAssign t (D.factorAssign (scopeFactorOf scope e) t)` and the full measurement
-     vector `(varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+     `varGroup D.varAssign t (D.factorAssign e.factor t)` and the full measurement
+     vector `(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
      (fun u => bitVal ℚ (x u))`.
 
 3. **Concrete §5.3–5.5 degree, locality, norm, and exact modular zero-counting theorems**:
@@ -146,17 +145,16 @@ variable {κ : Type*} {n Q r A₀ R : ℕ} {τ : ℚ}
 @[simp]
 theorem withNeutralFactors_univ [Fintype κ] {ι' : Type*} [Fintype ι'] :
     withNeutralFactors (univ : Finset κ) = (univ : Finset (κ ⊕ ι')) := by
-  ext f
-  cases f <;> simp [withNeutralFactors]
+  ext (_ | _) <;> simp [withNeutralFactors]
 
 /-- If `1 ≤ w` and every scope `scope i` has size at most `w`, then every scope in
 `withNeutralScope scope` has size at most `w`. -/
 theorem card_withNeutralScope_le {ι' : Type*} {scope : κ → Finset ι'} {w : ℕ}
     (hw1 : 1 ≤ w) (hw : ∀ i : κ, #(scope i) ≤ w) (f : κ ⊕ ι') :
-    #(withNeutralScope scope f) ≤ w := by
-  cases f with
-  | inl i => exact hw i
-  | inr v => simpa only [withNeutralScope, card_singleton] using hw1
+    #(withNeutralScope scope f) ≤ w :=
+  match f with
+  | .inl i => hw i
+  | .inr _ => by simpa only [withNeutralScope, card_singleton] using hw1
 
 /-- If every variable `v : ι'` has `varIncidence I scope v ≤ b₀`, then the total incidence after
 adjoining neutral singleton scopes is at most `(b₀ + 1) * Fintype.card ι'`. -/
@@ -165,14 +163,9 @@ theorem totalIncidence_withNeutralFactors_le {ι' : Type*} [Fintype ι'] [Decida
     (hb : ∀ v : ι', varIncidence I scope v ≤ b₀) :
     totalIncidence (withNeutralFactors I) (withNeutralScope scope) ≤
       (b₀ + 1) * Fintype.card ι' := by
-  rw [← sum_varIncidence_eq_totalIncidence (univ : Finset ι') (withNeutralFactors I)
-    (withNeutralScope scope) (fun _ _ => subset_univ _)]
-  calc
-    (∑ v ∈ (univ : Finset ι'), varIncidence (withNeutralFactors I) (withNeutralScope scope) v)
-      ≤ ∑ _v ∈ (univ : Finset ι'), (b₀ + 1) :=
-        sum_le_sum fun v _ => varIncidence_withNeutralFactors_le (hb v)
-    _ = (b₀ + 1) * Fintype.card ι' := by
-        rw [sum_const, card_univ, smul_eq_mul, mul_comm]
+  rw [← sum_varIncidence_eq_totalIncidence univ _ _ fun _ _ => subset_univ _]
+  exact (sum_le_sum fun v _ => varIncidence_withNeutralFactors_le (hb v)).trans_eq
+    (by simp [mul_comm])
 
 /-- **Lemma 4.7 for neutral-singleton augmented scopes (`withNeutralScope`, §5.5, pp. 38–39)**:
 when every variable belongs to at most `b₀` scopes of `scope : κ → Finset (Fin n)` and every
@@ -183,7 +176,7 @@ totalIncidence univ scope + n`, `2 * Q * r ^ 2 ≤ n`), interval (`∀ a < R - 1
 binomial-tail (`binomTailProb Q r A₀ R ≤ τ / (r * (b₀ + 1))`) hypotheses for `b = b₀ + 1`. -/
 theorem exists_replacementDesign_withNeutralScope [Fintype κ]
     (scope : κ → Finset (Fin n)) {b₀ w : ℕ}
-    (hn : 1 ≤ n) (hw_pos : 1 ≤ w)
+    (hw_pos : 1 ≤ w)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ : 0 ≤ τ)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, varIncidence univ scope v ≤ b₀)
@@ -193,19 +186,14 @@ theorem exists_replacementDesign_withNeutralScope [Fintype κ]
     (hgroupSize : 2 * Q * r ^ 2 ≤ n)
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * ((b₀ + 1 : ℕ) : ℚ))) :
     Nonempty (ReplacementDesign (withNeutralScope scope) Q r A₀ R τ) := by
-  have hvar (v : Fin n) : #{f : κ ⊕ Fin n | v ∈ withNeutralScope scope f} ≤ b₀ + 1 := by
-    simpa only [varIncidence, withNeutralFactors_univ] using
-      varIncidence_withNeutralFactors_le (hb v)
-  have hM_le : (∑ f : κ ⊕ Fin n, #(withNeutralScope scope f)) ≤ (b₀ + 1) * n := by
-    simpa only [totalIncidence, withNeutralFactors_univ, Fintype.card_fin] using
-      totalIncidence_withNeutralFactors_le hb
-  have hM_eq :
-      (∑ f : κ ⊕ Fin n, #(withNeutralScope scope f)) = totalIncidence univ scope + n := by
+  have hM : (∑ f : κ ⊕ Fin n, #(withNeutralScope scope f)) = totalIncidence univ scope + n := by
     simpa only [totalIncidence, withNeutralFactors_univ, Fintype.card_fin] using
       totalIncidence_withNeutralFactors (univ : Finset κ) scope
-  exact exists_replacementDesign (withNeutralScope scope) hn (Nat.le_add_left 1 b₀) hw_pos hr
-    hR hRQ hτ hI hvar (card_withNeutralScope_le hw_pos hw) hM_le (hM_eq.symm ▸ hincidenceSize)
-    hgroupSize htail
+  exact exists_replacementDesign (withNeutralScope scope) (Nat.le_add_left 1 b₀) hr hR hRQ hτ hI
+    (fun v => by
+      simpa only [varIncidence, withNeutralFactors_univ] using
+        varIncidence_withNeutralFactors_le (hb v))
+    (card_withNeutralScope_le hw_pos hw) (hM.symm ▸ hincidenceSize) hgroupSize htail
 
 /-! ### 2. Univariate replacement polynomials from a `ReplacementDesign` (§5.3–5.4, pp. 37–38) -/
 
@@ -235,7 +223,7 @@ noncomputable def evalVarReplacementRowPoly {F : Type*} [Fintype F]
     (e : ScopeIncidence scope) (x : Fin n → Bool) : Polynomial ℚ :=
   ∑ u : Fin n,
     Polynomial.C (bitVal ℚ (x u)) *
-      varReplacementRow Q r A₀ R D.place (scopeVarOf scope) e u
+      varReplacementRow Q r A₀ R D.place ScopeIncidence.var e u
 
 /-- The univariate scaled integer replacement polynomial `d_den · ⟨P⃗_e(T), x⟩ ∈ ℤ[X]` for
 incidence `e : ScopeIncidence scope` and Boolean assignment `x : Fin n → Bool` (§5.4 & Lemma 4.6,
@@ -245,25 +233,25 @@ noncomputable def evalVarReplacementRowScaledIntPoly {F : Type*} [Fintype F]
     (e : ScopeIncidence scope) (x : Fin n → Bool) : Polynomial ℤ :=
   ∑ u : Fin n,
     Polynomial.C (bitVal ℤ (x u)) *
-      varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) e u
+      varReplacementRowScaledInt Q r A₀ R D.place ScopeIncidence.var e u
 
 /-- Evaluating `evalVarReplacementRowPoly D e x` at `t : ℚ` agrees with
-`evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e t (fun u => bitVal ℚ (x u))`. -/
+`evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var e t (fun u => bitVal ℚ (x u))`. -/
 theorem eval_evalVarReplacementRowPoly {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
     (e : ScopeIncidence scope) (x : Fin n → Bool) (t : ℚ) :
     (evalVarReplacementRowPoly D e x).eval t =
-      evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e t (fun u => bitVal ℚ (x u)) := by
-  rw [evalVarReplacementRowPoly, evalVarReplacementRow, Polynomial.eval_finsetSum]
-  refine sum_congr rfl fun u _ => ?_
-  rw [Polynomial.eval_mul, Polynomial.eval_C, mul_comm]
+      evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var e t
+        (fun u => bitVal ℚ (x u)) := by
+  simp only [evalVarReplacementRowPoly, evalVarReplacementRow, Polynomial.eval_finsetSum,
+    Polynomial.eval_mul, Polynomial.eval_C, mul_comm]
 
-/-- At `T = 0`, `evalVarReplacementRowPoly D e x` evaluates to `bitVal ℚ (x (scopeVarOf scope e))`
+/-- At `T = 0`, `evalVarReplacementRowPoly D e x` evaluates to `bitVal ℚ (x e.var)`
 (Definition 3.1 (4), p. 22). -/
 theorem eval_zero_evalVarReplacementRowPoly {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
     (e : ScopeIncidence scope) (x : Fin n → Bool) :
-    (evalVarReplacementRowPoly D e x).eval 0 = bitVal ℚ (x (scopeVarOf scope e)) := by
+    (evalVarReplacementRowPoly D e x).eval 0 = bitVal ℚ (x e.var) := by
   rw [eval_evalVarReplacementRowPoly, D.evalReplacementRow_zero]
 
 /-- Mapping `evalVarReplacementRowScaledIntPoly D e x` into `ℚ[X]` yields
@@ -273,36 +261,31 @@ theorem map_evalVarReplacementRowScaledIntPoly {F : Type*} [Fintype F]
     (e : ScopeIncidence scope) (x : Fin n → Bool) :
     (evalVarReplacementRowScaledIntPoly D e x).map (Int.castRingHom ℚ) =
       Polynomial.C (commonDenom Q R : ℚ) * evalVarReplacementRowPoly D e x := by
-  rw [evalVarReplacementRowScaledIntPoly, evalVarReplacementRowPoly, Polynomial.map_sum, mul_sum]
-  refine sum_congr rfl fun u _ => ?_
-  have hbit : (Int.castRingHom ℚ) (bitVal ℤ (x u)) = bitVal ℚ (x u) := by
-    cases x u <;> rfl
-  rw [Polynomial.map_mul, Polynomial.map_C, hbit, D.map_replacementRowScaledInt e u,
-    Algebra.smul_def, algebraMap_eq, mul_left_comm]
+  simp only [evalVarReplacementRowScaledIntPoly, evalVarReplacementRowPoly, Polynomial.map_sum,
+    mul_sum, Polynomial.map_mul, Polynomial.map_C, D.map_replacementRowScaledInt,
+    Algebra.smul_def, algebraMap_eq]
+  exact sum_congr rfl fun u _ => by cases x u <;> simp
 
 /-- At `T = 0`, `evalVarReplacementRowScaledIntPoly D e x` evaluates to
-`(commonDenom Q R : ℤ) * bitVal ℤ (x (scopeVarOf scope e))`. -/
+`(commonDenom Q R : ℤ) * bitVal ℤ (x e.var)`. -/
 theorem eval_zero_evalVarReplacementRowScaledIntPoly {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
     (e : ScopeIncidence scope) (x : Fin n → Bool) :
     (evalVarReplacementRowScaledIntPoly D e x).eval 0 =
-      (commonDenom Q R : ℤ) * bitVal ℤ (x (scopeVarOf scope e)) := by
+      (commonDenom Q R : ℤ) * bitVal ℤ (x e.var) := by
   apply Int.cast_injective (α := ℚ)
-  have hmap := congrArg (Polynomial.eval 0) (map_evalVarReplacementRowScaledIntPoly D e x)
-  rw [Polynomial.eval_mul, Polynomial.eval_C, eval_zero_evalVarReplacementRowPoly,
-    show (0 : ℚ) = Int.castRingHom ℚ 0 from rfl, Polynomial.eval_map_apply, eq_intCast] at hmap
-  rw [hmap, Int.cast_mul, Int.cast_natCast]
-  cases x (scopeVarOf scope e) <;> simp
+  have h := congrArg (Polynomial.eval 0) (map_evalVarReplacementRowScaledIntPoly D e x)
+  rw [show (0 : ℚ) = Int.castRingHom ℚ 0 from rfl, Polynomial.eval_map_apply] at h
+  cases hb : x e.var <;> simpa [hb, eval_zero_evalVarReplacementRowPoly] using h
 
 /-- `evalVarReplacementRowPoly D e x` has `natDegree ≤ R - 1` by Lemma 4.3 and its
 variable-row transfer in §4.5 (4.14). -/
 theorem natDegree_evalVarReplacementRowPoly_le {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
     (e : ScopeIncidence scope) (x : Fin n → Bool) :
-    (evalVarReplacementRowPoly D e x).natDegree ≤ R - 1 := by
-  unfold evalVarReplacementRowPoly
-  have := D.natDegree_replacementRow_le e
-  nat_degree
+    (evalVarReplacementRowPoly D e x).natDegree ≤ R - 1 :=
+  (Polynomial.natDegree_sum_le _ _).trans <| Finset.sup_le fun u _ =>
+    (Polynomial.natDegree_C_mul_le _ _).trans (D.natDegree_replacementRow_le e u)
 
 /-- `evalVarReplacementRowScaledIntPoly D e x` has `natDegree ≤ R - 1`. -/
 theorem natDegree_evalVarReplacementRowScaledIntPoly_le {F : Type*} [Fintype F]
@@ -326,17 +309,17 @@ theorem coeffNorm1_evalVarReplacementRowScaledIntPoly_le {F : Type*} [Fintype F]
 
 /-- **Definition 3.1 (4) group-and-measurement locality at `nodePoint t`**:
 at `t : Fin Q`, `(evalVarReplacementRowPoly D e x).eval (nodePoint t)` depends only on `x`
-restricted to `varGroup D.varAssign t (D.factorAssign (scopeFactorOf scope e) t)` and the
-measurement vector `(varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+restricted to `varGroup D.varAssign t (D.factorAssign e.factor t)` and the
+measurement vector `(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
 (fun u => bitVal ℚ (x u))`. -/
 theorem eval_evalVarReplacementRowPoly_nodePoint_eq_of_eq_on_varGroup {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
     (e : ScopeIncidence scope) (t : Fin Q) (x x' : Fin n → Bool)
-    (hgrp : ∀ u ∈ varGroup D.varAssign t (D.factorAssign (scopeFactorOf scope e) t), x u = x' u)
+    (hgrp : ∀ u ∈ varGroup D.varAssign t (D.factorAssign e.factor t), x u = x' u)
     (hmeas :
-      (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
           (fun u => bitVal ℚ (x u)) =
-        (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+        (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
           (fun u => bitVal ℚ (x' u))) :
     (evalVarReplacementRowPoly D e x).eval (nodePoint t) =
       (evalVarReplacementRowPoly D e x').eval (nodePoint t) := by
@@ -350,63 +333,63 @@ theorem eval_evalVarReplacementRowPoly_nodePoint_eq_of_eq_on_varGroup {F : Type*
 
 /-- The equation-indexed rational replacement family `(Fin n → Bool) → κ → Fin n → ℚ[X]` associated
 to a `ReplacementDesign` and factor embedding `emb : κ → F`, using
-`evalVarReplacementRowPoly D ⟨emb i, ⟨v, hv⟩⟩ x` for `v ∈ scope (emb i)` and the constant Boolean
+`evalVarReplacementRowPoly D ⟨emb i, v, hv⟩ x` for `v ∈ scope (emb i)` and the constant Boolean
 value `C (bitVal ℚ (x v))` outside `scope (emb i)`. -/
 noncomputable def designReplacementMap {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) (i : κ) (v : Fin n) : Polynomial ℚ :=
   if hv : v ∈ scope (emb i) then
-    evalVarReplacementRowPoly D ⟨emb i, ⟨v, hv⟩⟩ x
+    evalVarReplacementRowPoly D ⟨emb i, v, hv⟩ x
   else
     Polynomial.C (bitVal ℚ (x v))
 
 /-- The equation-indexed scaled integer replacement family `(Fin n → Bool) → κ → Fin n → ℤ[X]`
 associated to a `ReplacementDesign` and factor embedding `emb : κ → F`, using
-`evalVarReplacementRowScaledIntPoly D ⟨emb i, ⟨v, hv⟩⟩ x` for `v ∈ scope (emb i)` and
+`evalVarReplacementRowScaledIntPoly D ⟨emb i, v, hv⟩ x` for `v ∈ scope (emb i)` and
 `C ((commonDenom Q R : ℤ) * bitVal ℤ (x v))` outside `scope (emb i)`. -/
 noncomputable def designReplacementScaledIntMap {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) (i : κ) (v : Fin n) : Polynomial ℤ :=
   if hv : v ∈ scope (emb i) then
-    evalVarReplacementRowScaledIntPoly D ⟨emb i, ⟨v, hv⟩⟩ x
+    evalVarReplacementRowScaledIntPoly D ⟨emb i, v, hv⟩ x
   else
     Polynomial.C ((commonDenom Q R : ℤ) * bitVal ℤ (x v))
 
 /-- On `hv : v ∈ scope (emb i)`, `designReplacementMap D emb x i v` is
-`evalVarReplacementRowPoly D ⟨emb i, ⟨v, hv⟩⟩ x`. -/
+`evalVarReplacementRowPoly D ⟨emb i, v, hv⟩ x`. -/
 theorem designReplacementMap_of_mem {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) {i : κ} {v : Fin n} (hv : v ∈ scope (emb i)) :
-    designReplacementMap D emb x i v = evalVarReplacementRowPoly D ⟨emb i, ⟨v, hv⟩⟩ x := by
+    designReplacementMap D emb x i v = evalVarReplacementRowPoly D ⟨emb i, v, hv⟩ x := by
   simp only [designReplacementMap, hv, ↓reduceDIte]
 
 /-- On `hv : v ∈ scope (emb i)`, `designReplacementScaledIntMap D emb x i v` is
-`evalVarReplacementRowScaledIntPoly D ⟨emb i, ⟨v, hv⟩⟩ x`. -/
+`evalVarReplacementRowScaledIntPoly D ⟨emb i, v, hv⟩ x`. -/
 theorem designReplacementScaledIntMap_of_mem {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) {i : κ} {v : Fin n} (hv : v ∈ scope (emb i)) :
     designReplacementScaledIntMap D emb x i v =
-      evalVarReplacementRowScaledIntPoly D ⟨emb i, ⟨v, hv⟩⟩ x := by
+      evalVarReplacementRowScaledIntPoly D ⟨emb i, v, hv⟩ x := by
   simp only [designReplacementScaledIntMap, hv, ↓reduceDIte]
 
 /-- **Definition 3.1 (4) scoped variable-level locality for `designReplacementMap`**:
 when `hv : v ∈ scope (emb i)`, `(designReplacementMap D emb x i v).eval (nodePoint t)` depends
 only on `x` restricted to `varGroup D.varAssign t (D.factorAssign (emb i) t)` and the full
-measurement vector `(varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+measurement vector `(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
 (fun u => bitVal ℚ (x u))`. -/
 theorem eval_nodePoint_designReplacementMap_eq_of_eq_on_varGroup {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     {i : κ} {v : Fin n} (hv : v ∈ scope (emb i)) (t : Fin Q) (x x' : Fin n → Bool)
     (hgrp : ∀ u ∈ varGroup D.varAssign t (D.factorAssign (emb i) t), x u = x' u)
     (hmeas :
-      (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
           (fun u => bitVal ℚ (x u)) =
-        (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+        (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
           (fun u => bitVal ℚ (x' u))) :
     (designReplacementMap D emb x i v).eval (nodePoint t) =
       (designReplacementMap D emb x' i v).eval (nodePoint t) := by
   rw [designReplacementMap_of_mem D emb x hv, designReplacementMap_of_mem D emb x' hv]
-  exact eval_evalVarReplacementRowPoly_nodePoint_eq_of_eq_on_varGroup D ⟨emb i, ⟨v, hv⟩⟩ t
+  exact eval_evalVarReplacementRowPoly_nodePoint_eq_of_eq_on_varGroup D ⟨emb i, v, hv⟩ t
     x x' hgrp hmeas
 
 /-- **Definition 3.1 (4) & §5.3 factor-level locality for `univariateMonomialSumPoly` under scope
@@ -414,7 +397,7 @@ coverage**: when `equationScope (P i) ⊆ scope (emb i)` (for instance when
 `scope = withNeutralScope (fun j => equationScope (P j))` and `emb = Sum.inl`), the substituted
 equation factor `(univariateMonomialSumPoly ℚ (designReplacementMap D emb x i) (P i)).eval
 (nodePoint t)` depends only on `x` restricted to `varGroup D.varAssign t (D.factorAssign (emb i) t)`
-and the full measurement vector `(varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+and the full measurement vector `(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
 (fun u => bitVal ℚ (x u))`. -/
 theorem eval_univariateMonomialSumPoly_designReplacementMap_nodePoint_eq
     {F : Type*} [Fintype F] {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ)
@@ -422,17 +405,16 @@ theorem eval_univariateMonomialSumPoly_designReplacementMap_nodePoint_eq
     (hscope : equationScope (P i) ⊆ scope (emb i)) (t : Fin Q) (x x' : Fin n → Bool)
     (hgrp : ∀ u ∈ varGroup D.varAssign t (D.factorAssign (emb i) t), x u = x' u)
     (hmeas :
-      (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
           (fun u => bitVal ℚ (x u)) =
-        (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec
+        (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
           (fun u => bitVal ℚ (x' u))) :
     (univariateMonomialSumPoly ℚ (designReplacementMap D emb x i) (P i)).eval (nodePoint t) =
       (univariateMonomialSumPoly ℚ (designReplacementMap D emb x' i) (P i)).eval (nodePoint t) := by
   rw [eval_univariateMonomialSumPoly, eval_univariateMonomialSumPoly]
-  refine sum_congr rfl fun M hM => prod_congr rfl fun v hv => ?_
-  have hv_scope : v ∈ scope (emb i) := hscope (mem_biUnion.mpr ⟨M, hM, hv⟩)
-  exact eval_nodePoint_designReplacementMap_eq_of_eq_on_varGroup D emb hv_scope t x x'
-    hgrp hmeas
+  exact sum_congr rfl fun M hM => prod_congr rfl fun v hv =>
+    eval_nodePoint_designReplacementMap_eq_of_eq_on_varGroup D emb
+      (hscope (mem_biUnion.mpr ⟨M, hM, hv⟩)) t x x' hgrp hmeas
 
 /-- Mapping `designReplacementScaledIntMap D emb x i v` into `ℚ[X]` yields
 `C (commonDenom Q R : ℚ) * designReplacementMap D emb x i v`. -/
@@ -441,23 +423,18 @@ theorem map_designReplacementScaledIntMap {F : Type*} [Fintype F]
     (x : Fin n → Bool) (i : κ) (v : Fin n) :
     (designReplacementScaledIntMap D emb x i v).map (Int.castRingHom ℚ) =
       Polynomial.C (commonDenom Q R : ℚ) * designReplacementMap D emb x i v := by
-  unfold designReplacementScaledIntMap designReplacementMap
-  split_ifs with hv
-  · exact map_evalVarReplacementRowScaledIntPoly D ⟨emb i, ⟨v, hv⟩⟩ x
-  · rw [Polynomial.map_C, eq_intCast, Int.cast_mul, Int.cast_natCast, Polynomial.C_mul]
-    cases x v <;>
-      simp only [bitVal_true, bitVal_false, Int.cast_one, Int.cast_zero, Polynomial.C_1,
-        Polynomial.C_0, mul_one, mul_zero]
+  by_cases hv : v ∈ scope (emb i)
+  · simp [designReplacementScaledIntMap, designReplacementMap, hv,
+      map_evalVarReplacementRowScaledIntPoly]
+  · cases h : x v <;> simp [designReplacementScaledIntMap, designReplacementMap, hv, h]
 
 /-- At `T = 0`, `designReplacementMap D emb x i v` evaluates to `bitVal ℚ (x v)`. -/
 theorem eval_zero_designReplacementMap {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) (i : κ) (v : Fin n) :
     (designReplacementMap D emb x i v).eval 0 = bitVal ℚ (x v) := by
-  unfold designReplacementMap
-  split_ifs with hv
-  · exact eval_zero_evalVarReplacementRowPoly D ⟨emb i, ⟨v, hv⟩⟩ x
-  · exact Polynomial.eval_C
+  by_cases hv : v ∈ scope (emb i) <;>
+    simp [designReplacementMap, hv, eval_zero_evalVarReplacementRowPoly]
 
 /-- At `T = 0`, `designReplacementScaledIntMap D emb x i v` evaluates to
 `(commonDenom Q R : ℤ) * bitVal ℤ (x v)`. -/
@@ -466,40 +443,34 @@ theorem eval_zero_designReplacementScaledIntMap {F : Type*} [Fintype F]
     (x : Fin n → Bool) (i : κ) (v : Fin n) :
     (designReplacementScaledIntMap D emb x i v).eval 0 =
       (commonDenom Q R : ℤ) * bitVal ℤ (x v) := by
-  unfold designReplacementScaledIntMap
-  split_ifs with hv
-  · exact eval_zero_evalVarReplacementRowScaledIntPoly D ⟨emb i, ⟨v, hv⟩⟩ x
-  · exact Polynomial.eval_C
+  by_cases hv : v ∈ scope (emb i) <;>
+    simp [designReplacementScaledIntMap, hv, eval_zero_evalVarReplacementRowScaledIntPoly]
 
 /-- `designReplacementMap D emb x i v` has `natDegree ≤ R - 1`. -/
 theorem natDegree_designReplacementMap_le {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) (i : κ) (v : Fin n) :
     (designReplacementMap D emb x i v).natDegree ≤ R - 1 := by
-  unfold designReplacementMap
-  split_ifs with hv
-  · exact natDegree_evalVarReplacementRowPoly_le D ⟨emb i, ⟨v, hv⟩⟩ x
-  · simp
+  by_cases hv : v ∈ scope (emb i) <;>
+    simp [designReplacementMap, hv, natDegree_evalVarReplacementRowPoly_le]
 
 /-- `designReplacementScaledIntMap D emb x i v` has `natDegree ≤ R - 1`. -/
 theorem natDegree_designReplacementScaledIntMap_le {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) (i : κ) (v : Fin n) :
     (designReplacementScaledIntMap D emb x i v).natDegree ≤ R - 1 := by
-  unfold designReplacementScaledIntMap
-  split_ifs with hv
-  · exact natDegree_evalVarReplacementRowScaledIntPoly_le D ⟨emb i, ⟨v, hv⟩⟩ x
-  · simp only [Polynomial.natDegree_C, zero_le]
+  by_cases hv : v ∈ scope (emb i)
+  · simp [designReplacementScaledIntMap, hv, natDegree_evalVarReplacementRowScaledIntPoly_le]
+  · simp only [designReplacementScaledIntMap, hv, ↓reduceDIte, Polynomial.natDegree_C, zero_le]
 
 /-- `(designReplacementScaledIntMap D emb x i v).coeffNorm1 ≤ designRowNormBound Q R`. -/
 theorem coeffNorm1_designReplacementScaledIntMap_le {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} (D : ReplacementDesign scope Q r A₀ R τ) (emb : κ → F)
     (x : Fin n → Bool) (i : κ) (v : Fin n) :
     (designReplacementScaledIntMap D emb x i v).coeffNorm1 ≤ designRowNormBound Q R := by
-  unfold designReplacementScaledIntMap
-  split_ifs with hv
-  · exact coeffNorm1_evalVarReplacementRowScaledIntPoly_le D ⟨emb i, ⟨v, hv⟩⟩ x
-  · rw [Polynomial.coeffNorm1_C]
+  by_cases hv : v ∈ scope (emb i)
+  · simp [designReplacementScaledIntMap, hv, coeffNorm1_evalVarReplacementRowScaledIntPoly_le]
+  · simp only [designReplacementScaledIntMap, hv, ↓reduceDIte, Polynomial.coeffNorm1_C]
     cases x v <;> simp [commonDenom_le_designRowNormBound]
 
 /-- **Appendix B.2 Stage-1 `ℓ₁`-norm bound for `designReplacementScaledIntMap`**:

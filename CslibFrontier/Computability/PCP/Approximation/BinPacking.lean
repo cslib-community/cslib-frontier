@@ -95,7 +95,7 @@ abbrev encBins : List (List ℕ) ↪ List Bool := encList (encList encNat)
 /-- The decider for `Partition` built from a bin-packing algorithm `A`: accept lists summing to
 zero, and otherwise accept when every number fits into a bin of capacity `⌊S / 2⌋` and `A` packs
 the list into at most two such bins. -/
-def decidePartition (A : BinPackingInstance → List (List ℕ)) (l : List ℕ) : Bool :=
+@[expose] def decidePartition (A : BinPackingInstance → List (List ℕ)) (l : List ℕ) : Bool :=
   decide (l.sum = 0) ||
     (l.all fun a => decide (a ≤ l.sum / 2)) && decide ((A ⟨l, l.sum / 2⟩).length ≤ 2)
 

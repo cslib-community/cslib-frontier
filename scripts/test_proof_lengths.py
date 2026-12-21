@@ -45,6 +45,17 @@ class ProofLengthsTests(unittest.TestCase):
             [("natCast_mul_ofNat_eq", 1, "Tactics")],
         )
 
+    def test_codec_commands_cannot_lengthen_the_previous_proof(self) -> None:
+        proof = "theorem untouched : True := by\n" + "  skip\n" * 60 + "  trivial\n"
+        for header in ("private enc_structure e", "word_enc_structure w", "enc_inductive i",
+                       "dec_structure e d", "dec_inductive i d eq", "public port_equiv p"):
+            with self.subTest(header=header):
+                text = proof + header + " : T where\n"
+                fields = [f"  f{k} : encNat" for k in range(15)]
+                old, new = text + ", ".join(fields), text + ",\n".join(fields)
+                self.assertEqual(pl.scan(new, "A.lean")[0]["body_lines"], 61)
+                self.assertEqual(pl.long_proofs({"A.lean": old}, {"A.lean": new}), [])
+
     def test_long_proofs_are_new_or_clearly_longer(self) -> None:
         def proof(name: str, lines: int) -> str:
             return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines + "\n"
@@ -1530,11 +1541,10 @@ class ProofLengthsTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = self._init_temp_repo(tmp)
-            (repo / "CslibFrontierTests").mkdir()
-            (repo / "CslibFrontierKiCadTests").mkdir()
+            (repo / "CslibFrontierTests" / "KiCad").mkdir(parents=True)
             lib_file = repo / "CslibFrontier" / "Demo.lean"
             test_file = repo / "CslibFrontierTests" / "DemoTest.lean"
-            kicad_file = repo / "CslibFrontierKiCadTests" / "KiCadTest.lean"
+            kicad_file = repo / "CslibFrontierTests" / "KiCad" / "KiCadTest.lean"
             lib_file.write_text("theorem base : True := trivial\n", encoding="utf-8")
             test_file.write_text(mk_example(75, 0, "preexisting"), encoding="utf-8")
             kicad_file.write_text("example : True := trivial\n", encoding="utf-8")
@@ -1589,7 +1599,7 @@ class ProofLengthsTests(unittest.TestCase):
                     out.index("### Long unnamed example proofs (advisory)"),
                 )
                 self.assertIn(
-                    "- 68 lines: `example (line 2)` (CslibFrontierKiCadTests/KiCadTest.lean:2)",
+                    "- 68 lines: `example (line 2)` (CslibFrontierTests/KiCad/KiCadTest.lean:2)",
                     out,
                 )
                 self.assertIn(
@@ -1608,7 +1618,7 @@ class ProofLengthsTests(unittest.TestCase):
                 pack_notices = [n for n in notices if "title=Semicolon-packed proof::" in n]
                 self.assertEqual(len(ex_notices), 2)
                 self.assertEqual(len(pack_notices), 1)
-                self.assertIn("file=CslibFrontierKiCadTests/KiCadTest.lean", ex_notices[0])
+                self.assertIn("file=CslibFrontierTests/KiCad/KiCadTest.lean", ex_notices[0])
                 self.assertIn("file=CslibFrontier/Demo.lean", ex_notices[1])
                 self.assertIn("file=CslibFrontierTests/DemoTest.lean", pack_notices[0])
 
@@ -1696,7 +1706,7 @@ class ProofLengthsTests(unittest.TestCase):
         by_name = {r["name"]: r for r in rows}
         lines = source.splitlines()
         self.assertIn("theorem t_two_line_set_opt", lines[by_name["t_two_line_set_opt"]["line"] - 1])
-        # Direct `DECL.match(...)` compatibility (used by `check_tactic_adoption.py`).
+        # Direct `DECL.match(...)` compatibility on multi-line `@[...]` attribute headers.
         cmd = "@[fun_prop, aesop safe -30 apply (rule_sets := [PolyTime])]\ntheorem foo : True := trivial\n"
         matched = pl.DECL.match(cmd)
         self.assertIsNotNone(matched)

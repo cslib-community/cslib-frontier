@@ -7,8 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
-public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -42,7 +46,7 @@ finite disjunction covers source sizes two through eight.
   obligations. Dimension zero is explicitly false, without claiming a canonical size-one target.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -94,7 +98,12 @@ private theorem realize_parameters (e B : (language L).Term α) (v : α → Fin 
     have hpos : 0 < (B.realize v).val := hB ▸ Nat.two_pow_pos _
     have hs : (B.realize v).val ^ 2 < n :=
       lt_of_le_of_lt (Nat.pow_le_pow_right hpos (by decide)) hc
-    exact ⟨by omega, hB, ![⟨_, hs⟩, ⟨_, hc⟩], by dsimp; ring, by dsimp; ring⟩
+    exact ⟨by omega, hB, ![⟨_, hs⟩, ⟨_, hc⟩], by
+        dsimp
+        ring,
+      by
+        dsimp
+        ring⟩
 
 private theorem radixFormula_sound {k : ℕ} (v : Fin 2 × Fin k → Fin n)
     (hf : (radixFormula L k).Realize v) :
@@ -185,7 +194,9 @@ private theorem smallFormula_sound {k : ℕ} (v : Fin 2 × Fin k → Fin n)
   split_ifs at hf with hb
   · fo_simp [and_assoc] at hf
     obtain ⟨hn, hx, hy⟩ := hf
-    obtain rfl : n = a.val + 2 := by have := Fact.out (p := 2 ≤ n); omega
+    obtain rfl : n = a.val + 2 := by
+      have := Fact.out (p := 2 ≤ n)
+      omega
     have hx' : (fun i => v (0, i)) = x := funext fun i => Fin.ext (hx i)
     have hy' : (fun i => v (1, i)) = y := funext fun i => Fin.ext (hy i)
     simpa only [hx', hy'] using hb
@@ -196,7 +207,9 @@ private theorem smallFormula_complete {k : ℕ} (v : Fin 2 × Fin k → Fin n) (
     (smallFormula L k).Realize v := by
   have hn2 := Fact.out (p := 2 ≤ n)
   let a : Fin 7 := ⟨n - 2, by omega⟩
-  have ha : a.val + 2 = n := by dsimp [a]; omega
+  have ha : a.val + 2 = n := by
+    dsimp [a]
+    omega
   let x (p : Fin 2) (i : Fin k) : Fin (a.val + 2) := (v (p, i)).cast ha.symm
   have hb' : (lexRank (x 0)).testBit (lexRank (x 1)) = true := by
     simpa only [lexRank_apply, x, Fin.val_cast, ha] using hb

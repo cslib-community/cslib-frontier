@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -180,10 +181,8 @@ theorem IsLayer.unique {u : L} {i j : ℕ} (hi : IsLayer G M u i) (hj : IsLayer 
   exacts [absurd hi.1 (hj.2 i h), rfl, absurd hj.1 (hi.2 j h)]
 
 theorem exists_isLayer {u : L} {j : ℕ} (h : u ∈ altLeft G M j) :
-    ∃ i ≤ j, IsLayer G M u i := by
-  classical
-  have hex : ∃ i, u ∈ altLeft G M i := ⟨j, h⟩
-  exact ⟨Nat.find hex, Nat.find_min' hex h, Nat.find_spec hex, fun i hi => Nat.find_min hex hi⟩
+    ∃ i ≤ j, IsLayer G M u i :=
+  Nat.exists_least_le (P := fun i => u ∈ altLeft G M i) h
 
 theorem isLayer_zero {u : L} : IsLayer G M u 0 ↔ u ∉ matchedLeft M := by
   simp [IsLayer, mem_altLeft_zero]

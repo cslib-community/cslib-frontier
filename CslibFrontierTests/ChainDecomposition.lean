@@ -42,7 +42,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.ChainDecomposition
 
 open Cslib.Algorithms.Lean.MaxFlow
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-! ### 1. The 6-element Greene–Kleitman poset -/
 
@@ -274,7 +274,7 @@ theorem gkPos_comparability_perfection :
   exact ⟨by rw [hχ, hω]; rfl, hω, by rw [hχc, hωc]; rfl, hωc⟩
 
 /-- Negative perfection witness: the `5`-cycle `cycleGraph 5` is not perfect (`ω = 2 < 3 = χ`). -/
-theorem not_isPerfect_cycleGraph_five : ¬ (cycleGraph 5).IsPerfect := by
+theorem not_isPerfect_cycleGraph_five : ¬ IsPerfect (cycleGraph 5) := by
   intro hperf
   have hχ : (cycleGraph 5).chromaticNumber = 3 :=
     chromaticNumber_cycleGraph_of_odd 5 (by decide) ⟨2, rfl⟩

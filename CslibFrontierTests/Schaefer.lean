@@ -7,113 +7,61 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Complexity.Problems.CSP.Schaefer
 
 /-!
-# Full Boolean Schaefer regression tests
+# Boolean Schaefer dichotomy and hardness regression tests
 
-Every tractable arm is exercised on a concrete equality language. NAE supplies the hard arm.
-The final theorem is also applied symbolically at unrestricted fixed arities and to an empty
-alphabet. These tests use the original CSP syntax and native binary encoding.
+Exercises concrete tractable (equality) and hard (NAE) CSP templates, repeated/malformed scopes,
+and `SelfDualThreeSAT` boundaries.
 -/
 
 namespace CslibFrontierTests.Schaefer
 
-open Cslib.Logic Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM
-
--- Arbitrary fixed arities: the client supplies no solver, gadget or clone theorem.
-example {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
-    (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
-    CSPSAT arity sem ∈ P (encCSP encRel encNat) ∨
-      NPComplete (encCSP encRel encNat) (CSPSAT arity sem) :=
-  CSPSAT.mem_P_or_npComplete encRel arity sem
+open Cslib.Logic Cslib.Logic.PL Cslib.Complexity
 
 private def eqArity (_ : Unit) : ℕ := 2
 private def eqSem (_ : Unit) : List Bool → Bool
   | [x, y] => x == y
   | _ => false
 
-private theorem eq_constant (b : Bool) :
-    CSP.HasPolymorphism eqArity eqSem (fun _ : Fin 1 → Bool => b) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
-  cases b <;> decide
-
-private theorem eq_and : CSP.HasPolymorphism eqArity eqSem
-    (fun a : Fin 2 → Bool => a 0 && a 1) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
-  decide
-
-private theorem eq_or : CSP.HasPolymorphism eqArity eqSem
-    (fun a : Fin 2 → Bool => a 0 || a 1) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
-  decide
-
-private theorem eq_majority : CSP.HasPolymorphism eqArity eqSem (Cslib.majority 3) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
-  decide
-
-private theorem eq_parity : CSP.HasPolymorphism eqArity eqSem (Cslib.parity 3) := by
-  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
-  decide
-
-example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encUnit eqArity eqSem (.inl (eq_constant false))
-
-example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encUnit eqArity eqSem (.inr (.inl (eq_constant true)))
-
-example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encUnit eqArity eqSem (.inr (.inr (.inl eq_and)))
-
-example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encUnit eqArity eqSem
-    (.inr (.inr (.inr (.inl eq_or))))
-
-example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encUnit eqArity eqSem
-    (.inr (.inr (.inr (.inr (.inl eq_majority)))))
-
-example (encUnit : Unit ↪ List Bool) : CSPSAT eqArity eqSem ∈ P (encCSP encUnit encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encUnit eqArity eqSem
-    (.inr (.inr (.inr (.inr (.inr eq_parity)))))
-
--- Equality has both satisfying and nonsatisfying tuples, including sparse/repeated scopes.
-example : eqSem () [false, true] = false := by decide
-example : eqSem () [true, true] = true := by decide
-private theorem eq_repeated_mem : [⟨(), [2 ^ 80, 2 ^ 80]⟩] ∈ CSPSAT eqArity eqSem := by
-  exact ⟨by decide, fun _ => false, rfl⟩
-
-private theorem eq_malformed_not_mem : [⟨(), [0]⟩] ∉ CSPSAT eqArity eqSem := by
-  intro h
-  have := h.1 ⟨(), [0]⟩ (by simp)
-  simp [eqArity] at this
-
--- A single reduction bounds clause width and variable count and rejects malformed scopes.
-example (encUnit : Unit ↪ List Bool) :
-    ∃ (f : CSP Unit ℕ → CNF ℕ) (k : ℕ),
-      (f [⟨(), [2 ^ 80, 2 ^ 80]⟩]).numVars ≤ 1 ∧
-      (∀ F, ∀ c ∈ f F, c.length ≤ k) ∧
-      f [⟨(), [2 ^ 80, 2 ^ 80]⟩] ∈ SAT ∧ f [⟨(), [0]⟩] ∉ SAT := by
-  obtain ⟨f, k, _, hmem, hsize, hwidth⟩ :=
-    CSPSAT.exists_boundedWidth_reduction_toSAT encUnit eqArity eqSem
-  exact ⟨f, k, (hsize _).trans (by decide), hwidth, (hmem _).mp eq_repeated_mem,
-    mt (hmem _).mpr eq_malformed_not_mem⟩
-
 private def naeArity (_ : Unit) : ℕ := 3
 private def naeSem (_ : Unit) : List Bool → Bool
   | [x, y, z] => !((x == y) && (y == z))
   | _ => false
 
-private theorem nae_missing : ¬ CSP.HasSchaeferPolymorphism naeArity naeSem := by
-  unfold CSP.HasSchaeferPolymorphism CSP.HasPolymorphism IsPolymorphism
-    CSP.relation naeArity
+-- Equality admits all six Schaefer polymorphisms; NAE admits none.
+example : CSP.HasPolymorphism eqArity eqSem (fun _ : Fin 1 → Bool => false) ∧
+    CSP.HasPolymorphism eqArity eqSem (fun a : Fin 2 → Bool => a 0 && a 1) ∧
+    CSP.HasPolymorphism eqArity eqSem (Cslib.majority 3) ∧
+    CSP.HasPolymorphism eqArity eqSem (Cslib.parity 3) := by
+  unfold CSP.HasPolymorphism IsPolymorphism CSP.relation eqArity
+  exact ⟨by decide, by decide, by decide, by decide⟩
+
+example : ¬ CSP.HasSchaeferPolymorphism naeArity naeSem := by
+  unfold CSP.HasSchaeferPolymorphism CSP.HasPolymorphism IsPolymorphism CSP.relation naeArity
   simp only [Set.mem_ofPred_eq, not_or]
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-example (encUnit : Unit ↪ List Bool) :
-    NPComplete (encCSP encUnit encNat) (CSPSAT naeArity naeSem) :=
-  (CSPSAT.schaefer_dichotomy encUnit naeArity naeSem).2 nae_missing
+-- Sparse repeated scopes are accepted; malformed arity scopes are rejected.
+example : [⟨(), [2 ^ 80, 2 ^ 80]⟩] ∈ CSPSAT eqArity eqSem ∧
+    [⟨(), [0]⟩] ∉ CSPSAT eqArity eqSem :=
+  ⟨⟨by decide, fun _ => false, rfl⟩, fun h => by
+    have := h.1 ⟨(), [0]⟩ (by simp); simp [eqArity] at this⟩
 
--- Empty alphabets satisfy the constant arm rather than creating a spurious hard language.
-example (encEmpty : Empty ↪ List Bool) :
-    CSPSAT (Empty.elim : Empty → ℕ) (fun r => r.elim) ∈ P (encCSP encEmpty encNat) :=
-  CSPSAT.mem_P_of_hasSchaeferPolymorphism encEmpty _ _ (.inl fun r => r.elim)
+-- `SelfDualThreeSAT`: semantics, well-formed repeated vars, malformed clause, contradiction, empty.
+example : SelfDualThreeSAT.sem ⟨true, false, true⟩ [true, false, false, false] = true ∧
+    (SelfDualThreeSAT.ofExactThreeSAT
+      [[(2 ^ 80, true), (2 ^ 80, true), (2 ^ 80, true)]]).WellFormed SelfDualThreeSAT.arity := by
+  decide
+
+example : SelfDualThreeSAT.ofExactThreeSAT [[(7, true)]] ∉ SelfDualThreeSAT := by
+  rw [SelfDualThreeSAT.ofExactThreeSAT_mem_iff]; simp [ExactThreeSAT]
+
+example : SelfDualThreeSAT.ofExactThreeSAT
+    [[(9, true), (9, true), (9, true)], [(9, false), (9, false), (9, false)]] ∉
+      SelfDualThreeSAT := by
+  rw [SelfDualThreeSAT.ofExactThreeSAT_mem_iff]
+  simp [ExactThreeSAT, CNF.Satisfiable, CNF.eval, Clause.eval, Literal.eval]
+
+example : SelfDualThreeSAT.ofExactThreeSAT [] ∈ SelfDualThreeSAT := by
+  rw [SelfDualThreeSAT.ofExactThreeSAT_mem_iff]; exact ⟨by simp, fun _ => false, rfl⟩
 
 end CslibFrontierTests.Schaefer

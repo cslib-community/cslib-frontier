@@ -14,8 +14,8 @@ public import CslibFrontier.Crypto.Game.SecondPreimage
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -33,7 +33,11 @@ a parameter-indexed validity predicate `valid : ℕ → List Bool → Bool` (so
 `secondPreimageGame` and `SecondPreimageResistant` (`valid := fun _ _ => true`) accept an answer
 `x'` of any length, matching the any-length preimage convention of `Cslib.Crypto.OneWay`.
 
-This module defines the valid-domain game `secondPreimageGameOn` and its any-length specialization
+The challenge in `secondPreimageGameOn` remains uniform over all words of the given length.
+For a sparse domain, `SecondPreimageResistantFrom` requires a source supported on it.
+
+This module defines the answer-restricted game `secondPreimageGameOn` and its any-length
+specialization
 `secondPreimageGame`, `SecondPreimageResistantOn`, and the any-length `abbrev`
 `SecondPreimageResistant` (`valid := fun _ _ => true`), along with `.of_injective` and
 `not_secondPreimageResistantOn_const`. The monad-generic finite experiment and distributional bounds
@@ -42,6 +46,8 @@ reductions of (8.17), Exercise 8.23(b)–(d), and Theorem 8.12 live in follow-on
 
 ## Main definitions
 
+* `Cslib.Crypto.SecondPreimageResistantFrom`: second-preimage resistance for a supported
+  challenge source; source-aware clients are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.SecondPreimageFinder`: `ℕ → List Bool → ProbComp (List Bool)`.
 * `Cslib.Crypto.secondPreimageGameOn`: second-preimage game on uniform `n`-bit inputs accepting
   only `valid n`-valid distinct collisions.
@@ -78,7 +84,43 @@ open scoped NNReal ENNReal
 /-- A second-preimage finder receives the unary parameter and the sampled input word. -/
 abbrev SecondPreimageFinder := ℕ → List Bool → ProbComp (List Bool)
 
-/-- The valid-domain second-preimage game at length `n` ([BonehShoup2023], Section 8.11.1,
+/-- Second-preimage search on an explicit source with a common challenge and answer domain. -/
+@[expose] noncomputable def secondPreimageGameFrom (f : List Bool → List Bool)
+    (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool))
+    (adversary : SecondPreimageFinder) (n : ℕ) : ProbComp Bool := do
+  let x ← sample n
+  let x' ← adversary n x
+  return valid n x && valid n x' && (x' != x && f x' == f x)
+
+/-- The explicit source game unfolds to sampling a challenge and checking both domain guards. -/
+@[simp] theorem secondPreimageGameFrom_apply (f : List Bool → List Bool)
+    (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool))
+    (adversary : SecondPreimageFinder) (n : ℕ) :
+    secondPreimageGameFrom f valid sample adversary n = do
+      let x ← sample n
+      let x' ← adversary n x
+      return valid n x && valid n x' && (x' != x && f x' == f x) :=
+  rfl
+
+/-- Second-preimage resistance on a specified distribution of valid challenges. This
+source-indexed formulation is novel to this library. With the uniform `n`-bit source and a
+predicate accepting every `n`-bit word, it is the `SecondPreimageResistantOn` game; with the
+always-true predicate it is the `SecondPreimageResistant` game. For an arbitrary source there is
+no implication in either direction with those uniform-source notions, and `sample` need not be
+efficiently samplable. The assumption is plausible for efficiently samplable restrictions on
+which finding a second preimage remains hard. -/
+structure SecondPreimageResistantFrom (f : List Bool → List Bool)
+    (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool)) : Prop where
+  /-- The challenger stays inside the specified domain. -/
+  supported : ∀ n, ∀ w ∈ (ProbComp.eval (sample n)).support, valid n w = true
+  /-- Polynomial-time evaluation. -/
+  polyTime : ComputableInPolyTime f encBits encBits
+  /-- A uniform strict PPT finder succeeds only negligibly often. -/
+  secure : Game.Indistinguishable
+    (fun adversary n => ProbComp.eval (secondPreimageGameFrom f valid sample adversary n))
+    (fun _ _ => PMF.pure false) (IsPPT encBits)
+
+/-- The answer-restricted second-preimage game at length `n` ([BonehShoup2023], Section 8.11.1,
 Definition 8.6, p. 336): draw `x ← BitString.sampleList n`, run `x' ← adversary n x`, and accept
 when `valid n x'`, `x' ≠ x`, and `f x' = f x`. When `valid n w = decide (w.length = n)`, this is
 Definition 8.6 on `M = {0,1}ⁿ`. -/
@@ -192,11 +234,10 @@ theorem SecondPreimageResistantOn.of_injective {f : List Bool → List Bool}
   refine SecondPreimageResistantOn.of_negligible hf fun adversary _ => ?_
   have hzero (n : ℕ) : Game.succProbability
       (ProbComp.eval (secondPreimageGameOn f valid adversary n)) = 0 := by
-    suffices ProbComp.eval (secondPreimageGameOn f valid adversary n) = PMF.pure false by
-      simp [this, Game.succProbability]
     unfold secondPreimageGameOn
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun x hx => ?_
+    refine Game.succProbability_bind_eq_of_support _ fun x hx =>
+      Game.succProbability_eq_zero_iff.mpr ?_
     have hconst (x' : List Bool) : (valid n x' && (x' != x && f x' == f x)) = false := by
       simp only [Bool.and_eq_false_imp, bne_iff_ne, beq_eq_false_iff_ne]
       exact fun hv hx' hf =>
@@ -226,12 +267,10 @@ theorem succProbability_secondPreimageGameOn_pure_eq_one {f g : List Bool → Li
     (h : ∀ x : List Bool, x.length = n → valid n (g x) = true ∧ g x ≠ x ∧ f (g x) = f x) :
     Game.succProbability
       (ProbComp.eval (secondPreimageGameOn f valid (fun _ x => pure (g x)) n)) = 1 := by
-  suffices ProbComp.eval (secondPreimageGameOn f valid (fun _ x => pure (g x)) n) =
-      PMF.pure true by
-    rw [this, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
   unfold secondPreimageGameOn
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun x hx => ?_
+  refine Game.succProbability_bind_eq_of_support _ fun x hx =>
+    Game.succProbability_eq_one_iff.mpr ?_
   obtain ⟨hv, hne, hf⟩ := h x (BitString.mem_support_uniformList_iff.mp hx)
   simp [hv, bne_iff_ne.mpr hne, hf]
 

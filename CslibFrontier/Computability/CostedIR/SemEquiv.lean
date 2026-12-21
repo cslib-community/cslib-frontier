@@ -65,7 +65,8 @@ word width, or register realization:
   `Cslib.Computability.CostedIR.WellFormedVal.of_mapFree`: map-free reductions.
 * `Cslib.Computability.CostedIR.SemEquiv.refl`, `Cslib.Computability.CostedIR.SemEquiv.symm`,
   `Cslib.Computability.CostedIR.SemEquiv.trans`, `Cslib.Computability.CostedIR.EnvEquiv.refl`,
-  `Cslib.Computability.CostedIR.EnvEquiv.get`: equivalence and lookup laws for values and
+  `Cslib.Computability.CostedIR.EnvEquiv.get`,
+  `Cslib.Computability.CostedIR.EnvWellFormed.get`: equivalence and lookup laws for values and
   environments.
 * `Cslib.Computability.CostedIR.OpsMapCompatible.of_mapFree`: automatic compatibility for map-free
   operation signatures.
@@ -382,12 +383,13 @@ private theorem eval_wellFormed_while {α : Type} {P : α → Prop} {step : α �
     | none => exact hs
     | some s' => exact eval_wellFormed_while hstep n s' (hstep s hs s' h)
 
-private theorem eval_wellFormed_var {B : Type} {S : SortInterp B} {O : OpSig B}
+/-- Variable lookup in a well-formed environment produces a well-formed value. -/
+theorem EnvWellFormed.get {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} :
-    ∀ {Γ : List (Ty B)} {t : Ty B} (v : Var Γ t) {ρ : Env S Γ},
+    ∀ {Γ : List (Ty B)} {t : Ty B} {ρ : Env S Γ} (v : Var Γ t),
       EnvWellFormed OI keyOrd ρ → WellFormedVal OI keyOrd t (ρ.get v)
-  | _, _, .zero, .cons _ _, h => h.1
-  | _, _, .succ v, .cons _ ρ, h => eval_wellFormed_var v (ρ := ρ) h.2
+  | _, _, .cons _ _, .zero, h => h.1
+  | _, _, .cons _ _, .succ v, h => EnvWellFormed.get v h.2
 
 /-- Every admissible `CostedIR` expression preserves `WellFormedVal` from well-formed
 environments. -/
@@ -399,7 +401,7 @@ theorem Expr.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B}
         WellFormedVal OI keyOrd t (e.eval OI ρ) := by
   intro Γ t e hu ρ hρ
   induction e with
-  | var v => exact eval_wellFormed_var v hρ
+  | var v => exact EnvWellFormed.get v hρ
   | unit | bool _ | nat _ | add _ _ | sub _ _ | mulK _ _ | divK _ _ | modK _ _
   | lt _ _ | eqN _ _ | not _ | and _ _ | len _ | anyB _ _ => trivial
   | none | nil => exact nofun

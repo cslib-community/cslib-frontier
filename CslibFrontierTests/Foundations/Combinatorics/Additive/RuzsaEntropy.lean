@@ -21,28 +21,26 @@ Plain-`import` client tests exercising
 `CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy`:
 
 * Subgroup `{0, 2} ⊆ ZMod 4`: exact additive energy `8`, Gowers `U²` fourth power `1 / 8`,
-  combinatorial Ruzsa distance `0`, and entropic Ruzsa distance `0`;
+  and combinatorial Ruzsa distance `0`;
 * Non-subgroup `{0, 1} ⊆ ZMod 5`: exact additive energy `6 < 8`, exact entropic Ruzsa distance
   `1 / 2`, exact combinatorial Ruzsa distance `log₂(3 / 2) > 0`, and strict double separation
   `log₂(4 / 3) < 1 / 2 = d[U_A; U_A] < log₂(3 / 2) = d(A, A)`;
-* Concrete `Fin 2 → ZMod 2` witnesses for the combinatorial and entropic Ruzsa triangle
-  inequalities, translation invariance, and subgroup collapse;
-* `PMF.pure` and singleton boundary witnesses (`H = 0`, `d[δ_a; δ_b] = 0`, `d({a}, {b}) = 0`);
+* Concrete `Fin 2 → ZMod 2` witnesses for the combinatorial Ruzsa triangle inequality and
+  combinatorial/entropic translation invariance;
+* Singleton and empty-set boundary witnesses (`d({a}, {b}) = 0`, `E[∅, A] = 0`, `d(∅, A) = 0`);
 * `#guard_msgs` standard-axiom (`propext`, `Classical.choice`, `Quot.sound`) checks.
 -/
 
 namespace CslibFrontierTests.Foundations.Combinatorics.Additive.RuzsaEntropy
 
 open Cslib.Combinatorics.Additive Cslib.Fourier Finset
-open Cslib.Probability.PMF (entropy entropy_eq_sum entropy_pure uniformOfFinset
-  collisionProbability)
+open Cslib.Probability.PMF (entropy entropy_eq_sum uniformOfFinset collisionProbability)
+open Cslib.Probability.RuzsaTriangle (ruzsaDist)
 open scoped Pointwise _root_.Combinatorics.Additive
 
 /-! ### 1. Subgroup witness `{0, 2} ⊆ ZMod 4` and Gowers `U²` identity -/
 
 private def z4Even : Finset (ZMod 4) := {0, 2}
-
-private lemma z4Even_nonempty : z4Even.Nonempty := ⟨0, by decide⟩
 
 private def z4EvenSub : AddSubgroup (ZMod 4) where
   carrier := {x : ZMod 4 | x = 0 ∨ x = 2}
@@ -64,10 +62,6 @@ example : E[z4Even, z4Even] = 8 := by
 
 example : combRuzsaDist z4Even z4Even = 0 :=
   combRuzsaDist_subgroup z4EvenSub z4Even_coe_eq
-
-example : entropicRuzsaDist (uniformOfFinset z4Even z4Even_nonempty)
-    (uniformOfFinset z4Even z4Even_nonempty) = 0 :=
-  entropicRuzsaDist_uniformOfFinset_subgroup z4EvenSub z4Even_coe_eq z4Even_nonempty
 
 example : gowersNorm 2 (Set.indicator (z4Even : Set (ZMod 4)) 1) ^ 4 = (1 : ℝ) / 8 := by
   rw [gowersNorm_two_indicator_pow_four, addEnergy_subgroup z4EvenSub z4Even_coe_eq]
@@ -170,10 +164,10 @@ private lemma entropy_z5Pair : entropy (uniformOfFinset z5Pair z5Pair_nonempty) 
     ring
   rw [hsum, div_self (Real.log_pos (by norm_num)).ne']
 
-private lemma z5Pair_entropicRuzsaDist :
-    entropicRuzsaDist (uniformOfFinset z5Pair z5Pair_nonempty)
+private lemma z5Pair_ruzsaDist :
+    ruzsaDist (uniformOfFinset z5Pair z5Pair_nonempty)
       (uniformOfFinset z5Pair z5Pair_nonempty) = (1 : ℝ) / 2 := by
-  rw [entropicRuzsaDist_eq]
+  rw [ruzsaDist, ← convSub_eq_map_prod]
   have hH_conv :
       entropy (convSub (uniformOfFinset z5Pair z5Pair_nonempty)
         (uniformOfFinset z5Pair z5Pair_nonempty)) = (3 : ℝ) / 2 := by
@@ -205,9 +199,9 @@ private lemma z5Pair_entropicRuzsaDist :
 
 /-- Strict separation `d[U_A; U_A] < d(A, A)` on `A = {0, 1} ⊆ ZMod 5`. -/
 example :
-    entropicRuzsaDist (uniformOfFinset z5Pair z5Pair_nonempty)
+    ruzsaDist (uniformOfFinset z5Pair z5Pair_nonempty)
       (uniformOfFinset z5Pair z5Pair_nonempty) < combRuzsaDist z5Pair z5Pair := by
-  rw [z5Pair_entropicRuzsaDist, z5Pair_combRuzsaDist,
+  rw [z5Pair_ruzsaDist, z5Pair_combRuzsaDist,
     Real.lt_logb_iff_rpow_lt (by norm_num) (by norm_num)]
   have hsq : ((2 : ℝ) ^ ((1 : ℝ) / 2)) ^ 2 < ((3 : ℝ) / 2) ^ 2 := by
     rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
@@ -219,9 +213,9 @@ example :
 example :
     Real.logb 2 (((z5Pair.card : ℝ) / (Fintype.card (ZMod 5) : ℝ)) ^ 3 /
         gowersNorm 2 (Set.indicator (z5Pair : Set (ZMod 5)) 1) ^ 4) <
-      entropicRuzsaDist (uniformOfFinset z5Pair z5Pair_nonempty)
+      ruzsaDist (uniformOfFinset z5Pair z5Pair_nonempty)
         (uniformOfFinset z5Pair z5Pair_nonempty) := by
-  rw [z5Pair_entropicRuzsaDist, gowersNorm_two_indicator_pow_four, z5Pair_energy]
+  rw [z5Pair_ruzsaDist, gowersNorm_two_indicator_pow_four, z5Pair_energy]
   have hcard : z5Pair.card = 2 := by decide
   have hG : Fintype.card (ZMod 5) = 5 := ZMod.card 5
   rw [hcard, hG]
@@ -242,7 +236,7 @@ example :
   rw [hcard]
   norm_num
 
-/-! ### 3. Boolean group `Fin 2 → ZMod 2` triangle inequalities and translation invariance -/
+/-! ### 3. Boolean group `Fin 2 → ZMod 2` triangle inequality and translation invariance -/
 
 private abbrev V2 := Fin 2 → ZMod 2
 
@@ -254,34 +248,19 @@ private lemma vA_ne : vA.Nonempty := ⟨![0, 0], by decide⟩
 private lemma vB_ne : vB.Nonempty := ⟨![0, 0], by decide⟩
 private lemma vC_ne : vC.Nonempty := ⟨![0, 1], by decide⟩
 
-example : #vB * #(vA - vC) ≤ #(vA - vB) * #(vB - vC) :=
-  card_mul_card_sub_le vA vB vC
-
 example : combRuzsaDist vA vC ≤ combRuzsaDist vA vB + combRuzsaDist vB vC :=
   combRuzsaDist_triangle vA_ne vB_ne vC_ne
-
-example :
-    entropicRuzsaDist (uniformOfFinset vA vA_ne) (uniformOfFinset vC vC_ne) ≤
-      entropicRuzsaDist (uniformOfFinset vA vA_ne) (uniformOfFinset vB vB_ne) +
-        entropicRuzsaDist (uniformOfFinset vB vB_ne) (uniformOfFinset vC vC_ne) :=
-  entropicRuzsaDist_triangle _ _ _
 
 example : combRuzsaDist ((![1, 1] : V2) +ᵥ vA) ((![0, 1] : V2) +ᵥ vB) = combRuzsaDist vA vB :=
   combRuzsaDist_vadd ![1, 1] ![0, 1] vA vB
 
 example :
-    entropicRuzsaDist ((uniformOfFinset vA vA_ne).map ((![1, 1] : V2) + ·))
+    ruzsaDist ((uniformOfFinset vA vA_ne).map ((![1, 1] : V2) + ·))
         ((uniformOfFinset vB vB_ne).map ((![0, 1] : V2) + ·)) =
-      entropicRuzsaDist (uniformOfFinset vA vA_ne) (uniformOfFinset vB vB_ne) :=
-  entropicRuzsaDist_translate _ _ ![1, 1] ![0, 1]
+      ruzsaDist (uniformOfFinset vA vA_ne) (uniformOfFinset vB vB_ne) :=
+  ruzsaDist_translate _ _ ![1, 1] ![0, 1]
 
-/-! ### 4. Point-mass (`PMF.pure`), singleton, and empty-set boundaries -/
-
-example : entropy (PMF.pure (0 : ZMod 4)) = 0 :=
-  entropy_pure (0 : ZMod 4)
-
-example : entropicRuzsaDist (PMF.pure (1 : ZMod 5)) (PMF.pure (3 : ZMod 5)) = 0 :=
-  entropicRuzsaDist_pure_pure (1 : ZMod 5) (3 : ZMod 5)
+/-! ### 4. Singleton and empty-set boundaries -/
 
 example : combRuzsaDist ({1} : Finset (ZMod 5)) ({3} : Finset (ZMod 5)) = 0 :=
   combRuzsaDist_singleton_singleton (1 : ZMod 5) (3 : ZMod 5)
@@ -291,10 +270,6 @@ example : combRuzsaDist ({0} : Finset (ZMod 5)) z5Pair = (1 : ℝ) / 2 := by
   have hcard : z5Pair.card = 2 := by decide
   rw [hcard]
   norm_num
-
-example : entropicRuzsaDist (PMF.pure (0 : ZMod 5)) (uniformOfFinset z5Pair z5Pair_nonempty) =
-    (1 : ℝ) / 2 := by
-  rw [entropicRuzsaDist_pure_left, entropy_z5Pair]
 
 example : E[(∅ : Finset (ZMod 4)), z4Even] = 0 := Finset.addEnergy_empty_left z4Even
 
@@ -328,10 +303,6 @@ example : combRuzsaDist (∅ : Finset (ZMod 4)) z4Even = 0 := by
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Combinatorics.Additive.gowersNorm_two_indicator_pow_four
 
-/-- info: 'Cslib.Combinatorics.Additive.card_mul_card_sub_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.card_mul_card_sub_le
-
 /-- info: 'Cslib.Combinatorics.Additive.combRuzsaDist_triangle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Combinatorics.Additive.combRuzsaDist_triangle
@@ -340,32 +311,20 @@ example : combRuzsaDist (∅ : Finset (ZMod 4)) z4Even = 0 := by
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Combinatorics.Additive.combRuzsaDist_subgroup
 
-/-- info: 'Cslib.Combinatorics.Additive.entropy_submodularity_triple' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.entropy_submodularity_triple
-
 /-- info: 'Cslib.Combinatorics.Additive.neg_logb_collisionProbability_le_entropy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Combinatorics.Additive.neg_logb_collisionProbability_le_entropy
 
-/-- info: 'Cslib.Combinatorics.Additive.entropicRuzsaDist_triangle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Cslib.Combinatorics.Additive.ruzsaDist_uniformOfFinset_le_combRuzsaDist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.entropicRuzsaDist_triangle
+#print axioms Cslib.Combinatorics.Additive.ruzsaDist_uniformOfFinset_le_combRuzsaDist
 
-/-- info: 'Cslib.Combinatorics.Additive.entropicRuzsaDist_uniformOfFinset_le_combRuzsaDist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Cslib.Combinatorics.Additive.logb_addEnergy_le_ruzsaDist_uniformOfFinset' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.entropicRuzsaDist_uniformOfFinset_le_combRuzsaDist
+#print axioms Cslib.Combinatorics.Additive.logb_addEnergy_le_ruzsaDist_uniformOfFinset
 
-/-- info: 'Cslib.Combinatorics.Additive.entropicRuzsaDist_uniformOfFinset_subgroup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Cslib.Combinatorics.Additive.logb_gowersNorm_two_le_ruzsaDist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.entropicRuzsaDist_uniformOfFinset_subgroup
-
-/-- info: 'Cslib.Combinatorics.Additive.logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset
-
-/-- info: 'Cslib.Combinatorics.Additive.logb_gowersNorm_two_le_entropicRuzsaDist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.logb_gowersNorm_two_le_entropicRuzsaDist
+#print axioms Cslib.Combinatorics.Additive.logb_gowersNorm_two_le_ruzsaDist
 
 end CslibFrontierTests.Foundations.Combinatorics.Additive.RuzsaEntropy

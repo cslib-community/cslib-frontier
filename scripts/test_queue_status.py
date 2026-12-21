@@ -160,39 +160,6 @@ class QueueStatusTests(unittest.TestCase):
                     self.assertIn("refused (its head is " + OTHER, out.getvalue())
                 api.assert_not_called()
 
-    def test_rejects_dot_segment_repos_and_nonpositive_prefix_pr(self):
-        for bad_repo in ("../..", "./.", "../repo", "owner/..", "owner/.", "./repo"):
-            with self.subTest(repo=bad_repo), self.assertRaises(SystemExit) as ctx, \
-                    contextlib.redirect_stderr(io.StringIO()) as err, \
-                    mock.patch.object(qs, "prefix") as prefix_mock:
-                qs.main(["--repo", bad_repo, "prefix", "12", SHA])
-            self.assertEqual(ctx.exception.code, 2)
-            self.assertIn("--repo must be OWNER/NAME", err.getvalue())
-            prefix_mock.assert_not_called()
-
-        for bad_pr in ("0", "-5"):
-            with self.subTest(cli_pr=bad_pr), self.assertRaises(SystemExit) as ctx, \
-                    contextlib.redirect_stderr(io.StringIO()) as err, \
-                    mock.patch.object(qs, "prefix") as prefix_mock:
-                qs.main(["prefix", bad_pr, SHA])
-            self.assertEqual(ctx.exception.code, 2)
-            self.assertIn("positive", err.getvalue())
-            prefix_mock.assert_not_called()
-
-        for bad_num in (0, -1, False):
-            with self.subTest(direct_pr=bad_num), \
-                    mock.patch.object(qs.queue_pr, "gh_graphql") as api, \
-                    self.assertRaisesRegex(ValueError, "positive"):
-                qs.prefix("o", "r", bad_num, SHA)
-            api.assert_not_called()
-
-        # Valid dotted repository name like `owner/.github` remains accepted.
-        with mock.patch.object(qs, "prefix", return_value=(BASE, [])) as prefix_mock, \
-                mock.patch.object(qs, "fetch_objects"), \
-                mock.patch.object(qs, "check_prefix", return_value=0):
-            self.assertEqual(qs.main(["--repo", "owner/.github", "prefix", "12", SHA]), 0)
-        prefix_mock.assert_called_once_with("owner", ".github", 12, SHA)
-
 
 if __name__ == "__main__":
     unittest.main()

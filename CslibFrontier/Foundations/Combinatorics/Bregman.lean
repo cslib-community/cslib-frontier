@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
-import CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.DomMulAct
 
@@ -27,7 +27,7 @@ bipartite graphs `K_{d,d}`, that is, by block-diagonal all-ones matrices.
 A bipartite graph is a relation `R : α → β → Prop` between finite types, and its perfect matchings
 are the bijections `e : α ≃ β` with `R a (e a)` for every `a`. The permanent of a 0/1 matrix `A`
 counts the perfect matchings of `fun i j => A i j = 1` (`Matrix.permanent_eq_card_filter_of_le_one`
-in `CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne`).
+in `CslibFrontier.Foundations.Data.Matrix.Permanent`).
 
 The proof is Schrijver's induction on `n` [Schrijver1978]: the log-sum inequality
 (`Real.sum_mul_log_div_card_le`) bounds the number of matchings through the edges at one vertex,

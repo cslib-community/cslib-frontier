@@ -147,8 +147,7 @@ private theorem scanBody_traceExec {w : ℕ} {y : Data 7}
       traceExec_load (w := w) (d := val) (a := addr) (x := y₁)
   have h3s : TraceExec w (.op (Op.bin .add acc acc val)) y₂ y₃ 1 [] := by
     refine traceExec_add ?_
-    update_simp
-    exact hsum
+    update_simp using hsum
   have h4s : TraceExec w (.op (Op.bin .add idx idx one)) y₃ y₄ 1 [] := by
     refine traceExec_add ?_
     update_simp

@@ -13,10 +13,11 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `CslibFrontier.Computability.Communication.PatternMatrix`
 
-Concrete witnesses exercising `patternProj`, `patternFun`, `sum_patternProj`,
-`l2_opNorm_patternMatrix_eq`, `IsDualPoly`, and the explicit `tribes` and `parity`
-communication and sign-rank lower bounds.
+Concrete witnesses exercising `patternProj`, `patternFun`, `sum_patternProj`, `patternSpectralMax`,
+`l2_opNorm_patternMatrix_eq` on the constant-`1` function, and `IsDualPoly` for `parity 1`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Communication.PatternMatrix
 
@@ -100,14 +101,5 @@ example :
         (signVal (Cslib.parity 1 z) / (2 : ℝ)) * signVal (Cslib.parity 1 z) = 1 / 2 := by
       rw [div_mul_eq_mul_div, signVal_mul_self]
     simp [hterm]
-
-example :
-    (2 : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3)
-        (patternFun (5 * (4 * 5 ^ 2)) 4 (BitString.tribes (4 * 5 ^ 2) 5)) ∧
-      16 ≤ signRank (patternFun 4 4 (Cslib.parity 4)) ∧
-      (4 : ℕ∞) ≤ PrivateCoin.uppComplexityFun (patternFun 4 4 (Cslib.parity 4)) :=
-  ⟨by simpa using patternFun_tribes_publicCoin_lower_bound 5 (by omega),
-   by simpa using signRank_patternFun_parity_ge 4,
-   uppComplexityFun_patternFun_parity_ge 4⟩
 
 end CslibFrontierTests.Computability.Communication.PatternMatrix

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
 import CslibFrontier.Foundations.Algebra.BigOperators.Sym
 import CslibFrontier.Foundations.GroupTheory.SLTower.Gen
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 
 /-!
 # The existence of laws
@@ -54,6 +55,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.Laws
 
 open Finset Cslib.SLTower Cslib.PartyTensor Cslib.CoveringTower Prices TowerPlan Cut Poincare
   TwoCases
+open Cslib.ForMathlib.Fintype (sum_subtype_not_isDiag sum_sum_ite_eq_two_nsmul_sum_sym2)
 
 /-- A function on `U h` with the same value at the two ends of every near pair is constant: the
 near pairs connect `U h` (Appendix G.2, p. 43). -/
@@ -88,8 +90,8 @@ private theorem sum_pairs_le_of_poincareBound {K : Type} [Field K] {u : ℕ} (hu
   let f : Sym2 (U (l * u)) → ℝ := Sym2.lift ⟨(w · · ^ 2), fun p q => congrArg (· ^ 2) (hw.symm p q)⟩
   have h2 : ∑ k, ∑ g, w k (g * k) ^ 2 =
       2 * ∑ e : {q : Sym2 (U (l * u)) // ¬ q.IsDiag}, f e.val := by
-    rw [Fintype.sum_subtype_not_isDiag, two_mul, ← two_nsmul,
-      ← Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2]
+    rw [sum_subtype_not_isDiag, two_mul, ← two_nsmul,
+      ← sum_sum_ite_eq_two_nsmul_sum_sym2]
     refine sum_congr rfl fun k _ => (Fintype.sum_equiv (Equiv.mulRight k) _ (w k · ^ 2)
       fun _ => rfl).trans (sum_congr rfl fun q _ => ?_)
     split_ifs with hkq
@@ -117,21 +119,16 @@ private theorem exists_bitId {K : Type} [Field K] {V E N B : Type} [Fintype V] [
       ∃ tab, BitId K (fun s : Σ e, Fin (q * σ e) => a s.1) (fun s => b s.1) c d
         (fun i ν => ∑ β, v i β * ℬ β ν) tab := by
   classical
-  have nz {E : Type} [Fintype E] [DecidableEq E] (a b : E → V) (n : E → ℕ) :
-      ∃ x, (wires K a b fun e => 2 ^ n e).entry x ≠ 0 :=
-    ⟨fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, prod_ne_zero_iff.2 fun e _ =>
-      (unit_entry_of (K := K) (x := fun _ : Fin 2 => (⟨0, Nat.two_pow_pos (n e)⟩ : Fin _))
-        fun _ _ => rfl).trans_ne one_ne_zero⟩
   obtain ⟨β₀, -⟩ := h _ isPrice_zero
   obtain ⟨q₀, hq⟩ := exists_coveredBy_pow_of_forall_le
-    (A := fun β => wires K c d fun ν => 2 ^ ℬ β ν) (nz a b σ) ⟨β₀, nz c d (ℬ β₀)⟩
+    (A := fun β => binaryWireProduct K c d (ℬ β))
+    (binaryWireProduct_ne_zero K a b σ) ⟨β₀, binaryWireProduct_ne_zero K c d (ℬ β₀)⟩
     (fun F => (h _ (isPrice_wireExponent F)).imp fun β hβ => by
-      rw [apply_wires_two_pow, apply_wires_two_pow]
+      rw [SpectralPoint.apply_wires_two_pow, SpectralPoint.apply_wires_two_pow]
       exact Real.rpow_le_rpow_of_exponent_le one_le_two hβ) one_pos
   refine ⟨q₀, fun q hq' => ?_⟩
   obtain ⟨m, v, hm, hv, hs⟩ := hq q hq'
-  obtain ⟨tab, htab⟩ := exists_wireId ((hs.of_le (antisymmRel_wires_pow a b σ q).2).mono
-    fun i => (antisymmRel_prod_wires_pow c d ℬ (v i)).1)
+  obtain ⟨tab, htab⟩ := exists_wireId (pack_width_cover a b c d σ ℬ v hs)
   rw [one_mul, Real.rpow_natCast] at hm
   exact ⟨m, v, by exact_mod_cast hm, hv, _, htab.bitId⟩
 
@@ -195,7 +192,7 @@ private theorem exists_vertexLaws_of_sum_pairs_le {K : Type} [Field K] {h : ℕ}
   have hcover (n : Sym2 (U h) → ℕ) (t : ℕ) (ht : √(b * (b - 1) / 2 *
       ∑ r, if r.IsDiag then 0 else (n r : ℝ) ^ 2) ≤ (a * q : ℕ) * t) :
       ∃ σ : Loads α R, ∀ r (hr : ¬ r.IsDiag), n r ≤ q * σ.val ⟨r, hr⟩ * t := by
-    rw [← Fintype.sum_subtype_not_isDiag, mul_sum, ← sum_congr rfl fun e _ =>
+    rw [← sum_subtype_not_isDiag, mul_sum, ← sum_congr rfl fun e _ =>
       (by simp only [α]; field_simp :
         (n e.val : ℝ) ^ 2 / α e = b * (b - 1) / 2 * (n e.val : ℝ) ^ 2)]
       at ht

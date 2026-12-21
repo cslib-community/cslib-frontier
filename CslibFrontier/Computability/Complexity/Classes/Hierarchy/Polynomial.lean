@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -16,6 +17,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Rat.Approximation
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
@@ -89,24 +91,21 @@ private theorem eventually_polylog_nthRoot_le_floor_rpow {p q : ℕ} (hq : 0 < q
   apply (Nat.le_floor_iff (Real.rpow_nonneg hx.le _)).mpr
   push_cast
   change ((m : ℝ) + 1) * ((Nat.log 2 (m + 1) : ℝ) + 1) ^ k ≤ x ^ b
-  calc
-    _ ≤ (2 * x ^ r) * (((p : ℝ) + 2) * L) ^ k := by gcongr
-    _ = x ^ r * (2 * ((p : ℝ) + 2) ^ k * L ^ k) := by rw [mul_pow]; ring
-    _ ≤ x ^ r * x ^ (b - r) := by
-      apply mul_le_mul_of_nonneg_left _ (Real.rpow_nonneg hx.le _)
-      have hnx : (n : ℝ) ≤ x := by
-        change (n : ℝ) ≤ ((n + 1 : ℕ) : ℝ)
-        exact_mod_cast n.le_succ
-      exact (by simpa only [Nat.cast_one] using hlog : _ ≤ (n : ℝ) ^ (b - r)).trans
-        (Real.rpow_le_rpow (by positivity) hnx (sub_nonneg.mpr hb.le))
-    _ = x ^ b := by rw [← Real.rpow_add hx, add_sub_cancel]
+  have hnx : (n : ℝ) ≤ x := by
+    change (n : ℝ) ≤ ((n + 1 : ℕ) : ℝ)
+    exact_mod_cast n.le_succ
+  have hlog' : 2 * ((p : ℝ) + 2) ^ k * L ^ k ≤ x ^ (b - r) :=
+    (by simpa only [Nat.cast_one] using hlog : _ ≤ (n : ℝ) ^ (b - r)).trans
+      (Real.rpow_le_rpow (by positivity) hnx (sub_nonneg.mpr hb.le))
+  real_log [hm, hl, hlog']
 
 /-- Distinct real polynomial exponents starting at one yield distinct time classes.
 This version uses the floor of `(n + 1) ^ a` as its clock. -/
 private theorem DTIME_succ_rpow_ssubset_DTIME_succ_rpow {a b : ℝ} (ha : 1 ≤ a) (hab : a < b) :
     DTIME encBits (fun n => ⌊((n + 1 : ℕ) : ℝ) ^ a⌋₊) ⊂
       DTIME encBits (fun n => ⌊((n + 1 : ℕ) : ℝ) ^ b⌋₊) := by
-  obtain ⟨p, q, hq, har, hrb⟩ := exists_nat_div_nat_btwn (zero_le_one.trans ha) hab
+  obtain ⟨p, q, hq, har, hrb⟩ :=
+    exists_nat_div_nat_btwn ((zero_le_one.trans ha).trans_lt hab) hab
   have hpq : q ≤ p := by
     exact_mod_cast (one_le_div (Nat.cast_pos.mpr hq)).mp (ha.trans har.le)
   obtain ⟨k, hk⟩ := exists_DTIME_ssubset_DTIME_polylog
@@ -133,13 +132,9 @@ private theorem DTIME_succ_rpow_eq_DTIME_rpow (a : ℝ) (ha : 0 ≤ a) :
         hC₁.trans (Nat.le_add_left _ _)
     · apply Nat.floor_le_of_le
       push_cast
-      calc
-        ((n : ℝ) + 1) ^ a ≤ (2 * (n : ℝ)) ^ a :=
-          Real.rpow_le_rpow (by positivity) (by exact_mod_cast (show n + 1 ≤ 2 * n by omega)) ha
-        _ = 2 ^ a * (n : ℝ) ^ a := Real.mul_rpow (by norm_num) (Nat.cast_nonneg _)
-        _ ≤ C * ((⌊(n : ℝ) ^ a⌋₊ : ℝ) + 1) :=
-          mul_le_mul hC (Nat.lt_floor_add_one _).le (by positivity) (by positivity)
-        _ = _ := by ring
+      have h2n : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by exact_mod_cast (show n + 1 ≤ 2 * n by omega)
+      rw [← mul_add_one]
+      real_log [h2n, hC, Nat.lt_floor_add_one ((n : ℝ) ^ a)]
   · exact DTIME_mono fun n =>
       Nat.floor_mono (Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast n.le_succ) ha)
 

@@ -45,9 +45,8 @@ graphs gives `CubicLayoutBound μ` (`cubicLayoutBound_of_matching_vec_mean`).
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.Gaussian.vecScore`,
-  `Cslib.Circuits.Frontier.Gaussian.expectedMatchingCostVec`: Gaussian edge scores and expected
-  `Multigraph.matchingCost` for arbitrary local unit edge vectors `vec`.
+* `Cslib.Circuits.Frontier.Gaussian.expectedMatchingCostVec`: expected `Multigraph.matchingCost`
+  for arbitrary local unit edge vectors `vec`.
 * `Cslib.Circuits.Frontier.Gaussian.unmatchedVecStraddleEvent`,
   `Cslib.Circuits.Frontier.Gaussian.pairAnyVecEvent`,
   `Cslib.Circuits.Frontier.Gaussian.pairBothVecEvent`: local indicator events for `vecScore` (and
@@ -81,14 +80,6 @@ windows of width `2T / K`. -/
 section Events
 
 variable {V E : Type*} [Fintype V] (G : Multigraph V E)
-
-/-- Gaussian edge score attached to an edge-vector family `vec : E → EuclideanSpace ℝ V`. -/
-@[expose] noncomputable def vecScore (vec : E → EuclideanSpace ℝ V) (ω : V → ℝ) (e : E) : ℝ :=
-  ⟪vec e, WithLp.toLp 2 ω⟫
-
-/-- Local event that `vecScore vec ω e` satisfies predicate `p`. -/
-private def vecScoreEvent (vec : E → EuclideanSpace ℝ V) (p : ℝ → Prop) (e : E) : Set (V → ℝ) :=
-  {ω | p (vecScore vec ω e)}
 
 /-- Local event that an unpaired vertex `v ∉ G.matchedVertices M` straddles threshold `t` under
 `vecScore vec`. Supported on `closedBall G.toSimpleGraph v (R + 1)`. Empty on matched vertices. -/
@@ -142,11 +133,6 @@ threshold `t` (`Multigraph.PairStraddlesBoth`) under `edgeScore G q R`. -/
   if e ∈ M then {ω | G.PairStraddlesBoth (edgeScore G q R ω) t e} else ∅
 
 variable {G}
-
-private theorem measurable_vecScore (vec : E → EuclideanSpace ℝ V) (e : E) :
-    Measurable fun ω => vecScore vec ω e := by
-  unfold vecScore
-  fun_prop
 
 private theorem vecScore_congr {vec : E → EuclideanSpace ℝ V} {R : ℕ}
     (hsupp : ∀ {v : V} {e : E}, e ∈ G.incidenceSet v →
@@ -324,63 +310,6 @@ theorem measureReal_deviation_closedBall_src_le [Fintype E] (hloop : G.Loopless)
     (fun e => card_not_disjoint_closedBall_src_le hdeg (R + 1) e) hc).trans_eq ?_
   rw [card_edges_eq hloop h3]
 
-private theorem measureReal_deviation_vecScoreEvent_le [Fintype E] (hloop : G.Loopless)
-    (h3 : ∀ v, (G.incidenceSet v).ncard = 3) {vec : E → EuclideanSpace ℝ V} {R : ℕ}
-    (hsupp : ∀ {v : V} {e : E}, e ∈ G.incidenceSet v →
-      ∀ {z : V}, z ∉ closedBall G.toSimpleGraph v (R + 1) → vec e z = 0)
-    {p : ℝ → Prop} (hp : MeasurableSet {x | p x}) {c : ℝ} (hc : 0 < c) :
-    (Measure.pi fun _ : V => gaussianReal 0 1).real (deviation (vecScoreEvent vec p) c) ≤
-      3 / 2 * Fintype.card V * ((vertexOverlap 3 (R + 1) : ℕ) : ℝ) / c ^ 2 := by
-  have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have hdep : ∀ e, DependsOn (· ∈ vecScoreEvent vec p e)
-      (closedBall G.toSimpleGraph (G.src e) (R + 1)) := fun e ω ω' hω => by
-    simp only [vecScoreEvent, mem_ofPred_eq, vecScore_congr hsupp (Or.inl rfl) hω]
-  refine (measureReal_deviation_le (fun e => measurable_vecScore vec e hp)
-    (fun e => closedBall G.toSimpleGraph (G.src e) (R + 1)) hdep
-    (fun e => card_not_disjoint_closedBall_src_le hdeg R e) hc).trans ?_
-  rw [card_edges_eq hloop h3]
-  have hmono := vertexOverlap_three_le_succ R
-  gcongr
-
-/-- Concentration bound for `edgeScoreEvent G q R p` in a loopless cubic multigraph. -/
-theorem measureReal_deviation_edgeScoreEvent_le [Fintype E] (hloop : G.Loopless)
-    (h3 : ∀ v, (G.incidenceSet v).ncard = 3) (q : ℝ) (R : ℕ) {p : ℝ → Prop}
-    (hp : MeasurableSet {x | p x}) {c : ℝ} (hc : 0 < c) :
-    (Measure.pi fun _ : V => gaussianReal 0 1).real (deviation (edgeScoreEvent G q R p) c) ≤
-      3 / 2 * Fintype.card V * ((vertexOverlap 3 (R + 1) : ℕ) : ℝ) / c ^ 2 :=
-  measureReal_deviation_vecScoreEvent_le hloop h3
-    (fun {_ _} he {_} hz => edgeVector_apply_eq_zero he hz) hp hc
-
-private theorem twelve_mul_ncard_vecScore_tail_le [Fintype E] (hloop : G.Loopless)
-    (h3 : ∀ v, (G.incidenceSet v).ncard = 3) {vec : E → EuclideanSpace ℝ V}
-    (hunit : ∀ e, ‖vec e‖ = 1) {T c : ℝ} (hT : 0 < T) {p : ℝ → Prop}
-    (hp : ∀ x, p x → T ≤ |x|) {ω : V → ℝ}
-    (hdev : ω ∉ deviation (vecScoreEvent vec p) c) :
-    12 * ({e | p (vecScore vec ω e)}.ncard : ℝ) ≤
-      Fintype.card V * (18 / T ^ 2) + 12 * c := by
-  set P := Measure.pi fun _ : V => gaussianReal 0 1
-  set h : ℝ := (Fintype.card V : ℝ)
-  have hcount := ncard_lt_of_notMem_deviation hdev
-  have hmean_t : ∑ e, P.real (vecScoreEvent vec p e) ≤ 3 / 2 * h * (1 / T ^ 2) := by
-    refine (Finset.sum_le_sum fun e _ => (measureReal_mono (μ := P) fun ω' hω' =>
-      hp _ hω').trans (measureReal_le_abs_le (hunit e) hT)).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, card_edges_eq hloop h3]
-  have hmul : 12 * (3 / 2 * h * (1 / T ^ 2)) = h * (18 / T ^ 2) := by field_simp; ring
-  have hset : {e | ω ∈ vecScoreEvent vec p e} = {e | p (vecScore vec ω e)} := rfl
-  rw [hset] at hcount
-  linarith
-
-/-- Sample-wise tail edge bound `12 |{e | p (edgeScore e)}| ≤ |V| · (18 / T ^ 2) + 12 c` outside
-`deviation (edgeScoreEvent G q R p) c`. -/
-theorem twelve_mul_ncard_edgeScore_tail_le [Fintype E] (hloop : G.Loopless)
-    (h3 : ∀ v, (G.incidenceSet v).ncard = 3) {q : ℝ} {R : ℕ}
-    (hunit : ∀ e, ‖edgeVector G q R e‖ = 1) {T c : ℝ} (hT : 0 < T) {p : ℝ → Prop}
-    (hp : ∀ x, p x → T ≤ |x|) {ω : V → ℝ}
-    (hdev : ω ∉ deviation (edgeScoreEvent G q R p) c) :
-    12 * ({e | p (edgeScore G q R ω e)}.ncard : ℝ) ≤
-      Fintype.card V * (18 / T ^ 2) + 12 * c :=
-  twelve_mul_ncard_vecScore_tail_le hloop h3 hunit hT hp hdev
-
 /-- **A good matching sample from a mean bound on local unit edge vectors.** Let `G` be a loopless
 cubic multigraph (parallel edges allowed) with a matching `M : Set E` and unit edge vectors
 `vec : E → EuclideanSpace ℝ V` vanishing outside `closedBall G.toSimpleGraph v (R + 1)` around
@@ -407,9 +336,7 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
   set c : ℝ := ε * h
   have hcpos : 0 < c := mul_pos hε hhpos
   have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have hE : (Fintype.card E : ℝ) = 3 / 2 * h := card_edges_eq hloop h3
   let grid (i : ℕ) : ℝ := -T + i * δ
-  let winEv (i : ℕ) : E → Set (V → ℝ) := vecScoreEvent vec fun x => grid i ≤ x ∧ x < grid i + δ
   let badCost (i : ℕ) : Set (V → ℝ) :=
     deviation (unmatchedVecStraddleEvent G M vec (grid i)) c ∪
       deviation (pairAnyVecEvent G M vec (grid i)) c ∪
@@ -425,37 +352,28 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
     refine ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add hS hA)) hB)).trans_eq ?_
     ring
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
-    (T := T) (ε := ε) (K := K) (D := D) (C := 4) (costDev := badCost)
-    (edgeDev := fun s => deviation (vecScoreEvent vec (· ∈ s)) c)
-    (by norm_num) (by positivity) hε (lt_of_le_of_lt (by
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_vecScore_grid_sample hloop hdeg hunit (R := R + 1)
+    (fun hz => hsupp (Or.inl rfl) fun h => hz (closedBall_mono (Nat.le_succ _) h)) hT hε
+    (K := K) (C := 4) (costDev := badCost) (by norm_num) (lt_of_le_of_lt (by
       gcongr
       linarith) large) hCost_le
-    (fun hs => measureReal_deviation_vecScoreEvent_le hloop h3 hsupp hs hcpos)
   set B : ℝ := h * matchingBoundOfMean μ T ε K
   have hB1 : h * (18 / T ^ 2 + 12 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_left _ _) hhpos.le
   have hB2 : h * (μ + 18 * δ / √(2 * π) + 15 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_right _ _) hhpos.le
-  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
-      (hdev : ω ∉ deviation (vecScoreEvent vec p) c) :
-      12 * ({e | p (vecScore vec ω e)}.ncard : ℝ) ≤ B := by
-    refine (twelve_mul_ncard_vecScore_tail_le hloop h3 hunit hT hp hdev).trans ?_
-    dsimp [c, h] at hB1 ⊢
-    linarith
+  have htail_eq : 12 * (3 / 2 * h * (1 / T ^ 2) + ε * h) = h * (18 / T ^ 2 + 12 * ε) := by ring
   have htop_eq : -T + K * δ = T := by
     dsimp [δ]; field_simp; ring
   refine Multigraph.exists_width_le_of_matching_edgeScore hloop h3 hM (vecScore vec ω)
-    hδpos K (a := -T) (B := B)
-    (tail (· < -T) (fun x hx => by rw [abs_of_neg (by linarith)]; linarith) hlo)
-    (by rw [htop_eq]; exact tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhi) ?_
+    hδpos K (a := -T) (B := B) (by linarith) (by rw [htop_eq]; linarith) ?_
   intro i hi
   have hthr : -T + ((i : ℝ) + 1) * δ = grid i + δ := by dsimp [grid]; ring
   rw [hthr]
   have hS := ncard_lt_of_notMem_deviation fun h => (hmid i hi).1 (Or.inl (Or.inl h))
   have hA := ncard_lt_of_notMem_deviation fun h => (hmid i hi).1 (Or.inl (Or.inr h))
   have hB := ncard_lt_of_notMem_deviation fun h => (hmid i hi).1 (Or.inr h)
-  have hW := ncard_lt_of_notMem_deviation (hmid i hi).2
+  have hW := (hmid i hi).2
   have hS_eq : {v | ω ∈ unmatchedVecStraddleEvent G M vec (grid i) v} =
       {v | v ∉ G.matchedVertices M ∧ G.EdgeStraddles (vecScore vec ω) (grid i) v} := by
     ext v
@@ -471,12 +389,8 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
   rw [hS_eq] at hS
   rw [hA_eq] at hA
   rw [hB_eq] at hB
-  change ∑ e, P.real (winEv i e) + c >
-    ({e | grid i ≤ vecScore vec ω e ∧ vecScore vec ω e < grid i + δ}.ncard : ℝ) at hW
-  have hWmean : ∑ e, P.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
-    refine (Finset.sum_le_sum fun e _ =>
-      measureReal_window_le (hunit e) (grid i) hδpos.le).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hE]
+  change ({e | grid i ≤ vecScore vec ω e ∧ vecScore vec ω e < grid i + δ}.ncard : ℝ) <
+    3 / 2 * h * (δ / √(2 * π)) + c at hW
   have hEm := hmean (grid i)
   change (G.matchingCost M (vecScore vec ω) (grid i) : ℝ) +
     12 * ({e | grid i ≤ vecScore vec ω e ∧ vecScore vec ω e < grid i + δ}.ncard : ℝ) ≤ B

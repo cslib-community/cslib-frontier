@@ -18,8 +18,8 @@ Client-level strict-`module` tests exercising:
    and exact stage parameters at `N = 4`.
 2. Exceptional Fermat residue `2 ^ m ≡ -1 (mod 2 ^ m + 1)` witnesses for `canonicalFermatBits`,
    `fermatWordMod`, `fermatAddBits`, `fermatSubBits`, and `fermatMulPow2Bits` at `m ∈ {2, 4}`.
-3. Concrete non-trivial `B₂` circuit evaluation witness for `exists_b2Circuit_fermatMul 2`
-   (`ZMod 17`) on the exceptional residue `16 * 16 ≡ 1 (mod 17)`.
+3. Existential `B₂` circuit-size witness `exists_b2Circuit_fermatMul 2` paired with
+   mathematical specification evaluation (`16 * 16 ≡ 1 (mod 17)`) on `canonicalFermatBits 4 16`.
 -/
 
 public section
@@ -63,8 +63,9 @@ example :
     fermatWordMod 4 (fermatMulPow2Bits 4 4 (canonicalFermatBits 4 16)) = 1 := by
   decide
 
-/-- Concrete `B₂` circuit evaluation witness for `exists_b2Circuit_fermatMul 2` (`ZMod 17`):
-evaluates `16 * 16 = 1 (mod 17)` on the exceptional canonical residue `canonicalFermatBits 4 16`. -/
+/-- Non-uniform existential `B₂` circuit-size witness from `exists_b2Circuit_fermatMul 2`
+(`ZMod 17`) paired with specification evaluation `16 * 16 = 1 (mod 17)` on
+`canonicalFermatBits 4 16`. -/
 example :
     ∃ c : Circuit (fullSignature 2 Bool) ((2 ^ 2 + 1) + (2 ^ 2 + 1)) (2 ^ 2 + 1),
       fermatWordMod 4 (c.eval B2Interp (Fin.append (canonicalFermatBits 4 16)

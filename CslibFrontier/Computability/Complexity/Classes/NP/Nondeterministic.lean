@@ -103,9 +103,9 @@ halted) yields a verifier whose certificates have length exactly
 `M * c * ((enc a).length + 1) ^ d`, for the number `M` of actions. -/
 theorem DecidesInTime.isVerifier {ntm : MultiTapeNTM k Bool State} {A : Set α} {c d : ℕ}
     (h : ntm.DecidesInTime enc A fun a => c * ((enc a).length + 1) ^ d) :
-    Cslib.Complexity.IsVerifier enc
-      (Polynomial.C (Nat.card (Turing.Action k Bool State) * c) * (Polynomial.X + 1) ^ d)
-      (ntm.checkChoices enc) A := by
+    ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = (Polynomial.C (Nat.card (Turing.Action k Bool State) * c) *
+        (Polynomial.X + 1) ^ d).eval (enc a).length ∧ ntm.checkChoices enc (a, w) = true := by
   intro a
   simpa [mul_assoc] using h.mem_iff_exists_checkChoices (a := a) le_rfl
 
@@ -123,7 +123,7 @@ theorem mem_NP_of_decidableInPolyTime (h : MultiTapeNTM.DecidableInPolyTime A en
     A ∈ NP enc := by
   obtain ⟨t, ht, k, State, hfinite, ntm, hdecides⟩ := h
   obtain ⟨c, d, hle⟩ := ht.exists_le
-  exact ⟨_, ntm.checkChoices enc, (ntm.computableInPolyTime_checkChoices),
+  exact mem_NP.2 ⟨_, ntm.checkChoices enc, (ntm.computableInPolyTime_checkChoices),
     (hdecides.mono hle).isVerifier⟩
 
 /-- **`NP` is nondeterministic polynomial time** [Arora and Barak, Theorem 2.6][AroraBarak09]:

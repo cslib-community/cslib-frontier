@@ -23,11 +23,14 @@ clique containment and connectivity without importing either application.
 ## Main definitions
 
 * `Cslib.BitString.Graph.Edge`, `edgeCount`, `edgeEquiv`: the possible edges and their numbering.
+* `Cslib.BitString.Graph.cliqueEdges`: all possible edges with both endpoints in a vertex set.
 * `Cslib.BitString.Graph.graph`, `ofGraph`: graph/edge-word conversion.
 
 ## Main results
 
 * `Cslib.BitString.Graph.edgeCount_eq_choose`: the coordinate count is `n.choose 2`.
+* `Cslib.BitString.Graph.mem_cliqueEdges`, `edge_mem_cliqueEdges`: endpoint membership for
+  `cliqueEdges`.
 * `Cslib.BitString.Graph.graph_adj`: adjacency is the corresponding edge bit.
 * `Cslib.BitString.Graph.graph_ofGraph`, `ofGraph_graph`: both conversions are inverse.
 * `Cslib.BitString.Graph.graph_not`: negating the edge bits complements the graph.
@@ -68,6 +71,20 @@ noncomputable def edgeEquiv (n : ℕ) : Edge n ≃ Fin (edgeCount n) := Fintype.
 /-- The edge between `u` and `v` is the edge between `v` and `u`. -/
 theorem edge_comm {u v : Fin n} (h : u ≠ v) : edge h = edge (Ne.symm h) :=
   Subtype.ext Sym2.eq_swap
+
+/-- All possible edges with both endpoints in `S`. -/
+@[expose] def cliqueEdges (S : Finset (Fin n)) : Finset (Edge n) :=
+  Finset.univ.filter fun e => e.val.toFinset ⊆ S
+
+/-- Membership in `cliqueEdges S` means both endpoints lie in `S`. -/
+@[simp] theorem mem_cliqueEdges {S : Finset (Fin n)} {e : Edge n} :
+    e ∈ cliqueEdges S ↔ e.val.toFinset ⊆ S := by
+  simp [cliqueEdges]
+
+/-- An explicit edge `edge h` lies in `cliqueEdges S` iff both endpoints lie in `S`. -/
+theorem edge_mem_cliqueEdges {S : Finset (Fin n)} {u v : Fin n} (h : u ≠ v) :
+    edge h ∈ cliqueEdges S ↔ u ∈ S ∧ v ∈ S := by
+  simp [mem_cliqueEdges, toFinset_edge, Finset.insert_subset_iff]
 
 /-- Two distinct vertices are adjacent in the graph of an input exactly when the input sets the
 edge between them. -/

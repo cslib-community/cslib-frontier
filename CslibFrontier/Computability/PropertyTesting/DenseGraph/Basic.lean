@@ -155,8 +155,9 @@ structure IsOneSidedTester {n : ℕ} (T : Tester n) (P : SimpleGraph (Fin n) →
 /-- The family of graph properties `P n` (one for each number `n` of vertices) is one-sided
 testable with query bound `q`: for every proximity `ε > 0` and every `n` there is a one-sided
 tester for `P n` with proximity `ε` asking at most `q ε` queries, a bound independent of `n`.
-The properties `P n` need not be isomorphism-invariant; this harmlessly generalizes Goldreich's
-definition. -/
+This is nonuniform query complexity in both `n` and `ε`. No algorithm generating the testers
+is required. In particular an arbitrary property of the vertex count alone needs no queries.
+The properties `P n` need not be isomorphism-invariant. -/
 def OneSidedTestable (P : ∀ n, SimpleGraph (Fin n) → Prop) (q : ℝ → ℕ) : Prop :=
   ∀ ε, 0 < ε → ∀ n, ∃ T : Tester n, IsOneSidedTester T (P n) ε (q ε)
 
@@ -189,7 +190,8 @@ theorem editDist_comm [Finite V] (G H : SimpleGraph V) : editDist G H = editDist
 theorem editDist_triangle [Finite V] (G H K : SimpleGraph V) :
     editDist G K ≤ editDist G H + editDist H K := by
   rw [editDist, editDist, editDist, Nat.card_coe_set_eq, Nat.card_coe_set_eq, Nat.card_coe_set_eq,
-    SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_symmDiff]
+    Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff, Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff,
+    Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff]
   exact (Set.ncard_le_ncard (symmDiff_triangle G.edgeSet H.edgeSet K.edgeSet)
     (Set.toFinite _)).trans (Set.ncard_union_le _ _)
 
@@ -198,7 +200,7 @@ theorem editDist_comap_equiv [Finite V] {W : Type*} [Finite W] (e : V ≃ W) (G 
     editDist (G.comap e) (H.comap e) = editDist G H := by
   have h : symmDiff (G.comap e) (H.comap e) = (symmDiff G H).comap e := by
     ext a b
-    simp [SimpleGraph.symmDiff_adj]
+    simp [Cslib.ForMathlib.SimpleGraph.symmDiff_adj]
   rw [editDist, editDist, h]
   exact Nat.card_congr (Iso.comap e (symmDiff G H)).mapEdgeSet
 
@@ -206,14 +208,15 @@ theorem editDist_comap_equiv [Finite V] {W : Type*} [Finite W] (e : V ≃ W) (G 
 sets. -/
 theorem editDist_eq_card [Fintype V] [DecidableEq V] (G H : SimpleGraph V) [DecidableRel G.Adj]
     [DecidableRel H.Adj] : editDist G H = #(symmDiff G.edgeFinset H.edgeFinset) := by
-  rw [editDist, Nat.card_coe_set_eq, SimpleGraph.edgeSet_symmDiff, ← SimpleGraph.coe_edgeFinset,
-    ← SimpleGraph.coe_edgeFinset, ← Finset.coe_symmDiff, Set.ncard_coe_finset]
+  rw [editDist, Nat.card_coe_set_eq, Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff,
+    ← SimpleGraph.coe_edgeFinset, ← SimpleGraph.coe_edgeFinset, ← Finset.coe_symmDiff,
+    Set.ncard_coe_finset]
 
 /-- Deleting a set `s` of edges of `G` changes exactly the pairs in `s`. -/
 theorem editDist_deleteEdges [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
     {s : Finset (Sym2 V)} (hs : s ⊆ G.edgeFinset) : editDist G (G.deleteEdges s) = #s := by
   have he : (symmDiff G (G.deleteEdges s)).edgeSet = s := by
-    rw [SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_deleteEdges]
+    rw [Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_deleteEdges]
     ext e
     have := @hs e
     simp only [Set.mem_symmDiff, Set.mem_sdiff, Finset.mem_coe, SimpleGraph.mem_edgeFinset]
@@ -300,6 +303,19 @@ theorem acceptProb_nonneg {n : ℕ} (T : Tester n) (G : SimpleGraph (Fin n)) :
 theorem acceptProb_pure {n : ℕ} (b : Bool) (G : SimpleGraph (Fin n)) :
     acceptProb (pure b : Tester n) G = if b then 1 else 0 := by
   cases b <;> simp [acceptProb]
+
+/-- Nonuniformity permits every property of the vertex count alone, even for an undecidable
+set of counts. The tester can hardcode the answer for its size. -/
+theorem oneSidedTestable_of_size (U : Set ℕ) :
+    OneSidedTestable (fun n _ => n ∈ U) (fun _ => 0) := by
+  classical
+  intro ε hε n
+  refine ⟨pure (decide (n ∈ U)), .pure _ _, fun G hG => ?_, fun G hfar => ?_⟩
+  · simp [hG]
+  · have hn : n ∉ U := fun hn =>
+      not_isFar_of_property (P := fun _ => n ∈ U) (G := G) hn hε.le hfar
+    rw [acceptProb_pure, decide_eq_false hn, ite_eq_right (by decide)]
+    positivity
 
 /-- A one-sided tester never rejects a graph with the property. -/
 theorem IsOneSidedTester.evalWith_false_eq_zero {n : ℕ} {P : SimpleGraph (Fin n) → Prop}

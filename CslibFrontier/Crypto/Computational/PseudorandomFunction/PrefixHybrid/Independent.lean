@@ -46,7 +46,7 @@ def prefixHybridIndependentLabelOracle {n cut : ℕ} (valid : List Bool → Bool
 
 private theorem wordQueryRunDist_independentLabels {α : Type} {valid : List Bool → Bool}
     {family : List Bool → List Bool → List Bool} {n cut : ℕ}
-    [Fintype {word : List Bool // word.length ≤ cut}] (program : WordOracleComp Unit α)
+    [Fintype {word : List Bool // word.length ≤ cut}] (program : FunctionOracleComp Unit α)
     (hlen : ∀ seed suffix, seed.length = n → (family seed suffix).length = n)
     (hpf : IsPrefixFreeOn valid n program) :
     let Table := {word : List Bool // word.length ≤ cut} → BitString n

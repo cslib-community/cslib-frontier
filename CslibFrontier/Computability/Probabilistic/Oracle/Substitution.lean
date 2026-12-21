@@ -77,9 +77,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
     [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -107,7 +107,8 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
     simp only [length_encProd, encBits_apply] at h
     exact h.trans (Nat.mul_le_mul_left resourceCoeff
       (Nat.pow_le_pow_left (by lia) resourceDegree))
-  obtain ⟨hfiniteOp, k, Control, hfinite, machine, c, d, hrealize⟩ := hprogram
+  have hfiniteOp : Finite Operation := hprogram.finite_operations
+  obtain ⟨k, Control, hfinite, machine, c, d, hrealize⟩ := hprogram.exists_halting_polyClock
   let _ := hfiniteOp
   let _ := hfinite
   have hword : ComputableInPolyTime (fun a => source (prepare a)) input encBits :=
@@ -136,7 +137,8 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
           (output <$> program (prepare a))).run (initial a) := by
     rw [OracleComp.interpret_map, StateT.run_map, Functor.map_map]; rfl
   rw [hout, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret, hrealize]
+    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_map, (hrealize (prepare a) _ _ (initial a, e)).1]
 
 
 /-- Substitute a stateful handler with its own external calls into an oracle program. The
@@ -149,9 +151,9 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open
     [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -184,8 +186,8 @@ theorem IsOraclePPTOn.interpret_preprocess_open'
     [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → WordOracleComp External (List Bool)}
+    {program : α → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → FunctionOracleComp External (List Bool)}
     {prepare : Caller → α} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)

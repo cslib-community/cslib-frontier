@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CrossingNeighborhoods
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
-public import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
-public import CslibFrontier.Foundations.Geometry.Polygonal.Translation
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Analysis.Complex.Norm
 import Mathlib.Tactic.Choose
 import Mathlib.Tactic.Linarith

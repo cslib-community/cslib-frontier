@@ -8,8 +8,10 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Foundations.Data.Code.Griesmer
-import CslibFrontier.Foundations.Data.Code.Singleton
+import CslibFrontier.Foundations.Data.Hamming.Expansion
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.Fintype.Pi
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -216,3 +218,22 @@ theorem test_quinary_simplex_6_2_5 :
   · simpa [ZMod.card] using sum_ceilDiv_pow_simplexCode (ZMod 5) (k := 2) (by decide)
 
 end CslibFrontierTests.Griesmer
+
+/-! ### Line-closure Hamming expansion boundary checks -/
+
+namespace CslibFrontierTests.HammingExpansion
+
+open Cslib Finset
+
+private def origin : Finset (Fin 2 → Bool) := {![false, false]}
+private def line0 : Finset (Fin 2 → Bool) := {x | x 0 = false}
+private def origin3 : Finset (Fin 2 → Fin 3) := {![0, 0]}
+
+example : #(lineClosure origin) = 3 ∧
+    #(lineClosure line0 \ line0) = 2 ∧
+    #(lineClosure origin3) = 5 ∧
+    ¬#(univ : Finset (Fin 2 → Bool)) ≤
+      2 * 2 * #(lineClosure (univ : Finset (Fin 2 → Bool)) \ univ) := by
+  decide
+
+end CslibFrontierTests.HammingExpansion

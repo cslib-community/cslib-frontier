@@ -181,17 +181,13 @@ theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
           decide (e.constraint (σ e.src) = σ e.dst)) := by
       rw [List.take_succ_eq_append_getElem hj, List.all_append, List.all_cons, List.all_nil,
         Bool.and_true]
-    by_cases heq_v : (e.constraint (σ e.src)).val = (σ e.dst).val
-    · wram_exec * [checkBody, hidx, hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem,
-        heq_v]
-      refine ⟨by wram_simp, ?_, by wram_simp [hzMem]⟩
+    wram_exec * [checkBody, hidx, hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem]
+    · refine ⟨by wram_simp, ?_, by wram_simp [hzMem]⟩
       wram_simp [hzOk]
-      rw [hall_next, decide_eq_true (Fin.ext heq_v), Bool.and_true]
-    · wram_exec * [checkBody, hidx, hsrc_mem, hdst_mem, hlv e.src hs_lt, hlv e.dst hd_lt, hc_mem,
-        heq_v]
-      refine ⟨by wram_simp, ?_, by wram_simp [hzMem]⟩
+      rw [hall_next, decide_eq_true (Fin.ext hc), Bool.and_true]
+    · refine ⟨by wram_simp, ?_, by wram_simp [hzMem]⟩
       wram_simp
-      rw [hall_next, decide_eq_false (fun h => heq_v (congrArg Fin.val h)),
+      rw [hall_next, decide_eq_false (fun h => hc (congrArg Fin.val h)),
         Bool.and_false, Bool.toNat_false]
   · intro regs m _ ⟨hyOk, hyMem⟩
     exact ⟨by omega, by wram_simp [hc],

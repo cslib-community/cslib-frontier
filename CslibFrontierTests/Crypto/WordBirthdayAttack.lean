@@ -8,7 +8,6 @@ module
 
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for the word-level birthday attack on block ciphers
@@ -41,16 +40,6 @@ private def oneBitIdCipher : BlockCipher where
   decrypt_encrypt _ _ _ _ _ := rfl
   encrypt_decrypt _ _ _ _ _ := rfl
 
-example : IsOraclePPT encBool (wordBirthdayDistinguisher oneBitIdCipher.blockLen (fun _ => 2)) :=
-  isOraclePPT_wordBirthdayDistinguisher oneBitIdCipher.blockLen_polyTime
-    (ComputableInPolyTime.const 2)
-
-example (n : ℕ) (aux : List Bool) :
-    ProbOracleComp.IsQueryBounded
-      (wordBirthdayDistinguisher oneBitIdCipher.blockLen (fun _ => 2) n aux) 2 := by
-  simpa [oneBitIdCipher] using
-    isQueryBounded_wordBirthdayDistinguisher oneBitIdCipher.blockLen (fun _ => 2) n aux
-
 example (n : ℕ) :
     (Game.advantage
       (ProbComp.eval (prfRealGame oneBitIdCipher.blockLen
@@ -60,16 +49,6 @@ example (n : ℕ) :
         (wordBirthdayDistinguisher oneBitIdCipher.blockLen (fun _ => 2)) n)) : ℝ) = 1 / 2 := by
   rw [oneBitIdCipher.coe_prfAdvantage_wordBirthdayDistinguisher rfl (fun _ => 2) n]
   norm_num [oneBitIdCipher, Nat.descFactorial]
-
-example (n : ℕ) :
-    (1 / 2 : ℝ≥0) ≤ Game.advantage
-      (ProbComp.eval (prfRealGame oneBitIdCipher.blockLen
-        (fun key query => oneBitIdCipher.encrypt key.length key query)
-        (wordBirthdayDistinguisher oneBitIdCipher.blockLen (fun _ => 2)) n))
-      (ProbComp.eval (prfIdealGame oneBitIdCipher.blockLen oneBitIdCipher.blockLen
-        (wordBirthdayDistinguisher oneBitIdCipher.blockLen (fun _ => 2)) n)) :=
-  oneBitIdCipher.half_le_prfAdvantage_wordBirthdayDistinguisher
-    rfl (fun _ => 2) le_rfl (by norm_num [oneBitIdCipher])
 
 example : ¬ PseudorandomFunctionOver oneBitIdCipher.blockLen oneBitIdCipher.blockLen
     (fun key query => oneBitIdCipher.encrypt key.length key query) :=

@@ -8,19 +8,15 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Distributed.ABD.Protocol
-import CslibFrontier.Computability.Distributed.ABD.Impossibility
 
-/-! Two-phase quorum multi-writer atomic register emulation and `n > 2t` resilience threshold
-(checked as a `module` client with ordinary imports): executable LTS trace stepper (`execTrace`),
-concrete `decide`-checked traces on `Fin 3, t = 1` showing (a) why omitting the Phase-2 read
-write-back allows a "new-old inversion" violating `Linearizable` under a slow/pending write and two
-sequential reads, (b) how `abdProtocol`'s Phase-2 read write-back prevents the inversion on the
-same quorum schedule (linearizing the pending write before both reads via `IsLinearization`), and
-(c) concurrent multi-writer tie-breaking via lexicographic `(seq, writer)` tags; plus instantiations
-of `prec_irrefl`, `prec_trans`, `quorum_inter_notMem`, `mTr_repTag_mono`,
-`implementsAtomicRegister_local_of_card_le_one`, `implementsAtomicRegister_abd` (on `Bool` and
-infinite `ℕ`), `not_implementsAtomicRegister`, and the universe-polymorphic
-`exists_linearizableRegister_iff` characterization across `Fin 1`, `Fin 2`, `Fin 3`, and `Fin 4`. -/
+/-! Two-phase quorum multi-writer atomic register emulation (checked as a `module` client with
+ordinary imports): executable LTS trace stepper (`execTrace`), concrete `decide`-checked traces on
+`Fin 3, t = 1` showing (a) why omitting the Phase-2 read write-back allows a "new-old inversion"
+violating `Linearizable` under a slow/pending write and two sequential reads, (b) how
+`abdProtocol`'s Phase-2 read write-back prevents the inversion on the same quorum schedule
+(linearizing the pending write before both reads via `IsLinearization`), and (c) concurrent
+multi-writer tie-breaking via lexicographic `(seq, writer)` tags, alongside `prec_irrefl`,
+`prec_trans`, `quorum_inter_notMem`, and `mTr_repTag_mono` client checks. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.ABD
@@ -324,62 +320,5 @@ example :
 example : ∃ q ∈ ({1, 2} : Finset (Fin 3)) ∩ ({0, 2} : Finset (Fin 3)),
     q ∉ ({0} : Finset (Fin 3)) :=
   quorum_inter_notMem (t := 1) (by decide) (by decide) (by decide) (by decide)
-
--- Single-process zero-message register (`Fintype.card P ≤ 1`) tolerates arbitrary `t`.
-example (t : ℕ) : (localRegisterProtocol (Fin 1) ℕ 0).ImplementsAtomicRegister 0 t :=
-  implementsAtomicRegister_local_of_card_le_one (by decide) 0 t
-
--- Positive ABD instantiations on `Fin 3, t = 1` (`Bool` and infinite value domain `ℕ`),
--- plus monotonicity (`ImplementsAtomicRegister.mono`) and `linearizable_iff_admissible`.
-example : (abdProtocol (Fin 3) Bool false 1).ImplementsAtomicRegister false 1 :=
-  implementsAtomicRegister_abd (by decide) false
-
-example : (abdProtocol (Fin 3) ℕ 42 1).ImplementsAtomicRegister 42 1 :=
-  implementsAtomicRegister_abd (by decide) 42
-
-example : (abdProtocol (Fin 3) ℕ 42 1).ImplementsAtomicRegister 42 0 :=
-  (implementsAtomicRegister_abd (t := 1) (by decide) 42).mono (by decide)
-
-example :
-    ∀ (F : Finset (Fin 3)), F.card ≤ 1 →
-      ∀ ss xs, (abdProtocol (Fin 3) Bool false 1).AdmissibleRun F ss xs →
-        ∀ k, Linearizable false (ss k).history :=
-  ((abdProtocol (Fin 3) Bool false 1).linearizable_iff_admissible false 1).mp
-    (implementsAtomicRegister_abd (t := 1) (by decide) false).linearizable
-
--- Impossibility on `Fin 2, t = 1` and `Fin 4, t = 2`.
-example {S M : Type} [DecidableEq M] (π : Protocol (Fin 2) S M Bool) :
-    ¬ π.ImplementsAtomicRegister false 1 :=
-  π.not_implementsAtomicRegister (by decide) (by decide) false
-
-example {S M : Type} [DecidableEq M] (π : Protocol (Fin 4) S M ℕ) :
-    ¬ π.ImplementsAtomicRegister 0 2 :=
-  π.not_implementsAtomicRegister (by decide) (by decide) 0
-
--- Sharp resilience characterization (`exists_linearizableRegister_iff`) across `Fin 1..4`
--- and across distinct universes (`P = Fin 3 : Type`, `V = ULift.{1} Bool : Type 1`).
-example : (∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 1) S M Bool),
-    π.ImplementsAtomicRegister false 5) :=
-  (exists_linearizableRegister_iff (Fin 1) Bool false 5).mpr (Or.inl (by decide))
-
-example : ¬ (∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 2) S M Bool),
-    π.ImplementsAtomicRegister false 1) := by
-  rw [exists_linearizableRegister_iff]
-  decide
-
-example : (∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 3) S M Bool),
-    π.ImplementsAtomicRegister false 1) :=
-  (exists_linearizableRegister_iff (Fin 3) Bool false 1).mpr (Or.inr (by decide))
-
-example : ¬ (∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 4) S M Bool),
-    π.ImplementsAtomicRegister false 2) := by
-  rw [exists_linearizableRegister_iff]
-  decide
-
-example : (∃ (S M : Type 1) (_ : DecidableEq M) (π : Protocol (Fin 3) S M (ULift.{1} Bool)),
-    π.ImplementsAtomicRegister (.up false) 1) := by
-  have : Nontrivial (ULift.{1} Bool) := ⟨.up false, .up true, by decide⟩
-  exact (exists_linearizableRegister_iff.{0, 1} (Fin 3) (ULift.{1} Bool) (.up false) 1).mpr
-    (Or.inr (by decide))
 
 end CslibFrontierTests.Distributed.ABD

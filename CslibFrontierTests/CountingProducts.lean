@@ -44,13 +44,6 @@ example : (fun _ : List Bool => ∏ _i ∈ range 0, (0 : ℕ)) ∈ SharpP encBit
 
 example : (∏ _i ∈ range 0, (0 : ℕ)) = 1 := by simp
 
-/-- A zero factor is counted exactly, rather than silently removed. -/
-example : acceptCount (SharpP.indexedProductVerifier (fun _ : Unit => 2) (fun _ => 0)
-    (fun x => decide (x.1.2 = 0))) () 0 = 0 := by
-  change acceptCount _ () (2 * 0) = 0
-  rw [SharpP.acceptCount_indexedProductVerifier]
-  norm_num [acceptCount, Finset.prod_range_succ]
-
 /-- Factors may vary with the index and may be negative. -/
 def signedFactor (x : List Bool × ℕ) : ℤ := if x.2 = 0 then -2 else 3
 

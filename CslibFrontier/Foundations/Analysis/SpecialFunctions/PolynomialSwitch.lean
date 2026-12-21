@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Analysis.Calculus.Deriv.Pow
+public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import Mathlib.Analysis.Calculus.ContDiff.RCLike
@@ -21,6 +21,7 @@ import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Analysis.Calculus.Deriv.Pow
 
 /-!
 # Polynomial switches with Lipschitz fourth roots
@@ -211,7 +212,7 @@ theorem exists_lipschitzWith_polynomialTransition4_root :
   simp only [Subtype.dist_eq, NNReal.coe_one, one_mul, Set.coe_projIcc] at hproj
   simpa only [← root_eq (clamp_mem _), polynomialTransition4] using
     (hK.dist_le_mul _ (clamp_mem x) _ (clamp_mem y)).trans
-      (mul_le_mul_of_nonneg_left hproj K.property)
+      (mul_le_mul_of_nonneg_left hproj K.val_nonneg)
 
 /-- The fourth root of the complement is Lipschitz, by reflection at `1/2`. -/
 theorem exists_lipschitzWith_one_sub_polynomialTransition4_root :

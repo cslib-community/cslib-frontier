@@ -10,16 +10,14 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendProgram
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ScopeJoin
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
-import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
+import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScope
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScopeIndex
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateTransport
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
 import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
 
@@ -54,6 +52,7 @@ public section
 namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Graph Graph.RotationSystem
+open Cslib.ForMathlib.Nat (blockMove blockMove_inverse blockMove_zero_moved blockMove_zero_after)
 
 variable {Rel V : Type} [DecidableEq V]
 
@@ -66,12 +65,13 @@ private theorem append_index_inr (F H : CSP Rel V) (o : H.Occurrence) :
     incidenceEdgeIndex (appendOccurrenceEquiv F H (Sum.inr o)) =
       F.occurrences.length + incidenceEdgeIndex o := by
   rw [incidenceEdgeIndex_eq_prefix, incidenceEdgeIndex_eq_prefix]
-  change (CSP.vars ((F ++ H).take (F.length + o.1.val))).length + o.2.val = _
+  change (CSP.vars ((F ++ H).take (F.length + o.constraint.val))).length + o.pos.val = _
   rw [List.take_append]
   simp only [List.take_of_length_le (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
     CSP.vars, List.flatMap_append, List.length_append]
   simpa only [CSP.vars, add_assoc] using
-    congrArg (· + ((CSP.vars (H.take o.1.val)).length + o.2.val)) (vars_length_eq_occurrences F)
+    congrArg (· + ((CSP.vars (H.take o.constraint.val)).length + o.pos.val))
+      (vars_length_eq_occurrences F)
 
 private theorem append_dart_index_inl (F H : CSP Rel V) (d : Dart (incidenceGraph F)) :
     (appendDartEquiv F H (disjointDartEquiv _ _ (Sum.inl d))).index = d.index := by
@@ -192,7 +192,7 @@ private theorem scopeJoin_dart_index (F H : CSP Rel V) (r : Rel) {m n : ℕ}
     (d : Dart (incidenceGraph ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])))) :
     (occurrenceDartEquiv (scopeJoinOccurrenceEquiv F H r x y) d).index =
-      Nat.blockMove (2 * F.occurrences.length) (2 * m)
+      blockMove (2 * F.occurrences.length) (2 * m)
         (2 * (H.occurrences.length + n)) d.index := by
   obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv _).surjective d
   rw [incidenceDartEquiv_apply, occurrenceDartEquiv_apply]
@@ -200,7 +200,7 @@ private theorem scopeJoin_dart_index (F H : CSP Rel V) (r : Rel) {m n : ℕ}
   simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply,
     Dart.index, incidenceDart, scopeJoin_source_index, scopeJoin_target_index]
   have hside := Bool.toNat_le side
-  simp only [Nat.blockMove]
+  simp only [blockMove]
   rcases a with (o | i) | (o | i) <;> dsimp only
   · have ho : incidenceEdgeIndex o < F.occurrences.length := by
       simpa only [incidenceGraph_edges, List.length_map] using incidenceEdgeIndex_lt o
@@ -216,8 +216,8 @@ private theorem reindex_constraintJoin {Other W : Type} [DecidableEq W]
     (a b : ℕ) (hab : a ≠ b) (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) (c : RotationCertificate)
     (ht : RotationCertificate.ofRotation r = c) (forward back : ℕ → ℕ)
     (hf : ∀ d, (occurrenceDartEquiv e d).index = forward d.index)
@@ -277,7 +277,7 @@ theorem appendRawCertificate_eq_scopeJoin (F H : CSP Rel V) (r : Rel) {m n : ℕ
   · exact scopeJoin_dart_index F H r x y
   · intro d
     rw [scopeJoin_dart_index]
-    exact Nat.blockMove_inverse _ _ _ _
+    exact blockMove_inverse _ _ _ _
 
 /-- The actual nonempty append program passes the full target checker. Only the two
 source checker results and disjoint source supports are premises; target acceptance and
@@ -303,7 +303,7 @@ private theorem appendRawCertificate_zero_left (M N Q : ℕ)
     appendRawCertificate M 0 N Q c d =
       ⟨c.successor ++ d.successor.map (2 * M + ·)⟩ := by
   simp only [appendRawCertificate, Nat.add_zero, Nat.mul_zero, true_or, ite_true,
-    RotationCertificate.reindex, Nat.blockMove_zero_moved, Nat.blockMove_zero_after]
+    RotationCertificate.reindex, blockMove_zero_moved, blockMove_zero_after]
   apply congrArg RotationCertificate.mk
   have hlen : (c.successor ++ d.successor.map (2 * M + ·)).length =
       2 * (M + N + Q) := by
@@ -339,14 +339,14 @@ private theorem scopeJoin_no_right_probe (F H : CSP Rel V) (r : Rel) {m : ℕ}
     (x : Fin m → V) (y : Fin 0 → V)
     (o : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
-    o.1.val ≠ F.length + 1 + H.length := by
+    o.constraint.val ≠ F.length + 1 + H.length := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
-  have hc := congrArg Prod.fst (record_scopeJoinSourceEquiv F H r x y a)
+  have hc := congrArg OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y a)
   dsimp only [Occurrence.record] at hc
   rcases a with (o | i) | (o | i)
-  · have := o.1.isLt; dsimp only at hc; omega
+  · have := o.constraint.isLt; dsimp only at hc; omega
   · dsimp only at hc; omega
-  · have := o.1.isLt; dsimp only at hc; omega
+  · have := o.constraint.isLt; dsimp only at hc; omega
   · exact i.elim0
 
 omit [DecidableEq V] in
@@ -354,8 +354,8 @@ private theorem scopeJoin_constraint_nil_right (F H : CSP Rel V) (r : Rel) {m : 
     (x : Fin m → V) (y : Fin 0 → V)
     (o p : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
-    (scopeJoinOccurrenceEquiv F H r x y o).1 =
-      (scopeJoinOccurrenceEquiv F H r x y p).1 ↔ o.1 = p.1 := by
+    (scopeJoinOccurrenceEquiv F H r x y o).constraint =
+      (scopeJoinOccurrenceEquiv F H r x y p).constraint ↔ o.constraint = p.constraint := by
   rw [constraint_scopeJoinOccurrenceEquiv]
   simp only [Function.update_of_ne (scopeJoin_no_right_probe F H r x y o),
     Function.update_of_ne (scopeJoin_no_right_probe F H r x y p), id_eq, Fin.ext_iff]
@@ -421,7 +421,7 @@ private theorem verify_appendRawCertificate_nil_right_ofFn (F H : CSP Rel V) (r 
     simp only [source, ofRotation_appendRotation, rho, tau, RotationCertificate.ofRotation_decode,
       appended_scope_length]
   have hidx (a) : (occurrenceDartEquiv e a).index =
-      Nat.blockMove (2 * F.occurrences.length) (2 * m) (2 * H.occurrences.length) a.index := by
+      blockMove (2 * F.occurrences.length) (2 * m) (2 * H.occurrences.length) a.index := by
     simpa only [Nat.add_zero] using scopeJoin_dart_index F H r x y a
   have heq : appendRawCertificate F.occurrences.length m H.occurrences.length 0 c d =
       RotationCertificate.ofRotation target := by
@@ -432,7 +432,7 @@ private theorem verify_appendRawCertificate_nil_right_ofFn (F H : CSP Rel V) (r 
     apply RotationCertificate.reindex_eq_ofRotation_transport
     · exact fun a => ht ▸ RotationCertificate.getD_ofRotation source a
     · exact hidx
-    · intro a; rw [hidx]; exact Nat.blockMove_inverse _ _ _ _
+    · intro a; rw [hidx]; exact blockMove_inverse _ _ _ _
   rw [heq]
   apply verifyRotationCertificate_ofRotation
   · exact numericalGenusZero_occurrenceTransport source e hv hfib

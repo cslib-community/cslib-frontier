@@ -63,7 +63,7 @@ private theorem accumulate_eq_ofDigits {ℓ : ℕ} (digit : Fin ℓ → Bool) :
 
 private theorem accumulate_eq {ℓ : ℕ} (digit : Fin ℓ → Bool) :
     accumulateWeightDigits digit = ∑ j, 6 ^ (ℓ - (j.val + 1)) * (digit j).toNat := by
-  rw [accumulate_eq_ofDigits, Nat.ofDigits_eq_sum_mapIdx, List.reverse_ofFn,
+  rw [accumulate_eq_ofDigits, Nat.ofDigits_eq_sum_mapIdx, Cslib.ForMathlib.List.reverse_ofFn,
     List.mapIdx_eq_ofFn, List.ofFn_congr List.length_ofFn, List.sum_ofFn]
   simpa only [List.get_ofFn, Fin.cast_cast, Fin.cast_eq_self, Fin.val_cast,
     Fin.revPerm_apply, Fin.rev_rev, Fin.val_rev, mul_comm] using

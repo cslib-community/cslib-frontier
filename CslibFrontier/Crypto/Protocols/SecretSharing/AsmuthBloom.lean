@@ -61,7 +61,7 @@ distributions (`asmuthBloom_dist_le_min`, `asmuthBloomShareDist_eq_of_dvd`,
 only as historical/textbook context without inspected primary-source PDF theorem locators (no
 `register_result` entries are claimed). Asmuth–Bloom randomness is fixed uniformly to
 `Fin (params.botProd / params.secretMod)` (independent of `s`), and unauthorized ambiguity for
-Mignotte is witnessed only concretely in `CslibFrontierTests.Crypto.AsmuthBloom` rather than
+Mignotte is witnessed only concretely in `CslibFrontierTests.Crypto.SecretSharingTests` rather than
 proved as a general theorem.
 
 ## Main definitions

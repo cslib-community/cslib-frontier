@@ -131,9 +131,9 @@ def positiveVariablePoint (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
 
 /-- The actual compact output drawing omits all private source-placeholder vertices. -/
 def positiveDrawing (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) : Graph.OrthogonalDrawing :=
-  (((CNF.PositiveExactOneCompile.rawFormula φ).distinctVars.map (positiveVariablePoint φ d)) ++
+  ⟨((CNF.PositiveExactOneCompile.rawFormula φ).distinctVars.map (positiveVariablePoint φ d)) ++
     ((positivePlacedClauses φ d).map fun pc => pc.point),
-    (positivePlacedClauses φ d).flatMap fun pc => pc.routes)
+    (positivePlacedClauses φ d).flatMap fun pc => pc.routes⟩
 
 private theorem source_table_lookup (vs : List ℕ)
     (tail : List (CNF.PositiveExactOneCompile.Variable ℕ × Point))

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.PolyTime
 
@@ -107,6 +108,12 @@ private theorem checkFits_polyTime {k : ℕ} {val : ℕ × (Fin k → ℕ) → �
       encWidthOperands (encSilentOption encNat) := by
   simp only [fits_iff]
   polytime
+
+/-- Polynomial-time `Fits w v` predicate on binary-encoded naturals. -/
+theorem nat_fits_polyTime {α : Type} {encIn : α ↪ List Bool} {w v : α → ℕ}
+    (hw : ComputableInPolyTime w encIn encNat) (hv : ComputableInPolyTime v encIn encNat) :
+    ComputableInPolyTime (fun a => decide (Fits (w a) (v a))) encIn encBool :=
+  (binary_lt_two_pow' hw hv).of_enc_eq fun a => congrArg encBool (by simp only [fits_iff])
 
 /-- A literal is checked against `2 ^ w` at every unary-encoded runtime width `w`. -/
 @[fun_prop, program_certificate]
@@ -373,7 +380,7 @@ def transportCertificate (enc : B.genericModel.Encoding) (N : B.genericModel.Nat
     rw [hden a]
     exact ⟨m, hm, executes_toGeneric_iff.mpr hex⟩
 
-/-- Parameterized `ComputableInO` transport theorem from `WordRAM.Executes`. -/
+/-- Parameterized `ComputableInOWithOutput` transport theorem from `WordRAM.Executes`. -/
 theorem transport_inO (enc : B.genericModel.Encoding) (N : B.genericModel.NativePrimitives enc)
     (p : Program B r) {f : α → ℕ} {cfg : α → ℕ}
     {initState : α → FiniteState B.genericModel r} {u : α → State r} {steps : α → ℕ}
@@ -382,7 +389,7 @@ theorem transport_inO (enc : B.genericModel.Encoding) (N : B.genericModel.Native
     (cInit : NativeCertificate initState ei (FiniteState.encoding enc))
     (hden : ∀ a, (initState a).denote = (u a).toGeneric B)
     (hExec : ∀ a, ∃ m ≤ steps a, Executes (cfg a) p (u a) (f a) m) :
-    Turing.MultiTapeTM.ComputableInO f ei enc.value
+    Turing.MultiTapeTM.ComputableInOWithOutput f ei enc.value
       (fun a => cSteps.time a + (cCfg.time a + cInit.time a) +
         FiniteState.runTime enc N p.toGeneric (steps a, (cfg a, initState a)))
       (fun a => cSteps.space a + (cCfg.space a + cInit.space a) +

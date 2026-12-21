@@ -12,8 +12,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChann
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: DDH hybrid hop
@@ -29,14 +32,16 @@ combining `bhMid_early_true_eq`, `μPre_step`, `Machine.closeEval_runFrom_le_int
 
 * `Cslib.Crypto.Protocols.UC.BHDDHState`, `Cslib.Crypto.Protocols.UC.bhDDHFinish`,
   `Cslib.Crypto.Protocols.UC.bhDDHHandle`, `Cslib.Crypto.Protocols.UC.bhDDHMachine`,
-  `Cslib.Crypto.Protocols.UC.bhDDHDistinguisher`: explicit early-abort DDH distinguisher and its
-  underlying state machine.
+  `Cslib.Crypto.Protocols.UC.bhDDHDistinguisher`,
+  `Cslib.Crypto.Protocols.UC.bhDDHDistinguisherSampled`: explicit early-abort DDH distinguishers
+  (for fixed and sampled auxiliary input) and their underlying state machine.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.advantage_bhReal_bhMid_true_le_ddh`: exact zero-slack DDH bound
-  between the real erasing execution of `bhOTPChannel` (with `adaptiveDummyAdversary`) and
-  `bhMidMachine true`.
+* `Cslib.Crypto.Protocols.UC.advantage_bhReal_bhMid_true_le_ddh`,
+  `Cslib.Crypto.Protocols.UC.advantage_bhReal_bhMid_true_sampled_le_ddh`: exact zero-slack DDH
+  bounds between the real erasing execution of `bhOTPChannel` (with `adaptiveDummyAdversary`) and
+  `bhMidMachine true`, for fixed and sampled auxiliary input.
 
 ## References
 
@@ -171,7 +176,8 @@ structure BHDDHState : Type where
 /-- Explicit DDH distinguisher embedding `(A, B, K)` into an adaptive execution of `Z` with initial
 corruption schedule `C₀` and auxiliary input `z`. Aborts returning `false` whenever `C₀ κ ≠ ∅` or
 either party is corrupted before both-honest ciphertext emission, so it never needs `a` or `b`.
-Strict-PPT `DDHDistinguisher.IsPPT` certification is tracked under #5293 and #8377. -/
+Certified uniform strict PPT by `isPPT_bhDDHDistinguisher` in
+`UCAdaptiveOTPChannel.ErasingPPT`. -/
 @[expose] def bhDDHDistinguisher (F : DecodablePrimeOrderGroupFamily) (C₀ : ℕ → Finset (Fin 2))
     (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
@@ -181,6 +187,18 @@ Strict-PPT `DDHDistinguisher.IsPPT` certification is tracked under #5293 and #83
       let res ← (bhDDHMachine F desc (C₀ κ) aElem bElem kElem).runFrom (Z κ z)
         { aborted := decide (C₀ κ ≠ ∅), corrupted := C₀ κ }
       pure (if res.2.aborted then false else res.1)
+
+/-- Auxiliary-input-sampled version of `bhDDHDistinguisher`, drawing `z ← draw κ` before running
+`bhDDHDistinguisher F C₀ Z z`. Certified uniform strict PPT by `isPPT_bhDDHDistinguisherSampled`
+in `UCAdaptiveOTPChannel.ErasingPPT`. -/
+@[expose] def bhDDHDistinguisherSampled (F : DecodablePrimeOrderGroupFamily)
+    (C₀ : ℕ → Finset (Fin 2))
+    (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
+      (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
+    (draw : ℕ → ProbComp (List Bool)) : F.DDHDistinguisher :=
+  fun κ desc aElem bElem kElem => do
+    let z ← draw κ
+    bhDDHDistinguisher F C₀ Z z κ desc aElem bElem kElem
 
 /-! ### Coupling `bhPreMachine` with `bhDDHMachine` on `¬earlyCorrupt` -/
 
@@ -229,40 +247,45 @@ private theorem relDDH_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.Des
         ds) := by
   dsimp only [bhPreFinish, bhFinishArgs, bhDDHFinish]
   cases hsent : ds.senderSent with
-  | true => simp only [hR.hss, hsent, Bool.not_true, Bool.false_eq_true, ↓reduceIte]; exact hR
+  | true =>
+    simp only [hR.hss, hsent, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    exact hR
   | false =>
     simp only [hR.hss, hsent, Bool.not_false, ↓reduceIte]
     cases ha : ds.pubA with
-    | none => simp only [(hR.hA0 ha).2.1, hR.hpm, (hR.hA0 ha).2.2.1]; exact hR
+    | none =>
+      simp only [(hR.hA0 ha).2.1, hR.hpm, (hR.hA0 ha).2.2.1]
+      exact hR
     | some wA =>
       obtain ⟨rfl, hhs, hse_fn⟩ := hR.hA1 wA ha
       simp only [(hse_fn hsent).1, hR.hpm, hR.hdB]
-      cases hm : ds.pendingMsg with
-      | none => exact hR
-      | some wM =>
-        cases hb : ds.deliveredB with
-        | none => exact hR
-        | some wB =>
-          obtain rfl := hR.hdB1 wB hb
-          cases hdm : F.decode desc wM with
-          | none => simp only [hdm, F.decode_encode]; exact hR
-          | some m =>
-            obtain ⟨hz, hc0, _, hrkB, hrkE⟩ := hR.hS0 hsent
-            have hBp : ds.pubB.isSome = true := by
-              cases h : ds.pubB <;> [exact absurd (hR.hB0 h).2.1 (by simp [hb]); rfl]
-            have hrkT : ds.recvHasKey = true := hrkB.trans hBp
-            have hke : (if useRand then ps.z • F.generator desc
-                else (a₀.val : ZMod (F.order desc)) • (b₀ • F.generator desc)) =
-                (if useRand then z₀ • F.generator desc else (a₀ * b₀) • F.generator desc) := by
-              cases useRand <;> simp [hz, smul_smul]
-            simp only [hdm, F.decode_encode, hR.hcor, hc0, Finset.notMem_empty, not_false_eq_true,
-              and_self, ↓reduceIte, hke]
-            exact ⟨hR.he, hR.hab, rfl, hR.hpA.trans ha, hR.hdA, hR.hpB, rfl, rfl, rfl, rfl,
-              hR.hra, hR.hdel, rfl, (fun h => by cases h),
-              (fun _ hw => ⟨Option.some.inj hw.symm, hhs, fun h => by cases h⟩), hR.hdA1,
-              (fun h => by dsimp only at h; simp [h] at hBp), hR.hB1,
-              (fun _ hw => Option.some.inj hw.symm), (fun h => by cases h),
-              fun _ => ⟨rfl, rfl, hhs, rfl, hBp, by cases useRand <;> simp [hrkT, hrkE hrkT]⟩⟩
+      cases hm : ds.pendingMsg <;> cases hb : ds.deliveredB
+      case some.some wM wB =>
+        obtain rfl := hR.hdB1 wB hb
+        cases hdm : F.decode desc wM with
+        | none =>
+          simp only [hdm, F.decode_encode]
+          exact hR
+        | some m =>
+          obtain ⟨hz, hc0, _, hrkB, hrkE⟩ := hR.hS0 hsent
+          have hBp : ds.pubB.isSome = true := by
+            cases h : ds.pubB <;> [exact absurd (hR.hB0 h).2.1 (by simp [hb]); rfl]
+          have hrkT : ds.recvHasKey = true := hrkB.trans hBp
+          have hke : (if useRand then ps.z • F.generator desc
+              else (a₀.val : ZMod (F.order desc)) • (b₀ • F.generator desc)) =
+              (if useRand then z₀ • F.generator desc else (a₀ * b₀) • F.generator desc) := by
+            cases useRand <;> simp [hz, smul_smul]
+          simp only [hdm, F.decode_encode, hR.hcor, hc0, Finset.notMem_empty, not_false_eq_true,
+            and_self, ↓reduceIte, hke]
+          exact ⟨hR.he, hR.hab, rfl, hR.hpA.trans ha, hR.hdA, hR.hpB, rfl, rfl, rfl, rfl,
+            hR.hra, hR.hdel, rfl, (fun h => nomatch h),
+            (fun _ hw => ⟨Option.some.inj hw.symm, hhs, fun h => nomatch h⟩), hR.hdA1,
+            (fun h => by
+              dsimp only at h
+              simp [h] at hBp), hR.hB1, (fun _ hw => Option.some.inj hw.symm),
+            (fun h => nomatch h),
+            fun _ => ⟨rfl, rfl, hhs, rfl, hBp, by cases useRand <;> simp [hrkT, hrkE hrkT]⟩⟩
+      all_goals exact hR
 
 private theorem relDDH_unpack {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
     {a₀ b₀ z₀ : ZMod (F.order desc)} {useRand : Bool}
@@ -490,25 +513,13 @@ private theorem pre_ddh_step_net (F : DecodablePrimeOrderGroupFamily) (desc : F.
   cases nq with
   | deliverA w => exact pre_ddh_step_deliverA F desc a₀ b₀ z₀ useRand w ps ds hR
   | deliverC w => exact pre_ddh_step_deliverC F desc a₀ b₀ z₀ useRand w ps ds hR
-  | leakA =>
-    simp only [bhPreHandle, bhDDHHandle, bhNetStep, hR.he, hR.hab, hR.hpA, Bool.false_eq_true,
-      ↓reduceIte, pure_bind, hps]
-    exact ⟨.net (.leak ds.pubA), ps, ds, rfl, rfl, hR⟩
-  | leakB =>
-    simp only [bhPreHandle, bhDDHHandle, bhNetStep, hR.he, hR.hab, hR.hpB, Bool.false_eq_true,
-      ↓reduceIte, pure_bind, hps]
-    exact ⟨.net (.leak ds.pubB), ps, ds, rfl, rfl, hR⟩
-  | leakC =>
-    simp only [bhPreHandle, bhDDHHandle, bhNetStep, hR.he, hR.hab, hR.hpC, Bool.false_eq_true,
-      ↓reduceIte, pure_bind, hps]
-    exact ⟨.net (.leak ds.pubC), ps, ds, rfl, rfl, hR⟩
+  | leakA | leakB | leakC =>
+    simp only [bhPreHandle, bhDDHHandle, bhNetStep, hR.he, hR.hab, hR.hpA, hR.hpB, hR.hpC,
+      Bool.false_eq_true, ↓reduceIte, pure_bind, hps]
+    exact ⟨_, ps, ds, rfl, rfl, hR⟩
   | deliverB w =>
-    rcases ps with ⟨pa, pb, pz, ⟨⟨ppA, pdA, ppB, pdB, ppC, pse, ppm, pss, phs, pra, prk,
-      pdel, pcor⟩, pec, pbh⟩⟩
-    rcases ds with ⟨dab, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor⟩
-    obtain rfl : pec = false := hR.he; obtain rfl : dab = false := hR.hab
-    obtain rfl : ddB = pdB := hR.hdB.symm; obtain rfl : dpB = ppB := hR.hpB.symm
-    obtain rfl : dcor = pcor := hR.hcor.symm
+    obtain ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+      rfl, rfl⟩ := relDDH_unpack hR
     simp only [bhPreHandle, bhDDHHandle, bhNetStep, bhDeliverB, Bool.false_eq_true, ↓reduceIte,
       pure_bind]
     have hno : (dpB.isNone && decide ((1 : Fin 2) ∈ dcor)) = false := by
@@ -554,7 +565,8 @@ private theorem pre_ddh_step_corrupt (F : DecodablePrimeOrderGroupFamily) (desc 
     simp only [Bool.not_false, ↓reduceIte]
     exact ⟨_, _, _, _, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
   | true =>
-    obtain ⟨hse, hpmN, hhs, hAp, hBp, hrk⟩ := hR.hS1 rfl; dsimp only at hse hpmN hrk
+    obtain ⟨hse, hpmN, hhs, hAp, hBp, hrk⟩ := hR.hS1 rfl
+    dsimp only at hse hpmN hrk
     have hpm : pIn.pendingMsg = dpm := hR.hpm
     have hss : pIn.senderSent = true := hR.hss
     have hdel : pIn.delivered = ddel := hR.hdel
@@ -597,7 +609,8 @@ private theorem pre_ddh_step (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc
     exact ⟨r, ps', r, ds', h1, h2, Or.inr ⟨rfl, hR'⟩⟩
   · simp only [bhPreHandle, bhDDHHandle, hR.he, hR.hab, hR.hcor, Bool.false_eq_true, ↓reduceIte]
     exact ⟨ds.corrupted, ps, ds.corrupted, ds, rfl, rfl, Or.inr ⟨rfl, hR⟩⟩
-  · rcases ps with ⟨pa, pb, pz, ⟨pIn, pec, pbh⟩⟩; obtain rfl : pec = false := hR.he
+  · rcases ps with ⟨pa, pb, pz, ⟨pIn, pec, pbh⟩⟩
+    obtain rfl : pec = false := hR.he
     rcases ds with ⟨dab, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor⟩
     obtain rfl : dab = false := hR.hab
     have hcor : pIn.corrupted = dcor := hR.hcor
@@ -614,7 +627,8 @@ private theorem pre_ddh_step (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc
           have hem : dcor = ∅ := (hR.hS0 h).2.1
           exact absurd (hem ▸ hi) (Finset.notMem_empty _)
       obtain ⟨_, _, _, _, hBp, _⟩ := hR.hS1 hst
-      simp only [hi, not_true_eq_false, ↓reduceIte]; by_cases hi0 : i = 0
+      simp only [hi, not_true_eq_false, ↓reduceIte]
+      by_cases hi0 : i = 0
       · subst hi0
         have hs0 : bhSenderStep F desc u pIn = pure (none, pIn) := by
           cases u <;> simp [bhSenderStep, bhFinishSender, hss, hst]
@@ -670,9 +684,7 @@ private theorem pre_not_early_le_ddh (F : DecodablePrimeOrderGroupFamily) (desc 
     (fun a s₁ hs => by simp [hs, closeEval_pure])
     (fun q s₁ {x} _ hs hx => by
       change x ∈ (closeEval (bhPreHandle F desc useRand q s₁)).support at hx
-      simp only [bhPreHandle, hs, ↓reduceIte, closeEval_bind] at hx
-      obtain ⟨y, hy, hx'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
-      obtain rfl := mem_support_closeEval_pure.mp hx'
+      supp_cases hx [bhPreHandle, hs, closeEval_bind, closeEval_pure] with ⟨y, hy, rfl⟩
       exact (bhMid_flags_keep F desc useRand q s₁.mid y hy).1 hs) ?_
   intro q ps ds k₁ k₂ _ hR hcont htrap
   obtain ⟨r₁, ps', r₂, ds', h1, h2, hdisj⟩ := pre_ddh_step F desc a₀ b₀ z₀ useRand q ps ds hR
@@ -697,9 +709,9 @@ private theorem ddh_le_pre_not_early (F : DecodablePrimeOrderGroupFamily) (desc 
     (fun a s₁ hs => by simp [hs, closeEval_pure])
     (fun q s₁ {x} _ hs hx => by
       rcases q with (⟨_, _⟩ | _) | (⟨_, _⟩ | _ | _) <;>
-        (change x ∈ (closeEval (bhDDHHandle F desc (a₀ • g) (b₀ • g) kElem _ s₁)).support at hx;
-         simp only [bhDDHHandle, hs, Bool.true_or, ↓reduceIte] at hx;
-         obtain rfl := mem_support_closeEval_pure.mp hx; exact hs)) ?_
+        (change x ∈ (closeEval (bhDDHHandle F desc (a₀ • g) (b₀ • g) kElem _ s₁)).support at hx
+         supp_cases hx [bhDDHHandle, hs, Bool.true_or, closeEval_pure]
+         exact hs)) ?_
   intro q ds ps k₁ k₂ _ hR hcont htrap
   obtain ⟨r₁, ps', r₂, ds', h1, h2, hdisj⟩ := pre_ddh_step F desc a₀ b₀ z₀ useRand q ps ds hR
   exact pure_step_le_of_disj h2 h1 (hdisj.imp (fun h => htrap r₂ ds' h.2)
@@ -768,78 +780,107 @@ private theorem mid_abort_eq_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
         (fun x => if x.2.mid.earlyCorrupt then false else x.1) =
       (closeEval ((bhMidMachine F desc ∅ useRand).runFrom (Z κ z) (bhMidInit ∅))).map
         (fun x => if x.2.earlyCorrupt then false else x.1) := by
-    refine (PMF.map_bind _ _ _).trans ?_
+    rw [PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-    dsimp only [μPre, PMF.map]
-    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_apply, PMF.bind_const]
+    uc_norm [μPre, PMF.map, PMF.bind_const]
   refine hrhs.symm.trans (hm.symm.trans ((PMF.map_bind _ _ _).trans ?_))
-  dsimp only [μPre]
-  simp only [bhMidInit, ne_eq, not_true_eq_false, decide_false, Option.isNone_none,
-    Bool.not_false, Bool.and_self, ↓reduceIte]
-  let f : BHPreState (F.order desc) → PMF Bool := fun s =>
-    (closeEval ((bhPreMachine F desc useRand).runFrom (Z κ z) s)).map
-      fun x => if x.2.mid.earlyCorrupt then false else x.1
-  have hflat : (((PMF.uniformOfFintype (ZMod (F.order desc))).bind fun a =>
-      (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun c =>
-          PMF.pure ⟨a, b, c, bhMidInit ∅⟩).bind f) =
-      (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun b =>
-          (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun c =>
-            f ⟨a, b, c, bhMidInit ∅⟩ := by
-    simp only [PMF.bind_bind, PMF.pure_bind]
-  refine hflat.trans ?_
-  dsimp only [f]
+  uc_norm [μPre, bhMidInit, ↓reduceIte, ne_eq, not_true_eq_false, decide_false,
+    Option.isNone_none, Bool.not_false, Bool.and_self]
   have hddh (a b c : ZMod (F.order desc)) :
       (bhDDHDistinguisher F C₀ Z z κ desc (a • g) (b • g)
         (if useRand then c • g else (a * b) • g)).eval =
       (closeEval ((bhDDHMachine F desc ∅ (a • g) (b • g)
         (if useRand then c • g else (a * b) • g)).runFrom (Z κ z) {})).map
         (fun x => if x.2.aborted then false else x.1) := by
-    simp only [bhDDHDistinguisher, hc0, decide_false, ne_eq, not_true_eq_false]
-    exact (closeEval_bind _ _).trans (PMF.bind_congr_on_support _ _ _ fun _ _ => closeEval_pure _)
-  cases useRand with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame,
-      Game.withSetup_pure, eval_ddhRealExperiment]
+    uc_norm [bhDDHDistinguisher, hc0, ↓reduceIte, PMF.map]
+  cases useRand <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame_eq,
+      PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
+      eval_ddhRandomExperiment] <;>
     refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-    refine (PMF.bind_congr_on_support _ _ _ fun c _ => ?_).trans (PMF.bind_const _ _)
-    exact (pre_not_early_eq_ddh F desc a b c false (Z κ z)).trans (hddh a b c).symm
-  | true =>
-    simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,
-      eval_ddhRandomExperiment]
-    refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ =>
-      PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-    exact (pre_not_early_eq_ddh F desc a b c true (Z κ z)).trans (hddh a b c).symm
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hddh
+    exact (PMF.bind_congr_on_support _ _ _ fun c _ =>
+      (pre_not_early_eq_ddh F desc a b c false (Z κ z)).trans (hddh a b c).symm).trans
+      (PMF.bind_const _ _)
+  · exact PMF.bind_congr_on_support _ _ _ fun c _ =>
+      (pre_not_early_eq_ddh F desc a b c true (Z κ z)).trans (hddh a b c).symm
 
 /-- Concrete zero-slack DDH hop showing that the distinguishing advantage between
-`bhMidMachine false` and `bhMidMachine true` is at most `bhDDHDistinguisher`. -/
-private theorem advantage_bhMid_false_true_le_ddh (F : DecodablePrimeOrderGroupFamily)
+`bhMidMachine false` and `bhMidMachine true` under sampled auxiliary input `draw` is at most
+`bhDDHDistinguisherSampled`. -/
+private theorem advantage_bhMid_false_true_sampled_le_ddh (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))
     (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
       (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
-    (κ : ℕ) (z : List Bool) :
-    Game.advantage ((bhMidMachine F (d κ) (C₀ κ) false).run (Z κ z)).eval
-      ((bhMidMachine F (d κ) (C₀ κ) true).run (Z κ z)).eval ≤
-      Game.advantage (F.ddhRealGame (fun n => PMF.pure (d n)) (bhDDHDistinguisher F C₀ Z z) κ)
-        (F.ddhRandomGame (fun n => PMF.pure (d n)) (bhDDHDistinguisher F C₀ Z z) κ) := by
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+      ((draw κ).eval.bind fun z => ((bhMidMachine F (d κ) (C₀ κ) false).run (Z κ z)).eval)
+      ((draw κ).eval.bind fun z => ((bhMidMachine F (d κ) (C₀ κ) true).run (Z κ z)).eval) ≤
+      Game.advantage
+        (F.ddhRealGame (fun n => PMF.pure (d n)) (bhDDHDistinguisherSampled F C₀ Z draw) κ)
+        (F.ddhRandomGame (fun n => PMF.pure (d n)) (bhDDHDistinguisherSampled F C₀ Z draw) κ) := by
   by_cases hc0 : C₀ κ = ∅
   · rw [hc0]
-    have hrun (u : Bool) : ((bhMidMachine F (d κ) ∅ u).run (Z κ z)).eval =
-        ((closeEval ((bhMidMachine F (d κ) ∅ u).runFrom (Z κ z) (bhMidInit ∅))).map
-          fun x => (x.1, x.2.earlyCorrupt)).map Prod.fst := by
+    let μ (u : Bool) : PMF (Bool × Bool) :=
+      (draw κ).eval.bind fun z =>
+        (closeEval ((bhMidMachine F (d κ) ∅ u).runFrom (Z κ z) (bhMidInit ∅))).map
+          fun x => (x.1, x.2.earlyCorrupt)
+    have hrun (u : Bool) :
+        ((draw κ).eval.bind fun z => ((bhMidMachine F (d κ) ∅ u).run (Z κ z)).eval) =
+          (μ u).map Prod.fst := by
+      rw [PMF.map_bind]
+      refine PMF.bind_congr_on_support _ _ _ fun z _ => ?_
       change closeEval ((bhMidMachine F (d κ) ∅ u).link (Z κ z)) = _
-      simp only [Machine.link, bhMidMachine, closeEval_bind, closeEval_sample, ProbComp.eval_pure,
-        PMF.pure_bind, closeEval_map, PMF.map_comp]; rfl
-    rw [hrun false, hrun true,
-      advantage_fst_eq_of_snd_true_eq (bhMid_early_true_eq F (d κ) (Z κ z))]
-    simp only [PMF.map_comp]
-    have hf := mid_abort_eq_ddh F d C₀ Z κ z hc0 false
-    have ht := mid_abort_eq_ddh F d C₀ Z κ z hc0 true
-    simp only [Bool.false_eq_true, ↓reduceIte] at hf ht
-    exact le_of_eq (congrArg₂ Game.advantage hf ht)
-  · rw [bhMid_nonempty_eq F (d κ) (C₀ κ) hc0 (Z κ z), Game.advantage_self]
+      uc_norm [Machine.link, bhMidMachine]
+    have htrue : μ false (true, true) = μ true (true, true) := by
+      simp only [μ, PMF.bind_apply]
+      exact tsum_congr fun z => congrArg _ (bhMid_early_true_eq F (d κ) (Z κ z))
+    have hmap (u : Bool) :
+        (μ u).map (fun x => if x.2 then false else x.1) =
+          if u then
+            F.ddhRandomGame (fun n => PMF.pure (d n)) (bhDDHDistinguisherSampled F C₀ Z draw) κ
+          else
+            F.ddhRealGame (fun n => PMF.pure (d n)) (bhDDHDistinguisherSampled F C₀ Z draw) κ := by
+      rw [PMF.map_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun z _ =>
+        (PMF.map_comp _ _ _).trans (mid_abort_eq_ddh F d C₀ Z κ z hc0 u)).trans ?_
+      cases u <;>
+        (simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame_eq,
+          PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
+          eval_ddhRandomExperiment, bhDDHDistinguisherSampled, ProbComp.eval_bind]
+         pmf_swap)
+    rw [hrun false, hrun true, advantage_fst_eq_of_snd_true_eq htrue, hmap false, hmap true]
+    simp only [Bool.false_eq_true, ↓reduceIte, le_rfl]
+  · rw [PMF.bind_congr_on_support _ _ _ fun z _ => bhMid_nonempty_eq F (d κ) (C₀ κ) hc0 (Z κ z),
+      Game.advantage_self]
     exact zero_le
+
+/-- Original result in this library's model: concrete zero-slack DDH hybrid bound under sampled
+auxiliary input `draw`, showing that replacing the Diffie–Hellman shared key in the real adaptive
+execution of `bhOTPChannel F d` (against `adaptiveDummyAdversary C₀`) by an independent uniform
+group element (`bhMidMachine ... true`) changes the environment's output probability by at most
+the concrete DDH advantage of `bhDDHDistinguisherSampled F C₀ Z draw`. -/
+theorem advantage_bhReal_bhMid_true_sampled_le_ddh (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))
+    (Z : AdaptiveEnvironment 2 SmtInput (List Bool)
+      (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView))
+    (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    Game.advantage
+        ((draw κ).eval.bind fun z =>
+          (adaptiveExec .adaptive (bhOTPChannel F d)
+            (adaptiveDummyAdversary C₀ BHNetQ BHNetR) Z κ z).eval)
+        ((draw κ).eval.bind fun z =>
+          ((bhMidMachine F (d κ) (C₀ κ) true).run (Z κ z)).eval) ≤
+      Game.advantage
+        (F.ddhRealGame (fun n => PMF.pure (d n)) (bhDDHDistinguisherSampled F C₀ Z draw) κ)
+        (F.ddhRandomGame (fun n => PMF.pure (d n)) (bhDDHDistinguisherSampled F C₀ Z draw) κ) := by
+  have heq : ((draw κ).eval.bind fun z =>
+      (adaptiveExec .adaptive (bhOTPChannel F d)
+        (adaptiveDummyAdversary C₀ BHNetQ BHNetR) Z κ z).eval) =
+      (draw κ).eval.bind fun z => ((bhMidMachine F (d κ) (C₀ κ) false).run (Z κ z)).eval :=
+    PMF.bind_congr_on_support _ _ _ fun z _ => eval_bhReal_eq_bhMid_false F d C₀ Z κ z
+  rw [heq]
+  exact advantage_bhMid_false_true_sampled_le_ddh F d C₀ Z draw κ
 
 /-- Original result in this library's model: concrete zero-slack DDH hybrid bound showing that
 replacing the Diffie–Hellman shared key in the real adaptive execution of `bhOTPChannel F d`
@@ -857,7 +898,9 @@ theorem advantage_bhReal_bhMid_true_le_ddh (F : DecodablePrimeOrderGroupFamily) 
         ((bhMidMachine F (d κ) (C₀ κ) true).run (Z κ z)).eval ≤
       Game.advantage (F.ddhRealGame (fun n => PMF.pure (d n)) (bhDDHDistinguisher F C₀ Z z) κ)
         (F.ddhRandomGame (fun n => PMF.pure (d n)) (bhDDHDistinguisher F C₀ Z z) κ) := by
-  rw [eval_bhReal_eq_bhMid_false F d C₀ Z κ z]
-  exact advantage_bhMid_false_true_le_ddh F d C₀ Z κ z
+  have h := advantage_bhReal_bhMid_true_sampled_le_ddh F d C₀ Z (fun _ => pure z) κ
+  simpa only [ProbComp.eval_pure, PMF.pure_bind, PrimeOrderGroupFamily.ddhRealGame_eq,
+    PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
+    eval_ddhRandomExperiment, bhDDHDistinguisherSampled, ProbComp.eval_bind] using h
 
 end Cslib.Crypto.Protocols.UC

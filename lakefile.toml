@@ -1,6 +1,6 @@
 name = "cslib-frontier"
 version = "0.2.0"
-defaultTargets = ["CslibFrontier", "CslibFrontierResults"]
+defaultTargets = ["CslibFrontier"]
 testDriver = "CslibFrontierTests"
 lintDriver = "batteries/runLinter"
 # Share build outputs between local checkouts (worktrees, agent sandboxes) through Lake's
@@ -37,13 +37,28 @@ autoImplicit = false
 [[require]]
 name = "cslib"
 git = "https://github.com/leanprover/cslib"
-rev = "25276c4f91decbefca686493af028a1319b293a0"
+rev = "563b555c8d96cd552e9943adf7bf560801c12603"
 
+# Built from a `.submodules` glob (matching `CslibFrontierResults` and `CslibFrontierTests`)
+# so concurrent PRs adding modules under `CslibFrontier/` never collide on a checked-in
+# root barrel (#13909 Stage 2b). Whole-library `batteries/runLinter` runs via
+# `scripts/run_linter.py` (using an ephemeral out-of-tree `.olean`), `mathlib/lint-style` runs
+# via `scripts/lint_style.py`, and `doc-gen4` generates `docbuild/.lake/generated/CslibFrontierDoc.lean`.
 [[lean_lib]]
 name = "CslibFrontier"
+roots = []
+globs = ["CslibFrontier.+"]
 
+# Built from a `.submodules` glob (matching `CslibFrontierTests`) so concurrent PRs adding
+# `CslibFrontierResults/Entries/*.lean` topic files never collide on a checked-in root barrel.
+# Excluded from `defaultTargets` so bare `lake lint` does not expand all declaration-free entry
+# modules sequentially; CI, `scripts/full_check.py`, `daily-lint.yml`, `docs.yml`, `publish.py`,
+# and `mathlib_canary.py` build `CslibFrontierResults` explicitly, and `lake lint` steps plus
+# `scripts/quick_check.py` lint `CslibFrontierResults.Registry` explicitly.
 [[lean_lib]]
 name = "CslibFrontierResults"
+roots = []
+globs = ["CslibFrontierResults.+"]
 leanOptions = {weak.linter.style.header = false}
 allowNonModules = true
 
@@ -55,38 +70,6 @@ leanOptions = {weak.linter.style.header = false}
 # The test files do not use the module system, but they import Mathlib, whose package sets
 # `requiresModuleSystem`.
 allowNonModules = true
-
-# The tests that read committed KiCad exports with `include_str`. Lake does not track those files
-# by itself, so the library `needs` them: editing one rebuilds this small library (and
-# `CslibFrontierTests.KiCad`, which imports it so that `lake test` checks it), not every test.
-[[lean_lib]]
-name = "CslibFrontierKiCadTests"
-roots = []
-globs = ["CslibFrontierKiCadTests.+"]
-leanOptions = {weak.linter.style.header = false}
-allowNonModules = true
-needs = ["@/kicadRc2Cir", "@/kicadRc2Lib", "@/kicadTinySpice", "@/kicadTinyLib"]
-
-# The KiCad exports read by `CslibFrontierKiCadTests/NetlistSubckt.lean`.
-[[input_file]]
-name = "kicadRc2Cir"
-path = "CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.cir"
-text = true
-
-[[input_file]]
-name = "kicadRc2Lib"
-path = "CslibFrontierKiCadTests/Data/KiCad/rc2/rcstage.lib"
-text = true
-
-[[input_file]]
-name = "kicadTinySpice"
-path = "CslibFrontierKiCadTests/Data/KiCad/tiny/tiny.spice"
-text = true
-
-[[input_file]]
-name = "kicadTinyLib"
-path = "CslibFrontierKiCadTests/Data/KiCad/tiny/opamp.lib"
-text = true
 
 # Lightweight domain slice targets for contributors and downstream users who want one self-contained
 # area without compiling the full `CslibFrontier` aggregate. None is in `defaultTargets` and none
@@ -172,3 +155,15 @@ supportInterpreter = true
 name = "checkInitImports"
 srcDir = "scripts"
 root = "CheckInitImports"
+
+[[lean_exe]]
+name = "check_axioms"
+srcDir = "scripts"
+root = "CheckAxioms"
+allowNonModules = true
+
+[[lean_exe]]
+name = "frontier_lint"
+srcDir = "scripts"
+root = "FrontierLint"
+allowNonModules = true

@@ -25,6 +25,10 @@ lower bounds.
 namespace CslibFrontierTests.MasterTheorem
 
 open Nat
+open Cslib.ForMathlib.Nat.DivideConquerBound
+  (le_mul_rpow isBigO_rpow isBigO_pow_mul_log isBigO_pow isBigO_of_regular)
+open Cslib.ForMathlib.Nat.DivideConquerEq
+  (isTheta_rpow isTheta_pow_mul_log isTheta_of_regular isTheta_pow)
 
 /-! ### Merge sort: case 2 -/
 
@@ -51,7 +55,7 @@ example (n : ℕ) (hn : n ≠ 0) :
 
 example : (fun n => (Cslib.Query.mergeSortCountBound n : ℝ)) =O[Filter.atTop]
     fun n => (n : ℝ) ^ 1 * Real.log n :=
-  mergeSort_bound.isBigO_pow_mul_log (by norm_num) le_rfl (by norm_num)
+  isBigO_pow_mul_log mergeSort_bound (by norm_num) (by norm_num)
 
 /-! ### Karatsuba: case 1 with `d = 0` -/
 
@@ -78,7 +82,7 @@ example (n : ℕ) : Cslib.Query.Karatsuba.mulCount n ≤ 3 ^ clog 2 n := by
 
 example : (fun n => (Cslib.Query.Karatsuba.mulCount n : ℝ)) =O[Filter.atTop]
     fun n => (n : ℝ) ^ Real.logb 2 3 := by
-  simpa using mulCount_bound.isBigO_rpow (by norm_num) le_rfl (by norm_num)
+  simpa using isBigO_rpow mulCount_bound (by norm_num) (by norm_num)
 
 example : (fun n => (Cslib.Query.Karatsuba.mulCount n : ℝ)) =Θ[Filter.atTop]
     fun n => (n : ℝ) ^ Real.logb 2 3 :=
@@ -115,12 +119,12 @@ example (n : ℕ) : 3 * strassenT n ≤ 7 * 7 ^ clog 2 n := by
 /-- `T(n) ≤ (7/3) · 7 · n ^ log₂ 7` for `n ≠ 0`. -/
 example (n : ℕ) (hn : n ≠ 0) :
     (strassenT n : ℝ) ≤ (1 + 4 / 3) * 7 * (n : ℝ) ^ Real.logb 2 7 := by
-  have := strassenT_bound.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn
+  have := le_mul_rpow strassenT_bound (by norm_num) le_rfl (by norm_num) hn
   norm_num at this ⊢
   linarith
 
 example : (fun n => (strassenT n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ Real.logb 2 7 :=
-  strassenT_eq.isTheta_rpow (by norm_num) (by norm_num) le_rfl (by norm_num)
+  isTheta_rpow strassenT_eq (by norm_num) (by norm_num) le_rfl (by norm_num)
 
 /-! ### Binary search and `n log n` floor recurrence: case 2 (`Θ`) -/
 
@@ -147,7 +151,7 @@ example (n : ℕ) (hn : n ≠ 0) : bsT n ≤ clog 2 n := by
 
 /-- Case 2 `Θ` works with `a = 1`, `b = 2`, `d = 0`, and `Tmin = 0`. -/
 example : (fun n => (bsT n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ 0 * Real.log n :=
-  bsT_eq.isTheta_pow_mul_log (by norm_num) le_rfl le_rfl (by norm_num)
+  isTheta_pow_mul_log bsT_eq (by norm_num) le_rfl le_rfl (by norm_num)
 
 /-- Floor recurrence `T(n) = 2 T(⌊n/2⌋) + n`, `T(0) = T(1) = 0`, exercising
 `DivideConquerEq.of_div` and case 2 `Θ(n log n)`. -/
@@ -166,7 +170,7 @@ theorem nlognT_eq : DivideConquerEq nlognT 2 2 1 0 0 fun n => 1 * n ^ 1 :=
       rw [nlognT, pow_one, one_mul])
 
 example : (fun n => (nlognT n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ 1 * Real.log n :=
-  nlognT_eq.isTheta_pow_mul_log (by norm_num) le_rfl le_rfl (by norm_num)
+  isTheta_pow_mul_log nlognT_eq (by norm_num) le_rfl le_rfl (by norm_num)
 
 /-! ### Base `3`: case 3 polynomial (`Θ`) -/
 
@@ -195,11 +199,17 @@ example (n : ℕ) (hn : n ≠ 0) : t3 n ≤ 12 * n := by
   omega
 
 example : (fun n => (t3 n : ℝ)) =O[Filter.atTop] fun n => (n : ℝ) ^ 1 :=
-  t3_bound.isBigO_pow (by norm_num) (by norm_num) le_rfl (by norm_num)
+  isBigO_pow t3_bound (by norm_num) (by norm_num)
+
+/-- Case 3 `IsBigO` also handles `a = 0` and `n₀ = 0`. -/
+example : (fun n => ((n ^ 2 : ℕ) : ℝ)) =O[Filter.atTop] fun n => (n : ℝ) ^ 2 := by
+  have h : DivideConquerBound (fun n => n ^ 2) 0 2 0 0 fun n => 1 * n ^ 2 :=
+    ⟨fun n hn => by simp [Nat.le_zero.mp hn], fun n _ _ _ => by simp⟩
+  exact isBigO_pow h (by norm_num) (by norm_num)
 
 /-- Case 3 `Θ` does not require `b ≤ n₀ + 1`: here `b = 3` and `n₀ = 1`. -/
 example : (fun n => (t3 n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ 1 :=
-  t3_eq.isTheta_pow (by norm_num) le_rfl (by norm_num)
+  isTheta_pow t3_eq (by norm_num) le_rfl (by norm_num)
 
 /-! ### Case 3 under the general regularity condition (non-polynomial driving terms) -/
 
@@ -237,7 +247,7 @@ example {n : ℕ} (hn : 1 < n) :
 /-- `T(n) = Θ(n (⌊log₂ n⌋ + 1))` by general case 3 regularity. -/
 example : (fun n => (regNLogN n : ℝ)) =Θ[Filter.atTop]
     fun n => ((n * (Nat.log 2 n + 1) : ℕ) : ℝ) := by
-  refine regNLogN_eq.isTheta_of_regular (by norm_num) regNLogN_reg.mono ⟨1, by decide⟩
+  refine isTheta_of_regular regNLogN_eq (by norm_num) regNLogN_reg.mono ⟨1, by decide⟩
     (c := 1 / 2) (by norm_num) ?_
   filter_upwards [Filter.eventually_gt_atTop 1] with n hn
   have h := regNLogN_reg.step n hn
@@ -265,7 +275,7 @@ theorem regSqLogN_eq :
 /-- `T(n) = Θ(n² (⌊log₂ n⌋ + 1))` with `a = 2`, `b = 2` by general case 3 regularity. -/
 example : (fun n => (regSqLogN n : ℝ)) =Θ[Filter.atTop]
     fun n => ((n ^ 2 * (Nat.log 2 n + 1) : ℕ) : ℝ) := by
-  refine regSqLogN_eq.isTheta_of_regular (by norm_num)
+  refine isTheta_of_regular regSqLogN_eq (by norm_num)
     (fun x y hxy => Nat.mul_le_mul (Nat.pow_le_pow_left hxy 2)
       (Nat.add_le_add_right (Nat.log_mono_right hxy) 1))
     ⟨1, by decide⟩ (c := 1 / 2) (by norm_num) ?_
@@ -299,7 +309,7 @@ theorem regExp_eq : DivideConquerEq regExp 1 2 1 2 2 fun n => 2 ^ n :=
       rw [regExp, one_mul, show k + 2 + 2 - 1 = k + 3 by omega])
 
 example : (fun n => (regExp n : ℝ)) =Θ[Filter.atTop] fun n => ((2 ^ n : ℕ) : ℝ) := by
-  refine regExp_eq.isTheta_of_regular (by norm_num)
+  refine isTheta_of_regular regExp_eq (by norm_num)
     (fun _ _ h => Nat.pow_le_pow_right (by norm_num) h) ⟨0, by decide⟩ (c := 1 / 2) (by norm_num) ?_
   filter_upwards [Filter.eventually_gt_atTop 1] with n hn
   have hnat : 2 * 2 ^ (n / 2) ≤ 2 ^ n := by
@@ -326,7 +336,7 @@ theorem regShifted_eq : DivideConquerEq regShifted 2 2 1 36 36 fun n => (n + 5) 
       rw [regShifted])
 
 example : (fun n => (regShifted n : ℝ)) =Θ[Filter.atTop] fun n => (((n + 5) ^ 2 : ℕ) : ℝ) := by
-  refine regShifted_eq.isTheta_of_regular (by norm_num)
+  refine isTheta_of_regular regShifted_eq (by norm_num)
     (fun _ _ h => Nat.pow_le_pow_left (by omega) 2) ⟨0, by decide⟩ (c := 3 / 4) (by norm_num) ?_
   filter_upwards [Filter.eventually_ge_atTop 40] with n hn
   have h1 : 8 * (n / 2 + 5) ^ 2 ≤ 3 * (n + 5) ^ 2 := by
@@ -338,11 +348,11 @@ example : (fun n => (regShifted n : ℝ)) =Θ[Filter.atTop] fun n => (((n + 5) ^
   push_cast at h2 ⊢
   linarith
 
-/-- Boundary `a = 0` in `DivideConquerBound.isBigO_of_regular`. -/
+/-- Boundary `a = 0` in `Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_of_regular`. -/
 example : (fun n => ((n + 1 : ℕ) : ℝ)) =O[Filter.atTop] fun n => ((n + 1 : ℕ) : ℝ) := by
   have hb : DivideConquerBound (fun n => n + 1) 0 2 1 2 fun n => n + 1 :=
     ⟨fun _ _ => by omega, fun _ _ _ _ => by simp⟩
-  exact hb.isBigO_of_regular (by norm_num) (fun _ _ h => Nat.add_le_add_right h 1) ⟨0, by decide⟩
+  exact isBigO_of_regular hb (by norm_num) (fun _ _ h => Nat.add_le_add_right h 1) ⟨0, by decide⟩
     (c := 1 / 2) (by norm_num)
     (Filter.Eventually.of_forall fun n => by simp only [Nat.cast_zero, zero_mul]; positivity)
 
@@ -383,6 +393,51 @@ example : DivideConquerLower t3Zero 2 3 1 1 (fun _ => 0) ∧ t3Zero 2 = 0 := by
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 2 := ⟨n - 2, by omega⟩
   rw [t3Zero, add_zero]
   exact Nat.mul_le_mul_left 2 (hS ((k + 2) / 3) le_rfl (by omega))
+
+/-- Witness for the `f (n₀ + 1) = 0` regime of `sub_mul_le_of_regular`:
+`f n = if n ≤ 2 then 0 else n²` satisfies `RegularityCondition f 2 2 1 1 2` with `f (1 + 1) = 0`,
+so the bound at `n₀ = 1` trivializes; raising `n₀` to `2` makes `f (2 + 1) = 9 > 0` and recovers
+an explicit bound for `n > 2`. -/
+def regZeroAtTwo : ℕ → ℕ
+  | 0 => 0
+  | 1 => 1
+  | 2 => 2
+  | n + 3 => 2 * regZeroAtTwo ((n + 3) / 2) + (n + 3) ^ 2
+termination_by n => n
+
+example :
+    let f : ℕ → ℕ := fun n => if n ≤ 2 then 0 else n ^ 2
+    RegularityCondition f 2 2 1 1 2 ∧ f (1 + 1) = 0 ∧
+      ∀ n > 2, 9 * regZeroAtTwo n ≤ 53 * n ^ 2 := by
+  intro f
+  have hmono : Monotone f := fun x y hxy => by
+    dsimp only [f]
+    split_ifs <;> try omega
+    exact Nat.pow_le_pow_left hxy 2
+  have hreg : RegularityCondition f 2 2 1 1 2 := by
+    refine ⟨by norm_num, hmono, fun n _ => ?_⟩
+    dsimp only [f]
+    split_ifs with h1 h2
+    · simp
+    · simp
+    · omega
+    · have hdiv : 2 * (n / 2) ≤ n := by omega
+      calc 2 * 2 * (n / 2) ^ 2 = (2 * (n / 2)) ^ 2 := by ring
+        _ ≤ n ^ 2 := Nat.pow_le_pow_left hdiv 2
+        _ = 1 * n ^ 2 := by ring
+  refine ⟨hreg, rfl, fun n hn => ?_⟩
+  have hbound2 : DivideConquerBound regZeroAtTwo 2 2 2 2 f := by
+    refine ⟨fun m hm => ?_, fun m hm S hS => ?_⟩
+    · rcases (by omega : m = 0 ∨ m = 1 ∨ m = 2) with rfl | rfl | rfl <;> simp [regZeroAtTwo]
+    · obtain ⟨k, rfl⟩ : ∃ k, m = k + 3 := ⟨m - 3, by omega⟩
+      rw [regZeroAtTwo, show f (k + 3) = (k + 3) ^ 2 from ite_eq_right (by omega)]
+      exact Nat.add_le_add_right
+        (Nat.mul_le_mul_left 2 (hS ((k + 3) / 2) (by omega))) _
+  have hreg2 : RegularityCondition f 2 2 2 1 2 :=
+    ⟨hreg.lt, hreg.mono, fun m hm => hreg.step m (by omega)⟩
+  have h := hbound2.sub_mul_le_of_regular hreg2 (by norm_num) (by norm_num) (by norm_num) hn
+  rw [show f (2 + 1) = 9 by decide, show f n = n ^ 2 from ite_eq_right (by omega)] at h
+  omega
 
 /-! ### Supporting lemmas -/
 

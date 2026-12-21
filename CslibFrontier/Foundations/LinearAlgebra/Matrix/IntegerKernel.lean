@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 public import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bounded integer kernel vectors
@@ -100,8 +100,7 @@ theorem exists_int_mulVec_eq_zero_of_not_injective {m n : Type*} [Fintype m] [Fi
     rw [Fintype.sum_eq_add_sum_subtype_ne _ j₀, show c j₀ = d from dite_eq_left rfl,
       Finset.sum_congr rfl fun (j : n') _ => by
         rw [show c j.val = p' j - d from dite_eq_right j.property]]
-    simp only [mul_sub, Finset.sum_sub_distrib, hAp_i, ← Finset.sum_mul]
-    ring
+    sum_ring [mul_sub, Finset.sum_sub_distrib, hAp_i, mul_add, mul_comm d]
   · intro j
     rcases eq_or_ne j j₀ with rfl | hj
     · simpa only [c, ↓reduceDIte, abs_of_pos hd_pos] using hd_le.trans hbound

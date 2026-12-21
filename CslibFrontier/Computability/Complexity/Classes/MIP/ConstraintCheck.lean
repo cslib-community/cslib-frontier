@@ -113,7 +113,7 @@ private theorem probability_three_errors {α β γ : Type} (a : PMF α) (b : PMF
 
 /-- Run the three local corrections, then compare the claimed value with the constraint. -/
 def verifyConstraint (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : List ℕ) (claim : ℕ)
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ)) : WordOracleComp Unit Bool := do
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ)) : FunctionOracleComp Unit Bool := do
   let x ← read 0
   let y ← read 1
   (fun z' => checkConstraintClaim p Q gates r z signs claim ![x, y, z']) <$> read 2
@@ -122,7 +122,7 @@ def verifyConstraint (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : Li
 local correction calls have strict polynomial-time implementations. -/
 theorem isOraclePPTOn_verifyConstraint {α : Type} {enc : α ↪ List Bool}
     {p Q claim : α → ℕ} {gates : α → List (Op × List ℕ)} {r z signs : α → List ℕ}
-    {read : α → Fin 3 → WordOracleComp Unit (Option ℕ)} (hp : ComputableInPolyTime p enc encNat)
+    {read : α → Fin 3 → FunctionOracleComp Unit (Option ℕ)} (hp : ComputableInPolyTime p enc encNat)
     (hQ : ComputableInPolyTime Q enc encNat)
     (hgates : ComputableInPolyTime gates enc (encList encGate))
     (hr : ComputableInPolyTime r enc (encList encNat))
@@ -139,7 +139,7 @@ theorem isOraclePPTOn_verifyConstraint {α : Type} {enc : α ↪ List Bool}
 
 private theorem run_verifyConstraint (π : List Bool → Bool)
     (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : List ℕ) (claim : ℕ)
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ)) :
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ)) :
     let law (j : Fin 3) := ((Prover.ofProof π).run (read j) ()).map Prod.fst
     ((Prover.ofProof π).run (verifyConstraint p Q gates r z signs claim read) ()).map Prod.fst =
       (law 0).bind fun x => (law 1).bind fun y =>
@@ -158,7 +158,7 @@ theorem acceptProb_verifyConstraint_of_wrong_claim (π : List Bool → Bool)
     {p Q L : ℕ} [NeZero p] (c : Circuit signature Q (3 * (L + 1)))
     (A : MvPolynomial (Fin L) (ZMod p)) (r z : Fin (Q + c.size) → ZMod p) (claim : ℕ)
     (hclaim : MvPolynomial.eval z (tableauConstraintPoly c A r) ≠ (claim : ZMod p))
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ)) (error : ENNReal)
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ)) (error : ENNReal)
     (hread : ∀ j : Fin 3, (((Prover.ofProof π).run (read j) ()).map Prod.fst).toOuterMeasure
       {o | ∃ y, o = some y ∧ y ≠ (MvPolynomial.eval (literalPoint c z j) A).val}
         ≤ error) :
@@ -205,7 +205,7 @@ final comparison, including when the encoded claim is not the canonical represen
 theorem run_verifyConstraint_of_correct (π : List Bool → Bool) {p Q L : ℕ} [NeZero p]
     (c : Circuit signature Q (3 * (L + 1))) (A : MvPolynomial (Fin L) (ZMod p))
     (r z : Fin (Q + c.size) → ZMod p) (claim : ℕ)
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ))
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ))
     (hread : ∀ j : Fin 3, (Prover.ofProof π).run (read j) () = PMF.pure
       (some (MvPolynomial.eval (literalPoint c z j) A).val, ())) :
     (Prover.ofProof π).run (verifyConstraint p Q c.code.1 (List.ofFn fun i => (r i).val)

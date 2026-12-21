@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.FairDivision.Basic
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FinCases
@@ -469,12 +470,9 @@ noncomputable def evenPazQ (n : ℕ) :
 private theorem clog_half_le_pred {m : ℕ} (hm : 2 ≤ m) :
     Nat.clog 2 (m / 2) ≤ Nat.clog 2 m - 1 ∧
       Nat.clog 2 (m - m / 2) ≤ Nat.clog 2 m - 1 := by
-  have hr_pos : 1 ≤ Nat.clog 2 m := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog Nat.one_lt_two m
-  have hexp : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hr_pos]
-  exact ⟨(Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by omega),
-    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by omega)⟩
+  have h1 : 1 ≤ Nat.clog 2 m := by nat_log
+  have h2 : m ≤ 2 * 2 ^ (Nat.clog 2 m - 1) := by nat_log
+  exact ⟨by nat_log, by nat_log⟩
 
 private theorem countQueries_evenPazAux_le (n : ℕ)
     (oracle : {ι : Type} → RWQuery (Fin n) ι → ι) :

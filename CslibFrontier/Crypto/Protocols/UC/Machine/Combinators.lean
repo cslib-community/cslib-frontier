@@ -31,6 +31,8 @@ evaluation, `liftRightProgram` transport, and sample-pulling corollaries of
 * `Cslib.Crypto.Protocols.UC.Machine.eval_run_of_init_pure`,
   `Cslib.Crypto.Protocols.UC.Machine.eval_run_sample_bind`: closed `Machine.run` evaluation under
   deterministic initialization and leading private samples.
+* `Cslib.Crypto.Protocols.UC.Machine.count_le_of_mem_support_closeEval_runFrom`: a counter that
+  each activation raises by at most `1` grows by at most the call budget of the program.
 -/
 
 public section
@@ -110,5 +112,34 @@ theorem eval_run_sample_bind (M : Machine OracleSpec.empty E) (p : ProbComp α)
       p.eval.bind fun a => (M.run (k a)).eval := by
   simp only [eval_run_eq_bind_closeEval, closeEval_runFrom_sample_bind, PMF.map_bind]
   exact PMF.bind_comm _ _ _
+
+/-! ### A counter bounded by the call budget -/
+
+/-- If every activation of `M` raises `count` by at most `1`, then running a program of call
+budget `b` from `s` raises it by at most `b`: every reachable final state `s'` satisfies
+`count s' ≤ count s + b`. -/
+theorem count_le_of_mem_support_closeEval_runFrom (M : Machine OracleSpec.empty E)
+    (count : M.State → ℕ)
+    (hstep : ∀ q s r s',
+      (r, s') ∈ (closeEval ((M.handle q).run s)).support → count s' ≤ count s + 1)
+    (prog : ProbOracleComp E α) {b : ℕ} (hb : OracleComp.IsQueryBounded prog b)
+    (s : M.State) {a : α} {s' : M.State}
+    (hx : (a, s') ∈ (closeEval (M.runFrom prog s)).support) :
+    count s' ≤ count s + b := by
+  induction prog using OracleComp.induction generalizing s b with
+  | pure x =>
+    rcases mem_support_closeEval_pure.mp hx with ⟨rfl, rfl⟩
+    exact Nat.le_add_right _ _
+  | query_bind q _ ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind] at hb hx
+    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
+    rcases q with k | q
+    · erw [runFrom_bind, runFrom_query_inl, bind_map_left] at hx
+      obtain ⟨y, _, hx'⟩ := mem_support_closeEval_bind.mp hx
+      exact (ih y (hcont y) s hx').trans (by omega)
+    · erw [runFrom_bind, runFrom_query] at hx
+      obtain ⟨⟨r, s₁⟩, hs₁, hs₂⟩ := mem_support_closeEval_bind.mp hx
+      have h1 := hstep q s r s₁ hs₁
+      exact (ih r (hcont r) s₁ hs₂).trans (by omega)
 
 end Cslib.Crypto.Protocols.UC.Machine

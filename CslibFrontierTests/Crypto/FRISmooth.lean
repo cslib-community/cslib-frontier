@@ -14,8 +14,8 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete Nonvacuous Tests for Smooth `2^{sᵢ}`-to-1 FRI & Batched FRI Protocol
 
-Exercises all smooth folding, protocol, completeness, BCS composition, query-accounting, and
-binary-equivalence APIs added across `Folding.lean`, `Protocol.lean`, and `BatchProtocol.lean`
+Exercises all smooth folding, protocol, completeness, BCS composition, and query-accounting
+APIs across `Folding.lean`, `Protocol.lean`, and `BatchProtocol.lean`
 from an ordinary `module` client (no `import all`), over `ZMod 257` on a `32`-point multiplicative
 coset (`d = 5`, `ω = 15` primitive `32`-nd root of unity since `15 ^ 16 ≡ -1 (mod 257)`,
 `kFinal = 1`, `dim 0 = 16`, rate `ρ = 1 / 2`, `q = 6`):
@@ -44,10 +44,6 @@ coset (`d = 5`, `ω = 15` primitive `32`-nd root of unity since `15 ^ 16 ≡ -1 
    shared code-parameterized language / ceiling / floor threshold bridges
    (`mem_friBatchProximityLang_zero_iff`, `friBatchCorrAgreeLang_eq_proximityLang`,
    `friBatchCeilThreshold_bounds`, `friBatchFloorThreshold_bounds`).
-5. **Exact binary equivalence (`FRIParams.toSmooth`):**
-   Verifies `friIOP params257 = friSmoothIOP params257.toSmooth`,
-   `friBatchIOP params257 2 = friSmoothBatchIOP params257.toSmooth 2`, and exact malformed-list
-   agreement `friDecide params257 ... = friSmoothDecide params257.toSmooth ...`.
 -/
 
 namespace CslibFrontierTests.Crypto.FRISmooth
@@ -745,24 +741,5 @@ example :
       (B : ℝ) / (2 ^ 5 : ℝ) ≤ (3 / 4 : ℝ) ∧ (e : ℝ) / (2 ^ 5 : ℝ) < 1 - (3 / 4 : ℝ) :=
   friBatchFloorThreshold_bounds params257Fold4x4.initialCode 2 badBatchStmt32
     (by norm_num) (by norm_num)
-
-/-! ### Part 5: Exact Binary Specialization Equivalence (`FRIParams.toSmooth`) -/
-
-example : friIOP params257 = friSmoothIOP params257.toSmooth :=
-  friIOP_eq_friSmoothIOP params257
-
-example : friBatchIOP params257 2 = friSmoothBatchIOP params257.toSmooth 2 :=
-  friBatchIOP_eq_friSmoothBatchIOP params257 2
-
--- Exact agreement on malformed short answer lists (`[]`, `[0]`, `[0, 1]`).
-example (answers : List (ZMod 257)) :
-    friDecide params257 honestWord sampleChals answers =
-      friSmoothDecide params257.toSmooth honestWord sampleChals answers :=
-  rfl
-
-example :
-    friDecide params257 honestWord sampleChals [0, 1] =
-      friSmoothDecide params257.toSmooth honestWord sampleChals [0, 1] :=
-  rfl
 
 end CslibFrontierTests.Crypto.FRISmooth

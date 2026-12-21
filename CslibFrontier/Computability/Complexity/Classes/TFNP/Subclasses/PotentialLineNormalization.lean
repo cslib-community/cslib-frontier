@@ -762,7 +762,7 @@ theorem endOfPotentialLinePromisedRel_mem_FNP
     (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     endOfPotentialLinePromisedRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  exact ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  exact mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1 ∧
       ((S (x.1, P x) ≠ x.2 ∧ x.2 ≠ zeroVertex (n x.1)) ∨ P (x.1, S x) ≠ x.2 ∨
         (x.2 ≠ S x ∧ P (x.1, S x) = x.2 ∧ V (x.1, S x) ≤ V x))), by fun_prop,
@@ -775,7 +775,7 @@ theorem sinkOfPotentialLinePromisedRel_mem_FNP
     (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     sinkOfPotentialLinePromisedRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  exact ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  exact mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1 ∧
       (P (x.1, S x) ≠ x.2 ∨
         (x.2 ≠ S x ∧ P (x.1, S x) = x.2 ∧ V (x.1, S x) ≤ V x))), by fun_prop,

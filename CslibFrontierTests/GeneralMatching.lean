@@ -22,7 +22,8 @@ import Mathlib.Combinatorics.SimpleGraph.Star
 
 namespace CslibFrontierTests.GeneralMatching
 
-open SimpleGraph SimpleGraph.Subgraph
+open SimpleGraph SimpleGraph.Subgraph Cslib.ForMathlib.SimpleGraph
+  Cslib.ForMathlib.SimpleGraph.Subgraph
 
 /-- In a graph with no edges every vertex is its own component, so a finite such graph has at
 least as many odd components as vertices. -/
@@ -57,7 +58,7 @@ def pathWalk : (pathGraph 4).Walk 0 3 :=
   .cons (path_adj 0 1 rfl) (.cons (path_adj 1 2 rfl) (.cons (path_adj 2 3 rfl) .nil))
 
 /-- The path `0 - 1 - 2 - 3` is `{12}`-augmenting. -/
-theorem pathWalk_isAugmentingPath : pathMatching.IsAugmentingPath pathWalk where
+theorem pathWalk_isAugmentingPath : IsAugmentingPath pathMatching pathWalk where
   isPath := by rw [Walk.isPath_def]; decide
   ne := by decide
   start_notMem := by simp [pathMatching]
@@ -70,9 +71,9 @@ theorem pathWalk_isAugmentingPath : pathMatching.IsAugmentingPath pathWalk where
     decide
 
 /-- By Berge's lemma, `{12}` is not a maximum matching of the path. -/
-example : ¬pathMatching.IsMaximumMatching := fun h =>
-  ((IsMatching.subgraphOfAdj _).isMaximumMatching_iff_forall_not_isAugmentingPath.mp h)
-    0 3 pathWalk pathWalk_isAugmentingPath
+example : ¬IsMaximumMatching pathMatching := fun h =>
+  ((IsMatching.isMaximumMatching_iff_forall_not_isAugmentingPath
+    (IsMatching.subgraphOfAdj _)).mp h) 0 3 pathWalk pathWalk_isAugmentingPath
 
 /-- The perfect matching `{01, 23}` of the path. -/
 def pathPerfect : (pathGraph 4).Subgraph where
@@ -92,7 +93,9 @@ theorem pathPerfect_isPerfectMatching : pathPerfect.IsPerfectMatching := by
   decide
 
 /-- `{01, 23}` is a maximum matching of the path: the notion is not vacuous. -/
-example : pathPerfect.IsMaximumMatching := pathPerfect_isPerfectMatching.isMaximumMatching
+example : IsMaximumMatching pathPerfect :=
+  Cslib.ForMathlib.SimpleGraph.Subgraph.IsPerfectMatching.isMaximumMatching
+    pathPerfect_isPerfectMatching
 
 /-! ### The `5`-cycle -/
 
@@ -118,13 +121,13 @@ theorem cycleMatching_isMatching : cycleMatching.IsMatching := by
 
 /-- `U = ∅` certifies that `{01, 23}` is a maximum matching of the `5`-cycle: the cycle has an odd
 component, so `|V(M)| + o(C₅) = 4 + 1 = 5 + |∅|`. -/
-example : cycleMatching.IsMaximumMatching := by
+example : IsMaximumMatching cycleMatching := by
   refine (IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq
     cycleMatching_isMatching).mpr ⟨∅, ?_⟩
   have hverts : cycleMatching.verts.ncard = 4 := by
     rw [cycleMatching, Set.ncard_coe_finset]
     rfl
-  have hle := cycleMatching_isMatching.ncard_verts_add_ncard_oddComponents_le ∅
+  have hle := IsMatching.ncard_verts_add_ncard_oddComponents_le cycleMatching_isMatching ∅
   have hodd := (odd_ncard_oddComponents ((⊤ : (cycleGraph 5).Subgraph).deleteVerts ∅).coe).mpr
     (by rw [card_verts_deleteVerts_top, Set.ncard_empty, Nat.card_eq_fintype_card,
       Fintype.card_fin]; decide)
@@ -140,12 +143,13 @@ def starMatching : (starGraph (0 : Fin 4)).Subgraph :=
 
 /-- `U = {0}` certifies that `{01}` is a maximum matching of the star: deleting the centre leaves
 three isolated vertices, so `|V(M)| + o(G - U) = 2 + 3 = 4 + |U|`. -/
-example : starMatching.IsMaximumMatching := by
+example : IsMaximumMatching starMatching := by
   have hM : starMatching.IsMatching := IsMatching.subgraphOfAdj _
-  refine hM.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq.mpr ⟨{0}, ?_⟩
+  refine (IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq hM).mpr
+    ⟨{0}, ?_⟩
   have hverts : starMatching.verts.ncard = 2 := by
     rw [starMatching, subgraphOfAdj_verts, Set.ncard_pair (by decide)]
-  have hle := hM.ncard_verts_add_ncard_oddComponents_le {0}
+  have hle := IsMatching.ncard_verts_add_ncard_oddComponents_le hM {0}
   have hge := card_le_ncard_oddComponents_of_forall_not_adj
     (H := ((⊤ : (starGraph (0 : Fin 4)).Subgraph).deleteVerts {0}).coe) fun x y hxy => by
       rw [Subgraph.coe_adj, deleteVerts_adj, Subgraph.top_adj, starGraph_adj] at hxy

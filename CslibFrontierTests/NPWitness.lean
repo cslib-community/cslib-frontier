@@ -11,15 +11,9 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 
-/-!
-# NP membership from witness relations
-
-A toy witness relation through the builder with a total decoder (even numbers, witnessed by their
-halves), a toy subset problem through the subset builder (lists with `k` distinct entries),
-malformed and boundary certificates, the verifier of `VertexCover` as a subset verifier, unary
-blocks, and closure under reductions.
--/
+/-! # NP witness, inner-quantifier, and truth-table tests -/
 
 namespace CslibFrontierTests.NPWitness
 
@@ -39,8 +33,9 @@ theorem computableInPolyTime_isHalf :
   fun_prop
 
 /-- Even numbers in unary are verified by framed unary halves, padded to length `2 * n + 1`. -/
-theorem isVerifier_even : IsVerifier encUnary (2 * Polynomial.X + 1)
-    (witnessVerifier Decoder.unary isHalf) {n | ∃ m, m + m = n} :=
+theorem isVerifier_even : ∀ a, a ∈ {n | ∃ m, m + m = n} ↔
+    ∃ w : List Bool, w.length = (2 * Polynomial.X + 1).eval (encUnary a).length ∧
+    (witnessVerifier Decoder.unary isHalf) (a, w) = true :=
   isVerifier_witnessVerifier Decoder.unary isHalf_iff fun _ m h => ⟨m, h, by simp; omega⟩
 
 example : {n | ∃ m, m + m = n} ∈ NP encUnary :=
@@ -106,8 +101,9 @@ def DistinctEntries : Set (List ℕ × ℕ) :=
 /-- Checks that the selected list has `k` entries. -/
 def hasCount (y : (List ℕ × ℕ) × List ℕ) : Bool := decide (y.2.length = y.1.2)
 
-theorem isVerifier_distinctEntries : IsVerifier (encProd (encList encNat) encNat) Polynomial.X
-    (subsetVerifier (fun x => x.1) hasCount) DistinctEntries := by
+theorem isVerifier_distinctEntries : ∀ a, a ∈ DistinctEntries ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval ((encProd (encList encNat) encNat) a).length ∧
+    (subsetVerifier (fun x => x.1) hasCount) (a, w) = true := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l hl _ => ?_
   · have := length_le_length_encList encNat x.1
     simp only [Polynomial.eval_X, length_encProd]
@@ -193,3 +189,66 @@ example : IndependentSet ∈ NP encIndependentSetInstance :=
   polyTimeReducible_IndependentSet_Clique.mem_NP Clique.mem_NP
 
 end CslibFrontierTests.NPWitness
+
+namespace CslibFrontierTests.NPExistsAppend
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-! ### The inner quantifier -/
+
+-- The words whose second bit is `true` once one more bit is appended form a problem in `NP` on
+-- pairs.
+example : {y : List Bool × List Bool | ∃ v : List Bool, v.length = 1 ∧
+    (y.2 ++ v).getD 1 false = true} ∈ NP (encProd encBits encBits) := by
+  have := mem_NP_setOf_exists_append (enc := encBits) (V := fun x => x.2.getD 1 false)
+    (by fun_prop) 1
+  simpa using this
+
+-- A zero-length suffix is also supported; the verifier can ignore both words.
+example : {y : List Bool × List Bool | ∃ v : List Bool, v.length = 0 ∧
+    (fun _ : List Bool × List Bool => true) (y.1, y.2 ++ v) = true} ∈
+      NP (encProd encBits encBits) := by
+  have h := mem_NP_setOf_exists_append (enc := encBits) (V := fun _ => true)
+    (.const true) 0
+  simpa only [Polynomial.eval_zero] using h
+
+end CslibFrontierTests.NPExistsAppend
+
+namespace CslibFrontierTests.NPTruthTable
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-! ### A reduction making two different queries -/
+
+/-- Query `0` asks about the word, every later query about its reversal. -/
+def wordOrReverse (p : List Bool × ℕ) : List Bool := if p.2 = 0 then p.1 else p.1.reverse
+
+theorem computableInPolyTime_wordOrReverse :
+    ComputableInPolyTime wordOrReverse (encProd encBits encUnary) encBits := by
+  unfold wordOrReverse
+  fun_prop
+
+/-- Asking whether both a word and its reversal lie in `B` is a two-query conjunctive
+truth-table reduction to `B`. -/
+theorem polyTimeCTTReducible_and_reverse (B : Set (List Bool)) :
+    PolyTimeCTTReducible encBits encBits {w | w ∈ B ∧ w.reverse ∈ B} B := by
+  refine ⟨fun _ => 2, wordOrReverse, ⟨by fun_prop, computableInPolyTime_wordOrReverse⟩,
+    fun w => ?_⟩
+  simp only [Set.mem_ofPred_eq, wordOrReverse]
+  constructor
+  · rintro ⟨hw, hrev⟩ i hi
+    by_cases h0 : i = 0 <;> simp [h0, hw, hrev]
+  · intro h
+    exact ⟨by simpa using h 0 (by decide), by simpa using h 1 (by decide)⟩
+
+-- NP is closed under this two-query conjunctive reduction.
+example (B : Set (List Bool)) (hB : B ∈ NP encBits) :
+    {w | w ∈ B ∧ w.reverse ∈ B} ∈ NP encBits :=
+  (polyTimeCTTReducible_and_reverse B).mem_NP hB
+
+-- The same reduction, viewed as a positive truth-table reduction.
+example (B : Set (List Bool)) (hB : B ∈ NP encBits) :
+    {w | w ∈ B ∧ w.reverse ∈ B} ∈ NP encBits :=
+  (polyTimeCTTReducible_and_reverse B).polyTimePTTReducible.mem_NP hB
+
+end CslibFrontierTests.NPTruthTable

@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -21,7 +22,7 @@ import CslibFrontier.Tactic.RealizePPT
 Concrete adversary-agnostic lower bounds and query-bounded ROM simulation theorems for
 Lyubashevsky's lattice identification protocol and Fiat–Shamir-with-aborts signatures
 (`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Efficient.lean` and
-`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`):
+`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature.lean`):
 
 1. **Sharp `1 / 2 ^ p.k` guessing soundness lower bounds (`ProofOfKnowledge`, `DirectAttack`):**
    - `lyubashevskyGuessingProver` is a zero-witness uniform strict PPT prover
@@ -44,7 +45,7 @@ Lyubashevsky's lattice identification protocol and Fiat–Shamir-with-aborts sig
      `closeTo_lyubashevskySignAttempts_simulate_le_one` into `Game.IndistinguishableWithin` between
      `lyubashevskySignAttemptsProgGame` and `lyubashevskySignAttemptsSimGame` (leaving `K ≥ 2` and
      honest memoizing signing `Sign → Prog` to
-     `CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`).
+     `CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature.lean`).
      No halting-time `Within` predicate is defined here, as computational step bounds without
      encoded machine size collapse under `Game.SuccWithin` (`#5285`).
 
@@ -133,7 +134,7 @@ private theorem accepts_zero_false (n m k q γ β : ℕ) (hβ : β ≤ γ)
   have hsub : (0 : ℤ) ≤ ((γ - β : ℕ) : ℤ) := by
     rw [Int.ofNat_sub hβ]
     exact sub_nonneg.mpr (Nat.cast_le.mpr hβ)
-  refine ⟨mem_intBox.mpr fun _ => by simpa only [Pi.zero_apply, abs_zero] using hsub, ?_⟩
+  refine ⟨hβ, mem_intBox.mpr fun _ => by simpa only [Pi.zero_apply, abs_zero] using hsub, ?_⟩
   have hchal :
       (Int.cast ∘ lyubashevskyChallenge (fun _ : Fin k => false) : Fin k → ZMod q) = 0 := by
     funext i
@@ -150,20 +151,20 @@ theorem inv_two_pow_le_succProbability_lyubashevskyAcceptance_guessing (p : Lyub
       Game.succProbability
         (wordAcceptanceGame lyubashevskyFamily lyubashevskyEncoding p y
           lyubashevskyGuessingProver n) := by
-  classical
   have hacc : AcceptsWord lyubashevskyFamily lyubashevskyEncoding p y
       (lyubashevskyEncoding.commitment p 0) (fun _ => false)
       (lyubashevskyEncoding.response p (some 0)) :=
     ⟨0, some 0, rfl, rfl, accepts_zero_false p.n p.m p.k p.q p.γ p.β hβ y⟩
-  have hle : ((2 ^ p.k : ℝ≥0∞)⁻¹) ≤
-      (wordAcceptanceGame lyubashevskyFamily lyubashevskyEncoding p y
-        lyubashevskyGuessingProver n) true := by
-    rw [wordAcceptanceGame, acceptanceGame, lyubashevskyGuessingProver]
-    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-      PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (fun _ : Fin p.k => false))
-    simp [hacc, Probability.PMF.uniformOfFintype_apply]
-  ennreal_to_nnreal [Game.succProbability] using hle
+  simpa only [wordAcceptanceGame, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    Nat.cast_pow, Nat.cast_ofNat] using
+    inv_card_le_succProbability_acceptanceGame_of_word (P := lyubashevskyFamily)
+      (enc := lyubashevskyEncoding) lyubashevskyGuessingProver
+      (c₀ := fun _ : Fin p.k => false)
+      (show lyubashevskyGuessingProver.commit p (lyubashevskyEncoding.statement p y) =
+        pure (lyubashevskyEncoding.commitment p 0, []) from rfl)
+      (show lyubashevskyGuessingProver.respond p []
+        (lyubashevskyEncoding.challenge p (fun _ => false)) =
+        pure (lyubashevskyEncoding.response p (some 0)) from rfl) hacc
 
 /-- **Tightness of the `1 / 2 ^ p.k` extraction error**: whenever `p.β ≤ p.γ`,
 `lyubashevskyGuessingProver` refutes any `Game.SuccWithin` bound strictly below `(2 ^ p.k : ℝ≥0)⁻¹`
@@ -269,7 +270,7 @@ section ROMSimulation
 
 /-- Query-budget admissibility predicate for Boolean continuations in `K`-attempt visible signing
 simulation
-(`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`). -/
+(`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature.lean`). -/
 @[expose] def WithinLyubashevskyContQueries {Ω M : Type} (n m k q : ℕ)
     (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
     (_ R : ℕ)

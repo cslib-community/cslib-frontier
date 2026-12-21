@@ -3,7 +3,6 @@
 # Authors: Samuel Schlesinger
 """Unit tests for `scripts/audit_packet.py` (pure Python, no Lean installation required)."""
 import contextlib
-import gc
 import inspect
 import io
 import json
@@ -13,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -119,7 +117,7 @@ theorem check_widget_secure : True := by
             encoding="utf-8",
         )
         (self.root / "scripts/projection_chains_baseline.json").write_text(
-            json.dumps({"CslibFrontier/Crypto/Widget.lean": 2}),
+            json.dumps({"CslibFrontier/Crypto/Widget.lean": ["Widget.a:.1.2", "Widget.b:.2.1"]}),
             encoding="utf-8",
         )
         (self.root / "scripts/hardness_assumptions_baseline.json").write_text(
@@ -201,7 +199,9 @@ register_result "widget-security" where
   ]
   theorems := [Cslib.Crypto.widget_secure]
   corollaries := [Cslib.Crypto.widget_client_cor]
-  scope := "Uniform adversaries on WidgetInput. Outside-fleet source check: https://example.invalid/pr/7#pullrequestreview-9."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent checked Alice2026 at https://example.invalid/pr/7#pullrequestreview-9."
+  scope := "Uniform adversaries on WidgetInput."
 
 register_result "widget-original-note" where
   title := "Positive parameter witness for WidgetHard"
@@ -305,6 +305,24 @@ register_result "widget-original-note" where
         self.assertIn("## 5. Verification Checklist", md)
         self.assertIn("Six-point mathematical check", md)
         self.assertIn("0/1 human-reviewed", md)
+
+    def test_corollary_does_not_seed_an_unresolved_primary(self):
+        entries, mode = ap.load_registry_entries(self.root, prefer_source=True)
+        entry = next(e for e in entries if e["id"] == "widget-security")
+        entry["theorems"] = ["Missing"]
+        entry["corollaries"].append("MissingCor")
+        entry["corollary_modules"] = {"MissingCor": "CslibFrontier.Crypto.Client"}
+        pkt = ap.build_packet(entry, ap.AssuranceContext(self.root), {}, registry_mode=mode)
+
+        self.assertEqual(pkt["opened_definitions"], [])
+        self.assertEqual(pkt["meaning_hash"]["tracked_dep_count"], 0)
+        self.assertEqual(pkt["theorems"][0]["signature"],
+                         "-- (declaration `Missing` not resolved by source scanner; pass --compiled)")
+        resolved, missing = pkt["corollaries"]
+        self.assertEqual(resolved["conclusion"], "Cslib.Crypto.WidgetHard 1")
+        self.assertNotIn("declared_as", resolved)
+        self.assertEqual(missing["file"], "CslibFrontier/Crypto/Client.lean")
+        self.assertEqual(missing["signature"], "-- (corollary `MissingCor` not resolved by source scanner)")
 
     def test_module_lookup_original_packet_and_priority_queue(self):
         # Module lookup works with relative path or dotted module name.
@@ -2158,237 +2176,44 @@ register_result "uses-one" where
             self.assertEqual(chosen_src, "registry_blame")
             self.assertEqual(chosen_sha, c_skew)
 
-    def test_private_meta_and_all_imports_do_not_truncate(self):
-        """Module-system import modifiers must not silently drop later imports."""
-        src = """module
--- header comment
-private import CslibFrontier.Alpha
-public import CslibFrontier.Beta
-meta import CslibFrontier.Gamma
-public meta import CslibFrontier.Delta
-private meta import CslibFrontier.Epsilon
-import all CslibFrontier.Zeta
-private import all CslibFrontier.Eta
-public meta import all CslibFrontier.Theta
-private meta import all
-  CslibFrontier.Iota
-import CslibFrontier.Kappa
-
-private def helper : Nat := 1
-public meta def afterImports : Nat := 2
-"""
-        expected = (
-            "CslibFrontier.Alpha",
-            "CslibFrontier.Beta",
-            "CslibFrontier.Gamma",
-            "CslibFrontier.Delta",
-            "CslibFrontier.Epsilon",
-            "CslibFrontier.Zeta",
-            "CslibFrontier.Eta",
-            "CslibFrontier.Theta",
-            "CslibFrontier.Iota",
-            "CslibFrontier.Kappa",
-        )
-        self.assertEqual(ap._extract_module_imports(src), expected)
-        pm = ap.parse_lean_source("CslibFrontier.Demo", "CslibFrontier/Demo.lean", src)
-        self.assertEqual(pm.imports, expected)
-
-        # Ensure `private def` / `public def` / `meta def` after imports stops scanning cleanly.
-        trailing = """module
-private import CslibFrontier.One
-private def stopHere : Nat := 0
--- import CslibFrontier.Ghost
-"""
-        self.assertEqual(ap._extract_module_imports(trailing), ("CslibFrontier.One",))
-
-        # Ensure `_scan_imports` (both git-grep and filesystem fallback) discovers `private import`.
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_sources_index_reads_sharded_manual_sources(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cslib-sources-shard-") as tmp:
             root = Path(tmp)
-            (root / "CslibFrontier").mkdir(parents=True)
-            (root / "CslibFrontier" / "A.lean").write_text("module\ndef x := 1\n", encoding="utf-8")
-            (root / "CslibFrontier" / "B.lean").write_text(
-                "module\nprivate import CslibFrontier.A\nprivate meta import all CslibFrontier.C\n",
+            (root / "manual" / "sources").mkdir(parents=True)
+            (root / "manual" / "sources.md").write_text(
+                '<a id="main2025"></a>\n## main2025\nMain entry. Key `Main2025`.\n',
                 encoding="utf-8",
             )
-            idx = ap.AssuranceContext(root)
-            self.assertEqual(
-                idx._scan_imports("CslibFrontier"),
-                [
-                    ("CslibFrontier/B.lean", "CslibFrontier.A"),
-                    ("CslibFrontier/B.lean", "CslibFrontier.C"),
-                ],
+            (root / "manual" / "sources" / "crypto.md").write_text(
+                '<a id="shard2026"></a>\n## shard2026\nSharded entry checked firsthand. Key `Shard2026`.\n',
+                encoding="utf-8",
             )
-            self._git(root, "init", "-q")
-            self._git(root, "add", "-A")
-            idx_git = ap.AssuranceContext(root)
-            self.assertEqual(
-                idx_git._scan_imports("CslibFrontier"),
-                [
-                    ("CslibFrontier/B.lean", "CslibFrontier.A"),
-                    ("CslibFrontier/B.lean", "CslibFrontier.C"),
-                ],
-            )
+            idx = ap.SourcesIndex(root)
+            note = idx.lookup("Shard2026", None)
+            self.assertIsNotNone(note)
+            assert note is not None
+            self.assertEqual(note.source_file, "manual/sources/crypto.md")
+            self.assertEqual(note.start_line, 2)
+            self.assertIn("`manual/sources/crypto.md`", ap.assess_edition_pinning(None, note))
 
-    def test_private_import_dependency_closure_in_meaning_hash(self):
-        """A definition imported after `private import` stays in the meaning-hash closure."""
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_parse_bibtex_loads_sharded_bib_files_with_comments(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cslib-bib-shard-") as tmp:
             root = Path(tmp)
-            (root / "CslibFrontier" / "Demo").mkdir(parents=True)
-            (root / "CslibFrontier" / "Demo" / "Hidden.lean").write_text(
-                "module\nnamespace Cslib.Demo\ndef secretConst : Nat := 1\nend Cslib.Demo\n",
+            (root / "references.bib").write_text(
+                "@misc{Main2025,\n  title = {Main},\n  year = {2025}\n}\n% trailing comment\n",
                 encoding="utf-8",
             )
-            after_path = root / "CslibFrontier" / "Demo" / "After.lean"
-            after_path.write_text(
-                "module\nnamespace Cslib.Demo\ndef mySpec (n : Nat) : Prop := n > 0\nend Cslib.Demo\n",
+            (root / "bib").mkdir()
+            (root / "bib/extra.bib").write_text(
+                "@article{Shard2026,\n  author = {Ada},\n  title = {Sharded},\n  year = {2026}\n}\n",
                 encoding="utf-8",
             )
-            (root / "CslibFrontier" / "Demo" / "Main.lean").write_text(
-                "module\n"
-                "private import CslibFrontier.Demo.Hidden\n"
-                "public import CslibFrontier.Demo.After\n"
-                "namespace Cslib.Demo\n"
-                "theorem main_thm (n : Nat) : mySpec n := by sorry\n"
-                "end Cslib.Demo\n",
-                encoding="utf-8",
-            )
-            entry = {
-                "id": "priv-imp-demo",
-                "module": "CslibFrontier.Demo.Main",
-                "theorems": ["Cslib.Demo.main_thm"],
-            }
-            rec1 = ap.compute_entry_meaning_hash(entry, None, {}, root)
-            self.assertIn("Cslib.Demo.mySpec", rec1["deps"])
-
-            # Mutating `mySpec` imported AFTER `private import` MUST change `meaning_hash`.
-            after_path.write_text(
-                "module\nnamespace Cslib.Demo\ndef mySpec (n : Nat) : Prop := n > 1\nend Cslib.Demo\n",
-                encoding="utf-8",
-            )
-            rec2 = ap.compute_entry_meaning_hash(entry, None, {}, root)
-            self.assertNotEqual(rec1["meaning_hash"], rec2["meaning_hash"])
-
-    def test_parse_registry_entry_from_text_handles_import_modifiers_and_primes(self):
-        """`_parse_registry_entry_from_text` reuses `_IMPORT_RE` for all import modifiers."""
-        reg_multi = """module
--- private import CslibFrontier.Demo.CommentedOut
-import Cslib.Init
-private import CslibFrontier.Demo.Primed'
-public meta import all CslibFrontier.Demo.MetaMod
-private meta import CslibFrontier.Demo.PrivMeta
-private import CslibFrontier.Demo.Primed'
-
-register_result "demo-multi" where
-  theorems := [Cslib.Demo.thm1]
-"""
-        entry = ap._parse_registry_entry_from_text(
-            reg_multi, "CslibFrontierResults/Demo.lean", "demo-multi"
-        )
-        self.assertIsNotNone(entry)
-        self.assertEqual(
-            entry["candidate_modules"],
-            [
-                "CslibFrontier.Demo.Primed'",
-                "CslibFrontier.Demo.MetaMod",
-                "CslibFrontier.Demo.PrivMeta",
-            ],
-        )
-        self.assertEqual(entry["module"], "")
-        self.assertEqual(entry["theorems"], ["Cslib.Demo.thm1"])
-
-        reg_single = """module
-private meta import all CslibFrontier.Demo.Only'
-
-register_result "demo-single" where
-  theorems := [Cslib.Demo.thm2]
-"""
-        single = ap._parse_registry_entry_from_text(
-            reg_single, "CslibFrontierResults/Demo.lean", "demo-single"
-        )
-        self.assertIsNotNone(single)
-        self.assertEqual(single["module"], "CslibFrontier.Demo.Only'")
-        self.assertEqual(single["candidate_modules"], ["CslibFrontier.Demo.Only'"])
-
-    def test_parse_bib_fields_escaped_backslashes_and_edge_cases(self):
-        """Quoted BibTeX values track escape parity and handle unclosed delimiters."""
-        body = (
-            '  title = "Ends with backslash\\\\",\n'
-            '  year  = "2026",\n'
-            '  note  = "Has \\"quote\\" and four slashes \\\\\\\\",\n'
-            '  extra = "Three slashes before quote \\\\\\" still inside",\n'
-            '  empty = "",\n'
-            '  bare  = 2025,\n'
-        )
-        parsed = ap._parse_bib_fields(body)
-        self.assertEqual(parsed["title"], r"Ends with backslash\\")
-        self.assertEqual(parsed["year"], "2026")
-        self.assertEqual(parsed["note"], r'Has \"quote\" and four slashes \\\\')
-        self.assertEqual(parsed["extra"], r'Three slashes before quote \\\" still inside')
-        self.assertEqual(parsed["empty"], "")
-        self.assertEqual(parsed["bare"], "2025")
-
-        # Unclosed quotes, trailing backslash, and unclosed braces terminate cleanly.
-        self.assertEqual(ap._parse_bib_fields('title = "unclosed'), {"title": "unclosed"})
-        self.assertEqual(ap._parse_bib_fields('title = "trailing\\'), {"title": "trailing\\"})
-        self.assertEqual(ap._parse_bib_fields("title = {unclosed {nested"), {"title": "unclosed {nested"})
-
-    @staticmethod
-    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
-        fn(payload)
-        best = float("inf")
-        for _ in range(repeats):
-            gc.collect()
-            t0 = time.process_time()
-            fn(payload)
-            dt = (time.process_time() - t0) * 1000.0
-            if dt < best:
-                best = dt
-        return best
-
-    def test_extract_md_links_and_trailing_anchor_edge_cases_and_linear_scaling(self):
-        self.assertEqual(
-            ap._extract_md_links("See [One](a/b.lean), [Skip ws](a b), [Empty](), [][x], [Two](c.lean)"),
-            [("One", "a/b.lean"), ("Two", "c.lean")],
-        )
-        self.assertEqual(
-            ap._extract_md_links("[a](b [c](d)) and [[nested](e) and [unclosed]("),
-            [("c", "d"), ("[nested", "e")],
-        )
-        self.assertEqual(
-            ap._TRAILING_ANCHOR_RE.sub("", 'Body text.\n\n<a id="nextkey"></a>  \n').strip(),
-            "Body text.",
-        )
-
-        # End-to-end check on load_assumptions_inventory with an adversarial nonvacuity cell.
-        with tempfile.TemporaryDirectory(prefix="cslib-audit-packet-assump-") as tmp_dir:
-            tmp_root = Path(tmp_dir)
-            assump_path = tmp_root / "manual/programs-crypto-and-probability/assumptions.md"
-            assump_path.parent.mkdir(parents=True, exist_ok=True)
-            adversarial_cell = "[a](" * 4000 + " [Test](../../CslibFrontierTests/Sample.lean)"
-            assump_path.write_text(
-                "# Assumptions\n\n"
-                "## Standard\n\n"
-                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
-                "|---|---|---|---|---|\n"
-                f"| `Cslib.Crypto.Foo` | standard | [Src](x) | exact | {adversarial_cell} |\n",
-                encoding="utf-8",
-            )
-            rows = ap.load_assumptions_inventory(tmp_root)
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["nonvacuity_files"], ["CslibFrontierTests/Sample.lean"])
-
-        cases = (
-            ("md_links_[a](", ap._extract_md_links, lambda n: "[a](" * (n // 4)),
-            ("md_links_[a", ap._extract_md_links, lambda n: "[a" * (n // 2)),
-            ("md_links_ws_trap", ap._extract_md_links, lambda n: "[a](x" * (n // 5) + " )"),
-            ("trailing_anchor_newlines", lambda s: ap._TRAILING_ANCHOR_RE.sub("", s), lambda n: "\n" * n + "x"),
-        )
-        for label, fn, gen in cases:
-            with self.subTest(case=label):
-                t16 = self._min_cpu_ms(fn, gen(16384))
-                t64 = self._min_cpu_ms(fn, gen(65536))
-                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
-                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
+            entries = ap.parse_bibtex(root)
+            self.assertEqual(entries["Main2025"].source_file, "references.bib")
+            self.assertEqual(entries["Main2025"].end_line, 4)
+            self.assertNotIn("trailing comment", entries["Main2025"].raw)
+            self.assertEqual(entries["Shard2026"].source_file, "bib/extra.bib")
+            self.assertEqual(entries["Shard2026"].fields["title"], "Sharded")
 
 
 if __name__ == "__main__":

@@ -142,12 +142,12 @@ private theorem scheffeTest_oneFifth_fourFifths :
   constructor
   · have h := scheffeTest_false_le (p := coinOneFifth) (q₀ := coinOneFifth) (q₁ := coinFourFifths)
       (γ := 3 / 10) (by norm_num)
-      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) 50
+      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) (n := 50) (by decide)
     calc _ ≤ _ := h
       _ = Real.exp (-9) := by congr 1; norm_num
   · have h := scheffeTest_true_le (p := coinFourFifths) (q₀ := coinOneFifth) (q₁ := coinFourFifths)
       (γ := 3 / 10) (by norm_num)
-      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) 50
+      (by rw [dist_self, zero_add, dist_oneFifth_fourFifths]; norm_num) (n := 50) (by decide)
     calc _ ≤ _ := h
       _ = Real.exp (-9) := by congr 1; norm_num
 
@@ -468,7 +468,7 @@ private theorem scheffe_threeCoins_prob_bound :
       {x | 3 * (1 / 1000 : ℝ) + 2 * (1 / 20 : ℝ) <
         dist coinNearOneFifth (threeCoins (scheffeSelectFin threeCoins x))}).toReal ≤
       12 * Real.exp (-50) := by
-  have h := scheffeSelectFin_prob_gt_le coinNearOneFifth threeCoins 0 10000
+  have h := scheffeSelectFin_prob_gt_le coinNearOneFifth threeCoins 0 (n := 10000) (by decide)
     (γ := 1 / 20) (by norm_num)
   rw [dist_nearOneFifth_eq] at h
   calc _ ≤ _ := h
@@ -479,7 +479,7 @@ private theorem scheffe_threeCoins_sample_complexity :
       {x | 3 * (1 / 1000 : ℝ) + 2 * (1 / 20 : ℝ) ≤
         dist coinNearOneFifth (threeCoins (scheffeSelectFin threeCoins x))}).toReal ≤
       3 / 5 := by
-  have h := scheffeSelectFin_ge_le_of_log coinNearOneFifth threeCoins 0 (n := 800)
+  have h := scheffeSelectFin_ge_le_of_log coinNearOneFifth threeCoins 0 (n := 800) (by decide)
     (γ := 1 / 20) (δ := 3 / 5) (by norm_num) (by norm_num) ?_
   · rwa [dist_nearOneFifth_eq] at h
   · have hlog : Real.log (2 * (3 : ℝ) ^ 2 / (3 / 5)) ≤ 4 :=
@@ -499,7 +499,7 @@ private theorem scheffe_cover_example :
     (fun p hp => by
       rw [Set.mem_singleton_iff.mp hp]
       exact ⟨0, Finset.mem_univ 0, dist_nearOneFifth_eq.le⟩)
-    (Set.mem_singleton coinNearOneFifth) 10000
+    (Set.mem_singleton coinNearOneFifth) (n := 10000) (by decide)
   rw [Finset.card_univ, Fintype.card_fin] at h
   calc _ ≤ _ := h
     _ = 12 * Real.exp (-50) := by norm_num

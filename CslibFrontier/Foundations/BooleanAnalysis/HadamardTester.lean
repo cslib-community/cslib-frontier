@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Hadamard
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 
@@ -115,11 +116,8 @@ variable [Fintype ι] [Fintype κ]
 `⟨x ⊗ y, a ⊗ b⟩ = ⟨x, a⟩ ⟨y, b⟩`. -/
 theorem hadamardCode_tensor_tensor (x a : ι → Bool) (y b : κ → Bool) :
     hadamardCode (tensor x y) (tensor a b) = (hadamardCode x a && hadamardCode y b) := by
-  rw [← Bool.mul_eq_and, hadamardCode_apply, hadamardCode_apply, hadamardCode_apply, dotProduct,
-    dotProduct, dotProduct, sum_mul_sum, ← Fintype.sum_prod_type']
-  refine Fintype.sum_congr _ _ fun p => ?_
-  simp only [tensor_apply, ← Bool.mul_eq_and]
-  ring
+  sum_ring [← Bool.mul_eq_and, hadamardCode_apply, dotProduct, Fintype.sum_prod_type,
+    tensor_apply]
 
 /-- **The inner product with a combination of rows**: the inner product of `w` with the sum of the
 `A e` for the `e` with `k e = true` is the sum of the inner products of `w` with those `A e`, that

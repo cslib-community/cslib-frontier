@@ -54,6 +54,9 @@ source classes, statistical `δ`-privacy ([Aggarwal2026], Definition 2.1), poste
 * `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.conditionalEntropy_secret_given_view_eq_zero`,
   `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.mutualInfo_authorized_eq_entropy`:
   authorized coalitions leave zero conditional secret entropy and capture full secret entropy.
+* `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.card_le_share_of_essential_party`:
+  classical share-size lower bound `Fintype.card Secret ≤ Fintype.card (Share j)` for every
+  relevant party.
 
 ## References
 
@@ -364,5 +367,51 @@ theorem AccessScheme.mutualInfo_authorized_eq_entropy
     scheme.conditionalEntropy_secret_given_view_eq_zero P hs secretDist, sub_zero]
 
 end MutualInformation
+
+section ShareSize
+
+/-- **Classical share-size bound for perfect secret sharing (`AccessScheme`):** in any
+`AccessScheme` with a nonempty source class, any relevant (essential) party `j`
+(`scheme.access.IsRelevant j`) must hold a share alphabet at least as large as the secret space
+(`|Secret| ≤ |Share j|`). See also `secret_le_share_of_relevant` in
+`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean` for the
+finite-party Shannon-entropy formulation. -/
+theorem AccessScheme.card_le_share_of_essential_party
+    {Secret Key Party : Type*} {Share : Party → Type*} [DecidableEq Party]
+    [Fintype Secret] (scheme : AccessScheme Secret Key Party Share)
+    {P : PMF Key} (hP : P ∈ scheme.sources) {j : Party}
+    (hrel : scheme.access.IsRelevant j) [Fintype (Share j)] :
+    Fintype.card Secret ≤ Fintype.card (Share j) := by
+  classical
+  rcases hrel with ⟨s, hs_priv, hs_auth⟩
+  by_cases hne : IsEmpty Secret
+  · rw [Fintype.card_eq_zero]
+    exact Nat.zero_le _
+  rw [not_isEmpty_iff] at hne
+  obtain ⟨m₀⟩ := hne
+  obtain ⟨k₀, hk₀⟩ := P.support_nonempty
+  let v₀ : (i : s) → Share i.val := scheme.view s k₀ m₀
+  have hwitness : ∀ m : Secret, ∃ k : Key, scheme.view s k m = v₀ := fun m => by
+    have hv₀ : v₀ ∈ (scheme.viewDist P s m₀).support := by
+      simp only [AccessScheme.viewDist, AccessStructure.viewDistOf, PMF.support_map]
+      exact ⟨k₀, hk₀, rfl⟩
+    rw [scheme.viewDist_eq_of_not_authorized hP hs_priv m₀ m, AccessScheme.viewDist,
+      AccessStructure.viewDistOf, PMF.support_map] at hv₀
+    obtain ⟨k, _, hk⟩ := hv₀
+    exact ⟨k, hk⟩
+  choose ks hks using hwitness
+  refine Fintype.card_le_of_injective (fun m => scheme.share (ks m) m j) fun m₁ m₂ heq => ?_
+  have hview : scheme.view (insert j s) (ks m₁) m₁ = scheme.view (insert j s) (ks m₂) m₂ := by
+    ext ⟨i, hi⟩
+    rcases Finset.mem_insert.mp hi with rfl | his
+    · exact heq
+    · exact (congrFun (hks m₁) ⟨i, his⟩).trans (congrFun (hks m₂) ⟨i, his⟩).symm
+  calc m₁ = scheme.reconstruct (insert j s) (scheme.view (insert j s) (ks m₁) m₁) :=
+        (scheme.reconstruct_view_eq_secret (ks m₁) m₁ hs_auth).symm
+    _ = scheme.reconstruct (insert j s) (scheme.view (insert j s) (ks m₂) m₂) :=
+        congrArg (scheme.reconstruct (insert j s)) hview
+    _ = m₂ := scheme.reconstruct_view_eq_secret (ks m₂) m₂ hs_auth
+
+end ShareSize
 
 end Cslib.Crypto.Protocols.SecretSharing

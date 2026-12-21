@@ -40,8 +40,9 @@ functoriality, and pushforward product-domain weight convolution.
 * `Cslib.MatrixFourier.groupAlgebraOfFun`: canonical `K`-linear identification `(G → K) → K[G]`.
 * `Cslib.MatrixFourier.fourierEnd`: endomorphism Fourier transform `∑ g : G, f g • ρ g` on
   `Module.End K V`.
-* `Cslib.MatrixFourier.matrixRepOfBasis`: matrix representation associated to
-  `ρ : Representation K G V` and a finite basis `b`.
+* `Cslib.MatrixFourier.matrixRepOfBasis`, `Cslib.MatrixFourier.matrixRepStd`: matrix
+  representation associated to `ρ : Representation K G V` and a finite basis `b` (and the standard
+  basis `Pi.basisFun K (Fin d)`).
 * `Cslib.MatrixFourier.evalWeightDist`: pushforward weight distribution of `eval : X → G` on a
   finite domain `X`.
 
@@ -73,6 +74,7 @@ functoriality, and pushforward product-domain weight convolution.
   `Cslib.MatrixFourier.fourierMat_eq_monoidAlgebra_lift`,
   `Cslib.MatrixFourier.fourierEnd_eq_asAlgebraHom`, `Cslib.MatrixFourier.fourierEnd_groupConv`,
   `Cslib.MatrixFourier.fourierMat_matrixRepOfBasis`,
+  `Cslib.MatrixFourier.trace_matrixRepOfBasis`,
   `Cslib.MatrixFourier.fourierEnd_classFunction_eq_smul_id`: group-algebra convolution isomorphism,
   `Module.End` Fourier transform, basis bridge, and `finrank End_G(ρ) = 1` Schur scalar collapse
   without algebraic closure.
@@ -542,12 +544,12 @@ theorem commute_fourierMat_of_isConjInvariant {G : Type*} [Group G] [Fintype G] 
     (f : G → K) (g : G) :
     (groupAlgebraOfFun K G f).coeff g = f g := by
   classical
-  simp only [groupAlgebraOfFun, MonoidAlgebra.coeff_sum, Finsupp.coe_finsetSum,
+  simp only [groupAlgebraOfFun, MonoidAlgebra.coeff_sum, FunLike.coe_sum,
     Finset.sum_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
   rw [Finset.sum_eq_single g]
   · simp only [↓reduceIte]
   · intro x _ hx
-    exact ite_eq_right fun h => absurd h hx
+    exact ite_eq_right fun h => absurd h.symm hx
   · intro h; exact absurd (mem_univ _) h
 
 /-- `groupAlgebraOfFun` maps `Pi.single 1 1` to `1` in `K[G]`. -/
@@ -573,13 +575,13 @@ theorem groupAlgebraOfFun_groupConv {K G : Type*} [Semiring K] [Group G] [Fintyp
   rw [coeff_groupAlgebraOfFun]
   simp only [groupAlgebraOfFun, groupConv]
   simp_rw [Finset.sum_mul, Finset.mul_sum, MonoidAlgebra.single_mul_single]
-  simp only [MonoidAlgebra.coeff_sum, Finsupp.coe_finsetSum, Finset.sum_apply,
+  simp only [MonoidAlgebra.coeff_sum, FunLike.coe_sum, Finset.sum_apply,
     MonoidAlgebra.coeff_single, Finsupp.single_apply]
   refine Finset.sum_congr rfl fun y _ => ?_
   rw [Finset.sum_eq_single (y⁻¹ * x)]
   · simp only [mul_inv_cancel_left, ↓reduceIte]
   · intro z _ hz
-    exact ite_eq_right fun (heq : y * z = x) => absurd (eq_inv_mul_of_mul_eq heq) hz
+    exact ite_eq_right fun heq => absurd (eq_inv_mul_of_mul_eq heq.symm) hz
   · intro hmem; exact absurd (mem_univ _) hmem
 
 /-- `fourierMat ρ f` is the image of `groupAlgebraOfFun K G f` under `MonoidAlgebra.lift`. -/
@@ -620,6 +622,19 @@ finite `K`-basis `b`. -/
     [AddCommMonoid V] [Module K V] {d : ℕ} (b : Module.Basis (Fin d) K V)
     (ρ : Representation K G V) : G →* Matrix (Fin d) (Fin d) K :=
   (LinearMap.toMatrixAlgEquiv b).toMonoidHom.comp ρ
+
+/-- Matrix representation of `ρ : Representation K G (Fin d → K)` in the standard basis
+`Pi.basisFun K (Fin d)`. -/
+noncomputable abbrev matrixRepStd {K G : Type*} [CommSemiring K] [Monoid G] {d : ℕ}
+    (ρ : Representation K G (Fin d → K)) : G →* Matrix (Fin d) (Fin d) K :=
+  matrixRepOfBasis (Pi.basisFun K (Fin d)) ρ
+
+/-- The trace of `matrixRepOfBasis b ρ g` coincides with `ρ.character g`. -/
+@[simp] theorem trace_matrixRepOfBasis {K G V : Type*} [Field K] [Monoid G]
+    [AddCommGroup V] [Module K V] {d : ℕ} (b : Module.Basis (Fin d) K V)
+    (ρ : Representation K G V) (g : G) :
+    (matrixRepOfBasis b ρ g).trace = ρ.character g :=
+  (LinearMap.trace_eq_matrix_trace K b (ρ g)).symm
 
 /-- Matrix representation Fourier transform equals the `toMatrixAlgEquiv` matrix of
 `fourierEnd ρ f`. -/

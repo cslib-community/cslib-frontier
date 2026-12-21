@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import Mathlib.Data.List.Lex
 import CslibFrontier.Foundations.Data.List.Lex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Lexicographic comparison of bit strings in polynomial time
@@ -33,6 +29,8 @@ public section
 
 namespace Turing.MultiTapeTM
 
+open Cslib.ForMathlib.List (isPrefix_le cons_le_cons_iff')
+
 /-- Lexicographic comparison: at the first position where `x` and `y` differ, `x ≤ y` when `x`
 has `false`; if they agree up to the shorter length, `x ≤ y` when `x` is no longer. -/
 private def lexLe (x y : List Bool) : Bool :=
@@ -40,12 +38,12 @@ private def lexLe (x y : List Bool) : Bool :=
 
 private theorem lexLe_eq_decide (x y : List Bool) : lexLe x y = decide (x ≤ y) := by
   induction x generalizing y with
-  | nil => simp [lexLe, List.isPrefix_le List.nil_prefix]
+  | nil => simp [lexLe, isPrefix_le List.nil_prefix]
   | cons a x ih =>
     cases y with
     | nil => simp [lexLe, not_le.mpr (show [] < a :: x from List.Lex.nil)]
     | cons b y =>
-      rw [Bool.eq_iff_iff, decide_eq_true_iff, List.cons_le_cons_iff',
+      rw [Bool.eq_iff_iff, decide_eq_true_iff, cons_le_cons_iff',
         ← decide_eq_true_iff (p := x ≤ y), ← ih y]
       simp only [lexLe, List.zip_cons_cons, List.find?_cons, List.length_cons,
         Nat.add_le_add_iff_right]
@@ -55,21 +53,13 @@ private theorem lexLe_eq_decide (x y : List Bool) : lexLe x y = decide (x ≤ y)
 theorem ComputableInPolyTime.bits_lex_le :
     ComputableInPolyTime (fun p : List Bool × List Bool => decide (p.1 ≤ p.2))
       (encProd encBits encBits) encBool := by
-  have hzip : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.zip p.2)
+  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.zip p.2)
       (encProd encBits encBits) (encList (encProd encBool encBool)) :=
-    (ComputableInPolyTime.zip encBool encBool).comp
-      ((ComputableInPolyTime.bitsToList.comp (.fst _ _)).prod
-        (ComputableInPolyTime.bitsToList.comp (.snd _ _)))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun (_ : List Bool × List Bool) (q : Bool × Bool) => q.1 != q.2) hzip
-    ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.1 != q.2).comp (.snd _ _))
-  have hlen : ComputableInPolyTime
-      (fun p : List Bool × List Bool => decide (p.1.length ≤ p.2.length))
-      (encProd encBits encBits) encBool := by
-    fun_prop
-  have h := ComputableInPolyTime.optionElimWithInput (body := fun _ q => !q.1) hfind hlen
-    ((ComputableInPolyTime.of_finite fun q : Bool × Bool => !q.1).comp (.snd _ _))
-  convert h using 2 with p
-  rw [← lexLe_eq_decide, lexLe]
+    (zip encBool encBool).comp
+      ((bitsToList.comp (fst encBits encBits)).prod (bitsToList.comp (snd encBits encBits)))
+  exact (by polytime [lexLe] : ComputableInPolyTime
+    (fun p : List Bool × List Bool => lexLe p.1 p.2)
+    (encProd encBits encBits) encBool).of_enc_eq fun p =>
+    congrArg encBool (lexLe_eq_decide p.1 p.2).symm
 
 end Turing.MultiTapeTM

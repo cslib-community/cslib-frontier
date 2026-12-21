@@ -40,7 +40,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 private theorem poly_targets {gs : α → List GateCode}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :
     ComputableInPolyTime (fun a => GateCode.targets (gs a)) enc (encList encUnary) := by
-  fun_prop [GateCode.targets, GateCode.target]
+  fun_prop [GateCode.targets]
 
 private theorem poly_restorePositions {S : α → List ℕ} {X bits : α → List Bool}
     (hS : ComputableInPolyTime S enc (encList encUnary))
@@ -109,7 +109,7 @@ theorem exists_computableInO_decodeOutput {gs : α → List GateCode} {X seed : 
     (hX : ComputableInPolyTime X enc encBits)
     (hseed : ComputableInPolyTime seed enc encBits)
     (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length) :
-    ∃ A e : ℕ, ComputableInO (fun a => decodeOutput (gs a) (X a) (seed a)) enc encBits
+    ∃ A e : ℕ, ComputableInOWithOutput (fun a => decodeOutput (gs a) (X a) (seed a)) enc encBits
       (fun a => 2 ^ (A * ((gs a).length + 1) /
         Nat.sqrt (Nat.log 2 ((gs a).length + 2))) * ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) := by

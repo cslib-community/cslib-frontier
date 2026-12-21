@@ -9,6 +9,7 @@ module
 
 public import Cslib.Init
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Group.Action.Defs
@@ -176,17 +177,12 @@ private theorem card_edges_le (S : Finset (Fin n → X)) (c : Fin n) :
 theorem card_mul_card_compl_le (S : Finset (Fin n → X)) :
     #S * #Sᶜ ≤ n * Fintype.card X ^ n * #(lineClosure S \ S) := by
   calc #S * #Sᶜ = #(S ×ˢ Sᶜ) := (card_product _ _).symm
-    _ ≤ #(univ.biUnion fun c : Fin n => ({p : (Fin n → X) × (Fin n → X) |
-          mix c p.1 p.2 ∈ S ∧ update (mix c p.1 p.2) c (p.2 c) ∉ S} :
-            Finset ((Fin n → X) × (Fin n → X)))) := by
-        refine card_le_card fun p hp => ?_
-        simp only [mem_product, mem_compl] at hp
-        obtain ⟨c, hc⟩ := exists_mix_mem_update_not_mem hp.1 hp.2
-        simp only [mem_biUnion, mem_univ, true_and, mem_filter]
-        exact ⟨c, hc⟩
     _ ≤ ∑ c : Fin n, #({p : (Fin n → X) × (Fin n → X) |
           mix c p.1 p.2 ∈ S ∧ update (mix c p.1 p.2) c (p.2 c) ∉ S} :
-            Finset ((Fin n → X) × (Fin n → X))) := card_biUnion_le
+            Finset ((Fin n → X) × (Fin n → X))) := card_le_sum_card fun p hp => by
+        simp only [mem_product, mem_compl] at hp
+        obtain ⟨c, hc⟩ := exists_mix_mem_update_not_mem hp.1 hp.2
+        exact ⟨c, mem_univ _, mem_filter.mpr ⟨mem_univ _, hc⟩⟩
     _ = ∑ c : Fin n, Fintype.card X ^ (n - 1) *
           #{q : (Fin n → X) × X | q.1 ∈ S ∧ update q.1 c q.2 ∉ S} := by
         refine sum_congr rfl fun c _ => ?_
@@ -216,9 +212,13 @@ theorem card_le_two_mul_card_lineClosure_sdiff {S : Finset (Fin n → X)}
     _ = 2 * n * #(lineClosure S \ S) * Fintype.card X ^ n := by ring
 
 /-- **The Expansion Lemma** in the form of [Babai, Fortnow, Lund, Lemma 5.8][BabaiFortnowLund1991]:
-in positive dimension, if `|S| ≤ |X| ^ n / 2` then `|S̄| ≥ |S| (1 + 1 / (2 n))`. -/
-theorem card_lineClosure_ge {S : Finset (Fin n → X)} (hn : 0 < n)
+if `|S| ≤ |X| ^ n / 2` then `|S̄| ≥ |S| (1 + 1 / (2 n))` (cleared of denominators:
+`(2 n + 1) |S| ≤ 2 n |S̄|`). -/
+theorem card_lineClosure_ge {S : Finset (Fin n → X)}
     (hS : 2 * #S ≤ Fintype.card X ^ n) : (2 * n + 1) * #S ≤ 2 * n * #(lineClosure S) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [pow_zero] at hS
+    omega
   have h := card_le_two_mul_card_lineClosure_sdiff hS
   have hsplit := card_sdiff_add_card_eq_card (subset_lineClosure (S := S) hn)
   rw [← hsplit]

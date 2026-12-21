@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restoration
-public import CslibFrontier.Foundations.Geometry.Polygonal.CutGerms
+public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 
 /-!
 # Literal outgoing germs of restored routes

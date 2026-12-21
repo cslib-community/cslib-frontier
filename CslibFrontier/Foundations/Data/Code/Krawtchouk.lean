@@ -8,19 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.Krawtchouk
 public import CslibFrontier.Foundations.Algebra.Polynomial.ThreeTermOrthogonal
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Foundations.Data.Code.Basic
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -35,8 +32,9 @@ Delsarte's linear programming upper bound for unrestricted binary codes [Delsart
 [Delsarte1973] [MacWilliamsSloane1977] [McElieceRodemichRumseyWelch1977]:
 
 1. **Binary Krawtchouk polynomials (`krawtchouk`):**
-   Defined recursively by the three-term recurrence `K_0(x; n) = 1`, `K_1(x; n) = n - 2 x`, and
-   `(k + 2) K_{k + 2}(x; n) = (n - 2 x) K_{k + 1}(x; n) - (n - k) K_k(x; n)`, with exact degree
+   Defined as `Polynomial.krawtchoukPoly ℝ 2 n k`, satisfying `K_0(x; n) = 1`,
+   `K_1(x; n) = n - 2 x`, and `(k + 2) K_{k + 2}(x; n) = (n - 2 x) K_{k + 1}(x; n) -`
+   `(n - k) K_k(x; n)`, with exact degree
    `k` (`natDegree_krawtchouk`), leading coefficient `(-2) ^ k / k!` (`leadingCoeff_krawtchouk`),
    value `C(n, k)` at `0` (`krawtchouk_eval_zero`), and reflection symmetry
    `K_k(n - x; n) = (-1) ^ k K_k(x; n)` (`krawtchouk_eval_sub`).
@@ -105,189 +103,79 @@ namespace Cslib.Code
 
 section KrawtchoukPoly
 
-/-- The `k`-th binary Krawtchouk polynomial `K_k(X; n) ∈ ℝ[X]`, defined by `K_0 = 1`,
-`K_1 = n - 2 X`, and `(k + 2) K_{k + 2} = (n - 2 X) K_{k + 1} - (n - k) K_k`
+/-- The `k`-th binary Krawtchouk polynomial `K_k(X; n) ∈ ℝ[X]`, specializing the `q`-ary
+`Polynomial.krawtchoukPoly` to `q = 2` (so `K_0 = 1`, `K_1 = n - 2 X`, and
+`(k + 2) K_{k + 2} = (n - 2 X) K_{k + 1} - (n - k) K_k`)
 [MacWilliamsSloane1977] [McElieceRodemichRumseyWelch1977]. -/
-@[expose] noncomputable def krawtchouk (n : ℕ) : ℕ → Polynomial ℝ
-  | 0 => 1
-  | 1 => Polynomial.C (n : ℝ) - 2 * Polynomial.X
-  | k + 2 =>
-      Polynomial.C (((k : ℝ) + 2)⁻¹) *
-        ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1) -
-          Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k)
+@[expose] noncomputable def krawtchouk (n k : ℕ) : Polynomial ℝ :=
+  Polynomial.krawtchoukPoly ℝ 2 n k
 
 /-- `K_0(X; n) = 1`. -/
-@[simp] theorem krawtchouk_zero (n : ℕ) : krawtchouk n 0 = 1 := rfl
+@[simp] theorem krawtchouk_zero (n : ℕ) : krawtchouk n 0 = 1 :=
+  Polynomial.krawtchoukPoly_zero (2 : ℝ) n
 
 /-- `K_1(X; n) = n - 2 X`. -/
 @[simp] theorem krawtchouk_one (n : ℕ) :
-    krawtchouk n 1 = Polynomial.C (n : ℝ) - 2 * Polynomial.X := rfl
+    krawtchouk n 1 = Polynomial.C (n : ℝ) - 2 * Polynomial.X := by
+  rw [krawtchouk, Polynomial.krawtchoukPoly_one, show (2 : ℝ) - 1 = 1 by norm_num, mul_one,
+    Polynomial.C_ofNat]
+
+private theorem krawtchouk_recurrence (n k : ℕ) :
+    Polynomial.C ((k : ℝ) + 2) * krawtchouk n (k + 2) =
+      (Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1) -
+        Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k := by
+  have h := Polynomial.krawtchoukPoly_three_term (2 : ℝ) n k
+  rw [show ((n : ℝ) - ((k : ℝ) + 1)) * (2 - 1) + ((k : ℝ) + 1) = (n : ℝ) by ring,
+    show (2 - 1 : ℝ) * ((n : ℝ) - (k : ℝ)) = (n : ℝ) - (k : ℝ) by ring,
+    Polynomial.C_ofNat] at h
+  exact h
 
 /-- Three-term recurrence for binary Krawtchouk polynomials evaluated at any `x : ℝ`. -/
 theorem krawtchouk_eval_recurrence (n k : ℕ) (x : ℝ) :
     ((k : ℝ) + 2) * (krawtchouk n (k + 2)).eval x =
       ((n : ℝ) - 2 * x) * (krawtchouk n (k + 1)).eval x -
         ((n : ℝ) - (k : ℝ)) * (krawtchouk n k).eval x := by
-  have hk2 : (k : ℝ) + 2 ≠ 0 := by positivity
-  simp only [krawtchouk, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_C,
-    Polynomial.eval_ofNat, Polynomial.eval_X]
-  rw [← mul_assoc, mul_inv_cancel₀ hk2, one_mul]
-
-private theorem natDegree_and_leadingCoeff_linear (n : ℕ) :
-    (Polynomial.C (n : ℝ) - 2 * Polynomial.X).natDegree = 1 ∧
-      (Polynomial.C (n : ℝ) - 2 * Polynomial.X).leadingCoeff = -2 := by
-  have hlin : Polynomial.C (n : ℝ) - 2 * Polynomial.X =
-      Polynomial.C (-2 : ℝ) * Polynomial.X + Polynomial.C (n : ℝ) := by
-    rw [Polynomial.C_neg, Polynomial.C_ofNat]
-    ring
-  have hne : (-2 : ℝ) ≠ 0 := by norm_num
-  have hdegX : (Polynomial.C (-2 : ℝ) * Polynomial.X).natDegree = 1 :=
-    Polynomial.natDegree_C_mul_X (-2 : ℝ) hne
-  have hlt : (Polynomial.C (n : ℝ)).natDegree < (Polynomial.C (-2 : ℝ) * Polynomial.X).natDegree :=
-    by rw [Polynomial.natDegree_C, hdegX]; exact Nat.zero_lt_one
-  rw [hlin]
-  refine ⟨?_, ?_⟩
-  · rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt, hdegX]
-  · rw [add_comm, Polynomial.leadingCoeff_add_of_degree_lt (Polynomial.degree_lt_degree hlt),
-      Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C, Polynomial.leadingCoeff_X, mul_one]
-
-/-- Exact degree and leading coefficient of `krawtchouk n k`: degree `k` and leading coefficient
-`(-2) ^ k / k!`. -/
-private theorem natDegree_and_leadingCoeff_krawtchouk (n : ℕ) :
-    ∀ k : ℕ, (krawtchouk n k).natDegree = k ∧
-      (krawtchouk n k).leadingCoeff = (-2 : ℝ) ^ k / (k.factorial : ℝ)
-  | 0 => by simp
-  | 1 => by
-      obtain ⟨hd, hl⟩ := natDegree_and_leadingCoeff_linear n
-      rw [krawtchouk_one, hd, hl]
-      exact ⟨rfl, by norm_num⟩
-  | k + 2 => by
-      obtain ⟨hd0, _⟩ := natDegree_and_leadingCoeff_krawtchouk n k
-      obtain ⟨hd1, hl1⟩ := natDegree_and_leadingCoeff_krawtchouk n (k + 1)
-      obtain ⟨hdeg_lin, hlc_lin⟩ := natDegree_and_leadingCoeff_linear n
-      have hne2 : (-2 : ℝ) ≠ 0 := by norm_num
-      have h1_ne : krawtchouk n (k + 1) ≠ 0 := by
-        intro h
-        rw [h, Polynomial.leadingCoeff_zero] at hl1
-        have hpos : ((-2 : ℝ) ^ (k + 1) / ((k + 1).factorial : ℝ)) ≠ 0 :=
-          div_ne_zero (pow_ne_zero _ hne2) (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _))
-        exact hpos hl1.symm
-      have hlin_ne : Polynomial.C (n : ℝ) - 2 * Polynomial.X ≠ 0 := by
-        intro h
-        rw [h, Polynomial.leadingCoeff_zero] at hlc_lin
-        norm_num at hlc_lin
-      have hprod_deg :
-          ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1)).natDegree = k + 2 := by
-        rw [Polynomial.natDegree_mul hlin_ne h1_ne, hdeg_lin, hd1]
-        omega
-      have hprod_lc :
-          ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1)).leadingCoeff =
-            (-2 : ℝ) ^ (k + 2) / ((k + 1).factorial : ℝ) := by
-        rw [Polynomial.leadingCoeff_mul, hlc_lin, hl1, pow_succ']
-        ring
-      have hsub_lt :
-          (Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k).natDegree <
-            ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1)).natDegree := by
-        nat_degree
-      have hdiff_deg :
-          ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1) -
-            Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k).natDegree = k + 2 := by
-        rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt hsub_lt, hprod_deg]
-      have hdiff_lc :
-          ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1) -
-            Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k).leadingCoeff =
-            (-2 : ℝ) ^ (k + 2) / ((k + 1).factorial : ℝ) := by
-        rw [Polynomial.leadingCoeff_sub_of_degree_lt
-          (Polynomial.degree_lt_degree hsub_lt), hprod_lc]
-      have hinv_ne : (((k : ℝ) + 2)⁻¹ : ℝ) ≠ 0 := inv_ne_zero (by positivity)
-      rw [krawtchouk]
-      refine ⟨?_, ?_⟩
-      · rw [Polynomial.natDegree_C_mul hinv_ne, hdiff_deg]
-      · rw [Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C, hdiff_lc,
-          Nat.factorial_succ (k + 1), Nat.cast_mul]
-        push_cast
-        have hk2 : (k : ℝ) + 2 ≠ 0 := by positivity
-        have hfac : ((k + 1).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _)
-        field_simp [hk2, hfac]
-        ring
+  simpa only [Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_C,
+    Polynomial.eval_ofNat, Polynomial.eval_X] using
+    congrArg (Polynomial.eval x) (krawtchouk_recurrence n k)
 
 /-- `krawtchouk n k` has exact degree `k`. -/
 theorem natDegree_krawtchouk (n k : ℕ) : (krawtchouk n k).natDegree = k :=
-  (natDegree_and_leadingCoeff_krawtchouk n k).1
+  Polynomial.natDegree_krawtchoukPoly two_ne_zero n k
 
 /-- `krawtchouk n k` has leading coefficient `(-2) ^ k / k!`. -/
 theorem leadingCoeff_krawtchouk (n k : ℕ) :
     (krawtchouk n k).leadingCoeff = (-2 : ℝ) ^ k / (k.factorial : ℝ) :=
-  (natDegree_and_leadingCoeff_krawtchouk n k).2
+  Polynomial.leadingCoeff_krawtchoukPoly two_ne_zero n k
 
 /-- Every Krawtchouk polynomial is nonzero. -/
-theorem krawtchouk_ne_zero (n k : ℕ) : krawtchouk n k ≠ 0 := by
-  intro h
-  have hlc := leadingCoeff_krawtchouk n k
-  rw [h, Polynomial.leadingCoeff_zero] at hlc
-  have hne : ((-2 : ℝ) ^ k / (k.factorial : ℝ)) ≠ 0 :=
-    div_ne_zero (pow_ne_zero k (by norm_num)) (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero k))
-  exact hne hlc.symm
+theorem krawtchouk_ne_zero (n k : ℕ) : krawtchouk n k ≠ 0 :=
+  Polynomial.krawtchoukPoly_ne_zero two_ne_zero n k
 
 /-- Evaluation at `0`: `K_k(0; n) = C(n, k)` for all `n, k : ℕ`. -/
-theorem krawtchouk_eval_zero (n : ℕ) :
-    ∀ k : ℕ, (krawtchouk n k).eval 0 = (n.choose k : ℝ)
-  | 0 => by simp
-  | 1 => by simp
-  | k + 2 => by
-      have ih0 := krawtchouk_eval_zero n k
-      have ih1 := krawtchouk_eval_zero n (k + 1)
-      have hrec := krawtchouk_eval_recurrence n k 0
-      rw [ih0, ih1, mul_zero, sub_zero] at hrec
-      have hk2 : (k : ℝ) + 2 ≠ 0 := by positivity
-      have hbin : ((k : ℝ) + 2) * (n.choose (k + 2) : ℝ) =
-          (n : ℝ) * (n.choose (k + 1) : ℝ) - ((n : ℝ) - (k : ℝ)) * (n.choose k : ℝ) := by
-        have h1 : (k + 2) * n.choose (k + 2) = (n - (k + 1)) * n.choose (k + 1) := by
-          have := Nat.choose_succ_right_eq n (k + 1)
-          linarith
-        have h2 : (k + 1) * n.choose (k + 1) = (n - k) * n.choose k := by
-          have := Nat.choose_succ_right_eq n k
-          linarith
-        by_cases hkn : k + 1 ≤ n
-        · have h1R : ((k + 2 : ℕ) : ℝ) * (n.choose (k + 2) : ℝ) =
-              ((n - (k + 1) : ℕ) : ℝ) * (n.choose (k + 1) : ℝ) := by exact_mod_cast h1
-          have h2R : ((k + 1 : ℕ) : ℝ) * (n.choose (k + 1) : ℝ) =
-              ((n - k : ℕ) : ℝ) * (n.choose k : ℝ) := by exact_mod_cast h2
-          rw [Nat.cast_sub hkn] at h1R
-          rw [Nat.cast_sub (by omega : k ≤ n)] at h2R
-          cast_linarith [h1R, h2R]
-        · have hgt1 : n < k + 1 := by omega
-          have hgt2 : n < k + 2 := by omega
-          rw [Nat.choose_eq_zero_of_lt hgt1, Nat.choose_eq_zero_of_lt hgt2]
-          by_cases hkn0 : k = n
-          · subst hkn0; simp
-          · rw [Nat.choose_eq_zero_of_lt (by omega : n < k)]; simp
-      exact mul_left_cancel₀ hk2 (hrec.trans hbin.symm)
+theorem krawtchouk_eval_zero (n k : ℕ) :
+    (krawtchouk n k).eval 0 = (n.choose k : ℝ) := by
+  rw [krawtchouk, Polynomial.eval_krawtchoukPoly_zero, show (2 : ℝ) - 1 = 1 by norm_num,
+    one_pow, mul_one]
 
 /-- Reflection symmetry `K_k(n - x; n) = (-1) ^ k · K_k(x; n)`. -/
 theorem krawtchouk_eval_sub (n : ℕ) :
     ∀ (k : ℕ) (x : ℝ), (krawtchouk n k).eval ((n : ℝ) - x) = (-1 : ℝ) ^ k * (krawtchouk n k).eval x
   | 0, _ => by simp
-  | 1, x => by simp; ring
+  | 1, x => by
+    simp only [krawtchouk_one, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_mul,
+      Polynomial.eval_ofNat, Polynomial.eval_X, pow_one]
+    ring
   | k + 2, x => by
-      have ih0 := krawtchouk_eval_sub n k x
-      have ih1 := krawtchouk_eval_sub n (k + 1) x
+      apply mul_left_cancel₀ (by positivity : (k : ℝ) + 2 ≠ 0)
       have hrec1 := krawtchouk_eval_recurrence n k ((n : ℝ) - x)
-      have hrec2 := krawtchouk_eval_recurrence n k x
-      have hk2 : (k : ℝ) + 2 ≠ 0 := by positivity
-      rw [ih0, ih1] at hrec1
-      apply mul_left_cancel₀ hk2
-      rw [hrec1, show ((k : ℝ) + 2) * ((-1 : ℝ) ^ (k + 2) * (krawtchouk n (k + 2)).eval x) =
-          (-1 : ℝ) ^ (k + 2) * (((k : ℝ) + 2) * (krawtchouk n (k + 2)).eval x) by ring, hrec2]
-      simp only [pow_succ]
-      ring
+      rw [krawtchouk_eval_sub n k x, krawtchouk_eval_sub n (k + 1) x] at hrec1
+      linear_combination hrec1 - (-1 : ℝ) ^ k * krawtchouk_eval_recurrence n k x
 
 /-- Evaluation at `n`: `K_k(n; n) = (-1) ^ k · C(n, k)`. -/
 theorem krawtchouk_eval_self (n k : ℕ) :
     (krawtchouk n k).eval (n : ℝ) = (-1 : ℝ) ^ k * (n.choose k : ℝ) := by
-  have h := krawtchouk_eval_sub n k 0
-  rw [sub_zero, krawtchouk_eval_zero] at h
-  exact h
+  simpa only [sub_zero, krawtchouk_eval_zero] using krawtchouk_eval_sub n k 0
 
 end KrawtchoukPoly
 
@@ -297,151 +185,24 @@ section CharacterSum
 
 variable {ι : Type*} [Fintype ι]
 
-private theorem sum_powersetCard_insert [DecidableEq ι] (k : ℕ) (f : Finset ι → ℝ) :
-    ∑ S ∈ Finset.univ.powersetCard k, ∑ i ∈ Finset.univ \ S, f (insert i S) =
-      ∑ T ∈ Finset.univ.powersetCard (k + 1), ∑ _i ∈ T, f T := by
-  rw [Finset.sum_sigma', Finset.sum_sigma']
-  refine Finset.sum_bij (fun p _ => ⟨insert p.2 p.1, p.2⟩) ?_ ?_ ?_ ?_
-  · rintro ⟨S, i⟩ hp
-    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-      Finset.mem_sdiff, Finset.mem_univ] at hp ⊢
-    exact ⟨by rw [Finset.card_insert_of_notMem hp.2, hp.1], Finset.mem_insert_self i S⟩
-  · rintro ⟨S₁, i₁⟩ hp₁ ⟨S₂, i₂⟩ hp₂ h
-    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-      Finset.mem_sdiff, Finset.mem_univ] at hp₁ hp₂
-    have hi : i₁ = i₂ := by simpa using congrArg Sigma.snd h
-    subst hi
-    have hins : insert i₁ S₁ = insert i₁ S₂ := by simpa using congrArg Sigma.fst h
-    have hS : S₁ = S₂ := by
-      have := congrArg (fun U => U.erase i₁) hins
-      rwa [Finset.erase_insert hp₁.2, Finset.erase_insert hp₂.2] at this
-    subst hS
-    rfl
-  · rintro ⟨T, i⟩ hT
-    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and] at hT
-    refine ⟨⟨T.erase i, i⟩, ?_, ?_⟩
-    · simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-        Finset.mem_sdiff, Finset.mem_univ, Finset.notMem_erase, not_false_eq_true, and_true]
-      rw [Finset.card_erase_of_mem hT.2, hT.1]
-      omega
-    · exact Sigma.ext (Finset.insert_erase hT.2) (by simp)
-  · rintro ⟨S, i⟩ _; rfl
-
-private theorem sum_powersetCard_erase [DecidableEq ι] (k : ℕ) (f : Finset ι → ℝ) :
-    ∑ S ∈ Finset.univ.powersetCard (k + 1), ∑ i ∈ S, f (S.erase i) =
-      ∑ T ∈ Finset.univ.powersetCard k, ∑ _i ∈ Finset.univ \ T, f T := by
-  rw [Finset.sum_sigma', Finset.sum_sigma']
-  refine Finset.sum_bij (fun p _ => ⟨p.1.erase p.2, p.2⟩) ?_ ?_ ?_ ?_
-  · rintro ⟨S, i⟩ hp
-    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-      Finset.mem_sdiff, Finset.mem_univ, Finset.notMem_erase, not_false_eq_true, and_true] at hp ⊢
-    rw [Finset.card_erase_of_mem hp.2, hp.1]
-    omega
-  · rintro ⟨S₁, i₁⟩ hp₁ ⟨S₂, i₂⟩ hp₂ h
-    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and] at hp₁ hp₂
-    have hi : i₁ = i₂ := by simpa using congrArg Sigma.snd h
-    subst hi
-    have her : S₁.erase i₁ = S₂.erase i₁ := by simpa using congrArg Sigma.fst h
-    have hS : S₁ = S₂ := by
-      have := congrArg (insert i₁) her
-      rwa [Finset.insert_erase hp₁.2, Finset.insert_erase hp₂.2] at this
-    subst hS
-    rfl
-  · rintro ⟨T, i⟩ hT
-    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-      Finset.mem_sdiff, Finset.mem_univ] at hT
-    refine ⟨⟨insert i T, i⟩, ?_, ?_⟩
-    · simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-        Finset.mem_insert_self, and_true]
-      rw [Finset.card_insert_of_notMem hT.2, hT.1]
-    · exact Sigma.ext (Finset.erase_insert hT.2) (by simp)
-  · rintro ⟨S, i⟩ _; rfl
-
-private theorem sum_powersetCard_chi_recurrence (x : ι → Bool) (k : ℕ) :
-    ((k : ℝ) + 2) * (∑ S ∈ Finset.univ.powersetCard (k + 2), BitString.chi ℝ S x) =
-      ((Fintype.card ι : ℝ) - 2 * (BitString.weight x : ℝ)) *
-          (∑ S ∈ Finset.univ.powersetCard (k + 1), BitString.chi ℝ S x) -
-        ((Fintype.card ι : ℝ) - (k : ℝ)) *
-          (∑ S ∈ Finset.univ.powersetCard k, BitString.chi ℝ S x) := by
-  classical
-  set n := Fintype.card ι
-  have hmul : ((n : ℝ) - 2 * (BitString.weight x : ℝ)) *
-        (∑ S ∈ Finset.univ.powersetCard (k + 1), BitString.chi ℝ S x) =
-      ∑ S ∈ Finset.univ.powersetCard (k + 1),
-        ∑ i : ι, BitString.chi ℝ (symmDiff {i} S) x := by
-    rw [← BitString.sum_signVal_eq_card_sub_two_mul_weight]
-    sum_ring [← BitString.chi_singleton, BitString.chi_mul_chi]
-  have hsplit : ∀ S ∈ Finset.univ.powersetCard (k + 1),
-      ∑ i : ι, BitString.chi ℝ (symmDiff {i} S) x =
-        (∑ i ∈ Finset.univ \ S, BitString.chi ℝ (insert i S) x) +
-          ∑ i ∈ S, BitString.chi ℝ (S.erase i) x := by
-    intro S _
-    rw [← Finset.sum_sdiff (Finset.subset_univ S)]
-    congr 1
-    · refine Finset.sum_congr rfl fun i hi => ?_
-      have hni : i ∉ S := (Finset.mem_sdiff.mp hi).2
-      congr 1
-      ext a
-      simp only [Finset.mem_symmDiff, Finset.mem_singleton, Finset.mem_insert]
-      by_cases ha : a = i
-      · subst ha
-        simp [hni]
-      · simp [ha]
-    · refine Finset.sum_congr rfl fun i hi => ?_
-      congr 1
-      ext a
-      simp only [Finset.mem_symmDiff, Finset.mem_singleton, Finset.mem_erase]
-      by_cases ha : a = i
-      · subst ha
-        simp [hi]
-      · simp [ha]
-  have hup :
-      ∑ S ∈ Finset.univ.powersetCard (k + 1),
-        ∑ i ∈ Finset.univ \ S, BitString.chi ℝ (insert i S) x =
-      ((k : ℝ) + 2) * ∑ T ∈ Finset.univ.powersetCard (k + 2), BitString.chi ℝ T x := by
-    rw [sum_powersetCard_insert (k + 1) (fun T => BitString.chi ℝ T x), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun T hT => ?_
-    rw [Finset.sum_const, (Finset.mem_powersetCard.mp hT).2, nsmul_eq_mul]
-    push_cast
-    ring
-  have hdown :
-      ∑ S ∈ Finset.univ.powersetCard (k + 1),
-        ∑ i ∈ S, BitString.chi ℝ (S.erase i) x =
-      ((n : ℝ) - (k : ℝ)) * ∑ T ∈ Finset.univ.powersetCard k, BitString.chi ℝ T x := by
-    rw [sum_powersetCard_erase k (fun T => BitString.chi ℝ T x), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun T hT => ?_
-    have hcardT : T.card = k := (Finset.mem_powersetCard.mp hT).2
-    have hkn : k ≤ n := hcardT ▸ Finset.card_le_univ T
-    rw [Finset.sum_const, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, hcardT,
-      nsmul_eq_mul, Nat.cast_sub hkn]
-  have hcomb :
-      ((n : ℝ) - 2 * (BitString.weight x : ℝ)) *
-          (∑ S ∈ Finset.univ.powersetCard (k + 1), BitString.chi ℝ S x) =
-        ((k : ℝ) + 2) * (∑ T ∈ Finset.univ.powersetCard (k + 2), BitString.chi ℝ T x) +
-          ((n : ℝ) - (k : ℝ)) * (∑ T ∈ Finset.univ.powersetCard k, BitString.chi ℝ T x) := by
-    rw [hmul, Finset.sum_congr rfl hsplit, Finset.sum_add_distrib, hup, hdown]
-  linarith
-
 /-- **Walsh character-sum formula for Krawtchouk polynomials**: for every finite type `ι`,
 `x : ι → Bool`, and `k : ℕ`,
 `K_k(weight x; |ι|) = ∑_{S ∈ powersetCard k univ} χ_S(x)`. -/
-theorem krawtchouk_eval_weight_eq_sum_powersetCard (x : ι → Bool) :
-    ∀ k : ℕ, (krawtchouk (Fintype.card ι) k).eval (BitString.weight x : ℝ) =
-      ∑ S ∈ Finset.univ.powersetCard k, BitString.chi ℝ S x
-  | 0 => by simp
-  | 1 => by
-      simp only [krawtchouk_one, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_mul,
-        Polynomial.eval_ofNat, Polynomial.eval_X, Finset.powersetCard_one,
-        Finset.sum_map, Function.Embedding.coeFn_mk, BitString.chi_singleton]
-      exact (BitString.sum_signVal_eq_card_sub_two_mul_weight x).symm
-  | k + 2 => by
-      have ih0 := krawtchouk_eval_weight_eq_sum_powersetCard x k
-      have ih1 := krawtchouk_eval_weight_eq_sum_powersetCard x (k + 1)
-      have hrec1 := krawtchouk_eval_recurrence (Fintype.card ι) k (BitString.weight x : ℝ)
-      have hrec2 := sum_powersetCard_chi_recurrence x k
-      have hk2 : (k : ℝ) + 2 ≠ 0 := by positivity
-      rw [ih0, ih1] at hrec1
-      exact mul_left_cancel₀ hk2 (hrec1.trans hrec2.symm)
+theorem krawtchouk_eval_weight_eq_sum_powersetCard (x : ι → Bool) (k : ℕ) :
+    (krawtchouk (Fintype.card ι) k).eval (BitString.weight x : ℝ) =
+      ∑ S ∈ Finset.univ.powersetCard k, BitString.chi ℝ S x := by
+  let T : Finset ι := Finset.univ.filter fun i => x i = true
+  classical
+  change (Polynomial.krawtchoukPoly ℝ 2 (Fintype.card ι) k).eval (T.card : ℝ) = _
+  rw [← Polynomial.sum_powersetCard_eq_eval_krawtchoukPoly (2 : ℝ) T k]
+  refine Finset.sum_congr rfl fun S _ => ?_
+  rw [show (2 : ℝ) - 1 = 1 by norm_num, one_pow, mul_one, BitString.chi]
+  have hpt : ∀ i ∈ S, (-1 : ℝ) ^ (x i).toNat = if x i = true then (-1 : ℝ) else 1 := fun i _ => by
+    cases x i <;> simp
+  rw [Finset.prod_congr rfl hpt, Finset.prod_ite, Finset.prod_const, Finset.prod_const_one, mul_one]
+  congr 2
+  ext i
+  simp [T, and_comm]
 
 private theorem sum_range_choose_mul_eq_sum_bitString (n : ℕ) (f : ℕ → ℝ) :
     ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) * f m =
@@ -449,14 +210,9 @@ private theorem sum_range_choose_mul_eq_sum_bitString (n : ℕ) (f : ℕ → ℝ
   rw [← Finset.sum_fiberwise_of_maps_to (g := BitString.weight) (t := Finset.range (n + 1))
     (fun x _ => Finset.mem_range.mpr (Nat.lt_succ_of_le (BitString.weight_le_length x)))]
   refine Finset.sum_congr rfl fun m _ => ?_
-  have hlayer : ∑ x ∈ BitString.weightLayer n m, f (BitString.weight x) =
-      (n.choose m : ℝ) * f m := by
-    calc ∑ x ∈ BitString.weightLayer n m, f (BitString.weight x)
-        = ∑ _x ∈ BitString.weightLayer n m, f m :=
-          Finset.sum_congr rfl fun x hx => by rw [BitString.mem_weightLayer.mp hx]
-      _ = (n.choose m : ℝ) * f m := by
-          rw [Finset.sum_const, BitString.card_weightLayer, nsmul_eq_mul]
-  exact hlayer.symm
+  change _ = ∑ x ∈ BitString.weightLayer n m, f (BitString.weight x)
+  rw [Finset.sum_congr rfl fun x hx => by rw [BitString.mem_weightLayer.mp hx],
+    Finset.sum_const, BitString.card_weightLayer, nsmul_eq_mul]
 
 private theorem krawtchouk_eval_weight_fin {n : ℕ} (x : BitString n) (k : ℕ) :
     (krawtchouk n k).eval (BitString.weight x : ℝ) =
@@ -479,92 +235,29 @@ theorem sum_choose_mul_krawtchouk_mul_krawtchouk (n k ℓ : ℕ) :
     ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) * (krawtchouk n k).eval (m : ℝ) *
         (krawtchouk n ℓ).eval (m : ℝ) =
       if k = ℓ then (2 : ℝ) ^ n * (n.choose k : ℝ) else 0 := by
-  calc ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) * (krawtchouk n k).eval (m : ℝ) *
-          (krawtchouk n ℓ).eval (m : ℝ)
-      = ∑ x : BitString n, (krawtchouk n k).eval (BitString.weight x : ℝ) *
-          (krawtchouk n ℓ).eval (BitString.weight x : ℝ) := by
-        simpa only [mul_assoc] using
-          sum_range_choose_mul_eq_sum_bitString n
-            fun m => (krawtchouk n k).eval (m : ℝ) * (krawtchouk n ℓ).eval (m : ℝ)
-    _ = ∑ x : BitString n,
-          ∑ S ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
-            ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ,
-              BitString.chi ℝ (symmDiff S T) x := by
-        simp_rw [krawtchouk_eval_weight_fin_mul]
-    _ = ∑ S ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
-          ∑ x : BitString n,
-            ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ,
-              BitString.chi ℝ (symmDiff S T) x := Finset.sum_comm
-    _ = if k = ℓ then (2 : ℝ) ^ n * (n.choose k : ℝ) else 0 := by
-        have hswap : ∀ S ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
-            ∑ x : BitString n, ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ,
-              BitString.chi ℝ (symmDiff S T) x =
-            ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ,
-              if S = T then (2 : ℝ) ^ n else 0 := fun S _ => by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun T _ => ?_
-          rw [BitString.sum_chi, Fintype.card_fin]
-          have hsd : (symmDiff S T = ∅) ↔ (S = T) := by
-            rw [← Finset.bot_eq_empty, symmDiff_eq_bot]
-          simp only [hsd]
-        rw [Finset.sum_congr rfl hswap]
-        by_cases hkl : k = ℓ
-        · subst hkl
-          simp only [↓reduceIte]
-          have hinner : ∀ S ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
-              (∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
-                if S = T then (2 : ℝ) ^ n else 0) = (2 : ℝ) ^ n := fun S hS => by
-            simp only [Finset.sum_ite_eq, hS, ↓reduceIte]
-          rw [Finset.sum_congr rfl hinner, Finset.sum_const, Finset.card_powersetCard,
-            Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
-        · simp only [hkl, ↓reduceIte]
-          refine Finset.sum_eq_zero fun S hS => Finset.sum_eq_zero fun T hT => ?_
-          have hne : S ≠ T := fun h => hkl (by
-            rw [← (Finset.mem_powersetCard.mp hS).2, ← (Finset.mem_powersetCard.mp hT).2, h])
-          simp only [hne, ↓reduceIte]
+  rw [show ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) * (krawtchouk n k).eval (m : ℝ) *
+      (krawtchouk n ℓ).eval (m : ℝ) =
+      ∑ x : BitString n, (krawtchouk n k).eval (BitString.weight x : ℝ) *
+        (krawtchouk n ℓ).eval (BitString.weight x : ℝ) by
+    simpa only [mul_assoc] using sum_range_choose_mul_eq_sum_bitString n
+      fun m => (krawtchouk n k).eval (m : ℝ) * (krawtchouk n ℓ).eval (m : ℝ)]
+  simp_rw [krawtchouk_eval_weight_fin_mul]
+  rw [Finset.sum_comm]
+  have hinner : ∀ S ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
+      ∑ x : BitString n, ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard ℓ,
+        BitString.chi ℝ (symmDiff S T) x = if k = ℓ then (2 : ℝ) ^ n else 0 := fun S hS => by
+    rw [Finset.sum_comm]
+    simp_rw [BitString.sum_chi, Fintype.card_fin, ← Finset.bot_eq_empty, symmDiff_eq_bot,
+      Finset.sum_ite_eq, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+      (Finset.mem_powersetCard.mp hS).2]
+  rw [Finset.sum_congr rfl hinner, Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul]
+  split_ifs <;> ring
 
 /-- Every polynomial of degree at most `m` is a real linear combination of `K_0, …, K_m`. -/
-theorem exists_krawtchouk_linear_comb (n : ℕ) :
-    ∀ (m : ℕ) (P : Polynomial ℝ), P.natDegree ≤ m →
-      ∃ c : ℕ → ℝ, P = ∑ j ∈ Finset.range (m + 1), Polynomial.C (c j) * krawtchouk n j
-  | 0, P, hP => by
-      refine ⟨fun _ => P.coeff 0, ?_⟩
-      rw [Finset.sum_range_one, krawtchouk_zero, mul_one]
-      exact Polynomial.eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hP)
-  | m + 1, P, hP => by
-      let α : ℝ := P.coeff (m + 1) / (krawtchouk n (m + 1)).leadingCoeff
-      let Q : Polynomial ℝ := P - Polynomial.C α * krawtchouk n (m + 1)
-      have hlc_ne : (krawtchouk n (m + 1)).leadingCoeff ≠ 0 := by
-        rw [leadingCoeff_krawtchouk]
-        exact div_ne_zero (pow_ne_zero _ (by norm_num))
-          (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _))
-      have hQ_deg : Q.natDegree ≤ m := by
-        refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun r hr => ?_
-        have hP0 : ∀ r > m + 1, P.coeff r = 0 := fun r hr =>
-          Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hP hr)
-        have hK0 : ∀ r > m + 1, (krawtchouk n (m + 1)).coeff r = 0 := fun r hr =>
-          Polynomial.coeff_eq_zero_of_natDegree_lt (by rw [natDegree_krawtchouk]; exact hr)
-        simp only [Q, Polynomial.coeff_sub, Polynomial.coeff_C_mul]
-        rcases eq_or_lt_of_le (Nat.succ_le_of_lt hr) with rfl | hgt
-        · have hcoeff : (krawtchouk n (m + 1)).coeff (m + 1) =
-              (krawtchouk n (m + 1)).leadingCoeff := by
-            simpa only [natDegree_krawtchouk] using
-              (Polynomial.coeff_natDegree (p := krawtchouk n (m + 1)))
-          rw [hcoeff]
-          dsimp only [α]
-          rw [div_mul_cancel₀ _ hlc_ne, sub_self]
-        · rw [hP0 r hgt, hK0 r hgt, mul_zero, sub_zero]
-      obtain ⟨c, hQ⟩ := exists_krawtchouk_linear_comb n m Q hQ_deg
-      refine ⟨fun j => if j = m + 1 then α else c j, ?_⟩
-      rw [Finset.sum_range_succ]
-      simp only [↓reduceIte]
-      have hsum : ∑ j ∈ Finset.range (m + 1),
-          Polynomial.C (if j = m + 1 then α else c j) * krawtchouk n j = Q := by
-        rw [hQ]
-        refine Finset.sum_congr rfl fun j hj => ?_
-        simp only [Nat.ne_of_lt (Finset.mem_range.mp hj), ↓reduceIte]
-      rw [hsum]
-      simp [Q]
+theorem exists_krawtchouk_linear_comb (n m : ℕ) (P : Polynomial ℝ) (hP : P.natDegree ≤ m) :
+    ∃ c : ℕ → ℝ, P = ∑ j ∈ Finset.range (m + 1), Polynomial.C (c j) * krawtchouk n j :=
+  Polynomial.exists_coeffs_eq_sum_krawtchoukPoly two_ne_zero n m P hP
 
 /-- **Orthogonality against lower-degree polynomials**: for any `P : Polynomial ℝ`
 with `P.natDegree < k`, `∑_{m ≤ n} C(n, m) K_k(m; n) P(m) = 0`. -/
@@ -576,26 +269,11 @@ theorem sum_choose_mul_krawtchouk_mul_poly_eq_zero {n k : ℕ}
   | zero => exact absurd hP (Nat.not_lt_zero _)
   | succ k' =>
       obtain ⟨c, rfl⟩ := exists_krawtchouk_linear_comb n k' P (Nat.lt_succ_iff.mp hP)
-      have heval : ∀ m : ℕ,
-          (∑ j ∈ Finset.range (k' + 1), Polynomial.C (c j) * krawtchouk n j).eval (m : ℝ) =
-            ∑ j ∈ Finset.range (k' + 1), c j * (krawtchouk n j).eval (m : ℝ) := fun m => by
-        change Polynomial.evalRingHom (m : ℝ)
-            (∑ j ∈ Finset.range (k' + 1), Polynomial.C (c j) * krawtchouk n j) = _
-        rw [map_sum]
-        refine Finset.sum_congr rfl fun j _ => by simp
-      simp_rw [heval, Finset.mul_sum]
+      simp only [Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C, Finset.mul_sum]
       rw [Finset.sum_comm]
       refine Finset.sum_eq_zero fun j hj => ?_
-      have hjk : j < k' + 1 := Finset.mem_range.mp hj
-      have hterm : ∑ m ∈ Finset.range (n + 1),
-          (n.choose m : ℝ) * (krawtchouk n (k' + 1)).eval (m : ℝ) *
-            (c j * (krawtchouk n j).eval (m : ℝ)) =
-          c j * ∑ m ∈ Finset.range (n + 1),
-            (n.choose m : ℝ) * (krawtchouk n (k' + 1)).eval (m : ℝ) *
-              (krawtchouk n j).eval (m : ℝ) := by
-        sum_ring
-      have hne : k' + 1 ≠ j := by omega
-      rw [hterm, sum_choose_mul_krawtchouk_mul_krawtchouk]
+      have hne : k' + 1 ≠ j := (Finset.mem_range.mp hj).ne'
+      simp_rw [mul_left_comm _ (c j), ← Finset.mul_sum, sum_choose_mul_krawtchouk_mul_krawtchouk]
       simp only [hne, ↓reduceIte, mul_zero]
 
 /-- **Krawtchouk reciprocity / symmetry**: for all `n, k, m : ℕ`,
@@ -603,18 +281,11 @@ theorem sum_choose_mul_krawtchouk_mul_poly_eq_zero {n k : ℕ}
 theorem choose_mul_krawtchouk_eq (n k m : ℕ) :
     (n.choose m : ℝ) * (krawtchouk n k).eval (m : ℝ) =
       (n.choose k : ℝ) * (krawtchouk n m).eval (k : ℝ) := by
-  let chiSet (S T : Finset (Fin n)) : ℝ :=
-    BitString.chi ℝ S (fun i => decide (i ∈ T))
+  let chiSet (S T : Finset (Fin n)) : ℝ := BitString.chi ℝ S (fun i => decide (i ∈ T))
   have hsym : ∀ S T : Finset (Fin n), chiSet S T = chiSet T S := fun S T => by
     simp only [chiSet, BitString.chi_eq_prod_univ]
     refine Finset.prod_congr rfl fun i _ => ?_
     by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp [hS, hT]
-  have hwt : ∀ T : Finset (Fin n),
-      BitString.weight (fun i : Fin n => decide (i ∈ T)) = T.card := fun T => by
-    rw [BitString.weight]
-    congr 1
-    ext i
-    simp
   have hcount (a b : ℕ) :
       (n.choose a : ℝ) * (krawtchouk n b).eval (a : ℝ) =
         ∑ T ∈ (Finset.univ : Finset (Fin n)).powersetCard a,
@@ -622,14 +293,12 @@ theorem choose_mul_krawtchouk_eq (n k m : ℕ) :
     have hinner : ∀ T ∈ (Finset.univ : Finset (Fin n)).powersetCard a,
         (∑ S ∈ (Finset.univ : Finset (Fin n)).powersetCard b, chiSet S T) =
           (krawtchouk n b).eval (a : ℝ) := fun T hT => by
-      have h := krawtchouk_eval_weight_eq_sum_powersetCard (ι := Fin n)
-        (fun i => decide (i ∈ T)) b
-      rw [Fintype.card_fin, hwt, (Finset.mem_powersetCard.mp hT).2] at h
-      exact h.symm
+      have h := krawtchouk_eval_weight_fin (fun i : Fin n => decide (i ∈ T)) b
+      simpa [BitString.weight, (Finset.mem_powersetCard.mp hT).2, chiSet] using h.symm
     rw [Finset.sum_congr rfl hinner, Finset.sum_const, Finset.card_powersetCard,
       Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   rw [hcount m k, hcount k m, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun S _ => Finset.sum_congr rfl fun T _ => hsym S T
+  exact Finset.sum_congr rfl fun S _ => Finset.sum_congr rfl fun T _ => hsym S T
 
 /-- Evaluation at `1`: for `n ≠ 0`, `K_k(1; n) = C(n, k) (n - 2 k) / n`. -/
 theorem krawtchouk_eval_one {n : ℕ} (hn : n ≠ 0) (k : ℕ) :
@@ -686,64 +355,43 @@ theorem krawtchoukCoeff_sum {α : Type*} (s : Finset α) (n : ℕ) (f : α → P
 theorem krawtchoukCoeff_krawtchouk {n j : ℕ} (hj : j ≤ n) (k : ℕ) :
     krawtchoukCoeff n (krawtchouk n j) k = if j = k then 1 else 0 := by
   rw [krawtchoukCoeff, sum_choose_mul_krawtchouk_mul_krawtchouk]
-  by_cases hjk : j = k
+  split_ifs with hjk
   · subst hjk
-    have hden : (2 : ℝ) ^ n * (n.choose j : ℝ) ≠ 0 :=
-      mul_ne_zero (pow_ne_zero n (by norm_num)) (Nat.cast_ne_zero.mpr (Nat.choose_pos hj).ne')
-    simp only [↓reduceIte, div_self hden]
-  · simp only [hjk, ↓reduceIte, zero_div]
+    exact div_self (mul_ne_zero (by positivity) (Nat.cast_ne_zero.mpr (Nat.choose_pos hj).ne'))
+  · exact zero_div _
 
 /-- **Krawtchouk-basis expansion on `{0, …, n}`**: every real polynomial `f` agrees on all
 integers `m ≤ n` with `∑_{k ≤ n} krawtchoukCoeff n f k · K_k(m; n)`. -/
 theorem poly_eval_eq_sum_krawtchoukCoeff (n : ℕ) (f : Polynomial ℝ) {m : ℕ} (hm : m ≤ n) :
     f.eval (m : ℝ) =
       ∑ k ∈ Finset.range (n + 1), krawtchoukCoeff n f k * (krawtchouk n k).eval (m : ℝ) := by
-  have h2 : (2 : ℝ) ^ n ≠ 0 := pow_ne_zero n (by norm_num)
-  have hcm : (n.choose m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hm).ne'
-  have hstep :
-      ∑ k ∈ Finset.range (n + 1), krawtchoukCoeff n f k * (krawtchouk n k).eval (m : ℝ) =
-      ∑ j ∈ Finset.range (n + 1),
-        (f.eval (j : ℝ) / ((2 : ℝ) ^ n * (n.choose m : ℝ))) *
-          ∑ k ∈ Finset.range (n + 1),
-            (n.choose k : ℝ) * (krawtchouk n j).eval (k : ℝ) * (krawtchouk n m).eval (k : ℝ) := by
-    have hterm : ∀ k ∈ Finset.range (n + 1),
-        krawtchoukCoeff n f k * (krawtchouk n k).eval (m : ℝ) =
-          ∑ j ∈ Finset.range (n + 1),
-            (f.eval (j : ℝ) / ((2 : ℝ) ^ n * (n.choose m : ℝ))) *
-              ((n.choose k : ℝ) * (krawtchouk n j).eval (k : ℝ) *
-                (krawtchouk n m).eval (k : ℝ)) := by
-      intro k hk
-      have hkn : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-      have hck : (n.choose k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hkn).ne'
-      rw [krawtchoukCoeff, div_mul_eq_mul_div, Finset.sum_mul, Finset.sum_div]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      have hsym_j := choose_mul_krawtchouk_eq n k j
-      have hsym_m := choose_mul_krawtchouk_eq n k m
-      field_simp [h2, hcm, hck]
-      calc (n.choose j : ℝ) * f.eval (j : ℝ) * (krawtchouk n k).eval (j : ℝ) *
-              (krawtchouk n k).eval (m : ℝ) * (n.choose m : ℝ)
-          = f.eval (j : ℝ) * (((n.choose j : ℝ) * (krawtchouk n k).eval (j : ℝ)) *
-              ((n.choose m : ℝ) * (krawtchouk n k).eval (m : ℝ))) := by ring
-        _ = f.eval (j : ℝ) * (((n.choose k : ℝ) * (krawtchouk n j).eval (k : ℝ)) *
-              ((n.choose k : ℝ) * (krawtchouk n m).eval (k : ℝ))) := by rw [hsym_j, hsym_m]
-        _ = f.eval (j : ℝ) * (n.choose k : ℝ) ^ 2 * (krawtchouk n j).eval (k : ℝ) *
-              (krawtchouk n m).eval (k : ℝ) := by ring
-    rw [Finset.sum_congr rfl hterm, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-  rw [hstep]
-  have horth : ∀ j ∈ Finset.range (n + 1),
-      (f.eval (j : ℝ) / ((2 : ℝ) ^ n * (n.choose m : ℝ))) *
-        (∑ k ∈ Finset.range (n + 1),
-          (n.choose k : ℝ) * (krawtchouk n j).eval (k : ℝ) * (krawtchouk n m).eval (k : ℝ)) =
-      if j = m then f.eval (m : ℝ) else 0 := by
-    intro j _
-    rw [sum_choose_mul_krawtchouk_mul_krawtchouk]
-    by_cases hjm : j = m
-    · subst hjm
-      simp only [↓reduceIte, div_mul_cancel₀ _ (mul_ne_zero h2 hcm)]
-    · simp only [hjm, ↓reduceIte, mul_zero]
-  rw [Finset.sum_congr rfl horth]
+  apply mul_left_cancel₀ (mul_ne_zero (by positivity : (2 : ℝ) ^ n ≠ 0)
+    (Nat.cast_ne_zero.mpr (Nat.choose_pos hm).ne'))
+  rw [Finset.mul_sum]
+  have hterm : ∀ k ∈ Finset.range (n + 1),
+      (2 : ℝ) ^ n * (n.choose m : ℝ) * (krawtchoukCoeff n f k * (krawtchouk n k).eval (m : ℝ)) =
+        ∑ j ∈ Finset.range (n + 1), f.eval (j : ℝ) *
+          ((n.choose k : ℝ) * (krawtchouk n j).eval (k : ℝ) * (krawtchouk n m).eval (k : ℝ)) := by
+    intro k hk
+    have hck : (n.choose k : ℝ) ≠ 0 :=
+      Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))).ne'
+    have hclear : (2 : ℝ) ^ n * (n.choose m : ℝ) *
+        (krawtchoukCoeff n f k * (krawtchouk n k).eval (m : ℝ)) =
+        (krawtchouk n m).eval (k : ℝ) * ∑ j ∈ Finset.range (n + 1),
+          (n.choose j : ℝ) * f.eval (j : ℝ) * (krawtchouk n k).eval (j : ℝ) := by
+      rw [krawtchoukCoeff]
+      field_simp [hck]
+      linear_combination (∑ j ∈ Finset.range (n + 1),
+        (n.choose j : ℝ) * f.eval (j : ℝ) * (krawtchouk n k).eval (j : ℝ)) *
+        choose_mul_krawtchouk_eq n k m
+    rw [hclear, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    linear_combination f.eval (j : ℝ) * (krawtchouk n m).eval (k : ℝ) *
+      choose_mul_krawtchouk_eq n k j
+  rw [Finset.sum_congr rfl hterm, Finset.sum_comm]
+  simp_rw [← Finset.mul_sum, sum_choose_mul_krawtchouk_mul_krawtchouk, mul_ite, mul_zero]
   simp only [Finset.sum_ite_eq', Finset.mem_range, Nat.lt_succ_of_le hm, ↓reduceIte]
+  ring
 
 /-- Triple-Krawtchouk sum is nonnegative (Hamming association scheme intersection numbers):
 `0 ≤ ∑_{m ≤ n} C(n, m) K_j(m; n) K_ℓ(m; n) K_r(m; n)`. -/
@@ -751,17 +399,15 @@ theorem sum_choose_mul_krawtchouk_triple_nonneg (n j ℓ r : ℕ) :
     0 ≤ ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) *
         (krawtchouk n j).eval (m : ℝ) * (krawtchouk n ℓ).eval (m : ℝ) *
         (krawtchouk n r).eval (m : ℝ) := by
-  have hlhs : ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) *
+  rw [show ∑ m ∈ Finset.range (n + 1), (n.choose m : ℝ) *
         (krawtchouk n j).eval (m : ℝ) * (krawtchouk n ℓ).eval (m : ℝ) *
         (krawtchouk n r).eval (m : ℝ) =
       ∑ x : BitString n, (krawtchouk n j).eval (BitString.weight x : ℝ) *
         (krawtchouk n ℓ).eval (BitString.weight x : ℝ) *
-        (krawtchouk n r).eval (BitString.weight x : ℝ) := by
-    simpa only [mul_assoc] using
-      sum_range_choose_mul_eq_sum_bitString n
-        fun m => (krawtchouk n j).eval (m : ℝ) * (krawtchouk n ℓ).eval (m : ℝ) *
-          (krawtchouk n r).eval (m : ℝ)
-  rw [hlhs]
+        (krawtchouk n r).eval (BitString.weight x : ℝ) by
+    simpa only [mul_assoc] using sum_range_choose_mul_eq_sum_bitString n
+      fun m => (krawtchouk n j).eval (m : ℝ) * (krawtchouk n ℓ).eval (m : ℝ) *
+        (krawtchouk n r).eval (m : ℝ)]
   have hchar : ∀ x : BitString n,
       (krawtchouk n j).eval (BitString.weight x : ℝ) *
           (krawtchouk n ℓ).eval (BitString.weight x : ℝ) *
@@ -796,8 +442,7 @@ theorem krawtchoukCoeff_mul_nonneg {n : ℕ} {f g : Polynomial ℝ}
         ∑ j ∈ Finset.range (n + 1), ∑ ℓ ∈ Finset.range (n + 1),
           krawtchoukCoeff n f j * krawtchoukCoeff n g ℓ *
             ((n.choose m : ℝ) * (krawtchouk n j).eval (m : ℝ) *
-              (krawtchouk n ℓ).eval (m : ℝ) * (krawtchouk n r).eval (m : ℝ)) := by
-    intro m hm
+              (krawtchouk n ℓ).eval (m : ℝ) * (krawtchouk n r).eval (m : ℝ)) := fun m hm => by
     have hmn : m ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hm)
     rw [Polynomial.eval_mul, poly_eval_eq_sum_krawtchoukCoeff n f hmn,
       poly_eval_eq_sum_krawtchoukCoeff n g hmn]
@@ -816,16 +461,13 @@ end CharacterSum
 
 section ChristoffelDarboux
 
-private theorem poly_C_inv_two_mul_two : Polynomial.C ((2 : ℝ)⁻¹) * (2 : Polynomial ℝ) = 1 := by
-  rw [← Polynomial.C_ofNat, ← Polynomial.C_mul, inv_mul_cancel₀ (by norm_num), Polynomial.C_1]
-
 private theorem krawtchouk_three_term_zero (n : ℕ) :
     Polynomial.X * krawtchouk n 0 =
       Polynomial.C (-((((0 : ℕ) : ℝ) + 1) / 2)) * krawtchouk n 1 +
         Polynomial.C ((n : ℝ) / 2) * krawtchouk n 0 := by
-  rw [krawtchouk_zero, krawtchouk_one, Nat.cast_zero, zero_add, div_eq_inv_mul, div_eq_inv_mul,
-    Polynomial.C_neg, Polynomial.C_mul, Polynomial.C_mul, Polynomial.C_1, mul_one]
-  linear_combination -Polynomial.X * poly_C_inv_two_mul_two
+  ext i
+  rcases i with _ | _ | i <;> simp [Polynomial.coeff_X]
+  ring
 
 private theorem krawtchouk_three_term (n k : ℕ) (hk1 : 1 ≤ k) :
     Polynomial.X * krawtchouk n k =
@@ -833,43 +475,27 @@ private theorem krawtchouk_three_term (n k : ℕ) (hk1 : 1 ≤ k) :
         Polynomial.C ((n : ℝ) / 2) * krawtchouk n k +
         Polynomial.C (-(((n : ℝ) - (k : ℝ) + 1) / 2)) * krawtchouk n (k - 1) := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-  have hrec : Polynomial.C ((m : ℝ) + 2) * krawtchouk n (m + 2) =
-      (Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (m + 1) -
-        Polynomial.C ((n : ℝ) - (m : ℝ)) * krawtchouk n m := by
-    have hm2 : (m : ℝ) + 2 ≠ 0 := by positivity
-    rw [krawtchouk, ← mul_assoc, ← Polynomial.C_mul, mul_inv_cancel₀ hm2, Polynomial.C_1, one_mul]
-  rw [Nat.succ_eq_add_one, Nat.add_sub_cancel]
-  have h1 : Polynomial.C (-((((m + 1 : ℕ) : ℝ) + 1) / 2)) =
-      -Polynomial.C (2⁻¹ : ℝ) * Polynomial.C ((m : ℝ) + 2) := by
-    push_cast
-    rw [show (m : ℝ) + 1 + 1 = (m : ℝ) + 2 by ring, Polynomial.C_neg, div_eq_inv_mul,
-      Polynomial.C_mul]
-    ring
-  have h2 : Polynomial.C ((n : ℝ) / 2) = Polynomial.C (2⁻¹ : ℝ) * Polynomial.C (n : ℝ) := by
-    rw [div_eq_inv_mul, Polynomial.C_mul]
-  have h3 : Polynomial.C (-(((n : ℝ) - ((m + 1 : ℕ) : ℝ) + 1) / 2)) =
-      -Polynomial.C (2⁻¹ : ℝ) * Polynomial.C ((n : ℝ) - (m : ℝ)) := by
-    push_cast
-    rw [show (n : ℝ) - ((m : ℝ) + 1) + 1 = (n : ℝ) - (m : ℝ) by ring, Polynomial.C_neg,
-      div_eq_inv_mul, Polynomial.C_mul]
-    ring
-  rw [h1, h2, h3, show m + 1 + 1 = m + 2 from rfl]
-  linear_combination Polynomial.C (2⁻¹ : ℝ) * hrec -
-    (Polynomial.X * krawtchouk n (m + 1)) * poly_C_inv_two_mul_two
+  apply mul_left_cancel₀ (show Polynomial.C (2 : ℝ) ≠ 0 by simp)
+  simp only [Nat.succ_eq_add_one, Nat.add_sub_cancel, Nat.cast_add, Nat.cast_one,
+    mul_add, ← mul_assoc, ← map_mul]
+  rw [show (2 : ℝ) * -(((m : ℝ) + 1 + 1) / 2) = -((m : ℝ) + 2) by ring,
+    show (2 : ℝ) * ((n : ℝ) / 2) = (n : ℝ) by ring,
+    show (2 : ℝ) * -(((n : ℝ) - ((m : ℝ) + 1) + 1) / 2) = -((n : ℝ) - (m : ℝ)) by ring,
+    map_neg, map_neg, Polynomial.C_ofNat]
+  linear_combination krawtchouk_recurrence n m
 
 private theorem krawtchouk_dualWeight_mul_c (n k : ℕ) (hk : k < n) :
     (n.choose (k + 1) : ℝ)⁻¹ * -(((n : ℝ) - ((k + 1 : ℕ) : ℝ) + 1) / 2) =
       (n.choose k : ℝ)⁻¹ * -(((k : ℝ) + 1) / 2) := by
-  have hck_pos : (0 : ℝ) < (n.choose k : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hk.le)
-  have hck1_pos : (0 : ℝ) < (n.choose (k + 1) : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hk)
+  have hck : (n.choose k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hk.le).ne'
+  have hck1 : (n.choose (k + 1) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hk).ne'
   have hratio : ((k : ℝ) + 1) * (n.choose (k + 1) : ℝ) =
       ((n : ℝ) - (k : ℝ)) * (n.choose k : ℝ) := by
-    have hnat : (k + 1) * n.choose (k + 1) = (n - k) * n.choose k := by
-      linarith [Nat.choose_succ_right_eq n k]
     rw [← Nat.cast_add_one, ← Nat.cast_sub hk.le]
-    exact_mod_cast hnat
+    exact_mod_cast (by linarith [Nat.choose_succ_right_eq n k] :
+      (k + 1) * n.choose (k + 1) = (n - k) * n.choose k)
   push_cast
-  field_simp [hck_pos.ne', hck1_pos.ne']
+  field_simp [hck, hck1]
   linarith
 
 /-- Binary Krawtchouk polynomials `krawtchouk n` bundled as a
@@ -919,14 +545,8 @@ theorem krawtchouk_christoffel_darboux {n t : ℕ} (ht : t < n) (x a : ℝ) :
       2 * (a - x) * ∑ k ∈ Finset.range (t + 1),
         (krawtchouk n k).eval x * (krawtchouk n k).eval a / (n.choose k : ℝ) := by
   have hcd := (krawtchoukFamily n).christoffel_darboux ht x a
-  simp only [krawtchoukFamily_poly, krawtchoukFamily_a, krawtchoukFamily_dualWeight, neg_neg] at hcd
-  have hsum :
-      ∑ k ∈ Finset.range (t + 1),
-          (n.choose k : ℝ)⁻¹ * (krawtchouk n k).eval x * (krawtchouk n k).eval a =
-        ∑ k ∈ Finset.range (t + 1),
-          (krawtchouk n k).eval x * (krawtchouk n k).eval a / (n.choose k : ℝ) :=
-    Finset.sum_congr rfl fun _ _ => by ring
-  rw [hsum] at hcd
+  simp only [krawtchoukFamily_poly, krawtchoukFamily_a, krawtchoukFamily_dualWeight, neg_neg,
+    inv_mul_eq_div, div_mul_eq_mul_div] at hcd
   linear_combination 2 * hcd
 
 end ChristoffelDarboux
@@ -955,11 +575,8 @@ theorem distanceDistribution_zero {C : Finset (ι → Bool)} (hC : C.Nonempty) :
     ext ⟨c, c'⟩
     simp only [Finset.mem_filter, Finset.mem_product, hammingDist_eq_zero, Finset.mem_image,
       Prod.mk.injEq]
-    constructor
-    · rintro ⟨⟨hc, _⟩, rfl⟩
-      exact ⟨c, hc, rfl, rfl⟩
-    · rintro ⟨a, ha, rfl, rfl⟩
-      exact ⟨⟨ha, ha⟩, rfl⟩
+    exact ⟨fun ⟨⟨hc, _⟩, h⟩ => ⟨c, hc, rfl, h⟩,
+      fun ⟨a, ha, h1, h2⟩ => ⟨⟨h1 ▸ ha, h2 ▸ ha⟩, h1 ▸ h2⟩⟩
   rw [distanceDistribution, hdiag, Finset.card_image_of_injective _ fun _ _ h => (Prod.mk.inj h).1]
   exact div_self (Nat.cast_ne_zero.mpr hC.card_pos.ne')
 
@@ -967,40 +584,27 @@ theorem distanceDistribution_zero {C : Finset (ι → Bool)} (hC : C.Nonempty) :
 theorem sum_distanceDistribution {C : Finset (ι → Bool)} (hC : C.Nonempty) :
     ∑ j ∈ Finset.range (Fintype.card ι + 1), distanceDistribution C j = (C.card : ℝ) := by
   simp only [distanceDistribution, ← Finset.sum_div]
-  have hsum : ∑ j ∈ Finset.range (Fintype.card ι + 1),
-        (((C ×ˢ C).filter fun p => hammingDist p.1 p.2 = j).card : ℝ) =
-      ((C.card : ℝ) * (C.card : ℝ)) := by
-    have hnat : ∑ j ∈ Finset.range (Fintype.card ι + 1),
-          ((C ×ˢ C).filter fun p => hammingDist p.1 p.2 = j).card = (C ×ˢ C).card := by
-      have hpart := Finset.sum_card_fiberwise_eq_card_filter (C ×ˢ C)
-        (Finset.range (Fintype.card ι + 1)) (fun p => hammingDist p.1 p.2)
-      rw [hpart]
-      congr 1
-      ext p
-      simp only [Finset.mem_filter, Finset.mem_range, Nat.lt_succ_iff, and_iff_left_iff_imp]
-      intro _
-      exact hammingDist_le_card_fintype
-    have hcast : (∑ j ∈ Finset.range (Fintype.card ι + 1),
-        (((C ×ˢ C).filter fun p => hammingDist p.1 p.2 = j).card : ℝ)) = ((C ×ˢ C).card : ℝ) := by
-      exact_mod_cast hnat
-    rw [hcast, Finset.card_product, Nat.cast_mul]
-  rw [hsum, mul_div_cancel_right₀ _ (Nat.cast_ne_zero.mpr hC.card_pos.ne')]
+  have hnat : ∑ j ∈ Finset.range (Fintype.card ι + 1),
+        ((C ×ˢ C).filter fun p => hammingDist p.1 p.2 = j).card = (C ×ˢ C).card := by
+    rw [Finset.sum_card_fiberwise_eq_card_filter]
+    exact congr_arg Finset.card (Finset.filter_true_of_mem fun _ _ =>
+      Finset.mem_range.mpr (Nat.lt_succ_of_le hammingDist_le_card_fintype))
+  have hcast : (∑ j ∈ Finset.range (Fintype.card ι + 1),
+      (((C ×ˢ C).filter fun p => hammingDist p.1 p.2 = j).card : ℝ)) = (C.card : ℝ) * C.card := by
+    rw [← Nat.cast_sum, hnat, Finset.card_product, Nat.cast_mul]
+  rw [hcast, mul_div_cancel_right₀ _ (Nat.cast_ne_zero.mpr hC.card_pos.ne')]
 
 /-- If `minDist C ≥ d`, then `A_j(C) = 0` for every `1 ≤ j < d`. -/
 theorem distanceDistribution_eq_zero_of_lt_minDist {C : Finset (ι → Bool)} {d j : ℕ}
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → Bool))) (hj0 : 1 ≤ j) (hjd : j < d) :
     distanceDistribution C j = 0 := by
   have hempty : (C ×ˢ C).filter (fun p => hammingDist p.1 p.2 = j) = ∅ := by
-    ext ⟨c, c'⟩
-    simp only [Finset.mem_filter, Finset.mem_product, Finset.notMem_empty, iff_false, not_and]
-    rintro ⟨hc, hc'⟩ hdist
-    have hne : c ≠ c' := fun h => by
-      subst h
-      rw [hammingDist_self] at hdist
-      omega
-    have hge : d ≤ hammingDist c c' := by
-      have := le_minDist_iff.mp hd c hc c' hc' hne
-      exact_mod_cast this
+    rw [Finset.filter_eq_empty_iff]
+    rintro ⟨c, c'⟩ hcc hdist
+    dsimp only at hdist
+    rcases Finset.mem_product.mp hcc with ⟨hc, hc'⟩
+    have hne : c ≠ c' := fun h => (by omega : 0 ≠ j) ((hammingDist_self c').symm.trans (h ▸ hdist))
+    have hge : d ≤ hammingDist c c' := by exact_mod_cast le_minDist_iff.mp hd c hc c' hc' hne
     omega
   rw [distanceDistribution, hempty, Finset.card_empty, Nat.cast_zero, zero_div]
 
@@ -1012,48 +616,28 @@ theorem sum_distanceDistribution_mul_krawtchouk_nonneg {C : Finset (ι → Bool)
     0 ≤ ∑ j ∈ Finset.range (Fintype.card ι + 1),
         distanceDistribution C j * (krawtchouk (Fintype.card ι) k).eval (j : ℝ) := by
   have hC_pos : (0 : ℝ) < (C.card : ℝ) := Nat.cast_pos.mpr hC.card_pos
-  have hrew : (C.card : ℝ) *
-        (∑ j ∈ Finset.range (Fintype.card ι + 1),
-          distanceDistribution C j * (krawtchouk (Fintype.card ι) k).eval (j : ℝ)) =
-      ∑ S ∈ Finset.univ.powersetCard k, (∑ c ∈ C, BitString.chi ℝ S c) ^ 2 := by
-    have hstep1 :
-        (C.card : ℝ) *
-          (∑ j ∈ Finset.range (Fintype.card ι + 1),
-            distanceDistribution C j * (krawtchouk (Fintype.card ι) k).eval (j : ℝ)) =
-        ∑ p ∈ C ×ˢ C, (krawtchouk (Fintype.card ι) k).eval (hammingDist p.1 p.2 : ℝ) := by
-      rw [Finset.mul_sum]
-      have hterm : ∀ j ∈ Finset.range (Fintype.card ι + 1),
-          (C.card : ℝ) * (distanceDistribution C j *
-              (krawtchouk (Fintype.card ι) k).eval (j : ℝ)) =
-            ∑ p ∈ (C ×ˢ C).filter (fun p => hammingDist p.1 p.2 = j),
-              (krawtchouk (Fintype.card ι) k).eval (hammingDist p.1 p.2 : ℝ) := by
-        intro j _
-        rw [distanceDistribution, ← mul_assoc, mul_div_cancel₀ _ hC_pos.ne']
-        calc (((C ×ˢ C).filter fun p => hammingDist p.1 p.2 = j).card : ℝ) *
-                (krawtchouk (Fintype.card ι) k).eval (j : ℝ)
-            = ∑ _p ∈ (C ×ˢ C).filter (fun p => hammingDist p.1 p.2 = j),
-                (krawtchouk (Fintype.card ι) k).eval (j : ℝ) := by
-              rw [Finset.sum_const, nsmul_eq_mul]
-          _ = ∑ p ∈ (C ×ˢ C).filter (fun p => hammingDist p.1 p.2 = j),
-                (krawtchouk (Fintype.card ι) k).eval (hammingDist p.1 p.2 : ℝ) :=
-              Finset.sum_congr rfl fun p hp => by rw [(Finset.mem_filter.mp hp).2]
-      rw [Finset.sum_congr rfl hterm, Finset.sum_fiberwise_of_maps_to]
-      intro p _
-      exact Finset.mem_range.mpr (Nat.lt_succ_of_le hammingDist_le_card_fintype)
-    rw [hstep1, Finset.sum_product]
-    have hchar : ∀ c c' : ι → Bool,
-        (krawtchouk (Fintype.card ι) k).eval (hammingDist c c' : ℝ) =
-          ∑ S ∈ Finset.univ.powersetCard k, BitString.chi ℝ S c * BitString.chi ℝ S c' := by
-      intro c c'
-      rw [BitString.hammingDist_eq_weight_add, krawtchouk_eval_weight_eq_sum_powersetCard]
-      exact Finset.sum_congr rfl fun S _ => BitString.chi_add S c c'
-    sum_ring [hchar]
-  have hnonneg : 0 ≤ (C.card : ℝ) *
-      (∑ j ∈ Finset.range (Fintype.card ι + 1),
-        distanceDistribution C j * (krawtchouk (Fintype.card ι) k).eval (j : ℝ)) := by
-    rw [hrew]
-    exact Finset.sum_nonneg fun S _ => sq_nonneg _
-  exact nonneg_of_mul_nonneg_right hnonneg hC_pos
+  refine nonneg_of_mul_nonneg_right ?_ hC_pos
+  have hstep1 :
+      (C.card : ℝ) * (∑ j ∈ Finset.range (Fintype.card ι + 1),
+        distanceDistribution C j * (krawtchouk (Fintype.card ι) k).eval (j : ℝ)) =
+      ∑ p ∈ C ×ˢ C, (krawtchouk (Fintype.card ι) k).eval (hammingDist p.1 p.2 : ℝ) := by
+    rw [Finset.mul_sum, ← Finset.sum_fiberwise_of_maps_to (g := fun p : (ι → Bool) × (ι → Bool) =>
+      hammingDist p.1 p.2) (t := Finset.range (Fintype.card ι + 1))
+      fun _ _ => Finset.mem_range.mpr (Nat.lt_succ_of_le hammingDist_le_card_fintype)]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [distanceDistribution, ← mul_assoc, mul_div_cancel₀ _ hC_pos.ne',
+      Finset.sum_congr rfl fun p hp => by rw [(Finset.mem_filter.mp hp).2],
+      Finset.sum_const, nsmul_eq_mul]
+  have hchar : ∀ c c' : ι → Bool,
+      (krawtchouk (Fintype.card ι) k).eval (hammingDist c c' : ℝ) =
+        ∑ S ∈ Finset.univ.powersetCard k, BitString.chi ℝ S c * BitString.chi ℝ S c' := by
+    intro c c'
+    rw [BitString.hammingDist_eq_weight_add, krawtchouk_eval_weight_eq_sum_powersetCard]
+    exact Finset.sum_congr rfl fun S _ => BitString.chi_add S c c'
+  rw [hstep1, Finset.sum_product,
+    show ∑ c ∈ C, ∑ c' ∈ C, (krawtchouk (Fintype.card ι) k).eval (hammingDist c c' : ℝ) =
+      ∑ S ∈ Finset.univ.powersetCard k, (∑ c ∈ C, BitString.chi ℝ S c) ^ 2 by sum_ring [hchar]]
+  exact Finset.sum_nonneg fun _ _ => sq_nonneg _
 
 /-- **Delsarte's Linear Programming Bound** (polynomial form) [Delsarte1972] [Delsarte1973]
 [McElieceRodemichRumseyWelch1977]: if `C : Finset (ι → Bool)` is a binary code of
@@ -1073,67 +657,39 @@ theorem delsarte_lp_bound {C : Finset (ι → Bool)} {d : ℕ}
   rcases C.eq_empty_or_nonempty with rfl | hC
   · simp only [Finset.card_empty, Nat.cast_zero]
     refine div_nonneg ?_ hf0.le
-    have h0 := poly_eval_eq_sum_krawtchoukCoeff n f (Nat.zero_le n)
-    rw [Nat.cast_zero] at h0
-    rw [h0]
-    exact Finset.sum_nonneg fun k hk => by
-      rw [krawtchouk_eval_zero]
-      exact mul_nonneg (hfk k hk) (Nat.cast_nonneg _)
+    rw [show f.eval 0 = ∑ k ∈ Finset.range (n + 1), krawtchoukCoeff n f k * (n.choose k : ℝ) by
+      simpa only [Nat.cast_zero, krawtchouk_eval_zero] using
+        poly_eval_eq_sum_krawtchoukCoeff n f (Nat.zero_le n)]
+    exact Finset.sum_nonneg fun k hk => mul_nonneg (hfk k hk) (Nat.cast_nonneg _)
   rw [le_div_iff₀ hf0]
-  have hupper : ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * f.eval (j : ℝ) ≤
-      f.eval 0 := by
-    have hsplit : ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * f.eval (j : ℝ) =
-        distanceDistribution C 0 * f.eval 0 +
-          ∑ j ∈ (Finset.range (n + 1)).erase 0, distanceDistribution C j * f.eval (j : ℝ) := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_range.mpr (Nat.succ_pos n)), Nat.cast_zero]
-    rw [hsplit, distanceDistribution_zero hC, one_mul]
-    have hrest : ∑ j ∈ (Finset.range (n + 1)).erase 0,
-        distanceDistribution C j * f.eval (j : ℝ) ≤ 0 := by
-      refine Finset.sum_nonpos fun j hj => ?_
-      have hj0 : 1 ≤ j := Nat.pos_of_ne_zero (Finset.ne_of_mem_erase hj)
-      have hjn : j ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_of_mem_erase hj))
-      by_cases hjd : j < d
-      · rw [distanceDistribution_eq_zero_of_lt_minDist hd hj0 hjd, zero_mul]
-      · exact mul_nonpos_of_nonneg_of_nonpos (distanceDistribution_nonneg C j)
-          (hfneg j (Finset.mem_Icc.mpr ⟨by omega, hjn⟩))
-    linarith
-  have hlower : (C.card : ℝ) * krawtchoukCoeff n f 0 ≤
-      ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * f.eval (j : ℝ) := by
-    have hexpand : ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * f.eval (j : ℝ) =
-        ∑ k ∈ Finset.range (n + 1), krawtchoukCoeff n f k *
-          ∑ j ∈ Finset.range (n + 1),
-            distanceDistribution C j * (krawtchouk n k).eval (j : ℝ) := by
-      have hpt : ∀ j ∈ Finset.range (n + 1),
-          distanceDistribution C j * f.eval (j : ℝ) =
-            distanceDistribution C j * ∑ k ∈ Finset.range (n + 1),
-              krawtchoukCoeff n f k * (krawtchouk n k).eval (j : ℝ) := fun j hj => by
-        rw [poly_eval_eq_sum_krawtchoukCoeff n f (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))]
-      rw [Finset.sum_congr rfl hpt]
-      sum_ring
-    rw [hexpand]
-    have hsplit : ∑ k ∈ Finset.range (n + 1), krawtchoukCoeff n f k *
-          (∑ j ∈ Finset.range (n + 1),
-            distanceDistribution C j * (krawtchouk n k).eval (j : ℝ)) =
-        krawtchoukCoeff n f 0 *
-          (∑ j ∈ Finset.range (n + 1),
-            distanceDistribution C j * (krawtchouk n 0).eval (j : ℝ)) +
-        ∑ k ∈ (Finset.range (n + 1)).erase 0, krawtchoukCoeff n f k *
-          (∑ j ∈ Finset.range (n + 1),
-            distanceDistribution C j * (krawtchouk n k).eval (j : ℝ)) :=
-      (Finset.add_sum_erase _ _ (Finset.mem_range.mpr (Nat.succ_pos n))).symm
-    rw [hsplit]
-    have h0term : krawtchoukCoeff n f 0 *
-        (∑ j ∈ Finset.range (n + 1), distanceDistribution C j * (krawtchouk n 0).eval (j : ℝ)) =
-        (C.card : ℝ) * krawtchoukCoeff n f 0 := by
-      simp only [krawtchouk_zero, Polynomial.eval_one, mul_one]
-      rw [sum_distanceDistribution hC, mul_comm]
-    have hrest : 0 ≤ ∑ k ∈ (Finset.range (n + 1)).erase 0, krawtchoukCoeff n f k *
-        (∑ j ∈ Finset.range (n + 1),
-          distanceDistribution C j * (krawtchouk n k).eval (j : ℝ)) :=
-      Finset.sum_nonneg fun k hk => mul_nonneg (hfk k (Finset.mem_of_mem_erase hk))
-        (sum_distanceDistribution_mul_krawtchouk_nonneg hC k)
-    linarith
-  exact hlower.trans hupper
+  have hmem0 : 0 ∈ Finset.range (n + 1) := Finset.mem_range.mpr (Nat.succ_pos n)
+  calc (C.card : ℝ) * krawtchoukCoeff n f 0
+      = krawtchoukCoeff n f 0 *
+          ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * (krawtchouk n 0).eval (j : ℝ) := by
+        simp only [krawtchouk_zero, Polynomial.eval_one, mul_one]
+        rw [sum_distanceDistribution hC, mul_comm]
+    _ ≤ ∑ k ∈ Finset.range (n + 1), krawtchoukCoeff n f k *
+          ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * (krawtchouk n k).eval (j : ℝ) :=
+        Finset.single_le_sum
+          (fun k hk => mul_nonneg (hfk k hk) (sum_distanceDistribution_mul_krawtchouk_nonneg hC k))
+          hmem0
+    _ = ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * f.eval (j : ℝ) := by
+        symm
+        rw [Finset.sum_congr rfl fun j hj => by
+          rw [poly_eval_eq_sum_krawtchoukCoeff n f (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))]]
+        sum_ring
+    _ ≤ f.eval 0 := by
+        rw [← Finset.add_sum_erase _ _ hmem0, Nat.cast_zero, distanceDistribution_zero hC, one_mul]
+        have hrest : ∑ j ∈ (Finset.range (n + 1)).erase 0,
+            distanceDistribution C j * f.eval (j : ℝ) ≤ 0 := by
+          refine Finset.sum_nonpos fun j hj => ?_
+          have hj0 : 1 ≤ j := Nat.pos_of_ne_zero (Finset.ne_of_mem_erase hj)
+          have hjn : j ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_of_mem_erase hj))
+          by_cases hjd : j < d
+          · rw [distanceDistribution_eq_zero_of_lt_minDist hd hj0 hjd, zero_mul]
+          · exact mul_nonpos_of_nonneg_of_nonpos (distanceDistribution_nonneg C j)
+              (hfneg j (Finset.mem_Icc.mpr ⟨by omega, hjn⟩))
+        linarith
 
 /-- **Delsarte's Linear Programming Bound** (explicit Krawtchouk-coefficient form) [Delsarte1972]
 [Delsarte1973]: given `α : ℕ → ℝ` with `α 0 > 0`, `α k ≥ 0` for `k ≤ |ι|`, and
@@ -1152,32 +708,17 @@ theorem delsarte_lp_bound_of_coeffs {C : Finset (ι → Bool)} {d : ℕ}
   let f : Polynomial ℝ := ∑ k ∈ Finset.range (n + 1), Polynomial.C (α k) * krawtchouk n k
   have hf_eval : ∀ x : ℝ, f.eval x =
       ∑ k ∈ Finset.range (n + 1), α k * (krawtchouk n k).eval x := fun x => by
-    change Polynomial.evalRingHom x
-        (∑ k ∈ Finset.range (n + 1), Polynomial.C (α k) * krawtchouk n k) = _
-    rw [map_sum]
-    refine Finset.sum_congr rfl fun k _ => by simp
-  have hf_coeff : ∀ r ∈ Finset.range (n + 1), krawtchoukCoeff n f r = α r := by
-    intro r hr
-    rw [krawtchoukCoeff_sum]
-    have hterm : ∀ k ∈ Finset.range (n + 1),
-        krawtchoukCoeff n (Polynomial.C (α k) * krawtchouk n k) r =
-          if k = r then α r else 0 := fun k hk => by
-      have hkn : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-      rw [krawtchoukCoeff_C_mul, krawtchoukCoeff_krawtchouk hkn r]
-      split_ifs with h
-      · subst h; rw [mul_one]
-      · rw [mul_zero]
-    rw [Finset.sum_congr rfl hterm]
+    simp only [f, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C]
+  have hf_coeff : ∀ r ∈ Finset.range (n + 1), krawtchoukCoeff n f r = α r := fun r hr => by
+    rw [krawtchoukCoeff_sum, Finset.sum_congr rfl fun k hk => by
+      rw [krawtchoukCoeff_C_mul,
+        krawtchoukCoeff_krawtchouk (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)) r, mul_ite,
+        mul_one, mul_zero]]
     simp only [Finset.sum_ite_eq', hr, ↓reduceIte]
-  have hbound := delsarte_lp_bound hd (f := f)
-    (by
-      rw [hf_coeff 0 (Finset.mem_range.mpr (Nat.succ_pos n))]
-      exact hα0)
-    (fun k hk => by
-      rw [hf_coeff k hk]
-      exact hαk k hk)
-    (fun j hj => by rw [hf_eval]; exact hαneg j hj)
-  rw [hf_coeff 0 (Finset.mem_range.mpr (Nat.succ_pos n)), hf_eval 0] at hbound
+  have h0 : 0 ∈ Finset.range (n + 1) := Finset.mem_range.mpr (Nat.succ_pos n)
+  have hbound := delsarte_lp_bound hd (f := f) (hf_coeff 0 h0 ▸ hα0)
+    (fun k hk => hf_coeff k hk ▸ hαk k hk) (fun j hj => (hf_eval _).symm ▸ hαneg j hj)
+  rw [hf_coeff 0 h0, hf_eval 0] at hbound
   simpa only [krawtchouk_eval_zero] using hbound
 
 end DelsarteLP

@@ -14,12 +14,10 @@ public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.List.Sort
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.MergeSort
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Combinatorics.Matroid.IndepAxioms
 import Mathlib.Combinatorics.Matroid.Minor.Restrict
-import Mathlib.Data.Finset.Card
 
 /-!
 # Matroid Greedy Algorithm and Weighted Optimality
@@ -544,18 +542,11 @@ private theorem mem_foldl_greedyStep_of_disjoint (indep : Finset α → Bool)
   · exact hacc
   · exact absurd (List.mem_toFinset.mp hS) (hdisj hz)
 
-private theorem toFinset_filter_mem {xs : List α} {I : Finset α}
-    (hsub : (I : Set α) ⊆ {x | x ∈ xs}) :
-    (xs.filter (· ∈ I)).toFinset = I := by
-  ext x
-  simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
-  exact ⟨fun h => h.2, fun hx => ⟨hsub hx, hx⟩⟩
-
 /-- Listing a subset `I` of a duplicate-free `xs` in the order of `xs` gives `I.card` entries. -/
 private theorem length_filter_mem_eq_card {xs : List α} (hnodup : xs.Nodup) {I : Finset α}
     (hsub : (I : Set α) ⊆ {x | x ∈ xs}) :
-    (xs.filter (· ∈ I)).length = I.card := by
-  rw [← List.toFinset_card_of_nodup (hnodup.filter _), toFinset_filter_mem hsub]
+    (xs.filter (· ∈ I)).length = I.card :=
+  (hnodup.filter _).length_eq_card_of_mem_iff fun x => by simpa using fun hx => hsub hx
 
 /-- **Gale's Pointwise Dominance Theorem** ([Gale1968], Theorem, p. 177):
 Let `xs` be a duplicate-free list sorted with respect to a reflexive relation `R`, and let
@@ -652,10 +643,8 @@ private theorem list_sum_le_sum_of_getElem [AddCommMonoid β] [Preorder β] [IsO
 
 private theorem finset_sum_eq_filter_map_sum [AddCommMonoid β] {xs : List α} (hnodup : xs.Nodup)
     {S : Finset α} (hS : (S : Set α) ⊆ {x | x ∈ xs}) (w : α → β) :
-    ∑ x ∈ S, w x = ((xs.filter (· ∈ S)).map w).sum := by
-  have hto : (xs.filter (· ∈ S)).toFinset = S := toFinset_filter_mem hS
-  conv_lhs => rw [← hto]
-  exact List.sum_toFinset w (hnodup.filter _)
+    ∑ x ∈ S, w x = ((xs.filter (· ∈ S)).map w).sum :=
+  ((hnodup.filter _).sum_map_eq_sum_of_mem_iff fun x => by simpa using fun hx => hS hx).symm
 
 /-- Shared core of the weighted optimality theorems: on a candidate list sorted by nonincreasing
 weight, an independent `I` weighs at most the first `I.card` greedy picks, listed in candidate

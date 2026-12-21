@@ -13,8 +13,7 @@ public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A schedule with few bad rounds for every history
@@ -24,7 +23,8 @@ every `h` of a finite family `𝓗` (the histories) declare a set `bad h i` of a
 for each `i`. Some schedule `ρ` simultaneously keeps, for every `h ∈ 𝓗`, the number of `i ∈ I` with
 `ρ i ∈ bad h i` at most `(log #𝓗 + #I * B / T) / log 2`.
 
-This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026], tracked in #8325: the
+This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
+(`Cslib.Query.exists_msf_program_countQueries_le`): the
 counting form of the paper's Lemma 3.11 (§3.4, p. 21), abstracted from the certificate procedure.
 The source's proof draws `ρ` uniformly and bounds `𝔼 2 ^ X_h(ρ)`. Here the expectation is a finite
 double count over all `T ^ #I` schedules: `∑_ρ 2 ^ X_h(ρ) = ∏_i (T + #(bad h i)) ≤ (T + B) ^ #I`, so
@@ -113,16 +113,9 @@ theorem exists_schedule_few_bad_rounds [Nonempty R] (I : Finset ι) (𝓗 : Fins
   have hH : (0 : ℝ) < #𝓗 := by exact_mod_cast card_pos.2 ⟨h, hh⟩
   have hone' : (T : ℝ) ^ #I * 2 ^ #{i ∈ I | ρ i ∈ bad h i} ≤ #𝓗 * (T + B) ^ #I := by
     exact_mod_cast hone
-  have hlog := Real.log_le_log (by positivity) hone'
-  rw [Real.log_mul (by positivity) (by positivity), Real.log_mul hH.ne' (by positivity),
-    Real.log_pow, Real.log_pow, Real.log_pow] at hlog
-  -- `log (T + B) - log T = log (1 + B / T) ≤ B / T`
-  have hratio : Real.log (T + B) - Real.log T ≤ B / T := by
-    rw [← Real.log_div (by positivity) hT.ne', add_div, div_self hT.ne']
-    have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 1 + B / T by positivity)
-    linarith
-  have hI : (0 : ℝ) ≤ #I := Nat.cast_nonneg _
-  rw [mul_div_assoc]
-  nlinarith [mul_le_mul_of_nonneg_left hratio hI]
+  have hratio : Real.log ((T + B : ℝ) / T) ≤ B / T := by
+    simpa only [add_div, div_self hT.ne', add_sub_cancel_left] using
+      Real.log_le_sub_one_of_pos (show (0 : ℝ) < (T + B) / T by positivity)
+  real_log [hone', hratio, show (0 : ℝ) ≤ #I by positivity]
 
 end Cslib

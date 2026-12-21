@@ -174,11 +174,9 @@ private theorem relMap_complementEdges_size (M : Structure FO.sizedGraph)
   fo_simp [complementEdgesInterpretation, complementEdgesFormula]
 
 private theorem ncard_size_eq_of_iff (M : Structure FO.sizedGraph)
-    (S : FO.sizedGraph.Structure (Fin 1 → Fin M.size))
-    (hsize : ∀ u : Fin 1 → Fin M.size, S.RelMap FO.sizedGraph.size ![u] ↔
-      RelMap (M := M) FO.sizedGraph.size ![u 0]) :
-    {u : Fin 1 → Fin M.size | S.RelMap FO.sizedGraph.size ![u]}.ncard =
-      {x : M | RelMap FO.sizedGraph.size ![x]}.ncard := by
+    (S : FO.sizedGraph.Structure (Fin 1 → Fin M.size)) (P : Set M)
+    (hsize : ∀ u : Fin 1 → Fin M.size, S.RelMap FO.sizedGraph.size ![u] ↔ u 0 ∈ P) :
+    {u : Fin 1 → Fin M.size | S.RelMap FO.sizedGraph.size ![u]}.ncard = P.ncard := by
   rw [← Set.ncard_image_of_injective _ (singletonTupleEquiv M.size).injective]
   congr 1
   ext u
@@ -201,8 +199,8 @@ theorem mem_Clique_complementEdgesInterpretation
   refine (complementEdgesInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_Clique
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.Clique, Bundled.of]
-  rw [ncard_size_eq_of_iff M _ (relMap_complementEdges_size M), exists_ncard_image_iff,
-    mem_IndependentSet]
+  rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}
+    (relMap_complementEdges_size M), exists_ncard_image_iff, mem_IndependentSet]
   refine exists_congr fun s => and_congr_right fun _ => ?_
   rw [(singletonTupleEquiv M.size).injective.injOn.pairwise_image]
   exact ⟨fun h x hx y hy hxy => (relMap_complementEdges_adj M hxy).1 (h hx hy hxy),
@@ -216,8 +214,8 @@ theorem mem_IndependentSet_complementEdgesInterpretation
   refine (complementEdgesInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_IndependentSet
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.IndependentSet, Bundled.of]
-  rw [ncard_size_eq_of_iff M _ (relMap_complementEdges_size M), exists_ncard_image_iff,
-    mem_Clique]
+  rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}
+    (relMap_complementEdges_size M), exists_ncard_image_iff, mem_Clique]
   refine exists_congr fun s => and_congr_right fun _ => ?_
   rw [(singletonTupleEquiv M.size).injective.injOn.pairwise_image]
   exact ⟨fun h x hx y hy hxy => by_contra fun hn =>
@@ -271,16 +269,6 @@ private theorem relMap_complementSize_size (M : Structure FO.sizedGraph)
       ¬ RelMap (M := M) FO.sizedGraph.size ![u 0] := by
   fo_simp [complementSizeInterpretation, complementSizeFormula]
 
-private theorem ncard_size_complementSize (M : Structure FO.sizedGraph) :
-    {u : Fin 1 → Fin M.size |
-      (complementSizeInterpretation.tupleStructure M).RelMap FO.sizedGraph.size ![u]}.ncard =
-      ({x : M | RelMap FO.sizedGraph.size ![x]}ᶜ).ncard := by
-  rw [← Set.ncard_image_of_injective _ (singletonTupleEquiv M.size).injective]
-  congr 1
-  ext u
-  have hu : (singletonTupleEquiv M.size).symm u = u 0 := rfl
-  simp [relMap_complementSize_size M u, hu]
-
 theorem mem_VertexCover_complementSizeInterpretation
     {hI : complementSizeInterpretation.toDomainInterpretation.Admissible}
     (M : Structure FO.sizedGraph) :
@@ -289,7 +277,8 @@ theorem mem_VertexCover_complementSizeInterpretation
   refine (complementSizeInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_VertexCover
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.VertexCover, Bundled.of]
-  rw [ncard_size_complementSize M, exists_ncard_image_iff, compl_surjective.exists,
+  rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}ᶜ
+    (relMap_complementSize_size M), exists_ncard_image_iff, compl_surjective.exists,
     mem_IndependentSet]
   refine exists_congr fun s => and_congr FO.sizedGraph.ncard_compl_eq_iff ?_
   rw [FO.sizedGraph.pairwise_not_adj_iff_compl, (singletonTupleEquiv M.size).surjective.forall₂]
@@ -304,7 +293,8 @@ theorem mem_IndependentSet_complementSizeInterpretation
   refine (complementSizeInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_IndependentSet
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.IndependentSet, Bundled.of]
-  rw [ncard_size_complementSize M, exists_ncard_image_iff, compl_surjective.exists,
+  rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}ᶜ
+    (relMap_complementSize_size M), exists_ncard_image_iff, compl_surjective.exists,
     mem_VertexCover]
   refine exists_congr fun s => and_congr FO.sizedGraph.ncard_compl_eq_iff ?_
   let := complementSizeInterpretation.tupleStructure M

@@ -157,26 +157,41 @@ def actionEquiv : Action k Bool State ≃
   right_inv _ := rfl
 
 /-- Native actions form a finite type over finite control and a fixed tape count. -/
-noncomputable local instance instFintypeActionBool : Fintype (Action k Bool State) :=
+local instance instFintypeActionBool : Fintype (Action k Bool State) :=
   Fintype.ofEquiv _ actionEquiv.symm
 
 /-- One entry in the machine's fixed finite transition table. -/
-abbrev Instruction (k : ℕ) (State : Type) :=
-  State × Option Bool × (Fin k → Option Bool) × Action k Bool State
+@[ext]
+structure Instruction (k : ℕ) (State : Type) where
+  /-- The source control state of a transition-table entry. -/
+  state : State
+  /-- The observed input-tape symbol of a transition-table entry. -/
+  input : Option Bool
+  /-- The observed work-tape symbols of a transition-table entry. -/
+  workTapes : Fin k → Option Bool
+  /-- The transition action of a transition-table entry. -/
+  action : Action k Bool State
 
-/-- The source control state of a transition-table entry. -/
-abbrev Instruction.state {k : ℕ} {State : Type} (t : Instruction k State) : State := t.1
+/-- Transition-table entries form a finite type over finite control and a fixed tape count. -/
+instance instFintypeInstruction : Fintype (Instruction k State) :=
+  Fintype.ofEquiv (State × Option Bool × (Fin k → Option Bool) × Action k Bool State)
+    { toFun := fun ⟨state, input, workTapes, action⟩ => ⟨state, input, workTapes, action⟩
+      invFun := fun t => (t.state, t.input, t.workTapes, t.action)
+      left_inv := fun ⟨_, _, _, _⟩ => rfl
+      right_inv := fun _ => rfl }
 
-/-- The observed input-tape symbol of a transition-table entry. -/
-abbrev Instruction.input {k : ℕ} {State : Type} (t : Instruction k State) : Option Bool := t.2.1
-
-/-- The observed work-tape symbols of a transition-table entry. -/
-abbrev Instruction.workTapes {k : ℕ} {State : Type} (t : Instruction k State) :
-    Fin k → Option Bool := t.2.2.1
-
-/-- The transition action of a transition-table entry. -/
-abbrev Instruction.action {k : ℕ} {State : Type} (t : Instruction k State) :
-    Action k Bool State := t.2.2.2
+omit [Fintype State] in
+/-- Equality of transition-table entries is decidable whenever control-state equality is. -/
+instance instDecidableEqInstruction [DecidableEq State] : DecidableEq (Instruction k State) :=
+  letI : DecidableEq (Action k Bool State) :=
+    letI : DecidableEq (Fin k → Option (Option Bool) × SignType) := inferInstance
+    Equiv.decidableEq actionEquiv
+  letI : DecidableEq (Fin k → Option Bool) := inferInstance
+  fun a b =>
+    decidable_of_iff
+      (a.state = b.state ∧ a.input = b.input ∧ a.workTapes = b.workTapes ∧ a.action = b.action)
+      ⟨fun ⟨h₁, h₂, h₃, h₄⟩ => Instruction.ext h₁ h₂ h₃ h₄,
+       fun h => h ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
 
 /-- The finite table is selected once from the source transition relation. Its selection need
 not be uniform in the machine; no runtime input influences this table. -/

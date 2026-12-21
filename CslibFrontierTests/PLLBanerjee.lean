@@ -505,13 +505,13 @@ theorem step_sq_le {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
   exact h
 
 /-- **Settling after a step, from a rational check.** Under the hypotheses of `step_sq_le`, if
-`‖v‖² = vv`, `|Δ| ≤ D` and `γ hi vv D² ≤ ε² expLower N (2 α T)`, then `|C x t - Δ| ≤ ε` for all
+`‖v‖² = vv`, `|Δ| ≤ D` and `γ hi vv D² ≤ ε² Real.expLower N (2 α T)`, then `|C x t - Δ| ≤ ε` for all
 `t ≥ T`. -/
 theorem step_abs_le {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
     {P : Matrix (Fin n) (Fin n) ℝ} {k : DecayConstants} {τ : ℚ}
     (hD : DecayInequalities S P k τ) {v : Fin n → ℝ} (hv : S.A *ᵥ v + S.B *ᵥ ![1] = 0)
     (hCv : S.C *ᵥ v = ![1]) {vv D ε T : ℚ} {N : ℕ} (hvv : v ⬝ᵥ v = vv) (hT : 0 ≤ T)
-    (hε : 0 ≤ ε) (hs : k.γ * k.hi * vv * D ^ 2 ≤ ε ^ 2 * expLower N (2 * k.α * T))
+    (hε : 0 ≤ ε) (hs : k.γ * k.hi * vv * D ^ 2 ≤ ε ^ 2 * Real.expLower N (2 * k.α * T))
     {Δ : ℝ} (hΔ : |Δ| ≤ D) {x : ℝ → Fin n → ℝ}
     (hx : S.IsSolutionOn (fun _ => ![Δ]) x (Ici 0)) (h0 : x 0 = 0) {t : ℝ} (ht : T ≤ t) :
     |(S.C *ᵥ x t) 0 - Δ| ≤ ε := by
@@ -521,16 +521,16 @@ theorem step_abs_le {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
   have hγ : (0 : ℝ) ≤ k.γ := by exact_mod_cast hD.γ_nonneg
   have hhi : (0 : ℝ) ≤ k.hi := by exact_mod_cast (hD.lo_pos.le.trans hD.lo_le_hi)
   have hvv0 : (0 : ℝ) ≤ vv := by rw [← hvv]; simpa using dotProduct_self_star_nonneg v
-  have hs' : (k.γ : ℝ) * k.hi * vv * D ^ 2 ≤ ε ^ 2 * expLower N (2 * k.α * T) := by
+  have hs' : (k.γ : ℝ) * k.hi * vv * D ^ 2 ≤ ε ^ 2 * Real.expLower N (2 * k.α * T) := by
     exact_mod_cast hs
-  have hL : (expLower N (2 * k.α * T) : ℝ) ≤ Real.exp (2 * k.α * t) := by
-    refine (expLower_le_exp N
+  have hL : (Real.expLower N (2 * k.α * T) : ℝ) ≤ Real.exp (2 * k.α * t) := by
+    refine (Real.expLower_le_exp N
       (mul_nonneg (mul_nonneg (by norm_num) hD.α_pos.le) hT)).trans (Real.exp_le_exp.2 ?_)
     push_cast
     nlinarith
   set E := Real.exp (-(2 * k.α) * t)
   have hE0 : 0 ≤ E := (Real.exp_pos _).le
-  have hE : (expLower N (2 * k.α * T) : ℝ) * E ≤ 1 := by
+  have hE : (Real.expLower N (2 * k.α * T) : ℝ) * E ≤ 1 := by
     calc _ ≤ Real.exp (2 * k.α * t) * E := mul_le_mul_of_nonneg_right hL hE0
       _ = 1 := by rw [← Real.exp_add]; ring_nf; exact Real.exp_zero
   have hΔ2 : Δ ^ 2 ≤ (D : ℝ) ^ 2 := by
@@ -541,8 +541,8 @@ theorem step_abs_le {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
     calc _ ≤ k.γ * k.hi * E * (Δ ^ 2 * vv) := h
       _ ≤ k.γ * k.hi * E * (D ^ 2 * vv) := by gcongr
       _ = (k.γ * k.hi * vv * D ^ 2) * E := by ring
-      _ ≤ (ε ^ 2 * expLower N (2 * k.α * T)) * E := mul_le_mul_of_nonneg_right hs' hE0
-      _ = ε ^ 2 * (expLower N (2 * k.α * T) * E) := by ring
+      _ ≤ (ε ^ 2 * Real.expLower N (2 * k.α * T)) * E := mul_le_mul_of_nonneg_right hs' hE0
+      _ = ε ^ 2 * (Real.expLower N (2 * k.α * T) * E) := by ring
       _ ≤ ε ^ 2 * 1 := by gcongr
       _ = ε ^ 2 := mul_one _
   exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by exact_mod_cast hε) two_ne_zero).1
@@ -586,7 +586,7 @@ theorem pllDecay_check : pllDecay.check pllLTI = true := by decide +kernel
 `1 kHz`. -/
 theorem pllDecay_settles :
     pllDecay.γ * pllDecay.hi * (2 / 3600000000000000) * (10 ^ 7) ^ 2 ≤
-      1000 ^ 2 * expLower 41 (2 * pllDecay.α * (5 / 10000)) := by
+      1000 ^ 2 * Real.expLower 41 (2 * pllDecay.α * (5 / 10000)) := by
   decide +kernel
 
 /-- The steady state of a unit step for `pllLTI`: `A v + B = 0` and `C v = 1`. -/
@@ -697,7 +697,7 @@ theorem box_steady (κ : ℝ) :
 /-- The rational settling check at `1 ms` with the box constants. -/
 theorem boxDecay_settles :
     boxDecay.γ * boxDecay.hi * (2 / 3600000000000000) * (10 ^ 7) ^ 2 ≤
-      1000 ^ 2 * expLower 60 (2 * boxDecay.α * (1 / 1000)) := by
+      1000 ^ 2 * Real.expLower 60 (2 * boxDecay.α * (1 / 1000)) := by
   decide +kernel
 
 /-- **#9894 R5 over the box, with `1 ms` in place of `500 µs`.** For every gain factor

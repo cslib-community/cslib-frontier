@@ -61,7 +61,7 @@ theorem incidenceGraph_vertices (F : CSP Rel V) :
 separate list entries; the original scope position is recoverable from the occurrence table. -/
 theorem incidenceGraph_edges (F : CSP Rel V) :
     (incidenceGraph F).edges = F.occurrences.map
-      (fun (i, _, v) => (F.distinctVars.idxOf v, F.numVars + i)) := by
+      (fun r => (F.distinctVars.idxOf r.var, F.numVars + r.constraint)) := by
   simp only [incidenceGraph, SAT.incidenceGraph, CSP.occurrences, List.map_map,
     CSP.distinctVars_varCNF, CSP.length_distinctVars, Function.comp_def]
 
@@ -129,7 +129,7 @@ theorem exists_incidenceEdgeIndex (i : ℕ) (hi : i < (incidenceGraph F).edges.l
 /-- The occurrence's listed edge connects its dense variable name to its constraint position. -/
 theorem getElem_incidenceEdgeIndex (o : F.Occurrence) :
     (incidenceGraph F).edges[incidenceEdgeIndex o]'(incidenceEdgeIndex_lt o) =
-      (F.distinctVars.idxOf o.var, F.numVars + o.1) := by
+      (F.distinctVars.idxOf o.var, F.numVars + o.constraint) := by
   simp only [incidenceGraph_edges, List.getElem_map, incidenceEdgeIndex]
   rw [List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))]
   rfl
@@ -137,7 +137,7 @@ theorem getElem_incidenceEdgeIndex (o : F.Occurrence) :
 /-- Reuse the general graph endpoint reader: `false` is the variable, `true` the constraint. -/
 theorem edgeEndpoint_incidenceEdgeIndex (o : F.Occurrence) (side : Bool) :
     (incidenceGraph F).edgeEndpoint (incidenceEdgeIndex o) side =
-      if side then F.numVars + o.1 else F.distinctVars.idxOf o.var := by
+      if side then F.numVars + o.constraint else F.distinctVars.idxOf o.var := by
   simp only [Graph.edgeEndpoint, List.getD_eq_getElem _ _ (incidenceEdgeIndex_lt o),
     getElem_incidenceEdgeIndex]
 

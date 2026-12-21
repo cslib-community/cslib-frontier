@@ -1,19 +1,18 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth
 -/
 
 module
 
 import CslibFrontier.Computability.Circuit.Boolean.Braverman.AlmostResilience
-import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.ResilientComposition
-public import CslibFrontier.Probability.Extractor.LeftoverHash
-public import CslibFrontier.Probability.Extractor.ResilientTwoSource
+import CslibFrontier.Probability.Extractor.LeftoverHash
+import CslibFrontier.Probability.Extractor.ResilientTwoSource
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Chattopadhyay–Zuckerman resilient functions and two-source extractor reduction
@@ -35,6 +34,8 @@ Non-vacuous concrete instances and boundary checks across the five modules forma
    a Markov bad-seed check on `LinearHash.isStrongExtractor` and a deterministic check of
    `isTwoSourceExtractor_of_resilient_strongExtractor`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CZResilientExtractor
 
@@ -234,6 +235,18 @@ example :
 
 end SmallBiasPair
 
+-- Parity of three bits is undetermined by the remaining bits, hence not `(1, 1 / 2)`-resilient.
+example : ¬IsResilient 1 (1 / 2) fun x : Fin 3 → Bool => x 0 ^^ x 1 ^^ x 2 := fun h => by
+  have h0 := h {0} (card_singleton 0)
+  have hund : ∀ x : Fin 3 → Bool,
+      IsUndetermined {0} (fun x : Fin 3 → Bool => x 0 ^^ x 1 ^^ x 2) x := fun x => by
+    rw [isUndetermined_singleton_iff, update_self, update_of_ne (by decide : (1 : Fin 3) ≠ 0),
+      update_of_ne (by decide : (2 : Fin 3) ≠ 0)]
+    have key : ∀ a b c : Bool, (!a ^^ b ^^ c) ≠ (a ^^ b ^^ c) := by decide
+    exact key _ _ _
+  rw [coalitionInfluence_eq_one_of_forall _ hund] at h0
+  norm_num at h0
+
 /-! ### 2. Non-oblivious bit-fixing (NOBF) extraction and negative boundary -/
 
 section NOBF
@@ -365,6 +378,17 @@ example : dist (nobf3.map (majority 3)) (PMF.uniformOfFintype Bool) ≤ 1 / 2 :=
     hZ hf_bias hf_res
   simpa using h
 
+-- The two general bounds above allow distance 1/2. Exactly three of the four free-bit
+-- assignments give true, so majority is strictly closer to uniform than parity.
+example : dist (nobf3.map (majority 3)) (PMF.uniformOfFintype Bool) = 1 / 4 := by
+  have hcount : #(univ.filter fun u : ↥Q₀ᶜ → Bool =>
+      true = majority 3 (fun i => if h : i ∈ Q₀ then u ⟨1, by decide⟩ ^^ u ⟨2, by decide⟩
+        else u ⟨i, mem_compl.mpr h⟩)) = 3 := by decide
+  rw [dist_uniformOfFintype_bool, nobf3, PMF.map_comp, map_apply_toReal, ← sum_filter]
+  simp only [Function.comp_apply, uniformOfFintype_apply_toReal, sum_const, nsmul_eq_mul,
+    hcount, show Fintype.card (↥Q₀ᶜ → Bool) = 4 by decide]
+  norm_num
+
 -- Negative NOBF boundary: `parity₃` has uniform coalition influence `1` and collapses to the
 -- constant `false` distribution (`dist = 1 / 2` from uniform) under `nobf3`.
 example :
@@ -476,7 +500,7 @@ private theorem isKWiseResilient_zero_zero {D : ℕ} (t : ℕ) (f : BitString D 
       (funext fun i => hb i (notMem_empty i)).symm))
   rw [coalitionInfluence_eq_zero_of_forall_not D' hzero]
 
-public def blockCond (y : BitString (3 * 24)) (i : Fin 3) : Fin 1 → BitString 24 :=
+def blockCond (y : BitString (3 * 24)) (i : Fin 3) : Fin 1 → BitString 24 :=
   fun _ k => y (finProdFinEquiv (i, k))
 
 private theorem blockCond_isSource (q : PMF (BitString (3 * 24))) (hq : 70 ≤ minEntropy q)
@@ -588,7 +612,7 @@ private theorem linearHash24_isAdviceNM :
 
 -- Concrete unconditional `IsTwoSourceExtractor` witness (`t = 0, q_bad = 0`) for genuinely weak
 -- sources (`k₁ = 13 < 24`, `k₂ = 70 < 72`) with non-trivial error `3 / 16 < 1 / 2`.
-public theorem cz_blockCondenser_twoSourceExtractor :
+theorem cz_blockCondenser_twoSourceExtractor :
     IsTwoSourceExtractor
       (fun (x : BitString 24) (y : BitString (3 * 24)) =>
         LinearHash.hash (blockCond y 0) x 0) 13 70 (3 / 16) := by

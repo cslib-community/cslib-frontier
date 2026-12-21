@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -169,11 +170,9 @@ theorem isOraclePPT_partialTagCIAdversary {ctBound : ℕ → ℕ}
 
 /-- `partialTagCIAdversary` makes at most `1` encryption query. -/
 theorem isQueryBounded_partialTagCIAdversary (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (partialTagCIAdversary ctBound n aux).IsQueryBounded 1 := by
-  unfold partialTagCIAdversary SymmetricCipher.maulCIAdversary
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false))).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+    (partialTagCIAdversary ctBound n aux).IsQueryBounded 1 :=
+  ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false))).bind_pure
 
 private theorem malleate_prfCipherPartialTag_ciphertext
     (family : List Bool → List Bool → List Bool)

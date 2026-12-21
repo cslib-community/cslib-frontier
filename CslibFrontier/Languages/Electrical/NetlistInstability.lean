@@ -15,8 +15,9 @@ import CslibFrontier.Foundations.Analysis.ODE.DescriptorGrowth
 
 The instability counterpart of `CslibFrontier.Languages.Electrical.NetlistCertificate`:
 `Cslib.Electrical.Text.checkInstabilityText s cert` reads the netlist text `s` with the same
-reader (`Cslib.Electrical.Text.parse`) and checks the certificate `cert` against the circuit it
-describes. The certificate (`Cslib.Electrical.Text.NetlistInstabilityCert`) is untrusted data
+reader (`Cslib.Electrical.Text.parse`), requires a nonnegative rate and checks the certificate
+against the circuit it describes. The certificate
+(`Cslib.Electrical.Text.NetlistInstabilityCert`) is untrusted data
 from a numerical tool: a structured index-one decoupling of the modified nodal equations
 (`Cslib.LinearAlgebra.SparseDecouplingCert`), an operating point, and an instability certificate
 for the reduced state matrix (`Cslib.LinearAlgebra.InstabilityCert`): a rate `ε`, a symmetric
@@ -40,18 +41,18 @@ Kirchhoff semantics (`Cslib.Electrical.Netlist.IsTrajectoryOn`), with the operat
 
 With `ε ≥ 0` the trajectory does not converge to the operating point
 (`NetlistInstabilityCert.Guarantee.exists_not_tendsto`), and with `ε > 0` it is unbounded
-(`NetlistInstabilityCert.Guarantee.exists_tendsto_norm_atTop`). With `ε < 0` the bound is a
-lower bound on how fast the circuit can settle.
+(`NetlistInstabilityCert.Guarantee.exists_tendsto_norm_atTop`). The more general
+`checkGrowthBoundText` also allows `ε < 0`, which bounds how fast the circuit can settle.
 
 The proof goes through the reconstruction of the decoupling: along a trajectory with zero input,
 the differential state `x t = Uᵢ₁ (z t - z₀)` solves `ẋ = A x`, so `x t = exp (t A) x₀`, and
 `‖x t‖ ≤ ‖Uᵢ₁‖ ‖z t - z₀‖` turns the growth bound of the reduced system
 (`Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_of_check`) into one for the circuit
-(`DescriptorSystem.IndexOneDecoupling.exists_mul_exp_le_norm`). The constant `C` is that
-of the reduced system divided by `‖Uᵢ₁‖ + 1`, so it is not computed.
+(`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.exists_mul_exp_le_norm`). The constant `C`
+is that of the reduced system divided by `‖Uᵢ₁‖ + 1`, so it is not computed.
 
-The two checkers are consistent: no netlist text is accepted both by `checkText` and, with a
-nonnegative rate, by `checkInstabilityText`
+The two checkers are consistent: no netlist text is accepted both by `checkText` and
+`checkInstabilityText`
 (`Cslib.Electrical.Text.checkInstabilityText_eq_false_of_checkText`). The trust boundary is that
 of `NetlistCertificate`: the text and the semantics of `parse`. Failure of this check is
 inconclusive; it is not a stability proof.
@@ -61,7 +62,7 @@ inconclusive; it is not a stability proof.
 * `Cslib.Electrical.Text.NetlistInstabilityCert`,
   `Cslib.Electrical.Text.NetlistInstabilityCert.check`.
 * `Cslib.Electrical.Text.NetlistInstabilityCert.Guarantee`: the guarantee.
-* `Cslib.Electrical.Text.checkInstabilityText`.
+* `Cslib.Electrical.Text.checkGrowthBoundText`, `Cslib.Electrical.Text.checkInstabilityText`.
 
 ## Main results
 
@@ -80,6 +81,7 @@ inconclusive; it is not a stability proof.
 public section
 
 open Set Matrix Filter Topology Cslib.LinearAlgebra
+open Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling (exists_mul_exp_le_norm)
 
 namespace Cslib.Electrical.Netlist
 
@@ -106,7 +108,7 @@ theorem exists_mul_exp_le_norm_of_decoupling {κ ρ : Type*} [Fintype κ] [Finty
         D.Q₁' *ᵥ (Fin.append (φ 0) (i 0) - z₀) = x₀ → ∀ t ≥ 0,
           C' * Real.exp (ε * t) ≤ ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖ := by
   have hs := uniqueDiffOn_Ici (0 : ℝ)
-  obtain ⟨⟨z, hz, h0⟩, C', hC', hb⟩ := D.exists_mul_exp_le_norm heq hC hx
+  obtain ⟨⟨z, hz, h0⟩, C', hC', hb⟩ := exists_mul_exp_le_norm D heq hC hx
   refine ⟨?_, ⟨fun t j => z t (Fin.castAdd _ j), fun t b => z t (Fin.natAdd _ b), ?_, ?_⟩,
     C', hC', fun φ i h h₀ t ht => hb _ ((isTrajectoryOn_iff hc hs).1 h) h₀ t ht⟩
   · rw [isTrajectoryOn_iff hc hs]
@@ -142,7 +144,7 @@ end Cslib.Electrical.Netlist
 
 namespace Cslib.Electrical.Text
 
-/-- An untrusted certificate of instability of a circuit. -/
+/-- An untrusted lower bound on growth relative to the operating point. -/
 structure NetlistInstabilityCert where
   /-- The structured index-one decoupling of the modified nodal equations. -/
   dec : SparseDecouplingCert
@@ -155,20 +157,23 @@ structure NetlistInstabilityCert where
   inst : InstabilityCert
 
 /-- Whether `cert` is accepted for the circuit `c`: the netlist is well formed, and the
-decoupling, the operating point and the instability certificate are accepted. -/
+decoupling, the operating point and the growth bound are accepted at the given rate. -/
 @[expose] def NetlistInstabilityCert.check (cert : NetlistInstabilityCert) (c : Netlist) : Bool :=
   c.check && cert.dec.check c.size c.eSparse c.fSparse &&
     isEquilibriumSparse c.size c.fSparse c.bList cert.z₀ &&
     cert.inst.check cert.dec.k cert.dec.A cert.P
 
-/-- **The end-to-end instability checker**: whether the text `s` parses and `cert` is accepted
-for the circuit it describes. -/
-@[expose] def checkInstabilityText (s : String) (cert : NetlistInstabilityCert) : Bool :=
+/-- Check a growth lower bound at any rate. A negative rate allows convergence. -/
+@[expose] def checkGrowthBoundText (s : String) (cert : NetlistInstabilityCert) : Bool :=
   match parse s with
   | .ok P => cert.check P.netlist
   | .error _ => false
 
-/-- **The guarantee of an accepted instability certificate** for a netlist `P`, with the
+/-- Certify failure to converge to the operating point, including the zero-rate case. -/
+@[expose] def checkInstabilityText (s : String) (cert : NetlistInstabilityCert) : Bool :=
+  decide (0 ≤ cert.inst.rate) && checkGrowthBoundText s cert
+
+/-- **The guarantee of an accepted growth lower bound** for a netlist `P`, with the
 operating point `z₀ = cert.z₀`, the differential coordinates given by the first `cert.dec.k`
 rows of `cert.dec.Uᵢ`, the certified reduced state `x₀ = cert.inst.x₀` and the rate
 `ε = cert.inst.rate`:
@@ -194,7 +199,7 @@ rows of `cert.dec.Uᵢ`, the certified reduced state `x₀ = cert.inst.x₀` and
       ∀ t ≥ 0, C * Real.exp (cert.inst.rate * t) ≤
         ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - realOfList P.netlist.size cert.z₀)‖
 
-/-- **The guarantee holds when the instability certificate is accepted for the netlist.** -/
+/-- The guarantee holds when the growth bound is accepted for the netlist. -/
 theorem NetlistInstabilityCert.guarantee_of_check {cert : NetlistInstabilityCert}
     {P : ParsedNetlist} (h : cert.check P.netlist = true) : cert.Guarantee P := by
   simp only [NetlistInstabilityCert.check, Bool.and_eq_true] at h
@@ -203,18 +208,23 @@ theorem NetlistInstabilityCert.guarantee_of_check {cert : NetlistInstabilityCert
     (InstabilityCert.sqrt_pos_of_check hl)
     fun _ ht => InstabilityCert.sqrt_mul_exp_le_norm_of_check hl ht
 
-/-- **Certified instability of the circuit described by a text.** If
-`checkInstabilityText s cert` holds, then `s` parses to a netlist `P`, and the circuit
-`P.netlist` has the guarantee `cert.Guarantee P`: some consistent initial state starts a
-trajectory with zero input that stays away from the operating point `cert.z₀` at least like
-`C exp (ε t)`, with `C > 0` and the certified rate `ε`. -/
-theorem exists_parse_of_checkInstabilityText {s : String} {cert : NetlistInstabilityCert}
-    (h : checkInstabilityText s cert = true) : ∃ P, parse s = .ok P ∧ cert.Guarantee P := by
-  unfold checkInstabilityText at h
+/-- The growth checker certifies the lower bound for the circuit parsed from the text. -/
+theorem exists_parse_of_checkGrowthBoundText {s : String} {cert : NetlistInstabilityCert}
+    (h : checkGrowthBoundText s cert = true) : ∃ P, parse s = .ok P ∧ cert.Guarantee P := by
+  unfold checkGrowthBoundText at h
   split at h
   · rename_i P hP
     exact ⟨P, hP, NetlistInstabilityCert.guarantee_of_check h⟩
   · exact absurd h Bool.false_ne_true
+
+/-- Accepted instability certificates always supply the nonnegative rate needed by
+`NetlistInstabilityCert.Guarantee.exists_not_tendsto`. -/
+theorem exists_parse_of_checkInstabilityText {s : String} {cert : NetlistInstabilityCert}
+    (h : checkInstabilityText s cert = true) :
+    ∃ P, parse s = .ok P ∧ 0 ≤ cert.inst.rate ∧ cert.Guarantee P := by
+  rw [checkInstabilityText, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨P, hp, hg⟩ := exists_parse_of_checkGrowthBoundText h.2
+  exact ⟨P, hp, h.1, hg⟩
 
 namespace NetlistInstabilityCert
 
@@ -283,20 +293,19 @@ theorem rate_neg_of_check {stab : NetlistCert} {c : Netlist} (hs : stab.check c 
 
 end NetlistInstabilityCert
 
-/-- **The two checkers never both accept.** If `checkText s stab` holds, then
-`checkInstabilityText s cert` fails for every instability certificate `cert` with a nonnegative
-rate. -/
+/-- The stability and instability checkers never both accept the same text. -/
 theorem checkInstabilityText_eq_false_of_checkText {s : String} {stab : NetlistCert}
-    {cert : NetlistInstabilityCert} (hs : checkText s stab = true) (hε : 0 ≤ cert.inst.rate) :
+    {cert : NetlistInstabilityCert} (hs : checkText s stab = true) :
     checkInstabilityText s cert = false := by
+  refine Bool.eq_false_iff.2 fun hu => ?_
+  rw [checkInstabilityText, Bool.and_eq_true, decide_eq_true_eq] at hu
+  obtain ⟨hε, hc⟩ := hu
   unfold checkText at hs
-  unfold checkInstabilityText
+  unfold checkGrowthBoundText at hc
   cases hp : parse s with
-  | error _ => rfl
+  | error _ => simp [hp] at hs
   | ok P =>
-    rw [hp] at hs
-    change cert.check P.netlist = false
-    exact Bool.eq_false_iff.2 fun hc =>
-      absurd hε (not_le.2 (NetlistInstabilityCert.rate_neg_of_check hs hc))
+    rw [hp] at hs hc
+    exact (not_le.2 (NetlistInstabilityCert.rate_neg_of_check hs hc)) hε
 
 end Cslib.Electrical.Text

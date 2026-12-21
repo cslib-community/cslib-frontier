@@ -176,11 +176,12 @@ theorem nwGenerator_averageCaseHard_indistinguishableWithin {ℓ n a m s : ℕ �
       (fun k (S : ℕ) A => S ≤ SMax k ∧ IsCircuitTest S (A k))
       (fun k _ => ε k) := by
   refine nwGenerator_indistinguishableWithin D f SMax ε fun k hm0 g hg => ?_
-  have hs0 : (0 : ℝ) < s k := Nat.cast_pos.2 (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hs k hm0))
+  have hs0 : 0 < s k := Nat.lt_of_lt_of_le (Nat.succ_pos _) (hs k hm0)
   have h1 : 1 / (s k : ℝ) ≤ (ε k : ℝ) / m k := by
-    rw [div_le_div_iff₀ hs0 (Nat.cast_pos.2 hm0)]
+    rw [div_le_div_iff₀ (Nat.cast_pos.2 hs0) (Nat.cast_pos.2 hm0)]
     linarith [hslack k]
-  exact (hf k hm0 g (hg.trans (hs k hm0))).trans (by linarith)
+  exact ((isAverageCaseHard_iff_of_pos hs0).1 (hf k hm0) g (hg.trans (hs k hm0))).trans
+    (by linarith)
 
 /-- **`tableGenerator` in `Game.IndistinguishableWithin`**: for parameter families `(n, SMax, m)`
 and truth-table functions `f` satisfying `c * (n k + SMax k + m k + 1) ^ c < complexity (f k)`

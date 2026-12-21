@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ReductionLift
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Recursion
-import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
+import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootValuation
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort

@@ -217,7 +217,112 @@ end CrossingInequalityWitnesses
 
 section IncidencesAndElekes
 
--- Concrete `2 × 2` point grid with `6` lines (`4` axis-parallel + `2` diagonals): `12` incidences.
+-- Nontrivial `2 × 7` rectangular grid (`|P| = 14`, `|L| = 51`, `I ≥ 112 > |L| + 4|P| = 107`)
+-- exercising `szemerediTrotter_incidences_le_cube` with strictly positive LHS `I - |L| - 4|P| ≥ 5`,
+-- plus `richLines_card_le` at richness `k = 7`.
+example :
+    ∃ (P : Finset (ℝ × ℝ)) (L : Finset AffineLineR2),
+      P.card = 14 ∧ L.card = 51 ∧ 112 ≤ incidenceCount P L ∧
+      0 < ((incidenceCount P L : ℝ) - L.card - 4 * P.card) ^ 3 ∧
+      ((incidenceCount P L : ℝ) - L.card - 4 * P.card) ^ 3 ≤
+        32 * (L.card : ℝ) ^ 2 * (P.card : ℝ) ^ 2 ∧
+      2 ≤ (richLines P L 7).card ∧
+      ((richLines P L 7).card : ℝ) ≤
+        256 * (P.card : ℝ) ^ 2 / ((7 : ℝ) - 1) ^ 3 + 8 * (P.card : ℝ) / ((7 : ℝ) - 1) := by
+  classical
+  let pt : ℕ × ℕ → ℝ × ℝ := fun a => (a.1, a.2)
+  have hpt_inj : Function.Injective pt := fun ⟨x₁, y₁⟩ ⟨x₂, y₂⟩ h => by
+    simp only [pt, Prod.mk.injEq, Nat.cast_inj] at h
+    exact Prod.ext h.1 h.2
+  let P : Finset (ℝ × ℝ) := (Finset.range 2 ×ˢ Finset.range 7).image pt
+  let vertFn : ℕ → AffineLineR2 := fun x => AffineLineR2.vert x
+  have hvert_inj : Function.Injective vertFn := fun x₁ x₂ h => by
+    simp only [vertFn, AffineLineR2.vert.injEq, Nat.cast_inj] at h
+    exact h
+  let ln : ℕ × ℕ → AffineLineR2 := fun b => AffineLineR2.nonvert ((b.2 : ℝ) - b.1) (b.1 : ℝ)
+  have hln_inj : Function.Injective ln := fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h => by
+    simp only [ln, AffineLineR2.nonvert.injEq] at h
+    rcases h with ⟨hsub, ha⟩
+    have ha' : a₁ = a₂ := Nat.cast_inj.1 ha
+    subst ha'
+    have hb : (b₁ : ℝ) = b₂ := by linarith
+    exact Prod.ext rfl (Nat.cast_inj.1 hb)
+  let Lv : Finset AffineLineR2 := (Finset.range 2).image vertFn
+  let Ln : Finset AffineLineR2 := (Finset.range 7 ×ˢ Finset.range 7).image ln
+  let L : Finset AffineLineR2 := Lv ∪ Ln
+  have hP_card : P.card = 14 := by
+    rw [Finset.card_image_of_injective _ hpt_inj, Finset.card_product, Finset.card_range,
+      Finset.card_range]
+  have hLv_card : Lv.card = 2 := by
+    rw [Finset.card_image_of_injective _ hvert_inj, Finset.card_range]
+  have hLn_card : Ln.card = 49 := by
+    rw [Finset.card_image_of_injective _ hln_inj, Finset.card_product, Finset.card_range]
+  have hdisj : Disjoint Lv Ln := Finset.disjoint_left.2 fun ℓ hℓv hℓn => by
+    obtain ⟨x, _, rfl⟩ := Finset.mem_image.1 hℓv
+    obtain ⟨b, _, hb⟩ := Finset.mem_image.1 hℓn
+    simp [vertFn, ln] at hb
+  have hL_card : L.card = 51 := by
+    rw [Finset.card_union_of_disjoint hdisj, hLv_card, hLn_card]
+  have hv_rich : ∀ ℓ ∈ Lv, 7 ≤ (P.filter fun p => ℓ.Contains p).card := by
+    intro ℓ hℓ
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.1 hℓ
+    have hsub : (Finset.range 7).image (fun y => pt (x, y)) ⊆
+        P.filter fun p => (vertFn x).Contains p := by
+      intro p hp
+      obtain ⟨y, hy, rfl⟩ := Finset.mem_image.1 hp
+      exact Finset.mem_filter.2
+        ⟨Finset.mem_image_of_mem _ (Finset.mem_product.2 ⟨hx, hy⟩),
+          by simp [vertFn, pt, AffineLineR2.contains_vert_iff]⟩
+    have hinj : Function.Injective (fun y => pt (x, y)) := fun y₁ y₂ h =>
+      (Prod.mk.inj (hpt_inj h)).2
+    have hcard := Finset.card_le_card hsub
+    rwa [Finset.card_image_of_injective _ hinj, Finset.card_range] at hcard
+  have hn_rich : ∀ ℓ ∈ Ln, 2 ≤ (P.filter fun p => ℓ.Contains p).card := by
+    intro ℓ hℓ
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.1 hℓ
+    obtain ⟨hb1, hb2⟩ := Finset.mem_product.1 hb
+    have hne : pt (0, b.1) ≠ pt (1, b.2) := by
+      simp only [pt, Nat.cast_zero, Nat.cast_one]
+      intro h; have h0 := (Prod.mk.inj h).1; norm_num at h0
+    have hm0 : pt (0, b.1) ∈ P.filter fun p => (ln b).Contains p := by
+      refine Finset.mem_filter.2 ⟨Finset.mem_image_of_mem _ (Finset.mem_product.2
+        ⟨Finset.mem_range.2 (by omega), hb1⟩), ?_⟩
+      simp [pt, ln]
+    have hm1 : pt (1, b.2) ∈ P.filter fun p => (ln b).Contains p := by
+      refine Finset.mem_filter.2 ⟨Finset.mem_image_of_mem _ (Finset.mem_product.2
+        ⟨Finset.mem_range.2 (by omega), hb2⟩), ?_⟩
+      simp [pt, ln]
+    have hsub : ({pt (0, b.1), pt (1, b.2)} : Finset (ℝ × ℝ)) ⊆
+        P.filter fun p => (ln b).Contains p := by
+      intro p hp
+      rcases Finset.mem_insert.1 hp with rfl | hp'
+      · exact hm0
+      · rw [Finset.mem_singleton.1 hp']; exact hm1
+    have hcard := Finset.card_le_card hsub
+    rwa [Finset.card_pair hne] at hcard
+  have hinc : 112 ≤ incidenceCount P L := by
+    rw [incidenceCount_eq_sum_lines, Finset.sum_union hdisj]
+    have hs1 := Finset.sum_le_sum hv_rich
+    have hs2 := Finset.sum_le_sum hn_rich
+    simp only [Finset.sum_const, smul_eq_mul, hLv_card, hLn_card] at hs1 hs2
+    omega
+  have hpos : 0 < ((incidenceCount P L : ℝ) - L.card - 4 * P.card) ^ 3 := by
+    have hdiff : (5 : ℝ) ≤ (incidenceCount P L : ℝ) - L.card - 4 * P.card := by
+      have hincR : (112 : ℝ) ≤ incidenceCount P L := by exact_mod_cast hinc
+      have hPR : (P.card : ℝ) = 14 := by exact_mod_cast hP_card
+      have hLR : (L.card : ℝ) = 51 := by exact_mod_cast hL_card
+      linarith
+    exact pow_pos (lt_of_lt_of_le (by norm_num) hdiff) 3
+  have hrich7 : 2 ≤ (richLines P L 7).card := by
+    have hsub : Lv ⊆ richLines P L 7 := fun ℓ hℓ =>
+      (mem_richLines_iff P L 7 ℓ).2 ⟨Finset.mem_union_left _ hℓ, hv_rich ℓ hℓ⟩
+    have := Finset.card_le_card hsub
+    rwa [hLv_card] at this
+  exact ⟨P, L, hP_card, hL_card, hinc, hpos, szemerediTrotter_incidences_le_cube P L, hrich7,
+    richLines_card_le P L (by decide)⟩
+
+-- Concrete `2 × 2` point grid with `6` lines (`4` axis-parallel + `2` diagonals): `12` incidences
+-- (negative LHS regime `I - |L| - 4|P| = -10 < 0` on `szemerediTrotter_incidences_le_cube`).
 example :
     ∃ (P : Finset (ℝ × ℝ)) (L : Finset AffineLineR2),
       P.card = 4 ∧ L.card = 6 ∧ incidenceCount P L = 12 ∧
@@ -275,7 +380,34 @@ example :
   exact ⟨P, L, hP_card, hL_card, hinc,
     szemerediTrotter_incidences_le_cube P L, richLines_card_le P L (by decide)⟩
 
--- Elekes sum-product witness containing `0`: `A = {-1, 0, 1}` gives `|A+A| = 5`, `|A*A| = 3`.
+-- Elekes sum-product witness containing `0` in the nontrivial regime `|A| = 51` where
+-- `|A| < (3 / 8) * |A| ^ (5 / 4)` strictly beats the trivial `|A| ≤ max |A + A| |A * A|` bound.
+example :
+    ∃ A : Finset ℝ, (0 : ℝ) ∈ A ∧ A.card = 51 ∧
+      (A.card : ℝ) < (3 / 8 : ℝ) * (A.card : ℝ) ^ (5 / 4 : ℝ) ∧
+      (3 / 8 : ℝ) * (A.card : ℝ) ^ (5 / 4 : ℝ) ≤ max (A + A).card (A * A).card := by
+  let A : Finset ℝ := (Finset.range 51).image (Nat.cast : ℕ → ℝ)
+  have h0 : (0 : ℝ) ∈ A := Finset.mem_image.2 ⟨0, Finset.mem_range.2 (by decide), by simp⟩
+  have hA_card : A.card = 51 := by
+    rw [Finset.card_image_of_injective _ Nat.cast_injective, Finset.card_range]
+  have hbeat : (A.card : ℝ) < (3 / 8 : ℝ) * (A.card : ℝ) ^ (5 / 4 : ℝ) := by
+    rw [hA_card]
+    push_cast
+    have hpow4 : ((8 / 3 : ℝ) ^ 4) < (51 : ℝ) := by norm_num
+    have h14 : (8 / 3 : ℝ) < (51 : ℝ) ^ (1 / 4 : ℝ) := by
+      have hnonneg : (0 : ℝ) ≤ 8 / 3 := by norm_num
+      have h := Real.rpow_lt_rpow (pow_nonneg hnonneg 4) hpow4 (by norm_num : (0 : ℝ) < 1 / 4)
+      rw [← Real.rpow_natCast (8 / 3 : ℝ) 4, ← Real.rpow_mul hnonneg] at h
+      simpa using h
+    have h54 : (51 : ℝ) ^ (5 / 4 : ℝ) = (51 : ℝ) * (51 : ℝ) ^ (1 / 4 : ℝ) := by
+      rw [show (5 / 4 : ℝ) = 1 + 1 / 4 by norm_num,
+        Real.rpow_add (by norm_num : (0 : ℝ) < 51), Real.rpow_one]
+    rw [h54]
+    nlinarith
+  exact ⟨A, h0, hA_card, hbeat, elekes_sum_product_ge A⟩
+
+-- Boundary Elekes sum-product witness containing `0` on `A = {-1, 0, 1}` (`|A| = 3`, where
+-- `(3 / 8) * 3 ^ (5 / 4) < 3` is below `|A|` and `|A + A| = 5`, `|A * A| = 3` are exact).
 example :
     ∃ A : Finset ℝ, (0 : ℝ) ∈ A ∧ A.card = 3 ∧
       max (A + A).card (A * A).card = 5 ∧

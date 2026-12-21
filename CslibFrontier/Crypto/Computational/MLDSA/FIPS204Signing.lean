@@ -11,12 +11,10 @@ public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Vector
 import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Definitions of FIPS 204 signing and the strong chosen-message forgery experiment
@@ -85,8 +83,8 @@ structure AttemptCommitment (s : Level) where
   ⟨y, ringVectorCoeffs (tabulateRingVector (moduleSISMap A y))⟩
 
 /-- Prepare an actual signing attempt from its mask seed, retry counter and public matrix. -/
-private def Xofs.prepareAttempt (H : Xofs) (s : Level) (A : PublicMatrix s) (maskSeed : List Byte)
-    (κ : ℕ) : AttemptCommitment s :=
+@[expose] def Xofs.prepareAttempt (H : Xofs) (s : Level) (A : PublicMatrix s)
+    (maskSeed : List Byte) (κ : ℕ) : AttemptCommitment s :=
   AttemptCommitment.ofMask s A (ringVectorCoeffs (H.expandMask s maskSeed κ))
 
 /-- Complete Algorithm 7 using the sampled challenge and digest. XOF exhaustion is fatal,
@@ -128,7 +126,9 @@ private theorem id_bind_eq {α β : Type} (x : Id α) (f : α → Id β) : (x >>
 
 private theorem id_pure_eq {α : Type} (x : α) : (pure x : Id α) = x := rfl
 
-private def signingRetryLoop {m : Type → Type} [Monad m] {α R : Type} (stride : ℕ)
+/-- Iterate up to `fuel` attempts starting at counter `κ` with step `stride`, wrapping
+exhaustion or acceptance with `reply` and continuing on rejection (`some none`). -/
+@[expose] def signingRetryLoop {m : Type → Type} [Monad m] {α R : Type} (stride : ℕ)
     (reply : Option α → R) (tryAt : ℕ → m (Option (Option α))) : ℕ → ℕ → m R
   | 0, _ => pure (reply none)
   | fuel + 1, κ => do
@@ -139,7 +139,7 @@ private def signingRetryLoop {m : Type → Type} [Monad m] {α R : Type} (stride
 
 /-- Run up to `fuel` signing attempts stepping the counter by `stride`, stopping on fatal
 exhaustion (`none`) or acceptance (`some (some sig)`), and retrying on rejection (`some none`). -/
-def firstAccepted (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte))) :
+@[expose] def firstAccepted (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte))) :
     ℕ → ℕ → Option (List Byte) :=
   signingRetryLoop (m := Id) stride id tryAt
 
@@ -159,7 +159,8 @@ theorem firstAccepted_eq_terminal (stride : ℕ) (tryAt : ℕ → Option (Option
   | zero => rfl
   | succ k ih =>
     have next (i : Fin k) : start + i.succ.val * stride = start + stride + i.val * stride := by
-      rw [Fin.val_succ]; ring
+      rw [Fin.val_succ, Nat.succ_mul]
+      omega
     rw [Fin.findSome?_succ]
     simp only [Fin.val_zero, zero_mul, add_zero, next]
     cases h : tryAt start with
@@ -193,7 +194,9 @@ theorem firstAccepted_add (stride : ℕ) (tryAt : ℕ → Option (Option (List B
     simp only [Fin.val_zero, zero_mul, add_zero, next]
     rcases h : tryAt start with _ | (_ | sig)
     · simp [terminalReply]
-    · have eq : start + (pre + 1) * stride = start + stride + pre * stride := by ring
+    · have eq : start + (pre + 1) * stride = start + stride + pre * stride := by
+        rw [Nat.succ_mul]
+        omega
       simpa only [terminalReply, Option.map_none, Option.none_or, eq] using ih (start + stride)
     · simp [terminalReply]
 
@@ -205,10 +208,15 @@ supplies the commitment digests and sparse challenges. -/
   firstAccepted s.params.ℓ (fun nonce => H.attemptWithMask s sk A μ
     (ringVectorCoeffs (mask nonce))) 814 0
 
-private structure SigningState (s : Level) where
+/-- Precomputed signing state shared across the 814 mask-expansion retry attempts. -/
+structure SigningState (s : Level) where
+  /-- Decoded ML-DSA secret key. -/
   sk : PrivateKey s
+  /-- Expanded public matrix `A`. -/
   A : PublicMatrix s
+  /-- Derived message representative `μ`. -/
   μ : List Bool
+  /-- 64-byte private seed driving Algorithm 34 mask generation. -/
   maskSeed : List Byte
 
 /-- Raw SHAKE256 input for the private mask seed in Algorithm 7, line 7. -/
@@ -221,23 +229,30 @@ theorem length_maskSeedInput (key : List Byte) (rnd : FixedBytes 32) (μ : List 
   rw [maskSeedInput, List.length_append, Keccak.length_bytesToBitsLE, List.length_append,
     FixedBytes.length_toList]
 
-private def Xofs.startDecodedSigning (H : Xofs) (s : Level) (sk : PrivateKey s)
+/-- Initialize the signing loop from an already decoded private key using a custom mask-seed
+derivation function. -/
+@[expose] def Xofs.startDecodedSigning (H : Xofs) (s : Level) (sk : PrivateKey s)
     (formatted : List Bool) (derive : List Bool → List Byte) : Option (SigningState s) := do
   let matrix ← H.expandA s sk.rho
   let μ := H.representativeFromTr sk.tr formatted
   return ⟨sk, matrix, μ, derive μ⟩
 
-private def Xofs.startSigningWithSeed (H : Xofs) (s : Level) (bytes : List Byte)
+/-- Decode an encoded secret key and initialize the signing loop using a custom mask-seed
+derivation function. -/
+@[expose] def Xofs.startSigningWithSeed (H : Xofs) (s : Level) (bytes : List Byte)
     (formatted : List Bool) (derive : PrivateKey s → List Bool → List Byte) :
     Option (SigningState s) := do
   let sk ← decodePrivate s bytes
   H.startDecodedSigning s sk formatted (derive sk)
 
-private def Xofs.startSigning (H : Xofs) (s : Level) (bytes : List Byte) (formatted : List Bool)
-    (rnd : FixedBytes 32) : Option (SigningState s) :=
+/-- Initialize Algorithm 7 signing state from an encoded secret key, formatted message, and
+32 hedging bytes. -/
+@[expose] def Xofs.startSigning (H : Xofs) (s : Level) (bytes : List Byte)
+    (formatted : List Bool) (rnd : FixedBytes 32) : Option (SigningState s) :=
   H.startSigningWithSeed s bytes formatted fun sk μ => H.h256.read (maskSeedInput sk.key rnd μ) 64
 
-private def Xofs.runSigning (H : Xofs) (s : Level) (setup : Option (SigningState s)) :
+/-- Execute the 814-attempt signing retry loop from an initialized `SigningState`. -/
+@[expose] def Xofs.runSigning (H : Xofs) (s : Level) (setup : Option (SigningState s)) :
     Option (List Byte) := do
   let st ← setup
   H.signingRetries s st.sk st.A st.μ (H.expandMask s st.maskSeed)
@@ -245,8 +260,8 @@ private def Xofs.runSigning (H : Xofs) (s : Level) (setup : Option (SigningState
 /-- Algorithm 7 on encoded secret keys, formatted bit-string messages and 32 hedging bytes.
 The signer distinguishes a rejected attempt (advance κ by ℓ) from XOF exhaustion (abort).
 After 814 rejected attempts it returns the single error of Appendix C. -/
-def Xofs.signInternal (H : Xofs) (s : Level) (bytes : List Byte) (formatted : List Bool)
-    (rnd : FixedBytes 32) : Option (List Byte) :=
+@[expose] def Xofs.signInternal (H : Xofs) (s : Level) (bytes : List Byte)
+    (formatted : List Bool) (rnd : FixedBytes 32) : Option (List Byte) :=
   H.runSigning s (H.startSigning s bytes formatted rnd)
 
 /-- Unfold `Xofs.signInternal` into key decoding, matrix expansion, representative and mask-seed
@@ -282,7 +297,7 @@ abbrev sign := Xofs.sign Xofs.shake
 
 /-- ExpandMask (Algorithm 34). Each of the ℓ rows queries the same seed with its own
 two-byte little-endian counter. All rows share their raw XOF with every other signing role. -/
-def expandMaskReads (s : Level) (seed : List Byte) (κ : ℕ) :
+@[expose] def expandMaskReads (s : Level) (seed : List Byte) (κ : ℕ) :
     ExtendableOutput.Reads (Vector (Vector (ZMod 8380417) 256) s.params.ℓ) :=
   Vector.ofFnM fun i : Fin s.params.ℓ => do
     let bytes ← OracleComp.query
@@ -307,7 +322,9 @@ private theorem evalPure_ofFnM {α : Type} {n : ℕ}
     OracleComp.evalPure_pure, ExtendableOutput.Request.answer, Xofs.expandMask, expandMaskFrom,
     ExtendableOutput.readBytes]
 
-private def signingAttemptReads (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+/-- One signing-loop attempt modeled as SHAKE256 oracle reads for its mask polynomials,
+commitment digest, and SampleInBall challenge stream. -/
+@[expose] def signingAttemptReads (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
     (μ : List Bool) (seed : List Byte) (κ : ℕ) :
     ExtendableOutput.Reads (Option (Option (List Byte))) := do
   let masks ← expandMaskReads s seed κ
@@ -319,14 +336,33 @@ private def signingAttemptReads (s : Level) (sk : PrivateKey s) (A : PublicMatri
 
 /-- The capped signing loop. Each attempt reads all ExpandMask rows, the commitment digest
 and the 221 SampleInBall bytes. Every request goes to one raw SHAKE256 interface. -/
-def signingQueries {R : Type} (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+@[expose] def signingQueries {R : Type} (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
     (μ : List Bool) (seed : List Byte) (reply : Option (List Byte) → R) :
     ℕ → ℕ → ExtendableOutput.Reads R :=
   signingRetryLoop s.params.ℓ reply (signingAttemptReads s sk A μ seed)
 
+/-- With zero remaining attempts, `signingQueries` aborts immediately with `reply none`. -/
+@[simp] theorem signingQueries_zero {R : Type} (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+    (μ : List Bool) (seed : List Byte) (reply : Option (List Byte) → R) (κ : ℕ) :
+    signingQueries s sk A μ seed reply 0 κ = pure (reply none) := rfl
+
+/-- Unfold one retry step of `signingQueries`. -/
+theorem signingQueries_succ {R : Type} (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+    (μ : List Bool) (seed : List Byte) (reply : Option (List Byte) → R) (fuel κ : ℕ) :
+    signingQueries s sk A μ seed reply (fuel + 1) κ =
+      (do
+        match ← signingAttemptReads s sk A μ seed κ with
+        | none => pure (reply none)
+        | some (some sig) => pure (reply (some sig))
+        | some none => signingQueries s sk A μ seed reply fuel (κ + s.params.ℓ)) := by
+  simp only [signingQueries, signingRetryLoop]
+  congr 1
+  funext r
+  rcases r with _ | (_ | sig) <;> rfl
+
 /-- The full internal signer. Matrix expansion uses SHAKE128; every use of SHAKE256, from
 the message representative and masking seed through the rejection loop, is an oracle call. -/
-def Xofs.signInternalReads {R : Type} (H : Xofs) (s : Level) (key : List Byte)
+@[expose] def Xofs.signInternalReads {R : Type} (H : Xofs) (s : Level) (key : List Byte)
     (formatted : List Bool) (rnd : FixedBytes 32) (reply : Option (List Byte) → R) :
     ExtendableOutput.Reads R :=
   match decodePrivate s key with
@@ -436,9 +472,9 @@ theorem evalPure_signingQueries_succ {R : Type} (H : Xofs) (s : Level) (sk : Pri
       | some none =>
         OracleComp.evalPure (ExtendableOutput.Request.answer H.h256)
           (signingQueries s sk A μ seed reply fuel (κ + s.params.ℓ)) := by
-  simp only [signingQueries, signingRetryLoop, OracleComp.evalPure_bind,
-    evalPure_signingAttemptReads, Xofs.attempt, Xofs.attemptWithMask, AttemptCommitment.ofMask,
-    tabulateRingVector_eq]
+  rw [signingQueries_succ]
+  simp only [OracleComp.evalPure_bind, evalPure_signingAttemptReads, Xofs.attempt,
+    Xofs.attemptWithMask, AttemptCommitment.ofMask, tabulateRingVector_eq]
   rcases finishSigningAttempt s sk (ringVectorCoeffs (H.expandMask s seed κ)) _ _ _ with
     _ | _ | _ <;> rfl
 
@@ -462,8 +498,11 @@ theorem Xofs.evalPure_signInternalReads_of_h128 {R : Type} (B H : Xofs) (h128 : 
     | some A =>
       simp only [Option.bind_some, Option.pure_def, OracleComp.evalPure_bind,
         OracleComp.evalPure_query, signingQueries, evalPure_signingRetryLoop, firstAccepted]
-      rw [funext (evalPure_signingAttemptReads H s sk A _ _)]
-      rfl
+      generalize (814 : ℕ) = fuel
+      generalize (0 : ℕ) = start
+      refine congrArg (fun f => reply (signingRetryLoop (m := Id) s.params.ℓ id f fuel start)) ?_
+      funext κ
+      exact evalPure_signingAttemptReads H s sk A _ _ κ
 
 /-- Evaluating `signInternalReads` with `id` recovers `Xofs.signInternal`. -/
 theorem Xofs.evalPure_signInternalReads (H : Xofs) (s : Level) (key : List Byte)
@@ -556,8 +595,7 @@ theorem verify_of_sign {H : Xofs} {s : Level} {seed : FixedBytes 32} {keys : Key
   obtain ⟨rho, sk, hA, pk, decoded, _, short, _⟩ := privateKey_of_keyGen hg
   have ctx : f.context.length ≤ 255 := of_not_not fun h => by simp [Xofs.sign, guard, h] at hs
   simp only [Xofs.sign, guard, ctx, ↓reduceIte, Option.pure_def, Option.bind_eq_bind,
-    Option.bind_some, Xofs.signInternal, Xofs.runSigning, Xofs.signingRetries, Xofs.startSigning,
-    Xofs.startSigningWithSeed, Xofs.startDecodedSigning, decoded, hA] at hs
+    Option.bind_some, Xofs.signInternal_eq, decoded, hA, Xofs.signingRetries] at hs
   obtain ⟨κ, htry⟩ := attempt_of_firstAccepted hs
   rw [pk] at htry ⊢
   exact verified_of_attempt sk rho hA ctx short htry
@@ -585,14 +623,15 @@ abbrev SigningForger :=
     (log : List Forgery) : Bool :=
   (H.verify s pk f.message f.context f.signature).getD false && !log.contains f
 
-private def Xofs.signAndLog (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
+/-- Sign with one 32-byte hedge value `rnd` and append any successful signature to `log`. -/
+@[expose] def Xofs.signAndLog (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
     (log : List Forgery) (rnd : FixedBytes 32) : Option (List Byte) × List Forgery :=
   let sig := H.sign s sk q.message q.context rnd
   (sig, q.logReply sig log)
 
 /-- Sign with fresh hedging randomness and log the context and message of a successful reply. -/
-noncomputable def Xofs.signingOracle (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
-    (log : List Forgery) : PMF (Option (List Byte) × List Forgery) :=
+@[expose] noncomputable def Xofs.signingOracle (H : Xofs) (s : Level) (sk : List Byte)
+    (q : SigningQuery) (log : List Forgery) : PMF (Option (List Byte) × List Forgery) :=
   (PMF.uniformOfFintype (FixedBytes 32)).map (H.signAndLog s sk q log)
 
 /-- Evaluating `Xofs.signingOracle` samples a uniform 32-byte hedge, signs, and logs the reply. -/
@@ -606,8 +645,8 @@ theorem Xofs.signingOracle_eq (H : Xofs) (s : Level) (sk : List Byte) (q : Signi
 
 /-- Run the forger against the actual signed responses with 32 independent byte draws per
 request. The program returns the adversary's output and the full successful signing log. -/
-def Xofs.runSigningForger (H : Xofs) (s : Level) (keys : KeyPair) (adv : SigningForger) :
-    ProbComp (Forgery × List Forgery) :=
+@[expose] def Xofs.runSigningForger (H : Xofs) (s : Level) (keys : KeyPair)
+    (adv : SigningForger) : ProbComp (Forgery × List Forgery) :=
   let handler (q : SigningQuery) (log : List Forgery) :=
     H.signAndLog s keys.secretKey q log <$> OracleComp.replicateFin 32 (ProbComp.unifFin 255)
   (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) handler)
@@ -635,15 +674,11 @@ theorem signingOracle_preserves_verified {H : Xofs} {s : Level} {seed : FixedByt
     (hs : (reply, next) ∈ (H.signingOracle s keys.secretKey q hist).support) :
     ∀ g ∈ next, H.verify s keys.publicKey g.message g.context g.signature = some true := by
   obtain ⟨rnd, _, hr⟩ := (PMF.mem_support_map_iff _ _ _).mp hs
-  simp only [Xofs.signAndLog, Prod.mk.injEq] at hr
-  rcases hr with ⟨rfl, rfl⟩
+  rcases Prod.mk.inj hr with ⟨rfl, rfl⟩
   cases sig : H.sign s keys.secretKey q.message q.context rnd with
   | none => exact ih
   | some bytes =>
-    intro g hg'
-    rcases List.mem_cons.mp hg' with rfl | htail
-    · exact verify_of_sign hg sig
-    · exact ih g htail
+    exact fun g hg' => (List.mem_cons.mp hg').elim (· ▸ verify_of_sign hg sig) (ih g)
 
 /-- Every signature in the actual adaptive signing transcript passes the FIPS byte verifier
 under the public key returned by the same seed. -/
@@ -652,17 +687,17 @@ theorem verify_of_mem_signingTranscript {H : Xofs} {s : Level} {seed : FixedByte
     (hg : H.keyGen s seed = some keys)
     (hrun : (out, log) ∈ (ProbOracleComp.runWith (H.signingOracle s keys.secretKey)
       (adv keys.publicKey) []).support) (hf : f ∈ log) :
-    H.verify s keys.publicKey f.message f.context f.signature = some true := by
-  let inv (history : List Forgery) := ∀ g ∈ history,
-    H.verify s keys.publicKey g.message g.context g.signature = some true
-  suffices maintained : inv log from maintained f hf
-  apply ProbOracleComp.runWith_invariant _ inv ?_ _ [] (by simp [inv]) out log hrun
-  exact fun q hist ih _ _ hs => signingOracle_preserves_verified hg q hist ih hs
+    H.verify s keys.publicKey f.message f.context f.signature = some true :=
+  ProbOracleComp.runWith_invariant _ (fun history => ∀ g ∈ history,
+      H.verify s keys.publicKey g.message g.context g.signature = some true)
+    (fun q hist ih _ _ hs => signingOracle_preserves_verified hg q hist ih hs)
+    _ [] (fun _ h => nomatch h) out log hrun f hf
 
 /-- Search the actual signing log for a reply sharing the forgery's digest, then extract from
 the two triples using the public bytes and the matrix supplied to the solver. -/
-def Xofs.extractLoggedDigest (H : Xofs) (s : Level) (bytes : List Byte) (A : PublicMatrix s)
-    (f : Forgery) (log : List Forgery) : Option (RepeatedDigestWitness s) := do
+@[expose] def Xofs.extractLoggedDigest (H : Xofs) (s : Level) (bytes : List Byte)
+    (A : PublicMatrix s) (f : Forgery) (log : List Forgery) :
+    Option (RepeatedDigestWitness s) := do
   let old ← log.find? fun g => g.signature.take (digestBytes s) == f.signature.take (digestBytes s)
   H.extractRepeatedDigest s bytes A f old
 
@@ -680,18 +715,14 @@ theorem extractLoggedDigest_of_verifiedLog {H : Xofs} {s : Level} {pk : List Byt
   cases h : log.find? same with
   | none =>
     obtain ⟨g, hg', eq⟩ := repeated
-    have bad := List.find?_eq_none.mp h g hg'
-    simp [same, eq] at bad
+    exact absurd (beq_iff_eq.mpr eq) (by simpa only [same] using List.find?_eq_none.mp h g hg')
   | some old =>
     have prior := List.mem_of_find?_eq_some h
-    have distinct : out ≠ old := fun e => fresh (e ▸ prior)
-    have digest : old.signature.take (digestBytes s) = out.signature.take (digestBytes s) :=
-      beq_iff_eq.mp (List.find?_some (p := same) h)
-    obtain ⟨w, hw, good⟩ :=
-      extractRepeatedDigest_of_verify matrix distinct digest.symm valid (logged old prior)
-    refine ⟨w, ?_, good⟩
-    change (log.find? same >>= _) = some w
-    rwa [h, Option.bind_eq_bind, Option.bind_some]
+    obtain ⟨w, hw, good⟩ := extractRepeatedDigest_of_verify matrix
+      (fun e : out = old => fresh (e ▸ prior))
+      (beq_iff_eq.mp (List.find?_some (p := same) h)).symm valid (logged old prior)
+    exact ⟨w, by simpa only [Xofs.extractLoggedDigest, same, h, Option.bind_eq_bind,
+      Option.bind_some] using hw, good⟩
 
 /-- Every fresh accepted forgery with a previously signed digest yields a valid computed witness.
 Key generation, the adaptive hedged signing service, verification and extraction use one XOF pair.
@@ -705,9 +736,8 @@ theorem extractLoggedDigest_of_signingTranscript {H : Xofs} {s : Level} {seed : 
     (valid : H.verify s keys.publicKey out.message out.context out.signature = some true) :
     ∃ A w, H.expandA s (keys.publicKey.take 32) = some A ∧
       H.extractLoggedDigest s keys.publicKey A out log = some w ∧ w.Valid H A := by
-  obtain ⟨rho, sk, hA, hpk, _, _⟩ := privateKey_of_keyGen hg
-  have matrix : H.expandA s (keys.publicKey.take 32) = some sk.A := by
-    rwa [hpk, take_encodePublic]
+  obtain ⟨_, sk, hA, hpk, _, _⟩ := privateKey_of_keyGen hg
+  have matrix : H.expandA s (keys.publicKey.take 32) = some sk.A := by rwa [hpk, take_encodePublic]
   obtain ⟨w, he, good⟩ := extractLoggedDigest_of_verifiedLog matrix
     (fun _ h => verify_of_mem_signingTranscript hg hrun h) fresh repeated valid
   exact ⟨sk.A, w, matrix, he, good⟩
@@ -715,7 +745,7 @@ theorem extractLoggedDigest_of_signingTranscript {H : Xofs} {s : Level} {seed : 
 /-- The strong chosen-message forgery experiment for FIPS 204's finite parameter sets:
 generate both keys from one uniform seed, answer adaptive signing calls with the secret key,
 and accept a verifying triple precisely when the signer never returned it. -/
-noncomputable def Xofs.sufCmaGame (H : Xofs) (s : Level) (adv : SigningForger) : Game :=
+@[expose] noncomputable def Xofs.sufCmaGame (H : Xofs) (s : Level) (adv : SigningForger) : Game :=
   H.keyExperiment s fun keys =>
     (ProbOracleComp.runWith (H.signingOracle s keys.secretKey) (adv keys.publicKey) []).map
       fun (f, log) => H.winsForgery s keys.publicKey f log
@@ -732,10 +762,17 @@ theorem sufCmaGame_sample_eq_keyOnlyGame (s : Level) (adv : List Byte → ProbCo
   simp [ProbOracleComp.runWith_sample, PMF.map_comp, Function.comp_def]
 
 /-- The finite set of actual Algorithm 29 raw inputs at the parameter set's digest width. -/
-def digestRows (s : Level) : Finset (List Bool) :=
+@[expose] def digestRows (s : Level) : Finset (List Bool) :=
   Finset.univ.image (fun d : FixedBytes (digestBytes s) => Keccak.bytesToBitsLE d.toList)
 
-private def expansionRow (s : Level) (d : List Byte) (hd : d.length = digestBytes s) :
+/-- `digestRows s` consists precisely of the little-endian bit encodings of `digestBytes s`-byte
+digests. -/
+@[simp] theorem mem_digestRows {s : Level} {x : List Bool} :
+    x ∈ digestRows s ↔ ∃ d : FixedBytes (digestBytes s), Keccak.bytesToBitsLE d.toList = x := by
+  simp [digestRows]
+
+/-- Package a validated `digestBytes s`-byte digest as an element of `digestRows s`. -/
+@[expose] def expansionRow (s : Level) (d : List Byte) (hd : d.length = digestBytes s) :
     digestRows s :=
   ⟨Keccak.bytesToBitsLE d, by
     obtain ⟨v, hv⟩ := FixedBytes.exists_toList hd
@@ -777,26 +814,23 @@ private theorem startSigning_off_rows {H : Xofs} {s : Level} {seed : FixedBytes 
     simp only [fmt, formatMessage, List.length_append, Keccak.length_bytesToBitsLE,
       List.length_cons]
     omega
-  have rep : K.representativeFromTr tr fmt = H.representativeFromTr tr fmt := by
-    unfold Xofs.representativeFromTr
-    rw [read_off_rows H seen table _ (by
-      rw [representativeInput, List.length_append, Keccak.length_bytesToBitsLE, trlen]; omega)]
-  let μ := H.representativeFromTr tr fmt
-  have mlen : μ.length = 512 := by
-    simp only [μ, Xofs.representativeFromTr, Keccak.length_bytesToBitsLE]
-    rw [H.h256.length_read]
-  let key := (H.expandKeySeed s seed).drop 96
-  have mask : K.h256.read (maskSeedInput key rnd μ) 64 =
-      H.h256.read (maskSeedInput key rnd μ) 64 := by
-    apply read_off_rows
-    rw [length_maskSeedInput, mlen]
-    omega
+  have rep : K.representativeFromTr tr fmt = H.representativeFromTr tr fmt :=
+    congrArg Keccak.bytesToBitsLE <| read_off_rows H seen table _ (by
+      rw [representativeInput, List.length_append, Keccak.length_bytesToBitsLE, trlen]
+      omega) _
+  have mlen : (H.representativeFromTr tr fmt).length = 512 := by
+    rw [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, H.h256.length_read]
+  have mask : K.h256.read (maskSeedInput ((H.expandKeySeed s seed).drop 96) rnd
+      (H.representativeFromTr tr fmt)) 64 =
+      H.h256.read (maskSeedInput ((H.expandKeySeed s seed).drop 96) rnd
+        (H.representativeFromTr tr fmt)) 64 :=
+    read_off_rows H seen table _ (by
+      rw [length_maskSeedInput, mlen]
+      omega) _
   have matrix : K.expandA s rho.toList = some sk.A :=
     (Xofs.expandA_congr (K := K) (H := H) rfl s rho.toList).trans hA
   simp only [Xofs.startSigning, Xofs.startSigningWithSeed, Xofs.startDecodedSigning, dec,
-    Option.bind_eq_bind,
-    Option.bind_some, matrix, hA,
-    Option.pure_def]
+    matrix, hA, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
   refine ⟨by rw [rep, mask], ?_⟩
   rintro _ ⟨⟩
   exact ⟨mlen, H.h256.length_read ..⟩
@@ -823,7 +857,8 @@ private theorem digest_off_rows (H : Xofs) {s : Level} (seen : List Bool → ℕ
   obtain ⟨d, _, he⟩ := Finset.mem_image.mp h
   exact commitmentInput_ne_digestInput w hm (FixedBytes.length_toList d) he.symm
 
-private def afterAttempt {s : Level} (K : Xofs) (st : SigningState s)
+/-- Continue the 814-attempt loop after the initial attempt `0` has returned `result`. -/
+@[expose] def afterAttempt {s : Level} (K : Xofs) (st : SigningState s)
     (result : Option (Option (List Byte))) : Option (List Byte) := do
   let answer ← result
   match answer with
@@ -842,7 +877,7 @@ private theorem firstAccepted_initial (K : Xofs) {s : Level} (st : SigningState 
 /-- Answer the distinguished first request by feeding fresh bytes into its actual first
 Algorithm 29 expansion. The returned table is used by all later signing calls and verification.
 Malformed requests return the FIPS error. A rejected response retries with the next counter. -/
-noncomputable def Xofs.refreshFirstSign (H : Xofs) (s : Level) (seen : List Bool → ℕ)
+@[expose] noncomputable def Xofs.refreshFirstSign (H : Xofs) (s : Level) (seen : List Bool → ℕ)
     (bytes : List Byte) (q : SigningQuery) (rnd : FixedBytes 32)
     (table : digestRows s → FixedBytes 221) :
     PMF ((digestRows s → FixedBytes 221) × Option (List Byte)) :=
@@ -892,27 +927,23 @@ private theorem refreshFirstSign_bind {α : Type} {H : Xofs} {s : Level} {seed :
       let updated := Function.update t key fresh
       let K := H.withExpansionRows s seen updated
       obtain ⟨hk, shape⟩ := startSigning_off_rows hg seen updated q rnd
+      obtain ⟨hμ, hmask⟩ := shape st hs
+      have sample : K.sampleInBall s d = sampleInBallBytes s
+          ((H.h256.read key (seen key) ++ List.ofFn fresh).take 221) :=
+        congrArg (sampleInBallBytes s)
+          (Function.update_self key fresh t ▸
+            H.h256.read_fill_window seen updated key (n := 221) (Nat.le_add_left ..))
+      refine congrArg (post updated) (Eq.symm ?_)
+      change K.sign s keys.secretKey q.message q.context rnd = _
       have start : K.startSigning s keys.secretKey (formatMessage q.message q.context) rnd =
           some st := hk.trans hs
-      obtain ⟨hμ, hmask⟩ := shape st hs
-      have prepared : K.prepareAttempt s st.A st.maskSeed 0 = prep :=
-        prepare_off_rows H seen updated st.A hmask 0
-      have dg : K.commitmentDigest s w st.μ = d := digest_off_rows H seen updated w hμ
-      have sample : K.sampleInBall s d = sampleInBallBytes s
-          ((H.h256.read key (seen key) ++ List.ofFn fresh).take 221) := by
-        have h := H.h256.read_fill_window seen updated key (n := 221) (Nat.le_add_left ..)
-        have hup : updated key = fresh := Function.update_self ..
-        rw [hup] at h
-        exact congrArg (sampleInBallBytes s) h
-      apply congrArg (post updated)
-      symm
-      change K.sign s keys.secretKey q.message q.context rnd = _
       simp only [Xofs.sign, hc, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind,
         Option.bind_some, Xofs.signInternal, Xofs.runSigning, Xofs.signingRetries, start]
       change firstAccepted s.params.ℓ (K.attempt s st.sk st.A st.μ st.maskSeed) 814 0 = _
       rw [firstAccepted_initial]
       dsimp only [Xofs.attempt, Xofs.attemptWithMask]
-      rw [← Xofs.prepareAttempt, prepared, dg, sample]
+      rw [← Xofs.prepareAttempt, prepare_off_rows H seen updated st.A hmask 0,
+        digest_off_rows H seen updated w hμ, sample]
   · exact congrArg (PMF.bind _) (funext fun t => by simp [Xofs.refreshFirstSign, hc, Xofs.sign])
 
 /-- The continuation of an actual signing request. It receives the byte reply or failure
@@ -968,18 +999,19 @@ theorem refreshFirstRequest_sufCmaGame {State : Type} (H : Xofs) (s : Level) (se
   have same (t : digestRows s → FixedBytes 221) :
       (fun x => (H.withExpansionRows s seen t).h256.read x (seen x)) = prior :=
     funext fun _ => H.h256.read_fill_of_le seen t le_rfl
-  have expand (t : digestRows s → FixedBytes 221) :=
-    first_request (H.withExpansionRows s seen t) s (choose prior) next
-  simp only [same, expand, Xofs.keyExperiment, setup_off_rows, pmf_norm]
+  simp only [same, first_request _ s (choose prior) next, Xofs.keyExperiment, setup_off_rows,
+    pmf_norm]
   symm
-  pmf_swap with seed
+  rw [PMF.bind_comm]
+  refine congrArg (PMF.bind _) (funext fun seed => ?_)
   cases hg : H.keyGen s seed with
-  | none => simp
+  | none => exact PMF.bind_const ..
   | some keys =>
     dsimp only
-    pmf_swap with qs rnd
-    rcases qs with ⟨q, st⟩
-    exact (refreshFirstSign_bind hg seen q rnd fun t ans =>
-      (H.withExpansionRows s seen t).continueFirstSigning s keys q ans (next st)).symm
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun ⟨q, st⟩ =>
+      (PMF.bind_comm ..).trans (congrArg (PMF.bind _) (funext fun rnd =>
+        (refreshFirstSign_bind hg seen q rnd fun t ans =>
+          (H.withExpansionRows s seen t).continueFirstSigning s keys q ans (next st)).symm)))
 
 end Cslib.Crypto.MLDSA.FIPS204

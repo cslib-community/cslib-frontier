@@ -6,9 +6,6 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Leaf
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Initialize
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.LeafStep
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Exec
 import Mathlib.Tactic.IntervalCases
 -- Compiled `Code.eval` runs below use the fast interpreter.

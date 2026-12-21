@@ -20,7 +20,8 @@ Range index and duplicate-free natural-list length bounds shared across certific
 
 ## Main results
 
-* `List.idxOf_range_of_lt`, `List.length_filter_lt_le`, `List.length_le_of_nodup_lt`.
+* `List.idxOf_range_of_lt`, `List.length_filter_lt_le`, `List.length_le_of_nodup_lt`,
+  `List.length_le_of_nodup_Ioc`.
 * `List.length_filter_range_eq_one_iff`: exactly one number below `n` passes a test.
 -/
 
@@ -47,6 +48,13 @@ theorem length_le_of_nodup_lt {n : ℕ} {S : List ℕ} (hS : S.Nodup) (hSn : ∀
     S.length ≤ n := by
   have h := length_filter_lt_le hS n
   rwa [List.filter_eq_self.mpr fun s hs => decide_eq_true (hSn s hs)] at h
+
+/-- A duplicate-free list of naturals in `(a, b]` has length at most `b - a`. -/
+theorem length_le_of_nodup_Ioc {a b : ℕ} {S : List ℕ} (hS : S.Nodup)
+    (hSn : ∀ s ∈ S, a < s ∧ s ≤ b) : S.length ≤ b - a :=
+  (List.toFinset_card_of_nodup hS).symm.trans_le <|
+    (Finset.card_le_card fun s hs => Finset.mem_Ioc.mpr (hSn s (List.mem_toFinset.mp hs))).trans_eq
+      (Nat.card_Ioc a b)
 
 /-- Filtering `range n` leaves one entry exactly when one number below `n` passes the test. -/
 theorem length_filter_range_eq_one_iff {n : ℕ} {p : ℕ → Bool} :

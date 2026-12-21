@@ -209,14 +209,14 @@ theorem two_mul_countUnsat_paritySearchAssignment_le {φ : CNF V} (hφ : ∀ c �
   two_pow_mul_countUnsat_paritySearchAssignment_le (k := 1) (by norm_num) fun c hc =>
     Finset.one_le_card.2 ⟨_, List.mem_toFinset.2 (List.head_mem (hφ c hc))⟩
 
-/-- **The `7 / 8` approximation ratio** for MAX-E3SAT with three distinct variables per clause:
-`Cslib.Logic.PL.paritySearch` satisfies at least `7 / 8` times the largest proportion of the clauses
-that an assignment satisfies. -/
+/-- **The `7 / 8` approximation ratio** for MAX-E3SAT on nonempty formulas with three distinct
+variables per clause: `Cslib.Logic.PL.paritySearch` satisfies at least `7 / 8` times the largest
+proportion of the clauses that an assignment satisfies. -/
 theorem CNF.IsExactThreeDistinct.seven_div_eight_mul_le_paritySearchAssignment {φ : CNF V}
-    (hφ : φ.IsExactThreeDistinct) :
+    (hφne : φ ≠ []) (hφ : φ.IsExactThreeDistinct) :
     7 / 8 * (1 - φ.unsatVal) ≤
       1 - (φ.countUnsat (paritySearchAssignment φ) : ℝ) / φ.length := by
-  have h := CNF.one_sub_inv_two_pow_mul_le_of_two_pow_mul_countUnsat_le (k := 3)
+  have h := CNF.one_sub_inv_two_pow_mul_le_of_two_pow_mul_countUnsat_le (k := 3) hφne
     hφ.eight_mul_countUnsat_paritySearchAssignment_le
   rwa [show (1 : ℝ) - 2⁻¹ ^ 3 = 7 / 8 by norm_num] at h
 

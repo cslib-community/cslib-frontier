@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.IdealCipher.Compression
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Explicit Collisions for Insecure Block-Cipher Compression Variants
@@ -18,8 +19,8 @@ Building on `Cslib.IdealCipher` (`CslibFrontier.Crypto.Primitives.IdealCipher.Co
 module records explicit 2-query ideal-cipher collision finders for two insecure variants of
 Davies–Meyer from [BonehShoup2023], Section 8.5.2 (p. 301) and Exercise 8.11 (p. 349):
 
-* `keyMasked`, defined by `h(k, x) = F_k(x) + k` ([KatzLindell2020], Exercise 7.23(c)), which is
-  `h₄` with its two arguments swapped;
+* `keyMasked`, defined by `h(k, x) = F_k(x) + k` ([KatzLindell2020], Exercise 7.23(c), locator not
+  verified), which is `h₄` with its two arguments swapped;
 * `keyMaskedInput`, defined by `h₅(k, x) = F_k(k + x) + k`.
 
 Both variants are modeled purely in the ideal-cipher model (`CollisionFinder` and `collisionGame`
@@ -49,7 +50,7 @@ over an arbitrary finite additive group `Block`); no computational `BlockCipher`
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 8.5.2,
   p. 301, and Exercise 8.11, p. 349.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 7.3.1,
-  Exercise 7.23(c).
+  Exercise 7.23(c) (locator not verified).
 -/
 
 public section
@@ -63,7 +64,8 @@ variable {Block : Type}
 
 /-- An explicit ideal-cipher collision finder for `keyMasked` (`h₄` with its two arguments swapped,
 [BonehShoup2023], Section 8.5.2, p. 301 and Exercise 8.11, p. 349; [KatzLindell2020],
-Exercise 7.23(c)) using two inverse queries with distinct keys `k1`, `k2` and target digest `y`. -/
+Exercise 7.23(c), locator not verified) using two inverse queries with distinct keys `k1`, `k2` and
+target digest `y`. -/
 def keyMaskedAdversary [Sub Block] (k1 k2 y : Block) :
     ProbOracleComp (Spec Block Block) ((Block × Block) × (Block × Block)) := do
   let x1 ← ProbOracleComp.query (spec := Spec Block Block) (k1, PermQuery.inverse (y - k1))
@@ -73,9 +75,8 @@ def keyMaskedAdversary [Sub Block] (k1 k2 y : Block) :
 /-- `keyMaskedAdversary` makes at most `2` ideal-cipher queries on every execution path. -/
 theorem isQueryBounded_keyMaskedAdversary [Sub Block] (k1 k2 y : Block) :
     (keyMaskedAdversary k1 k2 y).IsQueryBounded 2 :=
-  IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-    IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-      IsCostBounded.pure _ 0
+  ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- For any distinct keys `k1 ≠ k2` and any target `y`, `keyMaskedAdversary k1 k2 y` wins
 `collisionGame keyMasked` with exact distribution `PMF.pure true`. -/
@@ -108,9 +109,8 @@ def keyMaskedInputAdversary [AddGroup Block] (k1 k2 y : Block) :
 /-- `keyMaskedInputAdversary` makes at most `2` ideal-cipher queries on every execution path. -/
 theorem isQueryBounded_keyMaskedInputAdversary [AddGroup Block] (k1 k2 y : Block) :
     (keyMaskedInputAdversary k1 k2 y).IsQueryBounded 2 :=
-  IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-    IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-      IsCostBounded.pure _ 0
+  ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- For any distinct keys `k1 ≠ k2` and any target `y`, `keyMaskedInputAdversary k1 k2 y` wins
 `collisionGame keyMaskedInput` with exact distribution `PMF.pure true`. -/
