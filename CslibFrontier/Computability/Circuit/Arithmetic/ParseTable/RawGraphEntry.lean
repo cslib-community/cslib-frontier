@@ -40,12 +40,15 @@ open Cslib.ForMathlib.FiniteField.Laurent
 
 open CartierRow Cslib.BitString
 
-variable {p b : ℕ} [Fact p.Prime]
+variable {p b : ℕ}
 
 /-- The low-order prime residue words of a value in the basis used by the circuit. -/
-@[expose] noncomputable def torusCoordinates {E : Type*} [Field E] [Algebra (ZMod p) E]
+@[expose] noncomputable def torusCoordinates {E : Type*} [AddCommMonoid E]
+    [Module (ZMod p) E]
     (V : Module.Basis (Fin b) (ZMod p) E) (z : E) : List ℕ :=
   List.ofFn fun i => (V.equivFun z i).val
+
+variable [Fact p.Prime]
 
 private theorem rawTorusAxisInputs_canonical {E : Type*} [Field E] [Algebra (ZMod p) E]
     (V : Module.Basis (Fin b) (ZMod p) E) {w : ℕ} (row : EntryCoordinateQuery) (z : E)
@@ -215,8 +218,8 @@ Validity is checked by the same raw program after this decoding. -/
     (code : List (ArithOp ℕ × List ℕ) × List ℕ) (guess : BitString (Nat.clog 2 p)) :
     RawTorusEntry :=
   let E := EvaluationField k p ((p ^ u - 1) * S)
-  let a := rawTorusEntryOfIndices e B u S H W V i j μ (fun _ => 1) code (equivFin _ guess).val
-  { a with axes := List.ofFn fun l =>
+  let entry := rawTorusEntryOfIndices e B u S H W V i j μ (fun _ => 1) code (equivFin _ guess).val
+  { entry with axes := List.ofFn fun l =>
       ⟨entryCoordinateOfIndices (p ^ u) S (Nat.card Eˣ) H i j μ (e.symm l),
         List.ofFn fun v : Fin b => (equivFin _ (words (e.symm l) v)).val⟩ }
 
@@ -336,18 +339,13 @@ theorem exists_raw_graph_torus_entry_code {c : ℕ} (e : Option (Param m s n) �
   let o := Nat.card Eˣ
   let μZ (l : Option (Param m s n)) : ℤ := μ l
   let θ := polynomialEntryThreshold B u S H g μZ i j z
-  have hsource : raw.source < raw.sourceRows.length := by
-    simpa only [raw, rawTorusEntryOfIndices, List.length_ofFn] using i.2.isLt
-  have htarget : raw.target < raw.targetRows.length := by
-    simpa only [raw, rawTorusEntryOfIndices, List.length_ofFn] using j.2.isLt
-  have hmod : raw.modulus = p := rfl
-  have hdigit : raw.digits = W := rfl
-  have hone : raw.one.length = b := List.length_ofFn
   have hbox := rawTorusEntryOfIndices_box e B u S H W V i j μ z code guess hW
   change raw.accepts = decide (guess < θ)
   unfold RawTorusEntry.accepts
-  rw [hmod, hdigit, hone]
-  simp only [hsource, htarget, decide_true, Bool.and_true]
+  simp only [raw, rawTorusEntryOfIndices, torusCoordinates, List.length_ofFn, i.2.isLt,
+    j.2.isLt, decide_true, Bool.and_true]
+  change (decide (guess < p) && (raw.axes.all (rawTorusAxisValid p b W) &&
+    decide (guess < projectedModularEval ((p, raw.inputs, code), raw.weights)))) = _
   by_cases hb : EntryInBox (p ^ u) S i.1.val μZ j.1.val
   · have hvalid : raw.axes.all (rawTorusAxisValid p b W) = true := hbox.2 hb
     rw [hvalid, Bool.true_and]
@@ -359,37 +357,27 @@ theorem exists_raw_graph_torus_entry_code {c : ℕ} (e : Option (Param m s n) �
       simp [bits]
     have hpow (l : Option (Param m s n)) : (entryCoordinateOfIndices (p ^ u) S o H i j μ
         l).checkedPower = some (equivFin _ (bits l)).val := by
-      have hl := (entryInBox_iff _ _ _ _ _).mp hb l
-      rw [hbits, checkedPower_ofIndices, ite_eq_left hl]
+      rw [hbits, checkedPower_ofIndices, ite_eq_left ((entryInBox_iff _ _ _ _ _).mp hb l)]
     let x := entryWires (fun l => ((z (e.symm l)) : E)) (bits ∘ e.symm) (algebraMap k E (B i.2))
-    have hpoint (l : Option (Param m s n)) : x (wire l 0) = ↑(z l) := by
-      simp [x, wire, entryWires, axisWires]
-    have hbit (l : Option (Param m s n)) (j : Fin W) :
-        x (wire l j.succ) = bitVal E (bits l j) := by
-      simp [x, wire, entryWires, axisWires]
-    have hx : x source = algebraMap k E (B i.2) := by simp [x, source, entryWires]
     have hrow : raw.weights = List.ofFn (fun l =>
         (extendCoordinate ((p ^ u - 1) * S) (B.coord j.2) (V l)).val) := by
       simp only [raw, RawTorusEntry.weights, rawTorusEntryOfIndices, List.getD,
         List.getElem?_ofFn, dite_eq_left j.2.isLt, Option.getD_some]
     have hval : projectedModularEval ((p, raw.inputs, code), raw.weights) = θ := by
       rw [hrow, rawGraphEntry_inputs e B u S H W V i j μ z bits code guess hpow]
-      exact he i j μZ z bits x hb hbits hpoint hbit hx
-    change (decide (guess < p) &&
-        decide (guess < projectedModularEval ((p, raw.inputs, code), raw.weights))) = _
+      exact he i j μZ z bits x hb hbits (by simp [x, wire, entryWires, axisWires])
+        (by simp [E, x, wire, entryWires, axisWires]) (by simp [E, x, source, entryWires])
     rw [hval]
     have hθ : θ < p := by
-      unfold θ polynomialEntryThreshold
-      simp only [hb, ↓reduceIte]
+      simp only [θ, polynomialEntryThreshold, hb, ↓reduceIte]
       exact ZMod.val_lt _
     by_cases hguess : guess < θ
     · simp [hguess, hguess.trans hθ]
     · simp [hguess]
   · have hfalse : raw.axes.all (rawTorusAxisValid p b W) = false :=
-      Bool.eq_false_iff.mpr (fun h => hb (hbox.1 h))
+      Bool.eq_false_iff.mpr (mt hbox.1 hb)
     rw [hfalse, Bool.false_and, Bool.and_false]
-    unfold θ polynomialEntryThreshold
-    simp [hb]
+    simp [θ, polynomialEntryThreshold, hb]
 
 /-- Every accepted fixed-width raw path corresponds to a binary Cartier entry choice,
 and every binary entry choice gives one accepting raw path. -/
@@ -404,20 +392,19 @@ noncomputable def rawTorusEntryChoicesEquiv {c : ℕ} (e : Option ι ≃ Fin c)
     {x : (Option ι → Fin b → BitString (Nat.clog 2 p)) × BitString (Nat.clog 2 p) //
       (rawTorusEntryOfGuesses e B u S H W V i j μ x.1 code x.2).accepts = true} ≃
       BinaryPolynomialEntryChoices B u S H V g (fun l => (μ l : ℤ)) i j where
-  toFun x := by
+  toFun x :=
     let words (l : Option ι) : UnitCoordinateWords p b :=
       ⟨x.val.1 l, rawTorusEntryOfGuesses_units_of_accepts e B u S H W V i j μ
         x.val.1 code x.val.2 x.property l⟩
-    refine ⟨words, x.val.2, ?_⟩
-    have hx := x.property
-    change (rawTorusEntryOfGuesses e B u S H W V i j μ (fun l => (words l).val)
-      code x.val.2).accepts = true at hx
-    rw [rawTorusEntryOfGuesses_canonical, hcode, decide_eq_true_eq] at hx
-    exact hx
-  invFun x := by
-    refine ⟨(fun l => (x.1 l).val, x.2.val), ?_⟩
-    rw [rawTorusEntryOfGuesses_canonical, hcode, decide_eq_true_eq]
-    exact x.2.property
+    ⟨words, x.val.2, by
+      have hx := x.property
+      rw [show x.val.1 = fun l => (words l).val from rfl,
+        rawTorusEntryOfGuesses_canonical, hcode, decide_eq_true_eq] at hx
+      exact hx⟩
+  invFun x :=
+    ⟨(fun l => (x.1 l).val, x.2.val), by
+      rw [rawTorusEntryOfGuesses_canonical, hcode, decide_eq_true_eq]
+      exact x.2.property⟩
   left_inv x := by
     apply Subtype.ext
     rfl
