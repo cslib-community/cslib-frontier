@@ -259,6 +259,9 @@ class SharedScanPlanTests(unittest.TestCase):
 
 class IncrementalAxiomGatingTests(unittest.TestCase):
     def setUp(self) -> None:
+        env_patch = patch.dict(os.environ, {"FORCE_FULL_CI": ""}, clear=False)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         tmp = tempfile.TemporaryDirectory(prefix="post-build-axioms-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
