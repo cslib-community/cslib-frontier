@@ -39,8 +39,9 @@ Its soundness is in terms of the geometry. For an accepted certificate
 * the labelled shapes are the denotation of the top structure
   (`Cslib.Layout.Extraction.labels_eq_denote`);
 * two labelled shapes, layout shapes or placed pin shapes, carry the same net exactly when
-  they are connected (`Cslib.Layout.Extraction.label_eq_iff_connected`), and then exactly when
-  they have the same signal number (`Cslib.Layout.Extraction.signal_eq_iff`);
+  they are connected (`Cslib.Layout.Extraction.label_eq_iff_connected`), and, for shapes on
+  driven nets, exactly when they have the same signal number
+  (`Cslib.Layout.Extraction.signal_eq_iff`);
 * every pin used by a placed cell's function has a placed, labelled shape
   (`Cslib.Layout.Extraction.exists_pin_shape`) on a driven net
   (`Cslib.Layout.Extraction.net_mem_driven`);
@@ -66,6 +67,12 @@ example) contributes shapes but no pins.
   `Cslib.Layout.Extraction.signal_eq_iff`, `Cslib.Layout.Extraction.exists_pin_shape`,
   `Cslib.Layout.Extraction.net_mem_driven`, `Cslib.Layout.Extraction.signal_input`,
   `Cslib.Layout.Extraction.signal_dff`, `Cslib.Layout.Extraction.signal_comb`.
+
+## Implementation notes
+
+The module is an `@[expose] public section`: `extract` and the definitions it runs are evaluated
+on concrete layouts by `decide +kernel`, also from other modules, as `Cslib.Layout.Gds.decode`
+and `Cslib.Layout.Gds.flatten` are.
 -/
 
 @[expose] public section
@@ -121,7 +128,7 @@ def libFind (lib : List LibCell) (name : List UInt8) : Option LibCell :=
 
 /-- The references of the top structure. -/
 def topRefs (cells : List Gds.Cell) (top : List UInt8) : List Gds.Ref :=
-  ((Gds.findCell cells top).map (·.refs)).getD []
+  ((cells.find? (·.name == top)).map (·.refs)).getD []
 
 /-- The pin shapes of each reference, placed by its transformation (none for a structure that
 is not a library cell). -/
@@ -455,8 +462,9 @@ theorem signal_input (h : extract join lib cells top x = .ok C) {m : Nat}
     (hm : m < x.inputs.length) : x.signal lib cells top x.inputs[m] = m :=
   idxOf_left (checked_of_extract h).1.nodup hm
 
-/-- **Flip-flops**: the `r`-th flip-flop, at reference `i`, drives signal `C.inputs + r` on its
-output net, and its next state reads the signal of its data net, a signal of `C`. -/
+/-- **Flip-flops**: the `r`-th flip-flop, at reference `(dffs lib cells top)[r]`, drives signal
+`C.inputs + r` on its output net, and its next state reads the signal of its data net, a signal
+of `C`. -/
 theorem signal_dff (h : extract join lib cells top x = .ok C) {r : Nat}
     (hr : r < (dffs lib cells top).length) {d q : Nat}
     (hf : fnAt lib cells top (dffs lib cells top)[r] = .dff d q) :
@@ -482,8 +490,8 @@ theorem signal_dff (h : extract join lib cells top x = .ok C) {r : Nat}
     simpa [signal, driven, netlist, CellNetlist.stable, CellNetlist.regs, Nat.add_assoc]
       using this
 
-/-- **Cells**: the `j`-th cell of `x.order`, at reference `i`, is cell `j` of `C`: its output
-net is signal `C.stable + j`, and its pins read the signals of its input nets. -/
+/-- **Cells**: the `j`-th cell of `x.order`, at reference `x.order[j]`, is cell `j` of `C`: its
+output net is signal `C.stable + j`, and its pins read the signals of its input nets. -/
 theorem signal_comb (h : extract join lib cells top x = .ok C) {j : Nat}
     (hj : j < x.order.length) {f : BoolExpr} {ins : List Nat} {o : Nat}
     (hf : fnAt lib cells top x.order[j] = .comb f ins o) :
@@ -502,8 +510,11 @@ theorem signal_comb (h : extract join lib cells top x = .ok C) {j : Nat}
 /-- **Each combinational cell is in the netlist once**: it appears in `x.order`, which has no
 repetition. -/
 theorem mem_order_of_comb (h : extract join lib cells top x = .ok C) {i : Nat}
-    (hi : i < (topRefs cells top).length) {f : BoolExpr} {ins : List Nat} {o : Nat}
+    {f : BoolExpr} {ins : List Nat} {o : Nat}
     (hf : fnAt lib cells top i = .comb f ins o) : i ∈ x.order ∧ x.order.Nodup := by
+  have hi : i < (topRefs cells top).length := by
+    by_contra hlt
+    simp [fnAt, List.getElem?_eq_none (Nat.le_of_not_lt hlt)] at hf
   have ho := (checked_of_extract h).1.order
   simp only [orderOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
     List.contains_iff_mem, List.mem_range, decide_eq_true_eq] at ho
