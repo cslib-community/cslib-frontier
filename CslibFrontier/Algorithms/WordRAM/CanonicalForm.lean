@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Foundations.BooleanAnalysis.Deg1CanonicalForm
+public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Algorithms.WordRAM.CountingSort
 import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
@@ -228,9 +229,14 @@ private theorem sortedRows_getElem_one (I : Instance) (hdist : DistinctDeg1 I.f)
       sub_agreeCount_eq_hammingDist]
     have hlt := deg1CanonicalPerm_strictAnti I.f hdist
       (show (⟨a, ha⟩ : Fin I.n) < ⟨b, hb⟩ from hab)
+    have htr (k : Fin I.n) :
+        fourierCoeff (fun x => signVal (I.f (x ∘ deg1CanonicalPerm I.f))) {k} =
+          fourierCoeff (fun x => signVal (I.f x)) {(deg1CanonicalPerm I.f).symm k} := by
+      simpa [Function.comp_def] using
+        fourierCoeff_comp_arrowCongr (deg1CanonicalPerm I.f).symm
+          (fun x : BitString I.n => signVal (I.f x)) {k}
     dsimp only at hlt
-    rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton,
-      fourierCoeff_signVal_singleton_lt_iff] at hlt
+    rw [htr, htr, fourierCoeff_signVal_lt_iff] at hlt
     exact le_of_lt hlt
   have hsorted_eq : sorted = target := by
     refine hperm.eq_of_pairwise (fun x y hx hy hxy hyx => ?_) hpair_s hpair_t
