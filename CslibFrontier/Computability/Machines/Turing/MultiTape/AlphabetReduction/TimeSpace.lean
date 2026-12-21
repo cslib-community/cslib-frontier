@@ -39,25 +39,31 @@ The machines are those of `Turing.MultiTapeTM`, with the conventions of this lib
 * **What is computed.** A function, through encodings of its inputs and outputs as binary
   strings; a language is the case of its characteristic function.
 
-## The sources
+## Comparison with the sources
+
+The theorem here is proved for the model above only. It is not registered as any of the results
+below: no correspondence between their machine models and this one is proved, and the
+comparison is tracked in #4711.
 
 **[Reischuk, Theorem 1.4.10][Reischuk1999]** (*Alphabet-Reduktion*): every language in
 `DTimeSpace_k(T, S)` is accepted by an `O(T)`-time- and `O(S)`-space-bounded `k`-tape DTM that uses
-only a two-element alphabet such as `{β, 1}` in its storage. Against his definitions:
+only a two-element alphabet such as `{β, 1}` in its storage. For comparison, against his
+definitions:
 
 * **Tape shape.** A `k`-tape TM has as storage `k` linear tapes with one head each (Section
   1.1.2, p. 11). A linear work tape has the natural numbers or the integers as its cells, and is
   then infinite in one direction or in both (p. 9). Our work tapes are the two-way case. The
   simulator uses cells to the left of each block, including negative cells at the first block, so
   a one-way tape would need the blocks shifted; that variant is not proved here.
-* **Input tape.** Theorem 1.4.10 leaves open where the input sits: nothing in Section 1.4 says
-  whether its machines have a separate input tape. The formalisation settles this with a separate
-  read-only input tape and a write-only output tape besides the `k` work tapes, so his `k` is our
-  `k`. His general rule (Section 1.1.2) would instead put the input on the first tape and the
-  output on another; that reading is not treated here.
+* **Input tape.** Nothing in Section 1.4 says whether the machines of Theorem 1.4.10 have a
+  separate input tape. His general rule (Section 1.1.2) is that machines with several linear
+  tapes have none: the first tape holds the input and another the output, so his `k` tapes would
+  include the input tape. Our machines have a separate read-only input tape and a write-only
+  output tape besides the `k` work tapes. How his tape count relates to ours is therefore not
+  determined by his text, and no correspondence is claimed.
 * **Storage alphabet.** His proof writes each symbol, the blank included, as `log |Σ|` bits with
   the blank `β` for `0`. That is `Turing.MultiTapeTM.AlphabetReduction.BlockCode.blankZero`,
-  and the headline states that the work tapes hold only the blank and `true`.
+  and the theorem states that the work tapes hold only the blank and `true`.
 * **Time.** A `T`-time-bounded machine computes for at most `T(|X|)` steps on every input `X`
   (Definition 1.4.2), as our time bound does, with `t` a function of the input.
 * **Space.** His space counts the storage cells a head enters (Definition 1.1.2, pp. 7–8), as
@@ -71,9 +77,9 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
 * **Input alphabet.** His `Σ_E` is arbitrary. Here one alphabet serves all tapes, so the
   simulator, over `Bool`, reads binary input, embedded in `Γ` by `ι`.
 * **Acceptance.** His theorem is about languages; ours computes functions.
-* **Constants.** Proved for the model above, his `O(T)` is `3 * w * T`, and his `O(S)` is
-  `(2 * w + 1) * (S + k)` in his measure, with `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the
-  size of his `Σ`, which includes the blank.
+* **Constants.** In the model above the bounds are `3 * w * T` and `(2 * w + 1) * S`, which is
+  `(2 * w + 1) * (S + k)` in his space measure on the same computation, with
+  `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the size of his `Σ`, which includes the blank.
 
 **[Arora and Barak, Claim 1.8][AroraBarak07]**: for `f : {0, 1}* → {0, 1}` and time-constructible
 `T`, a function computed in time `T(n)` by a machine over `Γ` is computed in time
@@ -161,15 +167,17 @@ theorem ComputesInTimeAndSpace.alphabetReduce {y : List Bool} {t s : ℕ}
           ((Finset.sum_const_nat (m := 2 * w + 1) fun p _ => ?_).trans (Nat.mul_comm _ _))
         rw [Int.card_Icc]
         omega
-    _ =(2 * w + 1) * P.space := (Finset.mul_sum ..).symm
+    _ = (2 * w + 1) * P.space := (Finset.mul_sum ..).symm
     _ ≤ (2 * w + 1) * s := Nat.mul_le_mul_left _ (hspace P)
 
-/-- **Alphabet reduction** [Reischuk, Theorem 1.4.10][Reischuk1999]. A function computed within
+/-- **Alphabet reduction** in the native model. A function computed within
 time `t` and space `s` by a machine with `k` work tapes and finitely many states over a finite
 alphabet `Γ`, on inputs and outputs embedded by `ι : Bool ↪ Γ`, is computed by a machine with `k`
 work tapes over `Bool` and finitely many states within time `3 * ⌈log₂ (|Γ| + 1)⌉ * t` and space
-`(2 * ⌈log₂ (|Γ| + 1)⌉ + 1) * s`, whose work tapes hold only the blank and `true`. The module
-docstring compares the model with Reischuk's. -/
+`(2 * ⌈log₂ (|Γ| + 1)⌉ + 1) * s`, whose work tapes hold only the blank and `true`. Compare
+[Reischuk, Theorem 1.4.10][Reischuk1999]; this is not registered as that theorem, since no
+correspondence between his machine model and this one is proved (#4711). The module docstring
+gives the comparison. -/
 theorem exists_computesFunInTimeAndSpace_of_finite_alphabet {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {Γ Q : Type} [Fintype Γ] [Finite Q]
     (ι : Bool ↪ Γ) (tm : MultiTapeTM k Γ Q) {t s : α → ℕ}
