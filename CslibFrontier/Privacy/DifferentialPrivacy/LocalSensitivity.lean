@@ -7,10 +7,11 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
-public import Mathlib.Data.ENat.Lattice
 
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -22,30 +23,31 @@ import Mathlib.Tactic.Ring
 # Local sensitivity, Propose-Test-Release, and stability-based mechanisms
 
 Global sensitivity can be far larger than the sensitivity of a query near the actual input dataset.
-This module formalizes the local-sensitivity lower bound and discrete-Laplace stability mechanisms
-of [Vadhan2016, §3, pp. 21–24]:
+This module formalizes the local-sensitivity lower bound and discrete-Laplace `PMF` analogues of
+the stability mechanisms of [Vadhan2016, §3, pp. 20–24] (using `discreteLaplace` on integer-valued
+queries for Propose-Test-Release instead of continuous `Lap` on `ℝ`):
 
 * **Local sensitivity lower bound ([Vadhan2016, §3, Proposition 3.1, p. 21]):** for any `(ε, δ)`-DP
   mechanism `M : D → PMF ℝ`, any real-valued query `q : D → ℝ`, and any pair `x₀, x₁` with
   `Adj x₁ x₀`, at least one of `x₀` or `x₁` incurs error `< |q x₀ - q x₁| / 2` with probability at
   most `(exp ε + δ) / (1 + exp ε)` (`DifferentiallyPrivate.localSensitivity_pair_lower_bound`),
   which for `0 ≤ ε` equals `(1 + exp (-ε) · δ) / (1 + exp (-ε)) ≤ (1 + δ) / (1 + exp (-ε))`.
-  On finite dataset spaces with reflexive, locally symmetric `Adj`, this yields a neighbor `x'` of
-  `x` where error `< localSensitivity Adj q x / 2` has probability at most
-  `(exp ε + δ) / (1 + exp ε)` (`DifferentiallyPrivate.localSensitivity_lower_bound`).
+  On finite dataset spaces with `Adj x x`, this yields a neighbor `x'` of `x` where error
+  `< localSensitivity Adj q x / 2` has probability at most `(exp ε + δ) / (1 + exp ε)`
+  (`DifferentiallyPrivate.localSensitivity_lower_bound`).
 * **Propose-Test-Release ([Vadhan2016, §3.2, Proposition 3.2, pp. 22–23]):** given an
   integer-valued query `q : (ι → X) → ℤ` and a proposed local-sensitivity bound `β > 0`,
-  `proposeTestRelease` measures the `ℕ∞`-valued Hamming distance (`hammingDistSet`) from `x` to the
-  set of datasets whose local sensitivity exceeds `β`, adds `discreteLaplace (1 / ε)` noise, aborts
-  (`none`) if the noisy distance is at most `ln (1 / δ) / ε`, and otherwise releases
-  `q x + discreteLaplace (β / ε)` (`some`). When no dataset violates the bound
-  (`hammingDistSet = ⊤`), the mechanism releases directly without aborting. It is `(2 ε, δ)`-DP
+  `proposeTestRelease` measures the Hamming distance (`Cslib.Hamming.distToProperty`) from `x` to
+  the set of datasets whose local sensitivity exceeds `β`, adds `discreteLaplace (1 / ε)` noise,
+  aborts (`none`) if the noisy distance is at most `ln (1 / δ) / ε`, and otherwise releases
+  `q x + discreteLaplace (β / ε)` (`some`). When no dataset violates the bound, the mechanism
+  releases directly without aborting. It is `(2 ε, δ)`-DP
   (`differentiallyPrivate_proposeTestRelease`) and aborts with probability at most `γ` whenever all
   datasets within Hamming radius `ln (1 / δ) / ε + ln (1 / γ) / ε` of `x` have local sensitivity
   at most `β` (`proposeTestRelease_toOuterMeasure_none_le`).
 * **Releasing stable values ([Vadhan2016, §3.3, Proposition 3.3, pp. 23–24]):** for any discrete
   or arbitrary-codomain query `q : (ι → X) → Y`, `stableValueMechanism` tests whether
-  `hammingDistSet x {x' | q x' ≠ q x}` plus `discreteLaplace (1 / ε)` noise exceeds
+  `Cslib.Hamming.distToProperty x {x' | q x' ≠ q x}` plus `discreteLaplace (1 / ε)` noise exceeds
   `1 + ln (1 / δ) / ε`, releasing `some (q x)` with zero noise on pass and `none` on abort (and
   always releasing `some (q x)` when `q` is constant). It is `(ε, δ)`-differentially private
   (`differentiallyPrivate_stableValueMechanism`) and succeeds with probability at least `1 - γ`
@@ -62,7 +64,6 @@ of [Vadhan2016, §3, pp. 21–24]:
 
 * `Cslib.Privacy.LocalSensitivityAt`: local sensitivity bound at a single dataset `x`.
 * `Cslib.Privacy.localSensitivity`: supremum local sensitivity `LS_q(x)`.
-* `Cslib.Privacy.hammingDistSet`: `ℕ∞`-valued Hamming distance from a dataset to a set.
 * `Cslib.Privacy.proposeTestRelease`: discrete-Laplace Propose-Test-Release mechanism.
 * `Cslib.Privacy.stableValueMechanism`: discrete-Laplace mechanism for releasing stable values.
 * `Cslib.Privacy.IsMode`: mode predicate maximizing `rowCount`.
@@ -80,7 +81,7 @@ of [Vadhan2016, §3, pp. 21–24]:
 
 ## References
 
-* [S. Vadhan, *The Complexity of Differential Privacy*][Vadhan2016], §3 Proposition 3.1 (p. 21),
+* [S. Vadhan, *The Complexity of Differential Privacy*][Vadhan2016], §3 Proposition 3.1 (pp. 20–21),
   §3.2 Proposition 3.2 (pp. 22–23), and §3.3 Propositions 3.3–3.4 (pp. 23–24) of the August 9, 2016
   tutorial manuscript.
 -/
@@ -106,7 +107,9 @@ theorem sensitivity_iff_forall_localSensitivityAt {Adj : D → D → Prop} {q : 
   ⟨fun h _ _ hxy => h hxy, fun h _ _ hxy => h _ hxy⟩
 
 /-- The local sensitivity `LS_q(x) = sup_{y : Adj x y} |q x - q y|` of `q` at dataset `x`
-[Vadhan2016, §3, p. 21]. -/
+[Vadhan2016, §3, pp. 20–21]. Intended for the `[Finite D]` regime (on unbounded neighbor
+differences over infinite `D`, `Real.sSup` evaluates to `0`; use `LocalSensitivityAt` on
+general types). -/
 noncomputable def localSensitivity (Adj : D → D → Prop) (q : D → ℝ) (x : D) : ℝ :=
   sSup ((fun y => |q x - q y|) '' {y | Adj x y})
 
@@ -192,85 +195,41 @@ theorem DifferentiallyPrivate.localSensitivity_pair_lower_bound {Adj : D → D �
   exact min_le_iff.mp hle
 
 /-- **Local sensitivity lower bound** ([Vadhan2016, §3, Proposition 3.1(2), p. 21]): on a finite
-dataset space, if `M : D → PMF ℝ` is `(ε, δ)`-differentially private and `Adj` is reflexive and
-locally symmetric at `x`, then some neighbor `x'` of `x` (`Adj x x'`) has probability at most
-`(exp ε + δ) / (1 + exp ε)` of landing within strict distance `localSensitivity Adj q x / 2` of
-`q x'`. -/
+dataset space, if `M : D → PMF ℝ` is `(ε, δ)`-differentially private and `Adj x x`, then some
+neighbor `x'` of `x` (`Adj x x'`) has probability at most `(exp ε + δ) / (1 + exp ε)` of landing
+within strict distance `localSensitivity Adj q x / 2` of `q x'`. -/
 theorem DifferentiallyPrivate.localSensitivity_lower_bound [Finite D] {Adj : D → D → Prop}
     {M : D → PMF ℝ} {ε : ℝ} {δ : ℝ≥0∞} (hM : DifferentiallyPrivate Adj M ε δ) (q : D → ℝ)
-    {x : D} (hrefl : Adj x x) (hsymm : ∀ ⦃y⦄, Adj x y → Adj y x) :
+    {x : D} (hrefl : Adj x x) :
     ∃ x', Adj x x' ∧
       (M x').toOuterMeasure {y | |y - q x'| < localSensitivity Adj q x / 2} ≤
         (ENNReal.ofReal (Real.exp ε) + δ) / (1 + ENNReal.ofReal (Real.exp ε)) := by
   obtain ⟨x₁, hx₁, heq⟩ := exists_adj_eq_localSensitivity (Adj := Adj) (q := q) ⟨x, hrefl⟩
-  rcases hM.localSensitivity_pair_lower_bound q (hsymm hx₁) with h0 | h1
-  · exact ⟨x, hrefl, heq ▸ h0⟩
+  rw [abs_sub_comm] at heq
+  rcases hM.localSensitivity_pair_lower_bound q hx₁ with h1 | h0
   · exact ⟨x₁, hx₁, heq ▸ h1⟩
+  · exact ⟨x, hrefl, heq ▸ h0⟩
 
 end LocalSensitivity
 
-section HammingDistSet
-
-variable {ι X : Type*} [Fintype ι] [DecidableEq X]
-
-/-- Hamming distance in `ℕ∞` from dataset `x` to a set `S : Set (ι → X)`: equals `⊤` when `S` is
-empty and the minimum `hammingDist x z` over `z ∈ S` otherwise. -/
-noncomputable def hammingDistSet (x : ι → X) (S : Set (ι → X)) : ℕ∞ :=
-  ⨅ z ∈ S, (hammingDist x z : ℕ∞)
-
-/-- `hammingDistSet x S = ⊤` if and only if `S` is empty. -/
-theorem hammingDistSet_eq_top_iff (x : ι → X) (S : Set (ι → X)) :
-    hammingDistSet x S = ⊤ ↔ S = ∅ := by
-  simp only [hammingDistSet, iInf_eq_top, ENat.natCast_ne_top, imp_false,
-    Set.eq_empty_iff_forall_notMem]
-
-/-- `hammingDistSet x S = 0` if and only if `x ∈ S`. -/
-theorem hammingDistSet_eq_zero_iff (x : ι → X) (S : Set (ι → X)) :
-    hammingDistSet x S = 0 ↔ x ∈ S := by
-  refine ⟨fun h => ?_, fun hx => le_antisymm ?_ zero_le⟩
-  · by_contra hnot
-    have h1 : (1 : ℕ∞) ≤ hammingDistSet x S := by
-      refine le_iInf fun z => le_iInf fun hz => ?_
-      have hne : x ≠ z := fun heq => hnot (heq ▸ hz)
-      exact_mod_cast Nat.pos_of_ne_zero (mt hammingDist_eq_zero.mp hne)
-    rw [h] at h1
-    exact absurd h1 (by decide)
-  · exact (iInf₂_le x hx).trans (by simp)
-
-/-- Every `z ∈ S` upper-bounds `hammingDistSet x S`. -/
-theorem hammingDistSet_le_of_mem {x z : ι → X} {S : Set (ι → X)} (hz : z ∈ S) :
-    hammingDistSet x S ≤ hammingDist x z :=
-  iInf₂_le z hz
-
-/-- On a nonempty set `S`, `hammingDistSet x S` is attained by some `z ∈ S`. -/
-private theorem exists_mem_hammingDist_eq {x : ι → X} {S : Set (ι → X)} {k : ℕ}
-    (hk : hammingDistSet x S = k) : ∃ z ∈ S, hammingDist x z = k := by
-  have hne : S.Nonempty := Set.ne_empty_iff_nonempty.mp fun h => by
-    rw [(hammingDistSet_eq_top_iff x S).mpr h] at hk
-    exact ENat.top_ne_natCast k hk
-  obtain ⟨z, hz, hzmin⟩ := Nat.sInf_mem (hne.image (hammingDist x))
-  have heq : hammingDistSet x S = (hammingDist x z : ℕ∞) := by
-    refine le_antisymm (hammingDistSet_le_of_mem hz) (le_iInf fun w => le_iInf fun hw => ?_)
-    have hle : hammingDist x z ≤ hammingDist x w := hzmin ▸ Nat.sInf_le ⟨w, hw, rfl⟩
-    exact_mod_cast hle
-  exact ⟨z, hz, Nat.cast_injective (heq.symm.trans hk)⟩
-
-/-- Hamming distance to any set `S` is `1`-Lipschitz in `ℕ∞` under `HammingAdjacent`. -/
-theorem hammingDistSet_le_add_one {x y : ι → X} (hxy : HammingAdjacent x y) (S : Set (ι → X)) :
-    hammingDistSet x S ≤ hammingDistSet y S + 1 := by
-  cases hy : hammingDistSet y S with
-  | top => simp
-  | coe k =>
-    obtain ⟨z, hz, hdz⟩ := exists_mem_hammingDist_eq hy
-    have h1 : hammingDist x y ≤ 1 := hammingAdjacent_iff_hammingDist_le_one.mp hxy
-    have htri : hammingDist x z ≤ k + 1 := by
-      have := hammingDist_triangle x y z
-      omega
-    exact (hammingDistSet_le_of_mem hz).trans (by exact_mod_cast htri)
-
-end HammingDistSet
-
 section TailHelpers
+
+private theorem distToProperty_abs_sub_le_one {ι X : Type*} [Fintype ι] [DecidableEq X]
+    {x y : ι → X} (hxy : HammingAdjacent x y) {S : Set (ι → X)} (hS : S.Nonempty) :
+    |(Cslib.Hamming.distToProperty x S hS : ℝ) - Cslib.Hamming.distToProperty y S hS| ≤ 1 := by
+  have hstep : ∀ ⦃u v : ι → X⦄, HammingAdjacent u v →
+      Cslib.Hamming.distToProperty u S hS ≤ Cslib.Hamming.distToProperty v S hS + 1 := by
+    intro u v huv
+    obtain ⟨z, hz, hdz⟩ := Cslib.Hamming.exists_mem_hammingDist_eq_distToProperty v hS
+    have h1 : hammingDist u v ≤ 1 := hammingAdjacent_iff_hammingDist_le_one.mp huv
+    have htri : hammingDist u z ≤ hammingDist u v + hammingDist v z := hammingDist_triangle u v z
+    have hle : Cslib.Hamming.distToProperty u S hS ≤ hammingDist u z :=
+      Cslib.Hamming.distToProperty_le hS hz
+    omega
+  have h1 := hstep hxy
+  have h2 := hstep hxy.symm
+  rw [abs_sub_le_iff]
+  constructor <;> cast_linarith
 
 private theorem discreteLaplace_toOuterMeasure_gt_le {ε : ℝ} (hε : 0 < ε) {a : ℝ} (ha : 0 ≤ a) :
     (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure {z : ℤ | a < (z : ℝ)} ≤
@@ -403,23 +362,6 @@ private theorem bind_option_apply_some {α β : Type*} (p : PMF α) (P : α → 
     rw [tsum_eq_single y (fun a ha => by simp [Ne.symm ha])]
     simp
 
-private theorem bind_option_toOuterMeasure_compl_none {α β : Type*} (p : PMF α) (P : α → Prop)
-    [DecidablePred P] (r : PMF β) :
-    (p.bind fun z => if P z then PMF.pure none else r.map some).toOuterMeasure ({none}ᶜ) =
-      p.toOuterMeasure {z | ¬ P z} := by
-  rw [PMF.toOuterMeasure_bind_apply]
-  trans ∑' z, p z * ({z | ¬ P z}.indicator (fun _ => (1 : ℝ≥0∞)) z)
-  · refine tsum_congr fun z => ?_
-    by_cases hz : P z
-    · simp [hz]
-    · have hsub : (some ⁻¹' ({none}ᶜ : Set (Option β))) = Set.univ := by ext y; simp
-      have huniv : r.toOuterMeasure Set.univ = 1 := by
-        rw [PMF.toOuterMeasure_apply]; simp [r.tsum_coe]
-      simp [hz, PMF.toOuterMeasure_map_apply, hsub, huniv]
-  · rw [PMF.toOuterMeasure_apply]
-    refine tsum_congr fun z => ?_
-    by_cases hz : P z <;> simp [hz]
-
 private theorem discreteLaplace_shift_event_le {ε : ℝ} (hε : 0 < ε) {k₁ k₂ : ℕ}
     (hk : |(k₁ : ℝ) - k₂| ≤ 1) (P : ℝ → Prop) :
     (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure {z : ℤ | P ((k₁ : ℝ) + (z : ℝ))} ≤
@@ -466,21 +408,23 @@ variable {ι X : Type*} [Fintype ι] [DecidableEq X]
 
 /-- **Propose-Test-Release (discrete Laplace)** ([Vadhan2016, §3.2, pp. 22–23]): given an
 integer-valued query `q : (ι → X) → ℤ`, target local-sensitivity bound `β > 0`, and privacy
-parameters `ε > 0`, `δ`, tests whether the noisy Hamming distance from `x` to
-`{x' | ¬ LocalSensitivityAt HammingAdjacent q x' β}` exceeds `ln (1 / δ) / ε`; outputs `none` on
-failure and `some (q x + discreteLaplace (β / ε))` on success (or directly when no dataset exceeds
-local sensitivity `β`). -/
+parameters `ε > 0`, `δ`, tests whether the noisy Hamming distance (`Cslib.Hamming.distToProperty`)
+from `x` to `{x' | ¬ LocalSensitivityAt HammingAdjacent q x' β}` exceeds `ln (1 / δ) / ε`; outputs
+`none` on failure and `some (q x + discreteLaplace (β / ε))` on success (or directly when no
+dataset exceeds local sensitivity `β`). -/
 noncomputable def proposeTestRelease (q : (ι → X) → ℤ) (β : ℝ) (hβ : 0 < β) (ε : ℝ) (hε : 0 < ε)
     (δ : ℝ) (x : ι → X) : PMF (Option ℤ) :=
   open Classical in
-  match hammingDistSet x {x' | ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β} with
-  | ⊤ => (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some
-  | (k : ℕ) =>
+  if hS : {x' : ι → X | ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β}.Nonempty
+  then
+    let k := Cslib.Hamming.distToProperty x _ hS
     (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
       if (k : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then
         PMF.pure none
       else
         (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some
+  else
+    (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some
 
 /-- When every dataset has local sensitivity at most `β`, `proposeTestRelease` releases directly
 without aborting. -/
@@ -488,29 +432,26 @@ theorem proposeTestRelease_eq_of_sensitivity {q : (ι → X) → ℤ} {β : ℝ}
     (hε : 0 < ε) (δ : ℝ) (hq : Sensitivity HammingAdjacent (fun z => (q z : ℝ)) β) (x : ι → X) :
     proposeTestRelease q β hβ ε hε δ x =
       (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some := by
-  have hemp : {x' : ι → X | ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β} =
-      ∅ := by
-    ext x'
-    simp [sensitivity_iff_forall_localSensitivityAt.mp hq x']
-  unfold proposeTestRelease
-  rw [(hammingDistSet_eq_top_iff x _).mpr hemp]
-  rfl
+  have hnot : ¬ {x' : ι → X |
+      ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β}.Nonempty := by
+    rintro ⟨x', hx'⟩
+    exact hx' (sensitivity_iff_forall_localSensitivityAt.mp hq x')
+  simp only [proposeTestRelease, hnot, ↓reduceDIte]
 
-/-- Explicit specification equation for `proposeTestRelease` when the distance to high-sensitivity
-datasets is finite `k`. -/
-theorem proposeTestRelease_eq_of_eq_coe (q : (ι → X) → ℤ) (β : ℝ) (hβ : 0 < β) (ε : ℝ) (hε : 0 < ε)
-    (δ : ℝ) {x : ι → X} {k : ℕ}
-    (hk : hammingDistSet x {x' | ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β} =
-      k) :
+/-- Explicit specification equation for `proposeTestRelease` when the high-sensitivity region is
+nonempty. -/
+theorem proposeTestRelease_eq_of_nonempty (q : (ι → X) → ℤ) (β : ℝ) (hβ : 0 < β) (ε : ℝ)
+    (hε : 0 < ε) (δ : ℝ) (x : ι → X)
+    (hS : {x' : ι → X |
+      ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β}.Nonempty) :
     proposeTestRelease q β hβ ε hε δ x =
       (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
         open Classical in
-        if (k : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then
+        if (Cslib.Hamming.distToProperty x _ hS : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then
           PMF.pure none
         else
           (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some := by
-  unfold proposeTestRelease
-  rw [hk]
+  simp only [proposeTestRelease, hS, ↓reduceDIte]
 
 /-- **Propose-Test-Release is `(2 ε, δ)`-differentially private**
 ([Vadhan2016, §3.2, Proposition 3.2, p. 23]). -/
@@ -520,53 +461,26 @@ theorem differentiallyPrivate_proposeTestRelease (q : (ι → X) → ℤ) {β : 
       (ENNReal.ofReal δ) := by
   classical
   set S : Set (ι → X) := {x' | ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β}
-  by_cases hS : S = ∅
-  · have hsens : Sensitivity HammingAdjacent (fun z => (q z : ℝ)) β := by
-      rw [sensitivity_iff_forall_localSensitivityAt]
-      intro x
-      by_contra hnot
-      exact Set.eq_empty_iff_forall_notMem.mp hS x hnot
-    have hfun : proposeTestRelease q β hβ ε hε δ =
-        fun x => (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some :=
-      funext (proposeTestRelease_eq_of_sensitivity hβ hε δ hsens)
-    rw [hfun]
-    exact ((differentiallyPrivate_addNoise_discreteLaplace hβ hsens hε).map some).mono
-      (by linarith) zero_le
+  by_cases hS : S.Nonempty
   · intro x y hxy T
-    have hx_ne : hammingDistSet x S ≠ ⊤ := mt (hammingDistSet_eq_top_iff x S).mp hS
-    have hy_ne : hammingDistSet y S ≠ ⊤ := mt (hammingDistSet_eq_top_iff y S).mp hS
-    obtain ⟨kx, hkx⟩ := ENat.ne_top_iff_exists.mp hx_ne
-    obtain ⟨ky, hky⟩ := ENat.ne_top_iff_exists.mp hy_ne
-    have hkx' : hammingDistSet x S = kx := hkx.symm
-    have hky' : hammingDistSet y S = ky := hky.symm
-    have hlip : |(kx : ℝ) - ky| ≤ 1 := by
-      have h1 : kx ≤ ky + 1 := by
-        have := hammingDistSet_le_add_one hxy S; rw [hkx', hky'] at this; exact_mod_cast this
-      have h2 : ky ≤ kx + 1 := by
-        have := hammingDistSet_le_add_one hxy.symm S; rw [hkx', hky'] at this; exact_mod_cast this
-      rw [abs_sub_le_iff]
-      constructor <;> cast_linarith
-    rw [proposeTestRelease_eq_of_eq_coe q β hβ ε hε δ hkx',
-      proposeTestRelease_eq_of_eq_coe q β hβ ε hε δ hky']
-    have hnone_le :
-        (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure
-          {z : ℤ | (kx : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε} ≤
-        ENNReal.ofReal (Real.exp ε) *
-          (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure
-            {z : ℤ | (ky : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε} :=
-      discreteLaplace_shift_event_le hε hlip (· ≤ Real.log (1 / δ) / ε)
+    set kx := Cslib.Hamming.distToProperty x S hS
+    set ky := Cslib.Hamming.distToProperty y S hS
+    set mx := (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
+      if (kx : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
+      else (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some
+    set my := (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
+      if (ky : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
+      else (addNoise q (discreteLaplace (β / ε) (by positivity)) y).map some
+    rw [proposeTestRelease_eq_of_nonempty q β hβ ε hε δ x hS,
+      proposeTestRelease_eq_of_nonempty q β hβ ε hε δ y hS]
+    change mx.toOuterMeasure T ≤ ENNReal.ofReal (Real.exp (2 * ε)) * my.toOuterMeasure T + _
+    have hlip : |(kx : ℝ) - ky| ≤ 1 := distToProperty_abs_sub_le_one hxy hS
+    have hnone_le := discreteLaplace_shift_event_le hε hlip (· ≤ Real.log (1 / δ) / ε)
     have hexp_le : ENNReal.ofReal (Real.exp ε) ≤ ENNReal.ofReal (Real.exp (2 * ε)) :=
       ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr (by linarith))
     by_cases hls : LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x β
     · have hpass_le := discreteLaplace_shift_event_le hε hlip (fun t => ¬ t ≤ Real.log (1 / δ) / ε)
-      have hpoint : ∀ o : Option ℤ,
-          ((discreteLaplace (1 / ε) (by positivity)).bind fun z =>
-            if (kx : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
-            else (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some) o ≤
-          ENNReal.ofReal (Real.exp (2 * ε)) *
-            ((discreteLaplace (1 / ε) (by positivity)).bind fun z =>
-              if (ky : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
-              else (addNoise q (discreteLaplace (β / ε) (by positivity)) y).map some) o := by
+      have hpoint : ∀ o : Option ℤ, mx o ≤ ENNReal.ofReal (Real.exp (2 * ε)) * my o := by
         rintro (_ | r)
         · rw [bind_option_apply_none, bind_option_apply_none]
           exact hnone_le.trans (by gcongr)
@@ -586,33 +500,34 @@ theorem differentiallyPrivate_proposeTestRelease (q : (ι → X) → ℤ) {β : 
                 rw [show (2 * ε : ℝ) = ε + ε by ring, Real.exp_add,
                   ENNReal.ofReal_mul (Real.exp_pos _).le]
                 ring
-      have hT :
-          ((discreteLaplace (1 / ε) (by positivity)).bind fun z =>
-            if (kx : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
-            else (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some).toOuterMeasure
-              T ≤
-          ENNReal.ofReal (Real.exp (2 * ε)) *
-            ((discreteLaplace (1 / ε) (by positivity)).bind fun z =>
-              if (ky : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
-              else (addNoise q (discreteLaplace (β / ε) (by positivity)) y).map some).toOuterMeasure
-                T := by
-        rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
-        refine tsum_le_tsum fun o => ?_
-        by_cases ho : o ∈ T
-        · simp only [Set.indicator_of_mem ho]
-          exact hpoint o
-        · simp [ho]
-      exact hT.trans (le_add_right le_rfl)
-    · have hkx0 : kx = 0 := by
-        have : hammingDistSet x S = 0 := (hammingDistSet_eq_zero_iff x S).mpr hls
-        rw [hkx'] at this
-        exact_mod_cast this
+      refine le_trans ?_ (le_add_right le_rfl)
+      rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
+      exact tsum_le_tsum fun o => by by_cases ho : o ∈ T <;> simp [ho, hpoint o]
+    · have hkx0 : kx = 0 := (Cslib.Hamming.distToProperty_eq_zero_iff hS).mpr hls
       refine toOuterMeasure_option_le_of_none_le ?_ ?_ T
       · rw [bind_option_apply_none, bind_option_apply_none]
         exact hnone_le.trans (by gcongr)
-      · rw [bind_option_toOuterMeasure_compl_none, hkx0]
-        simpa only [Nat.cast_zero, zero_add, not_le] using
+      · have hfail := Probability.PMF.toOuterMeasure_bind_failure_le
+          (discreteLaplace (1 / ε) (by positivity))
+          (fun z => if (kx : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε then PMF.pure none
+            else (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some)
+          {z : ℤ | (kx : ℝ) + (z : ℝ) ≤ Real.log (1 / δ) / ε} ({none}ᶜ) 0
+          (fun z _ hz => by rw [ite_eq_left (Set.mem_ofPred_eq.mp hz)]; simp)
+        rw [add_zero] at hfail
+        refine hfail.trans ?_
+        simpa only [Set.compl_ofPred, hkx0, Nat.cast_zero, zero_add, not_le] using
           discreteLaplace_toOuterMeasure_gt_log_le hε hδ
+  · have hsens : Sensitivity HammingAdjacent (fun z => (q z : ℝ)) β := by
+      rw [sensitivity_iff_forall_localSensitivityAt]
+      intro x
+      by_contra hnot
+      exact hS ⟨x, hnot⟩
+    have hfun : proposeTestRelease q β hβ ε hε δ =
+        fun x => (addNoise q (discreteLaplace (β / ε) (by positivity)) x).map some :=
+      funext (proposeTestRelease_eq_of_sensitivity hβ hε δ hsens)
+    rw [hfun]
+    exact ((differentiallyPrivate_addNoise_discreteLaplace hβ hsens hε).map some).mono
+      (by linarith) zero_le
 
 /-- **Propose-Test-Release non-abort utility bound**: if every dataset within Hamming radius
 `ln (1 / δ) / ε + ln (1 / γ) / ε` of `x` has local sensitivity at most `β`, then
@@ -624,26 +539,25 @@ theorem proposeTestRelease_toOuterMeasure_none_le (q : (ι → X) → ℤ) {β :
     (proposeTestRelease q β hβ ε hε δ x).toOuterMeasure {none} ≤ ENNReal.ofReal γ := by
   classical
   set S : Set (ι → X) := {x' | ¬ LocalSensitivityAt HammingAdjacent (fun z => (q z : ℝ)) x' β}
-  cases hd : hammingDistSet x S with
-  | top =>
-    have hsens : Sensitivity HammingAdjacent (fun z => (q z : ℝ)) β := by
-      rw [sensitivity_iff_forall_localSensitivityAt]
-      intro w
-      by_contra hnot
-      exact Set.eq_empty_iff_forall_notMem.mp ((hammingDistSet_eq_top_iff x S).mp hd) w hnot
-    rw [proposeTestRelease_eq_of_sensitivity hβ hε δ hsens, PMF.toOuterMeasure_apply_singleton]
-    simp [PMF.map_apply]
-  | coe k =>
-    obtain ⟨z₀, hz₀, hdz⟩ := exists_mem_hammingDist_eq hd
-    have hk_ge : Real.log (1 / δ) / ε + Real.log (1 / γ) / ε ≤ (k : ℝ) := by
+  by_cases hS : S.Nonempty
+  · obtain ⟨z₀, hz₀, hdz⟩ := Cslib.Hamming.exists_mem_hammingDist_eq_distToProperty x hS
+    have hk_ge : Real.log (1 / δ) / ε + Real.log (1 / γ) / ε ≤
+        (Cslib.Hamming.distToProperty x S hS : ℝ) := by
       by_contra hlt
       exact hz₀ (hball z₀ (hdz.symm ▸ not_le.mp hlt))
-    rw [proposeTestRelease_eq_of_eq_coe q β hβ ε hε δ hd, PMF.toOuterMeasure_apply_singleton,
+    rw [proposeTestRelease_eq_of_nonempty q β hβ ε hε δ x hS, PMF.toOuterMeasure_apply_singleton,
       bind_option_apply_none]
     refine ((discreteLaplace (1 / ε) (by positivity)).toOuterMeasure.mono fun z hz => ?_).trans
       (discreteLaplace_toOuterMeasure_le_neg_log_le hε hγ)
     simp only [Set.mem_ofPred_eq] at hz ⊢
     linarith
+  · have hsens : Sensitivity HammingAdjacent (fun z => (q z : ℝ)) β := by
+      rw [sensitivity_iff_forall_localSensitivityAt]
+      intro w
+      by_contra hnot
+      exact hS ⟨w, hnot⟩
+    rw [proposeTestRelease_eq_of_sensitivity hβ hε δ hsens, PMF.toOuterMeasure_apply_singleton]
+    simp [PMF.map_apply]
 
 end ProposeTestRelease
 
@@ -653,36 +567,40 @@ variable {ι X Y : Type*} [Fintype ι] [DecidableEq X]
 
 /-- **Releasing stable values (discrete Laplace)** ([Vadhan2016, §3.3, pp. 23–24]): given any
 query `q : (ι → X) → Y` and privacy parameters `ε > 0`, `δ`, tests whether the noisy Hamming
-distance from `x` to `{x' | q x' ≠ q x}` exceeds `1 + ln (1 / δ) / ε`; outputs `none` on failure
-and `some (q x)` with zero noise on success (and always `some (q x)` when `q` is constant). -/
+distance (`Cslib.Hamming.distToProperty`) from `x` to `{x' | q x' ≠ q x}` exceeds
+`1 + ln (1 / δ) / ε`; outputs `none` on failure and `some (q x)` with zero noise on success (and
+always `some (q x)` when `q` is constant). -/
 noncomputable def stableValueMechanism (q : (ι → X) → Y) (ε : ℝ) (hε : 0 < ε) (δ : ℝ)
     (x : ι → X) : PMF (Option Y) :=
   open Classical in
-  match hammingDistSet x {x' | q x' ≠ q x} with
-  | ⊤ => PMF.pure (some (q x))
-  | (k : ℕ) =>
+  if hS : {x' : ι → X | q x' ≠ q x}.Nonempty then
+    let k := Cslib.Hamming.distToProperty x _ hS
     (discreteLaplace (1 / ε) (by positivity)).map fun (z : ℤ) =>
       if (k : ℝ) + (z : ℝ) ≤ 1 + Real.log (1 / δ) / ε then none else some (q x)
+  else
+    PMF.pure (some (q x))
 
 /-- When `q` is constant, `stableValueMechanism` deterministically releases `some (q x)`. -/
 theorem stableValueMechanism_eq_pure_of_const {q : (ι → X) → Y} (ε : ℝ) (hε : 0 < ε) (δ : ℝ)
     {x : ι → X} (hconst : ∀ x', q x' = q x) :
     stableValueMechanism q ε hε δ x = PMF.pure (some (q x)) := by
-  have hemp : {x' : ι → X | q x' ≠ q x} = ∅ := by ext x'; simp [hconst x']
-  unfold stableValueMechanism
-  rw [(hammingDistSet_eq_top_iff x _).mpr hemp]
-  rfl
+  have hnot : ¬ {x' : ι → X | q x' ≠ q x}.Nonempty := by
+    rintro ⟨x', hx'⟩
+    exact hx' (hconst x')
+  simp only [stableValueMechanism, hnot, ↓reduceDIte]
 
-/-- Explicit specification equation for `stableValueMechanism` when the distance to a differing
-value is finite `k`. -/
-theorem stableValueMechanism_eq_of_eq_coe (q : (ι → X) → Y) (ε : ℝ) (hε : 0 < ε) (δ : ℝ)
-    {x : ι → X} {k : ℕ} (hk : hammingDistSet x {x' | q x' ≠ q x} = k) :
+/-- Explicit specification equation for `stableValueMechanism` when `q` takes a value different
+from `q x`. -/
+theorem stableValueMechanism_eq_of_nonempty (q : (ι → X) → Y) (ε : ℝ) (hε : 0 < ε) (δ : ℝ)
+    (x : ι → X) (hS : {x' : ι → X | q x' ≠ q x}.Nonempty) :
     stableValueMechanism q ε hε δ x =
       (discreteLaplace (1 / ε) (by positivity)).map fun (z : ℤ) =>
         open Classical in
-        if (k : ℝ) + (z : ℝ) ≤ 1 + Real.log (1 / δ) / ε then none else some (q x) := by
-  unfold stableValueMechanism
-  rw [hk]
+        if (Cslib.Hamming.distToProperty x _ hS : ℝ) + (z : ℝ) ≤ 1 + Real.log (1 / δ) / ε then
+          none
+        else
+          some (q x) := by
+  simp only [stableValueMechanism, hS, ↓reduceDIte]
 
 /-- **Releasing stable values is `(ε, δ)`-differentially private**
 ([Vadhan2016, §3.3, Proposition 3.3, p. 24]). -/
@@ -700,59 +618,32 @@ theorem differentiallyPrivate_stableValueMechanism (q : (ι → X) → Y) {ε : 
       (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε.le))).trans (le_add_right le_rfl)
   · push Not at hconst
     obtain ⟨w, hw⟩ := hconst
-    have hx_ne : hammingDistSet x {x' | q x' ≠ q x} ≠ ⊤ :=
-      mt (hammingDistSet_eq_top_iff x _).mp (Set.ne_empty_iff_nonempty.mpr ⟨w, hw⟩)
-    have hy_ne : hammingDistSet y {x' | q x' ≠ q y} ≠ ⊤ := by
-      refine mt (hammingDistSet_eq_top_iff y _).mp (Set.ne_empty_iff_nonempty.mpr ?_)
-      by_cases hq : q y = q x
-      · exact ⟨w, by simpa [hq] using hw⟩
-      · exact ⟨x, Ne.symm hq⟩
-    obtain ⟨kx, hkx⟩ := ENat.ne_top_iff_exists.mp hx_ne
-    obtain ⟨ky, hky⟩ := ENat.ne_top_iff_exists.mp hy_ne
-    have hkx' : hammingDistSet x {x' | q x' ≠ q x} = kx := hkx.symm
-    have hky' : hammingDistSet y {x' | q x' ≠ q y} = ky := hky.symm
-    rw [stableValueMechanism_eq_of_eq_coe q ε hε δ hkx',
-      stableValueMechanism_eq_of_eq_coe q ε hε δ hky']
+    have hxS : {x' : ι → X | q x' ≠ q x}.Nonempty := ⟨w, hw⟩
+    have hyS : {x' : ι → X | q x' ≠ q y}.Nonempty :=
+      if hq : q y = q x then ⟨w, by simpa [hq] using hw⟩ else ⟨x, Ne.symm hq⟩
+    rw [stableValueMechanism_eq_of_nonempty q ε hε δ x hxS,
+      stableValueMechanism_eq_of_nonempty q ε hε δ y hyS]
     by_cases hq : q x = q y
-    · have hS : ({x' : ι → X | q x' ≠ q x} : Set (ι → X)) = {x' | q x' ≠ q y} := by simp [hq]
+    · set kx := Cslib.Hamming.distToProperty x _ hxS
+      set ky := Cslib.Hamming.distToProperty y _ hyS
+      have hS : ({x' : ι → X | q x' ≠ q x} : Set (ι → X)) = {x' | q x' ≠ q y} := by simp [hq]
       have hlip : |(kx : ℝ) - ky| ≤ 1 := by
-        have h1 : kx ≤ ky + 1 := by
-          have hle : hammingDistSet x {x' | q x' ≠ q x} ≤
-              hammingDistSet y {x' | q x' ≠ q y} + 1 := by
-            rw [hS]; exact hammingDistSet_le_add_one hxy _
-          rw [hkx', hky'] at hle; exact_mod_cast hle
-        have h2 : ky ≤ kx + 1 := by
-          have hle : hammingDistSet y {x' | q x' ≠ q y} ≤
-              hammingDistSet x {x' | q x' ≠ q x} + 1 := by
-            rw [hS]; exact hammingDistSet_le_add_one hxy.symm _
-          rw [hkx', hky'] at hle; exact_mod_cast hle
-        rw [abs_sub_le_iff]
-        constructor <;> cast_linarith
+        simpa [kx, ky, hS] using distToProperty_abs_sub_le_one hxy hyS
       rw [hq, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
       have hshift := discreteLaplace_shift_event_le hε hlip
         (fun t => (if t ≤ 1 + Real.log (1 / δ) / ε then none else some (q y)) ∈ T)
       exact hshift.trans (le_add_right le_rfl)
-    · have hkx1 : kx = 1 := by
-        have hle1 : hammingDistSet x {x' | q x' ≠ q x} ≤ 1 :=
-          (hammingDistSet_le_of_mem (Ne.symm hq)).trans
-            (by exact_mod_cast hammingAdjacent_iff_hammingDist_le_one.mp hxy)
-        have hne0 : hammingDistSet x {x' | q x' ≠ q x} ≠ 0 :=
-          mt (hammingDistSet_eq_zero_iff x _).mp (by simp)
-        rw [hkx'] at hle1 hne0
-        have hle1' : kx ≤ 1 := by exact_mod_cast hle1
-        have hne0' : kx ≠ 0 := by exact_mod_cast hne0
+    · have hdist1 : ∀ {u v : ι → X}, HammingAdjacent u v → q u ≠ q v →
+          (hu : {x' : ι → X | q x' ≠ q u}.Nonempty) →
+          Cslib.Hamming.distToProperty u _ hu = 1 := by
+        intro u v huv hne hu
+        have hle1 : Cslib.Hamming.distToProperty u _ hu ≤ 1 :=
+          (Cslib.Hamming.distToProperty_le hu (Ne.symm hne)).trans
+            (hammingAdjacent_iff_hammingDist_le_one.mp huv)
+        have hne0 : Cslib.Hamming.distToProperty u _ hu ≠ 0 :=
+          mt (Cslib.Hamming.distToProperty_eq_zero_iff hu).mp (by simp)
         omega
-      have hky1 : ky = 1 := by
-        have hle1 : hammingDistSet y {x' | q x' ≠ q y} ≤ 1 :=
-          (hammingDistSet_le_of_mem hq).trans
-            (by exact_mod_cast hammingAdjacent_iff_hammingDist_le_one.mp hxy.symm)
-        have hne0 : hammingDistSet y {x' | q x' ≠ q y} ≠ 0 :=
-          mt (hammingDistSet_eq_zero_iff y _).mp (by simp)
-        rw [hky'] at hle1 hne0
-        have hle1' : ky ≤ 1 := by exact_mod_cast hle1
-        have hne0' : ky ≠ 0 := by exact_mod_cast hne0
-        omega
-      rw [hkx1, hky1]
+      rw [hdist1 hxy hq hxS, hdist1 hxy.symm (Ne.symm hq) hyS]
       refine toOuterMeasure_option_le_of_none_le ?_ ?_ T
       · rw [← PMF.toOuterMeasure_apply_singleton, ← PMF.toOuterMeasure_apply_singleton,
           PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
@@ -781,22 +672,18 @@ theorem stableValueMechanism_toOuterMeasure_some_ge (q : (ι → X) → Y) {ε :
       q x' = q x) :
     1 - ENNReal.ofReal γ ≤ (stableValueMechanism q ε hε δ x).toOuterMeasure {some (q x)} := by
   classical
-  cases hd : hammingDistSet x {x' | q x' ≠ q x} with
-  | top =>
-    have hconst : ∀ x', q x' = q x := fun x' => by
-      by_contra hne
-      exact Set.eq_empty_iff_forall_notMem.mp ((hammingDistSet_eq_top_iff x _).mp hd) x' hne
-    rw [stableValueMechanism_eq_pure_of_const ε hε δ hconst]
-    simp
-  | coe k =>
-    obtain ⟨z₀, hz₀, hdz⟩ := exists_mem_hammingDist_eq hd
-    have hk_ge : 1 + Real.log (1 / δ) / ε + Real.log (1 / γ) / ε ≤ (k : ℝ) := by
+  by_cases hS : {x' : ι → X | q x' ≠ q x}.Nonempty
+  · obtain ⟨z₀, hz₀, hdz⟩ := Cslib.Hamming.exists_mem_hammingDist_eq_distToProperty x hS
+    have hk_ge : 1 + Real.log (1 / δ) / ε + Real.log (1 / γ) / ε ≤
+        (Cslib.Hamming.distToProperty x _ hS : ℝ) := by
       by_contra hlt
       exact hz₀ (hstable z₀ (hdz.symm ▸ not_le.mp hlt))
-    rw [stableValueMechanism_eq_of_eq_coe q ε hε δ hd, PMF.toOuterMeasure_map_apply]
-    set B : Set ℤ := {z : ℤ | (k : ℝ) + (z : ℝ) ≤ 1 + Real.log (1 / δ) / ε}
-    have hcompl : ((fun z : ℤ => if (k : ℝ) + (z : ℝ) ≤ 1 + Real.log (1 / δ) / ε
-        then (none : Option Y) else some (q x)) ⁻¹' {some (q x)}) = Bᶜ := by
+    rw [stableValueMechanism_eq_of_nonempty q ε hε δ x hS, PMF.toOuterMeasure_map_apply]
+    set B : Set ℤ := {z : ℤ | (Cslib.Hamming.distToProperty x _ hS : ℝ) + (z : ℝ) ≤
+      1 + Real.log (1 / δ) / ε}
+    have hcompl : ((fun z : ℤ => if (Cslib.Hamming.distToProperty x _ hS : ℝ) + (z : ℝ) ≤
+          1 + Real.log (1 / δ) / ε then (none : Option Y) else some (q x)) ⁻¹' {some (q x)}) =
+        Bᶜ := by
       ext z; simp [B]
     rw [hcompl]
     have hB : (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure B ≤ ENNReal.ofReal γ := by
@@ -804,12 +691,14 @@ theorem stableValueMechanism_toOuterMeasure_some_ge (q : (ι → X) → Y) {ε :
         (discreteLaplace_toOuterMeasure_le_neg_log_le hε hγ)
       simp only [B, Set.mem_ofPred_eq] at hz ⊢
       linarith
-    have huniv : (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure B +
-        (discreteLaplace (1 / ε) (by positivity)).toOuterMeasure Bᶜ = 1 := by
-      rw [← Probability.PMF.toOuterMeasure_union_of_disjoint _ disjoint_compl_right,
-        Set.union_compl_self, PMF.toOuterMeasure_apply]
-      simp
+    have huniv := Probability.PMF.toOuterMeasure_add_compl_ennreal
+      (discreteLaplace (1 / ε) (by positivity)) B
     exact tsub_le_iff_left.mpr (huniv.ge.trans (by gcongr))
+  · have hconst : ∀ x', q x' = q x := fun x' => by
+      by_contra hne
+      exact hS ⟨x', hne⟩
+    rw [stableValueMechanism_eq_pure_of_const ε hε δ hconst]
+    simp
 
 end StableValue
 

@@ -1177,7 +1177,7 @@ end CslibFrontierTests.Privacy.InformationBounds
 * Proposition 3.1 tightness witness on a binary query with local sensitivity `1`: at `ε = ln 3`,
   `δ = 0`, the lower bound evaluates to `3 / 4`, matching randomized response.
 * Proposition 3.2 (`proposeTestRelease`): `(2, 1 / 10)`-DP and exact zero-abort behavior on the
-  globally sensitivity-`1` count query (`hammingDistSet = ⊤`), plus concrete `< 1` abort bound
+  globally sensitivity-`1` count query, plus concrete `< 1` abort bound
   `≤ 1 / 10` when the bad set is sufficiently far away.
 * Proposition 3.3 (`stableValueMechanism`): `(1, 1 / 10)`-DP and exact probability-`1` release on
   a constant query.
@@ -1206,7 +1206,7 @@ example :
         (x := true) (y := false) trivial
       simpa [q] using this
   refine ⟨hls, fun M hM => ?_⟩
-  obtain ⟨x', _, hx'⟩ := hM.localSensitivity_lower_bound q (x := true) trivial (fun _ _ => trivial)
+  obtain ⟨x', _, hx'⟩ := hM.localSensitivity_lower_bound q (x := true) trivial
   rw [hls, Real.exp_log (by norm_num), add_zero] at hx'
   refine ⟨x', hx'.trans_eq ?_⟩
   ennreal_to_real
