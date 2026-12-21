@@ -74,7 +74,7 @@ public section
 
 namespace CslibFrontierTests.HypothesisTightness
 
-open SimpleGraph SimpleGraph.MetricGraph
+open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 open Cslib.GameTheory
 open Cslib.GameTheory.BilateralLocalConnection
 open Cslib.GameTheory.LocalConnection
