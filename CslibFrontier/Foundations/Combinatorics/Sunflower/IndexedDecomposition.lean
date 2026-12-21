@@ -19,11 +19,13 @@ with `∀ i ∈ I₀, (A i).card ≤ c`, and a threshold schedule `m : Fin (c + 
 members all contain `S`, yielding a dichotomy:
 
 * **Full-core branch (`ℓ = c`):** `I.card = m (Fin.last c)` and `A i = S` for every `i ∈ I`.
-* **Disjoint-petals branch (`ℓ < c`):** the petals `A i \ S` for `i ∈ I` are pairwise disjoint
-  (so `I.image A` is a `Cslib.IsSunflower` with core `S`, and yields `Cslib.ContainsSunflower` when
-  `A` is injective on `I`), there is an enclosing witness `J ⊆ I₀` with `I ⊆ J`,
-  `J.card = m ⟨ℓ, _⟩`, and `∀ i ∈ J, S ⊆ A i`, and `I` satisfies the sharp greedy lower bound
+* **Disjoint-petals branch (`ℓ < c`):** `I` satisfies the sharp greedy lower bound
   `m ⟨ℓ, _⟩ ≤ ((c - ℓ) * (m ⟨ℓ + 1, _⟩ - 1) + 1) * I.card`.
+
+Across both branches, the petals `A i \ S` for `i ∈ I` are pairwise disjoint (empty when `ℓ = c`),
+so `I.image A` is a `Cslib.IsSunflower` with core `S` (and yields `Cslib.ContainsSunflower` when
+`A` is injective on `I`), and there is an enclosing witness `J ⊆ I₀` with `I ⊆ J`,
+`J.card = m ⟨ℓ, _⟩`, and `∀ i ∈ J, S ⊆ A i`.
 
 This is a reusable combinatorial decomposition for bounded-size indexed set families, motivated
 as background infrastructure for sunflower-style core-and-petal arguments such as
@@ -45,10 +47,12 @@ as background infrastructure for sunflower-style core-and-petal arguments such a
 * `Cslib.Combinatorics.Sunflower.IndexedDecomposition.exists_indexedSunflowerDecomposition`:
   constructs an `IndexedSunflowerDecomposition` for any bounded-size family `A` and schedule `m`
   with `m 0 ≤ I₀.card`.
-* `IndexedSunflowerDecomposition.isSunflower_image_of_coreSize_lt`,
-  `IndexedSunflowerDecomposition.containsSunflower_image_of_coreSize_lt`:
-  bridge lemmas connecting the disjoint-petals branch to `Cslib.IsSunflower` and
-  `Cslib.ContainsSunflower`.
+* `IndexedSunflowerDecomposition.disjoint_petals`,
+  `IndexedSunflowerDecomposition.isSunflower_image`,
+  `IndexedSunflowerDecomposition.containsSunflower_image`,
+  `IndexedSunflowerDecomposition.exists_enclosing`:
+  unconditional petal disjointness, bridges to `Cslib.IsSunflower` and `Cslib.ContainsSunflower`,
+  and enclosing common-core subset across both branches.
 * `IndexedSunflowerDecomposition.le_card_indices_of_schedule`:
   uniform lower bound `ν ≤ D.indices.card` across both dichotomy branches from a schedule ratio
   condition.
@@ -243,46 +247,48 @@ theorem apply_eq_core_of_coreSize_eq (D : IndexedSunflowerDecomposition c I₀ A
   · exact hall i hi
   · omega
 
-/-- In the disjoint-petals branch (`D.coreSize < c`), distinct selected indices have disjoint
-petals `A i \ D.core`. -/
-theorem disjoint_petals_of_coreSize_lt (D : IndexedSunflowerDecomposition c I₀ A m)
-    (hlt : D.coreSize < c) {i j : ι} (hi : i ∈ D.indices) (hj : j ∈ D.indices) (hij : i ≠ j) :
+/-- Distinct selected indices always have pairwise disjoint petals `A i \ D.core` (in the
+full-core branch `D.coreSize = c`, every petal is empty). -/
+theorem disjoint_petals (D : IndexedSunflowerDecomposition c I₀ A m)
+    {i j : ι} (hi : i ∈ D.indices) (hj : j ∈ D.indices) (hij : i ≠ j) :
     Disjoint (A i \ D.core) (A j \ D.core) := by
-  rcases D.dichotomy with ⟨heq, _⟩ | ⟨_, hdisj, _⟩
-  · omega
+  rcases D.dichotomy with ⟨_, _, hall⟩ | ⟨_, hdisj, _⟩
+  · rw [hall i hi, sdiff_self]
+    exact disjoint_empty_left _
   · exact hdisj i hi j hj hij
 
-/-- In the disjoint-petals branch (`D.coreSize < c`), the image family `D.indices.image A` forms
-a sunflower with core `D.core` in the sense of `Cslib.IsSunflower`. -/
-theorem isSunflower_image_of_coreSize_lt (D : IndexedSunflowerDecomposition c I₀ A m)
-    (hlt : D.coreSize < c) :
+/-- The image family `D.indices.image A` forms a sunflower with core `D.core` in the sense of
+`Cslib.IsSunflower`. -/
+theorem isSunflower_image (D : IndexedSunflowerDecomposition c I₀ A m) :
     Cslib.IsSunflower (D.indices.image A) D.core := by
   refine ⟨forall_mem_image.2 fun i hi => D.core_subset i hi, ?_⟩
   rw [coe_image]
   rintro _ ⟨i, hi, rfl⟩ _ ⟨j, hj, rfl⟩ hne
   have hij : i ≠ j := fun h => hne (congrArg A h)
-  have hdisj := D.disjoint_petals_of_coreSize_lt hlt hi hj hij
+  have hdisj := D.disjoint_petals hi hj hij
   ext x
   simp only [mem_inter]
   refine ⟨fun ⟨hxi, hxj⟩ => ?_, fun hx => ⟨D.core_subset i hi hx, D.core_subset j hj hx⟩⟩
   by_contra hxC
   exact Finset.disjoint_left.1 hdisj (mem_sdiff.2 ⟨hxi, hxC⟩) (mem_sdiff.2 ⟨hxj, hxC⟩)
 
-/-- When `A` is injective on `D.indices` in the disjoint-petals branch (`D.coreSize < c`), the
-image family `I₀.image A` contains a sunflower of size `D.indices.card` with core `D.core`. -/
-theorem containsSunflower_image_of_coreSize_lt (D : IndexedSunflowerDecomposition c I₀ A m)
-    (hlt : D.coreSize < c) (hinj : Set.InjOn A D.indices) :
+/-- When `A` is injective on `D.indices`, the image family `I₀.image A` contains a sunflower of
+size `D.indices.card` with core `D.core`. -/
+theorem containsSunflower_image (D : IndexedSunflowerDecomposition c I₀ A m)
+    (hinj : Set.InjOn A D.indices) :
     Cslib.ContainsSunflower D.indices.card (I₀.image A) :=
   ⟨D.indices.image A, image_subset_image D.indices_subset,
-    card_image_of_injOn hinj, D.core, D.isSunflower_image_of_coreSize_lt hlt⟩
+    card_image_of_injOn hinj, D.core, D.isSunflower_image⟩
 
-/-- In the disjoint-petals branch (`D.coreSize < c`), there exists an enclosing common-core subset
-`J ⊆ I₀` of exact size `m ⟨D.coreSize, _⟩`. -/
-theorem exists_enclosing_of_coreSize_lt (D : IndexedSunflowerDecomposition c I₀ A m)
-    (hlt : D.coreSize < c) :
-    ∃ J ⊆ I₀, D.indices ⊆ J ∧ J.card = m ⟨D.coreSize, by omega⟩ ∧ ∀ i ∈ J, D.core ⊆ A i := by
-  rcases D.dichotomy with ⟨heq, _⟩ | ⟨_, _, hJ, _⟩
-  · omega
+/-- There exists an enclosing common-core subset `J ⊆ I₀` containing `D.indices` of exact size
+`m ⟨D.coreSize, Nat.lt_succ_of_le D.coreSize_le⟩`. -/
+theorem exists_enclosing (D : IndexedSunflowerDecomposition c I₀ A m) :
+    ∃ J ⊆ I₀, D.indices ⊆ J ∧
+      J.card = m ⟨D.coreSize, Nat.lt_succ_of_le D.coreSize_le⟩ ∧ ∀ i ∈ J, D.core ⊆ A i := by
+  rcases D.dichotomy with ⟨heq, hcard, _⟩ | ⟨_, _, hJ, _⟩
+  · refine ⟨D.indices, D.indices_subset, subset_refl _, ?_, D.core_subset⟩
+    simpa only [show (⟨D.coreSize, Nat.lt_succ_of_le D.coreSize_le⟩ : Fin (c + 1)) =
+      Fin.last c from Fin.ext heq] using hcard
   · exact hJ
 
 /-- In the disjoint-petals branch (`D.coreSize < c`), the schedule obeys the sharp greedy bound
@@ -313,23 +319,40 @@ theorem schedule_le_mul_card_indices (D : IndexedSunflowerDecomposition c I₀ A
   exact hsharp.trans (Nat.mul_le_mul_right _ hfactor)
 
 /-- **Uniform floor corollary.** If the threshold schedule satisfies `ν ≤ m (Fin.last c)` and
-`(c - t) * m (t + 1) * ν ≤ m t` (with `1 ≤ m (t + 1)`) for every `t : Fin c`, then
-`ν ≤ D.indices.card` unconditionally across both branches of the dichotomy. -/
+`(c - t) * m (t + 1) * ν ≤ m t` for every `t : Fin c`, then `ν ≤ D.indices.card` unconditionally
+across both branches of the dichotomy. -/
 theorem le_card_indices_of_schedule (D : IndexedSunflowerDecomposition c I₀ A m) {ν : ℕ}
-    (hm_pos : ∀ t : Fin c, 1 ≤ m t.succ)
     (hlast : ν ≤ m (Fin.last c))
     (hstep : ∀ t : Fin c, (c - t.val) * m t.succ * ν ≤ m t.castSucc) :
     ν ≤ D.indices.card := by
-  by_cases heq : D.coreSize = c
-  · rw [D.card_indices_eq_of_coreSize_eq heq]
-    exact hlast
-  · have hlt : D.coreSize < c := lt_of_le_of_ne D.coreSize_le heq
-    let t : Fin c := ⟨D.coreSize, hlt⟩
-    have hp : 1 ≤ m ⟨D.coreSize + 1, by omega⟩ := hm_pos t
-    have hmul := D.schedule_le_mul_card_indices hlt hp
-    have hpos : 0 < (c - D.coreSize) * m ⟨D.coreSize + 1, by omega⟩ :=
-      Nat.mul_pos (Nat.sub_pos_of_lt hlt) hp
-    exact Nat.le_of_mul_le_mul_left ((hstep t).trans hmul) hpos
+  rcases Nat.eq_zero_or_pos ν with rfl | hν
+  · exact Nat.zero_le _
+  · have hm_ge : ∀ d k, c - k = d → ∀ (hk : k ≤ c), 1 ≤ m ⟨k, Nat.lt_succ_of_le hk⟩ := by
+      intro d
+      induction d with
+      | zero =>
+        intro k hck hk
+        have hkc : k = c := by omega
+        subst hkc
+        exact hν.trans_le hlast
+      | succ d ih =>
+        intro k hck hk
+        have hlt : k < c := by omega
+        have hnext : 1 ≤ m ⟨k + 1, by omega⟩ := ih (k + 1) (by omega) (by omega)
+        have hmul : 1 ≤ (c - k) * m ⟨k + 1, by omega⟩ * ν :=
+          Nat.mul_pos (Nat.mul_pos (Nat.sub_pos_of_lt hlt) hnext) hν
+        exact hmul.trans (hstep ⟨k, hlt⟩)
+    by_cases heq : D.coreSize = c
+    · rw [D.card_indices_eq_of_coreSize_eq heq]
+      exact hlast
+    · have hlt : D.coreSize < c := lt_of_le_of_ne D.coreSize_le heq
+      let t : Fin c := ⟨D.coreSize, hlt⟩
+      have hp : 1 ≤ m ⟨D.coreSize + 1, by omega⟩ :=
+        hm_ge (c - (D.coreSize + 1)) (D.coreSize + 1) rfl (by omega)
+      have hmul := D.schedule_le_mul_card_indices hlt hp
+      have hpos : 0 < (c - D.coreSize) * m ⟨D.coreSize + 1, by omega⟩ :=
+        Nat.mul_pos (Nat.sub_pos_of_lt hlt) hp
+      exact Nat.le_of_mul_le_mul_left ((hstep t).trans hmul) hpos
 
 end IndexedSunflowerDecomposition
 
@@ -417,12 +440,17 @@ private example :
   have h4 : (Finset.univ : Finset (Fin 4)).card = 4 := by decide
   exact ⟨I', hsub, by omega, hdisj⟩
 
--- Non-vacuity witness forcing the full-core branch (`ℓ = c = 2`) on constant family `{0, 1}`.
+-- Non-vacuity witness forcing the full-core branch (`ℓ = c = 2`) on constant family `{0, 1}`
+-- and exercising `isSunflower_image`, `exists_enclosing`, and `le_card_indices_of_schedule`.
 private example :
     let m : Fin 3 → ℕ := fun | 0 => 10 | 1 => 4 | 2 => 2
     ∃ D : IndexedSunflowerDecomposition 2 (Finset.univ : Finset (Fin 10))
         (fun _ => ({0, 1} : Finset ℕ)) m,
-      D.coreSize = 2 ∧ D.indices.card = 2 ∧ ∀ i ∈ D.indices, ({0, 1} : Finset ℕ) = D.core := by
+      D.coreSize = 2 ∧ D.indices.card = 2 ∧ 1 ≤ D.indices.card ∧
+      Cslib.IsSunflower (D.indices.image fun _ => ({0, 1} : Finset ℕ)) D.core ∧
+      (∃ J ⊆ (Finset.univ : Finset (Fin 10)),
+        D.indices ⊆ J ∧ J.card = m ⟨D.coreSize, Nat.lt_succ_of_le D.coreSize_le⟩) ∧
+      ∀ i ∈ D.indices, ({0, 1} : Finset ℕ) = D.core := by
   intro m
   obtain ⟨D⟩ := exists_indexedSunflowerDecomposition (c := 2)
     (I₀ := (Finset.univ : Finset (Fin 10))) (A := fun _ => ({0, 1} : Finset ℕ)) (m := m)
@@ -437,25 +465,31 @@ private example :
         have h2 : ({0, 1} : Finset ℕ).card = 2 := by decide
         omega
       obtain ⟨x, hx⟩ := card_pos.1 hpos
-      exact Finset.disjoint_left.1 (D.disjoint_petals_of_coreSize_lt hlt hi hj hij) hx hx
+      exact Finset.disjoint_left.1 (D.disjoint_petals hi hj hij) hx hx
     have hsharp := D.schedule_le_sharp_mul_card_indices hlt
     rcases (show D.coreSize = 0 ∨ D.coreSize = 1 by omega) with h0 | h1
     · simp only [h0, m] at hsharp
       omega
     · simp only [h1, m] at hsharp
       omega
-  exact ⟨D, hfull, D.card_indices_eq_of_coreSize_eq hfull,
-    fun i hi => D.apply_eq_core_of_coreSize_eq hfull hi⟩
+  obtain ⟨J, hJsub, hDJ, hJcard, _⟩ := D.exists_enclosing
+  have hsched : 1 ≤ D.indices.card :=
+    D.le_card_indices_of_schedule (ν := 1) (by decide) (by decide)
+  exact ⟨D, hfull, D.card_indices_eq_of_coreSize_eq hfull, hsched, D.isSunflower_image,
+    ⟨J, hJsub, hDJ, hJcard⟩, fun i hi => D.apply_eq_core_of_coreSize_eq hfull hi⟩
 
--- Non-vacuity witness forcing the disjoint-petals branch (`ℓ < c = 2`) and the `Cslib.IsSunflower`
--- / `Cslib.ContainsSunflower` bridge on injective family `A i = {0, i + 1}`.
+-- Non-vacuity witness forcing the disjoint-petals branch (`ℓ < c = 2`) and exercising
+-- `isSunflower_image`, `containsSunflower_image`, `exists_enclosing`, and
+-- `le_card_indices_of_schedule` on injective family `A i = {0, i + 1}`.
 private example :
     let m : Fin 3 → ℕ := fun | 0 => 6 | 1 => 3 | 2 => 2
     let A : Fin 6 → Finset ℕ := fun i => {0, i.val + 1}
     ∃ D : IndexedSunflowerDecomposition 2 (Finset.univ : Finset (Fin 6)) A m,
-      D.coreSize < 2 ∧ 2 ≤ D.indices.card ∧
+      D.coreSize < 2 ∧ 2 ≤ D.indices.card ∧ 1 ≤ D.indices.card ∧
       Cslib.IsSunflower (D.indices.image A) D.core ∧
-      Cslib.ContainsSunflower D.indices.card ((Finset.univ : Finset (Fin 6)).image A) := by
+      Cslib.ContainsSunflower D.indices.card ((Finset.univ : Finset (Fin 6)).image A) ∧
+      ∃ J ⊆ (Finset.univ : Finset (Fin 6)),
+        D.indices ⊆ J ∧ J.card = m ⟨D.coreSize, Nat.lt_succ_of_le D.coreSize_le⟩ := by
   intro m A
   obtain ⟨D⟩ := exists_indexedSunflowerDecomposition (c := 2)
     (I₀ := (Finset.univ : Finset (Fin 6))) (A := A) (m := m) (by decide) (by decide)
@@ -480,8 +514,11 @@ private example :
       omega
     · simp only [h1, m] at hsharp
       omega
-  exact ⟨D, hlt, hcard, D.isSunflower_image_of_coreSize_lt hlt,
-    D.containsSunflower_image_of_coreSize_lt hlt (hAinj.injOn)⟩
+  obtain ⟨J, hJsub, hDJ, hJcard, _⟩ := D.exists_enclosing
+  have hsched : 1 ≤ D.indices.card :=
+    D.le_card_indices_of_schedule (ν := 1) (by decide) (by decide)
+  exact ⟨D, hlt, hcard, hsched, D.isSunflower_image,
+    D.containsSunflower_image (hAinj.injOn), ⟨J, hJsub, hDJ, hJcard⟩⟩
 
 -- Automation API witness (`@[simp]` and `scoped grind_pattern` directly on structure fields).
 open scoped Cslib.Combinatorics.Sunflower.IndexedDecomposition in
