@@ -38,7 +38,7 @@ probability at most `exp (-(N Δ²) / (8 c))` under each secret
 (`Cslib.Probability.one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub`). The error event is
 that the sum of `N` independent centred noises reaches `N Δ / 2` (in the direction of the other
 mean), and Hoeffding's inequality for sub-Gaussian sums
-(`ProbabilityTheory.measureReal_pi_abs_sum_sub_le_le`) bounds it by
+(`Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_abs_sum_sub_le_le`) bounds it by
 `exp (-(N Δ / 2)² / (2 N c))`. Only the sub-Gaussian property is used, so the statement covers
 noise that is not Gaussian, for example noise in an interval of length `2 s`, which has parameter
 `s²` by Hoeffding's lemma (`ProbabilityTheory.hasSubgaussianMGF_of_mem_Icc`).
@@ -116,7 +116,8 @@ theorem measureReal_pi_compl_nearestMeanTest_le (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m
   simpa only [Fintype.card_fin] using
     (measureReal_mono fun _ hx => by
       simp only [Set.mem_compl_iff, mem_nearestMeanTest, not_le] at hx
-      exact hx.le).trans (measureReal_pi_abs_sum_sub_le_le hΔ hw h₀)
+      exact hx.le).trans
+        (Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_abs_sum_sub_le_le hΔ hw h₀)
 
 /-- **Error under secret `1`.** If the centred observable `f - m₁` is sub-Gaussian with parameter
 `c` in every trace under secret `1`, independently across traces, and `|m₀ - m₁| ≥ Δ ≥ 0`, the
@@ -125,7 +126,8 @@ theorem measureReal_pi_nearestMeanTest_le (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m₀ - 
     (h₁ : ∀ j, HasSubgaussianMGF (fun ω => f ω - m₁) c (μ₁ j)) :
     (Measure.pi μ₁).real (nearestMeanTest N f m₀ m₁) ≤ exp (-(N * Δ ^ 2) / (8 * c)) := by
   simpa only [Fintype.card_fin, nearestMeanTest] using
-    measureReal_pi_abs_sum_sub_le_le hΔ (by rwa [abs_sub_comm]) h₁
+    Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_abs_sum_sub_le_le hΔ
+      (by rwa [abs_sub_comm]) h₁
 
 /-- **Trace count for advantage `1 - 2 δ`, sub-Gaussian noise.** In the setting of
 `measureReal_pi_compl_nearestMeanTest_le` and `measureReal_pi_nearestMeanTest_le`, with `c > 0`:

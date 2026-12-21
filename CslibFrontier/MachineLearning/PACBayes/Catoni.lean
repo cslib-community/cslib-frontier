@@ -554,8 +554,9 @@ private theorem measure_pi_hoeffding_core
     (measurable_const.mul ((htr_meas.comp measurable_snd).sub
       (measurable_empiricalRisk_prod hℓ m))).exp.ennreal_ofReal
   have hmom (θ : Θ) : ∫⁻ S, F S θ ∂Measure.pi (fun _ : Fin m => D) ≤ ENNReal.ofReal B := by
-    have h := (Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div D
-      (hℓ.comp (measurable_const.prodMk measurable_id)) (hℓ01 θ) hm).lintegral_exp_mul_le t
+    have h := Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_le
+      (Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div D
+        (hℓ.comp (measurable_const.prodMk measurable_id)) (hℓ01 θ) hm) t
     simp only [F, B, trueRisk_def, empiricalRisk_eq_sum_div]
     refine h.trans_eq (congrArg ENNReal.ofReal (congrArg exp ?_))
     push_cast

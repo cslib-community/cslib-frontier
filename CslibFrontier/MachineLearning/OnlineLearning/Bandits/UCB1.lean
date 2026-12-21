@@ -45,8 +45,9 @@ pairs of previous pulls, and its deterministic tie-breaking makes it Borel-measu
 1. **Hoeffding sub-Gaussian tails on the reward stack**: under `B.sampleMeasure T`, the first `m`
    entries of arm `i`'s reward stack are independent `[0, 1]` a.e. random variables with mean
    `B.mean i`. The coordinate-subset Hoeffding tail bounds
-   `ProbabilityTheory.measurePi_sum_emb_ge_add_le` and
-   `ProbabilityTheory.measurePi_sum_emb_le_sub_le` yield one-sided tails `≤ exp (-2 m c²)`; at
+   `Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_ge_add_le` and
+   `Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_le_sub_le` yield one-sided tails
+   `≤ exp (-2 m c²)`; at
    the UCB radius `c = √(2 ln t / m)` (`t ≥ 2`), each tail is at most `1 / t ^ 4`.
 2. **Expected pulls of suboptimal arms** (`ucb1_expectedPulls_le_add_two`): for any arm `i` with
    `Δ_i = B.gap i > 0`, partitioning the pulls of `i` before and after `ℓ = ⌈8 ln T / Δ_i²⌉₊` leaves
@@ -331,11 +332,11 @@ private theorem measureReal_stackMean_deviation_le (B : StochasticBandit ι) {T 
       field_simp
       ring, exp_neg, exp_natCast_mul, exp_log (by positivity), one_div]
   refine ⟨(measureReal_mono fun X hX => ?_).trans
-      ((measurePi_sum_emb_ge_add_le emb (fun _ => aemeasurable_id)
-        (fun _ => B.mem_unitInterval i) hε).trans_eq hexp),
+      ((Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_ge_add_le emb
+        (fun _ => aemeasurable_id) (fun _ => B.mem_unitInterval i) hε).trans_eq hexp),
     (measureReal_mono fun X hX => ?_).trans
-      ((measurePi_sum_emb_le_sub_le emb (fun _ => aemeasurable_id)
-        (fun _ => B.mem_unitInterval i) hε).trans_eq hexp)⟩ <;>
+      ((Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_le_sub_le emb
+        (fun _ => aemeasurable_id) (fun _ => B.mem_unitInterval i) hε).trans_eq hexp)⟩ <;>
   · simp only [Set.mem_ofPred_eq, stackMean, le_div_iff₀ hmR, div_le_iff₀ hmR, id_eq,
       show ∀ r : Fin m, emb r = (i, ⟨r.val, r.isLt.trans_le hmT⟩) from fun _ => rfl,
       ← B.mean_def, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hX ⊢
