@@ -7,17 +7,15 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkGuessTape
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGuessTape
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMatchedWidths
 
 /-!
 # Branches of the shrinking tape decoder
 
 A node retains a source placement even if its weighted family is empty. Each admitted
 physical prefix selects a child network with its own decoder for the remaining rows.
+`ShrinkDecisionTree.matches_write` certifies every branch against the physical tape,
+including all selected payloads and the final network.
 -/
 
 public section
@@ -76,10 +74,36 @@ theorem empty_output {K : Type*} [CommSemiring K] {S : ShrinkGrid K} {port suffi
     {F : I → Level n (2 ^ port) (port + suffix)} {H : (i : I) → (F i).Network K}
     {paths : (i : I) → ShrinkVertexHistory port suffix [] A (F i)} {codec : PayloadCodec 0 I}
     (tree : ShrinkDecisionTree S port suffix [] A N I F H paths codec) (t : PayloadTape 0) :
-    (codec.read t).isSome = true ∧ ∀ i, (∀ e, (H i).width e = N.width e) ∧
+    (codec.read t).isSome ∧ ∀ i, (∀ e, (H i).width e = N.width e) ∧
       ∀ e, (F i).route e = A.route e := by
   cases tree with
   | nil => exact ⟨rfl, fun _ => ⟨fun _ => rfl, fun _ => rfl⟩⟩
+
+/-- Writing a branch records the selected payload at each motif and continues at
+the network produced by that very selection. -/
+theorem matches_write {K : Type*} [CommSemiring K] {S : ShrinkGrid K} {port suffix n : ℕ}
+    {js : List ℕ} {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+    {N : A.Network K} {I : Type}
+    {F : I → Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+    {H : (i : I) → (F i).Network K}
+    {paths : (i : I) → ShrinkVertexHistory port suffix js A (F i)}
+    {codec : PayloadCodec (guessRows port suffix js n) I}
+    (tree : ShrinkDecisionTree S port suffix js A N I F H paths codec) (i : I) :
+    MatchesGuessTape S (paths i) N (H i) (codec.write i) := by
+  induction tree with
+  | nil => rfl
+  | @cons j n js A N I B M place idx _ _ _ terms J F H paths codecs _ ih =>
+    obtain ⟨i, t⟩ := i
+    obtain ⟨term, same, ord, lay, grid, rows⟩ := terms i
+    refine ⟨term, ord, lay, grid, ?_, ?_⟩
+    · intro k e
+      exact ((rows k).2 e).trans (congrFun (Fin.append_left
+        ((PayloadCodec.ofIndex idx).write i) ((codecs i).write t) k).symm _)
+    · change MatchesGuessTape S (paths i t) ((place i).outputNumbering.network term.network)
+        (H i t) (Fin.append ((PayloadCodec.ofIndex idx).write i) ((codecs i).write t) ∘ _)
+      rw [← same]
+      exact (congrArg (MatchesGuessTape S (paths i t) (M i) (H i t))
+        (funext fun k => Fin.append_right ..)).mpr (ih i t)
 
 end ShrinkDecisionTree
 
