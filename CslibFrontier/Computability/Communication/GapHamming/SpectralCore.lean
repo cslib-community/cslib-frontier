@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Communication.GapHamming.Projection
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Tactic.FieldSimp
