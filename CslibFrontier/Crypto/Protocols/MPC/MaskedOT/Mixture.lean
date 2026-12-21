@@ -99,7 +99,7 @@ variable (p : PMF (Bool ⊕ α)) (k : ℕ) (M : Type)
 single-step composition bound for `seqBatchOT k M`, the advantage against the outer protocol over
 `seqBatchOT` over `Sub` is at most the outer-stage advantage plus `∑ i ∈ Finset.range N, B i`. -/
 private theorem advantage_bind_compose_seqBatchOT_compose_le (B : ℕ → ℝ≥0)
-    (hB : ∀ i ∈ Finset.range N,
+    (hB : ∀ i,
       let q := bindSigma p fun a => composeRoundEnv (P a) (batchOTWorld k M) (W₂ a) (fun _ =>
         (seqBatchOT k M).compose fun _ => Sub a) (fun _ J => composeSim (seqBatchOT k M)
         (seqBatchOTSim k M J) (fun _ => S₂ a)) (I a) (x a) (D a) i
@@ -135,25 +135,32 @@ private theorem advantage_bind_compose_seqBatchOT_compose_le (B : ℕ → ℝ≥
   refine (advantage_bind_compose_le_add_sum_roundGame p P (fun _ => batchOTWorld k M) W₂ f S₁
     (fun a _ => (seqBatchOT k M).compose fun _ => Sub a) (fun a _ J => composeSim (seqBatchOT k M)
     (seqBatchOTSim k M J) (fun _ => S₂ a)) I x D N hN).trans
-    (add_le_add le_rfl (Finset.sum_le_sum fun i hi => ?_))
-  have h := hB i hi
+    (add_le_add le_rfl (Finset.sum_le_sum fun i _ => ?_))
+  have h := hB i
   have h₀ := perfectSemiHonestPrivate_seqBatchOT k M
   dsimp only [PerfectSemiHonestPrivate] at h₀
   simp only [h₀, Game.advantage_self, zero_add, bindSigma_bind_elim] at h
   exact h
 
 /-- **An outer protocol over the batched transfer run by sequential single transfers, under a
-common outer stage.** Let `p` be the distribution of an outer stage deciding a bit or producing an
-index `a` (e.g. trusted-setup group description). When every component depends on `a` and `P a`
-calls `batchOTSpec k M` in at most `N` oracle rounds (each run by `seqBatchOT k M` over `Sub a` in
-`W₂ a`), the composed advantage after `p` is at most the `composeDistinguisher` advantage of `P a`
-against `batchOTWorld k M` after `p`, plus the sum over calls `i < N` and transfers `j < k` of the
-advantage of `p` followed by `composeSeqBatchOTRoundEnv` between `otFunctionality M` with `S₂ a`
-and `Sub a`. Every absolute value is outside the expectation over `p`.
+common outer stage.** Let `p` be the distribution of an outer stage that either decides a bit or
+produces an index `a`, such as the description drawn by a trusted setup. Let the outer protocol
+`P a`, which calls the batched transfer `batchOTSpec k M` in at most `N` oracle rounds, the
+protocol `Sub a` for the single transfer in the world `W₂ a`, the simulators, the coalition, the
+inputs and the distinguisher `D a` all depend on `a`, with every call of `P a` run by
+`seqBatchOT k M` over `Sub a`. The advantage between the ideal game of the composed protocol with
+the composed simulator and its real game, both after the outer stage, is at most the advantage
+between the ideal and the real game of `P a` with the ideal batched transfer against
+`composeDistinguisher`, after the outer stage, plus the sum over the calls `i < N` and the
+transfers `j < k` of the advantage of one environment between the ideal game of that transfer, for
+`otFunctionality M` with `S₂ a`, and its real game with `Sub a`: this environment runs the outer
+stage and then `composeSeqBatchOTRoundEnv` of transfer `j` of call `i`. Every absolute value is
+outside the expectation over the outer stage.
 
 This is `semiHonestAdvantage_compose_seqBatchOT_compose_le_sum_roundGame` under a common outer
-stage (`p = q.map Sum.inr` for a non-deciding stage). Nothing is assumed about the protocols,
-simulators, or distinguishers, and no efficiency is claimed. -/
+stage; for an outer stage that never decides, take `p = q.map Sum.inr`. Nothing is assumed about
+the protocols, the simulators or the distinguishers, and no efficiency of the environments is
+claimed. -/
 theorem advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame
     (hN : ∀ a, (sc₁ a).oracleRounds ≤ N) :
     Game.advantage
@@ -178,7 +185,7 @@ theorem advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame
               (S₂ a) (I a) (x a) (D a) i j).bind (roundGame fun _ J q =>
               (Sub a).realJoint (W₂ a) J q))) :=
   advantage_bind_compose_seqBatchOT_compose_le p k M P W₂ Sub S₂ f S₁ I x D N _
-    (fun i _ => by
+    (fun i => by
       simpa only [bindSigma_bind_elim, composeSeqBatchOTRoundEnv, bind_elim_bind_roundGame] using
         (advantage_bind_compose_le_add_sum_roundGame (bindSigma p fun a => composeRoundEnv (P a)
           (batchOTWorld k M) (W₂ a) (fun _ => (seqBatchOT k M).compose fun _ => Sub a) (fun _ J =>
@@ -189,12 +196,23 @@ theorem advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame
           fun _ => (oracleRounds_seqBatchOTSchedule k M).le))
     hN
 
-/-- **Drawn-transfer form of `advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame`.** For
-`k ≤ 2 ^ L`, replaces the sum over `j < k` with `2 ^ L` times the advantage of the single
-environment per call `i < N` drawing `j < 2 ^ L` with `L` fair coins (`ProbComp.sampleBinaryNat L`)
-and running `p` then `composeSeqBatchOTRoundEnv` (transfers `j ≥ k` challenge nothing),
-telescoping signed hybrid differences via `advantage_bind_compose_le_add_mul_roundGame`. Nothing is
-assumed about the protocols, simulators, or distinguishers, and no efficiency is claimed. -/
+/-- **An outer protocol over the batched transfer run by sequential single transfers, under a
+common outer stage, with one environment that draws the transfer.** In the setting of
+`advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame` and for `k ≤ 2 ^ L`, the advantage
+between the ideal and the real game of the composed protocol, both after the outer stage, is at
+most the advantage between the ideal and the real game of `P a` with the ideal batched transfer
+against `composeDistinguisher`, plus, for every call `i < N`, `2 ^ L` times the advantage of one
+environment between the ideal game of its challenged transfer, for `otFunctionality M` with
+`S₂ a`, and its real game with `Sub a`: this environment draws the transfer `j` below `2 ^ L` with
+`L` fair coins (`ProbComp.sampleBinaryNat L`), runs the outer stage and then
+`composeSeqBatchOTRoundEnv` of transfer `j` of call `i`.
+
+The signed differences of the hybrids over the transfers of one call telescope
+(`advantage_bind_compose_le_add_mul_roundGame`), so there is one absolute value per call instead of
+one per transfer; a transfer `j ≥ k` challenges nothing. The calls are still summed, each with its
+own environment: for an outer protocol with one call, such as Yao's, the bound has one
+environment. Nothing is assumed about the protocols, the simulators or the distinguishers, and no
+efficiency of the environments is claimed. -/
 theorem advantage_bind_compose_seqBatchOT_compose_le_add_mul_roundGame
     (hN : ∀ a, (sc₁ a).oracleRounds ≤ N) (L : ℕ) (hL : k ≤ 2 ^ L) :
     Game.advantage
@@ -220,7 +238,7 @@ theorem advantage_bind_compose_seqBatchOT_compose_le_add_mul_roundGame
               fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a) (Sub a) (S₂ a) (I a) (x a)
                 (D a) i j).bind (roundGame fun _ J q => (Sub a).realJoint (W₂ a) J q))) :=
   advantage_bind_compose_seqBatchOT_compose_le p k M P W₂ Sub S₂ f S₁ I x D N _
-    (fun i _ => by
+    (fun i => by
       simpa only [bindSigma_bind_elim, composeSeqBatchOTRoundEnv, bind_elim_bind_roundGame] using
         (advantage_bind_compose_le_add_mul_roundGame (bindSigma p fun a => composeRoundEnv (P a)
           (batchOTWorld k M) (W₂ a) (fun _ => (seqBatchOT k M).compose fun _ => Sub a) (fun _ J =>
@@ -257,19 +275,29 @@ variable {G : α → Type} {M : Type} (p : PMF (Bool ⊕ α)) (k : ℕ)
   (N : ℕ)
 
 /-- **An outer protocol over sequential masked transfers over a substituted pad transfer, under a
-common outer stage.** In the setting of `advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame`
-with each single transfer implemented by `maskedOT` (`mask a`, `unmask a`, `samplePads a`,
-simulator `Sm a`) over `Sub a` on `G a` in `W₂ a`, the composed advantage after `p` is at most the
-`composeDistinguisher` advantage of `P a` against `batchOTWorld k M` after `p`, plus, for every
-call `i < N` and transfer `j < k`, the sum of two advantages of `p` followed by
-`composeSeqBatchOTRoundEnv`: (1) between `maskedOT` with the ideal pad transfer
-(`composeDistinguisher`) and `maskedOT` in `otWorld (G a)`, and (2) between
-`otFunctionality (G a)` with `S₂ a` and `Sub a` (`composeRoundEnv` of `maskedOT`).
+common outer stage.** Let `p` be the distribution of an outer stage that either decides a bit or
+produces an index `a`, such as the group description drawn by a trusted setup. Let the type `G a`
+of the pads, the masks, the distribution of the pads, the protocol `Sub a` for the pad transfer in
+the world `W₂ a`, the outer protocol `P a`, which calls the batched transfer `batchOTSpec k M` in
+at most `N` oracle rounds, the simulators, the coalition, the inputs and the distinguisher `D a`
+all depend on `a`, with every call of `P a` run by `seqBatchOT k M` over `maskedOT` over `Sub a`.
+The advantage between the ideal game of the composed protocol with the composed simulator and its
+real game, both after the outer stage, is at most the advantage between the ideal and the real
+game of `P a` with the ideal batched transfer against `composeDistinguisher`, after the outer
+stage, plus, for every call `i < N` and every transfer `j < k`, two advantages of the environment
+that runs the outer stage and then `composeSeqBatchOTRoundEnv` of that transfer, followed by one
+further stage:
 
-Every absolute value is outside the expectation over `p`. This is
-`semiHonestAdvantage_compose_seqBatchOT_maskedOT_le_sum_roundGame` under a common outer stage
-(`p = q.map Sum.inr` for a non-deciding stage). Nothing is assumed about the protocols, masks,
-simulators, or distinguishers, and no efficiency is claimed. -/
+* between the ideal and the real game of `maskedOT` with the ideal pad transfer, against
+  `composeDistinguisher`;
+* between the ideal game of the pad transfer, with the simulator `S₂ a`, and its real game with
+  `Sub a` (`composeRoundEnv` of `maskedOT`).
+
+Every absolute value is outside the expectation over the outer stage. This is
+`semiHonestAdvantage_compose_seqBatchOT_maskedOT_le_sum_roundGame` under a common outer stage; for
+an outer stage that never decides, take `p = q.map Sum.inr`. Nothing is assumed about the
+protocols, the masks, the simulators or the distinguishers; no term is bounded here and no
+efficiency of the environments is claimed. -/
 theorem advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
     (hN : ∀ a, (sc₁ a).oracleRounds ≤ N) :
     Game.advantage
@@ -333,12 +361,25 @@ theorem advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
   simp only [Finset.sum_range_one, bindSigma_bind_elim] at h
   exact h
 
-/-- **Drawn-transfer form of `advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame`.** For
-`k ≤ 2 ^ L`, replaces the sum over `j < k` with `2 ^ L` times the sum of the two stages'
-advantages for the single environment per call `i < N` drawing `j < 2 ^ L` with `L` fair coins
-(`ProbComp.sampleBinaryNat L`) and running `p` then `composeSeqBatchOTRoundEnv` (`2 ^ L` because
-fair coins draw uniformly below a power of two). Nothing is assumed about the protocols, masks,
-simulators, or distinguishers, and no efficiency is claimed. -/
+/-- **An outer protocol over sequential masked transfers over a substituted pad transfer, under a
+common outer stage, with one environment that draws the transfer.** In the setting of
+`advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame` and for `k ≤ 2 ^ L`, the advantage
+between the ideal and the real game of the composed protocol, both after the outer stage, is at
+most the advantage between the ideal and the real game of `P a` with the ideal batched transfer
+against `composeDistinguisher`, plus, for every call `i < N`, `2 ^ L` times the sum of two
+advantages of the one environment that draws the transfer `j` below `2 ^ L` with `L` fair coins
+(`ProbComp.sampleBinaryNat L`), runs the outer stage and then `composeSeqBatchOTRoundEnv` of
+transfer `j` of call `i`, followed by one further stage:
+
+* between the ideal and the real game of `maskedOT` with the ideal pad transfer, against
+  `composeDistinguisher`;
+* between the ideal game of the pad transfer, with the simulator `S₂ a`, and its real game with
+  `Sub a` (`composeRoundEnv` of `maskedOT`).
+
+There is one absolute value per call and stage instead of one per transfer; the factor is `2 ^ L`,
+not `k`, because fair coins draw an exactly uniform index only below a power of two. Nothing is
+assumed about the protocols, the masks, the simulators or the distinguishers; no term is bounded
+here and no efficiency of the environments is claimed. -/
 theorem advantage_bind_compose_seqBatchOT_maskedOT_le_add_mul_roundGame
     (hN : ∀ a, (sc₁ a).oracleRounds ≤ N) (L : ℕ) (hL : k ≤ 2 ^ L) :
     Game.advantage
