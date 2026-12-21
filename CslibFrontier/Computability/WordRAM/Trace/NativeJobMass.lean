@@ -23,7 +23,7 @@ and all emitted commands, and can assign a weight to failure.
 * `jobMass.of_emission` skips an output-free deterministic segment of any length.
 * `jobMass.coin` splits the sum at a binary request.
 * `jobMass.coin_branch` follows the two continuations through a register test.
-* `jobMass.uniform_prefix` sums continuations once per assignment of a uniform draw.
+* `jobMass.uniform_prefix_of_eval` sums continuations once per assignment of a uniform draw.
 * `nativeJobs_halt` gives the last register value and empty output at a native halt.
 * `jobMass.halt` evaluates the path sum at a halt with any remaining clock.
 -/
@@ -153,7 +153,7 @@ theorem halt (f : Option (JobPath r) → M) (x : Data r) (t : ℕ) {i : Fin r}
 /-- A native prefix making a fixed number of binary choices and returning each
 assignment with the mass of one path contributes once per assignment. The suffix
 keeps its own path weights and runs for the clock left by that assignment. -/
-theorem uniform_prefix {α : Type} [Fintype α] {N : Type*} [AddCommMonoid N]
+private theorem uniform_prefix {α : Type} [Fintype α] {N : Type*} [AddCommMonoid N]
     {T d : ℕ} {c : Code B r} {x : Data r} {draw : ProbComp α}
     (state : α → Data r × ℕ) (h : ExecRand w c x (state <$> draw))
     (hp : Cslib.Program.Contains program pc ((c.assemble pc).map Instruction.native))
