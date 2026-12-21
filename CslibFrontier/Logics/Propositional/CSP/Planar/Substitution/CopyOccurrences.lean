@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyLabels
+import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
