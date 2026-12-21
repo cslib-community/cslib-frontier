@@ -32,7 +32,8 @@ with a different within-byte convention, such as FIPS 202's Keccak, keep that co
 
 ## Main results
 
-* `Cslib.Crypto.length_bytesToBitsBE`: byte serialization has eight bits per byte.
+* `Cslib.Crypto.length_bytesToBitsBE`, `Cslib.Crypto.bytesToBitsBE_append`: byte serialization
+  has eight bits per byte and distributes over list concatenation.
 * `Cslib.Crypto.byteOfBitsBE_byteBitsBE`, `Cslib.Crypto.byteBitsBE_byteOfBitsBE`: converting one
   byte to bits and back is exact in either direction.
 * `Cslib.Crypto.bytesToBitsBE_bitsToFixedBytesBE`,
@@ -50,6 +51,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.BitString
+open Cslib.ForMathlib.List (append_lt_append_of_lt_of_length_eq)
 
 /-- One byte, represented by its unsigned integer value. -/
 abbrev Byte := Fin (2 ^ 8)
@@ -103,6 +105,13 @@ def bytesToBitsBE : List Byte → List Bool
       length_binaryWord x.isLt]
     omega
 
+/-- Big-endian bit serialization distributes over list concatenation. -/
+@[simp] theorem bytesToBitsBE_append (xs ys : List Byte) :
+    bytesToBitsBE (xs ++ ys) = bytesToBitsBE xs ++ bytesToBitsBE ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [bytesToBitsBE, ih, List.append_assoc]
+
 /-- One byte and its eight-bit big-endian serialization have the same strict order. -/
 private theorem byteBitsBE_lt_iff_lt (x y : Byte) :
     byteBitsBE x < byteBitsBE y ↔ x < y := by
@@ -124,7 +133,7 @@ theorem bytesToBitsBE_lt_iff_lt {X Y : List Byte} (hlength : X.length = Y.length
     have hlen (z : Byte) : (byteBitsBE z).length = 8 := length_binaryWord z.isLt
     have happ {a b : Byte} (h : a < b) (A B : List Bool) :
         byteBitsBE a ++ A < byteBitsBE b ++ B :=
-      List.append_lt_append_of_lt_of_length_eq ((byteBitsBE_lt_iff_lt a b).2 h)
+      append_lt_append_of_lt_of_length_eq ((byteBitsBE_lt_iff_lt a b).2 h)
         ((hlen a).trans (hlen b).symm) A B
     rcases lt_trichotomy x y with hlt | rfl | hgt
     · exact iff_of_true (happ hlt _ _) (List.Lex.rel hlt)
