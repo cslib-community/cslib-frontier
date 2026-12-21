@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDartScan
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRelativeArcOrder
+public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefresh
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDartScan
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RestoredWidths
 import CslibFrontier.Computability.WordRAM.ArraySum
 import CslibFrontier.Foundations.Data.Fin.Prod
@@ -80,9 +82,9 @@ private abbrev header : Fin 28 := 20
 private abbrev tag : Fin 28 := 21
 private abbrev result : Fin 28 := 22
 private abbrev sumBank : Fin 5 → Fin 28 := Fin.natAdd 23
-private abbrev sumStart : Fin 28 := sumBank 0
-private abbrev sumEnd : Fin 28 := sumBank 1
-private abbrev sumOne : Fin 28 := sumBank 2
+private abbrev sumStart : Fin 28 := sumBank ArraySum.ptr
+private abbrev sumEnd : Fin 28 := sumBank ArraySum.stop
+private abbrev sumOne : Fin 28 := sumBank ArraySum.one
 private abbrev sumValue : Fin 28 := sumBank ArraySum.result
 
 private def prepareSum : Code .exact 28 := ram_exact[
@@ -117,7 +119,7 @@ private def visit : Code .exact 28 :=
 /-- One program computes all restored width words in dense numbered order. -/
 def code : Code .exact 28 := .loop (.lt cursor stop) visit
 
-/-- The input contains only public table addresses and dimensions. -/
+/-- The initial registers contain only public table addresses and dimensions. -/
 @[expose] def initial (T : Arrays) (n p r restored edges externalSlot : ℕ) (mem : ℕ → ℕ) :
     Data 28 :=
   ⟨![0, n * 2 ^ p * restored * 2 ^ r, 2 ^ r, 2 ^ p, restored, T.oldWidth,
@@ -132,6 +134,9 @@ def payloadTag (slots : Slot D pad ≃ Fin restored)
   | .inl _ | .inr (.inr _) => 0
   | .inr (.inl edge) => port.val * edges + (edgeNumbers edge).val + 1
 
+private theorem row_lt {a b m n : ℕ} (ha : a < m) (hb : b < n) : a * n + b < m * n := by
+  simpa only [Nat.mul_comm n] using Nat.mul_add_lt_mul_of_lt_of_lt ha hb
+
 /-- The one-based payload key fits in the number of entries per region. -/
 theorem payloadTag_le (slots : Slot D pad ≃ Fin restored) (edgeNumbers : D ≃ Fin edges)
     (port : Fin (2 ^ p)) (slot : Fin restored) :
@@ -140,9 +145,7 @@ theorem payloadTag_le (slots : Slot D pad ≃ Fin restored) (edgeNumbers : D ≃
   split
   · exact Nat.zero_le _
   · exact Nat.zero_le _
-  · next edge _ =>
-    simpa only [Nat.mul_comm edges] using
-      Nat.succ_le_of_lt (Nat.mul_add_lt_mul_of_lt_of_lt port.isLt (edgeNumbers edge).isLt)
+  · next edge _ => exact row_lt port.isLt (edgeNumbers edge).isLt
 
 /-- Selected header and raw internal payload fields of the actual term. -/
 structure Selected {K : Type} {L : Level n (2 ^ p) (p + r)} {N : L.Network K}
@@ -162,9 +165,13 @@ structure Selected {K : Type} {L : Level n (2 ^ p) (p + r)} {N : L.Network K}
 
 /-- All width data is installed before the fresh numbered output. -/
 structure Below (T : Arrays) (n p r restored edges : ℕ) : Prop where
+  /-- The old arc widths precede the output. -/
   oldWidth : T.oldWidth + n * 2 ^ p * 2 ^ (p + r) ≤ T.width
+  /-- The slot tags precede the output. -/
   template : T.template + 2 ^ p * restored ≤ T.width
+  /-- Each region has two header words before the output. -/
   header : T.header + 2 * (n * 2 ^ r) ≤ T.width
+  /-- The region payload arrays precede the output. -/
   payload : T.payload + (n * 2 ^ r) * (2 ^ p * edges) ≤ T.width
 
 -- Two original vertices, two ports, and one internal slot per port.
@@ -176,7 +183,8 @@ variable {K : Type} [CommSemiring K] (L : Level n (2 ^ p) (p + r)) (N : L.Networ
   (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin restored)
   (term : (plan L N).PortTerm (G := ports) (K := K))
 
-/-- The fixed refresh width program uses the exact preceding widths and selected term fields. -/
+/-- The refresh scan takes at most `5 * 2 ^ p + 33` steps per dart plus two steps.
+It writes the selected widths and preserves memory outside the destination. -/
 theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ → ℕ)
     (old : ∀ a, mem (T.oldWidth + (arcNumber _ _ _ a).val) = N.width a)
     (table : ∀ (port : Fin (2 ^ p)) (s : D ⊕ Fin pad),
@@ -193,13 +201,12 @@ theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ �
   let d := 2 ^ p
   let h := 2 ^ r
   let ext := (slots (.inl ())).val
-  let x := initial T n p r restored edges ext mem
   let value := (termNetwork L N hn nl slots term).width
   have baseFit := room.of_le (Nat.le_add_right T.width (n * d * restored * h))
   let stable (k : Fin 28) := 1 ≤ k.val ∧ k.val ≤ 13
   exact NativeDartScan.exec (n := n) (p := p) (r := r) (ticks := 5 * d + 27) slots
-    cursor stop lanes degree scratch slotAt node suffix (.seq computeWidth store) value x stable
-    ⟨rfl, rfl, rfl, rfl⟩ (by decide) (by decide)
+    cursor stop lanes degree scratch slotAt node suffix (.seq computeWidth store) value
+    (initial T n p r restored edges ext mem) stable ⟨rfl, rfl, rfl, rfl⟩ (by decide) (by decide)
     (Code.preserves_of_preservesAllPred (P := stable) (by decide)) room <| by
     intro v port s g a dart i packed loc ng ix aSlot aNode aSuffix cfg below addrFit stepFit
     have arg (k : Fin 28) (hk : stable k := by decide) := cfg k hk
@@ -208,11 +215,9 @@ theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ �
       ⟨arg lanes, arg degree, arg portsCount, arg external, arg one, arg zero⟩
     obtain ⟨b, comp, bmem, rightWidth⟩ : ∃ b, ExecWithin w computeWidth a b (5 * d + 24) ∧
         b.mem = a.mem ∧ b.regs result = value dart := by
-      cases s with
-      | inl u =>
-        cases u
-        let addr := T.oldWidth + positionWord (v, port) g * d
-        obtain ⟨mulFits, bundleFits, firstFit, addrFit, sumRoom, read⟩ :=
+      rcases s with ⟨⟩ | s
+      · let addr := T.oldWidth + positionWord (v, port) g * d
+        obtain ⟨mulFits, bundleFits, firstFit, bundleAddrFit, sumRoom, read⟩ :=
           NativeDartScan.readBundle (v, port) g baseFit before.oldWidth below
         have oldAt : a.regs oldWidth = T.oldWidth := arg oldWidth
         obtain ⟨q, prep, qMem, qStart, qEnd, qOne, qZero⟩ :
@@ -231,91 +236,60 @@ theorem exec {w : ℕ} (edgeNumbers : D ≃ Fin edges) (T : Arrays) (mem : ℕ �
         refine ⟨_, (ExecWithin.branch_pos positive
           (prep.seq (sum.seq (ExecWithin.copy (B := .exact) (w := w) (x := u))))).mono (by omega),
           uMem.trans qMem, resultAt.trans sumEq⟩
-      | inr s =>
-        obtain ⟨ne, portFit, mulPort, offFit, tmplFit, readyTag⟩ :=
-          NativeDartScan.readTemplate slots port s baseFit before.template below
-            (table port s)
-        have negative : ¬(Cond.eq slotAt external).Holds a := by
-          simpa only [Cond.Holds, aSlot, aExt] using ne
-        let off := port.val * restored + loc
-        have readV := finProdFinEquiv_val_div (v, port)
-        have readPort := finProdFinEquiv_val_mod (v, port)
-        change packed / d = v.val at readV
-        change packed % d = port.val at readPort
+      · obtain ⟨ne, portFit, mulPort, offFit, tmplFit, readyTag⟩ :=
+          NativeDartScan.readTemplate slots port s baseFit before.template below (table port s)
+        have readV : packed / d = v.val := finProdFinEquiv_val_div (v, port)
+        have readPort : packed % d = port.val := finProdFinEquiv_val_mod (v, port)
         have aTable : a.regs template = T.template := arg template
         cases s with
         | inr padding =>
-          have read : a.mem (T.template + off) = 0 := by
-            simpa only [payloadTag, Equiv.symm_apply_apply] using readyTag
-          have valueZero : value dart = 0 :=
-            restoredWidth_padding L ports hn nl slots N term v port g padding
-          obtain ⟨b, run, bmem, res⟩ :
-              ∃ b, ExecWithin w localWidth a b 22 ∧ b.mem = a.mem ∧ b.regs result = value dart := by
-            wram_exec [localWidth, lookupTag, aSlot, aNode, aD, aOut, aZero, aTable,
-              readPort, off, portFit, mulPort, offFit, tmplFit, read, valueZero]
-            exact ⟨rfl, valueZero.symm⟩
-          exact ⟨b, (ExecWithin.branch_neg negative run).mono (by omega), bmem, res⟩
+          simp only [payloadTag, Equiv.symm_apply_apply] at readyTag
+          have valueZero := restoredWidth_padding L ports hn nl slots N term v port g padding
+          wram_exec [computeWidth, aExt, ne, localWidth, lookupTag, aSlot, aNode, aD, aOut,
+            aZero, aTable,
+            readPort, readyTag, valueZero]
+          exact ⟨rfl, valueZero.symm⟩
         | inl edge =>
           let key := port.val * edges + (edgeNumbers edge).val
           let region := v.val * h + ng
-          let copies := (term.template (v, g)).copies
-          let headWidth := (term.template (v, g)).headerWidth
-          let raw := (term.template (v, g)).payload (port, edge)
-          have rawAt : a.mem (T.template + off) = key + 1 := by
+          let t := term.template (v, g)
+          have rawAt : a.mem (T.template + (port.val * restored + loc)) = key + 1 := by
             simpa only [payloadTag, Equiv.symm_apply_apply, key] using readyTag
-          have regionLt : region < n * h := by
-            simpa only [Nat.mul_comm (2 ^ r)] using
-              Nat.mul_add_lt_mul_of_lt_of_lt v.isLt (equivFin r g).isLt
-          have keyLt : key < d * edges := by
-            simpa only [Nat.mul_comm edges] using
-              Nat.mul_add_lt_mul_of_lt_of_lt port.isLt (edgeNumbers edge).isLt
-          have indexLt : region * (d * edges) + key < (n * h) * (d * edges) := by
-            simpa only [Nat.mul_comm (d * edges)] using
-              Nat.mul_add_lt_mul_of_lt_of_lt regionLt keyLt
-          have payloadLt := (Nat.add_lt_add_left indexLt T.payload).trans_le before.payload
+          have regionLt : region < n * h := row_lt v.isLt (equivFin r g).isLt
+          have keyLt : key < d * edges := row_lt port.isLt (edgeNumbers edge).isLt
+          have payloadLt := (Nat.add_lt_add_left (row_lt regionLt keyLt) T.payload).trans_le
+            before.payload
           have headerLt : T.header + (region + region) + 1 < T.width := by
             have : T.header + 2 * (n * h) ≤ T.width := before.header
             omega
           have rawFit := baseFit.of_le payloadLt.le
           have headNext := baseFit.of_le headerLt.le
-          have headFit := baseFit.of_le (Nat.lt_of_succ_lt headerLt).le
-          have sumIdx := headFit.of_le (Nat.le_add_left (region + region) T.header)
-          have regFit := sumIdx.of_le (Nat.le_add_right region region)
-          have regMul := regFit.of_le (Nat.le_add_right (v.val * h) ng)
-          have vFit := regMul.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos r))
-          have idxFit := rawFit.of_le (Nat.le_add_left (region * (d * edges) + key) T.payload)
           have ⟨aHeader, aPayload, aSpan⟩ : a.regs headers = T.header ∧ a.regs payload = T.payload ∧
               a.regs localSpan = d * edges := ⟨arg headers, arg payload, arg localSpan⟩
-          have copyRead : a.mem (T.header + (region + region)) = copies := by
-            rw [below _ (Nat.lt_of_succ_lt headerLt), ← Nat.two_mul]
-            exact selected.copies v g
-          have headerRead : a.mem (T.header + (region + region) + 1) = headWidth := by
-            rw [below _ headerLt, ← Nat.two_mul]
-            exact selected.headerWidth v g
-          have payloadRead : a.mem (T.payload + (region * (d * edges) + key)) = raw :=
-            (below _ payloadLt).trans (selected.payload v g port edge)
-          have valueEq : value dart = copies * headWidth + raw :=
-            restoredWidth_internal L ports hn nl slots N term v port g edge
-          have finalFits : Fits w (copies * headWidth + raw) := valueEq ▸ wordFit dart
-          obtain ⟨b, run, bmem, res⟩ :
-              ∃ b, ExecWithin w localWidth a b 22 ∧ b.mem = a.mem ∧ b.regs result = value dart := by
-            wram_exec [localWidth, lookupTag, internalWidth, aSlot, aNode, aSuffix, aD, aOut,
-              aZero, aOne, aTable, aH, aHeader, aPayload, aSpan, readPort, readV, off, portFit,
-              mulPort, offFit, tmplFit, rawAt, Nat.succ_ne_zero key, region, key,
-              (Nat.two_pow_pos p).ne', vFit, regFit, regMul, sumIdx, headFit, headNext,
-              (idxFit.of_le (Nat.le_add_right ..) : Fits w (region * (d * edges))), idxFit,
-              (idxFit.of_le (Nat.le_add_left ..) : Fits w key), rawFit, copyRead, headerRead,
-              payloadRead, finalFits, finalFits.of_le (Nat.le_add_right ..), valueEq]
-            exact ⟨rfl, valueEq.symm⟩
-          exact ⟨b, (ExecWithin.branch_neg negative run).mono (by omega), bmem, res⟩
+          have copyRead : a.mem (T.header + (region + region)) = t.copies :=
+            (below _ (Nat.lt_of_succ_lt headerLt)).trans
+              (by simpa only [Nat.two_mul] using! selected.copies v g)
+          have headerRead : a.mem (T.header + (region + region) + 1) = t.headerWidth :=
+            (below _ headerLt).trans
+              (by simpa only [Nat.two_mul] using! selected.headerWidth v g)
+          have payloadRead := (below _ payloadLt).trans (selected.payload v g port edge)
+          have valueEq := restoredWidth_internal L ports hn nl slots N term v port g edge
+          have finalFits : Fits w (t.copies * t.headerWidth + t.payload (port, edge)) :=
+            valueEq ▸ wordFit dart
+          wram_exec [computeWidth, aExt, ne, localWidth, lookupTag, internalWidth, aSlot, aNode,
+            aSuffix, aD, aOut,
+            aZero, aOne, aTable, aH, aHeader, aPayload, aSpan, readPort, readV, rawAt,
+            Nat.succ_ne_zero key, region, key, (Nat.two_pow_pos p).ne', copyRead, headerRead,
+            payloadRead, valueEq]
+          exact ⟨rfl, valueEq.symm⟩
     have keep (k : Fin 28) (hk : k.val ≤ 13 := by decide) : b.regs k = a.regs k :=
       comp.regs_eq (Code.preserves_of_preservesAllPred (P := fun k => k.val ≤ 13) (by decide) k hk)
-    have ⟨curAt, dstAt, oneAt⟩ : b.regs cursor = i.val ∧ b.regs target = T.width ∧ b.regs one = 1 :=
-      ⟨(keep cursor).trans ix, (keep target).trans (arg target), (keep one).trans aOne⟩
     obtain ⟨y, run, tick, write⟩ : ∃ y, ExecWithin w store b y 3 ∧
         y.regs cursor = i.val + 1 ∧
         y.mem = Function.update a.mem (T.width + i.val) (value dart) := by
-      wram_exec [store, curAt, dstAt, oneAt, rightWidth, addrFit, stepFit]
+      wram_exec [store, (keep cursor).trans ix,
+        (show b.regs target = T.width from (keep target).trans (arg target)),
+        (keep one).trans aOne, rightWidth, addrFit, stepFit]
       wram_simp [bmem]
     exact ⟨y, comp.seq run, tick, write⟩
 
