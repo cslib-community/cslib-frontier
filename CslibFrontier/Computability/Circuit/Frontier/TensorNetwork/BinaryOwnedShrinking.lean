@@ -57,26 +57,19 @@ variable {N} in
   ((Equiv.piCongrLeft' (fun e => BitString (term.network.width e))
     step.outputNumbering.edges).symm bits) e.val
 
-open scoped Classical in
 /-- Evaluate the selected numbered term with callbacks to its actual old owners. -/
 @[expose] noncomputable def termEvaluation
     (old : {u // step.place u = v} → ((e : Arc n (2 ^ j) (shrinkBits j r)) →
       BitString (N.width e)) → K)
     (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
       BitString ((step.outputNumbering.network term.network).width e)) : K :=
-  letI := fiberEnumeration (G := step.geometry) (w := (step.inputNetwork N).width) step.layout
-    (step.outputNumbering.nodes.symm v)
-  ∑ a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout
-      (step.outputNumbering.nodes.symm v),
-    ∑ y : step.geometry.LocalPrivateFields step.layout term.width
-      (step.outputNumbering.nodes.symm v),
-    (∏ u : {u // step.geometry.relocate step.layout u = step.outputNumbering.nodes.symm v},
-        old ((step.fiberEquiv v).symm u) (step.originalArguments N v u (a u))) *
-      ∏ m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v),
-        partyMaps term.order (step.inputNetwork N).width term.width term.entry (extendArgs a)
-          m.motif m.party (step.geometry.localMapInput term.width term.kept_pos
-            (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
-            (step.packedArguments term v bits) y m)
+  step.geometry.foldLocalMaps (first := step.layout) term.width (step.outputNumbering.nodes.symm v)
+    (step.inputNetwork N).width
+    (fun a u => old ((step.fiberEquiv v).symm u) (step.originalArguments N v u (a u)))
+    (fun a y m => partyMaps term.order (step.inputNetwork N).width term.width term.entry
+      (extendArgs a) m.motif m.party (step.geometry.localMapInput term.width term.kept_pos
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
+        (step.packedArguments term v bits) y m))
 
 /-- With the original tensors as callbacks the numbered evaluation gives the output entry. -/
 theorem termEvaluation_eq
@@ -84,20 +77,9 @@ theorem termEvaluation_eq
       BitString ((step.outputNumbering.network term.network).width e)) :
     step.termEvaluation N term v (fun u => N.tensor u.val) bits =
       (step.outputNumbering.network term.network).tensor v bits := by
-  unfold termEvaluation
-  let physical := step.outputNumbering.nodes.symm v
-  have hOld (a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout physical)
-      (u : {u // step.geometry.relocate step.layout u = physical}) :
-      N.tensor ((step.fiberEquiv v).symm u).val (step.originalArguments N v u (a u)) =
-        step.geometry.inputTensor (step.inputNetwork N) u.val (a u) := rfl
-  have physicalTensor : (step.outputNumbering.network term.network).tensor v bits =
-      packedTensor term.order (step.inputNetwork N).width term.width
-        term.kept_pos _ (step.geometry.inputTensor (step.inputNetwork N)) term.entry
-        physical (step.packedArguments term v bits) := rfl
-  rw [physicalTensor, packedTensor_eq_sum_localMaps]
-  refine Finset.sum_congr rfl fun a _ =>
-    Finset.sum_congr (by ext; simp only [Finset.mem_univ]) fun y _ => ?_
-  exact congrArg₂ (· * ·) (Finset.prod_congr rfl fun u _ => hOld a u)
-    (Finset.prod_congr (by ext; simp only [Finset.mem_univ]) fun _ _ => rfl)
+  exact (step.geometry.packedTensor_eq_sum_localMaps term.width term.kept_pos
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
+    (step.packedArguments term v bits) term.order (step.inputNetwork N).width
+    (step.geometry.inputTensor (step.inputNetwork N)) term.entry).symm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
