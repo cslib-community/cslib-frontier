@@ -25,6 +25,8 @@ is an input.
 
 ## Main results
 
+* `Cslib.PartyTensor.SpectralSpace.hasHomogeneousPrice_of_tendsto`: rescaled price limits
+  give homogeneous prices under dilation.
 * `Cslib.PartyTensor.SpectralSpace.exists_homogeneous_of_geodesicConvexPrice`: on a cone whose
   dilations scale distances and commute with interpolation, jointly convex prices yield a
   spectral space on the same sites with homogeneous and jointly convex prices.

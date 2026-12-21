@@ -23,7 +23,7 @@ public section
 namespace Cslib.SubspaceExpr.SiteCone
 
 /-- Scalar multiplication and affine interpolation with the origin as tip. -/
-@[expose] def affine (E : Type*) [NormedAddCommGroup E] [NormedSpace ℝ E] : SiteCone E where
+@[expose] def affine (E : Type*) [SeminormedAddCommGroup E] [NormedSpace ℝ E] : SiteCone E where
   tip := 0
   dil c x := c • x
   dil_one x := one_smul ℝ x

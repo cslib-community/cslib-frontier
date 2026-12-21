@@ -27,12 +27,14 @@ and by taking limits. The homogeneous flat law then identifies each tangent diag
 
 ## Main definitions
 
-* `HasAffineConvexPriceOn` expresses price convexity along a chart.
+* `Cslib.PartyTensor.SpectralSpace.HasAffineConvexPriceOn` expresses price convexity along a chart.
 
 ## Main results
 
-* `hasAffineConvexPriceOn_of_geo` restricts geodesic price convexity to a chart.
-* `tendsto_delta_div_eq_meanWidth_of_interior` computes the rescaled diagonal limit.
+* `Cslib.PartyTensor.SpectralSpace.hasAffineConvexPriceOn_of_geo`
+  restricts geodesic price convexity to a chart.
+* `Cslib.PartyTensor.SpectralSpace.tendsto_delta_div_eq_meanWidth_of_interior`
+  computes the rescaled diagonal limit.
 
 ## References
 
@@ -123,12 +125,12 @@ private theorem exists_tangent_flat [DecidableEq E] {C : Set E} (hC : C ∈ 𝓝
   refine ⟨Q, ?_, ?_, hdiag⟩
   · exact Q.hasHomogeneousPrice_of_tendsto (SubspaceExpr.SiteCone.affine E) S e hp
   · intro I _ _ z w T y hy r hr hr'
-    apply le_of_tendsto_of_tendsto (hp (fun i => (1-r) • z i + r • w i) T y hy)
+    apply le_of_tendsto_of_tendsto (hp (fun i => (1 - r) • z i + r • w i) T y hy)
       ((tendsto_const_nhds.mul (hp z T y hy)).add (tendsto_const_nhds.mul (hp w T y hy)))
     filter_upwards [hpos, (eventually_sites_mem hC z).filter_mono nhdsWithin_le_nhds,
       (eventually_sites_mem hC w).filter_mono nhdsWithin_le_nhds] with h hh hz hw
     have hb := div_le_div_of_nonneg_right (hc _ _ hz hw T y hy r ⟨hr, hr'⟩) hh.le
-    simpa only [smul_add, smul_comm h (1-r), smul_comm h r, Function.comp_def, add_div,
+    simpa only [smul_add, smul_comm h (1 - r), smul_comm h r, Function.comp_def, add_div,
       mul_div_assoc] using hb
 
 /-- At an interior point of an isometric Euclidean chart with jointly convex prices, every
