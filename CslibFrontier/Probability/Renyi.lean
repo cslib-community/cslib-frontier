@@ -475,7 +475,7 @@ theorem hockeyStick_le_of_renyiDiv_le_sharp {α τ : ℝ} (hα : 1 < α) (hτ : 
   calc hockeyStick (ENNReal.ofReal (Real.exp ε)) p q
       ≤ ENNReal.ofReal (Real.exp (-((α - 1) * ε)) / ((α - 1) + 1) *
           ((α - 1) / ((α - 1) + 1)) ^ (α - 1)) * renyiMoment α p q :=
-        hockeyStick_le_sharp_mul_rpow_tsum ht ε p q
+        hockeyStick_le_sharp_mul_rpow_tsum ht.le ε p q
     _ ≤ ENNReal.ofReal (Real.exp (-((α - 1) * ε)) / ((α - 1) + 1) *
           ((α - 1) / ((α - 1) + 1)) ^ (α - 1)) * ENNReal.ofReal (Real.exp ((α - 1) * τ)) :=
         mul_le_mul_right hmom _
