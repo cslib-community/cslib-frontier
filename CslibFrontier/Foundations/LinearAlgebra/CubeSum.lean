@@ -59,14 +59,6 @@ private theorem elim_smul_eq_mul (a : R) (b : κ → R) (c : κ → ZMod 2) (o :
       o.elim a b * o.elim 1 (fun v => algebraMap (ZMod 2) R (c v)) := by
   cases o <;> simp [Algebra.smul_def, mul_comm]
 
-omit [Algebra (ZMod 2) R] [Fintype κ] [DecidableEq κ] [Fintype P] in
-private theorem prod_ite_one_zero {ι : Type*} [Fintype ι] (P : ι → Prop) [DecidablePred P] :
-    ∏ i, (if P i then (1 : R) else 0) = if ∀ i, P i then 1 else 0 := by
-  split_ifs with h
-  · exact Finset.prod_eq_one fun i _ => ite_eq_left (h i)
-  · obtain ⟨i, hi⟩ := not_forall.1 h
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)
-
 omit [Fintype P] in
 private theorem prod_elim_algebraMap (ℓ : P → Option κ) [Fintype P] (c : κ → ZMod 2) :
     ∏ p, (ℓ p).elim 1 (fun v => algebraMap (ZMod 2) R (c v)) =
@@ -91,11 +83,11 @@ private theorem sum_cube_ite (ℓ : P → Option κ) [DecidableEq κ] :
   have hprod (c : κ → ZMod 2) :
       (if ∀ p v, ℓ p = some v → c v = 1 then (1 : R) else 0) =
         ∏ v, if (∃ p, ℓ p = some v) → c v = 1 then (1 : R) else 0 := by
-    rw [prod_ite_one_zero]
+    rw [Fintype.prod_boole]
     exact if_congr ⟨fun h v ⟨p, hp⟩ => h p v hp, fun h p v hp => h v ⟨p, hp⟩⟩ rfl rfl
   simp_rw [hprod]
   rw [← Fintype.prod_sum fun (v : κ) (b : ZMod 2) =>
-    if (∃ p, ℓ p = some v) → b = 1 then (1 : R) else 0, ← prod_ite_one_zero]
+    if (∃ p, ℓ p = some v) → b = 1 then (1 : R) else 0, ← Fintype.prod_boole]
   refine Finset.prod_congr rfl fun v _ => ?_
   by_cases hv : ∃ p, ℓ p = some v
   · simp [hv]
