@@ -23,7 +23,8 @@ together with the `(3, k, 3)` specialization cited as Lemma 2.10 in
 
 A `(q, k, t)`-design matrix `A` has row supports `≤ q`, column supports `≥ k`, and pairwise column
 overlaps `≤ t` (`IsDesignMatrix`). Combining `MatrixScaling` and
-`Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq` from `TraceRank`, we prove Lemmas 3.1, 3.3, 3.4, and 3.5,
+`Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq` from `TraceRank`, we prove Lemmas 3.1,
+3.3, 3.4, and 3.5,
 Theorem 1.3, Corollary 1.4, and the `(3, k, 3)` bound `|n| - 18 * |n| / k ≤ A.rank`.
 
 ## Main definitions
