@@ -49,7 +49,6 @@ register_result "intercode-hierarchy-separations" where
     m = 0 (where they are empty). Also the non-strict inclusions drawn in Fig. 6.2: \
     𝓛_inter_n ⊆ 𝓛_m-inter_n ⊆ 𝓛_m-inter, 𝓛_m-inter_n ⊆ 𝓛_m-inter_n' for n ≤ n', and both \
     classes decrease in m. The witnesses are not in the chapter, which states the separations \
-    without proof; {00} and {01, 10} are the ones the coverage inventory proposed. Not \
-    formalized: properness of 𝓛_inter_n ⊊ 𝓛_inter_{n+1} for n ≥ 2 (the chapter gives no witness \
-    family; only n = 1 is on main via {0, 1101011}), properness of the other Fig. 6.2 edges, \
-    and 𝓛_inter ⊊ 𝓛_b ∩ 𝓛_unif-synch ∩ Q."
+    without proof. Not formalized: properness of 𝓛_inter_n ⊊ 𝓛_inter_{n+1} for n ≥ 2 (the \
+    chapter gives no witness family; n = 1 is in intercodes-of-index-n via {0, 1101011}), \
+    properness of the other Fig. 6.2 edges, and 𝓛_inter ⊊ 𝓛_b ∩ 𝓛_unif-synch ∩ Q."

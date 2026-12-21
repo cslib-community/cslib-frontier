@@ -429,8 +429,10 @@ theorem isMIntercodeOfIndex_iff {m : ℕ} (hm : 2 * n + 1 ≤ m) :
       (fun _ => isNDependenceSystem_intercodeDependent n) (by simp; omega)]
   simp [intercodeDependent]
 
-/-- [JurgensenKonstantinidis1997, §7, p. 566]: `𝓛_{m-inter} = 𝓛_{m+1,𝔻}` for the family
-`𝔻 = (D_{inter_n})_{n ∈ ℕ}`. -/
+/-- `𝓛_{m-inter} = 𝓛_{m+1,𝔻}` for the family `𝔻 = (D_{inter_n})_{n ∈ ℕ}`. This is the analogue
+for `m`-intercodes of the identity `𝓛_{m-inter_n} = 𝓛_{m+1,{D_{inter_n}}}` that
+[JurgensenKonstantinidis1997, §7, p. 566] states for a fixed index; the chapter does not state
+it. -/
 theorem isMIntercode_iff_isMIndependent {m : ℕ} :
     IsMIntercode m K ↔ IsMIndependent (m + 1) (fun n => intercodeDependent (α := α) n) K := by
   simp only [IsMIntercode, IsMIndependent, intercodeDependent, Set.mem_ofPred_eq, not_not]
