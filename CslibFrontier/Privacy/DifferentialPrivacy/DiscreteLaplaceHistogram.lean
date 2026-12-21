@@ -18,10 +18,18 @@ import CslibFrontier.Tactic.LinarithCast
 # Discrete-Laplace histograms and counting-query release
 
 Releasing a histogram over a finite data universe `X` by adding independent discrete Laplace noise
-to each bin achieves pure `(ε, 0)`-differential privacy with `ℓ∞` error `O(log |X| / (ε n))`
-([Vadhan2016, §2.3, Proposition 2.8, p. 19]), and evaluating any finite family `Q` of bounded
-counting queries on the noisy histogram answers all queries simultaneously within error
-`O(√(|X| · log |Q|) / (ε n))` ([Vadhan2016, §2.3, Theorem 2.9, p. 20]).
+to each bin achieves pure `(ε, 0)`-differential privacy with `ℓ∞` error `O(log (|X| / β) / (ε n))`
+([Vadhan2016, §2.3, Proposition 2.8, p. 19]). Evaluating any finite family `q : Q → X → ℝ` of
+bounded counting queries (`|q j y| ≤ 1`) on the noisy histogram answers all queries simultaneously
+within the unconditional Bernstein error `(2 / (ε n)) · (√(8 |X| L) + 4 L)` where
+`L = log (2 |Q| / β)` (`discreteLaplaceCountingQueries_accuracy`). In the regime
+`log (2 |Q| / β) ≤ |X|` this simplifies to `14 √(|X| · log (2 |Q| / β)) / (ε n)`
+(`discreteLaplaceCountingQueries_accuracy_sqrt`, a conditional discrete analogue for arbitrary
+indexed bounded families), and for any distinct family of Boolean counting queries
+`q : Q → X → Bool` (`Function.Injective q`, so `|Q| ≤ 2 ^ |X|`) with `2 exp (-2 |X|) ≤ β` it
+gives the square-root bound `20 √(|X| · log (2 |Q| / β)) / (ε n)` directly
+(`discreteLaplaceCountingQueries_accuracy_bool`, matching the Boolean-set scope of
+[Vadhan2016, §2.3, Theorem 2.9, p. 20]).
 
 This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace.lean`),
 `Histogram` / `HistogramAdjacent` / `rowCount` (`Histogram.lean`), and `PMF.piFintype`:
@@ -30,10 +38,10 @@ This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace
   `twoSidedGeometric α` is `(1 - α)² / ((1 - α exp λ)(1 - α exp (-λ)))` for `α exp |λ| < 1`
   (`tsum_twoSidedGeometric_mul_exp`). Comparing `(exp x + exp (-x) - 2) / x²` at `|λ|` and `1 / t`
   shows that `discreteLaplace t` has MGF at most `(1 - (t λ)²)⁻¹` for `|λ| < 1 / t`
-  (`discreteLaplace_mgf_le_inv`)—strictly dominating the continuous Laplace MGF—and hence at most
-  `exp (2 t² λ²)` for `|λ| ≤ 1 / (2 t)` (`discreteLaplace_mgf_le_exp`). For independent draws
-  `z ~ PMF.piFintype (fun _ : X => discreteLaplace t ht)` and weights `|w y| ≤ 1` with
-  `∑ y, w y ^ 2 ≤ V`, Chernoff's method gives
+  (`discreteLaplace_mgf_le_inv`)—bounded above by the continuous Laplace MGF, with equality at
+  `λ = 0`—and hence at most `exp (2 t² λ²)` for `|λ| ≤ 1 / (2 t)` (`discreteLaplace_mgf_le_exp`).
+  For independent draws `z ~ PMF.piFintype (fun _ : X => discreteLaplace t ht)` and weights
+  `|w y| ≤ 1` with `∑ y, w y ^ 2 ≤ V`, Chernoff's method gives
   `Pr[t (√(8 V L) + 4 L) < |∑ y, w y · z y|] ≤ 2 exp (-L)` for every `L ≥ 0`
   (`piFintype_discreteLaplace_abs_sum_gt_le`).
 * **Discrete-Laplace histogram mechanism ([Vadhan2016, §2.3, Proposition 2.8, p. 19]):**
@@ -49,10 +57,13 @@ This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace
   post-processing `discreteLaplacePointQueries` by `a ↦ fun j => ∑ y, a y * q j y` gives
   `discreteLaplaceCountingQueries`, which inherits `(ε, 0)`-privacy
   (`differentiallyPrivate_discreteLaplaceCountingQueries`) and answers any finite family
-  `q : Q → X → ℝ` with `|q j y| ≤ 1` within `(2 / (ε n)) · (√(8 |X| L) + 4 L)` where
-  `L = log (2 |Q| / β)` (`discreteLaplaceCountingQueries_accuracy`), simplifying to
-  `14 √(|X| · log (2 |Q| / β)) / (ε n)` whenever `log (2 |Q| / β) ≤ |X|`
-  (`discreteLaplaceCountingQueries_accuracy_sqrt`).
+  `q : Q → X → ℝ` with `|q j y| ≤ 1` within the unconditional Bernstein bound
+  `(2 / (ε n)) · (√(8 |X| L) + 4 L)` where `L = log (2 |Q| / β)`
+  (`discreteLaplaceCountingQueries_accuracy`). This simplifies to
+  `14 √(|X| · log (2 |Q| / β)) / (ε n)` under the explicit regime condition `log (2 |Q| / β) ≤ |X|`
+  (`discreteLaplaceCountingQueries_accuracy_sqrt`), and to `20 √(|X| · log (2 |Q| / β)) / (ε n)`
+  for any injective Boolean counting-query family `q : Q → X → Bool` whenever `2 exp (-2 |X|) ≤ β`
+  (`discreteLaplaceCountingQueries_accuracy_bool`).
 
 ## Main definitions
 
@@ -77,7 +88,8 @@ This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace
 * `Cslib.Privacy.differentiallyPrivate_discreteLaplaceCountingQueries`,
   `Cslib.Privacy.discreteLaplaceHistogramQueries_accuracy`,
   `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy`,
-  `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_sqrt`: [Vadhan2016, Theorem 2.9].
+  `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_sqrt`,
+  `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_bool`: [Vadhan2016, Theorem 2.9].
 
 ## References
 
@@ -229,22 +241,8 @@ private theorem exp_add_exp_neg_sub_two_pos {x : ℝ} (hx : 0 < x) :
     sq_pos_of_ne_zero (sub_ne_zero.mpr hne)
   nlinarith
 
-private theorem discreteLaplace_eq_twoSidedGeometric (t : ℝ) (ht : 0 < t) :
-    discreteLaplace t ht =
-      twoSidedGeometric (Real.exp (-1 / t)) (Real.exp_pos _).le
-        (Real.exp_lt_one_iff.mpr (div_neg_of_neg_of_pos (by norm_num) ht)) := by
-  ext z
-  rw [discreteLaplace_apply, twoSidedGeometric_apply]
-  congr 1
-  rw [← Real.exp_natCast_mul, Nat.cast_natAbs, Int.cast_abs,
-    show Real.exp (-1 / t) = (Real.exp (1 / t))⁻¹ by rw [← Real.exp_neg, neg_div]]
-  have := Real.exp_pos (1 / t)
-  congr 1
-  · field_simp
-  · ring_nf
-
 /-- The moment-generating function of `discreteLaplace t` is bounded above by the continuous Laplace
-MGF `(1 - (t * lam)²)⁻¹` for every `|lam| < 1 / t`. -/
+MGF `(1 - (t * lam)²)⁻¹` for every `|lam| < 1 / t` (with equality at `lam = 0`). -/
 theorem discreteLaplace_mgf_le_inv (t : ℝ) (ht : 0 < t) {lam : ℝ} (hlam : |lam| < 1 / t) :
     ∑' z : ℤ, (discreteLaplace t ht z).toReal * Real.exp (lam * z) ≤
       (1 - (t * lam) ^ 2)⁻¹ := by
@@ -496,6 +494,14 @@ noncomputable def discreteLaplaceHistogram (t : ℝ) (ht : 0 < t) (h : Histogram
     PMF (X → ℤ) :=
   Probability.PMF.piFintype fun y => (discreteLaplace t ht).map ((h y : ℤ) + ·)
 
+/-- Pointwise mass formula for `discreteLaplaceHistogram`: the product of shifted discrete Laplace
+masses across all bins `y : X`. -/
+theorem discreteLaplaceHistogram_apply (t : ℝ) (ht : 0 < t) (h : Histogram X) (r : X → ℤ) :
+    discreteLaplaceHistogram t ht h r = ∏ y : X, discreteLaplace t ht (r y - h y) := by
+  rw [discreteLaplaceHistogram, Probability.PMF.piFintype_apply]
+  exact Finset.prod_congr rfl fun y _ =>
+    Probability.PMF.map_apply_eq_of_unique _ (by ring) fun _ _ h' => by omega
+
 /-- `discreteLaplaceHistogram t ht h` is the shift of independent `discreteLaplace t ht` noise by
 `h`. -/
 theorem discreteLaplaceHistogram_eq_map_piFintype (t : ℝ) (ht : 0 < t) (h : Histogram X) :
@@ -503,19 +509,7 @@ theorem discreteLaplaceHistogram_eq_map_piFintype (t : ℝ) (ht : 0 < t) (h : Hi
       (Probability.PMF.piFintype fun _ : X => discreteLaplace t ht).map
         fun z y => (h y : ℤ) + z y := by
   ext r
-  rw [discreteLaplaceHistogram, Probability.PMF.piFintype_apply,
-    Probability.PMF.map_apply_eq_of_unique _ (a₀ := fun y => r y - h y)
-      (funext fun y => by ring)
-      (fun z _ hz => funext fun y => by have := congrFun hz y; omega),
-    Probability.PMF.piFintype_apply]
-  exact Finset.prod_congr rfl fun y _ =>
-    Probability.PMF.map_apply_eq_of_unique _ (by ring) fun _ _ h' => by omega
-
-/-- Pointwise mass formula for `discreteLaplaceHistogram`: the product of shifted discrete Laplace
-masses across all bins `y : X`. -/
-theorem discreteLaplaceHistogram_apply (t : ℝ) (ht : 0 < t) (h : Histogram X) (r : X → ℤ) :
-    discreteLaplaceHistogram t ht h r = ∏ y : X, discreteLaplace t ht (r y - h y) := by
-  rw [discreteLaplaceHistogram_eq_map_piFintype,
+  rw [discreteLaplaceHistogram_apply,
     Probability.PMF.map_apply_eq_of_unique _ (a₀ := fun y => r y - h y)
       (funext fun y => by ring)
       (fun z _ hz => funext fun y => by have := congrFun hz y; omega),
@@ -831,28 +825,23 @@ theorem discreteLaplaceCountingQueries_accuracy {ι : Type*} [Fintype ι] [Nonem
   rw [hpre]
   exact discreteLaplaceHistogramQueries_accuracy (2 / ε) (by positivity) hβ q hq (rowCount x)
 
-/-- **Square-root error bound for arbitrary counting queries via the discrete-Laplace histogram**
-([Vadhan2016, §2.3, Theorem 2.9, p. 20]): whenever `log (2 * |Q| / β) ≤ |X|` (in particular for
-distinct Boolean counting queries `|Q| ≤ 2 ^ |X|` at moderate failure probability `β`),
-`discreteLaplaceCountingQueries ε hε q` answers all queries within
-`14 * √(|X| * log (2 * |Q| / β)) / (ε * |ι|)` except with probability at most `β`. -/
-theorem discreteLaplaceCountingQueries_accuracy_sqrt {ι : Type*} [Fintype ι] [Nonempty ι]
-    [DecidableEq X] [Fintype Q] {ε β : ℝ} (hε : 0 < ε) (hβ : 0 < β)
-    (q : Q → X → ℝ) (hq : ∀ j y, |q j y| ≤ 1)
-    (hreg : Real.log (2 * Fintype.card Q / β) ≤ Fintype.card X) (x : ι → X) :
+private theorem discreteLaplaceCountingQueries_accuracy_of_le_mul {ι : Type*} [Fintype ι]
+    [Nonempty ι] [DecidableEq X] [Fintype Q] {ε β c K : ℝ} (hε : 0 < ε) (hβ : 0 < β)
+    (hc : 0 ≤ c) (hK : 3 + 4 * Real.sqrt c ≤ K) (q : Q → X → ℝ) (hq : ∀ j y, |q j y| ≤ 1)
+    (hreg : Real.log (2 * Fintype.card Q / β) ≤ c * Fintype.card X) (x : ι → X) :
     (discreteLaplaceCountingQueries ε hε q x).toOuterMeasure
         {a | ∃ j : Q,
-          14 * Real.sqrt (Fintype.card X * Real.log (2 * Fintype.card Q / β)) /
+          2 * K * Real.sqrt (Fintype.card X * Real.log (2 * Fintype.card Q / β)) /
               (ε * Fintype.card ι) <
             |a j - (∑ i : ι, q j (x i)) / Fintype.card ι|} ≤
       ENNReal.ofReal β := by
   have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   set L := Real.log (2 * Fintype.card Q / β)
   have hscale : (2 / (ε * Fintype.card ι)) * (Real.sqrt (8 * Fintype.card X * L) + 4 * L) ≤
-      14 * Real.sqrt (Fintype.card X * L) / (ε * Fintype.card ι) := by
+      2 * K * Real.sqrt (Fintype.card X * L) / (ε * Fintype.card ι) := by
     have hcoeff : 0 ≤ 2 / (ε * Fintype.card ι) := by positivity
     have hinner : Real.sqrt (8 * Fintype.card X * L) + 4 * L ≤
-        7 * Real.sqrt (Fintype.card X * L) := by
+        K * Real.sqrt (Fintype.card X * L) := by
       rcases le_total L 0 with hL0 | hL0
       · have hX0 : (0 : ℝ) ≤ Fintype.card X := Nat.cast_nonneg _
         have hprod : 8 * (Fintype.card X : ℝ) * L ≤ 0 := by nlinarith
@@ -865,16 +854,17 @@ theorem discreteLaplaceCountingQueries_accuracy_sqrt {ι : Type*} [Fintype ι] [
           have hrt8 : Real.sqrt 8 ≤ 3 := by
             rw [Real.sqrt_le_left (by norm_num)]; norm_num
           exact mul_le_mul_of_nonneg_right hrt8 (Real.sqrt_nonneg _)
-        have h4 : L ≤ Real.sqrt (Fintype.card X * L) := by
-          rw [Real.le_sqrt hL0 (by positivity)]
+        have h4 : L ≤ Real.sqrt c * Real.sqrt (Fintype.card X * L) := by
+          rw [← Real.sqrt_mul hc, Real.le_sqrt hL0 (by positivity)]
           nlinarith
-        linarith
+        have hrt : 0 ≤ Real.sqrt (Fintype.card X * L) := Real.sqrt_nonneg _
+        nlinarith
     calc (2 / (ε * Fintype.card ι)) * (Real.sqrt (8 * Fintype.card X * L) + 4 * L)
-        ≤ (2 / (ε * Fintype.card ι)) * (7 * Real.sqrt (Fintype.card X * L)) :=
+        ≤ (2 / (ε * Fintype.card ι)) * (K * Real.sqrt (Fintype.card X * L)) :=
           mul_le_mul_of_nonneg_left hinner hcoeff
-      _ = 14 * Real.sqrt (Fintype.card X * L) / (ε * Fintype.card ι) := by ring
+      _ = 2 * K * Real.sqrt (Fintype.card X * L) / (ε * Fintype.card ι) := by ring
   have hsub :
-      {a : Q → ℝ | ∃ j : Q, 14 * Real.sqrt (Fintype.card X * L) / (ε * Fintype.card ι) <
+      {a : Q → ℝ | ∃ j : Q, 2 * K * Real.sqrt (Fintype.card X * L) / (ε * Fintype.card ι) <
         |a j - (∑ i : ι, q j (x i)) / Fintype.card ι|} ⊆
       {a : Q → ℝ | ∃ j : Q,
         (2 / (ε * Fintype.card ι)) * (Real.sqrt (8 * Fintype.card X * L) + 4 * L) <
@@ -882,6 +872,74 @@ theorem discreteLaplaceCountingQueries_accuracy_sqrt {ι : Type*} [Fintype ι] [
     fun _ ⟨j, hj⟩ => ⟨j, hscale.trans_lt hj⟩
   exact ((discreteLaplaceCountingQueries ε hε q x).toOuterMeasure.mono hsub).trans
     (discreteLaplaceCountingQueries_accuracy hε hβ q hq x)
+
+/-- **Conditional square-root error bound for bounded counting queries via the discrete-Laplace
+histogram** (conditional discrete analogue of [Vadhan2016, §2.3, Theorem 2.9, p. 20]): whenever
+`log (2 * |Q| / β) ≤ |X|`, `discreteLaplaceCountingQueries ε hε q` answers all queries within
+`14 * √(|X| * log (2 * |Q| / β)) / (ε * |ι|)` except with probability at most `β`. -/
+theorem discreteLaplaceCountingQueries_accuracy_sqrt {ι : Type*} [Fintype ι] [Nonempty ι]
+    [DecidableEq X] [Fintype Q] {ε β : ℝ} (hε : 0 < ε) (hβ : 0 < β)
+    (q : Q → X → ℝ) (hq : ∀ j y, |q j y| ≤ 1)
+    (hreg : Real.log (2 * Fintype.card Q / β) ≤ Fintype.card X) (x : ι → X) :
+    (discreteLaplaceCountingQueries ε hε q x).toOuterMeasure
+        {a | ∃ j : Q,
+          14 * Real.sqrt (Fintype.card X * Real.log (2 * Fintype.card Q / β)) /
+              (ε * Fintype.card ι) <
+            |a j - (∑ i : ι, q j (x i)) / Fintype.card ι|} ≤
+      ENNReal.ofReal β := by
+  simpa only [show (2 : ℝ) * 7 = 14 by norm_num] using
+    discreteLaplaceCountingQueries_accuracy_of_le_mul (c := 1) (K := 7) hε hβ (by norm_num)
+      (by norm_num) q hq (by simpa only [one_mul] using hreg) x
+
+/-- **Square-root error bound for distinct Boolean counting queries via the discrete-Laplace
+histogram** (discrete analogue of [Vadhan2016, §2.3, Theorem 2.9, p. 20]): for any injective
+family `q : Q → X → Bool` of counting queries on `X` (so `|Q| ≤ 2 ^ |X|`) and any failure
+probability `β ≥ 2 * exp (-2 * |X|)` (in particular any constant `β ≥ 1 / 3` when `X` is
+nonempty), `discreteLaplaceCountingQueries` answers all queries within
+`20 * √(|X| * log (2 * |Q| / β)) / (ε * |ι|)` except with probability at most `β`. -/
+theorem discreteLaplaceCountingQueries_accuracy_bool {ι : Type*} [Fintype ι] [Nonempty ι]
+    [DecidableEq X] [Fintype Q] {ε β : ℝ} (hε : 0 < ε)
+    (hβ : 2 * Real.exp (-2 * Fintype.card X) ≤ β)
+    (q : Q → X → Bool) (hq : Function.Injective q) (x : ι → X) :
+    (discreteLaplaceCountingQueries ε hε (fun j y => if q j y then 1 else 0) x).toOuterMeasure
+        {a | ∃ j : Q,
+          20 * Real.sqrt (Fintype.card X * Real.log (2 * Fintype.card Q / β)) /
+              (ε * Fintype.card ι) <
+            |a j - (∑ i : ι, if q j (x i) then (1 : ℝ) else 0) / Fintype.card ι|} ≤
+      ENNReal.ofReal β := by
+  have hβ0 : 0 < β := lt_of_lt_of_le (by positivity) hβ
+  have hq_bdd : ∀ j y, |(if q j y then (1 : ℝ) else 0)| ≤ 1 := fun j y => by
+    split_ifs <;> norm_num
+  have hreg : Real.log (2 * Fintype.card Q / β) ≤ 3 * Fintype.card X := by
+    rcases Nat.eq_zero_or_pos (Fintype.card Q) with hQ0 | hQpos
+    · rw [hQ0]; simp
+    · have hcard : Fintype.card Q ≤ 2 ^ Fintype.card X := by
+        simpa [Fintype.card_fun, Fintype.card_bool] using Fintype.card_le_of_injective q hq
+      have hcardR : (Fintype.card Q : ℝ) ≤ Real.exp (Fintype.card X) := by
+        have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+        calc (Fintype.card Q : ℝ) ≤ (2 : ℝ) ^ Fintype.card X := by exact_mod_cast hcard
+          _ ≤ (Real.exp 1) ^ Fintype.card X := pow_le_pow_left₀ (by norm_num) h2e _
+          _ = Real.exp (Fintype.card X) := by rw [← Real.exp_natCast_mul, mul_one]
+      have h2β : 2 / β ≤ Real.exp (2 * Fintype.card X) := by
+        rw [div_le_iff₀ hβ0]
+        calc (2 : ℝ) = 2 * Real.exp (-2 * Fintype.card X) * Real.exp (2 * Fintype.card X) := by
+              rw [mul_assoc, ← Real.exp_add]; ring_nf; simp
+          _ ≤ β * Real.exp (2 * Fintype.card X) :=
+              mul_le_mul_of_nonneg_right hβ (Real.exp_pos _).le
+          _ = Real.exp (2 * Fintype.card X) * β := mul_comm _ _
+      rw [Real.log_le_iff_le_exp (by positivity)]
+      calc 2 * (Fintype.card Q : ℝ) / β = (Fintype.card Q : ℝ) * (2 / β) := by ring
+        _ ≤ Real.exp (Fintype.card X) * Real.exp (2 * Fintype.card X) :=
+            mul_le_mul hcardR h2β (by positivity) (Real.exp_pos _).le
+        _ = Real.exp (3 * Fintype.card X) := by rw [← Real.exp_add]; ring_nf
+  have hK : 3 + 4 * Real.sqrt 3 ≤ 10 := by
+    have hrt3 : 4 * Real.sqrt 3 ≤ 7 := by
+      have : Real.sqrt 3 ≤ 7 / 4 := by rw [Real.sqrt_le_left (by norm_num)]; norm_num
+      linarith
+    linarith
+  simpa only [show (2 : ℝ) * 10 = 20 by norm_num] using
+    discreteLaplaceCountingQueries_accuracy_of_le_mul (c := 3) (K := 10) hε hβ0 (by norm_num) hK
+      (fun j y => if q j y then 1 else 0) hq_bdd hreg x
 
 end CountingQueries
 
