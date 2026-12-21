@@ -350,7 +350,7 @@ theorem integral_Ioi_portPSD_le {b : TailIntegral m} (h : b.ok src k₁ k₂ = t
   obtain ⟨E, hEi, hPE, hEB⟩ := tail_envelope h hS hκ hH
   have hPi : IntegrableOn (portPSD H S) (Ioi (b.F : ℝ)) :=
     hEi.mono' hm (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => by
-      simpa [Real.norm_of_nonneg (portPSD_nonneg hS H x)] using hPE x hx)
+      simpa [Real.norm_of_nonneg (portPSD_nonneg H fun k => (hS k).1 x)] using hPE x hx)
   exact ⟨hPi, (setIntegral_mono_on hPi hEi measurableSet_Ioi hPE).trans hEB.le⟩
 
 /-! ### The whole band -/
@@ -451,7 +451,7 @@ theorem integral_Ioi_zero_portPSD_le {c : FullBandCert m} (h : c.ok src k₁ k�
   have hlowI : IntegrableOn (portPSD H S) (Ioc 0 (c.lowHi : ℝ)) :=
     hconst.mono' (hm.mono_set Ioc_subset_Ioi_self)
       (ae_restrict_of_forall_mem measurableSet_Ioc fun x hx => by
-        simpa [Real.norm_of_nonneg (portPSD_nonneg hS H x)] using hlowPt x hx)
+        simpa [Real.norm_of_nonneg (portPSD_nonneg H fun k => (hS k).1 x)] using hlowPt x hx)
   have hlowB : ∫ f in Ioc 0 (c.lowHi : ℝ), portPSD H S f ≤ c.lowHi * c.lowLimit := by
     refine (setIntegral_mono_on hlowI hconst measurableSet_Ioc hlowPt).trans (le_of_eq ?_)
     rw [setIntegral_const, Real.volume_real_Ioc_of_le ha', sub_zero, smul_eq_mul]
@@ -493,10 +493,11 @@ theorem FullBandCert.lintegral_le {c : FullBandCert m} (h : c.ok src k₁ k₂ =
   have ha' : (0 : ℝ) ≤ c.lowHi := by exact_mod_cast ha
   have haF : (c.lowHi : ℝ) ≤ c.tail.F := by exact_mod_cast bandsOk_le hbands
   -- the low band, below the constant `limit`
+  have hlowPt := portPSD_le_lowLimit hlow hS hκ hH
   obtain ⟨h0₁, hl₁⟩ := lintegral_ofReal_le_of_forall_le measurableSet_Ioc
     (continuous_const.integrableOn_Icc.mono_set Ioc_subset_Icc_self :
       IntegrableOn (fun _ : ℝ => ((c.lowLimit : ℚ) : ℝ)) (Ioc 0 (c.lowHi : ℝ)))
-    (fun x _ => portPSD_nonneg hS H x) (portPSD_le_lowLimit hlow hS hκ hH)
+    (fun x hx => (portPSD_nonneg H fun k => (hS k).1 x).trans (hlowPt x hx)) hlowPt
   rw [setIntegral_const, Real.volume_real_Ioc_of_le ha', sub_zero, smul_eq_mul] at h0₁ hl₁
   -- the bands from `a` to `F`, and the tail
   obtain ⟨h0₂, hl₂⟩ := lintegral_portPSD_le_sum hbands hS hκ
@@ -504,7 +505,7 @@ theorem FullBandCert.lintegral_le {c : FullBandCert m} (h : c.ok src k₁ k₂ =
   obtain ⟨E, hEi, hPE, hEB⟩ := tail_envelope htail hS hκ
     fun k f hf hden => hH k f ((ha'.trans haF).trans_lt hf) hden
   obtain ⟨h0₃, hl₃⟩ := lintegral_ofReal_le_of_forall_le measurableSet_Ioi hEi
-    (fun x _ => portPSD_nonneg hS H x) hPE
+    (fun x hx => (portPSD_nonneg H fun k => (hS k).1 x).trans (hPE x hx)) hPE
   rw [hEB] at h0₃ hl₃
   obtain ⟨e₁, hd₁, hd₂⟩ := Ioi_zero_partition ha' haF
   rw [e₁, lintegral_union measurableSet_Ioi hd₂, lintegral_union measurableSet_Ioc hd₁,

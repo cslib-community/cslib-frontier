@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.MeasureTheory.Integral.LIntegralOfReal
 public import CslibFrontier.Languages.Electrical.NoiseBudget
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
@@ -75,26 +76,11 @@ Laplace transform of `LTISystem` kernels; together they would prove it.
 * `Cslib.Electrical.integral_portPSD_le`, `Cslib.Electrical.integral_portPSD_le_sum`, and their
   lower-integral forms `Cslib.Electrical.lintegral_portPSD_le`,
   `Cslib.Electrical.lintegral_portPSD_le_sum`, which need no measurability of the port density.
-* `Cslib.ForMathlib.MeasureTheory.lintegral_ofReal_le_of_forall_le`.
 -/
 
 public section
 
 open Set Polynomial MeasureTheory Cslib.LinearAlgebra
-
-namespace Cslib.ForMathlib.MeasureTheory
-
-/-- **A lower integral below an integrable bound.** If `0 ≤ f ≤ e` on a measurable set `s` and
-`e` is integrable on `s`, then `∫⁻_s f ≤ ∫_s e` (and `0 ≤ ∫_s e`), with no measurability of `f`. -/
-theorem lintegral_ofReal_le_of_forall_le {s : Set ℝ} (hs : MeasurableSet s) {f e : ℝ → ℝ}
-    (he : IntegrableOn e s) (hf0 : ∀ x ∈ s, 0 ≤ f x) (hfe : ∀ x ∈ s, f x ≤ e x) :
-    0 ≤ ∫ x in s, e x ∧ ∫⁻ x in s, ENNReal.ofReal (f x) ≤ ENNReal.ofReal (∫ x in s, e x) := by
-  refine ⟨setIntegral_nonneg hs fun x hx => (hf0 x hx).trans (hfe x hx), ?_⟩
-  rw [ofReal_integral_eq_lintegral_ofReal he
-    (ae_restrict_of_forall_mem hs fun x hx => (hf0 x hx).trans (hfe x hx))]
-  exact setLIntegral_mono' hs fun x hx => ENNReal.ofReal_le_ofReal (hfe x hx)
-
-end Cslib.ForMathlib.MeasureTheory
 
 namespace Cslib.Electrical
 
@@ -285,14 +271,14 @@ private theorem portPSD_le_shapedEnvelope_on {b : BandIntegral m} (hlo : (0 : �
     · rfl
   simpa [portPSD, H'] using portPSD_le_shapedEnvelope hup hS hκ hH' hxm
 
-/-- A port density of admitted densities is nonnegative. -/
-theorem portPSD_nonneg {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) (H : Fin m → ℂ → ℂ)
-    (x : ℝ) : 0 ≤ portPSD H S x :=
-  Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
+/-- A port density of nonnegative densities is nonnegative. -/
+theorem portPSD_nonneg {S : Fin m → ℝ → ℝ} (H : Fin m → ℂ → ℂ) {x : ℝ} (hS : ∀ k, 0 ≤ S k x) :
+    0 ≤ portPSD H S x :=
+  Finset.sum_nonneg fun k _ => mul_nonneg (hS k) (sq_nonneg _)
 
 /-- **The certified envelope of a band** is integrable on `[lo, hi]`, and its integral is at most
 `BandIntegral.bound`. -/
-theorem BandIntegral.integral_shapedEnvelope_le {b : BandIntegral m}
+private theorem BandIntegral.integral_shapedEnvelope_le {b : BandIntegral m}
     (h : b.ok src k₁ k₂ = true) :
     IntervalIntegrable (shapedEnvelope src b.upper) volume b.lo b.hi ∧
       ∫ f in (b.lo : ℝ)..b.hi, shapedEnvelope src b.upper f ≤ b.bound src := by
@@ -353,7 +339,7 @@ theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
   have hPi : IntervalIntegrable (portPSD H S) volume b.lo b.hi :=
     hEi.mono_fun' hm (ae_restrict_of_forall_mem measurableSet_uIoc fun x hx => by
       rw [uIoc_of_le hle'] at hx
-      simpa [Real.norm_of_nonneg (portPSD_nonneg hS H x)] using hPE x hx)
+      simpa [Real.norm_of_nonneg (portPSD_nonneg H fun k => (hS k).1 x)] using hPE x hx)
   have hmono : ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤
       ∫ f in (b.lo : ℝ)..b.hi, shapedEnvelope src b.upper f :=
     intervalIntegral.integral_mono_ae_restrict hle' hPi hEi
@@ -383,8 +369,10 @@ theorem lintegral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true
   have hle' : (b.lo : ℝ) ≤ b.hi := by exact_mod_cast hle
   rw [intervalIntegrable_iff_integrableOn_Ioc_of_le hle'] at hEi
   rw [intervalIntegral.integral_of_le hle'] at hEB
+  have hPE : ∀ x ∈ Ioc (b.lo : ℝ) b.hi, portPSD H S x ≤ shapedEnvelope src b.upper x :=
+    fun _ hx => portPSD_le_shapedEnvelope_on hlo' hup hS hκ hH hx
   obtain ⟨h0, hl⟩ := lintegral_ofReal_le_of_forall_le measurableSet_Ioc hEi
-    (fun x _ => portPSD_nonneg hS H x) fun _ hx => portPSD_le_shapedEnvelope_on hlo' hup hS hκ hH hx
+    (fun x hx => (portPSD_nonneg H fun k => (hS k).1 x).trans (hPE x hx)) hPE
   exact ⟨h0.trans hEB, hl.trans (ENNReal.ofReal_le_ofReal hEB)⟩
 
 /-- Consecutive bands from `a` to `c`: the first starts at `a`, each starts where the previous
