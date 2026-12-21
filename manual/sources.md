@@ -1810,7 +1810,7 @@ Author-hosted copy: https://web.mit.edu/dimitrib/www/netbook_Full_Book_NEW.pdf .
 A. S. Besicovitch.
 "On the Linear Independence of Fractional Powers of Integers."
 *Journal of the London Mathematical Society* s1-15(1), 3–6, 1940 (bibliography key `Besicovitch1940`). https://doi.org/10.1112/jlms/s1-15.1.3 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the journal PDF was not inspected on disk, so no internal theorem or page locator is claimed.
-Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for `ℚ`-linear independence of square roots of distinct primes (`Cslib.linearIndependent_prod_sqrt_primes`).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Rigidity/AlgebraicRigidity.lean) for `ℚ`-linear independence of square roots of distinct primes (`Cslib.linearIndependent_prod_sqrt_primes`).
 
 <a id="beullenscamposcelihesskannwischer26"></a>
 ## beullenscamposcelihesskannwischer26
@@ -8651,7 +8651,7 @@ Cited (`LiptonMarkakisMosselSaberi2004`) for envy-graph cycle elimination and th
 Satyanarayana V. Lokam.
 "Quadratic Lower Bounds on Matrix Rigidity."
 *Theory and Applications of Models of Computation (TAMC 2006)*, Lecture Notes in Computer Science 3959, 295–307, Springer, 2006 (bibliography key `Lokam2006`). https://doi.org/10.1007/11750321_28 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the proceedings PDF was not inspected on disk, so no internal theorem or page locator is claimed in `Lokam2006` (Section 2.4 of [lokam09](#lokam09) gives the monograph exposition).
-Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`, `Cslib.ForMathlib.Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`, `Cslib.ForMathlib.Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
 
 <a id="lokam09"></a>
 ## lokam09
@@ -11228,8 +11228,9 @@ The probabilistic honest-dealer unforgeability bound, sharing-phase privacy and 
 Hans Rademacher.
 "On the Phragmén–Lindelöf theorem and some applications."
 *Mathematische Zeitschrift* 72, 192–204, 1959 (bibliography key `Rademacher1959`). https://doi.org/10.1007/BF01162949 ; GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN266833020_0072 (`PPN266833020_0072` / `LOG_0029`, 14 PDF pages, printed pp. 192–204 on PDF pp. 2–14, 1,046,292 B, SHA-256 `4a665740901fa6534818e9428d5dc54748f95910969e9074a099bee1eb7ecad6`).
-Checked firsthand against the GDZ PDF on 2026-12-18 UTC across pp. 192–198 (PDF pp. 2–8): §2 Theorem 1 (pp. 192–194, eqs. (2.1)–(2.33)) constructs an auxiliary analytic strip function `φ(s; Q)` satisfying `|φ(a + it; Q)| = |Q + a + it|^γ`, `|φ(b + it; Q)| = |Q + b + it|^δ`, and `|φ(s; Q)| ≥ |Q + s|^l(σ)` for `-Q < a < b` and `γ ≤ δ` (noting on p. 193 that `φ(s; Q) = (Q + s)^γ` when `γ = δ`), §3 Theorem 2 (p. 195, eqs. (3.1)–(3.4)) proves the Phragmén–Lindelöf strip convexity interpolation bound for `α ≥ β` under `|f(s)| < C exp(|t|^c)`, §4 Theorem 2a (pp. 196–197, eqs. (4.1)–(4.7)) handles `α < β` with factor `M_Q^2`, and §5 Lemmas 1–3 (pp. 197–198) apply Theorem 2 to `Γ`-quotients on `S(-1/2, 1/2)`.
+Checked firsthand against the GDZ PDF on 2026-12-18, 2026-12-19, and 2026-12-20 UTC across pp. 192–198 (PDF pp. 2–8): §2 Theorem 1 (pp. 192–194, eqs. (2.1)–(2.33), using the Poisson-kernel strip formulas eqs. (2.4)–(2.7) and (2.51)–(2.53)) constructs an auxiliary function `φ(s; Q)` (stated in §2 as regular analytic on the closed strip `a ≤ σ ≤ b`) satisfying `|φ(a + it; Q)| = |Q + a + it|^γ`, `|φ(b + it; Q)| = |Q + b + it|^δ`, and `|φ(s; Q)| ≥ |Q + s|^l(σ)` for `-Q < a < b` and `γ ≤ δ` (noting on p. 193 that `φ(s; Q) = (Q + s)^γ` when `γ = δ`), §3 Theorem 2 (p. 195, eqs. (3.1)–(3.4)) proves the Phragmén–Lindelöf strip convexity interpolation bound for `α ≥ β` under `|f(s)| < C exp(|t|^c)`, §4 Theorem 2a (pp. 196–197, eqs. (4.1)–(4.7)) handles `α < β` with factor `M_Q^2 = max(((a + Q)/(b + Q))^α, ((b + Q)/(a + Q))^β)^2`, and §5 Lemmas 1–3 (pp. 197–198) apply Theorem 2 to `Γ`-quotients on `S(-1/2, 1/2)`.
 Cited in [PhragmenLindelofStrip.lean](../CslibFrontier/Foundations/Analysis/Complex/PhragmenLindelofStrip.lean) (`norm_le_on_closed_strip_of_norm_add_pow_le` proves only the equal-exponent integer-power case `k : ℕ` under quadratic-exponential growth directly via `PhragmenLindelof.vertical_strip` and `(s + Q) ^ k`, without unequal-exponent interpolation `α ≥ β`, and `norm_le_on_closed_strip_of_polynomial_boundary` deduces the `(r + |s.im|) ^ k` strip bound).
+The one-sided (zero right-boundary) Poisson-kernel strip helper `exists_strip_harmonic_holomorphic_extension` used to build `rademacher_strip_interpolant` (assuming continuous bounded `f'` and logarithmic vertical growth on `Re z = 0`; the general two-sided continuous boundary problem eqs. (2.51)–(2.53) is not formalized) and Theorems 1, 2, and 2a (§§2–4: `rademacher_strip_interpolant` establishes `DiffContOnCl ℂ φ {s : ℂ | a < s.re ∧ s.re < b}`, i.e. analyticity on the open interior `a < s.re < b` and continuity on the closed strip `a ≤ s.re ≤ b` rather than analyticity across the vertical boundary lines `Re s = a, b`, which suffices for Phragmén–Lindelöf in Theorems 2 and 2a; `norm_le_on_closed_strip_of_convex_rpow_of_quadratic_exp_growth` specializes the general `c < π / (b - a)` double-exponential condition of `norm_le_on_closed_strip_of_convex_rpow`; and `norm_le_on_closed_strip_of_convex_rpow_lt` proves Theorem 2a with factor `M_Q^2`) are formalized in [StripPoissonExtension.lean](../CslibFrontier/Foundations/Analysis/Complex/StripPoissonExtension.lean) and [PhragmenLindelofConvexity.lean](../CslibFrontier/Foundations/Analysis/Complex/PhragmenLindelofConvexity.lean) (registered in [PhragmenLindelofConvexity.lean](../CslibFrontierResults/Entries/PhragmenLindelofConvexity.lean)).
 
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97
@@ -12255,7 +12256,7 @@ Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundati
 Alexander A. Sherstov.
 "Making Polynomials Robust to Noise."
 *Theory of Computing* 9(18), 593–615, 2013 (bibliography key `Sherstov2013`). https://doi.org/10.4086/toc.2013.v009a018 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
-Cited at paper level in [RobustPolynomials.lean](../CslibFrontier/Foundations/BooleanAnalysis/RobustPolynomials.lean) for noise-robust polynomials, log-free approximate-degree composition, and optimal `O(√(m · n))` approximate degree for `AND_m ∘ OR_n` and `tribes`.
+Cited at paper level in [RobustPolynomials.lean](../CslibFrontier/Computability/QueryComplexity/ApproximateDegree/RobustPolynomials.lean) for noise-robust polynomials, log-free approximate-degree composition, and optimal `O(√(m · n))` approximate degree for `AND_m ∘ OR_n` and `tribes`.
 
 <a id="sherstov2013andor"></a>
 ## sherstov2013andor
@@ -12272,7 +12273,7 @@ Cited in [DualComposition.lean](../CslibFrontier/Computability/QueryComplexity/A
 Alexander A. Sherstov.
 "The Intersection of Two Halfspaces Has High Threshold Degree."
 *SIAM Journal on Computing* 42(6), 2329–2374, 2013 (bibliography key `Sherstov2013Halfspaces`). https://doi.org/10.1137/100785260 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
-Cited at paper level in [TwoHalfspacesThresholdDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/TwoHalfspacesThresholdDegree.lean) for rational-approximation necessity, `MAJ_n ∧ MAJ_n = Θ(log n)`, and `Θ(min(√N, log W))` threshold-degree bounds for intersections of two halfspaces.
+Cited at paper level in [TwoHalfspacesThresholdDegree.lean](../CslibFrontier/Computability/Circuit/Boolean/WeightedThreshold/TwoHalfspacesThresholdDegree.lean) for rational-approximation necessity, `MAJ_n ∧ MAJ_n = Θ(log n)`, and `Θ(min(√N, log W))` threshold-degree bounds for intersections of two halfspaces.
 
 <a id="sherstov2018breaking"></a>
 ## sherstov2018breaking
@@ -12280,7 +12281,7 @@ Cited at paper level in [TwoHalfspacesThresholdDegree.lean](../CslibFrontier/Fou
 Alexander A. Sherstov.
 "Breaking the Minsky–Papert Barrier for Constant-Depth Circuits."
 *SIAM Journal on Computing* 47(5), 1809–1857, 2018 (bibliography key `Sherstov2018Breaking`). https://doi.org/10.1137/15M1015704 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
-Cited at paper level in [BreakingMinskyPapert.lean](../CslibFrontier/Foundations/BooleanAnalysis/BreakingMinskyPapert.lean) for one-sided approximate degree LP duality, Sherstov dual-pair hardness amplification, and the depth-3 `AC⁰` threshold-degree lower bound beating `Ω(n ^ (1 / 3))`.
+Cited at paper level in [BreakingMinskyPapert.lean](../CslibFrontier/Computability/Communication/BreakingMinskyPapert.lean) for one-sided approximate degree LP duality, Sherstov dual-pair hardness amplification, and the depth-3 `AC⁰` threshold-degree lower bound beating `Ω(n ^ (1 / 3))`.
 
 <a id="shi03"></a>
 ## shi03
