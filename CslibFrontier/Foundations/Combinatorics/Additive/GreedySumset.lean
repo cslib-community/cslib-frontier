@@ -707,7 +707,7 @@ private theorem triple_sum (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ 
 private theorem cover_difference (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X) :
     ∃ C : Finset G, #C ≤ K ^ 5 ∧ (X - X) + (X - X) ⊆ C + (X - X) := by
   obtain ⟨C, _, hc, hcov⟩ := Cslib.exists_ruzsa_covering_nsmul_sub_nsmul
-    (card_pos.mp (he ▸ card_pos.mpr hne)) hne he.ge (K := (K : ℝ))
+    (card_pos.mp (he ▸ card_pos.mpr hne)) he.ge (K := (K : ℝ))
     (by rw [add_comm, ← he]; exact_mod_cast hk) 2 2
   exact ⟨C, by simpa only [← Nat.cast_pow, Nat.floor_natCast] using hc,
     by rwa [two_nsmul, ← sub_add_sub_comm] at hcov⟩

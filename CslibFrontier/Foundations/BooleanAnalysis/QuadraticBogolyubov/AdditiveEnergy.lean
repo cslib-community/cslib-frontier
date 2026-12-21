@@ -16,7 +16,6 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
-import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Tactic.Linarith
@@ -25,11 +24,10 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Additive Energy, Robust Linear Bogolyubov, and Ruzsa's Torsion Freiman over `𝔽₂ⁿ`
+# Additive Energy and Robust Linear Bogolyubov over `𝔽₂ⁿ`
 
 This module builds the Fourier and additive-combinatorial primitives over `𝔽₂ⁿ = Fin n → ZMod 2`
-atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`), `Cslib.card_submodule_span_le_of_doubling`, and
-`QuadraticVariety`:
+atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`) and `QuadraticVariety`:
 
 1. **Fourier bridge (`zmodPiChar_zmod2_apply`, `fourierCoeff_zmod2_eq`):** identifies
    `Cslib.Fourier.zmodPiChar α x` with `zmod2SignC (α ⬝ᵥ x)`.
@@ -37,10 +35,6 @@ atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`), `Cslib.card_submodule_span_
    ECCC TR26-360 / arXiv:2612.09000):** any dense set `A ⊆ 𝔽₂ⁿ` (`|A| ≥ α 2ⁿ`) has a large
    subspace `U = R^⊥` of dimension at least `n - 4 / α³` whose every element `u ∈ U` has at
    least `α⁵ 2^(3n)` four-fold additive representations `x₁ + x₂ + x₃ + x₄ = u` in `A⁴`.
-3. **Ruzsa's Torsion Freiman Theorem over `𝔽₂`-vector spaces
-   (`card_submodule_span_le_of_doubling`):**
-   every subset `A` containing `0` with `|A + A| ≤ K |A|` generates a subspace `span(A)` of
-   cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`.
 
 ## Main definitions
 
@@ -53,13 +47,11 @@ atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`), `Cslib.card_submodule_span_
 
 * `zmodPiChar_zmod2_apply`: `Cslib.Fourier.zmodPiChar α x = zmod2SignC (dotProduct α x)`.
 * `robust_linear_bogolyubov` (Lemma 5.6 / `lem:rob_Bog` of TR26-360).
-* `card_submodule_span_le_of_doubling`: Ruzsa's torsion Freiman theorem over `𝔽₂`.
 
 ## References
 
 * D. Castro-Silva, A. Golovnev, T. Gur, and J. Wolf, *A Quadratic Bogolyubov Theorem and Quantum
   Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000 (Dec 2026), §5.3.
-* I. Z. Ruzsa, *An analog of Freiman's theorem in groups*, Astérisque 258:323–326, 1999.
 -/
 
 set_option autoImplicit false
@@ -433,18 +425,5 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
       nlinarith [pow_pos hα0 3]
     rw [hsplit]
     linarith
-
-/-! ### Ruzsa's Torsion Freiman Theorem over `𝔽₂`-vector spaces -/
-
-/-- **Ruzsa's Torsion Freiman Theorem over `𝔽₂`**: if `A` is a finite subset of a finite
-`𝔽₂`-vector space containing `0` with `|A + A| ≤ K |A|`, then the `𝔽₂`-linear span of
-`A` has cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`. -/
-theorem card_submodule_span_le_of_doubling {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [Fintype E] [DecidableEq E] (A : Finset E) (h0 : (0 : E) ∈ A) {K : ℝ}
-    (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
-    [DecidablePred fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)] :
-    ((univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ) ≤
-      K * (2 : ℝ) ^ (Nat.floor (K ^ 4)) * (A.card : ℝ) :=
-  Cslib.card_submodule_span_le_of_doubling A ⟨0, h0⟩ hdouble
 
 end Cslib.BooleanAnalysis.QuadraticBogolyubov

@@ -15,7 +15,6 @@ public import Mathlib.Combinatorics.Additive.FreimanHom
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Span.Defs
-public import Mathlib.SetTheory.Cardinal.Finite
 
 import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
 import Mathlib.Algebra.Order.Chebyshev
@@ -47,16 +46,12 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
   any finite subset `Γ` of an abelian group with additive energy at least `ξ |Γ|³` contains a
   subset `Γ' ⊆ Γ` of size at least `(1 / 4) ξ |Γ|` with difference-set doubling
   `|Γ' - Γ'| ≤ 16384 ξ⁻⁴ |Γ'|`.
-* **Plünnecke–Ruzsa inequalities & Ruzsa covering** (`card_nsmul_sub_nsmul_le_of_card_add_le`,
-  `card_nsmul_sub_nsmul_le_of_card_sub_le`, `card_nsmul_sub_nsmul_le_of_card_add_le_nat`,
-  `card_nsmul_le_of_card_add_le`, `exists_ruzsa_covering_nsmul_sub_nsmul`,
-  `exists_ruzsa_covering_nsmul`): real- and natural-valued sumset/difference-set bounds and
+* **Plünnecke–Ruzsa inequality & Ruzsa covering** (`card_nsmul_sub_nsmul_le_of_card_add_le_nat`,
+  `exists_ruzsa_covering_nsmul_sub_nsmul`): natural-valued sumset/difference-set bounds and
   iterated-sumset covering via Mathlib's `Finset.ruzsa_covering_add`.
-* **Ruzsa's torsion Freiman theorem** (`natCard_submodule_span_le_pow_mul_card_sub`,
-  `card_submodule_span_le_of_doubling_zmod`, `natCard_submodule_span_le_of_doubling_zmod2`,
-  `card_submodule_span_le_of_doubling`): any nonempty finite subset `A` of a `ZMod p`-module
-  (`p ≠ 0`) with `|A + A| ≤ K |A|` generates a finite submodule of cardinality at most
-  `p ^ ⌊K⁴⌋ · |A - A| ≤ K² · p ^ ⌊K⁴⌋ · |A|`, tightening to `K · 2 ^ ⌊K⁴⌋ · |A|` over `𝔽₂`.
+* **Torsion Freiman bound over `𝔽₂`** (`card_submodule_span_le_of_doubling`): any nonempty finite
+  subset `A` of a finite `𝔽₂`-vector space with `|A + A| ≤ K |A|` generates a subspace of
+  cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`.
 * **Freiman-homomorphism extraction** (`gowers_freiman_hom_explicit`, `gowers_freiman_hom`): any
   map `φ : (ℤ/2ℤ)^n → (ℤ/4ℤ)^n` whose graph has additive energy at least `ξ (2^n)³` restricts to
   an order-8 Freiman homomorphism on a subset `A ⊆ (ℤ/2ℤ)^n` of size at least
@@ -72,9 +67,8 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
   (https://link.springer.com/article/10.1007/s00493-024-00092-5, under `K = 1 / ξ` on nonempty
   finite sets; Lean additionally handles the empty set). The explicit constants `1 / 4` and `16384`
   are derived directly in this proof rather than matching sharp published constants.
-* `card_submodule_span_le_of_doubling_zmod` / `card_submodule_span_le_of_doubling`: Ruzsa's torsion
-  Freiman theorem (I. Z. Ruzsa, *An analog of Freiman's theorem in groups*, Astérisque
-  258:323–326, 1999) via Plünnecke–Ruzsa and `Finset.ruzsa_covering_add`.
+* `card_submodule_span_le_of_doubling`: foundational torsion Freiman bound over finite `𝔽₂`-vector
+  spaces via Plünnecke–Ruzsa and `Finset.ruzsa_covering_add`.
 * `gowers_freiman_hom_explicit` / `gowers_freiman_hom`: documented self-contained extraction step
   combining BSG, Mathlib's Plünnecke–Ruzsa inequality, and linear-algebraic subset-sum hashing to
   produce an order-8 Freiman homomorphism with explicit constant `2⁻⁹⁰⁰` and exponent `257`.
@@ -90,15 +84,8 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
 * `Cslib.test_to_additive_nat`
 * `Cslib.balog_szemeredi_gowers_explicit`
 * `Cslib.balog_szemeredi_gowers`
-* `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le`
-* `Cslib.card_nsmul_sub_nsmul_le_of_card_sub_le`
 * `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le_nat`
-* `Cslib.card_nsmul_le_of_card_add_le`
 * `Cslib.exists_ruzsa_covering_nsmul_sub_nsmul`
-* `Cslib.exists_ruzsa_covering_nsmul`
-* `Cslib.natCard_submodule_span_le_pow_mul_card_sub`
-* `Cslib.card_submodule_span_le_of_doubling_zmod`
-* `Cslib.natCard_submodule_span_le_of_doubling_zmod2`
 * `Cslib.card_submodule_span_le_of_doubling`
 * `Cslib.gowers_freiman_hom_explicit`
 * `Cslib.gowers_freiman_hom`
@@ -436,7 +423,7 @@ end BSG
 
 /-- **Real-valued Plünnecke–Ruzsa inequality (sumset form)**: if `|A + B| ≤ K |A|` for a nonempty
 finite subset `A` of an abelian group, then `|m • B - r • B| ≤ K ^ (m + r) * |A|`. -/
-theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
+private theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
     {A B : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + B).card : ℝ) ≤ K * (A.card : ℝ))
     (m r : ℕ) :
     ((m • B - r • B).card : ℝ) ≤ K ^ (m + r) * (A.card : ℝ) := by
@@ -450,17 +437,12 @@ theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [Dec
 
 /-- **Real-valued Plünnecke–Ruzsa inequality (difference form)**: if `|A - B| ≤ K |A|` for a
 nonempty finite subset `A` of an abelian group, then `|m • B - r • B| ≤ K ^ (m + r) * |A|`. -/
-theorem card_nsmul_sub_nsmul_le_of_card_sub_le {G : Type*} [AddCommGroup G] [DecidableEq G]
+private theorem card_nsmul_sub_nsmul_le_of_card_sub_le {G : Type*} [AddCommGroup G] [DecidableEq G]
     {A B : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A - B).card : ℝ) ≤ K * (A.card : ℝ))
     (m r : ℕ) :
     ((m • B - r • B).card : ℝ) ≤ K ^ (m + r) * (A.card : ℝ) := by
-  have hq : (((m • B - r • B).card : ℚ≥0) : ℝ) ≤
-      (((((A - B).card : ℚ≥0) / (A.card : ℚ≥0)) ^ (m + r) * (A.card : ℚ≥0) : ℚ≥0) : ℝ) := by
-    exact_mod_cast Finset.pluennecke_ruzsa_inequality_nsmul_sub_nsmul_sub hA B m r
-  simp only [NNRat.cast_pow, NNRat.cast_div, NNRat.cast_mul, NNRat.cast_natCast] at hq
-  exact hq.trans (mul_le_mul_of_nonneg_right
-    (pow_le_pow_left₀ (by positivity) ((div_le_iff₀ (Nat.cast_pos.mpr hA.card_pos)).mpr hK) _)
-    (Nat.cast_nonneg _))
+  rw [← Finset.card_neg, neg_sub', ← neg_nsmul, ← neg_nsmul]
+  exact card_nsmul_sub_nsmul_le_of_card_add_le hA (by rwa [← sub_eq_add_neg]) m r
 
 /-- **Natural-valued Plünnecke–Ruzsa inequality**: if `|A + B| ≤ K * |A|` for a nonempty finite
 subset `A` of an abelian group, then `|m • B - r • B| ≤ K ^ (m + r) * |A|`. -/
@@ -469,23 +451,15 @@ theorem card_nsmul_sub_nsmul_le_of_card_add_le_nat {G : Type*} [AddCommGroup G] 
     (m • B - r • B).card ≤ K ^ (m + r) * A.card := by
   exact_mod_cast card_nsmul_sub_nsmul_le_of_card_add_le hA (K := (K : ℝ)) (by exact_mod_cast hK) m r
 
-/-- **Real-valued Plünnecke–Ruzsa iterated-sumset inequality**: if `|A + B| ≤ K |A|` for a
-nonempty finite subset `A` of an abelian group, then `|m • B| ≤ K ^ m * |A|`. -/
-theorem card_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
-    {A B : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + B).card : ℝ) ≤ K * (A.card : ℝ))
-    (m : ℕ) :
-    ((m • B).card : ℝ) ≤ K ^ m * (A.card : ℝ) := by
-  simpa only [zero_nsmul, sub_zero, add_zero] using
-    card_nsmul_sub_nsmul_le_of_card_add_le hA hK m 0
-
-/-- **Ruzsa's covering lemma on iterated sum-difference sets**: if `|A + B| ≤ K |A|` with `A, B`
+/-- **Ruzsa's covering lemma on iterated sum-difference sets**: if `|A + B| ≤ K |A|` with `A`
 nonempty and `|A| ≤ |B|`, then `m • B - r • B` is covered by `T + (B - B)` for some
 `T ⊆ m • B - r • B` of cardinality at most `⌊K ^ (m + r + 1)⌋₊`. -/
 theorem exists_ruzsa_covering_nsmul_sub_nsmul {G : Type*} [AddCommGroup G] [DecidableEq G]
-    {A B : Finset G} (hA : A.Nonempty) (hB : B.Nonempty) (hAB : A.card ≤ B.card) {K : ℝ}
+    {A B : Finset G} (hA : A.Nonempty) (hAB : A.card ≤ B.card) {K : ℝ}
     (hK : ((A + B).card : ℝ) ≤ K * (A.card : ℝ)) (m r : ℕ) :
     ∃ T ⊆ m • B - r • B,
       T.card ≤ Nat.floor (K ^ (m + r + 1)) ∧ m • B - r • B ⊆ T + (B - B) := by
+  have hB : B.Nonempty := Finset.card_pos.mp (hA.card_pos.trans_le hAB)
   have hK0 : 0 ≤ K := by
     have hpos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hA.card_pos
     nlinarith [Nat.cast_nonneg (α := ℝ) (A + B).card]
@@ -497,18 +471,7 @@ theorem exists_ruzsa_covering_nsmul_sub_nsmul {G : Type*} [AddCommGroup G] [Deci
   obtain ⟨T, hTsub, hTcard, hTcov⟩ := Finset.ruzsa_covering_add hB hbound
   exact ⟨T, hTsub, Nat.le_floor hTcard, hTcov⟩
 
-/-- **Ruzsa's covering lemma on iterated sumsets**: if `|A + A| ≤ K |A|` for a nonempty finite
-subset `A` of an abelian group, then `k • A` is covered by `T + (A - A)` for some `T ⊆ k • A` of
-cardinality at most `⌊K ^ (k + 1)⌋₊`. -/
-theorem exists_ruzsa_covering_nsmul {G : Type*} [AddCommGroup G] [DecidableEq G]
-    {A : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
-    (k : ℕ) :
-    ∃ T ⊆ k • A, T.card ≤ Nat.floor (K ^ (k + 1)) ∧ k • A ⊆ T + (A - A) := by
-  obtain ⟨T, hTsub, hTcard, hTcov⟩ := Finset.ruzsa_covering_add hA
-    (succ_nsmul A k ▸ card_nsmul_le_of_card_add_le hA hK (k + 1))
-  exact ⟨T, hTsub, Nat.le_floor hTcard, hTcov⟩
-
-/-! ### Ruzsa's Torsion Freiman Theorem over `ZMod p` and `𝔽₂` -/
+/-! ### Foundational Torsion Freiman Bound over `𝔽₂` -/
 
 /-- Every element in the `ZMod p`-submodule generated by a finite set `A` lies in `k • A` for some
 `k : ℕ`. -/
@@ -530,19 +493,20 @@ private theorem mem_nsmul_of_mem_span_zmod {p : ℕ} [NeZero p] {E : Type*} [Add
         (ih (Subset.trans (subset_insert a s) hs))
   exact ⟨∑ a ∈ A, (f a).val, hsum A Subset.rfl⟩
 
-/-- **Ruzsa's Torsion Freiman Theorem over `ZMod p` (difference-set form)**: if `A` is a nonempty
-finite subset of a `ZMod p`-module (`p ≠ 0`) with `|A + A| ≤ K |A|`, then the `ZMod p`-submodule
-generated by `A` is finite and has cardinality at most `p ^ ⌊K ^ 4⌋₊ * |A - A|`. -/
-theorem natCard_submodule_span_le_pow_mul_card_sub {p : ℕ} [NeZero p] {E : Type*}
-    [AddCommGroup E] [Module (ZMod p) E] [DecidableEq E] {A : Finset E} (hA : A.Nonempty)
-    {K : ℝ} (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
-    (Nat.card (Submodule.span (ZMod p) (A : Set E)) : ℝ) ≤
-      (p : ℝ) ^ Nat.floor (K ^ 4) * ((A - A).card : ℝ) := by
-  obtain ⟨T, -, hTcard, hTcov⟩ := exists_ruzsa_covering_nsmul_sub_nsmul hA hA le_rfl hdouble 2 1
-  let spanT : Finset E := (univ : Finset (T → ZMod p)).image fun c ↦ ∑ t : T, c t • t.val
-  have hmem_spanT : ∀ y : E, y ∈ spanT ↔ y ∈ Submodule.span (ZMod p) (T : Set E) := fun y ↦ by
+/-- **Foundational torsion Freiman bound over `𝔽₂`**: if `A` is a nonempty finite subset of a
+finite `𝔽₂`-vector space with `|A + A| ≤ K |A|`, then the `𝔽₂`-linear span of `A` has cardinality
+at most `K * 2 ^ ⌊K ^ 4⌋₊ * |A|`. -/
+theorem card_submodule_span_le_of_doubling {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
+    [Fintype E] [DecidableEq E] (A : Finset E) (hA : A.Nonempty) {K : ℝ}
+    (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
+    [DecidablePred fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)] :
+    ((univ.filter fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ) ≤
+      K * (2 : ℝ) ^ Nat.floor (K ^ 4) * (A.card : ℝ) := by
+  obtain ⟨T, -, hTcard, hTcov⟩ := exists_ruzsa_covering_nsmul_sub_nsmul hA le_rfl hdouble 2 1
+  let spanT : Finset E := (univ : Finset (T → ZMod 2)).image fun c ↦ ∑ t : T, c t • t.val
+  have hmem_spanT : ∀ y : E, y ∈ spanT ↔ y ∈ Submodule.span (ZMod 2) (T : Set E) := fun y ↦ by
     simp only [spanT, mem_image, mem_univ, true_and, Submodule.mem_span_finset']
-  have hspanT_card : spanT.card ≤ p ^ T.card :=
+  have hspanT_card : spanT.card ≤ 2 ^ T.card :=
     card_image_le.trans (by simp [ZMod.card])
   have hnsmul_sub : ∀ k : ℕ, k • A ⊆ spanT + (A - A) := fun k ↦ by
     induction k with
@@ -565,64 +529,23 @@ theorem natCard_submodule_span_le_pow_mul_card_sub {p : ℕ} [NeZero p] {E : Typ
       have hs' : s + t ∈ spanT := (hmem_spanT _).mpr
         (Submodule.add_mem _ ((hmem_spanT s).mp hs) (Submodule.subset_span ht))
       simpa only [add_assoc, htw'] using add_mem_add hs' hw'
-  have hsub : (Submodule.span (ZMod p) (A : Set E) : Set E) ⊆
-      ((spanT + (A - A) : Finset E) : Set E) := fun x hx ↦ by
-    obtain ⟨k, hxk⟩ := mem_nsmul_of_mem_span_zmod hx
-    exact mem_coe.mpr (hnsmul_sub k hxk)
-  have hcard : Nat.card (Submodule.span (ZMod p) (A : Set E)) ≤
-      p ^ Nat.floor (K ^ 4) * (A - A).card := by
-    calc Nat.card (Submodule.span (ZMod p) (A : Set E))
-        ≤ Nat.card ((spanT + (A - A) : Finset E) : Set E) :=
-          Nat.card_mono (spanT + (A - A)).finite_toSet hsub
-      _ = (spanT + (A - A)).card := Nat.card_eq_finsetCard _
-      _ ≤ spanT.card * (A - A).card := card_add_le
-      _ ≤ p ^ Nat.floor (K ^ 4) * (A - A).card :=
-          Nat.mul_le_mul_right _
-            (hspanT_card.trans (Nat.pow_le_pow_right (NeZero.pos p) hTcard))
-  exact_mod_cast hcard
-
-/-- **Ruzsa's Torsion Freiman Theorem over `ZMod p`**: if `A` is a nonempty finite subset of a
-`ZMod p`-module (`p ≠ 0`) with `|A + A| ≤ K |A|`, then the `ZMod p`-submodule generated by `A` has
-cardinality at most `K ^ 2 * p ^ ⌊K ^ 4⌋₊ * |A|`. -/
-theorem card_submodule_span_le_of_doubling_zmod {p : ℕ} [NeZero p] {E : Type*}
-    [AddCommGroup E] [Module (ZMod p) E] [DecidableEq E] {A : Finset E} (hA : A.Nonempty)
-    {K : ℝ} (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
-    (Nat.card (Submodule.span (ZMod p) (A : Set E)) : ℝ) ≤
-      K ^ 2 * (p : ℝ) ^ Nat.floor (K ^ 4) * (A.card : ℝ) := by
-  have hsub : ((A - A).card : ℝ) ≤ K ^ 2 * (A.card : ℝ) := by
-    simpa only [one_nsmul] using card_nsmul_sub_nsmul_le_of_card_add_le hA hdouble 1 1
-  exact (natCard_submodule_span_le_pow_mul_card_sub hA hdouble).trans
-    ((mul_le_mul_of_nonneg_left hsub (by positivity)).trans_eq (by ring))
-
-/-- **Ruzsa's Torsion Freiman Theorem over `𝔽₂`** (without `[Fintype E]`): if `A` is a nonempty
-finite subset of an `𝔽₂`-vector space with `|A + A| ≤ K |A|`, then the `𝔽₂`-subspace generated by
-`A` has cardinality at most `K * 2 ^ ⌊K ^ 4⌋₊ * |A|`. -/
-theorem natCard_submodule_span_le_of_doubling_zmod2 {E : Type*} [AddCommGroup E]
-    [Module (ZMod 2) E] [DecidableEq E] {A : Finset E} (hA : A.Nonempty) {K : ℝ}
-    (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
-    (Nat.card (Submodule.span (ZMod 2) (A : Set E)) : ℝ) ≤
-      K * (2 : ℝ) ^ Nat.floor (K ^ 4) * (A.card : ℝ) := by
+  have hsub : (univ.filter fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)) ⊆
+      spanT + (A - A) := fun x hx ↦ by
+    obtain ⟨k, hxk⟩ := mem_nsmul_of_mem_span_zmod (mem_filter.mp hx).2
+    exact hnsmul_sub k hxk
   have hneg : ∀ a : E, -a = a := fun a ↦ (eq_neg_of_add_eq_zero_left <| by
     rw [← two_nsmul, ← Nat.cast_smul_eq_nsmul (ZMod 2), ZMod.natCast_self, zero_smul]).symm
-  have hnegA : -A = A := by
+  have hsubA : A - A = A + A := by
+    rw [sub_eq_add_neg]
+    congr 1
     ext x
     simp only [mem_neg, hneg, exists_eq_right]
-  have hspan := natCard_submodule_span_le_pow_mul_card_sub (p := 2) hA hdouble
-  rw [Nat.cast_ofNat, sub_eq_add_neg, hnegA] at hspan
-  exact hspan.trans ((mul_le_mul_of_nonneg_left hdouble (by positivity)).trans_eq (by ring))
-
-/-- **Ruzsa's Torsion Freiman Theorem over `𝔽₂`** (finite-space `Finset.filter` form): if `A` is a
-nonempty finite subset of a finite `𝔽₂`-vector space with `|A + A| ≤ K |A|`, then the `𝔽₂`-linear
-span of `A` has cardinality at most `K * 2 ^ ⌊K ^ 4⌋₊ * |A|`. -/
-theorem card_submodule_span_le_of_doubling {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [Fintype E] [DecidableEq E] (A : Finset E) (hA : A.Nonempty) {K : ℝ}
-    (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
-    [DecidablePred fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)] :
-    ((univ.filter fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ) ≤
-      K * (2 : ℝ) ^ Nat.floor (K ^ 4) * (A.card : ℝ) := by
-  rw [← Nat.subtype_card (p := fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E))
-    (univ.filter fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)) (fun x ↦ by simp)]
-  exact natCard_submodule_span_le_of_doubling_zmod2 hA hdouble
+  have hcard : ((univ.filter fun x : E ↦ x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ) ≤
+      (2 : ℝ) ^ Nat.floor (K ^ 4) * ((A + A).card : ℝ) := by
+    rw [← hsubA]
+    exact_mod_cast (card_le_card hsub).trans (card_add_le.trans
+      (Nat.mul_le_mul_right _ (hspanT_card.trans (Nat.pow_le_pow_right (by decide) hTcard))))
+  exact hcard.trans ((mul_le_mul_of_nonneg_left hdouble (by positivity)).trans_eq (by ring))
 
 /-! ### Extraction of an order-8 Freiman homomorphism -/
 

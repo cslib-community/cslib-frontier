@@ -34,8 +34,6 @@ discrete entropic Ruzsa distance `Cslib.Probability.RuzsaTriangle.ruzsaDist` (us
 ## Main results
 
 * **Additive energy & Gowers `U²` bridge:**
-  * `addEnergy_eq_sum_sub_sq`: difference-representation energy identity
-    `E[A, B] = ∑ d ∈ A - B, r_{A - B}(d)²`.
   * `addEnergy_le_card_mul_card_mul_min`: exact upper bound `E[A, B] ≤ |A| · |B| · min(|A|, |B|)`.
   * `le_card_sub_mul_addEnergy`: Cauchy–Schwarz difference-set bound
     `|A|² |B|² ≤ |A - B| · E[A, B]`.
@@ -128,16 +126,10 @@ theorem addEnergy_vadd_right [AddCommGroup G] [DecidableEq G] (A : Finset G) (y 
     (B : Finset G) : E[A, y +ᵥ B] = E[A, B] := by
   rw [Finset.addEnergy_comm, addEnergy_vadd_left, Finset.addEnergy_comm]
 
-/-- Difference-representation formula for additive energy:
-`E[A, B] = ∑ d ∈ A - B, #{p ∈ A ×ˢ B | p.1 - p.2 = d}²`. -/
-theorem addEnergy_eq_sum_sub_sq [AddCommGroup G] [DecidableEq G] (A B : Finset G) :
-    E[A, B] = ∑ d ∈ A - B, #{p ∈ A ×ˢ B | p.1 - p.2 = d} ^ 2 :=
-  Cslib.addEnergy_eq_sum_sub_sq A B
-
 private lemma addEnergy_eq_sum_sub_sq_fintype [AddCommGroup G] [Fintype G] [DecidableEq G]
     (A B : Finset G) :
     E[A, B] = ∑ d : G, #{p ∈ A ×ˢ B | p.1 - p.2 = d} ^ 2 := by
-  rw [addEnergy_eq_sum_sub_sq]
+  rw [Cslib.addEnergy_eq_sum_sub_sq]
   refine sum_subset (subset_univ _) fun d _ hd ↦ by
     simp only [sq_eq_zero_iff, card_eq_zero, filter_eq_empty_iff, mem_product]
     exact fun p hp hsub ↦ hd (hsub ▸ sub_mem_sub hp.1 hp.2)
