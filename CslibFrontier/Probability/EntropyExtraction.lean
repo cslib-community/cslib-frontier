@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Probability.UniversalHash
 public import CslibFrontier.Probability.EntropyConcentration
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -51,6 +50,7 @@ public section
 namespace Cslib.Probability
 
 open Cslib.Probability.PMF
+open scoped NNReal
 
 variable {Seed Input Output : Type*} [Fintype Seed] [Finite Input] [Fintype Output]
 
@@ -64,28 +64,16 @@ theorem IsTwoUniversal.leftover_hash_of_heavy_probability [Nonempty Output] {see
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
       2 * (source.toOuterMeasure {x | mass < (source x).toReal}).toReal +
         Real.sqrt (Fintype.card Output * (2 * mass)) / 2 := by
-  classical
-  let := Fintype.ofFinite Input
-  let good := {x | (source x).toReal ≤ mass}
-  rw [show {x | mass < (source x).toReal} = goodᶜ by simp [good, Set.compl_ofPred]]
-  have hpartition := toOuterMeasure_toReal_add_compl source good
-  by_cases hbad : (source.toOuterMeasure goodᶜ).toReal < 1 / 2
-  · have hgood : 0 < (source.toOuterMeasure good).toReal := by linarith
-    have hbounded (x : Input) :
-        (source.filter good ((toOuterMeasure_toReal_pos_iff _ _).mp hgood) x).toReal ≤
-          2 * mass := by
-      rw [filter_apply_toReal]
-      split_ifs with hx
-      · exact (div_le_iff₀ hgood).mpr (by nlinarith [show (source x).toReal ≤ mass from hx])
-      · positivity
-    linarith [ENNReal.toReal_nonneg (a := source.toOuterMeasure goodᶜ),
-      (dist_triangle (seededHash seed source hash)
-          (seededHash seed (source.filter good _) hash) _).trans
-        (add_le_add ((dist_seededHash_le seed source _ hash).trans_eq (dist_filter source good _))
-          (hhash.leftover_hash_of_mass_le _ hbounded))]
-  · linarith [dist_le_one (seededHash seed source hash)
-        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))),
-      Real.sqrt_nonneg (Fintype.card Output * (2 * mass))]
+  set δ := (source.toOuterMeasure {x | mass < (source x).toReal}).toReal
+  have hδ0 : 0 ≤ δ := ENNReal.toReal_nonneg
+  by_cases hbad : δ < 1 / 2
+  · have h := hhash.leftover_hash_of_heavy_le source (mass := mass) (δ := NNReal.mk δ hδ0)
+      (by rw [NNReal.coe_mk]; linarith) le_rfl
+    rw [NNReal.coe_mk] at h
+    have hdiv : mass / (1 - δ) ≤ 2 * mass := (div_le_iff₀ (by linarith)).mpr (by nlinarith)
+    exact h.trans (add_le_add (by linarith) (by gcongr))
+  · exact (dist_le_one _ _).trans
+      (by linarith [Real.sqrt_nonneg (Fintype.card Output * (2 * mass))])
 
 /-- With public side information, only the average probability of heavy conditional outcomes
 is charged to error. The seed and the side information are both retained in the comparison. -/
@@ -118,11 +106,14 @@ theorem IsTwoUniversal.leftover_hash_joint_of_heavy_probability [Nonempty Output
       2 * (joint.toOuterMeasure
         {pair | mass < (conditionalSnd joint pair.1 pair.2).toReal}).toReal +
           Real.sqrt (Fintype.card Output * (2 * mass)) / 2 := by
-  nth_rw 1 3 [← bind_conditionalSnd joint]
-  simp only [toOuterMeasure_bind_toReal, PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq]
-  simpa only [seededHash_eq_bind, pmf_norm] using
-    hhash.leftover_hash_conditional_of_heavy_probability
-      (joint.map Prod.fst) (conditionalSnd joint) hmass
+  have h := hhash.leftover_hash_conditional_of_heavy_probability
+    (joint.map Prod.fst) (conditionalSnd joint) hmass
+  have hbad := congrArg (fun law : PMF (Side × Input) =>
+    (law.toOuterMeasure {pair | mass < (conditionalSnd joint pair.1 pair.2).toReal}).toReal)
+      (bind_conditionalSnd joint)
+  simp only [toOuterMeasure_bind_toReal, PMF.toOuterMeasure_map_apply,
+    Set.preimage_ofPred_eq] at hbad
+  rwa [bind_conditionalSnd_seededHash, hbad] at h
 
 /-- Independent joint samples over a nonempty index type supply almost their total conditional
 Shannon entropy to a two-universal extractor (with `0 < bound`). The error separates the
