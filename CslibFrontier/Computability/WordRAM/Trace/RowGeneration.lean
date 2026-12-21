@@ -23,7 +23,7 @@ open Circuits Circuits.Boolean BinaryChoice Jobs PublicControl
 
 /-- Generate probes and job commands from the guessed chronological register states.
 The following tick reads the decoded guess, including the final claimed result. -/
-def generateRows (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r k : ℕ}
+@[expose] def generateRows (family : PublicControl.Family) (alu : ExactArithmetic.Family) {r k : ℕ}
     (w : ℕ) (p : List (Instruction .exact r)) :
     (t : ℕ) → (Fin t → Slot w) → Result r → (Fin t → Column r → Fin (2 ^ k)) → Option (Generated r)
   | 0, _, u, _ => some ⟨⟨u, []⟩, []⟩
@@ -35,7 +35,7 @@ def generateRows (family : PublicControl.Family) (alu : ExactArithmetic.Family) 
       (fun next => generateRows family alu w p t (Fin.tail xs) next (Fin.tail ys)) else none
 
 /-- The terminal row is the last guess, or the original row at clock zero. -/
-def terminalRow {r k t : ℕ} (start : Column r → Fin (2 ^ k))
+@[expose] def terminalRow {r k t : ℕ} (start : Column r → Fin (2 ^ k))
     (ys : Fin t → Column r → Fin (2 ^ k)) : Column r → Fin (2 ^ k) :=
   Fin.cons (α := fun _ => (Column r → Fin (2 ^ k))) start ys (Fin.last t)
 
@@ -70,16 +70,19 @@ theorem generateRows_terminal (cmp : Family) (family : PublicControl.Family)
     change readRow (ys 0) = (clockSignals family alu w p (readRow start) (xs 0)).successor at hn
     rw [clockSignals_successor] at hn
     cases hs : readRow start with
-    | none => simp [hs] at hn; simp [hn]
+    | none =>
+      simp only [hs, Option.bind_none] at hn
+      simp [hn]
     | some cur =>
       cases cur with
       | next s =>
         cases e : compiledEvent family alu w p s (xs 0) <;>
-          simp [hs, e] at hn <;>
+          simp only [hs, Option.bind_some, e, Option.map_none, Option.map_some] at hn <;>
           simp [generateRows, e, hn, consLog, Option.map_map, Function.comp_def]
       | halt v | fault =>
         by_cases h : xs 0 = (false, 0) <;>
-          simp [hs, h] at hn <;> simp [generateRows, h, hn]
+          simp only [hs, Option.bind_some, h, ↓reduceIte] at hn <;>
+          simp [generateRows, h, hn]
 
 /-- On a checked path with fitting signals, reading the guesses produces the compiled trace. -/
 theorem generateRows_eq (cmp : Family) (family : PublicControl.Family)
@@ -109,15 +112,10 @@ theorem generateRows_eq (cmp : Family) (family : PublicControl.Family)
       | some e =>
         have hz : z.successor = some e.next := by simp [hsucc, he]
         simp [generateRows, generateWith, he, hnext.trans hz, htail hz]
-    | halt v =>
+    | halt v | fault =>
       by_cases hx : xs 0 = (false, 0)
-      · have hz : z.successor = some (.halt v) := by simp [hsucc, hx]
-        simp [generateRows, generateWith, hx, hnext.trans hz, htail hz]
-      · simp [generateRows, generateWith, hx]
-    | fault =>
-      by_cases hx : xs 0 = (false, 0)
-      · have hz : z.successor = some .fault := by simp [hsucc, hx]
-        simp [generateRows, generateWith, hx, hnext.trans hz, htail hz]
+      · simp only [Option.bind_some, ite_eq_left hx] at hsucc
+        simp [generateRows, generateWith, hx, hnext.trans hsucc, htail hsucc]
       · simp [generateRows, generateWith, hx]
 
 /-- Checked rows at the common bus width generate exactly the native events and probes. -/
