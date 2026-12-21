@@ -624,7 +624,10 @@ private theorem diagonalCode_isPrefixFree : IsPrefixFree diagonalCode := by
   · exact hp.eq_of_length_le (by simp; omega)
   · obtain ⟨t, ht⟩ := hp
     have := congrArg (·[v.length]?) ht
-    simp [List.getElem?_append_left hlt] at this
+    simp only [List.append_assoc, List.cons_append, List.nil_append, List.length_append,
+      List.length_cons, lt_add_iff_pos_right, Order.lt_add_one_iff, zero_le, getElem?_pos,
+      Std.le_refl, List.getElem_append_right, tsub_self, List.getElem_cons_zero,
+      List.getElem?_append_left hlt] at this
     exact absurd this.symm (hv' v.length)
 
 private theorem diagonalCode_isOutfixFree : IsOutfixFree diagonalCode := by

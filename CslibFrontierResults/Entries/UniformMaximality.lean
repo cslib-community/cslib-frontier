@@ -56,7 +56,7 @@ register_result "maximal-outfix-uniform-codes" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Theorem 10.3 (m), (n) for outfix codes",
-      locator := "Vol. 1, Ch. 8, §10, p. 584" }
+      locator := "Vol. 1, Ch. 8, §10, pp. 583–584" }
   ]
   theorems := [
     Cslib.Language.IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode,
@@ -68,7 +68,13 @@ register_result "maximal-outfix-uniform-codes" where
     Cslib.Language.IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode_of_bddAbove,
     Cslib.Language.IsOutfixFree.tfae_maximal_of_bddAbove
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20426 at commit \
+    c96ebeb780 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 525, 550, 552, 554 and 582–585, p. 584 from the rendered page image; scan \
+    SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20426#issuecomment-7917040823; \
+    agent review, not human review."
   scope := "Over a finite alphabet ([Finite α]; the source assumes a finite alphabet with at \
     least two letters, p. 522), proves (m): an outfix code that is a maximal prefix code or a \
     maximal suffix code is a maximal uniform code, i.e. of the form Xⁿ; and (n) for outfix codes: \
