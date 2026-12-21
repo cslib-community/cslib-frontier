@@ -36,8 +36,8 @@ CCC 2008): the coordinatewise XOR (`+` on `ι → Bool`) of `d` independent `ε`
 
 The proof delegates the `d ≥ 1` Viola induction [Viola2009, §2, Lemmas 3–4] to the general-field
 engine `Cslib.Probability.viola_modSumDist_foolsPhase` in
-`CslibFrontier.Probability.SmallBias.Modular` via the additive `Bool ↔ ZMod 2` bridge
-`Cslib.Probability.bitStringZModTwoEquiv`, supplying only the `d = 0` constant base case, the
+`CslibFrontier.Probability.SmallBias.Modular` via the canonical `Bool ↔ ZMod 2` isomorphism
+`Cslib.BitString.toZModSpace`, supplying only the `d = 0` constant base case, the
 `d = 1` affine character base case, and characteristic-two directional differentiation
 (`Cslib.BitString.add_comp_add_mem_lowDegree`).
 
@@ -215,15 +215,15 @@ theorem viola_xor_fools_signVal [Fintype ι] [DecidableEq ι] {d : ℕ}
   cases d with
   | zero =>
     obtain ⟨c, hc⟩ := zmod2_lowDegree_zero_const hp
-    rw [← foolsPhase_map_bitStringZModTwoEquiv_iff]
+    rw [← foolsPhase_map_toZModSpace_iff]
     simp_rw [hc]
     exact FoolsPhase.const _ (by positivity) _
   | succ k =>
-    let e := bitStringZModTwoEquiv ι
+    let e := toZModSpace ι
     let ℱ : Fin (k + 1) → Set ((ι → ZMod 2) → ℂ) := fun t =>
       {F | ∃ q ∈ lowDegree (ZMod 2) ι (t.val + 1),
         ∀ y, F y = (signVal (bitEquiv (q (e.symm y))) : ℂ)}
-    rw [Nat.add_sub_cancel, ← foolsPhase_map_bitStringZModTwoEquiv_iff, xorDist_eq_modSumDist,
+    rw [Nat.add_sub_cancel, ← foolsPhase_map_toZModSpace_iff, xorDist_eq_modSumDist,
       map_modSumDist e]
     refine viola_modSumDist_foolsPhase k ℱ ?_ ?_ ?_ (fun j => (X j).map e) ?_ ?_
       ⟨p, hp, fun _ => rfl⟩
@@ -243,9 +243,9 @@ theorem viola_xor_fools_signVal [Fintype ι] [DecidableEq ι] {d : ℕ}
     · rintro F ⟨q, hq_mem, hq⟩
       have hF : F = fun y => (signVal (bitEquiv (q (e.symm y))) : ℂ) := funext hq
       rw [hF]
-      exact (foolsPhase_map_bitStringZModTwoEquiv_iff _ _ (fun x => signVal (bitEquiv (q x)))).2
+      exact (foolsPhase_map_toZModSpace_iff _ _ (fun x => signVal (bitEquiv (q x)))).2
         (fools_degOne_of_isSmallBias hε (hX (Fin.last k)) hq_mem)
-    · exact fun j => isModSmallBias_two_map_bitStringZModTwoEquiv_iff.2 (hX j.castSucc)
+    · exact fun j => isModSmallBias_two_map_toZModSpace_iff.2 (hX j.castSucc)
 
 /-- **Viola (2009) Boolean fooling**: the XOR of `d` independent `ε`-biased distributions
 (`0 ≤ ε`) fools the `{0, 1}` output `x ↦ bitVal ℝ (bitEquiv (p x))` of every `ZMod 2`-polynomial
