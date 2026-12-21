@@ -45,9 +45,17 @@ The machines are those of `Turing.MultiTapeTM`, with the conventions of this lib
 `DTimeSpace_k(T, S)` is accepted by an `O(T)`-time- and `O(S)`-space-bounded `k`-tape DTM that uses
 only a two-element alphabet such as `{β, 1}` in its storage. Against his definitions:
 
-* **Tapes.** His machines have an input over a fixed alphabet `Σ_E` and a storage `G` (p. 49);
-  his `k` storage tapes are our `k` work tapes. Nothing here depends on the geometry of his
-  tapes.
+* **Tape shape.** A `k`-tape TM has as storage `k` linear tapes with one head each (Section
+  1.1.2, p. 11), and a linear tape may be infinite in one direction or in both (Definition 1.1.3).
+  Our work tapes are the two-way case. The simulator uses cells to the left of each block,
+  including negative cells at the first block, so a one-way tape would need the blocks shifted;
+  that variant is not proved here.
+* **Input tape.** Section 1.4 does not say whether the machines of Theorem 1.4.10 have a separate
+  input tape. His general rule (Section 1.1.2) is that machines with several linear tapes have
+  none: the first work tape holds the input and another the output. Our machines have a separate
+  read-only input tape and a write-only output tape besides the `k` work tapes. Under his rule
+  his `k` tapes include the input tape, and no conversion between the two placements is proved
+  here.
 * **Storage alphabet.** His proof writes each symbol, the blank included, as `log |Σ|` bits with
   the blank `β` for `0`. That is `Turing.MultiTapeTM.AlphabetReduction.BlockCode.blankZero`,
   and the headline states that the work tapes hold only the blank and `true`.
@@ -64,9 +72,9 @@ only a two-element alphabet such as `{β, 1}` in its storage. Against his defini
 * **Input alphabet.** His `Σ_E` is arbitrary. Here one alphabet serves all tapes, so the
   simulator, over `Bool`, reads binary input, embedded in `Γ` by `ι`.
 * **Acceptance.** His theorem is about languages; ours computes functions.
-* **Constants.** His `O(T)` is `3 * w * T`, and his `O(S)` is `(2 * w + 1) * (S + k)` in his
-  measure, with `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the size of his `Σ`, which includes
-  the blank.
+* **Constants.** Proved for the model above, his `O(T)` is `3 * w * T`, and his `O(S)` is
+  `(2 * w + 1) * (S + k)` in his measure, with `w = ⌈log₂ (|Γ| + 1)⌉`, where `|Γ| + 1` is the
+  size of his `Σ`, which includes the blank.
 
 **[Arora and Barak, Claim 1.8][AroraBarak07]**: for `f : {0, 1}* → {0, 1}` and time-constructible
 `T`, a function computed in time `T(n)` by a machine over `Γ` is computed in time
