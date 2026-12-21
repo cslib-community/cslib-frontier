@@ -31,7 +31,7 @@ variable {B : Basis} {r s : ℕ}
   let flag := result.castAdd s
   .seq (p.rename (Fin.castAdd s)) (.branch (.lt (Fin.natAdd r zero) flag)
     (.seq (q.rename (Fin.natAdd r)) (.op (.copy flag (Fin.natAdd r childResult))))
-    (.op (.copy flag flag)))
+    .skip)
 
 /-- A rejected prefix skips all child work and retains the full state at the instant of
 rejection. A successful prefix runs only its decoded child's continuation on that memory. -/
@@ -43,7 +43,7 @@ theorem exec {I J : Type*} {w t u : ℕ} {p : Code B r} {q : Code B s}
     (next : ∀ i, choice = some i → ∃ z, ExecWithin w q ⟨regs, y.mem⟩ z u ∧
       z.regs childResult = (tail i).isSome.toNat ∧ P i z) :
     ∃ z, ExecWithin w (code p result q zero childResult) (Data.banks x regs) z
-        (t + (if choice.isSome then u + 2 else 3)) ∧
+        (t + (if choice.isSome then u + 2 else 2)) ∧
       z.regs (result.castAdd s) = (choice.bind tail).isSome.toNat ∧
       (choice = none → z = y.banks regs) ∧
       ∀ i, choice = some i → P i (z.comap (Fin.natAdd r)) := by
@@ -59,8 +59,8 @@ theorem exec {I J : Type*} {w t u : ℕ} {p : Code B r} {q : Code B s}
       change ¬mid.regs _ < mid.regs _
       rw [ref, flag, h]
       exact Nat.lt_irrefl 0
-    refine ⟨mid, run.seq (ExecWithin.branch_neg no ExecWithin.copy_self), ?_, fun _ => rfl,
-      fun _ eq => by cases eq⟩
+    refine ⟨mid, run.seq (ExecWithin.branch_neg no Cslib.Program.ExecWithin.skip), ?_,
+      fun _ => rfl, fun _ eq => by cases eq⟩
     simpa only [h, Option.bind_none, Option.isSome_none, Bool.toNat_false] using flag
   | some i =>
     obtain ⟨z, child, ans, payload⟩ := next i h
