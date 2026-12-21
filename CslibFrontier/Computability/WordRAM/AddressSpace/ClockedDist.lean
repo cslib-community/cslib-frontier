@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
-import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.PMF.VisitSteps
 
 /-!
 # Flat distributional execution and subprogram assembly for address-space word RAMs
@@ -68,8 +68,7 @@ state across `pc + c.size`.
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.safeWithin_assemble`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.le_haltedReach_assemble`: pure-trace collapse and
   subprogram assembly transfer for `CodeExecPeak`.
-* `Cslib.WordRAM.AddressSpace.sum_toOuterMeasure_runRand_succ`,
-  `Cslib.WordRAM.AddressSpace.expectedRandsWithin_le`,
+* `Cslib.WordRAM.AddressSpace.expectedRandsWithin_le`,
   `Cslib.WordRAM.AddressSpace.expectedRandsWithin_succ_of_next`,
   `Cslib.WordRAM.AddressSpace.expectedRandsWithin_succ_of_rand`: horizon bound and one-step
   recurrences for `expectedRandsWithin`.
@@ -289,15 +288,13 @@ theorem expectedStepsWithin_le_expectedTime [DecidableEq ι] (w : ℕ) (p : Prog
     (s : State ι r) : expectedStepsWithin w p N (.next s) ≤ expectedTime w p s :=
   iSup_expectedStepsWithin w p s ▸ le_iSup (fun K => expectedStepsWithin w p K (.next s)) N
 
-/-- One-step finite-horizon Bellman equation for expected visits to an outcome event `E` along
-`runRand`. -/
-theorem sum_toOuterMeasure_runRand_succ [DecidableEq ι] (w : ℕ) (p : Program σ B r)
+private theorem sum_toOuterMeasure_runRand_succ [DecidableEq ι] (w : ℕ) (p : Program σ B r)
     (E : Set (Outcome ι r)) (N : ℕ) (cfg : Outcome ι r) :
     (∑ t ∈ Finset.range (N + 1), (runRand w p t cfg).eval.toOuterMeasure E) =
       E.indicator 1 cfg +
         ∑' cfg', (stepRand w p cfg).eval cfg' *
           ∑ t ∈ Finset.range N, (runRand w p t cfg').eval.toOuterMeasure E :=
-  Cslib.WordRAM.sum_toOuterMeasure_range_succ
+  Cslib.Probability.PMF.sum_toOuterMeasure_range_succ
     (step := fun c => (stepRand w p c).eval) (run := fun t c => (runRand w p t c).eval)
     (by simp only [runRand, ProbComp.eval_pure])
     (fun _ => by simp only [runRand, ProbComp.eval_bind]) N
@@ -314,7 +311,7 @@ theorem expectedStepsWithin_next_succ [DecidableEq ι] (w : ℕ) (p : Program σ
 /-- At most `T` `Instr.rand` instructions are fetched in expectation within `T` steps. -/
 theorem expectedRandsWithin_le [DecidableEq ι] (w : ℕ) (p : Program σ B r) (T : ℕ)
     (s : State ι r) : expectedRandsWithin w p T s ≤ T :=
-  Cslib.WordRAM.sum_toOuterMeasure_range_le _ _ T
+  Cslib.Probability.PMF.sum_toOuterMeasure_range_le _ _ T
 
 /-! ## Single-step helpers -/
 
@@ -540,7 +537,7 @@ theorem haltedReach_le_of_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r
     (hp : p[pc]? = some (.rand dst src)) (hfit : Fits w (x.regs src)) :
     (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
       haltedReach w p store (pc + 1) (x.set dst k.val)) ≤ haltedReach w p store pc x :=
-  Cslib.WordRAM.tsum_mul_iSup_le_iSup_of_step
+  Cslib.Probability.PMF.tsum_mul_iSup_le_iSup_of_step
     (fun t => le_of_eq <| by
       simp only [evalRand, runRand, ProbComp.eval_bind, eval_stepRand_rand hp hfit, PMF.bind_map,
         PMF.bind_apply]
@@ -571,7 +568,7 @@ theorem CodeExecPeak.expectedStepsWithin_assemble [DecidableEq ι] {w bound pc N
       (bound : ℝ≥0∞) + ⨆ (y : Data ι r) (_ : ∃ peak, mid y peak),
         expectedStepsWithin w p N (.next ⟨pc + c.size, y⟩) := by
   obtain ⟨k, y, peak, hk, hy, hrun, _⟩ := h.runRand_pure hp
-  exact (Cslib.WordRAM.sum_toOuterMeasure_range_le_of_shift (k := k)
+  exact (Cslib.Probability.PMF.sum_toOuterMeasure_range_le_of_shift (k := k)
       (fun j => by rw [runRand_add, hrun, pure_bind]) N).trans
     (add_le_add (Nat.cast_le.mpr hk) (le_iSup₂_of_le (i := y) (j := ⟨peak, hy⟩) le_rfl))
 

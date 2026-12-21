@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.ClockedDist
 public import CslibFrontier.Probability.PMF.LoopExit
-import CslibFrontier.Computability.WordRAM.Randomized.Expected
+import CslibFrontier.Computability.Program.DistCodeExec
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -194,7 +194,7 @@ private def CodeExecDistLeaf (w : ℕ) (peakBound : ι → ℕ)
     μ = ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) ∧ T = 1)
 
 private theorem toDistCodeExec (h : CodeExecDist w c x peakBound T μ) :
-    Cslib.WordRAM.DistCodeExec (fun cond (u : Data ι r) => cond.Holds ⟨u.regs, fun _ => 0⟩)
+    Cslib.Program.DistCodeExec (fun cond (u : Data ι r) => cond.Holds ⟨u.regs, fun _ => 0⟩)
       (fun u => ∀ t, (u.addressSpaces t).frontier ≤ peakBound t)
       (CodeExecDistLeaf w peakBound) c x μ T := by
   induction h with
@@ -210,11 +210,11 @@ private theorem toDistCodeExec (h : CodeExecDist w c x peakBound T μ) :
     exact .loop_geometric I Q hp ih hB hinv hp_exit hfr hx
 
 private theorem codeControlLayout (w : ℕ) (p : Program σ B r) :
-    Cslib.WordRAM.CodeControlLayout (Op := Atom σ B r) (Cond := Cond r) (σ := Data ι r)
+    Cslib.Program.CodeControlLayout (Op := Atom σ B r) (Cond := Cond r) (σ := Data ι r)
       (fun cond u => cond.Holds ⟨u.regs, fun _ => 0⟩)
       (fun pc (c : Code σ B r) => Cslib.Program.Contains p pc (c.assemble pc))
       (fun pc₁ pc₂ u => stepRand w p (.next ⟨pc₁, u⟩) = pure (.next ⟨pc₂, u⟩)) :=
-  Cslib.WordRAM.CodeControlLayout.ofFlatMachine (flatMachine w σ B r)
+  Cslib.Program.CodeControlLayout.ofFlatMachine (flatMachine w σ B r)
     (fun cond (u : Data ι r) => cond.Holds ⟨u.regs, fun _ => 0⟩) p _
     (Code.assemble_eq_flatMachine w) (fun h => stepRand_jump h)
     (fun h hc => stepRand_branch_pos h hc) (fun h hc => stepRand_branch_neg h hc)
@@ -403,7 +403,7 @@ theorem loop_geometric_map {α : Type*} {g₁ : α → Prop}
       ((loopExit g₁ μ_b a).map e) ∧
     ∀ u ∈ (loopExit g₁ μ_b a).support, Inv u := by
   obtain ⟨I', Q', μ', T', hbody', hT', hinv', hp', hxt, hmap, hInv_out⟩ :=
-    Cslib.WordRAM.loopExit_lift_of_injOn
+    Cslib.Probability.PMF.loopExit_lift_of_injOn
       (cond := g₁) (cond' := fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩)
       (Body := fun u μ T => CodeExecDist w body u peakBound T μ)
       e Inv I Q he hc hp_pos hbody hinv hInv hp ha hia
