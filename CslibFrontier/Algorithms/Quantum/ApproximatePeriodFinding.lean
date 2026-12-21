@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.Quantum.PeriodFinding
 public import CslibFrontier.Algorithms.Quantum.PeriodRecovery
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.Real.Pi.Bounds
-import CslibFrontier.Foundations.Quantum.Bipartite
+import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
+import CslibFrontier.Foundations.Analysis.Fourier.GeomSumExp
 import CslibFrontier.Foundations.NumberTheory.TotientPrimeFactors
 
 /-!
@@ -68,105 +68,9 @@ public section
 namespace Cslib.Quantum
 
 open Complex Real Finset ZMod Cslib.NumberTheory.ContinuedFractionsAndNegPell
+  Cslib.ForMathlib.Complex
 
 variable {N : ℕ} [NeZero N] {S : Type*}
-
-/-- Jordan-type bound `sin x ≥ 2x / (3π)` on `[0, 3π/4]`. -/
-private theorem two_div_three_pi_mul_le_sin {x : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 3 * π / 4) :
-    2 / (3 * π) * x ≤ Real.sin x := by
-  rcases le_total x (π / 2) with h | h
-  · have := Real.mul_le_sin hx h
-    have hc : 2 / (3 * π) ≤ 2 / π :=
-      div_le_div_of_nonneg_left (by norm_num) Real.pi_pos (by linarith [Real.pi_pos])
-    nlinarith [mul_le_mul_of_nonneg_right hc hx]
-  · have h1 := Real.mul_le_sin (x := π - x) (by linarith) (by linarith)
-    rw [Real.sin_pi_sub] at h1
-    have hpi := Real.pi_pos
-    have : 2 / (3 * π) * x ≤ 2 / π * (π - x) := by
-      rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_le_div_iff₀ (by positivity) hpi]
-      nlinarith
-    linarith
-
-/-- A geometric sum of `B` unit roots whose total phase `2π B |t|` is at most `3π/2` has modulus
-at least `2B/(3π)`. -/
-private theorem le_norm_sum_exp (B : ℕ) (t : ℝ) (ht : B * |t| ≤ 3 / 4) :
-    2 / (3 * π) * B ≤ ‖∑ b ∈ range B, Complex.exp (2 * π * I * t) ^ b‖ := by
-  have hpi := Real.pi_pos
-  set z := Complex.exp (2 * π * I * t) with hz
-  rcases Nat.eq_zero_or_pos B with rfl | hB
-  · simp
-  by_cases ht0 : t = 0
-  · subst ht0
-    simp only [hz, Complex.ofReal_zero, mul_zero, Complex.exp_zero, one_pow, sum_const, card_range,
-      nsmul_eq_mul, mul_one, Complex.norm_natCast]
-    have : 2 / (3 * π) ≤ 1 := by
-      rw [div_le_one (by positivity)]; linarith [Real.pi_gt_three]
-    nlinarith [(Nat.cast_nonneg B : (0:ℝ) ≤ B)]
-  have hBpos : (0:ℝ) < B := by exact_mod_cast hB
-  have htlt : |t| < 1 := by
-    have : |t| ≤ 3/4 := by
-      calc |t| = 1 * |t| := by ring
-        _ ≤ B * |t| := by gcongr; exact_mod_cast hB
-        _ ≤ 3/4 := ht
-    linarith
-  have hexp : ∀ s : ℝ, Complex.exp (2 * π * I * s) = Complex.exp (I * ((2 * π * s : ℝ))) := by
-    intro s; congr 1; push_cast; ring
-  have hz1 : z ≠ 1 := by
-    intro h1
-    rw [hz, Complex.exp_eq_one_iff] at h1
-    obtain ⟨n, hn⟩ := h1
-    have : t = n := by
-      have := congrArg (fun w => w / (2 * π * I)) hn
-      field_simp at this
-      exact_mod_cast this
-    have hn0 : n ≠ 0 := by rintro rfl; exact ht0 (by simpa using this)
-    have : (1:ℝ) ≤ |t| := by rw [this]; exact_mod_cast Int.one_le_abs hn0
-    linarith
-  have hzB : z ^ B = Complex.exp (I * ((2 * π * (B * t) : ℝ))) := by
-    rw [hz, ← Complex.exp_natCast_mul]; congr 1; push_cast; ring
-  have hz' : z = Complex.exp (I * ((2 * π * t : ℝ))) := by rw [hz]; congr 1; push_cast; ring
-  rw [geom_sum_eq hz1, norm_div, hzB, hz', Complex.norm_exp_I_mul_ofReal_sub_one,
-    Complex.norm_exp_I_mul_ofReal_sub_one, Real.norm_eq_abs, Real.norm_eq_abs, abs_mul, abs_mul]
-  have hden_pos : 0 < |Real.sin (2 * π * t / 2)| := by
-    rw [abs_pos]
-    have : 2 * π * t / 2 = π * t := by ring
-    rw [this]
-    intro h0
-    rw [Real.sin_eq_zero_iff] at h0
-    obtain ⟨n, hn⟩ := h0
-    have : t = n := by field_simp at hn; linarith
-    have hn0 : n ≠ 0 := by rintro rfl; exact ht0 (by simpa using this)
-    have : (1:ℝ) ≤ |t| := by rw [this]; exact_mod_cast Int.one_le_abs hn0
-    linarith
-  have hden_le : |Real.sin (2 * π * t / 2)| ≤ π * |t| := by
-    calc |Real.sin (2 * π * t / 2)| ≤ |2 * π * t / 2| := Real.abs_sin_le_abs
-      _ = π * |t| := by rw [abs_div, abs_mul, abs_mul]; simp [abs_of_pos hpi]; ring
-  have hnum : 2 / (3 * π) * (π * B * |t|) ≤ |Real.sin (2 * π * (B * t) / 2)| := by
-    have harg : |2 * π * (B * t) / 2| = π * B * |t| := by
-      rw [abs_div, abs_mul, abs_mul, abs_mul]; simp [abs_of_pos hpi]; ring
-    have hle : π * B * |t| ≤ 3 * π / 4 := by nlinarith
-    have := two_div_three_pi_mul_le_sin (x := π * B * |t|) (by positivity) hle
-    rw [← harg] at this ⊢
-    rcases le_total 0 (2 * π * (B * t) / 2) with h | h
-    · rw [abs_of_nonneg h] at this ⊢; exact this.trans (le_abs_self _)
-    · rw [abs_of_nonpos h] at this ⊢
-      rw [Real.sin_neg] at this; exact this.trans (neg_le_abs _)
-  have h2 : (|(2:ℝ)| : ℝ) = 2 := abs_two
-  rw [h2, le_div_iff₀ (by positivity)]
-  have htpos : 0 < |t| := abs_pos.mpr ht0
-  calc 2 / (3 * π) * B * (2 * |Real.sin (2 * π * t / 2)|)
-      ≤ 2 / (3 * π) * B * (2 * (π * |t|)) := by gcongr
-    _ = 2 * (2 / (3 * π) * (π * B * |t|)) := by ring
-    _ ≤ 2 * |Real.sin (2 * π * (B * t) / 2)| := by gcongr
-
-variable {N : ℕ} [NeZero N] {S : Type*}
-
-private theorem sum_zmod_eq_sum_range {M : Type*} [AddCommMonoid M] (F : ZMod N → M) :
-    ∑ x : ZMod N, F x = ∑ v ∈ range N, F v := by
-  refine sum_nbij' (fun x => x.val) (fun v => (v : ZMod N)) (fun x _ => mem_range.mpr x.val_lt)
-    (fun _ _ => mem_univ _) (fun x _ => ZMod.natCast_zmod_val x)
-    (fun v hv => ZMod.val_natCast_of_lt (mem_range.mp hv))
-    (fun x _ => by rw [ZMod.natCast_zmod_val])
 
 omit [NeZero N] in
 /-- The numbers below `N` congruent to `x₁ < r` modulo `r` are `x₁ + b r` for `b < B`. -/
@@ -175,33 +79,33 @@ private theorem sum_range_modEq {M : Type*} [AddCommMonoid M] {r x₁ : ℕ} (hr
     ∑ v ∈ range N, (if v ≡ x₁ [MOD r] then g v else 0) =
       ∑ b ∈ range ((N - x₁ + r - 1) / r), g (x₁ + b * r) := by
   have hiff : ∀ b, x₁ + b * r < N ↔ b < (N - x₁ + r - 1) / r := fun b => by
-    rw [← Nat.add_one_le_iff (n := b), Nat.le_div_iff_mul_le hr, add_mul, one_mul]; omega
+    rw [← Nat.add_one_le_iff (n := b), Nat.le_div_iff_mul_le hr, add_mul, one_mul]
+    omega
+  have hdiv (v : ℕ) (hv : v ≡ x₁ [MOD r]) : x₁ + v / r * r = v := by
+    have hmod : v % r = x₁ := by rw [hv, Nat.mod_eq_of_lt hx₁]
+    have := Nat.mod_add_div v r
+    rw [mul_comm] at this
+    omega
   rw [← sum_filter]
   refine sum_nbij' (fun v => v / r) (fun b => x₁ + b * r) ?_ ?_ ?_ ?_ ?_
   · intro v hv
     simp only [mem_filter, mem_range] at hv
-    rw [mem_range, ← hiff]
-    have : v % r = x₁ := by rw [hv.2, Nat.mod_eq_of_lt hx₁]
-    have := Nat.mod_add_div v r
-    rw [mul_comm] at this; omega
+    rw [mem_range, ← hiff, hdiv v hv.2]
+    exact hv.1
   · intro b hb
     simp only [mem_filter, mem_range]
     refine ⟨(hiff b).mpr (mem_range.mp hb), ?_⟩
     simp [Nat.ModEq, Nat.add_mul_mod_self_right]
   · intro v hv
-    simp only [mem_filter, mem_range] at hv
-    have : v % r = x₁ := by rw [hv.2, Nat.mod_eq_of_lt hx₁]
-    have := Nat.mod_add_div v r
-    rw [mul_comm] at this; omega
+    exact hdiv v (mem_filter.mp hv).2
   · intro b _
     rw [Nat.add_mul_div_right _ _ hr, Nat.div_eq_of_lt hx₁, zero_add]
   · intro v hv
-    simp only [mem_filter, mem_range] at hv
-    have h1 : v % r = x₁ := by rw [hv.2, Nat.mod_eq_of_lt hx₁]
-    have := Nat.mod_add_div v r
-    congr 1; rw [mul_comm] at this; omega
+    rw [hdiv v (mem_filter.mp hv).2]
 
-
+/-- **The amplitude bound**: if `2r ≤ N` and `y` is within `r / 2` of a multiple `c N` of `N`
+divided by `r` (`2 |r y - c N| ≤ r`), the amplitude of `|y, f x₀⟩` after the Fourier transform is
+at least `1 / (3π r)`. -/
 theorem norm_periodState_apply_ge [Fintype S] [DecidableEq S] {f : ZMod N → S} {r : ℕ}
     (hr : 0 < r) (h2r : 2 * r ≤ N) (hf : ∀ x x', f x = f x' ↔ x.val ≡ x'.val [MOD r])
     (x₀ y : ZMod N) {c : ℤ} (hc : 2 * |(r : ℤ) * y.val - c * N| ≤ r) :
@@ -215,12 +119,14 @@ theorem norm_periodState_apply_ge [Fintype S] [DecidableEq S] {f : ZMod N → S}
   have hBr_ge : N - x₁ ≤ B * r := by
     have := Nat.lt_mul_div_succ (N - x₁ + r - 1) hr
     rw [← hB] at this
-    have : N - x₁ + r - 1 < B * r + r := by rw [mul_comm]; nlinarith [this]
+    have : N - x₁ + r - 1 < B * r + r := by
+      rw [mul_comm]
+      nlinarith [this]
     omega
   -- the period class of `x₀` is `x₁ + b r`, `b < B`
   have hsum : (∑ x : ZMod N, if f x = f x₀ then stdAddChar (x * y) else 0) =
       stdAddChar ((x₁ : ZMod N) * y) * ∑ b ∈ range B, (stdAddChar ((δ : ℤ) : ZMod N)) ^ b := by
-    rw [sum_zmod_eq_sum_range]
+    rw [← ZMod.sum_range_natCast]
     have hcond : ∀ v ∈ range N, (f (v : ZMod N) = f x₀ ↔ v ≡ x₁ [MOD r]) := by
       intro v hv
       rw [hf, ZMod.val_natCast_of_lt (mem_range.mp hv)]
@@ -229,13 +135,20 @@ theorem norm_periodState_apply_ge [Fintype S] [DecidableEq S] {f : ZMod N → S}
       sum_range_modEq hr hx₁ hx₁N, mul_sum]
     refine sum_congr rfl fun b _ => ?_
     have hry : (r : ZMod N) * y = ((δ : ℤ) : ZMod N) := by
-      rw [hδ]; push_cast; rw [ZMod.natCast_self, mul_zero, sub_zero, ZMod.natCast_zmod_val]
+      rw [hδ]
+      push_cast
+      rw [ZMod.natCast_self, mul_zero, sub_zero, ZMod.natCast_zmod_val]
     rw [← AddChar.map_nsmul_eq_pow, ← AddChar.map_add_eq_mul, ← hry, nsmul_eq_mul]
-    congr 1; push_cast; ring
+    congr 1
+    push_cast
+    ring
   rw [periodState_apply, hsum, norm_mul, norm_mul, stdAddChar_apply, Circle.norm_coe, one_mul,
     norm_inv, Complex.norm_natCast]
   have hw : stdAddChar ((δ : ℤ) : ZMod N) = Complex.exp (2 * π * I * ((δ / N : ℝ) : ℂ)) := by
-    rw [ZMod.stdAddChar_coe]; congr 1; push_cast; ring
+    rw [ZMod.stdAddChar_coe]
+    congr 1
+    push_cast
+    ring
   rw [hw]
   have hNpos : (0 : ℝ) < N := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne N)
   have hrpos : (0 : ℝ) < r := by exact_mod_cast hr
@@ -250,7 +163,7 @@ theorem norm_periodState_apply_ge [Fintype S] [DecidableEq S] {f : ZMod N → S}
   have hBt : (B : ℝ) * |(δ / N : ℝ)| ≤ 3 / 4 := by
     rw [abs_div, abs_of_pos hNpos, mul_div_assoc', div_le_iff₀ hNpos]
     nlinarith [abs_nonneg (δ : ℝ), (Nat.cast_nonneg B : (0:ℝ) ≤ B)]
-  have key := le_norm_sum_exp B (δ / N) hBt
+  have key := le_norm_geom_sum_exp B (δ / N) hBt
   have hpi := Real.pi_pos
   calc (3 * π * r)⁻¹ ≤ (N : ℝ)⁻¹ * (2 / (3 * π) * B) := by
         rw [inv_le_iff_one_le_mul₀ (by positivity)]
@@ -357,8 +270,8 @@ measured `y / N` ([Shor][Shor1997], §5). -/
 theorem le_periodFindingOutcome_convergent [Fintype S] [DecidableEq S] {f : ZMod N → S} {r : ℕ}
     (hr : 0 < r) (hrN : r ^ 2 < N) (hf : ∀ x x', f x = f x' ↔ x.val ≡ x'.val [MOD r]) :
     ENNReal.ofReal (Nat.totient r / (9 * π ^ 2 * r)) ≤ (periodFindingOutcome f).toOuterMeasure
-      {y | ∃ k ≤ (ratCF (((y.val : ℤ) : ℚ) / N)).2.length,
-        cfConvDen (ratCF (((y.val : ℤ) : ℚ) / N)).1 (ratCF (((y.val : ℤ) : ℚ) / N)).2 k = r} := by
+      {y | ∃ k ≤ (ratCF ((y.val : ℚ) / N)).2.length,
+        cfConvDen (ratCF ((y.val : ℚ) / N)).1 (ratCF ((y.val : ℚ) / N)).2 k = r} := by
   have h2r : 2 * r ≤ N := by
     rcases Nat.lt_or_ge r 2 with h | h
     · interval_cases r; omega
@@ -377,6 +290,7 @@ theorem le_periodFindingOutcome_convergent [Fintype S] [DecidableEq S] {f : ZMod
       hmul]
     linarith
   obtain ⟨k, hk, -, hden⟩ := exists_convergent_eq_of_abs_sub_le hr hcop hrN hclose
+  rw [Int.cast_natCast] at hk hden
   exact ⟨k, hk, hden⟩
 
 /-- **Approximate period finding** with Shor's `Ω(1 / log log r)` success probability
@@ -388,8 +302,8 @@ theorem le_periodFindingOutcome_convergent_log_log [Fintype S] [DecidableEq S]
     (hf : ∀ x x', f x = f x' ↔ x.val ≡ x'.val [MOD r]) :
     ENNReal.ofReal (36 * π ^ 2 * Real.log (Real.log r))⁻¹ ≤
       (periodFindingOutcome f).toOuterMeasure
-        {y | ∃ k ≤ (ratCF (((y.val : ℤ) : ℚ) / N)).2.length,
-          cfConvDen (ratCF (((y.val : ℤ) : ℚ) / N)).1 (ratCF (((y.val : ℤ) : ℚ) / N)).2 k = r} := by
+        {y | ∃ k ≤ (ratCF ((y.val : ℚ) / N)).2.length,
+          cfConvDen (ratCF ((y.val : ℚ) / N)).1 (ratCF ((y.val : ℚ) / N)).2 k = r} := by
   refine le_trans (ENNReal.ofReal_le_ofReal ?_)
     (le_periodFindingOutcome_convergent (by omega) hrN hf)
   have hrpos : (0 : ℝ) < r := by exact_mod_cast (by omega : 0 < r)
