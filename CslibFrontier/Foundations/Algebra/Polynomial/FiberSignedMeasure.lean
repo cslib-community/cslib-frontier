@@ -27,8 +27,10 @@ engine from Sections 3.1 and 4 (pp. 12–13 & 22–26) of Ball, Podolskii, and P
   carry weights `carryWeights`, sign linear forms `signLinearForm` (Equations (6) & (35)),
   level-set signed measures `levelMeasure` (Equation (36)), polynomial dependence on the level
   residue (**Lemma 18**, Equation (37)), finite-difference correlation measures
-  `rationalCorrelationMeasure` (**Proposition 16**), the prime-counting lower bound (**Lemma 19**),
-  and the prime-modulus **Correlation Lemma** (**Lemma 5**, Equations (5) & (7)–(8)).
+  `rationalCorrelationMeasure` (**Proposition 16**), and the prime-modulus **Correlation Lemma**
+  (**Lemma 5**, Equations (5) & (7)–(8)), reusing
+  `Cslib.ForMathlib.NumberTheory.card_primesLE_two_pow_ge` (**Lemma 19**) from
+  `CslibFrontier.Foundations.NumberTheory.PrimeCounting`.
 
 ## References
 

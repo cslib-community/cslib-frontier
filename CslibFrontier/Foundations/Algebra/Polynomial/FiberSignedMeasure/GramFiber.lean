@@ -22,20 +22,21 @@ Formalizes Steps 1 and 2 (Sections 4.1–4.2, Equations (30)–(34), and Lemma 1
 Podolskii, and Prior [BallPodolskiiPrior2026], following their presentation of Sherstov's random
 subset-sum fiber construction.
 
-For `b ≥ 64`, `d = b / 64`, `M = 2 ^ (d + 1)`, and `a = 2 ^ b / M`, choosing weights
+For `b : ℕ`, `d = b / 64`, `M = 2 ^ (d + 1)`, and `a = 2 ^ b / M`, choosing weights
 `ω : Fin b → ZMod M` partitions the Boolean cube `{0, 1} ^ b` into `M` residue fibers
 `F_r = {X : ω · X = r (mod M)}`. On each fiber, the character matrix `V_r` with rows indexed by
-subsets `I ⊆ Fin b` of size at most `d` has Gram matrix `G_r = V_r * V_rᵀ`. Averaging the total
-squared Frobenius deviation `∑_r ‖G_r - a * I‖_F ^ 2` over all `ω` yields an exact algebraic
-identity equal to `H ^ 2 * (1 - 1 / M) * 2 ^ b < a ^ 2` (Lemma 17, Equation (32)), ensuring the
-existence of weights `ω` for which every `G_r` is invertible over `ℚ` and `ℤ`.
+subsets `I ⊆ Fin b` of size at most `d` has Gram matrix `G_r = V_r * V_rᵀ`. In the paper regime
+`b ≥ 64` (`d ≥ 1`), averaging the total squared Frobenius deviation `∑_r ‖G_r - a * I‖_F ^ 2` over
+all `ω` yields an exact algebraic identity equal to `H ^ 2 * (1 - 1 / M) * 2 ^ b < a ^ 2`
+(Lemma 17, Equation (32)), ensuring the existence of weights `ω` for which every `G_r` is
+invertible over `ℚ` and `ℤ`.
 
 Applying Hadamard's determinant inequality (`Matrix.norm_det_sq_le_card_pow_mul_of_norm_le`) yields
 both the exact integer product bound `∏_r |det G_r| ≤ 2 ^ (2 ^ b)` and the base-2 logarithm sum
-bound `∑_r log₂ |det G_r| ≤ 2 ^ b` (Equation (30)). On every invertible fiber, the rational signed
-measure `σ_r = V_rᵀ * G_r⁻¹ * e_∅` agrees with the uniform distribution on `{0, 1} ^ b` on all
-functions in `Cslib.BitString.lowDegree ℚ (Fin b) d` (Equations (33)–(34)), with every weight an
-integer multiple of `(det G_r)⁻¹`.
+bound `∑_r log₂ |det G_r| ≤ 2 ^ b` (Equation (30)) for all `b : ℕ`. On every invertible fiber, the
+rational signed measure `σ_r = V_rᵀ * G_r⁻¹ * e_∅` agrees with the uniform distribution on
+`{0, 1} ^ b` on all functions in `Cslib.BitString.lowDegree ℚ (Fin b) d` (Equations (33)–(34)),
+with every weight an integer multiple of `(det G_r)⁻¹`.
 
 ## Main definitions
 
@@ -147,37 +148,44 @@ theorem card_smallSubsets_le_real (b d : ℕ) :
       _ = (4 : ℝ) ^ b * (5 / 4 : ℝ) ^ b := by rw [← mul_pow]; norm_num
       _ ≤ (4 : ℝ) ^ d * (5 / 4 : ℝ) ^ b := mul_le_mul_of_nonneg_right h4 (by positivity)
 
-/-- **Equation (31) (exact integer bound)**: for `b ≥ 64` and `d = b / 64`,
+/-- **Equation (31) (exact integer bound)**: for every `b : ℕ` and `d = b / 64`,
 `#(smallSubsets b d) ≤ 2 ^ (3 * b / 8)`. -/
-theorem card_smallSubsets_le_two_pow {b : ℕ} (hb : 64 ≤ b) :
+theorem card_smallSubsets_le_two_pow (b : ℕ) :
     #(smallSubsets b (b / 64)) ≤ 2 ^ (3 * b / 8) := by
-  set d := b / 64
-  have hbase : #(smallSubsets b d) * 2 ^ (2 * (b - d)) ≤ 5 ^ b := by
-    simpa only [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul] using
-      card_smallSubsets_mul_four_pow_le b d
-  have h5_64 : (5 : ℕ) ^ 64 ≤ 2 ^ 149 := by norm_num
-  have hpow64 : #(smallSubsets b d) ^ 64 * 2 ^ (126 * b) ≤ 2 ^ (149 * b) := by
-    have hexp : 126 * b ≤ 2 * (b - d) * 64 := by omega
-    calc #(smallSubsets b d) ^ 64 * 2 ^ (126 * b)
-        ≤ #(smallSubsets b d) ^ 64 * 2 ^ (2 * (b - d) * 64) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hexp)
-      _ = (#(smallSubsets b d) * 2 ^ (2 * (b - d))) ^ 64 := by
-          rw [mul_pow, ← pow_mul]
-      _ ≤ (5 ^ b) ^ 64 := Nat.pow_le_pow_left hbase 64
-      _ = (5 ^ 64) ^ b := by rw [← pow_mul, mul_comm, pow_mul]
-      _ ≤ (2 ^ 149) ^ b := Nat.pow_le_pow_left h5_64 b
-      _ = 2 ^ (149 * b) := by rw [← pow_mul]
-  have h23 : #(smallSubsets b d) ^ 64 ≤ 2 ^ (23 * b) := by
-    refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (by decide : 0 < 2) (n := 126 * b))
-    calc #(smallSubsets b d) ^ 64 * 2 ^ (126 * b)
-        ≤ 2 ^ (149 * b) := hpow64
-      _ = 2 ^ (23 * b) * 2 ^ (126 * b) := by rw [← pow_add]; congr 1; omega
-  have hle64 : #(smallSubsets b d) ^ 64 ≤ (2 ^ (3 * b / 8)) ^ 64 := by
-    rw [← pow_mul]
-    exact h23.trans (Nat.pow_le_pow_right (by decide) (by omega))
-  by_contra hgt
-  have hlt : 2 ^ (3 * b / 8) < #(smallSubsets b d) := Nat.lt_of_not_ge hgt
-  exact absurd (Nat.pow_lt_pow_left hlt (by decide : 64 ≠ 0)) (not_lt.mpr hle64)
+  by_cases hb : 64 ≤ b
+  · set d := b / 64
+    have hbase : #(smallSubsets b d) * 2 ^ (2 * (b - d)) ≤ 5 ^ b := by
+      simpa only [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul] using
+        card_smallSubsets_mul_four_pow_le b d
+    have h5_64 : (5 : ℕ) ^ 64 ≤ 2 ^ 149 := by norm_num
+    have hpow64 : #(smallSubsets b d) ^ 64 * 2 ^ (126 * b) ≤ 2 ^ (149 * b) := by
+      have hexp : 126 * b ≤ 2 * (b - d) * 64 := by omega
+      calc #(smallSubsets b d) ^ 64 * 2 ^ (126 * b)
+          ≤ #(smallSubsets b d) ^ 64 * 2 ^ (2 * (b - d) * 64) :=
+            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hexp)
+        _ = (#(smallSubsets b d) * 2 ^ (2 * (b - d))) ^ 64 := by
+            rw [mul_pow, ← pow_mul]
+        _ ≤ (5 ^ b) ^ 64 := Nat.pow_le_pow_left hbase 64
+        _ = (5 ^ 64) ^ b := by rw [← pow_mul, mul_comm, pow_mul]
+        _ ≤ (2 ^ 149) ^ b := Nat.pow_le_pow_left h5_64 b
+        _ = 2 ^ (149 * b) := by rw [← pow_mul]
+    have h23 : #(smallSubsets b d) ^ 64 ≤ 2 ^ (23 * b) := by
+      refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (by decide : 0 < 2) (n := 126 * b))
+      calc #(smallSubsets b d) ^ 64 * 2 ^ (126 * b)
+          ≤ 2 ^ (149 * b) := hpow64
+        _ = 2 ^ (23 * b) * 2 ^ (126 * b) := by rw [← pow_add]; congr 1; omega
+    have hle64 : #(smallSubsets b d) ^ 64 ≤ (2 ^ (3 * b / 8)) ^ 64 := by
+      rw [← pow_mul]
+      exact h23.trans (Nat.pow_le_pow_right (by decide) (by omega))
+    by_contra hgt
+    have hlt : 2 ^ (3 * b / 8) < #(smallSubsets b d) := Nat.lt_of_not_ge hgt
+    exact absurd (Nat.pow_lt_pow_left hlt (by decide : 64 ≠ 0)) (not_lt.mpr hle64)
+  · have hd0 : b / 64 = 0 := Nat.div_eq_of_lt (by omega)
+    have hsing : smallSubsets b (b / 64) = {∅} := by
+      ext I
+      simp [smallSubsets, hd0]
+    rw [hsing, Finset.card_singleton]
+    exact Nat.one_le_two_pow
 
 end SmallSubsets
 
@@ -481,7 +489,7 @@ theorem sum_gram_dev_sq_eq {b d M a : ℕ} [NeZero M] (hMa : M * a = 2 ^ b) :
 `H ^ 2 * M ^ 2 < 2 ^ b`. -/
 private theorem card_smallSubsets_sq_mul_M_sq_lt {b : ℕ} (hb : 64 ≤ b) :
     #(smallSubsets b (b / 64)) ^ 2 * (2 ^ (b / 64 + 1)) ^ 2 < 2 ^ b := by
-  have hH := card_smallSubsets_le_two_pow hb
+  have hH := card_smallSubsets_le_two_pow b
   calc #(smallSubsets b (b / 64)) ^ 2 * (2 ^ (b / 64 + 1)) ^ 2
       ≤ (2 ^ (3 * b / 8)) ^ 2 * (2 ^ (b / 64 + 1)) ^ 2 :=
         Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hH 2)
@@ -558,7 +566,9 @@ private theorem avg_frobenius_dev_sq_lt_of_bound {b d M a : ℕ} [NeZero M] (hb 
 
 /-- **Lemma 17 (Equation (32), real expectation form)**: for `b ≥ 64`, `d = fiberDeg b`,
 `M = fiberMod b`, and `a = 2 ^ (b - (d + 1))`, the uniform expectation over `ω : Fin b → ZMod M`
-of `∑_r ‖G_r - a I‖_F ^ 2` is strictly less than `a ^ 2`. -/
+of `∑_r ‖G_r - a I‖_F ^ 2` is strictly less than `a ^ 2`.
+(While the strict inequality already holds for `2 ≤ b` with `fiberDeg b = 0` below `64`, the
+paper's `64 ≤ b` threshold is retained here to match the `fiberDeg b ≥ 1` regime of Lemma 17.) -/
 theorem avg_frobenius_dev_sq_lt {b : ℕ} (hb : 64 ≤ b) :
     let a : ℕ := 2 ^ (b - (fiberDeg b + 1))
     ((fiberMod b : ℝ) ^ b)⁻¹ *
@@ -660,7 +670,10 @@ private theorem exists_zmodWeights_det_ne_zero_of_bound {b d M a : ℕ} [NeZero 
 
 /-- **Lemma 17 (existence of invertible-fiber weights)**: for `b ≥ 64`, `d = fiberDeg b`,
 `M = fiberMod b`, there exists a weight vector `ω : Fin b → Fin M` such that the fiber Gram
-matrix `G_r` is invertible (`det ≠ 0`) for every residue `r : ZMod M`. -/
+matrix `G_r` is invertible (`det ≠ 0`) for every residue `r : ZMod M`.
+(Invertible-fiber weights already exist for `1 ≤ b` where `fiberDeg b = 0` gives `1 × 1`
+nonempty fibers; the `64 ≤ b` threshold matches the paper's `fiberDeg b ≥ 1` regime of Lemma 17
+and Proposition 16.) -/
 theorem exists_weights_fiberGramMatrix_det_ne_zero {b : ℕ} (hb : 64 ≤ b) :
     ∃ ω : Fin b → Fin (fiberMod b),
       ∀ r : ZMod (fiberMod b),
@@ -749,39 +762,78 @@ private theorem two_mul_le_two_pow_half {b : ℕ} (hb : 10 ≤ b) : 2 * b ≤ 2 
         norm_num
   exact (by omega : 2 * b ≤ 4 * (b / 2) + 2).trans (haux (b / 2) (by omega))
 
-/-- **Equation (30) (integer product form)**: for `b ≥ 64`, `d = fiberDeg b`, `M = fiberMod b`,
+/-- When `d = 0`, the fiber Gram matrix is `1 × 1` with determinant `#(fiber M ω r)`. -/
+private theorem det_fiberGramMatrix_of_deg_zero {b d M : ℕ} (hd : d = 0)
+    (ω : Fin b → ZMod M) (r : ZMod M) :
+    (fiberGramMatrix ℤ ω r (d := d)).det = (#(fiber M ω r) : ℤ) := by
+  subst hd
+  let _ : Unique {I : Finset (Fin b) // #I ≤ 0} :=
+    { default := ⟨∅, by simp⟩
+      uniq := fun ⟨I, hI⟩ => Subtype.ext (Finset.card_eq_zero.mp (Nat.le_zero.mp hI)) }
+  rw [Matrix.det_unique, fiberGramMatrix_apply]
+  simp
+
+/-- **Equation (30) (integer product form)**: for every `b : ℕ`, `d = fiberDeg b`, `M = fiberMod b`,
 and any weight vector `ω : Fin b → ZMod M`, `∏ r : ZMod M, |(det G_r)| ≤ 2 ^ (2 ^ b)`. -/
-theorem prod_natAbs_det_fiberGramMatrix_le {b : ℕ} (hb : 64 ≤ b)
+theorem prod_natAbs_det_fiberGramMatrix_le {b : ℕ}
     (ω : Fin b → ZMod (fiberMod b)) :
     ∏ r : ZMod (fiberMod b),
       (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs ≤ 2 ^ (2 ^ b) := by
-  have hprod :
-      ∏ r : ZMod (fiberMod b), (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs ≤
-        2 ^ (2 * b * fiberMod b * #(smallSubsets b (fiberDeg b))) := by
-    calc ∏ r : ZMod (fiberMod b), (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs
-        ≤ ∏ _r : ZMod (fiberMod b), 2 ^ (2 * b * #(smallSubsets b (fiberDeg b))) :=
-          Finset.prod_le_prod (fun r _ => natAbs_det_fiberGramMatrix_le ω r)
-      _ = (2 ^ (2 * b * #(smallSubsets b (fiberDeg b)))) ^ (fiberMod b) := by
-          rw [Finset.prod_const, Finset.card_univ, ZMod.card]
-      _ = 2 ^ (2 * b * fiberMod b * #(smallSubsets b (fiberDeg b))) := by
-          rw [← pow_mul, show 2 * b * #(smallSubsets b (fiberDeg b)) * fiberMod b =
-            2 * b * fiberMod b * #(smallSubsets b (fiberDeg b)) by ring]
-  have hexp : 2 * b * fiberMod b * #(smallSubsets b (fiberDeg b)) ≤ 2 ^ b := by
-    have h2b : 2 * b ≤ 2 ^ (b / 2) := two_mul_le_two_pow_half (by omega)
-    have hH : #(smallSubsets b (fiberDeg b)) ≤ 2 ^ (3 * b / 8) :=
-      card_smallSubsets_le_two_pow hb
-    calc 2 * b * fiberMod b * #(smallSubsets b (fiberDeg b))
-        ≤ 2 ^ (b / 2) * 2 ^ (fiberDeg b + 1) * 2 ^ (3 * b / 8) := by
-          unfold fiberMod
-          exact Nat.mul_le_mul (Nat.mul_le_mul_right _ h2b) hH
-      _ = 2 ^ (b / 2 + (fiberDeg b + 1) + 3 * b / 8) := by rw [← pow_add, ← pow_add]
-      _ ≤ 2 ^ b := Nat.pow_le_pow_right (by decide) (by rw [fiberDeg_eq]; omega)
-  exact hprod.trans (Nat.pow_le_pow_right (by decide) hexp)
+  by_cases hb : 64 ≤ b
+  · have hprod :
+        ∏ r : ZMod (fiberMod b), (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs ≤
+          2 ^ (2 * b * fiberMod b * #(smallSubsets b (fiberDeg b))) := by
+      calc ∏ r : ZMod (fiberMod b), (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs
+          ≤ ∏ _r : ZMod (fiberMod b), 2 ^ (2 * b * #(smallSubsets b (fiberDeg b))) :=
+            Finset.prod_le_prod (fun r _ => natAbs_det_fiberGramMatrix_le ω r)
+        _ = (2 ^ (2 * b * #(smallSubsets b (fiberDeg b)))) ^ (fiberMod b) := by
+            rw [Finset.prod_const, Finset.card_univ, ZMod.card]
+        _ = 2 ^ (2 * b * fiberMod b * #(smallSubsets b (fiberDeg b))) := by
+            rw [← pow_mul, show 2 * b * #(smallSubsets b (fiberDeg b)) * fiberMod b =
+              2 * b * fiberMod b * #(smallSubsets b (fiberDeg b)) by ring]
+    have hexp : 2 * b * fiberMod b * #(smallSubsets b (fiberDeg b)) ≤ 2 ^ b := by
+      have h2b : 2 * b ≤ 2 ^ (b / 2) := two_mul_le_two_pow_half (by omega)
+      have hH : #(smallSubsets b (fiberDeg b)) ≤ 2 ^ (3 * b / 8) :=
+        card_smallSubsets_le_two_pow b
+      calc 2 * b * fiberMod b * #(smallSubsets b (fiberDeg b))
+          ≤ 2 ^ (b / 2) * 2 ^ (fiberDeg b + 1) * 2 ^ (3 * b / 8) := by
+            unfold fiberMod
+            exact Nat.mul_le_mul (Nat.mul_le_mul_right _ h2b) hH
+        _ = 2 ^ (b / 2 + (fiberDeg b + 1) + 3 * b / 8) := by rw [← pow_add, ← pow_add]
+        _ ≤ 2 ^ b := Nat.pow_le_pow_right (by decide) (by rw [fiberDeg_eq]; omega)
+    exact hprod.trans (Nat.pow_le_pow_right (by decide) hexp)
+  · have hd0 : fiberDeg b = 0 := Nat.div_eq_of_lt (by omega)
+    have hM2 : fiberMod b = 2 := by simp [fiberMod, hd0]
+    have hdet : ∀ r : ZMod (fiberMod b),
+        (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs = #(fiber (fiberMod b) ω r) :=
+      fun r => by rw [det_fiberGramMatrix_of_deg_zero hd0 ω r, Int.natAbs_natCast]
+    simp_rw [hdet]
+    rcases Nat.eq_zero_or_pos b with rfl | hbpos
+    · have hempty : #(fiber (fiberMod 0) ω 1) = 0 := by
+        rw [Finset.card_eq_zero, fiber, Finset.filter_eq_empty_iff]
+        intro X _
+        have hdot : dotMod (fiberMod 0) ω X = 0 := by simp [dotMod]
+        rw [hdot]
+        exact (by decide : (0 : ZMod (fiberMod 0)) ≠ 1)
+      rw [Finset.prod_eq_zero (Finset.mem_univ (1 : ZMod (fiberMod 0))) hempty]
+      exact Nat.zero_le _
+    · have h2b : ∀ m : ℕ, 1 ≤ m → 2 * m ≤ 2 ^ m := fun m hm => by
+        induction m, hm using Nat.le_induction with
+        | base => decide
+        | succ k hk ih =>
+          have h2 : 2 ≤ 2 ^ k := by simpa using Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
+          rw [pow_succ]; omega
+      calc ∏ r : ZMod (fiberMod b), #(fiber (fiberMod b) ω r)
+          ≤ ∏ _r : ZMod (fiberMod b), 2 ^ b := Finset.prod_le_prod fun r _ =>
+            (Finset.card_le_univ _).trans_eq (by simp)
+        _ = (2 ^ b) ^ fiberMod b := by rw [Finset.prod_const, Finset.card_univ, ZMod.card]
+        _ = 2 ^ (2 * b) := by rw [hM2, ← pow_mul, mul_comm]
+        _ ≤ 2 ^ (2 ^ b) := Nat.pow_le_pow_right (by decide) (h2b b hbpos)
 
-/-- **Equation (30) (base-2 logarithm sum form)**: for `b ≥ 64`, `d = fiberDeg b`, `M = fiberMod b`,
-and any weight vector `ω : Fin b → ZMod M` with all fiber Gram matrices invertible,
-`∑ r : ZMod M, Real.logb 2 |(det G_r : ℝ)| ≤ (2 : ℝ) ^ b`. -/
-theorem sum_logb_abs_det_fiberGramMatrix_le {b : ℕ} (hb : 64 ≤ b)
+/-- **Equation (30) (base-2 logarithm sum form)**: for every `b : ℕ`, `d = fiberDeg b`,
+`M = fiberMod b`, and any weight vector `ω : Fin b → ZMod M` with all fiber Gram matrices
+invertible, `∑ r : ZMod M, Real.logb 2 |(det G_r : ℝ)| ≤ (2 : ℝ) ^ b`. -/
+theorem sum_logb_abs_det_fiberGramMatrix_le {b : ℕ}
     (ω : Fin b → ZMod (fiberMod b))
     (hinv : ∀ r : ZMod (fiberMod b), (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det ≠ 0) :
     ∑ r : ZMod (fiberMod b),
@@ -802,7 +854,7 @@ theorem sum_logb_abs_det_fiberGramMatrix_le {b : ℕ} (hb : 64 ≤ b)
     have hnat : ((∏ r : ZMod (fiberMod b),
         (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs : ℕ) : ℝ) ≤
         ((2 ^ (2 ^ b) : ℕ) : ℝ) := by
-      exact_mod_cast prod_natAbs_det_fiberGramMatrix_le hb ω
+      exact_mod_cast prod_natAbs_det_fiberGramMatrix_le ω
     have hlhs : ((∏ r : ZMod (fiberMod b),
         (fiberGramMatrix ℤ ω r (d := fiberDeg b)).det.natAbs : ℕ) : ℝ) =
         ∏ r : ZMod (fiberMod b), |((fiberGramMatrix ℤ ω r (d := fiberDeg b)).det : ℝ)| := by
@@ -829,7 +881,7 @@ end FiberGram
 section SignedMeasure
 
 /-- Indicator vector `e_∅` on `{I : Finset (Fin b) // #I ≤ d}`. -/
-def emptyIndicator (R : Type*) [Zero R] [One R] (b d : ℕ) :
+private def emptyIndicator (R : Type*) [Zero R] [One R] (b d : ℕ) :
     {I : Finset (Fin b) // #I ≤ d} → R :=
   fun I => if I.val = ∅ then 1 else 0
 
@@ -839,7 +891,8 @@ noncomputable def fiberSignedMeasure {b d M : ℕ} (ω : Fin b → ZMod M) (r : 
     (X : Fin b → Bool) : ℚ :=
   if hX : X ∈ fiber M ω r then
     ((fiberCharMatrix ℚ ω r (d := d))ᵀ *ᵥ
-      ((fiberGramMatrix ℚ ω r (d := d))⁻¹ *ᵥ emptyIndicator ℚ b d)) ⟨X, hX⟩
+      ((fiberGramMatrix ℚ ω r (d := d))⁻¹ *ᵥ
+        fun I : {I : Finset (Fin b) // #I ≤ d} => if I.val = ∅ then (1 : ℚ) else 0)) ⟨X, hX⟩
   else 0
 
 /-- `fiberSignedMeasure ω r` is supported inside `fiber M ω r`. -/
@@ -871,6 +924,7 @@ theorem sum_fiberSignedMeasure_mul_chi {b d M : ℕ} (ω : Fin b → ZMod M) (r 
     rw [← Finset.sum_coe_sort (fiber M ω r)]
     refine Finset.sum_congr rfl fun X _ => ?_
     simp only [fiberSignedMeasure, X.property, dite_true, fiberCharMatrix, mul_comm]
+    rfl
   rw [hsum_fib]
   have hmv :
       ∑ X : {X : Fin b → Bool // X ∈ fiber M ω r},
@@ -972,6 +1026,7 @@ theorem exists_int_fiberSignedMeasure_eq_div_det {b d M : ℕ} (ω : Fin b → Z
         (fiberGramMatrix ℚ ω r (d := d)).adjugate I I' := by
       simpa using congrFun (congrFun hmap_adj I) I'
     rw [h2, congrFun hmap_e I']
+    rfl
   · exact ⟨0, by rw [fiberSignedMeasure_eq_zero_of_notMem ω r hX, Int.cast_zero, zero_div]⟩
 
 end SignedMeasure
@@ -1012,10 +1067,22 @@ private example :
   obtain ⟨ω, hdet⟩ := exists_weights_fiberGramMatrix_det_ne_zero hb
   let ωZ : Fin 64 → ZMod (fiberMod 64) := fun i => ((ω i).val : ZMod (fiberMod 64))
   refine ⟨card_smallSubsets_le_real 64 (fiberDeg 64),
-    card_smallSubsets_le_two_pow hb, avg_frobenius_dev_sq_lt hb, ω, hdet,
-    prod_natAbs_det_fiberGramMatrix_le hb ωZ, sum_logb_abs_det_fiberGramMatrix_le hb ωZ hdet,
+    card_smallSubsets_le_two_pow 64, avg_frobenius_dev_sq_lt hb, ω, hdet,
+    prod_natAbs_det_fiberGramMatrix_le ωZ, sum_logb_abs_det_fiberGramMatrix_le ωZ hdet,
     sum_fiberSignedMeasure ωZ 0 (hdet 0),
     fun P hP => sum_fiberSignedMeasure_mul_eq_avg ωZ 0 (hdet 0) hP⟩
+
+-- Boundary witnesses for `b < 64` (`b = 0` and `b = 1`) where `card_smallSubsets_le_two_pow` and
+-- `prod_natAbs_det_fiberGramMatrix_le` hold unconditionally without `64 ≤ b`.
+private example (ω₀ : Fin 0 → ZMod (fiberMod 0)) (ω₁ : Fin 1 → ZMod (fiberMod 1)) :
+    #(smallSubsets 0 (0 / 64)) ≤ 2 ^ (3 * 0 / 8) ∧
+      #(smallSubsets 1 (1 / 64)) ≤ 2 ^ (3 * 1 / 8) ∧
+      (∏ r : ZMod (fiberMod 0),
+        (fiberGramMatrix ℤ ω₀ r (d := fiberDeg 0)).det.natAbs ≤ 2 ^ (2 ^ 0)) ∧
+      (∏ r : ZMod (fiberMod 1),
+        (fiberGramMatrix ℤ ω₁ r (d := fiberDeg 1)).det.natAbs ≤ 2 ^ (2 ^ 1)) :=
+  ⟨card_smallSubsets_le_two_pow 0, card_smallSubsets_le_two_pow 1,
+    prod_natAbs_det_fiberGramMatrix_le ω₀, prod_natAbs_det_fiberGramMatrix_le ω₁⟩
 
 private example (I : Finset (Fin 64)) (ω : Fin 64 → ZMod 4) (r : ZMod 4) (X : Fin 64 → Bool)
     (hX : X ∉ fiber 4 ω r) :
