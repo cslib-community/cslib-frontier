@@ -46,7 +46,7 @@ The machines are those of `Turing.MultiTapeTM`, with the conventions of this lib
 only a two-element alphabet such as `{β, 1}` in its storage. Against his definitions:
 
 * **Tape shape.** A `k`-tape TM has as storage `k` linear tapes with one head each (Section
-  1.1.2, p. 11), and a linear tape may be infinite in one direction or in both (Definition 1.1.3).
+  1.1.2, p. 11), and a linear tape may be infinite in one direction or in both (p. 9).
   Our work tapes are the two-way case. The simulator uses cells to the left of each block,
   including negative cells at the first block, so a one-way tape would need the blocks shifted;
   that variant is not proved here.

@@ -19,7 +19,7 @@ register_result "multitape-alphabet-reduction" where
   sources := [
     { paper := Reischuk1999, theorem := "Theorem 1.4.10 (Alphabet-Reduktion)",
       locator := "p. 54; the classes DTimeSpace_G p. 49, time and space Definition 1.4.2 p. 46, \
-        space Definition 1.1.2 pp. 7–8, k-tape TMs Section 1.1.2 p. 11, tapes Definition 1.1.3" },
+        space Definition 1.1.2 pp. 7–8, linear tapes p. 9, k-tape TMs Section 1.1.2 p. 11" },
     { paper := AroraBarak07, theorem := "Claim 1.8",
       locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
   ]
@@ -37,7 +37,7 @@ register_result "multitape-alphabet-reduction" where
     for w = Nat.clog 2 (card Γ + 1), and its work tapes hold only the blank and true. Reischuk: \
     every language in DTimeSpace_k(T, S) is accepted by an O(T)-time- and O(S)-space-bounded \
     k-tape DTM using only a two-element alphabet such as {β, 1} in its storage. His k tapes are \
-    linear (Section 1.1.2, p. 11), infinite in one direction or in both (Definition 1.1.3); ours \
+    linear (Section 1.1.2, p. 11), infinite in one direction or in both (p. 9); ours \
     are the two-way case, and the simulator uses cells left of its start cell. His theorem leaves \
     open whether the input has its own tape (nothing in Section 1.4 says); we settle it with a \
     separate input tape and output tape besides the k work tapes, so his k is our k. His general \
