@@ -10,7 +10,7 @@ module
 
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # Tidy computations as runs
