@@ -5,7 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
+import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
+import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -20,6 +22,7 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
+import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
@@ -499,6 +502,22 @@ example :
     by rw [(bchSyndromePrefix_eq_zero_iff hn hi hc (w := loc) (by simp)).mpr rfl]
        simp [bchSyndromePrefix]⟩
 
+section BinaryRoots
+
+open Cslib Cslib.BitString Cslib.Code.BinaryCyclic
+
+-- One root and its square cover both required exponents of the length-seven code.
+example (m : BitVec 4) (hm : m ≠ 0#4) :
+    3 ≤ weight (equivBitVec.symm (encode (by decide : 11 ≠ 0) m)) :=
+  bch_bound_of_coset_cover (k := 4) (q := 11) (factors := [7]) (by decide : 11 ≠ 0)
+    1 1 3 (by decide) (by decide +kernel) (by decide) (by decide +kernel)
+    [1] 2 (by decide +kernel) (by decide +kernel) hm
+
+-- A single representative without its square misses the second exponent.
+example : ¬ (∀ i : Fin 2, ∃ j : Fin 1, 1 + i.val ≡ 2 ^ j.val [MOD 7]) := by decide
+
+end BinaryRoots
+
 /-! ### A ternary BCH code -/
 
 /-- The word (1, 2) attains distance two from zero when the first root is 1.
@@ -730,5 +749,57 @@ example :
   have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
     (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
   simp [hC, Finset.sum_range_succ] at h
+
+section BinaryPolynomial
+
+open Cslib.Code.BinaryCyclic Cslib.BitString
+
+-- Generator X² + X + 1 repeats a single bit three times. One error is correctable.
+example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 7) (by decide) 1) :=
+  isPerfectCode_of_weight _ (by decide +kernel) (by decide +kernel)
+
+-- With only two repetitions, the word 01 is one flip from both encodings.
+example : ∀ m : BitVec 1, weight (equivBitVec.symm
+    (1#(1 + Nat.log2 3) ^^^ encode (by decide : 3 ≠ 0) m)) = 1 := by decide +kernel
+
+end BinaryPolynomial
+
+namespace Viterbi
+
+open Cslib.Code.Trellis
+
+-- Following the cheapest first edge would cost nine. The optimum depends on the endpoint.
+private def fork : List (Layer ℕ ℕ ℤ) :=
+  [[⟨0, 0, 10, 0⟩, ⟨0, 1, 11, 2⟩],
+   [⟨0, 0, 20, 9⟩, ⟨1, 0, 21, 1⟩, ⟨1, 1, 22, -4⟩]]
+
+example : IsOptimal (· == 0) 0 fork ⟨[⟨0, 1, 11, 2⟩, ⟨1, 0, 21, 1⟩], 3⟩ :=
+  viterbi_optimal (by decide +kernel)
+
+example : (viterbi (fun _ => true) fork 0).map Path.cost = some (-2) := by decide +kernel
+
+example : ¬ ∃ es, Valid (· == 2) 0 fork es :=
+  viterbi_eq_none_iff.mp (by decide +kernel)
+
+-- Skip an unreachable endpoint and choose the first of two tied parallel transitions.
+example : (viterbi (· == 1) ([[⟨0, 2, 0, 0⟩, ⟨0, 1, 7, 1⟩, ⟨0, 1, 4, 1⟩]] :
+    List (Layer ℕ ℕ ℕ)) 0).map Path.labels = some [7] := by decide +kernel
+
+-- A unit delay emits the previous tag. Requiring a final false tag breaks the last tie.
+private def delay : Encoder Bool Bool Bool where
+  tr _ a := a
+  label s _ := s
+
+private def observe := encoderLayer [false, true] [true, false] delay
+  (fun x y => if x = y then (0 : ℕ) else 1)
+
+example : (viterbi (!·) ([true, true].map observe) false).map (fun p => (p.labels, p.cost)) =
+    some ([true, false], 1) := by decide +kernel
+
+-- Omitting the only allowed terminal tag leaves no path.
+example : viterbi (!·) [encoderLayer [false, true] [true] delay (fun _ _ => (0 : ℕ)) false]
+    false = none := by decide +kernel
+
+end Viterbi
 
 end CslibFrontierTests.Code
