@@ -21,18 +21,21 @@ import CslibFrontier.Probability.PMF.Variance
 -/
 
 register_result "odonnell-odd-support-fourier-nonzero" where
-  title := "Odd-weight ±1 Boolean functions with n ≠ 1 have all Fourier coefficients nonzero"
+  title := "Odd-weight 0/1 Boolean functions have all Fourier coefficients nonzero"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 1.3",
       locator := "arXiv:2105.10386v1, §1.7, printed p. 35" }
   ]
-  theorems := [Cslib.BitString.fourierCoeff_signVal_ne_zero_of_odd_card]
-  scope := "For any finite coordinate type ι with |ι| ≠ 1 (in particular, n > 1) and \
-    f : (ι → Bool) → Bool, if the number of inputs with f(x) = true is odd, then every Fourier \
-    coefficient f̂(S) of signVal ∘ f is nonzero (and in particular its support has full size 2^n). \
-    The guard |ι| ≠ 1 is sharp: at |ι| = 1, the dictator f(x) = x₀ has odd support 1 yet \
-    f̂(∅) = 0."
+  theorems := [Cslib.BitString.fourierCoeff_bitVal_ne_zero_of_odd_card]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 35): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
+  scope := "For any finite coordinate type ι and f : (ι → Bool) → Bool, if the number of inputs \
+    with f(x) = true is odd, then every Fourier coefficient f̂(S) of its 0/1 reading bitVal ∘ f \
+    is nonzero (and in particular its support has full size 2^n). The book assumes n > 1, which \
+    is not needed."
 
 register_result "odonnell-unique-large-fourier-coeff" where
   title := "At most one Fourier coefficient of a ±1 Boolean function exceeds 1/2 in magnitude"

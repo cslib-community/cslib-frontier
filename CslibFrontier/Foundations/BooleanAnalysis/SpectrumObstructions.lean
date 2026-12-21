@@ -25,9 +25,9 @@ import Mathlib.Tactic.Ring
 Several foundational facts on the Fourier spectrum of Boolean functions from
 [O'Donnell, Section 1.7][ODonnell2014]:
 
-* **Odd-cardinality support** (`BitString.fourierCoeff_signVal_ne_zero_of_odd_card`, Exercise 1.3):
-  if `Fintype.card ι ≠ 1` (in particular, `n > 1`) and a Boolean function `f` takes the value
-  `true` on an odd number of inputs, then every Fourier coefficient of `signVal ∘ f` is nonzero.
+* **Odd-cardinality support** (`BitString.fourierCoeff_bitVal_ne_zero_of_odd_card`, Exercise 1.3):
+  if a Boolean function `f` takes the value `true` on an odd number of inputs, then every Fourier
+  coefficient of its `{0, 1}` indicator `bitVal ℝ ∘ f` is nonzero.
 * **At most one coefficient above `1 / 2`** (`BitString.eq_of_one_half_lt_abs_fourierCoeff_signVal`,
   `BitString.exists_lpNorm_two_eq_one_two_large_fourierCoeff`, Exercise 1.5): a `±1`-valued
   Boolean function has at most one Fourier coefficient of magnitude strictly exceeding `1 / 2`,
@@ -49,8 +49,8 @@ Several foundational facts on the Fourier spectrum of Boolean functions from
 
 ## Main results
 
-* `Cslib.BitString.fourierCoeff_signVal_ne_zero_of_odd_card`: odd support with `|ι| ≠ 1` implies
-  all `±1` Fourier coefficients are nonzero.
+* `Cslib.BitString.fourierCoeff_bitVal_ne_zero_of_odd_card`: odd support implies all Fourier
+  coefficients of `bitVal ℝ ∘ f` are nonzero.
 * `Cslib.BitString.eq_of_one_half_lt_abs_fourierCoeff_signVal`,
   `Cslib.BitString.exists_lpNorm_two_eq_one_two_large_fourierCoeff`: at most one coefficient
   exceeds `1 / 2` for Boolean functions, false for unit-`L²` real functions.
@@ -80,9 +80,10 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Odd-cardinality support (Exercise 1.3) -/
 
-/-- Auxiliary `{0, 1}` indicator version: if `#{x | f x = true}` is odd, every Fourier coefficient
-of `bitVal ℝ ∘ f` is nonzero. -/
-private theorem fourierCoeff_bitVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
+/-- **Odd-cardinality support implies all Fourier coefficients are nonzero**
+[O'Donnell, Exercise 1.3][ODonnell2014]: if `#{x | f x = true}` is odd, then every Fourier
+coefficient of the `{0, 1}` indicator `bitVal ℝ ∘ f` is nonzero. Holds for every finite `ι`. -/
+theorem fourierCoeff_bitVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
     (hodd : Odd #{x : ι → Bool | f x = true}) (S : Finset ι) :
     fourierCoeff (fun x => bitVal ℝ (f x)) S ≠ 0 := by
   rw [fourierCoeff_eq_sum]
@@ -107,40 +108,6 @@ private theorem fourierCoeff_bitVal_ne_zero_of_odd_card (f : (ι → Bool) → B
   have htwo : (2 : ZMod 2) = 0 := rfl
   rw [htwo, zero_mul, zero_add] at hmod
   exact one_ne_zero hmod
-
-/-- **Odd-cardinality support implies all `±1` Fourier coefficients are nonzero**
-[O'Donnell, Exercise 1.3][ODonnell2014]: if `Fintype.card ι ≠ 1` (in particular, `n > 1`) and
-`#{x | f x = true}` is odd, then every Fourier coefficient of `signVal ∘ f` is nonzero.
-At `|ι| = 1`, the dictator `f x = x 0` has odd support `1` yet `f̂(∅) = 0`. -/
-theorem fourierCoeff_signVal_ne_zero_of_odd_card (f : (ι → Bool) → Bool)
-    (hcard : Fintype.card ι ≠ 1) (hodd : Odd #{x : ι → Bool | f x = true}) (S : Finset ι) :
-    fourierCoeff (fun x => signVal (f x)) S ≠ 0 := by
-  have hsign : (fun x => signVal (f x)) = fun x => (1 : ℝ) - 2 * bitVal ℝ (f x) :=
-    funext fun x => signVal_eq_one_sub_two_mul_bitVal (f x)
-  rw [hsign, fourierCoeff_sub, fourierCoeff_const_mul, fourierCoeff_const]
-  by_cases hS : S = ∅
-  · subst hS
-    simp only [↓reduceIte, fourierCoeff_eq_sum, chi_empty, mul_one]
-    have hsum : ∑ x : ι → Bool, bitVal ℝ (f x) = (#{x : ι → Bool | f x = true} : ℝ) := by
-      have hite (x : ι → Bool) : bitVal ℝ (f x) = if f x = true then (1 : ℝ) else 0 := by
-        cases f x <;> simp
-      simp [hite]
-    rw [hsum]
-    intro hzero
-    have hdiv : (2 : ℝ) * ((#{x : ι → Bool | f x = true} : ℝ) / (2 : ℝ) ^ Fintype.card ι) = 1 :=
-      (sub_eq_zero.mp hzero).symm
-    have hpow : (2 : ℝ) ^ Fintype.card ι ≠ 0 := by positivity
-    have hnatR : (2 : ℝ) * (#{x : ι → Bool | f x = true} : ℝ) = (2 : ℝ) ^ Fintype.card ι := by
-      have hmul := congrArg (· * (2 : ℝ) ^ Fintype.card ι) hdiv
-      rwa [mul_assoc, div_mul_cancel₀ _ hpow, one_mul] at hmul
-    have hnat : 2 * #{x : ι → Bool | f x = true} = 2 ^ Fintype.card ι := by exact_mod_cast hnatR
-    obtain ⟨k, hk⟩ := hodd
-    rcases h : Fintype.card ι with _ | _ | m
-    · rw [h] at hnat; omega
-    · exact hcard h
-    · rw [h, pow_succ', pow_succ'] at hnat; omega
-  · simp only [hS, ↓reduceIte, zero_sub, neg_ne_zero]
-    exact mul_ne_zero two_ne_zero (fourierCoeff_bitVal_ne_zero_of_odd_card f hodd S)
 
 /-! ### At most one Fourier coefficient exceeding `1 / 2` (Exercise 1.5) -/
 
