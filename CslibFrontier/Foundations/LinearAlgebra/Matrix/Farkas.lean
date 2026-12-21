@@ -32,7 +32,8 @@ linear-programming duality over linearly ordered fields, with extensions to infi
 ## Main definitions
 
 * `Cslib.ForMathlib.Matrix.SparseFarkasCertificate`: verified sparse Farkas infeasibility
-  certificate (`0 ≤ y`, `Aᵀ *ᵥ y = 0`, `b ⬝ᵥ y < 0`, and support cardinality at most `A.rank + 1`).
+  certificate (`0 ≤ y`, `Aᵀ *ᵥ y = 0`, `b ⬝ᵥ y < 0`, and support cardinality at most `A.rank + 1`),
+  together with `Cslib.ForMathlib.Matrix.SparseFarkasCertificate.excludes`.
 
 ## Main results
 
@@ -389,6 +390,15 @@ structure SparseFarkasCertificate {K : Type*} [Field K] [LinearOrder K]
   negative : b ⬝ᵥ y < 0
   /-- Support cardinality is at most `A.rank + 1`. -/
   sparse : (Finset.univ.filter fun i => y i ≠ 0).card ≤ A.rank + 1
+
+/-- A sparse Farkas certificate rules out every primal feasible point. -/
+theorem SparseFarkasCertificate.excludes {A : Matrix ι κ K} {b y : ι → K}
+    (h : SparseFarkasCertificate A b y) (x : κ → K) : ¬ A *ᵥ x ≤ b := by
+  intro hx
+  have hbound := dotProduct_le_dotProduct_of_nonneg_left hx h.nonnegative
+  rw [dotProduct_mulVec, ← mulVec_transpose, h.annihilates, zero_dotProduct,
+    dotProduct_comm] at hbound
+  exact (not_le_of_gt h.negative) hbound
 
 omit [Fintype κ] in
 /-- **Sparse normalized Farkas certificate** (with support inclusion): any Farkas certificate for
