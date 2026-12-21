@@ -26,18 +26,19 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
 open SixPartyLayout
 
-variable {X T L : Type} {d out : ℕ} (G : Geometry X T L d) [AddGroup T]
+variable {X T L : Type*} {d out : ℕ} (G : Geometry X T L d) [AddGroup T]
   [DecidableEq X] [DecidableEq T] [DecidableEq L]
   {first : Bool} (next : Equiv.Perm T) (v : Position X T L)
   (m : G.LocalMap first v) (e : Incident m.party) (i : Fin (keptCount d out first e.val))
 
 /-- The chosen map consumes the indicated subdivision at one of its physical endpoints. -/
-def mapPiece : G.IncidentSlots (first := first) (out := out) next v := by
-  refine ⟨.inl ⟨e.val, m.motif, i⟩, ?_⟩
-  rcases e.property with source | target
-  · exact Or.inl (by simpa only [paddedEnd, slotEnd, ite_true, source] using m.roleSite_eq)
-  · exact Or.inr (by
-      simpa only [paddedEnd, slotEnd, Bool.false_eq_true, ite_false, target] using m.roleSite_eq)
+def mapPiece : G.IncidentSlots (first := first) (out := out) next v :=
+  ⟨.inl ⟨e.val, m.motif, i⟩, by
+    rcases e.property with source | target
+    · left
+      simpa only [paddedEnd, slotEnd, ite_true, source] using m.roleSite_eq
+    · right
+      simpa only [paddedEnd, slotEnd, Bool.false_eq_true, ite_false, target] using m.roleSite_eq⟩
 
 variable (w : G.Motif → Supply → ℕ) (pos : ∀ e : Shared first, 0 < keptCount d out first e)
   (z : (a : G.IncidentSlots (first := first) (out := out) next v) →
