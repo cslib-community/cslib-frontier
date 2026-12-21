@@ -1,0 +1,48 @@
+name: Stale PR and issue hygiene
+
+# Daily hygiene sweep keeping the open issue and PR queues focused on active work.
+# Dry-run by default on manual dispatch; scheduled runs apply bounded cleanup with strict
+# protections for ROADMAP/policy/results references, open-PR links, and opted-out labels.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Actually close stale items (leave false for dry-run)'
+        type: boolean
+        default: false
+      max_per_run:
+        description: 'Maximum items to close per category per run'
+        type: string
+        default: '25'
+
+concurrency:
+  group: stale-hygiene
+  cancel-in-progress: false
+
+jobs:
+  stale-hygiene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            AGENTS.md
+            CONTRIBUTING.md
+            README.md
+            ROADMAP.md
+            policy
+            results
+            scripts/ci
+      - name: Run stale PR and issue hygiene
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY_FLAG: ${{ (github.event_name == 'schedule' || inputs.apply == true) && '--apply' || '' }}
+          MAX_PER_RUN: ${{ inputs.max_per_run || '25' }}
+        run: python3 -B scripts/ci/stale_hygiene.py ${APPLY_FLAG} --max-per-run "${MAX_PER_RUN}"
