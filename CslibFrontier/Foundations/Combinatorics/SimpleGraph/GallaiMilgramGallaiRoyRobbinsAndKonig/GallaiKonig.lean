@@ -343,17 +343,14 @@ private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
     {G : SimpleGraph V} (col : G.Coloring (Fin 2))
     {M : G.Subgraph} (hM : IsMaximumMatching M) :
     G.vertexCoverNum ≤ (M.edgeSet.ncard : ℕ∞) := by
-  have : Fintype V := Fintype.ofFinite V
-  classical
-  let L : Finset V := Finset.univ.filter fun v => col v = 0
-  have hLind : G.IsIndepSet (L : Set V) := fun u hu v hv _ huv =>
-    col.valid huv ((Finset.mem_filter.mp hu).right.trans (Finset.mem_filter.mp hv).right.symm)
-  have hLvc : G.IsVertexCover (L : Set V) := fun u v huv => by
+  let L : Set V := {v | col v = 0}
+  have hLind : G.IsIndepSet L := fun _ hu _ hv _ huv =>
+    col.valid huv (hu.trans hv.symm)
+  have hLvc : G.IsVertexCover L := fun u v huv => by
     have hne : (col u).val ≠ (col v).val := fun h => col.valid huv (Fin.ext h)
     have huLt := (col u).isLt
     have hvLt := (col v).isLt
-    simp only [L, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Fin.ext_iff,
-      Fin.val_zero]
+    simp only [L, Set.mem_ofPred_eq, Fin.ext_iff, Fin.val_zero]
     omega
   obtain ⟨Cov, Pat, m, hCov, hdisj, hm⟩ := exists_isVertexCover_isMatchingInto (G := G) hLind hLvc
   obtain ⟨M', hM', hM'card⟩ := exists_subgraph_matching_of_isMatchingInto hm hdisj

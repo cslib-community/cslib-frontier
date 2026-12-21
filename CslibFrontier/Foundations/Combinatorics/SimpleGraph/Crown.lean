@@ -527,8 +527,8 @@ a vertex cover `Cov` and a disjoint set `Pat` with a matching of `Cov` into `Pat
 Proved by taking a maximal crown `(C, H)` and applying Hall's dichotomy to the induced bipartition
 on the crown-free residual `G - (C ∪ H)`. -/
 theorem exists_isVertexCover_isMatchingInto [Finite V]
-    {L : Finset V} (hLind : G.IsIndepSet (L : Set V))
-    (hLvc : G.IsVertexCover (L : Set V)) :
+    {L : Set V} (hLind : G.IsIndepSet L)
+    (hLvc : G.IsVertexCover L) :
     ∃ (Cov Pat : Finset V) (m : V → V), G.IsVertexCover (Cov : Set V) ∧ Disjoint Cov Pat ∧
       IsMatchingInto G Cov Pat m := by
   classical

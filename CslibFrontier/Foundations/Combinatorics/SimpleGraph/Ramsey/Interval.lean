@@ -856,7 +856,7 @@ theorem clusterRamsey_two {M : ℕ} (hM : 1 ≤ M) : clusterRamsey 2 M = (M - 1)
       symm := ⟨fun _ _ ⟨v, h⟩ => ⟨v, h.elim (Or.inr ∘ And.symm) (Or.inl ∘ And.symm)⟩⟩
       loopless := ⟨fun _ ⟨_, h⟩ => by rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> cases h⟩ }
   obtain ⟨Cov, Pat, m, hCov, hdisj, hm⟩ := exists_isVertexCover_isMatchingInto (G := B)
-    (L := Finset.univ.filter fun x => x.isLeft)
+    (L := {x | x.isLeft})
     (fun _ hu _ hv _ ⟨_, h⟩ => by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all)
     (fun _ _ ⟨_, h⟩ => by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp)
   choose f hf using fun x : {x // x ∈ Cov} => hm.adj x.val x.property
