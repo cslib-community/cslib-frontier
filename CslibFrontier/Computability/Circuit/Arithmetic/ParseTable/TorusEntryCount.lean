@@ -38,30 +38,11 @@ open Cslib.BitString Cslib.Probability CartierRow Turing.MultiTapeTM
 /-- Reindex a native draw vector as canonical little-endian torus words and a comparison word. -/
 def torusDrawWordsEquiv {ι : Type*} {c b k : ℕ} (e : Option ι ≃ Fin c) :
     (Fin (c * (b * k) + k) → Fin 2) ≃
-      ((Option ι → Fin b → BitString k) × BitString k) where
-  toFun x := (fun l d z => finTwoEquiv (x ((torusDrawOrder c b k).symm (.inl (e l, d, z)))),
-    fun z => finTwoEquiv (x ((torusDrawOrder c b k).symm (.inr z))))
-  invFun x j := match torusDrawOrder c b k j with
-    | .inl (l, d, z) => finTwoEquiv.symm (x.1 (e.symm l) d z)
-    | .inr z => finTwoEquiv.symm (x.2 z)
-  left_inv x := by
-    funext j
-    have h : (torusDrawOrder c b k).symm (torusDrawOrder c b k j) = j :=
-      (torusDrawOrder c b k).symm_apply_apply j
-    cases hj : torusDrawOrder c b k j with
-    | inl triple =>
-      obtain ⟨l, d, z⟩ := triple
-      rw [hj] at h
-      simp only [hj, Equiv.apply_symm_apply, h, Equiv.symm_apply_apply]
-    | inr z =>
-      rw [hj] at h
-      simp only [hj, h, Equiv.symm_apply_apply]
-  right_inv x := by
-    apply Prod.ext
-    · funext l d z
-      simp only [Equiv.apply_symm_apply, Equiv.symm_apply_apply]
-    · funext z
-      simp only [Equiv.apply_symm_apply]
+      ((Option ι → Fin b → BitString k) × BitString k) :=
+  let points := (Equiv.curry (Fin c) (Fin b × Fin k) Bool).trans
+    (e.symm.arrowCongr (Equiv.curry (Fin b) (Fin k) Bool))
+  ((torusDrawOrder c b k).arrowCongr finTwoEquiv).trans
+    ((Equiv.sumArrowEquivProdArrow _ _ _).trans (points.prodCongr (Equiv.refl _)))
 
 /-- The copies in the caller's address map supply the boxed exponents and basis indices. -/
 structure TorusEntryAddresses.Reads {c I M A : ℕ} (addr : TorusEntryAddresses c I M A)
@@ -108,7 +89,7 @@ theorem TorusEntryAddresses.entry_eq_publicTorusEntryOfGuesses {c I M : ℕ}
   simp only [fixed, publicTorusEntryOfGuesses, Function.comp_def] at hSource hTarget
   simp only [TorusEntryAddresses.entry, PublicTorusLayout.read, TorusEntryAddresses.layout,
     PublicAxisLayout.read, List.map_ofFn, Function.comp_def, Sum.elim_inl, Sum.elim_inr,
-    hSource, hTarget, fixed, publicTorusEntryOfGuesses, torusDrawWordsEquiv, Equiv.coe_fn_mk]
+    hSource, hTarget, fixed, publicTorusEntryOfGuesses]
   congr 1
   apply congrArg List.ofFn
   funext l
@@ -116,7 +97,10 @@ theorem TorusEntryAddresses.entry_eq_publicTorusEntryOfGuesses {c I M : ℕ}
   have hs := hRead.source l
   have ht := hRead.target l
   simp only [Function.comp_def] at hs ht hm
-  simp only [hs, ht, hm, axis, torusEntryAxis, publicTorusAxisOfBits, Equiv.apply_symm_apply]
+  have point (a : Option ι) (d : Fin b) : (torusDrawWordsEquiv e bits).1 a d =
+      fun z => finTwoEquiv (bits ((torusDrawOrder c b (Nat.clog 2 p)).symm (.inl (e a, d, z)))) :=
+    rfl
+  simp only [hs, ht, hm, axis, torusEntryAxis, publicTorusAxisOfBits, point, Equiv.apply_symm_apply]
 
 /-- The precompiled entry template depends on the shared addresses and the field circuit.
 The selected matrix indices and monomial change only the words stored at those addresses. -/
