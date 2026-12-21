@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FinCases
@@ -29,10 +28,9 @@ permutation `π ∈ Equiv.Perm (Fin n)` — the unique permutation maximizing
 coefficients of `f^π(x) = f(x ∘ π)` in strictly decreasing order — so `P_1 = {π} = P_n` and
 `can(f) = f^π` (at `n = 0`, `Equiv.Perm (Fin 0)` is already `{1}` and `can(f) = f`).
 
-Separating this specification from the standard-basis Word-RAM realization
-(`CslibFrontier.Algorithms.WordRAM.CanonicalForm`) allows mathematical clients to import the
-canonical permutation, lexicographic maximality, and permutation-invariance API directly without
-Word-RAM dependencies.
+Keeping this specification self-contained in `Foundations/BooleanAnalysis/` allows mathematical
+clients to import the canonical permutation, lexicographic maximality, and permutation-invariance
+API directly without downstream algorithmic dependencies.
 
 ## Main definitions
 
@@ -43,8 +41,8 @@ Word-RAM dependencies.
 
 ## Main results
 
-* `Cslib.BitString.fourierCoeff_signVal_singleton_lt_iff`: `f̂({i}) < f̂({j})` iff
-  `hammingDist f (parityOn {j}) < hammingDist f (parityOn {i})`.
+* `Cslib.BitString.fourierCoeff_signVal_lt_iff`: `f̂(S) < f̂(T)` iff
+  `hammingDist f (parityOn T) < hammingDist f (parityOn S)`.
 * `Cslib.BitString.deg1CanonicalPerm_max_lex`: `deg1CanonicalPerm f` maximizes the degree-1
   Fourier profile lexicographically (even when degree-1 coefficients tie).
 * `Cslib.BitString.existsUnique_max_deg1_perm`: under `DistinctDeg1 f`, `deg1CanonicalPerm f` is
@@ -69,40 +67,38 @@ private theorem list_ofFn_lt_of_first_diff {n : ℕ} {a b : Fin n → ℝ}
       fun j hj => by simpa using hpre ⟨j, by omega⟩ hj,
       by simpa using hlt⟩
 
-public section
-
-/-- Pairwise distinctness of the degree-1 Fourier coefficients `f̂({0}), …, f̂({n - 1})`. -/
-@[expose] def DistinctDeg1 {n : ℕ} (f : BitString n → Bool) : Prop :=
-  Function.Injective fun i : Fin n => fourierCoeff (fun x => signVal (f x)) {i}
-
-/-- Permuting coordinates by `π` moves the degree-1 Fourier coefficient on `{j}` to `{π⁻¹ j}`. -/
-theorem fourierCoeff_signVal_perm_singleton {n : ℕ} (f : BitString n → Bool)
+private theorem fourierCoeff_signVal_perm_singleton {n : ℕ} (f : BitString n → Bool)
     (π : Equiv.Perm (Fin n)) (j : Fin n) :
     fourierCoeff (fun x => signVal (f (x ∘ π))) {j} =
       fourierCoeff (fun x => signVal (f x)) {π.symm j} := by
   simpa [Function.comp_def] using
     fourierCoeff_comp_arrowCongr π.symm (fun x : BitString n => signVal (f x)) {j}
 
-/-- Ordering degree-1 Fourier coefficients is equivalent to reverse-ordering Hamming distances to
-the corresponding coordinate dictators `parityOn {i}`. -/
-theorem fourierCoeff_signVal_singleton_lt_iff {n : ℕ} (f : BitString n → Bool) (i j : Fin n) :
-    fourierCoeff (fun x => signVal (f x)) {i} < fourierCoeff (fun x => signVal (f x)) {j} ↔
-      hammingDist f (parityOn {j}) < hammingDist f (parityOn {i}) := by
-  have hfeq (k : Fin n) : fourierCoeff (fun x => signVal (f x)) {k} =
-      1 - 2 * (hammingDist f (parityOn {k}) : ℝ) / (2 : ℝ) ^ n := by
-    simpa [Fintype.card_fin] using fourierCoeff_signVal f {k}
-  rw [hfeq i, hfeq j]
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+public section
+
+/-- Pairwise distinctness of the degree-1 Fourier coefficients `f̂({i})`. -/
+@[expose] def DistinctDeg1 {ι : Type*} [Fintype ι] [DecidableEq ι] (f : (ι → Bool) → Bool) :
+    Prop :=
+  Function.Injective fun i : ι => fourierCoeff (fun x => signVal (f x)) {i}
+
+/-- Ordering Fourier coefficients of a `±1`-valued Boolean function is equivalent to
+reverse-ordering Hamming distances to the corresponding parity functions `parityOn S`. -/
+theorem fourierCoeff_signVal_lt_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f : (ι → Bool) → Bool) (S T : Finset ι) :
+    fourierCoeff (fun x => signVal (f x)) S < fourierCoeff (fun x => signVal (f x)) T ↔
+      hammingDist f (parityOn T) < hammingDist f (parityOn S) := by
+  rw [fourierCoeff_signVal f S, fourierCoeff_signVal f T]
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ Fintype.card ι := by positivity
   constructor <;> intro h
-  · have hdiv : (2 : ℝ) * hammingDist f (parityOn {j}) / 2 ^ n <
-        2 * hammingDist f (parityOn {i}) / 2 ^ n := by linarith
+  · have hdiv : (2 : ℝ) * hammingDist f (parityOn T) / 2 ^ Fintype.card ι <
+        2 * hammingDist f (parityOn S) / 2 ^ Fintype.card ι := by linarith
     rw [div_lt_div_iff_of_pos_right hpos] at hdiv
     exact_mod_cast (by linarith :
-      (hammingDist f (parityOn {j}) : ℝ) < hammingDist f (parityOn {i}))
-  · have hcast : (hammingDist f (parityOn {j}) : ℝ) < hammingDist f (parityOn {i}) := by
+      (hammingDist f (parityOn T) : ℝ) < hammingDist f (parityOn S))
+  · have hcast : (hammingDist f (parityOn T) : ℝ) < hammingDist f (parityOn S) := by
       exact_mod_cast h
-    have hdiv : (2 : ℝ) * hammingDist f (parityOn {j}) / 2 ^ n <
-        2 * hammingDist f (parityOn {i}) / 2 ^ n :=
+    have hdiv : (2 : ℝ) * hammingDist f (parityOn T) / 2 ^ Fintype.card ι <
+        2 * hammingDist f (parityOn S) / 2 ^ Fintype.card ι :=
       (div_lt_div_iff_of_pos_right hpos).mpr (by linarith)
     linarith
 
@@ -255,7 +251,7 @@ noncomputable def deg1CanonicalFun {n : ℕ} (f : BitString n → Bool) : BitStr
   fun x => f (x ∘ deg1CanonicalPerm f)
 
 /-- Defining equation for `deg1CanonicalFun`. -/
-theorem deg1CanonicalFun_apply {n : ℕ} (f : BitString n → Bool) (x : BitString n) :
+@[simp] theorem deg1CanonicalFun_apply {n : ℕ} (f : BitString n → Bool) (x : BitString n) :
     deg1CanonicalFun f x = f (x ∘ deg1CanonicalPerm f) := by
   rfl
 
