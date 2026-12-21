@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.GCongr
@@ -204,14 +205,17 @@ theorem exists_deMorgan_simulation (C : Circuit signature n m) :
       D.eval Boolean.interpretation = C.eval interpretation ∧
       D.size ≤ C.size * (70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2) ∧
       D.depth ≤ (9 + 2 * Nat.clog 2 ((n + C.size + 2) ^ 2 + 2) +
-        12 * Nat.clog 2 (n + C.size + 1)) * C.depth :=
-  C.exists_simulation_mapLines dedupLine eval_dedupLine depth_dedupLine_le arity_dedupLine_le
-    Op.deMorganCircuit Op.computes_deMorganCircuit
+        12 * Nat.clog 2 (n + C.size + 1)) * C.depth := by
+  obtain ⟨D, hDe, hDs, hDd⟩ := (dedup C).exists_simulation_of_fanInAtMost
+    (S := 70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2)
+    (D := 9 + 2 * Nat.clog 2 ((n + C.size + 2) ^ 2 + 2) + 12 * Nat.clog 2 (n + C.size + 1))
+    (fanInAtMost_dedup C) Op.deMorganCircuit Op.computes_deMorganCircuit
     (fun op h _ => op.size_deMorganCircuit_le.trans (by gcongr))
     (fun op (h : op.arity ≤ n + C.size) => op.depth_deMorganCircuit_le.trans <|
       Nat.add_le_add
         (Nat.add_le_add_left (Nat.mul_le_mul_left 2 (Nat.clog_mono_right 2 (by gcongr))) 9)
         (Nat.mul_le_mul_left 12 (Nat.clog_mono_right 2 (by omega))))
+  exact ⟨D, hDe.trans (eval_dedup C), hDs, hDd.trans (Nat.mul_le_mul_left _ (depth_dedup_le C))⟩
 
 /-- **Arbitrary real-weight threshold circuits of depth `O((log n) ^ i)` lie in `NCⁱ⁺¹`**
 (zero fan-in or weight restriction). -/

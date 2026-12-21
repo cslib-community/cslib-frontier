@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import CslibFrontier.Computability.Circuit.MapLines
-public import CslibFrontier.Computability.Circuit.SimulationDepth -- shake: keep
+public import CslibFrontier.Computability.Circuit.Dedup
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
@@ -109,12 +109,8 @@ theorem arity_dedupLine_le (line : Line signature n g) :
 (`eval_dedup`) with the same size and no larger depth (`depth_dedup_le`), and its gates have
 fan-in at most the number of inputs and gates (`fanInAtMost_dedup`). -/
 def dedup (C : Circuit signature n m) : Circuit signature n m :=
-  C.dedupWith (τ := signature)
-    (fun {g} (line : Line signature n g) => match line.op with
-      | .not => Op.not
-      | .and _ => Op.and (List.ofFn line.wires).dedup.length
-      | .or _ => Op.or (List.ofFn line.wires).dedup.length)
-    (fun line => by obtain ⟨_ | _ | _, w⟩ := line <;> simp [List.ofFn_succ])
+  C.dedupWith (fun line => (dedupLine line).op) fun line => by
+    obtain ⟨_ | _ | _, w⟩ := line <;> simp [dedupLine, List.ofFn_succ]
 
 /-- Reading every wire once keeps the size. -/
 @[simp] theorem size_dedup (C : Circuit signature n m) : (dedup C).size = C.size :=
@@ -234,13 +230,15 @@ first made to read every wire once (`dedup`), and then replaced by balanced tree
 theorem exists_deMorgan_simulation (C : Circuit signature n m) :
     ∃ D : Circuit Boolean.signature n m, D.eval Boolean.interpretation = C.eval interpretation ∧
       D.size ≤ C.size * (n + C.size) ∧
-      D.depth ≤ max 1 (Nat.clog 2 (n + C.size)) * C.depth :=
-  C.exists_simulation_mapLines dedupLine eval_dedupLine depth_dedupLine_le arity_dedupLine_le
+      D.depth ≤ max 1 (Nat.clog 2 (n + C.size)) * C.depth := by
+  obtain ⟨D, hDe, hDs, hDd⟩ := (dedup C).exists_simulation_of_fanInAtMost (fanInAtMost_dedup C)
     (fun op => op.deMorganFormula.toCircuit) (fun op => (Op.computes_deMorganFormula op).toCircuit)
-    (fun op h _ =>
-      (Formula.size_toCircuit _).trans_le (op.size_deMorganFormula_le.trans (max_le (by omega) h)))
+    (fun op h hpos =>
+      (Formula.size_toCircuit _).trans_le (op.size_deMorganFormula_le.trans
+        (max_le (by rw [size_dedup] at hpos; omega) h)))
     (fun op h => (Formula.depth_toCircuit_le _).trans
       (op.depth_deMorganFormula_le.trans (max_le_max le_rfl (Nat.clog_mono_right 2 h))))
+  exact ⟨D, hDe.trans (eval_dedup C), hDs, hDd.trans (Nat.mul_le_mul_left _ (depth_dedup_le C))⟩
 
 end Unbounded
 
