@@ -28,6 +28,12 @@ zero `sorry`, default `maxHeartbeats`) exercising the canonical definitions in
      `wordAdd1` non-doubling addition `2 • g1Generator + 3 • g1Generator = 5 • g1Generator`.
    - Exact `encodeG2 () 0 = []`, `encodeG2 () g2Generator`, `encodeG2 () (-g2Generator)`,
      `decG2Raw.decode` round-trips, `wordAdd2` cancellation, and `wordSmul2` doubling.
+   - Note: `decG1Raw.decode`/`decG2Raw.decode` round-trips and `wordAdd`/`wordSmul` bit-string
+     transport are proved via canonical library bridge lemmas (`decode_enc`, `wordAdd1_encode`,
+     `wordSmul1_encode`, `wordAdd2_encode`, `wordSmul2_encode`, `neg_add_cancel`), while the
+     underlying 381-bit coordinate arithmetic (`toRaw1`/`toRaw2`, `rawAdd1`/`rawAdd2`,
+     `rawSmul1Aux`/`rawSmul2Aux`, `Fp2`, parameter checks, and compressed wire bytes) is
+     kernel-reduced via `decide` / `decide +kernel`.
 2. **Official ZCash / IETF BLS12-381 compressed wire coordinate and sign-bit conformance
    (`draft-irtf-cfrg-pairing-friendly-curves` / ZCash BLS12-381 serialization spec, locator not
    verified):**
@@ -65,8 +71,10 @@ zero `sorry`, default `maxHeartbeats`) exercising the canonical definitions in
 
 ## Complementarity with existing tests
 
-This module has zero overlap with `CslibFrontierTests.Crypto.P256BLS12Vectors` or the theorems
-already proved in `CslibFrontier.Crypto.Primitives.Curves.BLS12381`:
+This module complements `CslibFrontierTests.Crypto.P256BLS12Vectors` and the theorems already
+proved in `CslibFrontier.Crypto.Primitives.Curves.BLS12381` (only the underlying `toRaw1 (2 • G1)`
+and `toRaw2 (2 • G2)` coordinate witnesses overlap with `P256BLS12Vectors.lean`, here used to verify
+`wordSmul1`/`wordSmul2` bit-string outputs and the compressed 48-byte `2 • G1` wire vector):
 * `P256BLS12Vectors.lean` checks only raw affine coordinates for `2 • G1`, `3 • G1`, `2 • G2`, and
   `3 • G2`, and does not test `encodeG1`, `encodeG2`, `decG1Raw`, `decG2Raw`, `wordAdd1`,
   `wordSmul1`, `wordAdd2`, `wordSmul2`, ZCash/IETF compressed wire bytes and negation sign bits,
@@ -106,6 +114,15 @@ private def twoG1xNat : ℕ :=
 
 private def twoG1yNat : ℕ :=
   0x166a9d8cabc673a322fda673779d8e3822ba3ecb8670e461f73bb9021d5fd76a4c56d9d4cd16bd1bba86881979749d28
+
+private def twoG2xRaw : Fp2Nat := Fp2Nat.mk
+  0x1638533957d540a9d2370f17cc7ed5863bc0b995b8825e0ee1ea1e1e4d00dbae81f14b0bf3611b78c952aacab827a053
+  0xa4edef9c1ed7f729f520e47730a124fd70662a904ba1074728114d1031e1572c6c886f6b57ec72a6178288c47c33577
+
+private def twoG2yRaw : Fp2Nat := ⟨
+  0x468fb440d82b0630aeb8dca2b5256789a66da69bf91009cbfe6bd221e47aa8ae88dece9764bf3bd999d95d71e4c9899,
+  0xf6d4552fa65dd2638b361543f887136a43253d9c66c411697003f7a13c308f5422e1aa0a59c8967acdefd8b6e36ccf3
+⟩
 
 private def fourG1xNat : ℕ :=
   0xc9b60d5afcbd5663a8a44b7c5a02f19e9a77ab0a35bd65809bb5c67ec582c897feb04decc694b13e08587f3ff9b5b60
@@ -240,12 +257,36 @@ private theorem natTo48BE_eq_of_i2osp {x : ℕ} {bs : List Byte} (hlt : x < 256 
   rw [i2osp_eq_natToFixedBytesBE hlt] at hi
   exact Option.some.inj hi
 
+private theorem toRaw1_nsmul_G1_eq (k : ℕ) (hk : k < 2 ^ 4) :
+    toRaw1 (k • G1) = rawSmul1Aux 4 k (some ⟨G1xNat, G1yNat⟩) none := by
+  have h := rawSmul1Aux_toRaw1 4 k G1 0 hk
+  rw [zero_add, toRaw1_G1] at h
+  simpa only [toRaw1, ShortWeierstrassRaw.toRaw_zero] using h.symm
+
+private theorem toRaw2_nsmul_G2_eq (k : ℕ) (hk : k < 2 ^ 4) :
+    toRaw2 (k • G2) = rawSmul2Aux 4 k (some ⟨g2xRaw, g2yRaw⟩) none := by
+  have h := rawSmul2Aux_toRaw2 4 k G2 0 hk
+  rw [zero_add, toRaw2_G2] at h
+  simpa only [toRaw2, ShortWeierstrassRaw.toRaw_zero, g2xRaw, g2yRaw] using h.symm
+
+private theorem toRaw1_two_G1 : toRaw1 (2 • G1) = some ⟨twoG1xNat, twoG1yNat⟩ := by
+  rw [toRaw1_nsmul_G1_eq 2 (by decide)]
+  decide +kernel
+
+private theorem toRaw1_two_add_three_G1 :
+    toRaw1 ((2 • G1) + (3 • G1)) = some ⟨fiveG1xNat, fiveG1yNat⟩ := by
+  rw [← rawAdd1_toRaw1, toRaw1_nsmul_G1_eq 2 (by decide), toRaw1_nsmul_G1_eq 3 (by decide)]
+  decide +kernel
+
 /-! ### 1. Canonical `encodeG1`/`encodeG2`, `decG1Raw`/`decG2Raw`, and `wordAdd`/`wordSmul` -/
 
 /-- Canonical `BLS12381.encodeG1`, `decG1Raw`, `wordAdd1`, and `wordSmul1` vectors on `0`,
-`g1Generator`, `-g1Generator`, and `2 • g1Generator`: exact empty identity word, bit-string
-round-trips, distinct encodings for `g1Generator` vs. `-g1Generator`, additive cancellation via
-`wordAdd1`, and scalar doubling via `wordSmul1`. -/
+`g1Generator`, `-g1Generator`, `2 • g1Generator`, and `(2 • g1Generator) + (3 • g1Generator)`:
+exact empty identity word, `decG1Raw.decode` round-trips (via `decode_enc`), distinct encodings
+for `g1Generator` vs. `-g1Generator`, additive cancellation and non-doubling addition
+`2 • g1Generator + 3 • g1Generator = 5 • g1Generator` via `wordAdd1` (`wordAdd1_encode` +
+kernel-reduced `rawAdd1`), and scalar doubling via `wordSmul1` (`wordSmul1_encode` +
+kernel-reduced `rawSmul1Aux`). -/
 theorem bls12381_encodeG1_and_wordOps_vectors :
     encodeG1 () 0 = [] ∧
     decG1Raw.decode (encodeG1 () 0) = none ∧
@@ -255,7 +296,9 @@ theorem bls12381_encodeG1_and_wordOps_vectors :
     decG1Raw.decode (encodeG1 () g1Generator) = some ⟨G1xNat, G1yNat⟩ ∧
     decG1Raw.decode (encodeG1 () (-g1Generator)) = some ⟨G1xNat, g1NegYNat⟩ ∧
     wordAdd1 ((), encodeG1 () (-g1Generator), encodeG1 () g1Generator) = [] ∧
-    wordSmul1 ((), 2, encodeG1 () g1Generator) = encG1Raw (some ⟨twoG1xNat, twoG1yNat⟩) := by
+    wordSmul1 ((), 2, encodeG1 () g1Generator) = encG1Raw (some ⟨twoG1xNat, twoG1yNat⟩) ∧
+    wordAdd1 ((), encodeG1 () (2 • g1Generator), encodeG1 () (3 • g1Generator)) =
+      encG1Raw (some ⟨fiveG1xNat, fiveG1yNat⟩) := by
   have h0 : encodeG1 () 0 = [] := by
     simp only [encodeG1, AddSubgroup.coe_zero, toRaw1, ShortWeierstrassRaw.toRaw_zero]
     rfl
@@ -273,24 +316,23 @@ theorem bls12381_encodeG1_and_wordOps_vectors :
     rw [wordAdd1_encode, neg_add_cancel, h0]
   have hsmul : wordSmul1 ((), 2, encodeG1 () g1Generator) =
       encG1Raw (some ⟨twoG1xNat, twoG1yNat⟩) := by
-    rw [wordSmul1_encode, encodeG1]
-    have h2 : toRaw1 (((2 : ℕ) : ZMod bls12R) • g1Generator).val =
-        some ⟨twoG1xNat, twoG1yNat⟩ := by
-      rw [Nat.cast_smul_eq_nsmul, AddSubgroup.coe_nsmul, g1Generator]
-      have haux := rawSmul1Aux_toRaw1 4 2 G1 0 (by decide)
-      rw [zero_add, toRaw1_G1] at haux
-      simp only [toRaw1, ShortWeierstrassRaw.toRaw_zero] at haux ⊢
-      rw [← haux]
-      decide +kernel
-    rw [h2]
-  refine ⟨h0, ?_, hg, hng, hne, ?_, ?_, hadd, hsmul⟩
-  · rw [h0]; decide
+    rw [wordSmul1_encode, encodeG1, Nat.cast_smul_eq_nsmul, AddSubgroup.coe_nsmul, g1Generator,
+      toRaw1_two_G1]
+  have hadd23 : wordAdd1 ((), encodeG1 () (2 • g1Generator), encodeG1 () (3 • g1Generator)) =
+      encG1Raw (some ⟨fiveG1xNat, fiveG1yNat⟩) := by
+    rw [wordAdd1_encode, encodeG1, AddSubgroup.coe_add, AddSubgroup.coe_nsmul,
+      AddSubgroup.coe_nsmul, g1Generator, toRaw1_two_add_three_G1]
+  refine ⟨h0, ?_, hg, hng, hne, ?_, ?_, hadd, hsmul, hadd23⟩
+  · rw [h0]
+    decide
   · rw [hg, decG1Raw.decode_enc]
   · rw [hng, decG1Raw.decode_enc]
 
 /-- Canonical `BLS12381.encodeG2`, `decG2Raw`, `wordAdd2`, and `wordSmul2` vectors on `0`,
-`g2Generator`, and `-g2Generator`: exact empty identity word, bit-string round-trips, distinct
-encodings for `g2Generator` vs. `-g2Generator`, and additive cancellation via `wordAdd2`. -/
+`g2Generator`, `-g2Generator`, and `2 • g2Generator`: exact empty identity word, `decG2Raw.decode`
+round-trips (via `decode_enc`), distinct encodings for `g2Generator` vs. `-g2Generator`, additive
+cancellation via `wordAdd2` (`wordAdd2_encode`), and scalar doubling via `wordSmul2`
+(`wordSmul2_encode` + kernel-reduced `rawSmul2Aux`). -/
 theorem bls12381_encodeG2_and_wordOps_vectors :
     encodeG2 () 0 = [] ∧
     decG2Raw.decode (encodeG2 () 0) = none ∧
@@ -299,7 +341,8 @@ theorem bls12381_encodeG2_and_wordOps_vectors :
     encodeG2 () g2Generator ≠ encodeG2 () (-g2Generator) ∧
     decG2Raw.decode (encodeG2 () g2Generator) = some ⟨g2xRaw, g2yRaw⟩ ∧
     decG2Raw.decode (encodeG2 () (-g2Generator)) = some ⟨g2xRaw, g2NegYRaw⟩ ∧
-    wordAdd2 ((), encodeG2 () (-g2Generator), encodeG2 () g2Generator) = [] := by
+    wordAdd2 ((), encodeG2 () (-g2Generator), encodeG2 () g2Generator) = [] ∧
+    wordSmul2 ((), 2, encodeG2 () g2Generator) = encG2Raw (some ⟨twoG2xRaw, twoG2yRaw⟩) := by
   have h0 : encodeG2 () 0 = [] := by
     simp only [encodeG2, AddSubgroup.coe_zero, toRaw2, ShortWeierstrassRaw.toRaw_zero]
     rfl
@@ -315,8 +358,16 @@ theorem bls12381_encodeG2_and_wordOps_vectors :
     exact (by decide : g2yRaw ≠ g2NegYRaw) hy
   have hadd : wordAdd2 ((), encodeG2 () (-g2Generator), encodeG2 () g2Generator) = [] := by
     rw [wordAdd2_encode, neg_add_cancel, h0]
-  refine ⟨h0, ?_, hg, hng, hne, ?_, ?_, hadd⟩
-  · rw [h0]; decide
+  have hsmul : wordSmul2 ((), 2, encodeG2 () g2Generator) =
+      encG2Raw (some ⟨twoG2xRaw, twoG2yRaw⟩) := by
+    have h2g2 : toRaw2 (2 • G2) = some ⟨twoG2xRaw, twoG2yRaw⟩ := by
+      rw [toRaw2_nsmul_G2_eq 2 (by decide)]
+      decide +kernel
+    rw [wordSmul2_encode, encodeG2, Nat.cast_smul_eq_nsmul, AddSubgroup.coe_nsmul, g2Generator,
+      h2g2]
+  refine ⟨h0, ?_, hg, hng, hne, ?_, ?_, hadd, hsmul⟩
+  · rw [h0]
+    decide
   · rw [hg, decG2Raw.decode_enc]
   · rw [hng, decG2Raw.decode_enc]
 
@@ -337,6 +388,7 @@ theorem bls12381_zcash_g1_compressed_wire_vectors :
     bls12P < 2 * g1NegYNat ∧
     setTopFlagByte 0xa0 (natTo48BE G1xNat) = negG1GenCompressedBytes ∧
     g1GenCompressedBytes.tail = negG1GenCompressedBytes.tail ∧
+    toRaw1 (2 • G1) = some ⟨twoG1xNat, twoG1yNat⟩ ∧
     bls12P < 2 * twoG1yNat ∧
     setTopFlagByte 0xa0 (natTo48BE twoG1xNat) = twoG1CompressedBytes := by
   have h0 : natTo48BE 0 = List.replicate 48 0x00 :=
@@ -345,12 +397,18 @@ theorem bls12381_zcash_g1_compressed_wire_vectors :
     natTo48BE_eq_of_i2osp (by decide) (by decide +kernel)
   have h2g1 : natTo48BE twoG1xNat = (0x05 : Byte) :: twoG1CompressedBytes.tail :=
     natTo48BE_eq_of_i2osp (by decide) (by decide +kernel)
-  refine ⟨?_, ?_, by decide, ?_, toRaw1_neg_G1, by decide, ?_, by decide, by decide, ?_⟩
-  · rw [h0]; decide
-  · rw [h0]; decide
-  · rw [hg1]; decide
-  · rw [hg1]; decide
-  · rw [h2g1]; decide
+  refine ⟨?_, ?_, by decide, ?_, toRaw1_neg_G1, by decide, ?_, by decide, toRaw1_two_G1,
+    by decide, ?_⟩
+  · rw [h0]
+    decide
+  · rw [h0]
+    decide
+  · rw [hg1]
+    decide
+  · rw [hg1]
+    decide
+  · rw [h2g1]
+    decide
 
 /-- Official ZCash / IETF BLS12-381 compressed 96-byte `G2` serialization conformance (locator
 not verified) on canonical coordinates `G2x0Nat`, `G2x1Nat`, `G2y0Nat`, `G2y1Nat`, and
@@ -375,10 +433,14 @@ theorem bls12381_zcash_g2_compressed_wire_vectors :
   have hx0 : natTo48BE G2x0Nat = g2GenCompressedBytes.drop 48 :=
     natTo48BE_eq_of_i2osp (by decide) (by decide +kernel)
   refine ⟨?_, ?_, by decide, by decide, ?_, toRaw2_neg_G2, by decide, ?_, by decide⟩
-  · rw [h0]; decide
-  · rw [h0]; decide
-  · rw [hx1, hx0]; decide
-  · rw [hx1, hx0]; decide
+  · rw [h0]
+    decide
+  · rw [h0]
+    decide
+  · rw [hx1, hx0]
+    decide
+  · rw [hx1, hx0]
+    decide
 
 /-! ### 3. 381-bit `Fp2` arithmetic (`fp2Add`, `fp2Sub`, `fp2Mul`, `fp2Inv`, `fp2Norm`) -/
 
@@ -507,44 +569,20 @@ theorem bls12381_extended_group_arithmetic_vectors :
     rw [toRaw1_neg_G1, toRaw1_G1]
     decide +kernel
   have h4g1 : toRaw1 (4 • G1) = some ⟨fourG1xNat, fourG1yNat⟩ := by
-    have h := rawSmul1Aux_toRaw1 4 4 G1 0 (by decide)
-    rw [zero_add, toRaw1_G1] at h
-    simp only [toRaw1, ShortWeierstrassRaw.toRaw_zero] at h ⊢
-    rw [← h]
+    rw [toRaw1_nsmul_G1_eq 4 (by decide)]
     decide +kernel
   have h5g1 : toRaw1 (5 • G1) = some ⟨fiveG1xNat, fiveG1yNat⟩ := by
-    have h := rawSmul1Aux_toRaw1 4 5 G1 0 (by decide)
-    rw [zero_add, toRaw1_G1] at h
-    simp only [toRaw1, ShortWeierstrassRaw.toRaw_zero] at h ⊢
-    rw [← h]
-    decide +kernel
-  have h23g1 : toRaw1 ((2 • G1) + (3 • G1)) = some ⟨fiveG1xNat, fiveG1yNat⟩ := by
-    rw [← rawAdd1_toRaw1]
-    have h2 : toRaw1 (2 • G1) = rawSmul1Aux 4 2 (some ⟨G1xNat, G1yNat⟩) none := by
-      have h := rawSmul1Aux_toRaw1 4 2 G1 0 (by decide)
-      rw [zero_add, toRaw1_G1] at h
-      simpa only [toRaw1, ShortWeierstrassRaw.toRaw_zero] using h.symm
-    have h3 : toRaw1 (3 • G1) = rawSmul1Aux 4 3 (some ⟨G1xNat, G1yNat⟩) none := by
-      have h := rawSmul1Aux_toRaw1 4 3 G1 0 (by decide)
-      rw [zero_add, toRaw1_G1] at h
-      simpa only [toRaw1, ShortWeierstrassRaw.toRaw_zero] using h.symm
-    rw [h2, h3]
+    rw [toRaw1_nsmul_G1_eq 5 (by decide)]
     decide +kernel
   have hneg2 : rawAdd2 (toRaw2 (-G2)) (toRaw2 G2) = none := by
     rw [toRaw2_neg_G2, toRaw2_G2]
     decide +kernel
   have h4g2 : toRaw2 (4 • G2) = some ⟨fourG2xRaw, fourG2yRaw⟩ := by
-    have h := rawSmul2Aux_toRaw2 4 4 G2 0 (by decide)
-    rw [zero_add, toRaw2_G2] at h
-    simp only [toRaw2, ShortWeierstrassRaw.toRaw_zero] at h ⊢
-    rw [← h]
+    rw [toRaw2_nsmul_G2_eq 4 (by decide)]
     decide +kernel
   have h5g2 : toRaw2 (5 • G2) = some ⟨fiveG2xRaw, fiveG2yRaw⟩ := by
-    have h := rawSmul2Aux_toRaw2 4 5 G2 0 (by decide)
-    rw [zero_add, toRaw2_G2] at h
-    simp only [toRaw2, ShortWeierstrassRaw.toRaw_zero] at h ⊢
-    rw [← h]
+    rw [toRaw2_nsmul_G2_eq 5 (by decide)]
     decide +kernel
-  exact ⟨hneg1, h4g1, h5g1, h23g1, hneg2, h4g2, h5g2⟩
+  exact ⟨hneg1, h4g1, h5g1, toRaw1_two_add_three_G1, hneg2, h4g2, h5g2⟩
 
 end CslibFrontierTests.Crypto.Vectors.BLS12381WireAndField

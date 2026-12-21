@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding
 import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
+import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
+import CslibFrontier.Crypto.Primitives.Hash.Keccak
 
 /-!
 # NIST FIPS 203 ML-KEM codecs, centered-binomial sampling, and native K-PKE test vectors
@@ -76,23 +78,20 @@ open Cslib Cslib.Crypto Cslib.Crypto.MLKEM
 
 /-! ### Proved-equivalent fast GMP-`Nat` kernel evaluators for `byteEncode` / `rawCoefficient` -/
 
-private def mlkemBytesToBitsLSB (xs : List Byte) : List Bool :=
-  xs.flatMap fun b => (List.range 8).map fun j => b.val.testBit j
+private theorem ofListExact_apply {n : ℕ} (bs : List Byte) (hlen : bs.length = n) (i : Fin n) :
+    FixedBytes.ofListExact bs hlen i = bs[i.val]'(by omega) := by
+  have hi : i.val < bs.length := by omega
+  have h := congrArg (fun l => l[i.val]?) (FixedBytes.toList_ofListExact bs hlen)
+  simp only [FixedBytes.toList, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
+    List.getElem?_eq_getElem hi, Option.some.injEq] at h
+  exact h
 
-private def ofByteListFixed {n : ℕ} (xs : List Byte) : FixedBytes n :=
-  fun i => xs.getD i.val 0
-
-/-- Little-endian natural-number interpretation of a byte list (for fast kernel bit slicing). -/
-private def leBytesNat : List Byte → ℕ
-  | [] => 0
-  | b :: bs => b.val + 256 * leBytesNat bs
-
-private theorem testBit_leBytesNat (bs : List Byte) (k : ℕ) :
-    (leBytesNat bs).testBit k = (bs.getD (k / 8) 0).val.testBit (k % 8) := by
+private theorem testBit_bytesToNatLE (bs : List Byte) (k : ℕ) :
+    (bytesToNatLE bs).testBit k = (bs.getD (k / 8) 0).val.testBit (k % 8) := by
   induction bs generalizing k with
-  | nil => simp [leBytesNat]
+  | nil => simp only [bytesToNatLE_nil, Nat.zero_testBit, List.getD_nil, Fin.val_zero]
   | cons b bs ih =>
-    rw [leBytesNat]
+    rw [bytesToNatLE_cons]
     have h256 : (256 : ℕ) = 2 ^ 8 := by decide
     rw [h256, Nat.add_comm, Nat.testBit_two_pow_mul_add _ b.isLt]
     by_cases hk : k < 8
@@ -104,9 +103,10 @@ private theorem testBit_leBytesNat (bs : List Byte) (k : ℕ) :
       rw [hdiv, hmod]
       rfl
 
-private theorem rawCoefficient_ofByteListFixed (d : CodecWidth) (bs : List Byte) (i : Fin 256) :
-    rawCoefficient d (ofByteListFixed bs) i =
-      (leBytesNat bs >>> (i.val * d.val)) % 2 ^ d.val := by
+private theorem rawCoefficient_ofListExact (d : CodecWidth) (bs : List Byte)
+    (hlen : bs.length = 32 * d.val) (i : Fin 256) :
+    rawCoefficient d (FixedBytes.ofListExact bs hlen) i =
+      (bytesToNatLE bs >>> (i.val * d.val)) % 2 ^ d.val := by
   apply Nat.eq_of_testBit_eq
   intro b
   by_cases hb : b < d.val
@@ -114,10 +114,12 @@ private theorem rawCoefficient_ofByteListFixed (d : CodecWidth) (bs : List Byte)
       have hmul : (i.val + 1) * d.val ≤ 256 * d.val := Nat.mul_le_mul_right d.val i.isLt
       rw [Nat.add_mul, Nat.one_mul] at hmul
       omega
+    have hlt : (i.val * d.val + b) / 8 < bs.length := by omega
     rw [rawCoefficient, BitString.readPackedField, Nat.testBit_ofBits_lt _ _ hb,
       BitString.readPackedBit_eq_word _ ha, Nat.testBit_mod_two_pow,
-      decide_eq_true hb, Bool.true_and, Nat.testBit_shiftRight, testBit_leBytesNat]
-    rfl
+      decide_eq_true hb, Bool.true_and, Nat.testBit_shiftRight, testBit_bytesToNatLE,
+      ofListExact_apply, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt,
+      Option.getD_some]
   · rw [rawCoefficient, BitString.readPackedField, Nat.testBit_ofBits_ge _ _ (by omega),
       Nat.testBit_mod_two_pow, decide_eq_false hb, Bool.false_and]
 
@@ -154,52 +156,52 @@ private theorem testBit_packCoeffsNatAux {d : ℕ} (hd : 0 < d) (f : ℕ → ℕ
         have hsub : k - n * d - d = k - (n + 1) * d := by rw [Nat.add_mul, Nat.one_mul]; omega
         rw [ite_eq_right hkd, ite_eq_right hkn1, hsub]
 
-private theorem byteEncode_toList_eq_of_packCoeffsNat {d : CodecWidth} {F : Coefficients d}
-    {f : ℕ → ℕ} {bs : List Byte}
-    (hlen : bs.length = 32 * d.val)
-    (hf : ∀ i : Fin 256, (F i).val = f i.val)
+private theorem byteEncode_and_decode_of_pack {d : CodecWidth} {F : Coefficients d} {f : ℕ → ℕ}
+    {bs : List Byte} (hlen : bs.length = 32 * d.val)
+    (hF : F = fun i => (f i.val : ZMod (codecModulus d)))
+    (hmod : ∀ i, f i < codecModulus d)
     (hbound : ∀ i < 256, f i < 2 ^ d.val)
-    (heq : packCoeffsNatAux d.val f 256 0 = leBytesNat bs) :
-    (byteEncode d F).toList = bs := by
-  refine List.ext_getElem (by simp [hlen]) fun r hr1 hr2 => ?_
-  simp only [FixedBytes.toList, List.getElem_ofFn]
-  apply Fin.ext
-  apply Nat.eq_of_testBit_eq
-  intro b
-  by_cases hb : b < 8
-  · have ha : r * 8 + b < 256 * d.val := by
-      simp only [FixedBytes.length_toList] at hr1
-      omega
-    have hidx : (r * 8 + b) / d.val < 256 := (Nat.div_lt_iff_lt_mul d.pos).mpr ha
-    have hbit := congrArg (fun x => x.testBit (r * 8 + b)) heq
-    rw [testBit_packCoeffsNatAux d.pos f 256 0 (r * 8 + b) hbound, ite_eq_left ha,
-      testBit_leBytesNat] at hbit
-    have hdiv8 : (r * 8 + b) / 8 = r := by
-      rw [Nat.mul_comm r 8, Nat.mul_add_div (by decide), Nat.div_eq_of_lt hb, Nat.add_zero]
-    have hmod8 : (r * 8 + b) % 8 = b := by
-      rw [Nat.mul_comm r 8, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
-    rw [hdiv8, hmod8, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr2,
-      Option.getD_some] at hbit
-    dsimp only [byteEncode, BitString.packWords]
-    rw [Nat.testBit_ofBits_lt _ _ hb,
-      hf ⟨(r * 8 + b) / d.val % 256, Nat.mod_lt _ (by decide)⟩]
-    dsimp only
-    rw [Nat.mod_eq_of_lt hidx, hbit]
-  · dsimp only [byteEncode, BitString.packWords]
-    rw [Nat.testBit_ofBits_ge _ _ (by omega)]
-    exact (Nat.testBit_lt_two_pow ((bs[r]'hr2).isLt.trans_le
-      (Nat.pow_le_pow_right (by decide) (by omega)))).symm
-
-private theorem byteDecode_eq_of_leBytesNat {d : CodecWidth} {bs : List Byte} {F : Coefficients d}
-    {f : ℕ → ℕ} {bnat : ℕ}
-    (hnat : leBytesNat bs = bnat)
-    (hf : ∀ i : Fin 256, (F i).val = f i.val)
-    (hcheck : ∀ i : Fin 256, ((bnat >>> (i.val * d.val)) % 2 ^ d.val) % codecModulus d = f i.val) :
-    byteDecode d (ofByteListFixed bs) = F := by
-  funext i
-  apply ZMod.val_injective (codecModulus d)
-  rw [byteDecode, ZMod.val_natCast, rawCoefficient_ofByteListFixed, hnat, hf i]
-  exact hcheck i
+    (hpack : packCoeffsNatAux d.val f 256 0 = bytesToNatLE bs)
+    (hcheck : ∀ i : Fin 256,
+      ((packCoeffsNatAux d.val f 256 0 >>> (i.val * d.val)) % 2 ^ d.val) % codecModulus d =
+        f i.val) :
+    (byteEncode d F).toList = bs ∧ byteDecode d (FixedBytes.ofListExact bs hlen) = F := by
+  subst hF
+  have hf : ∀ i : Fin 256, ((f i.val : ZMod (codecModulus d))).val = f i.val := fun i =>
+    ZMod.val_natCast_of_lt (hmod i.val)
+  constructor
+  · refine List.ext_getElem (by simp [hlen]) fun r hr1 hr2 => ?_
+    simp only [FixedBytes.toList, List.getElem_ofFn]
+    apply Fin.ext
+    apply Nat.eq_of_testBit_eq
+    intro b
+    by_cases hb : b < 8
+    · have ha : r * 8 + b < 256 * d.val := by
+        simp only [FixedBytes.length_toList] at hr1
+        omega
+      have hidx : (r * 8 + b) / d.val < 256 := (Nat.div_lt_iff_lt_mul d.pos).mpr ha
+      have hbit := congrArg (fun x => x.testBit (r * 8 + b)) hpack
+      rw [testBit_packCoeffsNatAux d.pos f 256 0 (r * 8 + b) hbound, ite_eq_left ha,
+        testBit_bytesToNatLE] at hbit
+      have hdiv8 : (r * 8 + b) / 8 = r := by
+        rw [Nat.mul_comm r 8, Nat.mul_add_div (by decide), Nat.div_eq_of_lt hb, Nat.add_zero]
+      have hmod8 : (r * 8 + b) % 8 = b := by
+        rw [Nat.mul_comm r 8, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
+      rw [hdiv8, hmod8, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr2,
+        Option.getD_some] at hbit
+      dsimp only [byteEncode, BitString.packWords]
+      rw [Nat.testBit_ofBits_lt _ _ hb,
+        hf ⟨(r * 8 + b) / d.val % 256, Nat.mod_lt _ (by decide)⟩]
+      dsimp only
+      rw [Nat.mod_eq_of_lt hidx, hbit]
+    · dsimp only [byteEncode, BitString.packWords]
+      rw [Nat.testBit_ofBits_ge _ _ (by omega)]
+      exact (Nat.testBit_lt_two_pow ((bs[r]'hr2).isLt.trans_le
+        (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+  · funext i
+    apply ZMod.val_injective (codecModulus d)
+    rw [byteDecode, ZMod.val_natCast, rawCoefficient_ofListExact, ← hpack, hf i]
+    exact hcheck i
 
 /-! ### 1. FIPS 203 Algorithms 5–6: `byteEncode`, `byteDecode`, vector codecs, and `IsCanonical` -/
 
@@ -402,9 +404,20 @@ List.flatten [
   [0x50, 0x37, 0x80, 0xb6, 0x08, 0x68]
 ]
 
-private def bytesB10 : EncodedBytes width10 := ofByteListFixed expectedB10
-private def bytesB11 : EncodedBytes width11 := ofByteListFixed expectedB11
-private def bytesB12 : EncodedBytes width12 := ofByteListFixed expectedB12
+private theorem expectedB10_length : expectedB10.length = 32 * width10.val := by decide +kernel
+private theorem expectedB10Alt_length : expectedB10Alt.length = 32 * width10.val := by
+  decide +kernel
+private theorem expectedB11_length : expectedB11.length = 32 * width11.val := by decide +kernel
+private theorem expectedB12_length : expectedB12.length = 32 * width12.val := by decide +kernel
+private theorem expectedB12Alt_length : expectedB12Alt.length = 32 * width12.val := by
+  decide +kernel
+
+private def bytesB10 : EncodedBytes width10 :=
+  FixedBytes.ofListExact expectedB10 expectedB10_length
+private def bytesB11 : EncodedBytes width11 :=
+  FixedBytes.ofListExact expectedB11 expectedB11_length
+private def bytesB12 : EncodedBytes width12 :=
+  FixedBytes.ofListExact expectedB12 expectedB12_length
 
 private theorem coeff10Val_lt (i : ℕ) : coeff10Val i < 1024 := by
   unfold coeff10Val
@@ -435,24 +448,24 @@ theorem fips203_byteEncode_byteDecode_width10 :
     (byteEncode width10 vecF10).toList.drop 315 = [0x79, 0x78, 0x32, 0xcc, 0xff] ∧
     byteDecode width10 bytesB10 = vecF10 ∧
     byteDecode width10 (byteEncode width10 vecF10) = vecF10 := by
-  have hval : ∀ i : Fin 256, (vecF10 i).val = coeff10Val i.val := fun i =>
-    ZMod.val_natCast_of_lt (coeff10Val_lt i.val)
-  have hpack : packCoeffsNatAux 10 coeff10Val 256 0 = leBytesNat expectedB10 := by decide +kernel
-  have henc : (byteEncode width10 vecF10).toList = expectedB10 :=
-    byteEncode_toList_eq_of_packCoeffsNat (by decide +kernel) hval
-      (fun i _ => coeff10Val_lt i) hpack
-  have hdec : byteDecode width10 bytesB10 = vecF10 :=
-    byteDecode_eq_of_leBytesNat hpack.symm hval (by decide +kernel)
+  have hpack : packCoeffsNatAux 10 coeff10Val 256 0 = bytesToNatLE expectedB10 := by
+    decide +kernel
+  obtain ⟨henc, hdec⟩ := byteEncode_and_decode_of_pack expectedB10_length (F := vecF10) rfl
+    coeff10Val_lt (fun i _ => coeff10Val_lt i) hpack (by decide +kernel)
   have hrt : byteDecode width10 (byteEncode width10 vecF10) = vecF10 := by
     have hbytes : byteEncode width10 vecF10 = bytesB10 := by
       funext r
-      have := congrArg (fun l => l.getD r.val 0) henc
-      simpa only [bytesB10, ofByteListFixed, FixedBytes.toList, List.getD_eq_getElem?_getD,
-        List.getElem?_ofFn, r.isLt, ↓reduceDIte, Option.getD_some] using this
-    rw [hbytes, hdec]
+      have hr : r.val < expectedB10.length := by rw [expectedB10_length]; exact r.isLt
+      have h := congrArg (fun l => l[r.val]?) henc
+      rw [bytesB10, ofListExact_apply]
+      simpa only [FixedBytes.toList, List.getElem?_ofFn, r.isLt, ↓reduceDIte,
+        List.getElem?_eq_getElem hr, Option.some.injEq] using h
+    rw [hbytes, bytesB10, hdec]
   refine ⟨henc, ?_, ?_, hdec, hrt⟩
-  · rw [henc]; decide +kernel
-  · rw [henc]; decide +kernel
+  · rw [henc]
+    decide +kernel
+  · rw [henc]
+    decide +kernel
 
 /-- FIPS 203 Algorithms 5–6 (`width11`, ML-KEM-1024 ciphertext vector width): full 352-byte
 `byteEncode`, 11-byte 8-coefficient bit-straddling boundary, and full 256-coefficient
@@ -464,17 +477,15 @@ theorem fips203_byteEncode_byteDecode_width11 :
     (byteEncode width11 vecF11).toList.drop 341 =
       [0xcb, 0xa6, 0x78, 0xd7, 0x4d, 0xff, 0x7e, 0x1c, 0x04, 0xe2, 0xff] ∧
     byteDecode width11 bytesB11 = vecF11 := by
-  have hval : ∀ i : Fin 256, (vecF11 i).val = coeff11Val i.val := fun i =>
-    ZMod.val_natCast_of_lt (coeff11Val_lt i.val)
-  have hpack : packCoeffsNatAux 11 coeff11Val 256 0 = leBytesNat expectedB11 := by decide +kernel
-  have henc : (byteEncode width11 vecF11).toList = expectedB11 :=
-    byteEncode_toList_eq_of_packCoeffsNat (by decide +kernel) hval
-      (fun i _ => coeff11Val_lt i) hpack
-  have hdec : byteDecode width11 bytesB11 = vecF11 :=
-    byteDecode_eq_of_leBytesNat hpack.symm hval (by decide +kernel)
+  have hpack : packCoeffsNatAux 11 coeff11Val 256 0 = bytesToNatLE expectedB11 := by
+    decide +kernel
+  obtain ⟨henc, hdec⟩ := byteEncode_and_decode_of_pack expectedB11_length (F := vecF11) rfl
+    coeff11Val_lt (fun i _ => coeff11Val_lt i) hpack (by decide +kernel)
   refine ⟨henc, ?_, ?_, hdec⟩
-  · rw [henc]; decide +kernel
-  · rw [henc]; decide +kernel
+  · rw [henc]
+    decide +kernel
+  · rw [henc]
+    decide +kernel
 
 /-- FIPS 203 Algorithms 5–6 (`width12`, `q = 3329`): full 384-byte `byteEncode`, 3-byte
 2-coefficient straddling at `3328 = q - 1` (`[3328, 3328] ↔ [0x00, 0x0d, 0xd0]`), full
@@ -486,36 +497,40 @@ theorem fips203_byteEncode_byteDecode_width12_canonical :
     (byteEncode width12 vecF12).toList.drop 381 = [0x00, 0x00, 0xd0] ∧
     byteDecode width12 bytesB12 = vecF12 ∧
     IsCanonical width12 bytesB12 := by
-  have hval : ∀ i : Fin 256, (vecF12 i).val = coeff12Val i.val := fun i =>
-    ZMod.val_natCast_of_lt (coeff12Val_lt i.val)
-  have hpack : packCoeffsNatAux 12 coeff12Val 256 0 = leBytesNat expectedB12 := by decide +kernel
-  have henc : (byteEncode width12 vecF12).toList = expectedB12 :=
-    byteEncode_toList_eq_of_packCoeffsNat (by decide +kernel) hval
-      (fun i _ => (coeff12Val_lt i).trans (by decide)) hpack
-  have hdec : byteDecode width12 bytesB12 = vecF12 :=
-    byteDecode_eq_of_leBytesNat hpack.symm hval (by decide +kernel)
+  have hpack : packCoeffsNatAux 12 coeff12Val 256 0 = bytesToNatLE expectedB12 := by
+    decide +kernel
+  obtain ⟨henc, hdec⟩ := byteEncode_and_decode_of_pack expectedB12_length (F := vecF12) rfl
+    coeff12Val_lt (fun i _ => (coeff12Val_lt i).trans (by decide)) hpack (by decide +kernel)
   have hcan : IsCanonical width12 bytesB12 := by
     rw [isCanonical_width12_iff]
     intro i
-    rw [bytesB12, rawCoefficient_ofByteListFixed, ← hpack]
+    rw [bytesB12, rawCoefficient_ofListExact, ← hpack]
     revert i
     decide +kernel
   refine ⟨henc, ?_, ?_, hdec, hcan⟩
-  · rw [henc]; decide +kernel
-  · rw [henc]; decide +kernel
+  · rw [henc]
+    decide +kernel
+  · rw [henc]
+    decide +kernel
 
 /-- Non-canonical `width12` input with `raw[0] = 3329 = q` (even slot) and `raw[1] = 3328`. -/
 private def nonCanonEven3329List : List Byte := [0x01, 0x0d, 0xd0] ++ List.replicate 381 0x00
-private def nonCanonEven3329 : EncodedBytes width12 := ofByteListFixed nonCanonEven3329List
+private def nonCanonEven3329 : EncodedBytes width12 :=
+  FixedBytes.ofListExact nonCanonEven3329List
+    (by simp only [nonCanonEven3329List, List.length_append, List.length_replicate]; rfl)
 
 /-- Non-canonical `width12` input with `raw[0] = 3328` and `raw[1] = 3329 = q` (odd slot,
 straddling the high nibble of byte 1 and byte 2). -/
 private def nonCanonOdd3329List : List Byte := [0x00, 0x1d, 0xd0] ++ List.replicate 381 0x00
-private def nonCanonOdd3329 : EncodedBytes width12 := ofByteListFixed nonCanonOdd3329List
+private def nonCanonOdd3329 : EncodedBytes width12 :=
+  FixedBytes.ofListExact nonCanonOdd3329List
+    (by simp only [nonCanonOdd3329List, List.length_append, List.length_replicate]; rfl)
 
 /-- Non-canonical `width12` input with `raw[254] = 3328` and `raw[255] = 4095 = 2^12 - 1`. -/
 private def nonCanonLast4095List : List Byte := List.replicate 381 0x00 ++ [0x00, 0xfd, 0xff]
-private def nonCanonLast4095 : EncodedBytes width12 := ofByteListFixed nonCanonLast4095List
+private def nonCanonLast4095 : EncodedBytes width12 :=
+  FixedBytes.ofListExact nonCanonLast4095List
+    (by simp only [nonCanonLast4095List, List.length_append, List.length_replicate]; rfl)
 
 /-- FIPS 203 Section 4.2.1 & Section 7.2 Eq. (7.1): `IsCanonical width12` rejects `3329 = q` in
 both even (`i = 0`) and odd (`i = 1`) 12-bit slots and rejects `4095 = 2^12 - 1` at `i = 255`,
@@ -537,29 +552,40 @@ theorem fips203_width12_noncanonical_rejections :
     (byteDecode width12 nonCanonLast4095 255).val = 766 ∧
     ¬ IsCanonical width12 nonCanonLast4095 := by
   have he0 : rawCoefficient width12 nonCanonEven3329 0 = 3329 := by
-    rw [nonCanonEven3329, rawCoefficient_ofByteListFixed]; decide +kernel
+    rw [nonCanonEven3329, rawCoefficient_ofListExact]
+    decide +kernel
   have he1 : rawCoefficient width12 nonCanonEven3329 1 = 3328 := by
-    rw [nonCanonEven3329, rawCoefficient_ofByteListFixed]; decide +kernel
+    rw [nonCanonEven3329, rawCoefficient_ofListExact]
+    decide +kernel
   have ho0 : rawCoefficient width12 nonCanonOdd3329 0 = 3328 := by
-    rw [nonCanonOdd3329, rawCoefficient_ofByteListFixed]; decide +kernel
+    rw [nonCanonOdd3329, rawCoefficient_ofListExact]
+    decide +kernel
   have ho1 : rawCoefficient width12 nonCanonOdd3329 1 = 3329 := by
-    rw [nonCanonOdd3329, rawCoefficient_ofByteListFixed]; decide +kernel
+    rw [nonCanonOdd3329, rawCoefficient_ofListExact]
+    decide +kernel
   have hl0 : rawCoefficient width12 nonCanonLast4095 254 = 3328 := by
-    rw [nonCanonLast4095, rawCoefficient_ofByteListFixed]; decide +kernel
+    rw [nonCanonLast4095, rawCoefficient_ofListExact]
+    decide +kernel
   have hl1 : rawCoefficient width12 nonCanonLast4095 255 = 4095 := by
-    rw [nonCanonLast4095, rawCoefficient_ofByteListFixed]; decide +kernel
+    rw [nonCanonLast4095, rawCoefficient_ofListExact]
+    decide +kernel
   refine ⟨he0, he1, ?_, ?_, ?_, ho0, ho1, ?_, ?_, ?_, hl0, hl1, ?_, ?_⟩
-  · simp only [byteDecode, he0]; decide
-  · simp only [byteDecode, he1]; decide
+  · simp only [byteDecode, he0]
+    decide
+  · simp only [byteDecode, he1]
+    decide
   · intro h
     have hlt := (isCanonical_width12_iff nonCanonEven3329).mp h 0
     omega
-  · simp only [byteDecode, ho0]; decide
-  · simp only [byteDecode, ho1]; decide
+  · simp only [byteDecode, ho0]
+    decide
+  · simp only [byteDecode, ho1]
+    decide
   · intro h
     have hlt := (isCanonical_width12_iff nonCanonOdd3329).mp h 1
     omega
-  · simp only [byteDecode, hl1]; decide
+  · simp only [byteDecode, hl1]
+    decide
   · intro h
     have hlt := (isCanonical_width12_iff nonCanonLast4095).mp h 255
     omega
@@ -567,11 +593,21 @@ theorem fips203_width12_noncanonical_rejections :
 private def vecPair10 : Fin 2 → Coefficients width10 := ![vecF10, vecF10Alt]
 private def vecPair12 : Fin 2 → Coefficients width12 := ![vecF12, vecF12Alt]
 
+private theorem vecBytes10_length :
+    (expectedB10 ++ expectedB10Alt).length = 2 * (32 * width10.val) := by
+  rw [List.length_append, expectedB10_length, expectedB10Alt_length]
+  decide
+
+private theorem vecBytes12_length :
+    (expectedB12 ++ expectedB12Alt).length = 2 * (32 * width12.val) := by
+  rw [List.length_append, expectedB12_length, expectedB12Alt_length]
+  decide
+
 private def vecBytes10 : FixedBytes (2 * (32 * width10.val)) :=
-  ofByteListFixed (expectedB10 ++ expectedB10Alt)
+  FixedBytes.ofListExact (expectedB10 ++ expectedB10Alt) vecBytes10_length
 
 private def vecBytes12 : FixedBytes (2 * (32 * width12.val)) :=
-  ofByteListFixed (expectedB12 ++ expectedB12Alt)
+  FixedBytes.ofListExact (expectedB12 ++ expectedB12Alt) vecBytes12_length
 
 private theorem byteEncodeVector_k2_toList {d : CodecWidth} (F : Fin 2 → Coefficients d)
     {b0 b1 : List Byte}
@@ -620,10 +656,11 @@ private theorem byteEncodeVector_k2_toList {d : CodecWidth} (F : Fin 2 → Coeff
 
 private theorem byteDecodeVector_k2_of_rows {d : CodecWidth} {b0 b1 : List Byte}
     {F : Fin 2 → Coefficients d}
-    (hb0 : b0.length = 32 * d.val)
-    (h0 : byteDecode d (ofByteListFixed b0) = F 0)
-    (h1 : byteDecode d (ofByteListFixed b1) = F 1) :
-    byteDecodeVector d 2 (ofByteListFixed (b0 ++ b1)) = F := by
+    (hb0 : b0.length = 32 * d.val) (hb1 : b1.length = 32 * d.val)
+    (hb : (b0 ++ b1).length = 2 * (32 * d.val))
+    (h0 : byteDecode d (FixedBytes.ofListExact b0 hb0) = F 0)
+    (h1 : byteDecode d (FixedBytes.ofListExact b1 hb1) = F 1) :
+    byteDecodeVector d 2 (FixedBytes.ofListExact (b0 ++ b1) hb) = F := by
   funext j
   fin_cases j
   · refine Eq.trans ?_ h0
@@ -633,8 +670,8 @@ private theorem byteDecodeVector_k2_of_rows {d : CodecWidth} {b0 b1 : List Byte}
     have hidx : (finProdFinEquiv ((⟨0, by decide⟩ : Fin 2), r)).val = r.val := by
       change r.val + (32 * d.val) * 0 = r.val
       omega
-    simp only [ofByteListFixed, hidx, List.getD_eq_getElem?_getD,
-      List.getElem?_append_left (by omega : r.val < b0.length)]
+    rw [ofListExact_apply, ofListExact_apply]
+    simp only [hidx, List.getElem_append_left (by omega : r.val < b0.length)]
   · refine Eq.trans ?_ h1
     dsimp only [byteDecodeVector]
     congr 1
@@ -642,8 +679,8 @@ private theorem byteDecodeVector_k2_of_rows {d : CodecWidth} {b0 b1 : List Byte}
     have hidx : (finProdFinEquiv ((⟨1, by decide⟩ : Fin 2), r)).val = 32 * d.val + r.val := by
       change r.val + (32 * d.val) * 1 = 32 * d.val + r.val
       omega
-    simp only [ofByteListFixed, hidx, List.getD_eq_getElem?_getD,
-      List.getElem?_append_right (by omega : b0.length ≤ 32 * d.val + r.val), hb0,
+    rw [ofListExact_apply, ofListExact_apply]
+    simp only [hidx, List.getElem_append_right (by omega : b0.length ≤ 32 * d.val + r.val), hb0,
       Nat.add_sub_cancel_left]
 
 /-- FIPS 203 row-major `byteEncodeVector` and `byteDecodeVector` for `k = 2` at `width10`
@@ -656,37 +693,30 @@ theorem fips203_byteEncodeVector_byteDecodeVector_k2 :
     (byteEncodeVector width12 2 vecPair12).toList = expectedB12 ++ expectedB12Alt ∧
     (byteEncodeVector width12 2 vecPair12).toList.length = 768 ∧
     byteDecodeVector width12 2 vecBytes12 = vecPair12 := by
-  have hval10Alt : ∀ i : Fin 256, (vecF10Alt i).val = coeff10AltVal i.val := fun i =>
-    ZMod.val_natCast_of_lt (coeff10AltVal_lt i.val)
-  have hpack10Alt : packCoeffsNatAux 10 coeff10AltVal 256 0 = leBytesNat expectedB10Alt := by
+  have hpack10Alt : packCoeffsNatAux 10 coeff10AltVal 256 0 = bytesToNatLE expectedB10Alt := by
     decide +kernel
-  have he10Alt : (byteEncode width10 vecF10Alt).toList = expectedB10Alt :=
-    byteEncode_toList_eq_of_packCoeffsNat (by decide +kernel) hval10Alt
-      (fun i _ => coeff10AltVal_lt i) hpack10Alt
-  have hd10Alt : byteDecode width10 (ofByteListFixed expectedB10Alt) = vecF10Alt :=
-    byteDecode_eq_of_leBytesNat hpack10Alt.symm hval10Alt (by decide +kernel)
-  have hval12Alt : ∀ i : Fin 256, (vecF12Alt i).val = coeff12AltVal i.val := fun i =>
-    ZMod.val_natCast_of_lt (coeff12AltVal_lt i.val)
-  have hpack12Alt : packCoeffsNatAux 12 coeff12AltVal 256 0 = leBytesNat expectedB12Alt := by
+  obtain ⟨he10Alt, hd10Alt⟩ := byteEncode_and_decode_of_pack expectedB10Alt_length (F := vecF10Alt)
+    rfl coeff10AltVal_lt (fun i _ => coeff10AltVal_lt i) hpack10Alt (by decide +kernel)
+  have hpack12Alt : packCoeffsNatAux 12 coeff12AltVal 256 0 = bytesToNatLE expectedB12Alt := by
     decide +kernel
-  have he12Alt : (byteEncode width12 vecF12Alt).toList = expectedB12Alt :=
-    byteEncode_toList_eq_of_packCoeffsNat (by decide +kernel) hval12Alt
-      (fun i _ => (coeff12AltVal_lt i).trans (by decide)) hpack12Alt
-  have hd12Alt : byteDecode width12 (ofByteListFixed expectedB12Alt) = vecF12Alt :=
-    byteDecode_eq_of_leBytesNat hpack12Alt.symm hval12Alt (by decide +kernel)
+  obtain ⟨he12Alt, hd12Alt⟩ := byteEncode_and_decode_of_pack expectedB12Alt_length (F := vecF12Alt)
+    rfl coeff12AltVal_lt (fun i _ => (coeff12AltVal_lt i).trans (by decide)) hpack12Alt
+    (by decide +kernel)
   have he10 : (byteEncodeVector width10 2 vecPair10).toList = expectedB10 ++ expectedB10Alt :=
     byteEncodeVector_k2_toList vecPair10 fips203_byteEncode_byteDecode_width10.1 he10Alt
   have hd10 : byteDecodeVector width10 2 vecBytes10 = vecPair10 :=
-    byteDecodeVector_k2_of_rows (by decide +kernel)
+    byteDecodeVector_k2_of_rows expectedB10_length expectedB10Alt_length vecBytes10_length
       fips203_byteEncode_byteDecode_width10.2.2.2.1 hd10Alt
   have he12 : (byteEncodeVector width12 2 vecPair12).toList = expectedB12 ++ expectedB12Alt :=
     byteEncodeVector_k2_toList vecPair12 fips203_byteEncode_byteDecode_width12_canonical.1 he12Alt
   have hd12 : byteDecodeVector width12 2 vecBytes12 = vecPair12 :=
-    byteDecodeVector_k2_of_rows (by decide +kernel)
+    byteDecodeVector_k2_of_rows expectedB12_length expectedB12Alt_length vecBytes12_length
       fips203_byteEncode_byteDecode_width12_canonical.2.2.2.1 hd12Alt
   refine ⟨he10, ?_, hd10, he12, ?_, hd12⟩
-  · rw [he10, List.length_append]; decide +kernel
-  · rw [he12, List.length_append]; decide +kernel
+  · rw [he10]
+    exact vecBytes10_length
+  · rw [he12]
+    exact vecBytes12_length
 
 /-! ### 2. FIPS 203 Algorithm 8: `SamplePolyCBD_η` (`cbdValue`, `cbdResidues`, `cbdVecResidues`) -/
 
@@ -803,23 +833,23 @@ private def kpkeMatrixA : List (List (List ℕ)) :=
      (List.range 8).map fun i => (911 * i + 613) % 3329] ]
 
 private def kpkeSecretS : List (List ℕ) :=
-  cbdVecResidues 2 8 3329 3 (mlkemBytesToBitsLSB
+  cbdVecResidues 2 8 3329 3 (Keccak.bytesToBitsLE
     [0x40, 0x39, 0xc6, 0x4f, 0x70, 0x8f, 0x5f, 0x0c, 0x62, 0xbc, 0xc5, 0xd5])
 
 private def kpkeErrorE : List (List ℕ) :=
-  cbdVecResidues 2 8 3329 3 (mlkemBytesToBitsLSB
+  cbdVecResidues 2 8 3329 3 (Keccak.bytesToBitsLE
     [0xeb, 0xb8, 0xe6, 0xdb, 0x09, 0x01, 0xea, 0x54, 0xef, 0x4e, 0x29, 0x8e])
 
 private def kpkeCoinsR : List (List ℕ) :=
-  cbdVecResidues 2 8 3329 3 (mlkemBytesToBitsLSB
+  cbdVecResidues 2 8 3329 3 (Keccak.bytesToBitsLE
     [0x74, 0x20, 0xa4, 0x9f, 0x63, 0xa7, 0x52, 0x8d, 0x68, 0xed, 0x83, 0x19])
 
 private def kpkeCoinsE1 : List (List ℕ) :=
-  cbdVecResidues 2 8 3329 2 (mlkemBytesToBitsLSB
+  cbdVecResidues 2 8 3329 2 (Keccak.bytesToBitsLE
     [0x44, 0x7e, 0x65, 0xfe, 0x28, 0x89, 0x4e, 0xda])
 
 private def kpkeCoinsE2 : List ℕ :=
-  cbdResidues 8 3329 2 (mlkemBytesToBitsLSB [0x6f, 0xf5, 0x15, 0xdd])
+  cbdResidues 8 3329 2 (Keccak.bytesToBitsLE [0x6f, 0xf5, 0x15, 0xdd])
 
 private def kpkeMsg : List Bool := [true, false, true, true, false, false, true, false]
 private def kpkeMsgComp : List Bool := kpkeMsg.map (!·)
