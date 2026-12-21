@@ -27,6 +27,9 @@ received input, or a constant. A recipe lists
 observables of the contraction (hidden word, prepared words, map admission, the label
 histogram, and the old assignments), so recipes of consecutive stages compose.
 
+The identity recipe represents the depth-zero contraction. A two-copy example below
+checks variable-width slices, labels and rejection at each admission test.
+
 ## Main definitions
 
 * `Recipe.Src`, `Recipe.Src.read`, `Recipe.Src.readAll`: sources and their values.
@@ -42,8 +45,6 @@ All interpreter functions are total list functions: `take`, `drop`, `getD`, `all
 @[expose] public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
-
-open Compressor
 
 /-- One bit read by the local check: a hidden bit, a received bit, or a constant. -/
 inductive Src
@@ -153,6 +154,32 @@ def labels : List ℕ :=
 @[simp] theorem length_labels : (d.labels env).length = d.copies := by
   simp [labels]
 
+-- Two copies select widths one and two on the first field and zero on the second.
+-- The two headers are read independently from the hidden and received bits.
+private def twoCopies : SelectorMap where
+  copies := 2
+  headerBits := 1
+  selectors := 2
+  anchor := 0
+  supply := [[.hid 0, .hid 1, .const true, .const false, .const true], [.recv 0, .recv 1]]
+  widths := [[1, 2], [0, 0]]
+  checks := [([1, 2], 3)]
+  demand := [[], []]
+  table := [[0, 7], [0, 0, 9]]
+
+example :
+    let x : Env := ([false, true], [false, true])
+    twoCopies.admit x = true ∧ twoCopies.slice x 0 0 = [true] ∧
+      twoCopies.slice x 0 1 = [false, true] ∧ twoCopies.labels x = [7, 9] := by
+  decide
+
+example : twoCopies.admit ([false, true], [true, false]) = false := by decide
+
+example : { twoCopies with selectors := 1 }.admit ([false, true], [false, true]) = false := by
+  decide
+
+example : twoCopies.admit ([true, true], [true, true]) = false := by decide
+
 end SelectorMap
 
 /-- A local recipe: the hidden width, the prepared fields, the selector maps and the old
@@ -179,9 +206,22 @@ def admit : Bool :=
 def labels : List ℕ :=
   R.maps.flatMap (·.labels env)
 
-/-- The packed tape of all prepared fields. -/
-def packed : List Bool :=
-  R.fields.flatMap (Src.readAll env)
+/-- The recipe of the contraction of depth zero with `fields` addresses at a position whose
+received bits have `width` bits: no hidden bit, empty fields, no map, and one owner receiving
+the received bits. -/
+def identity (fields width : ℕ) : LocalRecipe where
+  hidden := 0
+  fields := List.replicate fields []
+  maps := []
+  oldOut := [(List.range width).map .recv]
+
+@[simp] theorem length_identity_fields (fields width : ℕ) :
+    (identity fields width).fields.length = fields :=
+  List.length_replicate ..
+
+@[simp] theorem length_identity_oldOut (fields width : ℕ) :
+    (identity fields width).oldOut.length = 1 :=
+  rfl
 
 end LocalRecipe
 
@@ -247,5 +287,56 @@ theorem Represents.checks_iff {V E W F K : Type} [Finite V] [CommSemiring K]
   · rintro ⟨maps, claims⟩
     have admit := (rep.admit z bits).mpr maps
     exact ⟨admit, fun j hj => (rep.count z bits admit ⟨j, hj⟩).trans (claims ⟨j, hj⟩)⟩
+
+section
+
+variable {V E K : Type} [Finite V] [CommSemiring K] {src dst : E → V}
+  {N : WidthNetwork src dst K} {k : ℕ} {scalar : Fin k → K}
+
+/-- **The recipe of the identity contraction.** The single owner receives the received bits,
+which have a fixed width. -/
+def Represents.identity (A : V → Type) (v : V)
+    (bank : (PreparedContraction.identity N A).ScalarBank v scalar)
+    {recOf : ((e : E) → BitString (N.width e)) → List Bool}
+    {lowerRec : {u : V // id u = v} → ((e : E) → BitString (N.width e)) → List Bool}
+    {fields width : ℕ} (hlen : ∀ bits, (recOf bits).length = width)
+    (hrec : ∀ u bits, lowerRec u bits = recOf bits)
+    (order : A v ≃ Fin (LocalRecipe.identity fields width).fields.length)
+    (owners : {u : V // id u = v} ≃ Fin (LocalRecipe.identity fields width).oldOut.length) :
+    Represents (LocalRecipe.identity fields width) (PreparedContraction.identity N A) v bank
+      recOf lowerRec order owners where
+  word := Equiv.ofUnique Unit (BitString 0)
+  field z bits a := by
+    have hget : (LocalRecipe.identity fields width).fields[order a] = [] := by
+      simp [LocalRecipe.identity]
+    rw [hget]
+    rfl
+  «admit» z bits := by
+    simp only [LocalRecipe.admit, LocalRecipe.identity, List.all_nil, true_iff]
+    intro m
+    exact m.elim
+  count z bits _ j := by
+    simp only [LocalRecipe.labels, LocalRecipe.identity, List.flatMap_nil, List.count_nil,
+      PreparedContraction.claim]
+    have : IsEmpty ((PreparedContraction.identity N A).Map v) := inferInstanceAs (IsEmpty Empty)
+    exact (Finset.sum_of_isEmpty _).symm
+  old z bits u := by
+    have hget : ∀ i : Fin (LocalRecipe.identity fields width).oldOut.length,
+        (LocalRecipe.identity fields width).oldOut[i] = (List.range width).map .recv := by
+      rintro ⟨i, hi⟩
+      obtain rfl : i = 0 := by
+        simp only [LocalRecipe.length_identity_oldOut] at hi
+        omega
+      rfl
+    rw [hget (owners u)]
+    rw [hrec]
+    change recOf bits = Src.readAll _ _
+    apply List.ext_getElem
+    · simp [hlen]
+    · intro i h1 h2
+      simp only [Src.readAll, List.getElem_map, List.getElem_range, Src.read,
+        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1, Option.getD_some]
+
+end
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe
