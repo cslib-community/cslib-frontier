@@ -86,7 +86,7 @@ theorem computableInPolyTime_verifier :
 
 /-- Exact-one satisfiability belongs to NP. -/
 theorem mem_NP : OneSAT ∈ NP encCNF :=
-  SAT.mem_NP_of_eval CNF.evalOne_congr computableInPolyTime_verifier
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- Check that all literal polarities are positive. -/
 def positiveCheck (φ : CNF ℕ) : Bool := φ.all fun c => c.all Prod.snd

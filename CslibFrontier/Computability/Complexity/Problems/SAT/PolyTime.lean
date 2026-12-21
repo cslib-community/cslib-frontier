@@ -40,11 +40,10 @@ Together with `Cslib.Complexity.SAT.isVerifier`, this proves membership in `NP`
 * `Cslib.Complexity.SAT.computableInPolyTime_assignment'`: compositional `fun_prop` rule for
   `SAT.assignment`.
 * `Cslib.Complexity.SAT.computableInPolyTime_verifier`: the verifier is polynomial-time.
-* `Cslib.Complexity.SAT.isVerifier_of_eval`, `Cslib.Complexity.SAT.mem_NP_of_eval`: verifier
-  correctness and `NP` membership for any assignment-based CNF semantics depending only on
-  occurring variables.
-* `Cslib.Complexity.SAT.isVerifier_guard`, `Cslib.Complexity.SAT.mem_NP_guard`: verifier
-  correctness and `NP` membership for syntax-guarded subsets of `SAT`.
+* `Cslib.Complexity.SAT.isVerifier_of_eval`: verifier correctness for any assignment-based CNF
+  semantics depending only on occurring variables.
+* `Cslib.Complexity.SAT.isVerifier_guard`: verifier correctness for syntax-guarded subsets of
+  `SAT`.
 * `Cslib.Complexity.SAT.computableInPolyTime_distinctVars`,
   `Cslib.Complexity.SAT.computableInPolyTime_numVars`,
   `Cslib.Complexity.SAT.computableInPolyTime_occurrences`: distinct variables, their unary count,
@@ -216,16 +215,6 @@ theorem isVerifier_of_eval {eval : (ℕ → Bool) → CNF ℕ → Bool}
       ⟨φ.vars.map τ, by simpa only [Polynomial.eval_X, List.length_map] using length_vars_le φ,
         fun _ => (hcongr fun _ hv => assignment_vars_map_append φ τ _ hv).trans hτ⟩
 
-/-- Any assignment-based CNF satisfiability problem whose semantics depends only on occurring
-variables and is polynomial-time under `SAT.assignment` belongs to `NP`. -/
-theorem mem_NP_of_eval {eval : (ℕ → Bool) → CNF ℕ → Bool}
-    (hcongr : ∀ {σ τ : ℕ → Bool} {φ : CNF ℕ},
-      (∀ v ∈ φ.vars, σ v = τ v) → eval σ φ = eval τ φ)
-    (heval : ComputableInPolyTime (fun x : CNF ℕ × List Bool => eval (assignment x.1 x.2) x.1)
-      (encProd encCNF encBits) encBool) :
-    {φ : CNF ℕ | ∃ σ, eval σ φ = true} ∈ NP encCNF :=
-  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, _, heval, isVerifier_of_eval hcongr⟩
-
 /-- Guarding `SAT.verifier` by a Boolean syntax check verifies any CNF language whose membership
 is `check φ = true ∧ φ ∈ SAT`. -/
 theorem isVerifier_guard {L : Set (CNF ℕ)} {check : CNF ℕ → Bool}
@@ -234,13 +223,6 @@ theorem isVerifier_guard {L : Set (CNF ℕ)} {check : CNF ℕ → Bool}
       (check φ && verifier (φ, w)) = true :=
   (Set.ext hL : L = {φ | check φ = true ∧ φ ∈ SAT}) ▸
     mem_iff_exists_certificate_guard check isVerifier
-
-/-- Any syntax-guarded subset of `SAT` with a polynomial-time syntax check belongs to `NP`. -/
-theorem mem_NP_guard {L : Set (CNF ℕ)} {check : CNF ℕ → Bool}
-    (hcheck : ComputableInPolyTime check encCNF encBool)
-    (hL : ∀ φ, φ ∈ L ↔ check φ = true ∧ φ ∈ SAT) : L ∈ NP encCNF :=
-  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, fun x => check x.1 && verifier x, by fun_prop,
-    isVerifier_guard hL⟩
 
 /-- Satisfiability is in NP, with certificates of length equal to the encoded formula length. -/
 theorem mem_NP : SAT ∈ NP encCNF :=
@@ -263,12 +245,15 @@ theorem all_vars_count_le_iff (φ : CNF ℕ) (k : ℕ) :
   exact ⟨fun h v => if hm : v ∈ φ.vars then h v hm else by simp [List.count_eq_zero.mpr hm],
     fun h v _ => h v⟩
 
-/-- Checking that every variable occurs at most `k` times in a CNF formula is polynomial-time. -/
+/-- Checking that every variable occurs at most `k` times in a polynomial-time CNF formula is
+polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_all_vars_count_le (k : ℕ) :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.all fun v => decide (φ.vars.count v ≤ k))
-      encCNF encBool := by
-  fun_prop
+theorem computableInPolyTime_all_vars_count_le {α : Type} {input : α ↪ List Bool}
+    {φ : α → CNF ℕ} (k : ℕ) (hφ : ComputableInPolyTime φ input encCNF) :
+    ComputableInPolyTime (fun a => (φ a).vars.all fun v => decide ((φ a).vars.count v ≤ k))
+      input encBool :=
+  (by fun_prop : ComputableInPolyTime
+    (fun ψ : CNF ℕ => ψ.vars.all fun v => decide (ψ.vars.count v ≤ k)) encCNF encBool).comp hφ
 
 /-- Unsatisfiability is in coNP. -/
 theorem UNSAT_mem_coNP : UNSAT ∈ coNP encCNF := by

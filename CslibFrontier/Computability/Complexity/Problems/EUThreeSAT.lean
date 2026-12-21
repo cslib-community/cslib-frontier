@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ThreeEncoding
-public import CslibFrontier.Logics.Propositional.CNF.ExactThree.ThreeOccurrence -- shake: keep
 import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Logics.Propositional.CNF.ExactThree.ThreeOccurrence
 
 /-!
 # EU3SAT: exactly three distinct variables per clause
@@ -77,8 +77,7 @@ theorem isVerifier : ∀ a, a ∈ EUThreeSAT ↔
 
 /-- EU3SAT belongs to NP under the ordinary binary formula encoding. -/
 theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
-  SAT.mem_NP_guard computableInPolyTime_syntaxCheck fun φ => by
-    simp [EUThreeSAT, syntaxCheck_iff, SAT]
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
 
 /-- Read a literal position, supplying a fixed value outside the clause. -/
 theorem computableInPolyTime_literalAt (i : ℕ) :

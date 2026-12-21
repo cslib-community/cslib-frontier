@@ -90,7 +90,7 @@ theorem computableInPolyTime_verifier :
 
 /-- Unrestricted NAE satisfiability belongs to NP. -/
 theorem mem_NP : NAESAT ∈ NP encCNF :=
-  SAT.mem_NP_of_eval CNF.evalNAE_congr computableInPolyTime_verifier
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end NAESAT
 
