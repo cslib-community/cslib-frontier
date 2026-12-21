@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import Mathlib.Algebra.Polynomial.Monic
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 
 /-!
 # Condensed `LOP_n` and Universal `PC`/`PCR` Degree Lower Bounds
@@ -161,24 +161,14 @@ end LOPDefinitions
 
 section ClauseDegreesAndLowerBounds
 
-/-- Specializing every variable to univariate `Polynomial.X` cannot exceed total degree. -/
-private theorem natDegree_aeval_X_le_totalDegree {W R : Type*} [CommRing R]
-    (p : MvPolynomial W R) :
-    (aeval (fun _ : W => (Polynomial.X : Polynomial R)) p).natDegree ≤ p.totalDegree := by
-  nth_rw 1 [p.as_sum]
-  rw [map_sum]
-  refine Polynomial.natDegree_le_iff_degree_le.2 ((Polynomial.degree_sum_le _ _).trans <|
-    Finset.sup_le fun d hd => ?_)
-  simp only [aeval_monomial, Finsupp.prod, Finset.prod_pow_eq_pow_sum]
-  exact (Polynomial.degree_C_mul_X_pow_le _ _).trans (WithBot.coe_le_coe.2 (le_totalDegree hd))
-
 /-- The product of distinct variables over `s : Finset W` has exact total degree `s.card`. -/
 theorem PC.BlockExclusion.totalDegree_finsetProd_X_eq_card {W R : Type*} [CommRing R] [Nontrivial R]
     (s : Finset W) :
     (∏ w ∈ s, (X w : MvPolynomial W R)).totalDegree = s.card := by
   refine le_antisymm ((totalDegree_finsetProd _ _).trans <|
     (Finset.sum_le_sum fun w _ => totalDegree_X_le w).trans (by simp)) ?_
-  simpa [map_prod] using natDegree_aeval_X_le_totalDegree (∏ w ∈ s, (X w : MvPolynomial W R))
+  simpa [map_prod] using natDegree_aeval_le_mul (g := fun _ : W => (Polynomial.X : Polynomial R))
+    (fun _ => Polynomial.natDegree_X_le) (∏ w ∈ s, (X w : MvPolynomial W R))
 
 private theorem totalDegree_toBoolPoly_eq_length {V R : Type*} [CommRing R] [Nontrivial R]
     (c : Clause V) : (c.toBoolPoly R).totalDegree = c.length := by
@@ -202,7 +192,7 @@ private theorem totalDegree_toBoolPoly_eq_length {V R : Type*} [CommRing R] [Non
   obtain ⟨u, -, hdeg⟩ := h
   exact le_antisymm (Clause.totalDegree_toBoolPoly_le c) <| hdeg.symm.trans_le
     ((Polynomial.natDegree_mul_le.trans (by rw [Polynomial.natDegree_C, zero_add])).trans
-      (natDegree_aeval_X_le_totalDegree _))
+      ((natDegree_aeval_le_mul (fun _ => Polynomial.natDegree_X_le) _).trans_eq (Nat.mul_one _)))
 
 private theorem totalDegree_toPCRPoly_eq_length {V R : Type*} [CommRing R] [Nontrivial R]
     [DecidableEq V] (c : Clause V) (hnd : (c.map Prod.fst).Nodup) :
@@ -212,7 +202,8 @@ private theorem totalDegree_toPCRPoly_eq_length {V R : Type*} [CommRing R] [Nont
   refine le_antisymm ((totalDegree_finsetProd _ _).trans <|
     (Finset.sum_le_sum fun _ _ => totalDegree_X_le _).trans (by simp [hcard])) ?_
   simpa [map_prod, hcard] using
-    natDegree_aeval_X_le_totalDegree (∏ l ∈ c.toFinset, (X l.negate : MvPolynomial _ R))
+    natDegree_aeval_le_mul (g := fun _ => (Polynomial.X : Polynomial R))
+      (fun _ => Polynomial.natDegree_X_le) (∏ l ∈ c.toFinset, (X l.negate : MvPolynomial _ R))
 
 private theorem lopEdgeLit_fst_inj {n : ℕ} {i j₁ j₂ : Fin n} (h₁ : j₁ ≠ i) (h₂ : j₂ ≠ i)
     (heq : (lopEdgeLit j₁ i h₁).1 = (lopEdgeLit j₂ i h₂).1) : j₁ = j₂ := by

@@ -411,25 +411,23 @@ private theorem card_and_deg_sub_mul_embEx {i j : Fin n} (hij : i ≠ j) (p₁ :
     by total_degree⟩
 
 /-- Tracked head polynomial in a degree-`≤ 3` `PCExt` over `elopAxioms n R`. -/
-private structure HeadExt (ls₀ : List (MvPolynomial (ELOPVar n) R))
-    (g : MvPolynomial (ELOPVar n) R) (len sz c : ℕ) where
-  ls : List (MvPolynomial (ELOPVar n) R)
-  ext : PCExt (elopAxioms n R) ls₀ ls len sz 3
-  mem : g ∈ ls
-  card : g.support.card ≤ c
-  deg : g.totalDegree ≤ 3
+private def HeadExt (ls₀ : List (MvPolynomial (ELOPVar n) R))
+    (g : MvPolynomial (ELOPVar n) R) (len sz c : ℕ) : Prop :=
+  ∃ ls, PCExt (elopAxioms n R) ls₀ ls len sz 3 ∧ g ∈ ls ∧ g.support.card ≤ c ∧ g.totalDegree ≤ 3
 
 /-- Download `ax ∈ elopAxioms n R` (`card ≤ 2`) and subtract it from the head in 2 lines. -/
-private noncomputable def HeadExt.subAx {ls₀ : List (MvPolynomial (ELOPVar n) R)}
+private theorem HeadExt.subAx {ls₀ : List (MvPolynomial (ELOPVar n) R)}
     {g ax : MvPolynomial (ELOPVar n) R} {len sz c : ℕ} (h : HeadExt ls₀ g len sz c)
     (hax : ax ∈ elopAxioms n R) (cax : ax.support.card ≤ 2) :
-    HeadExt ls₀ (g - ax) (len + 2) (sz + (2 + (c + 2))) (c + 2) :=
+    HeadExt ls₀ (g - ax) (len + 2) (sz + (2 + (c + 2))) (c + 2) := by
+  obtain ⟨ls, hext, hmem, hcard, hdeg⟩ := h
   have dax := totalDegree_le_three_of_mem_elopAxioms hax
   have hc : (g - ax).support.card ≤ c + 2 :=
-    (card_support_sub_le g ax).trans (Nat.add_le_add h.card cax)
-  have hd : (g - ax).totalDegree ≤ 3 := totalDegree_sub_le h.deg dax
-  have he := (h.ext.mem hax cax dax).sub (List.mem_cons_of_mem _ h.mem) List.mem_cons_self hc hd
-  ⟨_, by simpa only [Nat.add_assoc] using he, List.mem_cons_self, hc, hd⟩
+    (card_support_sub_le g ax).trans (Nat.add_le_add hcard cax)
+  have hd : (g - ax).totalDegree ≤ 3 := totalDegree_sub_le hdeg dax
+  exact ⟨_, by simpa only [Nat.add_assoc] using
+      (hext.mem hax cax dax).sub (List.mem_cons_of_mem _ hmem) List.mem_cons_self hc hd,
+    List.mem_cons_self, hc, hd⟩
 
 /-- Unpack a `HeadExt` into the standard existential proof-extension tuple via `g = goal`. -/
 private theorem HeadExt.toExistsEq {ls₀ : List (MvPolynomial (ELOPVar n) R)}
@@ -439,44 +437,34 @@ private theorem HeadExt.toExistsEq {ls₀ : List (MvPolynomial (ELOPVar n) R)}
     ∃ ls', ls₀ ⊆ ls' ∧ PC.IsProof (elopAxioms n R) ls' ∧ goal ∈ ls' ∧
       ls'.length = ls₀.length + L ∧ PC.size ls' ≤ PC.size ls₀ + S ∧
       PC.degree ls' ≤ max (PC.degree ls₀) 3 :=
-  ⟨e.ls, e.ext.1, e.ext.2.1, heq ▸ e.mem, hL ▸ e.ext.2.2.1, e.ext.2.2.2.1.trans (by omega),
-    e.ext.2.2.2.2⟩
+  let ⟨ls, hext, hmem, _, _⟩ := e
+  ⟨ls, hext.1, hext.2.1, heq ▸ hmem, hL ▸ hext.2.2.1, hext.2.2.2.1.trans (by omega), hext.2.2.2.2⟩
 
 /-- Download `ax ∈ elopAxioms n R` (`card ≤ 2`, `deg ≤ 2`), multiply by `embEx Sum.inl u v`,
-and add (`neg = false`) or subtract (`neg = true`) from the head in 3 lines. -/
-private noncomputable def HeadExt.addMulAx {ls₀ : List (MvPolynomial (ELOPVar n) R)}
+and add `C s` times the product to the head in 3 lines. -/
+private theorem HeadExt.addMulAx {ls₀ : List (MvPolynomial (ELOPVar n) R)}
     {g ax : MvPolynomial (ELOPVar n) R} {len sz c : ℕ} (h : HeadExt ls₀ g len sz c)
-    (neg : Bool) {u v : Fin n} (huv : u ≠ v) (hax : ax ∈ elopAxioms n R)
+    (s : R) {u v : Fin n} (huv : u ≠ v) (hax : ax ∈ elopAxioms n R)
     (cax : ax.support.card ≤ 2) (dax : ax.totalDegree ≤ 2) :
-    HeadExt ls₀ (cond neg (g - embEx Sum.inl u v * ax) (g + embEx Sum.inl u v * ax))
+    HeadExt ls₀ (g + C s * (embEx Sum.inl u v * ax))
       (len + 3) (sz + (4 + (c + 2))) (c + 2) := by
-  have d1 : (embEx (R := R) Sum.inl u v * ax).totalDegree ≤ 3 :=
-    totalDegree_embEx_mul_le _ huv dax
-  have c1 : (embEx (R := R) Sum.inl u v * ax).support.card ≤ 2 :=
-    card_support_embEx_mul_le _ huv cax
-  have e1 := (h.ext.mem hax cax (dax.trans (by omega))).mulEmbEx Sum.inl huv
+  obtain ⟨ls, hext, hmem, hcard, hdeg⟩ := h
+  have hc : (g + C s * (embEx (R := R) Sum.inl u v * ax)).support.card ≤ c + 2 :=
+    (card_support_add_le g _).trans <| Nat.add_le_add hcard
+      ((card_support_C_mul_le s _).trans (card_support_embEx_mul_le _ huv cax))
+  have hd : (g + C s * (embEx (R := R) Sum.inl u v * ax)).totalDegree ≤ 3 :=
+    totalDegree_add_le hdeg ((totalDegree_C_mul_le s _).trans (totalDegree_embEx_mul_le _ huv dax))
+  have e1 := (hext.mem hax cax (dax.trans (by omega))).mulEmbEx Sum.inl huv
     List.mem_cons_self cax (by omega)
-  cases neg with
-  | false =>
-    dsimp only [cond]
-    have hc : (g + embEx (R := R) Sum.inl u v * ax).support.card ≤ c + 2 :=
-      (card_support_add_le g _).trans (Nat.add_le_add h.card c1)
-    have hd : (g + embEx (R := R) Sum.inl u v * ax).totalDegree ≤ 3 := totalDegree_add_le h.deg d1
-    have he := e1.add (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h.mem))
-      List.mem_cons_self hc hd
-    exact ⟨_, by simpa only [show len + 1 + 1 + 1 = len + 3 by omega,
-        show sz + 2 + 2 + (c + 2) = sz + (4 + (c + 2)) by omega] using he,
-      List.mem_cons_self, hc, hd⟩
-  | true =>
-    dsimp only [cond]
-    have hc : (g - embEx (R := R) Sum.inl u v * ax).support.card ≤ c + 2 :=
-      (card_support_sub_le g _).trans (Nat.add_le_add h.card c1)
-    have hd : (g - embEx (R := R) Sum.inl u v * ax).totalDegree ≤ 3 := totalDegree_sub_le h.deg d1
-    have he := e1.sub (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h.mem))
-      List.mem_cons_self hc hd
-    exact ⟨_, by simpa only [show len + 1 + 1 + 1 = len + 3 by omega,
-        show sz + 2 + 2 + (c + 2) = sz + (4 + (c + 2)) by omega] using he,
-      List.mem_cons_self, hc, hd⟩
+  have hpf : PC.IsProof (elopAxioms n R)
+      ((g + C s * (embEx (R := R) Sum.inl u v * ax)) :: embEx Sum.inl u v * ax :: ax :: ls) := by
+    simpa only [map_one, one_mul] using
+      e1.2.1.linear 1 s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem)) List.mem_cons_self
+  exact ⟨_, ⟨e1.1.trans (List.subset_cons_self _ _), hpf,
+      List.length_cons.trans ((congrArg (· + 1) e1.2.2.1).trans (by omega)),
+      (PC.size_cons _ _).trans_le ((Nat.add_le_add hc e1.2.2.2.1).trans (by omega)),
+      (PC.degree_cons _ _).trans_le (max_le (hd.trans (le_max_right _ _)) e1.2.2.2.2)⟩,
+    List.mem_cons_self, hc, hd⟩
 
 /-- Helper: 9-line setup deriving `stateL kf km1 u a [] A.toList` in `extend_Lpoly_step`. -/
 private theorem extend_Lpoly_setup {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
@@ -500,7 +488,7 @@ private theorem extend_Lpoly_setup {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
   have hLc {v : Fin n} (hv : k - 2 ≤ v.val) : (Lpoly (R := R) km1 v).support.card ≤ k :=
     (card_support_Lpoly_le (show 1 ≤ k - 1 by omega) (show k - 1 - 1 ≤ v.val by omega)).trans
       (show k - 1 + 1 ≤ k by omega)
-  let h0 : HeadExt ls _ _ _ (2 * k + 3) :=
+  have h0 : HeadExt ls _ _ _ (2 * k + 3) :=
     ⟨_, (PCExt.refl hls 3).combineEmbT Sum.inl huv (ht u a huv) hLu hLv
       (hLc le_rfl) (hLc (by omega))
       ((Nat.add_le_add_right (totalDegree_Lpoly_le (R := R) km1 u) 1).trans (by omega))
@@ -543,17 +531,17 @@ private theorem extend_Lpoly_peel_t4 {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
     (Sum.inr ⟨x, km1, u⟩) ⟨_, wAVar_eq_X x k hk4 hkn hxlt⟩
   have ⟨cawv, dawv⟩ := card_and_deg_sub_mul_embEx (R := R) hxv
     (Sum.inr ⟨x, km1, a⟩) ⟨_, wAVar_eq_X x k hk4 hkn hxlt⟩
-  let h0 : HeadExt ls₁ (X (wAVarLit x k hk4 hkn hxlt) * embQ (R := R) Sum.inl x u a) _ _ 3 :=
+  have h0 : HeadExt ls₁ (X (wAVarLit x k hk4 hkn hxlt) * embQ (R := R) Sum.inl x u a) _ _ 3 :=
     ⟨_, (PCExt.refl hpf₁ 3).mulX (wAVarLit x k hk4 hkn hxlt) hQm₁
         (card_support_embQ_le Sum.inl hxu hxv huv)
         ((Nat.add_le_add_right (totalDegree_embQ_le (R := R) Sum.inl x u a) 1).trans (by omega)),
       List.mem_cons_self,
       (card_support_X_mul_le _ _).trans (card_support_embQ_le Sum.inl hxu hxv huv),
       by total_degree [totalDegree_embQ_le]⟩
-  refine ((((h0.addMulAx false huv hmem_wu cawu dawu).addMulAx
-      false huv.symm hmem_wv cawv dawv).addMulAx true hxv hmem_wu cawu dawu).subAx
+  refine ((((h0.addMulAx 1 huv hmem_wu cawu dawu).addMulAx
+      1 huv.symm hmem_wv cawv dawv).addMulAx (-1) hxv hmem_wu cawu dawu).subAx
     hmem_uk (card_and_deg_sub_mul_embEx (R := R) hxv _ ⟨_, rfl⟩).1).toExistsEq ?_ rfl (by omega)
-  simp only [Bool.cond_false, Bool.cond_true, t4_goal, embQ, ← wAVar_eq_X x k hk4 hkn hxlt]
+  simp only [map_one, map_neg, one_mul, neg_mul, t4_goal, embQ, ← wAVar_eq_X x k hk4 hkn hxlt]
   ring
 
 /-- Helper: peeling loop over `A` in `extend_Lpoly_step` (`25` lines per element). -/
@@ -670,7 +658,7 @@ private theorem elop_step1_base_one (hn : 3 ≤ n) {a : Fin n} (ha2 : 2 ≤ a.va
   have ce {x y z : Fin n} (h : x ≠ y) :=
     card_support_embEx_mul_le (W := ELOPVar n) (R := R) Sum.inl h
       (card_support_embEx_le (W := ELOPVar n) (R := R) Sum.inl x z)
-  let h0 : HeadExt ls_b (embS3 (R := R) Sum.inl z0 z1 a) 0 0 4 :=
+  have h0 : HeadExt ls_b (embS3 (R := R) Sum.inl z0 z1 a) 0 0 4 :=
     ⟨ls_b, PCExt.refl hpf_b 3, hS3_m, (card_support_sub_le _ _).trans <| Nat.add_le_add
       ((card_support_sub_le _ _).trans <| Nat.add_le_add ((card_support_sub_le _ _).trans <|
         Nat.add_le_add card_support_one_le_one (ce h01)) (ce h01.symm)) (ce h0a.symm),

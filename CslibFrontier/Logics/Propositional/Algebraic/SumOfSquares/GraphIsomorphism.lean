@@ -638,12 +638,6 @@ private theorem tupleWin_zero_of_wlHistogram_eq [Fintype V] [Fintype W] [Nonempt
       letI := G.structure; letI := H.structure
       BijPebbleWinsForever Language.graph ∅ (fun _ : Fin (k + 1) => v₀) (fun _ => w₀))
 
-private def snocEquiv (m : ℕ) (α : Type*) : (Fin m → α) × α ≃ (Fin (m + 1) → α) where
-  toFun p := Fin.snoc p.1 p.2
-  invFun t := (Fin.init t, t (Fin.last m))
-  left_inv _ := by simp
-  right_inv _ := by simp
-
 private theorem exists_equiv_tupleWin [Finite V] [Nonempty V] [Nonempty W]
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
@@ -724,7 +718,8 @@ open Classical in
 private theorem card_winClass_snoc [Fintype V] [Nonempty V] {G : SimpleGraph V} {k m : ℕ}
     (hm : m ≤ k) (u : Fin m → V) (v : V) :
     #(winClass G G k (Fin.snoc u v)) = #(winClass G G k u) * #(winExt G G k u v u) := by
-  rw [winClass, card_filter, ← Fintype.sum_equiv (snocEquiv m V) _ _ (fun _ => rfl),
+  rw [winClass, card_filter,
+    ← Fintype.sum_equiv ((Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => V)) _ _ (fun _ => rfl),
     Fintype.sum_prod_type]
   trans ∑ u' ∈ winClass G G k u, #(winExt G G k u v u')
   · rw [winClass, sum_filter]
@@ -828,7 +823,8 @@ private theorem sum_tupleWeightNat_castAdd [Fintype V] [Fintype W] [Nonempty V] 
   | d + 1, hm, u, w₀ => by
     refine Eq.trans ?_ (sum_tupleWeightNat_castAdd (Nat.le_of_succ_le hm) (Fin.init u) w₀)
     rw [sum_filter, sum_filter]
-    refine (Fintype.sum_equiv (snocEquiv (r + d) W) _ _ fun _ => rfl).symm.trans
+    refine (Fintype.sum_equiv ((Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => W))
+      _ _ fun _ => rfl).symm.trans
       ((Fintype.sum_prod_type _).trans <| sum_congr rfl fun w' _ => ?_)
     split_ifs with hw'
     · exact (sum_congr rfl fun y _ =>
