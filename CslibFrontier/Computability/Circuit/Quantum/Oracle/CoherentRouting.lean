@@ -97,7 +97,7 @@ private theorem portMatrix_mulVec (f : BitString p → BitString b)
     (ψ : Workspace p a b × Ref → ℂ) (w : Workspace p a b) (r : Ref) :
     (portMatrix a f *ᵥ ψ) (w, r) = ψ ((xorPerm f w.1, w.2), r) := by
   rw [portMatrix, Matrix.submatrix_mulVec_equiv]
-  exact query_apply f (fun z => ψ ((z.1, z.2.1), z.2.2)) w.1 (w.2, r)
+  exact query_apply f (fun (port, data, ref) => ψ ((port, data), ref)) w.1 (w.2, r)
 
 /-- Switch, invoke a single ordinary XOR port, then apply the inverse switch. -/
 def routedMatrix (c : BitString a → Bool) (d : BitString a → BitString p)
@@ -115,7 +115,8 @@ private def scratchAmplitude (u : BitString (p + b)) : ℂ :=
 /-- Adjoin the zero port address and a uniform plus state on the port answer. -/
 def prepare (p : ℕ) (ψ : BitString (a + b) × Ref → ℂ)
     (z : Workspace p a b × Ref) : ℂ :=
-  scratchAmplitude z.1.1 * ψ (z.1.2, z.2)
+  let ((port, data), ref) := z
+  scratchAmplitude port * ψ (data, ref)
 
 /-- The scratch is restored and the public answer receives the port value exactly on
 the selected addresses. The amplitudes can correlate the query with any finite reference. -/
@@ -135,11 +136,11 @@ theorem routed_prepare (c : BitString a → Bool) (d : BitString a → BitString
 /-- The matrix of scratch initialization, retaining the public coordinates and the reference. -/
 def prepareMatrix (p a b : ℕ) (Ref : Type*) [DecidableEq Ref] :
     Matrix (Workspace p a b × Ref) (BitString (a + b) × Ref) ℂ :=
-  fun z x => if (z.1.2, z.2) = x then scratchAmplitude z.1.1 else 0
+  fun ((port, data), ref) x => if (data, ref) = x then scratchAmplitude port else 0
 
 private theorem prepareMatrix_mulVec (ψ : BitString (a + b) × Ref → ℂ) :
     prepareMatrix p a b Ref *ᵥ ψ = prepare p ψ := by
-  funext z
+  funext ⟨⟨port, data⟩, ref⟩
   simp only [prepareMatrix, prepare, Matrix.mulVec, dotProduct, ite_mul, zero_mul,
     Finset.sum_ite_eq, Finset.mem_univ, ite_true]
 
