@@ -17,12 +17,15 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 /-!
 # Fetching instructions of the fixed public program
 
-A fetch backend is a native lookup in a seven-register bank with two
-argument registers. It is sound for the fixed public program when it returns the
-fields of the instruction at any fitting runtime address and leaves memory unchanged.
-Large and one-past-end addresses have the same missing-instruction output. Runtime
-addresses come from the predecessor state. The program tape implementation stores
-four words per instruction and executes the same lookup code for every program.
+The program tape stores four words per instruction. The same seven-register lookup
+reads every program and returns the missing record for any out-of-range counter.
+The packed scan reads one as true and all other cells as false. It does not check
+the binary-cell verdict.
+
+## Main results
+
+* `ProgramTape.image_init` identifies a program stored after an arbitrary input prefix.
+* `FromRow.exec_readback` decodes a counter, fetches its record and preserves memory.
 
 ## References
 
@@ -50,95 +53,13 @@ abbrev second : Fin 7 := 5
 /-- The third operand of the selected instruction. -/
 abbrev third : Fin 7 := 6
 
-/-- The fetched numeric words, with opcode in the five-bit selector. -/
+/-- The opcode and three operands in the four output registers. -/
 @[expose] def output (x : Data 7) : Uniform.Record :=
   ⟨x.regs opcode, x.regs first, x.regs second, x.regs third⟩
 
-/-- The instruction fields fit the private word width. -/
+/-- The instruction fields fit the word width. -/
 @[expose] def FitsFields (w : ℕ) (f : Uniform.Record) : Prop :=
   Fits w f.opcode ∧ Fits w f.first ∧ Fits w f.second ∧ Fits w f.third
-
-/-- Executable fetch and its two input registers. -/
-structure Backend where
-  /-- Fixed native lookup in the common seven-register bank. -/
-  program : Code .exact 7
-  /-- Argument in the first scratch register. -/
-  argA : ℕ
-  /-- Argument in the second scratch register. -/
-  argB : ℕ
-  /-- Upper bound per lookup. -/
-  ticks : ℕ
-
-/-- The initial register image of the lookup at address `pc`. -/
-@[expose] def Backend.initial (b : Backend) (pc : ℕ) (mem : ℕ → ℕ) : Data 7 :=
-  ⟨![pc, b.argA, b.argB, 0, 0, 0, 0], mem⟩
-
-/-- The lookup agrees with the public instruction list and is read-only on the shared tape. -/
-@[expose] def Backend.Sound {r : ℕ} (b : Backend) (m : ℕ)
-    (p : List (Jobs.Instruction .exact r)) (mem : ℕ → ℕ) : Prop :=
-  ∀ (pc : ℕ) (x : Data 7), x.mem = mem → x.regs 0 = pc →
-    x.regs 1 = b.argA → x.regs 2 = b.argB → Fits m pc →
-    ∃ y, ExecWithin m b.program x y b.ticks ∧ y.mem = mem ∧
-      output y = fields p[pc]?
-
-namespace FromRow
-
-private abbrev readBank : Fin 8 → Fin 15 := Fin.castAdd 7
-private abbrev fetchBank : Fin 7 → Fin 15 := Fin.natAdd 8
-
-private def move : Code .exact 15 :=
-  .op (.copy (fetchBank position) (readBank PackedFieldScan.value))
-
-/-- Read the PC and execute the selected seven-register lookup. -/
-def codeWith (lookup : Code .exact 7) : Code .exact 15 :=
-  .seq (PackedFieldScan.code.rename readBank) (.seq move (lookup.rename fetchBank))
-
-/-- Initial image with the selected lookup's input arguments. -/
-@[expose] def initialWith (b : Backend) (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
-  (PackedFieldScan.initial atPc k mem).banks (b.initial 0 mem).regs
-
-/-- Read back the result of the native instruction lookup. -/
-@[expose] def output (x : Data 15) : Uniform.Record := Fetch.output (x.comap (Fin.natAdd 8))
-
-/-- Read and fetch with the selected executable lookup, preserving the entire physical memory. -/
-theorem exec_readback_with {r m k : ℕ} (b : Backend) (p : List (Jobs.Instruction .exact r))
-    (atPc : ℕ) (mem : ℕ → ℕ) (wide : k ≤ m) (room : Fits m (atPc + k)) (sound : b.Sound m p mem) :
-    let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
-    ∃ y, ExecWithin m (codeWith b.program) (initialWith b atPc k mem) y (11 * k + (b.ticks + 3)) ∧
-      y.mem = mem ∧ output y = fields p[pc]? := by
-  intro pc
-  let x := initialWith b atPc k mem
-  have hj : fetchBank.Injective := Fin.natAdd_injective _ _
-  obtain ⟨a, ha, ham, hap, _, _⟩ := PackedFieldScan.exec atPc k mem room wide
-  let u := a.banks (b.initial 0 mem).regs
-  have runB : ExecWithin m (PackedFieldScan.code.rename readBank) x u (11 * k + 2) :=
-    ha.banks_left _
-  have hPC : u.regs (readBank PackedFieldScan.value) = pc := by
-    simpa only [u, Data.banks, readBank, Fin.addCases_left] using hap
-  let c := u.set (fetchBank position) pc
-  have runC : ExecWithin m move u c 1 := by
-    apply WP.execWithin
-    wram_exec [move, hPC]
-    rfl
-  have hKept (j : Fin 7) (hne : j ≠ position) :
-      (c.comap fetchBank).regs j = (b.initial 0 mem).regs j := by
-    rw [Data.comap_regs, Data.set_regs_of_ne (hj.ne hne)]
-    simp only [u, Data.banks, fetchBank, Fin.addCases_right]
-  have hCmem : (c.comap fetchBank).mem = mem := ham
-  have hCpc : (c.comap fetchBank).regs 0 = pc := by
-    change c.regs (fetchBank position) = pc
-    exact Data.set_regs_self ..
-  have hf : Fits m pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).isLt.trans_le
-    (Nat.pow_le_pow_right (by decide) wide)
-  obtain ⟨d, hd, hdm, hval⟩ := sound pc (c.comap fetchBank) hCmem hCpc
-    (hKept zero (by decide)) (hKept one (by decide)) hf
-  let y := d.extend fetchBank c
-  have runY : ExecWithin m (b.program.rename fetchBank) c y b.ticks := hd.rename hj
-  refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm, ?_⟩
-  change Fetch.output (y.comap fetchBank) = _
-  rw [Data.comap_extend hj d c, hval]
-
-end FromRow
 
 namespace ProgramTape
 
@@ -150,7 +71,7 @@ structure Layout where
   count : ℕ
 
 /-- The four physical words of the public instruction format. -/
-def fieldWords (f : Uniform.Record) : Fin 4 → ℕ := ![f.opcode, f.first, f.second, f.third]
+@[expose] def fieldWords (f : Uniform.Record) : Fin 4 → ℕ := ![f.opcode, f.first, f.second, f.third]
 
 /-- Serialize each actual opcode record, in program-counter order. -/
 def words {r : ℕ} (p : List (Jobs.Instruction .exact r)) : List ℕ :=
@@ -285,17 +206,65 @@ private theorem exec_from {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .
     exact ⟨y, (ExecWithin.branch_neg (mt hGuard.mp active) hy).mono (by decide), hm,
       hf.trans hLookup.symm⟩
 
-/-- Dispatch using the serialized program's base and its instruction count. -/
-@[expose] def backend (L : Layout) : Backend := ⟨code, L.base, L.count, 12⟩
-
-/-- The generic physical row reader may use a checked serialized program. -/
-theorem backend_sound {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .exact r))
-    (mem : ℕ → ℕ) (img : Image L p mem) (room : ∀ i < L.count, Fits m (L.base + 4 * i + 3)) :
-    (backend L).Sound m p mem := by
-  intro pc x hm hpc ha hb _
-  obtain ⟨y, hRun, hMem, hFields⟩ := exec_from L p pc x ⟨hpc, ha, hb⟩ (hm.symm ▸ img) room
-  exact ⟨y, hRun, hMem.trans hm, hFields⟩
-
 end ProgramTape
+
+namespace FromRow
+
+private abbrev readBank : Fin 8 → Fin 15 := Fin.castAdd 7
+private abbrev fetchBank : Fin 7 → Fin 15 := Fin.natAdd 8
+
+private def move : Code .exact 15 :=
+  .op (.copy (fetchBank position) (readBank PackedFieldScan.value))
+
+/-- Read the PC and execute the program tape lookup. -/
+def code : Code .exact 15 :=
+  .seq (PackedFieldScan.code.rename readBank) (.seq move (ProgramTape.code.rename fetchBank))
+
+/-- Initial image with the program base and instruction count. -/
+@[expose] def initial (L : ProgramTape.Layout) (atPc k : ℕ) (mem : ℕ → ℕ) : Data 15 :=
+  (PackedFieldScan.initial atPc k mem).banks ![0, L.base, L.count, 0, 0, 0, 0]
+
+/-- Read back the result of the native instruction lookup. -/
+@[expose] def output (x : Data 15) : Uniform.Record := Fetch.output (x.comap (Fin.natAdd 8))
+
+/-- Read and fetch with the serialized program, preserving the entire physical memory. -/
+theorem exec_readback {r m k : ℕ} (L : ProgramTape.Layout)
+    (p : List (Jobs.Instruction .exact r))
+    (atPc : ℕ) (mem : ℕ → ℕ) (wide : k ≤ m) (room : Fits m (atPc + k))
+    (img : ProgramTape.Image L p mem) (addr : ∀ i < L.count, Fits m (L.base + 4 * i + 3)) :
+    let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
+    ∃ y, ExecWithin m code (initial L atPc k mem) y (11 * k + (12 + 3)) ∧
+      y.mem = mem ∧ output y = fields p[pc]? := by
+  intro pc
+  let x := initial L atPc k mem
+  have hj : fetchBank.Injective := Fin.natAdd_injective _ _
+  obtain ⟨a, ha, ham, hap, _, _⟩ := PackedFieldScan.exec atPc k mem room wide
+  let u := a.banks ![0, L.base, L.count, 0, 0, 0, 0]
+  have runB : ExecWithin m (PackedFieldScan.code.rename readBank) x u (11 * k + 2) :=
+    ha.banks_left _
+  have hPC : u.regs (readBank PackedFieldScan.value) = pc := by
+    simpa only [u, Data.banks, readBank, Fin.addCases_left] using hap
+  let c := u.set (fetchBank position) pc
+  have runC : ExecWithin m move u c 1 := by
+    apply WP.execWithin
+    wram_exec [move, hPC]
+    rfl
+  have hKept (j : Fin 7) (hne : j ≠ position) :
+      (c.comap fetchBank).regs j = (![0, L.base, L.count, 0, 0, 0, 0] : Fin 7 → ℕ) j := by
+    rw [Data.comap_regs, Data.set_regs_of_ne (hj.ne hne)]
+    simp only [u, Data.banks, fetchBank, Fin.addCases_right]
+  have hCmem : (c.comap fetchBank).mem = mem := ham
+  have hCpc : (c.comap fetchBank).regs 0 = pc := by
+    change c.regs (fetchBank position) = pc
+    exact Data.set_regs_self ..
+  obtain ⟨d, hd, hdm, hval⟩ := ProgramTape.exec_from L p pc (c.comap fetchBank)
+    ⟨hCpc, hKept zero (by decide), hKept one (by decide)⟩ (hCmem.symm ▸ img) addr
+  let y := d.extend fetchBank c
+  have runY : ExecWithin m (ProgramTape.code.rename fetchBank) c y 12 := hd.rename hj
+  refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm.trans hCmem, ?_⟩
+  change Fetch.output (y.comap fetchBank) = _
+  rw [Data.comap_extend hj d c, hval]
+
+end FromRow
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Fetch
