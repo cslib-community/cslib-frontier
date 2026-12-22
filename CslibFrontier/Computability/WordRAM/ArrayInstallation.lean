@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ScratchInput
-public import CslibFrontier.Computability.WordRAM.ArrayAppend
+import CslibFrontier.Computability.WordRAM.ArrayAppend
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
